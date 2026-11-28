@@ -1,0 +1,237 @@
+/** Offline compiler, role/IPC, workflow and zero-yield contracts. All keys,
+ * policies, clocks and DB replies in this file are synthetic test fixtures. */
+import {describe,it,expect,vi} from "vitest";
+import {createHash,generateKeyPairSync} from "node:crypto";
+import {mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {compileP6ConditionalSchedulePolicy,deriveP6ConditionalPostEnvironment,conditionalPostPolicyCommitment,P6_CONDITIONAL_POST_REVIEW_PATH} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
+import {hashPhase7DurableCandidate as hash} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
+import {readP6ConditionalSchedulePolicyFromEnv} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
+import {conditionalPhysicalPostRequestSha} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
+import {readP7RestrictedSourceClock} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
+import {readP5SignedConditionalServiceReview} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
+import {prepareP6ConditionalPostRuntime} from "../scripts/v39_phase6_conditional_post_runtime_v39";
+import {p6ConditionalExecutionPhysicalObservability} from "../scripts/v39_phase6_private_post_existing_v0083_child_v39";
+import {postSocketPaths,openP7LocalConditionalPostTransport,listenP7PostRole,callP7PostRole} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
+import {requirePhase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
+import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {publishP6OneConditionalPost} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
+const publication=vi.hoisted(()=>({active:false,page:null as any,current:null as any,read:vi.fn(),native:vi.fn()}));
+vi.mock("../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs",async original=>{
+ const actual=await original<any>();return {...actual,
+  verifyP6NativePostDelegation:(...a:any[])=>publication.active?publication.native(...a):actual.verifyP6NativePostDelegation(...a),
+  readP6CurrentPostPublicationDay:(...a:any[])=>publication.active?publication.read(...a):actual.readP6CurrentPostPublicationDay(...a),
+  assertP6CurrentPostPublicationDay:(...a:any[])=>publication.active?a[0].index.privateParsedIndex:actual.assertP6CurrentPostPublicationDay(...a)};
+});
+vi.mock("../server/lib/disruption/phase6PostNativePreCandidateReadOnce_v39.mjs",async original=>{
+ const actual=await original<any>();return {...actual,readP6ActualConditionalT6PostPreCandidatePage:(...a:any[])=>publication.active?Promise.resolve(publication.page):actual.readP6ActualConditionalT6PostPreCandidatePage(...a)};
+});
+const sha=(x:string|Buffer)=>createHash("sha256").update(x).digest("hex"),b64=(x:unknown)=>Buffer.from(JSON.stringify(x)).toString("base64");
+function key(){const k=generateKeyPairSync("ed25519");return {...k,pem:k.publicKey.export({format:"pem",type:"spki"}).toString(),fp:sha(k.publicKey.export({format:"der",type:"spki"}))};}
+function fixture(){
+ const keys=Array.from({length:6},key),scope=JSON.parse(readFileSync(P6_CONDITIONAL_POST_REVIEW_PATH,"utf8")),code="b".repeat(40);
+ const contract={sourceToReleaseMappingExpiryHours:24,researchExpiryUtc:"2036-01-01T00:00:00.000Z"},profile={mappingExpiryHours:24},dispositions:any[]=[];
+ const review={schema:"v39.phase7.prospective-pre-preservation-review.v1",manifestSha256:scope.manifestSha256,rightsSha256:scope.rightsSha256,
+  contractSha256:hash(contract),profileSha256:hash(profile),dispositionsSha256:hash(dispositions),mappingHours:24,researchExpiryUtc:contract.researchExpiryUtc,approvedForPreDurableStorage:true,boundedSameLegLinkApproved:true};
+ const pre={contract,profile,dispositions,review,reviewSha256:hash(review)};
+ const native={schema:"v39.phase6.native-post-physical-window-policy.v1",independentPostRequestGeometryApproved:true,delegatedPostPacketAndDayAppendApproved:true,
+  independentSourceContentsUseAndRESTReleaseAttested:true,independentProviderContentRetentionApproved:true,expectedApiUnitsPerGet:2,reviewedCodeSha:code,
+  manifestSha256:scope.manifestSha256,rightsSha256:scope.rightsSha256,calendarSha256:sha("synthetic calendar"),releaseSha256:sha("synthetic release"),
+  queryReviewerFingerprintSha256:keys[3].fp,dayReviewerFingerprintSha256:keys[4].fp,postReviewerFingerprintSha256:keys[5].fp,
+  validFromUtc:"2035-11-24T00:00:00.000Z",validUntilUtc:"2035-12-31T00:00:00.000Z"};
+ const post={schema:"v39.phase7.independent-post-settlement-policy.v1",independentBoundedSettlementApproved:true,unverifiedLabelDisposition:"CENSOR_AFTER_REVIEWED_POST_OBSERVATION",
+  manifestSha256:scope.manifestSha256,rightsSha256:scope.rightsSha256,prePolicySha256:pre.reviewSha256,contractSha256:hash(contract),profileSha256:hash(profile),nativePostPolicySha256:sha(JSON.stringify(native)),
+  sourceParityReviewSha256:sha("synthetic source parity"),reconstructionReviewSha256:sha("synthetic reconstruction"),associationReviewSha256:sha("synthetic association"),
+  validFromUtc:"2035-11-24T01:00:00.000Z",validUntilUtc:"2035-12-30T00:00:00.000Z"};
+ const daily={schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:code,
+  manifestSha256:scope.manifestSha256,rightsSha256:scope.rightsSha256,calendarSha256:native.calendarSha256,releaseSha256:native.releaseSha256,
+  conditionalPreFeatureReview:{schema:"v39.phase5.conditional-pre-feature-review-policy.v1",approved:true,rightsSha256:scope.rightsSha256,protocolSha256:sha("synthetic protocol"),externalContentUseReviewSha256:sha("synthetic separate content review")},
+  conditionalLaterPermitReview:{schema:"v39.phase5.conditional-later-permit-review-delegation.v1",approved:true,protocolSha256:sha("synthetic protocol"),externalContentUseReviewSha256:sha("synthetic separate content review"),
+   standaloneNoT24ProtocolSha256:null,reviewerFingerprintSha256:keys[1].fp,validFromUtc:"2035-11-24T02:00:00.000Z",validUntilUtc:"2035-12-29T00:00:00.000Z"},
+  nativeLaterReview:{t24Custody:{independentT24CustodyTrustApproved:true}}};
+ const env:NodeJS.ProcessEnv={V39_P5_MANIFEST_SHA256:scope.manifestSha256,V39_P5_RIGHTS_SHA256:scope.rightsSha256,V39_P5_APPROVED_CODE_SHA:code,V39_P5_POST_APPROVED_CODE_SHA:code,
+  P6_PHASE7_PRE_POLICY_BASE64:b64(pre),P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:pre.reviewSha256,P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:keys[0].fp,
+  P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:keys[1].fp,P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:Buffer.from(keys[1].pem).toString("base64"),
+  P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256:keys[2].fp,P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(keys[2].pem).toString("base64")};
+ for(const [stem,p] of [["P6_NATIVE_POST_POLICY",native],["P6_PHASE7_POST_PRESERVATION_POLICY",post],["P6_NONPAID_DAILY_POLICY",daily]] as const){env[stem+"_BASE64"]=b64(p);env[stem+"_SHA256"]=sha(JSON.stringify(p));}
+ return {env,keys,scope,pre,native,post,daily};
+}
+function change(env:NodeJS.ProcessEnv,stem:string,patch:Record<string,unknown>){const p={...JSON.parse(Buffer.from(env[stem+"_BASE64"]!,"base64").toString()),...patch};return {...env,[stem+"_BASE64"]:b64(p),[stem+"_SHA256"]:sha(JSON.stringify(p))};}
+
+describe("exact protected prospective conditional compiler",()=>{
+ it("deterministically binds existing policies, all six keys and unchanged frozen science",()=>{
+  const f=fixture(),before=JSON.stringify(f.env),a=compileP6ConditionalSchedulePolicy(f.env),b=compileP6ConditionalSchedulePolicy(f.env);
+  expect(a.policyBytes.equals(b.policyBytes)).toBe(true);expect(JSON.stringify(f.env)).toBe(before);
+  expect(a.policy.pairPolicy).toMatchObject({preSignerSpkiSha256:f.keys[1].fp,postSignerSpkiSha256:f.keys[2].fp,effectiveUtc:"2035-11-24T02:00:00.000Z",expiresUtc:"2035-12-29T00:00:00.000Z",witnessedFrozenT24RetimeApproved:true});
+  expect(a.policy).toMatchObject({physicalGateOutApproved:false,sourceMappingPersisted:false,firstRunDayIndex:5,lastRunDayIndex:31,conditionalEndpointReviewSha256:sha(readFileSync(P6_CONDITIONAL_POST_REVIEW_PATH))});
+  expect(a.policy.requestPolicy).toMatchObject({prearmLeadSeconds:900,dispatchLeadSeconds:300,dispatchWindowSeconds:240,maximumGroupsPerRequest:1,automaticPostParentApproved:false,existingV0083OutcomeReservationRequired:true});
+  expect(a.policyCommitmentSha256).toBe(conditionalPostPolicyCommitment(a.policySha256));
+  expect(a.policyBytes.toString()).not.toContain("PRIVATE KEY");
+ });
+ it("requires exact activation commitment and emits only the internal in-memory policy",()=>{
+  const {env}=fixture(),c=compileP6ConditionalSchedulePolicy(env);
+  expect(deriveP6ConditionalPostEnvironment(env)).toBe(env);
+  expect(()=>deriveP6ConditionalPostEnvironment({...env,P6_CONDITIONAL_POST_POLICY_BASE64:b64({unreviewed:true})})).toThrow("UNREVIEWED_POLICY_INJECTION");
+  expect(()=>deriveP6ConditionalPostEnvironment({...env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:sha("wrong")})).toThrow("EXACT_ACTIVATION_COMMITMENT");
+  const e=deriveP6ConditionalPostEnvironment({...env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:c.policyCommitmentSha256});
+  expect(readP6ConditionalSchedulePolicyFromEnv(e).policySha256).toBe(c.policySha256);expect(env.P6_CONDITIONAL_POST_POLICY_BASE64).toBeUndefined();
+  expect(()=>deriveP6ConditionalPostEnvironment({...e,P6_CONDITIONAL_POST_POLICY_SHA256:sha("replacement")})).toThrow("POLICY_INJECTION");
+ });
+ it("nonpaid commissioning can verify future policy without changing its effective clock or production admission",()=>{
+  const {env}=fixture(),p=compileP6ConditionalSchedulePolicy(env).policy,e={P6_CONDITIONAL_POST_CONFIRM:"VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER",ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"},before="2035-11-23T12:00:00.000Z",final="2035-11-23T12:01:00.000Z",old=JSON.stringify(p);
+  expect(assertP6ConditionalReadinessClock(e,p,before,before,final,"NONPAID_COMMISSION")).toBe(final);expect(JSON.stringify(p)).toBe(old);
+  expect(()=>assertP6ConditionalReadinessClock(e,p,before,before,final)).toThrow("COMPLETED_POLICY_CLOCK");
+  const active=p.pairPolicy.effectiveUtc;expect(assertP6ConditionalReadinessClock(e,p,active,active,active)).toBe(active);
+  for(const patch of [{V39_PHASE6_PROCESS_ARMED:"1"},{P6_CONDITIONAL_POST_CONFIRM:"PUBLISH_ONE_PROSPECTIVE_CONDITIONAL_POST_NO_PROVIDER"},{AERODATABOX_API_KEY:"synthetic"},{P5_V39_OTHER_REST_RESERVE_DATABASE_URL:"synthetic"}])expect(()=>assertP6ConditionalReadinessClock({...e,...patch},p,before,before,final,"NONPAID_COMMISSION")).toThrow("COMMISSION_READONLY");
+  expect(()=>assertP6ConditionalReadinessClock(e,p,p.pairPolicy.expiresUtc,p.pairPolicy.expiresUtc,p.pairPolicy.expiresUtc,"NONPAID_COMMISSION")).toThrow("COMPLETED_POLICY_CLOCK");
+  expect(()=>assertP6ConditionalReadinessClock(e,p,before,before,"2035-11-23T12:02:00.001Z","NONPAID_COMMISSION")).toThrow("COMPLETED_POLICY_CLOCK");
+ });
+ it.each(["pre-post alias","proof-lane alias","public key drift","native key alias"])("refuses %s before opening a database",which=>{
+  const f=fixture();let e={...f.env};
+  if(which==="pre-post alias")e.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256=f.keys[1].fp;
+  if(which==="proof-lane alias")e.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256=f.keys[1].fp;
+  if(which==="public key drift")e.P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64=Buffer.from(f.keys[0].pem).toString("base64");
+  if(which==="native key alias"){e=change(e,"P6_NATIVE_POST_POLICY",{postReviewerFingerprintSha256:f.keys[2].fp});e=change(e,"P6_PHASE7_POST_PRESERVATION_POLICY",{nativePostPolicySha256:e.P6_NATIVE_POST_POLICY_SHA256});}
+  expect(()=>compileP6ConditionalSchedulePolicy(e)).toThrow(/SIX_DISTINCT|PUBLIC_KEY_PIN/);
+ });
+ it.each(["post-contract","daily-approval","conditional-witness","standalone","protocol"])("refuses %s authority drift",which=>{
+  const f=fixture();let e={...f.env};
+  if(which==="post-contract")e=change(e,"P6_PHASE7_POST_PRESERVATION_POLICY",{contractSha256:sha("other")});
+  if(which==="daily-approval")e=change(e,"P6_NONPAID_DAILY_POLICY",{delegatedDailyPacketProductionApproved:false});
+  if(which==="conditional-witness")e=change(e,"P6_NONPAID_DAILY_POLICY",{nativeLaterReview:{t24Custody:{independentT24CustodyTrustApproved:false}}});
+  if(which==="standalone")e=change(e,"P6_NONPAID_DAILY_POLICY",{conditionalLaterPermitReview:{...f.daily.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:sha("other")}});
+  if(which==="protocol")e=change(e,"P6_NONPAID_DAILY_POLICY",{conditionalLaterPermitReview:{...f.daily.conditionalLaterPermitReview,protocolSha256:sha("other")}});
+  expect(()=>compileP6ConditionalSchedulePolicy(e)).toThrow(/EXISTING_POST_DERIVED_RIGHTS|PROSPECTIVE_CONDITIONAL_PRE_POLICY/);
+ });
+ it.each([{physicalGateOutApproved:true},{assessment:"REVISED_T_PLUS_2H"},{maximumApiUnitsPerRequest:4},{automaticPostParentApproved:true},{firstRunDayIndex:4},{prearmLeadSeconds:1200},{dispatchLeadSeconds:3600}])("does not accept a new scientific/budget scope %j",patch=>{
+  const f=fixture();expect(()=>compileP6ConditionalSchedulePolicy(f.env,Buffer.from(JSON.stringify({...f.scope,...patch})))).toThrow("REVIEWED_SCOPE");
+ });
+ it("fixed-target wrapper preserves inactive native behavior and refuses arbitrary scripts/arguments",()=>{
+  const e={fixture:"native no conditional policy"};expect(prepareP6ConditionalPostRuntime(e,["reviewer","start","reviewer"]).env).toBe(e);
+  expect(prepareP6ConditionalPostRuntime(e,["child"]).target).toBe("scripts/v39_phase6_private_post_existing_v0083_child_v39.ts");
+  expect(prepareP6ConditionalPostRuntime(e,["recovery","settle"]).target).toBe("scripts/v39_phase7_stored_post_recovery_github_v39.ts");
+  for(const args of [[],["../other"],["reviewer","serve","reviewer"],["child","--bypass"],["publish","extra"],["commission","any"],["recovery","child"],["recovery","issue","extra"]])expect(()=>prepareP6ConditionalPostRuntime(e,args)).toThrow("WRAPPER_TARGET");
+  const f=fixture(),c=compileP6ConditionalSchedulePolicy(f.env),active={...f.env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:c.policyCommitmentSha256};
+  expect(prepareP6ConditionalPostRuntime(active,["child"]).env.P6_CONDITIONAL_POST_POLICY_SHA256).toBe(c.policySha256);
+  expect(()=>prepareP6ConditionalPostRuntime({...active,P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:sha("drift")},["publish"])).toThrow("EXACT_ACTIVATION");
+ });
+ it("shares physical request identity with the existing V0083 native one-GET key",()=>{
+  const p={manifestSha256:sha("manifest"),reviewedProviderContractSha256:sha("contract"),airportIcao:"WSSS",plannedSourceFromUtc:"2035-11-25T11:00:00.000Z",plannedSourceToUtc:"2035-11-25T15:00:00.000Z",fromLocal:"2035-11-25T19:00",toLocal:"2035-11-25T23:00",airportIanaTimezone:"Asia/Singapore",postDispatchEarliestUtc:"2035-11-25T13:55:00.000Z",postDispatchHardLatestUtc:"2035-11-25T13:59:00.000Z"};
+  const expected=sha(JSON.stringify({schema:"v39.phase6.native-post-physical-one-get-key.v1",manifestSha256:p.manifestSha256,providerContractSha256:p.reviewedProviderContractSha256,direction:"Departure",airportIcao:p.airportIcao,plannedSourceFromUtc:p.plannedSourceFromUtc,plannedSourceToUtc:p.plannedSourceToUtc,fromLocal:p.fromLocal,toLocal:p.toLocal,airportIanaTimezone:p.airportIanaTimezone,postDispatchEarliestUtc:p.postDispatchEarliestUtc,postDispatchHardLatestUtc:p.postDispatchHardLatestUtc}));
+  expect(conditionalPhysicalPostRequestSha(p)).toBe(expected);expect(conditionalPhysicalPostRequestSha({...p,flightInstanceId:"different",runDayIndex:6,policySha256:sha("other")} as any)).toBe(expected);
+ });
+});
+
+describe("actual-source cleanup acknowledgement",()=>{
+ it.each(["success","lost-begin","lost-cleanup","lost-both"])("source clock %s uses one cleanup and discards an uncertain session",async mode=>{
+  const queries:string[]=[],release=vi.fn(),pool={connect:async()=>({release,query:async(q:string)=>{queries.push(q);
+   if(q.startsWith("BEGIN")&&["lost-begin","lost-both"].includes(mode))throw Error("synthetic BEGIN ACK lost");
+   if(q==="ROLLBACK"&&["lost-cleanup","lost-both"].includes(mode))throw Error("synthetic ROLLBACK ACK lost");
+   return {rows:q.startsWith("SELECT current_user")?[{actor:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",ver:160011,replica:false,at:new Date("2035-11-25T05:04:00.000Z")}]:[]};}})};
+  if(mode==="success")expect(await readP7RestrictedSourceClock(pool)).toBe("2035-11-25T05:04:00.000Z");else await expect(readP7RestrictedSourceClock(pool)).rejects.toThrow();
+  expect(queries.filter(q=>q==="ROLLBACK")).toHaveLength(1);expect(release).toHaveBeenCalledExactlyOnceWith(["lost-cleanup","lost-both"].includes(mode));
+ });
+ it("prospective PRE source review never returns a brand after lost BEGIN plus rollback acknowledgement",async()=>{
+  const q:string[]=[],release=vi.fn(),pool={connect:async()=>({release,query:async(s:string)=>{q.push(s);throw Error("synthetic transaction acknowledgement lost")}})};
+  await expect(readP5SignedConditionalServiceReview(pool,{expectedServiceWindowStartUtc:"2035-11-25T11:00:00.000Z",expectedServiceWindowEndUtc:"2035-11-25T15:00:00.000Z"} as any)).rejects.toThrow("TRANSACTION_CLEANUP_UNACKNOWLEDGED");
+  expect(q.filter(s=>s==="ROLLBACK")).toHaveLength(1);expect(release).toHaveBeenCalledExactlyOnceWith(true);
+ });
+});
+
+function ipcEnv(root:string):NodeJS.ProcessEnv{return {RUNNER_TEMP:root,GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:"a".repeat(40),V39_P5_POST_APPROVED_CODE_SHA:"a".repeat(40),GITHUB_RUN_ID:"1234567890",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml@refs/heads/main",V39_P5_MANIFEST_SHA256:sha("manifest"),V39_P5_RIGHTS_SHA256:sha("rights"),P6_PRIVATE_POST_PACKET_SHA:sha("packet"),P6_PRIVATE_POST_DAY:"5",ADB_AUTO_COLLECT:"0",P6_PHASE7_POST_RECOVERY_APPROVED:"1",P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"};}
+const committed=(e:NodeJS.ProcessEnv)=>({packet:{manifestSha256:e.V39_P5_MANIFEST_SHA256,reviewedSourceRightsSha256:e.V39_P5_RIGHTS_SHA256,runDayIndex:5,githubRunId:e.GITHUB_RUN_ID},populationQueryId:"123e4567-e89b-42d3-a456-426614174013",reservationSha256:sha("reservation"),responseSha256:sha("original"),normalizedMembers:1}) as any;
+describe("existing conditional POST IPC branch",()=>{
+ it("routes exact original PRE bytes and committed scope only to the independent reviewer",async()=>{
+  const root=mkdtempSync(join(tmpdir(),"p6cp-"));try{const e=ipcEnv(root),paths=postSocketPaths(e,true),calls:any[]=[],wire={private:"synthetic opaque signature envelope"};
+   const call=vi.fn(async(...x:any[])=>{calls.push(x);return x[2]==="conditional"?wire:null});const t=openP7LocalConditionalPostTransport(e,call);
+   await t.preflight();const bytes=Buffer.from("x".repeat(400)),c=committed(e);expect(await t.issue(c,bytes)).toBe(wire);
+   expect(calls[0]).toEqual([paths.paths.reviewer,paths.scope,"ready"]);expect(calls[1]).toEqual([paths.paths.reviewer,paths.scope,"conditional",{committed:c,prePacketBase64:bytes.toString("base64")},120000]);
+   await expect(t.issue({...c,packet:{...c.packet,githubRunId:"9876543210"}},bytes)).rejects.toThrow("COMMITTED_SCOPE");expect(call).toHaveBeenCalledTimes(2);
+   expect(()=>openP7LocalConditionalPostTransport({...e,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0"},call)).toThrow("CONDITIONAL_UNCOMMISSIONED");
+  }finally{rmSync(root,{recursive:true,force:true})}
+ });
+ it("requires the commissioned separate consumer interface and prevents native fallback",()=>{
+  const pin=sha("conditional policy"),c={outcomeTier:"CONDITIONAL_QUERY_FILTERED_SERVICE" as const,policySha256:pin,preflight:vi.fn(),readActualPre:vi.fn(),waitForDispatch:vi.fn(),preserveConditionalCommitted:vi.fn()};
+  expect(requirePhase7PostConsumer({P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_SHA256:pin},c)).toBe(c);
+  for(const e of [{},{P6_PHASE7_POST_PRESERVATION_POLICY_SHA256:pin},{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_SHA256:sha("other")}])expect(()=>requirePhase7PostConsumer(e,c)).toThrow();
+  expect(()=>requirePhase7PostConsumer({P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_SHA256:pin},{...c,waitForDispatch:undefined} as any)).toThrow();
+ });
+ it("the existing recovery branch admits only the original already committed run with no paid credentials",()=>{
+  const e={P6_PHASE7_POST_RECOVERY_CONFIRM:"RECOVER_EXACT_COMMITTED_POST_NO_PROVIDER",V39_PHASE6_PROCESS_ARMED:"0",P6_PHASE7_ORIGINAL_POST_RUN_ID:"1234567890",GITHUB_RUN_ID:"1234567891"},scope={packet:{githubRunId:"1234567890"}} as any;
+  expect(()=>assertP6ConditionalCommittedRecoveryScope(e,scope)).not.toThrow();
+  for(const patch of [{P6_PHASE7_POST_RECOVERY_CONFIRM:""},{V39_PHASE6_PROCESS_ARMED:"1"},{GITHUB_RUN_ID:"1234567890"},{P6_PHASE7_ORIGINAL_POST_RUN_ID:"9999999999"},{AERODATABOX_API_KEY:"synthetic-forbidden"},{RAPIDAPI_KEY:"synthetic-forbidden"},{P5_V39_OTHER_REST_RESERVE_DATABASE_URL:"synthetic-forbidden"},{P5_V39_OTHER_REST_REVIEW_DATABASE_URL:"synthetic-forbidden"}])expect(()=>assertP6ConditionalCommittedRecoveryScope({...e,...patch},scope)).toThrow("RECOVERY_NO_PAID_SCOPE");
+ });
+ it("validates bounded conditional frame before opening any socket",async()=>{
+  const root=mkdtempSync(join(tmpdir(),"p6cp-"));try{const e=ipcEnv(root),{scope}=postSocketPaths(e,true),c=committed(e);
+   for(const b of [{committed:c,prePacketBase64:"short"},{committed:c,prePacketBase64:"x".repeat(94001)},{committed:c,prePacketBase64:Buffer.alloc(400).toString("base64"),extra:true}])await expect(callP7PostRole("/never-opened",scope,"conditional",b)).rejects.toThrow("CONDITIONAL_ORIGINAL_PRE_BYTES");
+  }finally{rmSync(root,{recursive:true,force:true})}
+ });
+ it("actual Unix IPC executes one conditional request and refuses replay without another handler call",async()=>{
+  const root=mkdtempSync(join(tmpdir(),"p6cp-"));let s:Awaited<ReturnType<typeof listenP7PostRole>>|undefined;
+  try{const e=ipcEnv(root),{scope,paths}=postSocketPaths(e,true),handler=vi.fn(async(q:any)=>({synthetic:true,scopeSha256:hash(q.body.committed),preBytesSha256:sha(Buffer.from(q.body.prePacketBase64,"base64"))}));
+   s=await listenP7PostRole(paths.reviewer,scope,"reviewer",handler,20*60000);const t=openP7LocalConditionalPostTransport(e),bytes=Buffer.alloc(400,97),c=committed(e);
+   await t.preflight();expect(await t.issue(c,bytes)).toEqual({synthetic:true,scopeSha256:hash(c),preBytesSha256:sha(bytes)});
+   await expect(t.issue(c,bytes)).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");expect(handler).toHaveBeenCalledTimes(1);
+  }finally{await s?.close();rmSync(root,{recursive:true,force:true})}
+ });
+});
+
+describe("authenticated zero-eligible publication",()=>{
+ function f(){publication.active=true;publication.native.mockReset().mockReturnValue({reviewedFrameSha256:sha("frame"),maximumPopulationStalenessSeconds:3600,reviewedProviderContractSha256:sha("contract")});
+  const now="2035-11-25T05:07:00.000Z",indexSha=sha("current signed day"),query=sha("original T6 query");
+  publication.page={status:"ACTUAL_CONDITIONAL_T6_POST_PRE_CANDIDATE_PAGE_NO_GO",remainingAfterPageCount:0,eligibleCount:0,totalCandidateCount:0,pageCandidateCount:0,privateCandidates:[],privateDecisions:[],privateIndexSha256:indexSha,observedDbClockUtc:"2035-11-25T05:06:00.000Z",privateSourceScope:{horizon:"T-6h",expectedServiceWindowEndUtc:"2035-11-25T11:00:00.000Z"}};
+  publication.current={index:{redactedSummary:{indexSha256:indexSha,observedDbClockUtc:now},privateParsedIndex:{revision:9}}};publication.read.mockReset().mockResolvedValue(publication.current);
+  const reader={query:vi.fn().mockResolvedValue({rowCount:0,rows:[]})},publisher={query:vi.fn()},resources={compiled:{policy:{firstRunDayIndex:5,lastRunDayIndex:31},policyCommitmentSha256:sha("commitment"),dailyPolicy:{conditionalPreFeatureReview:{protocolSha256:sha("protocol"),externalContentUseReviewSha256:sha("review")}}},preflight:vi.fn().mockResolvedValue("2035-11-25T05:06:30.000Z")};
+  return {input:{resources,readerClient:reader,publisherClient:publisher,trust:{},authority:{},runDayIndex:5,sourceQuerySha256:query,githubRunId:"1234567890"} as any,reader,publisher,resources};
+ }
+ it("returns actual empty eligible set only after complete fresh same-index readback and performs zero writes",async()=>{const x=f();try{
+  const r=await publishP6OneConditionalPost(x.input);expect(r).toMatchObject({status:"CONDITIONAL_POST_PUBLICATION_CENSORED_NO_ELIGIBLE_GROUP",indexRevision:9,signedCandidateCount:0,actualEligibleCount:0,postPacketsIssued:0,providerCalls:0,paidReservations:0,phase6PaidGo:false});
+  expect(r).not.toHaveProperty("postPacketSha256");expect(x.resources.preflight).toHaveBeenCalledTimes(2);expect(publication.read).toHaveBeenCalledTimes(1);expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
+ it.each(["incomplete","stale","index drift","foreign selector","unknown read","existing packet","PRE window open"])("keeps %s as HOLD, never censored",async mode=>{const x=f();try{
+  if(mode==="incomplete")publication.page.remainingAfterPageCount=1;
+  if(mode==="stale")publication.current.index.redactedSummary.observedDbClockUtc="2035-11-25T05:08:00.001Z";
+  if(mode==="index drift")publication.current.index.redactedSummary.indexSha256=sha("other current");
+  if(mode==="foreign selector")x.input.prePacketSha256=sha("unreviewed PRE");
+  if(mode==="unknown read")publication.read.mockRejectedValue(Error("synthetic lost read ACK"));
+  if(mode==="existing packet")x.reader.query.mockResolvedValue({rowCount:1,rows:[{content_sha256:sha("retained original packet")}]});
+  if(mode==="PRE window open")publication.page.privateSourceScope.expectedServiceWindowEndUtc="2035-11-25T15:00:00.000Z";
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow();expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
+});
+
+describe("same-original physical observability stays separate",()=>{
+ function actual(){const c={matchedNativePost:0,idlessExactReportedService:0,idlessDepartureQueryContextService:1,postAbsent:0,idlessServiceNotObserved:0,reportedGateBeforeRunway:0,idlessServiceReportedGateBeforeRunway:1,reportedGateAfterRunway:0,idlessServiceReportedGateAfterRunway:0};
+  return {schema:"v39.phase6.actual-post-outcome-observability.v1",status:"COMMITTED_POST_MATCHED_PRE_FIELD_OBSERVABILITY_NOT_ACTUAL_LABEL",originalPostDepartureRows:5,postGenericScheduledRows:5,postRevisedRows:2,postRunwayRows:1,byHorizon:{"T-24h":c,"T-6h":c,"T-90m":c},actualGateOutNumericCandidates:0,physicalGateOutLabels:0,physicalRunwayLabels:0,providerCalls:0,privateBody:"NEVER_PERSIST"};}
+ it("projects existing reported field counts without a raw or physical-label claim",()=>{const out=p6ConditionalExecutionPhysicalObservability(actual());expect(out).toMatchObject({postRevisedRows:2,postRunwayRows:1,idlessReportedServiceObservations:3,reportedGateBeforeRunwayObservations:3,physicalGateOutLabels:0});expect(JSON.stringify(out)).not.toContain("NEVER_PERSIST");});
+ it.each([{status:"HOLD"},{physicalGateOutLabels:1},{postRunwayRows:-1},{byHorizon:{}}])("refuses incomplete or invented evidence %j",patch=>{expect(()=>p6ConditionalExecutionPhysicalObservability({...actual(),...patch})).toThrow();});
+});
+
+describe("reachable protected workflow contracts",()=>{
+ const source=readFileSync(".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","utf8"),post=readFileSync(".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml","utf8"),commission=readFileSync(".github/workflows/phase5b-conditional-post-commission.yml","utf8");
+ it("provides compiler public pins only to the existing PRE lane and keeps POST key absent",()=>{
+  const lane=source.split("- name: Preflight independent PRE lane role")[1].split("- name: Preflight independent PRE proof role")[0];
+  expect(lane).toContain("P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256");expect(lane).toContain("P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64");expect(lane).not.toContain("P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64");expect(lane).toContain("start lane");
+  expect(source.split("- name: Preflight independent PRE proof role")[1].split("- name:")[0]).not.toContain("P6_CONDITIONAL_POST_RECEIPTS_APPROVED");
+ });
+ it("routes production reviewer and stored child through the fixed wrapper and preserves native entry",()=>{
+  const paid=post.split("  exact-signed-one-v0083-future-post:")[1].split("  actual-post-partition-disposable-pg16:")[0];
+  expect(paid).toContain("timeout-minutes: 20");expect(paid).toContain("scripts/v39_phase6_conditional_post_runtime_v39.ts reviewer start reviewer");expect(paid).toContain("scripts/v39_phase6_conditional_post_runtime_v39.ts child");
+  expect(paid).toContain('scripts/v39_phase5_one_signed_future_post_outcome_v0083_owner_v39.ts "$RELEASE_FILE"');expect(paid).toContain("Upload actual conditional POST execution receipt");expect(paid).toContain("retention-days: 3");
+  const acquisition=paid.split("- name: Exactly one future V0083 reviewed OUTCOME GET plus source original")[1].split("- name: Upload actual")[0];expect(acquisition).not.toContain("PRIVATE_KEY_BASE64");expect(acquisition).not.toContain("P6_PRIVATE_PUBLISHER_DATABASE_URL");
+ });
+ it("admits CI offline only and protects commission/publication; metadata artifacts retain no raw policy",()=>{
+  expect(commission).toContain("conditional-post-offline-contract:");expect(commission).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
+  expect(commission.match(/github\.event_name == 'workflow_dispatch'/g)).toHaveLength(2);expect(commission).not.toContain("AERODATABOX_API_KEY:");expect(commission).not.toContain("P5_V39_OTHER_REST_RESERVE_DATABASE_URL:");expect(commission).not.toContain("actions: write");
+  expect(commission.match(/retention-days: 3/g)).toHaveLength(2);expect(commission).toContain("conditional-post-commission.json");expect(commission).toContain("conditional-post-publication.json");
+ });
+ it("existing recovery entry stays no-provider and executes the same conditional reviewer and settlement",()=>{
+  const recovery=readFileSync(".github/workflows/phase6-stored-post-recovery-no-provider.yml","utf8"),runtime=readFileSync("server/lib/disruption/phase7StoredPostRecoveryAdmission_v39.ts","utf8");
+  expect(recovery).toContain("vars.P6_PHASE7_POST_RECOVERY_ENABLED == '1'");expect(recovery).toContain("AERODATABOX_API_KEY: ''");expect(recovery).toContain("P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''");
+  for(const mode of ["issue","publish","settle"])expect(recovery).toContain("scripts/v39_phase6_conditional_post_runtime_v39.ts recovery "+mode);
+  expect(recovery).toContain("scripts/v39_phase6_conditional_post_runtime_v39.ts reviewer start reviewer");
+  const branch=runtime.split("if(retained.privateSignedPacket.conditionalPostSourceBinding!==undefined)")[1].split("const opened=openPhase7ProtectedPostConsumer")[0];
+  expect(branch).toContain("verifyPhase7RecoveryReceiptForAudit");expect(branch).toContain("opened.recoverCommitted(scope)");expect(branch).not.toMatch(/reserveP5|runP5SignedFuturePost|fetchFids|dispatch/);
+ });
+});

@@ -65,13 +65,18 @@ export function admitP7ExactSourcePreProducer(env:NodeJS.ProcessEnv,mode:"proof"
  return {policy,externalContentUseReviewSha256:f.externalContentUseReviewSha256 as string,authority:publicKey(env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64),forbiddenSignerFingerprints:forbidden as string[],sourceUrl:source.toString()};
 }
 export async function readP7RestrictedSourceClock(pool:P5EReadOnlyPgPool){
- const c=await pool.connect();
+ const c=await pool.connect();let cleanupAttempted=false,discard=false;
  try{
   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout='12000ms'");
   const z=(await c.query("SELECT current_user actor,session_user login,current_database() db,current_setting('transaction_read_only') ro,current_setting('server_version_num')::int ver,pg_is_in_recovery() replica,clock_timestamp() at")).rows;
   const x=z[0];if(z.length!==1||x.actor!==P5_STAGE28_GROUPS.source||x.login!==P5_E_V0079_SOURCE_READONLY_LOGIN_V39||x.db!=="neondb"||x.ro!=="on"||Number(x.ver)<160000||Number(x.ver)>=170000||x.replica!==false||!(x.at instanceof Date)||!Number.isFinite(x.at.getTime()))hold("RESTRICTED_REAL_CLOCK");
-  await c.query("ROLLBACK");return (x.at as Date).toISOString();
- }finally{await c.query("ROLLBACK").catch(()=>{});c.release()}
+  cleanupAttempted=true;
+  try{await c.query("ROLLBACK")}catch{discard=true;hold("SOURCE_CLOCK_CLEANUP_UNACKNOWLEDGED")}
+  return (x.at as Date).toISOString();
+ }finally{
+  try{if(!cleanupAttempted){cleanupAttempted=true;try{await c.query("ROLLBACK")}catch{discard=true;hold("SOURCE_CLOCK_CLEANUP_UNACKNOWLEDGED")}}}
+  finally{(c as typeof c&{release:(destroy?:boolean)=>void}).release(discard)}
+ }
 }
 function decodeReceipt(w:unknown):Phase7AuthenticatedLaneReceipt{
  if(!w||typeof w!=="object"||Array.isArray(w)||Object.keys(w).sort().join("|")!=="payloadBase64|signatureBase64")return hold("AUTHORITY_WIRE");

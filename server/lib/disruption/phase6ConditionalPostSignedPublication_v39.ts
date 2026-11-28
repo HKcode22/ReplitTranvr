@@ -1,0 +1,152 @@
+/** One prospective, source-bound conditional group -> existing signed POST
+ * packet and day append. Fixed D1 W, existing physical request identity,
+ * existing publication roles, expiry and V0083 OUTCOME ledger; no new queue. */
+import {createHash,sign} from "node:crypto";
+import {readP6CurrentPostPublicationDay,assertP6CurrentPostPublicationDay,inspectP6IndexedPostRequests,verifyP6NativePostDelegation,buildP6PostDayAppend} from "./phase6NativePostSignedPublication_v39.mjs";
+import {readP6ActualConditionalT6PostPreCandidatePage} from "./phase6PostNativePreCandidateReadOnce_v39.mjs";
+import {readP6DayEpochRestrictedReaderClock,publishP6DayEpochIndexRevisionOnce} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
+import {P6_SOURCE_POST_REVIEW_SCHEMA,P6_SOURCE_POST_REVIEW_AUDIENCE,signedP6PrivateSourcePostReviewBytes,verifyP6ExternalSourcePostReview,readP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostReadOnce_v39.mjs";
+import {readP6StoredPrivateReviewOnce} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
+import {publishP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostPublisherOnce_v39.mjs";
+import {readP6ActualConditionalPreGroup,requireP6ActualConditionalPreGroup} from "./phase6ConditionalScheduleReceiptProducer_v39";
+import {conditionalPhysicalPostRequestSha,readP6ConditionalPostBinding,type P6ConditionalPostSourceBinding} from "./phase6ConditionalPostRequestBinding_v39";
+import {conditionalScheduleClock} from "./phase6ConditionalScheduleReceipts_v39";
+import {verifyP5FuturePostReviewedFrame,type P5ReviewedFuturePostOneGet} from "./phase5V0083FuturePostOriginalDb_v39";
+import {hashPhase7DurableCandidate as hash} from "./phase7DurableDerivedBundleCandidate_v39";
+import type {openP6ConditionalPostReadResources} from "./phase6ConditionalScheduleProtectedRuntime_v39";
+const H=/^[a-f0-9]{64}$/,at=conditionalScheduleClock,iso=(n:number)=>new Date(n).toISOString(),sha=(b:Buffer|string)=>createHash("sha256").update(b).digest("hex");
+const bytes=(x:unknown)=>Buffer.from(JSON.stringify(x)),hold=(s:string):never=>{throw Error("HOLD_P6_CONDITIONAL_POST_PUBLICATION_"+s)};
+const ro={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
+type Resources=ReturnType<typeof openP6ConditionalPostReadResources>;
+export const conditionalPostLogicalPath=(querySha256:string)=>{if(!H.test(querySha256))return hold("QUERY_DIGEST");return "data-collection/phase5/frozen/post_conditional_"+querySha256+".json"};
+function exactPreEntry(current:any,query:string,packetSha:string){
+ const matches:any[]=[];
+ for(const entry of current.index.privateParsedIndex.entries.filter((e:any)=>e.lane==="LATER_PRE")){
+  const raw=current.index.getFrozen(entry.filePath);if(!Buffer.isBuffer(raw)||sha(raw)!==entry.fileSha256)hold("SIGNED_PRE_REGISTRY_BYTES");
+  const registry=JSON.parse(raw.toString("utf8"));
+  for(const f of registry.entries??[])if(f.expectedQueryDigestSha256===query&&f.expectedHorizon==="T-6h"&&f.expectedPacketSha256===packetSha)matches.push({entry,f});
+ }
+ if(matches.length!==1)hold("EXACT_SIGNED_PRE_ENTRY");return matches[0];
+}
+async function readExactPre(client:any,trust:any,found:any,expectedSha:string){
+ let done=false;
+ try{
+  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await client.query("SET LOCAL statement_timeout='12000ms'");
+  const before=await readP6DayEpochRestrictedReaderClock(client,trust.expectedReaderSessionLogin);
+  const q=await client.query("SELECT kind,run_day_index,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,retention_not_after_utc,committed_at_utc,payload_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[found.f.filePath]);
+  const row=q.rows[0],clock=await readP6DayEpochRestrictedReaderClock(client,trust.expectedReaderSessionLogin);
+  if(q.rowCount!==1||row.kind!=="LATER_PRE_PACKET"||row.run_day_index!==found.entry.runDayIndex||row.content_sha256!==expectedSha||
+   row.reviewed_code_sha!==trust.reviewedCodeSha||row.manifest_sha256!==trust.manifestSha256||row.rights_sha256!==trust.rightsSha256||
+   !Buffer.isBuffer(row.payload_bytes)||row.payload_bytes.length>70000||sha(row.payload_bytes)!==expectedSha||
+   !(row.retention_not_after_utc instanceof Date)||row.retention_not_after_utc.getTime()<=at(clock)||!(row.committed_at_utc instanceof Date)||row.committed_at_utc.getTime()>at(before)||
+   at(clock)<at(before)||at(clock)-at(before)>120000)hold("ACTUAL_RETAINED_PRE_PACKET");
+  done=true;await client.query("ROLLBACK");return {bytes:row.payload_bytes as Buffer,expiresAtUtc:row.retention_not_after_utc.toISOString()};
+ }finally{if(!done)await client.query("ROLLBACK")}
+}
+export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:Awaited<ReturnType<typeof readP6ActualConditionalPreGroup>>;page:any;current:any;authority:any;trust:any;githubRunId:string;prePacketExpiresAtUtc:string}){
+ const {resources:r,actual,page,current,authority:a,trust:t,githubRunId}=input;
+ requireP6ActualConditionalPreGroup(actual);
+ const n=verifyP6NativePostDelegation(t,a),c=r.compiled,p=c.policy,pre=actual.privatePre,o=pre.observation,s=pre.sourceScope;
+ const h=assertP6CurrentPostPublicationDay(current,t,o.runDayIndex),now=at(current.index.redactedSummary.observedDbClockUtc),source=JSON.parse(page.privateSourceQueryBytes.toString("utf8")),plan=source.plan,acq=plan?.acquisition;
+ if(c.policy.requestPolicy.nativeDelegationSha256!==a.expectedPolicySha256||page.privateIndexSha256!==current.index.redactedSummary.indexSha256||
+  at(actual.observedDbClockUtc)>now||now-at(actual.observedDbClockUtc)>120000||page.privateSourceScope.queryDigestSha256!==s.queryDigestSha256||page.privateSourceScope.horizon!=="T-6h"||
+  source.queryDigestSha256!==s.queryDigestSha256||source.manifestSha256!==o.manifestSha256||plan?.openapiSha256!==s.providerContractSha256||
+  acq?.icao!==o.originIcao||acq.slot!==s.slot||acq.runDayIndex!==o.runDayIndex||acq.horizon!=="T-6h"||acq.serviceWindowStartUtc!==s.serviceWindowStartUtc||acq.serviceWindowEndUtc!==s.serviceWindowEndUtc||
+  n.reviewedFrameSha256!==s.frameSha256||n.reviewedProviderContractSha256!==s.providerContractSha256||!/^\d{5,25}$/.test(githubRunId))hold("ACTUAL_PRE_AND_PHYSICAL_SOURCE_SCOPE");
+ const W=at(o.firstScheduledDepartureUtc)+7200000,start=W-p.requestPolicy.dispatchLeadSeconds*1000,end=start+p.requestPolicy.dispatchWindowSeconds*1000,prearm=W-p.requestPolicy.prearmLeadSeconds*1000;
+ if(now+120000>=prearm||iso(start).slice(0,10)!==iso(end).slice(0,10)||h.revision>=n.maximumIndexRevision||h.entries.length>=1024)hold("PROSPECTIVE_PREARM_OR_CAPACITY");
+ const retention=Math.min(at(o.sourceExpiresUtc),at(input.prePacketExpiresAtUtc),at(page.privateSourceQueryRetentionNotAfterUtc),at(current.day.wire.review.retentionNotAfterUtc),at(p.pairPolicy.expiresUtc),now+n.maximumPrivateRetentionHours*3600000);
+ const valid=Math.min(retention,at(current.day.wire.review.validUntilUtc));
+ if(valid<=W+120000||h.entries.some((e:any)=>at(e.hardLatestUtc)>valid))hold("UNCHANGED_LAWFUL_RETENTION");
+ const draft={schema:"v39.phase5.future-post-reviewed-outcome-one-get.v1",manifestSha256:o.manifestSha256,reviewedSourceRightsSha256:o.rightsSha256,
+  reviewedProviderPriceSha256:n.reviewedProviderPriceSha256,reviewedCategoryBudgetSha256:n.reviewedCategoryBudgetSha256,reviewedProviderContractSha256:s.providerContractSha256,
+  reviewedFrameSha256:s.frameSha256,runDayIndex:o.runDayIndex,slot:s.slot,airportIcao:o.originIcao,flightInstanceId:o.serviceKey,expectedSelectedTNativeUtc:o.firstScheduledDepartureUtc,
+  plannedSourceFromUtc:s.serviceWindowStartUtc,plannedSourceToUtc:s.serviceWindowEndUtc,fromLocal:plan.localFrom,toLocal:plan.localTo,airportIanaTimezone:plan.ianaTimezone,
+  postDispatchEarliestUtc:iso(start),postDispatchHardLatestUtc:iso(end),expectedApiUnitsPerGet:2,independentFuturePostRequestAndRightsReview:true} as const;
+ const requestSha256=conditionalPhysicalPostRequestSha(draft),reviewedRequestContextSha256=hash({schema:"v39.phase6.prospective-conditional-one-group-request-evidence.v1",policySha256:c.policySha256,
+  prePacketSha256:sha(actual.privatePrePacketBytes),anchorSha256:hash(actual.privateAnchor),fragmentsSha256:hash(actual.privateFragments),witnessSha256:hash(actual.privateWitness),sourceIndexSha256:page.privateIndexSha256,requestSha256});
+ const reviewed={...draft,requestSha256,reviewedRequestContextSha256};verifyP5FuturePostReviewedFrame({...reviewed,githubRunId});
+ if(inspectP6IndexedPostRequests(current,requestSha256).hit)hold("PHYSICAL_REQUEST_ALREADY_INDEXED_NO_REPLAY");
+ const binding:P6ConditionalPostSourceBinding={schema:"v39.phase6.conditional-post-source-binding.v1",sourceRegistryPath:page.privateSourceRegistryPath,
+  sourceRegistrySha256:page.privateSourceRegistrySha256,queryDigestSha256:s.queryDigestSha256,policySha256:c.policySha256,prePacketSha256:sha(actual.privatePrePacketBytes),
+  prePacketBase64:actual.privatePrePacketBytes.toString("base64"),anchorBoundPreRetentionNotAfterUtc:o.sourceExpiresUtc,assessmentWatermarkUtc:iso(W)};
+ const packet={schema:"v39.phase5.github-future-post-reviewed-release.v1",approvedCodeSha:p.reviewedCodeSha,independentSourceContentsUseAndRESTReleaseAttested:true,reviewed,conditionalPostSourceBinding:binding};
+ readP6ConditionalPostBinding(packet,c.trust,iso(now),githubRunId);
+ const packetBytes=bytes(packet),contentSha256=sha(packetBytes),path=conditionalPostLogicalPath(s.queryDigestSha256),shardIndex=Math.max(0,...h.entries.filter((e:any)=>e.lane==="POST").map((e:any)=>e.shardIndex))+1;
+ if(packetBytes.length>100000||shardIndex>100000)hold("BOUNDED_PACKET");
+ const src=h.entries.filter((e:any)=>e.lane==="SOURCE"&&e.filePath===binding.sourceRegistryPath&&e.fileSha256===binding.sourceRegistrySha256);if(src.length!==1)hold("CURRENT_SOURCE_REGISTRY");
+ const evidence=hash({schema:"v39.phase6.conditional-post-request-technical-review.v1",conditionalPolicySha256:c.policySha256,contextSha256:reviewedRequestContextSha256,
+  existingContentsBudgetReviewSha256:n.externalPostContentsAndBudgetEvidenceSha256});
+ const review={schema:P6_SOURCE_POST_REVIEW_SCHEMA,audience:P6_SOURCE_POST_REVIEW_AUDIENCE,kind:"POST_PACKET",logicalPath:path,contentSha256,reviewedCodeSha:t.reviewedCodeSha,
+  manifestSha256:t.manifestSha256,rightsSha256:t.rightsSha256,runDayIndex:o.runDayIndex,shardIndex,externalReviewEvidenceSha256:evidence,reviewedAtUtc:iso(now),retentionNotAfterUtc:iso(retention),validUntilUtc:iso(valid),reviewerPublicKeyFingerprintSha256:t.postReviewerFingerprintSha256};
+ const pins={independentExternalReviewerSignaturePinsApproved:true,privateSourcePostPublishApproved:true,privateSourcePostReadOnlyApproved:true,expectedPrivateSessionLogin:t.expectedReaderSessionLogin,
+  expectedKind:"POST_PACKET",expectedLogicalPath:path,expectedContentSha256:contentSha256,expectedReviewedMainSha:t.reviewedCodeSha,expectedManifestSha256:t.manifestSha256,
+  expectedRightsSha256:t.rightsSha256,expectedExternalReviewEvidenceSha256:evidence,expectedReviewerPublicKeyFingerprintSha256:t.postReviewerFingerprintSha256,expectedRunDayIndex:o.runDayIndex,expectedShardIndex:shardIndex};
+ const wire={review,signatureBase64:sign(null,signedP6PrivateSourcePostReviewBytes(review),a.postReviewerKey).toString("base64")};verifyP6ExternalSourcePostReview(wire,t.postReviewerPublicKeyPem,pins);
+ return Object.freeze(Object.defineProperties({status:"CONDITIONAL_POST_PACKET_AWAIT_PUBLICATION_NO_GO",providerCalls:0,phase6PaidGo:false},
+  {privatePacketBytes:{value:packetBytes},privateWire:{value:wire},privatePins:{value:pins},privateSource:{value:src[0]}})) as any;
+}
+/** One explicit selected SOURCE query. A retained existing packet is never
+ * replaced, and no uncertainty causes a second INSERT or a new group. */
+export async function publishP6OneConditionalPost(input:{resources:Resources;readerClient:any;publisherClient:any;trust:any;authority:any;runDayIndex:number;sourceQuerySha256:string;prePacketSha256?:string;githubRunId:string}){
+ const {resources:r,readerClient,publisherClient,trust,authority,runDayIndex,sourceQuerySha256}=input,c=r.compiled;
+ if(readerClient===publisherClient||!H.test(sourceQuerySha256)||runDayIndex<c.policy.firstRunDayIndex||runDayIndex>c.policy.lastRunDayIndex||input.prePacketSha256&&!H.test(input.prePacketSha256))hold("EXPLICIT_QUERY_SCOPE");
+ const n=verifyP6NativePostDelegation(trust,authority),path=conditionalPostLogicalPath(sourceQuerySha256);
+ await r.preflight();
+ const existing=await readerClient.query("SELECT content_sha256 FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[path]);
+ if(existing.rowCount!==0)hold("EXISTING_QUERY_POST_NO_NEW_PACKET_OR_GROUP_NO_REPLAY");
+ const f=c.dailyPolicy.conditionalPreFeatureReview;
+ const page=await readP6ActualConditionalT6PostPreCandidatePage({readerClient,sourcePool:r.source,trust,selector:{runDayIndex,queryDigestSha256:sourceQuerySha256},pageSize:384,
+  policy:{independentPostCandidateReadOnlyApproved:true,independentNativeCandidateReadOnlyApproved:true,independentConditionalPostCandidateReadOnlyApproved:true,
+   existingPaidDispatchApproved:false,noProviderCredentialsInAudit:true,horizon:"T-6h",reviewedFrameSha256:n.reviewedFrameSha256,maximumPopulationStalenessSeconds:n.maximumPopulationStalenessSeconds,
+   providerContractSha256:n.reviewedProviderContractSha256,conditionalProtocolSha256:f.protocolSha256,externalConditionalPostContentUseReviewSha256:f.externalContentUseReviewSha256,conditionalPreFeatureReview:f}});
+ if(page.remainingAfterPageCount!==0)hold("COMPLETE_CANDIDATE_PAGE_REQUIRED");
+ const eligible=new Map(page.privateDecisions.filter((d:any)=>d.status==="ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW").map((d:any)=>[d.flightInstanceId,d]));
+ if(page.status!=="ACTUAL_CONDITIONAL_T6_POST_PRE_CANDIDATE_PAGE_NO_GO"||page.eligibleCount!==eligible.size||page.totalCandidateCount!==page.pageCandidateCount||
+  page.privateCandidates.length!==page.pageCandidateCount||!Number.isSafeInteger(page.pageCandidateCount)||page.pageCandidateCount<0||page.pageCandidateCount>384||
+  input.prePacketSha256&&!page.privateCandidates.some((p:any)=>p.expectedPacketSha256===input.prePacketSha256))hold("COMPLETE_EXACT_CANDIDATE_SCOPE");
+ if(eligible.size===0){
+  // This is an observed empty eligible set, not a conversion of an error,
+  // failed signature, missing permission or unknown commit into success.
+  const clock=await r.preflight(),current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex),index=assertP6CurrentPostPublicationDay(current,trust,runDayIndex);
+  const final=current.index.redactedSummary.observedDbClockUtc;
+  if(current.index.redactedSummary.indexSha256!==page.privateIndexSha256||at(clock)<at(page.observedDbClockUtc)||at(final)<at(clock)||at(final)-at(page.observedDbClockUtc)>120000)
+   hold("EMPTY_CANDIDATE_FINAL_CLOCK_OR_INDEX_DRIFT");
+  // A green SOURCE run only publishes the original PRE instructions. Its
+  // absent PRE can still be due later in this original service partition.
+  // Without a queue grant, the bounded reader may certify an empty final
+  // eligible set only after the last possible original T6 cutoff.
+  if(page.privateSourceScope.horizon!=="T-6h"||at(final)<at(page.privateSourceScope.expectedServiceWindowEndUtc)-21600000)
+   hold("ORIGINAL_PRE_WINDOW_STILL_OPEN");
+  return {status:"CONDITIONAL_POST_PUBLICATION_CENSORED_NO_ELIGIBLE_GROUP",observedAtUtc:final,policyCommitmentSha256:c.policyCommitmentSha256,
+   sourceQuerySha256,runDayIndex,indexRevision:index.revision,indexSha256:page.privateIndexSha256,signedCandidateCount:page.pageCandidateCount,
+   actualEligibleCount:0,postPacketsIssued:0,providerCalls:0,paidReservations:0,phase6PaidGo:false};
+ }
+ const candidates=page.privateCandidates.filter((p:any)=>eligible.has(p.flightInstanceId)&&(!input.prePacketSha256||p.expectedPacketSha256===input.prePacketSha256))
+  .sort((a:any,b:any)=>a.expectedSelectedTNativeUtc.localeCompare(b.expectedSelectedTNativeUtc)||a.flightInstanceId.localeCompare(b.flightInstanceId));
+ if(!candidates.length||input.prePacketSha256&&candidates.length!==1)hold("NO_REAL_ELIGIBLE_PROSPECTIVE_T6_GROUP");
+ const selected=candidates[0],current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
+ if(current.index.redactedSummary.indexSha256!==page.privateIndexSha256)hold("CURRENT_DAY_CHANGED_BEFORE_REVIEW");
+ const found=exactPreEntry(current,sourceQuerySha256,selected.expectedPacketSha256),pre=await readExactPre(readerClient,trust,found,selected.expectedPacketSha256);
+ const actual=await r.withPre(pre.bytes,readP6ActualConditionalPreGroup),fresh=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
+ const b=buildP6ConditionalPostPacket({resources:r,actual,page,current:fresh,authority,trust,githubRunId:input.githubRunId,prePacketExpiresAtUtc:pre.expiresAtUtc}),review=b.privateWire.review;
+ await publishP6PrivateSourcePostOnce({client:publisherClient,pins:b.privatePins,wire:b.privateWire,reviewerPublicKeyPem:trust.postReviewerPublicKeyPem,packetBytes:b.privatePacketBytes,
+  scope:{privateStoragePublicationApproved:true,separateProviderContentRightsReviewApproved:true,existingChildOrPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",
+   approvedMainCodeSha:trust.reviewedCodeSha,expectedPublisherSessionLogin:n.expectedPublisherSessionLogin,approvedRetentionNotAfterUtc:review.retentionNotAfterUtc,reviewedRightsSha256:trust.rightsSha256,
+   externalReviewEvidenceSha256:review.externalReviewEvidenceSha256,persistVerifiedReviewWire:true,expectedSourceDayRegistryLogicalPath:b.privateSource.filePath,expectedSourceDayRegistrySha256:b.privateSource.fileSha256}});
+ const stored=await readP6StoredPrivateReviewOnce({client:readerClient,trust,scope:ro,selector:{kind:"POST",runDayIndex,shardIndex:review.shardIndex,logicalPath:review.logicalPath,contentSha256:review.contentSha256}}),
+  receipt=await readP6PrivateSourcePostOnce(readerClient,stored.pins,stored.wire,stored.publicKeyPem);
+ const next=buildP6PostDayAppend({currentDay:await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex),signedPacket:b,receipt,
+  authority:{...authority,conditionalProductionTrust:c.trust,githubRunId:input.githubRunId},trust});
+ if(next.status!=="DELEGATED_POST_DAY_APPEND_AWAIT_PUBLICATION_NO_GO")hold("APPEND_UNKNOWN_NO_REPLAY");
+ await publishP6DayEpochIndexRevisionOnce({client:publisherClient,pins:next.privatePins,wire:next.privateWire,publicKeyPem:trust.dayReviewerPublicKeyPem,indexBytes:next.privateIndexBytes,
+  scope:{privateDayIndexStorageApproved:true,independentProviderContentsReviewApproved:true,existingPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",expectedPublisherSessionLogin:n.expectedPublisherSessionLogin,
+   approvedCodeSha:trust.reviewedCodeSha,approvedCalendarSha256:trust.calendarSha256,approvedRightsSha256:trust.rightsSha256,approvedRetentionNotAfterUtc:next.privateWire.review.retentionNotAfterUtc,persistVerifiedReviewWire:true}});
+ const after=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex),packet=JSON.parse(b.privatePacketBytes.toString("utf8")),hit=inspectP6IndexedPostRequests(after,packet.reviewed.requestSha256).hit;
+ if(!hit||hit.filePath!==path||hit.fileSha256!==review.contentSha256||after.index.redactedSummary.indexSha256!==next.indexSha256)hold("INDEPENDENT_FINAL_APPEND_READBACK");
+ const routingIntentSha256=sha(JSON.stringify(["phase6-reviewed-shard-handoff-v39","POST",runDayIndex,hit.shardIndex,hit.filePath,hit.fileSha256,hit.sourceRegistryFilePath,hit.sourceRegistrySha256,hit.notBeforeUtc,hit.hardLatestUtc]));
+ return {status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",observedAtUtc:after.index.redactedSummary.observedDbClockUtc,policyCommitmentSha256:c.policyCommitmentSha256,
+  sourceQuerySha256,runDayIndex,indexRevision:next.revision,indexSha256:next.indexSha256,shardIndex:hit.shardIndex,postPacketSha256:hit.fileSha256,routingIntentSha256,
+  childDispatchEarliestUtc:hit.notBeforeUtc,postDispatchEarliestUtc:packet.reviewed.postDispatchEarliestUtc,postDispatchHardLatestUtc:hit.hardLatestUtc,
+  assessmentWatermarkUtc:packet.conditionalPostSourceBinding.assessmentWatermarkUtc,providerCalls:0,paidReservations:0,phase6PaidGo:false};
+}

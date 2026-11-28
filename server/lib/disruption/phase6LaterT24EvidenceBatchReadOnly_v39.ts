@@ -1,3 +1,4 @@
+import type {P5WitnessedFrozenReference} from "./phase5ProspectiveProviderScheduleRevisionPrimary_v39";
 /** Native later-review prerequisite, READ ONLY, with original V0081 and
  * Stage24 semantics. Classify a bounded page of already exact-SHA-reviewed
  * SOURCE dossier candidates using the actual commissioned PRE role.
@@ -141,7 +142,7 @@ async function readP6ExactSelectedLaterT24Evidence(pool:Pick<Pool,"connect">,sel
   scope:SelectedScope,byReceipt:ReadonlyMap<string,ReviewReceipt>,unresolved:readonly string[],conditionalMetadataReaderLogin?:string,
   // Private positional authority: never read this mode from a caller's
   // extensible native scope. Only the conditional entry passes its frame.
-  conditionalFrozenT24SourceWindow?:{startUtc:string;endUtc:string},postCommittedT6=false){
+  conditionalFrozenT24SourceWindow?:{startUtc:string;endUtc:string},postCommittedT6=false,postSettlement=false){
  const priorClock=utc(scope.sourceObservedDbClockUtc),ids=selected.map(e=>e.source.flightInstanceId);
  if(postCommittedT6&&(!conditionalFrozenT24SourceWindow||!conditionalMetadataReaderLogin||selected.some(e=>e.source.horizon!=="T-6h")))hold("POST_WITNESS_PRIVATE_MODE");
  const c=await pool.connect();let begun=false,rollbackAttempted=false,discard=false;
@@ -181,13 +182,14 @@ async function readP6ExactSelectedLaterT24Evidence(pool:Pick<Pool,"connect">,sel
    return by;
   };
   const snaps=map(snap.rows),witnesses=map(witness.rows);
+  const privateWitnesses=new Map<string,P5WitnessedFrozenReference>();
   const decisions:Decision[]=selected.map(e=>{
    const s=e.source,id=s.flightInstanceId,native=utc(s.selectedTNativeUtc),cutoff=utc(s.ownPreCutoffUtc),
     sr=snaps.get(id)??[],wr=witnesses.get(id)??[],r=byReceipt.get(id);
    let status:P6LaterT24EvidenceStatus;
    let receiptSha256:string|null=null;
    if(postCommittedT6&&!H.test(s.expectedT24ReceiptSha256??""))status="T24_SIGNED_WITNESS_BINDING_UNAVAILABLE";
-   else if(postCommittedT6&&(now>=utc(s.sourceExpiresAtUtc)||now>=utc(s.assessmentWatermarkUtc)))status="POST_T24_WITNESS_WINDOW_ELAPSED_UNRESOLVED";
+   else if(postCommittedT6&&(now>=utc(s.sourceExpiresAtUtc)||(postSettlement?now<utc(s.assessmentWatermarkUtc):now>=utc(s.assessmentWatermarkUtc))))status="POST_T24_WITNESS_WINDOW_ELAPSED_UNRESOLVED";
    else if(!postCommittedT6&&!conditionalFrozenT24SourceWindow&&now>=cutoff-900000)status="LATER_REVIEW_LEAD_MISSED_CENSOR";
    else if(unresolved.includes(id))status="T24_PRIVATE_CUSTODY_INVALID_OR_EXPIRED_UNRESOLVED";
    else if(sr.length===0&&wr.length===0){
@@ -216,7 +218,12 @@ async function readP6ExactSelectedLaterT24Evidence(pool:Pick<Pool,"connect">,sel
      if(postCommittedT6&&(r.expectedReceiptSha256!==s.expectedT24ReceiptSha256||frozen!==native||frozenCutoff!==cutoff||
         utc(r.receipt.stage17PostCommitReadbackAtUtc)>=utc(s.preIssuedAtUtc)))hold("POST_SIGNED_WITNESS_OR_PRE_CLOCK_DRIFT");
      if(!postCommittedT6&&now>=frozenCutoff-900000)status="LATER_REVIEW_LEAD_MISSED_CENSOR";
-     else{status="T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED";receiptSha256=r.expectedReceiptSha256;}
+     else{status="T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED";receiptSha256=r.expectedReceiptSha256;
+      // The actual PG row has already been verified. Normalize its Date
+      // values to the exact ISO transport representation before signing a
+      // hash; JSON IPC must not change a signed witness commitment.
+      if(postCommittedT6)privateWitnesses.set(id,{witnessRow:Object.freeze(JSON.parse(JSON.stringify(wr[0]))),receipt:r.receipt,expected:{flightInstanceId:id,selectedTNativeUtc:new Date(frozen).toISOString(),expectedSelectedTVersion:scope.expectedSelectedTVersion,expectedFrameSha256:scope.expectedFrameSha256,expectedConfigSha256:scope.expectedConfigSha256,cutoffUtc:new Date(frozenCutoff).toISOString(),horizon:"T-6h"}});
+     }
     }catch{status="T24_RECEIPT_OR_NATIVE_ANCHOR_MISMATCH";}
    }
    return Object.freeze({flightInstanceId:id,horizon:s.horizon as "T-6h"|"T-90m",status,receiptSha256});
@@ -225,7 +232,7 @@ async function readP6ExactSelectedLaterT24Evidence(pool:Pick<Pool,"connect">,sel
    const completed=await c.query("SELECT clock_timestamp() AS now"),at=utc(completed.rows[0]?.now);
    if(completed.rowCount!==1||at<now||at-priorClock>120000)hold("POST_WITNESS_READ_CLOCK_DRIFT");
    for(let i=0;i<decisions.length;i++)if(decisions[i].receiptSha256!==null&&
-     (at>=utc(selected[i].source.sourceExpiresAtUtc)||at>=utc(selected[i].source.assessmentWatermarkUtc)))
+     (at>=utc(selected[i].source.sourceExpiresAtUtc)||(postSettlement?at<utc(selected[i].source.assessmentWatermarkUtc):at>=utc(selected[i].source.assessmentWatermarkUtc))))
     decisions[i]=Object.freeze({...decisions[i],status:"POST_T24_WITNESS_WINDOW_ELAPSED_UNRESOLVED",receiptSha256:null});
    now=at;
   }
@@ -236,7 +243,8 @@ async function readP6ExactSelectedLaterT24Evidence(pool:Pick<Pool,"connect">,sel
   const report={status:"ACTUAL_T24_EVIDENCE_PAGE_FOR_SEPARATE_LATER_REVIEW_NO_GO",expectedDossierSha256:scope.expectedDossierSha256,
    runDayIndex:scope.runDayIndex,pageIndex:scope.pageIndex,observedDbClockUtc:new Date(now).toISOString(),
    candidateCount:decisions.length,counts,sourceRightsCertified:false,reviewedPacketsIssued:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
-  return Object.freeze(Object.defineProperty(report,"privateDecisions",{value:Object.freeze(decisions),enumerable:false})) as typeof report&{readonly privateDecisions:readonly Decision[]};
+  for(const d of decisions)if(d.receiptSha256===null)privateWitnesses.delete(d.flightInstanceId);
+  return Object.freeze(Object.defineProperties(report,{privateDecisions:{value:Object.freeze(decisions),enumerable:false},privateWitnesses:{value:privateWitnesses,enumerable:false}})) as typeof report&{readonly privateDecisions:readonly Decision[];readonly privateWitnesses:ReadonlyMap<string,P5WitnessedFrozenReference>};
  }finally{
   try{
    if(begun&&!rollbackAttempted){
@@ -394,7 +402,8 @@ export interface P6ConditionalPostWitnessReadScope {
  sourceObservedDbClockUtc:string;serviceWindowStartUtc:string;serviceWindowEndUtc:string;
 }
 export async function readP6ConditionalPostT24WitnessPage(prePool:Pick<Pool,"connect">,anchors:readonly P6ConditionalPostWitnessAnchor[],
- scope:P6ConditionalPostWitnessReadScope,custody:PendingStoredT24Custody){
+ scope:P6ConditionalPostWitnessReadScope,custody:PendingStoredT24Custody,mode:"PLANNING_BEFORE_W"|"SETTLEMENT_AFTER_FROZEN_W"="PLANNING_BEFORE_W"){
+ if(!["PLANNING_BEFORE_W","SETTLEMENT_AFTER_FROZEN_W"].includes(mode))hold("POST_WITNESS_READ_MODE");
  const t=custody?.trust;
  if(!scope||scope.independentConditionalPostWitnessReadApproved!==true||scope.existingPaidDispatchApproved!==false||
     ![scope.manifestSha256,scope.rightsSha256,scope.releaseSha256,scope.expectedFrameSha256,scope.sourceQueryDigestSha256].every(v=>H.test(v??""))||
@@ -408,7 +417,7 @@ export async function readP6ConditionalPostT24WitnessPage(prePool:Pick<Pool,"con
  if(start>=end||new Set(anchors.map(x=>x.flightInstanceId)).size!==anchors.length)hold("CONDITIONAL_POST_WITNESS_PAGE");
  const selected=anchors.map(a=>{
   const T=utc(a.selectedTNativeUtc),cutoff=utc(a.predictionCutoffUtc),pre=utc(a.preIssuedAtUtc),expiry=utc(a.sourceExpiresAtUtc),watermark=utc(a.assessmentWatermarkUtc);
-  if(!/^leg:g5a:[a-f0-9]{64}$/.test(a.flightInstanceId)||T<start||T>=end||T-cutoff!==21600000||pre>=cutoff||pre>sourceAt||watermark!==T+7200000||expiry<=watermark||sourceAt>=watermark||
+  if(!/^leg:g5a:[a-f0-9]{64}$/.test(a.flightInstanceId)||T<start||T>=end||T-cutoff!==21600000||pre>=cutoff||pre>sourceAt||watermark!==T+7200000||expiry<=watermark||sourceAt>=expiry||(mode==="PLANNING_BEFORE_W"?sourceAt>=watermark:sourceAt<watermark)||
      a.configSha256!==t.expectedConfigSha256||a.selectedTVersion!==t.expectedSelectedTVersion||
      (a.expectedT24ReceiptSha256!==undefined&&!H.test(a.expectedT24ReceiptSha256)))hold("CONDITIONAL_POST_WITNESS_ANCHOR");
   return {source:{flightInstanceId:a.flightInstanceId,selectedTNativeUtc:a.selectedTNativeUtc,ownPreCutoffUtc:a.predictionCutoffUtc,horizon:"T-6h",
@@ -424,12 +433,12 @@ export async function readP6ConditionalPostT24WitnessPage(prePool:Pick<Pool,"con
  const read=await readP6ExactSelectedLaterT24Evidence(prePool,selected,{expectedDossierSha256:scope.sourceQueryDigestSha256,
   expectedFrameSha256:scope.expectedFrameSha256,expectedConfigSha256:t.expectedConfigSha256,expectedSelectedTVersion:t.expectedSelectedTVersion,
   pageIndex:1,runDayIndex:scope.runDayIndex,sourceObservedDbClockUtc:got.observedDbClockUtc},byReceipt,unresolved,custody.scope.expectedSessionLogin,
-  {startUtc:scope.serviceWindowStartUtc,endUtc:scope.serviceWindowEndUtc},true);
+  {startUtc:scope.serviceWindowStartUtc,endUtc:scope.serviceWindowEndUtc},true,mode==="SETTLEMENT_AFTER_FROZEN_W");
  if(utc(read.observedDbClockUtc)-sourceAt>120000)hold("POST_WITNESS_TOTAL_CLOCK");
  const verified=read.privateDecisions.filter(d=>d.status==="T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED"&&d.receiptSha256!==null).length;
  const summary={status:"ACTUAL_CONDITIONAL_POST_T24_WITNESS_READ_NO_GO",runDayIndex:scope.runDayIndex,candidateCount:anchors.length,
   verifiedT24WitnessCount:verified,unresolvedT24WitnessCount:anchors.length-verified,observedDbClockUtc:read.observedDbClockUtc,
   counts:read.counts,scientificReviewStillRequired:true,standaloneLaterAuthorized:false,postIssuerCommissioned:false,physicalGateOutCertified:false,
   providerCalls:0,databaseWrites:0,phase6PaidGo:false};
- return Object.freeze(Object.defineProperty(summary,"privateDecisions",{value:read.privateDecisions,enumerable:false})) as typeof summary&{readonly privateDecisions:readonly Decision[]};
+ return Object.freeze(Object.defineProperties(summary,{privateDecisions:{value:read.privateDecisions,enumerable:false},privateWitnesses:{value:read.privateWitnesses,enumerable:false}})) as typeof summary&{readonly privateDecisions:readonly Decision[];readonly privateWitnesses:ReadonlyMap<string,P5WitnessedFrozenReference>};
 }

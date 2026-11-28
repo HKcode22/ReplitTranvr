@@ -23,6 +23,21 @@ on:
       - 'tests/phase7_post_preservation_bridge_v39.test.ts'
       - 'tests/phase7_post_scoped_group_v39.test.ts'
       - 'data-collection/phase5/review-tools/p7_research_expiry_candidate_NOT_FOR_INSTALL.sql'
+      - 'data-collection/phase5/review-tools/p7_pre_fragment_storage_candidate_NOT_FOR_INSTALL.sql'
+      - 'migrations/staged/V0115__phase5b_conditional_t6_scoped_packet_b_read_v39.sql'
+      - 'migrations/staged/V0116__phase7_conditional_schedule_settlement_v39.sql'
+      - 'data-collection/phase5b/reviews/v0116_expected_catalog.json'
+      - 'scripts/v39_phase5b_v0116_owner_once_v39.mjs'
+      - 'tests/phase5b_v0116_owner_once_v39.test.mjs'
+      - 'scripts/v39_phase5b_production_completion_986_owner.mjs'
+      - 'tests/phase5b_production_completion_986_owner_v39.test.mjs'
+      - 'tests/phase5b_production_completion_bootstrap_v39.test.mjs'
+      - 'server/lib/disruption/phase6Conditional*'
+      - 'server/lib/disruption/phase7ConditionalScheduleSettlement_v39.ts'
+      - 'server/lib/disruption/phase7RetainedPreCoverage_v39.ts'
+      - 'tests/phase6_conditional_schedule_producer_v39.test.ts'
+      - 'tests/phase6_conditional_schedule_producer_integration_v39.test.ts'
+      - 'tests/phase7_conditional_schedule_settlement_pg16_v39.test.ts'
       - '.github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml'
 permissions:
   contents: read
@@ -82,3 +97,60 @@ jobs:
         run: |
           set -Eeuo pipefail
           test ! -d "$RUNNER_TEMP/p7-post-ci-$GITHUB_RUN_ID" || node --import tsx scripts/v39_phase7_local_post_role_runner_rehearsal_v39.ts stop
+
+  conditional-v0116-owner-real-pg16:
+    # A separate fresh service keeps the authentic V0116 fixture independent
+    # of the original native bundle tests and their already-created roles.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: neondb
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d neondb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      V39_P7_V0116_DISPOSABLE_PG16: '1'
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable'
+      V39_DATABASE_RUNTIME_URL: ''
+      P5_V39_PRE_DATABASE_URL: ''
+      P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
+      AERODATABOX_API_KEY: ''
+      RAPIDAPI_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      V39_PHASE6_OWNER_APPROVED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '20', cache: npm}
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Actual nonsuperuser V0116 install, rollback, readback, ACL and expiry
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_ACTIONS" = true
+          test "$V39_P7_V0116_DISPOSABLE_PG16" = 1
+          test "$DATABASE_URL" = 'postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable'
+          test -z "$V39_DATABASE_RUNTIME_URL$P5_V39_PRE_DATABASE_URL$P5_V39_OTHER_REST_RESERVE_DATABASE_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
+          test "$ADB_AUTO_COLLECT" = 0
+          test "$V39_PHASE6_PROCESS_ARMED" = 0
+          test -z "${P7_V0116_WRITE_CATALOG:-}"
+          npx --no-install vitest run tests/phase7_conditional_schedule_settlement_pg16_v39.test.ts --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/p7-v0116-results.json"
+          node --input-type=module - "$RUNNER_TEMP/p7-v0116-results.json" <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const r=JSON.parse(readFileSync(process.argv[2],'utf8'));
+          if(r.success!==true||r.numTotalTests<10||r.numPassedTests!==r.numTotalTests||r.numFailedTests!==0||r.numPendingTests!==0||r.numTodoTests!==0)
+            throw Error('V0116_REAL_PG16_TESTS_MUST_ALL_EXECUTE_WITHOUT_SKIPS');
+          console.log('V0116_OWNER_AND_CONDITIONAL_STORAGE_ACTUAL_PG16_ALL_TESTS_EXECUTED_NO_PROVIDER');
+          NODE

@@ -1,4 +1,6 @@
 import {p6ReviewedPolicyMatchesRuntime} from "./phase6ReviewedRuntimeCode_v39.mjs";
+import {compileP6ConditionalSchedulePolicy} from "./phase6ConditionalSchedulePolicyCompiler_v39";
+import {readP6ConditionalPostBinding} from "./phase6ConditionalPostRequestBinding_v39";
 /** Independent no-GET restart admission for one previously attempted signed
  * POST. Verifies the actual retained day revision, original signed packet and
  * GitHub child identity. Never calls the paid-child admission/dispatcher.
@@ -147,9 +149,16 @@ export async function readP7StoredPostRecoveryPacket(env:NodeJS.ProcessEnv,s:P7R
     categoryBudgetSha256:env.V39_P5_POST_CATEGORY_BUDGET_SHA256!,providerContractSha256:env.V39_P5_POST_PROVIDER_CONTRACT_SHA256!,
     requestSha256:packet.reviewed?.requestSha256,requestContextSha256:packet.reviewed?.reviewedRequestContextSha256,
     frameSha256:env.V39_P5_FRAME_HASH!,providerPriceSha256:env.V39_P5_POST_PRICE_SHA256!});
-  if(p.runDayIndex!==s.runDayIndex||p.postDispatchEarliestUtc!==route.notBeforeUtc||p.postDispatchHardLatestUtc!==route.hardLatestUtc)HOLD("ORIGINAL_PACKET_ROUTE_CLOCK");
+  let notBefore=p.postDispatchEarliestUtc;
+  if(packet.conditionalPostSourceBinding!==undefined){
+   const conditional=compileP6ConditionalSchedulePolicy(env);
+   if(env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||conditional.policyCommitmentSha256!==env.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256)HOLD("CONDITIONAL_NOT_COMMISSIONED");
+   const b=readP6ConditionalPostBinding(packet,conditional.trust,z.observedDatabaseClockUtc,originalRun);
+   notBefore=new Date(at(b.assessmentWatermarkUtc)-b.policy.requestPolicy.prearmLeadSeconds*1000).toISOString();
+  }
+  if(p.runDayIndex!==s.runDayIndex||notBefore!==route.notBeforeUtc||p.postDispatchHardLatestUtc!==route.hardLatestUtc)HOLD("ORIGINAL_PACKET_ROUTE_CLOCK");
   const out={status:"EXACT_ORIGINAL_RUN_AND_RETAINED_SIGNED_POST_RECOVERY_PACKET_NO_GET",providerCalls:0,paidReservations:0,phase6PaidGo:false};
-  return Object.freeze(Object.defineProperty(out,"privatePacket",{value:Object.freeze(p),enumerable:false})) as typeof out&{readonly privatePacket:Readonly<P5ReviewedFuturePostOneGet>};
+  return Object.freeze(Object.defineProperties(out,{privatePacket:{value:Object.freeze(p),enumerable:false},privateSignedPacket:{value:packet,enumerable:false}})) as typeof out&{readonly privatePacket:Readonly<P5ReviewedFuturePostOneGet>;readonly privateSignedPacket:typeof packet};
  }finally{await c.end().catch(()=>{});}
 }
 export interface P7RecoveryReceiptTransport{
@@ -217,13 +226,23 @@ export async function discoverP7WorkflowRunRecoverySelector(env:NodeJS.ProcessEn
 /** Actual recovery process; no paid child or its environment. */
 export async function executeP7StoredPostRecovery(env:NodeJS.ProcessEnv,selector:P7RecoverySelector,liveTransport?:import("./phase7SignedPostConsumer_v39").Phase7PrivateOutcomeReviewTransport){
  const a=admitP7StoredPostRecovery(env,selector);
- const packet=(await readP7StoredPostRecoveryPacket(env,selector)).privatePacket;
+ const retained=await readP7StoredPostRecoveryPacket(env,selector),packet=retained.privatePacket;
  const pool=new Pool({connectionString:a.privateSourceUrl,max:1,connectionTimeoutMillis:8000,query_timeout:25000,application_name:"p7_post_recovery_execution"});
  try{
   const source=makeP5Stage28DedicatedRolePool(pool,{group:"source",reviewedDedicatedLogin:"phase5_p5_source_login_20261108",forbiddenApplicationLogin:"phase5_p30_prepare_login_20261107"});
   const scope=await discoverPhase7CommittedPostScope(source,packet);
   const transport=liveTransport??openP7StoredPostRecoveryTransport(env,scope);
   const wire=await transport.readExactRecoveryReceipt(scope);
+  if(retained.privateSignedPacket.conditionalPostSourceBinding!==undefined){
+   const audit=await readP6CommittedPostOutcomeObservability(source,scope);
+   verifyPhase7RecoveryReceiptForAudit(env,scope,audit,wire,audit.privateObservedDbClockUtc);
+   const [{openP7ProtectedConditionalPostConsumer},{openP7LocalConditionalPostTransport}]=await Promise.all([
+    import("./phase6ConditionalScheduleProtectedRuntime_v39"),import("./phase7LocalPrivatePostHandoff_v39")]);
+   const opened=openP7ProtectedConditionalPostConsumer(env,retained.privateSignedPacket,openP7LocalConditionalPostTransport(env));
+   try{return {status:"EXACT_CONDITIONAL_POST_ORIGINAL_RECOVERED_NO_PAID_REPLAY",providerCalls:0,paidReservations:0,phase6PaidGo:false,
+    actualPhysicalEventCertified:false,preservation:await opened.recoverCommitted(scope)}}
+   finally{await opened.close()}
+  }
   const opened=openPhase7ProtectedPostConsumer(env,transport);
   try{return await recoverPhase7CommittedPost({env,scope,wire,source,consumer:opened.consumer})}
   finally{await opened.close()}

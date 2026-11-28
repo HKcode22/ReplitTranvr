@@ -11,12 +11,14 @@ import {openP7PrivateSignedReviewReader,postRecoveryReviewSelector,postSettlemen
 import type {Phase7PrivateOutcomeReviewTransport} from "./phase7SignedPostConsumer_v39";
 import type {P6PostCommittedScope} from "./phase6ActualPostOutcomeObservability_v39";
 import type {P7RecoverySelector} from "./phase7StoredPostRecoveryAdmission_v39";
+import type {P6ConditionalPostReviewTransport} from "./phase6ConditionalScheduleProtectedRuntime_v39";
+import type {P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleReceiptProducer_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P7_LOCAL_POST_"+s)};
 const H=/^[a-f0-9]{64}$/,C=/^[a-f0-9]{40}$/,R=/^[1-9][0-9]{4,14}$/;
 const exact=(v:any,k:string[])=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===k.length&&k.every(x=>Object.hasOwn(v,x));
 type Scope={runId:string;codeSha:string;manifestSha256:string;rightsSha256:string;originalRunId:string;day:number;packetSha256:string};
 export type PostRole="reviewer"|"publisher";
-type Op="ready"|"stop"|"recovery"|"prepare"|"settlement"|"publish";
+type Op="ready"|"stop"|"recovery"|"prepare"|"settlement"|"conditional"|"publish";
 type Request={scope:Scope;op:Op;body:any;sha256:string};
 const bytes=(x:unknown)=>{const b=Buffer.from(JSON.stringify(x)+"\n");if(b.length>1024*1024)hold("FRAME_BOUND");return b};
 export function postLocalScope(e:NodeJS.ProcessEnv):Scope{
@@ -52,11 +54,12 @@ function validate(q:Request,s:Scope,role?:PostRole){
   const x=q.body.selector as P7ReviewSelector;p7ReviewPath(x);
   if(x.runDayIndex!==s.day||!["POST_RECOVERY","POST_SETTLEMENT"].includes(x.kind))hold("PUBLISH_SELECTOR");
  }else{
-  if(role==="publisher"||!["recovery","prepare","settlement"].includes(q.op))hold("OPERATION");
+  if(role==="publisher"||!["recovery","prepare","settlement","conditional"].includes(q.op))hold("OPERATION");
   assertCommitted(s,q.body?.committed);
   if(q.op==="recovery"&&(!exact(q.body,["committed","priorAudit"])||!exact(q.body.priorAudit,["sha256","observedAtUtc"])))hold("PRIOR_AUDIT");
   if(q.op==="prepare"&&!exact(q.body,["committed"]))hold("PREPARE");
   if(q.op==="settlement"&&(!exact(q.body,["committed","anchor","fragments","observedDbClockUtc"])||!Array.isArray(q.body.fragments)||q.body.fragments.length<1||q.body.fragments.length>3))hold("GROUP");
+  if(q.op==="conditional"&&(!exact(q.body,["committed","prePacketBase64"])||typeof q.body.prePacketBase64!=="string"||q.body.prePacketBase64.length<400||q.body.prePacketBase64.length>94000||Buffer.from(q.body.prePacketBase64,"base64").toString("base64")!==q.body.prePacketBase64))hold("CONDITIONAL_ORIGINAL_PRE_BYTES");
  }
 }
 export async function callP7PostRole(path:string,scope:Scope,op:Op,body:any=null,timeout=45000){
@@ -67,7 +70,8 @@ export async function callP7PostRole(path:string,scope:Scope,op:Op,body:any=null
   return x.value;
  }finally{s.destroy()}
 }
-export async function listenP7PostRole(path:string,scope:Scope,role:PostRole,handler:(q:Request)=>Promise<any>){
+export async function listenP7PostRole(path:string,scope:Scope,role:PostRole,handler:(q:Request)=>Promise<any>,lifetimeMs=14*60000){
+ if(![14*60000,20*60000].includes(lifetimeMs))hold("ROLE_LIFETIME_BOUND");
  let busy=false,closed=false,failed=false;const seen=new Set<string>(),sockets=new Set<Socket>();
  let done!:()=>void;const finished=new Promise<void>(r=>{done=r});
  const server=createServer({allowHalfOpen:true},s=>{
@@ -89,9 +93,19 @@ export async function listenP7PostRole(path:string,scope:Scope,role:PostRole,han
  });
  const close=async()=>{if(closed)return;closed=true;clearTimeout(timer);for(const s of sockets)s.destroy();await new Promise<void>(r=>server.close(()=>r()));try{if(lstatSync(path).isSocket())unlinkSync(path)}catch{}done()};
  await new Promise<void>((resolve,reject)=>{server.once("error",reject);server.listen(path,()=>{server.off("error",reject);resolve()})});
- chmodSync(path,0o600);const timer=setTimeout(()=>{void close()},14*60000);
+ chmodSync(path,0o600);const timer=setTimeout(()=>{void close()},lifetimeMs);
  server.on("error",()=>{void close()});
  return {closed:finished,close};
+}
+/** No conditional signing authority in the consumer. The existing isolated
+ * reviewer re-reads the signed POST packet, actual original and PRE group. */
+export function openP7LocalConditionalPostTransport(e:NodeJS.ProcessEnv,call=callP7PostRole):P6ConditionalPostReviewTransport{
+ if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1")hold("CONDITIONAL_UNCOMMISSIONED");
+ const {scope,paths}=postSocketPaths(e);
+ return {async preflight(){await call(paths.reviewer,scope,"ready")},async issue(committed,prePacketBytes){
+  assertCommitted(scope,committed);
+  return await call(paths.reviewer,scope,"conditional",{committed,prePacketBase64:prePacketBytes.toString("base64")},120000) as P6ConditionalPostReviewEnvelope;
+ }};
 }
 /** Recovery completion event has no workflow input selector. Reuse the
  * existing private, exact recovery handoff created by the independently

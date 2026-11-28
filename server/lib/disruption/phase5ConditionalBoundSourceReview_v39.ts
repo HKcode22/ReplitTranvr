@@ -20,6 +20,8 @@ type ReviewScope={
   * inferred from a SOURCE packet, native feature policy, or rights hash. */
  externalContentUseReviewSha256?:string;
 };
+const authenticConditionalReads=new WeakSet<object>();
+export function requireP5ActualConditionalSourceReview(value:object){if(!authenticConditionalReads.has(value))throw Error("HOLD_P5_CONDITIONAL_BOUND_ACTUAL_READ_REQUIRED");}
 const SHA=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const hold=(why:string):never=>{throw Error("HOLD_P5_CONDITIONAL_BOUND_"+why);};
@@ -173,9 +175,9 @@ export async function readP5ExactConditionalPermitPage(pool:P5EReadOnlyPgPool,s:
 async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedDecodedBodySha256?:string},signed:boolean,
  permits?:readonly P5Stage14SingleFlightPrePermit[],timing?:P5ConditionalRecoveryTiming){
  if(input.externalContentUseReviewSha256!==undefined&&(!signed||!SHA.test(input.externalContentUseReviewSha256)))hold("CONDITIONAL_FEATURE_REVIEW_SCOPE");
- const c=await pool.connect();let began=false;
+ const c=await pool.connect();let beginAttempted=false,closed=false,commitAttempted=false,discard=false;
  try{
-  await c.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");began=true;
+  beginAttempted=true;await c.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='15s'");
   await c.query("SET LOCAL lock_timeout='2000ms'");
   const g=(await c.query("SELECT session_user::text AS login,current_user::text AS actor,current_database() AS db,current_setting('server_version_num')::integer AS version,current_setting('transaction_read_only') AS ro,NOT pg_is_in_recovery() AS primary")).rows;
@@ -276,17 +278,21 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
      normalizedMember:Object.freeze({...member}),observedDbClockUtc:endClock,sourceExpiresAtUtc:v.sourceExpiresAtUtc});
    }));
   }
-  await c.query("COMMIT");began=false;
+  commitAttempted=true;await c.query("COMMIT");closed=true;
   const out={report:liveReport,memberReview:liveMemberReview,observedDbClockUtc:endClock,
     conditionalFeatureReview:{status:!finalReport.predictionTimingReviewed?"CONDITIONAL_IDENTITY_FEATURE_DRAFTS_NOT_PRE_ELIGIBLE":s.externalContentUseReviewSha256?"CONDITIONAL_FEATURE_DRAFTS_NOT_SIGNED":"NO_CONDITIONAL_FEATURE_USE_SCOPE",
      predictionTimingReviewed:finalReport.predictionTimingReviewed,
     featureDraftCount:liveDrafts.length,lateDraftCount:featureDrafts.length-liveDrafts.length,
     evidencedFidsFields:liveDrafts.reduce((n,x)=>n+x.compiled.evidencedFidsFields,0),
     missingFidsFields:liveDrafts.reduce((n,x)=>n+x.compiled.missingFidsFields.length,0),actualPreIssued:false,providerCalls:0,databaseWrites:0}};
-  return Object.freeze(Object.defineProperties(out,{privateFeatureDrafts:{value:Object.freeze(liveDrafts),enumerable:false},
+  const result=Object.freeze(Object.defineProperties(out,{privateFeatureDrafts:{value:Object.freeze(liveDrafts),enumerable:false},
    privatePermitReadbacks:{value:privatePermitReadbacks,enumerable:false},
-   privateSourceExpiresAtUtc:{value:stamp(o.source_expires_at_utc),enumerable:false},privateSourceBoundAtUtc:{value:stamp(o.bound_at_utc),enumerable:false}})) as typeof out&{
+   privateSourceExpiresAtUtc:{value:stamp(o.source_expires_at_utc),enumerable:false},privateOriginalSourceAvailableAtUtc:{value:stamp(o.source_available),enumerable:false},privateSourceBoundAtUtc:{value:stamp(o.bound_at_utc),enumerable:false}})) as typeof out&{
    readonly privateFeatureDrafts:readonly (typeof featureDrafts)[number][];readonly privatePermitReadbacks:readonly P5ConditionalPermitReadback[]|null;
-   readonly privateSourceBoundAtUtc:string;readonly privateSourceExpiresAtUtc:string};
- }finally{if(began)await c.query("ROLLBACK").catch(()=>{});c.release();}
+   readonly privateSourceBoundAtUtc:string;readonly privateSourceExpiresAtUtc:string;readonly privateOriginalSourceAvailableAtUtc:string};
+  authenticConditionalReads.add(result);return result;
+ }finally{
+  try{if(beginAttempted&&!closed){discard=commitAttempted;try{await c.query("ROLLBACK")}catch{discard=true;hold("TRANSACTION_CLEANUP_UNACKNOWLEDGED")}}}
+  finally{(c as typeof c&{release(destroy?:boolean):void}).release(discard)}
+ }
 }

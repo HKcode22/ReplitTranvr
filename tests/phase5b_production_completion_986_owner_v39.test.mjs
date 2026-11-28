@@ -1,0 +1,270 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {scopedOwnerEnvironment} from "../scripts/v39_phase5b_owner_scoped_exec_v39.mjs";
+const head="a".repeat(40),main="b".repeat(40),repo={full_name:COMPLETION_REPO},relayRepo={full_name:"HKcode22/TravnrClockRelay"};
+const target=(merged=false)=>({number:986,head:{sha:head,repo},base:{ref:"main",repo},state:merged?"closed":"open",merged,merge_commit_sha:merged?main:null});
+const relay=(merged=false)=>({number:32,head:{sha:COMPLETION_RELAY_HEAD,repo:relayRepo},base:{ref:"main",repo:relayRepo},state:merged?"closed":"open",merged});
+const initial=Date.parse("2026-11-29T14:20:00.000Z"),iso=at=>new Date(at).toISOString();
+function audit(at){return {
+ budget:{status:"REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO",mismatchCount:0,providerCalls:0,databaseWrites:0,currentAndFutureDateUnreservedUpperBound:35000,protectedFloor:1000,observedAtUtc:iso(at)},
+ account:{status:"FREE_ACCOUNT_PREARM_STABLE_ZERO_ACTIVE_SUBSCRIPTIONS_NO_PAID_PROVIDER",balancesStable:true,activeBillableSubscriptions:0,providerFreeReads:3,providerPaidGets:0,providerMutations:0,holdReasons:[],apiUnitsRemaining:59286,observedAtUtc:iso(at)}
+};}
+const runIds=[1001,1002,1003,1004];
+const sourceRun=(id,at,status="completed")=>({id,head_sha:main,head_branch:"main",path:".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",event:"workflow_dispatch",actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"},run_attempt:1,created_at:iso(initial),status,conclusion:status==="completed"?"success":null});
+function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED",prior=false,terminalAfter=null,fullPositive=false,startAt=initial,knownPost=false}={}){
+ let at=startAt,merged=alreadyMerged;const calls=[],saved=[],waits=[];
+ const planned={"T-24h":"2026-11-29T15:45:00.000Z","T-6h":"2026-11-30T09:45:00.000Z","T-90m":"2026-11-30T14:15:00.000Z"};
+ const inspect=horizon=>{
+  const h=horizon??"T-24h",dispatch=Date.parse(planned[h]),open=dispatch-90*60000;
+  const state=prior?"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY":readiness==="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED"&&at<open?"WAIT_ORIGINAL_PREARM_WINDOW":readiness;
+  return {status:"READONLY_ORIGINAL_PROSPECTIVE_WINDOW",scope:{runDayIndex:5,horizon:h,serviceWindowEndUtc:"2026-11-30T20:00:00.000Z",preparationOpensUtc:"2026-11-29T03:45:00.000Z",prearmOpensUtc:iso(open),prearmClosesUtc:iso(dispatch-15*60000),plannedDispatchUtc:planned[h]},
+   readiness:{status:state,drawCount:4,preparedCount:readiness==="WAIT_ORIGINAL_DAY_PREPARATION"?0:288,nextEligibleAtUtc:iso(open)}};
+ };
+ let postDispatched=false,postInspections=0;
+ const postAt=Date.parse("2026-11-30T17:45:00.000Z"),postW=Date.parse("2026-11-30T18:00:00.000Z");
+ const postStatus=()=>({schema:"v39.phase5b.conditional-post-pilot-owner.v1",status:postDispatched&&at>=postW?"CONDITIONAL_POST_PILOT_TERMINAL_EXECUTIONS_OBSERVED":postDispatched?"CONDITIONAL_POST_PILOT_ACKNOWLEDGED_OBSERVATION_PENDING":"CONDITIONAL_POST_PILOT_WAIT_ORIGINAL_WINDOW",
+  publicationCount:4,noEligibleGroupCount:0,sourceSkippedCount:0,pendingPublicationCount:0,dueUnsubmittedCount:!postDispatched&&at>=postAt?4:0,newDispatchesNeeded:!postDispatched&&at>=postAt,
+  nextEligibleAtUtc:postDispatched?null:iso(postAt),allTerminal:postDispatched&&at>=postW,workflowDispatches:0,acknowledgedChildren:postDispatched?4:0,terminalChildren:postDispatched&&at>=postW?4:0,
+  verifiedConditionalGroups:postDispatched&&at>=postW?4:0,actualDurableConditionalEvidenceVerified:postDispatched&&at>=postW});
+
+ const ports={
+  api:async path=>{
+   calls.push({api:path});
+   if(path==="user")return {login:"HKcode22"};
+   if(path.endsWith("ReplitTranvr/git/ref/heads/main"))return {object:{sha:merged?main:COMPLETION_BASE}};
+   if(path.endsWith("/pulls/986"))return target(merged);
+   if(path.endsWith("/pulls/32"))return relay(merged);
+   if(/\/actions\/runs\/\d+$/.test(path))return sourceRun(Number(path.split("/").at(-1)),at,terminalAfter!==null&&at<terminalAfter?"in_progress":"completed");
+   throw Error("unexpected GET "+path);
+  },
+  invoke:async call=>{
+   calls.push(call);let json,code=0;
+   if(call.name==="RELAY_32")json={status:"EXACT_RELAY_RETENTION_RECOVERY_DEPLOYED_WITH_PAID_ROUTES_PAUSED",targetMainSha:COMPLETION_BASE};
+   else if(call.name==="TARGET_986_READONLY")json={status:"EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY"};
+   else if(call.name==="TARGET_986")merged=true;
+   else if(call.name==="V0116")json={status:"V0116_INSTALLED_EXACT_NO_GO",schemaInstalled:true,providerCalls:0,studyDataWrites:0};
+   else if(call.name==="CONDITIONAL_POST_COMMISSION")json={status:"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO"};
+   else if(call.name==="PRE_ACTORS"){json={status:actorStatus??"PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES"};if(actorStatus)code=2;}
+   else if(call.name.startsWith("REST_BUDGET_"))json=audit(at).budget;
+   else if(call.name.startsWith("FREE_ACCOUNT_"))json=audit(at).account;
+   else if(call.name==="PRESERVATION_INITIAL")json={status:"P5B_RETENTION_AND_P7_STORAGE_METADATA_READONLY",totals:{cutoff_safe_pre_rows:0}};
+   else if(call.name.startsWith("PILOT_INSPECT_"))json=inspect(call.args[2]);
+   else if(call.name.startsWith("PILOT_SUBMISSION_"))json=prior?{status:"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY",dispatchIdentityReconciled:true,workflowDispatches:0,matchingRunIds:runIds}:{status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:4,acknowledgedRunIds:runIds};
+   else if(call.name.startsWith("PILOT_ACTUAL_READBACK_")||call.name==="PILOT_T6_AFTER_ORIGINAL_CUTOFFS"||call.name.startsWith("PILOT_FINAL_READBACK_"))json={status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE",readback:{status:fullPositive?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",independentOwnerReadback:true,conditional_packet_b_rows:fullPositive?4:0,physicalOutcomeCertified:false}};
+   else if(call.name==="DAY5_NONPAID_PREPARATION")json={status:"DAY5_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED",preparedQueryCountCertified:false};
+   else if(call.name==="DAY5_PREPARATION_DB_READBACK")json={readiness:{preparedCount:0,drawCount:4}};
+   else if(call.name.startsWith("DAY5_CONDITIONAL_POST_PUBLICATION"))json={...postStatus(),status:"CONDITIONAL_ORIGINAL_T6_POST_PUBLICATIONS_VERIFIED_NO_PAID_GO",nextEligibleAtUtc:iso(postAt)};
+   else if(call.name==="DAY5_CONDITIONAL_POST_INSPECT"){postInspections++;json=postStatus();}
+   else if(call.name==="DAY5_CONDITIONAL_POST_PRIOR_READONLY"){if(knownPost)postDispatched=true;json={...postStatus(),publicationCount:knownPost?4:0};}
+   else if(call.name.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")){postDispatched=true;json={...postStatus(),workflowDispatches:4};}
+   else throw Error("unexpected command "+call.name);
+   const out={code,json};if(alter)alter(call,out,{get at(){return at;},set at(v){at=v;},get postInspections(){return postInspections;}});return out;
+  },
+  save:async(name,value)=>saved.push({name,value}),now:()=>at,sleep:async ms=>{waits.push(ms);at+=ms;},progress:()=>{}
+ };
+ return {ports,calls,saved,waits,run:mode=>runProductionCompletion({head,mode,receiptDirectory:"/tmp/p5b-private-fixture",pauseFile:"/tmp/p5b-reviewed-pause"},ports)};
+}
+for(const scope of ["GH_ONLY","DB_AND_GH","FREE_ACCOUNT_ONLY"])test("bootstrap "+scope+" equals the independently tested credential projection",()=>{
+ const ambient={PATH:"/bin",HOME:"/home/example",LANG:"C",NODE_OPTIONS:"--require=evil",NODE_PATH:"/evil",BASH_ENV:"/evil",DATABASE_URL:"OWNER",V39_DATABASE_RUNTIME_URL:"RUNTIME",AERODATABOX_API_KEY:"PROVIDER",RAPIDAPI_KEY:"OTHER_PROVIDER",PRE_SIGNING_KEY:"SIGNER",POST_SIGNING_KEY:"SIGNER2",GH_TOKEN:"GH",GH_HOST:"wrong.host",GITHUB_ACTIONS:"true"};
+ assert.deepEqual(completionChildEnvironment(scope,ambient),scopedOwnerEnvironment(scope,ambient));
+});
+test("release order is relay first while target remains actual #985",()=>{
+ assert.deepEqual(selectCompletionCutover(head,COMPLETION_BASE,target(),relay()),{relayMode:"APPLY_EXACT_RETENTION_RELAY_SUCCESSOR",targetMode:"DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_986"});
+ assert.equal(selectCompletionCutover(head,COMPLETION_BASE,target(),relay(true)).relayMode,"RECOVER_EXACT_MERGED_RETENTION_RELAY_SUCCESSOR");
+});
+test("already merged #986 never reruns relay helper requiring #985 main",()=>{
+ assert.deepEqual(selectCompletionCutover(head,main,target(true),relay(true)),{relayMode:null,targetMode:"RECOVER_EXACT_MERGED_PAUSED_TARGET_986"});
+});
+for(const [label,change] of [
+ ["target head",x=>{x.t.head.sha="c".repeat(40);}],["target fork",x=>{x.t.head.repo={full_name:"foreign/repo"};}],
+ ["relay head",x=>{x.r.head.sha="c".repeat(40);}],["wrong main",x=>{x.m="c".repeat(40);}],["wrong target branch",x=>{x.t.base.ref="other";}]
+])test("cutover refuses "+label+" before mutation",()=>{const x={t:target(),r:relay(),m:COMPLETION_BASE};change(x);assert.throws(()=>selectCompletionCutover(head,x.m,x.t,x.r),/HOLD_P5B_COMPLETION/);});
+test("actual reconciled ledger and stable free balance preserve floor",()=>{const a=audit(initial);assert.equal(verifyCompletionBudget(a.budget,a.account,initial).phase6PaidGo,false);});
+for(const [label,change] of [
+ ["counter movement",a=>{a.account.balancesStable=false;}],["unknown balances",a=>{a.account.apiUnitsRemaining=null;}],
+ ["unexplained subscriptions",a=>{a.account.activeBillableSubscriptions=1;}],["insufficient protected floor",a=>{a.account.apiUnitsRemaining=35999;}],
+ ["stale budget",a=>{a.budget.observedAtUtc=iso(initial-120001);}],["future provider clock",a=>{a.account.observedAtUtc=iso(initial+1);}]
+])test("budget gate refuses "+label,()=>{const a=audit(initial);change(a);assert.throws(()=>verifyCompletionBudget(a.budget,a.account,initial),/HOLD_P5B_COMPLETION/);});
+test("one repair-and-audit sequence preserves ownership scopes and never starts SOURCE",async()=>{
+ const f=fixture();const out=await f.run("REPAIR_AUDIT"),calls=f.calls.filter(x=>x.name);
+ assert.deepEqual(calls.map(x=>x.name),["RELAY_32","TARGET_986","V0116","CONDITIONAL_POST_COMMISSION","PRE_ACTORS","REST_BUDGET_INITIAL","FREE_ACCOUNT_INITIAL","PRESERVATION_INITIAL"]);
+ assert(calls.filter(x=>x.name.includes("COMMISSION")||x.name==="RELAY_32"||x.name==="PRE_ACTORS").every(x=>x.scope==="GH_ONLY"));
+ assert.equal(calls.find(x=>x.name==="FREE_ACCOUNT_INITIAL").scope,"FREE_ACCOUNT_ONLY");
+ assert.equal(calls.find(x=>x.name==="V0116").scope,"DB_AND_GH");
+ assert.deepEqual(out.scientificFamiliesClosed,[]);assert.equal(out.physicalGateOutCertified,false);
+ assert(!calls.some(x=>x.file.includes("v0115")));
+});
+test("resume uses actual #986 recovery and keeps historical actor success dated",async()=>{
+ const f=fixture({alreadyMerged:true,actorStatus:"PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY"});const out=await f.run("REPAIR_AUDIT");
+ assert(!f.calls.some(x=>x.name==="RELAY_32"));assert(!f.calls.some(x=>x.name==="TARGET_986"));
+ assert.equal(f.calls.find(x=>x.name==="TARGET_986_READONLY").args[0],"VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY");
+ assert.equal(out.actorReadbackStatus,"PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY");assert.deepEqual(out.scientificFamiliesClosed,[]);
+});
+test("incomplete exact pin state uses full guarded recovery, never relaxes quiet gates",async()=>{
+ const f=fixture({alreadyMerged:true,alter:(call,out)=>{if(call.name==="TARGET_986_READONLY"){out.code=2;out.json=undefined;}}});
+ await f.run("REPAIR_AUDIT");
+ assert.equal(f.calls.find(x=>x.name==="TARGET_986_READONLY").scope,"GH_ONLY");
+ assert.equal(f.calls.find(x=>x.name==="TARGET_986").args[0],"RECOVER_EXACT_MERGED_PAUSED_TARGET_986");
+});
+for(const failing of ["RELAY_32","TARGET_986","V0116","CONDITIONAL_POST_COMMISSION","PRE_ACTORS","REST_BUDGET_INITIAL","FREE_ACCOUNT_INITIAL"])test(failing+" failure stops downstream mutation without retry",async()=>{
+ const f=fixture({alter:(call,out)=>{if(call.name===failing)out.code=2;}});
+ await assert.rejects(()=>f.run("REPAIR_AUDIT_WAIT_FIRST_T24"),/FAILED_NO_AUTOMATIC_RETRY/);
+ assert.equal(f.calls.filter(x=>x.name===failing).length,1);assert(!f.calls.some(x=>x.name?.startsWith("PILOT_SUBMISSION_")));
+});
+test("T24 original-window ACK followed by actual zero-evidence readback stays scientifically open",async()=>{
+ const f=fixture(),out=await f.run("REPAIR_AUDIT_WAIT_FIRST_T24");
+ assert.equal(f.calls.filter(x=>x.name?.startsWith("PILOT_SUBMISSION_")).length,1);
+ assert.equal(f.calls.filter(x=>x.name?.startsWith("FREE_ACCOUNT_")).length,2);
+ assert(f.waits.length>0&&f.waits.every(ms=>ms>0&&ms<=60000));
+ assert.equal(out.sourceWindows[0].evidence.conditional_packet_b_rows,0);assert.deepEqual(out.scientificFamiliesClosed,[]);
+ assert.equal(out.physicalGateOutCertified,false);assert.equal(out.conditionalPost,null);
+});
+test("unknown SOURCE ACK is saved and stops before a readback or second submission",async()=>{
+ const f=fixture({alter:(call,out)=>{if(call.name.startsWith("PILOT_SUBMISSION_")){out.code=2;out.json={status:"DISPATCH_ACK_UNKNOWN_NO_REPLAY"};}}});
+ await assert.rejects(()=>f.run("REPAIR_AUDIT_WAIT_FIRST_T24"),/FAILED_NO_AUTOMATIC_RETRY/);
+ assert.equal(f.calls.filter(x=>x.name?.startsWith("PILOT_SUBMISSION_")).length,1);assert(!f.calls.some(x=>x.name?.startsWith("PILOT_ACTUAL_READBACK_")));
+ assert(f.saved.some(x=>x.value?.status==="DISPATCH_ACK_UNKNOWN_NO_REPLAY"));
+});
+test("prior SOURCE intent is reconciled read-only without refreshing paid admission",async()=>{
+ const f=fixture({prior:true}),out=await f.run("REPAIR_AUDIT_WAIT_FIRST_T24");
+ assert.equal(f.calls.filter(x=>x.name?.startsWith("FREE_ACCOUNT_")).length,1);
+ assert.equal(out.sourceWindows[0].dispatchStatus,"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY");
+});
+test("green preparation workflow cannot replace missing actual 288-query DB proof",async()=>{
+ const f=fixture({readiness:"WAIT_ORIGINAL_DAY_PREPARATION"});
+ await assert.rejects(()=>f.run("REPAIR_AUDIT_WAIT_FIRST_T24"),/DAY5_PREPARATION_DB_NOT_PROVEN/);
+ assert.equal(f.calls.filter(x=>x.name==="DAY5_NONPAID_PREPARATION").length,1);assert(!f.calls.some(x=>x.name?.startsWith("PILOT_SUBMISSION_")));
+});
+test("existing stopped window is never chosen again as a new pilot",async()=>{
+ const f=fixture({readiness:"EXISTING_OR_STOPPED_FIRST_WINDOW_NO_REPLAY"});
+ await assert.rejects(()=>f.run("REPAIR_AUDIT_WAIT_FIRST_T24"),/PILOT_READINESS_EXISTING_OR_STOPPED/);
+ assert(!f.calls.some(x=>x.name?.startsWith("PILOT_SUBMISSION_")));
+});
+test("terminal SOURCE with early zero PRE does not suppress later independent Stage14 evidence",async()=>{
+ const terminalAfter=Date.parse("2026-11-29T16:02:00.000Z");
+ const f=fixture({alter:(call,out,state)=>{if(call.name.startsWith("PILOT_ACTUAL_READBACK_")&&state.at>=terminalAfter)out.json.readback={...out.json.readback,status:"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED",conditional_packet_b_rows:1};}});
+ const result=await f.run("REPAIR_AUDIT_WAIT_FIRST_T24");
+ assert(f.calls.filter(x=>x.name?.startsWith("PILOT_ACTUAL_READBACK_")).length>5);
+ assert.equal(f.calls.filter(x=>x.name?.startsWith("PILOT_SUBMISSION_")).length,1);
+ assert.equal(result.sourceWindows[0].evidence.conditional_packet_b_rows,1);
+ assert(result.sourceWindows[0].runs.every(x=>x.status==="completed"&&x.collectionCertified===false));
+ assert.equal(result.sourceWindows[0].observedThroughUtc,"2026-11-29T20:05:00.000Z");
+ assert.equal(result.sourceWindows[0].includesAllOriginalCutoffs,true);
+});
+for(const [label,edit] of [["rerun",r=>{r.run_attempt=2;}],["foreign owner",r=>{r.actor.login="other";}],["wrong code",r=>{r.head_sha=head;}],["wrong workflow",r=>{r.path=".github/workflows/other.yml";}],["future creation",r=>{r.created_at=iso(initial+1);}]] )
+ test("SOURCE observation refuses "+label,()=>{const r=sourceRun(1001,initial);edit(r);assert.throws(()=>verifyCompletionSourceRun(r,1001,main,initial),/HOLD_P5B_COMPLETION_SOURCE_RUN/);});
+
+test("all original windows finish T90 admission and original T6 cutoffs before publishing, then renew audit for POST",async()=>{
+ const f=fixture({fullPositive:true}),out=await f.run("REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS");
+ const names=f.calls.filter(x=>x.name).map(x=>x.name);
+ assert.deepEqual(out.sourceWindows.map(x=>x.horizon),["T-24h","T-6h","T-90m"]);
+ assert(names.indexOf("DAY5_CONDITIONAL_POST_PUBLICATION")>names.indexOf("PILOT_SUBMISSION_T90m"));
+ assert(names.indexOf("DAY5_CONDITIONAL_POST_PUBLICATION")>names.indexOf("PILOT_T6_AFTER_ORIGINAL_CUTOFFS"));
+ assert(names.indexOf("PILOT_ACTUAL_READBACK_T90m")<names.findIndex(x=>x.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")));
+ const di=names.findIndex(x=>x.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_"));
+ assert(names[di-1].startsWith("FREE_ACCOUNT_POST_PRE_DISPATCH_"));assert(names[di-2].startsWith("REST_BUDGET_POST_PRE_DISPATCH_"));
+ assert.equal(names.filter(x=>x.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")).length,1);
+ assert.equal(names.filter(x=>x.startsWith("PILOT_SUBMISSION_")).length,3);
+ assert.equal(names.filter(x=>x.startsWith("FREE_ACCOUNT_")).length,5);
+ assert.equal(out.conditionalPost.actualDurableConditionalEvidenceVerified,true);assert.equal(out.conditionalPost.verifiedConditionalGroups,4);
+ assert.equal(out.sourceWindows[1].includesAllOriginalCutoffs,false);
+ assert.deepEqual(out.finalSourceReadbacks.map(x=>x.horizon),["T-24h","T-6h","T-90m"]);
+ assert.equal(out.physicalGateOutCertified,false);assert.deepEqual(out.scientificFamiliesClosed,[]);
+});
+test("zero interim T6 does not permanently censor PRE that commits later in its original four-hour window",async()=>{
+ const f=fixture({fullPositive:true,alter:(call,out,state)=>{
+  if(call.name==="PILOT_ACTUAL_READBACK_T6h")out.json.readback={...out.json.readback,status:"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",conditional_packet_b_rows:0};
+  if(call.name==="PILOT_T6_AFTER_ORIGINAL_CUTOFFS")assert(state.at>=Date.parse("2026-11-30T14:00:00.000Z"));
+  if(call.name==="DAY5_CONDITIONAL_POST_PUBLICATION")assert(state.at>=Date.parse("2026-11-30T16:45:00.000Z"));
+ }});
+ const out=await f.run("REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS");
+ assert.equal(out.sourceWindows[1].evidence.conditional_packet_b_rows,0);
+ assert.equal(f.saved.find(x=>x.name==="T6_FINAL_BEFORE_POST").value.conditional_packet_b_rows,4);
+ assert.equal(out.conditionalPost.verifiedConditionalGroups,4);
+});
+test("new provider balance drift at POST admission blocks every paid POST dispatch",async()=>{
+ const f=fixture({fullPositive:true,alter:(call,out)=>{if(call.name.startsWith("FREE_ACCOUNT_POST_PRE_DISPATCH_")){out.code=2;out.json.status="FREE_ACCOUNT_PREARM_HOLD";out.json.balancesStable=false;}}});
+ await assert.rejects(()=>f.run("REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS"),/FAILED_NO_AUTOMATIC_RETRY/);
+ assert(f.calls.some(x=>x.name==="PILOT_SUBMISSION_T90m"));assert(!f.calls.some(x=>x.name?.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")));
+});
+
+test("already settled POST is observed after source expiry without repeating publication or paid admission",async()=>{
+ const f=fixture({alreadyMerged:true,prior:true,startAt:Date.parse("2026-11-30T20:00:00.000Z"),knownPost:true});
+ const out=await f.run("REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS");
+ assert(out.sourceWindows.every(x=>x.evidence.conditional_packet_b_rows===0));
+ assert.equal(out.conditionalPost.verifiedConditionalGroups,4);
+ assert.equal(out.conditionalPost.actualDurableConditionalEvidenceVerified,true);
+ assert(f.calls.some(x=>x.name==="DAY5_CONDITIONAL_POST_PRIOR_READONLY"));
+ assert(!f.calls.some(x=>x.name?.startsWith("DAY5_CONDITIONAL_POST_PUBLICATION")||x.name?.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")));
+ assert.equal(f.calls.filter(x=>x.name?.startsWith("FREE_ACCOUNT_")).length,1);
+ assert.deepEqual(out.scientificFamiliesClosed,[]);assert.equal(out.physicalGateOutCertified,false);
+});
+
+test("pending publication resumes never-intented scopes while already due POST is dispatched first, once per original scope",async()=>{
+ const opened=Date.parse("2026-11-30T17:45:00.000Z"),settled=Date.parse("2026-11-30T18:00:00.000Z");
+ const attempts=[0,0,0,0],paid=new Set();let published=0,publicationPasses=0;
+ const view=at=>({schema:"v39.phase5b.conditional-post-pilot-owner.v1",status:"CONDITIONAL_POST_PILOT_ACKNOWLEDGED_OBSERVATION_PENDING",
+  publicationCount:published,noEligibleGroupCount:0,sourceSkippedCount:0,pendingPublicationCount:attempts.filter((n,i)=>n&&i>=published).length,
+  dueUnsubmittedCount:published-paid.size,newDispatchesNeeded:published>paid.size,nextEligibleAtUtc:published>paid.size?iso(opened):null,
+  allTerminal:published===4&&paid.size===4&&at>=settled,acknowledgedChildren:paid.size,terminalChildren:at>=settled?paid.size:0,
+  verifiedConditionalGroups:at>=settled?paid.size:0,actualDurableConditionalEvidenceVerified:at>=settled&&paid.size>0,workflowDispatches:0});
+ const f=fixture({alreadyMerged:true,prior:true,fullPositive:true,startAt:opened,alter:(call,out,state)=>{
+  if(call.name==="DAY5_CONDITIONAL_POST_PRIOR_READONLY")out.json=view(state.at);
+  else if(call.name==="DAY5_CONDITIONAL_POST_PUBLICATION"){
+   // Query1 is already verified; query2 has a known active ACK. Queries3/4
+   // could not be attempted while the protected publication was active.
+   publicationPasses++;attempts[0]++;attempts[1]++;published=1;out.json=view(state.at);
+  }else if(call.name.startsWith("DAY5_CONDITIONAL_POST_PUBLICATION_PROGRESS_")){
+   publicationPasses++;assert.equal(paid.size,published,"all currently due known groups take precedence over publication progress");
+   assert.equal(attempts[published],1,"the pending known ACK is observed, not dispatched again");
+   published++;if(published<4)attempts[published]++;out.json=view(state.at);
+  }else if(call.name==="DAY5_CONDITIONAL_POST_INSPECT")out.json=view(state.at);
+  else if(call.name.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")){
+   assert(state.at>=opened&&state.at<Date.parse("2026-11-30T17:59:00.000Z"),"only the original window admits paid work");
+   const names=f.calls.filter(x=>x.name).map(x=>x.name),i=names.length-1;
+   assert.match(names[i-2],/^REST_BUDGET_POST_PRE_DISPATCH_/);assert.match(names[i-1],/^FREE_ACCOUNT_POST_PRE_DISPATCH_/);
+   for(let q=0;q<published;q++)paid.add(q);out.json={...view(state.at),workflowDispatches:1};
+  }
+ }});
+ const out=await f.run("REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS");
+ assert.deepEqual(attempts,[1,1,1,1]);assert.equal(publicationPasses,4);assert.equal(paid.size,4);
+ assert.equal(f.calls.filter(x=>x.name?.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")).length,4);
+ assert(f.waits.every(ms=>ms<=60000));assert.equal(out.conditionalPost.allTerminal,true);assert.equal(out.conditionalPost.verifiedConditionalGroups,4);
+ assert.deepEqual(out.scientificFamiliesClosed,[]);assert.equal(out.physicalGateOutCertified,false);
+});
+
+for(const [label,change] of [
+ ["negative count",x=>{x.sourceSkippedCount=-1;}],
+ ["fractional count",x=>{x.publicationCount=1.5;}],
+ ["missing count",x=>{delete x.noEligibleGroupCount;}],
+ ["more than four accounted scopes",x=>{x.publicationCount=4;x.noEligibleGroupCount=1;}],
+ ["due scopes exceed actual publications",x=>{x.publicationCount=1;}]
+])test("malformed inspected POST scope "+label+" stops before a paid dispatch",async()=>{
+ const f=fixture({fullPositive:true,alter:(call,out)=>{
+  if(call.name==="DAY5_CONDITIONAL_POST_INSPECT"){
+   out.json.dueUnsubmittedCount=4;out.json.newDispatchesNeeded=true;change(out.json);
+  }
+ }});
+ await assert.rejects(()=>f.run("REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS"),/HOLD_P5B_COMPLETION_POST_/);
+ assert(!f.calls.some(x=>x.name?.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")),"an invalid inspected denominator is not replaced by a later dispatch response");
+});
+
+for(const [label,change] of [
+ ["unaccounted terminal scopes",x=>{x.publicationCount=3;}],
+ ["terminal but still due",x=>{x.dueUnsubmittedCount=1;x.newDispatchesNeeded=true;}]
+])test("prior POST terminal result with "+label+" cannot bypass scope verification",async()=>{
+ const f=fixture({alreadyMerged:true,prior:true,startAt:Date.parse("2026-11-30T20:00:00.000Z"),knownPost:true,alter:(call,out)=>{
+  if(call.name==="DAY5_CONDITIONAL_POST_PRIOR_READONLY")change(out.json);
+ }});
+ await assert.rejects(()=>f.run("REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS"),/HOLD_P5B_COMPLETION_POST_/);
+ assert(!f.calls.some(x=>x.name?.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")||x.name?.startsWith("DAY5_CONDITIONAL_POST_PUBLICATION")));
+});
+
+test("invalid dispatch readback stops after the one admitted operation and is not retried",async()=>{
+ const f=fixture({fullPositive:true,alter:(call,out)=>{
+  if(call.name.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_"))out.json.sourceSkippedCount=1;
+ }});
+ await assert.rejects(()=>f.run("REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS"),/HOLD_P5B_COMPLETION_POST_/);
+ assert.equal(f.calls.filter(x=>x.name?.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")).length,1);
+});

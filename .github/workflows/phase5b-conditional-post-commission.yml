@@ -1,0 +1,235 @@
+name: Phase5B prospective conditional POST commissioning and exact publication
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/phase5b-conditional-post-commission.yml'
+      - '.github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml'
+      - '.github/workflows/phase6-stored-post-recovery-no-provider.yml'
+      - 'scripts/v39_phase5b_source_only_successor_owner.sh'
+      - 'scripts/v39_phase5b_conditional_post_commission*'
+      - 'scripts/v39_phase6_conditional_post_*'
+      - 'server/lib/disruption/phase6Conditional*'
+      - 'server/lib/disruption/phase7Conditional*'
+      - 'tests/phase6_conditional_schedule_producer_v39.test.ts'
+      - 'tests/phase6_conditional_schedule_producer_integration_v39.test.ts'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase5b-conditional-post-commission.yml'
+      - '.github/workflows/phase6-stored-post-recovery-no-provider.yml'
+      - 'scripts/v39_phase5b_source_only_successor_owner.sh'
+      - 'scripts/v39_phase5b_conditional_post_commission*'
+      - 'scripts/v39_phase6_conditional_post_*'
+      - 'server/lib/disruption/phase6Conditional*'
+      - 'server/lib/disruption/phase7Conditional*'
+      - 'tests/phase6_conditional_schedule_producer_v39.test.ts'
+      - 'tests/phase6_conditional_schedule_producer_integration_v39.test.ts'
+  workflow_dispatch:
+    inputs:
+      confirm:
+        type: choice
+        required: true
+        options:
+          - VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER
+          - PUBLISH_ONE_PROSPECTIVE_CONDITIONAL_POST_NO_PROVIDER
+      expected_main_sha:
+        type: string
+        required: true
+      run_day:
+        type: string
+        default: ''
+      source_query_sha256:
+        type: string
+        default: ''
+      pre_packet_sha256:
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+jobs:
+  conditional-post-offline-contract:
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Conditional producer signatures clocks scope and workflow contracts
+        run: npx --no-install vitest run tests/phase6_conditional_schedule_producer_v39.test.ts tests/phase6_conditional_schedule_producer_integration_v39.test.ts
+  verify-conditional-post-commission:
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm == 'VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      GITHUB_TOKEN: ${{ github.token }}
+      P6_CONDITIONAL_POST_CONFIRM: ${{ inputs.confirm }}
+      P6_CONDITIONAL_POST_EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+      P6_CONDITIONAL_POST_DAY: ${{ inputs.run_day }}
+      P6_CONDITIONAL_POST_SOURCE_QUERY_SHA256: ${{ inputs.source_query_sha256 }}
+      P6_CONDITIONAL_POST_PRE_PACKET_SHA256: ${{ inputs.pre_packet_sha256 }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+      P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED || 'false' }}
+      P6_PHASE5B_RUNTIME_EXECUTABLE_SHA: ${{ vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}
+      P6_PHASE5B_DERIVATION_EXECUTABLE_SHA: ${{ vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}
+      P6_PHASE5B_DERIVATION_APPROVAL_BASE64: ${{ vars.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64 }}
+      P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+      P6_CONDITIONAL_POST_RECEIPTS_APPROVED: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED }}
+      P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256: ${{ vars.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256 }}
+      V39_P5_APPROVED_CODE_SHA: ${{ secrets.V39_P5_APPROVED_CODE_SHA }}
+      V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+      V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+      V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+      V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+      V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+      V39_P5_POST_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_POST_PROVIDER_CONTRACT_SHA256 }}
+      V39_P5_FRAME_HASH: ${{ secrets.V39_P5_FRAME_HASH }}
+      V39_P5_POST_PRICE_SHA256: ${{ secrets.V39_P5_POST_PRICE_SHA256 }}
+      V39_P5_POST_CATEGORY_BUDGET_SHA256: ${{ secrets.V39_P5_POST_CATEGORY_BUDGET_SHA256 }}
+      P6_PHASE7_PRE_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_POLICY_BASE64 }}
+      P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256 }}
+      P6_PHASE7_POST_PRESERVATION_POLICY_BASE64: ${{ secrets.P6_PHASE7_POST_PRESERVATION_POLICY_BASE64 }}
+      P6_PHASE7_POST_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_POST_PRESERVATION_POLICY_SHA256 }}
+      P6_NATIVE_POST_POLICY_BASE64: ${{ secrets.P6_NATIVE_POST_POLICY_BASE64 }}
+      P6_NATIVE_POST_POLICY_SHA256: ${{ secrets.P6_NATIVE_POST_POLICY_SHA256 }}
+      P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 }}
+      P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+      P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 }}
+      P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 }}
+      P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64 }}
+      P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+      P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
+      P6_PHASE7_POST_STORAGE_APPROVED: ${{ secrets.P6_PHASE7_POST_STORAGE_APPROVED }}
+      P6_PHASE7_POST_CONTRACT_SHA256: ${{ secrets.P6_PHASE7_POST_CONTRACT_SHA256 }}
+      P6_PHASE7_POST_PROFILE_SHA256: ${{ secrets.P6_PHASE7_POST_PROFILE_SHA256 }}
+      P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+      P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN }}
+      P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN }}
+      P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+      P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+      P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+      P6_PRIVATE_POST_REVIEWER_TRUST_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Verify existing PRE lane key custody
+        env:
+          P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64 }}
+        run: npx --no-install tsx scripts/v39_phase6_conditional_post_runtime_v39.ts commission pre-key
+      - name: Verify existing independent POST outcome key custody
+        env:
+          P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64: ${{ secrets.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64 }}
+        run: npx --no-install tsx scripts/v39_phase6_conditional_post_runtime_v39.ts commission post-key
+      - name: Verify V0115 V0116 and restricted storage readiness
+        env:
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P6_PHASE7_POST_SCOPED_DATABASE_URL: ${{ secrets.P6_PHASE7_POST_SCOPED_DATABASE_URL }}
+          P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL: ${{ secrets.P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL }}
+          P6_PHASE7_POST_BUNDLE_READER_DATABASE_URL: ${{ secrets.P6_PHASE7_POST_BUNDLE_READER_DATABASE_URL }}
+        run: npx --no-install tsx scripts/v39_phase6_conditional_post_runtime_v39.ts commission verify
+      - name: Upload conditional POST commissioning receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: conditional-post-commission
+          path: ${{ runner.temp }}/conditional-post-commission.json
+          if-no-files-found: error
+          retention-days: 3
+  publish-one-conditional-post:
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm == 'PUBLISH_ONE_PROSPECTIVE_CONDITIONAL_POST_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    concurrency:
+      group: conditional-post-${{ inputs.run_day }}-${{ inputs.source_query_sha256 }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      GITHUB_TOKEN: ${{ github.token }}
+      P6_CONDITIONAL_POST_CONFIRM: ${{ inputs.confirm }}
+      P6_CONDITIONAL_POST_EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+      P6_CONDITIONAL_POST_DAY: ${{ inputs.run_day }}
+      P6_CONDITIONAL_POST_SOURCE_QUERY_SHA256: ${{ inputs.source_query_sha256 }}
+      P6_CONDITIONAL_POST_PRE_PACKET_SHA256: ${{ inputs.pre_packet_sha256 }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+      P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED || 'false' }}
+      P6_PHASE5B_RUNTIME_EXECUTABLE_SHA: ${{ vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}
+      P6_PHASE5B_DERIVATION_EXECUTABLE_SHA: ${{ vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}
+      P6_PHASE5B_DERIVATION_APPROVAL_BASE64: ${{ vars.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64 }}
+      P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+      P6_CONDITIONAL_POST_RECEIPTS_APPROVED: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED }}
+      P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256: ${{ vars.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256 }}
+      V39_P5_APPROVED_CODE_SHA: ${{ secrets.V39_P5_APPROVED_CODE_SHA }}
+      V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+      V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+      V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+      V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+      V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+      V39_P5_POST_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_POST_PROVIDER_CONTRACT_SHA256 }}
+      V39_P5_FRAME_HASH: ${{ secrets.V39_P5_FRAME_HASH }}
+      V39_P5_POST_PRICE_SHA256: ${{ secrets.V39_P5_POST_PRICE_SHA256 }}
+      V39_P5_POST_CATEGORY_BUDGET_SHA256: ${{ secrets.V39_P5_POST_CATEGORY_BUDGET_SHA256 }}
+      P6_PHASE7_PRE_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_POLICY_BASE64 }}
+      P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256 }}
+      P6_PHASE7_POST_PRESERVATION_POLICY_BASE64: ${{ secrets.P6_PHASE7_POST_PRESERVATION_POLICY_BASE64 }}
+      P6_PHASE7_POST_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_POST_PRESERVATION_POLICY_SHA256 }}
+      P6_NATIVE_POST_POLICY_BASE64: ${{ secrets.P6_NATIVE_POST_POLICY_BASE64 }}
+      P6_NATIVE_POST_POLICY_SHA256: ${{ secrets.P6_NATIVE_POST_POLICY_SHA256 }}
+      P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 }}
+      P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+      P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 }}
+      P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 }}
+      P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64 }}
+      P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+      P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
+      P6_PHASE7_POST_STORAGE_APPROVED: ${{ secrets.P6_PHASE7_POST_STORAGE_APPROVED }}
+      P6_PHASE7_POST_CONTRACT_SHA256: ${{ secrets.P6_PHASE7_POST_CONTRACT_SHA256 }}
+      P6_PHASE7_POST_PROFILE_SHA256: ${{ secrets.P6_PHASE7_POST_PROFILE_SHA256 }}
+      P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+      P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN }}
+      P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN }}
+      P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+      P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+      P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+      P6_PRIVATE_POST_REVIEWER_TRUST_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_TRUST_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Verify exact prospective conditional group and publish existing POST route
+        env:
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P6_PHASE7_POST_SCOPED_DATABASE_URL: ${{ secrets.P6_PHASE7_POST_SCOPED_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+          P6_PRIVATE_POST_REVIEWER_KEY_BASE64: ${{ secrets.P6_PRIVATE_POST_REVIEWER_KEY_BASE64 }}
+          P6_PRIVATE_DAY_REVIEWER_KEY_BASE64: ${{ secrets.P6_PRIVATE_DAY_REVIEWER_KEY_BASE64 }}
+        run: npx --no-install tsx scripts/v39_phase6_conditional_post_runtime_v39.ts publish
+      - name: Upload conditional POST publication receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: conditional-post-publication
+          path: ${{ runner.temp }}/conditional-post-publication.json
+          if-no-files-found: error
+          retention-days: 3

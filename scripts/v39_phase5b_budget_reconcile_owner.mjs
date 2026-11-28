@@ -7,13 +7,17 @@ import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {P6_CATEGORY_ACCOUNTING_SQL} from "../server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs";
 const C=["FIDS_BASE_UNITS","FIDS_SPLIT_UNITS","FIDS_RETRY_UNIT_BUDGET","VALIDATION_UNIT_BUDGET","OUTCOME_REST_UNIT_BUDGET","HISTORY_BOOTSTRAP_UNIT_BUDGET","DIAGNOSTIC_UNIT_BUDGET"];
-const LIVE_MANIFEST="31677d1afccb59d4c0469108156b9cf5314cbc2d6578d4451f8f0a4b2e8ec3ac";
+// Commissioned authorization identity, independently bound by the Nov22
+// owner commission review and phase6-monday-stage-input-795ace55.json.
+// The earlier scientific-adoption stage artifact hash is not this identity.
+const LIVE_MANIFEST="a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e";
 const LIVE_CALENDAR="55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b";
 const CAPS=[11904,384,1260,496,22400,0,296];
 const hold=x=>{throw Error("HOLD_P5B_BUDGET_"+x)};
 const n=x=>{if(!Number.isSafeInteger(x)||x<0)hold("INVALID_COUNTER");return x};
 const sum=(xs,f)=>xs.reduce((s,x)=>s+n(x[f]),0);
 const date=x=>typeof x==="string"&&/^\d{4}-\d\d-\d\d$/.test(x)&&Number.isFinite(Date.parse(x+"T00:00:00Z"))&&new Date(x+"T00:00:00Z").toISOString().slice(0,10)===x;
+const dbTime=x=>x instanceof Date?x.getTime():typeof x==="string"?Date.parse(x):NaN;
 export function reconcileP5BRestBudget({rows,caps,days,cycle,observedAtUtc},expected){
  if(!Array.isArray(rows)||rows.length>500||!Array.isArray(days)||days.length!==expected.chargeDays||
   !Array.isArray(caps)||caps.length!==7||!cycle||!Number.isFinite(Date.parse(observedAtUtc)))hold("DENOMINATOR");
@@ -48,9 +52,21 @@ export function reconcileP5BRestBudget({rows,caps,days,cycle,observedAtUtc},expe
   mismatchCount:mismatches,providerBillingVerified:false,elapsedWindowsReusable:false,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
 }
 export async function readP5BRestBudget(c,expected={manifest:LIVE_MANIFEST,calendar:LIVE_CALENDAR,caps:CAPS,chargeDays:37,totalUnits:36740,peakDailyUnits:1280},actor="neondb_owner"){
+ if(!c||typeof c.query!=="function"||typeof c.end!=="function")hold("CLIENT_SCOPE");
  let open=false,attempted=false;
+ const rollback=async()=>{
+  attempted=true;
+  try{await c.query("ROLLBACK");open=false;}
+  catch{
+   // The caller owns normal release. End an uncertain session so a pooled
+   // caller cannot put an unacknowledged transaction back into circulation.
+   try{await c.end();}catch{}
+   hold("ROLLBACK_UNACKNOWLEDGED");
+  }
+ };
  try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");open=true;
+  // BEGIN may have executed even if its acknowledgement is lost.
+  open=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL TIME ZONE 'UTC'; SET LOCAL statement_timeout='20s'; SET LOCAL lock_timeout='2s'");
   const q=await c.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int ver,pg_is_in_recovery() replica,current_setting('transaction_read_only') ro,clock_timestamp() at");
   const w=q.rows[0];
@@ -63,9 +79,12 @@ export async function readP5BRestBudget(c,expected={manifest:LIVE_MANIFEST,calen
   const caps=(await c.query("SELECT category,ceiling_units::int cap FROM clean.phase5_fids_cycle_rest_category_cap_v39 WHERE manifest_sha256=$1 ORDER BY category",[m])).rows;
   const days=(await c.query("SELECT charge_day_utc::text AS \"day\",daily_api_ceiling::int daily_ceiling,daily_other_reserved_units::int other_reserved,physically_reserved_units::int fids_reserved FROM clean.phase5_fids_utc_charge_budget_v39 WHERE manifest_sha256=$1 ORDER BY charge_day_utc",[m])).rows;
   const rows=(await c.query(P6_CATEGORY_ACCOUNTING_SQL,[m])).rows;
-  const out=reconcileP5BRestBudget({rows,caps,days,cycle:cycle.rows[0],observedAtUtc:new Date(w.at).toISOString()},expected);
-  attempted=true;await c.query("ROLLBACK");open=false;return out;
- }finally{if(open&&!attempted)await c.query("ROLLBACK").catch(()=>{});}
+  const final=await c.query("SELECT clock_timestamp() at"),started=dbTime(w.at),completed=dbTime(final.rows[0]?.at);
+  if(final.rowCount!==1||!Number.isFinite(started)||!Number.isFinite(completed)||completed<started||completed-started>120000)hold("READBACK_CLOCK");
+  const out=reconcileP5BRestBudget({rows,caps,days,cycle:cycle.rows[0],observedAtUtc:new Date(completed).toISOString()},expected);
+  await rollback();
+  return {...out,snapshotObservedAtUtc:new Date(started).toISOString(),readOnlyRepeatableRead:true};
+ }finally{if(open&&!attempted)await rollback();}
 }
 async function cli(){
  if(process.argv.length!==2||process.env.GITHUB_ACTIONS==="true"||process.env.ADB_AUTO_COLLECT!=="0"||process.env.V39_PHASE6_PROCESS_ARMED!=="0"||

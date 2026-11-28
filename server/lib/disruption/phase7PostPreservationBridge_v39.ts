@@ -6,6 +6,7 @@ import type {P5ReviewedFuturePostOneGet} from "./phase5V0083FuturePostOriginalDb
 import type {P6PostCommittedScope,auditP6ActualPostOutcomeObservability} from "./phase6ActualPostOutcomeObservability_v39";
 export type Phase7PostAudit=ReturnType<typeof auditP6ActualPostOutcomeObservability>;
 export interface Phase7PostConsumer{
+ readonly outcomeTier?:undefined;
  readonly policySha256:string;
  preflight(p:Readonly<P5ReviewedFuturePostOneGet>):Promise<void>;
  preserveCommitted(scope:Readonly<P6PostCommittedScope>,audit:Phase7PostAudit):Promise<{
@@ -13,8 +14,24 @@ export interface Phase7PostConsumer{
   verifiedGroupCount:number;heldGroupCount:number;excludedAmbiguousGroupCount:number;accountedRetainedFlightCount:number;
  }>;
 }
+export interface Phase7ConditionalPostConsumer{
+ readonly outcomeTier:"CONDITIONAL_QUERY_FILTERED_SERVICE";
+ readonly policySha256:string;
+ preflight(p:Readonly<P5ReviewedFuturePostOneGet>):Promise<void>;
+ readActualPre(p:Readonly<P5ReviewedFuturePostOneGet>):Promise<{observedDbClockUtc:string;observedValidHorizonCount:number;missingPreHorizons:string[]}>;
+ waitForDispatch(p:Readonly<P5ReviewedFuturePostOneGet>):Promise<void>;
+ preserveConditionalCommitted(scope:Readonly<P6PostCommittedScope>):Promise<{independentlyReadBack:true;sourceMappingPersisted:false;providerCalls:0;verifiedGroupCount:1;conditionalObserved:1;physicalObserved:0;observedAtUtc:string}>;
+}
+export type Phase7AnyPostConsumer=Phase7PostConsumer|Phase7ConditionalPostConsumer;
 const hold=(s:string):never=>{throw Error("HOLD_P7_POST_PRESERVATION_"+s);};
-export function requirePhase7PostConsumer(env:NodeJS.ProcessEnv,c?:Phase7PostConsumer):Phase7PostConsumer{
+export function requirePhase7PostConsumer(env:NodeJS.ProcessEnv,c?:Phase7PostConsumer):Phase7PostConsumer;
+export function requirePhase7PostConsumer(env:NodeJS.ProcessEnv,c?:Phase7AnyPostConsumer):Phase7AnyPostConsumer;
+export function requirePhase7PostConsumer(env:NodeJS.ProcessEnv,c?:Phase7AnyPostConsumer):Phase7AnyPostConsumer{
+ if(c?.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"){
+  if(env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!(/^[a-f0-9]{64}$/).test(c.policySha256)||c.policySha256!==env.P6_CONDITIONAL_POST_POLICY_SHA256||
+   typeof c.preflight!=="function"||typeof c.readActualPre!=="function"||typeof c.waitForDispatch!=="function"||typeof c.preserveConditionalCommitted!=="function")return hold("CONDITIONAL_UNCOMMISSIONED");
+  return c;
+ }
  if(!c||!(/^[a-f0-9]{64}$/).test(c.policySha256)||/^([a-f0-9])\1{63}$/.test(c.policySha256)||
   c.policySha256!==env.P6_PHASE7_POST_PRESERVATION_POLICY_SHA256||
   typeof c.preflight!=="function"||typeof c.preserveCommitted!=="function")return hold("UNCOMMISSIONED");

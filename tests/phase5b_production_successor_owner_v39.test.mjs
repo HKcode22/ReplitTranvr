@@ -1,0 +1,212 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
+import {createHash} from "node:crypto";
+
+const source=readFileSync(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url),"utf8");
+const boundary="stage=EXACT_CI\n";
+assert.equal(source.split(boundary).length,2);
+// Exercise the actual shell admission, including all real jq predicates.
+// Stop immediately before target CI and mutation; the narrow relay gate
+// under test is read-only and must not invoke any other API or command.
+const admission=source.slice(0,source.indexOf(boundary))+"\nprintf '%s\\n' \"SUCCESSOR_RELAY_ADMITTED target=$TARGET_PR old=$OLD relay=$ROLD mode=$ROUTE_MODE\"\n";
+const relayHead="c1fe9bd517bf7227b1408acb641368a497128c76",relayBase="2d96b22345908aa4334335aa899aec71b2fec2cb";
+const merged="a".repeat(40),tree="b".repeat(40),target="c".repeat(40);
+function run(mutate=()=>{},mode="DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_986"){
+ const dir=mkdtempSync(join(tmpdir(),"p5b-successor-relay-")),bin=join(dir,"bin"),fixture=join(dir,"fixture.json"),trace=join(dir,"calls.jsonl");
+ mkdirSync(bin);
+ const f={head:relayHead,main:merged,pr:{number:32,merged:true,state:"closed",base:{ref:"main"},head:{sha:relayHead},merge_commit_sha:merged},
+  commit:{tree:{sha:tree},parents:[{sha:relayBase},{sha:relayHead}]},headTree:tree,
+  ci:{id:46187894878,head_sha:relayHead,event:"pull_request",path:".github/workflows/external-clock.yml",run_attempt:1,status:"completed",conclusion:"success"}};
+ mutate(f);writeFileSync(fixture,JSON.stringify(f));writeFileSync(join(dir,"admission.sh"),admission);
+ const mock=String.raw`
+const fs=require('node:fs');const a=process.argv.slice(2),f=JSON.parse(fs.readFileSync(process.env.P5B_RELAY_GATE_FIXTURE,'utf8'));
+fs.appendFileSync(process.env.P5B_RELAY_GATE_TRACE,JSON.stringify(a)+'\n');
+if(a[0]!=='api')process.exit(97);const p=a[1];let x;
+if(p==='user')x='HKcode22';
+else if(p==='repos/HKcode22/TravnrClockRelay/pulls/32')x=f.pr;
+else if(p==='repos/HKcode22/TravnrClockRelay/git/ref/heads/main')x=f.main;
+else if(p==='repos/HKcode22/TravnrClockRelay/git/commits/'+f.head)x=f.headTree;
+else if(p==='repos/HKcode22/TravnrClockRelay/git/commits/'+f.pr.merge_commit_sha)x=f.commit;
+else if(p==='repos/HKcode22/TravnrClockRelay/actions/runs/46187894878')x=f.ci;
+else process.exit(96);
+process.stdout.write((typeof x==='string'?x:JSON.stringify(x))+'\n');
+`;
+ writeFileSync(join(bin,"gh"),"#!"+process.execPath+"\n"+mock,{mode:0o700});
+ try{
+  const result=spawnSync("bash",[join(dir,"admission.sh"),mode,target],{encoding:"utf8",timeout:10000,
+   env:{PATH:bin+":"+process.env.PATH,HOME:process.env.HOME,LANG:"C",P5B_RELAY_GATE_FIXTURE:fixture,P5B_RELAY_GATE_TRACE:trace}});
+  assert.equal(result.error,undefined,result.error?.message);
+  const calls=readFileSync(trace,"utf8").trim().split("\n").map(JSON.parse);
+  assert(calls.every(a=>a[0]==="api"&&!a.includes("POST")&&!a.includes("PATCH")&&!a.includes("PUT")));
+  return result;
+ }finally{rmSync(dir,{recursive:true,force:true});}
+}
+for(const mode of ["DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_986","RECOVER_EXACT_MERGED_PAUSED_TARGET_986","VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY"])
+ test(mode+" accepts only the exact completed relay and does not repeat #985 or V0115",()=>{
+  const r=run(undefined,mode);assert.equal(r.status,0,r.stderr);
+  assert.match(r.stdout,new RegExp("target=986 old=86fac97f769c8fb3f4cc59ba0c0cca0c617b4269 relay="+merged+" mode=PAUSED"));
+  assert(!r.stdout.includes("V0115"));
+ });
+for(const [name,change] of [
+ ["unmerged relay",f=>{f.pr.merged=false;f.pr.state="open";}],
+ ["wrong relay PR",f=>{f.pr.number=31;}],
+ ["wrong reviewed relay head",f=>{f.pr.head.sha="d".repeat(40);}],
+ ["wrong relay target branch",f=>{f.pr.base.ref="other";}],
+ ["relay main moved",f=>{f.main="d".repeat(40);}],
+ ["relay tree drift",f=>{f.commit.tree.sha="d".repeat(40);}],
+ ["unexpected merge base",f=>{f.commit.parents[0].sha="d".repeat(40);}],
+ ["unexpected merge parent",f=>{f.commit.parents[1].sha="d".repeat(40);}],
+ ["squash or incomplete merge proof",f=>{f.commit.parents.pop();}],
+ ["foreign CI head",f=>{f.ci.head_sha="d".repeat(40);}],
+ ["rerun CI",f=>{f.ci.run_attempt=2;}],
+ ["wrong CI path",f=>{f.ci.path=".github/workflows/other.yml";}],
+ ["failed CI",f=>{f.ci.conclusion="failure";}],
+ ["unfinished CI",f=>{f.ci.status="in_progress";f.ci.conclusion=null;}]
+])test(name+" holds before target CI, dispatch or any mutation",()=>{
+ const r=run(change);assert.equal(r.status,2,r.stdout+r.stderr);assert.match(r.stderr,/HOLD_SOURCE_ONLY_CUTOVER/);
+ assert(!r.stdout.includes("SUCCESSOR_RELAY_ADMITTED"));
+});
+
+// Execute the entire unchanged owner shell and the actual immutable pause
+// helper. The fake GH boundary implements GET metadata only; a variable write,
+// workflow dispatch, cancellation, merge, DB helper or quiet wait is fatal.
+const readonlyMode="VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY";
+const fullScript=fileURLToPath(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url));
+const pauseBytes=readFileSync(new URL("../scripts/v39_phase5b_scientific_pause_owner.sh",import.meta.url));
+const pauseBlob="c47c4d688d746f3e7c8f3119d3eb9068c3840c30";
+assert.equal(createHash("sha1").update("blob "+pauseBytes.length+"\0").update(pauseBytes).digest("hex"),pauseBlob);
+const targetMain="e".repeat(40),targetTree="f".repeat(40);
+const ciPaths=[
+ "v39-phase0-offline.yml","phase5b-source-diagnostics-offline.yml","phase5b-phase7-role-successor.yml","phase5b-runtime-successor-compatibility.yml",
+ "phase5-one-signed-future-post-v0083-main-manual.yml","phase6-source-existing-p5-child-admission-offline-no-provider.yml","phase5-source-upcoming-queue-main-scheduled-readonly.yml",
+ "phase5-public-frozen-private-flight-packet-leak-guard.yml","phase5-actual-source-native-flight-candidates-readonly-manual.yml","phase2g-yssy-p25-published-identity-readonly.yml",
+ "phase2g-yssy-p25-release-no-provider-ci.yml","phase2g-yssy-p25-release-postgres-ci.yml","phase6-private-later-enrollment.yml","phase6-nonpaid-source-day-prepare-publish.yml",
+ "phase5-github-fids-source-release-guard-offline.yml","phase5-cd-github-one-queued-t24-witness-main-manual.yml","phase5-source-login-and-manual-owner-disposable-pg16.yml",
+ "phase5-v0080-github-runtime-prearm-real-pg16.yml","phase5-amendment-c-segmented-day-stage6-stage8-offline.yml","phase3-gate4-owned-handoff-ci.yml",
+ "phase5-v0082-atomic-segmented-day-pg16-no-provider.yml","phase5-stage9-v0079-db-prepare-offline.yml","phase5-stage8-v0079-daily-prepare-proposals-offline.yml",
+ "phase5b-conditional-t24-witness-pg16.yml","phase5-v0088-real-queue-stage14-disposable-pg16.yml","phase5-v0091-source-bound-registration-disposable-pg16.yml",
+ "phase5-amendment-e-endpoint-evidence-review-offline.yml","phase6-admission-diagnostics-offline.yml","phase5-reviewed-replit-callback-only-build-no-provider.yml",
+ "phase7-inert-storage-disposable-pg16.yml","phase7-durable-derived-bundle-disposable-pg16.yml","phase5-v0083-five-rest-category-atomic-pg16-no-provider.yml",
+ "phase5b-conditional-post-commission.yml"
+];
+const runFor=path=>100+ciPaths.indexOf(path);
+function fullFixture(){
+ const rows=ciPaths.map((name,n)=>({id:100+n,head_sha:target,path:".github/workflows/"+name,status:"completed",conclusion:"success",run_attempt:1}));
+ let jobId=1000;
+ const job=(name,run_id,conclusion="success",steps=[])=>({id:++jobId,run_id,run_attempt:1,head_sha:target,name,status:"completed",conclusion,steps});
+ const step=(name,conclusion="success")=>({name,conclusion,status:"completed"});
+ const callbackId=runFor("phase5-reviewed-replit-callback-only-build-no-provider.yml"),pgId=runFor("phase7-durable-derived-bundle-disposable-pg16.yml"),postId=runFor("phase5b-conditional-post-commission.yml");
+ const vars={
+  "target/repo":{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:targetMain,P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:targetMain,P7_EXPIRY_APPROVED_MAIN_SHA:targetMain,
+   P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P5_AUTO_SOURCE_DISPATCH_ENABLED:"false",P5_POST_AUTO_DISPATCH_ENABLED:"false",
+   P6_FULL_RETENTION_BACKSTOP_ENABLED:"true",P5_PRIMARY_FIDS_BACKSTOP_ENABLED:"true",P5_PRIMARY_FIDS_EXPIRY_ENABLED:"true",P7_EXPIRY_ENABLED:"true",
+   P5_PRIMARY_FIDS_EXPIRY_APPROVAL:"APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER",P6_PRIVATE_EPOCH_EXPIRY_MODE:"APPLY_DUE_ONLY",P6_PRIVATE_EPOCH_EXPIRY_APPROVAL:"APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER",
+   P7_EXPIRY_APPROVAL:"APPLY_P7_DUE_ONLY_NO_PROVIDER",P6_ROLLING_CONTROLLER_ENABLED:"1",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0"},
+  "target/phase6-protected-runtime":{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:targetMain,P7_EXPIRY_APPROVED_MAIN_SHA:targetMain,P6_PRIVATE_POST_PARENT_ENABLED:"false"},
+  "relay/repo":{P6_RELAY_APPROVED_EXECUTABLE_SHA:merged,TRAVNR_APPROVED_TARGET_MAIN_SHA:targetMain,TRAVNR_RELAY_PRIMARY_ENABLED:"1",TRAVNR_RELAY_ROLLING_ENABLED:"1",TRAVNR_RELAY_ROLLING_ROUTE:"INDEPENDENT_WAKE"}
+ };
+ for(const e of ["travnr-target-forward","travnr-cron-audit","travnr-cron-management","travnr-cron-lease-renewal"])vars["relay/"+e]={TRAVNR_APPROVED_TARGET_MAIN_SHA:targetMain};
+ return {main:targetMain,relayMain:merged,targetTree,targetHeadTree:targetTree,
+  targetPr:{headRefOid:target,baseRefOid:"86fac97f769c8fb3f4cc59ba0c0cca0c617b4269",state:"MERGED",mergeCommit:{oid:targetMain}},
+  relayPr:{number:32,merged:true,state:"closed",base:{ref:"main"},head:{sha:relayHead},merge_commit_sha:merged},
+  relayCommit:{tree:{sha:tree},parents:[{sha:relayBase},{sha:relayHead}]},relayHeadTree:tree,
+  relayCi:{id:46187894878,head_sha:relayHead,event:"pull_request",path:".github/workflows/external-clock.yml",run_attempt:1,status:"completed",conclusion:"success"},
+  ci:{total_count:rows.length,workflow_runs:rows},jobs:{
+   [callbackId]:{total_count:1,jobs:[job("verify-offline-reviewed-receiver-build",callbackId,"success",[
+    step("Prove source-equivalent callback-only build and historical constraints"),step("Explicit worker-only callback admission or exact reviewed source"),step("Build reviewed callback-only binary without provider or production credentials","skipped")])]},
+   [pgId]:{total_count:2,jobs:[job("disposable-only",pgId),job("conditional-v0116-owner-real-pg16",pgId,"success",[step("Actual nonsuperuser V0116 install, rollback, readback, ACL and expiry")])]},
+   [postId]:{total_count:3,jobs:[job("conditional-post-offline-contract",postId,"success",[step("Conditional producer signatures clocks scope and workflow contracts")]),job("verify-conditional-post-commission",postId,"skipped"),job("publish-one-conditional-post",postId,"skipped")]}
+  },vars,calls:[],active:[{id:50001,head_branch:"main",head_sha:targetMain,path:".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",status:"in_progress",created_at:"2026-11-29T14:20:00Z"}],
+  blob:pauseBytes.toString("base64"),config:{},mainReads:0};
+}
+const fullMock=String.raw`
+const fs=require('node:fs'),file=process.env.P5B_READONLY_FIXTURE,a=process.argv.slice(2),s=JSON.parse(fs.readFileSync(file,'utf8'));
+s.calls.push(a);
+function done(x,code=0){fs.writeFileSync(file,JSON.stringify(s));if(x!==undefined)process.stdout.write((typeof x==='string'?x:JSON.stringify(x))+'\n');process.exit(code);}
+function unexpected(){done('UNEXPECTED_GH_OPERATION',97);}
+if(a[0]==='pr'&&a[1]==='view'&&a[2]==='986')done(s.targetPr);
+if(a[0]!=='api'||a.some(x=>['POST','PATCH','PUT','DELETE','--input','-F','-f'].includes(x)))unexpected();
+const p=a.find(x=>x==='user'||x.startsWith('repos/'));
+if(p==='user')done(s.config.owner??'HKcode22');
+const t='repos/HKcode22/ReplitTranvr',r='repos/HKcode22/TravnrClockRelay';
+if(p===r+'/pulls/32')done(s.relayPr);
+if(p===r+'/git/ref/heads/main')done(s.relayMain);
+if(p===r+'/git/commits/c1fe9bd517bf7227b1408acb641368a497128c76')done(s.relayHeadTree);
+if(p===r+'/git/commits/'+s.relayPr.merge_commit_sha)done(s.relayCommit);
+if(p===r+'/actions/runs/46187894878')done(s.relayCi);
+if(p===t+'/git/ref/heads/main'){s.mainReads++;done(s.config.finalMainDrift&&s.mainReads>3?'9'.repeat(40):s.main);}
+if(p===t+'/git/commits/'+s.targetPr.headRefOid)done(s.targetHeadTree);
+if(p===t+'/git/commits/'+s.targetPr.mergeCommit.oid)done(s.targetTree);
+if(p.startsWith(t+'/actions/runs?head_sha='))done(s.ci);
+const jm=p.match(/\/actions\/runs\/(\d+)\/jobs\?per_page=100$/);if(jm&&s.jobs[jm[1]])done(s.jobs[jm[1]]);
+if(p===t+'/git/blobs/c47c4d688d746f3e7c8f3119d3eb9068c3840c30')done(s.blob);
+if(p.includes('/variables?')){
+ const repo=p.startsWith(t+'/')?'target':p.startsWith(r+'/')?'relay':null,env=p.match(/\/environments\/([^/]+)\/variables/),scope=repo+'/'+(env?env[1]:'repo');
+ if(!Object.hasOwn(s.vars,scope)||s.config.failScope===scope)done(undefined,5);
+ const variables=Object.entries(s.vars[scope]).map(([name,value])=>({name,value}));
+ if(s.config.duplicateScope===scope)variables.push(variables[0]);
+ const count=variables.length+(s.config.incompleteScope===scope?1:0),pages=[];
+ for(let n=0;n<variables.length||n===0;n+=30)pages.push({total_count:count,variables:variables.slice(n,n+30)});
+ done(pages);
+}
+if(p.startsWith(t+'/actions/runs?branch=main&status=')&&p.endsWith('&per_page=100')){
+ const status=p.match(/[?&]status=([^&]+)/)[1],runs=s.active.filter(x=>x.status===status);
+ done({total_count:s.config.badActive?runs.length+1:runs.length,workflow_runs:runs});
+}
+unexpected();
+`;
+function fullReadonly(change=()=>{}){
+ const dir=mkdtempSync(join(tmpdir(),"p5b-full-readonly-")),fixturePath=join(dir,"fixture.json");
+ const fixture=fullFixture();change(fixture);const before=structuredClone(fixture.vars);writeFileSync(fixturePath,JSON.stringify(fixture));
+ writeFileSync(join(dir,"gh"),"#!"+process.execPath+"\n"+fullMock,{mode:0o700});
+ try{
+  const out=spawnSync("bash",[fullScript,readonlyMode,target],{encoding:"utf8",timeout:30000,
+   env:{PATH:dir+":"+process.env.PATH,HOME:process.env.HOME,LANG:"C",P5B_READONLY_FIXTURE:fixturePath}});
+  assert.equal(out.error,undefined,out.error?.message);
+  const after=JSON.parse(readFileSync(fixturePath,"utf8"));
+  assert.deepEqual(after.vars,before,"a readonly probe must not change any variable");
+  assert(after.calls.every(a=>a[0]==="api"||a[0]==="pr"&&a[1]==="view"),"no mutation command is permitted");
+  assert(after.calls.every(a=>!a.some(x=>["POST","PATCH","PUT","DELETE"].includes(x))));
+  assert(after.calls.every(a=>!a.some(x=>x.includes("per_page=1")&&!x.includes("per_page=100"))),"no mutation quiet gate");
+  assert(after.calls.filter(a=>a.some(x=>x.includes("/git/blobs/"))).every(a=>a.some(x=>x.endsWith(pauseBlob))),"no DB, retention or pin helper downloaded");
+  assert.doesNotMatch(out.stdout+out.stderr,/UNEXPECTED_GH_OPERATION/);
+  return {...out,after,receipt:out.status===0?JSON.parse(out.stdout):null};
+ }finally{rmSync(dir,{recursive:true,force:true});}
+}
+test("actual full readonly #986 path verifies active SOURCE without quiet, writes, retention or cancellation",()=>{
+ const out=fullReadonly();assert.equal(out.status,0,out.stdout+out.stderr);
+ assert.equal(out.receipt.status,"EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY");
+ assert.equal(out.receipt.reviewedHeadSha,target);assert.equal(out.receipt.targetMainSha,targetMain);assert.equal(out.receipt.relayMainSha,merged);
+ assert.equal(out.receipt.drainState,"DRAINING");assert.equal(out.receipt.activeAfter[0].id,50001);
+ assert.equal(out.receipt.cutoverReadinessCertified,false);assert.equal(out.receipt.githubDispatches,0);assert.equal(out.receipt.databaseWrites,0);
+ assert.match(out.stderr,/EXACT_CI_PASS/);assert.doesNotMatch(out.stdout,/EXACT_CI_PASS/);
+});
+for(const [name,change] of [
+ ["open target",s=>{s.targetPr.state="OPEN";s.main=s.targetPr.baseRefOid;}],
+ ["target reviewed tree drift",s=>{s.targetTree="9".repeat(40);}],["target main moved",s=>{s.main="9".repeat(40);}],
+ ["unmerged relay",s=>{s.relayPr.merged=false;}],
+ ["failed exact CI",s=>{s.ci.workflow_runs[0].conclusion="failure";}],
+ ["missing conditional POST workflow",s=>{s.ci.workflow_runs.pop();s.ci.total_count--;}],
+ ["missing actual V0116 PG job",s=>{const j=s.jobs[runFor("phase7-durable-derived-bundle-disposable-pg16.yml")];j.jobs.pop();j.total_count--;}],
+ ["skipped V0116 PG execution",s=>{s.jobs[runFor("phase7-durable-derived-bundle-disposable-pg16.yml")].jobs[1].conclusion="skipped";}],
+ ["skipped actual V0116 test step",s=>{s.jobs[runFor("phase7-durable-derived-bundle-disposable-pg16.yml")].jobs[1].steps[0].conclusion="skipped";}],
+ ["missing offline POST step",s=>{s.jobs[runFor("phase5b-conditional-post-commission.yml")].jobs[0].steps=[];}],
+ ["protected POST ran during PR",s=>{s.jobs[runFor("phase5b-conditional-post-commission.yml")].jobs[2].conclusion="success";}],
+ ["retried offline POST job",s=>{s.jobs[runFor("phase5b-conditional-post-commission.yml")].jobs[0].run_attempt=2;}],
+ ["partial target pin",s=>{s.vars["target/repo"].P7_EXPIRY_APPROVED_MAIN_SHA=s.targetPr.baseRefOid;}],
+ ["protected route enabled",s=>{s.vars["target/phase6-protected-runtime"].P6_PRIVATE_POST_PARENT_ENABLED="true";}],
+ ["relay shadow drift",s=>{s.vars["relay/travnr-cron-audit"].TRAVNR_APPROVED_TARGET_MAIN_SHA=s.targetPr.baseRefOid;}],
+ ["incomplete variable metadata",s=>{s.config.incompleteScope="target/repo";}],
+ ["unknown variable read",s=>{s.config.failScope="target/phase6-protected-runtime";}],
+ ["unverified active metadata",s=>{s.config.badActive=true;}],
+ ["main drift after pause readback",s=>{s.config.finalMainDrift=true;}],
+ ["immutable helper download corruption",s=>{s.blob=Buffer.from("#!/bin/bash\nexit 0\n").toString("base64");}]
+])test("readonly #986 holds code2 and zero mutations for "+name,()=>{
+ const out=fullReadonly(change);assert.equal(out.status,2,out.stdout+out.stderr);assert.equal(out.receipt,null);
+ assert.doesNotMatch(out.stdout,/EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY/);
+});

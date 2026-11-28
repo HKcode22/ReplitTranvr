@@ -1,3 +1,4 @@
+import {assertP6ConditionalPreReceiptMatchesPermit} from "./phase6ConditionalScheduleReceipts_v39";
 /** Explicit conditional packet schemas reuse the existing C+D roster, queue,
  * Stage14 and witness. Native packet schemas must never carry this tier.
  * No signer or database permission is introduced. */
@@ -40,7 +41,7 @@ export function assertP5ConditionalQueuePermitScope(p:P5Stage14SingleFlightPrePe
 }
 export function verifyP5ConditionalQueuePacket(packet:any,g:Gate,accepted:"LATER_ONLY"|"T24_WITH_SEPARATE_WITNESS"){
  const schema=packet?.schema,t24=schema===P5_CONDITIONAL_T24_PACKET,fallback=schema===P5_CONDITIONAL_STANDALONE_PACKET,p=packet?.prePermit as P5Stage14SingleFlightPrePermit;
- if(!isP5ConditionalQueuePacketSchema(schema)||!exact(packet,["schema","reviewedCodeSha","reviewArtifactSha256","independentlyReviewedConditionalScheduleServiceAndSourceAttested","reviewedConditionalProtocolSha256","prePermit","phase7FieldProof",...(t24?["witnessReview"]:[])])||
+ if(!isP5ConditionalQueuePacketSchema(schema)||!exact(packet,["schema","reviewedCodeSha","reviewArtifactSha256","independentlyReviewedConditionalScheduleServiceAndSourceAttested","reviewedConditionalProtocolSha256","prePermit","phase7FieldProof",...(packet.conditionalSchedulePreReceipt!==undefined?["conditionalSchedulePreReceipt"]:[]),...(t24?["witnessReview"]:[])])||
   packet.reviewedCodeSha!==g.approvedCodeSha||!C.test(packet.reviewedCodeSha??"")||!H.test(packet.reviewArtifactSha256??"")||
   packet.independentlyReviewedConditionalScheduleServiceAndSourceAttested!==true||!p||p.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||
   packet.reviewedConditionalProtocolSha256!==p.reviewedProtocolAmendmentSha256||
@@ -48,6 +49,7 @@ export function verifyP5ConditionalQueuePacket(packet:any,g:Gate,accepted:"LATER
   (fallback?(!p.reviewedStandaloneLaterNoT24||!!p.reviewedT24WitnessReceipt):!!p.reviewedStandaloneLaterNoT24))
   return hold("PACKET_SCHEMA_OR_HORIZON");
  assertP5ConditionalQueuePermitScope(p,g,packet.phase7FieldProof);
+ if(packet.conditionalSchedulePreReceipt!==undefined)assertP6ConditionalPreReceiptMatchesPermit(packet.conditionalSchedulePreReceipt,p);
  let witnessReview:P5IndependentT24WitnessReview|undefined;
  if(t24){witnessReview=packet.witnessReview;verifyP5T24PreWitnessCrossReview(p,witnessReview!);}
  else if(!fallback){const w=p.reviewedT24WitnessReceipt;

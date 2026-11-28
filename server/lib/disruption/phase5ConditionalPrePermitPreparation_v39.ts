@@ -1,3 +1,6 @@
+import {issueP6ConditionalPreReceiptFromActualRead} from "./phase6ConditionalScheduleReceiptProducer_v39";
+import {assertP6ConditionalPreReceiptMatchesPermit} from "./phase6ConditionalScheduleReceipts_v39";
+import type {P5ConditionalScheduleWire} from "./phase5ConditionalSignedSchedulePair_v39";
 import {readP6ConditionalLaterT24EvidencePage} from "./phase6LaterT24EvidenceBatchReadOnly_v39";
 /** Separate conditional Stage14 PRE permit construction. Reuses the
  * authenticated exact SOURCE scope and a fresh restricted original read.
@@ -46,8 +49,8 @@ type Review={
 };
 type Pins={expectedReviewArtifactSha256:string;expectedReviewedCodeSha:string;expectedConditionalProtocolSha256:string;
  expectedExternalContentUseReviewSha256:string;expectedT24ReceiptSha256?:string;separatelyApprovedStandaloneProtocolSha256?:string};
-type ReviewInput={flightInstanceId:string;reviewBytes:Buffer;pins:Pins};
-const preparedBindings=new WeakMap<object,{code:string;artifact:string;permitHash:string;witnessHash:string}>();
+type ReviewInput={flightInstanceId:string;reviewBytes:Buffer;pins:Pins;conditionalSchedulePreReceipt?:P5ConditionalScheduleWire};
+const preparedBindings=new WeakMap<object,{code:string;artifact:string;permitHash:string;witnessHash:string;conditionalSchedulePreReceipt?:P5ConditionalScheduleWire}>();
 const previews=new WeakSet<object>();
 const proofPages=new WeakSet<object>();
 const proofAttachedPackets=new WeakSet<object>();
@@ -151,7 +154,11 @@ export async function prepareP5ConditionalPrePermitPageForIndependentSigning(poo
  const drafts=new Map(read.privateFeatureDrafts.map(d=>[d.flightInstanceId,d]));
  if(proposals.size!==read.memberReview.privateReviewProposals.length||drafts.size!==read.privateFeatureDrafts.length)
   return hold("AMBIGUOUS_PAGE_SOURCE");
- const prepared=inputs.map((x,i)=>constructFromBound(scope,read,proposals.get(x.flightInstanceId),drafts.get(x.flightInstanceId),parsed[i],x.pins));
+ const prepared=inputs.map((x,i)=>{
+  const result=constructFromBound(scope,read,proposals.get(x.flightInstanceId),drafts.get(x.flightInstanceId),parsed[i],x.pins);
+  if(x.conditionalSchedulePreReceipt){assertP6ConditionalPreReceiptMatchesPermit(x.conditionalSchedulePreReceipt,result.privatePermit);preparedBindings.get(result)!.conditionalSchedulePreReceipt=Object.freeze({...x.conditionalSchedulePreReceipt});}
+  return result;
+ });
  const summary={status:"CONDITIONAL_STAGE14_PERMIT_PAGE_PREPARED_NOT_SIGNED",preparedCount:prepared.length,originalBodyReadCount:1,
   identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",nativeOperatingLegCertified:false,physicalGateOutCertified:false,
   signedPrePacketsIssued:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
@@ -170,7 +177,7 @@ export function buildP5ConditionalPrePacketPreview(prepared:ReturnType<typeof co
  if(!pin||hash(JSON.stringify(p))!==pin.permitHash||hash(JSON.stringify(w))!==pin.witnessHash)return hold("ACTUAL_PREPARED_PERMIT_REQUIRED");
  const schema=p.horizon==="T-24h"?P5_CONDITIONAL_T24_PACKET:p.reviewedT24WitnessReceipt?P5_CONDITIONAL_WITNESSED_LATER_PACKET:P5_CONDITIONAL_STANDALONE_PACKET;
  const packet={schema,reviewedCodeSha:pin.code,reviewArtifactSha256:pin.artifact,independentlyReviewedConditionalScheduleServiceAndSourceAttested:true as const,
-  reviewedConditionalProtocolSha256:p.reviewedProtocolAmendmentSha256!,prePermit:structuredClone(p) as P5Stage14SingleFlightPrePermit,...(w?{witnessReview:structuredClone(w)}:{})};
+  reviewedConditionalProtocolSha256:p.reviewedProtocolAmendmentSha256!,prePermit:structuredClone(p) as P5Stage14SingleFlightPrePermit,...(pin.conditionalSchedulePreReceipt?{conditionalSchedulePreReceipt:pin.conditionalSchedulePreReceipt}:{}),...(w?{witnessReview:structuredClone(w)}:{})};
  const packetBytes=Buffer.from(JSON.stringify(packet),"utf8");
  if(packetBytes.length>200000)return hold("PACKET_BOUND");
  const out=Object.freeze(Object.defineProperties({status:"CONDITIONAL_PRE_PACKET_PREVIEW_NO_SIGNATURE",packetSha256:hash(packetBytes),providerCalls:0,databaseWrites:0,phase6PaidGo:false},
@@ -245,7 +252,7 @@ export type P5ConditionalReviewPage={
  schema:"v39.phase5.conditional-pre-external-review-page.v1";
  reviewedCodeSha:string;manifestSha256:string;rightsSha256:string;protocolSha256:string;externalContentUseReviewSha256:string;
  queryDigestSha256:string;populationQueryId:string;responseSha256:string;runDayIndex:number;horizon:string;sourceGithubRunId:string;
- reviews:{flightInstanceId:string;reviewArtifactBase64:string;reviewArtifactSha256:string;expectedT24ReceiptSha256?:string;separatelyApprovedStandaloneProtocolSha256?:string}[];
+ reviews:{flightInstanceId:string;reviewArtifactBase64:string;reviewArtifactSha256:string;expectedT24ReceiptSha256?:string;separatelyApprovedStandaloneProtocolSha256?:string;conditionalSchedulePreReceipt?:P5ConditionalScheduleWire}[];
 };
 export type P5ConditionalReviewPageWire={page:P5ConditionalReviewPage;signatureBase64:string};
 export function p5ConditionalReviewPagePreimage(page:P5ConditionalReviewPage){
@@ -273,7 +280,7 @@ export async function prepareP5ConditionalPrePermitPageFromSignedReviews(pool:P5
   return hold("EXACT_SIGNED_REVIEW_PAGE_SCOPE");
  const wanted=new Set(requestedFlightIds),seen=new Set<string>(),inputs:ReviewInput[]=[];
  for(const x of p.reviews){
-  if(!x||Object.keys(x).some(k=>!["flightInstanceId","reviewArtifactBase64","reviewArtifactSha256","expectedT24ReceiptSha256","separatelyApprovedStandaloneProtocolSha256"].includes(k))||
+  if(!x||Object.keys(x).some(k=>!["flightInstanceId","reviewArtifactBase64","reviewArtifactSha256","expectedT24ReceiptSha256","separatelyApprovedStandaloneProtocolSha256","conditionalSchedulePreReceipt"].includes(k))||
    !wanted.has(x.flightInstanceId)||seen.has(x.flightInstanceId)||!H.test(x.reviewArtifactSha256??"")||
    typeof x.reviewArtifactBase64!=="string"||x.reviewArtifactBase64.length<100||x.reviewArtifactBase64.length>266668||
    (x.expectedT24ReceiptSha256!==undefined&&!H.test(x.expectedT24ReceiptSha256))||
@@ -284,7 +291,7 @@ export async function prepareP5ConditionalPrePermitPageFromSignedReviews(pool:P5
   if(bytes.length>200000||bytes.toString("base64")!==x.reviewArtifactBase64||hash(bytes)!==x.reviewArtifactSha256)
    return hold("EXACT_SIGNED_REVIEW_ARTIFACT_BYTES");
   seen.add(x.flightInstanceId);
-  inputs.push({flightInstanceId:x.flightInstanceId,reviewBytes:bytes,pins:{expectedReviewArtifactSha256:x.reviewArtifactSha256,
+  inputs.push({flightInstanceId:x.flightInstanceId,reviewBytes:bytes,...(x.conditionalSchedulePreReceipt?{conditionalSchedulePreReceipt:x.conditionalSchedulePreReceipt}:{}),pins:{expectedReviewArtifactSha256:x.reviewArtifactSha256,
    expectedReviewedCodeSha:authority.expectedReviewedCodeSha,expectedConditionalProtocolSha256:scope.protocolSha256,
    expectedExternalContentUseReviewSha256:scope.externalContentUseReviewSha256,expectedT24ReceiptSha256:x.expectedT24ReceiptSha256,
    separatelyApprovedStandaloneProtocolSha256:x.separatelyApprovedStandaloneProtocolSha256}});
@@ -518,9 +525,10 @@ export async function issueP5ConditionalLaterSignedReviewPage(
    reviewedReportedScheduleEvidenceSha256:d.reportedScheduleSemanticsSha256,reviewedRunAndRetentionEvidenceSha256:v.runAndRetentionEvidenceSha256,
    frozenBuilderSha256:v.builderSha256,builderFrozenAtUtc:v.builderFrozenAtUtc,selectedTConfig:cfg,reviewedConditionalScheduleSourceAndUse:true,nativeOperatingLegCertified:false,...tier};
   const b=Buffer.from(JSON.stringify(review)),sha=hash(b);
-  constructFromBound(scope,actual,member,draft,review,{expectedReviewArtifactSha256:sha,expectedReviewedCodeSha:p.approvedCodeSha,
+  const prepared=constructFromBound(scope,actual,member,draft,review,{expectedReviewArtifactSha256:sha,expectedReviewedCodeSha:p.approvedCodeSha,
    expectedConditionalProtocolSha256:scope.protocolSha256,expectedExternalContentUseReviewSha256:scope.externalContentUseReviewSha256,...extra});
-  reviews.push({flightInstanceId,reviewArtifactBase64:b.toString("base64"),reviewArtifactSha256:sha,...extra});
+  const conditionalSchedulePreReceipt=issueP6ConditionalPreReceiptFromActualRead(input.env,input.signer,scope,actual,flightInstanceId,prepared.privatePermit);
+  reviews.push({flightInstanceId,reviewArtifactBase64:b.toString("base64"),reviewArtifactSha256:sha,...extra,...(conditionalSchedulePreReceipt?{conditionalSchedulePreReceipt}:{})});
  }
  const summary={status:"CONDITIONAL_LATER_INDEPENDENT_REVIEW_NO_PUBLICATION",reviewedCount:reviews.length,
   heldCount:requestedFlightIds.length-reviews.length,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
