@@ -13,6 +13,16 @@ import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD} from "../scripts
 const repo=dirname(dirname(fileURLToPath(import.meta.url))),head="a".repeat(40),main="b".repeat(40);
 const self="scripts/v39_phase5b_production_completion_986_owner.mjs",pauseBlob="c47c4d688d746f3e7c8f3119d3eb9068c3840c30";
 const shellQuote=s=>"'"+s.replaceAll("'","'\\''")+"'";
+test("CI installs locked project dependencies before actual bootstrap subprocess tests",()=>{
+ const workflow=readFileSync(join(repo,".github/workflows/phase5b-source-diagnostics-offline.yml"),"utf8");
+ const job=workflow.split(/^  fixed-metadata-only:\s*$/m)[1]?.split(/^  [a-zA-Z0-9_-]+:\s*$/m)[0];
+ assert(job,"the mandatory offline metadata job must exist");
+ const steps=job.split(/^      - /m).slice(1);
+ const install=steps.findIndex(step=>/^run: npm ci --include=dev --no-audit --no-fund\s*$/m.test(step));
+ const bootstrap=steps.findIndex(step=>/^\s*node --test .*tests\/phase5b_production_completion_bootstrap_v39\.test\.mjs(?:\s|$)/m.test(step));
+ assert(install>=0,"install the locked real pg dependency");
+ assert(bootstrap>install,"the actual bootstrap requires pg before its first immutable GitHub GET");
+});
 function runBootstrap(options={}){
  const root=mkdtempSync(join(tmpdir(),"p5b-bootstrap-")),home=join(root,"home"),bin=join(root,"bin"),work=join(root,"project"),scratch=join(root,"scratch");
  for(const path of [home,bin,work,scratch])mkdirSync(path,{mode:0o700});

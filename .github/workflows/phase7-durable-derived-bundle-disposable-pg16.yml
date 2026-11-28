@@ -136,6 +136,8 @@ jobs:
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Actual nonsuperuser V0116 install, rollback, readback, ACL and expiry
         shell: bash
+        env:
+          V39_P7_V0116_SERVICE_CONTAINER_ID: ${{ job.services.postgres.id }}
         run: |
           set -Eeuo pipefail
           set +x

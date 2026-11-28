@@ -7,6 +7,7 @@
 import {beforeAll,afterAll,describe,it,expect} from "vitest";
 import {Pool,Client} from "pg";
 import {createHash} from "node:crypto";
+import {execFileSync} from "node:child_process";
 import {readFileSync,writeFileSync} from "node:fs";
 import {buildPhase7PairedDerivedCandidate} from "../server/lib/disruption/phase7PairedDerivedReleaseCandidate_v39";
 import {validateDurableDerivedBundle,hashPhase7DurableCandidate,serializePhase7DurableCandidate,type Phase7DurableDerivedBundle,type Phase7DurableBundleApproval} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
@@ -27,6 +28,40 @@ const SQL_PATH="migrations/staged/V0116__phase7_conditional_schedule_settlement_
 const CATALOG_PATH="data-collection/phase5b/reviews/v0116_expected_catalog.json";
 const sha=(s:string|Buffer)=>createHash("sha256").update(s).digest("hex");
 const sql=readFileSync(SQL_PATH,"utf8");
+/** The client always uses literal localhost. GitHub's published service port
+ * forwards that connection to the service's Docker bridge address, so the
+ * server reports its container IP. Accept it only after independently proving
+ * the exact job's service container owns that IP and published localhost port.
+ * No role/schema mutation occurs before this check. */
+function requireDisposableServerAddress(host:string,env:NodeJS.ProcessEnv,inspect:(id:string)=>any=id=>JSON.parse(execFileSync("docker",["inspect","--format","{{json .NetworkSettings}}",id],{encoding:"utf8",timeout:5000,maxBuffer:32768}))){
+ if(["127.0.0.1","::1"].includes(host))return;
+ const id=env.V39_P7_V0116_SERVICE_CONTAINER_ID;
+ if(env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||env.GITHUB_EVENT_NAME!=="pull_request"||
+  env.GITHUB_JOB!=="conditional-v0116-owner-real-pg16"||env.V39_P7_V0116_DISPOSABLE_PG16!=="1"||env.DATABASE_URL!==ADMIN||
+  !/^[a-f0-9]{64}$/.test(id??"")||!/^172\.(?:1[6-9]|2[0-9]|3[01])\.(?:[0-9]{1,3})\.(?:[0-9]{1,3})$/.test(host))
+  throw Error("V0116_FIXTURE_SERVER_NOT_EXACT_LOCAL_SERVICE");
+ const data=inspect(id!),networks=data?.Networks,ports=data?.Ports?.["5432/tcp"];
+ if(!networks||typeof networks!=="object"||Array.isArray(networks)||Object.keys(networks).length!==1||
+  Object.values(networks).some((n:any)=>n?.IPAddress!==host)||!Array.isArray(ports)||ports.length<1||ports.length>2||
+  ports.some((p:any)=>p?.HostPort!=="5432"||!["0.0.0.0","127.0.0.1","::","::1"].includes(p.HostIp)))
+  throw Error("V0116_FIXTURE_DOCKER_SERVICE_BINDING_DRIFT");
+}
+describe("V0116 disposable PG16 client-to-service identity boundary",()=>{
+ const id="a".repeat(64),host="172.18.0.2",env={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_EVENT_NAME:"pull_request",
+  GITHUB_JOB:"conditional-v0116-owner-real-pg16",V39_P7_V0116_DISPOSABLE_PG16:"1",DATABASE_URL:ADMIN,V39_P7_V0116_SERVICE_CONTAINER_ID:id};
+ const metadata={Networks:{github_ci_network:{IPAddress:host}},Ports:{"5432/tcp":[{HostIp:"0.0.0.0",HostPort:"5432"},{HostIp:"::",HostPort:"5432"}]}};
+ it("accepts native loopback and the independently inspected exact published Docker service",()=>{
+  for(const loopback of ["127.0.0.1","::1"])requireDisposableServerAddress(loopback,{},()=>{throw Error("native fixture does not inspect Docker")});
+  let calls=0;requireDisposableServerAddress(host,env,container=>{calls++;expect(container).toBe(id);return metadata});expect(calls).toBe(1);
+ });
+ it("rejects remote hosts, unrelated jobs, wrong container IP and unmapped ports before schema creation",()=>{
+  for(const changed of [{GITHUB_REPOSITORY:"other/repo"},{GITHUB_JOB:"other-job"},{GITHUB_EVENT_NAME:"push"},{V39_P7_V0116_SERVICE_CONTAINER_ID:""},{DATABASE_URL:ADMIN.replace("localhost","remote.example")}])
+   expect(()=>requireDisposableServerAddress(host,{...env,...changed},()=>{throw Error("must reject before Docker") })).toThrow("SERVER_NOT_EXACT_LOCAL_SERVICE");
+  expect(()=>requireDisposableServerAddress("203.0.113.2",env,()=>metadata)).toThrow("SERVER_NOT_EXACT_LOCAL_SERVICE");
+  expect(()=>requireDisposableServerAddress(host,env,()=>({...metadata,Networks:{github_ci_network:{IPAddress:"172.18.0.3"}}}))).toThrow("DOCKER_SERVICE_BINDING_DRIFT");
+  expect(()=>requireDisposableServerAddress(host,env,()=>({...metadata,Ports:{"5432/tcp":[{HostIp:"0.0.0.0",HostPort:"15432"}]}}))).toThrow("DOCKER_SERVICE_BINDING_DRIFT");
+ });
+});
 const contract:Phase7DerivedReleaseContract={schema:"v39.phase6.phase7-derived-release-contract.v2",version:"v01",
  featureDictionarySha256:sha("fixture dictionary"),termsReviewSha256:sha("fixture terms"),derivedWorkReviewSha256:sha("fixture derived"),
  sourceToReleaseMappingExpiryHours:24,researchExpiryUtc:"2099-12-31T00:00:00.000Z",cohortBucketCount:4,
@@ -98,7 +133,7 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
    throw Error("V0116_FIXTURE_REQUIRES_EXACT_DISPOSABLE_LOCAL_PG16_NO_PROVIDER");
   admin=new Pool({connectionString:ADMIN,max:1});
   const id=(await admin.query("SELECT current_database() db,current_user actor,current_setting('server_version_num')::int version,host(inet_server_addr()) host")).rows[0];
-  expect(id.db).toBe("neondb");expect(id.actor).toBe("postgres");expect(id.version).toBeGreaterThanOrEqual(160000);expect(id.version).toBeLessThan(170000);expect(["127.0.0.1","::1"]).toContain(id.host);
+  expect(id.db).toBe("neondb");expect(id.actor).toBe("postgres");expect(id.version).toBeGreaterThanOrEqual(160000);expect(id.version).toBeLessThan(170000);requireDisposableServerAddress(id.host,process.env);
   for(const role of [OWNER,WRITER,READER,EXPIRY])await admin.query("CREATE ROLE "+role+" LOGIN PASSWORD 'ci-only-v0116' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS");
   await admin.query("ALTER DATABASE neondb OWNER TO "+OWNER);
   owner=new Pool({connectionString:local(OWNER),max:1});writer=new Pool({connectionString:local(WRITER),max:1});reader=new Pool({connectionString:local(READER),max:1});expiry=new Pool({connectionString:local(EXPIRY),max:1});

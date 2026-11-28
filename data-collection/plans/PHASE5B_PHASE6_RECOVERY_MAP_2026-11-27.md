@@ -68,7 +68,7 @@ Simplify only a demonstrated redundant technical/process step while keeping the 
 
 ## Existing failure families and state
 
-The [permanent register](../phase6/RECOVERY_REGISTER.md) and [closure matrix](../phase5b/closure-matrix.json) are reciprocal. The bulk repair adds I150/T147 to existing F015/F034, preserving 59 families, 22 narrow closures and 37 not closed. All six selected P0 families remain open; these are tracked causes and gaps, not 37 newly active incidents.
+The [permanent register](../phase6/RECOVERY_REGISTER.md) and [closure matrix](../phase5b/closure-matrix.json) are reciprocal. The current #986 repair adds I151–I153 / T148–T150 for the actual owner failures, protected conditional POST and bounded prospective acquisition, preserving 59 families, 22 narrow closures and 37 not closed. All six selected P0 families remain open; these are tracked causes and gaps, not 37 newly active incidents.
 
 | Priority | Existing family | Current next proof |
 | --- | --- | --- |
@@ -85,12 +85,12 @@ The [permanent register](../phase6/RECOVERY_REGISTER.md) and [closure matrix](..
 
 | Stage | Evidence needed to claim progress | Latest established limit |
 | --- | --- | --- |
-| Original acquisition/custody | Timely bound original and actual lawful custody clock | Historical 12:59:37.843Z study inventory: 180 timely, 46 then-live, 134 expired metadata-only. |
-| Scientific eligibility | Per-member identity, scope, required fields, cutoff and censor reason | Eight then-near-expiry Day4 T24 originals/468 observations had no native-shape/lead/task proof; no salvage authority. |
+| Original acquisition/custody | Timely bound original and actual lawful custody clock | Actual 20:23:12.872Z study inventory: 180 timely, 32 live Day4 T6 originals, 148 expired metadata-only; 10,998 historical member observations. |
+| Scientific eligibility | Per-member identity, scope, required fields, cutoff and censor reason | Latest inventory reports no next-hour candidate; historical Day4 cannot receive prospective Day5 instructions or backdated PRE. The bounded owner runner checks actual future eligible members. |
 | PRE | Positive production rows linked to exact original, signed cutoff and independent verification | Zero linked/cutoff-safe PRE in the latest study receipt. |
 | Packet B | Positive approved derived storage and independent readback | Zero global fragments/bundles/live links in that receipt; field-parity acceptance remains separate. |
 | POST/labels | Separate authorized producer/settlement and authentic same-leg physical event | Conditional producer/settlement is implemented and tested in #986; actual protected execution and authentic physical gate-out evidence remain unproved. |
-| Retention | Exact actual execution and independently verified cleanup, with deadline incident retained | 204 private packets and one index cleared in failed target 46165883376; later relay deferred without dispatch. No deadline/throughput guarantee. |
+| Retention | Exact actual execution and independently verified cleanup, with deadline incident retained | Historical late cleanup 46165883376 remains recorded; the owner completed full premerge 46185630589 and postmerge 46185906210 baselines, both jobs passing. Corrected relay #32 deployment and future deadline reliability remain separate. |
 | Phase7 | Group-safe 20/5/6 dataset with lawful provenance and missingness | Training readiness not established. |
 
 Compare before/after numbers only with matched scope, clock and definition. CI, signatures, source bindings, ACK, no-due results and cleanup receipts cannot be counted as scientific improvement.
