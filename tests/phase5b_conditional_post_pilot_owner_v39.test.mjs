@@ -4,10 +4,12 @@ import {deflateRawSync} from "node:zlib";
 import {mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {readProspectivePilotScope,PILOT_WORKFLOW} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
+import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
+import {readProspectivePilotScope,PILOT_WORKFLOW,PILOT_MANIFEST} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 import {conditionalOwnerSha as sha,CONDITIONAL_OWNER_REPO,CONDITIONAL_OWNER_WORKFLOW,CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE}
  from "../scripts/v39_phase5b_conditional_post_commission_owner.mjs";
-import {runConditionalPostPilotOwner,CONDITIONAL_PAID_WORKFLOW,CONDITIONAL_PUBLICATION_CONFIRM,CONDITIONAL_PUBLICATION_STEPS,CONDITIONAL_EXECUTION_STEPS}
+import {runConditionalPostPilotOwner,CONDITIONAL_PAID_WORKFLOW,CONDITIONAL_PUBLICATION_CONFIRM,CONDITIONAL_PUBLICATION_STEPS,CONDITIONAL_EXECUTION_STEPS,
+ readConditionalPilotOwnerSettlements,projectConditionalPilotDerivedGroup,CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,CONDITIONAL_PILOT_DERIVED_GROUP_SQL}
  from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 const HEAD="a".repeat(40),POLICY="b".repeat(64),ROOT="repos/"+CONDITIONAL_OWNER_REPO,SCOPE=readProspectivePilotScope("T-6h"),
  SOURCE_AT=Date.parse("2026-11-30T08:30:00.000Z"),PRE_AT=Date.parse("2026-11-30T10:15:00.000Z"),W=Date.parse("2026-11-30T18:00:00.000Z"),
@@ -101,7 +103,7 @@ function fixture({fault="",publicationMutation,executionMutation,offsets=[0,0,0,
   if(artifact){const id=Number(artifact[1])-20000,r=runs.get(id);assert.ok(r);if(fault==="slowPublicationRead"&&state.now>=W-900000)state.now+=20000;return zip(r.kind==="paid"?execution(r,id):publication(r,id),r.kind==="paid"?"conditional-post-execution.json":"conditional-post-publication.json");}
   throw Error("unexpected fixture path "+path);
  };
- return {dir,source,post,state,repo,env,runs,run:mode=>runConditionalPostPilotOwner(mode,HEAD,source,post,{gh,now:()=>state.now,sleep:async ms=>{assert.equal(ms,5000);state.sleeps.push(ms);state.now+=ms;}}),close:()=>rmSync(dir,{recursive:true,force:true})};
+ return {dir,source,post,state,repo,env,runs,run:(mode,extra={})=>runConditionalPostPilotOwner(mode,HEAD,source,post,{gh,now:()=>state.now,sleep:async ms=>{assert.equal(ms,5000);state.sleeps.push(ms);state.now+=ms;},...extra}),close:()=>rmSync(dir,{recursive:true,force:true})};
 }
 test("readonly inspection without publications neither invents nor dispatches a POST",async()=>{
  const f=fixture();try{const r=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(r.publicationCount,0);assert.equal(r.dueUnsubmittedCount,0);assert.equal(r.allTerminal,false);assert.equal(f.state.publicationPosts.length,0);assert.equal(f.state.paidPosts.length,0);assert.deepEqual(readdirSync(f.post),[]);}finally{f.close();}
@@ -197,3 +199,107 @@ test("a POST outside the exact first-query four-hour frame cannot borrow the lar
 });
 for(const [name,mutate] of [["nonzero eligibility",x=>{x.actualEligibleCount=1;}],["hidden paid route",x=>{x.postPacketSha256=sha("hidden");}],["fabricated empty count",x=>{x.signedCandidateCount=-1;}]])
  test("zeroeligible artifact with "+name+" is never a censored success",async()=>{const f=fixture({zeroIndices:[0,1,2,3],publicationMutation:mutate});try{await assert.rejects(f.run("PUBLISH_ORIGINAL_T6_GROUPS"),/ZERO_ELIGIBLE/);assert.equal(f.state.paidPosts.length,0);}finally{f.close();}});
+
+test("T154 exact final owner readback is GET-only, preserves journals, and does not substitute four green artifacts for durable bytes",async()=>{
+ const f=fixture();try{
+  await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W-900000;await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");f.state.completePaid=true;f.state.now=W+60000;
+  const before=Object.fromEntries(readdirSync(f.post).map(n=>[n,readFileSync(join(f.post,n)).toString("hex")])),start=f.state.calls.length;
+  // Historical readback remains available if public activation is later off.
+  delete f.repo[CONDITIONAL_APPROVAL_VARIABLE];delete f.repo[CONDITIONAL_COMMITMENT_VARIABLE];let reads=0;
+  const r=await f.run("READBACK_ORIGINAL_SETTLEMENTS",{readOwnerSettlements:async input=>{
+   reads++;assert.equal(input.head,HEAD);assert.deepEqual(input.scope,SCOPE);assert.equal(input.operations.length,4);
+   assert.deepEqual(input.operations.map(o=>o.sourceRunId),[1001,1002,1003,1004]);assert.deepEqual(input.operations.map(o=>o.childRunId),[3001,3002,3003,3004]);
+   assert.ok(input.operations.every(o=>o.executionVerified));return {actualDurableConditionalEvidenceVerified:false,independentlyVerifiedGroups:0};
+  }});
+  assert.equal(reads,1);assert.equal(r.status,"READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS");assert.equal(r.independentOwnerReadback,true);
+  assert.equal(r.verifiedConditionalGroups,4);assert.equal(r.actualDurableConditionalEvidenceVerified,false);assert.equal(r.actualPhysicalEventCertified,false);
+  assert.equal(r.workflowDispatches,0);assert.ok(f.state.calls.slice(start).every(a=>a[2]==="GET"));assert.deepEqual(f.state.sleeps,[]);
+  assert.deepEqual(Object.fromEntries(readdirSync(f.post).map(n=>[n,readFileSync(join(f.post,n)).toString("hex")])),before);
+  await assert.rejects(f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS"),/EXACT_CONDITIONAL_COMMISSION_REQUIRED/);
+ }finally{f.close();}
+});
+test("T154 missed original POST admission can be audited without admitting or backfilling it",async()=>{
+ const f=fixture();try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W+60000;
+  const r=await f.run("READBACK_ORIGINAL_SETTLEMENTS",{readOwnerSettlements:async x=>{
+   assert.equal(x.operations.length,4);assert.ok(x.operations.every(o=>o.childRunId===null&&!o.executionVerified));return {actualDurableConditionalEvidenceVerified:false};
+  }});assert.equal(r.workflowDispatches,0);assert.equal(r.allTerminal,false);assert.equal(f.state.paidPosts.length,0);
+ }finally{f.close();}
+});
+test("T154 no missing owner-readback directory is created",async()=>{
+ const f=fixture();try{rmSync(f.post,{recursive:true});await assert.rejects(f.run("READBACK_ORIGINAL_SETTLEMENTS",{readOwnerSettlements:async()=>assert.fail("DB must remain unopened")}),/PRIVATE_DIRECTORY/);
+  assert.equal(readdirSync(f.dir).includes("post"),false);assert.deepEqual(f.state.calls,[]);
+ }finally{f.close();}
+});
+
+const GROUP="00000000-0000-4000-8000-000000000001",EXPIRY="2031-01-01T00:00:00.000Z",P7_POLICY=sha("conditional policy"),DICT=sha("approved dictionary");
+const canonical=x=>x===null||typeof x!=="object"?JSON.stringify(x):Array.isArray(x)?"["+x.map(canonical).join(",")+"]":"{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+canonical(x[k])).join(",")+"}";
+function derivedFixture(){
+ const fragments=["T-24h","T-6h","T-90m"].map((horizon,i)=>({releaseRowId:"00000000-0000-4000-8000-00000000000"+(i+2),horizon,cohortBucket:4,split:"train",featureBuckets:{status_bin:1},labelBuckets:{delay_bin:null},missingness:{status_bin:false,delay_bin:true},qualityFlags:0,censoring:"not_due"}));
+ const packet=(id,rows)=>({schema:"v39.phase6.phase7-derived-release-packet.v1",packetId:id,contractVersion:"v01",featureDictionarySha256:DICT,rows});
+ const p=packet(GROUP,fragments.map(r=>({...r,censoring:"censored",qualityFlags:0x10000000}))),packetSha=sha(canonical(p));
+ const bundle={schema:"v39.phase7.conditional-schedule-derived-bundle.v1",packet:p,
+  paired:{schema:"v39.phase7.paired-derived-association-reviewed.v1",packetSha256:packetSha,reviewEvidenceSha256:sha("paired"),groups:[{groupId:GROUP,split:"train",rows:fragments.map(r=>({horizon:r.horizon,releaseRowId:r.releaseRowId}))}],sourceMappingPersisted:false,approvedForUse:true},
+  conditional:{schema:"v39.phase7.conditional-schedule-target.v1",policySha256:P7_POLICY,derivedPacketSha256:packetSha,targetName:"provider_schedule_revision_abs_ge_15_min",primaryHorizon:"T-6h",assessment:"FIRST_T_PLUS_2H",physicalGateOutCertified:false,rows:[{releaseRowId:fragments[1].releaseRowId,value:0,censoring:"observed"}]}};
+ const bytes=Buffer.from(canonical(bundle));
+ const rows=fragments.map(r=>{const pre=Buffer.from(canonical(packet(r.releaseRowId,[r])));return {group_id:GROUP,row_id:r.releaseRowId,horizon:r.horizon,cohort_bucket:4,split:"train",contract_sha256:sha("contract"),profile_sha256:sha("profile"),research_expiry_utc:new Date(EXPIRY),packet_sha256:sha(pre),packet_bytes:pre,contract_version:"v01",feature_dictionary_sha256:DICT,policy_research_expiry_utc:new Date(EXPIRY),feature_bucket_limits:{status_bin:6},label_bucket_limits:{delay_bin:3},bundle_id:GROUP,bundle_sha256:sha(bytes),approval_sha256:sha("approval"),row_count:3,bundle_expiry_utc:new Date(EXPIRY),bundle_created_at_utc:new Date(W+1000),bundle_bytes:bytes};});
+ return {rows,bundle};
+}
+test("T154 exact Day5 group bytes preserve censored physical labels and distinguish conditional value zero from absent evidence",()=>{
+ const {rows}=derivedFixture(),r=projectConditionalPilotDerivedGroup(rows,{observedAtUtc:iso(W+60000),policySha256:P7_POLICY});
+ assert.equal(r.durableConditionalBundleVerified,true);assert.equal(r.conditionalObserved,1);assert.equal(r.physicalObserved,0);assert.equal(r.retainedPreRows,3);
+ assert.equal(r.bodyHashesVerified,true);assert.equal(r.researchExpiryUtc,EXPIRY);assert.equal(JSON.stringify(r).includes(GROUP),false);
+});
+for(const [name,change] of [
+ ["different day",r=>{r[0].cohort_bucket=3;}],
+ ["different group",r=>{r[1].group_id="00000000-0000-4000-8000-000000000009";}],
+ ["missing T24",r=>{r.splice(0,1);for(const x of r)x.row_count=2;}],
+ ["fragment hash mismatch",r=>{r[0].packet_sha256=sha("wrong");}],
+ ["bundle hash mismatch",r=>{r[0].bundle_sha256=sha("wrong");}],
+ ["retention change",r=>{r[0].bundle_expiry_utc=new Date("2032-01-01T00:00:00.000Z");}],
+ ["missing approval",r=>{r[0].approval_sha256=null;}],
+ ["fabricated physical label",r=>{const b=JSON.parse(r[0].bundle_bytes);b.packet.rows[1].labelBuckets.delay_bin=2;const bytes=Buffer.from(canonical(b));for(const x of r){x.bundle_bytes=bytes;x.bundle_sha256=sha(bytes);}}],
+ ["unrelated retained features",r=>{const b=JSON.parse(r[0].bundle_bytes);b.packet.rows[1].featureBuckets.status_bin=3;const bytes=Buffer.from(canonical(b));for(const x of r){x.bundle_bytes=bytes;x.bundle_sha256=sha(bytes);}}],
+ ["persisted source mapping",r=>{const b=JSON.parse(r[0].bundle_bytes);b.paired.sourceMappingPersisted=true;const bytes=Buffer.from(canonical(b));for(const x of r){x.bundle_bytes=bytes;x.bundle_sha256=sha(bytes);}}],
+])test("T154 owner bundle evidence rejects "+name,()=>{const {rows}=derivedFixture();change(rows);assert.throws(()=>projectConditionalPilotDerivedGroup(rows,{observedAtUtc:iso(W+60000),policySha256:P7_POLICY}),/HOLD_P5B_CONDITIONAL_POST_OWNER_SETTLEMENT_/);});
+
+function ownerDatabaseFixture({expired=false,missing=false,badRun=false,rollbackLost=false,beginLost=false,clockExpiry=false,scientificCode=P6_PHASE5B_REVIEWED_POLICY_ANCHOR}={}){
+ const {rows}=derivedFixture(),observed=W+60000,expires=iso(clockExpiry?observed+500:W+14*3600000);
+ const pre=Buffer.from(JSON.stringify({schema:"v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1",reviewedCodeSha:scientificCode,nonce:"x".repeat(400)})),binding={schema:"v39.phase6.conditional-post-source-binding.v1",queryDigestSha256:DIGESTS[0],prePacketSha256:sha(pre),prePacketBase64:pre.toString("base64"),policySha256:P7_POLICY,assessmentWatermarkUtc:iso(W)};
+ const packet={schema:"v39.phase5.github-future-post-reviewed-release.v1",approvedCodeSha:scientificCode,conditionalPostSourceBinding:binding,reviewed:{manifestSha256:PILOT_MANIFEST,runDayIndex:5,postDispatchEarliestUtc:iso(W-300000),postDispatchHardLatestUtc:iso(W-60000),plannedSourceFromUtc:SCOPE.serviceStartUtc,plannedSourceToUtc:SCOPE.serviceWindowEndUtc,flightInstanceId:"leg:g5a:"+sha("private service identity"),reviewedFrameSha256:sha("frame"),expectedSelectedTNativeUtc:iso(W-7200000)}};
+ const bytes=Buffer.from(JSON.stringify(packet)),operation={queryDigest:DIGESTS[0],sourceRunId:1001,publicationRunId:2001,childRunId:3001,executionVerified:true,executionObservedAtUtc:iso(W+30000),publication:{postPacketSha256:sha(bytes),assessmentWatermarkUtc:iso(W),postDispatchEarliestUtc:iso(W-300000),postDispatchHardLatestUtc:iso(W-60000)}};
+ const calls=[],client={query:async(sql,args)=>{
+  calls.push({sql,args});assert.match(sql.trim(),/^(?:BEGIN|SET LOCAL|SELECT|ROLLBACK)/);
+  if(sql==="ROLLBACK"){if(rollbackLost)throw Error("fixture rollback ACK lost");return {rows:[]};}
+  if(sql.startsWith("BEGIN")){if(beginLost)throw Error("fixture begin ACK lost");return {rows:[]};}
+  if(sql.startsWith("SET LOCAL"))return {rows:[]};
+  if(sql.includes("current_database()"))return {rows:[{db:"neondb",actor:"neondb_owner",login:"neondb_owner",version:160010,ro:"on",replica:false,at:new Date(observed)}]};
+  if(sql.includes("FROM clean.adb_phase6_authorization"))return {rows:[{manifest_sha256:PILOT_MANIFEST,calendar_hash:sha("calendar")}]};
+  if(sql.includes("FROM clean.adb_phase6_calendar_day"))return {rows:[{scheduled_start_utc:new Date(SCOPE.serviceStartUtc),calendar_hash:sha("calendar")}]};
+  if(sql.includes("FROM phase6_private.frozen_native_packet_v39"))return {rows:missing?[]:[{run_day_index:5,kind:"POST_PACKET",content_sha256:sha(bytes),retention_not_after_utc:new Date(expired?observed-1:expires),payload_bytes:expired?null:bytes}]};
+  if(sql===CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL){assert.deepEqual(args,[DIGESTS[0],sha(pre),packet.reviewed.flightInstanceId,packet.reviewed.expectedSelectedTNativeUtc,packet.reviewed.reviewedFrameSha256,PILOT_MANIFEST,5,SCOPE.plannedDispatchUtc]);return {rows:[{query_digest:DIGESTS[0],query_key:SCOPE.queryKeys[0],source_run_id:badRun?"9999":"1001",source_retained:true,verified_task:true,group_id:GROUP,evidence_expires_at_utc:new Date(expires)}]};}
+  if(sql===CONDITIONAL_PILOT_DERIVED_GROUP_SQL){assert.deepEqual(args,[[GROUP],PILOT_MANIFEST]);return {rows};}
+  if(sql.startsWith("SELECT DISTINCT f.group_id"))return {rows:[{group_id:GROUP}]};
+  if(sql==="SELECT clock_timestamp() at")return {rows:[{at:new Date(observed+1000)}]};
+  assert.fail("unrecognized readonly query");
+ }};return {client,calls,operation,rows,read:()=>readConditionalPilotOwnerSettlements(client,{head:HEAD,scope:SCOPE,operations:[operation]})};
+}
+test("T154 independent owner session binds exact publication, original run, T6 PRE, preserved bytes and durable conditional bundle",async()=>{
+ assert.notEqual(HEAD,P6_PHASE5B_REVIEWED_POLICY_ANCHOR,"runtime executable must not replace the immutable scientific code anchor");
+ const f=ownerDatabaseFixture(),r=await f.read();assert.equal(r.independentlyVerifiedGroups,1);assert.equal(r.actualDurableConditionalEvidenceVerified,true);assert.equal(r.currentExactOperationVerificationAvailable,true);
+ assert.equal(r.operations[0].postRunId,3001);assert.equal(r.operations[0].bodyHashesVerified,true);assert.equal(r.retainedDay5Cohort.conditionalBundleCount,1);assert.equal(r.retainedDay5Cohort.exactOriginalOperationAttribution,false);
+ assert.equal(r.sourceMappingPersisted,false);assert.equal(JSON.stringify(r).includes(GROUP),false);assert.equal(JSON.stringify(r).includes("leg:g5a:"),false);
+ assert.equal(f.calls.at(-1).sql,"ROLLBACK");assert.equal(f.calls.filter(c=>c.sql==="ROLLBACK").length,1);
+});
+for(const expired of [true,false])test("T154 "+(expired?"expired":"absent")+" private source scope preserves separate durable-only Day5 observation without false loss or exact attribution",async()=>{
+ const f=ownerDatabaseFixture({expired,missing:!expired}),r=await f.read();assert.equal(r.independentlyVerifiedGroups,0);assert.equal(r.actualDurableConditionalEvidenceVerified,false);
+ assert.equal(r.currentExactOperationVerificationAvailable,false);assert.equal(r.historicalExactOperationReadbackRequired,true);assert.equal(r.retainedDay5Cohort.conditionalBundleCount,1);
+ assert.equal(r.retainedDay5Cohort.scope,"DAY5_COHORT_NOT_EXACT_ORIGINAL_OPERATION_ATTRIBUTION");assert.equal(f.calls.some(c=>c.sql===CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL),false);
+});
+for(const [fault,match] of [["badRun",/ORIGINAL_T6_OPERATION_BINDING/],["rollbackLost",/ROLLBACK_ACK_UNKNOWN/],["beginLost",/fixture begin ACK lost/],["clockExpiry",/READBACK_STALE_OR_EXPIRED/]])
+ test("T154 "+fault+" cannot yield a positive independent owner receipt",async()=>{const f=ownerDatabaseFixture({[fault]:true});await assert.rejects(f.read(),match);assert.equal(f.calls.filter(c=>c.sql==="ROLLBACK").length,1);});
+test("T154 a deployed executable SHA cannot replace the frozen scientific POST/PRE code anchor",async()=>{
+ const f=ownerDatabaseFixture({scientificCode:HEAD});await assert.rejects(f.read(),/FROZEN_POST_SCOPE/);assert.equal(f.calls.filter(c=>c.sql===CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL).length,0);
+});
+for(const created of [W-1000,W+40000])test("T154 bundle outside its original POST settlement observation cannot satisfy that operation",async()=>{
+ const f=ownerDatabaseFixture();for(const row of f.rows)row.bundle_created_at_utc=new Date(created);await assert.rejects(f.read(),/ORIGINAL_OPERATION_CLOCK/);
+});

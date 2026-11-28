@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 import {scopedOwnerEnvironment} from "../scripts/v39_phase5b_owner_scoped_exec_v39.mjs";
 const head="a".repeat(40),main="b".repeat(40),repo={full_name:COMPLETION_REPO},relayRepo={full_name:"HKcode22/TravnrClockRelay"};
 const target=(merged=false)=>({number:986,head:{sha:head,repo},base:{ref:"main",repo},state:merged?"closed":"open",merged,merge_commit_sha:merged?main:null});
@@ -12,8 +12,9 @@ function audit(at){return {
 };}
 const runIds=[1001,1002,1003,1004];
 const sourceRun=(id,at,status="completed")=>({id,head_sha:main,head_branch:"main",path:".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",event:"workflow_dispatch",actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"},run_attempt:1,created_at:iso(initial),status,conclusion:status==="completed"?"success":null});
-function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED",prior=false,terminalAfter=null,fullPositive=false,startAt=initial,knownPost=false}={}){
- let at=startAt,merged=alreadyMerged;const calls=[],saved=[],waits=[];
+function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED",prior=false,terminalAfter=null,fullPositive=false,startAt=initial,knownPost=false,deployedValidation=false,alterApi}={}){
+ let at=startAt,merged=alreadyMerged||deployedValidation;const calls=[],saved=[],waits=[];
+ const liveMain=deployedValidation?COMPLETION_DEPLOYED_MAIN:main;
  const planned={"T-24h":"2026-11-29T15:45:00.000Z","T-6h":"2026-11-30T09:45:00.000Z","T-90m":"2026-11-30T14:15:00.000Z"};
  const inspect=horizon=>{
   const h=horizon??"T-24h",dispatch=Date.parse(planned[h]),open=dispatch-90*60000;
@@ -31,20 +32,21 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
  const ports={
   api:async path=>{
    calls.push({api:path});
+   if(alterApi){const value=alterApi(path);if(value!==undefined)return value;}
    if(path==="user")return {login:"HKcode22"};
-   if(path.endsWith("ReplitTranvr/git/ref/heads/main"))return {object:{sha:merged?main:COMPLETION_BASE}};
-   if(path.endsWith("/pulls/986"))return target(merged);
-   if(path.endsWith("/pulls/32"))return relay(merged);
-   if(/\/actions\/runs\/\d+$/.test(path))return sourceRun(Number(path.split("/").at(-1)),at,terminalAfter!==null&&at<terminalAfter?"in_progress":"completed");
+   if(path.endsWith("ReplitTranvr/git/ref/heads/main"))return {object:{sha:merged?liveMain:COMPLETION_BASE}};
+   if(path.endsWith("/pulls/986"))return deployedValidation?{...target(true),head:{sha:COMPLETION_DEPLOYED_HEAD,repo},merge_commit_sha:liveMain}:target(merged);
+   if(path.endsWith("/pulls/32"))return deployedValidation?{...relay(true),merge_commit_sha:COMPLETION_DEPLOYED_RELAY}:relay(merged);
+   if(/\/actions\/runs\/\d+$/.test(path))return {...sourceRun(Number(path.split("/").at(-1)),at,terminalAfter!==null&&at<terminalAfter?"in_progress":"completed"),head_sha:liveMain};
    throw Error("unexpected GET "+path);
   },
   invoke:async call=>{
    calls.push(call);let json,code=0;
    if(call.name==="RELAY_32")json={status:"EXACT_RELAY_RETENTION_RECOVERY_DEPLOYED_WITH_PAID_ROUTES_PAUSED",targetMainSha:COMPLETION_BASE};
-   else if(call.name==="TARGET_986_READONLY")json={status:"EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY"};
+   else if(["TARGET_986_READONLY","TARGET_986_FINAL_PAUSE_READONLY"].includes(call.name))json={status:"EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY",reviewedHeadSha:deployedValidation?COMPLETION_DEPLOYED_HEAD:head,targetMainSha:liveMain,relayMainSha:COMPLETION_DEPLOYED_RELAY,phase6PaidGo:false};
    else if(call.name==="TARGET_986")merged=true;
    else if(call.name==="V0116")json={status:"V0116_INSTALLED_EXACT_NO_GO",schemaInstalled:true,providerCalls:0,studyDataWrites:0};
-   else if(call.name==="CONDITIONAL_POST_COMMISSION")json={status:"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO"};
+   else if(["CONDITIONAL_POST_COMMISSION","CONDITIONAL_POST_FRESH_COMMISSION"].includes(call.name))json={status:"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO"};
    else if(call.name==="PRE_ACTORS"){json={status:actorStatus??"PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES"};if(actorStatus)code=2;}
    else if(call.name.startsWith("REST_BUDGET_"))json=audit(at).budget;
    else if(call.name.startsWith("FREE_ACCOUNT_"))json=audit(at).account;
@@ -54,6 +56,7 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
    else if(call.name.startsWith("PILOT_ACTUAL_READBACK_")||call.name==="PILOT_T6_AFTER_ORIGINAL_CUTOFFS"||call.name.startsWith("PILOT_FINAL_READBACK_"))json={status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE",readback:{status:fullPositive?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",independentOwnerReadback:true,conditional_packet_b_rows:fullPositive?4:0,physicalOutcomeCertified:false}};
    else if(call.name==="DAY5_NONPAID_PREPARATION")json={status:"DAY5_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED",preparedQueryCountCertified:false};
    else if(call.name==="DAY5_PREPARATION_DB_READBACK")json={readiness:{preparedCount:0,drawCount:4}};
+   else if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK"||call.name.startsWith("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_"))json={status:"READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS",independentOwnerReadback:true,actualDurableConditionalEvidenceVerified:fullPositive,verifiedConditionalGroups:fullPositive?4:0};
    else if(call.name.startsWith("DAY5_CONDITIONAL_POST_PUBLICATION"))json={...postStatus(),status:"CONDITIONAL_ORIGINAL_T6_POST_PUBLICATIONS_VERIFIED_NO_PAID_GO",nextEligibleAtUtc:iso(postAt)};
    else if(call.name==="DAY5_CONDITIONAL_POST_INSPECT"){postInspections++;json=postStatus();}
    else if(call.name==="DAY5_CONDITIONAL_POST_PRIOR_READONLY"){if(knownPost)postDispatched=true;json={...postStatus(),publicationCount:knownPost?4:0};}
@@ -63,7 +66,7 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
   },
   save:async(name,value)=>saved.push({name,value}),now:()=>at,sleep:async ms=>{waits.push(ms);at+=ms;},progress:()=>{}
  };
- return {ports,calls,saved,waits,run:mode=>runProductionCompletion({head,mode,receiptDirectory:"/tmp/p5b-private-fixture",pauseFile:"/tmp/p5b-reviewed-pause"},ports)};
+ return {ports,calls,saved,waits,run:mode=>runProductionCompletion({head,mode,receiptDirectory:"/tmp/p5b-private-fixture",pauseFile:"/tmp/p5b-reviewed-pause",pausedAuditReceiptFile:deployedValidation?"/tmp/actual-private-pause/PAUSED_PRODUCTION_AUDIT.json":undefined},ports)};
 }
 for(const scope of ["GH_ONLY","DB_AND_GH","FREE_ACCOUNT_ONLY"])test("bootstrap "+scope+" equals the independently tested credential projection",()=>{
  const ambient={PATH:"/bin",HOME:"/home/example",LANG:"C",NODE_OPTIONS:"--require=evil",NODE_PATH:"/evil",BASH_ENV:"/evil",DATABASE_URL:"OWNER",V39_DATABASE_RUNTIME_URL:"RUNTIME",AERODATABOX_API_KEY:"PROVIDER",RAPIDAPI_KEY:"OTHER_PROVIDER",PRE_SIGNING_KEY:"SIGNER",POST_SIGNING_KEY:"SIGNER2",GH_TOKEN:"GH",GH_HOST:"wrong.host",GITHUB_ACTIONS:"true"};
@@ -267,4 +270,98 @@ test("invalid dispatch readback stops after the one admitted operation and is no
  }});
  await assert.rejects(()=>f.run("REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS"),/HOLD_P5B_COMPLETION_POST_/);
  assert.equal(f.calls.filter(x=>x.name?.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")).length,1);
+});
+
+test("already deployed validation uses the original journals, fresh successor commissioning, and no release or migration",async()=>{
+ const f=fixture({deployedValidation:true,fullPositive:true}),out=await f.run(COMPLETION_VALIDATION_MODE);
+ const names=f.calls.filter(x=>x.name).map(x=>x.name);
+ assert(!names.some(x=>["RELAY_32","TARGET_986","V0116","CONDITIONAL_POST_COMMISSION"].includes(x)));
+ assert.deepEqual(names.slice(0,3),["TARGET_986_READONLY","CONDITIONAL_POST_FRESH_COMMISSION","PRE_ACTORS"]);
+ const commissioning=f.calls.find(x=>x.name==="CONDITIONAL_POST_FRESH_COMMISSION");
+ assert.equal(commissioning.scope,"GH_ONLY");
+ assert.deepEqual(commissioning.args,["--fresh-after-paused-audit",COMPLETION_DEPLOYED_MAIN,"/tmp/p5b-private-fixture/commission","/tmp/actual-private-pause/PAUSED_PRODUCTION_AUDIT.json"]);
+ assert.equal(out.reviewedHeadSha,head);assert.equal(out.reviewedReleaseHeadSha,COMPLETION_DEPLOYED_HEAD);
+ assert.equal(out.actualMainSha,COMPLETION_DEPLOYED_MAIN);assert.equal(out.migrationInstallationInvoked,false);
+ assert.equal(out.maximumPilotApiUnits,32);assert.equal(out.maximumPaidSourceGets,12);assert.equal(out.maximumPaidPostGets,4);
+ assert.equal(names.filter(x=>x.startsWith("PILOT_SUBMISSION_")).length,3);
+ assert.equal(names.at(-2),"DAY5_CONDITIONAL_POST_OWNER_READBACK");assert.equal(names.at(-1),"TARGET_986_FINAL_PAUSE_READONLY");
+ assert.equal(f.calls.find(x=>x.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK").scope,"DB_AND_GH");
+ assert.equal(out.boundedConditionalRecoveryDemonstrated,true);
+ assert.equal(out.phase6PaidGo,false);assert.equal(out.automaticResume,false);assert.equal(out.physicalGateOutCertified,false);assert.deepEqual(out.scientificFamiliesClosed,[]);
+});
+
+for(const [label,alterApi] of [
+ ["target main drift",path=>path.endsWith("ReplitTranvr/git/ref/heads/main")?{object:{sha:head}}:undefined],
+ ["unmerged target",path=>path.endsWith("/pulls/986")?target(false):undefined],
+ ["relay merge drift",path=>path.endsWith("/pulls/32")?{...relay(true),merge_commit_sha:head}:undefined]
+])test("deployed validation rejects "+label+" before any helper",async()=>{
+ const f=fixture({deployedValidation:true,alterApi});await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/DEPLOYED_RELEASE_DRIFT/);
+ assert(!f.calls.some(x=>x.name));
+});
+
+test("deployed validation has no mutation fallback when existing pause verification fails",async()=>{
+ const f=fixture({deployedValidation:true,alter:(call,out)=>{if(call.name==="TARGET_986_READONLY"){out.code=2;out.json=undefined;}}});
+ await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/DEPLOYED_READONLY_REQUIRED_NO_RELEASE_REPLAY/);
+ assert.deepEqual(f.calls.filter(x=>x.name).map(x=>x.name),["TARGET_986_READONLY"]);
+});
+
+test("new readiness failure preserves old commission and blocks every paid admission",async()=>{
+ const f=fixture({deployedValidation:true,alter:(call,out)=>{if(call.name==="CONDITIONAL_POST_FRESH_COMMISSION")out.code=2;}});
+ await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/FRESH_COMMISSION_FAILED_NO_AUTOMATIC_RETRY/);
+ assert.deepEqual(f.calls.filter(x=>x.name).map(x=>x.name),["TARGET_986_READONLY","CONDITIONAL_POST_FRESH_COMMISSION"]);
+});
+
+test("zero actual POST owner evidence cannot demonstrate conditional scientific recovery despite green jobs",async()=>{
+ const f=fixture({deployedValidation:true,fullPositive:true,alter:(call,out)=>{if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK"||call.name.startsWith("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_"))out.json.actualDurableConditionalEvidenceVerified=false;}});
+ const out=await f.run(COMPLETION_VALIDATION_MODE);assert.equal(out.conditionalPost.actualDurableConditionalEvidenceVerified,true);
+ assert.equal(out.boundedConditionalRecoveryDemonstrated,false);assert.deepEqual(out.scientificFamiliesClosed,[]);
+});
+
+test("lawful final T24 link expiry preserves earlier dated positive owner evidence without inventing a live link",async()=>{
+ const f=fixture({deployedValidation:true,fullPositive:true,alter:(call,out)=>{
+  if(call.name==="PILOT_FINAL_READBACK_T24h")out.json.readback={...out.json.readback,status:"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",conditional_packet_b_rows:0};
+ }}),out=await f.run(COMPLETION_VALIDATION_MODE);
+ assert.equal(out.sourceWindows[0].evidence.conditional_packet_b_rows,4);assert.equal(out.finalSourceReadbacks[0].evidence.conditional_packet_b_rows,0);
+ assert.equal(out.boundedConditionalRecoveryDemonstrated,true);assert.equal(out.historicalReadbacksPreservedInAppendOnlyAuditHistory,true);
+});
+
+test("owner POST settlement is captured at newly verified execution before temporary routing expires",async()=>{
+ let firstReadAt;
+ const f=fixture({deployedValidation:true,fullPositive:true,alter:(call,out,state)=>{
+  if(call.name==="DAY5_CONDITIONAL_POST_OWNER_PROGRESS_4")firstReadAt=state.at;
+  if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK"){
+   assert.equal(firstReadAt,Date.parse("2026-11-30T18:00:00.000Z"));
+   assert(state.at>=Date.parse("2026-11-30T18:35:00.000Z"));
+   out.json.actualDurableConditionalEvidenceVerified=false;
+  }
+ }}),out=await f.run(COMPLETION_VALIDATION_MODE);
+ assert.equal(out.conditionalPostOwnerReadbacks.length,2);
+ assert.equal(out.conditionalPostOwnerReadbacks[0].reason,"PROMPT_NEW_VERIFIED_EXECUTION_READBACK");
+ assert.equal(out.conditionalPostOwnerReadback.actualDurableConditionalEvidenceVerified,false);
+ assert.equal(out.boundedConditionalRecoveryDemonstrated,true);
+ assert(f.saved.some(x=>x.name==="DAY5_CONDITIONAL_POST_OWNER_PROGRESS_4"));
+ assert.deepEqual(out.scientificFamiliesClosed,[]);
+});
+
+test("partial restart admits currently due POST children before an earlier verified group's owner readback",async()=>{
+ let dispatched=false;
+ const f=fixture({deployedValidation:true,prior:true,fullPositive:true,startAt:Date.parse("2026-11-30T17:45:00.000Z"),alter:(call,out)=>{
+  if(["DAY5_CONDITIONAL_POST_PRIOR_READONLY","DAY5_CONDITIONAL_POST_PUBLICATION","DAY5_CONDITIONAL_POST_INSPECT"].includes(call.name)&&!dispatched){
+   Object.assign(out.json,{publicationCount:4,noEligibleGroupCount:0,sourceSkippedCount:0,pendingPublicationCount:0,
+    dueUnsubmittedCount:3,newDispatchesNeeded:true,allTerminal:false,verifiedConditionalGroups:1,acknowledgedChildren:1,terminalChildren:1});
+  }
+  if(call.name.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_"))dispatched=true;
+  if(call.name.startsWith("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_"))assert(dispatched,"bounded paid children already due must take priority");
+ }});
+ await f.run(COMPLETION_VALIDATION_MODE);
+ const names=f.calls.filter(x=>x.name).map(x=>x.name);
+ assert(names.findIndex(x=>x.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_"))<names.findIndex(x=>x.startsWith("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_")));
+});
+
+for(const [label,alter] of [
+ ["unverified final owner evidence",(call,out)=>{if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK")out.json.independentOwnerReadback=false;}],
+ ["final broad paid enable",(call,out)=>{if(call.name==="TARGET_986_FINAL_PAUSE_READONLY")out.json.phase6PaidGo=true;}]
+])test("deployed validation rejects "+label+" without declaring completion",async()=>{
+ const f=fixture({deployedValidation:true,fullPositive:true,alter});await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/HOLD_P5B_COMPLETION/);
+ assert(!f.saved.some(x=>x.name==="COMPLETION"));
 });

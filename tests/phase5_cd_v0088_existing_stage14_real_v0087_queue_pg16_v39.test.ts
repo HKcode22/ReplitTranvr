@@ -22,7 +22,11 @@ import {Pool,Client} from "pg";
 import {inspectV0115,installV0115Once,V0115_PATH,NATIVE_PATH} from "../scripts/v39_phase5b_v0115_owner_once_v39.mjs";
 import {readStudyPreservationMetadata} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
 import {PILOT_PRESERVATION_SQL} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
-import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,CONDITIONAL_PILOT_DERIVED_GROUP_SQL,projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
+import {createHash,generateKeyPairSync,randomUUID,sign} from "node:crypto";
+import {createPhase7DerivedReleasePacket,serializePhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
+import {validateP7ConditionalScheduleBundle,type P7ConditionalScheduleBundle} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
+import {P7_NO_VERIFIED_LABEL} from "../server/lib/disruption/phase7FinalGroupAssembly_v39";
 import {URL as NodeURL} from "node:url";
 import {readFileSync} from "node:fs";
 import {P5_E_ALLOWED_PRE_FEATURES} from "../server/lib/disruption/phase5AmendmentEAsOfFeatureSelectionOffline_v39";
@@ -233,6 +237,8 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    p7Reader=new Pool({connectionString:LOGIN_URL.replace(ROLE,P7READER),max:2});
    await admin.query("CREATE ROLE "+P7SCOPED+" LOGIN PASSWORD 'ci-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT; GRANT USAGE ON SCHEMA phase7_private TO "+P7SCOPED+"; GRANT EXECUTE ON FUNCTION phase7_private.read_bound_pre_group_v39(text,bigint,text,text,integer,text,text) TO "+P7SCOPED);
    if(process.env.V39_P5B_CONDITIONAL_POST_T6_CI==="1"){
+    // Existing reviewed conditional storage shape, disposable database only.
+    await admin.query(readFileSync("migrations/staged/V0116__phase7_conditional_schedule_settlement_v39.sql","utf8"));
     if(process.env.V39_P5B_CONDITIONAL_POST_WITNESS_CI==="1"){
      // Authentic NONSUPERUSER owner and the existing exact production role
      // name, with disposable credentials and original native body.
@@ -1064,6 +1070,52 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
       expect(pilotBefore).toMatchObject({reserved:true,reserved_units:2,bound:true,timely_bound:true,
        pre_rows:1,cutoff_safe_pre_rows:1,verified_pre_rows:1,durable_packet_b_rows:1,conditional_packet_b_rows:1,uncertain_rows:0});
       expect(pilotBefore.evidence_expires_at_utc).toBeInstanceOf(Date);
+      let postSettlementCensus:(()=>Promise<{anchor:Record<string,unknown>;derived:Record<string,unknown>}>)|undefined;
+      if(witnessed&&process.env.V39_P5B_CONDITIONAL_POST_WITNESS_CI==="1"){
+       // T154 is an exact SQL/retained-byte integration fixture. The T6 row
+       // above comes from the actual restricted Stage14 commit. The earlier
+       // T24 derived row and conditional bundle below are explicitly synthetic
+       // prerequisites, validated by the deployed bundle validator; no claim
+       // that this fixture waited real T24/T6/POST clocks or called a provider.
+       const fragment=verified.privateDecisions[0].fragments.find(f=>f.packet.rows[0].horizon==="T-6h")!;
+       const t24Row={...fragment.packet.rows[0],releaseRowId:randomUUID(),horizon:"T-24h" as const};
+       const t24Packet=createPhase7DerivedReleasePacket(p7.contract,[t24Row]);
+       const t24Bytes=serializePhase7DerivedReleasePacket(p7.contract,t24Packet);
+       await admin.query("INSERT INTO phase7_private.pre_fragment_v39(row_id,group_id,horizon,cohort_bucket,split,contract_sha256,profile_sha256,research_expiry_utc,packet_sha256,packet_bytes) VALUES($1,$2,'T-24h',$3,$4,$5,$6,$7,$8,$9)",
+        [t24Row.releaseRowId,fragment.groupId,t24Row.cohortBucket,t24Row.split,fragment.contractSha256,fragment.profileSha256,p7.contract.researchExpiryUtc,sha(t24Bytes),Buffer.from(t24Bytes)]);
+       const conditionalPolicy=sha("T154 synthetic conditional policy");
+       const packet=createPhase7DerivedReleasePacket(p7.contract,[t24Row,fragment.packet.rows[0]].map(r=>({...r,censoring:"censored" as const,qualityFlags:r.qualityFlags|P7_NO_VERIFIED_LABEL})),fragment.groupId as `${string}-${string}-${string}-${string}-${string}`);
+       const packetDigest=sha(serializePhase7DerivedReleasePacket(p7.contract,packet));
+       const bundle:P7ConditionalScheduleBundle={schema:"v39.phase7.conditional-schedule-derived-bundle.v1",packet,
+        paired:{schema:"v39.phase7.paired-derived-association-reviewed.v1",packetSha256:packetDigest,reviewEvidenceSha256:sha("T154 synthetic association"),
+         groups:[{groupId:fragment.groupId,split:t24Row.split,rows:packet.rows.map(r=>({horizon:r.horizon,releaseRowId:r.releaseRowId}))}],sourceMappingPersisted:false,approvedForUse:true},
+        conditional:{schema:"v39.phase7.conditional-schedule-target.v1",policySha256:conditionalPolicy,derivedPacketSha256:packetDigest,
+         targetName:"provider_schedule_revision_abs_ge_15_min",primaryHorizon:"T-6h",assessment:"FIRST_T_PLUS_2H",physicalGateOutCertified:false,
+         rows:[{releaseRowId:fragment.packet.rows[0].releaseRowId,value:0,censoring:"observed"}]}};
+       const durable=validateP7ConditionalScheduleBundle(p7.contract,bundle);
+       postSettlementCensus=async()=>{
+        const owner=new Client({connectionString:"postgresql://neondb_owner:ci-only-day-real@localhost:5432/neondb?sslmode=disable"});await owner.connect();
+        try{
+         await owner.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+         const who=(await owner.query("SELECT current_user actor,session_user login,current_setting('transaction_read_only') ro,clock_timestamp() at")).rows[0];
+         expect(who).toMatchObject({actor:"neondb_owner",login:"neondb_owner",ro:"on"});
+         const args=[q2,packetSha,flight,t.toISOString(),p.reviewedFrameSha256,manifest,1,dispatch.toISOString()];
+         const anchors=(await owner.query(CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,args)).rows;expect(anchors).toHaveLength(1);
+         expect(anchors[0]).toMatchObject({query_digest:q2,source_run_id:"42363348763",source_retained:true,verified_task:true});
+         const wrong=[...args];wrong[1]=sha("wrong original pre packet");const refused=(await owner.query(CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,wrong)).rows;
+         expect(refused).toHaveLength(1);expect(refused[0]).toMatchObject({verified_task:false,group_id:null});
+         const rows=anchors[0].group_id?(await owner.query(CONDITIONAL_PILOT_DERIVED_GROUP_SQL,[[anchors[0].group_id],manifest])).rows:[];
+         const derived=projectConditionalPilotDerivedGroup(rows,{day:1,policySha256:conditionalPolicy,observedAtUtc:who.at.toISOString()});
+         expect(JSON.stringify(derived)).not.toContain(fragment.groupId);expect(JSON.stringify(derived)).not.toContain(flight);
+         return {anchor:anchors[0],derived};
+        }finally{await owner.query("ROLLBACK");await owner.end();}
+       };
+       expect((await postSettlementCensus()).derived).toMatchObject({status:"CONDITIONAL_BUNDLE_NOT_PRESENT",durableConditionalBundleVerified:false,retainedPreRows:2});
+       await admin.query("INSERT INTO phase7_private.derived_release_bundle_v39(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",
+        [durable.packetId,durable.bundleSha256,sha("T154 synthetic independently reviewed approval"),durable.rowCount,durable.researchExpiryUtc,Buffer.from(durable.bytes)]);
+       expect((await postSettlementCensus()).derived).toMatchObject({status:"EXACT_RETAINED_CONDITIONAL_BUNDLE_VERIFIED",durableConditionalBundleVerified:true,retainedPreRows:2,conditionalObserved:1,physicalObserved:0,bodyHashesVerified:true});
+       console.log("I157_T154_ACTUAL_OWNER_PG16_ORIGINAL_T6_LINK_AND_VALIDATED_CONDITIONAL_BYTES_PASS");
+      }
       expect(JSON.stringify(verified)).not.toContain(flight);expect(JSON.stringify(verified)).not.toContain(response);
       const mixed=await readP6ConditionalPostT6PreservationBatch(scoped,{...scope,candidates:[...scope.candidates,{...scope.candidates[0],flightInstanceId:"leg:g5a:"+sha("absent same-frame CI flight")}]},input);
       expect(mixed).toMatchObject({candidateCount:2,sourceEligibleCount:1,verifiedPacketBGroupCount:1,unresolvedPacketBGroupCount:0,unavailableCount:1,phase6PaidGo:false});
@@ -1183,6 +1235,15 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
       expect(preservedAfter?.exactLivePreWithoutLivePacketBMetadataLink).toBe(preservedBefore!.exactLivePreWithoutLivePacketBMetadataLink+1);
       const pilotAfter=await pilotCensus();
       expect(pilotAfter).toMatchObject({pre_rows:1,verified_pre_rows:1,durable_packet_b_rows:0,conditional_packet_b_rows:0,evidence_expires_at_utc:null});
+      if(postSettlementCensus){
+       const after=await postSettlementCensus();expect(after.anchor.group_id).toBeNull();expect(after.derived).toMatchObject({status:"DERIVED_GROUP_ABSENT",durableConditionalBundleVerified:false});
+       // Cohort-only retained inventory needs no expired source link and
+       // cannot reconstruct attribution to an original paid operation.
+       const groups=(await admin.query("SELECT DISTINCT f.group_id::text FROM phase7_private.pre_fragment_v39 f JOIN phase7_private.derived_release_bundle_v39 b ON b.packet_id=f.group_id WHERE f.cohort_bucket=0 AND f.split='train' AND f.research_expiry_utc>clock_timestamp() AND b.research_expiry_utc>clock_timestamp()" )).rows;
+       expect(groups).toHaveLength(1);const durableRows=(await admin.query(CONDITIONAL_PILOT_DERIVED_GROUP_SQL,[groups.map(r=>r.group_id),manifest])).rows;
+       expect(projectConditionalPilotDerivedGroup(durableRows,{day:1,observedAtUtc:(await admin.query("SELECT clock_timestamp() at")).rows[0].at.toISOString()})).toMatchObject({durableConditionalBundleVerified:true,conditionalObserved:1,physicalObserved:0});
+       console.log("I157_T154_EXPIRED_SOURCE_LINK_NO_EXACT_ATTRIBUTION_DURABLE_COHORT_SURVIVES_PASS");
+      }
       console.log("P5B_PROSPECTIVE_PILOT_ACTUAL_PG16_PRESERVATION_READBACK_PASS");
       console.log("S011_REAL_STUDY_PRE_PACKET_B_LIVE_LINK_METADATA_BEFORE_AFTER_EXPIRY_PASS");
       const absent=await readP6ConditionalPostT6PreservationBatch(scoped,scope,input);

@@ -7,8 +7,8 @@
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {inflateRawSync} from "node:zlib";
-import {closeSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,writeFileSync} from "node:fs";
-import {join,resolve} from "node:path";
+import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,readdirSync,realpathSync,writeFileSync} from "node:fs";
+import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 
 export const CONDITIONAL_OWNER_REPO="HKcode22/ReplitTranvr";
@@ -18,6 +18,10 @@ export const CONDITIONAL_MIGRATION_PATH="migrations/staged/V0116__phase7_conditi
 export const CONDITIONAL_COMMITMENT_VARIABLE="P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256";
 export const CONDITIONAL_APPROVAL_VARIABLE="P6_CONDITIONAL_POST_RECEIPTS_APPROVED";
 export const CONDITIONAL_COMMISSION_CONFIRM="VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER";
+export const CONDITIONAL_FRESH_COMMISSION_PREDECESSOR=Object.freeze({
+ head:"b7ca27f81d85525a0f473b25859748b5b68ab854",runId:46193071338,protectedJobId:141128062406,artifactId:15281989680,
+ relayMainSha:"4a061e1521c786d579dec1ccfa32ed0adec83a34"
+});
 export const CONDITIONAL_COMMISSION_STEPS=Object.freeze([
  "Verify existing PRE lane key custody","Verify existing independent POST outcome key custody","Verify V0115 V0116 and restricted storage readiness"
 ]);
@@ -216,14 +220,19 @@ export function validateConditionalCommissionReceipt(x,proof,reviewSha,migration
  // enforce the effective clock independently before issuing any receipt.
  if(at<proof.startedAt||at>proof.completedAt+999||at>proof.now||!allowHistoricalReadiness&&proof.now-at>900000)hold("COMMISSION_READINESS_STALE");return x;
 }
-export async function runConditionalPostCommissionOwner(head,directory,ports={},files={}){
+async function commissionConditionalPostOwner(head,directory,ports={},files={},successor){
  const c=createConditionalOwnerContext(head,directory,ports),review=files.reviewBytes??readFileSync(CONDITIONAL_REVIEW_PATH),sql=files.sqlBytes??readFileSync(CONDITIONAL_MIGRATION_PATH);
  if(!Buffer.isBuffer(review)||review.length<100||review.length>8192||!Buffer.isBuffer(sql)||sql.length<100||sql.length>32768)hold("REVIEWED_FILES");
  const initial=await c.guard(),mayReadHistorical=initial.repo.get(CONDITIONAL_APPROVAL_VARIABLE)==="1"&&HASH(initial.repo.get(CONDITIONAL_COMMITMENT_VARIABLE));
  for(const [path,bytes] of [[CONDITIONAL_REVIEW_PATH,review],[CONDITIONAL_MIGRATION_PATH,sql]])if((await c.get(ROOT+"/contents/"+path+"?ref="+head))?.sha!==blob(bytes))hold("EXACT_REVIEWED_FILE_BLOB");
  const verified=await runConditionalOwnerWorkflow(c,{key:"conditional-post-commission",inputs:{confirm:CONDITIONAL_COMMISSION_CONFIRM,expected_main_sha:head},
   job:"verify-conditional-post-commission",steps:CONDITIONAL_COMMISSION_STEPS,artifactName:"conditional-post-commission",artifactFile:"conditional-post-commission.json",
-  validateReceipt:(x,p)=>validateConditionalCommissionReceipt(x,p,sha(review),sha(sql),{allowHistoricalReadiness:mayReadHistorical})});
+  validateReceipt:(x,p)=>{
+   validateConditionalCommissionReceipt(x,p,sha(review),sha(sql),{allowHistoricalReadiness:mayReadHistorical});
+   if(successor&&(x.runId===String(successor.predecessorRunId)||x.policyCommitmentSha256!==successor.policyCommitmentSha256||
+    x.policyEffectiveUtc!==successor.policyEffectiveUtc||x.policyExpiresUtc!==successor.policyExpiresUtc||
+    utc(x.observedAtUtc)<utc(successor.createdAtUtc)||utc(x.observedAtUtc)<=utc(successor.predecessorReadinessObservedAtUtc)))hold("FRESH_SUCCESSOR_RECEIPT_SCOPE");
+  }});
  const base={schema:"v39.phase5b.conditional-post-commission-owner.v1",reviewedMainSha:head,workflowDispatches:verified.workflowDispatches,runId:verified.runId??null,
   providerCalls:0,databaseWrites:0,secretReads:0,secretWrites:0,paidParentEnabled:false,phase6PaidGo:false,scientificFamilyClosureGranted:false};
  if(verified.status!=="PROTECTED_WORKFLOW_ARTIFACT_VERIFIED")return {...base,status:verified.status,variableWrites:0};
@@ -251,6 +260,7 @@ export async function runConditionalPostCommissionOwner(head,directory,ports={},
   if(prior)hold("VARIABLE_ACK_UNKNOWN_NO_REPLAY");
   conditionalOwnerDurableWrite(path,{schema:"v39.phase5b.conditional-public-variable-intent.v1",headSha:head,runId:verified.runId,key,value,mutationAttempted:true,automaticRetry:false});
   if(c.clock()-state.observedAt>60000)hold("VARIABLE_PREFLIGHT_STALE_INTENT_PRESERVED");
+  if(c.clock()-utc(receipt.observedAtUtc)>900000)hold("COMMISSION_READINESS_STALE_INTENT_PRESERVED");
   const exists=state.repo.has(key);writes++;
   try{await c.gh(["api","--method",exists?"PATCH":"POST",ROOT+"/actions/variables"+(exists?"/"+key:""),"--input","-"],JSON.stringify({name:key,value}));}
   catch{return {...base,status:"VARIABLE_ACK_UNKNOWN_NO_REPLAY",variableWrites:writes,policyCommitmentSha256:receipt.policyCommitmentSha256};}
@@ -259,6 +269,9 @@ export async function runConditionalPostCommissionOwner(head,directory,ports={},
  const final=await c.guard();check(final.repo);for(const [key,value] of Object.entries(values()))if(final.repo.get(key)!==value)hold("FINAL_ACTIVATION_READBACK");
  return {...base,status:"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO",variableWrites:writes,policyCommitmentSha256:receipt.policyCommitmentSha256,
   actualReadinessObservedAtUtc:receipt.observedAtUtc,policyEffectiveUtc:receipt.policyEffectiveUtc,policyExpiresUtc:receipt.policyExpiresUtc,observedAtUtc:new Date(c.clock()).toISOString(),alreadyActivatedReadOnly:writes===0,readinessReverified:true};
+}
+export async function runConditionalPostCommissionOwner(head,directory,ports={},files={}){
+ return commissionConditionalPostOwner(head,directory,ports,files);
 }
 /** Audit an original acknowledged commissioning run while paid routes remain
  * paused. This path never creates a directory, journal, dispatch or variable.
@@ -289,10 +302,91 @@ export async function reconcileConditionalPostCommissionEvidence(head,directory,
   workflowDispatches:0,variableWrites:0,localFileWrites:0,providerCalls:0,databaseWrites:0,secretReads:0,secretWrites:0,signaturesIssued:0,
   paidParentEnabled:false,phase6PaidGo:false,scientificFamilyClosureGranted:false,physicalGateOutCertified:false};
 }
+/** I156/T153: one explicitly authorized fresh NONPAID successor to the
+ * successful, stale, never-activated original. Its deterministic sibling
+ * directory is the sole dispatch journal; choosing a new directory cannot
+ * turn an unknown ACK into permission to send another request. */
+export async function runFreshConditionalPostCommissionOwner({head,predecessorDirectory,pausedAuditReceipt,successorDirectory},ports={},files={}){
+ const anchor=CONDITIONAL_FRESH_COMMISSION_PREDECESSOR;
+ if(head!==anchor.head||typeof predecessorDirectory!=="string"||resolve(predecessorDirectory)!==predecessorDirectory||
+  predecessorDirectory.includes("\0")||predecessorDirectory!==join(dirname(predecessorDirectory),"commission"))hold("FRESH_PREDECESSOR_SCOPE");
+ const directory=join(dirname(predecessorDirectory),"commission-fresh-"+anchor.runId);
+ if(successorDirectory!==undefined&&successorDirectory!==directory)hold("FRESH_SUCCESSOR_DIRECTORY");
+ conditionalOwnerPrivateDirectory(dirname(predecessorDirectory),{create:false});conditionalOwnerPrivateDirectory(predecessorDirectory,{create:false});
+ if(realpathSync(predecessorDirectory)!==predecessorDirectory)hold("FRESH_PREDECESSOR_DIRECTORY");
+ const c=createConditionalOwnerContext(head,predecessorDirectory,ports,{readOnly:true}),audit=pausedAuditReceipt,historical=audit?.historicalCommission;
+ const pausedKeys=["P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED","P6_PRIVATE_POST_PARENT_ENABLED","P6_NONPAID_SOURCE_SCHEDULE_ENABLED"],legacyKeys=["P5_AUTO_SOURCE_DISPATCH_ENABLED","P5_POST_AUTO_DISPATCH_ENABLED"];
+ if(!audit||JSON.stringify(audit).length>32768||audit.schema!=="v39.phase5b.paused-production-audit-owner.v1"||audit.status!=="PAUSED_PRODUCTION_AUDIT_COMPLETE_NO_GO"||
+  audit.mode!=="AUDIT_PAUSED_986_NO_PAID_NO_ACTIVATION"||audit.actualMainSha!==head||audit.relayMainSha!==anchor.relayMainSha||
+  audit.paidPauseVerified!==true||audit.protectedRetentionAndRuntimePinsVerified!==true||audit.currentScientificReadinessCertified!==false||
+  audit.priorReceiptDirectoryReadOnly!==true||audit.phase6PaidGo!==false||audit.automaticRetry!==false||audit.automaticResume!==false||
+  audit.physicalGateOutCertified!==false||!Array.isArray(audit.scientificFamiliesClosed)||audit.scientificFamiliesClosed.length!==0||
+  ["alreadyCompletedReleaseOperationsRepeated","migrationsAttempted","githubDispatches","cancelledRuns","providerCalls","databaseReads","databaseWrites","conditionalActivationWrites","priorReceiptsDeleted","paidWindowWaits"].some(k=>audit[k]!==0)||
+  audit.actualRouteFlags?.protectedEnvironment!=="phase6-protected-runtime"||
+  pausedKeys.some(k=>audit.actualRouteFlags.repository?.[k]!=="false"||![null,"false"].includes(audit.actualRouteFlags.protectedOverrides?.[k]))||
+  legacyKeys.some(k=>![null,"false"].includes(audit.actualRouteFlags.repository?.[k])||![null,"false"].includes(audit.actualRouteFlags.protectedOverrides?.[k]))||
+  audit.activeSnapshot?.drainState!=="QUIESCENT"||!Array.isArray(audit.activeSnapshot.active)||audit.activeSnapshot.active.length!==0||audit.activeSnapshot.snapshotOnly!==true||
+  historical?.schema!=="v39.phase5b.conditional-post-commission-reconciliation.v1"||historical.status!=="CONDITIONAL_POST_COMMISSION_EVIDENCE_RECONCILED_NO_GO"||
+  historical.mode!=="READ_ONLY_HISTORICAL_RECONCILIATION"||historical.historicalEvidenceVerified!==true||historical.readOnly!==true||
+  historical.currentActivationState!=="ABSENT"||historical.currentPublicActivationVerified!==false||historical.currentPausedRuntimeVerified!==true||
+  historical.readinessReverified!==false||historical.phase6PaidGo!==false||historical.scientificFamilyClosureGranted!==false||
+  ["workflowDispatches","variableWrites","localFileWrites","providerCalls","databaseWrites","secretReads","secretWrites","signaturesIssued"].some(k=>historical[k]!==0))hold("FRESH_PAUSED_AUDIT_SCOPE");
+ if(utc(audit.startedAtUtc)>utc(audit.observedAtUtc)||utc(audit.observedAtUtc)>c.clock()||
+  utc(audit.activeSnapshot.observedAtUtc)>utc(audit.observedAtUtc)||utc(historical.observedAtUtc)>utc(audit.observedAtUtc)||
+  utc(historical.actualReadinessObservedAtUtc)>utc(historical.observedAtUtc))hold("FRESH_PAUSED_AUDIT_CLOCK");
+ for(const key of [CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE])
+  if(conditionalOwnerReadJson(join(predecessorDirectory,"activate-"+key+"-intent.json")))hold("FRESH_PREDECESSOR_ACTIVATION_INTENT_NO_REPLAY");
+ const exactFiles={reviewBytes:files.reviewBytes??readFileSync(new URL("../"+CONDITIONAL_REVIEW_PATH,import.meta.url)),
+  sqlBytes:files.sqlBytes??readFileSync(new URL("../"+CONDITIONAL_MIGRATION_PATH,import.meta.url))};
+ const predecessor=await reconcileConditionalPostCommissionEvidence(head,predecessorDirectory,anchor.runId,{...ports,gh:c.gh,now:c.clock},exactFiles);
+ const identityKeys=["reviewedMainSha","runId","protectedJobId","artifactId","policyCommitmentSha256","reviewSha256","migrationSha256","actualReadinessObservedAtUtc","policyEffectiveUtc","policyExpiresUtc"];
+ if(predecessor.protectedJobId!==anchor.protectedJobId||predecessor.artifactId!==anchor.artifactId||identityKeys.some(k=>historical[k]!==predecessor[k]))hold("FRESH_PREDECESSOR_EVIDENCE_CHANGED");
+ const originalDigests=()=>Object.fromEntries(["intent","ack"].map(kind=>[kind,sha(readFileSync(join(predecessorDirectory,"conditional-post-commission-"+kind+".json")))]));
+ const originals=originalDigests(),binding={schema:"v39.phase5b.fresh-conditional-post-commission-scope.v1",headSha:head,
+  predecessorRunId:anchor.runId,predecessorProtectedJobId:anchor.protectedJobId,predecessorArtifactId:anchor.artifactId,
+  predecessorIntentSha256:originals.intent,predecessorAckSha256:originals.ack,predecessorReadinessObservedAtUtc:predecessor.actualReadinessObservedAtUtc,
+  policyCommitmentSha256:predecessor.policyCommitmentSha256,policyEffectiveUtc:predecessor.policyEffectiveUtc,policyExpiresUtc:predecessor.policyExpiresUtc,
+  reviewSha256:predecessor.reviewSha256,migrationSha256:predecessor.migrationSha256,pausedAuditReceiptSha256:sha(JSON.stringify(audit)),
+  maximumWorkflowDispatches:1,maximumPublicVariableWrites:2,automaticRetry:false};
+ const scopePath=join(directory,"fresh-commission-successor-scope.json");let scope=null;
+ if(existsSync(directory)){
+  conditionalOwnerPrivateDirectory(directory,{create:false});if(realpathSync(directory)!==directory)hold("FRESH_SUCCESSOR_DIRECTORY");
+  scope=conditionalOwnerReadJson(scopePath);
+  if(!scope&&readdirSync(directory).length!==0)hold("FRESH_SUCCESSOR_UNBOUND_NO_REPLAY");
+ }
+ if(scope){
+  if(!exact(scope,[...Object.keys(binding),"createdAtUtc"])||Object.keys(binding).some(k=>scope[k]!==binding[k])||
+   utc(scope.createdAtUtc)<utc(audit.observedAtUtc)||utc(scope.createdAtUtc)>c.clock())hold("FRESH_SUCCESSOR_SCOPE_CHANGED");
+ }else{
+  if(predecessor.currentActivationState!=="ABSENT"||c.clock()>=utc(predecessor.policyExpiresUtc))hold("FRESH_PREDECESSOR_NOT_UNACTIVATED");
+  if(!existsSync(directory))mkdirSync(directory,{mode:0o700});conditionalOwnerPrivateDirectory(directory,{create:false});
+  scope={...binding,createdAtUtc:new Date(c.clock()).toISOString()};conditionalOwnerDurableWrite(scopePath,scope);
+ }
+ // A prior successful or partial activation belongs to this exact successor,
+ // never to a different caller's public values or to the stale original.
+ if(predecessor.currentActivationState!=="ABSENT"){
+  const ack=conditionalOwnerReadJson(join(directory,"conditional-post-commission-ack.json"));
+  if(!ID(ack?.runId)||ack.runId===anchor.runId||!["COMMITMENT_ONLY","ACTIVE_PUBLIC_PINS"].includes(predecessor.currentActivationState))hold("FRESH_ACTIVATION_CUSTODY");
+  const keys=predecessor.currentActivationState==="ACTIVE_PUBLIC_PINS"?[CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE]:[CONDITIONAL_COMMITMENT_VARIABLE];
+  for(const key of keys){const x=conditionalOwnerReadJson(join(directory,"activate-"+key+"-intent.json"));
+   if(!exact(x,["schema","headSha","runId","key","value","mutationAttempted","automaticRetry"])||x.schema!=="v39.phase5b.conditional-public-variable-intent.v1"||
+    x.headSha!==head||x.runId!==ack.runId||x.key!==key||x.value!==(key===CONDITIONAL_COMMITMENT_VARIABLE?predecessor.policyCommitmentSha256:"1")||
+    x.mutationAttempted!==true||x.automaticRetry!==false)hold("FRESH_ACTIVATION_CUSTODY");
+  }
+ }
+ const result=await commissionConditionalPostOwner(head,directory,{...ports,now:c.clock},exactFiles,scope);
+ const after=originalDigests();if(after.intent!==originals.intent||after.ack!==originals.ack)hold("FRESH_PREDECESSOR_JOURNAL_CHANGED");
+ return {...result,commissioningMode:"FRESH_SUCCESSOR_FROM_VERIFIED_PAUSED_PREDECESSOR",predecessorRunId:anchor.runId,
+  predecessorReadinessObservedAtUtc:predecessor.actualReadinessObservedAtUtc,predecessorEvidenceVerified:true,
+  successorScopeSha256:sha(JSON.stringify(scope)),pausedAuditReceiptSha256:binding.pausedAuditReceiptSha256,
+  maximumReadinessDispatches:1,originalPolicyIntervalPreserved:result.status==="CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO",predecessorJournalWrites:0,automaticRetry:false};
+}
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- try{const readOnly=process.argv[2]==="--reconcile-read-only";let out;
+ try{const readOnly=process.argv[2]==="--reconcile-read-only",fresh=process.argv[2]==="--fresh-after-paused-audit";let out;
   if(readOnly){if(process.argv.length!==6||!ID(Number(process.argv[5]))||String(Number(process.argv[5]))!==process.argv[5])hold("RECONCILIATION_ARGUMENTS");
    out=await reconcileConditionalPostCommissionEvidence(process.argv[3],process.argv[4],Number(process.argv[5]),{gh:conditionalOwnerGh()});
+  }else if(fresh){if(process.argv.length!==6||resolve(process.argv[5])!==process.argv[5])hold("FRESH_ARGUMENTS");
+   out=await runFreshConditionalPostCommissionOwner({head:process.argv[3],predecessorDirectory:process.argv[4],pausedAuditReceipt:conditionalOwnerReadJson(process.argv[5])},{gh:conditionalOwnerGh()});
   }else{if(process.argv.length!==4)hold("ARGUMENTS");out=await runConditionalPostCommissionOwner(process.argv[2],process.argv[3],{gh:conditionalOwnerGh()});}
   console.log(JSON.stringify(out));
   if(out.status!==(readOnly?"CONDITIONAL_POST_COMMISSION_EVIDENCE_RECONCILED_NO_GO":"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO"))process.exitCode=2;

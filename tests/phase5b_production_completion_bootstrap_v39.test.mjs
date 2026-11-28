@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join,resolve,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {spawnSync} from "node:child_process";
-import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 
 // Run the actual downloaded bootstrap in its own process. Only the external
 // GH boundary and delegated helper results are synthetic. No token, database,
@@ -28,7 +28,7 @@ function runBootstrap(options={}){
  for(const path of [home,bin,work,scratch])mkdirSync(path,{mode:0o700});
  const file=join(root,"state.json"),driver=join(root,"child.mjs"),bootstrap=join(root,"bootstrap.mjs");
  const original=readFileSync(join(repo,self));writeFileSync(bootstrap,original,{mode:0o600});
- const state={head,main,base:COMPLETION_BASE,relay:COMPLETION_RELAY_HEAD,merged:options.alreadyMerged===true,gets:[],children:[],options,files:{}};
+ const state={head,main:options.deployedValidation?COMPLETION_DEPLOYED_MAIN:main,releaseHead:options.deployedValidation?COMPLETION_DEPLOYED_HEAD:head,relayMain:COMPLETION_DEPLOYED_RELAY,base:COMPLETION_BASE,relay:COMPLETION_RELAY_HEAD,merged:options.alreadyMerged===true||options.deployedValidation===true,gets:[],children:[],options,files:{}};
  const stageFiles={
   "scripts/v39_phase5b_source_only_successor_owner.sh":"TARGET",
   "scripts/v39_phase5b_v0116_owner_once_v39.mjs":"V0116",
@@ -59,7 +59,7 @@ if(s.options.failingStage===stage){console.error('SYNTHETIC_PRIVATE_ERROR_SENTIN
 let r;const at=new Date().toISOString();
 if(stage==='RELAY')r={status:'EXACT_RELAY_RETENTION_RECOVERY_DEPLOYED_WITH_PAID_ROUTES_PAUSED',targetMainSha:s.base};
 else if(stage==='TARGET'){
- if(readonly)r={status:'EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY',reviewedHeadSha:s.head,targetMainSha:s.main};
+ if(readonly)r={status:'EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY',reviewedHeadSha:s.releaseHead,targetMainSha:s.main,relayMainSha:s.relayMain,phase6PaidGo:false};
  else{s.merged=true;fs.writeFileSync(file,JSON.stringify(s));console.log('PAUSED_TARGET_SUCCESSOR_DEPLOYED actual-fixture');process.exit(0);}
 }
 else if(stage==='V0116')r={status:'V0116_INSTALLED_EXACT_NO_GO',schemaInstalled:true,providerCalls:0,studyDataWrites:0};
@@ -85,18 +85,26 @@ if(content){
 }else if(p==='repos/HKcode22/ReplitTranvr/git/blobs/${pauseBlob}')r={encoding:'base64',content:s.pause};
 else if(p==='user')r={login:'HKcode22'};
 else if(p==='repos/HKcode22/ReplitTranvr/git/ref/heads/main')r={object:{sha:s.merged?s.main:s.base}};
-else if(p==='repos/HKcode22/ReplitTranvr/pulls/986')r={number:986,head:{sha:s.head,repo:{full_name:'HKcode22/ReplitTranvr'}},base:{ref:'main',repo:{full_name:'HKcode22/ReplitTranvr'}},state:s.merged?'closed':'open',merged:s.merged,merge_commit_sha:s.merged?s.main:null};
-else if(p==='repos/HKcode22/TravnrClockRelay/pulls/32')r={number:32,head:{sha:s.relay,repo:{full_name:'HKcode22/TravnrClockRelay'}},base:{ref:'main',repo:{full_name:'HKcode22/TravnrClockRelay'}},state:s.merged?'closed':'open',merged:s.merged};
+else if(p==='repos/HKcode22/ReplitTranvr/pulls/986')r={number:986,head:{sha:s.releaseHead,repo:{full_name:'HKcode22/ReplitTranvr'}},base:{ref:'main',repo:{full_name:'HKcode22/ReplitTranvr'}},state:s.merged?'closed':'open',merged:s.merged,merge_commit_sha:s.merged?s.main:null};
+else if(p==='repos/HKcode22/TravnrClockRelay/pulls/32')r={number:32,head:{sha:s.relay,repo:{full_name:'HKcode22/TravnrClockRelay'}},base:{ref:'main',repo:{full_name:'HKcode22/TravnrClockRelay'}},state:s.merged?'closed':'open',merged:s.merged,merge_commit_sha:s.relayMain};
 else process.exit(95);
 process.stdout.write(JSON.stringify(r)+'\\n');
 `,{mode:0o700});
+ const receiptHead=options.deployedValidation?COMPLETION_DEPLOYED_HEAD:head;
+ const oldCommission=join(home,".phase5b-production-evidence-986",receiptHead,"commission");
+ const pausedAudit=join(home,"PAUSED_PRODUCTION_AUDIT.json");
+ if(options.deployedValidation){
+  if(!options.missingOriginal){mkdirSync(oldCommission,{recursive:true,mode:0o700});writeFileSync(join(oldCommission,"original-intent-sentinel"),"original preserved\n",{mode:0o600});}
+  writeFileSync(pausedAudit,"{}\n",{mode:options.publicReceipt?0o644:0o600});
+ }
  try{
-  const result=spawnSync(process.execPath,[bootstrap,head,"REPAIR_AUDIT"],{cwd:work,encoding:"utf8",timeout:30000,
+  const args=options.deployedValidation?[bootstrap,head,COMPLETION_VALIDATION_MODE,pausedAudit]:[bootstrap,head,"REPAIR_AUDIT"];
+  const result=spawnSync(process.execPath,args,{cwd:work,encoding:"utf8",timeout:30000,
    env:{PATH:bin+":"+process.env.PATH,HOME:home,LANG:"C",TMPDIR:scratch,
     DATABASE_URL:"postgresql://synthetic-owner@invalid.invalid/fixture",V39_DATABASE_RUNTIME_URL:"RUNTIME_SENTINEL",AERODATABOX_API_KEY:"FREE_SENTINEL",RAPIDAPI_KEY:"FORBIDDEN_SENTINEL",
     PRE_SIGNING_KEY:"PRE_SENTINEL",POST_SIGNING_KEY:"POST_SENTINEL",GH_TOKEN:"SYNTHETIC_GH_NO_NETWORK",GH_HOST:"wrong.invalid",NODE_OPTIONS:"--no-warnings",NODE_PATH:"/forbidden",BASH_ENV:"/forbidden"}});
   assert.equal(result.error,undefined,result.error?.message);
-  const after=JSON.parse(readFileSync(file,"utf8")),receipts=join(home,".phase5b-production-evidence-986",head);
+  const after=JSON.parse(readFileSync(file,"utf8")),receipts=join(home,".phase5b-production-evidence-986",receiptHead);
   assert(after.gets.every(a=>a[2]==="GET"));assert.deepEqual(readdirSync(scratch),[],"download scratch is always removed");
   assert.equal(readFileSync(join(work,"package.json"),"utf8"),'{"name":"isolated-bootstrap-fixture","private":true}\n');
   assert.doesNotMatch(result.stdout+result.stderr,/SYNTHETIC_PRIVATE_ERROR_SENTINEL|SCOPED_CHILD_ENVIRONMENT_FAILURE|RUNTIME_SENTINEL|FREE_SENTINEL|PRE_SENTINEL|POST_SENTINEL/);
@@ -105,6 +113,10 @@ process.stdout.write(JSON.stringify(r)+'\\n');
   if(completion){
    assert.equal(lstatSync(receipts).mode&0o077,0);assert.equal(lstatSync(join(receipts,"COMPLETION.json")).mode&0o077,0);
    assert(existsSync(join(receipts,"audit-history")));assert(readdirSync(join(receipts,"audit-history")).some(x=>x.startsWith("COMPLETION-")));
+  }
+  if(options.deployedValidation&&!options.missingOriginal){
+   assert.equal(readFileSync(join(oldCommission,"original-intent-sentinel"),"utf8"),"original preserved\n");
+   assert(!existsSync(join(home,".phase5b-production-evidence-986",head)),"helper updates must not create a new pilot scope");
   }
   return {...result,after,saved,completion};
  }finally{rmSync(root,{recursive:true,force:true});}
@@ -130,4 +142,26 @@ test("actual bootstrap resumes completed target through GH-only readonly verific
 test("actual mutation stage failure stops all downstream children and redacts private error details",()=>{
  const r=runBootstrap({failingStage:"V0116"});assert.equal(r.status,2,r.stdout+r.stderr);assert.deepEqual(r.after.children.map(x=>x.stage),["RELAY","TARGET","V0116"]);
  assert.equal(r.completion,null);assert.match(r.stderr,/HOLD_BOOTSTRAP_FIXTURE_SAFE_FAILURE/);assert.match(r.stderr,/STEP_V0116_FAILED_NO_AUTOMATIC_RETRY/);
+});
+
+test("actual deployed validation bootstrap uses candidate bytes and original receipt scope without release or migration",()=>{
+ const r=runBootstrap({deployedValidation:true,failingStage:"COMMISSION"});
+ assert.equal(r.status,2,r.stdout+r.stderr);assert.deepEqual(r.after.children.map(x=>x.stage),["TARGET","COMMISSION"]);
+ assert.equal(r.after.children[0].args[1],COMPLETION_DEPLOYED_HEAD);
+ const child=r.after.children[1];assert.equal(child.scope,"GH_ONLY");assert.equal(child.args[0],"--fresh-after-paused-audit");
+ assert.equal(child.args[1],COMPLETION_DEPLOYED_MAIN);assert(child.args[2].endsWith("/"+COMPLETION_DEPLOYED_HEAD+"/commission"));
+ assert(child.args[3].endsWith("/PAUSED_PRODUCTION_AUDIT.json"));
+ assert(!r.after.gets.some(a=>a[3].includes("/contents/owner-retention-relay-cutover.mjs")));
+ assert.match(r.stderr,/STEP_CONDITIONAL_POST_FRESH_COMMISSION_FAILED_NO_AUTOMATIC_RETRY/);
+ assert.equal(r.completion,null);
+});
+
+test("actual deployed validation refuses missing original commission journal before any delegated effect",()=>{
+ const r=runBootstrap({deployedValidation:true,missingOriginal:true});assert.equal(r.status,2,r.stdout+r.stderr);
+ assert.equal(r.after.children.length,0);assert.match(r.stderr,/ORIGINAL_COMMISSION_DIRECTORY_REQUIRED/);
+});
+
+test("actual deployed validation refuses a public prior audit receipt before GitHub access",()=>{
+ const r=runBootstrap({deployedValidation:true,publicReceipt:true});assert.equal(r.status,2,r.stdout+r.stderr);
+ assert.equal(r.after.gets.length,0);assert.equal(r.after.children.length,0);assert.match(r.stderr,/PRIVATE_PAUSED_AUDIT_RECEIPT/);
 });

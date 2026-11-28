@@ -26,7 +26,11 @@ export function completionChildEnvironment(scope,source){
 export const COMPLETION_REPO="HKcode22/ReplitTranvr";
 export const COMPLETION_BASE="86fac97f769c8fb3f4cc59ba0c0cca0c617b4269";
 export const COMPLETION_RELAY_HEAD="c1fe9bd517bf7227b1408acb641368a497128c76";
-export const COMPLETION_MODES=["REPAIR_AUDIT","REPAIR_AUDIT_WAIT_FIRST_T24","REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS"];
+export const COMPLETION_DEPLOYED_HEAD="0f6d691ade52793c88b37b5217795c5bc7516da8";
+export const COMPLETION_DEPLOYED_MAIN="b7ca27f81d85525a0f473b25859748b5b68ab854";
+export const COMPLETION_DEPLOYED_RELAY="4a061e1521c786d579dec1ccfa32ed0adec83a34";
+export const COMPLETION_VALIDATION_MODE="VALIDATE_DEPLOYED_DAY5_WHILE_PHASE6_PAUSED";
+export const COMPLETION_MODES=["REPAIR_AUDIT","REPAIR_AUDIT_WAIT_FIRST_T24","REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS",COMPLETION_VALIDATION_MODE];
 const SELF="scripts/v39_phase5b_production_completion_986_owner.mjs";
 const PAUSE_BLOB="c47c4d688d746f3e7c8f3119d3eb9068c3840c30";
 export const COMPLETION_FILES=Object.freeze([
@@ -39,6 +43,7 @@ export const COMPLETION_FILES=Object.freeze([
  "review-tools/p6_launch_free_account_audit_v39.mjs",
  "scripts/v39_phase5b_prospective_source_pilot_owner.mjs",
  "server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs",
+ "server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs",
  "data-collection/phase5/planning/phase6-source-day-05.json",
  "scripts/v39_phase5b_day5_nonpaid_prepare_owner.mjs",
  "scripts/v39_phase5b_v0116_owner_once_v39.mjs",
@@ -104,8 +109,12 @@ export function verifyCompletionPostAccounting(value){
 
 /** Ports allow tests to exercise ordering, failure and restart behavior without
  * a production token, owner database, workflow or provider call. */
-export async function runProductionCompletion({head,mode,receiptDirectory,pauseFile},{api,invoke,save,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),progress=()=>{}}){
+export async function runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api,invoke,save,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),progress=()=>{}}){
  need(SHA(head)&&COMPLETION_MODES.includes(mode)&&resolve(receiptDirectory)===receiptDirectory,"ARGUMENTS");
+ const deployedValidation=mode===COMPLETION_VALIDATION_MODE;
+ const releaseHead=deployedValidation?COMPLETION_DEPLOYED_HEAD:head;
+ const fullDay5=deployedValidation||mode==="REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS";
+ need(!deployedValidation||typeof pausedAuditReceiptFile==="string"&&resolve(pausedAuditReceiptFile)===pausedAuditReceiptFile,"PAUSED_AUDIT_RECEIPT_REQUIRED");
  let last=-Infinity;
  const clock=()=>{const at=now();need(Number.isSafeInteger(at)&&at>=last,"NONMONOTONIC_CLOCK");last=at;return at;};
  const began=clock(),postDeadline=Date.parse("2026-11-30T22:20:00.000Z");
@@ -122,7 +131,9 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  };
  need((await api("user"))?.login==="HKcode22","OWNER_LOGIN");
  const initialMain=(await api(root+"/git/ref/heads/main"))?.object?.sha;
- const order=selectCompletionCutover(head,initialMain,await api(root+"/pulls/986"),await api("repos/HKcode22/TravnrClockRelay/pulls/32"));
+ const targetPr=await api(root+"/pulls/986"),relayPr=await api("repos/HKcode22/TravnrClockRelay/pulls/32");
+ need(!deployedValidation||initialMain===COMPLETION_DEPLOYED_MAIN&&targetPr?.merged===true&&relayPr?.merged===true&&relayPr.merge_commit_sha===COMPLETION_DEPLOYED_RELAY,"DEPLOYED_RELEASE_DRIFT");
+ const order=selectCompletionCutover(releaseHead,initialMain,targetPr,relayPr);
  if(order.relayMode){
   const r=await call("RELAY_32","GH_ONLY","relay-owner.mjs",[order.relayMode,COMPLETION_BASE,COMPLETION_RELAY_HEAD,"32","46187894878"]);
   need(r?.status==="EXACT_RELAY_RETENTION_RECOVERY_DEPLOYED_WITH_PAID_ROUTES_PAUSED"&&r.targetMainSha===COMPLETION_BASE,"RELAY_READBACK");
@@ -131,17 +142,25 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  if(order.targetMode==="RECOVER_EXACT_MERGED_PAUSED_TARGET_986"){
   // Current exact pins can be inspected while our own already-admitted
   // children run. A full pin recovery retains every original quiet gate.
-  const probe=await invoke({name:"TARGET_986_READONLY",scope:"GH_ONLY",file:"scripts/v39_phase5b_source_only_successor_owner.sh",args:["VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY",head]});
+  const probe=await invoke({name:"TARGET_986_READONLY",scope:"GH_ONLY",file:"scripts/v39_phase5b_source_only_successor_owner.sh",args:["VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY",releaseHead]});
   if(probe.json)await save("TARGET_986_READONLY",probe.json);
-  if(probe.code===0){need(probe.json?.status==="EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY","READONLY_RELEASE_PROOF");exactReleaseAlreadyVerified=true;}
+  if(probe.code===0){need(probe.json?.status==="EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY","READONLY_RELEASE_PROOF");
+   need(!deployedValidation||probe.json.reviewedHeadSha===releaseHead&&probe.json.targetMainSha===COMPLETION_DEPLOYED_MAIN&&probe.json.relayMainSha===COMPLETION_DEPLOYED_RELAY&&probe.json.phase6PaidGo===false,"DEPLOYED_PAUSE_READBACK");
+   exactReleaseAlreadyVerified=true;}
   else need(probe.code===2,"READONLY_RELEASE_INTERRUPTED_NO_REPLAY");
  }
- if(!exactReleaseAlreadyVerified)await call("TARGET_986","DB_AND_GH","scripts/v39_phase5b_source_only_successor_owner.sh",[order.targetMode,head]);
+ // This continuation has no cutover, migration or pin-convergence fallback.
+ // Its completed release and existing pause must already verify read-only.
+ need(!deployedValidation||exactReleaseAlreadyVerified,"DEPLOYED_READONLY_REQUIRED_NO_RELEASE_REPLAY");
+ if(!exactReleaseAlreadyVerified)await call("TARGET_986","DB_AND_GH","scripts/v39_phase5b_source_only_successor_owner.sh",[order.targetMode,releaseHead]);
  const current=(await api(root+"/git/ref/heads/main"))?.object?.sha,pr=await api(root+"/pulls/986");
- need(SHA(current)&&pr.merged===true&&pr.state==="closed"&&pr.head?.sha===head&&pr.merge_commit_sha===current,"ACTUAL_MERGED_986");
- const sql=await call("V0116","DB_AND_GH","scripts/v39_phase5b_v0116_owner_once_v39.mjs",["INSTALL_V0116_ONCE",current,head,pauseFile,receiptDirectory]);
- need(sql?.status==="V0116_INSTALLED_EXACT_NO_GO"&&sql.schemaInstalled===true&&sql.providerCalls===0&&sql.studyDataWrites===0,"V0116_READBACK");
- const commission=await call("CONDITIONAL_POST_COMMISSION","GH_ONLY","scripts/v39_phase5b_conditional_post_commission_owner.mjs",[current,join(receiptDirectory,"commission")]);
+ need(SHA(current)&&pr.merged===true&&pr.state==="closed"&&pr.head?.sha===releaseHead&&pr.merge_commit_sha===current&&(!deployedValidation||current===COMPLETION_DEPLOYED_MAIN),"ACTUAL_MERGED_986");
+ if(!deployedValidation){
+  const sql=await call("V0116","DB_AND_GH","scripts/v39_phase5b_v0116_owner_once_v39.mjs",["INSTALL_V0116_ONCE",current,releaseHead,pauseFile,receiptDirectory]);
+  need(sql?.status==="V0116_INSTALLED_EXACT_NO_GO"&&sql.schemaInstalled===true&&sql.providerCalls===0&&sql.studyDataWrites===0,"V0116_READBACK");
+ }
+ const commission=await call(deployedValidation?"CONDITIONAL_POST_FRESH_COMMISSION":"CONDITIONAL_POST_COMMISSION","GH_ONLY","scripts/v39_phase5b_conditional_post_commission_owner.mjs",
+  deployedValidation?["--fresh-after-paused-audit",current,join(receiptDirectory,"commission"),pausedAuditReceiptFile]:[current,join(receiptDirectory,"commission")]);
  need(commission?.status==="CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO","CONDITIONAL_COMMISSION_READBACK");
  const actor=await call("PRE_ACTORS","GH_ONLY","scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs",[current,join(receiptDirectory,"actors")],["PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY"]);
  need(["PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES","PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY"].includes(actor?.status),"ACTOR_READBACK");
@@ -156,8 +175,24 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  const preservation=await call("PRESERVATION_INITIAL","DB_AND_GH","scripts/v39_phase5b_retention_p7_inventory_owner.mjs");
  need(preservation?.status==="P5B_RETENTION_AND_P7_STORAGE_METADATA_READONLY","PRESERVATION_INVENTORY");
  const out={schema:"v39.phase5b.production-completion-owner.v1",status:"REPAIRED_AND_AUDITED_PRODUCTION_EVIDENCE_NOT_YET_COLLECTED",
-  reviewedHeadSha:head,actualMainSha:current,relayRelease:32,targetRelease:986,mode,actorReadbackStatus:actor.status,
-  sourceWindows:[],finalSourceReadbacks:[],conditionalPost:null,scientificFamiliesClosed:[],physicalGateOutCertified:false,automaticReplay:false};
+  reviewedHeadSha:head,reviewedReleaseHeadSha:releaseHead,actualMainSha:current,relayRelease:32,targetRelease:986,mode,actorReadbackStatus:actor.status,
+  alreadyDeployedValidation:deployedValidation,migrationInstallationInvoked:!deployedValidation,phase6PaidGo:false,automaticResume:false,
+  maximumPaidSourceGets:12,maximumPaidPostGets:4,maximumPilotApiUnits:32,
+  sourceWindows:[],finalSourceReadbacks:[],conditionalPost:null,conditionalPostOwnerReadbacks:[],conditionalPostOwnerReadback:null,scientificFamiliesClosed:[],physicalGateOutCertified:false,automaticReplay:false};
+ let postOwnerObservedGroups=0;
+ const observePostSettlements=async(status,{final=false}={})=>{
+  if(!deployedValidation)return;
+  const n=status?.verifiedConditionalGroups;
+  need(Number.isSafeInteger(n)&&n>=0&&n<=status.publicationCount,"POST_VERIFIED_GROUP_COUNT");
+  if(!final&&n<=postOwnerObservedGroups)return;
+  const name=final?"DAY5_CONDITIONAL_POST_OWNER_READBACK":"DAY5_CONDITIONAL_POST_OWNER_PROGRESS_"+n;
+  const readback=await call(name,"DB_AND_GH","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",
+   ["READBACK_ORIGINAL_SETTLEMENTS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
+  need(readback?.status==="READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS"&&readback.independentOwnerReadback===true,"ACTUAL_POST_OWNER_READBACK");
+  out.conditionalPostOwnerReadbacks.push({reason:final?"FINAL_CURRENT_OBSERVATION":"PROMPT_NEW_VERIFIED_EXECUTION_READBACK",readback});
+  postOwnerObservedGroups=Math.max(postOwnerObservedGroups,n);
+  if(final)out.conditionalPostOwnerReadback=readback;
+ };
  if(mode==="REPAIR_AUDIT"){await save("COMPLETION",out);return out;}
  const selected=mode==="REPAIR_AUDIT_WAIT_FIRST_T24"?[horizons[0]]:horizons;
  for(const horizon of selected){
@@ -214,7 +249,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
    observedThroughUtc:new Date(clock()).toISOString(),includesAllOriginalCutoffs:clock()>=lastOriginalCutoff});
   await save("COMPLETION_PROGRESS",out);
  }
- if(mode==="REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS"){
+ if(fullDay5){
   // All original T6 cutoffs have elapsed by this point, and T90 has already
   // been admitted. This avoids calling an early empty PRE page final or
   // blocking T90 while four nonpaid publications complete. The protected
@@ -228,6 +263,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   verifyCompletionPostAccounting(known);
   out.conditionalPost=known.allTerminal===true?known:await call("DAY5_CONDITIONAL_POST_PUBLICATION","GH_ONLY","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",["PUBLISH_ORIGINAL_T6_GROUPS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
   verifyCompletionPostAccounting(out.conditionalPost);
+  if(!out.conditionalPost.newDispatchesNeeded)await observePostSettlements(out.conditionalPost);
  }
  if(out.conditionalPost&&out.conditionalPost.allTerminal!==true){
   // Every due paid POST admission receives a new free-account/ledger audit.
@@ -247,7 +283,12 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
     const published=await call("DAY5_CONDITIONAL_POST_PUBLICATION_PROGRESS_"+polls,"GH_ONLY","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",["PUBLISH_ORIGINAL_T6_GROUPS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
     verifyCompletionPostAccounting(published);
    }
-   out.conditionalPost=status;await save("COMPLETION_PROGRESS",out);
+   out.conditionalPost=status;
+   // Private routing custody is only guaranteed past the individual W+2m.
+   // Capture exact settlement while it is still lawful, after due admissions
+   // have taken priority, instead of waiting until every group has finished.
+   await observePostSettlements(status);
+   await save("COMPLETION_PROGRESS",out);
    if(status.allTerminal===true)break;
    need(clock()<postDeadline,"POST_ORIGINAL_EXECUTION_STILL_UNCERTAIN_NO_REPLAY");
    const next=status.nextEligibleAtUtc===null?clock()+60000:timestamp(status.nextEligibleAtUtc);
@@ -257,7 +298,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   }
   need(out.conditionalPost.allTerminal===true,"POST_OBSERVATION_LIMIT_NO_REPLAY");
  }
- if(mode==="REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS"){
+ if(fullDay5){
   const t90=out.sourceWindows.find(x=>x.horizon==="T-90m");
   await waitUntil(timestamp(t90.originalLastPossibleCutoffUtc)+5*60000);
   for(const horizon of horizons){
@@ -268,15 +309,36 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
    out.finalSourceReadbacks.push({horizon,evidence:final.readback});
   }
  }
+ if(deployedValidation){
+  await observePostSettlements(out.conditionalPost,{final:true});
+  // Keep broad admission paused after the bounded test. A Tuesday date or
+  // positive conditional result never enables a parent or physical label.
+  const paused=await call("TARGET_986_FINAL_PAUSE_READONLY","GH_ONLY","scripts/v39_phase5b_source_only_successor_owner.sh",
+   ["VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY",releaseHead]);
+  need(paused?.status==="EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY"&&paused.reviewedHeadSha===releaseHead&&
+   paused.targetMainSha===current&&paused.relayMainSha===COMPLETION_DEPLOYED_RELAY&&paused.phase6PaidGo===false,"FINAL_PAUSE_READBACK");
+  out.finalPauseReadback=paused;
+  out.boundedConditionalRecoveryDemonstrated=out.conditionalPostOwnerReadbacks.some(x=>x.readback.actualDurableConditionalEvidenceVerified===true)&&
+   out.conditionalPost.actualDurableConditionalEvidenceVerified===true&&horizons.every(h=>
+    [...out.sourceWindows,...out.finalSourceReadbacks].some(x=>x.horizon===h&&x.evidence?.status==="ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED"));
+  out.historicalReadbacksPreservedInAppendOnlyAuditHistory=true;
+ }
  out.status="BOUNDED_ORIGINAL_DAY5_EXECUTION_AND_ACTUAL_READBACK_RECORDED_NO_FAMILY_CLOSURE";
  await save("COMPLETION",out);return out;
 }
 
 function privateDirectory(path){mkdirSync(path,{recursive:true,mode:0o700});const s=lstatSync(path);need(s.isDirectory()&&!s.isSymbolicLink()&&(s.mode&0o077)===0&&s.uid===process.getuid(),"PRIVATE_RECEIPT_DIRECTORY");}
 async function cli(){
- const [head,mode,...extra]=process.argv.slice(2);
- need(SHA(head)&&COMPLETION_MODES.includes(mode)&&extra.length===0,"ARGUMENTS");
+ const [head,mode,...extra]=process.argv.slice(2),deployedValidation=mode===COMPLETION_VALIDATION_MODE;
+ need(SHA(head)&&COMPLETION_MODES.includes(mode)&&extra.length===(deployedValidation?1:0),"ARGUMENTS");
+ const pausedAuditReceiptFile=deployedValidation?extra[0]:undefined;
+ if(deployedValidation){
+  need(typeof pausedAuditReceiptFile==="string"&&resolve(pausedAuditReceiptFile)===pausedAuditReceiptFile,"PAUSED_AUDIT_RECEIPT_REQUIRED");
+  const s=lstatSync(pausedAuditReceiptFile);
+  need(s.isFile()&&!s.isSymbolicLink()&&s.uid===process.getuid()&&(s.mode&0o077)===0&&s.size>0&&s.size<128*1024,"PRIVATE_PAUSED_AUDIT_RECEIPT");
+ }
  need(process.env.GITHUB_ACTIONS!=="true"&&process.env.NODE_TLS_REJECT_UNAUTHORIZED!=="0"&&process.env.DATABASE_URL,"OWNER_REPLIT_DATABASE");
+ need(!deployedValidation||typeof process.env.AERODATABOX_API_KEY==="string"&&process.env.AERODATABOX_API_KEY.trim().length>0,"EXISTING_FREE_ACCOUNT_CREDENTIAL_REQUIRED");
  const work=process.cwd();createRequire(resolve(work,"package.json"))("pg");
  need(existsSync(join(work,"node_modules"))&&existsSync(join(work,"package.json")),"EXISTING_PROJECT_DEPENDENCIES");
  const childEnv=completionChildEnvironment("GH_ONLY",process.env);
@@ -291,12 +353,16 @@ async function cli(){
   const bytes=Buffer.from(r.content,"base64");need(bytes.length===r.size&&blob(bytes)===r.sha,"REVIEWED_FILE_DIGEST");return bytes;
  };
  need(blob(contents(COMPLETION_REPO,head,SELF))===blob(readFileSync(fileURLToPath(import.meta.url))),"BOOTSTRAP_SELF_BLOB");
- const temp=mkdtempSync(join(tmpdir(),"p5b-production986-"));
- const receiptDirectory=join(homedir(),".phase5b-production-evidence-986",head);privateDirectory(receiptDirectory);
+ // The reviewed helper commit is distinct from the original deployed release.
+ // Reuse every existing per-operation intent instead of creating a new pilot.
+ const receiptDirectory=join(homedir(),".phase5b-production-evidence-986",deployedValidation?COMPLETION_DEPLOYED_HEAD:head);
+ if(deployedValidation)need(existsSync(join(receiptDirectory,"commission")),"ORIGINAL_COMMISSION_DIRECTORY_REQUIRED");
+ privateDirectory(receiptDirectory);
  for(const dir of ["commission","actors","day5-prepare","source","conditional-post"])privateDirectory(join(receiptDirectory,dir));
+ const temp=mkdtempSync(join(tmpdir(),"p5b-production986-"));
  try{
   for(const path of COMPLETION_FILES){const dest=join(temp,path);mkdirSync(dirname(dest),{recursive:true,mode:0o700});writeFileSync(dest,contents(COMPLETION_REPO,head,path),{mode:0o600,flag:"wx"});}
-  writeFileSync(join(temp,"relay-owner.mjs"),contents("HKcode22/TravnrClockRelay",COMPLETION_RELAY_HEAD,"owner-retention-relay-cutover.mjs"),{mode:0o600,flag:"wx"});
+  if(!deployedValidation)writeFileSync(join(temp,"relay-owner.mjs"),contents("HKcode22/TravnrClockRelay",COMPLETION_RELAY_HEAD,"owner-retention-relay-cutover.mjs"),{mode:0o600,flag:"wx"});
   const pause=gh(root+"/git/blobs/"+PAUSE_BLOB);need(pause.encoding==="base64","PAUSE_BLOB_ENCODING");
   const pauseBytes=Buffer.from(pause.content,"base64");need(blob(pauseBytes)===PAUSE_BLOB,"PAUSE_BLOB");
   const pauseFile=join(temp,"pause.sh");writeFileSync(pauseFile,pauseBytes,{mode:0o600,flag:"wx"});
@@ -328,7 +394,7 @@ async function cli(){
     fulfil({code,json});
    });
   });
-  const result=await runProductionCompletion({head,mode,receiptDirectory,pauseFile},{api:async path=>gh(path),invoke,save,progress:message=>console.log("PHASE5B_"+message)});
+  const result=await runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api:async path=>gh(path),invoke,save,progress:message=>console.log("PHASE5B_"+message)});
   console.log(JSON.stringify(result,null,2));console.log("PRIVATE_AUDIT_RECEIPTS="+receiptDirectory);
  }finally{rmSync(temp,{recursive:true,force:true});}
 }

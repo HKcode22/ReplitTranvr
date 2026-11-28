@@ -8,7 +8,8 @@ import {join} from "node:path";
 import {CONDITIONAL_OWNER_REPO,CONDITIONAL_OWNER_WORKFLOW,CONDITIONAL_COMMISSION_CONFIRM,CONDITIONAL_COMMISSION_STEPS,
  CONDITIONAL_REVIEW_PATH,CONDITIONAL_MIGRATION_PATH,CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE,
  conditionalOwnerSha,conditionalOwnerGh,conditionalOwnerGithubEnv,readConditionalOwnerArtifactZip,runConditionalPostCommissionOwner,
- createConditionalOwnerContext,runConditionalOwnerWorkflow,reconcileConditionalPostCommissionEvidence,validateConditionalCommissionReceipt}
+ createConditionalOwnerContext,runConditionalOwnerWorkflow,reconcileConditionalPostCommissionEvidence,validateConditionalCommissionReceipt,
+ CONDITIONAL_FRESH_COMMISSION_PREDECESSOR,runFreshConditionalPostCommissionOwner}
  from "../scripts/v39_phase5b_conditional_post_commission_owner.mjs";
 const HEAD="a".repeat(40),POLICY="b".repeat(64),ROOT="repos/"+CONDITIONAL_OWNER_REPO,RUN=883311,NOW=Date.parse("2026-11-28T23:00:00.000Z");
 const review=Buffer.from(JSON.stringify({schema:"fixture-review",scope:"prospective-existing-roles".repeat(6)}));
@@ -25,7 +26,8 @@ const RECORDED_COMMISSION_STEPS=[
  [15,"Post Run actions/setup-node@v4"],[16,"Post Run actions/checkout@v4"],[17,"Complete job"]
 ];
 const requiredStep=(j,number)=>j.jobs[0].steps.find(s=>s.number===number);
-function existingCommissionJournal(dir,{created=NOW-86400000,intentMutation,ackMutation}={}){
+function existingCommissionJournal(dir,{created=NOW-86400000,intentMutation,ackMutation,head=HEAD,runId=RUN}={}){
+ const HEAD=head,RUN=runId;
  const scopeSha256=conditionalOwnerSha(JSON.stringify({head:HEAD,workflow:CONDITIONAL_OWNER_WORKFLOW,inputs:{confirm:CONDITIONAL_COMMISSION_CONFIRM,expected_main_sha:HEAD}}));
  const intent={schema:"v39.phase5b.conditional-owner-intent.v1",headSha:HEAD,scopeSha256,createdAtUtc:iso(created),dispatchAttempted:true,automaticRetry:false},
   ack={schema:"v39.phase5b.conditional-owner-ack.v1",headSha:HEAD,scopeSha256,runId:RUN};
@@ -44,7 +46,8 @@ export function fixtureZip(value,file="conditional-post-commission.json",descrip
  end.writeUInt32LE(0x06054b50);end.writeUInt16LE(1,8);end.writeUInt16LE(1,10);end.writeUInt32LE(central.length+name.length,12);end.writeUInt32LE(local.length+name.length+packed.length+tail.length,16);
  return Buffer.concat([local,name,packed,tail,central,name,end]);
 }
-function fixture(dir,{fault="",receiptMutation,runMutation,jobMutation,artifactMutation,historyCount=137}={}){
+function fixture(dir,{fault="",receiptMutation,runMutation,jobMutation,artifactMutation,historyCount=137,fixtureHead=HEAD,fixtureRun=RUN,fixtureJobId=99001,fixtureArtifactId=112233}={}){
+ const HEAD=fixtureHead,RUN=fixtureRun;
  let created=NOW;try{created=Date.parse(JSON.parse(readFileSync(join(dir,"conditional-post-commission-intent.json"))).createdAtUtc);}catch{}
  const state={now:Math.max(NOW,created+2000),calls:[],posts:[],writes:[],sleeps:[],pages:[],historyPages:[],afterArtifact:false,delayed:false};
  const repo={P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:HEAD},env={};
@@ -59,10 +62,10 @@ function fixture(dir,{fault="",receiptMutation,runMutation,jobMutation,artifactM
   reviewSha256:conditionalOwnerSha(review),migrationSha256:conditionalOwnerSha(sql),providerCalls:0,databaseWrites:0,signaturesIssued:0,paidParentEnabled:false,physicalGateOutCertified:false};receiptMutation?.(x);return x;};
  const run=()=>{const r={id:RUN,head_sha:HEAD,head_branch:"main",path:".github/workflows/"+CONDITIONAL_OWNER_WORKFLOW,event:"workflow_dispatch",run_attempt:1,
   actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"},created_at:iso(created),status:fault==="pending"?"in_progress":"completed",conclusion:fault==="failed"?"failure":"success"};runMutation?.(r);return r;};
- const jobs=()=>{const j={total_count:3,jobs:[{id:99001,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"success",name:"verify-conditional-post-commission",
+ const jobs=()=>{const j={total_count:3,jobs:[{id:fixtureJobId,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"success",name:"verify-conditional-post-commission",
   started_at:iso(created),completed_at:iso(created+2000),steps:RECORDED_COMMISSION_STEPS.map(([number,name])=>({name,number,status:"completed",conclusion:"success",started_at:iso(created),completed_at:iso(created+1000)}))},
-  {id:99002,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"publish-one-conditional-post",steps:[]},
-  {id:99003,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"conditional-post-offline-contract",steps:[]}]};jobMutation?.(j);return j;};
+  {id:fixtureJobId+1,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"publish-one-conditional-post",steps:[]},
+  {id:fixtureJobId+2,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"conditional-post-offline-contract",steps:[]}]};jobMutation?.(j);return j;};
  const gh=async(args,input)=>{
   state.calls.push(args);const p=args[3],method=args[2];
   if(method!=="GET"){
@@ -97,7 +100,7 @@ function fixture(dir,{fault="",receiptMutation,runMutation,jobMutation,artifactM
   if(p===ROOT+"/actions/runs/"+RUN)return run();
   if(p.includes("/jobs?")){const u=new URL("https://api.github.com/"+p);assert.equal(u.searchParams.get("filter"),"all");assert.equal(u.searchParams.get("per_page"),"100");return jobs();}
   if(p.includes("/artifacts?")){
-   const x={total_count:1,artifacts:[{id:112233,name:"conditional-post-commission",expired:false,size_in_bytes:1024,created_at:iso(created+2000),expires_at:iso(created+3*86400000),workflow_run:{id:RUN,head_sha:HEAD,head_branch:"main"}}]};artifactMutation?.(x);return x;
+   const x={total_count:1,artifacts:[{id:fixtureArtifactId,name:"conditional-post-commission",expired:false,size_in_bytes:1024,created_at:iso(created+2000),expires_at:iso(created+3*86400000),workflow_run:{id:RUN,head_sha:HEAD,head_branch:"main"}}]};artifactMutation?.(x);return x;
   }
   if(p.endsWith("/zip")){state.afterArtifact=true;if(fault==="slowArtifact")state.now+=60001;if(fault==="staleArtifact")state.now+=900001;
    if(fault==="unpausedAfterArtifact")repo.P6_PRIVATE_POST_PARENT_ENABLED="true";
@@ -105,11 +108,39 @@ function fixture(dir,{fault="",receiptMutation,runMutation,jobMutation,artifactM
   throw Error("unexpected fixture endpoint "+p);
  };
  const ports={gh,now:()=>{
-  const key=fault==="slowFirstVariable"?CONDITIONAL_COMMITMENT_VARIABLE:fault==="slowSecondVariable"?CONDITIONAL_APPROVAL_VARIABLE:null;
-  if(key&&!state.delayed&&existsSync(join(dir,"activate-"+key+"-intent.json"))){state.delayed=true;state.now+=40000;}return state.now;
+  const key=["slowFirstVariable","readinessExpiryAtIntent"].includes(fault)?CONDITIONAL_COMMITMENT_VARIABLE:fault==="slowSecondVariable"?CONDITIONAL_APPROVAL_VARIABLE:null;
+  if(key&&!state.delayed&&existsSync(join(dir,"activate-"+key+"-intent.json"))){state.delayed=true;state.now+=fault==="readinessExpiryAtIntent"?2:40000;}return state.now;
  },sleep:async ms=>{assert.equal(ms,5000);state.sleeps.push(ms);state.now+=ms;}};
  return {state,repo,env,ports,run:()=>runConditionalPostCommissionOwner(HEAD,dir,ports,{reviewBytes:review,sqlBytes:sql}),
   reconcile:(expectedRunId=RUN)=>reconcileConditionalPostCommissionEvidence(HEAD,dir,expectedRunId,ports,{reviewBytes:review,sqlBytes:sql})};
+}
+async function freshFixture(options={}){
+ const root=temp(),predecessorDirectory=join(root,"commission"),anchor=CONDITIONAL_FRESH_COMMISSION_PREDECESSOR;
+ mkdirSync(predecessorDirectory,{mode:0o700});existingCommissionJournal(predecessorDirectory,{head:anchor.head,runId:anchor.runId,created:NOW-7200000});
+ const successorDirectory=join(root,"commission-fresh-46193071338"),successorRun=46193071999,control={},calls=[];
+ const predecessor=fixture(predecessorDirectory,{fixtureHead:anchor.head,fixtureRun:anchor.runId,fixtureJobId:anchor.protectedJobId,fixtureArtifactId:anchor.artifactId,
+  runMutation:x=>control.run?.(x),jobMutation:x=>control.job?.(x),receiptMutation:x=>control.receipt?.(x),artifactMutation:x=>control.artifact?.(x)});
+ const successor=fixture(successorDirectory,{...options,fixtureHead:anchor.head,fixtureRun:successorRun});
+ const gh=async(args,input)=>{
+  calls.push(args);const path=args[3];
+  if(path.includes("/actions/runs/"+anchor.runId)||path===ROOT+"/actions/artifacts/"+anchor.artifactId+"/zip")return predecessor.ports.gh(args,input);
+  if(path.includes("/workflows/"+CONDITIONAL_OWNER_WORKFLOW+"/runs?"))return {total_count:1,workflow_runs:[{id:anchor.runId,head_sha:anchor.head,head_branch:"main",path:".github/workflows/"+CONDITIONAL_OWNER_WORKFLOW,status:"completed"}]};
+  return successor.ports.gh(args,input);
+ };
+ const ports={...successor.ports,gh},files={reviewBytes:review,sqlBytes:sql};
+ const historicalCommission=await reconcileConditionalPostCommissionEvidence(anchor.head,predecessorDirectory,anchor.runId,ports,files),at=iso(successor.state.now);
+ const pausedKeys=["P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED","P6_PRIVATE_POST_PARENT_ENABLED","P6_NONPAID_SOURCE_SCHEDULE_ENABLED"],legacy=["P5_AUTO_SOURCE_DISPATCH_ENABLED","P5_POST_AUTO_DISPATCH_ENABLED"];
+ const pausedAuditReceipt={schema:"v39.phase5b.paused-production-audit-owner.v1",status:"PAUSED_PRODUCTION_AUDIT_COMPLETE_NO_GO",mode:"AUDIT_PAUSED_986_NO_PAID_NO_ACTIVATION",
+  actualMainSha:anchor.head,relayMainSha:anchor.relayMainSha,startedAtUtc:iso(NOW),observedAtUtc:at,paidPauseVerified:true,protectedRetentionAndRuntimePinsVerified:true,
+  historicalCommission,currentScientificReadinessCertified:false,priorReceiptDirectoryReadOnly:true,phase6PaidGo:false,automaticRetry:false,automaticResume:false,
+  physicalGateOutCertified:false,scientificFamiliesClosed:[],alreadyCompletedReleaseOperationsRepeated:0,migrationsAttempted:0,githubDispatches:0,cancelledRuns:0,
+  providerCalls:0,databaseReads:0,databaseWrites:0,conditionalActivationWrites:0,priorReceiptsDeleted:0,paidWindowWaits:0,
+  actualRouteFlags:{protectedEnvironment:"phase6-protected-runtime",repository:Object.fromEntries([...pausedKeys.map(k=>[k,"false"]),...legacy.map(k=>[k,null])]),
+   protectedOverrides:Object.fromEntries([...pausedKeys,...legacy].map(k=>[k,null]))},
+  activeSnapshot:{drainState:"QUIESCENT",active:[],observedAtUtc:at,snapshotOnly:true}};
+ const scope={head:anchor.head,predecessorDirectory,pausedAuditReceipt};calls.length=0;
+ return {root,scope,ports,files,control,calls,predecessor,successor,successorDirectory,successorRun,
+  run:()=>runFreshConditionalPostCommissionOwner(scope,ports,files),close:()=>rmSync(root,{recursive:true,force:true})};
 }
 test("bounded real ZIP methods and descriptor have one exact bounded JSON member",()=>{
  const value={schema:"fixture",detail:"a".repeat(150)};
@@ -308,6 +339,136 @@ test("T151 reconciliation expected run is mandatory and exactly numeric",async()
   await assert.rejects(reconcileConditionalPostCommissionEvidence(HEAD,d,undefined,f.ports,{reviewBytes:review,sqlBytes:sql}),/RECONCILIATION_EXPECTED_RUN_ID/);
   await assert.rejects(f.reconcile(RUN+1),/EXPECTED_RUN_ACK_REQUIRED/);assert.equal(f.state.posts.length,0);assert.equal(f.state.writes.length,0);
  }finally{rmSync(d,{recursive:true,force:true});}
+});
+test("T153 one fresh successor verifies new readiness and activates exact original pins while preserving the stale predecessor",async()=>{
+ const f=await freshFixture();try{const before=directorySnapshot(f.scope.predecessorDirectory),old=f.scope.pausedAuditReceipt.historicalCommission,r=await f.run();
+  assert.equal(old.readinessFreshAtObservation,false);assert.equal(old.currentActivationState,"ABSENT");
+  assert.equal(r.status,"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO");assert.equal(r.commissioningMode,"FRESH_SUCCESSOR_FROM_VERIFIED_PAUSED_PREDECESSOR");
+  assert.equal(r.runId,f.successorRun);assert.equal(r.predecessorRunId,46193071338);assert.equal(r.predecessorEvidenceVerified,true);assert.equal(r.maximumReadinessDispatches,1);
+  assert.equal(r.workflowDispatches,1);assert.equal(r.variableWrites,2);assert.equal(r.readinessReverified,true);assert.equal(r.originalPolicyIntervalPreserved,true);
+  assert.ok(Date.parse(r.actualReadinessObservedAtUtc)>Date.parse(old.actualReadinessObservedAtUtc));
+  assert.equal(r.policyCommitmentSha256,old.policyCommitmentSha256);assert.equal(r.policyEffectiveUtc,old.policyEffectiveUtc);assert.equal(r.policyExpiresUtc,old.policyExpiresUtc);
+  assert.equal(r.predecessorJournalWrites,0);assert.equal(r.phase6PaidGo,false);assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);assert.equal(r.scientificFamilyClosureGranted,false);
+  assert.deepEqual(directorySnapshot(f.scope.predecessorDirectory),before);
+  const journal=JSON.parse(readFileSync(join(f.successorDirectory,"fresh-commission-successor-scope.json")));
+  assert.equal(journal.predecessorRunId,46193071338);assert.equal(journal.predecessorProtectedJobId,141128062406);assert.equal(journal.predecessorArtifactId,15281989680);
+  assert.equal(journal.pausedAuditReceiptSha256,conditionalOwnerSha(JSON.stringify(f.scope.pausedAuditReceipt)));assert.equal(journal.maximumWorkflowDispatches,1);assert.equal(journal.maximumPublicVariableWrites,2);
+  assert.equal(journal.predecessorIntentSha256,conditionalOwnerSha(readFileSync(join(f.scope.predecessorDirectory,"conditional-post-commission-intent.json"))));
+  assert.equal(journal.predecessorAckSha256,conditionalOwnerSha(readFileSync(join(f.scope.predecessorDirectory,"conditional-post-commission-ack.json"))));
+  assert.deepEqual(f.successor.state.writes.map(x=>x.name),[CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE]);
+  for(const key of ["P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED","P6_PRIVATE_POST_PARENT_ENABLED","P6_NONPAID_SOURCE_SCHEDULE_ENABLED"])assert.equal(f.successor.repo[key],"false");
+  assert.ok(f.calls.filter(a=>a[2]!=="GET").every(a=>a[3]===ROOT+"/actions/workflows/"+CONDITIONAL_OWNER_WORKFLOW+"/dispatches"||a[3]===ROOT+"/actions/variables"));
+ }finally{f.close();}
+});
+test("T153 a completed successor restarts next day read-only without refreshing, replaying or claiming dated readiness is fresh",async()=>{
+ const f=await freshFixture();try{const first=await f.run(),old=directorySnapshot(f.scope.predecessorDirectory),fresh=directorySnapshot(f.successorDirectory);f.successor.state.now+=86400000;
+  const again=await f.run();assert.equal(again.status,first.status);assert.equal(again.runId,first.runId);assert.equal(again.workflowDispatches,0);assert.equal(again.variableWrites,0);
+  assert.equal(again.alreadyActivatedReadOnly,true);assert.equal(again.readinessReverified,false);assert.equal(again.actualReadinessObservedAtUtc,first.actualReadinessObservedAtUtc);
+  assert.deepEqual(directorySnapshot(f.scope.predecessorDirectory),old);assert.deepEqual(directorySnapshot(f.successorDirectory),fresh);
+  assert.equal(f.successor.state.posts.length,1);assert.equal(f.successor.state.writes.length,2);
+ }finally{f.close();}
+});
+for(const fault of ["lostDispatch","emptyDispatch","failed"])test("T153 successor "+fault+" preserves its only dispatch identity and never repeats it",async()=>{
+ const f=await freshFixture({fault});try{const first=await f.run(),before=directorySnapshot(f.successorDirectory),again=await f.run();
+  assert.equal(first.status,fault==="failed"?"WORKFLOW_FAILED_NO_REPLAY":"WORKFLOW_ACK_UNKNOWN_NO_REPLAY");assert.equal(again.status,first.status);
+  assert.equal(first.originalPolicyIntervalPreserved,false);assert.equal(again.workflowDispatches,0);assert.equal(f.successor.state.posts.length,1);assert.equal(f.successor.state.writes.length,0);
+  assert.deepEqual(directorySnapshot(f.successorDirectory),before);
+ }finally{f.close();}
+});
+test("T153 unknown public-variable ACK is never retried, while independent accepted-value readback permits only the next ordered write",async()=>{
+ const f=await freshFixture({fault:"lostVariable"});try{
+  assert.equal((await f.run()).status,"VARIABLE_ACK_UNKNOWN_NO_REPLAY");assert.equal(f.successor.state.writes.length,1);
+  assert.equal((await f.run()).status,"VARIABLE_ACK_UNKNOWN_NO_REPLAY");assert.equal(f.successor.state.writes.length,2);
+  assert.equal((await f.run()).status,"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO");
+  assert.equal(f.successor.state.posts.length,1);assert.equal(f.successor.state.writes.length,2);
+ }finally{f.close();}
+ const g=await freshFixture({fault:"lostVariableAbsent"});try{
+  assert.equal((await g.run()).status,"VARIABLE_ACK_UNKNOWN_NO_REPLAY");await assert.rejects(g.run(),/VARIABLE_ACK_UNKNOWN_NO_REPLAY/);
+  assert.equal(g.successor.state.posts.length,1);assert.equal(g.successor.state.writes.length,1);
+ }finally{g.close();}
+});
+test("T153 a stale partial successor cannot activate approval or create a replacement readiness run",async()=>{
+ const f=await freshFixture({fault:"lostVariable"});try{await f.run();f.successor.state.now+=900001;
+  await assert.rejects(f.run(),/COMMISSION_READINESS_STALE/);assert.equal(f.successor.state.posts.length,1);assert.equal(f.successor.state.writes.length,1);
+  assert.equal(f.successor.repo[CONDITIONAL_APPROVAL_VARIABLE],undefined);
+ }finally{f.close();}
+});
+for(const [name,mutation] of [
+ ["policy commitment",r=>{r.policyCommitmentSha256="c".repeat(64);}],
+ ["original effective time",r=>{r.policyEffectiveUtc=iso(NOW+86400001);}],
+ ["original expiry",r=>{r.policyExpiresUtc=iso(NOW+32*86400000);}]
+])test("T153 fresh readiness cannot change the predecessor's "+name,async()=>{
+ const f=await freshFixture({receiptMutation:mutation});try{await assert.rejects(f.run(),/FRESH_SUCCESSOR_RECEIPT_SCOPE/);assert.equal(f.successor.state.posts.length,1);assert.equal(f.successor.state.writes.length,0);
+  await assert.rejects(f.run(),/FRESH_SUCCESSOR_RECEIPT_SCOPE/);assert.equal(f.successor.state.posts.length,1);
+ }finally{f.close();}
+});
+test("T153 the fresh observation itself must remain within the unchanged readiness age limit",async()=>{
+ const f=await freshFixture({fault:"staleArtifact"});try{await assert.rejects(f.run(),/COMMISSION_READINESS_STALE/);assert.equal(f.successor.state.posts.length,1);assert.equal(f.successor.state.writes.length,0);
+ }finally{f.close();}
+});
+test("T153 readiness expiring during durable variable-intent creation holds before the public write",async()=>{
+ let ready=false;const f=await freshFixture({fault:"readinessExpiryAtIntent",jobMutation:j=>{if(!ready)requiredStep(j,7).conclusion="skipped";}});
+ try{await assert.rejects(f.run(),/ACTUAL_REQUIRED_STEP/);ready=true;
+  const intent=JSON.parse(readFileSync(join(f.successorDirectory,"conditional-post-commission-intent.json")));
+  f.successor.state.now=Date.parse(intent.createdAtUtc)+1000+899999;
+  await assert.rejects(f.run(),/COMMISSION_READINESS_STALE_INTENT_PRESERVED/);
+  assert.equal(f.successor.state.posts.length,1);assert.equal(f.successor.state.writes.length,0);
+  assert.equal(existsSync(join(f.successorDirectory,"activate-"+CONDITIONAL_COMMITMENT_VARIABLE+"-intent.json")),true);
+ }finally{f.close();}
+});
+for(const [name,change,error] of [
+ ["missing original ACK",f=>rmSync(join(f.scope.predecessorDirectory,"conditional-post-commission-ack.json")),/RECONCILIATION_ORIGINAL_INTENT_AND_ACK_REQUIRED/],
+ ["wrong original ACK",f=>{const p=join(f.scope.predecessorDirectory,"conditional-post-commission-ack.json"),a=JSON.parse(readFileSync(p));a.runId++;writeFileSync(p,JSON.stringify(a));},/EXPECTED_RUN_ACK_REQUIRED/],
+ ["failed original run",f=>{f.control.run=x=>{x.conclusion="failure";};},/RECONCILIATION_WORKFLOW_FAILED_NO_REPLAY/],
+ ["different predecessor job",f=>{f.scope.pausedAuditReceipt.historicalCommission.protectedJobId++;},/FRESH_PREDECESSOR_EVIDENCE_CHANGED/],
+ ["changed original policy artifact",f=>{f.control.receipt=x=>{x.policyCommitmentSha256="c".repeat(64);};},/FRESH_PREDECESSOR_EVIDENCE_CHANGED/],
+ ["old activation intent",f=>writeFileSync(join(f.scope.predecessorDirectory,"activate-"+CONDITIONAL_COMMITMENT_VARIABLE+"-intent.json"),"{}",{mode:0o600}),/FRESH_PREDECESSOR_ACTIVATION_INTENT_NO_REPLAY/]
+])test("T153 "+name+" cannot authorize a fresh dispatch",async()=>{
+ const f=await freshFixture();try{change(f);const before=directorySnapshot(f.scope.predecessorDirectory);await assert.rejects(f.run(),error);
+  assert.equal(f.successor.state.posts.length,0);assert.equal(f.successor.state.writes.length,0);assert.equal(existsSync(f.successorDirectory),false);assert.deepEqual(directorySnapshot(f.scope.predecessorDirectory),before);
+ }finally{f.close();}
+});
+for(const [name,change,error] of [
+ ["wrong main",a=>{a.actualMainSha="c".repeat(40);},/FRESH_PAUSED_AUDIT_SCOPE/],
+ ["wrong relay",a=>{a.relayMainSha="c".repeat(40);},/FRESH_PAUSED_AUDIT_SCOPE/],
+ ["enabled repository SOURCE",a=>{a.actualRouteFlags.repository.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED="true";},/FRESH_PAUSED_AUDIT_SCOPE/],
+ ["enabled protected preparation",a=>{a.actualRouteFlags.protectedOverrides.P6_NONPAID_SOURCE_SCHEDULE_ENABLED="true";},/FRESH_PAUSED_AUDIT_SCOPE/],
+ ["active prior children",a=>{a.activeSnapshot.active=[{id:123}];},/FRESH_PAUSED_AUDIT_SCOPE/],
+ ["unverified historical commissioning",a=>{a.historicalCommission.historicalEvidenceVerified=false;},/FRESH_PAUSED_AUDIT_SCOPE/],
+ ["previously active pins",a=>{a.historicalCommission.currentActivationState="ACTIVE_PUBLIC_PINS";a.historicalCommission.currentPublicActivationVerified=true;},/FRESH_PAUSED_AUDIT_SCOPE/],
+ ["future audit clock",a=>{a.observedAtUtc=iso(NOW+86400000);},/FRESH_PAUSED_AUDIT_CLOCK/]
+])test("T153 paused audit with "+name+" cannot be fresh-commission provenance",async()=>{
+ const f=await freshFixture();try{change(f.scope.pausedAuditReceipt);await assert.rejects(f.run(),error);assert.equal(f.successor.state.posts.length,0);assert.equal(existsSync(f.successorDirectory),false);
+ }finally{f.close();}
+});
+test("T153 the prior pause receipt cannot replace the live pause guard before dispatch or activation",async()=>{
+ const f=await freshFixture();try{f.successor.repo.P6_PRIVATE_POST_PARENT_ENABLED="true";await assert.rejects(f.run(),/PAUSED_RUNTIME_PINS/);assert.equal(f.successor.state.posts.length,0);assert.equal(existsSync(f.successorDirectory),false);
+ }finally{f.close();}
+ const g=await freshFixture({fault:"unpausedAfterArtifact"});try{await assert.rejects(g.run(),/PAUSED_RUNTIME_PINS/);assert.equal(g.successor.state.posts.length,1);assert.equal(g.successor.state.writes.length,0);
+ }finally{g.close();}
+});
+test("T153 a different successor directory cannot bypass an existing unknown dispatch ACK",async()=>{
+ const f=await freshFixture({fault:"lostDispatch"});try{await f.run();f.scope.successorDirectory=join(f.root,"try-again");await assert.rejects(f.run(),/FRESH_SUCCESSOR_DIRECTORY/);
+  assert.equal(existsSync(f.scope.successorDirectory),false);assert.equal(f.successor.state.posts.length,1);assert.equal(f.successor.state.writes.length,0);
+ }finally{f.close();}
+});
+test("T153 existing unbound successor files cannot be adopted to manufacture a new scope",async()=>{
+ const f=await freshFixture();try{mkdirSync(f.successorDirectory,{mode:0o700});writeFileSync(join(f.successorDirectory,"conditional-post-commission-intent.json"),"{}",{mode:0o600});
+  const before=directorySnapshot(f.successorDirectory);await assert.rejects(f.run(),/FRESH_SUCCESSOR_UNBOUND_NO_REPLAY/);assert.deepEqual(directorySnapshot(f.successorDirectory),before);assert.equal(f.successor.state.posts.length,0);
+ }finally{f.close();}
+});
+test("T153 the successor scope cannot change its original paused-audit binding after an unknown ACK",async()=>{
+ const f=await freshFixture({fault:"lostDispatch"});try{await f.run();const before=directorySnapshot(f.successorDirectory);f.scope.pausedAuditReceipt.changedAfterDispatch=true;
+  await assert.rejects(f.run(),/FRESH_SUCCESSOR_SCOPE_CHANGED/);assert.deepEqual(directorySnapshot(f.successorDirectory),before);assert.equal(f.successor.state.posts.length,1);
+ }finally{f.close();}
+});
+test("T153 current public pins need this successor's own activation custody, including on a completed restart",async()=>{
+ const f=await freshFixture();try{await f.run();rmSync(join(f.successorDirectory,"activate-"+CONDITIONAL_APPROVAL_VARIABLE+"-intent.json"));f.successor.state.now+=86400000;
+  await assert.rejects(f.run(),/FRESH_ACTIVATION_CUSTODY/);assert.equal(f.successor.state.posts.length,1);assert.equal(f.successor.state.writes.length,2);
+ }finally{f.close();}
+ const g=await freshFixture();try{g.successor.repo[CONDITIONAL_COMMITMENT_VARIABLE]=POLICY;g.successor.repo[CONDITIONAL_APPROVAL_VARIABLE]="1";
+  await assert.rejects(g.run(),/FRESH_PREDECESSOR_NOT_UNACTIVATED/);assert.equal(g.successor.state.posts.length,0);assert.equal(existsSync(g.successorDirectory),false);
+ }finally{g.close();}
 });
 test("actual gh subprocess has no DB/provider/signer/preload capabilities",async()=>{
  const d=temp();try{mkdirSync(join(d,"bin"));writeFileSync(join(d,"bin/gh"),`#!/usr/bin/env node

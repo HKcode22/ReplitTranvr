@@ -1,21 +1,36 @@
 # Phase 5B single operational runbook
 
-## Current state — November 28 paid pause after actual #986 deployment
+## Current state — November28 authorized bounded validation during broad pause
 
-The [paused commissioning checkpoint](checkpoints/2026-11-28_PAUSED_COMMISSIONING_RECONCILIATION.md) controls this continuation. Actual target main is `b7ca27f81d85525a0f473b25859748b5b68ab854`; relay main is `4a061e1521c786d579dec1ccfa32ed0adec83a34`. Target #986 and relay #32 are merged; V0116 installation succeeded in the owner's terminal. Do not repeat these completed transitions.
+The [authorized prospective validation checkpoint](checkpoints/2026-11-28_AUTHORIZED_PROSPECTIVE_VALIDATION.md) controls this continuation. Actual target main is `b7ca27f81d85525a0f473b25859748b5b68ab854`; relay main is `4a061e1521c786d579dec1ccfa32ed0adec83a34`. Target #986, relay #32 and V0116 are complete. The owner-supplied22:18:26.125Z audit verifies the broad pause and runtime/retention pins and reconciles original commissioning46193071338; public POST activation is absent. Do not rerun completed release or migration.
 
-Protected commissioning [run46193071338 / job141128062406](https://github.com/HKcode22/ReplitTranvr/actions/runs/46193071338/job/141128062406) succeeded. The owner checker expected `Verify V0115 V0116 and restricted storage readiness`; GitHub returned `Verify V0***5 V0***6 and restricted storage readiness`. I154/T151 accepts only the recorded commissioning alias and exact step identity while preserving actor, head, job, artifact, digest and clock checks. A stale readiness receipt is historical evidence only and cannot activate public pins.
+The owner now authorizes one bounded paid Day5 validation while broad Phase6 remains paused through Monday, November30 Pacific. This supersedes only the earlier suspension of that pilot. Tuesday, December1 is the requested resumption review; parent routes are not automatically enabled. The existing original signed study, cutoff, rights, budget, STOP, independent actor and expiry requirements remain.
 
-### One audit-only owner continuation
+### One owner continuation
 
-1. Use the exact reviewed paused-audit bootstrap supplied with the repair. It downloads immutable helpers to private temporary storage and preserves the Replit checkout. The existing private receipt directory is `$HOME/.phase5b-production-evidence-986/0f6d691ade52793c88b37b5217795c5bc7516da8`; do not remove or edit its dispatch intents or ACKs.
-2. The new `scripts/v39_phase5b_paused_production_audit_owner.mjs` audits the exact already-merged releases and uses the existing scientific-pause helper to keep new paid SOURCE, paid POST and future SOURCE-day preparation disabled. Existing retention, PRE/witness and cleanup paths remain operating. Already-admitted work is observed, not cancelled; a snapshot is not a scheduling guarantee.
-3. Reconcile only the original successful commissioning run with `--reconcile-read-only`. This performs no new dispatch, policy activation, migration, database/provider call or production merge. It verifies the original artifact and reports whether current public activation is absent/inactive/partial/active. Unknown ACK, identity drift or inaccessible evidence remains an explicit HOLD with no retry.
-4. Save a separate dated audit receipt. An audit may succeed while `phase6PaidGo` and scientific closure remain false. Any missing scientific observation stays missing; do not mark the six P0 families closed.
+1. Run the exact immutable bootstrap supplied with the reviewed repair, in the existing Replit Shell with its existing project dependencies and credentials. Its mode is `VALIDATE_DEPLOYED_DAY5_WHILE_PHASE6_PAUSED`. Supply the actual private `PAUSED_PRODUCTION_AUDIT.json` from the successful22:18Z run. The helper downloads candidate bytes to private scratch; it preserves the Replit checkout and reuses `$HOME/.phase5b-production-evidence-986/0f6d691ade52793c88b37b5217795c5bc7516da8`.
+2. Verify deployed release and broad pause read-only. Reconcile the original commission journal and use the fixed sibling `commission-fresh-46193071338` for one genuinely fresh nonpaid readiness observation. Only a verified fresh result can write the existing two public conditional activation pins. These pins do not enable the broad paid parents. Original intents/ACKs are preserved; unknown acknowledgements or failed/partial attempts are not retried by choosing another directory.
+3. Audit existing PRE actors, current budget ledger, free account balance/subscriptions and preservation inventory. Recheck live budget/free balance before each new bounded paid SOURCE/POST admission. At the original preparation opening, prepare Day5 once and independently verify all288 prepared rows before the first paid admission.
+4. Wait for and admit only four first-window SOURCE queries per T24/T6/T90 horizon,12 GETs/24units total. Observe the actual runs and independent owner PRE/PacketB readbacks through the original cutoffs; retain dated positive receipts before raw expiry. SOURCE ACKs and terminal jobs alone are not scientific acceptance.
+5. Publish only the original eligible first-window T6 conditional POST groups, at most four. Admit each POST once in its own original window, at most four GETs/eight units, after fresh budget checks. Verify independent protected publication, actual execution artifact and settlement. As each verified execution count advances, immediately attempt the separate exact owner database settlement readback; private routing custody is guaranteed only beyond that group's original watermark plus120seconds, not until the last group finishes. Preserve each dated proof and perform another current readback at the end. Artifact/network delays or expired routing can still prevent a new exact check; record that truthfully. Zero eligible groups, missing actual fields, failed or unknown execution and censored outcomes remain explicit.
+6. Verify broad paid routes and runtime pins read-only again. The final receipt reports `boundedConditionalRecoveryDemonstrated` separately from `scientificFamiliesClosed`, which is not automatically populated. Physical gate-out remains uncertified by this conditional path. Keep all private receipts and append-only audit history; share the final redacted JSON or a HOLD message, not secrets or raw payloads.
 
-The prior `REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS` command is suspended by the owner's latest pause instruction. Do not rerun it during the pause. No timed paid resume is configured. Reassessment can occur after several days, but time alone does not establish recovery. A later paid test must use a still-future original authorized window with fresh commissioning/admission, budget, STOP, cutoff, witness and preservation checks; a missed Day5 window cannot be moved or replayed.
+The owner process must remain running for original future admissions. If the Shell process stops, use the same reviewed command and same journals to reconcile; never delete intents, generate a replacement pilot directory, rerun a failed paid child, or retime an elapsed slot. Existing admitted GitHub jobs and retention continue independently. The command cannot guarantee that an inactive Replit workspace stays awake.
 
-All sections below are historical snapshots. Their older release/pilot commands do not override this pause.
+### Original Day5 times (Pacific Standard Time)
+
+| Step | Original time |
+| --- | --- |
+| Day5 nonpaid preparation opens | Saturday, November28,7:45pm |
+| T24 SOURCE GET / owner prearm | Sunday, November29,7:45am /6:15–7:30am |
+| T6 SOURCE GET / owner prearm | Monday, November30,1:45am /12:15–1:30am |
+| T90 SOURCE GET / owner prearm | Monday, November30,6:15am /4:45–6:00am |
+| Conditional POST watermarks for eligible first-window groups | Monday, November30,10am–before2pm; each GET at its original watermark minus5 to1 minutes |
+| Bounded final POST observation limit | Monday, November30,2:20pm |
+
+These are query windows, not promised flight observations. At most16 physical GETs/32units are within scope. Real eligible rows and repeat success are not guaranteed. Missing physical gate-out cannot be replaced by schedule revision. Tuesday's review must combine the preserved dated exact readbacks with lawful retained derived evidence after raw/link expiry.
+
+All sections below are historical snapshots; their older release/pilot instructions do not override this bounded authorization and broad pause.
 
 ## Historical state — Nov27 after #980
 
