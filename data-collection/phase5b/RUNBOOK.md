@@ -17,6 +17,20 @@ The owner now authorizes one bounded paid Day5 validation while broad Phase6 rem
 
 The owner process must remain running for original future admissions. If the Shell process stops, use the same reviewed command and same journals to reconcile; never delete intents, generate a replacement pilot directory, rerun a failed paid child, or retime an elapsed slot. Existing admitted GitHub jobs and retention continue independently. The command cannot guarantee that an inactive Replit workspace stays awake.
 
+### Nov28 startup repair and unattended owner launch
+
+The owner actually tried the `e1078129` bootstrap. It stopped before commissioning or paid activity at `TARGET_986_READONLY`, with `ACTIVE_METADATA_MALFORMED` and zero variable writes. The raw response was not printed, so its precise rejected predicate remains unknown. I159/T156 repairs a demonstrated valid lifecycle-transition failure shape and exposes bounded structural diagnostics: a complete active-status page can contain a run that has since changed status. Keep that run conservatively in the snapshot, including a completed row, instead of falsely declaring quiescence. Malformed/incomplete pages, duplicate IDs and inconsistent identities still HOLD. The already-deployed read-only probe uses the newly reviewed pause blob `c924749b6d33435e2af849395c19d2b9b9bd2a84`; historical release/installers retain their original blob.
+
+I160/T157 prevents a known nonpaid acknowledgement from becoming a needless unattended stop after the helper's short observation interval. Fresh commissioning, Day5 preparation and actor-only preflight may be observed through exact-ID GETs until the unchanged **Nov29 15:30Z** first T24 prearm cutoff. Only a successful exact run can be reconciled once through the same helper and preserved journals. Actor preflight additionally requires its deterministic actor-only digest/title and original intent; its saved pending receipt binds the run ID. Unknown ACK, failed execution, missing custody or a paid SOURCE substitution remains a HOLD. This is no new dispatch or retry loop.
+
+Use the single reviewed background command supplied with the verified candidate. It checks the immutable bootstrap, existing private pause receipt and original commission directory, then detaches the complete owner process with `nohup` and an exclusive `flock` on the original Day5 scope. Private bootstrap, log, PID and terminal exit-code files remain under the existing original receipt directory's `owner-launches` subdirectory. A second concurrent launch is refused. No repository checkout, credential creation, deployment, migration or automatic restart is part of that launcher.
+
+`PHASE5B_REVIEWED_BOUNDED_VALIDATION_PROCESS_STARTED` proves only that the detached process was started. Its printed `PRIVATE_OWNER_LOG` and `PRIVATE_OWNER_EXIT_CODE` are the local execution record; a terminal zero exit still requires reviewing the final scientific fields and denominators. Detachment survives the launching terminal exiting, but does not establish survival of a suspended/restarted workspace. The host must remain alive through the original **Monday Nov30 14:20 PST** observation bound. Do not use a timer to restart it or enable broad paid parents.
+
+The hourly GitHub monitor runs from Saturday Nov28 afternoon through Tuesday Dec1 morning and reports material execution, retention or evidence changes. It does not have the owner database connection or private local receipts, and cannot replace the prompt independent owner readbacks required before source/routing expiry. The separate Tuesday morning review remains informational. If the owner process has not been launched, the monitor reports that evidence gap; it does not manufacture an execution.
+
+Physical F029 remains separately unresolved: the active native issuer is censored-only and the conditional POST producer requires zero physical labels. Actual schedule-revision settlement cannot be relabeled physical gate-out. All six P0 families remain open until their individual empirical acceptance is supported.
+
 ### Original Day5 times (Pacific Standard Time)
 
 | Step | Original time |

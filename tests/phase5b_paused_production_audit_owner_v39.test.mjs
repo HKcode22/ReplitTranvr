@@ -207,7 +207,7 @@ function fullCli(initiallyEnabled){
   writeFileSync(join(scripts,"v39_phase5b_conditional_post_commission_owner.mjs"),
    "export {conditionalOwnerGh,conditionalOwnerGithubEnv,conditionalOwnerDurableWrite,CONDITIONAL_REVIEW_PATH,CONDITIONAL_MIGRATION_PATH} from "+JSON.stringify(join(root,"scripts/v39_phase5b_conditional_post_commission_owner.mjs"))+";\n"+
    "export async function reconcileConditionalPostCommissionEvidence(head,directory,expectedRunId,{gh}) { if(head!=="+JSON.stringify(PAUSED_AUDIT_MAIN)+"||expectedRunId!==46193071338)throw Error('HOLD_P5B_CONDITIONAL_POST_OWNER_SCOPE'); await gh(['api','--method','GET','user']); return "+JSON.stringify(historical())+"; }\n",{mode:0o600});
-  const pause=join(d,"pause.sh");writeFileSync(pause,readFileSync(join(root,"scripts/v39_phase5b_scientific_pause_owner.sh")),{mode:0o600});
+  const pause=join(d,"pause.sh");writeFileSync(pause,readFileSync(join(root,"tests/fixtures/phase5b_scientific_pause_c47c4d68.sh")),{mode:0o600});
   const targetVars={P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:PAUSED_AUDIT_MAIN,P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:PAUSED_AUDIT_MAIN,P7_EXPIRY_APPROVED_MAIN_SHA:PAUSED_AUDIT_MAIN,
    P6_FULL_RETENTION_BACKSTOP_ENABLED:"true",P5_PRIMARY_FIDS_BACKSTOP_ENABLED:"true",P5_PRIMARY_FIDS_EXPIRY_ENABLED:"true",P7_EXPIRY_ENABLED:"true",
    P5_PRIMARY_FIDS_EXPIRY_APPROVAL:"APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER",P6_PRIVATE_EPOCH_EXPIRY_MODE:"APPLY_DUE_ONLY",

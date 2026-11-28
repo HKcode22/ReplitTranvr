@@ -124,7 +124,7 @@ paused(){
  for key in "${keys[@]}";do required "$TMP/target" "$key" false;override "$TMP/target-env" "$key" false;done
 }
 active_snapshot(){
- local dest="$1" state attempt bad
+ local dest="$1" state attempt bad reason transitions
  # GitHub status pages are non-atomic: a moving run can invalidate a page.
  # Retry only a fresh complete read-only snapshot, never a mutation, and
  # never turn an invalid/incomplete page into evidence of quiescence.
@@ -132,30 +132,54 @@ active_snapshot(){
   bad=""
   : > "$TMP/active-lines"
   for state in queued in_progress waiting requested pending;do
-  gh api "repos/$R/actions/runs?branch=main&status=$state&per_page=100" > "$TMP/runs" 2>/dev/null || hold ACTIVE_METADATA_UNVERIFIED
-  if ! jq -ce --arg status "$state" '
-    if (.total_count|type)=="number" and .total_count>=0 and .total_count<=100 and
-      .total_count==(.total_count|floor) and (.workflow_runs|type)=="array" and
-      (.workflow_runs|length)==.total_count and
-      all(.workflow_runs[];(.id|type)=="number" and .id>0 and .id==(.id|floor) and
-        .status==$status and .head_branch=="main" and (.path|type)=="string" and
-        (.created_at|type)=="string") then
-      [.workflow_runs[] | .path as $p |
-      select([".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",
+  if ! gh api "repos/$R/actions/runs?branch=main&status=$state&per_page=100" > "$TMP/runs" 2>/dev/null;then
+   printf 'ACTIVE_SNAPSHOT_FAILURE status=%s reason=API_READ_FAILED\n' "$state" >&2
+   hold ACTIVE_METADATA_UNVERIFIED
+  fi
+  # I159/T156: a run can advance after selection by an active-status index.
+  # Validate completeness and identity independently from that moving status.
+  # Emit only fixed structural reason tokens, never raw API data or stderr.
+  if ! reason="$(jq -sre '
+    if length!=1 then "JSON_DOCUMENT_COUNT" else .[0] |
+    if type!="object" then "RESPONSE_OBJECT"
+    elif (.total_count|type)!="number" then "COUNT_TYPE"
+    elif .total_count<0 or .total_count>100 or .total_count!=(.total_count|floor) then "COUNT_BOUND"
+    elif (.workflow_runs|type)!="array" then "RUNS_ARRAY"
+    elif (.workflow_runs|length)!=.total_count then "INCOMPLETE_PAGE"
+    elif any(.workflow_runs[];type!="object") then "RUN_OBJECT"
+    elif any(.workflow_runs[];(.id|type)!="number") then "RUN_ID"
+    elif any(.workflow_runs[];.id<=0 or .id>9007199254740991 or .id!=(.id|floor)) then "RUN_ID"
+    elif ([.workflow_runs[].id]|unique|length)!=.total_count then "DUPLICATE_RUN_ID"
+    elif any(.workflow_runs[];(.status|type)!="string") then "RUN_STATUS"
+    elif any(.workflow_runs[];.status as $s | ["queued","in_progress","waiting","requested","pending","completed"]|index($s)==null) then "RUN_STATUS"
+    elif any(.workflow_runs[];.head_branch!="main") then "RUN_BRANCH"
+    elif any(.workflow_runs[];(.path|type)!="string" or .path=="") then "RUN_PATH"
+    elif any(.workflow_runs[];(.created_at|type)!="string" or .created_at=="") then "RUN_CREATED_AT"
+    else "VALID" end end' "$TMP/runs" 2>/dev/null)";then reason=INVALID_JSON;fi
+  if [[ "$reason" != VALID ]];then bad="$state";break;fi
+  transitions="$(jq -r --arg status "$state" '[.workflow_runs[]|select(.status!=$status)]|length' "$TMP/runs")"
+  if [[ "$transitions" != 0 ]];then
+   printf 'ACTIVE_SNAPSHOT_TRANSITION status=%s count=%s relevant_rows_retained_conservatively=true\n' "$state" "$transitions" >&2
+  fi
+  jq -c --arg status "$state" '[.workflow_runs[]|{id,path,status,createdAtUtc:.created_at,listedByStatus:$status}]' "$TMP/runs" >> "$TMP/active-lines"
+  done
+  if [[ -z "$bad" ]];then
+   # The same run may appear in consecutive status pages while moving. Its
+   # identity must agree. Retain matching rows even if their current status
+   # is completed; an active-filter observation cannot certify quiescence.
+   if jq -se '
+    add | group_by(.id) |
+    if all(.[];([.[]|{path,createdAtUtc}]|unique|length)==1) then map(last) |
+      map(select((.path|split("@")[0]) as $p |
+       [".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",
         ".github/workflows/phase6-rolling-controller-bounded-session.yml",
         ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",
         ".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",
-        ".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml"]|index($p)!=null) |
-      {id,path,status,createdAtUtc:.created_at}]
-    else error("active metadata") end' "$TMP/runs" >> "$TMP/active-lines" 2>/dev/null;then
-   bad="$state";break
+        ".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml"]|index($p)!=null))
+    else error("run identity drift") end' "$TMP/active-lines" > "$dest" 2>/dev/null;then return 0;fi
+   bad=all;reason=RUN_IDENTITY_DRIFT
   fi
-  done
-  if [[ -z "$bad" ]];then
-   jq -s 'add|unique_by(.id)' "$TMP/active-lines" > "$dest" || hold ACTIVE_METADATA_MALFORMED
-   return 0
-  fi
-  printf 'ACTIVE_SNAPSHOT_RECHECK status=%s attempt=%s (no writes; full fresh scan required)\n' "$bad" "$attempt" >&2
+  printf 'ACTIVE_SNAPSHOT_RECHECK status=%s attempt=%s reason=%s (read-only snapshot retry)\n' "$bad" "$attempt" "$reason" >&2
  done
  hold ACTIVE_METADATA_MALFORMED
 }

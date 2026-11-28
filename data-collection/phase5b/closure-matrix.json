@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-28T22:32:19Z",
-  "exactCandidate": "PR987 continuation from c7cdf1fa3561d9307a9b50754d4ceb6e46768d4b; I156-I158/T153-T155 locally verified, exact published-head CI and production validation pending; deployed main remains b7ca27f81d85525a0f473b25859748b5b68ab854",
+  "asOfUtc": "2026-11-28T22:52:35Z",
+  "exactCandidate": "PR987 owner-startup continuation from e1078129f1ab11dfa2764c74cbb4f4a99c606ed8, whose exact13/13 first-attempt CI passed; I159/T156 and I160/T157 are a new candidate requiring exact-head CI and owner acceptance. Deployed target/relay mains remain b7ca27f81d85525a0f473b25859748b5b68ab854 / 4a061e1521c786d579dec1ccfa32ed0adec83a34.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -107,9 +107,10 @@
         "I007",
         "I060",
         "I062",
-        "I100"
+        "I100",
+        "I160"
       ],
-      "next": "Verify actual bounded rolling execution and history under load",
+      "next": "Verify known acknowledged nonpaid fresh commissioning, Day5 preparation and exact actor-only PRE diagnostics through same-ID read-only observation, original private custody and original cutoff; no paid SOURCE pending continuation, duplicate dispatch or broad unattended reliability claim.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -191,7 +192,7 @@
         "I010",
         "I151"
       ],
-      "next": "Correct budget authorization pin from stage artifact31677d1a… to commissioned manifesta596feb9…; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
+      "next": "Correct budget authorization pin from stage artifact31677d1a\u2026 to commissioned manifesta596feb9\u2026; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -536,9 +537,11 @@
         "I155",
         "I156",
         "I157",
-        "I158"
+        "I158",
+        "I159",
+        "I160"
       ],
-      "next": "Actual owner22:18:26.125Z verified the pause and historical run/artifact with public activation ABSENT. Keep newly authorized fresh readiness, actual execution and independent scientific readbacks separate from that dated proof.",
+      "next": "Resolve the owner precheck metadata HOLD with fixed safe diagnostics and conservative valid-lifecycle handling; verify same-run nonpaid completion separately from ACK. Original rejected response remains unknown; preserve malformed/incomplete fail-closed behavior.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -649,9 +652,10 @@
         "I152",
         "I154",
         "I156",
-        "I158"
+        "I158",
+        "I160"
       ],
-      "next": "V0115/V0116 and historical protected readiness are verified; owner current activation ABSENT. Under newest bounded Day5 authorization, obtain fresh protected readiness and actual original conditional POST plus independent durable settlement readback. No reinstall, unknown-ACK replay or physical-label inference.",
+      "next": "Require fresh protected commissioning, actual eligible original POST and independent durable settlement. Known pending nonpaid commissioning may be observed only under its same journal/run identity; no replay or physical-target claim.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -982,7 +986,7 @@
       "T154",
       "T155"
     ],
-    "continuationExactHeadCiVerified": false,
+    "continuationExactHeadCiVerified": true,
     "continuationLocalVerification": {
       "combinedOwnerRegisterProgressTestsPassed": 366,
       "combinedFailed": 0,
@@ -997,23 +1001,207 @@
       "separateProducerByteParityTestsPassed": 50,
       "separateProducerByteParitySkipped": 0,
       "realPg16FixtureTestsSkippedLocally": 11,
-      "realPg16ExactHeadExecutionRequired": true,
+      "realPg16ExactHeadExecutionRequired": false,
       "immutableHistoricalBlobsVerified": 460,
       "immutableScienceBlobs": 108,
-      "immutableArtifactBlobs": 352
+      "immutableArtifactBlobs": 352,
+      "realPg16LocalSkipResolvedByExactHeadHostedExecution": true
     },
     "independentPostReadbackMode": "READBACK_ORIGINAL_SETTLEMENTS",
     "progressivePostReadbackRequired": true,
     "privatePostCustodyGuaranteedSecondsAfterOriginalWatermark": 120,
-    "finalDerivedCohortCensusDoesNotRestoreExpiredExactAttribution": true
+    "finalDerivedCohortCensusDoesNotRestoreExpiredExactAttribution": true,
+    "continuationVerifiedHead": "e1078129f1ab11dfa2764c74cbb4f4a99c606ed8",
+    "continuationFirstAttemptWorkflowCount": 13,
+    "continuationFirstAttemptWorkflowSuccesses": 13,
+    "continuationLastWorkflowCompletedAtUtc": "2026-11-28T22:40:37Z",
+    "continuationRealPg16": {
+      "v0091RunId": 46197348406,
+      "v0091JobId": 141141448741,
+      "v0091Passed": 11,
+      "v0091Skipped": 0,
+      "v0091OriginalOperationAndExpiryMarkersPresent": true,
+      "v0116RunId": 46197348435,
+      "v0116JobId": 141141448992,
+      "v0116Passed": 12,
+      "v0116Skipped": 0,
+      "v0116AllTestsExecutedMarkerPresent": true,
+      "scientificProductionAcceptance": false
+    },
+    "startupRepairImplementationIds": [
+      "I159",
+      "I160"
+    ],
+    "startupRepairScenarioIds": [
+      "T156",
+      "T157"
+    ],
+    "startupRepairExactHeadCiVerified": false,
+    "startupRepairProductionAcceptanceVerified": false,
+    "startupRepairLocalVerification": {
+      "acknowledgedNonpaidOrchestrationTestsPassed": 163,
+      "acknowledgedNonpaidOrchestrationTestsFailed": 0,
+      "acknowledgedNonpaidOrchestrationTestsSkipped": 0,
+      "pauseMetadataTestsPassed": 21,
+      "pauseMetadataTestsFailed": 0,
+      "pauseMetadataTestsSkipped": 0,
+      "registerProgressTestsPassed": 10,
+      "registerProgressTestsFailed": 0,
+      "registerProgressTestsSkipped": 0,
+      "compositeTestsPassed": 254,
+      "compositeTestsFailed": 0,
+      "compositeTestsSkipped": 0,
+      "compositeIncludesOrchestrationTests": true,
+      "compositeIncludesActualBootstrapTestsPassed": 11,
+      "pauseAndRegisterProgressTestsAreSeparateFromComposite": true,
+      "detachedLaunchNoNetworkFixtureVerified": true,
+      "detachedLaunchFixtureProvesProductionExecution": false
+    },
+    "ownerValidationStartupHold": {
+      "helperHead": "e1078129f1ab11dfa2764c74cbb4f4a99c606ed8",
+      "stage": "scientific_pause/READ_ONLY_PRECHECK",
+      "reason": "ACTIVE_METADATA_MALFORMED",
+      "variableWritesAttempted": 0,
+      "variableWritesConfirmed": 0,
+      "underlyingRejectedResponseAvailable": false,
+      "originalRootCauseEstablished": false,
+      "freshCommissioningReached": false,
+      "dayPreparationReached": false,
+      "paidPilotReached": false,
+      "reportedBy": "OWNER_OUTPUT",
+      "exactOwnerOutputTimestampSupplied": false
+    },
+    "liveAllStatusMainDelta": {
+      "recordedAtUtc": "2026-11-28T22:52:35Z",
+      "queryCreatedAtOrAfterUtc": "2026-11-28T22:18:00Z",
+      "branch": "main",
+      "statusFilter": null,
+      "total": 28,
+      "returnedRows": 28,
+      "success": 24,
+      "skipped": 4,
+      "failure": 0,
+      "active": 0,
+      "allExactProductionMain": true,
+      "latestCreatedAtUtc": "2026-11-28T22:51:33Z",
+      "latestUpdatedAtUtc": "2026-11-28T22:52:03Z",
+      "skippedWorkflowPath": ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",
+      "skippedRunIds": [
+        46198487698,
+        46197672305,
+        46196827162,
+        46195988461
+      ],
+      "newConditionalCommissionRuns": 0,
+      "newPaidSourceChildRuns": 0,
+      "newPaidPostChildRuns": 0,
+      "newPostRecoveryRuns": 0,
+      "notNewScientificCensus": true
+    },
+    "latestReadOnlyRetentionEvidence": {
+      "fullRetentionRunId": 46198561301,
+      "primaryJobId": 141145272840,
+      "primaryObservedAtUtc": "2026-11-28T22:49:56.451Z",
+      "liveOriginals": 32,
+      "eligibleOriginals": 0,
+      "hardDueOriginals": 0,
+      "unboundLiveOriginals": 0,
+      "markedExpiredPayloadPresent": 0,
+      "deletionStopUnresolved": false,
+      "privateDuePackets": 0,
+      "privateDueIndexes": 0,
+      "privateExpiredHeads": 0,
+      "privateDueOperationalMetadataPackets": 0,
+      "phase7JobId": 141145272682,
+      "phase7ObservedAtUtc": "2026-11-28T22:49:51.916Z",
+      "phase7LiveLinks": 0,
+      "phase7DueLinks": 0,
+      "phase7DueBundles": 0,
+      "phase7DueFragments": 0,
+      "sentinelRunId": 46198735478,
+      "sentinelJobId": 141145806772,
+      "sentinelDbTimeUtc": "2026-11-28T22:51:59.469Z",
+      "sentinelTotalReferences": 838,
+      "sentinelVerifiedReferences": 838,
+      "sentinelUnverifiedReferences": 0,
+      "sentinelOverdueReferences": 0,
+      "sentinelUnexpectedClassOrTtl": 0,
+      "primaryObjectPresenceChecked": false,
+      "backupOrPitrRetentionVerified": false,
+      "noLossGuarantee": false
+    },
+    "hourlyReadOnlyMonitor": {
+      "scheduled": true,
+      "startsPacific": "2026-11-28T16:00:00-08:00",
+      "lastScheduledPacific": "2026-12-01T07:00:00-08:00",
+      "cadence": "HOURLY",
+      "scope": "OBSERVE_GITHUB_RUNS_STEPS_SAFE_RECEIPTS_RETENTION_ONLY",
+      "workflowDispatchesAuthorized": false,
+      "runtimeMutationAuthorized": false,
+      "ownerProcessStartAuthorized": false,
+      "privateOwnerLineageIndependentlyAccessible": false,
+      "subTwoMinuteSettlementSupervision": false,
+      "separateTuesdayReviewPreserved": true
+    },
+    "activeMetadataLaterReadback": {
+      "recordedAtUtc": "2026-11-28T22:52:35Z",
+      "filters": [
+        "queued",
+        "in_progress",
+        "waiting",
+        "requested",
+        "pending"
+      ],
+      "eachReturnedValidEmptyCollection": true,
+      "originalOwnerResponseReconstructed": false,
+      "transactionDrainCertified": false
+    },
+    "startupRepairPauseHelperBlob": "c924749b6d33435e2af849395c19d2b9b9bd2a84",
+    "startupRepairKnownNonpaidOperations": [
+      "CONDITIONAL_POST_FRESH_COMMISSION",
+      "DAY5_NONPAID_PREPARATION",
+      "PRE_ACTORS"
+    ],
+    "startupRepairPreActorPendingBoundary": {
+      "pendingStatus": "PRE_ACTOR_DIAGNOSTIC_PENDING_NO_REPLAY",
+      "queryDigestFormula": "sha256('phase5b-day5-actor-only-' + main)",
+      "runTitle": "P5 SOURCE <actor digest>",
+      "runDayIndex": 5,
+      "providerCalls": 0,
+      "databaseWrites": 0,
+      "variableWrites": 0,
+      "secretChanges": 0,
+      "actualSourcePrePostEvidence": false,
+      "phase6PaidGo": false,
+      "custody": "Original private actor intent with ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER plus saved PRE_ACTORS.json binding the same known run ID; no standalone ACK file.",
+      "sameHelperReconciliationMaximum": 1,
+      "originalCutoffUtc": "2026-11-29T15:30:00Z",
+      "datedStaleSuccessPreserved": true,
+      "paidSourcePendingContinuationAllowed": false
+    }
   },
   "registerCounts": {
     "failures": 59,
-    "implementations": 158,
-    "regressionScenarios": 155,
+    "implementations": 160,
+    "regressionScenarios": 157,
     "incompleteComponents": 10
   },
   "currentIteration": {
+    "newFailureFamilies": 0,
+    "newImplementations": [
+      "I159",
+      "I160"
+    ],
+    "newRegressionScenarios": [
+      "T156",
+      "T157"
+    ],
+    "newComponents": 0,
+    "newFailureClosures": 0,
+    "newScientificClosures": 0,
+    "newCompletedComponents": 0
+  },
+  "previousIteration": {
     "newFailureFamilies": 0,
     "newImplementations": [
       "I156",
@@ -1030,19 +1218,21 @@
     "newScientificClosures": 0,
     "newCompletedComponents": 0
   },
-  "previousIteration": {
-    "newFailureFamilies": 0,
-    "newImplementations": [
-      "I154",
-      "I155"
-    ],
-    "newRegressionScenarios": [
-      "T151",
-      "T152"
-    ],
-    "newComponents": 0,
-    "newFailureClosures": 0,
-    "newScientificClosures": 0,
-    "newCompletedComponents": 0
-  }
+  "earlierIterations": [
+    {
+      "newFailureFamilies": 0,
+      "newImplementations": [
+        "I154",
+        "I155"
+      ],
+      "newRegressionScenarios": [
+        "T151",
+        "T152"
+      ],
+      "newComponents": 0,
+      "newFailureClosures": 0,
+      "newScientificClosures": 0,
+      "newCompletedComponents": 0
+    }
+  ]
 }

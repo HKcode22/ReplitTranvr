@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,unlinkSync,symlinkSync} from "node:fs";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 import {scopedOwnerEnvironment} from "../scripts/v39_phase5b_owner_scoped_exec_v39.mjs";
+import {preActorDiagnosticDigest} from "../scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs";
 const head="a".repeat(40),main="b".repeat(40),repo={full_name:COMPLETION_REPO},relayRepo={full_name:"HKcode22/TravnrClockRelay"};
 const target=(merged=false)=>({number:986,head:{sha:head,repo},base:{ref:"main",repo},state:merged?"closed":"open",merged,merge_commit_sha:merged?main:null});
 const relay=(merged=false)=>({number:32,head:{sha:COMPLETION_RELAY_HEAD,repo:relayRepo},base:{ref:"main",repo:relayRepo},state:merged?"closed":"open",merged});
@@ -32,7 +36,7 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
  const ports={
   api:async path=>{
    calls.push({api:path});
-   if(alterApi){const value=alterApi(path);if(value!==undefined)return value;}
+   if(alterApi){const value=alterApi(path,{get at(){return at;}});if(value!==undefined)return value;}
    if(path==="user")return {login:"HKcode22"};
    if(path.endsWith("ReplitTranvr/git/ref/heads/main"))return {object:{sha:merged?liveMain:COMPLETION_BASE}};
    if(path.endsWith("/pulls/986"))return deployedValidation?{...target(true),head:{sha:COMPLETION_DEPLOYED_HEAD,repo},merge_commit_sha:liveMain}:target(merged);
@@ -310,6 +314,171 @@ test("new readiness failure preserves old commission and blocks every paid admis
  await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/FRESH_COMMISSION_FAILED_NO_AUTOMATIC_RETRY/);
  assert.deepEqual(f.calls.filter(x=>x.name).map(x=>x.name),["TARGET_986_READONLY","CONDITIONAL_POST_FRESH_COMMISSION"]);
 });
+
+const nonpaidCases=[
+ {name:"CONDITIONAL_POST_FRESH_COMMISSION",status:"WORKFLOW_PENDING_NO_REPLAY",schema:"v39.phase5b.conditional-post-commission-owner.v1",workflow:"phase5b-conditional-post-commission.yml"},
+ {name:"DAY5_NONPAID_PREPARATION",status:"PREPARATION_PENDING_NO_REPLAY",schema:"v39.phase5b.day5-nonpaid-prepare-owner.v1",workflow:"phase6-nonpaid-source-day-prepare-publish.yml"},
+ {name:"PRE_ACTORS",status:"PRE_ACTOR_DIAGNOSTIC_PENDING_NO_REPLAY",schema:"v39.phase5b.pre-actor-diagnostic-readback.v1",workflow:"phase5-one-signed-day-source-child-dispatch.yml",actorOnly:true}
+];
+const actorPendingScope=()=>({queryDigest:preActorDiagnosticDigest(COMPLETION_DEPLOYED_MAIN),runDayIndex:5,providerCalls:0,databaseWrites:0,variableWrites:0,secretChanges:0,actualSourcePrePostEvidence:false,phase6PaidGo:false});
+function pendingNonpaidFixture(operation,{startAt=initial,pendingChange,runChange,resumedChange,neverCompletes=false,deployedValidation=true}={}){
+ const id=9001;let helperCalls=0,observations=0,prepared=false;
+ const f=fixture({deployedValidation,startAt,alterApi:(path,state)=>{
+  if(path!=="repos/"+COMPLETION_REPO+"/actions/runs/"+id)return undefined;
+  observations++;const done=!neverCompletes&&observations>=3;
+  const run={...sourceRun(id,state.at,done?"completed":"in_progress"),head_sha:COMPLETION_DEPLOYED_MAIN,path:".github/workflows/"+operation.workflow,created_at:iso(startAt)};
+  if(operation.actorOnly)run.display_title="P5 SOURCE "+preActorDiagnosticDigest(COMPLETION_DEPLOYED_MAIN);
+  if(runChange)runChange(run,observations);return run;
+ },alter:(call,out,state)=>{
+  if(operation.name==="DAY5_NONPAID_PREPARATION"&&call.name==="PILOT_INSPECT_T24h"&&!prepared){
+   out.json.readiness={...out.json.readiness,status:"WAIT_ORIGINAL_DAY_PREPARATION",preparedCount:0};
+  }
+  if(call.name===operation.name){
+   helperCalls++;
+   if(helperCalls===1){
+    state.at+=operation.actorOnly?600000:720000;
+    out.code=2;out.json={schema:operation.schema,status:operation.status,reviewedMainSha:COMPLETION_DEPLOYED_MAIN,runId:id,workflowDispatches:1};
+    if(operation.actorOnly)Object.assign(out.json,actorPendingScope());
+    if(pendingChange)pendingChange(out.json);
+   }else{
+    prepared=true;out.json.runId=id;
+    if(resumedChange)resumedChange(out);
+   }
+  }
+  if(operation.name==="DAY5_NONPAID_PREPARATION"&&call.name==="DAY5_PREPARATION_DB_READBACK")out.json.readiness={drawCount:4,preparedCount:288};
+ }});
+ return {...f,id,get helperCalls(){return helperCalls;},get observations(){return observations;}};
+}
+for(const operation of nonpaidCases)test(operation.name+" continues known pending ACK with read-only GETs and one original-journal verification",async()=>{
+ const f=pendingNonpaidFixture(operation),out=await f.run(COMPLETION_VALIDATION_MODE),calls=f.calls.filter(x=>x.name===operation.name);
+ assert.equal(calls.length,2);assert.equal(calls[0].expectedKnownRunId,undefined);assert.equal(calls[1].expectedKnownRunId,f.id);
+ assert.equal(calls[1].file,calls[0].file);assert.equal(calls[1].scope,"GH_ONLY");assert.deepEqual(calls[1].args,calls[0].args);
+ const start=f.calls.indexOf(calls[0]),end=f.calls.indexOf(calls[1]),between=f.calls.slice(start+1,end);
+ assert.equal(between.length,3);assert(between.every(x=>x.api==="repos/"+COMPLETION_REPO+"/actions/runs/"+f.id));
+ const proofs=f.saved.filter(x=>x.name===operation.name+"_KNOWN_RUN_OBSERVATION");
+ assert.equal(proofs.length,3);assert(proofs.every(x=>x.value.readOnly&&x.value.workflowDispatches===0&&x.value.runId===f.id));
+ assert.equal(proofs.at(-1).value.status,"completed");assert.equal(out.phase6PaidGo,false);assert.deepEqual(out.scientificFamiliesClosed,[]);
+});
+for(const operation of nonpaidCases)for(const [label,change] of [
+ ["zero run ID",x=>{x.runId=0;}],["missing run ID",x=>{delete x.runId;}],["wrong main",x=>{x.reviewedMainSha=head;}],
+ ["wrong receipt schema",x=>{x.schema="foreign";}],["multiple dispatches",x=>{x.workflowDispatches=2;}]
+])test(operation.name+" rejects "+label+" without polling or helper re-entry",async()=>{
+ const f=pendingNonpaidFixture(operation,{pendingChange:change});await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/KNOWN_NONPAID_ACK_REQUIRED/);
+ assert.equal(f.helperCalls,1);assert.equal(f.observations,0);assert(!f.calls.some(x=>x.name?.startsWith("PILOT_SUBMISSION_")));
+});
+for(const operation of nonpaidCases)for(const status of ["WORKFLOW_ACK_UNKNOWN_NO_REPLAY","WORKFLOW_FAILED_NO_REPLAY","OTHER_PROTECTED_WORKFLOW_ACTIVE_NO_DISPATCH"])
+ test(operation.name+" never converts "+status+" into polling or retry",async()=>{
+  const f=pendingNonpaidFixture(operation,{pendingChange:x=>{x.status=status;}});
+  await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/FAILED_NO_AUTOMATIC_RETRY/);
+  assert.equal(f.helperCalls,1);assert.equal(f.observations,0);
+ });
+for(const [label,change] of [
+ ["another run",r=>{r.id++;}],["another main",r=>{r.head_sha=head;}],["another branch",r=>{r.head_branch="other";}],
+ ["another workflow",r=>{r.path=".github/workflows/phase5-one-signed-day-source-child-dispatch.yml";}],
+ ["another event",r=>{r.event="schedule";}],["another actor",r=>{r.actor={login:"foreign"};}],
+ ["another triggering actor",r=>{r.triggering_actor={login:"foreign"};}],["rerun",r=>{r.run_attempt=2;}],
+ ["unrecognized state",r=>{r.status="unknown";}],["future creation clock",r=>{r.created_at="2026-12-01T00:00:00Z";}],
+ ["changed creation clock",(r,n)=>{if(n>1)r.created_at=iso(initial+1000);}]
+])test("known nonpaid observation rejects "+label+" before helper reconciliation",async()=>{
+ const f=pendingNonpaidFixture(nonpaidCases[0],{runChange:change});await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/KNOWN_NONPAID_RUN_IDENTITY/);
+ assert.equal(f.helperCalls,1);assert(!f.calls.some(x=>x.name==="PRE_ACTORS"));
+});
+for(const operation of nonpaidCases)for(const conclusion of ["failure","cancelled","timed_out"])
+ test(operation.name+" terminal "+conclusion+" is never replayed",async()=>{
+  const f=pendingNonpaidFixture(operation,{runChange:r=>{r.status="completed";r.conclusion=conclusion;}});
+  await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/KNOWN_NONPAID_EXECUTION_FAILED_NO_REPLAY/);
+  assert.equal(f.helperCalls,1);assert.equal(f.observations,1);
+ });
+for(const operation of nonpaidCases)test(operation.name+" still-pending execution stops at original Nov29 15:30Z without re-entry",async()=>{
+ const f=pendingNonpaidFixture(operation,{startAt:Date.parse("2026-11-29T15:28:00.000Z")-(operation.actorOnly?600000:720000),neverCompletes:true});
+ await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/KNOWN_NONPAID_ORIGINAL_PREARM_EXPIRED_NO_REPLAY/);
+ assert.equal(f.helperCalls,1);assert.equal(f.observations,2);
+ assert(f.saved.filter(x=>x.name===operation.name+"_KNOWN_RUN_OBSERVATION").every(x=>Date.parse(x.value.observedAtUtc)<Date.parse("2026-11-29T15:30:00.000Z")));
+ assert(!f.calls.some(x=>x.name?.startsWith("PILOT_SUBMISSION_")));
+});
+for(const operation of nonpaidCases)test(operation.name+" refuses changed reconciled run identity and never re-enters twice",async()=>{
+ const f=pendingNonpaidFixture(operation,{resumedChange:out=>{out.json.runId=9002;}});
+ await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/KNOWN_NONPAID_RECONCILIATION_RUN_CHANGED_NO_REPLAY/);
+ assert.equal(f.helperCalls,2);
+});
+test("legacy repair mode retains its original pending-HOLD behavior",async()=>{
+ const f=pendingNonpaidFixture(nonpaidCases[1],{deployedValidation:false});
+ await assert.rejects(()=>f.run("REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS"),/STEP_DAY5_NONPAID_PREPARATION_FAILED_NO_AUTOMATIC_RETRY/);
+ assert.equal(f.helperCalls,1);assert.equal(f.observations,0);
+});
+
+function journalFixture(operation,run){
+ const directory=mkdtempSync(join(tmpdir(),"p5b-known-ack-")),commission=operation.name==="CONDITIONAL_POST_FRESH_COMMISSION",actor=operation.actorOnly;
+ const child=join(directory,actor?"actors":commission?"commission-fresh-46193071338":"day5-prepare");mkdirSync(child,{mode:0o700});
+ const key=commission?"conditional-post-commission":"phase5b-day5-nonpaid-prepare",
+  intentPath=actor?join(child,"phase5b-pre-actor-intent-"+COMPLETION_DEPLOYED_MAIN+"-"+preActorDiagnosticDigest(COMPLETION_DEPLOYED_MAIN)+".json"):join(child,key+"-intent.json"),
+  ackPath=actor?join(directory,"PRE_ACTORS.json"):join(child,key+"-ack.json");
+ const intent=actor?{schema:"v39.phase5b.pre-actor-dispatch-intent.v1",reviewedMainSha:COMPLETION_DEPLOYED_MAIN,queryDigest:preActorDiagnosticDigest(COMPLETION_DEPLOYED_MAIN),runDayIndex:5,confirm:"ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER",createdAtUtc:iso(initial),dispatchAttempted:true,automaticRetry:false}:
+  commission?{schema:"v39.phase5b.conditional-owner-intent.v1",headSha:COMPLETION_DEPLOYED_MAIN,scopeSha256:"c".repeat(64),createdAtUtc:iso(initial),dispatchAttempted:true,automaticRetry:false}:
+  {schema:"v39.phase5b.day5-nonpaid-prepare-intent.v1",reviewedMainSha:COMPLETION_DEPLOYED_MAIN,runDayIndex:5,confirm:"ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH",createdAtUtc:iso(initial),dispatchAttempted:true,automaticRetry:false};
+ const ack=actor?{schema:operation.schema,status:operation.status,reviewedMainSha:COMPLETION_DEPLOYED_MAIN,runId:9001,workflowDispatches:1,...actorPendingScope()}:
+  commission?{schema:"v39.phase5b.conditional-owner-ack.v1",headSha:COMPLETION_DEPLOYED_MAIN,scopeSha256:intent.scopeSha256,runId:9001}:
+  {schema:"v39.phase5b.day5-nonpaid-prepare-ack.v1",reviewedMainSha:COMPLETION_DEPLOYED_MAIN,runId:9001,intentCreatedAtUtc:intent.createdAtUtc};
+ const write=()=>{writeFileSync(intentPath,JSON.stringify(intent),{mode:0o600});writeFileSync(ackPath,JSON.stringify(ack),{mode:0o600});};
+ write();try{return run({directory,child,intentPath,ackPath,intent,ack,write,verify:()=>verifyCompletionKnownNonpaidJournal(operation.name,directory,COMPLETION_DEPLOYED_MAIN,9001)});}finally{rmSync(directory,{recursive:true,force:true});}
+}
+for(const operation of nonpaidCases)test(operation.name+" preserved exact intent and ACK are verified read-only",()=>journalFixture(operation,x=>{
+ const before=[readFileSync(x.intentPath,"utf8"),readFileSync(x.ackPath,"utf8")];assert.deepEqual(x.verify(),{runId:9001,readOnly:true,workflowDispatches:0});
+ assert.deepEqual([readFileSync(x.intentPath,"utf8"),readFileSync(x.ackPath,"utf8")],before);
+}));
+for(const operation of nonpaidCases)for(const [label,alter] of [
+ ["missing intent",x=>unlinkSync(x.intentPath)],["missing ACK",x=>unlinkSync(x.ackPath)],
+ ["deleted journal pair",x=>{unlinkSync(x.intentPath);unlinkSync(x.ackPath);}],["changed run ID",x=>{x.ack.runId=9002;x.write();}],
+ ["wrong head",x=>{x.ack["headSha" in x.ack?"headSha":"reviewedMainSha"]=head;x.write();}],
+ ["changed scope relation",x=>{if("scopeSha256" in x.ack)x.ack.scopeSha256="d".repeat(64);else if("queryDigest" in x.ack)x.ack.queryDigest="d".repeat(64);else x.ack.intentCreatedAtUtc=iso(initial+1000);x.write();}],
+ ["retry enabled",x=>{x.intent.automaticRetry=true;x.write();}],
+ ["symbolic ACK",x=>{unlinkSync(x.ackPath);symlinkSync(x.intentPath,x.ackPath);}]
+])test(operation.name+" local re-entry refuses "+label+" without recreating dispatch custody",()=>journalFixture(operation,x=>{
+ alter(x);assert.throws(x.verify,/HOLD_P5B_COMPLETION_KNOWN_NONPAID_/);
+}));
+
+for(const [label,change] of [
+ ["a paid query digest",x=>{x.queryDigest="d".repeat(64);}],["another study day",x=>{x.runDayIndex=6;}],
+ ["provider activity",x=>{x.providerCalls=1;}],["database writes",x=>{x.databaseWrites=1;}],
+ ["source evidence claim",x=>{x.actualSourcePrePostEvidence=true;}],["paid GO",x=>{x.phase6PaidGo=true;}]
+])test("actor pending continuation rejects "+label+" before any run observation",async()=>{
+ const f=pendingNonpaidFixture(nonpaidCases[2],{pendingChange:change});
+ await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/KNOWN_NONPAID_ACTOR_ONLY_SCOPE/);
+ assert.equal(f.helperCalls,1);assert.equal(f.observations,0);
+});
+for(const title of [undefined,"","P5 SOURCE "+"d".repeat(64),"Phase5 one signed per-day SOURCE child (PAID only after independent GO)"])
+ test("actor observation requires exact actor-only title, rejecting "+String(title),async()=>{
+  const f=pendingNonpaidFixture(nonpaidCases[2],{runChange:r=>{r.display_title=title;}});
+  await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/KNOWN_NONPAID_ACTOR_ONLY_RUN_TITLE/);
+  assert.equal(f.helperCalls,1);assert.equal(f.observations,1);
+ });
+for(const status of ["PRE_ACTOR_DIAGNOSTIC_ACK_UNKNOWN_NO_REPLAY","PRE_ACTOR_DIAGNOSTIC_FAILED_NO_REPLAY","PRE_ACTOR_DIAGNOSTIC_HOLD_NO_REPLAY"])
+ test("actor-only "+status+" never enters the pending observer",async()=>{
+  const f=pendingNonpaidFixture(nonpaidCases[2],{pendingChange:x=>{x.status=status;}});
+  await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/STEP_PRE_ACTORS_FAILED_NO_AUTOMATIC_RETRY/);
+  assert.equal(f.helperCalls,1);assert.equal(f.observations,0);
+ });
+test("actor same-ID reconciliation preserves accepted dated stale-success behavior",async()=>{
+ const f=pendingNonpaidFixture(nonpaidCases[2],{resumedChange:out=>{out.code=2;out.json.status="PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY";}});
+ const out=await f.run(COMPLETION_VALIDATION_MODE);assert.equal(f.helperCalls,2);
+ assert.equal(out.actorReadbackStatus,"PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY");assert.equal(out.phase6PaidGo,false);
+});
+test("paid SOURCE pending output cannot enter the actor-only continuation",async()=>{
+ const f=fixture({deployedValidation:true,alter:(call,out)=>{if(call.name==="PILOT_SUBMISSION_T24h"){
+  out.code=2;out.json={schema:nonpaidCases[2].schema,status:nonpaidCases[2].status,reviewedMainSha:COMPLETION_DEPLOYED_MAIN,runId:9001,workflowDispatches:1,...actorPendingScope()};
+ }}});
+ await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/STEP_PILOT_SUBMISSION_T24h_FAILED_NO_AUTOMATIC_RETRY/);
+ assert(!f.calls.some(x=>x.api==="repos/"+COMPLETION_REPO+"/actions/runs/9001"));
+ assert.equal(f.calls.filter(x=>x.name==="PRE_ACTORS").length,1);
+});
+for(const [label,change] of [
+ ["paid confirmation",x=>{x.intent.confirm="ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET";}],
+ ["paid intent digest",x=>{x.intent.queryDigest="d".repeat(64);}],
+ ["saved receipt no longer pending",x=>{x.ack.status="PRE_ACTOR_DIAGNOSTIC_ACK_UNKNOWN_NO_REPLAY";}],
+ ["saved receipt paid evidence",x=>{x.ack.actualSourcePrePostEvidence=true;}]
+])test("actor local custody refuses "+label+" before re-entry",()=>journalFixture(nonpaidCases[2],x=>{
+ change(x);x.write();assert.throws(x.verify,/KNOWN_NONPAID_ACTOR_CUSTODY_NO_REPLAY/);
+}));
 
 test("zero actual POST owner evidence cannot demonstrate conditional scientific recovery despite green jobs",async()=>{
  const f=fixture({deployedValidation:true,fullPositive:true,alter:(call,out)=>{if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK"||call.name.startsWith("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_"))out.json.actualDurableConditionalEvidenceVerified=false;}});

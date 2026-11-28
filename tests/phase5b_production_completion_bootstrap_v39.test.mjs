@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join,resolve,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {spawnSync} from "node:child_process";
-import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_VALIDATION_PAUSE_BLOB,completionSafeChildDiagnostics} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 
 // Run the actual downloaded bootstrap in its own process. Only the external
 // GH boundary and delegated helper results are synthetic. No token, database,
@@ -13,6 +13,20 @@ import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_DEPLOY
 const repo=dirname(dirname(fileURLToPath(import.meta.url))),head="a".repeat(40),main="b".repeat(40);
 const self="scripts/v39_phase5b_production_completion_986_owner.mjs",pauseBlob="c47c4d688d746f3e7c8f3119d3eb9068c3840c30";
 const shellQuote=s=>"'"+s.replaceAll("'","'\\''")+"'";
+test("T156 pause diagnostics expose only fixed structural tokens alongside final holds",()=>{
+ const diagnostic="ACTIVE_SNAPSHOT_RECHECK status=queued attempt=3 reason=INCOMPLETE_PAGE (read-only snapshot retry)",
+  transition="ACTIVE_SNAPSHOT_TRANSITION status=waiting count=1 relevant_rows_retained_conservatively=true";
+ const out=completionSafeChildDiagnostics([
+  "SYNTHETIC_PRIVATE_ERROR_SENTINEL",diagnostic,transition,
+  "ACTIVE_SNAPSHOT_RECHECK status=queued attempt=3 reason=SYNTHETIC_PRIVATE_ERROR_SENTINEL (read-only snapshot retry)",
+  "ACTIVE_SNAPSHOT_FAILURE status=private-secret reason=API_READ_FAILED",
+  "ACTIVE_SNAPSHOT_TRANSITION status=waiting count=101 relevant_rows_retained_conservatively=true",
+  "HOLD_SCIENTIFIC_PAUSE reason=ACTIVE_METADATA_MALFORMED",
+  "HOLD_SOURCE_ONLY_CUTOVER reason=READONLY_VERIFICATION_UNACKNOWLEDGED"
+ ].join("\n"));
+ assert.equal(out,[diagnostic,transition,"HOLD_SCIENTIFIC_PAUSE reason=ACTIVE_METADATA_MALFORMED","HOLD_SOURCE_ONLY_CUTOVER reason=READONLY_VERIFICATION_UNACKNOWLEDGED"].join("\n"));
+ assert.equal(completionSafeChildDiagnostics(null),"");
+});
 test("CI installs locked project dependencies before actual bootstrap subprocess tests",()=>{
  const workflow=readFileSync(join(repo,".github/workflows/phase5b-source-diagnostics-offline.yml"),"utf8");
  const job=workflow.split(/^  fixed-metadata-only:\s*$/m)[1]?.split(/^  [a-zA-Z0-9_-]+:\s*$/m)[0];
@@ -42,7 +56,8 @@ function runBootstrap(options={}){
   "process.argv.splice(2,0,"+JSON.stringify(stage)+");await import("+JSON.stringify(driver)+");\n";
  for(const path of COMPLETION_FILES)state.files[path]=Buffer.from(stageFiles[path]?childSource(stageFiles[path]):"{}\n").toString("base64");
  state.files[self]=original.toString("base64");state.files["owner-retention-relay-cutover.mjs"]=Buffer.from(childSource("RELAY")).toString("base64");
- state.pause=readFileSync(join(repo,"scripts/v39_phase5b_scientific_pause_owner.sh")).toString("base64");
+ state.pauseBlob=options.deployedValidation?COMPLETION_VALIDATION_PAUSE_BLOB:pauseBlob;
+ state.pause=readFileSync(join(repo,options.deployedValidation?"scripts/v39_phase5b_scientific_pause_owner.sh":"tests/fixtures/phase5b_scientific_pause_c47c4d68.sh")).toString("base64");
  writeFileSync(file,JSON.stringify(state));
  writeFileSync(join(work,"package.json"),'{"name":"isolated-bootstrap-fixture","private":true}\n');
  symlinkSync(join(repo,"node_modules"),join(work,"node_modules"),"dir");
@@ -55,7 +70,14 @@ const keys=['DATABASE_URL','V39_DATABASE_RUNTIME_URL','AERODATABOX_API_KEY','RAP
 const actual=keys.filter(k=>process.env[k]);s.children.push({stage,scope,args,keys:actual,cwd:process.cwd()});fs.writeFileSync(file,JSON.stringify(s));
 const expected=scope==='FREE_ACCOUNT_ONLY'?['AERODATABOX_API_KEY']:scope==='DB_AND_GH'?['DATABASE_URL','GH_TOKEN']:['GH_TOKEN'];
 if(JSON.stringify(actual.sort())!==JSON.stringify(expected.sort())||process.env.GH_HOST!=='github.com'||['ADB_AUTO_COLLECT','V39_PHASE6_PROCESS_ARMED','V39_PHASE6_OWNER_APPROVED'].some(k=>process.env[k]!=='0'))throw Error('SCOPED_CHILD_ENVIRONMENT_FAILURE');
-if(s.options.failingStage===stage){console.error('SYNTHETIC_PRIVATE_ERROR_SENTINEL');console.error('HOLD_BOOTSTRAP_FIXTURE_SAFE_FAILURE');process.exit(2);}
+if(s.options.failingStage===stage){
+ console.error('SYNTHETIC_PRIVATE_ERROR_SENTINEL');
+ if(s.options.metadataDiagnostics){
+  console.error('ACTIVE_SNAPSHOT_RECHECK status=queued attempt=3 reason=INCOMPLETE_PAGE (read-only snapshot retry)');
+  console.error('ACTIVE_SNAPSHOT_RECHECK status=queued attempt=3 reason=SYNTHETIC_PRIVATE_ERROR_SENTINEL (read-only snapshot retry)');
+ }
+ console.error('HOLD_BOOTSTRAP_FIXTURE_SAFE_FAILURE');process.exit(2);
+}
 let r;const at=new Date().toISOString();
 if(stage==='RELAY')r={status:'EXACT_RELAY_RETENTION_RECOVERY_DEPLOYED_WITH_PAID_ROUTES_PAUSED',targetMainSha:s.base};
 else if(stage==='TARGET'){
@@ -82,7 +104,7 @@ if(content){
  if(content[3]!== (content[1].endsWith('TravnrClockRelay')?s.relay:s.head)||typeof s.files[path]!=='string')process.exit(94);
  const bytes=Buffer.from(s.files[path],'base64'),hash=crypto.createHash('sha1').update('blob '+bytes.length+'\\0').update(bytes).digest('hex');
  r={type:'file',path,encoding:'base64',size:bytes.length,content:s.files[path],sha:s.options.corruptSelf&&path===${JSON.stringify(self)}?'0'.repeat(40):hash};
-}else if(p==='repos/HKcode22/ReplitTranvr/git/blobs/${pauseBlob}')r={encoding:'base64',content:s.pause};
+}else if(p==='repos/HKcode22/ReplitTranvr/git/blobs/'+s.pauseBlob)r={encoding:'base64',content:s.pause};
 else if(p==='user')r={login:'HKcode22'};
 else if(p==='repos/HKcode22/ReplitTranvr/git/ref/heads/main')r={object:{sha:s.merged?s.main:s.base}};
 else if(p==='repos/HKcode22/ReplitTranvr/pulls/986')r={number:986,head:{sha:s.releaseHead,repo:{full_name:'HKcode22/ReplitTranvr'}},base:{ref:'main',repo:{full_name:'HKcode22/ReplitTranvr'}},state:s.merged?'closed':'open',merged:s.merged,merge_commit_sha:s.merged?s.main:null};
@@ -142,6 +164,13 @@ test("actual bootstrap resumes completed target through GH-only readonly verific
 test("actual mutation stage failure stops all downstream children and redacts private error details",()=>{
  const r=runBootstrap({failingStage:"V0116"});assert.equal(r.status,2,r.stdout+r.stderr);assert.deepEqual(r.after.children.map(x=>x.stage),["RELAY","TARGET","V0116"]);
  assert.equal(r.completion,null);assert.match(r.stderr,/HOLD_BOOTSTRAP_FIXTURE_SAFE_FAILURE/);assert.match(r.stderr,/STEP_V0116_FAILED_NO_AUTOMATIC_RETRY/);
+});
+test("T156 actual bootstrap prints a sanitized pause failure reason before the outer hold",()=>{
+ const r=runBootstrap({deployedValidation:true,failingStage:"TARGET",metadataDiagnostics:true});
+ assert.equal(r.status,2,r.stdout+r.stderr);assert.deepEqual(r.after.children.map(x=>x.stage),["TARGET"]);
+ assert.match(r.stderr,/ACTIVE_SNAPSHOT_RECHECK status=queued attempt=3 reason=INCOMPLETE_PAGE/);
+ assert.match(r.stderr,/DEPLOYED_READONLY_REQUIRED_NO_RELEASE_REPLAY/);
+ assert.equal(r.completion,null);
 });
 
 test("actual deployed validation bootstrap uses candidate bytes and original receipt scope without release or migration",()=>{

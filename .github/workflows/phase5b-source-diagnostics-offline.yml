@@ -107,6 +107,7 @@ on:
       - 'scripts/v39_phase5b_conditional_post_commission_owner.mjs'
       - 'tests/phase5b_conditional_post_commission_owner_v39.test.mjs'
       - 'tests/fixtures/phase5b_actual_conditional_commission_46193071338.json'
+      - 'tests/fixtures/phase5b_scientific_pause_c47c4d68.sh'
       - 'scripts/v39_phase5b_paused_production_audit_owner.mjs'
       - 'tests/phase5b_paused_production_audit_owner_v39.test.mjs'
       - 'scripts/v39_phase5b_conditional_post_pilot_owner.mjs'

@@ -497,7 +497,7 @@ if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY ]];then
  # owner DB tasks, or starts retention. Any incomplete pin remains a HOLD.
  stage=EXACT_MERGED_986_READONLY_PINS
  NEW="$(main "$R")"
- blob c47c4d688d746f3e7c8f3119d3eb9068c3840c30 "$TMP/pause.sh"
+ blob c924749b6d33435e2af849395c19d2b9b9bd2a84 "$TMP/pause.sh"
  bash -n "$TMP/pause.sh"
  verify_paused "$NEW"
  jq -e --arg m "$NEW" --arg r "$ROLD" '

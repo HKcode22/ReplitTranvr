@@ -78,7 +78,7 @@ for(const [name,change] of [
 const readonlyMode="VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY";
 const fullScript=fileURLToPath(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url));
 const pauseBytes=readFileSync(new URL("../scripts/v39_phase5b_scientific_pause_owner.sh",import.meta.url));
-const pauseBlob="c47c4d688d746f3e7c8f3119d3eb9068c3840c30";
+const pauseBlob="c924749b6d33435e2af849395c19d2b9b9bd2a84";
 assert.equal(createHash("sha1").update("blob "+pauseBytes.length+"\0").update(pauseBytes).digest("hex"),pauseBlob);
 const targetMain="e".repeat(40),targetTree="f".repeat(40);
 const ciPaths=[
@@ -144,7 +144,7 @@ if(p===t+'/git/commits/'+s.targetPr.headRefOid)done(s.targetHeadTree);
 if(p===t+'/git/commits/'+s.targetPr.mergeCommit.oid)done(s.targetTree);
 if(p.startsWith(t+'/actions/runs?head_sha='))done(s.ci);
 const jm=p.match(/\/actions\/runs\/(\d+)\/jobs\?per_page=100$/);if(jm&&s.jobs[jm[1]])done(s.jobs[jm[1]]);
-if(p===t+'/git/blobs/c47c4d688d746f3e7c8f3119d3eb9068c3840c30')done(s.blob);
+if(p===t+'/git/blobs/c924749b6d33435e2af849395c19d2b9b9bd2a84')done(s.blob);
 if(p.includes('/variables?')){
  const repo=p.startsWith(t+'/')?'target':p.startsWith(r+'/')?'relay':null,env=p.match(/\/environments\/([^/]+)\/variables/),scope=repo+'/'+(env?env[1]:'repo');
  if(!Object.hasOwn(s.vars,scope)||s.config.failScope===scope)done(undefined,5);
