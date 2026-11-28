@@ -196,12 +196,55 @@ describe("actual POST outcome observability, original cutoff-safe retained PRE p
    sqls.push(sql);
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",
     login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:f.clock}]};
+   if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:"2027-02-02T12:03:01.000Z"}]};
    if(sql.startsWith("SELECT r.population_query_id")){expect(args?.slice(0,3)).toEqual([f.s.populationQueryId,f.s.reservationSha256,f.s.responseSha256]);return {rowCount:1,rows:[f.row]};}
    if(sql===P6_POST_PARTITION_PRE_SQL){expect(args?.[3]).toBe(f.p.plannedSourceFromUtc);expect(sql).not.toContain("s.flight_instance_id=$4");return {rowCount:2,rows:[f.pre(),f.pre("T-6h",2,"native-other","leg:synthetic:002")]};}
    return {rowCount:0,rows:[]};},release:()=>sqls.push("released")})};
   const a=await readP6CommittedPostOutcomeObservability(pool as any,f.s);
   expect(a.byHorizon["T-6h"]).toMatchObject({matchedNativePost:1,postAbsent:1,retainedCutoffSafePre:2});
+  expect(a.privateObservedDbClockUtc).toBe("2027-02-02T12:03:01.000Z");
   expect(sqls).toContain("ROLLBACK");expect(sqls.every(x=>!/^INSERT|^UPDATE|^DELETE|^COMMIT/.test(x))).toBe(true);
+ });
+ it("returns no POST audit unless read-only cleanup is acknowledged, including a lost BEGIN acknowledgement",async()=>{
+  const f=fixture();
+  for(const beginLost of [false,true])for(const rollbackLost of [false,true]){
+   const query=vi.fn(async(sql:string)=>{
+    if(sql.startsWith("BEGIN")&&beginLost)throw Error("CI_POST_BEGIN_ACK_LOST");
+    if(sql==="ROLLBACK"&&rollbackLost)throw Error("CI_POST_ROLLBACK_ACK_LOST");
+    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:f.clock}]};
+    if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:f.clock}]};
+    if(sql.startsWith("SELECT r.population_query_id"))return {rowCount:1,rows:[f.row]};
+    if(sql===P6_POST_PARTITION_PRE_SQL)return {rowCount:1,rows:[f.pre()]};
+    return {rowCount:0,rows:[]};
+   });
+   const release=vi.fn(),pool={connect:async()=>({query,release})};
+   const result=readP6CommittedPostOutcomeObservability(pool as any,f.s);
+   if(rollbackLost)await expect(result).rejects.toThrow("ROLLBACK_UNACKNOWLEDGED");
+   else if(beginLost)await expect(result).rejects.toThrow("CI_POST_BEGIN_ACK_LOST");
+   else expect((await result).actualGateOutNumericCandidates).toBe(0);
+   expect(query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(1);
+   expect(release).toHaveBeenCalledExactlyOnceWith(rollbackLost);
+  }
+ });
+ it("rechecks the actual POST freshness and PRE expiry at the completed database clock",async()=>{
+  const f=fixture();
+  const read=(started:string,completed:string,pre=f.pre())=>{
+   const release=vi.fn();
+   const query=vi.fn(async(sql:string)=>{
+    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:started}]};
+    if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:completed}]};
+    if(sql.startsWith("SELECT r.population_query_id"))return {rowCount:1,rows:[f.row]};
+    if(sql===P6_POST_PARTITION_PRE_SQL)return {rowCount:1,rows:[pre]};
+    return {rowCount:0,rows:[]};
+   });
+   return {release,query,result:readP6CommittedPostOutcomeObservability({connect:async()=>({query,release})} as any,f.s)};
+  };
+  const late=read("2027-02-02T12:12:29.000Z","2027-02-02T12:12:31.000Z");
+  await expect(late.result).rejects.toThrow("POST_BODY_RECEIPT_OR_FRESHNESS_DRIFT");
+  expect(late.release).toHaveBeenCalledExactlyOnceWith(false);
+  const expired=read(f.clock,"2027-02-02T12:03:02.000Z",{...f.pre(),source_expires_at_utc:"2027-02-02T12:03:01.000Z"});
+  expect(await expired.result).toMatchObject({invalidPreRows:1,uniqueRetainedPreFlights:0,actualGateOutNumericCandidates:0});
+  await expect(read(f.clock,"2027-02-02T12:02:59.000Z").result).rejects.toThrow("POST_READ_CLOCK_DRIFT");
  });
 });
 
@@ -226,6 +269,7 @@ describe("read-only committed POST recovery candidate",()=>{
   const pool=(rows=[f.pre()],now="2027-02-02T12:04:00.000Z")=>({connect:vi.fn(async()=>({query:async(sql:string)=>{
    sqls.push(sql);
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:new Date(now)}]};
+   if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:new Date(now)}]};
    if(sql.startsWith("SELECT r.population_query_id::text AS id"))return {rowCount:1,rows:[{id:f.s.populationQueryId,response_hash:f.s.responseSha256,members:f.s.normalizedMembers}]};
    if(sql.startsWith("SELECT r.population_query_id"))return {rowCount:1,rows:[f.row]};
    if(sql===P6_POST_PARTITION_PRE_SQL)return {rowCount:rows.length,rows};
@@ -335,7 +379,8 @@ describe("independent committed POST unverified-label settlement issuer",()=>{
   const source={connect:async()=>({query:async(sql:string)=>{
    statements.push(sql);if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:new Date(now)}]};
    if(sql.startsWith("SELECT r.population_query_id"))return {rowCount:1,rows:[f.row]};
-   if(sql===P6_POST_PARTITION_PRE_SQL)return {rowCount:1,rows:[f.pre()]};return {rows:[]};},release:()=>{}})};
+   if(sql===P6_POST_PARTITION_PRE_SQL)return {rowCount:1,rows:[f.pre()]};
+   if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:new Date(now)}]};return {rows:[]};},release:()=>{}})};
   const scopedReader={connect:async()=>({query:async(sql:string)=>{
    statements.push(sql);if(sql.startsWith("SELECT current_user"))return {rows:[{actor:role,login:role,db:"neondb",ro:"on",version:160016,replica:false,at:new Date(now),rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_scope:true,can_create:false,can_direct:false}]};
    if(sql===P7_POST_SCOPED_GROUP_SQL)return {rowCount:1,rows:[{group_id:fragment.groupId,contract_sha256:fragment.contractSha256,profile_sha256:fragment.profileSha256,packet_sha256:fragment.packetSha256,packet_bytes:bytes}]};

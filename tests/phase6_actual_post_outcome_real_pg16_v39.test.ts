@@ -102,6 +102,35 @@ active("actual V0079 + POST original on disposable PostgreSQL16",()=>{
    expect(report.byHorizon["T-6h"]).toMatchObject({retainedCutoffSafePre:2,matchedNativePost:1,postAbsent:1,actualGateOutNumericCandidates:0});
    expect(report.uniqueRetainedPreFlights).toBe(2);
    expect(report.pairedHorizonObservability).toMatchObject({retainedUniqueFlightCandidates:2,retainedT6UniquePre:2,retainedT90UniquePre:0,t6OnlyAmongRetainedHorizons:2,retainedConsistentT6T90Pairs:0,actualPhysicalLabelPairsCertified:0});
+   // F048: the actual restricted session performs BEGIN/ROLLBACK before
+   // the adapter loses the acknowledgement. Never return a positive audit
+   // or recycle an uncertain session, even when the data read succeeded.
+   for(const beginLost of [false,true])for(const rollbackLost of [false,true]){
+    let rollbackCount=0,completedClockReads=0;const releases:(boolean|Error|undefined)[]=[];
+    const faulted={connect:async()=>{
+     const c=await restricted.connect();
+     return new Proxy(c,{get(target,key){
+      if(key==="query")return async(sql:string,...args:unknown[])=>{
+       if(sql==="ROLLBACK")rollbackCount++;
+       if(sql==="SELECT clock_timestamp() AS now")completedClockReads++;
+       const result=await Reflect.apply(target.query,target,[sql,...args]);
+       if(beginLost&&sql==="BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")throw Error("CI_POST_BEGIN_ACK_LOST");
+       if(rollbackLost&&sql==="ROLLBACK")throw Error("CI_POST_ROLLBACK_ACK_LOST");
+       return result;
+      };
+      if(key==="release")return (error?:boolean|Error)=>{releases.push(error);target.release(error);};
+      const value=Reflect.get(target,key);return typeof value==="function"?value.bind(target):value;
+     }});
+    }};
+    const attempt=readP6CommittedPostOutcomeObservability(faulted as any,scope);
+    if(rollbackLost)await expect(attempt).rejects.toThrow("ROLLBACK_UNACKNOWLEDGED");
+    else if(beginLost)await expect(attempt).rejects.toThrow("CI_POST_BEGIN_ACK_LOST");
+    else expect((await attempt).uniqueRetainedPreFlights).toBe(2);
+    expect(rollbackCount).toBe(1);expect(releases).toEqual([rollbackLost]);
+    expect(completedClockReads).toBe(beginLost?0:1);
+   }
+   expect((await readP6CommittedPostOutcomeObservability(restricted as any,scope)).uniqueRetainedPreFlights).toBe(2);
+   console.log("F048_ACTUAL_POST_RESTRICTED_TRANSACTION_CLEANUP_AND_FINAL_CLOCK_PASS");
    // Exercise the real restricted SQL recovery lookup and receipt validation.
    // The signer and consumer are disposable CI fixtures, not production proof.
    expect(await discoverPhase7CommittedPostScope(restricted as any,p)).toEqual(scope);

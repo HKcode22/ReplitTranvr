@@ -9,6 +9,12 @@
  */
 import {verifyP5Stage24WitnessedFrozenT,type P5Stage24ReviewedT24Receipt,type P5Stage24WitnessExpectation} from "./phase5T24WitnessedLaterHorizonGuard_v39";
 const SHA=/^[a-f0-9]{64}$/;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// These envelopes also enter through the reusable unsigned/witnessed
+// evaluators. Apply the signed-pair boundary here as well: runtime JSON
+// must not coerce arrays, or accept a trailing newline, as an evidence ID.
+const exactMatch=(pattern:RegExp,value:unknown):value is string=>
+ typeof value==="string"&&pattern.exec(value)?.[0]===value;
 const UTC=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 const MS_H=3600000;
 const LAG={"T-24h":24*MS_H,"T-6h":6*MS_H,"T-90m":90*60000} as const;
@@ -31,7 +37,7 @@ function time(v:unknown):number{
  return ms;
 }
 function allowedId(s:unknown):s is string{
- return typeof s==="string"&&/^[A-Z0-9]{3,12}$/.test(s);
+ return exactMatch(/^[A-Z0-9]{3,12}$/,s);
 }
 export interface P5SourceScheduleObservation{
  originalSha256:string;
@@ -103,8 +109,7 @@ export interface P5WitnessedFrozenReference {
 export function measureP5FirstCycleScheduleRevisionWithWitnessedReference(
  input:P5FirstCycleScheduleInput,witness:P5WitnessedFrozenReference){
  if(!input||input.evidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||
-    input.horizon!=="T-6h"||typeof input.reviewedStableServiceKeySha256!=="string"||
-    !SHA.test(input.reviewedStableServiceKeySha256)||!witness||!witness.expected||
+    input.horizon!=="T-6h"||!exactMatch(SHA,input.reviewedStableServiceKeySha256)||!witness||!witness.expected||
     !witness.receipt||!witness.witnessRow||!Array.isArray(input.observations))
   deny("WITNESSED_REFERENCE_SCOPE");
  const T=time(input.firstObservedNativeScheduledDepartureUtc),e=witness.expected;
@@ -114,8 +119,8 @@ export function measureP5FirstCycleScheduleRevisionWithWitnessedReference(
   deny("WITNESSED_REFERENCE_SCOPE");
  const proof=verifyP5Stage24WitnessedFrozenT(witness.witnessRow,witness.receipt,e);
  const q=witness.witnessRow.source_t24_population_query_id,readback=time(proof.stage17ReadbackUtc);
- if(typeof q!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q)||
-    input.observations.some(o=>!o||typeof o.sourceQueryId!=="string"||
+ if(!exactMatch(UUID,q)||
+    input.observations.some(o=>!o||!exactMatch(UUID,o.sourceQueryId)||!exactMatch(SHA,o.originalSha256)||
       o.sourceQueryId.toLowerCase()===q.toLowerCase()||
       o.originalSha256===witness.receipt.t24OriginalFidsSha256||time(o.availableAtUtc)<=readback))
   deny("WITNESSED_REFERENCE_NOT_DISTINCT_FROM_LATER_SOURCE");
@@ -125,12 +130,12 @@ export function measureP5FirstCycleScheduleRevision(input:P5FirstCycleScheduleIn
  return measureP5FirstCycleScheduleRevisionCore(input,false);
 }
 function measureP5FirstCycleScheduleRevisionCore(input:P5FirstCycleScheduleInput,witnessedFrozenReference:boolean){
- if(!input||!SHA.test(input.reviewedManifestSha256)||
-    !SHA.test(input.reviewedStableServiceKeySha256)||
+ if(!input||!exactMatch(SHA,input.reviewedManifestSha256)||
+    !exactMatch(SHA,input.reviewedStableServiceKeySha256)||
     !Object.hasOwn(LAG,input.horizon)||
     !allowedId(input.operatorFlightNumber)||
-    !/^[A-Z]{4}$/.test(input.originIcao??"")||
-    !/^[A-Z]{4}$/.test(input.destinationIcao??"")||
+    !exactMatch(/^[A-Z]{4}$/,input.originIcao)||
+    !exactMatch(/^[A-Z]{4}$/,input.destinationIcao)||
     input.originIcao===input.destinationIcao||
     !["PROVIDER_NATIVE_OPERATING_LEG",
       "CONDITIONAL_QUERY_FILTERED_SERVICE"].includes(input.evidenceTier)||
@@ -143,8 +148,7 @@ function measureP5FirstCycleScheduleRevisionCore(input:P5FirstCycleScheduleInput
  const C=T-LAG[input.horizon];
  if(W!==T+2*MS_H)deny("ASSESSMENT_WATERMARK_NOT_PREDECLARED_T_PLUS_2H");
  if(input.evidenceTier==="PROVIDER_NATIVE_OPERATING_LEG"&&
-    (!input.nativeOperatingFlightId||
-    !/^[A-Za-z0-9:_-]{3,160}$/.test(input.nativeOperatingFlightId)))
+    !exactMatch(/^[A-Za-z0-9:_-]{3,160}$/,input.nativeOperatingFlightId))
   return response("UNKNOWN_OPERATING_IDENTITY_CONFLICT",input);
  if(input.evidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"&&
     input.nativeOperatingFlightId!==null)
@@ -152,16 +156,21 @@ function measureP5FirstCycleScheduleRevisionCore(input:P5FirstCycleScheduleInput
  if(input.observations.length===0)
   return response("UNKNOWN_ASOF_SOURCE",input);
  const rows:{at:number,sched:number,queryId:string}[]=[];
- const seen=new Set<string>();
+ const seen=new Set<string>(),originals=new Set<string>();
  let invalidSources=0,missingSchedule=0;
  for(const o of input.observations){
-  if(!o||!SHA.test(o.originalSha256)||
-    typeof o.sourceQueryId!=="string"||
-    !/^[0-9a-f-]{36}$/.test(o.sourceQueryId)||
-    !SHA.test(o.reviewedStableServiceKeySha256))
+  if(!o||!exactMatch(SHA,o.originalSha256)||
+    !exactMatch(UUID,o.sourceQueryId)||
+    !exactMatch(SHA,o.reviewedStableServiceKeySha256))
    deny("MALFORMED_SOURCE_ORIGINAL_ENVELOPE");
-  if(seen.has(o.sourceQueryId))deny("DUPLICATE_SOURCE_QUERY");
-  seen.add(o.sourceQueryId);
+  const queryId=o.sourceQueryId.toLowerCase();
+  if(seen.has(queryId))deny("DUPLICATE_SOURCE_QUERY");
+  seen.add(queryId);
+  // A second query ID cannot make one immutable original into a later
+  // observation. Equal decoded bodies from two distinct source envelopes
+  // remain valid; this is the response-original digest, not the body hash.
+  if(originals.has(o.originalSha256))deny("DUPLICATE_SOURCE_ORIGINAL");
+  originals.add(o.originalSha256);
   const a=time(o.availableAtUtc),expiry=time(o.technicalExpiryAtUtc);
   if(expiry<=a||expiry>a+24*MS_H){invalidSources++;continue;}
   if(o.reviewedStableServiceKeySha256!==input.reviewedStableServiceKeySha256||
@@ -180,7 +189,7 @@ function measureP5FirstCycleScheduleRevisionCore(input:P5FirstCycleScheduleInput
   if(a>W)continue;
   if(o.scheduledDepartureUtc===null){missingSchedule++;continue;}
   const scheduled=time(o.scheduledDepartureUtc);
-  rows.push({at:a,sched:scheduled,queryId:o.sourceQueryId});
+  rows.push({at:a,sched:scheduled,queryId});
  }
  if(!rows.length)
   return response(invalidSources?

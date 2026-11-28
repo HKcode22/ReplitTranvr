@@ -1,4 +1,18 @@
-# Aviation V3.9 data collection — organized navigation\n\n**Recommended: [Study Hub (Plan + Log + Ledger)](STUDY_HUB.md)**. To distinguish similarly named folders, see the [Folder Guide](FOLDER_GUIDE.md). The formerly root `experiments/phase2g_rehearsal/` offline script has its new home at [analysis/](analysis/README.md).
+# Aviation V3.9 data collection — organized navigation
+
+## Current Phase5B / Phase6 / Phase7 recovery
+
+Start with the [Phase5B current status](phase5b/README.md), [current execution contract](plans/V3.9_DataCollectPlan_CURRENT.md) and [single operational runbook](phase5b/RUNBOOK.md). The [November 28 bulk engineering and retention checkpoint](phase5b/checkpoints/2026-11-28_BULK_ENGINEERING_AND_RETENTION_RECOVERY.md) records the concrete repairs, actual receipts, exact CI and remaining production/scientific acceptance. The [recovery map](plans/PHASE5B_PHASE6_RECOVERY_MAP_2026-11-27.md), [permanent register](phase6/RECOVERY_REGISTER.md) and [closure matrix](phase5b/closure-matrix.json) provide reciprocal evidence and priorities.
+
+The target repair is [PR #985](https://github.com/HKcode22/ReplitTranvr/pull/985); its separate clock-relay repair is [draft PR #32](https://github.com/HKcode22/TravnrClockRelay/pull/32). Production remains target `f441a5e6cde2a6bf8d3ca4be6b5b3219aa1c04fe` and relay `2d96b22345908aa4334335aa899aec71b2fec2cb`. Paid SOURCE, paid POST and automatic future preparation remain paused, with no automatic restart. Tokenless commissioning and V0114 are complete; V0115 installation, guarded target/relay deployment and actual positive PRE/Packet B remain separate outstanding steps. The owner bundle deploys relay last, after target/V0115 and diagnostics. No deployment or scientific completion is inferred from CI.
+
+Engineering commit [`7795697da33fdb32994b89f0e1c8ef8570f3e42c`](https://github.com/HKcode22/ReplitTranvr/commit/7795697da33fdb32994b89f0e1c8ef8570f3e42c) passed **35/35 first-attempt workflows**, including the dedicated preservation/budget PostgreSQL16 jobs recorded in the [bulk checkpoint](phase5b/checkpoints/2026-11-28_BULK_ENGINEERING_AND_RETENTION_RECOVERY.md). The current reviewed PR head must independently pass its exact guard before owner execution; engineering acceptance is not deployment or scientific acceptance.
+
+## Historical navigation and preserved assets
+
+The directories and relocation facts below preserve earlier scientific and operational history. Their dated live-state instructions do not override the current plan, runbook or recovery checkpoint above.
+
+**Recommended: [Study Hub (Plan + Log + Ledger)](STUDY_HUB.md)**. To distinguish similarly named folders, see the [Folder Guide](FOLDER_GUIDE.md). The formerly root `experiments/phase2g_rehearsal/` offline script has its new home at [analysis/](analysis/README.md).
 
 [**Plain-English Start Here**](START_HERE.md) · [**All 108 original scientific source files**](ALL_SEPMD_FILES.md) · [**All 352 original evidence artifacts**](evidence/ARTIFACTS_START_HERE.md)
 

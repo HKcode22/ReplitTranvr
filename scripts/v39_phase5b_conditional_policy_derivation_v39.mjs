@@ -33,9 +33,8 @@ export function buildConditionalTransportBytes(r,b,s){
 const kinds=["daily","signing","transport"];
 const maximum={daily:35000,signing:20000,transport:8000};
 export const policyCommit=(kind,side,digest)=>hash(JSON.stringify({schema:"v39.phase5b.conditional-derived-policy-commitment.v1",kind,side,digest}));
-export function deriveP6ConditionalPolicyFromReviewedRecipe({kind,baseBytes,expectedBaseSha256,reviewBytes,recipe,expectedRecipeSha256,
- laneFingerprintSha256,derivedDailyBytes,derivedSigningBytes}){
- if(!kinds.includes(kind)||!exact(recipe,["schema","reviewSha256","basePolicyCommitmentSha256","candidateCommitmentSha256","commitments"])||
+function readReviewedRecipe({reviewBytes,recipe,expectedRecipeSha256}){
+ if(!exact(recipe,["schema","reviewSha256","basePolicyCommitmentSha256","candidateCommitmentSha256","commitments"])||
   recipe.schema!=="v39.phase5b.conditional-derivation-recipe.v1"||
   ![recipe.reviewSha256,recipe.basePolicyCommitmentSha256,recipe.candidateCommitmentSha256,expectedRecipeSha256].every(v=>typeof v==="string"&&H.test(v))||
   hash(JSON.stringify(recipe))!==expectedRecipeSha256||!exact(recipe.commitments,kinds)||
@@ -51,6 +50,12 @@ export function deriveP6ConditionalPolicyFromReviewedRecipe({kind,baseBytes,expe
   !Number.isSafeInteger(d.firstEligibleRunDayIndex)||d.firstEligibleRunDayIndex<5||d.firstEligibleRunDayIndex>31||
   !iso(d.effectiveUtc)||!iso(d.validUntilUtc)||d.effectiveUtc>=d.validUntilUtc)
   hold("DERIVATION_REVIEW");
+ return d;
+}
+export function deriveP6ConditionalPolicyFromReviewedRecipe({kind,baseBytes,expectedBaseSha256,reviewBytes,recipe,expectedRecipeSha256,
+ laneFingerprintSha256,derivedDailyBytes,derivedSigningBytes}){
+ if(!kinds.includes(kind))hold("DERIVATION_RECIPE_PIN");
+ const d=readReviewedRecipe({reviewBytes,recipe,expectedRecipeSha256});
  const p=parse(baseBytes,expectedBaseSha256,maximum[kind]);
  if(policyCommit(kind,"predecessor",hash(baseBytes))!==recipe.commitments[kind].predecessor)
   hold("DERIVATION_PREDECESSOR");
@@ -81,6 +86,7 @@ export function deriveP6ConditionalPolicyFromReviewedRecipe({kind,baseBytes,expe
 
 const ENV_KEYS=["P6_PHASE5B_DERIVATION_APPROVAL_BASE64","P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64","P6_PHASE5B_DERIVATION_LEGACY_SELECTOR","P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256","P6_PHASE5B_DERIVATION_EXECUTABLE_SHA"];
 const FULL="scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
+const SOURCE="scripts/v39_phase6_private_source_one_original_child_github_v39.mjs";
 const REPO="HKcode22/ReplitTranvr",C=/^[a-f0-9]{40}$/;
 const CUSTODY="VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER";
 const STAGED="VERIFY_STAGED_CONDITIONAL_SUCCESSOR",ACTIVE="VERIFY_ACTIVE_CONDITIONAL_SUCCESSOR";
@@ -107,7 +113,7 @@ export function deriveP6ConditionalRuntimeEnvironment(env,target){
  const a=JSON.parse(decode(active||staged,24000).toString("utf8"));
  if(!exact(a,["schema","reviewBase64","recipe","recipeSha256"])||a.schema!=="v39.phase5b.conditional-derivation-approval.v1")
   hold("DERIVATION_APPROVAL_SHAPE");
- const reviewBytes=decode(a.reviewBase64,16000),d=JSON.parse(reviewBytes.toString("utf8"));
+ const reviewBytes=decode(a.reviewBase64,16000),args={reviewBytes,recipe:a.recipe,expectedRecipeSha256:a.recipeSha256},d=readReviewedRecipe(args);
  if(custody&&(env.P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64!==a.reviewBase64||
     env.P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256!==a.recipe?.reviewSha256||
     env.P6_PHASE5B_CONDITIONAL_EXPECTED_CANDIDATE_SHA256!==a.recipe?.candidateCommitmentSha256||
@@ -115,7 +121,22 @@ export function deriveP6ConditionalRuntimeEnvironment(env,target){
   hold("DERIVATION_READBACK_REVIEW_DRIFT");
  if(env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256&&env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256!==d.protocolSha256)
   hold("DERIVATION_PROTOCOL_DRIFT");
- const args={reviewBytes,recipe:a.recipe,expectedRecipeSha256:a.recipeSha256};
+ if(target===SOURCE){
+  // The existing paid child needs only the public protocol pin. Its earlier
+  // independent PRE steps validate the derived policies in their own scopes;
+  // never give the provider process those policies or signing/write roles.
+  // Original signed-query, rights, clock, budget and one-GET admission remain
+  // mandatory in that child. This projection grants no paid authorization.
+  const forbidden=["DATABASE_URL","V39_DATABASE_RUNTIME_URL","P5_V39_PRE_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL","P5_V39_T24_WITNESS_DATABASE_URL",
+   "P5_V39_OTHER_REST_RESERVE_DATABASE_URL","P5_V39_OTHER_REST_REVIEW_DATABASE_URL","P6_PRIVATE_PUBLISHER_DATABASE_URL","P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL"];
+  if(env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.P6_PRIVATE_SOURCE_TRANSPORT_INPUT!=="stored"||
+     env.P6_PRIVATE_SOURCE_CHILD_RUNTIME_ENTRYPOINT!=="1"||env.V39_P5_CHILD_CONFIRM!=="ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET"||
+     d.manifestSha256!==env.V39_P5_MANIFEST_SHA256||d.rightsSha256!==env.V39_P5_RIGHTS_SHA256||forbidden.some(k=>env[k])||
+     Object.keys(env).some(k=>env[k]&&(k.startsWith("P6_NONPAID_")||/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k))))
+   hold("DERIVATION_SOURCE_SCOPE");
+  out.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256=d.protocolSha256;
+  return {env:out,maskValues:[],derived:true};
+ }
  const base={},next={},maskValues=[];
  for(const k of target===FULL?kinds:["daily"]){
   const prefix="P6_NONPAID_"+stems[k],b=decode(env[prefix+"_BASE64"],maximum[k]),expectedBaseSha256=env[prefix+"_SHA256"];

@@ -1,11 +1,11 @@
 {
-  "asOfUtc": "2026-11-28T10:12:29Z",
-  "exactCandidate": "d9ab4eda6083edc9e0b390d9ae40b9254bcab313",
+  "asOfUtc": "2026-11-28T20:04:55Z",
+  "exactCandidate": "7795697da33fdb32994b89f0e1c8ef8570f3e42c",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
-    "narrowCorrected": 23,
+    "narrowCorrected": 22,
     "exactCiGreenPendingDeployment": 0,
-    "partialOrOpen": 34,
+    "partialOrOpen": 35,
     "historicalLoss": 2
   },
   "failures": [
@@ -80,7 +80,7 @@
         "I143",
         "I144"
       ],
-      "next": "Tokenless policy derivation deployed; actual protected preview 46140377128 passed. Verify inactive then active configuration, and genuine future conditional admission.",
+      "next": "Actual protected active policy readback 46146440443 and owner quiescence reconciliation completed. Candidate checks independent signer readiness before paid SOURCE. Genuine future eligible signed conditional admission, PRE and durable preservation remain required.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -195,9 +195,10 @@
       "id": "F015",
       "classification": "PARTIAL_OR_OPEN",
       "implementations": [
-        "I011"
+        "I011",
+        "I150"
       ],
-      "next": "Exact independent retention baseline pre/post cutover",
+      "next": "I150/T147 strict late-private receipt and durable one-dispatch recovery:7/7 local tests. Preserve run 46165883376 deadline failure; require current reviewed-head guard and paused owner cutover with fresh cleanup or dual-job success. Unknown ACK holds; no production recovery claimed. Engineering 7795697d 35/35 verified; current reviewed PR head must pass exact guard. No deployment or scientific closure.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -424,7 +425,7 @@
         "I144",
         "I148"
       ],
-      "next": "Tokenless policy derivation deployed; actual protected preview 46140377128 passed. Verify inactive then active configuration, and genuine future conditional admission.",
+      "next": "Actual active policy46146440443 and owner quiescence completed. Bulk I148/T145 projects reviewed protocol into the exact paid SOURCE child while preserving original admission, clocks and roles. Engineering 779 CI passed; deployment, genuine future eligible PRE and independently verified Packet B remain. Engineering 7795697d 35/35 verified; current reviewed PR head must pass exact guard. No deployment or scientific closure.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -452,7 +453,7 @@
         "I145",
         "I146"
       ],
-      "next": "Attribution and retimed witness comparison deployed. Authentic separate outcome and independently verified physical gate-out still open.",
+      "next": "Bulk I081/T075 rejects reused immutable originals, canonical query aliases and malformed runtime IDs. Original T/cutoff/watermark and native/conditional tiers remain. Engineering 779 CI passed; deployment and authentic separate outcome/physical gate-out still open. Engineering 7795697d 35/35 verified; current reviewed PR head must pass exact guard. No deployment or scientific closure.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -513,9 +514,10 @@
         "I032",
         "I062",
         "I083",
-        "I130"
+        "I130",
+        "I150"
       ],
-      "next": "Relay execution reconciliation distinct from webhook ACK",
+      "next": "Observed relay 46181868834 deferred with zero dispatches after cleared target 46165883376. I150/T147 preserves the deadline incident and reconciles cleanup. Relay32 exact cbf8b257 CI 46183522733 passed 196/196 workflow tests; target engineering CI verified, both deployments and actual renewed execution/throughput remain pending. Engineering 7795697d 35/35 verified; current reviewed PR head must pass exact guard. No deployment or scientific closure.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -623,7 +625,7 @@
         "I147",
         "I149"
       ],
-      "next": "Actual PG16 46140847311 caught native-only scoped SQL rejecting committed conditional T6. Additive V0115 and separate conditional scoped reader candidate; exact PG16/CI and owner installation, independent T24 witness, protected issuer and actual settlement remain.",
+      "next": "Staged V0115 e8e8341379347115825e34e37c5c6faeccae64c3 binds actual V0087 verified task/receipt and checks empty-page restricted admission. Exact 779 CI/actual V0091 PG16 passed 11/11; owner installation/readback remains. Separate protected conditional POST producer/signing contract is unimplemented; reader readiness is not issuer or settlement proof. Engineering 7795697d 35/35 verified; current reviewed PR head must pass exact guard. No deployment or scientific closure.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -690,15 +692,14 @@
     },
     {
       "id": "F048",
-      "classification": "NARROW_CORRECTION_RECORDED",
+      "classification": "PARTIAL_OR_OPEN",
       "implementations": [
         "I109"
       ],
-      "next": "Preserve the deployed narrow correction; no intentional recurrence test or broader scientific acceptance inferred.",
-      "closureStatus": "CLOSED",
+      "next": "Prior narrow correction remains deployed. Candidate T24/POST BEGIN-ACK and cleanup handling plus completed-DB-clock freshness/expiry passed exact 779 engineering CI; current-head guard and coordinated deployment remain. Production Stage28 already destroys released sessions; no actual pooled-reuse fault demonstrated. Engineering 7795697d 35/35 verified; current reviewed PR head must pass exact guard. No deployment or scientific closure.",
+      "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
-      "workstream": "preservation_admission",
-      "closureEvidence": "I108 swallowed an uncertain ROLLBACK; could return a success receipt despite unverified cleanup. Actual Stage28 adapter already destroys every connection on release; no actual pooled reuse or production recurrence established. Direct disposable pool fixture exercises cleanup semantics. Exact reviewed #982 tree equals deployed main 9426eda5f749e43b1e798b1c308f5c428f696882. Exact source-diagnostics CI 46130715325 and offline safety 46130715089 passed; owner paused cutover and full retention 46133273814 verified. Actual protected read-only custody run 46133743593 completed successfully on that main. The actual protected custody read completed; negative rollback/BEGIN regression refuses a receipt and discards the connection. No live rollback fault was induced."
+      "workstream": "preservation_admission"
     },
     {
       "id": "F049",
@@ -832,13 +833,14 @@
     }
   ],
   "binaryClosure": {
-    "closed": 23,
-    "notClosed": 36,
+    "closed": 22,
+    "notClosed": 37,
     "definition": "CLOSED only for an explicitly evidenced narrowly defined correction. Reproduced software defect plus exact regression and verified deployment can close that implementation defect without deliberately provoking an unsafe paid production fault. Scientific admission, preservation, outcome truth, historical losses and recurrence claims require their own positive evidence. No broader component or future recurrence guarantee."
   },
   "riskDefinition": {
     "P0_SCIENTIFIC": "Confirmed loss or primary preservation/outcome blocker; fix before avoidable additional loss",
     "P1_SCIENTIFIC": "Potential direct study loss, biased coverage, leakage, incorrect linkage or invalid acceptance",
     "OPERATIONAL": "Operational or evidence integrity; may indirectly cause scientific loss"
-  }
+  },
+  "candidateVerification": "Engineering commit 7795697da33fdb32994b89f0e1c8ef8570f3e42c passed 35/35 first-attempt workflows, including actual dedicated PG16 preservation/budget jobs. Current reviewed PR head must independently pass exact guard; deployment and scientific acceptance remain unverified. No closure changes."
 }

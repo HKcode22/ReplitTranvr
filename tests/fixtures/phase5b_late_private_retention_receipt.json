@@ -1,0 +1,287 @@
+{
+  "run": {
+    "id": 46165883376,
+    "head_sha": "f441a5e6cde2a6bf8d3ca4be6b5b3219aa1c04fe",
+    "head_branch": "main",
+    "path": ".github/workflows/phase5-primary-fids-expiry-no-provider.yml",
+    "display_title": "P5 FULL RETENTION BACKSTOP CHILD",
+    "event": "workflow_dispatch",
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "failure",
+    "created_at": "2026-11-28T16:34:32Z"
+  },
+  "jobs": {
+    "total_count": 2,
+    "jobs": [
+      {
+        "id": 141043188597,
+        "name": "primary-fids-expiry",
+        "run_id": 46165883376,
+        "head_sha": "f441a5e6cde2a6bf8d3ca4be6b5b3219aa1c04fe",
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "failure",
+        "started_at": "2026-11-28T16:34:35Z",
+        "completed_at": "2026-11-28T16:34:59Z",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-11-28T16:34:36Z",
+            "completed_at": "2026-11-28T16:34:36Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-11-28T16:34:36Z",
+            "completed_at": "2026-11-28T16:34:39Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-11-28T16:34:39Z",
+            "completed_at": "2026-11-28T16:34:44Z"
+          },
+          {
+            "name": "Run npm ci --include=dev --no-audit --no-fund",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-11-28T16:34:44Z",
+            "completed_at": "2026-11-28T16:34:54Z"
+          },
+          {
+            "name": "Verify exact main and execute only bounded primary FIDS expiry",
+            "status": "completed",
+            "conclusion": "failure",
+            "number": 5,
+            "started_at": "2026-11-28T16:34:54Z",
+            "completed_at": "2026-11-28T16:34:57Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "skipped",
+            "number": 9,
+            "started_at": "2026-11-28T16:34:57Z",
+            "completed_at": "2026-11-28T16:34:57Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-11-28T16:34:57Z",
+            "completed_at": "2026-11-28T16:34:58Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-11-28T16:34:58Z",
+            "completed_at": "2026-11-28T16:34:58Z"
+          }
+        ]
+      },
+      {
+        "id": 141043188733,
+        "name": "phase7-expiry",
+        "run_id": 46165883376,
+        "head_sha": "f441a5e6cde2a6bf8d3ca4be6b5b3219aa1c04fe",
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-28T16:34:35Z",
+        "completed_at": "2026-11-28T16:35:00Z",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-11-28T16:34:36Z",
+            "completed_at": "2026-11-28T16:34:37Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-11-28T16:34:37Z",
+            "completed_at": "2026-11-28T16:34:39Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-11-28T16:34:39Z",
+            "completed_at": "2026-11-28T16:34:45Z"
+          },
+          {
+            "name": "Run npm ci --include=dev --no-audit --no-fund",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-11-28T16:34:45Z",
+            "completed_at": "2026-11-28T16:34:56Z"
+          },
+          {
+            "name": "Bounded derived research and temporary link due-only expiry",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-11-28T16:34:56Z",
+            "completed_at": "2026-11-28T16:34:57Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-11-28T16:34:57Z",
+            "completed_at": "2026-11-28T16:34:57Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-11-28T16:34:57Z",
+            "completed_at": "2026-11-28T16:34:57Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-11-28T16:34:57Z",
+            "completed_at": "2026-11-28T16:34:57Z"
+          }
+        ]
+      }
+    ]
+  },
+  "primary": {
+    "providerCalls": 0,
+    "objectDeletions": 0,
+    "backupOrPitrVerified": false,
+    "completeRetentionDeploymentVerified": false,
+    "phase6PaidGo": false,
+    "distinctDbActorsVerified": true,
+    "status": "PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED",
+    "before": {
+      "schema": "v39.phase5.primary-fids-expiry-status.v1",
+      "observedAtUtc": "2026-11-28T16:34:56.942Z",
+      "liveOriginals": 32,
+      "eligibleOriginals": 0,
+      "hardDueOriginals": 0,
+      "eligibleNextHour": 0,
+      "hardDueNextHour": 0,
+      "unboundLiveOriginals": 0,
+      "markedExpiredPayloadPresent": 0,
+      "unlinkedUnexpiredPopulation": 0,
+      "unexpiredPopulationWithoutLiveOriginal": 0,
+      "deletionStopUnresolved": false,
+      "providerCalls": 0,
+      "databaseWrites": 0,
+      "backupOrPitrVerified": false,
+      "completeRetentionDeploymentVerified": false,
+      "phase6PaidGo": false
+    },
+    "after": {
+      "schema": "v39.phase5.primary-fids-expiry-status.v1",
+      "observedAtUtc": "2026-11-28T16:34:56.942Z",
+      "liveOriginals": 32,
+      "eligibleOriginals": 0,
+      "hardDueOriginals": 0,
+      "eligibleNextHour": 0,
+      "hardDueNextHour": 0,
+      "unboundLiveOriginals": 0,
+      "markedExpiredPayloadPresent": 0,
+      "unlinkedUnexpiredPopulation": 0,
+      "unexpiredPopulationWithoutLiveOriginal": 0,
+      "deletionStopUnresolved": false,
+      "providerCalls": 0,
+      "databaseWrites": 0,
+      "backupOrPitrVerified": false,
+      "completeRetentionDeploymentVerified": false,
+      "phase6PaidGo": false
+    },
+    "receipts": [],
+    "deadlineEvidenceHold": false,
+    "databaseWritesPossible": false,
+    "reviewedMainSha": "f441a5e6cde2a6bf8d3ca4be6b5b3219aa1c04fe",
+    "primaryDeadlineProfile": "V0107_VERIFIED_FUTURE_POST_23H_MARGIN"
+  },
+  "private": {
+    "before": {
+      "observedAtUtc": "2026-11-28T16:34:57.158963+00:00",
+      "duePackets": 204,
+      "dueIndexes": 1,
+      "expiredHeads": 1,
+      "foreignDuePackets": 0,
+      "foreignDueIndexes": 0,
+      "claims": 4,
+      "dueOperationalMetadataPackets": 0,
+      "deletionStopUnresolved": false
+    },
+    "dueOperationalMetadataPackets": 0,
+    "deadlineDueObservedAtInitialRead": true,
+    "providerCalls": 0,
+    "backupOrPitrVerified": false,
+    "completeRetentionDeploymentVerified": false,
+    "phase6PaidGo": false,
+    "status": "PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED",
+    "after": {
+      "observedAtUtc": "2026-11-28T16:34:57.767509+00:00",
+      "duePackets": 0,
+      "dueIndexes": 0,
+      "expiredHeads": 0,
+      "foreignDuePackets": 0,
+      "foreignDueIndexes": 0,
+      "claims": 4,
+      "dueOperationalMetadataPackets": 0,
+      "deletionStopUnresolved": false
+    },
+    "receipts": [
+      {
+        "runId": "P6-PRIVATE-SWEEP-2dff77e0-3368-4eb8-8740-ecc3c4c8f1ae",
+        "observedAtUtc": "2026-11-28T16:34:57.347406+00:00",
+        "packets": 128,
+        "indexRevisions": 1,
+        "earlierIndexRevisionsRetired": 0,
+        "claimsPreserved": 4,
+        "remainingDuePackets": 76,
+        "remainingExpiredHeads": 0,
+        "hardDueAtSweep": 205,
+        "commitAck": true,
+        "independentAggregateReceiptVerified": true
+      },
+      {
+        "runId": "P6-PRIVATE-SWEEP-806c985d-703b-4188-9d21-17e93f86f1ca",
+        "observedAtUtc": "2026-11-28T16:34:57.630239+00:00",
+        "packets": 76,
+        "indexRevisions": 0,
+        "earlierIndexRevisionsRetired": 0,
+        "claimsPreserved": 4,
+        "remainingDuePackets": 0,
+        "remainingExpiredHeads": 0,
+        "hardDueAtSweep": 76,
+        "commitAck": true,
+        "independentAggregateReceiptVerified": true
+      }
+    ],
+    "deadlineDueObservedDuringSweep": true,
+    "databaseWritesPossible": true,
+    "reviewedMainSha": "f441a5e6cde2a6bf8d3ca4be6b5b3219aa1c04fe"
+  }
+}

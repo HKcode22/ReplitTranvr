@@ -2,25 +2,34 @@
 
 **Purpose:** A short, non-normative navigation and status page for the active scientific recovery. It links to the canonical decisions and evidence; it does not create a new amendment, relax a gate, replace the runbook, or change the frozen study design. This page is additive. The source protocol, prior notes, and historical evidence remain in place.
 
-## Current production picture — November 28, 2026 (supersedes November 27 snapshot)
+## Current production picture — November 28 bulk engineering repair
 
-**Read first:** [current execution addendum](V3.9_DataCollectPlan_CURRENT.md) and [S-series simplification register](../phase5b/SIMPLIFICATION_REGISTER.md). Exact #984 2009bf0a passed all 30 PR workflows; current main remains a02e3d6e. Actual inactive derived commissioning [46144830945](https://github.com/HKcode22/ReplitTranvr/actions/runs/46144830945) passed with zero provider/DB/GitHub writes and unsigned Day5. Subsequent owner pause check held ACTIVE_METADATA_MALFORMED before activation. Do not repeat inactive preview; owner continuation uses exact receipt. Candidate S001 bounded snapshot retry and S006 per-candidate unresolved Packet B classification, exact successor CI pending. Paid hold unchanged.
+**Read first:** [bulk engineering and retention checkpoint](../phase5b/checkpoints/2026-11-28_BULK_ENGINEERING_AND_RETENTION_RECOVERY.md), [current execution addendum](V3.9_DataCollectPlan_CURRENT.md) and [single runbook](../phase5b/RUNBOOK.md). Production remains #984 main `f441a5e6cde2a6bf8d3ca4be6b5b3219aa1c04fe`; relay remains `2d96b22345908aa4334335aa899aec71b2fec2cb`. Paid SOURCE, paid POST and automatic future SOURCE preparation remain paused November 28–29 Pacific, with no automatic restart. Lawful retention and nonpaid reconciliation continue; missed windows and original cutoffs are not shifted.
 
-- [#982](https://github.com/HKcode22/ReplitTranvr/pull/982) deployed at 9426eda5; owner V0114 receipt independently verified installed exact, original functions and queue preserved, zero provider calls. Do not repeat installation.
-- [#983](https://github.com/HKcode22/ReplitTranvr/pull/983) merged at a02e3d6eddc378871f030848235746de160b71e5; exact head be525c140cee04c3e605467ac925429407f13fdb 33/33 PR workflows passed, [aggregate](https://github.com/HKcode22/ReplitTranvr/actions/runs/46139716920) 4,677 passed / 243 skipped, schema/typecheck/lint/build/registry/traceability/scanner passed. [New-main aggregate](https://github.com/HKcode22/ReplitTranvr/actions/runs/46140269565), [callback isolation](https://github.com/HKcode22/ReplitTranvr/actions/runs/46140269459) and [retention](https://github.com/HKcode22/ReplitTranvr/actions/runs/46140308647) passed. The earlier callback red is historical, not current release failure.
-- [Protected tokenless preview](https://github.com/HKcode22/ReplitTranvr/actions/runs/46140377128) succeeded, validates existing native policies/public actors, unsigned Day 5 and deterministic recipe; no actual installed conditional policy, signatures, provider calls or DB/GitHub writes in that receipt. No new credential or copied secret required. Next: actual protected inactive readback, owner sets the single reviewed nonsecret approval, actual active readback. Do not repeat old custody or V0114/cutover.
-- Owner latest study inventory at Nov28 09:56Z reported 180 timely originals, 66 live, 110 expired metadata-only, 4 unresolved custody state, 10,998 historical members and zero linked/cutoff-safe PRE/global durable Packet B. This is a timestamped observation; not a live count or evidence of conditional eligibility. Prior 148-original snapshot below is historical. Do not reconstruct or extend expired Contents.
-- Permanent matrix on deployed main: 59 failure families, 23 narrow implementation closures, 36 not closed (34 partial/open, 2 historical-loss classification). All six scientific P0 acceptance families open. Seven newly scoped closures still need live paid-path validation in a genuine future prospective canary.
-- Paid SOURCE and POST and automatic future SOURCE preparation paused all weekend Nov28–29 Pacific, no automatic restart. Day5 scheduled Sunday T24 will be missed under that decision; no retrospectively shifted study dates/cutoffs or replay. Actual protected nonpaid commissioning, lawful retention and repairs continue.
+- **Completed authority/readback:** V0114 is installed. Protected [active run 46146440443](https://github.com/HKcode22/ReplitTranvr/actions/runs/46146440443) and final owner quiescence completed tokenless conditional commissioning. Do not repeat activation or treat earlier ABSENT/inactive receipts as the current state. No actual positive study PRE or Packet B follows from commissioning alone.
+- **Target candidate:** [#985](https://github.com/HKcode22/ReplitTranvr/pull/985) remains the single follow-on target. Verified engineering commit `7795697da33fdb32994b89f0e1c8ef8570f3e42c` passed **35/35 first-attempt workflows**. The current reviewed #985 head, including any later documentation-only successor, must independently pass the existing exact guard before owner execution. Deployment remains unverified. Its owner guard requires 32 named paths, including three preservation/budget PG16 workflows, and six reviewed callback input entries. No target deployment is claimed.
+- **Relay candidate:** [draft #32](https://github.com/HKcode22/TravnrClockRelay/pull/32), exact `cbf8b257b4c46631dfc732bc0cce0ea97c95e65a`, passed [CI 46183522733](https://github.com/HKcode22/TravnrClockRelay/actions/runs/46183522733), job 141098206959, 196/196 workflow tests with zero skipped; 295/295 local tests passed. It is not deployed. The immutable owner bundle deploys relay last, after #985, exact V0115 and diagnostics.
+- **Observed retention incident:** [target 46165883376](https://github.com/HKcode22/ReplitTranvr/actions/runs/46165883376) truthfully failed after acknowledged and independently verified late cleanup of 204 private packets and one index; final due counts zero and Phase7 expiry successful. About three hours later [relay 46181868834](https://github.com/HKcode22/TravnrClockRelay/actions/runs/46181868834) deferred with zero dispatches. I150/T147 under F015/F034 preserves the failed deadline and scopes one new due-only recovery. Only explicit paused code cutover may accept a newly dispatched, strictly verified late-cleanup receipt; it is not a green baseline, throughput proof or paid GO. Unknown ACK or other failure holds.
+- **Latest study inventory:** owner receipt at 2026-11-28T12:59:37.843Z: 180/180 timely bindings, 46 then-live originals (Day4 T24 14, T6 32), 134 expired metadata-only, zero other custody, 10,998 historical member observations, zero linked/cutoff-safe PRE and zero global derived fragments/bundles/live links, one policy. Eight then-near-expiry Day4 T24 originals/468 observations had no native-shape/lead/task evidence or salvage authorization. These are historical counts, not current custody or distinct eligible flights. No repeated pre-cutover census or retrospective rescue.
+- **Register:** 59 families, 22 narrow closures and 37 not closed; all six selected P0 families F005/F010/F026/F027/F029/F042 remain open. Canonical closed rows are unchanged. Add only I150/T147; no F or C is added or closed.
+
+### Candidate implementation and remaining boundary
+
+F027/I148/T145 now projects approved protocol metadata into the exact paid SOURCE child when valid tokenless custody has no legacy selector marker; the independent pre-spend reviewer chain, original admission, rights and clocks remain intact. F029/I081/T075 rejects duplicate immutable originals and malformed/case-aliased query IDs without changing the separate schedule endpoint. F048/I109/T103 rechecks POST freshness/PRE expiry at the completed database clock and refuses unacknowledged cleanup. Exact engineering commit `7795697d` passed 35/35 workflows, including the hosted PG16 evidence in the checkpoint. Production verification remains pending; the current reviewed PR head must pass its exact guard.
+
+V0115 remains staged at SQL blob `e8e8341379347115825e34e37c5c6faeccae64c3`. It binds the existing V0087 VERIFIED_ON_TIME task and verified receipt to exact snapshot/source/rights/frozen clock/expiry and Packet B group, with no new role, direct-table grant or queue. The PRE writer accepts its exact reviewed eighth reader signature alongside the seven-function baseline. Owner installation/readback must follow #985; an unexpected old body holds rather than being replaced. See [task-binding evidence](../phase5b/checkpoints/2026-11-28_CONDITIONAL_POST_V0087_TASK_BINDING.md).
+
+**F042 remains incomplete:** the separately protected conditional POST producer/signing contract is not implemented. Scoped reader, witness and task evidence cannot substitute for that independent issuer or actual authorized settlement. No physical outcome or training eligibility is certified.
 
 ### Current scientific completion sequence
 
 | Family | Next evidence required |
 | --- | --- |
-| F005/F027 | Actual inactive then active derived policy readback and genuine conditional admission in a future eligible signed slot. |
-| F026 | Actual cutoff-safe PRE plus durable independently read-back Packet B; keep historical losses, preserve source expiry. |
-| F029/F042 | Actual source-bound T6 and independently verified Packet B group, exact T24 witness and separate protected conditional POST issuer/settlement; distinct actual gate-out truth required for E. New I149/T146 integrates existing scoped group read, exact CI/actual protected invocation pending. |
-| F010 | Repeated successful future prospective chain; account for paused and historical missed windows, not a repaired historical observation. |
+| F005/F027 | Commissioning is completed; genuine future eligible signed conditional admission remains, after exact repaired runtime/readiness acceptance. |
+| F026 | Actual cutoff-safe PRE and independently read-back lawful Packet B; historical loss and original expiry remain unchanged. |
+| F029/F042 | Source-bound T6 and exact Packet B/task/witness evidence, separately protected conditional POST producer and authorized settlement; authentic physical gate-out remains distinct for E. |
+| F010 | Repeated successful future prospective chain; acknowledge paused and historical missed windows without replay. |
+| F015/F034 | Exact target/relay deployment and actual renewed retention execution; preserve the late deadline incident and distinguish ACK/cleanup from reliable throughput. |
 
 The November 27 text below is preserved only as historical context. Its owner actions and live deployment statements are superseded; do not execute them.
 
@@ -66,33 +75,32 @@ Simplify only a demonstrated redundant technical/process step while keeping the 
 
 ## Existing failure families and state
 
-Do not create new F/I/C/T IDs for this page. The permanent register remains authoritative; current high-priority families are:
+The [permanent register](../phase6/RECOVERY_REGISTER.md) and [closure matrix](../phase5b/closure-matrix.json) are reciprocal. The bulk repair adds I150/T147 to existing F015/F034, preserving 59 families, 22 narrow closures and 37 not closed. All six selected P0 families remain open; these are tracked causes and gaps, not 37 newly active incidents.
 
-| Priority | Existing family | Current state / next proof |
-|---|---|---|
-| P0 | F005 identity/admission | Day 4 shape census is diagnostic and overlapping; obtain the existing per-field/native vs conditional member reconciliation and positive cutoff-safe PRE. Do not weaken identity gates from the aggregate censor count. |
-| P0 | F010 missed opportunities | Historical losses are irreversible; prevent future recurrence without replay/backfill. |
-| P0 | F026 expiry before durable derived preservation | Historical loss; the 16:05 receipt shows 4 global originals approaching expiry. Establish their signed study attribution and exact eligible path before expiry; prove independent Packet B readback. |
-| P0 | F027 conditional commissioning | Protected custody was read-only; conditional metadata was absent/disabled with no install or precommit. Requires the exact governed prospective decision and protected preview/install/readback. |
-| P0 | F029 physical outcome labels | Need independent, same-leg actual physical gate-out evidence and valid pairing; do not substitute schedule revision. |
-| P0 | F042 POST actor and matching | Need protected actor admission and positive authorized POST evidence. |
-| High | F034 monitoring distinction | Report actual wake execution separately from ACK/pending/no-due, and report infrastructure health separately from per-day/horizon/stratum source, PRE, Packet B, POST and training-ready yield. |
-| High | F017 representation/coverage | Continue existing coverage and missingness analysis without reopening settled provider compatibility decisions. |
+| Priority | Existing family | Current next proof |
+| --- | --- | --- |
+| P0 | F005 identity/admission | Positive prospective admission with authentic conditional or native identity; commissioning and aggregate shape counts are insufficient. |
+| P0 | F010 missed opportunities | Repeated future success; losses remain historical without replay/backfill. |
+| P0 | F026 preservation before expiry | Actual cutoff-safe PRE plus independent Packet B readback within original rights/expiry. Historical near-expiry receipts cannot authorize a present rescue. |
+| P0 | F027 conditional preservation path | Exact SOURCE projection/readiness repair, then real eligible signed conditional admission and durable evidence. Tokenless commissioning is completed. |
+| P0 | F029 physical outcome labels | Distinct immutable originals and independent same-leg physical gate-out evidence; no schedule-revision substitution. |
+| P0 | F042 POST producer and settlement | Implement/review the separate protected conditional producer contract and prove authorized settlement. Scoped reader/task proof alone does not complete it. |
+| High | F015/F034 retention recovery | Deploy verified target/relay correction and observe actual new retention execution; retain the failed deadline, unknown-ACK holds and separate throughput evidence. |
+| High | F017 representation/coverage | Continue bounded coverage/missingness analysis without reopening settled provider compatibility or guessing billing. |
 
-The register's Nov 27 13:xxZ snapshot says 59 families, 16 narrow closures, 43 not closed; newer per-family state must be taken from the current [recovery progress report](../phase5b/reports/2026-11-27_RECOVERY_PROGRESS.md) and exact register, not inferred from the count. These are tracked failure families, not 43 newly verified active incidents.
+## Evidence scorecard: infrastructure and science
 
-## Evidence scorecard: infrastructure vs science
+| Stage | Evidence needed to claim progress | Latest established limit |
+| --- | --- | --- |
+| Original acquisition/custody | Timely bound original and actual lawful custody clock | Historical 12:59:37.843Z study inventory: 180 timely, 46 then-live, 134 expired metadata-only. |
+| Scientific eligibility | Per-member identity, scope, required fields, cutoff and censor reason | Eight then-near-expiry Day4 T24 originals/468 observations had no native-shape/lead/task proof; no salvage authority. |
+| PRE | Positive production rows linked to exact original, signed cutoff and independent verification | Zero linked/cutoff-safe PRE in the latest study receipt. |
+| Packet B | Positive approved derived storage and independent readback | Zero global fragments/bundles/live links in that receipt; field-parity acceptance remains separate. |
+| POST/labels | Separate authorized producer/settlement and authentic same-leg physical event | Conditional producer contract remains unimplemented; no positive physical label is established. |
+| Retention | Exact actual execution and independently verified cleanup, with deadline incident retained | 204 private packets and one index cleared in failed target 46165883376; later relay deferred without dispatch. No deadline/throughput guarantee. |
+| Phase7 | Group-safe 20/5/6 dataset with lawful provenance and missingness | Training readiness not established. |
 
-| Stage | Evidence needed to claim progress | Last known result |
-|---|---|---|
-| Original acquisition/custody | Timely bound original and current lawful custody state | Some originals exist; 4 global records were within the next-hour expiry horizon at 16:05 PST. |
-| Scientific eligibility | Per-member identity, scope, required fields, exact cutoff and censor reason | Day 4 native audit found 1,053 member observations failing identity/core/operating-leg checks; these categories overlap. |
-| PRE | Positive production rows linked to the exact original, with signed cutoff and independent verification | Last reconciled study census: 0 cutoff-safe linked PRE. |
-| Packet B | Positive authorized derived fragments/bundles/source links and independent readback | Last reconciled study census: 0; field-parity audit remains NO-GO. |
-| POST/labels | Separate authorized POST; authentic same-leg physical gate-out and valid as-of pairing | No positive production label demonstrated in the inspected evidence. |
-| Phase 7 | Group-safe 20/5/6 dataset with correct split, provenance and missingness | Training readiness not established. |
-
-Only compare before/after numbers with matched scope, measurement window and definition. Successful workflows, zero-due results, signatures, source bindings, test fixtures and retention jobs cannot be counted as scientific improvement.
+Compare before/after numbers only with matched scope, clock and definition. CI, signatures, source bindings, ACK, no-due results and cleanup receipts cannot be counted as scientific improvement.
 
 ## Source links and next steps
 
@@ -101,4 +109,4 @@ Only compare before/after numbers with matched scope, measurement window and def
 - [C+D ADR](../phase5/2026-11-10_ADR_PHASE6_AUTONOMOUS_C_PLUS_D_HYBRID_DESIGN.md); [V0087 implementation record](../phase5/2026-11-11_V0087_REAL_DURABLE_FLIGHT_QUEUE_IMPLEMENTATION_AND_NEXT_STEPS.md); [current single runbook](../phase5b/RUNBOOK.md).
 - [Permanent recovery register](../phase6/RECOVERY_REGISTER.md); [priority crosswalk](../phase6/checkpoints/2026-11-26_1520_PST_RECOVERY_PRIORITY_AND_SCIENCE_CROSSWALK.md); [current recovery report](../phase5b/reports/README.md).
 
-**Owner action that remains:** run one scoped, read-only Replit PostgreSQL reconciliation of the four originals' signed study bindings, deadlines and existing PRE/Packet B/task state before the expiry horizon. The existing aggregate receipt is insufficient to decide whether any can lawfully produce derived data. No source replay, provider call, policy install, database write, retention change, production cutover or deployment was performed by this documentation update.
+**Current owner handoff:** the immutable `scripts/v39_phase5b_paused_bulk_repair_985_owner.sh` binds reviewed target/relay heads and exact relay PR/CI. Verify the current reviewed PR head with the exact guard, keep the existing pause, perform guarded #985 cutover and exact V0115/readback, run nonpaid actor/ledger/preservation/free-account diagnostics, then deploy relay last. Failed audits remain explicit and never grant paid GO. No deployment, paid restart, new study census or historical rescue is claimed here. See the [bulk checkpoint](../phase5b/checkpoints/2026-11-28_BULK_ENGINEERING_AND_RETENTION_RECOVERY.md) for exact evidence, limits and test results.
