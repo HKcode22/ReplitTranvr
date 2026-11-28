@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-28T21:30:05.000Z",
-  "exactCandidate": "PR986 reviewed head; owner helper requires all 33 exact first-attempt workflow paths",
+  "asOfUtc": "2026-11-28T21:54:26.000Z",
+  "exactCandidate": "Paused owner-repair candidate phase5b/20261128-pause-commission-reconcile; deployed #986 main b7ca27f81d85525a0f473b25859748b5b68ab854 is unchanged",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -81,7 +81,7 @@
         "I144",
         "I153"
       ],
-      "next": "Actual conditional policy and V0115 commissioning completed. Require genuine eligible Day5 observations and cutoff-safe independently verified preservation; first T24 SOURCE Nov29 15:45Z.",
+      "next": "Conditional policy and installed schema are verified, but eligible original observations and cutoff-safe PRE/Packet B remain unproved. Paid work is paused; use only still-valid original scope after explicit owner direction, never replay Day5 or reconstruct expired content.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -143,7 +143,7 @@
         "I008",
         "I153"
       ],
-      "next": "Actual repeated original first-window T24/T6/T90 acquisition and preservation. Report observed no-content or censored outcomes without moving dates or replaying.",
+      "next": "Preserve irreversible historical losses and original calendar. The later owner pause supersedes the bounded Day5 pilot; repeated future actual success is still required, with missed windows censored and no automatic resume.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -189,7 +189,7 @@
         "I010",
         "I151"
       ],
-      "next": "Correct budget authorization pin from stage artifact31677d1a… to commissioned manifesta596feb9…; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
+      "next": "Correct budget authorization pin from stage artifact31677d1a\u2026 to commissioned manifesta596feb9\u2026; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -203,7 +203,7 @@
         "I151",
         "I153"
       ],
-      "next": "Actual owner completed #985 and full premerge46185630589/postmerge46185906210 baselines. Preserve late deadline46165883376; exact relay32 and successor986 readback remain.",
+      "next": "Current-main full retention46192923640 passed both jobs after actual #986/relay32 deployment. Preserve historical missed deadline, independent retention and separate future reliability/backup evidence.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -364,9 +364,10 @@
         "I120",
         "I133",
         "I141",
-        "I153"
+        "I153",
+        "I155"
       ],
-      "next": "Run original Day5 bounded pilot and independently verify cutoff-safe PRE and durable Packet B before original raw/mapping expiry; latest actual20:23Z counts remain zero. No historical reconstruction.",
+      "next": "Latest study inventory remains dated20:23:12.872Z with zero cutoff-safe PRE or Packet B. Continue read-only audit and retention during the owner pause; original missed windows remain censored, never shifted or backfilled.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -433,7 +434,7 @@
         "I152",
         "I153"
       ],
-      "next": "Actual genuine original Day5 conditional SOURCE admission, independent precommit receipt and committed eligible PRE under the existing commissioned policy; owner authorization recorded, no repeated activation.",
+      "next": "Installed conditional policy and #986 producer are engineering/readiness milestones. Actual valid prospective SOURCE/PRE/Packet B remains open; no paid admission during the latest owner pause.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -462,7 +463,7 @@
         "I146",
         "I152"
       ],
-      "next": "Actual physical gate-out evidence from the original provider response, separately reported from the conditional schedule-revision target. Missing physical evidence remains unknown/censored.",
+      "next": "Require distinct authentic same-leg physical gate-out evidence under existing reviewed semantics. Protected conditional schedule readiness and a reported schedule change cannot certify physical outcome; preserve unknown/censored labels.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -525,9 +526,11 @@
         "I083",
         "I130",
         "I150",
-        "I151"
+        "I151",
+        "I154",
+        "I155"
       ],
-      "next": "Actual relay owner failed VARIABLE_PAGE before merge; corrected30-row bounded census atc1fe9bd5 passed exactCI46187894878,208/208. Relay deployment/pin convergence and actual renewed execution remain pending.",
+      "next": "Reconcile the exact already-successful protected run and retained artifact without dispatch/replay; relay32 is deployed. Dated readiness, ACK, pending wake, actual execution and current scientific inventory remain separate.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -635,9 +638,10 @@
         "I147",
         "I149",
         "I151",
-        "I152"
+        "I152",
+        "I154"
       ],
-      "next": "Install/read back V0116 and commission protected existing actors once, then obtain actual prospective PRE review, independent witness and signed conditional POST with durable independent settlement. V0115 and actual actor46186071702 are already verified; code alone is not production acceptance.",
+      "next": "V0115/V0116 and protected actor/schema readiness46193071338 are verified. Candidate I154 repairs the masked-step false HOLD; public activation and actual conditional issuance/settlement remain uncompleted and paid work remains paused. Do not reinstall, redispatch or infer physical truth.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -858,18 +862,73 @@
   },
   "candidateVerification": {
     "targetPR": 986,
-    "targetState": "ENGINEERING_IMPLEMENTED_EXACT_HEAD_CI_GATE",
-    "productionMain": "86fac97f769c8fb3f4cc59ba0c0cca0c617b4269",
+    "targetState": "DEPLOYED_PAUSED_NONPAID_COMMISSION_READINESS_VERIFIED",
+    "productionMain": "b7ca27f81d85525a0f473b25859748b5b68ab854",
     "v0115Installed": true,
     "relayReviewedHead": "c1fe9bd517bf7227b1408acb641368a497128c76",
     "relayCiRun": 46187894878,
     "relayCiPassed": true,
-    "relayDeploymentVerified": false,
+    "relayDeploymentVerified": true,
     "scientificProductionAcceptanceVerified": false,
     "requiredFirstAttemptWorkflowPaths": 33,
-    "v0116ProductionInstalled": false,
+    "v0116ProductionInstalled": true,
     "conditionalPostProductionCommissioned": false,
     "lastActualScientificReadbackUtc": "2026-11-28T20:23:12.872Z",
-    "productionEvidencePermission": "OWNER_AUTHORIZED_BOUNDED_ORIGINAL_DAY5_WINDOWS"
+    "productionEvidencePermission": "OWNER_PAUSED_PAID_WORK_NO_AUTOMATIC_RESUME",
+    "targetReviewedHead": "0f6d691ade52793c88b37b5217795c5bc7516da8",
+    "targetFirstAttemptWorkflowRuns": 35,
+    "targetFirstAttemptWorkflowSuccesses": 35,
+    "relayProductionMain": "4a061e1521c786d579dec1ccfa32ed0adec83a34",
+    "conditionalPostProtectedReadinessVerified": true,
+    "conditionalPostProtectedReadinessRun": 46193071338,
+    "conditionalPostProtectedReadinessJob": 141128062406,
+    "conditionalPostPublicActivationVerified": false,
+    "actualPaidPilotPerformed": false,
+    "ownerRepairCandidateBranch": "phase5b/20261128-pause-commission-reconcile",
+    "ownerRepairCandidateDeployed": false,
+    "currentMainRunsSnapshot": {
+      "total": 13,
+      "success": 12,
+      "skipped": 1,
+      "failure": 0,
+      "allFirstAttempt": true
+    },
+    "recent100RunsSnapshot": {
+      "earliestCreatedAt": "2026-11-28T21:18:33Z",
+      "latestCreatedAt": "2026-11-28T21:48:32Z",
+      "total": 100,
+      "success": 93,
+      "failure": 4,
+      "skipped": 3,
+      "failedHead": "b3beb3039e962a3ad4eafb784f1bac72e55e168e",
+      "failedRunIds": [
+        46191505062,
+        46191504970,
+        46191504928,
+        46191504860
+      ],
+      "failedHeadSupersededByVerifiedMergedHead": true
+    }
+  },
+  "registerCounts": {
+    "failures": 59,
+    "implementations": 155,
+    "regressionScenarios": 152,
+    "incompleteComponents": 10
+  },
+  "currentIteration": {
+    "newFailureFamilies": 0,
+    "newImplementations": [
+      "I154",
+      "I155"
+    ],
+    "newRegressionScenarios": [
+      "T151",
+      "T152"
+    ],
+    "newComponents": 0,
+    "newFailureClosures": 0,
+    "newScientificClosures": 0,
+    "newCompletedComponents": 0
   }
 }

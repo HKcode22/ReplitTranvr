@@ -1,0 +1,485 @@
+{
+  "schema": "v39.phase5b.paused-commissioning-audit-evidence.v1",
+  "observedOnUtc": "2026-11-28",
+  "productionMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+  "relayMainSha": "4a061e1521c786d579dec1ccfa32ed0adec83a34",
+  "commissioning": {
+    "runId": 46193071338,
+    "protectedJobId": 141128062406,
+    "runAttempt": 1,
+    "jobConclusion": "success",
+    "expectedReadinessStepName": "Verify V0115 V0116 and restricted storage readiness",
+    "observedReadinessStepName": "Verify V0***5 V0***6 and restricted storage readiness",
+    "ownerResult": "HOLD_P5B_CONDITIONAL_POST_OWNER_ACTUAL_REQUIRED_STEP",
+    "publicActivationVerified": false,
+    "actualPaidProviderExecutionVerified": false,
+    "jobs": [
+      {
+        "id": 141128062406,
+        "runId": 46193071338,
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "name": "verify-conditional-post-commission",
+        "status": "completed",
+        "conclusion": "success",
+        "startedAtUtc": "2026-11-28T21:44:01Z",
+        "completedAtUtc": "2026-11-28T21:44:29Z",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-11-28T21:44:02Z",
+            "completed_at": "2026-11-28T21:44:03Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-11-28T21:44:03Z",
+            "completed_at": "2026-11-28T21:44:06Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-11-28T21:44:06Z",
+            "completed_at": "2026-11-28T21:44:11Z"
+          },
+          {
+            "name": "Run npm ci --include=dev --no-audit --no-fund",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-11-28T21:44:11Z",
+            "completed_at": "2026-11-28T21:44:19Z"
+          },
+          {
+            "name": "Verify existing PRE lane key custody",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-11-28T21:44:19Z",
+            "completed_at": "2026-11-28T21:44:20Z"
+          },
+          {
+            "name": "Verify existing independent POST outcome key custody",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-11-28T21:44:20Z",
+            "completed_at": "2026-11-28T21:44:22Z"
+          },
+          {
+            "name": "Verify V0***5 V0***6 and restricted storage readiness",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-11-28T21:44:22Z",
+            "completed_at": "2026-11-28T21:44:25Z"
+          },
+          {
+            "name": "Upload conditional POST commissioning receipt",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-11-28T21:44:25Z",
+            "completed_at": "2026-11-28T21:44:27Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15,
+            "started_at": "2026-11-28T21:44:27Z",
+            "completed_at": "2026-11-28T21:44:27Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 16,
+            "started_at": "2026-11-28T21:44:27Z",
+            "completed_at": "2026-11-28T21:44:27Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 17,
+            "started_at": "2026-11-28T21:44:27Z",
+            "completed_at": "2026-11-28T21:44:27Z"
+          }
+        ]
+      },
+      {
+        "id": 141128063850,
+        "runId": 46193071338,
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "name": "conditional-post-offline-contract",
+        "status": "completed",
+        "conclusion": "skipped",
+        "startedAtUtc": "2026-11-28T21:43:57Z",
+        "completedAtUtc": "2026-11-28T21:43:57Z",
+        "steps": []
+      },
+      {
+        "id": 141128064070,
+        "runId": 46193071338,
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "name": "publish-one-conditional-post",
+        "status": "completed",
+        "conclusion": "skipped",
+        "startedAtUtc": "2026-11-28T21:43:57Z",
+        "completedAtUtc": "2026-11-28T21:43:57Z",
+        "steps": []
+      }
+    ],
+    "logReadbacks": [
+      {
+        "status": "EXISTING_CONDITIONAL_REVIEW_KEY_CUSTODY_VERIFIED",
+        "role": "pre-key",
+        "providerCalls": 0,
+        "databaseWrites": 0,
+        "signaturesIssued": 0
+      },
+      {
+        "status": "EXISTING_CONDITIONAL_REVIEW_KEY_CUSTODY_VERIFIED",
+        "role": "post-key",
+        "providerCalls": 0,
+        "databaseWrites": 0,
+        "signaturesIssued": 0
+      },
+      {
+        "status": "CONDITIONAL_POST_POLICY_AND_RESTRICTED_ACTORS_VERIFIED_NO_GO",
+        "providerCalls": 0,
+        "databaseWrites": 0,
+        "signaturesIssued": 0,
+        "physicalGateOutCertified": false
+      }
+    ],
+    "downloadedArtifact": {
+      "artifactId": 15281989680,
+      "sizeInBytes": 713,
+      "githubSha256": "5a7db0e47434f682ecf9ef0749597110c99931db5fec650ba748c223898a1a8a",
+      "downloadSha256Verified": true,
+      "actualZipParserVerified": true,
+      "exactActualReceiptValidatorVerified": true,
+      "expiresAtUtc": "2026-12-01T21:44:26Z",
+      "scope": "HISTORICAL_PROTECTED_READINESS_ONLY_NOT_CURRENT_PUBLIC_ACTIVATION_OR_PAID_EVIDENCE",
+      "receipt": {
+        "schema": "v39.phase5b.conditional-post-commission-readback.v1",
+        "status": "CONDITIONAL_POST_POLICY_AND_RESTRICTED_ACTORS_VERIFIED_NO_GO",
+        "repository": "HKcode22/ReplitTranvr",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runId": "46193071338",
+        "runAttempt": 1,
+        "observedAtUtc": "2026-11-28T21:44:25.367Z",
+        "policyCommitmentSha256": "9a2989939b0127da7ce725510d3405872fb56b590676e126cf604ce379e6dfaf",
+        "policyEffectiveUtc": "2026-11-29T02:45:00.000Z",
+        "policyExpiresUtc": "2026-12-27T04:00:00.001Z",
+        "reviewSha256": "3525fb755f79b098e18b300d7b9673197d639291adb6758e45807f81f6522e24",
+        "migrationSha256": "b7ceafb495b7c88f660f43b1dc3950672cbf0f2a523144aae6a8ba3e57844a78",
+        "providerCalls": 0,
+        "databaseWrites": 0,
+        "signaturesIssued": 0,
+        "paidParentEnabled": false,
+        "physicalGateOutCertified": false
+      }
+    }
+  },
+  "deployedMainRunSnapshot": {
+    "total": 13,
+    "success": 12,
+    "skipped": 1,
+    "failure": 0,
+    "runs": [
+      {
+        "id": 46193454578,
+        "path": ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "skipped",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:48:32Z"
+      },
+      {
+        "id": 46193454463,
+        "path": ".github/workflows/phase5-cd-github-existing-queue-lease-watchdog.yml",
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:48:32Z"
+      },
+      {
+        "id": 46193452377,
+        "path": ".github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml",
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:48:30Z"
+      },
+      {
+        "id": 46193452113,
+        "path": ".github/workflows/phase5-cd-github-bounded-pre-tick.yml",
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:48:30Z"
+      },
+      {
+        "id": 46193449914,
+        "path": ".github/workflows/phase6-private-later-enrollment.yml",
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:48:29Z"
+      },
+      {
+        "id": 46193449678,
+        "path": ".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:48:28Z"
+      },
+      {
+        "id": 46193071338,
+        "path": ".github/workflows/phase5b-conditional-post-commission.yml",
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:43:55Z"
+      },
+      {
+        "id": 46192923640,
+        "path": ".github/workflows/phase5-primary-fids-expiry-no-provider.yml",
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:42:11Z"
+      },
+      {
+        "id": 46192888304,
+        "path": ".github/workflows/phase5b-conditional-post-commission.yml",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:41:46Z"
+      },
+      {
+        "id": 46192888279,
+        "path": ".github/workflows/phase5-public-frozen-private-flight-packet-leak-guard.yml",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:41:46Z"
+      },
+      {
+        "id": 46192888136,
+        "path": ".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:41:45Z"
+      },
+      {
+        "id": 46192888137,
+        "path": ".github/workflows/phase5-v0083-five-rest-category-atomic-pg16-no-provider.yml",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:41:45Z"
+      },
+      {
+        "id": 46192888159,
+        "path": ".github/workflows/v39-phase0-offline.yml",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "runAttempt": 1,
+        "createdAtUtc": "2026-11-28T21:41:45Z"
+      }
+    ]
+  },
+  "ownerPause": {
+    "requested": true,
+    "automaticResume": false,
+    "paidPilotContinued": false,
+    "protectedRetentionMustContinue": true,
+    "missedOriginalWindowsMustRemainMissing": true,
+    "scientificClosureGranted": false
+  },
+  "sources": [
+    "https://api.github.com/repos/HKcode22/ReplitTranvr/actions/runs/46193071338/jobs?per_page=100&filter=all",
+    "https://github.com/HKcode22/ReplitTranvr/actions/runs/46193071338/job/141128062406",
+    "https://api.github.com/repos/HKcode22/ReplitTranvr/actions/runs?head_sha=b7ca27f81d85525a0f473b25859748b5b68ab854&per_page=100",
+    "owner-supplied terminal transcript in the November 28 continuation"
+  ],
+  "retention": {
+    "runId": 46192923640,
+    "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+    "scope": "GLOBAL_RETENTION_READBACK_NOT_STUDY_SCIENTIFIC_EVIDENCE",
+    "readbacks": [
+      {
+        "providerCalls": 0,
+        "objectDeletions": 0,
+        "backupOrPitrVerified": false,
+        "completeRetentionDeploymentVerified": false,
+        "phase6PaidGo": false,
+        "distinctDbActorsVerified": true,
+        "status": "PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED",
+        "before": {
+          "schema": "v39.phase5.primary-fids-expiry-status.v1",
+          "observedAtUtc": "2026-11-28T21:42:38.851Z",
+          "liveOriginals": 32,
+          "eligibleOriginals": 0,
+          "hardDueOriginals": 0,
+          "eligibleNextHour": 0,
+          "hardDueNextHour": 0,
+          "unboundLiveOriginals": 0,
+          "markedExpiredPayloadPresent": 0,
+          "unlinkedUnexpiredPopulation": 0,
+          "unexpiredPopulationWithoutLiveOriginal": 0,
+          "deletionStopUnresolved": false,
+          "providerCalls": 0,
+          "databaseWrites": 0,
+          "backupOrPitrVerified": false,
+          "completeRetentionDeploymentVerified": false,
+          "phase6PaidGo": false
+        },
+        "after": {
+          "schema": "v39.phase5.primary-fids-expiry-status.v1",
+          "observedAtUtc": "2026-11-28T21:42:38.851Z",
+          "liveOriginals": 32,
+          "eligibleOriginals": 0,
+          "hardDueOriginals": 0,
+          "eligibleNextHour": 0,
+          "hardDueNextHour": 0,
+          "unboundLiveOriginals": 0,
+          "markedExpiredPayloadPresent": 0,
+          "unlinkedUnexpiredPopulation": 0,
+          "unexpiredPopulationWithoutLiveOriginal": 0,
+          "deletionStopUnresolved": false,
+          "providerCalls": 0,
+          "databaseWrites": 0,
+          "backupOrPitrVerified": false,
+          "completeRetentionDeploymentVerified": false,
+          "phase6PaidGo": false
+        },
+        "receipts": [],
+        "deadlineEvidenceHold": false,
+        "databaseWritesPossible": false,
+        "reviewedMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "primaryDeadlineProfile": "V0107_VERIFIED_FUTURE_POST_23H_MARGIN"
+      },
+      {
+        "before": {
+          "observedAtUtc": "2026-11-28T21:42:39.129707+00:00",
+          "duePackets": 0,
+          "dueIndexes": 0,
+          "expiredHeads": 0,
+          "foreignDuePackets": 0,
+          "foreignDueIndexes": 0,
+          "claims": 4,
+          "dueOperationalMetadataPackets": 0,
+          "deletionStopUnresolved": false
+        },
+        "dueOperationalMetadataPackets": 0,
+        "deadlineDueObservedAtInitialRead": false,
+        "providerCalls": 0,
+        "backupOrPitrVerified": false,
+        "completeRetentionDeploymentVerified": false,
+        "phase6PaidGo": false,
+        "status": "PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED",
+        "after": {
+          "observedAtUtc": "2026-11-28T21:42:39.129707+00:00",
+          "duePackets": 0,
+          "dueIndexes": 0,
+          "expiredHeads": 0,
+          "foreignDuePackets": 0,
+          "foreignDueIndexes": 0,
+          "claims": 4,
+          "dueOperationalMetadataPackets": 0,
+          "deletionStopUnresolved": false
+        },
+        "receipts": [],
+        "deadlineDueObservedDuringSweep": false,
+        "databaseWritesPossible": false,
+        "reviewedMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854"
+      },
+      {
+        "status": "P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK",
+        "before": {
+          "observedAtUtc": "2026-11-28T21:42:40.293Z",
+          "liveLinks": 0,
+          "dueLinks": 0,
+          "dueNextHour": 0,
+          "dueBundles": 0,
+          "dueFragments": 0,
+          "liveLinksOnDueFragments": 0
+        },
+        "after": {
+          "observedAtUtc": "2026-11-28T21:42:40.293Z",
+          "liveLinks": 0,
+          "dueLinks": 0,
+          "dueNextHour": 0,
+          "dueBundles": 0,
+          "dueFragments": 0,
+          "liveLinksOnDueFragments": 0
+        },
+        "deletedLinks": 0,
+        "deletedBundles": 0,
+        "deletedFragments": 0,
+        "writerActorVerified": true,
+        "providerCalls": 0,
+        "phase6PaidGo": false
+      }
+    ]
+  },
+  "releases": {
+    "target": {
+      "number": 986,
+      "headSha": "0f6d691ade52793c88b37b5217795c5bc7516da8",
+      "merged": true,
+      "mergeSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+      "mergedAtUtc": "2026-11-28T21:41:43Z"
+    },
+    "relay": {
+      "number": 32,
+      "headSha": "c1fe9bd517bf7227b1408acb641368a497128c76",
+      "merged": true,
+      "mergeSha": "4a061e1521c786d579dec1ccfa32ed0adec83a34",
+      "mergedAtUtc": "2026-11-28T21:39:48Z"
+    }
+  }
+}

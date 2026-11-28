@@ -21,6 +21,12 @@ export const CONDITIONAL_COMMISSION_CONFIRM="VERIFY_PROSPECTIVE_CONDITIONAL_POST
 export const CONDITIONAL_COMMISSION_STEPS=Object.freeze([
  "Verify existing PRE lane key custody","Verify existing independent POST outcome key custody","Verify V0115 V0116 and restricted storage readiness"
 ]);
+// Exact metadata observed on run 46193071338 / job 141128062406. GitHub
+// masked the two migration labels; this is not a general wildcard rule.
+// Both spellings still identify step 7 in this one workflow/job contract.
+const COMMISSION_STEP_IDENTITIES=Object.freeze(CONDITIONAL_COMMISSION_STEPS.map((name,i)=>Object.freeze({
+ name,number:i+5,names:Object.freeze(i===2?[name,"Verify V0***5 V0***6 and restricted storage readiness"]:[name])
+})));
 export const conditionalOwnerSha=b=>createHash("sha256").update(b).digest("hex");
 export const conditionalOwnerExact=(v,ks)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===ks.length&&ks.every(k=>Object.hasOwn(v,k));
 export const conditionalOwnerHold=s=>{throw Error("HOLD_P5B_CONDITIONAL_POST_OWNER_"+s);};
@@ -47,9 +53,9 @@ export function conditionalOwnerGh(env=process.env){return async(args,input)=>{
  if(args[3]?.endsWith("/zip"))return r.stdout;
  const s=r.stdout.toString("utf8").trim();if(!s)return null;try{return JSON.parse(s);}catch{hold("GH_JSON_REDACTED");}
 };}
-export function conditionalOwnerPrivateDirectory(path){
+export function conditionalOwnerPrivateDirectory(path,{create=true}={}){
  if(typeof path!=="string"||resolve(path)!==path||path.includes("\0"))hold("PRIVATE_DIRECTORY");
- mkdirSync(path,{recursive:true,mode:0o700});const s=lstatSync(path);
+ if(create)mkdirSync(path,{recursive:true,mode:0o700});let s;try{s=lstatSync(path);}catch{hold("PRIVATE_DIRECTORY");}
  if(!s.isDirectory()||s.isSymbolicLink()||(s.mode&0o077)!==0||s.uid!==process.getuid())hold("PRIVATE_DIRECTORY");
  return path;
 }
@@ -89,11 +95,15 @@ export function readConditionalOwnerArtifactZip(bytes,file){
  try{return JSON.parse(out.toString("utf8"));}catch{hold("ARTIFACT_JSON");}
 }
 
-export function createConditionalOwnerContext(head,directory,{gh,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
- if(!HEAD(head)||typeof gh!=="function"||typeof now!=="function"||typeof sleep!=="function")hold("ARGUMENTS");
- conditionalOwnerPrivateDirectory(directory);let prior=-Infinity,reads=0;
+export function createConditionalOwnerContext(head,directory,{gh,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms))}={},{readOnly=false}={}){
+ if(!HEAD(head)||typeof gh!=="function"||typeof now!=="function"||typeof sleep!=="function"||typeof readOnly!=="boolean")hold("ARGUMENTS");
+ conditionalOwnerPrivateDirectory(directory,{create:!readOnly});let prior=-Infinity,reads=0;
+ const request=async(args,input)=>{
+  if(readOnly&&(!Array.isArray(args)||args.length!==4||args[0]!=="api"||args[1]!=="--method"||args[2]!=="GET"||typeof args[3]!=="string"||input!==undefined))hold("READ_ONLY_MUTATION");
+  return gh(args,input);
+ };
  const clock=()=>{const n=now();if(!Number.isSafeInteger(n)||n<0||n<prior)hold("OWNER_CLOCK");prior=n;return n;};
- const get=async path=>{if(++reads>2500)hold("READ_BOUND");return gh(["api","--method","GET",path]);};
+ const get=async path=>{if(++reads>2500)hold("READ_BOUND");return request(["api","--method","GET",path]);};
  const variables=async environment=>{
   const rows=[];let total;const endpoint=ROOT+(environment?"/environments/phase6-protected-runtime":"/actions")+"/variables";
   for(let page=1;page<=34;page++){
@@ -114,7 +124,7 @@ export function createConditionalOwnerContext(head,directory,{gh,now=Date.now,sl
   if(env.has(CONDITIONAL_COMMITMENT_VARIABLE)||env.has(CONDITIONAL_APPROVAL_VARIABLE))hold("PROTECTED_ENVIRONMENT_SHADOW");
   if(clock()-started>60000)hold("STALE_GUARD");return {repo,observedAt:started,completedAt:clock()};
  };
- return {head,directory,gh,clock,get,guard,sleep};
+ return {head,directory,gh:request,clock,get,guard,sleep,readOnly};
 }
 export async function conditionalOwnerRunHistory(c,workflow=CONDITIONAL_OWNER_WORKFLOW){
  const rows=[];let total;
@@ -132,15 +142,17 @@ export function validateConditionalOwnerRun(c,r,id,created,workflow=CONDITIONAL_
   r.actor?.login!==OWNER||r.triggering_actor?.login!==OWNER||![...ACTIVE,"completed"].includes(r.status)||utc(r.created_at)<Math.floor(utc(created)/1000)*1000||utc(r.created_at)>c.clock())hold("EXACT_RUN_IDENTITY");return r;
 }
 export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifactName,artifactFile,validateReceipt,stopAt=Infinity,
- workflow=CONDITIONAL_OWNER_WORKFLOW,allowDispatch=true,waitForCompletion=true,allowedActiveRunIds=[],forbiddenPriorTitle,notBefore=-Infinity,freshUntil=Infinity}){
+ workflow=CONDITIONAL_OWNER_WORKFLOW,allowDispatch=true,waitForCompletion=true,allowedActiveRunIds=[],forbiddenPriorTitle,notBefore=-Infinity,freshUntil=Infinity,expectedRunId}){
  if(!/^[a-z0-9-]{3,140}$/.test(key)||typeof validateReceipt!=="function")hold("WORKFLOW_SCOPE");
  if(![CONDITIONAL_OWNER_WORKFLOW,"phase5-one-signed-future-post-v0083-main-manual.yml"].includes(workflow))hold("WORKFLOW_ALLOWLIST");
+ if(c.readOnly&&(allowDispatch||waitForCompletion))hold("READ_ONLY_WORKFLOW_SCOPE");
  const intentPath=join(c.directory,key+"-intent.json"),ackPath=join(c.directory,key+"-ack.json"),scopeSha256=sha(JSON.stringify({head:c.head,workflow,inputs}));
  let intent=conditionalOwnerReadJson(intentPath),ack=conditionalOwnerReadJson(ackPath),dispatches=0;
  if(!intent&&ack)hold("ACK_WITHOUT_INTENT");
  if(intent&&(!exact(intent,["schema","headSha","scopeSha256","createdAtUtc","dispatchAttempted","automaticRetry"])||intent.schema!=="v39.phase5b.conditional-owner-intent.v1"||
   intent.headSha!==c.head||intent.scopeSha256!==scopeSha256||intent.dispatchAttempted!==true||intent.automaticRetry!==false||utc(intent.createdAtUtc)>c.clock()))hold("INTENT_SCOPE");
  if(ack&&(!exact(ack,["schema","headSha","scopeSha256","runId"])||ack.schema!=="v39.phase5b.conditional-owner-ack.v1"||ack.headSha!==c.head||ack.scopeSha256!==scopeSha256||!ID(ack.runId)))hold("ACK_SCOPE");
+ if(expectedRunId!==undefined&&(!ID(expectedRunId)||!intent||!ack||ack.runId!==expectedRunId))hold("EXPECTED_RUN_ACK_REQUIRED");
  await c.guard();
  if(intent&&!ack)return {status:"WORKFLOW_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:0};
  if(!intent){
@@ -167,7 +179,7 @@ export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifa
   await c.sleep(5000);
  }
  if(r.conclusion!=="success")return {status:"WORKFLOW_FAILED_NO_REPLAY",runId:id,workflowDispatches:dispatches};
- const evidenceStarted=c.clock(),jobs=await c.get(ROOT+"/actions/runs/"+id+"/jobs?filter=latest&per_page=100");
+ const evidenceStarted=c.clock(),jobs=await c.get(ROOT+"/actions/runs/"+id+"/jobs?filter=all&per_page=100");
  if(!ID(jobs?.total_count)||jobs.total_count>5||!Array.isArray(jobs.jobs)||jobs.jobs.length!==jobs.total_count||new Set(jobs.jobs.map(x=>x?.id)).size!==jobs.total_count||
   jobs.jobs.some(x=>!ID(x?.id)||x.run_id!==id||x.head_sha!==c.head||x.run_attempt!==1||x.status!=="completed"))hold("ACTUAL_JOB_SET");
  const live=jobs.jobs.filter(x=>x.name===job);
@@ -175,7 +187,11 @@ export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifa
  const j=live[0],a=utc(j.started_at),z=utc(j.completed_at);
  if(a<utc(r.created_at)||z<a||z>c.clock()||!Array.isArray(j.steps)||j.steps.length<steps.length||j.steps.length>30||
   j.steps.some(s=>!ID(s?.number)||s.status!=="completed"||!["success","skipped"].includes(s.conclusion))||new Set(j.steps.map(s=>s.number)).size!==j.steps.length)hold("ACTUAL_STEP_SET");
- for(const name of steps){const s=j.steps.filter(x=>x.name===name);if(s.length!==1||s[0].conclusion!=="success"||utc(s[0].started_at)<a||utc(s[0].completed_at)<utc(s[0].started_at)||utc(s[0].completed_at)>z)hold("ACTUAL_REQUIRED_STEP");}
+ for(const name of steps){
+  const identity=workflow===CONDITIONAL_OWNER_WORKFLOW&&job==="verify-conditional-post-commission"?COMMISSION_STEP_IDENTITIES.find(x=>x.name===name):undefined;
+  const s=j.steps.filter(x=>identity?identity.names.includes(x.name):x.name===name);
+  if(s.length!==1||identity&&s[0].number!==identity.number||s[0].conclusion!=="success"||utc(s[0].started_at)<a||utc(s[0].completed_at)<utc(s[0].started_at)||utc(s[0].completed_at)>z)hold("ACTUAL_REQUIRED_STEP");
+ }
  const ar=await c.get(ROOT+"/actions/runs/"+id+"/artifacts?per_page=100");
  if(ar?.total_count!==1||!Array.isArray(ar.artifacts)||ar.artifacts.length!==1)hold("ACTUAL_ARTIFACT_SET");
  const artifact=ar.artifacts[0];
@@ -187,7 +203,7 @@ export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifa
  if(final.status!=="completed"||final.conclusion!=="success")hold("FINAL_RUN_CHANGED");
  await c.guard();validateReceipt(receipt,{head:c.head,runId:id,startedAt:a,completedAt:z,now:c.clock()});
  if(c.clock()-evidenceStarted>60000)hold("STALE_COMPLETED_PROOF");
- return {status:"PROTECTED_WORKFLOW_ARTIFACT_VERIFIED",workflowDispatches:dispatches,runId:id,protectedJobId:j.id,receipt};
+ return {status:"PROTECTED_WORKFLOW_ARTIFACT_VERIFIED",workflowDispatches:dispatches,runId:id,protectedJobId:j.id,artifactId:artifact.id,receipt};
 }
 const COMMISSION_KEYS=["schema","status","repository","headSha","runId","runAttempt","observedAtUtc","policyCommitmentSha256","policyEffectiveUtc","policyExpiresUtc","reviewSha256","migrationSha256","providerCalls","databaseWrites","signaturesIssued","paidParentEnabled","physicalGateOutCertified"];
 export function validateConditionalCommissionReceipt(x,proof,reviewSha,migrationSha,{allowHistoricalReadiness=false}={}){
@@ -244,8 +260,41 @@ export async function runConditionalPostCommissionOwner(head,directory,ports={},
  return {...base,status:"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO",variableWrites:writes,policyCommitmentSha256:receipt.policyCommitmentSha256,
   actualReadinessObservedAtUtc:receipt.observedAtUtc,policyEffectiveUtc:receipt.policyEffectiveUtc,policyExpiresUtc:receipt.policyExpiresUtc,observedAtUtc:new Date(c.clock()).toISOString(),alreadyActivatedReadOnly:writes===0,readinessReverified:true};
 }
+/** Audit an original acknowledged commissioning run while paid routes remain
+ * paused. This path never creates a directory, journal, dispatch or variable.
+ * A dated successful receipt is historical evidence, never activation or GO. */
+export async function reconcileConditionalPostCommissionEvidence(head,directory,expectedRunId,ports={},files={}){
+ if(!ID(expectedRunId))hold("RECONCILIATION_EXPECTED_RUN_ID");
+ const c=createConditionalOwnerContext(head,directory,ports,{readOnly:true});
+ if(!conditionalOwnerReadJson(join(directory,"conditional-post-commission-intent.json"))||!conditionalOwnerReadJson(join(directory,"conditional-post-commission-ack.json")))hold("RECONCILIATION_ORIGINAL_INTENT_AND_ACK_REQUIRED");
+ const review=files.reviewBytes??readFileSync(new URL("../"+CONDITIONAL_REVIEW_PATH,import.meta.url)),sql=files.sqlBytes??readFileSync(new URL("../"+CONDITIONAL_MIGRATION_PATH,import.meta.url));
+ if(!Buffer.isBuffer(review)||review.length<100||review.length>8192||!Buffer.isBuffer(sql)||sql.length<100||sql.length>32768)hold("REVIEWED_FILES");
+ await c.guard();
+ for(const [path,bytes] of [[CONDITIONAL_REVIEW_PATH,review],[CONDITIONAL_MIGRATION_PATH,sql]])if((await c.get(ROOT+"/contents/"+path+"?ref="+head))?.sha!==blob(bytes))hold("EXACT_REVIEWED_FILE_BLOB");
+ const verified=await runConditionalOwnerWorkflow(c,{key:"conditional-post-commission",inputs:{confirm:CONDITIONAL_COMMISSION_CONFIRM,expected_main_sha:head},
+  job:"verify-conditional-post-commission",steps:CONDITIONAL_COMMISSION_STEPS,artifactName:"conditional-post-commission",artifactFile:"conditional-post-commission.json",
+  allowDispatch:false,waitForCompletion:false,expectedRunId,
+  validateReceipt:(x,p)=>validateConditionalCommissionReceipt(x,p,sha(review),sha(sql),{allowHistoricalReadiness:true})});
+ if(verified.status!=="PROTECTED_WORKFLOW_ARTIFACT_VERIFIED")hold("RECONCILIATION_"+verified.status);
+ const receipt=verified.receipt,current=await c.guard(),commitment=current.repo.get(CONDITIONAL_COMMITMENT_VARIABLE),approval=current.repo.get(CONDITIONAL_APPROVAL_VARIABLE);
+ if(commitment!==undefined&&commitment!==receipt.policyCommitmentSha256||approval!==undefined&&!["0","1"].includes(approval)||approval==="1"&&commitment!==receipt.policyCommitmentSha256)hold("UNEXPECTED_PUBLIC_ACTIVATION");
+ const currentActivationState=approval==="1"?"ACTIVE_PUBLIC_PINS":commitment!==undefined?"COMMITMENT_ONLY":approval==="0"?"INACTIVE":"ABSENT",now=c.clock();
+ return {schema:"v39.phase5b.conditional-post-commission-reconciliation.v1",status:"CONDITIONAL_POST_COMMISSION_EVIDENCE_RECONCILED_NO_GO",mode:"READ_ONLY_HISTORICAL_RECONCILIATION",
+  reviewedMainSha:head,runId:verified.runId,protectedJobId:verified.protectedJobId,artifactId:verified.artifactId,historicalEvidenceVerified:true,
+  currentActivationState,currentPublicActivationVerified:currentActivationState==="ACTIVE_PUBLIC_PINS",currentPausedRuntimeVerified:true,
+  policyCommitmentSha256:receipt.policyCommitmentSha256,reviewSha256:receipt.reviewSha256,migrationSha256:receipt.migrationSha256,
+  actualReadinessObservedAtUtc:receipt.observedAtUtc,policyEffectiveUtc:receipt.policyEffectiveUtc,policyExpiresUtc:receipt.policyExpiresUtc,
+  currentPolicyIntervalState:now<utc(receipt.policyEffectiveUtc)?"NOT_YET_EFFECTIVE":now<utc(receipt.policyExpiresUtc)?"EFFECTIVE":"EXPIRED",
+  observedAtUtc:new Date(now).toISOString(),readOnly:true,readinessReverified:false,readinessFreshAtObservation:now-utc(receipt.observedAtUtc)<=900000,
+  workflowDispatches:0,variableWrites:0,localFileWrites:0,providerCalls:0,databaseWrites:0,secretReads:0,secretWrites:0,signaturesIssued:0,
+  paidParentEnabled:false,phase6PaidGo:false,scientificFamilyClosureGranted:false,physicalGateOutCertified:false};
+}
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- try{if(process.argv.length!==4)hold("ARGUMENTS");const out=await runConditionalPostCommissionOwner(process.argv[2],process.argv[3],{gh:conditionalOwnerGh()});console.log(JSON.stringify(out));
-  if(out.status!=="CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO")process.exitCode=2;
+ try{const readOnly=process.argv[2]==="--reconcile-read-only";let out;
+  if(readOnly){if(process.argv.length!==6||!ID(Number(process.argv[5]))||String(Number(process.argv[5]))!==process.argv[5])hold("RECONCILIATION_ARGUMENTS");
+   out=await reconcileConditionalPostCommissionEvidence(process.argv[3],process.argv[4],Number(process.argv[5]),{gh:conditionalOwnerGh()});
+  }else{if(process.argv.length!==4)hold("ARGUMENTS");out=await runConditionalPostCommissionOwner(process.argv[2],process.argv[3],{gh:conditionalOwnerGh()});}
+  console.log(JSON.stringify(out));
+  if(out.status!==(readOnly?"CONDITIONAL_POST_COMMISSION_EVIDENCE_RECONCILED_NO_GO":"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO"))process.exitCode=2;
  }catch(e){console.error(/^HOLD_P5B_CONDITIONAL_POST_OWNER_[A-Z0-9_]+$/.test(e?.message??"")?e.message:"HOLD_P5B_CONDITIONAL_POST_OWNER_REDACTED_NO_REPLAY");process.exitCode=2;}
 }

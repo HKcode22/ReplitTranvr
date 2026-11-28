@@ -2,15 +2,13 @@
 
 Phase5B simplifies recovery operations alongside Phase6. It does not restart the study or add scientific gates. Preserve f.8, Packet A/B, canonical Amendment E, C+D, all 16 feature dispositions and the distinct purpose-bound reference lane, signed calendar/draw, budget/STOP, provider rights, same-flight grouping and the 20/5/6 split. No replay, fabricated PRE, extended raw retention or schedule substitution for physical gate-out.
 
-## Current status — November 28 actual deployment and prospective completion
+## Current status — November 28 paused production audit
 
-Production target **#985 is deployed** at `86fac97f769c8fb3f4cc59ba0c0cca0c617b4269`; V0115 is installed and independently read back. Full retention [46185906210](https://github.com/HKcode22/ReplitTranvr/actions/runs/46185906210) passed both jobs. Actual actor [46186071702](https://github.com/HKcode22/ReplitTranvr/actions/runs/46186071702) passed its three roles, readiness and cleanup with paid steps skipped; the owner helper falsely rejected GitHub's masked step spelling.
+**Paid collection is paused at the owner's latest request; engineering, audit and protected retention continue.** The earlier Day5 pilot command is suspended and there is no automatic resume. Use the [single runbook](RUNBOOK.md) and [current checkpoint](checkpoints/2026-11-28_PAUSED_COMMISSIONING_RECONCILIATION.md) for one bounded owner continuation.
 
-The implemented engineering successor is [draft #986](https://github.com/HKcode22/ReplitTranvr/pull/986). Relay production remains `2d96b22345908aa4334335aa899aec71b2fec2cb`; [relay #32](https://github.com/HKcode22/TravnrClockRelay/pull/32) now fixes the actual 30-row variable-pagination failure. Exact relay head `c1fe9bd517bf7227b1408acb641368a497128c76` passed [CI 46187894878](https://github.com/HKcode22/TravnrClockRelay/actions/runs/46187894878), **208/208**. **Complete this relay-only cutover before #986**; do not repeat #985 or V0115.
+Target #986 and relay #32 are deployed. The actual protected commissioning job succeeded, but the owner checker rejected the observed masked readiness-step name. I154/T151 repairs that exact defect and adds historical read-only reconciliation; I155/T152 audits the existing deployment and pause without redoing release, migration, commissioning dispatch or paid acquisition. The new owner helpers are candidate repairs until their exact test and owner receipts are recorded.
 
-The owner's latest instruction authorizes bounded prospective scientific evidence under the existing frozen scope. Broad paid SOURCE/POST and automatic preparation were still paused in the last receipt. The first Day5 T24 SOURCE is **November 29 at 7:45 a.m. Pacific / 15:45Z**; nonpaid preparation opens November 28 at 7:45 p.m. Pacific / November 29 03:45Z. Original cutoffs, witness, rights, budget and no-replay checks remain mandatory.
-
-Latest actual study inventory at **20:23:12.872Z**: 180 timely bindings, 32 live Day4 T6 originals, 148 expired metadata-only, 10,998 historical member observations, zero linked/cutoff-safe PRE and zero global derived fragments/bundles/live links. All six P0 scientific requirements remain open. Counts remain 59 permanent families, 22 narrow closures and 37 not closed; code or CI does not close actual scientific acceptance.
+The inventory is **59 F / 155 I / 152 T / 10 C**, with **22 narrowly CLOSED / 37 NOT_CLOSED**. The six P0 families and all ten component acceptances remain incomplete. Neither a successful workflow nor a readiness receipt establishes actual cutoff-safe PRE, durable Packet B, truthful physical outcomes or repeated scientific success.
 
 ## Start here
 

@@ -1,28 +1,21 @@
 # Phase 5B single operational runbook
 
-## Current state — November 28 actual #985 completion
+## Current state — November 28 paid pause after actual #986 deployment
 
-Read the [current production evidence checkpoint](checkpoints/2026-11-28_PRODUCTION_EVIDENCE_COMPLETION.md) first.
+The [paused commissioning checkpoint](checkpoints/2026-11-28_PAUSED_COMMISSIONING_RECONCILIATION.md) controls this continuation. Actual target main is `b7ca27f81d85525a0f473b25859748b5b68ab854`; relay main is `4a061e1521c786d579dec1ccfa32ed0adec83a34`. Target #986 and relay #32 are merged; V0116 installation succeeded in the owner's terminal. Do not repeat these completed transitions.
 
-Production target **#985 is deployed** at `86fac97f769c8fb3f4cc59ba0c0cca0c617b4269`; V0115 is installed and independently read back. Full retention [46185906210](https://github.com/HKcode22/ReplitTranvr/actions/runs/46185906210) passed both jobs. Actual actor [46186071702](https://github.com/HKcode22/ReplitTranvr/actions/runs/46186071702) passed its three roles, readiness and cleanup with paid steps skipped; the owner helper falsely rejected GitHub's masked step spelling.
+Protected commissioning [run46193071338 / job141128062406](https://github.com/HKcode22/ReplitTranvr/actions/runs/46193071338/job/141128062406) succeeded. The owner checker expected `Verify V0115 V0116 and restricted storage readiness`; GitHub returned `Verify V0***5 V0***6 and restricted storage readiness`. I154/T151 accepts only the recorded commissioning alias and exact step identity while preserving actor, head, job, artifact, digest and clock checks. A stale readiness receipt is historical evidence only and cannot activate public pins.
 
-The implemented engineering successor is [draft #986](https://github.com/HKcode22/ReplitTranvr/pull/986). Relay production remains `2d96b22345908aa4334335aa899aec71b2fec2cb`; [relay #32](https://github.com/HKcode22/TravnrClockRelay/pull/32) now fixes the actual 30-row variable-pagination failure. Exact relay head `c1fe9bd517bf7227b1408acb641368a497128c76` passed [CI 46187894878](https://github.com/HKcode22/TravnrClockRelay/actions/runs/46187894878), **208/208**. **Complete this relay-only cutover before #986**; do not repeat #985 or V0115.
+### One audit-only owner continuation
 
-The owner's latest instruction authorizes bounded prospective scientific evidence under the existing frozen scope. Broad paid SOURCE/POST and automatic preparation were still paused in the last receipt. The first Day5 T24 SOURCE is **November 29 at 7:45 a.m. Pacific / 15:45Z**; nonpaid preparation opens November 28 at 7:45 p.m. Pacific / November 29 03:45Z. Original cutoffs, witness, rights, budget and no-replay checks remain mandatory.
+1. Use the exact reviewed paused-audit bootstrap supplied with the repair. It downloads immutable helpers to private temporary storage and preserves the Replit checkout. The existing private receipt directory is `$HOME/.phase5b-production-evidence-986/0f6d691ade52793c88b37b5217795c5bc7516da8`; do not remove or edit its dispatch intents or ACKs.
+2. The new `scripts/v39_phase5b_paused_production_audit_owner.mjs` audits the exact already-merged releases and uses the existing scientific-pause helper to keep new paid SOURCE, paid POST and future SOURCE-day preparation disabled. Existing retention, PRE/witness and cleanup paths remain operating. Already-admitted work is observed, not cancelled; a snapshot is not a scheduling guarantee.
+3. Reconcile only the original successful commissioning run with `--reconcile-read-only`. This performs no new dispatch, policy activation, migration, database/provider call or production merge. It verifies the original artifact and reports whether current public activation is absent/inactive/partial/active. Unknown ACK, identity drift or inaccessible evidence remains an explicit HOLD with no retry.
+4. Save a separate dated audit receipt. An audit may succeed while `phase6PaidGo` and scientific closure remain false. Any missing scientific observation stays missing; do not mark the six P0 families closed.
 
-Latest actual study inventory at **20:23:12.872Z**: 180 timely bindings, 32 live Day4 T6 originals, 148 expired metadata-only, 10,998 historical member observations, zero linked/cutoff-safe PRE and zero global derived fragments/bundles/live links. All six P0 scientific requirements remain open. Counts remain 59 permanent families, 22 narrow closures and 37 not closed; code or CI does not close actual scientific acceptance.
+The prior `REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS` command is suspended by the owner's latest pause instruction. Do not rerun it during the pause. No timed paid resume is configured. Reassessment can occur after several days, but time alone does not establish recovery. A later paid test must use a still-future original authorized window with fresh commissioning/admission, budget, STOP, cutoff, witness and preservation checks; a missed Day5 window cannot be moved or replayed.
 
-### One resumed owner sequence
-
-1. Finish only relay #32 using exact reviewed head `c1fe9bd517bf7227b1408acb641368a497128c76` and first-attempt CI46187894878. Its existing APPLY admits actual target #985 main; an already-proven relay merge uses RECOVER for remaining old pins. No target/V0115 replay.
-2. Deploy the final exact #986 head through its paused target-only helper. It independently requires the exact completed relay32 merge/tree/parents/CI, existing paused admission, STOP/task/quiescence, all mandatory target workflows, current pins and retention. Recovery never blindly repeats a merge or uncertain dispatch.
-3. Install/read back exact V0116 once and commission the implemented conditional producer/settlement through the existing protected actors. Actual PG16 installer/ACL/expiry tests passed 10/10. Future-effective policy is inspected without moving its effective time; production signing still enforces it. V0115 and signer identities are already in place.
-4. Run the corrected singleton-manifest ledger audit and three-free-read account audit. Ledger truth is separate from provider quota/billing. Counter changes still HOLD; before/after diagnostics identify the changing quantity without inventing a cause.
-5. Run `scripts/v39_phase5b_production_completion_986_owner.mjs <exact-reviewed-head> REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS` using the supplied immutable bootstrap command. The runner verifies existing PRE worker flags, performs four original first-window SOURCE admissions per horizon, observes actual PRE after SOURCE jobs finish, defers zeroeligible publication until all original T6 cutoffs, and prioritizes due POST over nonblocking publication. The full ceiling is 12 SOURCE plus at most four eligible POST GETs, 32 units. Final independent readbacks and append-only dated audit history retain actual success, missingness and expiry. An uncertain ACK is observed without replay; broad parents stay paused.
-
-The original late-retention incident46165883376 remains recorded even though the later premerge46185630589 and postmerge46185906210 full baselines passed. No expiry extension, raw reconstruction, physical-label substitution or automatic study restart is authorized by a successful audit.
-
-All sections below are preserved historical snapshots, not current executable steps.
+All sections below are historical snapshots. Their older release/pilot commands do not override this pause.
 
 ## Historical state — Nov27 after #980
 

@@ -106,6 +106,9 @@ on:
       - 'scripts/v39_phase5b_conditional_post_commission_v39.ts'
       - 'scripts/v39_phase5b_conditional_post_commission_owner.mjs'
       - 'tests/phase5b_conditional_post_commission_owner_v39.test.mjs'
+      - 'tests/fixtures/phase5b_actual_conditional_commission_46193071338.json'
+      - 'scripts/v39_phase5b_paused_production_audit_owner.mjs'
+      - 'tests/phase5b_paused_production_audit_owner_v39.test.mjs'
       - 'scripts/v39_phase5b_conditional_post_pilot_owner.mjs'
       - 'tests/phase5b_conditional_post_pilot_owner_v39.test.mjs'
       - 'scripts/v39_phase6_conditional_post_runtime_v39.ts'
@@ -183,6 +186,8 @@ jobs:
           node --check scripts/v39_phase5b_owner_scoped_exec_v39.mjs
           node --check scripts/v39_phase5b_production_completion_986_owner.mjs
           node --check scripts/v39_phase5b_conditional_post_commission_owner.mjs
+          node --check scripts/v39_phase5b_paused_production_audit_owner.mjs
+          node --test tests/phase5b_paused_production_audit_owner_v39.test.mjs
           node --check scripts/v39_phase5b_conditional_post_pilot_owner.mjs
           node --test tests/phase5b_day5_nonpaid_prepare_owner_v39.test.mjs tests/phase5b_prospective_source_pilot_owner_v39.test.mjs tests/phase5b_v0116_owner_once_v39.test.mjs tests/phase5b_owner_scoped_exec_v39.test.mjs tests/phase5b_production_completion_986_owner_v39.test.mjs tests/phase5b_production_completion_bootstrap_v39.test.mjs tests/phase5b_conditional_post_commission_owner_v39.test.mjs tests/phase5b_conditional_post_pilot_owner_v39.test.mjs
       - run: npm run check
