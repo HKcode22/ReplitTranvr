@@ -252,3 +252,46 @@ test("F026 #985 exact PRE writer compatibility worker change refuses callback pu
  for(const incomplete of full.map(path=>full.filter(x=>x!==path)))assertHold(runGuard({base,fixture:{changes:{...changes,[BASE]:incomplete}}}));
  for(const invalid of [[],...exact.map(path=>exact.filter(x=>x!==path)),[...exact,"server/unreviewed.ts"],[...exact,WRAPPER]])assertHold(runGuard({base,fixture:{changes:{...changes,[base]:invalid}}}));
 });
+
+test("F042 #986 exact prospective issuer and separate settlement workers preserve real callback refusal",()=>{
+ const base="86fac97f769c8fb3f4cc59ba0c0cca0c617b4269";
+ const exact=[
+  "server/lib/disruption/phase5ConditionalBoundSourceReview_v39.ts",
+  "server/lib/disruption/phase5ConditionalPrePermitPreparation_v39.ts",
+  "server/lib/disruption/phase5ConditionalPreQueuePacket_v39.ts",
+  "server/lib/disruption/phase5ConditionalSignedSchedulePair_v39.ts",
+  "server/lib/disruption/phase5V0083FuturePostOriginalDb_v39.ts",
+  "server/lib/disruption/phase6ConditionalPostRequestBinding_v39.ts",
+  "server/lib/disruption/phase6ConditionalPostSignedPublication_v39.ts",
+  "server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39.ts",
+  "server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39.ts",
+  "server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39.ts",
+  "server/lib/disruption/phase6ConditionalScheduleReceipts_v39.ts",
+  "server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39.ts",
+  "server/lib/disruption/phase6NativePostSignedPublication_v39.d.mts",
+  "server/lib/disruption/phase6NativePostSignedPublication_v39.mjs",
+  "server/lib/disruption/phase6PostNativePreCandidateReadOnce_v39.d.mts",
+  "server/lib/disruption/phase6PrivateSourcePostPublisherOnce_v39.d.mts",
+  "server/lib/disruption/phase7ConditionalScheduleSettlement_v39.ts",
+  "server/lib/disruption/phase7DurableDerivedBundleCandidate_v39.ts",
+  "server/lib/disruption/phase7ExactSourcePreProofProducer_v39.ts",
+  "server/lib/disruption/phase7LocalPrivatePostHandoff_v39.ts",
+  "server/lib/disruption/phase7PostPreservationBridge_v39.ts",
+  "server/lib/disruption/phase7RetainedPreCoverage_v39.ts",
+  "server/lib/disruption/phase7StoredPostRecoveryAdmission_v39.ts"
+];
+ const full=[...new Set([...postUnion,
+  "server/lib/disruption/phase7PostScopedGroup_v39.ts",
+  "server/lib/disruption/phase7PrePolicyCommission_v39.ts",
+  "server/lib/disruption/phase6AutonomousGithubControllerHeartbeat_v39.mjs",
+  "server/lib/disruption/phase6ActualPostOutcomeObservability_v39.ts",...exact])];
+ const changes={[BASE]:full,[base]:exact,[PIN]:full};
+ const result=runGuard({base,fixture:{changes}});
+ assert.equal(result.status,0,result.stdout+result.stderr);assert.equal(result.stdout.trim(),passMarker);
+ assert.equal(wrapperReadCount(result),1);
+ for(const missing of exact)assertHold(runGuard({base,fixture:{changes:{...changes,[base]:exact.filter(x=>x!==missing)}}}));
+ for(const extra of ["server/index.ts","server/unreviewed.ts","client/src/App.tsx",WRAPPER,".replit"])
+  assertHold(runGuard({base,fixture:{changes:{...changes,[base]:[...exact,extra]}}}));
+ for(const key of ["unstaged","staged","untracked"])assertHold(runGuard({base,fixture:{changes,[key]:[exact[0]]}}));
+ assertHold(runGuard({base,fixture:{changes,wrapperFalseSuccess:true}}),{wrapperRan:true});
+});

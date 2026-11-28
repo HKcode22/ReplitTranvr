@@ -13,6 +13,7 @@ import {hashPhase7DurableCandidate,type Phase7DurableDerivedBundle} from "./phas
 import {P7_ABSENT_PRE_PLACEHOLDER,type Phase7StoredPreFragment} from "./phase7FinalGroupAssembly_v39";
 import type {Phase7DerivedReleaseContract,Phase6ReleaseHorizon,Phase7ReleaseSplit} from "./phase6DerivedTrainingReleaseContract_v39";
 import type {Phase7ReviewedTransformationProfile} from "./phase7ReviewedSourceTransformation_v39";
+import {validateP7ConditionalScheduleBundle,type P7ConditionalScheduleBundle} from "./phase7ConditionalScheduleSettlement_v39";
 
 const HORIZONS=["T-24h","T-6h","T-90m"] as const;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -29,7 +30,7 @@ function checkScope(contract:Phase7DerivedReleaseContract,s:Scope){
 /** Exact preservation of an already retained fragment, NOT of every raw
  * source observation or of independent data lanes. An absent bundle is
  * an unsettled group, never a discarded PRE or fabricated outcome. */
-export function summarizePhase7RetainedPreCoverage(contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,s:Scope,fragments:readonly Phase7StoredPreFragment[],bundles:ReadonlyMap<string,Phase7DurableDerivedBundle>){
+export function summarizePhase7RetainedPreCoverage(contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,s:Scope,fragments:readonly Phase7StoredPreFragment[],bundles:ReadonlyMap<string,Phase7DurableDerivedBundle|P7ConditionalScheduleBundle>){
  checkScope(contract,s);need(fragments.length<=MAX_FRAGMENTS,"BOUND");
  const groups=new Map<string,Map<Phase6ReleaseHorizon,Phase7DerivedReleasePacket["rows"][number]>>();
  const ids=new Set<string>(),retained=counter(),finalized=counter(),unsettled=counter();
@@ -41,12 +42,25 @@ export function summarizePhase7RetainedPreCoverage(contract:Phase7DerivedRelease
   ids.add(row.releaseRowId);g.set(row.horizon,row);groups.set(f.groupId,g);retained[row.horizon]++;
  }
  need([...bundles.keys()].every(id=>groups.has(id)),"OUTSIDE_GROUP");
- let settledGroups=0,unsettledGroups=0,unsettledT24OnlyGroups=0,unsettledWithT6Groups=0,primaryObserved=0;
+ let settledGroups=0,unsettledGroups=0,unsettledT24OnlyGroups=0,unsettledWithT6Groups=0,primaryObserved=0,conditionalSettledGroups=0,conditionalPrimaryObserved=0;
  for(const [groupId,g] of groups){
   const b=bundles.get(groupId);
   if(!b){
    unsettledGroups++;if(g.size===1&&g.has("T-24h"))unsettledT24OnlyGroups++;if(g.has("T-6h"))unsettledWithT6Groups++;
    for(const h of g.keys())unsettled[h]++;
+   continue;
+  }
+  if(b.schema==="v39.phase7.conditional-schedule-derived-bundle.v1"){
+   validateP7ConditionalScheduleBundle(contract,b);
+   need(b.packet.packetId===groupId&&b.packet.rows.length===g.size,"CONDITIONAL_FINAL_GROUP_BINDING");
+   for(const got of b.packet.rows){
+    const prev=g.get(got.horizon);
+    need(prev&&got.releaseRowId===prev.releaseRowId&&got.cohortBucket===s.cohortBucket&&got.split===s.split&&same(got.featureBuckets,prev.featureBuckets)&&
+     (got.qualityFlags&P7_ABSENT_PRE_PLACEHOLDER)===0,"CONDITIONAL_PRESERVED_FEATURE_OR_ID_CHANGED");
+    for(const f of Object.keys(prev!.featureBuckets))need(got.missingness[f]===prev!.missingness[f],"CONDITIONAL_PRESERVED_MISSINGNESS_CHANGED");
+    finalized[got.horizon]++;
+   }
+   settledGroups++;conditionalSettledGroups++;conditionalPrimaryObserved++;
    continue;
   }
   const packet=serializePhase7DerivedReleasePacket(contract,b.packet),a=b.paired.groups;
@@ -68,7 +82,7 @@ export function summarizePhase7RetainedPreCoverage(contract:Phase7DerivedRelease
   settledGroups++;
  }
  need(HORIZONS.every(h=>retained[h]===finalized[h]+unsettled[h])&&groups.size===settledGroups+unsettledGroups,"DENOMINATOR");
- return {schema:"v39.phase7.retained-pre-coverage.v1",...s,retainedPreFragments:fragments.length,retainedGroups:groups.size,settledGroups,unsettledGroups,unsettledT24OnlyGroups,unsettledWithT6Groups,primaryObserved,retainedByHorizon:retained,finalizedByHorizon:finalized,unsettledByHorizon:unsettled,sourceCompletenessCertified:false,independentSourceLanesCertified:false,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+ return {schema:"v39.phase7.retained-pre-coverage.v1",...s,retainedPreFragments:fragments.length,retainedGroups:groups.size,settledGroups,unsettledGroups,unsettledT24OnlyGroups,unsettledWithT6Groups,primaryObserved,conditionalSettledGroups,conditionalPrimaryObserved,retainedByHorizon:retained,finalizedByHorizon:finalized,unsettledByHorizon:unsettled,sourceCompletenessCertified:false,independentSourceLanesCertified:false,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
 }
 /** Same MVCC snapshot across the TWO already commissioned read-only roles.
  * Explicit per-cohort bounds. Do not fall back to an owner login or retry
@@ -101,7 +115,7 @@ export async function readPhase7RetainedPreCoverage(preReader:Pool,bundleReader:
    need(packet.rows?.length===1&&packet.rows[0].releaseRowId===row.row_id&&packet.rows[0].horizon===row.horizon,"STORED_FRAGMENT_ROW");
    return {groupId:row.group_id,contractSha256:row.contract_sha256,profileSha256:row.profile_sha256,packetSha256:row.packet_sha256,packet};
   });
-  const groupIds=[...new Set(fragments.map(f=>f.groupId))],bundles=new Map<string,Phase7DurableDerivedBundle>();
+  const groupIds=[...new Set(fragments.map(f=>f.groupId))],bundles=new Map<string,Phase7DurableDerivedBundle|P7ConditionalScheduleBundle>();
   let byteTotal=0;
   for(let i=0;i<groupIds.length;i+=256){
    const scope=groupIds.slice(i,i+256);
@@ -110,8 +124,10 @@ export async function readPhase7RetainedPreCoverage(preReader:Pool,bundleReader:
    const found=(await b.query("SELECT packet_id::text,bundle_sha256,row_count,research_expiry_utc,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=ANY($1::uuid[])",[scope])).rows;
    need(found.length===vcap.n,"SNAPSHOT_BUNDLE_COUNT");
    for(const row of found){
-    need(Buffer.isBuffer(row.payload_bytes)&&hash(row.payload_bytes)===row.bundle_sha256&&row.row_count===3&&row.research_expiry_utc instanceof Date&&row.research_expiry_utc.toISOString()===contract.researchExpiryUtc&&!bundles.has(row.packet_id),"STORED_BUNDLE_BYTES");
-    bundles.set(row.packet_id,JSON.parse(row.payload_bytes.toString("utf8")));
+    need(Buffer.isBuffer(row.payload_bytes)&&hash(row.payload_bytes)===row.bundle_sha256&&Number.isInteger(row.row_count)&&row.row_count>=1&&row.row_count<=3&&row.research_expiry_utc instanceof Date&&row.research_expiry_utc.toISOString()===contract.researchExpiryUtc&&!bundles.has(row.packet_id),"STORED_BUNDLE_BYTES");
+    const value=JSON.parse(row.payload_bytes.toString("utf8"));
+    need(value.packet?.rows?.length===row.row_count,"STORED_BUNDLE_ROW_COUNT");
+    bundles.set(row.packet_id,value);
    }
   }
   const result=summarizePhase7RetainedPreCoverage(contract,profile,s,fragments,bundles);

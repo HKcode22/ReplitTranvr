@@ -21,6 +21,7 @@ import {beforeAll,afterAll,describe,it,expect} from "vitest";
 import {Pool,Client} from "pg";
 import {inspectV0115,installV0115Once,V0115_PATH,NATIVE_PATH} from "../scripts/v39_phase5b_v0115_owner_once_v39.mjs";
 import {readStudyPreservationMetadata} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
+import {PILOT_PRESERVATION_SQL} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {URL as NodeURL} from "node:url";
 import {readFileSync} from "node:fs";
@@ -1048,6 +1049,21 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
        }finally{await c.query("ROLLBACK");c.release();}
       };
       const preservedBefore=await census();expect(preservedBefore?.livePacketBMetadataLinks).toBeGreaterThanOrEqual(1);
+      // Execute the new owner pilot's exact aggregate readback SQL against
+      // the actual committed restricted Stage14/V0087/P7 fixture. Only the
+      // fixture's manifest/day/window differ; the production CLI pins Day5.
+      const pilotCensus=async()=>{
+       const owner=await admin.connect();
+       try{await owner.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+        const rows=(await owner.query(PILOT_PRESERVATION_SQL,[manifest,horizon,dispatch.toISOString(),1])).rows;
+        expect(rows).toHaveLength(1);expect(rows[0].query_digest).toBe(q2);
+        return rows[0];
+       }finally{await owner.query("ROLLBACK");owner.release();}
+      };
+      const pilotBefore=await pilotCensus();
+      expect(pilotBefore).toMatchObject({reserved:true,reserved_units:2,bound:true,timely_bound:true,
+       pre_rows:1,cutoff_safe_pre_rows:1,verified_pre_rows:1,durable_packet_b_rows:1,conditional_packet_b_rows:1,uncertain_rows:0});
+      expect(pilotBefore.evidence_expires_at_utc).toBeInstanceOf(Date);
       expect(JSON.stringify(verified)).not.toContain(flight);expect(JSON.stringify(verified)).not.toContain(response);
       const mixed=await readP6ConditionalPostT6PreservationBatch(scoped,{...scope,candidates:[...scope.candidates,{...scope.candidates[0],flightInstanceId:"leg:g5a:"+sha("absent same-frame CI flight")}]},input);
       expect(mixed).toMatchObject({candidateCount:2,sourceEligibleCount:1,verifiedPacketBGroupCount:1,unresolvedPacketBGroupCount:0,unavailableCount:1,phase6PaidGo:false});
@@ -1165,6 +1181,9 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
       expect(preservedAfter?.livePacketBMetadataLinks).toBe(preservedBefore!.livePacketBMetadataLinks-1);
       expect(preservedAfter?.exactLivePreRows).toBe(preservedBefore!.exactLivePreRows);
       expect(preservedAfter?.exactLivePreWithoutLivePacketBMetadataLink).toBe(preservedBefore!.exactLivePreWithoutLivePacketBMetadataLink+1);
+      const pilotAfter=await pilotCensus();
+      expect(pilotAfter).toMatchObject({pre_rows:1,verified_pre_rows:1,durable_packet_b_rows:0,conditional_packet_b_rows:0,evidence_expires_at_utc:null});
+      console.log("P5B_PROSPECTIVE_PILOT_ACTUAL_PG16_PRESERVATION_READBACK_PASS");
       console.log("S011_REAL_STUDY_PRE_PACKET_B_LIVE_LINK_METADATA_BEFORE_AFTER_EXPIRY_PASS");
       const absent=await readP6ConditionalPostT6PreservationBatch(scoped,scope,input);
       expect(absent).toMatchObject({candidateCount:1,sourceEligibleCount:1,verifiedPacketBGroupCount:0,unresolvedPacketBGroupCount:1,unavailableCount:1,postPacketsIssued:0,phase6PaidGo:false});

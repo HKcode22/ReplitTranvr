@@ -22,6 +22,7 @@ import {inspectP7PreEvidenceBatchPublisher,openP7StoredPreLaneArchivePort,publis
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeonEndpoint_v39";
 import {P5_E_V0079_SOURCE_READONLY_LOGIN_V39} from "../server/lib/disruption/phase5AmendmentEOriginalFidsReadonlyCompiler_v39";
+import {deriveP6ConditionalPostEnvironment,P6_CONDITIONAL_POST_COMPILER_ENV,P6_CONDITIONAL_POST_PUBLIC_ENV} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P7_LOCAL_PRE_ROLE_"+s)};
 const roles=["lane","proof","publisher"] as const;
 const common=["PATH","HOME","TMPDIR","RUNNER_TEMP","RUNNER_TRACKING_ID","GITHUB_ACTIONS","GITHUB_REPOSITORY","GITHUB_REF","GITHUB_EVENT_NAME",
@@ -31,6 +32,7 @@ const common=["PATH","HOME","TMPDIR","RUNNER_TEMP","RUNNER_TRACKING_ID","GITHUB_
  "P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256","P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64",
  "P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64",
  "P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256","P6_PHASE7_PRE_PROOF_ISSUER_APPROVED","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED"];
+const conditionalPost=[...P6_CONDITIONAL_POST_COMPILER_ENV,...P6_CONDITIONAL_POST_PUBLIC_ENV,"P6_CONDITIONAL_POST_POLICY_BASE64","P6_CONDITIONAL_POST_POLICY_SHA256"];
 const daily=["P6_NONPAID_DAILY_POLICY_BASE64","P6_NONPAID_DAILY_POLICY_SHA256"];
 const instructionPins=["P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","P6_PRIVATE_DAY_INDEX_REVISION","P6_PRIVATE_DAY_INDEX_SHA256","P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256"];
 const reader=["P6_PRIVATE_READER_DATABASE_URL","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED","P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN","P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN"];
@@ -61,7 +63,7 @@ export function projectP7LocalRoleEnvironment(e:NodeJS.ProcessEnv,role:P7LocalPr
   (role!=="lane"&&!!e[laneKey])||(role!=="proof"&&!!e[proofKey])||(role!=="publisher"&&!!e.P6_PRIVATE_PUBLISHER_DATABASE_URL)||(role==="lane"&&!!e.P6_PRIVATE_READER_DATABASE_URL&&!metadata))hold("CROSS_ROLE_LAUNCH_CREDENTIALS");
  const out:NodeJS.ProcessEnv={};
  const laneMetadata=metadata?["P6_CONDITIONAL_LATER_METADATA_READ_ENABLED","P6_PRIVATE_READER_DATABASE_URL","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED","P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN"]:[];
- for(const name of [...common,...roleOnly[role],...laneMetadata,...(role==="publisher"?[]:instructionPins)])if(e[name]!==undefined)out[name]=e[name];
+ for(const name of [...common,...roleOnly[role],...laneMetadata,...(role==="lane"?conditionalPost:[]),...(role==="publisher"?[]:instructionPins)])if(e[name]!==undefined)out[name]=e[name];
  if(role==="publisher"){
   // The publisher never receives a live SOURCE password, even in its
   // launch step. Endpoint-only pointer was made by the lane step after
@@ -93,7 +95,7 @@ async function start(role:P7LocalPreRole){
   endpoint=inspectEndpoint(dir);
   if(role==="proof"&&!sameP6NeonDatabaseEndpoint(source(e.V39_P5_SOURCE_DATABASE_URL,true),source(endpoint,false)))hold("SOURCE_ENDPOINT_DRIFT");
  }
- const env=projectP7LocalRoleEnvironment(e,role,endpoint);
+ const env=projectP7LocalRoleEnvironment(role==="lane"?deriveP6ConditionalPostEnvironment(e):e,role,endpoint);
  // This is the actual paid-child startup, before the separate provider step.
  // Actor-only diagnostics have no signed day index and must not invent one.
  if(role!=="publisher"&&e.V39_P5_CHILD_CONFIRM==="ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET")

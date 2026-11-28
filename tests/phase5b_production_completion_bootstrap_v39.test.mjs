@@ -1,0 +1,133 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,lstatSync,symlinkSync,rmSync,existsSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join,resolve,dirname} from "node:path";
+import {fileURLToPath} from "node:url";
+import {spawnSync} from "node:child_process";
+import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+
+// Run the actual downloaded bootstrap in its own process. Only the external
+// GH boundary and delegated helper results are synthetic. No token, database,
+// provider, network request or Git mutation is available to these fixtures.
+const repo=dirname(dirname(fileURLToPath(import.meta.url))),head="a".repeat(40),main="b".repeat(40);
+const self="scripts/v39_phase5b_production_completion_986_owner.mjs",pauseBlob="c47c4d688d746f3e7c8f3119d3eb9068c3840c30";
+const shellQuote=s=>"'"+s.replaceAll("'","'\\''")+"'";
+test("CI installs locked project dependencies before actual bootstrap subprocess tests",()=>{
+ const workflow=readFileSync(join(repo,".github/workflows/phase5b-source-diagnostics-offline.yml"),"utf8");
+ const job=workflow.split(/^  fixed-metadata-only:\s*$/m)[1]?.split(/^  [a-zA-Z0-9_-]+:\s*$/m)[0];
+ assert(job,"the mandatory offline metadata job must exist");
+ const steps=job.split(/^      - /m).slice(1);
+ const install=steps.findIndex(step=>/^run: npm ci --include=dev --no-audit --no-fund\s*$/m.test(step));
+ const bootstrap=steps.findIndex(step=>/^\s*node --test .*tests\/phase5b_production_completion_bootstrap_v39\.test\.mjs(?:\s|$)/m.test(step));
+ assert(install>=0,"install the locked real pg dependency");
+ assert(bootstrap>install,"the actual bootstrap requires pg before its first immutable GitHub GET");
+});
+function runBootstrap(options={}){
+ const root=mkdtempSync(join(tmpdir(),"p5b-bootstrap-")),home=join(root,"home"),bin=join(root,"bin"),work=join(root,"project"),scratch=join(root,"scratch");
+ for(const path of [home,bin,work,scratch])mkdirSync(path,{mode:0o700});
+ const file=join(root,"state.json"),driver=join(root,"child.mjs"),bootstrap=join(root,"bootstrap.mjs");
+ const original=readFileSync(join(repo,self));writeFileSync(bootstrap,original,{mode:0o600});
+ const state={head,main,base:COMPLETION_BASE,relay:COMPLETION_RELAY_HEAD,merged:options.alreadyMerged===true,gets:[],children:[],options,files:{}};
+ const stageFiles={
+  "scripts/v39_phase5b_source_only_successor_owner.sh":"TARGET",
+  "scripts/v39_phase5b_v0116_owner_once_v39.mjs":"V0116",
+  "scripts/v39_phase5b_conditional_post_commission_owner.mjs":"COMMISSION",
+  "scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs":"ACTOR",
+  "scripts/v39_phase5b_budget_reconcile_owner.mjs":"BUDGET",
+  "review-tools/p6_launch_free_account_audit_v39.mjs":"FREE",
+  "scripts/v39_phase5b_retention_p7_inventory_owner.mjs":"PRESERVATION"
+ };
+ const childSource=stage=>stage==="TARGET"?"#!/usr/bin/env bash\nexec "+shellQuote(process.execPath)+" "+shellQuote(driver)+" TARGET \"$@\"\n":
+  "process.argv.splice(2,0,"+JSON.stringify(stage)+");await import("+JSON.stringify(driver)+");\n";
+ for(const path of COMPLETION_FILES)state.files[path]=Buffer.from(stageFiles[path]?childSource(stageFiles[path]):"{}\n").toString("base64");
+ state.files[self]=original.toString("base64");state.files["owner-retention-relay-cutover.mjs"]=Buffer.from(childSource("RELAY")).toString("base64");
+ state.pause=readFileSync(join(repo,"scripts/v39_phase5b_scientific_pause_owner.sh")).toString("base64");
+ writeFileSync(file,JSON.stringify(state));
+ writeFileSync(join(work,"package.json"),'{"name":"isolated-bootstrap-fixture","private":true}\n');
+ symlinkSync(join(repo,"node_modules"),join(work,"node_modules"),"dir");
+ writeFileSync(driver,`
+import fs from 'node:fs';
+const file=${JSON.stringify(file)},s=JSON.parse(fs.readFileSync(file,'utf8')),stage=process.argv[2],args=process.argv.slice(3);
+const readonly=stage==='TARGET'&&args[0]==='VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY';
+const scope=stage==='FREE'?'FREE_ACCOUNT_ONLY':['TARGET','V0116','BUDGET','PRESERVATION'].includes(stage)&&!readonly?'DB_AND_GH':'GH_ONLY';
+const keys=['DATABASE_URL','V39_DATABASE_RUNTIME_URL','AERODATABOX_API_KEY','RAPIDAPI_KEY','PRE_SIGNING_KEY','POST_SIGNING_KEY','NODE_OPTIONS','NODE_PATH','BASH_ENV','GH_TOKEN','GITHUB_TOKEN'];
+const actual=keys.filter(k=>process.env[k]);s.children.push({stage,scope,args,keys:actual,cwd:process.cwd()});fs.writeFileSync(file,JSON.stringify(s));
+const expected=scope==='FREE_ACCOUNT_ONLY'?['AERODATABOX_API_KEY']:scope==='DB_AND_GH'?['DATABASE_URL','GH_TOKEN']:['GH_TOKEN'];
+if(JSON.stringify(actual.sort())!==JSON.stringify(expected.sort())||process.env.GH_HOST!=='github.com'||['ADB_AUTO_COLLECT','V39_PHASE6_PROCESS_ARMED','V39_PHASE6_OWNER_APPROVED'].some(k=>process.env[k]!=='0'))throw Error('SCOPED_CHILD_ENVIRONMENT_FAILURE');
+if(s.options.failingStage===stage){console.error('SYNTHETIC_PRIVATE_ERROR_SENTINEL');console.error('HOLD_BOOTSTRAP_FIXTURE_SAFE_FAILURE');process.exit(2);}
+let r;const at=new Date().toISOString();
+if(stage==='RELAY')r={status:'EXACT_RELAY_RETENTION_RECOVERY_DEPLOYED_WITH_PAID_ROUTES_PAUSED',targetMainSha:s.base};
+else if(stage==='TARGET'){
+ if(readonly)r={status:'EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY',reviewedHeadSha:s.head,targetMainSha:s.main};
+ else{s.merged=true;fs.writeFileSync(file,JSON.stringify(s));console.log('PAUSED_TARGET_SUCCESSOR_DEPLOYED actual-fixture');process.exit(0);}
+}
+else if(stage==='V0116')r={status:'V0116_INSTALLED_EXACT_NO_GO',schemaInstalled:true,providerCalls:0,studyDataWrites:0};
+else if(stage==='COMMISSION')r={status:'CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO'};
+else if(stage==='ACTOR')r={status:'PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES'};
+else if(stage==='BUDGET')r={status:'REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO',mismatchCount:0,providerCalls:0,databaseWrites:0,currentAndFutureDateUnreservedUpperBound:35000,protectedFloor:1000,observedAtUtc:at};
+else if(stage==='FREE')r={status:'FREE_ACCOUNT_PREARM_STABLE_ZERO_ACTIVE_SUBSCRIPTIONS_NO_PAID_PROVIDER',balancesStable:true,activeBillableSubscriptions:0,providerFreeReads:3,providerPaidGets:0,providerMutations:0,holdReasons:[],apiUnitsRemaining:59286,observedAtUtc:at};
+else if(stage==='PRESERVATION')r={status:'P5B_RETENTION_AND_P7_STORAGE_METADATA_READONLY'};
+else throw Error('UNEXPECTED_CHILD');
+console.log(JSON.stringify(r));
+`,{mode:0o600});
+ writeFileSync(join(bin,"gh"),"#!"+process.execPath+"\n"+`
+const fs=require('node:fs'),crypto=require('node:crypto'),file=${JSON.stringify(file)},s=JSON.parse(fs.readFileSync(file,'utf8')),a=process.argv.slice(2),p=a[3];
+s.gets.push(a);fs.writeFileSync(file,JSON.stringify(s));
+if(a[0]!=='api'||a[1]!=='--method'||a[2]!=='GET'||a[a.indexOf('--hostname')+1]!=='github.com')process.exit(91);
+if(['DATABASE_URL','V39_DATABASE_RUNTIME_URL','AERODATABOX_API_KEY','RAPIDAPI_KEY','PRE_SIGNING_KEY','POST_SIGNING_KEY','NODE_OPTIONS','NODE_PATH','BASH_ENV'].some(k=>process.env[k]))process.exit(92);
+let r;const content=p.match(/^repos\\/(HKcode22\\/(?:ReplitTranvr|TravnrClockRelay))\\/contents\\/(.+)\\?ref=([a-f0-9]{40})$/);
+if(content){
+ const path=content[2];if(path===s.options.failedDownload)process.exit(93);
+ if(content[3]!== (content[1].endsWith('TravnrClockRelay')?s.relay:s.head)||typeof s.files[path]!=='string')process.exit(94);
+ const bytes=Buffer.from(s.files[path],'base64'),hash=crypto.createHash('sha1').update('blob '+bytes.length+'\\0').update(bytes).digest('hex');
+ r={type:'file',path,encoding:'base64',size:bytes.length,content:s.files[path],sha:s.options.corruptSelf&&path===${JSON.stringify(self)}?'0'.repeat(40):hash};
+}else if(p==='repos/HKcode22/ReplitTranvr/git/blobs/${pauseBlob}')r={encoding:'base64',content:s.pause};
+else if(p==='user')r={login:'HKcode22'};
+else if(p==='repos/HKcode22/ReplitTranvr/git/ref/heads/main')r={object:{sha:s.merged?s.main:s.base}};
+else if(p==='repos/HKcode22/ReplitTranvr/pulls/986')r={number:986,head:{sha:s.head,repo:{full_name:'HKcode22/ReplitTranvr'}},base:{ref:'main',repo:{full_name:'HKcode22/ReplitTranvr'}},state:s.merged?'closed':'open',merged:s.merged,merge_commit_sha:s.merged?s.main:null};
+else if(p==='repos/HKcode22/TravnrClockRelay/pulls/32')r={number:32,head:{sha:s.relay,repo:{full_name:'HKcode22/TravnrClockRelay'}},base:{ref:'main',repo:{full_name:'HKcode22/TravnrClockRelay'}},state:s.merged?'closed':'open',merged:s.merged};
+else process.exit(95);
+process.stdout.write(JSON.stringify(r)+'\\n');
+`,{mode:0o700});
+ try{
+  const result=spawnSync(process.execPath,[bootstrap,head,"REPAIR_AUDIT"],{cwd:work,encoding:"utf8",timeout:30000,
+   env:{PATH:bin+":"+process.env.PATH,HOME:home,LANG:"C",TMPDIR:scratch,
+    DATABASE_URL:"postgresql://synthetic-owner@invalid.invalid/fixture",V39_DATABASE_RUNTIME_URL:"RUNTIME_SENTINEL",AERODATABOX_API_KEY:"FREE_SENTINEL",RAPIDAPI_KEY:"FORBIDDEN_SENTINEL",
+    PRE_SIGNING_KEY:"PRE_SENTINEL",POST_SIGNING_KEY:"POST_SENTINEL",GH_TOKEN:"SYNTHETIC_GH_NO_NETWORK",GH_HOST:"wrong.invalid",NODE_OPTIONS:"--no-warnings",NODE_PATH:"/forbidden",BASH_ENV:"/forbidden"}});
+  assert.equal(result.error,undefined,result.error?.message);
+  const after=JSON.parse(readFileSync(file,"utf8")),receipts=join(home,".phase5b-production-evidence-986",head);
+  assert(after.gets.every(a=>a[2]==="GET"));assert.deepEqual(readdirSync(scratch),[],"download scratch is always removed");
+  assert.equal(readFileSync(join(work,"package.json"),"utf8"),'{"name":"isolated-bootstrap-fixture","private":true}\n');
+  assert.doesNotMatch(result.stdout+result.stderr,/SYNTHETIC_PRIVATE_ERROR_SENTINEL|SCOPED_CHILD_ENVIRONMENT_FAILURE|RUNTIME_SENTINEL|FREE_SENTINEL|PRE_SENTINEL|POST_SENTINEL/);
+  const saved=existsSync(receipts)?readdirSync(receipts):[];
+  const completion=existsSync(join(receipts,"COMPLETION.json"))?JSON.parse(readFileSync(join(receipts,"COMPLETION.json"),"utf8")):null;
+  if(completion){
+   assert.equal(lstatSync(receipts).mode&0o077,0);assert.equal(lstatSync(join(receipts,"COMPLETION.json")).mode&0o077,0);
+   assert(existsSync(join(receipts,"audit-history")));assert(readdirSync(join(receipts,"audit-history")).some(x=>x.startsWith("COMPLETION-")));
+  }
+  return {...result,after,saved,completion};
+ }finally{rmSync(root,{recursive:true,force:true});}
+}
+test("actual bootstrap refuses a mismatched self blob before any child effect",()=>{
+ const r=runBootstrap({corruptSelf:true});assert.equal(r.status,2,r.stdout+r.stderr);assert.equal(r.after.children.length,0);assert.equal(r.after.gets.length,1);assert.equal(r.completion,null);
+});
+test("failed immutable dependency download starts no relay, target, DB or provider child",()=>{
+ const r=runBootstrap({failedDownload:COMPLETION_FILES[0]});assert.equal(r.status,2,r.stdout+r.stderr);assert.equal(r.after.children.length,0);assert.equal(r.completion,null);
+ assert(r.saved.every(name=>!name.endsWith(".json")&&!name.endsWith(".log")));
+});
+test("actual bootstrap captures helper JSON, scopes every credential and preserves private receipts",()=>{
+ const r=runBootstrap();assert.equal(r.status,0,r.stdout+r.stderr);
+ assert.deepEqual(r.after.children.map(x=>x.stage),["RELAY","TARGET","V0116","COMMISSION","ACTOR","BUDGET","FREE","PRESERVATION"]);
+ assert.equal(r.completion.status,"REPAIRED_AND_AUDITED_PRODUCTION_EVIDENCE_NOT_YET_COLLECTED");assert.deepEqual(r.completion.scientificFamiliesClosed,[]);
+ assert(r.after.children.every(x=>resolve(x.cwd)!==repo));assert.match(r.stdout,/PHASE5B_STEP V0116 V0116_INSTALLED_EXACT_NO_GO/);
+});
+test("actual bootstrap resumes completed target through GH-only readonly verification",()=>{
+ const r=runBootstrap({alreadyMerged:true});assert.equal(r.status,0,r.stdout+r.stderr);
+ assert(!r.after.children.some(x=>x.stage==="RELAY"));const target=r.after.children.filter(x=>x.stage==="TARGET");
+ assert.equal(target.length,1);assert.equal(target[0].scope,"GH_ONLY");assert.equal(target[0].args[0],"VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY");
+});
+test("actual mutation stage failure stops all downstream children and redacts private error details",()=>{
+ const r=runBootstrap({failingStage:"V0116"});assert.equal(r.status,2,r.stdout+r.stderr);assert.deepEqual(r.after.children.map(x=>x.stage),["RELAY","TARGET","V0116"]);
+ assert.equal(r.completion,null);assert.match(r.stderr,/HOLD_BOOTSTRAP_FIXTURE_SAFE_FAILURE/);assert.match(r.stderr,/STEP_V0116_FAILED_NO_AUTOMATIC_RETRY/);
+});

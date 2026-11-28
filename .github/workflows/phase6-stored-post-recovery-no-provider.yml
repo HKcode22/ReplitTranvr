@@ -50,7 +50,7 @@ jobs:
     environment: phase6-protected-runtime
     if: ${{ github.ref == 'refs/heads/main' && vars.P6_PHASE7_POST_RECOVERY_ENABLED == '1' && ((github.event_name == 'workflow_run' && github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'timed_out')) || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'RECOVER_EXACT_COMMITTED_POST_NO_PROVIDER')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       ADB_AUTO_COLLECT: '0'
       V39_PHASE6_PROCESS_ARMED: '0'
@@ -104,6 +104,19 @@ jobs:
       P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64 }}
       P6_PHASE7_POST_RECOVERY_REVIEWER_APPROVED: ${{ secrets.P6_PHASE7_POST_RECOVERY_REVIEWER_APPROVED }}
       P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+      P6_CONDITIONAL_POST_RECEIPTS_APPROVED: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED || '' }}
+      P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256: ${{ vars.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256 || '' }}
+      V39_P5_APPROVED_CODE_SHA: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.V39_P5_APPROVED_CODE_SHA || '' }}
+      P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 || '' }}
+      P6_PHASE7_POST_PRESERVATION_POLICY_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_PHASE7_POST_PRESERVATION_POLICY_BASE64 || '' }}
+      P6_NATIVE_POST_POLICY_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_NATIVE_POST_POLICY_BASE64 || '' }}
+      P6_NATIVE_POST_POLICY_SHA256: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_NATIVE_POST_POLICY_SHA256 || '' }}
+      P6_PHASE5B_DERIVATION_APPROVAL_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && vars.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64 || '' }}
+      P6_PHASE5B_DERIVATION_LEGACY_SELECTOR: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 || '' }}
+      P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 || '' }}
+      P6_PHASE5B_DERIVATION_EXECUTABLE_SHA: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA || '' }}
+      P6_NONPAID_DAILY_POLICY_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && (vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 != '' && secrets.P6_PHASE5B_CONDITIONAL_DAILY_POLICY_BASE64 || vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 == '' && secrets.P6_NONPAID_DAILY_POLICY_BASE64 || '') || '' }}
+      P6_NONPAID_DAILY_POLICY_SHA256: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && (vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 != '' && secrets.P6_PHASE5B_CONDITIONAL_DAILY_POLICY_SHA256 || vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 == '' && secrets.P6_NONPAID_DAILY_POLICY_SHA256 || '') || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -135,7 +148,7 @@ jobs:
           set -Eeuo pipefail
           set +x
           umask 077
-          npx --no-install tsx scripts/v39_phase7_stored_post_recovery_github_v39.ts issue
+          npx --no-install tsx scripts/v39_phase6_conditional_post_runtime_v39.ts recovery issue
       - name: Publish signed receipt and independently read back exact private bytes
         env:
           P6_PHASE7_PRIVATE_REVIEW_PUBLISH_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_PUBLISH_APPROVED }}
@@ -144,7 +157,7 @@ jobs:
           set -Eeuo pipefail
           set +x
           umask 077
-          npx --no-install tsx scripts/v39_phase7_stored_post_recovery_github_v39.ts publish
+          npx --no-install tsx scripts/v39_phase6_conditional_post_runtime_v39.ts recovery publish
       - name: Start independent POST reviewer (restricted no-provider process)
         env:
           AERODATABOX_API_KEY: ''
@@ -164,7 +177,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          npx --no-install tsx scripts/v39_phase7_local_post_review_roles_v39.ts start reviewer
+          npx --no-install tsx scripts/v39_phase6_conditional_post_runtime_v39.ts reviewer start reviewer
       - name: Start independent POST publisher (restricted no-provider process)
         env:
           AERODATABOX_API_KEY: ''
@@ -191,7 +204,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          npx --no-install tsx scripts/v39_phase7_stored_post_recovery_github_v39.ts settle
+          npx --no-install tsx scripts/v39_phase6_conditional_post_runtime_v39.ts recovery settle
       - name: Stop independent POST role processes (no replay)
         if: always()
         run: |

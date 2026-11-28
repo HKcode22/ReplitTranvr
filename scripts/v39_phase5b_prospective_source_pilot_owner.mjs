@@ -1,0 +1,414 @@
+#!/usr/bin/env node
+/** Owner-only first-window SOURCE pilot on the existing signed Day5 plan.
+ * The owner reads planning/ledger metadata and dispatches at most four
+ * existing one-GET children. The children remain the independent Ed25519,
+ * policy, rights, budget, original-clock and PRE/P7 authority. This helper
+ * never signs, rewrites a packet, changes an enable flag, or reads a secret.
+ * A durable intent precedes the first POST; any restart is read-only.
+ */
+import {createHash} from "node:crypto";
+import {createRequire} from "node:module";
+import {spawnSync} from "node:child_process";
+import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,writeFileSync} from "node:fs";
+import {dirname,join,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {validateP6DayEpochIndexBytes} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
+
+export const PILOT_REPO="HKcode22/ReplitTranvr";
+export const PILOT_WORKFLOW="phase5-one-signed-day-source-child-dispatch.yml";
+export const PILOT_MANIFEST="a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e";
+export const PILOT_PLAN_SHA256="a2d75b5dc24ffab21cd21368ea2864cfffa905aaa3b5e0cefa9a733bab857a69";
+export const PILOT_PLAN_PATH="data-collection/phase5/planning/phase6-source-day-05.json";
+// These are already commissioned independent nonpaid schedules. A paid
+// SOURCE must not be admitted into a disabled preservation chain. No flag
+// is changed here, and historical readback remains available if one stops.
+export const PILOT_PRE_REQUIRED_FLAGS=Object.freeze({P6_PRIVATE_LATER_ENROLL_ENABLED:"1",P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED:"1",
+ P6_PRIVATE_T24_ENROLL_ENABLED:"1",P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED:"1",P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED:"1",
+ P5_CD_GH_PRE_SCHEDULE_ENABLED:"1",P6_PRIVATE_T24_EXECUTION_ENABLED:"1",P5_CD_GH_T24_SCHEDULE_ENABLED:"1",P6_T24_CUSTODY_ENABLED:"1"});
+const ROOT="repos/"+PILOT_REPO,OWNER="HKcode22",SLOTS=["HUB","MID_A","MID_B","REGIONAL"];
+const HORIZONS=["T-24h","T-6h","T-90m"],MODES=["INSPECT","DISPATCH_FIRST_WINDOW_ONCE","READBACK"];
+const SHA=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.exec(x)?.[0]===x;
+const CODE=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.exec(x)?.[0]===x;
+const ID=x=>Number.isSafeInteger(x)&&x>0;
+const COUNT=x=>Number.isSafeInteger(x)&&x>=0;
+const digest=b=>createHash("sha256").update(b).digest("hex");
+const hold=why=>{throw Error("HOLD_P5B_PROSPECTIVE_PILOT_"+why);};
+function ms(x){const s=x instanceof Date?x.toISOString():x;if(typeof s!=="string"||!Number.isFinite(Date.parse(s))||new Date(s).toISOString()!==s)hold("CLOCK");return Date.parse(s);}
+const iso=x=>new Date(ms(x)).toISOString();
+function hidden(result,key,value){Object.defineProperty(result,key,{value,enumerable:false,writable:false});return Object.freeze(result);}
+/** CLI production boundary only. The injected reader below remains usable by
+ * the actual disposable PG16 contract fixture without production credentials. */
+export function prospectivePilotProductionDatabaseUrl(env){
+ if(env.GITHUB_ACTIONS==="true"||env.ADB_AUTO_COLLECT!=="0"||env.V39_PHASE6_PROCESS_ARMED!=="0"||
+  env.V39_PHASE6_OWNER_APPROVED!=="0"||env.NODE_TLS_REJECT_UNAUTHORIZED==="0"||
+  [env.AERODATABOX_API_KEY,env.RAPIDAPI_KEY,env.AERODATABOX_WEBHOOK_SECRET,env.V39_DATABASE_RUNTIME_URL].some(Boolean))hold("OWNER_NO_PROVIDER_SCOPE");
+ let u;try{u=new URL(env.DATABASE_URL??"");}catch{hold("EXISTING_OWNER_TLS");}
+ if(!["postgres:","postgresql:"].includes(u.protocol)||decodeURIComponent(u.username)!=="neondb_owner"||!u.password||
+  !u.hostname.endsWith(".neon.tech")||u.pathname!=="/neondb"||u.hash||
+  u.searchParams.getAll("sslmode").length!==1||!["require","verify-full"].includes(u.searchParams.get("sslmode"))||
+  [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding","connect_timeout","application_name"].includes(k)))hold("EXISTING_OWNER_TLS");
+ u.searchParams.set("sslmode","verify-full");return u.toString();
+}
+function jsonBytes(b,max,expected){
+ if(!Buffer.isBuffer(b)||b.length<80||b.length>max||!SHA(expected)||digest(b)!==expected)hold("EXACT_PLANNING_BYTES");
+ try{return JSON.parse(b.toString("utf8"));}catch{hold("PLANNING_JSON");}
+}
+
+/** Public frozen planning metadata only; never choose airports or move time. */
+export function readProspectivePilotScope(horizon,bytes=readFileSync(PILOT_PLAN_PATH)){
+ const p=jsonBytes(bytes,500000,PILOT_PLAN_SHA256);
+ if(!HORIZONS.includes(horizon)||p.schema!=="v39.phase6.reviewed-future-day-source-plan.v1"||p.runDayIndex!==5||
+    p.expectedServiceStartUtc!=="2026-11-30T16:00:00.000Z"||!Array.isArray(p.templates)||p.templates.length!==288)hold("FROZEN_DAY5_PLAN");
+ const all=p.templates.filter(t=>t.horizon===horizon),first=Math.min(...all.map(t=>ms(t.scheduledRequestUtc)));
+ const four=all.filter(t=>ms(t.scheduledRequestUtc)===first);
+ if(all.length!==96||four.length!==4||new Set(four.map(t=>t.slot)).size!==4||four.some(t=>
+   t.runDayIndex!==5||!SLOTS.includes(t.slot)||t.maxAttempts!==1||t.apiUnitsPerAttempt!==2||
+   t.providerQueryDirection!=="Departure"||t.serviceWindowStartUtc!==p.expectedServiceStartUtc||t.serviceWindowEndUtc!==four[0].serviceWindowEndUtc||
+   typeof t.queryKey!=="string"||t.queryKey!==`p6.d5.${t.slot}.${horizon}.s1.p1.r1`))hold("ORIGINAL_FIRST_FOUR_SLOT_WINDOW");
+ if(ms(four[0].serviceWindowEndUtc)<=ms(p.expectedServiceStartUtc))hold("ORIGINAL_FIRST_FOUR_SLOT_WINDOW");
+  const scope={schema:"v39.phase5b.prospective-source-first-window.v1",runDayIndex:5,horizon,manifestSha256:PILOT_MANIFEST,
+  planSha256:PILOT_PLAN_SHA256,serviceStartUtc:p.expectedServiceStartUtc,serviceWindowEndUtc:four[0].serviceWindowEndUtc,plannedDispatchUtc:new Date(first).toISOString(),
+  preparationOpensUtc:"2026-11-29T03:45:00.000Z",
+  prearmOpensUtc:new Date(first-90*60000).toISOString(),prearmClosesUtc:new Date(first-15*60000).toISOString(),
+  maximumChildDispatches:4,maximumApiUnits:8,queryKeys:four.map(t=>t.queryKey).sort()};
+ return Object.freeze(scope);
+}
+function checkScope(s){
+ const exact=readProspectivePilotScope(s?.horizon);
+ if(JSON.stringify(s)!==JSON.stringify(exact))hold("SCOPE_DRIFT");
+ return s;
+}
+export function projectProspectivePilotReadiness(scope,rows,observedAtUtc,drawCount,preparedCount){
+ checkScope(scope);const now=ms(observedAtUtc);
+ if(![0,4].includes(drawCount)||!COUNT(preparedCount)||preparedCount>288||!Array.isArray(rows)||rows.length>4)hold("DRAW_OR_QUERY_COUNT");
+ if(rows.length===0){
+  if(preparedCount!==0)hold("PARTIAL_PREPARED_FIRST_WINDOW");
+  return {status:drawCount===0?"WAIT_ORIGINAL_EARLY_DRAW":"WAIT_ORIGINAL_DAY_PREPARATION",observedAtUtc:iso(observedAtUtc),preparedCount,drawCount,
+   nextEligibleAtUtc:scope.preparationOpensUtc,eligibleForDispatch:false};
+ }
+ if(drawCount!==4||preparedCount!==288||rows.length!==4)hold("INCOMPLETE_ORIGINAL_DAY_PREPARATION");
+ const seen=new Set(),keys=new Set();let unused=0;
+ for(const r of rows){
+  if(!SHA(r.query_digest)||seen.has(r.query_digest)||!scope.queryKeys.includes(r.query_key)||keys.has(r.query_key)||
+    r.manifest_sha256!==PILOT_MANIFEST||r.run_day_index!==5||r.horizon!==scope.horizon||
+    !SLOTS.includes(r.slot_id)||r.query_key!==`p6.d5.${r.slot_id}.${scope.horizon}.s1.p1.r1`||
+    iso(r.planned_dispatch_utc)!==scope.plannedDispatchUtc||ms(r.hard_latest_dispatch_utc)<=ms(r.planned_dispatch_utc)||
+    ms(r.hard_latest_dispatch_utc)>=ms(r.prediction_cutoff_utc)||r.api_units_per_attempt!==2||r.max_physical_attempts!==1||
+    !["PREPARED","ACTIVE","STOPPED"].includes(r.state)||typeof r.github_run_id!=="string"||
+    ["existing_attempt_sha256","existing_prearm_sha256","existing_original_population_query_id"].some(k=>!Object.hasOwn(r,k)))hold("ORIGINAL_FIRST_WINDOW_QUERY_DRIFT");
+  seen.add(r.query_digest);keys.add(r.query_key);
+  if(r.state==="PREPARED"&&r.github_run_id==="00000"&&r.existing_attempt_sha256===null&&r.existing_prearm_sha256===null&&r.existing_original_population_query_id===null)unused++;
+ }
+ const status=unused!==4?"EXISTING_OR_STOPPED_FIRST_WINDOW_NO_REPLAY":now<ms(scope.prearmOpensUtc)?"WAIT_ORIGINAL_PREARM_WINDOW":
+  now>ms(scope.prearmClosesUtc)?"MISSED_ORIGINAL_PREARM_WINDOW_NO_BACKFILL":"READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED";
+ return {status,observedAtUtc:iso(observedAtUtc),preparedCount,drawCount,unusedQueries:unused,
+  nextEligibleAtUtc:status==="WAIT_ORIGINAL_PREARM_WINDOW"?scope.prearmOpensUtc:null,eligibleForDispatch:status==="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED"};
+}
+
+/** Routing hints from exact retained planning bytes, not signer authority.
+ * No signature or paid GO is claimed here. Each existing protected child
+ * independently rereads and authenticates these exact immutable selectors. */
+export function makeProspectivePilotChildInputs(scope,queries,indexRow,registryRows,observedAtUtc){
+ checkScope(scope);const now=ms(observedAtUtc);
+ if(!indexRow||indexRow.run_day_index!==5||indexRow.manifest_sha256!==PILOT_MANIFEST||
+   !ID(indexRow.revision)||indexRow.revision>1024||ms(indexRow.retention_not_after_utc)<=now||ms(indexRow.committed_at_utc)>now||
+   !Buffer.isBuffer(indexRow.review_wire_bytes)||indexRow.review_wire_bytes.length>4096)hold("CURRENT_RETAINED_INDEX");
+ const index=jsonBytes(indexRow.payload_bytes,1048576,indexRow.content_sha256);
+ let wire;try{wire=JSON.parse(indexRow.review_wire_bytes.toString("utf8"));}catch{hold("INDEX_REVIEW_METADATA");}
+ if(!wire?.review||wire.review.indexSha256!==indexRow.content_sha256||ms(wire.review.reviewedAtUtc)>now||
+   ms(wire.review.validUntilUtc)<=now||ms(wire.review.retentionNotAfterUtc)<=now)hold("LIVE_INDEX_REVIEW_METADATA");
+ validateP6DayEpochIndexBytes(indexRow.payload_bytes,wire.review);
+ if(index.revision!==indexRow.revision||index.manifestSha256!==PILOT_MANIFEST||index.runDayIndex!==5||
+   !Array.isArray(registryRows)||registryRows.length<1||registryRows.length>4||queries.length!==4)hold("INDEX_OR_REGISTRY_SCOPE");
+ const regs=new Map();
+ for(const r of registryRows){
+  const e=index.entries.find(x=>x.filePath===r.logical_path);
+  if(!e||e.lane!=="SOURCE"||r.kind!=="SOURCE_DAY_REGISTRY"||r.run_day_index!==5||r.manifest_sha256!==PILOT_MANIFEST||
+    r.shard_index!==e.shardIndex||r.content_sha256!==e.fileSha256||ms(r.retention_not_after_utc)<=now||
+    ms(r.committed_at_utc)>now||ms(e.notBeforeUtc)>now||ms(e.hardLatestUtc)<=now||regs.has(r.logical_path))hold("SOURCE_REGISTRY_ROW");
+  const registry=jsonBytes(r.payload_bytes,100000,e.fileSha256);
+  if(registry.schema!=="v39.phase5.signed-per-day-source-batch-readonly.v1"||registry.runDayIndex!==5||
+    registry.manifestSha256!==PILOT_MANIFEST||!Array.isArray(registry.entries)||registry.entries.length<1||registry.entries.length>96)hold("SOURCE_REGISTRY_BYTES");
+  regs.set(r.logical_path,{e,registry});
+ }
+ const inputs=[];
+ for(const q of [...queries].sort((a,b)=>a.query_digest.localeCompare(b.query_digest))){
+  const matches=[];
+  for(const {e,registry} of regs.values())for(const entry of registry.entries)
+   if(entry.expectedQueryDigestSha256===q.query_digest)matches.push({e,entry});
+  if(matches.length!==1)hold("QUERY_NOT_UNIQUE_IN_CURRENT_SIGNED_REGISTRY");
+  const {e,entry}=matches[0];
+  if(!SHA(entry.expectedPacketSha256)||typeof entry.filePath!=="string"||
+    !/^data-collection\/phase5\/frozen\/sourceq_[A-Za-z0-9_.-]{8,110}\.json$/.test(entry.filePath)||
+    ms(e.notBeforeUtc)>now||ms(e.hardLatestUtc)<=now||e.sourceRegistryFilePath!==null||e.sourceRegistrySha256!==null)hold("SOURCE_ROUTE_NOT_DUE");
+  // Exact existing phase6SignedThirtyOneDayShardHandoff_v39 domain/encoding.
+  const route=digest(JSON.stringify(["phase6-reviewed-shard-handoff-v39","SOURCE",5,e.shardIndex,e.filePath,e.fileSha256,null,null,e.notBeforeUtc,e.hardLatestUtc]));
+  inputs.push(Object.freeze({signed_registry_file:"PRIVATE_STORED",frozen_release_file:"PRIVATE_STORED",query_digest:q.query_digest,
+   run_day_index:"5",confirm:"ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET",private_transport:"stored",
+   private_confirm:"ONE_PRIVATE_SOURCE_ORIGINAL_P5_CHILD_SAME_JOB_ONE_GET",routing_intent_sha256:route,
+   day_index_revision:String(indexRow.revision),day_index_sha256:indexRow.content_sha256}));
+ }
+ if(new Set(inputs.map(x=>x.query_digest)).size!==4)hold("DUPLICATE_CHILD");
+ return Object.freeze(inputs);
+}
+
+export const PILOT_PRESERVATION_SQL=`
+ WITH chosen AS MATERIALIZED (
+  SELECT q.*,b.population_query_id,b.response_hash,b.rights_review_sha256 bound_rights,b.bound_at_utc,b.source_expires_at_utc,
+   a.reservation_sha256,a.charged_reserved_units,r.raw_expired_at_utc,r.raw_payload IS NOT NULL raw_present,
+   least(r.raw_persisted_at_utc+interval '24 hours',b.source_expires_at_utc) access_deadline,
+   CASE WHEN r.raw_payload IS NOT NULL AND r.raw_expired_at_utc IS NULL
+    AND least(r.raw_persisted_at_utc+interval '24 hours',b.source_expires_at_utc)>clock_timestamp()
+    THEN r.raw_payload#>>'{fidsRequestContract,phase5ConditionalService,protocolSha256}' END conditional_protocol
+  FROM clean.phase5_fids_allowed_query_v39 q
+  LEFT JOIN clean.phase5_fids_physical_attempt_v39 a USING(manifest_sha256,query_digest)
+  LEFT JOIN clean.phase5_fids_original_binding_v39 b ON b.manifest_sha256=q.manifest_sha256 AND b.query_digest=q.query_digest AND b.reservation_sha256=a.reservation_sha256
+  LEFT JOIN clean.fids_query_response r ON r.population_query_id=b.population_query_id AND r.response_hash=b.response_hash
+  WHERE q.manifest_sha256=$1 AND q.run_day_index=$4::integer AND q.horizon=$2 AND q.planned_dispatch_utc=$3::timestamptz
+ ), task_uncertainty AS (
+  SELECT q.query_digest,count(DISTINCT t.task_id) FILTER(WHERE t.state IN ('CLAIMED','WRITE_STARTED_UNKNOWN','QUARANTINED'))::int uncertain_rows
+  FROM chosen q LEFT JOIN clean.phase5_cd_pre_task_v39 t ON t.manifest_sha256=q.manifest_sha256 AND t.horizon=q.horizon
+   AND t.source_population_query_id=q.population_query_id::text AND t.source_response_sha256=q.response_hash GROUP BY q.query_digest
+ ), joined AS (
+  SELECT q.query_digest,q.query_key,q.reservation_sha256,q.charged_reserved_units,q.population_query_id,q.bound_at_utc,q.prediction_cutoff_utc query_cutoff,
+   s.id snapshot_id,s.created_at<s.prediction_cutoff_utc cutoff_safe,
+   (t.state='VERIFIED_ON_TIME' AND t.verified_snapshot_id=s.id AND t.verified_receipt_sha256 ~ '^[a-f0-9]{64}$' AND t.packet_sha256 ~ '^[a-f0-9]{64}$'
+    AND t.selected_native_t_utc=s.selected_t_milestone_utc AND t.prediction_cutoff_utc=s.prediction_cutoff_utc
+    AND t.reviewed_source_rights_sha256=q.bound_rights AND t.source_expires_at_utc=q.source_expires_at_utc
+    AND q.bound_at_utc<=s.created_at AND t.verified_at_utc>=s.created_at AND t.verified_at_utc<=transaction_timestamp()) verified_task,
+   (s.flight_instance_id ~ '^leg:g5a:[a-f0-9]{64}$' AND q.conditional_protocol ~ '^[a-f0-9]{64}$') conditional_pre,
+   (w.snapshot_id=s.id AND w.flight_instance_id=s.flight_instance_id AND w.source_query_digest=q.query_digest
+    AND w.population_query_id=s.population_query_id AND w.fids_response_hash=q.response_hash AND w.rights_review_sha256=q.bound_rights
+    AND w.frame_hash=s.frame_hash AND w.config_hash=s.config_hash
+    AND w.selected_t_native_utc=s.selected_t_milestone_utc AND w.t24_cutoff_utc=s.prediction_cutoff_utc
+    AND w.post_pre_commit_db_observed_at_utc>=s.created_at AND w.post_pre_commit_db_observed_at_utc<s.prediction_cutoff_utc) t24_witness,
+   (q.raw_present AND q.raw_expired_at_utc IS NULL AND q.access_deadline>transaction_timestamp()
+    AND l.expires_at_utc>transaction_timestamp() AND l.expires_at_utc<=q.access_deadline
+    AND f.horizon=s.horizon AND f.cohort_bucket=$4::integer-1 AND f.split='train'
+    AND f.packet_sha256=encode(sha256(f.packet_bytes),'hex') AND octet_length(f.packet_bytes)>0
+    AND f.research_expiry_utc=pol.research_expiry_utc AND f.research_expiry_utc>transaction_timestamp()
+    AND l.expires_at_utc<=f.research_expiry_utc AND l.expires_at_utc<=pol.valid_until_utc
+    AND pol.rights_sha256=q.bound_rights AND pol.valid_from_utc<=s.created_at AND pol.valid_until_utc>transaction_timestamp()) durable_fragment,
+   least(q.access_deadline,l.expires_at_utc,f.research_expiry_utc,pol.valid_until_utc) evidence_expires_at_utc
+  FROM chosen q LEFT JOIN clean.flight_snapshots s ON s.population_query_id=q.population_query_id::text AND s.fids_response_hash=q.response_hash
+   AND s.horizon=q.horizon AND s.prediction_state='PRE_DEPARTURE'
+  LEFT JOIN clean.phase5_cd_pre_task_v39 t ON t.manifest_sha256=q.manifest_sha256 AND t.horizon=q.horizon
+   AND t.source_population_query_id=q.population_query_id::text AND t.source_response_sha256=q.response_hash
+   AND (s.id IS NULL OR t.flight_instance_id=s.flight_instance_id)
+  LEFT JOIN clean.phase5_t24_postcommit_witness_v39 w ON w.snapshot_id=s.id
+  LEFT JOIN phase7_private.pre_source_link_v39 l ON l.snapshot_id=s.id
+  LEFT JOIN phase7_private.pre_fragment_v39 f ON f.row_id=l.row_id
+  LEFT JOIN phase7_private.pre_preservation_policy_v39 pol ON pol.manifest_sha256=q.manifest_sha256 AND pol.contract_sha256=f.contract_sha256 AND pol.profile_sha256=f.profile_sha256
+ ) SELECT query_digest,query_key,bool_or(reservation_sha256 IS NOT NULL) reserved,
+  coalesce(max(charged_reserved_units),0)::int reserved_units,bool_or(population_query_id IS NOT NULL) bound,
+  bool_or(population_query_id IS NOT NULL AND bound_at_utc<=query_cutoff) timely_bound,
+  count(DISTINCT snapshot_id)::int pre_rows,count(DISTINCT snapshot_id) FILTER(WHERE cutoff_safe)::int cutoff_safe_pre_rows,
+  count(DISTINCT snapshot_id) FILTER(WHERE cutoff_safe AND verified_task)::int verified_pre_rows,
+  count(DISTINCT snapshot_id) FILTER(WHERE cutoff_safe AND verified_task AND durable_fragment)::int durable_packet_b_rows,
+  count(DISTINCT snapshot_id) FILTER(WHERE cutoff_safe AND verified_task AND durable_fragment AND conditional_pre)::int conditional_packet_b_rows,
+  count(DISTINCT snapshot_id) FILTER(WHERE cutoff_safe AND verified_task AND durable_fragment AND conditional_pre AND t24_witness)::int witnessed_conditional_packet_b_rows,
+  coalesce(max(u.uncertain_rows),0)::int uncertain_rows,
+  min(evidence_expires_at_utc) FILTER(WHERE cutoff_safe AND verified_task AND durable_fragment AND conditional_pre) evidence_expires_at_utc
+ FROM joined LEFT JOIN task_uncertainty u USING(query_digest) GROUP BY query_digest,query_key ORDER BY query_key`;
+
+export function projectProspectivePilotPreservation(scope,rows,observedAtUtc){
+ checkScope(scope);const observed=ms(observedAtUtc);
+ const fields=["pre_rows","cutoff_safe_pre_rows","verified_pre_rows","durable_packet_b_rows","conditional_packet_b_rows","witnessed_conditional_packet_b_rows"];
+ if(!Array.isArray(rows)||rows.length!==4)hold("READBACK_DENOMINATOR");
+ const seen=new Set(),keys=new Set(),expiries=[],totals=Object.fromEntries([...fields,"uncertain_rows","reservations","reserved_units","bindings","timely_bindings"].map(k=>[k,0]));
+ for(const r of rows){
+  if(!SHA(r.query_digest)||seen.has(r.query_digest)||!scope.queryKeys.includes(r.query_key)||keys.has(r.query_key)||
+   ![r.reserved,r.bound,r.timely_bound].every(x=>typeof x==="boolean")||r.bound&&!r.reserved||r.timely_bound&&!r.bound||
+   ![0,2].includes(r.reserved_units)||r.reserved_units!==Number(r.reserved)*2||!COUNT(r.uncertain_rows)||
+   fields.some((k,i)=>!COUNT(r[k])||i>0&&r[k]>r[fields[i-1]])||!r.bound&&r.pre_rows!==0)hold("READBACK_COUNTS_OR_IDENTITY");
+  if(r.conditional_packet_b_rows>0){if(ms(r.evidence_expires_at_utc)<=observed)hold("READBACK_EVIDENCE_EXPIRED");expiries.push(ms(r.evidence_expires_at_utc));}
+  seen.add(r.query_digest);keys.add(r.query_key);for(const k of [...fields,"uncertain_rows"])totals[k]+=r[k];
+  totals.reservations+=Number(r.reserved);totals.reserved_units+=r.reserved_units;totals.bindings+=Number(r.bound);totals.timely_bindings+=Number(r.timely_bound);
+ }
+ if(observed<ms(scope.plannedDispatchUtc)&&totals.reservations>0)hold("READBACK_BEFORE_ORIGINAL_SOURCE");
+ const positive=scope.horizon==="T-24h"?totals.witnessed_conditional_packet_b_rows:totals.conditional_packet_b_rows;
+ return {status:positive>0&&totals.uncertain_rows===0?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",
+  observedAtUtc:iso(observedAtUtc),runDayIndex:5,horizon:scope.horizon,...totals,
+  minimumEvidenceExpiryUtc:expiries.length?new Date(Math.min(...expiries)).toISOString():null,independentOwnerReadback:true,
+  existingVerifiedTaskReceiptRequired:true,packetBytesHashVerifiedInDatabase:true,sourceContentsRetrieved:false,
+  actualPostEvidence:false,physicalOutcomeCertified:false,trainingEligibilityCertified:false,scientificFamilyClosureGranted:false,
+  providerCalls:0,databaseWrites:0};
+}
+
+/** Existing Replit owner connection, read-only transaction. No new credential. */
+export async function readProspectivePilotOwner(client,scope,{routing=false,readback=false}={}){
+ checkScope(scope);let attempted=false;
+ const rollback=async()=>{attempted=false;try{await client.query("ROLLBACK");}catch{hold("ROLLBACK_ACK_UNKNOWN");}};
+ try{
+  attempted=true;await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await client.query("SET LOCAL statement_timeout='25000ms'");await client.query("SET LOCAL lock_timeout='2000ms'");
+  const who=(await client.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int version,current_setting('transaction_read_only') ro,pg_is_in_recovery() replica,clock_timestamp() at")).rows[0];
+  if(who?.db!=="neondb"||who.actor!=="neondb_owner"||who.login!=="neondb_owner"||who.ro!=="on"||who.replica!==false||!Number.isSafeInteger(who.version)||who.version<160000||who.version>=170000)hold("OWNER_READONLY_CONTEXT");
+  const at=iso(who.at),auth=(await client.query("SELECT manifest_sha256,calendar_hash FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL")).rows;
+  if(auth.length!==1||auth[0].manifest_sha256!==PILOT_MANIFEST||!SHA(auth[0].calendar_hash))hold("ACTUAL_STUDY_AUTHORIZATION");
+  if((await client.query("SELECT count(*)::int n FROM clean.adb_incident_stop WHERE NOT resolved")).rows[0]?.n!==0)hold("UNRESOLVED_STOP");
+  const day=(await client.query("SELECT c.scheduled_start_utc,c.calendar_hash,(SELECT count(*)::int FROM clean.adb_sampling_draw d WHERE d.run_day_index=c.run_day_index) draw_count,(SELECT count(*)::int FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.run_day_index=c.run_day_index) prepared_count FROM clean.adb_phase6_calendar_day c WHERE run_day_index=5",[PILOT_MANIFEST])).rows;
+  if(day.length!==1||day[0].calendar_hash!==auth[0].calendar_hash||iso(day[0].scheduled_start_utc)!==scope.serviceStartUtc)hold("ACTUAL_CALENDAR_DRIFT");
+  const rows=(await client.query("SELECT q.query_digest,q.manifest_sha256,q.run_day_index,q.query_key,q.slot_id,q.horizon,q.state,q.github_run_id,q.planned_dispatch_utc,q.hard_latest_dispatch_utc,q.prediction_cutoff_utc,q.api_units_per_attempt,q.max_physical_attempts,a.reservation_sha256 existing_attempt_sha256,g.prearm_sha256 existing_prearm_sha256,b.population_query_id::text existing_original_population_query_id FROM clean.phase5_fids_allowed_query_v39 q LEFT JOIN clean.phase5_fids_physical_attempt_v39 a USING(manifest_sha256,query_digest) LEFT JOIN clean.phase5_fids_github_prearm_v39 g USING(manifest_sha256,query_digest) LEFT JOIN clean.phase5_fids_original_binding_v39 b USING(manifest_sha256,query_digest) WHERE q.manifest_sha256=$1 AND q.run_day_index=5 AND q.horizon=$2 AND q.planned_dispatch_utc=$3::timestamptz ORDER BY q.query_key LIMIT 5",[PILOT_MANIFEST,scope.horizon,scope.plannedDispatchUtc])).rows;
+  let out=projectProspectivePilotReadiness(scope,rows,at,day[0].draw_count,day[0].prepared_count),inputs;
+  if(readback){
+   if(rows.length!==4)hold("READBACK_REQUIRES_PREPARED_WINDOW");
+   out=projectProspectivePilotPreservation(scope,(await client.query(PILOT_PRESERVATION_SQL,[PILOT_MANIFEST,scope.horizon,scope.plannedDispatchUtc,5])).rows,at);
+  }
+  if(routing&&out.eligibleForDispatch){
+   const idx=(await client.query("SELECT run_day_index,revision,manifest_sha256,content_sha256,retention_not_after_utc,committed_at_utc,CASE WHEN retention_not_after_utc>clock_timestamp() THEN payload_bytes END payload_bytes,CASE WHEN retention_not_after_utc>clock_timestamp() THEN review_wire_bytes END review_wire_bytes FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=5 ORDER BY revision DESC LIMIT 1")).rows;
+   if(idx.length!==1)hold("DAY_INDEX_UNPUBLISHED");
+   const parsed=jsonBytes(idx[0].payload_bytes,1048576,idx[0].content_sha256),paths=parsed.entries?.filter(e=>
+    e.lane==="SOURCE"&&ms(e.notBeforeUtc)<=ms(at)&&ms(at)<ms(e.hardLatestUtc)).map(e=>e.filePath);
+   if(!Array.isArray(paths)||paths.length<1||paths.length>4||new Set(paths).size!==paths.length)hold("SOURCE_REGISTRY_BOUND");
+   const regs=(await client.query("SELECT logical_path,run_day_index,shard_index,kind,manifest_sha256,content_sha256,retention_not_after_utc,committed_at_utc,CASE WHEN retention_not_after_utc>clock_timestamp() THEN payload_bytes END payload_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=ANY($1::text[]) ORDER BY logical_path",[paths])).rows;
+   inputs=makeProspectivePilotChildInputs(scope,rows,idx[0],regs,at);
+  }
+  const finished=iso((await client.query("SELECT clock_timestamp() at")).rows[0]?.at);
+  if(ms(finished)<ms(at)||ms(finished)-ms(at)>60000)hold("READBACK_CLOCK_STALE");
+  if(out.minimumEvidenceExpiryUtc!==undefined&&out.minimumEvidenceExpiryUtc!==null&&ms(out.minimumEvidenceExpiryUtc)<=ms(finished))hold("EVIDENCE_EXPIRED_BEFORE_READBACK_COMPLETED");
+  if(inputs&&(ms(finished)>ms(scope.prearmClosesUtc)))hold("PREARM_CLOSED_BEFORE_READBACK_COMPLETED");
+  await rollback();
+  return hidden({...out,observedAtUtc:finished,providerCalls:0,databaseWrites:0},"privateChildInputs",inputs);
+ }finally{if(attempted)await rollback();}
+}
+
+/** GH is a separate capability: never inherit Replit DB/provider credentials. */
+export function prospectivePilotGithubEnv(env){
+ const out={};
+ for(const k of ["PATH","HOME","GH_TOKEN","GITHUB_TOKEN","GH_CONFIG_DIR","XDG_CONFIG_HOME","HTTPS_PROXY","HTTP_PROXY","NO_PROXY","SSL_CERT_FILE","LANG","LC_ALL","TMPDIR"])
+  if(typeof env[k]==="string")out[k]=env[k];
+ return {...out,GH_HOST:"github.com",ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0",GH_PROMPT_DISABLED:"1"};
+}
+
+function privateDirectory(dir){
+ if(typeof dir!=="string"||!dir||resolve(dir)!==dir)hold("RECEIPT_DIRECTORY");
+ if(!existsSync(dir))mkdirSync(dir,{mode:0o700});
+ const s=lstatSync(dir);if(!s.isDirectory()||s.isSymbolicLink()||(s.mode&0o077)!==0||s.uid!==process.getuid())hold("PRIVATE_RECEIPT_DIRECTORY");
+}
+function durableWrite(path,value){
+ let fd;try{fd=openSync(path,"wx",0o600);writeFileSync(fd,JSON.stringify(value)+"\n");fsyncSync(fd);}finally{if(fd!==undefined)closeSync(fd);}
+ const d=openSync(dirname(path),"r");try{fsyncSync(d);}finally{closeSync(d);}
+}
+function storedIntent(path,scope,head){
+ if(!existsSync(path))return null;const s=lstatSync(path);
+ if(!s.isFile()||s.isSymbolicLink()||s.size>8192||(s.mode&0o077)!==0||s.uid!==process.getuid())hold("INTENT_FILE");
+ let x;try{x=JSON.parse(readFileSync(path,"utf8"));}catch{hold("INTENT_JSON");}
+ if(x.schema!=="v39.phase5b.prospective-source-pilot-intent.v1"||x.reviewedMainSha!==head||x.scopeSha256!==digest(JSON.stringify(scope))||
+  x.dispatchAttempted!==true||x.automaticRetry!==false||!Array.isArray(x.queryDigests)||x.queryDigests.length!==4||x.queryDigests.some(q=>!SHA(q))||new Set(x.queryDigests).size!==4)hold("INTENT_SCOPE");
+ const created=ms(x.createdAtUtc);
+ if(created<ms(scope.prearmOpensUtc)||created>ms(scope.prearmClosesUtc))hold("INTENT_ORIGINAL_WINDOW");
+ return x;
+}
+
+export async function runProspectivePilotOwner({mode,head,horizon,receiptDirectory},{gh,readOwner,now=Date.now}={}){
+ if(!MODES.includes(mode)||!CODE(head)||typeof gh!=="function"||typeof readOwner!=="function")hold("OWNER_COMMAND_SCOPE");
+ const scope=readProspectivePilotScope(horizon);privateDirectory(receiptDirectory);
+ const intentFile=join(receiptDirectory,"day5-"+horizon.replace(/[^A-Za-z0-9]/g,"")+"-first-window.json");
+ const previous=storedIntent(intentFile,scope,head);let last=-Infinity,requests=0,dispatches=0;
+ const clock=()=>{const t=now();if(!Number.isSafeInteger(t)||t<0||t<last)hold("OWNER_CLOCK");last=t;return t;};
+ if(previous&&ms(previous.createdAtUtc)>clock())hold("FUTURE_INTENT");
+ const get=async p=>{if(++requests>600)hold("GITHUB_READ_BOUND");return gh(["api","--method","GET",p]);};
+ const variableCensus=async environment=>{
+  const rows=[];let total;
+  const base=ROOT+(environment?"/environments/phase6-protected-runtime":"/actions")+"/variables";
+  for(let page=1;page<=34;page++){
+   const r=await get(base+"?per_page=30&page="+page);
+   if(!COUNT(r?.total_count)||r.total_count>1000||total!==undefined&&r.total_count!==total||!Array.isArray(r.variables)||
+    r.variables.length!==Math.min(30,Math.max(0,r.total_count-rows.length)))hold("VARIABLE_PAGE");
+   total=r.total_count;rows.push(...r.variables);if(rows.length===total)break;
+  }
+  if(rows.length!==total||rows.some(v=>typeof v?.name!=="string"||typeof v.value!=="string")||new Set(rows.map(v=>v.name)).size!==rows.length)hold("VARIABLE_SET");
+  return new Map(rows.map(v=>[v.name,v.value]));
+ };
+ const verifyMainAndPause=async()=>{
+  if((await get(ROOT+"/git/ref/heads/main"))?.object?.sha!==head)hold("MAIN_DRIFT");
+  const a=await variableCensus(false),b=await variableCensus(true),expected={P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head,P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:head,P7_EXPIRY_APPROVED_MAIN_SHA:head};
+  for(const [k,v] of Object.entries(expected))if(a.get(k)!==v||b.has(k)&&b.get(k)!==v)hold("PAUSE_OR_RUNTIME_PIN");
+  for(const m of [a,b])for(const k of ["P5_AUTO_SOURCE_DISPATCH_ENABLED","P5_POST_AUTO_DISPATCH_ENABLED"])if(m.has(k)&&m.get(k)!=="false")hold("LEGACY_PAID_ROUTE_ENABLED");
+  if(mode!=="READBACK"&&!previous){
+   for(const [k,v] of Object.entries(PILOT_PRE_REQUIRED_FLAGS))if(a.get(k)!==v||b.has(k)&&b.get(k)!==v)hold("EXISTING_PRE_PRESERVATION_SCHEDULE_REQUIRED");
+   for(const m of [a,b])if(m.has("P5_T24_AUTO_DISPATCH_ENABLED")&&m.get("P5_T24_AUTO_DISPATCH_ENABLED")!=="false")hold("LEGACY_T24_ROUTE_ENABLED");
+  }
+ };
+ const history=async()=>{
+  const rows=[];let total;
+  const earliest=new Date(ms(scope.plannedDispatchUtc)-24*3600000).toISOString();
+  for(let page=1;page<=10;page++){
+   const r=await get(ROOT+"/actions/workflows/"+PILOT_WORKFLOW+"/runs?branch=main&event=workflow_dispatch&created="+encodeURIComponent(">="+earliest)+"&per_page=100&page="+page);
+   if(!COUNT(r?.total_count)||r.total_count>1000||total!==undefined&&total!==r.total_count||!Array.isArray(r.workflow_runs)||r.workflow_runs.length!==Math.min(100,Math.max(0,r.total_count-rows.length)))hold("HISTORY_PAGE");
+   total=r.total_count;rows.push(...r.workflow_runs);if(rows.length===total)break;
+  }
+  if(rows.length!==total||rows.some(r=>!ID(r?.id)||typeof r.display_title!=="string"||typeof r.status!=="string")||new Set(rows.map(r=>r.id)).size!==rows.length)hold("HISTORY_SET");
+  return rows;
+ };
+ const base={schema:"v39.phase5b.prospective-source-pilot-owner.v1",reviewedMainSha:head,scope,
+  providerCallsByOwner:0,databaseWritesByOwner:0,variableWrites:0,githubSecretReads:0,childPaidAdmissionStillRequired:true,
+  paidGetsCertified:false,scientificFamilyClosureGranted:false};
+ if((await get("user"))?.login!==OWNER)hold("OWNER_LOGIN");
+ await verifyMainAndPause();
+ if(mode==="READBACK")return {...base,workflowDispatches:0,readback:await readOwner(scope,{readback:true}),status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE"};
+ const first=await readOwner(scope,{routing:mode==="DISPATCH_FIRST_WINDOW_ONCE"&&!previous});
+ const readiness=previous?{...first,eligibleForDispatch:false,status:"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"}:first;
+ if(mode==="INSPECT")return {...base,workflowDispatches:0,priorIntentPresent:Boolean(previous),readiness,status:"READONLY_ORIGINAL_PROSPECTIVE_WINDOW"};
+ if(previous){
+  const runs=await history(),hits=runs.filter(r=>previous.queryDigests.some(d=>r.display_title==="P5 SOURCE "+d));
+  const dispatchIdentityReconciled=hits.length===4&&new Set(hits.map(r=>r.display_title)).size===4&&hits.every(r=>{
+   const at=Date.parse(r.created_at);
+   return r.head_sha===head&&r.head_branch==="main"&&r.path===".github/workflows/"+PILOT_WORKFLOW&&r.event==="workflow_dispatch"&&r.run_attempt===1&&
+    r.actor?.login===OWNER&&r.triggering_actor?.login===OWNER&&["queued","in_progress","waiting","requested","pending","completed"].includes(r.status)&&
+    typeof r.created_at==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(r.created_at)&&Number.isFinite(at)&&
+    at>=Math.floor(ms(previous.createdAtUtc)/1000)*1000&&at<=clock();
+  });
+  return {...base,status:"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY",workflowDispatches:0,matchingRunIds:hits.map(r=>r.id),matchingRuns:hits.length,
+   dispatchIdentityReconciled,readiness,readback:first.preparedCount===288?await readOwner(scope,{readback:true}):null};
+ }
+ if(!first.eligibleForDispatch)return {...base,status:first.status,workflowDispatches:0,readiness:first};
+ const inputs=first.privateChildInputs;
+ if(!Array.isArray(inputs)||inputs.length!==4||new Set(inputs.map(x=>x.query_digest)).size!==4)hold("FOUR_PRIVATE_CHILD_HINTS");
+ const prior=await history(),digests=inputs.map(x=>x.query_digest),titles=new Set(digests.map(d=>"P5 SOURCE "+d));
+ if(prior.some(r=>titles.has(r.display_title)))hold("ALREADY_SUBMITTED_NO_REPLAY");
+ if(prior.some(r=>r.status!=="completed"))hold("OTHER_ACTIVE_SOURCE_NO_CANCEL");
+ const fresh=clock();await verifyMainAndPause();const final=await readOwner(scope,{routing:true});
+ if(!final.eligibleForDispatch||JSON.stringify(final.privateChildInputs)!==JSON.stringify(inputs)||Math.abs(clock()-ms(final.observedAtUtc))>60000||clock()-fresh>60000)hold("FINAL_FRESH_SCOPE");
+ durableWrite(intentFile,{schema:"v39.phase5b.prospective-source-pilot-intent.v1",reviewedMainSha:head,
+  scopeSha256:digest(JSON.stringify(scope)),createdAtUtc:new Date(clock()).toISOString(),queryDigests:digests,dispatchAttempted:true,automaticRetry:false});
+ const acknowledged=[];
+ for(const input of inputs){
+  const start=clock();await verifyMainAndPause();
+  if(clock()-start>60000||clock()-fresh>60000||clock()>ms(scope.prearmClosesUtc))hold("DISPATCH_FRESHNESS_INTENT_PRESERVED");
+  let ack;dispatches++;
+  try{ack=await gh(["api","--method","POST",ROOT+"/actions/workflows/"+PILOT_WORKFLOW+"/dispatches","--input","-"],JSON.stringify({ref:"main",return_run_details:true,inputs:input}));}
+  catch{return {...base,status:"DISPATCH_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches,acknowledgedRunIds:acknowledged};}
+  const id=ack?.workflow_run_id;
+  if(!ID(id)||prior.some(r=>r.id===id)||acknowledged.includes(id)||ack.run_url!=="https://api.github.com/"+ROOT+"/actions/runs/"+id||ack.html_url!=="https://github.com/"+PILOT_REPO+"/actions/runs/"+id)
+   return {...base,status:"DISPATCH_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches,acknowledgedRunIds:acknowledged};
+  durableWrite(join(receiptDirectory,"ack-"+input.query_digest+".json"),{schema:"v39.phase5b.prospective-source-pilot-ack.v1",queryDigest:input.query_digest,runId:id,reviewedMainSha:head});
+  acknowledged.push(id);
+ }
+ return {...base,status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:dispatches,acknowledgedRunIds:acknowledged};
+}
+
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ let client;
+ try{
+  const [mode,head,horizon,receiptDirectory,...extra]=process.argv.slice(2);
+  if(extra.length||!MODES.includes(mode)||!CODE(head)||!HORIZONS.includes(horizon))hold("CLI_INPUT");
+  const connectionString=prospectivePilotProductionDatabaseUrl(process.env);
+  const {Client}=createRequire(resolve(process.cwd(),"package.json"))("pg");
+  const gh=async(args,input)=>{
+   const r=spawnSync("gh",args,{input,env:prospectivePilotGithubEnv(process.env),encoding:"utf8",timeout:30000,maxBuffer:2*1024*1024,stdio:["pipe","pipe","pipe"]});
+   if(r.status!==0)hold("GH_REQUEST_FAILED_REDACTED");
+   if(!r.stdout.trim())return null;try{return JSON.parse(r.stdout);}catch{hold("GH_JSON_REDACTED");}
+  };
+  const readOwner=async(scope,options)=>{
+   client=new Client({connectionString,connectionTimeoutMillis:8000,application_name:"phase5b_prospective_pilot_owner_readonly"});
+   try{await client.connect();return await readProspectivePilotOwner(client,scope,options);}finally{await client.end();client=null;}
+  };
+  const r=await runProspectivePilotOwner({mode,head,horizon,receiptDirectory:resolve(receiptDirectory??"")},{gh,readOwner});
+  console.log(JSON.stringify(r));
+  if(["DISPATCH_ACK_UNKNOWN_NO_REPLAY","MISSED_ORIGINAL_PREARM_WINDOW_NO_BACKFILL","EXISTING_OR_STOPPED_FIRST_WINDOW_NO_REPLAY"].includes(r.status)||
+   r.status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"&&!r.dispatchIdentityReconciled)process.exitCode=2;
+ }catch(e){console.error(/^HOLD_P5B_PROSPECTIVE_PILOT_[A-Z0-9_]+$/.test(e?.message??"")?e.message:"HOLD_P5B_PROSPECTIVE_PILOT_REDACTED_NO_REPLAY");process.exitCode=2;}
+ finally{if(client)await client.end().catch(()=>{});}
+}

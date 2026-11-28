@@ -18,6 +18,10 @@ import {makeP5Stage28DedicatedRolePool} from "../server/lib/disruption/phase5Sta
 import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeonEndpoint_v39";
 import {hashPhase7DurableCandidate as hash} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import type {P6PostCommittedScope} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
+import {P6_CONDITIONAL_POST_COMPILER_ENV,P6_CONDITIONAL_POST_PUBLIC_ENV} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
+import {openP6ConditionalPostReadResources} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {issueP6ConditionalPostReceipt,privateP6ConditionalPostReviewEnvelope} from "../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39";
+import {readP6ConditionalPostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P7_LOCAL_POST_ROLE_"+s)};
 const roles=["reviewer","publisher"] as const,signerName="P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64";
 const common=["PATH","HOME","RUNNER_TEMP","RUNNER_TRACKING_ID","GITHUB_ACTIONS","GITHUB_REPOSITORY","GITHUB_REF","GITHUB_EVENT_NAME","GITHUB_RUN_ATTEMPT","GITHUB_WORKFLOW_REF","GITHUB_RUN_ID","GITHUB_SHA","P6_PHASE5B_RUNTIME_EXECUTABLE_SHA",
@@ -27,7 +31,7 @@ const common=["PATH","HOME","RUNNER_TEMP","RUNNER_TRACKING_ID","GITHUB_ACTIONS",
  "P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED","P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN","P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN","P6_PRIVATE_READER_DATABASE_URL",
  "P6_PHASE7_POST_STORAGE_APPROVED","P6_PHASE7_POST_PRESERVATION_POLICY_SHA256","P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256","P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64","P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256",
  "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","P6_PRIVATE_POST_STORED_REVIEW_APPROVED","P6_PRIVATE_POST_REVIEWER_TRUST_BASE64"];
-const reviewerOnly=["GITHUB_TOKEN",signerName,"V39_P5_SOURCE_DATABASE_URL","P6_PHASE7_POST_SCOPED_DATABASE_URL","P6_PHASE7_PRE_POLICY_BASE64","P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256","P6_PHASE7_POST_CONTRACT_SHA256","P6_PHASE7_POST_PROFILE_SHA256","P6_PHASE7_POST_PRESERVATION_POLICY_BASE64","P6_NATIVE_POST_POLICY_BASE64","P6_NATIVE_POST_POLICY_SHA256"];
+const reviewerOnly=["GITHUB_TOKEN",signerName,"V39_P5_SOURCE_DATABASE_URL","P6_PHASE7_POST_SCOPED_DATABASE_URL","P6_PHASE7_PRE_POLICY_BASE64","P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256","P6_PHASE7_POST_CONTRACT_SHA256","P6_PHASE7_POST_PROFILE_SHA256","P6_PHASE7_POST_PRESERVATION_POLICY_BASE64","P6_NATIVE_POST_POLICY_BASE64","P6_NATIVE_POST_POLICY_SHA256",...P6_CONDITIONAL_POST_COMPILER_ENV,...P6_CONDITIONAL_POST_PUBLIC_ENV,"P6_CONDITIONAL_POST_POLICY_BASE64","P6_CONDITIONAL_POST_POLICY_SHA256"];
 const publisherOnly=["P6_PHASE7_PRIVATE_REVIEW_PUBLISH_APPROVED","P6_PRIVATE_PUBLISHER_DATABASE_URL"];
 function scope(e:NodeJS.ProcessEnv,role:PostRole){
  if(e.ADB_AUTO_COLLECT!=="0"||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.NODE_TLS_REJECT_UNAUTHORIZED==="0"||
@@ -80,27 +84,37 @@ async function serve(e:NodeJS.ProcessEnv,role:PostRole){
  const u=new URL(env.P6_PHASE7_POST_SCOPED_DATABASE_URL??"");
  if(!sameP6NeonDatabaseEndpoint(u,new URL(a.privateSourceUrl))||decodeURIComponent(u.username)!=="phase7_post_scoped_prod20261120"||!u.password||u.searchParams.getAll("sslmode").length!==1||u.searchParams.get("sslmode")!=="verify-full"||[...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k)))hold("SCOPED_READER");
  const group=new Pool({connectionString:u.toString(),max:1,connectionTimeoutMillis:8000,query_timeout:25000,application_name:"p7_independent_post_group_read"});
+ let conditional:ReturnType<typeof openP6ConditionalPostReadResources>|undefined;
  try{
   const source=makeP5Stage28DedicatedRolePool(sourcePool,{group:"source",reviewedDedicatedLogin:"phase5_p5_source_login_20261108",forbiddenApplicationLogin:"phase5_p30_prepare_login_20261107"});
   const receipt=openP7StoredRecoveryReceiptPort(env);
   const issuer=createP7IndependentPostSettlementIssuer({env,signer:k,source,scopedReader:group,scopedReaderRole:"phase7_post_scoped_prod20261120",contract:p.contract,profile:p.profile,readExactRecoveryReceipt:receipt.readExactRecoveryReceipt});
   await readP7RestrictedSourceClock(source);await openP7PrivateSignedReviewReader(env).inspect();await issuer.preflight();
+  const prepared=(await readP7StoredPostRecoveryPacket(env,sel,fetch,mode)).privateSignedPacket;
+  if(prepared.conditionalPostSourceBinding!==undefined){conditional=openP6ConditionalPostReadResources(env);await conditional.preflight()}
   let authenticated:string|null=null;
   const match=async(c:P6PostCommittedScope)=>{
    const h=hash(c);if(authenticated===h)return;if(authenticated!==null)hold("ONE_ORIGINAL");
-   const original=(await readP7StoredPostRecoveryPacket(env,sel,fetch,mode)).privatePacket;
-   const actual=await discoverPhase7CommittedPostScope(source,original);
+   const retained=await readP7StoredPostRecoveryPacket(env,sel,fetch,mode);
+   if(hash(retained.privateSignedPacket)!==hash(prepared))hold("SIGNED_POST_PACKET_CHANGED");
+   const actual=await discoverPhase7CommittedPostScope(source,retained.privatePacket);
    if(hash(actual)!==h)hold("INDEPENDENT_COMMITTED_SCOPE");authenticated=h;
   };
   const s=await listenP7PostRole(x.paths.reviewer,x.scope,role,async q=>{
    await match(q.body.committed);
+   if(q.op==="conditional"){
+    if(!conditional||q.body.prePacketBase64!==prepared.conditionalPostSourceBinding.prePacketBase64)return hold("EXACT_CONDITIONAL_PRE_BINDING");
+    const clock=await readP7RestrictedSourceClock(source),binding=readP6ConditionalPostBinding(prepared,conditional.compiled.trust,clock,q.body.committed.packet.githubRunId);
+    return conditional.withPre(binding.prePacketBytes,async i=>privateP6ConditionalPostReviewEnvelope(await issueP6ConditionalPostReceipt({...i,committedPost:q.body.committed,postSigner:k})));
+   }
+   if(conditional)return hold("CONDITIONAL_CANNOT_ENTER_NATIVE_SETTLEMENT");
    if(q.op==="recovery")return (await issuePhase7CommittedPostRecoveryReceipt({env,source,scope:q.body.committed,priorAudit:q.body.priorAudit,signer:k})).privateWire;
    if(q.op==="prepare")return issuer.prepare(q.body.committed);
    if(q.op==="settlement")return (await issuer.issue(q.body)).privateWire;
    return hold("OPERATION");
-  });
+  },conditional?20*60000:14*60000);
   await s.closed;
- }finally{await Promise.allSettled([sourcePool.end(),group.end()])}
+ }finally{await Promise.allSettled([sourcePool.end(),group.end(),conditional?.close()])}
 }
 async function stop(e:NodeJS.ProcessEnv){
  const dir=join(e.RUNNER_TEMP??"","p7-post-"+(e.GITHUB_RUN_ID??""));

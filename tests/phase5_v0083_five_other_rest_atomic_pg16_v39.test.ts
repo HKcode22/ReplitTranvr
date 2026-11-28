@@ -10,6 +10,7 @@ import {readFileSync} from "node:fs";
 import {afterAll,beforeAll,describe,it,expect} from "vitest";
 import {readP5BRestBudget} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
 import {readP6RestLedgerAccounting} from "../server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs";
+import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 
 const URL="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable";
 const enabled=process.env.V39_P5_V0083_NONFIDS_REAL_PG16==="1";
@@ -385,6 +386,75 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    expect(separate.unattributedReservationCountInWindow).toBe(4);
    expect(separate.knownChildReservedUnits).toBe(0);
   }finally{c.release();}
+ });
+ it("uses production-default commissioned identity and the actual 37-date frozen budget in real PG16",async()=>{
+  const input=JSON.parse(readFileSync("data-collection/phase5/evidence/phase6-monday-stage-input-795ace55.json","utf8"));
+  const commission=JSON.parse(readFileSync("data-collection/phase5/evidence/2026-11-22_phase7_pre_policy_owner_commission_review.json","utf8"));
+  const envelope=buildP5PrelaunchSlotBudgetEnvelope(input.slotBudgetInput),m=input.manifestSha256;
+  expect(m).toBe(commission.manifestSha256);
+  expect(sha(JSON.stringify(input.calendarDays))).toBe(input.calendarSha256);
+  expect(input.calendarDays).toHaveLength(31);expect(envelope.utcCategoryRows).toHaveLength(37);
+  expect(envelope.cycleSourceUnits+envelope.cycleOtherUnits).toBe(36740);
+  // Reuse the authentic migrated tables; never replace them with a mock
+  // schema. This separate manifest has no physical attempts or paid GET.
+  await admin.query("INSERT INTO clean.phase5_fids_cycle_budget_v39 "+
+   "(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,protected_api_floor_units) VALUES ($1,$2,$3,$4)",
+   [m,envelope.cycleRestCeilingUnits,envelope.cycleOtherUnits,envelope.protectedRestFloorUnits]);
+  await admin.query("INSERT INTO clean.phase5_fids_seven_rest_release_v39 "+
+   "(manifest_sha256,reviewed_source_request_grid_sha256,reviewed_provider_range_sha256,verified_provider_max_range_minutes,reviewed_category_budget_sha256) VALUES ($1,$2,$3,240,$4)",
+   [m,SHA("7"),input.slotBudgetInput.providerRangeEvidenceSha256,envelope.prelaunchEnvelopeSha256]);
+  const caps=new Map<string,number>();
+  for(const day of envelope.utcCategoryRows){
+   await admin.query("INSERT INTO clean.phase5_fids_utc_charge_budget_v39 "+
+    "(manifest_sha256,charge_day_utc,daily_api_ceiling,daily_other_reserved_units) VALUES ($1,$2::date,$3,$4)",
+    [m,day.chargeDayUtc,day.dailyRestCeilingUnits,day.dailyOtherReservedUnits]);
+   for(const [category,units] of Object.entries(day.categories)){
+    caps.set(category,(caps.get(category)??0)+units);
+    await admin.query("INSERT INTO clean.phase5_fids_utc_rest_category_budget_v39 "+
+     "(manifest_sha256,charge_day_utc,category,planned_units) VALUES ($1,$2::date,$3,$4)",[m,day.chargeDayUtc,category,units]);
+   }
+  }
+  for(const [category,units] of caps)await admin.query("INSERT INTO clean.phase5_fids_cycle_rest_category_cap_v39 "+
+   "(manifest_sha256,category,ceiling_units) VALUES ($1,$2,$3)",[m,category,units]);
+  const c=await admin.connect();
+  try{
+   await c.query("UPDATE clean.adb_phase6_authorization SET manifest_sha256=$1,calendar_hash=$2 WHERE singleton_key",[m,input.calendarSha256]);
+   // No expected-scope override: the previous test could never detect a
+   // wrong production manifest because it supplied synthetic defaults.
+   const actual=await readP5BRestBudget(c,undefined,"postgres");
+   expect(actual).toMatchObject({status:"REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO",chargeDays:37,categoryCells:259,
+    plannedUnits:36740,irreversibleReservedUnits:0,mismatchCount:0,readOnlyRepeatableRead:true,phase6PaidGo:false,providerCalls:0,databaseWrites:0});
+   expect(categories.map(cat=>actual.categories.find((x:{category:string;cap:number})=>x.category===cat)?.cap)).toEqual([11904,384,1260,496,22400,0,296]);
+   expect(actual.elapsedDateUnreservedUnits+actual.currentAndFutureDateUnreservedUpperBound).toBe(36740);
+   const after=(await c.query("SELECT clock_timestamp() at,current_setting('transaction_read_only') ro")).rows[0];
+   expect(Date.parse(actual.observedAtUtc)).toBeGreaterThanOrEqual(Date.parse(actual.snapshotObservedAtUtc));
+   expect(Date.parse(actual.observedAtUtc)).toBeLessThanOrEqual(new Date(after.at).getTime());expect(after.ro).toBe("off");
+   await c.query("UPDATE clean.adb_phase6_authorization SET manifest_sha256=$1 WHERE singleton_key",
+    ["31677d1afccb59d4c0469108156b9cf5314cbc2d6578d4451f8f0a4b2e8ec3ac"]);
+   await expect(readP5BRestBudget(c,undefined,"postgres")).rejects.toThrow("FROZEN_STUDY");
+   await c.query("UPDATE clean.adb_phase6_authorization SET manifest_sha256=$1,calendar_hash=$2 WHERE singleton_key",[m,cal]);
+   await expect(readP5BRestBudget(c,undefined,"postgres")).rejects.toThrow("FROZEN_STUDY");
+  }finally{
+   await c.query("UPDATE clean.adb_phase6_authorization SET manifest_sha256=$1,calendar_hash=$2 WHERE singleton_key",[manifest,cal]);c.release();
+  }
+ });
+ it("reconciles a real begun session after a lost BEGIN acknowledgement and closes unacknowledged cleanup",async()=>{
+  const expected={manifest,calendar:cal,caps:[2,0,2,4,3,5,1],chargeDays:1,totalUnits:17,peakDailyUnits:17};
+  for(const [beginLost,rollbackLost] of [[true,false],[true,true],[false,true]]){
+   const c=await admin.connect();let rollbacks=0,ended=0;
+   const transport={query:async(sql:string,params?:unknown[])=>{
+    const result=await c.query(sql,params);
+    if(sql==="ROLLBACK"){rollbacks++;if(rollbackLost)throw Error("CI_BUDGET_ROLLBACK_ACK_LOST");}
+    if(beginLost&&sql.startsWith("BEGIN "))throw Error("CI_BUDGET_BEGIN_ACK_LOST");
+    return result;
+   },end:async()=>{ended++;await c.end();}};
+   try{
+    await expect(readP5BRestBudget(transport,expected,"postgres")).rejects.toThrow(rollbackLost?"ROLLBACK_UNACKNOWLEDGED":"CI_BUDGET_BEGIN_ACK_LOST");
+    expect(rollbacks).toBe(1);expect(ended).toBe(rollbackLost?1:0);
+    if(rollbackLost)await expect(c.query("SELECT 1")).rejects.toThrow(/closed|terminated/);
+    else expect((await c.query("SELECT current_setting('transaction_read_only') ro")).rows[0].ro).toBe("off");
+   }finally{c.release();}
+  }
  });
 });
 const sourceCats=new Set(["FIDS_BASE_UNITS","FIDS_SPLIT_UNITS"]);

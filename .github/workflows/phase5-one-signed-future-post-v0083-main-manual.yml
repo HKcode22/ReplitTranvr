@@ -210,7 +210,7 @@ jobs:
     environment: phase6-protected-runtime
     if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm == 'ONE_SIGNED_FUTURE_POST_V0083_MAX_2_UNITS_NO_RETRY' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       ADB_AUTO_COLLECT: '0'
       GITHUB_ACTIONS: 'true'
@@ -268,6 +268,22 @@ jobs:
       P6_PHASE7_POST_PRESERVATION_POLICY_SHA256: ${{ (inputs.private_transport == 'stored' || inputs.private_transport == 'stored-current') && secrets.P6_PHASE7_POST_PRESERVATION_POLICY_SHA256 || '' }}
       P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: ${{ (inputs.private_transport == 'stored' || inputs.private_transport == 'stored-current') && secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 || '' }}
       P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64: ${{ (inputs.private_transport == 'stored' || inputs.private_transport == 'stored-current') && secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64 || '' }}
+      # Prospective conditional receipts reuse the existing protected public
+      # policies and distinct signer pins. Only their exact public commitment
+      # is commissioned; the broad POST parent stays disabled.
+      P6_CONDITIONAL_POST_RECEIPTS_APPROVED: ${{ inputs.private_transport == 'stored-current' && vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED || '' }}
+      P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256: ${{ inputs.private_transport == 'stored-current' && vars.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256 || '' }}
+      V39_P5_APPROVED_CODE_SHA: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.V39_P5_APPROVED_CODE_SHA || '' }}
+      P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 || '' }}
+      P6_PHASE7_POST_PRESERVATION_POLICY_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_PHASE7_POST_PRESERVATION_POLICY_BASE64 || '' }}
+      P6_NATIVE_POST_POLICY_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_NATIVE_POST_POLICY_BASE64 || '' }}
+      P6_NATIVE_POST_POLICY_SHA256: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_NATIVE_POST_POLICY_SHA256 || '' }}
+      P6_PHASE5B_DERIVATION_APPROVAL_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && vars.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64 || '' }}
+      P6_PHASE5B_DERIVATION_LEGACY_SELECTOR: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 || '' }}
+      P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 || '' }}
+      P6_PHASE5B_DERIVATION_EXECUTABLE_SHA: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA || '' }}
+      P6_NONPAID_DAILY_POLICY_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && (vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 != '' && secrets.P6_PHASE5B_CONDITIONAL_DAILY_POLICY_BASE64 || vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 == '' && secrets.P6_NONPAID_DAILY_POLICY_BASE64 || '') || '' }}
+      P6_NONPAID_DAILY_POLICY_SHA256: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && (vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 != '' && secrets.P6_PHASE5B_CONDITIONAL_DAILY_POLICY_SHA256 || vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 == '' && secrets.P6_NONPAID_DAILY_POLICY_SHA256 || '') || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -349,7 +365,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          npx --no-install tsx scripts/v39_phase7_local_post_review_roles_v39.ts start reviewer
+          npx --no-install tsx scripts/v39_phase6_conditional_post_runtime_v39.ts reviewer start reviewer
       - name: Start independent POST publisher (restricted no-provider process)
         if: ${{ success() && (inputs.private_transport == 'stored' || inputs.private_transport == 'stored-current') }}
         env:
@@ -389,11 +405,20 @@ jobs:
           set -Eeuo pipefail
           set +x
           if [ "$P6_PRIVATE_POST_CHILD_MODE" = stored ] || [ "$P6_PRIVATE_POST_CHILD_MODE" = stored-current ]; then
-            P6_PRIVATE_POST_CHILD_ENTRYPOINT=1 npx tsx scripts/v39_phase6_private_post_existing_v0083_child_v39.ts
+            P6_PRIVATE_POST_CHILD_ENTRYPOINT=1 npx --no-install tsx scripts/v39_phase6_conditional_post_runtime_v39.ts child
           else
             npx tsx scripts/v39_phase5_one_signed_future_post_outcome_v0083_owner_v39.ts "$RELEASE_FILE"
           fi
           echo 'ONE_FUTURE_POST_ORIGINAL_NO_MODEL_LABEL_AND_NO_AUTOMATIC_RETRY'
+
+      - name: Upload actual conditional POST execution receipt
+        if: ${{ success() && inputs.private_transport == 'stored-current' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: conditional-post-execution
+          path: ${{ runner.temp }}/conditional-post-execution.json
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Stop independent POST role processes (no replay)
         if: ${{ always() && (inputs.private_transport == 'stored' || inputs.private_transport == 'stored-current') }}

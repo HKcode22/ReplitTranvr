@@ -1,0 +1,199 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {deflateRawSync} from "node:zlib";
+import {mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {readProspectivePilotScope,PILOT_WORKFLOW} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
+import {conditionalOwnerSha as sha,CONDITIONAL_OWNER_REPO,CONDITIONAL_OWNER_WORKFLOW,CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE}
+ from "../scripts/v39_phase5b_conditional_post_commission_owner.mjs";
+import {runConditionalPostPilotOwner,CONDITIONAL_PAID_WORKFLOW,CONDITIONAL_PUBLICATION_CONFIRM,CONDITIONAL_PUBLICATION_STEPS,CONDITIONAL_EXECUTION_STEPS}
+ from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
+const HEAD="a".repeat(40),POLICY="b".repeat(64),ROOT="repos/"+CONDITIONAL_OWNER_REPO,SCOPE=readProspectivePilotScope("T-6h"),
+ SOURCE_AT=Date.parse("2026-11-30T08:30:00.000Z"),PRE_AT=Date.parse("2026-11-30T10:15:00.000Z"),W=Date.parse("2026-11-30T18:00:00.000Z"),
+ DIGESTS=[1,2,3,4].map(n=>String(n).repeat(64));
+const iso=n=>new Date(n).toISOString();
+function zip(value,file){
+ const data=Buffer.from(JSON.stringify(value)+"\n"),name=Buffer.from(file),packed=deflateRawSync(data);let crc=0xffffffff;
+ for(const b of data){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}crc=(crc^0xffffffff)>>>0;
+ const local=Buffer.alloc(30),central=Buffer.alloc(46),end=Buffer.alloc(22);
+ local.writeUInt32LE(0x04034b50);local.writeUInt16LE(20,4);local.writeUInt16LE(8,8);local.writeUInt32LE(crc,14);local.writeUInt32LE(packed.length,18);local.writeUInt32LE(data.length,22);local.writeUInt16LE(name.length,26);
+ central.writeUInt32LE(0x02014b50);central.writeUInt16LE(20,6);central.writeUInt16LE(8,10);central.writeUInt32LE(crc,16);central.writeUInt32LE(packed.length,20);central.writeUInt32LE(data.length,24);central.writeUInt16LE(name.length,28);
+ end.writeUInt32LE(0x06054b50);end.writeUInt16LE(1,8);end.writeUInt16LE(1,10);end.writeUInt32LE(46+name.length,12);end.writeUInt32LE(30+name.length+packed.length,16);
+ return Buffer.concat([local,name,packed,central,name,end]);
+}
+function fixture({fault="",publicationMutation,executionMutation,offsets=[0,0,0,0],zeroIndices=[],failedSourceIndices=[]}={}){
+ const dir=mkdtempSync(join(tmpdir(),"p5b-conditional-pilot-test-")),source=join(dir,"source"),post=join(dir,"post");mkdirSync(source,{mode:0o700});mkdirSync(post,{mode:0o700});
+ const write=(path,value)=>writeFileSync(path,JSON.stringify(value),{mode:0o600});
+ write(join(source,"day5-T6h-first-window.json"),{schema:"v39.phase5b.prospective-source-pilot-intent.v1",reviewedMainSha:HEAD,scopeSha256:sha(JSON.stringify(SCOPE)),createdAtUtc:iso(SOURCE_AT),queryDigests:DIGESTS,dispatchAttempted:true,automaticRetry:false});
+ for(const [i,q] of DIGESTS.entries())write(join(source,"ack-"+q+".json"),{schema:"v39.phase5b.prospective-source-pilot-ack.v1",queryDigest:q,runId:1001+i,reviewedMainSha:HEAD});
+ const state={now:zeroIndices.length?Date.parse("2026-11-30T16:45:00.000Z"):PRE_AT,calls:[],publicationPosts:[],paidPosts:[],sleeps:[],completePaid:false,publicationPending:false};
+ const repo={P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:HEAD,
+  [CONDITIONAL_APPROVAL_VARIABLE]:"1",[CONDITIONAL_COMMITMENT_VARIABLE]:POLICY};
+ const env={};for(const t of [repo,env])for(let i=0;Object.keys(t).length<37;i++)t["A_PADDING_"+String(i).padStart(3,"0")]="fixture";
+ const runs=new Map();
+ const metadata=(id,workflow,created,status="completed",title="")=>({id,head_sha:HEAD,head_branch:"main",path:".github/workflows/"+workflow,event:"workflow_dispatch",run_attempt:1,
+  actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"},created_at:iso(created),status,conclusion:status==="completed"?"success":null,display_title:title});
+ for(const [i,q] of DIGESTS.entries())runs.set(1001+i,{kind:"source",i,created:SOURCE_AT,workflow:PILOT_WORKFLOW,title:"P5 SOURCE "+q});
+ const originalW=i=>W+offsets[i]*60000;
+ const publication=(r,id)=>{
+  const W=originalW(r.i);let value={schema:"v39.phase5b.conditional-post-publication-readback.v1",status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",repository:CONDITIONAL_OWNER_REPO,
+   headSha:HEAD,runId:String(id),runAttempt:1,observedAtUtc:iso(r.created+1000),policyCommitmentSha256:POLICY,sourceQuerySha256:DIGESTS[r.i],runDayIndex:5,
+   indexRevision:r.i+2,indexSha256:sha("index"+r.i),shardIndex:r.i+15,postPacketSha256:sha("post"+r.i),routingIntentSha256:sha("route"+r.i),
+   childDispatchEarliestUtc:iso(W-900000),postDispatchEarliestUtc:iso(W-300000),postDispatchHardLatestUtc:iso(W-60000),assessmentWatermarkUtc:iso(W),providerCalls:0,paidReservations:0,phase6PaidGo:false};
+  if(zeroIndices.includes(r.i))value={schema:value.schema,status:"CONDITIONAL_POST_PUBLICATION_CENSORED_NO_ELIGIBLE_GROUP",repository:CONDITIONAL_OWNER_REPO,
+   headSha:HEAD,runId:String(id),runAttempt:1,observedAtUtc:iso(r.created+1000),policyCommitmentSha256:POLICY,sourceQuerySha256:DIGESTS[r.i],runDayIndex:5,
+   indexRevision:2,indexSha256:sha("index"+r.i),signedCandidateCount:6,actualEligibleCount:0,postPacketsIssued:0,providerCalls:0,paidReservations:0,phase6PaidGo:false};
+  publicationMutation?.(value);return value;
+ };
+ const execution=(r,id)=>{
+  const x={schema:"v39.phase5b.conditional-post-execution-readback.v1",status:"CONDITIONAL_POST_ACTUAL_ORIGINAL_AND_DURABLE_TARGET_VERIFIED",repository:CONDITIONAL_OWNER_REPO,
+   headSha:HEAD,runId:String(id),runAttempt:1,observedAtUtc:iso(state.now-1000),postPacketSha256:sha("post"+r.i),providerOriginalCommitted:true,reservedApiUnits:2,independentlyReadBack:true,
+   sourceMappingPersisted:false,verifiedGroupCount:1,conditionalObserved:1,physicalObserved:0,actualPhysicalEventCertified:false,
+   physicalFieldObservability:{schema:"v39.phase5b.same-original-physical-field-observability.v1",status:"REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL",originalPostDepartureRows:20,postGenericScheduledRows:20,
+    postRevisedRows:1,postRunwayRows:2,matchedNativePostObservations:0,idlessReportedServiceObservations:1,retainedPrePostNotObserved:0,reportedGateBeforeRunwayObservations:0,reportedGateAfterRunwayObservations:0,
+    actualGateOutNumericCandidates:0,physicalGateOutLabels:0,physicalRunwayLabels:0}};executionMutation?.(x);return x;
+ };
+ const actualMeta=(id,r)=>{
+  const status=r.kind==="paid"&&!state.completePaid||r.kind==="publication"&&state.publicationPending?"in_progress":"completed";
+  const m=metadata(id,r.workflow,r.created,status,r.title);
+  if(fault==="sourceRerun"&&r.kind==="source")m.run_attempt=2;
+  if((fault==="sourceFailed"||failedSourceIndices.includes(r.i))&&r.kind==="source")m.conclusion="failure";
+  if(fault==="publicationFailed"&&r.kind==="publication")m.conclusion="failure";
+  return m;
+ };
+ const gh=async(args,input)=>{
+  state.calls.push(args);const method=args[2],path=args[3];
+  if(method!=="GET"){
+   assert.equal(method,"POST");assert.ok(path.endsWith("/dispatches"),"no variables, secrets or provider calls are allowed");const body=JSON.parse(input);
+   assert.equal(body.ref,"main");assert.equal(body.return_run_details,true);let id,r;
+   if(path.includes(CONDITIONAL_OWNER_WORKFLOW)){
+    const x=body.inputs,i=DIGESTS.indexOf(x.source_query_sha256);assert.ok(i>=0);assert.deepEqual(x,{confirm:CONDITIONAL_PUBLICATION_CONFIRM,expected_main_sha:HEAD,run_day:"5",source_query_sha256:DIGESTS[i],pre_packet_sha256:""});
+    assert.equal(JSON.parse(readFileSync(join(post,"conditional-post-publish-"+DIGESTS[i]+"-intent.json"))).dispatchAttempted,true);
+    state.publicationPosts.push(x);id=2001+i;r={kind:"publication",i,workflow:CONDITIONAL_OWNER_WORKFLOW,created:state.now,title:"conditional publication"};state.now+=2000;
+   }else{
+    assert.ok(path.includes(CONDITIONAL_PAID_WORKFLOW));const x=body.inputs,i=DIGESTS.findIndex((_,i)=>sha("post"+i)===x.post_packet_sha256);assert.ok(i>=0);
+    assert.equal(Object.keys(x).length,10);assert.equal(x.frozen_future_post_packet,"PRIVATE_STORED");assert.equal(x.private_transport,"stored-current");assert.equal(x.confirm,"ONE_SIGNED_FUTURE_POST_V0083_MAX_2_UNITS_NO_RETRY");
+    assert.ok(state.now>=originalW(i)-900000&&state.now<originalW(i)-60000);
+    assert.equal(JSON.parse(readFileSync(join(post,"conditional-post-child-"+DIGESTS[i]+"-intent.json"))).dispatchAttempted,true);
+    state.paidPosts.push(x);id=3001+i;r={kind:"paid",i,workflow:CONDITIONAL_PAID_WORKFLOW,created:state.now,title:"P5 POST "+x.post_packet_sha256};
+   }
+   runs.set(id,r);
+   if(fault==="lostPublication"&&r.kind==="publication"||fault==="lostPaid"&&r.kind==="paid")throw Error("unknown ACK");
+   if(fault==="emptyPaid"&&r.kind==="paid")return null;
+   return {workflow_run_id:id,run_url:"https://api.github.com/"+ROOT+"/actions/runs/"+id,html_url:"https://github.com/"+CONDITIONAL_OWNER_REPO+"/actions/runs/"+id};
+  }
+  if(path==="user")return {login:"HKcode22"};
+  if(path.endsWith("/git/ref/heads/main"))return {object:{sha:HEAD}};
+  if(path.includes("/variables?")){const u=new URL("https://api.github.com/"+path),n=Number(u.searchParams.get("page")),table=path.includes("/environments/")?env:repo,rows=Object.entries(table).map(([name,value])=>({name,value}));assert.equal(u.searchParams.get("per_page"),"30");return {total_count:rows.length,variables:rows.slice((n-1)*30,n*30)};}
+  if(path.includes("/runs?")){const workflow=path.split("/actions/workflows/")[1].split("/")[0],u=new URL("https://api.github.com/"+path),page=Number(u.searchParams.get("page"));assert.equal(u.searchParams.get("per_page"),"100");
+   const rows=[...runs].filter(([,r])=>r.workflow===workflow&&!(fault==="laggingPublicationHistory"&&r.kind==="publication")).map(([id,r])=>actualMeta(id,r));return {total_count:rows.length,workflow_runs:rows.slice((page-1)*100,page*100)};}
+  const runMatch=/\/actions\/runs\/(\d+)(.*)$/.exec(path);
+  if(runMatch){const id=Number(runMatch[1]),r=runs.get(id);assert.ok(r,"only actual known IDs may be read");
+   if(!runMatch[2])return actualMeta(id,r);
+   const paid=r.kind==="paid",completed=paid?state.now:r.created+2000,steps=paid?CONDITIONAL_EXECUTION_STEPS:CONDITIONAL_PUBLICATION_STEPS;
+   if(runMatch[2].startsWith("/jobs?"))return {total_count:1,jobs:[{id:id+10000,run_id:id,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"success",name:paid?"exact-signed-one-v0083-future-post":"publish-one-conditional-post",
+    started_at:iso(r.created),completed_at:iso(completed),steps:steps.map((name,i)=>({name,number:i+1,status:"completed",conclusion:"success",started_at:iso(r.created),completed_at:iso(completed)}))}]};
+   if(runMatch[2].startsWith("/artifacts?")){if(fault==="missingExecutionArtifact"&&paid)return {total_count:0,artifacts:[]};return {total_count:1,artifacts:[{id:id+20000,name:paid?"conditional-post-execution":"conditional-post-publication",expired:false,size_in_bytes:1024,
+    created_at:iso(completed),expires_at:iso(r.created+3*86400000),workflow_run:{id,head_sha:HEAD,head_branch:"main"}}]};}
+  }
+  const artifact=/\/actions\/artifacts\/(\d+)\/zip$/.exec(path);
+  if(artifact){const id=Number(artifact[1])-20000,r=runs.get(id);assert.ok(r);if(fault==="slowPublicationRead"&&state.now>=W-900000)state.now+=20000;return zip(r.kind==="paid"?execution(r,id):publication(r,id),r.kind==="paid"?"conditional-post-execution.json":"conditional-post-publication.json");}
+  throw Error("unexpected fixture path "+path);
+ };
+ return {dir,source,post,state,repo,env,runs,run:mode=>runConditionalPostPilotOwner(mode,HEAD,source,post,{gh,now:()=>state.now,sleep:async ms=>{assert.equal(ms,5000);state.sleeps.push(ms);state.now+=ms;}}),close:()=>rmSync(dir,{recursive:true,force:true})};
+}
+test("readonly inspection without publications neither invents nor dispatches a POST",async()=>{
+ const f=fixture();try{const r=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(r.publicationCount,0);assert.equal(r.dueUnsubmittedCount,0);assert.equal(r.allTerminal,false);assert.equal(f.state.publicationPosts.length,0);assert.equal(f.state.paidPosts.length,0);assert.deepEqual(readdirSync(f.post),[]);}finally{f.close();}
+});
+test("publish exact four T6 groups, preserve T90, and dispatch only currently due original children without serial waiting",async()=>{
+ const f=fixture({offsets:[0,0,60,60]});try{
+  const pub=await f.run("PUBLISH_ORIGINAL_T6_GROUPS");assert.equal(pub.status,"CONDITIONAL_ORIGINAL_T6_POST_PUBLICATIONS_VERIFIED_NO_PAID_GO");assert.equal(pub.publicationCount,4);assert.equal(f.state.publicationPosts.length,4);assert.equal(f.state.paidPosts.length,0);
+  f.state.now=W-900001;let r=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(r.dueUnsubmittedCount,0);assert.equal(r.nextEligibleAtUtc,iso(W-900000));
+  f.state.now=W-900000;r=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(r.dueUnsubmittedCount,2);assert.equal(r.newDispatchesNeeded,true);assert.equal(f.state.paidPosts.length,0);
+  r=await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");assert.equal(r.workflowDispatches,2);assert.equal(r.acknowledgedChildren,2);assert.equal(r.verifiedConditionalGroups,0);assert.equal(f.state.paidPosts.length,2);assert.equal(f.state.now,W-900000);
+  r=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(r.workflowDispatches,0);assert.equal(r.newDispatchesNeeded,false);assert.equal(r.acknowledgedChildren,2);assert.equal(r.nextEligibleAtUtc,iso(W+3600000-900000));
+  f.state.now=W+3600000-900000;r=await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");assert.equal(r.workflowDispatches,2);assert.equal(f.state.paidPosts.length,4);assert.equal(r.acknowledgedChildren,4);
+  f.state.completePaid=true;f.state.now=W+3600000+5000;r=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(r.status,"CONDITIONAL_POST_PILOT_TERMINAL_EXECUTIONS_OBSERVED");assert.equal(r.allTerminal,true);assert.equal(r.verifiedConditionalGroups,4);assert.equal(r.actualDurableConditionalEvidenceVerified,true);assert.equal(r.actualPhysicalEventCertified,false);
+  assert.equal(r.physicalFieldObservability.originalPostDepartureRows,80);assert.equal(r.physicalFieldObservability.physicalGateOutLabels,0);
+  for(const q of DIGESTS)assert.equal(JSON.stringify(r).includes(q),false,"source identifiers never appear in public summary");
+  assert.equal(f.state.paidPosts.length,4);assert.equal(f.state.publicationPosts.length,4);
+ }finally{f.close();}
+});
+test("known publication and actual conditional completion remain observable after original raw expiry",async()=>{
+ const f=fixture();try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W-900000;await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");f.state.completePaid=true;f.state.now=PRE_AT+30*3600000;
+  const r=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(r.allTerminal,true);assert.equal(r.verifiedConditionalGroups,4);assert.equal(r.workflowDispatches,0);assert.equal(f.state.paidPosts.length,4);assert.equal(f.state.calls.some(a=>a[3].includes("database")),false);
+ }finally{f.close();}
+});
+test("publication yields before original T90 prearm, then resumes known ACK without a new publication",async()=>{
+ const f=fixture();try{f.state.now=Date.parse("2026-11-30T12:39:58.000Z");f.state.publicationPending=true;const r=await f.run("PUBLISH_ORIGINAL_T6_GROUPS");
+  assert.equal(r.publicationCount,0);assert.equal(f.state.publicationPosts.length,1);assert.ok(f.state.now<=Date.parse("2026-11-30T12:40:03.000Z"));
+  f.state.now=Date.parse("2026-11-30T16:30:00.000Z");f.state.publicationPending=false;const resumed=await f.run("PUBLISH_ORIGINAL_T6_GROUPS");assert.equal(resumed.publicationCount,4);assert.equal(f.state.publicationPosts.length,4);
+ }finally{f.close();}
+});
+test("pending publication passes never wait and later passes submit only remaining original scopes",async()=>{
+ const f=fixture();try{f.state.now=Date.parse("2026-11-30T16:45:00.000Z");f.state.publicationPending=true;
+  const start=f.state.now,r=await f.run("PUBLISH_ORIGINAL_T6_GROUPS");assert.equal(r.publicationCount,0);assert.equal(r.pendingPublicationCount,4);assert.equal(f.state.publicationPosts.length,1);assert.equal(f.state.now-start,2000);assert.deepEqual(f.state.sleeps,[]);
+  f.state.now+=13*60000;const pending=await f.run("PUBLISH_ORIGINAL_T6_GROUPS");assert.equal(pending.publicationCount,0);assert.equal(f.state.publicationPosts.length,1);assert.deepEqual(f.state.sleeps,[]);
+  f.state.publicationPending=false;const final=await f.run("PUBLISH_ORIGINAL_T6_GROUPS");assert.equal(final.publicationCount,4);assert.equal(f.state.publicationPosts.length,4);assert.deepEqual(f.state.sleeps,[]);assert.equal(f.state.paidPosts.length,0);
+ }finally{f.close();}
+});
+test("directly observed pending publication prevents overlapping day appends when workflow history lags",async()=>{
+ const f=fixture({fault:"laggingPublicationHistory"});try{f.state.now=Date.parse("2026-11-30T16:45:00.000Z");f.state.publicationPending=true;
+  const r=await f.run("PUBLISH_ORIGINAL_T6_GROUPS");assert.equal(r.pendingPublicationCount,4);assert.equal(f.state.publicationPosts.length,1);assert.equal(f.state.paidPosts.length,0);assert.deepEqual(f.state.sleeps,[]);
+  await f.run("PUBLISH_ORIGINAL_T6_GROUPS");assert.equal(f.state.publicationPosts.length,1);
+ }finally{f.close();}
+});
+test("known publication ACK without a cached receipt is inspected read-only, not treated as absent",async()=>{
+ const f=fixture();try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");for(const q of DIGESTS)rmSync(join(f.post,"conditional-post-publish-"+q+"-receipt.json"));const before=readdirSync(f.post);
+  const r=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(r.publicationCount,4);assert.deepEqual(readdirSync(f.post),before);assert.equal(f.state.publicationPosts.length,4);assert.equal(f.state.paidPosts.length,0);
+ }finally{f.close();}
+});
+for(const fault of ["sourceRerun","publicationFailed","lostPublication"])
+ test(fault+" cannot authorize a paid child or replay publication",async()=>{const f=fixture({fault});try{await assert.rejects(f.run("PUBLISH_ORIGINAL_T6_GROUPS"),/HOLD_/);const n=f.state.publicationPosts.length;await assert.rejects(f.run("PUBLISH_ORIGINAL_T6_GROUPS"),/HOLD_/);assert.equal(f.state.publicationPosts.length,n);assert.equal(f.state.paidPosts.length,0);}finally{f.close();}});
+for(const fault of ["lostPaid","emptyPaid"])
+ test(fault+" preserves original paid intent and every restart is a no-replay hold",async()=>{const f=fixture({fault});try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W-900000;await assert.rejects(f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS"),/HOLD_/);assert.equal(f.state.paidPosts.length,1);await assert.rejects(f.run("INSPECT_ORIGINAL_POSTS"),/ACK_UNKNOWN/);assert.equal(f.state.paidPosts.length,1);}finally{f.close();}});
+for(const [name,mutate] of [["moved W",x=>{x.assessmentWatermarkUtc=iso(W+1000);}],["paid window",x=>{x.postDispatchHardLatestUtc=iso(W);}],["changed query",x=>{x.sourceQuerySha256="f".repeat(64);}],["changed policy",x=>{x.policyCommitmentSha256="f".repeat(64);}],["extra key",x=>{x.extra=true;}],["paid reservation",x=>{x.paidReservations=1;}]])
+ test("publication "+name+" is rejected before any paid request",async()=>{const f=fixture({publicationMutation:mutate});try{await assert.rejects(f.run("PUBLISH_ORIGINAL_T6_GROUPS"),/HOLD_/);assert.equal(f.state.paidPosts.length,0);}finally{f.close();}});
+for(const [name,mutate] of [["uncommitted original",x=>{x.providerOriginalCommitted=false;}],["no independent readback",x=>{x.independentlyReadBack=false;}],["physical label",x=>{x.physicalObserved=1;}],["wrong POST packet",x=>{x.postPacketSha256="f".repeat(64);}],["extra charge",x=>{x.reservedApiUnits=4;}],["wrong group count",x=>{x.verifiedGroupCount=2;}]])
+ test("green child with "+name+" cannot claim actual conditional evidence",async()=>{const f=fixture({executionMutation:mutate});try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W-900000;await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");f.state.now=W+5000;f.state.completePaid=true;await assert.rejects(f.run("INSPECT_ORIGINAL_POSTS"),/HOLD_/);assert.equal(f.state.paidPosts.length,4);}finally{f.close();}});
+test("reported provider fields cannot become certified physical labels in the execution receipt",async()=>{
+ const f=fixture({executionMutation:x=>{x.physicalFieldObservability.physicalRunwayLabels=1;}});try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W-900000;await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");f.state.now=W+5000;f.state.completePaid=true;await assert.rejects(f.run("INSPECT_ORIGINAL_POSTS"),/REPORTED_FIELD_OBSERVABILITY/);}finally{f.close();}
+});
+test("green child without actual execution artifact is not scientific proof",async()=>{
+ const f=fixture({fault:"missingExecutionArtifact"});try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W-900000;await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");f.state.completePaid=true;f.state.now=W+5000;await assert.rejects(f.run("INSPECT_ORIGINAL_POSTS"),/ARTIFACT_SET/);}finally{f.close();}
+});
+test("slow readonly preflight cannot carry a stale account audit into any new paid dispatch",async()=>{
+ const f=fixture({fault:"slowPublicationRead"});try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W-900000;const r=await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");assert.equal(r.workflowDispatches,0);assert.equal(r.dueUnsubmittedCount,4);assert.equal(f.state.paidPosts.length,0);}finally{f.close();}
+});
+test("missed original window and changed saved publication never manufacture a replacement",async()=>{
+ const f=fixture();try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W;await assert.rejects(f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS"),/MISSED_ORIGINAL/);assert.equal(f.state.paidPosts.length,0);}finally{f.close();}
+ const g=fixture();try{await g.run("PUBLISH_ORIGINAL_T6_GROUPS");const p=join(g.post,"conditional-post-publish-"+DIGESTS[0]+"-receipt.json"),v=JSON.parse(readFileSync(p));writeFileSync(p,JSON.stringify({...v,postPacketSha256:"e".repeat(64)}));await assert.rejects(g.run("INSPECT_ORIGINAL_POSTS"),/RECEIPT_CHANGED/);assert.equal(g.state.paidPosts.length,0);}finally{g.close();}
+});
+test("partial real yield accounts for failed SOURCE and authenticated zeroeligible while settling remaining exact groups",async()=>{
+ const f=fixture({failedSourceIndices:[1],zeroIndices:[2]});try{
+  const p=await f.run("PUBLISH_ORIGINAL_T6_GROUPS");assert.equal(p.publicationCount,2);assert.equal(p.sourceSkippedCount,1);assert.equal(p.noEligibleGroupCount,1);assert.equal(f.state.publicationPosts.length,3);
+  f.state.now=W-900000;const due=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(due.dueUnsubmittedCount,2);await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");assert.equal(f.state.paidPosts.length,2);
+  f.state.completePaid=true;f.state.now=W+5000;const r=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(r.allTerminal,true);assert.equal(r.verifiedConditionalGroups,2);assert.equal(r.sourceSkippedCount,1);assert.equal(r.noEligibleGroupCount,1);assert.equal(r.actualDurableConditionalEvidenceVerified,true);
+  assert.equal(f.state.publicationPosts.length,3);assert.equal(f.state.paidPosts.length,2);
+ }finally{f.close();}
+});
+test("four terminal failed SOURCE attempts never become POST requests or observed science",async()=>{
+ const f=fixture({fault:"sourceFailed"});try{const p=await f.run("PUBLISH_ORIGINAL_T6_GROUPS");assert.equal(p.sourceSkippedCount,4);assert.equal(p.publicationCount,0);assert.equal(f.state.publicationPosts.length,0);
+  const r=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(r.allTerminal,true);assert.equal(r.verifiedConditionalGroups,0);assert.equal(r.actualDurableConditionalEvidenceVerified,false);assert.equal(f.state.paidPosts.length,0);
+ }finally{f.close();}
+});
+test("four authenticated zeroeligible pages complete accounting with no paid POST and no positive evidence",async()=>{
+ const f=fixture({zeroIndices:[0,1,2,3]});try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");const r=await f.run("INSPECT_ORIGINAL_POSTS");assert.equal(r.noEligibleGroupCount,4);assert.equal(r.publicationCount,0);assert.equal(r.allTerminal,true);assert.equal(r.actualDurableConditionalEvidenceVerified,false);assert.equal(f.state.paidPosts.length,0);assert.equal(f.state.publicationPosts.length,4);
+ }finally{f.close();}
+});
+test("an early empty eligible set cannot censor later original T6 PRE work",async()=>{
+ const f=fixture({zeroIndices:[0,1,2,3]});try{f.state.now=PRE_AT;await assert.rejects(f.run("PUBLISH_ORIGINAL_T6_GROUPS"),/ZERO_ELIGIBLE_ACTUAL_CLOCK/);assert.equal(f.state.paidPosts.length,0);assert.equal(f.state.publicationPosts.length,1);
+  await assert.rejects(f.run("INSPECT_ORIGINAL_POSTS"),/ZERO_ELIGIBLE_ACTUAL_CLOCK/);assert.equal(f.state.publicationPosts.length,1);
+ }finally{f.close();}
+});
+test("a POST outside the exact first-query four-hour frame cannot borrow the larger cohort window",async()=>{
+ const f=fixture({offsets:[240,240,240,240]});try{await assert.rejects(f.run("PUBLISH_ORIGINAL_T6_GROUPS"),/ORIGINAL_CONDITIONAL_POST_CLOCKS/);assert.equal(f.state.paidPosts.length,0);}finally{f.close();}
+});
+for(const [name,mutate] of [["nonzero eligibility",x=>{x.actualEligibleCount=1;}],["hidden paid route",x=>{x.postPacketSha256=sha("hidden");}],["fabricated empty count",x=>{x.signedCandidateCount=-1;}]])
+ test("zeroeligible artifact with "+name+" is never a censored success",async()=>{const f=fixture({zeroIndices:[0,1,2,3],publicationMutation:mutate});try{await assert.rejects(f.run("PUBLISH_ORIGINAL_T6_GROUPS"),/ZERO_ELIGIBLE/);assert.equal(f.state.paidPosts.length,0);}finally{f.close();}});

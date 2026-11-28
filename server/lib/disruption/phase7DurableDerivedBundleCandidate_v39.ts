@@ -14,11 +14,11 @@ const validHash=(x:unknown):x is string=>typeof x==="string"&&H.test(x)&&!/^([a-
 const fail=(s:string):never=>{throw Error("PHASE7_DURABLE_BUNDLE_REJECTED:"+s)};
 const need=(x:unknown,s:string)=>{if(!x)fail(s)};
 const exact=(x:unknown,k:string[])=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&(Object.getPrototypeOf(x)===Object.prototype||Object.getPrototypeOf(x)===null)&&Object.keys(x).length===k.length&&k.every(key=>Object.hasOwn(x,key));
-function canonical(x:unknown):string{
+export function serializePhase7DurableCandidate(x:unknown):string{
  if(x===null||typeof x!=="object")return JSON.stringify(x);
- if(Array.isArray(x))return "["+x.map(canonical).join(",")+"]";
+ if(Array.isArray(x))return "["+x.map(serializePhase7DurableCandidate).join(",")+"]";
  const o=x as Record<string,unknown>;
- return "{"+Object.keys(o).sort().map(k=>JSON.stringify(k)+":"+canonical(o[k])).join(",")+"}";
+ return "{"+Object.keys(o).sort().map(k=>JSON.stringify(k)+":"+serializePhase7DurableCandidate(o[k])).join(",")+"}";
 }
 type Pair={groupId:string;split:Phase7ReleaseSplit;rows:readonly {horizon:Phase6ReleaseHorizon;releaseRowId:string}[]};
 type Continuous={schema:"v39.phase7.continuous-gate-out-target-packet.v1";packetId:string;derivedPacketSha256:string;targetName:"gate_out_delay_minutes";unit:"minutes";primaryHorizon:"T-6h";rows:readonly {releaseRowId:string;value:number|null;censoring:Phase7ReleaseCensoring}[]};
@@ -50,7 +50,7 @@ export function validateDurableDerivedBundle(contract:Phase7DerivedReleaseContra
  const packetBytes=serializePhase7DerivedReleasePacket(contract,bundle.packet);
  const packetHash=digest(packetBytes),byId=new Map(bundle.packet.rows.map(x=>[x.releaseRowId,x]));
  const pair=bundle.paired,t=bundle.continuous;
- need(exact(approval,approvedKeys)&&approval.schema==="v39.phase7.durable-derived-bundle-independent-review.v1"&&approval.approvedForDurableStorage===true&&approval.sourceMappingPersisted===false&&approvedKeys.filter(x=>x.endsWith("Sha256")).every(k=>validHash(approval[k as keyof Phase7DurableBundleApproval]))&&approval.contractSha256===digest(canonical(contract)),"review-scope");
+ need(exact(approval,approvedKeys)&&approval.schema==="v39.phase7.durable-derived-bundle-independent-review.v1"&&approval.approvedForDurableStorage===true&&approval.sourceMappingPersisted===false&&approvedKeys.filter(x=>x.endsWith("Sha256")).every(k=>validHash(approval[k as keyof Phase7DurableBundleApproval]))&&approval.contractSha256===digest(serializePhase7DurableCandidate(contract)),"review-scope");
  need(Number.isFinite(now.getTime())&&Date.parse(contract.researchExpiryUtc)>now.getTime(),"research-expired");
  need(exact(pair,["schema","packetSha256","reviewEvidenceSha256","groups","sourceMappingPersisted","approvedForUse"])&&pair.schema==="v39.phase7.paired-derived-association-reviewed.v1"&&pair.approvedForUse===true&&pair.sourceMappingPersisted===false&&pair.packetSha256===packetHash&&pair.reviewEvidenceSha256===approval.associationReviewSha256&&Array.isArray(pair.groups)&&pair.groups.length>0&&pair.groups.length<=33333,"pair-review");
  const rowIds=new Set<string>(),groupIds=new Set<string>(),horizons=["T-24h","T-6h","T-90m"];
@@ -74,18 +74,19 @@ export function validateDurableDerivedBundle(contract:Phase7DerivedReleaseContra
   tIds.add(x.releaseRowId);
  }
  need(tIds.size===bundle.packet.rows.filter(x=>x.horizon==="T-6h").length,"continuous-denominator");
- const bytes=canonical(bundle),bundleSha256=digest(bytes);
+ const bytes=serializePhase7DurableCandidate(bundle),bundleSha256=digest(bytes);
  need(Buffer.byteLength(bytes)<=32*1024*1024&&bundleSha256===approval.bundleSha256,"exact-reviewed-bundle-bytes");
- return {bytes,bundleSha256,packetId:bundle.packet.packetId,rowCount:byId.size,researchExpiryUtc:contract.researchExpiryUtc,approvalSha256:digest(canonical(approval))};
+ return {bytes,bundleSha256,packetId:bundle.packet.packetId,rowCount:byId.size,researchExpiryUtc:contract.researchExpiryUtc,approvalSha256:digest(serializePhase7DurableCandidate(approval))};
 }
-export const hashPhase7DurableCandidate=(x:unknown)=>digest(canonical(x));
+export const hashPhase7DurableCandidate=(x:unknown)=>digest(serializePhase7DurableCandidate(x));
 type Verified=ReturnType<typeof validateDurableDerivedBundle>;
 type Actor={writerRole:string;readerRole:string};
 const roleName=(x:string)=>/^[a-z][a-z0-9_]{4,62}$/.test(x)&&!["postgres","neondb_owner"].includes(x);
-async function actor(c:import("pg").PoolClient,expected:string,readOnly:boolean,expiryUtc:string){
+export async function assertPhase7DerivedStorageActor(c:import("pg").PoolClient,expected:string,readOnly:boolean,expiryUtc:string){
  const q=(await c.query("SELECT clock_timestamp() AS db_clock,current_user actor,session_user login,current_setting('transaction_read_only') ro,current_database() db,pg_is_in_recovery() replica,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolreplication,EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid) member,has_schema_privilege(current_user,'phase7_private','USAGE') AS can_use,has_schema_privilege(current_user,'phase7_private','CREATE') AS can_create,has_table_privilege(current_user,'phase7_private.derived_release_bundle_v39','SELECT') AS can_read,has_table_privilege(current_user,'phase7_private.derived_release_bundle_v39','INSERT') AS can_write,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','SELECT') AS can_read_any,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','INSERT') AS can_write_any,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','UPDATE') AS can_update,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','REFERENCES') AS can_reference,has_table_privilege(current_user,'phase7_private.derived_release_bundle_v39','DELETE,TRUNCATE,TRIGGER') AS can_mutate FROM pg_roles r WHERE r.rolname=current_user")).rows;
  need(q.length===1&&q[0].actor===expected&&q[0].login===expected&&q[0].ro===(readOnly?"on":"off")&&q[0].db==="neondb"&&q[0].replica===false&&q[0].rolsuper===false&&q[0].rolcreaterole===false&&q[0].rolcreatedb===false&&q[0].rolbypassrls===false&&q[0].rolreplication===false&&q[0].member===false&&q[0].can_use===true&&q[0].can_create===false&&q[0].can_read===readOnly&&q[0].can_read_any===readOnly&&q[0].can_write===!readOnly&&q[0].can_write_any===!readOnly&&q[0].can_update===false&&q[0].can_reference===false&&q[0].can_mutate===false,"restricted-actor");
  need(q[0].db_clock instanceof Date&&Number.isFinite(q[0].db_clock.getTime())&&q[0].db_clock.getTime()<Date.parse(expiryUtc),"database-research-expired");
+ return q[0].db_clock as Date;
 }
 function roles(a:Actor){need(roleName(a.writerRole)&&roleName(a.readerRole)&&a.writerRole!==a.readerRole,"distinct-roles")}
 /** Inspect real grants without inserting anything. Writer transaction rolls
@@ -94,18 +95,18 @@ export async function preflightPhase7DurableBundleActors(writer:Pool,reader:Pool
  roles(a);need(writer!==reader,"distinct-connections");
  for(const [pool,expected,ro] of [[writer,a.writerRole,false],[reader,a.readerRole,true]] as const){
   const c=await pool.connect();
-  try{await c.query(ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN");await c.query("SET LOCAL statement_timeout='12000ms'");await actor(c,expected,ro,contract.researchExpiryUtc);}
+  try{await c.query(ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN");await c.query("SET LOCAL statement_timeout='12000ms'");await assertPhase7DerivedStorageActor(c,expected,ro,contract.researchExpiryUtc);}
   finally{await c.query("ROLLBACK").catch(()=>{});c.release();}
  }
 }
 async function independentReadback(reader:Pool,v:Verified,a:Actor,allowAbsent=false):Promise<"EXACT"|"ABSENT">{
  const c=await reader.connect();
  try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout=\u002760000ms\u0027");await actor(c,a.readerRole,true,v.researchExpiryUtc);
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout=\u002760000ms\u0027");await assertPhase7DerivedStorageActor(c,a.readerRole,true,v.researchExpiryUtc);
   const q=(await c.query("SELECT bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes FROM "+RECORD+" WHERE packet_id=$1",[v.packetId])).rows;
   if(q.length===0&&allowAbsent){await c.query("ROLLBACK");return "ABSENT";}
   need(q.length===1&&q[0].bundle_sha256===v.bundleSha256&&q[0].approval_sha256===v.approvalSha256&&q[0].row_count===v.rowCount&&new Date(q[0].research_expiry_utc).toISOString()===v.researchExpiryUtc&&Buffer.isBuffer(q[0].payload_bytes)&&q[0].payload_bytes.equals(Buffer.from(v.bytes)),"independent-exact-readback");
-  await actor(c,a.readerRole,true,v.researchExpiryUtc);
+  await assertPhase7DerivedStorageActor(c,a.readerRole,true,v.researchExpiryUtc);
   await c.query("ROLLBACK");return "EXACT";
  }finally{await c.query("ROLLBACK").catch(()=>{});c.release();}
 }
@@ -118,10 +119,10 @@ export async function writeReviewedPhase7DurableBundle(writer:Pool,reader:Pool,c
  const v=validateDurableDerivedBundle(contract,bundle,approval,now);
  const c=await writer.connect();let commitAttempted=false,commitAck=false;
  try{
-  await c.query("BEGIN");await c.query("SET LOCAL statement_timeout=\u002760000ms\u0027");await actor(c,a.writerRole,false,v.researchExpiryUtc);
+  await c.query("BEGIN");await c.query("SET LOCAL statement_timeout=\u002760000ms\u0027");await assertPhase7DerivedStorageActor(c,a.writerRole,false,v.researchExpiryUtc);
   const r=await c.query("INSERT INTO "+RECORD+"(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[v.packetId,v.bundleSha256,v.approvalSha256,v.rowCount,v.researchExpiryUtc,Buffer.from(v.bytes)]);
   need(r.rowCount===1,"insert-count");
-  await actor(c,a.writerRole,false,v.researchExpiryUtc);
+  await assertPhase7DerivedStorageActor(c,a.writerRole,false,v.researchExpiryUtc);
   commitAttempted=true;await c.query("COMMIT");commitAck=true;
  }catch(e){if(!commitAttempted)await c.query("ROLLBACK").catch(()=>{});if(commitAttempted)fail("commit-unknown-reconcile-no-replay");throw e;}
  finally{c.release(commitAttempted&&!commitAck?Error("UNKNOWN_COMMIT"):undefined)}

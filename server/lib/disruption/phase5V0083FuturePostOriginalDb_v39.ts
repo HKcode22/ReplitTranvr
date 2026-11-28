@@ -636,7 +636,8 @@ function conditionalDbClock(x:unknown){
  if(typeof x!=="string")fail("CONDITIONAL_POST_DB_CLOCK");
  return Date.parse(utc(x));
 }
-export async function auditP5ConditionalPostActualT6Batch(pool:Pick<Pool,"connect">,scope:P5ConditionalPostT6BatchScope){
+export async function auditP5ConditionalPostActualT6Batch(pool:Pick<Pool,"connect">,scope:P5ConditionalPostT6BatchScope,mode:"PLANNING_BEFORE_W"|"SETTLEMENT_AFTER_FROZEN_W"="PLANNING_BEFORE_W"){
+ if(!["PLANNING_BEFORE_W","SETTLEMENT_AFTER_FROZEN_W"].includes(mode))fail("CONDITIONAL_POST_READ_MODE");
  if(!scope||![scope.manifestSha256,scope.reviewedFrameSha256,scope.queryDigestSha256,
   scope.rightsSha256,scope.protocolSha256,scope.releaseSha256,scope.providerContractSha256].every(conditionalPostHash)||
   !Number.isSafeInteger(scope.runDayIndex)||scope.runDayIndex<1||scope.runDayIndex>31||
@@ -695,7 +696,7 @@ export async function auditP5ConditionalPostActualT6Batch(pool:Pick<Pool,"connec
     member=conditionalDbClock(x.member_available_at),expiry=conditionalDbClock(x.source_expires_at_utc),
     reported=conditionalDbClock(x.reported_departure_utc);
    if(native!==T||cutoff!==T-21600000||available>member||member>issued||issued>=cutoff||issued>now||
-    reported<start||reported>=end||issued>=expiry||expiry<=completed||expiry<=W||completed>=W)
+    reported<start||reported>=end||issued>=expiry||expiry<=completed||expiry<=W||(mode==="PLANNING_BEFORE_W"?completed>=W:completed<W))
     return unavailable("T6_CLOCK_RETENTION_OR_WATERMARK");
    return Object.freeze({flightInstanceId:p.flightInstanceId,status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW" as const,
     snapshotId:x.snapshot_id,queryDigestSha256:scope.queryDigestSha256,expectedSignedPacketSha256:p.expectedPacketSha256,

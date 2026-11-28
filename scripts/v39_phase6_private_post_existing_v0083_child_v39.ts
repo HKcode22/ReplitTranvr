@@ -7,15 +7,19 @@ import {p6ReviewedPolicyMatchesRuntime} from "../server/lib/disruption/phase6Rev
 import {Client} from "pg";
 import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeonEndpoint_v39";
 import {createHash} from "node:crypto";
+import {writeFileSync} from "node:fs";
+import {join} from "node:path";
 import {readP6StablePostTrust} from "../server/lib/disruption/phase6StoredSourceRuntimeTrust_v39.mjs";
 import {readP6StoredPrivateReviewOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {hydrateAndInspectP6DayEpochOriginalSemanticsReadOnly} from "../server/lib/disruption/phase6DayEpochOriginalSemanticHandoff_v39.mjs";
 import {readP6PrivateSourcePostOnce} from "../server/lib/disruption/phase6PrivateSourcePostReadOnce_v39.mjs";
 import {admitP5SignedFuturePostGitHub,runP5SignedFuturePost,type P5SignedFuturePostPacket} from "./v39_phase5_one_signed_future_post_outcome_v0083_owner_v39";
-import {requirePhase7PostConsumer,type Phase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
+import {requirePhase7PostConsumer,type Phase7AnyPostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import {openPhase7ProtectedPostConsumer} from "../server/lib/disruption/phase7ProtectedPostResolver_v39";
 import type {Phase7PrivateOutcomeReviewTransport} from "../server/lib/disruption/phase7SignedPostConsumer_v39";
-import {openP7LocalPostTransport} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
+import {openP7LocalPostTransport,openP7LocalConditionalPostTransport} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
+import {openP7ProtectedConditionalPostConsumer} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {conditionalPostLogicalPath} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {readActualValidPreAndClock} from "./v39_phase5_future_post_github_child_dispatcher_v39";
 const SHA=/^[a-f0-9]{64}$/;
 const hash=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
@@ -121,6 +125,14 @@ export function bindP6PostPrivateDayRoute(handoff:any,ctx:ReturnType<typeof admi
  // recovery and subsequent actual PRE verification. Legacy reviewed
  // packets without this optional transport binding keep their old scope.
  const packet=JSON.parse(post.toString("utf8")),binding=packet.nativePostSourceBinding;
+ if(packet.conditionalPostSourceBinding!==undefined){
+  const b=packet.conditionalPostSourceBinding;
+  if(binding!==undefined||b.schema!=="v39.phase6.conditional-post-source-binding.v1"||b.sourceRegistryPath!==r.boundSourceRegistryPath||b.sourceRegistrySha256!==r.boundSourceRegistrySha256||
+   !sourceDigests.includes(b.queryDigestSha256)||!SHA.test(b.policySha256??"")||!SHA.test(b.prePacketSha256??"")||r.signedFrozenPath!==conditionalPostLogicalPath(b.queryDigestSha256)||
+   Date.parse(r.notBeforeUtc)!==Date.parse(b.assessmentWatermarkUtc)-900000||r.hardLatestUtc!==packet.reviewed?.postDispatchHardLatestUtc||
+   !Number.isFinite(Date.parse(b.anchorBoundPreRetentionNotAfterUtc))||Date.parse(b.anchorBoundPreRetentionNotAfterUtc)<=Date.parse(b.assessmentWatermarkUtc))hold("CONDITIONAL_POST_SOURCE_BINDING_DRIFT");
+  return {route:r,post,sourceDigests:[b.queryDigestSha256] as string[],observedDbClockUtc:z.observedRealPgClockUtc};
+ }
  if(binding!==undefined){
   if(!binding||binding.schema!=="v39.phase6.native-post-source-binding.v1"||
      binding.sourceRegistryPath!==r.boundSourceRegistryPath||binding.sourceRegistrySha256!==r.boundSourceRegistrySha256||
@@ -194,8 +206,8 @@ export function deriveP6PostOriginalLocalEnv(env:NodeJS.ProcessEnv,
   V39_P5_POST_REVIEWED_REQUEST_SHA256:packet.reviewed.requestSha256,
   V39_P5_POST_CONTEXT_SHA256:packet.reviewed.reviewedRequestContextSha256});
 }
-export async function runP6PrivatePostExistingV0083Child(env:NodeJS.ProcessEnv,phase7Consumer?:Phase7PostConsumer){
- requirePhase7PostConsumer(env,phase7Consumer);
+export async function runP6PrivatePostExistingV0083Child(env:NodeJS.ProcessEnv,phase7Consumer?:Phase7AnyPostConsumer){
+ const preservation=requirePhase7PostConsumer(env,phase7Consumer);
  const ctx=admitP6PrivatePostChildTransport(env),s=ctx.selector;
  // An admitted child can finish with its exact retained append-only revision
  // even if the current index gained other routes; it is not a new planner.
@@ -203,11 +215,15 @@ export async function runP6PrivatePostExistingV0083Child(env:NodeJS.ProcessEnv,p
  const local=deriveP6PostOriginalLocalEnv(env,ctx,raw,packet);
  const p=admitP5SignedFuturePostGitHub(local,raw,packet,bound.route.signedFrozenPath);
  if(p.runDayIndex!==s.runDayIndex)hold("ORIGINAL_POST_WRONG_RUN_DAY");
- const actual=await readActualValidPreAndClock(env.V39_P5_SOURCE_DATABASE_URL!,p,bound.sourceDigests);
- const clock=Date.parse(actual.dbClockUtc);
- if(!Number.isFinite(clock)||clock<Date.parse(bound.route.notBeforeUtc)||clock>=Date.parse(bound.route.hardLatestUtc)||
-    (actual.pre.boundSourceRegistryValidHorizonCount??0)<1)
-  hold("ORIGINAL_SAME_FLIGHT_PRE_OUTSIDE_SIGNED_SOURCE_OR_TIME");
+ if(preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"){
+  if(!packet.conditionalPostSourceBinding)hold("CONDITIONAL_SIGNED_PACKET_REQUIRED");
+  await preservation.waitForDispatch(p);
+ }else{
+  if(packet.conditionalPostSourceBinding)hold("CONDITIONAL_CANNOT_USE_NATIVE_CONSUMER");
+  const actual=await readActualValidPreAndClock(env.V39_P5_SOURCE_DATABASE_URL!,p,bound.sourceDigests),clock=Date.parse(actual.dbClockUtc);
+  if(!Number.isFinite(clock)||clock<Date.parse(bound.route.notBeforeUtc)||clock>=Date.parse(bound.route.hardLatestUtc)||(actual.pre.boundSourceRegistryValidHorizonCount??0)<1)
+   hold("ORIGINAL_SAME_FLIGHT_PRE_OUTSIDE_SIGNED_SOURCE_OR_TIME");
+ }
  // Existing child rechecks same bound SOURCE PRE, original V0083 review
  // and irreversible exact budget reservation, one GET and atomic custody.
  return runP5SignedFuturePost(local,raw,packet,bound.route.signedFrozenPath,bound.sourceDigests,phase7Consumer);
@@ -215,14 +231,39 @@ export async function runP6PrivatePostExistingV0083Child(env:NodeJS.ProcessEnv,p
 /** A commissioned caller supplies the independent wire transport, not a
  * caller-created approval. Owns the three restricted pool lifetimes. */
 export async function runP6PrivatePostWithIndependentTransport(env:NodeJS.ProcessEnv,transport:Phase7PrivateOutcomeReviewTransport){
- admitP6PrivatePostChildTransport(env);
- const opened=openPhase7ProtectedPostConsumer(env,transport);
+ const context=admitP6PrivatePostChildTransport(env),original=await readP6ExactPrivatePostOriginal(context,!context.dynamic);
+ const opened=original.packet.conditionalPostSourceBinding?openP7ProtectedConditionalPostConsumer(env,original.packet,openP7LocalConditionalPostTransport(env)):openPhase7ProtectedPostConsumer(env,transport);
  try{return await runP6PrivatePostExistingV0083Child(env,opened.consumer);}
  finally{await opened.close();}
 }
+/** Nonraw aggregate projection of the existing SAME committed original's
+ * classifier. Reported fields remain unverified physical evidence; a
+ * conditional schedule target never contributes a physical label. */
+export function p6ConditionalExecutionPhysicalObservability(a:any){
+ if(a?.schema!=="v39.phase6.actual-post-outcome-observability.v1"||a.status!=="COMMITTED_POST_MATCHED_PRE_FIELD_OBSERVABILITY_NOT_ACTUAL_LABEL"||
+  a.actualGateOutNumericCandidates!==0||a.physicalGateOutLabels!==0||a.physicalRunwayLabels!==0||a.providerCalls!==0)hold("ACTUAL_PHYSICAL_OBSERVABILITY_REQUIRED");
+ const value=(x:unknown)=>{if(typeof x!=="number"||!Number.isSafeInteger(x)||x<0)return hold("PHYSICAL_OBSERVABILITY_COUNT");return x};
+ const hs=["T-24h","T-6h","T-90m"].map(h=>a.byHorizon?.[h]);
+ const sum=(...keys:string[])=>hs.reduce((total,c)=>total+keys.reduce((n,k)=>n+value(c?.[k]),0),0);
+ return {schema:"v39.phase5b.same-original-physical-field-observability.v1",status:"REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL",
+  originalPostDepartureRows:value(a.originalPostDepartureRows),postGenericScheduledRows:value(a.postGenericScheduledRows),postRevisedRows:value(a.postRevisedRows),postRunwayRows:value(a.postRunwayRows),
+  matchedNativePostObservations:sum("matchedNativePost"),idlessReportedServiceObservations:sum("idlessExactReportedService","idlessDepartureQueryContextService"),
+  retainedPrePostNotObserved:sum("postAbsent","idlessServiceNotObserved"),reportedGateBeforeRunwayObservations:sum("reportedGateBeforeRunway","idlessServiceReportedGateBeforeRunway"),
+  reportedGateAfterRunwayObservations:sum("reportedGateAfterRunway","idlessServiceReportedGateAfterRunway"),actualGateOutNumericCandidates:0,physicalGateOutLabels:0,physicalRunwayLabels:0};
+}
 if(process.env.P6_PRIVATE_POST_CHILD_ENTRYPOINT==="1"){
  Promise.resolve().then(()=>runP6PrivatePostWithIndependentTransport(process.env,openP7LocalPostTransport(process.env))).then(x=>{
+  const proof=x.phase7Preservation;
+  if(x.status==="ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL"&&proof&&"conditionalObserved" in proof){
+   if(!process.env.RUNNER_TEMP||proof.conditionalObserved!==1||proof.physicalObserved!==0||!x.providerOriginalCommitted||x.reservedApiUnits!==2)hold("CONDITIONAL_EXECUTION_READBACK");
+   const artifact={schema:"v39.phase5b.conditional-post-execution-readback.v1",status:"CONDITIONAL_POST_ACTUAL_ORIGINAL_AND_DURABLE_TARGET_VERIFIED",repository:process.env.GITHUB_REPOSITORY,
+    headSha:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,runAttempt:1,observedAtUtc:proof.observedAtUtc,postPacketSha256:process.env.P6_PRIVATE_POST_PACKET_SHA,
+    providerOriginalCommitted:true,reservedApiUnits:2,independentlyReadBack:true,sourceMappingPersisted:false,verifiedGroupCount:1,conditionalObserved:1,physicalObserved:0,actualPhysicalEventCertified:false,
+    physicalFieldObservability:p6ConditionalExecutionPhysicalObservability(x.outcomeObservability)};
+   writeFileSync(join(process.env.RUNNER_TEMP!,"conditional-post-execution.json"),JSON.stringify(artifact)+"\n",{flag:"wx",mode:0o600});
+  }
   console.log(JSON.stringify(x));
+  if(x.status!=="ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL")process.exitCode=2;
   if(x.status!=="ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL")process.exitCode=3;
  }).catch(()=>{console.error("HOLD_P6_PRIVATE_POST_CHILD_REDACTED_NO_RETRY");process.exitCode=2;});
 }

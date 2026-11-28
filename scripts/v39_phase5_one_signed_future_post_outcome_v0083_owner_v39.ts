@@ -14,7 +14,8 @@ import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 import {Pool} from "pg";
 import {readP6CommittedPostOutcomeObservability} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
-import {requirePhase7PostConsumer,consumeCommittedPhase7Post,type Phase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
+import {requirePhase7PostConsumer,consumeCommittedPhase7Post,type Phase7AnyPostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
+import type {P6ConditionalPostSourceBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {fetchFidsAirport} from
  "../server/lib/disruption/aerodataboxLimiter_v3";
 import {fetchFidsPopulation,persistFidsObservation,
@@ -42,6 +43,7 @@ export interface P5SignedFuturePostPacket{
  approvedCodeSha:string;
  reviewed:Omit<P5ReviewedFuturePostOneGet,"githubRunId">;
  independentSourceContentsUseAndRESTReleaseAttested:true;
+ conditionalPostSourceBinding?:P6ConditionalPostSourceBinding;
 }
 function validateDbUrl(raw:string|undefined,username:string,label:string){
  if(!raw)return hold(label+"_DB_MISSING");
@@ -122,10 +124,11 @@ export function admitP5SignedFuturePostGitHub(
 }
 export async function runP5SignedFuturePost(
  env:NodeJS.ProcessEnv,bytes:Buffer,packet:P5SignedFuturePostPacket,
- file:string,boundSourceQueryDigests?:readonly string[],phase7Consumer?:Phase7PostConsumer
+ file:string,boundSourceQueryDigests?:readonly string[],phase7Consumer?:Phase7AnyPostConsumer
 ){
  const p=admitP5SignedFuturePostGitHub(env,bytes,packet,file);
  const preservation=requirePhase7PostConsumer(env,phase7Consumer);
+ if((packet.conditionalPostSourceBinding!==undefined)!==(preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"))hold("SIGNED_CONDITIONAL_CONSUMER_TIER");
  // Verify independent consumer scope and commissioning before any paid reservation.
  await preservation.preflight(p);
  const reservePool=new Pool({
@@ -161,7 +164,7 @@ export async function runP5SignedFuturePost(
  try{
   // All PRE checks use actual same-flight SOURCE-role PostgreSQL records.
   // No source body, flight record or protected TEST outcomes are printed.
-  const pre=await auditP5FuturePostActualPriorPre(source,p,boundSourceQueryDigests);
+  const pre=preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"?await preservation.readActualPre(p):await auditP5FuturePostActualPriorPre(source,p,boundSourceQueryDigests);
   // Independent REST-review role stages exactly this signed GitHub run ID;
   // the source paid reservation comes only from a separate REST role.
   await prepareP5FuturePostV0083ReviewedCall(reviewer,p);
@@ -238,7 +241,8 @@ export async function runP5SignedFuturePost(
   const committedScope={packet:p,populationQueryId:result.populationQueryId,responseSha256:result.responseHash,
    normalizedMembers:result.persistedPopulationRows,reservationSha256:attempt.reservationSha256};
   const audited=await readP6CommittedPostOutcomeObservability(source,committedScope)
-   .then(async a=>({outcomeObservability:{...a},preservation:await consumeCommittedPhase7Post(preservation,committedScope,a)}))
+   .then(async a=>({outcomeObservability:{...a},preservation:preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"?
+    await preservation.preserveConditionalCommitted(committedScope):await consumeCommittedPhase7Post(preservation,committedScope,a)}))
    .catch(()=>({outcomeObservability:{status:"POST_CAPTURE_COMMITTED_OUTCOME_AUDIT_OR_PRESERVATION_HOLD_NO_REPLAY",
     physicalGateOutLabels:0,physicalRunwayLabels:0,providerCalls:0},preservation:null}));
   return{

@@ -1,0 +1,98 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {readP5BRestBudget} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
+import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
+
+const stage=JSON.parse(readFileSync(new URL("../data-collection/phase5/evidence/phase6-monday-stage-input-795ace55.json",import.meta.url)));
+const envelope=buildP5PrelaunchSlotBudgetEnvelope(stage.slotBudgetInput);
+const before="2026-11-28T23:59:59.900Z",after="2026-11-29T00:00:00.100Z";
+
+// These transport fault tests complement the authentic B0062/V0079/V0082/
+// V0083 PG16 production-default test, which exercises the real audit SQL.
+function fixture({beginLost=false,rollbackLost=false,metadataLost=false,authManifest=stage.manifestSha256,
+ authCalendar=stage.calendarSha256,completedAt=new Date(after),completedCount=1}={}){
+ const calls=[];let active=false,ended=0;
+ const rows=envelope.utcCategoryRows.flatMap(d=>Object.entries(d.categories).map(([category,planned_units])=>({
+  day:d.chargeDayUtc,category,planned_units,reserved_units:0,ledger_units:0})));
+ const caps=new Map();for(const r of rows)caps.set(r.category,(caps.get(r.category)??0)+r.planned_units);
+ const reply=rows=>({rowCount:rows.length,rows});
+ const client={
+  async query(sql,args){
+   if(ended)throw Error("closed");calls.push(sql);
+   if(sql.startsWith("BEGIN ")){active=true;if(beginLost)throw Error("LOST_BEGIN_ACK");return reply([]);}
+   if(sql==="ROLLBACK"){active=false;if(rollbackLost)throw Error("LOST_ROLLBACK_ACK");return reply([]);}
+   if(sql.startsWith("SET LOCAL "))return reply([]);
+   if(sql.includes("current_database()"))return reply([{db:"neondb",actor:"neondb_owner",login:"neondb_owner",ver:160016,replica:false,ro:"on",at:new Date(before)}]);
+   if(sql==="SELECT clock_timestamp() at")return {rowCount:completedCount,rows:completedCount?[{at:completedAt}]:[]};
+   if(sql.includes("FROM clean.adb_phase6_authorization")){
+    if(metadataLost)throw Error("LOST_METADATA_READ");
+    return reply([{manifest_sha256:authManifest,calendar_hash:authCalendar}]);
+   }
+   assert.deepEqual(args,[stage.manifestSha256]);
+   if(sql.includes("FROM clean.phase5_fids_cycle_budget_v39"))return reply([{cycle_ceiling:envelope.cycleRestCeilingUnits,
+    other_reserved:envelope.cycleOtherUnits,protected_floor:envelope.protectedRestFloorUnits,fids_reserved:0}]);
+   if(sql.includes("FROM clean.phase5_fids_cycle_rest_category_cap_v39"))return reply([...caps].map(([category,cap])=>({category,cap})));
+   if(sql.includes("FROM clean.phase5_fids_utc_charge_budget_v39"))return reply(envelope.utcCategoryRows.map(d=>({
+    day:d.chargeDayUtc,daily_ceiling:d.dailyRestCeilingUnits,other_reserved:d.dailyOtherReservedUnits,fids_reserved:0})));
+   if(sql.includes("WITH charges AS"))return reply(rows);
+   throw Error("UNEXPECTED_QUERY");
+  },
+  async end(){ended++;active=false;}
+ };
+ return {client,calls,active:()=>active,ended:()=>ended,run:()=>readP5BRestBudget(client)};
+}
+
+test("commissioned production defaults reconcile the frozen envelope and use the completed DB clock across UTC midnight",async()=>{
+ const f=fixture(),out=await f.run();
+ assert.equal(out.status,"REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO");
+ assert.equal(out.plannedUnits,36740);assert.equal(out.chargeDays,37);assert.equal(out.categoryCells,259);
+ assert.equal(out.observedAtUtc,after);assert.equal(out.snapshotObservedAtUtc,before);assert.equal(out.readOnlyRepeatableRead,true);
+ const elapsed=envelope.utcCategoryRows.filter(d=>d.chargeDayUtc<"2026-11-29").reduce((n,d)=>n+Object.values(d.categories).reduce((a,b)=>a+b,0),0);
+ assert.equal(out.elapsedDateUnreservedUnits,elapsed);assert.equal(out.currentAndFutureDateUnreservedUpperBound,36740-elapsed);
+ assert.equal(out.phase6PaidGo,false);assert.equal(out.providerBillingVerified,false);
+ assert.equal(f.active(),false);assert.equal(f.ended(),0);assert.equal(f.calls.filter(x=>x==="ROLLBACK").length,1);
+});
+
+test("lost BEGIN acknowledgement still reconciles the same session exactly once",async()=>{
+ const f=fixture({beginLost:true});await assert.rejects(f.run(),/LOST_BEGIN_ACK$/);
+ assert.deepEqual(f.calls,["BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY","ROLLBACK"]);
+ assert.equal(f.active(),false);assert.equal(f.ended(),0);
+});
+
+test("a completed snapshot at exactly 120 seconds remains within the readback bound",async()=>{
+ const completedAt=new Date(Date.parse(before)+120000),f=fixture({completedAt});
+ assert.equal((await f.run()).observedAtUtc,completedAt.toISOString());
+ assert.equal(f.calls.filter(x=>x==="ROLLBACK").length,1);assert.equal(f.active(),false);
+});
+
+for(const [label,options] of [
+ ["lost BEGIN",{beginLost:true}],
+ ["metadata read failure",{metadataLost:true}],
+ ["otherwise successful audit",{}]
+])test("unacknowledged rollback after "+label+" ends the connection and cannot return a receipt",async()=>{
+ const f=fixture({...options,rollbackLost:true});
+ await assert.rejects(f.run(),/HOLD_P5B_BUDGET_ROLLBACK_UNACKNOWLEDGED$/);
+ assert.equal(f.calls.filter(x=>x==="ROLLBACK").length,1);assert.equal(f.ended(),1);
+ await assert.rejects(f.client.query("SELECT 1"),/closed/);
+});
+
+for(const [label,options] of [
+ ["backward clock",{completedAt:new Date("2026-11-28T23:59:59.899Z")}],
+ ["invalid clock",{completedAt:new Date(NaN)}],
+ ["snapshot older than 120 seconds",{completedAt:new Date(Date.parse(before)+120001)}],
+ ["missing clock",{completedCount:0}]
+])test(label+" prevents a budget receipt and still acknowledges cleanup",async()=>{
+ const f=fixture(options);await assert.rejects(f.run(),/HOLD_P5B_BUDGET_READBACK_CLOCK$/);
+ assert.equal(f.calls.filter(x=>x==="ROLLBACK").length,1);assert.equal(f.active(),false);assert.equal(f.ended(),0);
+});
+
+test("historical stage-artifact identity and foreign calendar cannot replace the commissioned authorization",async()=>{
+ for(const options of [
+  {authManifest:"31677d1afccb59d4c0469108156b9cf5314cbc2d6578d4451f8f0a4b2e8ec3ac"},
+  {authCalendar:"a".repeat(64)}
+ ]){
+  const f=fixture(options);await assert.rejects(f.run(),/HOLD_P5B_BUDGET_FROZEN_STUDY$/);
+  assert.equal(f.calls.filter(x=>x==="ROLLBACK").length,1);assert.equal(f.active(),false);
+ }
+});
