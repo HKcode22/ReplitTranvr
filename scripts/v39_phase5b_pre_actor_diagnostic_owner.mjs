@@ -9,6 +9,7 @@ import {spawnSync} from "node:child_process";
 import {openSync,closeSync,fsyncSync,writeFileSync,readFileSync,mkdirSync,lstatSync} from "node:fs";
 import {resolve,join} from "node:path";
 import {pathToFileURL} from "node:url";
+import {isP6PaidSourceStep} from "./v39_phase5b_source_diagnostics_v39.mjs";
 
 export const PRE_ACTOR_REPO="HKcode22/ReplitTranvr";
 export const PRE_ACTOR_WORKFLOW="phase5-one-signed-day-source-child-dispatch.yml";
@@ -146,7 +147,11 @@ export async function runPreActorDiagnosticOwner(head,receiptDirectory,{gh,now=D
   !Array.isArray(steps)||steps.length<PRE_ACTOR_REQUIRED_STEPS.length+PRE_ACTOR_SKIPPED_STEPS.length||steps.length>40||
   new Set(steps.map(s=>s?.number)).size!==steps.length||steps.some(s=>!ID(s?.number)||s.status!=="completed"||!["success","skipped"].includes(s.conclusion)))hold("STEP_SET");
  for(const [names,outcome] of [[PRE_ACTOR_REQUIRED_STEPS,"success"],[PRE_ACTOR_SKIPPED_STEPS,"skipped"]])for(const name of names){
-  const rows=steps.filter(s=>s.name===name);
+  // Reuse I087's two exact spellings. GitHub masks PG16 as PG***6 in
+  // real job metadata (including run46186071702); a skipped paid step
+  // must not be mistaken for an absent step. No fuzzy name matching and
+  // no relaxation of its required skipped conclusion.
+  const rows=steps.filter(s=>name===PRE_ACTOR_SKIPPED_STEPS[1]?isP6PaidSourceStep(s):s.name===name);
   if(rows.length!==1||rows[0].conclusion!==outcome)hold("ACTOR_CLEANUP_OR_PAID_STEP");
   if(outcome==="success"){
    const s=utc(rows[0].started_at),e=utc(rows[0].completed_at);

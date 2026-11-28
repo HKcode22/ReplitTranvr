@@ -83,6 +83,22 @@ test("one actor-only dispatch uses durable intent then verifies actual roles, re
 test("existing exact completed run is observed only and creates no dispatch intent",async()=>{
  await withFixture({existing:true},async f=>{const out=await f.run();assert.equal(out.workflowDispatches,0);assert.equal(out.actorPreflightVerified,true);assert.equal(f.posts(),0);assert.deepEqual(readdirSync(f.directory),[]);});
 });
+test("actual run46186071702 masked PG***6 metadata reuses the exact I087 paid-step classifier",async()=>{
+ await withFixture({existing:true,jobMutation:j=>{j.jobs[1].steps[7].name=PRE_ACTOR_SKIPPED_STEPS[1].replace("PG16","PG***6");}},async f=>{
+  const out=await f.run();assert.equal(out.status,"PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES");
+  assert.equal(out.paidStepsSkipped,true);assert.equal(f.posts(),0);
+ });
+});
+for(const [label,change] of [
+ ["masked paid execution",steps=>{steps[7].name=steps[7].name.replace("PG16","PG***6");steps[7].conclusion="success";}],
+ ["duplicate masked and unmasked paid step",steps=>{steps.push({...steps[7],name:steps[7].name.replace("PG16","PG***6"),number:99});}],
+ ["unrecognized broad mask",steps=>{steps[7].name=steps[7].name.replace("PG16","PG***");}],
+ ["paid step suffix drift",steps=>{steps[7].name=steps[7].name.replace("PG16","PG***6")+" extra";}]
+])test(label+" remains unverified without dispatch",async()=>{
+ await withFixture({existing:true,jobMutation:j=>change(j.jobs[1].steps)},async f=>{
+  await assert.rejects(f.run(),/ACTOR_CLEANUP_OR_PAID_STEP$/);assert.equal(f.posts(),0);
+ });
+});
 test("same-main success older than15 minutes stays historical and never causes a refresh dispatch",async()=>{
  await withFixture({existing:true,runCreatedAgeMs:86400000},async f=>{
   const out=await f.run();assert.equal(out.status,"PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY");
