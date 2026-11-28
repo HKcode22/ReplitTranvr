@@ -346,9 +346,12 @@ export async function readP6CommittedPostOutcomeObservability(pool:Pick<Pool,"co
  const f=verifyP5FuturePostReviewedFrame(s.packet);
  if(s.reservationSha256!==f.reservedSha256||!UUID.test(s.populationQueryId??"")||!SHA.test(s.responseSha256??""))
   hold("UNBOUND_POST_READ");
- const c=await pool.connect();let tx=false;
+ const c=await pool.connect();let tx=false,rollbackAttempted=false,discard=false;
  try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
+  // BEGIN may reach PostgreSQL before its acknowledgement is lost. Mark
+  // the attempted transaction before awaiting it, and reconcile this same
+  // session exactly once before permitting pooled connection reuse.
+  tx=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'");
   const q=await c.query("SELECT current_user AS role,session_user AS login,current_database() AS db,"+
    "current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::int AS version,pg_is_in_recovery() AS replica,clock_timestamp() AS now");
@@ -368,7 +371,21 @@ export async function readP6CommittedPostOutcomeObservability(pool:Pick<Pool,"co
   const p=s.packet,pre=await c.query(P6_POST_PARTITION_PRE_SQL,[p.manifestSha256,p.runDayIndex,p.airportIcao,p.plannedSourceFromUtc,
    p.reviewedFrameSha256,p.plannedSourceToUtc,p.reviewedSourceRightsSha256,clock]);
   if(pre.rowCount!==pre.rows.length||pre.rows.length>7500)hold("PRE_PARTITION_BOUND_EXCEEDED");
-  const out=auditP6ActualPostOutcomeObservability(s,post.rows[0],pre.rows,clock);
-  await c.query("ROLLBACK");tx=false;return out;
- }finally{if(tx)await c.query("ROLLBACK").catch(()=>{});c.release();}
+  const completed=await c.query("SELECT clock_timestamp() AS now"),at=reqDate(completed.rows[0]?.now);
+  if(completed.rowCount!==1||at<reqDate(w.now)||at-reqDate(w.now)>120000)hold("POST_READ_CLOCK_DRIFT");
+  // Fresh at transaction start is insufficient. Reuse the existing audit
+  // against the completed DB clock so expired PRE and a stale POST cannot
+  // reach the independent recovery/settlement issuer as fresh evidence.
+  const out=auditP6ActualPostOutcomeObservability(s,post.rows[0],pre.rows,iso(at));
+  rollbackAttempted=true;
+  try{await c.query("ROLLBACK");tx=false;}catch{discard=true;hold("ROLLBACK_UNACKNOWLEDGED");}
+  return out;
+ }finally{
+  try{
+   if(tx&&!rollbackAttempted){
+    rollbackAttempted=true;
+    try{await c.query("ROLLBACK");}catch{discard=true;hold("ROLLBACK_UNACKNOWLEDGED");}
+   }
+  }finally{c.release(discard);}
+ }
 }

@@ -109,6 +109,7 @@ ci(){
  if [[ "$repo" == "$R" && "$TARGET_ONLY" == 1 ]];then
   if [[ "$TARGET_PR" == 981 || "$TARGET_PR" == 982 || "$TARGET_PR" == 983 || "$TARGET_PR" == 984 || "$TARGET_PR" == 985 ]];then
    target_981_ci_ok "$j" "$head" || hold MANDATORY_981_CI_MISSING
+   if [[ "$TARGET_PR" == 985 ]];then target_985_ci_ok "$j" "$head" || hold MANDATORY_985_PRESERVATION_AND_BUDGET_CI_MISSING;fi
    local run jobs
    run="$(jq -er '[.workflow_runs[]|select(.path==".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml")|.id]|if length==1 then .[0] else error("callback run") end' <<<"$j")"
    jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100")"
@@ -217,6 +218,18 @@ target_981_ci_ok(){
  ".github/workflows/phase5-amendment-e-endpoint-evidence-review-offline.yml",
  ".github/workflows/phase6-admission-diagnostics-offline.yml",
  ".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml"
+ ] | all(. as $x|($p|map(select(.==$x))|length)==1))' <<<"$j" >/dev/null
+}
+# #985 changes PRE writer compatibility, durable Packet B and the seven-category
+# budget readback. These actual PG16 checks must be present, not merely replaced
+# by an equal number of unrelated successful workflows.
+target_985_ci_ok(){
+ local j="$1" h="$2"
+ target_981_ci_ok "$j" "$h" &&
+ jq -e '([.workflow_runs[].path] as $p | [
+ ".github/workflows/phase7-inert-storage-disposable-pg16.yml",
+ ".github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml",
+ ".github/workflows/phase5-v0083-five-rest-category-atomic-pg16-no-provider.yml"
  ] | all(. as $x|($p|map(select(.==$x))|length)==1))' <<<"$j" >/dev/null
 }
 target_981_callback_jobs_ok(){
@@ -396,6 +409,8 @@ verify_paused_recovery(){
  ' "$TMP/paused-recovery" >/dev/null || hold PAUSED_RECOVERY_INVARIANTS_UNVERIFIED
 }
 blob(){ gh api "repos/$R/git/blobs/$1" --jq .content | base64 --decode > "$2"; [[ "$(git hash-object "$2")" == "$1" ]] || hold BLOB_MISMATCH; }
+RETENTION_BASELINE_SCOPE=()
+if [[ "$TARGET_PR" == 985 && "$ROUTE_MODE" == PAUSED ]];then RETENTION_BASELINE_SCOPE=(PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP);fi
 stage=EXACT_CI
 if [[ "$TARGET_ONLY" == 1 ]];then
  if [[ "$TARGET_PR" == 981 || "$TARGET_PR" == 982 || "$TARGET_PR" == 983 || "$TARGET_PR" == 984 || "$TARGET_PR" == 985 ]];then ci "$R" "$H" 29;elif [[ "$TARGET_PR" == 980 ]];then ci "$R" "$H" 23;else ci "$R" "$H" 12;fi
@@ -414,7 +429,13 @@ fi
 blob 3ee5830338e6e121befdb6d324e9c61311dc28ea "$TMP/pins.sh"
 blob 018a350036ebe0f2b326e322b586d4ef9b343dd1 "$TMP/census.mjs"
 blob cc7121bbb91715ce066ae2c84e5656227853a473 "$TMP/funnel.cjs"
-blob 8df852a34c08ba91a6b3a0441b2718579901a5ca "$TMP/retention.sh"
+if [[ "$TARGET_PR" == 985 ]];then
+ blob acc63bb430cb57426a3c751b42df952a2678e531 "$TMP/retention.sh"
+ blob 9a5ae4a6de595c85d5978918d7d18cb4c57af5ae "$TMP/v39_phase5b_retention_incident_readonly.mjs"
+ blob 4633d63300741ad34352a8dcaed324d6faafd3c5 "$TMP/phase5b_retention_recovery_v39.mjs"
+else
+ blob 8df852a34c08ba91a6b3a0441b2718579901a5ca "$TMP/retention.sh"
+fi
 if [[ "$ROUTE_MODE" == PAUSED ]];then
  if [[ "$TARGET_PR" == 984 || "$TARGET_PR" == 985 ]];then blob c47c4d688d746f3e7c8f3119d3eb9068c3840c30 "$TMP/pause.sh";else blob 53d403000f7f199d1eecbcc6c84e5f1d3ffa7d26 "$TMP/pause.sh";fi
  bash -n "$TMP/pause.sh"
@@ -456,7 +477,7 @@ if [[ "$ROUTE_MODE" == PAUSED ]];then verify_paused "$OLD";fi
 node "$TMP/funnel.cjs" > "$TMP/funnel"
 cutover_pre_tasks_ok "$(cat "$TMP/funnel")" || hold STOP_OR_UNSETTLED_PRE_TASKS
 stage=PREMERGE_RETENTION
-bash "$TMP/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD"
+bash "$TMP/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD" "${RETENTION_BASELINE_SCOPE[@]}"
 stage=QUIET_AND_GAP
 # Do the potentially slow scoped pin enumeration before the final DB census.
 if [[ "$TARGET_PR" == 980 || "$TARGET_PR" == 981 || "$TARGET_PR" == 982 || "$TARGET_PR" == 983 || "$TARGET_PR" == 984 || "$TARGET_PR" == 985 ]];then target_980_pins_ok "$OLD" "$OLD" || hold PIN_SCOPE_DRIFT;fi
@@ -493,8 +514,12 @@ pin "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$OLD" "$NEW" travnr-target-forward tra
 bash "$TMP/pins.sh" "$NEW" "$ROLD" "$ROUTE_MODE" > "$TMP/pin-output"
 grep -Fxq "P6_POST_CUTOVER_VARIABLE_READBACK_PASS_${ROUTE_MODE}_NO_WRITES" "$TMP/pin-output" || hold NEW_TARGET_PIN_READBACK
 stage=NEW_TARGET_RETENTION
-bash "$TMP/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$NEW"
-echo "${ROUTE_MODE}_TARGET_DEPLOYED_AND_RETENTION_BASELINE main=$NEW"
+bash "$TMP/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$NEW" "${RETENTION_BASELINE_SCOPE[@]}"
+if [[ "$TARGET_PR" == 985 && "$ROUTE_MODE" == PAUSED ]];then
+ echo "PAUSED_TARGET_DEPLOYED_AND_RETENTION_READBACK main=$NEW; inspect the exact retention receipt for any preserved deadline incident"
+else
+ echo "${ROUTE_MODE}_TARGET_DEPLOYED_AND_RETENTION_BASELINE main=$NEW"
+fi
 if [[ "$TARGET_ONLY" == 1 ]];then
  stage=FINAL_TARGET_ONLY_READBACK
  [[ "$(main "$L")" == "$ROLD" ]] || hold RELAY_BASE_DRIFT

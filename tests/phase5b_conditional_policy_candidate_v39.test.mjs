@@ -243,6 +243,8 @@ test("T144 tokenless deterministic recipe reproduces exact protected preview byt
 });
 
 import {deriveP6ConditionalRuntimeEnvironment} from "../scripts/v39_phase5b_conditional_policy_derivation_v39.mjs";
+import {admitP5GitHubOneQueryRelease} from "../server/lib/disruption/phase5GitHubOneQueryReleaseAdmission_v39.ts";
+import {isolatedP6OriginalOneGetChildEnv} from "../scripts/v39_phase6_private_source_one_original_child_github_v39.mjs";
 test("T145 tokenless protected consumers derive only their existing policy, staged and active never overlap",()=>{
  const base=p6ConditionalCommitment("base",baseDigests),{baseDigests:unused,...rest}=review;
  const decision={...rest,schema:"v39.phase5b.prospective-conditional-commissioning-commitment-review.v1",basePolicyCommitmentSha256:base};
@@ -295,4 +297,73 @@ test("T145 all eight protected consumers use the same tokenless approval and exa
   assert.match(y,/node scripts\/v39_phase5b_conditional_derived_exec_v39\.mjs (npx --no-install tsx|node) scripts\//,name);
   assert.doesNotMatch(y,/secrets\.P6_PHASE5B_DERIVATION_/);
  }
+});
+
+test("T145 actual original SOURCE admission receives only the exact tokenless protocol pin, preserving the signed query and native predecessor",()=>{
+ const base=p6ConditionalCommitment("base",baseDigests),{baseDigests:unused,...rest}=review;
+ const decision={...rest,schema:"v39.phase5b.prospective-conditional-commissioning-commitment-review.v1",basePolicyCommitmentSha256:base};
+ const reviewBytes=buf(decision),recipe=previewP6ConditionalDerivationRecipe({...inputs,reviewBytes,reviewSha256:sha(reviewBytes),custody:{
+  status:"P6_ACTUAL_PROTECTED_CONDITIONAL_POLICY_CUSTODY_READONLY",prospective,observedDbClockUtc:now,basePolicyCommitmentSha256:base,
+  exactThreePolicyDigestsValidated:true,exact31PlanPinsValidated:true,canonicalNativePredecessorBytes:true,nativePolicyPresent:true,baseIntervalCoversRemainingStudy:true,publicActorsVerified:true,
+  conditionalPolicyFieldState:"ABSENT",signingOrPublishingCapabilityPresent:false,actualConditionalPolicyInstalledVerified:false,actualConditionalPreCommitVerified:false,
+  providerCalls:0,databaseWrites:0,githubWrites:0,signaturesIssued:0,phase6PaidGo:false}});
+ const approval=buf({schema:"v39.phase5b.conditional-derivation-approval.v1",reviewBase64:reviewBytes.toString("base64"),recipe:recipe.recipe,recipeSha256:recipe.recipeSha256}).toString("base64");
+ const payload={schema:"v39.phase5.github-source-one-query-template.v2",manifestSha256:trust.manifestSha256,queryDigestSha256:h("exact-source-query"),plan:{
+  reviewedReleaseSha256:trust.releaseSha256,reviewedProviderRightsSha256:trust.rightsSha256,expectedEarlyDrawSha256:h("frozen-draw"),
+  independentlyApprovedSourceAndRetention:true,githubOnlyOwnerApproved:true,
+  conditionalService:{protocolSha256:decision.protocolSha256,cohortStartUtc:"2026-11-30T15:45:00.000Z",effectiveUtc:decision.effectiveUtc,reviewedConditionalServiceScope:true},
+  sourcePartition:{schema:"v39.phase5.amendment-c.source-segment-partition.v1",verifiedProviderMaxRangeMinutes:240,reviewedProviderRangeEvidenceSha256:h("range")},
+  acquisition:{runDayIndex:5,slot:"HUB",horizon:"T-24h",providerQueryDirection:"Departure",apiUnitsPerAttempt:2,maxAttempts:1,
+   plannedRequestUtc:prospective.firstRequestUtc,dispatchCutoffUtc:"2026-11-29T15:55:00.000Z"}}};
+ const bytes=buf(payload),target="scripts/v39_phase6_private_source_one_original_child_github_v39.mjs";
+ const env={P6_PHASE5B_DERIVATION_APPROVAL_BASE64:approval,P6_PHASE5B_DERIVATION_EXECUTABLE_SHA:"c".repeat(40),
+  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:"c".repeat(40),
+  GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ID:"12345678912",V39_P5_APPROVED_CODE_SHA:"c".repeat(40),
+  P6_PRIVATE_SOURCE_TRANSPORT_INPUT:"stored",P6_PRIVATE_SOURCE_CHILD_RUNTIME_ENTRYPOINT:"1",V39_P5_CHILD_CONFIRM:"ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET",
+  V39_P5_MANIFEST_SHA256:trust.manifestSha256,V39_P5_RIGHTS_SHA256:trust.rightsSha256,V39_P5_RELEASE_SHA256:trust.releaseSha256,
+  V39_P5_QUERY_DIGEST:payload.queryDigestSha256,V39_P5_SIGNED_QUERY_JSON_SHA256:sha(bytes),P5_SOURCE_BATCH_RUN_DAY_INDEX:"5",
+  V39_P5_SOURCE_OWNER_APPROVED:"1",V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",V39_P5_SOURCE_DB_ROLE_REVIEWED:"1",V39_P5_REST_UNIT_PRICE_APPROVED:"2",
+  V39_P5_VERIFIED_PROVIDER_MAX_RANGE_MINUTES:"240",V39_P5_VERIFIED_PROVIDER_RANGE_EVIDENCE_SHA256:h("range"),P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:"",
+  V39_P5_SOURCE_DATABASE_URL:"postgresql://source_role:fixture@localhost:5432/v39_ci",AERODATABOX_API_KEY:"synthetic-unused-provider-key",
+  P6_PRIVATE_READER_DATABASE_URL:"postgresql://reader_role:fixture@localhost:5432/v39_ci"};
+ // Reproduce the omitted workflow projection at the real release guard.
+ assert.throws(()=>admitP5GitHubOneQueryRelease(isolatedP6OriginalOneGetChildEnv(env),bytes,payload),/UNAPPROVED_CONDITIONAL_SERVICE_PROTOCOL_PIN/);
+ const projected=deriveP6ConditionalRuntimeEnvironment(env,target),child=isolatedP6OriginalOneGetChildEnv(projected.env);
+ assert.equal(projected.derived,true);assert.deepEqual(projected.maskValues,[]);
+ assert.equal(child.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256,decision.protocolSha256);
+ assert.equal(child.P6_PRIVATE_READER_DATABASE_URL,undefined);assert.equal(child.P6_PHASE5B_DERIVATION_APPROVAL_BASE64,undefined);
+ assert.equal(child.AERODATABOX_API_KEY,env.AERODATABOX_API_KEY);assert.equal(child.V39_P5_SOURCE_DATABASE_URL,env.V39_P5_SOURCE_DATABASE_URL);
+ assert.equal(Object.keys(child).some(k=>k.startsWith("P6_NONPAID_")||k.endsWith("_PRIVATE_KEY_BASE64")),false);
+ const admitted=admitP5GitHubOneQueryRelease(child,bytes,payload);
+ assert.equal(admitted.runDayIndex,5);assert.equal(admitted.approvedOnePhysicalAttempt,true);assert.equal(admitted.phase6Go,false);assert.equal(admitted.actualFlightPreCertified,false);
+ assert.deepEqual(buf(payload),bytes); // Original draw, clocks and marker bytes never change.
+ assert.throws(()=>admitP5GitHubOneQueryRelease({...child,V39_PHASE5_SOURCE_RIGHTS_APPROVED:"0"},bytes,payload),/GITHUB_RELEASE_FLAGS_OR_RUN_ID/);
+ assert.throws(()=>admitP5GitHubOneQueryRelease({...child,P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:h("other protocol")},bytes,payload),/UNAPPROVED_CONDITIONAL_SERVICE_PROTOCOL_PIN/);
+ const native=structuredClone(payload);delete native.plan.conditionalService;native.plan.acquisition.runDayIndex=4;
+ const nativeBytes=buf(native),nativeEnv={...child,V39_P5_SIGNED_QUERY_JSON_SHA256:sha(nativeBytes)};
+ assert.equal(admitP5GitHubOneQueryRelease(nativeEnv,nativeBytes,native).runDayIndex,4);
+ const inactive=deriveP6ConditionalRuntimeEnvironment({...env,P6_PHASE5B_DERIVATION_APPROVAL_BASE64:""},target);
+ assert.equal(inactive.derived,false);assert.equal(inactive.env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256,"");
+ for(const delta of [{GITHUB_EVENT_NAME:"schedule"},{GITHUB_SHA:"d".repeat(40)},{GITHUB_RUN_ATTEMPT:"2"},
+  {P6_PRIVATE_SOURCE_TRANSPORT_INPUT:"true"},{V39_P5_CHILD_CONFIRM:"ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER"},
+  {V39_P5_MANIFEST_SHA256:h("other manifest")},{V39_P5_RIGHTS_SHA256:h("other rights")},{P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:h("drift")},
+  {P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:decision.protocolSha256},{P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64:approval},
+  {P6_NONPAID_DAILY_POLICY_BASE64:dailyBytes.toString("base64")},{P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64:"forbidden"},
+  {P6_PRIVATE_LATER_REVIEWER_KEY_BASE64:"forbidden"},{P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:"forbidden"},
+  {P6_PRIVATE_PUBLISHER_DATABASE_URL:"forbidden"},{P5_V39_PRE_DATABASE_URL:"forbidden"}])
+  assert.throws(()=>deriveP6ConditionalRuntimeEnvironment({...env,...delta},target),/HOLD_P6_CONDITIONAL_POLICY_CANDIDATE_/);
+ const badApproval=JSON.parse(Buffer.from(approval,"base64"));badApproval.recipeSha256=h("wrong recipe");
+ assert.throws(()=>deriveP6ConditionalRuntimeEnvironment({...env,P6_PHASE5B_DERIVATION_APPROVAL_BASE64:buf(badApproval).toString("base64")},target),/DERIVATION_RECIPE_PIN/);
+});
+
+test("T145 the actual paid SOURCE step uses metadata-only tokenless projection before the unchanged one-GET child",()=>{
+ const y=readFileSync(".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","utf8");
+ const step=y.split("      - name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child\n")[1]?.split("      - name:")[0];
+ assert(step);assert.match(step,/if:.*success\(\).*ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET/);
+ assert.match(step,/P6_PHASE5B_DERIVATION_APPROVAL_BASE64:.*inputs\.private_transport == 'stored'.*vars\.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64/);
+ assert.match(step,/P6_PHASE5B_DERIVATION_EXECUTABLE_SHA:.*vars\.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA/);
+ assert.match(step,/node scripts\/v39_phase5b_conditional_derived_exec_v39\.mjs npx --no-install tsx scripts\/v39_phase6_private_source_one_original_child_github_v39\.mjs/);
+ assert.doesNotMatch(step,/P6_NONPAID_|P6_PRIVATE_PUBLISHER_DATABASE_URL:|P5_V39_PRE_DATABASE_URL:|_PRIVATE_KEY_BASE64:|_REVIEWER_KEY_BASE64:/);
+ const wrapper=readFileSync("scripts/v39_phase5b_conditional_derived_exec_v39.mjs","utf8");
+ assert.match(wrapper,/\["scripts\/v39_phase6_private_source_one_original_child_github_v39\.mjs","npx"\]/);
 });

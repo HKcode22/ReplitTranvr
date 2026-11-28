@@ -1,8 +1,14 @@
-# Phase5B recovery report — Nov27 post-#980 deployment
+# Phase5B recovery reports
 
-## Current P0 readout — Nov28 after #983
+## Current readout — November 28 bulk engineering and retention recovery
 
-See [current recovery map](../../plans/PHASE5B_PHASE6_RECOVERY_MAP_2026-11-27.md) and [single runbook](../RUNBOOK.md). #983 deployed at a02e3d6e; all 33 exact PR CI and new-main aggregate passed. Protected tokenless preview 46140377128 passed; inactive and active readback, actual PRE/Packet B and protected POST remain outstanding. Paid admissions remain paused throughout the weekend; retention active. Matrix 23/59 narrowly closed, 36 remaining. Older counts and commands below are historical only.
+Use the [bulk checkpoint](../checkpoints/2026-11-28_BULK_ENGINEERING_AND_RETENTION_RECOVERY.md), [single runbook](../RUNBOOK.md), [recovery map](../../plans/PHASE5B_PHASE6_RECOVERY_MAP_2026-11-27.md) and [canonical register](../../phase6/RECOVERY_REGISTER.md). Production remains #984 `f441a5e6cde2a6bf8d3ca4be6b5b3219aa1c04fe`, relay `2d96b22345908aa4334335aa899aec71b2fec2cb`. Tokenless commissioning and owner quiescence are complete; paid SOURCE/POST and automatic future preparation remain paused, with no automatic restart.
+
+#985 predecessor `79bbcd1a40fc91e45eff54469e7244680a8790c3` passed 35/35; new bulk target CI and deployment remain pending. Separate relay draft #32 `cbf8b257b4c46631dfc732bc0cce0ea97c95e65a` passed [exact CI 46183522733](https://github.com/HKcode22/TravnrClockRelay/actions/runs/46183522733), 196/196 workflow tests, and remains undeployed. Relay deploys last after #985, exact V0115 and diagnostics. Candidate code/tests do not prove scientific improvement.
+
+Actual [retention46165883376](https://github.com/HKcode22/ReplitTranvr/actions/runs/46165883376) removed204 private packets + 1 index with acknowledged commits and independent final due 0 but truthfully failed its deadline check; Phase7 succeeded. Later [relay 46181868834](https://github.com/HKcode22/TravnrClockRelay/actions/runs/46181868834) deferred with 0 dispatches. I150/T147 records bounded recovery under existing F015/F034 without clearing the failure or claiming throughput. Latest study inventory remains 12:59:37.843Z:180 timely, 46 then-live, 134 expired metadata-only, 10,998 historical observations, 0 PRE and0 global derived fragments/bundles/live links. Counts remain59 families, 22 narrow closures, 37 not closed, all six selected scientific P0 open. No new census or positive scientific outcome.
+
+All dated reports and instructions below are historical snapshots. Their old live-state or pending-commissioning language does not override the current runbook.
 
 ## Historical P0 readout — Nov27 17:55:36 PST owner receipt
 

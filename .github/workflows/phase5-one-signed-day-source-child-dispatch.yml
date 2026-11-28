@@ -433,10 +433,16 @@ jobs:
           V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
           AERODATABOX_API_KEY: ${{ secrets.AERODATABOX_API_KEY }}
           P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          # Public approved recipe only: this step receives no PRE policy,
+          # reviewer key or publisher credential. Legacy static transport
+          # retains its original environment and admission.
+          P6_PHASE5B_DERIVATION_APPROVAL_BASE64: ${{ inputs.private_transport == 'stored' && vars.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64 || '' }}
+          P6_PHASE5B_DERIVATION_LEGACY_SELECTOR: ${{ vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 || '' }}
+          P6_PHASE5B_DERIVATION_EXECUTABLE_SHA: ${{ vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA || '' }}
         run: |
           set -Eeuo pipefail
           set +x
-          npx --no-install tsx scripts/v39_phase6_private_source_one_original_child_github_v39.mjs
+          node scripts/v39_phase5b_conditional_derived_exec_v39.mjs npx --no-install tsx scripts/v39_phase6_private_source_one_original_child_github_v39.mjs
           echo 'P6_SIGNED_PRIVATE_SOURCE_ORIGINAL_P5_CHILD_RETURNED_NOT_PROVIDER_RECEIPT_NO_PRE_POST_CLAIM'
       - name: Independently read actual committed native candidates (NONPAID, no signing)
         if: ${{ success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && inputs.private_transport == 'stored' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED != '1' }}

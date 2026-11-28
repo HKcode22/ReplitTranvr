@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import {describe,it,expect} from "vitest";
 import {
  measureP5FirstCycleScheduleRevision,auditP5FirstCycleMetricPlan,
@@ -9,7 +10,7 @@ const W="2026-11-10T14:00:00.000Z";
 const iso=(n:number)=>new Date(n).toISOString();
 const uid=(n:number)=>"00000000-0000-4000-8000-"+n.toString().padStart(12,"0");
 const obs=(i:number,available:string,scheduled:string|null):P5SourceScheduleObservation=>({
- sourceQueryId:uid(i),originalSha256:SHA,
+ sourceQueryId:uid(i),originalSha256:createHash("sha256").update("synthetic-original-"+i).digest("hex"),
  reviewedStableServiceKeySha256:KEY,availableAtUtc:available,
  technicalExpiryAtUtc:iso(Date.parse(available)+24*3600000),
  scheduledDepartureUtc:scheduled,
@@ -51,6 +52,28 @@ describe("Phase5 first-cycle provider OBSERVABLE schedule revision, not actual d
   expect(r.status).toBe("OBSERVED_REVISION_LT_15_MIN");
   expect(r.primaryBinaryOutcome).toBe(0);
   expect(r.actualWheelsOffTimeMeasured).toBe(false);
+ });
+ it.each(["2026-11-10T12:03:00.000Z","2026-11-10T12:18:00.000Z"])("refuses a reused original for reported schedule %s even with another query ID",scheduled=>{
+  const d=input();
+  d.observations[2].originalSha256=d.observations[1].originalSha256;
+  d.observations[2].scheduledDepartureUtc=scheduled;
+  expect(()=>measureP5FirstCycleScheduleRevision(d))
+   .toThrow("REFUSED_P5_SCHEDULE_REVISION_DUPLICATE_SOURCE_ORIGINAL");
+ });
+ it("rejects query aliases and malformed runtime evidence instead of coercing them",()=>{
+  const alias=input();
+  alias.observations[0].sourceQueryId="c23e4567-e89b-42d3-a456-426614174013";
+  alias.observations[2].sourceQueryId=alias.observations[0].sourceQueryId.toUpperCase();
+  expect(()=>measureP5FirstCycleScheduleRevision(alias)).toThrow("DUPLICATE_SOURCE_QUERY");
+  for(const value of [[SHA],SHA+"\n",{toString:()=>SHA}]){
+   expect(()=>measureP5FirstCycleScheduleRevision({...input(),reviewedManifestSha256:value as never})).toThrow("INVALID_REVIEWED_SCOPE");
+   const d=input();d.observations[2].originalSha256=value as never;
+   expect(()=>measureP5FirstCycleScheduleRevision(d)).toThrow("MALFORMED_SOURCE_ORIGINAL_ENVELOPE");
+  }
+  for(const value of [[uid(3)],uid(3)+"\n","000000000-000-4000-8000-000000000003"]){
+   const d=input();d.observations[2].sourceQueryId=value as never;
+   expect(()=>measureP5FirstCycleScheduleRevision(d)).toThrow("MALFORMED_SOURCE_ORIGINAL_ENVELOPE");
+  }
  });
  it("no POST or no valid earlier original is UNKNOWN, never a negative",()=>{
   const d=input();d.observations=d.observations.slice(0,2);
