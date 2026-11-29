@@ -9,7 +9,8 @@ import {runPreActorDiagnosticOwner,preActorDiagnosticDigest,PRE_ACTOR_REPO,PRE_A
 const HEAD="a".repeat(40),ROOT="repos/"+PRE_ACTOR_REPO,ID=46170000001;
 const iso=n=>new Date(n).toISOString();
 function fixture(options={}){
- const directory=mkdtempSync(join(tmpdir(),"p5b-pre-actor-")),digest=preActorDiagnosticDigest(HEAD),title="P5 SOURCE "+digest;
+ const runDayIndex=options.runDayIndex??5;
+ const directory=mkdtempSync(join(tmpdir(),"p5b-pre-actor-")),digest=preActorDiagnosticDigest(HEAD,runDayIndex),title="P5 SOURCE "+digest;
  let clock=Date.parse("2026-11-28T20:00:00.000Z"),created=clock-(options.runCreatedAgeMs??10000),details=0,posts=0,historyReads=0;
  const calls=[],waits=[];
  const row=()=>({id:ID,path:".github/workflows/"+PRE_ACTOR_WORKFLOW,head_sha:HEAD,head_branch:"main",event:"workflow_dispatch",
@@ -29,7 +30,7 @@ function fixture(options={}){
    posts++;assert.equal(path,ROOT+"/actions/workflows/"+PRE_ACTOR_WORKFLOW+"/dispatches");
    assert.deepEqual(args.slice(4),["--input","-"]);
    assert.deepEqual(JSON.parse(input),{ref:"main",return_run_details:true,inputs:{signed_registry_file:"ACTOR_PREFLIGHT_ONLY",frozen_release_file:"ACTOR_PREFLIGHT_ONLY",
-    query_digest:digest,run_day_index:"5",confirm:PRE_ACTOR_CONFIRM,private_transport:"stored",private_confirm:"",routing_intent_sha256:"",day_index_revision:"",day_index_sha256:""}});
+    query_digest:digest,run_day_index:String(runDayIndex),confirm:PRE_ACTOR_CONFIRM,private_transport:"stored",private_confirm:"",routing_intent_sha256:"",day_index_revision:"",day_index_sha256:""}});
    const stored=JSON.parse(readFileSync(intent(),"utf8"));assert.equal(stored.dispatchAttempted,true);assert.equal(stored.automaticRetry,false);
    assert.equal(statSync(intent()).mode&0o777,0o600);
    created=clock;details=0;
@@ -65,7 +66,7 @@ function fixture(options={}){
  };
  const sleep=async ms=>{assert(ms>0&&ms<=5000);waits.push(ms);clock+=ms;};
  return {directory,digest,title,options,calls,waits,intent,posts:()=>posts,details:()=>details,historyReads:()=>historyReads,
-  run:()=>runPreActorDiagnosticOwner(HEAD,directory,{gh,now:()=>clock,sleep}),close:()=>rmSync(directory,{recursive:true,force:true})};
+  run:()=>runPreActorDiagnosticOwner(HEAD,directory,{gh,now:()=>clock,sleep,runDayIndex}),close:()=>rmSync(directory,{recursive:true,force:true})};
 }
 async function withFixture(options,run){const f=fixture(options);try{await run(f);}finally{f.close();}}
 
@@ -213,3 +214,14 @@ else process.exit(93);
   assert.equal(JSON.parse(readFileSync(state)).posts,1);assert.equal(readdirSync(receipts).length,1);
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
+
+ test("Day8 preflight dispatch and durable receipt retain their own day and digest",async()=>{
+ await withFixture({runDayIndex:8},async f=>{
+ const result=await f.run();
+ assert.equal(result.runDayIndex,8);
+ assert.notEqual(result.queryDigest,preActorDiagnosticDigest(HEAD));
+ assert.equal(JSON.parse(readFileSync(f.intent(),"utf8")).runDayIndex,8);
+ assert.equal(result.providerCalls,0);
+ });
+ });
+ test("unreviewed actor diagnostic day is refused",()=>{assert.throws(()=>preActorDiagnosticDigest(HEAD,7),/SIGNED_DAY_SCOPE/);});
