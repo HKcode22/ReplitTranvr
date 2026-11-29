@@ -53,7 +53,7 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
    else if(call.name==="V0116")json={status:"V0116_INSTALLED_EXACT_NO_GO",schemaInstalled:true,providerCalls:0,studyDataWrites:0};
    else if(["CONDITIONAL_POST_COMMISSION","CONDITIONAL_POST_FRESH_COMMISSION"].includes(call.name))json={status:"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO"};
    else if(call.name==="DAY8_EXISTING_ACTIVE_POLICY")json={status:"ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO",reviewedMainSha:liveMain,runId:46200740736,phase6PaidGo:false,readinessReverified:false,workflowDispatches:0,variableWrites:0,providerCalls:0,databaseWrites:0,observedAtUtc:iso(at),policyEffectiveUtc:"2026-11-29T02:45:00.000Z",policyExpiresUtc:"2026-12-27T04:00:00.001Z"};
-   else if(call.name==="PRE_ACTORS"){json={status:actorStatus??"PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES"};if(actorStatus)code=2;}
+   else if(call.name==="PRE_ACTORS"){json={status:actorStatus??"PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES",...(day8?{schema:"v39.phase5b.pre-actor-diagnostic-readback.v1",reviewedMainSha:liveMain,runDayIndex:8,queryDigest:preActorDiagnosticDigest(liveMain,8),phase6PaidGo:false,actualSourcePrePostEvidence:false,providerCalls:0,databaseWrites:0,variableWrites:0,secretChanges:0}:{})};if(actorStatus)code=2;}
    else if(call.name.startsWith("REST_BUDGET_"))json=audit(at).budget;
    else if(call.name.startsWith("FREE_ACCOUNT_"))json=audit(at).account;
    else if(call.name==="PRESERVATION_INITIAL")json={status:"P5B_RETENTION_AND_P7_STORAGE_METADATA_READONLY",totals:{cutoff_safe_pre_rows:0}};
@@ -695,4 +695,10 @@ test("Day8 preparation re-entry binds original private intent and ACK",()=>{
  intent.runDayIndex=5;writeFileSync(path,JSON.stringify(intent));
  assert.throws(()=>verifyCompletionKnownNonpaidJournal("DAY8_NONPAID_PREPARATION",dir,COMPLETION_DEPLOYED_MAIN,881,8),/KNOWN_NONPAID_INTENT_CHANGED_NO_REPLAY/);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("Day8 rejects a successful actor receipt for Day5 before budget or SOURCE",async()=>{
+ const f=fixture({day8:true,alter:(call,out)=>{if(call.name==="PRE_ACTORS")out.json.runDayIndex=5;}});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_ACTOR_RECEIPT_SCOPE/);
+ assert(!f.calls.some(c=>c.name?.startsWith("REST_BUDGET_")||c.name?.startsWith("PILOT_SUBMISSION_")));
 });

@@ -261,6 +261,9 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  }
  const actor=await nonpaidCall("PRE_ACTORS","scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs",[current,join(receiptDirectory,"actors")],["PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY"]);
  need(["PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES","PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY"].includes(actor?.status),"ACTOR_READBACK");
+ if(day8)need(actor.schema==="v39.phase5b.pre-actor-diagnostic-readback.v1"&&actor.reviewedMainSha===current&&actor.runDayIndex===8&&
+  actor.queryDigest===completionActorDigest(current,8)&&actor.phase6PaidGo===false&&actor.actualSourcePrePostEvidence===false&&
+  ["providerCalls","databaseWrites","variableWrites","secretChanges"].every(key=>actor[key]===0),"DAY8_ACTOR_RECEIPT_SCOPE");
  // An existing historical success is preserved with its old clock. Each
  // actual SOURCE child still performs its own fresh independent actor checks.
  const audits=async suffix=>{
