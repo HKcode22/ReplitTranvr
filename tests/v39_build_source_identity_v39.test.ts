@@ -75,4 +75,14 @@ describe("V39 build source identity", () => {
     roots.push(noGit);
     expect(() => resolveBuildGitHead("a".repeat(40), noGit)).toThrow("V39_BUILD_GIT_METADATA_REQUIRED");
   });
+
+  it("rejects ignored files that could affect the build despite being absent from Git", () => {
+    const root = makeRepo();
+    writeFileSync(join(root, ".gitignore"), "server/ignored.ts\n");
+    git(root, ["add", ".gitignore"]);
+    git(root, ["commit", "--quiet", "-m", "ignore local source fixture"]);
+    const head = git(root, ["rev-parse", "HEAD"]);
+    writeFileSync(join(root, "server", "ignored.ts"), "export const hidden = true;\n");
+    expect(() => resolveBuildGitHead(head, root)).toThrow("V39_BUILD_SOURCE_UNTRACKED");
+  });
 });

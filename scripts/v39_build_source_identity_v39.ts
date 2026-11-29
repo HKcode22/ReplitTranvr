@@ -58,7 +58,10 @@ export function resolveBuildGitHead(
     throw new Error("V39_BUILD_SOURCE_PIN_MISMATCH");
   }
   const untracked = git(
-    ["ls-files", "--others", "--exclude-standard", "--", ...V39_BUILD_SOURCE_INPUTS],
+    // Include ignored files too: they are absent from the source commit but
+    // can still affect a local build. Collapse wholly untracked directories
+    // so ignored dependency trees are reported without walking every file.
+    ["ls-files", "--others", "--directory", "--no-empty-directory", "--", ...V39_BUILD_SOURCE_INPUTS],
     cwd,
   );
   if (untracked.status !== 0 || untracked.stdout.trim()) {
