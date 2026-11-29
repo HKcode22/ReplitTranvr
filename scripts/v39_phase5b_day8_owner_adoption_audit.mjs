@@ -122,9 +122,9 @@ export async function auditDay8OwnerAdoption(head,{get,capture,now=Date.now}={})
  need(/^[a-f0-9]{40}$/.test(commit.tree?.sha??"")&&merge.tree?.sha===commit.tree.sha&&merge.parents?.length===2&&merge.parents[0].sha===ADOPTION_MAIN&&merge.parents[1].sha===head,"CI_MERGE_TREE_IDENTITY");
  for(const environment of [false,true]){
   const rows=[];let total;
-  for(let page=1;page<=10;page++){
-   const v=await get(ROOT+(environment?"/environments/phase6-protected-runtime":"/actions")+"/variables?per_page=100&page="+page);
-   need(Number.isSafeInteger(v?.total_count)&&v.total_count>=0&&v.total_count<=1000&&(total===undefined||total===v.total_count)&&Array.isArray(v.variables)&&v.variables.length===Math.min(100,v.total_count-rows.length),"VARIABLE_PAGE");
+  for(let page=1;page<=34;page++){
+   const v=await get(ROOT+(environment?"/environments/phase6-protected-runtime":"/actions")+"/variables?per_page=30&page="+page);
+   need(Number.isSafeInteger(v?.total_count)&&v.total_count>=0&&v.total_count<=1000&&(total===undefined||total===v.total_count)&&Array.isArray(v.variables)&&v.variables.length===Math.min(30,v.total_count-rows.length),"VARIABLE_PAGE");
    total=v.total_count;rows.push(...v.variables);if(rows.length===total)break;
   }
   need(rows.length===total&&rows.every(v=>typeof v.name==="string"&&typeof v.value==="string")&&new Set(rows.map(v=>v.name)).size===rows.length,"VARIABLE_SET");

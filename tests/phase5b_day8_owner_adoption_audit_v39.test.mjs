@@ -88,3 +88,27 @@ test("T167 actual Linux CLI refuses unrecognized sleeping process without signal
   assert.equal(outcome.status,2);assert.match(outcome.stderr,/HOLD_P5B_DAY8_ADOPTION_AUDIT_(?:ORIGINAL_HELPER_IDENTITY|PREPARATION_MARGIN_EXPIRED|UNAVAILABLE_NO_CHANGES)/);assert.equal(outcome.stdout,"");assert(!outcome.stderr.includes("SYNTHETIC_PRIVATE"));assert.equal(child.exitCode,null);assert.equal(child.signalCode,null);assert.deepEqual(readFileSync(join(custody,"day8-validation.lock")),before);assert.deepEqual(readdirSync(custody),names);
  }finally{if(child&&child.exitCode===null){const exit=once(child,"exit");child.send("END_DISPOSABLE_TEST");await exit;}rmSync(root,{recursive:true,force:true});}
 });
+
+function paginatedVariablesFixture({total=71,changePage=()=>{}}={}){
+ const required={P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:ADOPTION_MAIN,P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:ADOPTION_MAIN,P7_EXPIRY_APPROVED_MAIN_SHA:ADOPTION_MAIN};
+ const rows=[...Array.from({length:total-6},(_,n)=>({name:"UNRELATED_EXISTING_VARIABLE_"+n,value:"SYNTHETIC_UNRELATED_VALUE"})),...Object.entries(required).map(([name,value])=>({name,value}))];
+ return fixture({alter:(path,value)=>{
+  if(!path.includes("/variables?"))return;
+  const parsed=new URL("https://api.github.com/"+path),page=Number(parsed.searchParams.get("page"));
+  assert.equal(parsed.searchParams.get("per_page"),"30","reuse the production thirty-row GitHub variable census");
+  value.total_count=rows.length;value.variables=rows.slice((page-1)*30,page*30).map(v=>({...v}));
+  changePage({path,page,value,rows});
+ }});
+}
+for(const total of [31,71,1000])test("T167 reads complete production thirty-row variable census with "+total+" variables per scope",async()=>{
+ const f=paginatedVariablesFixture({total}),result=await auditDay8OwnerAdoption(head,f);
+ assert.equal(result.status,"ORIGINAL_DAY8_WAIT_CONFIRMED_HANDOFF_STILL_REQUIRED");
+ assert.equal(f.paths.filter(p=>p.includes("/variables?")).length,2*Math.ceil(total/30));
+ assert.equal(result.handoffAuthorization,false);assert.equal(result.databaseWrites,0);assert.equal(result.lockMutations,0);
+});
+for(const [name,changePage,reason]of [
+ ["total changes on second page",({page,value})=>{if(page===2)value.total_count++;},"VARIABLE_PAGE"],
+ ["paid shadow appears in protected third page",({path,page,value})=>{if(path.includes("/environments/")&&page===3)value.variables.find(v=>v.name==="P6_PRIVATE_POST_PARENT_ENABLED").value="true";},"PAUSE_OR_RUNTIME_PIN"],
+ ["final variable page is incomplete",({page,value})=>{if(page===3)value.variables.pop();},"VARIABLE_PAGE"],
+ ["duplicate appears in final page",({page,value,rows})=>{if(page===3)value.variables[0]={...rows[0]};},"VARIABLE_SET"]
+])test("T167 refuses paginated census when "+name,async()=>await assert.rejects(auditDay8OwnerAdoption(head,paginatedVariablesFixture({changePage})),new RegExp(reason)));

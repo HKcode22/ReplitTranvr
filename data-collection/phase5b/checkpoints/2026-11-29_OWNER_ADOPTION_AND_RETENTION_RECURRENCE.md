@@ -58,7 +58,7 @@ cannot exist or that actual observations will pass scientific admission.
 
 ## I170 / T167 — executable read-only owner-adoption audit
 
-Implemented `scripts/v39_phase5b_day8_owner_adoption_audit.mjs` and its31
+Implemented `scripts/v39_phase5b_day8_owner_adoption_audit.mjs` and its38
 regressions on the same recovery branch. The existing source-diagnostics
 workflow now executes them. The audit reads the actual Linux process UID,
 PID/start token, argument identity and exact9184d39 helper blob; the private
@@ -105,6 +105,19 @@ from this session, so the necessary owner command is the reviewed read-only
 audit. Full automated handoff remains outstanding and must preserve/archive
 authenticated old custody with a tested process-identity and crash-recovery
 procedure. This limitation does not ask for paid authorization again.
+
+Final production-contract review found that the new audit had assumed100-row
+variable pages, whereas the existing I151-era owner census explicitly uses
+30-row pages. The31-,71- and1,000-variable positive fixtures reproduced a
+false HOLD on the first implementation. Corrected the audit to the existing
+30-row/34-page/1,000-variable bounds, with seven multi-page regressions covering
+positive pages, changing totals, a paid override on page3, an incomplete final
+page and a duplicate on the last page. Final **38/38 audit tests passed**, zero
+skipped; targeted ESLint and whitespace checks passed. This was caught before
+owner execution, not an actual production failure. The first audit candidate
+88a91134 is superseded for owner use; the corrected successor needs its own
+hosted CI. The earlier31-case and b2369482 results are retained as historical
+engineering evidence, not substituted for the new commit.
 
 Register now59F /170I /167T /10C. Narrow closures remain22;37 failure families
 remain not closed. I170 maps to existing F007/F010/F026 and C010; no new
