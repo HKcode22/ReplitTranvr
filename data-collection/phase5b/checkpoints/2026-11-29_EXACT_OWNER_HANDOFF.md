@@ -128,3 +128,57 @@ STOP, identity, rights, witness and admission checks at each paid opportunity.
 Hourly observation and the Tuesday review remain separate observers. They do
 not supply owner credentials, guarantee future workspace liveness or replace
 the exact private POST readback within its original custody window.
+
+## Nov29 continuation — owner HOLD and diagnostic defect (existing F007/F010/F026)
+
+The owner reported that the exact I171 handoff on candidate
+`c9a3d83c79d2e3736e1c6fe4a30e4c868392deb1` returned
+`HOLD_P5B_DAY8_HANDOFF_UNCERTAIN_KEEP_ORIGINAL_CUSTODY_NO_RETRY`. Their next
+read-only diagnostic imported `audit.mjs` from `node --input-type=module -`;
+the module's direct-entry guard attempted to realpath `-` and raised ENOENT
+before the import completed. This is a diagnostic/import-guard defect, not
+evidence about whether the earlier handoff reached a process transition.
+
+The existing Replit Shell was inspected read-only. Its checkout was clean
+`main` at `f8054d43a76db5ca0c9217a2851017196ba165b0`, ahead1/behind4 relative
+to its configured remote and distinct from PR987's exact candidate. The
+expected private custody root
+`$HOME/.phase5b-day8-production-evidence/0f6d691ade52793c88b37b5217795c5bc7516da8`
+was absent in that Shell. Running the exact pinned audit as a file (avoiding
+stdin import) returned its old generic
+`HOLD_P5B_DAY8_ADOPTION_AUDIT_UNAVAILABLE_NO_CHANGES`. Therefore this Shell
+could not reconcile the original PID, lock, journal or prior transition.
+That missing path does not establish that the process was never transitioned.
+No handoff was replayed; no process was signaled; no lock or journal was
+changed; no provider or database call was made. The stale Replit `main` was not
+switched, reset or overwritten.
+
+I171/T168 diagnostic follow-up fixes the shared direct-entry guard to treat
+`-` as a non-file entry, adds stage-specific redacted audit and handoff HOLDs,
+and records the actual failure stage and whether a process transition was
+attempted in a bounded HOLD receipt. Regression tests cover stdin import,
+missing custody, raw-error/path redaction and ambiguous successor startup.
+Local checks on this macOS host passed43/43 portable or synthetic assertions;
+18 Linux-specific live-process/CLI cases were skipped because Linux `/proc`
+and pidfd semantics are unavailable here. The next exact Linux CI must run the
+full process suite; predecessor T168 19/19 remains historical evidence, not
+successor verification.
+
+This incident updates only the existing families: F007 covers the failing
+diagnostic stage; F010 covers inability to reconcile the original runner
+before its Day8 opportunity; F026 keeps the original cutoff and custody risk
+visible. It is not a new paid acquisition, scientific observation or proof
+of a missed draw. None of the six P0 or sixteen open P1 acceptances closes.
+Original Dec1–3 clocks, the 32-unit ceiling, production main/relay pins and
+the broad Phase6 pause remain unchanged.
+
+F029 review in this continuation found the Amendment E label evaluator is a
+pure candidate calculator, and signed POST review authenticates a review
+decision but does not attest the underlying source facts. No protected
+physical gate-out inspection/issuance adapter is present in the inspected
+paths. The deployed native issuer remains censored-only; schedule revisions,
+runway changes and ADS-B proxies remain ineligible substitutes. Without an
+independently qualified same-operated-leg scheduled/actual source and its
+rights/provenance contract, creating an adapter would invent evidence
+semantics. The physical adapter remains an explicit engineering blocker under
+F029, with no target or scientific-scope change.

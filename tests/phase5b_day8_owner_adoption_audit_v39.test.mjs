@@ -7,7 +7,7 @@ import {createHash} from "node:crypto";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,rmSync,symlinkSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {ADOPTION_MAIN,ADOPTION_RELAY,ADOPTION_OLD_HEAD,ADOPTION_OLD_BLOB,ADOPTION_SCOPE,ADOPTION_MODE,ADOPTION_CI_PATHS,validateDay8AdoptionSnapshot,captureDay8AdoptionSnapshot,auditDay8OwnerAdoption} from "../scripts/v39_phase5b_day8_owner_adoption_audit.mjs";
+import {ADOPTION_MAIN,ADOPTION_RELAY,ADOPTION_OLD_HEAD,ADOPTION_OLD_BLOB,ADOPTION_SCOPE,ADOPTION_MODE,ADOPTION_CI_PATHS,validateDay8AdoptionSnapshot,captureDay8AdoptionSnapshot,auditDay8OwnerAdoption,isDirectDay8CliEntry,sanitizedDay8AdoptionAuditHold} from "../scripts/v39_phase5b_day8_owner_adoption_audit.mjs";
 const head="a".repeat(40),merge="b".repeat(40),tree="c".repeat(40),at=Date.parse("2026-11-29T20:00:00.000Z");
 const digest=createHash("sha256").update("phase5b-day8-actor-only-"+ADOPTION_MAIN).digest("hex");
 function snapshot(){return {schema:"v39.phase5b.day8-adoption-snapshot.v1",pid:3560,startToken:"123456",processState:"S",processOwned:true,argv:["node","/private/original.mjs",ADOPTION_OLD_HEAD,ADOPTION_MODE],scriptBlob:ADOPTION_OLD_BLOB,lock:{schema:"v39.phase5b.day8-owner-lock.v1",pid:3560},children:[],emptyJournalDirectories:true,custodyFingerprint:"d".repeat(64),
@@ -60,7 +60,7 @@ for(const [name,alter,reason]of [
  ["incomplete variable page",(p,v)=>{if(p.includes("/actions/variables?"))v.total_count++;},"VARIABLE_PAGE"]
 ])test("T167 holds on "+name,async()=>await assert.rejects(auditDay8OwnerAdoption(head,fixture({alter})),new RegExp(reason)));
 for(const [name,change]of [["PID reuse",s=>s.startToken="999"],["receipt drift",s=>s.custodyFingerprint="f".repeat(64)]])test("T167 detects "+name+" across remote reads",async()=>await assert.rejects(auditDay8OwnerAdoption(head,fixture({changeSecond:change})),/PROCESS_OR_CUSTODY_CHANGED/));
-test("T167 actual filesystem snapshot reads preserve lock and original journals byte-for-byte",()=>{
+test("T167 actual filesystem snapshot reads preserve lock and original journals byte-for-byte",{skip:process.platform!=="linux"},()=>{
  const root=mkdtempSync(join(tmpdir(),"day8-readonly-audit-")),custody=join(root,"custody"),proc=join(root,"proc"),pid=join(proc,"3560"),script=join(root,"original.mjs"),s=snapshot();
  try{
  for(const d of [custody,proc,pid,join(pid,"task","3560"),... ["source","conditional-post","day8-prepare","actors"].map(n=>join(custody,n))])mkdirSync(d,{recursive:true,mode:0o700});
@@ -71,7 +71,7 @@ test("T167 actual filesystem snapshot reads preserve lock and original journals 
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
-test("T167 actual Linux CLI refuses unrecognized sleeping process without signaling, modifying custody or exposing stderr",async()=>{
+test("T167 actual Linux CLI refuses unrecognized sleeping process without signaling, modifying custody or exposing stderr",{skip:process.platform!=="linux"},async()=>{
  assert.equal(process.platform,"linux","owner and hosted CI are Linux");
  const root=mkdtempSync(join(tmpdir(),"day8-actual-cli-")),home=join(root,"home"),custody=join(home,".phase5b-day8-production-evidence",ADOPTION_SCOPE),script=join(root,"sleeping.mjs"),s=snapshot();
  let child;
@@ -85,8 +85,32 @@ test("T167 actual Linux CLI refuses unrecognized sleeping process without signal
   const before=readFileSync(join(custody,"day8-validation.lock")),names=readdirSync(custody);
   const seen=captureDay8AdoptionSnapshot(custody);assert.equal(seen.pid,child.pid);assert.match(seen.startToken,/^\d+$/);assert.equal(seen.emptyJournalDirectories,true);assert.deepEqual(seen.children,[]);
   const outcome=spawnSync(process.execPath,[fileURLToPath(new URL("../scripts/v39_phase5b_day8_owner_adoption_audit.mjs",import.meta.url)),head],{env:{PATH:process.env.PATH,HOME:home,GH_TOKEN:"SYNTHETIC_PRIVATE_TOKEN_MUST_NOT_APPEAR",DATABASE_URL:"SYNTHETIC_PRIVATE_DATABASE_MUST_NOT_APPEAR"},encoding:"utf8",timeout:10000});
-  assert.equal(outcome.status,2);assert.match(outcome.stderr,/HOLD_P5B_DAY8_ADOPTION_AUDIT_(?:ORIGINAL_HELPER_IDENTITY|PREPARATION_MARGIN_EXPIRED|UNAVAILABLE_NO_CHANGES)/);assert.equal(outcome.stdout,"");assert(!outcome.stderr.includes("SYNTHETIC_PRIVATE"));assert.equal(child.exitCode,null);assert.equal(child.signalCode,null);assert.deepEqual(readFileSync(join(custody,"day8-validation.lock")),before);assert.deepEqual(readdirSync(custody),names);
+  assert.equal(outcome.status,2);assert.match(outcome.stderr,/HOLD_P5B_DAY8_ADOPTION_AUDIT_(?:INITIAL_CUSTODY|CUSTODY_ROOT|ORIGINAL_HELPER_IDENTITY|PREPARATION_MARGIN_EXPIRED|UNAVAILABLE_NO_CHANGES)_[A-Z0-9_]+_READ_ONLY/);assert.equal(outcome.stdout,"");assert(!outcome.stderr.includes("SYNTHETIC_PRIVATE"));assert.equal(child.exitCode,null);assert.equal(child.signalCode,null);assert.deepEqual(readFileSync(join(custody,"day8-validation.lock")),before);assert.deepEqual(readdirSync(custody),names);
  }finally{if(child&&child.exitCode===null){const exit=once(child,"exit");child.send("END_DISPOSABLE_TEST");await exit;}rmSync(root,{recursive:true,force:true});}
+});
+
+test("T167 stdin module import skips direct-entry realpath guard for dash",()=>{
+ const moduleUrl=new URL("../scripts/v39_phase5b_day8_owner_adoption_audit.mjs",import.meta.url).href;
+ const source=`import {ADOPTION_SCOPE} from ${JSON.stringify(moduleUrl)}; console.log(ADOPTION_SCOPE);`;
+ const outcome=spawnSync(process.execPath,["--input-type=module","-"],{input:source,encoding:"utf8",timeout:10000});
+ assert.equal(outcome.status,0,outcome.stderr);assert.equal(outcome.stdout,ADOPTION_SCOPE+"\n");assert.equal(outcome.stderr,"");
+ assert.equal(isDirectDay8CliEntry("-",moduleUrl),false);
+ assert.equal(isDirectDay8CliEntry(fileURLToPath(new URL("../scripts/v39_phase5b_day8_owner_adoption_audit.mjs",import.meta.url)),moduleUrl),true);
+});
+
+test("T167 audit HOLD exposes a safe stage and allowlisted filesystem code only",()=>{
+ const error=Object.assign(new Error("/home/owner/private/day8-validation.lock"),{code:"ENOENT"});
+ const hold=sanitizedDay8AdoptionAuditHold(error,"CUSTODY_ROOT");
+ assert.equal(hold,"HOLD_P5B_DAY8_ADOPTION_AUDIT_CUSTODY_ROOT_ENOENT_READ_ONLY");
+ assert(!hold.includes("/home/owner"));assert(!hold.includes("day8-validation.lock"));
+});
+
+test("T167 absent custody root reports a stage-specific redacted read-only HOLD",{skip:process.platform!=="linux"},()=>{
+ const root=mkdtempSync(join(tmpdir(),"day8-missing-root-")),home=join(root,"private-home"),missing=join(home,".phase5b-day8-production-evidence",ADOPTION_SCOPE);
+ try{
+  const outcome=spawnSync(process.execPath,[fileURLToPath(new URL("../scripts/v39_phase5b_day8_owner_adoption_audit.mjs",import.meta.url)),head],{env:{PATH:process.env.PATH,HOME:home},encoding:"utf8",timeout:10000});
+  assert.equal(outcome.status,2);assert.equal(outcome.stdout,"");assert.equal(outcome.stderr.trim(),"HOLD_P5B_DAY8_ADOPTION_AUDIT_CUSTODY_ROOT_ENOENT_READ_ONLY");assert(!outcome.stderr.includes(root));assert(!outcome.stderr.includes(missing));
+ }finally{rmSync(root,{recursive:true,force:true});}
 });
 
 function paginatedVariablesFixture({total=71,changePage=()=>{}}={}){
