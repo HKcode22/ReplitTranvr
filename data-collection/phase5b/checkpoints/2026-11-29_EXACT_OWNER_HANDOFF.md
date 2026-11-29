@@ -158,11 +158,15 @@ I171/T168 diagnostic follow-up fixes the shared direct-entry guard to treat
 and records the actual failure stage and whether a process transition was
 attempted in a bounded HOLD receipt. Regression tests cover stdin import,
 missing custody, raw-error/path redaction and ambiguous successor startup.
-Local checks on this macOS host passed43/43 portable or synthetic assertions;
+Local checks on this macOS host passed44/44 portable or synthetic assertions;
 18 Linux-specific live-process/CLI cases were skipped because Linux `/proc`
-and pidfd semantics are unavailable here. The next exact Linux CI must run the
-full process suite; predecessor T168 19/19 remains historical evidence, not
-successor verification.
+and pidfd semantics are unavailable here. Successor PR987 head
+`49c4eb7dc5788aa8b48bd711b3758c014c0945e3` then completed all34/34
+first-attempt hosted workflow runs successfully, including Linux
+`Original Day8 process handoff (disposable Linux, no provider)` and the full
+offline safety suite. Protected/manual production and paid jobs remained
+skipped by design; no runtime evidence is inferred. Predecessor T168 19/19
+remains historical evidence and is not combined with successor results.
 
 This incident updates only the existing families: F007 covers the failing
 diagnostic stage; F010 covers inability to reconcile the original runner
@@ -181,4 +185,5 @@ runway changes and ADS-B proxies remain ineligible substitutes. Without an
 independently qualified same-operated-leg scheduled/actual source and its
 rights/provenance contract, creating an adapter would invent evidence
 semantics. The physical adapter remains an explicit engineering blocker under
-F029, with no target or scientific-scope change.
+F029, with no target or scientific-scope change. The successful successor CI
+only verifies existing offline contracts and does not change this blocker.
