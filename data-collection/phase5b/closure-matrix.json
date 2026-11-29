@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-29T09:59:35.000Z",
-  "exactCandidate": "PR #987 successor of 9184d39ecd327162014e19b3db50899fb51c91a4 (34/34 first-attempt CI on predecessor). I169/T166 candidate: Day8 T24 witness spend guard, exact original member denominators and no-replay prior-intent mode. Successor CI and coordinated owner adoption outstanding; production main/relay and running immutable helper pins unchanged.",
+  "asOfUtc": "2026-11-29T19:59:16Z",
+  "exactCandidate": "PR #987 I169/T166 successor: complete-T24 witness spending guard, exact original denominators and read-only prior SOURCE/POST reconciliation. Predecessor57e02aa8cb4acae94f51fc8eba9c3d1119b322e0 passed34/34 first-attempt workflows with identical checkout tree. The subsequent POST recovery correction requires exact successor CI and safe owner adoption; production main/relay and last observed9184d39 owner pin unchanged.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -175,7 +175,7 @@
       "implementations": [
         "I009"
       ],
-      "next": "Actual durable paid source commit with trigger/sequence ACL",
+      "next": "Require current prospective restricted SOURCE commit and exact original/member readback. Direct7/7 real Stage4 PG regression passed historically in45967215121 with15 selected source/test/SQL/lockfile blobs identical to57e02aa; current full offline skips its7 gated cases. Do not repeat ACL installation or call generic PG coverage the exact SOURCE test.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P1_SCIENTIFIC",
       "workstream": "source_effectiveness"
@@ -199,7 +199,7 @@
         "I010",
         "I151"
       ],
-      "next": "Correct budget authorization pin from stage artifact31677d1a… to commissioned manifesta596feb9…; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
+      "next": "Correct budget authorization pin from stage artifact31677d1a\u2026 to commissioned manifesta596feb9\u2026; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -330,7 +330,7 @@
       "implementations": [
         "I022"
       ],
-      "next": "Verify actual FIDS-only permit independent of optional weather",
+      "next": "Verify actual FIDS-only permit/PRE with absent optional weather. Present weather still requires authentic independent proof. Current deployed CLI has no archive-enrichment port; do not infer a live optional-archive outage from injected-port behavior.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P1_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -676,9 +676,10 @@
         "I164",
         "I165",
         "I166",
-        "I168"
+        "I168",
+        "I169"
       ],
-      "next": "Require actual original Day8 publication, distinct paid POST, signing and independent durable settlement; protected commission 46200740736 and actor-only 46200829980 were nonpaid readiness, later owner active-policy readback was dated. Conditional outcome is not physical gate-out.",
+      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -810,7 +811,7 @@
       "implementations": [
         "I115"
       ],
-      "next": "Actual protected preview passed (46137334305); separate active commissioning remains outstanding. Owner declined new token creation.",
+      "next": "Protected preview46137334305 and active tokenless commissioning46146440443 completed. Require genuine rights-bound feature review in a prospective admitted task; no repeated activation or new token.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P1_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -919,7 +920,7 @@
     "conditionalPostProtectedReadinessVerified": true,
     "conditionalPostProtectedReadinessRun": 46200740736,
     "conditionalPostProtectedReadinessJob": 141152130375,
-    "conditionalPostPublicActivationVerified": false,
+    "conditionalPostPublicActivationVerified": true,
     "actualPaidPilotPerformed": false,
     "ownerRepairCandidateBranch": "phase5b/20261128-pause-commission-reconcile",
     "ownerRepairCandidateDeployed": false,
@@ -962,8 +963,8 @@
     "ownerPauseAuditObservedAtUtc": "2026-11-28T22:18:26.125Z",
     "ownerPauseAuditMutations": 0,
     "activePaidChildrenAtOwnerAudit": 0,
-    "conditionalPostPublicActivationState": "UNKNOWN_AFTER_LATER_READINESS",
-    "conditionalPostPublicActivationStateObservedAtUtc": null,
+    "conditionalPostPublicActivationState": "LAST_OBSERVED_VERIFIED_AGAINST_ORIGINAL_PROTECTED_ARTIFACT",
+    "conditionalPostPublicActivationStateObservedAtUtc": "2026-11-29T11:12:47.415Z",
     "freshConditionalPostReadinessRequired": true,
     "broadPhase6PauseThroughPacificDate": "2026-11-30",
     "tentativeReadinessReviewPacific": "2026-12-01T08:00:00-08:00",
@@ -1318,7 +1319,9 @@
       "actualOwnerAdoptionVerified": false,
       "actualPaidValidationVerified": false,
       "broadPhase6ResumeRequiresSeparateEvidenceDecision": true
-    }
+    },
+    "conditionalPostPublicActivationReadbackPath": "reports/2026-11-29_111247_active_policy_readback.json",
+    "conditionalPostPublicActivationRepollPerformedThisContinuation": false
   },
   "registerCounts": {
     "failures": 59,
@@ -1413,5 +1416,34 @@
     "productionOccurrenceEstablished": false,
     "scientificAcceptanceGranted": false,
     "successorHostedCiRequired": true
+  },
+  "scientificRiskReview": {
+    "checkpoint": "checkpoints/2026-11-29_DAY8_WITNESS_ADMISSION_AND_SCIENTIFIC_RISK_CROSSWALK.md",
+    "evidence": "reports/2026-11-29_scientific_risk_review.json",
+    "additionalOpenScientificFamilies": [
+      "F003",
+      "F012",
+      "F017",
+      "F018",
+      "F019",
+      "F020",
+      "F024",
+      "F030",
+      "F031",
+      "F033",
+      "F038",
+      "F039",
+      "F044",
+      "F045",
+      "F051",
+      "F053"
+    ],
+    "allRemainNotClosed": true,
+    "newFailureFamilies": 0,
+    "newClosureClaims": 0,
+    "ownerHelperAdoptionVerified": false,
+    "lastObservedOwnerHelperHead": "9184d39ecd327162014e19b3db50899fb51c91a4",
+    "latestActualStudyCensusUtc": "2026-11-29T10:35:15.717Z",
+    "predecessorCiEvidence": "reports/2026-11-29_witness_admission_exact_ci.json"
   }
 }

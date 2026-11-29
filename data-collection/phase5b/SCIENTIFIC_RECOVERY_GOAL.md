@@ -21,7 +21,7 @@ Keep the six families and all ten completion components open until their own evi
 
 ## Authorized execution and budget
 
-The original Day5 exception is at most 12 SOURCE GETs (four first-window queries per T24/T6/T90 horizon), 24 API units, plus at most four eligible original conditional POST GETs, eight units. The maximum is **16 GETs / 32 existing budget units**, not extra discretionary capacity or a verified available balance. Audit the actual ledger, free account balance, existing subscriptions, STOP and original signed scope before paid admission. Account for observed reservations, actual requests and billed units separately. Do not infer dollar cost from a workflow or a reservation.
+The original Day8 validation is the current prospective objective under the same maximum: 12 SOURCE GETs (four first-window queries per T24/T6/T90 horizon), 24 API units, plus at most four eligible original conditional POST GETs, eight units. The maximum is **16 GETs / 32 existing budget units**, not extra discretionary capacity or a verified available balance. Elapsed Day5 opportunities are not replayed. Audit the actual ledger, free account balance, existing subscriptions, STOP and original signed scope before paid admission. Account for observed reservations, actual requests and billed units separately. Do not infer dollar cost from a workflow or a reservation.
 
 Broad Phase6 remains paused through **Monday, November 30 Pacific**. The **Tuesday, December 1, 08:00 Pacific** review is an evidence-based resumption assessment. No automatic parent activation, replay, retimed day or deadline extension follows from the date or this goal. An insufficient result remains HOLD.
 
@@ -31,7 +31,7 @@ After the Tuesday review, Day8 is the first remaining original day with a comple
 
 ## Work sequence and continuity
 
-1. Read the latest [checkpoint](checkpoints/2026-11-29_SCIENTIFIC_RECOVERY_CAUSES_AND_RUNTIME_SCOPE.md), [register](../phase6/RECOVERY_REGISTER.md), [closure matrix](closure-matrix.json), [runbook](RUNBOOK.md) and [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413). Consult targeted governing decisions before asserting a new missing capability.
+1. Read the latest [repair and risk checkpoint](checkpoints/2026-11-29_DAY8_WITNESS_ADMISSION_AND_SCIENTIFIC_RISK_CROSSWALK.md), [register](../phase6/RECOVERY_REGISTER.md), [closure matrix](closure-matrix.json), [runbook](RUNBOOK.md) and [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413). Consult targeted governing decisions before asserting a new missing capability.
 2. Reconcile actual execution, protected policy/role pins and original journals. Separate the GitHub science workers from the intentionally pinned Replit callback service; a callback SHA differing from worker main is not itself a science deployment failure.
 3. Reproduce a confirmed internal defect, repair its actual path, test the positive production-shaped case and the meaningful refusal cases. Verify exact candidate CI. Keep deployment, production acceptance and a code-only regression result distinct.
 4. Use the existing owner continuation only in the authenticated original environment. Preserve private custody and existing local commits. Perform the authorized bounded prospective run only when all original requirements actually pass; progressively verify preservation and POST before temporary attribution expires.

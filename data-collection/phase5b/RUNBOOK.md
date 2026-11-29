@@ -1,12 +1,22 @@
 # Phase 5B single operational runbook
 
-## November29 controlling correction
+## November29 controlling continuation — original Day8
 
-Read the [current causal checkpoint](checkpoints/2026-11-29_SCIENTIFIC_RECOVERY_CAUSES_AND_RUNTIME_SCOPE.md) and [recovery goal](SCIENTIFIC_RECOVERY_GOAL.md) before continuing the historical procedure below. Later protected commissioning **46200740736** and actor-only **46200829980** actually succeeded after the earlier startup HOLD. Their paid steps were skipped. The current public activation state and association with the original private intent/ACK files remain unverified here. Reconcile those exact existing operations in the authentic original receipt tree; do not repeat commissioning or create replacement journals. Missing access is not evidence of a pristine environment.
+Use the [Day8 repair and scientific risk checkpoint](checkpoints/2026-11-29_DAY8_WITNESS_ADMISSION_AND_SCIENTIFIC_RISK_CROSSWALK.md) and permanent register for current state. I167/I168 implement the consolidated Day8 runner. The existing owner process was last independently observed at 12:20Z on immutable helper `9184d39ecd327162014e19b3db50899fb51c91a4`, PID3560, waiting for the original preparation opening with zero drawn/prepared rows. This is dated liveness evidence, not current liveness or a paid result. I169/T166 is a later owner-helper repair; a GitHub commit does not replace that process.
+
+Before adopting the corrected helper, inspect the authentic existing process, exact command/hash, exclusive lock and private Day8 receipt tree in the owner environment. Preserve original intent/ACK files and completed operations. Do not launch a second runner, remove an unexplained lock, reset the checkout, recreate missing journals or merge production merely to update the helper. If the session cannot establish that state, keep owner adoption pending. The connected browser was unavailable in this continuation; the fallback workspace browser had no open tabs. No Shell execution or replacement is claimed.
+
+The original Day8 preparation opens **Tuesday, December1, 08:00 Pacific**. First T24 SOURCE is **Tuesday19:45**, complete-cutoff readback **Tuesday22:05**, T6 SOURCE **Wednesday13:45**, T90 SOURCE **Wednesday18:15**, and final POST observation bound **Thursday00:20**. These are original plan clocks, not newly scheduled jobs. At most12 SOURCE GETs/24units plus4 eligible POST GETs/8units; each new admission still needs fresh budget/account, original policy, STOP and independent evidence. The Tuesday08:00 review cannot report the future T24 result or automatically resume broad collection.
+
+After the complete T24 cutoff, absent or uncertain witnessed Packet B prevents new T6/T90/POST spending. Early zero is not a final result. An authentic all-tier witness is allowed without counting native-only evidence as conditional success. Previously admitted operations remain eligible only for explicit read-only reconciliation; no failed, ambiguous or elapsed operation is replayed. Keep original raw/link expiry and prompt independent POST readback.
+
+## Earlier November29 causal correction — retained context
+
+Read the [current causal checkpoint](checkpoints/2026-11-29_SCIENTIFIC_RECOVERY_CAUSES_AND_RUNTIME_SCOPE.md) and [recovery goal](SCIENTIFIC_RECOVERY_GOAL.md) before continuing the historical procedure below. Later protected commissioning **46200740736** and actor-only **46200829980** actually succeeded after the earlier startup HOLD. Their paid steps were skipped. The later11:12:47.415Z read-only activation receipt supersedes the older unknown public-state account. Original Day5 private intent/ACK association and current fresh actor readiness remain unverified. Reconcile those exact existing operations in the authentic original receipt tree; do not repeat commissioning or create replacement journals. Missing access is not evidence of a pristine environment.
 
 The Replit callback is intentionally pinned separately from scientific worker main. A public-app version disagreement alone does not block the GitHub SOURCE/PRE/POST path. The explicit exact-day manual preparation mode is allowed while `P6_NONPAID_SOURCE_SCHEDULE_ENABLED=false`; skipped broad schedules during the pause are expected. Keep all independent identity, rights, budget, STOP and original-clock checks.
 
-The candidate Day8 SOURCE and POST components are not a consolidated unattended Day8 runner. They require the original signed Day8 draw, actual prepared ledger and independent prospective evidence. The existing consolidated completion runner remains Day5-only. Broad Phase6 stays paused through Monday; Tuesday December 1 at 08:00 Pacific is an evidence review without automatic paid activation.
+The initial component-only state described in the earlier causal checkpoint is superseded by I167/I168's consolidated Day8 runner. It still requires the original signed Day8 draw, actual 192-row prepared ledger and independent prospective evidence. Broad Phase6 stays paused through Monday and beyond Tuesday if the evidence does not support separate resumption.
 
 
 ## November29 POST settlement readback priority

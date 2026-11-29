@@ -384,6 +384,44 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   // Prior SOURCE intents may have been reconciled read-only; do not infer
   // permission for a new publication or paid POST from that history.
   await save("DAY8_LATER_ADMISSION_HOLD",{...out.day8T24LaterAdmission,horizon:"POST",automaticReplay:false});
+  // Current T24 links may have lawfully expired after an original POST was
+  // admitted. Recover only its existing intent+ACK through the capability-
+  // restricted reader before retaining HOLD; never publish or dispatch here.
+  let originalPostIdentities;
+  for(let polls=0;polls<1000;polls++){
+   const readback=await call("DAY8_PRIOR_POST_OWNER_READBACK","DB_AND_GH","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",
+    ["READBACK_ORIGINAL_SETTLEMENTS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
+   const settlement=readback?.settlementReadback,counts=[readback?.publicationCount,readback?.acknowledgedChildren,readback?.terminalChildren,readback?.verifiedConditionalGroups];
+   need(readback?.schema==="v39.phase5b.conditional-post-pilot-owner.v1"&&readback.status==="READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS"&&
+    readback.reviewedMainSha===current&&readback.runDayIndex===8&&readback.independentOwnerReadback===true&&readback.databaseReadOnly===true&&
+    ["workflowDispatches","providerCallsByOwner","variableWrites","secretReads"].every(k=>readback[k]===0)&&
+    readback.paidParentEnabled===false&&readback.automaticRetry===false&&readback.phase6PaidGo===false&&
+    settlement?.databaseReadOnly===true&&settlement.providerCalls===0&&settlement.databaseWrites===0,
+    "DAY8_PRIOR_POST_RECONCILIATION_ONLY_NO_REPLAY");
+   need(counts.every((n,i)=>Number.isSafeInteger(n)&&n>=0&&n<=4&&(i===0||n<=counts[i-1]))&&
+    Array.isArray(settlement.operations)&&settlement.operations.length===readback.publicationCount&&
+    settlement.operations.every(o=>/^[a-f0-9]{64}$/.test(o?.queryDigest??"")&&/^[a-f0-9]{64}$/.test(o?.postPacketSha256??"")&&
+     [o.sourceRunId,o.publicationRunId].every(n=>Number.isSafeInteger(n)&&n>0)&&
+     (o.postRunId===null||Number.isSafeInteger(o.postRunId)&&o.postRunId>0))&&
+    new Set(settlement.operations.map(o=>o.queryDigest)).size===settlement.operations.length,
+    "DAY8_PRIOR_POST_ORIGINAL_IDENTITY_REQUIRED");
+   const admitted=settlement.operations.filter(o=>o.postRunId!==null),identities=JSON.stringify(admitted.map(o=>
+    [o.queryDigest,o.sourceRunId,o.publicationRunId,o.postRunId,o.postPacketSha256]).sort((a,b)=>a[0].localeCompare(b[0])));
+   need(admitted.length===readback.acknowledgedChildren&&settlement.admittedGroups===admitted.length&&
+    new Set(admitted.map(o=>o.postRunId)).size===admitted.length&&
+    (originalPostIdentities===undefined||identities===originalPostIdentities),"DAY8_PRIOR_POST_ORIGINAL_IDENTITY_CHANGED_NO_REPLAY");
+   originalPostIdentities=identities;
+   const pending=readback.acknowledgedChildren-readback.terminalChildren;
+   out.conditionalPostOwnerReadbacks.push({reason:"DAY8_T24_HOLD_PRIOR_POST_READONLY",readback});
+   out.conditionalPostOwnerReadback=readback;
+   const reconciliation={readOnly:true,workflowDispatches:0,automaticReplay:false,newPostAdmissionAllowed:false,
+    pendingOriginalPostChildren:pending,originalObservationDeadlineUtc:new Date(postDeadline).toISOString(),
+    originalObservationDeadlineReached:clock()>=postDeadline,readback};
+   await save("DAY8_PRIOR_POST_RECONCILIATION",reconciliation);
+   await save("COMPLETION_PROGRESS",out);
+   if(pending===0||clock()>=postDeadline)break;
+   await waitUntil(Math.min(clock()+60000,postDeadline));
+  }
   need(false,"DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_POST");
  }
  if(fullDay5){

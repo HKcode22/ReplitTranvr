@@ -16,6 +16,15 @@ function audit(at){return {
 };}
 const runIds=[1001,1002,1003,1004];
 const sourceRun=(id,at,status="completed")=>({id,head_sha:main,head_branch:"main",path:".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",event:"workflow_dispatch",actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"},run_attempt:1,created_at:iso(initial),status,conclusion:status==="completed"?"success":null});
+function heldDay8PostReadback(at,{admitted=0,terminal=admitted,verified=terminal}={}){
+ const operations=Array.from({length:admitted},(_,i)=>({queryDigest:String(i+1).repeat(64),sourceRunId:runIds[i],publicationRunId:2001+i,
+  postRunId:3001+i,postPacketSha256:String(i+5).repeat(64),workflowExecutionVerified:i<verified}));
+ return {schema:"v39.phase5b.conditional-post-pilot-owner.v1",status:"READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS",reviewedMainSha:COMPLETION_DEPLOYED_MAIN,runDayIndex:8,
+  independentOwnerReadback:true,databaseReadOnly:true,workflowDispatches:0,providerCallsByOwner:0,variableWrites:0,secretReads:0,
+  paidParentEnabled:false,automaticRetry:false,phase6PaidGo:false,publicationCount:admitted,acknowledgedChildren:admitted,terminalChildren:terminal,
+  verifiedConditionalGroups:verified,allTerminal:terminal===4,actualDurableConditionalEvidenceVerified:verified>0,observedAtUtc:iso(at),
+  settlementReadback:{databaseReadOnly:true,providerCalls:0,databaseWrites:0,admittedGroups:admitted,operations}};
+}
 function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED",prior=false,terminalAfter=null,fullPositive=false,startAt=initial,knownPost=false,deployedValidation=false,alterApi,day8=false}={}){
  if(day8){deployedValidation=true;if(startAt===initial)startAt=Date.parse("2026-12-01T16:00:00.000Z");}
  let at=startAt,merged=alreadyMerged||deployedValidation;const calls=[],saved=[],waits=[];
@@ -65,6 +74,7 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
    else if(call.name==="DAY5_NONPAID_PREPARATION")json={status:"DAY5_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED",preparedQueryCountCertified:false};
    else if(call.name==="DAY5_PREPARATION_DB_READBACK")json={readiness:{preparedCount:0,drawCount:4}};
    else if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK"||call.name.startsWith("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_"))json={status:"READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS",independentOwnerReadback:true,actualDurableConditionalEvidenceVerified:fullPositive,verifiedConditionalGroups:fullPositive?4:0};
+   else if(call.name==="DAY8_PRIOR_POST_OWNER_READBACK")json=heldDay8PostReadback(at);
    else if(call.name.startsWith("DAY5_CONDITIONAL_POST_PUBLICATION"))json={...postStatus(),status:"CONDITIONAL_ORIGINAL_T6_POST_PUBLICATIONS_VERIFIED_NO_PAID_GO",nextEligibleAtUtc:iso(postAt)};
    else if(call.name==="DAY5_CONDITIONAL_POST_INSPECT"){postInspections++;json=postStatus();}
    else if(call.name==="DAY5_CONDITIONAL_POST_PRIOR_READONLY"){if(knownPost)postDispatched=true;json={...postStatus(),publicationCount:knownPost?4:0};}
@@ -709,6 +719,7 @@ test("T166 Day8 complete zero T24 stops before new T6/T90/POST admission and sav
  const f=fixture({day8:true});await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_LATER_SOURCE/);
  const calls=f.calls.filter(c=>c.name);assert.deepEqual(calls.filter(c=>c.name.startsWith("PILOT_SUBMISSION_")).map(c=>c.name),["PILOT_SUBMISSION_T24h"]);
  assert(!calls.some(c=>c.name.startsWith("REST_BUDGET_T6h")||c.name.startsWith("DAY5_CONDITIONAL_POST_")));
+ assert(!calls.some(c=>c.name==="DAY8_PRIOR_POST_OWNER_READBACK"),"no prior T6 custody means no POST recovery invocation");
  assert(f.saved.some(x=>x.name==="DAY8_LATER_ADMISSION_HOLD"&&x.value.status==="HOLD_NO_WITNESSED_T24_PACKET_B"));
  assert(f.saved.some(x=>x.name==="COMPLETION_PROGRESS"&&x.value.sourceWindows[0].includesAllOriginalCutoffs));
 });
@@ -735,9 +746,104 @@ test("T166 Day8 zero T24 permits only existing intent reconciliation, never new 
  assert.equal(f.calls.filter(c=>c.name?.startsWith("PILOT_SUBMISSION_")).length,3);
  assert(f.calls.filter(c=>c.name?.startsWith("PILOT_SUBMISSION_")).every(c=>c.args[0]==="RECONCILE_PRIOR_INTENT_READONLY"));
  assert(!f.calls.some(c=>c.name?.startsWith("DAY5_CONDITIONAL_POST_")));
+ assert.equal(f.calls.filter(c=>c.name==="DAY8_PRIOR_POST_OWNER_READBACK").length,1);
+ const recovered=f.saved.find(x=>x.name==="DAY8_PRIOR_POST_RECONCILIATION").value;
+ assert.equal(recovered.pendingOriginalPostChildren,0);assert.equal(recovered.readback.acknowledgedChildren,0);
+ assert.equal(recovered.readback.actualDurableConditionalEvidenceVerified,false);
 });
 test("T166 parent refuses a fresh ACK in prior-intent mode",async()=>{
  const f=fixture({day8:true,prior:true,alter:(call,out)=>{if(call.name==="PILOT_SUBMISSION_T24h")out.json={status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:4,acknowledgedRunIds:runIds};}});
  await assert.rejects(f.run(COMPLETION_DAY8_MODE),/PRIOR_SOURCE_RECONCILIATION_ONLY_NO_REPLAY/);
  assert.equal(f.calls.filter(c=>c.name?.startsWith("PILOT_SUBMISSION_")).length,1);
+});
+test("T166 Day8 expired T24 preserves an already admitted terminal POST readback before HOLD",async()=>{
+ const started=Date.parse("2026-12-03T06:00:30.000Z");
+ const f=fixture({day8:true,prior:true,startAt:started,alter:(call,out,state)=>{
+  if(call.name==="DAY8_PRIOR_POST_OWNER_READBACK")out.json=heldDay8PostReadback(state.at,{admitted:1});
+ }});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_POST/);
+ const recovered=f.saved.find(x=>x.name==="DAY8_PRIOR_POST_RECONCILIATION");
+ assert(recovered,"existing terminal POST proof must be recorded before the new-admission HOLD");
+ assert.equal(recovered.value.readback.actualDurableConditionalEvidenceVerified,true);
+ assert.equal(recovered.value.pendingOriginalPostChildren,0);assert.equal(recovered.value.readOnly,true);
+ assert.equal(recovered.value.readback.observedAtUtc,iso(started));
+ assert.deepEqual(f.calls.filter(c=>c.name?.startsWith("DAY8_PRIOR_POST_")).map(c=>c.args[0]),["READBACK_ORIGINAL_SETTLEMENTS"]);
+ assert(!f.calls.some(c=>c.name?.startsWith("DAY5_CONDITIONAL_POST_")));
+ assert(!f.saved.some(x=>x.name==="COMPLETION"));
+});
+test("T166 Day8 T24 HOLD observes only the same pending original POST through settlement",async()=>{
+ const started=Date.parse("2026-12-03T05:59:30.000Z"),settled=started+60000;let reads=0;
+ const f=fixture({day8:true,prior:true,startAt:started,alter:(call,out,state)=>{
+  if(call.name==="DAY8_PRIOR_POST_OWNER_READBACK"){
+   reads++;out.json=heldDay8PostReadback(state.at,{admitted:1,terminal:state.at>=settled?1:0});
+  }
+ }});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_POST/);
+ assert.equal(reads,2);assert.deepEqual(f.waits,[60000]);
+ const recovered=f.saved.filter(x=>x.name==="DAY8_PRIOR_POST_RECONCILIATION").map(x=>x.value);
+ assert.deepEqual(recovered.map(x=>x.pendingOriginalPostChildren),[1,0]);
+ assert.equal(recovered[1].readback.actualDurableConditionalEvidenceVerified,true);
+ assert.deepEqual(recovered.map(x=>x.readback.settlementReadback.operations[0].postRunId),[3001,3001]);
+ assert(f.calls.filter(c=>c.name==="DAY8_PRIOR_POST_OWNER_READBACK").every(c=>c.scope==="DB_AND_GH"&&c.args[0]==="READBACK_ORIGINAL_SETTLEMENTS"));
+ assert(!f.calls.some(c=>c.name?.startsWith("DAY5_CONDITIONAL_POST_")||c.name?.includes("POST_PRE_DISPATCH")));
+});
+test("T166 Day8 pending original POST stops at its original observation deadline without replay",async()=>{
+ const deadline=Date.parse("2026-12-03T08:20:00.000Z");
+ const f=fixture({day8:true,prior:true,startAt:deadline-30000,alter:(call,out,state)=>{
+  if(call.name==="DAY8_PRIOR_POST_OWNER_READBACK")out.json=heldDay8PostReadback(state.at,{admitted:1,terminal:0});
+ }});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_POST/);
+ assert.deepEqual(f.waits,[30000]);
+ const recovered=f.saved.filter(x=>x.name==="DAY8_PRIOR_POST_RECONCILIATION").at(-1).value;
+ assert.equal(recovered.pendingOriginalPostChildren,1);assert.equal(recovered.originalObservationDeadlineReached,true);
+ assert.equal(recovered.originalObservationDeadlineUtc,iso(deadline));assert.equal(recovered.readback.actualDurableConditionalEvidenceVerified,false);
+ assert(!f.calls.some(c=>c.name?.startsWith("DAY5_CONDITIONAL_POST_")));
+});
+test("T166 Day8 terminal original POST with expired owner proof remains missing evidence",async()=>{
+ const f=fixture({day8:true,prior:true,startAt:Date.parse("2026-12-03T09:00:00.000Z"),alter:(call,out,state)=>{
+  if(call.name==="DAY8_PRIOR_POST_OWNER_READBACK"){
+   out.json=heldDay8PostReadback(state.at,{admitted:1});out.json.actualDurableConditionalEvidenceVerified=false;
+  }
+ }});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_POST/);
+ assert.equal(f.calls.filter(c=>c.name==="DAY8_PRIOR_POST_OWNER_READBACK").length,1);assert.deepEqual(f.waits,[]);
+ assert.equal(f.saved.find(x=>x.name==="DAY8_PRIOR_POST_RECONCILIATION").value.readback.actualDurableConditionalEvidenceVerified,false);
+ assert(!f.saved.some(x=>x.name==="COMPLETION"));
+});
+for(const [label,change] of [
+ ["fresh ACK",r=>{r.status="CONDITIONAL_POST_PILOT_ACKNOWLEDGED_OBSERVATION_PENDING";}],
+ ["nonzero workflow dispatch",r=>{r.workflowDispatches=1;}],
+ ["database mutation",r=>{r.settlementReadback.databaseWrites=1;}],
+ ["provider call",r=>{r.providerCallsByOwner=1;}],
+ ["non-read-only database",r=>{r.databaseReadOnly=false;}],
+ ["unverified owner evidence",r=>{r.independentOwnerReadback=false;}],
+ ["wrong study day",r=>{r.runDayIndex=5;}]
+])test("T166 Day8 held POST recovery refuses "+label+" without retry",async()=>{
+ const f=fixture({day8:true,prior:true,startAt:Date.parse("2026-12-03T06:00:30.000Z"),alter:(call,out,state)=>{
+  if(call.name==="DAY8_PRIOR_POST_OWNER_READBACK"){out.json=heldDay8PostReadback(state.at,{admitted:1});change(out.json);}
+ }});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_PRIOR_POST_RECONCILIATION_ONLY_NO_REPLAY/);
+ assert.equal(f.calls.filter(c=>c.name==="DAY8_PRIOR_POST_OWNER_READBACK").length,1);
+ assert(!f.saved.some(x=>x.name==="DAY8_PRIOR_POST_RECONCILIATION"||x.name==="COMPLETION"));
+ assert(!f.calls.some(c=>c.name?.startsWith("DAY5_CONDITIONAL_POST_")));
+});
+test("T166 Day8 held POST recovery refuses changed original run identity between readbacks",async()=>{
+ let reads=0;const f=fixture({day8:true,prior:true,startAt:Date.parse("2026-12-03T05:59:30.000Z"),alter:(call,out,state)=>{
+  if(call.name==="DAY8_PRIOR_POST_OWNER_READBACK"){
+   out.json=heldDay8PostReadback(state.at,{admitted:1,terminal:0});
+   if(++reads>1)out.json.settlementReadback.operations[0].postRunId=9999;
+  }
+ }});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_PRIOR_POST_ORIGINAL_IDENTITY_CHANGED_NO_REPLAY/);
+ assert.equal(reads,2);assert.equal(f.saved.filter(x=>x.name==="DAY8_PRIOR_POST_RECONCILIATION").length,1);
+ assert(!f.calls.some(c=>c.name?.startsWith("DAY5_CONDITIONAL_POST_")));
+});
+test("T166 Day8 held POST recovery preserves HOLD when authentic original custody is unavailable",async()=>{
+ const f=fixture({day8:true,prior:true,startAt:Date.parse("2026-12-03T06:00:30.000Z"),alter:(call,out)=>{
+  if(call.name==="DAY8_PRIOR_POST_OWNER_READBACK"){out.code=2;out.json=undefined;}
+ }});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/STEP_DAY8_PRIOR_POST_OWNER_READBACK_FAILED_NO_AUTOMATIC_RETRY/);
+ assert.equal(f.calls.filter(c=>c.name==="DAY8_PRIOR_POST_OWNER_READBACK").length,1);
+ assert(f.saved.some(x=>x.name==="DAY8_LATER_ADMISSION_HOLD"));
+ assert(!f.saved.some(x=>x.name==="DAY8_PRIOR_POST_RECONCILIATION"||x.name==="COMPLETION"));
 });

@@ -1,0 +1,730 @@
+{
+  "schema": "v39.phase5b.scientific-risk-evidence-review.v1",
+  "reviewDate": "2026-11-29",
+  "repository": "HKcode22/ReplitTranvr",
+  "pullRequest": 987,
+  "sourceCommit": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+  "reportedProductionMain": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+  "reportedRelayMain": "4a061e1521c786d579dec1ccfa32ed0adec83a34",
+  "scope": "Read-only audit of16 existing open P1 scientific families; one documentary report. No new IDs, closure promotion, production mutation, provider calls or fresh production observation.",
+  "canonicalCounts": {
+    "failures": 59,
+    "implementations": 169,
+    "regressionScenarios": 166,
+    "incompleteComponents": 10,
+    "narrowlyClosed": 22,
+    "notClosed": 37,
+    "allTenComponentsIncomplete": true
+  },
+  "sourceEvidence": {
+    "register": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/data-collection/phase6/RECOVERY_REGISTER.md",
+    "crosswalk": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/data-collection/phase5b/checkpoints/2026-11-29_DAY8_WITNESS_ADMISSION_AND_SCIENTIFIC_RISK_CROSSWALK.md",
+    "closureMatrix": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/data-collection/phase5b/closure-matrix.json",
+    "sourceTree": "https://api.github.com/repos/HKcode22/ReplitTranvr/git/trees/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0?recursive=1",
+    "productionMainTree": "https://api.github.com/repos/HKcode22/ReplitTranvr/git/trees/b7ca27f81d85525a0f473b25859748b5b68ab854?recursive=1",
+    "testFilesAtSource": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/{testFiles path}"
+  },
+  "interpretation": {
+    "identicalBlobs": "Exact code presence at pinned main, not actual production execution or scientific acceptance.",
+    "testResults": "Fixtures and hosted CI verify engineering only. Shared suite counts are not per-family acceptance counts.",
+    "productionEvidence": "Latest dated scientific census and activation receipts retained; neither is repolled by this audit.",
+    "i169": "Pilot owner helper differs from pinned main and remains candidate. Draft changes do not update the existing immutable owner helper or its journals."
+  },
+  "latestDatedScientificCensus": {
+    "observedAtUtc": "2026-11-29T10:35:15.717Z",
+    "timelyOriginalBindings": 180,
+    "expiredOriginalBindings": 180,
+    "historicalMemberObservations": 10998,
+    "uniqueFlightsKnown": false,
+    "linkedPre": 0,
+    "cutoffSafePre": 0,
+    "globalDerivedObjects": 0,
+    "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/pull/987#issuecomment-7254545800",
+    "newCensusPerformed": false
+  },
+  "datedPublicActivationEvidence": {
+    "path": "data-collection/phase5b/reports/2026-11-29_111247_active_policy_readback.json",
+    "sourceBlobSha": "e8ff652bd0679a26e7a446f0f210fe2f63386ed7",
+    "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/data-collection/phase5b/reports/2026-11-29_111247_active_policy_readback.json",
+    "checkpointUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/data-collection/phase5b/checkpoints/2026-11-29_CURRENT_CONDITIONAL_ACTIVATION_READBACK.md",
+    "receipt": {
+      "schema": "v39.phase5b.active-conditional-policy-readback.v1",
+      "status": "ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO",
+      "reviewedMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+      "runId": 46200740736,
+      "protectedJobId": 141152130375,
+      "artifactId": 15285403972,
+      "policyCommitmentSha256": "9a2989939b0127da7ce725510d3405872fb56b590676e126cf604ce379e6dfaf",
+      "policyEffectiveUtc": "2026-11-29T02:45:00.000Z",
+      "policyExpiresUtc": "2026-12-27T04:00:00.001Z",
+      "actualReadinessObservedAtUtc": "2026-11-28T23:16:36.015Z",
+      "observedAtUtc": "2026-11-29T11:12:47.415Z",
+      "readinessReverified": false,
+      "workflowDispatches": 0,
+      "variableWrites": 0,
+      "localFileWrites": 0,
+      "providerCalls": 0,
+      "databaseWrites": 0,
+      "phase6PaidGo": false
+    },
+    "currentlyRepolled": false,
+    "limits": "Dated public activation/commitment/interval verification. No fresh protected actor readiness, private intent/ACK association, acquired observations or paid GO. Receipt localFileWrites=0 is verifier-scoped; wrapper scratch was created/removed per checkpoint."
+  },
+  "commissioningAlreadyCompleted": {
+    "families": [
+      "F044",
+      "F051",
+      "F053"
+    ],
+    "protectedPreviewRunId": 46137334305,
+    "tokenlessActiveCommissioningRunId": 46146440443,
+    "evidenceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/data-collection/phase6/RECOVERY_REGISTER.md",
+    "newTokenRequired": false,
+    "repeatActivationRequired": false,
+    "productionScientificAdmissionProved": false
+  },
+  "riskRows": [
+    {
+      "id": "F003",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I003",
+        "I009",
+        "I010",
+        "I013",
+        "I030",
+        "I086",
+        "I087",
+        "I098",
+        "I099",
+        "I169"
+      ],
+      "regressionScenarios": [
+        "T003",
+        "T024",
+        "T080",
+        "T081",
+        "T092",
+        "T093",
+        "T166"
+      ],
+      "testFiles": [
+        "tests/phase5b_source_diagnostics_v39.test.mjs",
+        "tests/phase5b_conditional_query_scope_real_pg16_v39.mjs",
+        "tests/phase5b_prospective_source_pilot_owner_v39.test.mjs",
+        "tests/phase5b_production_completion_986_owner_v39.test.mjs",
+        "tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts"
+      ],
+      "observedEngineeringCoverage": "Exact job/step/clock classification, run-to-ledger and slot/horizon reconciliation; I169 distinguishes actual bound member counts from unknown unbound originals and requires complete-cutoff all-tier witnessed Packet B before new later admission.",
+      "missingProductionEvidence": "Reconcile each actual selected query, reservation, terminal original run, binding and observed member count. I169 needs safe owner adoption and genuine prospective readback; reservation is neither HTTP execution nor billing."
+    },
+    {
+      "id": "F012",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I009"
+      ],
+      "regressionScenarios": [
+        "T007"
+      ],
+      "testFiles": [
+        "tests/phase5_stage4_scoped_v0079_real_pg_v39.test.ts",
+        "tests/phase5_stage14_bound_flight_pre_real_pg_v39.test.ts",
+        "tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts"
+      ],
+      "observedEngineeringCoverage": "Direct SOURCE test lines311-357 uses restricted login, rejects missing sequence USAGE then invoker-trigger dependency before reservation, narrowly hardens the existing trigger and commits original plus three memberships without actor direct membership INSERT/EXECUTE.",
+      "missingProductionEvidence": "Preserve historical I009 production SOURCE success. Current prospective restricted SOURCE commit and exact original/member readback remain the open acceptance; do not reinstall ACLs or count generic PRE PG success as the exact SOURCE-trigger test.",
+      "evidenceBoundary": "Current full offline skips all seven tests in the direct Stage4 PG file; historical real PG success is separately recorded below. Add the direct file/workflow to existing T007, no new test ID."
+    },
+    {
+      "id": "F017",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I013",
+        "I030",
+        "I086",
+        "I087",
+        "I097",
+        "I098",
+        "I099",
+        "I103",
+        "I105",
+        "I169"
+      ],
+      "regressionScenarios": [
+        "T003",
+        "T010",
+        "T024",
+        "T080",
+        "T081",
+        "T091",
+        "T092",
+        "T093",
+        "T097",
+        "T099",
+        "T166"
+      ],
+      "testFiles": [
+        "tests/phase5b_source_diagnostics_v39.test.mjs",
+        "tests/phase5b_fids_response_diagnostics_v39.test.ts",
+        "tests/phase3_gate05_free_feed_429_pacing_contract_v39.test.ts",
+        "tests/phase5b_conditional_query_scope_real_pg16_v39.mjs",
+        "tests/phase5b_maintenance_and_f017_owner_v39.test.mjs",
+        "tests/phase5b_prospective_source_pilot_owner_v39.test.mjs",
+        "tests/phase5b_production_completion_986_owner_v39.test.mjs"
+      ],
+      "observedEngineeringCoverage": "Complete actual no-content markers, 204/205 distinction, unknown/contradictory refusals, bounded terminal audit and exact slot/run custody. Historical42-run clock comparator is a selected sample, not the full denominator.",
+      "missingProductionEvidence": "Reconcile every selected original HTTP/body/binding result by airport/horizon. No-content remains unobserved; do not infer external cause, observed-empty population, billing or paid replay. I169 is prospective denominator/spend-HOLD evidence."
+    },
+    {
+      "id": "F018",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I014",
+        "I015",
+        "I016",
+        "I034",
+        "I079",
+        "I080"
+      ],
+      "regressionScenarios": [
+        "T005",
+        "T011",
+        "T022",
+        "T029",
+        "T073",
+        "T074"
+      ],
+      "testFiles": [
+        "tests/phase5_conditional_fids_service_recovery_v39.test.ts",
+        "tests/phase5_conditional_bound_source_review_v39.test.ts",
+        "tests/phase5_stage14_bound_flight_pre_real_pg_v39.test.ts",
+        "tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts"
+      ],
+      "observedEngineeringCoverage": "Conditional marked source/permit/witness/queue tests and real non-superuser migration rollback, commit, minimal ACL and restricted consumers. Current Stage14 PG8/8 and V0091/queuePG12/12; historical actual V0111/V0112/V0113 production commits independently read back.",
+      "missingProductionEvidence": "Genuine prospective conditional SOURCE through independent review, authentic witness, restricted admission and committed PRE/Packet B. Migration episode already resolved; no reinstall."
+    },
+    {
+      "id": "F019",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I017"
+      ],
+      "regressionScenarios": [
+        "T012"
+      ],
+      "testFiles": [
+        "tests/phase5_conditional_fids_service_recovery_v39.test.ts",
+        "tests/phase5_conditional_bound_source_review_v39.test.ts"
+      ],
+      "observedEngineeringCoverage": "Staleness from original availability rather than later binding; missing/invalid or before-source member clock refuses; exact signed-window and final-clock parity.",
+      "missingProductionEvidence": "Actual prospective source, binding, member-availability and review clocks must satisfy original signed cutoff and lead."
+    },
+    {
+      "id": "F020",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I018"
+      ],
+      "regressionScenarios": [
+        "T013"
+      ],
+      "testFiles": [
+        "tests/phase5_stage14_bound_flight_pre_real_pg_v39.test.ts"
+      ],
+      "observedEngineeringCoverage": "Actual Stage14 serializes stable flight/horizon; existing-PRE query excludes cutoff. Real PG test observes query and refuses existing PRE; not a production duplicate attempt.",
+      "missingProductionEvidence": "Independent actual prospective readback proves one PRE per stable flight/horizon and no retime-created second PRE; no production duplicate trial authorized."
+    },
+    {
+      "id": "F024",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I022"
+      ],
+      "regressionScenarios": [
+        "T016"
+      ],
+      "testFiles": [
+        "tests/phase7_independent_noaa_receipt_v39.test.ts"
+      ],
+      "observedEngineeringCoverage": "No optional reader call for absent/all-null weather; present weather requires its reader and exact independent proof. Actual CLI passes no weather port to lane authority and opens proof archive without a weather adapter.",
+      "missingProductionEvidence": "Actual FIDS-only issuance remains to be evidenced. A hypothetical future injected weather-port outage is not an observed current production defect.",
+      "evidenceBoundary": "Generic proof archive can call an injected port, but the actual production CLI does not commission one; do not turn latent adapter behavior into a present outage diagnosis."
+    },
+    {
+      "id": "F030",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I024"
+      ],
+      "regressionScenarios": [
+        "T005",
+        "T018"
+      ],
+      "testFiles": [
+        "tests/phase5_conditional_fids_service_recovery_v39.test.ts",
+        "tests/phase5_conditional_bound_source_review_v39.test.ts"
+      ],
+      "observedEngineeringCoverage": "Operator/codeshare ambiguity, case/whitespace normalization, malformed nonempty IDs, duplicate appearances, exact marked source/member identity/count/custody.",
+      "missingProductionEvidence": "Actual raw response and normalized conditional membership must independently reproduce the same service identity with conditional tier stated explicitly; no native or physical-leg promotion."
+    },
+    {
+      "id": "F031",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I026"
+      ],
+      "regressionScenarios": [
+        "T018"
+      ],
+      "testFiles": [
+        "tests/phase5_conditional_fids_service_recovery_v39.test.ts",
+        "tests/phase5_conditional_bound_source_review_v39.test.ts",
+        "tests/phase7_signed_pre_field_proof_v39.test.ts"
+      ],
+      "observedEngineeringCoverage": "Direct F031 test at raw recovery lines93-100 accepts equivalent explicit UTC precision and +00:00, rejects unzoned and impossible dates; independent selected-field parity also covered.",
+      "missingProductionEvidence": "Real provider timestamps and normalized values must match with explicit UTC and authentic missingness, never a guessed zone.",
+      "evidenceBoundary": "Add existing direct raw recovery test path to T018; no new ID."
+    },
+    {
+      "id": "F033",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I028",
+        "I125"
+      ],
+      "regressionScenarios": [
+        "T012",
+        "T119"
+      ],
+      "testFiles": [
+        "tests/phase5_conditional_bound_source_review_v39.test.ts",
+        "tests/phase7_local_private_pre_handoff_v39.test.ts",
+        "tests/phase6_stored_source_postcommit_native_audit_v39.test.mjs"
+      ],
+      "observedEngineeringCoverage": "Final DB clock prunes report candidates, member proposals and feature drafts together; valid peer survives individual unavailable member, ordered signed subset or explicit null, no attempted-member reread/retry.",
+      "missingProductionEvidence": "Genuine prospective final-clock-safe issuance/publication and truthful late-member censoring before the original cutoff."
+    },
+    {
+      "id": "F038",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I037",
+        "I042"
+      ],
+      "regressionScenarios": [
+        "T032",
+        "T037"
+      ],
+      "testFiles": [
+        "tests/phase6_stored_source_native_candidate_audit_v39.test.ts"
+      ],
+      "observedEngineeringCoverage": "Advanced append-only current revision accepts unchanged immutable original; rollback/changed bytes fail. Only explicit stale-current-revision race retries, maximumthree; integrity/expiry never retried.",
+      "missingProductionEvidence": "Positive actual production acceptance preserving original signed source anchor and coherent current authenticated snapshot."
+    },
+    {
+      "id": "F039",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I044"
+      ],
+      "regressionScenarios": [
+        "T039"
+      ],
+      "testFiles": [
+        "tests/phase5_conditional_bound_source_review_v39.test.ts",
+        "tests/phase5_signed_later_pre_day_registry_v39.test.ts"
+      ],
+      "observedEngineeringCoverage": "Parsed registry/source-object mutation with unchanged authentic bytes is rejected, along with byte changes and duplicate stable flight/horizon.",
+      "missingProductionEvidence": "Genuine protected signed-registry admission and committed lineage must preserve parsed-object/authenticated-byte parity."
+    },
+    {
+      "id": "F044",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I101"
+      ],
+      "regressionScenarios": [
+        "T095"
+      ],
+      "testFiles": [
+        "tests/phase5b_conditional_policy_candidate_v39.test.mjs"
+      ],
+      "observedEngineeringCoverage": "Canonical native predecessor reconstruction from additive successor; only earlier native day accepts original digest. Actual test Ed25519 registry verifier rejects modified signature/bytes, expiry and old conditional/new-day use.",
+      "missingProductionEvidence": "Tokenless additive commissioning already completed. Genuine prospective conditional reads and independent preserved PRE must retain native predecessor; do not repeat activation."
+    },
+    {
+      "id": "F045",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I102"
+      ],
+      "regressionScenarios": [
+        "T096"
+      ],
+      "testFiles": [
+        "tests/phase5b_conditional_policy_candidate_v39.test.mjs"
+      ],
+      "observedEngineeringCoverage": "Actual derived Ed25519 reviewer admissions isolate earlier native day from future conditional clock while enforcing prospective conditional interval and complete preservation chain.",
+      "missingProductionEvidence": "Actual native and conditional scope obey their separate original effective clocks in prospective use."
+    },
+    {
+      "id": "F051",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I113"
+      ],
+      "regressionScenarios": [
+        "T107"
+      ],
+      "testFiles": [
+        "tests/phase5b_conditional_policy_candidate_v39.test.mjs"
+      ],
+      "observedEngineeringCoverage": "Actual canonical Ed25519 proof public key must match fingerprint; missing/malformed/mismatched/reused lane key rejects. Protected preview46137334305 and active commissioning46146440443 are recorded completed.",
+      "missingProductionEvidence": "Preserve actual proof-key binding through genuine prospective independent admission; no new key/token or repeated activation."
+    },
+    {
+      "id": "F053",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P1_SCIENTIFIC",
+      "implementations": [
+        "I115"
+      ],
+      "regressionScenarios": [
+        "T109"
+      ],
+      "testFiles": [
+        "tests/phase5b_conditional_policy_candidate_v39.test.mjs",
+        "tests/phase6_nonpaid_source_day_github_runtime_v39.test.mjs"
+      ],
+      "observedEngineeringCoverage": "Missing/null/unapproved native review, wrong rights or malformed review digest rejects despite recomputed outer digests; valid rights-bound native review retained unchanged. Canonical register records later active commissioning46146440443 completed.",
+      "missingProductionEvidence": "Genuine prospective admission retains the valid rights-bound native review. Active commissioning is already complete; no new token or repeated activation.",
+      "evidenceBoundary": "Source57e Day8 crosswalk and closure-matrix still incorrectly say active commissioning outstanding; corrected current summaries must preserve this as historical, not request a repeat."
+    }
+  ],
+  "exactBlobComparisons": [
+    {
+      "path": "server/lib/disruption/phase5ConditionalBoundSourceReview_v39.ts",
+      "families": [
+        "F019",
+        "F030",
+        "F031",
+        "F033"
+      ],
+      "sourceBlobSha": "8d55271f6f94506f4296e2e3e38bed8ac41b5d4b",
+      "productionMainBlobSha": "8d55271f6f94506f4296e2e3e38bed8ac41b5d4b",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/server/lib/disruption/phase5ConditionalBoundSourceReview_v39.ts",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/server/lib/disruption/phase5ConditionalBoundSourceReview_v39.ts"
+    },
+    {
+      "path": "server/lib/disruption/phase5ConditionalFidsServiceRecovery_v39.ts",
+      "families": [
+        "F019",
+        "F030",
+        "F031"
+      ],
+      "sourceBlobSha": "e8ea98d6a89505fb2de6141f42560cef1cfb5e01",
+      "productionMainBlobSha": "e8ea98d6a89505fb2de6141f42560cef1cfb5e01",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/server/lib/disruption/phase5ConditionalFidsServiceRecovery_v39.ts",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/server/lib/disruption/phase5ConditionalFidsServiceRecovery_v39.ts"
+    },
+    {
+      "path": "server/lib/disruption/phase5ConditionalPrePermitPreparation_v39.ts",
+      "families": [
+        "F018",
+        "F033"
+      ],
+      "sourceBlobSha": "320d61ec5b1cffae1bb2b34b646b722e4328c3fa",
+      "productionMainBlobSha": "320d61ec5b1cffae1bb2b34b646b722e4328c3fa",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/server/lib/disruption/phase5ConditionalPrePermitPreparation_v39.ts",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/server/lib/disruption/phase5ConditionalPrePermitPreparation_v39.ts"
+    },
+    {
+      "path": "server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39.ts",
+      "families": [
+        "F018",
+        "F020"
+      ],
+      "sourceBlobSha": "ab0dd05208b000bb99fd90fa5e0c86ad9c16adbf",
+      "productionMainBlobSha": "ab0dd05208b000bb99fd90fa5e0c86ad9c16adbf",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39.ts",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39.ts"
+    },
+    {
+      "path": "server/lib/disruption/phase7IndependentNoaaReceipt_v39.ts",
+      "families": [
+        "F024"
+      ],
+      "sourceBlobSha": "7cb8679606c29f2c66fc35d68f60aef95631cce2",
+      "productionMainBlobSha": "7cb8679606c29f2c66fc35d68f60aef95631cce2",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/server/lib/disruption/phase7IndependentNoaaReceipt_v39.ts",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/server/lib/disruption/phase7IndependentNoaaReceipt_v39.ts"
+    },
+    {
+      "path": "server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs",
+      "families": [
+        "F038"
+      ],
+      "sourceBlobSha": "7ab18ca65775a3781bc90e33fe0300fc5eba5f0e",
+      "productionMainBlobSha": "7ab18ca65775a3781bc90e33fe0300fc5eba5f0e",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs"
+    },
+    {
+      "path": "server/lib/disruption/phase5SignedLaterPreDayRegistry_v39.ts",
+      "families": [
+        "F039"
+      ],
+      "sourceBlobSha": "07e8e7146aa9d8cde2d5239a3e0cae9f3c30e3f3",
+      "productionMainBlobSha": "07e8e7146aa9d8cde2d5239a3e0cae9f3c30e3f3",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/server/lib/disruption/phase5SignedLaterPreDayRegistry_v39.ts",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/server/lib/disruption/phase5SignedLaterPreDayRegistry_v39.ts"
+    },
+    {
+      "path": "server/lib/disruption/phase6PrivateT24RegistryTransport_v39.mjs",
+      "families": [
+        "F044"
+      ],
+      "sourceBlobSha": "6928a45992e9cea35466b54a2c8313891181ba18",
+      "productionMainBlobSha": "6928a45992e9cea35466b54a2c8313891181ba18",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/server/lib/disruption/phase6PrivateT24RegistryTransport_v39.mjs",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/server/lib/disruption/phase6PrivateT24RegistryTransport_v39.mjs"
+    },
+    {
+      "path": "scripts/v39_phase5b_conditional_policy_candidate_v39.mjs",
+      "families": [
+        "F044",
+        "F045",
+        "F051",
+        "F053"
+      ],
+      "sourceBlobSha": "82af4ac833d0d4ac8a08045b4c959ea9187e4311",
+      "productionMainBlobSha": "82af4ac833d0d4ac8a08045b4c959ea9187e4311",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/scripts/v39_phase5b_conditional_policy_candidate_v39.mjs",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/scripts/v39_phase5b_conditional_policy_candidate_v39.mjs"
+    },
+    {
+      "path": "scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",
+      "families": [
+        "F045"
+      ],
+      "sourceBlobSha": "a5c3ca5e38a3c1b5016f4f08965119d67ee9bedf",
+      "productionMainBlobSha": "a5c3ca5e38a3c1b5016f4f08965119d67ee9bedf",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs"
+    },
+    {
+      "path": "scripts/v39_phase5b_source_diagnostics_v39.mjs",
+      "families": [
+        "F003",
+        "F017"
+      ],
+      "sourceBlobSha": "7fe400b442c440e04c44f0b4685fa1de56c52a15",
+      "productionMainBlobSha": "7fe400b442c440e04c44f0b4685fa1de56c52a15",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/scripts/v39_phase5b_source_diagnostics_v39.mjs",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/scripts/v39_phase5b_source_diagnostics_v39.mjs"
+    },
+    {
+      "path": "scripts/v39_phase5b_signed_calendar_coverage_owner.mjs",
+      "families": [
+        "F003",
+        "F017"
+      ],
+      "sourceBlobSha": "e886bc79e77e4bc33a53a5805e04737ce672c72b",
+      "productionMainBlobSha": "e886bc79e77e4bc33a53a5805e04737ce672c72b",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/scripts/v39_phase5b_signed_calendar_coverage_owner.mjs",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/scripts/v39_phase5b_signed_calendar_coverage_owner.mjs"
+    },
+    {
+      "path": "server/lib/disruption/phase5V0079ScopedDbPorts_v39.ts",
+      "families": [
+        "F012"
+      ],
+      "sourceBlobSha": "531da0af4c6ed115b933f3e53be44b2b024419c3",
+      "productionMainBlobSha": "531da0af4c6ed115b933f3e53be44b2b024419c3",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/server/lib/disruption/phase5V0079ScopedDbPorts_v39.ts",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/server/lib/disruption/phase5V0079ScopedDbPorts_v39.ts"
+    },
+    {
+      "path": "server/lib/disruption/fidsCensus_v3.ts",
+      "families": [
+        "F012"
+      ],
+      "sourceBlobSha": "1b6ae4600ed4bd96e8153d862a72c87f763014a4",
+      "productionMainBlobSha": "1b6ae4600ed4bd96e8153d862a72c87f763014a4",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/server/lib/disruption/fidsCensus_v3.ts",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/server/lib/disruption/fidsCensus_v3.ts"
+    },
+    {
+      "path": "tests/phase5_stage4_scoped_v0079_real_pg_v39.test.ts",
+      "families": [
+        "F012"
+      ],
+      "sourceBlobSha": "4976e740338d79b09f64ed3bf04d1c79bd0b716f",
+      "productionMainBlobSha": "4976e740338d79b09f64ed3bf04d1c79bd0b716f",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/tests/phase5_stage4_scoped_v0079_real_pg_v39.test.ts",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/tests/phase5_stage4_scoped_v0079_real_pg_v39.test.ts"
+    },
+    {
+      "path": "server/lib/disruption/phase7PrivateSignedReviewTransport_v39.ts",
+      "families": [
+        "F024"
+      ],
+      "sourceBlobSha": "2711ebcbbd36767d39f35bf58dfb7d6e8668716c",
+      "productionMainBlobSha": "2711ebcbbd36767d39f35bf58dfb7d6e8668716c",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/server/lib/disruption/phase7PrivateSignedReviewTransport_v39.ts",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/server/lib/disruption/phase7PrivateSignedReviewTransport_v39.ts"
+    },
+    {
+      "path": "scripts/v39_phase7_local_pre_evidence_roles_v39.ts",
+      "families": [
+        "F024"
+      ],
+      "sourceBlobSha": "8f965f26a0128d22b5b746ea8e5057341e3b2e1a",
+      "productionMainBlobSha": "8f965f26a0128d22b5b746ea8e5057341e3b2e1a",
+      "identical": true,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/scripts/v39_phase7_local_pre_evidence_roles_v39.ts",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/scripts/v39_phase7_local_pre_evidence_roles_v39.ts"
+    },
+    {
+      "path": "scripts/v39_phase5b_prospective_source_pilot_owner.mjs",
+      "families": [
+        "F003",
+        "F017"
+      ],
+      "sourceBlobSha": "8bedc9615ecab29717d71ed391c4627e85af7323",
+      "productionMainBlobSha": "90019777a1f30165250441c126da5d9b2cfd4562",
+      "identical": false,
+      "sourceUrl": "https://github.com/HKcode22/ReplitTranvr/blob/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0/scripts/v39_phase5b_prospective_source_pilot_owner.mjs",
+      "productionMainUrl": "https://github.com/HKcode22/ReplitTranvr/blob/b7ca27f81d85525a0f473b25859748b5b68ab854/scripts/v39_phase5b_prospective_source_pilot_owner.mjs"
+    }
+  ],
+  "currentHostedEvidence": {
+    "offlineJobUrl": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286674/job/141472837744",
+    "sourceCommit": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+    "filesPassed": 660,
+    "filesSkipped": 51,
+    "testsPassed": 4794,
+    "testsSkipped": 274,
+    "relevantPassingFiles": {
+      "tests/phase7_independent_noaa_receipt_v39.test.ts": 6,
+      "tests/phase5_conditional_fids_service_recovery_v39.test.ts": 13,
+      "tests/phase5_conditional_bound_source_review_v39.test.ts": 8,
+      "tests/phase6_stored_source_native_candidate_audit_v39.test.ts": 29,
+      "tests/phase5_signed_later_pre_day_registry_v39.test.ts": 8,
+      "tests/phase7_signed_pre_field_proof_v39.test.ts": 7,
+      "tests/phase7_local_private_pre_handoff_v39.test.ts": 13,
+      "tests/phase5b_fids_response_diagnostics_v39.test.ts": 15,
+      "tests/phase3_gate05_free_feed_429_pacing_contract_v39.test.ts": 3
+    },
+    "stage14Pg": {
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286587/job/141472836718",
+      "testsPassed": 8,
+      "testsSkipped": 0,
+      "marker": "P5B_NATIVE_AND_CONDITIONAL_TWO_DB_COMMIT_WITNESS=PASS",
+      "nonSuperuserMarker": "T074_V0111_V0113_REAL_NON_SUPERUSER_ATOMIC_ROLLBACK_COMMIT_ACL_PASS"
+    },
+    "f012CurrentExecution": "Direct Stage4 scoped real-PG file7/7 skipped in full offline; no claim that current34-workflow batch reran it.",
+    "exactCiInventoryPath": "data-collection/phase5b/reports/2026-11-29_witness_admission_exact_ci.json",
+    "workflowsSucceeded": 34,
+    "jobsSucceeded": 41,
+    "jobsSkipped": 22,
+    "v0091RestrictedPg": {
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286490/job/141472835871",
+      "testsPassed": 12,
+      "testsSkipped": 0,
+      "scope": "Actual restricted Day8/cohort7 marker, existing queue and Stage14 SQL in disposable PG16; not production observation."
+    }
+  },
+  "f012HistoricalPgEvidence": {
+    "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/45967215121/job/140398664878",
+    "conclusion": "success",
+    "attempt": 1,
+    "completedAtUtc": "2026-11-27T08:40:45Z",
+    "testedMergeCommit": "42663a53927abb459d29881c7cfd946308d45ea1",
+    "stage4RestrictedTestsPassed": 7,
+    "scopedBridgeTestsPassed": 20,
+    "totalPassed": 27,
+    "scope": "Reused historical evidence with independently audited identical selected blobs, not a current-head workflow rerun or production commit.",
+    "selectedIdenticalBlobs": {
+      "tests/phase5_stage4_scoped_v0079_real_pg_v39.test.ts": "4976e740338d79b09f64ed3bf04d1c79bd0b716f",
+      "server/lib/disruption/phase5V0079ScopedDbPorts_v39.ts": "531da0af4c6ed115b933f3e53be44b2b024419c3",
+      "server/lib/disruption/fidsCensus_v3.ts": "1b6ae4600ed4bd96e8153d862a72c87f763014a4"
+    },
+    "completeIdenticalBlobInventoryPath": "data-collection/phase5b/reports/2026-11-29_witness_admission_exact_ci.json"
+  },
+  "documentationFindingsAtSource": [
+    {
+      "kind": "stale-current-state",
+      "scope": "register opening",
+      "finding": "Nov28 latest census superseded by dated Nov29 10:35:15.717Z census; retain old census as history."
+    },
+    {
+      "kind": "stale-current-state",
+      "scope": "register opening",
+      "finding": "Public activation unknown superseded by dated Nov29 11:12:47.415Z read-only verification; private journal association/fresh actors remain unproved."
+    },
+    {
+      "kind": "stale-acceptance",
+      "scope": "F053 crosswalk and closure matrix",
+      "finding": "Active commissioning outstanding contradicts canonical later completed46146440443; genuine rights-bound admission remains open."
+    },
+    {
+      "kind": "stale-engineering-status",
+      "scope": "F019,F020,F024,F030,F031,F033,F038,F039,F044,F045,F051,F053",
+      "finding": "Compared implementation blobs are already present at pinned main. Update current summary, preserve historical staged/pending evidence and NOT_CLOSED."
+    },
+    {
+      "kind": "incomplete-test-trace",
+      "scope": "T007/F012",
+      "finding": "Include existing Stage4 scoped real-PG restricted SOURCE/sequence/trigger test and gated workflow."
+    },
+    {
+      "kind": "incomplete-test-trace",
+      "scope": "T018/F031",
+      "finding": "Include existing direct explicit-UTC/impossible-date cases in conditional raw recovery test."
+    }
+  ],
+  "unchangedAuthority": {
+    "broadPhase6": "HOLD; no automatic Tuesday resume",
+    "day8MaximumSourceGets": 12,
+    "day8MaximumPostGets": 4,
+    "day8MaximumUnits": 32,
+    "originalSignedClocks": true,
+    "noNewObservation": true,
+    "noPaidRequest": true,
+    "noHistoricalReplay": true,
+    "noNewOwnerProcess": true
+  }
+}
