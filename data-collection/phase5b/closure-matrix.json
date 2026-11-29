@@ -147,7 +147,8 @@
         "I158",
         "I161",
         "I162",
-        "I164"
+        "I164",
+        "I167"
       ],
       "next": "Require repeated successful prospective acquisition and preservation with actual failed/skipped/censored opportunities and usable distinct-observation denominators. Broad schedule skips during the pause are expected; exact-day manual preparation remains available. Day8 SOURCE/POST components need actual original draw, prepared ledger, authenticated owner execution and independent evidence; the consolidated runner remains Day5-only.",
       "closureStatus": "NOT_CLOSED",
@@ -446,7 +447,8 @@
         "I161",
         "I162",
         "I163",
-        "I164"
+        "I164",
+        "I167"
       ],
       "next": "Require genuine prospective SOURCE, independent review/witness, restricted enrollment and atomic Stage14/Packet B. Callback is deliberately pinned separately from scientific main; public-app version disagreement alone is not a science-worker failure. I163 verifies raw build inputs, not a running artifact. I162/I164 Day8 components require exact CI and genuine original production evidence.",
       "closureStatus": "NOT_CLOSED",
