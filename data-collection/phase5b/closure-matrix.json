@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-28T22:52:35Z",
-  "exactCandidate": "PR987 owner-startup continuation from e1078129f1ab11dfa2764c74cbb4f4a99c606ed8, whose exact13/13 first-attempt CI passed; I159/T156 and I160/T157 are a new candidate requiring exact-head CI and owner acceptance. Deployed target/relay mains remain b7ca27f81d85525a0f473b25859748b5b68ab854 / 4a061e1521c786d579dec1ccfa32ed0adec83a34.",
+  "asOfUtc": "2026-11-29T08:45:56Z",
+  "exactCandidate": "PR #987 current candidate based on a8df023c; I163/T160 source-identity guard has passed focused local verification and awaits exact-head CI. Production main remains b7ca27f81d85525a0f473b25859748b5b68ab854; no merge or deployment.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -148,7 +148,7 @@
         "I161",
         "I162"
       ],
-      "next": "Complete Day8 original-plan paid runner and evidence gates after exact CI/deployment; preserve historical loss and every censored denominator. One cohort is not repeated unattended future-day reliability or permission for automatic resume.",
+      "next": "Preserve historical loss and censored denominators. The Nov29 07:18Z nonpaid preparation dispatch was skipped before steps while the schedule flag was false during the authorized pause; exact confirm input is unavailable. Continue Day8 original-plan readiness only after exact CI/deployment and a fresh evidence review; one cohort is not repeated reliability or permission for automatic resume.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -194,7 +194,7 @@
         "I010",
         "I151"
       ],
-      "next": "Correct budget authorization pin from stage artifact31677d1a\u2026 to commissioned manifesta596feb9\u2026; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
+      "next": "Correct budget authorization pin from stage artifact31677d1a… to commissioned manifesta596feb9…; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -442,9 +442,10 @@
         "I153",
         "I158",
         "I161",
-        "I162"
+        "I162",
+        "I163"
       ],
-      "next": "Complete actual prospective SOURCE, independent witness/reviews, restricted enrollment and Stage14/Packet B evidence. I162 adds exact Day8 plan-scoped owner routing but does not prove protected ledger readiness or grant paid GO; original T24/cutoffs remain mandatory.",
+      "next": "Complete actual prospective SOURCE, independent witness/reviews, restricted enrollment and Stage14/Packet B evidence. I163/T160 guards declared build identity against a real ancestor and exact build inputs; exact CI, deployment and independent runtime-to-artifact comparison remain required. I162 Day8 routing still does not prove protected ledger readiness or grant paid GO; original T24/cutoffs remain mandatory.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -637,7 +638,7 @@
         "I057",
         "I083"
       ],
-      "next": "Reconcile current-main scheduled heartbeat, primary-FIDS and hourly retention freshness gaps and their cause; require actual independent retention receipts. A manual full-retention backstop does not restore schedule freshness or prove physical deletion.",
+      "next": "Reconcile current-main scheduled heartbeat, primary-FIDS and hourly retention freshness gaps and their cause; require actual independent retention receipts. No scheduled events followed the 02:34Z controller, 01:20Z primary-FIDS, or 03:48Z sentinel through 08:45Z while workflows remained active. The owner-dispatched 08:34Z two-job backstop does not restore schedule freshness or prove physical deletion.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -1186,11 +1187,28 @@
   },
   "registerCounts": {
     "failures": 59,
-    "implementations": 160,
-    "regressionScenarios": 157,
+    "implementations": 163,
+    "regressionScenarios": 160,
     "incompleteComponents": 10
   },
   "currentIteration": {
+    "newFailureFamilies": 0,
+    "newImplementations": [
+      "I161",
+      "I162",
+      "I163"
+    ],
+    "newRegressionScenarios": [
+      "T158",
+      "T159",
+      "T160"
+    ],
+    "newComponents": 0,
+    "newFailureClosures": 0,
+    "newScientificClosures": 0,
+    "newCompletedComponents": 0
+  },
+  "previousIteration": {
     "newFailureFamilies": 0,
     "newImplementations": [
       "I159",
@@ -1205,24 +1223,24 @@
     "newScientificClosures": 0,
     "newCompletedComponents": 0
   },
-  "previousIteration": {
-    "newFailureFamilies": 0,
-    "newImplementations": [
-      "I156",
-      "I157",
-      "I158"
-    ],
-    "newRegressionScenarios": [
-      "T153",
-      "T154",
-      "T155"
-    ],
-    "newComponents": 0,
-    "newFailureClosures": 0,
-    "newScientificClosures": 0,
-    "newCompletedComponents": 0
-  },
   "earlierIterations": [
+    {
+      "newFailureFamilies": 0,
+      "newImplementations": [
+        "I156",
+        "I157",
+        "I158"
+      ],
+      "newRegressionScenarios": [
+        "T153",
+        "T154",
+        "T155"
+      ],
+      "newComponents": 0,
+      "newFailureClosures": 0,
+      "newScientificClosures": 0,
+      "newCompletedComponents": 0
+    },
     {
       "newFailureFamilies": 0,
       "newImplementations": [
