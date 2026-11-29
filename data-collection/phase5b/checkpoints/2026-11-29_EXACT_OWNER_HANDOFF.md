@@ -240,3 +240,47 @@ also completed at21:49Z; this later success does not erase the 19:49Z F015
 deadline breach or establish continuous cadence. No workflow was dispatched
 by this continuation. The 32-unit cap, original Dec1–3 windows and broad
 Phase6 pause remain unchanged.
+
+## Nov29 22:29Z — continued exact-head, Replit and reliability check
+
+The existing Replit Shell remained accessible. A fresh read-only scan at
+22:24:17.968Z again showed clean `main` at
+`f8054d43a76db5ca0c9217a2851017196ba165b0`, the expected Day8 custody root
+absent, and zero matching original/staged runner processes. The earlier
+22:13Z bounded same-home search also found no exact Day8 scope directory or
+`day8-validation.lock`. These observations still cannot reconcile whether
+the ambiguous I171 operation transitioned elsewhere. No retry, signal, lock
+or journal change, provider call, or database write occurred.
+
+The local T167/T168 suites ran on this continuation: 62 tests total, 44
+passed, zero failed, 18 Linux-only cases skipped on macOS. Exact PR987 head
+`c9ff84e60fa88e97ec3ac438cfe6be557447760b` remained open/draft with 34/34
+workflows complete (41 successful checks, 22 intentionally skipped, zero
+failed); the dedicated Linux process suite ran in hosted CI. Base remains
+production main `b7ca27f81d85525a0f473b25859748b5b68ab854`; relay remains
+`4a061e1521c786d579dec1ccfa32ed0adec83a34`. No review or production release
+was observed. The I171 code fix is engineering-ready for review, not deployed.
+
+F029 source inspection reconfirmed issue #200 is still open and documents the
+actual/estimated ambiguity in existing AeroDataBox time fields; the Oct30
+source-semantics inquiry had no reply in the checked mailbox record. No
+qualified source/rights/provenance contract or protected physical adapter is
+available. Building a provider mapping from unverified fields would invent
+physical evidence, so F029 remains blocked on that external contract; the
+existing candidate evaluator still certifies no physical truth.
+
+For F015, owner-dispatched full-retention run
+[46317135967](https://github.com/HKcode22/ReplitTranvr/actions/runs/46317135967)
+completed both expiry jobs successfully at22:19:26Z. This does not erase the
+actual 19:49Z deadline breach or prove continuous cadence. For F041, scheduled
+rolling root [46306731273](https://github.com/HKcode22/ReplitTranvr/actions/runs/46306731273)
+at20:28:55Z had both jobs skipped with no steps under the existing broad
+pause; no later controller or retention-sentinel schedule was visible as of
+22:29Z. This is not attributed to a new code defect or a missed scientific
+draw. No workflow was dispatched by this continuation.
+
+All six P0 and sixteen open P1 scientific acceptances remain open. No new
+provider request or spend occurred. Preserve the original Dec1–3 calendar,
+32-unit ceiling, main/relay pins and broad Phase6 pause. The next paid action
+remains conditional on the original window and fresh live guards; no evidence
+is manufactured ahead of those windows.
