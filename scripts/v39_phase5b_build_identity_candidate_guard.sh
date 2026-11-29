@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Verify the narrowly scoped #987 source-identity candidate. Never publishes.
+set -Eeuo pipefail
+set +x
+
+BASE=b7ca27f81d85525a0f473b25859748b5b68ab854
+EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts)
+INPUTS=(client server shared package.json package-lock.json scripts/build.ts scripts/v39_build_source_identity_v39.ts vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts components.json drizzle.config.ts)
+hold(){ echo 'PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD' >&2; exit 2; }
+
+[[ "$#" == 2 && "$1" == "$BASE" && "$2" =~ ^[a-f0-9]{40}$ ]] || hold
+[[ "$(git rev-parse HEAD)" == "$2" ]] || hold
+git merge-base --is-ancestor "$BASE" HEAD || hold
+
+changed="$(git diff --name-only --no-renames "$BASE" HEAD -- "${INPUTS[@]}")" || hold
+expected="$(printf '%s\n' "${EXPECTED[@]}" | LC_ALL=C sort)"
+[[ "$(printf '%s\n' "$changed" | LC_ALL=C sort)" == "$expected" ]] || hold
+
+# Preserve the existing published callback builder and Replit configuration.
+git diff --quiet "$BASE" HEAD -- .replit scripts/v39_phase5_reviewed_source_build_v39.sh 'scripts/v39_phase5_callback_release_*_reviewed_build_v39.sh' || hold
+git diff --quiet HEAD -- "${INPUTS[@]}" || hold
+git diff --cached --quiet HEAD -- "${INPUTS[@]}" || hold
+[[ -z "$(git ls-files --others --exclude-standard -- "${INPUTS[@]}")" ]] || hold
+[[ -z "${V39_BUILD_GIT_HEAD:-}" ]] || hold
+
+echo 'PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION'

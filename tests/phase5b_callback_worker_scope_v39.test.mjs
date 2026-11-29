@@ -310,5 +310,14 @@ test("F042 #986 exact prospective issuer and separate settlement workers preserv
  const workflow=readFileSync(join(repositoryRoot,".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml"),"utf8");
  assert.ok(workflow.includes("github.event.pull_request.base.sha == '"+deployed+"'"));
  assert.ok(workflow.includes("github.event.before == '"+deployed+"'"));
+ assert.ok(workflow.includes("github.event.pull_request.number == 987"));
+ assert.ok(workflow.includes("github.event.before == '"+deployed+"') }}"));
+ assert.ok(workflow.indexOf('if [[ "$BUILD_IDENTITY_CANDIDATE" == true ]]')<workflow.indexOf('elif [[ "$WORKER_ONLY_PR" == true ]]'));
+ assert.ok(workflow.includes("env -u V39_BUILD_GIT_HEAD -u V39_CALLBACK_ONLY_BUILD npm run build"));
+ assert.ok(workflow.includes("meta.git_head!==expected"));
+ assert.ok(workflow.includes("echo 'publishable=false'"));
+ const candidateGuard=readFileSync(join(repositoryRoot,"scripts/v39_phase5b_build_identity_candidate_guard.sh"),"utf8");
+ assert.ok(candidateGuard.includes("EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts)"));
+ assert.ok(candidateGuard.includes("PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION"));
 
 });
