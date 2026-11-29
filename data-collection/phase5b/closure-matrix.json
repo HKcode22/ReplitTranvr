@@ -144,7 +144,8 @@
       "implementations": [
         "I008",
         "I153",
-        "I158"
+        "I158",
+        "I161"
       ],
       "next": "Execute only original bounded validation, preserve historical loss and every censored denominator. One cohort is not repeated unattended future-day reliability or permission for automatic Tuesday resume.",
       "closureStatus": "NOT_CLOSED",
@@ -438,7 +439,8 @@
         "I148",
         "I152",
         "I153",
-        "I158"
+        "I158",
+        "I161"
       ],
       "next": "Deployed conditional policy/producer now require actual original Day5 SOURCE, independent witness/reviews, restricted enrollment and Stage14/Packet B evidence. Latest bounded paid authorization does not waive missing T24 or original cutoffs.",
       "closureStatus": "NOT_CLOSED",
