@@ -81,6 +81,11 @@ on:
       - 'tests/phase5b_prospective_source_pilot_owner_v39.test.mjs'
       - 'scripts/v39_phase5b_day5_nonpaid_prepare_owner.mjs'
       - 'tests/phase5b_day5_nonpaid_prepare_owner_v39.test.mjs'
+      - 'scripts/v39_phase5b_day8_nonpaid_prepare_owner.mjs'
+      - 'tests/phase5b_day8_nonpaid_prepare_owner_v39.test.mjs'
+      - 'scripts/v39_phase6_day08_plan_preflight.mjs'
+      - 'tests/phase6_day08_plan_preflight.test.ts'
+      - 'data-collection/phase5/planning/phase6-source-day-08.json'
       - 'scripts/v39_phase5b_owner_scoped_exec_v39.mjs'
       - 'tests/phase5b_owner_scoped_exec_v39.test.mjs'
       - 'scripts/v39_phase5b_production_completion_986_owner.mjs'
@@ -178,10 +183,12 @@ jobs:
       - run: bash -n scripts/v39_phase5b_paused_bulk_repair_985_owner.sh && node --check scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs && node --test tests/phase5b_paused_bulk_repair_owner_v39.test.mjs tests/phase5b_pre_actor_diagnostic_owner_v39.test.mjs
       - run: node --test tests/phase5b_production_successor_owner_v39.test.mjs tests/phase5b_budget_reconcile_owner_v39.test.mjs tests/phase6_free_account_audit_v39.test.mjs
       - run: npm ci --include=dev --no-audit --no-fund
-      - name: Bounded Day5 preparation, pilot, V0116 owner and credential separation
+      - name: Bounded Day5 and Day8 preparation, pilot, V0116 owner and credential separation
         run: |
           set -Eeuo pipefail
           node --check scripts/v39_phase5b_day5_nonpaid_prepare_owner.mjs
+          node --check scripts/v39_phase5b_day8_nonpaid_prepare_owner.mjs
+          node --check scripts/v39_phase6_day08_plan_preflight.mjs
           node --check scripts/v39_phase5b_prospective_source_pilot_owner.mjs
           node --check scripts/v39_phase5b_v0116_owner_once_v39.mjs
           node --check scripts/v39_phase5b_owner_scoped_exec_v39.mjs
@@ -190,7 +197,7 @@ jobs:
           node --check scripts/v39_phase5b_paused_production_audit_owner.mjs
           node --test tests/phase5b_paused_production_audit_owner_v39.test.mjs
           node --check scripts/v39_phase5b_conditional_post_pilot_owner.mjs
-          node --test tests/phase5b_day5_nonpaid_prepare_owner_v39.test.mjs tests/phase5b_prospective_source_pilot_owner_v39.test.mjs tests/phase5b_v0116_owner_once_v39.test.mjs tests/phase5b_owner_scoped_exec_v39.test.mjs tests/phase5b_production_completion_986_owner_v39.test.mjs tests/phase5b_production_completion_bootstrap_v39.test.mjs tests/phase5b_conditional_post_commission_owner_v39.test.mjs tests/phase5b_conditional_post_pilot_owner_v39.test.mjs
+          node --test tests/phase5b_day5_nonpaid_prepare_owner_v39.test.mjs tests/phase5b_day8_nonpaid_prepare_owner_v39.test.mjs tests/phase5b_prospective_source_pilot_owner_v39.test.mjs tests/phase5b_v0116_owner_once_v39.test.mjs tests/phase5b_owner_scoped_exec_v39.test.mjs tests/phase5b_production_completion_986_owner_v39.test.mjs tests/phase5b_production_completion_bootstrap_v39.test.mjs tests/phase5b_conditional_post_commission_owner_v39.test.mjs tests/phase5b_conditional_post_pilot_owner_v39.test.mjs
       - run: npm run check
       - name: Full offline suite on exact clean recovery commit
         run: npm test
