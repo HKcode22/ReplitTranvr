@@ -105,6 +105,7 @@ jobs:
             tests/phase3_gate4_reviewed_source_build_v39.test.ts \
             tests/phase2g_p25_replit_callback_published_deploy_contract_v39.test.ts \
             tests/phase2g_owned_callback_isolation_v39.test.ts \
+            tests/v39_build_source_identity_v39.test.ts \
             tests/phase3_gate05_v0075_published_release_v39.test.ts
       - name: Explicit worker-only callback admission or exact reviewed source
         id: callback-admission
