@@ -1,0 +1,130 @@
+# Original Day8 exact-process owner handoff — I171/T168
+
+## Purpose and current boundary
+
+The owner asked to continue after the I170 read-only audit was complete. The
+remaining lifecycle work is a coordinated transition from the original idle
+9184d39 Day8 process to the reviewed successor. I170 remains observational;
+its dated receipt is not permission to signal a later process or delete a lock.
+
+The original runner exclusively creates day8-validation.lock and removes it
+on normal cleanup. It has no parent signal handler. An external SIGTERM can
+therefore leave the lock behind. A process listing, remembered PID or simple
+kill/delete/relaunch command cannot establish a safe transition.
+
+I171/T168 implements a separate bounded handoff around the existing runner.
+It does not introduce another study, queue, credential, policy, migration,
+commissioning operation, paid allowance or original date. The fixed original
+Day8 receipt scope remains 0f6d691ade52793c88b37b5217795c5bc7516da8.
+Actual original owner access is unavailable in this session, so no process
+signal, lock transition or successor launch in Replit is claimed.
+
+## Exact predecessor engineering evidence
+
+Candidate344af45b653688e5821e3d5b36a4650cd869c98a completed34/34 expected
+first-attempt workflows:41 successful jobs and22 deliberately skipped
+protected/manual jobs, with no failures, pending or missing paths. Tested
+merge541e0bc213c38b242050a6dead44c87cd65738f2 and candidate share tree
+2c4559d35a5332515e9d28cc3f8d2591a74a7264. Main remainedb7ca27f8.
+
+The [frozen exact receipt](../reports/2026-11-29_344af45b_exact_ci.json)
+preserves all34 paths and63 job identities. Actual hosted T167 passed38/38;
+combined owner639/639, source offline4,794/274 skipped, independent safety
+4,812/256 skipped, restricted V0091 PG16 12/12, conditional T24 PG16 8/8,
+V0088 queue12/5 skipped, and owner SQL PG16 5/5. Overlapping selections
+are not added. This is historical engineering evidence for344af45b, not
+verification of the later handoff changes or actual scientific data.
+
+## Reviewed handoff protocol
+
+Complete immutable successor staging, dependency/credential-presence checks,
+Linux pidfd capability checks and a fresh I170 audit before any signal.
+Never inspect or copy the original process environment. Use the existing
+owner Shell credentials and the original workspace dependencies without
+printing their values. The approved pause and exact release remain mandatory.
+
+A private durable handoff intent precedes the transition. Bind a Linux process
+descriptor to the exact original process and start identity. Briefly stop only
+that process, then verify its unchanged identity, empty admission journals,
+original custody, absence of children and original preparation margin while
+stopped. Abort resumes that same original process. The guardian also resumes
+it if the coordinating parent disappears before termination, after30 seconds
+of stopped-state inactivity, or on controlled SIGTERM/SIGHUP/SIGINT shutdown.
+An uncatchable guardian kill or host loss still requires actual reconciliation;
+no promise of automatic recovery from those conditions is made.
+
+Only after the stopped-state checks pass may that same descriptor terminate
+the original process. Independently establish exit, archive the authenticated
+old lock and durably preserve its identity before retiring its active name.
+Persist a launch-attempt marker before the one successor spawn. An ambiguous
+interruption does not authorize a second launch or automatic rollback.
+
+The existing successor bootstrap still independently checks its reviewed bytes,
+deployed pins, active policy, original actor history, budget, account and
+inventory. Its normal startup includes existing read-only DB/account activity;
+the handoff must not describe those downstream operations as absent.
+
+Successful adoption requires the new process/start identity, exact candidate
+and runner bytes, its new exclusive lock, no active startup child and a newly
+written original T24 waiting receipt with no prepared/admitted work. A spawn
+ACK or old waiting receipt is insufficient. Original actor intent and journals
+remain authentic; top-level diagnostic receipts can refresh through the
+runner's existing append-only audit history.
+
+## Validation status
+
+The final dedicated T168 suite passed **19/19**, zero skipped or cancelled,
+in31.626 seconds. It exercises real Linux process descriptors and signals:
+positive one-successor transition; original receipt bytes and lock inode
+archival; interruption before stop, while stopped, after exact exit, after
+archive, after retirement and after launch intent; ambiguous startup refusal;
+actual stdin disconnect,30-second inactivity and guardian SIGTERM recovery;
+actor/run/intent/start-token drift; stale readiness and consumed original
+margin. The positive successor actually writes and independently reads its
+fresh receipt using the production-style atomic replacement.
+
+Independent review inspected the transition and ran the initial12 cases,
+seven added cases and corrected positive case. Those evolving subsets are
+not summed as additional final tests. Root register/progress tests passed10/10.
+Targeted ESLint, syntax/AST and whitespace checks passed. The same existing
+source-diagnostics workflow now runs the dedicated real-process suite.
+
+Review caught and corrected missing guardian shutdown cleanup, insufficient
+startup proof, inherited environment exposure and a fixture that overwrote an
+archived receipt in place. These were pre-execution implementation findings,
+not actual production failures or new F identifiers. Exact final hosted CI
+remains required for the successor; it will be recorded on PR987 without
+substituting predecessor green. Actual owner adoption remains unobserved.
+
+## Scientific, operational and calendar scope
+
+All six P0 families, sixteen additional P1 scientific risks and ten components
+remain incomplete. Inventory is59F/171I/168T/10C,22 narrowly closed and37
+not closed. F029 still needs a qualified original scheduled/actual same-leg
+source and the protected physical inspection/issuance adapter; the deployed
+native issuer remains censored-only. A conditional Day8 result cannot supply
+physical gate-out or repeated reliability by itself.
+
+The latest actual study census remains10:35:15.717Z November29:180 timely
+originals, all expired;10,998 historical member observations, zero linked or
+cutoff-safe PRE and zero global derived objects. No new provider request,
+production DB mutation, paid reservation or broad activation was initiated.
+
+The prior [owner/retention checkpoint](2026-11-29_OWNER_ADOPTION_AND_RETENTION_RECURRENCE.md)
+preserves F015's19:49 deadline breach despite independent cleanup. Later
+retention46305855588 passed both jobs at20:20Z with zero due counts. Latest
+independent draw46305778083 at20:19:55.960Z found nextDay8, seven selected
+days and no missed indices; this does not prove scheduled cadence recovery.
+
+The pre-window handoff requires completion before the existing I170 margin,
+Tuesday December1 07:50 Pacific. Preparation opens08:00; first T24 is19:45,
+full T24 readback22:05. First T6 isWednesday13:45, T90 Wednesday18:15,
+earliest conditional POST Wednesday21:45 and final POST proof deadline
+Thursday December3 00:20. These are original clocks, not a new schedule.
+Broad Phase6 stays paused beyond Tuesday unless actual evidence supports
+separate resumption. The existing cap remains32 units, with fresh budget,
+STOP, identity, rights, witness and admission checks at each paid opportunity.
+
+Hourly observation and the Tuesday review remain separate observers. They do
+not supply owner credentials, guarantee future workspace liveness or replace
+the exact private POST readback within its original custody window.

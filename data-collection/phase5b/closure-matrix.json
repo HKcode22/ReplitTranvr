@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-29T20:16:14Z",
-  "exactCandidate": "PR #987 owner adoption audit successor. Exact predecessor b2369482 passed all34 first-attempt workflows with matching tested merge tree. Read-only adoption audit is not handoff authorization or actual owner adoption. Production main/relay unchanged; F015 deadline-due recurrence cleared and preserved as incident.",
+  "asOfUtc": "2026-11-29T20:34:00Z",
+  "exactCandidate": "PR #987 I171/T168 original Day8 exact-process handoff candidate. Predecessor344af45b passed all34 first-attempt workflows with matching tested merge tree. New handoff bytes require their own tests and hosted CI; no live owner adoption or scientific closure is inferred.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -110,7 +110,8 @@
         "I062",
         "I100",
         "I160",
-        "I170"
+        "I170",
+        "I171"
       ],
       "next": "Verify known acknowledged nonpaid fresh commissioning, Day5 preparation and exact actor-only PRE diagnostics through same-ID read-only observation, original private custody and original cutoff; no paid SOURCE pending continuation, duplicate dispatch or broad unattended reliability claim.",
       "closureStatus": "NOT_CLOSED",
@@ -153,7 +154,8 @@
         "I167",
         "I168",
         "I169",
-        "I170"
+        "I170",
+        "I171"
       ],
       "next": "Require actual repeated prospective acquisition/preservation and full original opportunity, failed/censored/missing and usable denominators. I168 consolidated Day8 runner is pinned to 9184d39e; I169 candidate guards new later admissions after complete T24 readback and requires separate safe adoption.",
       "closureStatus": "NOT_CLOSED",
@@ -384,7 +386,8 @@
         "I166",
         "I168",
         "I169",
-        "I170"
+        "I170",
+        "I171"
       ],
       "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback.",
       "closureStatus": "NOT_CLOSED",

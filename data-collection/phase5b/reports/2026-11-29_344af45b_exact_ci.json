@@ -1,0 +1,1038 @@
+{
+  "schema": "travnr.phase5b.final-exact-ci-receipt.v1",
+  "capturedAtUtc": "2026-11-29T20:28:57.000Z",
+  "repository": "HKcode22/ReplitTranvr",
+  "pullRequest": 987,
+  "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+  "baseSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+  "testedMergeSha": "541e0bc213c38b242050a6dead44c87cd65738f2",
+  "mergeParents": [
+    "b7ca27f81d85525a0f473b25859748b5b68ab854",
+    "344af45b653688e5821e3d5b36a4650cd869c98a"
+  ],
+  "headTreeSha": "2c4559d35a5332515e9d28cc3f8d2591a74a7264",
+  "testedTreeSha": "2c4559d35a5332515e9d28cc3f8d2591a74a7264",
+  "treesEqual": true,
+  "summary": {
+    "workflows": 34,
+    "distinctPaths": 34,
+    "successfulWorkflows": 34,
+    "allFirstAttempt": true,
+    "missingExpectedPaths": [],
+    "unexpectedPaths": [],
+    "jobCount": 63,
+    "jobConclusions": {
+      "success": 41,
+      "skipped": 22
+    }
+  },
+  "suites": {
+    "T167": {
+      "run": 46306299095,
+      "job": 141482294703,
+      "passed": 38,
+      "failed": 0,
+      "skipped": 0,
+      "exactPassMarkers": [
+        "2026-11-29T20:26:16.2055977Z ok 303 - T167 exact predecessor census and exact successor CI remain read-only, never adoption permission",
+        "2026-11-29T20:26:16.2058051Z ok 304 - T167 holds on wrong lock PID",
+        "2026-11-29T20:26:16.2060011Z ok 305 - T167 holds on different reviewed helper",
+        "2026-11-29T20:26:16.2062387Z ok 306 - T167 holds on modified helper bytes",
+        "2026-11-29T20:26:16.2064326Z ok 307 - T167 holds on reused actor process",
+        "2026-11-29T20:26:16.2066368Z ok 308 - T167 holds on active child",
+        "2026-11-29T20:26:16.2068231Z ok 309 - T167 holds on stopped process",
+        "2026-11-29T20:26:16.2070193Z ok 310 - T167 holds on uninterruptible process",
+        "2026-11-29T20:26:16.2072169Z ok 311 - T167 holds on dead process",
+        "2026-11-29T20:26:16.2074075Z ok 312 - T167 holds on existing admission journal",
+        "2026-11-29T20:26:16.2075943Z ok 313 - T167 holds on prior SOURCE intent",
+        "2026-11-29T20:26:16.2077886Z ok 314 - T167 holds on different original clock",
+        "2026-11-29T20:26:16.2079778Z ok 315 - T167 holds on already prepared",
+        "2026-11-29T20:26:16.2082080Z ok 316 - T167 holds on dispatch already eligible",
+        "2026-11-29T20:26:16.2084088Z ok 317 - T167 holds on actor intended paid operation",
+        "2026-11-29T20:26:16.2086029Z ok 318 - T167 holds on actor observed provider call",
+        "2026-11-29T20:26:16.2087993Z ok 319 - T167 original prep margin is mandatory",
+        "2026-11-29T20:26:16.2090018Z ok 320 - T167 holds on Day5 actor falsely labeled Day8",
+        "2026-11-29T20:26:16.2092421Z ok 321 - T167 holds on actor predates intent",
+        "2026-11-29T20:26:16.2094347Z ok 322 - T167 holds on current main changed",
+        "2026-11-29T20:26:16.2096182Z ok 323 - T167 holds on candidate changed",
+        "2026-11-29T20:26:16.2098059Z ok 324 - T167 holds on CI missing workflow",
+        "2026-11-29T20:26:16.2099898Z ok 325 - T167 holds on CI rerun",
+        "2026-11-29T20:26:16.2101957Z ok 326 - T167 holds on different tested tree",
+        "2026-11-29T20:26:16.2103938Z ok 327 - T167 holds on paid parent enabled",
+        "2026-11-29T20:26:16.2105857Z ok 328 - T167 holds on protected override enabled",
+        "2026-11-29T20:26:16.2107764Z ok 329 - T167 holds on incomplete variable page",
+        "2026-11-29T20:26:16.2109714Z ok 330 - T167 detects PID reuse across remote reads",
+        "2026-11-29T20:26:16.2111951Z ok 331 - T167 detects receipt drift across remote reads",
+        "2026-11-29T20:26:16.2114330Z ok 332 - T167 actual filesystem snapshot reads preserve lock and original journals byte-for-byte",
+        "2026-11-29T20:26:16.2117183Z ok 333 - T167 actual Linux CLI refuses unrecognized sleeping process without signaling, modifying custody or exposing stderr",
+        "2026-11-29T20:26:16.2120007Z ok 334 - T167 reads complete production thirty-row variable census with 31 variables per scope",
+        "2026-11-29T20:26:16.2122970Z ok 335 - T167 reads complete production thirty-row variable census with 71 variables per scope",
+        "2026-11-29T20:26:16.2125575Z ok 336 - T167 reads complete production thirty-row variable census with 1000 variables per scope",
+        "2026-11-29T20:26:16.2127852Z ok 337 - T167 refuses paginated census when total changes on second page",
+        "2026-11-29T20:26:16.2130457Z ok 338 - T167 refuses paginated census when paid shadow appears in protected third page",
+        "2026-11-29T20:26:16.2133005Z ok 339 - T167 refuses paginated census when final variable page is incomplete",
+        "2026-11-29T20:26:16.2135250Z ok 340 - T167 refuses paginated census when duplicate appears in final page"
+      ]
+    },
+    "combinedOwnerNode": {
+      "run": 46306299095,
+      "job": 141482294703,
+      "passed": 639,
+      "failed": 0,
+      "skipped": 0
+    },
+    "sourceOffline": {
+      "run": 46306299095,
+      "job": 141482294703,
+      "passed": 4794,
+      "skipped": 274
+    },
+    "safetyOffline": {
+      "run": 46306299040,
+      "job": 141482295386,
+      "passed": 4812,
+      "skipped": 256,
+      "note": "Two overlapping invocations observed; counts are not added.",
+      "evidence": [
+        "2026-11-29T20:24:54.5101650Z HEAD is now at 541e0bc Merge 344af45b653688e5821e3d5b36a4650cd869c98a into b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "2026-11-29T20:26:40.7921337Z       Tests  4812 passed | 256 skipped (5068)",
+        "2026-11-29T20:27:44.1080288Z       Tests  4812 passed | 256 skipped (5068)",
+        "2026-11-29T20:28:31.7853005Z       Tests  1 passed (1)"
+      ]
+    },
+    "sourceTargets": {
+      "run": 46306299095,
+      "job": 141482294703,
+      "retimingPassed": 14,
+      "scheduleProducerSettlementPassed": 106,
+      "nativeIdentitySourcePassed": 207
+    },
+    "restrictedV0091": {
+      "run": 46306299181,
+      "job": 141482295470,
+      "passed": 12,
+      "skipped": 0
+    },
+    "conditionalT24": {
+      "run": 46306299046,
+      "job": 141482295388,
+      "passed": 8,
+      "skipped": 0
+    },
+    "V0088Stage14Queue": {
+      "run": 46306299072,
+      "job": 141482294222,
+      "passed": 12,
+      "skipped": 5
+    },
+    "ownerSqlPG": {
+      "run": 46306299095,
+      "job": 141482294904,
+      "passed": 5,
+      "skipped": 0
+    }
+  },
+  "workflows": [
+    {
+      "id": 46306299077,
+      "name": "Phase5 public GitHub forbids private frozen AeroDataBox flight packets",
+      "path": ".github/workflows/phase5-public-frozen-private-flight-packet-leak-guard.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299077",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:18Z",
+      "jobs": [
+        {
+          "id": 141482295040,
+          "name": "public-repo-private-data-hold",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299161,
+      "name": "Phase6 exact workflow admission diagnostics (offline)",
+      "path": ".github/workflows/phase6-admission-diagnostics-offline.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299161",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:21Z",
+      "jobs": [
+        {
+          "id": 141482294953,
+          "name": "exact-shell",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299055,
+      "name": "Phase6 restartable private PRE enrollment (STOP default, no provider)",
+      "path": ".github/workflows/phase6-private-later-enrollment.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299055",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:36Z",
+      "jobs": [
+        {
+          "id": 141482294722,
+          "name": "offline",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482295830,
+          "name": "enroll-current-signed-day",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482296394,
+          "name": "enroll-current-signed-t24-day",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    },
+    {
+      "id": 46306299034,
+      "name": "Phase6 private SOURCE exact existing P5 child admission (OFFLINE NO GO)",
+      "path": ".github/workflows/phase6-source-existing-p5-child-admission-offline-no-provider.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299034",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:36Z",
+      "jobs": [
+        {
+          "id": 141482293078,
+          "name": "original-source-gate-offline-only",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299163,
+      "name": "Phase5B prospective conditional POST commissioning and exact publication",
+      "path": ".github/workflows/phase5b-conditional-post-commission.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299163",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:37Z",
+      "jobs": [
+        {
+          "id": 141482295298,
+          "name": "conditional-post-offline-contract",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482297307,
+          "name": "verify-conditional-post-commission",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482297310,
+          "name": "publish-one-conditional-post",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    },
+    {
+      "id": 46306299093,
+      "name": "Phase5 Stage8 V0079 Prepared Day Proposal (NO provider, NO DB)",
+      "path": ".github/workflows/phase5-stage8-v0079-daily-prepare-proposals-offline.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299093",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:33Z",
+      "jobs": [
+        {
+          "id": 141482295580,
+          "name": "stage8-offline",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299040,
+      "name": "V3.9 Offline Safety",
+      "path": ".github/workflows/v39-phase0-offline.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299040",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:28:34Z",
+      "jobs": [
+        {
+          "id": 141482295386,
+          "name": "offline-safety",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299183,
+      "name": "Phase5B exact executable successor compatibility",
+      "path": ".github/workflows/phase5b-runtime-successor-compatibility.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299183",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:38Z",
+      "jobs": [
+        {
+          "id": 141482295591,
+          "name": "phase5b-runtime-compatibility",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299165,
+      "name": "YSSY P25 Public Receiver Identity (Read-Only, No Provider)",
+      "path": ".github/workflows/phase2g-yssy-p25-published-identity-readonly.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299165",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:44Z",
+      "jobs": [
+        {
+          "id": 141482295650,
+          "name": "hosted-public-get",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299250,
+      "name": "Phase5 C+D one queued T24 PRE + independent V0081 witness (STOP default)",
+      "path": ".github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299250",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:50Z",
+      "jobs": [
+        {
+          "id": 141482295559,
+          "name": "offline-queued-t24-packet-witness-and-stop",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482296943,
+          "name": "current-private-native-t24",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482297009,
+          "name": "one-approved-queued-native-t24",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    },
+    {
+      "id": 46306299121,
+      "name": "Phase5B Phase7 actual role executable admission",
+      "path": ".github/workflows/phase5b-phase7-role-successor.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299121",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:50Z",
+      "jobs": [
+        {
+          "id": 141482295328,
+          "name": "role-admission",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299017,
+      "name": "YSSY P25 Focused Release \u2014 No Provider",
+      "path": ".github/workflows/phase2g-yssy-p25-release-no-provider-ci.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299017",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:49Z",
+      "jobs": [
+        {
+          "id": 141482292618,
+          "name": "focused-guard",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299108,
+      "name": "Phase5 V0089 NOLOGIN guard owner plus original Stage14 (DISPOSABLE PG16)",
+      "path": ".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299108",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:53Z",
+      "jobs": [
+        {
+          "id": 141482293827,
+          "name": "real-v0087-queue-existing-stage14",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299127,
+      "name": "Phase5 V0080 Real GitHub Run Prearm PG16 (NO Paid)",
+      "path": ".github/workflows/phase5-v0080-github-runtime-prearm-real-pg16.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299127",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:54Z",
+      "jobs": [
+        {
+          "id": 141482294237,
+          "name": "real-pg16-no-provider",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482295783,
+          "name": "prearmed-slot-${{ matrix.wave }}-${{ matrix.slot }}",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    },
+    {
+      "id": 46306299073,
+      "name": "Phase5 proposed Amendment E endpoint evidence review (NO provider)",
+      "path": ".github/workflows/phase5-amendment-e-endpoint-evidence-review-offline.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299073",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:58Z",
+      "jobs": [
+        {
+          "id": 141482295203,
+          "name": "metadata-only-scientific-guard",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299072,
+      "name": "Phase5 V0088 REAL V0087 queue source-bound Stage14 SQL (DISPOSABLE ONLY)",
+      "path": ".github/workflows/phase5-v0088-real-queue-stage14-disposable-pg16.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299072",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:52Z",
+      "jobs": [
+        {
+          "id": 141482294222,
+          "name": "real-v0087-queue-existing-stage14",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299096,
+      "name": "Phase7 exact inert storage commissioning (disposable PG16 NO GO)",
+      "path": ".github/workflows/phase7-inert-storage-disposable-pg16.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299096",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:24:55Z",
+      "jobs": [
+        {
+          "id": 141482293766,
+          "name": "exact-inert-storage",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299114,
+      "name": "Phase5 V0083 Five OTHER REST Category Reservations PG16 (No Provider)",
+      "path": ".github/workflows/phase5-v0083-five-rest-category-atomic-pg16-no-provider.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299114",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:02Z",
+      "jobs": [
+        {
+          "id": 141482295045,
+          "name": "authentic-v0083-other-rest-pg16",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299181,
+      "name": "Phase5 V0091 genuine-source-to-V0087 scoped enrollment PG16 (NO PROVIDER)",
+      "path": ".github/workflows/phase5-v0091-source-bound-registration-disposable-pg16.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299181",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:02Z",
+      "jobs": [
+        {
+          "id": 141482295470,
+          "name": "actual-source-bound-v0091-registration",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299119,
+      "name": "YSSY P25 Real PG Receiver Faults (No Paid Provider)",
+      "path": ".github/workflows/phase2g-yssy-p25-release-postgres-ci.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299119",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:11Z",
+      "jobs": [
+        {
+          "id": 141482294685,
+          "name": "actual-postgres",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299123,
+      "name": "P5 SOURCE NATIVE FLIGHT CANDIDATES READONLY",
+      "path": ".github/workflows/phase5-actual-source-native-flight-candidates-readonly-manual.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299123",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:10Z",
+      "jobs": [
+        {
+          "id": 141482296182,
+          "name": "offline-candidate-review-only",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482297723,
+          "name": "one-approved-nonpaid-real-source-candidate-review",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    },
+    {
+      "id": 46306299048,
+      "name": "Phase6 bounded SOURCE daily preparation and publication (NONPAID, STOP DEFAULT)",
+      "path": ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299048",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:18Z",
+      "jobs": [
+        {
+          "id": 141482295607,
+          "name": "offline-exact-admission-and-day-selection",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482297052,
+          "name": "protected-main-one-day-nonpaid",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    },
+    {
+      "id": 46306299085,
+      "name": "Phase5 GitHub FIDS Source Release Guard (OFFLINE ONLY)",
+      "path": ".github/workflows/phase5-github-fids-source-release-guard-offline.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299085",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:14Z",
+      "jobs": [
+        {
+          "id": 141482295379,
+          "name": "no-paid-source-release-tests",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299036,
+      "name": "Phase5 V0082 Atomic Segmented Day PostgreSQL16 (No Provider)",
+      "path": ".github/workflows/phase5-v0082-atomic-segmented-day-pg16-no-provider.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299036",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:15Z",
+      "jobs": [
+        {
+          "id": 141482292593,
+          "name": "authentic-atomic-insert-only-pg16 (COST_UPPER_BOUND)",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482292936,
+          "name": "authentic-atomic-insert-only-pg16 (EXACT_SOURCE_GRID)",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299171,
+      "name": "Phase5 upcoming approved source queue (READ ONLY, NO PROVIDER)",
+      "path": ".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299171",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:24Z",
+      "jobs": [
+        {
+          "id": 141482295977,
+          "name": "offline-admission-regression",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482297413,
+          "name": "signed-main-source-queue-readonly",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482297431,
+          "name": "separately-authorized-native-t24-gh-child",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482297592,
+          "name": "separately-authorized-stored-source-children",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482297679,
+          "name": "private-day-source-parent-authentic-ro-review",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482297715,
+          "name": "separately-authorized-future-v0083-post-gh-child",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482297776,
+          "name": "separately-authorized-native-later-pre-gh-child",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482297873,
+          "name": "separately-authorized-signed-source-children",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482328186,
+          "name": "native-t24-source-original-readonly-handoff",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482346122,
+          "name": "separately-authorized-native-later-pre-signed-day-batch",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482348523,
+          "name": "separately-authorized-current-private-post-children",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482349075,
+          "name": "separately-authorized-native-post-producer",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    },
+    {
+      "id": 46306299046,
+      "name": "Phase5B conditional T24 existing witness path real PG16 (NO paid)",
+      "path": ".github/workflows/phase5b-conditional-t24-witness-pg16.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299046",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:26Z",
+      "jobs": [
+        {
+          "id": 141482295388,
+          "name": "actual-independent-t24-pre-commit-witness",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299115,
+      "name": "Gate4 Exact-ID Handoff \u2014 No Provider, Disposable PG16",
+      "path": ".github/workflows/phase3-gate4-owned-handoff-ci.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299115",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:23Z",
+      "jobs": [
+        {
+          "id": 141482295106,
+          "name": "Exact positive ID / signed custody / PostgreSQL16 restricted writer",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299167,
+      "name": "Phase5 Stage9 exact prepared-day DB writer offline (NO production)",
+      "path": ".github/workflows/phase5-stage9-v0079-db-prepare-offline.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299167",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:31Z",
+      "jobs": [
+        {
+          "id": 141482295680,
+          "name": "authentic-b0062-v0079-full-writer",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482296020,
+          "name": "pg16-insert-only-privileges",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482296034,
+          "name": "authentic-v0079-multirefresh-60-writer",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482296060,
+          "name": "offline-stage9",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299197,
+      "name": "Phase5 Replit V5 Reviewed Callback-Only Build (NO Provider)",
+      "path": ".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299197",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:22Z",
+      "jobs": [
+        {
+          "id": 141482295458,
+          "name": "verify-offline-reviewed-receiver-build",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299146,
+      "name": "Phase7 durable derived bundle (disposable PG16 NO GO)",
+      "path": ".github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299146",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:54Z",
+      "jobs": [
+        {
+          "id": 141482295587,
+          "name": "disposable-only",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482295949,
+          "name": "conditional-v0116-owner-real-pg16",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299281,
+      "name": "Phase5 SOURCE Login + GitHub Manual Paid Owner \u2014 Disposable PG16 only",
+      "path": ".github/workflows/phase5-source-login-and-manual-owner-disposable-pg16.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299281",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:58Z",
+      "jobs": [
+        {
+          "id": 141482295554,
+          "name": "source-isolation-and-atomic-secret-mock",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299132,
+      "name": "Phase5 Amendment C Segmented Day Stage6-8 (OFFLINE ONLY)",
+      "path": ".github/workflows/phase5-amendment-c-segmented-day-stage6-stage8-offline.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299132",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:25:55Z",
+      "jobs": [
+        {
+          "id": 141482295550,
+          "name": "exact-segmented-day-grid-no-provider",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 46306299102,
+      "name": "P5 POST ",
+      "path": ".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299102",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:26:19Z",
+      "jobs": [
+        {
+          "id": 141482295854,
+          "name": "actual-post-partition-disposable-pg16",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482296133,
+          "name": "offline-pr-no-provider",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482297086,
+          "name": "exact-main-post-actors-only",
+          "status": "completed",
+          "conclusion": "skipped"
+        },
+        {
+          "id": 141482297757,
+          "name": "exact-signed-one-v0083-future-post",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    },
+    {
+      "id": 46306299095,
+      "name": "Phase5B source diagnostics offline tests",
+      "path": ".github/workflows/phase5b-source-diagnostics-offline.yml",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46306299095",
+      "headSha": "344af45b653688e5821e3d5b36a4650cd869c98a",
+      "event": "pull_request",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:24:09Z",
+      "updatedAt": "2026-11-29T20:27:51Z",
+      "jobs": [
+        {
+          "id": 141482294703,
+          "name": "fixed-metadata-only",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 141482294904,
+          "name": "conditional-query-owner-real-pg16",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "limits": [
+    "Offline and disposable PostgreSQL evidence only; no positive production scientific observation.",
+    "No helper adoption, main merge, paid GO or closure is implied.",
+    "F015 19:49Z private deadline incident remains historical despite later clear retention."
+  ],
+  "auditEffects": {
+    "providerRequests": 0,
+    "productionDatabaseOperations": 0,
+    "dispatches": 0,
+    "cancellations": 0,
+    "remoteWrites": 0
+  },
+  "historicalScope": "Exact344af45b predecessor proof; not a substitute for later I171/T168 candidate CI."
+}
