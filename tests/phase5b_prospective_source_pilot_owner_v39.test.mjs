@@ -7,7 +7,7 @@ import {dirname,join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {
- PILOT_REPO,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_PLAN_PATH,PILOT_PLAN_SHA256,PILOT_PRESERVATION_SQL,
+ PILOT_REPO,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_PLAN_PATH,PILOT_PLAN_SHA256,PILOT_DAY8_PLAN_PATH,PILOT_DAY8_PLAN_SHA256,PILOT_PRESERVATION_SQL,
  readProspectivePilotScope,projectProspectivePilotReadiness,makeProspectivePilotChildInputs,
  projectProspectivePilotPreservation,readProspectivePilotOwner,runProspectivePilotOwner,prospectivePilotGithubEnv,prospectivePilotProductionDatabaseUrl
 } from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
@@ -60,6 +60,24 @@ test("frozen Day5 timing and exact four-slot original request cap remain unchang
  const changed=JSON.parse(readFileSync(PILOT_PLAN_PATH));changed.templates[0].scheduledRequestUtc=AT;
  assert.throws(()=>readProspectivePilotScope("T-24h",raw(changed)),/EXACT_PLANNING_BYTES/);
  assert.throws(()=>readProspectivePilotScope("T24"),/FROZEN_DAY5_PLAN/);
+});
+test("Day8 SOURCE pilot scope follows exact paired plan bytes and original windows",()=>{
+ assert.equal(H(readFileSync(PILOT_DAY8_PLAN_PATH)),PILOT_DAY8_PLAN_SHA256);
+ const scope=readProspectivePilotScope("T-24h",undefined,8);
+ assert.equal(scope.runDayIndex,8);assert.equal(scope.preparedTemplateCount,192);
+ assert.equal(scope.serviceStartUtc,"2026-12-03T04:00:00.000Z");
+ assert.equal(scope.plannedDispatchUtc,"2026-12-02T03:45:00.000Z");
+ assert.equal(scope.preparationOpensUtc,"2026-12-01T16:00:00.000Z");
+ assert.equal(scope.prearmOpensUtc,"2026-12-02T02:15:00.000Z");
+ assert.equal(scope.prearmClosesUtc,"2026-12-02T03:30:00.000Z");
+ const rows=scope.queryKeys.map((key,i)=>({query_digest:H(key),query_key:key,manifest_sha256:PILOT_MANIFEST,run_day_index:8,
+  slot_id:key.split(".")[2],horizon:"T-24h",state:"PREPARED",github_run_id:"00000",planned_dispatch_utc:scope.plannedDispatchUtc,
+  hard_latest_dispatch_utc:"2026-12-02T03:57:00.000Z",prediction_cutoff_utc:"2026-12-02T04:00:00.000Z",api_units_per_attempt:2,max_physical_attempts:1,
+  existing_attempt_sha256:null,existing_prearm_sha256:null,existing_original_population_query_id:null}));
+ const readiness=projectProspectivePilotReadiness(scope,rows,scope.prearmOpensUtc,4,192);
+ assert.equal(readiness.status,"READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED");
+ assert.equal(readiness.eligibleForDispatch,true);
+ assert.equal(readProspectivePilotScope("T-24h").runDayIndex,5,"Day5 remains the default scope");
 });
 test("preparation and prearm waits never retime or invent an already prepared day",()=>{
  assert.equal(projectProspectivePilotReadiness(SCOPE,[],AT,0,0).status,"WAIT_ORIGINAL_EARLY_DRAW");

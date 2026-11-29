@@ -145,9 +145,10 @@
         "I008",
         "I153",
         "I158",
-        "I161"
+        "I161",
+        "I162"
       ],
-      "next": "Execute only original bounded validation, preserve historical loss and every censored denominator. One cohort is not repeated unattended future-day reliability or permission for automatic Tuesday resume.",
+      "next": "Complete Day8 original-plan paid runner and evidence gates after exact CI/deployment; preserve historical loss and every censored denominator. One cohort is not repeated unattended future-day reliability or permission for automatic resume.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -440,9 +441,10 @@
         "I152",
         "I153",
         "I158",
-        "I161"
+        "I161",
+        "I162"
       ],
-      "next": "Deployed conditional policy/producer now require actual original Day5 SOURCE, independent witness/reviews, restricted enrollment and Stage14/Packet B evidence. Latest bounded paid authorization does not waive missing T24 or original cutoffs.",
+      "next": "Complete actual prospective SOURCE, independent witness/reviews, restricted enrollment and Stage14/Packet B evidence. I162 adds exact Day8 plan-scoped owner routing but does not prove protected ledger readiness or grant paid GO; original T24/cutoffs remain mandatory.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
