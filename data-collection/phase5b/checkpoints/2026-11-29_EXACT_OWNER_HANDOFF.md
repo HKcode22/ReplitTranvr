@@ -187,3 +187,47 @@ rights/provenance contract, creating an adapter would invent evidence
 semantics. The physical adapter remains an explicit engineering blocker under
 F029, with no target or scientific-scope change. The successful successor CI
 only verifies existing offline contracts and does not change this blocker.
+
+### Nov29 exact owner-Shell read-only follow-up
+
+The user-visible Replit Shell was available in this continuation. The
+accessible workspace remained on clean `main` at
+`f8054d43a76db5ca0c9217a2851017196ba165b0`, ahead1/behind4 from its configured
+remote. Its expected Day8 custody root
+`$HOME/.phase5b-day8-production-evidence/0f6d691ade52793c88b37b5217795c5bc7516da8`
+was absent. Read-only `/proc` scans found zero matching original Day8 or
+staged completion-runner processes. The audit module was run as a file from
+the reviewed PR candidate, not imported from stdin; it returned the sanitized
+stage-specific result
+`HOLD_P5B_DAY8_ADOPTION_AUDIT_CUSTODY_ROOT_ENOENT_READ_ONLY`. This confirms
+only the state visible in this Shell. It cannot reconcile whether the earlier
+I171 attempt transitioned or exited elsewhere. No handoff was retried, no
+process was signaled, and no lock or journal was changed.
+
+PR987 remains open/draft at exact head
+`d7332342ff416e6f07d6adfb644d6038aa4838d6`, based on production main
+`b7ca27f81d85525a0f473b25859748b5b68ab854`; relay remains pinned at
+`4a061e1521c786d579dec1ccfa32ed0adec83a34`. Exact-head CI is 34/34 workflow
+runs: 41 successful checks and 22 intentionally skipped protected/manual
+checks, zero failed or unfinished. The code-bearing I171 repair is commit
+`49c4eb7dc5788aa8b48bd711b3758c014c0945e3`; the current d733 head adds only
+documentation. CI does not reconcile custody, establish production adoption,
+or close a scientific requirement.
+
+### Nov29 current F015/F041 schedule evidence
+
+Read-only GitHub history inspection found the latest scheduled controller
+heartbeat [46299099293](https://github.com/HKcode22/ReplitTranvr/actions/runs/46299099293)
+completed successfully at19:07:31Z. No newer scheduled controller event was
+visible through22:02Z. The scheduled read-only retention sentinel
+[46314313295](https://github.com/HKcode22/ReplitTranvr/actions/runs/46314313295)
+completed successfully at21:49:46Z. The scheduled rolling root
+[46306731273](https://github.com/HKcode22/ReplitTranvr/actions/runs/46306731273)
+was skipped at20:28:55Z under the existing pause. These observations do not
+identify why controller events were absent, prove actual worker latency, or
+establish a missed scientific draw. The workflow-dispatch full-retention child
+[46314329525](https://github.com/HKcode22/ReplitTranvr/actions/runs/46314329525)
+also completed at21:49Z; this later success does not erase the 19:49Z F015
+deadline breach or establish continuous cadence. No workflow was dispatched
+by this continuation. The 32-unit cap, original Dec1–3 windows and broad
+Phase6 pause remain unchanged.
