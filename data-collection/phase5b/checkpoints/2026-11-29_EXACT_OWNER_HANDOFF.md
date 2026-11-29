@@ -436,3 +436,29 @@ These updates add no F/I/C/T identifier and close no P0 or P1 acceptance.
 Production main `b7ca27f81d85525a0f473b258ca32ed0adec83a34`, relay main
 `4a061e1521c786d579dec1ccfa32ed0adec83a34`, the Dec1–3 calendar, 32-unit
 ceiling and broad Phase6 pause remain unchanged.
+
+
+## Nov29 23:43Z — schedule boundary and exact regression readback
+
+A fresh schedule-history read at23:43Z still shows heartbeat run
+[46299099293](https://github.com/HKcode22/ReplitTranvr/actions/runs/46299099293)
+at19:07:31Z as the latest native controller event. All nine expected07/37
+slots from19:37 through23:37Z are absent. The primary FIDS schedule likewise
+has no new23:37Z event; its most recent native scheduled run is the clean
+23:21Z run [46322863048](https://github.com/HKcode22/ReplitTranvr/actions/runs/46322863048),
+which read zero due packets/indexes/heads and preserved four claims. The missing
+23:37 schedule rows do not establish a new due-object breach, runner cause, or
+scientific loss. No manual or replacement dispatch was initiated.
+
+Hosted exact-head owner-audit regressions ran on Linux in PR987 run
+[46323831922](https://github.com/HKcode22/ReplitTranvr/actions/runs/46323831922):
+the disposable original-process suite passed21/21 with no skips; the actual
+lock/journal byte-preservation case and stdin-import direct-entry case passed.
+All34/34 expected workflows on PR987 head
+`9860994c6ebcd513c2f88b058cf0c6c3ecffd942` passed. F029's existing provider
+physical-time guards also passed locally: three focused Vitest files,62/62
+tests. Those tests preserve censoring and do not supply the missing source
+contract or certify physical evidence.
+
+The main and relay pins, broad Phase6 pause, original Dec1–3 calendar and
+32-unit ceiling remain unchanged. All six P0 and16 P1 acceptances remain open.
