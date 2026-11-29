@@ -715,7 +715,7 @@ test("T166 Day8 complete zero T24 stops before new T6/T90/POST admission and sav
 test("T166 Day8 early zero waits for complete T24 clocks and permits genuine all-tier witness",async()=>{
  const finalAt=Date.parse("2026-12-02T06:05:00.000Z");
  const f=fixture({day8:true,fullPositive:true,alter:(call,out,state)=>{
-  if(call.name==="PILOT_ACTUAL_READBACK_T24h"){
+  if(["PILOT_ACTUAL_READBACK_T24h","PILOT_FINAL_READBACK_T24h"].includes(call.name)){
    const e=out.json.readback;e.conditional_packet_b_rows=0;e.witnessed_conditional_packet_b_rows=0;
    e.witnessed_packet_b_rows=state.at<finalAt?0:1;e.status="ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN";
   }
