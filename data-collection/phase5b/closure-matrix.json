@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-29T08:45:56Z",
-  "exactCandidate": "PR #987 current candidate based on a8df023c; I163/T160 source-identity guard has passed focused local verification and awaits exact-head CI. Production main remains b7ca27f81d85525a0f473b25859748b5b68ab854; no merge or deployment.",
+  "asOfUtc": "2026-11-29T09:35:04.960Z",
+  "exactCandidate": "PR #987 successor based on ea85bb291ec120988786c4db0ca8aee606991c76. I163/T160 raw-byte source guard and I164/T161 exact Day8 POST helper await exact successor CI and hosted restricted PG16. Production main b7ca27f81d85525a0f473b25859748b5b68ab854 and relay4a061e15 remain unchanged; no science closure. I165/T162 adds explicit native-only physical-field denominator and legacy compatibility; hosted acceptance and coordinated worker deployment remain separate.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -146,9 +146,10 @@
         "I153",
         "I158",
         "I161",
-        "I162"
+        "I162",
+        "I164"
       ],
-      "next": "Preserve historical loss and censored denominators. The Nov29 07:18Z nonpaid preparation dispatch was skipped before steps while the schedule flag was false during the authorized pause; exact confirm input is unavailable. Continue Day8 original-plan readiness only after exact CI/deployment and a fresh evidence review; one cohort is not repeated reliability or permission for automatic resume.",
+      "next": "Require repeated successful prospective acquisition and preservation with actual failed/skipped/censored opportunities and usable distinct-observation denominators. Broad schedule skips during the pause are expected; exact-day manual preparation remains available. Day8 SOURCE/POST components need actual original draw, prepared ledger, authenticated owner execution and independent evidence; the consolidated runner remains Day5-only.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -194,7 +195,7 @@
         "I010",
         "I151"
       ],
-      "next": "Correct budget authorization pin from stage artifact31677d1a… to commissioned manifesta596feb9…; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
+      "next": "Correct budget authorization pin from stage artifact31677d1a\u2026 to commissioned manifesta596feb9\u2026; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -443,9 +444,10 @@
         "I158",
         "I161",
         "I162",
-        "I163"
+        "I163",
+        "I164"
       ],
-      "next": "Complete actual prospective SOURCE, independent witness/reviews, restricted enrollment and Stage14/Packet B evidence. I163/T160 guards declared build identity against a real ancestor and exact build inputs; exact CI, deployment and independent runtime-to-artifact comparison remain required. I162 Day8 routing still does not prove protected ledger readiness or grant paid GO; original T24/cutoffs remain mandatory.",
+      "next": "Require genuine prospective SOURCE, independent review/witness, restricted enrollment and atomic Stage14/Packet B. Callback is deliberately pinned separately from scientific main; public-app version disagreement alone is not a science-worker failure. I163 verifies raw build inputs, not a running artifact. I162/I164 Day8 components require exact CI and genuine original production evidence.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -472,9 +474,10 @@
         "I140",
         "I145",
         "I146",
-        "I152"
+        "I152",
+        "I165"
       ],
-      "next": "Require same-leg verified original scheduled-gate-out and actual-gate-out semantics, authentic distinct evidence and source/deadline clocks. Current conditional execution contract keeps physical certification false; no schedule target substitution or closure from its success.",
+      "next": "Require authentic original scheduled-gate-out semantics, independent actual-only later gate-out and same physical operating-leg proof, plus a protected producer that verifies this evidence through the existing signed settlement contract. Current native issuer is censored-only; conditional schedule revision forbids physical labels. I165 explicitly scopes same-original field diagnostics to native PRE and preserves unknown legacy denominators; it does not measure conditional-PRE coverage or certify physical truth.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -658,9 +661,11 @@
         "I154",
         "I156",
         "I158",
-        "I160"
+        "I160",
+        "I164",
+        "I165"
       ],
-      "next": "Require fresh protected commissioning, actual eligible original POST and independent durable settlement. Known pending nonpaid commissioning may be observed only under its same journal/run identity; no replay or physical-target claim.",
+      "next": "Reconcile already successful protected commission46200740736 and actor-only46200829980 against authentic original private journals; do not duplicate or reconstruct them. Current activation and freshness remain unverified. Require independent actual publication, distinct original paid POST, signing and independently verified durable settlement. Conditional schedule revision cannot certify physical gate-out.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -899,31 +904,28 @@
     "targetFirstAttemptWorkflowSuccesses": 35,
     "relayProductionMain": "4a061e1521c786d579dec1ccfa32ed0adec83a34",
     "conditionalPostProtectedReadinessVerified": true,
-    "conditionalPostProtectedReadinessRun": 46193071338,
-    "conditionalPostProtectedReadinessJob": 141128062406,
+    "conditionalPostProtectedReadinessRun": 46200740736,
+    "conditionalPostProtectedReadinessJob": 141152130375,
     "conditionalPostPublicActivationVerified": false,
     "actualPaidPilotPerformed": false,
     "ownerRepairCandidateBranch": "phase5b/20261128-pause-commission-reconcile",
     "ownerRepairCandidateDeployed": false,
     "currentMainRunsSnapshot": {
-      "recordedAtUtc": "2026-11-28T22:32:02Z",
-      "total": 39,
-      "success": 34,
-      "skipped": 5,
-      "failure": 0,
-      "allFirstAttempt": true,
-      "allCompleted": true,
-      "allExactProductionMain": true,
-      "latestCreatedAtUtc": "2026-11-28T22:28:33Z",
-      "latestUpdatedAtUtc": "2026-11-28T22:29:12Z",
-      "skippedWorkflowPath": ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",
-      "skippedRunIds": [
-        46196827162,
-        46195988461,
-        46195133491,
-        46194274968,
-        46193454578
-      ]
+      "recordedAtUtc": "2026-11-29T09:39:00Z",
+      "earliestQueryCreatedAtUtc": "2026-11-28T21:41:42Z",
+      "latestCreatedAtUtc": "2026-11-29T09:34:38Z",
+      "total": 510,
+      "success": 433,
+      "skipped": 76,
+      "failure": 1,
+      "pagesRead": 6,
+      "paginationAtomic": false,
+      "preparationRuns": 73,
+      "preparationRunsSkipped": 73,
+      "onlySourceChildRun": 46200829980,
+      "onlySourceChildActorOnly": true,
+      "paidSourceExecutionObserved": false,
+      "paidPostExecutionObserved": false
     },
     "recent100RunsSnapshot": {
       "recordedAtUtc": "2026-11-28T22:32:19Z",
@@ -947,8 +949,8 @@
     "ownerPauseAuditObservedAtUtc": "2026-11-28T22:18:26.125Z",
     "ownerPauseAuditMutations": 0,
     "activePaidChildrenAtOwnerAudit": 0,
-    "conditionalPostPublicActivationState": "ABSENT",
-    "conditionalPostPublicActivationStateObservedAtUtc": "2026-11-28T22:18:26.125Z",
+    "conditionalPostPublicActivationState": "UNKNOWN_AFTER_LATER_READINESS",
+    "conditionalPostPublicActivationStateObservedAtUtc": null,
     "freshConditionalPostReadinessRequired": true,
     "broadPhase6PauseThroughPacificDate": "2026-11-30",
     "tentativeReadinessReviewPacific": "2026-12-01T08:00:00-08:00",
@@ -1104,34 +1106,29 @@
       "notNewScientificCensus": true
     },
     "latestReadOnlyRetentionEvidence": {
-      "fullRetentionRunId": 46198561301,
-      "primaryJobId": 141145272840,
-      "primaryObservedAtUtc": "2026-11-28T22:49:56.451Z",
-      "liveOriginals": 32,
+      "fullRetentionRunId": 46248090029,
+      "primaryJobId": 141299742052,
+      "primaryObservedAtUtc": "2026-11-29T09:35:04.960Z",
+      "liveOriginals": 0,
       "eligibleOriginals": 0,
       "hardDueOriginals": 0,
       "unboundLiveOriginals": 0,
-      "markedExpiredPayloadPresent": 0,
       "deletionStopUnresolved": false,
+      "primaryDatabaseWritesPossible": false,
+      "primaryObjectDeletions": 0,
       "privateDuePackets": 0,
       "privateDueIndexes": 0,
-      "privateExpiredHeads": 0,
       "privateDueOperationalMetadataPackets": 0,
-      "phase7JobId": 141145272682,
-      "phase7ObservedAtUtc": "2026-11-28T22:49:51.916Z",
+      "phase7JobId": 141299741778,
       "phase7LiveLinks": 0,
       "phase7DueLinks": 0,
       "phase7DueBundles": 0,
       "phase7DueFragments": 0,
-      "sentinelRunId": 46198735478,
-      "sentinelJobId": 141145806772,
-      "sentinelDbTimeUtc": "2026-11-28T22:51:59.469Z",
-      "sentinelTotalReferences": 838,
-      "sentinelVerifiedReferences": 838,
-      "sentinelUnverifiedReferences": 0,
-      "sentinelOverdueReferences": 0,
-      "sentinelUnexpectedClassOrTtl": 0,
-      "primaryObjectPresenceChecked": false,
+      "phase7GlobalRetainedBundleCountMeasured": false,
+      "scheduledRetentionRunId": 46244660937,
+      "scheduledRetentionCreatedAtUtc": "2026-11-29T08:52:32Z",
+      "scheduledCadenceReliabilityEstablished": false,
+      "providerCalls": 0,
       "backupOrPitrRetentionVerified": false,
       "noLossGuarantee": false
     },
@@ -1183,12 +1180,127 @@
       "originalCutoffUtc": "2026-11-29T15:30:00Z",
       "datedStaleSuccessPreserved": true,
       "paidSourcePendingContinuationAllowed": false
+    },
+    "historicalMainRunsSnapshotBeforeNov29Audit": {
+      "recordedAtUtc": "2026-11-28T22:32:02Z",
+      "total": 39,
+      "success": 34,
+      "skipped": 5,
+      "failure": 0,
+      "allFirstAttempt": true,
+      "allCompleted": true,
+      "allExactProductionMain": true,
+      "latestCreatedAtUtc": "2026-11-28T22:28:33Z",
+      "latestUpdatedAtUtc": "2026-11-28T22:29:12Z",
+      "skippedWorkflowPath": ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",
+      "skippedRunIds": [
+        46196827162,
+        46195988461,
+        46195133491,
+        46194274968,
+        46193454578
+      ]
+    },
+    "latestProtectedCommissionReadiness": {
+      "runId": 46200740736,
+      "jobId": 141152130375,
+      "artifactId": 15285403972,
+      "observedAtUtc": "2026-11-28T23:16:36.015Z",
+      "artifactZipSha256": "650219945b818c9f54b5a28b7a4a3fbbcdc30da4af42f8f633d9263c991b3ba2",
+      "requiredStepsSucceeded": true,
+      "providerCalls": 0,
+      "databaseWrites": 0,
+      "signaturesIssued": 0,
+      "privateIntentAssociationVerified": false,
+      "currentPublicActivationVerified": false
+    },
+    "latestPreActorReadiness": {
+      "runId": 46200829980,
+      "jobId": 141152415434,
+      "observedAtUtc": "2026-11-28T23:17:45Z",
+      "actorOnly": true,
+      "paidGetSkipped": true,
+      "prePublicationSkipped": true,
+      "conditionalPolicyStatusAtExecution": "NOT_YET_EFFECTIVE",
+      "providerCalls": 0,
+      "databaseWrites": 0
+    },
+    "lastActualPublicActivationReadback": {
+      "state": "ABSENT",
+      "observedAtUtc": "2026-11-28T22:18:26.125Z",
+      "source": "ORIGINAL_OWNER_PAUSED_AUDIT"
+    },
+    "freshReadinessDoesNotAuthorizeDuplicateCommission": true,
+    "historicalRetentionEvidenceBeforeNov29Audit": {
+      "fullRetentionRunId": 46198561301,
+      "primaryJobId": 141145272840,
+      "primaryObservedAtUtc": "2026-11-28T22:49:56.451Z",
+      "liveOriginals": 32,
+      "eligibleOriginals": 0,
+      "hardDueOriginals": 0,
+      "unboundLiveOriginals": 0,
+      "markedExpiredPayloadPresent": 0,
+      "deletionStopUnresolved": false,
+      "privateDuePackets": 0,
+      "privateDueIndexes": 0,
+      "privateExpiredHeads": 0,
+      "privateDueOperationalMetadataPackets": 0,
+      "phase7JobId": 141145272682,
+      "phase7ObservedAtUtc": "2026-11-28T22:49:51.916Z",
+      "phase7LiveLinks": 0,
+      "phase7DueLinks": 0,
+      "phase7DueBundles": 0,
+      "phase7DueFragments": 0,
+      "sentinelRunId": 46198735478,
+      "sentinelJobId": 141145806772,
+      "sentinelDbTimeUtc": "2026-11-28T22:51:59.469Z",
+      "sentinelTotalReferences": 838,
+      "sentinelVerifiedReferences": 838,
+      "sentinelUnverifiedReferences": 0,
+      "sentinelOverdueReferences": 0,
+      "sentinelUnexpectedClassOrTtl": 0,
+      "primaryObjectPresenceChecked": false,
+      "backupOrPitrRetentionVerified": false,
+      "noLossGuarantee": false
+    },
+    "scienceCallbackScope": {
+      "deliberatelyPinnedCallbackSha": "c3c3050e12c4e327f9c82c35c95f856f3c1cbd20",
+      "callbackMustEqualScienceMain": false,
+      "unverifiedPublicAppIdentityRemainsSeparate": true
+    },
+    "day8PostCandidate": {
+      "implementation": "I164",
+      "regression": "T161",
+      "planSha256": "5827f74d34db031728ad29b2ea1a98dd548affc82aeb234a4b2993ace5a16dfb",
+      "runDayIndex": 8,
+      "retainedCohort": 7,
+      "day5DefaultPreserved": true,
+      "consolidatedDay8RunnerImplemented": false,
+      "localOwnerHelperTestsPassed": 395,
+      "localProducerIntegrationTestsPassed": 50,
+      "actualRestrictedPg16ExactHeadRequired": true,
+      "paidProductionAccepted": false,
+      "physicalCertified": false
+    },
+    "physicalObservabilityCandidate": {
+      "implementation": "I165",
+      "regression": "T162",
+      "nestedReceiptVersion": 2,
+      "outerExecutionVersion": 1,
+      "legacyVersion1Accepted": true,
+      "legacyDenominator": null,
+      "conditionalPreCoverageAssessed": false,
+      "fullStudyDenominatorCertified": false,
+      "physicalLabelChange": false,
+      "extraProviderCalls": 0,
+      "ownerUpgradeRequiredBeforeWorkerEmission": true,
+      "deployed": false
     }
   },
   "registerCounts": {
     "failures": 59,
-    "implementations": 163,
-    "regressionScenarios": 160,
+    "implementations": 165,
+    "regressionScenarios": 162,
     "incompleteComponents": 10
   },
   "currentIteration": {
@@ -1196,12 +1308,16 @@
     "newImplementations": [
       "I161",
       "I162",
-      "I163"
+      "I163",
+      "I164",
+      "I165"
     ],
     "newRegressionScenarios": [
       "T158",
       "T159",
-      "T160"
+      "T160",
+      "T161",
+      "T162"
     ],
     "newComponents": 0,
     "newFailureClosures": 0,

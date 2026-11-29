@@ -21,8 +21,8 @@ import {beforeAll,afterAll,describe,it,expect} from "vitest";
 import {Pool,Client} from "pg";
 import {inspectV0115,installV0115Once,V0115_PATH,NATIVE_PATH} from "../scripts/v39_phase5b_v0115_owner_once_v39.mjs";
 import {readStudyPreservationMetadata} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
-import {PILOT_PRESERVATION_SQL} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
-import {CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,CONDITIONAL_PILOT_DERIVED_GROUP_SQL,projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
+import {PILOT_PRESERVATION_SQL,readProspectivePilotScope} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
+import {CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,CONDITIONAL_PILOT_DERIVED_GROUP_SQL,CONDITIONAL_PILOT_CALENDAR_DAY_SQL,CONDITIONAL_PILOT_RETAINED_COHORT_SQL,projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 import {createHash,generateKeyPairSync,randomUUID,sign} from "node:crypto";
 import {createPhase7DerivedReleasePacket,serializePhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
 import {validateP7ConditionalScheduleBundle,type P7ConditionalScheduleBundle} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
@@ -245,7 +245,7 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
      await admin.query("ALTER SCHEMA phase7_private OWNER TO neondb_owner");
      await admin.query("ALTER FUNCTION phase7_private.read_bound_pre_group_v39(text,bigint,text,text,integer,text,text) OWNER TO neondb_owner");
      await admin.query("GRANT SELECT ON ALL TABLES IN SCHEMA phase7_private TO neondb_owner");
-     await admin.query("GRANT SELECT ON clean.flight_snapshots,clean.flight_population,clean.fids_query_response,clean.phase5_fids_original_binding_v39,clean.phase5_fids_allowed_query_v39,clean.phase5_cd_pre_task_v39 TO neondb_owner");
+     await admin.query("GRANT SELECT ON clean.flight_snapshots,clean.flight_population,clean.fids_query_response,clean.phase5_fids_original_binding_v39,clean.phase5_fids_allowed_query_v39,clean.phase5_cd_pre_task_v39,clean.adb_phase6_calendar_day TO neondb_owner");
      const open=async()=>{const c=new Client({connectionString:"postgresql://neondb_owner:ci-only-day-real@localhost:5432/neondb?sslmode=disable"});await c.connect();return c;};
      const bytes=readFileSync(V0115_PATH),nativeBytes=readFileSync(NATIVE_PATH),args={open,bytes,nativeBytes};
      expect((await inspectV0115(args)).status).toBe("V0115_ABSENT_EXACT_NATIVE_AND_READER_NO_GO");
@@ -735,7 +735,9 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    [permit.flightInstanceId])).rows[0];
   expect(no.n).toBe(1);
  });
- (CONDITIONAL_QUEUE?it:it.skip).each([["T-6h",false],["T-90m",false],["T-6h",true],["T-90m",true]] as const)("T070/T129 conditional %s witnessed=%s exact registry to committed queue PRE",async (horizon,witnessed)=>{
+ // Preserve the four original cases. T161 adds an actual restricted Day8
+ // commit so day8/cohort7 SQL is not certified by a mocked database.
+ (CONDITIONAL_QUEUE?it:it.skip).each([["T-6h",false,1],["T-90m",false,1],["T-6h",true,1],["T-90m",true,1],["T-6h",true,8]] as const)("T070/T129/T161 conditional %s witnessed=%s day=%s exact registry to committed queue PRE",async (horizon,witnessed,runDayIndex)=>{
   const dbNow=new Date((await admin.query(
    "SELECT clock_timestamp() AS at")).rows[0].at).getTime();
   const ownCutoff=dbNow+150_000, t=new Date(ownCutoff+(horizon==="T-6h"?21600000:5400000));
@@ -743,12 +745,21 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
   // I143/T139 downstream contract: a witnessed service may be reported
   // 15 minutes later in its current original; its original T stays frozen.
   const reportedT=new Date(t.getTime()+(witnessed?15*60_000:0));
-  const caseKey=horizon+(witnessed?"-witnessed":"-standalone"),suffix=(witnessed?3:1)+(horizon==="T-90m"?1:0);
+  const caseKey=horizon+(witnessed?"-witnessed":"-standalone")+(runDayIndex===8?"-day8":""),suffix=runDayIndex===8?5:(witnessed?3:1)+(horizon==="T-90m"?1:0);
   const q2=sha("conditional later query "+caseKey),r2=sha("conditional reservation "+caseKey),qid2="a23e4567-e89b-42d3-a456-42661417400"+suffix;
   const stable=sha("conditional service "+caseKey),flight="leg:g5a:"+stable,protocol=sha("CI conditional protocol"),standalone=sha("CI-only standalone protocol"),content=sha("CI content review");
   const payload=Buffer.from(JSON.stringify({departures:[{flight:"CI300",status:"Boarding",
    ...(witnessed?{departure:{scheduledTime:{utc:reportedT.toISOString()}}}:{})}]})),bodyHash=sha(payload.toString("utf8"));
   const dispatch=new Date(dbNow-15*60_000);
+  if(runDayIndex===8){
+   // V0079 requires a distinct service-day budget parent before its allowed
+   // query. These are synthetic disposable ledgers, not production billing.
+   // Keep the real schema's unique service date and separate UTC charge-day
+   // budget; no source/physical reserved counter is credited or refunded.
+   const budget=(await admin.query("INSERT INTO clean.phase5_fids_day_budget_v39(manifest_sha256,run_day_index,budget_day_utc,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units,daily_source_reserved_units) SELECT manifest_sha256,$2::integer,budget_day_utc+($2::integer-run_day_index),$3,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units,0 FROM clean.phase5_fids_day_budget_v39 WHERE manifest_sha256=$1 AND run_day_index=1 RETURNING run_day_index,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units,daily_source_reserved_units",
+    [manifest,runDayIndex,sha("T161 synthetic calendar")])).rows;
+   expect(budget).toEqual([{run_day_index:8,calendar_hash:sha("T161 synthetic calendar"),config_hash:h("2"),frame_hash:h("3"),early_draw_sha256:h("4"),daily_api_ceiling:1900,daily_other_reserved_units:100,daily_source_reserved_units:0}]);
+  }
   await admin.query("INSERT INTO clean.phase5_fids_utc_charge_budget_v39(manifest_sha256,charge_day_utc,daily_api_ceiling,daily_other_reserved_units) VALUES($1,$2,1900,100) ON CONFLICT DO NOTHING",[manifest,dispatch.toISOString().slice(0,10)]);
   await admin.query(
    "INSERT INTO clean.phase5_fids_allowed_query_v39"+
@@ -759,13 +770,13 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    "airport_iana_timezone,provider_api_version,fids_protocol_version,"+
    "planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,"+
    "prediction_cutoff_utc,api_units_per_attempt,max_physical_attempts,state)"+
-   " VALUES($1,$2,1,$13,'MID_A',$14,'WSSS',"+
+   " VALUES($1,$2,$15,$13,'MID_A',$14,'WSSS',"+
    "$3,$4,$5,$6,'42363348763',$7,$8,'2027-01-01T00:00',"+
    "'2027-01-01T04:00','Asia/Singapore','1.15.4','v39',"+
    "$9,$10::date,$11,$12,2,1,'ACTIVE')",
    [q2,manifest,h("4"),h("5"),rights,contract,t,end,dispatch,
     dispatch.toISOString().slice(0,10),
-    new Date(dbNow-10*60_000),new Date(ownCutoff),"ci_later_"+caseKey,horizon]);
+    new Date(dbNow-10*60_000),new Date(ownCutoff),"ci_later_"+caseKey,horizon,runDayIndex]);
   await admin.query(
    "INSERT INTO clean.phase5_fids_physical_attempt_v39"+
    "(reservation_sha256,query_digest,manifest_sha256,github_run_id,"+
@@ -852,7 +863,7 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    }catch(e){await fixture.query("ROLLBACK");throw e;}finally{fixture.release();}
    expect((await admin.query("SELECT tgenabled FROM pg_trigger WHERE tgrelid='clean.phase5_t24_postcommit_witness_v39'::regclass AND tgname='p5_t24_witness_before_insert_v39'")).rows[0].tgenabled).toBe("O");
   }
-  const p:P5Stage14SingleFlightPrePermit={...base,horizon,slot:"MID_A",queryDigestSha256:q2,expectedGithubSourceRunId:"42363348763",expectedSourcePopulationQueryId:qid2,flightInstanceId:flight,selectedTNativeUtc:t.toISOString(),
+  const p:P5Stage14SingleFlightPrePermit={...base,runDayIndex,horizon,slot:"MID_A",queryDigestSha256:q2,expectedGithubSourceRunId:"42363348763",expectedSourcePopulationQueryId:qid2,flightInstanceId:flight,selectedTNativeUtc:t.toISOString(),
    identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",externalConditionalScheduleSourceAndUseReviewed:true,reviewedProtocolAmendmentSha256:protocol,reviewedStableServiceKeySha256:stable,expectedOperatorFlightNumber:"CI300",expectedDestinationIcao:"YSSY",requireProspectiveConditionalSourceMarker:true,
    ...(witness?{reviewedT24WitnessReceipt:witness}:{reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1" as const,reviewedProtocolSha256:standalone,reviewedOriginalResponseSha256:response,reviewedNativeTSemanticsSha256:base.independentlyReviewedNativeTEvidenceSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED" as const,independentLaterAsOfAndMissingnessReviewAttested:true as const}}),
    reviewedSupplementalFeatureBundle:{schema:"v39.phase5.e-signed-source-supplement.v1",flightInstanceId:flight,populationQueryId:qid2,originalResponseSha256:response,observationsSha256:sha(JSON.stringify(observations)),externalSourceAndContentsReviewReceiptSha256:content,fields:["reported_pre_departure_status"],observations}};
@@ -861,10 +872,10 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
   const wire={payloadBase64:proofRaw.toString("base64"),signatureBase64:sign(null,proofRaw,proof.privateKey).toString("base64")};
   expect(verifyPhase7SignedPreFieldProof({P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:policy,P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:createHash("sha256").update(proof.publicKey.export({type:"spki",format:"der"})).digest("hex"),P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(proof.publicKey.export({type:"spki",format:"pem"})).toString("base64")},p,policy,[],wire).permitSha256).toBe(hashPhase7DurableCandidate(p));
   const bytes=Buffer.from(JSON.stringify({schema:witnessed?"v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1":"v39.phase5.github-conditional-standalone-later-pre-asof-reviewed.v1",reviewedCodeSha:code,reviewArtifactSha256:sha("CI review artifact"),independentlyReviewedConditionalScheduleServiceAndSourceAttested:true,reviewedConditionalProtocolSha256:protocol,prePermit:p,phase7FieldProof:wire})),packetSha=sha(bytes.toString("utf8")),path="data-collection/phase5/frozen/conditional_ci_packet.json",sourcePath="data-collection/phase5/frozen/conditional_ci_source.json",registryPath="data-collection/phase5/frozen/conditional_ci_registry.json";
-  const source:P5SignedSourceBatchRegistry={schema:"v39.phase5.signed-per-day-source-batch-readonly.v1",manifestSha256:manifest,runDayIndex:1,entries:[{filePath:"data-collection/phase5/frozen/conditional_ci_query.json",expectedPacketSha256:sha("CI source packet"),expectedQueryDigestSha256:q2}]};
-  const sourceRaw=Buffer.from(JSON.stringify(source)),sourceSha=sha(sourceRaw.toString("utf8")),reg:P5SignedLaterPreDayRegistry={schema:"v39.phase5.signed-later-pre-day-registry.v1",manifestSha256:manifest,reviewedCodeSha:code,sourceDayRegistryFilePath:sourcePath,sourceDayRegistrySha256:sourceSha,runDayIndex:1,shardIndex:1,entries:[{filePath:path,expectedPacketSha256:packetSha,expectedQueryDigestSha256:q2,expectedFlightInstanceId:flight,expectedHorizon:horizon,expectedSelectedTNativeUtc:p.selectedTNativeUtc,expectedSourcePopulationQueryId:qid2,...(witness?{expectedT24ReceiptSha256:witness.receiptSha256}:{})}]};
+  const source:P5SignedSourceBatchRegistry={schema:"v39.phase5.signed-per-day-source-batch-readonly.v1",manifestSha256:manifest,runDayIndex,entries:[{filePath:"data-collection/phase5/frozen/conditional_ci_query.json",expectedPacketSha256:sha("CI source packet"),expectedQueryDigestSha256:q2}]};
+  const sourceRaw=Buffer.from(JSON.stringify(source)),sourceSha=sha(sourceRaw.toString("utf8")),reg:P5SignedLaterPreDayRegistry={schema:"v39.phase5.signed-later-pre-day-registry.v1",manifestSha256:manifest,reviewedCodeSha:code,sourceDayRegistryFilePath:sourcePath,sourceDayRegistrySha256:sourceSha,runDayIndex,shardIndex:1,entries:[{filePath:path,expectedPacketSha256:packetSha,expectedQueryDigestSha256:q2,expectedFlightInstanceId:flight,expectedHorizon:horizon,expectedSelectedTNativeUtc:p.selectedTNativeUtc,expectedSourcePopulationQueryId:qid2,...(witness?{expectedT24ReceiptSha256:witness.receiptSha256}:{})}]};
   const regRaw=Buffer.from(JSON.stringify(reg)),regSha=sha(regRaw.toString("utf8")),conditionalPreScope={protocolSha256:protocol,externalContentUseReviewSha256:content};
-  const pins={registryFilePath:registryPath,expectedRegistrySha256:regSha,expectedSourceDayRegistrySha256:sourceSha,expectedManifestSha256:manifest,expectedApprovedMainSha:code,expectedRunDayIndex:1,expectedReleaseSha256:h("5"),expectedRightsSha256:rights,conditionalPreScope,...(!witnessed?{independentlyApprovedStandaloneProtocolSha256:standalone}:{})};
+  const pins={registryFilePath:registryPath,expectedRegistrySha256:regSha,expectedSourceDayRegistrySha256:sourceSha,expectedManifestSha256:manifest,expectedApprovedMainSha:code,expectedRunDayIndex:runDayIndex,expectedReleaseSha256:h("5"),expectedRightsSha256:rights,conditionalPreScope,...(!witnessed?{independentlyApprovedStandaloneProtocolSha256:standalone}:{})};
   if(!witnessed)expect(()=>verifyP5SignedLaterPreDayRegistry(regRaw,reg,sourceRaw,source,{...pins,independentlyApprovedStandaloneProtocolSha256:undefined},()=>bytes)).toThrow("MISSING_SIGNED_INDEPENDENT_STANDALONE_REVIEW");
   if(witnessed){
     const wrongReg={...reg,entries:reg.entries.map(e=>({...e,expectedT24ReceiptSha256:sha("wrong witness digest")}))},wrongRaw=Buffer.from(JSON.stringify(wrongReg));
@@ -1004,7 +1015,7 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    if(process.env.V39_P5B_CONDITIONAL_POST_T6_CI==="1"&&horizon==="T-6h"){
     const source=new Pool({connectionString:"postgresql://phase5_p5_source_login_20261108:ci-only@localhost:5432/neondb?sslmode=disable",max:1});
     const scoped={connect:async()=>{const db=await source.connect();try{await db.query("SET ROLE phase5_fids_source_prod_20261107");return db;}catch(e){db.release(true);throw e;}}};
-    const scope={manifestSha256:manifest,runDayIndex:1,airportIcao:"WSSS",reviewedFrameSha256:p.reviewedFrameSha256,
+    const scope={manifestSha256:manifest,runDayIndex,airportIcao:"WSSS",reviewedFrameSha256:p.reviewedFrameSha256,
      queryDigestSha256:q2,rightsSha256:rights,protocolSha256:protocol,releaseSha256:h("5"),providerContractSha256:contract,
      slot:"MID_A",serviceWindowStartUtc:t.toISOString(),serviceWindowEndUtc:end.toISOString(),
      cohortStartUtc:iso(Math.floor(t.getTime()/60000)*60000),
@@ -1051,17 +1062,17 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
         const meta=await readStudyPreservationMetadata(c,manifest);
         expect(JSON.stringify(meta)).not.toContain(flight);expect(JSON.stringify(meta)).not.toContain(qid2);
         expect(meta.trainingEligibilityCertified).toBe(false);
-        return meta.cells.find((x:{day:number;horizon:string})=>x.day===1&&x.horizon==="T-6h");
+        return meta.cells.find((x:{day:number;horizon:string})=>x.day===runDayIndex&&x.horizon==="T-6h");
        }finally{await c.query("ROLLBACK");c.release();}
       };
       const preservedBefore=await census();expect(preservedBefore?.livePacketBMetadataLinks).toBeGreaterThanOrEqual(1);
       // Execute the new owner pilot's exact aggregate readback SQL against
       // the actual committed restricted Stage14/V0087/P7 fixture. Only the
-      // fixture's manifest/day/window differ; the production CLI pins Day5.
+      // fixture's manifest/window differ; the CLI pins exact Day5 or Day8.
       const pilotCensus=async()=>{
        const owner=await admin.connect();
        try{await owner.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-        const rows=(await owner.query(PILOT_PRESERVATION_SQL,[manifest,horizon,dispatch.toISOString(),1])).rows;
+        const rows=(await owner.query(PILOT_PRESERVATION_SQL,[manifest,horizon,dispatch.toISOString(),runDayIndex])).rows;
         expect(rows).toHaveLength(1);expect(rows[0].query_digest).toBe(q2);
         return rows[0];
        }finally{await owner.query("ROLLBACK");owner.release();}
@@ -1093,19 +1104,44 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
          targetName:"provider_schedule_revision_abs_ge_15_min",primaryHorizon:"T-6h",assessment:"FIRST_T_PLUS_2H",physicalGateOutCertified:false,
          rows:[{releaseRowId:fragment.packet.rows[0].releaseRowId,value:0,censoring:"observed"}]}};
        const durable=validateP7ConditionalScheduleBundle(p7.contract,bundle);
+       const frozenDay8Scope=runDayIndex===8?readProspectivePilotScope("T-6h",undefined,8):null;
+       if(frozenDay8Scope){
+        expect(frozenDay8Scope.planSha256).toBe("5827f74d34db031728ad29b2ea1a98dd548affc82aeb234a4b2993ace5a16dfb");
+        // Calendar fixtures retain the immutable public plan's actual start.
+        // The restricted Stage14 fixture above intentionally uses prospective
+        // CI clocks; it does not pretend a real Day8 provider run occurred.
+        for(const day of [5,8]){
+         const frozen=readProspectivePilotScope("T-6h",undefined,day);
+         await admin.query("INSERT INTO clean.adb_phase6_calendar_day(run_day_index,budget_day_id,calendar_hash,config_hash,date_utc,utc_slot,time_class,window_shape,evaluation_partition,draw_type,slot_regions,anchor_icao,frozen_draw_seed,scheduled_start_utc,active_duration_minutes,frame_hash) VALUES($1,$2,$3,$4,$5::date,'04:00','CI_ONLY',$6,'train','NEW_TEMPLATE',$7::jsonb,'WSSS','CI_ONLY_T161',$8::timestamptz,240,$9)",
+          [day,"CI_ONLY_T161_DAY"+day,sha("T161 synthetic calendar"),h("2"),frozen.serviceStartUtc.slice(0,10),day===8?"2x2h":"4h",JSON.stringify({HUB:"CI",MID_A:"CI",MID_B:"CI",REGIONAL:"CI"}),frozen.serviceStartUtc,h("3")]);
+        }
+       }
        postSettlementCensus=async()=>{
         const owner=new Client({connectionString:"postgresql://neondb_owner:ci-only-day-real@localhost:5432/neondb?sslmode=disable"});await owner.connect();
         try{
          await owner.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
          const who=(await owner.query("SELECT current_user actor,session_user login,current_setting('transaction_read_only') ro,clock_timestamp() at")).rows[0];
          expect(who).toMatchObject({actor:"neondb_owner",login:"neondb_owner",ro:"on"});
-         const args=[q2,packetSha,flight,t.toISOString(),p.reviewedFrameSha256,manifest,1,dispatch.toISOString()];
+         if(frozenDay8Scope){
+          expect((await owner.query("SELECT rolsuper FROM pg_roles WHERE rolname=current_user")).rows[0].rolsuper).toBe(false);
+          const calendar=(await owner.query(CONDITIONAL_PILOT_CALENDAR_DAY_SQL,[runDayIndex])).rows;
+          expect(calendar).toHaveLength(1);expect(calendar[0].scheduled_start_utc.toISOString()).toBe(frozenDay8Scope.serviceStartUtc);
+          expect(calendar[0].calendar_hash).toBe(sha("T161 synthetic calendar"));
+          const wrongCalendar=(await owner.query(CONDITIONAL_PILOT_CALENDAR_DAY_SQL,[5])).rows;
+          expect(wrongCalendar).toHaveLength(1);expect(wrongCalendar[0].scheduled_start_utc.toISOString()).not.toBe(frozenDay8Scope.serviceStartUtc);
+          expect((await owner.query(CONDITIONAL_PILOT_CALENDAR_DAY_SQL,[9])).rows).toHaveLength(0);
+         }
+         const args=[q2,packetSha,flight,t.toISOString(),p.reviewedFrameSha256,manifest,runDayIndex,dispatch.toISOString()];
          const anchors=(await owner.query(CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,args)).rows;expect(anchors).toHaveLength(1);
          expect(anchors[0]).toMatchObject({query_digest:q2,source_run_id:"42363348763",source_retained:true,verified_task:true});
          const wrong=[...args];wrong[1]=sha("wrong original pre packet");const refused=(await owner.query(CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,wrong)).rows;
          expect(refused).toHaveLength(1);expect(refused[0]).toMatchObject({verified_task:false,group_id:null});
+         if(frozenDay8Scope){
+          for(const wrongDay of [1,5,7,9]){const drift=[...args];drift[6]=wrongDay;expect((await owner.query(CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,drift)).rows).toHaveLength(0);}
+          const drift=[...args];drift[7]=iso(dispatch.getTime()+1);expect((await owner.query(CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,drift)).rows).toHaveLength(0);
+         }
          const rows=anchors[0].group_id?(await owner.query(CONDITIONAL_PILOT_DERIVED_GROUP_SQL,[[anchors[0].group_id],manifest])).rows:[];
-         const derived=projectConditionalPilotDerivedGroup(rows,{day:1,policySha256:conditionalPolicy,observedAtUtc:who.at.toISOString()});
+         const derived=projectConditionalPilotDerivedGroup(rows,{day:runDayIndex,policySha256:conditionalPolicy,observedAtUtc:who.at.toISOString()});
          expect(JSON.stringify(derived)).not.toContain(fragment.groupId);expect(JSON.stringify(derived)).not.toContain(flight);
          return {anchor:anchors[0],derived};
         }finally{await owner.query("ROLLBACK");await owner.end();}
@@ -1114,6 +1150,19 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
        await admin.query("INSERT INTO phase7_private.derived_release_bundle_v39(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",
         [durable.packetId,durable.bundleSha256,sha("T154 synthetic independently reviewed approval"),durable.rowCount,durable.researchExpiryUtc,Buffer.from(durable.bytes)]);
        expect((await postSettlementCensus()).derived).toMatchObject({status:"EXACT_RETAINED_CONDITIONAL_BUNDLE_VERIFIED",durableConditionalBundleVerified:true,retainedPreRows:2,conditionalObserved:1,physicalObserved:0,bodyHashesVerified:true});
+       if(frozenDay8Scope){
+        const owner=new Client({connectionString:"postgresql://neondb_owner:ci-only-day-real@localhost:5432/neondb?sslmode=disable"});await owner.connect();
+        try{
+         await owner.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+         expect((await owner.query(CONDITIONAL_PILOT_RETAINED_COHORT_SQL,[runDayIndex-1])).rows).toEqual([{group_id:fragment.groupId}]);
+         for(const wrongCohort of [0,4,8])expect((await owner.query(CONDITIONAL_PILOT_RETAINED_COHORT_SQL,[wrongCohort])).rows.some(r=>r.group_id===fragment.groupId)).toBe(false);
+         const actualRows=(await owner.query(CONDITIONAL_PILOT_DERIVED_GROUP_SQL,[[fragment.groupId],manifest])).rows;
+         const at=(await owner.query("SELECT clock_timestamp() at")).rows[0].at.toISOString();
+         expect(actualRows.every(r=>r.cohort_bucket===7)).toBe(true);
+         expect(()=>projectConditionalPilotDerivedGroup(actualRows,{day:5,observedAtUtc:at})).toThrow("SETTLEMENT_EXACT_DERIVED_GROUP");
+        }finally{await owner.query("ROLLBACK");await owner.end();}
+        console.log("I164_T161_ACTUAL_RESTRICTED_DAY8_STAGE14_COHORT7_OWNER_SQL_PASS");
+       }
        console.log("I157_T154_ACTUAL_OWNER_PG16_ORIGINAL_T6_LINK_AND_VALIDATED_CONDITIONAL_BYTES_PASS");
       }
       expect(JSON.stringify(verified)).not.toContain(flight);expect(JSON.stringify(verified)).not.toContain(response);
@@ -1133,18 +1182,18 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
         await pub.query("SET ROLE phase6_private_frozen_publisher_v39");await reader.query("SET ROLE phase6_private_frozen_reader_v39");
         const observed=(await admin.query("SELECT clock_timestamp() AS at")).rows[0].at.getTime();
         const keys=generateKeyPairSync("ed25519"),fingerprint=createHash("sha256").update(keys.publicKey.export({type:"spki",format:"der"})).digest("hex");
-        const v=verified.privateDecisions[0],trust={independentT24CustodyTrustApproved:true as const,runDayIndex:1,
+        const v=verified.privateDecisions[0],trust={independentT24CustodyTrustApproved:true as const,runDayIndex,
          reviewedCodeSha:code,manifestSha256:manifest,rightsSha256:rights,releaseSha256:h("5"),policySha256:sha("CI custody policy"),
          reviewerFingerprintSha256:fingerprint,reviewerPublicKeyPem:keys.publicKey.export({type:"spki",format:"pem"}).toString(),
          expectedFrameSha256:p.reviewedFrameSha256,expectedConfigSha256:v.configSha256,expectedSelectedTVersion:v.selectedTVersion,
          maximumRetentionHours:48,policyValidFromUtc:iso(observed-3600000),policyValidUntilUtc:iso(observed+48*3600000)};
         const custodyScope={privateT24CustodyApproved:true as const,existingPaidDispatchApproved:false as const,adbAutoCollect:"0" as const,phase6ProcessArmed:"0" as const};
         if(witness){
-         const packetBytes=Buffer.from(JSON.stringify({schema:"v39.phase6.private-t24-witness-candidate.v1",runDayIndex:1,manifestSha256:manifest,
+         const packetBytes=Buffer.from(JSON.stringify({schema:"v39.phase6.private-t24-witness-candidate.v1",runDayIndex,manifestSha256:manifest,
           candidate:{schema:"v39.phase5.unsigned-t24-stage24-handoff.v1",status:"DURABLE_T24_RECEIPT_CANDIDATE_AWAITING_INDEPENDENT_REVIEW",
            receipt:witness,reviewedByIndependentAuthority:false,mayLaunchLaterPreAutomatically:false,providerCalls:0}}));
          const wt={...trust,flightInstanceId:flight},review={schema:P6_T24_CUSTODY_SCHEMA,audience:"HKcode22/ReplitTranvr:PHASE6_T24_WITNESS_CUSTODY_ONLY",
-          logicalPath:p6T24WitnessCustodyPath(wt),runDayIndex:1,packetSha256:sha(packetBytes.toString("utf8")),receiptSha256:witness.receiptSha256,
+          logicalPath:p6T24WitnessCustodyPath(wt),runDayIndex,packetSha256:sha(packetBytes.toString("utf8")),receiptSha256:witness.receiptSha256,
           reviewedCodeSha:code,manifestSha256:manifest,rightsSha256:rights,releaseSha256:h("5"),policySha256:trust.policySha256,
           reviewedAtUtc:iso(observed),validUntilUtc:iso(observed+3600000),retentionNotAfterUtc:iso(observed+7200000),reviewerPublicKeyFingerprintSha256:fingerprint};
          const wire={review,signatureBase64:sign(null,p6T24WitnessCustodyPreimage(review),keys.privateKey).toString("base64")};
@@ -1155,7 +1204,7 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
          ...((reg.entries[0] as {expectedT24ReceiptSha256?:string}).expectedT24ReceiptSha256?{expectedT24ReceiptSha256:(reg.entries[0] as {expectedT24ReceiptSha256?:string}).expectedT24ReceiptSha256}:{})};
         const ws={independentConditionalPostWitnessReadApproved:true as const,existingPaidDispatchApproved:false as const,manifestSha256:manifest,
          rightsSha256:rights,releaseSha256:h("5"),reviewedCodeSha:code,expectedFrameSha256:p.reviewedFrameSha256,sourceQueryDigestSha256:q2,
-         runDayIndex:1,sourceObservedDbClockUtc:verified.observedDbClockUtc,serviceWindowStartUtc:t.toISOString(),serviceWindowEndUtc:end.toISOString()};
+         runDayIndex,sourceObservedDbClockUtc:verified.observedDbClockUtc,serviceWindowStartUtc:t.toISOString(),serviceWindowEndUtc:end.toISOString()};
         const custody={readerClient:reader,trust,scope:{...custodyScope,expectedSessionLogin:readerLogin}};
         const got=await readP6ConditionalPostT24WitnessPage(metadata,[anchor],ws,custody);
         expect(got).toMatchObject({status:"ACTUAL_CONDITIONAL_POST_T24_WITNESS_READ_NO_GO",candidateCount:1,verifiedT24WitnessCount:Number(witnessed),
@@ -1239,9 +1288,9 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
        const after=await postSettlementCensus();expect(after.anchor.group_id).toBeNull();expect(after.derived).toMatchObject({status:"DERIVED_GROUP_ABSENT",durableConditionalBundleVerified:false});
        // Cohort-only retained inventory needs no expired source link and
        // cannot reconstruct attribution to an original paid operation.
-       const groups=(await admin.query("SELECT DISTINCT f.group_id::text FROM phase7_private.pre_fragment_v39 f JOIN phase7_private.derived_release_bundle_v39 b ON b.packet_id=f.group_id WHERE f.cohort_bucket=0 AND f.split='train' AND f.research_expiry_utc>clock_timestamp() AND b.research_expiry_utc>clock_timestamp()" )).rows;
+       const groups=(await admin.query(CONDITIONAL_PILOT_RETAINED_COHORT_SQL,[runDayIndex-1])).rows;
        expect(groups).toHaveLength(1);const durableRows=(await admin.query(CONDITIONAL_PILOT_DERIVED_GROUP_SQL,[groups.map(r=>r.group_id),manifest])).rows;
-       expect(projectConditionalPilotDerivedGroup(durableRows,{day:1,observedAtUtc:(await admin.query("SELECT clock_timestamp() at")).rows[0].at.toISOString()})).toMatchObject({durableConditionalBundleVerified:true,conditionalObserved:1,physicalObserved:0});
+       expect(projectConditionalPilotDerivedGroup(durableRows,{day:runDayIndex,observedAtUtc:(await admin.query("SELECT clock_timestamp() at")).rows[0].at.toISOString()})).toMatchObject({durableConditionalBundleVerified:true,conditionalObserved:1,physicalObserved:0});
        console.log("I157_T154_EXPIRED_SOURCE_LINK_NO_EXACT_ATTRIBUTION_DURABLE_COHORT_SURVIVES_PASS");
       }
       console.log("P5B_PROSPECTIVE_PILOT_ACTUAL_PG16_PRESERVATION_READBACK_PASS");

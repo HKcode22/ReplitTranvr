@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-/** Four exact original Day5 T6 queries, at most one conditional POST each.
+/** Four exact original Day5 or explicitly selected Day8 T6 queries, at most
+ * one conditional POST each. Day5 remains the default; an explicit Day8
+ * selection never reuses, replaces or retimes the original Day5 journals.
  * Publication is NONPAID. Inspection is read-only, including after raw expiry.
  * Dispatch admits only currently due original routes; caller renews its real
  * budget/free-account audit before each dispatch invocation. No parent flag,
@@ -25,13 +27,16 @@ const ZERO_PUBLICATION_KEYS=["schema","status","repository","headSha","runId","r
 const ZERO_PUBLICATION_STATUS="CONDITIONAL_POST_PUBLICATION_CENSORED_NO_ELIGIBLE_GROUP";
 const EXECUTION_KEYS=["schema","status","repository","headSha","runId","runAttempt","observedAtUtc","postPacketSha256","providerOriginalCommitted","reservedApiUnits","independentlyReadBack","sourceMappingPersisted","verifiedGroupCount","conditionalObserved","physicalObserved","actualPhysicalEventCertified","physicalFieldObservability"];
 const PHYSICAL_COUNTS=["originalPostDepartureRows","postGenericScheduledRows","postRevisedRows","postRunwayRows","matchedNativePostObservations","idlessReportedServiceObservations","retainedPrePostNotObserved","reportedGateBeforeRunwayObservations","reportedGateAfterRunwayObservations","actualGateOutNumericCandidates","physicalGateOutLabels","physicalRunwayLabels"];
+const PHYSICAL_V2="v39.phase5b.same-original-physical-field-observability.v2",NATIVE_PRE_SCOPE="RETAINED_NATIVE_OPERATING_LEG_PRE_ONLY_EXCLUDES_CONDITIONAL_PRE";
+const PHYSICAL_DENOMINATOR_KEYS=["preMatchScope","retainedNativePreHorizonObservations","conditionalPreCoverageAssessed","fullStudyDenominatorCertified"];
 const publicationKey=q=>"conditional-post-publish-"+q,childKey=q=>"conditional-post-child-"+q;
 function receiptFile(directory,q){return join(directory,publicationKey(q)+"-receipt.json");}
 
 /** Source dispatch journal is routing custody, not proof of collection.
  * The protected publisher independently reads actual committed T6/Packet B. */
-export function readConditionalPilotSourceIntent(head,directory,{readOnly=false}={}){
- conditionalOwnerPrivateDirectory(directory,{create:!readOnly});const scope=readProspectivePilotScope("T-6h"),intent=conditionalOwnerReadJson(join(directory,"day5-T6h-first-window.json"));
+export function readConditionalPilotSourceIntent(head,directory,{readOnly=false,runDayIndex=5}={}){
+ const scope=readProspectivePilotScope("T-6h",undefined,runDayIndex);
+ conditionalOwnerPrivateDirectory(directory,{create:!readOnly});const intent=conditionalOwnerReadJson(join(directory,"day"+scope.runDayIndex+"-T6h-first-window.json"));
  if(!exact(intent,["schema","reviewedMainSha","scopeSha256","createdAtUtc","queryDigests","dispatchAttempted","automaticRetry"])||
   intent.schema!=="v39.phase5b.prospective-source-pilot-intent.v1"||intent.reviewedMainSha!==head||intent.scopeSha256!==sha(JSON.stringify(scope))||
   intent.dispatchAttempted!==true||intent.automaticRetry!==false||!Array.isArray(intent.queryDigests)||intent.queryDigests.length!==4||intent.queryDigests.some(q=>!HASH(q))||
@@ -48,13 +53,13 @@ export function readConditionalPilotSourceIntent(head,directory,{readOnly=false}
 export function validateConditionalPublicationReceipt(x,proof,{queryDigest,policyCommitmentSha256,scope}){
  if(x?.status===ZERO_PUBLICATION_STATUS){
   if(!exact(x,ZERO_PUBLICATION_KEYS)||x.schema!=="v39.phase5b.conditional-post-publication-readback.v1"||x.repository!==CONDITIONAL_OWNER_REPO||
-   x.headSha!==proof.head||x.runId!==String(proof.runId)||x.runAttempt!==1||x.runDayIndex!==5||x.sourceQuerySha256!==queryDigest||x.policyCommitmentSha256!==policyCommitmentSha256||
+   x.headSha!==proof.head||x.runId!==String(proof.runId)||x.runAttempt!==1||x.runDayIndex!==scope.runDayIndex||x.sourceQuerySha256!==queryDigest||x.policyCommitmentSha256!==policyCommitmentSha256||
    !ID(x.indexRevision)||x.indexRevision>100000||!HASH(x.indexSha256)||!Number.isSafeInteger(x.signedCandidateCount)||x.signedCandidateCount<0||x.signedCandidateCount>384||
    x.actualEligibleCount!==0||x.postPacketsIssued!==0||x.providerCalls!==0||x.paidReservations!==0||x.phase6PaidGo!==false)hold("ZERO_ELIGIBLE_RECEIPT_SCOPE");
   const at=utc(x.observedAtUtc);if(at<proof.startedAt||at>proof.completedAt+999||at>proof.now||at<utc(scope.serviceWindowEndUtc)-6*3600000)hold("ZERO_ELIGIBLE_ACTUAL_CLOCK");return x;
  }
  if(!exact(x,PUBLICATION_KEYS)||x.schema!=="v39.phase5b.conditional-post-publication-readback.v1"||x.status!=="CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO"||
-  x.repository!==CONDITIONAL_OWNER_REPO||x.headSha!==proof.head||x.runId!==String(proof.runId)||x.runAttempt!==1||x.runDayIndex!==5||
+  x.repository!==CONDITIONAL_OWNER_REPO||x.headSha!==proof.head||x.runId!==String(proof.runId)||x.runAttempt!==1||x.runDayIndex!==scope.runDayIndex||
   x.sourceQuerySha256!==queryDigest||x.policyCommitmentSha256!==policyCommitmentSha256||
   ![x.indexSha256,x.postPacketSha256,x.routingIntentSha256].every(HASH)||![x.indexRevision,x.shardIndex].every(n=>ID(n)&&n<=100000)||
   x.providerCalls!==0||x.paidReservations!==0||x.phase6PaidGo!==false)hold("PUBLICATION_RECEIPT_SCOPE");
@@ -63,9 +68,11 @@ export function validateConditionalPublicationReceipt(x,proof,{queryDigest,polic
   W<service+7200000||W>=utc(scope.serviceWindowEndUtc)+7200000)hold("ORIGINAL_CONDITIONAL_POST_CLOCKS");
  return x;
 }
-export function conditionalPilotChildInputs(x){return {
+export function conditionalPilotChildInputs(x){
+ if(![5,8].includes(x?.runDayIndex))hold("EXACT_CONDITIONAL_PILOT_DAY");
+ return {
  frozen_future_post_packet:"PRIVATE_STORED",private_transport:"stored-current",private_confirm:"ONE_CURRENT_PRIVATE_POST_ORIGINAL_V0083_MAX_TWO_UNITS",
- run_day:"5",index_revision:String(x.indexRevision),index_sha256:x.indexSha256,shard_index:String(x.shardIndex),post_packet_sha256:x.postPacketSha256,
+ run_day:String(x.runDayIndex),index_revision:String(x.indexRevision),index_sha256:x.indexSha256,shard_index:String(x.shardIndex),post_packet_sha256:x.postPacketSha256,
  route_sha256:x.routingIntentSha256,confirm:"ONE_SIGNED_FUTURE_POST_V0083_MAX_2_UNITS_NO_RETRY"
 };}
 export function validateConditionalExecutionReceipt(x,proof,publication){
@@ -74,8 +81,13 @@ export function validateConditionalExecutionReceipt(x,proof,publication){
   x.providerOriginalCommitted!==true||x.reservedApiUnits!==2||x.independentlyReadBack!==true||x.sourceMappingPersisted!==false||x.verifiedGroupCount!==1||
   x.conditionalObserved!==1||x.physicalObserved!==0||x.actualPhysicalEventCertified!==false)hold("ACTUAL_CONDITIONAL_EXECUTION_RECEIPT");
  const o=x.physicalFieldObservability;
- if(!exact(o,["schema","status",...PHYSICAL_COUNTS])||o.schema!=="v39.phase5b.same-original-physical-field-observability.v1"||o.status!=="REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL"||
+ const hasDenominator=o?.schema===PHYSICAL_V2;
+ if(!exact(o,["schema","status",...PHYSICAL_COUNTS,...(hasDenominator?PHYSICAL_DENOMINATOR_KEYS:[])])||
+  !["v39.phase5b.same-original-physical-field-observability.v1",PHYSICAL_V2].includes(o.schema)||o.status!=="REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL"||
   PHYSICAL_COUNTS.some(k=>!Number.isSafeInteger(o[k])||o[k]<0)||["actualGateOutNumericCandidates","physicalGateOutLabels","physicalRunwayLabels"].some(k=>o[k]!==0))hold("SAME_ORIGINAL_REPORTED_FIELD_OBSERVABILITY");
+ if(hasDenominator&&(o.preMatchScope!==NATIVE_PRE_SCOPE||!Number.isSafeInteger(o.retainedNativePreHorizonObservations)||o.retainedNativePreHorizonObservations<0||
+  o.matchedNativePostObservations+o.idlessReportedServiceObservations>o.retainedNativePreHorizonObservations||
+  o.conditionalPreCoverageAssessed!==false||o.fullStudyDenominatorCertified!==false))hold("SAME_ORIGINAL_NATIVE_PRE_DENOMINATOR");
  const at=utc(x.observedAtUtc);if(at<proof.startedAt||at>proof.completedAt+999||at>proof.now||at<utc(publication.assessmentWatermarkUtc))hold("ACTUAL_CONDITIONAL_SETTLEMENT_CLOCK");return x;
 }
 function childAck(directory,q,head,publication){
@@ -136,6 +148,10 @@ export const CONDITIONAL_PILOT_DERIVED_GROUP_SQL=`
   AND p.contract_sha256=f.contract_sha256 AND p.profile_sha256=f.profile_sha256
  LEFT JOIN phase7_private.derived_release_bundle_v39 b ON b.packet_id=f.group_id
  WHERE f.group_id=ANY($1::uuid[]) ORDER BY f.group_id,CASE f.horizon WHEN 'T-24h' THEN 1 WHEN 'T-6h' THEN 2 ELSE 3 END LIMIT 193`;
+// I164/T161: parameterized day and zero-based cohort must be exercised by
+// the actual disposable PG16 fixture, alongside the existing anchor SQL.
+export const CONDITIONAL_PILOT_CALENDAR_DAY_SQL="SELECT scheduled_start_utc,calendar_hash FROM clean.adb_phase6_calendar_day WHERE run_day_index=$1";
+export const CONDITIONAL_PILOT_RETAINED_COHORT_SQL="SELECT DISTINCT f.group_id::text FROM phase7_private.pre_fragment_v39 f JOIN phase7_private.derived_release_bundle_v39 b ON b.packet_id=f.group_id WHERE f.cohort_bucket=$1::integer AND f.split='train' AND f.research_expiry_utc>clock_timestamp() AND CASE WHEN b.research_expiry_utc>clock_timestamp() AND octet_length(b.payload_bytes)<=196608 THEN convert_from(b.payload_bytes,'UTF8')::jsonb->>'schema'='v39.phase7.conditional-schedule-derived-bundle.v1' ELSE false END ORDER BY f.group_id::text LIMIT 65";
 const UUID=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.exec(x)?.[0]===x;
 const canonical=x=>x===null||typeof x!=="object"?JSON.stringify(x):Array.isArray(x)?"["+x.map(canonical).join(",")+"]":"{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+canonical(x[k])).join(",")+"}";
 const dbUtc=x=>new Date(utc(x instanceof Date?x.toISOString():x)).toISOString();
@@ -196,10 +212,11 @@ export function projectConditionalPilotDerivedGroup(rows,{day=5,policySha256=nul
 
 /** Independent owner readback; GH-proved operations are its sole input.
  * Source-scoped resolution stays transient. After lawful link expiry only
- * the separate Day5 derived-cohort census can be observed anew. */
+ * the separate exact-day derived-cohort census can be observed anew. */
 export async function readConditionalPilotOwnerSettlements(client,{head,scope,operations}){
- if(!/^[a-f0-9]{40}$/.test(head??"")||JSON.stringify(scope)!==JSON.stringify(readProspectivePilotScope("T-6h"))||!Array.isArray(operations)||operations.length>4||
+ if(!/^[a-f0-9]{40}$/.test(head??"")||![5,8].includes(scope?.runDayIndex)||JSON.stringify(scope)!==JSON.stringify(readProspectivePilotScope("T-6h",undefined,scope.runDayIndex))||!Array.isArray(operations)||operations.length>4||
   new Set(operations.map(o=>o.queryDigest)).size!==operations.length)hold("SETTLEMENT_OWNER_SCOPE");
+ const day=scope.runDayIndex;
  const session=client;let databaseCalls=0;client={query(...args){databaseCalls++;return session.query(...args);}};
  let tx=false;const rollback=async()=>{tx=false;try{await client.query("ROLLBACK");}catch{hold("SETTLEMENT_ROLLBACK_ACK_UNKNOWN");}};
  try{
@@ -207,7 +224,7 @@ export async function readConditionalPilotOwnerSettlements(client,{head,scope,op
   const w=(await client.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int version,current_setting('transaction_read_only') ro,pg_is_in_recovery() replica,clock_timestamp() at")).rows[0];
   if(w?.db!=="neondb"||w.actor!=="neondb_owner"||w.login!=="neondb_owner"||w.ro!=="on"||w.replica!==false||!Number.isSafeInteger(w.version)||w.version<160000||w.version>=170000)hold("SETTLEMENT_OWNER_READONLY_CONTEXT");
   const at=dbUtc(w.at),auth=(await client.query("SELECT manifest_sha256,calendar_hash FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL")).rows;
-  const days=(await client.query("SELECT scheduled_start_utc,calendar_hash FROM clean.adb_phase6_calendar_day WHERE run_day_index=5")).rows;
+  const days=(await client.query(CONDITIONAL_PILOT_CALENDAR_DAY_SQL,[day])).rows;
   if(auth.length!==1||auth[0].manifest_sha256!==PILOT_MANIFEST||!HASH(auth[0].calendar_hash)||days.length!==1||days[0].calendar_hash!==auth[0].calendar_hash||dbUtc(days[0].scheduled_start_utc)!==scope.serviceStartUtc)hold("SETTLEMENT_ORIGINAL_DAY_AUTHORIZATION");
   const out=[],seenGroups=new Set();let minimumExpiry=Infinity;
   for(const o of operations){
@@ -219,12 +236,12 @@ export async function readConditionalPilotOwnerSettlements(client,{head,scope,op
    const stored=(await client.query("SELECT run_day_index,kind,content_sha256,retention_not_after_utc,CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(payload_bytes)<=100000 THEN payload_bytes END payload_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1 AND manifest_sha256=$2 LIMIT 2",
     ["data-collection/phase5/frozen/post_conditional_"+o.queryDigest+".json",PILOT_MANIFEST])).rows;
    if(stored.length!==1){out.push({...base,status:"ORIGINAL_POST_PRIVATE_SCOPE_NOT_RETAINED"});continue;}
-   const r=stored[0];if(r.run_day_index!==5||r.kind!=="POST_PACKET"||r.content_sha256!==o.publication.postPacketSha256)hold("SETTLEMENT_PUBLISHED_PACKET_DRIFT");
+   const r=stored[0];if(r.run_day_index!==day||r.kind!=="POST_PACKET"||r.content_sha256!==o.publication.postPacketSha256)hold("SETTLEMENT_PUBLISHED_PACKET_DRIFT");
    if(utc(dbUtc(r.retention_not_after_utc))<=utc(at)){out.push({...base,status:"ORIGINAL_POST_PRIVATE_SCOPE_EXPIRED"});continue;}
    const packet=boundedJson(r.payload_bytes,r.content_sha256,100000),binding=packet.conditionalPostSourceBinding,p=packet.reviewed;
    if(packet.schema!=="v39.phase5.github-future-post-reviewed-release.v1"||packet.approvedCodeSha!==P6_PHASE5B_REVIEWED_POLICY_ANCHOR||packet.nativePostSourceBinding!==undefined||
     binding?.schema!=="v39.phase6.conditional-post-source-binding.v1"||binding.queryDigestSha256!==o.queryDigest||!HASH(binding.prePacketSha256)||!HASH(binding.policySha256)||
-    binding.assessmentWatermarkUtc!==o.publication.assessmentWatermarkUtc||p?.manifestSha256!==PILOT_MANIFEST||p.runDayIndex!==5||
+    binding.assessmentWatermarkUtc!==o.publication.assessmentWatermarkUtc||p?.manifestSha256!==PILOT_MANIFEST||p.runDayIndex!==day||
     p.postDispatchEarliestUtc!==o.publication.postDispatchEarliestUtc||p.postDispatchHardLatestUtc!==o.publication.postDispatchHardLatestUtc||
     p.plannedSourceFromUtc!==scope.serviceStartUtc||p.plannedSourceToUtc!==scope.serviceWindowEndUtc||
     !/^leg:g5a:[a-f0-9]{64}$/.test(p.flightInstanceId??"")||!HASH(p.reviewedFrameSha256)||
@@ -232,7 +249,7 @@ export async function readConditionalPilotOwnerSettlements(client,{head,scope,op
    const pre=Buffer.from(binding.prePacketBase64??"","base64"),prePacket=boundedJson(pre,binding.prePacketSha256,70000);
    if(pre.toString("base64")!==binding.prePacketBase64||prePacket.schema!=="v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1"||
     prePacket.reviewedCodeSha!==P6_PHASE5B_REVIEWED_POLICY_ANCHOR)hold("SETTLEMENT_ORIGINAL_PRE_POLICY_ANCHOR");
-   const anchors=(await client.query(CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,[o.queryDigest,binding.prePacketSha256,p.flightInstanceId,p.expectedSelectedTNativeUtc,p.reviewedFrameSha256,PILOT_MANIFEST,5,scope.plannedDispatchUtc])).rows;
+   const anchors=(await client.query(CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,[o.queryDigest,binding.prePacketSha256,p.flightInstanceId,p.expectedSelectedTNativeUtc,p.reviewedFrameSha256,PILOT_MANIFEST,day,scope.plannedDispatchUtc])).rows;
    if(anchors.length!==1||anchors[0].query_digest!==o.queryDigest||!scope.queryKeys.includes(anchors[0].query_key)||anchors[0].source_run_id!==String(o.sourceRunId))hold("SETTLEMENT_ORIGINAL_T6_OPERATION_BINDING");
    const a=anchors[0];if(a.source_retained!==true||a.verified_task!==true||!a.group_id||!a.evidence_expires_at_utc||utc(dbUtc(a.evidence_expires_at_utc))<=utc(at)){
     out.push({...base,status:"ORIGINAL_T6_LIVE_LINK_OR_VERIFIED_PRE_UNAVAILABLE"});continue;
@@ -240,7 +257,7 @@ export async function readConditionalPilotOwnerSettlements(client,{head,scope,op
    if(!UUID(a.group_id)||seenGroups.has(a.group_id))hold("SETTLEMENT_DUPLICATE_OR_INVALID_GROUP");seenGroups.add(a.group_id);
    const rows=(await client.query(CONDITIONAL_PILOT_DERIVED_GROUP_SQL,[[a.group_id],PILOT_MANIFEST])).rows;
    if(o.executionVerified&&typeof o.executionObservedAtUtc!=="string")hold("SETTLEMENT_EXECUTION_OBSERVATION_REQUIRED");
-   const derived=projectConditionalPilotDerivedGroup(rows,{day:5,policySha256:binding.policySha256,observedAtUtc:at,
+   const derived=projectConditionalPilotDerivedGroup(rows,{day,policySha256:binding.policySha256,observedAtUtc:at,
     settlementNotBeforeUtc:binding.assessmentWatermarkUtc,settlementObservedAtUtc:o.executionVerified?o.executionObservedAtUtc:null});
    const expiry=Math.min(utc(dbUtc(a.evidence_expires_at_utc)),utc(dbUtc(r.retention_not_after_utc)));minimumExpiry=Math.min(minimumExpiry,expiry);
    out.push({...base,...derived,rawSourceScopeCurrentlyAvailable:true,exactPublishedGroupIndependentlyVerified:derived.durableConditionalBundleVerified,
@@ -249,11 +266,11 @@ export async function readConditionalPilotOwnerSettlements(client,{head,scope,op
   // This query deliberately does not join operational/source identifiers.
   // It is an independent day-cohort retention observation, never a substitute
   // for the original per-operation receipt after lawful links expire.
-  const retained=(await client.query("SELECT DISTINCT f.group_id::text FROM phase7_private.pre_fragment_v39 f JOIN phase7_private.derived_release_bundle_v39 b ON b.packet_id=f.group_id WHERE f.cohort_bucket=4 AND f.split='train' AND f.research_expiry_utc>clock_timestamp() AND CASE WHEN b.research_expiry_utc>clock_timestamp() AND octet_length(b.payload_bytes)<=196608 THEN convert_from(b.payload_bytes,'UTF8')::jsonb->>'schema'='v39.phase7.conditional-schedule-derived-bundle.v1' ELSE false END ORDER BY f.group_id::text LIMIT 65")).rows;
+  const retained=(await client.query(CONDITIONAL_PILOT_RETAINED_COHORT_SQL,[day-1])).rows;
   if(retained.length>64||retained.some(r=>!UUID(r.group_id)))hold("SETTLEMENT_DAY_COHORT_BOUND");
   const dayRows=retained.length?(await client.query(CONDITIONAL_PILOT_DERIVED_GROUP_SQL,[retained.map(r=>r.group_id),PILOT_MANIFEST])).rows:[];
   if(dayRows.length>192)hold("SETTLEMENT_DAY_FRAGMENT_BOUND");
-  const dayGroups=retained.map(g=>projectConditionalPilotDerivedGroup(dayRows.filter(r=>r.group_id===g.group_id),{day:5,observedAtUtc:at}));
+  const dayGroups=retained.map(g=>projectConditionalPilotDerivedGroup(dayRows.filter(r=>r.group_id===g.group_id),{day,observedAtUtc:at}));
   const completed=dbUtc((await client.query("SELECT clock_timestamp() at")).rows[0]?.at);
   if(utc(completed)<utc(at)||utc(completed)-utc(at)>60000||minimumExpiry<=utc(completed)||dayGroups.some(g=>g.researchExpiryUtc&&utc(g.researchExpiryUtc)<=utc(completed)))hold("SETTLEMENT_READBACK_STALE_OR_EXPIRED");
   const verified=out.filter(o=>o.workflowExecutionVerified&&o.exactPublishedGroupIndependentlyVerified).length;
@@ -261,7 +278,7 @@ export async function readConditionalPilotOwnerSettlements(client,{head,scope,op
    expectedPublishedGroups:operations.length,admittedGroups:operations.filter(o=>o.childRunId!==null).length,independentlyVerifiedGroups:verified,
    actualDurableConditionalEvidenceVerified:verified>0,currentExactOperationVerificationAvailable:available,historicalExactOperationReadbackRequired:!available,
    minimumEvidenceExpiryUtc:Number.isFinite(minimumExpiry)?new Date(minimumExpiry).toISOString():null,operations:out,
-   retainedDay5Cohort:{scope:"DAY5_COHORT_NOT_EXACT_ORIGINAL_OPERATION_ATTRIBUTION",conditionalBundleCount:dayGroups.filter(g=>g.durableConditionalBundleVerified).length,
+   ["retainedDay"+day+"Cohort"]:{scope:"DAY"+day+"_COHORT_NOT_EXACT_ORIGINAL_OPERATION_ATTRIBUTION",conditionalBundleCount:dayGroups.filter(g=>g.durableConditionalBundleVerified).length,
     retainedPreRows:dayGroups.reduce((n,g)=>n+g.retainedPreRows,0),physicalObserved:0,exactOriginalOperationAttribution:false},
    sourceMappingPersisted:false,actualPhysicalEventCertified:false,trainingEligibilityCertified:false,scientificFamilyClosureGranted:false,phase6PaidGo:false,providerCalls:0,databaseWrites:0};
   await rollback();return {...result,databaseReadOnly:true,databaseCallsByOwner:databaseCalls};
@@ -270,8 +287,10 @@ export async function readConditionalPilotOwnerSettlements(client,{head,scope,op
 
 export async function runConditionalPostPilotOwner(mode,head,sourceDirectory,postDirectory,ports={}){
  if(!CONDITIONAL_POST_PILOT_MODES.includes(mode))hold("PILOT_MODE");
+ const runDayIndex=ports.runDayIndex===undefined?5:ports.runDayIndex;
+ if(![5,8].includes(runDayIndex))hold("EXACT_CONDITIONAL_PILOT_DAY");
  const readback=mode==="READBACK_ORIGINAL_SETTLEMENTS";
- const c=createConditionalOwnerContext(head,postDirectory,ports,{readOnly:readback}),started=c.clock(),source=readConditionalPilotSourceIntent(head,sourceDirectory,{readOnly:readback});
+ const c=createConditionalOwnerContext(head,postDirectory,ports,{readOnly:readback}),started=c.clock(),source=readConditionalPilotSourceIntent(head,sourceDirectory,{readOnly:readback,runDayIndex});
  if(readback&&typeof ports.readOwnerSettlements!=="function")hold("SETTLEMENT_OWNER_READER_REQUIRED");
  if(utc(source.intent.createdAtUtc)>started)hold("FUTURE_SOURCE_INTENT");
  const initial=await c.guard(),commitment=initial.repo.get(CONDITIONAL_COMMITMENT_VARIABLE);
@@ -287,13 +306,13 @@ export async function runConditionalPostPilotOwner(mode,head,sourceDirectory,pos
   }
  }
  let workflowDispatches=0;const publications=[],censored=[],pending=[];
- const base={schema:"v39.phase5b.conditional-post-pilot-owner.v1",reviewedMainSha:head,runDayIndex:5,sourceQueryCount:4,
+ const base={schema:"v39.phase5b.conditional-post-pilot-owner.v1",reviewedMainSha:head,runDayIndex,sourceQueryCount:4,
   maximumPaidGets:4,maximumApiUnits:8,providerCallsByOwner:0,databaseCallsByOwner:0,variableWrites:0,secretReads:0,
   paidParentEnabled:false,automaticRetry:false,scientificFamilyClosureGranted:false,sourceSkippedCount:sourceSkipped.length,
   sourceSkippedConclusions:Object.fromEntries(["failure","timed_out","cancelled"].map(s=>[s,sourceSkipped.filter(x=>x.conclusion===s).length]))};
  // A first publication pass yields to the unchanged T90 prearm. The owner
  // scheduler resumes its original nonpaid intents after T90, before POST.
- const t90=readProspectivePilotScope("T-90m"),yieldAt=utc(t90.prearmOpensUtc)-300000;
+ const t90=readProspectivePilotScope("T-90m",undefined,runDayIndex),yieldAt=utc(t90.prearmOpensUtc)-300000;
  const publicationStop=started<utc(t90.prearmClosesUtc)?yieldAt:Infinity;
  for(const q of source.queries){
   const key=publicationKey(q.queryDigest),saved=conditionalOwnerReadJson(receiptFile(postDirectory,q.queryDigest));
@@ -302,7 +321,7 @@ export async function runConditionalPostPilotOwner(mode,head,sourceDirectory,pos
    continue;
   }
   if(mode!=="PUBLISH_ORIGINAL_T6_GROUPS"&&!saved&&!conditionalOwnerReadJson(join(postDirectory,key+"-intent.json")))continue;
-  const result=await runConditionalOwnerWorkflow(c,{key,inputs:{confirm:CONDITIONAL_PUBLICATION_CONFIRM,expected_main_sha:head,run_day:"5",source_query_sha256:q.queryDigest,pre_packet_sha256:""},
+  const result=await runConditionalOwnerWorkflow(c,{key,inputs:{confirm:CONDITIONAL_PUBLICATION_CONFIRM,expected_main_sha:head,run_day:String(runDayIndex),source_query_sha256:q.queryDigest,pre_packet_sha256:""},
    job:"publish-one-conditional-post",steps:CONDITIONAL_PUBLICATION_STEPS,artifactName:"conditional-post-publication",artifactFile:"conditional-post-publication.json",
    // Directly observed pending publication wins over a lagging workflow
    // list. Keep this pass serial across the existing shared day append.
@@ -321,7 +340,8 @@ export async function runConditionalPostPilotOwner(mode,head,sourceDirectory,pos
  if(mode==="PUBLISH_ORIGINAL_T6_GROUPS")return {...base,status:publications.length+censored.length+sourceSkipped.length===4?(publications.length===4?"CONDITIONAL_ORIGINAL_T6_POST_PUBLICATIONS_VERIFIED_NO_PAID_GO":"CONDITIONAL_ORIGINAL_T6_POST_SCOPES_ACCOUNTED_NO_PAID_GO"):"CONDITIONAL_ORIGINAL_T6_POST_PUBLICATION_PENDING_NO_REPLAY",
   publicationCount:publications.length,noEligibleGroupCount:censored.length,workflowDispatches,pendingPublicationCount:pending.length,nextEligibleAtUtc:publications.length?new Date(Math.min(...publications.map(x=>utc(x.receipt.childDispatchEarliestUtc)))).toISOString():null,
   dueUnsubmittedCount:0,newDispatchesNeeded:false,allTerminal:censored.length+sourceSkipped.length===4,acknowledgedChildren:0,terminalChildren:0,verifiedConditionalGroups:0,actualDurableConditionalEvidenceVerified:false};
- let terminal=0,verified=0,acknowledged=0;const next=[],due=[],operations=[],physicalCounts=Object.fromEntries(PHYSICAL_COUNTS.map(k=>[k,0]));
+ let terminal=0,verified=0,acknowledged=0,denominatorReceipts=0,nativePreObservations=0;
+ const next=[],due=[],operations=[],physicalCounts=Object.fromEntries(PHYSICAL_COUNTS.map(k=>[k,0]));
  const knownIds=publications.map(p=>childAck(postDirectory,p.queryDigest,head,p.receipt)?.runId).filter(x=>x!==undefined);
  if(new Set(knownIds).size!==knownIds.length)hold("DUPLICATE_POST_RUN_ID");
  for(const p of publications.sort((a,b)=>utc(a.receipt.childDispatchEarliestUtc)-utc(b.receipt.childDispatchEarliestUtc)||a.queryDigest.localeCompare(b.queryDigest))){
@@ -337,31 +357,49 @@ export async function runConditionalPostPilotOwner(mode,head,sourceDirectory,pos
    allowDispatch:mode==="DISPATCH_AND_OBSERVE_ORIGINAL_POSTS",waitForCompletion:false,allowedActiveRunIds:knownIds,forbiddenPriorTitle:"P5 POST "+x.postPacketSha256,
    notBefore:open,freshUntil:Math.min(close,started+60000),validateReceipt:(v,proof)=>validateConditionalExecutionReceipt(v,proof,x)});
   workflowDispatches+=result.workflowDispatches;
-  if(result.status==="PROTECTED_WORKFLOW_ARTIFACT_VERIFIED"){operation.executionVerified=true;operation.executionObservedAtUtc=result.receipt.observedAtUtc;acknowledged++;terminal++;verified++;for(const k of PHYSICAL_COUNTS){physicalCounts[k]+=result.receipt.physicalFieldObservability[k];if(!Number.isSafeInteger(physicalCounts[k]))hold("REPORTED_FIELD_COUNT_BOUND");}}
+  if(result.status==="PROTECTED_WORKFLOW_ARTIFACT_VERIFIED"){
+   operation.executionVerified=true;operation.executionObservedAtUtc=result.receipt.observedAtUtc;acknowledged++;terminal++;verified++;
+   const fields=result.receipt.physicalFieldObservability;
+   for(const k of PHYSICAL_COUNTS){physicalCounts[k]+=fields[k];if(!Number.isSafeInteger(physicalCounts[k]))hold("REPORTED_FIELD_COUNT_BOUND");}
+   if(fields.schema===PHYSICAL_V2){denominatorReceipts++;nativePreObservations+=fields.retainedNativePreHorizonObservations;if(!Number.isSafeInteger(nativePreObservations))hold("REPORTED_FIELD_COUNT_BOUND");}
+  }
   else if(result.status==="WORKFLOW_PENDING_NO_REPLAY"){acknowledged++;if(!knownIds.includes(result.runId))knownIds.push(result.runId);}
   else if(["WORKFLOW_WAIT_NO_DISPATCH","OTHER_PROTECTED_WORKFLOW_ACTIVE_NO_DISPATCH","WORKFLOW_UNSUBMITTED_NO_DISPATCH"].includes(result.status)){due.push(p.queryDigest);next.push(open);}
   else if(readback&&result.status==="WORKFLOW_FAILED_NO_REPLAY"){acknowledged++;terminal++;}
   else hold("POST_CHILD_FAILED_OR_ACK_UNKNOWN_NO_REPLAY");
  }
  const allTerminal=sourceSkipped.length+censored.length+terminal===4;
+ // Historical v1 receipts remain valid evidence for their original fields.
+ // Their absent denominator is unknown, never zero or conditional coverage.
+ const completeDenominator=verified>0&&denominatorReceipts===verified;
+ const physicalFieldObservability={schema:"v39.phase5b.same-original-physical-field-observability-summary.v1",status:"REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL",...physicalCounts,
+  verifiedExecutionReceipts:verified,receiptsWithNativePreDenominator:denominatorReceipts,
+  preMatchScope:completeDenominator?NATIVE_PRE_SCOPE:"NOT_ESTABLISHED_FOR_ALL_VERIFIED_EXECUTION_RECEIPTS",
+  retainedNativePreHorizonObservations:completeDenominator?nativePreObservations:null,
+  conditionalPreCoverageAssessed:false,fullStudyDenominatorCertified:false};
  if(readback){
   const settlementReadback=await ports.readOwnerSettlements({head,scope:source.scope,operations});await c.guard();
   return {...base,status:"READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS",independentOwnerReadback:true,databaseReadOnly:true,databaseCallsByOwner:settlementReadback.databaseCallsByOwner??null,
    publicationCount:publications.length,noEligibleGroupCount:censored.length,pendingPublicationCount:pending.length,workflowDispatches:0,
    acknowledgedChildren:acknowledged,terminalChildren:terminal,allTerminal,verifiedConditionalGroups:verified,settlementReadback,
    actualDurableConditionalEvidenceVerified:settlementReadback.actualDurableConditionalEvidenceVerified,actualPhysicalEventCertified:false,
-   physicalFieldObservability:{schema:"v39.phase5b.same-original-physical-field-observability.v1",status:"REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL",...physicalCounts},
+   physicalFieldObservability,
    independentOwnerDatabaseReadbackRequired:false,sourceMappingPersisted:false,phase6PaidGo:false,observedAtUtc:new Date(c.clock()).toISOString()};
  }
  return {...base,status:allTerminal?"CONDITIONAL_POST_PILOT_TERMINAL_EXECUTIONS_OBSERVED":acknowledged>0?"CONDITIONAL_POST_PILOT_ACKNOWLEDGED_OBSERVATION_PENDING":"CONDITIONAL_POST_PILOT_WAIT_ORIGINAL_WINDOW",
   publicationCount:publications.length,noEligibleGroupCount:censored.length,pendingPublicationCount:pending.length,workflowDispatches,dueUnsubmittedCount:due.length,newDispatchesNeeded:due.length>0,
   nextEligibleAtUtc:next.length?new Date(Math.min(...next)).toISOString():null,allTerminal,acknowledgedChildren:acknowledged,terminalChildren:terminal,
   verifiedConditionalGroups:verified,actualDurableConditionalEvidenceVerified:verified>0,actualPhysicalEventCertified:false,
-  physicalFieldObservability:{schema:"v39.phase5b.same-original-physical-field-observability.v1",status:"REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL",...physicalCounts},
+  physicalFieldObservability,
   independentOwnerDatabaseReadbackRequired:true,observedAtUtc:new Date(c.clock()).toISOString()};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- try{if(process.argv.length!==6)hold("PILOT_ARGUMENTS");const ports={gh:conditionalOwnerGh()};
+ try{if(process.argv.length!==6)hold("PILOT_ARGUMENTS");
+  // Same explicit selector as the exact-plan SOURCE helper. It never
+  // changes the default Day5 continuation or supplies paid authorization.
+  const runDayIndex=Number(process.env.P5B_PROSPECTIVE_PILOT_DAY??"5");
+  if(![5,8].includes(runDayIndex))hold("EXACT_CONDITIONAL_PILOT_DAY");
+  const ports={gh:conditionalOwnerGh(),runDayIndex};
   if(process.argv[2]==="READBACK_ORIGINAL_SETTLEMENTS"){
    const connectionString=prospectivePilotProductionDatabaseUrl(process.env),{Client}=createRequire(resolve(process.cwd(),"package.json"))("pg");
    ports.readOwnerSettlements=async scope=>{const client=new Client({connectionString,connectionTimeoutMillis:8000,application_name:"phase5b_conditional_post_owner_readonly"});

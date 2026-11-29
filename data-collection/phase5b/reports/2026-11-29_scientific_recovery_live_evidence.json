@@ -1,0 +1,122 @@
+{
+  "schema": "v39.phase5b.recovery-evidence-audit.v1",
+  "observedAtUtc": "2026-11-29T09:39:00Z",
+  "reviewedMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+  "reviewedCandidateBaseSha": "ea85bb291ec120988786c4db0ca8aee606991c76",
+  "relayMainSha": "4a061e1521c786d579dec1ccfa32ed0adec83a34",
+  "source": {
+    "repository": "HKcode22/ReplitTranvr",
+    "query": "actions/runs?branch=main&created=>=2026-11-28T21:41:42Z&per_page=100",
+    "pagesRead": 6,
+    "distinctRunsReturned": 510,
+    "latestCreatedAtUtc": "2026-11-29T09:34:38Z",
+    "paginationAtomic": false
+  },
+  "workflowConclusions": {
+    "success": 433,
+    "skipped": 76,
+    "failure": 1
+  },
+  "scientificObservations": {
+    "sourceChildRuns": [
+      {
+        "runId": 46200829980,
+        "createdAtUtc": "2026-11-28T23:16:59Z",
+        "headSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+        "conclusion": "success",
+        "classification": "ACTOR_ONLY_NO_PAID_GET",
+        "jobId": 141152415434,
+        "paidGetStep": "skipped",
+        "conditionalReadinessAtExecution": "NOT_YET_EFFECTIVE",
+        "providerCalls": 0,
+        "databaseWrites": 0
+      }
+    ],
+    "preparationRuns": 73,
+    "preparationConclusions": {
+      "skipped": 73
+    },
+    "paidSourceExecutionObserved": false,
+    "paidPostExecutionObserved": false,
+    "actualNewEligibleMembersVerified": 0,
+    "actualNewCutoffSafePreVerified": 0,
+    "actualNewPacketBVerified": 0,
+    "actualNewConditionalSettlementVerified": 0,
+    "actualNewPhysicalGateOutVerified": 0,
+    "note": "Zero verified counts describe evidence from this audit, not a fresh all-study owner database census. Private lineage and current owner journals remain unavailable."
+  },
+  "laterCommissioning": {
+    "runId": 46200740736,
+    "jobId": 141152130375,
+    "artifactId": 15285403972,
+    "artifactName": "conditional-post-commission",
+    "artifactZipSha256": "650219945b818c9f54b5a28b7a4a3fbbcdc30da4af42f8f633d9263c991b3ba2",
+    "artifactExpiresAtUtc": "2026-12-01T23:16:37Z",
+    "requiredProtectedStepsSucceeded": true,
+    "receiptObservedAtUtc": "2026-11-28T23:16:36.015Z",
+    "policyEffectiveUtc": "2026-11-29T02:45:00.000Z",
+    "policyExpiresUtc": "2026-12-27T04:00:00.001Z",
+    "policyCommitmentSha256": "9a2989939b0127da7ce725510d3405872fb56b590676e126cf604ce379e6dfaf",
+    "providerCalls": 0,
+    "databaseWrites": 0,
+    "signaturesIssued": 0,
+    "physicalGateOutCertified": false,
+    "publicActivationCurrentlyVerified": false,
+    "privateIntentAssociationVerified": false,
+    "receiptPath": "2026-11-28_conditional_commission_46200740736.json",
+    "receiptSha256": "5bab48d3f418ab51fa14d45635c7909e2c0f0fbc949ca5758a417f18e6b8674b",
+    "reviewSha256": "3525fb755f79b098e18b300d7b9673197d639291adb6758e45807f81f6522e24",
+    "migrationSha256": "b7ceafb495b7c88f660f43b1dc3950672cbf0f2a523144aae6a8ba3e57844a78"
+  },
+  "retention": {
+    "scheduledRunId": 46244660937,
+    "scheduledRunCreatedAtUtc": "2026-11-29T08:52:32Z",
+    "scheduledPrimaryJobId": 141288960057,
+    "backstopRunId": 46248090029,
+    "primaryJobId": 141299742052,
+    "phase7JobId": 141299741778,
+    "primaryObservedAtUtc": "2026-11-29T09:35:04.960Z",
+    "primaryLiveOriginals": 0,
+    "primaryEligibleOriginals": 0,
+    "primaryHardDueOriginals": 0,
+    "primaryUnboundLiveOriginals": 0,
+    "primaryDatabaseWritesPossible": false,
+    "primaryObjectDeletions": 0,
+    "privateDuePackets": 0,
+    "privateDueIndexes": 0,
+    "privateDueOperationalMetadataPackets": 0,
+    "phase7LiveLinks": 0,
+    "phase7DueLinks": 0,
+    "phase7DueBundles": 0,
+    "phase7DueFragments": 0,
+    "phase7DeletedLinks": 0,
+    "phase7DeletedBundles": 0,
+    "phase7DeletedFragments": 0,
+    "providerCalls": 0,
+    "backupOrPitrVerified": false,
+    "completeRetentionDeploymentVerified": false,
+    "scientificPreservationProved": false
+  },
+  "scopeCorrections": {
+    "callbackExpectedSha": "c3c3050e12c4e327f9c82c35c95f856f3c1cbd20",
+    "callbackDifferenceFromWorkerMainProvesScienceDeploymentFailure": false,
+    "explicitManualDayPreparationAllowedWhileAutomaticSchedulePaused": true,
+    "latestPublishStatus": "failed",
+    "latestPublishFailureCauseVerified": false
+  },
+  "effects": {
+    "providerCallsInitiated": 0,
+    "productionDatabaseConnectionsOpened": 0,
+    "productionDatabaseWritesInitiated": 0,
+    "productionVariableWrites": 0,
+    "productionWorkflowDispatches": 0,
+    "merges": 0,
+    "publications": 0,
+    "paidApiUnitsInitiated": 0,
+    "currentProviderBalanceVerified": false,
+    "dollarCostVerified": false
+  },
+  "scientificFamiliesClosed": [],
+  "phase6PaidGo": false,
+  "automaticResume": false
+}

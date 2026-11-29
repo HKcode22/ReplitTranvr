@@ -241,15 +241,24 @@ export async function runP6PrivatePostWithIndependentTransport(env:NodeJS.Proces
  * conditional schedule target never contributes a physical label. */
 export function p6ConditionalExecutionPhysicalObservability(a:any){
  if(a?.schema!=="v39.phase6.actual-post-outcome-observability.v1"||a.status!=="COMMITTED_POST_MATCHED_PRE_FIELD_OBSERVABILITY_NOT_ACTUAL_LABEL"||
+  a.preScope!=="CURRENTLY_RETAINED_PRE_IN_EXACT_PHYSICAL_SERVICE_PARTITION"||a.fullStudyDenominatorCertified!==false||
   a.actualGateOutNumericCandidates!==0||a.physicalGateOutLabels!==0||a.physicalRunwayLabels!==0||a.providerCalls!==0)hold("ACTUAL_PHYSICAL_OBSERVABILITY_REQUIRED");
  const value=(x:unknown)=>{if(typeof x!=="number"||!Number.isSafeInteger(x)||x<0)return hold("PHYSICAL_OBSERVABILITY_COUNT");return x};
  const hs=["T-24h","T-6h","T-90m"].map(h=>a.byHorizon?.[h]);
- const sum=(...keys:string[])=>hs.reduce((total,c)=>total+keys.reduce((n,k)=>n+value(c?.[k]),0),0);
- return {schema:"v39.phase5b.same-original-physical-field-observability.v1",status:"REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL",
+ const sum=(...keys:string[])=>value(hs.reduce((total,c)=>total+keys.reduce((n,k)=>n+value(c?.[k]),0),0));
+ const retainedNativePreHorizonObservations=sum("retainedCutoffSafePre"),matchedNativePostObservations=sum("matchedNativePost"),
+  idlessReportedServiceObservations=sum("idlessExactReportedService","idlessDepartureQueryContextService");
+ if(matchedNativePostObservations+idlessReportedServiceObservations>retainedNativePreHorizonObservations)hold("PHYSICAL_OBSERVABILITY_DENOMINATOR");
+ // P6_POST_PARTITION_PRE_SQL deliberately retains native operating-leg PRE
+ // only and excludes leg:g5a. Its zero matches do not measure conditional
+ // PRE coverage; global original-body field counts are a separate census.
+ return {schema:"v39.phase5b.same-original-physical-field-observability.v2",status:"REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL",
   originalPostDepartureRows:value(a.originalPostDepartureRows),postGenericScheduledRows:value(a.postGenericScheduledRows),postRevisedRows:value(a.postRevisedRows),postRunwayRows:value(a.postRunwayRows),
-  matchedNativePostObservations:sum("matchedNativePost"),idlessReportedServiceObservations:sum("idlessExactReportedService","idlessDepartureQueryContextService"),
+  matchedNativePostObservations,idlessReportedServiceObservations,
   retainedPrePostNotObserved:sum("postAbsent","idlessServiceNotObserved"),reportedGateBeforeRunwayObservations:sum("reportedGateBeforeRunway","idlessServiceReportedGateBeforeRunway"),
-  reportedGateAfterRunwayObservations:sum("reportedGateAfterRunway","idlessServiceReportedGateAfterRunway"),actualGateOutNumericCandidates:0,physicalGateOutLabels:0,physicalRunwayLabels:0};
+  reportedGateAfterRunwayObservations:sum("reportedGateAfterRunway","idlessServiceReportedGateAfterRunway"),actualGateOutNumericCandidates:0,physicalGateOutLabels:0,physicalRunwayLabels:0,
+  preMatchScope:"RETAINED_NATIVE_OPERATING_LEG_PRE_ONLY_EXCLUDES_CONDITIONAL_PRE",retainedNativePreHorizonObservations,
+  conditionalPreCoverageAssessed:false,fullStudyDenominatorCertified:false};
 }
 if(process.env.P6_PRIVATE_POST_CHILD_ENTRYPOINT==="1"){
  Promise.resolve().then(()=>runP6PrivatePostWithIndependentTransport(process.env,openP7LocalPostTransport(process.env))).then(x=>{

@@ -1,5 +1,8 @@
 # Phase5B — authorized prospective validation during the broad pause
 
+**Later evidence correction — November29:** this dated checkpoint preserves original authority, clocks and engineering history. Statements that no later commissioning/actors executed, and any blanket public-runtime SHA acquisition HOLD, are superseded by the [current causal and runtime-scope checkpoint](2026-11-29_SCIENTIFIC_RECOVERY_CAUSES_AND_RUNTIME_SCOPE.md). Commissioning 46200740736 and actor-only 46200829980 subsequently succeeded without paid acquisition; current activation/private journal association remain unknown. Reconcile their authentic original journals and never duplicate them. The latest owner explicitly renewed non-Agent Replit connector and browser/Shell authorization; the Replit AI Agent prohibition remains. I164 extends exact Day8 POST component parity; consolidated Day8 orchestration and actual production acceptance remain outstanding.
+
+
 ## Latest authority and actual starting state
 
 The owner's latest November 28 instruction explicitly authorizes a bounded, genuine paid end-to-end scientific test while broad Phase6 collection remains paused through **Monday, November 30, Pacific time**. It narrows the earlier blanket pause for this exact prospective validation only. **Tuesday, December 1, is an evidence-dependent review point, not an automatic restart date.** A one-time informational review is scheduled for approximately **08:00 America/Los_Angeles on Tuesday, December 1**. That review does not enable a runtime route, authorize a new paid run, or change the scientific calendar; it may conclude HOLD.
