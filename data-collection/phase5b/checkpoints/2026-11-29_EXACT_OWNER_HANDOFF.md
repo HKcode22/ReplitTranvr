@@ -284,3 +284,28 @@ provider request or spend occurred. Preserve the original Dec1–3 calendar,
 32-unit ceiling, main/relay pins and broad Phase6 pause. The next paid action
 remains conditional on the original window and fresh live guards; no evidence
 is manufactured ahead of those windows.
+
+
+## Nov29 22:58Z — F015/F041 reliability code and current boundary
+
+### Original I171 custody remains unresolved
+
+The accessible Replit Shell was checked read-only at 22:48:15.678Z: workspace `/home/runner/workspace`, clean `main` at `f8054d43a76db5ca0c9217a2851017196ba165b0`; expected Day8 private custody root and original lock absent; zero matching original/staged runner processes. The scan reported read-only, zero signals/provider calls/database writes. This is not a reconciliation of the earlier ambiguous handoff transition. No retry, signal, lock/journal change, branch switch or database/provider access occurred.
+
+PR987 is open/draft at exact head `138d48dc24e22bb3c56cf4ae61f9766acd0bea91`, based on production main `b7ca27f81d85525a0f473b258ca32ed0adec83a34` ; 34/34 first-attempt workflow runs are successful. The stdin import guard and stage-specific sanitized holds remain candidate code, not Replit adoption or a production transition.
+
+### F015 live retention state
+
+The previously recorded19:49Z deadline breach remains historical. Relay-triggered exact-main full-retention child [46319905703](https://github.com/HKcode22/ReplitTranvr/actions/runs/46319905703) completed both `phase7-expiry` and `primary-fids-expiry` jobs successfully at 22:49Z. Current due/hard-due counters were zero with no provider calls or writes. That verifies the later clean state only; per-object due times and uninterrupted cadence remain unknown.
+
+### F041 fallback engineering candidate
+
+The main controller heartbeat workflow still uses its existing `07,37 * * * *` schedule. At22:58Z the most recent scheduled success was [46299099293](https://github.com/HKcode22/ReplitTranvr/actions/runs/46299099293) at19:07:31Z; the seven expected slots 19:37 through 22:37 were absent. This does not identify why those schedule events were absent or prove a scientific miss.
+
+Relay PR #26 remains draft and production relay main remains `4a061e1521c786d579dec1ccfa32ed0adec83a34`. Candidate commit `642bcb2b804fb263bf95bc28304b45de43a80a06` adds I172/T169: dispatch the existing no-provider heartbeat only after a five-minute grace following a scheduled 07/37 UTC slot, first check active runs and then query same-slot run history to avoid duplicate dispatches on every relay pulse. History/read failures defer only this lane. Local relay offline suite: 64/64 passed. No GitHub Actions run was reported for the exact relay head by 22:58Z; the candidate is not deployed and does not alter the production route or target pin.
+
+### F029 source and integration boundary
+
+The exact source review found the existing Amendment E label evaluator remains pure and cannot authenticate a raw physical source. Existing BTS historical code retains separate scheduled and actual gate-departure fields, but the verified BTS source is a delayed monthly US-domestic reference; the current reference assessor emits wheels-off, not a same-cohort Phase6 gate-out label. Issue #200 remains open without authenticated source clarification. Such delayed linkage cannot be silently used to backfill the original PRE cutoff or extend identity/content retention. A protected source-specific adapter for the original cohort still lacks a qualified source/rights/provenance contract and lawful same-leg join. No scheduled revision or ADS-B proxy was promoted.
+
+No paid request, DB write, scientific closure, schedule/calendar change or production pin change occurred. Keep original Dec1–3 windows,32-unit ceiling, current budget/STOP rules and broad Phase6 pause; paid testing remains restricted to those original windows and fresh live guards.
