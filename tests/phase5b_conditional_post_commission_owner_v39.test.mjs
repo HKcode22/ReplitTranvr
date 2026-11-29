@@ -8,7 +8,7 @@ import {join} from "node:path";
 import {CONDITIONAL_OWNER_REPO,CONDITIONAL_OWNER_WORKFLOW,CONDITIONAL_COMMISSION_CONFIRM,CONDITIONAL_COMMISSION_STEPS,
  CONDITIONAL_REVIEW_PATH,CONDITIONAL_MIGRATION_PATH,CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE,
  conditionalOwnerSha,conditionalOwnerGh,conditionalOwnerGithubEnv,readConditionalOwnerArtifactZip,runConditionalPostCommissionOwner,
- createConditionalOwnerContext,runConditionalOwnerWorkflow,reconcileConditionalPostCommissionEvidence,validateConditionalCommissionReceipt,
+ verifyActiveConditionalPostPolicy,createConditionalOwnerContext,runConditionalOwnerWorkflow,reconcileConditionalPostCommissionEvidence,validateConditionalCommissionReceipt,
  CONDITIONAL_FRESH_COMMISSION_PREDECESSOR,runFreshConditionalPostCommissionOwner}
  from "../scripts/v39_phase5b_conditional_post_commission_owner.mjs";
 const HEAD="a".repeat(40),POLICY="b".repeat(64),ROOT="repos/"+CONDITIONAL_OWNER_REPO,RUN=883311,NOW=Date.parse("2026-11-28T23:00:00.000Z");
@@ -479,3 +479,15 @@ if(process.env.GH_HOST!=='github.com'||process.env.V39_PHASE6_PROCESS_ARMED!=='0
   assert.equal(conditionalOwnerGithubEnv(env).DATABASE_URL,undefined);assert.deepEqual(await conditionalOwnerGh(env)(["api","--method","GET","user"]),{login:"HKcode22"});
  }finally{rmSync(d,{recursive:true,force:true});}
 });
+
+for(const fault of ["", "shadow", "paidParent", "wrongFilename", "failed"])
+ test("active policy observation without owner journals "+(fault||"verifies existing evidence"),async()=>{
+ const dir=temp();try{
+  const f=fixture(dir,{fault});f.repo[CONDITIONAL_APPROVAL_VARIABLE]="1";f.repo[CONDITIONAL_COMMITMENT_VARIABLE]=POLICY;f.state.now=NOW+2*86400000;
+  const before=directorySnapshot(dir);
+  const run=()=>verifyActiveConditionalPostPolicy(HEAD,dir,RUN,f.ports,{reviewBytes:review,sqlBytes:sql});
+  if(fault)await assert.rejects(run(),/HOLD_/);
+  else {const result=await run();assert.equal(result.status,"ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO");assert.equal(result.readinessReverified,false);assert.equal(result.workflowDispatches,0);assert.equal(result.phase6PaidGo,false);}
+  assert.deepEqual(directorySnapshot(dir),before);assert(f.state.calls.every(args=>args[2]==="GET"));
+ }finally{rmSync(dir,{recursive:true,force:true});}
+ });
