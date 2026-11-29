@@ -183,6 +183,17 @@ export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifa
   await c.sleep(5000);
  }
  if(r.conclusion!=="success")return {status:"WORKFLOW_FAILED_NO_REPLAY",runId:id,workflowDispatches:dispatches};
+ const observed=await observeConditionalOwnerWorkflow(c,{id,createdAtUtc:intent.createdAtUtc,workflow,job,steps,artifactName,artifactFile,validateReceipt,run:r});
+ return {...observed,workflowDispatches:dispatches};
+}
+
+/** GET-only verification of an existing protected execution. This does not
+ * reconstruct an intent, grant mutation authority, or claim fresh readiness.
+ * Its caller must bind the exact known run and separately assess activation.
+ */
+export async function observeConditionalOwnerWorkflow(c,{id,createdAtUtc,workflow,job,steps,artifactName,artifactFile,validateReceipt,run}){
+ const r=validateConditionalOwnerRun(c,run,id,createdAtUtc,workflow);
+ if(r.status!=="completed"||r.conclusion!=="success")hold("OBSERVED_RUN_NOT_SUCCESSFUL");
  const evidenceStarted=c.clock(),jobs=await c.get(ROOT+"/actions/runs/"+id+"/jobs?filter=all&per_page=100");
  if(!ID(jobs?.total_count)||jobs.total_count>5||!Array.isArray(jobs.jobs)||jobs.jobs.length!==jobs.total_count||new Set(jobs.jobs.map(x=>x?.id)).size!==jobs.total_count||
   jobs.jobs.some(x=>!ID(x?.id)||x.run_id!==id||x.head_sha!==c.head||x.run_attempt!==1||x.status!=="completed"))hold("ACTUAL_JOB_SET");
@@ -203,11 +214,11 @@ export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifa
   artifact.workflow_run?.id!==id||artifact.workflow_run.head_sha!==c.head||artifact.workflow_run.head_branch!=="main"||utc(artifact.created_at)<a||utc(artifact.created_at)>c.clock()||utc(artifact.expires_at)<=c.clock())hold("ACTUAL_ARTIFACT_IDENTITY");
  const bytes=await c.get(ROOT+"/actions/artifacts/"+artifact.id+"/zip");
  const receipt=readConditionalOwnerArtifactZip(bytes,artifactFile);validateReceipt(receipt,{head:c.head,runId:id,startedAt:a,completedAt:z,now:c.clock()});
- const final=validateConditionalOwnerRun(c,await c.get(ROOT+"/actions/runs/"+id),id,intent.createdAtUtc,workflow);
+ const final=validateConditionalOwnerRun(c,await c.get(ROOT+"/actions/runs/"+id),id,createdAtUtc,workflow);
  if(final.status!=="completed"||final.conclusion!=="success")hold("FINAL_RUN_CHANGED");
  await c.guard();validateReceipt(receipt,{head:c.head,runId:id,startedAt:a,completedAt:z,now:c.clock()});
  if(c.clock()-evidenceStarted>60000)hold("STALE_COMPLETED_PROOF");
- return {status:"PROTECTED_WORKFLOW_ARTIFACT_VERIFIED",workflowDispatches:dispatches,runId:id,protectedJobId:j.id,artifactId:artifact.id,receipt};
+ return {status:"PROTECTED_WORKFLOW_ARTIFACT_VERIFIED",workflowDispatches:0,runId:id,protectedJobId:j.id,artifactId:artifact.id,receipt};
 }
 const COMMISSION_KEYS=["schema","status","repository","headSha","runId","runAttempt","observedAtUtc","policyCommitmentSha256","policyEffectiveUtc","policyExpiresUtc","reviewSha256","migrationSha256","providerCalls","databaseWrites","signaturesIssued","paidParentEnabled","physicalGateOutCertified"];
 export function validateConditionalCommissionReceipt(x,proof,reviewSha,migrationSha,{allowHistoricalReadiness=false}={}){
