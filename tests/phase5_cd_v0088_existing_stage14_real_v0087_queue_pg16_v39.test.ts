@@ -1079,7 +1079,7 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
       };
       const pilotBefore=await pilotCensus();
       expect(pilotBefore).toMatchObject({reserved:true,reserved_units:2,bound:true,timely_bound:true,
-       pre_rows:1,cutoff_safe_pre_rows:1,verified_pre_rows:1,durable_packet_b_rows:1,conditional_packet_b_rows:1,uncertain_rows:0});
+       pre_rows:1,cutoff_safe_pre_rows:1,verified_pre_rows:1,durable_packet_b_rows:1,conditional_packet_b_rows:1,bound_member_observations:1,witnessed_packet_b_rows:0,uncertain_rows:0});
       expect(pilotBefore.evidence_expires_at_utc).toBeInstanceOf(Date);
       let postSettlementCensus:(()=>Promise<{anchor:Record<string,unknown>;derived:Record<string,unknown>}>)|undefined;
       if(witnessed&&process.env.V39_P5B_CONDITIONAL_POST_WITNESS_CI==="1"){
@@ -1283,7 +1283,7 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
       expect(preservedAfter?.exactLivePreRows).toBe(preservedBefore!.exactLivePreRows);
       expect(preservedAfter?.exactLivePreWithoutLivePacketBMetadataLink).toBe(preservedBefore!.exactLivePreWithoutLivePacketBMetadataLink+1);
       const pilotAfter=await pilotCensus();
-      expect(pilotAfter).toMatchObject({pre_rows:1,verified_pre_rows:1,durable_packet_b_rows:0,conditional_packet_b_rows:0,evidence_expires_at_utc:null});
+      expect(pilotAfter).toMatchObject({pre_rows:1,verified_pre_rows:1,durable_packet_b_rows:0,conditional_packet_b_rows:0,bound_member_observations:1,witnessed_packet_b_rows:0,evidence_expires_at_utc:null});
       if(postSettlementCensus){
        const after=await postSettlementCensus();expect(after.anchor.group_id).toBeNull();expect(after.derived).toMatchObject({status:"DERIVED_GROUP_ABSENT",durableConditionalBundleVerified:false});
        // Cohort-only retained inventory needs no expired source link and

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,unlinkSync,symlinkSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {acquireCompletionDay8Lock,completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {acquireCompletionDay8Lock,completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 import {scopedOwnerEnvironment} from "../scripts/v39_phase5b_owner_scoped_exec_v39.mjs";
 import {preActorDiagnosticDigest} from "../scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs";
 const head="a".repeat(40),main="b".repeat(40),repo={full_name:COMPLETION_REPO},relayRepo={full_name:"HKcode22/TravnrClockRelay"};
@@ -59,7 +59,8 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
    else if(call.name==="PRESERVATION_INITIAL")json={status:"P5B_RETENTION_AND_P7_STORAGE_METADATA_READONLY",totals:{cutoff_safe_pre_rows:0}};
    else if(call.name.startsWith("PILOT_INSPECT_"))json=inspect(call.args[2]);
    else if(call.name.startsWith("PILOT_SUBMISSION_"))json=prior?{status:"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY",dispatchIdentityReconciled:true,workflowDispatches:0,matchingRunIds:runIds}:{status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:4,acknowledgedRunIds:runIds};
-   else if(call.name.startsWith("PILOT_ACTUAL_READBACK_")||call.name==="PILOT_T6_AFTER_ORIGINAL_CUTOFFS"||call.name.startsWith("PILOT_FINAL_READBACK_"))json={status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE",readback:{status:fullPositive?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",independentOwnerReadback:true,conditional_packet_b_rows:fullPositive?4:0,physicalOutcomeCertified:false}};
+   else if(call.name.startsWith("PILOT_ACTUAL_READBACK_")||call.name==="PILOT_T6_AFTER_ORIGINAL_CUTOFFS"||call.name.startsWith("PILOT_FINAL_READBACK_"))json={status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE",readback:{status:fullPositive?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",independentOwnerReadback:true,conditional_packet_b_rows:fullPositive?4:0,physicalOutcomeCertified:false,
+    ...(day8?{runDayIndex:8,horizon:call.args[2],observedAtUtc:iso(at),source_opportunities:4,durable_packet_b_rows:fullPositive?4:0,witnessed_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?4:0,witnessed_conditional_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?4:0,uncertain_rows:0,minimumEvidenceExpiryUtc:fullPositive?iso(at+3600000):null}:{})}};
    else if(call.name==="DAY8_NONPAID_PREPARATION")json={status:"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED"};
    else if(call.name==="DAY5_NONPAID_PREPARATION")json={status:"DAY5_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED",preparedQueryCountCertified:false};
    else if(call.name==="DAY5_PREPARATION_DB_READBACK")json={readiness:{preparedCount:0,drawCount:4}};
@@ -701,4 +702,42 @@ test("Day8 rejects a successful actor receipt for Day5 before budget or SOURCE",
  const f=fixture({day8:true,alter:(call,out)=>{if(call.name==="PRE_ACTORS")out.json.runDayIndex=5;}});
  await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_ACTOR_RECEIPT_SCOPE/);
  assert(!f.calls.some(c=>c.name?.startsWith("REST_BUDGET_")||c.name?.startsWith("PILOT_SUBMISSION_")));
+});
+
+// T166: a terminal early SOURCE job is not the end of all original PRE clocks.
+test("T166 Day8 complete zero T24 stops before new T6/T90/POST admission and saves HOLD",async()=>{
+ const f=fixture({day8:true});await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_LATER_SOURCE/);
+ const calls=f.calls.filter(c=>c.name);assert.deepEqual(calls.filter(c=>c.name.startsWith("PILOT_SUBMISSION_")).map(c=>c.name),["PILOT_SUBMISSION_T24h"]);
+ assert(!calls.some(c=>c.name.startsWith("REST_BUDGET_T6h")||c.name.startsWith("DAY5_CONDITIONAL_POST_")));
+ assert(f.saved.some(x=>x.name==="DAY8_LATER_ADMISSION_HOLD"&&x.value.status==="HOLD_NO_WITNESSED_T24_PACKET_B"));
+ assert(f.saved.some(x=>x.name==="COMPLETION_PROGRESS"&&x.value.sourceWindows[0].includesAllOriginalCutoffs));
+});
+test("T166 Day8 early zero waits for complete T24 clocks and permits genuine all-tier witness",async()=>{
+ const finalAt=Date.parse("2026-12-02T06:05:00.000Z");
+ const f=fixture({day8:true,fullPositive:true,alter:(call,out,state)=>{
+  if(call.name==="PILOT_ACTUAL_READBACK_T24h"){
+   const e=out.json.readback;e.conditional_packet_b_rows=0;e.witnessed_conditional_packet_b_rows=0;
+   e.witnessed_packet_b_rows=state.at<finalAt?0:1;e.status="ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN";
+  }
+ }});const out=await f.run(COMPLETION_DAY8_MODE);
+ assert.equal(out.day8T24LaterAdmission.allowNewLaterSourceAdmission,true);assert.equal(out.day8T24LaterAdmission.witnessedPacketBRows,1);
+ assert.equal(out.day8T24LaterAdmission.witnessedConditionalPacketBRows,0);assert.equal(out.boundedConditionalRecoveryDemonstrated,false);
+ assert.equal(f.calls.filter(c=>c.name?.startsWith("PILOT_SUBMISSION_")).length,3);
+});
+for(const change of [e=>{e.uncertain_rows=1;},e=>{delete e.witnessed_packet_b_rows;},e=>{e.observedAtUtc="2026-12-02T05:59:59.000Z";},e=>{e.minimumEvidenceExpiryUtc=e.observedAtUtc;}])test("T166 Day8 unverified T24 evidence prevents later new paid admission",async()=>{
+ const f=fixture({day8:true,fullPositive:true,alter:(call,out)=>{if(call.name==="PILOT_ACTUAL_READBACK_T24h")change(out.json.readback);}});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_LATER_SOURCE/);
+ assert.equal(f.calls.filter(c=>c.name?.startsWith("PILOT_SUBMISSION_")).length,1);
+ assert(f.saved.some(x=>x.name==="DAY8_LATER_ADMISSION_HOLD"&&x.value.status==="HOLD_T24_PRESERVATION_UNCERTAIN"));
+});
+test("T166 Day8 zero T24 permits only existing intent reconciliation, never new POST",async()=>{
+ const f=fixture({day8:true,prior:true});await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_POST/);
+ assert.equal(f.calls.filter(c=>c.name?.startsWith("PILOT_SUBMISSION_")).length,3);
+ assert(f.calls.filter(c=>c.name?.startsWith("PILOT_SUBMISSION_")).every(c=>c.args[0]==="RECONCILE_PRIOR_INTENT_READONLY"));
+ assert(!f.calls.some(c=>c.name?.startsWith("DAY5_CONDITIONAL_POST_")));
+});
+test("T166 parent refuses a fresh ACK in prior-intent mode",async()=>{
+ const f=fixture({day8:true,prior:true,alter:(call,out)=>{if(call.name==="PILOT_SUBMISSION_T24h")out.json={status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:4,acknowledgedRunIds:runIds};}});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/PRIOR_SOURCE_RECONCILIATION_ONLY_NO_REPLAY/);
+ assert.equal(f.calls.filter(c=>c.name?.startsWith("PILOT_SUBMISSION_")).length,1);
 });

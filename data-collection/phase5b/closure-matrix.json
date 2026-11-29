@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-11-29T09:59:35.000Z",
-  "exactCandidate": "PR #987 successor of b9504fa6094f57257a056a972cd5a05af5e310b7. The predecessor passed34/34 first-attempt workflows, actual restricted V0091 PG16 12/12 and full offline4812 passed/256 skipped. I166/T163 adds prompt POST owner-readback priority after due paid admission and before optional publication; local owner/bootstrap177/177 passed, successor exact hosted CI and owner execution remain separate. Production main b7ca27f81d85525a0f473b25859748b5b68ab854 and relay4a061e15 remain unchanged; no scientific closure.",
+  "exactCandidate": "PR #987 successor of 9184d39ecd327162014e19b3db50899fb51c91a4 (34/34 first-attempt CI on predecessor). I169/T166 candidate: Day8 T24 witness spend guard, exact original member denominators and no-replay prior-intent mode. Successor CI and coordinated owner adoption outstanding; production main/relay and running immutable helper pins unchanged.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -45,9 +45,10 @@
         "I086",
         "I087",
         "I098",
-        "I099"
+        "I099",
+        "I169"
       ],
-      "next": "Reconcile terminal paid child receipt to exact reservation/binding; preserve missingness",
+      "next": "Reconcile each selected original opportunity and reservation/binding to actual terminal receipt and member counts. Unbound count is unknown, not observed zero.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P1_SCIENTIFIC",
       "workstream": "source_effectiveness"
@@ -82,7 +83,7 @@
         "I153",
         "I158"
       ],
-      "next": "Latest owner authorizes bounded original Day5 validation during broad pause. Require genuine eligible tier-specific observations, cutoff-safe PRE and independent Packet B evidence; no native physical identity fabricated.",
+      "next": "Genuine eligible tier-specific observations, cutoff-safe PRE and independent Packet B on original Day8; no native physical identity fabricated.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -149,9 +150,10 @@
         "I162",
         "I164",
         "I167",
-        "I168"
+        "I168",
+        "I169"
       ],
-      "next": "Require repeated successful prospective acquisition and preservation with actual failed/skipped/censored opportunities and usable distinct-observation denominators. Broad schedule skips during the pause are expected; exact-day manual preparation remains available. Day8 SOURCE/POST components need actual original draw, prepared ledger, authenticated owner execution and independent evidence; the consolidated runner remains Day5-only.",
+      "next": "Require actual repeated prospective acquisition/preservation and full original opportunity, failed/censored/missing and usable denominators. I168 consolidated Day8 runner is pinned to 9184d39e; I169 candidate guards new later admissions after complete T24 readback and requires separate safe adoption.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -197,7 +199,7 @@
         "I010",
         "I151"
       ],
-      "next": "Correct budget authorization pin from stage artifact31677d1a\u2026 to commissioned manifesta596feb9\u2026; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
+      "next": "Correct budget authorization pin from stage artifact31677d1a… to commissioned manifesta596feb9…; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -241,9 +243,10 @@
         "I098",
         "I099",
         "I103",
-        "I105"
+        "I105",
+        "I169"
       ],
-      "next": "Current free-feed check safe gap; historical provider cause unresolved",
+      "next": "Reconcile terminal original HTTP/no-content/body results and airport/horizon denominators; no paid replay or inferred external cause. I169 records bound member count and unbound unknown; worker logs distinguish no-content.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P1_SCIENTIFIC",
       "workstream": "source_effectiveness"
@@ -377,9 +380,10 @@
         "I157",
         "I158",
         "I166",
-        "I168"
+        "I168",
+        "I169"
       ],
-      "next": "Latest study inventory remains20:23:12.872Z with zero cutoff-safe PRE/Packet B. Record genuine positive readbacks before raw expiry and independently inspect lawful durable evidence afterward; no replay, shifted windows or expired raw reconstruction.",
+      "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -451,9 +455,10 @@
         "I163",
         "I164",
         "I167",
-        "I168"
+        "I168",
+        "I169"
       ],
-      "next": "Require genuine prospective SOURCE, independent review/witness, restricted enrollment and atomic Stage14/Packet B. Callback is deliberately pinned separately from scientific main; public-app version disagreement alone is not a science-worker failure. I163 verifies raw build inputs, not a running artifact. I162/I164 Day8 components require exact CI and genuine original production evidence.",
+      "next": "Require genuine prospective SOURCE, distinct technical review/witness and restricted enrollment to atomic Stage14/Packet B. I169 prevents new later admissions without full original T24 witness proof; separate native and conditional tiers. No standalone authority inferred.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -673,7 +678,7 @@
         "I166",
         "I168"
       ],
-      "next": "Reconcile already successful protected commission46200740736 and actor-only46200829980 against authentic original private journals; do not duplicate or reconstruct them. Current activation and freshness remain unverified. Require independent actual publication, distinct original paid POST, signing and independently verified durable settlement. Conditional schedule revision cannot certify physical gate-out.",
+      "next": "Require actual original Day8 publication, distinct paid POST, signing and independent durable settlement; protected commission 46200740736 and actor-only 46200829980 were nonpaid readiness, later owner active-policy readback was dated. Conditional outcome is not physical gate-out.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -905,8 +910,8 @@
     "requiredFirstAttemptWorkflowPaths": 33,
     "v0116ProductionInstalled": true,
     "conditionalPostProductionCommissioned": false,
-    "lastActualScientificReadbackUtc": "2026-11-28T20:23:12.872Z",
-    "productionEvidencePermission": "OWNER_AUTHORIZED_BOUNDED_ORIGINAL_DAY5_VALIDATION_DURING_BROAD_PHASE6_PAUSE",
+    "lastActualScientificReadbackUtc": "2026-11-29T10:35:15.717Z",
+    "productionEvidencePermission": "OWNER_AUTHORIZED_BOUNDED_ORIGINAL_DAY8_VALIDATION_DURING_BROAD_PHASE6_PAUSE",
     "targetReviewedHead": "0f6d691ade52793c88b37b5217795c5bc7516da8",
     "targetFirstAttemptWorkflowRuns": 35,
     "targetFirstAttemptWorkflowSuccesses": 35,
@@ -1143,7 +1148,7 @@
     "hourlyReadOnlyMonitor": {
       "scheduled": true,
       "startsPacific": "2026-11-28T16:00:00-08:00",
-      "lastScheduledPacific": "2026-12-01T07:00:00-08:00",
+      "lastScheduledPacific": "2026-12-03T02:00:00-08:00",
       "cadence": "HOURLY",
       "scope": "OBSERVE_GITHUB_RUNS_STEPS_SAFE_RECEIPTS_RETENTION_ONLY",
       "workflowDispatchesAuthorized": false,
@@ -1283,7 +1288,7 @@
       "runDayIndex": 8,
       "retainedCohort": 7,
       "day5DefaultPreserved": true,
-      "consolidatedDay8RunnerImplemented": false,
+      "consolidatedDay8RunnerImplemented": true,
       "localOwnerHelperTestsPassed": 395,
       "localProducerIntegrationTestsPassed": 50,
       "actualRestrictedPg16ExactHeadRequired": true,
@@ -1303,15 +1308,38 @@
       "extraProviderCalls": 0,
       "ownerUpgradeRequiredBeforeWorkerEmission": true,
       "deployed": false
+    },
+    "day8WitnessAdmissionCandidate": {
+      "implementation": "I169",
+      "regression": "T166",
+      "predecessor": "9184d39ecd327162014e19b3db50899fb51c91a4",
+      "priorPinnedRunnerUnchanged": true,
+      "newCandidateHostedCiVerified": false,
+      "actualOwnerAdoptionVerified": false,
+      "actualPaidValidationVerified": false,
+      "broadPhase6ResumeRequiresSeparateEvidenceDecision": true
     }
   },
   "registerCounts": {
     "failures": 59,
-    "implementations": 166,
-    "regressionScenarios": 163,
+    "implementations": 169,
+    "regressionScenarios": 166,
     "incompleteComponents": 10
   },
   "currentIteration": {
+    "newFailureFamilies": 0,
+    "newImplementations": [
+      "I169"
+    ],
+    "newRegressionScenarios": [
+      "T166"
+    ],
+    "newComponents": 0,
+    "newFailureClosures": 0,
+    "newScientificClosures": 0,
+    "newCompletedComponents": 0
+  },
+  "previousIteration": {
     "newFailureFamilies": 0,
     "newImplementations": [
       "I161",
@@ -1328,21 +1356,6 @@
       "T161",
       "T162",
       "T163"
-    ],
-    "newComponents": 0,
-    "newFailureClosures": 0,
-    "newScientificClosures": 0,
-    "newCompletedComponents": 0
-  },
-  "previousIteration": {
-    "newFailureFamilies": 0,
-    "newImplementations": [
-      "I159",
-      "I160"
-    ],
-    "newRegressionScenarios": [
-      "T156",
-      "T157"
     ],
     "newComponents": 0,
     "newFailureClosures": 0,

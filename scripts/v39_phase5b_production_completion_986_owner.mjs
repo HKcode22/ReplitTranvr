@@ -164,6 +164,25 @@ export function verifyCompletionPostAccounting(value){
  return accounted;
 }
 
+/** Day8 is a bounded witnessed-preservation experiment, not permission to
+ * spend every later query after a zero or unverified T24 result. The DB clock
+ * is authoritative; a terminal early zero is not a complete-window result. */
+export function assessDay8T24LaterAdmission(w){
+ const e=w?.evidence,cutoff=Date.parse(w?.originalLastPossibleCutoffUtc),observed=Date.parse(e?.observedAtUtc),expiry=Date.parse(e?.minimumEvidenceExpiryUtc);
+ const count=x=>Number.isSafeInteger(x)&&x>=0;
+ const complete=w?.horizon==="T-24h"&&w.includesAllOriginalCutoffs===true&&Array.isArray(w.runs)&&w.runs.length===4&&
+  new Set(w.runs.map(x=>x.runId)).size===4&&w.runs.every(x=>Number.isSafeInteger(x.runId)&&x.runId>0&&x.status==="completed")&&
+  e?.independentOwnerReadback===true&&e.runDayIndex===8&&e.horizon==="T-24h"&&e.source_opportunities===4&&
+  Number.isFinite(cutoff)&&Number.isFinite(observed)&&observed>=cutoff&&count(e.witnessed_packet_b_rows)&&count(e.witnessed_conditional_packet_b_rows)&&
+  count(e.durable_packet_b_rows)&&e.witnessed_conditional_packet_b_rows<=e.witnessed_packet_b_rows&&e.witnessed_packet_b_rows<=e.durable_packet_b_rows&&count(e.uncertain_rows);
+ const allowed=Boolean(complete&&e.uncertain_rows===0&&e.witnessed_packet_b_rows>0&&Number.isFinite(expiry)&&expiry>observed);
+ const status=allowed?"WITNESSED_T24_PRESERVATION_OBSERVED_LATER_ADMISSION_STILL_REQUIRED":
+  complete&&e.uncertain_rows===0&&e.witnessed_packet_b_rows===0?"HOLD_NO_WITNESSED_T24_PACKET_B":"HOLD_T24_PRESERVATION_UNCERTAIN";
+ return {status,allowNewLaterSourceAdmission:allowed,completeOriginalCutoffObservation:Boolean(complete),
+  witnessedPacketBRows:complete?e.witnessed_packet_b_rows:null,witnessedConditionalPacketBRows:complete?e.witnessed_conditional_packet_b_rows:null,
+  observedAtUtc:Number.isFinite(observed)?e.observedAtUtc:null,standaloneLaterAuthorityInferred:false,phase6PaidGo:false};
+}
+
 /** Ports allow tests to exercise ordering, failure and restart behavior without
  * a production token, owner database, workflow or provider call. */
 export async function runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api,invoke,save,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),progress=()=>{}}){
@@ -301,6 +320,10 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
    inspected=await call("PILOT_INSPECT_"+key,"DB_AND_GH","scripts/v39_phase5b_prospective_source_pilot_owner.mjs",["INSPECT",current,horizon,join(receiptDirectory,"source")]);
    need(inspected?.status==="READONLY_ORIGINAL_PROSPECTIVE_WINDOW"&&inspected.scope?.runDayIndex===(day8?8:5)&&inspected.scope?.horizon===horizon,"PILOT_INSPECTION");
    const ready=inspected.readiness,status=ready?.status;
+   if(day8&&horizon!=="T-24h"&&out.day8T24LaterAdmission?.allowNewLaterSourceAdmission!==true&&status!=="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"){
+    await save("DAY8_LATER_ADMISSION_HOLD",{...out.day8T24LaterAdmission,horizon,priorIntentPresent:false,automaticReplay:false});
+    need(false,"DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_LATER_SOURCE");
+   }
    if(status==="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED"||status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY")break;
    need(clock()<=timestamp(inspected.scope.prearmClosesUtc),"ORIGINAL_PREARM_MISSED_NO_REPLAY");
    if(day8&&status==="WAIT_ORIGINAL_DAY_PREPARATION"&&clock()<Date.parse("2026-12-01T16:00:00.000Z")){
@@ -323,7 +346,8 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   need(inspected&&["READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED","PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"].includes(inspected.readiness?.status),"PILOT_WAIT_LIMIT");
   const prior=inspected.readiness.status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY";
   if(!prior)await audits(key+"_PRE_DISPATCH");
-  const dispatch=await call("PILOT_SUBMISSION_"+key,"DB_AND_GH","scripts/v39_phase5b_prospective_source_pilot_owner.mjs",["DISPATCH_FIRST_WINDOW_ONCE",current,horizon,join(receiptDirectory,"source")]);
+  const dispatch=await call("PILOT_SUBMISSION_"+key,"DB_AND_GH","scripts/v39_phase5b_prospective_source_pilot_owner.mjs",[prior?"RECONCILE_PRIOR_INTENT_READONLY":"DISPATCH_FIRST_WINDOW_ONCE",current,horizon,join(receiptDirectory,"source")]);
+  need(!prior||dispatch?.status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"&&dispatch.workflowDispatches===0,"PRIOR_SOURCE_RECONCILIATION_ONLY_NO_REPLAY");
   need(dispatch?.status==="FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF"||
    dispatch?.status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"&&dispatch.dispatchIdentityReconciled===true,"PILOT_ACK_UNKNOWN_NO_REPLAY");
   const runIds=dispatch.acknowledgedRunIds??dispatch.matchingRunIds;
@@ -350,7 +374,17 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   out.sourceWindows.push({horizon,dispatchStatus:dispatch.status,runs:observedRuns,evidence:evidence.readback,
    originalLastPossibleCutoffUtc:new Date(lastOriginalCutoff).toISOString(),
    observedThroughUtc:new Date(clock()).toISOString(),includesAllOriginalCutoffs:clock()>=lastOriginalCutoff});
+  if(day8&&horizon==="T-24h"){
+   out.day8T24LaterAdmission=assessDay8T24LaterAdmission(out.sourceWindows.at(-1));
+   await save("DAY8_T24_LATER_ADMISSION",out.day8T24LaterAdmission);
+  }
   await save("COMPLETION_PROGRESS",out);
+ }
+ if(day8&&out.day8T24LaterAdmission?.allowNewLaterSourceAdmission!==true){
+  // Prior SOURCE intents may have been reconciled read-only; do not infer
+  // permission for a new publication or paid POST from that history.
+  await save("DAY8_LATER_ADMISSION_HOLD",{...out.day8T24LaterAdmission,horizon:"POST",automaticReplay:false});
+  need(false,"DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_POST");
  }
  if(fullDay5){
   // All original T6 cutoffs have elapsed by this point, and T90 has already

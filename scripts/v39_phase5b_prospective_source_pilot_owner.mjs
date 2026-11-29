@@ -34,7 +34,7 @@ export const PILOT_PRE_REQUIRED_FLAGS=Object.freeze({P6_PRIVATE_LATER_ENROLL_ENA
  P6_PRIVATE_T24_ENROLL_ENABLED:"1",P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED:"1",P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED:"1",
  P5_CD_GH_PRE_SCHEDULE_ENABLED:"1",P6_PRIVATE_T24_EXECUTION_ENABLED:"1",P5_CD_GH_T24_SCHEDULE_ENABLED:"1",P6_T24_CUSTODY_ENABLED:"1"});
 const ROOT="repos/"+PILOT_REPO,OWNER="HKcode22",SLOTS=["HUB","MID_A","MID_B","REGIONAL"];
-const HORIZONS=["T-24h","T-6h","T-90m"],MODES=["INSPECT","DISPATCH_FIRST_WINDOW_ONCE","READBACK"];
+const HORIZONS=["T-24h","T-6h","T-90m"],MODES=["INSPECT","DISPATCH_FIRST_WINDOW_ONCE","RECONCILE_PRIOR_INTENT_READONLY","READBACK"];
 const SHA=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.exec(x)?.[0]===x;
 const CODE=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.exec(x)?.[0]===x;
 const ID=x=>Number.isSafeInteger(x)&&x>0;
@@ -163,7 +163,7 @@ export function makeProspectivePilotChildInputs(scope,queries,indexRow,registryR
 
 export const PILOT_PRESERVATION_SQL=`
  WITH chosen AS MATERIALIZED (
-  SELECT q.*,b.population_query_id,b.response_hash,b.rights_review_sha256 bound_rights,b.bound_at_utc,b.source_expires_at_utc,
+  SELECT q.*,b.population_query_id,b.response_hash,b.rights_review_sha256 bound_rights,b.bound_at_utc,b.source_expires_at_utc,b.normalized_members_count,
    a.reservation_sha256,a.charged_reserved_units,r.raw_expired_at_utc,r.raw_payload IS NOT NULL raw_present,
    least(r.raw_persisted_at_utc+interval '24 hours',b.source_expires_at_utc) access_deadline,
    CASE WHEN r.raw_payload IS NOT NULL AND r.raw_expired_at_utc IS NULL
@@ -179,7 +179,7 @@ export const PILOT_PRESERVATION_SQL=`
   FROM chosen q LEFT JOIN clean.phase5_cd_pre_task_v39 t ON t.manifest_sha256=q.manifest_sha256 AND t.horizon=q.horizon
    AND t.source_population_query_id=q.population_query_id::text AND t.source_response_sha256=q.response_hash GROUP BY q.query_digest
  ), joined AS (
-  SELECT q.query_digest,q.query_key,q.reservation_sha256,q.charged_reserved_units,q.population_query_id,q.bound_at_utc,q.prediction_cutoff_utc query_cutoff,
+  SELECT q.query_digest,q.query_key,q.reservation_sha256,q.charged_reserved_units,q.population_query_id,q.bound_at_utc,q.prediction_cutoff_utc query_cutoff,q.normalized_members_count,
    s.id snapshot_id,s.created_at<s.prediction_cutoff_utc cutoff_safe,
    (t.state='VERIFIED_ON_TIME' AND t.verified_snapshot_id=s.id AND t.verified_receipt_sha256 ~ '^[a-f0-9]{64}$' AND t.packet_sha256 ~ '^[a-f0-9]{64}$'
     AND t.selected_native_t_utc=s.selected_t_milestone_utc AND t.prediction_cutoff_utc=s.prediction_cutoff_utc
@@ -211,33 +211,42 @@ export const PILOT_PRESERVATION_SQL=`
  ) SELECT query_digest,query_key,bool_or(reservation_sha256 IS NOT NULL) reserved,
   coalesce(max(charged_reserved_units),0)::int reserved_units,bool_or(population_query_id IS NOT NULL) bound,
   bool_or(population_query_id IS NOT NULL AND bound_at_utc<=query_cutoff) timely_bound,
+  max(normalized_members_count)::int bound_member_observations,
   count(DISTINCT snapshot_id)::int pre_rows,count(DISTINCT snapshot_id) FILTER(WHERE cutoff_safe)::int cutoff_safe_pre_rows,
   count(DISTINCT snapshot_id) FILTER(WHERE cutoff_safe AND verified_task)::int verified_pre_rows,
   count(DISTINCT snapshot_id) FILTER(WHERE cutoff_safe AND verified_task AND durable_fragment)::int durable_packet_b_rows,
   count(DISTINCT snapshot_id) FILTER(WHERE cutoff_safe AND verified_task AND durable_fragment AND conditional_pre)::int conditional_packet_b_rows,
   count(DISTINCT snapshot_id) FILTER(WHERE cutoff_safe AND verified_task AND durable_fragment AND conditional_pre AND t24_witness)::int witnessed_conditional_packet_b_rows,
+  count(DISTINCT snapshot_id) FILTER(WHERE cutoff_safe AND verified_task AND durable_fragment AND t24_witness)::int witnessed_packet_b_rows,
   coalesce(max(u.uncertain_rows),0)::int uncertain_rows,
-  min(evidence_expires_at_utc) FILTER(WHERE cutoff_safe AND verified_task AND durable_fragment AND conditional_pre) evidence_expires_at_utc
+  min(evidence_expires_at_utc) FILTER(WHERE cutoff_safe AND verified_task AND durable_fragment) evidence_expires_at_utc
  FROM joined LEFT JOIN task_uncertainty u USING(query_digest) GROUP BY query_digest,query_key ORDER BY query_key`;
 
 export function projectProspectivePilotPreservation(scope,rows,observedAtUtc){
  checkScope(scope);const observed=ms(observedAtUtc);
  const fields=["pre_rows","cutoff_safe_pre_rows","verified_pre_rows","durable_packet_b_rows","conditional_packet_b_rows","witnessed_conditional_packet_b_rows"];
  if(!Array.isArray(rows)||rows.length!==4)hold("READBACK_DENOMINATOR");
- const seen=new Set(),keys=new Set(),expiries=[],totals=Object.fromEntries([...fields,"uncertain_rows","reservations","reserved_units","bindings","timely_bindings"].map(k=>[k,0]));
+ const seen=new Set(),keys=new Set(),expiries=[],perQuery=[],totals=Object.fromEntries([...fields,"witnessed_packet_b_rows","bound_member_observations","uncertain_rows","reservations","reserved_units","bindings","timely_bindings"].map(k=>[k,0]));
  for(const r of rows){
   if(!SHA(r.query_digest)||seen.has(r.query_digest)||!scope.queryKeys.includes(r.query_key)||keys.has(r.query_key)||
    ![r.reserved,r.bound,r.timely_bound].every(x=>typeof x==="boolean")||r.bound&&!r.reserved||r.timely_bound&&!r.bound||
    ![0,2].includes(r.reserved_units)||r.reserved_units!==Number(r.reserved)*2||!COUNT(r.uncertain_rows)||
-   fields.some((k,i)=>!COUNT(r[k])||i>0&&r[k]>r[fields[i-1]])||!r.bound&&r.pre_rows!==0)hold("READBACK_COUNTS_OR_IDENTITY");
-  if(r.conditional_packet_b_rows>0){if(ms(r.evidence_expires_at_utc)<=observed)hold("READBACK_EVIDENCE_EXPIRED");expiries.push(ms(r.evidence_expires_at_utc));}
-  seen.add(r.query_digest);keys.add(r.query_key);for(const k of [...fields,"uncertain_rows"])totals[k]+=r[k];
+   fields.some((k,i)=>!COUNT(r[k])||i>0&&r[k]>r[fields[i-1]])||!r.bound&&r.pre_rows!==0||
+   !COUNT(r.witnessed_packet_b_rows)||r.witnessed_packet_b_rows>r.durable_packet_b_rows||r.witnessed_conditional_packet_b_rows>r.witnessed_packet_b_rows||
+   (r.bound?(!COUNT(r.bound_member_observations)||r.pre_rows>r.bound_member_observations):r.bound_member_observations!==null))hold("READBACK_COUNTS_OR_IDENTITY");
+  if(r.durable_packet_b_rows>0){if(ms(r.evidence_expires_at_utc)<=observed)hold("READBACK_EVIDENCE_EXPIRED");expiries.push(ms(r.evidence_expires_at_utc));}
+  seen.add(r.query_digest);keys.add(r.query_key);for(const k of [...fields,"witnessed_packet_b_rows","uncertain_rows"])totals[k]+=r[k];
+  totals.bound_member_observations+=r.bound_member_observations??0;
   totals.reservations+=Number(r.reserved);totals.reserved_units+=r.reserved_units;totals.bindings+=Number(r.bound);totals.timely_bindings+=Number(r.timely_bound);
+  perQuery.push({queryKey:r.query_key,reserved:r.reserved,bound:r.bound,timelyBound:r.timely_bound,reservedUnits:r.reserved_units,
+   bound_member_observations:r.bound_member_observations,...Object.fromEntries([...fields,"witnessed_packet_b_rows","uncertain_rows"].map(k=>[k,r[k]]))});
  }
  if(observed<ms(scope.plannedDispatchUtc)&&totals.reservations>0)hold("READBACK_BEFORE_ORIGINAL_SOURCE");
  const positive=scope.horizon==="T-24h"?totals.witnessed_conditional_packet_b_rows:totals.conditional_packet_b_rows;
  return {status:positive>0&&totals.uncertain_rows===0?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",
   observedAtUtc:iso(observedAtUtc),runDayIndex:scope.runDayIndex,horizon:scope.horizon,...totals,
+  source_opportunities:4,unbound_query_count:4-totals.bindings,all_selected_queries_have_original_member_counts:totals.bindings===4,
+  member_counts_are_distinct_flights:false,eligible_member_denominator_certified:false,perQuery,
   minimumEvidenceExpiryUtc:expiries.length?new Date(Math.min(...expiries)).toISOString():null,independentOwnerReadback:true,
   existingVerifiedTaskReceiptRequired:true,packetBytesHashVerifiedInDatabase:true,sourceContentsRetrieved:false,
   actualPostEvidence:false,physicalOutcomeCertified:false,trainingEligibilityCertified:false,scientificFamilyClosureGranted:false,
@@ -315,6 +324,9 @@ export async function runProspectivePilotOwner({mode,head,horizon,receiptDirecto
  const scope=readProspectivePilotScope(horizon,undefined,runDayIndex);privateDirectory(receiptDirectory);
  const intentFile=join(receiptDirectory,"day"+scope.runDayIndex+"-"+horizon.replace(/[^A-Za-z0-9]/g,"")+"-first-window.json");
  const previous=storedIntent(intentFile,scope,head);let last=-Infinity,requests=0,dispatches=0;
+ // A prior-intent observation must never fall through to fresh admission if
+ // custody disappears between the parent's INSPECT and this invocation.
+ if(mode==="RECONCILE_PRIOR_INTENT_READONLY"&&!previous)hold("PRIOR_INTENT_REQUIRED_NO_REPLAY");
  const clock=()=>{const t=now();if(!Number.isSafeInteger(t)||t<0||t<last)hold("OWNER_CLOCK");last=t;return t;};
  if(previous&&ms(previous.createdAtUtc)>clock())hold("FUTURE_INTENT");
  const get=async p=>{if(++requests>600)hold("GITHUB_READ_BOUND");return gh(["api","--method","GET",p]);};
