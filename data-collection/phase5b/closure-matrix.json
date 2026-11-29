@@ -637,7 +637,7 @@
         "I057",
         "I083"
       ],
-      "next": "Actual current-main heartbeat and due early draw",
+      "next": "Reconcile current-main scheduled heartbeat, primary-FIDS and hourly retention freshness gaps and their cause; require actual independent retention receipts. A manual full-retention backstop does not restore schedule freshness or prove physical deletion.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
