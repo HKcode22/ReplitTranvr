@@ -7,7 +7,7 @@
 import {createHash,randomBytes} from "node:crypto";
 import {spawn,spawnSync} from "node:child_process";
 import {createRequire} from "node:module";
-import {existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,openSync,closeSync,fsyncSync,renameSync,rmSync,symlinkSync} from "node:fs";
+import {existsSync,realpathSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,openSync,closeSync,fsyncSync,renameSync,rmSync,symlinkSync} from "node:fs";
 import {tmpdir,homedir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -497,7 +497,7 @@ async function cli(){
   console.log(JSON.stringify(result,null,2));console.log("PRIVATE_AUDIT_RECEIPTS="+receiptDirectory);
  }finally{rmSync(temp,{recursive:true,force:true});}
 }
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))cli().catch(error=>{
+if(process.argv[1]&&realpathSync(resolve(process.argv[1]))===realpathSync(fileURLToPath(import.meta.url)))cli().catch(error=>{
  console.error(/^HOLD_P5B_COMPLETION_[A-Z0-9_]+$/.test(error?.message??"")?error.message:"HOLD_P5B_COMPLETION_REDACTED_NO_REPLAY");
  console.error("Keep the private receipt directory. Restart performs exact recovery or read-only reconciliation; never delete dispatch intent to retry.");process.exitCode=2;
 });
