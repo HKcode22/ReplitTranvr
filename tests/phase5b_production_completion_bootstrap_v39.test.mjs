@@ -15,16 +15,25 @@ const self="scripts/v39_phase5b_production_completion_986_owner.mjs",pauseBlob="
 const shellQuote=s=>"'"+s.replaceAll("'","'\\''")+"'";
 test("T156 pause diagnostics expose only fixed structural tokens alongside final holds",()=>{
  const diagnostic="ACTIVE_SNAPSHOT_RECHECK status=queued attempt=3 reason=INCOMPLETE_PAGE (read-only snapshot retry)",
-  transition="ACTIVE_SNAPSHOT_TRANSITION status=waiting count=1 relevant_rows_retained_conservatively=true";
+  transition="ACTIVE_SNAPSHOT_TRANSITION status=waiting count=1 relevant_rows_retained_conservatively=true",
+  pause="HOLD_SCIENTIFIC_PAUSE stage=FINAL_READBACK reason=ACTIVE_METADATA_MALFORMED variable_writes_attempted=0 variable_writes_confirmed=0 routes_verified=false; inspect current state; no automatic resume",
+  sourceHold="HOLD_SOURCE_ONLY_CUTOVER stage=EXACT_SOURCE_ONLY_OWNER_READBACK reason=READONLY_VERIFICATION_UNACKNOWLEDGED";
  const out=completionSafeChildDiagnostics([
   "SYNTHETIC_PRIVATE_ERROR_SENTINEL",diagnostic,transition,
   "ACTIVE_SNAPSHOT_RECHECK status=queued attempt=3 reason=SYNTHETIC_PRIVATE_ERROR_SENTINEL (read-only snapshot retry)",
   "ACTIVE_SNAPSHOT_FAILURE status=private-secret reason=API_READ_FAILED",
   "ACTIVE_SNAPSHOT_TRANSITION status=waiting count=101 relevant_rows_retained_conservatively=true",
-  "HOLD_SCIENTIFIC_PAUSE reason=ACTIVE_METADATA_MALFORMED",
-  "HOLD_SOURCE_ONLY_CUTOVER reason=READONLY_VERIFICATION_UNACKNOWLEDGED"
+  pause,sourceHold,
+  "HOLD_SCIENTIFIC_PAUSE stage=FINAL_READBACK reason=ACTIVE_METADATA_MALFORMED token=PRIVATE_SENTINEL variable_writes_attempted=0 variable_writes_confirmed=0 routes_verified=false; inspect current state; no automatic resume",
+  "HOLD_SCIENTIFIC_PAUSE stage=FINAL_READBACK reason=PRIVATE_SENTINEL variable_writes_attempted=0 variable_writes_confirmed=0 routes_verified=false; inspect current state; no automatic resume",
+  "HOLD_SOURCE_ONLY_CUTOVER stage=PRIVATE_SENTINEL reason=READONLY_VERIFICATION_UNACKNOWLEDGED",
+  "SOURCE_ONLY_CUTOVER_INTERRUPTED stage=PRIVATE_SENTINEL; inspect actual main and pins; never blindly replay",
+  "HOLD_P5B_PRIVATE_CREDENTIAL DATABASE_URL=PRIVATE_SENTINEL",
+  "PHASE5B_PRIVATE_CREDENTIAL PRIVATE_SENTINEL",
+  "P5B_RETENTION_AND_P7_STORAGE_METADATA_HOLD {\"databaseUrl\":\"PRIVATE_SENTINEL\"}"
  ].join("\n"));
- assert.equal(out,[diagnostic,transition,"HOLD_SCIENTIFIC_PAUSE reason=ACTIVE_METADATA_MALFORMED","HOLD_SOURCE_ONLY_CUTOVER reason=READONLY_VERIFICATION_UNACKNOWLEDGED"].join("\n"));
+ assert.equal(out,[diagnostic,transition,pause,sourceHold].join("\n"));
+ assert.doesNotMatch(out,/PRIVATE_SENTINEL|SYNTHETIC_PRIVATE_ERROR_SENTINEL|DATABASE_URL/);
  assert.equal(completionSafeChildDiagnostics(null),"");
 });
 test("CI installs locked project dependencies before actual bootstrap subprocess tests",()=>{
@@ -164,7 +173,8 @@ test("actual bootstrap resumes completed target through GH-only readonly verific
 });
 test("actual mutation stage failure stops all downstream children and redacts private error details",()=>{
  const r=runBootstrap({failingStage:"V0116"});assert.equal(r.status,2,r.stdout+r.stderr);assert.deepEqual(r.after.children.map(x=>x.stage),["RELAY","TARGET","V0116"]);
- assert.equal(r.completion,null);assert.match(r.stderr,/HOLD_BOOTSTRAP_FIXTURE_SAFE_FAILURE/);assert.match(r.stderr,/STEP_V0116_FAILED_NO_AUTOMATIC_RETRY/);
+ assert.equal(r.completion,null);assert.match(r.stderr,/STEP_V0116_FAILED_NO_AUTOMATIC_RETRY/);
+ assert.doesNotMatch(r.stderr,/HOLD_BOOTSTRAP_FIXTURE_SAFE_FAILURE|SYNTHETIC_PRIVATE_ERROR_SENTINEL/);
 });
 test("T156 actual bootstrap prints a sanitized pause failure reason before the outer hold",()=>{
  const r=runBootstrap({deployedValidation:true,failingStage:"TARGET",metadataDiagnostics:true});

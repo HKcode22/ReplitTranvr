@@ -41,8 +41,43 @@ export function completionSafeChildDiagnostics(stderr){
  const recheck=new RegExp("^ACTIVE_SNAPSHOT_RECHECK status=(?:"+states+"|all) attempt=[123] reason="+reasons+" \\(read-only snapshot retry\\)$"),
   failure=new RegExp("^ACTIVE_SNAPSHOT_FAILURE status="+states+" reason=API_READ_FAILED$"),
   transition=new RegExp("^ACTIVE_SNAPSHOT_TRANSITION status="+states+" count=(?:[1-9][0-9]?|100) relevant_rows_retained_conservatively=true$");
+ const pauseStages=new Set(["ADMISSION","FINAL_READBACK","PAUSE_READBACK","POST_PAUSE_ACTIVE_SNAPSHOT","READ_ONLY_PRECHECK",
+  "PAUSE_P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED_repo","PAUSE_P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED_phase6-protected-runtime",
+  "PAUSE_P6_PRIVATE_POST_PARENT_ENABLED_repo","PAUSE_P6_PRIVATE_POST_PARENT_ENABLED_phase6-protected-runtime",
+  "PAUSE_P6_NONPAID_SOURCE_SCHEDULE_ENABLED_repo","PAUSE_P6_NONPAID_SOURCE_SCHEDULE_ENABLED_phase6-protected-runtime"]),
+  pauseReasons=new Set(["ACTIVE_METADATA_MALFORMED","ACTIVE_METADATA_UNVERIFIED","ENVIRONMENT_OVERRIDE_DRIFT","EXACT_MAIN_DRIFT","EXACT_SCOPE",
+   "LEGACY_PAID_ROUTE_ACTIVE","OWNER_UNVERIFIED","RELAY_MAIN_UNVERIFIED","REQUIRED_VARIABLE_DRIFT","TARGET_BINDING_DRIFT","TARGET_MAIN_UNVERIFIED",
+   "UNEXPECTED_COMMAND_FAILURE","UNEXPECTED_ENV_ROUTE_VALUE","UNEXPECTED_ROUTE_VALUE","VARIABLE_METADATA_MALFORMED","VARIABLE_METADATA_UNVERIFIED",
+   "VARIABLE_PRESENCE_UNVERIFIED","VARIABLE_WRITE_OUTCOME_UNKNOWN"]),
+  sourceStages=new Set(["ADMISSION","EXACT_CI","EXACT_MERGED_980_RECOVERY","EXACT_MERGED_986_READONLY_PINS","EXACT_SOURCE_ONLY_OWNER_READBACK",
+   "FINAL_READBACK","FINAL_TARGET_ONLY_READBACK","NEW_TARGET_RETENTION","PREMERGE_RETENTION","QUIET_AND_GAP","RELAY_EXECUTABLE_PIN","RELAY_MERGE",
+   "TARGET_MERGE","TARGET_RUNTIME_AND_RETENTION_PINS","VERIFY_COMPLETED_EXACT_RELAY_32"]),
+  sourceReasons=new Set(["ACTIVE_NO_CANCEL","ACTIVE_STATUS_UNVERIFIED","BASE_DRIFT","BLOB_MISMATCH","CALLBACK_REFUSAL_NOT_VERIFIED","CENSUS_CLOCK",
+   "CHECK_ROLLUP","CONDITIONAL_POST_OFFLINE_SCOPE_NOT_VERIFIED","EXACT_CI_NOT_ALL_GREEN","EXACT_MERGED_PAUSED_PINS_UNVERIFIED","EXACT_MODE",
+   "EXACT_RELAY_32_CI","EXACT_RELAY_32_NOT_MERGED","EXACT_RELAY_32_TREE_OR_PARENTS","FINAL_MERGE_EVIDENCE_STALE_OR_GAP",
+   "FINAL_PAUSED_EVIDENCE_STALE_OR_ACTIVE","FINAL_PIN_READBACK","INVALID_QUIET_SCOPE","MANDATORY_980_CI_MISSING","MANDATORY_981_CI_MISSING",
+   "MANDATORY_985_PRESERVATION_AND_BUDGET_CI_MISSING","MANDATORY_986_CONDITIONAL_POST_CI_MISSING","MANDATORY_CI_MISSING","MERGED_TREE_DRIFT",
+   "MERGE_NOT_PROVEN","NEW_TARGET_PIN_READBACK","NO_BLIND_REPLAY","NO_REVIEWED_MERGE_METHOD","NO_SAFE_PROSPECTIVE_GAP","OLD_PIN_READBACK",
+   "OWNER","PAUSED_EVIDENCE_STALE_OR_ACTIVE","PAUSED_READBACK_UNVERIFIED","PAUSED_RECOVERY_INVARIANTS_UNVERIFIED","PAUSED_ROUTE_SCOPE_UNVERIFIED",
+   "PIN_SCOPE_DRIFT","PR_HEAD_DRIFT","PR_STATE","READONLY_FINAL_TREE_DRIFT","READONLY_VERIFICATION_UNACKNOWLEDGED","RECOVERY_REQUIRES_EXACT_MERGED_TREE",
+   "RECOVERY_TREE_DRIFT","RELAY_BASE_DRIFT","RELAY_NO_SAFE_PROSPECTIVE_GAP","STOP_OR_UNSETTLED_PRE_TASKS","TASK_CENSUS_CLOCK","UNEXPECTED_ENV_PIN",
+   "UNEXPECTED_REPO_PIN","V0116_ACTUAL_PG16_NOT_VERIFIED","VARIABLE_LIST_UNVERIFIED","VARIABLE_VALUE_UNVERIFIED"]);
+ const safeHold=line=>{
+  let match=/^HOLD_SCIENTIFIC_PAUSE stage=([^ ]+) reason=([^ ]+) variable_writes_attempted=([0-6]) variable_writes_confirmed=([0-6]) routes_verified=(true|false); inspect current state; no automatic resume$/.exec(line);
+  if(match)return pauseStages.has(match[1])&&pauseReasons.has(match[2]);
+  match=/^HOLD_SCIENTIFIC_PAUSE reason=([^ ]+)$/.exec(line);
+  if(match)return pauseReasons.has(match[1]);
+  match=/^HOLD_SOURCE_ONLY_CUTOVER stage=([^ ]+) reason=([^ ]+)$/.exec(line);
+  if(match)return sourceStages.has(match[1])&&sourceReasons.has(match[2]);
+  match=/^HOLD_SOURCE_ONLY_CUTOVER reason=([^ ]+)$/.exec(line);
+  if(match)return sourceReasons.has(match[1]);
+  match=/^SOURCE_ONLY_CUTOVER_INTERRUPTED stage=([^ ]+); inspect actual main and pins; never blindly replay$/.exec(line);
+  return !!match&&sourceStages.has(match[1]);
+ };
  const metadata=lines.filter(x=>recheck.test(x)||failure.test(x)||transition.test(x)).slice(-4),
-  holds=lines.filter(x=>/^(?:HOLD_|SOURCE_ONLY_|PHASE5B_|P5B_)/.test(x)).slice(-3);
+  // Child errors are untrusted text. Keep only the exact fixed diagnostic
+  // formats; broad prefix acceptance could echo a credential or private path.
+  holds=lines.filter(safeHold).slice(-3);
  return [...metadata,...holds].join("\n");
 }
 const SELF="scripts/v39_phase5b_production_completion_986_owner.mjs";
