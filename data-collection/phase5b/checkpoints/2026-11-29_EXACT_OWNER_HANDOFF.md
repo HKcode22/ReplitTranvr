@@ -204,6 +204,15 @@ only the state visible in this Shell. It cannot reconcile whether the earlier
 I171 attempt transitioned or exited elsewhere. No handoff was retried, no
 process was signaled, and no lock or journal was changed.
 
+A fresh Shell check at `2026-11-29T22:13:26.674Z` again found clean `main` at
+`f8054d43a76db5ca0c9217a2851017196ba165b0`, the expected custody root absent
+and zero matching original or staged runner processes. A bounded read-only
+search of the same home through depth8 found no other directory with the
+exact Day8 scope name and no `day8-validation.lock` (cache and node_modules
+trees excluded). This narrows the search only within that owner home; it does
+not prove the prior transition did not occur elsewhere. No journal contents
+were read and no state was changed.
+
 PR987 remains open/draft at exact head
 `d7332342ff416e6f07d6adfb644d6038aa4838d6`, based on production main
 `b7ca27f81d85525a0f473b25859748b5b68ab854`; relay remains pinned at
