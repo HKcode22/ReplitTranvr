@@ -331,3 +331,55 @@ write occurred during this correction. The F041 candidate remains relay PR #26
 only and the F029 source boundary remains unresolved; all six P0 and sixteen
 P1 remain open. Preserve the production main/relay pins, original Dec1–3
 calendar, 32-unit ceiling and broad Phase6 pause.
+
+
+## Nov29 23:19Z — candidate validation and schedule-boundary evidence
+
+PR987 exact head 8fcf081a00f150e419a965ce064467eadbeb24ae, based on production
+main b7ca27f81d85525a0f473b258ca32ed0adec83a34, completed all34/34 hosted
+workflow runs successfully. Paid/protected owner-only jobs remained skipped by
+design. The PR remains draft; this is code and checkpoint validation, not a
+merge or deployment. The earlier register-integrity red run and correction are
+retained above.
+
+F041 remains open. The latest scheduled main controller heartbeat is still
+[46299099293](https://github.com/HKcode22/ReplitTranvr/actions/runs/46299099293)
+at19:07:31Z. Expected scheduled slots19:37,20:07,20:37,21:07,21:37,22:07,22:37
+and23:07Z are absent; this verifies eight missing schedule events, not their
+platform cause or a scientific miss. Candidate relay PR #26 exact head
+2b9f69856fc16f903a27ae4b9303cf05562b3f7b now includes an offline-only
+candidate-ref validation path and regression proving all production-forward
+jobs remain main-only. Local full relay suite passed75/75. Candidate workflow
+[46322556704](https://github.com/HKcode22/TravnrClockRelay/actions/runs/46322556704)
+ran on the draft branch at23:18Z: offline-tests succeeded, while independent
+pulse, target forward, isolated-controller forward and independent-wake jobs
+were skipped. The candidate remains undeployed; production relay pin remains
+4a061e1521c786d579dec1ccfa32ed0adec83a34.
+
+F015 run-history review strengthens the observed reliability boundary. Native
+primary-FIDS schedule run [46290641641](https://github.com/HKcode22/ReplitTranvr/actions/runs/46290641641)
+completed at17:37:31Z; no native schedule event appears from19:00–20:30Z.
+Full-retention dispatch [46301671910](https://github.com/HKcode22/ReplitTranvr/actions/runs/46301671910)
+completed at19:34:39Z with zero due items. At19:49:27Z, run
+[46303031155](https://github.com/HKcode22/ReplitTranvr/actions/runs/46303031155)
+started its worker three seconds later, observed204 due packets and one due
+index, committed two independently verified batches of128 and76, preserved
+all4 claims, and finished with zero due counters. It still exited2 because
+the deadline had already been observed. The next dispatch
+[46304418020](https://github.com/HKcode22/ReplitTranvr/actions/runs/46304418020)
+completed at20:04:33Z. This rules out a long runner-start delay on that attempt
+and confirms the program preserved the deadline incident rather than turning
+late cleanup into success. Exact per-object due timestamps are not in the
+preserved sanitized receipt, so the missing native schedule events are a
+plausible reliability contributor but not a proven item-level cause. Do not
+weaken the guard or erase the incident.
+
+F029 remains externally blocked: issue #200 is open and last updated Nov15;
+no authenticated same-leg source/rights/provenance response appeared. No
+physical-source adapter can safely turn delayed BTS historical linkage or
+conditional schedule revisions into original-cohort physical truth.
+
+No paid request, database write, production dispatch, calendar change or pin
+change occurred. Keep the original Dec1–3 windows,32-unit maximum, live
+budget/STOP/rights/retention/split guards and broad Phase6 pause. All six P0
+and sixteen P1 acceptances remain open.
