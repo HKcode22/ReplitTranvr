@@ -9,6 +9,10 @@ The Replit callback is intentionally pinned separately from scientific worker ma
 The candidate Day8 SOURCE and POST components are not a consolidated unattended Day8 runner. They require the original signed Day8 draw, actual prepared ledger and independent prospective evidence. The existing consolidated completion runner remains Day5-only. Broad Phase6 stays paused through Monday; Tuesday December 1 at 08:00 Pacific is an evidence review without automatic paid activation.
 
 
+## November29 POST settlement readback priority
+
+I166/T163 repairs a reproduced owner-runner ordering defect. Keep already due original paid POST admission first with fresh budget/account checks, then capture newly verified independent owner settlement immediately, before optional nonpaid publication/artifact progress. The initial known-execution path follows the same rule. In the regression, a valid100-second publication pass moved proof from W+40 to W+140, beyond original W+120 custody; the repair captures at W+40 and retains a later expired current readback separately. No production occurrence or new scientific acceptance is claimed. Use the exact CI-verified candidate helper through the original private journals and existing `owner-launches/day5-validation.lock`; do not replace journals or start a second active runner. See [checkpoint](checkpoints/2026-11-29_POST_SETTLEMENT_READBACK_PRIORITY.md).
+
 ## Current state — November28 authorized bounded validation during broad pause
 
 The [authorized prospective validation checkpoint](checkpoints/2026-11-28_AUTHORIZED_PROSPECTIVE_VALIDATION.md) controls this continuation. Actual target main is `b7ca27f81d85525a0f473b25859748b5b68ab854`; relay main is `4a061e1521c786d579dec1ccfa32ed0adec83a34`. Target #986, relay #32 and V0116 are complete. The owner-supplied22:18:26.125Z audit verifies the broad pause and runtime/retention pins and reconciles original commissioning46193071338; public POST activation is absent. Do not rerun completed release or migration.

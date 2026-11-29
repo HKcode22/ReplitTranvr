@@ -512,6 +512,71 @@ test("owner POST settlement is captured at newly verified execution before tempo
  assert.deepEqual(out.scientificFamiliesClosed,[]);
 });
 
+// T163: GitHub publication/artifact inspection is nonpaid but can consume the
+// remaining W+120s private link lifetime. The clock moves while that actual
+// helper boundary is running; a later current readback must report expiry.
+function postCustodyPriorityFixture({initialEvidence=false,invalidOwnerReadback=false}={}){
+ const firstWatermark=Date.parse("2026-11-30T18:00:00.000Z"),start=firstWatermark+40000,expiry=firstWatermark+120000;
+ const secondWatermark=firstWatermark+10*60000;
+ let paid=false,publishedRemainder=false,firstReadAt;
+ const view=at=>{
+  const verified=initialEvidence?1:paid&&at>=secondWatermark?2:1;
+  const due=!initialEvidence&&!paid?1:0;
+  return {schema:"v39.phase5b.conditional-post-pilot-owner.v1",status:"CONDITIONAL_POST_PILOT_ACKNOWLEDGED_OBSERVATION_PENDING",
+   publicationCount:initialEvidence?1:2,noEligibleGroupCount:publishedRemainder?(initialEvidence?3:2):(initialEvidence?0:1),sourceSkippedCount:0,
+   pendingPublicationCount:publishedRemainder?0:1,dueUnsubmittedCount:due,newDispatchesNeeded:due>0,
+   allTerminal:publishedRemainder&&(initialEvidence||paid&&at>=secondWatermark),nextEligibleAtUtc:null,
+   acknowledgedChildren:initialEvidence?1:paid?2:1,terminalChildren:verified,verifiedConditionalGroups:verified,
+   actualDurableConditionalEvidenceVerified:true,workflowDispatches:0};
+ };
+ const f=fixture({deployedValidation:true,prior:true,fullPositive:true,startAt:start,alter:(call,out,state)=>{
+  if(call.name==="DAY5_CONDITIONAL_POST_PRIOR_READONLY"){
+   out.json=view(state.at);
+   // In the loop case the first artifact becomes visible at the next
+   // inspection, after the initial nonpaid publication pass has yielded.
+   if(!initialEvidence)Object.assign(out.json,{verifiedConditionalGroups:0,terminalChildren:0,actualDurableConditionalEvidenceVerified:false,dueUnsubmittedCount:0,newDispatchesNeeded:false});
+  }else if(call.name==="DAY5_CONDITIONAL_POST_PUBLICATION"){
+   if(initialEvidence){state.at+=100000;publishedRemainder=true;}
+   out.json={...view(state.at),verifiedConditionalGroups:0,terminalChildren:0,actualDurableConditionalEvidenceVerified:false,dueUnsubmittedCount:0,newDispatchesNeeded:false,allTerminal:false};
+  }else if(call.name==="DAY5_CONDITIONAL_POST_INSPECT")out.json=view(state.at);
+  else if(call.name.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")){
+   assert(!paid,"an original paid child must be admitted once");paid=true;out.json={...view(state.at),workflowDispatches:1};
+  }else if(call.name.startsWith("DAY5_CONDITIONAL_POST_PUBLICATION_PROGRESS_")){
+   assert(paid,"already due paid admission retains priority");state.at+=100000;publishedRemainder=true;
+   out.json={...view(state.at),verifiedConditionalGroups:0,terminalChildren:0,actualDurableConditionalEvidenceVerified:false,dueUnsubmittedCount:0,newDispatchesNeeded:false,allTerminal:false};
+  }else if(call.name.startsWith("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_")||call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK"){
+   if(firstReadAt===undefined)firstReadAt=state.at;
+   out.json.actualDurableConditionalEvidenceVerified=state.at<expiry;
+   out.json.verifiedConditionalGroups=state.at<expiry?1:0;
+   if(invalidOwnerReadback)out.json.independentOwnerReadback=false;
+  }
+ }});
+ return {...f,start,expiry,get firstReadAt(){return firstReadAt;}};
+}
+for(const initialEvidence of [true,false])test("T163 captures "+(initialEvidence?"already known":"newly observed")+" POST settlement before optional publication consumes its original custody",async()=>{
+ const f=postCustodyPriorityFixture({initialEvidence}),out=await f.run(COMPLETION_VALIDATION_MODE);
+ assert.equal(f.firstReadAt,f.start,"the exact owner readback must precede the slow nonpaid publication boundary");
+ const names=f.calls.filter(x=>x.name).map(x=>x.name),proof=names.indexOf("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_1");
+ const publication=names.findIndex(x=>initialEvidence?x==="DAY5_CONDITIONAL_POST_PUBLICATION":x.startsWith("DAY5_CONDITIONAL_POST_PUBLICATION_PROGRESS_"));
+ assert(proof>=0&&publication>proof);
+ assert.equal(names.filter(x=>x.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")).length,initialEvidence?0:1);
+ if(!initialEvidence){
+  const dispatch=names.findIndex(x=>x.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_"));
+  assert(dispatch<proof);assert.match(names[dispatch-2],/^REST_BUDGET_POST_PRE_DISPATCH_/);assert.match(names[dispatch-1],/^FREE_ACCOUNT_POST_PRE_DISPATCH_/);
+ }
+ assert.equal(out.conditionalPostOwnerReadbacks[0].readback.actualDurableConditionalEvidenceVerified,true);
+ assert.equal(out.conditionalPostOwnerReadback.actualDurableConditionalEvidenceVerified,false,"final lawful expiry stays explicit");
+ assert.equal(out.boundedConditionalRecoveryDemonstrated,true);
+ assert.equal(out.phase6PaidGo,false);assert.equal(out.physicalGateOutCertified,false);assert.deepEqual(out.scientificFamiliesClosed,[]);
+});
+test("T163 an unverified prompt owner readback holds before optional publication and never repeats the admitted paid child",async()=>{
+ const f=postCustodyPriorityFixture({invalidOwnerReadback:true});
+ await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/ACTUAL_POST_OWNER_READBACK/);
+ assert.equal(f.calls.filter(x=>x.name?.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_")).length,1);
+ assert(!f.calls.some(x=>x.name?.startsWith("DAY5_CONDITIONAL_POST_PUBLICATION_PROGRESS_")));
+ assert(!f.saved.some(x=>x.name==="COMPLETION"));
+});
+
 test("partial restart admits currently due POST children before an earlier verified group's owner readback",async()=>{
  let dispatched=false;
  const f=fixture({deployedValidation:true,prior:true,fullPositive:true,startAt:Date.parse("2026-11-30T17:45:00.000Z"),alter:(call,out)=>{
@@ -524,6 +589,7 @@ test("partial restart admits currently due POST children before an earlier verif
  }});
  await f.run(COMPLETION_VALIDATION_MODE);
  const names=f.calls.filter(x=>x.name).map(x=>x.name);
+ assert(!names.includes("DAY5_CONDITIONAL_POST_PUBLICATION"),"known due admissions bypass the initial optional publication pass");
  assert(names.findIndex(x=>x.startsWith("DAY5_CONDITIONAL_POST_DISPATCH_"))<names.findIndex(x=>x.startsWith("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_")));
 });
 

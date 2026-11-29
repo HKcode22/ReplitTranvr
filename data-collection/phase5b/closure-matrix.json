@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-29T09:35:04.960Z",
-  "exactCandidate": "PR #987 successor based on ea85bb291ec120988786c4db0ca8aee606991c76. I163/T160 raw-byte source guard and I164/T161 exact Day8 POST helper await exact successor CI and hosted restricted PG16. Production main b7ca27f81d85525a0f473b25859748b5b68ab854 and relay4a061e15 remain unchanged; no science closure. I165/T162 adds explicit native-only physical-field denominator and legacy compatibility; hosted acceptance and coordinated worker deployment remain separate.",
+  "asOfUtc": "2026-11-29T09:59:35.000Z",
+  "exactCandidate": "PR #987 successor of b9504fa6094f57257a056a972cd5a05af5e310b7. The predecessor passed34/34 first-attempt workflows, actual restricted V0091 PG16 12/12 and full offline4812 passed/256 skipped. I166/T163 adds prompt POST owner-readback priority after due paid admission and before optional publication; local owner/bootstrap177/177 passed, successor exact hosted CI and owner execution remain separate. Production main b7ca27f81d85525a0f473b25859748b5b68ab854 and relay4a061e15 remain unchanged; no scientific closure.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -373,7 +373,8 @@
         "I153",
         "I155",
         "I157",
-        "I158"
+        "I158",
+        "I166"
       ],
       "next": "Latest study inventory remains20:23:12.872Z with zero cutoff-safe PRE/Packet B. Record genuine positive readbacks before raw expiry and independently inspect lawful durable evidence afterward; no replay, shifted windows or expired raw reconstruction.",
       "closureStatus": "NOT_CLOSED",
@@ -663,7 +664,8 @@
         "I158",
         "I160",
         "I164",
-        "I165"
+        "I165",
+        "I166"
       ],
       "next": "Reconcile already successful protected commission46200740736 and actor-only46200829980 against authentic original private journals; do not duplicate or reconstruct them. Current activation and freshness remain unverified. Require independent actual publication, distinct original paid POST, signing and independently verified durable settlement. Conditional schedule revision cannot certify physical gate-out.",
       "closureStatus": "NOT_CLOSED",
@@ -1299,8 +1301,8 @@
   },
   "registerCounts": {
     "failures": 59,
-    "implementations": 165,
-    "regressionScenarios": 162,
+    "implementations": 166,
+    "regressionScenarios": 163,
     "incompleteComponents": 10
   },
   "currentIteration": {
@@ -1310,14 +1312,16 @@
       "I162",
       "I163",
       "I164",
-      "I165"
+      "I165",
+      "I166"
     ],
     "newRegressionScenarios": [
       "T158",
       "T159",
       "T160",
       "T161",
-      "T162"
+      "T162",
+      "T163"
     ],
     "newComponents": 0,
     "newFailureClosures": 0,
@@ -1372,5 +1376,23 @@
       "newScientificClosures": 0,
       "newCompletedComponents": 0
     }
-  ]
+  ],
+  "postSettlementReadbackPriority": {
+    "implementation": "I166",
+    "regression": "T163",
+    "checkpoint": "checkpoints/2026-11-29_POST_SETTLEMENT_READBACK_PRIORITY.md",
+    "predecessorHead": "b9504fa6094f57257a056a972cd5a05af5e310b7",
+    "predecessorFirstAttemptWorkflowsPassed": 34,
+    "newScenariosFailBeforeRepair": 3,
+    "newScenariosPassAfterRepair": 3,
+    "localOwnerBootstrapTestsPassed": 177,
+    "localOwnerBootstrapTestsSkipped": 0,
+    "independentReviewCompleted": true,
+    "duePaidAdmissionPriorityPreserved": true,
+    "originalCustodySeconds": 120,
+    "deployed": false,
+    "productionOccurrenceEstablished": false,
+    "scientificAcceptanceGranted": false,
+    "successorHostedCiRequired": true
+  }
 }

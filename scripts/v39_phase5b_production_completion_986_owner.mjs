@@ -346,7 +346,11 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   await save("T6_FINAL_BEFORE_POST",t6Final.readback);
   const known=await call("DAY5_CONDITIONAL_POST_PRIOR_READONLY","GH_ONLY","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",["INSPECT_ORIGINAL_POSTS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
   verifyCompletionPostAccounting(known);
-  out.conditionalPost=known.allTerminal===true?known:await call("DAY5_CONDITIONAL_POST_PUBLICATION","GH_ONLY","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",["PUBLISH_ORIGINAL_T6_GROUPS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
+  // A publication pass does not carry completed execution evidence. Capture
+  // the exact known settlement before that pass can consume W+120s custody;
+  // already due paid admissions instead proceed directly to the loop below.
+  if(!known.newDispatchesNeeded)await observePostSettlements(known);
+  out.conditionalPost=known.allTerminal===true||known.newDispatchesNeeded?known:await call("DAY5_CONDITIONAL_POST_PUBLICATION","GH_ONLY","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",["PUBLISH_ORIGINAL_T6_GROUPS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
   verifyCompletionPostAccounting(out.conditionalPost);
   if(!out.conditionalPost.newDispatchesNeeded)await observePostSettlements(out.conditionalPost);
  }
@@ -361,6 +365,11 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
     status=await call("DAY5_CONDITIONAL_POST_DISPATCH_"+polls,"GH_ONLY","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",["DISPATCH_AND_OBSERVE_ORIGINAL_POSTS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
     verifyCompletionPostAccounting(status);
    }
+   out.conditionalPost=status;
+   // Private routing custody is only guaranteed through the individual W+2m.
+   // After due admissions, capture new execution evidence before optional
+   // publication/artifact inspection can consume that remaining lifetime.
+   await observePostSettlements(status);
    if(verifyCompletionPostAccounting(status)<4){
     // A nonblocking pass can admit a never-attempted original publication or
     // inspect a known ACK. Due paid children above always take precedence;
@@ -368,11 +377,6 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
     const published=await call("DAY5_CONDITIONAL_POST_PUBLICATION_PROGRESS_"+polls,"GH_ONLY","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",["PUBLISH_ORIGINAL_T6_GROUPS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
     verifyCompletionPostAccounting(published);
    }
-   out.conditionalPost=status;
-   // Private routing custody is only guaranteed past the individual W+2m.
-   // Capture exact settlement while it is still lawful, after due admissions
-   // have taken priority, instead of waiting until every group has finished.
-   await observePostSettlements(status);
    await save("COMPLETION_PROGRESS",out);
    if(status.allTerminal===true)break;
    need(clock()<postDeadline,"POST_ORIGINAL_EXECUTION_STILL_UNCERTAIN_NO_REPLAY");
