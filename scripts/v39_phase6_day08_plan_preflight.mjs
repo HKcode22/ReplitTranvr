@@ -63,7 +63,9 @@ export function inspectDay8Plan(bytes=readFileSync(DAY8_PLAN_PATH)){
   const firstRows=byWindow.get(startMs).get(first).slice().sort((a,b)=>SLOTS.indexOf(a.slot)-SLOTS.indexOf(b.slot));
   const firstCutoff=new Date(startMs-OFFSETS_MS[horizon]).toISOString();
   schedule.push({horizon,templateCount:rows.length,firstDispatchUtc:new Date(first).toISOString(),firstCutoffUtc:firstCutoff,
-   firstQueryKeys:firstRows.map(row=>row.queryKey),serviceWindows:windowStarts.map(value=>new Date(value).toISOString())});
+   firstQueryKeys:firstRows.map(row=>row.queryKey),serviceWindows:windowStarts.map(value=>new Date(value).toISOString()),
+   prearmOpensUtc:new Date(first-90*60_000).toISOString(),prearmClosesUtc:new Date(first-15*60_000).toISOString(),
+   maximumFirstWindowChildDispatches:4,maximumFirstWindowApiUnits:8});
  }
  return Object.freeze({schema:"v39.phase6.day08-plan-preflight.v1",status:"EXACT_DAY8_SCHEDULE_PREFLIGHT_ONLY_NO_SOURCE_NO_PAID_GO",
   planSha256:DAY8_PLAN_SHA256,runDayIndex:8,expectedServiceStartUtc:start,expectedDrawType:plan.expectedDrawType,
