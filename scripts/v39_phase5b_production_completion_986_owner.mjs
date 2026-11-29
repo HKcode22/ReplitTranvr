@@ -30,7 +30,8 @@ export const COMPLETION_DEPLOYED_HEAD="0f6d691ade52793c88b37b5217795c5bc7516da8"
 export const COMPLETION_DEPLOYED_MAIN="b7ca27f81d85525a0f473b25859748b5b68ab854";
 export const COMPLETION_DEPLOYED_RELAY="4a061e1521c786d579dec1ccfa32ed0adec83a34";
 export const COMPLETION_VALIDATION_MODE="VALIDATE_DEPLOYED_DAY5_WHILE_PHASE6_PAUSED";
-export const COMPLETION_MODES=["REPAIR_AUDIT","REPAIR_AUDIT_WAIT_FIRST_T24","REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS",COMPLETION_VALIDATION_MODE];
+export const COMPLETION_DAY8_MODE="VALIDATE_DEPLOYED_DAY8_WHILE_PHASE6_PAUSED";
+export const COMPLETION_MODES=["REPAIR_AUDIT","REPAIR_AUDIT_WAIT_FIRST_T24","REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS",COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE];
 /** Preserve fixed diagnostic tokens from the immutable pause shell without
  * forwarding raw API payloads or arbitrary child stderr to the operator. */
 export function completionSafeChildDiagnostics(stderr){
@@ -59,6 +60,9 @@ export const COMPLETION_FILES=Object.freeze([
  "server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs",
  "server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs",
  "data-collection/phase5/planning/phase6-source-day-05.json",
+ "data-collection/phase5/planning/phase6-source-day-08.json",
+ "scripts/v39_phase6_day08_plan_preflight.mjs",
+ "scripts/v39_phase5b_day8_nonpaid_prepare_owner.mjs",
  "scripts/v39_phase5b_day5_nonpaid_prepare_owner.mjs",
  "scripts/v39_phase5b_v0116_owner_once_v39.mjs",
  "migrations/staged/V0116__phase7_conditional_schedule_settlement_v39.sql",
@@ -113,19 +117,20 @@ export function verifyCompletionSourceRun(run,id,head,at){
 const KNOWN_NONPAID_OPERATIONS=Object.freeze({
  CONDITIONAL_POST_FRESH_COMMISSION:{status:"WORKFLOW_PENDING_NO_REPLAY",schema:"v39.phase5b.conditional-post-commission-owner.v1",workflow:"phase5b-conditional-post-commission.yml",directory:"commission-fresh-46193071338",key:"conditional-post-commission",headKey:"headSha",intentSchema:"v39.phase5b.conditional-owner-intent.v1",ackSchema:"v39.phase5b.conditional-owner-ack.v1"},
  DAY5_NONPAID_PREPARATION:{status:"PREPARATION_PENDING_NO_REPLAY",schema:"v39.phase5b.day5-nonpaid-prepare-owner.v1",workflow:"phase6-nonpaid-source-day-prepare-publish.yml",directory:"day5-prepare",key:"phase5b-day5-nonpaid-prepare",headKey:"reviewedMainSha",intentSchema:"v39.phase5b.day5-nonpaid-prepare-intent.v1",ackSchema:"v39.phase5b.day5-nonpaid-prepare-ack.v1"},
+ DAY8_NONPAID_PREPARATION:{status:"PREPARATION_PENDING_NO_REPLAY",schema:"v39.phase5b.day8-nonpaid-prepare-owner.v1",workflow:"phase6-nonpaid-source-day-prepare-publish.yml",directory:"day8-prepare",key:"phase5b-day8-nonpaid-prepare",headKey:"reviewedMainSha",intentSchema:"v39.phase5b.day8-nonpaid-prepare-intent.v1",ackSchema:"v39.phase5b.day8-nonpaid-prepare-ack.v1"},
  PRE_ACTORS:{status:"PRE_ACTOR_DIAGNOSTIC_PENDING_NO_REPLAY",schema:"v39.phase5b.pre-actor-diagnostic-readback.v1",workflow:"phase5-one-signed-day-source-child-dispatch.yml",directory:"actors",actorOnly:true}
 });
-const completionActorDigest=head=>createHash("sha256").update("phase5b-day5-actor-only-"+head).digest("hex");
-const completionActorOnlyReceipt=(value,head)=>value?.schema===KNOWN_NONPAID_OPERATIONS.PRE_ACTORS.schema&&value.status===KNOWN_NONPAID_OPERATIONS.PRE_ACTORS.status&&
- value.reviewedMainSha===head&&value.queryDigest===completionActorDigest(head)&&value.runDayIndex===5&&
+const completionActorDigest=(head,runDayIndex=5)=>createHash("sha256").update("phase5b-day"+runDayIndex+"-actor-only-"+head).digest("hex");
+const completionActorOnlyReceipt=(value,head,runDayIndex=5)=>value?.schema===KNOWN_NONPAID_OPERATIONS.PRE_ACTORS.schema&&value.status===KNOWN_NONPAID_OPERATIONS.PRE_ACTORS.status&&
+ value.reviewedMainSha===head&&value.queryDigest===completionActorDigest(head,runDayIndex)&&value.runDayIndex===runDayIndex&&
  ["providerCalls","databaseWrites","variableWrites","secretChanges"].every(key=>value[key]===0)&&value.actualSourcePrePostEvidence===false&&value.phase6PaidGo===false;
 /** Read only the existing acknowledgement before its helper is re-entered.
  * Missing journals must never turn known-ACK observation into a new dispatch. */
-export function verifyCompletionKnownNonpaidJournal(name,receiptDirectory,head,runId){
+export function verifyCompletionKnownNonpaidJournal(name,receiptDirectory,head,runId,runDayIndex=5){
  const operation=KNOWN_NONPAID_OPERATIONS[name];
  need(operation&&resolve(receiptDirectory)===receiptDirectory&&SHA(head)&&Number.isSafeInteger(runId)&&runId>0,"KNOWN_NONPAID_JOURNAL_SCOPE");
  const directory=join(receiptDirectory,operation.directory),read=kind=>{
-  const path=operation.actorOnly?(kind==="intent"?join(directory,"phase5b-pre-actor-intent-"+head+"-"+completionActorDigest(head)+".json"):join(receiptDirectory,"PRE_ACTORS.json")):
+  const path=operation.actorOnly?(kind==="intent"?join(directory,"phase5b-pre-actor-intent-"+head+"-"+completionActorDigest(head,runDayIndex)+".json"):join(receiptDirectory,"PRE_ACTORS.json")):
    join(directory,operation.key+"-"+kind+".json");let s,value;
   try{s=lstatSync(path);need(s.isFile()&&!s.isSymbolicLink()&&s.uid===process.getuid()&&(s.mode&0o077)===0&&s.size>0&&s.size<=8192,"KNOWN_NONPAID_JOURNAL_FILE");value=JSON.parse(readFileSync(path,"utf8"));}
   catch{need(false,"KNOWN_NONPAID_JOURNAL_MISSING_OR_INVALID_NO_REPLAY");}
@@ -137,15 +142,15 @@ export function verifyCompletionKnownNonpaidJournal(name,receiptDirectory,head,r
  if(operation.actorOnly){
   // This workflow also supports paid SOURCE. Its actor-only confirmation is
   // in the original intent; the parent's saved pending result binds the ID.
-  need(intent?.schema==="v39.phase5b.pre-actor-dispatch-intent.v1"&&intent.reviewedMainSha===head&&intent.queryDigest===completionActorDigest(head)&&
-   intent.runDayIndex===5&&intent.confirm==="ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER"&&intent.dispatchAttempted===true&&intent.automaticRetry===false&&
-   completionActorOnlyReceipt(ack,head)&&ack.runId===runId&&Number.isSafeInteger(ack.workflowDispatches)&&ack.workflowDispatches>=0&&ack.workflowDispatches<=1,"KNOWN_NONPAID_ACTOR_CUSTODY_NO_REPLAY");
+  need(intent?.schema==="v39.phase5b.pre-actor-dispatch-intent.v1"&&intent.reviewedMainSha===head&&intent.queryDigest===completionActorDigest(head,runDayIndex)&&
+   intent.runDayIndex===runDayIndex&&intent.confirm==="ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER"&&intent.dispatchAttempted===true&&intent.automaticRetry===false&&
+   completionActorOnlyReceipt(ack,head,runDayIndex)&&ack.runId===runId&&Number.isSafeInteger(ack.workflowDispatches)&&ack.workflowDispatches>=0&&ack.workflowDispatches<=1,"KNOWN_NONPAID_ACTOR_CUSTODY_NO_REPLAY");
   timestamp(intent.createdAtUtc);return {runId,readOnly:true,workflowDispatches:0};
  }
  need(intent?.schema===operation.intentSchema&&ack?.schema===operation.ackSchema&&intent[operation.headKey]===head&&ack[operation.headKey]===head&&
   intent.dispatchAttempted===true&&intent.automaticRetry===false&&ack.runId===runId,"KNOWN_NONPAID_ACK_CHANGED_NO_REPLAY");
  need(name==="CONDITIONAL_POST_FRESH_COMMISSION"?typeof intent.scopeSha256==="string"&&/^[a-f0-9]{64}$/.test(intent.scopeSha256)&&ack.scopeSha256===intent.scopeSha256:
-  intent.runDayIndex===5&&intent.confirm==="ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH"&&ack.intentCreatedAtUtc===intent.createdAtUtc,"KNOWN_NONPAID_INTENT_CHANGED_NO_REPLAY");
+  intent.runDayIndex===runDayIndex&&intent.confirm==="ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH"&&ack.intentCreatedAtUtc===intent.createdAtUtc,"KNOWN_NONPAID_INTENT_CHANGED_NO_REPLAY");
  return {runId,readOnly:true,workflowDispatches:0};
 }
 export function verifyCompletionPostAccounting(value){
@@ -163,15 +168,15 @@ export function verifyCompletionPostAccounting(value){
  * a production token, owner database, workflow or provider call. */
 export async function runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api,invoke,save,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),progress=()=>{}}){
  need(SHA(head)&&COMPLETION_MODES.includes(mode)&&resolve(receiptDirectory)===receiptDirectory,"ARGUMENTS");
- const deployedValidation=mode===COMPLETION_VALIDATION_MODE;
+ const day8=mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
  const releaseHead=deployedValidation?COMPLETION_DEPLOYED_HEAD:head;
  const fullDay5=deployedValidation||mode==="REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS";
- need(!deployedValidation||typeof pausedAuditReceiptFile==="string"&&resolve(pausedAuditReceiptFile)===pausedAuditReceiptFile,"PAUSED_AUDIT_RECEIPT_REQUIRED");
+ need(!deployedValidation||day8||typeof pausedAuditReceiptFile==="string"&&resolve(pausedAuditReceiptFile)===pausedAuditReceiptFile,"PAUSED_AUDIT_RECEIPT_REQUIRED");
  let last=-Infinity;
  const clock=()=>{const at=now();need(Number.isSafeInteger(at)&&at>=last,"NONMONOTONIC_CLOCK");last=at;return at;};
- const began=clock(),postDeadline=Date.parse("2026-11-30T22:20:00.000Z");
+ const began=clock(),postDeadline=Date.parse(day8?"2026-12-03T08:20:00.000Z":"2026-11-30T22:20:00.000Z");
  const waitUntil=async until=>{
-  need(Number.isSafeInteger(until)&&until-began<=54*3600000,"WAIT_BOUND");
+  need(Number.isSafeInteger(until)&&until-began<=(day8?96:54)*3600000,"WAIT_BOUND");
   while(clock()<until){progress("WAIT_ORIGINAL_SIGNED_WINDOW "+new Date(until).toISOString());await sleep(Math.min(60000,until-clock()));}
  };
  const call=async(name,scope,file,args=[],accept=[],expectedKnownRunId)=>{
@@ -207,13 +212,13 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  if(!exactReleaseAlreadyVerified)await call("TARGET_986","DB_AND_GH","scripts/v39_phase5b_source_only_successor_owner.sh",[order.targetMode,releaseHead]);
  const current=(await api(root+"/git/ref/heads/main"))?.object?.sha,pr=await api(root+"/pulls/986");
  need(SHA(current)&&pr.merged===true&&pr.state==="closed"&&pr.head?.sha===releaseHead&&pr.merge_commit_sha===current&&(!deployedValidation||current===COMPLETION_DEPLOYED_MAIN),"ACTUAL_MERGED_986");
- const originalFirstPrearmCloses=Date.parse("2026-11-29T15:30:00.000Z");
+ const originalFirstPrearmCloses=Date.parse(day8?"2026-12-02T03:30:00.000Z":"2026-11-29T15:30:00.000Z");
  const nonpaidCall=async(name,file,args,accept=[])=>{
   const operation=KNOWN_NONPAID_OPERATIONS[name],first=await call(name,"GH_ONLY",file,args,[...accept,...(deployedValidation&&operation?[operation.status]:[])]);
   if(!deployedValidation||!operation||first?.status!==operation.status)return first;
   need(first.schema===operation.schema&&first.reviewedMainSha===current&&Number.isSafeInteger(first.runId)&&first.runId>0&&
    Number.isSafeInteger(first.workflowDispatches)&&first.workflowDispatches>=0&&first.workflowDispatches<=1,"KNOWN_NONPAID_ACK_REQUIRED");
-  need(!operation.actorOnly||completionActorOnlyReceipt(first,current),"KNOWN_NONPAID_ACTOR_ONLY_SCOPE");
+  need(!operation.actorOnly||completionActorOnlyReceipt(first,current,day8?8:5),"KNOWN_NONPAID_ACTOR_ONLY_SCOPE");
   const id=first.runId;let createdAt;
   // The helpers have already acknowledged this one run. Queue time beyond
   // their bounded initial poll is observation, never a new dispatch.
@@ -225,7 +230,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
     ["queued","in_progress","waiting","requested","pending","completed"].includes(run.status)&&typeof run.created_at==="string"&&
     /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(run.created_at)&&Number.isFinite(created)&&created<=at&&
     (createdAt===undefined||createdAt===created),"KNOWN_NONPAID_RUN_IDENTITY");
-   need(!operation.actorOnly||run.display_title==="P5 SOURCE "+completionActorDigest(current),"KNOWN_NONPAID_ACTOR_ONLY_RUN_TITLE");
+   need(!operation.actorOnly||run.display_title==="P5 SOURCE "+completionActorDigest(current,day8?8:5),"KNOWN_NONPAID_ACTOR_ONLY_RUN_TITLE");
    createdAt=created;
    await save(name+"_KNOWN_RUN_OBSERVATION",{runId:id,reviewedMainSha:current,workflow:operation.workflow,status:run.status,
     conclusion:run.conclusion??null,createdAtUtc:new Date(created).toISOString(),observedAtUtc:new Date(at).toISOString(),
@@ -244,9 +249,16 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   const sql=await call("V0116","DB_AND_GH","scripts/v39_phase5b_v0116_owner_once_v39.mjs",["INSTALL_V0116_ONCE",current,releaseHead,pauseFile,receiptDirectory]);
   need(sql?.status==="V0116_INSTALLED_EXACT_NO_GO"&&sql.schemaInstalled===true&&sql.providerCalls===0&&sql.studyDataWrites===0,"V0116_READBACK");
  }
- const commission=await nonpaidCall(deployedValidation?"CONDITIONAL_POST_FRESH_COMMISSION":"CONDITIONAL_POST_COMMISSION","scripts/v39_phase5b_conditional_post_commission_owner.mjs",
+ const commission=day8?await call("DAY8_EXISTING_ACTIVE_POLICY","GH_ONLY","scripts/v39_phase5b_conditional_post_commission_owner.mjs",
+  ["--verify-active-read-only",current,join(receiptDirectory,"commission"),"46200740736"]):await nonpaidCall(deployedValidation?"CONDITIONAL_POST_FRESH_COMMISSION":"CONDITIONAL_POST_COMMISSION","scripts/v39_phase5b_conditional_post_commission_owner.mjs",
   deployedValidation?["--fresh-after-paused-audit",current,join(receiptDirectory,"commission"),pausedAuditReceiptFile]:[current,join(receiptDirectory,"commission")]);
- need(commission?.status==="CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO","CONDITIONAL_COMMISSION_READBACK");
+ need(commission?.status===(day8?"ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO":"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO"),"CONDITIONAL_COMMISSION_READBACK");
+ if(day8){
+  need(commission.reviewedMainSha===current&&commission.runId===46200740736&&commission.phase6PaidGo===false&&
+   commission.readinessReverified===false&&["workflowDispatches","variableWrites","providerCalls","databaseWrites"].every(key=>commission[key]===0),"DAY8_ACTIVE_POLICY_SCOPE");
+  const observed=timestamp(commission.observedAtUtc),at=clock();
+  need(at>=observed&&at-observed<=120000&&timestamp(commission.policyEffectiveUtc)<=at&&timestamp(commission.policyExpiresUtc)>at,"DAY8_ACTIVE_POLICY_CLOCK");
+ }
  const actor=await nonpaidCall("PRE_ACTORS","scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs",[current,join(receiptDirectory,"actors")],["PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY"]);
  need(["PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES","PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY"].includes(actor?.status),"ACTOR_READBACK");
  // An existing historical success is preserved with its old clock. Each
@@ -260,7 +272,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  const preservation=await call("PRESERVATION_INITIAL","DB_AND_GH","scripts/v39_phase5b_retention_p7_inventory_owner.mjs");
  need(preservation?.status==="P5B_RETENTION_AND_P7_STORAGE_METADATA_READONLY","PRESERVATION_INVENTORY");
  const out={schema:"v39.phase5b.production-completion-owner.v1",status:"REPAIRED_AND_AUDITED_PRODUCTION_EVIDENCE_NOT_YET_COLLECTED",
-  reviewedHeadSha:head,reviewedReleaseHeadSha:releaseHead,actualMainSha:current,relayRelease:32,targetRelease:986,mode,actorReadbackStatus:actor.status,
+  reviewedHeadSha:head,reviewedReleaseHeadSha:releaseHead,actualMainSha:current,relayRelease:32,targetRelease:986,mode,runDayIndex:day8?8:5,actorReadbackStatus:actor.status,
   alreadyDeployedValidation:deployedValidation,migrationInstallationInvoked:!deployedValidation,phase6PaidGo:false,automaticResume:false,
   maximumPaidSourceGets:12,maximumPaidPostGets:4,maximumPilotApiUnits:32,
   sourceWindows:[],finalSourceReadbacks:[],conditionalPost:null,conditionalPostOwnerReadbacks:[],conditionalPostOwnerReadback:null,scientificFamiliesClosed:[],physicalGateOutCertified:false,automaticReplay:false};
@@ -284,18 +296,21 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   const key=horizon.replace(/[^A-Za-z0-9]/g,"");let inspected;
   for(let polls=0;polls<3000;polls++){
    inspected=await call("PILOT_INSPECT_"+key,"DB_AND_GH","scripts/v39_phase5b_prospective_source_pilot_owner.mjs",["INSPECT",current,horizon,join(receiptDirectory,"source")]);
-   need(inspected?.status==="READONLY_ORIGINAL_PROSPECTIVE_WINDOW"&&inspected.scope?.runDayIndex===5&&inspected.scope?.horizon===horizon,"PILOT_INSPECTION");
+   need(inspected?.status==="READONLY_ORIGINAL_PROSPECTIVE_WINDOW"&&inspected.scope?.runDayIndex===(day8?8:5)&&inspected.scope?.horizon===horizon,"PILOT_INSPECTION");
    const ready=inspected.readiness,status=ready?.status;
    if(status==="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED"||status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY")break;
    need(clock()<=timestamp(inspected.scope.prearmClosesUtc),"ORIGINAL_PREARM_MISSED_NO_REPLAY");
+   if(day8&&status==="WAIT_ORIGINAL_DAY_PREPARATION"&&clock()<Date.parse("2026-12-01T16:00:00.000Z")){
+    await waitUntil(Date.parse("2026-12-01T16:00:00.000Z"));continue;
+   }
    if(status==="WAIT_ORIGINAL_DAY_PREPARATION"&&clock()>=timestamp(inspected.scope.preparationOpensUtc)){
     need(ready.drawCount===4&&ready.preparedCount===0,"DAY5_PREPARATION_DENOMINATOR");
-    const p=await nonpaidCall("DAY5_NONPAID_PREPARATION","scripts/v39_phase5b_day5_nonpaid_prepare_owner.mjs",[current,join(receiptDirectory,"day5-prepare")]);
-    need(p?.status==="DAY5_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED","DAY5_PREPARATION_EXECUTION");
+    const p=await nonpaidCall(day8?"DAY8_NONPAID_PREPARATION":"DAY5_NONPAID_PREPARATION",day8?"scripts/v39_phase5b_day8_nonpaid_prepare_owner.mjs":"scripts/v39_phase5b_day5_nonpaid_prepare_owner.mjs",[current,join(receiptDirectory,day8?"day8-prepare":"day5-prepare")]);
+    need(p?.status===(day8?"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED":"DAY5_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED"),"DAY5_PREPARATION_EXECUTION");
     // The next actual DB inspection must prove all 288 rows. A green
     // nonpaid workflow alone never authorizes a paid child.
     const db=await call("DAY5_PREPARATION_DB_READBACK","DB_AND_GH","scripts/v39_phase5b_prospective_source_pilot_owner.mjs",["INSPECT",current,horizon,join(receiptDirectory,"source")]);
-    need(db?.readiness?.preparedCount===288&&db.readiness.drawCount===4,"DAY5_PREPARATION_DB_NOT_PROVEN");
+    need(db?.readiness?.preparedCount===(day8?192:288)&&db.readiness.drawCount===4,"DAY5_PREPARATION_DB_NOT_PROVEN");
     continue;
    }
    need(["WAIT_ORIGINAL_EARLY_DRAW","WAIT_ORIGINAL_DAY_PREPARATION","WAIT_ORIGINAL_PREARM_WINDOW"].includes(status),"PILOT_READINESS_"+(status??"UNKNOWN"));
@@ -412,16 +427,32 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
     [...out.sourceWindows,...out.finalSourceReadbacks].some(x=>x.horizon===h&&x.evidence?.status==="ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED"));
   out.historicalReadbacksPreservedInAppendOnlyAuditHistory=true;
  }
- out.status="BOUNDED_ORIGINAL_DAY5_EXECUTION_AND_ACTUAL_READBACK_RECORDED_NO_FAMILY_CLOSURE";
+ out.status=day8?"BOUNDED_ORIGINAL_DAY8_EXECUTION_AND_ACTUAL_READBACK_RECORDED_NO_FAMILY_CLOSURE":"BOUNDED_ORIGINAL_DAY5_EXECUTION_AND_ACTUAL_READBACK_RECORDED_NO_FAMILY_CLOSURE";
  await save("COMPLETION",out);return out;
 }
 
 function privateDirectory(path){mkdirSync(path,{recursive:true,mode:0o700});const s=lstatSync(path);need(s.isDirectory()&&!s.isSymbolicLink()&&(s.mode&0o077)===0&&s.uid===process.getuid(),"PRIVATE_RECEIPT_DIRECTORY");}
+/** A crashed owner retains this lock for explicit process-state reconciliation.
+ * Never guess that an old lock or missing process makes dispatch replay safe. */
+export function acquireCompletionDay8Lock(directory){
+ privateDirectory(directory);const path=join(directory,"day8-validation.lock");let fd;
+ try{fd=openSync(path,"wx",0o600);}catch{need(false,"DAY8_OWNER_LOCK_EXISTS_OR_UNAVAILABLE_NO_REPLAY");}
+ const identity=lstatSync(path);
+ try{writeFileSync(fd,JSON.stringify({schema:"v39.phase5b.day8-owner-lock.v1",pid:process.pid})+"\n");fsyncSync(fd);}
+ catch{closeSync(fd);need(false,"DAY8_OWNER_LOCK_DURABILITY_HOLD");}
+ let released=false;
+ return ()=>{
+  if(released)return;
+  const current=lstatSync(path);need(current.ino===identity.ino&&current.dev===identity.dev&&!current.isSymbolicLink(),"DAY8_OWNER_LOCK_CHANGED");
+  closeSync(fd);rmSync(path);released=true;
+ };
+}
+
 async function cli(){
- const [head,mode,...extra]=process.argv.slice(2),deployedValidation=mode===COMPLETION_VALIDATION_MODE;
- need(SHA(head)&&COMPLETION_MODES.includes(mode)&&extra.length===(deployedValidation?1:0),"ARGUMENTS");
- const pausedAuditReceiptFile=deployedValidation?extra[0]:undefined;
- if(deployedValidation){
+ const [head,mode,...extra]=process.argv.slice(2),day8=mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
+ need(SHA(head)&&COMPLETION_MODES.includes(mode)&&extra.length===(deployedValidation&&!day8?1:0),"ARGUMENTS");
+ const pausedAuditReceiptFile=deployedValidation&&!day8?extra[0]:undefined;
+ if(deployedValidation&&!day8){
   need(typeof pausedAuditReceiptFile==="string"&&resolve(pausedAuditReceiptFile)===pausedAuditReceiptFile,"PAUSED_AUDIT_RECEIPT_REQUIRED");
   const s=lstatSync(pausedAuditReceiptFile);
   need(s.isFile()&&!s.isSymbolicLink()&&s.uid===process.getuid()&&(s.mode&0o077)===0&&s.size>0&&s.size<128*1024,"PRIVATE_PAUSED_AUDIT_RECEIPT");
@@ -444,10 +475,11 @@ async function cli(){
  need(blob(contents(COMPLETION_REPO,head,SELF))===blob(readFileSync(fileURLToPath(import.meta.url))),"BOOTSTRAP_SELF_BLOB");
  // The reviewed helper commit is distinct from the original deployed release.
  // Reuse every existing per-operation intent instead of creating a new pilot.
- const receiptDirectory=join(homedir(),".phase5b-production-evidence-986",deployedValidation?COMPLETION_DEPLOYED_HEAD:head);
- if(deployedValidation)need(existsSync(join(receiptDirectory,"commission")),"ORIGINAL_COMMISSION_DIRECTORY_REQUIRED");
+ const receiptDirectory=join(homedir(),day8?".phase5b-day8-production-evidence":".phase5b-production-evidence-986",deployedValidation?COMPLETION_DEPLOYED_HEAD:head);
+ if(deployedValidation&&!day8)need(existsSync(join(receiptDirectory,"commission")),"ORIGINAL_COMMISSION_DIRECTORY_REQUIRED");
  privateDirectory(receiptDirectory);
- for(const dir of ["commission","actors","day5-prepare","source","conditional-post"])privateDirectory(join(receiptDirectory,dir));
+ for(const dir of ["commission","actors",day8?"day8-prepare":"day5-prepare","source","conditional-post"])privateDirectory(join(receiptDirectory,dir));
+ const releaseDay8Lock=day8?acquireCompletionDay8Lock(receiptDirectory):()=>{};
  const temp=mkdtempSync(join(tmpdir(),"p5b-production986-"));
  try{
   for(const path of COMPLETION_FILES){const dest=join(temp,path);mkdirSync(dirname(dest),{recursive:true,mode:0o700});writeFileSync(dest,contents(COMPLETION_REPO,head,path),{mode:0o600,flag:"wx"});}
@@ -474,13 +506,14 @@ async function cli(){
    if(expectedKnownRunId!==undefined){
     need(deployedValidation&&scope==="GH_ONLY"&&((name==="CONDITIONAL_POST_FRESH_COMMISSION"&&file==="scripts/v39_phase5b_conditional_post_commission_owner.mjs"&&
      JSON.stringify(args)===JSON.stringify(["--fresh-after-paused-audit",COMPLETION_DEPLOYED_MAIN,join(receiptDirectory,"commission"),pausedAuditReceiptFile]))||
+     (day8&&name==="DAY8_NONPAID_PREPARATION"&&file==="scripts/v39_phase5b_day8_nonpaid_prepare_owner.mjs"&&JSON.stringify(args)===JSON.stringify([COMPLETION_DEPLOYED_MAIN,join(receiptDirectory,"day8-prepare")]))||
      (name==="DAY5_NONPAID_PREPARATION"&&file==="scripts/v39_phase5b_day5_nonpaid_prepare_owner.mjs"&&JSON.stringify(args)===JSON.stringify([COMPLETION_DEPLOYED_MAIN,join(receiptDirectory,"day5-prepare")]))||
      (name==="PRE_ACTORS"&&file==="scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs"&&JSON.stringify(args)===JSON.stringify([COMPLETION_DEPLOYED_MAIN,join(receiptDirectory,"actors")]))),"KNOWN_NONPAID_REENTRY_SCOPE");
-    verifyCompletionKnownNonpaidJournal(name,receiptDirectory,COMPLETION_DEPLOYED_MAIN,expectedKnownRunId);
+    verifyCompletionKnownNonpaidJournal(name,receiptDirectory,COMPLETION_DEPLOYED_MAIN,expectedKnownRunId,day8?8:5);
    }
    const command=file.endsWith(".sh")?"bash":"node",output=join(receiptDirectory,name+".log");
    const fd=openSync(output,"a",0o600);let stdout="",stderr="",overflow=false;
-   const p=spawn(command,[join(temp,file),...args],{cwd:temp,env:completionChildEnvironment(scope,process.env),stdio:["ignore","pipe","pipe"]});
+   const p=spawn(command,[join(temp,file),...args],{cwd:temp,env:{...completionChildEnvironment(scope,process.env),...(day8&&["scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs","scripts/v39_phase5b_prospective_source_pilot_owner.mjs","scripts/v39_phase5b_conditional_post_pilot_owner.mjs"].includes(file)?{P5B_PROSPECTIVE_PILOT_DAY:"8"}:{})},stdio:["ignore","pipe","pipe"]});
    const timer=setInterval(()=>console.log("PHASE5B_WAITING "+name+" (no automatic retry)"),30000);
    p.stdout.on("data",b=>{writeFileSync(fd,b);stdout+=b.toString();if(stdout.length>4*1024*1024){overflow=true;p.kill("SIGTERM");}});
    p.stderr.on("data",b=>{writeFileSync(fd,b);stderr+=b.toString();if(stderr.length>1024*1024){overflow=true;p.kill("SIGTERM");}});
@@ -495,7 +528,7 @@ async function cli(){
   });
   const result=await runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api:async path=>gh(path),invoke,save,progress:message=>console.log("PHASE5B_"+message)});
   console.log(JSON.stringify(result,null,2));console.log("PRIVATE_AUDIT_RECEIPTS="+receiptDirectory);
- }finally{rmSync(temp,{recursive:true,force:true});}
+ }finally{rmSync(temp,{recursive:true,force:true});releaseDay8Lock();}
 }
 if(process.argv[1]&&realpathSync(resolve(process.argv[1]))===realpathSync(fileURLToPath(import.meta.url)))cli().catch(error=>{
  console.error(/^HOLD_P5B_COMPLETION_[A-Z0-9_]+$/.test(error?.message??"")?error.message:"HOLD_P5B_COMPLETION_REDACTED_NO_REPLAY");

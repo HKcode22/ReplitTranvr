@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,unlinkSync,symlinkSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {acquireCompletionDay8Lock,completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 import {scopedOwnerEnvironment} from "../scripts/v39_phase5b_owner_scoped_exec_v39.mjs";
 import {preActorDiagnosticDigest} from "../scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs";
 const head="a".repeat(40),main="b".repeat(40),repo={full_name:COMPLETION_REPO},relayRepo={full_name:"HKcode22/TravnrClockRelay"};
@@ -16,18 +16,19 @@ function audit(at){return {
 };}
 const runIds=[1001,1002,1003,1004];
 const sourceRun=(id,at,status="completed")=>({id,head_sha:main,head_branch:"main",path:".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",event:"workflow_dispatch",actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"},run_attempt:1,created_at:iso(initial),status,conclusion:status==="completed"?"success":null});
-function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED",prior=false,terminalAfter=null,fullPositive=false,startAt=initial,knownPost=false,deployedValidation=false,alterApi}={}){
+function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED",prior=false,terminalAfter=null,fullPositive=false,startAt=initial,knownPost=false,deployedValidation=false,alterApi,day8=false}={}){
+ if(day8){deployedValidation=true;if(startAt===initial)startAt=Date.parse("2026-12-01T16:00:00.000Z");}
  let at=startAt,merged=alreadyMerged||deployedValidation;const calls=[],saved=[],waits=[];
  const liveMain=deployedValidation?COMPLETION_DEPLOYED_MAIN:main;
- const planned={"T-24h":"2026-11-29T15:45:00.000Z","T-6h":"2026-11-30T09:45:00.000Z","T-90m":"2026-11-30T14:15:00.000Z"};
+ const planned=day8?{"T-24h":"2026-12-02T03:45:00.000Z","T-6h":"2026-12-02T21:45:00.000Z","T-90m":"2026-12-03T02:15:00.000Z"}:{"T-24h":"2026-11-29T15:45:00.000Z","T-6h":"2026-11-30T09:45:00.000Z","T-90m":"2026-11-30T14:15:00.000Z"};
  const inspect=horizon=>{
   const h=horizon??"T-24h",dispatch=Date.parse(planned[h]),open=dispatch-90*60000;
   const state=prior?"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY":readiness==="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED"&&at<open?"WAIT_ORIGINAL_PREARM_WINDOW":readiness;
-  return {status:"READONLY_ORIGINAL_PROSPECTIVE_WINDOW",scope:{runDayIndex:5,horizon:h,serviceWindowEndUtc:"2026-11-30T20:00:00.000Z",preparationOpensUtc:"2026-11-29T03:45:00.000Z",prearmOpensUtc:iso(open),prearmClosesUtc:iso(dispatch-15*60000),plannedDispatchUtc:planned[h]},
-   readiness:{status:state,drawCount:4,preparedCount:readiness==="WAIT_ORIGINAL_DAY_PREPARATION"?0:288,nextEligibleAtUtc:iso(open)}};
+  return {status:"READONLY_ORIGINAL_PROSPECTIVE_WINDOW",scope:{runDayIndex:day8?8:5,horizon:h,serviceWindowEndUtc:day8?"2026-12-03T06:00:00.000Z":"2026-11-30T20:00:00.000Z",preparationOpensUtc:"2026-11-29T03:45:00.000Z",prearmOpensUtc:iso(open),prearmClosesUtc:iso(dispatch-15*60000),plannedDispatchUtc:planned[h]},
+   readiness:{status:state,drawCount:4,preparedCount:readiness==="WAIT_ORIGINAL_DAY_PREPARATION"?0:day8?192:288,nextEligibleAtUtc:iso(open)}};
  };
  let postDispatched=false,postInspections=0;
- const postAt=Date.parse("2026-11-30T17:45:00.000Z"),postW=Date.parse("2026-11-30T18:00:00.000Z");
+ const postAt=Date.parse(day8?"2026-12-03T05:45:00.000Z":"2026-11-30T17:45:00.000Z"),postW=Date.parse(day8?"2026-12-03T06:00:00.000Z":"2026-11-30T18:00:00.000Z");
  const postStatus=()=>({schema:"v39.phase5b.conditional-post-pilot-owner.v1",status:postDispatched&&at>=postW?"CONDITIONAL_POST_PILOT_TERMINAL_EXECUTIONS_OBSERVED":postDispatched?"CONDITIONAL_POST_PILOT_ACKNOWLEDGED_OBSERVATION_PENDING":"CONDITIONAL_POST_PILOT_WAIT_ORIGINAL_WINDOW",
   publicationCount:4,noEligibleGroupCount:0,sourceSkippedCount:0,pendingPublicationCount:0,dueUnsubmittedCount:!postDispatched&&at>=postAt?4:0,newDispatchesNeeded:!postDispatched&&at>=postAt,
   nextEligibleAtUtc:postDispatched?null:iso(postAt),allTerminal:postDispatched&&at>=postW,workflowDispatches:0,acknowledgedChildren:postDispatched?4:0,terminalChildren:postDispatched&&at>=postW?4:0,
@@ -51,6 +52,7 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
    else if(call.name==="TARGET_986")merged=true;
    else if(call.name==="V0116")json={status:"V0116_INSTALLED_EXACT_NO_GO",schemaInstalled:true,providerCalls:0,studyDataWrites:0};
    else if(["CONDITIONAL_POST_COMMISSION","CONDITIONAL_POST_FRESH_COMMISSION"].includes(call.name))json={status:"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO"};
+   else if(call.name==="DAY8_EXISTING_ACTIVE_POLICY")json={status:"ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO",reviewedMainSha:liveMain,runId:46200740736,phase6PaidGo:false,readinessReverified:false,workflowDispatches:0,variableWrites:0,providerCalls:0,databaseWrites:0,observedAtUtc:iso(at),policyEffectiveUtc:"2026-11-29T02:45:00.000Z",policyExpiresUtc:"2026-12-27T04:00:00.001Z"};
    else if(call.name==="PRE_ACTORS"){json={status:actorStatus??"PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES"};if(actorStatus)code=2;}
    else if(call.name.startsWith("REST_BUDGET_"))json=audit(at).budget;
    else if(call.name.startsWith("FREE_ACCOUNT_"))json=audit(at).account;
@@ -58,6 +60,7 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
    else if(call.name.startsWith("PILOT_INSPECT_"))json=inspect(call.args[2]);
    else if(call.name.startsWith("PILOT_SUBMISSION_"))json=prior?{status:"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY",dispatchIdentityReconciled:true,workflowDispatches:0,matchingRunIds:runIds}:{status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:4,acknowledgedRunIds:runIds};
    else if(call.name.startsWith("PILOT_ACTUAL_READBACK_")||call.name==="PILOT_T6_AFTER_ORIGINAL_CUTOFFS"||call.name.startsWith("PILOT_FINAL_READBACK_"))json={status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE",readback:{status:fullPositive?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",independentOwnerReadback:true,conditional_packet_b_rows:fullPositive?4:0,physicalOutcomeCertified:false}};
+   else if(call.name==="DAY8_NONPAID_PREPARATION")json={status:"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED"};
    else if(call.name==="DAY5_NONPAID_PREPARATION")json={status:"DAY5_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED",preparedQueryCountCertified:false};
    else if(call.name==="DAY5_PREPARATION_DB_READBACK")json={readiness:{preparedCount:0,drawCount:4}};
    else if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK"||call.name.startsWith("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_"))json={status:"READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS",independentOwnerReadback:true,actualDurableConditionalEvidenceVerified:fullPositive,verifiedConditionalGroups:fullPositive?4:0};
@@ -599,4 +602,97 @@ for(const [label,alter] of [
 ])test("deployed validation rejects "+label+" without declaring completion",async()=>{
  const f=fixture({deployedValidation:true,fullPositive:true,alter});await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/HOLD_P5B_COMPLETION/);
  assert(!f.saved.some(x=>x.name==="COMPLETION"));
+});
+
+ test("Day8 original sequence uses active policy readback, three horizons and final pause",async()=>{
+ const f=fixture({day8:true,fullPositive:true}),result=await f.run(COMPLETION_DAY8_MODE);
+ const calls=f.calls.filter(c=>c.name);
+ assert.equal(result.status,"BOUNDED_ORIGINAL_DAY8_EXECUTION_AND_ACTUAL_READBACK_RECORDED_NO_FAMILY_CLOSURE");
+ assert.deepEqual(result.sourceWindows.map(w=>w.horizon),["T-24h","T-6h","T-90m"]);
+ assert(calls.some(c=>c.name==="DAY8_EXISTING_ACTIVE_POLICY"&&c.args[0]==="--verify-active-read-only"));
+ assert(!calls.some(c=>["V0116","TARGET_986","RELAY_32","CONDITIONAL_POST_FRESH_COMMISSION"].includes(c.name)));
+ assert.equal(calls.filter(c=>c.name.startsWith("PILOT_SUBMISSION_")).length,3);
+ assert.equal(result.maximumPilotApiUnits,32);assert.deepEqual(result.scientificFamiliesClosed,[]);assert.equal(result.physicalGateOutCertified,false);
+ assert.equal(calls.at(-1).name,"TARGET_986_FINAL_PAUSE_READONLY");
+ });
+ test("Day8 refuses missing active policy before actor or paid work",async()=>{
+ const f=fixture({day8:true,alter:(call,out)=>{if(call.name==="DAY8_EXISTING_ACTIVE_POLICY")out.code=2;}});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/FAILED_NO_AUTOMATIC_RETRY/);
+ assert(!f.calls.some(c=>c.name==="PRE_ACTORS"||c.name?.startsWith("PILOT_SUBMISSION_")));
+ });
+
+ test("Day8 exclusive lock refuses a second owner and releases after verified exit",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"day8-owner-lock-"));try{
+ const release=acquireCompletionDay8Lock(dir);
+ assert.throws(()=>acquireCompletionDay8Lock(dir),/DAY8_OWNER_LOCK_EXISTS_OR_UNAVAILABLE_NO_REPLAY/);
+ release();release();const again=acquireCompletionDay8Lock(dir);again();
+ }finally{rmSync(dir,{recursive:true,force:true});}
+ });
+ test("Day8 existing unknown lock is retained and never auto-recovered",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"day8-owner-lock-"));try{
+ const path=join(dir,"day8-validation.lock");writeFileSync(path,"unknown original custody",{mode:0o600});
+ assert.throws(()=>acquireCompletionDay8Lock(dir),/DAY8_OWNER_LOCK_EXISTS_OR_UNAVAILABLE_NO_REPLAY/);
+ assert.equal(readFileSync(path,"utf8"),"unknown original custody");
+ }finally{rmSync(dir,{recursive:true,force:true});}
+ });
+
+for(const [label,change] of [
+ ["stale active readback",(out)=>{out.json.observedAtUtc="2026-11-28T23:16:36.015Z";}],
+ ["future active clock",(out)=>{out.json.observedAtUtc="2026-12-20T00:00:00.000Z";}],
+ ["different main",(out)=>{out.json.reviewedMainSha="f".repeat(40);}],
+ ["different commissioning",(out)=>{out.json.runId++;}],
+ ["paid authority",(out)=>{out.json.phase6PaidGo=true;}],
+ ["expired policy",(out)=>{out.json.policyExpiresUtc="2026-12-01T00:00:00.000Z";}]
+])test("Day8 refuses "+label+" before actor or SOURCE dispatch",async()=>{
+ const f=fixture({day8:true,alter:(call,out)=>{if(call.name==="DAY8_EXISTING_ACTIVE_POLICY")change(out);}});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_ACTIVE_POLICY_/);
+ assert(!f.calls.some(c=>c.name==="PRE_ACTORS"||c.name?.startsWith("PILOT_SUBMISSION_")));
+});
+
+test("Day8 waits for owner preparation opening and requires all192 actual rows",async()=>{
+ let prepared=false;
+ const f=fixture({day8:true,fullPositive:true,startAt:Date.parse("2026-11-30T08:00:00.000Z"),readiness:"WAIT_ORIGINAL_DAY_PREPARATION",alter:(call,out,state)=>{
+  if(call.name==="DAY8_NONPAID_PREPARATION"){
+   assert(state.at>=Date.parse("2026-12-01T16:00:00.000Z"));prepared=true;
+   out.json={status:"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED"};
+  }
+  if(call.name==="DAY5_PREPARATION_DB_READBACK")out.json={readiness:{drawCount:4,preparedCount:192}};
+  if(prepared&&call.name.startsWith("PILOT_INSPECT_")){out.json.readiness.status="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED";out.json.readiness.preparedCount=192;}
+ }});
+ const result=await f.run(COMPLETION_DAY8_MODE);assert.equal(result.runDayIndex,8);
+ assert(f.calls.some(c=>c.name==="DAY8_NONPAID_PREPARATION"));
+});
+
+for(const wrongDay of [false,true])test("Day8 actor pending continuation "+(wrongDay?"rejects Day5 custody":"observes the same run without another dispatch"),async()=>{
+ let invocations=0,observations=0;
+ const pendingId=88088,created="2026-12-01T16:00:00.000Z";
+ const f=fixture({day8:true,fullPositive:true,alter:(call,out)=>{
+  if(call.name!=="PRE_ACTORS")return;invocations++;
+  if(invocations===1){out.code=2;out.json={schema:"v39.phase5b.pre-actor-diagnostic-readback.v1",status:"PRE_ACTOR_DIAGNOSTIC_PENDING_NO_REPLAY",
+   reviewedMainSha:COMPLETION_DEPLOYED_MAIN,queryDigest:preActorDiagnosticDigest(COMPLETION_DEPLOYED_MAIN,wrongDay?5:8),runDayIndex:wrongDay?5:8,
+   runId:pendingId,workflowDispatches:1,providerCalls:0,databaseWrites:0,variableWrites:0,secretChanges:0,actualSourcePrePostEvidence:false,phase6PaidGo:false};}
+  else {assert.equal(call.expectedKnownRunId,pendingId);assert.equal(invocations,2);out.json.runId=pendingId;}
+ },alterApi:(path)=>{
+  if(!path.endsWith("/actions/runs/"+pendingId))return;
+  observations++;return {id:pendingId,head_sha:COMPLETION_DEPLOYED_MAIN,head_branch:"main",path:".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",event:"workflow_dispatch",
+   actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"},run_attempt:1,created_at:created,status:"completed",conclusion:"success",
+   display_title:"P5 SOURCE "+preActorDiagnosticDigest(COMPLETION_DEPLOYED_MAIN,8)};
+ }});
+ if(wrongDay){await assert.rejects(f.run(COMPLETION_DAY8_MODE),/KNOWN_NONPAID_ACTOR_ONLY_SCOPE/);assert.equal(observations,0);assert.equal(invocations,1);}
+ else {await f.run(COMPLETION_DAY8_MODE);assert.equal(observations,1);assert.equal(invocations,2);}
+});
+
+test("Day8 preparation re-entry binds original private intent and ACK",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"day8-preparation-custody-")),sub=join(dir,"day8-prepare");mkdirSync(sub,{mode:0o700});
+ try{
+ const intent={schema:"v39.phase5b.day8-nonpaid-prepare-intent.v1",reviewedMainSha:COMPLETION_DEPLOYED_MAIN,runDayIndex:8,
+  confirm:"ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH",createdAtUtc:"2026-12-01T16:00:00.000Z",dispatchAttempted:true,automaticRetry:false};
+ const ack={schema:"v39.phase5b.day8-nonpaid-prepare-ack.v1",reviewedMainSha:COMPLETION_DEPLOYED_MAIN,runId:881,
+  intentCreatedAtUtc:intent.createdAtUtc};
+ const path=join(sub,"phase5b-day8-nonpaid-prepare-intent.json");writeFileSync(path,JSON.stringify(intent),{mode:0o600});
+ writeFileSync(join(sub,"phase5b-day8-nonpaid-prepare-ack.json"),JSON.stringify(ack),{mode:0o600});
+ assert.deepEqual(verifyCompletionKnownNonpaidJournal("DAY8_NONPAID_PREPARATION",dir,COMPLETION_DEPLOYED_MAIN,881,8),{runId:881,readOnly:true,workflowDispatches:0});
+ intent.runDayIndex=5;writeFileSync(path,JSON.stringify(intent));
+ assert.throws(()=>verifyCompletionKnownNonpaidJournal("DAY8_NONPAID_PREPARATION",dir,COMPLETION_DEPLOYED_MAIN,881,8),/KNOWN_NONPAID_INTENT_CHANGED_NO_REPLAY/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });

@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join,resolve,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {spawnSync} from "node:child_process";
-import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_VALIDATION_PAUSE_BLOB,completionSafeChildDiagnostics} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_MODE,COMPLETION_VALIDATION_MODE,COMPLETION_VALIDATION_PAUSE_BLOB,completionSafeChildDiagnostics} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 
 // Run the actual downloaded bootstrap in its own process. Only the external
 // GH boundary and delegated helper results are synthetic. No token, database,
@@ -38,6 +38,7 @@ test("CI installs locked project dependencies before actual bootstrap subprocess
  assert(bootstrap>install,"the actual bootstrap requires pg before its first immutable GitHub GET");
 });
 function runBootstrap(options={}){
+ options={...options,deployedValidation:options.day8||options.deployedValidation};
  const root=mkdtempSync(join(tmpdir(),"p5b-bootstrap-")),home=join(root,"home"),bin=join(root,"bin"),work=join(root,"project"),scratch=join(root,"scratch");
  for(const path of [home,bin,work,scratch])mkdirSync(path,{mode:0o700});
  const file=join(root,"state.json"),driver=join(root,"child.mjs"),bootstrap=join(root,"bootstrap.mjs");
@@ -67,7 +68,7 @@ const file=${JSON.stringify(file)},s=JSON.parse(fs.readFileSync(file,'utf8')),st
 const readonly=stage==='TARGET'&&args[0]==='VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY';
 const scope=stage==='FREE'?'FREE_ACCOUNT_ONLY':['TARGET','V0116','BUDGET','PRESERVATION'].includes(stage)&&!readonly?'DB_AND_GH':'GH_ONLY';
 const keys=['DATABASE_URL','V39_DATABASE_RUNTIME_URL','AERODATABOX_API_KEY','RAPIDAPI_KEY','PRE_SIGNING_KEY','POST_SIGNING_KEY','NODE_OPTIONS','NODE_PATH','BASH_ENV','GH_TOKEN','GITHUB_TOKEN'];
-const actual=keys.filter(k=>process.env[k]);s.children.push({stage,scope,args,keys:actual,cwd:process.cwd()});fs.writeFileSync(file,JSON.stringify(s));
+const actual=keys.filter(k=>process.env[k]);s.children.push({stage,scope,args,keys:actual,cwd:process.cwd(),pilotDay:process.env.P5B_PROSPECTIVE_PILOT_DAY??null});fs.writeFileSync(file,JSON.stringify(s));
 const expected=scope==='FREE_ACCOUNT_ONLY'?['AERODATABOX_API_KEY']:scope==='DB_AND_GH'?['DATABASE_URL','GH_TOKEN']:['GH_TOKEN'];
 if(JSON.stringify(actual.sort())!==JSON.stringify(expected.sort())||process.env.GH_HOST!=='github.com'||['ADB_AUTO_COLLECT','V39_PHASE6_PROCESS_ARMED','V39_PHASE6_OWNER_APPROVED'].some(k=>process.env[k]!=='0'))throw Error('SCOPED_CHILD_ENVIRONMENT_FAILURE');
 if(s.options.failingStage===stage){
@@ -85,7 +86,7 @@ else if(stage==='TARGET'){
  else{s.merged=true;fs.writeFileSync(file,JSON.stringify(s));console.log('PAUSED_TARGET_SUCCESSOR_DEPLOYED actual-fixture');process.exit(0);}
 }
 else if(stage==='V0116')r={status:'V0116_INSTALLED_EXACT_NO_GO',schemaInstalled:true,providerCalls:0,studyDataWrites:0};
-else if(stage==='COMMISSION')r={status:'CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO'};
+else if(stage==='COMMISSION')r=s.options.day8?{status:'ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO',reviewedMainSha:s.main,runId:46200740736,phase6PaidGo:false,readinessReverified:false,workflowDispatches:0,variableWrites:0,providerCalls:0,databaseWrites:0,observedAtUtc:at,policyEffectiveUtc:new Date(Date.now()-60000).toISOString(),policyExpiresUtc:new Date(Date.now()+86400000).toISOString()}:{status:'CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO'};
 else if(stage==='ACTOR')r={status:'PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES'};
 else if(stage==='BUDGET')r={status:'REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO',mismatchCount:0,providerCalls:0,databaseWrites:0,currentAndFutureDateUnreservedUpperBound:35000,protectedFloor:1000,observedAtUtc:at};
 else if(stage==='FREE')r={status:'FREE_ACCOUNT_PREARM_STABLE_ZERO_ACTIVE_SUBSCRIPTIONS_NO_PAID_PROVIDER',balancesStable:true,activeBillableSubscriptions:0,providerFreeReads:3,providerPaidGets:0,providerMutations:0,holdReasons:[],apiUnitsRemaining:59286,observedAtUtc:at};
@@ -115,18 +116,18 @@ process.stdout.write(JSON.stringify(r)+'\\n');
  const receiptHead=options.deployedValidation?COMPLETION_DEPLOYED_HEAD:head;
  const oldCommission=join(home,".phase5b-production-evidence-986",receiptHead,"commission");
  const pausedAudit=join(home,"PAUSED_PRODUCTION_AUDIT.json");
- if(options.deployedValidation){
+ if(options.deployedValidation&&!options.day8){
   if(!options.missingOriginal){mkdirSync(oldCommission,{recursive:true,mode:0o700});writeFileSync(join(oldCommission,"original-intent-sentinel"),"original preserved\n",{mode:0o600});}
   writeFileSync(pausedAudit,"{}\n",{mode:options.publicReceipt?0o644:0o600});
  }
  try{
-  const args=options.deployedValidation?[bootstrap,head,COMPLETION_VALIDATION_MODE,pausedAudit]:[bootstrap,head,"REPAIR_AUDIT"];
+  const args=options.day8?[bootstrap,head,COMPLETION_DAY8_MODE]:options.deployedValidation?[bootstrap,head,COMPLETION_VALIDATION_MODE,pausedAudit]:[bootstrap,head,"REPAIR_AUDIT"];
   const result=spawnSync(process.execPath,args,{cwd:work,encoding:"utf8",timeout:30000,
    env:{PATH:bin+":"+process.env.PATH,HOME:home,LANG:"C",TMPDIR:scratch,
     DATABASE_URL:"postgresql://synthetic-owner@invalid.invalid/fixture",V39_DATABASE_RUNTIME_URL:"RUNTIME_SENTINEL",AERODATABOX_API_KEY:"FREE_SENTINEL",RAPIDAPI_KEY:"FORBIDDEN_SENTINEL",
     PRE_SIGNING_KEY:"PRE_SENTINEL",POST_SIGNING_KEY:"POST_SENTINEL",GH_TOKEN:"SYNTHETIC_GH_NO_NETWORK",GH_HOST:"wrong.invalid",NODE_OPTIONS:"--no-warnings",NODE_PATH:"/forbidden",BASH_ENV:"/forbidden"}});
   assert.equal(result.error,undefined,result.error?.message);
-  const after=JSON.parse(readFileSync(file,"utf8")),receipts=join(home,".phase5b-production-evidence-986",receiptHead);
+  const after=JSON.parse(readFileSync(file,"utf8")),receipts=join(home,options.day8?".phase5b-day8-production-evidence":".phase5b-production-evidence-986",receiptHead);
   assert(after.gets.every(a=>a[2]==="GET"));assert.deepEqual(readdirSync(scratch),[],"download scratch is always removed");
   assert.equal(readFileSync(join(work,"package.json"),"utf8"),'{"name":"isolated-bootstrap-fixture","private":true}\n');
   assert.doesNotMatch(result.stdout+result.stderr,/SYNTHETIC_PRIVATE_ERROR_SENTINEL|SCOPED_CHILD_ENVIRONMENT_FAILURE|RUNTIME_SENTINEL|FREE_SENTINEL|PRE_SENTINEL|POST_SENTINEL/);
@@ -136,7 +137,7 @@ process.stdout.write(JSON.stringify(r)+'\\n');
    assert.equal(lstatSync(receipts).mode&0o077,0);assert.equal(lstatSync(join(receipts,"COMPLETION.json")).mode&0o077,0);
    assert(existsSync(join(receipts,"audit-history")));assert(readdirSync(join(receipts,"audit-history")).some(x=>x.startsWith("COMPLETION-")));
   }
-  if(options.deployedValidation&&!options.missingOriginal){
+  if(options.deployedValidation&&!options.day8&&!options.missingOriginal){
    assert.equal(readFileSync(join(oldCommission,"original-intent-sentinel"),"utf8"),"original preserved\n");
    assert(!existsSync(join(home,".phase5b-production-evidence-986",head)),"helper updates must not create a new pilot scope");
   }
@@ -193,4 +194,16 @@ test("actual deployed validation refuses missing original commission journal bef
 test("actual deployed validation refuses a public prior audit receipt before GitHub access",()=>{
  const r=runBootstrap({deployedValidation:true,publicReceipt:true});assert.equal(r.status,2,r.stdout+r.stderr);
  assert.equal(r.after.gets.length,0);assert.equal(r.after.children.length,0);assert.match(r.stderr,/PRIVATE_PAUSED_AUDIT_RECEIPT/);
+});
+
+test("actual Day8 bootstrap uses active read-only commissioning and a Day8 actor environment",()=>{
+ const result=runBootstrap({day8:true,failingStage:"ACTOR"});
+ assert.equal(result.status,2,result.stdout+result.stderr);
+ assert.deepEqual(result.after.children.map(c=>c.stage),["TARGET","COMMISSION","ACTOR"]);
+ const commission=result.after.children.find(c=>c.stage==="COMMISSION"),actor=result.after.children.find(c=>c.stage==="ACTOR");
+ assert.equal(commission.args[0],"--verify-active-read-only");
+ assert.equal(commission.args.at(-1),"46200740736");
+ assert.equal(commission.pilotDay,null);assert.equal(actor.pilotDay,"8");
+ assert(commission.args[2].includes(".phase5b-day8-production-evidence"));
+ assert(!result.saved.includes("day8-validation.lock"));
 });
