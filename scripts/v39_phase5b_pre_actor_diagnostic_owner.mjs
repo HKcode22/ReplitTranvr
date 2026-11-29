@@ -9,8 +9,14 @@ import {spawnSync} from "node:child_process";
 import {openSync,closeSync,fsyncSync,writeFileSync,readFileSync,mkdirSync,lstatSync} from "node:fs";
 import {resolve,join} from "node:path";
 import {pathToFileURL} from "node:url";
-import {scopedOwnerEnvironment} from "./v39_phase5b_owner_scoped_exec_v39.mjs";
 import {isP6PaidSourceStep} from "./v39_phase5b_source_diagnostics_v39.mjs";
+
+export function preActorGithubEnvironment(source){
+ const out={};
+ for(const key of ["PATH","HOME","LANG","LC_ALL","TMPDIR","GH_CONFIG_DIR","XDG_CONFIG_HOME","HTTPS_PROXY","HTTP_PROXY","NO_PROXY","SSL_CERT_FILE","GH_TOKEN","GITHUB_TOKEN"])
+  if(typeof source[key]==="string")out[key]=source[key];
+ return {...out,GH_HOST:"github.com",GH_PROMPT_DISABLED:"1",ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0"};
+}
 
 export const PRE_ACTOR_REPO="HKcode22/ReplitTranvr";
 export const PRE_ACTOR_WORKFLOW="phase5-one-signed-day-source-child-dispatch.yml";
@@ -183,7 +189,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   // GitHub.com documents return_run_details for this API version. An
   // empty 204 is still ambiguous here and must retain the no-replay intent.
   const r=spawnSync("gh",[...args,"--hostname","github.com","-H","Accept: application/vnd.github+json","-H","X-GitHub-Api-Version: 2022-11-28"],
-   {input,env:scopedOwnerEnvironment("GH_ONLY",process.env),encoding:"utf8",timeout:30000,maxBuffer:2*1024*1024,stdio:["pipe","pipe","pipe"]});
+   {input,env:preActorGithubEnvironment(process.env),encoding:"utf8",timeout:30000,maxBuffer:2*1024*1024,stdio:["pipe","pipe","pipe"]});
   if(r.status!==0)hold("GH_REQUEST_UNVERIFIED_NO_RETRY");
   try{return JSON.parse(r.stdout);}catch{hold("GH_JSON");}
  };
