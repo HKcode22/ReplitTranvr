@@ -225,3 +225,20 @@ else process.exit(93);
  });
  });
  test("unreviewed actor diagnostic day is refused",()=>{assert.throws(()=>preActorDiagnosticDigest(HEAD,7),/SIGNED_DAY_SCOPE/);});
+
+test("Day8 unknown ACK retains original intent and restart never redispatches",async()=>{
+ await withFixture({runDayIndex:8,unknownAck:true,hidden:true},async f=>{
+  assert.equal((await f.run()).status,"PRE_ACTOR_DIAGNOSTIC_ACK_UNKNOWN_NO_REPLAY");
+  const before=readFileSync(f.intent(),"utf8");
+  await assert.rejects(f.run(),/PRIOR_DISPATCH_INTENT_REQUIRES_READONLY_RECONCILIATION/);
+  assert.equal(f.posts(),1);assert.equal(readFileSync(f.intent(),"utf8"),before);
+ });
+});
+test("Day8 refuses a Day5 intent in its journal before dispatch",async()=>{
+ await withFixture({runDayIndex:8,unknownAck:true,hidden:true},async f=>{
+  assert.equal((await f.run()).status,"PRE_ACTOR_DIAGNOSTIC_ACK_UNKNOWN_NO_REPLAY");
+  const intent=JSON.parse(readFileSync(f.intent(),"utf8"));intent.runDayIndex=5;
+  writeFileSync(f.intent(),JSON.stringify(intent));
+  await assert.rejects(f.run(),/INTENT_SHAPE/);assert.equal(f.posts(),1);
+ });
+});
