@@ -656,7 +656,8 @@
       "implementations": [
         "I049",
         "I057",
-        "I083"
+        "I083",
+        "I172"
       ],
       "next": "Reconcile current-main scheduled heartbeat, primary-FIDS and hourly retention freshness gaps and their cause; require actual independent retention receipts. No scheduled events followed the 02:34Z controller, 01:20Z primary-FIDS, or 03:48Z sentinel through 08:45Z while workflows remained active. The owner-dispatched 08:34Z two-job backstop does not restore schedule freshness or prove physical deletion.",
       "closureStatus": "NOT_CLOSED",

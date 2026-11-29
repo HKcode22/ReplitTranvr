@@ -309,3 +309,25 @@ Relay PR #26 remains draft and production relay main remains `4a061e1521c786d579
 The exact source review found the existing Amendment E label evaluator remains pure and cannot authenticate a raw physical source. Existing BTS historical code retains separate scheduled and actual gate-departure fields, but the verified BTS source is a delayed monthly US-domestic reference; the current reference assessor emits wheels-off, not a same-cohort Phase6 gate-out label. Issue #200 remains open without authenticated source clarification. Such delayed linkage cannot be silently used to backfill the original PRE cutoff or extend identity/content retention. A protected source-specific adapter for the original cohort still lacks a qualified source/rights/provenance contract and lawful same-leg join. No scheduled revision or ADS-B proxy was promoted.
 
 No paid request, DB write, scientific closure, schedule/calendar change or production pin change occurred. Keep original Dec1–3 windows,32-unit ceiling, current budget/STOP rules and broad Phase6 pause; paid testing remains restricted to those original windows and fresh live guards.
+
+### Nov29 23:10Z — exact-head documentation CI correction
+
+The first documentation continuation was pushed to existing draft PR987 at
+`453bab742039cfe0a6329e2e19eceb378bc60585`. Exact-head CI run
+[46321575715](https://github.com/HKcode22/ReplitTranvr/actions/runs/46321575715)
+found two register-integrity failures: T169 used a relay-local relative path
+instead of the validator's immutable exact-commit cross-repository link, and
+the F041 closure-matrix implementation list omitted I172. The other completed
+exact-head workflow checks in that run passed or were intentionally skipped;
+the red fixed-metadata suite did not touch production. Both document mappings
+are corrected in this working tree; the focused register suite passes 7/7 and
+`git diff --check` passes. A new exact-head hosted run is required before this
+correction can be considered CI-verified. The macOS local full-suite run is
+not used as a CI result: three legacy tests require GNU `date -d` and therefore
+fail under the local BSD `date`; Linux hosted results remain authoritative.
+
+No PR was merged and no deployment, Replit mutation, paid request or database
+write occurred during this correction. The F041 candidate remains relay PR #26
+only and the F029 source boundary remains unresolved; all six P0 and sixteen
+P1 remain open. Preserve the production main/relay pins, original Dec1–3
+calendar, 32-unit ceiling and broad Phase6 pause.
