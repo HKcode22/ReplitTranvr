@@ -50,6 +50,7 @@ export const COMPLETION_VALIDATION_PAUSE_BLOB="c924749b6d33435e2af849395c19d2b9b
 export const COMPLETION_FILES=Object.freeze([
  "scripts/v39_phase5b_source_only_successor_owner.sh",
  "scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs",
+ "scripts/v39_phase5b_owner_scoped_exec_v39.mjs",
  "scripts/v39_phase5b_source_diagnostics_v39.mjs",
  "scripts/v39_phase5b_budget_reconcile_owner.mjs",
  "server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs",

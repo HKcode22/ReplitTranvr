@@ -190,8 +190,9 @@ for(const response of ["lost","empty204"])test("separate CLI processes cannot re
  const directory=mkdtempSync(join(tmpdir(),"p5b-pre-actor-cli-")),bin=join(directory,"bin"),receipts=join(directory,"receipts"),state=join(directory,"state.json");
  mkdirSync(bin);writeFileSync(state,JSON.stringify({head:HEAD,posts:0,response}));
  const mock=String.raw`
-const fs=require('node:fs'),p=process.env.P5B_PRE_ACTOR_MOCK_STATE,s=JSON.parse(fs.readFileSync(p,'utf8'));
+const fs=require('node:fs'),p=__FIXTURE_STATE__,s=JSON.parse(fs.readFileSync(p,'utf8'));
 const a=process.argv.slice(2),method=a[2],path=a[3],out=x=>process.stdout.write(JSON.stringify(x)+'\n');
+for(const key of ['DATABASE_URL','AERODATABOX_API_KEY','NODE_OPTIONS','P5B_PRE_ACTOR_MOCK_STATE'])if(process.env[key])process.exit(97);
 if(a[0]!=='api'||!a.includes('github.com'))process.exit(96);
 if(method==='POST'){
  const body=JSON.parse(fs.readFileSync(0,'utf8'));
@@ -204,7 +205,7 @@ else if(path.endsWith('/git/ref/heads/main'))out({object:{sha:s.head}});
 else if(path.includes('/runs?'))out({total_count:0,workflow_runs:[]});
 else process.exit(93);
 `;
- writeFileSync(join(bin,"gh"),"#!"+process.execPath+"\n"+mock,{mode:0o700});
+ writeFileSync(join(bin,"gh"),"#!"+process.execPath+"\n"+mock.replace("__FIXTURE_STATE__",JSON.stringify(state)),{mode:0o700});
  const script=new URL("../scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs",import.meta.url).pathname;
  const run=()=>spawnSync(process.execPath,[script,HEAD,receipts],{encoding:"utf8",timeout:15000,
   env:{...process.env,PATH:bin+":"+process.env.PATH,P5B_PRE_ACTOR_MOCK_STATE:state}});
