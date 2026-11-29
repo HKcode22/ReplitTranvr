@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-29T19:59:16Z",
-  "exactCandidate": "PR #987 I169/T166 successor: complete-T24 witness spending guard, exact original denominators and read-only prior SOURCE/POST reconciliation. Predecessor57e02aa8cb4acae94f51fc8eba9c3d1119b322e0 passed34/34 first-attempt workflows with identical checkout tree. The subsequent POST recovery correction requires exact successor CI and safe owner adoption; production main/relay and last observed9184d39 owner pin unchanged.",
+  "asOfUtc": "2026-11-29T20:16:14Z",
+  "exactCandidate": "PR #987 owner adoption audit successor. Exact predecessor b2369482 passed all34 first-attempt workflows with matching tested merge tree. Read-only adoption audit is not handoff authorization or actual owner adoption. Production main/relay unchanged; F015 deadline-due recurrence cleared and preserved as incident.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -109,7 +109,8 @@
         "I060",
         "I062",
         "I100",
-        "I160"
+        "I160",
+        "I170"
       ],
       "next": "Verify known acknowledged nonpaid fresh commissioning, Day5 preparation and exact actor-only PRE diagnostics through same-ID read-only observation, original private custody and original cutoff; no paid SOURCE pending continuation, duplicate dispatch or broad unattended reliability claim.",
       "closureStatus": "NOT_CLOSED",
@@ -151,7 +152,8 @@
         "I164",
         "I167",
         "I168",
-        "I169"
+        "I169",
+        "I170"
       ],
       "next": "Require actual repeated prospective acquisition/preservation and full original opportunity, failed/censored/missing and usable denominators. I168 consolidated Day8 runner is pinned to 9184d39e; I169 candidate guards new later admissions after complete T24 readback and requires separate safe adoption.",
       "closureStatus": "NOT_CLOSED",
@@ -381,7 +383,8 @@
         "I158",
         "I166",
         "I168",
-        "I169"
+        "I169",
+        "I170"
       ],
       "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback.",
       "closureStatus": "NOT_CLOSED",

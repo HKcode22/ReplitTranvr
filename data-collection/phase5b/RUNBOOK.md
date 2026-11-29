@@ -1,5 +1,11 @@
 # Phase 5B single operational runbook
 
+## November29 latest owner-custody continuation
+
+Read [the current adoption and retention checkpoint](checkpoints/2026-11-29_OWNER_ADOPTION_AND_RETENTION_RECURRENCE.md). Exact b2369482 now passed all34 expected first-attempt workflows with matching tested tree. I170/T167 supplies one immutable read-only owner census to verify the authentic9184d39 Day8 process, original lock/journals, actual actor run and current reviewed candidate/pause before designing a safe handoff. Invoke `node <verified-audit-file> <exact-current-PR987-head>` in the original Replit Shell. The final supplied command pins the audit blob and candidate; it is not a launch command. The audit cannot replace the process, retire a lock or approve a later mutation. Preserve every original receipt. The current script has no automatic handoff mode; no process replacement was performed.
+
+The new actual F015 retention incident46303031155 was independently cleared, with the deadline failure preserved. Subsequent46304418020 passed both jobs. Do not suppress the failure or confuse private packet counts with new raw acquisition or derived scientific preservation.
+
 ## November29 controlling continuation — original Day8
 
 Use the [Day8 repair and scientific risk checkpoint](checkpoints/2026-11-29_DAY8_WITNESS_ADMISSION_AND_SCIENTIFIC_RISK_CROSSWALK.md) and permanent register for current state. I167/I168 implement the consolidated Day8 runner. The existing owner process was last independently observed at 12:20Z on immutable helper `9184d39ecd327162014e19b3db50899fb51c91a4`, PID3560, waiting for the original preparation opening with zero drawn/prepared rows. This is dated liveness evidence, not current liveness or a paid result. I169/T166 is a later owner-helper repair; a GitHub commit does not replace that process.
