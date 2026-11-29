@@ -383,3 +383,56 @@ No paid request, database write, production dispatch, calendar change or pin
 change occurred. Keep the original Dec1–3 windows,32-unit maximum, live
 budget/STOP/rights/retention/split guards and broad Phase6 pause. All six P0
 and sixteen P1 acceptances remain open.
+
+## Nov29 23:28Z — corrected audit readback and retention recurrence
+
+The I171/Candidate read-only audit module was fetched from PR987 head
+`b84cafb1f4ffe5986ac8c60dd7276f8dd1ef49aa` by its verified Git blob and run
+directly in the existing Replit Shell. It correctly returned
+`HOLD_P5B_DAY8_ADOPTION_AUDIT_CUSTODY_ROOT_ENOENT_READ_ONLY`; this is the
+stage-specific result for the missing private custody root, not evidence that
+the ambiguous handoff succeeded or failed. A separate fresh Shell census at
+`2026-11-29T23:27:45.029Z` confirmed clean `main` at
+`f8054d43a76db5ca0c9217a2851017196ba165b0`, root and original lock absent,
+and zero matching original/staged runner processes. The census read no lock or
+journal bytes because the root is absent. No retry, signal, lock/journal
+mutation, branch switch, provider call or database write occurred. I171 remains
+unadopted and its transition outcome unreconciled; F007/F010/F026 remain open.
+
+The corrected-entrypoint regression executed actual stdin import with
+`node --input-type=module -`; the focused audit suite passed 38, failed 0,
+with three Linux `/proc`/process cases skipped on macOS. PR987 exact head
+`b84cafb1f4ffe5986ac8c60dd7276f8dd1ef49aa` then completed all34 expected
+first-attempt workflow runs successfully; protected/paid jobs stayed skipped.
+The PR remains draft and unmerged.
+
+F015: scheduled exact-main retention run
+[46322863048](https://github.com/HKcode22/ReplitTranvr/actions/runs/46322863048)
+was created at23:21:20Z and both jobs succeeded. FIDS before/after readbacks
+showed zero due packets, indexes and heads; all4 claims remained; zero object
+deletions, provider calls and possible database writes. Phase7 readbacks showed
+zero live/due links, bundles or fragments and zero deletions. This fresh read
+does not clear the separately recorded 19:49 deadline breach or prove cadence.
+
+F041: exact scheduled-heartbeat history still ended at
+[46299099293](https://github.com/HKcode22/ReplitTranvr/actions/runs/46299099293)
+at19:07:31Z; the eight `07/37` slots through23:07Z are absent. At23:27Z,
+23:37Z had not yet become due. Relay PR #26 remains draft at
+`2b9f69856fc16f903a27ae4b9303cf05562b3f7b`; its candidate offline run
+`46322556704` succeeded while all four production-forward jobs were skipped.
+Its75/75 local suite and candidate workflow establish engineering validation
+only; neither candidate route is deployed.
+
+F029: current official AeroDataBox RapidAPI OpenAPI v1.15.4.0 defines
+`scheduledTime`, `revisedTime`, `predictedTime` and `runwayTime` in
+`FlightAirportMovementContract`, but no `actualTime` field. Its `revisedTime`
+description permits estimated time and says the value may refer to gate or
+runway absent a distinct runway time. This API shape cannot prove authentic
+same-leg actual gate-out. No provider rights/provenance clarification or
+qualified source contract was found; do not implement a mapping that invents
+physical truth. Issue #200 remains open.
+
+These updates add no F/I/C/T identifier and close no P0 or P1 acceptance.
+Production main `b7ca27f81d85525a0f473b258ca32ed0adec83a34`, relay main
+`4a061e1521c786d579dec1ccfa32ed0adec83a34`, the Dec1–3 calendar, 32-unit
+ceiling and broad Phase6 pause remain unchanged.
