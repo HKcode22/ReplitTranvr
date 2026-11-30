@@ -513,7 +513,7 @@ for(const fault of ["","wrong parent","changed policy bytes","wrong run","public
  }finally{rmSync(dir,{recursive:true,force:true});}
  });
 
-for(const fault of ["","wrong worker merge","unrelated worker change","wrong merge base"])
+for(const fault of ["","wrong worker merge","unrelated worker change","wrong merge base","wrong successor merge parent","wrong successor tree","changed offline workflow","unrelated workflow","missing offline workflow","package drift"])
  test("T172 fenced active policy accepts current owner main with exact earlier worker pin "+(fault||"and no worker-source drift"),async()=>{
  const dir=temp();try{
   const historical="b7ca27f81d85525a0f473b25859748b5b68ab854",worker="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027",
@@ -526,7 +526,17 @@ for(const fault of ["","wrong worker merge","unrelated worker change","wrong mer
    if(p===ROOT+"/pulls/987")return {number:987,merged:true,state:"closed",head:{sha:release,repo:{full_name:CONDITIONAL_OWNER_REPO}},base:{ref:"main",repo:{full_name:CONDITIONAL_OWNER_REPO}},merge_commit_sha:fault==="wrong worker merge"?current:worker};
    if(p===ROOT+"/git/commits/"+worker)return {sha:worker,tree:{sha:tree},parents:[{sha:historical},{sha:release}]};
    if(p===ROOT+"/git/commits/"+release)return {sha:release,tree:{sha:tree}};
-   if(p===ROOT+"/compare/"+worker+"..."+current)return {status:"ahead",merge_base_commit:{sha:fault==="wrong merge base"?historical:worker},files:[{filename:fault==="unrelated worker change"?"server/lib/unreviewed.ts":"scripts/v39_phase5b_production_completion_986_owner.mjs"}]};
+   const successorHead="a".repeat(40),successorBase="3fa7ace6ceed8711edf2becb3f4506d1dad684e4",successorTree="b".repeat(40);
+   if(p===ROOT+"/pulls/989")return {number:989,merged:true,state:"closed",head:{sha:successorHead,repo:{full_name:CONDITIONAL_OWNER_REPO}},base:{ref:"main",repo:{full_name:CONDITIONAL_OWNER_REPO}},merge_commit_sha:current};
+   if(p===ROOT+"/git/commits/"+current)return {sha:current,tree:{sha:successorTree},parents:[{sha:fault==="wrong successor merge parent"?historical:successorBase},{sha:successorHead}]};
+   if(p===ROOT+"/git/commits/"+successorHead)return {sha:successorHead,tree:{sha:fault==="wrong successor tree"?tree:successorTree}};
+   if(p===ROOT+"/compare/"+worker+"..."+current){
+    const files=[{filename:fault==="unrelated worker change"?"server/lib/unreviewed.ts":fault==="package drift"?"package.json":"scripts/v39_phase5b_production_completion_986_owner.mjs",status:"modified"},...Object.entries({".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml":"73452bd1e7ccb76e63e8ace8e8ec288eadc5fe91",".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml":"b22dda79fa877d1cdb2dd5b2f6239f5cfcfafcae"}).map(([filename,sha])=>({filename,sha,status:"modified"}))];
+    if(fault==="changed offline workflow")files[1].sha="a".repeat(40);
+    if(fault==="unrelated workflow")files.push({filename:".github/workflows/phase6-paid.yml",status:"modified"});
+    if(fault==="missing offline workflow")files.pop();
+    return {status:"ahead",merge_base_commit:{sha:fault==="wrong merge base"?historical:worker},files};
+   }
    return f.ports.gh(args,input);
   };
   const before=directorySnapshot(dir),run=()=>verifyActiveConditionalPostPolicy(current,dir,runId,{...f.ports,gh},{reviewBytes:review,sqlBytes:sql},release,worker);

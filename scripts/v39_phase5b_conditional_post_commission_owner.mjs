@@ -327,9 +327,22 @@ export async function verifyActiveConditionalPostPolicy(head,directory,runId,por
   const p=await c.get(ROOT+"/pulls/987"),m=await c.get(ROOT+"/git/commits/"+historicalRuntimeMain),candidate=await c.get(ROOT+"/git/commits/"+fencedReleaseHead);
   if(p?.number!==987||p.merged!==true||p.state!=="closed"||p.head?.sha!==fencedReleaseHead||p.head?.repo?.full_name!==CONDITIONAL_OWNER_REPO||p.base?.ref!=="main"||p.base?.repo?.full_name!==CONDITIONAL_OWNER_REPO||p.merge_commit_sha!==historicalRuntimeMain||m?.sha!==historicalRuntimeMain||candidate?.sha!==fencedReleaseHead||!HEAD(m.tree?.sha)||m.tree.sha!==candidate.tree?.sha||m.parents?.length!==2||m.parents[0].sha!==historicalHead||m.parents[1].sha!==fencedReleaseHead)hold("FENCED_ACTIVE_POLICY_RELEASE");
   if(historicalRuntimeMain!==head){
+   // This specific owner-only successor retains the exact historical worker and policy.
+   // Both changed workflow bytes are the reviewed offline-only CI repairs; no
+   // other workflow or executable worker/migration/build input is admitted.
+   const successorBase="3fa7ace6ceed8711edf2becb3f4506d1dad684e4";
+   const successor=await c.get(ROOT+"/pulls/989"),current=await c.get(ROOT+"/git/commits/"+head);
+   if(historicalRuntimeMain!=="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027"||successor?.number!==989||successor.state!=="closed"||successor.merged!==true||successor.merge_commit_sha!==head||!HEAD(successor.head?.sha)||successor.head?.repo?.full_name!==CONDITIONAL_OWNER_REPO||successor.base?.ref!=="main"||successor.base?.repo?.full_name!==CONDITIONAL_OWNER_REPO||current?.sha!==head||current.parents?.length!==2||current.parents[0].sha!==successorBase||current.parents[1].sha!==successor.head.sha||!HEAD(current.tree?.sha))hold("FENCED_ACTIVE_POLICY_SUCCESSOR_RELEASE");
+   const reviewed=await c.get(ROOT+"/git/commits/"+successor.head.sha);
+   if(reviewed?.sha!==successor.head.sha||reviewed.tree?.sha!==current.tree.sha)hold("FENCED_ACTIVE_POLICY_SUCCESSOR_RELEASE");
    const compare=await c.get(ROOT+"/compare/"+historicalRuntimeMain+"..."+head);
-   if(compare?.status!=="ahead"||compare.merge_base_commit?.sha!==historicalRuntimeMain||!Array.isArray(compare.files)||compare.files.length>40||
-     compare.files.some(f=>typeof f?.filename!=="string"||f.filename.startsWith(".github/workflows/")||f.filename.startsWith("client/")||f.filename.startsWith("server/")||f.filename.startsWith("shared/")||f.filename.startsWith("migrations/")))hold("FENCED_ACTIVE_POLICY_SUCCESSOR_SCOPE");
+   const allowed=new Set([".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml",".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml","data-collection/phase5b/SCIENTIFIC_RECOVERY_GOAL.md","data-collection/phase5b/checkpoints/2026-11-30_F007_READONLY_CUSTODY_RECONCILIATION.md","data-collection/phase5b/closure-matrix.json","data-collection/phase5b/owner/2026-11-30_f007_custody_reconcile_readonly.sh","data-collection/phase6/RECOVERY_REGISTER.md","scripts/v39_phase5b_build_identity_candidate_guard.sh","scripts/v39_phase5b_conditional_post_commission_owner.mjs","scripts/v39_phase5b_prewindow_fence_owner.mjs","scripts/v39_phase5b_production_completion_986_owner.mjs","scripts/v39_phase5b_scientific_pause_owner.sh","scripts/v39_phase5b_source_only_successor_owner.sh","tests/phase5b_callback_worker_scope_v39.test.mjs","tests/phase5b_conditional_post_commission_owner_v39.test.mjs","tests/phase5b_cutover_quiet_v39.test.mjs","tests/phase5b_prewindow_fence_owner_v39.test.mjs","tests/phase5b_production_completion_986_owner_v39.test.mjs","tests/phase5b_production_successor_owner_v39.test.mjs","tests/phase5b_scientific_pause_owner_v39.test.mjs"]);
+   const offlineCI=Object.freeze({".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml":"73452bd1e7ccb76e63e8ace8e8ec288eadc5fe91",".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml":"b22dda79fa877d1cdb2dd5b2f6239f5cfcfafcae"});
+   if(compare?.status!=="ahead"||compare.merge_base_commit?.sha!==historicalRuntimeMain||!Array.isArray(compare.files)||compare.files.length===0||compare.files.length>allowed.size||
+     new Set(compare.files.map(f=>f?.filename)).size!==compare.files.length||
+     compare.files.some(f=>!allowed.has(f?.filename)||!["added","modified"].includes(f.status)||
+      (Object.hasOwn(offlineCI,f.filename)&&(f.status!=="modified"||f.sha!==offlineCI[f.filename])))||
+     Object.keys(offlineCI).some(path=>!compare.files.some(f=>f.filename===path)))hold("FENCED_ACTIVE_POLICY_SUCCESSOR_SCOPE");
   }
  }
  for(const [path,bytes] of [[CONDITIONAL_REVIEW_PATH,review],[CONDITIONAL_MIGRATION_PATH,sql]])for(const ref of new Set([head,historicalHead]))
