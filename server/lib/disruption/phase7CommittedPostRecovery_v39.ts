@@ -125,9 +125,9 @@ export async function recoverPhase7CommittedPost(input:{
  * Zero/duplicate/expired original is an explicit HOLD, never a retry GET. */
 export async function discoverPhase7CommittedPostScope(source:Pick<Pool,"connect">,packet:P5ReviewedFuturePostOneGet):Promise<P6PostCommittedScope>{
  const f=verifyP5FuturePostReviewedFrame(packet);
- const c=await source.connect();let tx=false;
+ const c=await source.connect();let discard=false;
  try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'");
   const id=await c.query("SELECT current_user AS role,session_user AS login,current_database() AS db,current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::int AS version,pg_is_in_recovery() AS replica,clock_timestamp() AS now");
   const w=id.rows[0];
@@ -142,9 +142,13 @@ export async function discoverPhase7CommittedPostScope(source:Pick<Pool,"connect
    [f.reservedSha256,packet.airportIcao,packet.plannedSourceFromUtc,packet.plannedSourceToUtc,packet.reviewedProviderContractSha256,w.now.toISOString()]);
   const row=z.rows[0];
   if(z.rowCount!==1||z.rows.length!==1||!(/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i).test(row?.id)||!H.test(row.response_hash)||!Number.isSafeInteger(row.members)||row.members<0||row.members>2500)hold("DISCOVERY_NO_UNIQUE_LIVE_ORIGINAL_NO_REPLAY");
-  await c.query("ROLLBACK");tx=false;
   return {packet,populationQueryId:row.id,responseSha256:row.response_hash,normalizedMembers:row.members,reservationSha256:f.reservedSha256};
- }finally{if(tx)await c.query("ROLLBACK").catch(()=>{});c.release();}
+ }finally{
+  // Even a rejected BEGIN may have opened a transaction. Require exactly
+  // one acknowledged cleanup before returning discovery or reusing a session.
+  try{await c.query("ROLLBACK");}catch{discard=true;hold("DISCOVERY_ROLLBACK_UNACKNOWLEDGED");}
+  finally{c.release(discard);}
+ }
 }
 /** Independent reviewer process only. An expected prior audit identity is
  * not itself evidence: reread the actual committed original and the full
