@@ -611,3 +611,26 @@ main remains `4a061e1521c786d579dec1ccfa32ed0adec83a34`; independent review,
 coordinated pin cutover and actual production heartbeat evidence remain
 pending. No provider call, database write, paid request, retention repair,
 owner-handoff reconciliation or scientific closure is inferred.
+
+## Nov30 00:58Z — independent owner workspace and release check
+
+An authenticated Chrome session opened the existing ReplitTranvr workspace and
+ran one read-only Shell command. The Shell reported `/home/runner/workspace`,
+clean `main...origin/main [ahead 1, behind 4]`, no
+`.phase5b-day8-production-evidence` directory under the accessible home, and
+no matching Day8 completion or handoff process in its process listing. This
+corroborates the earlier accessible-environment HOLD; it cannot determine
+whether the ambiguous I171 transition occurred in another owner environment.
+No process signal, lock/journal change, checkout mutation, provider call or
+database operation occurred. The existing local ahead commit was preserved.
+
+GitHub readback found PR #987 draft/unmerged at
+`3c0419454767b53de5d5a953dc30e59e9b6014a9`; its source-diagnostics and
+offline-safety workflows were still running at this readback, so exact-head
+34/34 is not claimed. Production science main remains
+`b7ca27f81d85525a0f473b25859748b5b68ab854`. Relay PR #33 remains draft
+at `3faa9a5757fb66f5d569217a14102b30546b74bd`, with relay main
+`4a061e1521c786d579dec1ccfa32ed0adec83a34`. Neither candidate is a
+verified production deployment. The six P0 and sixteen highlighted P1
+scientific acceptances remain open; the original Dec1–3 windows, 32-unit cap
+and broad Phase6 pause remain in force.
