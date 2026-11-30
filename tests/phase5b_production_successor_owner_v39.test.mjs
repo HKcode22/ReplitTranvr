@@ -264,7 +264,7 @@ test("T168 successor #987 verifies exact merged tree and paused pins without own
 for(const [name,change,reason] of [
  ["wrong merge parent",s=>s.targetCommit.parents[0].sha="9".repeat(40),"EXACT_987_TESTED_TREE"],
  ["wrong merge tree",s=>s.targetCommit.tree.sha="9".repeat(40),"EXACT_987_TESTED_TREE"],
- ["duplicate exact CI path",s=>s.ci.workflow_runs[0].path=s.ci.workflow_runs[1].path,"EXACT_987_CI_PATHS"],
+ ["duplicate exact CI path",s=>s.ci.workflow_runs.at(-1).path=s.ci.workflow_runs[0].path,"EXACT_987_CI_PATHS"],
  ["non-PR CI",s=>s.ci.workflow_runs[0].event="push","EXACT_987_CI_PATHS"],
  ["missing V0089 guard CI",s=>{s.ci.workflow_runs.pop();s.ci.total_count--;},"EXACT_987_CI_PATHS"]
 ])test("T168 successor #987 refuses "+name,()=>{
