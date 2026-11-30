@@ -588,9 +588,12 @@ verify_paused(){
  jq -e '.status=="PAUSED_ADMISSIONS_AND_FUTURE_SOURCE_PUBLICATION_VERIFIED_READONLY"' "$TMP/paused" >/dev/null || hold PAUSED_READBACK_UNVERIFIED
 }
 verify_paused_recovery(){
- local -a previous=("$OLD")
- if [[ "$TARGET_PR" == 989 ]];then previous+=("$RUNTIME_OLD");fi
- bash "$TMP/pause.sh" VERIFY_PAUSED_RECOVERY_INVARIANTS "$1" "$ROLD" "${previous[@]}" > "$TMP/paused-recovery"
+ # Preserve the historical four-argument helper contract; only #989 has a split runtime predecessor.
+ if [[ "$TARGET_PR" == 989 ]];then
+  bash "$TMP/pause.sh" VERIFY_PAUSED_RECOVERY_INVARIANTS "$1" "$ROLD" "$OLD" "$RUNTIME_OLD" > "$TMP/paused-recovery"
+ else
+  bash "$TMP/pause.sh" VERIFY_PAUSED_RECOVERY_INVARIANTS "$1" "$ROLD" "$OLD" > "$TMP/paused-recovery"
+ fi
  jq -e --arg m "$1" --arg r "$ROLD" --arg old "$OLD" --arg runtime "$RUNTIME_OLD" '
   .status=="PAUSED_RECOVERY_INVARIANTS_VERIFIED_READONLY" and
   .targetMainSha==$m and .relayMainSha==$r and .allowedPreviousTargetMainSha==$old and
