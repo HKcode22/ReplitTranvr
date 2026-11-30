@@ -75,12 +75,12 @@ if(a[0]==="variable"&&a[1]==="set"){
 }
 done("UNEXPECTED_GH_OPERATION",99);
 `;
-function execute(change=()=>{},requestedMode=mode,previousTarget){
+function execute(change=()=>{},requestedMode=mode,previousTarget,previousRuntime){
  const d=mkdtempSync(join(tmpdir(),"p5b-pause-test-"));
  try{
   const s=fixture();change(s);const initial=structuredClone(s.vars);
   const state=join(d,"state.json");writeFileSync(state,JSON.stringify(s));writeFileSync(join(d,"gh"),mock,{mode:0o700});
-  const args=[script,requestedMode,main,relay];if(previousTarget!==undefined)args.push(previousTarget);
+  const args=[script,requestedMode,main,relay];if(previousTarget!==undefined)args.push(previousTarget);if(previousRuntime!==undefined)args.push(previousRuntime);
   const r=spawnSync("bash",args,{encoding:"utf8",timeout:30000,
    env:{...process.env,PATH:d+delimiter+process.env.PATH,MOCK_GH_STATE:state}});
   const actual=JSON.parse(readFileSync(state,"utf8"));
@@ -320,4 +320,14 @@ test("T156 conflicting run identity across complete active pages cannot be dedup
   assert.match(r.stderr,/ACTIVE_SNAPSHOT_RECHECK status=all attempt=3 reason=RUN_IDENTITY_DRIFT/);
   assert.equal(r.actual.runReads,15);assert.deepEqual(r.actual.vars,r.initial);
  }
+});
+
+// T172: the independent pause helper must also validate the split pins, not just the outer shell.
+test("Day8 split predecessor pause proof accepts exact scoped pins and refuses cross-scope drift",()=>{
+ const target="3fa7ace6ceed8711edf2becb3f4506d1dad684e4",runtime="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027";
+ const split=s=>{mixedRecovery(s);for(const vars of Object.values(s.vars))for(const k of Object.keys(vars))if(vars[k]===previousTarget)vars[k]=k==="P6_PHASE5B_RUNTIME_EXECUTABLE_SHA"?runtime:target;};
+ const ok=execute(split,recoveryMode,target,runtime);assert.equal(ok.status,0,ok.stderr+ok.stdout);
+ assert.equal(ok.receipt.allowedPreviousRuntimeMainSha,runtime);assert.equal(ok.receipt.allowedPreviousTargetMainSha,target);assert.deepEqual(ok.actual.vars,ok.initial);
+ for(const change of [s=>s.vars["target/repo"].P6_PHASE5B_RUNTIME_EXECUTABLE_SHA=target,s=>s.vars["target/repo"].P7_EXPIRY_APPROVED_MAIN_SHA=runtime,s=>s.vars["relay/repo"].TRAVNR_APPROVED_TARGET_MAIN_SHA=runtime])held(execute(s=>{split(s);change(s);},recoveryMode,target,runtime),"TARGET_BINDING_DRIFT");
+ held(execute(split,recoveryMode,target,"a".repeat(40)),"EXACT_SCOPE");
 });

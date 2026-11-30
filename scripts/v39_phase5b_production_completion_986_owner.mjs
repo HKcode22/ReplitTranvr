@@ -302,6 +302,8 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   day8=fencedDay8||mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
  const releaseHead=successor?COMPLETION_FENCED_RELEASE_HEAD:deployedValidation&&!fenced?COMPLETION_DEPLOYED_HEAD:head,
   releaseNumber=fencedDay8?987:986;
+ const activeReleaseNumber=successor?COMPLETION_SUCCESSOR_PR:releaseNumber;
+ let successorCandidateHead;
  const pauseMode="VERIFY_EXACT_MERGED_PAUSED_TARGET_"+releaseNumber+"_READONLY",pauseStatus="EXACT_MERGED_TARGET_"+releaseNumber+"_PAUSED_PINS_VERIFIED_READONLY";
  const expectedCurrentRelay=day8?COMPLETION_DAY8_RELAY:COMPLETION_DEPLOYED_RELAY;
  const fullDay5=deployedValidation||mode==="REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS";
@@ -333,11 +335,12 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
    relayPr?.number===33&&relayPr.merged===true&&relayPr.merge_commit_sha===COMPLETION_DAY8_RELAY,"FENCED_RELEASE_OR_CLOCK");
  }else if(successor){
   const successorPr=await api(root+"/pulls/"+COMPLETION_SUCCESSOR_PR);
+  successorCandidateHead=successorPr?.head?.sha;
   // The reviewed release may be merged before the original prewindow opens;
   // only the one-use claim and fresh remote fence are time-windowed. Current
   // main and the exact merged PR still bind this release at launch time.
   need(typeof claimFencedOwner==="function"&&completionPrewindowFenceTime(began)&&SHA(initialMain)&&initialMain===head&&
-   successorPr?.number===COMPLETION_SUCCESSOR_PR&&successorPr.state==="closed"&&successorPr.merged===true&&
+   SHA(successorCandidateHead)&&successorPr?.number===COMPLETION_SUCCESSOR_PR&&successorPr.state==="closed"&&successorPr.merged===true&&
    successorPr.head?.repo?.full_name===COMPLETION_REPO&&successorPr.base?.ref==="main"&&successorPr.base?.repo?.full_name===COMPLETION_REPO&&
    successorPr.merge_commit_sha===initialMain&&typeof successorPr.merged_at==="string"&&Number.isFinite(Date.parse(successorPr.merged_at))&&Date.parse(successorPr.merged_at)<=began&&
    targetPr?.number===987&&targetPr.state==="closed"&&targetPr.merged===true&&targetPr.head?.sha===COMPLETION_FENCED_RELEASE_HEAD&&
@@ -356,9 +359,9 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  if(fenced||successor||order.targetMode==="RECOVER_EXACT_MERGED_PAUSED_TARGET_986"){
   // Current exact pins can be inspected while our own already-admitted
   // children run. A full pin recovery retains every original quiet gate.
-  const probe=await invoke({name:"TARGET_"+releaseNumber+"_READONLY",scope:"GH_ONLY",file:"scripts/v39_phase5b_source_only_successor_owner.sh",
+  const probe=await invoke({name:"TARGET_"+activeReleaseNumber+"_READONLY",scope:"GH_ONLY",file:"scripts/v39_phase5b_source_only_successor_owner.sh",
    args:[successor?"VERIFY_PAUSED_DAY8_SUCCESSOR_BINDINGS_READONLY":pauseMode,successor?head:releaseHead]});
-  if(probe.json)await save("TARGET_"+releaseNumber+"_READONLY",probe.json);
+  if(probe.json)await save("TARGET_"+activeReleaseNumber+"_READONLY",probe.json);
   if(probe.code===0){need(probe.json?.status===(successor?"PAUSED_DAY8_SUCCESSOR_BINDINGS_VERIFIED_READONLY":pauseStatus),"READONLY_RELEASE_PROOF");
    need(!deployedValidation||(successor?
     probe.json.reviewedHeadSha===head&&probe.json.targetMainSha===head&&probe.json.relayMainSha===COMPLETION_DAY8_RELAY&&
@@ -375,7 +378,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  const current=(await api(root+"/git/ref/heads/main"))?.object?.sha,pr=await api(root+"/pulls/"+releaseNumber);
  const verifiedOwnerPr=successor?await api(root+"/pulls/"+COMPLETION_SUCCESSOR_PR):pr;
  need(SHA(current)&&verifiedOwnerPr.merged===true&&verifiedOwnerPr.state==="closed"&&
-  (successor?verifiedOwnerPr.merge_commit_sha===current&&verifiedOwnerPr.head?.repo?.full_name===COMPLETION_REPO:
+  (successor?verifiedOwnerPr.number===activeReleaseNumber&&verifiedOwnerPr.merge_commit_sha===current&&verifiedOwnerPr.head?.sha===successorCandidateHead&&verifiedOwnerPr.head?.repo?.full_name===COMPLETION_REPO:
    pr.head?.sha===releaseHead&&pr.merge_commit_sha===current)&&
   (!deployedValidation||current===(fenced?initialMain:successor?head:COMPLETION_DEPLOYED_MAIN)),fencedDay8?"ACTUAL_MERGED_RELEASE":"ACTUAL_MERGED_986");
  const originalFirstPrearmCloses=Date.parse(day8?"2026-12-02T03:30:00.000Z":"2026-11-29T15:30:00.000Z");
@@ -461,7 +464,8 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  const preservation=await call("PRESERVATION_INITIAL","DB_AND_GH","scripts/v39_phase5b_retention_p7_inventory_owner.mjs");
  need(preservation?.status==="P5B_RETENTION_AND_P7_STORAGE_METADATA_READONLY","PRESERVATION_INVENTORY");
  const out={schema:"v39.phase5b.production-completion-owner.v1",status:"REPAIRED_AND_AUDITED_PRODUCTION_EVIDENCE_NOT_YET_COLLECTED",
-  reviewedHeadSha:head,reviewedReleaseHeadSha:releaseHead,actualMainSha:current,relayRelease:day8?33:32,targetRelease:releaseNumber,mode,runDayIndex:day8?8:5,actorReadbackStatus:actor.status,
+  reviewedHeadSha:head,reviewedReleaseHeadSha:successor?successorCandidateHead:releaseHead,actualMainSha:current,relayRelease:day8?33:32,targetRelease:activeReleaseNumber,mode,runDayIndex:day8?8:5,actorReadbackStatus:actor.status,
+  ...(successor?{historicalPolicyRelease:releaseNumber,historicalPolicyReleaseHeadSha:releaseHead,historicalRuntimeMainSha:COMPLETION_FENCED_WORKER_MAIN}:{}),
   alreadyDeployedValidation:deployedValidation,migrationInstallationInvoked:!deployedValidation,phase6PaidGo:false,automaticResume:false,
   maximumPaidSourceGets:12,maximumPaidPostGets:4,maximumPilotApiUnits:32,
   sourceWindows:[],finalSourceReadbacks:[],conditionalPost:null,conditionalPostOwnerReadbacks:[],conditionalPostOwnerReadback:null,scientificFamiliesClosed:[],physicalGateOutCertified:false,automaticReplay:false};
@@ -749,10 +753,11 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   await observePostSettlements(out.conditionalPost,{final:true});
   // Keep broad admission paused after the bounded test. A Tuesday date or
   // positive conditional result never enables a parent or physical label.
-  const paused=await call("TARGET_"+releaseNumber+"_FINAL_PAUSE_READONLY","GH_ONLY","scripts/v39_phase5b_source_only_successor_owner.sh",
-   [pauseMode,releaseHead]);
-  need(paused?.status===pauseStatus&&paused.reviewedHeadSha===releaseHead&&
-   paused.targetMainSha===current&&paused.relayMainSha===expectedCurrentRelay&&paused.phase6PaidGo===false,"FINAL_PAUSE_READBACK");
+  const paused=await call("TARGET_"+activeReleaseNumber+"_FINAL_PAUSE_READONLY","GH_ONLY","scripts/v39_phase5b_source_only_successor_owner.sh",
+   successor?["VERIFY_PAUSED_DAY8_SUCCESSOR_BINDINGS_READONLY",current]:[pauseMode,releaseHead]);
+  need(paused?.status===(successor?"PAUSED_DAY8_SUCCESSOR_BINDINGS_VERIFIED_READONLY":pauseStatus)&&paused.reviewedHeadSha===(successor?current:releaseHead)&&
+   paused.targetMainSha===current&&paused.relayMainSha===expectedCurrentRelay&&paused.phase6PaidGo===false&&
+   (!successor||(paused.exactCandidatePullRequest===activeReleaseNumber&&paused.exactCandidateCi===true&&paused.exactMergedTree===true&&paused.exactRuntimeAndRetentionPins===true)),"FINAL_PAUSE_READBACK");
   out.finalPauseReadback=paused;
   out.boundedConditionalRecoveryDemonstrated=out.conditionalPostOwnerReadbacks.some(x=>x.readback.actualDurableConditionalEvidenceVerified===true)&&
    out.conditionalPost.actualDurableConditionalEvidenceVerified===true&&horizons.every(h=>

@@ -14,6 +14,7 @@ TARGET_ONLY=0
 TARGET_PR=977
 OLD=f4fe806dbda9695f181aee3b16d7285c42e44f93
 SUCCESSOR_BASE=""
+RUNTIME_OLD=""
 ROLD=9188891698958e03d6fc4bf964266f560c36a6d0
 RH=6c6cbd36e9838ad519ba2c8403c0e2e12ed51f7f
 if [[ "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_979 ]];then
@@ -61,6 +62,7 @@ elif [[ "$MODE" == RECOVER_EXACT_MERGED_PAUSED_DAY8_SUCCESSOR || "$MODE" == VERI
  TARGET_PR=989
  OLD=3fa7ace6ceed8711edf2becb3f4506d1dad684e4
  SUCCESSOR_BASE=3fa7ace6ceed8711edf2becb3f4506d1dad684e4
+ RUNTIME_OLD=c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027
  ROLD=f66fc6294c16f86fb14aa2f202535992c3701373
  RH=3faa9a5757fb66f5d569217a14102b30546b74bd
  ROUTE_MODE=PAUSED
@@ -161,7 +163,7 @@ ci(){
  elif [[ "$repo" == "$R" ]];then
   jq -e '([.workflow_runs[].name] as $n | ["V3.9 Offline Safety","Phase5B source diagnostics offline tests","Phase5B conditional T24 existing witness path real PG16 (NO paid)","Phase5 V0091 genuine-source-to-V0087 scoped enrollment PG16 (NO PROVIDER)","Phase5B exact executable successor compatibility","Phase5B Phase7 actual role executable admission"] | all(. as $x|$n|index($x)!=null))' <<<"$j" >/dev/null || hold MANDATORY_CI_MISSING
  fi
- if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY ]];then
+ if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY || "$MODE" == VERIFY_PAUSED_DAY8_SUCCESSOR_BINDINGS_READONLY ]];then
   echo "EXACT_CI_PASS repo=$repo head=$head count=$(jq -r .total_count <<<"$j")" >&2
  else
   echo "EXACT_CI_PASS repo=$repo head=$head count=$(jq -r .total_count <<<"$j")"
@@ -429,7 +431,8 @@ pin_candidates_ok(){
 }
 target_980_pins_ok(){
  local old="$1" new="$2" k
- for k in P6_PHASE5B_RUNTIME_EXECUTABLE_SHA P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA P7_EXPIRY_APPROVED_MAIN_SHA;do
+ pin_candidates_ok "$R" P6_PHASE5B_RUNTIME_EXECUTABLE_SHA "${RUNTIME_OLD:-$old}" "$new" "$ENV" || return 1
+ for k in P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA P7_EXPIRY_APPROVED_MAIN_SHA;do
   pin_candidates_ok "$R" "$k" "$old" "$new" "$ENV" || return 1
  done
  pin_candidates_ok "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$old" "$new" travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal
@@ -572,10 +575,13 @@ verify_paused(){
  jq -e '.status=="PAUSED_ADMISSIONS_AND_FUTURE_SOURCE_PUBLICATION_VERIFIED_READONLY"' "$TMP/paused" >/dev/null || hold PAUSED_READBACK_UNVERIFIED
 }
 verify_paused_recovery(){
- bash "$TMP/pause.sh" VERIFY_PAUSED_RECOVERY_INVARIANTS "$1" "$ROLD" "$OLD" > "$TMP/paused-recovery"
- jq -e --arg m "$1" --arg r "$ROLD" --arg old "$OLD" '
+ local -a previous=("$OLD")
+ if [[ "$TARGET_PR" == 989 ]];then previous+=("$RUNTIME_OLD");fi
+ bash "$TMP/pause.sh" VERIFY_PAUSED_RECOVERY_INVARIANTS "$1" "$ROLD" "${previous[@]}" > "$TMP/paused-recovery"
+ jq -e --arg m "$1" --arg r "$ROLD" --arg old "$OLD" --arg runtime "$RUNTIME_OLD" '
   .status=="PAUSED_RECOVERY_INVARIANTS_VERIFIED_READONLY" and
   .targetMainSha==$m and .relayMainSha==$r and .allowedPreviousTargetMainSha==$old and
+  ($runtime=="" or .allowedPreviousRuntimeMainSha==$runtime) and
   .existingProtectedOverridesVerified==true and .retentionAndRuntimePinsPreserved==true and
   .githubVariableWritesAttempted==0 and .githubVariableWritesConfirmed==0
  ' "$TMP/paused-recovery" >/dev/null || hold PAUSED_RECOVERY_INVARIANTS_UNVERIFIED
@@ -659,7 +665,7 @@ if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$MODE" == VE
  # owner DB tasks, or starts retention. Any incomplete pin remains a HOLD.
  stage=EXACT_MERGED_986_READONLY_PINS
  NEW="$(main "$R")"
- blob c924749b6d33435e2af849395c19d2b9b9bd2a84 "$TMP/pause.sh"
+ blob 4a29c7bb9ae3286d86fb7101ddbbf3a7b32b54a0 "$TMP/pause.sh"
  bash -n "$TMP/pause.sh"
  verify_paused "$NEW"
  jq -e --arg m "$NEW" --arg r "$ROLD" '
@@ -686,7 +692,7 @@ if [[ "$MODE" == VERIFY_PAUSED_DAY8_SUCCESSOR_BINDINGS_READONLY ]];then
  stage=EXACT_SUCCESSOR_PIN_READBACK
  [[ "$STATE" == MERGED && "$(main "$R")" == "$H" && "$(main "$L")" == "$ROLD" ]] || hold READONLY_RELEASE_DRIFT
  blob 3ee5830338e6e121befdb6d324e9c61311dc28ea "$TMP/pins.sh"
- blob c47c4d688d746f3e7c8f3119d3eb9068c3840c30 "$TMP/pause.sh"
+ blob 4a29c7bb9ae3286d86fb7101ddbbf3a7b32b54a0 "$TMP/pause.sh"
  bash -n "$TMP/pins.sh";bash -n "$TMP/pause.sh"
  bash "$TMP/pins.sh" "$H" "$ROLD" PAUSED > "$TMP/pin-output"
  grep -Fxq 'P6_POST_CUTOVER_VARIABLE_READBACK_PASS_PAUSED_NO_WRITES' "$TMP/pin-output" || hold EXACT_SUCCESSOR_PIN_READBACK
@@ -729,7 +735,7 @@ if [[ "$TARGET_PR" == 987 && "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_987 
  node --check "$TMP/prewindow-fence.mjs"
 fi
 if [[ "$ROUTE_MODE" == PAUSED ]];then
-if [[ "$TARGET_PR" == 987 ]];then blob c924749b6d33435e2af849395c19d2b9b9bd2a84 "$TMP/pause.sh";elif [[ "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 || "$TARGET_PR" == 989 ]];then blob c47c4d688d746f3e7c8f3119d3eb9068c3840c30 "$TMP/pause.sh";else blob 53d403000f7f199d1eecbcc6c84e5f1d3ffa7d26 "$TMP/pause.sh";fi
+if [[ "$TARGET_PR" == 987 || "$TARGET_PR" == 989 ]];then blob 4a29c7bb9ae3286d86fb7101ddbbf3a7b32b54a0 "$TMP/pause.sh";elif [[ "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 || "$TARGET_PR" == 989 ]];then blob c47c4d688d746f3e7c8f3119d3eb9068c3840c30 "$TMP/pause.sh";else blob 53d403000f7f199d1eecbcc6c84e5f1d3ffa7d26 "$TMP/pause.sh";fi
  bash -n "$TMP/pause.sh"
 fi
 bash -n "$TMP/pins.sh";bash -n "$TMP/retention.sh";node --check "$TMP/census.mjs";node --check "$TMP/funnel.cjs"
@@ -799,7 +805,7 @@ merge_exact "$R" "$TARGET_PR" "$OLD" "$H"
 NEW="$(main "$R")"
 fi
 stage=TARGET_RUNTIME_AND_RETENTION_PINS
-pin "$R" P6_PHASE5B_RUNTIME_EXECUTABLE_SHA "$OLD" "$NEW" "$ENV"
+pin "$R" P6_PHASE5B_RUNTIME_EXECUTABLE_SHA "${RUNTIME_OLD:-$OLD}" "$NEW" "$ENV"
 pin "$R" P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA "$OLD" "$NEW" "$ENV"
 pin "$R" P7_EXPIRY_APPROVED_MAIN_SHA "$OLD" "$NEW" "$ENV"
 pin "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$OLD" "$NEW" travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal

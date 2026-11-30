@@ -14,6 +14,7 @@ MODE="${1:-}"
 MAIN="${2:-}"
 RELAY="${3:-}"
 PREVIOUS_TARGET="${4:-}"
+PREVIOUS_RUNTIME="${5:-$PREVIOUS_TARGET}"
 stage=ADMISSION
 attempted=0
 written=0
@@ -26,7 +27,11 @@ hold(){
 trap 'hold UNEXPECTED_COMMAND_FAILURE' ERR
 [[ "$MAIN" =~ ^[a-f0-9]{40}$ && "$RELAY" =~ ^[a-f0-9]{40}$ ]] || hold EXACT_SCOPE
 if [[ "$MODE" == VERIFY_PAUSED_RECOVERY_INVARIANTS ]];then
- [[ "$#" == 4 && "$PREVIOUS_TARGET" =~ ^[a-f0-9]{40}$ && "$PREVIOUS_TARGET" != "$MAIN" ]] || hold EXACT_SCOPE
+ [[ ( "$#" == 4 || "$#" == 5 ) && "$PREVIOUS_TARGET" =~ ^[a-f0-9]{40}$ && "$PREVIOUS_TARGET" != "$MAIN" ]] || hold EXACT_SCOPE
+ # Only the evidenced #989 split predecessor may use this fifth argument.
+ if [[ "$#" == 5 ]];then
+  [[ "$PREVIOUS_TARGET" == 3fa7ace6ceed8711edf2becb3f4506d1dad684e4 && "$PREVIOUS_RUNTIME" == c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027 && "$PREVIOUS_RUNTIME" != "$MAIN" ]] || hold EXACT_SCOPE
+ fi
 else
  [[ "$#" == 3 && ( "$MODE" == PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION || "$MODE" == VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION ) ]] || hold EXACT_SCOPE
 fi
@@ -71,8 +76,9 @@ override(){ if present "$1" "$2";then [[ "$(value "$1" "$2")" == "$3" ]] || hold
 # Partial recovery may only converge these target-code bindings from the
 # explicitly named previous main. No other pin/approval/route is relaxed.
 target_binding(){
- local x;x="$(value "$1" "$2")"
- [[ "$x" == "$MAIN" || ( "$MODE" == VERIFY_PAUSED_RECOVERY_INVARIANTS && "$x" == "$PREVIOUS_TARGET" ) ]] || hold TARGET_BINDING_DRIFT
+ local x previous="$PREVIOUS_TARGET";x="$(value "$1" "$2")"
+ if [[ "$2" == P6_PHASE5B_RUNTIME_EXECUTABLE_SHA ]];then previous="$PREVIOUS_RUNTIME";fi
+ [[ "$x" == "$MAIN" || ( "$MODE" == VERIFY_PAUSED_RECOVERY_INVARIANTS && "$x" == "$previous" ) ]] || hold TARGET_BINDING_DRIFT
 }
 target_binding_override(){ if present "$1" "$2";then target_binding "$1" "$2";fi; }
 load_all(){
@@ -227,7 +233,7 @@ routes_verified=false
 mains;load_all;invariants;paused
 routes_verified=true
 jq -n --arg mode "$MODE" --arg main "$MAIN" --arg relay "$RELAY" --arg at "$paused_at" --arg observed "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
- --arg previous "$PREVIOUS_TARGET" \
+ --arg previous "$PREVIOUS_TARGET" --arg previousRuntime "$PREVIOUS_RUNTIME" \
  --arg snapshotStarted "$snapshot_started" --arg snapshotCompleted "$snapshot_completed" \
  --argjson attempted "$attempted" --argjson written "$written" --slurpfile before "$TMP/before" --slurpfile after "$TMP/after" '
  {schema:"v39.phase5b.scientific-pause-receipt.v1",
@@ -236,6 +242,7 @@ jq -n --arg mode "$MODE" --arg main "$MAIN" --arg relay "$RELAY" --arg at "$paus
     else "NEW_PAID_ADMISSIONS_AND_FUTURE_SOURCE_PUBLICATION_PAUSED" end),
   mode:$mode,targetMainSha:$main,relayMainSha:$relay,pauseObservedAtUtc:$at,observedAtUtc:$observed,
   allowedPreviousTargetMainSha:(if $previous=="" then null else $previous end),
+  allowedPreviousRuntimeMainSha:(if $previousRuntime=="" then null else $previousRuntime end),
   runtimePinConvergenceCertified:($mode!="VERIFY_PAUSED_RECOVERY_INVARIANTS"),deploymentEvidence:false,
   pausedVariables:["P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED","P6_PRIVATE_POST_PARENT_ENABLED","P6_NONPAID_SOURCE_SCHEDULE_ENABLED"],
   existingProtectedOverridesVerified:true,retentionAndRuntimePinsPreserved:true,

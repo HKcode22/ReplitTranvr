@@ -1145,7 +1145,7 @@ function successorFixture(change=()=>{}){
   throw Error("unexpected "+path);
  },invoke:async x=>{
   calls.push(x);
-  if(x.name==="TARGET_987_READONLY")return {code:0,json:f.pins};
+  if(x.name==="TARGET_989_READONLY")return {code:0,json:f.pins};
   if(x.name==="DAY8_EXISTING_ACTIVE_POLICY")return {code:0,json:{status:"ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO",reviewedMainSha:successorMain,
    historicalMainSha:COMPLETION_DEPLOYED_MAIN,historicalRuntimeMainSha:f.policyRuntime,reviewedReleaseHeadSha:COMPLETION_FENCED_RELEASE_HEAD,runId:46200740736,
    phase6PaidGo:false,readinessReverified:false,workflowDispatches:0,variableWrites:0,providerCalls:0,databaseWrites:0,observedAtUtc:iso(fenceAt),
@@ -1158,7 +1158,7 @@ function successorFixture(change=()=>{}){
 }
 test("T172 exact paused successor binds the historical worker and preserves the original claim before any workflow",async()=>{
  const x=successorFixture();await assert.rejects(x.run(),/STEP_PRE_ACTORS_FAILED_NO_AUTOMATIC_RETRY/);
- assert.deepEqual(x.calls.map(c=>c.name),["TARGET_987_READONLY","DAY8_EXISTING_ACTIVE_POLICY","FENCED_DAY8_REMOTE_EXCLUSION","CLAIM","PRE_ACTORS"]);
+ assert.deepEqual(x.calls.map(c=>c.name),["TARGET_989_READONLY","DAY8_EXISTING_ACTIVE_POLICY","FENCED_DAY8_REMOTE_EXCLUSION","CLAIM","PRE_ACTORS"]);
  assert.deepEqual(x.calls[0].args,["VERIFY_PAUSED_DAY8_SUCCESSOR_BINDINGS_READONLY",successorMain]);
  assert.deepEqual(x.calls[1].args,["--verify-fenced-active-read-only",successorMain,"/tmp/successor-fenced-fixture/commission","46200740736",COMPLETION_FENCED_RELEASE_HEAD,COMPLETION_FENCED_WORKER_MAIN]);
  assert.equal(x.calls[2].args[0],successorMain);assert(x.saved.some(v=>v.n==="DAY8_SUCCESSOR_LAUNCH_CLAIM"));
