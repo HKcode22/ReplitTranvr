@@ -9,6 +9,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {afterAll,beforeAll,describe,it,expect} from "vitest";
 import {readP5BRestBudget} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
+import {HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_COLUMNS,projectP6HostedBudgetCatalog} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {readP6RestLedgerAccounting} from "../server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 
@@ -205,6 +206,54 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    [manifest,q,run,rights,price,token(q,units)]
   );
  }
+ it("S009 reads exact real catalog columns with column-only grants on disposable PostgreSQL 16",async()=>{
+  // Suite beforeAll already requires exact local disposable PG16 and no provider.
+  // Test DDL is transaction-local fixture setup; rollback leaves other tests intact.
+  const c=await admin.connect(),role=HOSTED_BUDGET_ROLES[0];
+  let began=false;
+  try{
+   await c.query("BEGIN");began=true;
+   const identity=await c.query("SELECT current_database() db,current_setting('server_version_num')::int ver,current_user actor");
+   expect(identity.rows[0].db).toBe("neondb");
+   expect(identity.rows[0].actor).toBe("postgres");
+   expect(identity.rows[0].ver).toBeGreaterThanOrEqual(160000);
+   expect(identity.rows[0].ver).toBeLessThan(170000);
+   const existing=await c.query("SELECT count(*)::int n FROM pg_roles WHERE rolname=$1",[role]);
+   expect(existing.rows[0].n).toBe(0);
+   await c.query("CREATE ROLE "+role+" NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOINHERIT NOREPLICATION NOBYPASSRLS");
+   await c.query("GRANT USAGE ON SCHEMA clean TO "+role);
+   const tables=new Map<string,string[]>();
+   for(const row of HOSTED_BUDGET_COLUMNS){
+    expect(row.relation).toMatch(/^clean\.[a-z0-9_]+$/);expect(row.column_name).toMatch(/^[a-z0-9_]+$/);
+    tables.set(row.relation,[...(tables.get(row.relation)??[]),row.column_name]);
+   }
+   for(const [rel,cols] of tables)await c.query("GRANT SELECT ("+cols.join(",")+") ON "+rel+" TO "+role);
+   // Execute the real production catalog SQL with the restricted effective role.
+   // The separate live runtime performs its own exact login/reader clock check.
+   await c.query("SET LOCAL ROLE "+role);
+   const read=async()=>projectP6HostedBudgetCatalog((await c.query(HOSTED_BUDGET_CATALOG_SQL,
+    [HOSTED_BUDGET_ROLES,JSON.stringify(HOSTED_BUDGET_COLUMNS)])).rows);
+   const first=await read(),p=first.roles.find(x=>x.role===role)!;
+   expect(first.requiredColumns).toBe(33);expect(first.requiredBudgetTables).toBe(8);
+   expect(p.readableColumns).toBe(33);expect(p.writableBudgetTableCount).toBe(0);
+   expect(first.actualLedgerReadVerified).toBe(false);expect(first.phase6PaidGo).toBe(false);
+   const acl=await c.query("SELECT has_table_privilege(current_user,'clean.adb_phase6_authorization','SELECT') whole,has_column_privilege(current_user,'clean.adb_phase6_authorization','enabled','SELECT') col");
+   expect(acl.rows[0]).toEqual({whole:false,col:true});
+   await c.query("RESET ROLE");
+   await c.query("REVOKE SELECT (enabled) ON clean.adb_phase6_authorization FROM "+role);
+   await c.query("GRANT UPDATE (enabled) ON clean.adb_phase6_authorization TO "+role);
+   await c.query("SET LOCAL ROLE "+role);
+   const changed=(await read()).roles.find(x=>x.role===role)!;
+   expect(changed.readableColumns).toBe(32);
+   expect(changed.missingRequiredColumns).toEqual(["clean.adb_phase6_authorization.enabled"]);
+   expect(changed.writableBudgetTableCount).toBe(1);
+   expect(changed.metadataOnlyReadCandidate).toBe(false);
+   await c.query("ROLLBACK");began=false;
+  }finally{
+   if(began)await c.query("ROLLBACK").catch(()=>{});
+   c.release(true);
+  }
+ });
  it("default LOGIN cannot call SECURITY DEFINER, no table raw access",async()=>{
   const q=reqs.get("VALIDATION_UNIT_BUDGET")!;
   await expect(worker.query(
