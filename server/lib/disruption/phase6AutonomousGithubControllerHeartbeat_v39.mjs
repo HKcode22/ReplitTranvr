@@ -404,17 +404,26 @@ export async function observeP6IndependentDispatches(report,env,readGithub){
     // A queued/pending manual verification is not worker evidence.
     if(row.status!=="completed")continue;
     const j=await readGithub(ROOT+"/actions/runs/"+row.id+"/jobs?filter=latest&per_page=50");
-    if(!Array.isArray(j?.jobs)||j.jobs.length>50)throw Error("DISPATCH_JOBS_SHAPE");
-    const required=requirements.map(([name])=>j.jobs.filter(x=>x.name===name&&x.run_id===row.id&&x.head_sha===env.GITHUB_SHA&&x.run_attempt===1&&Number.isSafeInteger(x.id)&&x.id>0));
-    // Ignore verification-only or unrelated manual dispatches. Mixed job
-    // results are retained, never treat parent red as failure of every job.
-    if(required.some(x=>x.length!==1))continue;
+    // An incomplete/duplicated job response is not independent execution
+    // evidence. Reject it before inspecting required jobs or falling back
+    // to an older successful run. No additional API calls or worker paths.
+    if(!Number.isSafeInteger(j?.total_count)||j.total_count<0||j.total_count>50||
+       !Array.isArray(j.jobs)||j.jobs.length!==j.total_count||
+       new Set(j.jobs.map(x=>x?.id)).size!==j.jobs.length||
+       j.jobs.some(x=>!Number.isSafeInteger(x?.id)||x.id<1||x.run_id!==row.id||
+        x.head_sha!==env.GITHUB_SHA||x.run_attempt!==1||x.status!=="completed"||
+        typeof x.name!=="string"||typeof x.conclusion!=="string"))throw Error("DISPATCH_JOBS_SHAPE");
+    const required=requirements.map(([name])=>j.jobs.filter(x=>x.name===name));
+    // A truly unrelated verification-only run may be ignored. A partially
+    // observed expected worker set cannot be replaced with an older success.
+    if(required.every(x=>x.length===0))continue;
+    if(required.some(x=>x.length!==1))throw Error("DISPATCH_REQUIRED_JOBS_INCOMPLETE");
     // The exact deliberately paused preparation job is a real skip, not an
     // executed preparation. Do not substitute an older skipped dispatch for
     // a newer missing, pending, failed or unverified worker.
     if(required.every(x=>x[0].conclusion==="skipped")){
      if(lane!=="DAILY_PREPARE"||row!==rows[0]||row.conclusion!=="skipped"||
-        j.total_count!==j.jobs.length||!dailyPreparePaused(env,required[0][0],row.id))continue;
+        !dailyPreparePaused(env,required[0][0],row.id))continue;
     }
     out[lane]={state:"INDEPENDENT_WORKER_JOBS_OBSERVED_NOT_COLLECTION_PROOF",runId:row.id,createdAtUtc:row.created_at,
       parentConclusion:row.conclusion,jobs:required.map(x=>x[0])};

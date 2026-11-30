@@ -424,7 +424,7 @@ test("new independent wake: a red mixed SOURCE/POST parent reports only the actu
  ["separately-authorized-current-private-post-children","Dispatch current private POST exact children","success"],
  ["separately-authorized-native-post-producer","Review and publish bounded current POST windows with independent readback","failure"]].map(([name,step,conclusion],i)=>({id:901+i,run_id:900,head_sha:ID,run_attempt:1,name,status:"completed",conclusion,steps:[{name:step,status:"completed",conclusion}]}));
  const obs=await observeP6IndependentDispatches(report,arm,async url=>{
-  if(url.includes("runs/900/jobs"))return {jobs};
+  if(url.includes("runs/900/jobs"))return {total_count:jobs.length,jobs};
   if(url.includes(source.workflow))return {total_count:999,workflow_runs:[row]};
   if(url.includes("phase5-cd-github-bounded-pre-tick"))throw Error("unavailable lane");
   return {workflow_runs:[]};
@@ -579,4 +579,36 @@ test("F041/T052: exact current-main daily preparation skip under explicit pause,
  const sr=await reviewP6ActiveStandaloneNotifications(scheduled,arm,read());
  assert.equal(sr.incidents.filter(i=>i.lane==="DAILY_PREPARE").length,0);
  assert.equal(sr.intentionalPauses.find(i=>i.lane==="DAILY_PREPARE").reason,"EXPLICIT_DAILY_PREPARATION_PAUSE_NOT_EXECUTION");
+});
+
+// F034/F041: no partially returned independent job inventory can supersede
+// the native schedule warning or conceal a newer uncertain worker result.
+test("independent dispatch requires a complete unique exact-main job set before accepting worker evidence",async()=>{
+ const assessments=P6_EXISTING_CONTROLLER_LANES.map((l,i)=>reviewP6OneScheduledController(l,[run(i+100,{conclusion:"success",created:"2026-11-13T18:00:00Z"})],T));
+ const report=summarizeP6ControllerHeartbeat(assessments,T),source=assessments.find(x=>x.lane==="SOURCE");
+ const arm={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"true",P6_ROLLING_CONTROLLER_ENABLED:"1",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0"};
+ const newer={...run(990,{event:"workflow_dispatch",conclusion:"success",created:"2026-11-14T01:59:00Z"}),path:".github/workflows/"+source.workflow,run_attempt:1};
+ const older={...newer,id:980,created_at:"2026-11-14T01:50:00Z"};
+ const jobs=id=>[
+ ["separately-authorized-stored-source-children","Dispatch stored SOURCE exact children"],
+ ["separately-authorized-current-private-post-children","Dispatch current private POST exact children"],
+ ["separately-authorized-native-post-producer","Review and publish bounded current POST windows with independent readback"]
+ ].map(([name,step],i)=>({id:id*10+i,run_id:id,head_sha:ID,run_attempt:1,name,status:"completed",conclusion:"success",steps:[{name:step,status:"completed",conclusion:"success"}]}));
+ const complete=jobs(990),olderReads=[];
+ const reader=body=>async url=>{
+  if(url.includes("/runs/990/jobs"))return body;
+  if(url.includes("/runs/980/jobs")){olderReads.push(url);return {total_count:3,jobs:jobs(980)};}
+  if(url.includes(source.workflow))return {total_count:2,workflow_runs:[newer,older]};
+  return {total_count:0,workflow_runs:[]};
+ };
+ const good=await observeP6IndependentDispatches(report,arm,reader({total_count:3,jobs:complete}));assert.equal(good.SOURCE.runId,990);
+ const bad=[{jobs:complete},{total_count:4,jobs:complete},{total_count:3,jobs:[complete[0],complete[1],{...complete[2],id:complete[0].id}]},{total_count:3,jobs:[complete[0],complete[1],{...complete[2],head_sha:"c".repeat(40)}]},{total_count:3,jobs:[complete[0],complete[1],{...complete[2],run_attempt:2}]},{total_count:2,jobs:complete.slice(0,2)},{total_count:3,jobs:[complete[0],complete[1],{...complete[2],status:"in_progress",conclusion:null}]}];
+ for(const x of bad){
+  const observed=await observeP6IndependentDispatches(report,arm,reader(x));assert.equal(observed.SOURCE.state,"INDEPENDENT_WORKER_READ_UNAVAILABLE");
+  const notices=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:observed},arm,async()=>{throw Error("unavailable");});
+  assert(notices.incidents.some(i=>i.lane==="SOURCE"));assert.equal(notices.flightCollectionVerified,false);
+ }
+ assert.equal(olderReads.length,0);
+ const unrelated={...complete[0],name:"offline-verification-only"};
+ const fallback=await observeP6IndependentDispatches(report,arm,reader({total_count:1,jobs:[unrelated]}));assert.equal(fallback.SOURCE.runId,980);assert.equal(olderReads.length,1);
 });
