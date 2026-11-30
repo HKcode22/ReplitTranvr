@@ -70,7 +70,7 @@ if(args[0]==="diff"&&separator>0){
  const prefix=args.slice(0,separator);
  let changes;
  if(same(prefix,["diff","--quiet","HEAD"]))changes=fixture.unstaged;
- else if(same(prefix,["diff","--cached","--quiet"]))changes=fixture.staged;
+ else if(same(prefix,["diff","--cached","--quiet"])||same(prefix,["diff","--cached","--quiet","HEAD"]))changes=fixture.staged;
  else if(prefix[1]==="--quiet"&&prefix[3]==="HEAD"&&prefix.length===4){
   const base=prefix[2];
   if(!Object.hasOwn(fixture.changes,base))unexpected("UNEXPECTED_GIT_BASE");
@@ -92,7 +92,7 @@ if(args[0]==="diff"&&separator>0){
  }
  if(changes)finish(within(changes,specs).length?1:0);
 }
-if(same(args.slice(0,separator),["ls-files","--others","--exclude-standard"])){ 
+if(same(args.slice(0,separator),["ls-files","--others","--exclude-standard"])||same(args.slice(0,separator),["ls-files","--others","--directory","--no-empty-directory"])){ 
  const names=within(fixture.untracked,specs);
  finish(0,names.length?names.join("\n")+"\n":"");
 }
@@ -103,7 +103,8 @@ function runGuard(options={}){
  const root=mkdtempSync(join(tmpdir(),"v39-p5b-callback-scope-"));
  try{
   mkdirSync(join(root,"scripts"));mkdirSync(join(root,"bin"));
-  copyFileSync(join(repositoryRoot,GUARD),join(root,GUARD));
+  const activeGuard=options.candidate?"scripts/v39_phase5b_build_identity_candidate_guard.sh":GUARD;
+  copyFileSync(join(repositoryRoot,activeGuard),join(root,activeGuard));
   copyFileSync(join(repositoryRoot,WRAPPER),join(root,WRAPPER));
   const originalWrapper=readFileSync(join(repositoryRoot,WRAPPER));
   assert.deepEqual(readFileSync(join(root,WRAPPER)),originalWrapper);
@@ -117,7 +118,7 @@ function runGuard(options={}){
    changes:{[BASE]:fullInputs,[BASE_982]:worker982Inputs,[PIN]:fullInputs},
    unstaged:[],staged:[],untracked:[],wrapperFalseSuccess:false,...options.fixture};
   writeFileSync(fixturePath,JSON.stringify(fixture));
-  const result=spawnSync("bash",[join(root,GUARD),options.base??BASE_982,options.head??HEAD],{
+  const result=spawnSync("bash",[join(root,activeGuard),options.base??BASE_982,options.head??HEAD],{
    cwd:root,encoding:"utf8",timeout:15000,
    env:{...process.env,PATH:join(root,"bin")+":"+process.env.PATH,V39_BUILD_GIT_HEAD:options.override??"",
     P5B_CALLBACK_FIXTURE:fixturePath,P5B_CALLBACK_TRACE:trace,P5B_CALLBACK_BUILD_TRACE:buildTrace,
@@ -311,7 +312,10 @@ test("F042 #986 exact prospective issuer and separate settlement workers preserv
  assert.ok(workflow.includes("github.event.pull_request.base.sha == '"+deployed+"'"));
  assert.ok(workflow.includes("github.event.before == '"+deployed+"'"));
  assert.ok(workflow.includes("github.event.pull_request.number == 987"));
- assert.ok(workflow.includes("github.event.before == '"+deployed+"') }}"));
+ const candidateLine=workflow.split("\n").find(line=>line.includes("BUILD_IDENTITY_CANDIDATE:"));
+ assert.ok(candidateLine.includes("github.event.before == '"+deployed+"'"));
+ assert.ok(candidateLine.includes("github.event.pull_request.number == 989 && github.event.pull_request.base.sha == '3fa7ace6ceed8711edf2becb3f4506d1dad684e4'"));
+ assert.ok(candidateLine.includes("github.event.before == '3fa7ace6ceed8711edf2becb3f4506d1dad684e4'"));
  assert.ok(workflow.indexOf('if [[ "$BUILD_IDENTITY_CANDIDATE" == true ]]')<workflow.indexOf('elif [[ "$WORKER_ONLY_PR" == true ]]'));
  assert.ok(workflow.includes("env -u V39_BUILD_GIT_HEAD -u V39_CALLBACK_ONLY_BUILD npm run build"));
  assert.ok(workflow.includes("meta.git_head!==expected"));
@@ -321,4 +325,20 @@ test("F042 #986 exact prospective issuer and separate settlement workers preserv
  assert.ok(!candidateGuard.includes("server/*"));
  assert.ok(candidateGuard.includes("PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION"));
 
+});
+
+// T172: exercise the exact successor build-identity guard, including negative input and ancestry drift.
+test("Day8 owner successor is a nonpublishable full build only with unchanged exact predecessor inputs",()=>{
+ const prior="b7ca27f81d85525a0f473b25859748b5b68ab854",base="3fa7ace6ceed8711edf2becb3f4506d1dad684e4";
+ const exact=["scripts/build.ts","scripts/v39_build_source_identity_v39.ts","server/lib/disruption/timestampTaxonomy_v3.ts"];
+ const changes={[prior]:exact,[base]:[]};
+ const run=(fixture={},options={})=>runGuard({candidate:true,base,fixture:{changes,...fixture},...options});
+ const ok=run();assert.equal(ok.status,0,ok.stderr+ok.stdout);assert.equal(ok.stdout.trim(),"PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION");
+ for(const bad of [
+  run({changes:{...changes,[base]:["server/index.ts"]}}),
+  run({changes:{...changes,[base]:["tailwind.config.js"]}}),
+  run({changes:{...changes,[base]:[WRAPPER]}}),
+  run({changes:{...changes,[prior]:exact.slice(1)}}),
+  run({missingAncestors:[base]}),run({staged:["scripts/build.ts"]}),run({untracked:["server/new.ts"]}),run({}, {override:"unreviewed"})
+ ]){assert.equal(bad.status,2,bad.stdout+bad.stderr);assert.match(bad.stderr,/PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD/);assert.equal(bad.stdout,"");}
 });

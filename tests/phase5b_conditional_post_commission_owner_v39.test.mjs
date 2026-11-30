@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {deflateRawSync} from "node:zlib";
-import {existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,statSync,writeFileSync} from "node:fs";
+import {existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,realpathSync,rmSync,statSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {CONDITIONAL_OWNER_REPO,CONDITIONAL_OWNER_WORKFLOW,CONDITIONAL_COMMISSION_CONFIRM,CONDITIONAL_COMMISSION_STEPS,
@@ -15,7 +15,7 @@ const HEAD="a".repeat(40),POLICY="b".repeat(64),ROOT="repos/"+CONDITIONAL_OWNER_
 const review=Buffer.from(JSON.stringify({schema:"fixture-review",scope:"prospective-existing-roles".repeat(6)}));
 const sql=Buffer.from("BEGIN;\n-- existing exact conditional bundle shape\n".repeat(4)+"COMMIT;\n");
 const blob=b=>createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex");
-const iso=n=>new Date(n).toISOString(),temp=()=>mkdtempSync(join(tmpdir(),"p5b-post-commission-test-"));
+const iso=n=>new Date(n).toISOString(),temp=()=>realpathSync(mkdtempSync(join(tmpdir(),"p5b-post-commission-test-")));
 // Independently recorded GitHub API shape, rather than helper-derived names:
 // run 46193071338 / job 141128062406 / attempt 1 on b7ca27f8. Test bytes,
 // IDs and clocks below remain synthetic; this is not production acceptance.
@@ -509,6 +509,38 @@ for(const fault of ["","wrong parent","changed policy bytes","wrong run","public
   };
   const before=directorySnapshot(dir),run=()=>verifyActiveConditionalPostPolicy(current,dir,fault==="wrong run"?runId+1:runId,{...f.ports,gh},{reviewBytes:review,sqlBytes:sql},candidate);
   if(fault)await assert.rejects(run(),/HOLD_/);else{const out=await run();assert.equal(out.reviewedMainSha,current);assert.equal(out.historicalMainSha,old);assert.equal(out.reviewedReleaseHeadSha,candidate);assert.equal(out.runId,runId);assert.equal(out.phase6PaidGo,false);assert.equal(out.workflowDispatches,0);}
+  assert.deepEqual(directorySnapshot(dir),before);assert.equal(f.state.posts.length,0);assert.equal(f.state.writes.length,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+ });
+
+for(const fault of ["","wrong worker merge","unrelated worker change","wrong merge base","wrong successor merge parent","wrong successor tree","changed offline workflow","unrelated workflow","missing offline workflow","package drift"])
+ test("T172 fenced active policy accepts current owner main with exact earlier worker pin "+(fault||"and no worker-source drift"),async()=>{
+ const dir=temp();try{
+  const historical="b7ca27f81d85525a0f473b25859748b5b68ab854",worker="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027",
+   release="f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86",current="c".repeat(40),tree="e".repeat(40),runId=46200740736;
+  const f=fixture(dir,{fixtureHead:historical,fixtureRun:runId});
+  f.repo.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA=current;f.repo[CONDITIONAL_APPROVAL_VARIABLE]="1";f.repo[CONDITIONAL_COMMITMENT_VARIABLE]=POLICY;f.state.now=NOW+2*86400000;
+  const gh=async(args,input)=>{
+   const p=args[3];assert.equal(args[2],"GET");assert.equal(input,undefined);
+   if(p.endsWith("/git/ref/heads/main"))return {object:{sha:current}};
+   if(p===ROOT+"/pulls/987")return {number:987,merged:true,state:"closed",head:{sha:release,repo:{full_name:CONDITIONAL_OWNER_REPO}},base:{ref:"main",repo:{full_name:CONDITIONAL_OWNER_REPO}},merge_commit_sha:fault==="wrong worker merge"?current:worker};
+   if(p===ROOT+"/git/commits/"+worker)return {sha:worker,tree:{sha:tree},parents:[{sha:historical},{sha:release}]};
+   if(p===ROOT+"/git/commits/"+release)return {sha:release,tree:{sha:tree}};
+   const successorHead="a".repeat(40),successorBase="3fa7ace6ceed8711edf2becb3f4506d1dad684e4",successorTree="b".repeat(40);
+   if(p===ROOT+"/pulls/989")return {number:989,merged:true,state:"closed",head:{sha:successorHead,repo:{full_name:CONDITIONAL_OWNER_REPO}},base:{ref:"main",repo:{full_name:CONDITIONAL_OWNER_REPO}},merge_commit_sha:current};
+   if(p===ROOT+"/git/commits/"+current)return {sha:current,tree:{sha:successorTree},parents:[{sha:fault==="wrong successor merge parent"?historical:successorBase},{sha:successorHead}]};
+   if(p===ROOT+"/git/commits/"+successorHead)return {sha:successorHead,tree:{sha:fault==="wrong successor tree"?tree:successorTree}};
+   if(p===ROOT+"/compare/"+worker+"..."+current){
+    const files=[{filename:fault==="unrelated worker change"?"server/lib/unreviewed.ts":fault==="package drift"?"package.json":"scripts/v39_phase5b_production_completion_986_owner.mjs",status:"modified"},...Object.entries({".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml":"73452bd1e7ccb76e63e8ace8e8ec288eadc5fe91",".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml":"b22dda79fa877d1cdb2dd5b2f6239f5cfcfafcae"}).map(([filename,sha])=>({filename,sha,status:"modified"}))];
+    if(fault==="changed offline workflow")files[1].sha="a".repeat(40);
+    if(fault==="unrelated workflow")files.push({filename:".github/workflows/phase6-paid.yml",status:"modified"});
+    if(fault==="missing offline workflow")files.pop();
+    return {status:"ahead",merge_base_commit:{sha:fault==="wrong merge base"?historical:worker},files};
+   }
+   return f.ports.gh(args,input);
+  };
+  const before=directorySnapshot(dir),run=()=>verifyActiveConditionalPostPolicy(current,dir,runId,{...f.ports,gh},{reviewBytes:review,sqlBytes:sql},release,worker);
+  if(fault)await assert.rejects(run(),/HOLD_/);else{const out=await run();assert.equal(out.reviewedMainSha,current);assert.equal(out.historicalMainSha,historical);assert.equal(out.historicalRuntimeMainSha,worker);assert.equal(out.reviewedReleaseHeadSha,release);assert.equal(out.runId,runId);assert.equal(out.phase6PaidGo,false);assert.equal(out.workflowDispatches,0);}
   assert.deepEqual(directorySnapshot(dir),before);assert.equal(f.state.posts.length,0);assert.equal(f.state.writes.length,0);
  }finally{rmSync(dir,{recursive:true,force:true});}
  });

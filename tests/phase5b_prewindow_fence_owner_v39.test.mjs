@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
-import {FENCE_OLD_MAIN,FENCE_MANIFEST,FENCE_CALENDAR,FENCE_COUNTS_SQL,prewindowFenceTime,readPrewindowFenceDatabase,auditPrewindowFence} from "../scripts/v39_phase5b_prewindow_fence_owner.mjs";
-const AT=Date.parse("2026-11-30T04:00:00Z"), iso=new Date(AT).toISOString();
+import {FENCE_OLD_MAIN,FENCE_ALLOWED_ACTOR_RUNS,FENCE_MANIFEST,FENCE_CALENDAR,FENCE_COUNTS_SQL,prewindowFenceTime,readPrewindowFenceDatabase,auditPrewindowFence} from "../scripts/v39_phase5b_prewindow_fence_owner.mjs";
+const AT=Date.parse("2026-11-30T04:30:00Z"), iso=new Date(AT).toISOString();
 const counts=()=>Object.fromEntries(["prepared","source_attempts","prearms","originals","other_attempts","private_indexes","private_packets","unresolved_stops"].map(k=>[k,0]));
 const starts=["2026-11-30T16:00:00.000Z","2026-12-01T20:00:00.000Z","2026-12-02T00:00:00.000Z","2026-12-03T04:00:00.000Z"];
 function dbFixture(change=()=>{}){
@@ -36,26 +36,26 @@ for(const [name,change] of [["wrong owner",f=>f.who.actor="reader"],["wrong cale
 });
 const source="phase5-one-signed-day-source-child-dispatch.yml",post="phase5-one-signed-future-post-v0083-main-manual.yml";
 function ghFixture(change=()=>{}){
- const run={id:46258965012,head_sha:FENCE_OLD_MAIN,head_branch:"main",path:".github/workflows/"+source,event:"workflow_dispatch",run_attempt:1,status:"completed",conclusion:"success",created_at:"2026-11-29T18:00:00Z",actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"}};
+ const runs=FENCE_ALLOWED_ACTOR_RUNS.map((x,i)=>({id:x.id,head_sha:x.headSha,head_branch:"main",path:".github/workflows/"+source,event:"workflow_dispatch",run_attempt:1,status:"completed",conclusion:"success",created_at:i===0?"2026-11-29T11:47:24Z":"2026-11-30T04:13:30Z",actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"}}));
  const step=(name,conclusion)=>({name,status:"completed",conclusion});
- const jobs=[{id:123,run_id:run.id,head_sha:FENCE_OLD_MAIN,run_attempt:1,status:"completed",conclusion:"success",name:"exact-private-source-existing-one-get-child",steps:[step("Admission for real actor preflight ONLY (no paid capability)","success"),step("Reject unfinished release BEFORE accessing provider or SQL","skipped"),step("Authenticate real private PG***6 signed index and query, then ORIGINAL one-physical-GET child","skipped")]}];
- const f={runs:[run],posts:[],jobs,main:FENCE_OLD_MAIN,db:{observedAtUtc:iso,counts:counts(),databaseReadOnly:true,databaseWrites:0,providerCalls:0},time:AT,reads:0};
+ const jobs=runs.map((run,i)=>({id:123+i,run_id:run.id,head_sha:run.head_sha,run_attempt:1,status:"completed",conclusion:"success",name:"exact-private-source-existing-one-get-child",steps:[step("Admission for real actor preflight ONLY (no paid capability)","success"),step("Reject unfinished release BEFORE accessing provider or SQL","skipped"),step("Authenticate real private PG***6 signed index and query, then ORIGINAL one-physical-GET child","skipped")]}));
+ const f={runs,posts:[],jobs,main:FENCE_OLD_MAIN,db:{observedAtUtc:iso,counts:counts(),databaseReadOnly:true,databaseWrites:0,providerCalls:0},time:AT,reads:0};
  change(f);
  return {f,ports:{now:()=>f.time,readDatabase:async()=>f.db,get:async p=>{
   if(p==="user")return {login:"HKcode22"};
   if(p.endsWith("/git/ref/heads/main"))return {object:{sha:f.main}};
   if(p.includes("/workflows/"+source+"/runs?")){f.reads++;return {total_count:f.runs.length,workflow_runs:f.runs};}
   if(p.includes("/workflows/"+post+"/runs?"))return {total_count:f.posts.length,workflow_runs:f.posts};
-  if(p.includes("/runs/"+run.id+"/jobs?"))return {total_count:f.jobs.length,jobs:f.jobs};
+  const jobRun=p.match(/\/runs\/(\d+)\/jobs\?/);if(jobRun){const rows=f.jobs.filter(j=>j.run_id===Number(jobRun[1]));return {total_count:rows.length,jobs:rows};}
   throw Error("unexpected GH read");
  }}};
 }
 test("T168 remote actor-only history permits a fence, never paid authority",async()=>{
  const {f,ports}=ghFixture(),out=await auditPrewindowFence(FENCE_OLD_MAIN,ports);
  assert.equal(out.status,"NO_PRIOR_PILOT_CONSUMPTION_OBSERVED_PREWINDOW_FENCE_REQUIRED");
- assert.equal(f.reads,2);assert.deepEqual(out.actorOnlyRunIds,[46258965012]);assert.equal(out.oldCustodyRestored,false);assert.equal(out.oldProcessTerminationProven,false);assert.equal(out.phase6PaidGo,false);
+ assert.equal(f.reads,2);assert.deepEqual(out.actorOnlyRunIds,[46258965012,46351875770]);assert.equal(out.oldCustodyRestored,false);assert.equal(out.oldProcessTerminationProven,false);assert.equal(out.phase6PaidGo,false);
 });
-for(const [name,change] of [["paid source step",f=>f.jobs[0].steps[2].conclusion="success"],["active prior run",f=>f.runs[0].status="in_progress"],["wrong old head",f=>f.runs[0].head_sha="a".repeat(40)],["unknown actor",f=>f.runs[0].actor.login="other"],["main drift",f=>f.main="a".repeat(40)],["paid reservation",f=>f.db.counts.other_attempts=1],["stale evidence",f=>f.db.observedAtUtc=new Date(AT-1).toISOString()],["unsafe original clock",f=>f.time=Date.parse("2026-11-30T08:10:00Z")]])test("T168 remote fence refuses "+name,async()=>{
+for(const [name,change] of [["paid source step",f=>f.jobs[0].steps[2].conclusion="success"],["active prior run",f=>f.runs[0].status="in_progress"],["wrong original head",f=>f.runs[0].head_sha="a".repeat(40)],["wrong current actor-only head",f=>f.runs[1].head_sha="a".repeat(40)],["unknown actor",f=>f.runs[0].actor.login="other"],["missing known actor run",f=>f.runs.pop()],["extra source actor run",f=>f.runs.push({...f.runs[1],id:49999999999})],["main drift",f=>f.main="a".repeat(40)],["paid reservation",f=>f.db.counts.other_attempts=1],["stale evidence",f=>f.db.observedAtUtc=new Date(AT-1).toISOString()],["unsafe original clock",f=>f.time=Date.parse("2026-11-30T08:10:00Z")]])test("T168 remote fence refuses "+name,async()=>{
  const {ports}=ghFixture(change);await assert.rejects(auditPrewindowFence(FENCE_OLD_MAIN,ports),/HOLD_P5B_PREWINDOW_FENCE_/);
 });
 test("T168 original prearm boundaries agree in JS and Bash, with no shifted window",()=>{

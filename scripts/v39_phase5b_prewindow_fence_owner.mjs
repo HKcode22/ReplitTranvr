@@ -8,7 +8,11 @@ import {createRequire} from "node:module";
 import {spawnSync} from "node:child_process";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-export const FENCE_OLD_MAIN="b7ca27f81d85525a0f473b25859748b5b68ab854";
+export const FENCE_OLD_MAIN="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027";
+export const FENCE_ALLOWED_ACTOR_RUNS=Object.freeze([
+ {id:46258965012,headSha:"b7ca27f81d85525a0f473b25859748b5b68ab854",workflow:"phase5-one-signed-day-source-child-dispatch.yml"},
+ {id:46351875770,headSha:FENCE_OLD_MAIN,workflow:"phase5-one-signed-day-source-child-dispatch.yml"}
+]);
 export const FENCE_MANIFEST="a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e";
 export const FENCE_CALENDAR="55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b";
 const ROOT="repos/HKcode22/ReplitTranvr",START="2026-11-29T03:45:00Z";
@@ -73,9 +77,11 @@ async function list(get,workflow,through){
  return rows;
 }
 async function nonpaidActor(get,r,workflow){
- // Only the original exact deployed release can contribute actor-only
- // history to this narrow scope. No other successful child is inferred free.
- if(r.head_sha!==FENCE_OLD_MAIN||r.actor?.login!=="HKcode22"||r.triggering_actor?.login!=="HKcode22")hold("UNKNOWN_ORIGINAL_CHILD");
+ // Only the two independently read, exact actor-only SOURCE runs are
+ // admitted into this history. Their immutable heads differ because the
+ // second owner preflight happened after the reviewed release advanced.
+ const allowed=FENCE_ALLOWED_ACTOR_RUNS.find(x=>x.id===r.id);
+ if(!allowed||allowed.workflow!==workflow||r.head_sha!==allowed.headSha||r.actor?.login!=="HKcode22"||r.triggering_actor?.login!=="HKcode22")hold("UNKNOWN_ORIGINAL_CHILD");
  const x=await get(ROOT+"/actions/runs/"+r.id+"/jobs?filter=all&per_page=100");
  const paid=workflow===SOURCE?"exact-private-source-existing-one-get-child":"exact-signed-one-v0083-future-post";
  const actor=workflow===SOURCE?paid:"exact-main-post-actors-only";
@@ -104,7 +110,8 @@ export async function auditPrewindowFence(expectedMain,{get,readDatabase,now=Dat
   for(const w of [SOURCE,POST])for(const r of await list(get,w,through))ids.push(await nonpaidActor(get,r,w));
   return ids.sort((a,b)=>a-b);
  };
- const a=await history(start),db=await readDatabase(),b=await history(now());
+  const a=await history(start),db=await readDatabase(),b=await history(now());
+ if(JSON.stringify(a)!==JSON.stringify(FENCE_ALLOWED_ACTOR_RUNS.map(x=>x.id).sort((x,y)=>x-y)))hold("KNOWN_ACTOR_HISTORY_MISMATCH");
  await main();
  const end=now();
  if(JSON.stringify(a)!==JSON.stringify(b)||db?.databaseReadOnly!==true||db.databaseWrites!==0||db.providerCalls!==0||

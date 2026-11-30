@@ -8,6 +8,24 @@ import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 
 const source=readFileSync(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url),"utf8");
+const successorBase="3fa7ace6ceed8711edf2becb3f4506d1dad684e4";
+const candidateFunction=source.slice(source.indexOf("target_989_candidate_ok(){"),source.indexOf("target_989_tree_ok(){"));
+test("Day8 successor candidate accepts only the exact open #989 on reviewed #988 main",()=>{
+ assert.match(source,/TARGET_PR=989\n OLD=3fa7ace6ceed8711edf2becb3f4506d1dad684e4/);
+ const repo={full_name:"HKcode22/ReplitTranvr"},head="a".repeat(40);
+ const valid={number:989,state:"open",merged:false,head:{sha:head,repo},base:{ref:"main",sha:successorBase,repo}};
+ const shell=`R=HKcode22/ReplitTranvr; SUCCESSOR_BASE=${successorBase}; gh(){ printf '%s\\n' "$P5B_CANDIDATE_JSON"; }; main(){ printf '%s\\n' "$P5B_MAIN"; }; ${candidateFunction}\ntarget_989_candidate_ok "$P5B_HEAD"`;
+ const run=(candidate,main=successorBase)=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:10000,
+  env:{...process.env,P5B_CANDIDATE_JSON:JSON.stringify(candidate),P5B_MAIN:main,P5B_HEAD:head}});
+ assert.equal(run(valid).status,0,run(valid).stderr);
+ for(const bad of [
+  {...valid,number:988},{...valid,state:"closed",merged:true},
+  {...valid,head:{...valid.head,sha:"b".repeat(40)}},
+  {...valid,base:{...valid.base,sha:"b".repeat(40)}},
+  {...valid,base:{...valid.base,ref:"other"}},
+ ])assert.notEqual(run(bad).status,0);
+ assert.notEqual(run(valid,"b".repeat(40)).status,0);
+});
 const boundary="stage=EXACT_CI\n";
 assert.equal(source.split(boundary).length,2);
 // Exercise the actual shell admission, including all real jq predicates.
@@ -87,7 +105,7 @@ function successor33Fixture(s){
 }
 const fullScript=fileURLToPath(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url));
 const pauseBytes=readFileSync(new URL("../scripts/v39_phase5b_scientific_pause_owner.sh",import.meta.url));
-const pauseBlob="c924749b6d33435e2af849395c19d2b9b9bd2a84";
+const pauseBlob="4a29c7bb9ae3286d86fb7101ddbbf3a7b32b54a0";
 assert.equal(createHash("sha1").update("blob "+pauseBytes.length+"\0").update(pauseBytes).digest("hex"),pauseBlob);
 const targetMain="e".repeat(40),targetTree="f".repeat(40);
 const ciPaths=[
@@ -158,7 +176,7 @@ if(p===t+'/pulls/987'&&s.targetRestPr)done(s.targetRestPr);
 if(p===t+'/git/commits/'+s.targetPr.mergeCommit.oid)done(s.targetCommit&&!a.includes('--jq')?s.targetCommit:s.targetTree);
 if(p.startsWith(t+'/actions/runs?head_sha='))done(s.ci);
 const jm=p.match(/\/actions\/runs\/(\d+)\/jobs\?per_page=100$/);if(jm&&s.jobs[jm[1]])done(s.jobs[jm[1]]);
-if(p===t+'/git/blobs/c924749b6d33435e2af849395c19d2b9b9bd2a84')done(s.blob);
+if(p===t+'/git/blobs/4a29c7bb9ae3286d86fb7101ddbbf3a7b32b54a0')done(s.blob);
 if(p.includes('/variables?')){
  const repo=p.startsWith(t+'/')?'target':p.startsWith(r+'/')?'relay':null,env=p.match(/\/environments\/([^/]+)\/variables/),scope=repo+'/'+(env?env[1]:'repo');
  if(!Object.hasOwn(s.vars,scope)||s.config.failScope===scope)done(undefined,5);
@@ -271,4 +289,18 @@ for(const [name,change,reason] of [
  const out=fullReadonly(s=>{successor987Fixture(s);change(s);},mode987);
  assert.equal(out.status,2,out.stdout+out.stderr);
  assert.match(out.stderr,new RegExp("reason="+reason+"(?:\\s|$)"));
+});
+
+// T172: exercise the actual split pin guard independently of the owner API.
+test("Day8 successor permits only the separately evidenced runtime and retention predecessors",()=>{
+ const defs=source.slice(source.indexOf("pin_candidates_ok(){"),source.indexOf("# Database time,"));
+ const script=defs+'\nR=target; L=relay; ENV=protected; RUNTIME_OLD=c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027;\n'+
+ 'v(){ if [[ "$2" == P6_PHASE5B_RUNTIME_EXECUTABLE_SHA ]];then echo "$RUNTIME_VALUE";else echo "$RETENTION_VALUE";fi; }; vars(){ echo "[]"; }; value(){ echo __ABSENT__; };\n'+
+ 'target_980_pins_ok 3fa7ace6ceed8711edf2becb3f4506d1dad684e4 "$NEW_PIN"';
+ const run=(runtime,retention)=>spawnSync("bash",["-c",script],{encoding:"utf8",env:{...process.env,RUNTIME_VALUE:runtime,RETENTION_VALUE:retention,NEW_PIN:"f".repeat(40)}});
+ assert.equal(run("c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027","3fa7ace6ceed8711edf2becb3f4506d1dad684e4").status,0);
+ assert.equal(run("f".repeat(40),"f".repeat(40)).status,0);
+ assert.notEqual(run("3fa7ace6ceed8711edf2becb3f4506d1dad684e4","3fa7ace6ceed8711edf2becb3f4506d1dad684e4").status,0);
+ assert.notEqual(run("c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027","c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027").status,0);
+ assert.notEqual(run("a".repeat(40),"3fa7ace6ceed8711edf2becb3f4506d1dad684e4").status,0);
 });

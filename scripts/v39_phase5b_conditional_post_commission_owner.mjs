@@ -315,16 +315,35 @@ export async function reconcileConditionalPostCommissionEvidence(head,directory,
 }
 /** Observe active public commissioning without recovering or creating owner
  * mutation journals. Does not attest current secret contents or fresh actors. */
-export async function verifyActiveConditionalPostPolicy(head,directory,runId,ports={},files={},fencedReleaseHead){
+export async function verifyActiveConditionalPostPolicy(head,directory,runId,ports={},files={},fencedReleaseHead,fencedRuntimeMain){
  if(!ID(runId))hold("ACTIVE_POLICY_RUN_ID");
  const c=createConditionalOwnerContext(head,directory,ports,{readOnly:true});
  const review=files.reviewBytes??readFileSync(CONDITIONAL_REVIEW_PATH),sql=files.sqlBytes??readFileSync(CONDITIONAL_MIGRATION_PATH);
  const before=await c.guard();
  const historicalHead=fencedReleaseHead===undefined?head:"b7ca27f81d85525a0f473b25859748b5b68ab854";
+ const historicalRuntimeMain=fencedRuntimeMain??head;
  if(fencedReleaseHead!==undefined){
-  if(!HEAD(fencedReleaseHead)||head===historicalHead||runId!==46200740736)hold("FENCED_ACTIVE_POLICY_SCOPE");
-  const p=await c.get(ROOT+"/pulls/987"),m=await c.get(ROOT+"/git/commits/"+head),candidate=await c.get(ROOT+"/git/commits/"+fencedReleaseHead);
-  if(p?.number!==987||p.merged!==true||p.state!=="closed"||p.head?.sha!==fencedReleaseHead||p.head?.repo?.full_name!==CONDITIONAL_OWNER_REPO||p.base?.ref!=="main"||p.base?.repo?.full_name!==CONDITIONAL_OWNER_REPO||p.merge_commit_sha!==head||m?.sha!==head||candidate?.sha!==fencedReleaseHead||!HEAD(m.tree?.sha)||m.tree.sha!==candidate.tree?.sha||m.parents?.length!==2||m.parents[0].sha!==historicalHead||m.parents[1].sha!==fencedReleaseHead)hold("FENCED_ACTIVE_POLICY_RELEASE");
+  if(!HEAD(fencedReleaseHead)||!HEAD(historicalRuntimeMain)||head===historicalHead||runId!==46200740736)hold("FENCED_ACTIVE_POLICY_SCOPE");
+  const p=await c.get(ROOT+"/pulls/987"),m=await c.get(ROOT+"/git/commits/"+historicalRuntimeMain),candidate=await c.get(ROOT+"/git/commits/"+fencedReleaseHead);
+  if(p?.number!==987||p.merged!==true||p.state!=="closed"||p.head?.sha!==fencedReleaseHead||p.head?.repo?.full_name!==CONDITIONAL_OWNER_REPO||p.base?.ref!=="main"||p.base?.repo?.full_name!==CONDITIONAL_OWNER_REPO||p.merge_commit_sha!==historicalRuntimeMain||m?.sha!==historicalRuntimeMain||candidate?.sha!==fencedReleaseHead||!HEAD(m.tree?.sha)||m.tree.sha!==candidate.tree?.sha||m.parents?.length!==2||m.parents[0].sha!==historicalHead||m.parents[1].sha!==fencedReleaseHead)hold("FENCED_ACTIVE_POLICY_RELEASE");
+  if(historicalRuntimeMain!==head){
+   // This specific owner-only successor retains the exact historical worker and policy.
+   // Both changed workflow bytes are the reviewed offline-only CI repairs; no
+   // other workflow or executable worker/migration/build input is admitted.
+   const successorBase="3fa7ace6ceed8711edf2becb3f4506d1dad684e4";
+   const successor=await c.get(ROOT+"/pulls/989"),current=await c.get(ROOT+"/git/commits/"+head);
+   if(historicalRuntimeMain!=="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027"||successor?.number!==989||successor.state!=="closed"||successor.merged!==true||successor.merge_commit_sha!==head||!HEAD(successor.head?.sha)||successor.head?.repo?.full_name!==CONDITIONAL_OWNER_REPO||successor.base?.ref!=="main"||successor.base?.repo?.full_name!==CONDITIONAL_OWNER_REPO||current?.sha!==head||current.parents?.length!==2||current.parents[0].sha!==successorBase||current.parents[1].sha!==successor.head.sha||!HEAD(current.tree?.sha))hold("FENCED_ACTIVE_POLICY_SUCCESSOR_RELEASE");
+   const reviewed=await c.get(ROOT+"/git/commits/"+successor.head.sha);
+   if(reviewed?.sha!==successor.head.sha||reviewed.tree?.sha!==current.tree.sha)hold("FENCED_ACTIVE_POLICY_SUCCESSOR_RELEASE");
+   const compare=await c.get(ROOT+"/compare/"+historicalRuntimeMain+"..."+head);
+   const allowed=new Set([".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml",".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml","data-collection/phase5b/SCIENTIFIC_RECOVERY_GOAL.md","data-collection/phase5b/checkpoints/2026-11-30_F007_READONLY_CUSTODY_RECONCILIATION.md","data-collection/phase5b/closure-matrix.json","data-collection/phase5b/owner/2026-11-30_f007_custody_reconcile_readonly.sh","data-collection/phase6/RECOVERY_REGISTER.md","scripts/v39_phase5b_build_identity_candidate_guard.sh","scripts/v39_phase5b_conditional_post_commission_owner.mjs","scripts/v39_phase5b_prewindow_fence_owner.mjs","scripts/v39_phase5b_production_completion_986_owner.mjs","scripts/v39_phase5b_scientific_pause_owner.sh","scripts/v39_phase5b_source_only_successor_owner.sh","tests/phase5b_callback_worker_scope_v39.test.mjs","tests/phase5b_conditional_post_commission_owner_v39.test.mjs","tests/phase5b_cutover_quiet_v39.test.mjs","tests/phase5b_prewindow_fence_owner_v39.test.mjs","tests/phase5b_production_completion_986_owner_v39.test.mjs","tests/phase5b_production_successor_owner_v39.test.mjs","tests/phase5b_scientific_pause_owner_v39.test.mjs"]);
+   const offlineCI=Object.freeze({".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml":"73452bd1e7ccb76e63e8ace8e8ec288eadc5fe91",".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml":"b22dda79fa877d1cdb2dd5b2f6239f5cfcfafcae"});
+   if(compare?.status!=="ahead"||compare.merge_base_commit?.sha!==historicalRuntimeMain||!Array.isArray(compare.files)||compare.files.length===0||compare.files.length>allowed.size||
+     new Set(compare.files.map(f=>f?.filename)).size!==compare.files.length||
+     compare.files.some(f=>!allowed.has(f?.filename)||!["added","modified"].includes(f.status)||
+      (Object.hasOwn(offlineCI,f.filename)&&(f.status!=="modified"||f.sha!==offlineCI[f.filename])))||
+     Object.keys(offlineCI).some(path=>!compare.files.some(f=>f.filename===path)))hold("FENCED_ACTIVE_POLICY_SUCCESSOR_SCOPE");
+  }
  }
  for(const [path,bytes] of [[CONDITIONAL_REVIEW_PATH,review],[CONDITIONAL_MIGRATION_PATH,sql]])for(const ref of new Set([head,historicalHead]))
   if(!Buffer.isBuffer(bytes)||(await c.get(ROOT+"/contents/"+path+"?ref="+ref))?.sha!==blob(bytes))hold("EXACT_REVIEWED_FILE_BLOB");
@@ -337,7 +356,7 @@ export async function verifyActiveConditionalPostPolicy(head,directory,runId,por
  for(const snapshot of [before,after])if(snapshot.repo.get(CONDITIONAL_APPROVAL_VARIABLE)!=="1"||snapshot.repo.get(CONDITIONAL_COMMITMENT_VARIABLE)!==receipt.policyCommitmentSha256)hold("ACTIVE_POLICY_PUBLIC_BINDING");
  if(at<utc(receipt.policyEffectiveUtc)||at>=utc(receipt.policyExpiresUtc))hold("ACTIVE_POLICY_ORIGINAL_INTERVAL");
  return {schema:"v39.phase5b.active-conditional-policy-readback.v1",status:"ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO",
-  reviewedMainSha:head,...(fencedReleaseHead===undefined?{}:{historicalMainSha:historicalHead,reviewedReleaseHeadSha:fencedReleaseHead}),runId,protectedJobId:verified.protectedJobId,artifactId:verified.artifactId,
+  reviewedMainSha:head,...(fencedReleaseHead===undefined?{}:{historicalMainSha:historicalHead,historicalRuntimeMainSha:historicalRuntimeMain,reviewedReleaseHeadSha:fencedReleaseHead}),runId,protectedJobId:verified.protectedJobId,artifactId:verified.artifactId,
   policyCommitmentSha256:receipt.policyCommitmentSha256,policyEffectiveUtc:receipt.policyEffectiveUtc,policyExpiresUtc:receipt.policyExpiresUtc,
   actualReadinessObservedAtUtc:receipt.observedAtUtc,observedAtUtc:new Date(at).toISOString(),readinessReverified:false,
   workflowDispatches:0,variableWrites:0,localFileWrites:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
@@ -423,8 +442,8 @@ export async function runFreshConditionalPostCommissionOwner({head,predecessorDi
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{const fencedActiveReadOnly=process.argv[2]==="--verify-fenced-active-read-only",activeReadOnly=fencedActiveReadOnly||process.argv[2]==="--verify-active-read-only",readOnly=process.argv[2]==="--reconcile-read-only",fresh=process.argv[2]==="--fresh-after-paused-audit";let out;
-  if(activeReadOnly){if(process.argv.length!==(fencedActiveReadOnly?7:6)||!ID(Number(process.argv[5]))||String(Number(process.argv[5]))!==process.argv[5])hold("ACTIVE_POLICY_ARGUMENTS");
-   out=await verifyActiveConditionalPostPolicy(process.argv[3],process.argv[4],Number(process.argv[5]),{gh:conditionalOwnerGh()},{},fencedActiveReadOnly?process.argv[6]:undefined);
+  if(activeReadOnly){if(process.argv.length!==(fencedActiveReadOnly?(process.argv[7]===undefined?7:8):6)||!ID(Number(process.argv[5]))||String(Number(process.argv[5]))!==process.argv[5])hold("ACTIVE_POLICY_ARGUMENTS");
+   out=await verifyActiveConditionalPostPolicy(process.argv[3],process.argv[4],Number(process.argv[5]),{gh:conditionalOwnerGh()},{},fencedActiveReadOnly?process.argv[6]:undefined,fencedActiveReadOnly?process.argv[7]:undefined);
   }else if(readOnly){if(process.argv.length!==6||!ID(Number(process.argv[5]))||String(Number(process.argv[5]))!==process.argv[5])hold("RECONCILIATION_ARGUMENTS");
    out=await reconcileConditionalPostCommissionEvidence(process.argv[3],process.argv[4],Number(process.argv[5]),{gh:conditionalOwnerGh()});
   }else if(fresh){if(process.argv.length!==6||resolve(process.argv[5])!==process.argv[5])hold("FRESH_ARGUMENTS");

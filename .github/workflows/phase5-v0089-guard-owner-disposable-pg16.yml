@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'scripts/v39_phase5b_source_only_successor_owner.sh'
       - '.github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml'
       - 'migrations/staged/V0088__phase5_cd_real_v0087_queue_stage14_scoped_admission_v39.sql'
       - 'migrations/staged/V0089__phase5_cd_v0088_no_login_function_owner_commission_v39.sql'
