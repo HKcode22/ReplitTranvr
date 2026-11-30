@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-30T03:19:51.617995Z",
-  "exactCandidate": "3247e1d2 exact first-attempt hosted CI 34/34, bounded owner/bootstrap 666/666, Linux handoff 21/21, tested tree c4b6e986. I168/T165 known terminal original POST peer-preservation follow-up requires exact successor CI. No new production deployment or scientific closure.",
+  "asOfUtc": "2026-11-30T04:57:54Z",
+  "exactCandidate": "PR #987 exact head f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86 merged to main c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027 at 04:11:15Z; 34/34 first-attempt PR workflows succeeded. The latest Replit Shell output inspected in this session showed the fenced Day8 owner runner on the reviewed head, waiting for its original signed window. All six P0 remain open; no scientific closure or ordinary Phase6 resumption. See ../phase5b/checkpoints/2026-11-29_POSTMERGE_FENCED_DAY8_OWNER_READBACK.md.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
