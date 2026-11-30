@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview}
+import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex"),sha=c=>c.repeat(64),code="f".repeat(40);
 const fp=k=>h(k.export({format:"der",type:"spki"}));
@@ -421,4 +421,30 @@ test("T134 a nonempty selector cannot sign a conditional day under the native pr
  const f=fixture();
  assert.throws(()=>admitP6NonpaidSourceDayGithub({...f.env,P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256:sha("a")}),/ACTIVE_CONDITIONAL_SELECTOR_POLICY_DRIFT/);
  assert.throws(()=>admitP6NonpaidSourceDayGithub({...f.env,P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256:"typo"}),/ACTIVE_CONDITIONAL_SELECTOR_POLICY_DRIFT/);
+});
+
+
+test("S009 hosted Day8 preparation is exact, paused and original-clock scoped",()=>{
+ const f=fixture(),env={...f.env,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:code,P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:code,
+  P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:code+":"+code,
+  P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86",
+  P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
+  V39_P5_MANIFEST_SHA256:"a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e",
+  V39_P5_CALENDAR_HASH:"55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b"};
+ assert.equal(admitP6HostedDay8Preparation(env),8);
+ for(const [k,v] of Object.entries({GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"2",GITHUB_REF:"refs/heads/draft",
+  P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:"a".repeat(40),P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"",P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:"",
+  P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"wrong",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true",
+  P6_PRIVATE_POST_PARENT_ENABLED:"true",V39_P5_MANIFEST_SHA256:sha("9"),V39_P5_CALENDAR_HASH:sha("9"),
+  P6_NONPAID_SOURCE_REQUESTED_DAY:"9",P6_NONPAID_SOURCE_CONFIRM:"ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH",P6_PHASE5B_CONDITIONAL_INSTALL_ACTION:"PREVIEW"}))
+  assert.throws(()=>admitP6HostedDay8Preparation({...env,[k]:v}),/HOSTED_DAY8_PREPARATION_SCOPE/);
+ const plan={runDayIndex:8,sha256:"5827f74d34db031728ad29b2ea1a98dd548affc82aeb234a4b2993ace5a16dfb",firstRequestUtc:"2026-12-02T03:45:00.000Z",serviceStartUtc:"2026-12-03T04:00:00.000Z"};
+ const opens="2026-12-01T16:00:00.000Z",closes="2026-12-02T03:25:00.000Z";
+ assert.equal(hostedDay8PreparationWindow([plan],opens,opens),true);assert.equal(hostedDay8PreparationWindow([plan],closes,closes),true);
+ assert.equal(hostedDay8PreparationWindow([plan],"2026-12-01T15:59:59.999Z",opens),false);
+ assert.equal(hostedDay8PreparationWindow([plan],closes,"2026-12-02T03:25:00.001Z"),false);
+ assert.throws(()=>hostedDay8PreparationWindow([{...plan,sha256:sha("9")}],opens,opens),/HOSTED_DAY8_PLAN/);
+ const workflow=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
+ assert(workflow.includes("vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == github.sha"));
+ assert(workflow.includes("vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == format('{0}:{0}', github.sha)"));
 });

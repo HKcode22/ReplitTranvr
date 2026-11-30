@@ -63,7 +63,32 @@ function url(raw,login){
   return {raw,endpoint:u.hostname.replace(/-pooler(?=\.)/,"")};
  }catch{hold("RESTRICTED_TLS_DATABASE_URL_REQUIRED");}
 }
-const modeOf=env=>env.GITHUB_EVENT_NAME==="schedule"?"schedule":
+// Explicit one-day scheduled preparation only. Never substitutes for
+// independent prewindow fence, owner claim, budget or a paid admission.
+const DAY8_HOSTED_MANIFEST="a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e";
+const DAY8_HOSTED_CALENDAR="55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b";
+const DAY8_HOSTED_PLAN="5827f74d34db031728ad29b2ea1a98dd548affc82aeb234a4b2993ace5a16dfb";
+const DAY8_HOSTED_PREDECESSOR="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86";
+const DAY8_HOSTED_OPENS=Date.parse("2026-12-01T16:00:00.000Z"),DAY8_HOSTED_CLOSES=Date.parse("2026-12-02T03:25:00.000Z");
+export function admitP6HostedDay8Preparation(env){
+ const head=env.GITHUB_SHA;
+ if(env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||env.GITHUB_REF!=="refs/heads/main"||
+  env.GITHUB_EVENT_NAME!=="schedule"||env.GITHUB_RUN_ATTEMPT!=="1"||!CODE.test(head??"")||
+  env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA!==head||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==head||
+  env.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM!==head+":"+head||env.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM!==DAY8_HOSTED_PREDECESSOR||
+  env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="false"||env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
+  env.V39_P5_MANIFEST_SHA256!==DAY8_HOSTED_MANIFEST||env.V39_P5_CALENDAR_HASH!==DAY8_HOSTED_CALENDAR||
+  env.P6_NONPAID_SOURCE_REQUESTED_DAY||env.P6_NONPAID_SOURCE_CONFIRM||env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION)
+  hold("HOSTED_DAY8_PREPARATION_SCOPE");
+ return 8;
+}
+export function hostedDay8PreparationWindow(plans,calendarClock,indexClock){
+ const p=plans.find(x=>x.runDayIndex===8);
+ if(!p||p.sha256!==DAY8_HOSTED_PLAN||p.firstRequestUtc!=="2026-12-02T03:45:00.000Z"||p.serviceStartUtc!=="2026-12-03T04:00:00.000Z")hold("HOSTED_DAY8_PLAN");
+ const clocks=[utc(calendarClock),utc(indexClock)];
+ return clocks.every(x=>x>=DAY8_HOSTED_OPENS&&x<=DAY8_HOSTED_CLOSES);
+}
+const modeOf=env=>env.GITHUB_EVENT_NAME==="schedule"?(env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA?"hosted_day8":"schedule"):
  env.P6_NONPAID_SOURCE_CONFIRM===CONDITIONAL_CUSTODY_CONFIRM?"conditional_custody":
  env.P6_NONPAID_SOURCE_CONFIRM===CURRENT_CONFIRM?"current_dispatch":env.P6_NONPAID_SOURCE_CONFIRM===DAY1_CONFIRM?"day1_recovery":"manual";
 /** Optional owner-dispatched review metadata, not policy or credentials.
@@ -101,10 +126,11 @@ export function admitP6NonpaidSourceDayGithub(env){
     env.NODE_TLS_REJECT_UNAUTHORIZED==="0")
   hold("NOT_APPROVED_REAL_MAIN_NONPAID_RUNTIME");
  const mode=modeOf(env);
+ const hostedDay=mode==="hosted_day8"?admitP6HostedDay8Preparation(env):null;
  admitP6ConditionalInstallAction(env,mode);
  if((env.P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256||env.P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64)&&
     (mode!=="conditional_custody"||!SHA.test(env.P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256??"")))hold("CONDITIONAL_COMMITMENT_REVIEW_SCOPE");
- if(mode==="conditional_custody"?env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_ACTOR!=="HKcode22"||!/^(?:[5-9]|[12][0-9]|3[01])$/.test(env.P6_NONPAID_SOURCE_REQUESTED_DAY??""):
+ if(mode==="hosted_day8"?hostedDay!==8:mode==="conditional_custody"?env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_ACTOR!=="HKcode22"||!/^(?:[5-9]|[12][0-9]|3[01])$/.test(env.P6_NONPAID_SOURCE_REQUESTED_DAY??""):
     mode==="day1_recovery"?env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.P6_NONPAID_SOURCE_REQUESTED_DAY!=="1":mode!=="manual"?env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="true"||Boolean(env.P6_NONPAID_SOURCE_REQUESTED_DAY)||
     (mode==="schedule"?Boolean(env.P6_NONPAID_SOURCE_CONFIRM):env.P6_NONPAID_SOURCE_CONFIRM!==CURRENT_CONFIRM):
     env.P6_NONPAID_SOURCE_CONFIRM!==CONFIRM||!/^([1-9]|[12][0-9]|3[01])$/.test(env.P6_NONPAID_SOURCE_REQUESTED_DAY??""))
@@ -146,6 +172,7 @@ export function admitP6NonpaidSourceDayGithub(env){
  // A malformed or mismatched nonempty selector must not sign a new
  // conditional SOURCE instruction, even when all staged bytes exist.
  const activeProtocol=env.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256??"";
+ if(mode==="hosted_day8"&&!activeProtocol)hold("HOSTED_DAY8_CONDITIONAL_POLICY_REQUIRED");
  if(activeProtocol&&(!SHA.test(activeProtocol)||
   q.conditionalServicePolicy?.reviewedConditionalServiceScope!==true||
   q.conditionalServicePolicy?.protocolSha256!==activeProtocol||
@@ -176,7 +203,7 @@ export function admitP6NonpaidSourceDayGithub(env){
  const lateRole=mode==="day1_recovery"?env.V39_P5_EARLY_DRAW_EFFECTIVE_ROLE:undefined;
  const late=mode==="day1_recovery"?url(env.V39_P5_EARLY_DRAW_DATABASE_URL,lateRole):undefined;
  if(late&& (lateRole!=="phase5_early_draw_prod20261115"||late.endpoint!==prepare.endpoint||p.manifestSha256!=="a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e"||budget.budgetReleaseMode!=="COST_UPPER_BOUND"))hold("EXACT_EXISTING_DAY1_RECOVERY_ROLE_AND_MANIFEST");
- const receipt={mode,mainSha:env.GITHUB_SHA,requestedDay:["manual","day1_recovery","conditional_custody"].includes(mode)?Number(env.P6_NONPAID_SOURCE_REQUESTED_DAY):null,
+ const receipt={mode,mainSha:env.GITHUB_SHA,requestedDay:mode==="hosted_day8"?hostedDay:["manual","day1_recovery","conditional_custody"].includes(mode)?Number(env.P6_NONPAID_SOURCE_REQUESTED_DAY):null,
   providerCalls:0,phase6PaidGo:false};
  Object.defineProperties(receipt,Object.fromEntries(Object.entries({p,q,reviewed,policyBytes,signingPolicyBytes,trust,
   prepareUrl:prepare.raw,readerUrl:reader.raw,publisherUrl:publisher?.raw,dailyKey,queryKey,registryKey,lateUrl:late?.raw,lateRole,
@@ -486,6 +513,10 @@ export async function runP6NonpaidSourceDayGithub(env){
 
 
   }
+  // Both actual restricted database clocks must be in the original window.
+  if(ctx.mode==="hosted_day8"&&!hostedDay8PreparationWindow(plans,c.clock,i.now))return Object.freeze({
+   schema:"v39.phase6.github-nonpaid-source-day-runtime.v1",mainSha:ctx.mainSha,runDayIndex:8,
+   status:"HOSTED_DAY8_OUTSIDE_ORIGINAL_PREPARATION_WINDOW_NO_WRITE",providerCalls:0,githubDispatches:0,phase6PaidGo:false});
   let selection,lateScope;
   if(ctx.mode==="day1_recovery"){
    const d=c.calendar.find(x=>x.run_day_index===1),idx=i.rows.find(x=>x.run_day_index===1);

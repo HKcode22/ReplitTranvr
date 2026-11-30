@@ -104,7 +104,10 @@ jobs:
     environment: phase6-protected-runtime
     if: >-
       ${{ github.ref == 'refs/heads/main' &&
-        ((github.event_name == 'schedule' && vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'true') ||
+        ((github.event_name == 'schedule' && (vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'true' ||
+          (vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' && vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' &&
+           vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false' && vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == github.sha &&
+           vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == format('{0}:{0}', github.sha)))) ||
          (github.event_name == 'workflow_dispatch' && (inputs.confirm == 'ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH' ||
           (inputs.confirm == 'RECOVER_EXACT_DAY1_T6_T90_NO_PROVIDER' && inputs.run_day_index == '1') ||
           (inputs.confirm == 'VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER' && github.actor == 'HKcode22') ||
@@ -121,6 +124,11 @@ jobs:
       P6_NONPAID_SOURCE_REQUESTED_DAY: ${{ inputs.run_day_index }}
       P6_NONPAID_SOURCE_CONFIRM: ${{ inputs.confirm }}
       P6_NONPAID_SOURCE_SCHEDULE_ENABLED: ${{ vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED }}
+      P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA || '' }}
+      P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM || '' }}
+      P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM || '' }}
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED || '' }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED || '' }}
       P6_NONPAID_SOURCE_APPROVED_MAIN_SHA: ${{ secrets.P6_NONPAID_SOURCE_APPROVED_MAIN_SHA }}
       P6_NONPAID_SOURCE_RUNTIME_APPROVED: ${{ secrets.P6_NONPAID_SOURCE_RUNTIME_APPROVED }}
       V39_P5_PREPARE_OWNER_APPROVED: ${{ secrets.V39_P5_PREPARE_OWNER_APPROVED }}
