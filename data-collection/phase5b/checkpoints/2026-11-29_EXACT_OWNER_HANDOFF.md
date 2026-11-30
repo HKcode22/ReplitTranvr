@@ -292,7 +292,7 @@ is manufactured ahead of those windows.
 
 The accessible Replit Shell was checked read-only at 22:48:15.678Z: workspace `/home/runner/workspace`, clean `main` at `f8054d43a76db5ca0c9217a2851017196ba165b0`; expected Day8 private custody root and original lock absent; zero matching original/staged runner processes. The scan reported read-only, zero signals/provider calls/database writes. This is not a reconciliation of the earlier ambiguous handoff transition. No retry, signal, lock/journal change, branch switch or database/provider access occurred.
 
-PR987 is open/draft at exact head `138d48dc24e22bb3c56cf4ae61f9766acd0bea91`, based on production main `b7ca27f81d85525a0f473b258ca32ed0adec83a34` ; 34/34 first-attempt workflow runs are successful. The stdin import guard and stage-specific sanitized holds remain candidate code, not Replit adoption or a production transition.
+PR987 is open/draft at exact head `138d48dc24e22bb3c56cf4ae61f9766acd0bea91`, based on production main `b7ca27f81d85525a0f473b25859748b5b68ab854` ; 34/34 first-attempt workflow runs are successful. The stdin import guard and stage-specific sanitized holds remain candidate code, not Replit adoption or a production transition.
 
 ### F015 live retention state
 
@@ -336,7 +336,7 @@ calendar, 32-unit ceiling and broad Phase6 pause.
 ## Nov29 23:19Z — candidate validation and schedule-boundary evidence
 
 PR987 exact head 8fcf081a00f150e419a965ce064467eadbeb24ae, based on production
-main b7ca27f81d85525a0f473b258ca32ed0adec83a34, completed all34/34 hosted
+main b7ca27f81d85525a0f473b25859748b5b68ab854, completed all34/34 hosted
 workflow runs successfully. Paid/protected owner-only jobs remained skipped by
 design. The PR remains draft; this is code and checkpoint validation, not a
 merge or deployment. The earlier register-integrity red run and correction are
@@ -433,7 +433,7 @@ qualified source contract was found; do not implement a mapping that invents
 physical truth. Issue #200 remains open.
 
 These updates add no F/I/C/T identifier and close no P0 or P1 acceptance.
-Production main `b7ca27f81d85525a0f473b258ca32ed0adec83a34`, relay main
+Production main `b7ca27f81d85525a0f473b25859748b5b68ab854`, relay main
 `4a061e1521c786d579dec1ccfa32ed0adec83a34`, the Dec1–3 calendar, 32-unit
 ceiling and broad Phase6 pause remain unchanged.
 
@@ -504,7 +504,7 @@ clean retention readbacks.
 F029 remains blocked on the authenticated same-leg physical source and
 rights/provenance contract described above. No source mapping or physical
 adapter was invented. PR987 is still based on main
-`b7ca27f81d85525a0f473b258ca32ed0adec83a34`; relay main remains
+`b7ca27f81d85525a0f473b25859748b5b68ab854`; relay main remains
 `4a061e1521c786d579dec1ccfa32ed0adec83a34`. Original Dec1–3 windows,
 32-unit ceiling, budget/STOP/identity/rights/retention/split rules and broad
 Phase6 pause remain unchanged. All six P0 and16 P1 acceptances remain open;
@@ -514,7 +514,7 @@ no paid request or production change was made in this continuation.
 
 PR987 is open and draft at exact head
 `98b050e913c0a532c175a3c00c1679e4ce4aad98`, based on production main
-`b7ca27f81d85525a0f473b258ca32ed0adec83a34`. All34 expected pull-request
+`b7ca27f81d85525a0f473b25859748b5b68ab854`. All34 expected pull-request
 workflow runs completed successfully on their first attempt at that exact
 head; no failures or unfinished workflows remained. The final long-running
 jobs included [V3.9 Offline Safety run46326649821](https://github.com/HKcode22/ReplitTranvr/actions/runs/46326649821)
@@ -543,3 +543,24 @@ register/T116 crosswalk were rechecked after the register update. PR987
 remains draft/unmerged. All six P0 and16 P1 acceptances remain open; original
 Dec1–3 study windows, budget/STOP/rights/retention/split rules,32-unit cap
 and broad Phase6 pause remain in force.
+
+## Nov30 00:47Z — F029 typed promotion barrier and F041/F015 candidate review
+
+Code commit `9116e4a920fb647814c822a18f3e3b57b3cc467c` adds a discriminated
+provider-timestamp mapping type: an `actual_*` target must be marked verified
+and carry source-contract, rights, actual-only, same-operated-leg and
+availability-clock qualification. Current AeroDataBox runway values remain
+`reported_*`, and the snapshot actual fields remain null. Local TypeScript,
+the focused timestamp suite (8/8), targeted ESLint and `git diff --check`
+passed. This is a candidate type-level promotion barrier, not a protected
+physical adapter or source proof; F029 remains open pending the qualified
+source contract and real same-leg evidence. Exact hosted CI for this successor
+is pending.
+
+The exact Replit I171 result remains `HOLD_P5B_DAY8_HANDOFF_UNCERTAIN_KEEP_ORIGINAL_CUSTODY_NO_RETRY`; the corrected read-only audit had already returned the stage-specific custody-root HOLD in the owner environment. Local Day8 regression tests on the prior candidate passed44 with18 Linux-only cases skipped on macOS, including stdin import and sanitized HOLD coverage. These tests do not reconcile the original transition or prove the successor is running. No further Replit census, handoff retry, process signal, lock/journal action, provider call or database write was made.
+
+F041 review of relay PR #26 found its head `2b9f69856fc16f903a27ae4b9303cf05562b3f7b` based on `c5a8763f`, 15 commits behind current relay main `4a061e1521c786d579dec1ccfa32ed0adec83a34`, 22 ahead, and GitHub reports conflicts. The shared independent wake has eight dispatch routes, including SOURCE_POST, PRE enrollment, T24 and early draw; only the controller-heartbeat lane has the 07/37 UTC five-minute-grace and same-slot dedupe. The relay makes no direct provider/database calls, but downstream routes rely on their own live admission guards. The candidate has no retention lane, so it does not address F015. It remains draft and undeployed; no relay pin changed.
+
+F015 run `46303031155` remains an actual deadline incident: the primary cleanup observed overdue objects, cleared them and exited with the deadline failure preserved. Later clear readbacks do not identify why the original deadline was missed or establish a permanent reliability repair. No cause or scientific loss is inferred.
+
+The diagnostic incident remains under existing F007/F010/F026; all six P0 and16 P1 acceptances remain open. Production main `b7ca27f81d85525a0f473b25859748b5b68ab854`, relay main `4a061e1521c786d579dec1ccfa32ed0adec83a34`, original Dec1–3 calendar, broad Phase6 pause and32-unit cap are unchanged. No paid request, production deployment or scientific closure is claimed.

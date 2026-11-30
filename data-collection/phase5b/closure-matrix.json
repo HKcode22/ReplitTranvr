@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-29T20:34:00Z",
-  "exactCandidate": "PR #987 I171/T168 original Day8 exact-process handoff candidate. Predecessor344af45b passed all34 first-attempt workflows with matching tested merge tree. New handoff bytes require their own tests and hosted CI; no live owner adoption or scientific closure is inferred.",
+  "asOfUtc": "2026-11-30T00:45:00Z",
+  "exactCandidate": "PR #987 F029 source-qualified timestamp promotion barrier; code commit 9116e4a920fb647814c822a18f3e3b57b3cc467c. Local TypeScript, focused tests and ESLint pass; exact hosted CI pending. No physical adapter, source evidence or scientific closure is inferred.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -493,9 +493,10 @@
         "I145",
         "I146",
         "I152",
-        "I165"
+        "I165",
+        "I174"
       ],
-      "next": "Require authentic original scheduled-gate-out semantics, independent actual-only later gate-out and same physical operating-leg proof, plus a protected producer that verifies this evidence through the existing signed settlement contract. Current native issuer is censored-only; conditional schedule revision forbids physical labels. I165 explicitly scopes same-original field diagnostics to native PRE and preserves unknown legacy denominators; it does not measure conditional-PRE coverage or certify physical truth.",
+      "next": "Require authentic original scheduled-gate-out semantics, independent actual-only later gate-out and same physical operating-leg proof, plus a protected producer that verifies this evidence through the existing signed settlement contract. Current native issuer is censored-only; conditional schedule revision forbids physical labels. I165 explicitly scopes same-original field diagnostics to native PRE and preserves unknown legacy denominators; it does not measure conditional-PRE coverage or certify physical truth. I174/T170 adds a compile-time promotion barrier requiring source-contract, rights, actual-only semantics, same-leg join and availability-clock qualification for any actual_* mapping; current provider fields remain reported-only. This is not a physical adapter or source proof.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -1333,17 +1334,17 @@
   },
   "registerCounts": {
     "failures": 59,
-    "implementations": 169,
-    "regressionScenarios": 166,
+    "implementations": 174,
+    "regressionScenarios": 170,
     "incompleteComponents": 10
   },
   "currentIteration": {
     "newFailureFamilies": 0,
     "newImplementations": [
-      "I169"
+      "I174"
     ],
     "newRegressionScenarios": [
-      "T166"
+      "T170"
     ],
     "newComponents": 0,
     "newFailureClosures": 0,
