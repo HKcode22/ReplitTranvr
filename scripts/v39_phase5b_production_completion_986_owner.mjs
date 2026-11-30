@@ -7,7 +7,7 @@
 import {createHash,randomBytes} from "node:crypto";
 import {spawn,spawnSync} from "node:child_process";
 import {createRequire} from "node:module";
-import {existsSync,realpathSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,openSync,closeSync,fsyncSync,renameSync,rmSync,symlinkSync} from "node:fs";
+import {existsSync,realpathSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,writeFileSync,openSync,closeSync,fsyncSync,renameSync,rmSync,symlinkSync} from "node:fs";
 import {tmpdir,homedir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -34,10 +34,16 @@ export const COMPLETION_VALIDATION_MODE="VALIDATE_DEPLOYED_DAY5_WHILE_PHASE6_PAU
 export const COMPLETION_DAY8_MODE="VALIDATE_DEPLOYED_DAY8_WHILE_PHASE6_PAUSED";
 export const COMPLETION_FENCED_DAY8_MODE="VALIDATE_FENCED_DEPLOYED_DAY8_WHILE_PHASE6_PAUSED";
 export const COMPLETION_FENCED_CLAIM="P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM";
+export const COMPLETION_SUCCESSOR_DAY8_MODE="VALIDATE_FENCED_DAY8_SUCCESSOR_WHILE_PHASE6_PAUSED";
+export const COMPLETION_SUCCESSOR_CLAIM="P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM";
+export const COMPLETION_SUCCESSOR_PR=989;
+export const COMPLETION_FENCED_WORKER_MAIN="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027";
+export const COMPLETION_FENCED_RELEASE_HEAD="f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86";
+export const COMPLETION_FENCED_PREDECESSOR_CLAIM_VALUE=COMPLETION_FENCED_WORKER_MAIN+":"+COMPLETION_FENCED_RELEASE_HEAD;
 export function completionPrewindowFenceTime(at){
  return Number.isSafeInteger(at)&&(at>=Date.parse("2026-11-29T20:05:00Z")&&at<Date.parse("2026-11-30T08:10:00Z")||at>=Date.parse("2026-11-30T22:25:00Z")&&at<Date.parse("2026-12-01T15:50:00Z"));
 }
-export const COMPLETION_MODES=["REPAIR_AUDIT","REPAIR_AUDIT_WAIT_FIRST_T24","REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS",COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE,COMPLETION_FENCED_DAY8_MODE];
+export const COMPLETION_MODES=["REPAIR_AUDIT","REPAIR_AUDIT_WAIT_FIRST_T24","REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS",COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE,COMPLETION_FENCED_DAY8_MODE,COMPLETION_SUCCESSOR_DAY8_MODE];
 /** Preserve fixed diagnostic tokens from the immutable pause shell without
  * forwarding raw API payloads or arbitrary child stderr to the operator. */
 export function completionSafeChildDiagnostics(stderr){
@@ -143,6 +149,37 @@ export async function claimFencedDay8Once(scope,{get,save,createVariable,now=Dat
  const v=await get(root+"/actions/variables/"+COMPLETION_FENCED_CLAIM);
  need(v?.name===COMPLETION_FENCED_CLAIM&&v.value===value&&(await get(root+"/git/ref/heads/main"))?.object?.sha===current&&completionPrewindowFenceTime(now()),"FENCED_CLAIM_READBACK_HOLD_NO_REPLAY");
  return {status:"FENCED_DAY8_ONE_USE_CLAIM_ACKNOWLEDGED",current,head,automaticRetry:false,repositoryVariableCreates:1,providerCalls:0,databaseWrites:0};
+}
+/** A new one-use claim is allowed only after the original fenced claim is
+ * independently read back unchanged. This never adopts, edits or removes it. */
+export function completionFencedSuccessorClaimState(snapshot,expectedSuccessorValue){
+ need(Number.isSafeInteger(snapshot?.total_count)&&snapshot.total_count>=0&&snapshot.total_count<=100&&
+  Array.isArray(snapshot.variables)&&snapshot.variables.length===snapshot.total_count&&
+  snapshot.variables.every(v=>typeof v?.name==="string"&&typeof v?.value==="string")&&
+  new Set(snapshot.variables.map(v=>v.name)).size===snapshot.variables.length,"SUCCESSOR_CLAIM_LIST_INCOMPLETE");
+ const old=snapshot.variables.filter(v=>v.name===COMPLETION_FENCED_CLAIM),next=snapshot.variables.filter(v=>v.name===COMPLETION_SUCCESSOR_CLAIM);
+ need(old.length===1&&old[0].value===COMPLETION_FENCED_PREDECESSOR_CLAIM_VALUE&&
+  (expectedSuccessorValue===undefined?next.length===0:next.length===1&&next[0].value===expectedSuccessorValue),"SUCCESSOR_CLAIM_PREDECESSOR_OR_ABSENCE");
+ return true;
+}
+export async function claimFencedDay8SuccessorOnce(scope,{get,save,createVariable,now=Date.now}){
+ const {current,head,observedAtUtc,databaseObservedAtUtc}=scope??{};
+ need(SHA(current)&&SHA(head)&&current===head&&typeof get==="function"&&typeof save==="function"&&typeof createVariable==="function","SUCCESSOR_CLAIM_SCOPE");
+ const fresh=()=>{const at=now();return completionPrewindowFenceTime(at)&&timestamp(databaseObservedAtUtc)<=timestamp(observedAtUtc)&&timestamp(observedAtUtc)<=at&&at-timestamp(databaseObservedAtUtc)<=60000;};
+ const verify=async(expectedSuccessorValue)=>{
+  const snapshot=await get(root+"/actions/variables?per_page=100");completionFencedSuccessorClaimState(snapshot,expectedSuccessorValue);
+  return (await get(root+"/git/ref/heads/main"))?.object?.sha===current;
+ };
+ need(fresh()&&await verify(),"SUCCESSOR_CLAIM_STALE_OR_MAIN");
+ await save("DAY8_SUCCESSOR_FENCED_LAUNCH_INTENT",{...scope,claimName:COMPLETION_SUCCESSOR_CLAIM,
+  predecessorClaimName:COMPLETION_FENCED_CLAIM,predecessorClaimValue:COMPLETION_FENCED_PREDECESSOR_CLAIM_VALUE,automaticRetry:false});
+ need(fresh(),"SUCCESSOR_CLAIM_INTENT_STALE");
+ const value=current+":"+head;let ok=false;try{ok=await createVariable(COMPLETION_SUCCESSOR_CLAIM,value);}catch{}
+ need(ok===true,"SUCCESSOR_CLAIM_EXISTS_OR_ACK_UNKNOWN_NO_REPLAY");
+ const v=await get(root+"/actions/variables/"+COMPLETION_SUCCESSOR_CLAIM);
+ need(v?.name===COMPLETION_SUCCESSOR_CLAIM&&v.value===value&&await verify(value)&&fresh(),"SUCCESSOR_CLAIM_READBACK_HOLD_NO_REPLAY");
+ return {status:"DAY8_SUCCESSOR_ONE_USE_CLAIM_ACKNOWLEDGED",current,head,predecessorClaimPreserved:true,automaticRetry:false,
+  repositoryVariableCreates:1,providerCalls:0,databaseWrites:0};
 }
 /** Main and PR identities select recovery; a prior mutation is never replayed. */
 export function selectCompletionCutover(head,targetMain,targetPr,relayPr){
@@ -261,8 +298,10 @@ export function assessDay8T24LaterAdmission(w){
  * a production token, owner database, workflow or provider call. */
 export async function runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api,invoke,save,claimFencedOwner,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),progress=()=>{}}){
  need(SHA(head)&&COMPLETION_MODES.includes(mode)&&resolve(receiptDirectory)===receiptDirectory,"ARGUMENTS");
- const fenced=mode===COMPLETION_FENCED_DAY8_MODE,day8=fenced||mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
- const releaseHead=deployedValidation&&!fenced?COMPLETION_DEPLOYED_HEAD:head,releaseNumber=fenced?987:986;
+ const fenced=mode===COMPLETION_FENCED_DAY8_MODE,successor=mode===COMPLETION_SUCCESSOR_DAY8_MODE,fencedDay8=fenced||successor,
+  day8=fencedDay8||mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
+ const releaseHead=successor?COMPLETION_FENCED_RELEASE_HEAD:deployedValidation&&!fenced?COMPLETION_DEPLOYED_HEAD:head,
+  releaseNumber=fencedDay8?987:986;
  const pauseMode="VERIFY_EXACT_MERGED_PAUSED_TARGET_"+releaseNumber+"_READONLY",pauseStatus="EXACT_MERGED_TARGET_"+releaseNumber+"_PAUSED_PINS_VERIFIED_READONLY";
  const expectedCurrentRelay=day8?COMPLETION_DAY8_RELAY:COMPLETION_DEPLOYED_RELAY;
  const fullDay5=deployedValidation||mode==="REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS";
@@ -285,27 +324,47 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  };
  need((await api("user"))?.login==="HKcode22","OWNER_LOGIN");
  const initialMain=(await api(root+"/git/ref/heads/main"))?.object?.sha;
- const targetPr=await api(root+"/pulls/"+releaseNumber),relayPr=await api("repos/HKcode22/TravnrClockRelay/pulls/"+(fenced?33:32));
+ const targetPr=await api(root+"/pulls/"+releaseNumber),relayPr=await api("repos/HKcode22/TravnrClockRelay/pulls/"+(fencedDay8?33:32));
  if(fenced){
   need(typeof claimFencedOwner==="function"&&completionPrewindowFenceTime(began)&&SHA(initialMain)&&initialMain!==COMPLETION_DEPLOYED_MAIN&&
    targetPr?.number===987&&targetPr.state==="closed"&&targetPr.merged===true&&targetPr.head?.sha===head&&targetPr.head?.repo?.full_name===COMPLETION_REPO&&
    targetPr.base?.ref==="main"&&targetPr.base?.repo?.full_name===COMPLETION_REPO&&targetPr.merge_commit_sha===initialMain&&
    typeof targetPr.merged_at==="string"&&completionPrewindowFenceTime(Date.parse(targetPr.merged_at))&&Date.parse(targetPr.merged_at)<=began&&
    relayPr?.number===33&&relayPr.merged===true&&relayPr.merge_commit_sha===COMPLETION_DAY8_RELAY,"FENCED_RELEASE_OR_CLOCK");
+ }else if(successor){
+  const successorPr=await api(root+"/pulls/"+COMPLETION_SUCCESSOR_PR);
+  // The reviewed release may be merged before the original prewindow opens;
+  // only the one-use claim and fresh remote fence are time-windowed. Current
+  // main and the exact merged PR still bind this release at launch time.
+  need(typeof claimFencedOwner==="function"&&completionPrewindowFenceTime(began)&&SHA(initialMain)&&initialMain===head&&
+   successorPr?.number===COMPLETION_SUCCESSOR_PR&&successorPr.state==="closed"&&successorPr.merged===true&&
+   successorPr.head?.repo?.full_name===COMPLETION_REPO&&successorPr.base?.ref==="main"&&successorPr.base?.repo?.full_name===COMPLETION_REPO&&
+   successorPr.merge_commit_sha===initialMain&&typeof successorPr.merged_at==="string"&&Number.isFinite(Date.parse(successorPr.merged_at))&&Date.parse(successorPr.merged_at)<=began&&
+   targetPr?.number===987&&targetPr.state==="closed"&&targetPr.merged===true&&targetPr.head?.sha===COMPLETION_FENCED_RELEASE_HEAD&&
+   targetPr.head?.repo?.full_name===COMPLETION_REPO&&targetPr.base?.ref==="main"&&targetPr.base?.repo?.full_name===COMPLETION_REPO&&
+   targetPr.merge_commit_sha===COMPLETION_FENCED_WORKER_MAIN&&relayPr?.number===33&&relayPr.merged===true&&relayPr.state==="closed"&&
+   relayPr.merge_commit_sha===COMPLETION_DAY8_RELAY,"SUCCESSOR_RELEASE_OR_CLOCK");
  }else need(!deployedValidation||initialMain===COMPLETION_DEPLOYED_MAIN&&targetPr?.merged===true&&relayPr?.merged===true&&relayPr.merge_commit_sha===COMPLETION_DEPLOYED_RELAY,"DEPLOYED_RELEASE_DRIFT");
- const order=fenced?{relayMode:null,targetMode:"RECOVER_EXACT_MERGED_PAUSED_TARGET_987"}:selectCompletionCutover(releaseHead,initialMain,targetPr,relayPr);
+ const order=fenced?{relayMode:null,targetMode:"RECOVER_EXACT_MERGED_PAUSED_TARGET_987"}:
+  successor?{relayMode:null,targetMode:"RECOVER_EXACT_MERGED_PAUSED_DAY8_SUCCESSOR"}:
+  selectCompletionCutover(releaseHead,initialMain,targetPr,relayPr);
  if(order.relayMode){
   const r=await call("RELAY_32","GH_ONLY","relay-owner.mjs",[order.relayMode,COMPLETION_BASE,COMPLETION_RELAY_HEAD,"32","46187894878"]);
   need(r?.status==="EXACT_RELAY_RETENTION_RECOVERY_DEPLOYED_WITH_PAID_ROUTES_PAUSED"&&r.targetMainSha===COMPLETION_BASE,"RELAY_READBACK");
  }
  let exactReleaseAlreadyVerified=false;
- if(fenced||order.targetMode==="RECOVER_EXACT_MERGED_PAUSED_TARGET_986"){
+ if(fenced||successor||order.targetMode==="RECOVER_EXACT_MERGED_PAUSED_TARGET_986"){
   // Current exact pins can be inspected while our own already-admitted
   // children run. A full pin recovery retains every original quiet gate.
-  const probe=await invoke({name:"TARGET_"+releaseNumber+"_READONLY",scope:"GH_ONLY",file:"scripts/v39_phase5b_source_only_successor_owner.sh",args:[pauseMode,releaseHead]});
+  const probe=await invoke({name:"TARGET_"+releaseNumber+"_READONLY",scope:"GH_ONLY",file:"scripts/v39_phase5b_source_only_successor_owner.sh",
+   args:[successor?"VERIFY_PAUSED_DAY8_SUCCESSOR_BINDINGS_READONLY":pauseMode,successor?head:releaseHead]});
   if(probe.json)await save("TARGET_"+releaseNumber+"_READONLY",probe.json);
-  if(probe.code===0){need(probe.json?.status===pauseStatus,"READONLY_RELEASE_PROOF");
-   need(!deployedValidation||probe.json.reviewedHeadSha===releaseHead&&probe.json.targetMainSha===(fenced?initialMain:COMPLETION_DEPLOYED_MAIN)&&probe.json.relayMainSha===expectedCurrentRelay&&probe.json.phase6PaidGo===false,"DEPLOYED_PAUSE_READBACK");
+  if(probe.code===0){need(probe.json?.status===(successor?"PAUSED_DAY8_SUCCESSOR_BINDINGS_VERIFIED_READONLY":pauseStatus),"READONLY_RELEASE_PROOF");
+   need(!deployedValidation||(successor?
+    probe.json.reviewedHeadSha===head&&probe.json.targetMainSha===head&&probe.json.relayMainSha===COMPLETION_DAY8_RELAY&&
+     probe.json.exactCandidatePullRequest===COMPLETION_SUCCESSOR_PR&&probe.json.exactCandidateCi===true&&probe.json.exactMergedTree===true&&
+     probe.json.exactRuntimeAndRetentionPins===true&&probe.json.phase6PaidGo===false:
+    probe.json.reviewedHeadSha===releaseHead&&probe.json.targetMainSha===(fenced?initialMain:COMPLETION_DEPLOYED_MAIN)&&probe.json.relayMainSha===expectedCurrentRelay&&probe.json.phase6PaidGo===false),"DEPLOYED_PAUSE_READBACK");
    exactReleaseAlreadyVerified=true;}
   else need(probe.code===2,"READONLY_RELEASE_INTERRUPTED_NO_REPLAY");
  }
@@ -314,7 +373,11 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  need(!deployedValidation||exactReleaseAlreadyVerified,"DEPLOYED_READONLY_REQUIRED_NO_RELEASE_REPLAY");
  if(!exactReleaseAlreadyVerified)await call("TARGET_986","DB_AND_GH","scripts/v39_phase5b_source_only_successor_owner.sh",[order.targetMode,releaseHead]);
  const current=(await api(root+"/git/ref/heads/main"))?.object?.sha,pr=await api(root+"/pulls/"+releaseNumber);
- need(SHA(current)&&pr.merged===true&&pr.state==="closed"&&pr.head?.sha===releaseHead&&pr.merge_commit_sha===current&&(!deployedValidation||current===(fenced?initialMain:COMPLETION_DEPLOYED_MAIN)),fenced?"ACTUAL_MERGED_RELEASE":"ACTUAL_MERGED_986");
+ const verifiedOwnerPr=successor?await api(root+"/pulls/"+COMPLETION_SUCCESSOR_PR):pr;
+ need(SHA(current)&&verifiedOwnerPr.merged===true&&verifiedOwnerPr.state==="closed"&&
+  (successor?verifiedOwnerPr.merge_commit_sha===current&&verifiedOwnerPr.head?.repo?.full_name===COMPLETION_REPO:
+   pr.head?.sha===releaseHead&&pr.merge_commit_sha===current)&&
+  (!deployedValidation||current===(fenced?initialMain:successor?head:COMPLETION_DEPLOYED_MAIN)),fencedDay8?"ACTUAL_MERGED_RELEASE":"ACTUAL_MERGED_986");
  const originalFirstPrearmCloses=Date.parse(day8?"2026-12-02T03:30:00.000Z":"2026-11-29T15:30:00.000Z");
  const nonpaidCall=async(name,file,args,accept=[])=>{
   const operation=KNOWN_NONPAID_OPERATIONS[name],first=await call(name,"GH_ONLY",file,args,[...accept,...(deployedValidation&&operation?[operation.status]:[])]);
@@ -353,17 +416,19 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   need(sql?.status==="V0116_INSTALLED_EXACT_NO_GO"&&sql.schemaInstalled===true&&sql.providerCalls===0&&sql.studyDataWrites===0,"V0116_READBACK");
  }
  const commission=day8?await call("DAY8_EXISTING_ACTIVE_POLICY","GH_ONLY","scripts/v39_phase5b_conditional_post_commission_owner.mjs",
-  [fenced?"--verify-fenced-active-read-only":"--verify-active-read-only",current,join(receiptDirectory,"commission"),"46200740736",...(fenced?[head]:[])]):await nonpaidCall(deployedValidation?"CONDITIONAL_POST_FRESH_COMMISSION":"CONDITIONAL_POST_COMMISSION","scripts/v39_phase5b_conditional_post_commission_owner.mjs",
+  [fencedDay8?"--verify-fenced-active-read-only":"--verify-active-read-only",current,join(receiptDirectory,"commission"),"46200740736",
+   ...(fencedDay8?[releaseHead,...(successor?[COMPLETION_FENCED_WORKER_MAIN]:[])]:[])]):await nonpaidCall(deployedValidation?"CONDITIONAL_POST_FRESH_COMMISSION":"CONDITIONAL_POST_COMMISSION","scripts/v39_phase5b_conditional_post_commission_owner.mjs",
   deployedValidation?["--fresh-after-paused-audit",current,join(receiptDirectory,"commission"),pausedAuditReceiptFile]:[current,join(receiptDirectory,"commission")]);
  need(commission?.status===(day8?"ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO":"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO"),"CONDITIONAL_COMMISSION_READBACK");
  if(day8){
   need(commission.reviewedMainSha===current&&commission.runId===46200740736&&commission.phase6PaidGo===false&&
    commission.readinessReverified===false&&["workflowDispatches","variableWrites","providerCalls","databaseWrites"].every(key=>commission[key]===0),"DAY8_ACTIVE_POLICY_SCOPE");
-  if(fenced)need(commission.historicalMainSha===COMPLETION_DEPLOYED_MAIN&&commission.reviewedReleaseHeadSha===head,"FENCED_HISTORICAL_POLICY");
+  if(fencedDay8)need(commission.historicalMainSha===COMPLETION_DEPLOYED_MAIN&&commission.reviewedReleaseHeadSha===releaseHead&&
+   (!successor||commission.historicalRuntimeMainSha===COMPLETION_FENCED_WORKER_MAIN),"FENCED_HISTORICAL_POLICY");
   const observed=timestamp(commission.observedAtUtc),at=clock();
   need(at>=observed&&at-observed<=120000&&timestamp(commission.policyEffectiveUtc)<=at&&timestamp(commission.policyExpiresUtc)>at,"DAY8_ACTIVE_POLICY_CLOCK");
  }
- if(fenced){
+ if(fencedDay8){
   // Independent exclusion is repeated after the actual release. A single
   // atomic repository variable creation is a remote one-use launch claim,
   // not a paid entitlement. Existing/unknown acknowledgements never resume.
@@ -376,8 +441,9 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
    JSON.stringify(Object.keys(fence.counts??{}).sort())===JSON.stringify(keys)&&keys.every(k=>fence.counts[k]===0)&&
    completionPrewindowFenceTime(at)&&at>=timestamp(fence.observedAtUtc)&&at-timestamp(fence.databaseObservedAtUtc)<=60000&&timestamp(fence.databaseObservedAtUtc)<=timestamp(fence.observedAtUtc),"FENCED_REMOTE_EXCLUSION");
   const claim=await claimFencedOwner({current,head,observedAtUtc:fence.observedAtUtc,databaseObservedAtUtc:fence.databaseObservedAtUtc});
-  need(claim?.status==="FENCED_DAY8_ONE_USE_CLAIM_ACKNOWLEDGED"&&claim.current===current&&claim.head===head&&claim.automaticRetry===false,"FENCED_CLAIM_UNACKNOWLEDGED_NO_REPLAY");
-  await save("FENCED_DAY8_LAUNCH_CLAIM",claim);
+  need(claim?.status===(successor?"DAY8_SUCCESSOR_ONE_USE_CLAIM_ACKNOWLEDGED":"FENCED_DAY8_ONE_USE_CLAIM_ACKNOWLEDGED")&&
+   claim.current===current&&claim.head===head&&claim.automaticRetry===false&&(!successor||claim.predecessorClaimPreserved===true),"FENCED_CLAIM_UNACKNOWLEDGED_NO_REPLAY");
+  await save(successor?"DAY8_SUCCESSOR_LAUNCH_CLAIM":"FENCED_DAY8_LAUNCH_CLAIM",claim);
  }
  const actor=await nonpaidCall("PRE_ACTORS","scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs",[current,join(receiptDirectory,"actors")],["PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY"]);
  need(["PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES","PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY"].includes(actor?.status),"ACTOR_READBACK");
@@ -704,6 +770,35 @@ export function completionFencedReceiptDirectory(work,head){
  need(SHA(head)&&typeof work==="string"&&resolve(work)===work&&realpathSync(work)===work,"FENCED_WORKSPACE_IDENTITY");
  return join(work,".private","phase5b-day8-fenced-production-evidence",head);
 }
+/** Reconcile known old local custody locations and exact owner-helper process
+ * names before creating any successor receipt. This is read-only and ignores
+ * only this process; an unreadable Linux process table is a HOLD. */
+export function assertFencedDay8CustodyClear(work,head,{procRoot="/proc",uid=process.getuid(),pid=process.pid,home=homedir()}={}){
+ need(SHA(head)&&typeof work==="string"&&resolve(work)===work,"SUCCESSOR_CUSTODY_SCOPE");
+ const candidates=new Set();
+ for(const base of new Set([home,process.env.HOME,work,"/home/runner","/home/runner/workspace"].filter(x=>typeof x==="string"&&x.startsWith("/")))){
+  for(const sha of new Set([COMPLETION_DEPLOYED_MAIN,COMPLETION_FENCED_WORKER_MAIN,COMPLETION_FENCED_RELEASE_HEAD,head]))
+   for(const name of [".phase5b-day8-fenced-production-evidence",".phase5b-day8-fenced-launches",".phase5b-day8-production-evidence"])
+    candidates.add(join(base,name,sha));
+ }
+ candidates.add(join(work,".private","phase5b-day8-fenced-production-evidence"));
+ candidates.add(join(work,".private","phase5b-day8-fenced-production-evidence",head));
+ for(const path of candidates){try{lstatSync(path);need(false,"SUCCESSOR_PRIOR_CUSTODY_PRESENT_NO_REPLAY");}catch(error){if(error?.message?.startsWith("HOLD_P5B_COMPLETION_"))throw error;need(error?.code==="ENOENT","SUCCESSOR_CUSTODY_READ_FAILED");}}
+ let ids;try{ids=readdirSync(procRoot);}catch{need(false,"SUCCESSOR_PROCESS_CENSUS_UNAVAILABLE");}
+ need(Array.isArray(ids)&&ids.length<=10000,"SUCCESSOR_PROCESS_CENSUS_BOUND");
+ for(const id of ids){if(!/^[1-9][0-9]*$/.test(id)||Number(id)===pid)continue;let raw;
+  try{raw=readFileSync(join(procRoot,id,"cmdline"));}catch(error){if(["ENOENT","ESRCH"].includes(error?.code))continue;need(false,"SUCCESSOR_PROCESS_CENSUS_UNAVAILABLE");}
+  const argv=raw.toString("utf8").split("\0").filter(Boolean);
+  // The previous owner launcher downloads its reviewed helper as runner.mjs,
+  // so matching only the source filename misses the exact predecessor. The
+  // immutable old release SHA plus runner basename identifies that process
+  // without treating an unrelated helper invocation as this predecessor.
+  const predecessorArg=argv.includes(COMPLETION_FENCED_RELEASE_HEAD),downloadedRunner=argv.some(x=>/(?:^|\/)runner\.mjs$/.test(x));
+  const namedOwner=argv.some(x=>x.includes("v39_phase5b_production_completion_986_owner.mjs")||x.includes("phase5b-day8-owner-adoption"));
+  if(predecessorArg&&(downloadedRunner||namedOwner))need(false,"SUCCESSOR_PRIOR_PROCESS_PRESENT_NO_REPLAY");
+ }
+ return {readOnly:true,knownCustodyRootsAbsent:true,matchingProcesses:0,workflowDispatches:0,providerCalls:0,databaseWrites:0};
+}
 /** This preliminary read prevents a moved receipt root from making an old
  * one-use claim look like a fresh local attempt. Atomic create remains the
  * final exclusion check if another owner races this read. */
@@ -731,7 +826,8 @@ export function acquireCompletionDay8Lock(directory){
 }
 
 async function cli(){
- const [head,mode,...extra]=process.argv.slice(2),fenced=mode===COMPLETION_FENCED_DAY8_MODE,day8=fenced||mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
+ const [head,mode,...extra]=process.argv.slice(2),fenced=mode===COMPLETION_FENCED_DAY8_MODE,successor=mode===COMPLETION_SUCCESSOR_DAY8_MODE,
+  fencedDay8=fenced||successor,day8=fencedDay8||mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
  need(SHA(head)&&COMPLETION_MODES.includes(mode)&&extra.length===(deployedValidation&&!day8?1:0),"ARGUMENTS");
  const pausedAuditReceiptFile=deployedValidation&&!day8?extra[0]:undefined;
  if(deployedValidation&&!day8){
@@ -756,19 +852,27 @@ async function cli(){
  };
  need(blob(contents(COMPLETION_REPO,head,SELF))===blob(readFileSync(fileURLToPath(import.meta.url))),"BOOTSTRAP_SELF_BLOB");
  if(fenced)completionFencedClaimAbsent(gh(root+"/actions/variables?per_page=100"));
+ if(successor)completionFencedSuccessorClaimState(gh(root+"/actions/variables?per_page=100"));
  // The reviewed helper commit is distinct from the original deployed release.
  // Reuse every existing per-operation intent instead of creating a new pilot.
- if(fenced){privateDirectory(join(work,".private"));privateDirectory(join(work,".private","phase5b-day8-fenced-production-evidence"));}
- const receiptDirectory=fenced?completionFencedReceiptDirectory(work,head):join(homedir(),day8?".phase5b-day8-production-evidence":".phase5b-production-evidence-986",deployedValidation?COMPLETION_DEPLOYED_HEAD:head);
- const reentryMain=fenced?gh(root+"/git/ref/heads/main")?.object?.sha:COMPLETION_DEPLOYED_MAIN;
- if(fenced)need(SHA(reentryMain)&&!existsSync(receiptDirectory)&&completionPrewindowFenceTime(Date.now()),"FENCED_LOCAL_ATTEMPT_OR_CLOCK_NO_REPLAY");
+ const receiptDirectory=fencedDay8?completionFencedReceiptDirectory(work,head):join(homedir(),day8?".phase5b-day8-production-evidence":".phase5b-production-evidence-986",deployedValidation?COMPLETION_DEPLOYED_HEAD:head);
+ const reentryMain=fencedDay8?gh(root+"/git/ref/heads/main")?.object?.sha:COMPLETION_DEPLOYED_MAIN;
+ if(successor){
+  need(SHA(reentryMain)&&reentryMain===head&&completionPrewindowFenceTime(Date.now()),"SUCCESSOR_LOCAL_MAIN_OR_CLOCK");
+  assertFencedDay8CustodyClear(work,head);
+  need(!existsSync(receiptDirectory),"SUCCESSOR_RECEIPT_ALREADY_EXISTS_NO_REPLAY");
+  privateDirectory(join(work,".private"));
+ }else if(fenced){
+  need(SHA(reentryMain)&&!existsSync(receiptDirectory)&&completionPrewindowFenceTime(Date.now()),"FENCED_LOCAL_ATTEMPT_OR_CLOCK_NO_REPLAY");
+  privateDirectory(join(work,".private"));privateDirectory(join(work,".private","phase5b-day8-fenced-production-evidence"));
+ }
  if(deployedValidation&&!day8)need(existsSync(join(receiptDirectory,"commission")),"ORIGINAL_COMMISSION_DIRECTORY_REQUIRED");
  privateDirectory(receiptDirectory);
  for(const dir of ["commission","actors",day8?"day8-prepare":"day5-prepare","source","conditional-post"])privateDirectory(join(receiptDirectory,dir));
  const releaseDay8Lock=day8?acquireCompletionDay8Lock(receiptDirectory):()=>{};
  const temp=mkdtempSync(join(tmpdir(),"p5b-production986-"));
  try{
-  for(const path of [...COMPLETION_FILES,...(fenced?["scripts/v39_phase5b_prewindow_fence_owner.mjs"]:[])]){const dest=join(temp,path);mkdirSync(dirname(dest),{recursive:true,mode:0o700});writeFileSync(dest,contents(COMPLETION_REPO,head,path),{mode:0o600,flag:"wx"});}
+  for(const path of [...COMPLETION_FILES,...(fencedDay8?["scripts/v39_phase5b_prewindow_fence_owner.mjs"]:[])]){const dest=join(temp,path);mkdirSync(dirname(dest),{recursive:true,mode:0o700});writeFileSync(dest,contents(COMPLETION_REPO,head,path),{mode:0o600,flag:"wx"});}
   if(!deployedValidation)writeFileSync(join(temp,"relay-owner.mjs"),contents("HKcode22/TravnrClockRelay",COMPLETION_RELAY_HEAD,"owner-retention-relay-cutover.mjs"),{mode:0o600,flag:"wx"});
   // Historical installers retain their original immutable pause contract.
   // Only this already-deployed continuation uses the reviewed parser repair.
@@ -812,13 +916,13 @@ async function cli(){
     fulfil({code,json,terminalOriginalPostFailure:completionIsOriginalPostTerminalNonSuccess(file,args,code,stderr,json)});
    });
   });
-  const claimFencedOwner=scope=>claimFencedDay8Once(scope,{get:async path=>gh(path),save,createVariable:async(name,value)=>{
-   need(fenced&&scope.head===head&&scope.current===reentryMain,"FENCED_CLAIM_CLI_SCOPE");
+  const claimFencedOwner=scope=>(successor?claimFencedDay8SuccessorOnce:claimFencedDay8Once)(scope,{get:async path=>gh(path),save,createVariable:async(name,value)=>{
+   need(fencedDay8&&scope.head===head&&scope.current===reentryMain,"FENCED_CLAIM_CLI_SCOPE");
    const p=spawnSync("gh",["api","--method","POST",root+"/actions/variables","--input","-"],
     {env:childEnv,input:JSON.stringify({name,value}),encoding:"utf8",timeout:30000,stdio:["pipe","ignore","ignore"]});
    return p.status===0;
   }});
-  const result=await runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api:async path=>gh(path),invoke,save,...(fenced?{claimFencedOwner}:{}),progress:message=>console.log("PHASE5B_"+message)});
+  const result=await runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api:async path=>gh(path),invoke,save,...(fencedDay8?{claimFencedOwner}:{}),progress:message=>console.log("PHASE5B_"+message)});
   console.log(JSON.stringify(result,null,2));console.log("PRIVATE_AUDIT_RECEIPTS="+receiptDirectory);
  }finally{rmSync(temp,{recursive:true,force:true});releaseDay8Lock();}
 }

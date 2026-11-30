@@ -8,6 +8,24 @@ import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 
 const source=readFileSync(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url),"utf8");
+const successorBase="3fa7ace6ceed8711edf2becb3f4506d1dad684e4";
+const candidateFunction=source.slice(source.indexOf("target_989_candidate_ok(){"),source.indexOf("target_989_tree_ok(){"));
+test("Day8 successor candidate accepts only the exact open #989 on reviewed #988 main",()=>{
+ assert.match(source,/TARGET_PR=989\n OLD=3fa7ace6ceed8711edf2becb3f4506d1dad684e4/);
+ const repo={full_name:"HKcode22/ReplitTranvr"},head="a".repeat(40);
+ const valid={number:989,state:"open",merged:false,head:{sha:head,repo},base:{ref:"main",sha:successorBase,repo}};
+ const shell=`R=HKcode22/ReplitTranvr; SUCCESSOR_BASE=${successorBase}; gh(){ printf '%s\\n' "$P5B_CANDIDATE_JSON"; }; main(){ printf '%s\\n' "$P5B_MAIN"; }; ${candidateFunction}\ntarget_989_candidate_ok "$P5B_HEAD"`;
+ const run=(candidate,main=successorBase)=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:10000,
+  env:{...process.env,P5B_CANDIDATE_JSON:JSON.stringify(candidate),P5B_MAIN:main,P5B_HEAD:head}});
+ assert.equal(run(valid).status,0,run(valid).stderr);
+ for(const bad of [
+  {...valid,number:988},{...valid,state:"closed",merged:true},
+  {...valid,head:{...valid.head,sha:"b".repeat(40)}},
+  {...valid,base:{...valid.base,sha:"b".repeat(40)}},
+  {...valid,base:{...valid.base,ref:"other"}},
+ ])assert.notEqual(run(bad).status,0);
+ assert.notEqual(run(valid,"b".repeat(40)).status,0);
+});
 const boundary="stage=EXACT_CI\n";
 assert.equal(source.split(boundary).length,2);
 // Exercise the actual shell admission, including all real jq predicates.
