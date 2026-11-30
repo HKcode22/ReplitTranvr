@@ -111,7 +111,8 @@
         "I100",
         "I160",
         "I170",
-        "I171"
+        "I171",
+        "I173"
       ],
       "next": "Verify known acknowledged nonpaid fresh commissioning, Day5 preparation and exact actor-only PRE diagnostics through same-ID read-only observation, original private custody and original cutoff; no paid SOURCE pending continuation, duplicate dispatch or broad unattended reliability claim.",
       "closureStatus": "NOT_CLOSED",

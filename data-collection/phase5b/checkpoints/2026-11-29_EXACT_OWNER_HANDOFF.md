@@ -462,3 +462,50 @@ contract or certify physical evidence.
 
 The main and relay pins, broad Phase6 pause, original Dec1–3 calendar and
 32-unit ceiling remain unchanged. All six P0 and16 P1 acceptances remain open.
+
+## Nov30 00:01Z continuation — I173/T156 child-diagnostic hardening and schedule check
+
+The exact PR987 checkout was safely fast-forwarded from `9184d39e` to its
+verified remote head `b75f1a3e`; the separate untracked owner launch helper
+was preserved. That helper remains pinned to the old `9184d39e` runner bytes
+and was inspected only as text; it was not launched or edited. The original
+Day8 handoff result is still ambiguous. The earlier direct-file owner audit
+returned `HOLD_P5B_DAY8_ADOPTION_AUDIT_CUSTODY_ROOT_ENOENT_READ_ONLY`; at
+23:27:45Z the accessible Shell census found no expected custody root/lock and
+no matching original/staged runner. This does not establish where the I171
+handoff transitioned. No retry, signal, lock/journal mutation, branch switch,
+paid call or database write occurred.
+
+I173/T156 hardens `completionSafeChildDiagnostics`: only exact structured
+pause/cutover lines with enumerated stage and reason values plus bounded
+fields are displayable. Arbitrary `HOLD_`, `P5B_` and `PHASE5B_` prefixed
+child text is suppressed; the parent retains its fixed stage-specific
+`STEP_*_FAILED_NO_AUTOMATIC_RETRY` hold. Candidate code commit
+`125433d27bd30ad95dfca705181587d3039eee7f` changes the runner and bootstrap
+regressions only. The bootstrap suite passed12/12 after the final sentinel
+cases; the integrated completion suite passed202/202; the combined Day8
+adoption/handoff suites passed44 with18 Linux-only process tests skipped on
+macOS. Register/T116 crosswalk plus progress tests then passed10/10; syntax and
+`git diff --check` passed. Exact hosted CI for this new
+commit is pending; the preceding remote head's34/34 success does not validate
+these new bytes. The sanitizer change does not establish a production
+disclosure, fix Replit custody, or close any scientific requirement.
+
+F041: the expected native primary-FIDS scheduled slot at23:52Z had no run row
+by23:57Z, after the five-minute observation grace. Latest visible scheduled
+FIDS run remains [46322863048](https://github.com/HKcode22/ReplitTranvr/actions/runs/46322863048)
+at23:21:20Z, whose exact-main retention jobs succeeded. The absent slot does
+not establish a new due-object breach, worker cause or scientific loss; no
+manual/replacement dispatch was issued. The controller heartbeat remains at
+its previously recorded19:07Z event with absent expected07/37 slots through
+23:37Z. F015's historical19:49Z deadline breach remains unchanged by later
+clean retention readbacks.
+
+F029 remains blocked on the authenticated same-leg physical source and
+rights/provenance contract described above. No source mapping or physical
+adapter was invented. PR987 is still based on main
+`b7ca27f81d85525a0f473b258ca32ed0adec83a34`; relay main remains
+`4a061e1521c786d579dec1ccfa32ed0adec83a34`. Original Dec1–3 windows,
+32-unit ceiling, budget/STOP/identity/rights/retention/split rules and broad
+Phase6 pause remain unchanged. All six P0 and16 P1 acceptances remain open;
+no paid request or production change was made in this continuation.
