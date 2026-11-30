@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,unlinkSync,symlinkSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {acquireCompletionDay8Lock,completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {acquireCompletionDay8Lock,completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,verifyCompletionPostAccounting,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 import {scopedOwnerEnvironment} from "../scripts/v39_phase5b_owner_scoped_exec_v39.mjs";
 import {preActorDiagnosticDigest} from "../scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs";
 const head="a".repeat(40),main="b".repeat(40),repo={full_name:COMPLETION_REPO},relayRepo={full_name:"HKcode22/TravnrClockRelay"};
@@ -853,4 +853,15 @@ test("T166 Day8 held POST recovery preserves HOLD when authentic original custod
 test("T167/T169 Day8 refuses stale #32 verifier receipt before actor or paid admission",async()=>{
  const f=fixture({day8:true,alter:(call,out)=>{if(call.name==="TARGET_986_READONLY")out.json.relayMainSha=COMPLETION_DEPLOYED_RELAY;}});
  await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DEPLOYED_PAUSE_READBACK/);assert.deepEqual(f.calls.filter(x=>x.name).map(x=>x.name),["TARGET_986_READONLY"]);
+});
+
+
+test("original POST accounting separates missed admission from verified execution",()=>{
+ const base={schema:"v39.phase5b.conditional-post-pilot-owner.v1",publicationCount:4,noEligibleGroupCount:0,sourceSkippedCount:0,pendingPublicationCount:0,
+  dueUnsubmittedCount:0,newDispatchesNeeded:false,allTerminal:true,acknowledgedChildren:2,terminalChildren:2,verifiedConditionalGroups:2,missedOriginalPostCount:2};
+ assert.equal(verifyCompletionPostAccounting(base),4);
+ for(const change of [{missedOriginalPostCount:-1},{missedOriginalPostCount:null},{missedOriginalPostCount:3},{terminalChildren:1},{verifiedConditionalGroups:3},{acknowledgedChildren:3},{dueUnsubmittedCount:3,newDispatchesNeeded:true,allTerminal:false}]){
+  assert.throws(()=>verifyCompletionPostAccounting({...base,...change}),/POST_ORIGINAL_SCOPE_ACCOUNTING/);
+ }
+ assert.equal(verifyCompletionPostAccounting({...base,allTerminal:false,acknowledgedChildren:0,terminalChildren:0,verifiedConditionalGroups:0,dueUnsubmittedCount:2,newDispatchesNeeded:true}),4);
 });

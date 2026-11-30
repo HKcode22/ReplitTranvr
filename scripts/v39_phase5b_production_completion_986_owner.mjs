@@ -193,8 +193,17 @@ export function verifyCompletionPostAccounting(value){
  const counts=[value?.publicationCount,value?.noEligibleGroupCount,value?.sourceSkippedCount];
  need(value?.schema==="v39.phase5b.conditional-post-pilot-owner.v1"&&counts.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=4),"POST_ORIGINAL_SCOPE_ACCOUNTING");
  const accounted=counts.reduce((a,b)=>a+b,0);
- need(accounted<=4&&Number.isSafeInteger(value.pendingPublicationCount)&&value.pendingPublicationCount>=0&&value.pendingPublicationCount<=4-accounted&&
-  Number.isSafeInteger(value.dueUnsubmittedCount)&&value.dueUnsubmittedCount>=0&&value.dueUnsubmittedCount<=value.publicationCount&&
+ const missed=Object.hasOwn(value,"missedOriginalPostCount")?value.missedOriginalPostCount:0;
+ // A terminal missed admission is not an executed child, not a zero
+ // scientific label, and never permits replacement spending.
+ const validCount=n=>Number.isSafeInteger(n)&&n>=0;
+ need(validCount(missed)&&missed<=value.publicationCount&&
+  (!Object.hasOwn(value,"missedOriginalPostCount")||validCount(value.acknowledgedChildren)&&validCount(value.terminalChildren)&&validCount(value.verifiedConditionalGroups)&&
+   value.verifiedConditionalGroups<=value.terminalChildren&&value.terminalChildren<=value.acknowledgedChildren&&
+   value.acknowledgedChildren+missed<=value.publicationCount&&
+   (!value.allTerminal||value.terminalChildren+missed===value.publicationCount))&&
+  accounted<=4&&Number.isSafeInteger(value.pendingPublicationCount)&&value.pendingPublicationCount>=0&&value.pendingPublicationCount<=4-accounted&&
+  Number.isSafeInteger(value.dueUnsubmittedCount)&&value.dueUnsubmittedCount>=0&&value.dueUnsubmittedCount<=value.publicationCount-missed&&
   value.newDispatchesNeeded===(value.dueUnsubmittedCount>0)&&typeof value.allTerminal==="boolean"&&
   (!value.allTerminal||accounted===4&&value.dueUnsubmittedCount===0&&value.pendingPublicationCount===0),"POST_ORIGINAL_SCOPE_ACCOUNTING");
  return accounted;

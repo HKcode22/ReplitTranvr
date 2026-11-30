@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-30T00:45:00Z",
-  "exactCandidate": "PR #987 F029 source-qualified timestamp promotion barrier; code commit 9116e4a920fb647814c822a18f3e3b57b3cc467c. Local TypeScript, focused tests and ESLint pass; exact hosted CI pending. No physical adapter, source evidence or scientific closure is inferred.",
+  "asOfUtc": "2026-11-30T01:39:57.108Z",
+  "exactCandidate": "f81a7ef493d4c01d4e5aee8a0016594f8c555965 exact hosted CI 34/34; new I168/T165 original missed POST peer-isolation candidate pending its own exact hosted CI; no deployment or science closure.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -158,7 +158,7 @@
         "I170",
         "I171"
       ],
-      "next": "Require actual repeated prospective acquisition/preservation and full original opportunity, failed/censored/missing and usable denominators. I168 consolidated Day8 runner is pinned to 9184d39e; I169 candidate guards new later admissions after complete T24 readback and requires separate safe adoption.",
+      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -204,7 +204,7 @@
         "I010",
         "I151"
       ],
-      "next": "Correct budget authorization pin from stage artifact31677d1a\u2026 to commissioned manifesta596feb9\u2026; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
+      "next": "Correct budget authorization pin from stage artifact31677d1a… to commissioned manifesta596feb9…; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -496,7 +496,7 @@
         "I165",
         "I174"
       ],
-      "next": "Require authentic original scheduled-gate-out semantics, independent actual-only later gate-out and same physical operating-leg proof, plus a protected producer that verifies this evidence through the existing signed settlement contract. Current native issuer is censored-only; conditional schedule revision forbids physical labels. I165 explicitly scopes same-original field diagnostics to native PRE and preserves unknown legacy denominators; it does not measure conditional-PRE coverage or certify physical truth. I174/T170 adds a compile-time promotion barrier requiring source-contract, rights, actual-only semantics, same-leg join and availability-clock qualification for any actual_* mapping; current provider fields remain reported-only. This is not a physical adapter or source proof.",
+      "next": "Known external physical-source observability limitation; do not reopen settled semantics without genuinely new qualified evidence. Separate V0116 conditional schedule outcome remains valid only for its own target; physical gate-out stays censored/unknown and cannot be certified. Physical numerical acceptance remains open but is not a blocker to otherwise lawful PRE, Packet B and conditional POST preservation. No new physical-source adapter required for this conditional recovery.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -688,7 +688,7 @@
         "I168",
         "I169"
       ],
-      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification.",
+      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification. I168/T165 candidate counts confirmed missed original admissions separately and preserves still-valid peer windows; strict prior intent/ACK and exact history checks remain. Actual durable outcome evidence still required.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -1340,12 +1340,8 @@
   },
   "currentIteration": {
     "newFailureFamilies": 0,
-    "newImplementations": [
-      "I174"
-    ],
-    "newRegressionScenarios": [
-      "T170"
-    ],
+    "newImplementations": [],
+    "newRegressionScenarios": [],
     "newComponents": 0,
     "newFailureClosures": 0,
     "newScientificClosures": 0,

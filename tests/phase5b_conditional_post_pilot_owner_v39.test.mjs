@@ -234,7 +234,7 @@ test("slow readonly preflight cannot carry a stale account audit into any new pa
  const f=fixture({fault:"slowPublicationRead"});try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W-900000;const r=await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");assert.equal(r.workflowDispatches,0);assert.equal(r.dueUnsubmittedCount,4);assert.equal(f.state.paidPosts.length,0);}finally{f.close();}
 });
 test("missed original window and changed saved publication never manufacture a replacement",async()=>{
- const f=fixture();try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W;await assert.rejects(f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS"),/MISSED_ORIGINAL/);assert.equal(f.state.paidPosts.length,0);}finally{f.close();}
+ const f=fixture();try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W;const r=await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");assert.equal(r.status,"CONDITIONAL_POST_PILOT_TERMINAL_WITH_MISSED_WINDOWS_NO_BACKFILL");assert.equal(r.missedOriginalPostCount,4);assert.equal(r.allTerminal,true);assert.equal(r.terminalChildren,0);assert.equal(r.actualDurableConditionalEvidenceVerified,false);assert.equal(f.state.paidPosts.length,0);}finally{f.close();}
  const g=fixture();try{await g.run("PUBLISH_ORIGINAL_T6_GROUPS");const p=join(g.post,"conditional-post-publish-"+DIGESTS[0]+"-receipt.json"),v=JSON.parse(readFileSync(p));writeFileSync(p,JSON.stringify({...v,postPacketSha256:"e".repeat(64)}));await assert.rejects(g.run("INSPECT_ORIGINAL_POSTS"),/RECEIPT_CHANGED/);assert.equal(g.state.paidPosts.length,0);}finally{g.close();}
 });
 test("partial real yield accounts for failed SOURCE and authenticated zeroeligible while settling remaining exact groups",async()=>{
@@ -287,7 +287,7 @@ test("T154 missed original POST admission can be audited without admitting or ba
  const f=fixture();try{await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W+60000;
   const r=await f.run("READBACK_ORIGINAL_SETTLEMENTS",{readOwnerSettlements:async x=>{
    assert.equal(x.operations.length,4);assert.ok(x.operations.every(o=>o.childRunId===null&&!o.executionVerified));return {actualDurableConditionalEvidenceVerified:false};
-  }});assert.equal(r.workflowDispatches,0);assert.equal(r.allTerminal,false);assert.equal(f.state.paidPosts.length,0);
+  }});assert.equal(r.workflowDispatches,0);assert.equal(r.allTerminal,true);assert.equal(r.missedOriginalPostCount,4);assert.equal(r.terminalChildren,0);assert.equal(f.state.paidPosts.length,0);
  }finally{f.close();}
 });
 test("T154 no missing owner-readback directory is created",async()=>{
@@ -454,4 +454,36 @@ test("T161 Day8 lawful original-scope expiry keeps derived-cohort observation wi
  const f=ownerDatabaseFixture({runDayIndex:8,expired:true}),r=await f.read();assert.equal(r.actualDurableConditionalEvidenceVerified,false);
  assert.equal(r.retainedDay8Cohort.conditionalBundleCount,1);assert.equal(r.retainedDay8Cohort.exactOriginalOperationAttribution,false);
  assert.equal(r.currentExactOperationVerificationAvailable,false);assert.equal(f.calls.some(c=>c.sql===CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL),false);
+});
+
+
+test("a known missed original POST never suppresses still-due independent original peers",async()=>{
+ const f=fixture({offsets:[0,0,60,60]});try{
+  await f.run("PUBLISH_ORIGINAL_T6_GROUPS");
+  f.state.now=W+3600000-900000;
+  const inspected=await f.run("INSPECT_ORIGINAL_POSTS");
+  assert.equal(inspected.missedOriginalPostCount,2);assert.equal(inspected.dueUnsubmittedCount,2);
+  assert.equal(inspected.allTerminal,false);assert.equal(inspected.newDispatchesNeeded,true);
+  const dispatched=await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");
+  assert.equal(dispatched.missedOriginalPostCount,2);assert.equal(dispatched.workflowDispatches,2);
+  assert.deepEqual(f.state.paidPosts.map(x=>x.post_packet_sha256),[sha("post2"),sha("post3")]);
+  assert.equal(dispatched.acknowledgedChildren,2);
+  f.state.completePaid=true;f.state.now=W+3600000+5000;
+  const final=await f.run("INSPECT_ORIGINAL_POSTS");
+  assert.equal(final.missedOriginalPostCount,2);assert.equal(final.terminalChildren,2);
+  assert.equal(final.verifiedConditionalGroups,2);assert.equal(final.allTerminal,true);
+  assert.equal(final.actualPhysicalEventCertified,false);
+  assert.equal(final.status,"CONDITIONAL_POST_PILOT_TERMINAL_WITH_MISSED_WINDOWS_NO_BACKFILL");
+  assert.equal(f.state.paidPosts.length,2);
+ }finally{f.close();}
+});
+test("an original remote POST without its local ACK remains an ambiguity hold, not a missed count",async()=>{
+ const f=fixture({offsets:[0,0,60,60]});try{
+  await f.run("PUBLISH_ORIGINAL_T6_GROUPS");
+  f.runs.set(3999,{kind:"paid",i:0,created:W-900000,workflow:CONDITIONAL_PAID_WORKFLOW,title:"P5 POST "+sha("post0")});
+  f.state.now=W+3600000-900000;
+  await assert.rejects(f.run("INSPECT_ORIGINAL_POSTS"),/MISSED_POST_REMOTE_ORIGINAL_WITHOUT_LOCAL_ACK_NO_REPLAY/);
+  await assert.rejects(f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS"),/MISSED_POST_REMOTE_ORIGINAL_WITHOUT_LOCAL_ACK_NO_REPLAY/);
+  assert.equal(f.state.paidPosts.length,0);
+ }finally{f.close();}
 });

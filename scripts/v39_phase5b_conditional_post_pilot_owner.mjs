@@ -14,7 +14,7 @@ import {readProspectivePilotScope,PILOT_WORKFLOW,PILOT_MANIFEST,prospectivePilot
 import {CONDITIONAL_OWNER_REPO,CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE,
  conditionalOwnerSha as sha,conditionalOwnerExact as exact,conditionalOwnerHold as hold,conditionalOwnerUtc as utc,
  conditionalOwnerPrivateDirectory,conditionalOwnerReadJson,conditionalOwnerDurableWrite,conditionalOwnerGh,
- createConditionalOwnerContext,runConditionalOwnerWorkflow,validateConditionalOwnerRun}
+ createConditionalOwnerContext,conditionalOwnerRunHistory,runConditionalOwnerWorkflow,validateConditionalOwnerRun}
  from "./v39_phase5b_conditional_post_commission_owner.mjs";
 export const CONDITIONAL_POST_PILOT_MODES=Object.freeze(["PUBLISH_ORIGINAL_T6_GROUPS","INSPECT_ORIGINAL_POSTS","DISPATCH_AND_OBSERVE_ORIGINAL_POSTS","READBACK_ORIGINAL_SETTLEMENTS"]);
 export const CONDITIONAL_PAID_WORKFLOW="phase5-one-signed-future-post-v0083-main-manual.yml";
@@ -339,16 +339,29 @@ export async function runConditionalPostPilotOwner(mode,head,sourceDirectory,pos
  if(new Set(publications.map(x=>x.receipt.postPacketSha256)).size!==publications.length||new Set(publications.map(x=>x.receipt.routingIntentSha256)).size!==publications.length)hold("DUPLICATE_PUBLISHED_POST");
  if(mode==="PUBLISH_ORIGINAL_T6_GROUPS")return {...base,status:publications.length+censored.length+sourceSkipped.length===4?(publications.length===4?"CONDITIONAL_ORIGINAL_T6_POST_PUBLICATIONS_VERIFIED_NO_PAID_GO":"CONDITIONAL_ORIGINAL_T6_POST_SCOPES_ACCOUNTED_NO_PAID_GO"):"CONDITIONAL_ORIGINAL_T6_POST_PUBLICATION_PENDING_NO_REPLAY",
   publicationCount:publications.length,noEligibleGroupCount:censored.length,workflowDispatches,pendingPublicationCount:pending.length,nextEligibleAtUtc:publications.length?new Date(Math.min(...publications.map(x=>utc(x.receipt.childDispatchEarliestUtc)))).toISOString():null,
-  dueUnsubmittedCount:0,newDispatchesNeeded:false,allTerminal:censored.length+sourceSkipped.length===4,acknowledgedChildren:0,terminalChildren:0,verifiedConditionalGroups:0,actualDurableConditionalEvidenceVerified:false};
- let terminal=0,verified=0,acknowledged=0,denominatorReceipts=0,nativePreObservations=0;
+  dueUnsubmittedCount:0,newDispatchesNeeded:false,missedOriginalPostCount:0,allTerminal:censored.length+sourceSkipped.length===4,acknowledgedChildren:0,terminalChildren:0,verifiedConditionalGroups:0,actualDurableConditionalEvidenceVerified:false};
+ let terminal=0,verified=0,acknowledged=0,denominatorReceipts=0,nativePreObservations=0,missedOriginalPostCount=0;
+ let expiredAdmissionHistory;
  const next=[],due=[],operations=[],physicalCounts=Object.fromEntries(PHYSICAL_COUNTS.map(k=>[k,0]));
  const knownIds=publications.map(p=>childAck(postDirectory,p.queryDigest,head,p.receipt)?.runId).filter(x=>x!==undefined);
  if(new Set(knownIds).size!==knownIds.length)hold("DUPLICATE_POST_RUN_ID");
  for(const p of publications.sort((a,b)=>utc(a.receipt.childDispatchEarliestUtc)-utc(b.receipt.childDispatchEarliestUtc)||a.queryDigest.localeCompare(b.queryDigest))){
   const x=p.receipt,ack=childAck(postDirectory,p.queryDigest,head,x),now=c.clock(),open=utc(x.childDispatchEarliestUtc),close=utc(x.postDispatchHardLatestUtc);
   const operation={queryDigest:p.queryDigest,sourceRunId:source.queries.find(q=>q.queryDigest===p.queryDigest).sourceRunId,publicationRunId:Number(x.runId),publication:x,childRunId:ack?.runId??null,executionVerified:false};
-  if(readback){operations.push(operation);if(!ack)continue;}
-  if(!readback&&!ack&&now>=close)hold("MISSED_ORIGINAL_POST_WINDOW_NO_BACKFILL");
+  if(readback)operations.push(operation);
+  if(!ack&&now>=close){
+   // Missing local ACK alone is not evidence of no attempt. childAck
+   // already holds on an intent without ACK. Independently examine the
+   // exact-main workflow history before counting a missed admission.
+   // Never retry the expired route or let it suppress a valid peer.
+   expiredAdmissionHistory??=await conditionalOwnerRunHistory(c,CONDITIONAL_PAID_WORKFLOW);
+   if(expiredAdmissionHistory.some(r=>typeof r.display_title!=="string"||!r.display_title.trim()))hold("MISSED_POST_HISTORY_TITLE_UNVERIFIED");
+   if(expiredAdmissionHistory.some(r=>r.display_title==="P5 POST "+x.postPacketSha256))hold("MISSED_POST_REMOTE_ORIGINAL_WITHOUT_LOCAL_ACK_NO_REPLAY");
+   await c.guard();
+   missedOriginalPostCount++;
+   continue;
+  }
+  if(readback&&!ack)continue;
   const eligible=!ack&&now>=open&&now<close;
   if(!ack&&!eligible){next.push(open);continue;}
   if(!ack&&mode==="INSPECT_ORIGINAL_POSTS"){due.push(p.queryDigest);next.push(open);continue;}
@@ -368,7 +381,7 @@ export async function runConditionalPostPilotOwner(mode,head,sourceDirectory,pos
   else if(readback&&result.status==="WORKFLOW_FAILED_NO_REPLAY"){acknowledged++;terminal++;}
   else hold("POST_CHILD_FAILED_OR_ACK_UNKNOWN_NO_REPLAY");
  }
- const allTerminal=sourceSkipped.length+censored.length+terminal===4;
+ const allTerminal=sourceSkipped.length+censored.length+terminal+missedOriginalPostCount===4;
  // Historical v1 receipts remain valid evidence for their original fields.
  // Their absent denominator is unknown, never zero or conditional coverage.
  const completeDenominator=verified>0&&denominatorReceipts===verified;
@@ -381,14 +394,14 @@ export async function runConditionalPostPilotOwner(mode,head,sourceDirectory,pos
   const settlementReadback=await ports.readOwnerSettlements({head,scope:source.scope,operations});await c.guard();
   return {...base,status:"READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS",independentOwnerReadback:true,databaseReadOnly:true,databaseCallsByOwner:settlementReadback.databaseCallsByOwner??null,
    publicationCount:publications.length,noEligibleGroupCount:censored.length,pendingPublicationCount:pending.length,workflowDispatches:0,
-   acknowledgedChildren:acknowledged,terminalChildren:terminal,allTerminal,verifiedConditionalGroups:verified,settlementReadback,
+   acknowledgedChildren:acknowledged,terminalChildren:terminal,missedOriginalPostCount,allTerminal,verifiedConditionalGroups:verified,settlementReadback,
    actualDurableConditionalEvidenceVerified:settlementReadback.actualDurableConditionalEvidenceVerified,actualPhysicalEventCertified:false,
    physicalFieldObservability,
    independentOwnerDatabaseReadbackRequired:false,sourceMappingPersisted:false,phase6PaidGo:false,observedAtUtc:new Date(c.clock()).toISOString()};
  }
- return {...base,status:allTerminal?"CONDITIONAL_POST_PILOT_TERMINAL_EXECUTIONS_OBSERVED":acknowledged>0?"CONDITIONAL_POST_PILOT_ACKNOWLEDGED_OBSERVATION_PENDING":"CONDITIONAL_POST_PILOT_WAIT_ORIGINAL_WINDOW",
+ return {...base,status:allTerminal?(missedOriginalPostCount?"CONDITIONAL_POST_PILOT_TERMINAL_WITH_MISSED_WINDOWS_NO_BACKFILL":"CONDITIONAL_POST_PILOT_TERMINAL_EXECUTIONS_OBSERVED"):acknowledged>0?"CONDITIONAL_POST_PILOT_ACKNOWLEDGED_OBSERVATION_PENDING":"CONDITIONAL_POST_PILOT_WAIT_ORIGINAL_WINDOW",
   publicationCount:publications.length,noEligibleGroupCount:censored.length,pendingPublicationCount:pending.length,workflowDispatches,dueUnsubmittedCount:due.length,newDispatchesNeeded:due.length>0,
-  nextEligibleAtUtc:next.length?new Date(Math.min(...next)).toISOString():null,allTerminal,acknowledgedChildren:acknowledged,terminalChildren:terminal,
+  nextEligibleAtUtc:next.length?new Date(Math.min(...next)).toISOString():null,allTerminal,acknowledgedChildren:acknowledged,terminalChildren:terminal,missedOriginalPostCount,
   verifiedConditionalGroups:verified,actualDurableConditionalEvidenceVerified:verified>0,actualPhysicalEventCertified:false,
   physicalFieldObservability,
   independentOwnerDatabaseReadbackRequired:true,observedAtUtc:new Date(c.clock()).toISOString()};
