@@ -48,6 +48,13 @@ elif [[ "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_984 || "$MODE" == RECOVER
  OLD=a02e3d6eddc378871f030848235746de160b71e5
  ROLD=2d96b22345908aa4334335aa899aec71b2fec2cb
  ROUTE_MODE=PAUSED
+elif [[ "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_987 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_987 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY ]];then
+ TARGET_ONLY=1
+ TARGET_PR=987
+ OLD=b7ca27f81d85525a0f473b25859748b5b68ab854
+ ROLD=UNVERIFIED_RELAY_32
+ RH=c1fe9bd517bf7227b1408acb641368a497128c76
+ ROUTE_MODE=PAUSED
 elif [[ "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_986 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_986 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY ]];then
  TARGET_ONLY=1
  TARGET_PR=986
@@ -68,9 +75,9 @@ ENV=phase6-protected-runtime
 stage=ADMISSION
 hold(){ echo "HOLD_SOURCE_ONLY_CUTOVER stage=$stage reason=$1" >&2;exit 2; }
 trap 'echo "SOURCE_ONLY_CUTOVER_INTERRUPTED stage=$stage; inspect actual main and pins; never blindly replay" >&2' ERR
-if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY ]];then trap 'hold READONLY_VERIFICATION_UNACKNOWLEDGED' ERR;fi
+if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY ]];then trap 'hold READONLY_VERIFICATION_UNACKNOWLEDGED' ERR;fi
 gh(){ ( unset DATABASE_URL V39_DATABASE_RUNTIME_URL; command gh "$@" ); }
-[[ ( "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_SUCCESSOR || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_979 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_980 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_980 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_981 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_981 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_982 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_982 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_983 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_983 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_984 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_984 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_985 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_985 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_986 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_986 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY ) && "$H" =~ ^[a-f0-9]{40}$ && "$#" == 2 ]] || hold EXACT_MODE
+[[ ( "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_SUCCESSOR || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_979 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_980 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_980 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_981 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_981 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_982 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_982 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_983 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_983 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_984 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_984 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_985 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_985 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_986 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_986 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_987 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_987 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY ) && "$H" =~ ^[a-f0-9]{40}$ && "$#" == 2 ]] || hold EXACT_MODE
 [[ "$(gh api user --jq .login)" == HKcode22 ]] || hold OWNER
 main(){ gh api "repos/$1/git/ref/heads/main" --jq .object.sha; }
 tree(){ gh api "repos/$1/git/commits/$2" --jq .tree.sha; }
@@ -117,14 +124,14 @@ ci(){
  j="$(gh api "repos/$repo/actions/runs?head_sha=$head&event=pull_request&per_page=100")"
  jq -e --arg h "$head" --argjson n "$minimum" '.total_count<=100 and (.workflow_runs|length)==.total_count and .total_count>=$n and all(.workflow_runs[];.head_sha==$h and .status=="completed" and .conclusion=="success" and .run_attempt==1)' <<<"$j" >/dev/null || hold EXACT_CI_NOT_ALL_GREEN
  if [[ "$repo" == "$R" && "$TARGET_ONLY" == 1 ]];then
-  if [[ "$TARGET_PR" == 981 || "$TARGET_PR" == 982 || "$TARGET_PR" == 983 || "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 ]];then
+  if [[ "$TARGET_PR" == 981 || "$TARGET_PR" == 982 || "$TARGET_PR" == 983 || "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ]];then
    target_981_ci_ok "$j" "$head" || hold MANDATORY_981_CI_MISSING
-   if [[ "$TARGET_PR" == 985 || "$TARGET_PR" == 986 ]];then target_985_ci_ok "$j" "$head" || hold MANDATORY_985_PRESERVATION_AND_BUDGET_CI_MISSING;fi
+   if [[ "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ]];then target_985_ci_ok "$j" "$head" || hold MANDATORY_985_PRESERVATION_AND_BUDGET_CI_MISSING;fi
    local run jobs
    run="$(jq -er '[.workflow_runs[]|select(.path==".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml")|.id]|if length==1 then .[0] else error("callback run") end' <<<"$j")"
    jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100")"
    target_981_callback_jobs_ok "$jobs" "$head" || hold CALLBACK_REFUSAL_NOT_VERIFIED
-   if [[ "$TARGET_PR" == 986 ]];then
+   if [[ "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ]];then
     target_986_ci_ok "$j" "$head" || hold MANDATORY_986_CONDITIONAL_POST_CI_MISSING
     run="$(jq -er '[.workflow_runs[]|select(.path==".github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml")|.id]|if length==1 then .[0] else error("durable PG16 run") end' <<<"$j")"
     jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100")"
@@ -132,6 +139,10 @@ ci(){
     run="$(jq -er '[.workflow_runs[]|select(.path==".github/workflows/phase5b-conditional-post-commission.yml")|.id]|if length==1 then .[0] else error("conditional POST run") end' <<<"$j")"
     jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100")"
     target_986_commission_jobs_ok "$jobs" "$head" "$run" || hold CONDITIONAL_POST_OFFLINE_SCOPE_NOT_VERIFIED
+    if [[ "$TARGET_PR" == 987 ]];then
+     target_987_ci_ok "$j" "$head" || hold EXACT_987_CI_PATHS
+     target_987_tree_ok "$head" || hold EXACT_987_TESTED_TREE
+    fi
    fi
   elif [[ "$TARGET_PR" == 980 ]];then
    target_980_ci_ok "$j" "$head" || hold MANDATORY_980_CI_MISSING
@@ -141,7 +152,7 @@ ci(){
  elif [[ "$repo" == "$R" ]];then
   jq -e '([.workflow_runs[].name] as $n | ["V3.9 Offline Safety","Phase5B source diagnostics offline tests","Phase5B conditional T24 existing witness path real PG16 (NO paid)","Phase5 V0091 genuine-source-to-V0087 scoped enrollment PG16 (NO PROVIDER)","Phase5B exact executable successor compatibility","Phase5B Phase7 actual role executable admission"] | all(. as $x|$n|index($x)!=null))' <<<"$j" >/dev/null || hold MANDATORY_CI_MISSING
  fi
- if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY ]];then
+ if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY ]];then
   echo "EXACT_CI_PASS repo=$repo head=$head count=$(jq -r .total_count <<<"$j")" >&2
  else
   echo "EXACT_CI_PASS repo=$repo head=$head count=$(jq -r .total_count <<<"$j")"
@@ -155,16 +166,31 @@ merge_exact(){
  if [[ "$(jq -r .isDraft <<<"$j")" == true ]];then gh pr ready "$num" -R "$repo";fi
  local method
  if [[ "$(gh api "repos/$repo" --jq .allow_merge_commit)" == true ]];then method=--merge
- elif [[ "$(gh api "repos/$repo" --jq .allow_squash_merge)" == true ]];then method=--squash
+ elif [[ "$TARGET_PR" != 987 && "$(gh api "repos/$repo" --jq .allow_squash_merge)" == true ]];then method=--squash
  else hold NO_REVIEWED_MERGE_METHOD;fi
  # Metadata reads and draft promotion may consume the original time margin.
  # For #980, recertify quiet and fresh evidence at the final merge boundary.
- if [[ "$repo" == "$R" && ( "$num" == 980 || "$num" == 981 || "$num" == 982 || "$num" == 983 || "$num" == 984 || "$num" == 985 || "$num" == 986 ) ]];then
+ if [[ "$repo" == "$R" && ( "$num" == 980 || "$num" == 981 || "$num" == 982 || "$num" == 983 || "$num" == 984 || "$num" == 985 || "$num" == 986 || "$num" == 987 ) ]];then
   all_main_quiet || hold ACTIVE_NO_CANCEL
   if [[ "$ROUTE_MODE" == PAUSED ]];then
+   if [[ "$num" == 987 ]];then
+    prewindow_fence_time "$(date -u +%s)" || hold ORIGINAL_FENCE_WINDOW_UNSAFE
+    node "$TMP/prewindow-fence.mjs" "$OLD" > "$TMP/prewindow-fence.json" || hold PRIOR_PILOT_FENCE_EVIDENCE
+    node "$TMP/funnel.cjs" > "$TMP/funnel"
+    cutover_pre_tasks_ok "$(cat "$TMP/funnel")" || hold STOP_OR_UNSETTLED_PRE_TASKS
+    funnel_observed="$(jq -ser '.[]|select(.status=="P6_SOURCE_RESERVATION_AND_STOP_READONLY")|.at' "$TMP/funnel")"
+   fi
    verify_paused "$OLD"
    all_main_quiet || hold ACTIVE_NO_CANCEL
    fresh_paused_cutover "$(cat "$TMP/paused")" "$funnel_observed" "$OLD" "$ROLD" || hold FINAL_PAUSED_EVIDENCE_STALE_OR_ACTIVE
+   if [[ "$num" == 987 ]];then
+    prewindow_fence_receipt_ok "$(cat "$TMP/prewindow-fence.json")" "$OLD" "$(date -u +%s)" || hold PRIOR_PILOT_FENCE_STALE
+    target_987_tree_ok "$head" || hold EXACT_987_TESTED_TREE
+    [[ "$(main "$R")" == "$OLD" ]] || hold BASE_DRIFT
+    all_main_quiet || hold ACTIVE_NO_CANCEL
+    prewindow_fence_receipt_ok "$(cat "$TMP/prewindow-fence.json")" "$OLD" "$(date -u +%s)" || hold PRIOR_PILOT_FENCE_STALE
+    cat "$TMP/prewindow-fence.json"
+   fi
   else
    fresh_980_gap "$(cat "$TMP/census")" "$funnel_observed" || hold FINAL_MERGE_EVIDENCE_STALE_OR_GAP
   fi
@@ -295,6 +321,56 @@ target_981_callback_jobs_ok(){
  ([.jobs[0].steps[]|select(.name=="Explicit worker-only callback admission or exact reviewed source")|.conclusion]==["success"]) and
  ([.jobs[0].steps[]|select(.name=="Build reviewed callback-only binary without provider or production credentials")|.conclusion]==["skipped"])
  ' <<<"$j" >/dev/null
+}
+# Exact successor #987: same existing release gates, all 34 exact CI paths.
+target_987_ci_ok(){
+ local j="$1" h="$2"
+ jq -e --arg h "$h" --argjson paths '[".github/workflows/phase2g-yssy-p25-published-identity-readonly.yml",".github/workflows/phase2g-yssy-p25-release-no-provider-ci.yml",".github/workflows/phase2g-yssy-p25-release-postgres-ci.yml",".github/workflows/phase3-gate4-owned-handoff-ci.yml",".github/workflows/phase5-actual-source-native-flight-candidates-readonly-manual.yml",".github/workflows/phase5-amendment-c-segmented-day-stage6-stage8-offline.yml",".github/workflows/phase5-amendment-e-endpoint-evidence-review-offline.yml",".github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml",".github/workflows/phase5-github-fids-source-release-guard-offline.yml",".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml",".github/workflows/phase5-public-frozen-private-flight-packet-leak-guard.yml",".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml",".github/workflows/phase5-source-login-and-manual-owner-disposable-pg16.yml",".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",".github/workflows/phase5-stage8-v0079-daily-prepare-proposals-offline.yml",".github/workflows/phase5-stage9-v0079-db-prepare-offline.yml",".github/workflows/phase5-v0080-github-runtime-prearm-real-pg16.yml",".github/workflows/phase5-v0082-atomic-segmented-day-pg16-no-provider.yml",".github/workflows/phase5-v0083-five-rest-category-atomic-pg16-no-provider.yml",".github/workflows/phase5-v0088-real-queue-stage14-disposable-pg16.yml",".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml",".github/workflows/phase5-v0091-source-bound-registration-disposable-pg16.yml",".github/workflows/phase5b-conditional-post-commission.yml",".github/workflows/phase5b-conditional-t24-witness-pg16.yml",".github/workflows/phase5b-phase7-role-successor.yml",".github/workflows/phase5b-runtime-successor-compatibility.yml",".github/workflows/phase5b-source-diagnostics-offline.yml",".github/workflows/phase6-admission-diagnostics-offline.yml",".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",".github/workflows/phase6-private-later-enrollment.yml",".github/workflows/phase6-source-existing-p5-child-admission-offline-no-provider.yml",".github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml",".github/workflows/phase7-inert-storage-disposable-pg16.yml",".github/workflows/v39-phase0-offline.yml"]' '
+ .total_count==($paths|length) and (.workflow_runs|length)==($paths|length) and
+ ([.workflow_runs[].path]|sort)==($paths|sort) and
+ all(.workflow_runs[];.head_sha==$h and .event=="pull_request" and .status=="completed" and .conclusion=="success" and .run_attempt==1)
+ ' <<<"$j" >/dev/null
+}
+target_987_tree_ok(){
+ local h="$1" p m c t
+ p="$(gh api "repos/$R/pulls/987")" || return 1
+ jq -e --arg h "$h" --arg old "$OLD" --arg r "$R" '
+ .number==987 and .head.sha==$h and .head.repo.full_name==$r and .base.ref=="main" and .base.repo.full_name==$r and
+ (.state=="open" or (.state=="closed" and .merged==true)) and
+ (if .state=="open" then .base.sha==$old else true end) and (.merge_commit_sha|test("^[a-f0-9]{40}$"))
+ ' <<<"$p" >/dev/null || return 1
+ m="$(jq -er .merge_commit_sha <<<"$p")" || return 1
+ c="$(gh api "repos/$R/git/commits/$m")" || return 1
+ t="$(tree "$R" "$h")" || return 1
+ jq -e --arg h "$h" --arg old "$OLD" --arg t "$t" '.tree.sha==$t and (.parents|length)==2 and .parents[0].sha==$old and .parents[1].sha==$h' <<<"$c" >/dev/null
+}
+# Same original clock intervals as the independently clocked PG/GH reader.
+prewindow_fence_time(){
+ local n="$1" a b c d
+ [[ "$n" =~ ^[0-9]+$ ]] || return 1
+ a="$(date -u -d 2026-11-29T20:05:00Z +%s)" || return 1
+ b="$(date -u -d 2026-11-30T08:10:00Z +%s)" || return 1
+ c="$(date -u -d 2026-11-30T22:25:00Z +%s)" || return 1
+ d="$(date -u -d 2026-12-01T15:50:00Z +%s)" || return 1
+ (( (n>=a && n<b) || (n>=c && n<d) ))
+}
+prewindow_fence_receipt_ok(){
+ local j="$1" h="$2" now="$3" observed db
+ prewindow_fence_time "$now" || return 1
+ jq -e --arg h "$h" '
+ .schema=="v39.phase5b.prewindow-fence-readback.v1" and
+ .status=="NO_PRIOR_PILOT_CONSUMPTION_OBSERVED_PREWINDOW_FENCE_REQUIRED" and .reviewedMainSha==$h and
+ .databaseReadOnly==true and .providerCalls==0 and .databaseWrites==0 and .workflowDispatches==0 and .variableWrites==0 and
+ .oldProcessTerminationProven==false and .oldCustodyRestored==false and .priorPaidAttemptInferredAbsentOutsideScope==false and .phase6PaidGo==false and
+ (.counts|keys)==["originals","other_attempts","prearms","prepared","private_indexes","private_packets","source_attempts","unresolved_stops"] and
+ all(.counts[];.==0) and (.actorOnlyRunIds|type)=="array" and
+ (.actorOnlyRunIds|unique|length)==(.actorOnlyRunIds|length) and all(.actorOnlyRunIds[];type=="number" and .>0 and .==floor)
+ ' <<<"$j" >/dev/null || return 1
+ observed="$(jq -er .observedAtUtc <<<"$j")" || return 1
+ db="$(jq -er .databaseObservedAtUtc <<<"$j")" || return 1
+ observed="$(date -u -d "$observed" +%s)" || return 1
+ db="$(date -u -d "$db" +%s)" || return 1
+ prewindow_fence_time "$observed" && prewindow_fence_time "$db" && (( now>=observed && observed>=db && now-db<=60 ))
 }
 # Check all explicit scopes before the first mutation, not while partially
 # converging a release. An absent environment override inherits.
@@ -463,25 +539,41 @@ verify_paused_recovery(){
 }
 blob(){ gh api "repos/$R/git/blobs/$1" --jq .content | base64 --decode > "$2"; [[ "$(git hash-object "$2")" == "$1" ]] || hold BLOB_MISMATCH; }
 RETENTION_BASELINE_SCOPE=()
-if [[ ( "$TARGET_PR" == 985 || "$TARGET_PR" == 986 ) && "$ROUTE_MODE" == PAUSED ]];then RETENTION_BASELINE_SCOPE=(PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP);fi
-if [[ "$TARGET_PR" == 986 ]];then
+if [[ ( "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ) && "$ROUTE_MODE" == PAUSED ]];then RETENTION_BASELINE_SCOPE=(PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP);fi
+if [[ "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ]];then
  stage=VERIFY_COMPLETED_EXACT_RELAY_32
  relay_pr="$(gh api "repos/$L/pulls/32")"
  jq -e --arg h "$RH" '.number==32 and .merged==true and .state=="closed" and .base.ref=="main" and .head.sha==$h and (.merge_commit_sha|test("^[a-f0-9]{40}$"))' <<<"$relay_pr" >/dev/null || hold EXACT_RELAY_32_NOT_MERGED
  ROLD="$(jq -r .merge_commit_sha <<<"$relay_pr")"
- [[ "$(main "$L")" == "$ROLD" ]] || hold RELAY_BASE_DRIFT
+ relay_live="$(main "$L")"
  relay_commit="$(gh api "repos/$L/git/commits/$ROLD")"
  relay_tree="$(tree "$L" "$RH")"
  jq -e --arg h "$RH" --arg t "$relay_tree" '.tree.sha==$t and (.parents|length)==2 and .parents[0].sha=="2d96b22345908aa4334335aa899aec71b2fec2cb" and .parents[1].sha==$h' <<<"$relay_commit" >/dev/null || hold EXACT_RELAY_32_TREE_OR_PARENTS
  relay_ci="$(gh api "repos/$L/actions/runs/46187894878")"
  jq -e --arg h "$RH" '.id==46187894878 and .head_sha==$h and .event=="pull_request" and .path==".github/workflows/external-clock.yml" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' <<<"$relay_ci" >/dev/null || hold EXACT_RELAY_32_CI
+
+ # Recognize only the exact relay-only successor of completed #32 on the
+ # GET-only verifier. Mutation modes retain the original release boundary.
+ if [[ "$relay_live" != "$ROLD" ]];then
+  [[ ( "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$TARGET_PR" == 987 ) && "$ROLD" == 4a061e1521c786d579dec1ccfa32ed0adec83a34 && "$relay_live" == f66fc6294c16f86fb14aa2f202535992c3701373 ]] || hold RELAY_BASE_DRIFT
+  relay_33="$(gh api "repos/$L/pulls/33")"
+  jq -e '.number==33 and .merged==true and .state=="closed" and .base.ref=="main" and .base.sha=="4a061e1521c786d579dec1ccfa32ed0adec83a34" and .base.repo.full_name=="HKcode22/TravnrClockRelay" and .head.repo.full_name=="HKcode22/TravnrClockRelay" and .head.sha=="3faa9a5757fb66f5d569217a14102b30546b74bd" and .merge_commit_sha=="f66fc6294c16f86fb14aa2f202535992c3701373"' <<<"$relay_33" >/dev/null || hold EXACT_RELAY_33_NOT_MERGED
+  relay_33_commit="$(gh api "repos/$L/git/commits/f66fc6294c16f86fb14aa2f202535992c3701373")"
+  relay_33_tree="$(tree "$L" "3faa9a5757fb66f5d569217a14102b30546b74bd")"
+  [[ "$relay_33_tree" == 0fa6e03d20a3ebb5776e8d87abda433a0c57f0d0 ]] || hold EXACT_RELAY_33_TREE_OR_PARENTS
+  jq -e --arg t "$relay_33_tree" '.sha=="f66fc6294c16f86fb14aa2f202535992c3701373" and .tree.sha==$t and (.parents|length)==2 and .parents[0].sha=="4a061e1521c786d579dec1ccfa32ed0adec83a34" and .parents[1].sha=="3faa9a5757fb66f5d569217a14102b30546b74bd"' <<<"$relay_33_commit" >/dev/null || hold EXACT_RELAY_33_TREE_OR_PARENTS
+  relay_33_ci="$(gh api "repos/$L/actions/runs/46331580752")"
+  jq -e '.id==46331580752 and .head_sha=="3faa9a5757fb66f5d569217a14102b30546b74bd" and .event=="pull_request" and .path==".github/workflows/external-clock.yml" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' <<<"$relay_33_ci" >/dev/null || hold EXACT_RELAY_33_CI
+  ROLD="$relay_live"
+ fi
+ if [[ "$TARGET_PR" == 987 ]];then [[ "$ROLD" == f66fc6294c16f86fb14aa2f202535992c3701373 ]] || hold EXACT_RELAY_33_NOT_MERGED;fi
 fi
 stage=EXACT_CI
 if [[ "$TARGET_ONLY" == 1 ]];then
- if [[ "$TARGET_PR" == 981 || "$TARGET_PR" == 982 || "$TARGET_PR" == 983 || "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 ]];then ci "$R" "$H" 29;elif [[ "$TARGET_PR" == 980 ]];then ci "$R" "$H" 23;else ci "$R" "$H" 12;fi
+ if [[ "$TARGET_PR" == 981 || "$TARGET_PR" == 982 || "$TARGET_PR" == 983 || "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ]];then ci "$R" "$H" 29;elif [[ "$TARGET_PR" == 980 ]];then ci "$R" "$H" 23;else ci "$R" "$H" 12;fi
  [[ "$(main "$L")" == "$ROLD" ]] || hold RELAY_BASE_DRIFT
  STATE="$(statecheck "$R" "$TARGET_PR" "$OLD" "$H")"
- if [[ "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_980 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_981 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_983 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_984 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_985 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_986 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY ]];then
+ if [[ "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_980 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_981 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_983 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_984 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_985 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_986 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_987 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY ]];then
   [[ "$STATE" == MERGED ]] || hold RECOVERY_REQUIRES_EXACT_MERGED_TREE
  else
   [[ "$STATE" == OPEN ]] || hold NO_BLIND_REPLAY
@@ -491,13 +583,13 @@ else
  ci "$L" "$RH" 1
  [[ "$(statecheck "$R" "$TARGET_PR" "$OLD" "$H")" == OPEN && "$(statecheck "$L" 31 "$ROLD" "$RH")" == OPEN ]] || hold NO_BLIND_REPLAY
 fi
-if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY ]];then
+if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY ]];then
  # A completed cutover may be observed while its correctly admitted SOURCE
  # children run. This path never converges pins, waits for quiescence, reads
  # owner DB tasks, or starts retention. Any incomplete pin remains a HOLD.
  stage=EXACT_MERGED_986_READONLY_PINS
  NEW="$(main "$R")"
- blob c47c4d688d746f3e7c8f3119d3eb9068c3840c30 "$TMP/pause.sh"
+ blob c924749b6d33435e2af849395c19d2b9b9bd2a84 "$TMP/pause.sh"
  bash -n "$TMP/pause.sh"
  verify_paused "$NEW"
  jq -e --arg m "$NEW" --arg r "$ROLD" '
@@ -509,9 +601,9 @@ if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY ]];then
   .providerCalls==0 and .databaseWrites==0 and .phase6PaidGo==false
  ' "$TMP/paused" >/dev/null || hold EXACT_MERGED_PAUSED_PINS_UNVERIFIED
  [[ "$(statecheck "$R" "$TARGET_PR" "$OLD" "$H")" == MERGED && "$(main "$R")" == "$NEW" && "$(main "$L")" == "$ROLD" ]] || hold READONLY_FINAL_TREE_DRIFT
- jq -c --arg h "$H" '{
+ jq -c --arg h "$H" --arg status "EXACT_MERGED_TARGET_${TARGET_PR}_PAUSED_PINS_VERIFIED_READONLY" '{
   schema:"v39.phase5b.exact-merged-target-readonly.v1",
-  status:"EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY",
+  status:$status,
   reviewedHeadSha:$h,targetMainSha,relayMainSha,observedAtUtc,
   existingProtectedOverridesVerified,retentionAndRuntimePinsPreserved,runtimePinConvergenceCertified,
   activeBefore,activeAfter,drainState,cutoverReadinessCertified,
@@ -523,7 +615,7 @@ fi
 blob 3ee5830338e6e121befdb6d324e9c61311dc28ea "$TMP/pins.sh"
 blob 018a350036ebe0f2b326e322b586d4ef9b343dd1 "$TMP/census.mjs"
 blob cc7121bbb91715ce066ae2c84e5656227853a473 "$TMP/funnel.cjs"
-if [[ "$TARGET_PR" == 986 ]];then
+if [[ "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ]];then
  blob acc63bb430cb57426a3c751b42df952a2678e531 "$TMP/retention.sh"
  blob 9a5ae4a6de595c85d5978918d7d18cb4c57af5ae "$TMP/v39_phase5b_retention_incident_readonly.mjs"
  blob 4633d63300741ad34352a8dcaed324d6faafd3c5 "$TMP/phase5b_retention_recovery_v39.mjs"
@@ -534,12 +626,20 @@ elif [[ "$TARGET_PR" == 985 ]];then
 else
  blob 8df852a34c08ba91a6b3a0441b2718579901a5ca "$TMP/retention.sh"
 fi
+if [[ "$TARGET_PR" == 987 && "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_987 ]];then
+ prewindow_fence_time "$(date -u +%s)" || hold ORIGINAL_FENCE_WINDOW_UNSAFE
+ fence_file="$(gh api "repos/$R/contents/scripts/v39_phase5b_prewindow_fence_owner.mjs?ref=$H")"
+ jq -e '.type=="file" and .encoding=="base64" and .path=="scripts/v39_phase5b_prewindow_fence_owner.mjs" and (.sha|test("^[a-f0-9]{40}$")) and .size>0 and .size<=65536' <<<"$fence_file" >/dev/null || hold FENCE_BLOB_SCOPE
+ jq -er .content <<<"$fence_file" | base64 --decode > "$TMP/prewindow-fence.mjs"
+ [[ "$(git hash-object "$TMP/prewindow-fence.mjs")" == "$(jq -r .sha <<<"$fence_file")" ]] || hold BLOB_MISMATCH
+ node --check "$TMP/prewindow-fence.mjs"
+fi
 if [[ "$ROUTE_MODE" == PAUSED ]];then
- if [[ "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 ]];then blob c47c4d688d746f3e7c8f3119d3eb9068c3840c30 "$TMP/pause.sh";else blob 53d403000f7f199d1eecbcc6c84e5f1d3ffa7d26 "$TMP/pause.sh";fi
+ if [[ "$TARGET_PR" == 987 ]];then blob c924749b6d33435e2af849395c19d2b9b9bd2a84 "$TMP/pause.sh";elif [[ "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ]];then blob c47c4d688d746f3e7c8f3119d3eb9068c3840c30 "$TMP/pause.sh";else blob 53d403000f7f199d1eecbcc6c84e5f1d3ffa7d26 "$TMP/pause.sh";fi
  bash -n "$TMP/pause.sh"
 fi
 bash -n "$TMP/pins.sh";bash -n "$TMP/retention.sh";node --check "$TMP/census.mjs";node --check "$TMP/funnel.cjs"
-if [[ "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_980 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_981 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_983 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_984 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_985 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_986 ]];then
+if [[ "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_980 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_981 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_983 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_984 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_985 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_986 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_987 ]];then
  stage=EXACT_MERGED_980_RECOVERY
  NEW="$(main "$R")"
  target_980_pins_ok "$OLD" "$NEW" || hold PIN_SCOPE_DRIFT
@@ -578,7 +678,7 @@ stage=PREMERGE_RETENTION
 bash "$TMP/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD" "${RETENTION_BASELINE_SCOPE[@]}"
 stage=QUIET_AND_GAP
 # Do the potentially slow scoped pin enumeration before the final DB census.
-if [[ "$TARGET_PR" == 980 || "$TARGET_PR" == 981 || "$TARGET_PR" == 982 || "$TARGET_PR" == 983 || "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 ]];then target_980_pins_ok "$OLD" "$OLD" || hold PIN_SCOPE_DRIFT;fi
+if [[ "$TARGET_PR" == 980 || "$TARGET_PR" == 981 || "$TARGET_PR" == 982 || "$TARGET_PR" == 983 || "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ]];then target_980_pins_ok "$OLD" "$OLD" || hold PIN_SCOPE_DRIFT;fi
 wait_all_quiet
 # Recheck STOP and task state after the retention baseline and wait. A
 # pre-wait census is not evidence that no new task has appeared.
@@ -613,7 +713,7 @@ bash "$TMP/pins.sh" "$NEW" "$ROLD" "$ROUTE_MODE" > "$TMP/pin-output"
 grep -Fxq "P6_POST_CUTOVER_VARIABLE_READBACK_PASS_${ROUTE_MODE}_NO_WRITES" "$TMP/pin-output" || hold NEW_TARGET_PIN_READBACK
 stage=NEW_TARGET_RETENTION
 bash "$TMP/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$NEW" "${RETENTION_BASELINE_SCOPE[@]}"
-if [[ ( "$TARGET_PR" == 985 || "$TARGET_PR" == 986 ) && "$ROUTE_MODE" == PAUSED ]];then
+if [[ ( "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ) && "$ROUTE_MODE" == PAUSED ]];then
  echo "PAUSED_TARGET_DEPLOYED_AND_RETENTION_READBACK main=$NEW; inspect the exact retention receipt for any preserved deadline incident"
 else
  echo "${ROUTE_MODE}_TARGET_DEPLOYED_AND_RETENTION_BASELINE main=$NEW"
@@ -624,6 +724,13 @@ if [[ "$TARGET_ONLY" == 1 ]];then
  bash "$TMP/pins.sh" "$NEW" "$ROLD" "$ROUTE_MODE" > "$TMP/pin-output"
  grep -Fxq "P6_POST_CUTOVER_VARIABLE_READBACK_PASS_${ROUTE_MODE}_NO_WRITES" "$TMP/pin-output" || hold FINAL_PIN_READBACK
  if [[ "$ROUTE_MODE" == PAUSED ]];then verify_paused "$NEW";fi
+ if [[ "$TARGET_PR" == 987 ]];then
+  target_987_tree_ok "$H" || hold EXACT_987_TESTED_TREE
+  merged_at="$(gh api "repos/$R/pulls/987" --jq .merged_at)" || hold MERGE_CLOCK_UNVERIFIED
+  merged_epoch="$(date -u -d "$merged_at" +%s)" || hold MERGE_CLOCK_UNVERIFIED
+  prewindow_fence_time "$merged_epoch" || hold MERGE_CLOCK_OUTSIDE_FENCE_PINS_CONVERGED_NO_FRESH_LAUNCH
+  echo "EXACT_987_PAUSED_RUNTIME_GENERATION_ADOPTED old=$OLD new=$NEW merged_at=$merged_at; old process termination NOT claimed; separate prospective admission still required"
+ fi
  echo "${ROUTE_MODE}_TARGET_SUCCESSOR_DEPLOYED target=$NEW relay_unchanged=$ROLD"
  echo "NO_PAID_DISPATCH_NO_ROUTE_CHANGE_NO_POLICY_REWRITE_NO_MIGRATION; source posture preserved; no paid restart or scientific acceptance inferred"
  exit 0

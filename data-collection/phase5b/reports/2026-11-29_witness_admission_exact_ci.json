@@ -1,0 +1,2115 @@
+{
+  "schema": "travnr.phase5b.exact_ci_evidence.v1",
+  "report_kind": "frozen_predecessor_commit_ci_snapshot",
+  "captured_at_utc": "2026-11-29 20:00:10 UTC",
+  "repository": "HKcode22/ReplitTranvr",
+  "pull_request": 987,
+  "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+  "head_branch": "phase5b/20261128-pause-commission-reconcile",
+  "base_sha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+  "checkout_provenance": {
+    "checkout_sha": "00ba5d7f32f4a34450028be94f0b53c3283be4c4",
+    "checkout_tree_sha": "3ec156e1ca38cc377c01e65e4ea8e0acf74ae760",
+    "head_tree_sha": "3ec156e1ca38cc377c01e65e4ea8e0acf74ae760",
+    "content_identical_to_head": true,
+    "merge_parent_shas": [
+      "b7ca27f81d85525a0f473b25859748b5b68ab854",
+      "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0"
+    ],
+    "note": "GitHub pull_request jobs checked out this synthetic merge; Git object metadata establishes identical content to the requested head.",
+    "sources": [
+      "https://api.github.com/repos/HKcode22/ReplitTranvr/git/commits/57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "https://api.github.com/repos/HKcode22/ReplitTranvr/git/commits/00ba5d7f32f4a34450028be94f0b53c3283be4c4"
+    ]
+  },
+  "scope_notes": [
+    "Frozen engineering evidence for the named predecessor commit only. A later code correction requires its own CI results.",
+    "Successful offline and disposable-PostgreSQL jobs do not establish production execution, production scientific closure, or permission for paid/provider operations.",
+    "Counts describe executions. Targeted tests and full suites overlap; counts must not be added as unique coverage.",
+    "Only public workflow/job metadata, selected test counts and positive test markers are retained. Full raw job logs are omitted.",
+    "The 22 skipped jobs are protected or manual live-operation branches; workflow success does not mean those branches executed."
+  ],
+  "run_query": "https://api.github.com/repos/HKcode22/ReplitTranvr/actions/runs?head_sha=57e02aa8cb4acae94f51fc8eba9c3d1119b322e0&per_page=100",
+  "summary": {
+    "workflows_total": 34,
+    "workflows_returned": 34,
+    "workflow_conclusions": {
+      "success": 34
+    },
+    "jobs_total": 63,
+    "job_conclusions": {
+      "success": 41,
+      "skipped": 22
+    },
+    "run_attempts": [
+      1
+    ],
+    "job_attempts": [
+      1
+    ],
+    "paginated_results_complete": true,
+    "failed_jobs": [],
+    "pending_jobs": []
+  },
+  "workflows": [
+    {
+      "id": 46303286752,
+      "name": "Phase5 GitHub FIDS Source Release Guard (OFFLINE ONLY)",
+      "path": ".github/workflows/phase5-github-fids-source-release-guard-offline.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:53:01Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286752",
+      "jobs": [
+        {
+          "id": 141472837476,
+          "name": "no-paid-source-release-tests",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:39Z",
+          "completed_at": "2026-11-29T19:53:01Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286752/job/141472837476"
+        }
+      ]
+    },
+    {
+      "id": 46303286822,
+      "name": "Phase5 proposed Amendment E endpoint evidence review (NO provider)",
+      "path": ".github/workflows/phase5-amendment-e-endpoint-evidence-review-offline.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:52:58Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286822",
+      "jobs": [
+        {
+          "id": 141472838188,
+          "name": "metadata-only-scientific-guard",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:33Z",
+          "completed_at": "2026-11-29T19:52:57Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286822/job/141472838188"
+        }
+      ]
+    },
+    {
+      "id": 46303286699,
+      "name": "Phase5 Stage8 V0079 Prepared Day Proposal (NO provider, NO DB)",
+      "path": ".github/workflows/phase5-stage8-v0079-daily-prepare-proposals-offline.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:53:30Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286699",
+      "jobs": [
+        {
+          "id": 141472837225,
+          "name": "stage8-offline",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:02Z",
+          "completed_at": "2026-11-29T19:53:30Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286699/job/141472837225"
+        }
+      ]
+    },
+    {
+      "id": 46303286781,
+      "name": "Phase6 bounded SOURCE daily preparation and publication (NONPAID, STOP DEFAULT)",
+      "path": ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:53:29Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286781",
+      "jobs": [
+        {
+          "id": 141472838320,
+          "name": "offline-exact-admission-and-day-selection",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:10Z",
+          "completed_at": "2026-11-29T19:53:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286781/job/141472838320"
+        },
+        {
+          "id": 141472839602,
+          "name": "protected-main-one-day-nonpaid",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:12Z",
+          "completed_at": "2026-11-29T19:52:11Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286781/job/141472839602"
+        }
+      ]
+    },
+    {
+      "id": 46303286686,
+      "name": "Phase5 Stage9 exact prepared-day DB writer offline (NO production)",
+      "path": ".github/workflows/phase5-stage9-v0079-db-prepare-offline.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:54:02Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286686",
+      "jobs": [
+        {
+          "id": 141472837650,
+          "name": "offline-stage9",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:20Z",
+          "completed_at": "2026-11-29T19:52:38Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286686/job/141472837650"
+        },
+        {
+          "id": 141472837790,
+          "name": "authentic-v0079-multirefresh-60-writer",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:20Z",
+          "completed_at": "2026-11-29T19:53:05Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286686/job/141472837790"
+        },
+        {
+          "id": 141472837850,
+          "name": "pg16-insert-only-privileges",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:17Z",
+          "completed_at": "2026-11-29T19:53:40Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286686/job/141472837850"
+        },
+        {
+          "id": 141472837896,
+          "name": "authentic-b0062-v0079-full-writer",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:20Z",
+          "completed_at": "2026-11-29T19:54:02Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286686/job/141472837896"
+        }
+      ]
+    },
+    {
+      "id": 46303286689,
+      "name": "YSSY P25 Real PG Receiver Faults (No Paid Provider)",
+      "path": ".github/workflows/phase2g-yssy-p25-release-postgres-ci.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:54:21Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286689",
+      "jobs": [
+        {
+          "id": 141472837389,
+          "name": "actual-postgres",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:23Z",
+          "completed_at": "2026-11-29T19:54:20Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286689/job/141472837389"
+        }
+      ]
+    },
+    {
+      "id": 46303286677,
+      "name": "Phase5 V0088 REAL V0087 queue source-bound Stage14 SQL (DISPOSABLE ONLY)",
+      "path": ".github/workflows/phase5-v0088-real-queue-stage14-disposable-pg16.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:53:55Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286677",
+      "jobs": [
+        {
+          "id": 141472837321,
+          "name": "real-v0087-queue-existing-stage14",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:07Z",
+          "completed_at": "2026-11-29T19:53:54Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286677/job/141472837321"
+        }
+      ]
+    },
+    {
+      "id": 46303286785,
+      "name": "Phase5 V0080 Real GitHub Run Prearm PG16 (NO Paid)",
+      "path": ".github/workflows/phase5-v0080-github-runtime-prearm-real-pg16.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:54:15Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286785",
+      "jobs": [
+        {
+          "id": 141472837929,
+          "name": "real-pg16-no-provider",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:32Z",
+          "completed_at": "2026-11-29T19:54:14Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286785/job/141472837929"
+        },
+        {
+          "id": 141472839219,
+          "name": "prearmed-slot-${{ matrix.wave }}-${{ matrix.slot }}",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:12Z",
+          "completed_at": "2026-11-29T19:52:11Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286785/job/141472839219"
+        }
+      ]
+    },
+    {
+      "id": 46303286680,
+      "name": "Gate4 Exact-ID Handoff — No Provider, Disposable PG16",
+      "path": ".github/workflows/phase3-gate4-owned-handoff-ci.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:54:15Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286680",
+      "jobs": [
+        {
+          "id": 141472837926,
+          "name": "Exact positive ID / signed custody / PostgreSQL16 restricted writer",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:13Z",
+          "completed_at": "2026-11-29T19:54:14Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286680/job/141472837926"
+        }
+      ]
+    },
+    {
+      "id": 46303286655,
+      "name": "YSSY P25 Focused Release — No Provider",
+      "path": ".github/workflows/phase2g-yssy-p25-release-no-provider-ci.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:54:15Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286655",
+      "jobs": [
+        {
+          "id": 141472837876,
+          "name": "focused-guard",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:30Z",
+          "completed_at": "2026-11-29T19:54:14Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286655/job/141472837876"
+        }
+      ]
+    },
+    {
+      "id": 46303286670,
+      "name": "Phase5 V0082 Atomic Segmented Day PostgreSQL16 (No Provider)",
+      "path": ".github/workflows/phase5-v0082-atomic-segmented-day-pg16-no-provider.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:54:07Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286670",
+      "jobs": [
+        {
+          "id": 141472837272,
+          "name": "authentic-atomic-insert-only-pg16 (EXACT_SOURCE_GRID)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:27Z",
+          "completed_at": "2026-11-29T19:53:44Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286670/job/141472837272"
+        },
+        {
+          "id": 141472837642,
+          "name": "authentic-atomic-insert-only-pg16 (COST_UPPER_BOUND)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:03Z",
+          "completed_at": "2026-11-29T19:54:07Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286670/job/141472837642"
+        }
+      ]
+    },
+    {
+      "id": 46303286656,
+      "name": "Phase6 exact workflow admission diagnostics (offline)",
+      "path": ".github/workflows/phase6-admission-diagnostics-offline.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:52:39Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286656",
+      "jobs": [
+        {
+          "id": 141472836739,
+          "name": "exact-shell",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:38Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286656/job/141472836739"
+        }
+      ]
+    },
+    {
+      "id": 46303286777,
+      "name": "Phase5 Replit V5 Reviewed Callback-Only Build (NO Provider)",
+      "path": ".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:53:14Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286777",
+      "jobs": [
+        {
+          "id": 141472837807,
+          "name": "verify-offline-reviewed-receiver-build",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:42Z",
+          "completed_at": "2026-11-29T19:53:13Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286777/job/141472837807"
+        }
+      ]
+    },
+    {
+      "id": 46303286674,
+      "name": "Phase5B source diagnostics offline tests",
+      "path": ".github/workflows/phase5b-source-diagnostics-offline.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:57:00Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286674",
+      "jobs": [
+        {
+          "id": 141472837467,
+          "name": "conditional-query-owner-real-pg16",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:32Z",
+          "completed_at": "2026-11-29T19:53:15Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286674/job/141472837467"
+        },
+        {
+          "id": 141472837744,
+          "name": "fixed-metadata-only",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:12Z",
+          "completed_at": "2026-11-29T19:56:59Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286674/job/141472837744"
+        }
+      ]
+    },
+    {
+      "id": 46303286663,
+      "name": "V3.9 Offline Safety",
+      "path": ".github/workflows/v39-phase0-offline.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:11Z",
+      "updated_at": "2026-11-29T19:58:04Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286663",
+      "jobs": [
+        {
+          "id": 141472837371,
+          "name": "offline-safety",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:39Z",
+          "completed_at": "2026-11-29T19:58:04Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286663/job/141472837371"
+        }
+      ]
+    },
+    {
+      "id": 46303286479,
+      "name": "YSSY P25 Public Receiver Identity (Read-Only, No Provider)",
+      "path": ".github/workflows/phase2g-yssy-p25-published-identity-readonly.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:52:19Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286479",
+      "jobs": [
+        {
+          "id": 141472836246,
+          "name": "hosted-public-get",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:13Z",
+          "completed_at": "2026-11-29T19:52:18Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286479/job/141472836246"
+        }
+      ]
+    },
+    {
+      "id": 46303286585,
+      "name": "Phase5 public GitHub forbids private frozen AeroDataBox flight packets",
+      "path": ".github/workflows/phase5-public-frozen-private-flight-packet-leak-guard.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:52:19Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286585",
+      "jobs": [
+        {
+          "id": 141472836794,
+          "name": "public-repo-private-data-hold",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:14Z",
+          "completed_at": "2026-11-29T19:52:19Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286585/job/141472836794"
+        }
+      ]
+    },
+    {
+      "id": 46303286555,
+      "name": "Phase6 private SOURCE exact existing P5 child admission (OFFLINE NO GO)",
+      "path": ".github/workflows/phase6-source-existing-p5-child-admission-offline-no-provider.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:52:32Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286555",
+      "jobs": [
+        {
+          "id": 141472836465,
+          "name": "original-source-gate-offline-only",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:13Z",
+          "completed_at": "2026-11-29T19:52:32Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286555/job/141472836465"
+        }
+      ]
+    },
+    {
+      "id": 46303286504,
+      "name": "Phase5 V0089 NOLOGIN guard owner plus original Stage14 (DISPOSABLE PG16)",
+      "path": ".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:02Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286504",
+      "jobs": [
+        {
+          "id": 141472836058,
+          "name": "real-v0087-queue-existing-stage14",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:19Z",
+          "completed_at": "2026-11-29T19:53:02Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286504/job/141472836058"
+        }
+      ]
+    },
+    {
+      "id": 46303286490,
+      "name": "Phase5 V0091 genuine-source-to-V0087 scoped enrollment PG16 (NO PROVIDER)",
+      "path": ".github/workflows/phase5-v0091-source-bound-registration-disposable-pg16.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:04Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286490",
+      "jobs": [
+        {
+          "id": 141472835871,
+          "name": "actual-source-bound-v0091-registration",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:17Z",
+          "completed_at": "2026-11-29T19:53:03Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286490/job/141472835871"
+        }
+      ]
+    },
+    {
+      "id": 46303286583,
+      "name": "Phase5 upcoming approved source queue (READ ONLY, NO PROVIDER)",
+      "path": ".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:56Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583",
+      "jobs": [
+        {
+          "id": 141472920425,
+          "name": "offline-admission-regression",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:23Z",
+          "completed_at": "2026-11-29T19:53:55Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472920425"
+        },
+        {
+          "id": 141472921498,
+          "name": "signed-main-source-queue-readonly",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472921498"
+        },
+        {
+          "id": 141472921609,
+          "name": "separately-authorized-future-v0083-post-gh-child",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472921609"
+        },
+        {
+          "id": 141472921662,
+          "name": "separately-authorized-signed-source-children",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472921662"
+        },
+        {
+          "id": 141472921688,
+          "name": "separately-authorized-native-later-pre-gh-child",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472921688"
+        },
+        {
+          "id": 141472921720,
+          "name": "native-t24-source-original-readonly-handoff",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472921720"
+        },
+        {
+          "id": 141472921759,
+          "name": "separately-authorized-native-t24-gh-child",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472921759"
+        },
+        {
+          "id": 141472921783,
+          "name": "private-day-source-parent-authentic-ro-review",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472921783"
+        },
+        {
+          "id": 141472921873,
+          "name": "separately-authorized-current-private-post-children",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472921873"
+        },
+        {
+          "id": 141472921901,
+          "name": "separately-authorized-native-post-producer",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472921901"
+        },
+        {
+          "id": 141472921935,
+          "name": "separately-authorized-native-later-pre-signed-day-batch",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472921935"
+        },
+        {
+          "id": 141472922325,
+          "name": "separately-authorized-stored-source-children",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:29Z",
+          "completed_at": "2026-11-29T19:52:28Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286583/job/141472922325"
+        }
+      ]
+    },
+    {
+      "id": 46303286628,
+      "name": "Phase5 Amendment C Segmented Day Stage6-8 (OFFLINE ONLY)",
+      "path": ".github/workflows/phase5-amendment-c-segmented-day-stage6-stage8-offline.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:54Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286628",
+      "jobs": [
+        {
+          "id": 141472837096,
+          "name": "exact-segmented-day-grid-no-provider",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:06Z",
+          "completed_at": "2026-11-29T19:53:53Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286628/job/141472837096"
+        }
+      ]
+    },
+    {
+      "id": 46303286621,
+      "name": "Phase5B Phase7 actual role executable admission",
+      "path": ".github/workflows/phase5b-phase7-role-successor.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:33Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286621",
+      "jobs": [
+        {
+          "id": 141472837027,
+          "name": "role-admission",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:05Z",
+          "completed_at": "2026-11-29T19:53:33Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286621/job/141472837027"
+        }
+      ]
+    },
+    {
+      "id": 46303286467,
+      "name": "Phase5 SOURCE Login + GitHub Manual Paid Owner — Disposable PG16 only",
+      "path": ".github/workflows/phase5-source-login-and-manual-owner-disposable-pg16.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:19Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286467",
+      "jobs": [
+        {
+          "id": 141472835738,
+          "name": "source-isolation-and-atomic-secret-mock",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:13Z",
+          "completed_at": "2026-11-29T19:53:18Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286467/job/141472835738"
+        }
+      ]
+    },
+    {
+      "id": 46303286538,
+      "name": "Phase5B exact executable successor compatibility",
+      "path": ".github/workflows/phase5b-runtime-successor-compatibility.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:21Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286538",
+      "jobs": [
+        {
+          "id": 141472868739,
+          "name": "phase5b-runtime-compatibility",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:59Z",
+          "completed_at": "2026-11-29T19:53:21Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286538/job/141472868739"
+        }
+      ]
+    },
+    {
+      "id": 46303286508,
+      "name": "Phase7 durable derived bundle (disposable PG16 NO GO)",
+      "path": ".github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:22Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286508",
+      "jobs": [
+        {
+          "id": 141472836665,
+          "name": "conditional-v0116-owner-real-pg16",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:16Z",
+          "completed_at": "2026-11-29T19:53:04Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286508/job/141472836665"
+        },
+        {
+          "id": 141472836961,
+          "name": "disposable-only",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:40Z",
+          "completed_at": "2026-11-29T19:53:21Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286508/job/141472836961"
+        }
+      ]
+    },
+    {
+      "id": 46303286587,
+      "name": "Phase5B conditional T24 existing witness path real PG16 (NO paid)",
+      "path": ".github/workflows/phase5b-conditional-t24-witness-pg16.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:22Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286587",
+      "jobs": [
+        {
+          "id": 141472836718,
+          "name": "actual-independent-t24-pre-commit-witness",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:39Z",
+          "completed_at": "2026-11-29T19:53:21Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286587/job/141472836718"
+        }
+      ]
+    },
+    {
+      "id": 46303286501,
+      "name": "Phase5B prospective conditional POST commissioning and exact publication",
+      "path": ".github/workflows/phase5b-conditional-post-commission.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:52:39Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286501",
+      "jobs": [
+        {
+          "id": 141472836035,
+          "name": "conditional-post-offline-contract",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:13Z",
+          "completed_at": "2026-11-29T19:52:38Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286501/job/141472836035"
+        },
+        {
+          "id": 141472837433,
+          "name": "verify-conditional-post-commission",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:11Z",
+          "completed_at": "2026-11-29T19:52:11Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286501/job/141472837433"
+        },
+        {
+          "id": 141472837731,
+          "name": "publish-one-conditional-post",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:11Z",
+          "completed_at": "2026-11-29T19:52:11Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286501/job/141472837731"
+        }
+      ]
+    },
+    {
+      "id": 46303286539,
+      "name": "Phase5 C+D one queued T24 PRE + independent V0081 witness (STOP default)",
+      "path": ".github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:52:41Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286539",
+      "jobs": [
+        {
+          "id": 141472836266,
+          "name": "offline-queued-t24-packet-witness-and-stop",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:13Z",
+          "completed_at": "2026-11-29T19:52:41Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286539/job/141472836266"
+        },
+        {
+          "id": 141472837681,
+          "name": "one-approved-queued-native-t24",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:11Z",
+          "completed_at": "2026-11-29T19:52:11Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286539/job/141472837681"
+        },
+        {
+          "id": 141472837822,
+          "name": "current-private-native-t24",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:11Z",
+          "completed_at": "2026-11-29T19:52:11Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286539/job/141472837822"
+        }
+      ]
+    },
+    {
+      "id": 46303286599,
+      "name": "Phase5 V0083 Five OTHER REST Category Reservations PG16 (No Provider)",
+      "path": ".github/workflows/phase5-v0083-five-rest-category-atomic-pg16-no-provider.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:11Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286599",
+      "jobs": [
+        {
+          "id": 141472836369,
+          "name": "authentic-v0083-other-rest-pg16",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:12Z",
+          "completed_at": "2026-11-29T19:53:10Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286599/job/141472836369"
+        }
+      ]
+    },
+    {
+      "id": 46303286612,
+      "name": "Phase6 restartable private PRE enrollment (STOP default, no provider)",
+      "path": ".github/workflows/phase6-private-later-enrollment.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:09Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286612",
+      "jobs": [
+        {
+          "id": 141472837114,
+          "name": "offline",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:43Z",
+          "completed_at": "2026-11-29T19:53:08Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286612/job/141472837114"
+        },
+        {
+          "id": 141472838344,
+          "name": "enroll-current-signed-day",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:11Z",
+          "completed_at": "2026-11-29T19:52:11Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286612/job/141472838344"
+        },
+        {
+          "id": 141472885146,
+          "name": "enroll-current-signed-t24-day",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:21Z",
+          "completed_at": "2026-11-29T19:52:11Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286612/job/141472885146"
+        }
+      ]
+    },
+    {
+      "id": 46303286603,
+      "name": "Phase7 exact inert storage commissioning (disposable PG16 NO GO)",
+      "path": ".github/workflows/phase7-inert-storage-disposable-pg16.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:32Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286603",
+      "jobs": [
+        {
+          "id": 141472836772,
+          "name": "exact-inert-storage",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:48Z",
+          "completed_at": "2026-11-29T19:53:32Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286603/job/141472836772"
+        }
+      ]
+    },
+    {
+      "id": 46303286606,
+      "name": "P5 SOURCE NATIVE FLIGHT CANDIDATES READONLY",
+      "path": ".github/workflows/phase5-actual-source-native-flight-candidates-readonly-manual.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:53:35Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286606",
+      "jobs": [
+        {
+          "id": 141472859181,
+          "name": "offline-candidate-review-only",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:03Z",
+          "completed_at": "2026-11-29T19:53:35Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286606/job/141472859181"
+        },
+        {
+          "id": 141472860524,
+          "name": "one-approved-nonpaid-real-source-candidate-review",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:52:16Z",
+          "completed_at": "2026-11-29T19:52:15Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286606/job/141472860524"
+        }
+      ]
+    },
+    {
+      "id": 46303286483,
+      "name": "P5 POST ",
+      "path": ".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "57e02aa8cb4acae94f51fc8eba9c3d1119b322e0",
+      "head_branch": "phase5b/20261128-pause-commission-reconcile",
+      "created_at": "2026-11-29T19:52:10Z",
+      "updated_at": "2026-11-29T19:54:45Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286483",
+      "jobs": [
+        {
+          "id": 141473125113,
+          "name": "offline-pr-no-provider",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:14Z",
+          "completed_at": "2026-11-29T19:53:34Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286483/job/141473125113"
+        },
+        {
+          "id": 141473125502,
+          "name": "actual-post-partition-disposable-pg16",
+          "status": "completed",
+          "conclusion": "success",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:23Z",
+          "completed_at": "2026-11-29T19:54:44Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286483/job/141473125502"
+        },
+        {
+          "id": 141473126567,
+          "name": "exact-main-post-actors-only",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:13Z",
+          "completed_at": "2026-11-29T19:53:12Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286483/job/141473126567"
+        },
+        {
+          "id": 141473126592,
+          "name": "exact-signed-one-v0083-future-post",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_attempt": 1,
+          "started_at": "2026-11-29T19:53:13Z",
+          "completed_at": "2026-11-29T19:53:12Z",
+          "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286483/job/141473126592"
+        }
+      ]
+    }
+  ],
+  "key_gate_summary": [
+    {
+      "run_id": 46303286674,
+      "job_id": 141472837744,
+      "scope": "Full offline suite",
+      "files_passed": 660,
+      "files_skipped": 51,
+      "files_total": 711,
+      "tests_passed": 4794,
+      "tests_skipped": 274,
+      "tests_total": 5068
+    },
+    {
+      "run_id": 46303286663,
+      "job_id": 141472837371,
+      "scope": "Offline safety aggregate full-suite result, logged twice",
+      "observed_executions": 2,
+      "files_passed": 667,
+      "files_skipped": 44,
+      "files_total": 711,
+      "tests_passed": 4812,
+      "tests_skipped": 256,
+      "tests_total": 5068
+    },
+    {
+      "run_id": 46303286663,
+      "job_id": 141472837371,
+      "scope": "Separate STAGED Gate3 V0065 disposable PG16",
+      "files_passed": 1,
+      "tests_passed": 1,
+      "tests_skipped": 0
+    },
+    {
+      "run_id": 46303286490,
+      "job_id": 141472835871,
+      "scope": "V0091 actual source to existing Stage14",
+      "files_passed": 1,
+      "tests_passed": 12,
+      "tests_skipped": 0
+    },
+    {
+      "run_id": 46303286677,
+      "job_id": 141472837321,
+      "scope": "V0088 original queue and Stage14 compatibility",
+      "files_passed": 2,
+      "tests_passed": 12,
+      "tests_skipped": 5,
+      "tests_total": 17
+    },
+    {
+      "run_id": 46303286538,
+      "job_id": 141472868739,
+      "scope": "Exact executable successor compatibility",
+      "tests_passed": 42,
+      "tests_failed": 0,
+      "tests_skipped": 0
+    },
+    {
+      "run_id": 46303286674,
+      "job_id": 141472837467,
+      "scope": "Conditional query owner actual PG16",
+      "tests_passed": 5,
+      "tests_failed": 0,
+      "tests_skipped": 0
+    },
+    {
+      "run_id": 46303286587,
+      "job_id": 141472836718,
+      "scope": "Actual independent T24 PRE commit witness",
+      "files_passed": 1,
+      "tests_passed": 8,
+      "tests_skipped": 0
+    }
+  ],
+  "selected_risk_test_file_evidence": [
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase6_stored_source_native_candidate_audit_v39.test.ts",
+      "total_tests": 29,
+      "passed_tests": 29,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:55:43.5253157Z",
+      "log_excerpt": "2026-11-29T19:55:43.5253157Z  ✓ tests/phase6_stored_source_native_candidate_audit_v39.test.ts (29 tests) 120ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:49.6781487Z"
+    },
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase5_conditional_bound_source_review_v39.test.ts",
+      "total_tests": 8,
+      "passed_tests": 8,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:55:43.5326938Z",
+      "log_excerpt": "2026-11-29T19:55:43.5326938Z  ✓ tests/phase5_conditional_bound_source_review_v39.test.ts (8 tests) 118ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:49.7016871Z"
+    },
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts",
+      "total_tests": 12,
+      "passed_tests": 0,
+      "skipped_tests": 12,
+      "timestamp_utc": "2026-11-29T19:55:43.5331745Z",
+      "log_excerpt": "2026-11-29T19:55:43.5331745Z  ↓ tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts (12 tests | 12 skipped)",
+      "observed_executions": 1,
+      "last_timestamp_utc": "2026-11-29T19:55:43.5331745Z"
+    },
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase5_stage14_bound_flight_pre_real_pg_v39.test.ts",
+      "total_tests": 8,
+      "passed_tests": 0,
+      "skipped_tests": 8,
+      "timestamp_utc": "2026-11-29T19:55:44.7249103Z",
+      "log_excerpt": "2026-11-29T19:55:44.7249103Z  ↓ tests/phase5_stage14_bound_flight_pre_real_pg_v39.test.ts (8 tests | 8 skipped)",
+      "observed_executions": 1,
+      "last_timestamp_utc": "2026-11-29T19:55:44.7249103Z"
+    },
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase7_local_private_pre_handoff_v39.test.ts",
+      "total_tests": 13,
+      "passed_tests": 13,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:55:46.3306832Z",
+      "log_excerpt": "2026-11-29T19:55:46.3306832Z  ✓ tests/phase7_local_private_pre_handoff_v39.test.ts (13 tests) 58ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:50.1076718Z"
+    },
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase5_stage4_scoped_v0079_real_pg_v39.test.ts",
+      "total_tests": 7,
+      "passed_tests": 0,
+      "skipped_tests": 7,
+      "timestamp_utc": "2026-11-29T19:55:48.9382877Z",
+      "log_excerpt": "2026-11-29T19:55:48.9382877Z  ↓ tests/phase5_stage4_scoped_v0079_real_pg_v39.test.ts (7 tests | 7 skipped)",
+      "observed_executions": 1,
+      "last_timestamp_utc": "2026-11-29T19:55:48.9382877Z"
+    },
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase7_signed_pre_field_proof_v39.test.ts",
+      "total_tests": 7,
+      "passed_tests": 7,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:55:57.6096440Z",
+      "log_excerpt": "2026-11-29T19:55:57.6096440Z  ✓ tests/phase7_signed_pre_field_proof_v39.test.ts (7 tests) 33ms",
+      "observed_executions": 1,
+      "last_timestamp_utc": "2026-11-29T19:55:57.6096440Z"
+    },
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase7_independent_noaa_receipt_v39.test.ts",
+      "total_tests": 6,
+      "passed_tests": 6,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:56:00.0433829Z",
+      "log_excerpt": "2026-11-29T19:56:00.0433829Z  ✓ tests/phase7_independent_noaa_receipt_v39.test.ts (6 tests) 37ms",
+      "observed_executions": 1,
+      "last_timestamp_utc": "2026-11-29T19:56:00.0433829Z"
+    },
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase5_signed_later_pre_day_registry_v39.test.ts",
+      "total_tests": 8,
+      "passed_tests": 8,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:56:02.0182291Z",
+      "log_excerpt": "2026-11-29T19:56:02.0182291Z  ✓ tests/phase5_signed_later_pre_day_registry_v39.test.ts (8 tests) 18ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:50.5576319Z"
+    },
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase5b_fids_response_diagnostics_v39.test.ts",
+      "total_tests": 15,
+      "passed_tests": 15,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:56:03.2236376Z",
+      "log_excerpt": "2026-11-29T19:56:03.2236376Z  ✓ tests/phase5b_fids_response_diagnostics_v39.test.ts (15 tests) 141ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:48.9549165Z"
+    },
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase5_conditional_fids_service_recovery_v39.test.ts",
+      "total_tests": 13,
+      "passed_tests": 13,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:56:05.0801423Z",
+      "log_excerpt": "2026-11-29T19:56:05.0801423Z  ✓ tests/phase5_conditional_fids_service_recovery_v39.test.ts (13 tests) 27ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:50.3017065Z"
+    },
+    {
+      "job_id": 141472837744,
+      "run_id": 46303286674,
+      "path": "tests/phase3_gate05_free_feed_429_pacing_contract_v39.test.ts",
+      "total_tests": 3,
+      "passed_tests": 3,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:56:41.3600882Z",
+      "log_excerpt": "2026-11-29T19:56:41.3600882Z  ✓ tests/phase3_gate05_free_feed_429_pacing_contract_v39.test.ts (3 tests) 34ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:50.1166145Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts",
+      "total_tests": 12,
+      "passed_tests": 0,
+      "skipped_tests": 12,
+      "timestamp_utc": "2026-11-29T19:54:06.5698125Z",
+      "log_excerpt": "2026-11-29T19:54:06.5698125Z  ↓ tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts (12 tests | 12 skipped)",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:52.5507781Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase6_stored_source_native_candidate_audit_v39.test.ts",
+      "total_tests": 29,
+      "passed_tests": 29,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:54:06.5820038Z",
+      "log_excerpt": "2026-11-29T19:54:06.5820038Z  ✓ tests/phase6_stored_source_native_candidate_audit_v39.test.ts (29 tests) 171ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:55:52.4417752Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase5_conditional_bound_source_review_v39.test.ts",
+      "total_tests": 8,
+      "passed_tests": 8,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:54:06.5951323Z",
+      "log_excerpt": "2026-11-29T19:54:06.5951323Z  ✓ tests/phase5_conditional_bound_source_review_v39.test.ts (8 tests) 185ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:55:52.1169562Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase5_stage14_bound_flight_pre_real_pg_v39.test.ts",
+      "total_tests": 8,
+      "passed_tests": 0,
+      "skipped_tests": 8,
+      "timestamp_utc": "2026-11-29T19:54:08.2028798Z",
+      "log_excerpt": "2026-11-29T19:54:08.2028798Z  ↓ tests/phase5_stage14_bound_flight_pre_real_pg_v39.test.ts (8 tests | 8 skipped)",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:53.4642725Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase7_local_private_pre_handoff_v39.test.ts",
+      "total_tests": 13,
+      "passed_tests": 13,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:54:10.4472542Z",
+      "log_excerpt": "2026-11-29T19:54:10.4472542Z  ✓ tests/phase7_local_private_pre_handoff_v39.test.ts (13 tests) 120ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:55:54.8429854Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase5_stage4_scoped_v0079_real_pg_v39.test.ts",
+      "total_tests": 7,
+      "passed_tests": 0,
+      "skipped_tests": 7,
+      "timestamp_utc": "2026-11-29T19:54:13.9319839Z",
+      "log_excerpt": "2026-11-29T19:54:13.9319839Z  ↓ tests/phase5_stage4_scoped_v0079_real_pg_v39.test.ts (7 tests | 7 skipped)",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:53.8325324Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase7_signed_pre_field_proof_v39.test.ts",
+      "total_tests": 7,
+      "passed_tests": 7,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:54:27.1860967Z",
+      "log_excerpt": "2026-11-29T19:54:27.1860967Z  ✓ tests/phase7_signed_pre_field_proof_v39.test.ts (7 tests) 35ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:05.7092247Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase7_independent_noaa_receipt_v39.test.ts",
+      "total_tests": 6,
+      "passed_tests": 6,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:54:30.8682533Z",
+      "log_excerpt": "2026-11-29T19:54:30.8682533Z  ✓ tests/phase7_independent_noaa_receipt_v39.test.ts (6 tests) 48ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:00.7659765Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase5_signed_later_pre_day_registry_v39.test.ts",
+      "total_tests": 8,
+      "passed_tests": 8,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:54:33.9560762Z",
+      "log_excerpt": "2026-11-29T19:54:33.9560762Z  ✓ tests/phase5_signed_later_pre_day_registry_v39.test.ts (8 tests) 22ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:11.4649391Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase5b_fids_response_diagnostics_v39.test.ts",
+      "total_tests": 15,
+      "passed_tests": 15,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:54:35.8885596Z",
+      "log_excerpt": "2026-11-29T19:54:35.8885596Z  ✓ tests/phase5b_fids_response_diagnostics_v39.test.ts (15 tests) 122ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:55:54.5881436Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase5_conditional_fids_service_recovery_v39.test.ts",
+      "total_tests": 13,
+      "passed_tests": 13,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:54:38.5000178Z",
+      "log_excerpt": "2026-11-29T19:54:38.5000178Z  ✓ tests/phase5_conditional_fids_service_recovery_v39.test.ts (13 tests) 23ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:10.7469846Z"
+    },
+    {
+      "job_id": 141472837371,
+      "run_id": 46303286663,
+      "path": "tests/phase3_gate05_free_feed_429_pacing_contract_v39.test.ts",
+      "total_tests": 3,
+      "passed_tests": 3,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:55:25.6122321Z",
+      "log_excerpt": "2026-11-29T19:55:25.6122321Z  ✓ tests/phase3_gate05_free_feed_429_pacing_contract_v39.test.ts (3 tests) 37ms",
+      "observed_executions": 2,
+      "last_timestamp_utc": "2026-11-29T19:56:04.9039695Z"
+    },
+    {
+      "job_id": 141472835871,
+      "run_id": 46303286490,
+      "path": "tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts",
+      "total_tests": 12,
+      "passed_tests": 12,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:52:59.8970628Z",
+      "log_excerpt": "2026-11-29T19:52:59.8970628Z  ✓ tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts (12 tests) 2577ms",
+      "observed_executions": 1,
+      "last_timestamp_utc": "2026-11-29T19:52:59.8970628Z"
+    },
+    {
+      "job_id": 141472837321,
+      "run_id": 46303286677,
+      "path": "tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts",
+      "total_tests": 12,
+      "passed_tests": 7,
+      "skipped_tests": 5,
+      "timestamp_utc": "2026-11-29T19:53:46.1789344Z",
+      "log_excerpt": "2026-11-29T19:53:46.1789344Z  ✓ tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts (12 tests | 5 skipped) 266ms",
+      "observed_executions": 1,
+      "last_timestamp_utc": "2026-11-29T19:53:46.1789344Z"
+    },
+    {
+      "job_id": 141472836718,
+      "run_id": 46303286587,
+      "path": "tests/phase5_stage14_bound_flight_pre_real_pg_v39.test.ts",
+      "total_tests": 8,
+      "passed_tests": 8,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:53:17.1159370Z",
+      "log_excerpt": "2026-11-29T19:53:17.1159370Z  ✓ tests/phase5_stage14_bound_flight_pre_real_pg_v39.test.ts (8 tests) 209ms",
+      "observed_executions": 1,
+      "last_timestamp_utc": "2026-11-29T19:53:17.1159370Z"
+    },
+    {
+      "job_id": 141472837027,
+      "run_id": 46303286621,
+      "path": "tests/phase7_local_private_pre_handoff_v39.test.ts",
+      "total_tests": 13,
+      "passed_tests": 13,
+      "skipped_tests": 0,
+      "timestamp_utc": "2026-11-29T19:53:30.4835293Z",
+      "log_excerpt": "2026-11-29T19:53:30.4835293Z  ✓ tests/phase7_local_private_pre_handoff_v39.test.ts (13 tests) 68ms",
+      "observed_executions": 1,
+      "last_timestamp_utc": "2026-11-29T19:53:30.4835293Z"
+    }
+  ],
+  "source_diagnostic_step_test_summaries": [
+    {
+      "command": "node --test tests/phase5b_source_diagnostics_v39.test.mjs tests/phase5b_recovery_register_v39.test.mjs tests/phase5b_retention_p7_inventory_v39.test.mjs tests/phase5b_cutover_quiet_v39.test.mjs tests/phase5b_conditional_query_scope_owner_v39.test.mjs tests/phase5b_maintenance_and_f017_owner_v39.test.mjs tests/phase5b_owner_local_policy_predecessor_v39.test.mjs",
+      "summaries": [
+        "# tests 64",
+        "# pass 64",
+        "# fail 0",
+        "# skipped 0"
+      ]
+    },
+    {
+      "command": "bash -n scripts/v39_phase5b_scientific_pause_owner.sh && node --check scripts/v39_phase5b_resume_conditional_commission_owner.mjs && node --test tests/phase5b_scientific_pause_owner_v39.test.mjs tests/phase5b_resume_conditional_commission_owner_v39.test.mjs",
+      "summaries": [
+        "# tests 23",
+        "# pass 23",
+        "# fail 0",
+        "# skipped 0"
+      ]
+    },
+    {
+      "command": "node --check scripts/v39_phase5b_v0115_owner_once_v39.mjs && node --test tests/phase5b_callback_worker_scope_v39.test.mjs",
+      "summaries": [
+        "# tests 12",
+        "# pass 12",
+        "# fail 0",
+        "# skipped 0"
+      ]
+    },
+    {
+      "command": "node --test tests/phase5b_retention_recovery_owner_v39.test.mjs",
+      "summaries": [
+        "# tests 7",
+        "# pass 7",
+        "# fail 0",
+        "# skipped 0"
+      ]
+    },
+    {
+      "command": "bash -n scripts/v39_phase5b_paused_bulk_repair_985_owner.sh && node --check scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs && node --test tests/phase5b_paused_bulk_repair_owner_v39.test.mjs tests/phase5b_pre_actor_diagnostic_owner_v39.test.mjs",
+      "summaries": [
+        "# tests 67",
+        "# pass 67",
+        "# fail 0",
+        "# skipped 0"
+      ]
+    },
+    {
+      "command": "node --test tests/phase5b_production_successor_owner_v39.test.mjs tests/phase5b_budget_reconcile_owner_v39.test.mjs tests/phase6_free_account_audit_v39.test.mjs",
+      "summaries": [
+        "# tests 61",
+        "# pass 61",
+        "# fail 0",
+        "# skipped 0"
+      ]
+    },
+    {
+      "command": "set -Eeuo pipefail",
+      "summaries": [
+        "# tests 29",
+        "# pass 29",
+        "# fail 0",
+        "# skipped 0",
+        "# tests 588",
+        "# pass 588",
+        "# fail 0",
+        "# skipped 0"
+      ],
+      "step_name": "Bounded Day5 and Day8 preparation, pilot, V0116 owner and credential separation"
+    },
+    {
+      "command": "npm test",
+      "summaries": [
+        " Test Files  660 passed | 51 skipped (711)",
+        "      Tests  4794 passed | 274 skipped (5068)"
+      ]
+    },
+    {
+      "command": "npx vitest run tests/phase5b_conditional_frozen_t_retime_v39.test.ts",
+      "summaries": [
+        " Test Files  1 passed (1)",
+        "      Tests  14 passed (14)"
+      ]
+    },
+    {
+      "command": "npx --no-install vitest run tests/phase6_conditional_schedule_producer_v39.test.ts tests/phase6_conditional_schedule_producer_integration_v39.test.ts",
+      "summaries": [
+        " Test Files  2 passed (2)",
+        "      Tests  106 passed (106)"
+      ]
+    },
+    {
+      "command": "npx vitest run tests/phase3_gate05_free_feed_429_pacing_contract_v39.test.ts tests/phase5b_fids_response_diagnostics_v39.test.ts tests/phase5_no_provider_prearm_clock_v39.test.ts tests/phase5_conditional_fids_service_recovery_v39.test.ts tests/phase5_conditional_bound_source_review_v39.test.ts tests/phase5_signed_later_pre_day_registry_v39.test.ts tests/phase5_amendment_e_real_fids_original_feature_compiler_v39.test.ts tests/phase5_conditional_signed_schedule_pair_v39.test.ts tests/phase5_amendment_e_gateout_label_v39.test.ts tests/phase5_scoped_fids_source_bridge_v39.test.ts tests/phase4_gate5_g5a_native_fids_identity_v39.test.ts tests/phase5b_conditional_source_signer_scope_v39.test.ts tests/phase5_prospective_fids_identity_custody_v39.test.ts tests/phase6_stored_source_native_candidate_audit_v39.test.ts tests/phase7_local_private_pre_handoff_v39.test.ts tests/phase6_native_post_pre_candidates_v39.test.ts",
+      "summaries": [
+        " Test Files  16 passed (16)",
+        "      Tests  207 passed (207)"
+      ]
+    },
+    {
+      "command": "npx --no-install tsx --test tests/phase6_stored_source_postcommit_native_audit_v39.test.mjs tests/phase5b_conditional_policy_candidate_v39.test.mjs tests/phase6_stored_source_child_dispatcher_v39.test.mjs tests/phase6_nonpaid_source_day_github_runtime_v39.test.mjs",
+      "summaries": [
+        "# tests 65",
+        "# pass 65",
+        "# fail 0",
+        "# skipped 0"
+      ]
+    },
+    {
+      "command": "node --test tests/phase5b_progress_report_v39.test.mjs tests/phase5b_paid_audit_cli_transport_v39.test.mjs tests/phase5b_owner_wait_once_980_v39.test.mjs",
+      "summaries": [
+        "# tests 6",
+        "# pass 6",
+        "# fail 0",
+        "# skipped 0"
+      ]
+    }
+  ],
+  "selected_node_test_pass_markers": [
+    "2026-11-29T19:55:21.7789279Z ok 488 - T166 Day8 complete zero T24 stops before new T6/T90/POST admission and saves HOLD",
+    "2026-11-29T19:55:21.7790261Z ok 489 - T166 Day8 early zero waits for complete T24 clocks and permits genuine all-tier witness",
+    "2026-11-29T19:55:21.7791052Z ok 490 - T166 Day8 unverified T24 evidence prevents later new paid admission",
+    "2026-11-29T19:55:21.7791836Z ok 491 - T166 Day8 unverified T24 evidence prevents later new paid admission",
+    "2026-11-29T19:55:21.7792613Z ok 492 - T166 Day8 unverified T24 evidence prevents later new paid admission",
+    "2026-11-29T19:55:21.7793396Z ok 493 - T166 Day8 unverified T24 evidence prevents later new paid admission",
+    "2026-11-29T19:55:21.7794411Z ok 494 - T166 Day8 zero T24 permits only existing intent reconciliation, never new POST",
+    "2026-11-29T19:55:21.7795091Z ok 495 - T166 parent refuses a fresh ACK in prior-intent mode",
+    "2026-11-29T19:55:26.9327268Z ok 581 - T166 distinguishes observed member counts, unbound slots and all-tier witnesses",
+    "2026-11-29T19:55:26.9328250Z ok 582 - T166 rejects contradictory witness or member denominator",
+    "2026-11-29T19:55:26.9329093Z ok 583 - T166 rejects contradictory witness or member denominator",
+    "2026-11-29T19:55:26.9329940Z ok 584 - T166 rejects contradictory witness or member denominator",
+    "2026-11-29T19:55:26.9330793Z ok 585 - T166 rejects contradictory witness or member denominator",
+    "2026-11-29T19:55:26.9331857Z ok 586 - T166 read-only prior reconciliation requires authentic existing intent and never dispatches",
+    "2026-11-29T19:56:52.6892120Z ok 4 - T095 exact additive successor retains only earlier native registry digest",
+    "2026-11-29T19:56:52.6898395Z ok 5 - T096 earlier native day does not inherit future conditional clock",
+    "2026-11-29T19:56:52.6900562Z ok 6 - T095 actual registry verifier retains an intact Ed25519 native predecessor wire and rejects tampering",
+    "2026-11-29T19:56:52.6902322Z ok 7 - T107 candidate validates actual proof public key, not an arbitrary distinct digest",
+    "2026-11-29T19:56:52.6903730Z ok 8 - T109 candidate must preserve an actually valid native feature review",
+    "2026-11-29T19:56:52.7108511Z ok 30 - T109 custody native readiness requires rights-bound actual feature review, not approved flag alone"
+  ],
+  "selected_job_log_evidence": [
+    {
+      "run_id": 46303286674,
+      "job_id": 141472837744,
+      "job_name": "fixed-metadata-only",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286674/job/141472837744",
+      "summary_excerpts": [
+        "2026-11-29T19:53:23.2284075Z # tests 64",
+        "2026-11-29T19:53:23.2284455Z # pass 64",
+        "2026-11-29T19:53:23.2284561Z # fail 0",
+        "2026-11-29T19:53:23.2284782Z # skipped 0",
+        "2026-11-29T19:54:04.5179549Z # tests 23",
+        "2026-11-29T19:54:04.5179897Z # pass 23",
+        "2026-11-29T19:54:04.5180069Z # fail 0",
+        "2026-11-29T19:54:04.5180433Z # skipped 0",
+        "2026-11-29T19:54:31.3598478Z # tests 12",
+        "2026-11-29T19:54:31.3598843Z # pass 12",
+        "2026-11-29T19:54:31.3599014Z # fail 0",
+        "2026-11-29T19:54:31.3599956Z # skipped 0",
+        "2026-11-29T19:54:40.6265660Z # tests 7",
+        "2026-11-29T19:54:40.6268879Z # pass 7",
+        "2026-11-29T19:54:40.6269349Z # fail 0",
+        "2026-11-29T19:54:40.6269754Z # skipped 0",
+        "2026-11-29T19:54:49.8602279Z # tests 67",
+        "2026-11-29T19:54:49.8602504Z # pass 67",
+        "2026-11-29T19:54:49.8602611Z # fail 0",
+        "2026-11-29T19:54:49.8602837Z # skipped 0",
+        "2026-11-29T19:55:02.4388871Z # tests 61",
+        "2026-11-29T19:55:02.4389139Z # pass 61",
+        "2026-11-29T19:55:02.4389249Z # fail 0",
+        "2026-11-29T19:55:02.4389498Z # skipped 0",
+        "2026-11-29T19:55:19.4100179Z # tests 29",
+        "2026-11-29T19:55:19.4100529Z # pass 29",
+        "2026-11-29T19:55:19.4100705Z # fail 0",
+        "2026-11-29T19:55:19.4101107Z # skipped 0",
+        "2026-11-29T19:55:26.9334932Z # tests 588",
+        "2026-11-29T19:55:26.9335149Z # pass 588",
+        "2026-11-29T19:55:26.9335256Z # fail 0",
+        "2026-11-29T19:55:26.9335478Z # skipped 0",
+        "2026-11-29T19:56:44.4509215Z  Test Files  660 passed | 51 skipped (711)",
+        "2026-11-29T19:56:44.4541572Z       Tests  4794 passed | 274 skipped (5068)",
+        "2026-11-29T19:56:46.0415439Z  Test Files  1 passed (1)",
+        "2026-11-29T19:56:46.0416080Z       Tests  14 passed (14)",
+        "2026-11-29T19:56:47.9012955Z  Test Files  2 passed (2)",
+        "2026-11-29T19:56:47.9013522Z       Tests  106 passed (106)",
+        "2026-11-29T19:56:50.8430309Z  Test Files  16 passed (16)",
+        "2026-11-29T19:56:50.8430846Z       Tests  207 passed (207)",
+        "2026-11-29T19:56:52.7166185Z # tests 65",
+        "2026-11-29T19:56:52.7166403Z # pass 65",
+        "2026-11-29T19:56:52.7166509Z # fail 0",
+        "2026-11-29T19:56:52.7166735Z # skipped 0",
+        "2026-11-29T19:56:55.7454812Z # tests 6",
+        "2026-11-29T19:56:55.7466144Z # pass 6",
+        "2026-11-29T19:56:55.7466336Z # fail 0",
+        "2026-11-29T19:56:55.7466716Z # skipped 0"
+      ],
+      "positive_markers": [
+        "GATE05_PREWARM_READONLY_EXACT_RECEIVER_PASS"
+      ]
+    },
+    {
+      "run_id": 46303286663,
+      "job_id": 141472837371,
+      "job_name": "offline-safety",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286663/job/141472837371",
+      "summary_excerpts": [
+        "2026-11-29T19:55:29.7507184Z  Test Files  667 passed | 44 skipped (711)",
+        "2026-11-29T19:55:29.7546143Z       Tests  4812 passed | 256 skipped (5068)",
+        "2026-11-29T19:56:55.5473707Z  Test Files  667 passed | 44 skipped (711)",
+        "2026-11-29T19:56:55.5514686Z       Tests  4812 passed | 256 skipped (5068)",
+        "2026-11-29T19:58:01.4360297Z  Test Files  1 passed (1)",
+        "2026-11-29T19:58:01.4361074Z       Tests  1 passed (1)"
+      ],
+      "positive_markers": [
+        "GATE05_PREWARM_READONLY_EXACT_RECEIVER_PASS",
+        "GATE3_STAGED_SQL_REAL_PG16_CI_ONLY=PASS"
+      ]
+    },
+    {
+      "run_id": 46303286490,
+      "job_id": 141472835871,
+      "job_name": "actual-source-bound-v0091-registration",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286490/job/141472835871",
+      "summary_excerpts": [
+        "2026-11-29T19:52:53.8106888Z # tests 21",
+        "2026-11-29T19:52:53.8107352Z # pass 21",
+        "2026-11-29T19:52:53.8107541Z # fail 0",
+        "2026-11-29T19:52:53.8108084Z # skipped 0",
+        "2026-11-29T19:52:59.9007319Z  Test Files  1 passed (1)",
+        "2026-11-29T19:52:59.9008265Z       Tests  12 passed (12)"
+      ],
+      "positive_markers": [
+        "P6_V0100_REAL_OWNER_FRESH_EXACT_BODY_ACL_NO_REPLAY_PASS",
+        "P5_V0091_REAL_NON_SUPERUSER_OWNER_INSTALLER_ONCE_AND_REPEAT_HOLD_PASS",
+        "T073_V0112_REAL_NON_SUPERUSER_COMMIT_ROLLBACK_REPEAT_NO_LASTING_GRANT_PASS",
+        "T140_V0114_COMPLETE_NON_SUPERUSER_MIGRATION_ROLLBACK_PASS",
+        "T140_V0114_REAL_OWNER_COMMIT_INDEPENDENT_READBACK_MINIMUM_COLUMN_ACL_PASS",
+        "T140_V0114_EXACT_INSTALLED_INSPECTION_NO_DDL_AND_RAW_REPLAY_HOLD_PASS",
+        "S010_V0115_ACTUAL_NONSUPERUSER_OWNER_INSTALL_EXACT_ACL_NO_REPLAY_PASS",
+        "P6_V0100_REAL_ORIGINAL_EXACT_REPLAY_CONFLICT_PREPARE_ROLE_PASS",
+        "P5_V0091_REAL_V0079_ORIGINAL_TO_V0087_QUEUE_TO_STAGE14_PREPARE_ROLE_PASS",
+        "P5_V0088_REAL_STAGE14_V0087_QUEUE_ONTIME_RECEIPT_PASS",
+        "I147_T143_REAL_RESTRICTED_CONDITIONAL_POST_T6_READER_PASS",
+        "S007_REAL_RESTRICTED_CONDITIONAL_T6_PACKET_B_SIGNED_T24_WITNESS_PASS",
+        "P5B_PROSPECTIVE_PILOT_ACTUAL_PG16_PRESERVATION_READBACK_PASS",
+        "S011_REAL_STUDY_PRE_PACKET_B_LIVE_LINK_METADATA_BEFORE_AFTER_EXPIRY_PASS",
+        "I149_T146_REAL_RESTRICTED_CONDITIONAL_T6_PACKET_B_GROUP_PASS",
+        "I157_T154_ACTUAL_OWNER_PG16_ORIGINAL_T6_LINK_AND_VALIDATED_CONDITIONAL_BYTES_PASS",
+        "I157_T154_EXPIRED_SOURCE_LINK_NO_EXACT_ATTRIBUTION_DURABLE_COHORT_SURVIVES_PASS",
+        "I164_T161_ACTUAL_RESTRICTED_DAY8_STAGE14_COHORT7_OWNER_SQL_PASS",
+        "P5_V0091_REAL_ORIGINAL_SOURCE_TO_V0087_QUEUE_TO_EXISTING_STAGE14_PASS"
+      ]
+    },
+    {
+      "run_id": 46303286677,
+      "job_id": 141472837321,
+      "job_name": "real-v0087-queue-existing-stage14",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286677/job/141472837321",
+      "summary_excerpts": [
+        "2026-11-29T19:53:46.1827956Z  Test Files  2 passed (2)",
+        "2026-11-29T19:53:46.1828781Z       Tests  12 passed | 5 skipped (17)"
+      ],
+      "positive_markers": [
+        "P5_V0088_REAL_STAGE14_V0087_QUEUE_ONTIME_RECEIPT_PASS",
+        "P5_V0088_REAL_QUEUE_AND_E_CATEGORICAL_PRE_PERSISTED_NO_PAID_SUCCESS"
+      ]
+    },
+    {
+      "run_id": 46303286538,
+      "job_id": 141472868739,
+      "job_name": "phase5b-runtime-compatibility",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286538/job/141472868739",
+      "summary_excerpts": [
+        "2026-11-29T19:53:19.9971862Z # tests 42",
+        "2026-11-29T19:53:19.9972359Z # pass 42",
+        "2026-11-29T19:53:19.9972586Z # fail 0",
+        "2026-11-29T19:53:19.9973069Z # skipped 0"
+      ],
+      "positive_markers": []
+    },
+    {
+      "run_id": 46303286674,
+      "job_id": 141472837467,
+      "job_name": "conditional-query-owner-real-pg16",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286674/job/141472837467",
+      "summary_excerpts": [
+        "2026-11-29T19:53:09.0509816Z # tests 5",
+        "2026-11-29T19:53:09.0511204Z # pass 5",
+        "2026-11-29T19:53:09.0511536Z # fail 0",
+        "2026-11-29T19:53:09.0512305Z # skipped 0"
+      ],
+      "positive_markers": []
+    },
+    {
+      "run_id": 46303286587,
+      "job_id": 141472836718,
+      "job_name": "actual-independent-t24-pre-commit-witness",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286587/job/141472836718",
+      "summary_excerpts": [
+        "2026-11-29T19:53:17.1202146Z  Test Files  1 passed (1)",
+        "2026-11-29T19:53:17.1203134Z       Tests  8 passed (8)"
+      ],
+      "positive_markers": [
+        "T074_V0111_V0113_REAL_NON_SUPERUSER_ATOMIC_ROLLBACK_COMMIT_ACL_PASS",
+        "P5B_NATIVE_AND_CONDITIONAL_TWO_DB_COMMIT_WITNESS=PASS NATIVE_COMMIT_TRACKING=OFF PROVIDER_CALLS=0 PRODUCTION_DB_WRITES=0 T6_T90=HOLD PHASE6_GO=0"
+      ]
+    },
+    {
+      "run_id": 46303286483,
+      "job_id": 141473125502,
+      "job_name": "actual-post-partition-disposable-pg16",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286483/job/141473125502",
+      "summary_excerpts": [
+        "2026-11-29T19:54:24.9346255Z  Test Files  1 passed (1)",
+        "2026-11-29T19:54:24.9347269Z       Tests  1 passed | 3 skipped (4)",
+        "2026-11-29T19:54:42.3069952Z  Test Files  2 passed (2)",
+        "2026-11-29T19:54:42.3070635Z       Tests  5 passed (5)"
+      ],
+      "positive_markers": [
+        "F048_ACTUAL_POST_RESTRICTED_TRANSACTION_CLEANUP_AND_FINAL_CLOCK_PASS",
+        "P6_POST_ACTUAL_SINGLETON_AND_BATCH_SOURCE_ADMISSION_PG16_PASS",
+        "P6_POST_ACTUAL_PARTITION_RESTRICTED_PG16=PASS SYNTHETIC_ONLY PROVIDER_CALLS=0",
+        "P6_NATIVE_POST_REAL_PG16_ORPHAN_RECOVERY_NO_REINSERT_NO_PROVIDER_PASS",
+        "P7_COMMITTED_POST_RECOVERY_REAL_SOURCE_SQL_CI_SIGNER_AND_CONSUMER_ONLY_NO_GET_PASS"
+      ]
+    },
+    {
+      "run_id": 46303286508,
+      "job_id": 141472836665,
+      "job_name": "conditional-v0116-owner-real-pg16",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286508/job/141472836665",
+      "summary_excerpts": [
+        "2026-11-29T19:52:53.2891780Z  Test Files  1 passed (1)",
+        "2026-11-29T19:52:53.2892579Z       Tests  12 passed (12)"
+      ],
+      "positive_markers": [
+        "P7_V0116_ACTUAL_PG16_CATALOG_AND_NON_SUPERUSER_COMMIT_READBACK_PASS"
+      ]
+    },
+    {
+      "run_id": 46303286621,
+      "job_id": 141472837027,
+      "job_name": "role-admission",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46303286621/job/141472837027",
+      "summary_excerpts": [
+        "2026-11-29T19:53:30.4868642Z  Test Files  3 passed (3)",
+        "2026-11-29T19:53:30.4870011Z       Tests  37 passed | 2 skipped (39)",
+        "2026-11-29T19:53:30.6285363Z # tests 2",
+        "2026-11-29T19:53:30.6287219Z # pass 2",
+        "2026-11-29T19:53:30.6287939Z # fail 0",
+        "2026-11-29T19:53:30.6290064Z # skipped 0"
+      ],
+      "positive_markers": []
+    }
+  ],
+  "f012_reused_historical_evidence": {
+    "status": "historical_disposable_pg16_evidence_with_selected_blob_parity",
+    "current_batch_note": "The dedicated Stage4 workflow is absent from the 34 exact-head runs. Its 7 actual PG tests are skipped in both current full offline suites.",
+    "historical_run_id": 45967215121,
+    "historical_job_id": 140398664878,
+    "run_attempt": 1,
+    "conclusion": "success",
+    "completed_at": "2026-11-27T08:40:45Z",
+    "run_head_sha": "c4408c621a84a2549355d935cca7333c5527d3c2",
+    "tested_checkout_sha": "42663a53927abb459d29881c7cfd946308d45ea1",
+    "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/45967215121/job/140398664878",
+    "test_result": {
+      "files_passed": 2,
+      "tests_passed": 27,
+      "tests_skipped": 0,
+      "stage4_pg_tests_passed": 7,
+      "scoped_source_bridge_tests_passed": 20
+    },
+    "result_excerpts": [
+      "2026-11-27T08:40:39.8787543Z  ✓ tests/phase5_scoped_fids_source_bridge_v39.test.ts (20 tests) 76ms",
+      "2026-11-27T08:40:40.0037533Z  ✓ tests/phase5_stage4_scoped_v0079_real_pg_v39.test.ts (7 tests) 199ms",
+      "2026-11-27T08:40:40.0074439Z  Test Files  2 passed (2)",
+      "2026-11-27T08:40:40.0075230Z       Tests  27 passed (27)",
+      "2026-11-27T08:40:40.0225637Z FAKE_HTTP_ONLY=1 REAL_PG_DISPOSABLE=1 LIVE_PROVIDER_CALLS=0 LIVE_DB_WRITES=0"
+    ],
+    "selected_file_blob_parity": [
+      {
+        "path": ".github/workflows/phase5-stage4-v0079-real-source-ports-pg16.yml",
+        "equal": true,
+        "historical_blob_sha": "2e1698988313ce4b0b7bdf7a8cef3b1fb9f089eb",
+        "predecessor_blob_sha": "2e1698988313ce4b0b7bdf7a8cef3b1fb9f089eb"
+      },
+      {
+        "path": "tests/phase5_stage4_scoped_v0079_real_pg_v39.test.ts",
+        "equal": true,
+        "historical_blob_sha": "4976e740338d79b09f64ed3bf04d1c79bd0b716f",
+        "predecessor_blob_sha": "4976e740338d79b09f64ed3bf04d1c79bd0b716f"
+      },
+      {
+        "path": "tests/phase5_scoped_fids_source_bridge_v39.test.ts",
+        "equal": true,
+        "historical_blob_sha": "d52a8761f71483a52155e76a7a3c3f613f3dedcf",
+        "predecessor_blob_sha": "d52a8761f71483a52155e76a7a3c3f613f3dedcf"
+      },
+      {
+        "path": "server/lib/disruption/fidsCensus_v3.ts",
+        "equal": true,
+        "historical_blob_sha": "1b6ae4600ed4bd96e8153d862a72c87f763014a4",
+        "predecessor_blob_sha": "1b6ae4600ed4bd96e8153d862a72c87f763014a4"
+      },
+      {
+        "path": "server/lib/disruption/phase5V0079ScopedDbPorts_v39.ts",
+        "equal": true,
+        "historical_blob_sha": "531da0af4c6ed115b933f3e53be44b2b024419c3",
+        "predecessor_blob_sha": "531da0af4c6ed115b933f3e53be44b2b024419c3"
+      },
+      {
+        "path": "server/lib/disruption/phase5ScopedFidsSourceBridge_v39.ts",
+        "equal": true,
+        "historical_blob_sha": "b9800332daea5968b676d22c66dcb5f3db1879fd",
+        "predecessor_blob_sha": "b9800332daea5968b676d22c66dcb5f3db1879fd"
+      },
+      {
+        "path": "server/lib/disruption/phase5EarlyPreselectionReadback_v39.ts",
+        "equal": true,
+        "historical_blob_sha": "8cd128d0708cb874bb13e29a57be6be6e425443e",
+        "predecessor_blob_sha": "8cd128d0708cb874bb13e29a57be6be6e425443e"
+      },
+      {
+        "path": "server/lib/disruption/phase5ActualSourceNativeFlightCandidateAudit_v39.ts",
+        "equal": true,
+        "historical_blob_sha": "10040597d1b9f50cc2df8407aae2d07b0058b7f0",
+        "predecessor_blob_sha": "10040597d1b9f50cc2df8407aae2d07b0058b7f0"
+      },
+      {
+        "path": "server/lib/disruption/aerodataboxLimiter_v3.ts",
+        "equal": true,
+        "historical_blob_sha": "3b8d651c2a5a3ae8d28cdd1a1d8ea07ea36571b5",
+        "predecessor_blob_sha": "3b8d651c2a5a3ae8d28cdd1a1d8ea07ea36571b5"
+      },
+      {
+        "path": "server/lib/disruption/flightInstanceCanonical_v3.ts",
+        "equal": true,
+        "historical_blob_sha": "5d718d8172187a9c99b9fd58519e0b51a1846bb1",
+        "predecessor_blob_sha": "5d718d8172187a9c99b9fd58519e0b51a1846bb1"
+      },
+      {
+        "path": "migrations/baseline/B0062__v39_schema_baseline_20261001.sql",
+        "equal": true,
+        "historical_blob_sha": "aa9bd07042ba4078d5f938b1b642600118fe78a7",
+        "predecessor_blob_sha": "aa9bd07042ba4078d5f938b1b642600118fe78a7"
+      },
+      {
+        "path": "migrations/staged/V0078__phase4_gate5_fids_reobservation_uniqueness_v39.sql",
+        "equal": true,
+        "historical_blob_sha": "24d305fc4be6f426e762f5665c5ce37b55b666b7",
+        "predecessor_blob_sha": "24d305fc4be6f426e762f5665c5ce37b55b666b7"
+      },
+      {
+        "path": "migrations/staged/V0079__phase5_fids_31day_physical_attempt_and_original_binding_v39.sql",
+        "equal": true,
+        "historical_blob_sha": "fa6f4275f773dfe36f591eb0259063aafe7ecd0c",
+        "predecessor_blob_sha": "fa6f4275f773dfe36f591eb0259063aafe7ecd0c"
+      },
+      {
+        "path": "scripts/apply_boot_migrations_v39.ts",
+        "equal": true,
+        "historical_blob_sha": "617c0cf47590e9ca7b12a28cbabd8a2327ddda2a",
+        "predecessor_blob_sha": "617c0cf47590e9ca7b12a28cbabd8a2327ddda2a"
+      },
+      {
+        "path": "package-lock.json",
+        "equal": true,
+        "historical_blob_sha": "a9882e5fb747eeef10d3990b72938e46979f5ccc",
+        "predecessor_blob_sha": "a9882e5fb747eeef10d3990b72938e46979f5ccc"
+      }
+    ],
+    "parity_scope": "The 15 named files are byte-identical by Git blob SHA. This is scoped historical reuse, not a fresh current-head PG run or an exhaustive comparison of every transitive dependency.",
+    "history_scope": "This verified successful run was located from the latest main-branch change to the scoped source bridge. Exhaustive latest workflow history was not established because the connector rejects workflow-specific history GET endpoints."
+  }
+}

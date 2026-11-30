@@ -73,6 +73,8 @@ on:
       - 'tests/phase5b_paused_bulk_repair_owner_v39.test.mjs'
       - 'tests/phase5b_pre_actor_diagnostic_owner_v39.test.mjs'
       - 'tests/phase5b_production_successor_owner_v39.test.mjs'
+      - 'scripts/v39_phase5b_prewindow_fence_owner.mjs'
+      - 'tests/phase5b_prewindow_fence_owner_v39.test.mjs'
       - 'scripts/v39_phase5b_budget_reconcile_owner.mjs'
       - 'tests/phase5b_budget_reconcile_owner_v39.test.mjs'
       - 'review-tools/p6_launch_free_account_audit_v39.mjs'
@@ -81,11 +83,21 @@ on:
       - 'tests/phase5b_prospective_source_pilot_owner_v39.test.mjs'
       - 'scripts/v39_phase5b_day5_nonpaid_prepare_owner.mjs'
       - 'tests/phase5b_day5_nonpaid_prepare_owner_v39.test.mjs'
+      - 'scripts/v39_phase5b_day8_nonpaid_prepare_owner.mjs'
+      - 'tests/phase5b_day8_nonpaid_prepare_owner_v39.test.mjs'
+      - 'scripts/v39_phase6_day08_plan_preflight.mjs'
+      - 'tests/phase6_day08_plan_preflight.test.ts'
+      - 'data-collection/phase5/planning/phase6-source-day-08.json'
       - 'scripts/v39_phase5b_owner_scoped_exec_v39.mjs'
       - 'tests/phase5b_owner_scoped_exec_v39.test.mjs'
       - 'scripts/v39_phase5b_production_completion_986_owner.mjs'
       - 'tests/phase5b_production_completion_986_owner_v39.test.mjs'
       - 'tests/phase5b_production_completion_bootstrap_v39.test.mjs'
+      - 'scripts/v39_phase5b_day8_owner_adoption_audit.mjs'
+      - 'tests/phase5b_day8_owner_adoption_audit_v39.test.mjs'
+      - 'scripts/v39_phase5b_day8_owner_handoff.mjs'
+      - 'scripts/v39_phase5b_day8_pidfd_guard.py'
+      - 'tests/phase5b_day8_owner_handoff_v39.test.mjs'
       - 'scripts/v39_phase5b_v0116_owner_once_v39.mjs'
       - 'tests/phase5b_v0116_owner_once_v39.test.mjs'
       - 'migrations/staged/V0116__phase7_conditional_schedule_settlement_v39.sql'
@@ -106,6 +118,10 @@ on:
       - 'scripts/v39_phase5b_conditional_post_commission_v39.ts'
       - 'scripts/v39_phase5b_conditional_post_commission_owner.mjs'
       - 'tests/phase5b_conditional_post_commission_owner_v39.test.mjs'
+      - 'tests/fixtures/phase5b_actual_conditional_commission_46193071338.json'
+      - 'tests/fixtures/phase5b_scientific_pause_c47c4d68.sh'
+      - 'scripts/v39_phase5b_paused_production_audit_owner.mjs'
+      - 'tests/phase5b_paused_production_audit_owner_v39.test.mjs'
       - 'scripts/v39_phase5b_conditional_post_pilot_owner.mjs'
       - 'tests/phase5b_conditional_post_pilot_owner_v39.test.mjs'
       - 'scripts/v39_phase6_conditional_post_runtime_v39.ts'
@@ -172,19 +188,31 @@ jobs:
       - run: node --check scripts/v39_phase5b_v0115_owner_once_v39.mjs && node --test tests/phase5b_callback_worker_scope_v39.test.mjs
       - run: node --test tests/phase5b_retention_recovery_owner_v39.test.mjs
       - run: bash -n scripts/v39_phase5b_paused_bulk_repair_985_owner.sh && node --check scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs && node --test tests/phase5b_paused_bulk_repair_owner_v39.test.mjs tests/phase5b_pre_actor_diagnostic_owner_v39.test.mjs
+      - run: node --check scripts/v39_phase5b_prewindow_fence_owner.mjs && node --test tests/phase5b_prewindow_fence_owner_v39.test.mjs
       - run: node --test tests/phase5b_production_successor_owner_v39.test.mjs tests/phase5b_budget_reconcile_owner_v39.test.mjs tests/phase6_free_account_audit_v39.test.mjs
       - run: npm ci --include=dev --no-audit --no-fund
-      - name: Bounded Day5 preparation, pilot, V0116 owner and credential separation
+      - name: Bounded Day5 and Day8 preparation, pilot, V0116 owner and credential separation
         run: |
           set -Eeuo pipefail
           node --check scripts/v39_phase5b_day5_nonpaid_prepare_owner.mjs
+          node --check scripts/v39_phase5b_day8_nonpaid_prepare_owner.mjs
+          node --check scripts/v39_phase6_day08_plan_preflight.mjs
           node --check scripts/v39_phase5b_prospective_source_pilot_owner.mjs
           node --check scripts/v39_phase5b_v0116_owner_once_v39.mjs
           node --check scripts/v39_phase5b_owner_scoped_exec_v39.mjs
           node --check scripts/v39_phase5b_production_completion_986_owner.mjs
+          node --check scripts/v39_phase5b_day8_owner_adoption_audit.mjs
           node --check scripts/v39_phase5b_conditional_post_commission_owner.mjs
+          node --check scripts/v39_phase5b_paused_production_audit_owner.mjs
+          node --test tests/phase5b_paused_production_audit_owner_v39.test.mjs
           node --check scripts/v39_phase5b_conditional_post_pilot_owner.mjs
-          node --test tests/phase5b_day5_nonpaid_prepare_owner_v39.test.mjs tests/phase5b_prospective_source_pilot_owner_v39.test.mjs tests/phase5b_v0116_owner_once_v39.test.mjs tests/phase5b_owner_scoped_exec_v39.test.mjs tests/phase5b_production_completion_986_owner_v39.test.mjs tests/phase5b_production_completion_bootstrap_v39.test.mjs tests/phase5b_conditional_post_commission_owner_v39.test.mjs tests/phase5b_conditional_post_pilot_owner_v39.test.mjs
+          node --test tests/phase5b_day8_owner_adoption_audit_v39.test.mjs tests/phase5b_day5_nonpaid_prepare_owner_v39.test.mjs tests/phase5b_day8_nonpaid_prepare_owner_v39.test.mjs tests/phase5b_prospective_source_pilot_owner_v39.test.mjs tests/phase5b_v0116_owner_once_v39.test.mjs tests/phase5b_owner_scoped_exec_v39.test.mjs tests/phase5b_production_completion_986_owner_v39.test.mjs tests/phase5b_production_completion_bootstrap_v39.test.mjs tests/phase5b_conditional_post_commission_owner_v39.test.mjs tests/phase5b_conditional_post_pilot_owner_v39.test.mjs
+      - name: Original Day8 process handoff (disposable Linux, no provider)
+        run: |
+          set -Eeuo pipefail
+          node --check scripts/v39_phase5b_day8_owner_handoff.mjs
+          python3 -c "import ast,pathlib; ast.parse(pathlib.Path('scripts/v39_phase5b_day8_pidfd_guard.py').read_text())"
+          node --test tests/phase5b_day8_owner_handoff_v39.test.mjs
       - run: npm run check
       - name: Full offline suite on exact clean recovery commit
         run: npm test

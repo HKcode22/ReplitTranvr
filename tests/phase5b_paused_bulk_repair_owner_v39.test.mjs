@@ -78,7 +78,7 @@ function world(options={}){
  assert.equal(bytes.split(receiptLine).length,2,"test relocation must affect exactly the receipt path");
  writeFileSync(executable,bytes.replace(receiptLine,'RECEIPTS="${P5B_BULK_SMOKE_ROOT}/receipts-$H"'));
  const fixedBlobs={
-  c47c4d688d746f3e7c8f3119d3eb9068c3840c30:readFileSync(new URL("../scripts/v39_phase5b_scientific_pause_owner.sh",import.meta.url)).toString("base64"),
+  c47c4d688d746f3e7c8f3119d3eb9068c3840c30:readFileSync(new URL("./fixtures/phase5b_scientific_pause_c47c4d68.sh",import.meta.url)).toString("base64"),
   bf6dff6e0f654836069b4cc289e5c7e750b28213:readFileSync(new URL("../review-tools/p6_launch_free_account_prearm_current_v39.mjs",import.meta.url)).toString("base64"),
  };
  writeFileSync(fixture,JSON.stringify({head,relayHead,merged,executable,fixedBlobs,filenames,defaults:output,outputs:{},...options}));

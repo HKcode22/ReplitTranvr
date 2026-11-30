@@ -1,18 +1,12 @@
 # Phase5B recovery reports
 
-## Current readout — November 28 actual deployment and scientific continuation
+## Current readout — November28 startup hold and authorized prospective validation
 
-Use the [production evidence checkpoint](../checkpoints/2026-11-28_PRODUCTION_EVIDENCE_COMPLETION.md), [runbook](../RUNBOOK.md) and [register](../../phase6/RECOVERY_REGISTER.md).
+Use the [current checkpoint](../checkpoints/2026-11-28_AUTHORIZED_PROSPECTIVE_VALIDATION.md), [permanent register](../../phase6/RECOVERY_REGISTER.md) and [closure matrix](../closure-matrix.json). Target #986/relay #32 and V0116 are deployed. The owner22:18Z audit reconciled original commissioning46193071338 and verified the broad pause with public activation absent. The subsequent e1078129 validation attempt held at initial read-only `ACTIVE_METADATA_MALFORMED`, zero variable mutations, before fresh commissioning/preparation/paid work. Its underlying rejected response was hidden; exact cause is unresolved.
 
-Production target **#985 is deployed** at `86fac97f769c8fb3f4cc59ba0c0cca0c617b4269`; V0115 is installed and independently read back. Full retention [46185906210](https://github.com/HKcode22/ReplitTranvr/actions/runs/46185906210) passed both jobs. Actual actor [46186071702](https://github.com/HKcode22/ReplitTranvr/actions/runs/46186071702) passed its three roles, readiness and cleanup with paid steps skipped; the owner helper falsely rejected GitHub's masked step spelling.
+Published e1078129 passed13/13 first-attempt CI, including actual V0091 PG16 11/11 and V0116 12/12. I159/T156 and I160/T157 are new candidate owner-startup repairs requiring their own exact-head CI and actual acceptance. Known acknowledged nonpaid continuation covers only fresh commissioning, Day5 preparation and the exact actor-only PRE diagnostic, preserving original custody and cutoff; paid SOURCE pending runs are excluded. The actual22:52Z all-status main delta since22:18Z contains28/28 completed runs:24 success/four paused-preparation skips, zero failures; no new paid SOURCE/POST or commissioning. Latest retention46198561301 and sentinel46198735478 report no currently due/overdue metadata, with backup/PITR and primary object presence unverified. The checkpoint links exact jobs and readbacks. Historical failures and [earlier commissioning evidence](2026-11-28_commissioning_pause_evidence.json) remain dated; they are not silently overwritten by new sample counts.
 
-The implemented engineering successor is [draft #986](https://github.com/HKcode22/ReplitTranvr/pull/986). Relay production remains `2d96b22345908aa4334335aa899aec71b2fec2cb`; [relay #32](https://github.com/HKcode22/TravnrClockRelay/pull/32) now fixes the actual 30-row variable-pagination failure. Exact relay head `c1fe9bd517bf7227b1408acb641368a497128c76` passed [CI 46187894878](https://github.com/HKcode22/TravnrClockRelay/actions/runs/46187894878), **208/208**. **Complete this relay-only cutover before #986**; do not repeat #985 or V0115.
-
-The owner's latest instruction authorizes bounded prospective scientific evidence under the existing frozen scope. Broad paid SOURCE/POST and automatic preparation were still paused in the last receipt. The first Day5 T24 SOURCE is **November 29 at 7:45 a.m. Pacific / 15:45Z**; nonpaid preparation opens November 28 at 7:45 p.m. Pacific / November 29 03:45Z. Original cutoffs, witness, rights, budget and no-replay checks remain mandatory.
-
-Latest actual study inventory at **20:23:12.872Z**: 180 timely bindings, 32 live Day4 T6 originals, 148 expired metadata-only, 10,998 historical member observations, zero linked/cutoff-safe PRE and zero global derived fragments/bundles/live links. All six P0 scientific requirements remain open. Counts remain 59 permanent families, 22 narrow closures and 37 not closed; code or CI does not close actual scientific acceptance.
-
-All reports below are dated historical snapshots.
+**59 F/160 I/157 T/10 C;22 narrowly closed and37 not closed failure families. All six P0 and all ten components remain incomplete.** The latest actual study census remains20:23:12.872Z with zero PRE/PacketB. The owner has authorized only the original bounded Day5 test during broad pause; an hourly read-only monitor is scheduled Saturday16:00 through Tuesday07:00 Pacific and Tuesday08:00 review remains informational. Neither the monitor nor green CI is scientific execution or a guarantee of no loss.
 
 ## Historical P0 readout — Nov27 17:55:36 PST owner receipt
 

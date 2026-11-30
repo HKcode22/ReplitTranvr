@@ -1,0 +1,105 @@
+{
+  "observedAt": "2026-11-29 09:57:21 UTC",
+  "main": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+  "candidate": {
+    "pr": 987,
+    "head": "b9504fa6094f57257a056a972cd5a05af5e310b7",
+    "state": "OPEN_DRAFT",
+    "branch": "phase5b/20261128-pause-commission-reconcile",
+    "workflows": {
+      "success": 34,
+      "failure": 0,
+      "pending": 0,
+      "attempt": 1
+    },
+    "checks": {
+      "success": 41,
+      "skipped": 22
+    },
+    "fullOffline": {
+      "passed": 4812,
+      "skipped": 256,
+      "runId": 46249274682,
+      "jobId": 141303526527
+    },
+    "restrictedPg16": {
+      "passed": 12,
+      "skipped": 0,
+      "runId": 46249274725,
+      "jobId": 141303527226,
+      "marker": "I164_T161_ACTUAL_RESTRICTED_DAY8_STAGE14_COHORT7_OWNER_SQL_PASS"
+    }
+  },
+  "mainPush": {
+    "success": 5,
+    "failure": 0
+  },
+  "currentMainFailures": [
+    {
+      "runId": 46216399703,
+      "jobId": 141201399771,
+      "family": "F041",
+      "status": "HISTORICAL_INCIDENT_NOT_CLEARED",
+      "error": "P6_CONTROLLER_CURRENT_INCIDENT_REVIEW_REQUIRED",
+      "observed": "2026-11-29T02:34:38Z",
+      "cause": "Primary FIDS scheduled history 74 minutes old against 60 minute bound; retention sentinel 223 minutes old. Underlying exact missing cron/worker cause unknown. Backstop pending at observation.",
+      "providerCalls": 0,
+      "databaseReads": 0,
+      "databaseWrites": 0,
+      "dispatches": 0
+    }
+  ],
+  "laterSchedule": [
+    {
+      "runId": 46244660937,
+      "created": "2026-11-29T08:52:32Z",
+      "name": "primary FIDS expiry",
+      "conclusion": "success",
+      "meaning": "Later schedule observed; not proof of gap-free cadence"
+    }
+  ],
+  "candidateHistoricalFailures": [
+    {
+      "runId": 46199551813,
+      "jobId": 141148433879,
+      "head": "11e8769a1bcced3e765f0e685159b28085242de7",
+      "error": "PHASE5_CALLBACK_REVIEWED_SOURCE_BUILD_HOLD",
+      "repairCommit": "00b633d29721c8dc037502f8bb8dfed217479aef",
+      "boundary": "Owner-helper-only #987 base admission; no callback publication allowed"
+    },
+    {
+      "runId": 46244923304,
+      "jobId": 141289795885,
+      "head": "4db30dc105f5cd98e61ace0e617a8816d875f80e",
+      "error": "PHASE5B_WORKER_ONLY_CALLBACK_SCOPE_HOLD",
+      "repairCommit": "adb289aea533c133fd872fab97113db8a5986858",
+      "boundary": "Separate exact full-server build identity candidate CI; callback publication remains false"
+    },
+    {
+      "runId": 46244923397,
+      "jobId": 141289796789,
+      "head": "4db30dc105f5cd98e61ace0e617a8816d875f80e",
+      "failedTests": 2,
+      "totalTests": 64,
+      "error": "I163 not reciprocated by F027 and T116 closure-matrix parity mismatch",
+      "boundary": "Register/matrix corrected in successor; current exact diagnostics workflow success"
+    }
+  ],
+  "importantCurrentLimits": [
+    "All six F005/F026/F027/F010/F029/F042 remain NOT_CLOSED.",
+    "ACTIVE_METADATA_MALFORMED was a historical startup stop, not latest execution. Exact hidden original response/cause remains unknown.",
+    "Later commissioning 46200740736 and actor-only 46200829980 succeeded with paid GET/candidate read/PRE publication skipped.",
+    "Conditional identity tier is CONDITIONAL_QUERY_FILTERED_SERVICE, not confirmed operating leg.",
+    "Callback c3c3050e12c4e327f9c82c35c95f856f3c1cbd20 intentionally differs from GitHub worker main; difference alone is not a science-worker deployment blocker.",
+    "Day8 prep/SOURCE/POST components exist; consolidated #986 runner remains Day5-only.",
+    "Original Day5 intent/ACK and owner receipt tree must be authenticated; later success artifacts cannot recreate them or authorize replay.",
+    "Broad Phase6 paid pause through Monday November 30 Pacific; Tuesday December 1 08:00 Pacific review is conditional, no automatic resume.",
+    "Current account balance and dollar cost unverified; no 32-unit Day5 exception rollover to Day8 inferred."
+  ],
+  "actionsThisAudit": {
+    "repositoryMutations": 0,
+    "workflowDispatches": 0,
+    "providerCalls": 0,
+    "productionDatabaseOperations": 0
+  }
+}

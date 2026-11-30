@@ -21,6 +21,33 @@ describe("V3.9 timestamp/leakage", () => {
     expect(PROVIDER_TO_FAA_MAPPING["arrival.runwayTime.utc"].verified).toBe(false);
   });
 
+  it("T170 F029: retains provider runway timestamps as reported-only, never gate-out aliases", () => {
+    expect(PROVIDER_TO_FAA_MAPPING["departure.runwayTime.utc"]).toEqual({
+      target: "reported_departure_runway_time_utc",
+      verified: false,
+    });
+    expect(PROVIDER_TO_FAA_MAPPING["arrival.runwayTime.utc"]).toEqual({
+      target: "reported_arrival_runway_time_utc",
+      verified: false,
+    });
+    expect(PROVIDER_TO_FAA_MAPPING["departure.runwayTime.utc"].target)
+      .not.toBe("actual_gate_out_utc");
+
+    const snapshot = buildSnapshotTimestamps({
+      depRunwayUtc: new Date("2026-11-29T12:03:00Z"),
+      arrRunwayUtc: new Date("2026-11-29T13:11:00Z"),
+    }, new Date("2026-11-29T12:04:00Z"));
+    expect(snapshot.actualGateOutUtc).toBeNull();
+    expect(snapshot.actualWheelsOffUtc).toBeNull();
+    expect(snapshot.actualWheelsOnUtc).toBeNull();
+  });
+
+  it("keeps actual mappings absent until a qualified source contract exists", () => {
+    const actualMappings = Object.values(PROVIDER_TO_FAA_MAPPING)
+      .filter((mapping) => mapping.target.startsWith("actual_"));
+    expect(actualMappings).toEqual([]);
+  });
+
   it("requires known available_at at or before cutoff", () => {
     const cutoff = new Date("2026-08-15T12:00:00Z");
     expect(isAvailableAtCutoff(new Date("2026-08-15T10:00:00Z"), cutoff)).toBe(true);

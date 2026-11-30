@@ -1,0 +1,1015 @@
+{
+  "sourceTreeProof": {
+    "headTree": "7b0b6cb94a8d1547f49c74b2b4de59267f8cb44a",
+    "testedMergeSha": "8afcd5353e8f00aacacd77d8555dfedb2af8558d",
+    "testedMergeTree": "7b0b6cb94a8d1547f49c74b2b4de59267f8cb44a",
+    "match": true,
+    "checkoutObservedInJobs": [
+      141475757541,
+      141475757090,
+      141475756077,
+      141475757389
+    ]
+  },
+  "schema": "travnr.readonly-ci-audit.v1",
+  "observedAtUtc": "2026-11-29T20:14:01Z",
+  "repository": "HKcode22/ReplitTranvr",
+  "pr": 987,
+  "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+  "baseSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+  "reportedMergeSha": "8afcd5353e8f00aacacd77d8555dfedb2af8558d",
+  "workflowCount": 34,
+  "distinctWorkflowCount": 34,
+  "allFirstAttempt": true,
+  "allSuccessful": true,
+  "jobCounts": {
+    "success": 41,
+    "skipped": 22
+  },
+  "runs": [
+    {
+      "id": 46304213600,
+      "workflow": ".github/workflows/phase5-stage8-v0079-daily-prepare-proposals-offline.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:02:53Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213600",
+      "jobs": [
+        {
+          "id": 141475756396,
+          "name": "stage8-offline",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213600,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213478,
+      "workflow": ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:02:53Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213478",
+      "jobs": [
+        {
+          "id": 141475756262,
+          "name": "offline-exact-admission-and-day-selection",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213478,
+          "logs_url": null
+        },
+        {
+          "id": 141475757535,
+          "name": "protected-main-one-day-nonpaid",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213478,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213474,
+      "workflow": ".github/workflows/phase5b-runtime-successor-compatibility.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:02:50Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213474",
+      "jobs": [
+        {
+          "id": 141475756693,
+          "name": "phase5b-runtime-compatibility",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213474,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213500,
+      "workflow": ".github/workflows/phase6-private-later-enrollment.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:02:53Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213500",
+      "jobs": [
+        {
+          "id": 141475756090,
+          "name": "offline",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213500,
+          "logs_url": null
+        },
+        {
+          "id": 141475757163,
+          "name": "enroll-current-signed-t24-day",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213500,
+          "logs_url": null
+        },
+        {
+          "id": 141475757424,
+          "name": "enroll-current-signed-day",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213500,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213559,
+      "workflow": ".github/workflows/phase6-source-existing-p5-child-admission-offline-no-provider.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:02:54Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213559",
+      "jobs": [
+        {
+          "id": 141475756630,
+          "name": "original-source-gate-offline-only",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213559,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213525,
+      "workflow": ".github/workflows/phase5-github-fids-source-release-guard-offline.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:02:54Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213525",
+      "jobs": [
+        {
+          "id": 141475756356,
+          "name": "no-paid-source-release-tests",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213525,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213505,
+      "workflow": ".github/workflows/phase5b-phase7-role-successor.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:02:49Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213505",
+      "jobs": [
+        {
+          "id": 141475756010,
+          "name": "role-admission",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213505,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213551,
+      "workflow": ".github/workflows/phase5-public-frozen-private-flight-packet-leak-guard.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:02Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213551",
+      "jobs": [
+        {
+          "id": 141475757522,
+          "name": "public-repo-private-data-hold",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213551,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213468,
+      "workflow": ".github/workflows/phase5b-conditional-post-commission.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:02:57Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213468",
+      "jobs": [
+        {
+          "id": 141475755738,
+          "name": "conditional-post-offline-contract",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213468,
+          "logs_url": null
+        },
+        {
+          "id": 141475756985,
+          "name": "publish-one-conditional-post",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213468,
+          "logs_url": null
+        },
+        {
+          "id": 141475757129,
+          "name": "verify-conditional-post-commission",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213468,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213499,
+      "workflow": ".github/workflows/phase5b-conditional-t24-witness-pg16.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:07Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213499",
+      "jobs": [
+        {
+          "id": 141475756077,
+          "name": "actual-independent-t24-pre-commit-witness",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213499,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213676,
+      "workflow": ".github/workflows/phase2g-yssy-p25-published-identity-readonly.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:07Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213676",
+      "jobs": [
+        {
+          "id": 141475757826,
+          "name": "hosted-public-get",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213676,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213609,
+      "workflow": ".github/workflows/phase5-v0088-real-queue-stage14-disposable-pg16.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:12Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213609",
+      "jobs": [
+        {
+          "id": 141475757389,
+          "name": "real-v0087-queue-existing-stage14",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213609,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213632,
+      "workflow": ".github/workflows/phase7-inert-storage-disposable-pg16.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:11Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213632",
+      "jobs": [
+        {
+          "id": 141475756815,
+          "name": "exact-inert-storage",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213632,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213598,
+      "workflow": ".github/workflows/phase5-v0080-github-runtime-prearm-real-pg16.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:06Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213598",
+      "jobs": [
+        {
+          "id": 141475757071,
+          "name": "real-pg16-no-provider",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213598,
+          "logs_url": null
+        },
+        {
+          "id": 141475758611,
+          "name": "prearmed-slot-${{ matrix.wave }}-${{ matrix.slot }}",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213598,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213563,
+      "workflow": ".github/workflows/phase5-stage9-v0079-db-prepare-offline.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:12Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213563",
+      "jobs": [
+        {
+          "id": 141475756270,
+          "name": "pg16-insert-only-privileges",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213563,
+          "logs_url": null
+        },
+        {
+          "id": 141475756517,
+          "name": "offline-stage9",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213563,
+          "logs_url": null
+        },
+        {
+          "id": 141475756538,
+          "name": "authentic-v0079-multirefresh-60-writer",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213563,
+          "logs_url": null
+        },
+        {
+          "id": 141475756604,
+          "name": "authentic-b0062-v0079-full-writer",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213563,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213545,
+      "workflow": ".github/workflows/phase5-amendment-c-segmented-day-stage6-stage8-offline.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:17Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213545",
+      "jobs": [
+        {
+          "id": 141475756492,
+          "name": "exact-segmented-day-grid-no-provider",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213545,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213519,
+      "workflow": ".github/workflows/phase2g-yssy-p25-release-postgres-ci.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:16Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213519",
+      "jobs": [
+        {
+          "id": 141475755743,
+          "name": "actual-postgres",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213519,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213616,
+      "workflow": ".github/workflows/phase6-admission-diagnostics-offline.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:15Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213616",
+      "jobs": [
+        {
+          "id": 141475758125,
+          "name": "exact-shell",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213616,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213653,
+      "workflow": ".github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:18Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213653",
+      "jobs": [
+        {
+          "id": 141475758354,
+          "name": "offline-queued-t24-packet-witness-and-stop",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213653,
+          "logs_url": null
+        },
+        {
+          "id": 141475759456,
+          "name": "one-approved-queued-native-t24",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213653,
+          "logs_url": null
+        },
+        {
+          "id": 141475759682,
+          "name": "current-private-native-t24",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213653,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213771,
+      "workflow": ".github/workflows/phase5-actual-source-native-flight-candidates-readonly-manual.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:22Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213771",
+      "jobs": [
+        {
+          "id": 141475759044,
+          "name": "offline-candidate-review-only",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213771,
+          "logs_url": null
+        },
+        {
+          "id": 141475760606,
+          "name": "one-approved-nonpaid-real-source-candidate-review",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213771,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213621,
+      "workflow": ".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:23Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213621",
+      "jobs": [
+        {
+          "id": 141475758888,
+          "name": "offline-admission-regression",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213621,
+          "logs_url": null
+        },
+        {
+          "id": 141475759897,
+          "name": "separately-authorized-current-private-post-children",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213621,
+          "logs_url": null
+        },
+        {
+          "id": 141475759988,
+          "name": "separately-authorized-stored-source-children",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213621,
+          "logs_url": null
+        },
+        {
+          "id": 141475760043,
+          "name": "separately-authorized-signed-source-children",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213621,
+          "logs_url": null
+        },
+        {
+          "id": 141475760224,
+          "name": "private-day-source-parent-authentic-ro-review",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213621,
+          "logs_url": null
+        },
+        {
+          "id": 141475760260,
+          "name": "separately-authorized-native-t24-gh-child",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213621,
+          "logs_url": null
+        },
+        {
+          "id": 141475760281,
+          "name": "separately-authorized-future-v0083-post-gh-child",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213621,
+          "logs_url": null
+        },
+        {
+          "id": 141475760300,
+          "name": "separately-authorized-native-post-producer",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213621,
+          "logs_url": null
+        },
+        {
+          "id": 141475760346,
+          "name": "separately-authorized-native-later-pre-signed-day-batch",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213621,
+          "logs_url": null
+        },
+        {
+          "id": 141475760410,
+          "name": "signed-main-source-queue-readonly",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213621,
+          "logs_url": null
+        },
+        {
+          "id": 141475760515,
+          "name": "separately-authorized-native-later-pre-gh-child",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213621,
+          "logs_url": null
+        },
+        {
+          "id": 141475760533,
+          "name": "native-t24-source-original-readonly-handoff",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213621,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213597,
+      "workflow": ".github/workflows/phase5-source-login-and-manual-owner-disposable-pg16.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:24Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213597",
+      "jobs": [
+        {
+          "id": 141475757055,
+          "name": "source-isolation-and-atomic-secret-mock",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213597,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213575,
+      "workflow": ".github/workflows/phase5-amendment-e-endpoint-evidence-review-offline.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:35Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213575",
+      "jobs": [
+        {
+          "id": 141475758216,
+          "name": "metadata-only-scientific-guard",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213575,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213633,
+      "workflow": ".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:35Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213633",
+      "jobs": [
+        {
+          "id": 141475758164,
+          "name": "real-v0087-queue-existing-stage14",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213633,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213638,
+      "workflow": ".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:47Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213638",
+      "jobs": [
+        {
+          "id": 141475757998,
+          "name": "verify-offline-reviewed-receiver-build",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213638,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213681,
+      "workflow": ".github/workflows/phase5-v0091-source-bound-registration-disposable-pg16.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:59Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213681",
+      "jobs": [
+        {
+          "id": 141475757090,
+          "name": "actual-source-bound-v0091-registration",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213681,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213640,
+      "workflow": ".github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:57Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213640",
+      "jobs": [
+        {
+          "id": 141475758242,
+          "name": "disposable-only",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213640,
+          "logs_url": null
+        },
+        {
+          "id": 141475758536,
+          "name": "conditional-v0116-owner-real-pg16",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213640,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213604,
+      "workflow": ".github/workflows/phase2g-yssy-p25-release-no-provider-ci.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:03:58Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213604",
+      "jobs": [
+        {
+          "id": 141475758178,
+          "name": "focused-guard",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213604,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213612,
+      "workflow": ".github/workflows/phase5-v0082-atomic-segmented-day-pg16-no-provider.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:04:05Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213612",
+      "jobs": [
+        {
+          "id": 141475757398,
+          "name": "authentic-atomic-insert-only-pg16 (EXACT_SOURCE_GRID)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213612,
+          "logs_url": null
+        },
+        {
+          "id": 141475757650,
+          "name": "authentic-atomic-insert-only-pg16 (COST_UPPER_BOUND)",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213612,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213562,
+      "workflow": ".github/workflows/phase3-gate4-owned-handoff-ci.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:04:20Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213562",
+      "jobs": [
+        {
+          "id": 141475758215,
+          "name": "Exact positive ID / signed custody / PostgreSQL16 restricted writer",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213562,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213740,
+      "workflow": ".github/workflows/phase5-v0083-five-rest-category-atomic-pg16-no-provider.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:04:26Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213740",
+      "jobs": [
+        {
+          "id": 141475758388,
+          "name": "authentic-v0083-other-rest-pg16",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213740,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213714,
+      "workflow": ".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:04:35Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213714",
+      "jobs": [
+        {
+          "id": 141475758696,
+          "name": "actual-post-partition-disposable-pg16",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213714,
+          "logs_url": null
+        },
+        {
+          "id": 141475759045,
+          "name": "offline-pr-no-provider",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213714,
+          "logs_url": null
+        },
+        {
+          "id": 141475760225,
+          "name": "exact-main-post-actors-only",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213714,
+          "logs_url": null
+        },
+        {
+          "id": 141475761415,
+          "name": "exact-signed-one-v0083-future-post",
+          "status": "completed",
+          "conclusion": "skipped",
+          "run_id": 46304213714,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213504,
+      "workflow": ".github/workflows/v39-phase0-offline.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:07:15Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213504",
+      "jobs": [
+        {
+          "id": 141475756258,
+          "name": "offline-safety",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213504,
+          "logs_url": null
+        }
+      ]
+    },
+    {
+      "id": 46304213590,
+      "workflow": ".github/workflows/phase5b-source-diagnostics-offline.yml",
+      "headSha": "b2369482fafdc6065650f2aa4239f5976f5cd045",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "createdAt": "2026-11-29T20:02:23Z",
+      "updatedAt": "2026-11-29T20:08:01Z",
+      "url": "https://github.com/HKcode22/ReplitTranvr/actions/runs/46304213590",
+      "jobs": [
+        {
+          "id": 141475757541,
+          "name": "fixed-metadata-only",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213590,
+          "logs_url": null
+        },
+        {
+          "id": 141475757761,
+          "name": "conditional-query-owner-real-pg16",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46304213590,
+          "logs_url": null
+        }
+      ]
+    }
+  ],
+  "productionEffects": {
+    "providerRequests": 0,
+    "databaseOperations": 0,
+    "dispatches": 0,
+    "cancellations": 0,
+    "remoteWrites": 0
+  },
+  "interpretation": "Exact expected workflow-set and job metadata, with source-tree proof. Protected/manual skips are intentional and not successful test executions. Engineering only; no production adoption or scientific acceptance.",
+  "suiteResults": [
+    {
+      "runId": 46304213590,
+      "nodePassed": 601,
+      "offlinePassed": 4794,
+      "offlineSkipped": 274,
+      "schedulePassed": 106,
+      "identitySourcePassed": 207,
+      "retimingPassed": 14
+    },
+    {
+      "runId": 46304213504,
+      "offlinePassed": 4812,
+      "offlineSkipped": 256,
+      "overlapsOtherSuite": true
+    },
+    {
+      "runId": 46304213681,
+      "restrictedPgPassed": 12
+    },
+    {
+      "runId": 46304213499,
+      "conditionalT24PgPassed": 8
+    },
+    {
+      "runId": 46304213609,
+      "queuePgPassed": 12,
+      "queuePgSkipped": 5
+    }
+  ]
+}

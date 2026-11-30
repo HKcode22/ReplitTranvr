@@ -76,9 +76,18 @@ for(const [name,change] of [
 // helper. The fake GH boundary implements GET metadata only; a variable write,
 // workflow dispatch, cancellation, merge, DB helper or quiet wait is fatal.
 const readonlyMode="VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY";
+const relay32Actual="4a061e1521c786d579dec1ccfa32ed0adec83a34",relay33Actual="f66fc6294c16f86fb14aa2f202535992c3701373",relay33Head="3faa9a5757fb66f5d569217a14102b30546b74bd",relay33Tree="0fa6e03d20a3ebb5776e8d87abda433a0c57f0d0";
+function successor33Fixture(s){
+ s.relayPr.merge_commit_sha=relay32Actual;s.relayMain=relay33Actual;
+ const repo={full_name:"HKcode22/TravnrClockRelay"};
+ s.relay33Pr={number:33,merged:true,state:"closed",base:{ref:"main",sha:relay32Actual,repo},head:{sha:relay33Head,repo},merge_commit_sha:relay33Actual};
+ s.relay33Commit={sha:relay33Actual,tree:{sha:relay33Tree},parents:[{sha:relay32Actual},{sha:relay33Head}]};s.relay33HeadTree=relay33Tree;
+ s.relay33Ci={id:46331580752,head_sha:relay33Head,event:"pull_request",path:".github/workflows/external-clock.yml",run_attempt:1,status:"completed",conclusion:"success"};
+ s.vars["relay/repo"].P6_RELAY_APPROVED_EXECUTABLE_SHA=relay33Actual;
+}
 const fullScript=fileURLToPath(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url));
 const pauseBytes=readFileSync(new URL("../scripts/v39_phase5b_scientific_pause_owner.sh",import.meta.url));
-const pauseBlob="c47c4d688d746f3e7c8f3119d3eb9068c3840c30";
+const pauseBlob="c924749b6d33435e2af849395c19d2b9b9bd2a84";
 assert.equal(createHash("sha1").update("blob "+pauseBytes.length+"\0").update(pauseBytes).digest("hex"),pauseBlob);
 const targetMain="e".repeat(40),targetTree="f".repeat(40);
 const ciPaths=[
@@ -129,22 +138,27 @@ const fs=require('node:fs'),file=process.env.P5B_READONLY_FIXTURE,a=process.argv
 s.calls.push(a);
 function done(x,code=0){fs.writeFileSync(file,JSON.stringify(s));if(x!==undefined)process.stdout.write((typeof x==='string'?x:JSON.stringify(x))+'\n');process.exit(code);}
 function unexpected(){done('UNEXPECTED_GH_OPERATION',97);}
-if(a[0]==='pr'&&a[1]==='view'&&a[2]==='986')done(s.targetPr);
+if(a[0]==='pr'&&a[1]==='view'&&(a[2]==='986'||a[2]==='987'))done(s.targetPr);
 if(a[0]!=='api'||a.some(x=>['POST','PATCH','PUT','DELETE','--input','-F','-f'].includes(x)))unexpected();
 const p=a.find(x=>x==='user'||x.startsWith('repos/'));
 if(p==='user')done(s.config.owner??'HKcode22');
 const t='repos/HKcode22/ReplitTranvr',r='repos/HKcode22/TravnrClockRelay';
 if(p===r+'/pulls/32')done(s.relayPr);
+if(p===r+'/pulls/33'&&s.relay33Pr)done(s.relay33Pr);
+if(p===r+'/git/commits/f66fc6294c16f86fb14aa2f202535992c3701373'&&s.relay33Commit)done(s.relay33Commit);
+if(p===r+'/git/commits/3faa9a5757fb66f5d569217a14102b30546b74bd'&&s.relay33HeadTree)done(s.relay33HeadTree);
+if(p===r+'/actions/runs/46331580752'&&s.relay33Ci)done(s.relay33Ci);
 if(p===r+'/git/ref/heads/main')done(s.relayMain);
 if(p===r+'/git/commits/c1fe9bd517bf7227b1408acb641368a497128c76')done(s.relayHeadTree);
 if(p===r+'/git/commits/'+s.relayPr.merge_commit_sha)done(s.relayCommit);
 if(p===r+'/actions/runs/46187894878')done(s.relayCi);
 if(p===t+'/git/ref/heads/main'){s.mainReads++;done(s.config.finalMainDrift&&s.mainReads>3?'9'.repeat(40):s.main);}
 if(p===t+'/git/commits/'+s.targetPr.headRefOid)done(s.targetHeadTree);
-if(p===t+'/git/commits/'+s.targetPr.mergeCommit.oid)done(s.targetTree);
+if(p===t+'/pulls/987'&&s.targetRestPr)done(s.targetRestPr);
+if(p===t+'/git/commits/'+s.targetPr.mergeCommit.oid)done(s.targetCommit&&!a.includes('--jq')?s.targetCommit:s.targetTree);
 if(p.startsWith(t+'/actions/runs?head_sha='))done(s.ci);
 const jm=p.match(/\/actions\/runs\/(\d+)\/jobs\?per_page=100$/);if(jm&&s.jobs[jm[1]])done(s.jobs[jm[1]]);
-if(p===t+'/git/blobs/c47c4d688d746f3e7c8f3119d3eb9068c3840c30')done(s.blob);
+if(p===t+'/git/blobs/c924749b6d33435e2af849395c19d2b9b9bd2a84')done(s.blob);
 if(p.includes('/variables?')){
  const repo=p.startsWith(t+'/')?'target':p.startsWith(r+'/')?'relay':null,env=p.match(/\/environments\/([^/]+)\/variables/),scope=repo+'/'+(env?env[1]:'repo');
  if(!Object.hasOwn(s.vars,scope)||s.config.failScope===scope)done(undefined,5);
@@ -160,12 +174,12 @@ if(p.startsWith(t+'/actions/runs?branch=main&status=')&&p.endsWith('&per_page=10
 }
 unexpected();
 `;
-function fullReadonly(change=()=>{}){
+function fullReadonly(change=()=>{},mode=readonlyMode){
  const dir=mkdtempSync(join(tmpdir(),"p5b-full-readonly-")),fixturePath=join(dir,"fixture.json");
  const fixture=fullFixture();change(fixture);const before=structuredClone(fixture.vars);writeFileSync(fixturePath,JSON.stringify(fixture));
  writeFileSync(join(dir,"gh"),"#!"+process.execPath+"\n"+fullMock,{mode:0o700});
  try{
-  const out=spawnSync("bash",[fullScript,readonlyMode,target],{encoding:"utf8",timeout:30000,
+  const out=spawnSync("bash",[fullScript,mode,target],{encoding:"utf8",timeout:30000,
    env:{PATH:dir+":"+process.env.PATH,HOME:process.env.HOME,LANG:"C",P5B_READONLY_FIXTURE:fixturePath}});
   assert.equal(out.error,undefined,out.error?.message);
   const after=JSON.parse(readFileSync(fixturePath,"utf8"));
@@ -209,4 +223,52 @@ for(const [name,change] of [
 ])test("readonly #986 holds code2 and zero mutations for "+name,()=>{
  const out=fullReadonly(change);assert.equal(out.status,2,out.stdout+out.stderr);assert.equal(out.receipt,null);
  assert.doesNotMatch(out.stdout,/EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY/);
+});
+
+
+test("T167/T169 exact #33 successor verifies existing #986 pause without mutation",()=>{
+ const out=fullReadonly(successor33Fixture);assert.equal(out.status,0,out.stdout+out.stderr);assert.equal(out.receipt.relayMainSha,relay33Actual);assert.equal(out.receipt.targetMainSha,targetMain);assert.equal(out.receipt.githubDispatches,0);assert.equal(out.receipt.providerCalls,0);assert.equal(out.receipt.databaseWrites,0);
+});
+for(const [name,change] of [
+ ["wrong successor main",s=>s.relayMain="9".repeat(40)],
+ ["unmerged #33",s=>s.relay33Pr.merged=false],
+ ["wrong #33 base",s=>s.relay33Pr.base.sha="9".repeat(40)],
+ ["wrong #33 merge tree",s=>s.relay33Commit.tree.sha="9".repeat(40)],
+ ["wrong #33 parent",s=>s.relay33Commit.parents[0].sha="9".repeat(40)],
+ ["wrong #33 CI",s=>s.relay33Ci.run_attempt=2],
+ ["old relay executable pin",s=>s.vars["relay/repo"].P6_RELAY_APPROVED_EXECUTABLE_SHA=relay32Actual],
+ ["old relay protected override",s=>s.vars["relay/travnr-target-forward"].P6_RELAY_APPROVED_EXECUTABLE_SHA=relay32Actual]
+])test("T167/T169 #33 read-only verifier refuses "+name,()=>{
+ const out=fullReadonly(s=>{successor33Fixture(s);change(s);});assert.equal(out.status,2,out.stdout+out.stderr);assert.equal(out.receipt,null);
+});
+
+const mode987="VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY";
+function successor987Fixture(s){
+ successor33Fixture(s);
+ const old="b7ca27f81d85525a0f473b25859748b5b68ab854";
+ s.targetPr.baseRefOid=old;
+ s.targetRestPr={number:987,state:"closed",merged:true,base:{sha:old,ref:"main",repo:{full_name:"HKcode22/ReplitTranvr"}},head:{sha:target,ref:"phase5b/20261128-pause-commission-reconcile",repo:{full_name:"HKcode22/ReplitTranvr"}},merge_commit_sha:targetMain,merged_at:"2026-11-30T04:10:00Z"};
+ s.targetCommit={sha:targetMain,tree:{sha:targetTree},parents:[{sha:old},{sha:target}]};
+ // #987 requires the full 34-path CI set, including the V0089 owner guard.
+ s.ci.workflow_runs.push({id:100+ciPaths.length,head_sha:target,path:".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml",event:"pull_request",status:"completed",conclusion:"success",run_attempt:1});
+ s.ci.total_count=s.ci.workflow_runs.length;
+ assert.equal(s.ci.total_count,34);
+ for(const row of s.ci.workflow_runs)row.event="pull_request";
+}
+test("T168 successor #987 verifies exact merged tree and paused pins without owner custody or mutation",()=>{
+ const out=fullReadonly(successor987Fixture,mode987);
+ assert.equal(out.status,0,out.stdout+out.stderr);
+ assert.equal(out.receipt.status,"EXACT_MERGED_TARGET_987_PAUSED_PINS_VERIFIED_READONLY");
+ assert.equal(out.receipt.githubDispatches,0);assert.equal(out.receipt.databaseWrites,0);
+});
+for(const [name,change,reason] of [
+ ["wrong merge parent",s=>s.targetCommit.parents[0].sha="9".repeat(40),"EXACT_987_TESTED_TREE"],
+ ["wrong merge tree",s=>s.targetCommit.tree.sha="9".repeat(40),"EXACT_987_TESTED_TREE"],
+ ["duplicate exact CI path",s=>s.ci.workflow_runs.at(-1).path=s.ci.workflow_runs[0].path,"EXACT_987_CI_PATHS"],
+ ["non-PR CI",s=>s.ci.workflow_runs[0].event="push","EXACT_987_CI_PATHS"],
+ ["missing V0089 guard CI",s=>{s.ci.workflow_runs.pop();s.ci.total_count--;},"EXACT_987_CI_PATHS"]
+])test("T168 successor #987 refuses "+name,()=>{
+ const out=fullReadonly(s=>{successor987Fixture(s);change(s);},mode987);
+ assert.equal(out.status,2,out.stdout+out.stderr);
+ assert.match(out.stderr,new RegExp("reason="+reason+"(?:\\s|$)"));
 });

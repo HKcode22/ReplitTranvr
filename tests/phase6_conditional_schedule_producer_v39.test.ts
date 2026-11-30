@@ -202,10 +202,26 @@ describe("authenticated zero-eligible publication",()=>{
 });
 
 describe("same-original physical observability stays separate",()=>{
- function actual(){const c={matchedNativePost:0,idlessExactReportedService:0,idlessDepartureQueryContextService:1,postAbsent:0,idlessServiceNotObserved:0,reportedGateBeforeRunway:0,idlessServiceReportedGateBeforeRunway:1,reportedGateAfterRunway:0,idlessServiceReportedGateAfterRunway:0};
-  return {schema:"v39.phase6.actual-post-outcome-observability.v1",status:"COMMITTED_POST_MATCHED_PRE_FIELD_OBSERVABILITY_NOT_ACTUAL_LABEL",originalPostDepartureRows:5,postGenericScheduledRows:5,postRevisedRows:2,postRunwayRows:1,byHorizon:{"T-24h":c,"T-6h":c,"T-90m":c},actualGateOutNumericCandidates:0,physicalGateOutLabels:0,physicalRunwayLabels:0,providerCalls:0,privateBody:"NEVER_PERSIST"};}
- it("projects existing reported field counts without a raw or physical-label claim",()=>{const out=p6ConditionalExecutionPhysicalObservability(actual());expect(out).toMatchObject({postRevisedRows:2,postRunwayRows:1,idlessReportedServiceObservations:3,reportedGateBeforeRunwayObservations:3,physicalGateOutLabels:0});expect(JSON.stringify(out)).not.toContain("NEVER_PERSIST");});
- it.each([{status:"HOLD"},{physicalGateOutLabels:1},{postRunwayRows:-1},{byHorizon:{}}])("refuses incomplete or invented evidence %j",patch=>{expect(()=>p6ConditionalExecutionPhysicalObservability({...actual(),...patch})).toThrow();});
+ function actual(){const c={retainedCutoffSafePre:1,matchedNativePost:0,idlessExactReportedService:0,idlessDepartureQueryContextService:1,postAbsent:0,idlessServiceNotObserved:0,reportedGateBeforeRunway:0,idlessServiceReportedGateBeforeRunway:1,reportedGateAfterRunway:0,idlessServiceReportedGateAfterRunway:0};
+  return {schema:"v39.phase6.actual-post-outcome-observability.v1",status:"COMMITTED_POST_MATCHED_PRE_FIELD_OBSERVABILITY_NOT_ACTUAL_LABEL",
+   preScope:"CURRENTLY_RETAINED_PRE_IN_EXACT_PHYSICAL_SERVICE_PARTITION",fullStudyDenominatorCertified:false,
+   originalPostDepartureRows:5,postGenericScheduledRows:5,postRevisedRows:2,postRunwayRows:1,byHorizon:{"T-24h":c,"T-6h":c,"T-90m":c},actualGateOutNumericCandidates:0,physicalGateOutLabels:0,physicalRunwayLabels:0,providerCalls:0,privateBody:"NEVER_PERSIST"};}
+ it("T162 retains the native-only horizon denominator without a raw or physical-label claim",()=>{const out=p6ConditionalExecutionPhysicalObservability(actual());expect(out).toMatchObject({
+  schema:"v39.phase5b.same-original-physical-field-observability.v2",postRevisedRows:2,postRunwayRows:1,idlessReportedServiceObservations:3,reportedGateBeforeRunwayObservations:3,physicalGateOutLabels:0,
+  preMatchScope:"RETAINED_NATIVE_OPERATING_LEG_PRE_ONLY_EXCLUDES_CONDITIONAL_PRE",retainedNativePreHorizonObservations:3,conditionalPreCoverageAssessed:false,fullStudyDenominatorCertified:false});expect(JSON.stringify(out)).not.toContain("NEVER_PERSIST");});
+ it("T162 discloses that global original fields with zero native PRE are not assessed conditional coverage",()=>{
+  const a=actual(),zero=Object.fromEntries(Object.keys(a.byHorizon["T-6h"]).map(k=>[k,0]));
+  const out=p6ConditionalExecutionPhysicalObservability({...a,byHorizon:{"T-24h":zero,"T-6h":zero,"T-90m":zero}});
+  expect(out).toMatchObject({originalPostDepartureRows:5,postGenericScheduledRows:5,postRevisedRows:2,postRunwayRows:1,
+   retainedNativePreHorizonObservations:0,matchedNativePostObservations:0,idlessReportedServiceObservations:0,
+   preMatchScope:"RETAINED_NATIVE_OPERATING_LEG_PRE_ONLY_EXCLUDES_CONDITIONAL_PRE",conditionalPreCoverageAssessed:false,
+   actualGateOutNumericCandidates:0,physicalGateOutLabels:0,physicalRunwayLabels:0});
+ });
+ it.each([{status:"HOLD"},{physicalGateOutLabels:1},{postRunwayRows:-1},{byHorizon:{}},{preScope:undefined},{preScope:"ALL_PRE"},{fullStudyDenominatorCertified:true}])("refuses incomplete or invented evidence %j",patch=>{expect(()=>p6ConditionalExecutionPhysicalObservability({...actual(),...patch})).toThrow();});
+ it.each([undefined,-1,0,Number.MAX_SAFE_INTEGER])("T162 refuses an absent, invalid, undercounted or overflowing native denominator %s",n=>{
+  const a=actual(),c={...a.byHorizon["T-6h"],retainedCutoffSafePre:n};
+  expect(()=>p6ConditionalExecutionPhysicalObservability({...a,byHorizon:{"T-24h":c,"T-6h":c,"T-90m":c}})).toThrow(/PHYSICAL_OBSERVABILITY/);
+ });
 });
 
 describe("reachable protected workflow contracts",()=>{

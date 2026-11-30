@@ -1,0 +1,414 @@
+{
+  "schema": "travnr.readonly-production-operations-audit.v1",
+  "observedAtUtc": "2026-11-29T20:14:56Z",
+  "targetMain": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+  "relayMain": "4a061e1521c786d579dec1ccfa32ed0adec83a34",
+  "readOnlyAuditEffects": {
+    "providerCalls": 0,
+    "dbOperations": 0,
+    "dispatches": 0,
+    "cancellations": 0,
+    "remoteWrites": 0
+  },
+  "productionHistory": {
+    "queryCreatedAfter": "2026-11-29T18:45:00Z",
+    "total": 63,
+    "states": {
+      "success": 53,
+      "skipped": 9,
+      "failure": 1
+    }
+  },
+  "retention": {
+    "family": "F015",
+    "priorRun": 46301671910,
+    "lateRun": 46303031155,
+    "recoveryRun": 46304418020,
+    "receipts": [
+      {
+        "jobId": 141467756609,
+        "logTimestamp": "2026-11-29T19:35:12.9532734Z",
+        "receipt": {
+          "providerCalls": 0,
+          "objectDeletions": 0,
+          "backupOrPitrVerified": false,
+          "completeRetentionDeploymentVerified": false,
+          "phase6PaidGo": false,
+          "distinctDbActorsVerified": true,
+          "status": "PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED",
+          "before": {
+            "schema": "v39.phase5.primary-fids-expiry-status.v1",
+            "observedAtUtc": "2026-11-29T19:35:12.701Z",
+            "liveOriginals": 0,
+            "eligibleOriginals": 0,
+            "hardDueOriginals": 0,
+            "eligibleNextHour": 0,
+            "hardDueNextHour": 0,
+            "unboundLiveOriginals": 0,
+            "markedExpiredPayloadPresent": 0,
+            "unlinkedUnexpiredPopulation": 0,
+            "unexpiredPopulationWithoutLiveOriginal": 0,
+            "deletionStopUnresolved": false,
+            "providerCalls": 0,
+            "databaseWrites": 0,
+            "backupOrPitrVerified": false,
+            "completeRetentionDeploymentVerified": false,
+            "phase6PaidGo": false
+          },
+          "after": {
+            "schema": "v39.phase5.primary-fids-expiry-status.v1",
+            "observedAtUtc": "2026-11-29T19:35:12.701Z",
+            "liveOriginals": 0,
+            "eligibleOriginals": 0,
+            "hardDueOriginals": 0,
+            "eligibleNextHour": 0,
+            "hardDueNextHour": 0,
+            "unboundLiveOriginals": 0,
+            "markedExpiredPayloadPresent": 0,
+            "unlinkedUnexpiredPopulation": 0,
+            "unexpiredPopulationWithoutLiveOriginal": 0,
+            "deletionStopUnresolved": false,
+            "providerCalls": 0,
+            "databaseWrites": 0,
+            "backupOrPitrVerified": false,
+            "completeRetentionDeploymentVerified": false,
+            "phase6PaidGo": false
+          },
+          "receipts": [],
+          "deadlineEvidenceHold": false,
+          "databaseWritesPossible": false,
+          "reviewedMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+          "primaryDeadlineProfile": "V0107_VERIFIED_FUTURE_POST_23H_MARGIN"
+        }
+      },
+      {
+        "jobId": 141467756609,
+        "logTimestamp": "2026-11-29T19:35:13.3573376Z",
+        "receipt": {
+          "before": {
+            "observedAtUtc": "2026-11-29T19:35:13.110643+00:00",
+            "duePackets": 0,
+            "dueIndexes": 0,
+            "expiredHeads": 0,
+            "foreignDuePackets": 0,
+            "foreignDueIndexes": 0,
+            "claims": 4,
+            "dueOperationalMetadataPackets": 0,
+            "deletionStopUnresolved": false
+          },
+          "dueOperationalMetadataPackets": 0,
+          "deadlineDueObservedAtInitialRead": false,
+          "providerCalls": 0,
+          "backupOrPitrVerified": false,
+          "completeRetentionDeploymentVerified": false,
+          "phase6PaidGo": false,
+          "status": "PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED",
+          "after": {
+            "observedAtUtc": "2026-11-29T19:35:13.110643+00:00",
+            "duePackets": 0,
+            "dueIndexes": 0,
+            "expiredHeads": 0,
+            "foreignDuePackets": 0,
+            "foreignDueIndexes": 0,
+            "claims": 4,
+            "dueOperationalMetadataPackets": 0,
+            "deletionStopUnresolved": false
+          },
+          "receipts": [],
+          "deadlineDueObservedDuringSweep": false,
+          "databaseWritesPossible": false,
+          "reviewedMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854"
+        }
+      },
+      {
+        "jobId": 141472034910,
+        "logTimestamp": "2026-11-29T19:49:53.8524976Z",
+        "receipt": {
+          "providerCalls": 0,
+          "objectDeletions": 0,
+          "backupOrPitrVerified": false,
+          "completeRetentionDeploymentVerified": false,
+          "phase6PaidGo": false,
+          "distinctDbActorsVerified": true,
+          "status": "PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED",
+          "before": {
+            "schema": "v39.phase5.primary-fids-expiry-status.v1",
+            "observedAtUtc": "2026-11-29T19:49:53.714Z",
+            "liveOriginals": 0,
+            "eligibleOriginals": 0,
+            "hardDueOriginals": 0,
+            "eligibleNextHour": 0,
+            "hardDueNextHour": 0,
+            "unboundLiveOriginals": 0,
+            "markedExpiredPayloadPresent": 0,
+            "unlinkedUnexpiredPopulation": 0,
+            "unexpiredPopulationWithoutLiveOriginal": 0,
+            "deletionStopUnresolved": false,
+            "providerCalls": 0,
+            "databaseWrites": 0,
+            "backupOrPitrVerified": false,
+            "completeRetentionDeploymentVerified": false,
+            "phase6PaidGo": false
+          },
+          "after": {
+            "schema": "v39.phase5.primary-fids-expiry-status.v1",
+            "observedAtUtc": "2026-11-29T19:49:53.714Z",
+            "liveOriginals": 0,
+            "eligibleOriginals": 0,
+            "hardDueOriginals": 0,
+            "eligibleNextHour": 0,
+            "hardDueNextHour": 0,
+            "unboundLiveOriginals": 0,
+            "markedExpiredPayloadPresent": 0,
+            "unlinkedUnexpiredPopulation": 0,
+            "unexpiredPopulationWithoutLiveOriginal": 0,
+            "deletionStopUnresolved": false,
+            "providerCalls": 0,
+            "databaseWrites": 0,
+            "backupOrPitrVerified": false,
+            "completeRetentionDeploymentVerified": false,
+            "phase6PaidGo": false
+          },
+          "receipts": [],
+          "deadlineEvidenceHold": false,
+          "databaseWritesPossible": false,
+          "reviewedMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+          "primaryDeadlineProfile": "V0107_VERIFIED_FUTURE_POST_23H_MARGIN"
+        }
+      },
+      {
+        "jobId": 141472034910,
+        "logTimestamp": "2026-11-29T19:49:54.5784563Z",
+        "receipt": {
+          "before": {
+            "observedAtUtc": "2026-11-29T19:49:53.900036+00:00",
+            "duePackets": 204,
+            "dueIndexes": 1,
+            "expiredHeads": 1,
+            "foreignDuePackets": 0,
+            "foreignDueIndexes": 0,
+            "claims": 4,
+            "dueOperationalMetadataPackets": 0,
+            "deletionStopUnresolved": false
+          },
+          "dueOperationalMetadataPackets": 0,
+          "deadlineDueObservedAtInitialRead": true,
+          "providerCalls": 0,
+          "backupOrPitrVerified": false,
+          "completeRetentionDeploymentVerified": false,
+          "phase6PaidGo": false,
+          "status": "PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED",
+          "after": {
+            "observedAtUtc": "2026-11-29T19:49:54.543205+00:00",
+            "duePackets": 0,
+            "dueIndexes": 0,
+            "expiredHeads": 0,
+            "foreignDuePackets": 0,
+            "foreignDueIndexes": 0,
+            "claims": 4,
+            "dueOperationalMetadataPackets": 0,
+            "deletionStopUnresolved": false
+          },
+          "receipts": [
+            {
+              "runId": "P6-PRIVATE-SWEEP-f6463da9-2c51-4f29-99ad-e0468992b991",
+              "observedAtUtc": "2026-11-29T19:49:54.071497+00:00",
+              "packets": 128,
+              "indexRevisions": 1,
+              "earlierIndexRevisionsRetired": 0,
+              "claimsPreserved": 4,
+              "remainingDuePackets": 76,
+              "remainingExpiredHeads": 0,
+              "hardDueAtSweep": 205,
+              "commitAck": true,
+              "independentAggregateReceiptVerified": true
+            },
+            {
+              "runId": "P6-PRIVATE-SWEEP-31aa68e0-0952-46e2-b93f-ab671e29ac27",
+              "observedAtUtc": "2026-11-29T19:49:54.37938+00:00",
+              "packets": 76,
+              "indexRevisions": 0,
+              "earlierIndexRevisionsRetired": 0,
+              "claimsPreserved": 4,
+              "remainingDuePackets": 0,
+              "remainingExpiredHeads": 0,
+              "hardDueAtSweep": 76,
+              "commitAck": true,
+              "independentAggregateReceiptVerified": true
+            }
+          ],
+          "deadlineDueObservedDuringSweep": true,
+          "databaseWritesPossible": true,
+          "reviewedMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854"
+        }
+      },
+      {
+        "jobId": 141476401192,
+        "logTimestamp": "2026-11-29T20:05:05.4128065Z",
+        "receipt": {
+          "providerCalls": 0,
+          "objectDeletions": 0,
+          "backupOrPitrVerified": false,
+          "completeRetentionDeploymentVerified": false,
+          "phase6PaidGo": false,
+          "distinctDbActorsVerified": true,
+          "status": "PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED",
+          "before": {
+            "schema": "v39.phase5.primary-fids-expiry-status.v1",
+            "observedAtUtc": "2026-11-29T20:05:05.218Z",
+            "liveOriginals": 0,
+            "eligibleOriginals": 0,
+            "hardDueOriginals": 0,
+            "eligibleNextHour": 0,
+            "hardDueNextHour": 0,
+            "unboundLiveOriginals": 0,
+            "markedExpiredPayloadPresent": 0,
+            "unlinkedUnexpiredPopulation": 0,
+            "unexpiredPopulationWithoutLiveOriginal": 0,
+            "deletionStopUnresolved": false,
+            "providerCalls": 0,
+            "databaseWrites": 0,
+            "backupOrPitrVerified": false,
+            "completeRetentionDeploymentVerified": false,
+            "phase6PaidGo": false
+          },
+          "after": {
+            "schema": "v39.phase5.primary-fids-expiry-status.v1",
+            "observedAtUtc": "2026-11-29T20:05:05.218Z",
+            "liveOriginals": 0,
+            "eligibleOriginals": 0,
+            "hardDueOriginals": 0,
+            "eligibleNextHour": 0,
+            "hardDueNextHour": 0,
+            "unboundLiveOriginals": 0,
+            "markedExpiredPayloadPresent": 0,
+            "unlinkedUnexpiredPopulation": 0,
+            "unexpiredPopulationWithoutLiveOriginal": 0,
+            "deletionStopUnresolved": false,
+            "providerCalls": 0,
+            "databaseWrites": 0,
+            "backupOrPitrVerified": false,
+            "completeRetentionDeploymentVerified": false,
+            "phase6PaidGo": false
+          },
+          "receipts": [],
+          "deadlineEvidenceHold": false,
+          "databaseWritesPossible": false,
+          "reviewedMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+          "primaryDeadlineProfile": "V0107_VERIFIED_FUTURE_POST_23H_MARGIN"
+        }
+      },
+      {
+        "jobId": 141476401192,
+        "logTimestamp": "2026-11-29T20:05:05.8044219Z",
+        "receipt": {
+          "before": {
+            "observedAtUtc": "2026-11-29T20:05:05.576797+00:00",
+            "duePackets": 0,
+            "dueIndexes": 0,
+            "expiredHeads": 0,
+            "foreignDuePackets": 0,
+            "foreignDueIndexes": 0,
+            "claims": 4,
+            "dueOperationalMetadataPackets": 0,
+            "deletionStopUnresolved": false
+          },
+          "dueOperationalMetadataPackets": 0,
+          "deadlineDueObservedAtInitialRead": false,
+          "providerCalls": 0,
+          "backupOrPitrVerified": false,
+          "completeRetentionDeploymentVerified": false,
+          "phase6PaidGo": false,
+          "status": "PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED",
+          "after": {
+            "observedAtUtc": "2026-11-29T20:05:05.576797+00:00",
+            "duePackets": 0,
+            "dueIndexes": 0,
+            "expiredHeads": 0,
+            "foreignDuePackets": 0,
+            "foreignDueIndexes": 0,
+            "claims": 4,
+            "dueOperationalMetadataPackets": 0,
+            "deletionStopUnresolved": false
+          },
+          "receipts": [],
+          "deadlineDueObservedDuringSweep": false,
+          "databaseWritesPossible": false,
+          "reviewedMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854"
+        }
+      },
+      {
+        "jobId": 141476400889,
+        "logTimestamp": "2026-11-29T20:05:03.7265039Z",
+        "receipt": {
+          "status": "P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK",
+          "before": {
+            "observedAtUtc": "2026-11-29T20:05:03.591Z",
+            "liveLinks": 0,
+            "dueLinks": 0,
+            "dueNextHour": 0,
+            "dueBundles": 0,
+            "dueFragments": 0,
+            "liveLinksOnDueFragments": 0
+          },
+          "after": {
+            "observedAtUtc": "2026-11-29T20:05:03.591Z",
+            "liveLinks": 0,
+            "dueLinks": 0,
+            "dueNextHour": 0,
+            "dueBundles": 0,
+            "dueFragments": 0,
+            "liveLinksOnDueFragments": 0
+          },
+          "deletedLinks": 0,
+          "deletedBundles": 0,
+          "deletedFragments": 0,
+          "writerActorVerified": true,
+          "providerCalls": 0,
+          "phase6PaidGo": false
+        }
+      }
+    ],
+    "interpretation": "Due-only private sweep found 204 hard-due packets and one index, cleared with two committed independently read receipts, and deliberately returned exit 2 to preserve the deadline incident. Subsequent readback was clear. No raw FIDS payload was present. Exact per-object expiry, day membership and content type are absent from aggregate receipts. No inspection or reconstruction of expired payloads performed.",
+    "previousNoDueClock": "2026-11-29T19:35:13.110643Z",
+    "firstObservedDueClock": "2026-11-29T19:49:53.900036Z",
+    "clearReadbackClock": "2026-11-29T19:49:54.543205Z",
+    "backstopCadence": {
+      "previousRelayCreated": "2026-11-29T19:34:19Z",
+      "nextRelayCreated": "2026-11-29T19:49:14Z",
+      "elapsedSeconds": 895,
+      "missingBackstopProven": false
+    },
+    "sourceReferences": [
+      "scripts/v39_phase5_primary_fids_expiry_github_v39.mjs",
+      "scripts/v39_phase6_private_epoch_expiry_runtime_v39.mjs",
+      "migrations/staged/V0108__phase6_private_operational_metadata_expiry_class_v39.sql"
+    ]
+  },
+  "earlyDraw": {
+    "family": "F041",
+    "latestActualReadRun": 46285158411,
+    "receipts": [
+      {
+        "jobId": 141416013500,
+        "logTimestamp": "2026-11-29T16:38:57.0113886Z",
+        "receipt": {
+          "status": "NO_DUE_FUTURE_DRAW_AT_DB_CLOCK",
+          "nextDueRunDayIndex": 8,
+          "selectedDays": 7,
+          "missedRunDayIndices": [],
+          "providerCalls": 0,
+          "databaseWrites": 0,
+          "phase5ScientificFreezePassedByThisJob": false,
+          "sourceOrFlightPreVerified": false,
+          "phase6PaidGoGrantedByThisJob": false
+        }
+      }
+    ],
+    "scheduledRun": 46267378525,
+    "scheduledCreatedAt": "2026-11-29T13:25:25Z",
+    "heartbeatRun": 46299099293,
+    "heartbeatCreatedAt": "2026-11-29T19:07:31Z",
+    "interpretation": "Later independently dispatched draw check at16:38:57Z found no due future draw, nextDay8, selectedDays7, no missed indices. Scheduled cadence remains stale; this is not evidence that Day8 has been missed."
+  }
+}

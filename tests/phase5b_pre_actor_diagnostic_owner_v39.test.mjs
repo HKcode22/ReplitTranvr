@@ -9,7 +9,8 @@ import {runPreActorDiagnosticOwner,preActorDiagnosticDigest,PRE_ACTOR_REPO,PRE_A
 const HEAD="a".repeat(40),ROOT="repos/"+PRE_ACTOR_REPO,ID=46170000001;
 const iso=n=>new Date(n).toISOString();
 function fixture(options={}){
- const directory=mkdtempSync(join(tmpdir(),"p5b-pre-actor-")),digest=preActorDiagnosticDigest(HEAD),title="P5 SOURCE "+digest;
+ const runDayIndex=options.runDayIndex??5;
+ const directory=mkdtempSync(join(tmpdir(),"p5b-pre-actor-")),digest=preActorDiagnosticDigest(HEAD,runDayIndex),title="P5 SOURCE "+digest;
  let clock=Date.parse("2026-11-28T20:00:00.000Z"),created=clock-(options.runCreatedAgeMs??10000),details=0,posts=0,historyReads=0;
  const calls=[],waits=[];
  const row=()=>({id:ID,path:".github/workflows/"+PRE_ACTOR_WORKFLOW,head_sha:HEAD,head_branch:"main",event:"workflow_dispatch",
@@ -29,7 +30,7 @@ function fixture(options={}){
    posts++;assert.equal(path,ROOT+"/actions/workflows/"+PRE_ACTOR_WORKFLOW+"/dispatches");
    assert.deepEqual(args.slice(4),["--input","-"]);
    assert.deepEqual(JSON.parse(input),{ref:"main",return_run_details:true,inputs:{signed_registry_file:"ACTOR_PREFLIGHT_ONLY",frozen_release_file:"ACTOR_PREFLIGHT_ONLY",
-    query_digest:digest,run_day_index:"5",confirm:PRE_ACTOR_CONFIRM,private_transport:"stored",private_confirm:"",routing_intent_sha256:"",day_index_revision:"",day_index_sha256:""}});
+    query_digest:digest,run_day_index:String(runDayIndex),confirm:PRE_ACTOR_CONFIRM,private_transport:"stored",private_confirm:"",routing_intent_sha256:"",day_index_revision:"",day_index_sha256:""}});
    const stored=JSON.parse(readFileSync(intent(),"utf8"));assert.equal(stored.dispatchAttempted,true);assert.equal(stored.automaticRetry,false);
    assert.equal(statSync(intent()).mode&0o777,0o600);
    created=clock;details=0;
@@ -65,7 +66,7 @@ function fixture(options={}){
  };
  const sleep=async ms=>{assert(ms>0&&ms<=5000);waits.push(ms);clock+=ms;};
  return {directory,digest,title,options,calls,waits,intent,posts:()=>posts,details:()=>details,historyReads:()=>historyReads,
-  run:()=>runPreActorDiagnosticOwner(HEAD,directory,{gh,now:()=>clock,sleep}),close:()=>rmSync(directory,{recursive:true,force:true})};
+  run:()=>runPreActorDiagnosticOwner(HEAD,directory,{gh,now:()=>clock,sleep,runDayIndex}),close:()=>rmSync(directory,{recursive:true,force:true})};
 }
 async function withFixture(options,run){const f=fixture(options);try{await run(f);}finally{f.close();}}
 
@@ -189,8 +190,9 @@ for(const response of ["lost","empty204"])test("separate CLI processes cannot re
  const directory=mkdtempSync(join(tmpdir(),"p5b-pre-actor-cli-")),bin=join(directory,"bin"),receipts=join(directory,"receipts"),state=join(directory,"state.json");
  mkdirSync(bin);writeFileSync(state,JSON.stringify({head:HEAD,posts:0,response}));
  const mock=String.raw`
-const fs=require('node:fs'),p=process.env.P5B_PRE_ACTOR_MOCK_STATE,s=JSON.parse(fs.readFileSync(p,'utf8'));
+const fs=require('node:fs'),p=__FIXTURE_STATE__,s=JSON.parse(fs.readFileSync(p,'utf8'));
 const a=process.argv.slice(2),method=a[2],path=a[3],out=x=>process.stdout.write(JSON.stringify(x)+'\n');
+for(const key of ['DATABASE_URL','AERODATABOX_API_KEY','NODE_OPTIONS','P5B_PRE_ACTOR_MOCK_STATE'])if(process.env[key])process.exit(97);
 if(a[0]!=='api'||!a.includes('github.com'))process.exit(96);
 if(method==='POST'){
  const body=JSON.parse(fs.readFileSync(0,'utf8'));
@@ -203,7 +205,7 @@ else if(path.endsWith('/git/ref/heads/main'))out({object:{sha:s.head}});
 else if(path.includes('/runs?'))out({total_count:0,workflow_runs:[]});
 else process.exit(93);
 `;
- writeFileSync(join(bin,"gh"),"#!"+process.execPath+"\n"+mock,{mode:0o700});
+ writeFileSync(join(bin,"gh"),"#!"+process.execPath+"\n"+mock.replace("__FIXTURE_STATE__",JSON.stringify(state)),{mode:0o700});
  const script=new URL("../scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs",import.meta.url).pathname;
  const run=()=>spawnSync(process.execPath,[script,HEAD,receipts],{encoding:"utf8",timeout:15000,
   env:{...process.env,PATH:bin+":"+process.env.PATH,P5B_PRE_ACTOR_MOCK_STATE:state}});
@@ -212,4 +214,32 @@ else process.exit(93);
   const second=run();assert.equal(second.status,2,second.stderr);assert.match(JSON.parse(second.stdout).reason,/PRIOR_DISPATCH_INTENT_REQUIRES_READONLY_RECONCILIATION$/);
   assert.equal(JSON.parse(readFileSync(state)).posts,1);assert.equal(readdirSync(receipts).length,1);
  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+ test("Day8 preflight dispatch and durable receipt retain their own day and digest",async()=>{
+ await withFixture({runDayIndex:8},async f=>{
+ const result=await f.run();
+ assert.equal(result.runDayIndex,8);
+ assert.notEqual(result.queryDigest,preActorDiagnosticDigest(HEAD));
+ assert.equal(JSON.parse(readFileSync(f.intent(),"utf8")).runDayIndex,8);
+ assert.equal(result.providerCalls,0);
+ });
+ });
+ test("unreviewed actor diagnostic day is refused",()=>{assert.throws(()=>preActorDiagnosticDigest(HEAD,7),/SIGNED_DAY_SCOPE/);});
+
+test("Day8 unknown ACK retains original intent and restart never redispatches",async()=>{
+ await withFixture({runDayIndex:8,unknownAck:true,hidden:true},async f=>{
+  assert.equal((await f.run()).status,"PRE_ACTOR_DIAGNOSTIC_ACK_UNKNOWN_NO_REPLAY");
+  const before=readFileSync(f.intent(),"utf8");
+  await assert.rejects(f.run(),/PRIOR_DISPATCH_INTENT_REQUIRES_READONLY_RECONCILIATION/);
+  assert.equal(f.posts(),1);assert.equal(readFileSync(f.intent(),"utf8"),before);
+ });
+});
+test("Day8 refuses a Day5 intent in its journal before dispatch",async()=>{
+ await withFixture({runDayIndex:8,unknownAck:true,hidden:true},async f=>{
+  assert.equal((await f.run()).status,"PRE_ACTOR_DIAGNOSTIC_ACK_UNKNOWN_NO_REPLAY");
+  const intent=JSON.parse(readFileSync(f.intent(),"utf8"));intent.runDayIndex=5;
+  writeFileSync(f.intent(),JSON.stringify(intent));
+  await assert.rejects(f.run(),/INTENT_SHAPE/);assert.equal(f.posts(),1);
+ });
 });

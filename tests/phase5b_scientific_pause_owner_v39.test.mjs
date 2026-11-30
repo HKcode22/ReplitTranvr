@@ -59,6 +59,7 @@ if(a[0]==="api"){
   s.runReads++;
   if(c.failPostPauseRuns&&s.runReads>5)fail();
   const status=endpoint.match(/[?&]status=([^&]+)/)[1];
+  if(c.runPages&&Object.hasOwn(c.runPages,status))done(c.runPages[status]);
   const runs=s.active.filter(x=>x.status===status);
   done({total_count:c.badRuns?101:c.badRunsAt===s.runReads?runs.length+1:runs.length,workflow_runs:runs});
  }
@@ -238,4 +239,85 @@ test("T137 recovery mode requires an exact distinct previous target and the actu
 test("T137 S001 fresh whole-snapshot retry recovers one inconsistent active page, never hides an active child",()=>{
  const r=execute(s=>{for(const scope of ["target/repo",protectedScope])for(const k of keys)if(k in s.vars[scope])s.vars[scope][k]="false";s.config.badRunsAt=6;s.active=[row(301,"phase5-one-signed-day-source-child-dispatch.yml","queued")];},"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION");
  assert.equal(r.status,0,r.stderr);assert.equal(r.receipt.drainState,"DRAINING");assert.deepEqual(r.receipt.activeAfter.map(x=>x.id),[301]);assert.equal(r.actual.writes.length,0);assert.match(r.stderr,/ACTIVE_SNAPSHOT_RECHECK status=queued attempt=1/);assert.equal(r.actual.runReads,11);
+});
+
+function alreadyPaused(s){
+ for(const scope of ["target/repo",protectedScope])for(const key of keys)if(key in s.vars[scope])s.vars[scope][key]="false";
+}
+// These public metadata fields were read from actual main run 46198483607.
+// Placing its completed row in an active-filter page models index/run-state
+// movement; it is not evidence of the unretained owner failure response.
+const observedMainParent={id:46198483607,path:".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",
+ status:"completed",head_branch:"main",created_at:"2026-11-28T22:48:30Z",updated_at:"2026-11-28T22:49:06Z",conclusion:"success"};
+test("T156 valid lifecycle transitions remain conservatively draining, including a completed active-index row",()=>{
+ const runs=["requested","queued","waiting","pending","in_progress"].map((status,i)=>row(400+i,"phase5-one-signed-day-source-child-dispatch.yml",status));
+ runs.push(observedMainParent);
+ const r=execute(s=>{alreadyPaused(s);s.config.runPages={queued:{total_count:runs.length,workflow_runs:runs}};},"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION");
+ assert.equal(r.status,0,r.stderr+r.stdout);assert.equal(r.receipt.drainState,"DRAINING");
+ assert.deepEqual(r.receipt.activeAfter.map(x=>x.id),runs.map(x=>x.id));
+ assert.equal(r.receipt.activeAfter.find(x=>x.id===observedMainParent.id).status,"completed");
+ assert.equal(r.receipt.activeAfter.find(x=>x.id===observedMainParent.id).listedByStatus,"queued");
+ assert.match(r.stderr,/ACTIVE_SNAPSHOT_TRANSITION status=queued count=5/);
+ assert.equal(r.actual.runReads,10);assert.deepEqual(r.actual.vars,r.initial);
+ assert.equal(r.receipt.githubVariableWritesAttempted,0);assert.ok(r.actual.calls.every(a=>a[0]==="api"));
+});
+test("T156 matching identity across successive active pages is deduplicated without losing the run",()=>{
+ const child=row(420,"phase5-one-signed-day-source-child-dispatch.yml","queued");
+ const r=execute(s=>{alreadyPaused(s);s.config.runPages={
+  queued:{total_count:1,workflow_runs:[child]},
+  in_progress:{total_count:1,workflow_runs:[{...child,status:"in_progress"}]}
+ };},"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION");
+ assert.equal(r.status,0,r.stderr);assert.equal(r.receipt.drainState,"DRAINING");
+ assert.deepEqual(r.receipt.activeAfter.map(x=>x.id),[420]);
+ assert.equal(r.receipt.activeAfter[0].status,"in_progress");assert.equal(r.actual.writes.length,0);
+});
+test("T156 documented ref-qualified workflow paths cannot hide a matching active route",()=>{
+ // GitHub REST workflow-runs documentation includes path: build.yml@main.
+ const child=row(421,"phase5-one-signed-day-source-child-dispatch.yml@main","waiting");
+ const r=execute(s=>{alreadyPaused(s);s.active=[child];},"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION");
+ assert.equal(r.status,0,r.stderr);assert.equal(r.receipt.drainState,"DRAINING");
+ assert.deepEqual(r.receipt.activeAfter.map(x=>x.id),[421]);assert.equal(r.actual.writes.length,0);
+});
+test("T156 malformed, incomplete, duplicate or unknown active metadata still holds with fixed redacted diagnostics",()=>{
+ const child=row(430,"phase5-one-signed-day-source-child-dispatch.yml","queued");
+ const page=run=>({total_count:1,workflow_runs:[run]});
+ for(const [body,reason] of [
+  ["not-json WITHHELD_API_SECRET_SENTINEL","INVALID_JSON"],
+  ["{\"total_count\":0,\"workflow_runs\":[]}\n{\"total_count\":0,\"workflow_runs\":[]}","JSON_DOCUMENT_COUNT"],
+  [[],"RESPONSE_OBJECT"],
+  [{total_count:"0",workflow_runs:[]},"COUNT_TYPE"],
+  [{total_count:101,workflow_runs:[]},"COUNT_BOUND"],
+  [{total_count:-1,workflow_runs:[]},"COUNT_BOUND"],
+  [{total_count:0.5,workflow_runs:[]},"COUNT_BOUND"],
+  [{total_count:0,workflow_runs:null},"RUNS_ARRAY"],
+  [{total_count:2,workflow_runs:[child]},"INCOMPLETE_PAGE"],
+  [page(null),"RUN_OBJECT"],
+  [page({...child,id:"430"}),"RUN_ID"],
+  [page({...child,id:0}),"RUN_ID"],
+  [page({...child,id:9007199254740992}),"RUN_ID"],
+  [{total_count:2,workflow_runs:[child,child]},"DUPLICATE_RUN_ID"],
+  [page({...child,status:["queued"]}),"RUN_STATUS"],
+  [page({...child,status:"WITHHELD_API_SECRET_SENTINEL"}),"RUN_STATUS"],
+  [page({...child,head_branch:"WITHHELD_API_SECRET_SENTINEL"}),"RUN_BRANCH"],
+  [page({...child,path:null}),"RUN_PATH"],
+  [page({...child,created_at:null}),"RUN_CREATED_AT"]
+ ]){
+  const r=execute(s=>{alreadyPaused(s);s.config.runPages={queued:body};},"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION");
+  held(r,"ACTIVE_METADATA_MALFORMED");
+  assert.match(r.stderr,new RegExp("ACTIVE_SNAPSHOT_RECHECK status=queued attempt=3 reason="+reason));
+  assert.equal(r.actual.runReads,3);assert.deepEqual(r.actual.vars,r.initial);
+  assert.ok(r.actual.calls.every(a=>a[0]==="api"));
+ }
+});
+test("T156 conflicting run identity across complete active pages cannot be deduplicated into quiet",()=>{
+ const child=row(440,"phase5-one-signed-day-source-child-dispatch.yml","queued");
+ for(const drift of [{path:".github/workflows/v39-phase0-offline.yml"},{created_at:"2026-11-28T08:01:00Z"}]){
+  const r=execute(s=>{alreadyPaused(s);s.config.runPages={
+   queued:{total_count:1,workflow_runs:[child]},
+   in_progress:{total_count:1,workflow_runs:[{...child,...drift,status:"in_progress"}]}
+  };},"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION");
+  held(r,"ACTIVE_METADATA_MALFORMED");
+  assert.match(r.stderr,/ACTIVE_SNAPSHOT_RECHECK status=all attempt=3 reason=RUN_IDENTITY_DRIFT/);
+  assert.equal(r.actual.runReads,15);assert.deepEqual(r.actual.vars,r.initial);
+ }
 });

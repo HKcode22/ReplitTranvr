@@ -7,7 +7,7 @@ import {dirname,join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {
- PILOT_REPO,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_PLAN_PATH,PILOT_PLAN_SHA256,PILOT_PRESERVATION_SQL,
+ PILOT_REPO,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_PLAN_PATH,PILOT_PLAN_SHA256,PILOT_DAY8_PLAN_PATH,PILOT_DAY8_PLAN_SHA256,PILOT_DAY6_PLAN_PATH,PILOT_DAY6_PLAN_SHA256,PILOT_DAY7_PLAN_PATH,PILOT_DAY7_PLAN_SHA256,PILOT_CALENDAR,PILOT_PRESERVATION_SQL,
  readProspectivePilotScope,projectProspectivePilotReadiness,makeProspectivePilotChildInputs,
  projectProspectivePilotPreservation,readProspectivePilotOwner,runProspectivePilotOwner,prospectivePilotGithubEnv,prospectivePilotProductionDatabaseUrl
 } from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
@@ -46,10 +46,10 @@ function observation(){
 }
 function preservationRows(){return preparedRows().map((q,i)=>({query_digest:q.query_digest,query_key:q.query_key,reserved:true,reserved_units:2,bound:true,timely_bound:true,
  pre_rows:i===0?1:0,cutoff_safe_pre_rows:i===0?1:0,verified_pre_rows:i===0?1:0,durable_packet_b_rows:i===0?1:0,
- conditional_packet_b_rows:i===0?1:0,witnessed_conditional_packet_b_rows:i===0?1:0,uncertain_rows:0,
+ conditional_packet_b_rows:i===0?1:0,witnessed_conditional_packet_b_rows:i===0?1:0,witnessed_packet_b_rows:i===0?1:0,bound_member_observations:3,uncertain_rows:0,
  evidence_expires_at_utc:i===0?"2026-11-30T14:45:00.000Z":null}));}
 function emptyPreservationRows(){return preservationRows().map(r=>({...r,reserved:false,reserved_units:0,bound:false,timely_bound:false,
- pre_rows:0,cutoff_safe_pre_rows:0,verified_pre_rows:0,durable_packet_b_rows:0,conditional_packet_b_rows:0,witnessed_conditional_packet_b_rows:0,evidence_expires_at_utc:null}));}
+ pre_rows:0,cutoff_safe_pre_rows:0,verified_pre_rows:0,durable_packet_b_rows:0,conditional_packet_b_rows:0,witnessed_conditional_packet_b_rows:0,witnessed_packet_b_rows:0,bound_member_observations:null,evidence_expires_at_utc:null}));}
 
 test("frozen Day5 timing and exact four-slot original request cap remain unchanged",()=>{
  assert.equal(H(readFileSync(PILOT_PLAN_PATH)),PILOT_PLAN_SHA256);
@@ -60,6 +60,24 @@ test("frozen Day5 timing and exact four-slot original request cap remain unchang
  const changed=JSON.parse(readFileSync(PILOT_PLAN_PATH));changed.templates[0].scheduledRequestUtc=AT;
  assert.throws(()=>readProspectivePilotScope("T-24h",raw(changed)),/EXACT_PLANNING_BYTES/);
  assert.throws(()=>readProspectivePilotScope("T24"),/FROZEN_DAY5_PLAN/);
+});
+test("Day8 SOURCE pilot scope follows exact paired plan bytes and original windows",()=>{
+ assert.equal(H(readFileSync(PILOT_DAY8_PLAN_PATH)),PILOT_DAY8_PLAN_SHA256);
+ const scope=readProspectivePilotScope("T-24h",undefined,8);
+ assert.equal(scope.runDayIndex,8);assert.equal(scope.preparedTemplateCount,192);
+ assert.equal(scope.serviceStartUtc,"2026-12-03T04:00:00.000Z");
+ assert.equal(scope.plannedDispatchUtc,"2026-12-02T03:45:00.000Z");
+ assert.equal(scope.preparationOpensUtc,"2026-12-01T16:00:00.000Z");
+ assert.equal(scope.prearmOpensUtc,"2026-12-02T02:15:00.000Z");
+ assert.equal(scope.prearmClosesUtc,"2026-12-02T03:30:00.000Z");
+ const rows=scope.queryKeys.map((key,i)=>({query_digest:H(key),query_key:key,manifest_sha256:PILOT_MANIFEST,run_day_index:8,
+  slot_id:key.split(".")[2],horizon:"T-24h",state:"PREPARED",github_run_id:"00000",planned_dispatch_utc:scope.plannedDispatchUtc,
+  hard_latest_dispatch_utc:"2026-12-02T03:57:00.000Z",prediction_cutoff_utc:"2026-12-02T04:00:00.000Z",api_units_per_attempt:2,max_physical_attempts:1,
+  existing_attempt_sha256:null,existing_prearm_sha256:null,existing_original_population_query_id:null}));
+ const readiness=projectProspectivePilotReadiness(scope,rows,scope.prearmOpensUtc,4,192);
+ assert.equal(readiness.status,"READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED");
+ assert.equal(readiness.eligibleForDispatch,true);
+ assert.equal(readProspectivePilotScope("T-24h").runDayIndex,5,"Day5 remains the default scope");
 });
 test("preparation and prearm waits never retime or invent an already prepared day",()=>{
  assert.equal(projectProspectivePilotReadiness(SCOPE,[],AT,0,0).status,"WAIT_ORIGINAL_EARLY_DRAW");
@@ -108,6 +126,7 @@ test("owner readback requires actual verified task, durable Packet B and T24 pos
  for(const k of ["witnessed_conditional_packet_b_rows","conditional_packet_b_rows","durable_packet_b_rows","verified_pre_rows"]){
   const rows=preservationRows(),keys=["pre_rows","cutoff_safe_pre_rows","verified_pre_rows","durable_packet_b_rows","conditional_packet_b_rows","witnessed_conditional_packet_b_rows"];
   for(const x of keys.slice(keys.indexOf(k)))rows[0][x]=0;
+  rows[0].witnessed_packet_b_rows=rows[0].witnessed_conditional_packet_b_rows;
   assert.equal(projectProspectivePilotPreservation(SCOPE,rows,PRESERVED_AT).status,"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN");
  }
  const uncertain=preservationRows();uncertain[2].uncertain_rows=1;
@@ -302,6 +321,7 @@ for(const fault of ["lostAck","emptyAck"])
 test("slow first acknowledged POST prevents remaining requests without deleting intent",async()=>{
  const dir=temporary();try{const f=ownerFixture(dir,{fault:"slowFirst"});await assert.rejects(f.run(),/FRESHNESS_INTENT_PRESERVED/);assert.equal(f.posts.length,1);assert.equal(readdirSync(dir).length,2);
   const prior=await f.run();assert.equal(prior.dispatchIdentityReconciled,false);assert.equal(prior.readiness.eligibleForDispatch,false);assert.equal(f.posts.length,1);
+  assert.deepEqual(prior.verifiedMatchingRunIds,[8001]);assert.equal(prior.unresolvedOriginalQueryCount,3);assert.equal(prior.workflowDispatches,0);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test("prior-intent reconciliation requires four unique original first-attempt owner run identities",async()=>{
@@ -335,7 +355,7 @@ test("real CLI subprocess lost-ACK restart keeps private intent and never replay
   mkdirSync(join(dir,"node_modules/pg"),{recursive:true});writeFileSync(join(dir,"package.json"),'{}');
   const planning=fixturePlanning(),fixture={...planning,at:AT,scope:SCOPE,manifest:PILOT_MANIFEST,calendar:H("calendar"),head:HEAD,preFlags:PRE_FLAGS};
   writeFileSync(join(dir,"fixture.json"),JSON.stringify(fixture));
-  writeFileSync(join(dir,"node_modules/pg/index.js"),`const fs=require('node:fs');const f=JSON.parse(fs.readFileSync(process.env.PILOT_FIXTURE,'utf8'),(k,v)=>v&&v.type==='Buffer'?Buffer.from(v.data):v);exports.Client=class{async connect(){}async end(){}async query(s){let rows=[];if(s.startsWith('SELECT current_database()'))rows=[{db:'neondb',actor:'neondb_owner',login:'neondb_owner',version:160008,ro:'on',replica:false,at:f.at}];else if(s.startsWith('SELECT manifest_sha256'))rows=[{manifest_sha256:f.manifest,calendar_hash:f.calendar}];else if(s.includes('adb_incident_stop'))rows=[{n:0}];else if(s.startsWith('SELECT c.scheduled_start_utc'))rows=[{scheduled_start_utc:f.scope.serviceStartUtc,calendar_hash:f.calendar,draw_count:4,prepared_count:288}];else if(s.startsWith('SELECT q.query_digest'))rows=f.queries;else if(s.includes('FROM phase6_private.signed_run_day_index_revision_v39'))rows=[f.indexRow];else if(s.includes('FROM phase6_private.frozen_native_packet_v39'))rows=f.registryRows;else if(s==='SELECT clock_timestamp() at')rows=[{at:f.at}];else if(s.includes('WITH chosen AS MATERIALIZED'))rows=f.queries.map(q=>({query_digest:q.query_digest,query_key:q.query_key,reserved:false,reserved_units:0,bound:false,timely_bound:false,pre_rows:0,cutoff_safe_pre_rows:0,verified_pre_rows:0,durable_packet_b_rows:0,conditional_packet_b_rows:0,witnessed_conditional_packet_b_rows:0,uncertain_rows:0}));else if(!/^(BEGIN|SET LOCAL|ROLLBACK)/.test(s))throw Error('unexpected SQL');return {rows,rowCount:rows.length};}};`);
+  writeFileSync(join(dir,"node_modules/pg/index.js"),`const fs=require('node:fs');const f=JSON.parse(fs.readFileSync(process.env.PILOT_FIXTURE,'utf8'),(k,v)=>v&&v.type==='Buffer'?Buffer.from(v.data):v);exports.Client=class{async connect(){}async end(){}async query(s){let rows=[];if(s.startsWith('SELECT current_database()'))rows=[{db:'neondb',actor:'neondb_owner',login:'neondb_owner',version:160008,ro:'on',replica:false,at:f.at}];else if(s.startsWith('SELECT manifest_sha256'))rows=[{manifest_sha256:f.manifest,calendar_hash:f.calendar}];else if(s.includes('adb_incident_stop'))rows=[{n:0}];else if(s.startsWith('SELECT c.scheduled_start_utc'))rows=[{scheduled_start_utc:f.scope.serviceStartUtc,calendar_hash:f.calendar,draw_count:4,prepared_count:288}];else if(s.startsWith('SELECT q.query_digest'))rows=f.queries;else if(s.includes('FROM phase6_private.signed_run_day_index_revision_v39'))rows=[f.indexRow];else if(s.includes('FROM phase6_private.frozen_native_packet_v39'))rows=f.registryRows;else if(s==='SELECT clock_timestamp() at')rows=[{at:f.at}];else if(s.includes('WITH chosen AS MATERIALIZED'))rows=f.queries.map(q=>({query_digest:q.query_digest,query_key:q.query_key,reserved:false,reserved_units:0,bound:false,timely_bound:false,pre_rows:0,cutoff_safe_pre_rows:0,verified_pre_rows:0,durable_packet_b_rows:0,conditional_packet_b_rows:0,witnessed_conditional_packet_b_rows:0,witnessed_packet_b_rows:0,bound_member_observations:null,uncertain_rows:0}));else if(!/^(BEGIN|SET LOCAL|ROLLBACK)/.test(s))throw Error('unexpected SQL');return {rows,rowCount:rows.length};}};`);
   mkdirSync(join(dir,"bin"));writeFileSync(join(dir,"bin/gh"),`#!/usr/bin/env node
 const fs=require('node:fs');if(process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64||process.env.NODE_OPTIONS||process.env.V39_PHASE6_PROCESS_ARMED!=='0')process.exit(17);
 const a=process.argv.slice(2),p=a[3],f=JSON.parse(fs.readFileSync(${JSON.stringify(join(dir,"fixture.json"))}));let out;
@@ -350,4 +370,114 @@ if(p==='user')out={login:'HKcode22'};else if(p.endsWith('/git/ref/heads/main'))o
   assert.equal(JSON.parse(two.stdout).status,"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY");assert.equal(readFileSync(join(dir,"posts.txt"),"utf8"),"POST\n");
   assert.equal((one.stdout+one.stderr+two.stdout+two.stderr).includes("postgres://"),false);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+// T166: exact four-query denominator and no admission fallback on lost custody.
+test("T166 distinguishes observed member counts, unbound slots and all-tier witnesses",()=>{
+ const rows=preservationRows();rows[0].conditional_packet_b_rows=0;rows[0].witnessed_conditional_packet_b_rows=0;
+ Object.assign(rows[3],emptyPreservationRows()[3]);
+ const r=projectProspectivePilotPreservation(SCOPE,rows,PRESERVED_AT);
+ assert.equal(r.status,"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN");
+ assert.equal(r.witnessed_packet_b_rows,1);assert.equal(r.witnessed_conditional_packet_b_rows,0);
+ assert.equal(r.bound_member_observations,9);assert.equal(r.source_opportunities,4);assert.equal(r.unbound_query_count,1);
+ assert.equal(r.all_selected_queries_have_original_member_counts,false);assert.equal(r.eligible_member_denominator_certified,false);
+ assert.equal(r.member_counts_are_distinct_flights,false);assert.equal(r.perQuery.length,4);assert.equal(r.perQuery[3].bound_member_observations,null);
+ assert.equal(r.minimumEvidenceExpiryUtc,rows[0].evidence_expires_at_utc);
+});
+for(const change of [r=>{r[0].witnessed_packet_b_rows=0;},r=>{r[0].bound_member_observations=0;},r=>{delete r[0].bound_member_observations;},r=>{r[0].witnessed_packet_b_rows=2;}])test("T166 rejects contradictory witness or member denominator",()=>{
+ const rows=preservationRows();change(rows);assert.throws(()=>projectProspectivePilotPreservation(SCOPE,rows,PRESERVED_AT),/READBACK_COUNTS_OR_IDENTITY/);
+});
+test("T166 read-only prior reconciliation requires authentic existing intent and never dispatches",async()=>{
+ const dir=temporary();try{
+  const f=ownerFixture(dir);await assert.rejects(f.run("RECONCILE_PRIOR_INTENT_READONLY"),/PRIOR_INTENT_REQUIRED_NO_REPLAY/);
+  assert.equal(f.posts.length,0);assert.deepEqual(readdirSync(dir),[]);
+  await f.run();const prior=await f.run("RECONCILE_PRIOR_INTENT_READONLY");assert.equal(prior.dispatchIdentityReconciled,true);assert.equal(prior.workflowDispatches,0);assert.equal(f.posts.length,4);
+  const intent=readdirSync(dir).find(x=>x.endsWith("first-window.json"));rmSync(join(dir,intent));
+  await assert.rejects(f.run("RECONCILE_PRIOR_INTENT_READONLY"),/PRIOR_INTENT_REQUIRED_NO_REPLAY/);assert.equal(f.posts.length,4);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test("I169/T166 missing draw or preparation after the original prearm deadline is terminal, not a wait",()=>{
+ for(const day of [5,6,7,8])for(const draw of [0,4]){
+  const scope=readProspectivePilotScope("T-24h",undefined,day);
+  const past=new Date(Date.parse(scope.prearmClosesUtc)+1).toISOString();
+  const result=projectProspectivePilotReadiness(scope,[],past,draw,0);
+  assert.equal(result.status,"MISSED_ORIGINAL_PREARM_WINDOW_NO_BACKFILL");
+  assert.equal(result.missingReason,draw===0?"ORIGINAL_DRAW_MISSING":"ORIGINAL_PREPARATION_MISSING");
+  assert.equal(result.nextEligibleAtUtc,null);assert.equal(result.eligibleForDispatch,false);
+  assert.equal(projectProspectivePilotReadiness(scope,[],scope.prearmClosesUtc,draw,0).status,draw===0?"WAIT_ORIGINAL_EARLY_DRAW":"WAIT_ORIGINAL_DAY_PREPARATION");
+ }
+});
+for(const [day,path,sha,times] of [
+ [6,PILOT_DAY6_PLAN_PATH,PILOT_DAY6_PLAN_SHA256,["2026-11-30T19:45:00.000Z","2026-12-01T13:45:00.000Z","2026-12-01T18:15:00.000Z"]],
+ [7,PILOT_DAY7_PLAN_PATH,PILOT_DAY7_PLAN_SHA256,["2026-11-30T23:45:00.000Z","2026-12-01T17:45:00.000Z","2026-12-01T22:15:00.000Z"]]
+]){
+ test("I169/T166 exact earlier Day"+day+" plan can be assessed, never admitted by this helper",()=>{
+  assert.equal(H(readFileSync(path)),sha);
+  for(const [i,horizon] of ["T-24h","T-6h","T-90m"].entries()){
+   const scope=readProspectivePilotScope(horizon,undefined,day);
+   assert.equal(scope.plannedDispatchUtc,times[i]);assert.equal(scope.readOnlyAssessment,true);assert.equal(scope.preparationOpensUtc,null);
+   assert.equal(scope.preparedTemplateCount,192);assert.equal(scope.queryKeys.length,4);
+   const rows=scope.queryKeys.map(key=>({query_digest:H(key),query_key:key,manifest_sha256:PILOT_MANIFEST,run_day_index:day,
+    slot_id:key.split(".")[2],horizon,state:"PREPARED",github_run_id:"00000",planned_dispatch_utc:scope.plannedDispatchUtc,
+    hard_latest_dispatch_utc:new Date(Date.parse(scope.plannedDispatchUtc)+120000).toISOString(),
+    prediction_cutoff_utc:new Date(Date.parse(scope.plannedDispatchUtc)+900000).toISOString(),api_units_per_attempt:2,max_physical_attempts:1,
+    existing_attempt_sha256:null,existing_prearm_sha256:null,existing_original_population_query_id:null}));
+   const r=projectProspectivePilotReadiness(scope,rows,scope.prearmOpensUtc,4,192);
+   assert.equal(r.status,"READONLY_FIRST_WINDOW_READY_FOR_SEPARATE_REVIEW");assert.equal(r.unusedQueries,4);assert.equal(r.eligibleForDispatch,false);
+   assert.throws(()=>makeProspectivePilotChildInputs(scope,rows,null,[],scope.prearmOpensUtc),/ASSESSMENT_ONLY_NO_ROUTING/);
+   rows[0].existing_attempt_sha256=H("prior");
+   assert.equal(projectProspectivePilotReadiness(scope,rows,scope.prearmOpensUtc,4,192).status,"EXISTING_OR_STOPPED_FIRST_WINDOW_NO_REPLAY");
+  }
+  const changed=Buffer.concat([readFileSync(path),Buffer.from(" ")]);
+  assert.throws(()=>readProspectivePilotScope("T-24h",changed,day),/EXACT_PLANNING_BYTES/);
+ });
+ test("earlier Day"+day+" assessment cannot reach routing or owner dispatch/intent code",async()=>{
+  const scope=readProspectivePilotScope("T-24h",undefined,day);let calls=0;
+  const forbidden=async()=>{calls++;throw Error("unexpected effect");};
+  await assert.rejects(readProspectivePilotOwner({query:forbidden},scope,{routing:true}),/ASSESSMENT_ONLY_NO_ROUTING/);
+  for(const mode of ["INSPECT","DISPATCH_FIRST_WINDOW_ONCE","RECONCILE_PRIOR_INTENT_READONLY","READBACK"]){
+   await assert.rejects(runProspectivePilotOwner({mode,head:HEAD,horizon:"T-24h",receiptDirectory:"/should-not-be-created",runDayIndex:day},{gh:forbidden,readOwner:forbidden}),/ASSESSMENT_ONLY_NO_OWNER_PILOT/);
+  }
+  assert.equal(calls,0);
+ });
+ test("earlier Day"+day+" actual read-only reader requires exact commissioned calendar",async()=>{
+  const scope=readProspectivePilotScope("T-24h",undefined,day),at="2026-11-30T01:27:10.000Z";
+  for(const calendar of [PILOT_CALENDAR,H("foreign calendar")]){
+   const calls=[],client={query:async(sql,args)=>{
+    calls.push(sql);let rows=[];
+    if(sql.startsWith("SELECT current_database()"))rows=[{db:"neondb",actor:"neondb_owner",login:"neondb_owner",version:160008,ro:"on",replica:false,at}];
+    else if(sql.startsWith("SELECT manifest_sha256"))rows=[{manifest_sha256:PILOT_MANIFEST,calendar_hash:calendar}];
+    else if(sql.includes("adb_incident_stop"))rows=[{n:0}];
+    else if(sql.startsWith("SELECT c.scheduled_start_utc"))rows=[{scheduled_start_utc:scope.serviceStartUtc,calendar_hash:calendar,draw_count:0,prepared_count:0}];
+    else if(sql==="SELECT clock_timestamp() at")rows=[{at}];
+    else if(!/^(BEGIN|SET LOCAL|SELECT q.query_digest|ROLLBACK)/.test(sql))throw Error("unexpected query");
+    return {rows,rowCount:rows.length};
+   }};
+   if(calendar===PILOT_CALENDAR){
+    const r=await readProspectivePilotOwner(client,scope);assert.equal(r.status,"WAIT_ORIGINAL_EARLY_DRAW");assert.equal(r.eligibleForDispatch,false);assert.equal(r.privateChildInputs,undefined);
+   }else await assert.rejects(readProspectivePilotOwner(client,scope),/ACTUAL_STUDY_AUTHORIZATION/);
+   assert.equal(calls.at(-1),"ROLLBACK");assert(calls.every(x=>/^(BEGIN|SET LOCAL|SELECT|ROLLBACK)/.test(x)));
+  }
+ });
+}
+
+
+test("T166 incomplete original SOURCE reconciliation exposes only individually verified unique identities, never new authority",async()=>{
+ for(const [change,expected] of [
+  [r=>r.pop(),[8001,8002,8003]],
+  [r=>{r[1].display_title=r[0].display_title;},[8003,8004]],
+  [r=>{r[1].head_sha="b".repeat(40);},[8001,8003,8004]],
+  [r=>{r[1].run_attempt=2;},[8001,8003,8004]]
+ ]){
+  const dir=temporary();try{
+   const f=ownerFixture(dir);await f.run();change(f.runs);const observed=await f.run("RECONCILE_PRIOR_INTENT_READONLY");
+   assert.equal(observed.dispatchIdentityReconciled,false);assert.deepEqual(observed.verifiedMatchingRunIds,expected);
+   assert.equal(observed.unresolvedOriginalQueryCount,4-expected.length);assert.equal(observed.workflowDispatches,0);
+   assert.equal(observed.readback.independentOwnerReadback,true);assert.equal(observed.readback.source_opportunities,4);
+   assert.equal(observed.readback.eligible_member_denominator_certified,false);
+   assert.equal(f.posts.length,4);assert.equal(observed.paidGetsCertified,false);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+ }
 });

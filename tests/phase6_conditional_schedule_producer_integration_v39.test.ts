@@ -28,6 +28,7 @@ import {readP7RestrictedSourceClock} from "../server/lib/disruption/phase7ExactS
 import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 import {readP6ConditionalPostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
+import {projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 
 const sha=(x:string|Buffer)=>createHash("sha256").update(x).digest("hex"),H=(x:string)=>sha("synthetic-integration:"+x);
 const t=(hhmm:string)=>"2035-11-25T"+hhmm+":00.000Z",prior=(hhmm:string)=>"2035-11-24T"+hhmm+":00.000Z";
@@ -277,6 +278,25 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   expect(bundle.packet.rows.every((r:any)=>r.censoring==="censored"&&r.labelBuckets.delay_bin===null&&r.missingness.delay_bin&&(r.qualityFlags&P7_NO_VERIFIED_LABEL)!==0)).toBe(true);
   expect(bundle.packet.rows.map((r:any)=>r.releaseRowId)).toEqual(f.state.fragments.map((r:any)=>JSON.parse(r.packet_bytes.toString()).rows[0].releaseRowId));
   expect(f.state.stored.payload_bytes.toString()).not.toMatch(/SQ78|WSSS|YSSY|leg:g5a:|2035-11-25|preReviewSha256|sourceQueryId|gate_out_delay_minutes/);
+  // T154: use the exact bytes written by the real settlement producer, with
+  // its original PRE fragments. PG metadata and clocks remain this synthetic
+  // wire fixture; the separate real-PG test proves the owner's SQL contract.
+  const ownerRows=f.state.fragments.map((fragment:any)=>{
+   const row=JSON.parse(fragment.packet_bytes.toString()).rows[0],stored=f.state.stored;
+   return {...fragment,row_id:row.releaseRowId,horizon:row.horizon,cohort_bucket:row.cohortBucket,split:row.split,
+    research_expiry_utc:f.contract.researchExpiryUtc,contract_version:f.contract.version,
+    feature_dictionary_sha256:f.contract.featureDictionarySha256,policy_research_expiry_utc:f.contract.researchExpiryUtc,
+    feature_bucket_limits:Object.fromEntries(f.contract.features.map(field=>[field.name,field.bucketCount])),
+    label_bucket_limits:Object.fromEntries(f.contract.labels.map(field=>[field.name,field.bucketCount])),
+    bundle_id:stored.packetId,bundle_sha256:stored.bundle_sha256,approval_sha256:stored.approval_sha256,
+    row_count:stored.row_count,bundle_expiry_utc:stored.research_expiry_utc,bundle_created_at_utc:f.state.now,bundle_bytes:stored.payload_bytes};
+  });
+  const ownerReadback=projectConditionalPilotDerivedGroup(ownerRows,{day:2,policySha256:f.policySha256,observedAtUtc:outcome.observedAtUtc,
+   settlementNotBeforeUtc:t("14:00"),settlementObservedAtUtc:outcome.observedAtUtc});
+  expect(ownerReadback).toMatchObject({status:"EXACT_RETAINED_CONDITIONAL_BUNDLE_VERIFIED",durableConditionalBundleVerified:true,
+   retainedPreRows:2,conditionalObserved:1,physicalObserved:0,bodyHashesVerified:true,researchExpiryUtc:f.contract.researchExpiryUtc});
+  expect(JSON.stringify(ownerReadback)).not.toContain(f.state.fragments[0].group_id);
+  expect(JSON.stringify(ownerReadback)).not.toContain(f.flight);
   const again=await f.settle(ipc);expect(again).toMatchObject({status:"CONDITIONAL_DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:0,insertAttempts:0,commitAcknowledged:false,independentlyReadBack:true});expect(f.state.insertAttempts).toBe(1);
  });
  it("does not accept caller fabricated SOURCE review evidence",async()=>{

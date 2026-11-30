@@ -294,4 +294,31 @@ test("F042 #986 exact prospective issuer and separate settlement workers preserv
   assertHold(runGuard({base,fixture:{changes:{...changes,[base]:[...exact,extra]}}}));
  for(const key of ["unstaged","staged","untracked"])assertHold(runGuard({base,fixture:{changes,[key]:[exact[0]]}}));
  assertHold(runGuard({base,fixture:{changes,wrapperFalseSuccess:true}}),{wrapperRan:true});
+ // F059/T125 recurrence: #987 changes only owner helpers/tests/docs; exact
+ // deployed callback inputs must be unchanged and the real wrapper must HOLD.
+ const deployed="b7ca27f81d85525a0f473b25859748b5b68ab854";
+ const ownerChanges={...changes,[deployed]:[]};
+ const owner=runGuard({base:deployed,fixture:{changes:ownerChanges}});
+ assert.equal(owner.status,0,owner.stdout+owner.stderr);
+ assert.equal(owner.stdout.trim(),passMarker);
+ assert.equal(wrapperReadCount(owner),1);
+ for(const path of [exact[0],"server/unreviewed.ts","client/src/App.tsx",WRAPPER,".replit","scripts/v39_phase5_callback_release_v4_reviewed_build_v39.sh"])
+  assertHold(runGuard({base:deployed,fixture:{changes:{...ownerChanges,[deployed]:[path]}}}));
+ assertHold(runGuard({base:deployed,fixture:{changes:{...ownerChanges,[base]:exact.slice(1)}}}));
+ assertHold(runGuard({base:deployed,fixture:{changes:ownerChanges,missingAncestors:[deployed]}}));
+ assertHold(runGuard({base:deployed,fixture:{changes:ownerChanges,wrapperFalseSuccess:true}}),{wrapperRan:true});
+ const workflow=readFileSync(join(repositoryRoot,".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml"),"utf8");
+ assert.ok(workflow.includes("github.event.pull_request.base.sha == '"+deployed+"'"));
+ assert.ok(workflow.includes("github.event.before == '"+deployed+"'"));
+ assert.ok(workflow.includes("github.event.pull_request.number == 987"));
+ assert.ok(workflow.includes("github.event.before == '"+deployed+"') }}"));
+ assert.ok(workflow.indexOf('if [[ "$BUILD_IDENTITY_CANDIDATE" == true ]]')<workflow.indexOf('elif [[ "$WORKER_ONLY_PR" == true ]]'));
+ assert.ok(workflow.includes("env -u V39_BUILD_GIT_HEAD -u V39_CALLBACK_ONLY_BUILD npm run build"));
+ assert.ok(workflow.includes("meta.git_head!==expected"));
+ assert.ok(workflow.includes("echo 'publishable=false'"));
+ const candidateGuard=readFileSync(join(repositoryRoot,"scripts/v39_phase5b_build_identity_candidate_guard.sh"),"utf8");
+ assert.ok(candidateGuard.includes("EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts server/lib/disruption/timestampTaxonomy_v3.ts)"));
+ assert.ok(!candidateGuard.includes("server/*"));
+ assert.ok(candidateGuard.includes("PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION"));
+
 });

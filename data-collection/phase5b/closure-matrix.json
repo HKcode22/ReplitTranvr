@@ -1,11 +1,11 @@
 {
-  "asOfUtc": "2026-11-28T21:30:05.000Z",
-  "exactCandidate": "PR986 reviewed head; owner helper requires all 33 exact first-attempt workflow paths",
+  "asOfUtc": "2026-11-30T03:19:51.617995Z",
+  "exactCandidate": "3247e1d2 exact first-attempt hosted CI 34/34, bounded owner/bootstrap 666/666, Linux handoff 21/21, tested tree c4b6e986. I168/T165 known terminal original POST peer-preservation follow-up requires exact successor CI. No new production deployment or scientific closure.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
-    "narrowCorrected": 22,
+    "narrowCorrected": 23,
     "exactCiGreenPendingDeployment": 0,
-    "partialOrOpen": 35,
+    "partialOrOpen": 34,
     "historicalLoss": 2
   },
   "failures": [
@@ -45,9 +45,10 @@
         "I086",
         "I087",
         "I098",
-        "I099"
+        "I099",
+        "I169"
       ],
-      "next": "Reconcile terminal paid child receipt to exact reservation/binding; preserve missingness",
+      "next": "Reconcile each selected original opportunity and reservation/binding to actual terminal receipt and member counts. Unbound count is unknown, not observed zero. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P1_SCIENTIFIC",
       "workstream": "source_effectiveness"
@@ -79,9 +80,10 @@
         "I138",
         "I143",
         "I144",
-        "I153"
+        "I153",
+        "I158"
       ],
-      "next": "Actual conditional policy and V0115 commissioning completed. Require genuine eligible Day5 observations and cutoff-safe independently verified preservation; first T24 SOURCE Nov29 15:45Z.",
+      "next": "Genuine eligible tier-specific observations, cutoff-safe PRE and independent Packet B on original Day8; no native physical identity fabricated.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -106,9 +108,13 @@
         "I007",
         "I060",
         "I062",
-        "I100"
+        "I100",
+        "I160",
+        "I170",
+        "I171",
+        "I173"
       ],
-      "next": "Verify actual bounded rolling execution and history under load",
+      "next": "Verify known acknowledged nonpaid fresh commissioning, Day5 preparation and exact actor-only PRE diagnostics through same-ID read-only observation, original private custody and original cutoff; no paid SOURCE pending continuation, duplicate dispatch or broad unattended reliability claim.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -141,9 +147,18 @@
       "classification": "HISTORICAL_LOSS_NO_BACKFILL",
       "implementations": [
         "I008",
-        "I153"
+        "I153",
+        "I158",
+        "I161",
+        "I162",
+        "I164",
+        "I167",
+        "I168",
+        "I169",
+        "I170",
+        "I171"
       ],
-      "next": "Actual repeated original first-window T24/T6/T90 acquisition and preservation. Report observed no-content or censored outcomes without moving dates or replaying.",
+      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -165,7 +180,7 @@
       "implementations": [
         "I009"
       ],
-      "next": "Actual durable paid source commit with trigger/sequence ACL",
+      "next": "Require current prospective restricted SOURCE commit and exact original/member readback. Direct7/7 real Stage4 PG regression passed historically in45967215121 with15 selected source/test/SQL/lockfile blobs identical to57e02aa; current full offline skips its7 gated cases. Do not repeat ACL installation or call generic PG coverage the exact SOURCE test.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P1_SCIENTIFIC",
       "workstream": "source_effectiveness"
@@ -184,15 +199,16 @@
     },
     {
       "id": "F014",
-      "classification": "PARTIAL_OR_OPEN",
+      "classification": "NARROW_CORRECTION_RECORDED",
       "implementations": [
         "I010",
         "I151"
       ],
-      "next": "Correct budget authorization pin from stage artifact31677d1a… to commissioned manifesta596feb9…; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
-      "closureStatus": "NOT_CLOSED",
+      "next": "Preserve narrow deployed identity correction and actual owner ledger acceptance. Reopen only on material new mismatch evidence; fresh budget, STOP, provider account and window checks remain mandatory.",
+      "closureStatus": "CLOSED",
       "scientificRisk": "OPERATIONAL",
-      "workstream": "release_reliability"
+      "workstream": "release_reliability",
+      "closureEvidence": "Narrow identity-domain correction: Nov24 executable SHA vs immutable policy anchor mismatch before paid step; I010 subsequently observed timely originals after the cutover. Nov28 owner budget audit confused the stage-artifact digest with the commissioned manifest; I151 corrected that identity while preserving singleton, calendar, caps and acknowledged read-only rollback. [Exact #986 PG16 regression](https://github.com/HKcode22/ReplitTranvr/actions/runs/46191961589/job/141124561786) passed, including the production-default commissioned manifest and wrong-identity refusals; #986 merged as b7ca27f81d85525a0f473b25859748b5b68ab854. Budget reader Git blob f58688659cb449a5708a3bd38717ca7607a97a44 is identical on deployed main and candidate. Owner-supplied exact-blob Replit readback at 2026-11-30T01:39:57.108Z returned REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO: 36740 planned,696 irreversible FIDS reserved,0 other,4532 elapsed unreserved,31512 current/future unreserved upper bound,49468 ceiling,1000 floor,0 mismatches; no provider calls or DB writes. The reader defaults require exact commissioned manifest/calendar and acknowledged read-only rollback before returning. Close F014 only for this deployed identity mismatch and actual corrected ledger-read acceptance; no provider billing, future quota, original-window eligibility, paid GO or scientific closure is inferred."
     },
     {
       "id": "F015",
@@ -203,7 +219,7 @@
         "I151",
         "I153"
       ],
-      "next": "Actual owner completed #985 and full premerge46185630589/postmerge46185906210 baselines. Preserve late deadline46165883376; exact relay32 and successor986 readback remain.",
+      "next": "Current-main full retention46192923640 passed both jobs after actual #986/relay32 deployment. Preserve historical missed deadline, independent retention and separate future reliability/backup evidence.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -233,9 +249,10 @@
         "I098",
         "I099",
         "I103",
-        "I105"
+        "I105",
+        "I169"
       ],
-      "next": "Current free-feed check safe gap; historical provider cause unresolved",
+      "next": "Reconcile terminal original HTTP/no-content/body results and airport/horizon denominators; no paid replay or inferred external cause. I169 records bound member count and unbound unknown; worker logs distinguish no-content.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P1_SCIENTIFIC",
       "workstream": "source_effectiveness"
@@ -319,7 +336,7 @@
       "implementations": [
         "I022"
       ],
-      "next": "Verify actual FIDS-only permit independent of optional weather",
+      "next": "Verify actual FIDS-only permit/PRE with absent optional weather. Present weather still requires authentic independent proof. Current deployed CLI has no archive-enrichment port; do not infer a live optional-archive outage from injected-port behavior.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P1_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -364,9 +381,17 @@
         "I120",
         "I133",
         "I141",
-        "I153"
+        "I153",
+        "I155",
+        "I157",
+        "I158",
+        "I166",
+        "I168",
+        "I169",
+        "I170",
+        "I171"
       ],
-      "next": "Run original Day5 bounded pilot and independently verify cutoff-safe PRE and durable Packet B before original raw/mapping expiry; latest actual20:23Z counts remain zero. No historical reconstruction.",
+      "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -431,9 +456,17 @@
         "I144",
         "I148",
         "I152",
-        "I153"
+        "I153",
+        "I158",
+        "I161",
+        "I162",
+        "I163",
+        "I164",
+        "I167",
+        "I168",
+        "I169"
       ],
-      "next": "Actual genuine original Day5 conditional SOURCE admission, independent precommit receipt and committed eligible PRE under the existing commissioned policy; owner authorization recorded, no repeated activation.",
+      "next": "Require genuine prospective SOURCE, distinct technical review/witness and restricted enrollment to atomic Stage14/Packet B. I169 prevents new later admissions without full original T24 witness proof; separate native and conditional tiers. No standalone authority inferred.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -460,9 +493,11 @@
         "I140",
         "I145",
         "I146",
-        "I152"
+        "I152",
+        "I165",
+        "I174"
       ],
-      "next": "Actual physical gate-out evidence from the original provider response, separately reported from the conditional schedule-revision target. Missing physical evidence remains unknown/censored.",
+      "next": "Known external physical-source observability limitation; do not reopen settled semantics without genuinely new qualified evidence. Separate V0116 conditional schedule outcome remains valid only for its own target; physical gate-out stays censored/unknown and cannot be certified. Physical numerical acceptance remains open but is not a blocker to otherwise lawful PRE, Packet B and conditional POST preservation. No new physical-source adapter required for this conditional recovery.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -525,9 +560,16 @@
         "I083",
         "I130",
         "I150",
-        "I151"
+        "I151",
+        "I154",
+        "I155",
+        "I156",
+        "I157",
+        "I158",
+        "I159",
+        "I160"
       ],
-      "next": "Actual relay owner failed VARIABLE_PAGE before merge; corrected30-row bounded census atc1fe9bd5 passed exactCI46187894878,208/208. Relay deployment/pin convergence and actual renewed execution remain pending.",
+      "next": "Resolve the owner precheck metadata HOLD with fixed safe diagnostics and conservative valid-lifecycle handling; verify same-run nonpaid completion separately from ACK. Original rejected response remains unknown; preserve malformed/incomplete fail-closed behavior.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -617,9 +659,10 @@
       "implementations": [
         "I049",
         "I057",
-        "I083"
+        "I083",
+        "I172"
       ],
-      "next": "Actual current-main heartbeat and due early draw",
+      "next": "Reconcile current-main scheduled heartbeat, primary-FIDS and hourly retention freshness gaps and their cause; require actual independent retention receipts. No scheduled events followed the 02:34Z controller, 01:20Z primary-FIDS, or 03:48Z sentinel through 08:45Z while workflows remained active. The owner-dispatched 08:34Z two-job backstop does not restore schedule freshness or prove physical deletion.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -635,9 +678,18 @@
         "I147",
         "I149",
         "I151",
-        "I152"
+        "I152",
+        "I154",
+        "I156",
+        "I158",
+        "I160",
+        "I164",
+        "I165",
+        "I166",
+        "I168",
+        "I169"
       ],
-      "next": "Install/read back V0116 and commission protected existing actors once, then obtain actual prospective PRE review, independent witness and signed conditional POST with durable independent settlement. V0115 and actual actor46186071702 are already verified; code alone is not production acceptance.",
+      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification. I168/T165 candidate counts confirmed missed original admissions separately and preserves still-valid peer windows; strict prior intent/ACK and exact history checks remain. Actual durable outcome evidence still required. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -769,7 +821,7 @@
       "implementations": [
         "I115"
       ],
-      "next": "Actual protected preview passed (46137334305); separate active commissioning remains outstanding. Owner declined new token creation.",
+      "next": "Protected preview46137334305 and active tokenless commissioning46146440443 completed. Require genuine rights-bound feature review in a prospective admitted task; no repeated activation or new token.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P1_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -847,8 +899,8 @@
     }
   ],
   "binaryClosure": {
-    "closed": 22,
-    "notClosed": 37,
+    "closed": 23,
+    "notClosed": 36,
     "definition": "CLOSED only for an explicitly evidenced narrowly defined correction. Reproduced software defect plus exact regression and verified deployment can close that implementation defect without deliberately provoking an unsafe paid production fault. Scientific admission, preservation, outcome truth, historical losses and recurrence claims require their own positive evidence. No broader component or future recurrence guarantee."
   },
   "riskDefinition": {
@@ -858,18 +910,567 @@
   },
   "candidateVerification": {
     "targetPR": 986,
-    "targetState": "ENGINEERING_IMPLEMENTED_EXACT_HEAD_CI_GATE",
-    "productionMain": "86fac97f769c8fb3f4cc59ba0c0cca0c617b4269",
+    "targetState": "DEPLOYED_PAUSED_NONPAID_COMMISSION_READINESS_VERIFIED",
+    "productionMain": "b7ca27f81d85525a0f473b25859748b5b68ab854",
     "v0115Installed": true,
     "relayReviewedHead": "c1fe9bd517bf7227b1408acb641368a497128c76",
     "relayCiRun": 46187894878,
     "relayCiPassed": true,
-    "relayDeploymentVerified": false,
+    "relayDeploymentVerified": true,
     "scientificProductionAcceptanceVerified": false,
     "requiredFirstAttemptWorkflowPaths": 33,
-    "v0116ProductionInstalled": false,
+    "v0116ProductionInstalled": true,
     "conditionalPostProductionCommissioned": false,
-    "lastActualScientificReadbackUtc": "2026-11-28T20:23:12.872Z",
-    "productionEvidencePermission": "OWNER_AUTHORIZED_BOUNDED_ORIGINAL_DAY5_WINDOWS"
+    "lastActualScientificReadbackUtc": "2026-11-29T10:35:15.717Z",
+    "productionEvidencePermission": "OWNER_AUTHORIZED_BOUNDED_ORIGINAL_DAY8_VALIDATION_DURING_BROAD_PHASE6_PAUSE",
+    "targetReviewedHead": "0f6d691ade52793c88b37b5217795c5bc7516da8",
+    "targetFirstAttemptWorkflowRuns": 35,
+    "targetFirstAttemptWorkflowSuccesses": 35,
+    "relayProductionMain": "4a061e1521c786d579dec1ccfa32ed0adec83a34",
+    "conditionalPostProtectedReadinessVerified": true,
+    "conditionalPostProtectedReadinessRun": 46200740736,
+    "conditionalPostProtectedReadinessJob": 141152130375,
+    "conditionalPostPublicActivationVerified": true,
+    "actualPaidPilotPerformed": false,
+    "ownerRepairCandidateBranch": "phase5b/20261128-pause-commission-reconcile",
+    "ownerRepairCandidateDeployed": false,
+    "currentMainRunsSnapshot": {
+      "recordedAtUtc": "2026-11-29T09:39:00Z",
+      "earliestQueryCreatedAtUtc": "2026-11-28T21:41:42Z",
+      "latestCreatedAtUtc": "2026-11-29T09:34:38Z",
+      "total": 510,
+      "success": 433,
+      "skipped": 76,
+      "failure": 1,
+      "pagesRead": 6,
+      "paginationAtomic": false,
+      "preparationRuns": 73,
+      "preparationRunsSkipped": 73,
+      "onlySourceChildRun": 46200829980,
+      "onlySourceChildActorOnly": true,
+      "paidSourceExecutionObserved": false,
+      "paidPostExecutionObserved": false
+    },
+    "recent100RunsSnapshot": {
+      "recordedAtUtc": "2026-11-28T22:32:19Z",
+      "earliestCreatedAt": "2026-11-28T21:25:20Z",
+      "latestCreatedAt": "2026-11-28T22:28:33Z",
+      "total": 100,
+      "success": 92,
+      "failure": 1,
+      "skipped": 7,
+      "active": 0,
+      "failedHead": "b3beb3039e962a3ad4eafb784f1bac72e55e168e",
+      "failedRunIds": [
+        46191505062
+      ],
+      "failedHeadSupersededByVerifiedMergedHead": true
+    },
+    "ownerRepairCandidatePR": 987,
+    "ownerRepairPreviousHead": "c7cdf1fa3561d9307a9b50754d4ceb6e46768d4b",
+    "ownerRepairPreviousHeadFirstAttemptWorkflowSuccesses": 9,
+    "ownerPauseAuditVerified": true,
+    "ownerPauseAuditObservedAtUtc": "2026-11-28T22:18:26.125Z",
+    "ownerPauseAuditMutations": 0,
+    "activePaidChildrenAtOwnerAudit": 0,
+    "conditionalPostPublicActivationState": "LAST_OBSERVED_VERIFIED_AGAINST_ORIGINAL_PROTECTED_ARTIFACT",
+    "conditionalPostPublicActivationStateObservedAtUtc": "2026-11-29T11:12:47.415Z",
+    "freshConditionalPostReadinessRequired": true,
+    "broadPhase6PauseThroughPacificDate": "2026-11-30",
+    "tentativeReadinessReviewPacific": "2026-12-01T08:00:00-08:00",
+    "automaticBroadResume": false,
+    "maximumValidationSourceGets": 12,
+    "maximumValidationPostGets": 4,
+    "maximumValidationApiUnits": 32,
+    "previousMainRunsSnapshot": {
+      "total": 13,
+      "success": 12,
+      "skipped": 1,
+      "failure": 0,
+      "allFirstAttempt": true
+    },
+    "previousRecent100RunsSnapshot": {
+      "earliestCreatedAt": "2026-11-28T21:18:33Z",
+      "latestCreatedAt": "2026-11-28T21:48:32Z",
+      "total": 100,
+      "success": 93,
+      "failure": 4,
+      "skipped": 3,
+      "failedHead": "b3beb3039e962a3ad4eafb784f1bac72e55e168e",
+      "failedRunIds": [
+        46191505062,
+        46191504970,
+        46191504928,
+        46191504860
+      ],
+      "failedHeadSupersededByVerifiedMergedHead": true
+    },
+    "readinessReviewScheduled": true,
+    "readinessReviewScope": "ONE_TIME_INFORMATIONAL_EVIDENCE_REVIEW_NO_RUNTIME_ENABLE",
+    "implementedContinuationIds": [
+      "I156",
+      "I157",
+      "I158"
+    ],
+    "implementedContinuationScenarioIds": [
+      "T153",
+      "T154",
+      "T155"
+    ],
+    "continuationExactHeadCiVerified": true,
+    "continuationLocalVerification": {
+      "combinedOwnerRegisterProgressTestsPassed": 366,
+      "combinedFailed": 0,
+      "combinedSkipped": 0,
+      "commissionTestsPassed": 123,
+      "postOwnerTestsPassed": 60,
+      "sourceOwnerTestsPassed": 72,
+      "completionTestsPassed": 63,
+      "bootstrapProcessTestsPassed": 9,
+      "pauseOwnerTestsPassed": 29,
+      "registerProgressTestsPassed": 10,
+      "separateProducerByteParityTestsPassed": 50,
+      "separateProducerByteParitySkipped": 0,
+      "realPg16FixtureTestsSkippedLocally": 11,
+      "realPg16ExactHeadExecutionRequired": false,
+      "immutableHistoricalBlobsVerified": 460,
+      "immutableScienceBlobs": 108,
+      "immutableArtifactBlobs": 352,
+      "realPg16LocalSkipResolvedByExactHeadHostedExecution": true
+    },
+    "independentPostReadbackMode": "READBACK_ORIGINAL_SETTLEMENTS",
+    "progressivePostReadbackRequired": true,
+    "privatePostCustodyGuaranteedSecondsAfterOriginalWatermark": 120,
+    "finalDerivedCohortCensusDoesNotRestoreExpiredExactAttribution": true,
+    "continuationVerifiedHead": "e1078129f1ab11dfa2764c74cbb4f4a99c606ed8",
+    "continuationFirstAttemptWorkflowCount": 13,
+    "continuationFirstAttemptWorkflowSuccesses": 13,
+    "continuationLastWorkflowCompletedAtUtc": "2026-11-28T22:40:37Z",
+    "continuationRealPg16": {
+      "v0091RunId": 46197348406,
+      "v0091JobId": 141141448741,
+      "v0091Passed": 11,
+      "v0091Skipped": 0,
+      "v0091OriginalOperationAndExpiryMarkersPresent": true,
+      "v0116RunId": 46197348435,
+      "v0116JobId": 141141448992,
+      "v0116Passed": 12,
+      "v0116Skipped": 0,
+      "v0116AllTestsExecutedMarkerPresent": true,
+      "scientificProductionAcceptance": false
+    },
+    "startupRepairImplementationIds": [
+      "I159",
+      "I160"
+    ],
+    "startupRepairScenarioIds": [
+      "T156",
+      "T157"
+    ],
+    "startupRepairExactHeadCiVerified": false,
+    "startupRepairProductionAcceptanceVerified": false,
+    "startupRepairLocalVerification": {
+      "acknowledgedNonpaidOrchestrationTestsPassed": 163,
+      "acknowledgedNonpaidOrchestrationTestsFailed": 0,
+      "acknowledgedNonpaidOrchestrationTestsSkipped": 0,
+      "pauseMetadataTestsPassed": 21,
+      "pauseMetadataTestsFailed": 0,
+      "pauseMetadataTestsSkipped": 0,
+      "registerProgressTestsPassed": 10,
+      "registerProgressTestsFailed": 0,
+      "registerProgressTestsSkipped": 0,
+      "compositeTestsPassed": 254,
+      "compositeTestsFailed": 0,
+      "compositeTestsSkipped": 0,
+      "compositeIncludesOrchestrationTests": true,
+      "compositeIncludesActualBootstrapTestsPassed": 11,
+      "pauseAndRegisterProgressTestsAreSeparateFromComposite": true,
+      "detachedLaunchNoNetworkFixtureVerified": true,
+      "detachedLaunchFixtureProvesProductionExecution": false
+    },
+    "ownerValidationStartupHold": {
+      "helperHead": "e1078129f1ab11dfa2764c74cbb4f4a99c606ed8",
+      "stage": "scientific_pause/READ_ONLY_PRECHECK",
+      "reason": "ACTIVE_METADATA_MALFORMED",
+      "variableWritesAttempted": 0,
+      "variableWritesConfirmed": 0,
+      "underlyingRejectedResponseAvailable": false,
+      "originalRootCauseEstablished": false,
+      "freshCommissioningReached": false,
+      "dayPreparationReached": false,
+      "paidPilotReached": false,
+      "reportedBy": "OWNER_OUTPUT",
+      "exactOwnerOutputTimestampSupplied": false
+    },
+    "liveAllStatusMainDelta": {
+      "recordedAtUtc": "2026-11-28T22:52:35Z",
+      "queryCreatedAtOrAfterUtc": "2026-11-28T22:18:00Z",
+      "branch": "main",
+      "statusFilter": null,
+      "total": 28,
+      "returnedRows": 28,
+      "success": 24,
+      "skipped": 4,
+      "failure": 0,
+      "active": 0,
+      "allExactProductionMain": true,
+      "latestCreatedAtUtc": "2026-11-28T22:51:33Z",
+      "latestUpdatedAtUtc": "2026-11-28T22:52:03Z",
+      "skippedWorkflowPath": ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",
+      "skippedRunIds": [
+        46198487698,
+        46197672305,
+        46196827162,
+        46195988461
+      ],
+      "newConditionalCommissionRuns": 0,
+      "newPaidSourceChildRuns": 0,
+      "newPaidPostChildRuns": 0,
+      "newPostRecoveryRuns": 0,
+      "notNewScientificCensus": true
+    },
+    "latestReadOnlyRetentionEvidence": {
+      "fullRetentionRunId": 46248090029,
+      "primaryJobId": 141299742052,
+      "primaryObservedAtUtc": "2026-11-29T09:35:04.960Z",
+      "liveOriginals": 0,
+      "eligibleOriginals": 0,
+      "hardDueOriginals": 0,
+      "unboundLiveOriginals": 0,
+      "deletionStopUnresolved": false,
+      "primaryDatabaseWritesPossible": false,
+      "primaryObjectDeletions": 0,
+      "privateDuePackets": 0,
+      "privateDueIndexes": 0,
+      "privateDueOperationalMetadataPackets": 0,
+      "phase7JobId": 141299741778,
+      "phase7LiveLinks": 0,
+      "phase7DueLinks": 0,
+      "phase7DueBundles": 0,
+      "phase7DueFragments": 0,
+      "phase7GlobalRetainedBundleCountMeasured": false,
+      "scheduledRetentionRunId": 46244660937,
+      "scheduledRetentionCreatedAtUtc": "2026-11-29T08:52:32Z",
+      "scheduledCadenceReliabilityEstablished": false,
+      "providerCalls": 0,
+      "backupOrPitrRetentionVerified": false,
+      "noLossGuarantee": false
+    },
+    "hourlyReadOnlyMonitor": {
+      "scheduled": true,
+      "startsPacific": "2026-11-28T16:00:00-08:00",
+      "lastScheduledPacific": "2026-12-03T02:00:00-08:00",
+      "cadence": "HOURLY",
+      "scope": "OBSERVE_GITHUB_RUNS_STEPS_SAFE_RECEIPTS_RETENTION_ONLY",
+      "workflowDispatchesAuthorized": false,
+      "runtimeMutationAuthorized": false,
+      "ownerProcessStartAuthorized": false,
+      "privateOwnerLineageIndependentlyAccessible": false,
+      "subTwoMinuteSettlementSupervision": false,
+      "separateTuesdayReviewPreserved": true
+    },
+    "activeMetadataLaterReadback": {
+      "recordedAtUtc": "2026-11-28T22:52:35Z",
+      "filters": [
+        "queued",
+        "in_progress",
+        "waiting",
+        "requested",
+        "pending"
+      ],
+      "eachReturnedValidEmptyCollection": true,
+      "originalOwnerResponseReconstructed": false,
+      "transactionDrainCertified": false
+    },
+    "startupRepairPauseHelperBlob": "c924749b6d33435e2af849395c19d2b9b9bd2a84",
+    "startupRepairKnownNonpaidOperations": [
+      "CONDITIONAL_POST_FRESH_COMMISSION",
+      "DAY5_NONPAID_PREPARATION",
+      "PRE_ACTORS"
+    ],
+    "startupRepairPreActorPendingBoundary": {
+      "pendingStatus": "PRE_ACTOR_DIAGNOSTIC_PENDING_NO_REPLAY",
+      "queryDigestFormula": "sha256('phase5b-day5-actor-only-' + main)",
+      "runTitle": "P5 SOURCE <actor digest>",
+      "runDayIndex": 5,
+      "providerCalls": 0,
+      "databaseWrites": 0,
+      "variableWrites": 0,
+      "secretChanges": 0,
+      "actualSourcePrePostEvidence": false,
+      "phase6PaidGo": false,
+      "custody": "Original private actor intent with ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER plus saved PRE_ACTORS.json binding the same known run ID; no standalone ACK file.",
+      "sameHelperReconciliationMaximum": 1,
+      "originalCutoffUtc": "2026-11-29T15:30:00Z",
+      "datedStaleSuccessPreserved": true,
+      "paidSourcePendingContinuationAllowed": false
+    },
+    "historicalMainRunsSnapshotBeforeNov29Audit": {
+      "recordedAtUtc": "2026-11-28T22:32:02Z",
+      "total": 39,
+      "success": 34,
+      "skipped": 5,
+      "failure": 0,
+      "allFirstAttempt": true,
+      "allCompleted": true,
+      "allExactProductionMain": true,
+      "latestCreatedAtUtc": "2026-11-28T22:28:33Z",
+      "latestUpdatedAtUtc": "2026-11-28T22:29:12Z",
+      "skippedWorkflowPath": ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",
+      "skippedRunIds": [
+        46196827162,
+        46195988461,
+        46195133491,
+        46194274968,
+        46193454578
+      ]
+    },
+    "latestProtectedCommissionReadiness": {
+      "runId": 46200740736,
+      "jobId": 141152130375,
+      "artifactId": 15285403972,
+      "observedAtUtc": "2026-11-28T23:16:36.015Z",
+      "artifactZipSha256": "650219945b818c9f54b5a28b7a4a3fbbcdc30da4af42f8f633d9263c991b3ba2",
+      "requiredStepsSucceeded": true,
+      "providerCalls": 0,
+      "databaseWrites": 0,
+      "signaturesIssued": 0,
+      "privateIntentAssociationVerified": false,
+      "currentPublicActivationVerified": false
+    },
+    "latestPreActorReadiness": {
+      "runId": 46200829980,
+      "jobId": 141152415434,
+      "observedAtUtc": "2026-11-28T23:17:45Z",
+      "actorOnly": true,
+      "paidGetSkipped": true,
+      "prePublicationSkipped": true,
+      "conditionalPolicyStatusAtExecution": "NOT_YET_EFFECTIVE",
+      "providerCalls": 0,
+      "databaseWrites": 0
+    },
+    "lastActualPublicActivationReadback": {
+      "state": "ABSENT",
+      "observedAtUtc": "2026-11-28T22:18:26.125Z",
+      "source": "ORIGINAL_OWNER_PAUSED_AUDIT"
+    },
+    "freshReadinessDoesNotAuthorizeDuplicateCommission": true,
+    "historicalRetentionEvidenceBeforeNov29Audit": {
+      "fullRetentionRunId": 46198561301,
+      "primaryJobId": 141145272840,
+      "primaryObservedAtUtc": "2026-11-28T22:49:56.451Z",
+      "liveOriginals": 32,
+      "eligibleOriginals": 0,
+      "hardDueOriginals": 0,
+      "unboundLiveOriginals": 0,
+      "markedExpiredPayloadPresent": 0,
+      "deletionStopUnresolved": false,
+      "privateDuePackets": 0,
+      "privateDueIndexes": 0,
+      "privateExpiredHeads": 0,
+      "privateDueOperationalMetadataPackets": 0,
+      "phase7JobId": 141145272682,
+      "phase7ObservedAtUtc": "2026-11-28T22:49:51.916Z",
+      "phase7LiveLinks": 0,
+      "phase7DueLinks": 0,
+      "phase7DueBundles": 0,
+      "phase7DueFragments": 0,
+      "sentinelRunId": 46198735478,
+      "sentinelJobId": 141145806772,
+      "sentinelDbTimeUtc": "2026-11-28T22:51:59.469Z",
+      "sentinelTotalReferences": 838,
+      "sentinelVerifiedReferences": 838,
+      "sentinelUnverifiedReferences": 0,
+      "sentinelOverdueReferences": 0,
+      "sentinelUnexpectedClassOrTtl": 0,
+      "primaryObjectPresenceChecked": false,
+      "backupOrPitrRetentionVerified": false,
+      "noLossGuarantee": false
+    },
+    "scienceCallbackScope": {
+      "deliberatelyPinnedCallbackSha": "c3c3050e12c4e327f9c82c35c95f856f3c1cbd20",
+      "callbackMustEqualScienceMain": false,
+      "unverifiedPublicAppIdentityRemainsSeparate": true
+    },
+    "day8PostCandidate": {
+      "implementation": "I164",
+      "regression": "T161",
+      "planSha256": "5827f74d34db031728ad29b2ea1a98dd548affc82aeb234a4b2993ace5a16dfb",
+      "runDayIndex": 8,
+      "retainedCohort": 7,
+      "day5DefaultPreserved": true,
+      "consolidatedDay8RunnerImplemented": true,
+      "localOwnerHelperTestsPassed": 395,
+      "localProducerIntegrationTestsPassed": 50,
+      "actualRestrictedPg16ExactHeadRequired": true,
+      "paidProductionAccepted": false,
+      "physicalCertified": false
+    },
+    "physicalObservabilityCandidate": {
+      "implementation": "I165",
+      "regression": "T162",
+      "nestedReceiptVersion": 2,
+      "outerExecutionVersion": 1,
+      "legacyVersion1Accepted": true,
+      "legacyDenominator": null,
+      "conditionalPreCoverageAssessed": false,
+      "fullStudyDenominatorCertified": false,
+      "physicalLabelChange": false,
+      "extraProviderCalls": 0,
+      "ownerUpgradeRequiredBeforeWorkerEmission": true,
+      "deployed": false
+    },
+    "day8WitnessAdmissionCandidate": {
+      "implementation": "I169",
+      "regression": "T166",
+      "predecessor": "9184d39ecd327162014e19b3db50899fb51c91a4",
+      "priorPinnedRunnerUnchanged": true,
+      "newCandidateHostedCiVerified": false,
+      "actualOwnerAdoptionVerified": false,
+      "actualPaidValidationVerified": false,
+      "broadPhase6ResumeRequiresSeparateEvidenceDecision": true
+    },
+    "conditionalPostPublicActivationReadbackPath": "reports/2026-11-29_111247_active_policy_readback.json",
+    "conditionalPostPublicActivationRepollPerformedThisContinuation": false,
+    "latestCorrectedBudgetIdentityReadback": {
+      "source": "OWNER_SUPPLIED_EXACT_BLOB_READBACK",
+      "observedAtUtc": "2026-11-30T01:39:57.108Z",
+      "deployedMain": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+      "readerBlob": "f58688659cb449a5708a3bd38717ca7607a97a44",
+      "realPg16RunId": 46191961589,
+      "realPg16JobId": 141124561786,
+      "status": "REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO",
+      "plannedUnits": 36740,
+      "irreversibleReservedUnits": 696,
+      "elapsedDateUnreservedUnits": 4532,
+      "currentAndFutureDateUnreservedUpperBound": 31512,
+      "cycleCeiling": 49468,
+      "protectedFloor": 1000,
+      "mismatchCount": 0,
+      "providerBillingVerified": false,
+      "providerCalls": 0,
+      "databaseWrites": 0,
+      "phase6PaidGo": false
+    },
+    "broadPhase6PauseIndefinite": true
+  },
+  "registerCounts": {
+    "failures": 59,
+    "implementations": 174,
+    "regressionScenarios": 170,
+    "incompleteComponents": 10
+  },
+  "currentIteration": {
+    "newFailureFamilies": 0,
+    "newImplementations": [],
+    "newRegressionScenarios": [],
+    "newComponents": 0,
+    "newFailureClosures": 1,
+    "newScientificClosures": 0,
+    "newCompletedComponents": 0
+  },
+  "previousIteration": {
+    "newFailureFamilies": 0,
+    "newImplementations": [
+      "I161",
+      "I162",
+      "I163",
+      "I164",
+      "I165",
+      "I166"
+    ],
+    "newRegressionScenarios": [
+      "T158",
+      "T159",
+      "T160",
+      "T161",
+      "T162",
+      "T163"
+    ],
+    "newComponents": 0,
+    "newFailureClosures": 0,
+    "newScientificClosures": 0,
+    "newCompletedComponents": 0
+  },
+  "earlierIterations": [
+    {
+      "newFailureFamilies": 0,
+      "newImplementations": [
+        "I156",
+        "I157",
+        "I158"
+      ],
+      "newRegressionScenarios": [
+        "T153",
+        "T154",
+        "T155"
+      ],
+      "newComponents": 0,
+      "newFailureClosures": 0,
+      "newScientificClosures": 0,
+      "newCompletedComponents": 0
+    },
+    {
+      "newFailureFamilies": 0,
+      "newImplementations": [
+        "I154",
+        "I155"
+      ],
+      "newRegressionScenarios": [
+        "T151",
+        "T152"
+      ],
+      "newComponents": 0,
+      "newFailureClosures": 0,
+      "newScientificClosures": 0,
+      "newCompletedComponents": 0
+    }
+  ],
+  "postSettlementReadbackPriority": {
+    "implementation": "I166",
+    "regression": "T163",
+    "checkpoint": "checkpoints/2026-11-29_POST_SETTLEMENT_READBACK_PRIORITY.md",
+    "predecessorHead": "b9504fa6094f57257a056a972cd5a05af5e310b7",
+    "predecessorFirstAttemptWorkflowsPassed": 34,
+    "newScenariosFailBeforeRepair": 3,
+    "newScenariosPassAfterRepair": 3,
+    "localOwnerBootstrapTestsPassed": 177,
+    "localOwnerBootstrapTestsSkipped": 0,
+    "independentReviewCompleted": true,
+    "duePaidAdmissionPriorityPreserved": true,
+    "originalCustodySeconds": 120,
+    "deployed": false,
+    "productionOccurrenceEstablished": false,
+    "scientificAcceptanceGranted": false,
+    "successorHostedCiRequired": true
+  },
+  "scientificRiskReview": {
+    "checkpoint": "checkpoints/2026-11-29_DAY8_WITNESS_ADMISSION_AND_SCIENTIFIC_RISK_CROSSWALK.md",
+    "evidence": "reports/2026-11-29_scientific_risk_review.json",
+    "additionalOpenScientificFamilies": [
+      "F003",
+      "F012",
+      "F017",
+      "F018",
+      "F019",
+      "F020",
+      "F024",
+      "F030",
+      "F031",
+      "F033",
+      "F038",
+      "F039",
+      "F044",
+      "F045",
+      "F051",
+      "F053"
+    ],
+    "allRemainNotClosed": true,
+    "newFailureFamilies": 0,
+    "newClosureClaims": 0,
+    "ownerHelperAdoptionVerified": false,
+    "lastObservedOwnerHelperHead": "9184d39ecd327162014e19b3db50899fb51c91a4",
+    "latestActualStudyCensusUtc": "2026-11-29T10:35:15.717Z",
+    "predecessorCiEvidence": "reports/2026-11-29_witness_admission_exact_ci.json"
   }
 }

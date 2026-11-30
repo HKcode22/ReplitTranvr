@@ -1,0 +1,20 @@
+{
+  "schema": "v39.phase5b.active-conditional-policy-readback.v1",
+  "status": "ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO",
+  "reviewedMainSha": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+  "runId": 46200740736,
+  "protectedJobId": 141152130375,
+  "artifactId": 15285403972,
+  "policyCommitmentSha256": "9a2989939b0127da7ce725510d3405872fb56b590676e126cf604ce379e6dfaf",
+  "policyEffectiveUtc": "2026-11-29T02:45:00.000Z",
+  "policyExpiresUtc": "2026-12-27T04:00:00.001Z",
+  "actualReadinessObservedAtUtc": "2026-11-28T23:16:36.015Z",
+  "observedAtUtc": "2026-11-29T11:12:47.415Z",
+  "readinessReverified": false,
+  "workflowDispatches": 0,
+  "variableWrites": 0,
+  "localFileWrites": 0,
+  "providerCalls": 0,
+  "databaseWrites": 0,
+  "phase6PaidGo": false
+}
