@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-11-30T04:57:54Z",
-  "exactCandidate": "PR #987 exact head f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86 merged to main c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027 at 04:11:15Z; 34/34 first-attempt PR workflows succeeded. The latest Replit Shell output inspected in this session showed the fenced Day8 owner runner on the reviewed head, waiting for its original signed window. All six P0 remain open; no scientific closure or ordinary Phase6 resumption. See ../phase5b/checkpoints/2026-11-29_POSTMERGE_FENCED_DAY8_OWNER_READBACK.md.",
+  "asOfUtc": "2026-11-30T05:11:01Z",
+  "exactCandidate": "PR #987 exact head f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86 merged to main c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027 at 04:11:15Z; 34/34 first-attempt PR workflows succeeded. A fresh read-only Replit Shell check at 05:11:01Z found PID 10849 on the reviewed head in paused validation mode; its runner log mtime was 05:10:22Z and its last ten extracted phase markers were all PHASE5B_WAIT_ORIGINAL_SIGNED_WINDOW. The 05:04:32Z retention backstop had no live/due FIDS, private, or P7 records, no provider calls/deletions, and paid GO false. All six P0 remain open; no scientific closure or ordinary Phase6 resumption. See ../phase5b/checkpoints/2026-11-29_POSTMERGE_FENCED_DAY8_OWNER_READBACK.md.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
