@@ -40,9 +40,13 @@ expected="$(printf '%s\n' "${EXPECTED[@]}" | LC_ALL=C sort)"
 
 # Preserve the existing published callback builder and Replit configuration.
 git diff --quiet "$BASE" HEAD -- .replit scripts/v39_phase5_reviewed_source_build_v39.sh 'scripts/v39_phase5_callback_release_*_reviewed_build_v39.sh' || hold
-git diff --quiet HEAD -- "${INPUTS[@]}" || hold
-git diff --cached --quiet HEAD -- "${INPUTS[@]}" || hold
-[[ -z "$(git ls-files --others --directory --no-empty-directory -- "${INPUTS[@]}")" ]] || hold
+CLEAN_INPUTS=("${INPUTS[@]}" .replit scripts/v39_phase5_reviewed_source_build_v39.sh 'scripts/v39_phase5_callback_release_*_reviewed_build_v39.sh')
+# Compare the actual checkout as well as the committed publication bytes.
+# A failed untracked census is not an empty census.
+git diff --quiet HEAD -- "${CLEAN_INPUTS[@]}" || hold
+git diff --cached --quiet HEAD -- "${CLEAN_INPUTS[@]}" || hold
+untracked="$(git ls-files --others --directory --no-empty-directory -- "${CLEAN_INPUTS[@]}")" || hold
+[[ -z "$untracked" ]] || hold
 [[ -z "${V39_BUILD_GIT_HEAD:-}" ]] || hold
 
 echo 'PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION'

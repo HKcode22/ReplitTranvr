@@ -93,6 +93,7 @@ if(args[0]==="diff"&&separator>0){
  if(changes)finish(within(changes,specs).length?1:0);
 }
 if(same(args.slice(0,separator),["ls-files","--others","--exclude-standard"])||same(args.slice(0,separator),["ls-files","--others","--directory","--no-empty-directory"])){ 
+ if(fixture.failUntrackedRead)finish(128);
  const names=within(fixture.untracked,specs);
  finish(0,names.length?names.join("\n")+"\n":"");
 }
@@ -359,6 +360,8 @@ test("post-validation heartbeat and bundle cleanup admits only exact inputs for 
   ...[WRAPPER,".replit","scripts/v39_phase5_reviewed_source_build_v39.sh","scripts/v39_phase5_callback_release_v4_reviewed_build_v39.sh"].map(path=>["immediate base publication drift: "+path,run({changes:{...changes,[base]:[...scoped,path]}})]),
   ["missing ancestry",run({missingAncestors:[base]})],
   ["unstaged input",run({unstaged:[heartbeat]})],
+  ...["unstaged","staged","untracked"].flatMap(key=>[WRAPPER,".replit","scripts/v39_phase5_reviewed_source_build_v39.sh","scripts/v39_phase5_callback_release_v4_reviewed_build_v39.sh"].map(path=>[key+" publication drift: "+path,run({[key]:[path]})])),
+  ["failed untracked census",run({failUntrackedRead:true})],
   ["identity override",run({}, {override:"unreviewed"})]
  ]){
   assert.equal(bad.status,2,label+": "+bad.stdout+bad.stderr);assert.match(bad.stderr,/PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD/);assert.equal(bad.stdout,"");
