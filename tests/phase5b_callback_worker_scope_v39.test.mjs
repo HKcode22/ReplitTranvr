@@ -350,8 +350,16 @@ test("post-validation heartbeat candidate admits one exact new input for nonpubl
  const changes={[prior]:exact,[base]:[heartbeat]};
  const run=(fixture={},options={})=>runGuard({candidate:true,base,fixture:{changes,...fixture},...options});
  const good=run();assert.equal(good.status,0,good.stdout+good.stderr);assert.equal(good.stdout.trim(),"PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION");
- for(const bad of [run({changes:{...changes,[base]:[]}}),run({changes:{...changes,[base]:[heartbeat,"server/index.ts"]}}),run({changes:{...changes,[prior]:exact.slice(0,3)}}),run({changes:{...changes,[base]:[heartbeat,WRAPPER]}}),run({missingAncestors:[base]}),run({unstaged:[heartbeat]}),run({}, {override:"unreviewed"})]){
-  assert.equal(bad.status,2,bad.stdout+bad.stderr);assert.match(bad.stderr,/PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD/);
+ for(const [label,bad] of [
+  ["missing input",run({changes:{...changes,[base]:[]}})],
+  ["unexpected input",run({changes:{...changes,[base]:[heartbeat,"server/index.ts"]}})],
+  ["missing historical input",run({changes:{...changes,[prior]:exact.slice(0,3)}})],
+  ...[WRAPPER,".replit","scripts/v39_phase5_reviewed_source_build_v39.sh","scripts/v39_phase5_callback_release_v4_reviewed_build_v39.sh"].map(path=>["immediate base publication drift: "+path,run({changes:{...changes,[base]:[heartbeat,path]}})]),
+  ["missing ancestry",run({missingAncestors:[base]})],
+  ["unstaged input",run({unstaged:[heartbeat]})],
+  ["identity override",run({}, {override:"unreviewed"})]
+ ]){
+  assert.equal(bad.status,2,label+": "+bad.stdout+bad.stderr);assert.match(bad.stderr,/PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD/);assert.equal(bad.stdout,"");
  }
  const workflow=readFileSync(join(repositoryRoot,".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml"),"utf8");
  const line=workflow.split("\n").find(s=>s.includes("BUILD_IDENTITY_CANDIDATE:"));

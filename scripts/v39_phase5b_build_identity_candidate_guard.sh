@@ -27,6 +27,9 @@ if [[ "$1" == "$POST_VALIDATION_BASE" ]];then
  git merge-base --is-ancestor "$POST_VALIDATION_BASE" HEAD || hold
  changed_post="$(git diff --name-only --no-renames "$POST_VALIDATION_BASE" HEAD -- "${INPUTS[@]}")" || hold
  [[ "$changed_post" == "$HEARTBEAT_INPUT" ]] || hold
+ # The new input census excludes the publication wrappers by design.
+ # Independently compare their bytes against the exact immediate base.
+ git diff --quiet "$POST_VALIDATION_BASE" HEAD -- .replit scripts/v39_phase5_reviewed_source_build_v39.sh 'scripts/v39_phase5_callback_release_*_reviewed_build_v39.sh' || hold
  EXPECTED+=("$HEARTBEAT_INPUT")
 fi
 
