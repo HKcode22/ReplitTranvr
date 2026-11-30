@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {deflateRawSync} from "node:zlib";
-import {existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,statSync,writeFileSync} from "node:fs";
+import {existsSync,mkdtempSync,mkdirSync,readFileSync,readdirSync,realpathSync,rmSync,statSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {CONDITIONAL_OWNER_REPO,CONDITIONAL_OWNER_WORKFLOW,CONDITIONAL_COMMISSION_CONFIRM,CONDITIONAL_COMMISSION_STEPS,
@@ -15,7 +15,7 @@ const HEAD="a".repeat(40),POLICY="b".repeat(64),ROOT="repos/"+CONDITIONAL_OWNER_
 const review=Buffer.from(JSON.stringify({schema:"fixture-review",scope:"prospective-existing-roles".repeat(6)}));
 const sql=Buffer.from("BEGIN;\n-- existing exact conditional bundle shape\n".repeat(4)+"COMMIT;\n");
 const blob=b=>createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex");
-const iso=n=>new Date(n).toISOString(),temp=()=>mkdtempSync(join(tmpdir(),"p5b-post-commission-test-"));
+const iso=n=>new Date(n).toISOString(),temp=()=>realpathSync(mkdtempSync(join(tmpdir(),"p5b-post-commission-test-")));
 // Independently recorded GitHub API shape, rather than helper-derived names:
 // run 46193071338 / job 141128062406 / attempt 1 on b7ca27f8. Test bytes,
 // IDs and clocks below remain synthetic; this is not production acceptance.
