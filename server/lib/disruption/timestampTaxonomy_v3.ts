@@ -32,11 +32,14 @@ export const PROVIDER_TO_FAA_MAPPING: Record<string, { target: string; verified:
   "departure.scheduledTime.utc": { target: "scheduled_gate_out_utc", verified: false },
   "departure.revisedTime.utc": { target: "revised_gate_out_utc", verified: false },
   "departure.predictedTime.utc": { target: "predicted_gate_out_utc", verified: false },
-  "departure.runwayTime.utc": { target: "actual_gate_out_utc", verified: false },
+  // Keep provider runway fields in an explicitly reported namespace. Even an
+  // unverified `actual_*` alias can be mistaken for a certified gate event by
+  // downstream mapping code; only a source-qualified adapter may promote it.
+  "departure.runwayTime.utc": { target: "reported_departure_runway_time_utc", verified: false },
   "arrival.scheduledTime.utc": { target: "scheduled_gate_in_utc", verified: false },
   "arrival.revisedTime.utc": { target: "revised_gate_in_utc", verified: false },
   "arrival.predictedTime.utc": { target: "predicted_gate_in_utc", verified: false },
-  "arrival.runwayTime.utc": { target: "actual_wheels_on_utc", verified: false },
+  "arrival.runwayTime.utc": { target: "reported_arrival_runway_time_utc", verified: false },
 };
 
 /** Unknown availability is never equivalent to available-before-cutoff. */
