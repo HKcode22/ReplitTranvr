@@ -317,7 +317,8 @@ test("F042 #986 exact prospective issuer and separate settlement workers preserv
  assert.ok(workflow.includes("meta.git_head!==expected"));
  assert.ok(workflow.includes("echo 'publishable=false'"));
  const candidateGuard=readFileSync(join(repositoryRoot,"scripts/v39_phase5b_build_identity_candidate_guard.sh"),"utf8");
- assert.ok(candidateGuard.includes("EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts)"));
+ assert.ok(candidateGuard.includes("EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts server/lib/disruption/timestampTaxonomy_v3.ts)"));
+ assert.ok(!candidateGuard.includes("server/*"));
  assert.ok(candidateGuard.includes("PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION"));
 
 });

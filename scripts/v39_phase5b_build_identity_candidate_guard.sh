@@ -4,7 +4,9 @@ set -Eeuo pipefail
 set +x
 
 BASE=b7ca27f81d85525a0f473b25859748b5b68ab854
-EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts)
+# The exact third input is the F029 timestamp-map hardening; the candidate
+# still builds at its full SHA and cannot publish the Replit callback binary.
+EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts server/lib/disruption/timestampTaxonomy_v3.ts)
 INPUTS=(client server shared package.json package-lock.json scripts/build.ts scripts/v39_build_source_identity_v39.ts vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts components.json drizzle.config.ts)
 hold(){ echo 'PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD' >&2; exit 2; }
 
