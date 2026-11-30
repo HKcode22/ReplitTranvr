@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,unlinkSync,symlinkSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {acquireCompletionDay8Lock,completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,verifyCompletionPostAccounting,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {acquireCompletionDay8Lock,completionChildEnvironment,completionIsOriginalPostTerminalNonSuccess,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,verifyCompletionPostAccounting,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 import {scopedOwnerEnvironment} from "../scripts/v39_phase5b_owner_scoped_exec_v39.mjs";
 import {preActorDiagnosticDigest} from "../scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs";
 const head="a".repeat(40),main="b".repeat(40),repo={full_name:COMPLETION_REPO},relayRepo={full_name:"HKcode22/TravnrClockRelay"};
@@ -75,7 +75,7 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
    else if(call.name==="DAY5_NONPAID_PREPARATION")json={status:"DAY5_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED",preparedQueryCountCertified:false};
    else if(call.name==="DAY5_PREPARATION_DB_READBACK")json={readiness:{preparedCount:0,drawCount:4}};
    else if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK"||call.name.startsWith("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_"))json={status:"READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS",independentOwnerReadback:true,actualDurableConditionalEvidenceVerified:fullPositive,verifiedConditionalGroups:fullPositive?4:0};
-   else if(call.name==="DAY8_PRIOR_POST_OWNER_READBACK")json=heldDay8PostReadback(at);
+   else if(["DAY8_PRIOR_POST_OWNER_READBACK","POST_TERMINAL_FAILURE_OWNER_READBACK"].includes(call.name))json=heldDay8PostReadback(at);
    else if(call.name.startsWith("DAY5_CONDITIONAL_POST_PUBLICATION"))json={...postStatus(),status:"CONDITIONAL_ORIGINAL_T6_POST_PUBLICATIONS_VERIFIED_NO_PAID_GO",nextEligibleAtUtc:iso(postAt)};
    else if(call.name==="DAY5_CONDITIONAL_POST_INSPECT"){postInspections++;json=postStatus();}
    else if(call.name==="DAY5_CONDITIONAL_POST_PRIOR_READONLY"){if(knownPost)postDispatched=true;json={...postStatus(),publicationCount:knownPost?4:0};}
@@ -966,4 +966,64 @@ test("T166 malformed partial SOURCE identity count holds before any extra observ
  }});
  await assert.rejects(f.run(COMPLETION_VALIDATION_MODE),/AMBIGUOUS_SOURCE_RECONCILIATION_ONLY/);
  assert(!f.calls.some(x=>x.name?.startsWith("PILOT_AMBIGUOUS_SOURCE_READBACK_")));
+});
+
+
+test("T165 exact terminal POST marker is distinct from ambiguity or arbitrary child stderr",()=>{
+ const file="scripts/v39_phase5b_conditional_post_pilot_owner.mjs",args=["INSPECT_ORIGINAL_POSTS"],marker="HOLD_P5B_CONDITIONAL_POST_OWNER_POST_CHILD_TERMINAL_NON_SUCCESS_NO_REPLAY";
+ assert.equal(completionIsOriginalPostTerminalNonSuccess(file,args,2,marker+"\n",undefined),true);
+ assert.equal(completionIsOriginalPostTerminalNonSuccess(file,["DISPATCH_AND_OBSERVE_ORIGINAL_POSTS"],2,marker,undefined),true);
+ for(const values of [[file,args,2,"HOLD_P5B_CONDITIONAL_POST_OWNER_POST_CHILD_FAILED_OR_ACK_UNKNOWN_NO_REPLAY",undefined],
+  [file,args,2,marker+"\nprivate text",undefined],[file,args,0,marker,undefined],[file,args,2,marker,{}],
+  [file,["PUBLISH_ORIGINAL_T6_GROUPS"],2,marker,undefined],["other.mjs",args,2,marker,undefined]])
+  assert.equal(completionIsOriginalPostTerminalNonSuccess(...values),false);
+});
+for(const phase of ["DAY5_CONDITIONAL_POST_PRIOR_READONLY","DAY5_CONDITIONAL_POST_INSPECT","DAY5_CONDITIONAL_POST_DISPATCH_"])
+ test("T165 terminal original POST non-success at "+phase+" preserves admitted peers read-only then holds",async()=>{
+  let reads=0,failed=false;
+  const f=fixture({day8:true,fullPositive:true,alter:(call,out,state)=>{
+   if(call.name.startsWith(phase)){failed=true;out.code=2;out.json=undefined;out.terminalOriginalPostFailure=true;}
+   if(call.name==="POST_TERMINAL_FAILURE_OWNER_READBACK"){
+    assert(failed);reads++;
+    out.json=heldDay8PostReadback(state.at,{admitted:3,terminal:reads===1?2:3,verified:reads===1?1:2});
+   }
+  }});
+  await assert.rejects(f.run(COMPLETION_DAY8_MODE),/POST_TERMINAL_NON_SUCCESS_EVIDENCE_RETAINED_NO_REPLAY/);
+  assert.equal(reads,2);
+  const receipts=f.saved.filter(x=>x.name==="POST_TERMINAL_FAILURE_RECONCILIATION").map(x=>x.value);
+  assert.deepEqual(receipts.map(x=>x.pendingOriginalPostChildren),[1,0]);
+  assert(receipts.every(x=>x.readOnly&&x.workflowDispatches===0&&x.newPostAdmissionAllowed===false&&x.automaticReplay===false));
+  const cutoff=f.calls.findIndex(c=>c.name?.startsWith(phase));
+  assert(f.calls.slice(cutoff+1).every(c=>c.name==="POST_TERMINAL_FAILURE_OWNER_READBACK"&&c.scope==="DB_AND_GH"&&c.args[0]==="READBACK_ORIGINAL_SETTLEMENTS"));
+  assert(!f.saved.some(x=>x.name==="COMPLETION"));
+ });
+test("T165 ambiguous original POST failure does not borrow terminal failure reconciliation permission",async()=>{
+ const f=fixture({day8:true,fullPositive:true,alter:(call,out)=>{
+  if(call.name==="DAY5_CONDITIONAL_POST_PRIOR_READONLY"){out.code=2;out.json=undefined;}
+ }});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/STEP_DAY5_CONDITIONAL_POST_PRIOR_READONLY_FAILED_NO_AUTOMATIC_RETRY/);
+ assert(!f.calls.some(c=>c.name==="POST_TERMINAL_FAILURE_OWNER_READBACK"));
+});
+test("T165 terminal original POST non-success must be reconciled, not fabricated as all-success",async()=>{
+ const f=fixture({day8:true,fullPositive:true,alter:(call,out,state)=>{
+  if(call.name==="DAY5_CONDITIONAL_POST_PRIOR_READONLY"){out.code=2;out.json=undefined;out.terminalOriginalPostFailure=true;}
+  if(call.name==="POST_TERMINAL_FAILURE_OWNER_READBACK")out.json=heldDay8PostReadback(state.at,{admitted:1,terminal:1,verified:1});
+ }});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/POST_TERMINAL_FAILURE_TERMINAL_NON_SUCCESS_NOT_RECONCILED/);
+ assert.equal(f.calls.filter(c=>c.name==="POST_TERMINAL_FAILURE_OWNER_READBACK").length,1);
+ assert(f.saved.some(x=>x.name==="POST_TERMINAL_FAILURE_HOLD"));
+ assert(!f.saved.some(x=>x.name==="POST_TERMINAL_FAILURE_RECONCILIATION"||x.name==="COMPLETION"));
+});
+test("T165 terminal original POST failure readback refuses changed admitted peer identity",async()=>{
+ let reads=0;
+ const f=fixture({day8:true,fullPositive:true,alter:(call,out,state)=>{
+  if(call.name==="DAY5_CONDITIONAL_POST_PRIOR_READONLY"){out.code=2;out.json=undefined;out.terminalOriginalPostFailure=true;}
+  if(call.name==="POST_TERMINAL_FAILURE_OWNER_READBACK"){
+   out.json=heldDay8PostReadback(state.at,{admitted:3,terminal:2,verified:1});
+   if(++reads>1)out.json.settlementReadback.operations[2].postRunId=3999;
+  }
+ }});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/POST_TERMINAL_FAILURE_ORIGINAL_IDENTITY_CHANGED_NO_REPLAY/);
+ assert.equal(reads,2);assert.equal(f.saved.filter(x=>x.name==="POST_TERMINAL_FAILURE_RECONCILIATION").length,1);
+ assert(!f.saved.some(x=>x.name==="COMPLETION"));
 });

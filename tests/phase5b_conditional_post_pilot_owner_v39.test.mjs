@@ -24,7 +24,7 @@ function zip(value,file){
  end.writeUInt32LE(0x06054b50);end.writeUInt16LE(1,8);end.writeUInt16LE(1,10);end.writeUInt32LE(46+name.length,12);end.writeUInt32LE(30+name.length+packed.length,16);
  return Buffer.concat([local,name,packed,central,name,end]);
 }
-function fixture({fault="",publicationMutation,executionMutation,offsets=[0,0,0,0],zeroIndices=[],failedSourceIndices=[],runDayIndex=5}={}){
+function fixture({fault="",publicationMutation,executionMutation,offsets=[0,0,0,0],zeroIndices=[],failedSourceIndices=[],failedPaidIndices=[],failedPaidConclusion="failure",runDayIndex=5}={}){
  const SCOPE=readProspectivePilotScope("T-6h",undefined,runDayIndex),SOURCE_AT=Date.parse(SCOPE.prearmOpensUtc)+900000,
   PRE_AT=Date.parse(SCOPE.plannedDispatchUtc)+1800000,W=Date.parse(SCOPE.serviceStartUtc)+7200000;
  const dir=mkdtempSync(join(tmpdir(),"p5b-conditional-pilot-test-")),source=join(dir,"source"),post=join(dir,"post");mkdirSync(source,{mode:0o700});mkdirSync(post,{mode:0o700});
@@ -64,6 +64,7 @@ function fixture({fault="",publicationMutation,executionMutation,offsets=[0,0,0,
   if(fault==="sourceRerun"&&r.kind==="source")m.run_attempt=2;
   if((fault==="sourceFailed"||failedSourceIndices.includes(r.i))&&r.kind==="source")m.conclusion="failure";
   if(fault==="publicationFailed"&&r.kind==="publication")m.conclusion="failure";
+  if(r.kind==="paid"&&status==="completed"&&failedPaidIndices.includes(r.i))m.conclusion=failedPaidConclusion;
   return m;
  };
  const gh=async(args,input)=>{
@@ -504,4 +505,37 @@ test("T154 live exact source mapping without a settled bundle is a retryable rea
  assert.equal(r.operations[0].rawSourceScopeCurrentlyAvailable,true);assert.equal(r.operations[0].status,"CONDITIONAL_BUNDLE_NOT_PRESENT");
  assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);assert.equal(r.databaseReadOnly,true);
  assert.equal(r.retainedDay5Cohort.conditionalBundleCount,0);assert.equal(f.calls.at(-1).sql,"ROLLBACK");
+});
+
+
+for(const conclusion of ["failure","timed_out","cancelled"])test("T165 exact original POST "+conclusion+" stops new admissions but preserves its admitted peers read-only",async()=>{
+ const f=fixture({offsets:[0,0,60,60],failedPaidIndices:[0],failedPaidConclusion:conclusion});try{
+  await f.run("PUBLISH_ORIGINAL_T6_GROUPS");
+  f.state.now=W-900000;await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");
+  assert.equal(f.state.paidPosts.length,2);
+  f.state.completePaid=true;f.state.now=W+5000;
+  await assert.rejects(f.run("INSPECT_ORIGINAL_POSTS"),/POST_CHILD_TERMINAL_NON_SUCCESS_NO_REPLAY/);
+  const before=Object.fromEntries(readdirSync(f.post).map(n=>[n,readFileSync(join(f.post,n)).toString("hex")])),start=f.state.calls.length;
+  const r=await f.run("READBACK_ORIGINAL_SETTLEMENTS",{readOwnerSettlements:async input=>{
+   assert.deepEqual(input.operations.map(o=>o.childRunId),[3001,3002,null,null]);
+   assert.deepEqual(input.operations.map(o=>o.executionVerified),[false,true,false,false]);
+   return {actualDurableConditionalEvidenceVerified:false,independentlyVerifiedGroups:0};
+  }});
+  assert.equal(r.acknowledgedChildren,2);assert.equal(r.terminalChildren,2);assert.equal(r.verifiedConditionalGroups,1);
+  assert.equal(r.actualDurableConditionalEvidenceVerified,false);assert.equal(r.workflowDispatches,0);
+  assert(f.state.calls.slice(start).every(a=>a[2]==="GET"));
+  assert.deepEqual(Object.fromEntries(readdirSync(f.post).map(n=>[n,readFileSync(join(f.post,n)).toString("hex")])),before);
+  f.state.now=W+3600000-900000;
+  await assert.rejects(f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS"),/POST_CHILD_TERMINAL_NON_SUCCESS_NO_REPLAY/);
+  assert.equal(f.state.paidPosts.length,2);
+ }finally{f.close();}
+});
+test("T165 malformed terminal POST conclusion is not the exact non-success reconciliation marker",async()=>{
+ const f=fixture({offsets:[0,0,60,60],failedPaidIndices:[0],failedPaidConclusion:null});try{
+  await f.run("PUBLISH_ORIGINAL_T6_GROUPS");f.state.now=W-900000;await f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");
+  f.state.completePaid=true;f.state.now=W+5000;
+  await assert.rejects(f.run("INSPECT_ORIGINAL_POSTS"),/POST_CHILD_FAILED_OR_ACK_UNKNOWN_NO_REPLAY/);
+  await assert.rejects(f.run("READBACK_ORIGINAL_SETTLEMENTS",{readOwnerSettlements:async()=>assert.fail("invalid terminal status must not open DB")}),/POST_CHILD_FAILED_OR_ACK_UNKNOWN_NO_REPLAY/);
+  assert.equal(f.state.paidPosts.length,2);
+ }finally{f.close();}
 });

@@ -182,7 +182,7 @@ export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifa
   if(!waitForCompletion||n===144||c.clock()+5000>=stopAt)return {status:"WORKFLOW_PENDING_NO_REPLAY",runId:id,workflowDispatches:dispatches};
   await c.sleep(5000);
  }
- if(r.conclusion!=="success")return {status:"WORKFLOW_FAILED_NO_REPLAY",runId:id,workflowDispatches:dispatches};
+ if(r.conclusion!=="success")return {status:"WORKFLOW_FAILED_NO_REPLAY",runId:id,workflowDispatches:dispatches,conclusion:r.conclusion};
  const observed=await observeConditionalOwnerWorkflow(c,{id,createdAtUtc:intent.createdAtUtc,workflow,job,steps,artifactName,artifactFile,validateReceipt,run:r});
  return {...observed,workflowDispatches:dispatches};
 }

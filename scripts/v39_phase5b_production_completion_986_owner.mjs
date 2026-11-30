@@ -81,6 +81,14 @@ export function completionSafeChildDiagnostics(stderr){
   holds=lines.filter(safeHold).slice(-3);
  return [...metadata,...holds].join("\n");
 }
+const POST_PILOT_FILE="scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
+const isPostObservationMode=mode=>["INSPECT_ORIGINAL_POSTS","DISPATCH_AND_OBSERVE_ORIGINAL_POSTS"].includes(mode);
+/** Only this fixed marker from the exact scoped child enables a read-only
+ * reconciliation, never a new paid admission or an unknown-ACK replay. */
+export function completionIsOriginalPostTerminalNonSuccess(file,args,code,stderr,json){
+ return file===POST_PILOT_FILE&&Array.isArray(args)&&isPostObservationMode(args[0])&&code===2&&json===undefined&&
+  typeof stderr==="string"&&stderr.trim()==="HOLD_P5B_CONDITIONAL_POST_OWNER_POST_CHILD_TERMINAL_NON_SUCCESS_NO_REPLAY";
+}
 const SELF="scripts/v39_phase5b_production_completion_986_owner.mjs";
 const PAUSE_BLOB="c47c4d688d746f3e7c8f3119d3eb9068c3840c30";
 export const COMPLETION_VALIDATION_PAUSE_BLOB="c924749b6d33435e2af849395c19d2b9b9bd2a84";
@@ -248,6 +256,8 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   progress("BEGIN "+name);
   const result=await invoke({name,scope,file,args,...(expectedKnownRunId===undefined?{}:{expectedKnownRunId})});
   if(result.json)await save(name,result.json);
+  if(result.terminalOriginalPostFailure===true&&result.code===2&&result.json===undefined&&scope==="GH_ONLY"&&
+   file===POST_PILOT_FILE&&isPostObservationMode(args[0]))need(false,"ORIGINAL_POST_TERMINAL_NON_SUCCESS_READBACK_ONLY");
   need(result.code===0||accept.includes(result.json?.status),"STEP_"+name+"_FAILED_NO_AUTOMATIC_RETRY");
   return result.json;
  };
@@ -381,6 +391,58 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   postWorkflowGroupsReadbackAttempted=Math.max(postWorkflowGroupsReadbackAttempted,n);
   if(final)out.conditionalPostOwnerReadback=readback;
  };
+ // Existing read-only original-identity reconciliation, shared by both
+ // the T24 admission HOLD and exact original terminal non-success.
+ const reconcileAdmittedPostReadOnly=async(prefix,reason,requireTerminalNonSuccess=false)=>{
+  let originalPostIdentities;
+  for(let polls=0;polls<1000;polls++){
+   const readback=await call(prefix+"_OWNER_READBACK","DB_AND_GH","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",
+    ["READBACK_ORIGINAL_SETTLEMENTS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
+   const settlement=readback?.settlementReadback,counts=[readback?.publicationCount,readback?.acknowledgedChildren,readback?.terminalChildren,readback?.verifiedConditionalGroups];
+   need(readback?.schema==="v39.phase5b.conditional-post-pilot-owner.v1"&&readback.status==="READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS"&&
+    readback.reviewedMainSha===current&&readback.runDayIndex===(day8?8:5)&&readback.independentOwnerReadback===true&&readback.databaseReadOnly===true&&
+    ["workflowDispatches","providerCallsByOwner","variableWrites","secretReads"].every(k=>readback[k]===0)&&
+    readback.paidParentEnabled===false&&readback.automaticRetry===false&&readback.phase6PaidGo===false&&
+    settlement?.databaseReadOnly===true&&settlement.providerCalls===0&&settlement.databaseWrites===0,
+    prefix+"_RECONCILIATION_ONLY_NO_REPLAY");
+   need(counts.every((n,i)=>Number.isSafeInteger(n)&&n>=0&&n<=4&&(i===0||n<=counts[i-1]))&&
+    Array.isArray(settlement.operations)&&settlement.operations.length===readback.publicationCount&&
+    settlement.operations.every(o=>/^[a-f0-9]{64}$/.test(o?.queryDigest??"")&&/^[a-f0-9]{64}$/.test(o?.postPacketSha256??"")&&
+     [o.sourceRunId,o.publicationRunId].every(n=>Number.isSafeInteger(n)&&n>0)&&
+     (o.postRunId===null||Number.isSafeInteger(o.postRunId)&&o.postRunId>0))&&
+    new Set(settlement.operations.map(o=>o.queryDigest)).size===settlement.operations.length,
+    prefix+"_ORIGINAL_IDENTITY_REQUIRED");
+   const admitted=settlement.operations.filter(o=>o.postRunId!==null),identities=JSON.stringify(admitted.map(o=>
+    [o.queryDigest,o.sourceRunId,o.publicationRunId,o.postRunId,o.postPacketSha256]).sort((a,b)=>a[0].localeCompare(b[0])));
+   need(admitted.length===readback.acknowledgedChildren&&settlement.admittedGroups===admitted.length&&
+    new Set(admitted.map(o=>o.postRunId)).size===admitted.length&&
+    (originalPostIdentities===undefined||identities===originalPostIdentities),prefix+"_ORIGINAL_IDENTITY_CHANGED_NO_REPLAY");
+   if(requireTerminalNonSuccess)need(readback.terminalChildren>readback.verifiedConditionalGroups&&
+    settlement.operations.every(o=>typeof o.workflowExecutionVerified==="boolean")&&
+    settlement.operations.filter(o=>o.workflowExecutionVerified).length===readback.verifiedConditionalGroups,
+    prefix+"_TERMINAL_NON_SUCCESS_NOT_RECONCILED");
+   originalPostIdentities=identities;
+   const pending=readback.acknowledgedChildren-readback.terminalChildren;
+   out.conditionalPostOwnerReadbacks.push({reason,readback});
+   out.conditionalPostOwnerReadback=readback;
+   const reconciliation={readOnly:true,workflowDispatches:0,automaticReplay:false,newPostAdmissionAllowed:false,
+    pendingOriginalPostChildren:pending,originalObservationDeadlineUtc:new Date(postDeadline).toISOString(),
+    originalObservationDeadlineReached:clock()>=postDeadline,readback};
+   await save(prefix+"_RECONCILIATION",reconciliation);
+   await save("COMPLETION_PROGRESS",out);
+   if(pending===0||clock()>=postDeadline)break;
+   await waitUntil(Math.min(clock()+60000,postDeadline));
+  }
+ };
+ const postObservation=async(name,mode)=>{
+  try{return await call(name,"GH_ONLY",POST_PILOT_FILE,[mode,current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);}
+  catch(error){
+   if(!deployedValidation||error?.message!=="HOLD_P5B_COMPLETION_ORIGINAL_POST_TERMINAL_NON_SUCCESS_READBACK_ONLY")throw error;
+   await save("POST_TERMINAL_FAILURE_HOLD",{reason:"TERMINAL_ORIGINAL_POST_NON_SUCCESS_READ_ONLY",readOnly:true,automaticReplay:false,newPostAdmissionAllowed:false});
+   await reconcileAdmittedPostReadOnly("POST_TERMINAL_FAILURE","TERMINAL_ORIGINAL_POST_NON_SUCCESS_READ_ONLY",true);
+   need(false,"POST_TERMINAL_NON_SUCCESS_EVIDENCE_RETAINED_NO_REPLAY");
+  }
+ };
  if(mode==="REPAIR_AUDIT"){await save("COMPLETION",out);return out;}
  const selected=mode==="REPAIR_AUDIT_WAIT_FIRST_T24"?[horizons[0]]:horizons;
  for(const horizon of selected){
@@ -505,41 +567,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   // Current T24 links may have lawfully expired after an original POST was
   // admitted. Recover only its existing intent+ACK through the capability-
   // restricted reader before retaining HOLD; never publish or dispatch here.
-  let originalPostIdentities;
-  for(let polls=0;polls<1000;polls++){
-   const readback=await call("DAY8_PRIOR_POST_OWNER_READBACK","DB_AND_GH","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",
-    ["READBACK_ORIGINAL_SETTLEMENTS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
-   const settlement=readback?.settlementReadback,counts=[readback?.publicationCount,readback?.acknowledgedChildren,readback?.terminalChildren,readback?.verifiedConditionalGroups];
-   need(readback?.schema==="v39.phase5b.conditional-post-pilot-owner.v1"&&readback.status==="READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS"&&
-    readback.reviewedMainSha===current&&readback.runDayIndex===8&&readback.independentOwnerReadback===true&&readback.databaseReadOnly===true&&
-    ["workflowDispatches","providerCallsByOwner","variableWrites","secretReads"].every(k=>readback[k]===0)&&
-    readback.paidParentEnabled===false&&readback.automaticRetry===false&&readback.phase6PaidGo===false&&
-    settlement?.databaseReadOnly===true&&settlement.providerCalls===0&&settlement.databaseWrites===0,
-    "DAY8_PRIOR_POST_RECONCILIATION_ONLY_NO_REPLAY");
-   need(counts.every((n,i)=>Number.isSafeInteger(n)&&n>=0&&n<=4&&(i===0||n<=counts[i-1]))&&
-    Array.isArray(settlement.operations)&&settlement.operations.length===readback.publicationCount&&
-    settlement.operations.every(o=>/^[a-f0-9]{64}$/.test(o?.queryDigest??"")&&/^[a-f0-9]{64}$/.test(o?.postPacketSha256??"")&&
-     [o.sourceRunId,o.publicationRunId].every(n=>Number.isSafeInteger(n)&&n>0)&&
-     (o.postRunId===null||Number.isSafeInteger(o.postRunId)&&o.postRunId>0))&&
-    new Set(settlement.operations.map(o=>o.queryDigest)).size===settlement.operations.length,
-    "DAY8_PRIOR_POST_ORIGINAL_IDENTITY_REQUIRED");
-   const admitted=settlement.operations.filter(o=>o.postRunId!==null),identities=JSON.stringify(admitted.map(o=>
-    [o.queryDigest,o.sourceRunId,o.publicationRunId,o.postRunId,o.postPacketSha256]).sort((a,b)=>a[0].localeCompare(b[0])));
-   need(admitted.length===readback.acknowledgedChildren&&settlement.admittedGroups===admitted.length&&
-    new Set(admitted.map(o=>o.postRunId)).size===admitted.length&&
-    (originalPostIdentities===undefined||identities===originalPostIdentities),"DAY8_PRIOR_POST_ORIGINAL_IDENTITY_CHANGED_NO_REPLAY");
-   originalPostIdentities=identities;
-   const pending=readback.acknowledgedChildren-readback.terminalChildren;
-   out.conditionalPostOwnerReadbacks.push({reason:"DAY8_T24_HOLD_PRIOR_POST_READONLY",readback});
-   out.conditionalPostOwnerReadback=readback;
-   const reconciliation={readOnly:true,workflowDispatches:0,automaticReplay:false,newPostAdmissionAllowed:false,
-    pendingOriginalPostChildren:pending,originalObservationDeadlineUtc:new Date(postDeadline).toISOString(),
-    originalObservationDeadlineReached:clock()>=postDeadline,readback};
-   await save("DAY8_PRIOR_POST_RECONCILIATION",reconciliation);
-   await save("COMPLETION_PROGRESS",out);
-   if(pending===0||clock()>=postDeadline)break;
-   await waitUntil(Math.min(clock()+60000,postDeadline));
-  }
+  await reconcileAdmittedPostReadOnly("DAY8_PRIOR_POST","DAY8_T24_HOLD_PRIOR_POST_READONLY");
   need(false,"DAY8_T24_WITNESSED_PACKET_B_REQUIRED_FOR_NEW_POST");
  }
  if(fullDay5){
@@ -552,7 +580,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   const t6Final=await call("PILOT_T6_AFTER_ORIGINAL_CUTOFFS","DB_AND_GH","scripts/v39_phase5b_prospective_source_pilot_owner.mjs",["READBACK",current,"T-6h",join(receiptDirectory,"source")]);
   need(t6Final?.status==="READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE"&&t6Final.readback?.independentOwnerReadback===true,"ACTUAL_T6_FINAL_READBACK");
   await save("T6_FINAL_BEFORE_POST",t6Final.readback);
-  const known=await call("DAY5_CONDITIONAL_POST_PRIOR_READONLY","GH_ONLY","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",["INSPECT_ORIGINAL_POSTS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
+  const known=await postObservation("DAY5_CONDITIONAL_POST_PRIOR_READONLY","INSPECT_ORIGINAL_POSTS");
   verifyCompletionPostAccounting(known);
   // A publication pass does not carry completed execution evidence. Capture
   // the exact known settlement before that pass can consume W+120s custody;
@@ -566,11 +594,11 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   // Every due paid POST admission receives a new free-account/ledger audit.
   // Known publications and physical requests are never repeated.
   for(let polls=0;polls<1000;polls++){
-   let status=await call("DAY5_CONDITIONAL_POST_INSPECT","GH_ONLY","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",["INSPECT_ORIGINAL_POSTS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
+   let status=await postObservation("DAY5_CONDITIONAL_POST_INSPECT","INSPECT_ORIGINAL_POSTS");
    verifyCompletionPostAccounting(status);
    if(status.newDispatchesNeeded){
     await audits("POST_PRE_DISPATCH_"+polls);
-    status=await call("DAY5_CONDITIONAL_POST_DISPATCH_"+polls,"GH_ONLY","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",["DISPATCH_AND_OBSERVE_ORIGINAL_POSTS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
+    status=await postObservation("DAY5_CONDITIONAL_POST_DISPATCH_"+polls,"DISPATCH_AND_OBSERVE_ORIGINAL_POSTS");
     verifyCompletionPostAccounting(status);
    }
    out.conditionalPost=status;
@@ -716,7 +744,7 @@ async function cli(){
     let json;try{json=JSON.parse(stdout.trim());}catch{}
     console.log("PHASE5B_STEP "+name+" "+(json?.status??("exit="+code)));
     if(code!==0&&stderr.trim())console.error(completionSafeChildDiagnostics(stderr));
-    fulfil({code,json});
+    fulfil({code,json,terminalOriginalPostFailure:completionIsOriginalPostTerminalNonSuccess(file,args,code,stderr,json)});
    });
   });
   const result=await runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api:async path=>gh(path),invoke,save,progress:message=>console.log("PHASE5B_"+message)});

@@ -381,7 +381,12 @@ export async function runConditionalPostPilotOwner(mode,head,sourceDirectory,pos
   }
   else if(result.status==="WORKFLOW_PENDING_NO_REPLAY"){acknowledged++;if(!knownIds.includes(result.runId))knownIds.push(result.runId);}
   else if(["WORKFLOW_WAIT_NO_DISPATCH","OTHER_PROTECTED_WORKFLOW_ACTIVE_NO_DISPATCH","WORKFLOW_UNSUBMITTED_NO_DISPATCH"].includes(result.status)){due.push(p.queryDigest);next.push(open);}
-  else if(readback&&result.status==="WORKFLOW_FAILED_NO_REPLAY"){acknowledged++;terminal++;}
+  else if(result.status==="WORKFLOW_FAILED_NO_REPLAY"&&["failure","timed_out","cancelled"].includes(result.conclusion)){
+   // A terminal, identity-bound failure is not an unknown ACK. Stop new
+   // admission immediately; only the independent reader may observe peers.
+   if(!readback)hold("POST_CHILD_TERMINAL_NON_SUCCESS_NO_REPLAY");
+   acknowledged++;terminal++;
+  }
   else hold("POST_CHILD_FAILED_OR_ACK_UNKNOWN_NO_REPLAY");
  }
  const allTerminal=sourceSkipped.length+censored.length+terminal+missedOriginalPostCount===4;
