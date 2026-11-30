@@ -102,6 +102,7 @@ test("shared snapshot reader does not start, commit or roll back the caller's tr
  const out=await readP5BRestBudgetInSnapshot(f.client,Date.parse(before));
  assert.equal(out.plannedUnits,36740);assert.equal(out.mismatchCount,0);
  assert.equal(out.phase6PaidGo,false);assert.equal(out.providerBillingVerified,false);
+ assert.equal(out.readOnlyRepeatableRead,undefined);
  assert.ok(!f.calls.some(x=>/^(BEGIN|COMMIT|ROLLBACK|SET LOCAL)/.test(x)));
  await assert.rejects(readP5BRestBudgetInSnapshot(f.client,NaN),/SNAPSHOT_SCOPE/);
 });

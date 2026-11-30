@@ -69,7 +69,8 @@ export async function readP5BRestBudgetInSnapshot(c,started,expected={manifest:L
   if(final.rowCount!==1||!Number.isFinite(started)||!Number.isFinite(completed)||completed<started||completed-started>120000)hold("READBACK_CLOCK");
   const out=reconcileP5BRestBudget({rows,caps,days,cycle:cycle.rows[0],observedAtUtc:new Date(completed).toISOString()},expected);
 
- return {...out,snapshotObservedAtUtc:new Date(started).toISOString(),readOnlyRepeatableRead:true};
+ // Transaction evidence is assigned only by the outer caller after cleanup.
+ return {...out,snapshotObservedAtUtc:new Date(started).toISOString()};
 }
 
 export async function readP5BRestBudget(c,expected={manifest:LIVE_MANIFEST,calendar:LIVE_CALENDAR,caps:CAPS,chargeDays:37,totalUnits:36740,peakDailyUnits:1280},actor="neondb_owner"){
@@ -94,7 +95,7 @@ export async function readP5BRestBudget(c,expected={manifest:LIVE_MANIFEST,calen
   if(q.rowCount!==1||w.db!=="neondb"||w.actor!==actor||w.login!==actor||w.ver<160000||w.ver>=170000||w.replica!==false||w.ro!=="on")hold("OWNER_PG16");
   const out=await readP5BRestBudgetInSnapshot(c,dbTime(w.at),expected);
   await rollback();
-  return out;
+  return {...out,readOnlyRepeatableRead:true};
  }finally{if(open&&!attempted)await rollback();}
 }
 async function cli(){

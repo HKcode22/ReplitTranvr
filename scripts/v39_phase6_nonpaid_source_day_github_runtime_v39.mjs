@@ -197,7 +197,7 @@ export async function readP6HostedBudgetCatalog(client,ctx,readClock=readP6DayEp
    observedDbClockUtc:new Date(end).toISOString(),actualRestrictedReaderVerified:true,
    ...projected,ledgerRequested:ctx.ledgerRequested===true,
    actualLedgerReadVerified:ledger!==null,ledgerReconciled:ledger?.mismatchCount===0,
-   ...(ledger?{ledger}:{} )});
+   ...(ledger?{ledger:{...ledger,readOnlyRepeatableRead:true}}:{} )});
  }finally{if(cleanupNeeded&&!cleanupAttempted)await rollback();}
 }
 async function runP6HostedBudgetCatalog(env){
