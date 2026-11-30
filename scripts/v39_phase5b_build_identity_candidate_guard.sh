@@ -5,19 +5,29 @@ set +x
 
 BASE=b7ca27f81d85525a0f473b25859748b5b68ab854
 SUCCESSOR_BASE=3fa7ace6ceed8711edf2becb3f4506d1dad684e4
+POST_VALIDATION_BASE=d01dfe5e28e45a0bc44467d438007b9eff112759
+HEARTBEAT_INPUT=server/lib/disruption/phase6AutonomousGithubControllerHeartbeat_v39.mjs
 # The exact third input is the F029 timestamp-map hardening; the candidate
 # still builds at its full SHA and cannot publish the Replit callback binary.
 EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts server/lib/disruption/timestampTaxonomy_v3.ts)
 INPUTS=(client server shared package.json package-lock.json scripts/build.ts scripts/v39_build_source_identity_v39.ts vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts tailwind.config.js components.json drizzle.config.ts)
 hold(){ echo 'PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD' >&2; exit 2; }
 
-[[ "$#" == 2 && ( "$1" == "$BASE" || "$1" == "$SUCCESSOR_BASE" ) && "$2" =~ ^[a-f0-9]{40}$ ]] || hold
+[[ "$#" == 2 && ( "$1" == "$BASE" || "$1" == "$SUCCESSOR_BASE" || "$1" == "$POST_VALIDATION_BASE" ) && "$2" =~ ^[a-f0-9]{40}$ ]] || hold
 [[ "$(git rev-parse HEAD)" == "$2" ]] || hold
 git merge-base --is-ancestor "$BASE" HEAD || hold
 if [[ "$1" == "$SUCCESSOR_BASE" ]];then
  git merge-base --is-ancestor "$SUCCESSOR_BASE" HEAD || hold
  # No new build-input or reviewed-wrapper drift is allowed on #989.
  git diff --quiet "$SUCCESSOR_BASE" HEAD -- "${INPUTS[@]}" .replit scripts/v39_phase5_reviewed_source_build_v39.sh 'scripts/v39_phase5_callback_release_*_reviewed_build_v39.sh' || hold
+fi
+# The post-validation draft changes only the existing read-only heartbeat
+# input. Verify a complete exact full-server build, never callback publication.
+if [[ "$1" == "$POST_VALIDATION_BASE" ]];then
+ git merge-base --is-ancestor "$POST_VALIDATION_BASE" HEAD || hold
+ changed_post="$(git diff --name-only --no-renames "$POST_VALIDATION_BASE" HEAD -- "${INPUTS[@]}")" || hold
+ [[ "$changed_post" == "$HEARTBEAT_INPUT" ]] || hold
+ EXPECTED+=("$HEARTBEAT_INPUT")
 fi
 
 changed="$(git diff --name-only --no-renames "$BASE" HEAD -- "${INPUTS[@]}")" || hold

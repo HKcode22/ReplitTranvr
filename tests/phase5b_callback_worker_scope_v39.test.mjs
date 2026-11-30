@@ -342,3 +342,19 @@ test("Day8 owner successor is a nonpublishable full build only with unchanged ex
   run({missingAncestors:[base]}),run({staged:["scripts/build.ts"]}),run({untracked:["server/new.ts"]}),run({}, {override:"unreviewed"})
  ]){assert.equal(bad.status,2,bad.stdout+bad.stderr);assert.match(bad.stderr,/PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD/);assert.equal(bad.stdout,"");}
 });
+
+test("post-validation heartbeat candidate admits one exact new input for nonpublishable CI only",()=>{
+ const prior="b7ca27f81d85525a0f473b25859748b5b68ab854",base="d01dfe5e28e45a0bc44467d438007b9eff112759";
+ const heartbeat="server/lib/disruption/phase6AutonomousGithubControllerHeartbeat_v39.mjs";
+ const exact=["scripts/build.ts","scripts/v39_build_source_identity_v39.ts","server/lib/disruption/timestampTaxonomy_v3.ts",heartbeat];
+ const changes={[prior]:exact,[base]:[heartbeat]};
+ const run=(fixture={},options={})=>runGuard({candidate:true,base,fixture:{changes,...fixture},...options});
+ const good=run();assert.equal(good.status,0,good.stdout+good.stderr);assert.equal(good.stdout.trim(),"PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION");
+ for(const bad of [run({changes:{...changes,[base]:[]}}),run({changes:{...changes,[base]:[heartbeat,"server/index.ts"]}}),run({changes:{...changes,[prior]:exact.slice(0,3)}}),run({changes:{...changes,[base]:[heartbeat,WRAPPER]}}),run({missingAncestors:[base]}),run({unstaged:[heartbeat]}),run({}, {override:"unreviewed"})]){
+  assert.equal(bad.status,2,bad.stdout+bad.stderr);assert.match(bad.stderr,/PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD/);
+ }
+ const workflow=readFileSync(join(repositoryRoot,".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml"),"utf8");
+ const line=workflow.split("\n").find(s=>s.includes("BUILD_IDENTITY_CANDIDATE:"));
+ assert(line.includes("github.event.pull_request.number == 990 && github.event.pull_request.base.sha == '"+base+"'"));
+ assert(!line.includes("github.event.before == '"+base+"'"),"draft CI only; no future push admission by implication");
+});
