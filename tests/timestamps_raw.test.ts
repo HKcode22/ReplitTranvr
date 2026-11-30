@@ -42,6 +42,12 @@ describe("V3.9 timestamp/leakage", () => {
     expect(snapshot.actualWheelsOnUtc).toBeNull();
   });
 
+  it("keeps actual mappings absent until a qualified source contract exists", () => {
+    const actualMappings = Object.values(PROVIDER_TO_FAA_MAPPING)
+      .filter((mapping) => mapping.target.startsWith("actual_"));
+    expect(actualMappings).toEqual([]);
+  });
+
   it("requires known available_at at or before cutoff", () => {
     const cutoff = new Date("2026-08-15T12:00:00Z");
     expect(isAvailableAtCutoff(new Date("2026-08-15T10:00:00Z"), cutoff)).toBe(true);

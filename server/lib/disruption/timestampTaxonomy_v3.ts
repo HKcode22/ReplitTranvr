@@ -23,12 +23,45 @@ export interface TimestampTaxonomy {
   providerPublishedUtc: Date | null;
 }
 
+type ReportedTimestampTarget =
+  | "scheduled_gate_out_utc"
+  | "revised_gate_out_utc"
+  | "predicted_gate_out_utc"
+  | "scheduled_gate_in_utc"
+  | "revised_gate_in_utc"
+  | "predicted_gate_in_utc"
+  | `reported_${string}`;
+
+type ActualTimestampTarget =
+  | "actual_gate_out_utc"
+  | "actual_wheels_off_utc"
+  | "actual_gate_in_utc"
+  | "actual_wheels_on_utc";
+
+export interface QualifiedPhysicalTimestampSource {
+  sourceContractSha256: string;
+  rightsEvidenceRef: string;
+  actualOnlySemantics: true;
+  sameOperatingLegJoin: true;
+  availabilityClockField: string;
+}
+
 /**
- * Provider-native fields → project milestone aliases. Actual OOOI/runway
- * semantics remain UNVERIFIED until Gate 0.5 and therefore are not copied into
- * actual_* aliases pre-Gate-0.5.
+ * Provider-native fields → project milestone aliases. A provider field may
+ * enter an actual_* namespace only when the mapping carries the reviewed
+ * source-contract, rights, same-leg and availability qualification. The
+ * current provider contract has no such qualification, so its runway values
+ * remain in reported_* fields.
  */
-export const PROVIDER_TO_FAA_MAPPING: Record<string, { target: string; verified: boolean }> = {
+export type ProviderTimestampMapping =
+  | { target: ReportedTimestampTarget; verified: false }
+  | {
+      target: ActualTimestampTarget;
+      verified: true;
+      qualification: QualifiedPhysicalTimestampSource;
+    };
+
+export const PROVIDER_TO_FAA_MAPPING = {
   "departure.scheduledTime.utc": { target: "scheduled_gate_out_utc", verified: false },
   "departure.revisedTime.utc": { target: "revised_gate_out_utc", verified: false },
   "departure.predictedTime.utc": { target: "predicted_gate_out_utc", verified: false },
@@ -40,7 +73,7 @@ export const PROVIDER_TO_FAA_MAPPING: Record<string, { target: string; verified:
   "arrival.revisedTime.utc": { target: "revised_gate_in_utc", verified: false },
   "arrival.predictedTime.utc": { target: "predicted_gate_in_utc", verified: false },
   "arrival.runwayTime.utc": { target: "reported_arrival_runway_time_utc", verified: false },
-};
+} satisfies Record<string, ProviderTimestampMapping>;
 
 /** Unknown availability is never equivalent to available-before-cutoff. */
 export function isAvailableAtCutoff(availableAt: Date | null, cutoffUtc: Date): boolean {
