@@ -15,6 +15,7 @@ describe("Day8 frozen plan preflight",()=>{
    "2026-12-02T03:45:00.000Z","2026-12-02T21:45:00.000Z","2026-12-03T02:15:00.000Z"]);
   expect(result.horizons.map(x=>x.firstCutoffUtc)).toEqual([
    "2026-12-02T04:00:00.000Z","2026-12-02T22:00:00.000Z","2026-12-03T02:30:00.000Z"]);
+  expect(result.horizons.map(x=>x.originalFirstPartitionLastPossibleCutoffUtc)).toEqual(["2026-12-02T06:00:00.000Z","2026-12-03T00:00:00.000Z","2026-12-03T04:30:00.000Z"]);
   expect(result.horizons.map(x=>[x.prearmOpensUtc,x.prearmClosesUtc])).toEqual([
    ["2026-12-02T02:15:00.000Z","2026-12-02T03:30:00.000Z"],
    ["2026-12-02T20:15:00.000Z","2026-12-02T21:30:00.000Z"],

@@ -101,7 +101,7 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
    else if(call.name.startsWith("PILOT_SOURCE_AMBIGUOUS_RECONCILE_"))json={};
    else if(call.name.startsWith("PILOT_SUBMISSION_"))json=prior?{status:"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY",dispatchIdentityReconciled:true,workflowDispatches:0,matchingRunIds:runIds}:{status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:4,acknowledgedRunIds:runIds};
    else if(call.name.startsWith("PILOT_ACTUAL_READBACK_")||call.name.startsWith("PILOT_AMBIGUOUS_SOURCE_READBACK_")||call.name==="PILOT_T6_AFTER_ORIGINAL_CUTOFFS"||call.name.startsWith("PILOT_FINAL_READBACK_"))json={status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE",readback:{status:fullPositive?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",independentOwnerReadback:true,conditional_packet_b_rows:fullPositive?4:0,physicalOutcomeCertified:false,
-    ...(day8?{runDayIndex:8,horizon:call.args[2],observedAtUtc:iso(at),source_opportunities:4,durable_packet_b_rows:fullPositive?4:0,witnessed_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?4:0,witnessed_conditional_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?4:0,uncertain_rows:0,minimumEvidenceExpiryUtc:fullPositive?iso(at+3600000):null}:{})}};
+    ...(day8?{runDayIndex:8,horizon:call.args[2],observedAtUtc:iso(at),source_opportunities:4,durable_packet_b_rows:fullPositive?4:0,witnessed_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?4:0,witnessed_conditional_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?4:0,uncertain_rows:0,providerCalls:0,databaseWrites:0,existingVerifiedTaskReceiptRequired:true,packetBytesHashVerifiedInDatabase:true,perQuery:["HUB","MID_A","MID_B","REGIONAL"].map(slot=>({queryKey:"p6.d8."+slot+"."+call.args[2]+".s1.p1.r1",durable_packet_b_rows:fullPositive?1:0,witnessed_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?1:0,witnessed_conditional_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?1:0,uncertain_rows:0})),minimumEvidenceExpiryUtc:fullPositive?iso(at+3600000):null}:{})}};
    else if(call.name==="DAY8_NONPAID_PREPARATION")json={status:"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED"};
    else if(call.name==="DAY5_NONPAID_PREPARATION")json={status:"DAY5_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED",preparedQueryCountCertified:false};
    else if(call.name==="DAY5_PREPARATION_DB_READBACK")json={readiness:{preparedCount:0,drawCount:4}};
@@ -762,6 +762,7 @@ test("T166 Day8 early zero waits for complete T24 clocks and permits genuine all
   if(["PILOT_ACTUAL_READBACK_T24h","PILOT_FINAL_READBACK_T24h"].includes(call.name)){
    const e=out.json.readback;e.conditional_packet_b_rows=0;e.witnessed_conditional_packet_b_rows=0;
    e.witnessed_packet_b_rows=state.at<finalAt?0:1;e.status="ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN";
+   e.perQuery=e.perQuery.map((x,i)=>({...x,witnessed_conditional_packet_b_rows:0,witnessed_packet_b_rows:state.at>=finalAt&&i===0?1:0}));
   }
  }});const out=await f.run(COMPLETION_DAY8_MODE);
  assert.equal(out.day8T24LaterAdmission.allowNewLaterSourceAdmission,true);assert.equal(out.day8T24LaterAdmission.witnessedPacketBRows,1);
@@ -1191,5 +1192,30 @@ test("T172 successor refuses full claim inventory before irreversible create and
   const ports={now:()=>fenceAt,save:async(n,v)=>saved.push({n,v}),get:async p=>p.endsWith("/git/ref/heads/main")?{object:{sha:main}}:p.includes("?per_page=100")?variables:created,createVariable:async(name,value)=>{creates++;created={name,value};variables.variables.push(created);variables.total_count++;return true;}};
   if(initial===100){await assert.rejects(claimFencedDay8SuccessorOnce(successorScope,ports),/SUCCESSOR_CLAIM_CAPACITY/);assert.equal(creates,0);assert.equal(saved.length,0);}
   else {const result=await claimFencedDay8SuccessorOnce(successorScope,ports);assert.equal(result.status,"DAY8_SUCCESSOR_ONE_USE_CLAIM_ACKNOWLEDGED");assert.equal(creates,1);assert.equal(variables.total_count,100);}
+ }
+});
+
+
+test("S009/S011 Day8 gate refuses shortened cutoff, mismatched per-query evidence and stale or non-read-only observation",()=>{
+ const final="2026-12-02T06:05:00.000Z";
+ const rows=["HUB","MID_A","MID_B","REGIONAL"].map((slot,i)=>({queryKey:"p6.d8."+slot+".T-24h.s1.p1.r1",durable_packet_b_rows:i===0?1:0,witnessed_packet_b_rows:i===0?1:0,witnessed_conditional_packet_b_rows:0,uncertain_rows:0}));
+ const original={horizon:"T-24h",includesAllOriginalCutoffs:true,originalLastPossibleCutoffUtc:"2026-12-02T06:00:00.000Z",observedThroughUtc:final,
+  runs:[1001,1002,1003,1004].map((runId,i)=>({runId,status:"completed",conclusion:i===0?"success":"failure"})),
+  evidence:{independentOwnerReadback:true,providerCalls:0,databaseWrites:0,existingVerifiedTaskReceiptRequired:true,packetBytesHashVerifiedInDatabase:true,runDayIndex:8,horizon:"T-24h",source_opportunities:4,perQuery:rows,durable_packet_b_rows:1,witnessed_packet_b_rows:1,witnessed_conditional_packet_b_rows:0,uncertain_rows:0,observedAtUtc:final,minimumEvidenceExpiryUtc:"2026-12-03T03:00:00.000Z"}};
+ assert.equal(assessDay8T24LaterAdmission(original).allowNewLaterSourceAdmission,true);
+ for(const change of [
+  w=>{w.originalLastPossibleCutoffUtc="2026-12-02T04:00:00.000Z";},
+  w=>{w.evidence.observedAtUtc="2026-12-02T05:59:59.999Z";},
+  w=>{w.observedThroughUtc="2026-12-02T06:07:00.001Z";},
+  w=>{w.evidence.minimumEvidenceExpiryUtc=w.observedThroughUtc;},
+  w=>{w.runs[1].conclusion=null;},
+  w=>{w.evidence.perQuery[1].queryKey=w.evidence.perQuery[0].queryKey;},
+  w=>{w.evidence.perQuery[0].queryKey="p6.d8.HUB.T-24h.s1.p1.r2";},
+  w=>{w.evidence.witnessed_packet_b_rows=0;},
+  w=>{w.evidence.providerCalls=1;},w=>{w.evidence.packetBytesHashVerifiedInDatabase=false;}
+ ]){
+  const w=structuredClone(original);change(w);
+  const z=assessDay8T24LaterAdmission(w);
+  assert.equal(z.allowNewLaterSourceAdmission,false);assert.equal(z.status,"HOLD_T24_PRESERVATION_UNCERTAIN");assert.equal(z.phase6PaidGo,false);
  }
 });

@@ -6,7 +6,7 @@ set +x
 BASE=b7ca27f81d85525a0f473b25859748b5b68ab854
 SUCCESSOR_BASE=3fa7ace6ceed8711edf2becb3f4506d1dad684e4
 POST_VALIDATION_BASE=d01dfe5e28e45a0bc44467d438007b9eff112759
-POST_VALIDATION_INPUTS=(server/lib/disruption/phase6AutonomousGithubControllerHeartbeat_v39.mjs server/lib/disruption/phase7DurableDerivedBundleCandidate_v39.ts server/lib/disruption/phase7CommittedPostRecovery_v39.ts server/lib/disruption/phase5SourceUpcomingDueQueueReadonly_v39.ts server/lib/disruption/phase7CanonicalFieldParity_v39.ts)
+POST_VALIDATION_INPUTS=(server/lib/disruption/phase6AutonomousGithubControllerHeartbeat_v39.mjs server/lib/disruption/phase7DurableDerivedBundleCandidate_v39.ts server/lib/disruption/phase7CommittedPostRecovery_v39.ts server/lib/disruption/phase5SourceUpcomingDueQueueReadonly_v39.ts server/lib/disruption/phase7CanonicalFieldParity_v39.ts server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs)
 # The exact third input is the F029 timestamp-map hardening; the candidate
 # still builds at its full SHA and cannot publish the Replit callback binary.
 EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts server/lib/disruption/timestampTaxonomy_v3.ts)

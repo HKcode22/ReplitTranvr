@@ -63,6 +63,7 @@ export function inspectDay8Plan(bytes=readFileSync(DAY8_PLAN_PATH)){
   const firstRows=byWindow.get(startMs).get(first).slice().sort((a,b)=>SLOTS.indexOf(a.slot)-SLOTS.indexOf(b.slot));
   const firstCutoff=new Date(startMs-OFFSETS_MS[horizon]).toISOString();
   schedule.push({horizon,templateCount:rows.length,firstDispatchUtc:new Date(first).toISOString(),firstCutoffUtc:firstCutoff,
+   originalFirstPartitionLastPossibleCutoffUtc:new Date(startMs+2*60*60_000-OFFSETS_MS[horizon]).toISOString(),
    firstQueryKeys:firstRows.map(row=>row.queryKey),serviceWindows:windowStarts.map(value=>new Date(value).toISOString()),
    prearmOpensUtc:new Date(first-90*60_000).toISOString(),prearmClosesUtc:new Date(first-15*60_000).toISOString(),
    maximumFirstWindowChildDispatches:4,maximumFirstWindowApiUnits:8});

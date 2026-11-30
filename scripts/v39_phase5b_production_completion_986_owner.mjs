@@ -320,14 +320,25 @@ export function verifyCompletionPostAccounting(value){
  * spend every later query after a zero or unverified T24 result. The DB clock
  * is authoritative; a terminal early zero is not a complete-window result. */
 export function assessDay8T24LaterAdmission(w){
- const e=w?.evidence,cutoff=Date.parse(w?.originalLastPossibleCutoffUtc),observed=Date.parse(e?.observedAtUtc),expiry=Date.parse(e?.minimumEvidenceExpiryUtc);
- const count=x=>Number.isSafeInteger(x)&&x>=0;
- const complete=w?.horizon==="T-24h"&&w.includesAllOriginalCutoffs===true&&Array.isArray(w.runs)&&w.runs.length===4&&
-  new Set(w.runs.map(x=>x.runId)).size===4&&w.runs.every(x=>Number.isSafeInteger(x.runId)&&x.runId>0&&x.status==="completed")&&
-  e?.independentOwnerReadback===true&&e.runDayIndex===8&&e.horizon==="T-24h"&&e.source_opportunities===4&&
-  Number.isFinite(cutoff)&&Number.isFinite(observed)&&observed>=cutoff&&count(e.witnessed_packet_b_rows)&&count(e.witnessed_conditional_packet_b_rows)&&
-  count(e.durable_packet_b_rows)&&e.witnessed_conditional_packet_b_rows<=e.witnessed_packet_b_rows&&e.witnessed_packet_b_rows<=e.durable_packet_b_rows&&count(e.uncertain_rows);
- const allowed=Boolean(complete&&e.uncertain_rows===0&&e.witnessed_packet_b_rows>0&&Number.isFinite(expiry)&&expiry>observed);
+ // The self-contained owner bootstrap binds this immutable Day8 plan
+ // cutoff rather than trusting a caller-supplied shortened window.
+ // inspectDay8Plan independently computes the same first-partition end.
+ const last="2026-12-02T06:00:00.000Z";
+ const e=w?.evidence,count=x=>Number.isSafeInteger(x)&&x>=0;
+ const clock=x=>typeof x==="string"&&Number.isFinite(Date.parse(x))&&new Date(Date.parse(x)).toISOString()===x?Date.parse(x):NaN;
+ const cutoff=clock(w?.originalLastPossibleCutoffUtc),observed=clock(e?.observedAtUtc),expiry=clock(e?.minimumEvidenceExpiryUtc),through=clock(w?.observedThroughUtc);
+ const keys=new Set(["HUB","MID_A","MID_B","REGIONAL"].map(s=>"p6.d8."+s+".T-24h.s1.p1.r1"));
+ const counts=["witnessed_packet_b_rows","witnessed_conditional_packet_b_rows","durable_packet_b_rows","uncertain_rows"];
+ const per=e?.perQuery;
+ const denominator=Array.isArray(per)&&per.length===4&&new Set(per.map(x=>x?.queryKey)).size===4&&per.every(x=>x&&keys.has(x.queryKey)&&counts.every(k=>count(x[k]))&&
+   x.witnessed_conditional_packet_b_rows<=x.witnessed_packet_b_rows&&x.witnessed_packet_b_rows<=x.durable_packet_b_rows)&&
+   counts.every(k=>count(e[k])&&per.reduce((a,x)=>a+x[k],0)===e[k]);
+ const complete=w?.horizon==="T-24h"&&w.includesAllOriginalCutoffs===true&&w.originalLastPossibleCutoffUtc===last&&
+  Array.isArray(w.runs)&&w.runs.length===4&&new Set(w.runs.map(x=>x?.runId)).size===4&&w.runs.every(x=>x&&Number.isSafeInteger(x.runId)&&x.runId>0&&x.status==="completed"&&["success","failure","cancelled","timed_out","action_required","neutral","skipped","startup_failure","stale"].includes(x.conclusion))&&
+  e?.independentOwnerReadback===true&&e.providerCalls===0&&e.databaseWrites===0&&e.existingVerifiedTaskReceiptRequired===true&&e.packetBytesHashVerifiedInDatabase===true&&
+  e.runDayIndex===8&&e.horizon==="T-24h"&&e.source_opportunities===4&&denominator&&
+  Number.isFinite(cutoff)&&Number.isFinite(observed)&&Number.isFinite(through)&&observed>=cutoff&&through>=observed&&through-observed<=120000;
+ const allowed=Boolean(complete&&e.uncertain_rows===0&&e.witnessed_packet_b_rows>0&&Number.isFinite(expiry)&&expiry>observed&&expiry>through);
  const status=allowed?"WITNESSED_T24_PRESERVATION_OBSERVED_LATER_ADMISSION_STILL_REQUIRED":
   complete&&e.uncertain_rows===0&&e.witnessed_packet_b_rows===0?"HOLD_NO_WITNESSED_T24_PACKET_B":"HOLD_T24_PRESERVATION_UNCERTAIN";
  return {status,allowNewLaterSourceAdmission:allowed,completeOriginalCutoffObservation:Boolean(complete),
