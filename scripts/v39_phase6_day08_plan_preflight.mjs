@@ -74,6 +74,57 @@ export function inspectDay8Plan(bytes=readFileSync(DAY8_PLAN_PATH)){
   sourceAdmissions:0,packetBRowsVerified:0,phase6PaidGo:false});
 }
 
+// Shared admission for hosted Day8 NONPAID/read-only stages only. Does not
+// create or adopt a claim, approve a paid child, or certify the owner fence.
+export const DAY8_HOSTED_MANIFEST="a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e";
+export const DAY8_HOSTED_CALENDAR="55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b";
+const DAY8_HOSTED_PREDECESSOR="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86";
+export function requireHostedDay8PausedScope(env){
+ const head=env?.GITHUB_SHA;
+ if(env?.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||env.GITHUB_REF!=="refs/heads/main"||
+  env.GITHUB_EVENT_NAME!=="schedule"||env.GITHUB_RUN_ATTEMPT!=="1"||typeof head!=="string"||!/^[a-f0-9]{40}$/.test(head)||
+  env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA!==head||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==head||
+  env.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM!==head+":"+head||env.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM!==DAY8_HOSTED_PREDECESSOR||
+  env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="false"||env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
+  env.V39_P5_MANIFEST_SHA256!==DAY8_HOSTED_MANIFEST||env.V39_P5_CALENDAR_HASH!==DAY8_HOSTED_CALENDAR||
+  env.P6_NONPAID_SOURCE_REQUESTED_DAY||env.P6_NONPAID_SOURCE_CONFIRM||env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION||
+  env.P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM)
+  hold("HOSTED_DAY8_PAUSED_SCOPE");
+ return 8;
+}
+
+/** Reuse the exact frozen four T24 first-query identities BEFORE selecting
+ * private days. No earlier/later day or later refresh can enter the pilot.
+ * Any incomplete denominator inside the original prearm is a HOLD, never
+ * a reason to guess a replacement. This is deliberately read-only T24:
+ * later admission still requires separately witnessed durable evidence. */
+export function scopeHostedDay8T24SourceObservation(scan,bytes){
+ const f=inspectDay8Plan(bytes).horizons.find(x=>x.horizon==="T-24h");
+ if(!scan||scan.schema!=="v39.phase5.github-upcoming-source-queue-observer.v1"||
+  scan.manifestSha256!==DAY8_HOSTED_MANIFEST||scan.providerCalls!==0||scan.databaseWrites!==0||
+  scan.externalGithubDispatches!==0||scan.signedDaySourceBatch!==null||scan.signedPacketHandoff!==null||
+  !Array.isArray(scan.candidates)||scan.candidates.length>700||scan.observedQueries!==scan.candidates.length)
+  hold("HOSTED_DAY8_QUEUE_SHAPE");
+ const at=utc(scan.checkedAtDatabaseUtc),keys=new Set(f.firstQueryKeys),seen=new Set(),digests=new Set(),rows=[];
+ for(const r of scan.candidates){
+  if(!keys.has(r?.queryKey))continue;
+  if(r.runDayIndex!==8||r.horizon!=="T-24h"||!SLOTS.includes(r.slot)||r.queryKey!==`p6.d8.${r.slot}.T-24h.s1.p1.r1`||
+   r.plannedDispatchUtc!==f.firstDispatchUtc||typeof r.queryDigestSha256!=="string"||!/^[a-f0-9]{64}$/.test(r.queryDigestSha256)||
+   seen.has(r.queryKey)||digests.has(r.queryDigestSha256))hold("HOSTED_DAY8_ORIGINAL_QUERY_DRIFT");
+  seen.add(r.queryKey);digests.add(r.queryDigestSha256);rows.push(r);
+ }
+ const inWindow=at>=utc(f.prearmOpensUtc)&&at<=utc(f.prearmClosesUtc);
+ if(inWindow&&rows.length!==4)hold("HOSTED_DAY8_INCOMPLETE_FIRST_WINDOW");
+ // Do not offer any new proposal when any member already entered an attempt
+ // or has an uncertain/not-due state. No partial-cohort replacement.
+ const eligible=inWindow&&rows.length===4&&rows.every(r=>r.status==="DUE_SOON_REVIEW_REQUIRED_NO_PAID_DISPATCH");
+ const candidates=eligible?rows:[];
+ return {scan:{...scan,observedQueries:candidates.length,candidates},evidence:{
+  hostedDay8ReadOnly:true,hostedDay8Horizon:"T-24h",originalFirstWindowExpectedQueries:4,
+  originalFirstWindowObservedQueries:rows.length,fullQueueObservedQueries:scan.observedQueries,
+  originalPrearmWindowOpen:inWindow,allFourUnreservedDue:eligible,paidAuthorizationGranted:false}};
+}
+
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{console.log(JSON.stringify(inspectDay8Plan(),null,2));}
  catch(error){console.error(error instanceof Error?error.message:"HOLD_DAY8_PREFLIGHT_UNKNOWN");process.exitCode=2;}

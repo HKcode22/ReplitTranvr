@@ -22,6 +22,7 @@ import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS}
  from "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39.ts";
 import {readP5CompleteGithubWorkflowHistory}
  from "../server/lib/disruption/phase5GithubCompleteWorkflowHistory_v39.ts";
+import {requireHostedDay8PausedScope,scopeHostedDay8T24SourceObservation} from "./v39_phase6_day08_plan_preflight.mjs";
 import {reviewP6PrivateDaySourceDueParentNoDispatch,P6_STORED_SOURCE_CAPACITY}
  from "../server/lib/disruption/phase6PrivateSourceDayEpochDueParentReview_v39.ts";
 
@@ -231,6 +232,13 @@ export async function runP6RealPrivateSourceParentReadOnly(
 ){
  const ctx=admitP6RealPrivateSourceParentReadOnly(env);
  const storedCapacityProfile=options.storedCapacityProfile===true;
+ const hostedDay8=Boolean(env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA);
+ if(hostedDay8){
+  requireHostedDay8PausedScope(env);
+  // This route is an independent read-only observation, never the ordinary
+  // paid parent or its known-no-physical-start retry profile.
+  if(ctx.reviewMode!=="stored"||storedCapacityProfile||ctx.trust?.calendarSha256!==env.V39_P5_CALENDAR_HASH)fail("HOSTED_DAY8_READONLY_SCOPE");
+ }
  if(storedCapacityProfile&&ctx.reviewMode!=="stored")fail("CAPACITY_PROFILE_REQUIRES_STORED_MODE");
  const readSource=options.readSource??(async()=>{
   const pool=new pg.Pool({
@@ -296,13 +304,15 @@ export async function runP6RealPrivateSourceParentReadOnly(
  });
  try{
   // Two different unprivileged PG16 sessions. No provider key is present.
-  const scan=await readSource(ctx);
+  const fullScan=await readSource(ctx);
+  const hosted=hostedDay8?scopeHostedDay8T24SourceObservation(fullScan):null;
+  const scan=hosted?.scan??fullScan,hostedEvidence=hosted?.evidence??{};
   const selection=ctx.reviewMode==="stored"?selectP6DueSourceDays(scan,storedCapacityProfile?P6_STORED_SOURCE_CAPACITY.maxLeadMinutes:105):null;
   if(selection&&scan.manifestSha256!==ctx.scope.expectedManifestSha256)
    fail("ORIGINAL_SOURCE_MANIFEST_DRIFT");
   if(selection&&selection.dayIndices.length===0)
    return Object.freeze({schema:P6_PRIVATE_SOURCE_REAL_RO_SCHEMA,
-    status:"NO_DUE_SOURCE_DAYS_NO_PRIVATE_READ_OR_DISPATCH",
+    status:"NO_DUE_SOURCE_DAYS_NO_PRIVATE_READ_OR_DISPATCH",...hostedEvidence,
     observedActualSourceQueueQueries:scan.observedQueries,
     observedSourceDatabaseClockUtc:scan.checkedAtDatabaseUtc,
     candidateCount:0,deferredDueDayCount:0,providerCalls:0,databaseWrites:0,
@@ -320,7 +330,7 @@ export async function runP6RealPrivateSourceParentReadOnly(
     fail("NOT_EXACT_SELECTED_DUE_DAYS");
    if(days.length===0)
     return Object.freeze({schema:P6_PRIVATE_SOURCE_REAL_RO_SCHEMA,
-     status:"SELECTED_SOURCE_DAY_REVIEWS_UNAVAILABLE_NO_DISPATCH",
+     status:"SELECTED_SOURCE_DAY_REVIEWS_UNAVAILABLE_NO_DISPATCH",...hostedEvidence,
      storedReviewMode:true,observedActualSourceQueueQueries:scan.observedQueries,
      observedSourceDatabaseClockUtc:scan.checkedAtDatabaseUtc,
      candidateCount:0,unavailableSelectedDayCount:unavailable.length,
@@ -341,7 +351,9 @@ export async function runP6RealPrivateSourceParentReadOnly(
      planned.redactedSummary.githubDispatches!==0||
      planned.redactedSummary.phase6PaidGo!==false)
    fail("UNSAFE_PRIVATE_SOURCE_PARENT_PLANNER");
-  const out={...planned.redactedSummary,
+  if(hostedDay8&&planned.privateChildProposals.length!==4)
+   fail("HOSTED_DAY8_COMPLETE_FOUR_SIGNED_UNSUBMITTED_REQUIRED_NO_REPLAY");
+  const out={...planned.redactedSummary,...hostedEvidence,
    ...(selection?{storedReviewMode:true,deferredDueDayCount:selection.deferredDueDayCount,
     unavailableSelectedDayCount:unavailable.length,
     unavailableSelectedDueQueryCount:scan.candidates.filter(x=>

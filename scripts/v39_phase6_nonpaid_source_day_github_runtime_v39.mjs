@@ -24,6 +24,7 @@ import {verifyP5EarlyDrawReadonlyAcl} from "./v39_phase5_github_six_slot_early_d
 import {previewP6ConditionalCandidateFromCommitment,previewP6ConditionalDerivationRecipe,prepareP6ConditionalSuccessorStageFromCommitment} from "./v39_phase5b_conditional_policy_candidate_v39.mjs";
 import {admitP6ConditionalInstallAction,P6_CONDITIONAL_INSTALL_ACTIONS as CA,stageP6ConditionalSuccessor,verifyP6ConditionalSuccessorReadback} from "./v39_phase5b_conditional_policy_install_v39.mjs";
 import {encodeP6PublicPolicyCommitment} from "./v39_phase5b_conditional_review_metadata_v39.mjs";
+import {DAY8_PLAN_SHA256,requireHostedDay8PausedScope} from "./v39_phase6_day08_plan_preflight.mjs";
 const SHA=/^[a-f0-9]{64}$/,CODE=/^[a-f0-9]{40}$/;
 const PREPARE_LOGIN="phase5_p30_prepare_login_20261107";
 const CONFIRM="ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH";
@@ -65,26 +66,13 @@ function url(raw,login){
 }
 // Explicit one-day scheduled preparation only. Never substitutes for
 // independent prewindow fence, owner claim, budget or a paid admission.
-const DAY8_HOSTED_MANIFEST="a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e";
-const DAY8_HOSTED_CALENDAR="55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b";
-const DAY8_HOSTED_PLAN="5827f74d34db031728ad29b2ea1a98dd548affc82aeb234a4b2993ace5a16dfb";
-const DAY8_HOSTED_PREDECESSOR="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86";
 const DAY8_HOSTED_OPENS=Date.parse("2026-12-01T16:00:00.000Z"),DAY8_HOSTED_CLOSES=Date.parse("2026-12-02T03:25:00.000Z");
 export function admitP6HostedDay8Preparation(env){
- const head=env.GITHUB_SHA;
- if(env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||env.GITHUB_REF!=="refs/heads/main"||
-  env.GITHUB_EVENT_NAME!=="schedule"||env.GITHUB_RUN_ATTEMPT!=="1"||!CODE.test(head??"")||
-  env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA!==head||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==head||
-  env.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM!==head+":"+head||env.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM!==DAY8_HOSTED_PREDECESSOR||
-  env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="false"||env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
-  env.V39_P5_MANIFEST_SHA256!==DAY8_HOSTED_MANIFEST||env.V39_P5_CALENDAR_HASH!==DAY8_HOSTED_CALENDAR||
-  env.P6_NONPAID_SOURCE_REQUESTED_DAY||env.P6_NONPAID_SOURCE_CONFIRM||env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION)
-  hold("HOSTED_DAY8_PREPARATION_SCOPE");
- return 8;
+ try{return requireHostedDay8PausedScope(env);}catch{hold("HOSTED_DAY8_PREPARATION_SCOPE");}
 }
 export function hostedDay8PreparationWindow(plans,calendarClock,indexClock){
  const p=plans.find(x=>x.runDayIndex===8);
- if(!p||p.sha256!==DAY8_HOSTED_PLAN||p.firstRequestUtc!=="2026-12-02T03:45:00.000Z"||p.serviceStartUtc!=="2026-12-03T04:00:00.000Z")hold("HOSTED_DAY8_PLAN");
+ if(!p||p.sha256!==DAY8_PLAN_SHA256||p.firstRequestUtc!=="2026-12-02T03:45:00.000Z"||p.serviceStartUtc!=="2026-12-03T04:00:00.000Z")hold("HOSTED_DAY8_PLAN");
  const clocks=[utc(calendarClock),utc(indexClock)];
  return clocks.every(x=>x>=DAY8_HOSTED_OPENS&&x<=DAY8_HOSTED_CLOSES);
 }
