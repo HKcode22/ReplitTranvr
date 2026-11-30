@@ -3,13 +3,20 @@ import assert from "node:assert/strict";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,unlinkSync,symlinkSync,realpathSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {claimFencedDay8Once,COMPLETION_FENCED_DAY8_MODE,COMPLETION_FENCED_CLAIM,completionFencedReceiptDirectory,acquireCompletionDay8Lock,completionChildEnvironment,completionIsOriginalPostTerminalNonSuccess,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,verifyCompletionPostAccounting,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {claimFencedDay8Once,COMPLETION_FENCED_DAY8_MODE,COMPLETION_FENCED_CLAIM,completionFencedClaimAbsent,completionFencedReceiptDirectory,acquireCompletionDay8Lock,completionChildEnvironment,completionIsOriginalPostTerminalNonSuccess,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,verifyCompletionPostAccounting,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 import {scopedOwnerEnvironment} from "../scripts/v39_phase5b_owner_scoped_exec_v39.mjs";
 import {preActorDiagnosticDigest} from "../scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs";
 const head="a".repeat(40),main="b".repeat(40),repo={full_name:COMPLETION_REPO},relayRepo={full_name:"HKcode22/TravnrClockRelay"};
 const target=(merged=false)=>({number:986,head:{sha:head,repo},base:{ref:"main",repo},state:merged?"closed":"open",merged,merge_commit_sha:merged?main:null});
 const relay=(merged=false)=>({number:32,head:{sha:COMPLETION_RELAY_HEAD,repo:relayRepo},base:{ref:"main",repo:relayRepo},state:merged?"closed":"open",merged});
 const initial=Date.parse("2026-11-29T14:20:00.000Z"),iso=at=>new Date(at).toISOString();
+test("T171 old one-use claim prevents a moved-root launch before local receipt creation",()=>{
+ const absent={total_count:1,variables:[{name:"UNRELATED"}]};
+ assert.equal(completionFencedClaimAbsent(absent),true);
+ assert.throws(()=>completionFencedClaimAbsent({total_count:2,variables:[{name:"UNRELATED"},{name:COMPLETION_FENCED_CLAIM}]}),/FENCED_CLAIM_ALREADY_EXISTS_NO_REPLAY/);
+ assert.throws(()=>completionFencedClaimAbsent({total_count:101,variables:[]}),/FENCED_CLAIM_LIST_INCOMPLETE/);
+ assert.throws(()=>completionFencedClaimAbsent({total_count:2,variables:[{name:"UNRELATED"}]}),/FENCED_CLAIM_LIST_INCOMPLETE/);
+});
 test("T171 fenced receipt custody is on the canonical private workspace path, with aliases refused",()=>{
  const root=realpathSync(mkdtempSync(join(tmpdir(),"p5b-fenced-custody-"))),alias=root+"-alias";
  try{
