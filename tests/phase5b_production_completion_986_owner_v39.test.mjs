@@ -1183,3 +1183,13 @@ test("T172 successor receipts distinguish current release and historical policy;
  assert.throws(()=>completionSuccessorReleaseFields("bad"),/SUCCESSOR_RELEASE_IDENTITY/);
  for(const [k,v] of [["exactCandidatePullRequest",987],["reviewedHeadSha",COMPLETION_FENCED_WORKER_MAIN],["githubDispatches",1],["providerCalls",1],["automaticResume",true],["drainState","DRAINING"],["exactRuntimeAndRetentionPins",false]])assert(!completionSuccessorPauseReceiptOk({...f.pins,[k]:v},successorMain));
 });
+
+test("T172 successor refuses full claim inventory before irreversible create and accepts 99-to-100 complete readback",async()=>{
+ for(const initial of [99,100]){
+  const variables=successorSnapshot();while(variables.variables.length<initial)variables.variables.push({name:"EXTRA_"+variables.variables.length,value:"fixture"});variables.total_count=initial;
+  let creates=0;const saved=[];let created;
+  const ports={now:()=>fenceAt,save:async(n,v)=>saved.push({n,v}),get:async p=>p.endsWith("/git/ref/heads/main")?{object:{sha:main}}:p.includes("?per_page=100")?variables:created,createVariable:async(name,value)=>{creates++;created={name,value};variables.variables.push(created);variables.total_count++;return true;}};
+  if(initial===100){await assert.rejects(claimFencedDay8SuccessorOnce(successorScope,ports),/SUCCESSOR_CLAIM_CAPACITY/);assert.equal(creates,0);assert.equal(saved.length,0);}
+  else {const result=await claimFencedDay8SuccessorOnce(successorScope,ports);assert.equal(result.status,"DAY8_SUCCESSOR_ONE_USE_CLAIM_ACKNOWLEDGED");assert.equal(creates,1);assert.equal(variables.total_count,100);}
+ }
+});

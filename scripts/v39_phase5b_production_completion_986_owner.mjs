@@ -141,6 +141,36 @@ const timestamp=x=>{const n=Date.parse(x);need(typeof x==="string"&&Number.isFin
 const horizons=["T-24h","T-6h","T-90m"];
 const horizonOffsets={"T-24h":24*3600000,"T-6h":6*3600000,"T-90m":90*60000};
 const root="repos/"+COMPLETION_REPO;
+const claimInventoryEndpoint=root+"/actions/variables?per_page=100";
+/** Self-contained owner transport: use authentic GH pagination only for the
+ * exact claim inventory GET. Keep the original bound, complete page counts,
+ * distinct names, and fixed redacted failures. No PATH shim is needed for a
+ * future coordinated release; the active historical #989 bytes stay frozen. */
+export function completionCombineClaimPages(pages){
+ need(Array.isArray(pages)&&pages.length>=1&&pages.length<=100,"CLAIM_INVENTORY_PAGINATION");
+ const total=pages[0]?.total_count;
+ need(Number.isSafeInteger(total)&&total>=0&&total<=100,"CLAIM_INVENTORY_PAGINATION");
+ const rows=[];
+ for(const p of pages){
+  need(p&&p.total_count===total&&Array.isArray(p.variables)&&p.variables.length<=100&&
+   (total===0?p.variables.length===0&&pages.length===1:p.variables.length>0),"CLAIM_INVENTORY_PAGINATION");
+  for(const v of p.variables){
+   need(v&&typeof v.name==="string"&&v.name.length>0&&typeof v.value==="string","CLAIM_INVENTORY_PAGINATION");
+   rows.push(v);
+  }
+ }
+ need(rows.length===total&&new Set(rows.map(v=>v.name)).size===total,"CLAIM_INVENTORY_PAGINATION");
+ return {total_count:total,variables:rows};
+}
+export function completionGithubRead(path,childEnv,execute=spawnSync){
+ const paginate=path===claimInventoryEndpoint;
+ const args=["api","--method","GET",path,"--hostname","github.com","-H","Accept: application/vnd.github+json","-H","X-GitHub-Api-Version: 2022-11-28"];
+ if(paginate)args.push("--paginate","--slurp");
+ const r=execute("gh",args,{env:childEnv,encoding:"utf8",timeout:30000,maxBuffer:4*1024*1024,stdio:["ignore","pipe","pipe"]});
+ need(r.status===0&&!r.error&&!r.signal,"GITHUB_READ_FAILED");
+ let json;try{json=JSON.parse(r.stdout);}catch{need(false,"GITHUB_JSON");}
+ return paginate?completionCombineClaimPages(json):json;
+}
 
 /** Atomic repository variable creation is the one-use remote launch claim.
  * No update, deletion, retry, or adoption of a pre-existing claim. */
@@ -175,7 +205,10 @@ export async function claimFencedDay8SuccessorOnce(scope,{get,save,createVariabl
  need(SHA(current)&&SHA(head)&&current===head&&typeof get==="function"&&typeof save==="function"&&typeof createVariable==="function","SUCCESSOR_CLAIM_SCOPE");
  const fresh=()=>{const at=now();return completionPrewindowFenceTime(at)&&timestamp(databaseObservedAtUtc)<=timestamp(observedAtUtc)&&timestamp(observedAtUtc)<=at&&at-timestamp(databaseObservedAtUtc)<=60000;};
  const verify=async(expectedSuccessorValue)=>{
-  const snapshot=await get(root+"/actions/variables?per_page=100");completionFencedSuccessorClaimState(snapshot,expectedSuccessorValue);
+  const snapshot=await get(claimInventoryEndpoint);completionFencedSuccessorClaimState(snapshot,expectedSuccessorValue);
+  // An inventory at the existing bound cannot accommodate a new claim and
+  // its complete post-create readback. Refuse before intent or mutation.
+  if(expectedSuccessorValue===undefined)need(snapshot.total_count<100,"SUCCESSOR_CLAIM_CAPACITY");
   return (await get(root+"/git/ref/heads/main"))?.object?.sha===current;
  };
  need(fresh()&&await verify(),"SUCCESSOR_CLAIM_STALE_OR_MAIN");
@@ -850,11 +883,7 @@ async function cli(){
  const work=process.cwd();createRequire(resolve(work,"package.json"))("pg");
  need(existsSync(join(work,"node_modules"))&&existsSync(join(work,"package.json")),"EXISTING_PROJECT_DEPENDENCIES");
  const childEnv=completionChildEnvironment("GH_ONLY",process.env);
- const gh=path=>{
-  const r=spawnSync("gh",["api","--method","GET",path,"--hostname","github.com","-H","Accept: application/vnd.github+json","-H","X-GitHub-Api-Version: 2022-11-28"],
-   {env:childEnv,encoding:"utf8",timeout:30000,maxBuffer:4*1024*1024,stdio:["ignore","pipe","pipe"]});
-  need(r.status===0,"GITHUB_READ_FAILED");try{return JSON.parse(r.stdout);}catch{need(false,"GITHUB_JSON");}
- };
+ const gh=path=>completionGithubRead(path,childEnv);
  const contents=(repo,ref,path)=>{
   const r=gh("repos/"+repo+"/contents/"+path+"?ref="+ref);
   need(r?.type==="file"&&r.encoding==="base64"&&r.path===path&&typeof r.content==="string"&&Number.isSafeInteger(r.size)&&r.size>0&&r.size<=1024*1024,"REVIEWED_FILE");

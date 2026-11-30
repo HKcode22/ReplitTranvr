@@ -264,3 +264,26 @@ else{console.log("forwarded");}
   const z=spawnSync(wrapper,other,{encoding:"utf8"});assert.equal(z.status,0,z.stderr);assert.equal(z.stdout.trim(),"forwarded");assert.deepEqual(JSON.parse(readFileSync(log)),other);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+// S009 / I175/T172: future coordinated release removes the external PATH adapter.
+// Synthetic ports only; actual #989 and its separately reviewed adapter remain unchanged.
+test("native owner transport uses complete authentic-shaped pagination only on claim inventory GET",async()=>{
+ const {completionGithubRead,completionChildEnvironment,completionFencedSuccessorClaimState,COMPLETION_FENCED_CLAIM,COMPLETION_FENCED_PREDECESSOR_CLAIM_VALUE,COMPLETION_SUCCESSOR_CLAIM}=await import("../scripts/v39_phase5b_production_completion_986_owner.mjs");
+ const path="repos/HKcode22/ReplitTranvr/actions/variables?per_page=100",other="repos/HKcode22/ReplitTranvr/git/ref/heads/main";
+ const rows=Array.from({length:42},(_,i)=>({name:"FIXTURE_"+i,value:"synthetic"}));
+ rows.push({name:COMPLETION_FENCED_CLAIM,value:COMPLETION_FENCED_PREDECESSOR_CLAIM_VALUE});
+ const pages=items=>Array.from({length:Math.max(1,Math.ceil(items.length/30))},(_,i)=>({total_count:items.length,variables:items.slice(i*30,(i+1)*30)}));
+ const env=completionChildEnvironment("GH_ONLY",{PATH:"/synthetic",GH_TOKEN:"synthetic",DATABASE_URL:"forbidden",AERODATABOX_API_KEY:"forbidden"});
+ const calls=[],reader=(value,extra={})=>(cmd,args,opts)=>{calls.push({cmd,args,opts});return {status:0,stdout:JSON.stringify(value),...extra};};
+ const first=completionGithubRead(path,env,reader(pages(rows)));assert.equal(first.total_count,43);assert(completionFencedSuccessorClaimState(first));
+ assert.deepEqual(calls[0].args.slice(-2),["--paginate","--slurp"]);assert.equal(calls[0].cmd,"gh");assert.equal(calls[0].opts.env,env);assert(!("DATABASE_URL" in env));assert(!("AERODATABOX_API_KEY" in env));
+ const claim={name:COMPLETION_SUCCESSOR_CLAIM,value:"a".repeat(40)+":"+"a".repeat(40)};
+ assert(completionFencedSuccessorClaimState(completionGithubRead(path,env,reader(pages([...rows,claim]))),claim.value));
+ assert.deepEqual(completionGithubRead(other,env,reader({object:{sha:"a".repeat(40)}})),{object:{sha:"a".repeat(40)}});assert(!calls.at(-1).args.includes("--paginate"));
+ for(const bad of [[pages(rows)[0]],[...pages(rows).slice(0,1),{total_count:44,variables:rows.slice(30)}],pages([...rows.slice(0,42),rows[0]]),pages([...rows.slice(0,42),{name:"bad",value:null}]),[{total_count:101,variables:rows}],[],[{total_count:0,variables:[]},{total_count:0,variables:[]}]] ){
+  assert.throws(()=>completionGithubRead(path,env,reader(bad)),/CLAIM_INVENTORY_PAGINATION/);
+ }
+ assert.throws(()=>completionGithubRead(path,env,reader(pages(rows),{status:2,stderr:"PRIVATE_SENTINEL"})),/GITHUB_READ_FAILED/);
+ assert.throws(()=>completionGithubRead(path,env,reader(pages(rows),{stdout:"not-json"})),/GITHUB_JSON/);
+ const hundred=Array.from({length:100},(_,i)=>({name:"K"+i,value:"x"}));assert.equal(completionGithubRead(path,env,reader(pages(hundred))).total_count,100);
+});
