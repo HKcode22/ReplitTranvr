@@ -10,13 +10,19 @@ main=c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027
 head=f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86
 claim=P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM
 claim_time=2026-11-30T04:13:27Z
-for bin in gh git node jq stat ps grep; do command -v "$bin" >/dev/null || { echo "HOLD_MISSING_TOOL=$bin"; exit 2; }; done
+for bin in gh git node jq stat ps grep base64 mktemp tr; do command -v "$bin" >/dev/null || { echo "HOLD_MISSING_TOOL=$bin"; exit 2; }; done
 test -d node_modules/pg || { echo HOLD_LOCAL_PG_DEPENDENCY; exit 2; }
-test "$(git hash-object review-tools/p6_launch_free_account_audit_v39.mjs)" = c540f312e63bdd0418813389ef90fd373178a841 || { echo HOLD_LOCAL_FREE_AUDIT_BLOB; exit 2; }
 test "$(gh api user --jq .login)" = HKcode22 || { echo HOLD_GITHUB_ACTOR; exit 2; }
 test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = "$main" || { echo HOLD_REMOTE_MAIN; exit 2; }
 value="$(gh api "repos/$repo/actions/variables/$claim" --jq .value)" || { echo HOLD_CLAIM_READ; exit 2; }
 test "$value" = "$main:$head" || { echo HOLD_CLAIM_IDENTITY; exit 2; }
+provider_audit_dir="$(mktemp -d)" || { echo HOLD_AUDIT_SCRATCH; exit 2; }
+trap 'rm -rf -- "$provider_audit_dir"' EXIT
+gh api -X GET "repos/$repo/contents/review-tools/p6_launch_free_account_audit_v39.mjs?ref=$main" --jq .content \
+  | tr -d '\n' | base64 --decode > "$provider_audit_dir/account.mjs" \
+  || { echo HOLD_FREE_AUDIT_DOWNLOAD; exit 2; }
+test "$(git hash-object "$provider_audit_dir/account.mjs")" = c540f312e63bdd0418813389ef90fd373178a841 \
+  || { echo HOLD_FREE_AUDIT_BLOB; exit 2; }
 printf 'OBSERVED_AT_UTC=%s\nMAIN_AND_CLAIM=VERIFIED\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 # The original HOME may have been a different mount or account. Report only
@@ -103,6 +109,6 @@ JS
 # inventory. It cannot attribute prior usage without an earlier balance proof.
 test -n "${AERODATABOX_API_KEY:-}" || { echo HOLD_PROVIDER_KEY_MISSING; exit 2; }
 env -u DATABASE_URL -u V39_DATABASE_RUNTIME_URL ADB_AUTO_COLLECT=0 V39_PHASE6_PROCESS_ARMED=0 V39_PHASE6_OWNER_APPROVED=0 \
-  node review-tools/p6_launch_free_account_audit_v39.mjs \
+  node "$provider_audit_dir/account.mjs" \
   | jq -c '{status,observedAtUtc,apiUnitsRemaining,apiUnitsLimit,balancesStable,activeBillableSubscriptions,holdReasons,attribution,providerFreeReads,providerPaidGets,providerMutations}'
 echo F007_CENSUS_FINISHED_CUSTODY_AND_PRIOR_SPEND_REQUIRE_INTERPRETATION
