@@ -491,3 +491,24 @@ for(const fault of ["", "shadow", "paidParent", "wrongFilename", "failed"])
   assert.deepEqual(directorySnapshot(dir),before);assert(f.state.calls.every(args=>args[2]==="GET"));
  }finally{rmSync(dir,{recursive:true,force:true});}
  });
+
+for(const fault of ["","wrong parent","changed policy bytes","wrong run","public commitment drift"])
+ test("T168 fenced historical active policy "+(fault||"retains original receipt under new exact paused main"),async()=>{
+ const dir=temp();try{
+  const old="b7ca27f81d85525a0f473b25859748b5b68ab854",current="c".repeat(40),candidate="d".repeat(40),tree="e".repeat(40),runId=46200740736;
+  const f=fixture(dir,{fixtureHead:old,fixtureRun:runId});
+  f.repo.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA=current;f.repo[CONDITIONAL_APPROVAL_VARIABLE]="1";f.repo[CONDITIONAL_COMMITMENT_VARIABLE]=fault==="public commitment drift"?"f".repeat(64):POLICY;f.state.now=NOW+2*86400000;
+  const gh=async(args,input)=>{
+   const p=args[3];assert.equal(args[2],"GET");assert.equal(input,undefined);
+   if(p.endsWith("/git/ref/heads/main"))return {object:{sha:current}};
+   if(p===ROOT+"/pulls/987")return {number:987,merged:true,state:"closed",head:{sha:candidate,repo:{full_name:CONDITIONAL_OWNER_REPO}},base:{ref:"main",repo:{full_name:CONDITIONAL_OWNER_REPO}},merge_commit_sha:current};
+   if(p===ROOT+"/git/commits/"+current)return {sha:current,tree:{sha:tree},parents:[{sha:fault==="wrong parent"?"f".repeat(40):old},{sha:candidate}]};
+   if(p===ROOT+"/git/commits/"+candidate)return {sha:candidate,tree:{sha:tree}};
+   if(fault==="changed policy bytes"&&p.includes("/contents/")&&p.endsWith("ref="+old))return {sha:"f".repeat(40)};
+   return f.ports.gh(args,input);
+  };
+  const before=directorySnapshot(dir),run=()=>verifyActiveConditionalPostPolicy(current,dir,fault==="wrong run"?runId+1:runId,{...f.ports,gh},{reviewBytes:review,sqlBytes:sql},candidate);
+  if(fault)await assert.rejects(run(),/HOLD_/);else{const out=await run();assert.equal(out.reviewedMainSha,current);assert.equal(out.historicalMainSha,old);assert.equal(out.reviewedReleaseHeadSha,candidate);assert.equal(out.runId,runId);assert.equal(out.phase6PaidGo,false);assert.equal(out.workflowDispatches,0);}
+  assert.deepEqual(directorySnapshot(dir),before);assert.equal(f.state.posts.length,0);assert.equal(f.state.writes.length,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+ });

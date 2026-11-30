@@ -32,7 +32,12 @@ export const COMPLETION_DEPLOYED_RELAY="4a061e1521c786d579dec1ccfa32ed0adec83a34
 export const COMPLETION_DAY8_RELAY="f66fc6294c16f86fb14aa2f202535992c3701373"; // exact observed #33 successor
 export const COMPLETION_VALIDATION_MODE="VALIDATE_DEPLOYED_DAY5_WHILE_PHASE6_PAUSED";
 export const COMPLETION_DAY8_MODE="VALIDATE_DEPLOYED_DAY8_WHILE_PHASE6_PAUSED";
-export const COMPLETION_MODES=["REPAIR_AUDIT","REPAIR_AUDIT_WAIT_FIRST_T24","REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS",COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE];
+export const COMPLETION_FENCED_DAY8_MODE="VALIDATE_FENCED_DEPLOYED_DAY8_WHILE_PHASE6_PAUSED";
+export const COMPLETION_FENCED_CLAIM="P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM";
+export function completionPrewindowFenceTime(at){
+ return Number.isSafeInteger(at)&&(at>=Date.parse("2026-11-29T20:05:00Z")&&at<Date.parse("2026-11-30T08:10:00Z")||at>=Date.parse("2026-11-30T22:25:00Z")&&at<Date.parse("2026-12-01T15:50:00Z"));
+}
+export const COMPLETION_MODES=["REPAIR_AUDIT","REPAIR_AUDIT_WAIT_FIRST_T24","REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS",COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE,COMPLETION_FENCED_DAY8_MODE];
 /** Preserve fixed diagnostic tokens from the immutable pause shell without
  * forwarding raw API payloads or arbitrary child stderr to the operator. */
 export function completionSafeChildDiagnostics(stderr){
@@ -123,6 +128,22 @@ const horizons=["T-24h","T-6h","T-90m"];
 const horizonOffsets={"T-24h":24*3600000,"T-6h":6*3600000,"T-90m":90*60000};
 const root="repos/"+COMPLETION_REPO;
 
+/** Atomic repository variable creation is the one-use remote launch claim.
+ * No update, deletion, retry, or adoption of a pre-existing claim. */
+export async function claimFencedDay8Once(scope,{get,save,createVariable,now=Date.now}){
+ const {current,head,observedAtUtc,databaseObservedAtUtc}=scope??{};
+ need(SHA(current)&&SHA(head)&&current!==COMPLETION_DEPLOYED_MAIN&&typeof get==="function"&&typeof save==="function"&&typeof createVariable==="function","FENCED_CLAIM_SCOPE");
+ const fresh=()=>{const at=now();return completionPrewindowFenceTime(at)&&timestamp(databaseObservedAtUtc)<=timestamp(observedAtUtc)&&timestamp(observedAtUtc)<=at&&at-timestamp(databaseObservedAtUtc)<=60000;};
+ need(fresh()&&(await get(root+"/git/ref/heads/main"))?.object?.sha===current,"FENCED_CLAIM_STALE_OR_MAIN");
+ await save("FENCED_DAY8_LAUNCH_INTENT",{...scope,claimName:COMPLETION_FENCED_CLAIM,automaticRetry:false});
+ need(fresh(),"FENCED_CLAIM_INTENT_STALE");
+ const value=current+":"+head;
+ let ok=false;try{ok=await createVariable(COMPLETION_FENCED_CLAIM,value);}catch{}
+ need(ok===true,"FENCED_CLAIM_EXISTS_OR_ACK_UNKNOWN_NO_REPLAY");
+ const v=await get(root+"/actions/variables/"+COMPLETION_FENCED_CLAIM);
+ need(v?.name===COMPLETION_FENCED_CLAIM&&v.value===value&&(await get(root+"/git/ref/heads/main"))?.object?.sha===current&&completionPrewindowFenceTime(now()),"FENCED_CLAIM_READBACK_HOLD_NO_REPLAY");
+ return {status:"FENCED_DAY8_ONE_USE_CLAIM_ACKNOWLEDGED",current,head,automaticRetry:false,repositoryVariableCreates:1,providerCalls:0,databaseWrites:0};
+}
 /** Main and PR identities select recovery; a prior mutation is never replayed. */
 export function selectCompletionCutover(head,targetMain,targetPr,relayPr){
  need(SHA(head)&&SHA(targetMain)&&targetPr?.number===986&&targetPr.head?.sha===head&&
@@ -238,10 +259,11 @@ export function assessDay8T24LaterAdmission(w){
 
 /** Ports allow tests to exercise ordering, failure and restart behavior without
  * a production token, owner database, workflow or provider call. */
-export async function runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api,invoke,save,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),progress=()=>{}}){
+export async function runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api,invoke,save,claimFencedOwner,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),progress=()=>{}}){
  need(SHA(head)&&COMPLETION_MODES.includes(mode)&&resolve(receiptDirectory)===receiptDirectory,"ARGUMENTS");
- const day8=mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
- const releaseHead=deployedValidation?COMPLETION_DEPLOYED_HEAD:head;
+ const fenced=mode===COMPLETION_FENCED_DAY8_MODE,day8=fenced||mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
+ const releaseHead=deployedValidation&&!fenced?COMPLETION_DEPLOYED_HEAD:head,releaseNumber=fenced?987:986;
+ const pauseMode="VERIFY_EXACT_MERGED_PAUSED_TARGET_"+releaseNumber+"_READONLY",pauseStatus="EXACT_MERGED_TARGET_"+releaseNumber+"_PAUSED_PINS_VERIFIED_READONLY";
  const expectedCurrentRelay=day8?COMPLETION_DAY8_RELAY:COMPLETION_DEPLOYED_RELAY;
  const fullDay5=deployedValidation||mode==="REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS";
  need(!deployedValidation||day8||typeof pausedAuditReceiptFile==="string"&&resolve(pausedAuditReceiptFile)===pausedAuditReceiptFile,"PAUSED_AUDIT_RECEIPT_REQUIRED");
@@ -263,21 +285,27 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  };
  need((await api("user"))?.login==="HKcode22","OWNER_LOGIN");
  const initialMain=(await api(root+"/git/ref/heads/main"))?.object?.sha;
- const targetPr=await api(root+"/pulls/986"),relayPr=await api("repos/HKcode22/TravnrClockRelay/pulls/32");
- need(!deployedValidation||initialMain===COMPLETION_DEPLOYED_MAIN&&targetPr?.merged===true&&relayPr?.merged===true&&relayPr.merge_commit_sha===COMPLETION_DEPLOYED_RELAY,"DEPLOYED_RELEASE_DRIFT");
- const order=selectCompletionCutover(releaseHead,initialMain,targetPr,relayPr);
+ const targetPr=await api(root+"/pulls/"+releaseNumber),relayPr=await api("repos/HKcode22/TravnrClockRelay/pulls/"+(fenced?33:32));
+ if(fenced){
+  need(typeof claimFencedOwner==="function"&&completionPrewindowFenceTime(began)&&SHA(initialMain)&&initialMain!==COMPLETION_DEPLOYED_MAIN&&
+   targetPr?.number===987&&targetPr.state==="closed"&&targetPr.merged===true&&targetPr.head?.sha===head&&targetPr.head?.repo?.full_name===COMPLETION_REPO&&
+   targetPr.base?.ref==="main"&&targetPr.base?.repo?.full_name===COMPLETION_REPO&&targetPr.merge_commit_sha===initialMain&&
+   typeof targetPr.merged_at==="string"&&completionPrewindowFenceTime(Date.parse(targetPr.merged_at))&&Date.parse(targetPr.merged_at)<=began&&
+   relayPr?.number===33&&relayPr.merged===true&&relayPr.merge_commit_sha===COMPLETION_DAY8_RELAY,"FENCED_RELEASE_OR_CLOCK");
+ }else need(!deployedValidation||initialMain===COMPLETION_DEPLOYED_MAIN&&targetPr?.merged===true&&relayPr?.merged===true&&relayPr.merge_commit_sha===COMPLETION_DEPLOYED_RELAY,"DEPLOYED_RELEASE_DRIFT");
+ const order=fenced?{relayMode:null,targetMode:"RECOVER_EXACT_MERGED_PAUSED_TARGET_987"}:selectCompletionCutover(releaseHead,initialMain,targetPr,relayPr);
  if(order.relayMode){
   const r=await call("RELAY_32","GH_ONLY","relay-owner.mjs",[order.relayMode,COMPLETION_BASE,COMPLETION_RELAY_HEAD,"32","46187894878"]);
   need(r?.status==="EXACT_RELAY_RETENTION_RECOVERY_DEPLOYED_WITH_PAID_ROUTES_PAUSED"&&r.targetMainSha===COMPLETION_BASE,"RELAY_READBACK");
  }
  let exactReleaseAlreadyVerified=false;
- if(order.targetMode==="RECOVER_EXACT_MERGED_PAUSED_TARGET_986"){
+ if(fenced||order.targetMode==="RECOVER_EXACT_MERGED_PAUSED_TARGET_986"){
   // Current exact pins can be inspected while our own already-admitted
   // children run. A full pin recovery retains every original quiet gate.
-  const probe=await invoke({name:"TARGET_986_READONLY",scope:"GH_ONLY",file:"scripts/v39_phase5b_source_only_successor_owner.sh",args:["VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY",releaseHead]});
-  if(probe.json)await save("TARGET_986_READONLY",probe.json);
-  if(probe.code===0){need(probe.json?.status==="EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY","READONLY_RELEASE_PROOF");
-   need(!deployedValidation||probe.json.reviewedHeadSha===releaseHead&&probe.json.targetMainSha===COMPLETION_DEPLOYED_MAIN&&probe.json.relayMainSha===expectedCurrentRelay&&probe.json.phase6PaidGo===false,"DEPLOYED_PAUSE_READBACK");
+  const probe=await invoke({name:"TARGET_"+releaseNumber+"_READONLY",scope:"GH_ONLY",file:"scripts/v39_phase5b_source_only_successor_owner.sh",args:[pauseMode,releaseHead]});
+  if(probe.json)await save("TARGET_"+releaseNumber+"_READONLY",probe.json);
+  if(probe.code===0){need(probe.json?.status===pauseStatus,"READONLY_RELEASE_PROOF");
+   need(!deployedValidation||probe.json.reviewedHeadSha===releaseHead&&probe.json.targetMainSha===(fenced?initialMain:COMPLETION_DEPLOYED_MAIN)&&probe.json.relayMainSha===expectedCurrentRelay&&probe.json.phase6PaidGo===false,"DEPLOYED_PAUSE_READBACK");
    exactReleaseAlreadyVerified=true;}
   else need(probe.code===2,"READONLY_RELEASE_INTERRUPTED_NO_REPLAY");
  }
@@ -285,8 +313,8 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  // Its completed release and existing pause must already verify read-only.
  need(!deployedValidation||exactReleaseAlreadyVerified,"DEPLOYED_READONLY_REQUIRED_NO_RELEASE_REPLAY");
  if(!exactReleaseAlreadyVerified)await call("TARGET_986","DB_AND_GH","scripts/v39_phase5b_source_only_successor_owner.sh",[order.targetMode,releaseHead]);
- const current=(await api(root+"/git/ref/heads/main"))?.object?.sha,pr=await api(root+"/pulls/986");
- need(SHA(current)&&pr.merged===true&&pr.state==="closed"&&pr.head?.sha===releaseHead&&pr.merge_commit_sha===current&&(!deployedValidation||current===COMPLETION_DEPLOYED_MAIN),"ACTUAL_MERGED_986");
+ const current=(await api(root+"/git/ref/heads/main"))?.object?.sha,pr=await api(root+"/pulls/"+releaseNumber);
+ need(SHA(current)&&pr.merged===true&&pr.state==="closed"&&pr.head?.sha===releaseHead&&pr.merge_commit_sha===current&&(!deployedValidation||current===(fenced?initialMain:COMPLETION_DEPLOYED_MAIN)),fenced?"ACTUAL_MERGED_RELEASE":"ACTUAL_MERGED_986");
  const originalFirstPrearmCloses=Date.parse(day8?"2026-12-02T03:30:00.000Z":"2026-11-29T15:30:00.000Z");
  const nonpaidCall=async(name,file,args,accept=[])=>{
   const operation=KNOWN_NONPAID_OPERATIONS[name],first=await call(name,"GH_ONLY",file,args,[...accept,...(deployedValidation&&operation?[operation.status]:[])]);
@@ -325,14 +353,31 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   need(sql?.status==="V0116_INSTALLED_EXACT_NO_GO"&&sql.schemaInstalled===true&&sql.providerCalls===0&&sql.studyDataWrites===0,"V0116_READBACK");
  }
  const commission=day8?await call("DAY8_EXISTING_ACTIVE_POLICY","GH_ONLY","scripts/v39_phase5b_conditional_post_commission_owner.mjs",
-  ["--verify-active-read-only",current,join(receiptDirectory,"commission"),"46200740736"]):await nonpaidCall(deployedValidation?"CONDITIONAL_POST_FRESH_COMMISSION":"CONDITIONAL_POST_COMMISSION","scripts/v39_phase5b_conditional_post_commission_owner.mjs",
+  [fenced?"--verify-fenced-active-read-only":"--verify-active-read-only",current,join(receiptDirectory,"commission"),"46200740736",...(fenced?[head]:[])]):await nonpaidCall(deployedValidation?"CONDITIONAL_POST_FRESH_COMMISSION":"CONDITIONAL_POST_COMMISSION","scripts/v39_phase5b_conditional_post_commission_owner.mjs",
   deployedValidation?["--fresh-after-paused-audit",current,join(receiptDirectory,"commission"),pausedAuditReceiptFile]:[current,join(receiptDirectory,"commission")]);
  need(commission?.status===(day8?"ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO":"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO"),"CONDITIONAL_COMMISSION_READBACK");
  if(day8){
   need(commission.reviewedMainSha===current&&commission.runId===46200740736&&commission.phase6PaidGo===false&&
    commission.readinessReverified===false&&["workflowDispatches","variableWrites","providerCalls","databaseWrites"].every(key=>commission[key]===0),"DAY8_ACTIVE_POLICY_SCOPE");
+  if(fenced)need(commission.historicalMainSha===COMPLETION_DEPLOYED_MAIN&&commission.reviewedReleaseHeadSha===head,"FENCED_HISTORICAL_POLICY");
   const observed=timestamp(commission.observedAtUtc),at=clock();
   need(at>=observed&&at-observed<=120000&&timestamp(commission.policyEffectiveUtc)<=at&&timestamp(commission.policyExpiresUtc)>at,"DAY8_ACTIVE_POLICY_CLOCK");
+ }
+ if(fenced){
+  // Independent exclusion is repeated after the actual release. A single
+  // atomic repository variable creation is a remote one-use launch claim,
+  // not a paid entitlement. Existing/unknown acknowledgements never resume.
+  const fence=await call("FENCED_DAY8_REMOTE_EXCLUSION","DB_AND_GH","scripts/v39_phase5b_prewindow_fence_owner.mjs",[current]);
+  const keys=["originals","other_attempts","prearms","prepared","private_indexes","private_packets","source_attempts","unresolved_stops"];
+  const at=clock();
+  need(fence?.schema==="v39.phase5b.prewindow-fence-readback.v1"&&fence.status==="NO_PRIOR_PILOT_CONSUMPTION_OBSERVED_PREWINDOW_FENCE_REQUIRED"&&fence.reviewedMainSha===current&&
+   fence.databaseReadOnly===true&&fence.oldProcessTerminationProven===false&&fence.oldCustodyRestored===false&&fence.phase6PaidGo===false&&
+   ["providerCalls","databaseWrites","workflowDispatches","variableWrites"].every(k=>fence[k]===0)&&
+   JSON.stringify(Object.keys(fence.counts??{}).sort())===JSON.stringify(keys)&&keys.every(k=>fence.counts[k]===0)&&
+   completionPrewindowFenceTime(at)&&at>=timestamp(fence.observedAtUtc)&&at-timestamp(fence.databaseObservedAtUtc)<=60000&&timestamp(fence.databaseObservedAtUtc)<=timestamp(fence.observedAtUtc),"FENCED_REMOTE_EXCLUSION");
+  const claim=await claimFencedOwner({current,head,observedAtUtc:fence.observedAtUtc,databaseObservedAtUtc:fence.databaseObservedAtUtc});
+  need(claim?.status==="FENCED_DAY8_ONE_USE_CLAIM_ACKNOWLEDGED"&&claim.current===current&&claim.head===head&&claim.automaticRetry===false,"FENCED_CLAIM_UNACKNOWLEDGED_NO_REPLAY");
+  await save("FENCED_DAY8_LAUNCH_CLAIM",claim);
  }
  const actor=await nonpaidCall("PRE_ACTORS","scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs",[current,join(receiptDirectory,"actors")],["PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY"]);
  need(["PRE_ACTOR_DIAGNOSTIC_VERIFIED_NO_PROVIDER_NO_WRITES","PRE_ACTOR_DIAGNOSTIC_STALE_EXISTING_SUCCESS_NO_REPLAY"].includes(actor?.status),"ACTOR_READBACK");
@@ -350,7 +395,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  const preservation=await call("PRESERVATION_INITIAL","DB_AND_GH","scripts/v39_phase5b_retention_p7_inventory_owner.mjs");
  need(preservation?.status==="P5B_RETENTION_AND_P7_STORAGE_METADATA_READONLY","PRESERVATION_INVENTORY");
  const out={schema:"v39.phase5b.production-completion-owner.v1",status:"REPAIRED_AND_AUDITED_PRODUCTION_EVIDENCE_NOT_YET_COLLECTED",
-  reviewedHeadSha:head,reviewedReleaseHeadSha:releaseHead,actualMainSha:current,relayRelease:32,targetRelease:986,mode,runDayIndex:day8?8:5,actorReadbackStatus:actor.status,
+  reviewedHeadSha:head,reviewedReleaseHeadSha:releaseHead,actualMainSha:current,relayRelease:day8?33:32,targetRelease:releaseNumber,mode,runDayIndex:day8?8:5,actorReadbackStatus:actor.status,
   alreadyDeployedValidation:deployedValidation,migrationInstallationInvoked:!deployedValidation,phase6PaidGo:false,automaticResume:false,
   maximumPaidSourceGets:12,maximumPaidPostGets:4,maximumPilotApiUnits:32,
   sourceWindows:[],finalSourceReadbacks:[],conditionalPost:null,conditionalPostOwnerReadbacks:[],conditionalPostOwnerReadback:null,scientificFamiliesClosed:[],physicalGateOutCertified:false,automaticReplay:false};
@@ -638,9 +683,9 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   await observePostSettlements(out.conditionalPost,{final:true});
   // Keep broad admission paused after the bounded test. A Tuesday date or
   // positive conditional result never enables a parent or physical label.
-  const paused=await call("TARGET_986_FINAL_PAUSE_READONLY","GH_ONLY","scripts/v39_phase5b_source_only_successor_owner.sh",
-   ["VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY",releaseHead]);
-  need(paused?.status==="EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY"&&paused.reviewedHeadSha===releaseHead&&
+  const paused=await call("TARGET_"+releaseNumber+"_FINAL_PAUSE_READONLY","GH_ONLY","scripts/v39_phase5b_source_only_successor_owner.sh",
+   [pauseMode,releaseHead]);
+  need(paused?.status===pauseStatus&&paused.reviewedHeadSha===releaseHead&&
    paused.targetMainSha===current&&paused.relayMainSha===expectedCurrentRelay&&paused.phase6PaidGo===false,"FINAL_PAUSE_READBACK");
   out.finalPauseReadback=paused;
   out.boundedConditionalRecoveryDemonstrated=out.conditionalPostOwnerReadbacks.some(x=>x.readback.actualDurableConditionalEvidenceVerified===true)&&
@@ -670,7 +715,7 @@ export function acquireCompletionDay8Lock(directory){
 }
 
 async function cli(){
- const [head,mode,...extra]=process.argv.slice(2),day8=mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
+ const [head,mode,...extra]=process.argv.slice(2),fenced=mode===COMPLETION_FENCED_DAY8_MODE,day8=fenced||mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
  need(SHA(head)&&COMPLETION_MODES.includes(mode)&&extra.length===(deployedValidation&&!day8?1:0),"ARGUMENTS");
  const pausedAuditReceiptFile=deployedValidation&&!day8?extra[0]:undefined;
  if(deployedValidation&&!day8){
@@ -696,14 +741,16 @@ async function cli(){
  need(blob(contents(COMPLETION_REPO,head,SELF))===blob(readFileSync(fileURLToPath(import.meta.url))),"BOOTSTRAP_SELF_BLOB");
  // The reviewed helper commit is distinct from the original deployed release.
  // Reuse every existing per-operation intent instead of creating a new pilot.
- const receiptDirectory=join(homedir(),day8?".phase5b-day8-production-evidence":".phase5b-production-evidence-986",deployedValidation?COMPLETION_DEPLOYED_HEAD:head);
+ const receiptDirectory=join(homedir(),fenced?".phase5b-day8-fenced-production-evidence":day8?".phase5b-day8-production-evidence":".phase5b-production-evidence-986",deployedValidation&&!fenced?COMPLETION_DEPLOYED_HEAD:head);
+ const reentryMain=fenced?gh(root+"/git/ref/heads/main")?.object?.sha:COMPLETION_DEPLOYED_MAIN;
+ if(fenced)need(SHA(reentryMain)&&!existsSync(receiptDirectory)&&completionPrewindowFenceTime(Date.now()),"FENCED_LOCAL_ATTEMPT_OR_CLOCK_NO_REPLAY");
  if(deployedValidation&&!day8)need(existsSync(join(receiptDirectory,"commission")),"ORIGINAL_COMMISSION_DIRECTORY_REQUIRED");
  privateDirectory(receiptDirectory);
  for(const dir of ["commission","actors",day8?"day8-prepare":"day5-prepare","source","conditional-post"])privateDirectory(join(receiptDirectory,dir));
  const releaseDay8Lock=day8?acquireCompletionDay8Lock(receiptDirectory):()=>{};
  const temp=mkdtempSync(join(tmpdir(),"p5b-production986-"));
  try{
-  for(const path of COMPLETION_FILES){const dest=join(temp,path);mkdirSync(dirname(dest),{recursive:true,mode:0o700});writeFileSync(dest,contents(COMPLETION_REPO,head,path),{mode:0o600,flag:"wx"});}
+  for(const path of [...COMPLETION_FILES,...(fenced?["scripts/v39_phase5b_prewindow_fence_owner.mjs"]:[])]){const dest=join(temp,path);mkdirSync(dirname(dest),{recursive:true,mode:0o700});writeFileSync(dest,contents(COMPLETION_REPO,head,path),{mode:0o600,flag:"wx"});}
   if(!deployedValidation)writeFileSync(join(temp,"relay-owner.mjs"),contents("HKcode22/TravnrClockRelay",COMPLETION_RELAY_HEAD,"owner-retention-relay-cutover.mjs"),{mode:0o600,flag:"wx"});
   // Historical installers retain their original immutable pause contract.
   // Only this already-deployed continuation uses the reviewed parser repair.
@@ -727,10 +774,10 @@ async function cli(){
    if(expectedKnownRunId!==undefined){
     need(deployedValidation&&scope==="GH_ONLY"&&((name==="CONDITIONAL_POST_FRESH_COMMISSION"&&file==="scripts/v39_phase5b_conditional_post_commission_owner.mjs"&&
      JSON.stringify(args)===JSON.stringify(["--fresh-after-paused-audit",COMPLETION_DEPLOYED_MAIN,join(receiptDirectory,"commission"),pausedAuditReceiptFile]))||
-     (day8&&name==="DAY8_NONPAID_PREPARATION"&&file==="scripts/v39_phase5b_day8_nonpaid_prepare_owner.mjs"&&JSON.stringify(args)===JSON.stringify([COMPLETION_DEPLOYED_MAIN,join(receiptDirectory,"day8-prepare")]))||
+     (day8&&name==="DAY8_NONPAID_PREPARATION"&&file==="scripts/v39_phase5b_day8_nonpaid_prepare_owner.mjs"&&JSON.stringify(args)===JSON.stringify([reentryMain,join(receiptDirectory,"day8-prepare")]))||
      (name==="DAY5_NONPAID_PREPARATION"&&file==="scripts/v39_phase5b_day5_nonpaid_prepare_owner.mjs"&&JSON.stringify(args)===JSON.stringify([COMPLETION_DEPLOYED_MAIN,join(receiptDirectory,"day5-prepare")]))||
-     (name==="PRE_ACTORS"&&file==="scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs"&&JSON.stringify(args)===JSON.stringify([COMPLETION_DEPLOYED_MAIN,join(receiptDirectory,"actors")]))),"KNOWN_NONPAID_REENTRY_SCOPE");
-    verifyCompletionKnownNonpaidJournal(name,receiptDirectory,COMPLETION_DEPLOYED_MAIN,expectedKnownRunId,day8?8:5);
+     (name==="PRE_ACTORS"&&file==="scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs"&&JSON.stringify(args)===JSON.stringify([reentryMain,join(receiptDirectory,"actors")]))),"KNOWN_NONPAID_REENTRY_SCOPE");
+    verifyCompletionKnownNonpaidJournal(name,receiptDirectory,reentryMain,expectedKnownRunId,day8?8:5);
    }
    const command=file.endsWith(".sh")?"bash":"node",output=join(receiptDirectory,name+".log");
    const fd=openSync(output,"a",0o600);let stdout="",stderr="",overflow=false;
@@ -747,7 +794,13 @@ async function cli(){
     fulfil({code,json,terminalOriginalPostFailure:completionIsOriginalPostTerminalNonSuccess(file,args,code,stderr,json)});
    });
   });
-  const result=await runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api:async path=>gh(path),invoke,save,progress:message=>console.log("PHASE5B_"+message)});
+  const claimFencedOwner=scope=>claimFencedDay8Once(scope,{get:async path=>gh(path),save,createVariable:async(name,value)=>{
+   need(fenced&&scope.head===head&&scope.current===reentryMain,"FENCED_CLAIM_CLI_SCOPE");
+   const p=spawnSync("gh",["api","--method","POST",root+"/actions/variables","--input","-"],
+    {env:childEnv,input:JSON.stringify({name,value}),encoding:"utf8",timeout:30000,stdio:["pipe","ignore","ignore"]});
+   return p.status===0;
+  }});
+  const result=await runProductionCompletion({head,mode,receiptDirectory,pauseFile,pausedAuditReceiptFile},{api:async path=>gh(path),invoke,save,...(fenced?{claimFencedOwner}:{}),progress:message=>console.log("PHASE5B_"+message)});
   console.log(JSON.stringify(result,null,2));console.log("PRIVATE_AUDIT_RECEIPTS="+receiptDirectory);
  }finally{rmSync(temp,{recursive:true,force:true});releaseDay8Lock();}
 }

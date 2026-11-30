@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,unlinkSync,symlinkSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {acquireCompletionDay8Lock,completionChildEnvironment,completionIsOriginalPostTerminalNonSuccess,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,verifyCompletionPostAccounting,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {claimFencedDay8Once,COMPLETION_FENCED_DAY8_MODE,COMPLETION_FENCED_CLAIM,acquireCompletionDay8Lock,completionChildEnvironment,completionIsOriginalPostTerminalNonSuccess,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,verifyCompletionPostAccounting,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 import {scopedOwnerEnvironment} from "../scripts/v39_phase5b_owner_scoped_exec_v39.mjs";
 import {preActorDiagnosticDigest} from "../scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs";
 const head="a".repeat(40),main="b".repeat(40),repo={full_name:COMPLETION_REPO},relayRepo={full_name:"HKcode22/TravnrClockRelay"};
@@ -1026,4 +1026,51 @@ test("T165 terminal original POST failure readback refuses changed admitted peer
  await assert.rejects(f.run(COMPLETION_DAY8_MODE),/POST_TERMINAL_FAILURE_ORIGINAL_IDENTITY_CHANGED_NO_REPLAY/);
  assert.equal(reads,2);assert.equal(f.saved.filter(x=>x.name==="POST_TERMINAL_FAILURE_RECONCILIATION").length,1);
  assert(!f.saved.some(x=>x.name==="COMPLETION"));
+});
+
+const fenceAt=Date.parse("2026-12-01T15:00:00.000Z");
+const fencedScope={current:main,head,observedAtUtc:iso(fenceAt),databaseObservedAtUtc:iso(fenceAt)};
+test("T168 one-use remote launch claim admits only a single acknowledged create across independent local owners",async()=>{
+ let remote=null;const calls=[],saved=[];
+ const ports={now:()=>fenceAt,save:async(n,v)=>saved.push({n,v}),get:async p=>p.endsWith("/git/ref/heads/main")?{object:{sha:main}}:remote,createVariable:async(name,value)=>{
+  calls.push({name,value});if(remote!==null)return false;remote={name,value};return true;
+ }};
+ const x=await claimFencedDay8Once(fencedScope,ports);assert.equal(x.status,"FENCED_DAY8_ONE_USE_CLAIM_ACKNOWLEDGED");assert.equal(x.repositoryVariableCreates,1);
+ await assert.rejects(claimFencedDay8Once(fencedScope,{...ports,save:async()=>{}}),/FENCED_CLAIM_EXISTS_OR_ACK_UNKNOWN_NO_REPLAY/);
+ assert.equal(remote.name,COMPLETION_FENCED_CLAIM);assert.equal(calls.length,2);assert.equal(saved.length,1);
+});
+for(const [name,change] of [["stale",p=>p.now=()=>fenceAt+61000],["unknown ACK",p=>p.createVariable=async()=>{throw Error("unknown");}],["existing claim",p=>p.createVariable=async()=>false],["wrong readback",p=>p.get=async x=>x.endsWith("/git/ref/heads/main")?{object:{sha:main}}:{name:COMPLETION_FENCED_CLAIM,value:"wrong"}]])test("T168 remote one-use claim holds "+name,async()=>{
+ const ports={now:()=>fenceAt,save:async()=>{},get:async p=>p.endsWith("/git/ref/heads/main")?{object:{sha:main}}:{name:COMPLETION_FENCED_CLAIM,value:main+":"+head},createVariable:async()=>true};
+ change(ports);await assert.rejects(claimFencedDay8Once(fencedScope,ports),/HOLD_P5B_COMPLETION_FENCED_CLAIM/);
+});
+function fencedFixture(change=()=>{}){
+ const calls=[],saved=[];
+ const p={number:987,state:"closed",merged:true,head:{sha:head,repo},base:{ref:"main",repo},merge_commit_sha:main,merged_at:"2026-12-01T14:30:00Z"};
+ const fence={schema:"v39.phase5b.prewindow-fence-readback.v1",status:"NO_PRIOR_PILOT_CONSUMPTION_OBSERVED_PREWINDOW_FENCE_REQUIRED",reviewedMainSha:main,observedAtUtc:iso(fenceAt),databaseObservedAtUtc:iso(fenceAt),counts:Object.fromEntries(["originals","other_attempts","prearms","prepared","private_indexes","private_packets","source_attempts","unresolved_stops"].map(k=>[k,0])),databaseReadOnly:true,providerCalls:0,databaseWrites:0,workflowDispatches:0,variableWrites:0,oldProcessTerminationProven:false,oldCustodyRestored:false,phase6PaidGo:false};
+ const f={p,fence,claimOK:true,policyHistorical:COMPLETION_DEPLOYED_MAIN};change(f);
+ const ports={now:()=>fenceAt,save:async(n,v)=>saved.push({n,v}),api:async path=>{
+  if(path==="user")return {login:"HKcode22"};
+  if(path.endsWith("/git/ref/heads/main"))return {object:{sha:main}};
+  if(path.endsWith("/pulls/987"))return f.p;
+  if(path.endsWith("/pulls/33"))return {number:33,merged:true,merge_commit_sha:COMPLETION_DAY8_RELAY};
+  throw Error("unexpected "+path);
+ },invoke:async x=>{
+  calls.push(x);
+  if(x.name==="TARGET_987_READONLY")return {code:0,json:{status:"EXACT_MERGED_TARGET_987_PAUSED_PINS_VERIFIED_READONLY",reviewedHeadSha:head,targetMainSha:main,relayMainSha:COMPLETION_DAY8_RELAY,phase6PaidGo:false}};
+  if(x.name==="DAY8_EXISTING_ACTIVE_POLICY")return {code:0,json:{status:"ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO",reviewedMainSha:main,reviewedReleaseHeadSha:head,historicalMainSha:f.policyHistorical,runId:46200740736,phase6PaidGo:false,readinessReverified:false,workflowDispatches:0,variableWrites:0,providerCalls:0,databaseWrites:0,observedAtUtc:iso(fenceAt),policyEffectiveUtc:"2026-11-29T02:45:00.000Z",policyExpiresUtc:"2026-12-27T04:00:00.001Z"}};
+  if(x.name==="FENCED_DAY8_REMOTE_EXCLUSION")return {code:0,json:f.fence};
+  if(x.name==="PRE_ACTORS")return {code:2}; // stop at first workflow; no paid call
+  throw Error("unexpected "+x.name);
+ },claimFencedOwner:async scope=>{calls.push({name:"CLAIM",scope});return f.claimOK?{status:"FENCED_DAY8_ONE_USE_CLAIM_ACKNOWLEDGED",current:main,head,automaticRetry:false}:null;}};
+ return {calls,saved,run:()=>runProductionCompletion({head,mode:COMPLETION_FENCED_DAY8_MODE,receiptDirectory:"/tmp/fenced-fixture",pauseFile:"/tmp/fenced-pause"},ports)};
+}
+test("T168 fenced successor verifies merged generation, old commissioned policy, remote exclusion and unique claim before any workflow",async()=>{
+ const f=fencedFixture();await assert.rejects(f.run(),/STEP_PRE_ACTORS_FAILED_NO_AUTOMATIC_RETRY/);
+ assert.deepEqual(f.calls.map(x=>x.name),["TARGET_987_READONLY","DAY8_EXISTING_ACTIVE_POLICY","FENCED_DAY8_REMOTE_EXCLUSION","CLAIM","PRE_ACTORS"]);
+ assert.deepEqual(f.calls[1].args,["--verify-fenced-active-read-only",main,"/tmp/fenced-fixture/commission","46200740736",head]);
+ assert(f.saved.some(x=>x.n==="FENCED_DAY8_LAUNCH_CLAIM"));
+});
+for(const [label,change] of [["merge outside fence",f=>f.p.merged_at="2026-11-30T09:00:00Z"],["paid reservation",f=>f.fence.counts.other_attempts=1],["missing count",f=>delete f.fence.counts.prepared],["wrong historical policy",f=>f.policyHistorical="c".repeat(40)],["unknown claim",f=>f.claimOK=false]])test("T168 fenced runner never dispatches for "+label,async()=>{
+ const f=fencedFixture(change);await assert.rejects(f.run(),/HOLD_P5B_COMPLETION_/);
+ assert(!f.calls.some(x=>x.name==="PRE_ACTORS"||x.name.startsWith("PILOT_SUBMISSION")));
 });

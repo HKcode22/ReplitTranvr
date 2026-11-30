@@ -315,22 +315,29 @@ export async function reconcileConditionalPostCommissionEvidence(head,directory,
 }
 /** Observe active public commissioning without recovering or creating owner
  * mutation journals. Does not attest current secret contents or fresh actors. */
-export async function verifyActiveConditionalPostPolicy(head,directory,runId,ports={},files={}){
+export async function verifyActiveConditionalPostPolicy(head,directory,runId,ports={},files={},fencedReleaseHead){
  if(!ID(runId))hold("ACTIVE_POLICY_RUN_ID");
  const c=createConditionalOwnerContext(head,directory,ports,{readOnly:true});
  const review=files.reviewBytes??readFileSync(CONDITIONAL_REVIEW_PATH),sql=files.sqlBytes??readFileSync(CONDITIONAL_MIGRATION_PATH);
  const before=await c.guard();
- for(const [path,bytes] of [[CONDITIONAL_REVIEW_PATH,review],[CONDITIONAL_MIGRATION_PATH,sql]])
-  if(!Buffer.isBuffer(bytes)||(await c.get(ROOT+"/contents/"+path+"?ref="+head))?.sha!==blob(bytes))hold("EXACT_REVIEWED_FILE_BLOB");
+ const historicalHead=fencedReleaseHead===undefined?head:"b7ca27f81d85525a0f473b25859748b5b68ab854";
+ if(fencedReleaseHead!==undefined){
+  if(!HEAD(fencedReleaseHead)||head===historicalHead||runId!==46200740736)hold("FENCED_ACTIVE_POLICY_SCOPE");
+  const p=await c.get(ROOT+"/pulls/987"),m=await c.get(ROOT+"/git/commits/"+head),candidate=await c.get(ROOT+"/git/commits/"+fencedReleaseHead);
+  if(p?.number!==987||p.merged!==true||p.state!=="closed"||p.head?.sha!==fencedReleaseHead||p.head?.repo?.full_name!==CONDITIONAL_OWNER_REPO||p.base?.ref!=="main"||p.base?.repo?.full_name!==CONDITIONAL_OWNER_REPO||p.merge_commit_sha!==head||m?.sha!==head||candidate?.sha!==fencedReleaseHead||!HEAD(m.tree?.sha)||m.tree.sha!==candidate.tree?.sha||m.parents?.length!==2||m.parents[0].sha!==historicalHead||m.parents[1].sha!==fencedReleaseHead)hold("FENCED_ACTIVE_POLICY_RELEASE");
+ }
+ for(const [path,bytes] of [[CONDITIONAL_REVIEW_PATH,review],[CONDITIONAL_MIGRATION_PATH,sql]])for(const ref of new Set([head,historicalHead]))
+  if(!Buffer.isBuffer(bytes)||(await c.get(ROOT+"/contents/"+path+"?ref="+ref))?.sha!==blob(bytes))hold("EXACT_REVIEWED_FILE_BLOB");
  const run=await c.get(ROOT+"/actions/runs/"+runId);
- const verified=await observeConditionalOwnerWorkflow(c,{id:runId,createdAtUtc:run?.created_at,workflow:CONDITIONAL_OWNER_WORKFLOW,
+ // Historical run identity only; c.guard remains bound to the current paused main.
+ const verified=await observeConditionalOwnerWorkflow({...c,head:historicalHead},{id:runId,createdAtUtc:run?.created_at,workflow:CONDITIONAL_OWNER_WORKFLOW,
   job:"verify-conditional-post-commission",steps:CONDITIONAL_COMMISSION_STEPS,artifactName:"conditional-post-commission",artifactFile:"conditional-post-commission.json",run,
   validateReceipt:(x,proof)=>validateConditionalCommissionReceipt(x,proof,sha(review),sha(sql),{allowHistoricalReadiness:true})});
  const receipt=verified.receipt,after=await c.guard(),at=c.clock();
  for(const snapshot of [before,after])if(snapshot.repo.get(CONDITIONAL_APPROVAL_VARIABLE)!=="1"||snapshot.repo.get(CONDITIONAL_COMMITMENT_VARIABLE)!==receipt.policyCommitmentSha256)hold("ACTIVE_POLICY_PUBLIC_BINDING");
  if(at<utc(receipt.policyEffectiveUtc)||at>=utc(receipt.policyExpiresUtc))hold("ACTIVE_POLICY_ORIGINAL_INTERVAL");
  return {schema:"v39.phase5b.active-conditional-policy-readback.v1",status:"ACTIVE_CONDITIONAL_POLICY_VERIFIED_READONLY_NO_PAID_GO",
-  reviewedMainSha:head,runId,protectedJobId:verified.protectedJobId,artifactId:verified.artifactId,
+  reviewedMainSha:head,...(fencedReleaseHead===undefined?{}:{historicalMainSha:historicalHead,reviewedReleaseHeadSha:fencedReleaseHead}),runId,protectedJobId:verified.protectedJobId,artifactId:verified.artifactId,
   policyCommitmentSha256:receipt.policyCommitmentSha256,policyEffectiveUtc:receipt.policyEffectiveUtc,policyExpiresUtc:receipt.policyExpiresUtc,
   actualReadinessObservedAtUtc:receipt.observedAtUtc,observedAtUtc:new Date(at).toISOString(),readinessReverified:false,
   workflowDispatches:0,variableWrites:0,localFileWrites:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
@@ -415,9 +422,9 @@ export async function runFreshConditionalPostCommissionOwner({head,predecessorDi
   maximumReadinessDispatches:1,originalPolicyIntervalPreserved:result.status==="CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO",predecessorJournalWrites:0,automaticRetry:false};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- try{const activeReadOnly=process.argv[2]==="--verify-active-read-only",readOnly=process.argv[2]==="--reconcile-read-only",fresh=process.argv[2]==="--fresh-after-paused-audit";let out;
-  if(activeReadOnly){if(process.argv.length!==6||!ID(Number(process.argv[5]))||String(Number(process.argv[5]))!==process.argv[5])hold("ACTIVE_POLICY_ARGUMENTS");
-   out=await verifyActiveConditionalPostPolicy(process.argv[3],process.argv[4],Number(process.argv[5]),{gh:conditionalOwnerGh()});
+ try{const fencedActiveReadOnly=process.argv[2]==="--verify-fenced-active-read-only",activeReadOnly=fencedActiveReadOnly||process.argv[2]==="--verify-active-read-only",readOnly=process.argv[2]==="--reconcile-read-only",fresh=process.argv[2]==="--fresh-after-paused-audit";let out;
+  if(activeReadOnly){if(process.argv.length!==(fencedActiveReadOnly?7:6)||!ID(Number(process.argv[5]))||String(Number(process.argv[5]))!==process.argv[5])hold("ACTIVE_POLICY_ARGUMENTS");
+   out=await verifyActiveConditionalPostPolicy(process.argv[3],process.argv[4],Number(process.argv[5]),{gh:conditionalOwnerGh()},{},fencedActiveReadOnly?process.argv[6]:undefined);
   }else if(readOnly){if(process.argv.length!==6||!ID(Number(process.argv[5]))||String(Number(process.argv[5]))!==process.argv[5])hold("RECONCILIATION_ARGUMENTS");
    out=await reconcileConditionalPostCommissionEvidence(process.argv[3],process.argv[4],Number(process.argv[5]),{gh:conditionalOwnerGh()});
   }else if(fresh){if(process.argv.length!==6||resolve(process.argv[5])!==process.argv[5])hold("FRESH_ARGUMENTS");
