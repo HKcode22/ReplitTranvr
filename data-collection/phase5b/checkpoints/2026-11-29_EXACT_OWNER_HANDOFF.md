@@ -594,3 +594,20 @@ cases. Hosted CI, independent review, coordinated pin cutover and actual
 heartbeat evidence remain outstanding. This is not a retention fix, paid
 request, scientific closure or production deployment. The draft does not
 resolve the uncertain I171 handoff.
+
+## Nov30 00:55Z — exact narrow relay CI and pre-dispatch slot guard
+
+Relay PR #33 advanced to exact head
+`3faa9a5757fb66f5d569217a14102b30546b74bd`. A new regression reproduced a
+late-dispatch boundary: a wake admitted during one 07/37 heartbeat slot could
+reach the heartbeat lane after that original slot expired. The candidate now
+rechecks the slot immediately before dispatch and defers on drift, while
+retaining relay main's two-at-a-time behavior. Local relay tests passed
+311/311. Exact-head pull-request run
+[46331580752](https://github.com/HKcode22/TravnrClockRelay/actions/runs/46331580752)
+passed its offline job on attempt 1 with 212/212 tests; all three live-forward
+jobs were skipped. This is exact candidate engineering evidence only. Relay
+main remains `4a061e1521c786d579dec1ccfa32ed0adec83a34`; independent review,
+coordinated pin cutover and actual production heartbeat evidence remain
+pending. No provider call, database write, paid request, retention repair,
+owner-handoff reconciliation or scientific closure is inferred.
