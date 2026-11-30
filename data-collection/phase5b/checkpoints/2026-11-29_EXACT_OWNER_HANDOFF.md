@@ -580,3 +580,17 @@ Porting or merging the candidate requires preserving main's route behavior and
 tests, and independent cutover review; no production relay change occurred.
 The prior handoff remains ambiguous and no retry is authorized by missing
 local custody.
+
+## Nov30 00:56Z — narrow heartbeat fallback candidate on relay main
+
+Relay draft [PR #33](https://github.com/HKcode22/TravnrClockRelay/pull/33),
+head `f8ee141`, ports the I172 heartbeat fallback directly onto relay main
+`4a061e1521c786d579dec1ccfa32ed0adec83a34` while retaining the existing
+two-at-a-time dispatch loop and seven existing lanes. A test on the main
+baseline first failed because no heartbeat route existed. The candidate passed
+10 focused wake tests and 310 local relay tests, zero failed, including
+existing paired-lane concurrency and slot/grace, duplicate and history-outage
+cases. Hosted CI, independent review, coordinated pin cutover and actual
+heartbeat evidence remain outstanding. This is not a retention fix, paid
+request, scientific closure or production deployment. The draft does not
+resolve the uncertain I171 handoff.
