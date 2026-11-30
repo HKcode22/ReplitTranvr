@@ -698,6 +698,22 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
 }
 
 function privateDirectory(path){mkdirSync(path,{recursive:true,mode:0o700});const s=lstatSync(path);need(s.isDirectory()&&!s.isSymbolicLink()&&(s.mode&0o077)===0&&s.uid===process.getuid(),"PRIVATE_RECEIPT_DIRECTORY");}
+/** Fenced custody lives on the observed workspace mount, under the existing
+ * ignored private tree. A different/aliased workspace is a HOLD before claim. */
+export function completionFencedReceiptDirectory(work,head){
+ need(SHA(head)&&typeof work==="string"&&resolve(work)===work&&realpathSync(work)===work,"FENCED_WORKSPACE_IDENTITY");
+ return join(work,".private","phase5b-day8-fenced-production-evidence",head);
+}
+/** This preliminary read prevents a moved receipt root from making an old
+ * one-use claim look like a fresh local attempt. Atomic create remains the
+ * final exclusion check if another owner races this read. */
+export function completionFencedClaimAbsent(snapshot){
+ need(Number.isSafeInteger(snapshot?.total_count)&&snapshot.total_count>=0&&snapshot.total_count<=100&&
+  Array.isArray(snapshot.variables)&&snapshot.variables.length===snapshot.total_count&&
+  snapshot.variables.every(v=>typeof v?.name==="string"),"FENCED_CLAIM_LIST_INCOMPLETE");
+ need(!snapshot.variables.some(v=>v.name===COMPLETION_FENCED_CLAIM),"FENCED_CLAIM_ALREADY_EXISTS_NO_REPLAY");
+ return true;
+}
 /** A crashed owner retains this lock for explicit process-state reconciliation.
  * Never guess that an old lock or missing process makes dispatch replay safe. */
 export function acquireCompletionDay8Lock(directory){
@@ -739,9 +755,11 @@ async function cli(){
   const bytes=Buffer.from(r.content,"base64");need(bytes.length===r.size&&blob(bytes)===r.sha,"REVIEWED_FILE_DIGEST");return bytes;
  };
  need(blob(contents(COMPLETION_REPO,head,SELF))===blob(readFileSync(fileURLToPath(import.meta.url))),"BOOTSTRAP_SELF_BLOB");
+ if(fenced)completionFencedClaimAbsent(gh(root+"/actions/variables?per_page=100"));
  // The reviewed helper commit is distinct from the original deployed release.
  // Reuse every existing per-operation intent instead of creating a new pilot.
- const receiptDirectory=join(homedir(),fenced?".phase5b-day8-fenced-production-evidence":day8?".phase5b-day8-production-evidence":".phase5b-production-evidence-986",deployedValidation&&!fenced?COMPLETION_DEPLOYED_HEAD:head);
+ if(fenced){privateDirectory(join(work,".private"));privateDirectory(join(work,".private","phase5b-day8-fenced-production-evidence"));}
+ const receiptDirectory=fenced?completionFencedReceiptDirectory(work,head):join(homedir(),day8?".phase5b-day8-production-evidence":".phase5b-production-evidence-986",deployedValidation?COMPLETION_DEPLOYED_HEAD:head);
  const reentryMain=fenced?gh(root+"/git/ref/heads/main")?.object?.sha:COMPLETION_DEPLOYED_MAIN;
  if(fenced)need(SHA(reentryMain)&&!existsSync(receiptDirectory)&&completionPrewindowFenceTime(Date.now()),"FENCED_LOCAL_ATTEMPT_OR_CLOCK_NO_REPLAY");
  if(deployedValidation&&!day8)need(existsSync(join(receiptDirectory,"commission")),"ORIGINAL_COMMISSION_DIRECTORY_REQUIRED");
