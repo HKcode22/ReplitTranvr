@@ -4,6 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,unlinkSync,symli
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {claimFencedDay8Once,claimFencedDay8SuccessorOnce,completionFencedSuccessorClaimState,COMPLETION_FENCED_PREDECESSOR_CLAIM_VALUE,COMPLETION_FENCED_WORKER_MAIN,COMPLETION_FENCED_RELEASE_HEAD,COMPLETION_SUCCESSOR_CLAIM,COMPLETION_SUCCESSOR_DAY8_MODE,COMPLETION_SUCCESSOR_PR,assertFencedDay8CustodyClear,COMPLETION_FENCED_DAY8_MODE,COMPLETION_FENCED_CLAIM,completionFencedClaimAbsent,completionFencedReceiptDirectory,acquireCompletionDay8Lock,completionChildEnvironment,completionIsOriginalPostTerminalNonSuccess,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,verifyCompletionPostAccounting,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {completionSuccessorPauseReceiptOk,completionSuccessorReleaseFields} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 import {scopedOwnerEnvironment} from "../scripts/v39_phase5b_owner_scoped_exec_v39.mjs";
 import {preActorDiagnosticDigest} from "../scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs";
 const head="a".repeat(40),main="b".repeat(40),repo={full_name:COMPLETION_REPO},relayRepo={full_name:"HKcode22/TravnrClockRelay"};
@@ -1133,8 +1134,8 @@ function successorFixture(change=()=>{}){
   fence={schema:"v39.phase5b.prewindow-fence-readback.v1",status:"NO_PRIOR_PILOT_CONSUMPTION_OBSERVED_PREWINDOW_FENCE_REQUIRED",reviewedMainSha:successorMain,
    observedAtUtc:iso(fenceAt),databaseObservedAtUtc:iso(fenceAt),counts:Object.fromEntries(["originals","other_attempts","prearms","prepared","private_indexes","private_packets","source_attempts","unresolved_stops"].map(k=>[k,0])),
    databaseReadOnly:true,providerCalls:0,databaseWrites:0,workflowDispatches:0,variableWrites:0,oldProcessTerminationProven:false,oldCustodyRestored:false,phase6PaidGo:false},
-  pins={status:"PAUSED_DAY8_SUCCESSOR_BINDINGS_VERIFIED_READONLY",reviewedHeadSha:successorMain,targetMainSha:successorMain,relayMainSha:COMPLETION_DAY8_RELAY,
-   exactCandidatePullRequest:COMPLETION_SUCCESSOR_PR,exactCandidateCi:true,exactMergedTree:true,exactRuntimeAndRetentionPins:true,phase6PaidGo:false};
+  pins={schema:"v39.phase5b.day8-successor-paused-bindings.v1",status:"PAUSED_DAY8_SUCCESSOR_BINDINGS_VERIFIED_READONLY",reviewedHeadSha:successorMain,targetMainSha:successorMain,relayMainSha:COMPLETION_DAY8_RELAY,
+   exactCandidatePullRequest:COMPLETION_SUCCESSOR_PR,exactCandidateCi:true,exactMergedTree:true,exactRuntimeAndRetentionPins:true,existingProtectedOverridesVerified:true,retentionAndRuntimePinsPreserved:true,routePauseVerified:true,drainState:"QUIESCENT",githubVariableWritesAttempted:0,githubVariableWritesConfirmed:0,githubDispatches:0,cancelledRuns:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false,automaticResume:false};
  const f={p987,p989,fence,pins,claimOK:true,policyRuntime:COMPLETION_FENCED_WORKER_MAIN};change(f);
  const ports={now:()=>fenceAt,save:async(n,v)=>saved.push({n,v}),api:async path=>{
   if(path==="user")return {login:"HKcode22"};
@@ -1174,4 +1175,11 @@ for(const [label,change] of [["owner main drift",f=>f.p989.merge_commit_sha="f".
  ["wrong worker pin",f=>f.policyRuntime="f".repeat(40)],["paid reservation",f=>f.fence.counts.other_attempts=1],["unknown claim ACK",f=>f.claimOK=false]])test("T172 successor fails closed before workflow for "+label,async()=>{
  const x=successorFixture(change);await assert.rejects(x.run(),/HOLD_P5B_COMPLETION_/);
  assert(!x.calls.some(c=>c.name==="PRE_ACTORS"||c.name.startsWith("PILOT_SUBMISSION")));
+});
+
+test("T172 successor receipts distinguish current release and historical policy; final readback cannot accept side effects or stale identity",()=>{
+ const {f}=successorFixture();assert(completionSuccessorPauseReceiptOk(f.pins,successorMain));
+ assert.deepEqual(completionSuccessorReleaseFields(successorCandidate),{targetRelease:989,reviewedReleaseHeadSha:successorCandidate,historicalPolicyRelease:987,historicalPolicyReleaseHeadSha:COMPLETION_FENCED_RELEASE_HEAD,historicalRuntimeMainSha:COMPLETION_FENCED_WORKER_MAIN});
+ assert.throws(()=>completionSuccessorReleaseFields("bad"),/SUCCESSOR_RELEASE_IDENTITY/);
+ for(const [k,v] of [["exactCandidatePullRequest",987],["reviewedHeadSha",COMPLETION_FENCED_WORKER_MAIN],["githubDispatches",1],["providerCalls",1],["automaticResume",true],["drainState","DRAINING"],["exactRuntimeAndRetentionPins",false]])assert(!completionSuccessorPauseReceiptOk({...f.pins,[k]:v},successorMain));
 });

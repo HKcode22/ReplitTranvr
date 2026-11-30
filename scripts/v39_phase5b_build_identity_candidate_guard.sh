@@ -8,7 +8,7 @@ SUCCESSOR_BASE=3fa7ace6ceed8711edf2becb3f4506d1dad684e4
 # The exact third input is the F029 timestamp-map hardening; the candidate
 # still builds at its full SHA and cannot publish the Replit callback binary.
 EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts server/lib/disruption/timestampTaxonomy_v3.ts)
-INPUTS=(client server shared package.json package-lock.json scripts/build.ts scripts/v39_build_source_identity_v39.ts vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts components.json drizzle.config.ts)
+INPUTS=(client server shared package.json package-lock.json scripts/build.ts scripts/v39_build_source_identity_v39.ts vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts tailwind.config.js components.json drizzle.config.ts)
 hold(){ echo 'PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD' >&2; exit 2; }
 
 [[ "$#" == 2 && ( "$1" == "$BASE" || "$1" == "$SUCCESSOR_BASE" ) && "$2" =~ ^[a-f0-9]{40}$ ]] || hold

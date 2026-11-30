@@ -40,6 +40,14 @@ export const COMPLETION_SUCCESSOR_PR=989;
 export const COMPLETION_FENCED_WORKER_MAIN="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027";
 export const COMPLETION_FENCED_RELEASE_HEAD="f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86";
 export const COMPLETION_FENCED_PREDECESSOR_CLAIM_VALUE=COMPLETION_FENCED_WORKER_MAIN+":"+COMPLETION_FENCED_RELEASE_HEAD;
+// Exact same current release proof at initial and final successor observation.
+export function completionSuccessorPauseReceiptOk(receipt,current){
+ return typeof current==="string"&&/^[a-f0-9]{40}$/.test(current)&&receipt?.schema==="v39.phase5b.day8-successor-paused-bindings.v1"&&receipt.status==="PAUSED_DAY8_SUCCESSOR_BINDINGS_VERIFIED_READONLY"&&receipt.reviewedHeadSha===current&&receipt.targetMainSha===current&&receipt.relayMainSha===COMPLETION_DAY8_RELAY&&receipt.exactCandidatePullRequest===COMPLETION_SUCCESSOR_PR&&["exactCandidateCi","exactMergedTree","exactRuntimeAndRetentionPins","existingProtectedOverridesVerified","retentionAndRuntimePinsPreserved","routePauseVerified"].every(k=>receipt[k]===true)&&receipt.drainState==="QUIESCENT"&&["githubVariableWritesAttempted","githubVariableWritesConfirmed","githubDispatches","cancelledRuns","providerCalls","databaseWrites"].every(k=>receipt[k]===0)&&receipt.phase6PaidGo===false&&receipt.automaticResume===false;
+}
+export function completionSuccessorReleaseFields(candidateHead){
+ if(typeof candidateHead!=="string"||! /^[a-f0-9]{40}$/.test(candidateHead))throw Error("HOLD_P5B_COMPLETION_SUCCESSOR_RELEASE_IDENTITY");
+ return {targetRelease:COMPLETION_SUCCESSOR_PR,reviewedReleaseHeadSha:candidateHead,historicalPolicyRelease:987,historicalPolicyReleaseHeadSha:COMPLETION_FENCED_RELEASE_HEAD,historicalRuntimeMainSha:COMPLETION_FENCED_WORKER_MAIN};
+}
 export function completionPrewindowFenceTime(at){
  return Number.isSafeInteger(at)&&(at>=Date.parse("2026-11-29T20:05:00Z")&&at<Date.parse("2026-11-30T08:10:00Z")||at>=Date.parse("2026-11-30T22:25:00Z")&&at<Date.parse("2026-12-01T15:50:00Z"));
 }
@@ -102,7 +110,7 @@ export function completionIsOriginalPostTerminalNonSuccess(file,args,code,stderr
 }
 const SELF="scripts/v39_phase5b_production_completion_986_owner.mjs";
 const PAUSE_BLOB="c47c4d688d746f3e7c8f3119d3eb9068c3840c30";
-export const COMPLETION_VALIDATION_PAUSE_BLOB="c924749b6d33435e2af849395c19d2b9b9bd2a84";
+export const COMPLETION_VALIDATION_PAUSE_BLOB="4a29c7bb9ae3286d86fb7101ddbbf3a7b32b54a0";
 export const COMPLETION_FILES=Object.freeze([
  "scripts/v39_phase5b_source_only_successor_owner.sh",
  "scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs",
@@ -364,9 +372,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   if(probe.json)await save("TARGET_"+activeReleaseNumber+"_READONLY",probe.json);
   if(probe.code===0){need(probe.json?.status===(successor?"PAUSED_DAY8_SUCCESSOR_BINDINGS_VERIFIED_READONLY":pauseStatus),"READONLY_RELEASE_PROOF");
    need(!deployedValidation||(successor?
-    probe.json.reviewedHeadSha===head&&probe.json.targetMainSha===head&&probe.json.relayMainSha===COMPLETION_DAY8_RELAY&&
-     probe.json.exactCandidatePullRequest===COMPLETION_SUCCESSOR_PR&&probe.json.exactCandidateCi===true&&probe.json.exactMergedTree===true&&
-     probe.json.exactRuntimeAndRetentionPins===true&&probe.json.phase6PaidGo===false:
+    completionSuccessorPauseReceiptOk(probe.json,head):
     probe.json.reviewedHeadSha===releaseHead&&probe.json.targetMainSha===(fenced?initialMain:COMPLETION_DEPLOYED_MAIN)&&probe.json.relayMainSha===expectedCurrentRelay&&probe.json.phase6PaidGo===false),"DEPLOYED_PAUSE_READBACK");
    exactReleaseAlreadyVerified=true;}
   else need(probe.code===2,"READONLY_RELEASE_INTERRUPTED_NO_REPLAY");
@@ -464,8 +470,8 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  const preservation=await call("PRESERVATION_INITIAL","DB_AND_GH","scripts/v39_phase5b_retention_p7_inventory_owner.mjs");
  need(preservation?.status==="P5B_RETENTION_AND_P7_STORAGE_METADATA_READONLY","PRESERVATION_INVENTORY");
  const out={schema:"v39.phase5b.production-completion-owner.v1",status:"REPAIRED_AND_AUDITED_PRODUCTION_EVIDENCE_NOT_YET_COLLECTED",
-  reviewedHeadSha:head,reviewedReleaseHeadSha:successor?successorCandidateHead:releaseHead,actualMainSha:current,relayRelease:day8?33:32,targetRelease:activeReleaseNumber,mode,runDayIndex:day8?8:5,actorReadbackStatus:actor.status,
-  ...(successor?{historicalPolicyRelease:releaseNumber,historicalPolicyReleaseHeadSha:releaseHead,historicalRuntimeMainSha:COMPLETION_FENCED_WORKER_MAIN}:{}),
+  reviewedHeadSha:head,actualMainSha:current,relayRelease:day8?33:32,mode,runDayIndex:day8?8:5,actorReadbackStatus:actor.status,
+  ...(successor?completionSuccessorReleaseFields(successorCandidateHead):{targetRelease:releaseNumber,reviewedReleaseHeadSha:releaseHead}),
   alreadyDeployedValidation:deployedValidation,migrationInstallationInvoked:!deployedValidation,phase6PaidGo:false,automaticResume:false,
   maximumPaidSourceGets:12,maximumPaidPostGets:4,maximumPilotApiUnits:32,
   sourceWindows:[],finalSourceReadbacks:[],conditionalPost:null,conditionalPostOwnerReadbacks:[],conditionalPostOwnerReadback:null,scientificFamiliesClosed:[],physicalGateOutCertified:false,automaticReplay:false};
@@ -755,9 +761,8 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   // positive conditional result never enables a parent or physical label.
   const paused=await call("TARGET_"+activeReleaseNumber+"_FINAL_PAUSE_READONLY","GH_ONLY","scripts/v39_phase5b_source_only_successor_owner.sh",
    successor?["VERIFY_PAUSED_DAY8_SUCCESSOR_BINDINGS_READONLY",current]:[pauseMode,releaseHead]);
-  need(paused?.status===(successor?"PAUSED_DAY8_SUCCESSOR_BINDINGS_VERIFIED_READONLY":pauseStatus)&&paused.reviewedHeadSha===(successor?current:releaseHead)&&
-   paused.targetMainSha===current&&paused.relayMainSha===expectedCurrentRelay&&paused.phase6PaidGo===false&&
-   (!successor||(paused.exactCandidatePullRequest===activeReleaseNumber&&paused.exactCandidateCi===true&&paused.exactMergedTree===true&&paused.exactRuntimeAndRetentionPins===true)),"FINAL_PAUSE_READBACK");
+  need(successor?completionSuccessorPauseReceiptOk(paused,current):paused?.status===pauseStatus&&paused.reviewedHeadSha===releaseHead&&
+   paused.targetMainSha===current&&paused.relayMainSha===expectedCurrentRelay&&paused.phase6PaidGo===false,"FINAL_PAUSE_READBACK");
   out.finalPauseReadback=paused;
   out.boundedConditionalRecoveryDemonstrated=out.conditionalPostOwnerReadbacks.some(x=>x.readback.actualDurableConditionalEvidenceVerified===true)&&
    out.conditionalPost.actualDurableConditionalEvidenceVerified===true&&horizons.every(h=>

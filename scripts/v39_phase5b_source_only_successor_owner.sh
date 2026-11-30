@@ -155,6 +155,19 @@ ci(){
      target_987_tree_ok "$head" || hold EXACT_987_TESTED_TREE
     fi
    fi
+  elif [[ "$TARGET_PR" == 989 ]];then
+   # Retain the prior explicit job-level callback/PG16/protected-POST checks, not just a green workflow count.
+   target_989_ci_ok "$j" "$head" || hold EXACT_SUCCESSOR_CI_PATHS
+   local run jobs
+   run="$(jq -er '[.workflow_runs[]|select(.path==".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml")|.id]|if length==1 then .[0] else error("callback run") end' <<<"$j")"
+   jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100")"
+   target_981_callback_jobs_ok "$jobs" "$head" || hold CALLBACK_REFUSAL_NOT_VERIFIED
+   run="$(jq -er '[.workflow_runs[]|select(.path==".github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml")|.id]|if length==1 then .[0] else error("durable PG16 run") end' <<<"$j")"
+   jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100")"
+   target_986_pg16_jobs_ok "$jobs" "$head" "$run" || hold V0116_ACTUAL_PG16_NOT_VERIFIED
+   run="$(jq -er '[.workflow_runs[]|select(.path==".github/workflows/phase5b-conditional-post-commission.yml")|.id]|if length==1 then .[0] else error("conditional POST run") end' <<<"$j")"
+   jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100")"
+   target_986_commission_jobs_ok "$jobs" "$head" "$run" || hold CONDITIONAL_POST_OFFLINE_SCOPE_NOT_VERIFIED
   elif [[ "$TARGET_PR" == 980 ]];then
    target_980_ci_ok "$j" "$head" || hold MANDATORY_980_CI_MISSING
   else
