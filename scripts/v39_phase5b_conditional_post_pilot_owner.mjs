@@ -229,7 +229,7 @@ export async function readConditionalPilotOwnerSettlements(client,{head,scope,op
   const out=[],seenGroups=new Set();let minimumExpiry=Infinity;
   for(const o of operations){
    if(!HASH(o.queryDigest)||!ID(o.sourceRunId)||!HASH(o.publication?.postPacketSha256)||!ID(o.publicationRunId)||
-    o.childRunId!==null&&!ID(o.childRunId)||typeof o.executionVerified!=="boolean")hold("SETTLEMENT_OPERATION_SCOPE");
+    o.childRunId!==null&&!ID(o.childRunId)||typeof o.executionVerified!=="boolean"||o.executionVerified&&!ID(o.childRunId))hold("SETTLEMENT_OPERATION_SCOPE");
    const base={queryDigest:o.queryDigest,sourceRunId:o.sourceRunId,publicationRunId:o.publicationRunId,postRunId:o.childRunId,
     postPacketSha256:o.publication.postPacketSha256,workflowExecutionVerified:o.executionVerified,durableConditionalBundleVerified:false,
     rawSourceScopeCurrentlyAvailable:false,bodyHashesVerified:false,retainedPreRows:0,conditionalObserved:0,physicalObserved:0};
@@ -274,8 +274,11 @@ export async function readConditionalPilotOwnerSettlements(client,{head,scope,op
   const completed=dbUtc((await client.query("SELECT clock_timestamp() at")).rows[0]?.at);
   if(utc(completed)<utc(at)||utc(completed)-utc(at)>60000||minimumExpiry<=utc(completed)||dayGroups.some(g=>g.researchExpiryUtc&&utc(g.researchExpiryUtc)<=utc(completed)))hold("SETTLEMENT_READBACK_STALE_OR_EXPIRED");
   const verified=out.filter(o=>o.workflowExecutionVerified&&o.exactPublishedGroupIndependentlyVerified).length;
+  // A successful workflow artifact is not this owner session's durable proof.
+  // Only retry an independent read while its exact, lawful mapping is live.
+  const liveUnverifiedExecutedGroups=out.filter(o=>o.workflowExecutionVerified&&o.rawSourceScopeCurrentlyAvailable&&!o.exactPublishedGroupIndependentlyVerified).length;
   const available=out.every(o=>o.rawSourceScopeCurrentlyAvailable),result={schema:"v39.phase5b.original-post-owner-settlement-readback.v1",observedAtUtc:completed,
-   expectedPublishedGroups:operations.length,admittedGroups:operations.filter(o=>o.childRunId!==null).length,independentlyVerifiedGroups:verified,
+   expectedPublishedGroups:operations.length,admittedGroups:operations.filter(o=>o.childRunId!==null).length,independentlyVerifiedGroups:verified,liveUnverifiedExecutedGroups,
    actualDurableConditionalEvidenceVerified:verified>0,currentExactOperationVerificationAvailable:available,historicalExactOperationReadbackRequired:!available,
    minimumEvidenceExpiryUtc:Number.isFinite(minimumExpiry)?new Date(minimumExpiry).toISOString():null,operations:out,
    ["retainedDay"+day+"Cohort"]:{scope:"DAY"+day+"_COHORT_NOT_EXACT_ORIGINAL_OPERATION_ATTRIBUTION",conditionalBundleCount:dayGroups.filter(g=>g.durableConditionalBundleVerified).length,

@@ -344,18 +344,41 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   alreadyDeployedValidation:deployedValidation,migrationInstallationInvoked:!deployedValidation,phase6PaidGo:false,automaticResume:false,
   maximumPaidSourceGets:12,maximumPaidPostGets:4,maximumPilotApiUnits:32,
   sourceWindows:[],finalSourceReadbacks:[],conditionalPost:null,conditionalPostOwnerReadbacks:[],conditionalPostOwnerReadback:null,scientificFamiliesClosed:[],physicalGateOutCertified:false,automaticReplay:false};
- let postOwnerObservedGroups=0;
+ // This is a workflow observation watermark, not independent scientific proof.
+ let postWorkflowGroupsReadbackAttempted=0;
  const observePostSettlements=async(status,{final=false}={})=>{
   if(!deployedValidation)return;
   const n=status?.verifiedConditionalGroups;
   need(Number.isSafeInteger(n)&&n>=0&&n<=status.publicationCount,"POST_VERIFIED_GROUP_COUNT");
-  if(!final&&n<=postOwnerObservedGroups)return;
+  if(!final&&n<=postWorkflowGroupsReadbackAttempted)return;
   const name=final?"DAY5_CONDITIONAL_POST_OWNER_READBACK":"DAY5_CONDITIONAL_POST_OWNER_PROGRESS_"+n;
-  const readback=await call(name,"DB_AND_GH","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",
-   ["READBACK_ORIGINAL_SETTLEMENTS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
-  need(readback?.status==="READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS"&&readback.independentOwnerReadback===true,"ACTUAL_POST_OWNER_READBACK");
-  out.conditionalPostOwnerReadbacks.push({reason:final?"FINAL_CURRENT_OBSERVATION":"PROMPT_NEW_VERIFIED_EXECUTION_READBACK",readback});
-  postOwnerObservedGroups=Math.max(postOwnerObservedGroups,n);
+  const inspect=async(suffix,reason)=>{
+   const readback=await call(name+suffix,"DB_AND_GH","scripts/v39_phase5b_conditional_post_pilot_owner.mjs",
+    ["READBACK_ORIGINAL_SETTLEMENTS",current,join(receiptDirectory,"source"),join(receiptDirectory,"conditional-post")]);
+   need(readback?.status==="READONLY_ACTUAL_ORIGINAL_POST_SETTLEMENTS"&&readback.independentOwnerReadback===true,"ACTUAL_POST_OWNER_READBACK");
+   out.conditionalPostOwnerReadbacks.push({reason,readback});
+   return readback;
+  };
+  let readback=await inspect("",final?"FINAL_CURRENT_OBSERVATION":"PROMPT_NEW_VERIFIED_EXECUTION_READBACK");
+  const livePending=r=>{
+   const d=r.settlementReadback;
+   if(d===undefined||!Object.hasOwn(d,"liveUnverifiedExecutedGroups"))return 0; // historical receipt compatibility; no extra proof inferred
+   const valid=x=>Number.isSafeInteger(x)&&x>=0&&x<=4;
+   need(d.databaseReadOnly===true&&d.providerCalls===0&&d.databaseWrites===0&&valid(d.independentlyVerifiedGroups)&&valid(d.liveUnverifiedExecutedGroups)&&
+    valid(r.verifiedConditionalGroups)&&d.independentlyVerifiedGroups+d.liveUnverifiedExecutedGroups<=r.verifiedConditionalGroups&&
+    r.actualDurableConditionalEvidenceVerified===(d.independentlyVerifiedGroups>0),"ACTUAL_POST_OWNER_LIVE_PENDING_ACCOUNTING");
+   if(d.liveUnverifiedExecutedGroups===0)return 0;
+   const expires=timestamp(d.minimumEvidenceExpiryUtc);
+   return expires>clock()&&clock()<postDeadline?d.liveUnverifiedExecutedGroups:0;
+  };
+  // A live but unconfirmed exact settlement must get its one prompt
+  // independent follow-up before unrelated work or the final T90 wait.
+  // Never repeat paid work, recreate links, or poll expired custody.
+  if(livePending(readback)>0){
+   readback=await inspect("_LIVE_RECHECK","PROMPT_LIVE_UNVERIFIED_SETTLEMENT_RECHECK");
+   livePending(readback); // validate the second receipt, do not loop.
+  }
+  postWorkflowGroupsReadbackAttempted=Math.max(postWorkflowGroupsReadbackAttempted,n);
   if(final)out.conditionalPostOwnerReadback=readback;
  };
  if(mode==="REPAIR_AUDIT"){await save("COMPLETION",out);return out;}

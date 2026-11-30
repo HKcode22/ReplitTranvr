@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-11-30T01:39:57.108Z",
-  "exactCandidate": "f81a7ef493d4c01d4e5aee8a0016594f8c555965 exact hosted CI 34/34; new I168/T165 original missed POST peer-isolation candidate pending its own exact hosted CI; no deployment or science closure.",
+  "exactCandidate": "c5cb23e5278929e7c4b003f8fd64abdff0abd17a exact hosted CI 32/34 successful,2 running at observed check; new bounded I166/T163 and I157/T154 read-only settlement follow-up candidate requires its own exact CI. No scientific closure or new deployment.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -158,7 +158,7 @@
         "I170",
         "I171"
       ],
-      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart.",
+      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -390,7 +390,7 @@
         "I170",
         "I171"
       ],
-      "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback.",
+      "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -688,7 +688,7 @@
         "I168",
         "I169"
       ],
-      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification. I168/T165 candidate counts confirmed missed original admissions separately and preserves still-valid peer windows; strict prior intent/ACK and exact history checks remain. Actual durable outcome evidence still required.",
+      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification. I168/T165 candidate counts confirmed missed original admissions separately and preserves still-valid peer windows; strict prior intent/ACK and exact history checks remain. Actual durable outcome evidence still required. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"

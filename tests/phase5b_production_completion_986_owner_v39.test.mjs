@@ -865,3 +865,52 @@ test("original POST accounting separates missed admission from verified executio
  }
  assert.equal(verifyCompletionPostAccounting({...base,allTerminal:false,acknowledgedChildren:0,terminalChildren:0,verifiedConditionalGroups:0,dueUnsubmittedCount:2,newDispatchesNeeded:true}),4);
 });
+
+
+test("T163 a live unconfirmed owner settlement gets one prompt read-only followup before final source work",async()=>{
+ let firstAt,followupAt;
+ const f=fixture({deployedValidation:true,fullPositive:true,alter:(call,out,state)=>{
+  if(call.name==="DAY5_CONDITIONAL_POST_OWNER_PROGRESS_4"){
+   firstAt=state.at;out.json.actualDurableConditionalEvidenceVerified=false;
+   out.json.settlementReadback={databaseReadOnly:true,providerCalls:0,databaseWrites:0,independentlyVerifiedGroups:0,liveUnverifiedExecutedGroups:4,minimumEvidenceExpiryUtc:iso(state.at+120000)};
+  }
+  if(call.name==="DAY5_CONDITIONAL_POST_OWNER_PROGRESS_4_LIVE_RECHECK"){
+   followupAt=state.at;out.json.settlementReadback={databaseReadOnly:true,providerCalls:0,databaseWrites:0,independentlyVerifiedGroups:4,liveUnverifiedExecutedGroups:0,minimumEvidenceExpiryUtc:iso(state.at+120000)};
+  }
+  if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK")out.json.actualDurableConditionalEvidenceVerified=false;
+ }});
+ const out=await f.run(COMPLETION_VALIDATION_MODE);
+ assert.equal(followupAt,firstAt);assert.equal(out.boundedConditionalRecoveryDemonstrated,true);
+ const names=f.calls.filter(x=>x.name).map(x=>x.name);
+ assert.equal(names.filter(x=>x.endsWith("_LIVE_RECHECK")).length,1);
+ assert(names.indexOf("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_4_LIVE_RECHECK")<names.indexOf("PILOT_FINAL_READBACK_T24h"));
+ assert.equal(f.calls.find(x=>x.name.endsWith("_LIVE_RECHECK")).scope,"DB_AND_GH");
+ assert.equal(out.conditionalPostOwnerReadbacks.find(x=>x.reason==="PROMPT_LIVE_UNVERIFIED_SETTLEMENT_RECHECK").readback.actualDurableConditionalEvidenceVerified,true);
+ assert.deepEqual(out.scientificFamiliesClosed,[]);
+});
+for(const [label,change,expectHold] of [
+ ["expired", (d,at)=>{d.minimumEvidenceExpiryUtc=iso(at-1);},false],
+ ["impossible live count",d=>{d.liveUnverifiedExecutedGroups=5;},true],
+ ["write",d=>{d.databaseWrites=1;},true],
+ ["contradictory positive proof",d=>{d.independentlyVerifiedGroups=1;d.liveUnverifiedExecutedGroups=3;},true]
+])test("T163 live settlement recheck "+label+" never invents proof or paid retry",async()=>{
+ const f=fixture({deployedValidation:true,fullPositive:true,alter:(call,out,state)=>{
+  if(call.name==="DAY5_CONDITIONAL_POST_OWNER_PROGRESS_4"){
+   out.json.actualDurableConditionalEvidenceVerified=false;const d={databaseReadOnly:true,providerCalls:0,databaseWrites:0,independentlyVerifiedGroups:0,liveUnverifiedExecutedGroups:4,minimumEvidenceExpiryUtc:iso(state.at+120000)};
+   change(d,state.at);out.json.settlementReadback=d;
+  }
+  if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK")out.json.actualDurableConditionalEvidenceVerified=false;
+ }});
+ if(expectHold)await assert.rejects(()=>f.run(COMPLETION_VALIDATION_MODE),/ACTUAL_POST_OWNER_LIVE_PENDING_ACCOUNTING/);
+ else assert.equal((await f.run(COMPLETION_VALIDATION_MODE)).boundedConditionalRecoveryDemonstrated,false);
+ assert(!f.calls.some(x=>x.name?.endsWith("_LIVE_RECHECK")));
+});
+test("T163 one live followup is bounded even if the independent settlement remains unconfirmed",async()=>{
+ const f=fixture({deployedValidation:true,fullPositive:true,alter:(call,out,state)=>{
+  if(call.name.startsWith("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_")){
+   out.json.actualDurableConditionalEvidenceVerified=false;out.json.settlementReadback={databaseReadOnly:true,providerCalls:0,databaseWrites:0,independentlyVerifiedGroups:0,liveUnverifiedExecutedGroups:4,minimumEvidenceExpiryUtc:iso(state.at+120000)};
+  }
+  if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK")out.json.actualDurableConditionalEvidenceVerified=false;
+ }});const out=await f.run(COMPLETION_VALIDATION_MODE);
+ assert.equal(f.calls.filter(x=>x.name?.endsWith("_LIVE_RECHECK")).length,1);assert.equal(out.boundedConditionalRecoveryDemonstrated,false);
+});

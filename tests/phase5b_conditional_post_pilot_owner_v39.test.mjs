@@ -352,13 +352,13 @@ function ownerDatabaseFixture({expired=false,missing=false,badRun=false,rollback
 test("T154 independent owner session binds exact publication, original run, T6 PRE, preserved bytes and durable conditional bundle",async()=>{
  assert.notEqual(HEAD,P6_PHASE5B_REVIEWED_POLICY_ANCHOR,"runtime executable must not replace the immutable scientific code anchor");
  const f=ownerDatabaseFixture(),r=await f.read();assert.equal(r.independentlyVerifiedGroups,1);assert.equal(r.actualDurableConditionalEvidenceVerified,true);assert.equal(r.currentExactOperationVerificationAvailable,true);
- assert.equal(r.operations[0].postRunId,3001);assert.equal(r.operations[0].bodyHashesVerified,true);assert.equal(r.retainedDay5Cohort.conditionalBundleCount,1);assert.equal(r.retainedDay5Cohort.exactOriginalOperationAttribution,false);
+ assert.equal(r.liveUnverifiedExecutedGroups,0);assert.equal(r.operations[0].postRunId,3001);assert.equal(r.operations[0].bodyHashesVerified,true);assert.equal(r.retainedDay5Cohort.conditionalBundleCount,1);assert.equal(r.retainedDay5Cohort.exactOriginalOperationAttribution,false);
  assert.equal(r.sourceMappingPersisted,false);assert.equal(JSON.stringify(r).includes(GROUP),false);assert.equal(JSON.stringify(r).includes("leg:g5a:"),false);
  assert.equal(f.calls.at(-1).sql,"ROLLBACK");assert.equal(f.calls.filter(c=>c.sql==="ROLLBACK").length,1);
 });
 for(const expired of [true,false])test("T154 "+(expired?"expired":"absent")+" private source scope preserves separate durable-only Day5 observation without false loss or exact attribution",async()=>{
  const f=ownerDatabaseFixture({expired,missing:!expired}),r=await f.read();assert.equal(r.independentlyVerifiedGroups,0);assert.equal(r.actualDurableConditionalEvidenceVerified,false);
- assert.equal(r.currentExactOperationVerificationAvailable,false);assert.equal(r.historicalExactOperationReadbackRequired,true);assert.equal(r.retainedDay5Cohort.conditionalBundleCount,1);
+ assert.equal(r.liveUnverifiedExecutedGroups,0);assert.equal(r.currentExactOperationVerificationAvailable,false);assert.equal(r.historicalExactOperationReadbackRequired,true);assert.equal(r.retainedDay5Cohort.conditionalBundleCount,1);
  assert.equal(r.retainedDay5Cohort.scope,"DAY5_COHORT_NOT_EXACT_ORIGINAL_OPERATION_ATTRIBUTION");assert.equal(f.calls.some(c=>c.sql===CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL),false);
 });
 for(const [fault,match] of [["badRun",/ORIGINAL_T6_OPERATION_BINDING/],["rollbackLost",/ROLLBACK_ACK_UNKNOWN/],["beginLost",/fixture begin ACK lost/],["clockExpiry",/READBACK_STALE_OR_EXPIRED/]])
@@ -486,4 +486,22 @@ test("an original remote POST without its local ACK remains an ambiguity hold, n
   await assert.rejects(f.run("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS"),/MISSED_POST_REMOTE_ORIGINAL_WITHOUT_LOCAL_ACK_NO_REPLAY/);
   assert.equal(f.state.paidPosts.length,0);
  }finally{f.close();}
+});
+
+
+test("T154 a verified child must carry its original positive paid run ID",async()=>{
+ const f=ownerDatabaseFixture();f.operation.childRunId=null;
+ await assert.rejects(f.read(),/SETTLEMENT_OPERATION_SCOPE/);
+ assert.equal(f.calls.some(c=>c.sql.includes("FROM phase6_private.frozen_native_packet_v39")),false);
+ assert.equal(f.calls.at(-1).sql,"ROLLBACK");
+});
+
+
+test("T154 live exact source mapping without a settled bundle is a retryable read-only observation, never positive science",async()=>{
+ const f=ownerDatabaseFixture();for(const row of f.rows){row.bundle_id=null;row.bundle_bytes=null;row.bundle_sha256=null;}
+ const r=await f.read();assert.equal(r.liveUnverifiedExecutedGroups,1);assert.equal(r.independentlyVerifiedGroups,0);
+ assert.equal(r.actualDurableConditionalEvidenceVerified,false);assert.equal(r.currentExactOperationVerificationAvailable,true);
+ assert.equal(r.operations[0].rawSourceScopeCurrentlyAvailable,true);assert.equal(r.operations[0].status,"CONDITIONAL_BUNDLE_NOT_PRESENT");
+ assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);assert.equal(r.databaseReadOnly,true);
+ assert.equal(r.retainedDay5Cohort.conditionalBundleCount,0);assert.equal(f.calls.at(-1).sql,"ROLLBACK");
 });
