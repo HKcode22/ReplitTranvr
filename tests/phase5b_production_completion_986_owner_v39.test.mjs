@@ -67,8 +67,9 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
    else if(call.name.startsWith("FREE_ACCOUNT_"))json=audit(at).account;
    else if(call.name==="PRESERVATION_INITIAL")json={status:"P5B_RETENTION_AND_P7_STORAGE_METADATA_READONLY",totals:{cutoff_safe_pre_rows:0}};
    else if(call.name.startsWith("PILOT_INSPECT_"))json=inspect(call.args[2]);
+   else if(call.name.startsWith("PILOT_SOURCE_AMBIGUOUS_RECONCILE_"))json={};
    else if(call.name.startsWith("PILOT_SUBMISSION_"))json=prior?{status:"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY",dispatchIdentityReconciled:true,workflowDispatches:0,matchingRunIds:runIds}:{status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:4,acknowledgedRunIds:runIds};
-   else if(call.name.startsWith("PILOT_ACTUAL_READBACK_")||call.name==="PILOT_T6_AFTER_ORIGINAL_CUTOFFS"||call.name.startsWith("PILOT_FINAL_READBACK_"))json={status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE",readback:{status:fullPositive?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",independentOwnerReadback:true,conditional_packet_b_rows:fullPositive?4:0,physicalOutcomeCertified:false,
+   else if(call.name.startsWith("PILOT_ACTUAL_READBACK_")||call.name.startsWith("PILOT_AMBIGUOUS_SOURCE_READBACK_")||call.name==="PILOT_T6_AFTER_ORIGINAL_CUTOFFS"||call.name.startsWith("PILOT_FINAL_READBACK_"))json={status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE",readback:{status:fullPositive?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",independentOwnerReadback:true,conditional_packet_b_rows:fullPositive?4:0,physicalOutcomeCertified:false,
     ...(day8?{runDayIndex:8,horizon:call.args[2],observedAtUtc:iso(at),source_opportunities:4,durable_packet_b_rows:fullPositive?4:0,witnessed_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?4:0,witnessed_conditional_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?4:0,uncertain_rows:0,minimumEvidenceExpiryUtc:fullPositive?iso(at+3600000):null}:{})}};
    else if(call.name==="DAY8_NONPAID_PREPARATION")json={status:"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED"};
    else if(call.name==="DAY5_NONPAID_PREPARATION")json={status:"DAY5_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED",preparedQueryCountCertified:false};
@@ -141,9 +142,9 @@ test("T24 original-window ACK followed by actual zero-evidence readback stays sc
  assert.equal(out.sourceWindows[0].evidence.conditional_packet_b_rows,0);assert.deepEqual(out.scientificFamiliesClosed,[]);
  assert.equal(out.physicalGateOutCertified,false);assert.equal(out.conditionalPost,null);
 });
-test("unknown SOURCE ACK is saved and stops before a readback or second submission",async()=>{
+test("malformed unknown SOURCE ACK is saved and stops before a readback or second submission",async()=>{
  const f=fixture({alter:(call,out)=>{if(call.name.startsWith("PILOT_SUBMISSION_")){out.code=2;out.json={status:"DISPATCH_ACK_UNKNOWN_NO_REPLAY"};}}});
- await assert.rejects(()=>f.run("REPAIR_AUDIT_WAIT_FIRST_T24"),/FAILED_NO_AUTOMATIC_RETRY/);
+ await assert.rejects(()=>f.run("REPAIR_AUDIT_WAIT_FIRST_T24"),/AMBIGUOUS_SOURCE_RECEIPT_SCOPE/);
  assert.equal(f.calls.filter(x=>x.name?.startsWith("PILOT_SUBMISSION_")).length,1);assert(!f.calls.some(x=>x.name?.startsWith("PILOT_ACTUAL_READBACK_")));
  assert(f.saved.some(x=>x.value?.status==="DISPATCH_ACK_UNKNOWN_NO_REPLAY"));
 });
@@ -913,4 +914,56 @@ test("T163 one live followup is bounded even if the independent settlement remai
   if(call.name==="DAY5_CONDITIONAL_POST_OWNER_READBACK")out.json.actualDurableConditionalEvidenceVerified=false;
  }});const out=await f.run(COMPLETION_VALIDATION_MODE);
  assert.equal(f.calls.filter(x=>x.name?.endsWith("_LIVE_RECHECK")).length,1);assert.equal(out.boundedConditionalRecoveryDemonstrated,false);
+});
+
+
+function ambiguousSourceReceipt(status,{day=5,ids=[1001],ack=true,readback=true}={}){
+ const scope={runDayIndex:day,horizon:"T-24h",plannedDispatchUtc:day===8?"2026-12-02T03:45:00.000Z":"2026-11-29T15:45:00.000Z",
+  serviceWindowEndUtc:day===8?"2026-12-03T06:00:00.000Z":"2026-11-30T20:00:00.000Z"};
+ const base={schema:"v39.phase5b.prospective-source-pilot-owner.v1",reviewedMainSha:COMPLETION_DEPLOYED_MAIN,scope,status,
+  providerCallsByOwner:0,databaseWritesByOwner:0,variableWrites:0,githubSecretReads:0,paidGetsCertified:false,scientificFamilyClosureGranted:false};
+ if(status==="DISPATCH_ACK_UNKNOWN_NO_REPLAY")return {...base,workflowDispatches:2,acknowledgedRunIds:ack?[1001]:[]};
+ return {...base,workflowDispatches:0,matchingRunIds:ids,verifiedMatchingRunIds:ids,unresolvedOriginalQueryCount:4-ids.length,dispatchIdentityReconciled:ids.length===4,
+  readback:readback?{runDayIndex:day,horizon:"T-24h",independentOwnerReadback:true,source_opportunities:4,providerCalls:0,databaseWrites:0,scientificFamilyClosureGranted:false,conditional_packet_b_rows:0}:null};
+}
+test("T166 uncertain SOURCE ACK observes exact admitted original peers and cutoff-safe evidence without another paid submission",async()=>{
+ const terminal=Date.parse("2026-11-29T16:02:00.000Z");
+ const f=fixture({deployedValidation:true,alter:(call,out,state)=>{
+  if(call.name==="PILOT_SUBMISSION_T24h"){out.code=2;out.json=ambiguousSourceReceipt("DISPATCH_ACK_UNKNOWN_NO_REPLAY");}
+  if(call.name==="PILOT_SOURCE_AMBIGUOUS_RECONCILE_T24h"){out.code=2;out.json=ambiguousSourceReceipt("PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY");}
+  if(call.name==="PILOT_AMBIGUOUS_SOURCE_READBACK_T24h"){
+   out.json.readback={...out.json.readback,runDayIndex:5,horizon:"T-24h",source_opportunities:4,providerCalls:0,databaseWrites:0,scientificFamilyClosureGranted:false,
+    conditional_packet_b_rows:state.at>=terminal?1:0};
+  }
+ }});
+ await assert.rejects(f.run(COMPLETION_VALIDATION_MODE),/SOURCE_ADMISSION_UNCERTAIN_EVIDENCE_RETAINED_NO_REPLAY/);
+ const names=f.calls.filter(x=>x.name).map(x=>x.name);
+ assert.equal(names.filter(x=>x.startsWith("PILOT_SUBMISSION_")).length,1);
+ assert.equal(names.filter(x=>x.startsWith("PILOT_SOURCE_AMBIGUOUS_RECONCILE_")).length,1);
+ assert(names.filter(x=>x.startsWith("PILOT_AMBIGUOUS_SOURCE_READBACK_")).length>1);
+ assert(!names.some(x=>x.includes("POST_DISPATCH")||x==="PILOT_SUBMISSION_T6h"));
+ const final=f.saved.filter(x=>x.name==="PILOT_AMBIGUOUS_SOURCE_T24h").at(-1).value;
+ assert.deepEqual(final.verifiedOriginalRunIds,[1001]);assert.equal(final.unresolvedOriginalQueryCount,3);
+ assert.equal(final.sourceOpportunities,4);assert.equal(final.evidence.conditional_packet_b_rows,1);
+ assert.equal(final.includesAllOriginalCutoffs,true);assert.equal(final.newDispatches,0);assert.equal(final.newLaterAdmissionAllowed,false);
+ assert(!f.saved.some(x=>x.name==="COMPLETION"));
+});
+test("T166 missing or unidentifiable prior SOURCE evidence remains one bounded reconciliation and no fresh paid admission",async()=>{
+ for(const cfg of [{ids:[],readback:true},{ids:[1001],readback:false}]){
+  const f=fixture({deployedValidation:true,prior:true,alter:(call,out)=>{
+   if(call.name==="PILOT_SUBMISSION_T24h"){out.code=2;out.json=ambiguousSourceReceipt("PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY",cfg);}
+  }});
+  await assert.rejects(f.run(COMPLETION_VALIDATION_MODE),/SOURCE_ADMISSION_UNCERTAIN_EVIDENCE_RETAINED_NO_REPLAY/);
+  assert.equal(f.calls.filter(x=>x.name?.startsWith("PILOT_SUBMISSION_")).length,1);
+  assert.equal(f.calls.find(x=>x.name==="PILOT_SUBMISSION_T24h").args[0],"RECONCILE_PRIOR_INTENT_READONLY");
+  assert(!f.calls.some(x=>x.name?.startsWith("PILOT_AMBIGUOUS_SOURCE_READBACK_")||x.name?.includes("POST_DISPATCH")));
+  assert.equal(f.saved.find(x=>x.name==="PILOT_AMBIGUOUS_SOURCE_T24h").value.unresolvedOriginalQueryCount,4-cfg.ids.length);
+ }
+});
+test("T166 malformed partial SOURCE identity count holds before any extra observation",async()=>{
+ const f=fixture({deployedValidation:true,prior:true,alter:(call,out)=>{
+  if(call.name==="PILOT_SUBMISSION_T24h"){out.code=2;out.json=ambiguousSourceReceipt("PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY");out.json.unresolvedOriginalQueryCount=0;}
+ }});
+ await assert.rejects(f.run(COMPLETION_VALIDATION_MODE),/AMBIGUOUS_SOURCE_RECONCILIATION_ONLY/);
+ assert(!f.calls.some(x=>x.name?.startsWith("PILOT_AMBIGUOUS_SOURCE_READBACK_")));
 });

@@ -321,6 +321,7 @@ for(const fault of ["lostAck","emptyAck"])
 test("slow first acknowledged POST prevents remaining requests without deleting intent",async()=>{
  const dir=temporary();try{const f=ownerFixture(dir,{fault:"slowFirst"});await assert.rejects(f.run(),/FRESHNESS_INTENT_PRESERVED/);assert.equal(f.posts.length,1);assert.equal(readdirSync(dir).length,2);
   const prior=await f.run();assert.equal(prior.dispatchIdentityReconciled,false);assert.equal(prior.readiness.eligibleForDispatch,false);assert.equal(f.posts.length,1);
+  assert.deepEqual(prior.verifiedMatchingRunIds,[8001]);assert.equal(prior.unresolvedOriginalQueryCount,3);assert.equal(prior.workflowDispatches,0);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test("prior-intent reconciliation requires four unique original first-attempt owner run identities",async()=>{
@@ -461,3 +462,22 @@ for(const [day,path,sha,times] of [
   }
  });
 }
+
+
+test("T166 incomplete original SOURCE reconciliation exposes only individually verified unique identities, never new authority",async()=>{
+ for(const [change,expected] of [
+  [r=>r.pop(),[8001,8002,8003]],
+  [r=>{r[1].display_title=r[0].display_title;},[8003,8004]],
+  [r=>{r[1].head_sha="b".repeat(40);},[8001,8003,8004]],
+  [r=>{r[1].run_attempt=2;},[8001,8003,8004]]
+ ]){
+  const dir=temporary();try{
+   const f=ownerFixture(dir);await f.run();change(f.runs);const observed=await f.run("RECONCILE_PRIOR_INTENT_READONLY");
+   assert.equal(observed.dispatchIdentityReconciled,false);assert.deepEqual(observed.verifiedMatchingRunIds,expected);
+   assert.equal(observed.unresolvedOriginalQueryCount,4-expected.length);assert.equal(observed.workflowDispatches,0);
+   assert.equal(observed.readback.independentOwnerReadback,true);assert.equal(observed.readback.source_opportunities,4);
+   assert.equal(observed.readback.eligible_member_denominator_certified,false);
+   assert.equal(f.posts.length,4);assert.equal(observed.paidGetsCertified,false);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+ }
+});

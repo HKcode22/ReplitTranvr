@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-11-30T01:39:57.108Z",
-  "exactCandidate": "c5cb23e5278929e7c4b003f8fd64abdff0abd17a exact hosted CI 32/34 successful,2 running at observed check; new bounded I166/T163 and I157/T154 read-only settlement follow-up candidate requires its own exact CI. No scientific closure or new deployment.",
+  "exactCandidate": "c5cb23e5 exact hosted CI 34/34; e8d26093 exact CI 33/34 with malformed permanent test reference columns in source diagnostics 46337098360. Corrected reference fields and I169/T166 partial original SOURCE read-only observation candidate require their own exact hosted CI; no deployment or family closure.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 22,
@@ -48,7 +48,7 @@
         "I099",
         "I169"
       ],
-      "next": "Reconcile each selected original opportunity and reservation/binding to actual terminal receipt and member counts. Unbound count is unknown, not observed zero.",
+      "next": "Reconcile each selected original opportunity and reservation/binding to actual terminal receipt and member counts. Unbound count is unknown, not observed zero. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P1_SCIENTIFIC",
       "workstream": "source_effectiveness"
@@ -158,7 +158,7 @@
         "I170",
         "I171"
       ],
-      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required.",
+      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -390,7 +390,7 @@
         "I170",
         "I171"
       ],
-      "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required.",
+      "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"

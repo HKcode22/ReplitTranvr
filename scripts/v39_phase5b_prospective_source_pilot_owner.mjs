@@ -396,14 +396,19 @@ export async function runProspectivePilotOwner({mode,head,horizon,receiptDirecto
  if(mode==="INSPECT")return {...base,workflowDispatches:0,priorIntentPresent:Boolean(previous),readiness,status:"READONLY_ORIGINAL_PROSPECTIVE_WINDOW"};
  if(previous){
   const runs=await history(),hits=runs.filter(r=>previous.queryDigests.some(d=>r.display_title==="P5 SOURCE "+d));
-  const dispatchIdentityReconciled=hits.length===4&&new Set(hits.map(r=>r.display_title)).size===4&&hits.every(r=>{
+  // Preserve individually attributable originals even when the four-child
+  // admission is incomplete. A duplicated title is ambiguous for that query.
+  // No unmatched query is inferred unattempted, and none can be replayed.
+  const verified=hits.filter(r=>{
    const at=Date.parse(r.created_at);
-   return r.head_sha===head&&r.head_branch==="main"&&r.path===".github/workflows/"+PILOT_WORKFLOW&&r.event==="workflow_dispatch"&&r.run_attempt===1&&
+   return hits.filter(x=>x.display_title===r.display_title).length===1&&r.head_sha===head&&r.head_branch==="main"&&r.path===".github/workflows/"+PILOT_WORKFLOW&&r.event==="workflow_dispatch"&&r.run_attempt===1&&
     r.actor?.login===OWNER&&r.triggering_actor?.login===OWNER&&["queued","in_progress","waiting","requested","pending","completed"].includes(r.status)&&
     typeof r.created_at==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(r.created_at)&&Number.isFinite(at)&&
     at>=Math.floor(ms(previous.createdAtUtc)/1000)*1000&&at<=clock();
   });
+  const dispatchIdentityReconciled=hits.length===4&&verified.length===4;
   return {...base,status:"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY",workflowDispatches:0,matchingRunIds:hits.map(r=>r.id),matchingRuns:hits.length,
+   verifiedMatchingRunIds:verified.map(r=>r.id),unresolvedOriginalQueryCount:4-verified.length,
    dispatchIdentityReconciled,readiness,readback:first.preparedCount===scope.preparedTemplateCount?await readOwner(scope,{readback:true}):null};
  }
  if(!first.eligibleForDispatch)return {...base,status:first.status,workflowDispatches:0,readiness:first};

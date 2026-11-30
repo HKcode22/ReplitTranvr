@@ -415,8 +415,57 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   need(inspected&&["READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED","PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"].includes(inspected.readiness?.status),"PILOT_WAIT_LIMIT");
   const prior=inspected.readiness.status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY";
   if(!prior)await audits(key+"_PRE_DISPATCH");
-  const dispatch=await call("PILOT_SUBMISSION_"+key,"DB_AND_GH","scripts/v39_phase5b_prospective_source_pilot_owner.mjs",[prior?"RECONCILE_PRIOR_INTENT_READONLY":"DISPATCH_FIRST_WINDOW_ONCE",current,horizon,join(receiptDirectory,"source")]);
+  const sourceFile="scripts/v39_phase5b_prospective_source_pilot_owner.mjs",sourceDirectory=join(receiptDirectory,"source");
+  const dispatch=await call("PILOT_SUBMISSION_"+key,"DB_AND_GH",sourceFile,[prior?"RECONCILE_PRIOR_INTENT_READONLY":"DISPATCH_FIRST_WINDOW_ONCE",current,horizon,sourceDirectory],
+   prior?["PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"]:["DISPATCH_ACK_UNKNOWN_NO_REPLAY"]);
   need(!prior||dispatch?.status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"&&dispatch.workflowDispatches===0,"PRIOR_SOURCE_RECONCILIATION_ONLY_NO_REPLAY");
+  if(dispatch?.status==="DISPATCH_ACK_UNKNOWN_NO_REPLAY"||dispatch?.status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"&&dispatch.dispatchIdentityReconciled!==true){
+   const sameScope=r=>r?.schema==="v39.phase5b.prospective-source-pilot-owner.v1"&&r.reviewedMainSha===current&&
+    ["runDayIndex","horizon","plannedDispatchUtc","serviceWindowEndUtc"].every(k=>r.scope?.[k]===inspected.scope[k])&&
+    r.providerCallsByOwner===0&&r.databaseWritesByOwner===0&&r.variableWrites===0&&r.githubSecretReads===0&&
+    r.paidGetsCertified===false&&r.scientificFamilyClosureGranted===false;
+   const validIds=a=>Array.isArray(a)&&a.length<=4&&new Set(a).size===a.length&&a.every(x=>Number.isSafeInteger(x)&&x>0);
+   need(sameScope(dispatch),"AMBIGUOUS_SOURCE_RECEIPT_SCOPE");
+   if(!prior)need(Number.isSafeInteger(dispatch.workflowDispatches)&&dispatch.workflowDispatches>=1&&dispatch.workflowDispatches<=4&&
+    validIds(dispatch.acknowledgedRunIds)&&dispatch.acknowledgedRunIds.length<dispatch.workflowDispatches,"AMBIGUOUS_SOURCE_ACK_SCOPE");
+   // The exact local intent is mandatory in this mode. It cannot fall
+   // through to fresh admission even if a local receipt disappears.
+   const reconciled=prior?dispatch:await call("PILOT_SOURCE_AMBIGUOUS_RECONCILE_"+key,"DB_AND_GH",sourceFile,
+    ["RECONCILE_PRIOR_INTENT_READONLY",current,horizon,sourceDirectory],["PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"]);
+   const ids=reconciled?.verifiedMatchingRunIds;
+   need(sameScope(reconciled)&&reconciled.status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"&&reconciled.workflowDispatches===0&&
+    validIds(ids)&&Array.isArray(reconciled.matchingRunIds)&&ids.every(id=>reconciled.matchingRunIds.includes(id))&&
+    reconciled.unresolvedOriginalQueryCount===4-ids.length&&typeof reconciled.dispatchIdentityReconciled==="boolean"&&
+    (!reconciled.dispatchIdentityReconciled||ids.length===4),"AMBIGUOUS_SOURCE_RECONCILIATION_ONLY");
+   const verifyReadback=e=>need(e?.independentOwnerReadback===true&&e.runDayIndex===inspected.scope.runDayIndex&&e.horizon===horizon&&
+    e.source_opportunities===4&&e.providerCalls===0&&e.databaseWrites===0&&e.scientificFamilyClosureGranted===false,"AMBIGUOUS_SOURCE_ACTUAL_READBACK");
+   if(reconciled.readback!==null)verifyReadback(reconciled.readback);
+   const cutoff=timestamp(inspected.scope.serviceWindowEndUtc)-horizonOffsets[horizon],end=cutoff+5*60000;
+   const partial={horizon,sourceOpportunities:4,verifiedOriginalRunIds:ids,unresolvedOriginalQueryCount:4-ids.length,
+    originalLastPossibleCutoffUtc:new Date(cutoff).toISOString(),observationDeadlineUtc:new Date(end).toISOString(),
+    readOnly:true,newDispatches:0,automaticReplay:false,newLaterAdmissionAllowed:false,evidence:reconciled.readback,runs:[]};
+   await save("PILOT_AMBIGUOUS_SOURCE_"+key,partial);
+   // Keep the selected query denominator and observe known originals only.
+   // If there is no exact prepared-window evidence or no attributable run,
+   // retain the receipt and HOLD rather than poll an unsupported scope.
+   if(ids.length&&reconciled.readback!==null&&clock()<end){
+    await waitUntil(timestamp(inspected.scope.plannedDispatchUtc));
+    for(let polls=0;polls<=300;polls++){
+     const runs=[];for(const id of ids)runs.push(verifyCompletionSourceRun(await api(root+"/actions/runs/"+id),id,current,clock()));
+     const receipt=await call("PILOT_AMBIGUOUS_SOURCE_READBACK_"+key,"DB_AND_GH",sourceFile,["READBACK",current,horizon,sourceDirectory]);
+     need(receipt?.status==="READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE","AMBIGUOUS_SOURCE_ACTUAL_READBACK");verifyReadback(receipt.readback);
+     partial.evidence=receipt.readback;partial.runs=runs;
+     partial.observedThroughUtc=new Date(clock()).toISOString();partial.includesAllOriginalCutoffs=clock()>=cutoff;
+     await save("PILOT_AMBIGUOUS_SOURCE_"+key,partial);
+     if(clock()>=end)break;
+     if(polls===300)break;
+     await waitUntil(Math.min(end,clock()+60000));
+    }
+   }
+   out.partialSourceReconciliation=partial;
+   await save("COMPLETION_PROGRESS",out);
+   need(false,"SOURCE_ADMISSION_UNCERTAIN_EVIDENCE_RETAINED_NO_REPLAY");
+  }
   need(dispatch?.status==="FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF"||
    dispatch?.status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"&&dispatch.dispatchIdentityReconciled===true,"PILOT_ACK_UNKNOWN_NO_REPLAY");
   const runIds=dispatch.acknowledgedRunIds??dispatch.matchingRunIds;
