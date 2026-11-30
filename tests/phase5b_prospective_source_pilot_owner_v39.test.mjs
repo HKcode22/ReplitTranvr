@@ -7,7 +7,7 @@ import {dirname,join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {
- PILOT_REPO,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_PLAN_PATH,PILOT_PLAN_SHA256,PILOT_DAY8_PLAN_PATH,PILOT_DAY8_PLAN_SHA256,PILOT_PRESERVATION_SQL,
+ PILOT_REPO,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_PLAN_PATH,PILOT_PLAN_SHA256,PILOT_DAY8_PLAN_PATH,PILOT_DAY8_PLAN_SHA256,PILOT_DAY6_PLAN_PATH,PILOT_DAY6_PLAN_SHA256,PILOT_DAY7_PLAN_PATH,PILOT_DAY7_PLAN_SHA256,PILOT_CALENDAR,PILOT_PRESERVATION_SQL,
  readProspectivePilotScope,projectProspectivePilotReadiness,makeProspectivePilotChildInputs,
  projectProspectivePilotPreservation,readProspectivePilotOwner,runProspectivePilotOwner,prospectivePilotGithubEnv,prospectivePilotProductionDatabaseUrl
 } from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
@@ -395,3 +395,69 @@ test("T166 read-only prior reconciliation requires authentic existing intent and
   await assert.rejects(f.run("RECONCILE_PRIOR_INTENT_READONLY"),/PRIOR_INTENT_REQUIRED_NO_REPLAY/);assert.equal(f.posts.length,4);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test("I169/T166 missing draw or preparation after the original prearm deadline is terminal, not a wait",()=>{
+ for(const day of [5,6,7,8])for(const draw of [0,4]){
+  const scope=readProspectivePilotScope("T-24h",undefined,day);
+  const past=new Date(Date.parse(scope.prearmClosesUtc)+1).toISOString();
+  const result=projectProspectivePilotReadiness(scope,[],past,draw,0);
+  assert.equal(result.status,"MISSED_ORIGINAL_PREARM_WINDOW_NO_BACKFILL");
+  assert.equal(result.missingReason,draw===0?"ORIGINAL_DRAW_MISSING":"ORIGINAL_PREPARATION_MISSING");
+  assert.equal(result.nextEligibleAtUtc,null);assert.equal(result.eligibleForDispatch,false);
+  assert.equal(projectProspectivePilotReadiness(scope,[],scope.prearmClosesUtc,draw,0).status,draw===0?"WAIT_ORIGINAL_EARLY_DRAW":"WAIT_ORIGINAL_DAY_PREPARATION");
+ }
+});
+for(const [day,path,sha,times] of [
+ [6,PILOT_DAY6_PLAN_PATH,PILOT_DAY6_PLAN_SHA256,["2026-11-30T19:45:00.000Z","2026-12-01T13:45:00.000Z","2026-12-01T18:15:00.000Z"]],
+ [7,PILOT_DAY7_PLAN_PATH,PILOT_DAY7_PLAN_SHA256,["2026-11-30T23:45:00.000Z","2026-12-01T17:45:00.000Z","2026-12-01T22:15:00.000Z"]]
+]){
+ test("I169/T166 exact earlier Day"+day+" plan can be assessed, never admitted by this helper",()=>{
+  assert.equal(H(readFileSync(path)),sha);
+  for(const [i,horizon] of ["T-24h","T-6h","T-90m"].entries()){
+   const scope=readProspectivePilotScope(horizon,undefined,day);
+   assert.equal(scope.plannedDispatchUtc,times[i]);assert.equal(scope.readOnlyAssessment,true);assert.equal(scope.preparationOpensUtc,null);
+   assert.equal(scope.preparedTemplateCount,192);assert.equal(scope.queryKeys.length,4);
+   const rows=scope.queryKeys.map(key=>({query_digest:H(key),query_key:key,manifest_sha256:PILOT_MANIFEST,run_day_index:day,
+    slot_id:key.split(".")[2],horizon,state:"PREPARED",github_run_id:"00000",planned_dispatch_utc:scope.plannedDispatchUtc,
+    hard_latest_dispatch_utc:new Date(Date.parse(scope.plannedDispatchUtc)+120000).toISOString(),
+    prediction_cutoff_utc:new Date(Date.parse(scope.plannedDispatchUtc)+900000).toISOString(),api_units_per_attempt:2,max_physical_attempts:1,
+    existing_attempt_sha256:null,existing_prearm_sha256:null,existing_original_population_query_id:null}));
+   const r=projectProspectivePilotReadiness(scope,rows,scope.prearmOpensUtc,4,192);
+   assert.equal(r.status,"READONLY_FIRST_WINDOW_READY_FOR_SEPARATE_REVIEW");assert.equal(r.unusedQueries,4);assert.equal(r.eligibleForDispatch,false);
+   assert.throws(()=>makeProspectivePilotChildInputs(scope,rows,null,[],scope.prearmOpensUtc),/ASSESSMENT_ONLY_NO_ROUTING/);
+   rows[0].existing_attempt_sha256=H("prior");
+   assert.equal(projectProspectivePilotReadiness(scope,rows,scope.prearmOpensUtc,4,192).status,"EXISTING_OR_STOPPED_FIRST_WINDOW_NO_REPLAY");
+  }
+  const changed=Buffer.concat([readFileSync(path),Buffer.from(" ")]);
+  assert.throws(()=>readProspectivePilotScope("T-24h",changed,day),/EXACT_PLANNING_BYTES/);
+ });
+ test("earlier Day"+day+" assessment cannot reach routing or owner dispatch/intent code",async()=>{
+  const scope=readProspectivePilotScope("T-24h",undefined,day);let calls=0;
+  const forbidden=async()=>{calls++;throw Error("unexpected effect");};
+  await assert.rejects(readProspectivePilotOwner({query:forbidden},scope,{routing:true}),/ASSESSMENT_ONLY_NO_ROUTING/);
+  for(const mode of ["INSPECT","DISPATCH_FIRST_WINDOW_ONCE","RECONCILE_PRIOR_INTENT_READONLY","READBACK"]){
+   await assert.rejects(runProspectivePilotOwner({mode,head:HEAD,horizon:"T-24h",receiptDirectory:"/should-not-be-created",runDayIndex:day},{gh:forbidden,readOwner:forbidden}),/ASSESSMENT_ONLY_NO_OWNER_PILOT/);
+  }
+  assert.equal(calls,0);
+ });
+ test("earlier Day"+day+" actual read-only reader requires exact commissioned calendar",async()=>{
+  const scope=readProspectivePilotScope("T-24h",undefined,day),at="2026-11-30T01:27:10.000Z";
+  for(const calendar of [PILOT_CALENDAR,H("foreign calendar")]){
+   const calls=[],client={query:async(sql,args)=>{
+    calls.push(sql);let rows=[];
+    if(sql.startsWith("SELECT current_database()"))rows=[{db:"neondb",actor:"neondb_owner",login:"neondb_owner",version:160008,ro:"on",replica:false,at}];
+    else if(sql.startsWith("SELECT manifest_sha256"))rows=[{manifest_sha256:PILOT_MANIFEST,calendar_hash:calendar}];
+    else if(sql.includes("adb_incident_stop"))rows=[{n:0}];
+    else if(sql.startsWith("SELECT c.scheduled_start_utc"))rows=[{scheduled_start_utc:scope.serviceStartUtc,calendar_hash:calendar,draw_count:0,prepared_count:0}];
+    else if(sql==="SELECT clock_timestamp() at")rows=[{at}];
+    else if(!/^(BEGIN|SET LOCAL|SELECT q.query_digest|ROLLBACK)/.test(sql))throw Error("unexpected query");
+    return {rows,rowCount:rows.length};
+   }};
+   if(calendar===PILOT_CALENDAR){
+    const r=await readProspectivePilotOwner(client,scope);assert.equal(r.status,"WAIT_ORIGINAL_EARLY_DRAW");assert.equal(r.eligibleForDispatch,false);assert.equal(r.privateChildInputs,undefined);
+   }else await assert.rejects(readProspectivePilotOwner(client,scope),/ACTUAL_STUDY_AUTHORIZATION/);
+   assert.equal(calls.at(-1),"ROLLBACK");assert(calls.every(x=>/^(BEGIN|SET LOCAL|SELECT|ROLLBACK)/.test(x)));
+  }
+ });
+}

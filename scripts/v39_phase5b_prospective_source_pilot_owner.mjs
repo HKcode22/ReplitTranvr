@@ -21,9 +21,21 @@ export const PILOT_PLAN_SHA256="a2d75b5dc24ffab21cd21368ea2864cfffa905aaa3b5e0ce
 export const PILOT_PLAN_PATH="data-collection/phase5/planning/phase6-source-day-05.json";
 export const PILOT_DAY8_PLAN_SHA256="5827f74d34db031728ad29b2ea1a98dd548affc82aeb234a4b2993ace5a16dfb";
 export const PILOT_DAY8_PLAN_PATH="data-collection/phase5/planning/phase6-source-day-08.json";
+export const PILOT_DAY6_PLAN_PATH="data-collection/phase5/planning/phase6-source-day-06.json";
+export const PILOT_DAY6_PLAN_SHA256="3dc1c0ad87a94736da7740a7b24cc13d76a009695e826c79ac5b87272e83a726";
+export const PILOT_DAY7_PLAN_PATH="data-collection/phase5/planning/phase6-source-day-07.json";
+export const PILOT_DAY7_PLAN_SHA256="2de31ff014ab83661b37112c03674b31b5dac728b0531f30c6521eeab29903fd";
+export const PILOT_CALENDAR="55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b";
+// Earlier original windows are assessment-only. Neither a plan byte match
+// nor a pristine DB query confers a new pilot allocation or dispatch permit.
+const assessmentOnly=day=>day===6||day===7;
 const DAY_PLANS=Object.freeze({
  5:Object.freeze({path:PILOT_PLAN_PATH,sha256:PILOT_PLAN_SHA256,serviceStartUtc:"2026-11-30T16:00:00.000Z",templateCount:288,
   horizonCount:96,preparationOpensUtc:"2026-11-29T03:45:00.000Z"}),
+ 6:Object.freeze({path:PILOT_DAY6_PLAN_PATH,sha256:PILOT_DAY6_PLAN_SHA256,serviceStartUtc:"2026-12-01T20:00:00.000Z",templateCount:192,
+  horizonCount:64,preparationOpensUtc:null}),
+ 7:Object.freeze({path:PILOT_DAY7_PLAN_PATH,sha256:PILOT_DAY7_PLAN_SHA256,serviceStartUtc:"2026-12-02T00:00:00.000Z",templateCount:192,
+  horizonCount:64,preparationOpensUtc:null}),
  8:Object.freeze({path:PILOT_DAY8_PLAN_PATH,sha256:PILOT_DAY8_PLAN_SHA256,serviceStartUtc:"2026-12-03T04:00:00.000Z",templateCount:192,
   horizonCount:64,preparationOpensUtc:"2026-12-01T16:00:00.000Z"})
 });
@@ -79,7 +91,8 @@ export function readProspectivePilotScope(horizon,bytes,runDayIndex=5){
   planSha256:plan.sha256,preparedTemplateCount:plan.templateCount,serviceStartUtc:p.expectedServiceStartUtc,serviceWindowEndUtc:four[0].serviceWindowEndUtc,plannedDispatchUtc:new Date(first).toISOString(),
   preparationOpensUtc:plan.preparationOpensUtc,
   prearmOpensUtc:new Date(first-90*60000).toISOString(),prearmClosesUtc:new Date(first-15*60000).toISOString(),
-  maximumChildDispatches:4,maximumApiUnits:8,queryKeys:four.map(t=>t.queryKey).sort()};
+  maximumChildDispatches:4,maximumApiUnits:8,queryKeys:four.map(t=>t.queryKey).sort(),
+  ...(assessmentOnly(runDayIndex)?{readOnlyAssessment:true}:{})};
  return Object.freeze(scope);
 }
 function checkScope(s){
@@ -92,6 +105,12 @@ export function projectProspectivePilotReadiness(scope,rows,observedAtUtc,drawCo
  if(![0,4].includes(drawCount)||!COUNT(preparedCount)||preparedCount>scope.preparedTemplateCount||!Array.isArray(rows)||rows.length>4)hold("DRAW_OR_QUERY_COUNT");
  if(rows.length===0){
   if(preparedCount!==0)hold("PARTIAL_PREPARED_FIRST_WINDOW");
+  // No rows after the immutable prearm deadline are a missed opportunity,
+  // not an indefinite preparation wait or a reason to manufacture a draw.
+  if(now>ms(scope.prearmClosesUtc))return {status:"MISSED_ORIGINAL_PREARM_WINDOW_NO_BACKFILL",
+   observedAtUtc:iso(observedAtUtc),preparedCount,drawCount,unusedQueries:null,
+   missingReason:drawCount===0?"ORIGINAL_DRAW_MISSING":"ORIGINAL_PREPARATION_MISSING",
+   nextEligibleAtUtc:null,eligibleForDispatch:false};
   return {status:drawCount===0?"WAIT_ORIGINAL_EARLY_DRAW":"WAIT_ORIGINAL_DAY_PREPARATION",observedAtUtc:iso(observedAtUtc),preparedCount,drawCount,
    nextEligibleAtUtc:scope.preparationOpensUtc,eligibleForDispatch:false};
  }
@@ -110,15 +129,16 @@ export function projectProspectivePilotReadiness(scope,rows,observedAtUtc,drawCo
  }
  const status=unused!==4?"EXISTING_OR_STOPPED_FIRST_WINDOW_NO_REPLAY":now<ms(scope.prearmOpensUtc)?"WAIT_ORIGINAL_PREARM_WINDOW":
   now>ms(scope.prearmClosesUtc)?"MISSED_ORIGINAL_PREARM_WINDOW_NO_BACKFILL":"READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED";
- return {status,observedAtUtc:iso(observedAtUtc),preparedCount,drawCount,unusedQueries:unused,
-  nextEligibleAtUtc:status==="WAIT_ORIGINAL_PREARM_WINDOW"?scope.prearmOpensUtc:null,eligibleForDispatch:status==="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED"};
+ const readOnlyReady=assessmentOnly(scope.runDayIndex)&&status==="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED";
+ return {status:readOnlyReady?"READONLY_FIRST_WINDOW_READY_FOR_SEPARATE_REVIEW":status,observedAtUtc:iso(observedAtUtc),preparedCount,drawCount,unusedQueries:unused,
+  nextEligibleAtUtc:status==="WAIT_ORIGINAL_PREARM_WINDOW"?scope.prearmOpensUtc:null,eligibleForDispatch:!readOnlyReady&&status==="READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED"};
 }
 
 /** Routing hints from exact retained planning bytes, not signer authority.
  * No signature or paid GO is claimed here. Each existing protected child
  * independently rereads and authenticates these exact immutable selectors. */
 export function makeProspectivePilotChildInputs(scope,queries,indexRow,registryRows,observedAtUtc){
- checkScope(scope);const now=ms(observedAtUtc);
+ checkScope(scope);if(assessmentOnly(scope.runDayIndex))hold("ASSESSMENT_ONLY_NO_ROUTING");const now=ms(observedAtUtc);
  if(!indexRow||indexRow.run_day_index!==scope.runDayIndex||indexRow.manifest_sha256!==PILOT_MANIFEST||
    !ID(indexRow.revision)||indexRow.revision>1024||ms(indexRow.retention_not_after_utc)<=now||ms(indexRow.committed_at_utc)>now||
    !Buffer.isBuffer(indexRow.review_wire_bytes)||indexRow.review_wire_bytes.length>4096)hold("CURRENT_RETAINED_INDEX");
@@ -255,7 +275,7 @@ export function projectProspectivePilotPreservation(scope,rows,observedAtUtc){
 
 /** Existing Replit owner connection, read-only transaction. No new credential. */
 export async function readProspectivePilotOwner(client,scope,{routing=false,readback=false}={}){
- checkScope(scope);let attempted=false;
+ checkScope(scope);if(assessmentOnly(scope.runDayIndex)&&routing)hold("ASSESSMENT_ONLY_NO_ROUTING");let attempted=false;
  const rollback=async()=>{attempted=false;try{await client.query("ROLLBACK");}catch{hold("ROLLBACK_ACK_UNKNOWN");}};
  try{
   attempted=true;await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -263,7 +283,8 @@ export async function readProspectivePilotOwner(client,scope,{routing=false,read
   const who=(await client.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int version,current_setting('transaction_read_only') ro,pg_is_in_recovery() replica,clock_timestamp() at")).rows[0];
   if(who?.db!=="neondb"||who.actor!=="neondb_owner"||who.login!=="neondb_owner"||who.ro!=="on"||who.replica!==false||!Number.isSafeInteger(who.version)||who.version<160000||who.version>=170000)hold("OWNER_READONLY_CONTEXT");
   const at=iso(who.at),auth=(await client.query("SELECT manifest_sha256,calendar_hash FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL")).rows;
-  if(auth.length!==1||auth[0].manifest_sha256!==PILOT_MANIFEST||!SHA(auth[0].calendar_hash))hold("ACTUAL_STUDY_AUTHORIZATION");
+  if(auth.length!==1||auth[0].manifest_sha256!==PILOT_MANIFEST||!SHA(auth[0].calendar_hash)||
+   assessmentOnly(scope.runDayIndex)&&auth[0].calendar_hash!==PILOT_CALENDAR)hold("ACTUAL_STUDY_AUTHORIZATION");
   if((await client.query("SELECT count(*)::int n FROM clean.adb_incident_stop WHERE NOT resolved")).rows[0]?.n!==0)hold("UNRESOLVED_STOP");
   const day=(await client.query("SELECT c.scheduled_start_utc,c.calendar_hash,(SELECT count(*)::int FROM clean.adb_sampling_draw d WHERE d.run_day_index=c.run_day_index) draw_count,(SELECT count(*)::int FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.run_day_index=c.run_day_index) prepared_count FROM clean.adb_phase6_calendar_day c WHERE run_day_index=$2",[PILOT_MANIFEST,scope.runDayIndex])).rows;
   if(day.length!==1||day[0].calendar_hash!==auth[0].calendar_hash||iso(day[0].scheduled_start_utc)!==scope.serviceStartUtc)hold("ACTUAL_CALENDAR_DRIFT");
@@ -321,6 +342,7 @@ function storedIntent(path,scope,head){
 
 export async function runProspectivePilotOwner({mode,head,horizon,receiptDirectory,runDayIndex=5},{gh,readOwner,now=Date.now}={}){
  if(!MODES.includes(mode)||!CODE(head)||typeof gh!=="function"||typeof readOwner!=="function")hold("OWNER_COMMAND_SCOPE");
+ if(assessmentOnly(runDayIndex))hold("ASSESSMENT_ONLY_NO_OWNER_PILOT");
  const scope=readProspectivePilotScope(horizon,undefined,runDayIndex);privateDirectory(receiptDirectory);
  const intentFile=join(receiptDirectory,"day"+scope.runDayIndex+"-"+horizon.replace(/[^A-Za-z0-9]/g,"")+"-first-window.json");
  const previous=storedIntent(intentFile,scope,head);let last=-Infinity,requests=0,dispatches=0;
