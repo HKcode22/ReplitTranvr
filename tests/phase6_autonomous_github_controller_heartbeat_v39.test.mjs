@@ -231,15 +231,15 @@ test("primary expiry current-main pin, explicit apply, and actual scheduled job 
   P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:ID,
   P5_PRIMARY_FIDS_EXPIRY_APPROVAL:"APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER"};
  const latest={...run(600,{conclusion:"success"}),run_attempt:1};
- const actual={id:601,run_id:600,name:"primary-fids-expiry",status:"completed",conclusion:"success",
+ const actual={id:601,run_id:600,head_sha:ID,run_attempt:1,name:"primary-fids-expiry",status:"completed",conclusion:"success",
   steps:[{name:"Verify exact main and execute only bounded primary FIDS expiry",status:"completed",conclusion:"success"}]};
- async function observe(patch={},row=latest,job=actual){
+ async function observe(patch={},row=latest,job=actual,body){
   const calls=[];
   const x=await readP6GithubAutoControllerHeartbeat({...enabled,...patch},{now:()=>new Date(T),fetcher:async(url,opts)=>{
    calls.push(url);assert.equal(opts.method,"GET");
    if(url.includes("/actions/runs/600/jobs?")){
     if(job===null)return {ok:false};
-    return {ok:true,json:async()=>({total_count:1,jobs:[job]})};
+    return {ok:true,json:async()=>body??({total_count:1,jobs:[job]})};
    }
    const rows=url.includes("phase5-primary-fids-expiry-no-provider.yml")?(row?[row]:[]):[run(calls.length)];
    return {ok:true,json:async()=>({total_count:rows.length,workflow_runs:rows})};
@@ -264,10 +264,17 @@ test("primary expiry current-main pin, explicit apply, and actual scheduled job 
   [{},latest,{...actual,conclusion:"skipped"},"SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP"],
   [{},latest,{...actual,steps:[]},"SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP"],
   [{},latest,{...actual,run_id:999},"SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP"],
+  [{},latest,{...actual,head_sha:"c".repeat(40)},"SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP"],
+  [{},latest,{...actual,run_attempt:2},"SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP"],
   [{},latest,null,"SCHEDULE_JOB_EVIDENCE_UNAVAILABLE"]
  ]){
   const x=await observe(patch,row,job);
   assert.equal(x.p.state,state);assert.equal(x.p.latestExecutedJobVerified,false);assert.equal(x.attention,true);
+ }
+ for(const body of [{total_count:2,jobs:[actual]},{jobs:[actual]},
+  {total_count:2,jobs:[actual,{...actual,id:602}]},
+  {total_count:2,jobs:[actual,{...actual,name:"other"}]}]){
+  const x=await observe({},latest,actual,body);assert.equal(x.p.latestExecutedJobVerified,false);assert.equal(x.attention,true);
  }
 });
 
@@ -280,10 +287,10 @@ test("native primary schedule warning remains while exact current-main backup ch
  const job={id:701,run_id:700,head_sha:ID,run_attempt:1,name:"primary-fids-expiry",
   status:"completed",conclusion:"success",completed_at:"2026-11-14T01:56:00Z",
   steps:[{name:"Verify exact main and execute only bounded primary FIDS expiry",status:"completed",conclusion:"success"}]};
- async function check(candidate=child,jobs=[job]){
+ async function check(candidate=child,jobs=[job],total=jobs.length){
   return readP6GithubAutoControllerHeartbeat(e,{now:()=>new Date(T),fetcher:async(url,opts)=>{
    assert.equal(opts.method,"GET");
-   if(url.includes("/actions/runs/700/jobs?"))return {ok:true,json:async()=>({total_count:jobs.length,jobs})};
+   if(url.includes("/actions/runs/700/jobs?"))return {ok:true,json:async()=>({total_count:total,jobs})};
    if(url.includes("phase5-primary-fids-expiry-no-provider.yml")&&url.includes("event=workflow_dispatch"))
     return {ok:true,json:async()=>({total_count:1,workflow_runs:[candidate]})};
    if(url.includes("phase5-primary-fids-expiry-no-provider.yml"))
@@ -303,9 +310,15 @@ test("native primary schedule warning remains while exact current-main backup ch
  const skipped=await check({...child,conclusion:"skipped"},[]);
  assert.equal(skipped.primaryFidsExpiry.backup.state,"BACKSTOP_CHILD_NOT_SUCCESSFUL");
  assert.equal(skipped.primaryFidsExpiry.backup.executedStepVerified,false);
- const fullBackstop=await check({...child,display_title:"P5 FULL RETENTION BACKSTOP CHILD"});
+ const fullChild={...child,display_title:"P5 FULL RETENTION BACKSTOP CHILD"};
+ const other={...job,id:702,name:"phase7-expiry"};
+ const fullBackstop=await check(fullChild,[job,other]);
  assert.equal(fullBackstop.primaryFidsExpiry.backup.state,"BACKSTOP_CHILD_STEP_RECENT_NOT_DELETION_PROOF");
  assert.equal(fullBackstop.primaryFidsExpiry.backup.executedStepVerified,true);
+ for(const [jobs,total] of [[[job],2],[[job,{...other,id:job.id}],2],[[job,{...other,head_sha:"c".repeat(40)}],2],[[job,{...other,run_attempt:2}],2],[[job,{...other,name:job.name}],2],[[job,{...other,status:"in_progress",conclusion:null}],2]]){
+  const bad=await check(fullChild,jobs,total);assert.equal(bad.primaryFidsExpiry.backup.state,"BACKSTOP_CHILD_STEP_UNVERIFIED");
+  assert.equal(bad.primaryFidsExpiry.backup.executedStepVerified,false);assert.equal(bad.primaryFidsExpiry.backup.actualRetentionReceiptVerified,false);
+ }
 });
 
 test("native notification branch is dormant before activation and ignores old historical gaps",async()=>{
@@ -331,7 +344,7 @@ test("armed current-main monitoring distinguishes executed step, skipped draw, m
  const arm={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"true"};
  const readers=patch=>async url=>{
   const id=Number(url.match(/runs\/(\d+)\/jobs/)[1]),lane=a.find(x=>x.mostRecentRun.id===id).lane;
-  const jobs=jobsByLane[lane].map(([name,step],i)=>({id:1000+i,run_id:id,name,status:"completed",conclusion:"success",steps:step?[{name:step,status:"completed",conclusion:"success"}]:[]}));
+  const jobs=jobsByLane[lane].map(([name,step],i)=>({id:1000+i,run_id:id,head_sha:ID,run_attempt:1,name,status:"completed",conclusion:"success",steps:step?[{name:step,status:"completed",conclusion:"success"}]:[]}));
   patch?.(lane,jobs);
   return {total_count:jobs.length,jobs};
  };
@@ -339,6 +352,12 @@ test("armed current-main monitoring distinguishes executed step, skipped draw, m
  assert.equal(good.incidentCount,0);
  assert.equal(good.realDueDrawOrPreparationVerified,false);
  assert.equal(good.flightCollectionVerified,false);
+ // A native schedule result must pass the same exact job census as an independent dispatch.
+ for(const corrupt of [j=>{j[0].head_sha="c".repeat(40);},j=>{j[0].run_attempt=2;},j=>{j.push({...j[0],name:"another"});},j=>{j.push({...j[0],id:12345,status:"in_progress",conclusion:null});}]){
+  const bad=await reviewP6ActiveStandaloneNotifications(report,arm,readers((lane,jobs)=>{if(lane==="PRE")corrupt(jobs);}));
+  assert.deepEqual(bad.incidents.filter(i=>i.lane==="PRE").map(i=>i.reason),["JOB_EVIDENCE_INCOMPLETE"]);
+  assert.equal(bad.incidentCount,1);assert.equal(bad.flightCollectionVerified,false);
+ }
  const redactions={PRE:"One signed bounded lease tick — original Stage***4 and no paid provider",
   PRE_RECOVERY:"Bounded existing V***87 reaper, UNKNOWN quarantines never replay",
   T24:"Current signed T24 packets through original Stage***4 and independent V***8***"};
