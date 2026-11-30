@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {Pool} from "pg";
 import {describe,it,expect} from "vitest";
 import {buildPhase7PairedDerivedCandidate} from "../server/lib/disruption/phase7PairedDerivedReleaseCandidate_v39";
-import {validateDurableDerivedBundle,hashPhase7DurableCandidate,writeReviewedPhase7DurableBundle,reconcileReviewedPhase7DurableBundle,persistOrReconcileReviewedPhase7Bundle,type Phase7DurableDerivedBundle,type Phase7DurableBundleApproval} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
+import {preflightPhase7DurableBundleActors,validateDurableDerivedBundle,hashPhase7DurableCandidate,writeReviewedPhase7DurableBundle,reconcileReviewedPhase7DurableBundle,persistOrReconcileReviewedPhase7Bundle,type Phase7DurableDerivedBundle,type Phase7DurableBundleApproval} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import type {Phase7DerivedReleaseContract,Phase6ReleaseHorizon} from "../server/lib/disruption/phase6DerivedTrainingReleaseContract_v39";
 import type {Phase7ApprovedDerivedInput} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
 const sha=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -81,4 +81,51 @@ describe.skipIf(db!=="postgresql://postgres:postgres@127.0.0.1:5432/neondb?sslmo
    expect((await admin.query("SELECT phase7_private.research_expiry_status_v39() AS s")).rows[0].s).toMatchObject({dueBundles:0,dueFragments:0,dueLinks:0});
   }finally{await Promise.all([writer.end(),reader.end(),admin.end()])}
  },30000);
+});
+
+// F048/S008: deterministic local fault ports, not production DB evidence.
+describe("durable bundle transaction cleanup and round trips",()=>{
+ const actors={writerRole:"phase7_test_writer",readerRole:"phase7_test_reader"};
+ function port(role:string,ro:boolean,rows:unknown[]=[],faults:string[]=[]){
+  const queries:string[]=[],released:(boolean|Error|undefined)[]=[];
+  const actor={actor:role,login:role,ro:ro?"on":"off",db:"neondb",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:ro,can_read_any:ro,can_write:!ro,can_write_any:!ro,can_update:false,can_reference:false,can_mutate:false,db_clock:now};
+  const pool={connect:async()=>({query:async(sql:string)=>{
+   const key=sql.startsWith("BEGIN")?"BEGIN":sql.startsWith("SET LOCAL")?"SET":sql.startsWith("SELECT clock_timestamp()")?"ACTOR":sql.startsWith("SELECT bundle_sha256")?"READ":sql.startsWith("INSERT")?"INSERT":sql;
+   queries.push(key);if(faults.includes(key))throw Error("synthetic "+key);
+   return {rows:key==="ACTOR"?[actor]:key==="READ"?rows:[],rowCount:key==="INSERT"?1:0};
+  },release:(err?:boolean|Error)=>released.push(err)})} as unknown as Pool;
+  return {pool,queries,released};
+ }
+ const exact=()=>{const {bundle,approval}=fixture(),v=validateDurableDerivedBundle(contract,bundle,approval,now);return {bundle,approval,rows:[{bundle_sha256:v.bundleSha256,approval_sha256:v.approvalSha256,row_count:v.rowCount,research_expiry_utc:v.researchExpiryUtc,payload_bytes:Buffer.from(v.bytes)}]};};
+ it("one rollback per exact read and successful preflight; no duplicate transaction cleanup",async()=>{
+  const {bundle,approval,rows}=exact(),w=port(actors.writerRole,false),r=port(actors.readerRole,true,rows);
+  await preflightPhase7DurableBundleActors(w.pool,r.pool,contract,actors);
+  expect(w.queries).toEqual(["BEGIN","SET","ACTOR","ROLLBACK"]);expect(r.queries).toEqual(["BEGIN","SET","ACTOR","ROLLBACK"]);
+  await reconcileReviewedPhase7DurableBundle(r.pool,contract,bundle,approval,actors,now);
+  expect(r.queries.slice(4)).toEqual(["BEGIN","SET","ACTOR","READ","ACTOR","ROLLBACK"]);expect(r.released).toEqual([false,false]);expect(w.released).toEqual([false]);
+ });
+ it("refuses exact or absent read receipt on unacknowledged rollback; no new INSERT",async()=>{
+  const {bundle,approval,rows}=exact();
+  for(const found of [rows,[]]){
+   const r=port(actors.readerRole,true,found,["ROLLBACK"]),w=port(actors.writerRole,false);
+   await expect(persistOrReconcileReviewedPhase7Bundle(w.pool,r.pool,contract,bundle,approval,actors,now)).rejects.toThrow(/rollback-unacknowledged/);
+   expect(r.queries.filter(x=>x==="ROLLBACK")).toHaveLength(1);expect(r.released).toEqual([true]);expect(w.queries).toEqual([]);
+  }
+ });
+ it("preflight reconciles lost BEGIN once; rejects and discards if rollback also lost",async()=>{
+  for(const failRollback of [false,true]){
+   const w=port(actors.writerRole,false,[],failRollback?["BEGIN","ROLLBACK"]:["BEGIN"]),r=port(actors.readerRole,true);
+   await expect(preflightPhase7DurableBundleActors(w.pool,r.pool,contract,actors)).rejects.toThrow(failRollback?/rollback-unacknowledged/:/synthetic BEGIN/);
+   expect(w.queries).toEqual(["BEGIN","ROLLBACK"]);expect(w.released).toEqual([failRollback]);expect(r.queries).toEqual([]);
+  }
+ });
+ it("write rejects lost rollback and never rolls back or repeats an ambiguous COMMIT",async()=>{
+  const {bundle,approval,rows}=exact();
+  for(const [faults,expected,cleanup] of [[["INSERT","ROLLBACK"],/rollback-unacknowledged/,true],[["COMMIT"],/commit-unknown-reconcile-no-replay/,false]] as const){
+   const w=port(actors.writerRole,false,[],[...faults]),r=port(actors.readerRole,true,rows);
+   await expect(writeReviewedPhase7DurableBundle(w.pool,r.pool,contract,bundle,approval,actors,now)).rejects.toThrow(expected);
+   expect(w.queries.filter(x=>x==="INSERT")).toHaveLength(1);expect(w.queries.includes("ROLLBACK")).toBe(cleanup);
+   expect(w.released).toEqual([true]);expect(r.queries).toEqual([]);
+  }
+ });
 });

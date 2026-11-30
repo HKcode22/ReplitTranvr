@@ -89,26 +89,36 @@ export async function assertPhase7DerivedStorageActor(c:import("pg").PoolClient,
  return q[0].db_clock as Date;
 }
 function roles(a:Actor){need(roleName(a.writerRole)&&roleName(a.readerRole)&&a.writerRole!==a.readerRole,"distinct-roles")}
+/** F048/S008: one acknowledged rollback per preflight/read, including
+ * uncertain BEGIN. Never return a success or recycle an uncertain client. */
+async function withBundleRollback<T>(pool:Pool,begin:string,read:(c:import("pg").PoolClient)=>Promise<T>):Promise<T>{
+ const c=await pool.connect();let discard=false;
+ try{await c.query(begin);return await read(c);}
+ finally{
+  try{await c.query("ROLLBACK");}catch{discard=true;fail("rollback-unacknowledged");}
+  finally{c.release(discard);}
+ }
+}
 /** Inspect real grants without inserting anything. Writer transaction rolls
  * back; independent readback actor is separately read-only. */
 export async function preflightPhase7DurableBundleActors(writer:Pool,reader:Pool,contract:Phase7DerivedReleaseContract,a:Actor){
  roles(a);need(writer!==reader,"distinct-connections");
  for(const [pool,expected,ro] of [[writer,a.writerRole,false],[reader,a.readerRole,true]] as const){
-  const c=await pool.connect();
-  try{await c.query(ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN");await c.query("SET LOCAL statement_timeout='12000ms'");await assertPhase7DerivedStorageActor(c,expected,ro,contract.researchExpiryUtc);}
-  finally{await c.query("ROLLBACK").catch(()=>{});c.release();}
+  await withBundleRollback(pool,ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN",async c=>{
+   await c.query("SET LOCAL statement_timeout='12000ms'");
+   await assertPhase7DerivedStorageActor(c,expected,ro,contract.researchExpiryUtc);
+  });
  }
 }
 async function independentReadback(reader:Pool,v:Verified,a:Actor,allowAbsent=false):Promise<"EXACT"|"ABSENT">{
- const c=await reader.connect();
- try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout=\u002760000ms\u0027");await assertPhase7DerivedStorageActor(c,a.readerRole,true,v.researchExpiryUtc);
+ return withBundleRollback(reader,"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",async c=>{
+  await c.query("SET LOCAL statement_timeout=\u002760000ms\u0027");await assertPhase7DerivedStorageActor(c,a.readerRole,true,v.researchExpiryUtc);
   const q=(await c.query("SELECT bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes FROM "+RECORD+" WHERE packet_id=$1",[v.packetId])).rows;
-  if(q.length===0&&allowAbsent){await c.query("ROLLBACK");return "ABSENT";}
+  if(q.length===0&&allowAbsent)return "ABSENT";
   need(q.length===1&&q[0].bundle_sha256===v.bundleSha256&&q[0].approval_sha256===v.approvalSha256&&q[0].row_count===v.rowCount&&new Date(q[0].research_expiry_utc).toISOString()===v.researchExpiryUtc&&Buffer.isBuffer(q[0].payload_bytes)&&q[0].payload_bytes.equals(Buffer.from(v.bytes)),"independent-exact-readback");
   await assertPhase7DerivedStorageActor(c,a.readerRole,true,v.researchExpiryUtc);
-  await c.query("ROLLBACK");return "EXACT";
- }finally{await c.query("ROLLBACK").catch(()=>{});c.release();}
+  return "EXACT";
+ });
 }
 /** Production grants/installation deliberately absent. No retry on unknown
  * commit; caller must reconcile same frozen bundle on independent reader.
@@ -117,15 +127,18 @@ async function independentReadback(reader:Pool,v:Verified,a:Actor,allowAbsent=fa
 export async function writeReviewedPhase7DurableBundle(writer:Pool,reader:Pool,contract:Phase7DerivedReleaseContract,bundle:Phase7DurableDerivedBundle,approval:Phase7DurableBundleApproval,a:Actor,now:Date){
  roles(a);need(writer!==reader,"distinct-connections");
  const v=validateDurableDerivedBundle(contract,bundle,approval,now);
- const c=await writer.connect();let commitAttempted=false,commitAck=false;
+ const c=await writer.connect();let commitAttempted=false,commitAck=false,discard=false;
  try{
   await c.query("BEGIN");await c.query("SET LOCAL statement_timeout=\u002760000ms\u0027");await assertPhase7DerivedStorageActor(c,a.writerRole,false,v.researchExpiryUtc);
   const r=await c.query("INSERT INTO "+RECORD+"(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[v.packetId,v.bundleSha256,v.approvalSha256,v.rowCount,v.researchExpiryUtc,Buffer.from(v.bytes)]);
   need(r.rowCount===1,"insert-count");
   await assertPhase7DerivedStorageActor(c,a.writerRole,false,v.researchExpiryUtc);
   commitAttempted=true;await c.query("COMMIT");commitAck=true;
- }catch(e){if(!commitAttempted)await c.query("ROLLBACK").catch(()=>{});if(commitAttempted)fail("commit-unknown-reconcile-no-replay");throw e;}
- finally{c.release(commitAttempted&&!commitAck?Error("UNKNOWN_COMMIT"):undefined)}
+ }catch(e){
+  if(commitAttempted)fail("commit-unknown-reconcile-no-replay");
+  try{await c.query("ROLLBACK");}catch{discard=true;fail("rollback-unacknowledged");}
+  throw e;
+ }finally{c.release(discard||commitAttempted&&!commitAck);}
  try{await independentReadback(reader,v,a)}catch{fail("committed-readback-unverified-reconcile-no-replay")}
  return {status:"DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK",packetId:v.packetId,bundleSha256:v.bundleSha256,rowCount:v.rowCount,providerCalls:0,sourceMappingPersisted:false,phase6PaidGo:false};
 }

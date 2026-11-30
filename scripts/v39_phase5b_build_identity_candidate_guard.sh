@@ -6,7 +6,7 @@ set +x
 BASE=b7ca27f81d85525a0f473b25859748b5b68ab854
 SUCCESSOR_BASE=3fa7ace6ceed8711edf2becb3f4506d1dad684e4
 POST_VALIDATION_BASE=d01dfe5e28e45a0bc44467d438007b9eff112759
-HEARTBEAT_INPUT=server/lib/disruption/phase6AutonomousGithubControllerHeartbeat_v39.mjs
+POST_VALIDATION_INPUTS=(server/lib/disruption/phase6AutonomousGithubControllerHeartbeat_v39.mjs server/lib/disruption/phase7DurableDerivedBundleCandidate_v39.ts)
 # The exact third input is the F029 timestamp-map hardening; the candidate
 # still builds at its full SHA and cannot publish the Replit callback binary.
 EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts server/lib/disruption/timestampTaxonomy_v3.ts)
@@ -21,16 +21,17 @@ if [[ "$1" == "$SUCCESSOR_BASE" ]];then
  # No new build-input or reviewed-wrapper drift is allowed on #989.
  git diff --quiet "$SUCCESSOR_BASE" HEAD -- "${INPUTS[@]}" .replit scripts/v39_phase5_reviewed_source_build_v39.sh 'scripts/v39_phase5_callback_release_*_reviewed_build_v39.sh' || hold
 fi
-# The post-validation draft changes only the existing read-only heartbeat
-# input. Verify a complete exact full-server build, never callback publication.
+# Exact heartbeat and legacy durable-bundle cleanup inputs only.
+# Full server build, never callback publication.
 if [[ "$1" == "$POST_VALIDATION_BASE" ]];then
  git merge-base --is-ancestor "$POST_VALIDATION_BASE" HEAD || hold
  changed_post="$(git diff --name-only --no-renames "$POST_VALIDATION_BASE" HEAD -- "${INPUTS[@]}")" || hold
- [[ "$changed_post" == "$HEARTBEAT_INPUT" ]] || hold
+ expected_post="$(printf '%s\n' "${POST_VALIDATION_INPUTS[@]}" | LC_ALL=C sort)"
+ [[ "$(printf '%s\n' "$changed_post" | LC_ALL=C sort)" == "$expected_post" ]] || hold
  # The new input census excludes the publication wrappers by design.
  # Independently compare their bytes against the exact immediate base.
  git diff --quiet "$POST_VALIDATION_BASE" HEAD -- .replit scripts/v39_phase5_reviewed_source_build_v39.sh 'scripts/v39_phase5_callback_release_*_reviewed_build_v39.sh' || hold
- EXPECTED+=("$HEARTBEAT_INPUT")
+ EXPECTED+=("${POST_VALIDATION_INPUTS[@]}")
 fi
 
 changed="$(git diff --name-only --no-renames "$BASE" HEAD -- "${INPUTS[@]}")" || hold

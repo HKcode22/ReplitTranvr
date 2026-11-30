@@ -88,3 +88,8 @@ The existing callback CI path is kept separate: exact draft #990 based on d01 wi
 ### Nov30 draft CI correction
 
 Exact draft run 46476248464 job 142051091685 failed 1 of 14 callback scope tests: the immediate-base heartbeat input census excluded publication wrappers, allowing the isolated immediate-base wrapper-drift negative fixture to reach the nonpublishable success marker. The actual candidate build passed 46476249087, and restricted disposable PG16 succeeded; neither establishes correctness of the rejected negative case. Added an explicit immediate-base comparison of `.replit`, reviewed-source wrapper and all reviewed callback wrappers, with named negative cases. Preserve historical guard, no publication or push admission, and keep exact main d01dfe5e and active owner runner untouched. New exact CI required. No Codex.
+
+
+## Nov30 F048/S008 and S009 owner decision
+
+Owner supplied two actual liveness checks for PID 14155, sleeping Bash with parent 1 and elapsed 19:00 then 26:06, unchanged WAITING_FOR_ORIGINAL_SIGNED_PREWINDOW. No paid or claim action proven. Future GitHub-hosted prearm preferred by owner; current launch remains intact. F048 legacy durable bundle duplicate rollback and silent cleanup fixed in draft: one acknowledged rollback, reject ambiguous read/preflight, discard uncertain sessions; unknown writer commit still no replay. Fault regressions and draft nonpublishable build scope enumerate precisely heartbeat and legacy bundle inputs. Active conditional settlement and main d01 remain untouched. No Codex, deployment, paid request, pin, DB or claim mutation.
