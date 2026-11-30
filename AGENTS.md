@@ -2,6 +2,10 @@
 
 **Effective 2026-10-12; indefinite until the project owner explicitly changes this rule.**
 
+## CODEX USAGE REQUIRES EXPLICIT OWNER PERMISSION — effective 2026-11-30
+
+**Do not invoke Codex, delegate work to Codex, request Codex code or security reviews, or consume any Codex usage/quota without the owner's separate explicit prior permission for that operation.** The owner reports substantial unwanted quota consumption from earlier review requests. General permission to repair the repository, continue work, run ordinary CI, or spend the existing bounded scientific provider budget is NOT permission to use Codex. This restriction survives quota resets and applies to all agents, tasks, recovery watches and automated follow-ups. Do not post Codex review-triggering comments or mark a draft ready for review when that would trigger Codex. Keep new/recovery PRs in draft where automatic reviews would otherwise run; check the repository's automatic review configuration before actions that could trigger paid or quota-consuming reviews. Use direct engineering, local/offline testing, ordinary non-Codex CI and transparent first-party review; obtain a separate non-Codex reviewer if an independent review is required, or report that the independent review is unavailable. Never treat missing review as a pass. The owner must separately approve any use of Codex, including automatic review activation. Do not merge an owner-tooling-only review branch merely to publish this instruction during an exact-SHA scientific validation. Carry this instruction into the next coordinated main release.
+
 ## REPLIT AI AGENT IS DISABLED FOR OUR WORKFLOW
 
 The owner reports that Replit AI Agent's monthly free quota is exhausted (Replit UI reports reset on **2026-11-05**) and does **not** want any paid Agent usage. **Do not call, message, inspect with, or request edits through the Replit AI Agent**. This includes `ask_question`, `update_app_using_prompt`, Replit Agent chat, automated Agent source sync, and any similar Agent-assisted feature. The rule **continues after** the quota reset unless the owner explicitly revokes it.
