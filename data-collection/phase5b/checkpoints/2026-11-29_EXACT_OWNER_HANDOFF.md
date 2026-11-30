@@ -564,3 +564,19 @@ F041 review of relay PR #26 found its head `2b9f69856fc16f903a27ae4b9303cf05562b
 F015 run `46303031155` remains an actual deadline incident: the primary cleanup observed overdue objects, cleared them and exited with the deadline failure preserved. Later clear readbacks do not identify why the original deadline was missed or establish a permanent reliability repair. No cause or scientific loss is inferred.
 
 The diagnostic incident remains under existing F007/F010/F026; all six P0 and16 P1 acceptances remain open. Production main `b7ca27f81d85525a0f473b25859748b5b68ab854`, relay main `4a061e1521c786d579dec1ccfa32ed0adec83a34`, original Dec1–3 calendar, broad Phase6 pause and32-unit cap are unchanged. No paid request, production deployment or scientific closure is claimed.
+
+## Nov30 00:52Z — relay candidate compared with production main
+
+Direct byte comparison of `isolated/independent-wake.mjs` at relay main
+`4a061e1521c786d579dec1ccfa32ed0adec83a34` and PR #26 head
+`2b9f69856fc16f903a27ae4b9303cf05562b3f7b` corrects the preceding scope
+summary: the seven non-heartbeat lanes already exist on production main; they
+are not newly introduced by this candidate. The candidate adds heartbeat but
+also replaces main's two-at-a-time route dispatch with sequential iteration.
+Under slow reads or dispatches the shared 120-second deadline may defer later
+lanes. Main's test suite explicitly protects paired-route concurrency. This
+is a source-level candidate regression risk, not proof of a production miss.
+Porting or merging the candidate requires preserving main's route behavior and
+tests, and independent cutover review; no production relay change occurred.
+The prior handoff remains ambiguous and no retry is authorized by missing
+local custody.
