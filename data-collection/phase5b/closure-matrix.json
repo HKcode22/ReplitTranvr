@@ -1,11 +1,11 @@
 {
   "asOfUtc": "2026-11-30T01:39:57.108Z",
-  "exactCandidate": "c5cb23e5 exact hosted CI 34/34; e8d26093 exact CI 33/34 with malformed permanent test reference columns in source diagnostics 46337098360. Corrected reference fields and I169/T166 partial original SOURCE read-only observation candidate require their own exact hosted CI; no deployment or family closure.",
+  "exactCandidate": "0daaebb2 passed permanent register checks, bounded owner/bootstrap 665/666 with T163 test lookup TypeError; corrected fixture and recorded one evidenced narrow operational F014 closure. Exact successor CI pending, no new runtime deployment or science closure.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
-    "narrowCorrected": 22,
+    "narrowCorrected": 23,
     "exactCiGreenPendingDeployment": 0,
-    "partialOrOpen": 35,
+    "partialOrOpen": 34,
     "historicalLoss": 2
   },
   "failures": [
@@ -199,15 +199,16 @@
     },
     {
       "id": "F014",
-      "classification": "PARTIAL_OR_OPEN",
+      "classification": "NARROW_CORRECTION_RECORDED",
       "implementations": [
         "I010",
         "I151"
       ],
-      "next": "Correct budget authorization pin from stage artifact31677d1a… to commissioned manifesta596feb9…; exact singleton/calendar/caps remain. Production-default PG16 passed; actual owner ledger readback pending.",
-      "closureStatus": "NOT_CLOSED",
+      "next": "Preserve narrow deployed identity correction and actual owner ledger acceptance. Reopen only on material new mismatch evidence; fresh budget, STOP, provider account and window checks remain mandatory.",
+      "closureStatus": "CLOSED",
       "scientificRisk": "OPERATIONAL",
-      "workstream": "release_reliability"
+      "workstream": "release_reliability",
+      "closureEvidence": "Narrow identity-domain correction: Nov24 executable SHA vs immutable policy anchor mismatch before paid step; I010 subsequently observed timely originals after the cutover. Nov28 owner budget audit confused the stage-artifact digest with the commissioned manifest; I151 corrected that identity while preserving singleton, calendar, caps and acknowledged read-only rollback. [Exact #986 PG16 regression](https://github.com/HKcode22/ReplitTranvr/actions/runs/46191961589/job/141124561786) passed, including the production-default commissioned manifest and wrong-identity refusals; #986 merged as b7ca27f81d85525a0f473b25859748b5b68ab854. Budget reader Git blob f58688659cb449a5708a3bd38717ca7607a97a44 is identical on deployed main and candidate. Owner-supplied exact-blob Replit readback at 2026-11-30T01:39:57.108Z returned REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO: 36740 planned,696 irreversible FIDS reserved,0 other,4532 elapsed unreserved,31512 current/future unreserved upper bound,49468 ceiling,1000 floor,0 mismatches; no provider calls or DB writes. The reader defaults require exact commissioned manifest/calendar and acknowledged read-only rollback before returning. Close F014 only for this deployed identity mismatch and actual corrected ledger-read acceptance; no provider billing, future quota, original-window eligibility, paid GO or scientific closure is inferred."
     },
     {
       "id": "F015",
@@ -898,8 +899,8 @@
     }
   ],
   "binaryClosure": {
-    "closed": 22,
-    "notClosed": 37,
+    "closed": 23,
+    "notClosed": 36,
     "definition": "CLOSED only for an explicitly evidenced narrowly defined correction. Reproduced software defect plus exact regression and verified deployment can close that implementation defect without deliberately provoking an unsafe paid production fault. Scientific admission, preservation, outcome truth, historical losses and recurrence claims require their own positive evidence. No broader component or future recurrence guarantee."
   },
   "riskDefinition": {
@@ -1330,7 +1331,28 @@
       "broadPhase6ResumeRequiresSeparateEvidenceDecision": true
     },
     "conditionalPostPublicActivationReadbackPath": "reports/2026-11-29_111247_active_policy_readback.json",
-    "conditionalPostPublicActivationRepollPerformedThisContinuation": false
+    "conditionalPostPublicActivationRepollPerformedThisContinuation": false,
+    "latestCorrectedBudgetIdentityReadback": {
+      "source": "OWNER_SUPPLIED_EXACT_BLOB_READBACK",
+      "observedAtUtc": "2026-11-30T01:39:57.108Z",
+      "deployedMain": "b7ca27f81d85525a0f473b25859748b5b68ab854",
+      "readerBlob": "f58688659cb449a5708a3bd38717ca7607a97a44",
+      "realPg16RunId": 46191961589,
+      "realPg16JobId": 141124561786,
+      "status": "REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO",
+      "plannedUnits": 36740,
+      "irreversibleReservedUnits": 696,
+      "elapsedDateUnreservedUnits": 4532,
+      "currentAndFutureDateUnreservedUpperBound": 31512,
+      "cycleCeiling": 49468,
+      "protectedFloor": 1000,
+      "mismatchCount": 0,
+      "providerBillingVerified": false,
+      "providerCalls": 0,
+      "databaseWrites": 0,
+      "phase6PaidGo": false
+    },
+    "broadPhase6PauseIndefinite": true
   },
   "registerCounts": {
     "failures": 59,
@@ -1343,7 +1365,7 @@
     "newImplementations": [],
     "newRegressionScenarios": [],
     "newComponents": 0,
-    "newFailureClosures": 0,
+    "newFailureClosures": 1,
     "newScientificClosures": 0,
     "newCompletedComponents": 0
   },

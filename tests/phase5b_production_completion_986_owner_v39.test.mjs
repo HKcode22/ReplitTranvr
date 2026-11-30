@@ -885,7 +885,7 @@ test("T163 a live unconfirmed owner settlement gets one prompt read-only followu
  const names=f.calls.filter(x=>x.name).map(x=>x.name);
  assert.equal(names.filter(x=>x.endsWith("_LIVE_RECHECK")).length,1);
  assert(names.indexOf("DAY5_CONDITIONAL_POST_OWNER_PROGRESS_4_LIVE_RECHECK")<names.indexOf("PILOT_FINAL_READBACK_T24h"));
- assert.equal(f.calls.find(x=>x.name.endsWith("_LIVE_RECHECK")).scope,"DB_AND_GH");
+ assert.equal(f.calls.find(x=>x.name?.endsWith("_LIVE_RECHECK")).scope,"DB_AND_GH");
  assert.equal(out.conditionalPostOwnerReadbacks.find(x=>x.reason==="PROMPT_LIVE_UNVERIFIED_SETTLEMENT_RECHECK").readback.actualDurableConditionalEvidenceVerified,true);
  assert.deepEqual(out.scientificFamiliesClosed,[]);
 });
