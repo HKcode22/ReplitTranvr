@@ -51,6 +51,27 @@ export function reconcileP5BRestBudget({rows,caps,days,cycle,observedAtUtc},expe
   categories:cs,days:ds.map(({day,planned,reserved,sourceReserved,otherReserved})=>({day,planned,reserved,sourceReserved,otherReserved})),
   mismatchCount:mismatches,providerBillingVerified:false,elapsedWindowsReusable:false,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
 }
+/** Shared exact ledger SQL and reconciliation, used only inside an already
+ * admitted read-only repeatable-read transaction. Does not own transaction
+ * cleanup or supply paid/billing authority. The caller MUST verify the actual
+ * role and, for the hosted reader, the complete column ACL census first. */
+export async function readP5BRestBudgetInSnapshot(c,started,expected={manifest:LIVE_MANIFEST,calendar:LIVE_CALENDAR,caps:CAPS,chargeDays:37,totalUnits:36740,peakDailyUnits:1280}){
+ if(!c||typeof c.query!=="function"||!Number.isFinite(started))hold("SNAPSHOT_SCOPE");
+  const auth=await c.query("SELECT manifest_sha256,calendar_hash FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL");
+  if(auth.rowCount!==1||auth.rows[0].manifest_sha256!==expected.manifest||auth.rows[0].calendar_hash!==expected.calendar)hold("FROZEN_STUDY");
+  const m=expected.manifest;
+  const cycle=await c.query("SELECT cycle_api_ceiling::int cycle_ceiling,other_category_reserved_units::int other_reserved,protected_api_floor_units::int protected_floor,physically_reserved_units::int fids_reserved FROM clean.phase5_fids_cycle_budget_v39 WHERE manifest_sha256=$1",[m]);
+  if(cycle.rowCount!==1)hold("CYCLE");
+  const caps=(await c.query("SELECT category,ceiling_units::int cap FROM clean.phase5_fids_cycle_rest_category_cap_v39 WHERE manifest_sha256=$1 ORDER BY category",[m])).rows;
+  const days=(await c.query("SELECT charge_day_utc::text AS \"day\",daily_api_ceiling::int daily_ceiling,daily_other_reserved_units::int other_reserved,physically_reserved_units::int fids_reserved FROM clean.phase5_fids_utc_charge_budget_v39 WHERE manifest_sha256=$1 ORDER BY charge_day_utc",[m])).rows;
+  const rows=(await c.query(P6_CATEGORY_ACCOUNTING_SQL,[m])).rows;
+  const final=await c.query("SELECT clock_timestamp() at"),completed=dbTime(final.rows[0]?.at);
+  if(final.rowCount!==1||!Number.isFinite(started)||!Number.isFinite(completed)||completed<started||completed-started>120000)hold("READBACK_CLOCK");
+  const out=reconcileP5BRestBudget({rows,caps,days,cycle:cycle.rows[0],observedAtUtc:new Date(completed).toISOString()},expected);
+
+ return {...out,snapshotObservedAtUtc:new Date(started).toISOString(),readOnlyRepeatableRead:true};
+}
+
 export async function readP5BRestBudget(c,expected={manifest:LIVE_MANIFEST,calendar:LIVE_CALENDAR,caps:CAPS,chargeDays:37,totalUnits:36740,peakDailyUnits:1280},actor="neondb_owner"){
  if(!c||typeof c.query!=="function"||typeof c.end!=="function")hold("CLIENT_SCOPE");
  let open=false,attempted=false;
@@ -71,19 +92,9 @@ export async function readP5BRestBudget(c,expected={manifest:LIVE_MANIFEST,calen
   const q=await c.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int ver,pg_is_in_recovery() replica,current_setting('transaction_read_only') ro,clock_timestamp() at");
   const w=q.rows[0];
   if(q.rowCount!==1||w.db!=="neondb"||w.actor!==actor||w.login!==actor||w.ver<160000||w.ver>=170000||w.replica!==false||w.ro!=="on")hold("OWNER_PG16");
-  const auth=await c.query("SELECT manifest_sha256,calendar_hash FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL");
-  if(auth.rowCount!==1||auth.rows[0].manifest_sha256!==expected.manifest||auth.rows[0].calendar_hash!==expected.calendar)hold("FROZEN_STUDY");
-  const m=expected.manifest;
-  const cycle=await c.query("SELECT cycle_api_ceiling::int cycle_ceiling,other_category_reserved_units::int other_reserved,protected_api_floor_units::int protected_floor,physically_reserved_units::int fids_reserved FROM clean.phase5_fids_cycle_budget_v39 WHERE manifest_sha256=$1",[m]);
-  if(cycle.rowCount!==1)hold("CYCLE");
-  const caps=(await c.query("SELECT category,ceiling_units::int cap FROM clean.phase5_fids_cycle_rest_category_cap_v39 WHERE manifest_sha256=$1 ORDER BY category",[m])).rows;
-  const days=(await c.query("SELECT charge_day_utc::text AS \"day\",daily_api_ceiling::int daily_ceiling,daily_other_reserved_units::int other_reserved,physically_reserved_units::int fids_reserved FROM clean.phase5_fids_utc_charge_budget_v39 WHERE manifest_sha256=$1 ORDER BY charge_day_utc",[m])).rows;
-  const rows=(await c.query(P6_CATEGORY_ACCOUNTING_SQL,[m])).rows;
-  const final=await c.query("SELECT clock_timestamp() at"),started=dbTime(w.at),completed=dbTime(final.rows[0]?.at);
-  if(final.rowCount!==1||!Number.isFinite(started)||!Number.isFinite(completed)||completed<started||completed-started>120000)hold("READBACK_CLOCK");
-  const out=reconcileP5BRestBudget({rows,caps,days,cycle:cycle.rows[0],observedAtUtc:new Date(completed).toISOString()},expected);
+  const out=await readP5BRestBudgetInSnapshot(c,dbTime(w.at),expected);
   await rollback();
-  return {...out,snapshotObservedAtUtc:new Date(started).toISOString(),readOnlyRepeatableRead:true};
+  return out;
  }finally{if(open&&!attempted)await rollback();}
 }
 async function cli(){

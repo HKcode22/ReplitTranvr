@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM}
+import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex"),sha=c=>c.repeat(64),code="f".repeat(40);
 const fp=k=>h(k.export({format:"der",type:"spki"}));
@@ -464,6 +464,8 @@ test("S009 protected hosted catalog is manual main only, never uses owner, signe
   P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64:""};
  const ctx=admitP6HostedBudgetCatalog(env);
  assert.equal(ctx.mainSha,code);assert.equal(JSON.stringify(ctx),JSON.stringify({mainSha:code}));
+ assert.equal(ctx.ledgerRequested,false);
+ assert.equal(admitP6HostedBudgetCatalog({...env,P6_NONPAID_SOURCE_CONFIRM:HOSTED_BUDGET_LEDGER_CONFIRM}).ledgerRequested,true);
  for(const change of [{GITHUB_ACTOR:"other"},{GITHUB_REF:"refs/heads/draft"},{GITHUB_RUN_ATTEMPT:"2"},
   {GITHUB_EVENT_NAME:"schedule"},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:anchor},{V39_P5_CALENDAR_HASH:sha("9")},
   {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{P6_PRIVATE_POST_PARENT_ENABLED:""},
@@ -520,4 +522,19 @@ test("S009 hosted catalog uses one acknowledged rollback, no receipt after stale
   assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
   assert.ok(!calls.some(x=>/^COMMIT|^INSERT|^UPDATE|^DELETE/.test(x)));
  }
+});
+
+test("S009 explicit hosted ledger request never reads ledger rows unless the exact existing reader qualifies",async()=>{
+ const rows=budgetCatalogFixture().map(r=>r.role_name===HOSTED_BUDGET_ROLES[0]?{...r,column_select:false}:r);
+ const calls=[];
+ const c={query:async(sql,args)=>{calls.push(sql);
+  if(sql===HOSTED_BUDGET_CATALOG_SQL)return {rows,rowCount:rows.length};
+  if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return {rows:[],rowCount:0};
+  throw Error("UNAUTHORIZED_LEDGER_READ");
+ }};
+ const out=await readP6HostedBudgetCatalog(c,{mainSha:code,readerLogin:"fixture",ledgerRequested:true},async()=>iso(now));
+ assert.equal(out.status,"HOLD_HOSTED_BUDGET_EXISTING_READER_ACL_INCOMPLETE");
+ assert.equal(out.actualLedgerReadVerified,false);assert.equal(out.ledgerReconciled,false);
+ assert.equal(out.phase6PaidGo,false);assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
+ assert.ok(!calls.some(x=>/FROM clean\./.test(x)));
 });

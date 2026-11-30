@@ -8,7 +8,7 @@ import {Pool,type PoolClient} from "pg";
 import {createHash,randomUUID} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {afterAll,beforeAll,describe,it,expect} from "vitest";
-import {readP5BRestBudget} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
+import {readP5BRestBudget,readP5BRestBudgetInSnapshot} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
 import {HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_COLUMNS,projectP6HostedBudgetCatalog} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {readP6RestLedgerAccounting} from "../server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
@@ -239,6 +239,12 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    expect(first.actualLedgerReadVerified).toBe(false);expect(first.phase6PaidGo).toBe(false);
    const acl=await c.query("SELECT has_table_privilege(current_user,'clean.adb_phase6_authorization','SELECT') whole,has_column_privilege(current_user,'clean.adb_phase6_authorization','enabled','SELECT') col");
    expect(acl.rows[0]).toEqual({whole:false,col:true});
+   // Exact ledger SQL works with these column grants, without table SELECT.
+   // Fixture transaction is writable solely to stage and roll back test DDL;
+   // production caller verifies and owns a separate READ ONLY transaction.
+   const dbStart=new Date((await c.query("SELECT clock_timestamp() at")).rows[0].at).getTime();
+   const shared=await readP5BRestBudgetInSnapshot(c,dbStart,{manifest,calendar:cal,caps:[2,0,2,4,3,5,1],chargeDays:1,totalUnits:17,peakDailyUnits:17});
+   expect(shared).toMatchObject({status:"REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO",plannedUnits:17,irreversibleReservedUnits:0,mismatchCount:0,phase6PaidGo:false});
    await c.query("RESET ROLE");
    await c.query("REVOKE SELECT (enabled) ON clean.adb_phase6_authorization FROM "+role);
    await c.query("GRANT UPDATE (enabled) ON clean.adb_phase6_authorization TO "+role);

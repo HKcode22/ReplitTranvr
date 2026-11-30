@@ -25,6 +25,7 @@ import {previewP6ConditionalCandidateFromCommitment,previewP6ConditionalDerivati
 import {admitP6ConditionalInstallAction,P6_CONDITIONAL_INSTALL_ACTIONS as CA,stageP6ConditionalSuccessor,verifyP6ConditionalSuccessorReadback} from "./v39_phase5b_conditional_policy_install_v39.mjs";
 import {encodeP6PublicPolicyCommitment} from "./v39_phase5b_conditional_review_metadata_v39.mjs";
 import {DAY8_PLAN_SHA256,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR,requireHostedDay8PausedScope} from "./v39_phase6_day08_plan_preflight.mjs";
+import {readP5BRestBudgetInSnapshot} from "./v39_phase5b_budget_reconcile_owner.mjs";
 const SHA=/^[a-f0-9]{64}$/,CODE=/^[a-f0-9]{40}$/;
 const PREPARE_LOGIN="phase5_p30_prepare_login_20261107";
 const CONFIRM="ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH";
@@ -70,6 +71,7 @@ function url(raw,login){
  * grant, a reason to widen an existing role, or a proof of ledger balances.
  * The protected job supplies only the existing private reader credential. */
 export const HOSTED_BUDGET_CATALOG_CONFIRM="VERIFY_EXISTING_HOSTED_BUDGET_ACL_NO_PROVIDER";
+export const HOSTED_BUDGET_LEDGER_CONFIRM="VERIFY_EXISTING_HOSTED_BUDGET_LEDGER_NO_PROVIDER";
 export const HOSTED_BUDGET_ROLES=Object.freeze([
  "phase6_private_frozen_reader_v39","phase5_fids_source_prod_20261107",
  "phase5_fids_prepare_prod_20261107","phase5_fids_budget_freeze_prod_20261108",
@@ -110,7 +112,7 @@ export function admitP6HostedBudgetCatalog(env){
  if(!env||env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
   env.GITHUB_REF!=="refs/heads/main"||env.GITHUB_EVENT_NAME!=="workflow_dispatch"||
   env.GITHUB_ACTOR!=="HKcode22"||env.GITHUB_RUN_ATTEMPT!=="1"||
-  env.P6_NONPAID_SOURCE_CONFIRM!==HOSTED_BUDGET_CATALOG_CONFIRM||
+  ![HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM].includes(env.P6_NONPAID_SOURCE_CONFIRM)||
   !CODE.test(env.GITHUB_SHA??"")||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==env.GITHUB_SHA||
   !p6ReviewedPolicyMatchesRuntime(env,env.P6_NONPAID_SOURCE_APPROVED_MAIN_SHA)||
   env.P6_NONPAID_SOURCE_RUNTIME_APPROVED!=="1"||env.V39_PHASE5_FREEZE_SIGNED!=="1"||
@@ -134,7 +136,8 @@ export function admitP6HostedBudgetCatalog(env){
  if(trust.calendarSha256!==DAY8_HOSTED_CALENDAR)hold("HOSTED_BUDGET_CALENDAR");
  const reader=url(env.P6_PRIVATE_READER_DATABASE_URL,trust.expectedReaderSessionLogin);
  const ctx={mainSha:env.GITHUB_SHA};
- Object.defineProperties(ctx,{readerUrl:{value:reader.raw},readerLogin:{value:trust.expectedReaderSessionLogin}});
+ Object.defineProperties(ctx,{readerUrl:{value:reader.raw},readerLogin:{value:trust.expectedReaderSessionLogin},
+  ledgerRequested:{value:env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_BUDGET_LEDGER_CONFIRM}});
  return Object.freeze(ctx);
 }
 export function projectP6HostedBudgetCatalog(rows){
@@ -171,18 +174,30 @@ export async function readP6HostedBudgetCatalog(client,ctx,readClock=readP6DayEp
  const rollback=async()=>{cleanupAttempted=true;try{await client.query("ROLLBACK");cleanupNeeded=false;}catch{hold("HOSTED_BUDGET_ROLLBACK_UNKNOWN");}};
  try{
   cleanupNeeded=true;await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  await client.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
+  await client.query("SET LOCAL TIME ZONE 'UTC'; SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
   const start=utc(await readClock(client,ctx.readerLogin));
   const q=await client.query(HOSTED_BUDGET_CATALOG_SQL,[HOSTED_BUDGET_ROLES,JSON.stringify(HOSTED_BUDGET_COLUMNS)]);
   if(q?.rowCount!==HOSTED_BUDGET_ROLES.length*HOSTED_BUDGET_COLUMNS.length)hold("HOSTED_BUDGET_CATALOG_DENOMINATOR");
   const projected=projectP6HostedBudgetCatalog(q.rows);
+  // Only the exact current reader (never switch to another role) may
+  // proceed, and only with an explicitly requested ledger audit.
+  const reader=projected.roles.find(r=>r.role===HOSTED_BUDGET_ROLES[0]);
+  const permitted=reader?.metadataOnlyReadCandidate===true&&reader.readerSessionCanSet===true;
+  const ledger=ctx.ledgerRequested===true&&permitted?
+   await readP5BRestBudgetInSnapshot(client,start):null;
   const end=utc(await readClock(client,ctx.readerLogin));
-  if(end<start||end-start>60000)hold("HOSTED_BUDGET_CATALOG_CLOCK");
+  const ledgerClock=ledger?utc(ledger.observedAtUtc):start;
+  if(end<ledgerClock||end<start||end-start>(ledger?120000:60000))hold("HOSTED_BUDGET_CATALOG_CLOCK");
   await rollback();
   return Object.freeze({schema:"v39.phase6.hosted-budget-catalog-readonly.v1",
-   status:"HOSTED_BUDGET_CATALOG_READBACK_ONLY_NO_GO",reviewedMainSha:ctx.mainSha,
+   status:ctx.ledgerRequested===true?(ledger?
+    (ledger.mismatchCount===0?"HOSTED_BUDGET_LEDGER_RECONCILED_NO_PAID_GO":"HOLD_HOSTED_BUDGET_LEDGER_MISMATCH"):
+    "HOLD_HOSTED_BUDGET_EXISTING_READER_ACL_INCOMPLETE"):
+    "HOSTED_BUDGET_CATALOG_READBACK_ONLY_NO_GO",reviewedMainSha:ctx.mainSha,
    observedDbClockUtc:new Date(end).toISOString(),actualRestrictedReaderVerified:true,
-   ...projected});
+   ...projected,ledgerRequested:ctx.ledgerRequested===true,
+   actualLedgerReadVerified:ledger!==null,ledgerReconciled:ledger?.mismatchCount===0,
+   ...(ledger?{ledger}:{} )});
  }finally{if(cleanupNeeded&&!cleanupAttempted)await rollback();}
 }
 async function runP6HostedBudgetCatalog(env){
@@ -687,7 +702,7 @@ export async function runP6NonpaidSourceDayGithub(env){
  }finally{if(publisher)await publisher.end().catch(()=>{});await reader.end().catch(()=>{});await raw.end().catch(()=>{});}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const operation=process.env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_BUDGET_CATALOG_CONFIRM?runP6HostedBudgetCatalog:runP6NonpaidSourceDayGithub;
+ const operation=[HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM].includes(process.env.P6_NONPAID_SOURCE_CONFIRM)?runP6HostedBudgetCatalog:runP6NonpaidSourceDayGithub;
  operation(process.env).then(r=>{console.log(JSON.stringify(r));if(r.status?.startsWith("HOLD_"))process.exitCode=2;}).catch(e=>{
   const msg=String(e?.message??"");
   console.error(/^(HOLD_P6|REFUSED_P5)_[A-Z0-9_]+$/.test(msg)?msg:"HOLD_P6_NONPAID_SOURCE_DAY_RUNTIME_REDACTED");

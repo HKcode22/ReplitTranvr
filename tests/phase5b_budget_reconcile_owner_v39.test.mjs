@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {readP5BRestBudget} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
+import {readP5BRestBudget,readP5BRestBudgetInSnapshot} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 
 const stage=JSON.parse(readFileSync(new URL("../data-collection/phase5/evidence/phase6-monday-stage-input-795ace55.json",import.meta.url)));
@@ -95,4 +95,13 @@ test("historical stage-artifact identity and foreign calendar cannot replace the
   const f=fixture(options);await assert.rejects(f.run(),/HOLD_P5B_BUDGET_FROZEN_STUDY$/);
   assert.equal(f.calls.filter(x=>x==="ROLLBACK").length,1);assert.equal(f.active(),false);
  }
+});
+
+test("shared snapshot reader does not start, commit or roll back the caller's transaction",async()=>{
+ const f=fixture();
+ const out=await readP5BRestBudgetInSnapshot(f.client,Date.parse(before));
+ assert.equal(out.plannedUnits,36740);assert.equal(out.mismatchCount,0);
+ assert.equal(out.phase6PaidGo,false);assert.equal(out.providerBillingVerified,false);
+ assert.ok(!f.calls.some(x=>/^(BEGIN|COMMIT|ROLLBACK|SET LOCAL)/.test(x)));
+ await assert.rejects(readP5BRestBudgetInSnapshot(f.client,NaN),/SNAPSHOT_SCOPE/);
 });
