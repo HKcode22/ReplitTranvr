@@ -24,7 +24,7 @@ import {verifyP5EarlyDrawReadonlyAcl} from "./v39_phase5_github_six_slot_early_d
 import {previewP6ConditionalCandidateFromCommitment,previewP6ConditionalDerivationRecipe,prepareP6ConditionalSuccessorStageFromCommitment} from "./v39_phase5b_conditional_policy_candidate_v39.mjs";
 import {admitP6ConditionalInstallAction,P6_CONDITIONAL_INSTALL_ACTIONS as CA,stageP6ConditionalSuccessor,verifyP6ConditionalSuccessorReadback} from "./v39_phase5b_conditional_policy_install_v39.mjs";
 import {encodeP6PublicPolicyCommitment} from "./v39_phase5b_conditional_review_metadata_v39.mjs";
-import {DAY8_PLAN_SHA256,requireHostedDay8PausedScope} from "./v39_phase6_day08_plan_preflight.mjs";
+import {DAY8_PLAN_SHA256,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR,requireHostedDay8PausedScope} from "./v39_phase6_day08_plan_preflight.mjs";
 const SHA=/^[a-f0-9]{64}$/,CODE=/^[a-f0-9]{40}$/;
 const PREPARE_LOGIN="phase5_p30_prepare_login_20261107";
 const CONFIRM="ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH";
@@ -64,6 +64,135 @@ function url(raw,login){
   return {raw,endpoint:u.hostname.replace(/-pooler(?=\.)/,"")};
  }catch{hold("RESTRICTED_TLS_DATABASE_URL_REQUIRED");}
 }
+
+/** S009: metadata-only audit of the exact columns used by the existing
+ * seven-category budget reader. This is NOT a new budget reader, an ACL
+ * grant, a reason to widen an existing role, or a proof of ledger balances.
+ * The protected job supplies only the existing private reader credential. */
+export const HOSTED_BUDGET_CATALOG_CONFIRM="VERIFY_EXISTING_HOSTED_BUDGET_ACL_NO_PROVIDER";
+export const HOSTED_BUDGET_ROLES=Object.freeze([
+ "phase6_private_frozen_reader_v39","phase5_fids_source_prod_20261107",
+ "phase5_fids_prepare_prod_20261107","phase5_fids_budget_freeze_prod_20261108",
+ "phase5_other_rest_review_prod_20261108","phase5_other_rest_reserve_prod_20261108"
+]);
+const budgetColumns={
+ "clean.adb_phase6_authorization":["manifest_sha256","calendar_hash","enabled","revoked_at_utc"],
+ "clean.phase5_fids_cycle_budget_v39":["manifest_sha256","cycle_api_ceiling","other_category_reserved_units","protected_api_floor_units","physically_reserved_units"],
+ "clean.phase5_fids_cycle_rest_category_cap_v39":["manifest_sha256","category","ceiling_units"],
+ "clean.phase5_fids_utc_charge_budget_v39":["manifest_sha256","charge_day_utc","daily_api_ceiling","daily_other_reserved_units","physically_reserved_units"],
+ "clean.phase5_fids_utc_rest_category_budget_v39":["manifest_sha256","charge_day_utc","category","planned_units","physically_reserved_units"],
+ "clean.phase5_fids_exact_query_partition_v39":["manifest_sha256","query_digest","rest_category"],
+ "clean.phase5_fids_physical_attempt_v39":["manifest_sha256","charged_utc_date","query_digest","charged_reserved_units"],
+ "clean.phase5_other_rest_physical_reservation_v39":["manifest_sha256","charged_utc_date","rest_category","approved_api_units"]
+};
+export const HOSTED_BUDGET_COLUMNS=Object.freeze(Object.entries(budgetColumns).flatMap(([relation,cols])=>
+ cols.map(column_name=>Object.freeze({relation,column_name}))));
+export const HOSTED_BUDGET_CATALOG_SQL=`
+ SELECT target.role_name, need.relation, need.column_name,
+ r.oid IS NOT NULL AS role_present,
+ coalesce(NOT(r.rolcanlogin OR r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls),false) AS restricted_group,
+ a.attnum IS NOT NULL AS column_present,
+ coalesce(has_schema_privilege(r.oid,n.oid,'USAGE'),false) AS schema_usage,
+ coalesce(has_column_privilege(r.oid,c.oid,a.attnum,'SELECT'),false) AS column_select,
+ coalesce(has_any_column_privilege(r.oid,c.oid,'INSERT,UPDATE,REFERENCES') OR
+  has_table_privilege(r.oid,c.oid,'DELETE,TRUNCATE,TRIGGER'),false) AS table_write,
+ coalesce(c.relrowsecurity OR c.relforcerowsecurity,false) AS row_security,
+ coalesce(pg_has_role(session_user,r.oid,'SET'),false) AS reader_can_set
+ FROM unnest($1::text[]) target(role_name)
+ CROSS JOIN jsonb_to_recordset($2::jsonb) need(relation text,column_name text)
+ LEFT JOIN pg_catalog.pg_roles r ON r.rolname=target.role_name
+ LEFT JOIN pg_catalog.pg_namespace n ON n.nspname='clean'
+ LEFT JOIN pg_catalog.pg_class c ON c.relnamespace=n.oid AND c.relname=split_part(need.relation,'.',2)
+  AND c.relkind IN ('r','p')
+ LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid AND a.attname=need.column_name AND a.attnum>0 AND NOT a.attisdropped
+ ORDER BY target.role_name,need.relation,need.column_name`;
+export function admitP6HostedBudgetCatalog(env){
+ if(!env||env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
+  env.GITHUB_REF!=="refs/heads/main"||env.GITHUB_EVENT_NAME!=="workflow_dispatch"||
+  env.GITHUB_ACTOR!=="HKcode22"||env.GITHUB_RUN_ATTEMPT!=="1"||
+  env.P6_NONPAID_SOURCE_CONFIRM!==HOSTED_BUDGET_CATALOG_CONFIRM||
+  !CODE.test(env.GITHUB_SHA??"")||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==env.GITHUB_SHA||
+  !p6ReviewedPolicyMatchesRuntime(env,env.P6_NONPAID_SOURCE_APPROVED_MAIN_SHA)||
+  env.P6_NONPAID_SOURCE_RUNTIME_APPROVED!=="1"||env.V39_PHASE5_FREEZE_SIGNED!=="1"||
+  env.V39_PHASE5_SOURCE_RIGHTS_APPROVED!=="1"||
+  env.ADB_AUTO_COLLECT!=="0"||env.V39_PHASE6_PROCESS_ARMED!=="0"||env.V39_PHASE6_OWNER_APPROVED!=="0"||
+  env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="false"||env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||
+  env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
+  [env.DATABASE_URL,env.V39_DATABASE_RUNTIME_URL,env.AERODATABOX_API_KEY,env.AERODATABOX_WEBHOOK_SECRET,env.RAPIDAPI_KEY,
+   env.V39_P5_SOURCE_DATABASE_URL,env.P5_V39_PREPARE_DATABASE_URL,env.P5_V39_PRE_DATABASE_URL,
+   env.P5_V39_OTHER_REST_REVIEW_DATABASE_URL,env.P5_V39_OTHER_REST_RESERVE_DATABASE_URL,
+   env.P6_PRIVATE_PUBLISHER_DATABASE_URL,env.P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64,
+   env.P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64,env.P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64,
+   env.P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN,env.P6_NONPAID_SOURCE_REQUESTED_DAY,
+   env.P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256,env.P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64,
+   env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION,env.P6_PHASE5B_CONDITIONAL_EXPECTED_CANDIDATE_SHA256,
+   env.P6_PHASE5B_CONDITIONAL_REVIEW_PROTOCOL_SHA256,env.P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64].some(Boolean)||
+  env.NODE_TLS_REJECT_UNAUTHORIZED==="0"||env.V39_P5_MANIFEST_SHA256!==DAY8_HOSTED_MANIFEST||
+  env.V39_P5_CALENDAR_HASH!==DAY8_HOSTED_CALENDAR)
+  hold("HOSTED_BUDGET_CATALOG_SCOPE");
+ const trust=readP6StableSourceTrust(env);
+ if(trust.calendarSha256!==DAY8_HOSTED_CALENDAR)hold("HOSTED_BUDGET_CALENDAR");
+ const reader=url(env.P6_PRIVATE_READER_DATABASE_URL,trust.expectedReaderSessionLogin);
+ const ctx={mainSha:env.GITHUB_SHA};
+ Object.defineProperties(ctx,{readerUrl:{value:reader.raw},readerLogin:{value:trust.expectedReaderSessionLogin}});
+ return Object.freeze(ctx);
+}
+export function projectP6HostedBudgetCatalog(rows){
+ const expected=new Set(HOSTED_BUDGET_COLUMNS.map(x=>x.relation+"."+x.column_name));
+ const flags=["role_present","restricted_group","column_present","schema_usage","column_select","table_write","row_security","reader_can_set"];
+ if(!Array.isArray(rows)||rows.length!==HOSTED_BUDGET_ROLES.length*expected.size)hold("HOSTED_BUDGET_CATALOG_DENOMINATOR");
+ const byRole=new Map(HOSTED_BUDGET_ROLES.map(r=>[r,[]])),seen=new Set();
+ for(const x of rows){
+  const column=x?.relation+"."+x?.column_name,key=x?.role_name+"|"+column;
+  if(!byRole.has(x?.role_name)||!expected.has(column)||seen.has(key)||flags.some(k=>typeof x[k]!=="boolean")||
+   (!x.role_present&&(x.restricted_group||x.schema_usage||x.column_select||x.table_write||x.reader_can_set))||
+   (!x.column_present&&x.column_select))hold("HOSTED_BUDGET_CATALOG_SHAPE");
+  seen.add(key);byRole.get(x.role_name).push(x);
+ }
+ const roles=[...byRole.entries()].map(([role,rs])=>{
+  if(rs.length!==expected.size||["role_present","restricted_group","reader_can_set"].some(k=>rs.some(x=>x[k]!==rs[0][k])))
+   hold("HOSTED_BUDGET_ROLE_CENSUS");
+  const writable=new Set(rs.filter(x=>x.table_write).map(x=>x.relation));
+  const rowSecurity=new Set(rs.filter(x=>x.row_security).map(x=>x.relation));
+  const missing=rs.filter(x=>!x.column_present||!x.schema_usage||!x.column_select)
+   .map(x=>x.relation+"."+x.column_name).sort();
+  const candidate=rs[0].role_present&&rs[0].restricted_group&&missing.length===0&&writable.size===0&&rowSecurity.size===0;
+  return {role,rolePresent:rs[0].role_present,restrictedGroup:rs[0].restricted_group,
+   readerSessionCanSet:rs[0].reader_can_set,requiredColumns:expected.size,readableColumns:expected.size-missing.length,
+   missingRequiredColumns:missing,writableBudgetTableCount:writable.size,rowSecurityTableCount:rowSecurity.size,
+   metadataOnlyReadCandidate:candidate};
+ });
+ return {requiredBudgetTables:Object.keys(budgetColumns).length,requiredColumns:expected.size,observedRoles:roles.length,roles,
+  actualLedgerReadVerified:false,allOtherRolePrivilegesCertified:false,providerBillingVerified:false,paidAdmissionGranted:false,
+  providerCalls:0,databaseWrites:0,githubDispatches:0,phase6PaidGo:false};
+}
+export async function readP6HostedBudgetCatalog(client,ctx,readClock=readP6DayEpochRestrictedReaderClock){
+ let cleanupNeeded=false,cleanupAttempted=false;
+ const rollback=async()=>{cleanupAttempted=true;try{await client.query("ROLLBACK");cleanupNeeded=false;}catch{hold("HOSTED_BUDGET_ROLLBACK_UNKNOWN");}};
+ try{
+  cleanupNeeded=true;await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await client.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
+  const start=utc(await readClock(client,ctx.readerLogin));
+  const q=await client.query(HOSTED_BUDGET_CATALOG_SQL,[HOSTED_BUDGET_ROLES,JSON.stringify(HOSTED_BUDGET_COLUMNS)]);
+  if(q?.rowCount!==HOSTED_BUDGET_ROLES.length*HOSTED_BUDGET_COLUMNS.length)hold("HOSTED_BUDGET_CATALOG_DENOMINATOR");
+  const projected=projectP6HostedBudgetCatalog(q.rows);
+  const end=utc(await readClock(client,ctx.readerLogin));
+  if(end<start||end-start>60000)hold("HOSTED_BUDGET_CATALOG_CLOCK");
+  await rollback();
+  return Object.freeze({schema:"v39.phase6.hosted-budget-catalog-readonly.v1",
+   status:"HOSTED_BUDGET_CATALOG_READBACK_ONLY_NO_GO",reviewedMainSha:ctx.mainSha,
+   observedDbClockUtc:new Date(end).toISOString(),actualRestrictedReaderVerified:true,
+   ...projected});
+ }finally{if(cleanupNeeded&&!cleanupAttempted)await rollback();}
+}
+async function runP6HostedBudgetCatalog(env){
+ const ctx=admitP6HostedBudgetCatalog(env);
+ const c=new pg.Client({connectionString:ctx.readerUrl,connectionTimeoutMillis:8000,query_timeout:20000});
+ try{await c.connect();await c.query("SET ROLE phase6_private_frozen_reader_v39");
+  return await readP6HostedBudgetCatalog(c,ctx);
+ }finally{await c.end();}
+}
+
 // Explicit one-day scheduled preparation only. Never substitutes for
 // independent prewindow fence, owner claim, budget or a paid admission.
 const DAY8_HOSTED_OPENS=Date.parse("2026-12-01T16:00:00.000Z"),DAY8_HOSTED_CLOSES=Date.parse("2026-12-02T03:25:00.000Z");
@@ -558,7 +687,8 @@ export async function runP6NonpaidSourceDayGithub(env){
  }finally{if(publisher)await publisher.end().catch(()=>{});await reader.end().catch(()=>{});await raw.end().catch(()=>{});}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- runP6NonpaidSourceDayGithub(process.env).then(r=>{console.log(JSON.stringify(r));if(r.status?.startsWith("HOLD_"))process.exitCode=2;}).catch(e=>{
+ const operation=process.env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_BUDGET_CATALOG_CONFIRM?runP6HostedBudgetCatalog:runP6NonpaidSourceDayGithub;
+ operation(process.env).then(r=>{console.log(JSON.stringify(r));if(r.status?.startsWith("HOLD_"))process.exitCode=2;}).catch(e=>{
   const msg=String(e?.message??"");
   console.error(/^(HOLD_P6|REFUSED_P5)_[A-Z0-9_]+$/.test(msg)?msg:"HOLD_P6_NONPAID_SOURCE_DAY_RUNTIME_REDACTED");
   process.exitCode=2;

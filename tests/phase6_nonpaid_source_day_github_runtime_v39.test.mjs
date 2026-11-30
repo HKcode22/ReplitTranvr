@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow}
+import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex"),sha=c=>c.repeat(64),code="f".repeat(40);
 const fp=k=>h(k.export({format:"der",type:"spki"}));
@@ -447,4 +447,77 @@ test("S009 hosted Day8 preparation is exact, paused and original-clock scoped",(
  const workflow=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
  assert(workflow.includes("vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == github.sha"));
  assert(workflow.includes("vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == format('{0}:{0}', github.sha)"));
+});
+
+test("S009 protected hosted catalog is manual main only, never uses owner, signer or provider credentials",()=>{
+ const manifest="a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e";
+ const calendar="55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b",anchor="9c9cddb1aaeb04934d94af2937ee158e6d991f6c";
+ const f=fixture(manifest,anchor),stable=JSON.parse(Buffer.from(f.env.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64,"base64"));
+ stable.calendarSha256=calendar;
+ const env={...f.env,GITHUB_SHA:code,GITHUB_ACTOR:"HKcode22",GITHUB_EVENT_NAME:"workflow_dispatch",
+  P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:code,P6_NONPAID_SOURCE_CONFIRM:HOSTED_BUDGET_CATALOG_CONFIRM,
+  P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(stable)).toString("base64"),
+  V39_P5_CALENDAR_HASH:calendar,P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",
+  P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
+  P5_V39_PREPARE_DATABASE_URL:"",P6_PRIVATE_PUBLISHER_DATABASE_URL:"",
+  P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64:"",P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64:"",
+  P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64:""};
+ const ctx=admitP6HostedBudgetCatalog(env);
+ assert.equal(ctx.mainSha,code);assert.equal(JSON.stringify(ctx),JSON.stringify({mainSha:code}));
+ for(const change of [{GITHUB_ACTOR:"other"},{GITHUB_REF:"refs/heads/draft"},{GITHUB_RUN_ATTEMPT:"2"},
+  {GITHUB_EVENT_NAME:"schedule"},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:anchor},{V39_P5_CALENDAR_HASH:sha("9")},
+  {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{P6_PRIVATE_POST_PARENT_ENABLED:""},
+  {DATABASE_URL:"owner-secret"},{P6_PRIVATE_PUBLISHER_DATABASE_URL:"writer-secret"},{P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64:"signer"},
+  {AERODATABOX_API_KEY:"provider"},{P6_NONPAID_SOURCE_REQUESTED_DAY:"8"},
+  {P6_PHASE5B_CONDITIONAL_INSTALL_ACTION:"STAGE_EXACT_REVIEWED_CONDITIONAL_SUCCESSOR"},{P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN:"installer"}])
+  assert.throws(()=>admitP6HostedBudgetCatalog({...env,...change}),/HOSTED_BUDGET_CATALOG_SCOPE/);
+ const wf=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
+ const job=wf.split("  protected-main-budget-catalog-readonly:")[1];
+ assert.ok(job.includes("environment: phase6-protected-runtime"));
+ assert.ok(job.includes("github.actor == 'HKcode22'"));
+ assert.ok(job.includes("secrets.P6_PRIVATE_READER_DATABASE_URL"));
+ assert.ok(!job.includes("secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL"));
+ assert.ok(!job.includes("secrets.DATABASE_URL"));
+ assert.ok(!job.includes("PRIVATE_KEY_BASE64"));
+ assert.ok(!job.includes("actions: write"));
+});
+function budgetCatalogFixture(){
+ return HOSTED_BUDGET_ROLES.flatMap(role=>HOSTED_BUDGET_COLUMNS.map(c=>({...c,role_name:role,role_present:true,restricted_group:true,column_present:true,
+  schema_usage:true,column_select:role===HOSTED_BUDGET_ROLES[0],table_write:role===HOSTED_BUDGET_ROLES[1],row_security:false,
+  reader_can_set:role===HOSTED_BUDGET_ROLES[0]})));
+}
+test("S009 catalog covers exact ledger columns, distinguishes column-level access from write scope and never certifies balances",()=>{
+ const rows=budgetCatalogFixture(),out=projectP6HostedBudgetCatalog(rows);
+ assert.equal(out.requiredBudgetTables,8);assert.equal(out.requiredColumns,33);assert.equal(out.roles.length,6);
+ assert.equal(out.roles[0].metadataOnlyReadCandidate,true);
+ assert.equal(out.roles[1].writableBudgetTableCount,8);
+ assert.equal(out.actualLedgerReadVerified,false);assert.equal(out.phase6PaidGo,false);
+ for(const bad of [rows.slice(1),[...rows.slice(0,-1),rows[0]],rows.map((r,i)=>i===0?{...r,column_select:"true"}:r)])
+  assert.throws(()=>projectP6HostedBudgetCatalog(bad),/HOSTED_BUDGET_CATALOG/);
+ for(const patch of [{column_select:false},{column_present:false,column_select:false},{schema_usage:false},{table_write:true},{row_security:true}]){
+  const out=projectP6HostedBudgetCatalog(rows.map((r,i)=>i===0?{...r,...patch}:r));
+  assert.equal(out.roles[0].metadataOnlyReadCandidate,false);
+ }
+ assert.match(HOSTED_BUDGET_CATALOG_SQL,/pg_catalog.pg_attribute/);
+ assert.match(HOSTED_BUDGET_CATALOG_SQL,/has_column_privilege/);
+ assert.ok(!/FROM clean\./i.test(HOSTED_BUDGET_CATALOG_SQL));
+});
+test("S009 hosted catalog uses one acknowledged rollback, no receipt after stale clock or lost transaction ACK",async()=>{
+ for(const [beginLost,rollbackLost,delta] of [[false,false,0],[true,false,0],[false,true,0],[true,true,0],[false,false,60001],[false,false,-1]]){
+  const rows=budgetCatalogFixture(),calls=[];let clockReads=0;
+  const client={query:async(sql,args)=>{
+   calls.push(sql);
+   if(beginLost&&sql.startsWith("BEGIN"))throw Error("CI_BEGIN_ACK_LOST");
+   if(rollbackLost&&sql==="ROLLBACK")throw Error("CI_ROLLBACK_ACK_LOST");
+   if(sql===HOSTED_BUDGET_CATALOG_SQL){assert.deepEqual(args[0],HOSTED_BUDGET_ROLES);return {rows,rowCount:rows.length};}
+   return {rows:[],rowCount:0};
+  }};
+  const result=readP6HostedBudgetCatalog(client,{mainSha:code,readerLogin:"fixture"},async()=>iso(now+(clockReads++?delta:0)));
+  if(rollbackLost)await assert.rejects(result,/HOSTED_BUDGET_ROLLBACK_UNKNOWN/);
+  else if(beginLost)await assert.rejects(result,/CI_BEGIN_ACK_LOST/);
+  else if(delta!==0)await assert.rejects(result,/HOSTED_BUDGET_CATALOG_CLOCK/);
+  else assert.equal((await result).status,"HOSTED_BUDGET_CATALOG_READBACK_ONLY_NO_GO");
+  assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
+  assert.ok(!calls.some(x=>/^COMMIT|^INSERT|^UPDATE|^DELETE/.test(x)));
+ }
 });

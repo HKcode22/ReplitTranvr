@@ -40,7 +40,7 @@ on:
         default: ''
         type: string
       confirm:
-        description: 'Confirm exact reviewed day, current calendar, or VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER'
+        description: 'Confirm exact reviewed day, current calendar, VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER, or VERIFY_EXISTING_HOSTED_BUDGET_ACL_NO_PROVIDER'
         required: true
         type: string
   pull_request:
@@ -206,3 +206,53 @@ jobs:
           else
             echo 'ONE_BOUNDED_NONPAID_SOURCE_DAY_RUNTIME_NO_PROVIDER_NO_PAID_GO' >> "$GITHUB_STEP_SUMMARY"
           fi
+  protected-main-budget-catalog-readonly:
+    # Same protected environment; isolated manual metadata-only operation.
+    # No owner URL, signing key, publisher, provider or dispatch permission.
+    environment: phase6-protected-runtime
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.actor == 'HKcode22' && inputs.confirm == 'VERIFY_EXISTING_HOSTED_BUDGET_ACL_NO_PROVIDER' && inputs.run_day_index == '' && inputs.conditional_action == '' && inputs.conditional_review_sha256 == '' && inputs.conditional_review_base64 == '' && inputs.conditional_derivation_approval_base64 == '' && inputs.conditional_candidate_commitment_sha256 == '' && inputs.conditional_protocol_sha256 == '' && vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' && vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' && vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false' && vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      P6_NONPAID_SOURCE_CONFIRM: ${{ inputs.confirm }}
+      P6_NONPAID_SOURCE_APPROVED_MAIN_SHA: ${{ secrets.P6_NONPAID_SOURCE_APPROVED_MAIN_SHA }}
+      P6_NONPAID_SOURCE_RUNTIME_APPROVED: ${{ secrets.P6_NONPAID_SOURCE_RUNTIME_APPROVED }}
+      V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+      V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+      P6_NONPAID_SOURCE_SCHEDULE_ENABLED: ${{ vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED }}
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Require exact current-main pin and explicit paused scope
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_SHA" = "$P6_PHASE5B_RUNTIME_EXECUTABLE_SHA"
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$P6_NONPAID_SOURCE_SCHEDULE_ENABLED" = false
+          test "$P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED" = false
+          test "$P6_PRIVATE_POST_PARENT_ENABLED" = false
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY"
+      - uses: actions/setup-node@v4
+        with: {node-version: '20', cache: npm}
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Read exact budget column privileges from PostgreSQL catalogs only
+        env:
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_CALENDAR_HASH: ${{ secrets.V39_P5_CALENDAR_HASH }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          npx --no-install tsx scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs
+          echo 'HOSTED_BUDGET_CATALOG_ONLY_NO_LEDGER_DATA_NO_PROVIDER_NO_GO' >> "$GITHUB_STEP_SUMMARY"
