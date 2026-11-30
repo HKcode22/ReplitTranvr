@@ -240,12 +240,11 @@ export async function auditP5UpcomingSourceQueue(
  if(!pool||typeof pool.connect!=="function")
   hold("NO_EXISTING_SOURCE_ROLE_POOL");
  const client=await pool.connect();
- let tx=false;
+ let discard=false;
  try{
   await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  tx=true;
-  await client.query("SET LOCAL statement_timeout='12000ms'");
-  await client.query("SET LOCAL lock_timeout='2000ms'");
+  // Same transaction-local timeouts, one SQL round trip instead of two.
+  await client.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
   const z=await client.query(
    "SELECT current_database() AS db,current_user AS actor,"+
    "current_setting('transaction_read_only') AS ro,"+
@@ -262,10 +261,12 @@ export async function auditP5UpcomingSourceQueue(
   );
   const result=classifyP5SignedUpcomingSourceQueue(
    list.rows as P5SourceQueueMetadataRow[],scope,who.now);
-  await client.query("COMMIT");tx=false;
   return result;
- }catch(e){
-  if(tx)await client.query("ROLLBACK").catch(()=>{});
-  throw e;
- }finally{client.release();}
+ }finally{
+  // BEGIN may have reached the server before its acknowledgement was lost.
+  // Require one acknowledged cleanup before returning any read result.
+  try{await client.query("ROLLBACK");}
+  catch{discard=true;hold("ROLLBACK_UNACKNOWLEDGED");}
+  finally{client.release(discard);}
+ }
 }

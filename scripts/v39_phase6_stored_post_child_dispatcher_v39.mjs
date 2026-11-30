@@ -114,8 +114,8 @@ function historyUrl(w,event,clock){return ROOT+"/actions/workflows/"+w+"/runs?ev
  "&per_page=100&created="+encodeURIComponent(new Date(clock-3*H).toISOString()+".."+new Date(clock+60000).toISOString());}
 export async function proveP6NoUncertainPostParent(history,current,fetcher,headers){
  if(!history.workflow_runs.some(x=>x.id===current))hold("CURRENT_PARENT_NOT_VISIBLE");
- for(const r of history.workflow_runs){
-  if(r.id===current)continue;
+ const prior=history.workflow_runs.filter(r=>r.id!==current);
+ const inspect=async r=>{
   const res=await fetcher(ROOT+"/actions/runs/"+r.id+"/jobs?per_page=100&filter=all",{method:"GET",headers});
   if(!res.ok)hold("PRIOR_PARENT_JOBS_MISSING");
   const j=await res.json();
@@ -130,6 +130,11 @@ export async function proveP6NoUncertainPostParent(history,current,fetcher,heade
    if(s.length>1||(!s.length&&job.status!=="completed")||
       (s.length===1&&!["success","skipped"].includes(s[0].conclusion)))hold("UNKNOWN_PREVIOUS_DISPATCH_NO_REPLAY");
   }
+ };
+ // Same four-wide bounded all-attempt observation as SOURCE.
+ for(let i=0;i<prior.length;i+=4){
+  const results=await Promise.allSettled(prior.slice(i,i+4).map(inspect));
+  for(const result of results)if(result.status==="rejected")throw result.reason;
  }
 }
 export function chooseP6PostRoutes(routes,history,clock){

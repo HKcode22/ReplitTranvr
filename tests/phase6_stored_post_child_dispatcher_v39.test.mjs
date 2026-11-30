@@ -135,3 +135,22 @@ test("current POST manual confirmation retains the prior scheduled uncertainty f
  const r=await runP6StoredPostParent(e,{...options,fetchImpl:makeFetch(false)});
  assert.equal(r.acknowledgedGithubChildCount,4);assert.equal(posts.length,4);
 });
+
+
+test("S008/S011 POST all-attempt history uses four-wide bounded reads, no dispatch after uncertainty",async()=>{
+ const rows=Array.from({length:13},(_,i)=>run(i+100));
+ let active=0,peak=0,reads=0;
+ const fetcher=async(url,opts)=>{
+  assert.equal(opts.method,"GET");assert.match(url,/\/jobs\?per_page=100&filter=all$/);
+  reads++;active++;peak=Math.max(peak,active);
+  await new Promise(resolve=>setImmediate(resolve));active--;
+  return {ok:true,json:async()=>({total_count:1,jobs:[{name:"separately-authorized-current-private-post-children",status:"completed",conclusion:"success",steps:[{name:"Dispatch current private POST exact children",conclusion:"success"}]}]})};
+ };
+ await proveP6NoUncertainPostParent({total_count:13,workflow_runs:rows},100,fetcher,{});
+ assert.equal(reads,12);assert.equal(peak,4);assert.equal(active,0);
+ reads=0;
+ const uncertain=async(url,opts)=>url.includes("/runs/103/")?
+  {ok:true,json:async()=>({total_count:1,jobs:[{name:"separately-authorized-current-private-post-children",status:"completed",conclusion:"failure",steps:[{name:"Dispatch current private POST exact children",conclusion:"failure"}]}]})}:fetcher(url,opts);
+ await assert.rejects(proveP6NoUncertainPostParent({total_count:13,workflow_runs:rows},100,uncertain,{}),/UNKNOWN_PREVIOUS_DISPATCH_NO_REPLAY/);
+ assert.equal(active,0);assert.equal(reads,3);
+});

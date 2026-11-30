@@ -99,6 +99,10 @@ const stems={daily:"DAILY_POLICY",signing:"SIGNING_POLICY",transport:"TRANSPORT_
 export function deriveP6ConditionalRuntimeEnvironment(env,target){
  const active=env.P6_PHASE5B_DERIVATION_APPROVAL_BASE64||"",staged=env.P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64||"";
  const out={...env};for(const k of [...ENV_KEYS,"P6_PHASE5B_DERIVATION_READBACK_MODE"])delete out[k];
+ // The hosted candidate uses the already commissioned tokenless recipe.
+ // Historical non-hosted paths remain pending a complete retirement census.
+ if(target===FULL&&env.GITHUB_EVENT_NAME==="schedule"&&env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA&&(!active||staged))
+  hold("DERIVATION_HOSTED_DAY8_ACTIVE_RECIPE_REQUIRED");
  if(!active&&!staged)return {env:out,maskValues:[],derived:false};
  if(active&&staged||env.P6_PHASE5B_DERIVATION_LEGACY_SELECTOR||env.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256||
     env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!==REPO||env.GITHUB_REF!=="refs/heads/main"||

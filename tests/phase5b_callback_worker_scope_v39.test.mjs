@@ -349,8 +349,9 @@ test("post-validation heartbeat, bundle and POST discovery cleanup admit only ex
  const heartbeat="server/lib/disruption/phase6AutonomousGithubControllerHeartbeat_v39.mjs";
  const bundle="server/lib/disruption/phase7DurableDerivedBundleCandidate_v39.ts";
  const discovery="server/lib/disruption/phase7CommittedPostRecovery_v39.ts";
- const exact=["scripts/build.ts","scripts/v39_build_source_identity_v39.ts","server/lib/disruption/timestampTaxonomy_v3.ts",heartbeat,bundle,discovery];
- const scoped=[heartbeat,bundle,discovery],changes={[prior]:exact,[base]:scoped};
+ const queue="server/lib/disruption/phase5SourceUpcomingDueQueueReadonly_v39.ts",parity="server/lib/disruption/phase7CanonicalFieldParity_v39.ts";
+ const exact=["scripts/build.ts","scripts/v39_build_source_identity_v39.ts","server/lib/disruption/timestampTaxonomy_v3.ts",heartbeat,bundle,discovery,queue,parity];
+ const scoped=[heartbeat,bundle,discovery,queue,parity],changes={[prior]:exact,[base]:scoped};
  const run=(fixture={},options={})=>runGuard({candidate:true,base,fixture:{changes,...fixture},...options});
  const good=run();assert.equal(good.status,0,good.stdout+good.stderr);assert.equal(good.stdout.trim(),"PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION");
  for(const [label,bad] of [

@@ -280,6 +280,15 @@ test("T145 tokenless protected consumers derive only their existing policy, stag
  const activeEnv={...all,P6_PHASE5B_DERIVATION_APPROVAL_BASE64:approval,P6_PHASE5B_CONDITIONAL_INSTALL_ACTION:"VERIFY_ACTIVE_CONDITIONAL_SUCCESSOR"};
  assert.equal(deriveP6ConditionalRuntimeEnvironment(activeEnv,full).env.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256,decision.protocolSha256);
  assert.equal(deriveP6ConditionalRuntimeEnvironment(activeEnv,full).env.P6_PHASE5B_DERIVATION_READBACK_MODE,"ACTIVE_RECIPE");
+ const hosted={...all,GITHUB_EVENT_NAME:"schedule",P6_NONPAID_SOURCE_CONFIRM:"",
+  P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:all.GITHUB_SHA,P6_PHASE5B_DERIVATION_APPROVAL_BASE64:approval};
+ const hostedResult=deriveP6ConditionalRuntimeEnvironment(hosted,full);
+ assert.equal(hostedResult.derived,true);assert.equal(hostedResult.env.P6_NONPAID_DAILY_POLICY_SHA256,candidate.dailySha256);
+ for(const bad of [{...hosted,P6_PHASE5B_DERIVATION_APPROVAL_BASE64:""},
+  {...hosted,P6_PHASE5B_DERIVATION_APPROVAL_BASE64:"",P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:decision.protocolSha256},
+  {...hosted,P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64:approval}]){
+  assert.throws(()=>deriveP6ConditionalRuntimeEnvironment(bad,full),/DERIVATION_HOSTED_DAY8_ACTIVE_RECIPE_REQUIRED/);
+ }
  assert.equal(deriveP6ConditionalRuntimeEnvironment({...daily,P6_PHASE5B_DERIVATION_READBACK_MODE:"ACTIVE_RECIPE"},target).env.P6_PHASE5B_DERIVATION_READBACK_MODE,undefined);
  for(const bad of [{...active,GITHUB_SHA:"d".repeat(40)},{...active,P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:decision.protocolSha256},
   {...active,P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256:h("wrong actor")},{...active,P6_NONPAID_DAILY_POLICY_BASE64:""},

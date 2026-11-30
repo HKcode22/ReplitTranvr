@@ -5,7 +5,7 @@
  */
 import {P5_E_ALLOWED_PRE_FEATURES,type P5EPreField} from "./phase5AmendmentEAsOfFeatureSelectionOffline_v39";
 import {assessP5AmendmentEGateOutDelayCandidate,type P5EGateOutFirstCycleInput} from "./phase5AmendmentEGateOutDelayLabel_v39";
-import type {Phase7DerivedReleaseContract,Phase6ReleaseHorizon} from "./phase6DerivedTrainingReleaseContract_v39";
+import {validatePhase7DerivedReleaseContract,type Phase7DerivedReleaseContract,type Phase6ReleaseHorizon} from "./phase6DerivedTrainingReleaseContract_v39";
 import type {Phase7DurableDerivedBundle} from "./phase7DurableDerivedBundleCandidate_v39";
 import {serializePhase7DerivedReleasePacket} from "./phase6DerivedTrainingReleasePacket_v39";
 import {createHash} from "node:crypto";
@@ -30,21 +30,36 @@ export interface Phase7CanonicalParityInput{
  separatelyVerifiedFields:readonly P5EPreField[];
  gateOut:P5EGateOutFirstCycleInput|null;
 }
-export function auditCanonicalPhase7FieldParity(contract:Phase7DerivedReleaseContract,bundle:Phase7DurableDerivedBundle,dispositions:readonly Phase7CanonicalFieldDisposition[],inputs:readonly Phase7CanonicalParityInput[],nowUtc:string){
- const now=clock(nowUtc);
- const bytes=serializePhase7DerivedReleasePacket(contract,bundle.packet);
- need(bundle.paired.packetSha256===hash(bytes)&&bundle.continuous.derivedPacketSha256===hash(bytes),"packet-hash");
+/** Custody-window and final cohort audits use one strict field inventory. */
+function canonicalInventory(contract:Phase7DerivedReleaseContract,dispositions:readonly Phase7CanonicalFieldDisposition[],pre=false){
  const expected=new Set<string>(P5_E_ALLOWED_PRE_FEATURES);
- need(Array.isArray(dispositions)&&dispositions.length===expected.size&&new Set(dispositions.map(x=>x.field)).size===expected.size&&dispositions.every(x=>expected.has(x.field)&&H.test(x.reviewSha256)&&["REVIEWED_DERIVED_BUCKET","INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE","LONG_TERM_RIGHTS_REQUIRED"].includes(x.disposition)),"complete-field-inventory");
- const byField=new Map(dispositions.map(x=>[x.field,x]));
- const used=new Set<string>();
+ const error=(code:string)=>pre?"pre-"+code:code;
+ if(pre)need(validatePhase7DerivedReleaseContract(contract).pass,error("contract"));
+ need(Array.isArray(dispositions)&&dispositions.length===expected.size&&new Set(dispositions.map(x=>x?.field)).size===expected.size&&
+  dispositions.every(x=>x&&expected.has(x.field)&&typeof x.reviewSha256==="string"&&H.test(x.reviewSha256)&&
+   ["REVIEWED_DERIVED_BUCKET","INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE","LONG_TERM_RIGHTS_REQUIRED"].includes(x.disposition)),error("complete-field-inventory"));
+ const byField=new Map(dispositions.map(x=>[x.field,x])),byOutput=new Map(contract.features.map(x=>[x.name,x.bucketCount]));
+ const mapped=new Set<string>();
  for(const x of dispositions){
   if(x.disposition==="REVIEWED_DERIVED_BUCKET"){
-   need(typeof x.outputField==="string"&&contract.features.some(f=>f.name===x.outputField)&&!used.has(x.outputField),"unique-derived-output");used.add(x.outputField!);
-  }else need(x.outputField===null,"separate-lane-not-bucket");
+   need(typeof x.outputField==="string"&&byOutput.has(x.outputField)&&!mapped.has(x.outputField),pre?"pre-derived-output":"unique-derived-output");
+   mapped.add(x.outputField!);
+  }else need(x.outputField===null,pre?"pre-separate-lane":"separate-lane-not-bucket");
  }
- // No silent unmapped outputs from a second dictionary.
- need(used.size===contract.features.length,"unmapped-output");
+ need(mapped.size===byOutput.size,error("unmapped-output"));
+ return {expected,byField,byOutput,mapped};
+}
+function canonicalSourceInventory(fields:Phase7CanonicalParityInput["sourceFields"],separate:readonly P5EPreField[],expected:Set<string>,byField:Map<P5EPreField,Phase7CanonicalFieldDisposition>,pre=false){
+ need(Array.isArray(fields)&&fields.length===expected.size&&new Set(fields.map(f=>f?.field)).size===expected.size&&
+  fields.every(f=>f&&expected.has(f.field)&&typeof f.present==="boolean"&&(f.availableAtUtc===null||typeof f.availableAtUtc==="string")),pre?"pre-source-denominator":"explicit-source-denominator");
+ need(Array.isArray(separate)&&new Set(separate).size===separate.length&&separate.every(f=>expected.has(f)&&
+  ["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(byField.get(f)!.disposition)),pre?"pre-separate-lane-scope":"separate-lane-scope");
+}
+export function auditCanonicalPhase7FieldParity(contract:Phase7DerivedReleaseContract,bundle:Phase7DurableDerivedBundle,dispositions:readonly Phase7CanonicalFieldDisposition[],inputs:readonly Phase7CanonicalParityInput[],nowUtc:string){
+ const now=clock(nowUtc);
+ const bytes=serializePhase7DerivedReleasePacket(contract,bundle.packet),packetSha=hash(bytes);
+ need(bundle.paired.packetSha256===packetSha&&bundle.continuous.derivedPacketSha256===packetSha,"packet-hash");
+ const {expected,byField}=canonicalInventory(contract,dispositions);
  const rows=new Map(bundle.packet.rows.map(x=>[x.releaseRowId,x])),targets=new Map(bundle.continuous.rows.map(x=>[x.releaseRowId,x]));
  need(rows.size===bundle.packet.rows.length&&targets.size===bundle.continuous.rows.length&&inputs.length===rows.size&&inputs.length>0&&inputs.length<=100000,"denominator");
  const sourceByRow=new Map<string,Phase7CanonicalParityInput>(),seenFlightHorizon=new Set<string>();
@@ -55,8 +70,7 @@ export function auditCanonicalPhase7FieldParity(contract:Phase7DerivedReleaseCon
   need(row&&row.horizon===x.horizon&&typeof x.flightInstanceId==="string"&&x.flightInstanceId.length>=5&&!sourceByRow.has(x.releaseRowId)&&!seenFlightHorizon.has(key),"source-membership");
   sourceByRow.set(x.releaseRowId,x);seenFlightHorizon.add(key);
   const issued=clock(x.issuedAtUtc);need(issued<=now&&now<clock(x.sourceExpiresAtUtc),"source-custody-expired");
-  need(x.sourceFields.length===expected.size&&new Set(x.sourceFields.map(f=>f.field)).size===expected.size&&x.sourceFields.every(f=>expected.has(f.field)&&typeof f.present==="boolean"),"explicit-source-denominator");
-  need(new Set(x.separatelyVerifiedFields).size===x.separatelyVerifiedFields.length&&x.separatelyVerifiedFields.every(f=>expected.has(f)&&["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(byField.get(f)!.disposition)),"separate-lane-scope");
+  canonicalSourceInventory(x.sourceFields,x.separatelyVerifiedFields,expected,byField);
   for(const f of x.sourceFields){
    const disposition=byField.get(f.field)!;
    const present=f.present&&f.availableAtUtc!==null&&clock(f.availableAtUtc)<=issued;
@@ -104,28 +118,19 @@ export function auditCanonicalPrePreservationWindow(
  rows:readonly {horizon:Phase6ReleaseHorizon;issuedAtUtc:string;sourceExpiresAtUtc:string;sourceFields:Phase7CanonicalParityInput["sourceFields"];separatelyVerifiedFields:readonly P5EPreField[];derivedFeatureBuckets:Readonly<Record<string,number|null>>}[],
  nowUtc:string
 ){
- const now=clock(nowUtc),expected=new Set<string>(P5_E_ALLOWED_PRE_FEATURES);
- need(dispositions.length===expected.size&&new Set(dispositions.map(x=>x.field)).size===expected.size&&dispositions.every(x=>expected.has(x.field)&&H.test(x.reviewSha256)),"pre-complete-field-inventory");
- need(rows.length>0&&rows.length<=100000&&horizons.includes(rows[0].horizon)&&rows.every(x=>x.horizon===rows[0].horizon),"pre-single-horizon-window");
- const byField=new Map(dispositions.map(x=>[x.field,x])),mapped=new Set<string>();
- for(const d of dispositions){
-  need(["REVIEWED_DERIVED_BUCKET","INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE","LONG_TERM_RIGHTS_REQUIRED"].includes(d.disposition),"pre-disposition");
-  if(d.disposition==="REVIEWED_DERIVED_BUCKET"){need(typeof d.outputField==="string"&&contract.features.some(f=>f.name===d.outputField)&&!mapped.has(d.outputField),"pre-derived-output");mapped.add(d.outputField!)}
-  else need(d.outputField===null,"pre-separate-lane");
- }
- need(mapped.size===contract.features.length,"pre-unmapped-output");
+ const now=clock(nowUtc),{expected,byField,byOutput,mapped}=canonicalInventory(contract,dispositions,true);
+ need(Array.isArray(rows)&&rows.length>0&&rows.length<=100000&&horizons.includes(rows[0].horizon)&&contract.allowedHorizons.includes(rows[0].horizon)&&rows.every(x=>x.horizon===rows[0].horizon),"pre-single-horizon-window");
  const counts=Object.fromEntries(P5_E_ALLOWED_PRE_FEATURES.map(f=>[f,{present:0,preserved:0,lost:0,falsePresence:0}])) as Record<P5EPreField,{present:number;preserved:number;lost:number;falsePresence:number}>;
  for(const r of rows){
   const issued=clock(r.issuedAtUtc);
   need(issued<=now&&now<clock(r.sourceExpiresAtUtc),"pre-custody-expired");
-  need(r.sourceFields.length===expected.size&&new Set(r.sourceFields.map(f=>f.field)).size===expected.size&&r.sourceFields.every(f=>expected.has(f.field)),"pre-source-denominator");
+  canonicalSourceInventory(r.sourceFields,r.separatelyVerifiedFields,expected,byField,true);
   need(Object.keys(r.derivedFeatureBuckets).length===mapped.size&&[...mapped].every(k=>Object.hasOwn(r.derivedFeatureBuckets,k)),"pre-output-denominator");
-  need(new Set(r.separatelyVerifiedFields).size===r.separatelyVerifiedFields.length&&r.separatelyVerifiedFields.every(f=>expected.has(f)&&["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(byField.get(f)!.disposition)),"pre-separate-lane-scope");
   for(const f of r.sourceFields){
    const d=byField.get(f.field)!,present=f.present&&f.availableAtUtc!==null&&clock(f.availableAtUtc)<=issued;
    need(!f.present||present,"pre-feature-after-issue");
    const bucket=d.outputField===null?null:r.derivedFeatureBuckets[d.outputField];
-   if(d.outputField!==null)need(bucket===null||Number.isSafeInteger(bucket)&&bucket!>=0&&bucket!<contract.features.find(x=>x.name===d.outputField)!.bucketCount,"pre-output-bucket");
+   if(d.outputField!==null)need(bucket===null||Number.isSafeInteger(bucket)&&bucket!>=0&&bucket!<byOutput.get(d.outputField)!,"pre-output-bucket");
    const out=d.disposition==="REVIEWED_DERIVED_BUCKET"?bucket!==null:d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?false:r.separatelyVerifiedFields.includes(f.field);
    const c=counts[f.field];if(present)c.present++;if(out)c.preserved++;if(present&&!out)c.lost++;if(!present&&out)c.falsePresence++;
   }
