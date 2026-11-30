@@ -8,7 +8,7 @@ import {homedir} from "node:os";
 import {join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 export const ADOPTION_MAIN="b7ca27f81d85525a0f473b25859748b5b68ab854";
-export const ADOPTION_RELAY="4a061e1521c786d579dec1ccfa32ed0adec83a34";
+export const ADOPTION_RELAY="f66fc6294c16f86fb14aa2f202535992c3701373"; // exact deployed relay-only #33 successor
 export const ADOPTION_OLD_HEAD="9184d39ecd327162014e19b3db50899fb51c91a4";
 export const ADOPTION_OLD_BLOB="14008a0f5363b73dee943986d97601d4bcb081ed";
 export const ADOPTION_SCOPE="0f6d691ade52793c88b37b5217795c5bc7516da8";

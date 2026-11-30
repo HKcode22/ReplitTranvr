@@ -51,6 +51,7 @@ for(const [name,alter,reason]of [
  ["Day5 actor falsely labeled Day8",(p,v)=>{if(p.endsWith("/actions/runs/700008"))v.display_title="P5 SOURCE different-day-digest";},"ACTUAL_ORIGINAL_ACTOR_RUN"],
  ["actor predates intent",(p,v)=>{if(p.endsWith("/actions/runs/700008"))v.created_at="2026-11-28T11:00:00Z";},"ACTUAL_ORIGINAL_ACTOR_RUN"],
  ["current main changed",(p,v)=>{if(p.endsWith("git/ref/heads/main")&&!p.includes("Relay"))v.object.sha=head;},"DEPLOYED_MAIN_OR_RELAY_DRIFT"],
+ ["prior #32 relay pin",(p,v)=>{if(p.includes("TravnrClockRelay/git/ref"))v.object.sha="4a061e1521c786d579dec1ccfa32ed0adec83a34";},"DEPLOYED_MAIN_OR_RELAY_DRIFT"],
  ["candidate changed",(p,v)=>{if(p.endsWith("pulls/987"))v.head.sha=merge;},"EXACT_CANDIDATE"],
  ["CI missing workflow",(p,v)=>{if(p.includes("actions/runs?"))v.workflow_runs.pop();},"EXACT_SUCCESSOR_CI"],
  ["CI rerun",(p,v)=>{if(p.includes("actions/runs?"))v.workflow_runs[0].run_attempt=2;},"EXACT_SUCCESSOR_CI"],

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,unlinkSync,symlinkSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {acquireCompletionDay8Lock,completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {acquireCompletionDay8Lock,completionChildEnvironment,selectCompletionCutover,verifyCompletionBudget,verifyCompletionSourceRun,verifyCompletionKnownNonpaidJournal,assessDay8T24LaterAdmission,runProductionCompletion,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_REPO,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 import {scopedOwnerEnvironment} from "../scripts/v39_phase5b_owner_scoped_exec_v39.mjs";
 import {preActorDiagnosticDigest} from "../scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs";
 const head="a".repeat(40),main="b".repeat(40),repo={full_name:COMPLETION_REPO},relayRepo={full_name:"HKcode22/TravnrClockRelay"};
@@ -57,7 +57,7 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
   invoke:async call=>{
    calls.push(call);let json,code=0;
    if(call.name==="RELAY_32")json={status:"EXACT_RELAY_RETENTION_RECOVERY_DEPLOYED_WITH_PAID_ROUTES_PAUSED",targetMainSha:COMPLETION_BASE};
-   else if(["TARGET_986_READONLY","TARGET_986_FINAL_PAUSE_READONLY"].includes(call.name))json={status:"EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY",reviewedHeadSha:deployedValidation?COMPLETION_DEPLOYED_HEAD:head,targetMainSha:liveMain,relayMainSha:COMPLETION_DEPLOYED_RELAY,phase6PaidGo:false};
+   else if(["TARGET_986_READONLY","TARGET_986_FINAL_PAUSE_READONLY"].includes(call.name))json={status:"EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY",reviewedHeadSha:deployedValidation?COMPLETION_DEPLOYED_HEAD:head,targetMainSha:liveMain,relayMainSha:day8?COMPLETION_DAY8_RELAY:COMPLETION_DEPLOYED_RELAY,phase6PaidGo:false};
    else if(call.name==="TARGET_986")merged=true;
    else if(call.name==="V0116")json={status:"V0116_INSTALLED_EXACT_NO_GO",schemaInstalled:true,providerCalls:0,studyDataWrites:0};
    else if(["CONDITIONAL_POST_COMMISSION","CONDITIONAL_POST_FRESH_COMMISSION"].includes(call.name))json={status:"CONDITIONAL_POST_COMMISSIONED_PUBLIC_PINS_VERIFIED_NO_PAID_GO"};
@@ -625,6 +625,7 @@ for(const [label,alter] of [
  assert.equal(calls.filter(c=>c.name.startsWith("PILOT_SUBMISSION_")).length,3);
  assert.equal(result.maximumPilotApiUnits,32);assert.deepEqual(result.scientificFamiliesClosed,[]);assert.equal(result.physicalGateOutCertified,false);
  assert.equal(calls.at(-1).name,"TARGET_986_FINAL_PAUSE_READONLY");
+ assert.equal(result.finalPauseReadback.relayMainSha,COMPLETION_DAY8_RELAY);
  });
  test("Day8 refuses missing active policy before actor or paid work",async()=>{
  const f=fixture({day8:true,alter:(call,out)=>{if(call.name==="DAY8_EXISTING_ACTIVE_POLICY")out.code=2;}});
@@ -846,4 +847,10 @@ test("T166 Day8 held POST recovery preserves HOLD when authentic original custod
  assert.equal(f.calls.filter(c=>c.name==="DAY8_PRIOR_POST_OWNER_READBACK").length,1);
  assert(f.saved.some(x=>x.name==="DAY8_LATER_ADMISSION_HOLD"));
  assert(!f.saved.some(x=>x.name==="DAY8_PRIOR_POST_RECONCILIATION"||x.name==="COMPLETION"));
+});
+
+
+test("T167/T169 Day8 refuses stale #32 verifier receipt before actor or paid admission",async()=>{
+ const f=fixture({day8:true,alter:(call,out)=>{if(call.name==="TARGET_986_READONLY")out.json.relayMainSha=COMPLETION_DEPLOYED_RELAY;}});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DEPLOYED_PAUSE_READBACK/);assert.deepEqual(f.calls.filter(x=>x.name).map(x=>x.name),["TARGET_986_READONLY"]);
 });

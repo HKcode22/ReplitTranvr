@@ -469,12 +469,27 @@ if [[ "$TARGET_PR" == 986 ]];then
  relay_pr="$(gh api "repos/$L/pulls/32")"
  jq -e --arg h "$RH" '.number==32 and .merged==true and .state=="closed" and .base.ref=="main" and .head.sha==$h and (.merge_commit_sha|test("^[a-f0-9]{40}$"))' <<<"$relay_pr" >/dev/null || hold EXACT_RELAY_32_NOT_MERGED
  ROLD="$(jq -r .merge_commit_sha <<<"$relay_pr")"
- [[ "$(main "$L")" == "$ROLD" ]] || hold RELAY_BASE_DRIFT
+ relay_live="$(main "$L")"
  relay_commit="$(gh api "repos/$L/git/commits/$ROLD")"
  relay_tree="$(tree "$L" "$RH")"
  jq -e --arg h "$RH" --arg t "$relay_tree" '.tree.sha==$t and (.parents|length)==2 and .parents[0].sha=="2d96b22345908aa4334335aa899aec71b2fec2cb" and .parents[1].sha==$h' <<<"$relay_commit" >/dev/null || hold EXACT_RELAY_32_TREE_OR_PARENTS
  relay_ci="$(gh api "repos/$L/actions/runs/46187894878")"
  jq -e --arg h "$RH" '.id==46187894878 and .head_sha==$h and .event=="pull_request" and .path==".github/workflows/external-clock.yml" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' <<<"$relay_ci" >/dev/null || hold EXACT_RELAY_32_CI
+
+ # Recognize only the exact relay-only successor of completed #32 on the
+ # GET-only verifier. Mutation modes retain the original release boundary.
+ if [[ "$relay_live" != "$ROLD" ]];then
+  [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY && "$ROLD" == 4a061e1521c786d579dec1ccfa32ed0adec83a34 && "$relay_live" == f66fc6294c16f86fb14aa2f202535992c3701373 ]] || hold RELAY_BASE_DRIFT
+  relay_33="$(gh api "repos/$L/pulls/33")"
+  jq -e '.number==33 and .merged==true and .state=="closed" and .base.ref=="main" and .base.sha=="4a061e1521c786d579dec1ccfa32ed0adec83a34" and .base.repo.full_name=="HKcode22/TravnrClockRelay" and .head.repo.full_name=="HKcode22/TravnrClockRelay" and .head.sha=="3faa9a5757fb66f5d569217a14102b30546b74bd" and .merge_commit_sha=="f66fc6294c16f86fb14aa2f202535992c3701373"' <<<"$relay_33" >/dev/null || hold EXACT_RELAY_33_NOT_MERGED
+  relay_33_commit="$(gh api "repos/$L/git/commits/f66fc6294c16f86fb14aa2f202535992c3701373")"
+  relay_33_tree="$(tree "$L" "3faa9a5757fb66f5d569217a14102b30546b74bd")"
+  [[ "$relay_33_tree" == 0fa6e03d20a3ebb5776e8d87abda433a0c57f0d0 ]] || hold EXACT_RELAY_33_TREE_OR_PARENTS
+  jq -e --arg t "$relay_33_tree" '.sha=="f66fc6294c16f86fb14aa2f202535992c3701373" and .tree.sha==$t and (.parents|length)==2 and .parents[0].sha=="4a061e1521c786d579dec1ccfa32ed0adec83a34" and .parents[1].sha=="3faa9a5757fb66f5d569217a14102b30546b74bd"' <<<"$relay_33_commit" >/dev/null || hold EXACT_RELAY_33_TREE_OR_PARENTS
+  relay_33_ci="$(gh api "repos/$L/actions/runs/46331580752")"
+  jq -e '.id==46331580752 and .head_sha=="3faa9a5757fb66f5d569217a14102b30546b74bd" and .event=="pull_request" and .path==".github/workflows/external-clock.yml" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' <<<"$relay_33_ci" >/dev/null || hold EXACT_RELAY_33_CI
+  ROLD="$relay_live"
+ fi
 fi
 stage=EXACT_CI
 if [[ "$TARGET_ONLY" == 1 ]];then

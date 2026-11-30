@@ -76,6 +76,15 @@ for(const [name,change] of [
 // helper. The fake GH boundary implements GET metadata only; a variable write,
 // workflow dispatch, cancellation, merge, DB helper or quiet wait is fatal.
 const readonlyMode="VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY";
+const relay32Actual="4a061e1521c786d579dec1ccfa32ed0adec83a34",relay33Actual="f66fc6294c16f86fb14aa2f202535992c3701373",relay33Head="3faa9a5757fb66f5d569217a14102b30546b74bd",relay33Tree="0fa6e03d20a3ebb5776e8d87abda433a0c57f0d0";
+function successor33Fixture(s){
+ s.relayPr.merge_commit_sha=relay32Actual;s.relayMain=relay33Actual;
+ const repo={full_name:"HKcode22/TravnrClockRelay"};
+ s.relay33Pr={number:33,merged:true,state:"closed",base:{ref:"main",sha:relay32Actual,repo},head:{sha:relay33Head,repo},merge_commit_sha:relay33Actual};
+ s.relay33Commit={sha:relay33Actual,tree:{sha:relay33Tree},parents:[{sha:relay32Actual},{sha:relay33Head}]};s.relay33HeadTree=relay33Tree;
+ s.relay33Ci={id:46331580752,head_sha:relay33Head,event:"pull_request",path:".github/workflows/external-clock.yml",run_attempt:1,status:"completed",conclusion:"success"};
+ s.vars["relay/repo"].P6_RELAY_APPROVED_EXECUTABLE_SHA=relay33Actual;
+}
 const fullScript=fileURLToPath(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url));
 const pauseBytes=readFileSync(new URL("../scripts/v39_phase5b_scientific_pause_owner.sh",import.meta.url));
 const pauseBlob="c924749b6d33435e2af849395c19d2b9b9bd2a84";
@@ -135,6 +144,10 @@ const p=a.find(x=>x==='user'||x.startsWith('repos/'));
 if(p==='user')done(s.config.owner??'HKcode22');
 const t='repos/HKcode22/ReplitTranvr',r='repos/HKcode22/TravnrClockRelay';
 if(p===r+'/pulls/32')done(s.relayPr);
+if(p===r+'/pulls/33'&&s.relay33Pr)done(s.relay33Pr);
+if(p===r+'/git/commits/f66fc6294c16f86fb14aa2f202535992c3701373'&&s.relay33Commit)done(s.relay33Commit);
+if(p===r+'/git/commits/3faa9a5757fb66f5d569217a14102b30546b74bd'&&s.relay33HeadTree)done(s.relay33HeadTree);
+if(p===r+'/actions/runs/46331580752'&&s.relay33Ci)done(s.relay33Ci);
 if(p===r+'/git/ref/heads/main')done(s.relayMain);
 if(p===r+'/git/commits/c1fe9bd517bf7227b1408acb641368a497128c76')done(s.relayHeadTree);
 if(p===r+'/git/commits/'+s.relayPr.merge_commit_sha)done(s.relayCommit);
@@ -209,4 +222,21 @@ for(const [name,change] of [
 ])test("readonly #986 holds code2 and zero mutations for "+name,()=>{
  const out=fullReadonly(change);assert.equal(out.status,2,out.stdout+out.stderr);assert.equal(out.receipt,null);
  assert.doesNotMatch(out.stdout,/EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY/);
+});
+
+
+test("T167/T169 exact #33 successor verifies existing #986 pause without mutation",()=>{
+ const out=fullReadonly(successor33Fixture);assert.equal(out.status,0,out.stdout+out.stderr);assert.equal(out.receipt.relayMainSha,relay33Actual);assert.equal(out.receipt.targetMainSha,targetMain);assert.equal(out.receipt.githubDispatches,0);assert.equal(out.receipt.providerCalls,0);assert.equal(out.receipt.databaseWrites,0);
+});
+for(const [name,change] of [
+ ["wrong successor main",s=>s.relayMain="9".repeat(40)],
+ ["unmerged #33",s=>s.relay33Pr.merged=false],
+ ["wrong #33 base",s=>s.relay33Pr.base.sha="9".repeat(40)],
+ ["wrong #33 merge tree",s=>s.relay33Commit.tree.sha="9".repeat(40)],
+ ["wrong #33 parent",s=>s.relay33Commit.parents[0].sha="9".repeat(40)],
+ ["wrong #33 CI",s=>s.relay33Ci.run_attempt=2],
+ ["old relay executable pin",s=>s.vars["relay/repo"].P6_RELAY_APPROVED_EXECUTABLE_SHA=relay32Actual],
+ ["old relay protected override",s=>s.vars["relay/travnr-target-forward"].P6_RELAY_APPROVED_EXECUTABLE_SHA=relay32Actual]
+])test("T167/T169 #33 read-only verifier refuses "+name,()=>{
+ const out=fullReadonly(s=>{successor33Fixture(s);change(s);});assert.equal(out.status,2,out.stdout+out.stderr);assert.equal(out.receipt,null);
 });

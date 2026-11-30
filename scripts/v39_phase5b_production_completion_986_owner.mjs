@@ -28,7 +28,8 @@ export const COMPLETION_BASE="86fac97f769c8fb3f4cc59ba0c0cca0c617b4269";
 export const COMPLETION_RELAY_HEAD="c1fe9bd517bf7227b1408acb641368a497128c76";
 export const COMPLETION_DEPLOYED_HEAD="0f6d691ade52793c88b37b5217795c5bc7516da8";
 export const COMPLETION_DEPLOYED_MAIN="b7ca27f81d85525a0f473b25859748b5b68ab854";
-export const COMPLETION_DEPLOYED_RELAY="4a061e1521c786d579dec1ccfa32ed0adec83a34";
+export const COMPLETION_DEPLOYED_RELAY="4a061e1521c786d579dec1ccfa32ed0adec83a34"; // historical #32 release
+export const COMPLETION_DAY8_RELAY="f66fc6294c16f86fb14aa2f202535992c3701373"; // exact observed #33 successor
 export const COMPLETION_VALIDATION_MODE="VALIDATE_DEPLOYED_DAY5_WHILE_PHASE6_PAUSED";
 export const COMPLETION_DAY8_MODE="VALIDATE_DEPLOYED_DAY8_WHILE_PHASE6_PAUSED";
 export const COMPLETION_MODES=["REPAIR_AUDIT","REPAIR_AUDIT_WAIT_FIRST_T24","REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS",COMPLETION_VALIDATION_MODE,COMPLETION_DAY8_MODE];
@@ -54,7 +55,7 @@ export function completionSafeChildDiagnostics(stderr){
    "TARGET_MERGE","TARGET_RUNTIME_AND_RETENTION_PINS","VERIFY_COMPLETED_EXACT_RELAY_32"]),
   sourceReasons=new Set(["ACTIVE_NO_CANCEL","ACTIVE_STATUS_UNVERIFIED","BASE_DRIFT","BLOB_MISMATCH","CALLBACK_REFUSAL_NOT_VERIFIED","CENSUS_CLOCK",
    "CHECK_ROLLUP","CONDITIONAL_POST_OFFLINE_SCOPE_NOT_VERIFIED","EXACT_CI_NOT_ALL_GREEN","EXACT_MERGED_PAUSED_PINS_UNVERIFIED","EXACT_MODE",
-   "EXACT_RELAY_32_CI","EXACT_RELAY_32_NOT_MERGED","EXACT_RELAY_32_TREE_OR_PARENTS","FINAL_MERGE_EVIDENCE_STALE_OR_GAP",
+   "EXACT_RELAY_32_CI","EXACT_RELAY_32_NOT_MERGED","EXACT_RELAY_32_TREE_OR_PARENTS","EXACT_RELAY_33_CI","EXACT_RELAY_33_NOT_MERGED","EXACT_RELAY_33_TREE_OR_PARENTS","FINAL_MERGE_EVIDENCE_STALE_OR_GAP",
    "FINAL_PAUSED_EVIDENCE_STALE_OR_ACTIVE","FINAL_PIN_READBACK","INVALID_QUIET_SCOPE","MANDATORY_980_CI_MISSING","MANDATORY_981_CI_MISSING",
    "MANDATORY_985_PRESERVATION_AND_BUDGET_CI_MISSING","MANDATORY_986_CONDITIONAL_POST_CI_MISSING","MANDATORY_CI_MISSING","MERGED_TREE_DRIFT",
    "MERGE_NOT_PROVEN","NEW_TARGET_PIN_READBACK","NO_BLIND_REPLAY","NO_REVIEWED_MERGE_METHOD","NO_SAFE_PROSPECTIVE_GAP","OLD_PIN_READBACK",
@@ -224,6 +225,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
  need(SHA(head)&&COMPLETION_MODES.includes(mode)&&resolve(receiptDirectory)===receiptDirectory,"ARGUMENTS");
  const day8=mode===COMPLETION_DAY8_MODE,deployedValidation=day8||mode===COMPLETION_VALIDATION_MODE;
  const releaseHead=deployedValidation?COMPLETION_DEPLOYED_HEAD:head;
+ const expectedCurrentRelay=day8?COMPLETION_DAY8_RELAY:COMPLETION_DEPLOYED_RELAY;
  const fullDay5=deployedValidation||mode==="REPAIR_AUDIT_AND_DAY5_FIRST_WINDOWS";
  need(!deployedValidation||day8||typeof pausedAuditReceiptFile==="string"&&resolve(pausedAuditReceiptFile)===pausedAuditReceiptFile,"PAUSED_AUDIT_RECEIPT_REQUIRED");
  let last=-Infinity;
@@ -256,7 +258,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   const probe=await invoke({name:"TARGET_986_READONLY",scope:"GH_ONLY",file:"scripts/v39_phase5b_source_only_successor_owner.sh",args:["VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY",releaseHead]});
   if(probe.json)await save("TARGET_986_READONLY",probe.json);
   if(probe.code===0){need(probe.json?.status==="EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY","READONLY_RELEASE_PROOF");
-   need(!deployedValidation||probe.json.reviewedHeadSha===releaseHead&&probe.json.targetMainSha===COMPLETION_DEPLOYED_MAIN&&probe.json.relayMainSha===COMPLETION_DEPLOYED_RELAY&&probe.json.phase6PaidGo===false,"DEPLOYED_PAUSE_READBACK");
+   need(!deployedValidation||probe.json.reviewedHeadSha===releaseHead&&probe.json.targetMainSha===COMPLETION_DEPLOYED_MAIN&&probe.json.relayMainSha===expectedCurrentRelay&&probe.json.phase6PaidGo===false,"DEPLOYED_PAUSE_READBACK");
    exactReleaseAlreadyVerified=true;}
   else need(probe.code===2,"READONLY_RELEASE_INTERRUPTED_NO_REPLAY");
  }
@@ -530,7 +532,7 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   const paused=await call("TARGET_986_FINAL_PAUSE_READONLY","GH_ONLY","scripts/v39_phase5b_source_only_successor_owner.sh",
    ["VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY",releaseHead]);
   need(paused?.status==="EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY"&&paused.reviewedHeadSha===releaseHead&&
-   paused.targetMainSha===current&&paused.relayMainSha===COMPLETION_DEPLOYED_RELAY&&paused.phase6PaidGo===false,"FINAL_PAUSE_READBACK");
+   paused.targetMainSha===current&&paused.relayMainSha===expectedCurrentRelay&&paused.phase6PaidGo===false,"FINAL_PAUSE_READBACK");
   out.finalPauseReadback=paused;
   out.boundedConditionalRecoveryDemonstrated=out.conditionalPostOwnerReadbacks.some(x=>x.readback.actualDurableConditionalEvidenceVerified===true)&&
    out.conditionalPost.actualDurableConditionalEvidenceVerified===true&&horizons.every(h=>

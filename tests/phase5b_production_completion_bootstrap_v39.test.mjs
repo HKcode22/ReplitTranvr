@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join,resolve,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {spawnSync} from "node:child_process";
-import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_MODE,COMPLETION_VALIDATION_MODE,COMPLETION_VALIDATION_PAUSE_BLOB,completionSafeChildDiagnostics} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
+import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_DAY8_MODE,COMPLETION_VALIDATION_MODE,COMPLETION_VALIDATION_PAUSE_BLOB,completionSafeChildDiagnostics} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 
 // Run the actual downloaded bootstrap in its own process. Only the external
 // GH boundary and delegated helper results are synthetic. No token, database,
@@ -52,7 +52,7 @@ function runBootstrap(options={}){
  for(const path of [home,bin,work,scratch])mkdirSync(path,{mode:0o700});
  const file=join(root,"state.json"),driver=join(root,"child.mjs"),bootstrap=join(root,"bootstrap.mjs");
  const original=readFileSync(join(repo,self));writeFileSync(bootstrap,original,{mode:0o600});
- const state={head,main:options.deployedValidation?COMPLETION_DEPLOYED_MAIN:main,releaseHead:options.deployedValidation?COMPLETION_DEPLOYED_HEAD:head,relayMain:COMPLETION_DEPLOYED_RELAY,base:COMPLETION_BASE,relay:COMPLETION_RELAY_HEAD,merged:options.alreadyMerged===true||options.deployedValidation===true,gets:[],children:[],options,files:{}};
+ const state={head,main:options.deployedValidation?COMPLETION_DEPLOYED_MAIN:main,releaseHead:options.deployedValidation?COMPLETION_DEPLOYED_HEAD:head,relayMain:COMPLETION_DEPLOYED_RELAY,expectedReadonlyRelay:options.day8?COMPLETION_DAY8_RELAY:COMPLETION_DEPLOYED_RELAY,base:COMPLETION_BASE,relay:COMPLETION_RELAY_HEAD,merged:options.alreadyMerged===true||options.deployedValidation===true,gets:[],children:[],options,files:{}};
  const stageFiles={
   "scripts/v39_phase5b_source_only_successor_owner.sh":"TARGET",
   "scripts/v39_phase5b_v0116_owner_once_v39.mjs":"V0116",
@@ -91,7 +91,7 @@ if(s.options.failingStage===stage){
 let r;const at=new Date().toISOString();
 if(stage==='RELAY')r={status:'EXACT_RELAY_RETENTION_RECOVERY_DEPLOYED_WITH_PAID_ROUTES_PAUSED',targetMainSha:s.base};
 else if(stage==='TARGET'){
- if(readonly)r={status:'EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY',reviewedHeadSha:s.releaseHead,targetMainSha:s.main,relayMainSha:s.relayMain,phase6PaidGo:false};
+ if(readonly)r={status:'EXACT_MERGED_TARGET_986_PAUSED_PINS_VERIFIED_READONLY',reviewedHeadSha:s.releaseHead,targetMainSha:s.main,relayMainSha:s.expectedReadonlyRelay,phase6PaidGo:false};
  else{s.merged=true;fs.writeFileSync(file,JSON.stringify(s));console.log('PAUSED_TARGET_SUCCESSOR_DEPLOYED actual-fixture');process.exit(0);}
 }
 else if(stage==='V0116')r={status:'V0116_INSTALLED_EXACT_NO_GO',schemaInstalled:true,providerCalls:0,studyDataWrites:0};
