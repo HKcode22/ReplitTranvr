@@ -509,3 +509,37 @@ adapter was invented. PR987 is still based on main
 32-unit ceiling, budget/STOP/identity/rights/retention/split rules and broad
 Phase6 pause remain unchanged. All six P0 and16 P1 acceptances remain open;
 no paid request or production change was made in this continuation.
+
+## Nov30 00:10Z — I173 exact-head CI result
+
+PR987 is open and draft at exact head
+`98b050e913c0a532c175a3c00c1679e4ce4aad98`, based on production main
+`b7ca27f81d85525a0f473b258ca32ed0adec83a34`. All34 expected pull-request
+workflow runs completed successfully on their first attempt at that exact
+head; no failures or unfinished workflows remained. The final long-running
+jobs included [V3.9 Offline Safety run46326649821](https://github.com/HKcode22/ReplitTranvr/actions/runs/46326649821)
+and [Phase5B source diagnostics run46326650107](https://github.com/HKcode22/ReplitTranvr/actions/runs/46326650107),
+both successful, alongside the protected disposable-PG16 and no-provider
+checks. The relevant live/protected production-forward steps remained skipped
+by their guards; CI does not establish deployment, paid evidence or scientific
+acceptance. The checkpoint/register update records this result under the
+existing I173/T156 and F007 entries. Main and relay pins, the broad pause,
+original windows, scope and 32-unit ceiling are unchanged.
+
+## Nov30 00:12Z — F041 scheduled heartbeat observation
+
+After the five-minute grace, no scheduled run appeared for the expected
+00:07Z controller slot. Its latest native scheduled success is still
+[46299099293](https://github.com/HKcode22/ReplitTranvr/actions/runs/46299099293)
+at19:07:31Z. This is another missed cadence observation under existing F041;
+it does not identify a worker cause, prove a new due-object breach or
+establish scientific loss. No manual/replacement workflow dispatch was
+issued. The candidate relay no-provider fallback remains undeployed and the
+main/relay pins are unchanged.
+
+The current code head `98b050e913c0a532c175a3c00c1679e4ce4aad98` remains
+34/34 first-attempt workflow successes; I173/T156 local regressions and the
+register/T116 crosswalk were rechecked after the register update. PR987
+remains draft/unmerged. All six P0 and16 P1 acceptances remain open; original
+Dec1–3 study windows, budget/STOP/rights/retention/split rules,32-unit cap
+and broad Phase6 pause remain in force.
