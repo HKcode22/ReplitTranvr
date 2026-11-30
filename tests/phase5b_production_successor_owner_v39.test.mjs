@@ -249,6 +249,10 @@ function successor987Fixture(s){
  s.targetPr.baseRefOid=old;
  s.targetRestPr={number:987,state:"closed",merged:true,base:{sha:old,ref:"main",repo:{full_name:"HKcode22/ReplitTranvr"}},head:{sha:target,ref:"phase5b/20261128-pause-commission-reconcile",repo:{full_name:"HKcode22/ReplitTranvr"}},merge_commit_sha:targetMain,merged_at:"2026-11-30T04:10:00Z"};
  s.targetCommit={sha:targetMain,tree:{sha:targetTree},parents:[{sha:old},{sha:target}]};
+ // #987 requires the full 34-path CI set, including the V0089 owner guard.
+ s.ci.workflow_runs.push({id:100+ciPaths.length,head_sha:target,path:".github/workflows/phase5-v0089-guard-owner-disposable-pg16.yml",event:"pull_request",status:"completed",conclusion:"success",run_attempt:1});
+ s.ci.total_count=s.ci.workflow_runs.length;
+ assert.equal(s.ci.total_count,34);
  for(const row of s.ci.workflow_runs)row.event="pull_request";
 }
 test("T168 successor #987 verifies exact merged tree and paused pins without owner custody or mutation",()=>{
@@ -257,12 +261,14 @@ test("T168 successor #987 verifies exact merged tree and paused pins without own
  assert.equal(out.receipt.status,"EXACT_MERGED_TARGET_987_PAUSED_PINS_VERIFIED_READONLY");
  assert.equal(out.receipt.githubDispatches,0);assert.equal(out.receipt.databaseWrites,0);
 });
-for(const [name,change] of [
- ["wrong merge parent",s=>s.targetCommit.parents[0].sha="9".repeat(40)],
- ["wrong merge tree",s=>s.targetCommit.tree.sha="9".repeat(40)],
- ["duplicate exact CI path",s=>s.ci.workflow_runs[0].path=s.ci.workflow_runs[1].path],
- ["non-PR CI",s=>s.ci.workflow_runs[0].event="push"]
+for(const [name,change,reason] of [
+ ["wrong merge parent",s=>s.targetCommit.parents[0].sha="9".repeat(40),"EXACT_987_TESTED_TREE"],
+ ["wrong merge tree",s=>s.targetCommit.tree.sha="9".repeat(40),"EXACT_987_TESTED_TREE"],
+ ["duplicate exact CI path",s=>s.ci.workflow_runs[0].path=s.ci.workflow_runs[1].path,"EXACT_987_CI_PATHS"],
+ ["non-PR CI",s=>s.ci.workflow_runs[0].event="push","EXACT_987_CI_PATHS"],
+ ["missing V0089 guard CI",s=>{s.ci.workflow_runs.pop();s.ci.total_count--;},"EXACT_987_CI_PATHS"]
 ])test("T168 successor #987 refuses "+name,()=>{
  const out=fullReadonly(s=>{successor987Fixture(s);change(s);},mode987);
  assert.equal(out.status,2,out.stdout+out.stderr);
+ assert.match(out.stderr,new RegExp("reason="+reason+"(?:\\s|$)"));
 });
