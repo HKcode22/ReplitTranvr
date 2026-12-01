@@ -6,6 +6,7 @@ import {readFileSync} from "node:fs";
 import {PILOT_MANIFEST,PILOT_CALENDAR,PILOT_PRESERVATION_SQL,readProspectivePilotScope,projectProspectivePilotPreservation} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 import {DAY8_T24_PROJECTION_PATH,DAY8_T24_PROJECTION_READ_SQL,readHostedDay8T24Preservation} from "../scripts/v39_phase5b_hosted_t24_preservation_readonly.mjs";
 import pg from "pg";
+import {DAY8_OPERATION_CUSTODY_PATH,DAY8_CUSTODY_APPEND_SQL,DAY8_CUSTODY_READ_SQL,appendHostedDay8OperationCustody,readHostedDay8OperationCustody} from "../scripts/v39_phase5b_hosted_operation_custody_v39.mjs";
 import {readInventory,readNativeShapeInventory} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
 import {conditionalPreparedRead} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {readP6ConditionalQueryScope} from "../scripts/v39_phase5b_conditional_query_scope_owner.mjs";
@@ -212,6 +213,44 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
     await assert.rejects(readHostedDay8T24Preservation(reader,ctx),/ORIGINAL_QUERY_DENOMINATOR/);
     assert.equal((await reader.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
    }finally{await reader.end();}
+  });
+  await t.test("S009 actual PG16 append-only Day8 hosted operation custody, separate readback and no duplicate intent",async()=>{
+   const pub="phase6_private_frozen_publisher_v39",rd="phase6_private_frozen_reader_v39",pubLogin="phase6_private_publisher_login_day8_ci",readLogin="phase6_private_reader_login_day8_ci";
+   await a.query("CREATE ROLE "+pub+" NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS; CREATE ROLE "+pubLogin+" LOGIN NOINHERIT NOSUPERUSER NOCREATEROLE NOCREATEDB PASSWORD 'ci-only-scope'; GRANT "+pub+" TO "+pubLogin+" WITH INHERIT FALSE, SET TRUE");
+   await c.query("GRANT USAGE ON SCHEMA phase6_private TO "+pub+"; GRANT SELECT,INSERT ON phase6_private.signed_run_day_index_revision_v39,phase6_private.frozen_native_packet_v39 TO "+pub);
+   await c.query("DELETE FROM clean.adb_incident_stop");
+   await c.query(readFileSync(DAY8_OPERATION_CUSTODY_PATH,"utf8"));
+   const open=async(login,role)=>{const x=new pg.Client({connectionString:ownerUrl.replace("neondb_owner:ci-only-scope",login+":ci-only-scope")});await x.connect();await x.query("SET ROLE "+role);return x;};
+   const w1=await open(pubLogin,pub),w2=await open(pubLogin,pub),reader=await open(readLogin,rd);
+   try{
+    const ctx={operation:"SOURCE:T-24h",head:"b".repeat(40),writerLogin:pubLogin,readerLogin:readLogin};
+    const append=(writer,ordinal,childRunId,parentRunId=901)=>appendHostedDay8OperationCustody({writer,reader,ctx,parentRunId,ordinal,childRunId});
+    await assert.rejects(append(w1,0,null),/WRITER_POLICY/);
+    await c.query("INSERT INTO phase6_private.day8_operation_policy_v39 VALUES(true,$1,$2,$3,$4)",[ctx.head,digest("ci-review"),pubLogin,readLogin]);
+    const initial=await readHostedDay8OperationCustody(reader,ctx);assert.equal(initial.events.length,0);assert.equal(initial.permitDispatch,false);
+    const result=await append(w1,0,null);assert.equal(result.event.ordinal,0);assert.equal(result.event.childRunId,null);assert.equal(result.independentRestrictedReadback,true);
+    await assert.rejects(append(w2,0,null,902),e=>e.code==="23505");
+    await assert.rejects(append(w1,2,904),/ACK_SEQUENCE/);
+    await assert.rejects(append(w1,1,904,902),/ORIGINAL_INTENT_REQUIRED/);
+    const ack=await append(w1,1,904);assert.equal(ack.event.childRunId,904);assert.equal(ack.events.length,2);
+    await assert.rejects(append(w2,1,905),/ACK_SEQUENCE/);
+    await c.query("INSERT INTO clean.adb_incident_stop VALUES(false)");
+    const stopped={...ctx,operation:"SOURCE:T-6h"};
+    await assert.rejects(appendHostedDay8OperationCustody({writer:w1,reader,ctx:stopped,parentRunId:903,ordinal:0,childRunId:null}),/NEW_INTENT_HOLD/);
+    assert.equal((await append(w1,2,905)).event.childRunId,905);
+    await c.query("DELETE FROM clean.adb_incident_stop");
+    const next={...ctx,operation:"PUBLISH:HUB"};
+    const claim=writer=>writer.query(DAY8_CUSTODY_APPEND_SQL,[next.operation,next.head,910,0,null]);
+    const race=await Promise.allSettled([claim(w1),claim(w2)]);
+    assert.equal(race.filter(x=>x.status==="fulfilled").length,1);assert.equal(race.filter(x=>x.status==="rejected").length,1);
+    await assert.rejects(appendHostedDay8OperationCustody({writer:w1,reader,ctx:next,parentRunId:910,ordinal:1,childRunId:904}),e=>e.code==="23505");
+    await assert.rejects(reader.query(DAY8_CUSTODY_APPEND_SQL,[ctx.operation,ctx.head,901,3,906]),e=>e.code==="42501");
+    await assert.rejects(w1.query("DELETE FROM phase6_private.day8_operation_custody_v39"),e=>e.code==="42501");
+    await assert.rejects(reader.query("SELECT * FROM phase6_private.day8_operation_policy_v39"),e=>e.code==="42501");
+    await assert.rejects(reader.query(DAY8_CUSTODY_READ_SQL,[ctx.operation,ctx.head]),/READER_POLICY/);
+    const history=await readHostedDay8OperationCustody(reader,ctx);assert.deepEqual(history.events.map(e=>e.childRunId),[null,904,905]);
+    assert(history.events.every(e=>!Object.hasOwn(e,"queryDigest")));assert.equal(history.phase6PaidGo,false);
+   }finally{await Promise.allSettled([w1.end(),w2.end(),reader.end()]);}
   });
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
 });
