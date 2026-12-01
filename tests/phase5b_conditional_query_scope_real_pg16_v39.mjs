@@ -345,6 +345,25 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_operation_policy_v39")).rows[0].n,0);
    await assert.rejects(installDay8MigrationStack(args),/ABSENT_STACK_AND_CLEAR_STOP_REQUIRED/);
    assert.equal(intents,2);assert.equal(checks,4);
+   const {commissionDay8HostedPolicyOnce,inspectDay8HostedPolicy}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+   const head="d".repeat(40),review=digest("staged-review"),scope={...args,head,review,assertScope:async()=>{},persistIntent:async()=>{}};
+   assert.equal((await inspectDay8HostedPolicy(scope)).status,"POLICY_ABSENT_READBACK_ONLY");
+   const staged=await commissionDay8HostedPolicyOnce(scope);assert.equal(staged.exactPolicy,true);assert.equal(staged.policyRowsWritten,1);
+   assert.equal((await inspectDay8HostedPolicy(scope)).exactPolicy,true);
+   assert.equal((await inspectDay8HostedPolicy({...scope,review:digest("other")})).exactPolicy,false);
+   await assert.rejects(commissionDay8HostedPolicyOnce(scope),/POLICY_ORIGINAL_CUSTODY_PRESENT_NO_REPLAY/);
+   const loginR="phase6_private_reader_login_day8_ci",loginW="phase6_private_publisher_login_day8_ci";
+   const restricted=async(login,role)=>{const x=new pg.Client({connectionString:ownerUrl.replace("neondb_owner:ci-only-scope",login+":ci-only-scope")});await x.connect();await x.query("SET ROLE "+role);return x;};
+   const reader=await restricted(loginR,"phase6_private_frozen_reader_v39"),writer=await restricted(loginW,"phase6_private_frozen_publisher_v39");
+   try{
+    const {verifyHostedDay8EmptyCustody}=await import("../scripts/v39_phase5b_hosted_operation_custody_v39.mjs");
+    const {verifyHostedDay8T24CatalogReadiness}=await import("../scripts/v39_phase5b_hosted_t24_preservation_readonly.mjs");
+    const ctx={head,reviewSha256:review,readerLogin:loginR,writerLogin:loginW};
+    assert.equal((await verifyHostedDay8EmptyCustody({reader,writer,ctx})).originalCustodyKeys,11);
+    assert.equal((await verifyHostedDay8T24CatalogReadiness(reader,ctx)).t24CatalogVerified,true);
+    await assert.rejects(verifyHostedDay8EmptyCustody({reader,writer,ctx:{...ctx,reviewSha256:digest("wrong")}}),/READER_POLICY/);
+    assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_operation_custody_v39")).rows[0].n,0);
+   }finally{await Promise.allSettled([reader.end(),writer.end()]);}
   });
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
 });

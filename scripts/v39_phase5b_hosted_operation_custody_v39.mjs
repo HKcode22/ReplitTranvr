@@ -105,3 +105,18 @@ export async function appendHostedDay8OperationCustody({writer,reader,ctx,parent
  if(!match||Object.keys(original).some(k=>original[k]!==match[k]))hold("COMMITTED_READBACK_UNKNOWN_NO_REPLAY");
  return {...observed,status:"COMMITTED_EXACT_OPERATION_EVENT_NOT_PAID_PROOF",event:match,operationalCustodyWrites:1};
 }
+
+/** Staged actual publisher catalog and independent reader custody, no append. */
+export async function verifyHostedDay8EmptyCustody({reader,writer,ctx}){
+ if(!reader||!writer||reader===writer||typeof ctx?.writerLogin!=="string")hold("READINESS_DISTINCT_ACTORS");
+ let opened=false;
+ try{
+  opened=true;await writer.query("BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE");
+  const start=utc(await readP6DayEpochRestrictedPublisherClock(writer,ctx.writerLogin));await catalog(writer,true);
+  const end=utc(await readP6DayEpochRestrictedPublisherClock(writer,ctx.writerLogin));if(end<start||end-start>60000)hold("READINESS_CLOCK");
+ }finally{if(opened)await writer.query("ROLLBACK");}
+ for(const operation of DAY8_OPERATION_KEYS){
+  const x=await readHostedDay8OperationCustody(reader,{...ctx,operation});if(x.events.length!==0)hold("READINESS_ORIGINAL_CUSTODY_PRESENT");
+ }
+ return {originalCustodyKeys:DAY8_OPERATION_KEYS.length,emptyOriginalCustody:true,databaseWrites:0,phase6PaidGo:false};
+}

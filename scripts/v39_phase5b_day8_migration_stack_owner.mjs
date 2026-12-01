@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /** Owner-only atomic V0117..V0120 schema installation. Existing Replit
- * DATABASE_URL only. Never creates a policy, claim, paid route or login.
+ * DATABASE_URL only. Schema mode is inert; separate reviewed hosted
+ * commissioning binds existing logins and the original one-use claim.
  * On uncertain COMMIT, inspect using a fresh session; do not replay. */
 import {createHash} from "node:crypto";
 import {readFileSync,openSync,writeFileSync,fsyncSync,closeSync,lstatSync,realpathSync,mkdirSync,existsSync} from "node:fs";
 import {resolve,join} from "node:path";
-import {fileURLToPath} from "node:url";
+import {fileURLToPath,pathToFileURL} from "node:url";
 import {createRequire} from "node:module";
 import {execFileSync} from "node:child_process";
 export const DAY8_MIGRATIONS=Object.freeze([
@@ -107,6 +108,70 @@ export async function installDay8MigrationStack({open,sqlBytes,assertPinned,pers
  need(after.state===applied.state&&after.catalogSha256===applied.catalogSha256,"FRESH_READBACK_UNVERIFIED_NO_REPLAY");
  return receipt(after,{schemaDdlCommitted:true});
 }
+
+const hash=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+const policyKeys=["reviewed_main_sha","independent_review_sha256","writer_login","reader_login"];
+async function policyState(c,bodies,ro){
+ const stack=await catalog(c,bodies,ro);
+ need(stack.state==="INSTALLED_STACK_READBACK_NO_GO","EXACT_STACK_REQUIRED");
+ const roles=await c.query("SELECT g.rolname AS role,l.rolname AS login FROM pg_auth_members m JOIN pg_roles g ON g.oid=m.roleid JOIN pg_roles l ON l.oid=m.member WHERE g.rolname IN ($1,$2) AND m.set_option AND NOT m.inherit_option AND NOT m.admin_option AND l.rolcanlogin AND NOT l.rolinherit AND NOT l.rolsuper AND NOT l.rolcreaterole AND NOT l.rolcreatedb AND NOT l.rolreplication AND NOT l.rolbypassrls ORDER BY g.rolname,l.rolname",[READER,WRITER]);
+ const readers=roles.rows.filter(x=>x.role===READER&&/^phase6_private_reader_login_[a-z0-9_]{6,50}$/.test(x.login));
+ const writers=roles.rows.filter(x=>x.role===WRITER&&/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/.test(x.login));
+ need(readers.length===1&&writers.length===1&&roles.rowCount===2&&readers[0].login!==writers[0].login,"EXACT_EXISTING_RESTRICTED_LOGIN_PAIR");
+ const q=await c.query("SELECT reviewed_main_sha,independent_review_sha256,writer_login::text,reader_login::text FROM phase6_private.day8_operation_policy_v39");
+ const n=(await c.query("SELECT (SELECT count(*)::int FROM phase6_private.day8_operation_custody_v39) custody,(SELECT count(*)::int FROM phase6_private.day8_post_settlement_v39) settlement")).rows[0];
+ need(q.rowCount<=1&&Number.isSafeInteger(n?.custody)&&Number.isSafeInteger(n?.settlement),"POLICY_DENOMINATOR");
+ const row=q.rows[0]??null;
+ if(row)need(code(row.reviewed_main_sha)&&hash(row.independent_review_sha256)&&row.reader_login===readers[0].login&&row.writer_login===writers[0].login,"EXISTING_POLICY_DRIFT");
+ return {stack,row,readerLogin:readers[0].login,writerLogin:writers[0].login,custody:n.custody,settlement:n.settlement};
+}
+async function readPolicy(open,bodies){
+ const c=await open();let cleanup=false;
+ try{await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");const x=await policyState(c,bodies,"on");cleanup=true;await c.query("ROLLBACK");return x;}
+ finally{try{if(!cleanup)await c.query("ROLLBACK");}finally{await c.end();}}
+}
+function exactPolicy(x,head,review){
+ return x.row!==null&&x.row.reviewed_main_sha===head&&x.row.independent_review_sha256===review&&x.custody===0&&x.settlement===0&&x.stack.unresolvedStops===0;
+}
+export async function inspectDay8HostedPolicy({open,sqlBytes,head,review}){
+ const x=await readPolicy(open,reviewedDay8MigrationBodies(sqlBytes));
+ return {schema:"v39.phase5b.day8-hosted-policy-readback.v1",status:x.row?"POLICY_PRESENT_READBACK_ONLY":"POLICY_ABSENT_READBACK_ONLY",exactPolicy:exactPolicy(x,head,review),custodyRows:x.custody,settlementRows:x.settlement,unresolvedStops:x.stack.unresolvedStops,policyRowsWritten:0,providerCalls:0,phase6PaidGo:false};
+}
+export async function commissionDay8HostedPolicyOnce({open,sqlBytes,head,review,assertScope,persistIntent}){
+ need(code(head)&&hash(review)&&typeof assertScope==="function"&&typeof persistIntent==="function","EXPLICIT_POLICY_SCOPE");
+ const bodies=reviewedDay8MigrationBodies(sqlBytes);
+ await assertScope();
+ const before=await readPolicy(open,bodies);
+ need(!before.row&&before.custody===0&&before.settlement===0&&before.stack.unresolvedStops===0,"POLICY_ORIGINAL_CUSTODY_PRESENT_NO_REPLAY");
+ const c=await open();let commitAttempted=false;
+ try{
+  await c.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+  await c.query("SET LOCAL statement_timeout='30000ms'; SET LOCAL lock_timeout='3000ms'");
+  need((await c.query("SELECT pg_try_advisory_xact_lock(hashtext('v39-phase6-provider-mutation')::bigint) ok")).rows[0]?.ok===true,"PROVIDER_MUTATION_FENCE");
+  const current=await policyState(c,bodies,"off");
+  need(!current.row&&current.custody===0&&current.settlement===0&&current.stack.unresolvedStops===0&&current.stack.catalogSha256===before.stack.catalogSha256&&current.readerLogin===before.readerLogin&&current.writerLogin===before.writerLogin,"POLICY_PREDECESSOR_CHANGED");
+  await persistIntent({head,review,catalogSha256:current.stack.catalogSha256,automaticRetry:false});
+  const q=await c.query("INSERT INTO phase6_private.day8_operation_policy_v39(singleton,reviewed_main_sha,independent_review_sha256,writer_login,reader_login) VALUES(true,$1,$2,$3,$4)",[head,review,current.writerLogin,current.readerLogin]);
+  need(q.rowCount===1,"POLICY_INSERT_DENOMINATOR");
+  need(exactPolicy(await policyState(c,bodies,"off"),head,review),"POLICY_TRANSACTION_READBACK");
+  await assertScope();commitAttempted=true;await c.query("COMMIT");
+ }catch(e){if(commitAttempted)hold("POLICY_COMMIT_UNKNOWN_INSPECT_ONLY");await c.query("ROLLBACK");throw e;}
+ finally{await c.end();}
+ const after=await readPolicy(open,bodies);
+ need(exactPolicy(after,head,review),"POLICY_FRESH_READBACK_NO_REPLAY");
+ return {schema:"v39.phase5b.day8-hosted-policy-readback.v1",status:"EXACT_HOSTED_POLICY_COMMITTED_NO_GO",exactPolicy:true,custodyRows:0,settlementRows:0,unresolvedStops:0,policyRowsWritten:1,providerCalls:0,phase6PaidGo:false};
+}
+export const DAY8_STAGED_READINESS_CONFIRM="VERIFY_STAGED_HOSTED_DAY8_CUSTODY_NO_PROVIDER";
+const READY_JOB="protected-main-day8-staged-readiness",READY_WORKFLOW="phase6-nonpaid-source-day-prepare-publish.yml";
+const PREPARE="P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA",PILOT="P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA",REVIEW="P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256",ENABLE="P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED",CLAIM="P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM";
+const HOSTED_KEYS=[PREPARE,PILOT,REVIEW,ENABLE,CLAIM];
+export function validateDay8StagedReadinessReceipt(x,p,review){
+ const keys=["schema","status","headSha","reviewSha256","runId","observedAtUtc","restrictedReaderVerified","restrictedPublisherVerified","originalCustodyKeys","emptyOriginalCustody","budgetLedgerVerified","t24CatalogVerified","settlementCatalogVerified","providerCalls","databaseWrites","phase6PaidGo"];
+ const at=Date.parse(x?.observedAtUtc);
+ need(x&&Object.keys(x).sort().join("|")===keys.sort().join("|")&&x.schema==="v39.phase5b.hosted-day8-staged-readiness.v1"&&x.status==="EXACT_STAGED_HOSTED_DAY8_RESTRICTED_READBACK_NO_GO"&&x.headSha===p.head&&x.reviewSha256===review&&x.runId===String(p.runId)&&Number.isFinite(at)&&new Date(at).toISOString()===x.observedAtUtc&&at>=p.startedAt&&at<=p.completedAt+999&&at<=p.now&&p.now-at<=600000&&x.restrictedReaderVerified===true&&x.restrictedPublisherVerified===true&&x.originalCustodyKeys===11&&x.emptyOriginalCustody===true&&x.budgetLedgerVerified===true&&x.t24CatalogVerified===true&&x.settlementCatalogVerified===true&&x.providerCalls===0&&x.databaseWrites===0&&x.phase6PaidGo===false,"ACTUAL_STAGED_READINESS_RECEIPT");
+ return true;
+}
+
 function privateDir(path){
  if(!existsSync(path))mkdirSync(path,{mode:0o700});
  const s=lstatSync(path);
@@ -119,7 +184,7 @@ function persist(path,value){
 }
 async function cli(){
  const [mode,head,main,...rest]=process.argv.slice(2);
- need(["INSTALL_REVIEWED_STACK_ONCE","INSPECT_STACK_READONLY"].includes(mode)&&code(head)&&code(main)&&!rest.length&&process.env.GITHUB_ACTIONS!=="true"&&process.env.NODE_TLS_REJECT_UNAUTHORIZED!=="0","OWNER_CLI");
+ need(["INSTALL_REVIEWED_STACK_ONCE","INSPECT_STACK_READONLY","STAGE_REVIEWED_HOSTED_DAY8_ONCE","VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE","INSPECT_HOSTED_POLICY_READONLY"].includes(mode)&&code(head)&&code(main)&&!rest.length&&process.env.GITHUB_ACTIONS!=="true"&&process.env.NODE_TLS_REJECT_UNAUTHORIZED!=="0","OWNER_CLI");
  const env={GH_HOST:"github.com",GH_PROMPT_DISABLED:"1"};
  for(const k of ["PATH","HOME","LANG","LC_ALL","TMPDIR","GH_TOKEN","GITHUB_TOKEN","GH_CONFIG_DIR","XDG_CONFIG_HOME"])if(typeof process.env[k]==="string")env[k]=process.env[k];
  const gh=(...args)=>JSON.parse(execFileSync("gh",args,{env,encoding:"utf8",timeout:20000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]}));
@@ -130,12 +195,14 @@ async function cli(){
   need(pr.merged===true&&pr.merge_commit_sha===main&&pr.head.sha===head&&pr.base.ref==="main"&&merge.tree.sha===candidate.tree.sha&&merge.parents.length===2&&merge.parents[0].sha===BASE&&merge.parents[1].sha===head,"EXACT_REVIEWED_MERGED_TREE");
   const reviews=gh("api","--paginate","--slurp","repos/"+REPO+"/pulls/990/reviews?per_page=100").flat(),latest=new Map();
   for(const r of reviews)if(["APPROVED","CHANGES_REQUESTED","DISMISSED"].includes(r.state))latest.set(r.user?.login,r);
-  need([...latest.values()].some(r=>r.state==="APPROVED"&&r.commit_id===head&&r.user?.type==="User"&&r.user.login!==pr.user.login&&r.user.login!=="HKcode22"),"INDEPENDENT_EXACT_REVIEW");
+  const independent=[...latest.values()].filter(r=>r.state==="APPROVED"&&r.commit_id===head&&r.user?.type==="User"&&r.user.login!==pr.user.login&&r.user.login!=="HKcode22").sort((a,b)=>a.id-b.id)[0];
+  need(independent&&Number.isSafeInteger(independent.id)&&typeof independent.submitted_at==="string","INDEPENDENT_EXACT_REVIEW");
   const runs=get("repos/"+REPO+"/actions/runs?head_sha="+head+"&event=pull_request&per_page=100");
   need(runs.total_count>=20&&runs.total_count===runs.workflow_runs.length&&runs.workflow_runs.every(r=>r.head_sha===head&&r.run_attempt===1&&r.status==="completed"&&r.conclusion==="success")&&new Set(runs.workflow_runs.map(r=>r.path)).size===runs.total_count,"EXACT_CI");
   // Full established read-only pin/pause guard, no mutation or provider.
   execFileSync("bash",[join(temp,"pins.sh"),main,RELAY,"PAUSED"],{env,stdio:["ignore","pipe","pipe"],timeout:60000});
   execFileSync("bash",[join(temp,"pause.sh"),"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION",main,RELAY],{env,stdio:["ignore","pipe","pipe"],timeout:60000});
+  return sha(JSON.stringify({schema:"v39.phase5b.day8-exact-independent-release-review.v1",repository:REPO,pr:990,head,main,reviewId:independent.id,reviewer:independent.user.login,submittedAt:independent.submitted_at,reviewBodySha256:sha(independent.body??"")}));
  };
  const work=realpathSync(process.cwd()),self=fileURLToPath(import.meta.url),temp=resolve(self,"..");
  const fetchBytes=path=>{const r=get("repos/"+REPO+"/contents/"+path+"?ref="+head);need(r.type==="file"&&r.path===path&&r.encoding==="base64","EXACT_GITHUB_FILE");const b=Buffer.from(r.content,"base64");need(b.length===r.size&&blob(b)===r.sha,"GITHUB_BLOB");return b;};
@@ -151,7 +218,73 @@ async function cli(){
   const root=join(work,".private"),dir=join(root,"phase5b-day8-migration-stack");privateDir(root);privateDir(dir);
   persist(join(dir,"intent-"+main+".json"),{...x,reviewedHead:head,mergedMain:main,automaticRetry:false});
  }};
- if(mode==="INSPECT_STACK_READONLY")console.log(JSON.stringify(await inspectDay8MigrationStack(args)));
- else console.log(JSON.stringify(await installDay8MigrationStack(args)));
+ if(mode==="INSPECT_STACK_READONLY"){console.log(JSON.stringify(await inspectDay8MigrationStack(args)));return;}
+ if(mode==="INSTALL_REVIEWED_STACK_ONCE"){console.log(JSON.stringify(await installDay8MigrationStack(args)));return;}
+ const review=await assertPinned();
+ if(mode==="INSPECT_HOSTED_POLICY_READONLY"){console.log(JSON.stringify(await inspectDay8HostedPolicy({...args,head:main,review})));return;}
+ // Existing exact helpers are downloaded into private scratch, never a
+ // different checkout or a new long-lived owner runner.
+ for(const [name,path] of [["prewindow-fence.mjs","scripts/v39_phase5b_prewindow_fence_owner.mjs"],["completion.mjs","scripts/v39_phase5b_production_completion_986_owner.mjs"],["conditional-owner.mjs","scripts/v39_phase5b_conditional_post_commission_owner.mjs"]])need(readFileSync(join(temp,name)).equals(fetchBytes(path)),"EXACT_COMMISSION_HELPER_BLOB");
+ const fence=await import(pathToFileURL(join(temp,"prewindow-fence.mjs")).href);
+ const completion=await import(pathToFileURL(join(temp,"completion.mjs")).href);
+ const owner=await import(pathToFileURL(join(temp,"conditional-owner.mjs")).href);
+ const root=join(work,".private"),dir=join(root,"phase5b-day8-migration-stack");privateDir(root);privateDir(dir);
+ const readVariables=scope=>{
+  const endpoint="repos/"+REPO+(scope?"/environments/phase6-protected-runtime":"/actions")+"/variables?per_page=100";
+  const pages=gh("api","--paginate","--slurp",endpoint);
+  return new Map(completion.completionCombineClaimPages(pages).variables.map(v=>[v.name,v.value]));
+ };
+ const flags={P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"true",P6_PRIVATE_SOURCE_REVIEW_MODE:"stored",P6_PRIVATE_LATER_ENROLL_ENABLED:"1",P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED:"1",P6_PRIVATE_T24_ENROLL_ENABLED:"1",P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED:"1",P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED:"1",P5_CD_GH_PRE_SCHEDULE_ENABLED:"1",P6_PRIVATE_T24_EXECUTION_ENABLED:"1",P5_CD_GH_T24_SCHEDULE_ENABLED:"1",P6_T24_CUSTODY_ENABLED:"1",P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"};
+ const states=expected=>{
+  const repo=readVariables(false),protectedVars=readVariables(true);
+  for(const key of HOSTED_KEYS)need(!protectedVars.has(key)&&repo.get(key)===expected[key],"EXACT_HOSTED_VARIABLE_STATE");
+  for(const [key,value] of Object.entries(flags))need(repo.get(key)===value&&(!protectedVars.has(key)||protectedVars.get(key)===value),"EXISTING_PRE_AND_POST_FLAGS");
+  for(const key of ["P5_AUTO_SOURCE_DISPATCH_ENABLED","P5_POST_AUTO_DISPATCH_ENABLED","P5_T24_AUTO_DISPATCH_ENABLED"])for(const map of [repo,protectedVars])need(!map.has(key)||map.get(key)==="false","LEGACY_PAID_ROUTE");
+  need(hash(repo.get("P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256"))&&!protectedVars.has("P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256")&&typeof repo.get("P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64")==="string"&&repo.get("P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64").length>100&&!protectedVars.has("P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64")&&!repo.get("P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256")&&!protectedVars.get("P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256"),"EXISTING_TOKENLESS_COMMISSION");
+  return repo;
+ };
+ const staged={[PILOT]:main,[REVIEW]:review};
+ const safeFence=async()=>{
+  completion.assertFencedDay8CustodyClear(work,main);
+  return fence.auditPrewindowFence(main,{get,readDatabase:async()=>{const c=await open();try{return await fence.readPrewindowFenceDatabase(c);}finally{await c.end();}}});
+ };
+ const guardReview=async()=>{need(await assertPinned()===review,"INDEPENDENT_REVIEW_CHANGED");};
+ const createVariable=async(name,value)=>{
+  need(HOSTED_KEYS.includes(name)&&typeof value==="string"&&!readVariables(false).has(name)&&!readVariables(true).has(name),"VARIABLE_CREATE_ONLY");
+  await owner.conditionalOwnerGh(env)(["api","--method","POST","repos/"+REPO+"/actions/variables","--input","-"],JSON.stringify({name,value}));
+  need(readVariables(false).get(name)===value&&!readVariables(true).has(name),"VARIABLE_ACK_UNKNOWN_NO_REPLAY");
+  return true;
+ };
+ const save=(label,x)=>persist(join(dir,label+"-"+main+".json"),x);
+ if(mode==="STAGE_REVIEWED_HOSTED_DAY8_ONCE"){
+  states({});await guardReview();await safeFence();
+  const result=await commissionDay8HostedPolicyOnce({...args,head:main,review,assertScope:async()=>{await safeFence();},persistIntent:x=>save("hosted-policy-intent",x)});
+  await guardReview();await safeFence();states({});
+  save("hosted-stage-variable-intent",{head:main,review,automaticRetry:false});
+  await createVariable(PILOT,main);await createVariable(REVIEW,review);states(staged);
+  console.log(JSON.stringify({...result,status:"HOSTED_DAY8_POLICY_AND_STAGED_PINS_NO_PAID_GO",repositoryVariableCreates:2}));return;
+ }
+ states(staged);
+ need((await inspectDay8HostedPolicy({...args,head:main,review})).exactPolicy,"STAGED_POLICY_REQUIRED");
+ await guardReview();await safeFence();
+ const workflowContext=owner.createConditionalOwnerContext(main,dir,{gh:owner.conditionalOwnerGh(env)});
+ const baseGuard=workflowContext.guard;workflowContext.guard=async()=>{const x=await baseGuard();states(staged);return x;};
+ const ready=await owner.runConditionalOwnerWorkflow(workflowContext,{key:"day8-hosted-readiness-"+main,workflow:READY_WORKFLOW,inputs:{confirm:DAY8_STAGED_READINESS_CONFIRM},job:READY_JOB,steps:["Read exact staged hosted Day8 restricted custody without provider","Upload redacted staged hosted Day8 readiness"],artifactName:"day8-hosted-readiness",artifactFile:"day8-hosted-readiness.json",stopAt:Date.parse("2026-12-01T15:45:00Z"),validateReceipt:(x,p)=>validateDay8StagedReadinessReceipt(x,p,review)});
+ need(ready.status==="PROTECTED_WORKFLOW_ARTIFACT_VERIFIED","ACTUAL_READINESS_NOT_VERIFIED_NO_REPLAY");
+ await guardReview();states(staged);
+ need((await inspectDay8HostedPolicy({...args,head:main,review})).exactPolicy,"STAGED_POLICY_CHANGED");
+ const fresh=await safeFence();
+ need(Date.now()-Date.parse(ready.receipt.observedAtUtc)<=600000,"READINESS_STALE");
+ const claimed=await completion.claimFencedDay8SuccessorOnce({current:main,head:main,observedAtUtc:fresh.observedAtUtc,databaseObservedAtUtc:fresh.databaseObservedAtUtc},{get:async path=>completion.completionGithubRead(path,env),save:async(label,x)=>save(label.toLowerCase(),x),createVariable});
+ need(claimed.status==="DAY8_SUCCESSOR_ONE_USE_CLAIM_ACKNOWLEDGED","CLAIM_ACKNOWLEDGEMENT");
+ const claimedState={...staged,[CLAIM]:main+":"+main};states(claimedState);await guardReview();await safeFence();
+ save("hosted-arm-intent",{head:main,review,readinessRunId:ready.receipt.runId,automaticRetry:false});
+ await createVariable(PREPARE,main);states({...claimedState,[PREPARE]:main});
+ need(fence.prewindowFenceTime(Date.now()),"ORIGINAL_PREWINDOW_CLOSED");
+ // This is the only activation write; ordinary routes remain paused and
+ // all existing per-original signed time, budget, STOP and custody gates remain.
+ await createVariable(ENABLE,"1");states({...claimedState,[PREPARE]:main,[ENABLE]:"1"});
+ await guardReview();
+ console.log(JSON.stringify({status:"BOUNDED_HOSTED_DAY8_COMMISSIONED_NOT_COLLECTION_PROOF",head:main,reviewSha256:review,readinessRunId:ready.receipt.runId,claimVerified:true,ordinaryPhase6Paused:true,providerCalls:0,phase6PaidGo:false}));
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))cli().catch(e=>{console.error(/^HOLD_P5B_DAY8_MIGRATION_STACK_[A-Z0-9_]+$/.test(e?.message??"")?e.message:"HOLD_P5B_DAY8_MIGRATION_STACK_REDACTED_INSPECT_NO_REPLAY");process.exitCode=2;});

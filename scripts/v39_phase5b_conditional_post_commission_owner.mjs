@@ -80,7 +80,7 @@ function crc32(bytes){let c=0xffffffff;for(const b of bytes){c^=b;for(let n=0;n<
 /** Parse one bounded JSON entry without filesystem extraction. Reject
  * alternate filenames, extra members, encryption, ZIP64 and decompression bombs. */
 export function readConditionalOwnerArtifactZip(bytes,file){
- if(!Buffer.isBuffer(bytes)||bytes.length<100||bytes.length>131072||!/^conditional-post-(commission|publication|execution)\.json$/.test(file))hold("ARTIFACT_ZIP_BOUND");
+ if(!Buffer.isBuffer(bytes)||bytes.length<100||bytes.length>131072||! /^(?:conditional-post-(?:commission|publication|execution)|day8-hosted-readiness)\.json$/.test(file))hold("ARTIFACT_ZIP_BOUND");
  let end=-1;for(let p=bytes.length-22;p>=Math.max(0,bytes.length-534);p--)if(bytes.readUInt32LE(p)===0x06054b50&&p+22+bytes.readUInt16LE(p+20)===bytes.length){end=p;break;}
  if(end<0||bytes.readUInt16LE(end+4)!==0||bytes.readUInt16LE(end+6)!==0||bytes.readUInt16LE(end+8)!==1||bytes.readUInt16LE(end+10)!==1)hold("ARTIFACT_SINGLE_FILE");
  const size=bytes.readUInt32LE(end+12),central=bytes.readUInt32LE(end+16);
@@ -152,7 +152,9 @@ export function validateConditionalOwnerRun(c,r,id,created,workflow=CONDITIONAL_
 export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifactName,artifactFile,validateReceipt,stopAt=Infinity,
  workflow=CONDITIONAL_OWNER_WORKFLOW,allowDispatch=true,waitForCompletion=true,allowedActiveRunIds=[],forbiddenPriorTitle,notBefore=-Infinity,freshUntil=Infinity,expectedRunId}){
  if(!/^[a-z0-9-]{3,140}$/.test(key)||typeof validateReceipt!=="function")hold("WORKFLOW_SCOPE");
- if(![CONDITIONAL_OWNER_WORKFLOW,"phase5-one-signed-future-post-v0083-main-manual.yml"].includes(workflow))hold("WORKFLOW_ALLOWLIST");
+ if(workflow==="phase6-nonpaid-source-day-prepare-publish.yml"){
+  if(!exact(inputs,["confirm"])||inputs.confirm!=="VERIFY_STAGED_HOSTED_DAY8_CUSTODY_NO_PROVIDER"||job!=="protected-main-day8-staged-readiness"||artifactName!=="day8-hosted-readiness"||artifactFile!=="day8-hosted-readiness.json")hold("STAGED_READINESS_WORKFLOW_SCOPE");
+ }else if(![CONDITIONAL_OWNER_WORKFLOW,"phase5-one-signed-future-post-v0083-main-manual.yml"].includes(workflow))hold("WORKFLOW_ALLOWLIST");
  if(c.readOnly&&(allowDispatch||waitForCompletion))hold("READ_ONLY_WORKFLOW_SCOPE");
  const intentPath=join(c.directory,key+"-intent.json"),ackPath=join(c.directory,key+"-ack.json"),scopeSha256=sha(JSON.stringify({head:c.head,workflow,inputs}));
  let intent=conditionalOwnerReadJson(intentPath),ack=conditionalOwnerReadJson(ackPath),dispatches=0;

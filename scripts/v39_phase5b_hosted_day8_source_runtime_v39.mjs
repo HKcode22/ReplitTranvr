@@ -1,7 +1,7 @@
 /** Exact protected Day8 coordinator candidate. Existing scheduler only.
  * No owner DB session, provider credential, automatic retry or rolling GO. */
 import pg from "pg";
-import {readFileSync} from "node:fs";
+import {readFileSync,writeFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {execFileSync} from "node:child_process";
 import {admitHostedDay8DispatchScope,hostedDay8CustodyPorts,dispatchHostedDay8SourceOnce,hostedDay8PublicationWindow,dispatchHostedDay8PublicationOnce,HOSTED_PUBLICATION_WORKFLOW,HOSTED_PUBLICATION_TITLE,dispatchHostedDay8PostOnce,assessHostedDay8PostExecution} from "./v39_phase5b_hosted_day8_dispatch_v39.mjs";
@@ -10,9 +10,10 @@ import {PILOT_WORKFLOW,readProspectivePilotScope} from "./v39_phase5b_prospectiv
 import {conditionalOwnerGh,conditionalOwnerRunHistory,observeConditionalOwnerWorkflow} from "./v39_phase5b_conditional_post_commission_owner.mjs";
 import {CONDITIONAL_PAID_WORKFLOW,CONDITIONAL_PUBLICATION_STEPS,CONDITIONAL_EXECUTION_STEPS,validateConditionalPublicationReceipt,validateConditionalExecutionReceipt} from "./v39_phase5b_conditional_post_pilot_owner.mjs";
 import {admitP6RealPrivateSourceParentReadOnly,runP6RealPrivateSourceParentReadOnly} from "./v39_phase6_private_source_parent_readonly_v39.mjs";
-import {readP6HostedBudgetCatalog} from "./v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
+import {readP6HostedBudgetCatalog,admitP6HostedBudgetCatalog,HOSTED_BUDGET_LEDGER_CONFIRM} from "./v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
+import {verifyHostedDay8EmptyCustody} from "./v39_phase5b_hosted_operation_custody_v39.mjs";
 import {settleHostedDay8OriginalPost,verifyHostedDay8SettlementReadiness} from "./v39_phase5b_hosted_day8_post_settlement_v39.mjs";
-import {readHostedDay8T24Preservation} from "./v39_phase5b_hosted_t24_preservation_readonly.mjs";
+import {readHostedDay8T24Preservation,verifyHostedDay8T24CatalogReadiness} from "./v39_phase5b_hosted_t24_preservation_readonly.mjs";
 import {checkedP6T24TlsUrl} from "./v39_phase6_private_t24_restartable_enrollment_v39.mjs";
 const ROOT="https://api.github.com/repos/HKcode22/ReplitTranvr";
 const WORKFLOW=".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml";
@@ -231,8 +232,39 @@ export async function runHostedDay8SourceRuntime(e){
   return {status:result.status,workflowDispatches:result.workflowDispatches,acknowledgedCount:result.acknowledgedRunIds.length,phase6PaidGo:false};
  }finally{await Promise.allSettled([reader.end(),writer.end()]);}
 }
+
+export async function runHostedDay8StagedReadiness(e){
+ const head=e.GITHUB_SHA,reviewSha256=e.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256,writerLogin=e.P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN;
+ if(e.P6_NONPAID_SOURCE_CONFIRM!=="VERIFY_STAGED_HOSTED_DAY8_CUSTODY_NO_PROVIDER"||e.GITHUB_TRIGGERING_ACTOR!=="HKcode22"||
+ e.GITHUB_WORKFLOW_REF!=="HKcode22/ReplitTranvr/.github/workflows/phase6-nonpaid-source-day-prepare-publish.yml@refs/heads/main"||e.GITHUB_WORKFLOW_SHA!==head||
+ e.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA!==head||! /^[a-f0-9]{64}$/.test(reviewSha256??"")||e.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED||e.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA||e.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM||
+ !/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/.test(writerLogin??"")||!e.GITHUB_TOKEN||!/^[1-9][0-9]{4,14}$/.test(e.GITHUB_RUN_ID??""))hold("STAGED_READINESS_SCOPE");
+ // Reuse the exact existing reader-only budget admission. The separate
+ // publisher is admitted only for a catalog transaction that always rolls back.
+ const admitted=admitP6HostedBudgetCatalog({...e,P6_NONPAID_SOURCE_CONFIRM:HOSTED_BUDGET_LEDGER_CONFIRM,P6_PRIVATE_PUBLISHER_DATABASE_URL:""});
+ const readerLogin=admitted.readerLogin,readerUrl=new URL(admitted.readerUrl),writerUrl=checkedP6T24TlsUrl(e.P6_PRIVATE_PUBLISHER_DATABASE_URL,writerLogin,readerUrl);
+ if(writerLogin===readerLogin||[readerUrl,writerUrl].some(u=>u.hostname.split(".")[0].endsWith("-pooler")))hold("STAGED_DIRECT_RESTRICTED_SESSIONS");
+ const guard=async()=>{
+  const res=await fetch(ROOT+"/git/ref/heads/main",{headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+e.GITHUB_TOKEN},redirect:"error",signal:AbortSignal.timeout(10000)});
+  if(!res.ok||(await res.json())?.object?.sha!==head)hold("STAGED_MAIN_DRIFT");
+ };
+ const reader=new pg.Client({connectionString:readerUrl.toString(),connectionTimeoutMillis:8000,query_timeout:25000}),writer=new pg.Client({connectionString:writerUrl.toString(),connectionTimeoutMillis:8000,query_timeout:25000});
+ try{
+  await guard();await reader.connect();await reader.query("SET ROLE phase6_private_frozen_reader_v39");await writer.connect();await writer.query("SET ROLE phase6_private_frozen_publisher_v39");
+  const ctx={head,mainSha:head,reviewSha256,readerLogin,writerLogin};
+  const custody=await verifyHostedDay8EmptyCustody({reader,writer,ctx});
+  const settlement=await verifyHostedDay8SettlementReadiness({reader,writer,ctx,guard});
+  const t24=await verifyHostedDay8T24CatalogReadiness(reader,ctx);
+  const budget=await readP6HostedBudgetCatalog(reader,{mainSha:head,readerLogin,ledgerRequested:true});
+  if(budget.status!=="HOSTED_BUDGET_LEDGER_RECONCILED_NO_PAID_GO"||budget.actualLedgerReadVerified!==true||budget.ledgerReconciled!==true||budget.ledger.unresolvedDatabaseStops!==0||custody.emptyOriginalCustody!==true||settlement.status!=="EXACT_RESTRICTED_SETTLEMENT_CATALOG_READY_NO_PAID_GO"||t24.t24CatalogVerified!==true)hold("STAGED_ACTUAL_READBACK");
+  await guard();
+  return {schema:"v39.phase5b.hosted-day8-staged-readiness.v1",status:"EXACT_STAGED_HOSTED_DAY8_RESTRICTED_READBACK_NO_GO",headSha:head,reviewSha256,runId:e.GITHUB_RUN_ID,observedAtUtc:budget.observedDbClockUtc,restrictedReaderVerified:true,restrictedPublisherVerified:true,originalCustodyKeys:custody.originalCustodyKeys,emptyOriginalCustody:true,budgetLedgerVerified:true,t24CatalogVerified:true,settlementCatalogVerified:true,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+ }finally{await Promise.allSettled([reader.end(),writer.end()]);}
+}
+
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  if(process.argv[2]==="--window"&&process.argv.length===3)console.log(hostedDay8Mode());
+ else if(process.argv[2]==="--verify-staged"&&process.argv.length===3)runHostedDay8StagedReadiness(process.env).then(x=>{writeFileSync(process.env.RUNNER_TEMP+"/day8-hosted-readiness.json",JSON.stringify(x)+"\n",{flag:"wx",mode:0o600});console.log(JSON.stringify(x));}).catch(()=>{console.error("HOLD_P6_HOSTED_DAY8_STAGED_READINESS_REDACTED");process.exitCode=2;});
  else if(process.argv.length===2)runHostedDay8SourceRuntime(process.env).then(x=>{console.log(JSON.stringify(x));if(x.status.startsWith("HOLD_")||x.status.includes("UNKNOWN"))process.exitCode=2;}).catch(()=>{console.error("HOLD_P6_HOSTED_DAY8_RUNTIME_REDACTED_NO_REPLAY");process.exitCode=2;});
  else process.exitCode=2;
 }

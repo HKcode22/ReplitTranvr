@@ -320,3 +320,12 @@ test("990 exact CI demands distinct mandatory paths, successful real job steps a
  assert.match(source,/if \[\[ "\$num" == 990 \]\];then[\s\S]*?EXACT_990_DRAFT_NO_AUTO_REVIEW[\s\S]*?target_990_review_ok "\$head"/);
  assert.match(source,/TARGET_PR=990\n OLD=d01dfe5e28e45a0bc44467d438007b9eff112759/);
 });
+
+test("staged hosted readiness receipt is exact, redacted, fresh and never a paid GO",async()=>{
+ const {validateDay8StagedReadinessReceipt}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+ const head="b".repeat(40),review="c".repeat(64),at=Date.parse("2026-12-01T08:00:00.000Z"),p={head,runId:123456,startedAt:at-1000,completedAt:at+1000,now:at+2000};
+ const x={schema:"v39.phase5b.hosted-day8-staged-readiness.v1",status:"EXACT_STAGED_HOSTED_DAY8_RESTRICTED_READBACK_NO_GO",headSha:head,reviewSha256:review,runId:"123456",observedAtUtc:new Date(at).toISOString(),restrictedReaderVerified:true,restrictedPublisherVerified:true,originalCustodyKeys:11,emptyOriginalCustody:true,budgetLedgerVerified:true,t24CatalogVerified:true,settlementCatalogVerified:true,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+ assert.equal(validateDay8StagedReadinessReceipt(x,p,review),true);
+ for(const v of [{...x,phase6PaidGo:true},{...x,emptyOriginalCustody:false},{...x,reviewSha256:"a".repeat(64)},{...x,originalCustodyKeys:10},{...x,privateMapping:"never"}])assert.throws(()=>validateDay8StagedReadinessReceipt(v,p,review),/ACTUAL_STAGED_READINESS_RECEIPT/);
+ assert.throws(()=>validateDay8StagedReadinessReceipt(x,{...p,now:at+600001},review),/ACTUAL_STAGED_READINESS_RECEIPT/);
+});

@@ -59,6 +59,9 @@ on:
       - 'migrations/staged/V0117__phase5b_frozen_rest_budget_aggregate_reader_v39.sql'
       - 'migrations/staged/V0118__phase5b_day8_t24_preservation_aggregate_reader_v39.sql'
       - 'scripts/v39_phase5b_hosted_t24_preservation_readonly.mjs'
+      - 'scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs'
+      - 'scripts/v39_phase5b_hosted_operation_custody_v39.mjs'
+      - 'scripts/v39_phase5b_day8_migration_stack_owner.mjs'
       - 'tests/phase6_nonpaid_source_day_github_runtime_v39.test.mjs'
       - 'server/lib/disruption/phase6RollingCalendarHints_v39.mjs'
       - 'tests/phase6_rolling_calendar_hints_v39.test.mjs'
@@ -221,6 +224,73 @@ jobs:
           else
             echo 'ONE_BOUNDED_NONPAID_SOURCE_DAY_RUNTIME_NO_PROVIDER_NO_PAID_GO' >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  protected-main-day8-staged-readiness:
+    # Actual existing reader/publisher sessions, separate from signing and paid jobs.
+    environment: phase6-protected-runtime
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+          github.actor == 'HKcode22' && github.triggering_actor == 'HKcode22' &&
+          inputs.confirm == 'VERIFY_STAGED_HOSTED_DAY8_CUSTODY_NO_PROVIDER' &&
+          inputs.run_day_index == '' && inputs.conditional_action == '' &&
+          inputs.conditional_review_sha256 == '' && inputs.conditional_review_base64 == '' &&
+          inputs.conditional_derivation_approval_base64 == '' && inputs.conditional_candidate_commitment_sha256 == '' &&
+          inputs.conditional_protocol_sha256 == '' && vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha &&
+          vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA == github.sha &&
+          vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED == '' &&
+          vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == '' &&
+          vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == '' &&
+          vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' &&
+          vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' && vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false' }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      P6_NONPAID_SOURCE_CONFIRM: ${{ inputs.confirm }}
+      P6_NONPAID_SOURCE_APPROVED_MAIN_SHA: ${{ secrets.P6_NONPAID_SOURCE_APPROVED_MAIN_SHA }}
+      P6_NONPAID_SOURCE_RUNTIME_APPROVED: ${{ secrets.P6_NONPAID_SOURCE_RUNTIME_APPROVED }}
+      V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+      V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+      P6_NONPAID_SOURCE_SCHEDULE_ENABLED: ${{ vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED }}
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+      P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA }}
+      P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256 }}
+      P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED || '' }}
+      P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA || '' }}
+      P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '20', cache: npm}
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Read exact staged hosted Day8 restricted custody without provider
+        env:
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_CALENDAR_HASH: ${{ secrets.V39_P5_CALENDAR_HASH }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+          P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npx --no-install tsx scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs --verify-staged
+      - name: Upload redacted staged hosted Day8 readiness
+        uses: actions/upload-artifact@v4
+        with:
+          name: day8-hosted-readiness
+          path: ${{ runner.temp }}/day8-hosted-readiness.json
+          if-no-files-found: error
+          retention-days: 3
+
   protected-main-budget-catalog-readonly:
     # Same protected environment; isolated manual catalog or explicitly requested aggregate ledger read.
     # No owner URL, signing key, publisher, provider or dispatch permission.

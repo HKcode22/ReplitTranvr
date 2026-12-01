@@ -32,6 +32,16 @@ export function exactDay8T24ProjectionBody(){
  if(parts.length!==3||!parts[1].includes("WITH evidence AS MATERIALIZED ("+fixed+"\n )"))hold("OWNER_SQL_DRIFT");
  return parts[1];
 }
+function requireT24Catalog(q){
+ const f=q.rows[0];
+ if(q.rowCount!==1||f.owner!=="neondb_owner"||f.body!==exactDay8T24ProjectionBody()||f.definer!==true||f.volatility!=="s"||
+  f.returns_set!==false||f.nargs!==0||f.returns_jsonb!==true||f.language!=="plpgsql"||
+  !Array.isArray(f.config)||f.config.length!==2||!f.config.includes("search_path=pg_catalog, pg_temp")||!f.config.some(x=>/^timezone=UTC$/i.test(x))||
+  f.can_execute!==true||f.reader_grants!==1||f.exact_grants!==true||f.base_relations!==13||f.base_isolated!==true)hold("CATALOG_DRIFT");
+}
+export async function verifyHostedDay8T24CatalogReadiness(client,ctx){
+ let open=false;try{open=true;await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");const a=clock(await readP6DayEpochRestrictedReaderClock(client,ctx.readerLogin));requireT24Catalog(await client.query(DAY8_T24_PROJECTION_CATALOG_SQL));const b=clock(await readP6DayEpochRestrictedReaderClock(client,ctx.readerLogin));if(b<a||b-a>60000)hold("READINESS_CLOCK");return {t24CatalogVerified:true,databaseWrites:0};}finally{if(open)await client.query("ROLLBACK");}
+}
 export async function readHostedDay8T24Preservation(client,ctx,{readClock=readP6DayEpochRestrictedReaderClock}={}){
  if(!client||typeof client.query!=="function"||typeof ctx?.readerLogin!=="string"||!(/^[a-f0-9]{40}$/).test(ctx.mainSha??""))hold("SCOPE");
  let open=false,cleanupAttempted=false;
@@ -44,11 +54,7 @@ export async function readHostedDay8T24Preservation(client,ctx,{readClock=readP6
   if(q.rowCount===0){await rollback();return {schema:"v39.phase5b.hosted-day8-t24-preservation-readonly.v1",status:"HOLD_HOSTED_T24_PROJECTION_NOT_INSTALLED",
    reviewedMainSha:ctx.mainSha,observedAtUtc:start,actualRestrictedReaderVerified:true,aggregateProjectionVerified:false,
    independentRestrictedReadback:false,independentOwnerReadback:false,paidAdmissionGranted:false,phase6PaidGo:false,providerCalls:0,databaseWrites:0};}
-  const f=q.rows[0];
-  if(q.rowCount!==1||f.owner!=="neondb_owner"||f.body!==exactDay8T24ProjectionBody()||f.definer!==true||f.volatility!=="s"||
-   f.returns_set!==false||f.nargs!==0||f.returns_jsonb!==true||f.language!=="plpgsql"||
-   !Array.isArray(f.config)||f.config.length!==2||!f.config.includes("search_path=pg_catalog, pg_temp")||!f.config.some(x=>/^timezone=UTC$/i.test(x))||
-   f.can_execute!==true||f.reader_grants!==1||f.exact_grants!==true||f.base_relations!==13||f.base_isolated!==true)hold("CATALOG_DRIFT");
+  requireT24Catalog(q);
   const data=await client.query(DAY8_T24_PROJECTION_READ_SQL);
   if(data.rowCount!==1)hold("AGGREGATE_DENOMINATOR");
   const result=projectHostedDay8T24Preservation(data.rows[0]?.v,start);
