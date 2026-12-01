@@ -11,7 +11,7 @@ import {conditionalOwnerGh,conditionalOwnerRunHistory,observeConditionalOwnerWor
 import {CONDITIONAL_PAID_WORKFLOW,CONDITIONAL_PUBLICATION_STEPS,CONDITIONAL_EXECUTION_STEPS,validateConditionalPublicationReceipt,validateConditionalExecutionReceipt} from "./v39_phase5b_conditional_post_pilot_owner.mjs";
 import {admitP6RealPrivateSourceParentReadOnly,runP6RealPrivateSourceParentReadOnly} from "./v39_phase6_private_source_parent_readonly_v39.mjs";
 import {readP6HostedBudgetCatalog} from "./v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
-import {settleHostedDay8OriginalPost} from "./v39_phase5b_hosted_day8_post_settlement_v39.mjs";
+import {settleHostedDay8OriginalPost,verifyHostedDay8SettlementReadiness} from "./v39_phase5b_hosted_day8_post_settlement_v39.mjs";
 import {readHostedDay8T24Preservation} from "./v39_phase5b_hosted_t24_preservation_readonly.mjs";
 import {checkedP6T24TlsUrl} from "./v39_phase6_private_t24_restartable_enrollment_v39.mjs";
 const ROOT="https://api.github.com/repos/HKcode22/ReplitTranvr";
@@ -52,7 +52,7 @@ function checkContinuationChild(run,event,head,workflow,title,now){
   (run.status==="completed"?!["success","failure","cancelled","timed_out","action_required","neutral","skipped","startup_failure","stale"].includes(run.conclusion):run.conclusion!==null))
   hold("ORIGINAL_CONTINUATION_CHILD_IDENTITY");
 }
-export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudget,readAccount,mode,clock=Date.now,observeWorkflow=observeConditionalOwnerWorkflow,readHistory,settleOriginalPost}){
+export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudget,readAccount,mode,clock=Date.now,observeWorkflow=observeConditionalOwnerWorkflow,readHistory,settleOriginalPost,verifySettlementReady}){
  const commitment=e.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256;
  if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||! /^[a-f0-9]{64}$/.test(commitment??""))hold("CONDITIONAL_COMMISSION_REQUIRED");
  const sourceCustody=await ports.readCustody("SOURCE:T-6h");
@@ -108,10 +108,12 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
    assessHostedDay8PostExecution({head:ctx.head,slot,custody:await ports.readCustody("POST:"+slot),run,proof:executionProof,publication,execution:result.receipt,now:clock()});
    verified++;
    if(settleOriginalPost){
-    const settlement=await settleOriginalPost({slot,queryDigest,sourceRunId:sourceRun.id,publicationRunId:pubRun.id,childRunId:run.id,
-     publication,executionVerified:true,executionObservedAtUtc:result.receipt.observedAtUtc});
-    if(settlement?.externalIndependentSettlementVerified===true)settled++;
-    else defer("HOLD_P6_HOSTED_DAY8_RUNTIME_ORIGINAL_SETTLEMENT_UNVERIFIED");
+    try{
+     const settlement=await settleOriginalPost({slot,queryDigest,sourceRunId:sourceRun.id,publicationRunId:pubRun.id,childRunId:run.id,
+      publication,executionVerified:true,executionObservedAtUtc:result.receipt.observedAtUtc});
+     if(settlement?.externalIndependentSettlementVerified===true)settled++;
+     else defer("HOLD_P6_HOSTED_DAY8_RUNTIME_ORIGINAL_SETTLEMENT_UNVERIFIED");
+    }catch{defer("HOLD_P6_HOSTED_DAY8_RUNTIME_ORIGINAL_SETTLEMENT_UNVERIFIED_NO_REPLAY");}
    }
    continue;
   }
@@ -122,6 +124,7 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
  }
  const evidence={protectedExecutionReceiptsVerified:verified,independentDurableSettlementsVerified:settled,zeroEligiblePublications:zero,failedSourceChildren:failed,externalIndependentSettlementVerified:verified>0&&settled===verified,scientificFamilyClosureGranted:false};
  if(!blocked&&admissions.length){
+  if(verifySettlementReady)await verifySettlementReady();
   const first=admissions[0],prior=await history(first.workflow);
   if(prior.workflow_runs.some(r=>r.status!=="completed"))defer(first.workflow===CONDITIONAL_PAID_WORKFLOW?"POST_CHILD_PENDING":"PUBLICATION_CHILD_PENDING");
   else{
@@ -184,10 +187,13 @@ export async function runHostedDay8SourceRuntime(e){
    const raw=readFileSync(e.RUNNER_TEMP+"/p6-day8-hosted-account.json","utf8");
    if(raw.length>20000)hold("ACCOUNT_RECEIPT_SIZE");return JSON.parse(raw);
   };
-  if(mode!=="SOURCE")return await runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudget,readAccount,mode,
-   settleOriginalPost:operation=>settleHostedDay8OriginalPost({reader,writer,ctx:{...ctx,readerLogin,writerLogin},operation,guard})});
+  const settlementContext={...ctx,readerLogin,writerLogin};
+  const verifySettlementReady=()=>verifyHostedDay8SettlementReadiness({reader,writer,ctx:settlementContext,guard});
+  if(mode!=="SOURCE")return await runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudget,readAccount,mode,verifySettlementReady,
+   settleOriginalPost:operation=>settleHostedDay8OriginalPost({reader,writer,ctx:settlementContext,operation,guard})});
   const own=await ports.readCustody("SOURCE:"+window.horizon);
   if(own.events.length)return {status:"ORIGINAL_DURABLE_CUSTODY_EXISTS_NO_REPLAY",workflowDispatches:0,acknowledgedCount:own.events.length-1,phase6PaidGo:false};
+  await verifySettlementReady();
   let candidates,history;
   const observation=await runP6RealPrivateSourceParentReadOnly(e,{onHostedDay8Candidates:(c,h)=>{candidates=c;history=h;}});
   if(observation.hostedDay8Horizon!==window.horizon||!candidates)return {status:"NO_EXACT_ORIGINAL_SOURCE_PROPOSALS_NO_DISPATCH",workflowDispatches:0,phase6PaidGo:false};

@@ -6,6 +6,8 @@ import {readFileSync} from "node:fs";
 import {PILOT_MANIFEST,PILOT_CALENDAR,PILOT_PRESERVATION_SQL,readProspectivePilotScope,projectProspectivePilotPreservation} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 import {DAY8_T24_PROJECTION_PATH,DAY8_T24_PROJECTION_READ_SQL,readHostedDay8T24Preservation} from "../scripts/v39_phase5b_hosted_t24_preservation_readonly.mjs";
 import pg from "pg";
+import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
+import {DAY8_SETTLEMENT_MIGRATION,DAY8_SETTLEMENT_READ_SQL,DAY8_SETTLEMENT_RECORD_SQL,settleHostedDay8OriginalPost,verifyHostedDay8SettlementReadiness} from "../scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs";
 import {DAY8_OPERATION_CUSTODY_PATH,DAY8_CUSTODY_APPEND_SQL,DAY8_CUSTODY_READ_SQL,appendHostedDay8OperationCustody,readHostedDay8OperationCustody} from "../scripts/v39_phase5b_hosted_operation_custody_v39.mjs";
 import {readInventory,readNativeShapeInventory} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
 import {conditionalPreparedRead} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
@@ -253,6 +255,72 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
     const history=await readHostedDay8OperationCustody(reader,ctx);assert.deepEqual(history.events.map(e=>e.childRunId),[null,904,905]);
     assert(history.events.every(e=>!Object.hasOwn(e,"queryDigest")));assert.equal(history.phase6PaidGo,false);
    }finally{await Promise.allSettled([w1.end(),w2.end(),reader.end()]);}
+  });
+
+  await t.test("actual PG16 restricted Day8 settlement projection, ACL, original custody and no premature terminal receipt",async()=>{
+   const rd="phase6_private_frozen_reader_v39",pub="phase6_private_frozen_publisher_v39",readLogin="phase6_private_reader_login_day8_ci",pubLogin="phase6_private_publisher_login_day8_ci";
+   const head="b".repeat(40),review=digest("ci-review"),scope=readProspectivePilotScope("T-6h",undefined,8),q=digest("ci-day8-settlement"),source=9111,published=9121,post=9131;
+   const W=Date.parse(scope.serviceStartUtc)+7200000,now=Date.now(),iso=n=>new Date(n).toISOString(),expiry=iso(Math.max(now,W)+36000000),research="2039-01-01T00:00:00.000Z";
+   const grp="00000000-0000-4000-8000-000000000091",population="00000000-0000-4000-8000-000000000092",response=digest("settlement-response"),contract=digest("contract"),profile=digest("profile"),dict=digest("dictionary"),policy=digest("conditional-policy");
+   // Fixture-only production-shaped columns, not migrations to the real database.
+   await c.query("ALTER TABLE clean.phase5_fids_allowed_query_v39 ADD COLUMN github_run_id text; ALTER TABLE clean.phase5_fids_original_binding_v39 ADD COLUMN rights_review_sha256 text; ALTER TABLE phase7_private.pre_fragment_v39 ADD COLUMN group_id uuid; ALTER TABLE phase7_private.pre_preservation_policy_v39 ADD COLUMN contract_version text, ADD COLUMN feature_dictionary_sha256 text, ADD COLUMN feature_bucket_limits jsonb, ADD COLUMN label_bucket_limits jsonb; ALTER TABLE phase7_private.derived_release_bundle_v39 ADD COLUMN packet_id uuid, ADD COLUMN bundle_sha256 text, ADD COLUMN approval_sha256 text, ADD COLUMN row_count int, ADD COLUMN created_at_utc timestamptz, ADD COLUMN payload_bytes bytea");
+   await c.query(readFileSync(DAY8_SETTLEMENT_MIGRATION,"utf8"));
+   for(let ordinal=0;ordinal<5;ordinal++)await c.query("INSERT INTO phase6_private.day8_operation_custody_v39(operation,ordinal,reviewed_main_sha,parent_run_id,child_run_id) VALUES('SOURCE:T-6h',$1,$2,9110,$3)",[ordinal,head,ordinal?source+ordinal-1:null]);
+   await c.query("INSERT INTO phase6_private.day8_operation_custody_v39(operation,ordinal,reviewed_main_sha,parent_run_id,child_run_id) VALUES('PUBLISH:HUB',1,$1,910,$2),('POST:HUB',0,$1,9130,NULL),('POST:HUB',1,$1,9130,$3)",[head,published,post]);
+   await c.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,query_key,manifest_sha256,run_day_index,horizon,planned_dispatch_utc,rights_review_sha256,prediction_cutoff_utc,github_run_id) VALUES($1,$2,$3,8,'T-6h',$4,$5,$6,$7)",[q,scope.queryKeys[0],PILOT_MANIFEST,scope.plannedDispatchUtc,rights,iso(W-8*3600000),String(source)]);
+   const open=async(login,role)=>{const x=new pg.Client({connectionString:ownerUrl.replace("neondb_owner:ci-only-scope",login+":ci-only-scope")});await x.connect();await x.query("SET ROLE "+role);return x;};
+   const reader=await open(readLogin,rd),writer=await open(pubLogin,pub),ctx={head,reviewSha256:review,readerLogin:readLogin,writerLogin:pubLogin};
+   const pre=Buffer.from(JSON.stringify({schema:"v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1",reviewedCodeSha:P6_PHASE5B_REVIEWED_POLICY_ANCHOR,nonce:"x".repeat(400)}));
+   const flight="leg:g5a:"+digest("ci-private-flight"),frame=digest("ci-private-frame");
+   const packet={schema:"v39.phase5.github-future-post-reviewed-release.v1",approvedCodeSha:P6_PHASE5B_REVIEWED_POLICY_ANCHOR,
+    conditionalPostSourceBinding:{schema:"v39.phase6.conditional-post-source-binding.v1",queryDigestSha256:q,prePacketSha256:digest(pre),prePacketBase64:pre.toString("base64"),policySha256:policy,assessmentWatermarkUtc:iso(W)},
+    reviewed:{manifestSha256:PILOT_MANIFEST,runDayIndex:8,postDispatchEarliestUtc:iso(W-300000),postDispatchHardLatestUtc:iso(W-60000),plannedSourceFromUtc:scope.serviceStartUtc,plannedSourceToUtc:scope.serviceWindowEndUtc,flightInstanceId:flight,reviewedFrameSha256:frame,expectedSelectedTNativeUtc:iso(W-7200000)}};
+   const bytes=Buffer.from(JSON.stringify(packet)),packetHash=digest(bytes),args=["HUB",head,review,source,published,post,q,packetHash];
+   const operation={slot:"HUB",queryDigest:q,sourceRunId:source,publicationRunId:published,childRunId:post,executionVerified:true,executionObservedAtUtc:iso(W+30000),
+    publication:{sourceQuerySha256:q,runDayIndex:8,postPacketSha256:packetHash,assessmentWatermarkUtc:iso(W),postDispatchEarliestUtc:iso(W-300000),postDispatchHardLatestUtc:iso(W-60000)}};
+   const read=async(a=args)=>{await reader.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");try{return (await reader.query(DAY8_SETTLEMENT_READ_SQL,a)).rows[0].v;}finally{await reader.query("ROLLBACK");}};
+   try{
+    assert.equal((await verifyHostedDay8SettlementReadiness({reader,writer,ctx,guard:async()=>{}})).databaseWrites,0);
+    await assert.rejects(reader.query("SELECT * FROM phase6_private.day8_post_settlement_v39"),e=>e.code==="42501");
+    await assert.rejects(writer.query("SELECT * FROM phase7_private.pre_fragment_v39"),e=>e.code==="42501");
+    await assert.rejects(reader.query("SELECT phase6_private.day8_post_settlement_evidence_v39($1,$2,$3,$4)",["HUB",q,packetHash,source]),e=>e.code==="42501");
+    await assert.rejects(reader.query(DAY8_SETTLEMENT_READ_SQL,args),/READER_POLICY/);
+    await assert.rejects(read(["MID_A",...args.slice(1)]),/ORIGINAL_CUSTODY/);
+    await assert.rejects(read([args[0],args[1],digest("wrong review"),...args.slice(3)]),/READER_POLICY/);
+    const missing=await read();assert.deepEqual(missing.evidence,{stored:[],anchors:[],rows:[]});assert.equal(missing.receipt,undefined);
+    const noProof=await settleHostedDay8OriginalPost({reader,writer,ctx,operation,guard:async()=>{}});assert.equal(noProof.externalIndependentSettlementVerified,false);
+    await c.query("INSERT INTO phase6_private.frozen_native_packet_v39(logical_path,run_day_index,manifest_sha256,kind,retention_not_after_utc,externally_reviewed_at_utc,rights_sha256,content_sha256,payload_bytes) VALUES($1,8,$2,'POST_PACKET',$3,$4,$5,$6,$7)",["data-collection/phase5/frozen/post_conditional_"+q+".json",PILOT_MANIFEST,expiry,iso(now-120000),rights,packetHash,bytes]);
+    const created=iso(Math.min(now-120000,W-8*3600000-120000)),bound=iso(Date.parse(created)-60000),cutoff=iso(W-8*3600000);
+    await c.query("INSERT INTO clean.fids_query_response(population_query_id,response_hash,raw_payload,raw_expired_at_utc,raw_persisted_at_utc) VALUES($1,$2,'{}',NULL,$3)",[population,response,iso(now-240000)]);
+    await c.query("INSERT INTO clean.phase5_fids_original_binding_v39(manifest_sha256,query_digest,reservation_sha256,population_query_id,bound_at_utc,normalized_members_count,response_hash,source_expires_at_utc,rights_review_sha256) VALUES($1,$2,$3,$4,$5,1,$6,$7,$8)",[PILOT_MANIFEST,q,digest("ci-reservation"),population,bound,response,expiry,rights]);
+    await c.query("INSERT INTO clean.flight_snapshots(id,population_query_id,fids_response_hash,horizon,prediction_state,created_at,prediction_cutoff_utc,selected_t_milestone_utc,flight_instance_id,frame_hash) VALUES(981,$1,$2,'T-6h','PRE_DEPARTURE',$3,$4,$5,$6,$7)",[population,response,created,cutoff,iso(W-7200000),flight,frame]);
+    await c.query("INSERT INTO clean.phase5_cd_pre_task_v39(manifest_sha256,source_population_query_id,source_response_sha256,horizon,state,task_id,verified_snapshot_id,verified_receipt_sha256,packet_sha256,selected_native_t_utc,prediction_cutoff_utc,reviewed_source_rights_sha256,source_expires_at_utc,verified_at_utc,flight_instance_id) VALUES($1,$2,$3,'T-6h','VERIFIED_ON_TIME',982,981,$4,$5,$6,$7,$8,$9,$10,$11)",[PILOT_MANIFEST,population,response,digest("ci-verification"),digest(pre),iso(W-7200000),cutoff,rights,expiry,iso(Date.parse(created)+1000),flight]);
+    const canonical=x=>x===null||typeof x!=="object"?JSON.stringify(x):Array.isArray(x)?"["+x.map(canonical).join(",")+"]":"{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+canonical(x[k])).join(",")+"}";
+    const fragments=["T-24h","T-6h"].map((h,i)=>({releaseRowId:"00000000-0000-4000-8000-00000000009"+(i+3),horizon:h,cohortBucket:7,split:"train",featureBuckets:{status_bin:1},labelBuckets:{delay_bin:null},missingness:{status_bin:false,delay_bin:true},qualityFlags:0,censoring:"not_due"}));
+    const pkt=(id,rows)=>({schema:"v39.phase6.phase7-derived-release-packet.v1",packetId:id,contractVersion:"v01",featureDictionarySha256:dict,rows});
+    const p=pkt(grp,fragments.map(r=>({...r,censoring:"censored",qualityFlags:0x10000000}))),ph=digest(canonical(p));
+    const bundle={schema:"v39.phase7.conditional-schedule-derived-bundle.v1",packet:p,paired:{schema:"v39.phase7.paired-derived-association-reviewed.v1",packetSha256:ph,reviewEvidenceSha256:digest("paired"),groups:[{groupId:grp,split:"train",rows:fragments.map(r=>({horizon:r.horizon,releaseRowId:r.releaseRowId}))}],sourceMappingPersisted:false,approvedForUse:true},
+     conditional:{schema:"v39.phase7.conditional-schedule-target.v1",policySha256:policy,derivedPacketSha256:ph,targetName:"provider_schedule_revision_abs_ge_15_min",primaryHorizon:"T-6h",assessment:"FIRST_T_PLUS_2H",physicalGateOutCertified:false,rows:[{releaseRowId:fragments[1].releaseRowId,value:0,censoring:"observed"}]}};
+    const bundleBytes=Buffer.from(canonical(bundle));
+    await c.query("INSERT INTO phase7_private.pre_preservation_policy_v39(id,manifest_sha256,rights_sha256,contract_sha256,profile_sha256,valid_from_utc,valid_until_utc,research_expiry_utc,contract_version,feature_dictionary_sha256,feature_bucket_limits,label_bucket_limits) VALUES(991,$1,$2,$3,$4,$5,$6,$7,'v01',$8,'{\"status_bin\":6}','{\"delay_bin\":3}')",[PILOT_MANIFEST,rights,contract,profile,bound,expiry,research,dict]);
+    for(const f of fragments){const body=Buffer.from(canonical(pkt(f.releaseRowId,[f])));await c.query("INSERT INTO phase7_private.pre_fragment_v39(row_id,split,horizon,research_expiry_utc,cohort_bucket,contract_sha256,profile_sha256,packet_sha256,packet_bytes,group_id) VALUES($1,'train',$2,$3,7,$4,$5,$6,$7,$8)",[f.releaseRowId,f.horizon,research,contract,profile,digest(body),body,grp]);}
+    await c.query("INSERT INTO phase7_private.pre_source_link_v39(id,snapshot_id,row_id,expires_at_utc) VALUES(992,981,$1,$2)",[fragments[1].releaseRowId,iso(Math.min(Date.parse(expiry),now+12*3600000))]);
+    await c.query("INSERT INTO phase7_private.derived_release_bundle_v39(research_expiry_utc,packet_id,bundle_sha256,approval_sha256,row_count,created_at_utc,payload_bytes) VALUES($1,$2,$3,$4,2,$5,$6)",[research,grp,digest(bundleBytes),digest("approval"),iso(W+1000),bundleBytes]);
+    const actual=await read();assert.equal(actual.evidence.rows.length,2);assert.equal(actual.evidence.anchors[0].group_id,grp);assert.equal(actual.evidenceSha256.length,64);
+    if(Date.now()>=W+60000){
+     const proof=await settleHostedDay8OriginalPost({reader,writer,ctx,operation,guard:async()=>{}});
+     assert.equal(proof.externalIndependentSettlementVerified,true);assert.equal(proof.conditionalObserved,1);assert(!JSON.stringify(proof).includes(grp));assert(!JSON.stringify(proof).includes(q));
+     await c.query("UPDATE phase7_private.pre_source_link_v39 SET expires_at_utc=clock_timestamp()-interval '1 second' WHERE id=992");
+     assert.deepEqual(await settleHostedDay8OriginalPost({reader,writer,ctx,operation,guard:async()=>{}}),proof);
+    }else{
+     // Before the frozen assessment watermark the real DB must refuse any
+     // terminal receipt, even when disposable fixture bytes exist.
+     await assert.rejects(writer.query(DAY8_SETTLEMENT_RECORD_SQL,[...args,actual.evidenceSha256,iso(Date.now()-1000),iso(Date.now()-2000),2]),/CONDITIONAL_PROOF/);
+     assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_post_settlement_v39")).rows[0].n,0);
+     await c.query("UPDATE phase7_private.pre_source_link_v39 SET expires_at_utc=clock_timestamp()-interval '1 second' WHERE id=992");
+     const expired=await read();assert.equal(expired.evidence.anchors[0].group_id,null);assert.deepEqual(expired.evidence.rows,[]);
+    }
+   }finally{await Promise.allSettled([reader.end(),writer.end()]);}
   });
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
 });

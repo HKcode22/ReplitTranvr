@@ -123,6 +123,10 @@ on:
       - 'scripts/v39_phase5b_paused_production_audit_owner.mjs'
       - 'tests/phase5b_paused_production_audit_owner_v39.test.mjs'
       - 'scripts/v39_phase5b_conditional_post_pilot_owner.mjs'
+      - 'scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs'
+      - 'migrations/staged/V0120__phase5b_day8_post_settlement_v39.sql'
+      - 'tests/phase5b_hosted_day8_dispatch_v39.test.mjs'
+      - 'tests/phase5b_conditional_query_scope_real_pg16_v39.mjs'
       - 'tests/phase5b_conditional_post_pilot_owner_v39.test.mjs'
       - 'scripts/v39_phase6_conditional_post_runtime_v39.ts'
       - 'scripts/v39_phase6_conditional_post_producer_v39.ts'
@@ -206,6 +210,7 @@ jobs:
           node --check scripts/v39_phase5b_paused_production_audit_owner.mjs
           node --test tests/phase5b_paused_production_audit_owner_v39.test.mjs
           node --check scripts/v39_phase5b_conditional_post_pilot_owner.mjs
+          node --check scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs
           node --test tests/phase5b_day8_owner_adoption_audit_v39.test.mjs tests/phase5b_day5_nonpaid_prepare_owner_v39.test.mjs tests/phase5b_day8_nonpaid_prepare_owner_v39.test.mjs tests/phase5b_prospective_source_pilot_owner_v39.test.mjs tests/phase5b_v0116_owner_once_v39.test.mjs tests/phase5b_owner_scoped_exec_v39.test.mjs tests/phase5b_production_completion_986_owner_v39.test.mjs tests/phase5b_production_completion_bootstrap_v39.test.mjs tests/phase5b_conditional_post_commission_owner_v39.test.mjs tests/phase5b_conditional_post_pilot_owner_v39.test.mjs
       - name: Original Day8 process handoff (disposable Linux, no provider)
         run: |

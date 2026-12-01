@@ -29,6 +29,8 @@ on:
       - 'server/lib/disruption/phase5SourceUpcomingDueQueueReadonly_v39.ts'
       - 'server/lib/disruption/phase6PrivateSourceDayEpochDueParentReview_v39.ts'
       - 'scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs'
+      - 'scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs'
+      - 'migrations/staged/V0120__phase5b_day8_post_settlement_v39.sql'
       - 'scripts/v39_phase6_private_source_parent_readonly_v39.mjs'
       - 'scripts/v39_phase6_day08_plan_preflight.mjs'
       - 'scripts/v39_phase6_stored_source_child_dispatcher_v39.mjs'

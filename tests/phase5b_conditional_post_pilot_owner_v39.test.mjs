@@ -548,3 +548,32 @@ test("Day8 settlement rejects a self-consistent foreign calendar before reading 
  assert.equal(f.calls.at(-1).sql,"ROLLBACK");
  assert(!f.calls.some(x=>x.sql.includes("FROM phase6_private.frozen_native_packet_v39")||x.sql===CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL));
 });
+
+ 
+import {projectHostedDay8Settlement} from "../scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs";
+import {CONDITIONAL_PILOT_STORED_POST_SQL} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
+const pgWire=rows=>rows.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,Buffer.isBuffer(v)?"\\x"+v.toString("hex"):v instanceof Date?v.toISOString():v])));
+async function hostedProjectionFixture(options={}){
+ const f=ownerDatabaseFixture({runDayIndex:8,...options});
+ const result=await f.read();
+ const get=async sql=>{const call=f.calls.find(c=>c.sql===sql);return call?pgWire((await f.client.query(call.sql,call.args)).rows):[];};
+ const evidence={stored:await get(CONDITIONAL_PILOT_STORED_POST_SQL),anchors:await get(CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL),rows:await get(CONDITIONAL_PILOT_DERIVED_GROUP_SQL)};
+ return {evidence,operation:{...f.operation,slot:"HUB"},observedAtUtc:result.observedAtUtc};
+}
+test("hosted settlement uses actual owner-equivalent bounded derived verification and returns no private mapping",async()=>{
+ const f=await hostedProjectionFixture(),x=await projectHostedDay8Settlement(f.evidence,f);
+ assert.equal(x.verified,true);assert.equal(x.retainedPreRows,3);assert.equal(x.conditionalObserved,1);assert.equal(x.physicalObserved,0);assert.equal(x.sourceMappingPersisted,false);
+ assert(!JSON.stringify(x).includes(GROUP));assert(!JSON.stringify(x).includes(DIGESTS[0]));assert(!JSON.stringify(x).includes(f.operation.publication.postPacketSha256));
+});
+test("hosted settlement rejects corrupted derived bytes and wrong original slot",async()=>{
+ const f=await hostedProjectionFixture();
+ await assert.rejects(projectHostedDay8Settlement(f.evidence,{...f,operation:{...f.operation,slot:"MID_A"}}),/ORIGINAL_SLOT/);
+ f.evidence.rows[0].packet_bytes="\\x"+"a".repeat(12);
+ await assert.rejects(projectHostedDay8Settlement(f.evidence,f),/SETTLEMENT_STORED_BODY_HASH/);
+});
+test("hosted settlement does not convert absent or lawfully expired private scope into positive proof",async()=>{
+ for(const options of [{missing:true},{expired:true}]){
+  const f=await hostedProjectionFixture(options),x=await projectHostedDay8Settlement(f.evidence,f);
+  assert.equal(x.verified,false);assert.equal(x.conditionalObserved,0);assert.equal(x.physicalObserved,0);
+ }
+});

@@ -159,3 +159,23 @@ export async function settleHostedDay8OriginalPost({reader,writer,ctx,operation:
  if(!second.receipt||JSON.stringify(second.receipt)!==JSON.stringify(saved))hold("COMMITTED_RECEIPT_READBACK_UNKNOWN_NO_REPLAY");
  return second.receipt;
 }
+
+/** Nonpaid installation/role check before new admissions. Publisher check
+ * opens a write-capable transaction for identity parity but executes no write. */
+export async function verifyHostedDay8SettlementReadiness({reader,writer,ctx,guard}){
+ if(!reader||!writer||reader===writer||typeof guard!=="function"||!code(ctx?.head)||!hash(ctx?.reviewSha256))hold("READINESS_SCOPE");
+ await guard();
+ for(const [client,actor,login,clock,begin] of [
+  [reader,readerRole,ctx.readerLogin,readP6DayEpochRestrictedReaderClock,"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"],
+  [writer,writerRole,ctx.writerLogin,readP6DayEpochRestrictedPublisherClock,"BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE"]
+ ]){
+  let open=false;
+  try{
+   open=true;await client.query(begin);await client.query("SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'");
+   const start=await clock(client,login);await catalog(client,actor);const end=await clock(client,login);
+   if(utc(end)<utc(start)||utc(end)-utc(start)>60000)hold("READINESS_CLOCK");
+  }finally{if(open){try{await client.query("ROLLBACK");}catch{hold("READINESS_ROLLBACK_UNKNOWN");}}}
+ }
+ await guard();
+ return {status:"EXACT_RESTRICTED_SETTLEMENT_CATALOG_READY_NO_PAID_GO",databaseWrites:0,providerCalls:0,phase6PaidGo:false};
+}
