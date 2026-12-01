@@ -445,7 +445,10 @@ test("S009 original owner amendment retained byte-for-byte outside callback cens
  assert(paid.includes('fetch_exact "$A" '+old+' "$D/stack.mjs"'));
  const artifact=readFileSync(copy,"utf8");
  assert(artifact.includes('fetchBytes("'+old+'",ownerPaid?amendment:head)'));
- assert(readFileSync(".replit","utf8").includes('"5c4c608ef43d5536bc06edbd46e5ef6ec4989118"'));
+ // The current candidate callback pin is intentionally not fixed by this
+ // historical owner-amendment test. The dedicated V6 release test verifies
+ // the single committed .replit pin, exact ancestor and executable/config
+ // equivalence. Keep the original owner helper hashes and launchers above.
  for(const workflow of [".github/workflows/phase5b-source-diagnostics-offline.yml",".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml"]){
   const w=readFileSync(workflow,"utf8");assert(w.includes("'"+old+"'"));assert(w.includes("'"+copy+"'"));
  }
