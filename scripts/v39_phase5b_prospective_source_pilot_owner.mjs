@@ -9,7 +9,7 @@
 import {createHash} from "node:crypto";
 import {createRequire} from "node:module";
 import {spawnSync} from "node:child_process";
-import {closeSync,existsSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,writeFileSync} from "node:fs";
+import {closeSync,constants,existsSync,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,readFileSync,writeFileSync} from "node:fs";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {validateP6DayEpochIndexBytes} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
@@ -148,6 +148,7 @@ export function makeProspectivePilotChildInputs(scope,queries,indexRow,registryR
    ms(wire.review.validUntilUtc)<=now||ms(wire.review.retentionNotAfterUtc)<=now)hold("LIVE_INDEX_REVIEW_METADATA");
  validateP6DayEpochIndexBytes(indexRow.payload_bytes,wire.review);
  if(index.revision!==indexRow.revision||index.manifestSha256!==PILOT_MANIFEST||index.runDayIndex!==scope.runDayIndex||
+   scope.runDayIndex===8&&index.calendarSha256!==PILOT_CALENDAR||
    !Array.isArray(registryRows)||registryRows.length<1||registryRows.length>4||queries.length!==4)hold("INDEX_OR_REGISTRY_SCOPE");
  const regs=new Map();
  for(const r of registryRows){
@@ -284,7 +285,7 @@ export async function readProspectivePilotOwner(client,scope,{routing=false,read
   if(who?.db!=="neondb"||who.actor!=="neondb_owner"||who.login!=="neondb_owner"||who.ro!=="on"||who.replica!==false||!Number.isSafeInteger(who.version)||who.version<160000||who.version>=170000)hold("OWNER_READONLY_CONTEXT");
   const at=iso(who.at),auth=(await client.query("SELECT manifest_sha256,calendar_hash FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL")).rows;
   if(auth.length!==1||auth[0].manifest_sha256!==PILOT_MANIFEST||!SHA(auth[0].calendar_hash)||
-   assessmentOnly(scope.runDayIndex)&&auth[0].calendar_hash!==PILOT_CALENDAR)hold("ACTUAL_STUDY_AUTHORIZATION");
+   (scope.runDayIndex===8||assessmentOnly(scope.runDayIndex))&&auth[0].calendar_hash!==PILOT_CALENDAR)hold("ACTUAL_STUDY_AUTHORIZATION");
   if((await client.query("SELECT count(*)::int n FROM clean.adb_incident_stop WHERE NOT resolved")).rows[0]?.n!==0)hold("UNRESOLVED_STOP");
   const day=(await client.query("SELECT c.scheduled_start_utc,c.calendar_hash,(SELECT count(*)::int FROM clean.adb_sampling_draw d WHERE d.run_day_index=c.run_day_index) draw_count,(SELECT count(*)::int FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.run_day_index=c.run_day_index) prepared_count FROM clean.adb_phase6_calendar_day c WHERE run_day_index=$2",[PILOT_MANIFEST,scope.runDayIndex])).rows;
   if(day.length!==1||day[0].calendar_hash!==auth[0].calendar_hash||iso(day[0].scheduled_start_utc)!==scope.serviceStartUtc)hold("ACTUAL_CALENDAR_DRIFT");
@@ -325,19 +326,94 @@ function privateDirectory(dir){
  if(!existsSync(dir))mkdirSync(dir,{mode:0o700});
  const s=lstatSync(dir);if(!s.isDirectory()||s.isSymbolicLink()||(s.mode&0o077)!==0||s.uid!==process.getuid())hold("PRIVATE_RECEIPT_DIRECTORY");
 }
-function durableWrite(path,value){
- let fd;try{fd=openSync(path,"wx",0o600);writeFileSync(fd,JSON.stringify(value)+"\n");fsyncSync(fd);}finally{if(fd!==undefined)closeSync(fd);}
- const d=openSync(dirname(path),"r");try{fsyncSync(d);}finally{closeSync(d);}
+/** Read an exact private receipt; only an authentic ENOENT is absence.
+ * A dangling link, unreadable file, changed inode or incomplete bytes is HOLD.
+ * Never use existsSync to interpret an uncertain intent as a fresh launch. */
+function readPilotCustody(path,kind){
+ let s;
+ try{s=lstatSync(path);}catch(e){if(e?.code==="ENOENT")return null;hold(kind+"_FILE");}
+ if(!s.isFile()||s.isSymbolicLink()||s.size<1||s.size>8192||(s.mode&0o077)!==0||s.uid!==process.getuid())hold(kind+"_FILE");
+ let fd,bytes;
+ try{
+  fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  const f=fstatSync(fd);
+  if(!f.isFile()||f.dev!==s.dev||f.ino!==s.ino||f.uid!==s.uid||f.mode!==s.mode||f.size!==s.size)hold(kind+"_FILE");
+  bytes=readFileSync(fd);
+  const end=fstatSync(fd),p=lstatSync(path);
+  if(bytes.length!==s.size||end.size!==s.size||end.mtimeMs!==s.mtimeMs||end.ctimeMs!==s.ctimeMs||p.dev!==s.dev||p.ino!==s.ino||p.isSymbolicLink())hold(kind+"_FILE");
+ }catch{hold(kind+"_FILE");}finally{if(fd!==undefined)closeSync(fd);}
+ try{return JSON.parse(bytes.toString("utf8"));}catch{hold(kind+"_JSON");}
+}
+function durableWrite(path,value,kind){
+ let fd;
+ try{
+  try{fd=openSync(path,"wx",0o600);writeFileSync(fd,JSON.stringify(value)+"\n");fsyncSync(fd);}finally{if(fd!==undefined)closeSync(fd);}
+  const d=openSync(dirname(path),"r");try{fsyncSync(d);}finally{closeSync(d);}
+  const observed=readPilotCustody(path,kind);
+  if(JSON.stringify(observed)!==JSON.stringify(value))hold(kind+"_DURABLE_READBACK");
+  return observed;
+ }catch{hold(kind+"_DURABILITY_UNVERIFIED_NO_REPLAY");}
 }
 function storedIntent(path,scope,head){
- if(!existsSync(path))return null;const s=lstatSync(path);
- if(!s.isFile()||s.isSymbolicLink()||s.size>8192||(s.mode&0o077)!==0||s.uid!==process.getuid())hold("INTENT_FILE");
- let x;try{x=JSON.parse(readFileSync(path,"utf8"));}catch{hold("INTENT_JSON");}
- if(x.schema!=="v39.phase5b.prospective-source-pilot-intent.v1"||x.reviewedMainSha!==head||x.scopeSha256!==digest(JSON.stringify(scope))||
+ const x=readPilotCustody(path,"INTENT");if(x===null)return null;
+ if(x?.schema!=="v39.phase5b.prospective-source-pilot-intent.v1"||x.reviewedMainSha!==head||x.scopeSha256!==digest(JSON.stringify(scope))||
   x.dispatchAttempted!==true||x.automaticRetry!==false||!Array.isArray(x.queryDigests)||x.queryDigests.length!==4||x.queryDigests.some(q=>!SHA(q))||new Set(x.queryDigests).size!==4)hold("INTENT_SCOPE");
  const created=ms(x.createdAtUtc);
  if(created<ms(scope.prearmOpensUtc)||created>ms(scope.prearmClosesUtc))hold("INTENT_ORIGINAL_WINDOW");
  return x;
+}
+
+/** Common one-use submission primitive for already independently admitted
+ * original SOURCE waves. The caller still owns identity, signed review,
+ * fresh budget/STOP/account, exclusive admission, and authenticated history.
+ * The persistence ports must create-only and return independently read-back
+ * exact receipts; runner-local memory is not hosted durable custody.
+ * A lost intent or ACK readback cannot become a new dispatch or paid proof. */
+export async function dispatchProspectivePilotWaveOnce({scope,head,inputs,prior,freshAt},{clock,guard,commitIntent,submit,commitAck}={}){
+ checkScope(scope);
+ const fields=["signed_registry_file","frozen_release_file","query_digest","run_day_index","confirm","private_transport",
+  "private_confirm","routing_intent_sha256","day_index_revision","day_index_sha256"];
+ if(assessmentOnly(scope.runDayIndex)||!CODE(head)||!Array.isArray(inputs)||inputs.length!==4||
+  inputs.some(p=>!p||Object.keys(p).length!==fields.length||fields.some(k=>!Object.hasOwn(p,k))||
+   p.signed_registry_file!=="PRIVATE_STORED"||p.frozen_release_file!=="PRIVATE_STORED"||
+   p.run_day_index!==String(scope.runDayIndex)||p.confirm!=="ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET"||
+   p.private_transport!=="stored"||p.private_confirm!=="ONE_PRIVATE_SOURCE_ORIGINAL_P5_CHILD_SAME_JOB_ONE_GET"||
+   !SHA(p.query_digest)||!SHA(p.routing_intent_sha256)||!SHA(p.day_index_sha256)||
+   !/^[1-9][0-9]{0,3}$/.test(p.day_index_revision??"")||Number(p.day_index_revision)>1024)||
+  new Set(inputs.map(x=>x.query_digest)).size!==4||new Set(inputs.map(x=>x.day_index_revision+":"+x.day_index_sha256)).size!==1||
+  !Array.isArray(prior)||prior.length>1000||prior.some(x=>!ID(x?.id)||typeof x.display_title!=="string"||typeof x.status!=="string")||
+  new Set(prior.map(x=>x.id)).size!==prior.length||!Number.isSafeInteger(freshAt)||
+  [clock,guard,commitIntent,submit,commitAck].some(x=>typeof x!=="function"))hold("EXACT_ORIGINAL_WAVE_SCOPE");
+ const digests=inputs.map(x=>x.query_digest),titles=new Set(digests.map(d=>"P5 SOURCE "+d));
+ if(prior.some(r=>titles.has(r.display_title)))hold("ALREADY_SUBMITTED_NO_REPLAY");
+ if(prior.some(r=>r.status!=="completed"))hold("OTHER_ACTIVE_SOURCE_NO_CANCEL");
+ const start=clock();
+ if(!Number.isSafeInteger(start)||start<freshAt||start-freshAt>60000||start<ms(scope.prearmOpensUtc)||start>ms(scope.prearmClosesUtc))hold("FINAL_FRESH_SCOPE");
+ const intent=Object.freeze({schema:"v39.phase5b.prospective-source-pilot-intent.v1",reviewedMainSha:head,
+  scopeSha256:digest(JSON.stringify(scope)),createdAtUtc:new Date(start).toISOString(),queryDigests:Object.freeze(digests),
+  dispatchAttempted:true,automaticRetry:false});
+ if(JSON.stringify(await commitIntent(intent))!==JSON.stringify(intent))hold("INTENT_DURABLE_READBACK_NO_REPLAY");
+ const acknowledged=[];let dispatches=0;
+ const unknown=()=>({status:"DISPATCH_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches,acknowledgedRunIds:[...acknowledged]});
+ for(const input of inputs){
+  const began=clock();await guard();
+  const at=clock();
+  if(!Number.isSafeInteger(at)||at<began||at-freshAt>60000||at-began>60000||at>ms(scope.prearmClosesUtc))hold("DISPATCH_FRESHNESS_INTENT_PRESERVED");
+  let ack;dispatches++;
+  try{ack=await submit(input);}catch{return unknown();}
+  const id=ack?.workflow_run_id;
+  if(!ID(id)||prior.some(r=>r.id===id)||acknowledged.includes(id)||
+   ack.run_url!=="https://api.github.com/"+ROOT+"/actions/runs/"+id||
+   ack.html_url!=="https://github.com/"+PILOT_REPO+"/actions/runs/"+id)return unknown();
+  const receipt=Object.freeze({schema:"v39.phase5b.prospective-source-pilot-ack.v1",queryDigest:input.query_digest,runId:id,reviewedMainSha:head});
+  // GitHub may have accepted the original request even if persistence failed.
+  // Keep the existing intent, return only independently read-back ACKs and
+  // let the parent reconcile known originals read-only. Never send the next.
+  try{if(JSON.stringify(await commitAck(receipt))!==JSON.stringify(receipt))return unknown();}
+  catch{return unknown();}
+  acknowledged.push(id);
+ }
+ return {status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:dispatches,acknowledgedRunIds:acknowledged};
 }
 
 export async function runProspectivePilotOwner({mode,head,horizon,receiptDirectory,runDayIndex=5},{gh,readOwner,now=Date.now}={}){
@@ -345,7 +421,7 @@ export async function runProspectivePilotOwner({mode,head,horizon,receiptDirecto
  if(assessmentOnly(runDayIndex))hold("ASSESSMENT_ONLY_NO_OWNER_PILOT");
  const scope=readProspectivePilotScope(horizon,undefined,runDayIndex);privateDirectory(receiptDirectory);
  const intentFile=join(receiptDirectory,"day"+scope.runDayIndex+"-"+horizon.replace(/[^A-Za-z0-9]/g,"")+"-first-window.json");
- const previous=storedIntent(intentFile,scope,head);let last=-Infinity,requests=0,dispatches=0;
+ const previous=storedIntent(intentFile,scope,head);let last=-Infinity,requests=0;
  // A prior-intent observation must never fall through to fresh admission if
  // custody disappears between the parent's INSPECT and this invocation.
  if(mode==="RECONCILE_PRIOR_INTENT_READONLY"&&!previous)hold("PRIOR_INTENT_REQUIRED_NO_REPLAY");
@@ -419,22 +495,13 @@ export async function runProspectivePilotOwner({mode,head,horizon,receiptDirecto
  if(prior.some(r=>r.status!=="completed"))hold("OTHER_ACTIVE_SOURCE_NO_CANCEL");
  const fresh=clock();await verifyMainAndPause();const final=await readOwner(scope,{routing:true});
  if(!final.eligibleForDispatch||JSON.stringify(final.privateChildInputs)!==JSON.stringify(inputs)||Math.abs(clock()-ms(final.observedAtUtc))>60000||clock()-fresh>60000)hold("FINAL_FRESH_SCOPE");
- durableWrite(intentFile,{schema:"v39.phase5b.prospective-source-pilot-intent.v1",reviewedMainSha:head,
-  scopeSha256:digest(JSON.stringify(scope)),createdAtUtc:new Date(clock()).toISOString(),queryDigests:digests,dispatchAttempted:true,automaticRetry:false});
- const acknowledged=[];
- for(const input of inputs){
-  const start=clock();await verifyMainAndPause();
-  if(clock()-start>60000||clock()-fresh>60000||clock()>ms(scope.prearmClosesUtc))hold("DISPATCH_FRESHNESS_INTENT_PRESERVED");
-  let ack;dispatches++;
-  try{ack=await gh(["api","--method","POST",ROOT+"/actions/workflows/"+PILOT_WORKFLOW+"/dispatches","--input","-"],JSON.stringify({ref:"main",return_run_details:true,inputs:input}));}
-  catch{return {...base,status:"DISPATCH_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches,acknowledgedRunIds:acknowledged};}
-  const id=ack?.workflow_run_id;
-  if(!ID(id)||prior.some(r=>r.id===id)||acknowledged.includes(id)||ack.run_url!=="https://api.github.com/"+ROOT+"/actions/runs/"+id||ack.html_url!=="https://github.com/"+PILOT_REPO+"/actions/runs/"+id)
-   return {...base,status:"DISPATCH_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches,acknowledgedRunIds:acknowledged};
-  durableWrite(join(receiptDirectory,"ack-"+input.query_digest+".json"),{schema:"v39.phase5b.prospective-source-pilot-ack.v1",queryDigest:input.query_digest,runId:id,reviewedMainSha:head});
-  acknowledged.push(id);
- }
- return {...base,status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:dispatches,acknowledgedRunIds:acknowledged};
+ const submitted=await dispatchProspectivePilotWaveOnce({scope,head,inputs,prior,freshAt:fresh},{
+  clock,guard:verifyMainAndPause,
+  commitIntent:intent=>durableWrite(intentFile,intent,"INTENT"),
+  submit:input=>gh(["api","--method","POST",ROOT+"/actions/workflows/"+PILOT_WORKFLOW+"/dispatches","--input","-"],JSON.stringify({ref:"main",return_run_details:true,inputs:input})),
+  commitAck:receipt=>durableWrite(join(receiptDirectory,"ack-"+receipt.queryDigest+".json"),receipt,"ACK")
+ });
+ return {...base,...submitted};
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

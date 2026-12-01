@@ -71,6 +71,9 @@ export function conditionalOwnerReadJson(path){
 export function conditionalOwnerDurableWrite(path,value){
  try{const f=openSync(path,"wx",0o600);try{writeFileSync(f,JSON.stringify(value)+"\n");fsyncSync(f);}finally{closeSync(f);}
   const d=openSync(resolve(path,".."),"r");try{fsyncSync(d);}finally{closeSync(d);}
+  const observed=conditionalOwnerReadJson(path);
+  if(JSON.stringify(observed)!==JSON.stringify(value))hold("DURABILITY_UNVERIFIED_INTENT_PRESERVED_NO_REPLAY");
+  return observed;
  }catch{hold("DURABILITY_UNVERIFIED_INTENT_PRESERVED_NO_REPLAY");}
 }
 function crc32(bytes){let c=0xffffffff;for(const b of bytes){c^=b;for(let n=0;n<8;n++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;}
@@ -172,7 +175,12 @@ export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifa
   try{reply=await c.gh(["api","--method","POST",ROOT+"/actions/workflows/"+workflow+"/dispatches","--input","-"],JSON.stringify({ref:"main",return_run_details:true,inputs}));}catch{return {status:"WORKFLOW_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches};}
   const id=reply?.workflow_run_id;
   if(!ID(id)||history.some(r=>r.id===id)||reply.run_url!=="https://api.github.com/"+ROOT+"/actions/runs/"+id||reply.html_url!=="https://github.com/"+CONDITIONAL_OWNER_REPO+"/actions/runs/"+id)return {status:"WORKFLOW_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches};
-  ack={schema:"v39.phase5b.conditional-owner-ack.v1",headSha:c.head,scopeSha256,runId:id};conditionalOwnerDurableWrite(ackPath,ack);
+  ack={schema:"v39.phase5b.conditional-owner-ack.v1",headSha:c.head,scopeSha256,runId:id};
+  try{conditionalOwnerDurableWrite(ackPath,ack);}catch{
+   // A real workflow may already exist. Do not advance to publication or
+   // POST peers on a lost custody acknowledgement or replay the request.
+   return {status:"WORKFLOW_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches};
+  }
  }
  const id=ack.runId,polling=c.clock();let r;
  for(let n=0;n<=144;n++){
