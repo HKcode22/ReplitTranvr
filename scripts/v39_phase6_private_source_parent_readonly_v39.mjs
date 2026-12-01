@@ -22,6 +22,7 @@ import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS}
  from "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39.ts";
 import {readP5CompleteGithubWorkflowHistory}
  from "../server/lib/disruption/phase5GithubCompleteWorkflowHistory_v39.ts";
+import {requireHostedDay8PausedScope,scopeHostedDay8SourceObservation,DAY8_SOURCE_REVIEW_WAKE_CONFIRM} from "./v39_phase6_day08_plan_preflight.mjs";
 import {reviewP6PrivateDaySourceDueParentNoDispatch,P6_STORED_SOURCE_CAPACITY}
  from "../server/lib/disruption/phase6PrivateSourceDayEpochDueParentReview_v39.ts";
 
@@ -64,6 +65,10 @@ const canonicalUTC=x=>typeof x==="string"&&
  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(x)&&
  Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
 export function admitP6RealPrivateSourceParentReadOnly(env){
+ const hostedRelayWake=env?.GITHUB_EVENT_NAME==="workflow_dispatch"&&
+  env.P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM===DAY8_SOURCE_REVIEW_WAKE_CONFIRM;
+ // A grouped wake is never a generic manual-read or paid-parent admission.
+ if(hostedRelayWake)requireHostedDay8PausedScope(env,{allowSourceReviewWake:true});
  if(!env||env.GITHUB_ACTIONS!=="true"||
     env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
     env.GITHUB_REF!=="refs/heads/main"||
@@ -74,7 +79,7 @@ export function admitP6RealPrivateSourceParentReadOnly(env){
     env.P6_PRIVATE_SOURCE_PARENT_RO_OWNER_APPROVED!=="1"||
     (env.GITHUB_EVENT_NAME==="schedule"?
      env.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED!=="true":
-     env.P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM!==CONFIRM)||
+     (env.P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM!==CONFIRM&&!hostedRelayWake))||
     env.ADB_AUTO_COLLECT!=="0"||
     env.V39_PHASE6_PROCESS_ARMED!=="0"||
     env.V39_PHASE6_OWNER_APPROVED!=="0"||
@@ -231,6 +236,13 @@ export async function runP6RealPrivateSourceParentReadOnly(
 ){
  const ctx=admitP6RealPrivateSourceParentReadOnly(env);
  const storedCapacityProfile=options.storedCapacityProfile===true;
+ const hostedDay8=Boolean(env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA);
+ if(hostedDay8){
+  requireHostedDay8PausedScope(env,{allowSourceReviewWake:!storedCapacityProfile});
+  // This route is an independent read-only observation, never the ordinary
+  // paid parent or its known-no-physical-start retry profile.
+  if(ctx.reviewMode!=="stored"||storedCapacityProfile||ctx.trust?.calendarSha256!==env.V39_P5_CALENDAR_HASH)fail("HOSTED_DAY8_READONLY_SCOPE");
+ }
  if(storedCapacityProfile&&ctx.reviewMode!=="stored")fail("CAPACITY_PROFILE_REQUIRES_STORED_MODE");
  const readSource=options.readSource??(async()=>{
   const pool=new pg.Pool({
@@ -296,13 +308,15 @@ export async function runP6RealPrivateSourceParentReadOnly(
  });
  try{
   // Two different unprivileged PG16 sessions. No provider key is present.
-  const scan=await readSource(ctx);
+  const fullScan=await readSource(ctx);
+  const hosted=hostedDay8?scopeHostedDay8SourceObservation(fullScan):null;
+  const scan=hosted?.scan??fullScan,hostedEvidence=hosted?.evidence??{};
   const selection=ctx.reviewMode==="stored"?selectP6DueSourceDays(scan,storedCapacityProfile?P6_STORED_SOURCE_CAPACITY.maxLeadMinutes:105):null;
   if(selection&&scan.manifestSha256!==ctx.scope.expectedManifestSha256)
    fail("ORIGINAL_SOURCE_MANIFEST_DRIFT");
   if(selection&&selection.dayIndices.length===0)
    return Object.freeze({schema:P6_PRIVATE_SOURCE_REAL_RO_SCHEMA,
-    status:"NO_DUE_SOURCE_DAYS_NO_PRIVATE_READ_OR_DISPATCH",
+    status:"NO_DUE_SOURCE_DAYS_NO_PRIVATE_READ_OR_DISPATCH",...hostedEvidence,
     observedActualSourceQueueQueries:scan.observedQueries,
     observedSourceDatabaseClockUtc:scan.checkedAtDatabaseUtc,
     candidateCount:0,deferredDueDayCount:0,providerCalls:0,databaseWrites:0,
@@ -320,7 +334,7 @@ export async function runP6RealPrivateSourceParentReadOnly(
     fail("NOT_EXACT_SELECTED_DUE_DAYS");
    if(days.length===0)
     return Object.freeze({schema:P6_PRIVATE_SOURCE_REAL_RO_SCHEMA,
-     status:"SELECTED_SOURCE_DAY_REVIEWS_UNAVAILABLE_NO_DISPATCH",
+     status:"SELECTED_SOURCE_DAY_REVIEWS_UNAVAILABLE_NO_DISPATCH",...hostedEvidence,
      storedReviewMode:true,observedActualSourceQueueQueries:scan.observedQueries,
      observedSourceDatabaseClockUtc:scan.checkedAtDatabaseUtc,
      candidateCount:0,unavailableSelectedDayCount:unavailable.length,
@@ -341,7 +355,9 @@ export async function runP6RealPrivateSourceParentReadOnly(
      planned.redactedSummary.githubDispatches!==0||
      planned.redactedSummary.phase6PaidGo!==false)
    fail("UNSAFE_PRIVATE_SOURCE_PARENT_PLANNER");
-  const out={...planned.redactedSummary,
+  if(hostedDay8&&planned.privateChildProposals.length!==4)
+   fail("HOSTED_DAY8_COMPLETE_FOUR_SIGNED_UNSUBMITTED_REQUIRED_NO_REPLAY");
+  const out={...planned.redactedSummary,...hostedEvidence,
    ...(selection?{storedReviewMode:true,deferredDueDayCount:selection.deferredDueDayCount,
     unavailableSelectedDayCount:unavailable.length,
     unavailableSelectedDueQueryCount:scan.candidates.filter(x=>
@@ -354,7 +370,21 @@ export async function runP6RealPrivateSourceParentReadOnly(
    privateSourceQueryContentsNotPrinted:true,
    paidPhase6Go:false
   };
-  if(selection)Object.defineProperty(out,"privateStoredChildInputProposals",{
+  // An explicitly supplied in-process consumer can receive exact reviewed
+  // candidates for the separate bounded coordinator. No CLI output, file,
+  // dispatch or new authority is produced here. Order by original public
+  // plan key, never a private digest-derived order, for durable slot custody.
+  if(hostedDay8&&typeof options.onHostedDay8Candidates==="function"){
+   const byDigest=new Map(scan.candidates.map(x=>[x.queryDigestSha256,x.queryKey]));
+   const candidates=planned.privateChildProposals.map(p=>Object.freeze({queryKey:byDigest.get(p.queryDigestSha256),
+    childInputs:makeP6StoredSourceChildInputs(p,days.find(d=>d.redactedSummary.runDayIndex===p.runDayIndex))}));
+   if(candidates.some(x=>typeof x.queryKey!=="string")||new Set(candidates.map(x=>x.queryKey)).size!==4)fail("HOSTED_DAY8_EXACT_CANDIDATE_KEYS");
+   options.onHostedDay8Candidates(Object.freeze(candidates),fullHistory);
+  }
+  // Later signed read-only observations are useful for readiness, but
+  // MUST NOT become routable until a separate independently witnessed
+  // continuation gate and durable one-use admission exist.
+  if(selection&&(!hostedDay8||hostedEvidence.hostedDay8Horizon==="T-24h"))Object.defineProperty(out,"privateStoredChildInputProposals",{
    enumerable:false,writable:false,value:Object.freeze(planned.privateChildProposals.map(p=>
     makeP6StoredSourceChildInputs(p,days.find(d=>d.redactedSummary.runDayIndex===p.runDayIndex))))
   });

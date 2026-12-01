@@ -328,20 +328,21 @@ for(const [name,change] of [
  ["persisted source mapping",r=>{const b=JSON.parse(r[0].bundle_bytes);b.paired.sourceMappingPersisted=true;const bytes=Buffer.from(canonical(b));for(const x of r){x.bundle_bytes=bytes;x.bundle_sha256=sha(bytes);}}],
 ])test("T154 owner bundle evidence rejects "+name,()=>{const {rows}=derivedFixture();change(rows);assert.throws(()=>projectConditionalPilotDerivedGroup(rows,{observedAtUtc:iso(W+60000),policySha256:P7_POLICY}),/HOLD_P5B_CONDITIONAL_POST_OWNER_SETTLEMENT_/);});
 
-function ownerDatabaseFixture({expired=false,missing=false,badRun=false,rollbackLost=false,beginLost=false,clockExpiry=false,scientificCode=P6_PHASE5B_REVIEWED_POLICY_ANCHOR,runDayIndex=5,wrongStoredDay=false,wrongCalendar=false}={}){
+function ownerDatabaseFixture({expired=false,missing=false,badRun=false,rollbackLost=false,beginLost=false,clockExpiry=false,scientificCode=P6_PHASE5B_REVIEWED_POLICY_ANCHOR,runDayIndex=5,wrongStoredDay=false,wrongCalendar=false,foreignCalendar=false}={}){
  const SCOPE=readProspectivePilotScope("T-6h",undefined,runDayIndex),W=Date.parse(SCOPE.serviceStartUtc)+7200000;
  const {rows}=derivedFixture({day:runDayIndex,W}),observed=W+60000,expires=iso(clockExpiry?observed+500:W+14*3600000);
  const pre=Buffer.from(JSON.stringify({schema:"v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1",reviewedCodeSha:scientificCode,nonce:"x".repeat(400)})),binding={schema:"v39.phase6.conditional-post-source-binding.v1",queryDigestSha256:DIGESTS[0],prePacketSha256:sha(pre),prePacketBase64:pre.toString("base64"),policySha256:P7_POLICY,assessmentWatermarkUtc:iso(W)};
  const packet={schema:"v39.phase5.github-future-post-reviewed-release.v1",approvedCodeSha:scientificCode,conditionalPostSourceBinding:binding,reviewed:{manifestSha256:PILOT_MANIFEST,runDayIndex,postDispatchEarliestUtc:iso(W-300000),postDispatchHardLatestUtc:iso(W-60000),plannedSourceFromUtc:SCOPE.serviceStartUtc,plannedSourceToUtc:SCOPE.serviceWindowEndUtc,flightInstanceId:"leg:g5a:"+sha("private service identity"),reviewedFrameSha256:sha("frame"),expectedSelectedTNativeUtc:iso(W-7200000)}};
  const bytes=Buffer.from(JSON.stringify(packet)),operation={queryDigest:DIGESTS[0],sourceRunId:1001,publicationRunId:2001,childRunId:3001,executionVerified:true,executionObservedAtUtc:iso(W+30000),publication:{postPacketSha256:sha(bytes),assessmentWatermarkUtc:iso(W),postDispatchEarliestUtc:iso(W-300000),postDispatchHardLatestUtc:iso(W-60000)}};
+ const calendar=runDayIndex===8&&!foreignCalendar?"55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b":sha("calendar");
  const calls=[],client={query:async(sql,args)=>{
   calls.push({sql,args});assert.match(sql.trim(),/^(?:BEGIN|SET LOCAL|SELECT|ROLLBACK)/);
   if(sql==="ROLLBACK"){if(rollbackLost)throw Error("fixture rollback ACK lost");return {rows:[]};}
   if(sql.startsWith("BEGIN")){if(beginLost)throw Error("fixture begin ACK lost");return {rows:[]};}
   if(sql.startsWith("SET LOCAL"))return {rows:[]};
   if(sql.includes("current_database()"))return {rows:[{db:"neondb",actor:"neondb_owner",login:"neondb_owner",version:160010,ro:"on",replica:false,at:new Date(observed)}]};
-  if(sql.includes("FROM clean.adb_phase6_authorization"))return {rows:[{manifest_sha256:PILOT_MANIFEST,calendar_hash:sha("calendar")}]};
-  if(sql.includes("FROM clean.adb_phase6_calendar_day")){assert.deepEqual(args,[runDayIndex]);return {rows:[{scheduled_start_utc:new Date(wrongCalendar?"2026-11-30T16:00:00.000Z":SCOPE.serviceStartUtc),calendar_hash:sha("calendar")}]};}
+  if(sql.includes("FROM clean.adb_phase6_authorization"))return {rows:[{manifest_sha256:PILOT_MANIFEST,calendar_hash:calendar}]};
+  if(sql.includes("FROM clean.adb_phase6_calendar_day")){assert.deepEqual(args,[runDayIndex]);return {rows:[{scheduled_start_utc:new Date(wrongCalendar?"2026-11-30T16:00:00.000Z":SCOPE.serviceStartUtc),calendar_hash:calendar}]};}
   if(sql.includes("FROM phase6_private.frozen_native_packet_v39"))return {rows:missing?[]:[{run_day_index:wrongStoredDay?5:runDayIndex,kind:"POST_PACKET",content_sha256:sha(bytes),retention_not_after_utc:new Date(expired?observed-1:expires),payload_bytes:expired?null:bytes}]};
   if(sql===CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL){assert.deepEqual(args,[DIGESTS[0],sha(pre),packet.reviewed.flightInstanceId,packet.reviewed.expectedSelectedTNativeUtc,packet.reviewed.reviewedFrameSha256,PILOT_MANIFEST,runDayIndex,SCOPE.plannedDispatchUtc]);return {rows:[{query_digest:DIGESTS[0],query_key:SCOPE.queryKeys[0],source_run_id:badRun?"9999":"1001",source_retained:true,verified_task:true,group_id:GROUP,evidence_expires_at_utc:new Date(expires)}]};}
   if(sql===CONDITIONAL_PILOT_DERIVED_GROUP_SQL){assert.deepEqual(args,[[GROUP],PILOT_MANIFEST]);return {rows};}
@@ -538,4 +539,130 @@ test("T165 malformed terminal POST conclusion is not the exact non-success recon
   await assert.rejects(f.run("READBACK_ORIGINAL_SETTLEMENTS",{readOwnerSettlements:async()=>assert.fail("invalid terminal status must not open DB")}),/POST_CHILD_FAILED_OR_ACK_UNKNOWN_NO_REPLAY/);
   assert.equal(f.state.paidPosts.length,2);
  }finally{f.close();}
+});
+
+
+test("Day8 settlement rejects a self-consistent foreign calendar before reading any private packet or group",async()=>{
+ const f=ownerDatabaseFixture({runDayIndex:8,foreignCalendar:true});
+ await assert.rejects(f.read(),/SETTLEMENT_ORIGINAL_DAY_AUTHORIZATION/);
+ assert.equal(f.calls.at(-1).sql,"ROLLBACK");
+ assert(!f.calls.some(x=>x.sql.includes("FROM phase6_private.frozen_native_packet_v39")||x.sql===CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL));
+});
+
+ 
+import {projectHostedDay8Settlement} from "../scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs";
+import {CONDITIONAL_PILOT_STORED_POST_SQL} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
+const pgWire=rows=>rows.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,Buffer.isBuffer(v)?"\\x"+v.toString("hex"):v instanceof Date?v.toISOString():v])));
+async function hostedProjectionFixture(options={}){
+ const f=ownerDatabaseFixture({runDayIndex:8,...options});
+ const result=await f.read();
+ const get=async sql=>{const call=f.calls.find(c=>c.sql===sql);return call?pgWire((await f.client.query(call.sql,call.args)).rows):[];};
+ const evidence={stored:await get(CONDITIONAL_PILOT_STORED_POST_SQL),anchors:await get(CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL),rows:await get(CONDITIONAL_PILOT_DERIVED_GROUP_SQL)};
+ return {evidence,operation:{...f.operation,slot:"HUB"},observedAtUtc:result.observedAtUtc};
+}
+test("hosted settlement uses actual owner-equivalent bounded derived verification and returns no private mapping",async()=>{
+ const f=await hostedProjectionFixture(),x=await projectHostedDay8Settlement(f.evidence,f);
+ assert.equal(x.verified,true);assert.equal(x.retainedPreRows,3);assert.equal(x.conditionalObserved,1);assert.equal(x.physicalObserved,0);assert.equal(x.sourceMappingPersisted,false);
+ assert(!JSON.stringify(x).includes(GROUP));assert(!JSON.stringify(x).includes(DIGESTS[0]));assert(!JSON.stringify(x).includes(f.operation.publication.postPacketSha256));
+});
+test("hosted settlement rejects corrupted derived bytes and wrong original slot",async()=>{
+ const f=await hostedProjectionFixture();
+ await assert.rejects(projectHostedDay8Settlement(f.evidence,{...f,operation:{...f.operation,slot:"MID_A"}}),/ORIGINAL_SLOT/);
+ f.evidence.rows[0].packet_bytes="\\x"+"a".repeat(12);
+ await assert.rejects(projectHostedDay8Settlement(f.evidence,f),/SETTLEMENT_STORED_BODY_HASH/);
+});
+test("hosted settlement does not convert absent or lawfully expired private scope into positive proof",async()=>{
+ for(const options of [{missing:true},{expired:true}]){
+  const f=await hostedProjectionFixture(options),x=await projectHostedDay8Settlement(f.evidence,f);
+  assert.equal(x.verified,false);assert.equal(x.conditionalObserved,0);assert.equal(x.physicalObserved,0);
+ }
+});
+
+// F042/F007: deterministic coordinator transaction coverage. This is a
+// transport double using the real shared scientific projection verifier, NOT
+// a successful PostgreSQL settlement or a change to the frozen Day8 clock.
+import {DAY8_SETTLEMENT_MIGRATION,DAY8_SETTLEMENT_READ_SQL,DAY8_SETTLEMENT_RECORD_SQL,settleHostedDay8OriginalPost} from "../scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs";
+async function hostedSettlementTransactionFixture({lostCommit=false,readbackMissing=false,writerExpired=false}={}){
+ const f=await hostedProjectionFixture();
+ const operation={...f.operation,publication:{...f.operation.publication,runDayIndex:8,sourceQuerySha256:f.operation.queryDigest}};
+ const ctx={head:HEAD,reviewSha256:POLICY,readerLogin:"phase6_private_reader_login_fixture",writerLogin:"phase6_private_publisher_login_fixture"};
+ const rd="phase6_private_frozen_reader_v39",pub="phase6_private_frozen_publisher_v39";
+ const migration=readFileSync(new URL("../"+DAY8_SETTLEMENT_MIGRATION,import.meta.url),"utf8");
+ const catalog=[
+  ["check_day8_post_settlement_scope_v39","$scope$",false,"s","void",null,false],
+  ["day8_post_settlement_evidence_v39","$evidence$",false,"s","jsonb",null,true],
+  ["read_day8_post_settlement_v39","$reader$",true,"s","jsonb",rd,true],
+  ["record_day8_post_settlement_v39","$writer$",true,"v","jsonb",pub,true]
+ ];
+ const args=[operation.slot,ctx.head,ctx.reviewSha256,operation.sourceRunId,operation.publicationRunId,operation.childRunId,operation.queryDigest,operation.publication.postPacketSha256];
+ const proofHash=sha("fixture projection digest"),at=Date.parse(f.observedAtUtc),expiry=f.evidence.anchors[0].evidence_expires_at_utc;
+ const state={calls:[],reads:0,records:0,commits:0,guards:0,stored:null,now:at};
+ const one=v=>({rowCount:1,rows:[v]});
+ function client(role,login){
+  const writer=role===pub;let transaction=false,pending=null;
+  return {query:async(sql,params)=>{
+   state.calls.push([role,sql]);
+   if(sql.startsWith("BEGIN")){assert.equal(transaction,false);assert.equal(sql,writer?"BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE":"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");transaction=true;return {rows:[]};}
+   assert.equal(transaction,true,"all settlement reads and writes must use an explicit transaction");
+   if(sql.startsWith("SET LOCAL"))return {rows:[]};
+   if(sql==="ROLLBACK"){transaction=false;pending=null;return {rows:[]};}
+   if(sql==="COMMIT"){
+    assert.equal(writer,true);assert.ok(pending);assert.equal(state.stored,null);state.stored=pending;pending=null;transaction=false;state.commits++;state.now=at+2000;
+    if(lostCommit)throw Error("fixture commit acknowledgement lost after durable commit");
+    return {rows:[]};
+   }
+   if(sql.includes("AS db_now")){
+    if(writer)state.now=writerExpired?Date.parse(expiry):Math.max(state.now,at+1000);
+    return one({db:"neondb",version:160010,ro:writer?"off":"on",replica:false,actor:role,login,db_now:new Date(state.now),
+     index_select:true,index_insert:writer,index_update:false,index_delete:false,packet_select:true,packet_insert:writer,packet_update:false,packet_delete:false,
+     login_enabled:true,login_superuser:false,login_createrole:false,login_bypassrls:false,group_login:false,group_superuser:false,group_bypassrls:false});
+   }
+   if(sql.includes("FROM pg_proc p")){
+    const [name,tag,definer,volatility,return_type,grantee,bytea]=catalog.find(x=>params[0].startsWith("phase6_private."+x[0]+"("))??[];
+    assert.ok(name);assert.equal(params[1],grantee);
+    return one({owner:"neondb_owner",body:migration.split(tag)[1],definer,volatility,returns_set:false,return_type,language:"plpgsql",
+     config:["search_path=pg_catalog, pg_temp","TimeZone=UTC",...(bytea?["bytea_output=hex"]:[])],can_execute:grantee===role,role_grants:grantee===null?0:1,exact_grants:true});
+   }
+   if(sql.includes("FROM pg_class t"))return one({n:10,isolated:true});
+   if(sql===DAY8_SETTLEMENT_READ_SQL){
+    assert.equal(writer,false);assert.deepEqual(params,args);state.reads++;
+    return one({v:state.stored&&!(readbackMissing&&state.reads===2)?{receipt:state.stored}:{evidence:f.evidence,evidenceSha256:proofHash}});
+   }
+   if(sql===DAY8_SETTLEMENT_RECORD_SQL){
+    assert.equal(writer,true);assert.equal(state.stored,null);assert.deepEqual(params,[...args,proofHash,f.observedAtUtc,operation.executionObservedAtUtc,3]);state.records++;
+    pending={slot:operation.slot,reviewed_main_sha:ctx.head,post_run_id:operation.childRunId,observed_at_utc:f.observedAtUtc,
+     recorded_at_utc:iso(state.now),evidence_expiry_utc:expiry,retained_pre_rows:3};
+    return one({v:pending});
+   }
+   assert.fail("unexpected settlement transport query");
+  }};
+ }
+ const reader=client(rd,ctx.readerLogin),writer=client(pub,ctx.writerLogin);
+ return {state,expiry,operation,run:()=>settleHostedDay8OriginalPost({reader,writer,ctx,operation,guard:async()=>{state.guards++;}})};
+}
+test("F042 coordinator appends once, independently reads committed custody and recovers a historical receipt",async()=>{
+ const f=await hostedSettlementTransactionFixture(),x=await f.run();
+ assert.equal(x.externalIndependentSettlementVerified,true);assert.equal(x.conditionalObserved,1);assert.equal(x.physicalObserved,0);
+ assert.equal(x.scientificFamilyClosureGranted,false);assert.equal(x.phase6PaidGo,false);assert.equal(x.sourceMappingPersisted,false);
+ assert.equal(f.state.records,1);assert.equal(f.state.commits,1);assert.equal(f.state.reads,2);assert.equal(f.state.guards,3);
+ const order=f.state.calls.map(x=>x[1]);assert.ok(order.indexOf(DAY8_SETTLEMENT_READ_SQL)<order.indexOf(DAY8_SETTLEMENT_RECORD_SQL));
+ assert.ok(order.indexOf("COMMIT")<order.lastIndexOf(DAY8_SETTLEMENT_READ_SQL));
+ for(const privateValue of [GROUP,DIGESTS[0],f.operation.publication.postPacketSha256])assert(!JSON.stringify(x).includes(privateValue));
+ f.state.now=Date.parse(f.expiry)+1000;
+ assert.deepEqual(await f.run(),x);assert.equal(f.state.records,1);assert.equal(f.state.commits,1);assert.equal(f.state.reads,3);
+});
+test("F042 lost COMMIT acknowledgement stays a hold; the next read recovers without another write",async()=>{
+ const f=await hostedSettlementTransactionFixture({lostCommit:true});
+ await assert.rejects(f.run(),/COMMIT_UNKNOWN_NO_REPLAY/);assert.equal(f.state.records,1);assert.equal(f.state.commits,1);
+ assert.equal((await f.run()).externalIndependentSettlementVerified,true);assert.equal(f.state.records,1);assert.equal(f.state.commits,1);
+});
+test("F042 absent independent postcommit readback is a hold and not positive settlement",async()=>{
+ const f=await hostedSettlementTransactionFixture({readbackMissing:true});
+ await assert.rejects(f.run(),/COMMITTED_RECEIPT_READBACK_UNKNOWN_NO_REPLAY/);assert.equal(f.state.records,1);assert.equal(f.state.commits,1);
+ assert.equal((await f.run()).externalIndependentSettlementVerified,true);assert.equal(f.state.records,1);
+});
+test("F042 expiry between independent proof and publisher admission stops before the record call",async()=>{
+ const f=await hostedSettlementTransactionFixture({writerExpired:true});
+ await assert.rejects(f.run(),/WRITE_CLOCK_OR_EXPIRY/);assert.equal(f.state.records,0);assert.equal(f.state.commits,0);
+ assert.equal(f.state.calls.at(-1)[1],"ROLLBACK");
 });

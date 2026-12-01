@@ -231,15 +231,15 @@ test("primary expiry current-main pin, explicit apply, and actual scheduled job 
   P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:ID,
   P5_PRIMARY_FIDS_EXPIRY_APPROVAL:"APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER"};
  const latest={...run(600,{conclusion:"success"}),run_attempt:1};
- const actual={id:601,run_id:600,name:"primary-fids-expiry",status:"completed",conclusion:"success",
+ const actual={id:601,run_id:600,head_sha:ID,run_attempt:1,name:"primary-fids-expiry",status:"completed",conclusion:"success",
   steps:[{name:"Verify exact main and execute only bounded primary FIDS expiry",status:"completed",conclusion:"success"}]};
- async function observe(patch={},row=latest,job=actual){
+ async function observe(patch={},row=latest,job=actual,body){
   const calls=[];
   const x=await readP6GithubAutoControllerHeartbeat({...enabled,...patch},{now:()=>new Date(T),fetcher:async(url,opts)=>{
    calls.push(url);assert.equal(opts.method,"GET");
    if(url.includes("/actions/runs/600/jobs?")){
     if(job===null)return {ok:false};
-    return {ok:true,json:async()=>({total_count:1,jobs:[job]})};
+    return {ok:true,json:async()=>body??({total_count:1,jobs:[job]})};
    }
    const rows=url.includes("phase5-primary-fids-expiry-no-provider.yml")?(row?[row]:[]):[run(calls.length)];
    return {ok:true,json:async()=>({total_count:rows.length,workflow_runs:rows})};
@@ -264,10 +264,17 @@ test("primary expiry current-main pin, explicit apply, and actual scheduled job 
   [{},latest,{...actual,conclusion:"skipped"},"SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP"],
   [{},latest,{...actual,steps:[]},"SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP"],
   [{},latest,{...actual,run_id:999},"SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP"],
+  [{},latest,{...actual,head_sha:"c".repeat(40)},"SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP"],
+  [{},latest,{...actual,run_attempt:2},"SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP"],
   [{},latest,null,"SCHEDULE_JOB_EVIDENCE_UNAVAILABLE"]
  ]){
   const x=await observe(patch,row,job);
   assert.equal(x.p.state,state);assert.equal(x.p.latestExecutedJobVerified,false);assert.equal(x.attention,true);
+ }
+ for(const body of [{total_count:2,jobs:[actual]},{jobs:[actual]},
+  {total_count:2,jobs:[actual,{...actual,id:602}]},
+  {total_count:2,jobs:[actual,{...actual,name:"other"}]}]){
+  const x=await observe({},latest,actual,body);assert.equal(x.p.latestExecutedJobVerified,false);assert.equal(x.attention,true);
  }
 });
 
@@ -280,10 +287,10 @@ test("native primary schedule warning remains while exact current-main backup ch
  const job={id:701,run_id:700,head_sha:ID,run_attempt:1,name:"primary-fids-expiry",
   status:"completed",conclusion:"success",completed_at:"2026-11-14T01:56:00Z",
   steps:[{name:"Verify exact main and execute only bounded primary FIDS expiry",status:"completed",conclusion:"success"}]};
- async function check(candidate=child,jobs=[job]){
+ async function check(candidate=child,jobs=[job],total=jobs.length){
   return readP6GithubAutoControllerHeartbeat(e,{now:()=>new Date(T),fetcher:async(url,opts)=>{
    assert.equal(opts.method,"GET");
-   if(url.includes("/actions/runs/700/jobs?"))return {ok:true,json:async()=>({total_count:jobs.length,jobs})};
+   if(url.includes("/actions/runs/700/jobs?"))return {ok:true,json:async()=>({total_count:total,jobs})};
    if(url.includes("phase5-primary-fids-expiry-no-provider.yml")&&url.includes("event=workflow_dispatch"))
     return {ok:true,json:async()=>({total_count:1,workflow_runs:[candidate]})};
    if(url.includes("phase5-primary-fids-expiry-no-provider.yml"))
@@ -303,9 +310,15 @@ test("native primary schedule warning remains while exact current-main backup ch
  const skipped=await check({...child,conclusion:"skipped"},[]);
  assert.equal(skipped.primaryFidsExpiry.backup.state,"BACKSTOP_CHILD_NOT_SUCCESSFUL");
  assert.equal(skipped.primaryFidsExpiry.backup.executedStepVerified,false);
- const fullBackstop=await check({...child,display_title:"P5 FULL RETENTION BACKSTOP CHILD"});
+ const fullChild={...child,display_title:"P5 FULL RETENTION BACKSTOP CHILD"};
+ const other={...job,id:702,name:"phase7-expiry"};
+ const fullBackstop=await check(fullChild,[job,other]);
  assert.equal(fullBackstop.primaryFidsExpiry.backup.state,"BACKSTOP_CHILD_STEP_RECENT_NOT_DELETION_PROOF");
  assert.equal(fullBackstop.primaryFidsExpiry.backup.executedStepVerified,true);
+ for(const [jobs,total] of [[[job],2],[[job,{...other,id:job.id}],2],[[job,{...other,head_sha:"c".repeat(40)}],2],[[job,{...other,run_attempt:2}],2],[[job,{...other,name:job.name}],2],[[job,{...other,status:"in_progress",conclusion:null}],2]]){
+  const bad=await check(fullChild,jobs,total);assert.equal(bad.primaryFidsExpiry.backup.state,"BACKSTOP_CHILD_STEP_UNVERIFIED");
+  assert.equal(bad.primaryFidsExpiry.backup.executedStepVerified,false);assert.equal(bad.primaryFidsExpiry.backup.actualRetentionReceiptVerified,false);
+ }
 });
 
 test("native notification branch is dormant before activation and ignores old historical gaps",async()=>{
@@ -331,7 +344,7 @@ test("armed current-main monitoring distinguishes executed step, skipped draw, m
  const arm={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"true"};
  const readers=patch=>async url=>{
   const id=Number(url.match(/runs\/(\d+)\/jobs/)[1]),lane=a.find(x=>x.mostRecentRun.id===id).lane;
-  const jobs=jobsByLane[lane].map(([name,step],i)=>({id:1000+i,run_id:id,name,status:"completed",conclusion:"success",steps:step?[{name:step,status:"completed",conclusion:"success"}]:[]}));
+  const jobs=jobsByLane[lane].map(([name,step],i)=>({id:1000+i,run_id:id,head_sha:ID,run_attempt:1,name,status:"completed",conclusion:"success",steps:step?[{name:step,status:"completed",conclusion:"success"}]:[]}));
   patch?.(lane,jobs);
   return {total_count:jobs.length,jobs};
  };
@@ -339,6 +352,12 @@ test("armed current-main monitoring distinguishes executed step, skipped draw, m
  assert.equal(good.incidentCount,0);
  assert.equal(good.realDueDrawOrPreparationVerified,false);
  assert.equal(good.flightCollectionVerified,false);
+ // A native schedule result must pass the same exact job census as an independent dispatch.
+ for(const corrupt of [j=>{j[0].head_sha="c".repeat(40);},j=>{j[0].run_attempt=2;},j=>{j.push({...j[0],name:"another"});},j=>{j.push({...j[0],id:12345,status:"in_progress",conclusion:null});}]){
+  const bad=await reviewP6ActiveStandaloneNotifications(report,arm,readers((lane,jobs)=>{if(lane==="PRE")corrupt(jobs);}));
+  assert.deepEqual(bad.incidents.filter(i=>i.lane==="PRE").map(i=>i.reason),["JOB_EVIDENCE_INCOMPLETE"]);
+  assert.equal(bad.incidentCount,1);assert.equal(bad.flightCollectionVerified,false);
+ }
  const redactions={PRE:"One signed bounded lease tick — original Stage***4 and no paid provider",
   PRE_RECOVERY:"Bounded existing V***87 reaper, UNKNOWN quarantines never replay",
   T24:"Current signed T24 packets through original Stage***4 and independent V***8***"};
@@ -424,7 +443,7 @@ test("new independent wake: a red mixed SOURCE/POST parent reports only the actu
  ["separately-authorized-current-private-post-children","Dispatch current private POST exact children","success"],
  ["separately-authorized-native-post-producer","Review and publish bounded current POST windows with independent readback","failure"]].map(([name,step,conclusion],i)=>({id:901+i,run_id:900,head_sha:ID,run_attempt:1,name,status:"completed",conclusion,steps:[{name:step,status:"completed",conclusion}]}));
  const obs=await observeP6IndependentDispatches(report,arm,async url=>{
-  if(url.includes("runs/900/jobs"))return {jobs};
+  if(url.includes("runs/900/jobs"))return {total_count:jobs.length,jobs};
   if(url.includes(source.workflow))return {total_count:999,workflow_runs:[row]};
   if(url.includes("phase5-cd-github-bounded-pre-tick"))throw Error("unavailable lane");
   return {workflow_runs:[]};
@@ -579,4 +598,36 @@ test("F041/T052: exact current-main daily preparation skip under explicit pause,
  const sr=await reviewP6ActiveStandaloneNotifications(scheduled,arm,read());
  assert.equal(sr.incidents.filter(i=>i.lane==="DAILY_PREPARE").length,0);
  assert.equal(sr.intentionalPauses.find(i=>i.lane==="DAILY_PREPARE").reason,"EXPLICIT_DAILY_PREPARATION_PAUSE_NOT_EXECUTION");
+});
+
+// F034/F041: no partially returned independent job inventory can supersede
+// the native schedule warning or conceal a newer uncertain worker result.
+test("independent dispatch requires a complete unique exact-main job set before accepting worker evidence",async()=>{
+ const assessments=P6_EXISTING_CONTROLLER_LANES.map((l,i)=>reviewP6OneScheduledController(l,[run(i+100,{conclusion:"success",created:"2026-11-13T18:00:00Z"})],T));
+ const report=summarizeP6ControllerHeartbeat(assessments,T),source=assessments.find(x=>x.lane==="SOURCE");
+ const arm={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"true",P6_ROLLING_CONTROLLER_ENABLED:"1",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0"};
+ const newer={...run(990,{event:"workflow_dispatch",conclusion:"success",created:"2026-11-14T01:59:00Z"}),path:".github/workflows/"+source.workflow,run_attempt:1};
+ const older={...newer,id:980,created_at:"2026-11-14T01:50:00Z"};
+ const jobs=id=>[
+ ["separately-authorized-stored-source-children","Dispatch stored SOURCE exact children"],
+ ["separately-authorized-current-private-post-children","Dispatch current private POST exact children"],
+ ["separately-authorized-native-post-producer","Review and publish bounded current POST windows with independent readback"]
+ ].map(([name,step],i)=>({id:id*10+i,run_id:id,head_sha:ID,run_attempt:1,name,status:"completed",conclusion:"success",steps:[{name:step,status:"completed",conclusion:"success"}]}));
+ const complete=jobs(990),olderReads=[];
+ const reader=body=>async url=>{
+  if(url.includes("/runs/990/jobs"))return body;
+  if(url.includes("/runs/980/jobs")){olderReads.push(url);return {total_count:3,jobs:jobs(980)};}
+  if(url.includes(source.workflow))return {total_count:2,workflow_runs:[newer,older]};
+  return {total_count:0,workflow_runs:[]};
+ };
+ const good=await observeP6IndependentDispatches(report,arm,reader({total_count:3,jobs:complete}));assert.equal(good.SOURCE.runId,990);
+ const bad=[{jobs:complete},{total_count:4,jobs:complete},{total_count:3,jobs:[complete[0],complete[1],{...complete[2],id:complete[0].id}]},{total_count:3,jobs:[complete[0],complete[1],{...complete[2],head_sha:"c".repeat(40)}]},{total_count:3,jobs:[complete[0],complete[1],{...complete[2],run_attempt:2}]},{total_count:2,jobs:complete.slice(0,2)},{total_count:3,jobs:[complete[0],complete[1],{...complete[2],status:"in_progress",conclusion:null}]}];
+ for(const x of bad){
+  const observed=await observeP6IndependentDispatches(report,arm,reader(x));assert.equal(observed.SOURCE.state,"INDEPENDENT_WORKER_READ_UNAVAILABLE");
+  const notices=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:observed},arm,async()=>{throw Error("unavailable");});
+  assert(notices.incidents.some(i=>i.lane==="SOURCE"));assert.equal(notices.flightCollectionVerified,false);
+ }
+ assert.equal(olderReads.length,0);
+ const unrelated={...complete[0],name:"offline-verification-only"};
+ const fallback=await observeP6IndependentDispatches(report,arm,reader({total_count:1,jobs:[unrelated]}));assert.equal(fallback.SOURCE.runId,980);assert.equal(olderReads.length,1);
 });

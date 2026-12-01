@@ -28,7 +28,11 @@ on:
       - 'tests/phase6_current_grouped_workflow_routes_v39.test.mjs'
       - 'server/lib/disruption/phase5SourceUpcomingDueQueueReadonly_v39.ts'
       - 'server/lib/disruption/phase6PrivateSourceDayEpochDueParentReview_v39.ts'
+      - 'scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs'
+      - 'scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs'
+      - 'migrations/staged/V0120__phase5b_day8_post_settlement_v39.sql'
       - 'scripts/v39_phase6_private_source_parent_readonly_v39.mjs'
+      - 'scripts/v39_phase6_day08_plan_preflight.mjs'
       - 'scripts/v39_phase6_stored_source_child_dispatcher_v39.mjs'
       - 'tests/phase6_stored_source_child_dispatcher_v39.test.mjs'
       - 'scripts/v39_phase6_private_source_one_original_child_github_v39.mjs'
@@ -702,7 +706,18 @@ jobs:
           ((github.event_name == 'schedule' &&
             vars.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED == 'true') ||
            (github.event_name == 'workflow_dispatch' &&
-            inputs.confirm == 'READ_ONLY_AUTHENTIC_PRIVATE_DAY_SOURCE_NO_PROVIDER_NO_DISPATCH')) }}
+            (inputs.confirm == 'READ_ONLY_AUTHENTIC_PRIVATE_DAY_SOURCE_NO_PROVIDER_NO_DISPATCH' ||
+             (inputs.confirm == 'RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE' &&
+              github.actor == 'HKcode22' && github.triggering_actor == 'HKcode22' &&
+              vars.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED == 'true' &&
+              vars.P6_PRIVATE_SOURCE_REVIEW_MODE == 'stored' &&
+              vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' &&
+              vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' &&
+              vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false' &&
+              vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == github.sha &&
+              vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha &&
+              vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == format('{0}:{0}', github.sha) &&
+              vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM == 'c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86')))) }}
     permissions:
       contents: read
       actions: read
@@ -725,6 +740,13 @@ jobs:
       P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ''
       P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
       P6_PRIVATE_SOURCE_PARENT_RO_ENTRYPOINT: '1'
+      P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA || '' }}
+      P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM || '' }}
+      P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM || '' }}
+      P6_NONPAID_SOURCE_SCHEDULE_ENABLED: ${{ vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED || '' }}
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED || '' }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED || '' }}
+      V39_P5_CALENDAR_HASH: ${{ secrets.V39_P5_CALENDAR_HASH }}
       P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM: ${{ inputs.confirm }}
       P6_PRIVATE_SOURCE_PARENT_RO_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED }}
       P6_PRIVATE_SOURCE_PARENT_RO_OWNER_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_PARENT_RO_OWNER_APPROVED }}
@@ -785,6 +807,131 @@ jobs:
           set +x
           npx --no-install tsx scripts/v39_phase6_private_source_parent_readonly_v39.mjs
           echo 'AUTHENTIC_PRIVATE_SOURCE_DAY_AND_ORIGINAL_DB_DUE_READONLY_NO_PROVIDER_NO_DISPATCH_NO_GO' >> "$GITHUB_STEP_SUMMARY"
+
+  hosted-day8-original-source-children:
+    # Same existing clock relay. Inert until separately reviewed exact release.
+    environment: phase6-protected-runtime
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE' &&
+          github.actor == 'HKcode22' && github.triggering_actor == 'HKcode22' &&
+          vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED == '1' &&
+          vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA == github.sha &&
+          vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == github.sha &&
+          vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha &&
+          vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == format('{0}:{0}', github.sha) &&
+          vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM == 'c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86' &&
+          vars.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED == 'true' && vars.P6_PRIVATE_SOURCE_REVIEW_MODE == 'stored' &&
+          vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' &&
+          vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' &&
+          vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false' &&
+          vars.P5_AUTO_SOURCE_DISPATCH_ENABLED != 'true' && vars.P5_POST_AUTO_DISPATCH_ENABLED != 'true' &&
+          vars.P5_T24_AUTO_DISPATCH_ENABLED != 'true' }}
+    permissions:
+      contents: read
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    concurrency:
+      group: phase5-source-batch-child-dispatch-singleton
+      cancel-in-progress: false
+    env:
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      V39_PHASE6_OWNER_APPROVED: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      P5_V39_PRE_DATABASE_URL: ''
+      P5_V39_PREPARE_DATABASE_URL: ''
+      P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ''
+      P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
+      P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA || '' }}
+      P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM || '' }}
+      P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM || '' }}
+      P6_NONPAID_SOURCE_SCHEDULE_ENABLED: ${{ vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED || '' }}
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED || '' }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED || '' }}
+      V39_P5_CALENDAR_HASH: ${{ secrets.V39_P5_CALENDAR_HASH }}
+      P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM: ${{ inputs.confirm }}
+      P6_PRIVATE_SOURCE_PARENT_RO_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED }}
+      P6_PRIVATE_SOURCE_PARENT_RO_OWNER_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_PARENT_RO_OWNER_APPROVED }}
+      P6_PRIVATE_SOURCE_PARENT_RO_MAIN_SHA: ${{ secrets.P6_PRIVATE_SOURCE_PARENT_RO_MAIN_SHA }}
+      P6_PRIVATE_SOURCE_REVIEW_MODE: ${{ vars.P6_PRIVATE_SOURCE_REVIEW_MODE || 'static' }}
+      P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+      P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ vars.P6_PRIVATE_SOURCE_REVIEW_MODE == 'stored' && secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 || '' }}
+      P6_PRIVATE_SOURCE_PARENT_RO_DAY_REVIEWS_BASE64: ${{ vars.P6_PRIVATE_SOURCE_REVIEW_MODE != 'stored' && secrets.P6_PRIVATE_SOURCE_PARENT_RO_DAY_REVIEWS_BASE64 || '' }}
+      V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+      V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+      V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+      V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+      P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED || '' }}
+      P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA || '' }}
+      P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256 || '' }}
+      P6_CONDITIONAL_POST_RECEIPTS_APPROVED: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED || '' }}
+      P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256: ${{ vars.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256 || '' }}
+      P5_AUTO_SOURCE_DISPATCH_ENABLED: ${{ vars.P5_AUTO_SOURCE_DISPATCH_ENABLED || '' }}
+      P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED || '' }}
+      P5_T24_AUTO_DISPATCH_ENABLED: ${{ vars.P5_T24_AUTO_DISPATCH_ENABLED || '' }}
+      P6_PRIVATE_LATER_ENROLL_ENABLED: ${{ vars.P6_PRIVATE_LATER_ENROLL_ENABLED || '' }}
+      P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED: ${{ vars.P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED || '' }}
+      P6_PRIVATE_T24_ENROLL_ENABLED: ${{ vars.P6_PRIVATE_T24_ENROLL_ENABLED || '' }}
+      P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED: ${{ vars.P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED || '' }}
+      P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED: ${{ vars.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED || '' }}
+      P5_CD_GH_PRE_SCHEDULE_ENABLED: ${{ vars.P5_CD_GH_PRE_SCHEDULE_ENABLED || '' }}
+      P6_PRIVATE_T24_EXECUTION_ENABLED: ${{ vars.P6_PRIVATE_T24_EXECUTION_ENABLED || '' }}
+      P5_CD_GH_T24_SCHEDULE_ENABLED: ${{ vars.P5_CD_GH_T24_SCHEDULE_ENABLED || '' }}
+      P6_T24_CUSTODY_ENABLED: ${{ vars.P6_T24_CUSTODY_ENABLED || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Coarse original Day8 mode only, not admission
+        id: original-window
+        run: |
+          set -Eeuo pipefail
+          set +x
+          echo "mode=$(npx --no-install tsx scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs --window)" >> "$GITHUB_OUTPUT"
+      - name: Three existing free account reads only
+        if: steps.original-window.outputs.mode == 'SOURCE' || steps.original-window.outputs.mode == 'POST'
+        # A failed free-account observation must not suppress independent
+        # settlement of an already committed original. New paid admissions
+        # still require the intact fresh account receipt in the runtime.
+        continue-on-error: true
+        env:
+          AERODATABOX_API_KEY: ${{ secrets.AERODATABOX_API_KEY }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          umask 077
+          receipt="$RUNNER_TEMP/p6-day8-hosted-account.json"
+          test ! -e "$receipt"
+          test ! -e "$receipt.partial"
+          if node review-tools/p6_launch_free_account_audit_v39.mjs > "$receipt.partial"; then
+            mv -- "$receipt.partial" "$receipt"
+          else
+            rm -f -- "$receipt.partial"
+            exit 2
+          fi
+      - name: Independent restricted checks and bounded original Day8 dispatch
+        if: steps.original-window.outputs.mode != 'NONE'
+        env:
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+          P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          npx --no-install tsx scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs
 
   separately-authorized-stored-source-children:
     environment: phase6-protected-runtime

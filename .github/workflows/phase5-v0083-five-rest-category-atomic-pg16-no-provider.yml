@@ -9,6 +9,9 @@ on:
       - 'migrations/staged/V0104__phase5_physical_rest_live_authority_retention_guard_v39.sql'
       - '.github/workflows/phase5-v0083-five-rest-category-atomic-pg16-no-provider.yml'
       - 'server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs'
+      - 'scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs'
+      - 'scripts/v39_phase5b_budget_reconcile_owner.mjs'
+      - 'migrations/staged/V0117__phase5b_frozen_rest_budget_aggregate_reader_v39.sql'
       - 'data-collection/phase5/2026-11-08_V0083_FIVE_OTHER_REST_RESERVATION_SAFETY_CHECKPOINT.md'
   push:
     branches: [main]

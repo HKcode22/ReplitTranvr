@@ -177,19 +177,33 @@ describe("ONE Amendment E: original NOAA TAF JSON forecast as-of actual PRE issu
    .toBe("VFR");
   expect(merged.phase6PaidGo).toBe(false);
  });
- it("source/airport class cannot be substituted across flights",()=>{
+ it("censors wrong-airport optional TAF, retains valid peers, refuses cross-flight packet binding",()=>{
   const x=read();
   x.observations[1].airportIcao="OMAA";
   const merged=draftP5ECombinedExistingSourcesPacket({
    existingV0079FidsBundle:fids(),weather:[],historical:[],
    taf:x.observations,externallyReviewedWholePacketUseSha256:hex("d")
   });
-  expect(()=>selectP5EReviewedSupplementalFeatures({
-   flightInstanceId:fid,horizon:"T-6h",selectedNativeTUtc:native,
+  const request={
+   flightInstanceId:fid,horizon:"T-6h" as const,selectedNativeTUtc:native,
    cutoffUtc:issue,issuedAtUtc:issue,
    sourceOriginalSha256:hex("a"),sourcePopulationQueryId:qid,
    memberAvailableAtUtc:"2035-11-25T05:02:00.000Z",
    originIcao:"WSSS",destinationIcao:"YSSY",bundle:merged.bundle
-  })).toThrow("WEATHER_AIRPORT_OR_SOURCE_MISMATCH");
+  };
+  const selected=selectP5EReviewedSupplementalFeatures(request);
+  expect(selected.missing.destination_taf_flight_category).toBe("OPTIONAL_CONTEXT_REJECTED");
+  expect(selected.features.find(x=>x.featureName==="destination_taf_flight_category"))
+   .toMatchObject({value:null,source:null,sourceVersion:null,informationAvailableAt:null});
+  expect(selected.features.find(x=>x.featureName==="origin_taf_flight_category")?.value).toBe("IFR");
+  expect(selected.features.find(x=>x.featureName==="operating_carrier")?.value).toBe("SIA");
+  const observations=merged.bundle.observations.map(o=>o.field==="destination_taf_flight_category"?
+   {...o,flightInstanceId:"different-flight"}:o);
+  expect(()=>selectP5EReviewedSupplementalFeatures({...request,bundle:{
+   ...merged.bundle,observations,observationsSha256:sha(JSON.stringify(observations))
+  }})).toThrow("UNREVIEWED_FIELD_SOURCE_OR_VALUE");
+  expect(()=>selectP5EReviewedSupplementalFeatures({...request,bundle:{
+   ...merged.bundle,observations
+  }})).toThrow("FROZEN_SOURCE_IDENTITY_AND_CONTENT_DIGEST_NOT_MATCHED");
  });
 });

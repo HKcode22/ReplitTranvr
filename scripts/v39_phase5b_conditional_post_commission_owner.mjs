@@ -66,18 +66,21 @@ export function conditionalOwnerPrivateDirectory(path,{create=true}={}){
 export function conditionalOwnerReadJson(path){
  let s;try{s=lstatSync(path);}catch(e){if(e?.code==="ENOENT")return null;hold("PRIVATE_RECEIPT_READ");}
  if(!s.isFile()||s.isSymbolicLink()||s.size>16384||(s.mode&0o077)!==0||s.uid!==process.getuid())hold("PRIVATE_RECEIPT_FILE");
- try{return JSON.parse(readFileSync(path,"utf8"));}catch{hold("PRIVATE_RECEIPT_JSON");}
+ try{const x=JSON.parse(readFileSync(path,"utf8"));if(!x||typeof x!=="object"||Array.isArray(x))hold("PRIVATE_RECEIPT_JSON");return x;}catch{hold("PRIVATE_RECEIPT_JSON");}
 }
 export function conditionalOwnerDurableWrite(path,value){
  try{const f=openSync(path,"wx",0o600);try{writeFileSync(f,JSON.stringify(value)+"\n");fsyncSync(f);}finally{closeSync(f);}
   const d=openSync(resolve(path,".."),"r");try{fsyncSync(d);}finally{closeSync(d);}
+  const observed=conditionalOwnerReadJson(path);
+  if(JSON.stringify(observed)!==JSON.stringify(value))hold("DURABILITY_UNVERIFIED_INTENT_PRESERVED_NO_REPLAY");
+  return observed;
  }catch{hold("DURABILITY_UNVERIFIED_INTENT_PRESERVED_NO_REPLAY");}
 }
 function crc32(bytes){let c=0xffffffff;for(const b of bytes){c^=b;for(let n=0;n<8;n++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;}
 /** Parse one bounded JSON entry without filesystem extraction. Reject
  * alternate filenames, extra members, encryption, ZIP64 and decompression bombs. */
 export function readConditionalOwnerArtifactZip(bytes,file){
- if(!Buffer.isBuffer(bytes)||bytes.length<100||bytes.length>131072||!/^conditional-post-(commission|publication|execution)\.json$/.test(file))hold("ARTIFACT_ZIP_BOUND");
+ if(!Buffer.isBuffer(bytes)||bytes.length<100||bytes.length>131072||! /^(?:conditional-post-(?:commission|publication|execution)|day8-hosted-readiness)\.json$/.test(file))hold("ARTIFACT_ZIP_BOUND");
  let end=-1;for(let p=bytes.length-22;p>=Math.max(0,bytes.length-534);p--)if(bytes.readUInt32LE(p)===0x06054b50&&p+22+bytes.readUInt16LE(p+20)===bytes.length){end=p;break;}
  if(end<0||bytes.readUInt16LE(end+4)!==0||bytes.readUInt16LE(end+6)!==0||bytes.readUInt16LE(end+8)!==1||bytes.readUInt16LE(end+10)!==1)hold("ARTIFACT_SINGLE_FILE");
  const size=bytes.readUInt32LE(end+12),central=bytes.readUInt32LE(end+16);
@@ -141,14 +144,17 @@ export async function conditionalOwnerRunHistory(c,workflow=CONDITIONAL_OWNER_WO
  if(rows.length!==total||rows.some(r=>!ID(r?.id)||r.head_sha!==c.head||r.head_branch!=="main"||r.path!==".github/workflows/"+workflow||![...ACTIVE,"completed"].includes(r.status))||new Set(rows.map(r=>r.id)).size!==rows.length)hold("RUN_HISTORY_SET");
  return rows;
 }
-export function validateConditionalOwnerRun(c,r,id,created,workflow=CONDITIONAL_OWNER_WORKFLOW){
+export function validateConditionalOwnerRun(c,r,id,created,workflow=CONDITIONAL_OWNER_WORKFLOW,{hostedBot=false}={}){
+ const actor=hostedBot?"github-actions[bot]":OWNER;
  if(!ID(r?.id)||r.id!==id||r.head_sha!==c.head||r.head_branch!=="main"||r.path!==".github/workflows/"+workflow||r.event!=="workflow_dispatch"||r.run_attempt!==1||
-  r.actor?.login!==OWNER||r.triggering_actor?.login!==OWNER||![...ACTIVE,"completed"].includes(r.status)||utc(r.created_at)<Math.floor(utc(created)/1000)*1000||utc(r.created_at)>c.clock())hold("EXACT_RUN_IDENTITY");return r;
+  r.actor?.login!==actor||r.triggering_actor?.login!==actor||![...ACTIVE,"completed"].includes(r.status)||utc(r.created_at)<Math.floor(utc(created)/1000)*1000||utc(r.created_at)>c.clock())hold("EXACT_RUN_IDENTITY");return r;
 }
 export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifactName,artifactFile,validateReceipt,stopAt=Infinity,
  workflow=CONDITIONAL_OWNER_WORKFLOW,allowDispatch=true,waitForCompletion=true,allowedActiveRunIds=[],forbiddenPriorTitle,notBefore=-Infinity,freshUntil=Infinity,expectedRunId}){
  if(!/^[a-z0-9-]{3,140}$/.test(key)||typeof validateReceipt!=="function")hold("WORKFLOW_SCOPE");
- if(![CONDITIONAL_OWNER_WORKFLOW,"phase5-one-signed-future-post-v0083-main-manual.yml"].includes(workflow))hold("WORKFLOW_ALLOWLIST");
+ if(workflow==="phase6-nonpaid-source-day-prepare-publish.yml"){
+  if(!exact(inputs,["confirm"])||inputs.confirm!=="VERIFY_STAGED_HOSTED_DAY8_CUSTODY_NO_PROVIDER"||job!=="protected-main-day8-staged-readiness"||artifactName!=="day8-hosted-readiness"||artifactFile!=="day8-hosted-readiness.json")hold("STAGED_READINESS_WORKFLOW_SCOPE");
+ }else if(![CONDITIONAL_OWNER_WORKFLOW,"phase5-one-signed-future-post-v0083-main-manual.yml"].includes(workflow))hold("WORKFLOW_ALLOWLIST");
  if(c.readOnly&&(allowDispatch||waitForCompletion))hold("READ_ONLY_WORKFLOW_SCOPE");
  const intentPath=join(c.directory,key+"-intent.json"),ackPath=join(c.directory,key+"-ack.json"),scopeSha256=sha(JSON.stringify({head:c.head,workflow,inputs}));
  let intent=conditionalOwnerReadJson(intentPath),ack=conditionalOwnerReadJson(ackPath),dispatches=0;
@@ -172,7 +178,12 @@ export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifa
   try{reply=await c.gh(["api","--method","POST",ROOT+"/actions/workflows/"+workflow+"/dispatches","--input","-"],JSON.stringify({ref:"main",return_run_details:true,inputs}));}catch{return {status:"WORKFLOW_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches};}
   const id=reply?.workflow_run_id;
   if(!ID(id)||history.some(r=>r.id===id)||reply.run_url!=="https://api.github.com/"+ROOT+"/actions/runs/"+id||reply.html_url!=="https://github.com/"+CONDITIONAL_OWNER_REPO+"/actions/runs/"+id)return {status:"WORKFLOW_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches};
-  ack={schema:"v39.phase5b.conditional-owner-ack.v1",headSha:c.head,scopeSha256,runId:id};conditionalOwnerDurableWrite(ackPath,ack);
+  ack={schema:"v39.phase5b.conditional-owner-ack.v1",headSha:c.head,scopeSha256,runId:id};
+  try{conditionalOwnerDurableWrite(ackPath,ack);}catch{
+   // A real workflow may already exist. Do not advance to publication or
+   // POST peers on a lost custody acknowledgement or replay the request.
+   return {status:"WORKFLOW_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches};
+  }
  }
  const id=ack.runId,polling=c.clock();let r;
  for(let n=0;n<=144;n++){
@@ -191,8 +202,8 @@ export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifa
  * reconstruct an intent, grant mutation authority, or claim fresh readiness.
  * Its caller must bind the exact known run and separately assess activation.
  */
-export async function observeConditionalOwnerWorkflow(c,{id,createdAtUtc,workflow,job,steps,artifactName,artifactFile,validateReceipt,run}){
- const r=validateConditionalOwnerRun(c,run,id,createdAtUtc,workflow);
+export async function observeConditionalOwnerWorkflow(c,{id,createdAtUtc,workflow,job,steps,artifactName,artifactFile,validateReceipt,run,hostedBot=false}){
+ const r=validateConditionalOwnerRun(c,run,id,createdAtUtc,workflow,{hostedBot});
  if(r.status!=="completed"||r.conclusion!=="success")hold("OBSERVED_RUN_NOT_SUCCESSFUL");
  const evidenceStarted=c.clock(),jobs=await c.get(ROOT+"/actions/runs/"+id+"/jobs?filter=all&per_page=100");
  if(!ID(jobs?.total_count)||jobs.total_count>5||!Array.isArray(jobs.jobs)||jobs.jobs.length!==jobs.total_count||new Set(jobs.jobs.map(x=>x?.id)).size!==jobs.total_count||
@@ -214,7 +225,7 @@ export async function observeConditionalOwnerWorkflow(c,{id,createdAtUtc,workflo
   artifact.workflow_run?.id!==id||artifact.workflow_run.head_sha!==c.head||artifact.workflow_run.head_branch!=="main"||utc(artifact.created_at)<a||utc(artifact.created_at)>c.clock()||utc(artifact.expires_at)<=c.clock())hold("ACTUAL_ARTIFACT_IDENTITY");
  const bytes=await c.get(ROOT+"/actions/artifacts/"+artifact.id+"/zip");
  const receipt=readConditionalOwnerArtifactZip(bytes,artifactFile);validateReceipt(receipt,{head:c.head,runId:id,startedAt:a,completedAt:z,now:c.clock()});
- const final=validateConditionalOwnerRun(c,await c.get(ROOT+"/actions/runs/"+id),id,createdAtUtc,workflow);
+ const final=validateConditionalOwnerRun(c,await c.get(ROOT+"/actions/runs/"+id),id,createdAtUtc,workflow,{hostedBot});
  if(final.status!=="completed"||final.conclusion!=="success")hold("FINAL_RUN_CHANGED");
  await c.guard();validateReceipt(receipt,{head:c.head,runId:id,startedAt:a,completedAt:z,now:c.clock()});
  if(c.clock()-evidenceStarted>60000)hold("STALE_COMPLETED_PROOF");

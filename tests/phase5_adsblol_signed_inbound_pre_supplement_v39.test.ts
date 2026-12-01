@@ -149,7 +149,7 @@ describe("ADSB.lol reviewed incoming tail feature Stage14 signed-supplement rese
    expect(c.status).toBe("MISSING_OR_UNVERIFIED_ASOF_SOURCE");
   }
  });
- it("signed selector refuses backdated, unreviewed or fabricated late/age/source values",()=>{
+ it("signed selector censors backdated, unreviewed or fabricated optional values without admitting them",()=>{
   const f=fixture();
   const c=compileP5AdsbInboundOptionalFeatureCandidateV39(
    f.context,f.review);
@@ -162,8 +162,15 @@ describe("ADSB.lol reviewed incoming tail feature Stage14 signed-supplement rese
    c.observations.map(o=>({...o,observedAtUtc:"2027-01-02T07:30:00.000Z"})),
    c.observations.map(o=>({...o,value:o.field==="prior_aircraft_adsb_position_age_seconds"?0:o.value}))
   ];
-  for(const observations of attempts)
-   expect(()=>f.signed(observations)).toThrow();
+  for(const [index,observations] of attempts.entries()){
+   const r=f.signed(observations);
+   const age=r.features.find(f=>f.featureName==="prior_aircraft_adsb_position_age_seconds");
+   expect(age).toMatchObject({value:null,source:null,sourceVersion:null,informationAvailableAt:null});
+   expect(r.missing.prior_aircraft_adsb_position_age_seconds).toBe("OPTIONAL_CONTEXT_REJECTED");
+   const airborne=r.features.find(f=>f.featureName==="prior_aircraft_adsb_not_ground_reported");
+   if(index<attempts.length-1)expect(airborne?.value).toBeNull();
+   else expect(airborne?.value).toBe(true);
+  }
  });
  it("ADS-B ground-reported status is not actual previous gate-in, and unknown state stays null",()=>{
   const f=fixture();

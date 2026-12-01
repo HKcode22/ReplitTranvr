@@ -156,21 +156,58 @@ export async function enrichP7NativeFeatureReviewWithNoaa(input:{
   scopes.set(d.flightInstanceId,{flightInstanceId:d.flightInstanceId,originIcao:x.originIcao,destinationIcao:x.destinationIcao,selectedNativeTUtc:x.selectedNativeTUtc,ownCutoffUtc:s.ownPreCutoffUtc,observedDbClockUtc:f.observedDbClockUtc});
  }
  if(matched!==f.matchedCount||stations.size>2501)HOLD("NATIVE_REVIEW_DENOMINATOR");
- const raw=scopes.size?await port.readReviewedWeatherArtifacts(Object.freeze({airports:Object.freeze([...stations].sort()),observedDbClockUtc:f.observedDbClockUtc})):[];
- if(!Array.isArray(raw)||raw.length>128)HOLD("WEATHER_ARTIFACT_SET");
- const weather=raw.map(v=>verifyP7IndependentPublicNoaaArtifact(env,v,f.observedDbClockUtc));
- // Artifact may serve multiple airports; require that it intersects this
- // exact request. Avoid unrelated global material in this native handoff.
- if(weather.some(a=>!a.privateReceipt.requestedAirports.some(v=>stations.has(v)))||new Set(weather.map(a=>a.receiptSha256)).size!==weather.length)HOLD("WEATHER_ARTIFACT_SCOPE");
+ // Optional public weather is upstream of signing. Refuse unusable weather
+ // without refusing a separately verified base FIDS PRE. No retries; no
+ // alteration of already-present/signed weather or independent PRE proofs.
+ let weather:Verified[]=[];
+ let weatherSourceStatus="INDEPENDENT_ARCHIVE_READ_AND_ASOF_CLASSIFIED";
+ if(scopes.size){
+  let raw:readonly P7SignedPublicNoaaArtifact[]|undefined;
+  // Best-effort read-only enrichment must not consume the PRE deadline.
+  // Leave at least five seconds of the observed cutoff margin, spend at
+  // most five seconds, and never retry a rejected/late optional read.
+  const budgetMs=Math.min(5000,Math.min(...[...scopes.values()].map(s=>at(s.ownCutoffUtc)-now))-5000);
+  if(budgetMs<=0){weatherSourceStatus="OPTIONAL_WEATHER_CUTOFF_MARGIN_BASE_PRE_ONLY";}
+  else{
+   let timer:ReturnType<typeof setTimeout>|undefined;
+   try{
+    raw=await Promise.race([
+     port.readReviewedWeatherArtifacts(Object.freeze({airports:Object.freeze([...stations].sort()),observedDbClockUtc:f.observedDbClockUtc})),
+     new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error("OPTIONAL_WEATHER_READ_DEADLINE")),budgetMs);})
+    ]);
+   }catch{weatherSourceStatus="OPTIONAL_WEATHER_READ_UNAVAILABLE_BASE_PRE_ONLY";}
+   finally{if(timer!==undefined)clearTimeout(timer);}
+  }
+  if(weatherSourceStatus==="INDEPENDENT_ARCHIVE_READ_AND_ASOF_CLASSIFIED"){
+   try{
+    if(!Array.isArray(raw)||raw.length>128)HOLD("WEATHER_ARTIFACT_SET");
+    weather=raw!.map(v=>verifyP7IndependentPublicNoaaArtifact(env,v,f.observedDbClockUtc));
+    // Artifacts must be authentic, independently reviewed and relevant.
+    if(weather.some(a=>!a.privateReceipt.requestedAirports.some(v=>stations.has(v)))||new Set(weather.map(a=>a.receiptSha256)).size!==weather.length)HOLD("WEATHER_ARTIFACT_SCOPE");
+   }catch{
+    weather=[];
+    weatherSourceStatus="OPTIONAL_WEATHER_EVIDENCE_REJECTED_BASE_PRE_ONLY";
+   }
+  }
+ }
  const counts={weatherArtifactCount:weather.length,weatherEligibleFlightCount:scopes.size,weatherLateFlightCount:late,weatherPresentFields:0,weatherMissingFields:0,weatherAmbiguousFields:0};
  const decisions=f.privateDecisions.map((d:any)=>{
   const scope=scopes.get(d.flightInstanceId);if(!scope)return d;
   const relevant=weather.filter(a=>a.privateReceipt.requestedAirports.includes(scope.originIcao)||(scope.destinationIcao!==null&&a.privateReceipt.requestedAirports.includes(scope.destinationIcao)));
-  const m=mergeP7VerifiedNoaaIntoBoundPreBundle(d.compiled.bundle,scope,relevant);
+  // Validate the FIDS-only fallback through the existing combiner. If
+  // base validation fails, propagate it; only a rejected optional merge
+  // can fall back. No existing present weather field is silently stripped.
+  let m:ReturnType<typeof mergeP7VerifiedNoaaIntoBoundPreBundle>;
+  try{m=mergeP7VerifiedNoaaIntoBoundPreBundle(d.compiled.bundle,scope,relevant);}
+  catch(e){
+   if(!relevant.length)throw e;
+   m=mergeP7VerifiedNoaaIntoBoundPreBundle(d.compiled.bundle,scope,[]);
+   weatherSourceStatus="OPTIONAL_WEATHER_PARTIAL_REJECTION_BASE_PRE_PRESERVED";
+  }
   counts.weatherPresentFields+=m.weatherFieldsPresent;counts.weatherMissingFields+=m.weatherFieldsMissing;counts.weatherAmbiguousFields+=m.ambiguousFields;
   return Object.freeze(Object.defineProperty({...d,compiled:{...d.compiled,bundle:m.privateBundle}},"privateWeatherJoinScope",{value:d.privateWeatherJoinScope,enumerable:false}));
  });
- return Object.freeze(Object.defineProperty({...f,...counts},"privateDecisions",{value:Object.freeze(decisions),enumerable:false}));
+ return Object.freeze(Object.defineProperty({...f,...counts,weatherSourceStatus},"privateDecisions",{value:Object.freeze(decisions),enumerable:false}));
 }
 
 /** Independently reconstruct the WEATHER part of a specific prospective

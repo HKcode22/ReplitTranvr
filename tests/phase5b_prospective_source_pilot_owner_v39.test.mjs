@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,statSync,writeFileSync} from "node:fs";
+import {mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,statSync,symlinkSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {dirname,join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
@@ -9,7 +9,7 @@ import {fileURLToPath} from "node:url";
 import {
  PILOT_REPO,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_PLAN_PATH,PILOT_PLAN_SHA256,PILOT_DAY8_PLAN_PATH,PILOT_DAY8_PLAN_SHA256,PILOT_DAY6_PLAN_PATH,PILOT_DAY6_PLAN_SHA256,PILOT_DAY7_PLAN_PATH,PILOT_DAY7_PLAN_SHA256,PILOT_CALENDAR,PILOT_PRESERVATION_SQL,
  readProspectivePilotScope,projectProspectivePilotReadiness,makeProspectivePilotChildInputs,
- projectProspectivePilotPreservation,readProspectivePilotOwner,runProspectivePilotOwner,prospectivePilotGithubEnv,prospectivePilotProductionDatabaseUrl
+ projectProspectivePilotPreservation,readProspectivePilotOwner,runProspectivePilotOwner,dispatchProspectivePilotWaveOnce,prospectivePilotGithubEnv,prospectivePilotProductionDatabaseUrl
 } from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 
 const HEAD="a".repeat(40),H=x=>createHash("sha256").update(x).digest("hex"),ROOT="repos/"+PILOT_REPO;
@@ -251,6 +251,7 @@ function ownerFixture(dir,{historyCount=0,fault="",pageMutation,observationOverr
    if(fault==="emptyAck")return null;
    if(fault==="slowFirst"&&posts.length===1)clock+=60001;
    if(fault==="stopPreAfterFirst"&&posts.length===1)tables[0].P6_PRIVATE_T24_EXECUTION_ENABLED="0";
+   if(fault==="ackCollision"&&posts.length===1)writeFileSync(join(dir,"ack-"+b.inputs.query_digest+".json"),"{}\n",{flag:"wx",mode:0o600});
    const id=8000+posts.length;runs.push({id,display_title:"P5 SOURCE "+b.inputs.query_digest,status:"queued",head_sha:HEAD,head_branch:"main",
     path:".github/workflows/"+PILOT_WORKFLOW,event:"workflow_dispatch",run_attempt:1,actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"},created_at:AT});
    return {workflow_run_id:id,run_url:"https://api.github.com/"+ROOT+"/actions/runs/"+id,html_url:"https://github.com/"+PILOT_REPO+"/actions/runs/"+id};
@@ -480,4 +481,79 @@ test("T166 incomplete original SOURCE reconciliation exposes only individually v
    assert.equal(f.posts.length,4);assert.equal(observed.paidGetsCertified,false);
   }finally{rmSync(dir,{recursive:true,force:true});}
  }
+});
+
+
+test("S009 common original-wave primitive requires an exact durable intent readback and exact ACK readback before each next POST",async()=>{
+ const inputs=observation().privateChildInputs,events=[],prior=[];
+ const ports={
+  clock:()=>NOW,guard:async()=>{events.push("GUARD");},
+  commitIntent:async v=>{events.push("INTENT");return structuredClone(v);},
+  submit:async p=>{events.push("POST");const id=9000+events.filter(x=>x==="POST").length;
+   return {workflow_run_id:id,run_url:"https://api.github.com/"+ROOT+"/actions/runs/"+id,html_url:"https://github.com/"+PILOT_REPO+"/actions/runs/"+id};},
+  commitAck:async v=>{events.push("ACK");return structuredClone(v);}
+ };
+ const call=overrides=>dispatchProspectivePilotWaveOnce({scope:SCOPE,head:HEAD,inputs,prior,freshAt:NOW},{...ports,...overrides});
+ let out=await call({});
+ assert.equal(out.workflowDispatches,4);assert.deepEqual(out.acknowledgedRunIds,[9001,9002,9003,9004]);
+ assert.deepEqual(events,["INTENT",...Array.from({length:4},()=>["GUARD","POST","ACK"]).flat()]);
+ events.length=0;
+ await assert.rejects(call({commitIntent:async()=>null}),/INTENT_DURABLE_READBACK_NO_REPLAY/);
+ assert.deepEqual(events,[]);
+ for(const commitAck of [async()=>null,async()=>{throw Error("private");},async v=>({...v,runId:123})]){
+  events.length=0;out=await call({commitAck});
+  assert.equal(out.status,"DISPATCH_ACK_UNKNOWN_NO_REPLAY");assert.equal(out.workflowDispatches,1);
+  assert.deepEqual(out.acknowledgedRunIds,[]);assert.deepEqual(events,["INTENT","GUARD","POST"]);
+ }
+ events.length=0;
+ await assert.rejects(dispatchProspectivePilotWaveOnce({scope:SCOPE,head:HEAD,inputs,prior:[{id:9000,display_title:"P5 SOURCE "+inputs[0].query_digest,status:"completed"}],freshAt:NOW},ports),/ALREADY_SUBMITTED_NO_REPLAY/);
+ assert.deepEqual(events,[]);
+});
+
+test("S009 actual owner ACK-file collision retains intent, observes exact original read-only, never sends another request",async()=>{
+ const dir=temporary();try{
+  const f=ownerFixture(dir,{fault:"ackCollision"}),out=await f.run();
+  assert.equal(out.status,"DISPATCH_ACK_UNKNOWN_NO_REPLAY");assert.equal(out.workflowDispatches,1);
+  assert.deepEqual(out.acknowledgedRunIds,[]);
+  const r=await f.run();assert.equal(r.status,"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY");
+  assert.equal(r.unresolvedOriginalQueryCount,3);assert.equal(f.posts.length,1);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S009 dangling original intent cannot be treated as absent or reconstructed",async()=>{
+ const dir=temporary();try{
+  symlinkSync(join(dir,"absent"),join(dir,"day5-T24h-first-window.json"));
+  const f=ownerFixture(dir);await assert.rejects(f.run(),/INTENT_FILE/);assert.equal(f.posts.length,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("Day8 actual owner reader rejects a self-consistent but foreign authorization/calendar before querying the source queue",async()=>{
+ const scope=readProspectivePilotScope("T-24h",undefined,8),at="2026-12-01T16:00:00.000Z",calls=[];
+ const client={query:async sql=>{
+  calls.push(sql);let rows=[];
+  if(sql.includes("current_database()"))rows=[{db:"neondb",actor:"neondb_owner",login:"neondb_owner",version:160016,ro:"on",replica:false,at}];
+  else if(sql.startsWith("SELECT manifest_sha256"))rows=[{manifest_sha256:PILOT_MANIFEST,calendar_hash:H("foreign day8 calendar")}];
+  else if(!/^(BEGIN|SET LOCAL|ROLLBACK)/.test(sql))throw Error("unexpected query");
+  return {rows,rowCount:rows.length};
+ }};
+ await assert.rejects(readProspectivePilotOwner(client,scope),/ACTUAL_STUDY_AUTHORIZATION/);
+ assert.equal(calls.at(-1),"ROLLBACK");assert(!calls.some(x=>x.startsWith("SELECT q.query_digest")));
+});
+
+
+test("S009 existing null or array intent is invalid custody, never authentic absence",async()=>{
+ for(const raw of ["null","[]","\"missing\""]){
+  const dir=temporary();try{
+   writeFileSync(join(dir,"day5-T24h-first-window.json"),raw,{mode:0o600,flag:"wx"});
+   const f=ownerFixture(dir);await assert.rejects(f.run(),/INTENT_JSON/);assert.equal(f.posts.length,0);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+ }
+});
+test("S009 common wave freezes the admitted original inputs across durable ports",async()=>{
+ const inputs=observation().privateChildInputs.map(p=>({...p})),original=inputs.map(p=>p.query_digest),sent=[];
+ const out=await dispatchProspectivePilotWaveOnce({scope:SCOPE,head:HEAD,inputs,prior:[],freshAt:NOW},{
+  clock:()=>NOW,guard:async()=>{},commitIntent:async v=>{inputs[1].query_digest=H("drift");return v;},
+  submit:async p=>{sent.push(p.query_digest);const id=9000+sent.length;return {workflow_run_id:id,run_url:"https://api.github.com/"+ROOT+"/actions/runs/"+id,html_url:"https://github.com/"+PILOT_REPO+"/actions/runs/"+id};},
+  commitAck:async v=>v});
+ assert.equal(out.workflowDispatches,4);assert.deepEqual(sent,original);
 });

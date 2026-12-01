@@ -8,7 +8,7 @@ import {join} from "node:path";
 import {CONDITIONAL_OWNER_REPO,CONDITIONAL_OWNER_WORKFLOW,CONDITIONAL_COMMISSION_CONFIRM,CONDITIONAL_COMMISSION_STEPS,
  CONDITIONAL_REVIEW_PATH,CONDITIONAL_MIGRATION_PATH,CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE,
  conditionalOwnerSha,conditionalOwnerGh,conditionalOwnerGithubEnv,readConditionalOwnerArtifactZip,runConditionalPostCommissionOwner,
- verifyActiveConditionalPostPolicy,createConditionalOwnerContext,runConditionalOwnerWorkflow,reconcileConditionalPostCommissionEvidence,validateConditionalCommissionReceipt,
+ verifyActiveConditionalPostPolicy,createConditionalOwnerContext,runConditionalOwnerWorkflow,reconcileConditionalPostCommissionEvidence,validateConditionalCommissionReceipt,conditionalOwnerDurableWrite,conditionalOwnerReadJson,
  CONDITIONAL_FRESH_COMMISSION_PREDECESSOR,runFreshConditionalPostCommissionOwner}
  from "../scripts/v39_phase5b_conditional_post_commission_owner.mjs";
 const HEAD="a".repeat(40),POLICY="b".repeat(64),ROOT="repos/"+CONDITIONAL_OWNER_REPO,RUN=883311,NOW=Date.parse("2026-11-28T23:00:00.000Z");
@@ -544,3 +544,22 @@ for(const fault of ["","wrong worker merge","unrelated worker change","wrong mer
   assert.deepEqual(directorySnapshot(dir),before);assert.equal(f.state.posts.length,0);assert.equal(f.state.writes.length,0);
  }finally{rmSync(dir,{recursive:true,force:true});}
  });
+
+
+test("S009 conditional publication/POST custody writer returns exact independently read-back private bytes and never overwrites a prior receipt",()=>{
+ const d=temp();try{
+  const path=join(d,"original-intent.json"),receipt={schema:"test-only",dispatchAttempted:true,automaticRetry:false};
+  assert.deepEqual(conditionalOwnerDurableWrite(path,receipt),receipt);
+  assert.equal(statSync(path).mode&0o777,0o600);
+  assert.throws(()=>conditionalOwnerDurableWrite(path,{...receipt,dispatchAttempted:false}),/DURABILITY_UNVERIFIED_INTENT_PRESERVED_NO_REPLAY/);
+  assert.deepEqual(JSON.parse(readFileSync(path,"utf8")),receipt);
+ }finally{rmSync(d,{recursive:true,force:true});}
+});
+
+
+test("existing null conditional intent is not absent",()=>{
+ const d=temp();try{
+  const path=join(d,"original-intent.json");writeFileSync(path,"null",{mode:0o600,flag:"wx"});
+  assert.throws(()=>conditionalOwnerReadJson(path),/PRIVATE_RECEIPT_JSON/);
+ }finally{rmSync(d,{recursive:true,force:true});}
+});

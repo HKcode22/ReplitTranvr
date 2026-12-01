@@ -31,12 +31,13 @@ test("owner reader uses repeatable-read READ ONLY and exact manifest/run IDs, al
   if(s===P6_OTHER_RESERVATION_SQL)return {rows:otherRows};
   if(s===P6_CATEGORY_ACCOUNTING_SQL)return {rows:categoryRows};
   if(s.includes("SELECT count(*)::int n FROM ("))return {rows:[{n:0}]};
+  if(s==="SELECT clock_timestamp() at")return {rowCount:1,rows:[{at:observedAt}]};
   return {rows:[]};
- }};
+ },end:async()=>{}};
  const o=await readP6RestLedgerAccounting(input,client);
  assert.equal(o.readOnlyRepeatableRead,true);assert.equal(calls[0].s,"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");assert.equal(calls.at(-1).s,"ROLLBACK");
  assert.deepEqual(calls.find(x=>x.s===P6_OTHER_RESERVATION_SQL).args,[manifest,["20001","20002","20003"]]);
- const bad={query:async(s,args)=>{if(s===P6_OTHER_RESERVATION_SQL)throw Error("injected db failure");return client.query(s,args);}};
+ const bad={query:async(s,args)=>{if(s===P6_OTHER_RESERVATION_SQL)throw Error("injected db failure");return client.query(s,args);},end:client.end};
  await assert.rejects(readP6RestLedgerAccounting(input,bad),/injected/);assert.equal(calls.at(-1).s,"ROLLBACK");
 });
 
@@ -46,4 +47,34 @@ test("historical expired source binding is separate from missing/drift and canno
  assert.equal(o.knownChildCommittedOriginalMetadataCount,1);
  assert.equal(o.knownChildExpiredSourceBindingMetadataCount,1);
  assert.equal(o.sourceOriginalBytesIndependentlyVerified,false);assert.equal(o.permitClose,false);
+});
+
+
+test("F048 S008/S011 rolling settlement requires one acknowledged rollback and a bounded final DB clock",async()=>{
+ for(const [label,beginLost,rollbackLost,clockDelta] of [
+  ["success",false,false,0],["lost BEGIN",true,false,0],["lost BEGIN and rollback",true,true,0],
+  ["lost rollback",false,true,0],["backward clock",false,false,-1],["stale clock",false,false,120001]
+ ]){
+  const calls=[];let ended=0;
+  const client={query:async(s,args)=>{
+   calls.push(s);
+   if(s.startsWith("BEGIN")&&beginLost)throw Error("CI_BEGIN_ACK_LOST");
+   if(s==="ROLLBACK"&&rollbackLost)throw Error("CI_ROLLBACK_ACK_LOST");
+   if(s.startsWith("SELECT current_database"))return {rows:[{db:"neondb",actor:"neondb_owner",login:"neondb_owner",ver:160016,replica:false,ro:"on",isolation:"repeatable read",at:observedAt}]};
+   if(s===P6_SOURCE_RESERVATION_SQL)return {rows:sourceRows};
+   if(s===P6_OTHER_RESERVATION_SQL)return {rows:otherRows};
+   if(s===P6_CATEGORY_ACCOUNTING_SQL)return {rows:categoryRows};
+   if(s.includes("SELECT count(*)::int n FROM ("))return {rows:[{n:0}]};
+   if(s==="SELECT clock_timestamp() at")return {rowCount:1,rows:[{at:new Date(observedAt.getTime()+clockDelta)}]};
+   return {rows:[]};
+  },end:async()=>{ended++;}};
+  const read=readP6RestLedgerAccounting(input,client);
+  if(rollbackLost)await assert.rejects(read,/ROLLBACK_UNACKNOWLEDGED/);
+  else if(beginLost)await assert.rejects(read,/CI_BEGIN_ACK_LOST/);
+  else if(clockDelta!==0)await assert.rejects(read,/READBACK_CLOCK/);
+  else {const out=await read;assert.equal(out.completedDbClockUtc,observedAt.toISOString());assert.equal(out.actualProviderBilledUnitsVerified,false);}
+  assert.equal(calls.filter(s=>s==="ROLLBACK").length,1,label);
+  assert.equal(ended,Number(rollbackLost),label);
+  if(!beginLost)assert.equal(calls.filter(s=>s.startsWith("SET LOCAL")).length,1,label);
+ }
 });

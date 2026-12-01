@@ -60,6 +60,21 @@ export const P6_PRIMARY_FIDS_EXPIRY_LANE=Object.freeze({
 });
 const PRIMARY_APPLY="APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER";
 const PRIMARY_STEP="Verify exact main and execute only bounded primary FIDS expiry";
+// One bounded exact first-attempt job census for every metadata-only lane.
+// No extra network read, and no execution or deletion claim from job metadata.
+function completeFirstAttemptJobs(body,runId,head,max){
+ return Number.isSafeInteger(body?.total_count)&&body.total_count>0&&body.total_count<=max&&
+  Array.isArray(body.jobs)&&body.jobs.length===body.total_count&&
+  new Set(body.jobs.map(x=>x?.id)).size===body.jobs.length&&
+  body.jobs.every(x=>Number.isSafeInteger(x?.id)&&x.id>0&&x.run_id===runId&&
+   x.head_sha===head&&x.run_attempt===1&&x.status==="completed"&&
+   typeof x.name==="string"&&typeof x.conclusion==="string");
+}
+function exactNamedJob(body,runId,head,max,name){
+ if(!completeFirstAttemptJobs(body,runId,head,max))return null;
+ const matches=body.jobs.filter(x=>x.name===name);
+ return matches.length===1?matches[0]:null;
+}
 async function observeP6PrimaryBackup(env,readGithub,observedAtUtc){
  const off={state:"BACKSTOP_DISABLED",runId:null,jobId:null,executedStepVerified:false,
   actualRetentionReceiptVerified:false,physicalDeletionVerified:false,retentionDeadlineGuaranteed:false};
@@ -81,11 +96,9 @@ async function observeP6PrimaryBackup(env,readGithub,observedAtUtc){
   if(child.status!=="completed")return {...base,state:"BACKSTOP_CHILD_PENDING"};
   if(child.conclusion!=="success")return {...base,state:"BACKSTOP_CHILD_NOT_SUCCESSFUL"};
   const j=await readGithub(ROOT+"/actions/runs/"+child.id+"/jobs?filter=latest&per_page=10");
-  const job=j?.jobs?.find(x=>x.name==="primary-fids-expiry");
-  const step=job?.steps?.filter(s=>s.name===PRIMARY_STEP&&s.status==="completed"&&s.conclusion==="success");
-  if(!job||!Array.isArray(j?.jobs)||
-     !Number.isSafeInteger(job.id)||job.id<1||job.run_id!==child.id||job.head_sha!==env.GITHUB_SHA||
-     job.run_attempt!==1||job.status!=="completed"||job.conclusion!=="success"||step?.length!==1)
+  const job=exactNamedJob(j,child.id,env.GITHUB_SHA,10,"primary-fids-expiry");
+  const step=Array.isArray(job?.steps)?job.steps.filter(s=>s.name===PRIMARY_STEP&&s.status==="completed"&&s.conclusion==="success"):[];
+  if(!job||job.conclusion!=="success"||step.length!==1)
    return {...base,state:"BACKSTOP_CHILD_STEP_UNVERIFIED"};
   const completed=Date.parse(job.completed_at);
   if(!Number.isFinite(completed)||completed<when||completed>now+5000)
@@ -125,8 +138,7 @@ export async function observeP6DirectRecovery(env,readGithub,observedAtUtc){
   if(clock-Date.parse(last.created_at)>20*60000)return {...result,state:"DIRECT_RECOVERY_STALE"};
   if(last.status!=="completed")return {...result,state:"DIRECT_RECOVERY_PENDING"};
   const j=await readGithub(ROOT+"/actions/runs/"+last.id+"/jobs?filter=latest&per_page=100");
-  if(j?.total_count!==3||!Array.isArray(j.jobs)||j.jobs.length!==3||new Set(j.jobs.map(x=>x.id)).size!==3||
-   j.jobs.some(x=>!Number.isSafeInteger(x.id)||x.id<1||x.run_id!==last.id||x.head_sha!==env.GITHUB_SHA||x.run_attempt!==1||x.status!=="completed")||
+  if(j?.total_count!==3||!completeFirstAttemptJobs(j,last.id,env.GITHUB_SHA,100)||
    !["offline-direct-recovery","direct-readonly-verify"].every(name=>j.jobs.filter(x=>x.name===name&&x.conclusion==="skipped"&&(x.steps==null||Array.isArray(x.steps)&&x.steps.length===0)).length===1))
    return {...result,state:"DIRECT_RECOVERY_JOB_IDENTITY_REVIEW"};
   const p=j.jobs.find(x=>x.name==="direct-protected-recovery-tick");
@@ -170,11 +182,9 @@ async function observeP6PrimaryFidsExpiry(env,readGithub,observedAtUtc){
  else{
   try{
    const j=await readGithub(ROOT+"/actions/runs/"+latest.id+"/jobs?filter=latest&per_page=10");
-   const x=j?.jobs?.find(job=>job.name==="primary-fids-expiry");
-   const step=x?.steps?.filter(s=>s.name===PRIMARY_STEP&&s.status==="completed"&&s.conclusion==="success");
-   if(!x||!Array.isArray(j?.jobs)||
-      x.run_id!==latest.id||!Number.isSafeInteger(x.id)||x.id<1||x.status!=="completed"||
-      x.conclusion!=="success"||!Array.isArray(x.steps)||step?.length!==1)
+   const x=exactNamedJob(j,latest.id,env.GITHUB_SHA,10,"primary-fids-expiry");
+   const step=Array.isArray(x?.steps)?x.steps.filter(s=>s.name===PRIMARY_STEP&&s.status==="completed"&&s.conclusion==="success"):[];
+   if(!x||x.conclusion!=="success"||step.length!==1)
     state="SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP";
    else{state="SCHEDULE_EXECUTED_EXPIRY_STEP_NOT_DELETION_PROOF";jobExecuted=true;jobId=x.id;}
   }catch{state="SCHEDULE_JOB_EVIDENCE_UNAVAILABLE";}
@@ -366,14 +376,12 @@ async function observeEarlyDrawHandover(c,history,env,readGithub,now){
  const until=Math.min(firstSlot+42*60000,created+c.expectedMaxGapMinutes*60000);
  if(now>=until)return null;
  const j=await readGithub(ROOT+"/actions/runs/"+prior.id+"/jobs?filter=latest&per_page=50");
- if(!Array.isArray(j?.jobs)||j.jobs.length>50||!Number.isSafeInteger(j.total_count)||j.total_count!==j.jobs.length)return null;
  const [name,step]=P6_EXPECTED_ACTIVE_JOBS.EARLY_DRAW[0];
- const workers=j.jobs.filter(x=>x.name===name&&x.run_id===prior.id&&x.head_sha===prior.head_sha&&x.run_attempt===1&&
-  Number.isSafeInteger(x.id)&&x.id>0&&x.status==="completed"&&x.conclusion==="success"&&
-  Number.isFinite(Date.parse(x.completed_at))&&Date.parse(x.completed_at)<=cutover&&Date.parse(x.completed_at)>=created);
- if(workers.length!==1||!Array.isArray(workers[0].steps)||
-  workers[0].steps.filter(s=>p6ExpectedStepName(s.name,step)&&s.status==="completed"&&s.conclusion==="success").length!==1)return null;
- return {state:"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT",runId:prior.id,jobId:workers[0].id,
+ const worker=exactNamedJob(j,prior.id,prior.head_sha,50,name);
+ if(!worker||worker.conclusion!=="success"||!Number.isFinite(Date.parse(worker.completed_at))||
+  Date.parse(worker.completed_at)>cutover||Date.parse(worker.completed_at)<created||!Array.isArray(worker.steps)||
+  worker.steps.filter(s=>p6ExpectedStepName(s.name,step)&&s.status==="completed"&&s.conclusion==="success").length!==1)return null;
+ return {state:"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT",runId:prior.id,jobId:worker.id,
   previousHeadSha:prior.head_sha,createdAtUtc:prior.created_at,cutoverUtc:new Date(cutover).toISOString(),
   recheckByUtc:new Date(until).toISOString(),currentExecutableVerified:false,flightCollectionVerified:false};
 }
@@ -404,17 +412,21 @@ export async function observeP6IndependentDispatches(report,env,readGithub){
     // A queued/pending manual verification is not worker evidence.
     if(row.status!=="completed")continue;
     const j=await readGithub(ROOT+"/actions/runs/"+row.id+"/jobs?filter=latest&per_page=50");
-    if(!Array.isArray(j?.jobs)||j.jobs.length>50)throw Error("DISPATCH_JOBS_SHAPE");
-    const required=requirements.map(([name])=>j.jobs.filter(x=>x.name===name&&x.run_id===row.id&&x.head_sha===env.GITHUB_SHA&&x.run_attempt===1&&Number.isSafeInteger(x.id)&&x.id>0));
-    // Ignore verification-only or unrelated manual dispatches. Mixed job
-    // results are retained, never treat parent red as failure of every job.
-    if(required.some(x=>x.length!==1))continue;
+    // An incomplete/duplicated job response is not independent execution
+    // evidence. Reject it before inspecting required jobs or falling back
+    // to an older successful run. No additional API calls or worker paths.
+    if(!completeFirstAttemptJobs(j,row.id,env.GITHUB_SHA,50))throw Error("DISPATCH_JOBS_SHAPE");
+    const required=requirements.map(([name])=>j.jobs.filter(x=>x.name===name));
+    // A truly unrelated verification-only run may be ignored. A partially
+    // observed expected worker set cannot be replaced with an older success.
+    if(required.every(x=>x.length===0))continue;
+    if(required.some(x=>x.length!==1))throw Error("DISPATCH_REQUIRED_JOBS_INCOMPLETE");
     // The exact deliberately paused preparation job is a real skip, not an
     // executed preparation. Do not substitute an older skipped dispatch for
     // a newer missing, pending, failed or unverified worker.
     if(required.every(x=>x[0].conclusion==="skipped")){
      if(lane!=="DAILY_PREPARE"||row!==rows[0]||row.conclusion!=="skipped"||
-        j.total_count!==j.jobs.length||!dailyPreparePaused(env,required[0][0],row.id))continue;
+        !dailyPreparePaused(env,required[0][0],row.id))continue;
     }
     out[lane]={state:"INDEPENDENT_WORKER_JOBS_OBSERVED_NOT_COLLECTION_PROOF",runId:row.id,createdAtUtc:row.created_at,
       parentConclusion:row.conclusion,jobs:required.map(x=>x[0])};
@@ -518,9 +530,7 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
    let body;
    try{body=await readGithub(ROOT+"/actions/runs/"+run.id+"/jobs?filter=latest&per_page=50");}
    catch{add("JOB_EVIDENCE_UNAVAILABLE");continue;}
-   if(!body||!Number.isSafeInteger(body.total_count)||body.total_count<1||body.total_count>50||
-      !Array.isArray(body.jobs)||body.jobs.length!==body.total_count||
-      body.jobs.some(j=>j.run_id!==run.id||!Number.isSafeInteger(j.id)||j.id<1)){
+   if(!completeFirstAttemptJobs(body,run.id,env.GITHUB_SHA,50)){
     add("JOB_EVIDENCE_INCOMPLETE");continue;
    }
    for(const [name,step] of requirements){

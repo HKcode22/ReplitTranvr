@@ -133,7 +133,9 @@ describe("V0079 future due queue — existing source role SELECT only",()=>{
    "DUE_SOON_REVIEW_REQUIRED_NO_PAID_DISPATCH");
   expect(sql[0]).toBe(
    "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  expect(sql.includes("COMMIT")).toBe(true);
+  expect(sql.filter(x=>x==="ROLLBACK")).toHaveLength(1);
+  expect(sql.includes("COMMIT")).toBe(false);
+  expect(sql.filter(x=>x.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
   expect(sql.at(-1)).toBe("RELEASE");
   expect(sql.some(t=>/\b(?:INSERT|UPDATE|DELETE|TRUNCATE)\b/i.test(t)))
    .toBe(false);
@@ -141,6 +143,26 @@ describe("V0079 future due queue — existing source role SELECT only",()=>{
    "phase5_fids_github_prearm_v39");
   expect(P5_SOURCE_UPCOMING_METADATA_SQL).not.toContain(
    "phase5_fids_exact_query_partition_v39");
+ });
+ it("F048 acknowledges one cleanup and discards uncertainty even after BEGIN ACK loss",async()=>{
+  for(const beginLost of [false,true])for(const rollbackLost of [false,true]){
+   const sql:string[]=[],releases:(boolean|Error|undefined)[]=[];
+   const c={query:async(s:string)=>{
+    sql.push(s);
+    if(beginLost&&s.startsWith("BEGIN"))throw Error("CI_BEGIN_ACK_LOST");
+    if(rollbackLost&&s==="ROLLBACK")throw Error("CI_ROLLBACK_ACK_LOST");
+    if(s.startsWith("SELECT current_database()"))return {rowCount:1,rows:[{db:"neondb",actor:P5_STAGE28_GROUPS.source,ro:"on",replica:false,now:new Date(start-60*60_000)}]};
+    if(s===P5_SOURCE_UPCOMING_METADATA_SQL)return {rowCount:1,rows:[row()]};
+    return {rowCount:0,rows:[]};
+   },release:(error?:boolean|Error)=>{releases.push(error);}};
+   const p=auditP5UpcomingSourceQueue({connect:async()=>c} as any,scope);
+   if(rollbackLost)await expect(p).rejects.toThrow("ROLLBACK_UNACKNOWLEDGED");
+   else if(beginLost)await expect(p).rejects.toThrow("CI_BEGIN_ACK_LOST");
+   else expect((await p).observedQueries).toBe(1);
+   expect(sql.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+   expect(releases).toEqual([rollbackLost]);
+   expect(sql.includes("COMMIT")).toBe(false);
+  }
  });
  it("refuses writable, replica or application identity and ROLLBACKs read-only tx",async()=>{
   for(const change of [{ro:"off"},{actor:"app_role"},{replica:true}]){

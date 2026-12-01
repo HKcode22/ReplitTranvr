@@ -1,4 +1,4 @@
-name: Phase5 Replit V5 Reviewed Callback-Only Build (NO Provider)
+name: Phase5 Replit Reviewed Callback-Only Build (NO Provider)
 on:
   pull_request:
     branches: [main]
@@ -22,6 +22,8 @@ on:
       - 'scripts/v39_phase5_callback_release_v2_reviewed_build_v39.sh'
       - 'scripts/v39_phase5_callback_release_v3_reviewed_build_v39.sh'
       - 'scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh'
+      - 'scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh'
+      - 'tests/phase5_callback_release_v6_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v2_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v3_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v5_reviewed_build_v39.test.ts'
@@ -57,6 +59,8 @@ on:
       - 'scripts/v39_phase5_callback_release_v2_reviewed_build_v39.sh'
       - 'scripts/v39_phase5_callback_release_v3_reviewed_build_v39.sh'
       - 'scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh'
+      - 'scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh'
+      - 'tests/phase5_callback_release_v6_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v2_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v3_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v5_reviewed_build_v39.test.ts'
@@ -102,6 +106,7 @@ jobs:
             tests/phase5_callback_release_v2_reviewed_build_v39.test.ts \
             tests/phase5_callback_release_v3_reviewed_build_v39.test.ts \
             tests/phase5_callback_release_v5_reviewed_build_v39.test.ts \
+            tests/phase5_callback_release_v6_reviewed_build_v39.test.ts \
             tests/phase3_gate4_reviewed_source_build_v39.test.ts \
             tests/phase2g_p25_replit_callback_published_deploy_contract_v39.test.ts \
             tests/phase2g_owned_callback_isolation_v39.test.ts \
@@ -111,14 +116,21 @@ jobs:
         id: callback-admission
         shell: bash
         env:
-          BUILD_IDENTITY_CANDIDATE: ${{ (github.event_name == 'pull_request' && (github.event.pull_request.number == 987 || (github.event.pull_request.number == 989 && github.event.pull_request.base.sha == '3fa7ace6ceed8711edf2becb3f4506d1dad684e4')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && (github.event.before == 'b7ca27f81d85525a0f473b25859748b5b68ab854' || github.event.before == '3fa7ace6ceed8711edf2becb3f4506d1dad684e4')) }}
+          BUILD_IDENTITY_CANDIDATE: ${{ (github.event_name == 'pull_request' && (github.event.pull_request.number == 987 || (github.event.pull_request.number == 989 && github.event.pull_request.base.sha == '3fa7ace6ceed8711edf2becb3f4506d1dad684e4') || (github.event.pull_request.number == 990 && github.event.pull_request.base.sha == 'd01dfe5e28e45a0bc44467d438007b9eff112759')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && (github.event.before == 'b7ca27f81d85525a0f473b25859748b5b68ab854' || github.event.before == '3fa7ace6ceed8711edf2becb3f4506d1dad684e4')) }}
           WORKER_ONLY_PR: ${{ (github.event_name == 'pull_request' && (github.event.pull_request.number == 981 || github.event.pull_request.number == 982 || github.event.pull_request.base.sha == '9426eda5f749e43b1e798b1c308f5c428f696882' || github.event.pull_request.base.sha == 'a02e3d6eddc378871f030848235746de160b71e5' || github.event.pull_request.base.sha == 'f441a5e6cde2a6bf8d3ca4be6b5b3219aa1c04fe' || github.event.pull_request.base.sha == '86fac97f769c8fb3f4cc59ba0c0cca0c617b4269' || github.event.pull_request.base.sha == 'b7ca27f81d85525a0f473b25859748b5b68ab854') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && (github.event.before == '697501b9443837018414082434cbe798ab835f92' || github.event.before == '9426eda5f749e43b1e798b1c308f5c428f696882' || github.event.before == 'a02e3d6eddc378871f030848235746de160b71e5' || github.event.before == 'f441a5e6cde2a6bf8d3ca4be6b5b3219aa1c04fe' || github.event.before == '86fac97f769c8fb3f4cc59ba0c0cca0c617b4269' || github.event.before == 'b7ca27f81d85525a0f473b25859748b5b68ab854')) }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           EXACT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -Eeuo pipefail
           set +x
-          if [[ "$BUILD_IDENTITY_CANDIDATE" == true ]];then
+          PIN="$(sed -nE 's|^build = \["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39\.sh", "([0-9a-f]{40})"\]$|\1|p' .replit)"
+          if grep -Fq 'scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh' .replit; then
+            [[ "$PIN" =~ ^[0-9a-f]{40}$ ]]
+            bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh "$PIN" --verify-only
+            echo "v6_pin=$PIN" >> "$GITHUB_OUTPUT"
+            echo 'publishable=true' >> "$GITHUB_OUTPUT"
+            echo 'V6 exact source equivalence verified; offline callback-only binary build required; no deployment.' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$BUILD_IDENTITY_CANDIDATE" == true ]];then
             bash scripts/v39_phase5b_build_identity_candidate_guard.sh "$BASE_SHA" "$EXACT_SHA"
             env -u V39_BUILD_GIT_HEAD -u V39_CALLBACK_ONLY_BUILD npm run build
             node --input-type=module -e 'import fs from "node:fs"; const expected=process.argv[1]; const meta=JSON.parse(fs.readFileSync("dist/v39-build-meta.json","utf8")); if(meta.schema!=="v39.build-meta.v1"||meta.git_head!==expected||!fs.statSync("dist/index.mjs").isFile()) throw new Error("PHASE5B_BUILD_IDENTITY_CANDIDATE_ARTIFACT_MISMATCH")' "$EXACT_SHA"
@@ -135,22 +147,31 @@ jobs:
       - name: Build reviewed callback-only binary without provider or production credentials
         if: steps.callback-admission.outputs.publishable == 'true'
         shell: bash
+        env:
+          V6_PIN: ${{ steps.callback-admission.outputs.v6_pin }}
         run: |
           set -Eeuo pipefail
-          bash scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh
+          if [[ -n "$V6_PIN" ]]; then
+            [[ "$V6_PIN" =~ ^[0-9a-f]{40}$ ]]
+            bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh "$V6_PIN"
+          else
+            bash scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh
+          fi
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           import cp from 'node:child_process';
-          const expected='c3c3050e12c4e327f9c82c35c95f856f3c1cbd20';
+          const isV6=Boolean(process.env.V6_PIN);
+          const expected=isV6?process.env.V6_PIN:'c3c3050e12c4e327f9c82c35c95f856f3c1cbd20';
+          if(isV6&&(!/^[0-9a-f]{40}$/.test(expected)||!fs.readFileSync('.replit','utf8').split('\n').includes('build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "'+expected+'"]'))) throw Error('V6_CONFIG_PIN_MISMATCH');
           const actual=cp.execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
           const meta=JSON.parse(fs.readFileSync('dist/v39-build-meta.json','utf8'));
           const p=JSON.parse(fs.readFileSync('dist/v39-snapshot-provenance.json','utf8'));
-          if(meta.git_head!==expected||p.schema!=='v39.phase5.callback-reviewed-source-equivalence.v5'||p.reviewed_runtime_source_commit!==expected||
+          if(meta.git_head!==expected||p.schema!==(isV6?'v39.phase5.callback-reviewed-source-equivalence.v6':'v39.phase5.callback-reviewed-source-equivalence.v5')||p.reviewed_runtime_source_commit!==expected||
               p.actual_replit_snapshot_git_head!==actual||
               p.runtime_inputs_identical_to_reviewed!==true||
               p.phase6_paid_launch_authorized!==false||
               !fs.statSync('dist/index.mjs').isFile()||
               !fs.readFileSync('dist/index.mjs','utf8').includes('/__v39/phase5/recurring-expiry'))
             throw Error('UNREVIEWED_CALLBACK_BINARY_REFUSED');
-          console.log('PHASE5_V5_REVIEWED_CALLBACK_BINARY_CI_PASS_NO_DEPLOY_NO_PROVIDER');
+          console.log('PHASE5_REVIEWED_CALLBACK_BINARY_CI_PASS_NO_DEPLOY_NO_PROVIDER');
           NODE

@@ -152,13 +152,28 @@ export function selectP5EReviewedSupplementalFeatures(
  timestamp(r.cutoffUtc);
  if(member>issue)hold("BOUND_FIDS_MEMBER_NOT_KNOWN_AT_ISSUE");
  const obs:P5EAsOfObservation[]=[];
+ // S005: a structurally bound, content-verified supplement can contain
+ // unusable optional context. Censor the entire affected field rather
+ // than selecting an older candidate or aborting otherwise valid base PRE.
+ // Binding, integrity, and same-original FIDS checks remain hard failures.
+ const rejected=new Map<P5EPreField,string>();
+ const contextualReasons=new Set([
+  "UNREVIEWED_FIELD_SOURCE_OR_VALUE","NONCANONICAL_UTC",
+  "UNVERIFIED_OBSERVATION_CLOCK","WEATHER_AIRPORT_OR_SOURCE_MISMATCH",
+  "METAR_STATION_OR_STALENESS_NOT_VERIFIED",
+  "TAF_NOT_ISSUED_FOR_ORIGINAL_NATIVE_DEPARTURE",
+  "ADSB_INBOUND_PHYSICAL_LEG_RIGHTS_OR_ASOF_NOT_VERIFIED",
+  "ADSB_SIGNED_POSITION_AGE_MISMATCH","HISTORY_NOT_VALID_AS_OF_ISSUE"
+ ]);
  for(const row of b.observations){
   if(!row||row.flightInstanceId!==r.flightInstanceId||
      !b.fields.includes(row.field)||
      !P5_E_OPT_IN_SOURCE_FIELDS.includes(row.field)||
-     !SHA.test(row.sourceRecordId??"")||
-     row.rightsDisposition!=="EXTERNALLY_REVIEWED_ALLOW"||
-     !validValue(row))
+     !SHA.test(row.sourceRecordId??""))
+   hold("UNREVIEWED_FIELD_SOURCE_OR_VALUE");
+  const optional=!FIDS.has(row.field);
+  try{
+  if(row.rightsDisposition!=="EXTERNALLY_REVIEWED_ALLOW"||!validValue(row))
    hold("UNREVIEWED_FIELD_SOURCE_OR_VALUE");
   const available=timestamp(row.availableAtUtc);
   const observed:number=row.observedAtUtc===null?
@@ -229,18 +244,26 @@ export function selectP5EReviewedSupplementalFeatures(
    availableAtUtc:row.availableAtUtc,
    rightsDisposition:row.rightsDisposition
   });
+  }catch(error){
+   const prefix="REFUSED_P5_E_SIGNED_SUPPLEMENT_";
+   const reason=error instanceof Error&&error.message.startsWith(prefix)?error.message.slice(prefix.length):"";
+   if(!optional||!contextualReasons.has(reason))throw error;
+   // Keep only a fixed reason code, never the rejected observation/value.
+   // Rights failure never becomes an admitted feature.
+   rejected.set(row.field,"OPTIONAL_CONTEXT_REJECTED");
+  }
  }
  const selected=selectP5AmendmentEAsOfFeaturesOffline({
   flightInstanceId:r.flightInstanceId,horizon:r.horizon,
   selectedNativeTUtc:r.selectedNativeTUtc,
   cutoffUtc:r.cutoffUtc,issuedAtUtc:r.issuedAtUtc,
-  fields:b.fields,observations:obs
+  fields:b.fields,observations:obs.filter(row=>!rejected.has(row.field))
  });
  return{
   schema:"v39.phase5.e-supplement-receipt-feature-selection.v1",
   features:selected.builderInputs,
   missing:Object.fromEntries(selected.fields.map(x=>
-   [x.field,x.missingReason])),
+   [x.field,rejected.get(x.field)??x.missingReason])),
   independentSourceRightsCertifiedHere:false,
   noProviderRequests:true
  };

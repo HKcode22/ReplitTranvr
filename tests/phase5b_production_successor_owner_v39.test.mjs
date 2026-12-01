@@ -304,3 +304,98 @@ test("Day8 successor permits only the separately evidenced runtime and retention
  assert.notEqual(run("c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027","c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027").status,0);
  assert.notEqual(run("a".repeat(40),"3fa7ace6ceed8711edf2becb3f4506d1dad684e4").status,0);
 });
+
+test("990 exact CI demands distinct mandatory paths, successful real job steps and no draft auto-promotion",()=>{
+ const head="a".repeat(40);
+ const start=source.indexOf("target_990_ci_ok(){"),end=source.indexOf("target_990_review_ok(){");
+ assert(start>=0&&end>start);
+ const defs=source.slice(start,end),filterPath=fileURLToPath(new URL("../review-tools/phase5b_day8_offline_ci.jq",import.meta.url));
+ const filterText=readFileSync(filterPath,"utf8"),paths=[...filterText.matchAll(/"(\.github\/workflows\/[a-z0-9-]+\.yml)"/g)].map(m=>m[1]);
+ assert.equal(paths.length,37);assert.equal(new Set(paths).size,37);
+ const historical=".github/workflows/phase5-amendment-e-endpoint-evidence-review-offline.yml";
+ assert.ok(!paths.includes(historical));
+ const rows=paths.map(path=>({path,head_sha:head,event:"pull_request",run_attempt:1,status:"completed",conclusion:"success"}));
+ const check=workflow_runs=>({total_count:workflow_runs.length,workflow_runs});
+ const run=x=>spawnSync("bash",["-c",defs+'\ntarget_990_ci_ok "$CHECKS" "$HEAD" "$FILTER"'],{encoding:"utf8",env:{...process.env,HEAD:head,CHECKS:JSON.stringify(x),FILTER:filterPath}}).status;
+ assert.equal(run(check(rows)),0);
+ assert.notEqual(run(check([...rows.slice(0,-1),rows[0]])),0);
+ assert.notEqual(run(check(rows.slice(0,-1))),0);
+ assert.notEqual(run(check([...rows,rows[0]])),0);
+ assert.equal(run(check([...rows.slice(0,-1),{...rows.at(-1),run_attempt:2}])),0);
+ for(const bad of [{run_attempt:0},{run_attempt:1.5},{run_attempt:null},{head_sha:"b".repeat(40)},{event:"workflow_dispatch"},{status:"in_progress"},{conclusion:"failure"}])assert.notEqual(run(check([...rows.slice(0,-1),{...rows.at(-1),...bad}])),0);
+ const extra={...rows[0],path:historical,conclusion:"failure"};
+ assert.equal(run(check([...rows,extra])),0);
+ assert.equal(run(check([...rows,{...extra,path:".github/workflows/unrelated-fixture.yml",status:"in_progress",conclusion:null}])),0);
+ assert.notEqual(run({total_count:rows.length+1,workflow_runs:rows}),0);
+ assert.notEqual(run(check([...rows,{...extra,head_sha:"b".repeat(40)}])),0);
+ const job=(x)=>spawnSync("bash",["-c",defs+'\n target_990_job_ok "$CHECKS" "$HEAD" 12 2 check step'],{encoding:"utf8",env:{...process.env,HEAD:head,CHECKS:JSON.stringify({total_count:1,jobs:[{head_sha:head,run_id:12,name:"check",status:"completed",conclusion:"success",run_attempt:2,steps:[{name:"step",status:"completed",conclusion:"success"}],...x}]})}}).status;
+ assert.equal(job({}),0);
+ for(const bad of [{run_attempt:1},{run_attempt:3},{run_attempt:0},{run_attempt:1.5},{run_attempt:null},{run_id:13},{head_sha:"b".repeat(40)},{steps:[]},{conclusion:"failure"}])assert.notEqual(job(bad),0);
+ assert.match(source,/if \[\[ "\$num" == 990 \]\];then[\s\S]*?EXACT_990_DRAFT_NO_AUTO_REVIEW[\s\S]*?target_990_release_authority_ok "\$head"/);
+ assert.match(source,/actions\/runs\/\$run\/attempts\/\$attempt\/jobs/);
+ assert.match(source,/TARGET_PR=990\n OLD=d01dfe5e28e45a0bc44467d438007b9eff112759/);
+});
+
+test("staged hosted readiness receipt is exact, redacted, fresh and never a paid GO",async()=>{
+ const {validateDay8StagedReadinessReceipt}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+ const head="b".repeat(40),review="c".repeat(64),at=Date.parse("2026-12-01T08:00:00.000Z"),p={head,runId:123456,startedAt:at-1000,completedAt:at+1000,now:at+2000};
+ const x={schema:"v39.phase5b.hosted-day8-staged-readiness.v1",status:"EXACT_STAGED_HOSTED_DAY8_RESTRICTED_READBACK_NO_GO",headSha:head,reviewSha256:review,runId:"123456",observedAtUtc:new Date(at).toISOString(),restrictedReaderVerified:true,restrictedPublisherVerified:true,originalCustodyKeys:11,emptyOriginalCustody:true,budgetLedgerVerified:true,t24CatalogVerified:true,settlementCatalogVerified:true,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+ assert.equal(validateDay8StagedReadinessReceipt(x,p,review),true);
+ for(const v of [{...x,phase6PaidGo:true},{...x,emptyOriginalCustody:false},{...x,reviewSha256:"a".repeat(64)},{...x,originalCustodyKeys:10},{...x,privateMapping:"never"}])assert.throws(()=>validateDay8StagedReadinessReceipt(v,p,review),/ACTUAL_STAGED_READINESS_RECEIPT/);
+ assert.throws(()=>validateDay8StagedReadinessReceipt(x,{...p,now:at+600001},review),/ACTUAL_STAGED_READINESS_RECEIPT/);
+});
+
+test("S009 single owner launcher has named failures and skips exact installed stack without replay",()=>{
+ const path="review-tools/phase5b_day8_release_owner.sh",launcher=readFileSync(path,"utf8");
+ assert.equal(spawnSync("bash",["-n",path]).status,0);
+ const invalid=spawnSync("bash",[path,"bad"],{encoding:"utf8"});
+ assert.equal(invalid.status,2);assert.match(invalid.stderr,/stage=PRECHECK reason=EXACT_HEAD_REQUIRED/);
+ assert.match(launcher,/INDEPENDENT_EXACT_HEAD_REVIEW_MISSING/);
+ assert.match(launcher,/DRAFT_NO_AUTO_PROMOTION/);
+ assert.match(launcher,/EXACT_STACK_ALREADY_INSTALLED_NOT_REPEATED/);
+ assert.match(launcher,/EXACT_POLICY_EXISTS_VERIFY_STAGED_PINS_BEFORE_ARM_NO_REPLAY/);
+ assert.match(launcher,/PAID_EXECUTION_NOT_ARMED/);
+ assert.match(launcher,/EXACT_MERGE_REQUIRED/);
+ assert.match(launcher,/LOCAL_CHANGES_PRESERVED/);
+ assert.match(launcher,/V6_WORKSPACE_READY_FOR_PUBLICATION/);
+ assert.match(launcher,/phase5b_day8_offline_ci\.jq/);
+ assert.match(readFileSync(new URL("../scripts/v39_phase5b_day8_migration_stack_owner.mjs",import.meta.url),"utf8"),/phase5b_day8_offline_ci\.jq/);
+ assert.match(launcher,/assertFencedDay8CustodyClear/);
+ assert.match(launcher,/git switch --detach "\$M"/);
+ assert.doesNotMatch(launcher,/\bgh pr ready\b|\bgit reset\b|\bgit checkout\b|VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE/);
+});
+
+
+test("owner-authorized nonpaid cutover is exact-owner only, and every hosted authority key is refused",()=>{
+ const start=source.indexOf("target_990_owner_pr_ok(){"),end=source.indexOf("target_990_release_authority_ok(){");
+ assert(start>=0&&end>start);
+ const defs=source.slice(start,end),head="a".repeat(40),repo="HKcode22/ReplitTranvr";
+ const pr={number:990,head:{sha:head,repo:{full_name:repo}},base:{ref:"main",repo:{full_name:repo}},user:{login:"HKcode22"},state:"open",merged:false};
+ const run=(p,actor,rows)=>spawnSync("bash",["-c",defs+'\nR=HKcode22/ReplitTranvr; target_990_owner_pr_ok "$PR" "$HEAD" "$ACTOR" && target_990_owner_disarmed_ok "$ROWS"'],{encoding:"utf8",env:{...process.env,PR:JSON.stringify(p),HEAD:head,ACTOR:actor,ROWS:JSON.stringify(rows)}}).status;
+ assert.equal(run(pr,"HKcode22",[]),0);
+ assert.equal(run({...pr,state:"closed",merged:true},"HKcode22",[{name:"unrelated",value:"1"}]),0);
+ assert.notEqual(run(pr,"another-user",[]),0);
+ for(const p of [{...pr,number:989},{...pr,user:{login:"another-user"}},{...pr,head:{...pr.head,sha:"b".repeat(40)}},{...pr,head:{...pr.head,repo:{full_name:"fork/repo"}}},{...pr,base:{...pr.base,ref:"other"}},{...pr,state:"closed"}])assert.notEqual(run(p,"HKcode22",[]),0);
+ for(const name of ["P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA","P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA","P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256","P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED","P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM"])assert.notEqual(run(pr,"HKcode22",[{name,value:"0"}]),0);
+ const auth=source.slice(end,source.indexOf("target_990_tree_ok(){",end));
+ assert.match(auth,/target_990_review_ok "\$h";return/);
+ assert.match(auth,/TARGET_PR.*990.*ROUTE_MODE.*PAUSED/);
+ assert.match(auth,/for scope in repo "\$ENV"/);
+ assert.match(source,/DEPLOY_EXACT_OWNER_APPROVED_PAUSED_TARGET_990\) OWNER_NONPAID=1/);
+});
+
+test("owner-only authority is restricted to inert schema, never staged policy or paid arm",async()=>{
+ const {isDay8OwnerNonpaidSchemaMode}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+ assert.equal(isDay8OwnerNonpaidSchemaMode("INSTALL_OWNER_APPROVED_NONPAID_STACK_ONCE"),true);
+ for(const mode of ["INSTALL_REVIEWED_STACK_ONCE","INSPECT_STACK_READONLY","INSPECT_HOSTED_POLICY_READONLY","STAGE_REVIEWED_HOSTED_DAY8_ONCE","VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE","OWNER_APPROVED_NONPAID",undefined])assert.equal(isDay8OwnerNonpaidSchemaMode(mode),false);
+ const code=readFileSync("scripts/v39_phase5b_day8_migration_stack_owner.mjs","utf8");
+ assert.match(code,/if\(ownerNonpaid\)return null/);
+ assert.match(code,/const review=await assertPinned\(\);\s*need\(hash\(review\),"INDEPENDENT_EXACT_REVIEW"\)/);
+ assert.match(code,/OWNER_NONPAID_HOSTED_AUTHORITY_PRESENT/);
+ const launcher=readFileSync("review-tools/phase5b_day8_release_owner.sh","utf8");
+ assert.match(launcher,/stage=HOSTED_POLICY\nif \[\[ "\$AUTHORITY" == INDEPENDENT_REVIEW \]\];then[\s\S]*?STAGE_REVIEWED_HOSTED_DAY8_ONCE[\s\S]*?HOSTED_PAID_POLICY_NOT_STAGED_INDEPENDENT_AUTHORITY_REQUIRED/);
+ assert.match(launcher,/INSTALL_OWNER_APPROVED_NONPAID_STACK_ONCE/);
+ assert.match(launcher,/independentReview=false paidAdmission=false/);
+ assert.match(launcher,/DRAFT_NO_AUTO_PROMOTION/);
+ assert.doesNotMatch(launcher,/\bgh pr ready\b|VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE/);
+});

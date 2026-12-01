@@ -311,6 +311,29 @@ describe("read-only committed POST recovery candidate",()=>{
   await expect(recoverPhase7PostByOriginalReservation({env:x.env,source:source as any,packet:other,wire:x.wire(),consumer:x.consumer})).rejects.toThrow("EXACT_SCOPE");
   expect(x.consumer.preserveCommitted).toHaveBeenCalledOnce();
  });
+ it("F048 discovery requires one acknowledged rollback, even after lost BEGIN",async()=>{
+  const x=recoveryFixture();
+  for(const beginLost of [false,true])for(const rollbackLost of [false,true]){
+   const releases:(boolean|Error|undefined)[]=[],sqls:string[]=[];
+   const source={connect:async()=>{
+    const original=await x.pool().connect();
+    return {query:async(sql:string)=>{
+     sqls.push(sql);const value=await original.query(sql);
+     if(beginLost&&sql.startsWith("BEGIN"))throw Error("CI_DISCOVERY_BEGIN_ACK_LOST");
+     if(rollbackLost&&sql==="ROLLBACK")throw Error("CI_DISCOVERY_ROLLBACK_ACK_LOST");
+     return value;
+    },release:(error?:boolean|Error)=>{releases.push(error);}};
+   }};
+   const result=discoverPhase7CommittedPostScope(source as any,x.f.p);
+   if(rollbackLost)await expect(result).rejects.toThrow("DISCOVERY_ROLLBACK_UNACKNOWLEDGED");
+   else if(beginLost)await expect(result).rejects.toThrow("CI_DISCOVERY_BEGIN_ACK_LOST");
+   else expect(await result).toEqual(x.f.s);
+   expect(sqls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+   expect(releases).toEqual([rollbackLost]);
+   expect(sqls.every(s=>!/^INSERT|^UPDATE|^DELETE|^COMMIT/.test(s))).toBe(true);
+  }
+  expect(x.consumer.preserveCommitted).not.toHaveBeenCalled();
+ });
  it("issued recovery wire requires fresh actual audit, pinned independent key and issuer-only credentials",async()=>{
   const x=recoveryFixture(),source=x.pool();
   const env={...x.env,P6_PHASE7_POST_RECOVERY_REVIEWER_APPROVED:"1"};

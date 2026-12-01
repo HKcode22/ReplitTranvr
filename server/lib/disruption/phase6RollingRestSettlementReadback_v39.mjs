@@ -178,12 +178,18 @@ export async function verifyP6RecordedDbRootMetadata(input,evidence,client){
 
 export async function readP6RestLedgerAccounting(input,client,{expectedActor="neondb_owner",rootEvidence}={}){
  const a=scope(input);
- if(!client||typeof client.query!=="function"||!["neondb_owner","postgres"].includes(expectedActor))hold("READONLY_CLIENT");
- let open=false;
+ if(!client||typeof client.query!=="function"||typeof client.end!=="function"||!["neondb_owner","postgres"].includes(expectedActor))hold("READONLY_CLIENT");
+ // A lost BEGIN acknowledgement can leave an actual transaction. Require
+ // one acknowledged cleanup before returning any settlement evidence.
+ let open=false,attempted=false;
+ const rollback=async()=>{
+  attempted=true;
+  try{await client.query("ROLLBACK");open=false;}
+  catch{try{await client.end();}catch{}hold("ROLLBACK_UNACKNOWLEDGED");}
+ };
  try{
-  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");open=true;
-  await client.query("SET LOCAL statement_timeout='15000ms'");
-  await client.query("SET LOCAL lock_timeout='2000ms'");
+  open=true;await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await client.query("SET LOCAL statement_timeout='15000ms'; SET LOCAL lock_timeout='2000ms'");
   const ident=(await client.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int ver,pg_is_in_recovery() replica,current_setting('transaction_read_only') ro,current_setting('transaction_isolation') isolation,clock_timestamp() at")).rows[0];
   if(!ident||ident.db!=="neondb"||ident.actor!==expectedActor||ident.login!==expectedActor||
     Math.floor(ident.ver/10000)!==16||ident.replica!==false||ident.ro!=="on"||ident.isolation!=="repeatable read")hold("DB_IDENTITY");
@@ -193,8 +199,11 @@ export async function readP6RestLedgerAccounting(input,client,{expectedActor="ne
   const categoryRows=(await client.query(P6_CATEGORY_ACCOUNTING_SQL,[a.manifest])).rows;
   const unmatched=(await client.query(P6_UNATTRIBUTED_SQL,[a.manifest,a.ids,new Date(a.from).toISOString(),new Date(a.until).toISOString()])).rows[0]?.n;
   const out=summarizeP6RestLedger(input,{sourceRows,otherRows,categoryRows,observedAt:ident.at,unattributedReservationCount:unmatched});
-  await client.query("ROLLBACK");open=false;
-  return {...out,actualDbClock:true,readOnlyRepeatableRead:true,actualDbOwnershipVerified:false,
+  const final=await client.query("SELECT clock_timestamp() at");
+  const completed=dbtime(final.rows?.[0]?.at),started=dbtime(ident.at);
+  if(final.rowCount!==1||completed<started||completed-started>120000)hold("READBACK_CLOCK");
+  await rollback();
+  return {...out,completedDbClockUtc:new Date(completed).toISOString(),actualDbClock:true,readOnlyRepeatableRead:true,actualDbOwnershipVerified:false,
    ...(root?{rootCustody:root}:{})};
- }finally{if(open)await client.query("ROLLBACK").catch(()=>{});}
+ }finally{if(open&&!attempted)await rollback();}
 }

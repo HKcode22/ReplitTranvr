@@ -50,3 +50,22 @@ describe("separate PRE custody window",()=>{
   expect(()=>auditCanonicalPrePreservationWindow(contract,dispositions,[pre],now)).toThrow(/pre-custody-expired/);
  });
 });
+
+
+describe("S014 shared strict parity inventory",()=>{
+ it("refuses coercible review digests and nonboolean source presence in both custody and final audits",()=>{
+  const {bundle,dispositions,inputs}=fixture(),x=inputs[0],row=bundle.packet.rows[0];
+  const pre={horizon:x.horizon,issuedAtUtc:x.issuedAtUtc,sourceExpiresAtUtc:x.sourceExpiresAtUtc,
+   sourceFields:x.sourceFields,separatelyVerifiedFields:x.separatelyVerifiedFields,derivedFeatureBuckets:row.featureBuckets};
+  const malformed=dispositions.map((d,i)=>i===0?{...d,reviewSha256:[d.reviewSha256] as any}:d);
+  expect(()=>auditCanonicalPhase7FieldParity(contract,bundle,malformed,inputs,now)).toThrow(/complete-field-inventory/);
+  expect(()=>auditCanonicalPrePreservationWindow(contract,malformed,[pre],now)).toThrow(/complete-field-inventory/);
+  for(const change of [{present:"false"},{present:1},{availableAtUtc:[x.issuedAtUtc]}]){
+   const fields=x.sourceFields.map((f,i)=>i===0?{...f,...change}:f) as any;
+   expect(()=>auditCanonicalPhase7FieldParity(contract,bundle,dispositions,[{...x,sourceFields:fields},...inputs.slice(1)],now)).toThrow(/source-denominator/);
+   expect(()=>auditCanonicalPrePreservationWindow(contract,dispositions,[{...pre,sourceFields:fields}],now)).toThrow(/source-denominator/);
+  }
+  expect(()=>auditCanonicalPrePreservationWindow({...contract,allowedHorizons:["T-6h"]},dispositions,[pre],now)).toThrow(/pre-single-horizon-window/);
+  expect(()=>auditCanonicalPrePreservationWindow({...contract,features:[{...contract.features[0],bucketCount:1}]},dispositions,[pre],now)).toThrow(/pre-contract/);
+ });
+});

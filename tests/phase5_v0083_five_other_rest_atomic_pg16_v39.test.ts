@@ -8,7 +8,8 @@ import {Pool,type PoolClient} from "pg";
 import {createHash,randomUUID} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {afterAll,beforeAll,describe,it,expect} from "vitest";
-import {readP5BRestBudget} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
+import {readP5BRestBudget,readP5BRestBudgetInSnapshot,readP5BHostedBudgetProjectionInSnapshot,HOSTED_BUDGET_PROJECTION_PATH,HOSTED_BUDGET_PROJECTION_READ_SQL} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
+import {HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_COLUMNS,projectP6HostedBudgetCatalog} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {readP6RestLedgerAccounting} from "../server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 
@@ -205,6 +206,60 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    [manifest,q,run,rights,price,token(q,units)]
   );
  }
+ it("S009 reads exact real catalog columns with column-only grants on disposable PostgreSQL 16",async()=>{
+  // Suite beforeAll already requires exact local disposable PG16 and no provider.
+  // Test DDL is transaction-local fixture setup; rollback leaves other tests intact.
+  const c=await admin.connect(),role=HOSTED_BUDGET_ROLES[0];
+  let began=false;
+  try{
+   await c.query("BEGIN");began=true;
+   const identity=await c.query("SELECT current_database() db,current_setting('server_version_num')::int ver,current_user actor");
+   expect(identity.rows[0].db).toBe("neondb");
+   expect(identity.rows[0].actor).toBe("postgres");
+   expect(identity.rows[0].ver).toBeGreaterThanOrEqual(160000);
+   expect(identity.rows[0].ver).toBeLessThan(170000);
+   const existing=await c.query("SELECT count(*)::int n FROM pg_roles WHERE rolname=$1",[role]);
+   expect(existing.rows[0].n).toBe(0);
+   await c.query("CREATE ROLE "+role+" NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOINHERIT NOREPLICATION NOBYPASSRLS");
+   await c.query("GRANT USAGE ON SCHEMA clean TO "+role);
+   const tables=new Map<string,string[]>();
+   for(const row of HOSTED_BUDGET_COLUMNS){
+    expect(row.relation).toMatch(/^clean\.[a-z0-9_]+$/);expect(row.column_name).toMatch(/^[a-z0-9_]+$/);
+    tables.set(row.relation,[...(tables.get(row.relation)??[]),row.column_name]);
+   }
+   for(const [rel,cols] of tables)await c.query("GRANT SELECT ("+cols.join(",")+") ON "+rel+" TO "+role);
+   // Execute the real production catalog SQL with the restricted effective role.
+   // The separate live runtime performs its own exact login/reader clock check.
+   await c.query("SET LOCAL ROLE "+role);
+   const read=async()=>projectP6HostedBudgetCatalog((await c.query(HOSTED_BUDGET_CATALOG_SQL,
+    [HOSTED_BUDGET_ROLES,JSON.stringify(HOSTED_BUDGET_COLUMNS)])).rows);
+   const first=await read(),p=first.roles.find(x=>x.role===role)!;
+   expect(first.requiredColumns).toBe(34);expect(first.requiredBudgetTables).toBe(9);
+   expect(p.readableColumns).toBe(34);expect(p.writableBudgetTableCount).toBe(0);
+   expect(first.actualLedgerReadVerified).toBe(false);expect(first.phase6PaidGo).toBe(false);
+   const acl=await c.query("SELECT has_table_privilege(current_user,'clean.adb_phase6_authorization','SELECT') whole,has_column_privilege(current_user,'clean.adb_phase6_authorization','enabled','SELECT') col");
+   expect(acl.rows[0]).toEqual({whole:false,col:true});
+   // Exact ledger SQL works with these column grants, without table SELECT.
+   // Fixture transaction is writable solely to stage and roll back test DDL;
+   // production caller verifies and owns a separate READ ONLY transaction.
+   const dbStart=new Date((await c.query("SELECT clock_timestamp() at")).rows[0].at).getTime();
+   const shared=await readP5BRestBudgetInSnapshot(c,dbStart,{manifest,calendar:cal,caps:[2,0,2,4,3,5,1],chargeDays:1,totalUnits:17,peakDailyUnits:17});
+   expect(shared).toMatchObject({status:"REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO",plannedUnits:17,irreversibleReservedUnits:0,mismatchCount:0,phase6PaidGo:false});
+   await c.query("RESET ROLE");
+   await c.query("REVOKE SELECT (enabled) ON clean.adb_phase6_authorization FROM "+role);
+   await c.query("GRANT UPDATE (enabled) ON clean.adb_phase6_authorization TO "+role);
+   await c.query("SET LOCAL ROLE "+role);
+   const changed=(await read()).roles.find(x=>x.role===role)!;
+   expect(changed.readableColumns).toBe(33);
+   expect(changed.missingRequiredColumns).toEqual(["clean.adb_phase6_authorization.enabled"]);
+   expect(changed.writableBudgetTableCount).toBe(1);
+   expect(changed.metadataOnlyReadCandidate).toBe(false);
+   await c.query("ROLLBACK");began=false;
+  }finally{
+   if(began)await c.query("ROLLBACK").catch(()=>{});
+   c.release(true);
+  }
+ });
  it("default LOGIN cannot call SECURITY DEFINER, no table raw access",async()=>{
   const q=reqs.get("VALIDATION_UNIT_BUDGET")!;
   await expect(worker.query(
@@ -426,6 +481,57 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
     plannedUnits:36740,irreversibleReservedUnits:0,mismatchCount:0,readOnlyRepeatableRead:true,phase6PaidGo:false,providerCalls:0,databaseWrites:0});
    expect(categories.map(cat=>actual.categories.find((x:{category:string;cap:number})=>x.category===cat)?.cap)).toEqual([11904,384,1260,496,22400,0,296]);
    expect(actual.elapsedDateUnreservedUnits+actual.currentAndFutureDateUnreservedUpperBound).toBe(36740);
+   // Reuse the already seeded exact commissioned 37-day budget. Stage
+   // additive fixture DDL only within a rollback-only disposable transaction.
+   await c.query("BEGIN");
+   try{
+    const role="phase6_private_frozen_reader_v39";
+    await c.query("CREATE SCHEMA IF NOT EXISTS phase6_private");
+    await c.query("CREATE ROLE "+role+" NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOINHERIT NOREPLICATION NOBYPASSRLS");
+    await c.query("GRANT USAGE ON SCHEMA phase6_private TO "+role);
+    const sql=readFileSync(HOSTED_BUDGET_PROJECTION_PATH,"utf8");
+    expect(sql.match(/^BEGIN;$/gm)).toHaveLength(1);
+    expect(sql.match(/^COMMIT;$/gm)).toHaveLength(1);
+    await c.query(sql.replace(/^BEGIN;$/m,"").replace(/^COMMIT;$/m,""));
+    await c.query("SET LOCAL ROLE "+role);
+    const started=new Date((await c.query("SELECT clock_timestamp() at")).rows[0].at).getTime();
+    const projected=await readP5BHostedBudgetProjectionInSnapshot(c,started,"postgres");
+    expect(projected).toMatchObject({status:actual.status,plannedUnits:actual.plannedUnits,
+     irreversibleReservedUnits:actual.irreversibleReservedUnits,categories:actual.categories,days:actual.days,
+     day8SourceBaseBudgetCells:actual.day8SourceBaseBudgetCells,day8OutcomeBudgetCell:actual.day8OutcomeBudgetCell,unresolvedDatabaseStops:actual.unresolvedDatabaseStops,
+     mismatchCount:0,aggregateProjectionVerified:true,directBudgetTableRead:false,phase6PaidGo:false});
+    expect(projected!.readOnlyRepeatableRead).toBeUndefined();
+    // Catalog OIDs avoid name resolution under a role with no clean USAGE.
+    // Preserve the existing denied raw-read test and never grant access for CI.
+    const permission=await c.query(`SELECT
+     has_any_column_privilege(current_user,t.oid,'SELECT') raw,
+     has_schema_privilege(current_user,n.oid,'USAGE') schema_usage
+     FROM pg_catalog.pg_class t JOIN pg_catalog.pg_namespace n ON n.oid=t.relnamespace
+     WHERE n.nspname='clean' AND t.relname='adb_phase6_authorization'`);
+    expect(permission.rowCount).toBe(1);
+    expect(permission.rows[0]).toEqual({raw:false,schema_usage:false});
+    await c.query("SAVEPOINT raw_denied");
+    await expect(c.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization")).rejects.toThrow(/permission denied/);
+    await c.query("ROLLBACK TO SAVEPOINT raw_denied");
+    await c.query("SAVEPOINT stop_raw_denied");
+    await expect(c.query("SELECT resolved FROM clean.adb_incident_stop")).rejects.toThrow(/permission denied/);
+    await c.query("ROLLBACK TO SAVEPOINT stop_raw_denied");
+    await c.query("RESET ROLE");
+    await c.query("INSERT INTO clean.adb_incident_stop(cause,occurred_at_utc,detail,resolved) VALUES('deletion',clock_timestamp(),'{\"synthetic\":true}'::jsonb,false)");
+    await c.query("SET LOCAL ROLE "+role);
+    const stopped=await readP5BHostedBudgetProjectionInSnapshot(c,started,"postgres");
+    expect(stopped).toMatchObject({unresolvedDatabaseStops:actual.unresolvedDatabaseStops+1,mismatchCount:0,phase6PaidGo:false});
+    await c.query("RESET ROLE");
+    await c.query("UPDATE clean.adb_phase6_authorization SET calendar_hash=$1 WHERE singleton_key",[cal]);
+    await c.query("SET LOCAL ROLE "+role);
+    expect((await c.query(HOSTED_BUDGET_PROJECTION_READ_SQL)).rows[0].v).toEqual({schema:"v39.phase5b.frozen-rest-budget-aggregate.v1",authorized:false});
+    await expect(readP5BHostedBudgetProjectionInSnapshot(c,started,"postgres")).rejects.toThrow("PROJECTION_FROZEN_SCOPE");
+    await c.query("RESET ROLE");
+    await c.query("UPDATE clean.adb_phase6_authorization SET calendar_hash=$1 WHERE singleton_key",[input.calendarSha256]);
+    await c.query("GRANT EXECUTE ON FUNCTION phase6_private.read_frozen_rest_budget_aggregate_v39() TO PUBLIC");
+    await c.query("SET LOCAL ROLE "+role);
+    await expect(readP5BHostedBudgetProjectionInSnapshot(c,started,"postgres")).rejects.toThrow("PROJECTION_CATALOG_DRIFT");
+   }finally{await c.query("ROLLBACK");}
    const after=(await c.query("SELECT clock_timestamp() at,current_setting('transaction_read_only') ro")).rows[0];
    expect(Date.parse(actual.observedAtUtc)).toBeGreaterThanOrEqual(Date.parse(actual.snapshotObservedAtUtc));
    expect(Date.parse(actual.observedAtUtc)).toBeLessThanOrEqual(new Date(after.at).getTime());expect(after.ro).toBe("off");

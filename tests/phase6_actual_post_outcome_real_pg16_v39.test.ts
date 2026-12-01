@@ -128,7 +128,16 @@ active("actual V0079 + POST original on disposable PostgreSQL16",()=>{
     else expect((await attempt).uniqueRetainedPreFlights).toBe(2);
     expect(rollbackCount).toBe(1);expect(releases).toEqual([rollbackLost]);
     expect(completedClockReads).toBe(beginLost?0:1);
+    // Same real restricted fault port, now through original-reservation
+    // discovery. It must not return a receipt or recycle uncertain state.
+    rollbackCount=0;releases.length=0;completedClockReads=0;
+    const discovery=discoverPhase7CommittedPostScope(faulted as any,p);
+    if(rollbackLost)await expect(discovery).rejects.toThrow("DISCOVERY_ROLLBACK_UNACKNOWLEDGED");
+    else if(beginLost)await expect(discovery).rejects.toThrow("CI_POST_BEGIN_ACK_LOST");
+    else expect(await discovery).toEqual(scope);
+    expect(rollbackCount).toBe(1);expect(releases).toEqual([rollbackLost]);
    }
+   console.log("F048_ACTUAL_POST_DISCOVERY_RESTRICTED_TRANSACTION_CLEANUP_PASS");
    expect((await readP6CommittedPostOutcomeObservability(restricted as any,scope)).uniqueRetainedPreFlights).toBe(2);
    console.log("F048_ACTUAL_POST_RESTRICTED_TRANSACTION_CLEANUP_AND_FINAL_CLOCK_PASS");
    // Exercise the real restricted SQL recovery lookup and receipt validation.

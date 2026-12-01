@@ -1,5 +1,5 @@
 {
-  "asOfUtc": "2026-11-30T03:19:51.617995Z",
+  "asOfUtc": "2026-12-01T01:46:31.748Z",
   "exactCandidate": "3247e1d2 exact first-attempt hosted CI 34/34, bounded owner/bootstrap 666/666, Linux handoff 21/21, tested tree c4b6e986. I168/T165 known terminal original POST peer-preservation follow-up requires exact successor CI. No new production deployment or scientific closure.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
@@ -113,9 +113,17 @@
         "I170",
         "I171",
         "I173",
-        "I175"
+        "I175",
+        "I176",
+        "I178",
+        "I179",
+        "I180",
+        "I182",
+        "I183",
+        "I184",
+        "I185"
       ],
-      "next": "Verify known acknowledged nonpaid fresh commissioning, Day5 preparation and exact actor-only PRE diagnostics through same-ID read-only observation, original private custody and original cutoff; no paid SOURCE pending continuation, duplicate dispatch or broad unattended reliability claim.",
+      "next": "Actual Dec1 01:46:31Z owner prewindow readback has eight zero counters and exactly two known actor-only SOURCE runs. Recheck at coordinated exact-main cutover; old runner termination and custody remain unproved. Hosted preparation, exact budget/admission, durable original intent/ACK and settlement remain unverified; staged aggregate projection is not required for the already available owner budget audit. No replay or automatic restart. Verify original physical-date/category headroom at each fresh prearm, separate from actual signed partition admission. Verify exact durable original intent/ACK readback, no replay and independent production evidence; hosted wiring remains open. Require actual zero unresolved database STOP in the same fresh hosted ledger snapshot; preserve no-authority/accounting distinction. Verify hosted read-only first-window readiness for each original horizon, independent witnessed admission and durable custody still required. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. Exact hosted operation custody installation, signed private input/history and end-to-end admission/settlement integration still required. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -124,9 +132,10 @@
       "id": "F008",
       "classification": "PARTIAL_OR_OPEN",
       "implementations": [
-        "I006"
+        "I006",
+        "I177"
       ],
-      "next": "Verify actual failure receipt lineage, not ACK",
+      "next": "Verify actual failure receipt lineage, not ACK Verify live fixed PREARM marker and exact child disposition after reviewed deployment; live logs are operational metadata only.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -158,9 +167,13 @@
         "I169",
         "I170",
         "I171",
-        "I175"
+        "I175",
+        "I181",
+        "I182",
+        "I183",
+        "I185"
       ],
-      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate.",
+      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Verify fresh original T24 witnessed continuation only for newly admitted later SOURCE and exact Day8 settlement calendar; production acceptance separate. Verify hosted read-only first-window readiness for each original horizon, independent witnessed admission and durable custody still required. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -221,7 +234,7 @@
         "I151",
         "I153"
       ],
-      "next": "Current-main full retention46192923640 passed both jobs after actual #986/relay32 deployment. Preserve historical missed deadline, independent retention and separate future reliability/backup evidence.",
+      "next": "Actual 46539989071 late private cleanup cleared 204 hard-due packets and one index in two independently verified batches; later 46554420027 succeeded. Preserve deadline recurrence; establish future timely independent retention and separate backup evidence.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -392,9 +405,10 @@
         "I169",
         "I170",
         "I171",
-        "I175"
+        "I175",
+        "I183"
       ],
-      "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate.",
+      "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -540,7 +554,7 @@
       "closureStatus": "CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "evidence_integrity",
-      "closureEvidence": "Register crosswalk parser failure 45800099500 and T038 invalid test-path metadata 45810213223 corrected; exact 454349c9 46/46. Recurrence 45880797152 (missing reciprocal F026/I057 link) repaired in d39097d2; focused 45880957835 and full exact 20/20 passed. On Nov27, T116 caught a separate F009 register/matrix evidence drift in run 45988378322; the canonical F009 row was synchronized without changing its closure label. Exact #981 runs 45989825020 (head 51267a1b16d5cf76f04c5f65a8fa940a2772aa6d) and 45993869374 (head 94aa1f6c1c1d7e078cc7ac1d1e8148cca903e366) passed T116 and both workflow jobs, including disposable PostgreSQL 16. This closes only register/closure-matrix integrity; it is not production SOURCE, retention, or scientific-data closure."
+      "closureEvidence": "Register crosswalk parser failure 45800099500 and T038 invalid test-path metadata 45810213223 corrected; exact 454349c9 46/46. Recurrence 45880797152 (missing reciprocal F026/I057 link) repaired in d39097d2; focused 45880957835 and full exact 20/20 passed. On Nov27, T116 caught a separate F009 register/matrix evidence drift in run 45988378322; the canonical F009 row was synchronized without changing its closure label. Exact #981 runs 45989825020 (head 51267a1b16d5cf76f04c5f65a8fa940a2772aa6d) and 45993869374 (head 94aa1f6c1c1d7e078cc7ac1d1e8148cca903e366) passed T116 and both workflow jobs, including disposable PostgreSQL 16. This closes only register/closure-matrix integrity; it is not production SOURCE, retention, or scientific-data closure. Nov30 exact candidate 249decc run 46555733995 exposed F007/I176 mapping drift; corrected reciprocal closure-matrix mapping, with successor exact CI pending."
     },
     {
       "id": "F033",
@@ -665,7 +679,7 @@
         "I083",
         "I172"
       ],
-      "next": "Reconcile current-main scheduled heartbeat, primary-FIDS and hourly retention freshness gaps and their cause; require actual independent retention receipts. No scheduled events followed the 02:34Z controller, 01:20Z primary-FIDS, or 03:48Z sentinel through 08:45Z while workflows remained active. The owner-dispatched 08:34Z two-job backstop does not restore schedule freshness or prove physical deletion.",
+      "next": "Reconcile 46504710609/46515401473/46530722676 stale controller failures; later green 46552298266 still NEED_ATTENTION_NO_GO. Establish actual early draw and retention execution, independent of wake ACK.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -690,9 +704,13 @@
         "I165",
         "I166",
         "I168",
-        "I169"
+        "I169",
+        "I179",
+        "I181",
+        "I184",
+        "I185"
       ],
-      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification. I168/T165 candidate counts confirmed missed original admissions separately and preserves still-valid peer windows; strict prior intent/ACK and exact history checks remain. Actual durable outcome evidence still required. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate.",
+      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification. I168/T165 candidate counts confirmed missed original admissions separately and preserves still-valid peer windows; strict prior intent/ACK and exact history checks remain. Actual durable outcome evidence still required. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Verify exact durable original intent/ACK readback, no replay and independent production evidence; hosted wiring remains open. Verify fresh original T24 witnessed continuation only for newly admitted later SOURCE and exact Day8 settlement calendar; production acceptance separate. Exact hosted operation custody installation, signed private input/history and end-to-end admission/settlement integration still required. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -1359,16 +1377,36 @@
   },
   "registerCounts": {
     "failures": 59,
-    "implementations": 174,
-    "regressionScenarios": 170,
+    "implementations": 185,
+    "regressionScenarios": 182,
     "incompleteComponents": 10
   },
   "currentIteration": {
     "newFailureFamilies": 0,
-    "newImplementations": [],
-    "newRegressionScenarios": [],
+    "newImplementations": [
+      "I177",
+      "I178",
+      "I179",
+      "I180",
+      "I181",
+      "I182",
+      "I183",
+      "I184",
+      "I185"
+    ],
+    "newRegressionScenarios": [
+      "T174",
+      "T175",
+      "T176",
+      "T177",
+      "T178",
+      "T179",
+      "T180",
+      "T181",
+      "T182"
+    ],
     "newComponents": 0,
-    "newFailureClosures": 1,
+    "newFailureClosures": 0,
     "newScientificClosures": 0,
     "newCompletedComponents": 0
   },

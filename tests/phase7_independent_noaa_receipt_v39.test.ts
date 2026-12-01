@@ -1,4 +1,4 @@
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {verifyP7IndependentPublicNoaaArtifact,mergeP7VerifiedNoaaIntoBoundPreBundle,enrichP7NativeFeatureReviewWithNoaa,verifyP7NoaaExactPreLaneEvidence,readP7WeatherOnlyForPresentPermit,type P7PublicNoaaArtifactReceipt} from "../server/lib/disruption/phase7IndependentNoaaReceipt_v39";
 const sha=(b:Buffer|string)=>createHash("sha256").update(b).digest("hex");
@@ -49,6 +49,29 @@ it("native publisher handoff requests only public stations, keeps private FIDS b
  expect(JSON.stringify(x)).not.toContain("leg:fixture");
  expect(x.privateDecisions[0].compiled.bundle.observations).toHaveLength(3);
  expect(b.observations).toHaveLength(1);
+ for(const [bad,status] of [
+  [async()=>{throw Error("archive unavailable");},"OPTIONAL_WEATHER_READ_UNAVAILABLE_BASE_PRE_ONLY"],
+  [async()=>[{...fixture("METAR",[metar]),sourceJsonText:"[]"}],"OPTIONAL_WEATHER_EVIDENCE_REJECTED_BASE_PRE_ONLY"],
+  [async()=>null,"OPTIONAL_WEATHER_EVIDENCE_REJECTED_BASE_PRE_ONLY"]
+ ] as const){
+  let calls=0;
+  const dropped=await enrichP7NativeFeatureReviewWithNoaa({env,handoff:h,featureReview:f,port:{readReviewedWeatherArtifacts:async()=>{calls++;return await bad() as any}},forbiddenSignerFingerprints:[]});
+  expect(calls).toBe(1);
+  expect(dropped).toMatchObject({weatherSourceStatus:status,matchedCount:1,weatherPresentFields:0,weatherMissingFields:4,weatherArtifactCount:0,providerCalls:0,dbWrites:0,phase6PaidGo:false});
+  expect(dropped.privateDecisions[0].compiled.bundle.observations).toEqual(b.observations);
+  expect(JSON.stringify(dropped)).not.toContain("leg:fixture");
+ }
+ vi.useFakeTimers();
+ try{
+  const stuck=enrichP7NativeFeatureReviewWithNoaa({env,handoff:h,featureReview:f,port:{readReviewedWeatherArtifacts:()=>new Promise(()=>{})},forbiddenSignerFingerprints:[]});
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await stuck).toMatchObject({weatherSourceStatus:"OPTIONAL_WEATHER_READ_UNAVAILABLE_BASE_PRE_ONLY",matchedCount:1,weatherPresentFields:0,weatherMissingFields:4});
+ }finally{vi.useRealTimers();}
+ const badBase=Object.defineProperty({...d,compiled:{...d.compiled,sameOriginalNativeOperatingLegBoundOnly:false}},"privateWeatherJoinScope",{value:d.privateWeatherJoinScope});
+ const broken=Object.defineProperty({...f},"privateDecisions",{value:[badBase]});
+ let archiveCalls=0;
+ await expect(enrichP7NativeFeatureReviewWithNoaa({env,handoff:h,featureReview:broken,port:{readReviewedWeatherArtifacts:async()=>{archiveCalls++;return []}},forbiddenSignerFingerprints:[]})).rejects.toThrow("MATCHED_ORIGINAL_ROUTE");
+ expect(archiveCalls).toBe(0);
  await expect(enrichP7NativeFeatureReviewWithNoaa({env,handoff:h,featureReview:f,port,forbiddenSignerFingerprints:[env.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256]})).rejects.toThrow("NATIVE_REVIEW_HANDOFF");
 });
 
