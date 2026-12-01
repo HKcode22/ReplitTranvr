@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
 import {
  P6_AUTO_CONTROL_HEARTBEAT_V39,
  P6_EXISTING_CONTROLLER_LANES,
@@ -632,49 +633,40 @@ test("independent dispatch requires a complete unique exact-main job set before 
  const fallback=await observeP6IndependentDispatches(report,arm,reader({total_count:1,jobs:[unrelated]}));assert.equal(fallback.SOURCE.runId,980);assert.equal(olderReads.length,1);
 });
 
- 
-// F034/F041: actual runs 46620251069 and 46635178268 sampled five active
-// lanes before their already-dispatched workers subsequently succeeded.
-// Observe the exact same workers after one bounded shared wait, without
-// hiding real failure or changing V6.
-test("heartbeat pre-observation rechecks five affected fresh exact pending lanes without altering failure semantics",async()=>{
- const {observeRecentHeartbeatWorkers}=await import("../review-tools/phase6_heartbeat_recent_worker_observation.mjs");
- const lane=n=>P6_EXISTING_CONTROLLER_LANES.find(x=>x.lane===n);
- const affected=["SOURCE","PRE","PRE_RECOVERY","PRE_ENROLLMENT","T24"];
- const arm={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"true",P6_ROLLING_CONTROLLER_ENABLED:"1",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0"};
- const rows=affected.map((n,i)=>({...run(800+i,{event:"workflow_dispatch",status:"in_progress",conclusion:null,created:"2026-11-14T01:59:45Z"}),
-  path:".github/workflows/"+lane(n).workflow,run_attempt:1}));
- const runCase=async({initial=rows,terminal=rows.map(r=>({...r,status:"completed",conclusion:"success"})),badHistory=false}={})=>{
-  const reads=[],waits=[];
-  const report=await observeRecentHeartbeatWorkers(arm,{now:()=>new Date(T),wait:async ms=>{waits.push(ms);},fetcher:async(url,opts)=>{
-   assert.equal(opts.method,"GET");assert.equal(opts.redirect,"error");reads.push(url);
-   const i=rows.findIndex(r=>url.includes(r.path.replace(".github/workflows/","")+"/runs?"));
-   if(i>=0)return {ok:true,json:async()=>({total_count:badHistory?2:1,workflow_runs:[initial[i]]})};
-   const j=rows.findIndex(r=>url.endsWith("/actions/runs/"+r.id));
-   assert(j>=0);return {ok:true,json:async()=>terminal[j]};
-  }});
-  assert.equal(report.providerCalls,0);assert.equal(report.dispatches,0);assert.equal(report.collectionVerified,false);
-  return {report,reads,waits};
- };
- const good=await runCase();
- assert.deepEqual(good.waits,[35000]);assert.equal(good.reads.length,10);
- assert.deepEqual(good.report.workers.map(w=>w.lane),affected);
- assert(good.report.workers.every(w=>w.state==="EXACT_WORKER_TERMINAL_RECHECK_NOT_COLLECTION_PROOF"&&w.conclusion==="success"));
- const terminal=rows.map(r=>({...r,status:"completed",conclusion:"success"}));
- const failed=await runCase({terminal:[{...rows[0],status:"completed",conclusion:"failure"},rows[1],...terminal.slice(2)]});
- assert.equal(failed.report.workers[0].conclusion,"failure");
- assert.equal(failed.report.workers[1].state,"EXACT_WORKER_STILL_PENDING");
- const drift=await runCase({terminal:[{...rows[0],head_sha:"c".repeat(40),status:"completed",conclusion:"success"},{...rows[1],run_attempt:2,status:"completed",conclusion:"success"},...terminal.slice(2).map(r=>({...r,id:r.id+100}))]});
- assert(drift.report.workers.every(w=>w.state==="EXACT_WORKER_RECHECK_UNAVAILABLE"));
- const noWait=await runCase({initial:[terminal[0],{...rows[1],created_at:"2026-11-14T01:55:00Z"},...terminal.slice(2)]});
- assert.deepEqual(noWait.waits,[]);assert.equal(noWait.reads.length,5);
- for(const disabled of [{P6_HEARTBEAT_COLLECTION_EXPECTED:"false"},{P6_ROLLING_CONTROLLER_ENABLED:"0"},{P6_ROLLING_DIRECT_RECOVERY_ENABLED:"1"}]){
-  const off=await observeRecentHeartbeatWorkers({...arm,...disabled},{fetcher:async()=>{throw Error("disabled observation must not read")},wait:async()=>{throw Error("disabled observation must not wait")}});
-  assert.equal(off.status,"HEARTBEAT_PREOBSERVATION_NOT_NEEDED");assert.equal(off.waitedMs,0);assert.deepEqual(off.workers,[]);
- }
- const unavailable=await runCase({badHistory:true});
- assert.deepEqual(unavailable.waits,[]);assert(unavailable.report.workers.every(w=>w.state==="OBSERVATION_UNAVAILABLE"));
+// F034/F041: the old pre-observer's five-to-ten additional GETs were not
+// used by the incident classifier. The exact workflow now only offsets
+// its read-only observation. Exercise the actual Bash, without sleeping,
+// making network calls, or changing any worker or scientific clocks.
+test("one bounded heartbeat-only offset replaces redundant pre-observation and preserves failure exit",()=>{
  const workflow=readFileSync(new URL("../.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",import.meta.url),"utf8");
- assert(workflow.includes("node review-tools/phase6_heartbeat_recent_worker_observation.mjs\n            node scripts/v39_phase6_github_controller_heartbeat_v39.mjs"));
+ const begin=workflow.indexOf('          if [ "$P6_CONTROLLER_HEARTBEAT_CONFIRM" = PREVIEW_ROLLING_CONTROLLER_READONLY_NO_PROVIDER_NO_DISPATCH ]; then');
+ const end=workflow.indexOf("      - name: Preserve independent exact window readback",begin);
+ assert(begin>=0&&end>begin);
+ const body=workflow.slice(begin,end).split("\n").map(x=>x.replace(/^ {10}/,"")).join("\n");
+ const active={GITHUB_EVENT_NAME:"workflow_dispatch",P6_CONTROLLER_HEARTBEAT_CONFIRM:"READONLY_GITHUB_CONTROLLER_HEALTH_NO_PROVIDER_NO_GO",
+  P6_HEARTBEAT_COLLECTION_EXPECTED:"true",P6_ROLLING_CONTROLLER_ENABLED:"1",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0",MOCK_NODE_STATUS:"0"};
+ const runCase=(patch={})=>spawnSync("bash",["-c",
+  'set -Eeuo pipefail\nsleep(){ printf "WAIT:%s\\n" "$*"; }\nnode(){ printf "NODE:%s\\n" "$*"; return "$MOCK_NODE_STATUS"; }\n'+body],{
+   encoding:"utf8",env:{PATH:process.env.PATH,...active,...patch},timeout:2000});
+ const good=runCase();
+ assert.equal(good.status,0);assert.match(good.stdout,/^WAIT:35\nNODE:scripts\/v39_phase6_github_controller_heartbeat_v39\.mjs\n/);
+ assert.equal((good.stdout.match(/WAIT:/g)??[]).length,1);
+ assert.equal((good.stdout.match(/NODE:/g)??[]).length,1);
+ for(const off of [{GITHUB_EVENT_NAME:"schedule",P6_CONTROLLER_HEARTBEAT_CONFIRM:""},
+   {P6_HEARTBEAT_COLLECTION_EXPECTED:"false"},{P6_ROLLING_CONTROLLER_ENABLED:"0"},{P6_ROLLING_DIRECT_RECOVERY_ENABLED:"1"}]){
+  const result=runCase(off);assert.equal(result.status,0);assert.doesNotMatch(result.stdout,/WAIT:/);
+  assert.match(result.stdout,/NODE:scripts\/v39_phase6_github_controller_heartbeat_v39\.mjs/);
+ }
+ for(const [confirm,script] of [
+  ["PREVIEW_ROLLING_CONTROLLER_READONLY_NO_PROVIDER_NO_DISPATCH","v39_phase6_rolling_github_preview_v39.mjs"],
+  ["READONLY_FAILED_ROLLING_CUSTODY_NO_REPLAY_NO_PROVIDER","v39_phase6_rolling_failure_readback_v39.mjs"],
+  ["READONLY_TERMINAL_ROLLING_WINDOW_CUSTODY_NO_PROVIDER_NO_GO","v39_phase6_rolling_window_terminal_readback_v39.mjs"]]){
+  const result=runCase({P6_CONTROLLER_HEARTBEAT_CONFIRM:confirm});assert.equal(result.status,0);
+  assert.doesNotMatch(result.stdout,/WAIT:/);assert(result.stdout.includes("NODE:scripts/"+script));
+ }
+ const failed=runCase({MOCK_NODE_STATUS:"2"});
+ assert.equal(failed.status,2);assert.match(failed.stdout,/WAIT:35/);
+ assert.doesNotMatch(failed.stdout,/PHASE6_GITHUB_AUTO_HEARTBEAT_OBSERVED_NO_PROVIDER_NO_DB_NO_GO/);
  assert(!workflow.includes("continue-on-error: true"));
+ assert(!workflow.includes("phase6_heartbeat_recent_worker_observation.mjs"));
 });

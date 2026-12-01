@@ -50,7 +50,6 @@ on:
       - 'tests/phase6_rolling_failure_readback_v39.test.mjs'
       - 'tests/phase6_rolling_github_preview_v39.test.mjs'
       - 'tests/phase6_autonomous_github_controller_heartbeat_v39.test.mjs'
-      - 'review-tools/phase6_heartbeat_recent_worker_observation.mjs'
       - 'server/lib/disruption/phase6RollingGithubController_v39.mjs'
       - 'tests/phase6_rolling_github_controller_v39.test.mjs'
       - '.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml'
@@ -161,10 +160,17 @@ jobs:
           elif [ "$P6_CONTROLLER_HEARTBEAT_CONFIRM" = READONLY_TERMINAL_ROLLING_WINDOW_CUSTODY_NO_PROVIDER_NO_GO ]; then
             node scripts/v39_phase6_rolling_window_terminal_readback_v39.mjs
           else
-            # The independent wake starts the five affected worker lanes before this observer.
-            # Recheck only fresh exact pending workers once; the unchanged heartbeat
-            # still decides whether any real incident requires a nonzero exit.
-            node review-tools/phase6_heartbeat_recent_worker_observation.mjs
+            # Relay-dispatched health probes observed sibling workers before
+            # completion (F034/F041). A single bounded observation offset,
+            # not another worker read/dispatch layer. The original classifier
+            # still checks actual exact run/job metadata and reports failures.
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch &&
+                  "$P6_CONTROLLER_HEARTBEAT_CONFIRM" == READONLY_GITHUB_CONTROLLER_HEALTH_NO_PROVIDER_NO_GO &&
+                  "$P6_HEARTBEAT_COLLECTION_EXPECTED" == true &&
+                  "$P6_ROLLING_CONTROLLER_ENABLED" == 1 &&
+                  "$P6_ROLLING_DIRECT_RECOVERY_ENABLED" != 1 ]]; then
+              sleep 35
+            fi
             node scripts/v39_phase6_github_controller_heartbeat_v39.mjs
           fi
           echo 'PHASE6_GITHUB_AUTO_HEARTBEAT_OBSERVED_NO_PROVIDER_NO_DB_NO_GO'
