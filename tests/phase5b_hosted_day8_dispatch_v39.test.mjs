@@ -121,7 +121,7 @@ function continuationFixture({duringAdmission=false}={}){
   return id;
  };
  const readCustody=async operation=>({events:custody.get(operation)??[],observedAtUtc:iso(at),independentRestrictedReadback:true,permitDispatch:false,phase6PaidGo:false});
- const args={ctx:{head,parentRunId:parent,reviewSha256:policy},ports:{readCustody,now:()=>at},get:async path=>{const x=runs.get(Number(path.split("/").at(-1)));assert.ok(x);return x;},guard:async()=>{},clock:()=>at,mode:"POST",
+ const args={ctx:{head,parentRunId:parent,reviewSha256:policy},ports:{readCustody,now:()=>at,guard:async()=>{}},get:async path=>{const x=runs.get(Number(path.split("/").at(-1)));assert.ok(x);return x;},guard:async()=>{},clock:()=>at,mode:"POST",
   readHistory:async()=>{calls.push("history");throw Error("unexpected new admission");},readBudget:async()=>{throw Error("unexpected new admission");},readAccount:()=>{throw Error("unexpected new admission");},
   observeWorkflow:async(c,o)=>{calls.push(o.id);const receipt=artifacts.get(o.id),proof={head,runId:o.id,startedAt:Date.parse(o.run.created_at),completedAt:o.workflow===CONDITIONAL_PAID_WORKFLOW?W+1000:pubAt+1000,now:at};o.validateReceipt(receipt,proof);return {receipt};}};
  const environment={...env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:policy};

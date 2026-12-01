@@ -13,7 +13,7 @@ describe("P25 Replit published callback release configuration",()=>{
   expect(section).toContain('deploymentTarget = "autoscale"');
   // Explicit Phase5 reviewed build still compiles callback-only binary only
   // after exact source/config equivalence; Gate4 historical builder retained.
-  expect(section).toContain('build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "aeba5d76066ee1cc7e1470a30147dc0d19dde4d3"]');
+  expect(section).toContain('build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "8a0740ced738ca5126cab2833ef5adf75036b007"]');
   const wrapper=readFileSync("scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh","utf8");
   expect(wrapper).toContain('V39_CALLBACK_ONLY_BUILD=1 V39_BUILD_GIT_HEAD="$PIN" npm run build');
   expect(wrapper).toContain('git diff --quiet "$PIN" HEAD');

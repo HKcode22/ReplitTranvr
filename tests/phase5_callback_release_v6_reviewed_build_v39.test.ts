@@ -1,11 +1,11 @@
 import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
-const PIN="aeba5d76066ee1cc7e1470a30147dc0d19dde4d3",FILE="scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh";
+const PIN="8a0740ced738ca5126cab2833ef5adf75036b007",FILE="scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh";
 describe("V6 candidate callback-only source release (no publication)",()=>{
  it("pins the committed source ancestor and keeps strict source equivalence",()=>{
   const source=readFileSync(FILE,"utf8"),cfg=readFileSync(".replit","utf8");
-  expect(cfg).toContain('build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "aeba5d76066ee1cc7e1470a30147dc0d19dde4d3"]');
+  expect(cfg).toContain('build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "8a0740ced738ca5126cab2833ef5adf75036b007"]');
   expect(source).toContain('git merge-base --is-ancestor "$PIN" HEAD');
   expect(source).toContain("client server shared package.json package-lock.json scripts");
   expect(source).toContain('git show "$PIN:.replit"');

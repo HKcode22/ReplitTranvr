@@ -123,8 +123,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          if grep -Fxq 'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "aeba5d76066ee1cc7e1470a30147dc0d19dde4d3"]' .replit; then
-            bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh aeba5d76066ee1cc7e1470a30147dc0d19dde4d3 --verify-only
+          if grep -Fxq 'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "8a0740ced738ca5126cab2833ef5adf75036b007"]' .replit; then
+            bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh 8a0740ced738ca5126cab2833ef5adf75036b007 --verify-only
             echo 'publishable=true' >> "$GITHUB_OUTPUT"
             echo 'V6 exact source equivalence verified; offline callback-only binary build required; no deployment.' >> "$GITHUB_STEP_SUMMARY"
           elif [[ "$BUILD_IDENTITY_CANDIDATE" == true ]];then
@@ -146,16 +146,16 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          if grep -Fxq 'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "aeba5d76066ee1cc7e1470a30147dc0d19dde4d3"]' .replit; then
-            bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh aeba5d76066ee1cc7e1470a30147dc0d19dde4d3
+          if grep -Fxq 'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "8a0740ced738ca5126cab2833ef5adf75036b007"]' .replit; then
+            bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh 8a0740ced738ca5126cab2833ef5adf75036b007
           else
             bash scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh
           fi
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           import cp from 'node:child_process';
-          const isV6=fs.readFileSync('.replit','utf8').split('\n').includes('build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "aeba5d76066ee1cc7e1470a30147dc0d19dde4d3"]');
-          const expected=isV6?'aeba5d76066ee1cc7e1470a30147dc0d19dde4d3':'c3c3050e12c4e327f9c82c35c95f856f3c1cbd20';
+          const isV6=fs.readFileSync('.replit','utf8').split('\n').includes('build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "8a0740ced738ca5126cab2833ef5adf75036b007"]');
+          const expected=isV6?'8a0740ced738ca5126cab2833ef5adf75036b007':'c3c3050e12c4e327f9c82c35c95f856f3c1cbd20';
           const actual=cp.execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
           const meta=JSON.parse(fs.readFileSync('dist/v39-build-meta.json','utf8'));
           const p=JSON.parse(fs.readFileSync('dist/v39-snapshot-provenance.json','utf8'));

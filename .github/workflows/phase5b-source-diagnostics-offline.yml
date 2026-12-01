@@ -124,6 +124,7 @@ on:
       - 'tests/phase5b_paused_production_audit_owner_v39.test.mjs'
       - 'scripts/v39_phase5b_conditional_post_pilot_owner.mjs'
       - 'scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs'
+      - 'scripts/v39_phase5b_day8_migration_stack_owner.mjs'
       - 'migrations/staged/V0120__phase5b_day8_post_settlement_v39.sql'
       - 'tests/phase5b_hosted_day8_dispatch_v39.test.mjs'
       - 'tests/phase5b_conditional_query_scope_real_pg16_v39.mjs'
