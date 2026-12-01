@@ -22,7 +22,7 @@ describe("Gate4 historical reviewed-content identity preserved after Phase5 rele
   const config=readFileSync(".replit","utf8");
   const phase5=readFileSync("scripts/v39_phase5_reviewed_source_build_v39.sh","utf8");
   expect(config).toContain(
-   'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "89839f58bcd56b80b48912185d6e1a94b7f6d446"]');
+   'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "0e3ffcc36e63ec000d27b6a1f2549d73edc89182"]');
   expect(config).toContain('"V39_GATE05_DURABLE_CUSTODY_REQUIRED=1"');
   expect(config).toContain('"V39_CALLBACK_ONLY_RUNTIME=1"');
   expect(config).toContain('deploymentTarget = "autoscale"');
