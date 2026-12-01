@@ -500,8 +500,15 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
      irreversibleReservedUnits:actual.irreversibleReservedUnits,categories:actual.categories,days:actual.days,
      mismatchCount:0,aggregateProjectionVerified:true,directBudgetTableRead:false,phase6PaidGo:false});
     expect(projected!.readOnlyRepeatableRead).toBeUndefined();
-    const permission=(await c.query("SELECT has_any_column_privilege(current_user,'clean.adb_phase6_authorization','SELECT') raw")).rows[0];
-    expect(permission.raw).toBe(false);
+    // Catalog OIDs avoid name resolution under a role with no clean USAGE.
+    // Preserve the existing denied raw-read test and never grant access for CI.
+    const permission=await c.query(`SELECT
+     has_any_column_privilege(current_user,t.oid,'SELECT') raw,
+     has_schema_privilege(current_user,n.oid,'USAGE') schema_usage
+     FROM pg_catalog.pg_class t JOIN pg_catalog.pg_namespace n ON n.oid=t.relnamespace
+     WHERE n.nspname='clean' AND t.relname='adb_phase6_authorization'`);
+    expect(permission.rowCount).toBe(1);
+    expect(permission.rows[0]).toEqual({raw:false,schema_usage:false});
     await c.query("SAVEPOINT raw_denied");
     await expect(c.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization")).rejects.toThrow(/permission denied/);
     await c.query("ROLLBACK TO SAVEPOINT raw_denied");
