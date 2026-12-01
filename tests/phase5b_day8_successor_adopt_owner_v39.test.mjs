@@ -14,10 +14,10 @@ test("992 adoption refuses original live window, syntax is valid, no auto promot
  assert.notEqual(guard("original_closed "+(ORIGINAL_CLOSE/1000-1)),0);
  assert.equal(guard("original_closed "+ORIGINAL_CLOSE/1000),0);
  assert.doesNotMatch(src,/gh pr ready|--admin|--auto\b|gh workflow run|secret set|INSTALL_OWNER|COMMISSION_AND_ARM/);
- assert.match(src,/INSPECT_ORIGINAL_DAY8_RETIREMENT[\s\S]*allOriginalOperationsAndSettlements==true[\s\S]*gh pr merge 992/);
+ assert.match(src,/INSPECT_ORIGINAL_DAY8_RETIREMENT[\s\S]*original_disposition_ok "\$DISPOSITION"[\s\S]*gh pr merge 992/);
  assert.match(src,/VERIFY_PAUSED_RECOVERY_INVARIANTS[\s\S]*all_pins write/);
 });
-test("exact 12 applicable CI paths and exact independent review are mandatory",()=>{
+test("exact 12 applicable CI paths and genuine review for the independent mode",()=>{
  const paths=[...defs.matchAll(/"(\.github\/workflows\/[^"]+\.yml)"/g)].map(m=>m[1]);assert.equal(paths.length,12);
  const data={total_count:12,workflow_runs:paths.map(path=>({path,head_sha:head,event:"pull_request",status:"completed",conclusion:"success",run_attempt:1}))};
  assert.equal(guard("ci_ok "+head,data),0);
@@ -58,4 +58,26 @@ test("actual PRE/STOP guard accepts terminal history, not a missing or ambiguous
  assert.equal(guard("task_ok",records(s,t)),0);
  assert.notEqual(guard("task_ok",records({...s,unresolvedStops:1},t)),0);
  assert.notEqual(guard("task_ok",records(s,{...t,tasks:[{...t.tasks[0],state:"RUNNING"}]})),0);
+});
+
+test("explicit owner-only 992 authority is exact, nonpaid, and not an independent review",()=>{
+ const p={number:992,state:"open",merged:false,user:{login:"HKcode22"},head:{sha:head,repo},base:{ref:"main",repo}};
+ assert.equal(guard("owner_release_ok "+head+" HKcode22",p),0);
+ assert.equal(guard("owner_release_ok "+head+" HKcode22",{...p,state:"closed",merged:true}),0);
+ for(const q of [{...p,number:990},{...p,user:{login:"other"}},{...p,head:{sha:merged,repo}},{...p,head:{sha:head,repo:{full_name:"fork/repo"}}},{...p,base:{ref:"other",repo}}])assert.notEqual(guard("owner_release_ok "+head+" HKcode22",q),0);
+ assert.notEqual(guard("owner_release_ok "+head+" other",p),0);
+ assert.match(src,/ADOPT_OWNER_APPROVED_RETIRED_992\) AUTHORITY=OWNER_APPROVED_NONPAID_992/);
+ assert.match(src,/ADOPT_OWNER_APPROVED_RETIRED_992_UNRESOLVED_NO_REPLAY\) AUTHORITY=OWNER_APPROVED_NONPAID_992; DISPOSITION=UNRESOLVED_NO_REPLAY/);
+ assert.match(src,/ci_ok "\$H"[\s\S]*owner_release_ok "\$H"[\s\S]*review_ok "\$H"/);
+ assert.match(src,/independentEngineeringReview=false/);
+});
+test("original terminal success and explicit unresolved no-replay are distinct dispositions",()=>{
+ const x={status:"ORIGINAL_WINDOWS_EXPIRED_CUSTODY_INSPECTED_NO_REPLAY",hostedEnabled:false,allOriginalOperationsAndSettlements:true,scientificAcceptance:false,unresolvedStops:0,providerCalls:0,databaseWrites:0,variableWrites:0};
+ assert.equal(guard("original_disposition_ok TERMINAL_COMPLETE",x),0);
+ assert.notEqual(guard("original_disposition_ok TERMINAL_COMPLETE",{...x,allOriginalOperationsAndSettlements:false}),0);
+ assert.equal(guard("original_disposition_ok UNRESOLVED_NO_REPLAY",{...x,allOriginalOperationsAndSettlements:false}),0);
+ for(const y of [{...x,hostedEnabled:true},{...x,scientificAcceptance:true},{...x,unresolvedStops:1},{...x,providerCalls:1},{...x,databaseWrites:1},{...x,variableWrites:1},{...x,allOriginalOperationsAndSettlements:undefined},{...x,status:"OTHER"}]){
+  assert.notEqual(guard("original_disposition_ok UNRESOLVED_NO_REPLAY",y),0);
+ }
+ assert.notEqual(guard("original_disposition_ok UNKNOWN",x),0);
 });

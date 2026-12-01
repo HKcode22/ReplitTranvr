@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S009: exact reviewed nonpaid #992 adoption AFTER original terminal retirement.
+# S009: exact owner-authorized or independently reviewed nonpaid #992 adoption AFTER original retirement.
 # No auto promotion, admin bypass, policy/migration change, paid dispatch or replay.
 set -Eeuo pipefail
 set +x
@@ -11,6 +11,8 @@ RELAY=f66fc6294c16f86fb14aa2f202535992c3701373
 ENV=phase6-protected-runtime
 MODE=""
 H=""
+AUTHORITY=INDEPENDENT_REVIEW
+DISPOSITION=TERMINAL_COMPLETE
 stage=ADMISSION
 hold(){ echo "HOLD_DAY8_992_ADOPTION stage=$stage reason=$1" >&2;exit 2; }
 gh(){ (unset DATABASE_URL V39_DATABASE_RUNTIME_URL; command gh "$@"); }
@@ -44,6 +46,24 @@ review_ok(){
  type=="array" and all(.[];type=="array") and
  ([.[][]|select(.state=="APPROVED" or .state=="CHANGES_REQUESTED" or .state=="DISMISSED")]|sort_by(.id)|group_by(.user.login)|map(last)) as $latest |
  any($latest[];.state=="APPROVED" and .commit_id==$h and .user.type=="User" and .user.login!=$author and .user.login!="HKcode22")
+ ' >/dev/null
+}
+owner_release_ok(){
+ local actor="$2"
+ [[ "$actor" == HKcode22 ]] || return 1
+ jq -e --arg r "$R" --arg h "$1" '
+ .number==992 and .head.sha==$h and .head.repo.full_name==$r and
+ .base.ref=="main" and .base.repo.full_name==$r and .user.login=="HKcode22" and
+ ((.state=="open" and .merged==false) or (.state=="closed" and .merged==true))
+ ' >/dev/null
+}
+original_disposition_ok(){
+ local disposition="$1"
+ jq -e --arg d "$disposition" '
+ .status=="ORIGINAL_WINDOWS_EXPIRED_CUSTODY_INSPECTED_NO_REPLAY" and
+ .hostedEnabled==false and (.allOriginalOperationsAndSettlements|type)=="boolean" and
+ ($d=="UNRESOLVED_NO_REPLAY" or ($d=="TERMINAL_COMPLETE" and .allOriginalOperationsAndSettlements==true)) and
+ .scientificAcceptance==false and .unresolvedStops==0 and .providerCalls==0 and .databaseWrites==0 and .variableWrites==0
  ' >/dev/null
 }
 candidate_ok(){
@@ -109,6 +129,13 @@ task_ok(){
 }
 # END ADOPTION TESTED GUARDS
 MODE="${1:-}";H="${2:-}"
+case "$MODE" in
+ ADOPT_OWNER_APPROVED_RETIRED_992) AUTHORITY=OWNER_APPROVED_NONPAID_992; MODE=ADOPT_REVIEWED_RETIRED_992;;
+ ADOPT_OWNER_APPROVED_RETIRED_992_UNRESOLVED_NO_REPLAY) AUTHORITY=OWNER_APPROVED_NONPAID_992; DISPOSITION=UNRESOLVED_NO_REPLAY; MODE=ADOPT_REVIEWED_RETIRED_992;;
+ RECOVER_OWNER_APPROVED_MERGED_992) AUTHORITY=OWNER_APPROVED_NONPAID_992; MODE=RECOVER_REVIEWED_MERGED_992;;
+ ADOPT_REVIEWED_RETIRED_992|RECOVER_REVIEWED_MERGED_992) ;;
+ *) hold EXACT_MODE;;
+esac
 [[ "$#" == 2 && "$H" =~ ^[a-f0-9]{40}$ && ( "$MODE" == ADOPT_REVIEWED_RETIRED_992 || "$MODE" == RECOVER_REVIEWED_MERGED_992 ) ]] || hold EXACT_MODE
 original_closed "$(date -u +%s)" || hold ORIGINAL_WINDOW_OPEN
 [[ "$(gh api user --jq .login)" == HKcode22 ]] || hold OWNER
@@ -145,7 +172,11 @@ retired(){
 ci_review(){
  local pr="$1"
  gh api "repos/$R/actions/runs?head_sha=$H&event=pull_request&per_page=100" | ci_ok "$H" || hold EXACT_APPLICABLE_CI
- gh api --paginate --slurp "repos/$R/pulls/992/reviews?per_page=100" | review_ok "$H" "$(jq -er .user.login <<<"$pr")" || hold INDEPENDENT_EXACT_REVIEW
+ if [[ "$AUTHORITY" == OWNER_APPROVED_NONPAID_992 ]];then
+  owner_release_ok "$H" "$(gh api user --jq .login)" <<<"$pr" || hold EXACT_OWNER_NONPAID_992
+ else
+  gh api --paginate --slurp "repos/$R/pulls/992/reviews?per_page=100" | review_ok "$H" "$(jq -er .user.login <<<"$pr")" || hold INDEPENDENT_EXACT_REVIEW
+ fi
 }
 quiet(){
  local repo status
@@ -189,7 +220,11 @@ if [[ "$MODE" == ADOPT_REVIEWED_RETIRED_992 ]];then
  [[ "$(main "$R")" == "$OLD" ]] || hold ORIGINAL_MAIN_DRIFT
  candidate_ok "$H" <<<"$pr" || hold EXACT_READY_PR_NO_AUTO_PROMOTION
  node "$D/retire.mjs" INSPECT_ORIGINAL_DAY8_RETIREMENT > "$D/original.json"
- jq -e '.hostedEnabled==false and .allOriginalOperationsAndSettlements==true and .unresolvedStops==0 and .providerCalls==0 and .databaseWrites==0 and .variableWrites==0' "$D/original.json" >/dev/null || hold ORIGINAL_TERMINAL_NOT_PROVEN
+ original_disposition_ok "$DISPOSITION" < "$D/original.json" || hold ORIGINAL_DISPOSITION_NOT_PROVEN
+ # Record what was actually observed; a retired incomplete pilot is never a
+ # scientific pass and the alternate owner disposition is not an admission.
+ echo "ORIGINAL_RETIREMENT_DISPOSITION=$DISPOSITION"
+ cat "$D/original.json"
  bash "$D/pins.sh" "$OLD" "$RELAY" PAUSED > "$D/pins"
  bash "$D/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD" PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP
  all_pins check "$OLD"
@@ -230,5 +265,6 @@ stage=NEW_RETENTION_BASELINE
 bash "$D/pins.sh" "$NEW" "$RELAY" PAUSED > "$D/pins"
 bash "$D/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$NEW" PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP
 retired
-echo "DAY8_992_REVIEWED_RETIRED_SUCCESSOR_ADOPTED main=$NEW relay=$RELAY"
+echo "DAY8_992_RETIRED_SUCCESSOR_ADOPTED main=$NEW relay=$RELAY authority=$AUTHORITY mode=$MODE"
+if [[ "$AUTHORITY" == OWNER_APPROVED_NONPAID_992 ]];then echo "independentEngineeringReview=false";fi
 echo "NO_PAID_GO_NO_REPLAY_NO_MIGRATION_NO_REPUBLISH; verify new main worker evidence separately"
