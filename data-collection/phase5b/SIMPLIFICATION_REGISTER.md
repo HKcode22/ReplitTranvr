@@ -4,6 +4,8 @@
 
 ## Current engineering closure ledger — controlling, permanent by scope
 
+**Dec1 11:08Z post-arm observer overlap:** new S009 isolated duplicate standalone read-only SOURCE job fails before SQL; sibling protected Day8 and protected preparation succeeded outside original window. Correction #992 810f65dd CODE_COMPLETE_TEST_PENDING, 15/15 focused actual-expression comparisons passed, full CI pending; DEPLOY_PENDING after original pilot, never change exact armed main mid-pilot. See latest owner-admission checkpoint. Prior closures preserved.
+
 **Dec1 actual bounded pilot commissioning complete:** owner receipt after 10:59:56Z confirms typed V0121 authority installed, restricted readiness 46631893941 successful, fresh budget 59,286 units with protected floor 1,000, one-time claim verified and pilot enabled. Ordinary Phase6 remains paused; phase6PaidGo=false is intentional, not a failed bounded arm. No paid GET yet in commissioning. Do not repeat commission, install, claim, merge, publish or retime. S009 actual missing SOURCE read-only parent flag correction and exercised transport ENG_CLOSED; scientific F005/F010/F026/F027/F029/F042 remain VALIDATION_PENDING pending actual original operations.
 
 **Dec1 preservation flag hold:** actual workspace recovery passed and current paid state unstarted at readback; named EXISTING_PRE_AND_POST_FLAGS blocked before commissioning. S009 configuration recovery fe3aeb41 CODE_COMPLETE_TEST_PENDING; exact syntax and focused refusal predicates verified. Restore only actual nonpaid prerequisite drift; genuine conditional approval requires existing protected no-provider commissioning. Prior owner admission engineering ENG_CLOSED; original paid activation remains DEPLOY_PENDING.
