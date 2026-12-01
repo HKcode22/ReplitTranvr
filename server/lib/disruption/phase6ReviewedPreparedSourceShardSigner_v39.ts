@@ -83,7 +83,7 @@ function keyInfo(key:KeyObject,fp:string){
  * recovery semantics. The existing signer authenticates the resulting bytes. */
 export function selectP6ProspectiveConditionalSourceScope(
  policy:Pick<Policy,"conditionalServicePolicy"|"validFromUtc"|"validUntilUtc">,
- plan:{day:{runDayIndex:number;scheduledStartUtc:Date|string};acquisition:{runDayIndex:number;scheduledRequestUtc:string}},
+ plan:{day:{runDayIndex:number;scheduledStartUtc:Date|string};acquisition:{runDayIndex:number;scheduledRequestUtc:string;earliestPlannedCutoffUtc:string;serviceWindowStartUtc:string;serviceWindowEndUtc:string}},
  reviewedAtUtc:string
 ){
  const p=policy.conditionalServicePolicy;
@@ -99,7 +99,14 @@ export function selectP6ProspectiveConditionalSourceScope(
  if(plan.day.runDayIndex<p.firstEligibleRunDayIndex)return undefined;
  if(reviewed<effective||effective>planned||reviewed>=planned)hold("CONDITIONAL_SCOPE_NOT_PROSPECTIVE");
  const start=plan.day.scheduledStartUtc instanceof Date?plan.day.scheduledStartUtc.toISOString():plan.day.scheduledStartUtc;
- if(utc(start)%60000!==0||planned>=utc(start))hold("CONDITIONAL_COHORT_CLOCK");
+ // The parent-day start is an immutable identity anchor, not every
+ // segmented acquisition's cutoff. Later refreshes and later service
+ // partitions may be scheduled at/after it. The exact query's reviewed
+ // cutoff and service frame are the prospective timing bounds.
+ const cohort=utc(start),serviceStart=utc(plan.acquisition.serviceWindowStartUtc),
+  serviceEnd=utc(plan.acquisition.serviceWindowEndUtc),cutoff=utc(plan.acquisition.earliestPlannedCutoffUtc);
+ if(cohort%60000!==0||cohort>serviceStart||serviceStart>=serviceEnd||
+    planned>=cutoff||cutoff>serviceEnd)hold("CONDITIONAL_COHORT_CLOCK");
  return {protocolSha256:p.protocolSha256,cohortStartUtc:start,effectiveUtc:p.effectiveUtc,reviewedConditionalServiceScope:true as const};
 }
 export async function signP6ReviewedPreparedSourceDay({
