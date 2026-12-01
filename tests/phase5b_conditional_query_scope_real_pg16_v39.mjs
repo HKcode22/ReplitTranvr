@@ -364,6 +364,33 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
     await assert.rejects(verifyHostedDay8EmptyCustody({reader,writer,ctx:{...ctx,reviewSha256:digest("wrong")}}),/READER_POLICY/);
     assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_operation_custody_v39")).rows[0].n,0);
    }finally{await Promise.allSettled([reader.end(),writer.end()]);}
+   // Only this disposable database: prove existing policy is never replaced,
+   // then clear the synthetic row to model the actual unused installed stack.
+   const {day8OwnerAdmissionAuthority,DAY8_OWNER_AUTHORITY_MIGRATION}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+   const authority=day8OwnerAdmissionAuthority({actor:"HKcode22",main:"3984639013b4672e0fa4690c8e5b0eb78f91a453",head:"5cb08049526732c3ba93f2ab9a2db347858cbfa9",amendment:"e".repeat(40)});
+   const ownerScope={...scope,head:"3984639013b4672e0fa4690c8e5b0eb78f91a453",review:authority.digest,authority,authoritySqlBytes:readFileSync(DAY8_OWNER_AUTHORITY_MIGRATION[0])};
+   await assert.rejects(commissionDay8HostedPolicyOnce(ownerScope),/POLICY_ORIGINAL_CUSTODY_PRESENT_NO_REPLAY/);
+   await c.query("DELETE FROM phase6_private.day8_operation_policy_v39");
+   await assert.rejects(commissionDay8HostedPolicyOnce({...ownerScope,review:digest("fake-review")}),/TYPED_OWNER_AUTHORITY/);
+   const ownerPolicy=await commissionDay8HostedPolicyOnce(ownerScope);
+   assert.equal(ownerPolicy.releaseAuthority,"OWNER_APPROVED_BOUNDED_PAID");assert.equal(ownerPolicy.independentApproval,false);assert.equal(ownerPolicy.authorityMigrationCommitted,true);
+   assert.equal((await inspectDay8HostedPolicy(ownerScope)).exactPolicy,true);
+   const typed=(await c.query("SELECT release_authority_kind,release_authority_receipt,release_authority_sha256,independent_review_sha256 FROM phase6_private.day8_operation_policy_v39")).rows[0];
+   assert.equal(typed.release_authority_kind,authority.kind);assert.equal(typed.release_authority_receipt,authority.receipt);assert.equal(typed.release_authority_sha256,authority.digest);assert.equal(typed.independent_review_sha256,authority.digest);
+   assert.equal(JSON.parse(typed.release_authority_receipt).independentHumanReview,false);
+   await assert.rejects(c.query("UPDATE phase6_private.day8_operation_policy_v39 SET release_authority_receipt='{}'"),e=>e.code==="23514");
+   await assert.rejects(c.query("UPDATE phase6_private.day8_operation_policy_v39 SET independent_review_sha256=$1",[digest("fake")]),e=>e.code==="428C9");
+   await assert.rejects(commissionDay8HostedPolicyOnce(ownerScope),/TABLE_CATALOG_DRIFT/);
+   const r2=await restricted(loginR,"phase6_private_frozen_reader_v39"),w2=await restricted(loginW,"phase6_private_frozen_publisher_v39");
+   try{
+    const {verifyHostedDay8EmptyCustody}=await import("../scripts/v39_phase5b_hosted_operation_custody_v39.mjs");
+    const {verifyHostedDay8SettlementReadiness}=await import("../scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs");
+    const ctx={head:ownerScope.head,reviewSha256:authority.digest,readerLogin:loginR,writerLogin:loginW};
+    assert.equal((await verifyHostedDay8EmptyCustody({reader:r2,writer:w2,ctx})).originalCustodyKeys,11);
+    assert.equal((await verifyHostedDay8SettlementReadiness({reader:r2,writer:w2,ctx,guard:async()=>{}})).status,"EXACT_RESTRICTED_SETTLEMENT_CATALOG_READY_NO_PAID_GO");
+    await assert.rejects(verifyHostedDay8EmptyCustody({reader:r2,writer:w2,ctx:{...ctx,reviewSha256:digest("fake-independent-review")}}),/READER_POLICY/);
+    await assert.rejects(r2.query("SELECT * FROM phase6_private.day8_operation_policy_v39"),e=>e.code==="42501");
+   }finally{await Promise.allSettled([r2.end(),w2.end()]);}
   });
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
 });
