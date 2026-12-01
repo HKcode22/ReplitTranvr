@@ -110,7 +110,6 @@ export async function installDay8MigrationStack({open,sqlBytes,assertPinned,pers
 }
 
 const hash=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
-const policyKeys=["reviewed_main_sha","independent_review_sha256","writer_login","reader_login"];
 async function policyState(c,bodies,ro){
  const stack=await catalog(c,bodies,ro);
  need(stack.state==="INSTALLED_STACK_READBACK_NO_GO","EXACT_STACK_REQUIRED");
@@ -251,6 +250,7 @@ async function cli(){
  const guardReview=async()=>{need(await assertPinned()===review,"INDEPENDENT_REVIEW_CHANGED");};
  const createVariable=async(name,value)=>{
   need(HOSTED_KEYS.includes(name)&&typeof value==="string"&&!readVariables(false).has(name)&&!readVariables(true).has(name),"VARIABLE_CREATE_ONLY");
+  need(fence.prewindowFenceTime(Date.now())&&get("repos/"+REPO+"/git/ref/heads/main").object.sha===main&&fence.prewindowFenceTime(Date.now()),"ORIGINAL_PREWINDOW_OR_MAIN_DRIFT");
   await owner.conditionalOwnerGh(env)(["api","--method","POST","repos/"+REPO+"/actions/variables","--input","-"],JSON.stringify({name,value}));
   need(readVariables(false).get(name)===value&&!readVariables(true).has(name),"VARIABLE_ACK_UNKNOWN_NO_REPLAY");
   return true;
@@ -280,7 +280,7 @@ async function cli(){
  const claimedState={...staged,[CLAIM]:main+":"+main};states(claimedState);await guardReview();await safeFence();
  save("hosted-arm-intent",{head:main,review,readinessRunId:ready.receipt.runId,automaticRetry:false});
  await createVariable(PREPARE,main);states({...claimedState,[PREPARE]:main});
- need(fence.prewindowFenceTime(Date.now()),"ORIGINAL_PREWINDOW_CLOSED");
+ need(fence.prewindowFenceTime(Date.now())&&Date.now()-Date.parse(ready.receipt.observedAtUtc)<=600000,"ORIGINAL_PREWINDOW_OR_READINESS_EXPIRED");
  // This is the only activation write; ordinary routes remain paused and
  // all existing per-original signed time, budget, STOP and custody gates remain.
  await createVariable(ENABLE,"1");states({...claimedState,[PREPARE]:main,[ENABLE]:"1"});
