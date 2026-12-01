@@ -63,10 +63,11 @@ restore(){
  if [[ "$scope" == env && "$old" == __ABSENT__ ]];then return 0;fi
  # Unknown values are not printed or overwritten. Only known disabled/default
  # values of the explicitly enumerated nonpaid worker settings are repairable.
- case "$key:$old" in
-  P6_PRIVATE_SOURCE_REVIEW_MODE:static|P6_PRIVATE_SOURCE_REVIEW_MODE:__ABSENT__|P6_PRIVATE_SOURCE_REVIEW_MODE:|*:0|*:false|*:__ABSENT__|*:) ;;
-  *) hold "UNEXPECTED_SETTING_$key" ;;
- esac
+ if [[ "$key" == P6_PRIVATE_SOURCE_REVIEW_MODE ]];then
+  case "$old" in static|__ABSENT__|"") ;; *) hold "UNEXPECTED_SETTING_$key";; esac
+ else
+  case "$old" in 0|1|true|false|__ABSENT__|"") ;; *) hold "UNEXPECTED_SETTING_$key";; esac
+ fi
  printf 'PRESERVATION_FLAG_DRIFT scope=%s key=%s observed=%s expected=%s\n' "$scope" "$key" "$old" "$want"
  guard;refresh
  [[ "$(value "$file" "$key")" == "$old" ]] || hold "SETTING_CHANGED_$key"
