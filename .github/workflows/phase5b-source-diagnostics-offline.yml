@@ -128,6 +128,7 @@ on:
       - 'review-tools/phase5b_day8_release_owner.sh'
       - 'review-tools/phase5b_day8_offline_ci.jq'
       - 'migrations/staged/V0120__phase5b_day8_post_settlement_v39.sql'
+      - 'migrations/staged/V0121__phase5b_day8_owner_admission_authority_v39.sql'
       - 'tests/phase5b_hosted_day8_dispatch_v39.test.mjs'
       - 'tests/phase5b_conditional_query_scope_real_pg16_v39.mjs'
       - 'tests/phase5b_conditional_post_pilot_owner_v39.test.mjs'

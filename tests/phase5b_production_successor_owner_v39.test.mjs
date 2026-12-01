@@ -399,3 +399,38 @@ test("owner-only authority is restricted to inert schema, never staged policy or
  assert.match(launcher,/DRAFT_NO_AUTO_PROMOTION/);
  assert.doesNotMatch(launcher,/\bgh pr ready\b|VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE/);
 });
+
+
+test("typed owner paid authority binds the original exact pilot, never claims independent human review",async()=>{
+ const {day8OwnerAdmissionAuthority,day8OwnerPaidMode,day8OwnerAuthorityMigrationBody,DAY8_OWNER_AUTHORITY_MIGRATION}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+ const scope={actor:"HKcode22",main:"3984639013b4672e0fa4690c8e5b0eb78f91a453",head:"5cb08049526732c3ba93f2ab9a2db347858cbfa9",amendment:"e".repeat(40)};
+ const x=day8OwnerAdmissionAuthority(scope),receipt=JSON.parse(x.receipt);
+ assert.equal(x.kind,"OWNER_APPROVED_BOUNDED_PAID");assert.equal(receipt.independentHumanReview,false);
+ assert.equal(receipt.maximumSourceGets,12);assert.equal(receipt.maximumPostGets,4);assert.equal(receipt.maximumApiUnits,32);
+ assert.equal(receipt.ordinaryPhase6Paused,true);assert.equal(receipt.automaticReplay,false);
+ assert.equal(day8OwnerAdmissionAuthority(scope).digest,x.digest);
+ for(const bad of [{actor:"different"},{main:"a".repeat(40)},{head:"a".repeat(40)},{amendment:scope.main},{amendment:"bad"}])assert.throws(()=>day8OwnerAdmissionAuthority({...scope,...bad}),/OWNER_PAID_EXACT_SCOPE/);
+ assert.equal(day8OwnerPaidMode("COMMISSION_AND_ARM_OWNER_APPROVED_DAY8_ONCE"),true);
+ assert.equal(day8OwnerPaidMode("INSTALL_OWNER_APPROVED_NONPAID_STACK_ONCE"),false);
+ const sql=day8OwnerAuthorityMigrationBody(readFileSync(DAY8_OWNER_AUTHORITY_MIGRATION[0]));
+ assert.match(sql,/GENERATED ALWAYS AS \(release_authority_sha256\) STORED/);
+ assert.match(sql,/independentHumanReview.*false/);
+ assert.throws(()=>day8OwnerAuthorityMigrationBody(Buffer.from("changed")),/OWNER_AUTHORITY_SQL_BLOB_DRIFT/);
+ const source=readFileSync("scripts/v39_phase5b_day8_migration_stack_owner.mjs","utf8");
+ assert.match(source,/if\(ownerPaid\)return authority.digest/);
+ assert.match(source,/OWNER_ADMISSION_FRESH_BUDGET_VERIFIED_NO_PAID_GO/);
+ assert.match(source,/Date.now\(\)<budgetUntil/);
+ assert.match(source,/EXACT_PUBLISHED_RECEIVER/);
+});
+
+
+test("one owner paid command reuses the adopted release without cutover, schema reinstall or direct child dispatch",()=>{
+ const path="review-tools/phase5b_day8_owner_paid_once.sh",s=readFileSync(path,"utf8");
+ assert.equal(spawnSync("bash",["-n",path]).status,0);
+ const bad=spawnSync("bash",[path,"bad","1"],{encoding:"utf8"});assert.equal(bad.status,2);assert.match(bad.stderr,/HOLD_DAY8_OWNER_PAID_EXACT_AMENDMENT/);
+ assert.match(s,/COMMISSION_AND_ARM_OWNER_APPROVED_DAY8_ONCE/);
+ assert.doesNotMatch(s,/gh pr merge|git switch|INSTALL_REVIEWED_STACK_ONCE|gh workflow run/);
+ const code=readFileSync("scripts/v39_phase5b_day8_migration_stack_owner.mjs","utf8");
+ assert.match(code,/ownerBudget\("preclaim"\)[\s\S]*?const fresh=await safeFence\(\)[\s\S]*?claimFencedDay8SuccessorOnce/);
+ assert.match(code,/ownerBudget\("prearm"\)/);
+});
