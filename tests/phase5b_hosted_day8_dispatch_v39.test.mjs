@@ -221,3 +221,29 @@ test("F042 protected receipt cannot become independent settlement after a verifi
  assert.equal(x.protectedExecutionReceiptsVerified,1);assert.equal(x.independentDurableSettlementsVerified,0);
  assert.equal(x.externalIndependentSettlementVerified,false);assert.equal(x.scientificFamilyClosureGranted,false);assert.equal(x.phase6PaidGo,false);assert.equal(x.workflowDispatches,0);
 });
+
+test("F042 same wake follows already-acknowledged pending peer to independent settlement",async()=>{
+ const f=continuationFixture(),id=f.addPost(0),run=f.runs.get(id),get=f.args.get,seen=[];
+ run.status="in_progress";run.conclusion=null;
+ let reads=0;
+ const result=await runHostedDay8Continuation(f.environment,{...f.args,followPending:true,sleep:async()=>{throw Error("unexpected wait");},
+  get:async path=>{const x=await get(path);if(x.id===id&&++reads===2){run.status="completed";run.conclusion="success";}return x;},
+  settleOriginalPost:async o=>{seen.push(o.childRunId);return {externalIndependentSettlementVerified:true};}});
+ assert.deepEqual(seen,[id]);assert.equal(result.sameWakeTerminalCount,1);assert.equal(result.sameWakeUnresolvedCount,0);
+ assert.equal(result.independentDurableSettlementsVerified,1);assert.equal(result.workflowDispatches,0);assert.equal(result.phase6PaidGo,false);
+ assert.ok(!f.calls.includes("history"));
+});
+test("F042 same wake follows known originals only and yields before future admission or evidence expiry",async()=>{
+ const {followHostedPostWithinWake}=await import("../scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs");
+ const W=Date.parse("2026-12-03T06:00:00.000Z");let at=W-90000,observed=[];
+ const x=await followHostedPostWithinWake({pending:[{runId:81001,watermark:W},{runId:81002,watermark:W+30000}],now:()=>at,sleep:async n=>{at+=n;},observe:async p=>{
+  if(at<p.watermark+40000)return false;observed.push({id:p.runId,at});return true;
+ }});
+ assert.equal(x.observedTerminalCount,2);assert.deepEqual(observed.map(x=>x.id),[81001,81002]);assert.ok(observed[0].at<W+120000);assert.ok(observed[1].at<W+150000);
+ at=W-90000;let reads=0;
+ const y=await followHostedPostWithinWake({pending:[{runId:81001,watermark:W}],nextAdmissionAt:W,now:()=>at,sleep:async n=>{at+=n;},observe:async()=>{reads++;return false;}});
+ assert.equal(at,W-60000);assert.equal(y.unresolvedCount,1);assert.ok(reads>0);
+ at=W+120000;reads=0;
+ const z=await followHostedPostWithinWake({pending:[{runId:81001,watermark:W}],now:()=>at,sleep:async n=>{at+=n;},observe:async()=>{reads++;return false;}});
+ assert.equal(reads,0);assert.equal(z.unresolvedCount,1);
+});

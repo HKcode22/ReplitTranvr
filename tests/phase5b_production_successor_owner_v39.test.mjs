@@ -329,3 +329,16 @@ test("staged hosted readiness receipt is exact, redacted, fresh and never a paid
  for(const v of [{...x,phase6PaidGo:true},{...x,emptyOriginalCustody:false},{...x,reviewSha256:"a".repeat(64)},{...x,originalCustodyKeys:10},{...x,privateMapping:"never"}])assert.throws(()=>validateDay8StagedReadinessReceipt(v,p,review),/ACTUAL_STAGED_READINESS_RECEIPT/);
  assert.throws(()=>validateDay8StagedReadinessReceipt(x,{...p,now:at+600001},review),/ACTUAL_STAGED_READINESS_RECEIPT/);
 });
+
+test("S009 single owner launcher has named failures and skips exact installed stack without replay",()=>{
+ const path="review-tools/phase5b_day8_release_owner.sh",launcher=readFileSync(path,"utf8");
+ assert.equal(spawnSync("bash",["-n",path]).status,0);
+ const invalid=spawnSync("bash",[path,"bad"],{encoding:"utf8"});
+ assert.equal(invalid.status,2);assert.match(invalid.stderr,/stage=PRECHECK reason=EXACT_HEAD_REQUIRED/);
+ assert.match(launcher,/INDEPENDENT_EXACT_HEAD_REVIEW_MISSING/);
+ assert.match(launcher,/DRAFT_NO_AUTO_PROMOTION/);
+ assert.match(launcher,/EXACT_STACK_ALREADY_INSTALLED_NOT_REPEATED/);
+ assert.match(launcher,/EXACT_POLICY_EXISTS_VERIFY_STAGED_PINS_BEFORE_ARM_NO_REPLAY/);
+ assert.match(launcher,/PAID_EXECUTION_NOT_ARMED/);
+ assert.doesNotMatch(launcher,/\bgh pr ready\b|\bgit reset\b|\bgit checkout\b|VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE/);
+});

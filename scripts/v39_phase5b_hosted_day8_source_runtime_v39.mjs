@@ -53,7 +53,31 @@ function checkContinuationChild(run,event,head,workflow,title,now){
   (run.status==="completed"?!["success","failure","cancelled","timed_out","action_required","neutral","skipped","startup_failure","stale"].includes(run.conclusion):run.conclusion!==null))
   hold("ORIGINAL_CONTINUATION_CHILD_IDENTITY");
 }
-export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudget,readAccount,mode,clock=Date.now,observeWorkflow=observeConditionalOwnerWorkflow,readHistory,settleOriginalPost,verifySettlementReady}){
+/** Follow already-acknowledged originals in the current existing wake.
+ * No dispatch capability, retention extension or fresh admission in this loop. */
+export async function followHostedPostWithinWake({pending,nextAdmissionAt=Infinity,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),observe}){
+ if(!Array.isArray(pending)||pending.length>4||typeof observe!=="function"||typeof sleep!=="function"||new Set(pending.map(x=>x.runId)).size!==pending.length||
+  pending.some(x=>!Number.isSafeInteger(x.runId)||x.runId<=0||!Number.isFinite(x.watermark)))hold("POST_FOLLOW_SCOPE");
+ const began=now(),limit=Math.min(began+17*60000,nextAdmissionAt-60000);
+ let remaining=[...pending],seen=0;
+ for(let tick=0;tick<205&&remaining.length&&now()<limit;tick++){
+  remaining=remaining.filter(x=>now()<x.watermark+120000);
+  if(!remaining.length)break;
+  const next=[];
+  for(const x of remaining){
+   if(now()>=Math.min(limit,x.watermark+120000)){next.push(x);continue;}
+   if(await observe(x))seen++;else next.push(x);
+  }
+  remaining=next;
+  if(!remaining.length)break;
+  const at=now(),deadline=Math.min(limit,...remaining.map(x=>x.watermark+120000));
+  if(at<began||at>=deadline)break;
+  const cadence=remaining.some(x=>at>=x.watermark-30000)?5000:15000;
+  await sleep(Math.min(cadence,deadline-at));
+ }
+ return {observedTerminalCount:seen,unresolvedCount:pending.length-seen};
+}
+export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudget,readAccount,mode,clock=Date.now,observeWorkflow=observeConditionalOwnerWorkflow,readHistory,settleOriginalPost,verifySettlementReady,followPending=false,sleep}){
  const commitment=e.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256;
  if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||! /^[a-f0-9]{64}$/.test(commitment??""))hold("CONDITIONAL_COMMISSION_REQUIRED");
  const sourceCustody=await ports.readCustody("SOURCE:T-6h");
@@ -67,13 +91,39 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
  const scope=readProspectivePilotScope("T-6h",undefined,8);
  const history=readHistory??(async workflow=>{const rows=await conditionalOwnerRunHistory(c,workflow);return {total_count:rows.length,workflow_runs:rows};});
  let verified=0,settled=0,zero=0,failed=0,blocked=null,admissionBlocked=false;
- const admissions=[],knownPeers=[],packets=new Set(),routes=new Set();
+ const admissions=[],knownPeers=[],packets=new Set(),routes=new Set(),pending=[];let nextAdmissionAt=Infinity;
  // Scan ALL peers first. A known pending original POST is not a competing
  // request; preserve existing per-packet concurrency. Unknown/failed peers
  // and unresolved settlement remain hard blocks on new spending.
  const defer=(status,blockAdmission=true)=>{
   if(blockAdmission)admissionBlocked=true;
   if(!blocked||(!blocked.startsWith("HOLD_")&&status.startsWith("HOLD_"))||blocked==="POST_CHILD_PENDING"&&blockAdmission)blocked=status;
+ };
+ const settleTerminal=async({slot,queryDigest,sourceRun,pubRun,publication,post,run})=>{
+   let executionProof;
+   const result=await observeWorkflow(c,{id:run.id,createdAtUtc:post.events[0].recordedAtUtc,workflow:CONDITIONAL_PAID_WORKFLOW,
+    job:"exact-signed-one-v0083-future-post",steps:CONDITIONAL_EXECUTION_STEPS,artifactName:"conditional-post-execution",artifactFile:"conditional-post-execution.json",hostedBot:true,run,
+    validateReceipt:(x,p)=>{validateConditionalExecutionReceipt(x,p,publication);executionProof=p;}});
+   assessHostedDay8PostExecution({head:ctx.head,slot,custody:await ports.readCustody("POST:"+slot),run,proof:executionProof,publication,execution:result.receipt,now:clock()});
+   verified++;
+   if(settleOriginalPost){
+    try{
+     const settlement=await settleOriginalPost({slot,queryDigest,sourceRunId:sourceRun.id,publicationRunId:pubRun.id,childRunId:run.id,
+      publication,executionVerified:true,executionObservedAtUtc:result.receipt.observedAtUtc});
+     if(settlement?.externalIndependentSettlementVerified===true)settled++;
+     else defer("HOLD_P6_HOSTED_DAY8_RUNTIME_ORIGINAL_SETTLEMENT_UNVERIFIED");
+    }catch{defer("HOLD_P6_HOSTED_DAY8_RUNTIME_ORIGINAL_SETTLEMENT_UNVERIFIED_NO_REPLAY");}
+   }
+ };
+ const followOne=async x=>{
+  const run=await get("/actions/runs/"+x.runId);
+  if(run?.id!==x.runId||run.head_sha!==ctx.head||run.display_title!=="P5 POST "+x.publication.postPacketSha256||run.path!==".github/workflows/"+CONDITIONAL_PAID_WORKFLOW||run.event!=="workflow_dispatch"||run.run_attempt!==1)hold("ORIGINAL_CONTINUATION_CHILD_IDENTITY");
+  if(run.status!=="completed")return false;
+  const post=await ports.readCustody("POST:"+x.slot);
+  if(post.events.length!==2)hold("EXACT_PENDING_POST_CUSTODY");
+  checkContinuationChild(run,post.events[1],ctx.head,CONDITIONAL_PAID_WORKFLOW,"P5 POST "+x.publication.postPacketSha256,clock());
+  if(run.conclusion!=="success"){defer("HOLD_P6_HOSTED_DAY8_RUNTIME_POST_CHILD_FAILED_NO_REPLAY");return true;}
+  await settleTerminal({...x,post,run});return true;
  };
  // Only recognized pending/terminal/unknown-ACK states are deferred. Identity
  // or custody validation exceptions still fail closed without relaxation.
@@ -105,31 +155,27 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
    const run=await get("/actions/runs/"+post.events[1].childRunId);
    checkContinuationChild(run,post.events[1],ctx.head,CONDITIONAL_PAID_WORKFLOW,"P5 POST "+publication.postPacketSha256,clock());
    knownPeers.push({slot,runId:run.id,postPacketSha256:publication.postPacketSha256});
-   if(run.status!=="completed"){defer("POST_CHILD_PENDING",false);continue;}
+   if(run.status!=="completed"){pending.push({slot,queryDigest,sourceRun,pubRun,publication,runId:run.id,watermark:Date.parse(publication.assessmentWatermarkUtc)});defer("POST_CHILD_PENDING",false);continue;}
    if(run.conclusion!=="success"){defer("HOLD_P6_HOSTED_DAY8_RUNTIME_POST_CHILD_FAILED_NO_REPLAY");continue;}
-   let executionProof;
-   const result=await observeWorkflow(c,{id:run.id,createdAtUtc:post.events[0].recordedAtUtc,workflow:CONDITIONAL_PAID_WORKFLOW,
-    job:"exact-signed-one-v0083-future-post",steps:CONDITIONAL_EXECUTION_STEPS,artifactName:"conditional-post-execution",artifactFile:"conditional-post-execution.json",hostedBot:true,run,
-    validateReceipt:(x,p)=>{validateConditionalExecutionReceipt(x,p,publication);executionProof=p;}});
-   assessHostedDay8PostExecution({head:ctx.head,slot,custody:await ports.readCustody("POST:"+slot),run,proof:executionProof,publication,execution:result.receipt,now:clock()});
-   verified++;
-   if(settleOriginalPost){
-    try{
-     const settlement=await settleOriginalPost({slot,queryDigest,sourceRunId:sourceRun.id,publicationRunId:pubRun.id,childRunId:run.id,
-      publication,executionVerified:true,executionObservedAtUtc:result.receipt.observedAtUtc});
-     if(settlement?.externalIndependentSettlementVerified===true)settled++;
-     else defer("HOLD_P6_HOSTED_DAY8_RUNTIME_ORIGINAL_SETTLEMENT_UNVERIFIED");
-    }catch{defer("HOLD_P6_HOSTED_DAY8_RUNTIME_ORIGINAL_SETTLEMENT_UNVERIFIED_NO_REPLAY");}
-   }
+   await settleTerminal({slot,queryDigest,sourceRun,pubRun,publication,post,run});
    continue;
   }
   const at=clock();
-  if(at<Date.parse(publication.childDispatchEarliestUtc)||at>=Date.parse(publication.postDispatchHardLatestUtc))continue;
-  admissions.push({workflow:CONDITIONAL_PAID_WORKFLOW,slot,postPacketSha256:publication.postPacketSha256,closesAt:Date.parse(publication.postDispatchHardLatestUtc),
+  if(at<Date.parse(publication.childDispatchEarliestUtc)){nextAdmissionAt=Math.min(nextAdmissionAt,Date.parse(publication.childDispatchEarliestUtc));continue;}
+  if(at>=Date.parse(publication.postDispatchHardLatestUtc))continue;
+  admissions.push({workflow:CONDITIONAL_PAID_WORKFLOW,slot,queryDigest,sourceRun,pubRun,publication,postPacketSha256:publication.postPacketSha256,closesAt:Date.parse(publication.postDispatchHardLatestUtc),
    run:async prior=>dispatchHostedDay8PostOnce(e,{slot,queryDigest,publication,publicationProof:proof,sourceCustody:await ports.readCustody("SOURCE:T-6h"),sourceRun,
    publicationCustody:await ports.readCustody("PUBLISH:"+slot),policyCommitmentSha256:commitment,scope,history:prior,budget:await readBudget(),account:readAccount(),knownPeers:[...knownPeers]},ports)});
  }
- const evidence={protectedExecutionReceiptsVerified:verified,independentDurableSettlementsVerified:settled,zeroEligiblePublications:zero,failedSourceChildren:failed,externalIndependentSettlementVerified:verified>0&&settled===verified,scientificFamilyClosureGranted:false};
+ const evidence=()=>({protectedExecutionReceiptsVerified:verified,independentDurableSettlementsVerified:settled,zeroEligiblePublications:zero,failedSourceChildren:failed,externalIndependentSettlementVerified:verified>0&&settled===verified,scientificFamilyClosureGranted:false});
+ const finish=async(status,extra={})=>{
+  let follow;
+  if(mode==="POST"&&followPending===true&&pending.length){
+   follow=await followHostedPostWithinWake({pending,nextAdmissionAt,now:clock,sleep,observe:followOne});
+   if(blocked?.startsWith("HOLD_")&&!status.startsWith("HOLD_"))status=blocked;
+  }
+  return summary(status,{...evidence(),...extra,...(follow?{sameWakeTerminalCount:follow.observedTerminalCount,sameWakeUnresolvedCount:follow.unresolvedCount}:{})});
+ };
  if(!admissionBlocked&&admissions.length){
   if(verifySettlementReady)await verifySettlementReady();
   // The signing/index append remains serial. Distinct already-signed POST
@@ -140,7 +186,7 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
    if(prior.workflow_runs.some(r=>r.status!=="completed"))defer("PUBLICATION_CHILD_PENDING");
    else{
     const result=await first.run(prior);
-    return summary(result.status,{...evidence,workflowDispatches:result.workflowDispatches,acknowledgedCount:result.acknowledgedRunIds.length});
+    return finish(result.status,{workflowDispatches:result.workflowDispatches,acknowledgedCount:result.acknowledgedRunIds.length});
    }
   }else if(mode==="POST"){
    let dispatches=0,acks=0;
@@ -149,13 +195,15 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
     const prior=await history(a.workflow),result=await a.run(prior);
     dispatches+=result.workflowDispatches;acks+=result.acknowledgedRunIds.length;
     if(result.status!=="EXACT_ORIGINAL_CHILD_ACKS_NOT_COLLECTION_PROOF"||result.acknowledgedRunIds.length!==1||result.workflowDispatches!==1)
-     return summary(result.status,{...evidence,workflowDispatches:dispatches,acknowledgedCount:acks});
-    knownPeers.push({slot:a.slot,runId:result.acknowledgedRunIds[0],postPacketSha256:a.postPacketSha256});
+     return finish(result.status,{workflowDispatches:dispatches,acknowledgedCount:acks});
+    const runId=result.acknowledgedRunIds[0];
+    knownPeers.push({slot:a.slot,runId,postPacketSha256:a.postPacketSha256});
+    pending.push({slot:a.slot,queryDigest:a.queryDigest,sourceRun:a.sourceRun,pubRun:a.pubRun,publication:a.publication,runId,watermark:Date.parse(a.publication.assessmentWatermarkUtc)});
    }
-   if(dispatches)return summary("EXACT_ORIGINAL_POST_PEER_ACKS_NOT_COLLECTION_PROOF",{...evidence,workflowDispatches:dispatches,acknowledgedCount:acks});
+   if(dispatches)return finish("EXACT_ORIGINAL_POST_PEER_ACKS_NOT_COLLECTION_PROOF",{workflowDispatches:dispatches,acknowledgedCount:acks});
   }
  }
- return summary(blocked??"ORIGINAL_CONTINUATION_OBSERVATION_NO_NEW_DISPATCH",evidence);
+ return finish(blocked??"ORIGINAL_CONTINUATION_OBSERVATION_NO_NEW_DISPATCH");
 }
 export function admitHostedDay8SourceRuntime(e){
  const ctx=admitHostedDay8DispatchScope(e);
@@ -212,7 +260,7 @@ export async function runHostedDay8SourceRuntime(e){
   };
   const settlementContext={...ctx,readerLogin,writerLogin};
   const verifySettlementReady=()=>verifyHostedDay8SettlementReadiness({reader,writer,ctx:settlementContext,guard});
-  if(mode!=="SOURCE")return await runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudget,readAccount,mode,verifySettlementReady,
+  if(mode!=="SOURCE")return await runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudget,readAccount,mode,verifySettlementReady,followPending:mode==="POST",
    settleOriginalPost:operation=>settleHostedDay8OriginalPost({reader,writer,ctx:settlementContext,operation,guard})});
   const own=await ports.readCustody("SOURCE:"+window.horizon);
   if(own.events.length)return {status:"ORIGINAL_DURABLE_CUSTODY_EXISTS_NO_REPLAY",workflowDispatches:0,acknowledgedCount:own.events.length-1,phase6PaidGo:false};

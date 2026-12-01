@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Single owner entrypoint. Never auto-promote, reset, or arm a paid route.
+set -Eeuo pipefail
+set +x
+umask 077
+R=HKcode22/ReplitTranvr
+B=d01dfe5e28e45a0bc44467d438007b9eff112759
+H="${1:-}"
+stage=PRECHECK
+hold(){ printf 'HOLD_DAY8_RELEASE stage=%s reason=%s\n' "$stage" "$1" >&2;exit 2; }
+trap 'printf "HOLD_DAY8_RELEASE stage=%s line=%s; inspect actual state; do not blindly replay\n" "$stage" "$LINENO" >&2' ERR
+[[ "$#" -eq 1 && "$H" =~ ^[a-f0-9]{40}$ ]] || hold EXACT_HEAD_REQUIRED
+for c in gh jq node git base64;do command -v "$c" >/dev/null || hold "MISSING_$c";done
+test -f package.json && test -d node_modules && test -n "${DATABASE_URL:-}" || hold EXISTING_REPLIT_WORKSPACE_REQUIRED
+test "$(gh api user --jq .login)" = HKcode22 || hold OWNER
+D="$(mktemp -d)"
+trap 'rm -rf -- "$D"' EXIT
+fetch_exact(){
+ local path="$1" out="$2" sha
+ gh api "repos/$R/contents/$path?ref=$H" > "$D/meta.json"
+ sha="$(jq -er 'select(.type=="file" and .encoding=="base64")|.sha' "$D/meta.json")"
+ jq -er .content "$D/meta.json" | base64 --decode > "$out"
+ test "$(git hash-object "$out")" = "$sha" || hold EXACT_FILE_HASH
+}
+fetch_exact review-tools/phase5b_day8_release_owner.sh "$D/self.sh"
+cmp -s "$0" "$D/self.sh" || hold LAUNCHER_BYTES_CHANGED
+stage=RELEASE_REVIEW
+gh api "repos/$R/pulls/990" > "$D/pr.json"
+jq -e --arg h "$H" '.head.sha==$h and .base.ref=="main"' "$D/pr.json" >/dev/null || hold PR_HEAD_CHANGED
+gh api "repos/$R/actions/runs?head_sha=$H&event=pull_request&per_page=100" > "$D/ci.json"
+jq -e --arg h "$H" '.total_count>=20 and .total_count==(.workflow_runs|length) and all(.workflow_runs[];.head_sha==$h and .status=="completed" and .conclusion=="success" and .run_attempt==1)' "$D/ci.json" >/dev/null || hold CI_NOT_COMPLETE
+gh api --paginate --slurp "repos/$R/pulls/990/reviews?per_page=100" > "$D/reviews.json"
+jq -e --arg h "$H" --arg author "$(jq -r .user.login "$D/pr.json")" '[.[][]|select(.state=="APPROVED" or .state=="CHANGES_REQUESTED" or .state=="DISMISSED")]|sort_by(.id)|group_by(.user.login)|map(last)|any(.state=="APPROVED" and .commit_id==$h and .user.type=="User" and .user.login!=$author and .user.login!="HKcode22")' "$D/reviews.json" >/dev/null || hold INDEPENDENT_EXACT_HEAD_REVIEW_MISSING
+jq -e '.draft==false' "$D/pr.json" >/dev/null || hold DRAFT_NO_AUTO_PROMOTION
+now="$(date -u +%s)"
+[[ "$now" -ge "$(date -u -d '2026-11-30 22:25:00' +%s)" && "$now" -lt "$(date -u -d '2026-12-01 15:50:00' +%s)" ]] || hold ORIGINAL_PREWINDOW_CLOSED
+stage=FETCH_EXACT_HELPERS
+fetch_exact scripts/v39_phase5b_source_only_successor_owner.sh "$D/cutover.sh"
+fetch_exact scripts/v39_phase5b_day8_migration_stack_owner.mjs "$D/stack.mjs"
+fetch_exact scripts/v39_phase5b_post_cutover_pin_readonly.sh "$D/pins.sh"
+fetch_exact scripts/v39_phase5b_scientific_pause_owner.sh "$D/pause.sh"
+fetch_exact scripts/v39_phase5b_prewindow_fence_owner.mjs "$D/prewindow-fence.mjs"
+fetch_exact scripts/v39_phase5b_production_completion_986_owner.mjs "$D/completion.mjs"
+fetch_exact scripts/v39_phase5b_conditional_post_commission_owner.mjs "$D/conditional-owner.mjs"
+bash -n "$D/cutover.sh"
+node --check "$D/stack.mjs"
+stage=COORDINATED_CUTOVER
+M="$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha)"
+if [[ "$M" == "$B" ]];then
+ bash "$D/cutover.sh" DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_990 "$H"
+else
+ jq -e --arg m "$M" '.merged==true and .merge_commit_sha==$m' "$D/pr.json" >/dev/null || hold UNRECOGNIZED_PRODUCTION_MAIN
+ bash "$D/pins.sh" "$M" f66fc6294c16f86fb14aa2f202535992c3701373 PAUSED || hold USE_EXISTING_CUTOVER_RECOVERY
+ bash "$D/pause.sh" VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION "$M" f66fc6294c16f86fb14aa2f202535992c3701373
+fi
+M="$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha)"
+stage=MIGRATION_STACK
+state="$(node "$D/stack.mjs" INSPECT_STACK_READONLY "$H" "$M")"
+printf '%s\n' "$state"
+case "$(jq -er .state <<<"$state")" in
+ ABSENT_STACK_NO_GO) node "$D/stack.mjs" INSTALL_REVIEWED_STACK_ONCE "$H" "$M";;
+ INSTALLED_STACK_READBACK_NO_GO) printf 'EXACT_STACK_ALREADY_INSTALLED_NOT_REPEATED\n';;
+ *) hold UNKNOWN_STACK_NO_REPLAY;;
+esac
+stage=HOSTED_POLICY
+policy="$(node "$D/stack.mjs" INSPECT_HOSTED_POLICY_READONLY "$H" "$M")"
+printf '%s\n' "$policy"
+if [[ "$(jq -er .status <<<"$policy")" == POLICY_ABSENT_READBACK_ONLY ]];then
+ node "$D/stack.mjs" STAGE_REVIEWED_HOSTED_DAY8_ONCE "$H" "$M"
+else
+ jq -e '.exactPolicy==true' <<<"$policy" >/dev/null || hold EXISTING_POLICY_DRIFT
+ printf 'EXACT_POLICY_EXISTS_VERIFY_STAGED_PINS_BEFORE_ARM_NO_REPLAY\n'
+fi
+printf 'STAGED_RELEASE=%s\nPAID_EXECUTION_NOT_ARMED\n' "$M"

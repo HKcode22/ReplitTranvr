@@ -831,7 +831,7 @@ jobs:
       contents: read
       actions: write
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 24
     concurrency:
       group: phase5-source-batch-child-dispatch-singleton
       cancel-in-progress: false
