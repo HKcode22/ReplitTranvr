@@ -66,7 +66,7 @@ export function conditionalOwnerPrivateDirectory(path,{create=true}={}){
 export function conditionalOwnerReadJson(path){
  let s;try{s=lstatSync(path);}catch(e){if(e?.code==="ENOENT")return null;hold("PRIVATE_RECEIPT_READ");}
  if(!s.isFile()||s.isSymbolicLink()||s.size>16384||(s.mode&0o077)!==0||s.uid!==process.getuid())hold("PRIVATE_RECEIPT_FILE");
- try{return JSON.parse(readFileSync(path,"utf8"));}catch{hold("PRIVATE_RECEIPT_JSON");}
+ try{const x=JSON.parse(readFileSync(path,"utf8"));if(!x||typeof x!=="object"||Array.isArray(x))hold("PRIVATE_RECEIPT_JSON");return x;}catch{hold("PRIVATE_RECEIPT_JSON");}
 }
 export function conditionalOwnerDurableWrite(path,value){
  try{const f=openSync(path,"wx",0o600);try{writeFileSync(f,JSON.stringify(value)+"\n");fsyncSync(f);}finally{closeSync(f);}

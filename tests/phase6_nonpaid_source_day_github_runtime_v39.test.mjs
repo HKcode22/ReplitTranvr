@@ -503,9 +503,9 @@ function budgetCatalogFixture(){
 }
 test("S009 catalog covers exact ledger columns, distinguishes column-level access from write scope and never certifies balances",()=>{
  const rows=budgetCatalogFixture(),out=projectP6HostedBudgetCatalog(rows);
- assert.equal(out.requiredBudgetTables,8);assert.equal(out.requiredColumns,33);assert.equal(out.roles.length,6);
+ assert.equal(out.requiredBudgetTables,9);assert.equal(out.requiredColumns,34);assert.equal(out.roles.length,6);
  assert.equal(out.roles[0].metadataOnlyReadCandidate,true);
- assert.equal(out.roles[1].writableBudgetTableCount,8);
+ assert.equal(out.roles[1].writableBudgetTableCount,9);
  assert.equal(out.actualLedgerReadVerified,false);assert.equal(out.phase6PaidGo,false);
  for(const bad of [rows.slice(1),[...rows.slice(0,-1),rows[0]],rows.map((r,i)=>i===0?{...r,column_select:"true"}:r)])
   assert.throws(()=>projectP6HostedBudgetCatalog(bad),/HOSTED_BUDGET_CATALOG/);

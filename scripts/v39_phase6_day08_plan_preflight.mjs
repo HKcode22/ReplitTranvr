@@ -96,7 +96,7 @@ export function assessDay8OriginalSourceBudget(ledger,horizon,observedNowUtc,byt
   ledger.manifestSha256!==DAY8_HOSTED_MANIFEST||ledger.calendarSha256!==DAY8_HOSTED_CALENDAR||
   ledger.mismatchCount!==0||ledger.providerCalls!==0||ledger.databaseWrites!==0||
   ledger.phase6PaidGo!==false||ledger.providerBillingVerified!==false||ledger.elapsedWindowsReusable!==false||
-  ledger.readOnlyRepeatableRead!==true||ledger.protectedFloor!==1000||
+  ledger.readOnlyRepeatableRead!==true||ledger.protectedFloor!==1000||!counts(ledger.unresolvedDatabaseStops)||
   started>at||at>now||now-started>120000||
   !Array.isArray(cells)||cells.length!==2||new Set(cells.map(x=>x?.day)).size!==2||
   cells.some(x=>!x||!days.has(x.day)||x.category!=="FIDS_BASE_UNITS"||
@@ -108,12 +108,14 @@ export function assessDay8OriginalSourceBudget(ledger,horizon,observedNowUtc,byt
  const elapsed=f.firstPhysicalChargeDayUtc<observedNowUtc.slice(0,10);
  const prearmWindowOpen=now>=utc(f.prearmOpensUtc)&&now<=utc(f.prearmClosesUtc);
  const categoryCellFits=!elapsed&&remaining>=f.maximumFirstWindowApiUnits;
+ const databaseStopsClear=ledger.unresolvedDatabaseStops===0;
  return Object.freeze({horizon,physicalChargeDayUtc:cell.day,restCategory:cell.category,
   plannedUnits:cell.plannedUnits,reservedUnits:cell.reservedUnits,unreservedUnits:remaining,
   requiredFirstWindowUnits:f.maximumFirstWindowApiUnits,prearmWindowOpen,
-  categoryCellFits,elapsedChargeDayReusable:false,exactPreparedPartitionVerified:false,
+  categoryCellFits,databaseStopsClear,unresolvedDatabaseStops:ledger.unresolvedDatabaseStops,
+  elapsedChargeDayReusable:false,exactPreparedPartitionVerified:false,
   providerBillingVerified:false,paidAdmissionGranted:false,phase6PaidGo:false,
-  status:!categoryCellFits?"HOLD_ORIGINAL_SOURCE_CATEGORY_BUDGET":prearmWindowOpen?
+  status:!databaseStopsClear?"HOLD_UNRESOLVED_DATABASE_STOP":!categoryCellFits?"HOLD_ORIGINAL_SOURCE_CATEGORY_BUDGET":prearmWindowOpen?
    "ORIGINAL_SOURCE_CATEGORY_BUDGET_FITS_ADMISSION_STILL_REQUIRED":"ORIGINAL_SOURCE_CATEGORY_BUDGET_FITS_OUTSIDE_PREARM"});
 }
 const DAY8_HOSTED_PREDECESSOR="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86";

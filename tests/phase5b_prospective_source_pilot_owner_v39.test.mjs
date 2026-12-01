@@ -539,3 +539,21 @@ test("Day8 actual owner reader rejects a self-consistent but foreign authorizati
  await assert.rejects(readProspectivePilotOwner(client,scope),/ACTUAL_STUDY_AUTHORIZATION/);
  assert.equal(calls.at(-1),"ROLLBACK");assert(!calls.some(x=>x.startsWith("SELECT q.query_digest")));
 });
+
+
+test("S009 existing null or array intent is invalid custody, never authentic absence",async()=>{
+ for(const raw of ["null","[]","\"missing\""]){
+  const dir=temporary();try{
+   writeFileSync(join(dir,"day5-T24h-first-window.json"),raw,{mode:0o600,flag:"wx"});
+   const f=ownerFixture(dir);await assert.rejects(f.run(),/INTENT_JSON/);assert.equal(f.posts.length,0);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+ }
+});
+test("S009 common wave freezes the admitted original inputs across durable ports",async()=>{
+ const inputs=observation().privateChildInputs.map(p=>({...p})),original=inputs.map(p=>p.query_digest),sent=[];
+ const out=await dispatchProspectivePilotWaveOnce({scope:SCOPE,head:HEAD,inputs,prior:[],freshAt:NOW},{
+  clock:()=>NOW,guard:async()=>{},commitIntent:async v=>{inputs[1].query_digest=H("drift");return v;},
+  submit:async p=>{sent.push(p.query_digest);const id=9000+sent.length;return {workflow_run_id:id,run_url:"https://api.github.com/"+ROOT+"/actions/runs/"+id,html_url:"https://github.com/"+PILOT_REPO+"/actions/runs/"+id};},
+  commitAck:async v=>v});
+ assert.equal(out.workflowDispatches,4);assert.deepEqual(sent,original);
+});

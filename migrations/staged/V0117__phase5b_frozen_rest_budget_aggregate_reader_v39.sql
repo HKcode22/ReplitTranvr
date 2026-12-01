@@ -18,7 +18,7 @@ BEGIN
  IF n IS NULL OR NOT has_schema_privilege(r.oid,n,'USAGE') OR has_schema_privilege(r.oid,n,'CREATE')
  THEN RAISE EXCEPTION 'P6_V0117_PRIVATE_SCHEMA_SCOPE'; END IF;
  FOR c IN SELECT t.oid,t.relrowsecurity,t.relforcerowsecurity FROM pg_class t JOIN pg_namespace s ON s.oid=t.relnamespace
-  WHERE s.nspname='clean' AND t.relname IN ('adb_phase6_authorization','phase5_fids_cycle_budget_v39','phase5_fids_cycle_rest_category_cap_v39','phase5_fids_utc_charge_budget_v39','phase5_fids_utc_rest_category_budget_v39','phase5_fids_exact_query_partition_v39','phase5_fids_physical_attempt_v39','phase5_other_rest_physical_reservation_v39') AND t.relkind IN ('r','p')
+  WHERE s.nspname='clean' AND t.relname IN ('adb_phase6_authorization','phase5_fids_cycle_budget_v39','phase5_fids_cycle_rest_category_cap_v39','phase5_fids_utc_charge_budget_v39','phase5_fids_utc_rest_category_budget_v39','phase5_fids_exact_query_partition_v39','phase5_fids_physical_attempt_v39','phase5_other_rest_physical_reservation_v39','adb_incident_stop') AND t.relkind IN ('r','p')
  LOOP
   seen:=seen+1;
   IF c.relrowsecurity OR c.relforcerowsecurity OR NOT has_table_privilege(current_user,c.oid,'SELECT')
@@ -26,7 +26,7 @@ BEGIN
   OR has_table_privilege(r.oid,c.oid,'DELETE,TRUNCATE,TRIGGER')
   THEN RAISE EXCEPTION 'P6_V0117_BASE_ACCESS_OR_RLS'; END IF;
  END LOOP;
- IF seen<>8 THEN RAISE EXCEPTION 'P6_V0117_RELATION_DENOMINATOR'; END IF;
+ IF seen<>9 THEN RAISE EXCEPTION 'P6_V0117_RELATION_DENOMINATOR'; END IF;
  IF (SELECT count(*) FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL)<>1
  OR NOT EXISTS(SELECT 1 FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL
   AND manifest_sha256='a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e' AND calendar_hash='55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b')
@@ -75,7 +75,8 @@ WITH charges AS (
   'cycle',(SELECT coalesce(jsonb_agg(to_jsonb(cycle)),'[]'::jsonb) FROM cycle),
   'caps',(SELECT coalesce(jsonb_agg(to_jsonb(caps) ORDER BY category),'[]'::jsonb) FROM caps),
   'days',(SELECT coalesce(jsonb_agg(to_jsonb(days) ORDER BY "day"),'[]'::jsonb) FROM days),
-  'rows',(SELECT coalesce(jsonb_agg(to_jsonb(category_cells) ORDER BY "day",category),'[]'::jsonb) FROM category_cells)
+  'rows',(SELECT coalesce(jsonb_agg(to_jsonb(category_cells) ORDER BY "day",category),'[]'::jsonb) FROM category_cells),
+  'unresolvedDatabaseStops',(SELECT count(*)::int FROM clean.adb_incident_stop WHERE NOT resolved)
  ) ELSE jsonb_build_object('schema','v39.phase5b.frozen-rest-budget-aggregate.v1','authorized',false) END
  FROM scope
 $budget$;

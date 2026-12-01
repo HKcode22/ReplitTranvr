@@ -12,7 +12,7 @@ const before="2026-11-28T23:59:59.900Z",after="2026-11-29T00:00:00.100Z";
 // These transport fault tests complement the authentic B0062/V0079/V0082/
 // V0083 PG16 production-default test, which exercises the real audit SQL.
 function fixture({beginLost=false,rollbackLost=false,metadataLost=false,authManifest=stage.manifestSha256,
- authCalendar=stage.calendarSha256,completedAt=new Date(after),completedCount=1}={}){
+ authCalendar=stage.calendarSha256,completedAt=new Date(after),completedCount=1,unresolvedStops=0}={}){
  const calls=[];let active=false,ended=0;
  const rows=envelope.utcCategoryRows.flatMap(d=>Object.entries(d.categories).map(([category,planned_units])=>({
   day:d.chargeDayUtc,category,planned_units,reserved_units:0,ledger_units:0})));
@@ -28,7 +28,7 @@ function fixture({beginLost=false,rollbackLost=false,metadataLost=false,authMani
    if(sql==="SELECT clock_timestamp() at")return {rowCount:completedCount,rows:completedCount?[{at:completedAt}]:[]};
    if(sql.includes("FROM clean.adb_phase6_authorization")){
     if(metadataLost)throw Error("LOST_METADATA_READ");
-    return reply([{manifest_sha256:authManifest,calendar_hash:authCalendar}]);
+    return reply([{manifest_sha256:authManifest,calendar_hash:authCalendar,unresolved_stops:unresolvedStops}]);
    }
    assert.deepEqual(args,[stage.manifestSha256]);
    if(sql.includes("FROM clean.phase5_fids_cycle_budget_v39"))return reply([{cycle_ceiling:envelope.cycleRestCeilingUnits,
@@ -131,4 +131,19 @@ test("Day8 exact original physical charge-day/category headroom reuses the recon
  assert.throws(()=>assessDay8OriginalSourceBudget(live,"T-24h","2026-12-02T02:17:00.001Z"),/BUDGET_FRESH_EXACT_AGGREGATE_REQUIRED/);
  const elapsed="2026-12-03T00:00:00.000Z";
  assert.equal(assessDay8OriginalSourceBudget({...live,observedAtUtc:elapsed,snapshotObservedAtUtc:elapsed},"T-24h",elapsed).categoryCellFits,false);
+});
+
+
+test("hosted and owner original budget must keep a reconciled ledger distinct from an unresolved actual database STOP",async()=>{
+ const f=fixture({unresolvedStops:1}),ledger=await f.run();
+ assert.equal(ledger.mismatchCount,0);assert.equal(ledger.unresolvedDatabaseStops,1);
+ const at="2026-12-02T02:15:00.000Z",live={...ledger,observedAtUtc:at,snapshotObservedAtUtc:at};
+ const out=assessDay8OriginalSourceBudget(live,"T-24h",at);
+ assert.equal(out.categoryCellFits,true);assert.equal(out.databaseStopsClear,false);
+ assert.equal(out.status,"HOLD_UNRESOLVED_DATABASE_STOP");assert.equal(out.paidAdmissionGranted,false);
+ for(const unresolvedDatabaseStops of [undefined,null,-1,"0",1.5])
+  assert.throws(()=>assessDay8OriginalSourceBudget({...live,unresolvedDatabaseStops},"T-24h",at),/BUDGET_FRESH_EXACT_AGGREGATE_REQUIRED/);
+ const bad=fixture({unresolvedStops:null});
+ await assert.rejects(bad.run(),/INVALID_COUNTER/);
+ assert.equal(bad.calls.filter(x=>x==="ROLLBACK").length,1);
 });

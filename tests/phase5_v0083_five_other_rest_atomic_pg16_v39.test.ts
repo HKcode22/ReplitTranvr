@@ -234,8 +234,8 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    const read=async()=>projectP6HostedBudgetCatalog((await c.query(HOSTED_BUDGET_CATALOG_SQL,
     [HOSTED_BUDGET_ROLES,JSON.stringify(HOSTED_BUDGET_COLUMNS)])).rows);
    const first=await read(),p=first.roles.find(x=>x.role===role)!;
-   expect(first.requiredColumns).toBe(33);expect(first.requiredBudgetTables).toBe(8);
-   expect(p.readableColumns).toBe(33);expect(p.writableBudgetTableCount).toBe(0);
+   expect(first.requiredColumns).toBe(34);expect(first.requiredBudgetTables).toBe(9);
+   expect(p.readableColumns).toBe(34);expect(p.writableBudgetTableCount).toBe(0);
    expect(first.actualLedgerReadVerified).toBe(false);expect(first.phase6PaidGo).toBe(false);
    const acl=await c.query("SELECT has_table_privilege(current_user,'clean.adb_phase6_authorization','SELECT') whole,has_column_privilege(current_user,'clean.adb_phase6_authorization','enabled','SELECT') col");
    expect(acl.rows[0]).toEqual({whole:false,col:true});
@@ -250,7 +250,7 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    await c.query("GRANT UPDATE (enabled) ON clean.adb_phase6_authorization TO "+role);
    await c.query("SET LOCAL ROLE "+role);
    const changed=(await read()).roles.find(x=>x.role===role)!;
-   expect(changed.readableColumns).toBe(32);
+   expect(changed.readableColumns).toBe(33);
    expect(changed.missingRequiredColumns).toEqual(["clean.adb_phase6_authorization.enabled"]);
    expect(changed.writableBudgetTableCount).toBe(1);
    expect(changed.metadataOnlyReadCandidate).toBe(false);
@@ -498,7 +498,7 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
     const projected=await readP5BHostedBudgetProjectionInSnapshot(c,started,"postgres");
     expect(projected).toMatchObject({status:actual.status,plannedUnits:actual.plannedUnits,
      irreversibleReservedUnits:actual.irreversibleReservedUnits,categories:actual.categories,days:actual.days,
-     day8SourceBaseBudgetCells:actual.day8SourceBaseBudgetCells,
+     day8SourceBaseBudgetCells:actual.day8SourceBaseBudgetCells,unresolvedDatabaseStops:actual.unresolvedDatabaseStops,
      mismatchCount:0,aggregateProjectionVerified:true,directBudgetTableRead:false,phase6PaidGo:false});
     expect(projected!.readOnlyRepeatableRead).toBeUndefined();
     // Catalog OIDs avoid name resolution under a role with no clean USAGE.
@@ -513,6 +513,14 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
     await c.query("SAVEPOINT raw_denied");
     await expect(c.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization")).rejects.toThrow(/permission denied/);
     await c.query("ROLLBACK TO SAVEPOINT raw_denied");
+    await c.query("SAVEPOINT stop_raw_denied");
+    await expect(c.query("SELECT resolved FROM clean.adb_incident_stop")).rejects.toThrow(/permission denied/);
+    await c.query("ROLLBACK TO SAVEPOINT stop_raw_denied");
+    await c.query("RESET ROLE");
+    await c.query("INSERT INTO clean.adb_incident_stop(cause,occurred_at_utc,detail,resolved) VALUES('deletion',clock_timestamp(),'{\"synthetic\":true}'::jsonb,false)");
+    await c.query("SET LOCAL ROLE "+role);
+    const stopped=await readP5BHostedBudgetProjectionInSnapshot(c,started,"postgres");
+    expect(stopped).toMatchObject({unresolvedDatabaseStops:actual.unresolvedDatabaseStops+1,mismatchCount:0,phase6PaidGo:false});
     await c.query("RESET ROLE");
     await c.query("UPDATE clean.adb_phase6_authorization SET calendar_hash=$1 WHERE singleton_key",[cal]);
     await c.query("SET LOCAL ROLE "+role);

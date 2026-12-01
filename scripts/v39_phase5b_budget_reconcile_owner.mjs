@@ -69,7 +69,7 @@ export function reconcileP5BRestBudget({rows,caps,days,cycle,observedAtUtc},expe
  * role and, for the hosted reader, the complete column ACL census first. */
 export async function readP5BRestBudgetInSnapshot(c,started,expected={manifest:LIVE_MANIFEST,calendar:LIVE_CALENDAR,caps:CAPS,chargeDays:37,totalUnits:36740,peakDailyUnits:1280}){
  if(!c||typeof c.query!=="function"||!Number.isFinite(started))hold("SNAPSHOT_SCOPE");
-  const auth=await c.query("SELECT manifest_sha256,calendar_hash FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL");
+  const auth=await c.query("SELECT manifest_sha256,calendar_hash,(SELECT count(*)::int FROM clean.adb_incident_stop WHERE NOT resolved) unresolved_stops FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL");
   if(auth.rowCount!==1||auth.rows[0].manifest_sha256!==expected.manifest||auth.rows[0].calendar_hash!==expected.calendar)hold("FROZEN_STUDY");
   const m=expected.manifest;
   const cycle=await c.query("SELECT cycle_api_ceiling::int cycle_ceiling,other_category_reserved_units::int other_reserved,protected_api_floor_units::int protected_floor,physically_reserved_units::int fids_reserved FROM clean.phase5_fids_cycle_budget_v39 WHERE manifest_sha256=$1",[m]);
@@ -82,7 +82,7 @@ export async function readP5BRestBudgetInSnapshot(c,started,expected={manifest:L
   const out=reconcileP5BRestBudget({rows,caps,days,cycle:cycle.rows[0],observedAtUtc:new Date(completed).toISOString()},expected);
 
  // Transaction evidence is assigned only by the outer caller after cleanup.
- return {...out,snapshotObservedAtUtc:new Date(started).toISOString()};
+ return {...out,unresolvedDatabaseStops:n(auth.rows[0].unresolved_stops),snapshotObservedAtUtc:new Date(started).toISOString()};
 }
 
 export const HOSTED_BUDGET_PROJECTION_PATH="migrations/staged/V0117__phase5b_frozen_rest_budget_aggregate_reader_v39.sql";
@@ -99,9 +99,9 @@ export const HOSTED_BUDGET_PROJECTION_CATALOG_SQL=`
  WHERE a.grantee NOT IN (p.proowner,to_regrole('${PROJECTION_ROLE}')::oid) OR a.privilege_type<>'EXECUTE'
  OR (a.grantee=to_regrole('${PROJECTION_ROLE}')::oid AND a.is_grantable)) exact_grants,
  (SELECT count(*)::int FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace
-  WHERE n.nspname='clean' AND t.relname IN ('adb_phase6_authorization','phase5_fids_cycle_budget_v39','phase5_fids_cycle_rest_category_cap_v39','phase5_fids_utc_charge_budget_v39','phase5_fids_utc_rest_category_budget_v39','phase5_fids_exact_query_partition_v39','phase5_fids_physical_attempt_v39','phase5_other_rest_physical_reservation_v39') AND t.relkind IN ('r','p')) base_relations,
+  WHERE n.nspname='clean' AND t.relname IN ('adb_phase6_authorization','phase5_fids_cycle_budget_v39','phase5_fids_cycle_rest_category_cap_v39','phase5_fids_utc_charge_budget_v39','phase5_fids_utc_rest_category_budget_v39','phase5_fids_exact_query_partition_v39','phase5_fids_physical_attempt_v39','phase5_other_rest_physical_reservation_v39','adb_incident_stop') AND t.relkind IN ('r','p')) base_relations,
  NOT EXISTS(SELECT 1 FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace
-  WHERE n.nspname='clean' AND t.relname IN ('adb_phase6_authorization','phase5_fids_cycle_budget_v39','phase5_fids_cycle_rest_category_cap_v39','phase5_fids_utc_charge_budget_v39','phase5_fids_utc_rest_category_budget_v39','phase5_fids_exact_query_partition_v39','phase5_fids_physical_attempt_v39','phase5_other_rest_physical_reservation_v39') AND t.relkind IN ('r','p')
+  WHERE n.nspname='clean' AND t.relname IN ('adb_phase6_authorization','phase5_fids_cycle_budget_v39','phase5_fids_cycle_rest_category_cap_v39','phase5_fids_utc_charge_budget_v39','phase5_fids_utc_rest_category_budget_v39','phase5_fids_exact_query_partition_v39','phase5_fids_physical_attempt_v39','phase5_other_rest_physical_reservation_v39','adb_incident_stop') AND t.relkind IN ('r','p')
    AND (t.relrowsecurity OR t.relforcerowsecurity OR
     has_any_column_privilege(current_user,t.oid,'SELECT,INSERT,UPDATE,REFERENCES') OR
     has_table_privilege(current_user,t.oid,'DELETE,TRUNCATE,TRIGGER'))) base_isolated
@@ -120,13 +120,13 @@ export async function readP5BHostedBudgetProjectionInSnapshot(c,started,expected
  if(q.rowCount!==1||parts.length!==3||a.owner!==expectedOwner||a.body!==parts[1]||
   a.definer!==true||a.volatility!=="s"||a.returns_set!==false||a.nargs!==0||a.returns_jsonb!==true||a.language!=="sql"||
   !Array.isArray(a.config)||a.config.length!==2||!a.config.includes("search_path=pg_catalog, pg_temp")||!a.config.some(x=>/^timezone=UTC$/i.test(x))||
-  a.can_execute!==true||a.reader_grants!==1||a.exact_grants!==true||a.base_relations!==8||a.base_isolated!==true)
+  a.can_execute!==true||a.reader_grants!==1||a.exact_grants!==true||a.base_relations!==9||a.base_isolated!==true)
   hold("PROJECTION_CATALOG_DRIFT");
  const data=await c.query(HOSTED_BUDGET_PROJECTION_READ_SQL),v=data.rows[0]?.v;
  if(data.rowCount!==1||!v||v.schema!=="v39.phase5b.frozen-rest-budget-aggregate.v1"||v.authorized!==true||
   v.manifestSha256!==LIVE_MANIFEST||v.calendarSha256!==LIVE_CALENDAR||
-  !Array.isArray(v.cycle)||v.cycle.length!==1||
-  Object.keys(v).sort().join("|")!=="authorized|calendarSha256|caps|cycle|days|manifestSha256|rows|schema")
+  !Array.isArray(v.cycle)||v.cycle.length!==1||!Number.isSafeInteger(v.unresolvedDatabaseStops)||v.unresolvedDatabaseStops<0||
+  Object.keys(v).sort().join("|")!=="authorized|calendarSha256|caps|cycle|days|manifestSha256|rows|schema|unresolvedDatabaseStops")
   hold("PROJECTION_FROZEN_SCOPE");
  const shapes=[[v.cycle,"cycle_ceiling|fids_reserved|other_reserved|protected_floor"],[v.caps,"cap|category"],
   [v.days,"daily_ceiling|day|fids_reserved|other_reserved"],[v.rows,"category|day|ledger_units|planned_units|reserved_units"]];
@@ -135,7 +135,7 @@ export async function readP5BHostedBudgetProjectionInSnapshot(c,started,expected
  if(final.rowCount!==1||!Number.isFinite(completed)||completed<started||completed-started>120000)hold("READBACK_CLOCK");
  const out=reconcileP5BRestBudget({rows:v.rows,caps:v.caps,days:v.days,cycle:v.cycle[0],observedAtUtc:new Date(completed).toISOString()},
   {manifest:LIVE_MANIFEST,calendar:LIVE_CALENDAR,caps:CAPS,chargeDays:37,totalUnits:36740,peakDailyUnits:1280});
- return {...out,snapshotObservedAtUtc:new Date(started).toISOString(),aggregateProjectionVerified:true,directBudgetTableRead:false};
+ return {...out,unresolvedDatabaseStops:v.unresolvedDatabaseStops,snapshotObservedAtUtc:new Date(started).toISOString(),aggregateProjectionVerified:true,directBudgetTableRead:false};
 }
 
 export async function readP5BRestBudget(c,expected={manifest:LIVE_MANIFEST,calendar:LIVE_CALENDAR,caps:CAPS,chargeDays:37,totalUnits:36740,peakDailyUnits:1280},actor="neondb_owner"){

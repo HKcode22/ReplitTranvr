@@ -79,6 +79,7 @@ export const HOSTED_BUDGET_ROLES=Object.freeze([
 ]);
 const budgetColumns={
  "clean.adb_phase6_authorization":["manifest_sha256","calendar_hash","enabled","revoked_at_utc"],
+ "clean.adb_incident_stop":["resolved"],
  "clean.phase5_fids_cycle_budget_v39":["manifest_sha256","cycle_api_ceiling","other_category_reserved_units","protected_api_floor_units","physically_reserved_units"],
  "clean.phase5_fids_cycle_rest_category_cap_v39":["manifest_sha256","category","ceiling_units"],
  "clean.phase5_fids_utc_charge_budget_v39":["manifest_sha256","charge_day_utc","daily_api_ceiling","daily_other_reserved_units","physically_reserved_units"],
@@ -179,7 +180,8 @@ export async function readP6HostedBudgetCatalog(client,ctx,readClock=readP6DayEp
   const q=await client.query(HOSTED_BUDGET_CATALOG_SQL,[HOSTED_BUDGET_ROLES,JSON.stringify(HOSTED_BUDGET_COLUMNS)]);
   if(q?.rowCount!==HOSTED_BUDGET_ROLES.length*HOSTED_BUDGET_COLUMNS.length)hold("HOSTED_BUDGET_CATALOG_DENOMINATOR");
   const projected=projectP6HostedBudgetCatalog(q.rows);
-  // Actual owner census: 0/33 direct budget columns. Preserve isolation.
+  // Historical owner census: 0/33 direct budget columns. The additional
+  // STOP column must also remain isolated in the current 34-column census.
   // Only the exact installed and independently reviewed aggregate
   // projection is usable. No fallback to widening the reader's base ACL.
   const reader=projected.roles.find(r=>r.role===HOSTED_BUDGET_ROLES[0]);
@@ -196,7 +198,8 @@ export async function readP6HostedBudgetCatalog(client,ctx,readClock=readP6DayEp
    ["T-24h","T-6h","T-90m"].map(h=>assessDay8OriginalSourceBudget(ledgerReceipt,h,new Date(end).toISOString())):null;
   return Object.freeze({schema:"v39.phase6.hosted-budget-catalog-readonly.v1",
    status:ctx.ledgerRequested===true?(ledger?
-    (ledger.mismatchCount===0?"HOSTED_BUDGET_LEDGER_RECONCILED_NO_PAID_GO":"HOLD_HOSTED_BUDGET_LEDGER_MISMATCH"):
+    (ledger.mismatchCount!==0?"HOLD_HOSTED_BUDGET_LEDGER_MISMATCH":
+     ledger.unresolvedDatabaseStops!==0?"HOLD_HOSTED_BUDGET_UNRESOLVED_DATABASE_STOP":"HOSTED_BUDGET_LEDGER_RECONCILED_NO_PAID_GO"):
     "HOLD_HOSTED_BUDGET_AGGREGATE_PROJECTION_UNAVAILABLE"):
     "HOSTED_BUDGET_CATALOG_READBACK_ONLY_NO_GO",reviewedMainSha:ctx.mainSha,
    observedDbClockUtc:new Date(end).toISOString(),actualRestrictedReaderVerified:true,

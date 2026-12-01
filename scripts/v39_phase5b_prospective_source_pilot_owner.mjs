@@ -342,7 +342,7 @@ function readPilotCustody(path,kind){
   const end=fstatSync(fd),p=lstatSync(path);
   if(bytes.length!==s.size||end.size!==s.size||end.mtimeMs!==s.mtimeMs||end.ctimeMs!==s.ctimeMs||p.dev!==s.dev||p.ino!==s.ino||p.isSymbolicLink())hold(kind+"_FILE");
  }catch{hold(kind+"_FILE");}finally{if(fd!==undefined)closeSync(fd);}
- try{return JSON.parse(bytes.toString("utf8"));}catch{hold(kind+"_JSON");}
+ try{const x=JSON.parse(bytes.toString("utf8"));if(!x||typeof x!=="object"||Array.isArray(x))hold(kind+"_JSON");return x;}catch{hold(kind+"_JSON");}
 }
 function durableWrite(path,value,kind){
  let fd;
@@ -384,7 +384,8 @@ export async function dispatchProspectivePilotWaveOnce({scope,head,inputs,prior,
   !Array.isArray(prior)||prior.length>1000||prior.some(x=>!ID(x?.id)||typeof x.display_title!=="string"||typeof x.status!=="string")||
   new Set(prior.map(x=>x.id)).size!==prior.length||!Number.isSafeInteger(freshAt)||
   [clock,guard,commitIntent,submit,commitAck].some(x=>typeof x!=="function"))hold("EXACT_ORIGINAL_WAVE_SCOPE");
- const digests=inputs.map(x=>x.query_digest),titles=new Set(digests.map(d=>"P5 SOURCE "+d));
+ const wave=Object.freeze(inputs.map(p=>Object.freeze({...p}))),priorIds=new Set(prior.map(r=>r.id));
+ const digests=wave.map(x=>x.query_digest),titles=new Set(digests.map(d=>"P5 SOURCE "+d));
  if(prior.some(r=>titles.has(r.display_title)))hold("ALREADY_SUBMITTED_NO_REPLAY");
  if(prior.some(r=>r.status!=="completed"))hold("OTHER_ACTIVE_SOURCE_NO_CANCEL");
  const start=clock();
@@ -395,14 +396,14 @@ export async function dispatchProspectivePilotWaveOnce({scope,head,inputs,prior,
  if(JSON.stringify(await commitIntent(intent))!==JSON.stringify(intent))hold("INTENT_DURABLE_READBACK_NO_REPLAY");
  const acknowledged=[];let dispatches=0;
  const unknown=()=>({status:"DISPATCH_ACK_UNKNOWN_NO_REPLAY",workflowDispatches:dispatches,acknowledgedRunIds:[...acknowledged]});
- for(const input of inputs){
+ for(const input of wave){
   const began=clock();await guard();
   const at=clock();
-  if(!Number.isSafeInteger(at)||at<began||at-freshAt>60000||at-began>60000||at>ms(scope.prearmClosesUtc))hold("DISPATCH_FRESHNESS_INTENT_PRESERVED");
+  if(!Number.isSafeInteger(began)||!Number.isSafeInteger(at)||at<began||at-freshAt>60000||at-began>60000||at>ms(scope.prearmClosesUtc))hold("DISPATCH_FRESHNESS_INTENT_PRESERVED");
   let ack;dispatches++;
   try{ack=await submit(input);}catch{return unknown();}
   const id=ack?.workflow_run_id;
-  if(!ID(id)||prior.some(r=>r.id===id)||acknowledged.includes(id)||
+  if(!ID(id)||priorIds.has(id)||acknowledged.includes(id)||
    ack.run_url!=="https://api.github.com/"+ROOT+"/actions/runs/"+id||
    ack.html_url!=="https://github.com/"+PILOT_REPO+"/actions/runs/"+id)return unknown();
   const receipt=Object.freeze({schema:"v39.phase5b.prospective-source-pilot-ack.v1",queryDigest:input.query_digest,runId:id,reviewedMainSha:head});
