@@ -26,6 +26,8 @@ test("exact 12 applicable CI paths and genuine review for the independent mode",
  }
  const review={id:1,state:"APPROVED",commit_id:head,user:{login:"independent-human",type:"User"}};
  assert.equal(guard("review_ok "+head+" HKcode22",[[review]]),0);
+ assert.notEqual(guard("review_ok "+head+" HKcode22",{reviews:[review]}),0);
+ assert.notEqual(guard("review_ok "+head+" HKcode22",[review]),0);
  for(const rows of [[],[[{...review,user:{login:"HKcode22",type:"User"}}]],[[{...review,user:{login:"bot",type:"Bot"}}]],[[{...review,commit_id:merged}]],[[review,{...review,id:2,state:"CHANGES_REQUESTED"}]]])assert.notEqual(guard("review_ok "+head+" HKcode22",rows),0);
 });
 test("exact candidate and merged tree support recovery only from original base; draft and auto merge refuse",()=>{

@@ -43,9 +43,10 @@ ci_ok(){
 }
 review_ok(){
  jq -e --arg h "$1" --arg author "$2" '
- type=="array" and all(.[];type=="array") and
- ([.[][]|select(.state=="APPROVED" or .state=="CHANGES_REQUESTED" or .state=="DISMISSED")]|sort_by(.id)|group_by(.user.login)|map(last)) as $latest |
- any($latest[];.state=="APPROVED" and .commit_id==$h and .user.type=="User" and .user.login!=$author and .user.login!="HKcode22")
+ if type=="array" and all(.[];type=="array") then
+  ([.[][]|select(.state=="APPROVED" or .state=="CHANGES_REQUESTED" or .state=="DISMISSED")]|sort_by(.id)|group_by(.user.login)|map(last)) as $latest |
+  any($latest[];.state=="APPROVED" and .commit_id==$h and .user.type=="User" and .user.login!=$author and .user.login!="HKcode22")
+ else false end
  ' >/dev/null
 }
 owner_release_ok(){
