@@ -26,6 +26,8 @@ describe("Day8 frozen plan preflight",()=>{
    expect(row.firstQueryKeys).toHaveLength(4);
    expect(new Set(row.firstQueryKeys).size).toBe(4);
   }
+  expect(result.horizons.map(x=>x.firstPhysicalChargeDayUtc)).toEqual(["2026-12-02","2026-12-02","2026-12-03"]);
+  expect(result.horizons.every(x=>x.firstWindowRestCategory==="FIDS_BASE_UNITS")).toBe(true);
   expect(result.maximumCombinedApiUnits).toBe(32);
   expect(result.signedDrawVerified).toBe(false);
   expect(result.identityEligibilityVerified).toBe(false);

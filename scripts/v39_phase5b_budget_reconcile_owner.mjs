@@ -43,8 +43,19 @@ export function reconcileP5BRestBudget({rows,caps,days,cycle,observedAtUtc},expe
  if(planned!==expected.totalUnits||source!==n(cycle.fids_reserved)||sum(ds,"otherPlanned")!==n(cycle.other_reserved)||
   planned+n(cycle.protected_floor)>n(cycle.cycle_ceiling))mismatches++;
  const today=observedAtUtc.slice(0,10),future=ds.filter(d=>d.day>=today),elapsed=ds.filter(d=>d.day<today);
+ // Expose only the two relevant aggregate FIDS_BASE day cells for the
+ // commissioned Day8 first-window check. Reuse the reconciled rows: no
+ // further query, raw access, provider call, or new budget allocation.
+ const day8Scope=expected.manifest===LIVE_MANIFEST&&expected.calendar===LIVE_CALENDAR;
+ const day8SourceBaseBudgetCells=day8Scope?["2026-12-02","2026-12-03"].map(day=>{
+  const cell=rows.find(x=>x.day===day&&x.category==="FIDS_BASE_UNITS");
+  if(!cell)hold("DAY8_BASE_CHARGE_CELL_MISSING");
+  return {day,category:"FIDS_BASE_UNITS",plannedUnits:n(cell.planned_units),
+   reservedUnits:n(cell.reserved_units)};
+ }):undefined;
  return {status:mismatches?"REST_LEDGER_RECONCILIATION_HOLD":"REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO",
-  observedAtUtc,chargeDays:ds.length,categoryCells:rows.length,plannedUnits:planned,irreversibleReservedUnits:reserved,
+  observedAtUtc,manifestSha256:expected.manifest,calendarSha256:expected.calendar,
+  ...(day8Scope?{day8SourceBaseBudgetCells}:{}),chargeDays:ds.length,categoryCells:rows.length,plannedUnits:planned,irreversibleReservedUnits:reserved,
   fidsReservedUnits:source,otherReservedUnits:other,unreservedEnvelopeUnits:planned-reserved,
   elapsedDateUnreservedUnits:sum(elapsed,"planned")-sum(elapsed,"reserved"),
   currentAndFutureDateUnreservedUpperBound:sum(future,"planned")-sum(future,"reserved"),

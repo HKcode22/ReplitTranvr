@@ -24,7 +24,7 @@ import {verifyP5EarlyDrawReadonlyAcl} from "./v39_phase5_github_six_slot_early_d
 import {previewP6ConditionalCandidateFromCommitment,previewP6ConditionalDerivationRecipe,prepareP6ConditionalSuccessorStageFromCommitment} from "./v39_phase5b_conditional_policy_candidate_v39.mjs";
 import {admitP6ConditionalInstallAction,P6_CONDITIONAL_INSTALL_ACTIONS as CA,stageP6ConditionalSuccessor,verifyP6ConditionalSuccessorReadback} from "./v39_phase5b_conditional_policy_install_v39.mjs";
 import {encodeP6PublicPolicyCommitment} from "./v39_phase5b_conditional_review_metadata_v39.mjs";
-import {DAY8_PLAN_SHA256,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR,requireHostedDay8PausedScope} from "./v39_phase6_day08_plan_preflight.mjs";
+import {DAY8_PLAN_SHA256,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR,requireHostedDay8PausedScope,assessDay8OriginalSourceBudget} from "./v39_phase6_day08_plan_preflight.mjs";
 import {readP5BHostedBudgetProjectionInSnapshot} from "./v39_phase5b_budget_reconcile_owner.mjs";
 const SHA=/^[a-f0-9]{64}$/,CODE=/^[a-f0-9]{40}$/;
 const PREPARE_LOGIN="phase5_p30_prepare_login_20261107";
@@ -191,6 +191,9 @@ export async function readP6HostedBudgetCatalog(client,ctx,readClock=readP6DayEp
   const ledgerClock=ledger?utc(ledger.observedAtUtc):start;
   if(end<ledgerClock||end<start||end-start>(ledger?120000:60000))hold("HOSTED_BUDGET_CATALOG_CLOCK");
   await rollback();
+  const ledgerReceipt=ledger?{...ledger,readOnlyRepeatableRead:true}:null;
+  const originalSourceBudget=ledgerReceipt?.mismatchCount===0?
+   ["T-24h","T-6h","T-90m"].map(h=>assessDay8OriginalSourceBudget(ledgerReceipt,h,new Date(end).toISOString())):null;
   return Object.freeze({schema:"v39.phase6.hosted-budget-catalog-readonly.v1",
    status:ctx.ledgerRequested===true?(ledger?
     (ledger.mismatchCount===0?"HOSTED_BUDGET_LEDGER_RECONCILED_NO_PAID_GO":"HOLD_HOSTED_BUDGET_LEDGER_MISMATCH"):
@@ -199,7 +202,7 @@ export async function readP6HostedBudgetCatalog(client,ctx,readClock=readP6DayEp
    observedDbClockUtc:new Date(end).toISOString(),actualRestrictedReaderVerified:true,
    ...projected,ledgerRequested:ctx.ledgerRequested===true,
    actualLedgerReadVerified:ledger!==null,ledgerReconciled:ledger?.mismatchCount===0,
-   ...(ledger?{ledger:{...ledger,readOnlyRepeatableRead:true}}:{} )});
+   ...(ledgerReceipt?{ledger:ledgerReceipt,day8OriginalSourceBudget:originalSourceBudget}:{} )});
  }finally{if(cleanupNeeded&&!cleanupAttempted)await rollback();}
 }
 async function runP6HostedBudgetCatalog(env){

@@ -40,7 +40,9 @@ export function inspectDay8Plan(bytes=readFileSync(DAY8_PLAN_PATH)){
   for(const row of rows){
    if(row.runDayIndex!==8||!SLOTS.includes(row.slot)||row.providerQueryDirection!=="Departure"||
       !windowStarts.includes(utc(row.serviceWindowStartUtc))||utc(row.serviceWindowEndUtc)!==utc(row.serviceWindowStartUtc)+2*60*60_000||
-      row.maxAttempts!==1||row.apiUnitsPerAttempt!==2||row.maxResponseAndPersistSeconds!==180)hold("QUERY_SCOPE_"+horizon);
+      row.maxAttempts!==1||row.apiUnitsPerAttempt!==2||row.maxResponseAndPersistSeconds!==180||
+      row.physicalChargeDayUtc!==row.scheduledRequestUtc.slice(0,10)||
+      row.budgetDayUtc!==row.serviceWindowStartUtc.slice(0,10))hold("QUERY_SCOPE_"+horizon);
    const windowStart=utc(row.serviceWindowStartUtc),dispatch=utc(row.scheduledRequestUtc),cutoff=utc(row.earliestPlannedCutoffUtc);
    const byDispatch=byWindow.get(windowStart)??new Map();
    const slots=byDispatch.get(dispatch)??[];slots.push(row);byDispatch.set(dispatch,slots);byWindow.set(windowStart,byDispatch);
@@ -63,6 +65,7 @@ export function inspectDay8Plan(bytes=readFileSync(DAY8_PLAN_PATH)){
   const firstRows=byWindow.get(startMs).get(first).slice().sort((a,b)=>SLOTS.indexOf(a.slot)-SLOTS.indexOf(b.slot));
   const firstCutoff=new Date(startMs-OFFSETS_MS[horizon]).toISOString();
   schedule.push({horizon,templateCount:rows.length,firstDispatchUtc:new Date(first).toISOString(),firstCutoffUtc:firstCutoff,
+   firstPhysicalChargeDayUtc:new Date(first).toISOString().slice(0,10),firstWindowRestCategory:"FIDS_BASE_UNITS",
    originalFirstPartitionLastPossibleCutoffUtc:new Date(startMs+2*60*60_000-OFFSETS_MS[horizon]).toISOString(),
    firstQueryKeys:firstRows.map(row=>row.queryKey),serviceWindows:windowStarts.map(value=>new Date(value).toISOString()),
    prearmOpensUtc:new Date(first-90*60_000).toISOString(),prearmClosesUtc:new Date(first-15*60_000).toISOString(),
@@ -79,6 +82,40 @@ export function inspectDay8Plan(bytes=readFileSync(DAY8_PLAN_PATH)){
 // create or adopt a claim, approve a paid child, or certify the owner fence.
 export const DAY8_HOSTED_MANIFEST="a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e";
 export const DAY8_HOSTED_CALENDAR="55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b";
+/** Read-only budget prearm evidence for ONE original horizon. Actual
+ * prepared partitions, fresh provider account/STOP, independent signed
+ * inputs, one-use custody and the child's atomic reservation are separate.
+ * An aggregate date/category cell never grants a new paid admission. */
+export function assessDay8OriginalSourceBudget(ledger,horizon,observedNowUtc,bytes){
+ const f=inspectDay8Plan(bytes).horizons.find(x=>x.horizon===horizon);
+ if(!f)hold("BUDGET_HORIZON");
+ const now=utc(observedNowUtc),at=utc(ledger?.observedAtUtc),started=utc(ledger?.snapshotObservedAtUtc);
+ const counts=x=>Number.isSafeInteger(x)&&x>=0;
+ const cells=ledger?.day8SourceBaseBudgetCells,days=new Set(["2026-12-02","2026-12-03"]);
+ if(ledger?.status!=="REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO"||
+  ledger.manifestSha256!==DAY8_HOSTED_MANIFEST||ledger.calendarSha256!==DAY8_HOSTED_CALENDAR||
+  ledger.mismatchCount!==0||ledger.providerCalls!==0||ledger.databaseWrites!==0||
+  ledger.phase6PaidGo!==false||ledger.providerBillingVerified!==false||ledger.elapsedWindowsReusable!==false||
+  ledger.readOnlyRepeatableRead!==true||ledger.protectedFloor!==1000||
+  started>at||at>now||now-started>120000||
+  !Array.isArray(cells)||cells.length!==2||new Set(cells.map(x=>x?.day)).size!==2||
+  cells.some(x=>!x||!days.has(x.day)||x.category!=="FIDS_BASE_UNITS"||
+   !counts(x.plannedUnits)||!counts(x.reservedUnits)||x.reservedUnits>x.plannedUnits))
+  hold("BUDGET_FRESH_EXACT_AGGREGATE_REQUIRED");
+ const cell=cells.find(x=>x.day===f.firstPhysicalChargeDayUtc);
+ if(!cell||cell.category!==f.firstWindowRestCategory)hold("BUDGET_ORIGINAL_CHARGE_CELL");
+ const remaining=cell.plannedUnits-cell.reservedUnits;
+ const elapsed=f.firstPhysicalChargeDayUtc<observedNowUtc.slice(0,10);
+ const prearmWindowOpen=now>=utc(f.prearmOpensUtc)&&now<=utc(f.prearmClosesUtc);
+ const categoryCellFits=!elapsed&&remaining>=f.maximumFirstWindowApiUnits;
+ return Object.freeze({horizon,physicalChargeDayUtc:cell.day,restCategory:cell.category,
+  plannedUnits:cell.plannedUnits,reservedUnits:cell.reservedUnits,unreservedUnits:remaining,
+  requiredFirstWindowUnits:f.maximumFirstWindowApiUnits,prearmWindowOpen,
+  categoryCellFits,elapsedChargeDayReusable:false,exactPreparedPartitionVerified:false,
+  providerBillingVerified:false,paidAdmissionGranted:false,phase6PaidGo:false,
+  status:!categoryCellFits?"HOLD_ORIGINAL_SOURCE_CATEGORY_BUDGET":prearmWindowOpen?
+   "ORIGINAL_SOURCE_CATEGORY_BUDGET_FITS_ADMISSION_STILL_REQUIRED":"ORIGINAL_SOURCE_CATEGORY_BUDGET_FITS_OUTSIDE_PREARM"});
+}
 const DAY8_HOSTED_PREDECESSOR="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86";
 export const DAY8_PREPARE_WAKE_CONFIRM="PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER";
 export const DAY8_SOURCE_REVIEW_WAKE_CONFIRM="RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE";

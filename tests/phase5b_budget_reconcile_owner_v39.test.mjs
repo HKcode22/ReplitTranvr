@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {readP5BRestBudget,readP5BRestBudgetInSnapshot} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
+import {assessDay8OriginalSourceBudget} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 
 const stage=JSON.parse(readFileSync(new URL("../data-collection/phase5/evidence/phase6-monday-stage-input-795ace55.json",import.meta.url)));
@@ -105,4 +106,29 @@ test("shared snapshot reader does not start, commit or roll back the caller's tr
  assert.equal(out.readOnlyRepeatableRead,undefined);
  assert.ok(!f.calls.some(x=>/^(BEGIN|COMMIT|ROLLBACK|SET LOCAL)/.test(x)));
  await assert.rejects(readP5BRestBudgetInSnapshot(f.client,NaN),/SNAPSHOT_SCOPE/);
+});
+
+
+test("Day8 exact original physical charge-day/category headroom reuses the reconciled 259 cells",async()=>{
+ const f=fixture(),ledger=await f.run();
+ const cells=ledger.day8SourceBaseBudgetCells;
+ assert.deepEqual(cells,["2026-12-02","2026-12-03"].map(day=>({
+  day,category:"FIDS_BASE_UNITS",plannedUnits:envelope.utcCategoryRows.find(d=>d.chargeDayUtc===day).categories.FIDS_BASE_UNITS,reservedUnits:0})));
+ const initial=["T-24h","T-6h","T-90m"].map(h=>assessDay8OriginalSourceBudget(ledger,h,after));
+ assert.deepEqual(initial.map(x=>x.physicalChargeDayUtc),["2026-12-02","2026-12-02","2026-12-03"]);
+ assert(initial.every(x=>x.requiredFirstWindowUnits===8&&x.categoryCellFits&&!x.prearmWindowOpen&&!x.paidAdmissionGranted));
+ // Synthetic clock-advance fixture, not a fresh actual production receipt.
+ const at="2026-12-02T02:15:00.000Z",live={...ledger,observedAtUtc:at,snapshotObservedAtUtc:at};
+ assert.equal(assessDay8OriginalSourceBudget(live,"T-24h",at).status,"ORIGINAL_SOURCE_CATEGORY_BUDGET_FITS_ADMISSION_STILL_REQUIRED");
+ const short={...live,day8SourceBaseBudgetCells:cells.map(x=>x.day==="2026-12-02"?{...x,reservedUnits:x.plannedUnits-7}:x)};
+ assert.equal(assessDay8OriginalSourceBudget(short,"T-24h",at).status,"HOLD_ORIGINAL_SOURCE_CATEGORY_BUDGET");
+ assert.equal(assessDay8OriginalSourceBudget(short,"T-6h",at).categoryCellFits,false);
+ assert.equal(assessDay8OriginalSourceBudget(short,"T-90m",at).categoryCellFits,true);
+ for(const bad of [{...live,mismatchCount:1},{...live,readOnlyRepeatableRead:false},
+  {...live,manifestSha256:"a".repeat(64)},{...live,day8SourceBaseBudgetCells:[cells[1],cells[1]]},
+  {...live,day8SourceBaseBudgetCells:cells.map(x=>({...x,category:"FIDS_SPLIT_UNITS"}))}])
+  assert.throws(()=>assessDay8OriginalSourceBudget(bad,"T-24h",at),/BUDGET_FRESH_EXACT_AGGREGATE_REQUIRED/);
+ assert.throws(()=>assessDay8OriginalSourceBudget(live,"T-24h","2026-12-02T02:17:00.001Z"),/BUDGET_FRESH_EXACT_AGGREGATE_REQUIRED/);
+ const elapsed="2026-12-03T00:00:00.000Z";
+ assert.equal(assessDay8OriginalSourceBudget({...live,observedAtUtc:elapsed,snapshotObservedAtUtc:elapsed},"T-24h",elapsed).categoryCellFits,false);
 });

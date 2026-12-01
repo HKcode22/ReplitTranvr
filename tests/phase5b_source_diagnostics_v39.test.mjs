@@ -214,7 +214,7 @@ test("S011 real disposable subprocess emits prearm during clock wait, retains on
  const emitted=[];let done=false,release;
  const first=new Promise(resolve=>{release=resolve;});
  const child=runSafeSourceDiagnosticSubprocess(process.execPath,["-e",
-  'process.stdout.write("private-secret\\nP6_SOURCE_DIAG PRE");setTimeout(()=>{console.log("ARM_COMMITTED");},10);setTimeout(()=>{console.error("P6_SOURCE_DIAG PREARM_COMMITTED");console.log("P6_SOURCE_DIAG SIGNED_SLOT_REACHED");console.log("P6_SOURCE_DIAG HTTP_NO_CONTENT");process.exitCode=3;},350);'
+  'process.stdout.write("private-secret\\nP6_SOURCE_DIAG PRE");setTimeout(()=>{console.log("ARM_COMMITTED");},10);setTimeout(()=>{console.error("P6_SOURCE_DIAG PREARM_COMMITTED");for(const x of ["SIGNED_SLOT_REACHED","RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"])console.log("P6_SOURCE_DIAG "+x);process.exitCode=3;},350);'
  ],{env:{},timeoutMs:10000,onLine:line=>{emitted.push(line);if(line==="P6_SOURCE_DIAG PREARM_COMMITTED")release();}}).then(x=>{done=true;return x;});
  // A separate timer bounds this observation if a broken implementation
  // never emits the marker. Await the child as well on failure.
@@ -224,7 +224,7 @@ test("S011 real disposable subprocess emits prearm during clock wait, retains on
  }finally{clearTimeout(timer);}
  const result=await child;
  assert.equal(result.status,3);assert.equal(result.error,null);assert.equal(result.signal,null);
- assert.deepEqual(emitted,["P6_SOURCE_DIAG PREARM_COMMITTED","P6_SOURCE_DIAG SIGNED_SLOT_REACHED","P6_SOURCE_DIAG HTTP_NO_CONTENT"]);
+ assert.deepEqual(emitted,["PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"].map(sourceDiagnosticLine));
  assert(!JSON.stringify(result).includes("private-secret"));
  assert.equal(sourceOriginalChildFailureCode(result),"ORIGINAL_HTTP_NO_CONTENT_UNOBSERVED_NO_REPLAY");
 });
