@@ -422,13 +422,13 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
   await publisher.query("RESET lock_timeout");
 
   // Reuse genuine independently archived public weather if its reader is
-  // commissioned. Optional absent observations remain explicit missingness;
-  // an invalid signed source is not downgraded to missing.
+  // commissioned. Unavailable/rejected optional evidence is explicitly
+  // classified before signing; base PRE remains independently verified.
   const forbidden=[v.laterReviewerFingerprintSha256,t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256];
   if(nativeNeeded&&typeof phase7ProofPort.readReviewedWeatherArtifacts==="function"){
    features=await enrichP7NativeFeatureReviewWithNoaa({env,handoff,featureReview:features,port:phase7ProofPort,forbiddenSignerFingerprints:forbidden});
    for(const k of ["weatherArtifactCount","weatherEligibleFlightCount","weatherLateFlightCount","weatherPresentFields","weatherMissingFields","weatherAmbiguousFields"])report[k]=features[k];
-   report.weatherSourceStatus="INDEPENDENT_ARCHIVE_READ_AND_ASOF_CLASSIFIED";
+   report.weatherSourceStatus=features.weatherSourceStatus;
   }else report.weatherSourceStatus="INDEPENDENT_ARCHIVE_READER_NOT_COMMISSIONED";
   await reader.connect();await reader.query("SET ROLE phase6_private_frozen_reader_v39");
   const resolveProofs=preview=>resolveP7PublicationProofs({preview,env,port:phase7ProofPort,readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString(),forbiddenSignerFingerprints:[v.laterReviewerFingerprintSha256,t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256]});
