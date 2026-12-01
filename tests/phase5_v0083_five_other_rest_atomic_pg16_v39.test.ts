@@ -498,7 +498,7 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
     const projected=await readP5BHostedBudgetProjectionInSnapshot(c,started,"postgres");
     expect(projected).toMatchObject({status:actual.status,plannedUnits:actual.plannedUnits,
      irreversibleReservedUnits:actual.irreversibleReservedUnits,categories:actual.categories,days:actual.days,
-     day8SourceBaseBudgetCells:actual.day8SourceBaseBudgetCells,unresolvedDatabaseStops:actual.unresolvedDatabaseStops,
+     day8SourceBaseBudgetCells:actual.day8SourceBaseBudgetCells,day8OutcomeBudgetCell:actual.day8OutcomeBudgetCell,unresolvedDatabaseStops:actual.unresolvedDatabaseStops,
      mismatchCount:0,aggregateProjectionVerified:true,directBudgetTableRead:false,phase6PaidGo:false});
     expect(projected!.readOnlyRepeatableRead).toBeUndefined();
     // Catalog OIDs avoid name resolution under a role with no clean USAGE.

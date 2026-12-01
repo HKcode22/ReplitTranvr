@@ -47,15 +47,17 @@ export function reconcileP5BRestBudget({rows,caps,days,cycle,observedAtUtc},expe
  // commissioned Day8 first-window check. Reuse the reconciled rows: no
  // further query, raw access, provider call, or new budget allocation.
  const day8Scope=expected.manifest===LIVE_MANIFEST&&expected.calendar===LIVE_CALENDAR;
- const day8SourceBaseBudgetCells=day8Scope?["2026-12-02","2026-12-03"].map(day=>{
-  const cell=rows.find(x=>x.day===day&&x.category==="FIDS_BASE_UNITS");
-  if(!cell)hold("DAY8_BASE_CHARGE_CELL_MISSING");
-  return {day,category:"FIDS_BASE_UNITS",plannedUnits:n(cell.planned_units),
-   reservedUnits:n(cell.reserved_units)};
- }):undefined;
+ const day8Cell=(day,category)=>{
+  const cell=rows.find(x=>x.day===day&&x.category===category);
+  if(!cell)hold("DAY8_ORIGINAL_CHARGE_CELL_MISSING");
+  return {day,category,plannedUnits:n(cell.planned_units),reservedUnits:n(cell.reserved_units)};
+ };
+ const day8SourceBaseBudgetCells=day8Scope?["2026-12-02","2026-12-03"].map(day=>day8Cell(day,"FIDS_BASE_UNITS")):undefined;
+ // Original conditional POST is paid on Dec3 UTC, not on its T6 source day.
+ const day8OutcomeBudgetCell=day8Scope?day8Cell("2026-12-03","OUTCOME_REST_UNIT_BUDGET"):undefined;
  return {status:mismatches?"REST_LEDGER_RECONCILIATION_HOLD":"REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO",
   observedAtUtc,manifestSha256:expected.manifest,calendarSha256:expected.calendar,
-  ...(day8Scope?{day8SourceBaseBudgetCells}:{}),chargeDays:ds.length,categoryCells:rows.length,plannedUnits:planned,irreversibleReservedUnits:reserved,
+  ...(day8Scope?{day8SourceBaseBudgetCells,day8OutcomeBudgetCell}:{}),chargeDays:ds.length,categoryCells:rows.length,plannedUnits:planned,irreversibleReservedUnits:reserved,
   fidsReservedUnits:source,otherReservedUnits:other,unreservedEnvelopeUnits:planned-reserved,
   elapsedDateUnreservedUnits:sum(elapsed,"planned")-sum(elapsed,"reserved"),
   currentAndFutureDateUnreservedUpperBound:sum(future,"planned")-sum(future,"reserved"),

@@ -283,9 +283,15 @@ export function projectHostedDay8T24Preservation(v,observedAtUtc){
  if(!v||Object.keys(v).sort().join("|")!=="calendarSha256|manifestSha256|originalQueryIdentityDistinct|rows|schema|unresolvedDatabaseStops"||
   v.schema!=="v39.phase5b.day8-t24-preservation-aggregate.v1"||v.manifestSha256!==PILOT_MANIFEST||v.calendarSha256!==PILOT_CALENDAR||
   v.originalQueryIdentityDistinct!==true||!COUNT(v.unresolvedDatabaseStops)||!Array.isArray(v.rows)||v.rows.length!==4)hold("HOSTED_AGGREGATE_SCOPE");
- const fields="bound|bound_member_observations|conditional_packet_b_rows|cutoff_safe_pre_rows|durable_packet_b_rows|evidence_expires_at_utc|pre_rows|query_key|reserved|reserved_units|timely_bound|uncertain_rows|verified_pre_rows|witnessed_conditional_packet_b_rows|witnessed_packet_b_rows";
+ const fields="attempt_run_id|bound|bound_member_observations|conditional_packet_b_rows|cutoff_safe_pre_rows|durable_packet_b_rows|evidence_expires_at_utc|pre_rows|query_key|reserved|reserved_units|timely_bound|uncertain_rows|verified_pre_rows|witnessed_conditional_packet_b_rows|witnessed_packet_b_rows";
+ const reservedRunIds=[];
  const rows=v.rows.map(r=>{
   if(!r||Object.keys(r).sort().join("|")!==fields)hold("HOSTED_AGGREGATE_SHAPE");
+  if(r.reserved){
+   if(typeof r.attempt_run_id!=="string"||!/^[1-9][0-9]{0,14}$/.test(r.attempt_run_id)||!ID(Number(r.attempt_run_id))||
+    reservedRunIds.some(x=>x.runId===Number(r.attempt_run_id)))hold("HOSTED_AGGREGATE_ATTEMPT_RUN_ID");
+   reservedRunIds.push({queryKey:r.query_key,runId:Number(r.attempt_run_id)});
+  }else if(r.attempt_run_id!==null)hold("HOSTED_AGGREGATE_ATTEMPT_RUN_ID");
   const expiry=r.evidence_expires_at_utc;
   if(expiry!==null&&(typeof expiry!=="string"||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(expiry)||!Number.isFinite(Date.parse(expiry))))hold("HOSTED_AGGREGATE_EXPIRY");
   if((r.durable_packet_b_rows>0)!==(expiry!==null))hold("HOSTED_AGGREGATE_EXPIRY");
@@ -295,7 +301,7 @@ export function projectHostedDay8T24Preservation(v,observedAtUtc){
  const complete=ms(observedAtUtc)>=Date.parse("2026-12-02T06:00:00.000Z");
  return {...out,status:v.unresolvedDatabaseStops!==0?"HOLD_HOSTED_T24_UNRESOLVED_STOP":!complete?"HOSTED_T24_ORIGINAL_CUTOFFS_NOT_COMPLETE_NO_GO":
   out.witnessed_packet_b_rows>0&&out.uncertain_rows===0?"HOSTED_T24_WITNESSED_PACKET_B_AGGREGATE_OBSERVED_NO_GO":"HOSTED_T24_WITNESS_ABSENT_OR_UNCERTAIN_NO_GO",
-  unresolvedDatabaseStops:v.unresolvedDatabaseStops,completeOriginalCutoffsObserved:complete,independentRestrictedReadback:false,
+  originalReservedRunIds:reservedRunIds,unresolvedDatabaseStops:v.unresolvedDatabaseStops,completeOriginalCutoffsObserved:complete,independentRestrictedReadback:false,
   independentOwnerReadback:false,paidAdmissionGranted:false,phase6PaidGo:false};
 }
 

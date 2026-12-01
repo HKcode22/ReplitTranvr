@@ -573,13 +573,13 @@ test("S009/S012 hosted witness projection reuses exact owner counts without priv
  const {exactDay8T24ProjectionBody,DAY8_T24_PROJECTION_CATALOG_SQL,DAY8_T24_PROJECTION_READ_SQL,readHostedDay8T24Preservation}=await import("../scripts/v39_phase5b_hosted_t24_preservation_readonly.mjs");
  const {PILOT_MANIFEST,PILOT_CALENDAR,readProspectivePilotScope,projectHostedDay8T24Preservation}=await import("../scripts/v39_phase5b_prospective_source_pilot_owner.mjs");
  const scope=readProspectivePilotScope("T-24h",undefined,8),at="2026-12-02T06:05:00.000Z";
- const rows=scope.queryKeys.map(query_key=>({query_key,reserved:true,reserved_units:2,bound:true,timely_bound:true,bound_member_observations:1,
+ const rows=scope.queryKeys.map((query_key,i)=>({query_key,attempt_run_id:String(70001+i),reserved:true,reserved_units:2,bound:true,timely_bound:true,bound_member_observations:1,
   pre_rows:1,cutoff_safe_pre_rows:1,verified_pre_rows:1,durable_packet_b_rows:1,conditional_packet_b_rows:1,witnessed_conditional_packet_b_rows:1,witnessed_packet_b_rows:1,
   uncertain_rows:0,evidence_expires_at_utc:"2026-12-03T02:00:00+00:00"}));
  const v={schema:"v39.phase5b.day8-t24-preservation-aggregate.v1",manifestSha256:PILOT_MANIFEST,calendarSha256:PILOT_CALENDAR,
   originalQueryIdentityDistinct:true,unresolvedDatabaseStops:0,rows};
  const p=projectHostedDay8T24Preservation(v,at);
- assert.equal(p.witnessed_packet_b_rows,4);assert.equal(p.independentRestrictedReadback,false);assert.equal(p.independentOwnerReadback,false);
+ assert.equal(p.witnessed_packet_b_rows,4);assert.equal(p.originalReservedRunIds.length,4);assert.equal(p.independentRestrictedReadback,false);assert.equal(p.independentOwnerReadback,false);
  assert.equal(p.status,"HOSTED_T24_WITNESSED_PACKET_B_AGGREGATE_OBSERVED_NO_GO");
  assert.equal(projectHostedDay8T24Preservation({...v,unresolvedDatabaseStops:1},at).status,"HOLD_HOSTED_T24_UNRESOLVED_STOP");
  assert.equal(projectHostedDay8T24Preservation(v,"2026-12-02T05:59:59.999Z").completeOriginalCutoffsObserved,false);

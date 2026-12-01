@@ -370,6 +370,17 @@ export async function runP6RealPrivateSourceParentReadOnly(
    privateSourceQueryContentsNotPrinted:true,
    paidPhase6Go:false
   };
+  // An explicitly supplied in-process consumer can receive exact reviewed
+  // candidates for the separate bounded coordinator. No CLI output, file,
+  // dispatch or new authority is produced here. Order by original public
+  // plan key, never a private digest-derived order, for durable slot custody.
+  if(hostedDay8&&typeof options.onHostedDay8Candidates==="function"){
+   const byDigest=new Map(scan.candidates.map(x=>[x.queryDigestSha256,x.queryKey]));
+   const candidates=planned.privateChildProposals.map(p=>Object.freeze({queryKey:byDigest.get(p.queryDigestSha256),
+    childInputs:makeP6StoredSourceChildInputs(p,days.find(d=>d.redactedSummary.runDayIndex===p.runDayIndex))}));
+   if(candidates.some(x=>typeof x.queryKey!=="string")||new Set(candidates.map(x=>x.queryKey)).size!==4)fail("HOSTED_DAY8_EXACT_CANDIDATE_KEYS");
+   options.onHostedDay8Candidates(Object.freeze(candidates),fullHistory);
+  }
   // Later signed read-only observations are useful for readiness, but
   // MUST NOT become routable until a separate independently witnessed
   // continuation gate and durable one-use admission exist.

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {readP5BRestBudget,readP5BRestBudgetInSnapshot} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
-import {assessDay8OriginalSourceBudget} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
+import {assessDay8OriginalSourceBudget,assessDay8OriginalPostBudget} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 
 const stage=JSON.parse(readFileSync(new URL("../data-collection/phase5/evidence/phase6-monday-stage-input-795ace55.json",import.meta.url)));
@@ -146,4 +146,17 @@ test("hosted and owner original budget must keep a reconciled ledger distinct fr
  const bad=fixture({unresolvedStops:null});
  await assert.rejects(bad.run(),/INVALID_COUNTER/);
  assert.equal(bad.calls.filter(x=>x==="ROLLBACK").length,1);
+});
+
+test("Day8 exact original POST category headroom and original signed window, same existing ledger",async()=>{
+ const ledger=await fixture().run(),cell=ledger.day8OutcomeBudgetCell;
+ assert.deepEqual(cell,{day:"2026-12-03",category:"OUTCOME_REST_UNIT_BUDGET",plannedUnits:envelope.utcCategoryRows.find(d=>d.chargeDayUtc===cell.day).categories.OUTCOME_REST_UNIT_BUDGET,reservedUnits:0});
+ const at="2026-12-03T05:45:00.000Z",v={...ledger,observedAtUtc:at,snapshotObservedAtUtc:at};
+ const p={runDayIndex:8,assessmentWatermarkUtc:"2026-12-03T06:00:00.000Z",childDispatchEarliestUtc:at,
+  postDispatchEarliestUtc:"2026-12-03T05:55:00.000Z",postDispatchHardLatestUtc:"2026-12-03T05:59:00.000Z"};
+ const out=assessDay8OriginalPostBudget(v,p,at);assert.equal(out.categoryCellFits,true);assert.equal(out.admissionWindowOpen,true);assert.equal(out.paidAdmissionGranted,false);
+ assert.equal(assessDay8OriginalPostBudget({...v,day8OutcomeBudgetCell:{...cell,reservedUnits:cell.plannedUnits-1}},p,at).categoryCellFits,false);
+ assert.equal(assessDay8OriginalPostBudget({...v,unresolvedDatabaseStops:1},p,at).databaseStopsClear,false);
+ assert.throws(()=>assessDay8OriginalPostBudget(v,{...p,postDispatchHardLatestUtc:"2026-12-03T06:00:00.000Z"},at),/POST_ORIGINAL_CLOCK/);
+ assert.throws(()=>assessDay8OriginalPostBudget(v,p,"2026-12-03T05:47:00.001Z"),/POST_FRESH_EXACT_AGGREGATE_REQUIRED/);
 });

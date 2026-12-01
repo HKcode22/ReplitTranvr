@@ -118,6 +118,29 @@ export function assessDay8OriginalSourceBudget(ledger,horizon,observedNowUtc,byt
   status:!databaseStopsClear?"HOLD_UNRESOLVED_DATABASE_STOP":!categoryCellFits?"HOLD_ORIGINAL_SOURCE_CATEGORY_BUDGET":prearmWindowOpen?
    "ORIGINAL_SOURCE_CATEGORY_BUDGET_FITS_ADMISSION_STILL_REQUIRED":"ORIGINAL_SOURCE_CATEGORY_BUDGET_FITS_OUTSIDE_PREARM"});
 }
+/** The caller must independently authenticate the signed publication;
+ * this only checks its original geometry and remaining category allocation.
+ * Reuse the reconciled aggregate, not a new query or provider request. */
+export function assessDay8OriginalPostBudget(ledger,publication,observedNowUtc){
+ const now=utc(observedNowUtc),at=utc(ledger?.observedAtUtc),started=utc(ledger?.snapshotObservedAtUtc);
+ const n=x=>Number.isSafeInteger(x)&&x>=0,cell=ledger?.day8OutcomeBudgetCell;
+ const W=utc(publication?.assessmentWatermarkUtc),open=utc(publication?.childDispatchEarliestUtc),
+  first=utc(publication?.postDispatchEarliestUtc),last=utc(publication?.postDispatchHardLatestUtc);
+ if(publication?.runDayIndex!==8||W<Date.parse("2026-12-03T06:00:00.000Z")||W>=Date.parse("2026-12-03T08:00:00.000Z")||
+  open!==W-900000||first!==W-300000||last!==W-60000||publication.postDispatchEarliestUtc.slice(0,10)!=="2026-12-03")
+  hold("POST_ORIGINAL_CLOCK");
+ if(ledger?.status!=="REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO"||ledger.manifestSha256!==DAY8_HOSTED_MANIFEST||
+  ledger.calendarSha256!==DAY8_HOSTED_CALENDAR||ledger.mismatchCount!==0||ledger.providerCalls!==0||ledger.databaseWrites!==0||
+  ledger.phase6PaidGo!==false||ledger.providerBillingVerified!==false||ledger.elapsedWindowsReusable!==false||
+  ledger.readOnlyRepeatableRead!==true||ledger.protectedFloor!==1000||!n(ledger.unresolvedDatabaseStops)||
+  started>at||at>now||now-started>120000||cell?.day!=="2026-12-03"||cell.category!=="OUTCOME_REST_UNIT_BUDGET"||
+  !n(cell.plannedUnits)||!n(cell.reservedUnits)||cell.reservedUnits>cell.plannedUnits)
+  hold("POST_FRESH_EXACT_AGGREGATE_REQUIRED");
+ const remaining=cell.plannedUnits-cell.reservedUnits,categoryCellFits=observedNowUtc.slice(0,10)<=cell.day&&remaining>=2;
+ return {physicalChargeDayUtc:cell.day,restCategory:cell.category,unreservedUnits:remaining,requiredUnits:2,
+  categoryCellFits,admissionWindowOpen:now>=open&&now<last,databaseStopsClear:ledger.unresolvedDatabaseStops===0,
+  paidAdmissionGranted:false,phase6PaidGo:false};
+}
 const DAY8_HOSTED_PREDECESSOR="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86";
 export const DAY8_PREPARE_WAKE_CONFIRM="PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER";
 export const DAY8_SOURCE_REVIEW_WAKE_CONFIRM="RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE";
