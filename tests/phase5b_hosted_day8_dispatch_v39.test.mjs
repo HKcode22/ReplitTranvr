@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {inspectDay8Plan} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
 import {PILOT_MANIFEST,PILOT_CALENDAR,PILOT_PRE_REQUIRED_FLAGS} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
-import {admitHostedDay8DispatchScope,dispatchHostedDay8SourceOnce,assessHostedDay8T24Continuation} from "../scripts/v39_phase5b_hosted_day8_dispatch_v39.mjs";
+import {admitHostedDay8DispatchScope,dispatchHostedDay8SourceOnce,assessHostedDay8T24Continuation,hostedDay8PublicationWindow} from "../scripts/v39_phase5b_hosted_day8_dispatch_v39.mjs";
 const head="b".repeat(40),parent=70123,H=x=>x.repeat(64),iso=x=>new Date(x).toISOString(),p=inspectDay8Plan();
 const env={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
  GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"HKcode22",GITHUB_TRIGGERING_ACTOR:"HKcode22",GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:String(parent),
@@ -81,4 +81,11 @@ test("later witness requires exact original reserved run-to-public slot and four
  const base={head,custody,runs,witness,now:at};assert.equal(assessHostedDay8T24Continuation(base).verified,true);
  assert.throws(()=>assessHostedDay8T24Continuation({...base,witness:{...witness,originalReservedRunIds:[{queryKey:plan.firstQueryKeys[0],runId:80002}]}}),/ORIGINAL_ATTEMPT_RUN_BINDING/);
  assert.throws(()=>assessHostedDay8T24Continuation({...base,runs:runs.slice(1)}),/COMPLETE_ORIGINAL_T24_ACKS/);
+});
+
+test("publication yields to original T90 prearm and never retimes the earliest POST",()=>{
+ const plan=p.horizons.find(x=>x.horizon==="T-90m");
+ assert.equal(hostedDay8PublicationWindow(Date.parse(plan.prearmOpensUtc)),null);
+ assert.equal(hostedDay8PublicationWindow(Date.parse("2026-12-03T05:43:00.000Z")),null);
+ assert.ok(hostedDay8PublicationWindow(Date.parse("2026-12-03T00:00:01.000Z")));
 });

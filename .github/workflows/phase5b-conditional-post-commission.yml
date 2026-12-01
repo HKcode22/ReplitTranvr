@@ -1,4 +1,5 @@
 name: Phase5B prospective conditional POST commissioning and exact publication
+run-name: ${{ inputs.confirm == 'PUBLISH_ONE_PROSPECTIVE_CONDITIONAL_POST_NO_PROVIDER' && format('P5 CONDITIONAL PUBLISH {0}', inputs.source_query_sha256) || 'P5 CONDITIONAL COMMISSION' }}
 on:
   pull_request:
     paths:
@@ -6,6 +7,7 @@ on:
       - '.github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml'
       - '.github/workflows/phase6-stored-post-recovery-no-provider.yml'
       - 'scripts/v39_phase5b_source_only_successor_owner.sh'
+      - 'scripts/v39_phase5b_hosted_day8_publication_admission_v39.mjs'
       - 'scripts/v39_phase5b_conditional_post_commission*'
       - 'scripts/v39_phase6_conditional_post_*'
       - 'server/lib/disruption/phase6Conditional*'
@@ -159,6 +161,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
+      P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED || '' }}
+      P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA || '' }}
+      P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256 || '' }}
+      P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA || '' }}
+      P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM || '' }}
+      P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM || '' }}
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED || '' }}
+      P6_NONPAID_SOURCE_SCHEDULE_ENABLED: ${{ vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED || '' }}
+      V39_P5_CALENDAR_HASH: ${{ secrets.V39_P5_CALENDAR_HASH }}
       ADB_AUTO_COLLECT: '0'
       V39_PHASE6_PROCESS_ARMED: '0'
       GITHUB_TOKEN: ${{ github.token }}

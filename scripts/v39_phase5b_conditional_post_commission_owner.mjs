@@ -144,9 +144,10 @@ export async function conditionalOwnerRunHistory(c,workflow=CONDITIONAL_OWNER_WO
  if(rows.length!==total||rows.some(r=>!ID(r?.id)||r.head_sha!==c.head||r.head_branch!=="main"||r.path!==".github/workflows/"+workflow||![...ACTIVE,"completed"].includes(r.status))||new Set(rows.map(r=>r.id)).size!==rows.length)hold("RUN_HISTORY_SET");
  return rows;
 }
-export function validateConditionalOwnerRun(c,r,id,created,workflow=CONDITIONAL_OWNER_WORKFLOW){
+export function validateConditionalOwnerRun(c,r,id,created,workflow=CONDITIONAL_OWNER_WORKFLOW,{hostedBot=false}={}){
+ const actor=hostedBot?"github-actions[bot]":OWNER;
  if(!ID(r?.id)||r.id!==id||r.head_sha!==c.head||r.head_branch!=="main"||r.path!==".github/workflows/"+workflow||r.event!=="workflow_dispatch"||r.run_attempt!==1||
-  r.actor?.login!==OWNER||r.triggering_actor?.login!==OWNER||![...ACTIVE,"completed"].includes(r.status)||utc(r.created_at)<Math.floor(utc(created)/1000)*1000||utc(r.created_at)>c.clock())hold("EXACT_RUN_IDENTITY");return r;
+  r.actor?.login!==actor||r.triggering_actor?.login!==actor||![...ACTIVE,"completed"].includes(r.status)||utc(r.created_at)<Math.floor(utc(created)/1000)*1000||utc(r.created_at)>c.clock())hold("EXACT_RUN_IDENTITY");return r;
 }
 export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifactName,artifactFile,validateReceipt,stopAt=Infinity,
  workflow=CONDITIONAL_OWNER_WORKFLOW,allowDispatch=true,waitForCompletion=true,allowedActiveRunIds=[],forbiddenPriorTitle,notBefore=-Infinity,freshUntil=Infinity,expectedRunId}){
@@ -199,8 +200,8 @@ export async function runConditionalOwnerWorkflow(c,{key,inputs,job,steps,artifa
  * reconstruct an intent, grant mutation authority, or claim fresh readiness.
  * Its caller must bind the exact known run and separately assess activation.
  */
-export async function observeConditionalOwnerWorkflow(c,{id,createdAtUtc,workflow,job,steps,artifactName,artifactFile,validateReceipt,run}){
- const r=validateConditionalOwnerRun(c,run,id,createdAtUtc,workflow);
+export async function observeConditionalOwnerWorkflow(c,{id,createdAtUtc,workflow,job,steps,artifactName,artifactFile,validateReceipt,run,hostedBot=false}){
+ const r=validateConditionalOwnerRun(c,run,id,createdAtUtc,workflow,{hostedBot});
  if(r.status!=="completed"||r.conclusion!=="success")hold("OBSERVED_RUN_NOT_SUCCESSFUL");
  const evidenceStarted=c.clock(),jobs=await c.get(ROOT+"/actions/runs/"+id+"/jobs?filter=all&per_page=100");
  if(!ID(jobs?.total_count)||jobs.total_count>5||!Array.isArray(jobs.jobs)||jobs.jobs.length!==jobs.total_count||new Set(jobs.jobs.map(x=>x?.id)).size!==jobs.total_count||
@@ -222,7 +223,7 @@ export async function observeConditionalOwnerWorkflow(c,{id,createdAtUtc,workflo
   artifact.workflow_run?.id!==id||artifact.workflow_run.head_sha!==c.head||artifact.workflow_run.head_branch!=="main"||utc(artifact.created_at)<a||utc(artifact.created_at)>c.clock()||utc(artifact.expires_at)<=c.clock())hold("ACTUAL_ARTIFACT_IDENTITY");
  const bytes=await c.get(ROOT+"/actions/artifacts/"+artifact.id+"/zip");
  const receipt=readConditionalOwnerArtifactZip(bytes,artifactFile);validateReceipt(receipt,{head:c.head,runId:id,startedAt:a,completedAt:z,now:c.clock()});
- const final=validateConditionalOwnerRun(c,await c.get(ROOT+"/actions/runs/"+id),id,createdAtUtc,workflow);
+ const final=validateConditionalOwnerRun(c,await c.get(ROOT+"/actions/runs/"+id),id,createdAtUtc,workflow,{hostedBot});
  if(final.status!=="completed"||final.conclusion!=="success")hold("FINAL_RUN_CHANGED");
  await c.guard();validateReceipt(receipt,{head:c.head,runId:id,startedAt:a,completedAt:z,now:c.clock()});
  if(c.clock()-evidenceStarted>60000)hold("STALE_COMPLETED_PROOF");

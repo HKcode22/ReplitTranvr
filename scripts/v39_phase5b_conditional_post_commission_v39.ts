@@ -7,12 +7,14 @@ import {execFileSync} from "node:child_process";
 import {Pool} from "pg";
 import {compileP6ConditionalSchedulePolicy,P6_CONDITIONAL_POST_REVIEW_PATH} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
 import {openP6ConditionalPostReadResources,preflightP7ConditionalBundleStore,assertP6ConditionalReadinessClock} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {verifyHostedDay8PublicationChild} from "./v39_phase5b_hosted_day8_publication_admission_v39.mjs";
 import {admitPhase7ProtectedPostResolver} from "../server/lib/disruption/phase7ProtectedPostResolver_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P6_CONDITIONAL_POST_COMMISSION_"+s)},sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
 export const CONDITIONAL_COMMISSION_ARTIFACT="conditional-post-commission.json";
 export async function admitConditionalCommission(e:NodeJS.ProcessEnv,publication=false){
+ const hosted=publication&&e.GITHUB_ACTOR==="github-actions[bot]"&&e.GITHUB_TRIGGERING_ACTOR==="github-actions[bot]";
  if(e.GITHUB_ACTIONS!=="true"||e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||e.GITHUB_REF!=="refs/heads/main"||e.GITHUB_EVENT_NAME!=="workflow_dispatch"||e.GITHUB_RUN_ATTEMPT!=="1"||
-  e.GITHUB_ACTOR!=="HKcode22"||e.GITHUB_TRIGGERING_ACTOR!=="HKcode22"||e.GITHUB_WORKFLOW_REF!=="HKcode22/ReplitTranvr/.github/workflows/phase5b-conditional-post-commission.yml@refs/heads/main"||
+  (!hosted&&(e.GITHUB_ACTOR!=="HKcode22"||e.GITHUB_TRIGGERING_ACTOR!=="HKcode22"||publication&&e.P6_CONDITIONAL_POST_DAY==="8"&&e.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED==="1"))||e.GITHUB_WORKFLOW_REF!=="HKcode22/ReplitTranvr/.github/workflows/phase5b-conditional-post-commission.yml@refs/heads/main"||
   !/^[a-f0-9]{40}$/.test(e.GITHUB_SHA??"")||e.GITHUB_SHA!==e.P6_CONDITIONAL_POST_EXPECTED_MAIN_SHA||!/^\d{5,25}$/.test(e.GITHUB_RUN_ID??"")||
   e.P6_CONDITIONAL_POST_CONFIRM!==(publication?"PUBLISH_ONE_PROSPECTIVE_CONDITIONAL_POST_NO_PROVIDER":"VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER")||e.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||e.P5_POST_AUTO_DISPATCH_ENABLED!=="false"||
   (!publication&&[e.P6_CONDITIONAL_POST_DAY,e.P6_CONDITIONAL_POST_SOURCE_QUERY_SHA256,e.P6_CONDITIONAL_POST_PRE_PACKET_SHA256].some(Boolean))||
@@ -23,6 +25,7 @@ export async function admitConditionalCommission(e:NodeJS.ProcessEnv,publication
  const token=e.GITHUB_TOKEN;if(!token)hold("MAIN_READBACK_TOKEN");
  const response=await fetch("https://api.github.com/repos/HKcode22/ReplitTranvr/git/ref/heads/main",{headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},signal:AbortSignal.timeout(12000)});
  if(!response.ok||(await response.json() as any)?.object?.sha!==e.GITHUB_SHA)hold("CURRENT_MAIN_DRIFT");
+ if(hosted)await verifyHostedDay8PublicationChild(e);
 }
 export async function runConditionalCommission(e:NodeJS.ProcessEnv,mode:string){
  await admitConditionalCommission(e);const c=compileP6ConditionalSchedulePolicy(e);

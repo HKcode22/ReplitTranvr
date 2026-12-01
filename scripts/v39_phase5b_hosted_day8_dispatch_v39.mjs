@@ -147,6 +147,33 @@ export async function dispatchHostedDay8SourceOnce(env,{observation,candidates,h
  return submitOnce(ctx,{operation:"SOURCE:"+plan.horizon,workflow:PILOT_WORKFLOW,inputs,prior,open:utc(plan.prearmOpensUtc),
   close:utc(plan.prearmClosesUtc)+1,deadline:Math.min(limit,seen+120000,witnessLimit,at+60000)},ports);
 }
+/** Nonpaid publication has its own one-use operation. Only an original
+ * completed T6 SOURCE ACK and actual signed publisher may supply its group. */
+export const HOSTED_PUBLICATION_WORKFLOW="phase5b-conditional-post-commission.yml";
+export const HOSTED_PUBLICATION_TITLE="P5 CONDITIONAL PUBLISH ";
+export function hostedDay8PublicationWindow(now){
+ const t6=originalScope("T-6h"),t90=originalScope("T-90m");
+ const open=utc(t6.originalFirstPartitionLastPossibleCutoffUtc),close=Date.parse("2026-12-03T05:43:00.000Z");
+ const yieldAt=utc(t90.prearmOpensUtc)-300000,resume=utc(t90.prearmClosesUtc)+1;
+ return now>=open&&now<close&&(now<yieldAt||now>=resume)?{open:now<yieldAt?open:resume,close:now<yieldAt?Math.min(close,yieldAt):close}:null;
+}
+export async function dispatchHostedDay8PublicationOnce(env,{slot,queryDigest,sourceCustody,sourceRun,history,budget},ports){
+ const ctx=admitHostedDay8DispatchScope(env),at=ports.now(),window=hostedDay8PublicationWindow(at),plan=originalScope("T-6h");
+ const index=plan.firstQueryKeys.indexOf("p6.d8."+slot+".T-6h.s1.p1.r1");
+ if(!window||index<0||!H(queryDigest))hold("ORIGINAL_PUBLICATION_WINDOW_SLOT");
+ const sr=historyReceipt(sourceCustody,"SOURCE:T-6h",ctx.head,at);
+ if(sr.length!==5||originalRun(sourceRun,sr[index+1],PILOT_WORKFLOW,ctx.head,at).display_title!=="P5 SOURCE "+queryDigest||sourceRun.conclusion!=="success")hold("ORIGINAL_T6_PUBLICATION_SOURCE");
+ if(budget?.status!=="HOSTED_BUDGET_LEDGER_RECONCILED_NO_PAID_GO"||budget.reviewedMainSha!==ctx.head||
+ budget.actualRestrictedReaderVerified!==true||budget.actualLedgerReadVerified!==true||budget.ledgerReconciled!==true||
+ budget.ledger?.unresolvedDatabaseStops!==0||budget.ledger?.aggregateProjectionVerified!==true||
+ budget.ledger?.directBudgetTableRead!==false||utc(budget.ledger.snapshotObservedAtUtc)>at||
+ at-utc(budget.ledger.snapshotObservedAtUtc)>120000)hold("PUBLICATION_STOP_OR_BUDGET_READBACK");
+ const prior=previousRuns(history);
+ if(prior.some(r=>r.status!=="completed"||r.display_title===HOSTED_PUBLICATION_TITLE+queryDigest))hold("PRIOR_OR_ACTIVE_PUBLICATION_NO_REPLAY");
+ const input={confirm:"PUBLISH_ONE_PROSPECTIVE_CONDITIONAL_POST_NO_PROVIDER",expected_main_sha:ctx.head,run_day:"8",source_query_sha256:queryDigest,pre_packet_sha256:""};
+ return submitOnce(ctx,{operation:"PUBLISH:"+slot,workflow:HOSTED_PUBLICATION_WORKFLOW,inputs:[input],prior,open:window.open,close:window.close,
+ deadline:Math.min(window.close,at+60000,utc(budget.ledger.snapshotObservedAtUtc)+120000)},ports);
+}
 /** POST uses the existing authenticated publication validator and original
  * signed child input. Publication custody and actual T6 scope must already
  * be independently verified by the caller; no generic rolling GO. */
