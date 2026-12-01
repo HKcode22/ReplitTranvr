@@ -82,3 +82,6 @@ The paid pause is indefinite until the owner resumes after review; a few elapsed
 
 
 **Nov30 S012/S013 I181/T178:** Preserve original complete T24 evidence; immediately before each new later SOURCE admission re-read only that original four-query scope and check fresh witnessed Packet B, uncertainty, lawful expiry and original clocks after budget. No refresh required for read-only prior intent reconciliation or a new historical T24 source requirement at the original POST. Exact Day8 owner settlement calendar now matches the commissioned policy. No new provider call, migration or role; two justified read-only preservation checks in the full fresh path. Hosted restricted reader/witness handoff and actual settlement remain open.
+
+
+**Nov30 S009/S012 I182/T179:** Existing paused hosted SOURCE review now uses actual database clock and frozen Day8 plan to observe exactly the one active T24/T6/T90 first-window four-query scope. Same restricted reader, signed review, and existing GH history; no extra query, worker or scheduler. Adjacent refresh, second partition, missing or already reserved member cannot become a new proposal. Later signed read-only readiness explicitly requires independently fresh T24 witness and withholds routable private proposals; do not infer later paid permission. Actual hosted adoption and separate witnessed custody gate remain incomplete.

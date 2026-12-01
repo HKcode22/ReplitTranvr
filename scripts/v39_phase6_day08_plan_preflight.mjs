@@ -151,36 +151,47 @@ export function requireHostedDay8PausedScope(env,{allowPrepareWake=false,allowSo
  return 8;
 }
 
-/** Reuse the exact frozen four T24 first-query identities BEFORE selecting
- * private days. No earlier/later day or later refresh can enter the pilot.
- * Any incomplete denominator inside the original prearm is a HOLD, never
- * a reason to guess a replacement. This is deliberately read-only T24:
- * later admission still requires separately witnessed durable evidence. */
-export function scopeHostedDay8T24SourceObservation(scan,bytes){
- const f=inspectDay8Plan(bytes).horizons.find(x=>x.horizon==="T-24h");
+/** Reuse exact frozen four first-query identities BEFORE selecting
+ * private days. No other day, refresh or partition can enter the pilot.
+ * These are READ-ONLY observations, not independent witnessed admission. */
+function scopeHostedDay8OriginalSourceObservation(scan,f){
  if(!scan||scan.schema!=="v39.phase5.github-upcoming-source-queue-observer.v1"||
   scan.manifestSha256!==DAY8_HOSTED_MANIFEST||scan.providerCalls!==0||scan.databaseWrites!==0||
   scan.externalGithubDispatches!==0||scan.signedDaySourceBatch!==null||scan.signedPacketHandoff!==null||
   !Array.isArray(scan.candidates)||scan.candidates.length>700||scan.observedQueries!==scan.candidates.length)
   hold("HOSTED_DAY8_QUEUE_SHAPE");
- const at=utc(scan.checkedAtDatabaseUtc),keys=new Set(f.firstQueryKeys),seen=new Set(),digests=new Set(),rows=[];
+ const at=utc(scan.checkedAtDatabaseUtc),keys=new Set(f?.firstQueryKeys??[]),seen=new Set(),digests=new Set(),rows=[];
  for(const r of scan.candidates){
   if(!keys.has(r?.queryKey))continue;
-  if(r.runDayIndex!==8||r.horizon!=="T-24h"||!SLOTS.includes(r.slot)||r.queryKey!==`p6.d8.${r.slot}.T-24h.s1.p1.r1`||
+  if(r.runDayIndex!==8||r.horizon!==f.horizon||!SLOTS.includes(r.slot)||r.queryKey!==`p6.d8.${r.slot}.${f.horizon}.s1.p1.r1`||
    r.plannedDispatchUtc!==f.firstDispatchUtc||typeof r.queryDigestSha256!=="string"||!/^[a-f0-9]{64}$/.test(r.queryDigestSha256)||
    seen.has(r.queryKey)||digests.has(r.queryDigestSha256))hold("HOSTED_DAY8_ORIGINAL_QUERY_DRIFT");
   seen.add(r.queryKey);digests.add(r.queryDigestSha256);rows.push(r);
  }
- const inWindow=at>=utc(f.prearmOpensUtc)&&at<=utc(f.prearmClosesUtc);
+ const inWindow=Boolean(f&&at>=utc(f.prearmOpensUtc)&&at<=utc(f.prearmClosesUtc));
  if(inWindow&&rows.length!==4)hold("HOSTED_DAY8_INCOMPLETE_FIRST_WINDOW");
  // Do not offer any new proposal when any member already entered an attempt
  // or has an uncertain/not-due state. No partial-cohort replacement.
  const eligible=inWindow&&rows.length===4&&rows.every(r=>r.status==="DUE_SOON_REVIEW_REQUIRED_NO_PAID_DISPATCH");
  const candidates=eligible?rows:[];
  return {scan:{...scan,observedQueries:candidates.length,candidates},evidence:{
-  hostedDay8ReadOnly:true,hostedDay8Horizon:"T-24h",originalFirstWindowExpectedQueries:4,
+  hostedDay8ReadOnly:true,hostedDay8Horizon:f?.horizon??null,originalFirstWindowExpectedQueries:f?4:0,
   originalFirstWindowObservedQueries:rows.length,fullQueueObservedQueries:scan.observedQueries,
-  originalPrearmWindowOpen:inWindow,allFourUnreservedDue:eligible,paidAuthorizationGranted:false}};
+  originalPrearmWindowOpen:inWindow,allFourUnreservedDue:eligible,
+  requiresIndependentFreshT24Witness:Boolean(f&&f.horizon!=="T-24h"),
+  independentFreshT24WitnessVerified:false,paidAuthorizationGranted:false}};
+}
+export function scopeHostedDay8T24SourceObservation(scan,bytes){
+ return scopeHostedDay8OriginalSourceObservation(scan,inspectDay8Plan(bytes).horizons[0]);
+}
+/** Select only the one active original first-window horizon by actual DB
+ * clock, not a caller argument, local time, scheduler time or retry. No
+ * later private routing proposals may leave the read-only runtime. */
+export function scopeHostedDay8SourceObservation(scan,bytes){
+ const at=utc(scan?.checkedAtDatabaseUtc),plan=inspectDay8Plan(bytes);
+ const matches=plan.horizons.filter(f=>at>=utc(f.prearmOpensUtc)&&at<=utc(f.prearmClosesUtc));
+ if(matches.length>1)hold("HOSTED_DAY8_AMBIGUOUS_ORIGINAL_HORIZON");
+ return scopeHostedDay8OriginalSourceObservation(scan,matches[0]);
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

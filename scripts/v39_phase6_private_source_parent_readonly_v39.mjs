@@ -22,7 +22,7 @@ import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS}
  from "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39.ts";
 import {readP5CompleteGithubWorkflowHistory}
  from "../server/lib/disruption/phase5GithubCompleteWorkflowHistory_v39.ts";
-import {requireHostedDay8PausedScope,scopeHostedDay8T24SourceObservation,DAY8_SOURCE_REVIEW_WAKE_CONFIRM} from "./v39_phase6_day08_plan_preflight.mjs";
+import {requireHostedDay8PausedScope,scopeHostedDay8SourceObservation,DAY8_SOURCE_REVIEW_WAKE_CONFIRM} from "./v39_phase6_day08_plan_preflight.mjs";
 import {reviewP6PrivateDaySourceDueParentNoDispatch,P6_STORED_SOURCE_CAPACITY}
  from "../server/lib/disruption/phase6PrivateSourceDayEpochDueParentReview_v39.ts";
 
@@ -309,7 +309,7 @@ export async function runP6RealPrivateSourceParentReadOnly(
  try{
   // Two different unprivileged PG16 sessions. No provider key is present.
   const fullScan=await readSource(ctx);
-  const hosted=hostedDay8?scopeHostedDay8T24SourceObservation(fullScan):null;
+  const hosted=hostedDay8?scopeHostedDay8SourceObservation(fullScan):null;
   const scan=hosted?.scan??fullScan,hostedEvidence=hosted?.evidence??{};
   const selection=ctx.reviewMode==="stored"?selectP6DueSourceDays(scan,storedCapacityProfile?P6_STORED_SOURCE_CAPACITY.maxLeadMinutes:105):null;
   if(selection&&scan.manifestSha256!==ctx.scope.expectedManifestSha256)
@@ -370,7 +370,10 @@ export async function runP6RealPrivateSourceParentReadOnly(
    privateSourceQueryContentsNotPrinted:true,
    paidPhase6Go:false
   };
-  if(selection)Object.defineProperty(out,"privateStoredChildInputProposals",{
+  // Later signed read-only observations are useful for readiness, but
+  // MUST NOT become routable until a separate independently witnessed
+  // continuation gate and durable one-use admission exist.
+  if(selection&&(!hostedDay8||hostedEvidence.hostedDay8Horizon==="T-24h"))Object.defineProperty(out,"privateStoredChildInputProposals",{
    enumerable:false,writable:false,value:Object.freeze(planned.privateChildProposals.map(p=>
     makeP6StoredSourceChildInputs(p,days.find(d=>d.redactedSummary.runDayIndex===p.runDayIndex))))
   });

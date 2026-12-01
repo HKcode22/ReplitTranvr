@@ -1,6 +1,6 @@
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {describe,it,expect} from "vitest";
-import {inspectDay8Plan,scopeHostedDay8T24SourceObservation,requireHostedDay8PausedScope,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
+import {inspectDay8Plan,scopeHostedDay8T24SourceObservation,scopeHostedDay8SourceObservation,requireHostedDay8PausedScope,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
 import {admitP6RealPrivateSourceParentReadOnly,
  runP6RealPrivateSourceParentReadOnly,readP6SelectedStoredSourceDays}
  from "../scripts/v39_phase6_private_source_parent_readonly_v39.mjs";
@@ -385,5 +385,33 @@ describe("S009 hosted T24 routing evidence (no provider or paid admission)",()=>
    readSource:async()=>{reads++;return f.scan;}
   })).rejects.toThrow(/HOSTED_DAY8_PAUSED_SCOPE/);
   expect(reads).toBe(0);
+ });
+});
+
+
+describe("S009/S012 bounded hosted original later SOURCE read-only readiness",()=>{
+ it("selects only the actual original horizon and its four keys, never adjacent refreshes or another horizon",()=>{
+  const plan=inspectDay8Plan(),all=plan.horizons.flatMap((f:any)=>f.firstQueryKeys.map((queryKey:string,i:number)=>({
+   queryKey,queryDigestSha256:H(f.horizon+"-"+i),runDayIndex:8,horizon:f.horizon,
+   slot:queryKey.split(".")[2],plannedDispatchUtc:f.firstDispatchUtc,status:"DUE_SOON_REVIEW_REQUIRED_NO_PAID_DISPATCH"
+  })));
+  const extras=[{...all[0],queryKey:"p6.d8.HUB.T-24h.s1.p1.r2",queryDigestSha256:H("refresh")},
+   {...all[4],queryKey:"p6.d8.HUB.T-6h.s2.p1.r1",queryDigestSha256:H("second partition")}];
+  const candidates=[...extras,...all],base={...fixture().scan,manifestSha256:DAY8_HOSTED_MANIFEST,
+   observedQueries:candidates.length,candidates};
+  for(const f of plan.horizons){
+   const out=scopeHostedDay8SourceObservation({...base,checkedAtDatabaseUtc:f.prearmOpensUtc});
+   expect(out.scan.candidates.map((r:any)=>r.queryKey)).toEqual(f.firstQueryKeys);
+   expect(out.evidence).toMatchObject({hostedDay8Horizon:f.horizon,allFourUnreservedDue:true,
+    requiresIndependentFreshT24Witness:f.horizon!=="T-24h",independentFreshT24WitnessVerified:false,paidAuthorizationGranted:false});
+   const partial=candidates.filter(x=>x.queryKey!==f.firstQueryKeys[0]);
+   expect(()=>scopeHostedDay8SourceObservation({...base,checkedAtDatabaseUtc:f.prearmOpensUtc,
+    candidates:partial,observedQueries:partial.length})).toThrow(/HOSTED_DAY8_INCOMPLETE_FIRST_WINDOW/);
+   const reserved=candidates.map(x=>x.queryKey===f.firstQueryKeys[0]?{...x,status:"PREARMED_OR_RESERVED_REQUIRES_SEPARATE_READBACK"}:x);
+   expect(scopeHostedDay8SourceObservation({...base,checkedAtDatabaseUtc:f.prearmOpensUtc,candidates:reserved}).scan.candidates).toHaveLength(0);
+  }
+  const idle=scopeHostedDay8SourceObservation({...base,checkedAtDatabaseUtc:"2026-12-02T10:00:00.000Z"});
+  expect(idle.scan.candidates).toHaveLength(0);expect(idle.evidence.hostedDay8Horizon).toBeNull();
+  expect(idle.evidence.paidAuthorizationGranted).toBe(false);
  });
 });
