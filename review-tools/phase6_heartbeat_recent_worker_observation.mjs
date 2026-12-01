@@ -1,6 +1,7 @@
 /**
- * F034/F041: synchronize the metadata-only heartbeat with two already
- * dispatched PRE/T24 workers. The live incident classifier stays unchanged.
+ * F034/F041: synchronize the metadata-only heartbeat with already dispatched
+ * SOURCE, PRE, PRE_RECOVERY, PRE_ENROLLMENT and T24 workers. The live incident
+ * classifier stays unchanged. These five lanes reproduced the same race.
  * No provider, database, dispatch, retry of a worker, or authorization change.
  * This tool is operational-only, outside callback executable inputs.
  */
@@ -15,7 +16,8 @@ const ROOT="https://api.github.com/repos/HKcode22/ReplitTranvr";
 const RECENT_MS=120000;
 const WAIT_MS=35000;
 const PENDING=new Set(["queued","in_progress","waiting","requested","pending"]);
-const lanes=P6_EXISTING_CONTROLLER_LANES.filter(x=>x.lane==="PRE"||x.lane==="T24");
+const affected=new Set(["SOURCE","PRE","PRE_RECOVERY","PRE_ENROLLMENT","T24"]);
+const lanes=P6_EXISTING_CONTROLLER_LANES.filter(x=>affected.has(x.lane));
 
 function exactRun(row,lane,sha){
  return Number.isSafeInteger(row?.id)&&row.id>0&&row.head_sha===sha&&
@@ -27,6 +29,12 @@ export async function observeRecentHeartbeatWorkers(env,{
  fetcher=fetch,now=()=>new Date(),wait=ms=>new Promise(r=>setTimeout(r,ms))
 }={}){
  const {token,sha}=admitP6HeartbeatGithubEnv(env);
+ // Match the existing independent-dispatch observer enablement. No extra
+ // metadata traffic when that observer is inactive; no admission change.
+ if(env.P6_HEARTBEAT_COLLECTION_EXPECTED!=="true"||env.P6_ROLLING_CONTROLLER_ENABLED!=="1"||
+    env.P6_ROLLING_DIRECT_RECOVERY_ENABLED==="1")return {
+  status:"HEARTBEAT_PREOBSERVATION_NOT_NEEDED",waitedMs:0,workers:[],providerCalls:0,
+  databaseReads:0,databaseWrites:0,dispatches:0,collectionVerified:false};
  const t=now().getTime();
  if(!Number.isFinite(t))throw Error("HEARTBEAT_WORKER_OBSERVATION_CLOCK_INVALID");
  const read=async path=>{

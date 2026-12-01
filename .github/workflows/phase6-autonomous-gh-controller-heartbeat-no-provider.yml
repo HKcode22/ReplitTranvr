@@ -161,7 +161,7 @@ jobs:
           elif [ "$P6_CONTROLLER_HEARTBEAT_CONFIRM" = READONLY_TERMINAL_ROLLING_WINDOW_CUSTODY_NO_PROVIDER_NO_GO ]; then
             node scripts/v39_phase6_rolling_window_terminal_readback_v39.mjs
           else
-            # The independent wake starts PRE/T24 immediately before this observer.
+            # The independent wake starts the five affected worker lanes before this observer.
             # Recheck only fresh exact pending workers once; the unchanged heartbeat
             # still decides whether any real incident requires a nonzero exit.
             node review-tools/phase6_heartbeat_recent_worker_observation.mjs
