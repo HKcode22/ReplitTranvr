@@ -328,7 +328,7 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    // so the production installer sees an absent stack. No production DROP.
    await c.query("DROP FUNCTION phase6_private.record_day8_post_settlement_v39(text,text,text,bigint,bigint,bigint,text,text,text,timestamptz,timestamptz,integer),phase6_private.read_day8_post_settlement_v39(text,text,text,bigint,bigint,bigint,text,text),phase6_private.day8_post_settlement_evidence_v39(text,text,text,bigint),phase6_private.check_day8_post_settlement_scope_v39(text,text,text,bigint,bigint,bigint),phase6_private.append_day8_operation_custody_v39(text,text,text,bigint,integer,bigint),phase6_private.read_day8_operation_custody_v39(text,text,text),phase6_private.read_day8_t24_preservation_aggregate_v39(); DROP TABLE phase6_private.day8_post_settlement_v39,phase6_private.day8_operation_custody_v39,phase6_private.day8_operation_policy_v39");
    await c.query("CREATE TABLE clean.phase5_fids_cycle_budget_v39(manifest_sha256 text,cycle_api_ceiling int,other_category_reserved_units int,protected_api_floor_units int,physically_reserved_units int); CREATE TABLE clean.phase5_fids_cycle_rest_category_cap_v39(manifest_sha256 text,category text,ceiling_units int); CREATE TABLE clean.phase5_fids_utc_charge_budget_v39(manifest_sha256 text,charge_day_utc date,daily_api_ceiling int,daily_other_reserved_units int,physically_reserved_units int); CREATE TABLE clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256 text,charge_day_utc date,category text,planned_units int,physically_reserved_units int); CREATE TABLE clean.phase5_fids_exact_query_partition_v39(manifest_sha256 text,query_digest text,rest_category text); CREATE TABLE clean.phase5_other_rest_physical_reservation_v39(manifest_sha256 text,charged_utc_date date,rest_category text,approved_api_units int); ALTER TABLE clean.phase5_fids_physical_attempt_v39 ADD COLUMN charged_utc_date date");
-   const {DAY8_MIGRATIONS,inspectDay8MigrationStack,installDay8MigrationStack,reviewedDay8MigrationBodies}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+   const {DAY8_MIGRATIONS,inspectDay8MigrationStack,installDay8MigrationStack,reviewedDay8MigrationBodies}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
    const sqlBytes=DAY8_MIGRATIONS.map(([name])=>readFileSync("migrations/staged/"+name));
    const open=async()=>{const x=new pg.Client({connectionString:ownerUrl});await x.connect();return x;};
    let intents=0,checks=0;
@@ -345,7 +345,7 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_operation_policy_v39")).rows[0].n,0);
    await assert.rejects(installDay8MigrationStack(args),/ABSENT_STACK_AND_CLEAR_STOP_REQUIRED/);
    assert.equal(intents,2);assert.equal(checks,4);
-   const {commissionDay8HostedPolicyOnce,inspectDay8HostedPolicy}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+   const {commissionDay8HostedPolicyOnce,inspectDay8HostedPolicy}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
    const head="d".repeat(40),review=digest("staged-review"),scope={...args,head,review,assertScope:async()=>{},persistIntent:async()=>{}};
    assert.equal((await inspectDay8HostedPolicy(scope)).status,"POLICY_ABSENT_READBACK_ONLY");
    const staged=await commissionDay8HostedPolicyOnce(scope);assert.equal(staged.exactPolicy,true);assert.equal(staged.policyRowsWritten,1);
@@ -366,7 +366,7 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    }finally{await Promise.allSettled([reader.end(),writer.end()]);}
    // Only this disposable database: prove existing policy is never replaced,
    // then clear the synthetic row to model the actual unused installed stack.
-   const {day8OwnerAdmissionAuthority,DAY8_OWNER_AUTHORITY_MIGRATION}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+   const {day8OwnerAdmissionAuthority,DAY8_OWNER_AUTHORITY_MIGRATION}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
    const authority=day8OwnerAdmissionAuthority({actor:"HKcode22",main:"3984639013b4672e0fa4690c8e5b0eb78f91a453",head:"5cb08049526732c3ba93f2ab9a2db347858cbfa9",amendment:"e".repeat(40)});
    const ownerScope={...scope,head:"3984639013b4672e0fa4690c8e5b0eb78f91a453",review:authority.digest,authority,authoritySqlBytes:readFileSync(DAY8_OWNER_AUTHORITY_MIGRATION[0])};
    await assert.rejects(commissionDay8HostedPolicyOnce(ownerScope),/POLICY_ORIGINAL_CUSTODY_PRESENT_NO_REPLAY/);

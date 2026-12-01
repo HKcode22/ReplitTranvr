@@ -62,6 +62,7 @@ on:
       - 'scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs'
       - 'scripts/v39_phase5b_hosted_operation_custody_v39.mjs'
       - 'scripts/v39_phase5b_day8_migration_stack_owner.mjs'
+      - 'review-tools/v39_phase5b_day8_migration_stack_owner.mjs'
       - 'tests/phase6_nonpaid_source_day_github_runtime_v39.test.mjs'
       - 'server/lib/disruption/phase6RollingCalendarHints_v39.mjs'
       - 'tests/phase6_rolling_calendar_hints_v39.test.mjs'

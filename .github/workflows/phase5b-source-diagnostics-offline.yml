@@ -125,6 +125,7 @@ on:
       - 'scripts/v39_phase5b_conditional_post_pilot_owner.mjs'
       - 'scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs'
       - 'scripts/v39_phase5b_day8_migration_stack_owner.mjs'
+      - 'review-tools/v39_phase5b_day8_migration_stack_owner.mjs'
       - 'review-tools/phase5b_day8_release_owner.sh'
       - 'review-tools/phase5b_day8_offline_ci.jq'
       - 'migrations/staged/V0120__phase5b_day8_post_settlement_v39.sql'
