@@ -128,6 +128,8 @@ on:
       - 'review-tools/v39_phase5b_day8_migration_stack_owner.mjs'
       - 'review-tools/phase5b_day8_release_owner.sh'
       - 'review-tools/phase5b_day8_offline_ci.jq'
+      - 'review-tools/phase5b_day8_retire_owner.mjs'
+      - 'tests/phase5b_day8_retirement_owner_v39.test.mjs'
       - 'migrations/staged/V0120__phase5b_day8_post_settlement_v39.sql'
       - 'migrations/staged/V0121__phase5b_day8_owner_admission_authority_v39.sql'
       - 'tests/phase5b_hosted_day8_dispatch_v39.test.mjs'
@@ -198,7 +200,7 @@ jobs:
       - run: node --test tests/phase5b_retention_recovery_owner_v39.test.mjs
       - run: bash -n scripts/v39_phase5b_paused_bulk_repair_985_owner.sh && node --check scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs && node --test tests/phase5b_paused_bulk_repair_owner_v39.test.mjs tests/phase5b_pre_actor_diagnostic_owner_v39.test.mjs
       - run: node --check scripts/v39_phase5b_prewindow_fence_owner.mjs && node --test tests/phase5b_prewindow_fence_owner_v39.test.mjs
-      - run: node --test tests/phase5b_production_successor_owner_v39.test.mjs tests/phase5b_budget_reconcile_owner_v39.test.mjs tests/phase6_free_account_audit_v39.test.mjs
+      - run: node --test tests/phase5b_production_successor_owner_v39.test.mjs tests/phase5b_budget_reconcile_owner_v39.test.mjs tests/phase6_free_account_audit_v39.test.mjs tests/phase5b_day8_retirement_owner_v39.test.mjs
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Bounded Day5 and Day8 preparation, pilot, V0116 owner and credential separation
         run: |

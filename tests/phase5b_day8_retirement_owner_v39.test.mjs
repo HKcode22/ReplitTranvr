@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {ORIGINAL_MAIN,ORIGINAL_CLOSE,retireOriginalDay8,variableMap} from "../review-tools/phase5b_day8_retire_owner.mjs";
+const ROOT="repos/HKcode22/ReplitTranvr",relay="f66fc6294c16f86fb14aa2f202535992c3701373";
+const enable="P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED",shared="P6_PRIVATE_SOURCE_PARENT_RO_ENABLED";
+const parent=".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",source=".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",pub=".github/workflows/phase5b-conditional-post-commission.yml",post=".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml";
+function fixture(){
+ const now=ORIGINAL_CLOSE+1000,repo=new Map(Object.entries({
+  [enable]:"1",[shared]:"true",P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:ORIGINAL_MAIN,P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:ORIGINAL_MAIN,
+  P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:"0f6b1171d35123dabd87978a4cfe297895ff60b590a8935de4f734fbc6a1d087",
+  P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:ORIGINAL_MAIN+":"+ORIGINAL_MAIN,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:ORIGINAL_MAIN,
+  P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86",
+  P6_PRIVATE_SOURCE_REVIEW_MODE:"stored",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",
+  P6_FULL_RETENTION_BACKSTOP_ENABLED:"true",P5_PRIMARY_FIDS_BACKSTOP_ENABLED:"true",P5_PRIMARY_FIDS_EXPIRY_ENABLED:"true",P7_EXPIRY_ENABLED:"true"
+ })),env=new Map([[shared,"true"]]),writes=[],runs=new Map(),state={identityOk:true,exactPolicy:true,dbNow:new Date(now).toISOString(),custody:[],settlements:[],unresolvedStops:0},calls=[];
+ let next=1000;
+ const run=(id,path)=>runs.set(id,{id,path,head_sha:ORIGINAL_MAIN,head_branch:"main",event:"workflow_dispatch",run_attempt:1,status:"completed",conclusion:"success"});
+ const add=(operation,path,count)=>{
+  const p=++next;run(p,parent);state.custody.push({operation,ordinal:0,parent:p,child:null,reviewed_main_sha:ORIGINAL_MAIN});
+  for(let i=1;i<=count;i++){const child=++next;run(child,path);state.custody.push({operation,ordinal:i,parent:p,child,reviewed_main_sha:ORIGINAL_MAIN});
+   if(path===post)state.settlements.push({slot:operation.slice(5),reviewed_main_sha:ORIGINAL_MAIN,postRun:child,beforeExpiry:true});}
+ };
+ for(const h of ["T-24h","T-6h","T-90m"])add("SOURCE:"+h,source,4);
+ for(const slot of ["HUB","MID_A","MID_B","REGIONAL"]){add("PUBLISH:"+slot,pub,1);add("POST:"+slot,post,1);}
+ const deps={mode:"RETIRE_ORIGINAL_DAY8_TERMINAL",now:()=>now,readDb:async()=>{calls.push("db");return state;},
+  readVars:s=>new Map(s?env:repo),patch:(s,k,v)=>{writes.push([s,k,v]);(s?env:repo).set(k,v);},
+  get:p=>{calls.push(p);if(p===ROOT+"/git/ref/heads/main")return {object:{sha:ORIGINAL_MAIN}};if(p==="repos/HKcode22/TravnrClockRelay/git/ref/heads/main")return {object:{sha:relay}};
+   if(p.includes("actions/runs?"))return {total_count:0,workflow_runs:[]};if(p.includes("actions/runs/"))return runs.get(Number(p.split("/").at(-1)));throw Error("unexpected API");}};
+ return {deps,repo,env,state,runs,writes,calls};
+}
+test("retirement never reads DB or writes config before the last original window",async()=>{
+ const f=fixture();await assert.rejects(retireOriginalDay8({...f.deps,now:()=>ORIGINAL_CLOSE-1}),/ORIGINAL_WINDOW_OPEN/);
+ assert.deepEqual(f.calls,[]);assert.deepEqual(f.writes,[]);
+});
+test("terminal retirement disables only the original hosted and duplicate observer flags in order",async()=>{
+ const f=fixture();const x=await retireOriginalDay8(f.deps);
+ assert.equal(x.allOriginalOperationsAndSettlements,true);assert.equal(x.scientificAcceptance,false);assert.equal(x.variableWrites,3);
+ assert.deepEqual(f.writes,[[false,enable,"0"],[false,shared,"false"],[true,shared,"false"]]);
+ assert.equal((await retireOriginalDay8(f.deps)).variableWrites,0);
+});
+test("inspect is read only; incomplete settlement needs explicit owner no-replay disposition",async()=>{
+ const f=fixture();f.state.settlements.pop();
+ const a=await retireOriginalDay8({...f.deps,mode:"INSPECT_ORIGINAL_DAY8_RETIREMENT"});assert.equal(a.settlementRows,3);assert.deepEqual(f.writes,[]);
+ await assert.rejects(retireOriginalDay8(f.deps),/UNRESOLVED_REQUIRES/);assert.deepEqual(f.writes,[]);
+ const b=await retireOriginalDay8({...f.deps,mode:"RETIRE_ORIGINAL_DAY8_UNRESOLVED_NO_REPLAY"});assert.equal(b.scientificAcceptance,false);assert.equal(b.allOriginalOperationsAndSettlements,false);
+});
+test("active, drifted, ambiguous or mismatched original evidence cannot retire",async()=>{
+ for(const change of [
+  f=>{f.state.exactPolicy=false;},f=>{f.state.dbNow=new Date(ORIGINAL_CLOSE-1).toISOString();},
+  f=>{f.repo.set("P6_PRIVATE_POST_PARENT_ENABLED","true");},f=>{f.env.set(enable,"1");},
+  f=>{f.state.settlements[0].postRun=42;},f=>{f.runs.values().next().value.status="in_progress";},
+  f=>{const old=f.deps.get;f.deps.get=p=>p.includes("actions/runs?")?{total_count:1,workflow_runs:[]} :old(p);},
+  f=>{const old=f.deps.get;f.deps.get=p=>p.includes("actions/runs?")?{total_count:1,workflow_runs:[{id:1,path:parent,head_branch:"main",status:"in_progress"}]}:old(p);}
+ ]){const f=fixture();change(f);await assert.rejects(retireOriginalDay8({...f.deps,mode:"RETIRE_ORIGINAL_DAY8_UNRESOLVED_NO_REPLAY"}),/HOLD_DAY8_RETIRE_/);assert.deepEqual(f.writes,[]);}
+});
+test("failed flag acknowledgement never re-arms; later execution converges only the remaining disables",async()=>{
+ const f=fixture(),original=f.deps.patch;
+ f.deps.patch=(s,k,v)=>{original(s,k,v);if(k===enable)throw Error("transport");};
+ await assert.rejects(retireOriginalDay8(f.deps),/transport/);assert.equal(f.repo.get(enable),"0");assert.equal(f.repo.get(shared),"true");
+ f.deps.patch=original;assert.equal((await retireOriginalDay8(f.deps)).variableWrites,2);assert.equal(f.repo.get(enable),"0");
+});
+test("incomplete variable inventory fails closed",()=>{
+ assert.throws(()=>variableMap([{total_count:2,variables:[{name:"x",value:"1"}]}]),/VARIABLE_COMPLETE/);
+ assert.throws(()=>variableMap([{total_count:2,variables:[{name:"x",value:"1"},{name:"x",value:"2"}]}]),/VARIABLE_COMPLETE/);
+});
