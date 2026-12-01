@@ -422,3 +422,15 @@ test("typed owner paid authority binds the original exact pilot, never claims in
  assert.match(source,/Date.now\(\)<budgetUntil/);
  assert.match(source,/EXACT_PUBLISHED_RECEIVER/);
 });
+
+
+test("one owner paid command reuses the adopted release without cutover, schema reinstall or direct child dispatch",()=>{
+ const path="review-tools/phase5b_day8_owner_paid_once.sh",s=readFileSync(path,"utf8");
+ assert.equal(spawnSync("bash",["-n",path]).status,0);
+ const bad=spawnSync("bash",[path,"bad","1"],{encoding:"utf8"});assert.equal(bad.status,2);assert.match(bad.stderr,/HOLD_DAY8_OWNER_PAID_EXACT_AMENDMENT/);
+ assert.match(s,/COMMISSION_AND_ARM_OWNER_APPROVED_DAY8_ONCE/);
+ assert.doesNotMatch(s,/gh pr merge|git switch|INSTALL_REVIEWED_STACK_ONCE|gh workflow run/);
+ const code=readFileSync("scripts/v39_phase5b_day8_migration_stack_owner.mjs","utf8");
+ assert.match(code,/ownerBudget\("preclaim"\)[\s\S]*?const fresh=await safeFence\(\)[\s\S]*?claimFencedDay8SuccessorOnce/);
+ assert.match(code,/ownerBudget\("prearm"\)/);
+});

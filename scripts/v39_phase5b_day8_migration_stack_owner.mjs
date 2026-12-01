@@ -161,8 +161,16 @@ function exactPolicy(x,head,review,authority){
  return x.row!==null&&x.row.reviewed_main_sha===head&&x.row.independent_review_sha256===review&&x.custody===0&&x.settlement===0&&x.stack.unresolvedStops===0&&(!authority||exactOwnerAuthority(authority,head,review)&&x.row.release_authority_kind===authority.kind&&x.row.release_authority_receipt===authority.receipt&&x.row.release_authority_sha256===authority.digest);
 }
 export async function inspectDay8HostedPolicy({open,sqlBytes,head,review,authority}){
- const x=await readPolicy(open,reviewedDay8MigrationBodies(sqlBytes),authority?2:1);
- return {schema:"v39.phase5b.day8-hosted-policy-readback.v1",status:x.row?"POLICY_PRESENT_READBACK_ONLY":"POLICY_ABSENT_READBACK_ONLY",exactPolicy:exactPolicy(x,head,review,authority),...(authority?{releaseAuthority:authority.kind,independentApproval:false}:{}),custodyRows:x.custody,settlementRows:x.settlement,unresolvedStops:x.stack.unresolvedStops,policyRowsWritten:0,providerCalls:0,phase6PaidGo:false};
+ const bodies=reviewedDay8MigrationBodies(sqlBytes);
+ let x,typed=Boolean(authority);
+ try{x=await readPolicy(open,bodies,typed?2:1);}
+ catch(e){
+  // An exact still-unmodified original catalog is a read-only outcome,
+  // not a permission to retry an uncertain policy commit.
+  if(!typed||e?.message!=="HOLD_P5B_DAY8_MIGRATION_STACK_TABLE_CATALOG_DRIFT")throw e;
+  x=await readPolicy(open,bodies,1);typed=false;
+ }
+ return {schema:"v39.phase5b.day8-hosted-policy-readback.v1",status:x.row?"POLICY_PRESENT_READBACK_ONLY":"POLICY_ABSENT_READBACK_ONLY",exactPolicy:exactPolicy(x,head,review,authority),...(authority?{releaseAuthority:authority.kind,independentApproval:false,authorityMigrationCommitted:typed}:{}),custodyRows:x.custody,settlementRows:x.settlement,unresolvedStops:x.stack.unresolvedStops,policyRowsWritten:0,providerCalls:0,phase6PaidGo:false};
 }
 export async function commissionDay8HostedPolicyOnce({open,sqlBytes,head,review,assertScope,persistIntent,authority,authoritySqlBytes}){
  need(code(head)&&hash(review)&&typeof assertScope==="function"&&typeof persistIntent==="function","EXPLICIT_POLICY_SCOPE");
@@ -339,7 +347,7 @@ async function cli(){
   const x=await response.json();
   need(x.schema==="v39.phase2f-workspace-runtime.v1"&&x.status==="PASS"&&x.git_head==="5c4c608ef43d5536bc06edbd46e5ef6ec4989118"&&x.published_deployment===true&&x.runtime_owner_mode==="replit-published-deployment"&&x.gate05_durable_custody_ready===true&&x.provider_mutation===false,"EXACT_PUBLISHED_RECEIVER");
  };
- const ownerBudget=async()=>{
+ const ownerBudget=async(label)=>{
   const path="scripts/v39_phase5b_budget_reconcile_owner.mjs",dep="server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs";
   for(const p of [path,dep])need(readFileSync(join(work,p)).equals(fetchBytes(p)),"EXACT_BUDGET_HELPER");
   const {readP5BRestBudget}=await import(pathToFileURL(join(work,path)).href);
@@ -352,7 +360,7 @@ async function cli(){
   completion.verifyCompletionBudget(budget,account,Date.now());
   const until=Math.min(Date.parse(budget.observedAtUtc),Date.parse(account.observedAtUtc))+120000;
   need(Date.now()<until,"BUDGET_EXPIRED");
-  save("owner-fresh-budget",{releaseAuthority:authority.kind,head:main,ledger:budget,account,automaticRetry:false});
+  save("owner-fresh-budget-"+label,{releaseAuthority:authority.kind,head:main,ledger:budget,account,automaticRetry:false});
   console.log(JSON.stringify({status:"OWNER_ADMISSION_FRESH_BUDGET_VERIFIED_NO_PAID_GO",observedAtUtc:budget.observedAtUtc,providerFreeReads:account.providerFreeReads,providerPaidGets:0,apiUnitsRemaining:account.apiUnitsRemaining,protectedFloor:budget.protectedFloor,phase6PaidGo:false}));
   return until;
  };
@@ -374,14 +382,17 @@ async function cli(){
  need(ready.status==="PROTECTED_WORKFLOW_ARTIFACT_VERIFIED","ACTUAL_READINESS_NOT_VERIFIED_NO_REPLAY");
  await guardReview();states(staged);
  need((await inspectDay8HostedPolicy(policyArgs)).exactPolicy,"STAGED_POLICY_CHANGED");
+ let budgetUntil=ownerPaid?await ownerBudget("preclaim"):Infinity;
  const fresh=await safeFence();
- const budgetUntil=ownerPaid?await ownerBudget():Infinity;
- need(Date.now()-Date.parse(ready.receipt.observedAtUtc)<=600000,"READINESS_STALE");
+ need(Date.now()-Date.parse(ready.receipt.observedAtUtc)<=600000&&Date.now()<budgetUntil,"READINESS_OR_BUDGET_STALE");
  const claimed=await completion.claimFencedDay8SuccessorOnce({current:main,head:main,observedAtUtc:fresh.observedAtUtc,databaseObservedAtUtc:fresh.databaseObservedAtUtc},{get:async path=>completion.completionGithubRead(path,env),save:async(label,x)=>save(label.toLowerCase(),x),createVariable});
  need(claimed.status==="DAY8_SUCCESSOR_ONE_USE_CLAIM_ACKNOWLEDGED","CLAIM_ACKNOWLEDGEMENT");
  const claimedState={...staged,[CLAIM]:main+":"+main};states(claimedState);await guardReview();await safeFence();
  save("hosted-arm-intent",{head:main,...(authority?{releaseAuthority:authority.kind,releaseAuthoritySha256:authority.digest,independentApproval:false}:{review}),readinessRunId:ready.receipt.runId,automaticRetry:false});
  await createVariable(PREPARE,main);states({...claimedState,[PREPARE]:main});
+ // Read-only refresh only if the actual initial budget receipt has aged out.
+ // Never repeat the claim, policy transaction or any paid operation.
+ if(ownerPaid&&Date.now()>=budgetUntil){budgetUntil=await ownerBudget("prearm");await safeFence();states({...claimedState,[PREPARE]:main});}
  need(fence.prewindowFenceTime(Date.now())&&Date.now()-Date.parse(ready.receipt.observedAtUtc)<=600000&&Date.now()<budgetUntil,"ORIGINAL_PREWINDOW_OR_READINESS_EXPIRED");
  // This is the only activation write; ordinary routes remain paused and
  // all existing per-original signed time, budget, STOP and custody gates remain.
