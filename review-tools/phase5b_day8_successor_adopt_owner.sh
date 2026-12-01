@@ -74,7 +74,7 @@ rows_ok(){
 retired_ok(){
  local scope="$1"
  jq -e --arg scope "$scope" --arg old "$OLD" '
- def val($k): [.[]|select(.name==$k)|.value];
+ . as $rows | def val($k): [$rows[]|select(.name==$k)|.value];
  (if $scope=="repo" then
    val("P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED")==["0"] and
    val("P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA")==[$old] and
