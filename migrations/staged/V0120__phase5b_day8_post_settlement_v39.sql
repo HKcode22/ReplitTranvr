@@ -78,7 +78,7 @@ BEGIN
  r:=stored->0;
  IF r->>'content_sha256' IS DISTINCT FROM p_packet OR r->>'kind' IS DISTINCT FROM 'POST_PACKET' OR r->>'run_day_index' IS DISTINCT FROM '8'
  THEN RAISE EXCEPTION 'P6_DAY8_SETTLEMENT_POST_PACKET'; END IF;
- IF (r->>'retention_not_after_utc')::timestamptz<=clock_timestamp() THEN RETURN jsonb_build_object('stored',stored,'anchors',anchors,'rows',derived); END IF;
+ IF (r->>'retention_not_after_utc')::timestamptz<=clock_timestamp() THEN RETURN jsonb_build_object('stored',jsonb_build_array(r||jsonb_build_object('payload_bytes',NULL)),'anchors',anchors,'rows',derived); END IF;
  raw:=decode(substr(r->>'payload_bytes',3),'hex');
  IF raw IS NULL OR octet_length(raw)>100000 OR encode(sha256(raw),'hex')<>p_packet THEN RAISE EXCEPTION 'P6_DAY8_SETTLEMENT_PACKET_HASH'; END IF;
  packet:=convert_from(raw,'UTF8')::jsonb; binding:=packet->'conditionalPostSourceBinding'; reviewed:=packet->'reviewed';
