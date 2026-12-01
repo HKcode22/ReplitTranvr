@@ -97,3 +97,22 @@ The paid pause is indefinite until the owner resumes after review; a few elapsed
 
 
 **Nov30 S009/S013 and F042 continuation:** 2490f77c passed 36/36 exact first-attempt workflows including actual PG16 and V6 build. Replace the giant pasted owner command with one reviewed launcher: named failure stage, immutable blob/self check, exact existing cutover; already-installed exact migrations are not replayed, already-present policy is inspected and never blindly recreated. Still no draft auto-promotion, independent review bypass or paid arm. Existing hosted POST job follows acknowledged original children in the same wake, with original W+120 bound, a 17-minute maximum, and a yield one minute before the next original unsubmitted admission. No new scheduler, provider calls, roles or retention extension. Reuse the existing independent settlement verifier, existing per-packet concurrency and frozen admission rules. Candidate only; new exact CI, deployment and actual timely production evidence required.
+
+
+### Nov30 owner-directed completion tracking — engineering versus production
+
+Engineering COMPLETE means implementation and applicable offline tests have passed; no further engineering work is assigned unless a concrete regression or a distinct unmet behavior emerges. Deployment PENDING and scientific validation PENDING are separate, not engineering failures. Exact predecessor `068d5c92` completed 36/36 PR workflows successfully; no failed/pending workflow, no independent approval. Do not rerun or reopen the completed predecessor CI, migration reuse, policy reuse, launcher error reporting, prior V0114–V0116 installation, or existing F029 conditional endpoint/censoring decision. Existing F/I/T/C identifiers and scientific acceptance semantics remain unchanged.
+
+| Existing scope | Engineering status on tested predecessor 068d5c92 | Remaining production obligation |
+| --- | --- | --- |
+| F042 / S013 same-wake settlement | COMPLETE, offline candidate passed | Actual timely independent settlement of eligible original paid POST |
+| S009 single owner launcher and named holds | COMPLETE | Run once after exact review and native release prerequisites |
+| S010 exact migration reuse and V0117–V0120 installer | COMPLETE | Install only absent reviewed stack and read back once |
+| S002/S004 existing policy reuse and staged commissioning | COMPLETE | Adopt exact policy and claim under existing protected original scope |
+| S009 V6 callback build | COMPLETE on tested predecessor | Synchronize/publish reviewed callback snapshot and verify identity |
+| S009/S013/F042 existing documentation | COMPLETE | Append actual production receipts only |
+| S006 independent peer preservation | Candidate engineering COMPLETE for tested missing T6 mapping/partial admission paths | Actual prospective evidence; no blanket claim for untested paths |
+| S013 hosted settlement reuse | Candidate engineering COMPLETE for tested same-wake path | Actual hosted adoption |
+| F029 missing physical gate-out | Existing scientific decision COMPLETE; no new adapter required for conditional endpoint | Physical outcome remains censored/unknown; distinct conditional evidence required |
+
+**New S009 implementation (not yet tested at publication):** exact #990 offline PR and actual job-step checks accept positive integer attempt numbers, including successful reruns of the same head. Wrong head/event, malformed attempts, failed/incomplete runs, missing required paths and skipped real test steps remain refusal conditions. Historical relay and original paid SOURCE/POST first-attempt, identity, and no-replay boundaries unchanged. V6 CI and nine test files derive the single exact SHA from committed .replit instead of repeating literals; historical wrappers, raw byte verification, clean input census and callback-only scope unchanged. The broader scripts census is NOT removed here because server imports runtime scripts. No unrelated CI exclusion is asserted without a safe mandatory-workflow scope. S005 optional-feature enforcement and S012 standalone later admission/independent preservation remain distinct unfinished scopes; existing paired estimand is not silently rewritten. S011 repeated readiness evidence consolidation remains limited to already implemented read-only paths. No new gate, new service, new paid request, production mutation, fabricated approval, or Codex use. Exact successor CI and actual independent release review remain necessary before cutover; ordinary Phase6 remains paused.
