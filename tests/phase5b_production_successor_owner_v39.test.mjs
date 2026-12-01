@@ -306,6 +306,7 @@ test("Day8 successor permits only the separately evidenced runtime and retention
 });
 
 test("990 exact CI demands distinct mandatory paths, successful real job steps and no draft auto-promotion",()=>{
+ const head="a".repeat(40);
  const start=source.indexOf("target_990_ci_ok(){"),end=source.indexOf("target_990_review_ok(){");
  assert(start>=0&&end>start);
  const defs=source.slice(start,end),paths=[...defs.matchAll(/"([a-z0-9-]+\.yml)"/g)].map(m=>".github/workflows/"+m[1]);
