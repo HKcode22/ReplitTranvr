@@ -911,7 +911,15 @@ jobs:
           set -Eeuo pipefail
           set +x
           umask 077
-          node review-tools/p6_launch_free_account_audit_v39.mjs > "$RUNNER_TEMP/p6-day8-hosted-account.json"
+          receipt="$RUNNER_TEMP/p6-day8-hosted-account.json"
+          test ! -e "$receipt"
+          test ! -e "$receipt.partial"
+          if node review-tools/p6_launch_free_account_audit_v39.mjs > "$receipt.partial"; then
+            mv -- "$receipt.partial" "$receipt"
+          else
+            rm -f -- "$receipt.partial"
+            exit 2
+          fi
       - name: Independent restricted checks and bounded original Day8 dispatch
         if: steps.original-window.outputs.mode != 'NONE'
         env:

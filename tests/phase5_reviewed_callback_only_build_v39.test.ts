@@ -19,7 +19,7 @@ describe("Phase5 callback-only reviewed source Replit build (NO provider)",()=>{
   const replit=readFileSync(".replit","utf8");
   expect(source).toContain("PIN="+PIN);
   expect(replit).toContain(
-   'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "0e3ffcc36e63ec000d27b6a1f2549d73edc89182"]');
+   'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "aeba5d76066ee1cc7e1470a30147dc0d19dde4d3"]');
   expect(source).toContain("OLD_BUILD=");
   expect(source).toContain("NEW_BUILD=");
   expect(source).toContain('git merge-base --is-ancestor "$PIN" HEAD');
