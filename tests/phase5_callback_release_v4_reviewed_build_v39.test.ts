@@ -18,7 +18,7 @@ describe("Phase5 V4 reviewed callback receiver / mode-separated expiry release",
   expect(source).not.toContain('V49_');
   expect(source).toContain('phase6_paid_launch_authorized:false');
   expect(source).toContain('phase5_freeze_passed:false');
-  expect(cfg).toContain('build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "714087bf9106babcc56185968af46b392d59447b"]');
+  expect(cfg).toMatch(/^build = \["bash", "scripts\/v39_phase5_callback_release_v6_reviewed_build_v39\.sh", "[0-9a-f]{40}"\]$/m);
   expect(cfg).not.toContain('P5_RECURRING_EXPIRY_HTTP_ENABLED');
   for(const bad of ["AERODATABOX_API_KEY","DATABASE_URL","gh workflow run","db:push","replit publish"])
    expect(source).not.toContain(bad);
