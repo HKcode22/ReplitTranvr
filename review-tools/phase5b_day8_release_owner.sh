@@ -102,12 +102,13 @@ stage=V6_WORKSPACE_SYNC
 [[ "$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha)" == "$M" ]] || hold MERGED_MAIN_DRIFT
 gh api "repos/$R/pulls/990" | jq -e --arg h "$H" --arg m "$M" '.merged==true and .head.sha==$h and .merge_commit_sha==$m' >/dev/null || hold EXACT_MERGE_REQUIRED
 [[ -z "$(git status --porcelain)" ]] || hold LOCAL_CHANGES_PRESERVED
-node --input-type=module - "$D/completion.mjs" "$M" <<'NODE'
+cat > "$D/workspace-custody-check.mjs" <<'NODE'
 import {pathToFileURL} from "node:url";
 import {realpathSync} from "node:fs";
 const m=await import(pathToFileURL(process.argv[2]).href);
 m.assertFencedDay8CustodyClear(realpathSync(process.cwd()),process.argv[3]);
 NODE
+node "$D/workspace-custody-check.mjs" "$D/completion.mjs" "$M"
 git fetch --no-tags "https://github.com/$R.git" "$M"
 [[ "$(git rev-parse FETCH_HEAD)" == "$M" ]] || hold MERGED_FETCH_DRIFT
 if [[ "$(git rev-parse HEAD)" != "$M" ]];then
