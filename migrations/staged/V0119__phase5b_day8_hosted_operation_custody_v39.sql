@@ -12,7 +12,7 @@ BEGIN
  OR current_setting('server_version_num')::int NOT BETWEEN 160000 AND 169999 OR pg_is_in_recovery()
  OR NOT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='phase6_private' AND pg_get_userbyid(nspowner)=current_user)
  OR to_regclass('phase6_private.day8_operation_custody_v39') IS NOT NULL OR to_regclass('phase6_private.day8_operation_policy_v39') IS NOT NULL
- OR to_regprocedure('phase6_private.append_day8_operation_custody_v39(text,text,bigint,integer,bigint)') IS NOT NULL OR to_regprocedure('phase6_private.read_day8_operation_custody_v39(text,text)') IS NOT NULL
+ OR to_regprocedure('phase6_private.append_day8_operation_custody_v39(text,text,text,bigint,integer,bigint)') IS NOT NULL OR to_regprocedure('phase6_private.read_day8_operation_custody_v39(text,text,text)') IS NOT NULL
  THEN RAISE EXCEPTION 'P6_V0119_OWNER_OR_PREDECESSOR'; END IF;
  FOR role_row IN SELECT * FROM pg_roles WHERE rolname IN ('phase6_private_frozen_publisher_v39','phase6_private_frozen_reader_v39')
  LOOP
@@ -43,7 +43,7 @@ CREATE TABLE phase6_private.day8_operation_custody_v39(
  CHECK((ordinal=0)=(child_run_id IS NULL))
 );
 REVOKE ALL ON phase6_private.day8_operation_custody_v39,phase6_private.day8_operation_policy_v39 FROM PUBLIC,phase6_private_frozen_publisher_v39,phase6_private_frozen_reader_v39;
-CREATE FUNCTION phase6_private.append_day8_operation_custody_v39(p_operation text,p_head text,p_parent bigint,p_ordinal integer,p_child bigint) RETURNS jsonb
+CREATE FUNCTION phase6_private.append_day8_operation_custody_v39(p_operation text,p_head text,p_review text,p_parent bigint,p_ordinal integer,p_child bigint) RETURNS jsonb
  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp SET TimeZone='UTC' AS $append$
 DECLARE row_out phase6_private.day8_operation_custody_v39%ROWTYPE; root phase6_private.day8_operation_custody_v39%ROWTYPE; last_ordinal integer;
 BEGIN
@@ -51,7 +51,7 @@ BEGIN
  OR current_setting('transaction_read_only')<>'off' OR current_setting('transaction_isolation')<>'read committed'
  OR NOT pg_has_role(session_user,'phase6_private_frozen_publisher_v39','MEMBER')
  OR NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=session_user AND rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication AND NOT rolbypassrls)
- OR NOT EXISTS(SELECT 1 FROM phase6_private.day8_operation_policy_v39 WHERE singleton AND reviewed_main_sha=p_head AND writer_login=session_user)
+ OR NOT EXISTS(SELECT 1 FROM phase6_private.day8_operation_policy_v39 WHERE singleton AND reviewed_main_sha=p_head AND independent_review_sha256=p_review AND writer_login=session_user)
  THEN RAISE EXCEPTION 'P6_DAY8_CUSTODY_WRITER_POLICY'; END IF;
  IF p_operation IS NULL OR p_operation NOT IN ('SOURCE:T-24h','SOURCE:T-6h','SOURCE:T-90m','PUBLISH:HUB','PUBLISH:MID_A','PUBLISH:MID_B','PUBLISH:REGIONAL','POST:HUB','POST:MID_A','POST:MID_B','POST:REGIONAL') OR p_head IS NULL OR p_head !~ '^[a-f0-9]{40}$'
  OR p_parent IS NULL OR p_parent<=0 OR p_parent>=1000000000000000 OR p_ordinal IS NULL OR p_ordinal<0 OR p_ordinal>4
@@ -80,14 +80,14 @@ BEGIN
  RETURN jsonb_build_object('operation',row_out.operation,'reviewedMainSha',row_out.reviewed_main_sha,'parentRunId',row_out.parent_run_id,'ordinal',row_out.ordinal,'childRunId',row_out.child_run_id,'recordedAtUtc',to_char(row_out.recorded_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
 END
 $append$;
-CREATE FUNCTION phase6_private.read_day8_operation_custody_v39(p_operation text,p_head text) RETURNS jsonb
+CREATE FUNCTION phase6_private.read_day8_operation_custody_v39(p_operation text,p_head text,p_review text) RETURNS jsonb
  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp SET TimeZone='UTC' AS $read$
 BEGIN
  IF current_database()<>'neondb' OR current_setting('server_version_num')::int NOT BETWEEN 160000 AND 169999 OR pg_is_in_recovery()
  OR current_setting('transaction_read_only')<>'on' OR current_setting('transaction_isolation') NOT IN ('repeatable read','serializable')
  OR NOT pg_has_role(session_user,'phase6_private_frozen_reader_v39','MEMBER')
  OR NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=session_user AND rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication AND NOT rolbypassrls)
- OR NOT EXISTS(SELECT 1 FROM phase6_private.day8_operation_policy_v39 WHERE singleton AND reviewed_main_sha=p_head AND reader_login=session_user)
+ OR NOT EXISTS(SELECT 1 FROM phase6_private.day8_operation_policy_v39 WHERE singleton AND reviewed_main_sha=p_head AND independent_review_sha256=p_review AND reader_login=session_user)
  OR p_operation IS NULL OR p_operation NOT IN ('SOURCE:T-24h','SOURCE:T-6h','SOURCE:T-90m','PUBLISH:HUB','PUBLISH:MID_A','PUBLISH:MID_B','PUBLISH:REGIONAL','POST:HUB','POST:MID_A','POST:MID_B','POST:REGIONAL')
  THEN RAISE EXCEPTION 'P6_DAY8_CUSTODY_READER_POLICY'; END IF;
  -- Return original events even if a later policy/release changes; never treat
@@ -96,9 +96,9 @@ BEGIN
   FROM phase6_private.day8_operation_custody_v39 j WHERE operation=p_operation);
 END
 $read$;
-REVOKE ALL ON FUNCTION phase6_private.append_day8_operation_custody_v39(text,text,bigint,integer,bigint),phase6_private.read_day8_operation_custody_v39(text,text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION phase6_private.append_day8_operation_custody_v39(text,text,bigint,integer,bigint) TO phase6_private_frozen_publisher_v39;
-GRANT EXECUTE ON FUNCTION phase6_private.read_day8_operation_custody_v39(text,text) TO phase6_private_frozen_reader_v39;
+REVOKE ALL ON FUNCTION phase6_private.append_day8_operation_custody_v39(text,text,text,bigint,integer,bigint),phase6_private.read_day8_operation_custody_v39(text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION phase6_private.append_day8_operation_custody_v39(text,text,text,bigint,integer,bigint) TO phase6_private_frozen_publisher_v39;
+GRANT EXECUTE ON FUNCTION phase6_private.read_day8_operation_custody_v39(text,text,text) TO phase6_private_frozen_reader_v39;
 DO $postflight$
 BEGIN
  IF EXISTS(SELECT 1 FROM pg_class t CROSS JOIN (VALUES('phase6_private_frozen_publisher_v39'::name),('phase6_private_frozen_reader_v39'::name)) r(name)

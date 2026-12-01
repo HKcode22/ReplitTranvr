@@ -125,8 +125,8 @@ async function submitOnce(ctx,{operation,workflow,inputs,prior,open,close,deadli
 }
 /** Real DB custody ports: use two distinct existing restricted sessions.
  * Actual GitHub transport is intentionally separate from provider credentials. */
-export function hostedDay8CustodyPorts({writer,reader,head,parentRunId,writerLogin,readerLogin}){
- const ctx=operation=>({operation,head,writerLogin,readerLogin});
+export function hostedDay8CustodyPorts({writer,reader,head,reviewSha256,parentRunId,writerLogin,readerLogin}){
+ const ctx=operation=>({operation,head,reviewSha256,writerLogin,readerLogin});
  return {readCustody:operation=>readHostedDay8OperationCustody(reader,ctx(operation)),
   appendCustody:(operation,ordinal,childRunId)=>appendHostedDay8OperationCustody({writer,reader,ctx:ctx(operation),parentRunId,ordinal,childRunId})};
 }

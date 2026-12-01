@@ -223,10 +223,12 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    const open=async(login,role)=>{const x=new pg.Client({connectionString:ownerUrl.replace("neondb_owner:ci-only-scope",login+":ci-only-scope")});await x.connect();await x.query("SET ROLE "+role);return x;};
    const w1=await open(pubLogin,pub),w2=await open(pubLogin,pub),reader=await open(readLogin,rd);
    try{
-    const ctx={operation:"SOURCE:T-24h",head:"b".repeat(40),writerLogin:pubLogin,readerLogin:readLogin};
+    const ctx={operation:"SOURCE:T-24h",head:"b".repeat(40),reviewSha256:digest("ci-review"),writerLogin:pubLogin,readerLogin:readLogin};
     const append=(writer,ordinal,childRunId,parentRunId=901)=>appendHostedDay8OperationCustody({writer,reader,ctx,parentRunId,ordinal,childRunId});
     await assert.rejects(append(w1,0,null),/WRITER_POLICY/);
     await c.query("INSERT INTO phase6_private.day8_operation_policy_v39 VALUES(true,$1,$2,$3,$4)",[ctx.head,digest("ci-review"),pubLogin,readLogin]);
+    await assert.rejects(readHostedDay8OperationCustody(reader,{...ctx,reviewSha256:digest("wrong-review")}),/READER_POLICY/);
+    await assert.rejects(appendHostedDay8OperationCustody({writer:w1,reader,ctx:{...ctx,reviewSha256:digest("wrong-review")},parentRunId:901,ordinal:0,childRunId:null}),/WRITER_POLICY/);
     const initial=await readHostedDay8OperationCustody(reader,ctx);assert.equal(initial.events.length,0);assert.equal(initial.permitDispatch,false);
     const result=await append(w1,0,null);assert.equal(result.event.ordinal,0);assert.equal(result.event.childRunId,null);assert.equal(result.independentRestrictedReadback,true);
     await assert.rejects(append(w2,0,null,902),e=>e.code==="23505");
@@ -240,14 +242,14 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
     assert.equal((await append(w1,2,905)).event.childRunId,905);
     await c.query("DELETE FROM clean.adb_incident_stop");
     const next={...ctx,operation:"PUBLISH:HUB"};
-    const claim=writer=>writer.query(DAY8_CUSTODY_APPEND_SQL,[next.operation,next.head,910,0,null]);
+    const claim=writer=>writer.query(DAY8_CUSTODY_APPEND_SQL,[next.operation,next.head,next.reviewSha256,910,0,null]);
     const race=await Promise.allSettled([claim(w1),claim(w2)]);
     assert.equal(race.filter(x=>x.status==="fulfilled").length,1);assert.equal(race.filter(x=>x.status==="rejected").length,1);
     await assert.rejects(appendHostedDay8OperationCustody({writer:w1,reader,ctx:next,parentRunId:910,ordinal:1,childRunId:904}),e=>e.code==="23505");
-    await assert.rejects(reader.query(DAY8_CUSTODY_APPEND_SQL,[ctx.operation,ctx.head,901,3,906]),e=>e.code==="42501");
+    await assert.rejects(reader.query(DAY8_CUSTODY_APPEND_SQL,[ctx.operation,ctx.head,ctx.reviewSha256,901,3,906]),e=>e.code==="42501");
     await assert.rejects(w1.query("DELETE FROM phase6_private.day8_operation_custody_v39"),e=>e.code==="42501");
     await assert.rejects(reader.query("SELECT * FROM phase6_private.day8_operation_policy_v39"),e=>e.code==="42501");
-    await assert.rejects(reader.query(DAY8_CUSTODY_READ_SQL,[ctx.operation,ctx.head]),/READER_POLICY/);
+    await assert.rejects(reader.query(DAY8_CUSTODY_READ_SQL,[ctx.operation,ctx.head,ctx.reviewSha256]),/READER_POLICY/);
     const history=await readHostedDay8OperationCustody(reader,ctx);assert.deepEqual(history.events.map(e=>e.childRunId),[null,904,905]);
     assert(history.events.every(e=>!Object.hasOwn(e,"queryDigest")));assert.equal(history.phase6PaidGo,false);
    }finally{await Promise.allSettled([w1.end(),w2.end(),reader.end()]);}

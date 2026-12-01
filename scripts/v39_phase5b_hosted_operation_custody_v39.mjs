@@ -7,9 +7,9 @@ import {readFileSync} from "node:fs";
 import {readP6DayEpochRestrictedReaderClock,readP6DayEpochRestrictedPublisherClock} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 export const DAY8_OPERATION_CUSTODY_PATH="migrations/staged/V0119__phase5b_day8_hosted_operation_custody_v39.sql";
 export const DAY8_OPERATION_KEYS=Object.freeze(["SOURCE:T-24h","SOURCE:T-6h","SOURCE:T-90m","PUBLISH:HUB","PUBLISH:MID_A","PUBLISH:MID_B","PUBLISH:REGIONAL","POST:HUB","POST:MID_A","POST:MID_B","POST:REGIONAL"]);
-export const DAY8_CUSTODY_APPEND_SQL="SELECT phase6_private.append_day8_operation_custody_v39($1,$2,$3,$4,$5) AS v";
-export const DAY8_CUSTODY_READ_SQL="SELECT phase6_private.read_day8_operation_custody_v39($1,$2) AS v";
-const app="phase6_private.append_day8_operation_custody_v39(text,text,bigint,integer,bigint)",read="phase6_private.read_day8_operation_custody_v39(text,text)",writerRole="phase6_private_frozen_publisher_v39",readerRole="phase6_private_frozen_reader_v39";
+export const DAY8_CUSTODY_APPEND_SQL="SELECT phase6_private.append_day8_operation_custody_v39($1,$2,$3,$4,$5,$6) AS v";
+export const DAY8_CUSTODY_READ_SQL="SELECT phase6_private.read_day8_operation_custody_v39($1,$2,$3) AS v";
+const app="phase6_private.append_day8_operation_custody_v39(text,text,text,bigint,integer,bigint)",read="phase6_private.read_day8_operation_custody_v39(text,text,text)",writerRole="phase6_private_frozen_publisher_v39",readerRole="phase6_private_frozen_reader_v39";
 const hold=s=>{throw Error("HOLD_P6_DAY8_OPERATION_CUSTODY_"+s);};
 const code=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
 const id=x=>Number.isSafeInteger(x)&&x>0&&x<1e15;
@@ -17,7 +17,7 @@ const utc=x=>{const n=Date.parse(x);if(typeof x!=="string"||!Number.isFinite(n)|
 const cap=op=>op.startsWith("SOURCE:")?4:1;
 const keys="childRunId|operation|ordinal|parentRunId|recordedAtUtc|reviewedMainSha";
 function scope(ctx){
- if(!ctx||!DAY8_OPERATION_KEYS.includes(ctx.operation)||!code(ctx.head)||
+ if(!ctx||!DAY8_OPERATION_KEYS.includes(ctx.operation)||!code(ctx.head)||typeof ctx.reviewSha256!=="string"||!/^[a-f0-9]{64}$/.test(ctx.reviewSha256)||
   !/^phase6_private_reader_login_[a-z0-9_]{6,50}$/.test(ctx.readerLogin??""))hold("SCOPE");
 }
 function event(e,op){
@@ -68,7 +68,7 @@ export async function readHostedDay8OperationCustody(reader,ctx){
   open=true;await reader.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await reader.query("SET LOCAL statement_timeout='15000ms'; SET LOCAL lock_timeout='2000ms'");
   const start=utc(await readP6DayEpochRestrictedReaderClock(reader,ctx.readerLogin));await catalog(reader,false);
-  const q=await reader.query(DAY8_CUSTODY_READ_SQL,[ctx.operation,ctx.head]);
+  const q=await reader.query(DAY8_CUSTODY_READ_SQL,[ctx.operation,ctx.head,ctx.reviewSha256]);
   if(q.rowCount!==1)hold("READ_DENOMINATOR");
   const rows=validateDay8CustodyHistory(q.rows[0]?.v,ctx.operation);
   const end=utc(await readP6DayEpochRestrictedReaderClock(reader,ctx.readerLogin));
@@ -88,7 +88,7 @@ export async function appendHostedDay8OperationCustody({writer,reader,ctx,parent
   open=true;await writer.query("BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE");
   await writer.query("SET LOCAL statement_timeout='15000ms'; SET LOCAL lock_timeout='2000ms'");
   const start=utc(await readP6DayEpochRestrictedPublisherClock(writer,ctx.writerLogin));await catalog(writer,true);
-  const q=await writer.query(DAY8_CUSTODY_APPEND_SQL,[ctx.operation,ctx.head,parentRunId,ordinal,childRunId]);
+  const q=await writer.query(DAY8_CUSTODY_APPEND_SQL,[ctx.operation,ctx.head,ctx.reviewSha256,parentRunId,ordinal,childRunId]);
   if(q.rowCount!==1)hold("APPEND_DENOMINATOR");
   original=event(q.rows[0]?.v,ctx.operation);
   if(original.reviewedMainSha!==ctx.head||original.parentRunId!==parentRunId||original.ordinal!==ordinal||original.childRunId!==childRunId||utc(original.recordedAtUtc)<start)
