@@ -1,3 +1,5 @@
+import {spawn} from "node:child_process";
+
 // Fixed operational metadata only. Never return provider contents, URLs, SQL,
 // arbitrary error strings, credentials, or raw subprocess output.
 const LABELS=new Set(["PACING_BASE_SLOT","PACING_ROTATED_SLOT","FIDS_BODY_UNAVAILABLE","FIDS_BODY_EMPTY","FIDS_BODY_TOO_LARGE","FIDS_BODY_READ_FAILED","FIDS_BODY_INVALID_JSON","FIDS_BODY_INVALID_OBJECT","FIDS_DEPARTURES_MISSING","FIDS_ARRIVALS_MISSING","FIDS_BODY_VALID","INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_OK","HTTP_PARTIAL_CONTENT","HTTP_UNEXPECTED_SUCCESS","HTTP_NO_CONTENT","HTTP_RESET_CONTENT","HTTP_REDIRECT_BLOCKED","HTTP_AUTH_REJECTED","HTTP_RATE_LIMIT","HTTP_OTHER_CLIENT_ERROR","HTTP_SERVER_ERROR","HTTP_OTHER_STATUS","HTTP_TRANSPORT_FAILED","HTTP_TRANSPORT_TIMEOUT","HTTP_TRANSPORT_DNS","HTTP_TRANSPORT_TLS","HTTP_TRANSPORT_SOCKET","ORIGINAL_PERSIST_STARTED","ORIGINAL_PERSIST_CONFIRMED","OUTCOME_TIMELY","OUTCOME_LATE","OUTCOME_UNOBSERVED","INNER_FAILED","DB_PERMISSION","DB_OPERATOR_OR_FUNCTION_MISSING","DB_COLUMN_MISSING","DB_RELATION_MISSING","DB_OBJECT_MISSING","SOURCE_PERSISTENCE_NOT_READY","DB_INVALID_REPRESENTATION","DB_QUERY_CANCELED","DB_LOCK_UNAVAILABLE","DB_SERIALIZATION","DB_DEADLOCK","DB_AUTHENTICATION","DB_CONNECTION","OTHER_SQLSTATE","UNCLASSIFIED","SOURCE_RESERVATION_READBACK_FAILED","SOURCE_ORIGINAL_BINDING_READBACK_FAILED","SOURCE_FROZEN_QUERY_CHANGED","SOURCE_NORMALIZATION_INCOMPLETE"]);
@@ -17,6 +19,65 @@ export function readSafeSourceDiagnosticLines(stdout,stderr){
  }
  return [...found];
 }
+/** Stream only complete fixed diagnostic lines; a long discarded raw
+ * line cannot be reinterpreted as a fresh marker at a chunk boundary.
+ * No raw output is retained, and stdout/stderr use independent parsers. */
+export function createSafeSourceDiagnosticStream(onLine){
+ if(typeof onLine!=="function")throw Error("INVALID_SOURCE_DIAGNOSTIC_SINK");
+ const limit=128;
+ let carry=Buffer.alloc(0),discard=false;
+ return chunk=>{
+  if(!Buffer.isBuffer(chunk))throw Error("INVALID_SOURCE_DIAGNOSTIC_CHUNK");
+  let start=0;
+  while(start<chunk.length){
+   const end=chunk.indexOf(10,start),stop=end<0?chunk.length:end;
+   const part=chunk.subarray(start,stop);
+   if(!discard){
+    if(carry.length+part.length>limit){carry=Buffer.alloc(0);discard=true;}
+    else carry=Buffer.concat([carry,part]);
+   }
+   if(end<0)break;
+   if(!discard){
+    let line=carry.toString("utf8");
+    if(line.endsWith("\r"))line=line.slice(0,-1);
+    if(line.startsWith(PREFIX)&&LABELS.has(line.slice(PREFIX.length)))onLine(line);
+   }
+   carry=Buffer.alloc(0);discard=false;start=end+1;
+  }
+ };
+}
+/** Preserve the original fixed executable, 145-minute subprocess timeout,
+ * and 10 MiB per-stream bound. Publish the existing allowlisted PREARM
+ * marker while the job is waiting on the signed DB clock, not after exit.
+ * Only sanitized complete markers are returned for failure classification.
+ * No replay or success inference on a process/transport/stream error. */
+export function runSafeSourceDiagnosticSubprocess(command,args,{env,timeoutMs=145*60000,maxBytes=10*1024*1024,onLine=()=>{}}={}){
+ if(typeof command!=="string"||!Array.isArray(args)||!Number.isSafeInteger(timeoutMs)||timeoutMs<=0||
+  !Number.isSafeInteger(maxBytes)||maxBytes<=0||maxBytes>10*1024*1024||typeof onLine!=="function")
+  throw Error("INVALID_SOURCE_DIAGNOSTIC_SUBPROCESS_SCOPE");
+ return new Promise(resolve=>{
+  const seen=new Set();let error=null;
+  const result=(status,signal)=>({status,signal,error,stdout:[...seen].join("\n"),stderr:""});
+  let child;
+  try{child=spawn(command,args,{shell:false,stdio:["ignore","pipe","pipe"],env,timeout:timeoutMs,killSignal:"SIGTERM"});}
+  catch{error=true;resolve(result(null,null));return;}
+  const hold=()=>{error=true;try{child.kill("SIGTERM");}catch{}};
+  const emit=line=>{if(seen.has(line))return;seen.add(line);onLine(line);};
+  for(const stream of [child.stdout,child.stderr]){
+   let bytes=0;const read=createSafeSourceDiagnosticStream(emit);
+   stream.on("data",chunk=>{
+    if(error)return;
+    bytes+=chunk.length;
+    if(bytes>maxBytes){hold();return;}
+    try{read(chunk);}catch{hold();}
+   });
+   stream.on("error",hold);
+  }
+  child.on("error",()=>{error=true;});
+  child.once("close",(status,signal)=>resolve(result(status,signal)));
+ });
+}
+
 export function sourceHttpDiagnosticLabel(status,ok){
  if(status===204&&ok===true)return "HTTP_NO_CONTENT";
  if(status===205&&ok===true)return "HTTP_RESET_CONTENT";

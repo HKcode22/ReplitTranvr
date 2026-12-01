@@ -23,9 +23,8 @@ import {createHash} from "node:crypto";
 import {readP6StoredPrivateReviewOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {readP6StableSourceTrust,P6_STORED_PRIVATE_PATH_PLACEHOLDER}
  from "../server/lib/disruption/phase6StoredSourceRuntimeTrust_v39.mjs";
-import {spawnSync} from "node:child_process";
 import {resolve} from "node:path";
-import {readSafeSourceDiagnosticLines,sourceChildFailureDiagnostic,sourceOriginalChildFailureCode} from "./v39_phase5b_source_diagnostics_v39.mjs";
+import {runSafeSourceDiagnosticSubprocess,sourceChildFailureDiagnostic,sourceOriginalChildFailureCode} from "./v39_phase5b_source_diagnostics_v39.mjs";
 import {
  hydrateAndInspectP6DayEpochOriginalSemanticsReadOnly
 } from "../server/lib/disruption/phase6DayEpochOriginalSemanticHandoff_v39.mjs";
@@ -379,17 +378,15 @@ export async function runP6OnePrivateSourceOriginalGHChild(
  const runOriginal=options.runPreviouslyAdmittedExistingChild??
   (async(paths)=>{
    // Only reviewed fixed existing executable; not a caller-selected shell.
-   const child=spawnSync("./node_modules/.bin/tsx",[
+   const child=await runSafeSourceDiagnosticSubprocess("./node_modules/.bin/tsx",[
     "scripts/v39_phase5_one_signed_day_source_child_github_owner_v39.ts",
     paths.queryPacketFilePath,paths.registryFilePath
    ],{
-    shell:false,stdio:["ignore","pipe","pipe"],
-    maxBuffer:10*1024*1024,timeout:145*60000,
-    env:isolatedP6OriginalOneGetChildEnv(admittedEnv)
+    env:isolatedP6OriginalOneGetChildEnv(admittedEnv),
+    // Emit only existing complete fixed diagnostics in real time; never
+    // leak the private original child stdout/stderr or query contents.
+    onLine:line=>console.log(line)
    });
-   // Only literal fixed diagnostics can leave the captured child streams.
-   // Do not expose raw stderr/stdout, original payloads, hashes or errors.
-   for(const line of readSafeSourceDiagnosticLines(child.stdout,child.stderr))console.log(line);
    if(child.error||child.signal||child.status!==0)
     fail(sourceOriginalChildFailureCode(child));
   });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {sourceDiagnosticLine,readSafeSourceDiagnosticLines,sourceHttpDiagnosticLabel,sourceTransportDiagnosticLabel,postDiagnostic,sourceDbDiagnosticLabel,sourceChildFailureDiagnostic,readSafeTimestampedSourceDiagnostics,classifyP6PaidChildReceipt} from "../scripts/v39_phase5b_source_diagnostics_v39.mjs";
+import {createSafeSourceDiagnosticStream,runSafeSourceDiagnosticSubprocess,sourceDiagnosticLine,readSafeSourceDiagnosticLines,sourceHttpDiagnosticLabel,sourceTransportDiagnosticLabel,postDiagnostic,sourceDbDiagnosticLabel,sourceChildFailureDiagnostic,readSafeTimestampedSourceDiagnostics,classifyP6PaidChildReceipt} from "../scripts/v39_phase5b_source_diagnostics_v39.mjs";
 test("only fixed complete diagnostic lines are returned, never arbitrary captured data",()=>{
  const ok=sourceDiagnosticLine("RESERVATION_CONFIRMED");
  const no=sourceDiagnosticLine("HTTP_AUTH_REJECTED");
@@ -197,5 +197,44 @@ test("T112 fixed transport failure categories never echo arbitrary error details
  for(const label of ["HTTP_PARTIAL_CONTENT","HTTP_UNEXPECTED_SUCCESS","HTTP_TRANSPORT_TIMEOUT","HTTP_TRANSPORT_DNS","HTTP_TRANSPORT_TLS","HTTP_TRANSPORT_SOCKET","HTTP_TRANSPORT_FAILED"]){
   const log=["RESERVATION_CONFIRMED","HTTP_STARTED",label,"OUTCOME_UNOBSERVED"].map(x=>"2026-11-27T01:45:39.4611591Z P6_SOURCE_DIAG "+x).join("\n");
   const out=classifyP6PaidChildReceipt(run,[job],log);assert.equal(out.status,label+"_NO_ORIGINAL_PROOF");assert.equal(out.providerBillingVerified,false);assert.equal(out.actualPreCommitVerified,false);
+ }
+});
+
+
+test("S011 streamed prearm marker is complete, fixed, deduplicated by subprocess, and never recovered from a truncated raw line",()=>{
+ const out=[],feed=createSafeSourceDiagnosticStream(line=>out.push(line));
+ feed(Buffer.from("private-secret\nP6_SOURCE_DIAG PRE"));
+ assert.deepEqual(out,[]);
+ feed(Buffer.from("ARM_COMMITTED\r\nP6_SOURCE_DIAG SIGNED_SLOT_REACHED extra-secret\n"));
+ feed(Buffer.from("x".repeat(400)+"P6_SOURCE_DIAG HTTP_OK"));
+ feed(Buffer.from("\nP6_SOURCE_DIAG SIGNED_SLOT_REACHED\nP6_SOURCE_DIAG HTTP_STARTED"));
+ assert.deepEqual(out,["P6_SOURCE_DIAG PREARM_COMMITTED","P6_SOURCE_DIAG SIGNED_SLOT_REACHED"]);
+});
+test("S011 real disposable subprocess emits prearm during clock wait, retains only fixed lines and preserves failure classification",async()=>{
+ const emitted=[];let done=false,release;
+ const first=new Promise(resolve=>{release=resolve;});
+ const child=runSafeSourceDiagnosticSubprocess(process.execPath,["-e",
+  'process.stdout.write("private-secret\\nP6_SOURCE_DIAG PRE");setTimeout(()=>{console.log("ARM_COMMITTED");},10);setTimeout(()=>{console.error("P6_SOURCE_DIAG PREARM_COMMITTED");console.log("P6_SOURCE_DIAG SIGNED_SLOT_REACHED");console.log("P6_SOURCE_DIAG HTTP_NO_CONTENT");process.exitCode=3;},350);'
+ ],{env:{},timeoutMs:10000,onLine:line=>{emitted.push(line);if(line==="P6_SOURCE_DIAG PREARM_COMMITTED")release();}}).then(x=>{done=true;return x;});
+ // A separate timer bounds this observation if a broken implementation
+ // never emits the marker. Await the child as well on failure.
+ let timer;try{
+  await Promise.race([first,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("MISSING_LIVE_PREARM")),5000);})]);
+  assert.equal(done,false);assert.deepEqual(emitted,["P6_SOURCE_DIAG PREARM_COMMITTED"]);
+ }finally{clearTimeout(timer);}
+ const result=await child;
+ assert.equal(result.status,3);assert.equal(result.error,null);assert.equal(result.signal,null);
+ assert.deepEqual(emitted,["P6_SOURCE_DIAG PREARM_COMMITTED","P6_SOURCE_DIAG SIGNED_SLOT_REACHED","P6_SOURCE_DIAG HTTP_NO_CONTENT"]);
+ assert(!JSON.stringify(result).includes("private-secret"));
+ assert.equal(sourceOriginalChildFailureCode(result),"ORIGINAL_HTTP_NO_CONTENT_UNOBSERVED_NO_REPLAY");
+});
+test("S011 subprocess byte overflow and timeout never become a successful or no-content receipt",async()=>{
+ for(const [program,options] of [
+  ['console.log("x".repeat(10000));setTimeout(()=>{},1000)',{maxBytes:512,timeoutMs:5000}],
+  ['setTimeout(()=>{},10000)',{timeoutMs:100}]
+ ]){
+  const result=await runSafeSourceDiagnosticSubprocess(process.execPath,["-e",program],{env:{},...options});
+  assert(result.error||result.signal||result.status!==0);
+  assert.equal(sourceOriginalChildFailureCode(result),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
  }
 });
