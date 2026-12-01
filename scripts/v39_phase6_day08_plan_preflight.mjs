@@ -80,16 +80,27 @@ export function inspectDay8Plan(bytes=readFileSync(DAY8_PLAN_PATH)){
 export const DAY8_HOSTED_MANIFEST="a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e";
 export const DAY8_HOSTED_CALENDAR="55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b";
 const DAY8_HOSTED_PREDECESSOR="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86";
-export function requireHostedDay8PausedScope(env){
+export const DAY8_PREPARE_WAKE_CONFIRM="PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER";
+export function requireHostedDay8PausedScope(env,{allowPrepareWake=false}={}){
  const head=env?.GITHUB_SHA;
+ const scheduled=env?.GITHUB_EVENT_NAME==="schedule"&&!env.P6_NONPAID_SOURCE_CONFIRM;
+ // Existing relay uses the exact current-calendar preparation confirmation
+ // with the owner credential. This exception is for NONPAID preparation
+ // only; read-only SOURCE consumers keep their schedule-only contract.
+ const prepareWake=allowPrepareWake===true&&env?.GITHUB_EVENT_NAME==="workflow_dispatch"&&
+  env.GITHUB_ACTOR==="HKcode22"&&env.GITHUB_TRIGGERING_ACTOR==="HKcode22"&&
+  env.P6_NONPAID_SOURCE_CONFIRM===DAY8_PREPARE_WAKE_CONFIRM;
  if(env?.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||env.GITHUB_REF!=="refs/heads/main"||
-  env.GITHUB_EVENT_NAME!=="schedule"||env.GITHUB_RUN_ATTEMPT!=="1"||typeof head!=="string"||!/^[a-f0-9]{40}$/.test(head)||
+  (!scheduled&&!prepareWake)||env.GITHUB_RUN_ATTEMPT!=="1"||typeof head!=="string"||!/^[a-f0-9]{40}$/.test(head)||
   env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA!==head||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==head||
   env.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM!==head+":"+head||env.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM!==DAY8_HOSTED_PREDECESSOR||
   env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="false"||env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
   env.V39_P5_MANIFEST_SHA256!==DAY8_HOSTED_MANIFEST||env.V39_P5_CALENDAR_HASH!==DAY8_HOSTED_CALENDAR||
-  env.P6_NONPAID_SOURCE_REQUESTED_DAY||env.P6_NONPAID_SOURCE_CONFIRM||env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION||
-  env.P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM)
+  env.P6_NONPAID_SOURCE_REQUESTED_DAY||env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION||
+  env.P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM||env.P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256||
+  env.P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64||env.P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64||
+  env.P6_PHASE5B_CONDITIONAL_EXPECTED_CANDIDATE_SHA256||env.P6_PHASE5B_CONDITIONAL_REVIEW_PROTOCOL_SHA256||
+  env.P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN)
   hold("HOSTED_DAY8_PAUSED_SCOPE");
  return 8;
 }

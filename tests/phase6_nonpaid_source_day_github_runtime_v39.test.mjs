@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {requireHostedDay8PausedScope} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
 import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex"),sha=c=>c.repeat(64),code="f".repeat(40);
@@ -432,6 +433,17 @@ test("S009 hosted Day8 preparation is exact, paused and original-clock scoped",(
   V39_P5_MANIFEST_SHA256:"a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e",
   V39_P5_CALENDAR_HASH:"55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b"};
  assert.equal(admitP6HostedDay8Preparation(env),8);
+ const wake={...env,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"HKcode22",GITHUB_TRIGGERING_ACTOR:"HKcode22",
+  P6_NONPAID_SOURCE_CONFIRM:"PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER"};
+ assert.equal(admitP6HostedDay8Preparation(wake),8);
+ assert.throws(()=>requireHostedDay8PausedScope(wake),/HOSTED_DAY8_PAUSED_SCOPE/);
+ for(const delta of [{GITHUB_ACTOR:"other"},{GITHUB_TRIGGERING_ACTOR:"other"},{GITHUB_TRIGGERING_ACTOR:""},
+  {GITHUB_RUN_ATTEMPT:"2"},{P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:""},
+  {P6_NONPAID_SOURCE_REQUESTED_DAY:"8"},{P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true"},
+  {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{P6_PRIVATE_POST_PARENT_ENABLED:"true"},
+  {P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64:"unexpected"},{P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64:"unexpected"},
+  {P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN:"unexpected"},{P6_NONPAID_SOURCE_CONFIRM:""}])
+  assert.throws(()=>admitP6HostedDay8Preparation({...wake,...delta}),/HOSTED_DAY8_PREPARATION_SCOPE/);
  for(const [k,v] of Object.entries({GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"2",GITHUB_REF:"refs/heads/draft",
   P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:"a".repeat(40),P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"",P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:"",
   P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"wrong",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true",
@@ -446,6 +458,7 @@ test("S009 hosted Day8 preparation is exact, paused and original-clock scoped",(
  assert.throws(()=>hostedDay8PreparationWindow([{...plan,sha256:sha("9")}],opens,opens),/HOSTED_DAY8_PLAN/);
  const workflow=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
  assert(workflow.includes("vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == github.sha"));
+ assert(workflow.includes("github.actor == 'HKcode22' && github.triggering_actor == 'HKcode22'"));
  assert(workflow.includes("vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == format('{0}:{0}', github.sha)"));
 });
 

@@ -214,7 +214,7 @@ async function runP6HostedBudgetCatalog(env){
 // independent prewindow fence, owner claim, budget or a paid admission.
 const DAY8_HOSTED_OPENS=Date.parse("2026-12-01T16:00:00.000Z"),DAY8_HOSTED_CLOSES=Date.parse("2026-12-02T03:25:00.000Z");
 export function admitP6HostedDay8Preparation(env){
- try{return requireHostedDay8PausedScope(env);}catch{hold("HOSTED_DAY8_PREPARATION_SCOPE");}
+ try{return requireHostedDay8PausedScope(env,{allowPrepareWake:true});}catch{hold("HOSTED_DAY8_PREPARATION_SCOPE");}
 }
 export function hostedDay8PreparationWindow(plans,calendarClock,indexClock){
  const p=plans.find(x=>x.runDayIndex===8);
@@ -224,7 +224,8 @@ export function hostedDay8PreparationWindow(plans,calendarClock,indexClock){
 }
 const modeOf=env=>env.GITHUB_EVENT_NAME==="schedule"?(env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA?"hosted_day8":"schedule"):
  env.P6_NONPAID_SOURCE_CONFIRM===CONDITIONAL_CUSTODY_CONFIRM?"conditional_custody":
- env.P6_NONPAID_SOURCE_CONFIRM===CURRENT_CONFIRM?"current_dispatch":env.P6_NONPAID_SOURCE_CONFIRM===DAY1_CONFIRM?"day1_recovery":"manual";
+ env.P6_NONPAID_SOURCE_CONFIRM===CURRENT_CONFIRM?(env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA?"hosted_day8":"current_dispatch"):
+ env.P6_NONPAID_SOURCE_CONFIRM===DAY1_CONFIRM?"day1_recovery":"manual";
 /** Optional owner-dispatched review metadata, not policy or credentials.
  * Retain the original committed review-file route; the exact digest and
  * actual protected custody are mandatory for either transport. */

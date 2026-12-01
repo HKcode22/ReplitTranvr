@@ -54,6 +54,7 @@ on:
       - 'scripts/v39_phase5b_conditional_review_metadata_v39.mjs'
       - 'tests/phase5b_conditional_policy_candidate_v39.test.mjs'
       - 'scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs'
+      - 'scripts/v39_phase6_day08_plan_preflight.mjs'
       - 'scripts/v39_phase5b_budget_reconcile_owner.mjs'
       - 'migrations/staged/V0117__phase5b_frozen_rest_budget_aggregate_reader_v39.sql'
       - 'tests/phase6_nonpaid_source_day_github_runtime_v39.test.mjs'
@@ -113,7 +114,17 @@ jobs:
          (github.event_name == 'workflow_dispatch' && (inputs.confirm == 'ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH' ||
           (inputs.confirm == 'RECOVER_EXACT_DAY1_T6_T90_NO_PROVIDER' && inputs.run_day_index == '1') ||
           (inputs.confirm == 'VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER' && github.actor == 'HKcode22') ||
-          (inputs.confirm == 'PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER' && inputs.run_day_index == '' && vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'true')))) }}
+          (inputs.confirm == 'PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER' && inputs.run_day_index == '' &&
+           (vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'true' ||
+            (github.actor == 'HKcode22' && github.triggering_actor == 'HKcode22' &&
+             vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' && vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' &&
+             vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false' && vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == github.sha &&
+             vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha &&
+             vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == format('{0}:{0}', github.sha) &&
+             vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM == 'c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86' &&
+             inputs.conditional_action == '' && inputs.conditional_review_sha256 == '' && inputs.conditional_review_base64 == '' &&
+             inputs.conditional_derivation_approval_base64 == '' && inputs.conditional_candidate_commitment_sha256 == '' &&
+             inputs.conditional_protocol_sha256 == '')))))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
