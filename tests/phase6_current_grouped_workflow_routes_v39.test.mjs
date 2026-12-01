@@ -67,3 +67,13 @@ test("one enrollment cycle retains independent horizon scopes, shared concurrenc
  }
  assert(enrollment.includes("group: phase6-private-later-enroll-"));
 });
+
+
+test("hosted grouped continuation separates free-account receipt from publication and preserves exact commission pins",()=>{
+ const yaml=readFileSync(".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml","utf8");
+ const hosted=yaml.slice(yaml.indexOf("  hosted-day8-original-source-children:"),yaml.indexOf("  separately-authorized-stored-source-children:"));
+ assert(hosted.includes("outputs.mode == 'SOURCE' || steps.original-window.outputs.mode == 'POST'"));
+ assert(hosted.includes("outputs.mode != 'NONE'"));
+ assert(hosted.includes("P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"));
+ assert(hosted.includes("P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:"));
+});
