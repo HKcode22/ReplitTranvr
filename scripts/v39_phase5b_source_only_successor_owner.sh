@@ -181,14 +181,16 @@ ci(){
    target_986_commission_jobs_ok "$jobs" "$head" "$run" || hold CONDITIONAL_POST_OFFLINE_SCOPE_NOT_VERIFIED
   elif [[ "$TARGET_PR" == 990 ]];then
    target_990_ci_ok "$j" "$head" || hold EXACT_990_MANDATORY_CI_PATHS
-   local run jobs
+   local run jobs attempt
    run="$(jq -er '[.workflow_runs[]|select(.path==".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml")|.id]|if length==1 then .[0] else error("callback run") end' <<<"$j")"
-   jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100")"
-   target_990_job_ok "$jobs" "$head" "$run" verify-offline-reviewed-receiver-build "Build reviewed callback-only binary without provider or production credentials" || hold ACTUAL_V6_BUILD_REQUIRED
+   attempt="$(jq -er --argjson run "$run" '.workflow_runs[]|select(.id==$run)|.run_attempt' <<<"$j")"
+   jobs="$(gh api "repos/$repo/actions/runs/$run/attempts/$attempt/jobs?per_page=100")"
+   target_990_job_ok "$jobs" "$head" "$run" "$attempt" verify-offline-reviewed-receiver-build "Build reviewed callback-only binary without provider or production credentials" || hold ACTUAL_V6_BUILD_REQUIRED
    run="$(jq -er '[.workflow_runs[]|select(.path==".github/workflows/phase5b-source-diagnostics-offline.yml")|.id]|if length==1 then .[0] else error("migration run") end' <<<"$j")"
-   jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100")"
-   target_990_job_ok "$jobs" "$head" "$run" conditional-query-owner-real-pg16 "Run npx --no-install tsx --test tests/phase5b_conditional_query_scope_real_pg16_v39.mjs" || hold ACTUAL_MIGRATION_PG16_REQUIRED
-   target_990_job_ok "$jobs" "$head" "$run" fixed-metadata-only "Full offline suite on exact clean recovery commit" || hold EXACT_OFFLINE_REQUIRED
+   attempt="$(jq -er --argjson run "$run" '.workflow_runs[]|select(.id==$run)|.run_attempt' <<<"$j")"
+   jobs="$(gh api "repos/$repo/actions/runs/$run/attempts/$attempt/jobs?per_page=100")"
+   target_990_job_ok "$jobs" "$head" "$run" "$attempt" conditional-query-owner-real-pg16 "Run npx --no-install tsx --test tests/phase5b_conditional_query_scope_real_pg16_v39.mjs" || hold ACTUAL_MIGRATION_PG16_REQUIRED
+   target_990_job_ok "$jobs" "$head" "$run" "$attempt" fixed-metadata-only "Full offline suite on exact clean recovery commit" || hold EXACT_OFFLINE_REQUIRED
   elif [[ "$TARGET_PR" == 980 ]];then
    target_980_ci_ok "$j" "$head" || hold MANDATORY_980_CI_MISSING
   else
@@ -461,11 +463,11 @@ target_990_ci_ok(){
   ] | all((".github/workflows/"+.) as $w | $p|index($w)!=null))' <<<"$j" >/dev/null
 }
 target_990_job_ok(){
- local j="$1" h="$2" run="$3" name="$4" step="$5"
- jq -e --arg h "$h" --argjson run "$run" --arg n "$name" --arg s "$step" '
+ local j="$1" h="$2" run="$3" attempt="$4" name="$5" step="$6"
+ jq -e --arg h "$h" --argjson run "$run" --argjson attempt "$attempt" --arg n "$name" --arg s "$step" '
   (.jobs|length)==.total_count and .total_count>0 and .total_count<=100 and
   ([.jobs[]|select(.name==$n)]|length)==1 and
-  (.jobs[]|select(.name==$n)|.head_sha==$h and .run_id==$run and (.run_attempt|type)=="number" and .run_attempt>=1 and .run_attempt==(.run_attempt|floor) and .status=="completed" and .conclusion=="success" and
+  (.jobs[]|select(.name==$n)|.head_sha==$h and .run_id==$run and .run_attempt==$attempt and ($attempt|type)=="number" and $attempt>=1 and $attempt==($attempt|floor) and .status=="completed" and .conclusion=="success" and
    ([.steps[]|select(.name==$s and .status=="completed" and .conclusion=="success")]|length)==1)' <<<"$j" >/dev/null
 }
 target_990_review_ok(){

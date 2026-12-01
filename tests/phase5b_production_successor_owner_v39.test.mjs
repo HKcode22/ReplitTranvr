@@ -318,10 +318,11 @@ test("990 exact CI demands distinct mandatory paths, successful real job steps a
  assert.notEqual(run({total_count:20,workflow_runs:[...rows.slice(0,19),{...rows[19],conclusion:"failure"}]}),0);
  assert.equal(run({total_count:20,workflow_runs:[...rows.slice(0,19),{...rows[19],run_attempt:2}]}),0);
  for(const bad of [{run_attempt:0},{run_attempt:1.5},{run_attempt:null},{head_sha:"b".repeat(40)},{event:"workflow_dispatch"},{status:"in_progress"}])assert.notEqual(run({total_count:20,workflow_runs:[...rows.slice(0,19),{...rows[19],...bad}]}),0);
- const job=(x)=>spawnSync("bash",["-c",defs+'\n target_990_job_ok "$CHECKS" "$HEAD" 12 check step'],{encoding:"utf8",env:{...process.env,HEAD:head,CHECKS:JSON.stringify({total_count:1,jobs:[{head_sha:head,run_id:12,name:"check",status:"completed",conclusion:"success",run_attempt:2,steps:[{name:"step",status:"completed",conclusion:"success"}],...x}]})}}).status;
+ const job=(x)=>spawnSync("bash",["-c",defs+'\n target_990_job_ok "$CHECKS" "$HEAD" 12 2 check step'],{encoding:"utf8",env:{...process.env,HEAD:head,CHECKS:JSON.stringify({total_count:1,jobs:[{head_sha:head,run_id:12,name:"check",status:"completed",conclusion:"success",run_attempt:2,steps:[{name:"step",status:"completed",conclusion:"success"}],...x}]})}}).status;
  assert.equal(job({}),0);
- for(const bad of [{run_attempt:0},{run_attempt:1.5},{run_attempt:null},{run_id:13},{head_sha:"b".repeat(40)},{steps:[]},{conclusion:"failure"}])assert.notEqual(job(bad),0);
+ for(const bad of [{run_attempt:1},{run_attempt:3},{run_attempt:0},{run_attempt:1.5},{run_attempt:null},{run_id:13},{head_sha:"b".repeat(40)},{steps:[]},{conclusion:"failure"}])assert.notEqual(job(bad),0);
  assert.match(source,/if \[\[ "\$num" == 990 \]\];then[\s\S]*?EXACT_990_DRAFT_NO_AUTO_REVIEW[\s\S]*?target_990_review_ok "\$head"/);
+ assert.match(source,/actions\/runs\/\$run\/attempts\/\$attempt\/jobs/);
  assert.match(source,/TARGET_PR=990\n OLD=d01dfe5e28e45a0bc44467d438007b9eff112759/);
 });
 
@@ -344,5 +345,10 @@ test("S009 single owner launcher has named failures and skips exact installed st
  assert.match(launcher,/EXACT_STACK_ALREADY_INSTALLED_NOT_REPEATED/);
  assert.match(launcher,/EXACT_POLICY_EXISTS_VERIFY_STAGED_PINS_BEFORE_ARM_NO_REPLAY/);
  assert.match(launcher,/PAID_EXECUTION_NOT_ARMED/);
+ assert.match(launcher,/EXACT_MERGE_REQUIRED/);
+ assert.match(launcher,/LOCAL_CHANGES_PRESERVED/);
+ assert.match(launcher,/V6_WORKSPACE_READY_FOR_PUBLICATION/);
+ assert.match(launcher,/assertFencedDay8CustodyClear/);
+ assert.match(launcher,/git switch --detach "\$M"/);
  assert.doesNotMatch(launcher,/\bgh pr ready\b|\bgit reset\b|\bgit checkout\b|VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE/);
 });

@@ -197,7 +197,7 @@ async function cli(){
   const independent=[...latest.values()].filter(r=>r.state==="APPROVED"&&r.commit_id===head&&r.user?.type==="User"&&r.user.login!==pr.user.login&&r.user.login!=="HKcode22").sort((a,b)=>a.id-b.id)[0];
   need(independent&&Number.isSafeInteger(independent.id)&&typeof independent.submitted_at==="string","INDEPENDENT_EXACT_REVIEW");
   const runs=get("repos/"+REPO+"/actions/runs?head_sha="+head+"&event=pull_request&per_page=100");
-  need(runs.total_count>=20&&runs.total_count===runs.workflow_runs.length&&runs.workflow_runs.every(r=>r.head_sha===head&&r.run_attempt===1&&r.status==="completed"&&r.conclusion==="success")&&new Set(runs.workflow_runs.map(r=>r.path)).size===runs.total_count,"EXACT_CI");
+  need(runs.total_count>=20&&runs.total_count===runs.workflow_runs.length&&runs.workflow_runs.every(r=>r.head_sha===head&&r.event==="pull_request"&&Number.isSafeInteger(r.run_attempt)&&r.run_attempt>=1&&r.status==="completed"&&r.conclusion==="success")&&new Set(runs.workflow_runs.map(r=>r.path)).size===runs.total_count,"EXACT_CI");
   // Full established read-only pin/pause guard, no mutation or provider.
   execFileSync("bash",[join(temp,"pins.sh"),main,RELAY,"PAUSED"],{env,stdio:["ignore","pipe","pipe"],timeout:60000});
   execFileSync("bash",[join(temp,"pause.sh"),"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION",main,RELAY],{env,stdio:["ignore","pipe","pipe"],timeout:60000});

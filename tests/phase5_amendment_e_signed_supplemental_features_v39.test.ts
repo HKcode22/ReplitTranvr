@@ -147,34 +147,36 @@ describe("Phase5 same-Stage14 reviewed 12 supplementary prediction features",()=
   expect(()=>selectP5EReviewedSupplementalFeatures(amend(y)))
    .toThrow("FIDS_SUPPLEMENT_NOT_SAME_BOUND_ORIGINAL");
  });
- it("rejects wrong NOAA airport, stale METAR and TAF outside original departure",()=>{
-  const x=fixture(),m=x.bundle.observations.find(
-   v=>v.field==="origin_metar_wind_kt")!;
-  m.stationIcao="YSSY";
-  expect(()=>selectP5EReviewedSupplementalFeatures(amend(x)))
-   .toThrow("WEATHER_AIRPORT_OR_SOURCE_MISMATCH");
-  const y=fixture(),stale=y.bundle.observations.find(
-   v=>v.field==="origin_metar_wind_kt")!;
-  stale.observedAtUtc="2035-11-24T22:00:00.000Z";
-  expect(()=>selectP5EReviewedSupplementalFeatures(amend(y)))
-   .toThrow("METAR_STATION_OR_STALENESS_NOT_VERIFIED");
-  const z=fixture(),t=z.bundle.observations.find(
-   v=>v.field==="destination_taf_flight_category")!;
-  t.validToUtc="2035-11-25T11:00:00.000Z";
-  expect(()=>selectP5EReviewedSupplementalFeatures(amend(z)))
-   .toThrow("TAF_NOT_ISSUED_FOR_ORIGINAL_NATIVE_DEPARTURE");
+ it("censors unusable optional NOAA/history fields but preserves base FIDS and independent peers",()=>{
+  const cases=[
+   ["origin_metar_wind_kt",{stationIcao:"YSSY"}],
+   ["origin_metar_wind_kt",{observedAtUtc:"2035-11-24T22:00:00.000Z"}],
+   ["destination_taf_flight_category",{validToUtc:"2035-11-25T11:00:00.000Z"}],
+   ["airport_congestion_1h",{validFromUtc:"2035-11-25T06:05:00.000Z"}],
+   ["origin_metar_wind_kt",{value:9999}],
+   ["origin_metar_wind_kt",{rightsDisposition:"HOLD_UNVERIFIED"}],
+   ["origin_metar_wind_kt",{availableAtUtc:null}]
+  ] as const;
+  for(const [field,change] of cases){
+   const x=fixture(),row=x.bundle.observations.find(v=>v.field===field)!;
+   Object.assign(row,change);
+   const r=selectP5EReviewedSupplementalFeatures(amend(x));
+   expect(r.features).toHaveLength(12);
+   expect(r.missing[field]).toBe("OPTIONAL_CONTEXT_REJECTED");
+   expect(r.features.find(f=>f.featureName===field)).toMatchObject({value:null,source:null,sourceVersion:null,informationAvailableAt:null});
+   expect(r.features.find(f=>f.featureName==="operating_carrier")?.value).toBe("SQ");
+   expect(r.features.find(f=>f.featureName==="origin_metar_visibility_m")?.value).toBe(9000);
+  }
  });
- it("rejects future/expired historical values and invalid numeric weather",()=>{
-  const x=fixture(),h=x.bundle.observations.find(
-   v=>v.field==="airport_congestion_1h")!;
-  h.validFromUtc="2035-11-25T06:05:00.000Z";
-  expect(()=>selectP5EReviewedSupplementalFeatures(amend(x)))
-   .toThrow("HISTORY_NOT_VALID_AS_OF_ISSUE");
-  const y=fixture(),met=y.bundle.observations.find(
-   v=>v.field==="origin_metar_wind_kt")!;
-  met.value=9999;
-  expect(()=>selectP5EReviewedSupplementalFeatures(amend(y)))
-   .toThrow("UNREVIEWED_FIELD_SOURCE_OR_VALUE");
+ it("invalid optional observation cannot select another same-field value or disguise a structural mismatch",()=>{
+  const x=fixture(),row=x.bundle.observations.find(v=>v.field==="origin_metar_wind_kt")!;
+  x.bundle.observations.push({...row,stationIcao:"YSSY"});
+  const result=selectP5EReviewedSupplementalFeatures(amend(x));
+  expect(result.features.find(f=>f.featureName===row.field)?.value).toBeNull();
+  const y=fixture();y.bundle.observations.find(v=>v.field===row.field)!.flightInstanceId="another-flight";
+  expect(()=>selectP5EReviewedSupplementalFeatures(amend(y))).toThrow("UNREVIEWED_FIELD_SOURCE_OR_VALUE");
+  const z=fixture();z.bundle.observations[0].rightsDisposition="HOLD_UNVERIFIED";
+  expect(()=>selectP5EReviewedSupplementalFeatures(amend(z))).toThrow("UNREVIEWED_FIELD_SOURCE_OR_VALUE");
  });
  it("T24/T90 have their own actual issued clocks; later values never backfill",()=>{
   const x=fixture();x.horizon="T-24h";

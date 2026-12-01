@@ -71,4 +71,28 @@ else
  jq -e '.exactPolicy==true' <<<"$policy" >/dev/null || hold EXISTING_POLICY_DRIFT
  printf 'EXACT_POLICY_EXISTS_VERIFY_STAGED_PINS_BEFORE_ARM_NO_REPLAY\n'
 fi
+# V6 publication preparation is part of the reviewed owner release, not a
+# separate hand-copied checkout. Never publish candidate/draft bytes.
+stage=V6_WORKSPACE_SYNC
+[[ "$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha)" == "$M" ]] || hold MERGED_MAIN_DRIFT
+gh api "repos/$R/pulls/990" | jq -e --arg h "$H" --arg m "$M" '.merged==true and .head.sha==$h and .merge_commit_sha==$m' >/dev/null || hold EXACT_MERGE_REQUIRED
+[[ -z "$(git status --porcelain)" ]] || hold LOCAL_CHANGES_PRESERVED
+node --input-type=module - "$D/completion.mjs" "$M" <<'NODE'
+import {pathToFileURL} from "node:url";
+import {realpathSync} from "node:fs";
+const m=await import(pathToFileURL(process.argv[2]).href);
+m.assertFencedDay8CustodyClear(realpathSync(process.cwd()),process.argv[3]);
+NODE
+git fetch --no-tags "https://github.com/$R.git" "$M"
+[[ "$(git rev-parse FETCH_HEAD)" == "$M" ]] || hold MERGED_FETCH_DRIFT
+if [[ "$(git rev-parse HEAD)" != "$M" ]];then
+ git branch "backup/pre-v6-$(date -u +%Y%m%d-%H%M%S)-$$" HEAD
+ git switch --detach "$M"
+fi
+[[ "$(git rev-parse HEAD)" == "$M" ]] || hold WORKSPACE_DRIFT
+PIN="$(sed -nE 's|^build = \["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39\.sh", "([0-9a-f]{40})"\]$|\1|p' .replit)"
+[[ "$PIN" =~ ^[a-f0-9]{40}$ ]] || hold V6_BUILD_PIN
+bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh "$PIN" --verify-only
+printf 'V6_WORKSPACE_READY_FOR_PUBLICATION main=%s pin=%s\n' "$M" "$PIN"
+printf 'PUBLISH_EXISTING_CALLBACK_APP_NEXT\n'
 printf 'STAGED_RELEASE=%s\nPAID_EXECUTION_NOT_ARMED\n' "$M"
