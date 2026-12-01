@@ -22,7 +22,7 @@ import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS}
  from "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39.ts";
 import {readP5CompleteGithubWorkflowHistory}
  from "../server/lib/disruption/phase5GithubCompleteWorkflowHistory_v39.ts";
-import {requireHostedDay8PausedScope,scopeHostedDay8T24SourceObservation} from "./v39_phase6_day08_plan_preflight.mjs";
+import {requireHostedDay8PausedScope,scopeHostedDay8T24SourceObservation,DAY8_SOURCE_REVIEW_WAKE_CONFIRM} from "./v39_phase6_day08_plan_preflight.mjs";
 import {reviewP6PrivateDaySourceDueParentNoDispatch,P6_STORED_SOURCE_CAPACITY}
  from "../server/lib/disruption/phase6PrivateSourceDayEpochDueParentReview_v39.ts";
 
@@ -65,6 +65,10 @@ const canonicalUTC=x=>typeof x==="string"&&
  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(x)&&
  Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
 export function admitP6RealPrivateSourceParentReadOnly(env){
+ const hostedRelayWake=env?.GITHUB_EVENT_NAME==="workflow_dispatch"&&
+  env.P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM===DAY8_SOURCE_REVIEW_WAKE_CONFIRM;
+ // A grouped wake is never a generic manual-read or paid-parent admission.
+ if(hostedRelayWake)requireHostedDay8PausedScope(env,{allowSourceReviewWake:true});
  if(!env||env.GITHUB_ACTIONS!=="true"||
     env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
     env.GITHUB_REF!=="refs/heads/main"||
@@ -75,7 +79,7 @@ export function admitP6RealPrivateSourceParentReadOnly(env){
     env.P6_PRIVATE_SOURCE_PARENT_RO_OWNER_APPROVED!=="1"||
     (env.GITHUB_EVENT_NAME==="schedule"?
      env.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED!=="true":
-     env.P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM!==CONFIRM)||
+     (env.P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM!==CONFIRM&&!hostedRelayWake))||
     env.ADB_AUTO_COLLECT!=="0"||
     env.V39_PHASE6_PROCESS_ARMED!=="0"||
     env.V39_PHASE6_OWNER_APPROVED!=="0"||
@@ -234,7 +238,7 @@ export async function runP6RealPrivateSourceParentReadOnly(
  const storedCapacityProfile=options.storedCapacityProfile===true;
  const hostedDay8=Boolean(env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA);
  if(hostedDay8){
-  requireHostedDay8PausedScope(env);
+  requireHostedDay8PausedScope(env,{allowSourceReviewWake:!storedCapacityProfile});
   // This route is an independent read-only observation, never the ordinary
   // paid parent or its known-no-physical-start retry profile.
   if(ctx.reviewMode!=="stored"||storedCapacityProfile||ctx.trust?.calendarSha256!==env.V39_P5_CALENDAR_HASH)fail("HOSTED_DAY8_READONLY_SCOPE");
