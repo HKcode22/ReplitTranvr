@@ -35,3 +35,8 @@ Exact 1196246b completed all 36 returned first-attempt PR workflows including ac
 ## Nov30 owner command and settlement-latency simplification
 
 Exact 2490f77c first-attempt CI 36/36 passed, including actual PG16 46580914080/142414953650 and callback build 46580913961. Owner pasted command returned without evidence; its draft/approval prerequisite was unmet and paste tail was malformed. No production action inferred. New owner launcher review-tools/phase5b_day8_release_owner.sh makes failure stage explicit and reuses the existing safe cutover/stack/policy helpers, without repeating known installed schema or policy. F042 same-wake settlement follows only already acknowledged originals, yields to the next original admission and never extends W+120. New exact CI required. No production mutation, provider dispatch, publication, review invocation, Codex or Replit Agent.
+
+
+## December 1 exact tested engineering disposition
+
+[Controlling crosswalk and checkpoint](2026-12-01_ENGINEERING_CLOSURE_AND_SCIENTIFIC_ACCEPTANCE.md): faeba9e8 39/39 offline PR CI; actual callback binary job 142453483731, actual restricted PostgreSQL job 142453480999, full offline job 142453480712, Offline Safety job 142453482849. S005/S009 workspace-sync/S011 shared CI/S015 attempt-bound/S016 trigger and scoped gate are ENG_CLOSED at this tested revision. F042 same-wake settlement remains ENG_CLOSED at its tested scope; DEPLOY_PENDING and VALIDATION_PENDING remain separate. Zero independent approvals; production unchanged. Follow-up S009/S011 code is CODE_COMPLETE_TEST_PENDING and deliberately outside this exact release. No provider call, production mutation or paid activation.
