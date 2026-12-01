@@ -38,7 +38,20 @@ function checkSourceRun(run,event,head){
  Date.parse(run.created_at)>Date.parse(event.recordedAtUtc)+1000)hold("ORIGINAL_T6_CHILD_IDENTITY");
  return run.display_title.slice("P5 SOURCE ".length);
 }
-export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudget,readAccount,mode,clock=Date.now,observeWorkflow=observeConditionalOwnerWorkflow}){
+// A failed/pending peer is evidence only if it is the original authenticated
+// workflow run. Never treat an arbitrary failed run as a valid terminal peer.
+function checkContinuationChild(run,event,head,workflow,title,now){
+ if(!event||run?.id!==event.childRunId||run.head_sha!==head||run.head_branch!=="main"||
+  run.path!==".github/workflows/"+workflow||run.event!=="workflow_dispatch"||run.run_attempt!==1||
+  run.actor?.login!=="github-actions[bot]"||run.triggering_actor?.login!=="github-actions[bot]"||
+  run.display_title!==title||!Number.isFinite(Date.parse(run.created_at))||
+  Date.parse(run.created_at)>now||Date.parse(run.created_at)<Date.parse(event.recordedAtUtc)-120000||
+  Date.parse(run.created_at)>Date.parse(event.recordedAtUtc)+1000||
+  !["queued","in_progress","pending","waiting","requested","completed"].includes(run.status)||
+  (run.status==="completed"?!["success","failure","cancelled","timed_out","action_required","neutral","skipped","startup_failure","stale"].includes(run.conclusion):run.conclusion!==null))
+  hold("ORIGINAL_CONTINUATION_CHILD_IDENTITY");
+}
+export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudget,readAccount,mode,clock=Date.now,observeWorkflow=observeConditionalOwnerWorkflow,readHistory}){
  const commitment=e.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256;
  if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||! /^[a-f0-9]{64}$/.test(commitment??""))hold("CONDITIONAL_COMMISSION_REQUIRED");
  const sourceCustody=await ports.readCustody("SOURCE:T-6h");
@@ -50,11 +63,13 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
  const gh=conditionalOwnerGh({...e,GH_TOKEN:e.GITHUB_TOKEN}),c={head:ctx.head,clock,guard,
  get:async path=>{if(!path.startsWith("repos/HKcode22/ReplitTranvr/"))hold("EXACT_ARTIFACT_REPO");return gh(["api","--method","GET",path]);}};
  const scope=readProspectivePilotScope("T-6h",undefined,8);
- const history=async workflow=>{const rows=await conditionalOwnerRunHistory(c,workflow);return {total_count:rows.length,workflow_runs:rows};};
+ const history=readHistory??(async workflow=>{const rows=await conditionalOwnerRunHistory(c,workflow);return {total_count:rows.length,workflow_runs:rows};});
  let verified=0,zero=0,failed=0,blocked=null;
+ const admissions=[];
  // A known peer hold prohibits new dispatch on this wake, but does not erase
- // independently authenticated receipts from already admitted peers. Keep the
- // original one-child healthy-path priority and never retry unknown intents.
+ // independently authenticated receipts from already admitted peers. Scan ALL
+ // peers before any new dispatch, including a later slot with unknown custody.
+ // Keep the original one-child limit and never retry unknown intents.
  const defer=status=>{if(!blocked||(!blocked.startsWith("HOLD_")&&status.startsWith("HOLD_")))blocked=status;};
  // Only recognized pending/terminal/unknown-ACK states are deferred. Identity
  // or custody validation exceptions still fail closed without relaxation.
@@ -64,14 +79,11 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
   if(pub.events.length===1){defer("HOLD_P6_HOSTED_DAY8_RUNTIME_PUBLICATION_INTENT_UNKNOWN_NO_REPLAY");continue;}
   if(sourceRun.conclusion!=="success"){if(pub.events.length)hold("SOURCE_CONCLUSION_CHANGED");failed++;continue;}
   if(!pub.events.length){
-   if(mode!=="PUBLICATION"||blocked)continue;
-   const prior=await history(HOSTED_PUBLICATION_WORKFLOW);
-   if(prior.workflow_runs.some(r=>r.status!=="completed")){defer("PUBLICATION_CHILD_PENDING");continue;}
-   const result=await dispatchHostedDay8PublicationOnce(e,{slot,queryDigest,sourceCustody:await ports.readCustody("SOURCE:T-6h"),sourceRun,history:prior,budget:await readBudget()},ports);
-   return summary(result.status,{workflowDispatches:result.workflowDispatches,acknowledgedCount:result.acknowledgedRunIds.length});
+   if(mode==="PUBLICATION")admissions.push({workflow:HOSTED_PUBLICATION_WORKFLOW,run:async prior=>dispatchHostedDay8PublicationOnce(e,{slot,queryDigest,sourceCustody:await ports.readCustody("SOURCE:T-6h"),sourceRun,history:prior,budget:await readBudget()},ports)});
+   continue;
   }
   const pubRun=await get("/actions/runs/"+pub.events[1].childRunId);
-  if(pubRun.display_title!==HOSTED_PUBLICATION_TITLE+queryDigest)hold("PUBLICATION_ORIGINAL_TITLE");
+  checkContinuationChild(pubRun,pub.events[1],ctx.head,HOSTED_PUBLICATION_WORKFLOW,HOSTED_PUBLICATION_TITLE+queryDigest,clock());
   if(pubRun.status!=="completed"){defer("PUBLICATION_CHILD_PENDING");continue;}
   if(pubRun.conclusion!=="success"){defer("HOLD_P6_HOSTED_DAY8_RUNTIME_PUBLICATION_CHILD_FAILED_NO_REPLAY");continue;}
   if(mode==="PUBLICATION")continue;
@@ -85,6 +97,7 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
   if(post.events.length===1){defer("HOLD_P6_HOSTED_DAY8_RUNTIME_POST_INTENT_UNKNOWN_NO_REPLAY");continue;}
   if(post.events.length===2){
    const run=await get("/actions/runs/"+post.events[1].childRunId);
+   checkContinuationChild(run,post.events[1],ctx.head,CONDITIONAL_PAID_WORKFLOW,"P5 POST "+publication.postPacketSha256,clock());
    if(run.status!=="completed"){defer("POST_CHILD_PENDING");continue;}
    if(run.conclusion!=="success"){defer("HOLD_P6_HOSTED_DAY8_RUNTIME_POST_CHILD_FAILED_NO_REPLAY");continue;}
    let executionProof;
@@ -94,16 +107,21 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
    assessHostedDay8PostExecution({head:ctx.head,slot,custody:await ports.readCustody("POST:"+slot),run,proof:executionProof,publication,execution:result.receipt,now:clock()});
    verified++;continue;
   }
-  if(blocked)continue;
   const at=clock();
   if(at<Date.parse(publication.childDispatchEarliestUtc)||at>=Date.parse(publication.postDispatchHardLatestUtc))continue;
-  const prior=await history(CONDITIONAL_PAID_WORKFLOW);
-  if(prior.workflow_runs.some(r=>r.status!=="completed")){defer("POST_CHILD_PENDING");continue;}
-  const result=await dispatchHostedDay8PostOnce(e,{slot,queryDigest,publication,publicationProof:proof,sourceCustody:await ports.readCustody("SOURCE:T-6h"),sourceRun,
-   publicationCustody:await ports.readCustody("PUBLISH:"+slot),policyCommitmentSha256:commitment,scope,history:prior,budget:await readBudget(),account:readAccount()},ports);
-  return summary(result.status,{workflowDispatches:result.workflowDispatches,acknowledgedCount:result.acknowledgedRunIds.length});
+  admissions.push({workflow:CONDITIONAL_PAID_WORKFLOW,run:async prior=>dispatchHostedDay8PostOnce(e,{slot,queryDigest,publication,publicationProof:proof,sourceCustody:await ports.readCustody("SOURCE:T-6h"),sourceRun,
+   publicationCustody:await ports.readCustody("PUBLISH:"+slot),policyCommitmentSha256:commitment,scope,history:prior,budget:await readBudget(),account:readAccount()},ports)});
  }
- return summary(blocked??"ORIGINAL_CONTINUATION_OBSERVATION_NO_NEW_DISPATCH",{protectedExecutionReceiptsVerified:verified,zeroEligiblePublications:zero,failedSourceChildren:failed,externalIndependentSettlementVerified:false,scientificFamilyClosureGranted:false});
+ const evidence={protectedExecutionReceiptsVerified:verified,zeroEligiblePublications:zero,failedSourceChildren:failed,externalIndependentSettlementVerified:false,scientificFamilyClosureGranted:false};
+ if(!blocked&&admissions.length){
+  const first=admissions[0],prior=await history(first.workflow);
+  if(prior.workflow_runs.some(r=>r.status!=="completed"))defer(first.workflow===CONDITIONAL_PAID_WORKFLOW?"POST_CHILD_PENDING":"PUBLICATION_CHILD_PENDING");
+  else{
+   const result=await first.run(prior);
+   return summary(result.status,{...evidence,workflowDispatches:result.workflowDispatches,acknowledgedCount:result.acknowledgedRunIds.length});
+  }
+ }
+ return summary(blocked??"ORIGINAL_CONTINUATION_OBSERVATION_NO_NEW_DISPATCH",evidence);
 }
 export function admitHostedDay8SourceRuntime(e){
  const ctx=admitHostedDay8DispatchScope(e);

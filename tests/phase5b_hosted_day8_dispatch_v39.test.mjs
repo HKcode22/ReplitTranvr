@@ -89,3 +89,61 @@ test("publication yields to original T90 prearm and never retimes the earliest P
  assert.equal(hostedDay8PublicationWindow(Date.parse("2026-12-03T05:43:00.000Z")),null);
  assert.ok(hostedDay8PublicationWindow(Date.parse("2026-12-03T00:00:01.000Z")));
 });
+
+ 
+// Exact original hosted run fixtures, no real GitHub/DB/provider transport.
+import {runHostedDay8Continuation} from "../scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs";
+import {readProspectivePilotScope,PILOT_WORKFLOW} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
+import {CONDITIONAL_PAID_WORKFLOW} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
+import {HOSTED_PUBLICATION_WORKFLOW,HOSTED_PUBLICATION_TITLE} from "../scripts/v39_phase5b_hosted_day8_dispatch_v39.mjs";
+function continuationFixture(){
+ const scope=readProspectivePilotScope("T-6h",undefined,8),sourceAt=Date.parse(scope.prearmOpensUtc)+1000;
+ const pubAt=Date.parse("2026-12-03T00:01:00.000Z"),W=Date.parse("2026-12-03T06:00:00.000Z"),at=W+30000;
+ const slots=["HUB","MID_A","MID_B","REGIONAL"],digests=slots.map((_,i)=>H(String(i+1)));
+ const policy=H("e"),custody=new Map(),runs=new Map(),artifacts=new Map(),calls=[];
+ const put=(operation,ids,time)=>custody.set(operation,[null,...ids].map((childRunId,ordinal)=>({operation,ordinal,childRunId,parentRunId:parent,reviewedMainSha:head,recordedAtUtc:iso(time)})));
+ const run=(id,workflow,title,time)=>({id,head_sha:head,head_branch:"main",path:".github/workflows/"+workflow,event:"workflow_dispatch",run_attempt:1,actor:{login:"github-actions[bot]"},triggering_actor:{login:"github-actions[bot]"},created_at:iso(time),display_title:title,status:"completed",conclusion:"success"});
+ put("SOURCE:T-6h",[81001,81002,81003,81004],sourceAt);
+ for(let i=0;i<4;i++)runs.set(81001+i,run(81001+i,PILOT_WORKFLOW,"P5 SOURCE "+digests[i],sourceAt));
+ const addPublication=i=>{
+  const id=82001+i,slot=slots[i],q=digests[i],packet=H("a");
+  put("PUBLISH:"+slot,[id],pubAt);
+  runs.set(id,run(id,HOSTED_PUBLICATION_WORKFLOW,HOSTED_PUBLICATION_TITLE+q,pubAt));
+  artifacts.set(id,{schema:"v39.phase5b.conditional-post-publication-readback.v1",status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",repository:"HKcode22/ReplitTranvr",headSha:head,runId:String(id),runAttempt:1,observedAtUtc:iso(pubAt+1000),policyCommitmentSha256:policy,sourceQuerySha256:q,runDayIndex:8,indexRevision:i+2,indexSha256:H("b"),shardIndex:i+1,postPacketSha256:packet,routingIntentSha256:H("c"),childDispatchEarliestUtc:iso(W-900000),postDispatchEarliestUtc:iso(W-300000),postDispatchHardLatestUtc:iso(W-60000),assessmentWatermarkUtc:iso(W),providerCalls:0,paidReservations:0,phase6PaidGo:false});
+  return id;
+ };
+ const addPost=i=>{
+  addPublication(i);
+  const id=83001+i,slot=slots[i],postAt=W-840000;
+  put("POST:"+slot,[id],postAt);
+  runs.set(id,run(id,CONDITIONAL_PAID_WORKFLOW,"P5 POST "+H("a"),postAt));
+  artifacts.set(id,{schema:"v39.phase5b.conditional-post-execution-readback.v1",status:"CONDITIONAL_POST_ACTUAL_ORIGINAL_AND_DURABLE_TARGET_VERIFIED",repository:"HKcode22/ReplitTranvr",headSha:head,runId:String(id),runAttempt:1,observedAtUtc:iso(W+1000),postPacketSha256:H("a"),providerOriginalCommitted:true,reservedApiUnits:2,independentlyReadBack:true,sourceMappingPersisted:false,verifiedGroupCount:1,conditionalObserved:1,physicalObserved:0,actualPhysicalEventCertified:false,physicalFieldObservability:{schema:"v39.phase5b.same-original-physical-field-observability.v1",status:"REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL",originalPostDepartureRows:1,postGenericScheduledRows:1,postRevisedRows:1,postRunwayRows:0,matchedNativePostObservations:0,idlessReportedServiceObservations:1,retainedPrePostNotObserved:0,reportedGateBeforeRunwayObservations:0,reportedGateAfterRunwayObservations:0,actualGateOutNumericCandidates:0,physicalGateOutLabels:0,physicalRunwayLabels:0}});
+  return id;
+ };
+ const readCustody=async operation=>({events:custody.get(operation)??[],observedAtUtc:iso(at),independentRestrictedReadback:true,permitDispatch:false,phase6PaidGo:false});
+ const args={ctx:{head,parentRunId:parent,reviewSha256:policy},ports:{readCustody,now:()=>at},get:async path=>{const x=runs.get(Number(path.split("/").at(-1)));assert.ok(x);return x;},guard:async()=>{},clock:()=>at,mode:"POST",
+  readHistory:async()=>{calls.push("history");throw Error("unexpected new admission");},readBudget:async()=>{throw Error("unexpected new admission");},readAccount:()=>{throw Error("unexpected new admission");},
+  observeWorkflow:async(c,o)=>{calls.push(o.id);const receipt=artifacts.get(o.id),proof={head,runId:o.id,startedAt:Date.parse(o.run.created_at),completedAt:o.workflow===CONDITIONAL_PAID_WORKFLOW?W+1000:pubAt+1000,now:at};o.validateReceipt(receipt,proof);return {receipt};}};
+ const environment={P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:policy};
+ return {args,environment,calls,put,runs,addPublication,addPost,at,pubAt};
+}
+test("known failed or pending original peer does not erase later authenticated POST receipts",async()=>{
+ for(const state of ["failure","pending","unknown"]){
+  const f=continuationFixture(),good=f.addPost(3);
+  if(state==="unknown"){f.put("PUBLISH:HUB",[],f.pubAt);}
+  else{const bad=f.addPost(0),r=f.runs.get(bad);r.status=state==="pending"?"in_progress":"completed";r.conclusion=state==="pending"?null:"failure";}
+  const x=await runHostedDay8Continuation(f.environment,f.args);
+  assert.equal(x.protectedExecutionReceiptsVerified,1);assert.equal(x.workflowDispatches,0);
+  assert.equal(x.externalIndependentSettlementVerified,false);assert.equal(x.phase6PaidGo,false);assert.ok(f.calls.includes(good));assert.ok(!f.calls.includes("history"));
+  assert.match(x.status,state==="pending"?/PENDING/:/HOLD_/);
+ }
+});
+test("later unknown publication custody blocks an earlier fresh publication admission",async()=>{
+ const f=continuationFixture();f.put("PUBLISH:REGIONAL",[],f.pubAt);
+ const x=await runHostedDay8Continuation(f.environment,{...f.args,mode:"PUBLICATION"});
+ assert.match(x.status,/PUBLICATION_INTENT_UNKNOWN_NO_REPLAY/);assert.equal(x.workflowDispatches,0);assert.deepEqual(f.calls,[]);
+});
+test("failed peer metadata drift still fails closed rather than being accepted as original custody",async()=>{
+ const f=continuationFixture(),bad=f.addPost(0);f.runs.get(bad).conclusion="failure";f.runs.get(bad).head_sha="f".repeat(40);
+ await assert.rejects(runHostedDay8Continuation(f.environment,f.args),/ORIGINAL_CONTINUATION_CHILD_IDENTITY/);
+});
