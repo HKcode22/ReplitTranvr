@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {runInNewContext} from "node:vm";
 const source=readFileSync(".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml","utf8");
 const enrollment=readFileSync(".github/workflows/phase6-private-later-enrollment.yml","utf8");
 function jobs(text){
@@ -77,4 +78,38 @@ test("hosted grouped continuation separates free-account receipt from publicatio
  assert.match(hosted,/name: Three existing free account reads only[\s\S]*?continue-on-error: true[\s\S]*?name: Independent restricted checks and bounded original Day8 dispatch/);
  assert(hosted.includes("P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"));
  assert(hosted.includes("P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:"));
+});
+
+
+test("exact armed Day8 uses the protected SOURCE observer once, not the failing redundant repository-scoped observer",()=>{
+ const j=jobs(source),ro=j["private-day-source-parent-authentic-ro-review"],hosted=j["hosted-day8-original-source-children"];
+ const h="a".repeat(40),group="RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE",explicit="READ_ONLY_AUTHENTIC_PRIVATE_DAY_SOURCE_NO_PROVIDER_NO_DISPATCH";
+ const v={P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"1",P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:h,P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:h,
+  P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:h,P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:h+":"+h,
+  P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86",
+  P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"true",P6_PRIVATE_SOURCE_REVIEW_MODE:"stored",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",
+  P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",P5_AUTO_SOURCE_DISPATCH_ENABLED:"false",P5_POST_AUTO_DISPATCH_ENABLED:"false",P5_T24_AUTO_DISPATCH_ENABLED:"false"};
+ // Evaluate the actual static job expression, not a separately reimplemented predicate.
+ // All compared inputs are strings; the GitHub format usage here is exactly {0}:{0}.
+ const admitted=(job,event,confirm,patch={},actor="HKcode22")=>{
+  const text=job.match(/    if: >-\n([\s\S]*?)\n    permissions:/)?.[1]?.trim()??job.match(/    if: >-\n([\s\S]*?)\n    (?:permissions|environment|runs-on):/)?.[1]?.trim();
+  assert(text?.startsWith("${{")&&text.endsWith("}}"));
+  const vars=new Proxy({...v,...patch},{get:(o,k)=>o[k]??""});
+  return runInNewContext(text.slice(3,-2).trim(),{vars,github:{ref:"refs/heads/main",sha:h,event_name:event,actor,triggering_actor:actor},inputs:{confirm},format:(f,x)=>{assert.equal(f,"{0}:{0}");return x+":"+x;}},{timeout:1000});
+ };
+ assert.equal(admitted(ro,"workflow_dispatch",group),false);
+ assert.equal(admitted(hosted,"workflow_dispatch",group),true);
+ assert.equal(admitted(ro,"schedule",""),false);
+ assert.equal(admitted(ro,"workflow_dispatch",explicit),true);
+ assert.equal(admitted(ro,"workflow_dispatch",group,{P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:""}),true);
+ assert.equal(admitted(hosted,"workflow_dispatch",group,{P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:""}),false);
+ assert.equal(admitted(ro,"schedule","",{P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:""}),true);
+ assert.equal(admitted(ro,"schedule","",{P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:"b".repeat(40)}),true);
+ assert.equal(admitted(hosted,"workflow_dispatch",group,{P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:"b".repeat(40)}),false);
+ assert.equal(admitted(ro,"schedule","",{P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"}),true);
+ assert.equal(admitted(hosted,"workflow_dispatch",group,{P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"}),false);
+ assert.equal(admitted(ro,"workflow_dispatch",group,{},"other"),false);
+ assert.equal(admitted(hosted,"workflow_dispatch",group,{},"other"),false);
+ assert.equal(admitted(ro,"schedule","",{P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"false"}),false);
+ assert.equal(admitted(hosted,"workflow_dispatch",group,{P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"false"}),false);
 });
