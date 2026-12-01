@@ -126,7 +126,7 @@ describe("Owned Phase2G callback-only isolation", () => {
     ) || config.includes(
       'build = ["bash", "scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh"]'
     ) || config.includes(
-      'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "846aa14c1f067ef1cca677eda03f22916aad24a9"]'
+      'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "714087bf9106babcc56185968af46b392d59447b"]'
     );
 
     if (owned) {
