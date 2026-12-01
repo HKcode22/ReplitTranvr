@@ -14,7 +14,9 @@ test("992 adoption refuses original live window, syntax is valid, no auto promot
  assert.notEqual(guard("original_closed "+(ORIGINAL_CLOSE/1000-1)),0);
  assert.equal(guard("original_closed "+ORIGINAL_CLOSE/1000),0);
  assert.doesNotMatch(src,/gh pr ready|--admin|--auto\b|gh workflow run|secret set|INSTALL_OWNER|COMMISSION_AND_ARM/);
- assert.match(src,/INSPECT_ORIGINAL_DAY8_RETIREMENT[\s\S]*original_disposition_ok "\$DISPOSITION"[\s\S]*gh pr merge 992/);
+ assert.match(src,/candidate_ok "\$H"[\s\S]*retire_mode="\$\(retirement_mode "\$DISPOSITION"\)"[\s\S]*node "\$D\/retire\.mjs" "\$retire_mode"[\s\S]*original_disposition_ok "\$DISPOSITION"[\s\S]*gh pr merge 992/);
+ assert.doesNotMatch(src,/INSPECT_ORIGINAL_DAY8_RETIREMENT/);
+ assert.equal((src.match(/node "\$D\/retire\.mjs"/g)||[]).length,1);
  assert.match(src,/VERIFY_PAUSED_RECOVERY_INVARIANTS[\s\S]*all_pins write/);
 });
 test("exact 12 applicable CI paths and genuine review for the independent mode",()=>{
@@ -73,13 +75,20 @@ test("explicit owner-only 992 authority is exact, nonpaid, and not an independen
  assert.match(src,/ci_ok "\$H"[\s\S]*owner_release_ok "\$H"[\s\S]*review_ok "\$H"/);
  assert.match(src,/independentEngineeringReview=false/);
 });
-test("original terminal success and explicit unresolved no-replay are distinct dispositions",()=>{
- const x={status:"ORIGINAL_WINDOWS_EXPIRED_CUSTODY_INSPECTED_NO_REPLAY",hostedEnabled:false,allOriginalOperationsAndSettlements:true,scientificAcceptance:false,unresolvedStops:0,providerCalls:0,databaseWrites:0,variableWrites:0};
+test("one existing retirement call yields distinct terminal and explicit unresolved receipts",()=>{
+ const x={status:"ORIGINAL_DAY8_RETIRED_NO_REPLAY",disposition:"RETIRE_ORIGINAL_DAY8_TERMINAL",hostedEnabled:false,originalPolicyAndCustodyPreserved:true,ordinaryPhase6Paused:true,phase6PaidGo:false,allOriginalOperationsAndSettlements:true,scientificAcceptance:false,unresolvedStops:0,providerCalls:0,databaseWrites:0,variableWrites:3};
  assert.equal(guard("original_disposition_ok TERMINAL_COMPLETE",x),0);
+ assert.equal(guard("original_disposition_ok TERMINAL_COMPLETE",{...x,variableWrites:0}),0);
  assert.notEqual(guard("original_disposition_ok TERMINAL_COMPLETE",{...x,allOriginalOperationsAndSettlements:false}),0);
- assert.equal(guard("original_disposition_ok UNRESOLVED_NO_REPLAY",{...x,allOriginalOperationsAndSettlements:false}),0);
- for(const y of [{...x,hostedEnabled:true},{...x,scientificAcceptance:true},{...x,unresolvedStops:1},{...x,providerCalls:1},{...x,databaseWrites:1},{...x,variableWrites:1},{...x,allOriginalOperationsAndSettlements:undefined},{...x,status:"OTHER"}]){
+ const u={...x,disposition:"RETIRE_ORIGINAL_DAY8_UNRESOLVED_NO_REPLAY",allOriginalOperationsAndSettlements:false};
+ assert.equal(guard("original_disposition_ok UNRESOLVED_NO_REPLAY",u),0);
+ assert.notEqual(guard("original_disposition_ok TERMINAL_COMPLETE",u),0);
+ assert.notEqual(guard("original_disposition_ok UNRESOLVED_NO_REPLAY",x),0);
+ for(const y of [{...u,hostedEnabled:true},{...u,originalPolicyAndCustodyPreserved:false},{...u,ordinaryPhase6Paused:false},{...u,phase6PaidGo:true},{...u,scientificAcceptance:true},{...u,unresolvedStops:1},{...u,providerCalls:1},{...u,databaseWrites:1},{...u,variableWrites:4},{...u,variableWrites:0.5},{...u,allOriginalOperationsAndSettlements:undefined},{...u,status:"ORIGINAL_WINDOWS_EXPIRED_CUSTODY_INSPECTED_NO_REPLAY"}]){
   assert.notEqual(guard("original_disposition_ok UNRESOLVED_NO_REPLAY",y),0);
  }
  assert.notEqual(guard("original_disposition_ok UNKNOWN",x),0);
+ assert.equal(guard('test "$(retirement_mode TERMINAL_COMPLETE)" = RETIRE_ORIGINAL_DAY8_TERMINAL'),0);
+ assert.equal(guard('test "$(retirement_mode UNRESOLVED_NO_REPLAY)" = RETIRE_ORIGINAL_DAY8_UNRESOLVED_NO_REPLAY'),0);
+ assert.notEqual(guard("retirement_mode UNKNOWN"),0);
 });

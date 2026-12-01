@@ -61,11 +61,22 @@ owner_release_ok(){
 original_disposition_ok(){
  local disposition="$1"
  jq -e --arg d "$disposition" '
- .status=="ORIGINAL_WINDOWS_EXPIRED_CUSTODY_INSPECTED_NO_REPLAY" and
- .hostedEnabled==false and (.allOriginalOperationsAndSettlements|type)=="boolean" and
- ($d=="UNRESOLVED_NO_REPLAY" or ($d=="TERMINAL_COMPLETE" and .allOriginalOperationsAndSettlements==true)) and
- .scientificAcceptance==false and .unresolvedStops==0 and .providerCalls==0 and .databaseWrites==0 and .variableWrites==0
+ .status=="ORIGINAL_DAY8_RETIRED_NO_REPLAY" and
+ .hostedEnabled==false and .originalPolicyAndCustodyPreserved==true and
+ .ordinaryPhase6Paused==true and .phase6PaidGo==false and
+ (.allOriginalOperationsAndSettlements|type)=="boolean" and
+ (($d=="UNRESOLVED_NO_REPLAY" and .disposition=="RETIRE_ORIGINAL_DAY8_UNRESOLVED_NO_REPLAY") or
+  ($d=="TERMINAL_COMPLETE" and .disposition=="RETIRE_ORIGINAL_DAY8_TERMINAL" and .allOriginalOperationsAndSettlements==true)) and
+ .scientificAcceptance==false and .unresolvedStops==0 and .providerCalls==0 and .databaseWrites==0 and
+ (.variableWrites|type)=="number" and .variableWrites>=0 and .variableWrites<=3 and .variableWrites==(.variableWrites|floor)
  ' >/dev/null
+}
+retirement_mode(){
+ case "$1" in
+  TERMINAL_COMPLETE) printf '%s\n' RETIRE_ORIGINAL_DAY8_TERMINAL;;
+  UNRESOLVED_NO_REPLAY) printf '%s\n' RETIRE_ORIGINAL_DAY8_UNRESOLVED_NO_REPLAY;;
+  *) return 1;;
+ esac
 }
 candidate_ok(){
  jq -e --arg r "$R" --arg h "$1" --arg old "$OLD" '
@@ -215,18 +226,22 @@ all_pins(){
 }
 pr="$(gh api "repos/$R/pulls/992")"
 ci_review "$pr"
-retired
 if [[ "$MODE" == ADOPT_REVIEWED_RETIRED_992 ]];then
  stage=ORIGINAL_TERMINAL_PRECHECK
  [[ "$(main "$R")" == "$OLD" ]] || hold ORIGINAL_MAIN_DRIFT
  candidate_ok "$H" <<<"$pr" || hold EXACT_READY_PR_NO_AUTO_PROMOTION
- node "$D/retire.mjs" INSPECT_ORIGINAL_DAY8_RETIREMENT > "$D/original.json"
- original_disposition_ok "$DISPOSITION" < "$D/original.json" || hold ORIGINAL_DISPOSITION_NOT_PROVEN
- # Record what was actually observed; a retired incomplete pilot is never a
- # scientific pass and the alternate owner disposition is not an admission.
- echo "ORIGINAL_RETIREMENT_DISPOSITION=$DISPOSITION"
- cat "$D/original.json"
  bash "$D/pins.sh" "$OLD" "$RELAY" PAUSED > "$D/pins"
+ # S009: retire once and consume its actual receipt instead of requiring
+ # a separate owner command followed by another identical custody census.
+ # The existing helper keeps the original-close, exact policy, active-run,
+ # final custody reconciliation and disable-only readback guards.
+ stage=RETIRE_ORIGINAL
+ retire_mode="$(retirement_mode "$DISPOSITION")" || hold ORIGINAL_DISPOSITION
+ node "$D/retire.mjs" "$retire_mode" > "$D/original.json"
+ cat "$D/original.json"
+ original_disposition_ok "$DISPOSITION" < "$D/original.json" || hold ORIGINAL_DISPOSITION_NOT_PROVEN
+ retired
+ echo "ORIGINAL_RETIREMENT_DISPOSITION=$DISPOSITION"
  bash "$D/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD" PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP
  all_pins check "$OLD"
  stage=FINAL_MERGE_GUARD
