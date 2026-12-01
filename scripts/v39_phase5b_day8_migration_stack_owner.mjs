@@ -181,9 +181,15 @@ function persist(path,value){
  try{writeFileSync(fd,JSON.stringify(value)+"\n");fsyncSync(fd);}finally{closeSync(fd);}
  const d=openSync(resolve(path,".."),"r");try{fsyncSync(d);}finally{closeSync(d);}
 }
+// Only this exact schema-install mode has owner nonpaid authority.
+// Every hosted policy/readiness/arm mode still requires independent review.
+export function isDay8OwnerNonpaidSchemaMode(mode){
+ return mode==="INSTALL_OWNER_APPROVED_NONPAID_STACK_ONCE";
+}
 async function cli(){
  const [mode,head,main,...rest]=process.argv.slice(2);
- need(["INSTALL_REVIEWED_STACK_ONCE","INSPECT_STACK_READONLY","STAGE_REVIEWED_HOSTED_DAY8_ONCE","VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE","INSPECT_HOSTED_POLICY_READONLY"].includes(mode)&&code(head)&&code(main)&&!rest.length&&process.env.GITHUB_ACTIONS!=="true"&&process.env.NODE_TLS_REJECT_UNAUTHORIZED!=="0","OWNER_CLI");
+ const ownerNonpaid=isDay8OwnerNonpaidSchemaMode(mode);
+ need(["INSTALL_REVIEWED_STACK_ONCE","INSTALL_OWNER_APPROVED_NONPAID_STACK_ONCE","INSPECT_STACK_READONLY","STAGE_REVIEWED_HOSTED_DAY8_ONCE","VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE","INSPECT_HOSTED_POLICY_READONLY"].includes(mode)&&code(head)&&code(main)&&!rest.length&&process.env.GITHUB_ACTIONS!=="true"&&process.env.NODE_TLS_REJECT_UNAUTHORIZED!=="0","OWNER_CLI");
  const env={GH_HOST:"github.com",GH_PROMPT_DISABLED:"1"};
  for(const k of ["PATH","HOME","LANG","LC_ALL","TMPDIR","GH_TOKEN","GITHUB_TOKEN","GH_CONFIG_DIR","XDG_CONFIG_HOME"])if(typeof process.env[k]==="string")env[k]=process.env[k];
  const gh=(...args)=>JSON.parse(execFileSync("gh",args,{env,encoding:"utf8",timeout:20000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]}));
@@ -192,15 +198,28 @@ async function cli(){
   need(get("user").login==="HKcode22"&&get("repos/"+REPO+"/git/ref/heads/main").object.sha===main&&get("repos/HKcode22/TravnrClockRelay/git/ref/heads/main").object.sha===RELAY,"EXACT_PRODUCTION_MAIN");
   const pr=get("repos/"+REPO+"/pulls/990"),merge=get("repos/"+REPO+"/git/commits/"+main),candidate=get("repos/"+REPO+"/git/commits/"+head);
   need(pr.merged===true&&pr.merge_commit_sha===main&&pr.head.sha===head&&pr.base.ref==="main"&&merge.tree.sha===candidate.tree.sha&&merge.parents.length===2&&merge.parents[0].sha===BASE&&merge.parents[1].sha===head,"EXACT_REVIEWED_MERGED_TREE");
+  let independent;
+  if(ownerNonpaid){
+   need(pr.number===990&&pr.user?.login==="HKcode22"&&pr.head.repo?.full_name===REPO&&pr.base.repo?.full_name===REPO,"OWNER_APPROVED_NONPAID_SCOPE");
+   const completionPath=join(temp,"completion.mjs");
+   need(readFileSync(completionPath).equals(fetchBytes("scripts/v39_phase5b_production_completion_986_owner.mjs")),"EXACT_COMMISSION_HELPER_BLOB");
+   const {completionCombineClaimPages}=await import(pathToFileURL(completionPath).href);
+   for(const endpoint of ["repos/"+REPO+"/actions/variables","repos/"+REPO+"/environments/phase6-protected-runtime/variables"]){
+    const rows=completionCombineClaimPages(gh("api","--paginate","--slurp",endpoint+"?per_page=100")).variables;
+    need(!rows.some(v=>HOSTED_KEYS.includes(v.name)),"OWNER_NONPAID_HOSTED_AUTHORITY_PRESENT");
+   }
+  }else{
   const reviews=gh("api","--paginate","--slurp","repos/"+REPO+"/pulls/990/reviews?per_page=100").flat(),latest=new Map();
   for(const r of reviews)if(["APPROVED","CHANGES_REQUESTED","DISMISSED"].includes(r.state))latest.set(r.user?.login,r);
-  const independent=[...latest.values()].filter(r=>r.state==="APPROVED"&&r.commit_id===head&&r.user?.type==="User"&&r.user.login!==pr.user.login&&r.user.login!=="HKcode22").sort((a,b)=>a.id-b.id)[0];
+  independent=[...latest.values()].filter(r=>r.state==="APPROVED"&&r.commit_id===head&&r.user?.type==="User"&&r.user.login!==pr.user.login&&r.user.login!=="HKcode22").sort((a,b)=>a.id-b.id)[0];
   need(independent&&Number.isSafeInteger(independent.id)&&typeof independent.submitted_at==="string","INDEPENDENT_EXACT_REVIEW");
+  }
   const runs=get("repos/"+REPO+"/actions/runs?head_sha="+head+"&event=pull_request&per_page=100");
   try{execFileSync("jq",["-e","--arg","h",head,ciFilter],{env,input:JSON.stringify(runs),stdio:["pipe","pipe","pipe"],timeout:10000,maxBuffer:1024*1024});}catch{hold("EXACT_CI");}
   // Full established read-only pin/pause guard, no mutation or provider.
   execFileSync("bash",[join(temp,"pins.sh"),main,RELAY,"PAUSED"],{env,stdio:["ignore","pipe","pipe"],timeout:60000});
   execFileSync("bash",[join(temp,"pause.sh"),"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION",main,RELAY],{env,stdio:["ignore","pipe","pipe"],timeout:60000});
+  if(ownerNonpaid)return null; // Never create a review digest for owner approval.
   return sha(JSON.stringify({schema:"v39.phase5b.day8-exact-independent-release-review.v1",repository:REPO,pr:990,head,main,reviewId:independent.id,reviewer:independent.user.login,submittedAt:independent.submitted_at,reviewBodySha256:sha(independent.body??"")}));
  };
  const work=realpathSync(process.cwd()),self=fileURLToPath(import.meta.url),temp=resolve(self,"..");
@@ -216,11 +235,15 @@ async function cli(){
  const open=async()=>{const c=new Client({connectionString:u.toString(),connectionTimeoutMillis:8000,query_timeout:30000,application_name:"phase5b_day8_stack_owner"});try{await c.connect();return c;}catch(e){await c.end().catch(()=>{});throw e;}};
  const args={open,sqlBytes,assertPinned,persistIntent:async x=>{
   const root=join(work,".private"),dir=join(root,"phase5b-day8-migration-stack");privateDir(root);privateDir(dir);
-  persist(join(dir,"intent-"+main+".json"),{...x,reviewedHead:head,mergedMain:main,automaticRetry:false});
+  persist(join(dir,"intent-"+main+".json"),{...x,reviewedHead:head,mergedMain:main,automaticRetry:false,...(ownerNonpaid?{releaseAuthority:"OWNER_APPROVED_NONPAID",independentApproval:false}: {})});
  }};
  if(mode==="INSPECT_STACK_READONLY"){console.log(JSON.stringify(await inspectDay8MigrationStack(args)));return;}
- if(mode==="INSTALL_REVIEWED_STACK_ONCE"){console.log(JSON.stringify(await installDay8MigrationStack(args)));return;}
+ if(mode==="INSTALL_REVIEWED_STACK_ONCE"||ownerNonpaid){
+  const result=await installDay8MigrationStack(args);
+  console.log(JSON.stringify({...result,...(ownerNonpaid?{releaseAuthority:"OWNER_APPROVED_NONPAID",independentApproval:false}: {})}));return;
+ }
  const review=await assertPinned();
+ need(hash(review),"INDEPENDENT_EXACT_REVIEW");
  if(mode==="INSPECT_HOSTED_POLICY_READONLY"){console.log(JSON.stringify(await inspectDay8HostedPolicy({...args,head:main,review})));return;}
  // Existing exact helpers are downloaded into private scratch, never a
  // different checkout or a new long-lived owner runner.

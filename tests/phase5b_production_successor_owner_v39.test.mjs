@@ -331,7 +331,7 @@ test("990 exact CI demands distinct mandatory paths, successful real job steps a
  const job=(x)=>spawnSync("bash",["-c",defs+'\n target_990_job_ok "$CHECKS" "$HEAD" 12 2 check step'],{encoding:"utf8",env:{...process.env,HEAD:head,CHECKS:JSON.stringify({total_count:1,jobs:[{head_sha:head,run_id:12,name:"check",status:"completed",conclusion:"success",run_attempt:2,steps:[{name:"step",status:"completed",conclusion:"success"}],...x}]})}}).status;
  assert.equal(job({}),0);
  for(const bad of [{run_attempt:1},{run_attempt:3},{run_attempt:0},{run_attempt:1.5},{run_attempt:null},{run_id:13},{head_sha:"b".repeat(40)},{steps:[]},{conclusion:"failure"}])assert.notEqual(job(bad),0);
- assert.match(source,/if \[\[ "\$num" == 990 \]\];then[\s\S]*?EXACT_990_DRAFT_NO_AUTO_REVIEW[\s\S]*?target_990_review_ok "\$head"/);
+ assert.match(source,/if \[\[ "\$num" == 990 \]\];then[\s\S]*?EXACT_990_DRAFT_NO_AUTO_REVIEW[\s\S]*?target_990_release_authority_ok "\$head"/);
  assert.match(source,/actions\/runs\/\$run\/attempts\/\$attempt\/jobs/);
  assert.match(source,/TARGET_PR=990\n OLD=d01dfe5e28e45a0bc44467d438007b9eff112759/);
 });
@@ -363,4 +363,39 @@ test("S009 single owner launcher has named failures and skips exact installed st
  assert.match(launcher,/assertFencedDay8CustodyClear/);
  assert.match(launcher,/git switch --detach "\$M"/);
  assert.doesNotMatch(launcher,/\bgh pr ready\b|\bgit reset\b|\bgit checkout\b|VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE/);
+});
+
+
+test("owner-authorized nonpaid cutover is exact-owner only, and every hosted authority key is refused",()=>{
+ const start=source.indexOf("target_990_owner_pr_ok(){"),end=source.indexOf("target_990_release_authority_ok(){");
+ assert(start>=0&&end>start);
+ const defs=source.slice(start,end),head="a".repeat(40),repo="HKcode22/ReplitTranvr";
+ const pr={number:990,head:{sha:head,repo:{full_name:repo}},base:{ref:"main",repo:{full_name:repo}},user:{login:"HKcode22"},state:"open",merged:false};
+ const run=(p,actor,rows)=>spawnSync("bash",["-c",defs+'\nR=HKcode22/ReplitTranvr; target_990_owner_pr_ok "$PR" "$HEAD" "$ACTOR" && target_990_owner_disarmed_ok "$ROWS"'],{encoding:"utf8",env:{...process.env,PR:JSON.stringify(p),HEAD:head,ACTOR:actor,ROWS:JSON.stringify(rows)}}).status;
+ assert.equal(run(pr,"HKcode22",[]),0);
+ assert.equal(run({...pr,state:"closed",merged:true},"HKcode22",[{name:"unrelated",value:"1"}]),0);
+ assert.notEqual(run(pr,"another-user",[]),0);
+ for(const p of [{...pr,number:989},{...pr,user:{login:"another-user"}},{...pr,head:{...pr.head,sha:"b".repeat(40)}},{...pr,head:{...pr.head,repo:{full_name:"fork/repo"}}},{...pr,base:{...pr.base,ref:"other"}},{...pr,state:"closed"}])assert.notEqual(run(p,"HKcode22",[]),0);
+ for(const name of ["P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA","P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA","P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256","P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED","P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM"])assert.notEqual(run(pr,"HKcode22",[{name,value:"0"}]),0);
+ const auth=source.slice(end,source.indexOf("target_990_tree_ok(){",end));
+ assert.match(auth,/target_990_review_ok "\$h";return/);
+ assert.match(auth,/TARGET_PR.*990.*ROUTE_MODE.*PAUSED/);
+ assert.match(auth,/for scope in repo "\$ENV"/);
+ assert.match(source,/DEPLOY_EXACT_OWNER_APPROVED_PAUSED_TARGET_990\) OWNER_NONPAID=1/);
+});
+
+test("owner-only authority is restricted to inert schema, never staged policy or paid arm",async()=>{
+ const {isDay8OwnerNonpaidSchemaMode}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+ assert.equal(isDay8OwnerNonpaidSchemaMode("INSTALL_OWNER_APPROVED_NONPAID_STACK_ONCE"),true);
+ for(const mode of ["INSTALL_REVIEWED_STACK_ONCE","INSPECT_STACK_READONLY","INSPECT_HOSTED_POLICY_READONLY","STAGE_REVIEWED_HOSTED_DAY8_ONCE","VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE","OWNER_APPROVED_NONPAID",undefined])assert.equal(isDay8OwnerNonpaidSchemaMode(mode),false);
+ const code=readFileSync("scripts/v39_phase5b_day8_migration_stack_owner.mjs","utf8");
+ assert.match(code,/if\(ownerNonpaid\)return null/);
+ assert.match(code,/const review=await assertPinned\(\);\s*need\(hash\(review\),"INDEPENDENT_EXACT_REVIEW"\)/);
+ assert.match(code,/OWNER_NONPAID_HOSTED_AUTHORITY_PRESENT/);
+ const launcher=readFileSync("review-tools/phase5b_day8_release_owner.sh","utf8");
+ assert.match(launcher,/stage=HOSTED_POLICY\nif \[\[ "\$AUTHORITY" == INDEPENDENT_REVIEW \]\];then[\s\S]*?STAGE_REVIEWED_HOSTED_DAY8_ONCE[\s\S]*?HOSTED_PAID_POLICY_NOT_STAGED_INDEPENDENT_AUTHORITY_REQUIRED/);
+ assert.match(launcher,/INSTALL_OWNER_APPROVED_NONPAID_STACK_ONCE/);
+ assert.match(launcher,/independentReview=false paidAdmission=false/);
+ assert.match(launcher,/DRAFT_NO_AUTO_PROMOTION/);
+ assert.doesNotMatch(launcher,/\bgh pr ready\b|VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE/);
 });

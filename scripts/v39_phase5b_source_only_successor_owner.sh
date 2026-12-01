@@ -9,6 +9,12 @@ umask 077
 R=HKcode22/ReplitTranvr
 L=HKcode22/TravnrClockRelay
 MODE="${1:-}"
+# Owner authorization is limited to the paused, nonpaid #990 release.
+OWNER_NONPAID=0
+case "$MODE" in
+ DEPLOY_EXACT_OWNER_APPROVED_PAUSED_TARGET_990) OWNER_NONPAID=1; MODE=DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_990;;
+ RECOVER_EXACT_MERGED_OWNER_APPROVED_PAUSED_TARGET_990) OWNER_NONPAID=1; MODE=RECOVER_EXACT_MERGED_PAUSED_TARGET_990;;
+esac
 ROUTE_MODE=SOURCE_ONLY
 TARGET_ONLY=0
 TARGET_PR=977
@@ -229,7 +235,7 @@ merge_exact(){
  if [[ "$num" == 990 ]];then
   # No automated draft promotion (may consume Codex quota); no self approval.
   [[ "$(jq -r .isDraft <<<"$j")" == false ]] || hold EXACT_990_DRAFT_NO_AUTO_REVIEW
-  target_990_review_ok "$head" || hold EXACT_990_INDEPENDENT_REVIEW_REQUIRED
+  target_990_release_authority_ok "$head" || hold EXACT_990_RELEASE_AUTHORITY_REQUIRED
  elif [[ "$(jq -r .isDraft <<<"$j")" == true ]];then gh pr ready "$num" -R "$repo";fi
  local method
  if [[ "$(gh api "repos/$repo" --jq .allow_merge_commit)" == true ]];then method=--merge
@@ -269,7 +275,7 @@ merge_exact(){
   fresh_paused_cutover "$(cat "$TMP/paused")" "$funnel_observed" "$OLD" "$ROLD" || hold FINAL_PAUSED_EVIDENCE_STALE_OR_ACTIVE
  fi
  if [[ "$repo" == "$R" && "$num" == 990 ]];then
-  target_990_review_ok "$head" || hold EXACT_990_INDEPENDENT_REVIEW_REQUIRED
+  target_990_release_authority_ok "$head" || hold EXACT_990_RELEASE_AUTHORITY_REQUIRED
   all_main_quiet || hold ACTIVE_NO_CANCEL
   prewindow_fence_time "$(date -u +%s)" || hold ORIGINAL_FENCE_WINDOW_UNSAFE
   node "$TMP/prewindow-fence.mjs" "$OLD" > "$TMP/prewindow-fence.json" || hold PRIOR_PILOT_FENCE_EVIDENCE
@@ -480,6 +486,33 @@ target_990_review_ok(){
   type=="array" and all(.[];type=="array") and
   ([.[][]|select(.state=="APPROVED" or .state=="CHANGES_REQUESTED" or .state=="DISMISSED")]|sort_by(.id)|group_by(.user.login)|map(last)) as $latest |
   any($latest[];.state=="APPROVED" and .commit_id==$h and .user.type=="User" and .user.login!=$author and .user.login!="HKcode22")' <<<"$reviews" >/dev/null
+}
+# Explicit owner approval is not an independent review. All hosted paid
+# authority variables must be absent in both scopes in owner-only mode.
+target_990_owner_pr_ok(){
+ local p="$1" h="$2" actor="$3"
+ [[ "$actor" == HKcode22 ]] || return 1
+ jq -e --arg h "$h" --arg r "$R" '
+  .number==990 and .head.sha==$h and .head.repo.full_name==$r and
+  .base.ref=="main" and .base.repo.full_name==$r and .user.login=="HKcode22" and
+  ((.state=="open" and .merged==false) or (.state=="closed" and .merged==true))' <<<"$p" >/dev/null
+}
+target_990_owner_disarmed_ok(){
+ local rows="$1"
+ jq -e 'type=="array" and all(.[];(.name|type)=="string") and
+  all(.[]; .name as $n | (["P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA","P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA","P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256","P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED","P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM"]|index($n))==null)' <<<"$rows" >/dev/null
+}
+target_990_release_authority_ok(){
+ local h="$1" p actor rows scope
+ if [[ "$OWNER_NONPAID" != 1 ]];then target_990_review_ok "$h";return;fi
+ [[ "$TARGET_PR" == 990 && "$ROUTE_MODE" == PAUSED ]] || return 1
+ p="$(gh api "repos/$R/pulls/990")" || return 1
+ actor="$(gh api user --jq .login)" || return 1
+ target_990_owner_pr_ok "$p" "$h" "$actor" || return 1
+ for scope in repo "$ENV";do
+  rows="$(vars "$R" "$scope")" || return 1
+  target_990_owner_disarmed_ok "$rows" || return 1
+ done
 }
 target_990_tree_ok(){
  local h="$1" m="$2" p c t
@@ -743,7 +776,7 @@ if [[ "$TARGET_ONLY" == 1 ]];then
   target_989_tree_ok "$candidate_head" "$H" || hold EXACT_SUCCESSOR_TESTED_TREE
   STATE=MERGED
  else
-  if [[ "$TARGET_PR" == 990 ]];then ci "$R" "$H" 20;target_990_review_ok "$H" || hold EXACT_990_INDEPENDENT_REVIEW_REQUIRED
+  if [[ "$TARGET_PR" == 990 ]];then ci "$R" "$H" 20;target_990_release_authority_ok "$H" || hold EXACT_990_RELEASE_AUTHORITY_REQUIRED
   elif [[ "$TARGET_PR" == 989 ]];then ci "$R" "$H" 34;target_989_ci_ok "$(gh api "repos/$R/actions/runs?head_sha=$H&event=pull_request&per_page=100")" "$H" || hold EXACT_SUCCESSOR_CI_PATHS
   elif [[ "$TARGET_PR" == 981 || "$TARGET_PR" == 982 || "$TARGET_PR" == 983 || "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ]];then ci "$R" "$H" 29;elif [[ "$TARGET_PR" == 980 ]];then ci "$R" "$H" 23;else ci "$R" "$H" 12;fi
   [[ "$(main "$L")" == "$ROLD" ]] || hold RELAY_BASE_DRIFT
@@ -939,7 +972,12 @@ if [[ "$TARGET_ONLY" == 1 ]];then
   echo "EXACT_DAY8_SUCCESSOR_PAUSED_RUNTIME_PINS_ADOPTED old=$OLD new=$NEW; existing claims preserved; no paid dispatch or route enable"
  elif [[ "$TARGET_PR" == 990 ]];then
   target_990_tree_ok "$H" "$NEW" || hold EXACT_990_TESTED_TREE
-  echo "EXACT_990_PAUSED_RUNTIME_PINS_ADOPTED old=$OLD new=$NEW; migrations and hosted policy/admission remain separate"
+  target_990_release_authority_ok "$H" || hold EXACT_990_RELEASE_AUTHORITY_REQUIRED
+  if [[ "$OWNER_NONPAID" == 1 ]];then
+   echo "OWNER_APPROVED_NONPAID_990_PAUSED_RUNTIME_PINS_ADOPTED old=$OLD new=$NEW; independent paid authority NOT granted"
+  else
+   echo "EXACT_990_PAUSED_RUNTIME_PINS_ADOPTED old=$OLD new=$NEW; migrations and hosted policy/admission remain separate"
+  fi
  fi
  echo "${ROUTE_MODE}_TARGET_SUCCESSOR_DEPLOYED target=$NEW relay_unchanged=$ROLD"
  echo "NO_PAID_DISPATCH_NO_ROUTE_CHANGE_NO_POLICY_REWRITE_NO_MIGRATION; source posture preserved; no paid restart or scientific acceptance inferred"
