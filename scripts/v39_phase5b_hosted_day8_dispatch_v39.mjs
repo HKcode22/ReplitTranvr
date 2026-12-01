@@ -177,8 +177,32 @@ export async function dispatchHostedDay8PublicationOnce(env,{slot,queryDigest,so
 /** POST uses the existing authenticated publication validator and original
  * signed child input. Publication custody and actual T6 scope must already
  * be independently verified by the caller; no generic rolling GO. */
+// The existing paid child has per-packet concurrency. Only already acknowledged
+// distinct original peers may remain active; an unrelated/failed/unknown child
+// blocks new admissions. Re-read each durable slot instead of trusting an ID list.
+export async function requireHostedPostPeerHistory(ctx,slot,prior,peers,ports){
+ if(!Array.isArray(peers)||peers.length>3||new Set(peers.map(p=>p?.slot)).size!==peers.length||
+  new Set(peers.map(p=>p?.runId)).size!==peers.length||new Set(peers.map(p=>p?.postPacketSha256)).size!==peers.length||
+  peers.some(p=>!p||p.slot===slot||!["HUB","MID_A","MID_B","REGIONAL"].includes(p.slot)||!id(p.runId)||!H(p.postPacketSha256)))hold("EXACT_POST_PEER_SCOPE");
+ const known=new Map();
+ for(const peer of peers){
+  const receipt=await ports.readCustody("POST:"+peer.slot),now=ports.now(),rows=historyReceipt(receipt,"POST:"+peer.slot,ctx.head,now);
+  if(rows.length!==2||rows[1].childRunId!==peer.runId)hold("EXACT_POST_PEER_CUSTODY");
+  known.set(peer.runId,{peer,event:rows[1]});
+ }
+ for(const run of prior){
+  const bound=known.get(run.id);
+  if(!bound){if(run.status!=="completed")hold("UNRELATED_ACTIVE_POST_NO_DISPATCH");continue;}
+  const {peer,event}=bound,created=Date.parse(run.created_at),now=ports.now();
+  if(run.head_sha!==ctx.head||run.head_branch!=="main"||run.path!==".github/workflows/"+CONDITIONAL_PAID_WORKFLOW||
+   run.event!=="workflow_dispatch"||run.run_attempt!==1||run.actor?.login!=="github-actions[bot]"||run.triggering_actor?.login!=="github-actions[bot]"||
+   run.display_title!=="P5 POST "+peer.postPacketSha256||!Number.isFinite(created)||created>now||
+   created<utc(event.recordedAtUtc)-120000||created>utc(event.recordedAtUtc)+1000||
+   (run.status==="completed"?run.conclusion!=="success":run.conclusion!==null))hold("POST_PEER_FAILED_OR_IDENTITY_DRIFT_NO_DISPATCH");
+ }
+}
 export async function dispatchHostedDay8PostOnce(env,{slot,queryDigest,publication,publicationProof,sourceCustody,sourceRun,publicationCustody,
- policyCommitmentSha256,scope,history,budget,account},ports){
+ policyCommitmentSha256,scope,history,budget,account,knownPeers=[]},ports){
  const ctx=admitHostedDay8DispatchScope(env),at=ports.now(),plan=originalScope("T-6h"),key="p6.d8."+slot+".T-6h.s1.p1.r1",i=plan.firstQueryKeys.indexOf(key);
  if(i<0||!H(queryDigest)||!H(policyCommitmentSha256)||scope?.runDayIndex!==8||scope.serviceStartUtc!=="2026-12-03T04:00:00.000Z"||scope.serviceWindowEndUtc!=="2026-12-03T06:00:00.000Z")hold("ORIGINAL_POST_SLOT");
  const sr=historyReceipt(sourceCustody,"SOURCE:T-6h",ctx.head,at),pub=historyReceipt(publicationCustody,"PUBLISH:"+slot,ctx.head,at);
@@ -187,8 +211,9 @@ export async function dispatchHostedDay8PostOnce(env,{slot,queryDigest,publicati
  validateConditionalPublicationReceipt(publication,publicationProof,{queryDigest,policyCommitmentSha256,scope});
  if(publication.status!=="CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO")hold("NO_ELIGIBLE_POST");
  const prior=previousRuns(history),input=conditionalPilotChildInputs(publication);
- if(prior.some(r=>r.status!=="completed"||r.display_title==="P5 POST "+publication.postPacketSha256))hold("PRIOR_OR_ACTIVE_POST_NO_REPLAY");
- const limit=budgetGate(budget,account,ctx.head,at),fit=assessDay8OriginalPostBudget(budget.ledger,publication,iso(at));
+ if(prior.some(r=>r.display_title==="P5 POST "+publication.postPacketSha256)||knownPeers.some(p=>p?.postPacketSha256===publication.postPacketSha256))hold("PRIOR_OR_ACTIVE_POST_NO_REPLAY");
+ await requireHostedPostPeerHistory(ctx,slot,prior,knownPeers,ports);
+ const now=ports.now(),limit=budgetGate(budget,account,ctx.head,now),fit=assessDay8OriginalPostBudget(budget.ledger,publication,iso(now));
  if(!fit.categoryCellFits||!fit.admissionWindowOpen||!fit.databaseStopsClear)hold("ORIGINAL_POST_CATEGORY_BUDGET_OR_STOP");
  return submitOnce(ctx,{operation:"POST:"+slot,workflow:CONDITIONAL_PAID_WORKFLOW,inputs:[input],prior,
   open:utc(publication.childDispatchEarliestUtc),close:utc(publication.postDispatchHardLatestUtc),deadline:Math.min(limit,at+60000)},ports);

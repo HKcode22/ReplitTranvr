@@ -74,6 +74,7 @@ test("hosted grouped continuation separates free-account receipt from publicatio
  const hosted=yaml.slice(yaml.indexOf("  hosted-day8-original-source-children:"),yaml.indexOf("  separately-authorized-stored-source-children:"));
  assert(hosted.includes("outputs.mode == 'SOURCE' || steps.original-window.outputs.mode == 'POST'"));
  assert(hosted.includes("outputs.mode != 'NONE'"));
+ assert.match(hosted,/name: Three existing free account reads only[\s\S]*?continue-on-error: true[\s\S]*?name: Independent restricted checks and bounded original Day8 dispatch/);
  assert(hosted.includes("P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"));
  assert(hosted.includes("P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:"));
 });

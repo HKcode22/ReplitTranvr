@@ -96,36 +96,57 @@ import {runHostedDay8Continuation} from "../scripts/v39_phase5b_hosted_day8_sour
 import {readProspectivePilotScope,PILOT_WORKFLOW} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 import {CONDITIONAL_PAID_WORKFLOW} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 import {HOSTED_PUBLICATION_WORKFLOW,HOSTED_PUBLICATION_TITLE} from "../scripts/v39_phase5b_hosted_day8_dispatch_v39.mjs";
-function continuationFixture(){
+function continuationFixture({duringAdmission=false}={}){
  const scope=readProspectivePilotScope("T-6h",undefined,8),sourceAt=Date.parse(scope.prearmOpensUtc)+1000;
- const pubAt=Date.parse("2026-12-03T00:01:00.000Z"),W=Date.parse("2026-12-03T06:00:00.000Z"),at=W+30000;
+ const pubAt=Date.parse("2026-12-03T00:01:00.000Z"),W=Date.parse("2026-12-03T06:00:00.000Z"),at=duringAdmission?W-600000:W+30000;
  const slots=["HUB","MID_A","MID_B","REGIONAL"],digests=slots.map((_,i)=>H(String(i+1)));
- const policy=H("e"),custody=new Map(),runs=new Map(),artifacts=new Map(),calls=[];
+ const policy=H("e"),custody=new Map(),runs=new Map(),artifacts=new Map(),calls=[],submitted=[],packetAt=i=>H(["a","b","c","d"][i]),routeAt=i=>H(["5","6","7","8"][i]);
  const put=(operation,ids,time)=>custody.set(operation,[null,...ids].map((childRunId,ordinal)=>({operation,ordinal,childRunId,parentRunId:parent,reviewedMainSha:head,recordedAtUtc:iso(time)})));
  const run=(id,workflow,title,time)=>({id,head_sha:head,head_branch:"main",path:".github/workflows/"+workflow,event:"workflow_dispatch",run_attempt:1,actor:{login:"github-actions[bot]"},triggering_actor:{login:"github-actions[bot]"},created_at:iso(time),display_title:title,status:"completed",conclusion:"success"});
  put("SOURCE:T-6h",[81001,81002,81003,81004],sourceAt);
  for(let i=0;i<4;i++)runs.set(81001+i,run(81001+i,PILOT_WORKFLOW,"P5 SOURCE "+digests[i],sourceAt));
  const addPublication=i=>{
-  const id=82001+i,slot=slots[i],q=digests[i],packet=H("a");
+  const id=82001+i,slot=slots[i],q=digests[i],packet=packetAt(i);
   put("PUBLISH:"+slot,[id],pubAt);
   runs.set(id,run(id,HOSTED_PUBLICATION_WORKFLOW,HOSTED_PUBLICATION_TITLE+q,pubAt));
-  artifacts.set(id,{schema:"v39.phase5b.conditional-post-publication-readback.v1",status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",repository:"HKcode22/ReplitTranvr",headSha:head,runId:String(id),runAttempt:1,observedAtUtc:iso(pubAt+1000),policyCommitmentSha256:policy,sourceQuerySha256:q,runDayIndex:8,indexRevision:i+2,indexSha256:H("b"),shardIndex:i+1,postPacketSha256:packet,routingIntentSha256:H("c"),childDispatchEarliestUtc:iso(W-900000),postDispatchEarliestUtc:iso(W-300000),postDispatchHardLatestUtc:iso(W-60000),assessmentWatermarkUtc:iso(W),providerCalls:0,paidReservations:0,phase6PaidGo:false});
+  artifacts.set(id,{schema:"v39.phase5b.conditional-post-publication-readback.v1",status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",repository:"HKcode22/ReplitTranvr",headSha:head,runId:String(id),runAttempt:1,observedAtUtc:iso(pubAt+1000),policyCommitmentSha256:policy,sourceQuerySha256:q,runDayIndex:8,indexRevision:i+2,indexSha256:H("b"),shardIndex:i+1,postPacketSha256:packet,routingIntentSha256:routeAt(i),childDispatchEarliestUtc:iso(W-900000),postDispatchEarliestUtc:iso(W-300000),postDispatchHardLatestUtc:iso(W-60000),assessmentWatermarkUtc:iso(W),providerCalls:0,paidReservations:0,phase6PaidGo:false});
   return id;
  };
  const addPost=i=>{
   addPublication(i);
   const id=83001+i,slot=slots[i],postAt=W-840000;
   put("POST:"+slot,[id],postAt);
-  runs.set(id,run(id,CONDITIONAL_PAID_WORKFLOW,"P5 POST "+H("a"),postAt));
-  artifacts.set(id,{schema:"v39.phase5b.conditional-post-execution-readback.v1",status:"CONDITIONAL_POST_ACTUAL_ORIGINAL_AND_DURABLE_TARGET_VERIFIED",repository:"HKcode22/ReplitTranvr",headSha:head,runId:String(id),runAttempt:1,observedAtUtc:iso(W+1000),postPacketSha256:H("a"),providerOriginalCommitted:true,reservedApiUnits:2,independentlyReadBack:true,sourceMappingPersisted:false,verifiedGroupCount:1,conditionalObserved:1,physicalObserved:0,actualPhysicalEventCertified:false,physicalFieldObservability:{schema:"v39.phase5b.same-original-physical-field-observability.v1",status:"REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL",originalPostDepartureRows:1,postGenericScheduledRows:1,postRevisedRows:1,postRunwayRows:0,matchedNativePostObservations:0,idlessReportedServiceObservations:1,retainedPrePostNotObserved:0,reportedGateBeforeRunwayObservations:0,reportedGateAfterRunwayObservations:0,actualGateOutNumericCandidates:0,physicalGateOutLabels:0,physicalRunwayLabels:0}});
+  runs.set(id,run(id,CONDITIONAL_PAID_WORKFLOW,"P5 POST "+packetAt(i),postAt));
+  artifacts.set(id,{schema:"v39.phase5b.conditional-post-execution-readback.v1",status:"CONDITIONAL_POST_ACTUAL_ORIGINAL_AND_DURABLE_TARGET_VERIFIED",repository:"HKcode22/ReplitTranvr",headSha:head,runId:String(id),runAttempt:1,observedAtUtc:iso(W+1000),postPacketSha256:packetAt(i),providerOriginalCommitted:true,reservedApiUnits:2,independentlyReadBack:true,sourceMappingPersisted:false,verifiedGroupCount:1,conditionalObserved:1,physicalObserved:0,actualPhysicalEventCertified:false,physicalFieldObservability:{schema:"v39.phase5b.same-original-physical-field-observability.v1",status:"REPORTED_FIELDS_UNVERIFIED_PHYSICAL_LABEL",originalPostDepartureRows:1,postGenericScheduledRows:1,postRevisedRows:1,postRunwayRows:0,matchedNativePostObservations:0,idlessReportedServiceObservations:1,retainedPrePostNotObserved:0,reportedGateBeforeRunwayObservations:0,reportedGateAfterRunwayObservations:0,actualGateOutNumericCandidates:0,physicalGateOutLabels:0,physicalRunwayLabels:0}});
   return id;
  };
  const readCustody=async operation=>({events:custody.get(operation)??[],observedAtUtc:iso(at),independentRestrictedReadback:true,permitDispatch:false,phase6PaidGo:false});
  const args={ctx:{head,parentRunId:parent,reviewSha256:policy},ports:{readCustody,now:()=>at},get:async path=>{const x=runs.get(Number(path.split("/").at(-1)));assert.ok(x);return x;},guard:async()=>{},clock:()=>at,mode:"POST",
   readHistory:async()=>{calls.push("history");throw Error("unexpected new admission");},readBudget:async()=>{throw Error("unexpected new admission");},readAccount:()=>{throw Error("unexpected new admission");},
   observeWorkflow:async(c,o)=>{calls.push(o.id);const receipt=artifacts.get(o.id),proof={head,runId:o.id,startedAt:Date.parse(o.run.created_at),completedAt:o.workflow===CONDITIONAL_PAID_WORKFLOW?W+1000:pubAt+1000,now:at};o.validateReceipt(receipt,proof);return {receipt};}};
- const environment={P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:policy};
- return {args,environment,calls,put,runs,addPublication,addPost,at,pubAt};
+ const environment={...env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:policy};
+ const allowNewAdmissions=()=>{
+  const base=fixture(),budget=base.input.budget,account=base.input.account;
+  Object.assign(budget.ledger,{observedAtUtc:iso(at),snapshotObservedAtUtc:iso(at),day8OutcomeBudgetCell:{day:"2026-12-03",category:"OUTCOME_REST_UNIT_BUDGET",plannedUnits:8,reservedUnits:0}});
+  account.observedAtUtc=iso(at);
+  args.readBudget=async()=>budget;args.readAccount=()=>account;
+  args.readHistory=async workflow=>{const workflow_runs=[...runs.values()].filter(r=>r.path===".github/workflows/"+workflow);return {workflow_runs,total_count:workflow_runs.length};};
+  args.ports.appendCustody=async(operation,ordinal,childRunId)=>{
+   const events=custody.get(operation)??[];
+   assert.equal(events.length,ordinal);
+   const event={operation,ordinal,childRunId,parentRunId:parent,reviewedMainSha:head,recordedAtUtc:iso(at)};
+   custody.set(operation,[...events,event]);
+   return {...await readCustody(operation),status:"COMMITTED_EXACT_OPERATION_EVENT_NOT_PAID_PROOF",event,operationalCustodyWrites:1};
+  };
+  args.ports.submit=async(workflow,payload)=>{
+   const i=slots.findIndex((_,i)=>packetAt(i)===payload.inputs.post_packet_sha256),id=84001+submitted.length;
+   assert.equal(workflow,CONDITIONAL_PAID_WORKFLOW);assert.ok(i>=0);submitted.push(i);
+   const r=run(id,workflow,"P5 POST "+packetAt(i),at);r.status="in_progress";r.conclusion=null;runs.set(id,r);
+   return {workflow_run_id:id,run_url:"https://api.github.com/repos/HKcode22/ReplitTranvr/actions/runs/"+id,html_url:"https://github.com/HKcode22/ReplitTranvr/actions/runs/"+id};
+  };
+  return {budget,account};
+ };
+ return {args,environment,calls,put,runs,artifacts,addPublication,addPost,at,pubAt,submitted,allowNewAdmissions,packetAt};
 }
 test("known failed or pending original peer does not erase later authenticated POST receipts",async()=>{
  for(const state of ["failure","pending","unknown"]){
@@ -146,4 +167,36 @@ test("later unknown publication custody blocks an earlier fresh publication admi
 test("failed peer metadata drift still fails closed rather than being accepted as original custody",async()=>{
  const f=continuationFixture(),bad=f.addPost(0);f.runs.get(bad).conclusion="failure";f.runs.get(bad).head_sha="f".repeat(40);
  await assert.rejects(runHostedDay8Continuation(f.environment,f.args),/ORIGINAL_CONTINUATION_CHILD_IDENTITY/);
+});
+
+test("overlapping due POST originals use existing per-packet concurrency, all four ACKs in one wake",async()=>{
+ const f=continuationFixture({duringAdmission:true});f.allowNewAdmissions();
+ for(let i=0;i<4;i++)f.addPublication(i);
+ const x=await runHostedDay8Continuation(f.environment,f.args);
+ assert.equal(x.workflowDispatches,4);assert.equal(x.acknowledgedCount,4);assert.deepEqual(f.submitted,[0,1,2,3]);assert.equal(x.phase6PaidGo,false);
+ const again=await runHostedDay8Continuation(f.environment,f.args);
+ assert.equal(again.workflowDispatches,0);assert.match(again.status,/PENDING/);assert.deepEqual(f.submitted,[0,1,2,3]);
+});
+test("one existing pending original permits a distinct due peer, but unrelated active or failed original blocks",async()=>{
+ for(const fault of [null,"unrelated","terminal"]){
+  const f=continuationFixture({duringAdmission:true});f.allowNewAdmissions();
+  const existing=f.addPost(0),run=f.runs.get(existing);run.status="in_progress";run.conclusion=null;f.addPublication(1);
+  if(fault==="unrelated")f.runs.set(89999,{...run,id:89999,display_title:"P5 POST "+H("f")});
+  if(fault==="terminal"){const history=f.args.readHistory;f.args.readHistory=async workflow=>{const h=await history(workflow);return {...h,workflow_runs:h.workflow_runs.map(r=>r.id===existing?{...r,status:"completed",conclusion:"failure"}:r)};};}
+  if(fault){await assert.rejects(runHostedDay8Continuation(f.environment,f.args),/UNRELATED_ACTIVE_POST|POST_PEER_FAILED/);assert.equal(f.submitted.length,0);}
+  else{const x=await runHostedDay8Continuation(f.environment,f.args);assert.equal(x.workflowDispatches,1);assert.deepEqual(f.submitted,[1]);}
+ }
+});
+test("unknown ACK on a due original stops other admissions; no replay",async()=>{
+ const f=continuationFixture({duringAdmission:true});f.allowNewAdmissions();f.addPublication(0);f.addPublication(1);
+ const submit=f.args.ports.submit;f.args.ports.submit=async(...a)=>{await submit(...a);return null;};
+ const x=await runHostedDay8Continuation(f.environment,f.args);assert.match(x.status,/UNKNOWN_NO_REPLAY/);assert.deepEqual(f.submitted,[0]);
+ const again=await runHostedDay8Continuation(f.environment,f.args);assert.match(again.status,/UNKNOWN_NO_REPLAY/);assert.deepEqual(f.submitted,[0]);
+});
+test("missing fresh account blocks new paid POST but not settlement of a known completed original",async()=>{
+ const f=continuationFixture();f.addPost(0);
+ let calls=0;f.args.settleOriginalPost=async()=>{calls++;return {externalIndependentSettlementVerified:true};};
+ const x=await runHostedDay8Continuation(f.environment,f.args);assert.equal(calls,1);assert.equal(x.independentDurableSettlementsVerified,1);assert.equal(x.workflowDispatches,0);
+ const g=continuationFixture({duringAdmission:true});g.allowNewAdmissions();g.addPublication(0);g.args.readAccount=()=>{throw Error("missing audit");};
+ await assert.rejects(runHostedDay8Continuation(g.environment,g.args),/missing audit/);assert.equal(g.submitted.length,0);
 });

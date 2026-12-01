@@ -65,13 +65,15 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
  get:async path=>{if(!path.startsWith("repos/HKcode22/ReplitTranvr/"))hold("EXACT_ARTIFACT_REPO");return gh(["api","--method","GET",path]);}};
  const scope=readProspectivePilotScope("T-6h",undefined,8);
  const history=readHistory??(async workflow=>{const rows=await conditionalOwnerRunHistory(c,workflow);return {total_count:rows.length,workflow_runs:rows};});
- let verified=0,settled=0,zero=0,failed=0,blocked=null;
- const admissions=[];
- // A known peer hold prohibits new dispatch on this wake, but does not erase
- // independently authenticated receipts from already admitted peers. Scan ALL
- // peers before any new dispatch, including a later slot with unknown custody.
- // Keep the original one-child limit and never retry unknown intents.
- const defer=status=>{if(!blocked||(!blocked.startsWith("HOLD_")&&status.startsWith("HOLD_")))blocked=status;};
+ let verified=0,settled=0,zero=0,failed=0,blocked=null,admissionBlocked=false;
+ const admissions=[],knownPeers=[],packets=new Set(),routes=new Set();
+ // Scan ALL peers first. A known pending original POST is not a competing
+ // request; preserve existing per-packet concurrency. Unknown/failed peers
+ // and unresolved settlement remain hard blocks on new spending.
+ const defer=(status,blockAdmission=true)=>{
+  if(blockAdmission)admissionBlocked=true;
+  if(!blocked||(!blocked.startsWith("HOLD_")&&status.startsWith("HOLD_"))||blocked==="POST_CHILD_PENDING"&&blockAdmission)blocked=status;
+ };
  // Only recognized pending/terminal/unknown-ACK states are deferred. Identity
  // or custody validation exceptions still fail closed without relaxation.
  for(let i=0;i<slots.length;i++){
@@ -94,12 +96,15 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
    validateReceipt:(x,p)=>{validateConditionalPublicationReceipt(x,p,{queryDigest,policyCommitmentSha256:commitment,scope});proof=p;}});
   const publication=observed.receipt;
   if(publication.status!=="CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO"){zero++;continue;}
+  if(packets.has(publication.postPacketSha256)||routes.has(publication.routingIntentSha256))hold("DUPLICATE_ORIGINAL_POST_PACKET_OR_ROUTE");
+  packets.add(publication.postPacketSha256);routes.add(publication.routingIntentSha256);
   const post=await ports.readCustody("POST:"+slot);
   if(post.events.length===1){defer("HOLD_P6_HOSTED_DAY8_RUNTIME_POST_INTENT_UNKNOWN_NO_REPLAY");continue;}
   if(post.events.length===2){
    const run=await get("/actions/runs/"+post.events[1].childRunId);
    checkContinuationChild(run,post.events[1],ctx.head,CONDITIONAL_PAID_WORKFLOW,"P5 POST "+publication.postPacketSha256,clock());
-   if(run.status!=="completed"){defer("POST_CHILD_PENDING");continue;}
+   knownPeers.push({slot,runId:run.id,postPacketSha256:publication.postPacketSha256});
+   if(run.status!=="completed"){defer("POST_CHILD_PENDING",false);continue;}
    if(run.conclusion!=="success"){defer("HOLD_P6_HOSTED_DAY8_RUNTIME_POST_CHILD_FAILED_NO_REPLAY");continue;}
    let executionProof;
    const result=await observeWorkflow(c,{id:run.id,createdAtUtc:post.events[0].recordedAtUtc,workflow:CONDITIONAL_PAID_WORKFLOW,
@@ -119,17 +124,34 @@ export async function runHostedDay8Continuation(e,{ctx,ports,get,guard,readBudge
   }
   const at=clock();
   if(at<Date.parse(publication.childDispatchEarliestUtc)||at>=Date.parse(publication.postDispatchHardLatestUtc))continue;
-  admissions.push({workflow:CONDITIONAL_PAID_WORKFLOW,run:async prior=>dispatchHostedDay8PostOnce(e,{slot,queryDigest,publication,publicationProof:proof,sourceCustody:await ports.readCustody("SOURCE:T-6h"),sourceRun,
-   publicationCustody:await ports.readCustody("PUBLISH:"+slot),policyCommitmentSha256:commitment,scope,history:prior,budget:await readBudget(),account:readAccount()},ports)});
+  admissions.push({workflow:CONDITIONAL_PAID_WORKFLOW,slot,postPacketSha256:publication.postPacketSha256,closesAt:Date.parse(publication.postDispatchHardLatestUtc),
+   run:async prior=>dispatchHostedDay8PostOnce(e,{slot,queryDigest,publication,publicationProof:proof,sourceCustody:await ports.readCustody("SOURCE:T-6h"),sourceRun,
+   publicationCustody:await ports.readCustody("PUBLISH:"+slot),policyCommitmentSha256:commitment,scope,history:prior,budget:await readBudget(),account:readAccount(),knownPeers:[...knownPeers]},ports)});
  }
  const evidence={protectedExecutionReceiptsVerified:verified,independentDurableSettlementsVerified:settled,zeroEligiblePublications:zero,failedSourceChildren:failed,externalIndependentSettlementVerified:verified>0&&settled===verified,scientificFamilyClosureGranted:false};
- if(!blocked&&admissions.length){
+ if(!admissionBlocked&&admissions.length){
   if(verifySettlementReady)await verifySettlementReady();
-  const first=admissions[0],prior=await history(first.workflow);
-  if(prior.workflow_runs.some(r=>r.status!=="completed"))defer(first.workflow===CONDITIONAL_PAID_WORKFLOW?"POST_CHILD_PENDING":"PUBLICATION_CHILD_PENDING");
-  else{
-   const result=await first.run(prior);
-   return summary(result.status,{...evidence,workflowDispatches:result.workflowDispatches,acknowledgedCount:result.acknowledgedRunIds.length});
+  // The signing/index append remains serial. Distinct already-signed POST
+  // routes may share the existing per-packet child concurrency, as in the
+  // owner pilot. Earliest deadline first, at most the original four slots.
+  if(mode==="PUBLICATION"){
+   const first=admissions[0],prior=await history(first.workflow);
+   if(prior.workflow_runs.some(r=>r.status!=="completed"))defer("PUBLICATION_CHILD_PENDING");
+   else{
+    const result=await first.run(prior);
+    return summary(result.status,{...evidence,workflowDispatches:result.workflowDispatches,acknowledgedCount:result.acknowledgedRunIds.length});
+   }
+  }else if(mode==="POST"){
+   let dispatches=0,acks=0;
+   for(const a of admissions.sort((x,y)=>x.closesAt-y.closesAt||slots.indexOf(x.slot)-slots.indexOf(y.slot))){
+    if(clock()>=a.closesAt)continue;
+    const prior=await history(a.workflow),result=await a.run(prior);
+    dispatches+=result.workflowDispatches;acks+=result.acknowledgedRunIds.length;
+    if(result.status!=="EXACT_ORIGINAL_CHILD_ACKS_NOT_COLLECTION_PROOF"||result.acknowledgedRunIds.length!==1||result.workflowDispatches!==1)
+     return summary(result.status,{...evidence,workflowDispatches:dispatches,acknowledgedCount:acks});
+    knownPeers.push({slot:a.slot,runId:result.acknowledgedRunIds[0],postPacketSha256:a.postPacketSha256});
+   }
+   if(dispatches)return summary("EXACT_ORIGINAL_POST_PEER_ACKS_NOT_COLLECTION_PROOF",{...evidence,workflowDispatches:dispatches,acknowledgedCount:acks});
   }
  }
  return summary(blocked??"ORIGINAL_CONTINUATION_OBSERVATION_NO_NEW_DISPATCH",evidence);

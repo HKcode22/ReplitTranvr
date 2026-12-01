@@ -901,6 +901,10 @@ jobs:
           echo "mode=$(npx --no-install tsx scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs --window)" >> "$GITHUB_OUTPUT"
       - name: Three existing free account reads only
         if: steps.original-window.outputs.mode == 'SOURCE' || steps.original-window.outputs.mode == 'POST'
+        # A failed free-account observation must not suppress independent
+        # settlement of an already committed original. New paid admissions
+        # still require the intact fresh account receipt in the runtime.
+        continue-on-error: true
         env:
           AERODATABOX_API_KEY: ${{ secrets.AERODATABOX_API_KEY }}
         run: |
