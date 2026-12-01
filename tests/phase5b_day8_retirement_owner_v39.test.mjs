@@ -63,3 +63,24 @@ test("incomplete variable inventory fails closed",()=>{
  assert.throws(()=>variableMap([{total_count:2,variables:[{name:"x",value:"1"}]}]),/VARIABLE_COMPLETE/);
  assert.throws(()=>variableMap([{total_count:2,variables:[{name:"x",value:"1"},{name:"x",value:"2"}]}]),/VARIABLE_COMPLETE/);
 });
+
+test("a custody or settlement commit between the DB snapshot and terminal census holds without changing flags",async()=>{
+ for(const change of [
+  s=>s.settlements.pop(),
+  s=>s.custody.pop(),
+  s=>{s.unresolvedStops++;},
+  s=>{s.exactPolicy=false;}
+ ]){
+  const f=fixture();let n=0;
+  f.deps.readDb=async()=>{if(++n===2)change(f.state);return structuredClone(f.state);};
+  await assert.rejects(retireOriginalDay8({...f.deps,mode:"RETIRE_ORIGINAL_DAY8_UNRESOLVED_NO_REPLAY"}),/CUSTODY_CHANGED_DURING_RETIREMENT|DB_SCOPE_OR_CLOCK/);
+  assert.equal(n,2);assert.deepEqual(f.writes,[]);
+ }
+});
+test("stale final snapshot cannot be used for the first flag mutation",async()=>{
+ const f=fixture();let now=ORIGINAL_CLOSE+1000;
+ f.deps.now=()=>now;
+ const read=f.deps.readVars;
+ f.deps.readVars=s=>{const v=read(s);now+=31000;return v;};
+ await assert.rejects(retireOriginalDay8(f.deps),/RETIREMENT_EVIDENCE_STALE/);assert.deepEqual(f.writes,[]);
+});

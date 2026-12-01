@@ -367,7 +367,7 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    // Only this disposable database: prove existing policy is never replaced,
    // then clear the synthetic row to model the actual unused installed stack.
    const {day8OwnerAdmissionAuthority,DAY8_OWNER_AUTHORITY_MIGRATION}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
-   const authority=day8OwnerAdmissionAuthority({actor:"HKcode22",main:"3984639013b4672e0fa4690c8e5b0eb78f91a453",head:"5cb08049526732c3ba93f2ab9a2db347858cbfa9",amendment:"e".repeat(40)});
+   const authority=day8OwnerAdmissionAuthority({actor:"HKcode22",main:"3984639013b4672e0fa4690c8e5b0eb78f91a453",head:"5cb08049526732c3ba93f2ab9a2db347858cbfa9",amendment:"23db3944093abf8f5bcb69a74cfb47a3b5cdad20"});
    const ownerScope={...scope,head:"3984639013b4672e0fa4690c8e5b0eb78f91a453",review:authority.digest,authority,authoritySqlBytes:readFileSync(DAY8_OWNER_AUTHORITY_MIGRATION[0])};
    await assert.rejects(commissionDay8HostedPolicyOnce(ownerScope),/POLICY_ORIGINAL_CUSTODY_PRESENT_NO_REPLAY/);
    await c.query("DELETE FROM phase6_private.day8_operation_policy_v39");
@@ -391,6 +391,21 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
     await assert.rejects(verifyHostedDay8EmptyCustody({reader:r2,writer:w2,ctx:{...ctx,reviewSha256:digest("fake-independent-review")}}),/READER_POLICY/);
     await assert.rejects(r2.query("SELECT * FROM phase6_private.day8_operation_policy_v39"),e=>e.code==="42501");
    }finally{await Promise.allSettled([r2.end(),w2.end()]);}
+   // Actual retirement SQL on the installed disposable V0121 schema,
+   // not a mocked query. Synthetic rows here are never collection evidence.
+   const {readRetirementDb}=await import("../review-tools/phase5b_day8_retire_owner.mjs");
+   const empty=await readRetirementDb(open);
+   assert.equal(empty.identityOk,true);assert.equal(empty.exactPolicy,true);
+   assert.equal(empty.unresolvedStops,0);assert.deepEqual(empty.custody,[]);assert.deepEqual(empty.settlements,[]);
+   assert.equal(new Date(empty.dbNow).toISOString(),empty.dbNow);
+   await c.query("INSERT INTO phase6_private.day8_operation_custody_v39(operation,ordinal,reviewed_main_sha,parent_run_id,child_run_id) VALUES('POST:HUB',0,$1,99101,NULL),('POST:HUB',1,$1,99101,99102)",[ownerScope.head]);
+   await c.query("INSERT INTO phase6_private.day8_post_settlement_v39(slot,reviewed_main_sha,post_run_id,observed_at_utc,recorded_at_utc,evidence_expiry_utc,retained_pre_rows) VALUES('HUB',$1,99102,statement_timestamp(),statement_timestamp(),statement_timestamp()+interval '1 hour',2)",[ownerScope.head]);
+   const populated=await readRetirementDb(open);
+   assert.equal(populated.exactPolicy,true);
+   assert.deepEqual(populated.custody,[{operation:"POST:HUB",ordinal:0,reviewed_main_sha:ownerScope.head,parent:99101,child:null},{operation:"POST:HUB",ordinal:1,reviewed_main_sha:ownerScope.head,parent:99101,child:99102}]);
+   assert.deepEqual(populated.settlements,[{slot:"HUB",reviewed_main_sha:ownerScope.head,postRun:99102,beforeExpiry:true}]);
+   assert.deepEqual((await readRetirementDb(open)).custody,populated.custody);
+   assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_post_settlement_v39")).rows[0].n,1);
   });
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
 });

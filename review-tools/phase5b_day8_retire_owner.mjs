@@ -62,13 +62,18 @@ function checkRun(x,runId,path){
  need(x?.id===runId&&x.head_sha===ORIGINAL_MAIN&&x.head_branch==="main"&&pathOf(x.path)===path&&x.event==="workflow_dispatch"&&x.run_attempt===1&&x.status==="completed"&&terminal.includes(x.conclusion),"ORIGINAL_RUN_NOT_TERMINAL");
  return x.conclusion==="success";
 }
+function checkDbSnapshot(state,now){
+ need(state?.identityOk===true&&state.exactPolicy===true&&Number.isFinite(Date.parse(state.dbNow))&&Date.parse(state.dbNow)>=ORIGINAL_CLOSE&&Math.abs(now-Date.parse(state.dbNow))<=60000,"DB_SCOPE_OR_CLOCK");
+ need(Array.isArray(state.custody)&&state.custody.length<=31&&Array.isArray(state.settlements)&&state.settlements.length<=4&&Number.isSafeInteger(state.unresolvedStops)&&state.unresolvedStops>=0,"CUSTODY_DENOMINATOR");
+}
+const custodyFingerprint=s=>JSON.stringify([s.custody,s.settlements,s.unresolvedStops]);
 export async function inspectRetirement({get,readDb,now=Date.now}){
  need(now()>=ORIGINAL_CLOSE,"ORIGINAL_WINDOW_OPEN");
  const main=()=>{need(get(ROOT+"/git/ref/heads/main").object.sha===ORIGINAL_MAIN&&get("repos/HKcode22/TravnrClockRelay/git/ref/heads/main").object.sha===RELAY,"MAIN_DRIFT");};
  main();
  const state=await readDb();
- need(state.identityOk===true&&state.exactPolicy===true&&Number.isFinite(Date.parse(state.dbNow))&&Date.parse(state.dbNow)>=ORIGINAL_CLOSE&&Math.abs(now()-Date.parse(state.dbNow))<=60000,"DB_SCOPE_OR_CLOCK");
- need(Array.isArray(state.custody)&&state.custody.length<=31&&Array.isArray(state.settlements)&&state.settlements.length<=4,"CUSTODY_DENOMINATOR");
+ checkDbSnapshot(state,now());
+ const originalFingerprint=custodyFingerprint(state);
  const children=new Map(),parents=new Set(),postIds=new Map();let allChildrenSuccessful=true,complete=true;
  for(const x of state.custody)need(ops.includes(x.operation)&&x.reviewed_main_sha===ORIGINAL_MAIN,"CUSTODY_SCOPE");
  for(const op of ops){
@@ -99,8 +104,13 @@ export async function inspectRetirement({get,readDb,now=Date.now}){
    need(!paths.has(pathOf(x.path)),"ORIGINAL_ROUTE_STILL_ACTIVE");
   }
  }
- main();need(now()>=ORIGINAL_CLOSE&&now()-Date.parse(state.dbNow)<=60000,"RETIREMENT_EVIDENCE_STALE");
- return {status:"ORIGINAL_WINDOWS_EXPIRED_CUSTODY_INSPECTED_NO_REPLAY",custodyRows:state.custody.length,settlementRows:settled.size,
+ // A final ACK/settlement may commit between the initial snapshot and the
+ // terminal run census. Reconcile once, after the census, rather than retire
+ // from an incomplete or stale view. Never replay a changed snapshot.
+ const finalState=await readDb();checkDbSnapshot(finalState,now());
+ need(custodyFingerprint(finalState)===originalFingerprint,"CUSTODY_CHANGED_DURING_RETIREMENT_INSPECT_AGAIN");
+ main();need(now()>=ORIGINAL_CLOSE&&now()-Date.parse(finalState.dbNow)<=60000,"RETIREMENT_EVIDENCE_STALE");
+ return {status:"ORIGINAL_WINDOWS_EXPIRED_CUSTODY_INSPECTED_NO_REPLAY",observedAtUtc:finalState.dbNow,custodyRows:state.custody.length,settlementRows:settled.size,
   acknowledgedChildren:children.size,allChildrenSuccessful,allOriginalOperationsAndSettlements:complete&&allChildrenSuccessful&&settled.size===4,
   unresolvedStops:state.unresolvedStops,scientificAcceptance:false,providerCalls:0,databaseWrites:0};
 }
@@ -119,6 +129,7 @@ export async function retireOriginalDay8({mode,get,readDb,readVars,patch,now=Dat
   if(!target.has(key)||target.get(key)===value)return;
   // Disable the hosted route first. Never re-enable on partial acknowledgement.
   if(key===SHARED)need(repo.get(ENABLE)==="0","HOSTED_STILL_ARMED");
+  need(Math.abs(now()-Date.parse(evidence.observedAtUtc))<=60000,"RETIREMENT_EVIDENCE_STALE");
   patch(scope,key,value);writes++;
   repo=readVars(false);env=readVars(true);exactFlags(repo,env);
   need((scope?env:repo).get(key)===value,"VARIABLE_ACK_UNKNOWN_INSPECT_ONLY");
@@ -130,6 +141,19 @@ export async function retireOriginalDay8({mode,get,readDb,readVars,patch,now=Dat
   originalPolicyAndCustodyPreserved:true,ordinaryPhase6Paused:true,phase6PaidGo:false};
 }
 
+// The production CLI and disposable PG16 fixture exercise these exact SQL
+// statements. The caller supplies a connected owner session, never raw data.
+export async function readRetirementDb(open){
+ const c=await open();
+ try{
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query("SET LOCAL statement_timeout='15000ms'; SET LOCAL lock_timeout='2000ms'");
+   const {rows:[x]}=await c.query("SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS \"dbNow\",(current_database()='neondb' AND current_user='neondb_owner' AND current_user=session_user AND current_setting('server_version_num')::int BETWEEN 160000 AND 169999 AND NOT pg_is_in_recovery() AND NOT (SELECT rolsuper FROM pg_roles WHERE rolname=current_user)) AS \"identityOk\",((SELECT count(*) FROM phase6_private.day8_operation_policy_v39)=1 AND EXISTS(SELECT 1 FROM phase6_private.day8_operation_policy_v39 WHERE singleton AND reviewed_main_sha=$1 AND release_authority_kind='OWNER_APPROVED_BOUNDED_PAID' AND release_authority_sha256=$2 AND release_authority_sha256=encode(sha256(convert_to(release_authority_receipt,'UTF8')),'hex') AND independent_review_sha256=$2)) AS \"exactPolicy\",(SELECT count(*)::int FROM clean.adb_incident_stop WHERE NOT resolved) AS \"unresolvedStops\"",[ORIGINAL_MAIN,AUTHORITY]);
+   const custody=(await c.query("SELECT operation,ordinal,reviewed_main_sha,parent_run_id::float8 AS parent,child_run_id::float8 AS child FROM phase6_private.day8_operation_custody_v39 ORDER BY operation,ordinal")).rows;
+   const settlements=(await c.query("SELECT slot,reviewed_main_sha,post_run_id::float8 AS \"postRun\",(recorded_at_utc<evidence_expiry_utc) AS \"beforeExpiry\" FROM phase6_private.day8_post_settlement_v39 ORDER BY slot")).rows;
+   await c.query("ROLLBACK");return {...x,custody,settlements};
+ }finally{await c.end().catch(()=>{});}
+}
 async function cli(){
  const [mode,...rest]=process.argv.slice(2);
  need(rest.length===0&&process.env.GITHUB_ACTIONS!=="true"&&process.env.NODE_TLS_REJECT_UNAUTHORIZED!=="0","OWNER_CLI_ONLY");
@@ -147,16 +171,10 @@ async function cli(){
  need(["postgresql:","postgres:"].includes(u.protocol)&&decodeURIComponent(u.username)==="neondb_owner"&&u.password&&u.hostname.endsWith(".neon.tech")&&u.pathname==="/neondb"&&!u.hash&&u.searchParams.getAll("sslmode").length===1&&["require","verify-full"].includes(u.searchParams.get("sslmode"))&&[...u.searchParams.keys()].every(k=>["sslmode","channel_binding","connect_timeout","application_name"].includes(k)),"OWNER_TLS");
  u.searchParams.set("sslmode","verify-full");
  const {Client}=createRequire(resolve("package.json"))("pg");
- const readDb=async()=>{
+ const readDb=()=>readRetirementDb(async()=>{
   const c=new Client({connectionString:u.toString(),connectionTimeoutMillis:8000,query_timeout:30000,application_name:"phase5b_day8_retire_owner"});
-  try{
-   await c.connect();await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout='15000ms'; SET LOCAL lock_timeout='2000ms'");
-   const {rows:[x]}=await c.query("SELECT clock_timestamp()::text AS \"dbNow\",(current_database()='neondb' AND current_user='neondb_owner' AND current_user=session_user AND current_setting('server_version_num')::int BETWEEN 160000 AND 169999 AND NOT pg_is_in_recovery() AND NOT (SELECT rolsuper FROM pg_roles WHERE rolname=current_user)) AS \"identityOk\",((SELECT count(*) FROM phase6_private.day8_operation_policy_v39)=1 AND EXISTS(SELECT 1 FROM phase6_private.day8_operation_policy_v39 WHERE singleton AND reviewed_main_sha=$1 AND release_authority_kind='OWNER_APPROVED_BOUNDED_PAID' AND release_authority_sha256=$2 AND release_authority_sha256=encode(sha256(convert_to(release_authority_receipt,'UTF8')),'hex') AND independent_review_sha256=$2)) AS \"exactPolicy\",(SELECT count(*)::int FROM clean.adb_incident_stop WHERE NOT resolved) AS \"unresolvedStops\"",[ORIGINAL_MAIN,AUTHORITY]);
-   const custody=(await c.query("SELECT operation,ordinal,reviewed_main_sha,parent_run_id::float8 AS parent,child_run_id::float8 AS child FROM phase6_private.day8_operation_custody_v39 ORDER BY operation,ordinal")).rows;
-   const settlements=(await c.query("SELECT slot,reviewed_main_sha,post_run_id::float8 AS \"postRun\",(recorded_at_utc<evidence_expiry_utc) AS \"beforeExpiry\" FROM phase6_private.day8_post_settlement_v39")).rows;
-   await c.query("ROLLBACK");return {...x,custody,settlements};
-  }finally{await c.end().catch(()=>{});}
- };
+  try{await c.connect();return c;}catch(e){await c.end().catch(()=>{});throw e;}
+ });
  console.log(JSON.stringify(await retireOriginalDay8({mode,get,readDb,readVars,patch})));
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))cli().catch(e=>{console.error(/^HOLD_DAY8_RETIRE_[A-Z0-9_]+$/.test(e?.message??"")?e.message:"HOLD_DAY8_RETIRE_REDACTED_INSPECT_NO_REPLAY");process.exitCode=2;});
