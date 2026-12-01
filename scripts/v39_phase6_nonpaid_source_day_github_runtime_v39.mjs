@@ -26,6 +26,7 @@ import {admitP6ConditionalInstallAction,P6_CONDITIONAL_INSTALL_ACTIONS as CA,sta
 import {encodeP6PublicPolicyCommitment} from "./v39_phase5b_conditional_review_metadata_v39.mjs";
 import {DAY8_PLAN_SHA256,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR,requireHostedDay8PausedScope,assessDay8OriginalSourceBudget} from "./v39_phase6_day08_plan_preflight.mjs";
 import {readP5BHostedBudgetProjectionInSnapshot} from "./v39_phase5b_budget_reconcile_owner.mjs";
+import {readHostedDay8T24Preservation} from "./v39_phase5b_hosted_t24_preservation_readonly.mjs";
 const SHA=/^[a-f0-9]{64}$/,CODE=/^[a-f0-9]{40}$/;
 const PREPARE_LOGIN="phase5_p30_prepare_login_20261107";
 const CONFIRM="ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH";
@@ -72,6 +73,7 @@ function url(raw,login){
  * The protected job supplies only the existing private reader credential. */
 export const HOSTED_BUDGET_CATALOG_CONFIRM="VERIFY_EXISTING_HOSTED_BUDGET_ACL_NO_PROVIDER";
 export const HOSTED_BUDGET_LEDGER_CONFIRM="VERIFY_EXISTING_HOSTED_BUDGET_LEDGER_NO_PROVIDER";
+export const HOSTED_T24_PRESERVATION_CONFIRM="VERIFY_ORIGINAL_DAY8_T24_PRESERVATION_NO_PROVIDER";
 export const HOSTED_BUDGET_ROLES=Object.freeze([
  "phase6_private_frozen_reader_v39","phase5_fids_source_prod_20261107",
  "phase5_fids_prepare_prod_20261107","phase5_fids_budget_freeze_prod_20261108",
@@ -113,7 +115,8 @@ export function admitP6HostedBudgetCatalog(env){
  if(!env||env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
   env.GITHUB_REF!=="refs/heads/main"||env.GITHUB_EVENT_NAME!=="workflow_dispatch"||
   env.GITHUB_ACTOR!=="HKcode22"||env.GITHUB_RUN_ATTEMPT!=="1"||
-  ![HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM].includes(env.P6_NONPAID_SOURCE_CONFIRM)||
+  ![HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM].includes(env.P6_NONPAID_SOURCE_CONFIRM)||
+  env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_T24_PRESERVATION_CONFIRM&&env.GITHUB_TRIGGERING_ACTOR!=="HKcode22"||
   !CODE.test(env.GITHUB_SHA??"")||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==env.GITHUB_SHA||
   !p6ReviewedPolicyMatchesRuntime(env,env.P6_NONPAID_SOURCE_APPROVED_MAIN_SHA)||
   env.P6_NONPAID_SOURCE_RUNTIME_APPROVED!=="1"||env.V39_PHASE5_FREEZE_SIGNED!=="1"||
@@ -138,7 +141,8 @@ export function admitP6HostedBudgetCatalog(env){
  const reader=url(env.P6_PRIVATE_READER_DATABASE_URL,trust.expectedReaderSessionLogin);
  const ctx={mainSha:env.GITHUB_SHA};
  Object.defineProperties(ctx,{readerUrl:{value:reader.raw},readerLogin:{value:trust.expectedReaderSessionLogin},
-  ledgerRequested:{value:env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_BUDGET_LEDGER_CONFIRM}});
+  ledgerRequested:{value:env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_BUDGET_LEDGER_CONFIRM},
+  preservationRequested:{value:env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_T24_PRESERVATION_CONFIRM}});
  return Object.freeze(ctx);
 }
 export function projectP6HostedBudgetCatalog(rows){
@@ -212,7 +216,7 @@ async function runP6HostedBudgetCatalog(env){
  const ctx=admitP6HostedBudgetCatalog(env);
  const c=new pg.Client({connectionString:ctx.readerUrl,connectionTimeoutMillis:8000,query_timeout:20000});
  try{await c.connect();await c.query("SET ROLE phase6_private_frozen_reader_v39");
-  return await readP6HostedBudgetCatalog(c,ctx);
+  return ctx.preservationRequested?await readHostedDay8T24Preservation(c,ctx):await readP6HostedBudgetCatalog(c,ctx);
  }finally{await c.end();}
 }
 
@@ -711,7 +715,7 @@ export async function runP6NonpaidSourceDayGithub(env){
  }finally{if(publisher)await publisher.end().catch(()=>{});await reader.end().catch(()=>{});await raw.end().catch(()=>{});}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const operation=[HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM].includes(process.env.P6_NONPAID_SOURCE_CONFIRM)?runP6HostedBudgetCatalog:runP6NonpaidSourceDayGithub;
+ const operation=[HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM].includes(process.env.P6_NONPAID_SOURCE_CONFIRM)?runP6HostedBudgetCatalog:runP6NonpaidSourceDayGithub;
  operation(process.env).then(r=>{console.log(JSON.stringify(r));if(r.status?.startsWith("HOLD_"))process.exitCode=2;}).catch(e=>{
   const msg=String(e?.message??"");
   console.error(/^(HOLD_P6|REFUSED_P5)_[A-Z0-9_]+$/.test(msg)?msg:"HOLD_P6_NONPAID_SOURCE_DAY_RUNTIME_REDACTED");

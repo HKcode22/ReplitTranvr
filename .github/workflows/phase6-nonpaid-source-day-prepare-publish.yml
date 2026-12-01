@@ -40,7 +40,7 @@ on:
         default: ''
         type: string
       confirm:
-        description: 'Confirm exact reviewed day, current calendar, VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER, VERIFY_EXISTING_HOSTED_BUDGET_ACL_NO_PROVIDER, or VERIFY_EXISTING_HOSTED_BUDGET_LEDGER_NO_PROVIDER'
+        description: 'Confirm exact reviewed day, current calendar, VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER, VERIFY_EXISTING_HOSTED_BUDGET_ACL_NO_PROVIDER, VERIFY_EXISTING_HOSTED_BUDGET_LEDGER_NO_PROVIDER, or VERIFY_ORIGINAL_DAY8_T24_PRESERVATION_NO_PROVIDER'
         required: true
         type: string
   pull_request:
@@ -57,6 +57,8 @@ on:
       - 'scripts/v39_phase6_day08_plan_preflight.mjs'
       - 'scripts/v39_phase5b_budget_reconcile_owner.mjs'
       - 'migrations/staged/V0117__phase5b_frozen_rest_budget_aggregate_reader_v39.sql'
+      - 'migrations/staged/V0118__phase5b_day8_t24_preservation_aggregate_reader_v39.sql'
+      - 'scripts/v39_phase5b_hosted_t24_preservation_readonly.mjs'
       - 'tests/phase6_nonpaid_source_day_github_runtime_v39.test.mjs'
       - 'server/lib/disruption/phase6RollingCalendarHints_v39.mjs'
       - 'tests/phase6_rolling_calendar_hints_v39.test.mjs'
@@ -224,7 +226,7 @@ jobs:
     # No owner URL, signing key, publisher, provider or dispatch permission.
     environment: phase6-protected-runtime
     if: >-
-      ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.actor == 'HKcode22' && (inputs.confirm == 'VERIFY_EXISTING_HOSTED_BUDGET_ACL_NO_PROVIDER' || inputs.confirm == 'VERIFY_EXISTING_HOSTED_BUDGET_LEDGER_NO_PROVIDER') && inputs.run_day_index == '' && inputs.conditional_action == '' && inputs.conditional_review_sha256 == '' && inputs.conditional_review_base64 == '' && inputs.conditional_derivation_approval_base64 == '' && inputs.conditional_candidate_commitment_sha256 == '' && inputs.conditional_protocol_sha256 == '' && vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' && vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' && vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false' && vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha }}
+      ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.actor == 'HKcode22' && (inputs.confirm == 'VERIFY_EXISTING_HOSTED_BUDGET_ACL_NO_PROVIDER' || inputs.confirm == 'VERIFY_EXISTING_HOSTED_BUDGET_LEDGER_NO_PROVIDER' || (inputs.confirm == 'VERIFY_ORIGINAL_DAY8_T24_PRESERVATION_NO_PROVIDER' && github.triggering_actor == 'HKcode22')) && inputs.run_day_index == '' && inputs.conditional_action == '' && inputs.conditional_review_sha256 == '' && inputs.conditional_review_base64 == '' && inputs.conditional_derivation_approval_base64 == '' && inputs.conditional_candidate_commitment_sha256 == '' && inputs.conditional_protocol_sha256 == '' && vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' && vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' && vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false' && vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -255,7 +257,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '20', cache: npm}
       - run: npm ci --include=dev --no-audit --no-fund
-      - name: Read exact budget ACL and explicitly requested eligible aggregate ledger
+      - name: Read exact budget ACL or explicitly requested original preservation aggregate
         env:
           V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
           V39_P5_CALENDAR_HASH: ${{ secrets.V39_P5_CALENDAR_HASH }}

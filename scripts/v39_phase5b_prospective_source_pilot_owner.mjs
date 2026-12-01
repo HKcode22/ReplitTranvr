@@ -244,19 +244,22 @@ export const PILOT_PRESERVATION_SQL=`
  FROM joined LEFT JOIN task_uncertainty u USING(query_digest) GROUP BY query_digest,query_key ORDER BY query_key`;
 
 export function projectProspectivePilotPreservation(scope,rows,observedAtUtc){
+ return projectPilotPreservation(scope,rows,observedAtUtc,false);
+}
+function projectPilotPreservation(scope,rows,observedAtUtc,restricted){
  checkScope(scope);const observed=ms(observedAtUtc);
  const fields=["pre_rows","cutoff_safe_pre_rows","verified_pre_rows","durable_packet_b_rows","conditional_packet_b_rows","witnessed_conditional_packet_b_rows"];
  if(!Array.isArray(rows)||rows.length!==4)hold("READBACK_DENOMINATOR");
  const seen=new Set(),keys=new Set(),expiries=[],perQuery=[],totals=Object.fromEntries([...fields,"witnessed_packet_b_rows","bound_member_observations","uncertain_rows","reservations","reserved_units","bindings","timely_bindings"].map(k=>[k,0]));
  for(const r of rows){
-  if(!SHA(r.query_digest)||seen.has(r.query_digest)||!scope.queryKeys.includes(r.query_key)||keys.has(r.query_key)||
+  if((!restricted&&(!SHA(r.query_digest)||seen.has(r.query_digest)))||!scope.queryKeys.includes(r.query_key)||keys.has(r.query_key)||
    ![r.reserved,r.bound,r.timely_bound].every(x=>typeof x==="boolean")||r.bound&&!r.reserved||r.timely_bound&&!r.bound||
    ![0,2].includes(r.reserved_units)||r.reserved_units!==Number(r.reserved)*2||!COUNT(r.uncertain_rows)||
    fields.some((k,i)=>!COUNT(r[k])||i>0&&r[k]>r[fields[i-1]])||!r.bound&&r.pre_rows!==0||
    !COUNT(r.witnessed_packet_b_rows)||r.witnessed_packet_b_rows>r.durable_packet_b_rows||r.witnessed_conditional_packet_b_rows>r.witnessed_packet_b_rows||
    (r.bound?(!COUNT(r.bound_member_observations)||r.pre_rows>r.bound_member_observations):r.bound_member_observations!==null))hold("READBACK_COUNTS_OR_IDENTITY");
   if(r.durable_packet_b_rows>0){if(ms(r.evidence_expires_at_utc)<=observed)hold("READBACK_EVIDENCE_EXPIRED");expiries.push(ms(r.evidence_expires_at_utc));}
-  seen.add(r.query_digest);keys.add(r.query_key);for(const k of [...fields,"witnessed_packet_b_rows","uncertain_rows"])totals[k]+=r[k];
+  if(!restricted)seen.add(r.query_digest);keys.add(r.query_key);for(const k of [...fields,"witnessed_packet_b_rows","uncertain_rows"])totals[k]+=r[k];
   totals.bound_member_observations+=r.bound_member_observations??0;
   totals.reservations+=Number(r.reserved);totals.reserved_units+=r.reserved_units;totals.bindings+=Number(r.bound);totals.timely_bindings+=Number(r.timely_bound);
   perQuery.push({queryKey:r.query_key,reserved:r.reserved,bound:r.bound,timelyBound:r.timely_bound,reservedUnits:r.reserved_units,
@@ -268,10 +271,32 @@ export function projectProspectivePilotPreservation(scope,rows,observedAtUtc){
   observedAtUtc:iso(observedAtUtc),runDayIndex:scope.runDayIndex,horizon:scope.horizon,...totals,
   source_opportunities:4,unbound_query_count:4-totals.bindings,all_selected_queries_have_original_member_counts:totals.bindings===4,
   member_counts_are_distinct_flights:false,eligible_member_denominator_certified:false,perQuery,
-  minimumEvidenceExpiryUtc:expiries.length?new Date(Math.min(...expiries)).toISOString():null,independentOwnerReadback:true,
+  minimumEvidenceExpiryUtc:expiries.length?new Date(Math.min(...expiries)).toISOString():null,independentOwnerReadback:!restricted,
   existingVerifiedTaskReceiptRequired:true,packetBytesHashVerifiedInDatabase:true,sourceContentsRetrieved:false,
   actualPostEvidence:false,physicalOutcomeCertified:false,trainingEligibilityCertified:false,scientificFamilyClosureGranted:false,
   providerCalls:0,databaseWrites:0};
+}
+
+/** Shared count validation without synthesizing private identifiers.
+ * The exact restricted projection establishes digest uniqueness in SQL. */
+export function projectHostedDay8T24Preservation(v,observedAtUtc){
+ if(!v||Object.keys(v).sort().join("|")!=="calendarSha256|manifestSha256|originalQueryIdentityDistinct|rows|schema|unresolvedDatabaseStops"||
+  v.schema!=="v39.phase5b.day8-t24-preservation-aggregate.v1"||v.manifestSha256!==PILOT_MANIFEST||v.calendarSha256!==PILOT_CALENDAR||
+  v.originalQueryIdentityDistinct!==true||!COUNT(v.unresolvedDatabaseStops)||!Array.isArray(v.rows)||v.rows.length!==4)hold("HOSTED_AGGREGATE_SCOPE");
+ const fields="bound|bound_member_observations|conditional_packet_b_rows|cutoff_safe_pre_rows|durable_packet_b_rows|evidence_expires_at_utc|pre_rows|query_key|reserved|reserved_units|timely_bound|uncertain_rows|verified_pre_rows|witnessed_conditional_packet_b_rows|witnessed_packet_b_rows";
+ const rows=v.rows.map(r=>{
+  if(!r||Object.keys(r).sort().join("|")!==fields)hold("HOSTED_AGGREGATE_SHAPE");
+  const expiry=r.evidence_expires_at_utc;
+  if(expiry!==null&&(typeof expiry!=="string"||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(expiry)||!Number.isFinite(Date.parse(expiry))))hold("HOSTED_AGGREGATE_EXPIRY");
+  if((r.durable_packet_b_rows>0)!==(expiry!==null))hold("HOSTED_AGGREGATE_EXPIRY");
+  return {...r,evidence_expires_at_utc:expiry===null?null:new Date(expiry)};
+ });
+ const out=projectPilotPreservation(readProspectivePilotScope("T-24h",undefined,8),rows,observedAtUtc,true);
+ const complete=ms(observedAtUtc)>=Date.parse("2026-12-02T06:00:00.000Z");
+ return {...out,status:v.unresolvedDatabaseStops!==0?"HOLD_HOSTED_T24_UNRESOLVED_STOP":!complete?"HOSTED_T24_ORIGINAL_CUTOFFS_NOT_COMPLETE_NO_GO":
+  out.witnessed_packet_b_rows>0&&out.uncertain_rows===0?"HOSTED_T24_WITNESSED_PACKET_B_AGGREGATE_OBSERVED_NO_GO":"HOSTED_T24_WITNESS_ABSENT_OR_UNCERTAIN_NO_GO",
+  unresolvedDatabaseStops:v.unresolvedDatabaseStops,completeOriginalCutoffsObserved:complete,independentRestrictedReadback:false,
+  independentOwnerReadback:false,paidAdmissionGranted:false,phase6PaidGo:false};
 }
 
 /** Existing Replit owner connection, read-only transaction. No new credential. */

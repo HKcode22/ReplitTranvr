@@ -2,6 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {PILOT_MANIFEST,PILOT_CALENDAR,PILOT_PRESERVATION_SQL,readProspectivePilotScope,projectProspectivePilotPreservation} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
+import {DAY8_T24_PROJECTION_PATH,DAY8_T24_PROJECTION_READ_SQL,readHostedDay8T24Preservation} from "../scripts/v39_phase5b_hosted_t24_preservation_readonly.mjs";
 import pg from "pg";
 import {readInventory,readNativeShapeInventory} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
 import {conditionalPreparedRead} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
@@ -176,6 +179,39 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    assert.equal((await c.query("SELECT count(*)::int n FROM clean.fids_query_response WHERE raw_payload IS NOT NULL AND raw_expired_at_utc IS NULL")).rows[0].n,before);
    assert.equal((await c.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
    assert.ok(!JSON.stringify(x).includes(pqi));
+  });
+  await t.test("S009/S012 actual PG16 aggregate owner parity and function-only restricted ACL",async()=>{
+   await c.query("ALTER TABLE clean.phase5_fids_allowed_query_v39 ADD COLUMN query_key text; ALTER TABLE clean.phase5_cd_pre_task_v39 ADD COLUMN task_id bigint, ADD COLUMN verified_snapshot_id bigint, ADD COLUMN verified_receipt_sha256 text, ADD COLUMN packet_sha256 text, ADD COLUMN selected_native_t_utc timestamptz, ADD COLUMN prediction_cutoff_utc timestamptz, ADD COLUMN reviewed_source_rights_sha256 text, ADD COLUMN source_expires_at_utc timestamptz, ADD COLUMN verified_at_utc timestamptz, ADD COLUMN flight_instance_id text; ALTER TABLE clean.flight_snapshots ADD COLUMN frame_hash text, ADD COLUMN config_hash text; ALTER TABLE phase7_private.pre_fragment_v39 ADD COLUMN packet_sha256 text, ADD COLUMN packet_bytes bytea; CREATE TABLE clean.phase5_t24_postcommit_witness_v39(snapshot_id bigint,flight_instance_id text,source_query_digest text,population_query_id uuid,fids_response_hash text,rights_review_sha256 text,frame_hash text,config_hash text,selected_t_native_utc timestamptz,t24_cutoff_utc timestamptz,post_pre_commit_db_observed_at_utc timestamptz); CREATE TABLE clean.adb_incident_stop(resolved boolean); CREATE TABLE phase6_private.signed_run_day_index_revision_v39(id bigint)");
+   const role="phase6_private_frozen_reader_v39",login="phase6_private_reader_login_day8_ci";
+   await a.query("CREATE ROLE "+role+" NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS; CREATE ROLE "+login+" LOGIN NOINHERIT NOSUPERUSER NOCREATEROLE NOCREATEDB PASSWORD 'ci-only-scope'; GRANT "+role+" TO "+login+" WITH INHERIT FALSE, SET TRUE");
+   await c.query("GRANT USAGE ON SCHEMA phase6_private TO "+role+"; GRANT SELECT ON phase6_private.signed_run_day_index_revision_v39,phase6_private.frozen_native_packet_v39 TO "+role);
+   await c.query("UPDATE clean.adb_phase6_authorization SET enabled=false");
+   await c.query("INSERT INTO clean.adb_phase6_authorization VALUES($1,$2,true,NULL)",[PILOT_MANIFEST,PILOT_CALENDAR]);
+   const scope=readProspectivePilotScope("T-24h",undefined,8);
+   await c.query("INSERT INTO clean.adb_phase6_calendar_day VALUES($1,8,$2)",[PILOT_CALENDAR,scope.serviceStartUtc]);
+   for(const k of scope.queryKeys)await c.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,query_key,manifest_sha256,run_day_index,horizon,planned_dispatch_utc,rights_review_sha256,prediction_cutoff_utc) VALUES($1,$2,$3,8,'T-24h',$4,$5,'2026-12-02T04:00:00Z')",[digest(k),k,PILOT_MANIFEST,scope.plannedDispatchUtc,rights]);
+   await c.query(readFileSync(DAY8_T24_PROJECTION_PATH,"utf8"));
+   const reader=new pg.Client({connectionString:ownerUrl.replace("neondb_owner:ci-only-scope",login+":ci-only-scope")});
+   try{
+    await reader.connect();await reader.query("SET ROLE "+role);
+    const at=(await c.query("SELECT clock_timestamp() at")).rows[0].at;
+    const rows=(await c.query(PILOT_PRESERVATION_SQL,[PILOT_MANIFEST,"T-24h",scope.plannedDispatchUtc,8])).rows;
+    const owner=projectProspectivePilotPreservation(scope,rows,at),ctx={mainSha:"a".repeat(40),readerLogin:login};
+    const hosted=await readHostedDay8T24Preservation(reader,ctx);
+    assert.deepEqual(hosted.perQuery,owner.perQuery);assert.equal(hosted.aggregateProjectionVerified,true);
+    assert.equal(hosted.independentRestrictedReadback,true);assert.equal(hosted.independentOwnerReadback,false);
+    assert.equal(hosted.durable_packet_b_rows,0);assert.equal(hosted.phase6PaidGo,false);
+    assert(!JSON.stringify(hosted).includes(rows[0].query_digest));
+    await assert.rejects(reader.query("SELECT raw_payload FROM clean.fids_query_response"),e=>e.code==="42501");
+    await assert.rejects(reader.query("SELECT packet_bytes FROM phase7_private.pre_fragment_v39"),e=>e.code==="42501");
+    await assert.rejects(reader.query(DAY8_T24_PROJECTION_READ_SQL),/RESTRICTED_READONLY_CONTEXT/);
+    await c.query("INSERT INTO clean.adb_incident_stop VALUES(false)");
+    const stopped=await readHostedDay8T24Preservation(reader,ctx);
+    assert.equal(stopped.status,"HOLD_HOSTED_T24_UNRESOLVED_STOP");assert.equal(stopped.unresolvedDatabaseStops,1);
+    await c.query("DELETE FROM clean.phase5_fids_allowed_query_v39 WHERE query_digest=$1",[digest(scope.queryKeys[0])]);
+    await assert.rejects(readHostedDay8T24Preservation(reader,ctx),/ORIGINAL_QUERY_DENOMINATOR/);
+    assert.equal((await reader.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
+   }finally{await reader.end();}
   });
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
 });

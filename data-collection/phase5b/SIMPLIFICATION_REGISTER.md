@@ -85,3 +85,6 @@ The paid pause is indefinite until the owner resumes after review; a few elapsed
 
 
 **Nov30 S009/S012 I182/T179:** Existing paused hosted SOURCE review now uses actual database clock and frozen Day8 plan to observe exactly the one active T24/T6/T90 first-window four-query scope. Same restricted reader, signed review, and existing GH history; no extra query, worker or scheduler. Adjacent refresh, second partition, missing or already reserved member cannot become a new proposal. Later signed read-only readiness explicitly requires independently fresh T24 witness and withholds routable private proposals; do not infer later paid permission. Actual hosted adoption and separate witnessed custody gate remain incomplete.
+
+
+**S009/S012 I183/T180:** Existing restricted reader needs full durable Packet B counts. Stage fixed original Day8 T24 aggregate using the exact owner SQL; no digests/raw/flight rows, direct grants, new login or scheduler. A purpose-specific read at witnessed continuation, not horizon selection. V0118 staged separately from budget-only V0117; install only in reviewed coordinated release. Existing protected manual nonpaid mode gains no dispatch capability. Actual readback, hosted custody and scientific acceptance remain open.

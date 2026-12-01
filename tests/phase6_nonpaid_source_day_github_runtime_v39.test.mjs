@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {requireHostedDay8PausedScope} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
-import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM}
+import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex"),sha=c=>c.repeat(64),code="f".repeat(40);
 const fp=k=>h(k.export({format:"der",type:"spki"}));
@@ -479,6 +479,8 @@ test("S009 protected hosted catalog is manual main only, never uses owner, signe
  assert.equal(ctx.mainSha,code);assert.equal(JSON.stringify(ctx),JSON.stringify({mainSha:code}));
  assert.equal(ctx.ledgerRequested,false);
  assert.equal(admitP6HostedBudgetCatalog({...env,P6_NONPAID_SOURCE_CONFIRM:HOSTED_BUDGET_LEDGER_CONFIRM}).ledgerRequested,true);
+ assert.equal(admitP6HostedBudgetCatalog({...env,GITHUB_TRIGGERING_ACTOR:"HKcode22",P6_NONPAID_SOURCE_CONFIRM:HOSTED_T24_PRESERVATION_CONFIRM}).preservationRequested,true);
+ assert.throws(()=>admitP6HostedBudgetCatalog({...env,GITHUB_TRIGGERING_ACTOR:"other",P6_NONPAID_SOURCE_CONFIRM:HOSTED_T24_PRESERVATION_CONFIRM}),/HOSTED_BUDGET_CATALOG_SCOPE/);
  for(const change of [{GITHUB_ACTOR:"other"},{GITHUB_REF:"refs/heads/draft"},{GITHUB_RUN_ATTEMPT:"2"},
   {GITHUB_EVENT_NAME:"schedule"},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:anchor},{V39_P5_CALENDAR_HASH:sha("9")},
   {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{P6_PRIVATE_POST_PARENT_ENABLED:""},
@@ -564,4 +566,40 @@ test("S009 hosted budget refuses an unexpectedly broadened frozen reader instead
  assert.equal(out.status,"HOLD_HOSTED_BUDGET_AGGREGATE_PROJECTION_UNAVAILABLE");
  assert.equal(out.actualLedgerReadVerified,false);
  assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
+});
+
+
+test("S009/S012 hosted witness projection reuses exact owner counts without private identity or paid GO",async()=>{
+ const {exactDay8T24ProjectionBody,DAY8_T24_PROJECTION_CATALOG_SQL,DAY8_T24_PROJECTION_READ_SQL,readHostedDay8T24Preservation}=await import("../scripts/v39_phase5b_hosted_t24_preservation_readonly.mjs");
+ const {PILOT_MANIFEST,PILOT_CALENDAR,readProspectivePilotScope,projectHostedDay8T24Preservation}=await import("../scripts/v39_phase5b_prospective_source_pilot_owner.mjs");
+ const scope=readProspectivePilotScope("T-24h",undefined,8),at="2026-12-02T06:05:00.000Z";
+ const rows=scope.queryKeys.map(query_key=>({query_key,reserved:true,reserved_units:2,bound:true,timely_bound:true,bound_member_observations:1,
+  pre_rows:1,cutoff_safe_pre_rows:1,verified_pre_rows:1,durable_packet_b_rows:1,conditional_packet_b_rows:1,witnessed_conditional_packet_b_rows:1,witnessed_packet_b_rows:1,
+  uncertain_rows:0,evidence_expires_at_utc:"2026-12-03T02:00:00+00:00"}));
+ const v={schema:"v39.phase5b.day8-t24-preservation-aggregate.v1",manifestSha256:PILOT_MANIFEST,calendarSha256:PILOT_CALENDAR,
+  originalQueryIdentityDistinct:true,unresolvedDatabaseStops:0,rows};
+ const p=projectHostedDay8T24Preservation(v,at);
+ assert.equal(p.witnessed_packet_b_rows,4);assert.equal(p.independentRestrictedReadback,false);assert.equal(p.independentOwnerReadback,false);
+ assert.equal(p.status,"HOSTED_T24_WITNESSED_PACKET_B_AGGREGATE_OBSERVED_NO_GO");
+ assert.equal(projectHostedDay8T24Preservation({...v,unresolvedDatabaseStops:1},at).status,"HOLD_HOSTED_T24_UNRESOLVED_STOP");
+ assert.equal(projectHostedDay8T24Preservation(v,"2026-12-02T05:59:59.999Z").completeOriginalCutoffsObserved,false);
+ for(const x of [{...v,calendarSha256:sha("foreign")},{...v,originalQueryIdentityDistinct:false},{...v,rows:rows.slice(1)},
+  {...v,rows:rows.map(r=>({...r,query_digest:sha("must-not-export")}))}])
+  assert.throws(()=>projectHostedDay8T24Preservation(x,at),/HOSTED_AGGREGATE/);
+ const catalog={owner:"neondb_owner",body:exactDay8T24ProjectionBody(),definer:true,volatility:"s",returns_set:false,nargs:0,returns_jsonb:true,
+  language:"plpgsql",config:["search_path=pg_catalog, pg_temp","timezone=UTC"],can_execute:true,reader_grants:1,exact_grants:true,base_relations:13,base_isolated:true};
+ for(const fault of ["none","absent","drift","rollback","expired"]){
+  const calls=[];let clocks=0;
+  const client={query:async sql=>{calls.push(sql);
+   if(sql===DAY8_T24_PROJECTION_CATALOG_SQL)return fault==="absent"?{rowCount:0,rows:[]}:{rowCount:1,rows:[fault==="drift"?{...catalog,base_isolated:false}:catalog]};
+   if(sql===DAY8_T24_PROJECTION_READ_SQL)return {rowCount:1,rows:[{v}]};
+   if(sql==="ROLLBACK"&&fault==="rollback")throw Error("fixture unknown");
+   return {rowCount:0,rows:[]};
+  }};
+  const run=readHostedDay8T24Preservation(client,{mainSha:code,readerLogin:"fixture"},{readClock:async()=>fault==="expired"&&clocks++?"2026-12-03T02:00:00.000Z":at});
+  if(fault==="drift"||fault==="rollback"||fault==="expired")await assert.rejects(run,/HOLD_P6_HOSTED_T24_PRESERVATION_/);
+  else{const o=await run;assert.equal(o.independentRestrictedReadback,fault==="none");assert.equal(o.phase6PaidGo,false);}
+  assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
+  if(fault==="absent"||fault==="drift")assert(!calls.includes(DAY8_T24_PROJECTION_READ_SQL));
+ }
 });
