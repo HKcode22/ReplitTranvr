@@ -304,3 +304,18 @@ test("Day8 successor permits only the separately evidenced runtime and retention
  assert.notEqual(run("c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027","c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027").status,0);
  assert.notEqual(run("a".repeat(40),"3fa7ace6ceed8711edf2becb3f4506d1dad684e4").status,0);
 });
+
+test("990 exact CI demands distinct mandatory paths, successful real job steps and no draft auto-promotion",()=>{
+ const start=source.indexOf("target_990_ci_ok(){"),end=source.indexOf("target_990_review_ok(){");
+ assert(start>=0&&end>start);
+ const defs=source.slice(start,end),paths=[...defs.matchAll(/"([a-z0-9-]+\.yml)"/g)].map(m=>".github/workflows/"+m[1]);
+ assert.equal(paths.length,20);
+ const rows=paths.map(path=>({path,head_sha:head,event:"pull_request",run_attempt:1,status:"completed",conclusion:"success"}));
+ const run=x=>spawnSync("bash",["-c",defs+'\ntarget_990_ci_ok "$CHECKS" "$HEAD"'],{encoding:"utf8",env:{...process.env,HEAD:head,CHECKS:JSON.stringify(x)}}).status;
+ assert.equal(run({total_count:20,workflow_runs:rows}),0);
+ assert.notEqual(run({total_count:20,workflow_runs:[...rows.slice(0,19),rows[0]]}),0);
+ assert.notEqual(run({total_count:20,workflow_runs:[...rows.slice(0,19),{...rows[19],conclusion:"failure"}]}),0);
+ assert.notEqual(run({total_count:20,workflow_runs:[...rows.slice(0,19),{...rows[19],run_attempt:2}]}),0);
+ assert.match(source,/if \[\[ "\$num" == 990 \]\];then[\s\S]*?EXACT_990_DRAFT_NO_AUTO_REVIEW[\s\S]*?target_990_review_ok "\$head"/);
+ assert.match(source,/TARGET_PR=990\n OLD=d01dfe5e28e45a0bc44467d438007b9eff112759/);
+});
