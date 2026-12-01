@@ -37,7 +37,7 @@ now="$(date -u +%s)"
 [[ "$now" -ge "$(date -u -d '2026-11-30 22:25:00' +%s)" && "$now" -lt "$(date -u -d '2026-12-01 15:50:00' +%s)" ]] || hold ORIGINAL_PREWINDOW_CLOSED
 stage=FETCH_EXACT_HELPERS
 fetch_exact scripts/v39_phase5b_source_only_successor_owner.sh "$D/cutover.sh"
-fetch_exact scripts/v39_phase5b_day8_migration_stack_owner.mjs "$D/stack.mjs"
+fetch_exact review-tools/v39_phase5b_day8_migration_stack_owner.mjs "$D/stack.mjs"
 fetch_exact scripts/v39_phase5b_post_cutover_pin_readonly.sh "$D/pins.sh"
 fetch_exact scripts/v39_phase5b_scientific_pause_owner.sh "$D/pause.sh"
 fetch_exact scripts/v39_phase5b_prewindow_fence_owner.mjs "$D/prewindow-fence.mjs"
@@ -56,13 +56,14 @@ else
 fi
 M="$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha)"
 stage=MIGRATION_STACK
-state="$(node "$D/stack.mjs" INSPECT_STACK_READONLY "$H" "$M")"
+# One installer invocation performs its own fresh readback before deciding
+# whether any DDL is needed; the prior outer catalog census was redundant.
+state="$(node "$D/stack.mjs" INSTALL_REVIEWED_STACK_ONCE "$H" "$M")"
 printf '%s\n' "$state"
-case "$(jq -er .state <<<"$state")" in
- ABSENT_STACK_NO_GO) node "$D/stack.mjs" INSTALL_REVIEWED_STACK_ONCE "$H" "$M";;
- INSTALLED_STACK_READBACK_NO_GO) printf 'EXACT_STACK_ALREADY_INSTALLED_NOT_REPEATED\n';;
- *) hold UNKNOWN_STACK_NO_REPLAY;;
-esac
+jq -e '.schema=="v39.phase5b.day8-migration-stack-owner.v1" and .state=="INSTALLED_STACK_READBACK_NO_GO" and .unresolvedStops==0 and .phase6PaidGo==false and .providerCalls==0 and .studyDataWrites==0 and .policyRowsWritten==0 and .claimWrites==0 and (.schemaDdlCommitted==true or (.schemaDdlCommitted==false and .exactStackReused==true))' <<<"$state" >/dev/null || hold UNKNOWN_STACK_NO_REPLAY
+if [[ "$(jq -r .schemaDdlCommitted <<<"$state")" == false ]];then
+ printf 'EXACT_STACK_ALREADY_INSTALLED_NOT_REPEATED\n'
+fi
 stage=HOSTED_POLICY
 policy="$(node "$D/stack.mjs" INSPECT_HOSTED_POLICY_READONLY "$H" "$M")"
 printf '%s\n' "$policy"

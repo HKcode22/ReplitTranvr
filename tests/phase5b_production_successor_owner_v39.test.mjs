@@ -337,7 +337,7 @@ test("990 exact CI demands distinct mandatory paths, successful real job steps a
 });
 
 test("staged hosted readiness receipt is exact, redacted, fresh and never a paid GO",async()=>{
- const {validateDay8StagedReadinessReceipt}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+ const {validateDay8StagedReadinessReceipt}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
  const head="b".repeat(40),review="c".repeat(64),at=Date.parse("2026-12-01T08:00:00.000Z"),p={head,runId:123456,startedAt:at-1000,completedAt:at+1000,now:at+2000};
  const x={schema:"v39.phase5b.hosted-day8-staged-readiness.v1",status:"EXACT_STAGED_HOSTED_DAY8_RESTRICTED_READBACK_NO_GO",headSha:head,reviewSha256:review,runId:"123456",observedAtUtc:new Date(at).toISOString(),restrictedReaderVerified:true,restrictedPublisherVerified:true,originalCustodyKeys:11,emptyOriginalCustody:true,budgetLedgerVerified:true,t24CatalogVerified:true,settlementCatalogVerified:true,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  assert.equal(validateDay8StagedReadinessReceipt(x,p,review),true);
@@ -353,13 +353,19 @@ test("S009 single owner launcher has named failures and skips exact installed st
  assert.match(launcher,/INDEPENDENT_EXACT_HEAD_REVIEW_MISSING/);
  assert.match(launcher,/DRAFT_NO_AUTO_PROMOTION/);
  assert.match(launcher,/EXACT_STACK_ALREADY_INSTALLED_NOT_REPEATED/);
+ assert.equal((launcher.match(/INSTALL_REVIEWED_STACK_ONCE/g)??[]).length,1);
+ assert.doesNotMatch(launcher,/INSPECT_STACK_READONLY/);
+ assert.match(launcher,/fetch_exact review-tools\/v39_phase5b_day8_migration_stack_owner\.mjs/);
+ // Owner-only entrypoint is not imported by tracked runtime/build scripts.
+ const refs=spawnSync("git",["grep","-l","-F","v39_phase5b_day8_migration_stack_owner.mjs","--","client","server","shared","scripts"],{encoding:"utf8"});
+ assert.equal(refs.status,1,refs.stdout||refs.stderr);
  assert.match(launcher,/EXACT_POLICY_EXISTS_VERIFY_STAGED_PINS_BEFORE_ARM_NO_REPLAY/);
  assert.match(launcher,/PAID_EXECUTION_NOT_ARMED/);
  assert.match(launcher,/EXACT_MERGE_REQUIRED/);
  assert.match(launcher,/LOCAL_CHANGES_PRESERVED/);
  assert.match(launcher,/V6_WORKSPACE_READY_FOR_PUBLICATION/);
  assert.match(launcher,/phase5b_day8_offline_ci\.jq/);
- assert.match(readFileSync(new URL("../scripts/v39_phase5b_day8_migration_stack_owner.mjs",import.meta.url),"utf8"),/phase5b_day8_offline_ci\.jq/);
+ assert.match(readFileSync(new URL("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs",import.meta.url),"utf8"),/phase5b_day8_offline_ci\.jq/);
  assert.match(launcher,/assertFencedDay8CustodyClear/);
  assert.match(launcher,/git switch --detach "\$M"/);
  assert.doesNotMatch(launcher,/\bgh pr ready\b|\bgit reset\b|\bgit checkout\b|VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE/);

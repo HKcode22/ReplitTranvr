@@ -87,7 +87,13 @@ export async function installDay8MigrationStack({open,sqlBytes,assertPinned,pers
  need(typeof assertPinned==="function"&&typeof persistIntent==="function","EXPLICIT_RELEASE_GUARDS");
  const bodies=reviewedDay8MigrationBodies(sqlBytes);await assertPinned();
  const before=await fresh(open,bodies);
- need(before.state==="ABSENT_STACK_NO_GO"&&before.unresolvedStops===0,"ABSENT_STACK_AND_CLEAR_STOP_REQUIRED");
+ // The same authenticated installer can reuse a fully verified existing
+ // catalog. No DDL, new connection, mutation fence, or new intent on reuse.
+ // A partial, changed or uncertain stack still fails in catalog(); STOP
+ // still prevents a release from moving toward commissioning.
+ need(before.unresolvedStops===0,"ABSENT_STACK_AND_CLEAR_STOP_REQUIRED");
+ if(before.state==="INSTALLED_STACK_READBACK_NO_GO")return receipt(before,{schemaDdlCommitted:false,exactStackReused:true});
+ need(before.state==="ABSENT_STACK_NO_GO","ABSENT_STACK_AND_CLEAR_STOP_REQUIRED");
  const c=await open();let committing=false;
  let applied;
  try{
@@ -205,7 +211,7 @@ async function cli(){
  };
  const work=realpathSync(process.cwd()),self=fileURLToPath(import.meta.url),temp=resolve(self,"..");
  const fetchBytes=path=>{const r=get("repos/"+REPO+"/contents/"+path+"?ref="+head);need(r.type==="file"&&r.path===path&&r.encoding==="base64","EXACT_GITHUB_FILE");const b=Buffer.from(r.content,"base64");need(b.length===r.size&&blob(b)===r.sha,"GITHUB_BLOB");return b;};
- need(readFileSync(self).equals(fetchBytes("scripts/v39_phase5b_day8_migration_stack_owner.mjs")),"SELF_BLOB_DRIFT");
+ need(readFileSync(self).equals(fetchBytes("review-tools/v39_phase5b_day8_migration_stack_owner.mjs")),"SELF_BLOB_DRIFT");
  const ciFilter=fetchBytes("review-tools/phase5b_day8_offline_ci.jq").toString("utf8");
  const sqlBytes=DAY8_MIGRATIONS.map(([p])=>fetchBytes("migrations/staged/"+p));
  for(const [name,path] of [["pins.sh","scripts/v39_phase5b_post_cutover_pin_readonly.sh"],["pause.sh","scripts/v39_phase5b_scientific_pause_owner.sh"]])need(readFileSync(join(temp,name)).equals(fetchBytes(path)),"REVIEWED_GUARD_BLOB");

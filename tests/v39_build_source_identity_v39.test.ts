@@ -50,6 +50,20 @@ describe("V39 build source identity", () => {
     expect(resolveBuildGitHead(reviewed, root)).toBe(reviewed);
   });
 
+  it("does not require a receiver repin for committed standalone owner-tool changes", () => {
+    const root=makeRepo();
+    mkdirSync(join(root,"review-tools"));
+    const tool=join(root,"review-tools","owner.mjs");
+    writeFileSync(tool,"export const ownerProcedure=1;\n");
+    git(root,["add","review-tools"]);git(root,["commit","--quiet","-m","owner baseline"]);
+    const reviewed=git(root,["rev-parse","HEAD"]);
+    writeFileSync(tool,"export const ownerProcedure=2;\n");
+    git(root,["add","review-tools"]);git(root,["commit","--quiet","-m","owner only"]);
+    expect(resolveBuildGitHead(reviewed,root)).toBe(reviewed);
+    writeFileSync(join(root,"server","index.ts"),"export const version=2;\n");
+    expect(()=>resolveBuildGitHead(reviewed,root)).toThrow("V39_BUILD_SOURCE_PIN_MISMATCH");
+  });
+
   it("rejects a valid ancestor whose executable inputs differ", () => {
     const root = makeRepo();
     const reviewed = git(root, ["rev-parse", "HEAD"]);
