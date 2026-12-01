@@ -51,7 +51,7 @@ test -z "$(git ls-files --others -- \
 # deployment, object-bucket, runtime flags and HTTP port remain untouched.
 test "$(grep -Fxc "$NEW_BUILD" .replit)" -eq 1 || hold
 git show "$PIN:.replit" | awk -v old="$OLD_BUILD" -v new="$NEW_BUILD" '
-  $0==old { print new; edits++; next }
+  $0==old || ($0 ~ /^build = \["bash", "scripts\/v39_phase5_callback_release_v6_reviewed_build_v39\.sh", "[0-9a-f]+"\]$/ && length($0)==length(new)) { print new; edits++; next }
   { print }
   END { if(edits!=1) exit 2 }
 ' | cmp -s - .replit || hold

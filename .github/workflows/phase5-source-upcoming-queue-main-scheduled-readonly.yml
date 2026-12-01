@@ -868,6 +868,8 @@ jobs:
       P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED || '' }}
       P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA || '' }}
       P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256 || '' }}
+      P6_CONDITIONAL_POST_RECEIPTS_APPROVED: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED || '' }}
+      P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256: ${{ vars.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256 || '' }}
       P5_AUTO_SOURCE_DISPATCH_ENABLED: ${{ vars.P5_AUTO_SOURCE_DISPATCH_ENABLED || '' }}
       P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED || '' }}
       P5_T24_AUTO_DISPATCH_ENABLED: ${{ vars.P5_T24_AUTO_DISPATCH_ENABLED || '' }}
@@ -889,14 +891,14 @@ jobs:
           node-version: '20'
           cache: npm
       - run: npm ci --include=dev --no-audit --no-fund
-      - name: Coarse original source window only, not admission
+      - name: Coarse original Day8 mode only, not admission
         id: original-window
         run: |
           set -Eeuo pipefail
           set +x
-          echo "due=$(npx --no-install tsx scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs --window)" >> "$GITHUB_OUTPUT"
+          echo "mode=$(npx --no-install tsx scripts/v39_phase5b_hosted_day8_source_runtime_v39.mjs --window)" >> "$GITHUB_OUTPUT"
       - name: Three existing free account reads only
-        if: steps.original-window.outputs.due == 'true'
+        if: steps.original-window.outputs.mode == 'SOURCE' || steps.original-window.outputs.mode == 'POST'
         env:
           AERODATABOX_API_KEY: ${{ secrets.AERODATABOX_API_KEY }}
         run: |
@@ -904,8 +906,8 @@ jobs:
           set +x
           umask 077
           node review-tools/p6_launch_free_account_audit_v39.mjs > "$RUNNER_TEMP/p6-day8-hosted-account.json"
-      - name: Independent restricted checks and bounded original SOURCE dispatch
-        if: steps.original-window.outputs.due == 'true'
+      - name: Independent restricted checks and bounded original Day8 dispatch
+        if: steps.original-window.outputs.mode != 'NONE'
         env:
           V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
           P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
