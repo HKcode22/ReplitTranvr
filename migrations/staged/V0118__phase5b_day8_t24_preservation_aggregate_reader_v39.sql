@@ -112,29 +112,7 @@ BEGIN
  FROM joined LEFT JOIN task_uncertainty u USING(query_digest) GROUP BY query_digest,query_key ORDER BY query_key
  )
  SELECT CASE WHEN count(*)=4 AND count(DISTINCT evidence.query_digest)=4 AND count(DISTINCT evidence.query_key)=4
-  AND bool_and(evidence.query_digest ~ '^[a-f0-9]{64} ('p6.d8.HUB.T-24h.s1.p1.r1','p6.d8.MID_A.T-24h.s1.p1.r1','p6.d8.MID_B.T-24h.s1.p1.r1','p6.d8.REGIONAL.T-24h.s1.p1.r1'))
- THEN jsonb_build_object('schema','v39.phase5b.day8-t24-preservation-aggregate.v1',
-  'manifestSha256','a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e','calendarSha256','55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b',
-  'originalQueryIdentityDistinct',true,'unresolvedDatabaseStops',stops,
-  'rows',jsonb_agg((to_jsonb(evidence)-'query_digest')||jsonb_build_object('attempt_run_id',a.github_run_id) ORDER BY evidence.query_key)) END INTO result FROM evidence
- LEFT JOIN clean.phase5_fids_physical_attempt_v39 a ON a.manifest_sha256='a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e' AND a.query_digest=evidence.query_digest;
- IF result IS NULL THEN RAISE EXCEPTION 'P6_V0118_ORIGINAL_EVIDENCE_DENOMINATOR'; END IF;
- RETURN result;
-END
-$preservation$;
-REVOKE ALL ON FUNCTION phase6_private.read_day8_t24_preservation_aggregate_v39() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION phase6_private.read_day8_t24_preservation_aggregate_v39() TO phase6_private_frozen_reader_v39;
-DO $postflight$
-DECLARE f oid:=to_regprocedure('phase6_private.read_day8_t24_preservation_aggregate_v39()');
-BEGIN
- IF f IS NULL OR NOT has_function_privilege('phase6_private_frozen_reader_v39',f,'EXECUTE')
- OR EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
-  WHERE p.oid=f AND (a.grantee NOT IN (p.proowner,to_regrole('phase6_private_frozen_reader_v39')::oid)
-  OR a.privilege_type<>'EXECUTE' OR (a.grantee=to_regrole('phase6_private_frozen_reader_v39')::oid AND a.is_grantable)))
- THEN RAISE EXCEPTION 'P6_V0118_EXECUTE_ACL'; END IF;
-END $postflight$;
-COMMIT;
- AND evidence.query_key IN ('p6.d8.HUB.T-24h.s1.p1.r1','p6.d8.MID_A.T-24h.s1.p1.r1','p6.d8.MID_B.T-24h.s1.p1.r1','p6.d8.REGIONAL.T-24h.s1.p1.r1'))
+  AND bool_and(evidence.query_digest ~ '^[a-f0-9]{64}$' AND evidence.query_key IN ('p6.d8.HUB.T-24h.s1.p1.r1','p6.d8.MID_A.T-24h.s1.p1.r1','p6.d8.MID_B.T-24h.s1.p1.r1','p6.d8.REGIONAL.T-24h.s1.p1.r1'))
  THEN jsonb_build_object('schema','v39.phase5b.day8-t24-preservation-aggregate.v1',
   'manifestSha256','a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e','calendarSha256','55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b',
   'originalQueryIdentityDistinct',true,'unresolvedDatabaseStops',stops,
