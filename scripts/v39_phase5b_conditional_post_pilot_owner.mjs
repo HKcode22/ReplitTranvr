@@ -10,7 +10,7 @@ import {join,resolve} from "node:path";
 import {createRequire} from "node:module";
 import {fileURLToPath} from "node:url";
 import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
-import {readProspectivePilotScope,PILOT_WORKFLOW,PILOT_MANIFEST,prospectivePilotProductionDatabaseUrl} from "./v39_phase5b_prospective_source_pilot_owner.mjs";
+import {readProspectivePilotScope,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_CALENDAR,prospectivePilotProductionDatabaseUrl} from "./v39_phase5b_prospective_source_pilot_owner.mjs";
 import {CONDITIONAL_OWNER_REPO,CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE,
  conditionalOwnerSha as sha,conditionalOwnerExact as exact,conditionalOwnerHold as hold,conditionalOwnerUtc as utc,
  conditionalOwnerPrivateDirectory,conditionalOwnerReadJson,conditionalOwnerDurableWrite,conditionalOwnerGh,
@@ -225,7 +225,7 @@ export async function readConditionalPilotOwnerSettlements(client,{head,scope,op
   if(w?.db!=="neondb"||w.actor!=="neondb_owner"||w.login!=="neondb_owner"||w.ro!=="on"||w.replica!==false||!Number.isSafeInteger(w.version)||w.version<160000||w.version>=170000)hold("SETTLEMENT_OWNER_READONLY_CONTEXT");
   const at=dbUtc(w.at),auth=(await client.query("SELECT manifest_sha256,calendar_hash FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL")).rows;
   const days=(await client.query(CONDITIONAL_PILOT_CALENDAR_DAY_SQL,[day])).rows;
-  if(auth.length!==1||auth[0].manifest_sha256!==PILOT_MANIFEST||!HASH(auth[0].calendar_hash)||days.length!==1||days[0].calendar_hash!==auth[0].calendar_hash||dbUtc(days[0].scheduled_start_utc)!==scope.serviceStartUtc)hold("SETTLEMENT_ORIGINAL_DAY_AUTHORIZATION");
+  if(auth.length!==1||auth[0].manifest_sha256!==PILOT_MANIFEST||!HASH(auth[0].calendar_hash)||day===8&&auth[0].calendar_hash!==PILOT_CALENDAR||days.length!==1||days[0].calendar_hash!==auth[0].calendar_hash||dbUtc(days[0].scheduled_start_utc)!==scope.serviceStartUtc)hold("SETTLEMENT_ORIGINAL_DAY_AUTHORIZATION");
   const out=[],seenGroups=new Set();let minimumExpiry=Infinity;
   for(const o of operations){
    if(!HASH(o.queryDigest)||!ID(o.sourceRunId)||!HASH(o.publication?.postPacketSha256)||!ID(o.publicationRunId)||

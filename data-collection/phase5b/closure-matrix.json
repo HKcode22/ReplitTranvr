@@ -163,9 +163,10 @@
         "I169",
         "I170",
         "I171",
-        "I175"
+        "I175",
+        "I181"
       ],
-      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate.",
+      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Verify fresh original T24 witnessed continuation only for newly admitted later SOURCE and exact Day8 settlement calendar; production acceptance separate.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -696,9 +697,10 @@
         "I166",
         "I168",
         "I169",
-        "I179"
+        "I179",
+        "I181"
       ],
-      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification. I168/T165 candidate counts confirmed missed original admissions separately and preserves still-valid peer windows; strict prior intent/ACK and exact history checks remain. Actual durable outcome evidence still required. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Verify exact durable original intent/ACK readback, no replay and independent production evidence; hosted wiring remains open.",
+      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification. I168/T165 candidate counts confirmed missed original admissions separately and preserves still-valid peer windows; strict prior intent/ACK and exact history checks remain. Actual durable outcome evidence still required. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Verify exact durable original intent/ACK readback, no replay and independent production evidence; hosted wiring remains open. Verify fresh original T24 witnessed continuation only for newly admitted later SOURCE and exact Day8 settlement calendar; production acceptance separate.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -1365,8 +1367,8 @@
   },
   "registerCounts": {
     "failures": 59,
-    "implementations": 180,
-    "regressionScenarios": 177,
+    "implementations": 181,
+    "regressionScenarios": 178,
     "incompleteComponents": 10
   },
   "currentIteration": {
@@ -1375,13 +1377,15 @@
       "I177",
       "I178",
       "I179",
-      "I180"
+      "I180",
+      "I181"
     ],
     "newRegressionScenarios": [
       "T174",
       "T175",
       "T176",
-      "T177"
+      "T177",
+      "T178"
     ],
     "newComponents": 0,
     "newFailureClosures": 0,

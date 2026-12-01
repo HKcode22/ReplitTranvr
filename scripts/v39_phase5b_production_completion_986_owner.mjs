@@ -641,7 +641,30 @@ export async function runProductionCompletion({head,mode,receiptDirectory,pauseF
   }
   need(inspected&&["READY_FIRST_WINDOW_CHILD_ADMISSION_REQUIRED","PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"].includes(inspected.readiness?.status),"PILOT_WAIT_LIMIT");
   const prior=inspected.readiness.status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY";
+  // The original complete T24 observation may be many hours old when
+  // T6/T90 prearms open. Refresh exactly that four-query evidence ONLY for
+  // a fresh later admission. Historical positive evidence stays immutable;
+  // an existing later intent remains read-only even if T24 links expired.
+  let refreshedT24=null;
+  if(day8&&horizon!=="T-24h"&&!prior){
+   const original=out.sourceWindows.find(x=>x.horizon==="T-24h");
+   need(original&&out.day8T24LaterAdmission?.allowNewLaterSourceAdmission===true,"DAY8_ORIGINAL_T24_REQUIRED");
+   const refresh=await call("PILOT_T24_REFRESH_BEFORE_"+key,"DB_AND_GH",
+    "scripts/v39_phase5b_prospective_source_pilot_owner.mjs",["READBACK",current,"T-24h",join(receiptDirectory,"source")]);
+   need(refresh?.status==="READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE","DAY8_LATER_T24_REFRESH_READBACK");
+   const gate=assessDay8T24LaterAdmission({...original,evidence:refresh.readback,observedThroughUtc:new Date(clock()).toISOString()});
+   await save("DAY8_T24_REFRESH_"+key,{...gate,horizon,originalRunIds:original.runs.map(x=>x.runId),readback:refresh.readback,
+    automaticReplay:false,phase6PaidGo:false});
+   need(gate.allowNewLaterSourceAdmission===true&&timestamp(refresh.readback.observedAtUtc)>=timestamp(original.evidence.observedAtUtc),
+    "DAY8_FRESH_WITNESSED_T24_REQUIRED_FOR_NEW_LATER_SOURCE");
+   refreshedT24=refresh.readback;
+  }
   if(!prior)await audits(key+"_PRE_DISPATCH");
+  if(refreshedT24){
+   const at=clock(),observed=timestamp(refreshedT24.observedAtUtc);
+   need(observed<=at&&at-observed<=120000&&timestamp(refreshedT24.minimumEvidenceExpiryUtc)>at,
+    "DAY8_T24_REFRESH_EXPIRED_OR_STALE_BEFORE_DISPATCH");
+  }
   const sourceFile="scripts/v39_phase5b_prospective_source_pilot_owner.mjs",sourceDirectory=join(receiptDirectory,"source");
   const dispatch=await call("PILOT_SUBMISSION_"+key,"DB_AND_GH",sourceFile,[prior?"RECONCILE_PRIOR_INTENT_READONLY":"DISPATCH_FIRST_WINDOW_ONCE",current,horizon,sourceDirectory],
    prior?["PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"]:["DISPATCH_ACK_UNKNOWN_NO_REPLAY"]);

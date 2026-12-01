@@ -100,7 +100,7 @@ function fixture({alreadyMerged=false,actorStatus,alter,readiness="READY_FIRST_W
    else if(call.name.startsWith("PILOT_INSPECT_"))json=inspect(call.args[2]);
    else if(call.name.startsWith("PILOT_SOURCE_AMBIGUOUS_RECONCILE_"))json={};
    else if(call.name.startsWith("PILOT_SUBMISSION_"))json=prior?{status:"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY",dispatchIdentityReconciled:true,workflowDispatches:0,matchingRunIds:runIds}:{status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:4,acknowledgedRunIds:runIds};
-   else if(call.name.startsWith("PILOT_ACTUAL_READBACK_")||call.name.startsWith("PILOT_AMBIGUOUS_SOURCE_READBACK_")||call.name==="PILOT_T6_AFTER_ORIGINAL_CUTOFFS"||call.name.startsWith("PILOT_FINAL_READBACK_"))json={status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE",readback:{status:fullPositive?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",independentOwnerReadback:true,conditional_packet_b_rows:fullPositive?4:0,physicalOutcomeCertified:false,
+   else if(call.name.startsWith("PILOT_ACTUAL_READBACK_")||call.name.startsWith("PILOT_T24_REFRESH_BEFORE_")||call.name.startsWith("PILOT_AMBIGUOUS_SOURCE_READBACK_")||call.name==="PILOT_T6_AFTER_ORIGINAL_CUTOFFS"||call.name.startsWith("PILOT_FINAL_READBACK_"))json={status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE",readback:{status:fullPositive?"ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED":"ACTUAL_FIRST_WINDOW_SCIENTIFIC_EVIDENCE_STILL_OPEN",independentOwnerReadback:true,conditional_packet_b_rows:fullPositive?4:0,physicalOutcomeCertified:false,
     ...(day8?{runDayIndex:8,horizon:call.args[2],observedAtUtc:iso(at),source_opportunities:4,durable_packet_b_rows:fullPositive?4:0,witnessed_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?4:0,witnessed_conditional_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?4:0,uncertain_rows:0,providerCalls:0,databaseWrites:0,existingVerifiedTaskReceiptRequired:true,packetBytesHashVerifiedInDatabase:true,perQuery:["HUB","MID_A","MID_B","REGIONAL"].map(slot=>({queryKey:"p6.d8."+slot+"."+call.args[2]+".s1.p1.r1",durable_packet_b_rows:fullPositive?1:0,witnessed_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?1:0,witnessed_conditional_packet_b_rows:fullPositive&&call.args[2]==="T-24h"?1:0,uncertain_rows:0})),minimumEvidenceExpiryUtc:fullPositive?iso(at+3600000):null}:{})}};
    else if(call.name==="DAY8_NONPAID_PREPARATION")json={status:"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED"};
    else if(call.name==="DAY5_NONPAID_PREPARATION")json={status:"DAY5_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED",preparedQueryCountCertified:false};
@@ -1218,4 +1218,34 @@ test("S009/S011 Day8 gate refuses shortened cutoff, mismatched per-query evidenc
   const z=assessDay8T24LaterAdmission(w);
   assert.equal(z.allowNewLaterSourceAdmission,false);assert.equal(z.status,"HOLD_T24_PRESERVATION_UNCERTAIN");assert.equal(z.phase6PaidGo,false);
  }
+});
+
+
+test("S012 Day8 refreshes exact T24 evidence immediately before each new later SOURCE without overwriting the original proof",async()=>{
+ const f=fixture({day8:true,fullPositive:true}),out=await f.run(COMPLETION_DAY8_MODE);
+ const names=f.calls.filter(c=>c.name).map(c=>c.name);
+ for(const key of ["T6h","T90m"]){
+  const i=names.indexOf("PILOT_T24_REFRESH_BEFORE_"+key),j=names.indexOf("PILOT_SUBMISSION_"+key);
+  assert(i>=0&&i<j);
+  const proof=f.saved.find(x=>x.name==="DAY8_T24_REFRESH_"+key).value;
+  assert.equal(proof.allowNewLaterSourceAdmission,true);assert.equal(proof.originalRunIds.length,4);
+  assert.equal(proof.readback.horizon,"T-24h");assert.equal(proof.automaticReplay,false);
+  assert(Date.parse(proof.readback.observedAtUtc)>Date.parse(out.day8T24LaterAdmission.observedAtUtc));
+ }
+ assert.equal(out.day8T24LaterAdmission.allowNewLaterSourceAdmission,true);
+});
+for(const fault of ["expired","lostWitness","uncertain","staleAfterAudit"])test("S012 Day8 later admission refuses "+fault+" original T24 refresh",async()=>{
+ const f=fixture({day8:true,fullPositive:true,alter:(call,out,state)=>{
+  if(call.name==="PILOT_T24_REFRESH_BEFORE_T6h"){
+   const e=out.json.readback;
+   if(fault==="expired")e.minimumEvidenceExpiryUtc=e.observedAtUtc;
+   if(fault==="uncertain"){e.uncertain_rows=1;e.perQuery[0].uncertain_rows=1;}
+   if(fault==="lostWitness"){e.witnessed_packet_b_rows=0;e.witnessed_conditional_packet_b_rows=0;e.perQuery.forEach(p=>{p.witnessed_packet_b_rows=0;p.witnessed_conditional_packet_b_rows=0;});}
+  }
+  if(fault==="staleAfterAudit"&&call.name==="FREE_ACCOUNT_T6h_PRE_DISPATCH")state.at+=120001;
+ }});
+ await assert.rejects(f.run(COMPLETION_DAY8_MODE),/DAY8_FRESH_WITNESSED_T24_REQUIRED|DAY8_T24_REFRESH_EXPIRED_OR_STALE|AUDIT_FRESHNESS/);
+ assert(f.calls.some(x=>x.name==="PILOT_SUBMISSION_T24h"));
+ assert(!f.calls.some(x=>x.name==="PILOT_SUBMISSION_T6h"||x.name==="PILOT_SUBMISSION_T90m"));
+ assert(f.saved.some(x=>x.name==="DAY8_T24_REFRESH_T6h"));
 });
