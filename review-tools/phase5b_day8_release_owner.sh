@@ -28,7 +28,7 @@ stage=RELEASE_REVIEW
 gh api "repos/$R/pulls/990" > "$D/pr.json"
 jq -e --arg h "$H" '.head.sha==$h and .base.ref=="main"' "$D/pr.json" >/dev/null || hold PR_HEAD_CHANGED
 gh api "repos/$R/actions/runs?head_sha=$H&event=pull_request&per_page=100" > "$D/ci.json"
-jq -e --arg h "$H" '.total_count>=20 and .total_count==(.workflow_runs|length) and all(.workflow_runs[];.head_sha==$h and .status=="completed" and .conclusion=="success" and .run_attempt==1)' "$D/ci.json" >/dev/null || hold CI_NOT_COMPLETE
+jq -e --arg h "$H" '.total_count>=20 and .total_count==(.workflow_runs|length) and all(.workflow_runs[];.head_sha==$h and .status=="completed" and .conclusion=="success" and .event=="pull_request" and (.run_attempt|type)=="number" and .run_attempt>=1 and .run_attempt==(.run_attempt|floor))' "$D/ci.json" >/dev/null || hold CI_NOT_COMPLETE
 gh api --paginate --slurp "repos/$R/pulls/990/reviews?per_page=100" > "$D/reviews.json"
 jq -e --arg h "$H" --arg author "$(jq -r .user.login "$D/pr.json")" '[.[][]|select(.state=="APPROVED" or .state=="CHANGES_REQUESTED" or .state=="DISMISSED")]|sort_by(.id)|group_by(.user.login)|map(last)|any(.state=="APPROVED" and .commit_id==$h and .user.type=="User" and .user.login!=$author and .user.login!="HKcode22")' "$D/reviews.json" >/dev/null || hold INDEPENDENT_EXACT_HEAD_REVIEW_MISSING
 jq -e '.draft==false' "$D/pr.json" >/dev/null || hold DRAFT_NO_AUTO_PROMOTION

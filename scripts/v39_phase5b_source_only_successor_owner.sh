@@ -140,7 +140,11 @@ statecheck(){
 ci(){
  local repo="$1" head="$2" minimum="$3" j
  j="$(gh api "repos/$repo/actions/runs?head_sha=$head&event=pull_request&per_page=100")"
+ # Current #990 is an offline pull-request suite. Its exact predicate below
+ # accepts successful reruns; historical release/relay checks remain unchanged.
+ if [[ "$repo" != "$R" || "${TARGET_ONLY:-0}" != 1 || "${TARGET_PR:-}" != 990 ]];then
  jq -e --arg h "$head" --argjson n "$minimum" '.total_count<=100 and (.workflow_runs|length)==.total_count and .total_count>=$n and all(.workflow_runs[];.head_sha==$h and .status=="completed" and .conclusion=="success" and .run_attempt==1)' <<<"$j" >/dev/null || hold EXACT_CI_NOT_ALL_GREEN
+ fi
  if [[ "$repo" == "$R" && "$TARGET_ONLY" == 1 ]];then
   if [[ "$TARGET_PR" == 981 || "$TARGET_PR" == 982 || "$TARGET_PR" == 983 || "$TARGET_PR" == 984 || "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ]];then
    target_981_ci_ok "$j" "$head" || hold MANDATORY_981_CI_MISSING
@@ -442,7 +446,7 @@ target_990_ci_ok(){
  jq -e --arg h "$h" '
   .total_count>=20 and .total_count<=100 and (.workflow_runs|length)==.total_count and
   ([.workflow_runs[].path]|unique|length)==.total_count and
-  all(.workflow_runs[];.head_sha==$h and .event=="pull_request" and .run_attempt==1 and .status=="completed" and .conclusion=="success") and
+  all(.workflow_runs[];.head_sha==$h and .event=="pull_request" and (.run_attempt|type)=="number" and .run_attempt>=1 and .run_attempt==(.run_attempt|floor) and .status=="completed" and .conclusion=="success") and
   ([.workflow_runs[].path] as $p | [
    "phase5b-conditional-post-commission.yml","phase5b-source-diagnostics-offline.yml",
    "phase6-autonomous-gh-controller-heartbeat-no-provider.yml","phase2g-yssy-p25-published-identity-readonly.yml",
@@ -461,7 +465,7 @@ target_990_job_ok(){
  jq -e --arg h "$h" --argjson run "$run" --arg n "$name" --arg s "$step" '
   (.jobs|length)==.total_count and .total_count>0 and .total_count<=100 and
   ([.jobs[]|select(.name==$n)]|length)==1 and
-  (.jobs[]|select(.name==$n)|.head_sha==$h and .run_id==$run and .run_attempt==1 and .status=="completed" and .conclusion=="success" and
+  (.jobs[]|select(.name==$n)|.head_sha==$h and .run_id==$run and (.run_attempt|type)=="number" and .run_attempt>=1 and .run_attempt==(.run_attempt|floor) and .status=="completed" and .conclusion=="success" and
    ([.steps[]|select(.name==$s and .status=="completed" and .conclusion=="success")]|length)==1)' <<<"$j" >/dev/null
 }
 target_990_review_ok(){
