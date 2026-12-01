@@ -7,12 +7,16 @@ function jobs(text){
  const matches=[...text.matchAll(/^  ([a-zA-Z][a-zA-Z0-9_-]+):\n/gm)].filter(m=>m.index>text.indexOf("\njobs:"));
  return Object.fromEntries(matches.map((m,i)=>[m[1],text.slice(m.index,matches[i+1]?.index??text.length)]));
 }
-test("grouped SOURCE/POST dispatch retains three separately gated ordinary jobs and one exact paused Day8 read-only exception",()=>{
+test("grouped SOURCE/POST dispatch retains three separately gated ordinary jobs and exact paused Day8 read-only and hosted SOURCE exceptions",()=>{
  const group="RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE",j=jobs(source);
  const readOnly="private-day-source-parent-authentic-ro-review";
  const selected=Object.entries(j).filter(([,text])=>text.includes(group)).map(([name])=>name);
- assert.deepEqual(selected,[readOnly,"separately-authorized-stored-source-children","separately-authorized-current-private-post-children","separately-authorized-native-post-producer"]);
+ assert.deepEqual(selected,[readOnly,"hosted-day8-original-source-children","separately-authorized-stored-source-children","separately-authorized-current-private-post-children","separately-authorized-native-post-producer"]);
  selected.shift();
+ const hosted=j[selected.shift()];
+ for(const pin of ["environment: phase6-protected-runtime","vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED == '1'","vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA == github.sha","vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false'","vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false'","actions: write","AERODATABOX_API_KEY: ''","DATABASE_URL: ''","--window","p6_launch_free_account_audit_v39.mjs","v39_phase5b_hosted_day8_source_runtime_v39.mjs"])assert(hosted.includes(pin),pin);
+ assert(!hosted.includes("P6_PRIVATE_SOURCE_PARENT_RO_ENTRYPOINT:"));
+ assert(hosted.indexOf("p6_launch_free_account_audit_v39.mjs")<hosted.indexOf("P6_PRIVATE_PUBLISHER_DATABASE_URL:"));
  const ro=j[readOnly];
  for(const pin of ["github.actor == 'HKcode22'","github.triggering_actor == 'HKcode22'",
   "vars.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED == 'true'","vars.P6_PRIVATE_SOURCE_REVIEW_MODE == 'stored'",

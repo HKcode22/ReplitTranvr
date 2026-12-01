@@ -41,9 +41,9 @@ git diff --cached --quiet -- \
  client server shared package.json package-lock.json scripts \
  vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts tailwind.config.js \
  components.json drizzle.config.ts .replit \
- scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh || hold
+ scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh || hold
 test -z "$(git ls-files --others -- \
- client server shared scripts vite.config.ts tsconfig.json \
+ client server shared scripts package.json package-lock.json vite.config.ts tsconfig.json \
  postcss.config.js tailwind.config.ts tailwind.config.js components.json drizzle.config.ts)" || hold
 
 # Entire published configuration MUST be the exact original reviewed PIN
