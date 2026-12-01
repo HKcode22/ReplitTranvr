@@ -703,17 +703,23 @@ jobs:
     # approved and the exact two non-writing restricted roles exist.
     # The exact armed hosted Day8 route performs the same authenticated
     # read internally in its protected job. Do not also schedule this
-    # repository-scoped observer with missing protected approval. Explicit
-    # read-only diagnostics and ordinary (nonpilot) routing stay unchanged.
+    # repository-scoped observer with missing protected approval. Retiring
+    # the exact original pilot (explicit 0, retained original claim, broad
+    # routes still paused) does not independently authorize that observer,
+    # even when the runtime pin moves to a nonpaid successor. Explicit
+    # read-only diagnostics and ordinary routes outside that scope stay unchanged.
     if: >-
       ${{ github.ref == 'refs/heads/main' &&
           !((github.event_name == 'schedule' ||
              (github.event_name == 'workflow_dispatch' && inputs.confirm == 'RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE')) &&
-            vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED == '1' &&
-            vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA == github.sha &&
-            vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == github.sha &&
             vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha &&
-            vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == format('{0}:{0}', github.sha) &&
+            ((vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED == '1' &&
+              vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA == github.sha &&
+              vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == github.sha &&
+              vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == format('{0}:{0}', github.sha)) ||
+             (vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED == '0' &&
+              vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA == '3984639013b4672e0fa4690c8e5b0eb78f91a453' &&
+              vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == format('{0}:{0}', vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA))) &&
             vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM == 'c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86' &&
             vars.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED == 'true' && vars.P6_PRIVATE_SOURCE_REVIEW_MODE == 'stored' &&
             vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' &&

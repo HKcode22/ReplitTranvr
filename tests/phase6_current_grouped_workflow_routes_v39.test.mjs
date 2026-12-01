@@ -91,11 +91,11 @@ test("exact armed Day8 uses the protected SOURCE observer once, not the failing 
   P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",P5_AUTO_SOURCE_DISPATCH_ENABLED:"false",P5_POST_AUTO_DISPATCH_ENABLED:"false",P5_T24_AUTO_DISPATCH_ENABLED:"false"};
  // Evaluate the actual static job expression, not a separately reimplemented predicate.
  // All compared inputs are strings; the GitHub format usage here is exactly {0}:{0}.
- const admitted=(job,event,confirm,patch={},actor="HKcode22")=>{
+ const admitted=(job,event,confirm,patch={},actor="HKcode22",sha=h)=>{
   const text=job.match(/    if: >-\n([\s\S]*?)\n    permissions:/)?.[1]?.trim()??job.match(/    if: >-\n([\s\S]*?)\n    (?:permissions|environment|runs-on):/)?.[1]?.trim();
   assert(text?.startsWith("${{")&&text.endsWith("}}"));
   const vars=new Proxy({...v,...patch},{get:(o,k)=>o[k]??""});
-  return runInNewContext(text.slice(3,-2).trim(),{vars,github:{ref:"refs/heads/main",sha:h,event_name:event,actor,triggering_actor:actor},inputs:{confirm},format:(f,x)=>{assert.equal(f,"{0}:{0}");return x+":"+x;}},{timeout:1000});
+  return runInNewContext(text.slice(3,-2).trim(),{vars,github:{ref:"refs/heads/main",sha,event_name:event,actor,triggering_actor:actor},inputs:{confirm},format:(f,x)=>{assert.equal(f,"{0}:{0}");return x+":"+x;}},{timeout:1000});
  };
  assert.equal(admitted(ro,"workflow_dispatch",group),false);
  assert.equal(admitted(hosted,"workflow_dispatch",group),true);
@@ -112,4 +112,21 @@ test("exact armed Day8 uses the protected SOURCE observer once, not the failing 
  assert.equal(admitted(hosted,"workflow_dispatch",group,{},"other"),false);
  assert.equal(admitted(ro,"schedule","",{P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"false"}),false);
  assert.equal(admitted(hosted,"workflow_dispatch",group,{P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"false"}),false);
+ // The original hosted flag was the reason this repo-scoped observer was
+ // enabled at all. Explicit retirement is not new standalone authority.
+ const original="3984639013b4672e0fa4690c8e5b0eb78f91a453";
+ const retired={P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"0",P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:original,
+  P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:original,P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:original+":"+original};
+ // Regression: the predecessor starts the native schedule in both cases
+ // merely because the inherited shared read-only flag is still true.
+ assert.equal(admitted(ro,"schedule","",retired),false);
+ assert.equal(admitted(ro,"schedule","",{...retired,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:original},"HKcode22",original),false);
+ assert.equal(admitted(ro,"workflow_dispatch",group,{...retired,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:original},"HKcode22",original),false);
+ assert.equal(admitted(hosted,"workflow_dispatch",group,retired),false);
+ assert.equal(admitted(ro,"workflow_dispatch",explicit,retired),true);
+ assert.equal(admitted(ro,"schedule","",{...retired,P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:""}),true);
+ assert.equal(admitted(ro,"schedule","",{...retired,P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:""}),true);
+ assert.equal(admitted(ro,"schedule","",{...retired,P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"}),true);
+ assert.equal(admitted(ro,"schedule","",{...retired,P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true"}),true);
+ assert.equal(admitted(ro,"schedule","",{...retired,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:original}),true);
 });
