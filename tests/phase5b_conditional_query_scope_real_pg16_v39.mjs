@@ -322,5 +322,29 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
     }
    }finally{await Promise.allSettled([reader.end(),writer.end()]);}
   });
+
+  await t.test("atomic V0117-V0120 existing nonsuperuser owner installation, last-stage rollback, exact independent readback and refusal to replay",async()=>{
+   // ONLY this disposable fixture: remove earlier synthetic migration objects
+   // so the production installer sees an absent stack. No production DROP.
+   await c.query("DROP FUNCTION phase6_private.record_day8_post_settlement_v39(text,text,text,bigint,bigint,bigint,text,text,text,timestamptz,timestamptz,integer),phase6_private.read_day8_post_settlement_v39(text,text,text,bigint,bigint,bigint,text,text),phase6_private.day8_post_settlement_evidence_v39(text,text,text,bigint),phase6_private.check_day8_post_settlement_scope_v39(text,text,text,bigint,bigint,bigint),phase6_private.append_day8_operation_custody_v39(text,text,text,bigint,integer,bigint),phase6_private.read_day8_operation_custody_v39(text,text,text),phase6_private.read_day8_t24_preservation_aggregate_v39(); DROP TABLE phase6_private.day8_post_settlement_v39,phase6_private.day8_operation_custody_v39,phase6_private.day8_operation_policy_v39");
+   await c.query("CREATE TABLE clean.phase5_fids_cycle_budget_v39(manifest_sha256 text,cycle_api_ceiling int,other_category_reserved_units int,protected_api_floor_units int,physically_reserved_units int); CREATE TABLE clean.phase5_fids_cycle_rest_category_cap_v39(manifest_sha256 text,category text,ceiling_units int); CREATE TABLE clean.phase5_fids_utc_charge_budget_v39(manifest_sha256 text,charge_day_utc date,daily_api_ceiling int,daily_other_reserved_units int,physically_reserved_units int); CREATE TABLE clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256 text,charge_day_utc date,category text,planned_units int,physically_reserved_units int); CREATE TABLE clean.phase5_fids_exact_query_partition_v39(manifest_sha256 text,query_digest text,rest_category text); CREATE TABLE clean.phase5_other_rest_physical_reservation_v39(manifest_sha256 text,charged_utc_date date,rest_category text,approved_api_units int); ALTER TABLE clean.phase5_fids_physical_attempt_v39 ADD COLUMN charged_utc_date date");
+   const {DAY8_MIGRATIONS,inspectDay8MigrationStack,installDay8MigrationStack,reviewedDay8MigrationBodies}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+   const sqlBytes=DAY8_MIGRATIONS.map(([name])=>readFileSync("migrations/staged/"+name));
+   const open=async()=>{const x=new pg.Client({connectionString:ownerUrl});await x.connect();return x;};
+   let intents=0,checks=0;
+   const args={open,sqlBytes,assertPinned:async()=>{checks++;},persistIntent:async()=>{intents++;}};
+   assert.equal((await inspectDay8MigrationStack(args)).state,"ABSENT_STACK_NO_GO");
+   assert.throws(()=>reviewedDay8MigrationBodies([Buffer.from("tampered"),...sqlBytes.slice(1)]),/SQL_BLOB_DRIFT/);
+   await c.query("GRANT SELECT ON phase7_private.derived_release_bundle_v39 TO phase6_private_frozen_publisher_v39");
+   await assert.rejects(installDay8MigrationStack(args),/P6_V0120_PRIVATE_BASE_ACCESS/);
+   assert.equal((await inspectDay8MigrationStack(args)).state,"ABSENT_STACK_NO_GO");
+   await c.query("REVOKE SELECT ON phase7_private.derived_release_bundle_v39 FROM phase6_private_frozen_publisher_v39");
+   const result=await installDay8MigrationStack(args);
+   assert.equal(result.schemaDdlCommitted,true);assert.equal(result.phase6PaidGo,false);assert.equal(result.policyRowsWritten,0);
+   const after=await inspectDay8MigrationStack(args);assert.equal(after.catalogSha256,result.catalogSha256);
+   assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_operation_policy_v39")).rows[0].n,0);
+   await assert.rejects(installDay8MigrationStack(args),/ABSENT_STACK_AND_CLEAR_STOP_REQUIRED/);
+   assert.equal(intents,2);assert.equal(checks,4);
+  });
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
 });
