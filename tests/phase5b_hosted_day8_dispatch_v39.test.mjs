@@ -121,7 +121,7 @@ function continuationFixture({duringAdmission=false}={}){
   return id;
  };
  const readCustody=async operation=>({events:custody.get(operation)??[],observedAtUtc:iso(at),independentRestrictedReadback:true,permitDispatch:false,phase6PaidGo:false});
- const args={ctx:{head,parentRunId:parent,reviewSha256:policy},ports:{readCustody,now:()=>at,guard:async()=>{}},get:async path=>{const x=runs.get(Number(path.split("/").at(-1)));assert.ok(x);return x;},guard:async()=>{},clock:()=>at,mode:"POST",
+ const args={ctx:{head,parentRunId:parent,reviewSha256:policy},ports:{readCustody,now:()=>at,guard:async()=>{calls.push("dispatch-guard");}},get:async path=>{const x=runs.get(Number(path.split("/").at(-1)));assert.ok(x);return x;},guard:async()=>{},clock:()=>at,mode:"POST",
   readHistory:async()=>{calls.push("history");throw Error("unexpected new admission");},readBudget:async()=>{throw Error("unexpected new admission");},readAccount:()=>{throw Error("unexpected new admission");},
   observeWorkflow:async(c,o)=>{calls.push(o.id);const receipt=artifacts.get(o.id),proof={head,runId:o.id,startedAt:Date.parse(o.run.created_at),completedAt:o.workflow===CONDITIONAL_PAID_WORKFLOW?W+1000:pubAt+1000,now:at};o.validateReceipt(receipt,proof);return {receipt};}};
  const environment={...env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:policy};
@@ -140,7 +140,7 @@ function continuationFixture({duringAdmission=false}={}){
   };
   args.ports.submit=async(workflow,payload)=>{
    const i=slots.findIndex((_,i)=>packetAt(i)===payload.inputs.post_packet_sha256),id=84001+submitted.length;
-   assert.equal(workflow,CONDITIONAL_PAID_WORKFLOW);assert.ok(i>=0);submitted.push(i);
+   assert.equal(workflow,CONDITIONAL_PAID_WORKFLOW);assert.ok(i>=0);assert.equal(calls.at(-1),"dispatch-guard");submitted.push(i);
    const r=run(id,workflow,"P5 POST "+packetAt(i),at);r.status="in_progress";r.conclusion=null;runs.set(id,r);
    return {workflow_run_id:id,run_url:"https://api.github.com/repos/HKcode22/ReplitTranvr/actions/runs/"+id,html_url:"https://github.com/HKcode22/ReplitTranvr/actions/runs/"+id};
   };
@@ -199,4 +199,25 @@ test("missing fresh account blocks new paid POST but not settlement of a known c
  const x=await runHostedDay8Continuation(f.environment,f.args);assert.equal(calls,1);assert.equal(x.independentDurableSettlementsVerified,1);assert.equal(x.workflowDispatches,0);
  const g=continuationFixture({duringAdmission:true});g.allowNewAdmissions();g.addPublication(0);g.args.readAccount=()=>{throw Error("missing audit");};
  await assert.rejects(runHostedDay8Continuation(g.environment,g.args),/missing audit/);assert.equal(g.submitted.length,0);
+});
+
+// F042: successful hosted settlement is counted independently from protected
+// execution, even while another original peer blocks new admissions.
+test("F042 hosted continuation binds the original successful peer to settlement without replay",async()=>{
+ const f=continuationFixture(),bad=f.addPost(0),good=f.addPost(3),seen=[];f.runs.get(bad).conclusion="failure";
+ const x=await runHostedDay8Continuation(f.environment,{...f.args,settleOriginalPost:async o=>{
+  seen.push(o);assert.equal(o.slot,"REGIONAL");assert.equal(o.sourceRunId,81004);assert.equal(o.publicationRunId,82004);assert.equal(o.childRunId,good);
+  assert.equal(o.queryDigest,H("4"));assert.equal(o.publication.postPacketSha256,f.packetAt(3));assert.equal(o.executionVerified,true);
+  assert.equal(o.executionObservedAtUtc,iso(Date.parse("2026-12-03T06:00:00.000Z")+1000));
+  return {externalIndependentSettlementVerified:true};
+ }});
+ assert.equal(seen.length,1);assert.equal(x.protectedExecutionReceiptsVerified,1);assert.equal(x.independentDurableSettlementsVerified,1);
+ assert.equal(x.externalIndependentSettlementVerified,true);assert.match(x.status,/POST_CHILD_FAILED_NO_REPLAY/);
+ assert.equal(x.scientificFamilyClosureGranted,false);assert.equal(x.phase6PaidGo,false);assert.equal(x.workflowDispatches,0);assert.ok(!f.calls.includes("history"));
+});
+test("F042 protected receipt cannot become independent settlement after a verifier hold",async()=>{
+ const f=continuationFixture();f.addPost(0);f.put("PUBLISH:REGIONAL",[],f.pubAt);
+ const x=await runHostedDay8Continuation(f.environment,{...f.args,settleOriginalPost:async()=>{throw Error("fixture verifier hold");}});
+ assert.equal(x.protectedExecutionReceiptsVerified,1);assert.equal(x.independentDurableSettlementsVerified,0);
+ assert.equal(x.externalIndependentSettlementVerified,false);assert.equal(x.scientificFamilyClosureGranted,false);assert.equal(x.phase6PaidGo,false);assert.equal(x.workflowDispatches,0);
 });
