@@ -197,7 +197,7 @@ async function cli(){
   const independent=[...latest.values()].filter(r=>r.state==="APPROVED"&&r.commit_id===head&&r.user?.type==="User"&&r.user.login!==pr.user.login&&r.user.login!=="HKcode22").sort((a,b)=>a.id-b.id)[0];
   need(independent&&Number.isSafeInteger(independent.id)&&typeof independent.submitted_at==="string","INDEPENDENT_EXACT_REVIEW");
   const runs=get("repos/"+REPO+"/actions/runs?head_sha="+head+"&event=pull_request&per_page=100");
-  need(runs.total_count>=20&&runs.total_count===runs.workflow_runs.length&&runs.workflow_runs.every(r=>r.head_sha===head&&r.event==="pull_request"&&Number.isSafeInteger(r.run_attempt)&&r.run_attempt>=1&&r.status==="completed"&&r.conclusion==="success")&&new Set(runs.workflow_runs.map(r=>r.path)).size===runs.total_count,"EXACT_CI");
+  try{execFileSync("jq",["-e","--arg","h",head,ciFilter],{env,input:JSON.stringify(runs),stdio:["pipe","pipe","pipe"],timeout:10000,maxBuffer:1024*1024});}catch{hold("EXACT_CI");}
   // Full established read-only pin/pause guard, no mutation or provider.
   execFileSync("bash",[join(temp,"pins.sh"),main,RELAY,"PAUSED"],{env,stdio:["ignore","pipe","pipe"],timeout:60000});
   execFileSync("bash",[join(temp,"pause.sh"),"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION",main,RELAY],{env,stdio:["ignore","pipe","pipe"],timeout:60000});
@@ -206,6 +206,7 @@ async function cli(){
  const work=realpathSync(process.cwd()),self=fileURLToPath(import.meta.url),temp=resolve(self,"..");
  const fetchBytes=path=>{const r=get("repos/"+REPO+"/contents/"+path+"?ref="+head);need(r.type==="file"&&r.path===path&&r.encoding==="base64","EXACT_GITHUB_FILE");const b=Buffer.from(r.content,"base64");need(b.length===r.size&&blob(b)===r.sha,"GITHUB_BLOB");return b;};
  need(readFileSync(self).equals(fetchBytes("scripts/v39_phase5b_day8_migration_stack_owner.mjs")),"SELF_BLOB_DRIFT");
+ const ciFilter=fetchBytes("review-tools/phase5b_day8_offline_ci.jq").toString("utf8");
  const sqlBytes=DAY8_MIGRATIONS.map(([p])=>fetchBytes("migrations/staged/"+p));
  for(const [name,path] of [["pins.sh","scripts/v39_phase5b_post_cutover_pin_readonly.sh"],["pause.sh","scripts/v39_phase5b_scientific_pause_owner.sh"]])need(readFileSync(join(temp,name)).equals(fetchBytes(path)),"REVIEWED_GUARD_BLOB");
  let u;try{u=new URL(process.env.DATABASE_URL??"");}catch{hold("OWNER_DATABASE_URL");}

@@ -180,7 +180,13 @@ ci(){
    jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100")"
    target_986_commission_jobs_ok "$jobs" "$head" "$run" || hold CONDITIONAL_POST_OFFLINE_SCOPE_NOT_VERIFIED
   elif [[ "$TARGET_PR" == 990 ]];then
-   target_990_ci_ok "$j" "$head" || hold EXACT_990_MANDATORY_CI_PATHS
+   if [[ ! -f "$TMP/day8-ci.jq" ]];then
+    local meta
+    meta="$(gh api "repos/$R/contents/review-tools/phase5b_day8_offline_ci.jq?ref=$head")" || hold EXACT_990_CI_FILTER_UNAVAILABLE
+    jq -er 'select(.type=="file" and .encoding=="base64")|.content' <<<"$meta" | base64 --decode > "$TMP/day8-ci.jq"
+    [[ "$(git hash-object "$TMP/day8-ci.jq")" == "$(jq -er .sha <<<"$meta")" ]] || hold EXACT_990_CI_FILTER_HASH
+   fi
+   target_990_ci_ok "$j" "$head" "$TMP/day8-ci.jq" || hold EXACT_990_MANDATORY_CI_PATHS
    local run jobs attempt
    run="$(jq -er '[.workflow_runs[]|select(.path==".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml")|.id]|if length==1 then .[0] else error("callback run") end' <<<"$j")"
    attempt="$(jq -er --argjson run "$run" '.workflow_runs[]|select(.id==$run)|.run_attempt' <<<"$j")"
@@ -209,7 +215,17 @@ merge_exact(){
  local repo="$1" num="$2" old="$3" head="$4" j
  [[ "$(statecheck "$repo" "$num" "$old" "$head")" == OPEN ]] || return 0
  j="$(pr "$repo" "$num")"
+ if [[ "$num" == 990 ]];then
+  # GitHub enforces its native branch requirements at merge. The local
+  # exact-head scope must still pass, but unrelated rollup entries are
+  # not extra local requirements.
+  jq -e '.mergeable=="MERGEABLE" and (.statusCheckRollup|length)>0' <<<"$j" >/dev/null || hold CHECK_ROLLUP
+  local currentCi
+  currentCi="$(gh api "repos/$repo/actions/runs?head_sha=$head&event=pull_request&per_page=100")" || hold EXACT_990_MANDATORY_CI_PATHS
+  target_990_ci_ok "$currentCi" "$head" "$TMP/day8-ci.jq" || hold EXACT_990_MANDATORY_CI_PATHS
+ else
  jq -e '.mergeable=="MERGEABLE" and (.statusCheckRollup|length)>0 and all(.statusCheckRollup[];.status=="COMPLETED" and (.conclusion=="SUCCESS" or .conclusion=="SKIPPED" or .conclusion=="NEUTRAL"))' <<<"$j" >/dev/null || hold CHECK_ROLLUP
+ fi
  if [[ "$num" == 990 ]];then
   # No automated draft promotion (may consume Codex quota); no self approval.
   [[ "$(jq -r .isDraft <<<"$j")" == false ]] || hold EXACT_990_DRAFT_NO_AUTO_REVIEW
@@ -442,25 +458,10 @@ target_989_tree_ok(){
  jq -e --arg h "$h" --arg base "$SUCCESSOR_BASE" --arg t "$t" \
   '.tree.sha==$t and (.parents|length)==2 and .parents[0].sha==$base and .parents[1].sha==$h' <<<"$c" >/dev/null
 }
-# #990: all returned exact-head runs must pass, plus every required path.
+# #990: one authenticated applicable offline scope, shared by the owner steps.
 target_990_ci_ok(){
- local j="$1" h="$2"
- jq -e --arg h "$h" '
-  .total_count>=20 and .total_count<=100 and (.workflow_runs|length)==.total_count and
-  ([.workflow_runs[].path]|unique|length)==.total_count and
-  all(.workflow_runs[];.head_sha==$h and .event=="pull_request" and (.run_attempt|type)=="number" and .run_attempt>=1 and .run_attempt==(.run_attempt|floor) and .status=="completed" and .conclusion=="success") and
-  ([.workflow_runs[].path] as $p | [
-   "phase5b-conditional-post-commission.yml","phase5b-source-diagnostics-offline.yml",
-   "phase6-autonomous-gh-controller-heartbeat-no-provider.yml","phase2g-yssy-p25-published-identity-readonly.yml",
-   "phase5b-phase7-role-successor.yml","phase5-public-frozen-private-flight-packet-leak-guard.yml",
-   "phase6-nonpaid-source-day-prepare-publish.yml","phase6-source-existing-p5-child-admission-offline-no-provider.yml",
-   "phase5b-runtime-successor-compatibility.yml","phase5-reviewed-replit-callback-only-build-no-provider.yml",
-   "phase6-rolling-window-custody-disposable-pg16.yml","phase5-v0083-five-rest-category-atomic-pg16-no-provider.yml",
-   "phase5-source-upcoming-queue-main-scheduled-readonly.yml","phase2g-yssy-p25-release-no-provider-ci.yml",
-   "phase3-gate4-owned-handoff-ci.yml","phase7-durable-derived-bundle-disposable-pg16.yml",
-   "phase2g-yssy-p25-release-postgres-ci.yml","phase5-v0082-atomic-segmented-day-pg16-no-provider.yml",
-   "phase5-one-signed-future-post-v0083-main-manual.yml","v39-phase0-offline.yml"
-  ] | all((".github/workflows/"+.) as $w | $p|index($w)!=null))' <<<"$j" >/dev/null
+ local j="$1" h="$2" filter="$3"
+ jq -e --arg h "$h" -f "$filter" <<<"$j" >/dev/null
 }
 target_990_job_ok(){
  local j="$1" h="$2" run="$3" attempt="$4" name="$5" step="$6"

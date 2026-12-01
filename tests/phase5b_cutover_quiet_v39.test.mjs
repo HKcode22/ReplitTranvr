@@ -248,12 +248,19 @@ test("T135 #982 reuses the exact guarded release and explicitly limits additiona
  assert.match(workflow,/github.event.pull_request.number == 981 \|\| github.event.pull_request.number == 982/);
 });
 
-test("T135 commissioning worker successor explicitly triggers all three scientific sibling checks",()=>{
- for(const name of ["phase5-v0088-real-queue-stage14-disposable-pg16.yml","phase5-v0091-source-bound-registration-disposable-pg16.yml","phase5-amendment-e-endpoint-evidence-review-offline.yml"]){
+test("T135/S016 retain worker-dependent PG16 checks without retriggering the unrelated historical endpoint suite",()=>{
+ const owner=/^      - 'scripts\/v39_phase5b_source_only_successor_owner\.sh'$/m;
+ for(const name of ["phase5-v0088-real-queue-stage14-disposable-pg16.yml","phase5-v0091-source-bound-registration-disposable-pg16.yml"]){
   const yaml=readFileSync(new URL("../.github/workflows/"+name,import.meta.url),"utf8");
   const pr=yaml.split("  pull_request:\n")[1]?.split(/\n  [a-z_]+:/)[0];
-  assert.ok(pr,name);assert.match(pr,/^      - 'scripts\/v39_phase5b_source_only_successor_owner\.sh'$/m,name);
+  assert.ok(pr,name);assert.match(pr,owner,name);
  }
+ const name="phase5-amendment-e-endpoint-evidence-review-offline.yml";
+ const yaml=readFileSync(new URL("../.github/workflows/"+name,import.meta.url),"utf8");
+ const pr=yaml.split("  pull_request:\n")[1]?.split(/\n  [a-z_]+:/)[0];
+ assert.ok(pr,name);assert.doesNotMatch(pr,owner);
+ for(const path of ["server/lib/disruption/phase5AmendmentEGateOutDelayLabel_v39.ts","tests/phase5_amendment_e_gateout_label_v39.test.ts","server/lib/disruption/phase5RouteAndModelDataSupportAudit_v39.mjs","tests/phase5_route_model_data_support_audit_v39.test.ts",".github/workflows/"+name])assert.ok(pr.includes("      - '"+path+"'"),path);
+ assert.match(yaml,/npx vitest run tests\/phase5_route_model_data_support_audit_v39\.test\.ts tests\/phase5_amendment_e_gateout_label_v39\.test\.ts/);
 });
 
 test("T135 #985 requires actual preservation and budget PG16 paths even when unrelated green runs keep the count high",()=>{
