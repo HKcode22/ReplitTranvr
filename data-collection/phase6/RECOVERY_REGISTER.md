@@ -1,5 +1,7 @@
 # Phase5B / Phase6 recovery register — READ FIRST
 
+**Dec1 actual bounded pilot commissioning complete:** owner receipt after 10:59:56Z confirms typed V0121 authority installed, restricted readiness 46631893941 successful, fresh budget 59,286 units with protected floor 1,000, one-time claim verified and pilot enabled. Ordinary Phase6 remains paused; phase6PaidGo=false is intentional, not a failed bounded arm. No paid GET yet in commissioning. Do not repeat commission, install, claim, merge, publish or retime. S009 actual missing SOURCE read-only parent flag correction and exercised transport ENG_CLOSED; scientific F005/F010/F026/F027/F029/F042 remain VALIDATION_PENDING pending actual original operations.
+
 **Dec1 preservation prerequisite repair:** actual clean workspace and unstarted policy/custody/settlement/STOP/authority/intent readback passed; next hold EXISTING_PRE_AND_POST_FLAGS before commissioning. S009 config helper fe3aeb41 CODE_COMPLETE_TEST_PENDING actual execution; no new family closure or paid activation. See latest owner-admission checkpoint.
 
 **Dec1 02:29 Pacific:** PR #991 exact 23db3944 all 10 CI successful; typed owner admission implementation ENG_CLOSED at tested scope. Owner launcher returned with no commissioning receipt. Specific S009 recovery transport requires live policy/custody/authority/intent readback before proceeding, no blind replay. No F/I/C/T acceptance promotion, no actual paid arm established. See current owner-admission checkpoint.
