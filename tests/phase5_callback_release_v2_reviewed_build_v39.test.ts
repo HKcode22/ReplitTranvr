@@ -31,7 +31,7 @@ describe('new V2 callback-only reviewed SOURCE release candidate, never publish'
   }
  });
  it('changes only Replit build path; deployment and callback secret custody remain',()=>{
-  expect(cfg).toContain('build = ["bash", "'+ACTIVE+'"]');
+  expect(cfg).toContain('build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "f6e9aa41c8a45d4e9471ea42d63147e4e8fa3732"]');
   expect(cfg).not.toContain('build = ["bash", "'+FILE+'"]');
   expect(cfg).not.toContain('build = ["bash", "'+H1+'"]');
   expect(cfg).toContain('deploymentTarget = "autoscale"');

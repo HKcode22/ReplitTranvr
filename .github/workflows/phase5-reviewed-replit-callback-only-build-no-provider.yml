@@ -1,4 +1,4 @@
-name: Phase5 Replit V5 Reviewed Callback-Only Build (NO Provider)
+name: Phase5 Replit Reviewed Callback-Only Build (NO Provider)
 on:
   pull_request:
     branches: [main]
@@ -22,6 +22,8 @@ on:
       - 'scripts/v39_phase5_callback_release_v2_reviewed_build_v39.sh'
       - 'scripts/v39_phase5_callback_release_v3_reviewed_build_v39.sh'
       - 'scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh'
+      - 'scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh'
+      - 'tests/phase5_callback_release_v6_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v2_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v3_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v5_reviewed_build_v39.test.ts'
@@ -57,6 +59,8 @@ on:
       - 'scripts/v39_phase5_callback_release_v2_reviewed_build_v39.sh'
       - 'scripts/v39_phase5_callback_release_v3_reviewed_build_v39.sh'
       - 'scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh'
+      - 'scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh'
+      - 'tests/phase5_callback_release_v6_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v2_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v3_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v5_reviewed_build_v39.test.ts'
@@ -102,6 +106,7 @@ jobs:
             tests/phase5_callback_release_v2_reviewed_build_v39.test.ts \
             tests/phase5_callback_release_v3_reviewed_build_v39.test.ts \
             tests/phase5_callback_release_v5_reviewed_build_v39.test.ts \
+            tests/phase5_callback_release_v6_reviewed_build_v39.test.ts \
             tests/phase3_gate4_reviewed_source_build_v39.test.ts \
             tests/phase2g_p25_replit_callback_published_deploy_contract_v39.test.ts \
             tests/phase2g_owned_callback_isolation_v39.test.ts \
@@ -118,7 +123,11 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          if [[ "$BUILD_IDENTITY_CANDIDATE" == true ]];then
+          if grep -Fxq 'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "f6e9aa41c8a45d4e9471ea42d63147e4e8fa3732"]' .replit; then
+            bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh f6e9aa41c8a45d4e9471ea42d63147e4e8fa3732 --verify-only
+            echo 'publishable=true' >> "$GITHUB_OUTPUT"
+            echo 'V6 exact source equivalence verified; offline callback-only binary build required; no deployment.' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$BUILD_IDENTITY_CANDIDATE" == true ]];then
             bash scripts/v39_phase5b_build_identity_candidate_guard.sh "$BASE_SHA" "$EXACT_SHA"
             env -u V39_BUILD_GIT_HEAD -u V39_CALLBACK_ONLY_BUILD npm run build
             node --input-type=module -e 'import fs from "node:fs"; const expected=process.argv[1]; const meta=JSON.parse(fs.readFileSync("dist/v39-build-meta.json","utf8")); if(meta.schema!=="v39.build-meta.v1"||meta.git_head!==expected||!fs.statSync("dist/index.mjs").isFile()) throw new Error("PHASE5B_BUILD_IDENTITY_CANDIDATE_ARTIFACT_MISMATCH")' "$EXACT_SHA"
@@ -137,20 +146,25 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          bash scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh
+          if grep -Fxq 'build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "f6e9aa41c8a45d4e9471ea42d63147e4e8fa3732"]' .replit; then
+            bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh f6e9aa41c8a45d4e9471ea42d63147e4e8fa3732
+          else
+            bash scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh
+          fi
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           import cp from 'node:child_process';
-          const expected='c3c3050e12c4e327f9c82c35c95f856f3c1cbd20';
+          const isV6=fs.readFileSync('.replit','utf8').split('\n').includes('build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "f6e9aa41c8a45d4e9471ea42d63147e4e8fa3732"]');
+          const expected=isV6?'f6e9aa41c8a45d4e9471ea42d63147e4e8fa3732':'c3c3050e12c4e327f9c82c35c95f856f3c1cbd20';
           const actual=cp.execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
           const meta=JSON.parse(fs.readFileSync('dist/v39-build-meta.json','utf8'));
           const p=JSON.parse(fs.readFileSync('dist/v39-snapshot-provenance.json','utf8'));
-          if(meta.git_head!==expected||p.schema!=='v39.phase5.callback-reviewed-source-equivalence.v5'||p.reviewed_runtime_source_commit!==expected||
+          if(meta.git_head!==expected||p.schema!==(isV6?'v39.phase5.callback-reviewed-source-equivalence.v6':'v39.phase5.callback-reviewed-source-equivalence.v5')||p.reviewed_runtime_source_commit!==expected||
               p.actual_replit_snapshot_git_head!==actual||
               p.runtime_inputs_identical_to_reviewed!==true||
               p.phase6_paid_launch_authorized!==false||
               !fs.statSync('dist/index.mjs').isFile()||
               !fs.readFileSync('dist/index.mjs','utf8').includes('/__v39/phase5/recurring-expiry'))
             throw Error('UNREVIEWED_CALLBACK_BINARY_REFUSED');
-          console.log('PHASE5_V5_REVIEWED_CALLBACK_BINARY_CI_PASS_NO_DEPLOY_NO_PROVIDER');
+          console.log('PHASE5_REVIEWED_CALLBACK_BINARY_CI_PASS_NO_DEPLOY_NO_PROVIDER');
           NODE
