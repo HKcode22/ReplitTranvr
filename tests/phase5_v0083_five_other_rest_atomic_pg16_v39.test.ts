@@ -8,7 +8,7 @@ import {Pool,type PoolClient} from "pg";
 import {createHash,randomUUID} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {afterAll,beforeAll,describe,it,expect} from "vitest";
-import {readP5BRestBudget,readP5BRestBudgetInSnapshot} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
+import {readP5BRestBudget,readP5BRestBudgetInSnapshot,readP5BHostedBudgetProjectionInSnapshot,HOSTED_BUDGET_PROJECTION_PATH,HOSTED_BUDGET_PROJECTION_READ_SQL} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
 import {HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_COLUMNS,projectP6HostedBudgetCatalog} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {readP6RestLedgerAccounting} from "../server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
@@ -481,6 +481,41 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
     plannedUnits:36740,irreversibleReservedUnits:0,mismatchCount:0,readOnlyRepeatableRead:true,phase6PaidGo:false,providerCalls:0,databaseWrites:0});
    expect(categories.map(cat=>actual.categories.find((x:{category:string;cap:number})=>x.category===cat)?.cap)).toEqual([11904,384,1260,496,22400,0,296]);
    expect(actual.elapsedDateUnreservedUnits+actual.currentAndFutureDateUnreservedUpperBound).toBe(36740);
+   // Reuse the already seeded exact commissioned 37-day budget. Stage
+   // additive fixture DDL only within a rollback-only disposable transaction.
+   await c.query("BEGIN");
+   try{
+    const role="phase6_private_frozen_reader_v39";
+    await c.query("CREATE SCHEMA IF NOT EXISTS phase6_private");
+    await c.query("CREATE ROLE "+role+" NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOINHERIT NOREPLICATION NOBYPASSRLS");
+    await c.query("GRANT USAGE ON SCHEMA phase6_private TO "+role);
+    const sql=readFileSync(HOSTED_BUDGET_PROJECTION_PATH,"utf8");
+    expect(sql.match(/^BEGIN;$/gm)).toHaveLength(1);
+    expect(sql.match(/^COMMIT;$/gm)).toHaveLength(1);
+    await c.query(sql.replace(/^BEGIN;$/m,"").replace(/^COMMIT;$/m,""));
+    await c.query("SET LOCAL ROLE "+role);
+    const started=new Date((await c.query("SELECT clock_timestamp() at")).rows[0].at).getTime();
+    const projected=await readP5BHostedBudgetProjectionInSnapshot(c,started,"postgres");
+    expect(projected).toMatchObject({status:actual.status,plannedUnits:actual.plannedUnits,
+     irreversibleReservedUnits:actual.irreversibleReservedUnits,categories:actual.categories,days:actual.days,
+     mismatchCount:0,aggregateProjectionVerified:true,directBudgetTableRead:false,phase6PaidGo:false});
+    expect(projected!.readOnlyRepeatableRead).toBeUndefined();
+    const permission=(await c.query("SELECT has_any_column_privilege(current_user,'clean.adb_phase6_authorization','SELECT') raw")).rows[0];
+    expect(permission.raw).toBe(false);
+    await c.query("SAVEPOINT raw_denied");
+    await expect(c.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization")).rejects.toThrow(/permission denied/);
+    await c.query("ROLLBACK TO SAVEPOINT raw_denied");
+    await c.query("RESET ROLE");
+    await c.query("UPDATE clean.adb_phase6_authorization SET calendar_hash=$1 WHERE singleton_key",[cal]);
+    await c.query("SET LOCAL ROLE "+role);
+    expect((await c.query(HOSTED_BUDGET_PROJECTION_READ_SQL)).rows[0].v).toEqual({schema:"v39.phase5b.frozen-rest-budget-aggregate.v1",authorized:false});
+    await expect(readP5BHostedBudgetProjectionInSnapshot(c,started,"postgres")).rejects.toThrow("PROJECTION_FROZEN_SCOPE");
+    await c.query("RESET ROLE");
+    await c.query("UPDATE clean.adb_phase6_authorization SET calendar_hash=$1 WHERE singleton_key",[input.calendarSha256]);
+    await c.query("GRANT EXECUTE ON FUNCTION phase6_private.read_frozen_rest_budget_aggregate_v39() TO PUBLIC");
+    await c.query("SET LOCAL ROLE "+role);
+    await expect(readP5BHostedBudgetProjectionInSnapshot(c,started,"postgres")).rejects.toThrow("PROJECTION_CATALOG_DRIFT");
+   }finally{await c.query("ROLLBACK");}
    const after=(await c.query("SELECT clock_timestamp() at,current_setting('transaction_read_only') ro")).rows[0];
    expect(Date.parse(actual.observedAtUtc)).toBeGreaterThanOrEqual(Date.parse(actual.snapshotObservedAtUtc));
    expect(Date.parse(actual.observedAtUtc)).toBeLessThanOrEqual(new Date(after.at).getTime());expect(after.ro).toBe("off");

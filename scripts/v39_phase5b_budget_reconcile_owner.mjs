@@ -3,6 +3,7 @@
  * V0079 counters from V0083 other-category consumption. Do not turn an
  * unspent historical reservation into a refund or a new signed window. */
 import {createRequire} from "node:module";
+import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {P6_CATEGORY_ACCOUNTING_SQL} from "../server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs";
@@ -71,6 +72,59 @@ export async function readP5BRestBudgetInSnapshot(c,started,expected={manifest:L
 
  // Transaction evidence is assigned only by the outer caller after cleanup.
  return {...out,snapshotObservedAtUtc:new Date(started).toISOString()};
+}
+
+export const HOSTED_BUDGET_PROJECTION_PATH="migrations/staged/V0117__phase5b_frozen_rest_budget_aggregate_reader_v39.sql";
+const PROJECTION_FUNCTION="phase6_private.read_frozen_rest_budget_aggregate_v39()";
+const PROJECTION_ROLE="phase6_private_frozen_reader_v39";
+export const HOSTED_BUDGET_PROJECTION_CATALOG_SQL=`
+ SELECT pg_get_userbyid(p.proowner) owner,p.prosrc body,p.prosecdef definer,
+ p.provolatile volatility,p.proretset returns_set,p.pronargs::int nargs,
+ p.prorettype='jsonb'::regtype returns_jsonb,l.lanname language,p.proconfig config,
+ has_function_privilege(current_user,p.oid,'EXECUTE') can_execute,
+ (SELECT count(*)::int FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+ WHERE a.grantee=to_regrole('${PROJECTION_ROLE}')::oid AND a.privilege_type='EXECUTE' AND NOT a.is_grantable) reader_grants,
+ NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+ WHERE a.grantee NOT IN (p.proowner,to_regrole('${PROJECTION_ROLE}')::oid) OR a.privilege_type<>'EXECUTE'
+ OR (a.grantee=to_regrole('${PROJECTION_ROLE}')::oid AND a.is_grantable)) exact_grants,
+ (SELECT count(*)::int FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace
+  WHERE n.nspname='clean' AND t.relname IN ('adb_phase6_authorization','phase5_fids_cycle_budget_v39','phase5_fids_cycle_rest_category_cap_v39','phase5_fids_utc_charge_budget_v39','phase5_fids_utc_rest_category_budget_v39','phase5_fids_exact_query_partition_v39','phase5_fids_physical_attempt_v39','phase5_other_rest_physical_reservation_v39') AND t.relkind IN ('r','p')) base_relations,
+ NOT EXISTS(SELECT 1 FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace
+  WHERE n.nspname='clean' AND t.relname IN ('adb_phase6_authorization','phase5_fids_cycle_budget_v39','phase5_fids_cycle_rest_category_cap_v39','phase5_fids_utc_charge_budget_v39','phase5_fids_utc_rest_category_budget_v39','phase5_fids_exact_query_partition_v39','phase5_fids_physical_attempt_v39','phase5_other_rest_physical_reservation_v39') AND t.relkind IN ('r','p')
+   AND (t.relrowsecurity OR t.relforcerowsecurity OR
+    has_any_column_privilege(current_user,t.oid,'SELECT,INSERT,UPDATE,REFERENCES') OR
+    has_table_privilege(current_user,t.oid,'DELETE,TRUNCATE,TRIGGER'))) base_isolated
+ FROM pg_proc p JOIN pg_language l ON l.oid=p.prolang
+ WHERE p.oid=to_regprocedure('${PROJECTION_FUNCTION}')`;
+export const HOSTED_BUDGET_PROJECTION_READ_SQL="SELECT phase6_private.read_frozen_rest_budget_aggregate_v39() AS v";
+/** Check actual restricted-role EXECUTE, owner, exact body and GUCs before
+ * using the fixed aggregate projection. Missing migration is a clean HOLD
+ * at the caller; a changed installed function is never silently accepted.
+ * The caller owns role identity, read-only snapshot and cleanup evidence. */
+export async function readP5BHostedBudgetProjectionInSnapshot(c,started,expectedOwner="neondb_owner"){
+ if(!c||typeof c.query!=="function"||!Number.isFinite(started)||!["neondb_owner","postgres"].includes(expectedOwner))hold("PROJECTION_SCOPE");
+ const q=await c.query(HOSTED_BUDGET_PROJECTION_CATALOG_SQL);
+ if(q.rowCount===0)return null;
+ const a=q.rows[0],parts=readFileSync(new URL("../"+HOSTED_BUDGET_PROJECTION_PATH,import.meta.url),"utf8").split("$budget$");
+ if(q.rowCount!==1||parts.length!==3||a.owner!==expectedOwner||a.body!==parts[1]||
+  a.definer!==true||a.volatility!=="s"||a.returns_set!==false||a.nargs!==0||a.returns_jsonb!==true||a.language!=="sql"||
+  !Array.isArray(a.config)||a.config.length!==2||!a.config.includes("search_path=pg_catalog, pg_temp")||!a.config.some(x=>/^timezone=UTC$/i.test(x))||
+  a.can_execute!==true||a.reader_grants!==1||a.exact_grants!==true||a.base_relations!==8||a.base_isolated!==true)
+  hold("PROJECTION_CATALOG_DRIFT");
+ const data=await c.query(HOSTED_BUDGET_PROJECTION_READ_SQL),v=data.rows[0]?.v;
+ if(data.rowCount!==1||!v||v.schema!=="v39.phase5b.frozen-rest-budget-aggregate.v1"||v.authorized!==true||
+  v.manifestSha256!==LIVE_MANIFEST||v.calendarSha256!==LIVE_CALENDAR||
+  !Array.isArray(v.cycle)||v.cycle.length!==1||
+  Object.keys(v).sort().join("|")!=="authorized|calendarSha256|caps|cycle|days|manifestSha256|rows|schema")
+  hold("PROJECTION_FROZEN_SCOPE");
+ const shapes=[[v.cycle,"cycle_ceiling|fids_reserved|other_reserved|protected_floor"],[v.caps,"cap|category"],
+  [v.days,"daily_ceiling|day|fids_reserved|other_reserved"],[v.rows,"category|day|ledger_units|planned_units|reserved_units"]];
+ for(const [rows,keys] of shapes)if(!Array.isArray(rows)||rows.length>500||rows.some(x=>!x||Object.keys(x).sort().join("|")!==keys))hold("PROJECTION_AGGREGATE_SHAPE");
+ const final=await c.query("SELECT clock_timestamp() at"),completed=dbTime(final.rows[0]?.at);
+ if(final.rowCount!==1||!Number.isFinite(completed)||completed<started||completed-started>120000)hold("READBACK_CLOCK");
+ const out=reconcileP5BRestBudget({rows:v.rows,caps:v.caps,days:v.days,cycle:v.cycle[0],observedAtUtc:new Date(completed).toISOString()},
+  {manifest:LIVE_MANIFEST,calendar:LIVE_CALENDAR,caps:CAPS,chargeDays:37,totalUnits:36740,peakDailyUnits:1280});
+ return {...out,snapshotObservedAtUtc:new Date(started).toISOString(),aggregateProjectionVerified:true,directBudgetTableRead:false};
 }
 
 export async function readP5BRestBudget(c,expected={manifest:LIVE_MANIFEST,calendar:LIVE_CALENDAR,caps:CAPS,chargeDays:37,totalUnits:36740,peakDailyUnits:1280},actor="neondb_owner"){

@@ -25,7 +25,7 @@ import {previewP6ConditionalCandidateFromCommitment,previewP6ConditionalDerivati
 import {admitP6ConditionalInstallAction,P6_CONDITIONAL_INSTALL_ACTIONS as CA,stageP6ConditionalSuccessor,verifyP6ConditionalSuccessorReadback} from "./v39_phase5b_conditional_policy_install_v39.mjs";
 import {encodeP6PublicPolicyCommitment} from "./v39_phase5b_conditional_review_metadata_v39.mjs";
 import {DAY8_PLAN_SHA256,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR,requireHostedDay8PausedScope} from "./v39_phase6_day08_plan_preflight.mjs";
-import {readP5BRestBudgetInSnapshot} from "./v39_phase5b_budget_reconcile_owner.mjs";
+import {readP5BHostedBudgetProjectionInSnapshot} from "./v39_phase5b_budget_reconcile_owner.mjs";
 const SHA=/^[a-f0-9]{64}$/,CODE=/^[a-f0-9]{40}$/;
 const PREPARE_LOGIN="phase5_p30_prepare_login_20261107";
 const CONFIRM="ONE_APPROVED_PROSPECTIVE_SOURCE_DAY_NONPAID_PREPARE_PUBLISH";
@@ -179,12 +179,14 @@ export async function readP6HostedBudgetCatalog(client,ctx,readClock=readP6DayEp
   const q=await client.query(HOSTED_BUDGET_CATALOG_SQL,[HOSTED_BUDGET_ROLES,JSON.stringify(HOSTED_BUDGET_COLUMNS)]);
   if(q?.rowCount!==HOSTED_BUDGET_ROLES.length*HOSTED_BUDGET_COLUMNS.length)hold("HOSTED_BUDGET_CATALOG_DENOMINATOR");
   const projected=projectP6HostedBudgetCatalog(q.rows);
-  // Only the exact current reader (never switch to another role) may
-  // proceed, and only with an explicitly requested ledger audit.
+  // Actual owner census: 0/33 direct budget columns. Preserve isolation.
+  // Only the exact installed and independently reviewed aggregate
+  // projection is usable. No fallback to widening the reader's base ACL.
   const reader=projected.roles.find(r=>r.role===HOSTED_BUDGET_ROLES[0]);
-  const permitted=reader?.metadataOnlyReadCandidate===true&&reader.readerSessionCanSet===true;
+  const permitted=reader?.rolePresent===true&&reader.restrictedGroup===true&&reader.readerSessionCanSet===true&&
+   reader.readableColumns===0&&reader.writableBudgetTableCount===0&&reader.rowSecurityTableCount===0;
   const ledger=ctx.ledgerRequested===true&&permitted?
-   await readP5BRestBudgetInSnapshot(client,start):null;
+   await readP5BHostedBudgetProjectionInSnapshot(client,start):null;
   const end=utc(await readClock(client,ctx.readerLogin));
   const ledgerClock=ledger?utc(ledger.observedAtUtc):start;
   if(end<ledgerClock||end<start||end-start>(ledger?120000:60000))hold("HOSTED_BUDGET_CATALOG_CLOCK");
@@ -192,7 +194,7 @@ export async function readP6HostedBudgetCatalog(client,ctx,readClock=readP6DayEp
   return Object.freeze({schema:"v39.phase6.hosted-budget-catalog-readonly.v1",
    status:ctx.ledgerRequested===true?(ledger?
     (ledger.mismatchCount===0?"HOSTED_BUDGET_LEDGER_RECONCILED_NO_PAID_GO":"HOLD_HOSTED_BUDGET_LEDGER_MISMATCH"):
-    "HOLD_HOSTED_BUDGET_EXISTING_READER_ACL_INCOMPLETE"):
+    "HOLD_HOSTED_BUDGET_AGGREGATE_PROJECTION_UNAVAILABLE"):
     "HOSTED_BUDGET_CATALOG_READBACK_ONLY_NO_GO",reviewedMainSha:ctx.mainSha,
    observedDbClockUtc:new Date(end).toISOString(),actualRestrictedReaderVerified:true,
    ...projected,ledgerRequested:ctx.ledgerRequested===true,

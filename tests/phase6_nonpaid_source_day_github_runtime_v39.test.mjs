@@ -524,17 +524,31 @@ test("S009 hosted catalog uses one acknowledged rollback, no receipt after stale
  }
 });
 
-test("S009 explicit hosted ledger request never reads ledger rows unless the exact existing reader qualifies",async()=>{
+test("S009 absent aggregate projection cannot trigger direct ledger reads or grants",async()=>{
  const rows=budgetCatalogFixture().map(r=>r.role_name===HOSTED_BUDGET_ROLES[0]?{...r,column_select:false}:r);
  const calls=[];
  const c={query:async(sql,args)=>{calls.push(sql);
   if(sql===HOSTED_BUDGET_CATALOG_SQL)return {rows,rowCount:rows.length};
+  if(sql.includes("WHERE p.oid=to_regprocedure("))return {rows:[],rowCount:0};
   if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return {rows:[],rowCount:0};
   throw Error("UNAUTHORIZED_LEDGER_READ");
  }};
  const out=await readP6HostedBudgetCatalog(c,{mainSha:code,readerLogin:"fixture",ledgerRequested:true},async()=>iso(now));
- assert.equal(out.status,"HOLD_HOSTED_BUDGET_EXISTING_READER_ACL_INCOMPLETE");
+ assert.equal(out.status,"HOLD_HOSTED_BUDGET_AGGREGATE_PROJECTION_UNAVAILABLE");
  assert.equal(out.actualLedgerReadVerified,false);assert.equal(out.ledgerReconciled,false);
  assert.equal(out.phase6PaidGo,false);assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
  assert.ok(!calls.some(x=>/FROM clean\./.test(x)));
+});
+
+test("S009 hosted budget refuses an unexpectedly broadened frozen reader instead of querying the base ledger",async()=>{
+ const rows=budgetCatalogFixture(),calls=[];
+ const c={query:async(sql)=>{calls.push(sql);
+  if(sql===HOSTED_BUDGET_CATALOG_SQL)return {rows,rowCount:rows.length};
+  if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return {rows:[],rowCount:0};
+  throw Error("UNEXPECTED_READ");
+ }};
+ const out=await readP6HostedBudgetCatalog(c,{mainSha:code,readerLogin:"fixture",ledgerRequested:true},async()=>iso(now));
+ assert.equal(out.status,"HOLD_HOSTED_BUDGET_AGGREGATE_PROJECTION_UNAVAILABLE");
+ assert.equal(out.actualLedgerReadVerified,false);
+ assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
 });
