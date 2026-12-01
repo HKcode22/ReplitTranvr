@@ -34,8 +34,9 @@ ci_ok(){
   ".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml",
   ".github/workflows/phase2g-yssy-p25-release-postgres-ci.yml",
   ".github/workflows/phase5b-source-diagnostics-offline.yml",
-  ".github/workflows/v39-phase0-offline.yml"] as $required |
- .total_count==12 and (.workflow_runs|length)==12 and
+  ".github/workflows/v39-phase0-offline.yml",
+  ".github/workflows/phase5-v0082-atomic-segmented-day-pg16-no-provider.yml"] as $required |
+ .total_count==($required|length) and (.workflow_runs|length)==($required|length) and
  ([.workflow_runs[].path]|sort)==($required|sort) and
  all(.workflow_runs[];.head_sha==$h and .event=="pull_request" and .status=="completed" and .conclusion=="success" and
    (.run_attempt|type)=="number" and .run_attempt>=1 and .run_attempt==(.run_attempt|floor))

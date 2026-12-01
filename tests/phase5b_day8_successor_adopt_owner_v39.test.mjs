@@ -19,11 +19,11 @@ test("992 adoption refuses original live window, syntax is valid, no auto promot
  assert.equal((src.match(/node "\$D\/retire\.mjs"/g)||[]).length,1);
  assert.match(src,/VERIFY_PAUSED_RECOVERY_INVARIANTS[\s\S]*all_pins write/);
 });
-test("exact 12 applicable CI paths and genuine review for the independent mode",()=>{
- const paths=[...defs.matchAll(/"(\.github\/workflows\/[^"]+\.yml)"/g)].map(m=>m[1]);assert.equal(paths.length,12);
- const data={total_count:12,workflow_runs:paths.map(path=>({path,head_sha:head,event:"pull_request",status:"completed",conclusion:"success",run_attempt:1}))};
+test("exact 13 applicable CI paths including segmented PG16 and genuine review for the independent mode",()=>{
+ const paths=[...defs.matchAll(/"(\.github\/workflows\/[^"]+\.yml)"/g)].map(m=>m[1]);assert.equal(paths.length,13);
+ const data={total_count:paths.length,workflow_runs:paths.map(path=>({path,head_sha:head,event:"pull_request",status:"completed",conclusion:"success",run_attempt:1}))};
  assert.equal(guard("ci_ok "+head,data),0);
- for(const change of [x=>x.workflow_runs[0].conclusion="failure",x=>x.workflow_runs[0].path=x.workflow_runs[1].path,x=>x.workflow_runs[0].head_sha=merged,x=>x.total_count=11]){
+ for(const change of [x=>x.workflow_runs[0].conclusion="failure",x=>x.workflow_runs[0].path=x.workflow_runs[1].path,x=>x.workflow_runs[0].head_sha=merged,x=>x.total_count=paths.length-1]){
   const x=structuredClone(data);change(x);assert.notEqual(guard("ci_ok "+head,x),0);
  }
  const review={id:1,state:"APPROVED",commit_id:head,user:{login:"independent-human",type:"User"}};
