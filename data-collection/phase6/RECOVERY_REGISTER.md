@@ -1,5 +1,7 @@
 # Phase5B / Phase6 recovery register — READ FIRST
 
+**Dec1 preservation prerequisite repair:** actual clean workspace and unstarted policy/custody/settlement/STOP/authority/intent readback passed; next hold EXISTING_PRE_AND_POST_FLAGS before commissioning. S009 config helper fe3aeb41 CODE_COMPLETE_TEST_PENDING actual execution; no new family closure or paid activation. See latest owner-admission checkpoint.
+
 **Dec1 02:29 Pacific:** PR #991 exact 23db3944 all 10 CI successful; typed owner admission implementation ENG_CLOSED at tested scope. Owner launcher returned with no commissioning receipt. Specific S009 recovery transport requires live policy/custody/authority/intent readback before proceeding, no blind replay. No F/I/C/T acceptance promotion, no actual paid arm established. See current owner-admission checkpoint.
 
 **Dec1 current paid admission:** [owner-authorized original Day8 amendment](../phase5b/checkpoints/2026-12-01_OWNER_AUTHORIZED_PAID_ADMISSION.md) supersedes only the requirement for independent human engineering/paid-admission approval on this specific unused bounded pilot. S009 decision DECISION_CLOSED; typed actual code a67acfd7 CODE_COMPLETE_TEST_PENDING. Actual workspace sync passed and Replit connector reports publication success. F/I/C/T evidence/acceptance unchanged. No fake independent review digest, no new signed study window, no broad Phase6 restart.
