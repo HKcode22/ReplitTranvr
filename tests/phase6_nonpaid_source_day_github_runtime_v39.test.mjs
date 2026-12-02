@@ -397,7 +397,7 @@ test("T134 all workflow policy consumers choose an exact staged successor only b
    assert.ok(line.includes("secrets.P6_PHASE5B_CONDITIONAL_"+m[1]+"_"+m[2]),name+":"+m[0]);
   }
   if(found)consumers.push(name);
-  if(name!=="phase6-nonpaid-source-day-prepare-publish.yml")assert(!s.includes("secrets.P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN"),name);
+  assert(!s.includes("secrets.P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN"),name);
  }
  assert.deepEqual(consumers.sort(),[
   "phase5-cd-github-bounded-pre-tick.yml",
@@ -413,8 +413,8 @@ test("T134 all workflow policy consumers choose an exact staged successor only b
   "phase6-stored-post-recovery-no-provider.yml"
  ].sort());
  const wf=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
- const token=wf.split("\n").find(l=>l.includes("secrets.P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN"));
- assert.match(token,/VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER.*STAGE_EXACT_REVIEWED_CONDITIONAL_SUCCESSOR/);
+ assert(!wf.includes("STAGE_EXACT_REVIEWED_CONDITIONAL_SUCCESSOR"));
+ assert(wf.includes("conditional_derivation_approval_base64"));
  assert.match(wf,/github.actor == 'HKcode22'/);
  assert.match(wf,/environment: phase6-protected-runtime/);
 });

@@ -147,16 +147,6 @@ function compileP6ConditionalCandidateFromCommitment({dailyBytes,signingBytes,tr
  return {receipt,privatePolicyBytes:c.privatePolicyBytes};
 }
 export function previewP6ConditionalCandidateFromCommitment(args){return compileP6ConditionalCandidateFromCommitment(args).receipt;}
-/** Only the separately owner-authorized protected staging path consumes these
- * bytes. The ordinary read-only preview never returns them. */
-export function prepareP6ConditionalSuccessorStageFromCommitment(args,expectedCandidateCommitmentSha256){
- const x=compileP6ConditionalCandidateFromCommitment(args);
- if(!H.test(expectedCandidateCommitmentSha256??"")||x.receipt.candidateCommitmentSha256!==expectedCandidateCommitmentSha256)hold("EXPECTED_CANDIDATE_COMMITMENT_DRIFT");
- const result={...x.receipt};
- Object.defineProperty(result,"privatePolicyBytes",{value:x.privatePolicyBytes,enumerable:false,writable:false});
- return Object.freeze(result);
-}
-
 /** Tokenless commissioning building block. No secret writes, clock replay,
  * output of individual secret digests, activation or runtime authorization.
  * A future protected caller must authenticate its exact preview and owner

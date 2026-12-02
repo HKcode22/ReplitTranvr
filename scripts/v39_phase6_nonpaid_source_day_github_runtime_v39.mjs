@@ -21,8 +21,8 @@ import {runP6StoredSourceDayPublication} from "../server/lib/disruption/phase6St
 import {commitP6Day1LateFixedRegistration} from "../server/lib/disruption/phase5EarlyAdaptiveDrawOwner_v39.ts";
 import {verifyP6Day1CommittedLateScope} from "../server/lib/disruption/phase6Day1LateRegistrationScope_v39.mjs";
 import {verifyP5EarlyDrawReadonlyAcl} from "./v39_phase5_github_six_slot_early_draw_owner_v39.ts";
-import {previewP6ConditionalCandidateFromCommitment,previewP6ConditionalDerivationRecipe,prepareP6ConditionalSuccessorStageFromCommitment} from "./v39_phase5b_conditional_policy_candidate_v39.mjs";
-import {admitP6ConditionalInstallAction,P6_CONDITIONAL_INSTALL_ACTIONS as CA,stageP6ConditionalSuccessor,verifyP6ConditionalSuccessorReadback} from "./v39_phase5b_conditional_policy_install_v39.mjs";
+import {previewP6ConditionalCandidateFromCommitment,previewP6ConditionalDerivationRecipe} from "./v39_phase5b_conditional_policy_candidate_v39.mjs";
+import {admitP6ConditionalInstallAction,P6_CONDITIONAL_INSTALL_ACTIONS as CA,verifyP6ConditionalSuccessorReadback} from "./v39_phase5b_conditional_policy_install_v39.mjs";
 import {encodeP6PublicPolicyCommitment} from "./v39_phase5b_conditional_review_metadata_v39.mjs";
 import {DAY8_PLAN_SHA256,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR,requireHostedDay8PausedScope,assessDay8OriginalSourceBudget} from "./v39_phase6_day08_plan_preflight.mjs";
 import {readP5BHostedBudgetProjectionInSnapshot} from "./v39_phase5b_budget_reconcile_owner.mjs";
@@ -639,10 +639,6 @@ export async function runP6NonpaidSourceDayGithub(env){
     publicPins:{laneFingerprintSha256:env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256,proofFingerprintSha256:env.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256,
      lanePublicKeyBase64:env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64,proofPublicKeyBase64:env.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64},
     custody:receipt,reviewedPlanBytes:plans.map(p=>p.bytes)};
-   if(action===CA.STAGE){
-    const candidate=prepareP6ConditionalSuccessorStageFromCommitment(candidateArgs,env.P6_PHASE5B_CONDITIONAL_EXPECTED_CANDIDATE_SHA256);
-    return stageP6ConditionalSuccessor({env,candidate,review});
-   }
    const candidatePreview=previewP6ConditionalCandidateFromCommitment(candidateArgs);
    const derivation=previewP6ConditionalDerivationRecipe(candidateArgs);
    if(derivation.recipe.candidateCommitmentSha256!==candidatePreview.candidateCommitmentSha256)hold("CONDITIONAL_DERIVATION_PREVIEW_DRIFT");
