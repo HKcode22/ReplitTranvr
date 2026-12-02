@@ -10,7 +10,7 @@ on:
         required: true
         type: string
   pull_request:
-    branches: [main]
+    branches: [main, 'phase5b/**']
     paths:
       - '.github/workflows/phase6-direct-recovery-tick.yml'
       - 'scripts/v39_phase6_direct_recovery_tick_v39.mjs'

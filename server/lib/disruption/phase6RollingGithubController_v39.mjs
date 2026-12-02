@@ -285,8 +285,17 @@ export async function readP6RollingGithubSnapshot({sha,epoch,token,now=()=>Date.
    const scope=key==="jobs"?"JOBS":path.includes("status=")?"ACTIVE_SWEEP":"ROUTE_HISTORY";
    if(!Number.isSafeInteger(v?.total_count)||v.total_count<0||!Array.isArray(v[key]))
     hold("GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_"+scope+"_SHAPE");
-   if(v.total_count>100)
+   if(v.total_count>100){
+    // Only a structurally valid truncated repository-wide active page
+    // can select the exact scoped fallback. Malformed or route-level
+    // limits remain a HOLD; a partial page is never accepted.
+    const activeStatus=new URL(ROOT+path).searchParams.get("status");
+    if(scope==="ACTIVE_SWEEP"&&path.startsWith("/actions/runs?")&&v[key].length===100&&
+       new Set(v[key].map(r=>r?.id)).size===100&&v[key].every(r=>ACK_ID(r?.id)&&
+        typeof r.path==="string"&&r.head_branch==="main"&&r.status===activeStatus&&r.conclusion===null))
+     hold("GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_REPOSITORY_ACTIVE_LIMIT");
     hold("GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_"+scope+"_LIMIT");
+   }
    if(v[key].length!==v.total_count){
     if(attempt<2&&now()-started<110000){await sleep(500*(attempt+1));continue;}
     hold("GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_"+scope+"_COUNT");
@@ -345,10 +354,12 @@ export async function readP6RollingGithubSnapshot({sha,epoch,token,now=()=>Date.
   }
  }catch(e){
   // Repo-wide active results include unrelated workflows. If their count
-  // cannot be reconciled, discard the entire partial sweep and obtain
+  // cannot be reconciled or a valid page is truncated, discard the partial
+  // sweep and obtain
   // independently complete active histories for EVERY approved route.
   // Never infer emptiness, accept partial pages, or retry any POST.
-  if(!directRecovery||e?.message!=="HOLD_P6_ROLLING_CONTROLLER_GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_ACTIVE_SWEEP_COUNT")throw e;
+  if(!directRecovery||!["HOLD_P6_ROLLING_CONTROLLER_GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_ACTIVE_SWEEP_COUNT",
+   "HOLD_P6_ROLLING_CONTROLLER_GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_REPOSITORY_ACTIVE_LIMIT"].includes(e?.message))throw e;
   activeById.clear();
   for(const status of ACTIVE){
    const lists=await Promise.all(P6_ROLLING_ROUTES.map(route=>get("/actions/workflows/"+route.workflow+"/runs?branch=main&status="+status+"&per_page=100","workflow_runs")));

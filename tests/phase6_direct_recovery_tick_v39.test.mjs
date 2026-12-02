@@ -400,3 +400,76 @@ test("malformed direct root history is not a count retry and cannot dispatch",as
  const out=await runDirectTick(f.env,f.options);
  assert.equal(n,1);assert.equal(f.posts(),0);assert.equal(out.status,"DIRECT_PREFLIGHT_HOLD_NO_POST");
 });
+
+test("T210 unrelated repository active overflow uses complete exact scopes, never repeats POST",async()=>{
+ const f=fixture(),original=f.options.fetcher,scoped=new Set();
+ let overflow=0;
+ f.options.fetcher=async(url,opt)=>{
+  const u=new URL(url),status=u.searchParams.get("status");
+  if(opt.method==="GET"&&status&&!u.searchParams.has("created")){
+   if(u.pathname.includes("/actions/workflows/"))scoped.add(u.pathname+":"+status);
+   if(u.pathname.endsWith("/actions/runs")&&status==="in_progress"){
+    const base=await original(url,opt),v=await base.json(),rows=v.workflow_runs;
+    overflow++;
+    return {ok:true,status:200,json:async()=>({total_count:101,
+     workflow_runs:[...rows,...Array.from({length:100-rows.length},(_,i)=>({
+      id:80000+i,path:".github/workflows/unrelated.yml",head_branch:"main",status,conclusion:null
+     }))]})};
+   }
+  }
+  return original(url,opt);
+ };
+ const out=await runDirectTick(f.env,f.options);
+ assert(overflow>=2);assert(f.posts()>0);
+ assert(f.events.some(x=>x.status==="DIRECT_ROOT_ACTIVE_SCOPE_FALLBACK"));
+ assert(scoped.has("/repos/HKcode22/ReplitTranvr/actions/workflows/"+DIRECT_WF+"/runs:in_progress"));
+ assert(scoped.has("/repos/HKcode22/ReplitTranvr/actions/workflows/"+old+"/runs:in_progress"));
+ assert(P6_ROLLING_ROUTES.every(r=>scoped.has("/repos/HKcode22/ReplitTranvr/actions/workflows/"+r.workflow+"/runs:in_progress")));
+ assert.equal(out.status,"DIRECT_WAVE_TERMINAL_NOT_COLLECTION_PROOF");
+ assert.equal(out.verifiedTerminal,f.posts());
+ assert.equal(new Set(f.runs.map(r=>r.path)).size,f.posts());
+});
+test("T210 malformed overflow, scoped overflow or hidden older controller cannot admit a wave",async()=>{
+ for(const fault of ["malformed","scopeLimit","oldController","changed"]){
+  const f=fixture(),original=f.options.fetcher;
+  f.options.fetcher=async(url,opt)=>{
+   const u=new URL(url),status=u.searchParams.get("status");
+   if(opt.method==="GET"&&status==="in_progress"&&!u.searchParams.has("created")){
+    if(u.pathname.endsWith("/actions/runs")){
+     const r=await original(url,opt),{workflow_runs:rows}=await r.json();
+     const other=Array.from({length:100-rows.length},(_,i)=>({id:81000+i,path:".github/workflows/unrelated.yml",head_branch:"main",status,conclusion:null}));
+     const page=[...rows,...other];
+     if(fault==="malformed")page[99]=page[0];
+     return {ok:true,status:200,json:async()=>({total_count:101,workflow_runs:page})};
+    }
+    if(u.pathname.endsWith("/"+DIRECT_WF+"/runs")&&fault==="changed")
+     return {ok:true,status:200,json:async()=>({total_count:0,workflow_runs:[]})};
+    if(u.pathname.endsWith("/"+old+"/runs")){
+     const row={id:90000,path:".github/workflows/"+old,head_branch:"main",status,conclusion:null,created_at:iso(start-24*H)};
+     if(fault==="scopeLimit")return {ok:true,status:200,json:async()=>({total_count:101,workflow_runs:Array.from({length:100},(_,i)=>({...row,id:row.id+i}))})};
+     if(fault==="oldController")return {ok:true,status:200,json:async()=>({total_count:1,workflow_runs:[row]})};
+    }
+   }
+   return original(url,opt);
+  };
+  const out=await runDirectTick(f.env,f.options);
+  assert.equal(out.status,"DIRECT_PREFLIGHT_HOLD_NO_POST",fault);
+  assert.equal(f.posts(),0,fault);
+ }
+});
+test("T210 post-ACK overflow at exact route still quarantines without replay",async()=>{
+ const f=fixture(),original=f.options.fetcher;
+ f.options.fetcher=async(url,opt)=>{
+  const u=new URL(url),status=u.searchParams.get("status");
+  if(f.posts()>0&&opt.method==="GET"&&status==="in_progress"&&!u.searchParams.has("created")){
+   const route=P6_ROLLING_ROUTES[0];
+   if(u.pathname.endsWith("/actions/runs"))
+    return {ok:true,status:200,json:async()=>({total_count:101,workflow_runs:Array.from({length:100},(_,i)=>({id:84000+i,path:".github/workflows/unrelated.yml",head_branch:"main",status,conclusion:null}))})};
+   if(u.pathname.endsWith("/"+route.workflow+"/runs"))
+    return {ok:true,status:200,json:async()=>({total_count:101,workflow_runs:[]})};
+  }
+  return original(url,opt);
+ };
+ await assert.rejects(runDirectTick(f.env,f.options),/ACTIVE_SWEEP_LIMIT_NO_REPLAY/);
+ assert(f.posts()>0);assert.equal(new Set(f.runs.map(r=>r.path)).size,f.posts());
+});

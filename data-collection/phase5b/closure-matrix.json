@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-12-02T05:44:58.000Z",
-  "exactCandidate": "57cf3d15 release 50 successful / 33 skipped / 0 failed; separate #997 I210/T207 extension and I212/T209 retention snapshot repair awaiting exact hosted evidence; original I211/T208 and I210/T207 scoped closures preserved.",
+  "exactCandidate": "57cf3d15 release 50 success/33 skipped; separate #997 I210/T207 extension, I212/T209 primary retention and I213/T210 controller active scope overflow staged; exact successor CI pending.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
@@ -327,9 +327,10 @@
         "I019",
         "I193",
         "I195",
-        "I202"
+        "I202",
+        "I213"
       ],
-      "next": "Recover actual failure category; no-due success not closure",
+      "next": "Recover actual failure category; no-due success not closure I213/T210 candidate scoped active overflow reconciliation for direct root and worker observations; exact CI and live cadence pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -719,9 +720,10 @@
         "I196",
         "I202",
         "I203",
-        "I204"
+        "I204",
+        "I213"
       ],
-      "next": "Reconcile 46504710609/46515401473/46530722676 stale controller failures; later green 46552298266 still NEED_ATTENTION_NO_GO. Establish actual early draw and retention execution, independent of wake ACK. Actual #555 failed old-main DAILY_PREPARE; later #1019 actual zero due readback, not native cadence or deadline guarantee. Fix deployment rather than suppress true alert. I188/T185 workflow routing fix for retained retired Day8 metadata: candidate CI and authorized future ordinary adoption pending; no current recurrence claim.",
+      "next": "Reconcile 46504710609/46515401473/46530722676 stale controller failures; later green 46552298266 still NEED_ATTENTION_NO_GO. Establish actual early draw and retention execution, independent of wake ACK. Actual #555 failed old-main DAILY_PREPARE; later #1019 actual zero due readback, not native cadence or deadline guarantee. Fix deployment rather than suppress true alert. I188/T185 workflow routing fix for retained retired Day8 metadata: candidate CI and authorized future ordinary adoption pending; no current recurrence claim. I213/T210 candidate scoped active overflow reconciliation for direct root and worker observations; exact CI and live cadence pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -1440,8 +1442,8 @@
   },
   "registerCounts": {
     "failures": 60,
-    "implementations": 212,
-    "regressionScenarios": 209,
+    "implementations": 213,
+    "regressionScenarios": 210,
     "incompleteComponents": 10
   },
   "currentIteration": {
