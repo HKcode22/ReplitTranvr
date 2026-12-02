@@ -1,5 +1,8 @@
 import {createHash} from "node:crypto";
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
+import * as storedReview from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
+import * as fullRegistry from "../server/lib/disruption/phase6DayEpochFullRegistryReadOnce_v39.mjs";
+import * as packetHydrator from "../server/lib/disruption/phase5Phase6Pg16PrivateLaterPreHydrator_v39";
 import {projectP6VerifiedLaterQueueRoster,readP6PrivateLaterQueueRoster,selectP6DueLaterQueueSelectors,readP6CurrentLaterQueueRosters} from "../server/lib/disruption/phase6PrivateLaterQueueRosterReadOnce_v39.mjs";
 import {verifyP5SignedLaterPreDayRegistry} from "../server/lib/disruption/phase5SignedLaterPreDayRegistry_v39";
 const sha=(x:string)=>x.repeat(64),hash=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
@@ -205,4 +208,34 @@ describe("actual PRE execution prioritizes remaining native cutoffs, not shard e
   expect(()=>chooseP6BoundedNativePreSelectors([x,x],now)).toThrow("INVALID_OR_DUPLICATE");
   expect(()=>chooseP6BoundedNativePreSelectors([item(1,50000,[55000])],now)).toThrow("INVALID_OR_DUPLICATE");
  });
+});
+
+// I203/T200: actual roster adapter with mocked restricted DB reader seams.
+it("current append-safe roster refresh reads the authenticated review only once, retaining live hydration checks",async()=>{
+ const f=fixture(),client={query:async()=>{throw Error("mocked reader seam");}};
+ const pins={expectedRunDayIndex:1,expectedIndexRevision:1,expectedIndexSha256:f.selector.indexSha256};
+ const wire={review:{validUntilUtc:"2035-11-25T07:00:00.000Z",retentionNotAfterUtc:"2035-11-25T07:00:00.000Z"}};
+ const review=vi.spyOn(storedReview,"readP6StoredPrivateReviewOnce").mockResolvedValue({pins,wire,publicKeyPem:"fixture"} as any);
+ const full=vi.spyOn(fullRegistry,"hydrateP6DayEpochFullRegistriesReadOnly").mockResolvedValue(f.index as any);
+ const hydrate=vi.spyOn(packetHydrator,"hydrateP5PrivateLaterPreFromPg16ReadOnly").mockResolvedValue(f.hydrated as any);
+ try{
+  const args={client,trust:f.trust,selector:f.selector,policy:f.policy,refreshCurrentRevision:true};
+  const out=await readP6PrivateLaterQueueRoster(args);
+  expect(out.derivedCompatibilityRosterSha256).toBe(projectP6VerifiedLaterQueueRoster(f).derivedCompatibilityRosterSha256);
+  expect(review).toHaveBeenCalledTimes(1);
+  expect(review).toHaveBeenLastCalledWith(expect.objectContaining({selector:{kind:"CURRENT_DAY",runDayIndex:1}}));
+  expect(full).toHaveBeenCalledTimes(1);
+  expect(full).toHaveBeenLastCalledWith(expect.objectContaining({pins,wire,scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}}));
+  expect(hydrate).toHaveBeenCalledTimes(1);
+  // Old exact selector mode still fetches its exact wire.
+  await readP6PrivateLaterQueueRoster({...args,refreshCurrentRevision:false});
+  expect(review).toHaveBeenLastCalledWith(expect.objectContaining({selector:{kind:"EXACT_DAY",runDayIndex:1,indexRevision:1,indexSha256:f.selector.indexSha256}}));
+  // Reject rollback and same-revision digest drift before further hydration.
+  await expect(readP6PrivateLaterQueueRoster({...args,selector:{...f.selector,indexRevision:2}})).rejects.toThrow("ROLLBACK_OR_IDENTITY_DRIFT");
+  await expect(readP6PrivateLaterQueueRoster({...args,selector:{...f.selector,indexSha256:sha("f")}})).rejects.toThrow("ROLLBACK_OR_IDENTITY_DRIFT");
+  expect(full).toHaveBeenCalledTimes(2);expect(hydrate).toHaveBeenCalledTimes(2);
+  full.mockRejectedValueOnce(Error("STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING"));
+  await expect(readP6PrivateLaterQueueRoster(args)).rejects.toThrow("STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING");
+  expect(hydrate).toHaveBeenCalledTimes(2);
+ }finally{review.mockRestore();full.mockRestore();hydrate.mockRestore();}
 });

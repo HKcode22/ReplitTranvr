@@ -6,9 +6,8 @@ import * as stage14 from "../server/lib/disruption/phase5V0079SingleBoundFlightP
 import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
 import {loadP6LaterCalendarWindows,loadP6CurrentPreCalendarWindows,P6_CURRENT_PRE_DISPATCH_CONFIRM}
  from "../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs";
-const mock=vi.hoisted(()=>({read:vi.fn(),current:vi.fn()}));
+const mock=vi.hoisted(()=>({read:vi.fn()}));
 vi.mock("../server/lib/disruption/phase6PrivateLaterQueueRosterReadOnce_v39.mjs",()=>({readP6PrivateLaterQueueRoster:mock.read}));
-vi.mock("../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs",()=>({readP6StoredPrivateReviewOnce:mock.current}));
 const hash="a".repeat(64),code="b".repeat(40),login="phase6_private_reader_login_ci_current";
 const pub=generateKeyPairSync("ed25519").publicKey;
 const pem=pub.export({type:"spki",format:"pem"}).toString(),fp=createHash("sha256").update(pub.export({type:"spki",format:"der"})).digest("hex");
@@ -77,9 +76,9 @@ describe("scheduled current-day PRE scope — no real DB or provider",()=>{
 describe("current signed-day append-safe reauthentication",()=>{
  it("continues exact old shard under authenticated newer revision, not guessed pins",async()=>{
   const original=sel(1),digest=fakeRead(original).derivedCompatibilityRosterSha256,latest="d".repeat(64);
-  mock.current.mockResolvedValue({pins:{expectedRunDayIndex:1,expectedIndexRevision:3,expectedIndexSha256:latest}});
-  mock.read.mockImplementation(async({selector})=>fakeRead(selector));
+  mock.read.mockResolvedValue(fakeRead({...original,indexRevision:3,indexSha256:latest}));
   const x=await readP6UnchangedCurrentPreRoster({client:{},env:env(),selector:original,policy,expectedUnchangedRosterDigest:digest});
+  expect(mock.read).toHaveBeenLastCalledWith(expect.objectContaining({selector:original,refreshCurrentRevision:true}));
   expect(x.selector).toEqual({...original,indexRevision:3,indexSha256:latest});
   expect(x.projection.derivedCompatibilityRosterSha256).toBe(digest);
   const e=env();
@@ -91,12 +90,11 @@ describe("current signed-day append-safe reauthentication",()=>{
  it("rejects rollback, equal-revision changed SHA and changed roster bytes",async()=>{
   const original=sel(1),digest=fakeRead(original).derivedCompatibilityRosterSha256;
   const x={client:{},env:env(),selector:original,policy,expectedUnchangedRosterDigest:digest};
-  mock.current.mockResolvedValue({pins:{expectedRunDayIndex:1,expectedIndexRevision:1,expectedIndexSha256:hash}});
+  mock.read.mockResolvedValue(fakeRead({...original,indexRevision:1}));
   await expect(readP6UnchangedCurrentPreRoster(x)).rejects.toThrow("ROLLBACK");
-  mock.current.mockResolvedValue({pins:{expectedRunDayIndex:1,expectedIndexRevision:2,expectedIndexSha256:"d".repeat(64)}});
+  mock.read.mockResolvedValue(fakeRead({...original,indexSha256:"d".repeat(64)}));
   await expect(readP6UnchangedCurrentPreRoster(x)).rejects.toThrow("ROLLBACK");
-  mock.current.mockResolvedValue({pins:{expectedRunDayIndex:1,expectedIndexRevision:3,expectedIndexSha256:"d".repeat(64)}});
-  mock.read.mockImplementation(async({selector})=>({...fakeRead(selector),privateRosterBytes:Buffer.from("changed")}));
+  mock.read.mockResolvedValue({...fakeRead({...original,indexRevision:3,indexSha256:"d".repeat(64)}),privateRosterBytes:Buffer.from("changed")});
   await expect(readP6UnchangedCurrentPreRoster(x)).rejects.toThrow("CHANGED_OR_CURRENT_READ");
  });
 });

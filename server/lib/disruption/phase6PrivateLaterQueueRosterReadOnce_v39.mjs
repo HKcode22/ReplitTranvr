@@ -125,11 +125,25 @@ export function projectP6VerifiedLaterQueueRoster({index,hydrated,selector,trust
   privateEntries:{value:entries,enumerable:false}});
  return Object.freeze(out);
 }
-export async function readP6PrivateLaterQueueRoster({client,trust,selector,policy}){
+export async function readP6PrivateLaterQueueRoster({client,trust,selector,policy,refreshCurrentRevision=false}){
  selectorCheck(selector,trust,policy);
+ if(typeof refreshCurrentRevision!=="boolean")hold("INVALID_CURRENT_REFRESH_MODE");
  const scope={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
- const review=await readP6StoredPrivateReviewOnce({client,trust,scope,selector:{
-  kind:"EXACT_DAY",runDayIndex:selector.runDayIndex,indexRevision:selector.indexRevision,indexSha256:selector.indexSha256}});
+ // An append-safe refresh already obtains the exact authenticated current
+ // review from restricted storage. Reuse it within this call, rather than
+ // fetching the same wire a second time. No caller-supplied review accepted.
+ const review=await readP6StoredPrivateReviewOnce({client,trust,scope,selector:refreshCurrentRevision?
+  {kind:"CURRENT_DAY",runDayIndex:selector.runDayIndex}:
+  {kind:"EXACT_DAY",runDayIndex:selector.runDayIndex,indexRevision:selector.indexRevision,indexSha256:selector.indexSha256}});
+ if(refreshCurrentRevision){
+  const pins=review.pins,rev=pins.expectedIndexRevision,sha=pins.expectedIndexSha256;
+  if(pins.expectedRunDayIndex!==selector.runDayIndex||!Number.isSafeInteger(rev)||rev<selector.indexRevision||
+     rev>1024||!SHA.test(sha??"")||(rev===selector.indexRevision&&sha!==selector.indexSha256))
+   hold("CURRENT_SIGNED_DAY_ROLLBACK_OR_IDENTITY_DRIFT");
+  selector={...selector,indexRevision:rev,indexSha256:sha};
+ }
+ // Full reader still verifies the signature and actual current revision in
+ // its own transaction; later packet hydration retains independent clocks.
  const index=await hydrateP6DayEpochFullRegistriesReadOnly({client,pins:review.pins,wire:review.wire,
   publicKeyPem:review.publicKeyPem,scope:{privateDayRegistryReadOnlyApproved:true,
    existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
