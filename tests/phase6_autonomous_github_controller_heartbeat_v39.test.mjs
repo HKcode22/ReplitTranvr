@@ -158,6 +158,19 @@ test("nine historical lanes plus one separate primary expiry history read; human
  assert(h.includes("Phase6 paid GO: **NO**"));
  assert(!h.includes(env().GITHUB_TOKEN));
 });
+test("explicit paused routes do not turn historical native gaps into a current collection failure",async()=>{
+ const stopped={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"false",
+  P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"0",P6_ROLLING_CONTROLLER_ENABLED:"0",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0",
+  P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false"};
+ const observe=e=>readP6GithubAutoControllerHeartbeat(e,{now:()=>new Date(T),fetcher:async()=>({ok:true,json:async()=>({total_count:1,workflow_runs:[run(9,{created:"2026-11-13T20:00:00Z"})]})})});
+ const p=await observe(stopped);
+ assert.equal(p.status,"AUTONOMOUS_GITHUB_COLLECTION_ROUTES_PAUSED_NO_GO");
+ assert(p.controllerProblemCount>0);assert.equal(p.paidPhase6Go,false);
+ for(const patch of [{P6_HEARTBEAT_COLLECTION_EXPECTED:""},{P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"1"},{P6_PRIVATE_POST_PARENT_ENABLED:""},{P6_ROLLING_CONTROLLER_ENABLED:"1"}])
+  assert.notEqual((await observe({...stopped,...patch})).status,"AUTONOMOUS_GITHUB_COLLECTION_ROUTES_PAUSED_NO_GO");
+ const expiry=await observe({...stopped,P5_PRIMARY_FIDS_EXPIRY_ENABLED:"true",P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:"c".repeat(40)});
+ assert.equal(expiry.status,"AUTONOMOUS_GITHUB_CONTROLLERS_NEED_ATTENTION_NO_GO");
+});
 test("API read errors/invalid payload fail closed, never infer safe GO",async()=>{
  for(const f of [
   async()=>({ok:false,status:403}),

@@ -632,7 +632,20 @@ export async function readP6GithubAutoControllerHeartbeat(
  const currentExpiryIncident=primaryFidsExpiry.scheduledApplyEnabled&&
   !["SCHEDULE_EXECUTED_EXPIRY_STEP_NOT_DELETION_PROOF","SCHEDULE_EXECUTION_PENDING"].includes(primaryFidsExpiry.state);
  if(currentExpiryIncident){activeNotifications.incidents.push({lane:"PRIMARY_FIDS_EXPIRY",reason:primaryFidsExpiry.state,runId:primaryFidsExpiry.scheduleObservation.mostRecentRun?.id??null,job:"primary-fids-expiry",backupState:primaryFidsExpiry.backup.state,backupRunId:primaryFidsExpiry.backup.runId});activeNotifications.incidentCount++;}
+ // Historical native schedule gaps are evidence, not a current collection
+ // incident when the observed paid parents, hosted pilot and rolling route
+ // are explicitly paused. An absent arm or route is never treated as paused.
+ const paused=env.P6_HEARTBEAT_COLLECTION_EXPECTED==="false"&&
+  env.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED==="0"&&
+  env.P6_ROLLING_CONTROLLER_ENABLED==="0"&&
+  env.P6_ROLLING_DIRECT_RECOVERY_ENABLED==="0"&&
+  activeNotifications.paidRouteConfiguration.status==="BOTH_PAID_PARENTS_EXPLICITLY_PAUSED";
+ const independentHealthy=env.P6_HEARTBEAT_COLLECTION_EXPECTED==="true"&&
+  Object.keys(P6_EXPECTED_ACTIVE_JOBS).every(lane=>
+   independentDispatchObservations[lane]?.state==="INDEPENDENT_WORKER_JOBS_OBSERVED_NOT_COLLECTION_PROOF");
  return {...summary,activeNotifications,directRecovery,independentDispatchObservations,
-  status:primaryProblem||activeNotifications.incidentCount>0?"AUTONOMOUS_GITHUB_CONTROLLERS_NEED_ATTENTION_NO_GO":summary.status,
+  status:primaryProblem||activeNotifications.incidentCount>0?"AUTONOMOUS_GITHUB_CONTROLLERS_NEED_ATTENTION_NO_GO":
+   paused?"AUTONOMOUS_GITHUB_COLLECTION_ROUTES_PAUSED_NO_GO":
+   independentHealthy?"AUTONOMOUS_GITHUB_INDEPENDENT_WORKERS_OBSERVED_NOT_COLLECTION_PROOF_NO_GO":summary.status,
   primaryFidsExpiry,primaryFidsExpiryNeedsAttention:primaryProblem};
 }
