@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-12-02T05:44:58.000Z",
-  "exactCandidate": "ea4b8aa2 40/40 I203/T200 ENG_CLOSED; cd4c96f4 42/42 I204/T201 ENG_CLOSED; I205/T202 optional paired retention isolation pending exact successor CI; no scientific closure or production adoption.",
+  "exactCandidate": "a4cb83aa 42/42 I205/T202 ENG_CLOSED; I206/T203 canonical register projection pending exact successor CI; no scientific closure or production adoption.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
@@ -575,7 +575,8 @@
         "I063",
         "I065",
         "I122",
-        "I200"
+        "I200",
+        "I206"
       ],
       "next": "Preserve narrow correction; reopen only on material new evidence",
       "closureStatus": "CLOSED",
@@ -1427,8 +1428,8 @@
   },
   "registerCounts": {
     "failures": 60,
-    "implementations": 205,
-    "regressionScenarios": 202,
+    "implementations": 206,
+    "regressionScenarios": 203,
     "incompleteComponents": 10
   },
   "currentIteration": {
@@ -1438,14 +1439,16 @@
       "I202",
       "I203",
       "I204",
-      "I205"
+      "I205",
+      "I206"
     ],
     "newRegressionScenarios": [
       "T198",
       "T199",
       "T200",
       "T201",
-      "T202"
+      "T202",
+      "T203"
     ],
     "newComponents": 0,
     "newFailureClosures": 0,

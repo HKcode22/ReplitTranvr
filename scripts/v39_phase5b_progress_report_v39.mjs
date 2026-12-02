@@ -1,6 +1,96 @@
 // Offline evidence projection. No network, provider, database, signing or mutation.
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+
+// Canonical recovery register parsing and validation, shared with the
+// existing offline CI. Projection does not change approved closure decisions.
+const sections=new Map([["Failures","F"],["Implementations","I"],["Completion components (not gates)","C"],["Regression tests","T"]]);
+const refs=s=>s.split(",").map(s=>s.trim());
+function scanRegister(source){
+ const seen=new Set(),rows=[],positions=[],lines=source.split(/\r?\n/);
+ let prefix;
+ for(const [i,line] of lines.entries()){
+  const heading=/^## (.+)$/.exec(line);
+  if(heading){prefix=sections.get(heading[1]);if(prefix){assert.ok(!seen.has(prefix),"duplicate register section "+prefix);seen.add(prefix);}continue;}
+  if(!prefix||!/^\|\s*[FICT]\d{3}\s*\|/.test(line))continue;
+  const r=line.split("|").slice(1,-1).map(s=>s.trim());
+  assert.equal(r[0][0],prefix,"ID in wrong section: "+r[0]);
+  assert.equal(r.length,prefix==="T"?7:prefix==="C"?5:4,"wrong column count: "+r[0]);
+  rows.push(r);positions.push(i);
+ }
+ assert.equal(seen.size,sections.size,"missing register section");
+ return {rows,positions,lines};
+}
+export function parseRegister(source){return scanRegister(source).rows;}
+export function validateRegister(rows){
+ const ids=new Set(rows.map(r=>r[0]));assert.equal(ids.size,rows.length,"duplicate primary ID");
+ for(const prefix of ["F","I","C","T"]){const a=rows.filter(r=>r[0].startsWith(prefix));assert.ok(a.length);a.forEach((r,i)=>assert.equal(r[0],prefix+String(i+1).padStart(3,"0")));}
+ for(const r of rows){
+  const expected=r[0].startsWith("T")?[[r[3],"F"],[r[4],"I"],[r[5],"C"]]:r[0].startsWith("C")?[[r[3],"F"],[r[4],"I"]]:[[r[3],r[0].startsWith("F")?"I":"F"]];
+  for(const [col,prefix] of expected)for(const id of refs(col)){assert.ok(ids.has(id),r[0]+" unknown reference "+id);assert.ok(id.startsWith(prefix),r[0]+" wrong reference family "+id);}
+ }
+ const by=new Map(rows.map(r=>[r[0],r]));
+ const tests=rows.filter(r=>r[0].startsWith("T")),matchedF=new Set(),matchedI=new Set();
+ for(const row of tests){
+  const failures=refs(row[3]);
+  for(const f of failures)assert.ok(refs(row[4]).some(id=>refs(by.get(id)[3]).includes(f)),row[0]+" unrelated failure "+f);
+  for(const id of refs(row[4])){
+   const intersection=refs(by.get(id)[3]).filter(f=>failures.includes(f));
+   assert.ok(intersection.length,row[0]+" unrelated implementation "+id);
+   matchedI.add(id);intersection.forEach(f=>matchedF.add(f));
+  }
+ }
+ for(const r of rows.filter(r=>r[0].startsWith("F")))assert.ok(matchedF.has(r[0]),"failure without matching implementation regression "+r[0]);
+ for(const r of rows.filter(r=>r[0].startsWith("I")))assert.ok(matchedI.has(r[0]),"implementation without matching regression "+r[0]);
+ for(const r of rows.filter(r=>/^[FI]/.test(r[0])))for(const id of refs(r[3]))assert.ok(refs(by.get(id)[3]).includes(r[0]),r[0]+" not reciprocated by "+id);
+}
+export function projectRecoveryRegister(source,matrix){
+ const {rows,positions,lines}=scanRegister(source);
+ const failureRows=rows.filter(r=>r[0].startsWith("F")),links=new Map(failureRows.map(r=>[r[0],[]]));
+ assert.equal(new Set(rows.map(r=>r[0])).size,rows.length,"duplicate primary ID");
+ // The implementation's F list is the authored edge. Reverse F links
+ // and matrix copies are projections, never independent assignments.
+ for(const r of rows.filter(r=>r[0].startsWith("I")))for(const id of refs(r[3])){
+  assert.ok(links.has(id),r[0]+" unknown failure "+id);
+  assert.ok(!links.get(id).includes(r[0]),r[0]+" duplicate failure "+id);
+  links.get(id).push(r[0]);
+ }
+ function preserveExisting(existing,derived,id){
+  assert.ok(Array.isArray(existing)&&new Set(existing).size===existing.length&&existing.every(x=>derived.includes(x)),"existing link would be removed "+id);
+ }
+ for(const [i,r] of rows.entries())if(r[0].startsWith("F")){
+  const derived=links.get(r[0]);assert.ok(derived.length,"failure without implementation "+r[0]);
+  preserveExisting(r[3]?refs(r[3]):[],derived,r[0]);
+  const value=derived.join(", ");
+  if(r[3]!==value){const cols=lines[positions[i]].split("|");cols[cols.length-2]=" "+value+" ";lines[positions[i]]=cols.join("|");r[3]=value;}
+ }
+ validateRegister(rows);
+ const m=JSON.parse(JSON.stringify(matrix));
+ assert.ok(m&&Array.isArray(m.failures)&&m.failures.length===failureRows.length,"explicit failure metadata required for every F");
+ assert.ok(m.binaryClosure&&m.registerCounts,"missing existing closure metadata");
+ const classification={NARROW_CORRECTION_RECORDED:"narrowCorrected",EXACT_CI_GREEN_DEPLOYMENT_PENDING:"exactCiGreenPendingDeployment",PARTIAL_OR_OPEN:"partialOrOpen",HISTORICAL_LOSS_NO_BACKFILL:"historicalLoss"};
+ const counts={narrowCorrected:0,exactCiGreenPendingDeployment:0,partialOrOpen:0,historicalLoss:0};
+ for(const [i,f] of m.failures.entries()){
+  const r=failureRows[i];
+  assert.equal(f?.id,r[0],"explicit failure metadata missing or out of order");
+  assert.ok(Object.hasOwn(classification,f.classification),"unknown explicit classification "+f.id);
+  const closed=f.classification==="NARROW_CORRECTION_RECORDED";
+  assert.equal(f.closureStatus,closed?"CLOSED":"NOT_CLOSED","closure decision conflict "+f.id);
+  if(closed)assert.equal(f.closureEvidence,r[2],"closed evidence drift "+f.id);
+  assert.ok(["P0_SCIENTIFIC","P1_SCIENTIFIC","OPERATIONAL"].includes(f.scientificRisk),"missing explicit risk "+f.id);
+  assert.ok(typeof f.next==="string"&&f.next.trim().length>0,"missing explicit acceptance "+f.id);
+  const derived=links.get(f.id);preserveExisting(f.implementations,derived,f.id+" matrix");f.implementations=derived.slice();
+  counts[classification[f.classification]]++;
+ }
+ // Explicit classifications, closure evidence, scientific risk and next
+ // action are never synthesized. The existing reviewed-closure CI stays.
+ m.counts=counts;
+ m.binaryClosure={...m.binaryClosure,closed:counts.narrowCorrected,notClosed:failureRows.length-counts.narrowCorrected};
+ m.registerCounts={...m.registerCounts,failures:failureRows.length,implementations:rows.filter(r=>r[0].startsWith("I")).length,regressionScenarios:rows.filter(r=>r[0].startsWith("T")).length,incompleteComponents:rows.filter(r=>r[0].startsWith("C")).length};
+ return {register:lines.join("\n"),matrix:m};
+}
+
 const fail=()=>{throw Error('HOLD_PROGRESS_EVIDENCE_CONTRADICTION');};
 const sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
 const date=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\dT/.test(x)&&Number.isFinite(Date.parse(x));
@@ -55,7 +145,12 @@ export function renderProgressMarkdown(r){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
-  if(process.argv.length!==4)throw Error('USAGE');
-  process.stdout.write(renderProgressMarkdown(buildProgressReport(JSON.parse(readFileSync(process.argv[2],'utf8')),JSON.parse(readFileSync(process.argv[3],'utf8')))));
+  if(process.argv.length===5&&process.argv[2]==='--project-register'){
+   const projected=projectRecoveryRegister(readFileSync(process.argv[3],'utf8'),JSON.parse(readFileSync(process.argv[4],'utf8')));
+   process.stdout.write(JSON.stringify(projected,null,2)+'\n');
+  }else{
+   if(process.argv.length!==4)throw Error('USAGE');
+   process.stdout.write(renderProgressMarkdown(buildProgressReport(JSON.parse(readFileSync(process.argv[2],'utf8')),JSON.parse(readFileSync(process.argv[3],'utf8')))));
+  }
  }catch{console.error('HOLD_PROGRESS_REPORT_INVALID_INPUT');process.exitCode=2;}
 }
