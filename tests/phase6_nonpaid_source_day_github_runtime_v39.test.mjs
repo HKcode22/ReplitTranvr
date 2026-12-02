@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {runInNewContext} from "node:vm";
 import {requireHostedDay8PausedScope} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
 import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
@@ -602,4 +603,45 @@ test("S009/S012 hosted witness projection reuses exact owner counts without priv
   assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
   if(fault==="absent"||fault==="drift")assert(!calls.includes(DAY8_T24_PROJECTION_READ_SQL));
  }
+});
+
+
+test("retired exact Day8 archive does not select hosted mode for an independently enabled ordinary successor",()=>{
+ const old="3984639013b4672e0fa4690c8e5b0eb78f91a453",anchor="9c9cddb1aaeb04934d94af2937ee158e6d991f6c",head="7".repeat(40),f=fixture(sha("a"),anchor);
+ const source=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
+ const job=source.slice(source.indexOf("  protected-main-one-day-nonpaid:"),source.indexOf("  protected-main-day8-staged-readiness:"));
+ const expr=job.match(/P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA: >-\n\s*(\$\{\{[\s\S]*?\}\})/)?.[1];
+ assert(expr);
+ const retired={P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true",P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"0",
+  P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:old,P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:old,
+  P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:old+":"+old,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head};
+ // Evaluate the actual workflow projection; all fields are strings.
+ const project=(patch={},main=head)=>{
+  const vars=new Proxy({...retired,...patch},{get:(o,k)=>o[k]??""});
+  return runInNewContext(expr.slice(3,-2).trim(),{vars,github:{sha:main},
+   format:(f,x)=>{assert.equal(f,"{0}:{0}");return x+":"+x;}},{timeout:1000});
+ };
+ assert.equal(project(),"");
+ assert.equal(project({P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:""}),"");
+ for(const delta of [{P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false"},{P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"1"},
+  {P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:""},{P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:"a".repeat(40)},
+  {P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:""},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:old}])
+  assert.equal(project(delta),old);
+ const foreign="a".repeat(40);
+ assert.equal(project({P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:foreign,P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:foreign,
+  P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:foreign+":"+foreign}),foreign);
+ assert.equal(project({P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:old},old),old);
+ const ordinary={...f.env,...retired,GITHUB_SHA:head,P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:project()};
+ const schedule=admitP6NonpaidSourceDayGithub(ordinary);
+ assert.equal(schedule.mode,"schedule");assert.equal(schedule.phase6PaidGo,false);
+ const wake=admitP6NonpaidSourceDayGithub({...ordinary,GITHUB_EVENT_NAME:"workflow_dispatch",
+  P6_NONPAID_SOURCE_CONFIRM:"PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER"});
+ assert.equal(wake.mode,"current_dispatch");assert.equal(wake.phase6PaidGo,false);
+ assert.deepEqual(selectP6NonpaidSourceDay(schedule,loadP6ReviewedDayPlans(schedule,f.read),f.calendar,f.indexes,iso(now)),
+  selectP6NonpaidSourceDay(wake,loadP6ReviewedDayPlans(wake,f.read),f.calendar,f.indexes,iso(now)));
+ // Old behavior would choose hosted mode despite the separately approved successor.
+ assert.throws(()=>admitP6NonpaidSourceDayGithub({...ordinary,P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:old}),/HOSTED_DAY8_PREPARATION_SCOPE/);
+ for(const delta of [{V39_PHASE5_SOURCE_RIGHTS_APPROVED:"0"},{V39_PHASE6_PROCESS_ARMED:"1"},
+  {P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:old},{AERODATABOX_API_KEY:"forbidden"}])
+  assert.throws(()=>admitP6NonpaidSourceDayGithub({...ordinary,...delta}),/HOLD_P6_NONPAID_SOURCE_DAY_GITHUB_/);
 });
