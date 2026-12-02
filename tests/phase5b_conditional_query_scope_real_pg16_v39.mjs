@@ -394,7 +394,7 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
 
    // Exact candidate statements on disposable PG16, then rollback. Frozen
    // receipt clock is only a SQL fixture, not a production authorization.
-   const {day8SameCalendarSuccessorAuthority,day8SuccessorPolicyStatements,DAY8_SAME_CALENDAR_CONFIRM,replaceUnusedDay8OwnerAuthorityOnce}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
+   const {day8SameCalendarSuccessorAuthority,day8SuccessorPolicyStatements,DAY8_SAME_CALENDAR_CONFIRM,replaceUnusedDay8OwnerAuthorityOnce}=await import("../review-tools/v39_phase5b_day8_successor_authority.mjs");
    const prospective=day8SameCalendarSuccessorAuthority({actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,originalReceipt:authority.receipt,main:"a".repeat(40),head:"b".repeat(40),approvedAtUtc:"2026-12-02T01:00:00.000Z"});
    await c.query("BEGIN");
    try{

@@ -126,6 +126,7 @@ on:
       - 'scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs'
       - 'scripts/v39_phase5b_day8_migration_stack_owner.mjs'
       - 'review-tools/v39_phase5b_day8_migration_stack_owner.mjs'
+      - 'review-tools/v39_phase5b_day8_successor_authority.mjs'
       - 'review-tools/phase5b_day8_release_owner.sh'
       - 'review-tools/phase5b_day8_offline_ci.jq'
       - 'review-tools/phase5b_day8_retire_owner.mjs'

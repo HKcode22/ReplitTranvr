@@ -125,7 +125,8 @@ test("early retirement reconciles unused counters before and after flag changes;
 
 
 test("prospective successor archives exact original authority and claim without expanding science",async()=>{
- const {day8OwnerAdmissionAuthority,day8SameCalendarSuccessorAuthority,day8SuccessorPolicyStatements,DAY8_SAME_CALENDAR_CONFIRM,DAY8_SAME_CALENDAR_DEADLINE,requireDay8SuccessorUnused}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
+ const {day8OwnerAdmissionAuthority}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
+ const {day8SameCalendarSuccessorAuthority,day8SuccessorPolicyStatements,DAY8_SAME_CALENDAR_CONFIRM,DAY8_SAME_CALENDAR_DEADLINE,requireDay8SuccessorUnused}=await import("../review-tools/v39_phase5b_day8_successor_authority.mjs");
  const old=day8OwnerAdmissionAuthority({actor:"HKcode22",main:ORIGINAL_MAIN,head:"5cb08049526732c3ba93f2ab9a2db347858cbfa9",amendment:"23db3944093abf8f5bcb69a74cfb47a3b5cdad20"});
  assert.equal(old.digest,"0f6b1171d35123dabd87978a4cfe297895ff60b590a8935de4f734fbc6a1d087");
  const args={actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,originalReceipt:old.receipt,main:"a".repeat(40),head:"b".repeat(40),approvedAtUtc:"2026-12-02T01:00:00.000Z"};

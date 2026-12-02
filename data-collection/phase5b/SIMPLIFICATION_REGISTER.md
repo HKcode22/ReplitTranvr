@@ -231,3 +231,6 @@ Production remains exact old main with original V0121 paid authorization bound t
 
 
 **I191/T188 (F010/F046, C009/S009) prospective same-calendar authority component:** preserve original canonical receipt and historical claims in the new exact bounded receipt, atomic constraint/row transition only under unused prospective scope; no new paid arm. Isolated alternative candidate; orchestration and real verification pending. [Checkpoint](checkpoints/2026-12-01_POST_ARM_CI_OVERLAP_REPAIRS.md).
+
+
+**I191 provenance correction:** original owner helper remains byte-identical (ad3dae22), prospective component isolated in review-tools. Imports canonical receipt and migration-byte checks; local version-aware catalog check is required inside its atomic transition, not another installer. Existing historical provenance assertions remain unchanged. CI pending.
