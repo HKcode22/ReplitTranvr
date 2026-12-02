@@ -206,6 +206,20 @@ jobs:
       - run: node --test tests/phase5b_retention_recovery_owner_v39.test.mjs
       - run: bash -n scripts/v39_phase5b_paused_bulk_repair_985_owner.sh && node --check scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs && node --test tests/phase5b_paused_bulk_repair_owner_v39.test.mjs tests/phase5b_pre_actor_diagnostic_owner_v39.test.mjs
       - run: node --check scripts/v39_phase5b_prewindow_fence_owner.mjs && node --test tests/phase5b_prewindow_fence_owner_v39.test.mjs
+      - name: Retrieve exact historical owner fixtures if shallow checkout omitted them
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          for pair in \
+            '4a29c7bb9ae3286d86fb7101ddbbf3a7b32b54a0 1ac2bc800b470ff70be70fee234cf8789a2b5eba' \
+            '1bbec6f1d0dacbc0432b5c7c36955b43163855fa c4408c621a84a2549355d935cca7333c5527d3c2'; do
+            read -r blob reviewed_commit <<< "$pair"
+            if ! git cat-file -e "$blob^{blob}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$reviewed_commit"
+            fi
+            test "$(git cat-file blob "$blob" | git hash-object --stdin)" = "$blob"
+          done
       - run: node --test tests/phase5b_production_successor_owner_v39.test.mjs tests/phase5b_budget_reconcile_owner_v39.test.mjs tests/phase6_free_account_audit_v39.test.mjs tests/phase5b_day8_retirement_owner_v39.test.mjs tests/phase5b_day8_successor_adopt_owner_v39.test.mjs tests/phase5b_day8_same_calendar_owner_v39.test.mjs
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Bounded Day5 and Day8 preparation, pilot, V0116 owner and credential separation
@@ -237,16 +251,6 @@ jobs:
       # npm test above includes all tests/**/*.test.ts, including the 19
       # previously repeated focused files. Keep the non-Vitest .mjs checks.
       - run: npx --no-install tsx --test tests/phase6_stored_source_postcommit_native_audit_v39.test.mjs tests/phase5b_conditional_policy_candidate_v39.test.mjs tests/phase6_stored_source_child_dispatcher_v39.test.mjs tests/phase6_nonpaid_source_day_github_runtime_v39.test.mjs tests/phase5b_hosted_day8_dispatch_v39.test.mjs
-      - name: Retrieve the exact historical T126 fixture if shallow checkout omitted it
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          set +x
-          if ! git cat-file -e 1bbec6f1d0dacbc0432b5c7c36955b43163855fa^{blob} 2>/dev/null; then
-            git fetch --no-tags --depth=1 origin c4408c621a84a2549355d935cca7333c5527d3c2
-          fi
-          git cat-file -e 1bbec6f1d0dacbc0432b5c7c36955b43163855fa^{blob}
-          test "$(git cat-file blob 1bbec6f1d0dacbc0432b5c7c36955b43163855fa | git hash-object --stdin)" = 1bbec6f1d0dacbc0432b5c7c36955b43163855fa
       - run: node --test tests/phase5b_progress_report_v39.test.mjs tests/phase5b_paid_audit_cli_transport_v39.test.mjs tests/phase5b_owner_wait_once_980_v39.test.mjs
       - run: bash -n scripts/v39_phase5b_full_retention_baseline_owner.sh && bash -n scripts/v39_phase5b_full_recovery_owner.sh && bash -n scripts/v39_phase5b_post_cutover_pin_readonly.sh && bash -n scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh && bash -n scripts/v39_phase5b_source_only_successor_owner.sh
 
