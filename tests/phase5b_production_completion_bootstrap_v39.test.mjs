@@ -4,7 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,lstatSync,s
 import {tmpdir} from "node:os";
 import {join,resolve,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
-import {spawnSync} from "node:child_process";
+import {spawnSync,execFileSync} from "node:child_process";
 import {COMPLETION_FILES,COMPLETION_BASE,COMPLETION_RELAY_HEAD,COMPLETION_DEPLOYED_HEAD,COMPLETION_DEPLOYED_MAIN,COMPLETION_DEPLOYED_RELAY,COMPLETION_DAY8_RELAY,COMPLETION_DAY8_MODE,COMPLETION_VALIDATION_MODE,COMPLETION_VALIDATION_PAUSE_BLOB,completionSafeChildDiagnostics} from "../scripts/v39_phase5b_production_completion_986_owner.mjs";
 
 // Run the actual downloaded bootstrap in its own process. Only the external
@@ -67,7 +67,13 @@ function runBootstrap(options={}){
  for(const path of COMPLETION_FILES)state.files[path]=Buffer.from(stageFiles[path]?childSource(stageFiles[path]):"{}\n").toString("base64");
  state.files[self]=original.toString("base64");state.files["owner-retention-relay-cutover.mjs"]=Buffer.from(childSource("RELAY")).toString("base64");
  state.pauseBlob=options.deployedValidation?COMPLETION_VALIDATION_PAUSE_BLOB:pauseBlob;
- state.pause=readFileSync(join(repo,options.deployedValidation?"scripts/v39_phase5b_scientific_pause_owner.sh":"tests/fixtures/phase5b_scientific_pause_c47c4d68.sh")).toString("base64");
+ // The actual bootstrap verifies the original immutable historical blob,
+ // not the subsequently evolved current pause helper. The CI step has
+ // already fetched/verified this exact object if checkout was shallow.
+ const pauseBytes=options.deployedValidation
+  ?execFileSync("git",["cat-file","blob",COMPLETION_VALIDATION_PAUSE_BLOB],{cwd:repo,maxBuffer:65536})
+  :readFileSync(join(repo,"tests/fixtures/phase5b_scientific_pause_c47c4d68.sh"));
+ state.pause=(options.corruptPause?Buffer.concat([pauseBytes,Buffer.from("synthetic drift")]):pauseBytes).toString("base64");
  writeFileSync(file,JSON.stringify(state));
  writeFileSync(join(work,"package.json"),'{"name":"isolated-bootstrap-fixture","private":true}\n');
  symlinkSync(join(repo,"node_modules"),join(work,"node_modules"),"dir");
@@ -155,6 +161,12 @@ process.stdout.write(JSON.stringify(r)+'\\n');
 }
 test("actual bootstrap refuses a mismatched self blob before any child effect",()=>{
  const r=runBootstrap({corruptSelf:true});assert.equal(r.status,2,r.stdout+r.stderr);assert.equal(r.after.children.length,0);assert.equal(r.after.gets.length,1);assert.equal(r.completion,null);
+});
+test("F025/T156 actual deployed bootstrap rejects drift from immutable historical pause bytes before any delegated effect",()=>{
+ const r=runBootstrap({deployedValidation:true,corruptPause:true});
+ assert.equal(r.status,2,r.stdout+r.stderr);
+ assert.equal(r.after.children.length,0);assert.equal(r.completion,null);
+ assert.match(r.stderr,/PAUSE_BLOB/);
 });
 test("failed immutable dependency download starts no relay, target, DB or provider child",()=>{
  const r=runBootstrap({failedDownload:COMPLETION_FILES[0]});assert.equal(r.status,2,r.stdout+r.stderr);assert.equal(r.after.children.length,0);assert.equal(r.completion,null);
