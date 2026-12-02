@@ -5,7 +5,7 @@ import {readFileSync} from "node:fs";
 import {compileP6ConditionalSchedulePolicy} from "./phase6ConditionalSchedulePolicyCompiler_v39";
 import {sameP6NeonDatabaseEndpoint} from "./phase6SameNeonEndpoint_v39";
 import {makeP5Stage28DedicatedRolePool} from "./phase5Stage28DedicatedRolePool_v39";
-import {readP7RestrictedSourceClock} from "./phase7ExactSourcePreProofProducer_v39";
+import {readP7RestrictedSourceClock,waitP7RestrictedSourceClockUntil} from "./phase7ExactSourcePreProofProducer_v39";
 import {readP6DayEpochRestrictedReaderClock} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
 import {assertP6ConditionalT24MetadataReader} from "./phase6LaterT24EvidenceBatchReadOnly_v39";
 import {preflightPhase7ConditionalT6ScopedReader} from "./phase7PostScopedGroup_v39";
@@ -108,20 +108,14 @@ export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packe
  const consumer:Phase7ConditionalPostConsumer={outcomeTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",policySha256:r.compiled.policySha256,
   async preflight(p){await r.preflight();await preflightP7ConditionalBundleStore(writer,reader,r.compiled.policy.researchExpiryUtc);await transport.preflight();await readActualPre(p,true)},readActualPre,
   async waitForDispatch(p){
-   await this.preflight(p);const started=Date.now(),target=Date.parse(p.postDispatchEarliestUtc);let prior=-Infinity;
-   for(;;){const now=Date.parse(await readP7RestrictedSourceClock(r.source));
-    if(now<prior||target-now>600000||Date.now()-started>660000||now>=Date.parse(p.postDispatchHardLatestUtc))hold("ORIGINAL_PREARM_WINDOW");
-    prior=now;if(now>=target)return;await new Promise(resolve=>setTimeout(resolve,Math.min(5000,target-now)));
-   }
+   await this.preflight(p);
+   await waitP7RestrictedSourceClockUntil(r.source,{targetUtc:p.postDispatchEarliestUtc,hardLatestUtc:p.postDispatchHardLatestUtc,
+    maxAheadMs:600000,maxElapsedMs:660000},()=>hold("ORIGINAL_PREARM_WINDOW"));
   },
   async preserveConditionalCommitted(scope){
    if(finished||hash(scope.packet)!==exactPacketHash)hold("ONE_EXACT_COMMITTED_ORIGINAL_NO_REPLAY");finished=true;
-   const start=Date.now();let prior=-Infinity,clock="";
-   const W=Date.parse(packet.conditionalPostSourceBinding.assessmentWatermarkUtc);
-   for(;;){clock=await readP7RestrictedSourceClock(r.source);const n=Date.parse(clock);
-    if(n<prior||W-n>300000||Date.now()-start>360000)hold("FROZEN_W_WAIT_BOUND");prior=n;if(n>=W)break;
-    await new Promise(resolve=>setTimeout(resolve,Math.min(5000,W-n)));
-   }
+   const clock=await waitP7RestrictedSourceClockUntil(r.source,{targetUtc:packet.conditionalPostSourceBinding.assessmentWatermarkUtc,
+    maxAheadMs:300000,maxElapsedMs:360000},()=>hold("FROZEN_W_WAIT_BOUND"));
    const b=readP6ConditionalPostBinding(packet,r.compiled.trust,clock,scope.packet.githubRunId);
    const issued=await transport.issue(scope,b.prePacketBytes);
    const settled=await settleP7ActualConditionalSchedule({trust:r.compiled.trust,issued,committedPost:scope,contract:r.compiled.prePolicy.contract,

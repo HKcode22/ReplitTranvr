@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-12-02T05:44:58.000Z",
-  "exactCandidate": "57cf3d15 release 50 success/33 skipped; separate #997 I210/T207 extension, I212/T209 primary retention and I213/T210 controller active scope/status-local fallback staged; exact successor CI pending.",
+  "exactCandidate": "57cf3d15 release 50 success/33 skipped; separate #997 I210/T207, I212/T209, I213/T210 and I214/T211 staged; exact successor CI pending.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
@@ -835,9 +835,10 @@
         "I151",
         "I152",
         "I211",
-        "I212"
+        "I212",
+        "I214"
       ],
-      "next": "Prior T24/POST cleanup corrections deployed through #985. Budget and existing prospective source-clock dependency now require one acknowledged rollback or physical discard and final bounded DB clock; authentic PG16 and adapter regressions pass. No production fault induced or inferred. I211/T208 V0115 pre-W versus after-W settlement source contradiction; staged V0122 exact mode read and retained-source check; real PG16 and deployment evidence pending. T208 real PG16 source-diagnostics 11/11 passed on ab307a34; four related integration checks failed due to stale mock signature/fixture installation; corrected in successor, full CI pending. Exact 57cf3d15 all 50 executed jobs passed; I211/T208 scoped engineering closed, production V0122 and actual settlement acceptance pending. I212/T209 active primary retention actor and receipt snapshot cleanup, dispose uncertain checked connection; actual disposable PG16 tests staged, deployment and retention/backup evidence pending.",
+      "next": "Prior T24/POST cleanup corrections deployed through #985. Budget and existing prospective source-clock dependency now require one acknowledged rollback or physical discard and final bounded DB clock; authentic PG16 and adapter regressions pass. No production fault induced or inferred. I211/T208 V0115 pre-W versus after-W settlement source contradiction; staged V0122 exact mode read and retained-source check; real PG16 and deployment evidence pending. T208 real PG16 source-diagnostics 11/11 passed on ab307a34; four related integration checks failed due to stale mock signature/fixture installation; corrected in successor, full CI pending. Exact 57cf3d15 all 50 executed jobs passed; I211/T208 scoped engineering closed, production V0122 and actual settlement acceptance pending. I212/T209 active primary retention actor and receipt snapshot cleanup, dispose uncertain checked connection; actual disposable PG16 tests staged, deployment and retention/backup evidence pending. I214/T211 distinct conditional POST clock session reuse; fourteen isolated actual-function synthetic cases passed, hosted integration and adoption pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "preservation_admission"
@@ -1442,11 +1443,24 @@
   },
   "registerCounts": {
     "failures": 60,
-    "implementations": 213,
-    "regressionScenarios": 210,
+    "implementations": 214,
+    "regressionScenarios": 211,
     "incompleteComponents": 10
   },
   "currentIteration": {
+    "newFailureFamilies": 0,
+    "newImplementations": [
+      "I214"
+    ],
+    "newRegressionScenarios": [
+      "T211"
+    ],
+    "newComponents": 0,
+    "newFailureClosures": 0,
+    "newScientificClosures": 0,
+    "newCompletedComponents": 0
+  },
+  "previousIteration": {
     "newFailureFamilies": 0,
     "newImplementations": [
       "I201",
@@ -1473,30 +1487,30 @@
     "newScientificClosures": 0,
     "newCompletedComponents": 0
   },
-  "previousIteration": {
-    "newFailureFamilies": 0,
-    "newImplementations": [
-      "I161",
-      "I162",
-      "I163",
-      "I164",
-      "I165",
-      "I166"
-    ],
-    "newRegressionScenarios": [
-      "T158",
-      "T159",
-      "T160",
-      "T161",
-      "T162",
-      "T163"
-    ],
-    "newComponents": 0,
-    "newFailureClosures": 0,
-    "newScientificClosures": 0,
-    "newCompletedComponents": 0
-  },
   "earlierIterations": [
+    {
+      "newFailureFamilies": 0,
+      "newImplementations": [
+        "I161",
+        "I162",
+        "I163",
+        "I164",
+        "I165",
+        "I166"
+      ],
+      "newRegressionScenarios": [
+        "T158",
+        "T159",
+        "T160",
+        "T161",
+        "T162",
+        "T163"
+      ],
+      "newComponents": 0,
+      "newFailureClosures": 0,
+      "newScientificClosures": 0,
+      "newCompletedComponents": 0
+    },
     {
       "newFailureFamilies": 0,
       "newImplementations": [
