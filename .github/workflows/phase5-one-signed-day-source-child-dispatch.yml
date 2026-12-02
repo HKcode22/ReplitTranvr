@@ -435,6 +435,7 @@ jobs:
           test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL"
           node scripts/v39_phase5b_conditional_derived_exec_v39.mjs npx --no-install tsx scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs --preflight
       - name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child
+        id: original_source
         if: ${{ success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' }}
         shell: bash
         env:
@@ -455,7 +456,7 @@ jobs:
           node scripts/v39_phase5b_conditional_derived_exec_v39.mjs npx --no-install tsx scripts/v39_phase6_private_source_one_original_child_github_v39.mjs
           echo 'P6_SIGNED_PRIVATE_SOURCE_ORIGINAL_P5_CHILD_RETURNED_NOT_PROVIDER_RECEIPT_NO_PRE_POST_CLAIM'
       - name: Independently read actual committed native candidates (NONPAID, no signing)
-        if: ${{ success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && inputs.private_transport == 'stored' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED != '1' }}
+        if: ${{ success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && inputs.private_transport == 'stored' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED != '1' && steps.original_source.outputs.source_no_content != 'true' }}
         # Same runner, new process, blank provider/app/write-role credentials.
         # This step cannot re-execute the paid child or make a new GET.
         env:
@@ -480,7 +481,7 @@ jobs:
           test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$DATABASE_URL"
           node scripts/v39_phase5b_conditional_derived_exec_v39.mjs npx --no-install tsx scripts/v39_phase6_stored_source_postcommit_native_audit_v39.mjs
       - name: Review and publish later PRE using existing private registry (NONPAID, separately approved)
-        if: ${{ success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && inputs.private_transport == 'stored' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1' }}
+        if: ${{ success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && inputs.private_transport == 'stored' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1' && steps.original_source.outputs.source_no_content != 'true' }}
         # Mutually exclusive with audit-only. Never expose the private
         # reviewer keys or publisher credential to the original paid step.
         env:

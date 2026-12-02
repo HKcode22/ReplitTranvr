@@ -118,7 +118,7 @@ test("T081 real GitHub masked step name and second-precision interval retain tim
 });
 
 
-import {selectP6PaidChildAuditRuns,sourceOriginalChildFailureCode} from "../scripts/v39_phase5b_source_diagnostics_v39.mjs";
+import {selectP6PaidChildAuditRuns,sourceOriginalChildFailureCode,sourceOriginalExitCode,sourceOriginalChildNoContent} from "../scripts/v39_phase5b_source_diagnostics_v39.mjs";
 import {projectP6SourceSlotCoverage} from "../scripts/v39_phase5b_signed_calendar_coverage_owner.mjs";
 test("T091 full prearm cannot hide terminal SOURCE failures from the bounded audit",()=>{
  const rows=Array.from({length:100},(_,i)=>({id:2000-i,status:i<24?"in_progress":"completed",created_at:new Date(Date.UTC(2026,10,27,4,20)-i*10000).toISOString()}));
@@ -237,4 +237,25 @@ test("S011 subprocess byte overflow and timeout never become a successful or no-
   assert(result.error||result.signal||result.status!==0);
   assert.equal(sourceOriginalChildFailureCode(result),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
  }
+});
+
+// Dec1 r3: no-content must finish green without claiming data or replaying.
+test("S009 documented 204 is a terminal operational success, not an observed population",()=>{
+ const absent={status:"SOURCE_UNOBSERVED_OR_UNPERSISTED",physicalAttemptsReserved:1,providerOriginalBound:false,actualPreCertified:false};
+ assert.equal(sourceOriginalExitCode(absent,204),0);
+ for(const status of [0,200,205,206,400,401,403,404,429,500,503])
+  assert.equal(sourceOriginalExitCode(absent,status),3);
+ for(const out of [{...absent,physicalAttemptsReserved:0},{...absent,providerOriginalBound:true},{...absent,actualPreCertified:true},{...absent,status:"BOUND_SOURCE_LATE_NOT_PRE"}])
+  assert.equal(sourceOriginalExitCode(out,204),3);
+ assert.equal(sourceOriginalExitCode({status:"SOURCE_ORIGINAL_BOUND_TIMELY_NOT_FLIGHT_PRE"},200),0);
+ const stdout=["PREARM_COMMITTED","RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"].map(sourceDiagnosticLine).join("\n");
+ const child={status:0,stdout,stderr:""};
+ assert.equal(sourceOriginalChildNoContent(child),true);
+ for(const invalid of [{...child,status:3},{...child,signal:"SIGTERM"},{...child,error:true},{...child,stdout:stdout.replace("HTTP_NO_CONTENT","HTTP_OK")},{...child,stdout:stdout.replace("PREARM_COMMITTED","INNER_ADMITTED")},{...child,stdout:stdout+"\n"+sourceDiagnosticLine("ORIGINAL_PERSIST_STARTED")},{...child,stdout:stdout+"\n"+sourceDiagnosticLine("INNER_FAILED")}])
+  assert.equal(sourceOriginalChildNoContent(invalid),false);
+});
+test("S009 successful no-content subprocess is not reclassified as failure",async()=>{
+ const labels=["PREARM_COMMITTED","RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"];
+ const result=await runSafeSourceDiagnosticSubprocess(process.execPath,["-e",JSON.stringify(labels)+'.forEach(x=>console.log("P6_SOURCE_DIAG "+x))'],{env:{},timeoutMs:10000});
+ assert.equal(result.status,0);assert.equal(sourceOriginalChildNoContent(result),true);
 });
