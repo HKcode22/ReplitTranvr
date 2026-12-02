@@ -131,9 +131,9 @@ export async function readPhase7ConditionalT6ScopedGroupPage(reader:Pick<Pool,"c
   let last:Date=x.at;
   const results:(ConditionalGroup|null)[]=[];
   for(const item of items){
-   // The old single-group reader would refuse an already expired anchor
-   // before querying. Preserve that rule and the actual database clock.
-   if(last.getTime()>=Date.parse(item.anchor.sourceExpiresAtUtc))hold("READER_SCOPE_OR_CLOCK");
+   // Expiry of this independent candidate is an unavailable peer, not
+   // an authorization to read it or a failure of the shared reader.
+   if(last.getTime()>=Date.parse(item.anchor.sourceExpiresAtUtc)){results.push(null);continue;}
    await c.query("SAVEPOINT scoped_conditional_peer");
    let result:ConditionalGroup;
    try{result=requireConditionalProof(await readScopedGroupInTransaction(c,contract,profile,item.anchor,last,{protocolSha256,expectedSignedPacketSha256:item.expectedSignedPacketSha256}));}
@@ -152,9 +152,10 @@ export async function readPhase7ConditionalT6ScopedGroupPage(reader:Pick<Pool,"c
   }
   const completed=(await c.query("SELECT clock_timestamp() AS at")).rows[0]?.at;
   if(!(completed instanceof Date)||!Number.isFinite(completed.getTime())||completed<last||
-     completed.getTime()-x.at.getTime()>120000||completed.getTime()>=Date.parse(contract.researchExpiryUtc)||
-     results.some((z,i)=>z!==null&&completed.getTime()>=Date.parse(items[i].anchor.sourceExpiresAtUtc)))hold("CONDITIONAL_PAGE_CLOCK");
-  return {results,observedAtUtc:completed.toISOString()};
+     completed.getTime()-x.at.getTime()>120000||completed.getTime()>=Date.parse(contract.researchExpiryUtc))hold("CONDITIONAL_PAGE_CLOCK");
+  // An earlier peer can expire before the bounded page completes. Return
+  // no fragment from that peer, while retaining still-live groups.
+  return {results:results.map((z,i)=>completed.getTime()>=Date.parse(items[i].anchor.sourceExpiresAtUtc)?null:z),observedAtUtc:completed.toISOString()};
  });
 }
 /** The external reviewer must authenticate settlement and exact same-leg

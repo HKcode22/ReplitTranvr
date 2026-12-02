@@ -78,14 +78,20 @@ async function join(input:Reader,base:BaseScope,actual:{status:string;privateDec
  // One existing restricted session for the whole bounded page, even if
  // empty. The reader isolates only acknowledged STRICT no-row refusals.
  const page=await readPhase7ConditionalT6ScopedGroupPage(input.reader,input.readerRole,input.contract,input.profile,base.protocolSha256,eligible);
+ const completed=utc(page.observedAtUtc);
+ if(page.results.length!==sourceEligible||completed<observed||completed-start>120000)hold("GROUP_READ_CLOCK_OR_WINDOW_DRIFT");
  for(const [i,{decision:d,anchor}] of eligible.entries()){
   const result=page.results[i];
-  if(!result){
+  if(result){
+   const at=utc(result.observedAtUtc);
+   if(at<observed||at-start>120000||at>completed)hold("GROUP_READ_CLOCK_OR_WINDOW_DRIFT");
+   observed=at;
+  }
+  // Crossing this flight's own watermark while other groups are read
+  // cannot invalidate unrelated, still-live planning evidence.
+  if(!result||completed>=utc(d.assessmentWatermarkUtc)||completed>=utc(d.sourceExpiresAtUtc)){
    unresolvedGroups.push(Object.freeze({flightInstanceId:d.flightInstanceId,reason:"SCOPED_GROUP_UNAVAILABLE_OR_EXPIRED"}));continue;
   }
-  const at=utc(result.observedAtUtc);
-  if(at<observed||at-start>120000||at>=utc(d.assessmentWatermarkUtc)||at>=utc(d.sourceExpiresAtUtc))hold("GROUP_READ_CLOCK_OR_WINDOW_DRIFT");
-  observed=at;
   const groupId=result.fragments[0]?.groupId;
   const t6=result.fragments.filter(f=>f.packet.rows[0]?.horizon==="T-6h");
   if(!groupId||groups.has(groupId)||t6.length!==1||result.fragments.some(f=>f.groupId!==groupId))hold("GROUP_OR_T6_FRAGMENT_DRIFT");
@@ -102,10 +108,7 @@ async function join(input:Reader,base:BaseScope,actual:{status:string;privateDec
    configSha256:d.configSha256,selectedTVersion:d.selectedTVersion,
    assessmentWatermarkUtc:d.assessmentWatermarkUtc,groupId,fragments:Object.freeze(result.fragments)}));
  }
- if(page.results.length!==sourceEligible||decisions.length+unresolvedGroups.length!==sourceEligible)hold("ELIGIBLE_DENOMINATOR_DRIFT");
- const completed=utc(page.observedAtUtc);
- if(completed<observed||completed-start>120000||
-    decisions.some(d=>completed>=utc(d.assessmentWatermarkUtc)||completed>=utc(d.anchor.sourceExpiresAtUtc)))hold("GROUP_READ_CLOCK_OR_WINDOW_DRIFT");
+ if(decisions.length+unresolvedGroups.length!==sourceEligible)hold("ELIGIBLE_DENOMINATOR_DRIFT");
  observed=completed;
  const result={status:"ACTUAL_CONDITIONAL_POST_T6_AND_PACKET_B_GROUP_READ_NO_GO",runDayIndex:base.runDayIndex,
   candidateCount:actual.candidateCount,sourceEligibleCount:sourceEligible,verifiedPacketBGroupCount:decisions.length,

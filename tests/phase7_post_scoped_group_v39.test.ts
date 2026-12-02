@@ -120,3 +120,12 @@ it("conditional page rejects a failed final rollback rather than returning succe
  await expect(readPhase7ConditionalT6ScopedGroupPage(f.pool,role,contract,profile,h("protocol"),f.ids)).rejects.toThrow("ROLLBACK_UNACKNOWLEDGED");
  expect(f.release).toHaveBeenCalledWith(true);
 });
+
+it("an individually expired anchor is not read, and a later live peer still survives",async()=>{
+ const f=conditionalPageFixture();
+ f.ids[1].anchor={...f.ids[1].anchor,sourceExpiresAtUtc:"2027-02-02T11:59:59.000Z"};
+ const v=await readPhase7ConditionalT6ScopedGroupPage(f.pool,role,contract,profile,h("protocol"),f.ids);
+ expect(v.results.map(x=>x?.conditionalTaskProof.packetSha256??null)).toEqual([f.ids[0].expectedSignedPacketSha256,null,f.ids[2].expectedSignedPacketSha256]);
+ expect(f.query.mock.calls.filter(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL)).toHaveLength(2);
+ expect(f.query.mock.calls.filter(([sql])=>sql==="ROLLBACK TO SAVEPOINT scoped_conditional_peer")).toHaveLength(0);
+});
