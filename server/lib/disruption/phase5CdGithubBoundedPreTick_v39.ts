@@ -288,7 +288,13 @@ export async function runP5CdGithubPreTick(
   const policy=await resolveP5CdPhase7Pre(env,release,record,deps.phase7PreResolver);
   if(policy)preservation.set(record.packetSha256,policy);
  }
- const reap=await reapP5CdExpiredLeasesOnceV39(deps.db,64);
+ // The authenticated current scheduled route already has a separate
+ // V0087 lease watchdog, as does its T24 sibling. The V0092 claim below
+ // is READY-only and scoped to the exact packet/horizon. Do not run a
+ // global reaper here or let unrelated quarantined tasks veto this tick.
+ // Explicit legacy/canary invocations retain their original recovery path.
+ const reap=env.P5_CD_GH_PRIVATE_LATER_MODE==="PRIVATE_CURRENT_SCHEDULE"?
+  []:await reapP5CdExpiredLeasesOnceV39(deps.db,64);
  const tasks=await claimP5CdSignedRosterDueTasksV39(
   deps.db,opts.owner,[...deps.packets.keys()],
   ["T-6h","T-90m"],limit,seconds);

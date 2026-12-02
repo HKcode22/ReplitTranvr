@@ -1,6 +1,8 @@
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {describe,it,expect,vi} from "vitest";
 import {requireP5CdGithubCurrentPrivatePreScope,requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
+import {runP5CdGithubPreTick,type P5CdVerifiedTaskPacket} from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
+import * as stage14 from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
 import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
 import {loadP6LaterCalendarWindows,loadP6CurrentPreCalendarWindows,P6_CURRENT_PRE_DISPATCH_CONFIRM}
  from "../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs";
@@ -162,4 +164,35 @@ describe("current PRE fixed diagnostic metadata",()=>{
  it.each([["57014","DB_QUERY_CANCELLED_OR_TIMEOUT"],["55P03","DB_LOCK_UNAVAILABLE"],["40001","DB_SERIALIZATION_CONFLICT"],["08006","DB_CONNECTION_FAILURE"],["ECONNRESET","TRANSPORT_FAILURE"]])("maps %s to fixed %s",(code,category)=>{
   expect(classifyP6CurrentPreFailure("SIGNED_WORKER_EXECUTION",{code}).category).toBe(category);
  });
+});
+
+// I202/T199: real ephemeral current-scope gate, mocked restricted reader
+// and protected preservation integration. This tests routing, not proof
+// authentication, which retains its dedicated signed-policy suites.
+it("authenticated current later tick claims only its roster without invoking a global reaper",async()=>{
+ const e=env(),packetSha256="e".repeat(64);
+ mock.read.mockImplementation(async({selector})=>fakeRead(selector));
+ const packet={packetSha256,permit:{identityEvidenceTier:"PROVIDER_NATIVE_OPERATING_LEG"}} as P5CdVerifiedTaskPacket;
+ const integration={} as ReturnType<typeof stage14.requirePhase7GhPreIntegration>;
+ const protectedProof=vi.spyOn(stage14,"requirePhase7GhPreIntegration").mockReturnValue(integration);
+ const query=vi.fn(async(sql:string,_args?:unknown[])=>{
+  if(!sql.includes("phase5_cd_claim_signed_roster_v39"))throw Error("UNEXPECTED_GLOBAL_REAPER_OR_WRITE");
+  return {rows:[]};
+ });
+ const connect=vi.fn(async()=>{throw Error("NO_DUE_TASK_NO_WRITER");});
+ const deps={db:{query},pool:{connect} as any,packets:new Map([[packetSha256,packet]]),
+  phase7PreResolver:async(p:Readonly<P5CdVerifiedTaskPacket>)=>({packetSha256:p.packetSha256,integration})};
+ try{
+  await expect(runP5CdGithubPreTick(e,deps,{owner:"ci-current-later-1"})).rejects.toThrow("NO_LIVE_AUTHENTICATED_ROSTER_CONTEXT");
+  expect(query).not.toHaveBeenCalled();
+  const out=await withP6AuthenticatedCurrentPrivateRoster({client:{},env:e,selector:sel(1),policy},
+   async()=>runP5CdGithubPreTick(e,deps,{owner:"ci-current-later-1"}));
+  expect(out).toMatchObject({status:"COMPLETED_WITH_PROSPECTIVE_EVIDENCE_OR_RECORDED_MISSINGNESS",claimed:0,verified:0,reaped:[],providerCalls:0});
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(query.mock.calls[0][1]).toEqual([[packetSha256],["T-6h","T-90m"],"ci-current-later-1",2,120]);
+  expect(protectedProof).toHaveBeenCalledTimes(1);
+  expect(connect).not.toHaveBeenCalled();
+  await expect(runP5CdGithubPreTick({...e,P5_CD_GH_PRE_STOP:"1"},deps,{owner:"ci-current-later-1"})).rejects.toThrow();
+  expect(query).toHaveBeenCalledTimes(1);
+ }finally{protectedProof.mockRestore();}
 });
