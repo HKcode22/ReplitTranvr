@@ -69,6 +69,18 @@ describe("exact protected prospective conditional compiler",()=>{
   expect(a.policyCommitmentSha256).toBe(conditionalPostPolicyCommitment(a.policySha256));
   expect(a.policyBytes.toString()).not.toContain("PRIVATE KEY");
  });
+ it("standalone PRE coexistence does not change the existing witnessed pair policy or permit standalone labels",()=>{
+  const f=fixture(),standalone=sha("separately reviewed future standalone"),
+   delegation={...f.daily.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:standalone},
+   scope={protocolSha256:delegation.protocolSha256,externalContentUseReviewSha256:delegation.externalContentUseReviewSha256,
+    independentlyApprovedStandaloneProtocolSha256:standalone};
+  const e=change(f.env,"P6_NONPAID_DAILY_POLICY",{conditionalLaterPermitReview:delegation,nativeLaterReview:{
+   ...f.daily.nativeLaterReview,conditionalLaterDayAppendPolicy:{conditionalLaterPreScope:scope}
+  }});
+  expect(compileP6ConditionalSchedulePolicy(e).policyBytes).toEqual(compileP6ConditionalSchedulePolicy(f.env).policyBytes);
+  const bad=change(e,"P6_NONPAID_DAILY_POLICY",{conditionalLaterPermitReview:{...delegation,standaloneNoT24ProtocolSha256:sha("unmatched")}});
+  expect(()=>compileP6ConditionalSchedulePolicy(bad)).toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
+ });
  it("requires exact activation commitment and emits only the internal in-memory policy",()=>{
   const {env}=fixture(),c=compileP6ConditionalSchedulePolicy(env);
   expect(deriveP6ConditionalPostEnvironment(env)).toBe(env);
