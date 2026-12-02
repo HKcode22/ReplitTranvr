@@ -135,7 +135,10 @@ async function fixture(){
    if(kind==="scoped"){
     if(sql.includes("FROM pg_roles"))return result([{actor:SCOPED,login:SCOPED,db:"neondb",ro:"on",version:160011,replica:false,at:clock,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_scope:true,can_direct:false}]);
     if(sql===P7_POST_CONDITIONAL_T6_GROUP_SQL){
-     expect(args).toEqual([H("manifest"),"9002",H("rights"),H("query"),2,"WSSS",H("frame"),H("protocol")]);state.groupReads++;
+     // The same fixed assessment watermark governs the actual SQL and
+     // this synthetic wire. Do not hide a missing or wrong ninth argument.
+     const mode=clock.getTime()<Date.parse(t("14:00"))?"PLANNING_BEFORE_W":"SETTLEMENT_AFTER_FROZEN_W";
+     expect(args).toEqual([H("manifest"),"9002",H("rights"),H("query"),2,"WSSS",H("frame"),H("protocol"),mode]);state.groupReads++;
      const task=state.fault.changedTaskAt===state.groupReads?H("changed-task-receipt"):state.taskReceipt;
      return result(state.fragments.map((f:any)=>({...f,verified_task_packet_sha256:state.fault.taskPacket??state.prePacketSha256,verified_task_receipt_sha256:task})));
     }

@@ -15,13 +15,13 @@ cd "$(git rev-parse --show-toplevel)"
 PIN="${1:-}"
 OLD_BUILD='build = ["bash", "scripts/v39_phase5_callback_release_v5_reviewed_build_v39.sh"]'
 NEW_BUILD="build = [\"bash\", \"scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh\", \"$PIN\"]"
-hold(){ echo 'PHASE5_CALLBACK_REVIEWED_SOURCE_BUILD_HOLD' >&2; exit 2; }
+hold(){ printf 'PHASE5_CALLBACK_REVIEWED_SOURCE_BUILD_HOLD reason=%s\n' "${1:-UNCLASSIFIED}" >&2; exit 2; }
 
-[[ "$PIN" =~ ^[0-9a-f]{40}$ ]] || hold
+[[ "$PIN" =~ ^[0-9a-f]{40}$ ]] || hold INVALID_REVIEWED_PIN
 shift
-test "$#" -eq 0 || { test "$#" -eq 1 && test "$1" = "--verify-only"; } || hold
-git cat-file -e "$PIN^{commit}" 2>/dev/null || hold
-git merge-base --is-ancestor "$PIN" HEAD || hold
+test "$#" -eq 0 || { test "$#" -eq 1 && test "$1" = "--verify-only"; } || hold INVALID_BUILD_MODE
+git cat-file -e "$PIN^{commit}" 2>/dev/null || hold REVIEWED_PIN_NOT_PRESENT
+git merge-base --is-ancestor "$PIN" HEAD || hold REVIEWED_PIN_NOT_ANCESTOR
 
 # No executable change allowed after the exact reviewed receiver source PIN.
 # A future Phase5 source/code update requires its own independently reviewed
@@ -29,36 +29,36 @@ git merge-base --is-ancestor "$PIN" HEAD || hold
 git diff --quiet "$PIN" HEAD -- \
  client server shared package.json package-lock.json scripts \
  vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts tailwind.config.js \
- components.json drizzle.config.ts || hold
+ components.json drizzle.config.ts || hold EXECUTABLE_DRIFT_AFTER_PIN
 
 # Dirty tracked, staged, or untracked executable/config inputs refuse publish.
 git diff --quiet HEAD -- \
  client server shared package.json package-lock.json scripts \
  vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts tailwind.config.js \
  components.json drizzle.config.ts .replit \
- scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh || hold
+ scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh || hold DIRTY_TRACKED_EXECUTABLE_OR_CONFIG
 git diff --cached --quiet -- \
  client server shared package.json package-lock.json scripts \
  vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts tailwind.config.js \
  components.json drizzle.config.ts .replit \
- scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh || hold
+ scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh || hold DIRTY_STAGED_EXECUTABLE_OR_CONFIG
 test -z "$(git ls-files --others -- \
  client server shared scripts package.json package-lock.json vite.config.ts tsconfig.json \
- postcss.config.js tailwind.config.ts tailwind.config.js components.json drizzle.config.ts)" || hold
+ postcss.config.js tailwind.config.ts tailwind.config.js components.json drizzle.config.ts)" || hold UNTRACKED_EXECUTABLE_INPUTS
 
 # Entire published configuration MUST be the exact original reviewed PIN
 # config with ONLY the build-wrapper path switched; all env, callback-only
 # deployment, object-bucket, runtime flags and HTTP port remain untouched.
-test "$(grep -Fxc "$NEW_BUILD" .replit)" -eq 1 || hold
+test "$(grep -Fxc "$NEW_BUILD" .replit)" -eq 1 || hold BUILD_COMMAND_PIN_MISMATCH
 git show "$PIN:.replit" | awk -v old="$OLD_BUILD" -v new="$NEW_BUILD" '
   $0==old || ($0 ~ /^build = \["bash", "scripts\/v39_phase5_callback_release_v6_reviewed_build_v39\.sh", "[0-9a-f]+"\]$/ && length($0)==length(new)) { print new; edits++; next }
   { print }
   END { if(edits!=1) exit 2 }
-' | cmp -s - .replit || hold
+' | cmp -s - .replit || hold REVIEWED_REPLIT_CONFIG_MISMATCH
 
 # No unreviewed environment override can spoof the publicly reported code.
 OVERRIDE="$(printenv V39_BUILD_GIT_HEAD 2>/dev/null || true)"
-test -z "$OVERRIDE" || test "$OVERRIDE" = "$PIN" || hold
+test -z "$OVERRIDE" || test "$OVERRIDE" = "$PIN" || hold BUILD_GIT_HEAD_OVERRIDE_MISMATCH
 
 SNAPSHOT="$(git rev-parse HEAD)"
 if test "$#" -eq 1; then

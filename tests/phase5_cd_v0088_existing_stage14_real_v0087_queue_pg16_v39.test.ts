@@ -258,9 +258,31 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
      await admin.query("REVOKE EXECUTE ON FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text) FROM PUBLIC");
      expect((await inspectV0115(args)).status).toBe("V0115_INSTALLED_EXACT_NO_GO");
      console.log("S010_V0115_ACTUAL_NONSUPERUSER_OWNER_INSTALL_EXACT_ACL_NO_REPLAY_PASS");
+     // T208: retain the original V0115 installer test and add the actual
+     // reviewed successor as the same nonsuperuser schema/function owner.
+     const successor=await open();
+     try{
+      await successor.query(readFileSync("migrations/staged/V0122__phase5b_conditional_t6_watermark_scoped_group_v39.sql","utf8"));
+      await successor.query("GRANT EXECUTE ON FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text) TO "+P7SCOPED);
+     }finally{await successor.end();}
+     expect((await inspectV0115(args)).status).toBe("V0115_INSTALLED_EXACT_NO_GO");
     }else{
      await admin.query(readFileSync(V0115_PATH,"utf8"));
      await admin.query("GRANT EXECUTE ON FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text) TO "+P7SCOPED);
+     // Alternate disposable T6-only fixture, not a production role creation.
+     // V0122 refuses superuser installation even for this older test shape.
+     const fixtureOwner="p7_v0122_ci_owner";
+     await admin.query("CREATE ROLE "+fixtureOwner+" LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD 'ci-only-v0122'");
+     await admin.query("GRANT USAGE,CREATE ON SCHEMA phase7_private TO "+fixtureOwner+"; GRANT USAGE ON SCHEMA clean TO "+fixtureOwner);
+     await admin.query("GRANT SELECT ON ALL TABLES IN SCHEMA phase7_private TO "+fixtureOwner);
+     await admin.query("GRANT SELECT ON clean.flight_snapshots,clean.flight_population,clean.fids_query_response,clean.phase5_fids_original_binding_v39,clean.phase5_fids_allowed_query_v39,clean.phase5_cd_pre_task_v39 TO "+fixtureOwner);
+     await admin.query("ALTER FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text) OWNER TO "+fixtureOwner);
+     const successor=new Client({connectionString:"postgresql://"+fixtureOwner+":ci-only-v0122@localhost:5432/neondb?sslmode=disable"});
+     try{
+      await successor.connect();
+      await successor.query(readFileSync("migrations/staged/V0122__phase5b_conditional_t6_watermark_scoped_group_v39.sql","utf8"));
+      await successor.query("GRANT EXECUTE ON FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text) TO "+P7SCOPED);
+     }finally{await successor.end();}
     }
    }
    p7Scoped=new Pool({connectionString:LOGIN_URL.replace(ROLE,P7SCOPED),max:1});
