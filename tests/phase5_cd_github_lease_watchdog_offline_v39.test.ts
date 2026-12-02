@@ -1,5 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {createHash,generateKeyPairSync} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import {
  requireP5CdLeaseWatchdogRelease,runP5CdGithubLeaseWatchdog
@@ -104,6 +105,53 @@ describe("Phase5 independent V0087 queue lease watchdog (NO provider)",()=>{
   const stopped=mockDb();
   await expect(runP5CdGithubLeaseWatchdog({...e,P5_CD_GH_PRE_STOP:"1"},stopped.db)).rejects.toThrow();
   expect(stopped.queries.length).toBe(0);
+ });
+ it("T215 safely reaps existing leases with Phase6 paid arm and daily SOURCE schedule independently off",async()=>{
+  for(const schedule of ["0",""]){
+   const e={...current(),V39_PHASE6_PROCESS_ARMED:"0",
+    P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED:schedule,
+    P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"",
+    P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:"",V39_P5_RELEASE_SHA256:""};
+   const db=mockDb(granted(),["READY","MISSED","QUARANTINED"]);
+   expect(requireP5CdLeaseWatchdogRelease(e).releaseMode).toBe("PHASE6_APPROVED");
+   const v=await runP5CdGithubLeaseWatchdog(e,db.db);
+   expect(v).toMatchObject({claims:0,taskEnrollments:0,directSnapshotWrites:0,
+    paidProviderCalls:0,providerCalls:0,unknownWriteAutomaticallyRetried:false,
+    readyAfterUnstartedLease:1,missedDeadlineOrExpiredSource:1,quarantinedUnknownWrite:1});
+   expect(db.queries).toHaveLength(2);
+   expect(db.queries[1].args).toEqual([64]);
+   expect(()=>requireP5CdGithubPreRelease({...e,P5_CD_GH_PRE_ROSTER_SHA256:hash})).toThrow();
+   for(const delta of [
+    {V39_PHASE6_PROCESS_ARMED:""}, {V39_PHASE6_PROCESS_ARMED:"invalid"},
+    {P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED:"2"},
+    {P5_CD_GH_PRE_STOP:"1"}, {P5_CD_GH_WATCHDOG_ENABLED:"0"},
+    {P5_CD_GH_PRE_ROSTER_SHA256:hash}, {GITHUB_REF:"refs/heads/not-main"},
+    {P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:"unreviewed"},
+    {P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1"},
+    {V39_P5_RELEASE_SHA256:hash},
+    {P5_CD_GH_PRIVATE_CURRENT_APPROVED:"1"}, {P5_CD_GH_CODE_LINEAGE_VERIFIED:"wrong"}
+   ]){
+    const rejected=mockDb();
+    await expect(runP5CdGithubLeaseWatchdog({...e,...delta},rejected.db)).rejects.toThrow();
+    expect(rejected.queries).toHaveLength(0);
+   }
+  }
+ });
+ it("T215 existing path-limited offline watchdog CI runs on stacked PRs, while real reaper remains main-only",()=>{
+  const src=readFileSync(new URL("../.github/workflows/phase5-cd-github-existing-queue-lease-watchdog.yml",import.meta.url),"utf8");
+  const pr=src.split("  pull_request:\n")[1]?.split("\npermissions:\n")[0];
+  expect(pr).toBeTruthy();
+  expect(pr).not.toMatch(/^    branches:/m);
+  for(const path of ["server/lib/disruption/phase5CdGithubLeaseWatchdog_v39.ts",
+    "server/lib/disruption/phase5CdGithubPreReleaseGate_v39.ts",
+    "tests/phase5_cd_github_lease_watchdog_offline_v39.test.ts"])
+   expect(pr).toContain("      - '"+path+"'");
+  expect(src).toContain("github.ref == 'refs/heads/main'");
+  expect(src).toContain("P5_CD_GH_WATCHDOG_ENABLED == '1'");
+  expect(src).toContain("P5_CD_GH_PRE_ROSTER_SHA256: ${{ vars.P5_CD_GH_PRE_MODE == 'PHASE5_CANARY'");
+  expect(src).toContain('[[ "$V39_PHASE6_PROCESS_ARMED" == 0 || "$V39_PHASE6_PROCESS_ARMED" == 1 ]]');
+  expect(src).toContain("ADB_AUTO_COLLECT: '0'");
+  expect(src).not.toMatch(/pull_request_target:/);
  });
  it("requires V0092 and PRE grant, denies old broad claim and direct queue DML",async()=>{
   for(const delta of [
