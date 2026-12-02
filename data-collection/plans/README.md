@@ -2,7 +2,7 @@
 
 # Data collection plans
 
-**START HERE: [V3.9 f.8 — CURRENT execution contract and precedence addendum](V3.9_DataCollectPlan_CURRENT.md).** This consolidates the adopted Phase 5–7 scientific and operational requirements by original section, rather than asking operators to reconcile separate historical prose. The original signed f.8 file remains byte-for-byte historical baseline. [Numbered Phase 5B simplification register](../phase5b/SIMPLIFICATION_REGISTER.md) tracks actual removal of unnecessary complexity.
+**START HERE: [Phase 5B / Phase 6 authority and reading order](PHASE5B_PHASE6_AUTHORITY_INDEX.md).** The [V3.9 f.8 — CURRENT execution contract and precedence addendum](V3.9_DataCollectPlan_CURRENT.md) remains the consolidated section crosswalk; dated execution status below is historical. This consolidates the adopted Phase 5–7 scientific and operational requirements by original section, rather than asking operators to reconcile separate historical prose. The original signed f.8 file remains byte-for-byte historical baseline. [Numbered Phase 5B simplification register](../phase5b/SIMPLIFICATION_REGISTER.md) tracks actual removal of unnecessary complexity.
 
 This directory is the entry point to the frozen study protocol, its amendments, and the current Phase 5B / Phase 6 recovery evidence. The canonical protocol files remain at their established paths; the links below make their relationship visible without copying, renaming, or replacing them.
 
@@ -15,7 +15,7 @@ This directory is the entry point to the frozen study protocol, its amendments, 
 - **Amendment D:** [D1 prospective schedule-revision target proposal](V3.9_DataCollectPlan_f.8_Amendment_D_20261107_Prospective_Schedule_Revision_Primary.md) and [D2 four-hub sampling-scope proposal](V3.9_DataCollectPlan_f.8_Amendment_D_20261108_Four_HUB_Prospective_Scope.md). They are distinct proposals with distinct purposes.
 - **Amendment E:** [canonical traveler predictions and evidence tiers](../phase5/2026-11-11_AMENDMENT_E_CANONICAL_TRAVELER_PREDICTIONS_C_D_FREE_ADSB.md), [paired observability and material limits](../phase5/2026-11-15_AMENDMENT_E_PAIRED_OBSERVABILITY_AND_MATERIAL_LIMITS.md), and [Phase 6 freeze adoption](../phase5/evidence/2026-11-22_phase6_scientific_freeze_adoption.md). The separate [Nov 9 proposal snapshot](PROPOSED_Amendment_E_20261109_PRESERVED_NOT_ADOPTED.md) remains preserved as **not adopted**.
 
-## Current controlling navigation and maintenance status — November 28, 2026
+## Historical navigation and maintenance snapshot — November 28, 2026
 
 This update resolves stale navigation/status statements, not the signed protocol. The f.8 baseline and all exact signed study bytes remain unchanged. For the current executable interpretation read the [adopted November 22 scientific freeze](../phase5/evidence/2026-11-22_phase6_scientific_freeze_adoption.md), [runtime binding review](../phase5/evidence/2026-11-22_PHASE6_RUNTIME_BINDING_OWNER_DELEGATED_SCOPE_REVIEW.md), [canonical Amendment E](../phase5/2026-11-11_AMENDMENT_E_CANONICAL_TRAVELER_PREDICTIONS_C_D_FREE_ADSB.md), [Packet A/B parity](../phase5/evidence/2026-11-20_packet_b_amendment_e_field_parity_audit_NO_GO.md) and [Phase 5B hold](../phase5b/2026-11-28_SCIENTIFIC_REPAIR_HOLD.md). The historical pre-freeze wording in f.8 and older proposal/lineage records is not the live release state. Only the specifically adopted, prospective scope controls over conflicting older instructions. No new scientific amendment or paid authority is created here.
 

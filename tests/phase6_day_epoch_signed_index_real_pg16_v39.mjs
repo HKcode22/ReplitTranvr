@@ -306,11 +306,41 @@ try{
  assert.equal(currentPlanning.redactedSummary.indexRevision,2);
  // Physically SELECT both protected SOURCE bytes using the same restricted
  // reader group and one day-scoped signed index. Never print the payload.
+ // S038 real PG16: count and transport must share one bounded SQL
+ // response. Inspect only metadata/counters, never private bytes in logs.
+ const registryTransportCalls=[];
+ const transportReader={query:async(sql,...args)=>{
+  const value=await read.query(sql,...args);
+  if(sql.includes("WITH registry_bounds AS MATERIALIZED")){
+   registryTransportCalls.push({bound:args[0][1],rows:value.rowCount});
+  }else assert.ok(!sql.includes("sum(octet_length(payload_bytes))"),"no separate aggregate round trip");
+  return value;
+ }};
  const hydrated=await hydrateP6DayEpochFullRegistriesReadOnly({
-  client:read,pins:second.pins,wire:second.wire,publicKeyPem:pem,
+  client:transportReader,pins:second.pins,wire:second.wire,publicKeyPem:pem,
   scope:{privateDayRegistryReadOnlyApproved:true,
    existingPaidDispatchApproved:false}
  });
+ assert.deepEqual(registryTransportCalls,[{bound:32*1024*1024,rows:2}]);
+ // The actual SQL must not transfer any private bytes when its guard
+ // refuses. Lower only the disposable test's bound, not runtime policy.
+ let deniedTransfers=0;
+ const deniedReader={query:async(sql,...args)=>{
+  if(!sql.includes("WITH registry_bounds AS MATERIALIZED"))return read.query(sql,...args);
+  const value=await read.query(sql,[args[0][0],1]);
+  deniedTransfers++;
+  assert.equal(value.rowCount,1);
+  assert.equal(value.rows[0].bounded_n,2);
+  assert.equal(value.rows[0].logical_path,null);
+  assert.equal(value.rows[0].payload_bytes,null);
+  return value;
+ }};
+ await assert.rejects(hydrateP6DayEpochFullRegistriesReadOnly({
+  client:deniedReader,pins:second.pins,wire:second.wire,publicKeyPem:pem,
+  scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false}
+ }),/PRIVATE_DAY_REGISTRY_SET_MISSING/);
+ assert.equal(deniedTransfers,1);
+ console.log("S038_ACTUAL_PG16_BOUNDED_REGISTRY_TRANSPORT_SINGLE_RESPONSE_NO_DENIED_PAYLOAD_PASS");
  assert.equal(hydrated.redactedSummary.privateRegistryCount,2);
  assert.equal(hydrated.redactedSummary.actualPrivateRegistryBytesRead,true);
  assert.equal(hydrated.redactedSummary.githubChildDispatches,0);
@@ -468,11 +498,24 @@ try{
   "DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",
   [d31.path]);
  assert.equal(missing.rowCount,1);
+ let missingTransfers=0;
+ const missingReader={query:async(sql,...args)=>{
+  const result=await read.query(sql,...args);
+  if(sql.includes("WITH registry_bounds AS MATERIALIZED")){
+   missingTransfers++;
+   assert.equal(result.rowCount,1);
+   assert.equal(result.rows[0].bounded_n,0);
+   assert.equal(result.rows[0].logical_path,null);
+   assert.equal(result.rows[0].payload_bytes,null);
+  }
+  return result;
+ }};
  await assert.rejects(hydrateP6DayEpochFullRegistriesReadOnly({
-  client:read,pins:day31.pins,wire:day31.wire,publicKeyPem:pem,
+  client:missingReader,pins:day31.pins,wire:day31.wire,publicKeyPem:pem,
   scope:{privateDayRegistryReadOnlyApproved:true,
    existingPaidDispatchApproved:false}
  }),/INCOMPLETE_OR_OVERSIZE_PRIVATE_DAY_REGISTRY_SET/);
+ assert.equal(missingTransfers,1);
  // Exercise the staged function-only candidate on the *actual* B0062
  // schema plus existing V0101 private tables. The old owner tests above
  // remain unchanged. All logins and authorization below are CI-only.

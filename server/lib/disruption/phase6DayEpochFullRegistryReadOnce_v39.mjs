@@ -110,23 +110,33 @@ export async function hydrateP6DayEpochFullRegistriesReadOnly({
        head.rows?.[0]?.revision!==review.indexRevision)
      fail("STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING");
    }
-   const count=await client.query(
+   // S038: one bounded SQL response instead of count then fetch over the
+   // same restricted repeatable-read snapshot. The materialized aggregate
+   // is a server-side transport guard, NOT just an application check.
+   // A missing/oversize set produces one metadata-only sentinel (all
+   // packet columns NULL), never an incomplete or oversized payload.
+   const got=await client.query(
+    "WITH registry_bounds AS MATERIALIZED ("+
     "SELECT count(*)::integer AS n,"+
     "COALESCE(sum(octet_length(payload_bytes)),0)::bigint AS bytes"+
-    " FROM "+PACKETS+" WHERE logical_path=ANY($1::text[])",[paths]);
-   const n=Number(count?.rows?.[0]?.n);
-   const bytes=Number(count?.rows?.[0]?.bytes);
-   if(count?.rowCount!==1||n!==paths.length||
-      !Number.isSafeInteger(bytes)||bytes<=0||bytes>MAX_BYTES)
-    fail("INCOMPLETE_OR_OVERSIZE_PRIVATE_DAY_REGISTRY_SET");
-   const got=await client.query(
+    " FROM "+PACKETS+" WHERE logical_path=ANY($1::text[])"+
+    ") SELECT b.n AS bounded_n,b.bytes AS bounded_bytes,p.*"+
+    " FROM registry_bounds b LEFT JOIN LATERAL ("+
     "SELECT logical_path,run_day_index,shard_index,kind,"+
     "content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,"+
     "external_review_sha256,externally_reviewed_at_utc,"+
     "retention_not_after_utc,committed_at_utc,payload_bytes"+
-    " FROM "+PACKETS+" WHERE logical_path=ANY($1::text[])",[paths]);
+    " FROM "+PACKETS+" WHERE b.n=cardinality($1::text[])"+
+    " AND b.bytes BETWEEN 1 AND $2::bigint"+
+    " AND logical_path=ANY($1::text[])"+
+    ") p ON true",[paths,MAX_BYTES]);
+   const n=Number(got?.rows?.[0]?.bounded_n);
+   const bytes=Number(got?.rows?.[0]?.bounded_bytes);
+   if(n!==paths.length||!Number.isSafeInteger(bytes)||bytes<=0||bytes>MAX_BYTES)
+    fail("INCOMPLETE_OR_OVERSIZE_PRIVATE_DAY_REGISTRY_SET");
    if(got?.rowCount!==paths.length||
-      !Array.isArray(got.rows)||got.rows.length!==paths.length)
+      !Array.isArray(got.rows)||got.rows.length!==paths.length||
+      got.rows.some(row=>Number(row.bounded_n)!==n||Number(row.bounded_bytes)!==bytes))
     fail("PRIVATE_DAY_REGISTRY_SET_MISSING");
    const map=new Map();
    let total=0;
