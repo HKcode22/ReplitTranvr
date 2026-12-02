@@ -3,7 +3,7 @@
  * This adapter is not a commissioning approval or an outcome reviewer.
  */
 import {createHash} from "node:crypto";
-import type {Pool} from "pg";
+import type {Pool,PoolClient} from "pg";
 import type {P6PostPreservationAnchor} from "./phase6ActualPostOutcomeObservability_v39";
 import type {Phase7DerivedReleaseContract} from "./phase6DerivedTrainingReleaseContract_v39";
 import type {Phase7ReviewedTransformationProfile} from "./phase7ReviewedSourceTransformation_v39";
@@ -61,20 +61,34 @@ export async function readPhase7PostScopedGroup(reader:Pick<Pool,"connect">,expe
 /** Conditional schedule-revision lane only; no native physical inference. */
 type ConditionalTaskProof={readonly packetSha256:string;readonly postCommitReceiptSha256:string};
 type ConditionalGroupScope={protocolSha256:string;expectedSignedPacketSha256:string};
-export async function readPhase7ConditionalT6ScopedGroup(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,a:P6PostPreservationAnchor,protocolSha256:string,expectedSignedPacketSha256:string){
+function assertConditionalScope(a:P6PostPreservationAnchor,protocolSha256:string,expectedSignedPacketSha256:string){
  if(a?.horizon!=="T-6h"||typeof a.flightInstanceId!=="string"||!/^leg:g5a:[a-f0-9]{64}$/.test(a.flightInstanceId)||
     typeof protocolSha256!=="string"||!H.test(protocolSha256)||typeof expectedSignedPacketSha256!=="string"||!H.test(expectedSignedPacketSha256))hold("CONDITIONAL_T6_SCOPE");
- const result=await readScopedGroup(reader,expectedRole,contract,profile,a,{protocolSha256,expectedSignedPacketSha256});
- if(!result.conditionalTaskProof)return hold("SIGNED_TASK_PROOF_UNAVAILABLE");
- return result as typeof result&{conditionalTaskProof:ConditionalTaskProof};
 }
-async function readScopedGroup(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,a:P6PostPreservationAnchor,conditional?:ConditionalGroupScope):Promise<{fragments:Phase7StoredPreFragment[];observedAtUtc:string;conditionalTaskProof?:ConditionalTaskProof}>{
+type ScopedGroup={fragments:Phase7StoredPreFragment[];observedAtUtc:string;conditionalTaskProof?:ConditionalTaskProof};
+type ConditionalGroup=ScopedGroup&{conditionalTaskProof:ConditionalTaskProof};
+function requireConditionalProof(result:ScopedGroup):ConditionalGroup{
+ if(!result.conditionalTaskProof)return hold("SIGNED_TASK_PROOF_UNAVAILABLE");
+ return result as ConditionalGroup;
+}
+export async function readPhase7ConditionalT6ScopedGroup(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,a:P6PostPreservationAnchor,protocolSha256:string,expectedSignedPacketSha256:string){
+ assertConditionalScope(a,protocolSha256,expectedSignedPacketSha256);
+ return requireConditionalProof(await readScopedGroup(reader,expectedRole,contract,profile,a,{protocolSha256,expectedSignedPacketSha256}));
+}
+function assertScopedAnchor(expectedRole:string,contract:Phase7DerivedReleaseContract,a:P6PostPreservationAnchor){
  if(!role(expectedRole)||!a||a.ambiguousIdentity||!(/^[1-9][0-9]{0,17}$/).test(a.snapshotId)||
   ![a.manifestSha256,a.rightsSha256,a.queryDigestSha256,a.frameSha256].every(v=>H.test(v))||
   !Number.isSafeInteger(a.runDayIndex)||a.runDayIndex<1||a.runDayIndex>31||!(/^[A-Z0-9]{4}$/).test(a.airportIcao)||
   !Number.isFinite(Date.parse(a.sourceExpiresAtUtc))||!Number.isFinite(Date.parse(contract.researchExpiryUtc)))hold("BAD_ANCHOR");
+}
+async function readScopedGroup(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,a:P6PostPreservationAnchor,conditional?:ConditionalGroupScope):Promise<ScopedGroup>{
+ assertScopedAnchor(expectedRole,contract,a);
  return withScopedRead(reader,async c=>{
   const x=await assertPhase7PostScopedActor(c,expectedRole,Math.min(Date.parse(a.sourceExpiresAtUtc),Date.parse(contract.researchExpiryUtc)),conditional===undefined?fn:conditionalFn);
+  return readScopedGroupInTransaction(c,contract,profile,a,x.at,conditional);
+ });
+}
+async function readScopedGroupInTransaction(c:PoolClient,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,a:P6PostPreservationAnchor,startedAt:Date,conditional?:ConditionalGroupScope):Promise<ScopedGroup>{
   const args=[a.manifestSha256,a.snapshotId,a.rightsSha256,a.queryDigestSha256,a.runDayIndex,a.airportIcao,a.frameSha256];
   const q2=conditional===undefined?await c.query(P7_POST_SCOPED_GROUP_SQL,args):await c.query(P7_POST_CONDITIONAL_T6_GROUP_SQL,[...args,conditional.protocolSha256]);
   if(q2.rowCount!==q2.rows.length||q2.rows.length<1||q2.rows.length>3)hold("FRAGMENT_COUNT");
@@ -87,8 +101,9 @@ async function readScopedGroup(reader:Pick<Pool,"connect">,expectedRole:string,c
     hold("SIGNED_TASK_PACKET_OR_RECEIPT_MISMATCH");
    conditionalTaskProof=Object.freeze({packetSha256:first.verified_task_packet_sha256,postCommitReceiptSha256:first.verified_task_receipt_sha256});
   }
+  const contractSha256=hashPhase7DurableCandidate(contract),profileSha256=hashPhase7DurableCandidate(profile);
   const fragments=q2.rows.map((z):Phase7StoredPreFragment=>{
-   if(!UUID.test(z.group_id)||z.contract_sha256!==hashPhase7DurableCandidate(contract)||z.profile_sha256!==hashPhase7DurableCandidate(profile)||!Buffer.isBuffer(z.packet_bytes)||z.packet_bytes.length>65536||sha(z.packet_bytes)!==z.packet_sha256)hold("FRAGMENT_BINDING");
+   if(!UUID.test(z.group_id)||z.contract_sha256!==contractSha256||z.profile_sha256!==profileSha256||!Buffer.isBuffer(z.packet_bytes)||z.packet_bytes.length>65536||sha(z.packet_bytes)!==z.packet_sha256)hold("FRAGMENT_BINDING");
    const packet=JSON.parse(z.packet_bytes.toString("utf8")) as Phase7DerivedReleasePacket;
    if(serializePhase7DerivedReleasePacket(contract,packet)!==z.packet_bytes.toString("utf8")||packet.rows.length!==1||packet.rows[0].censoring!=="not_due"||
       packet.rows[0].cohortBucket!==a.runDayIndex-1||packet.rows[0].split!==(a.runDayIndex<=20?"train":a.runDayIndex<=25?"validation":"test")||
@@ -98,9 +113,48 @@ async function readScopedGroup(reader:Pick<Pool,"connect">,expectedRole:string,c
   if(fragments.some(f=>f.groupId!==fragments[0].groupId)||new Set(fragments.map(f=>f.packet.rows[0].horizon)).size!==fragments.length||
    !fragments.some(f=>f.packet.rows[0].horizon===a.horizon))hold("ANCHOR_GROUP_DRIFT");
   const at=(await c.query("SELECT clock_timestamp() AS at")).rows[0]?.at;
-  if(!(at instanceof Date)||!Number.isFinite(at.getTime())||at<x.at||at.getTime()>=Math.min(Date.parse(a.sourceExpiresAtUtc),Date.parse(contract.researchExpiryUtc)))hold("EXPIRED_DURING_READ");
+  if(!(at instanceof Date)||!Number.isFinite(at.getTime())||at<startedAt||at.getTime()>=Math.min(Date.parse(a.sourceExpiresAtUtc),Date.parse(contract.researchExpiryUtc)))hold("EXPIRED_DURING_READ");
   const result={fragments,observedAtUtc:at.toISOString()};
   return conditionalTaskProof?Object.freeze(Object.defineProperty(result,"conditionalTaskProof",{value:conditionalTaskProof,enumerable:false})):result;
+}
+/** One bounded nonpaid planning page: share the existing restricted actor
+ * and repeatable-read snapshot, not any identity or packet validation.
+ * The STRICT V0115 no-row exception can be rolled back to a savepoint
+ * without abandoning independently valid peers. Other faults stay fatal.
+ * This is not a paid admission; the final producer still rereads live data. */
+export async function readPhase7ConditionalT6ScopedGroupPage(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,protocolSha256:string,items:readonly {anchor:P6PostPreservationAnchor;expectedSignedPacketSha256:string}[]){
+ if(!Array.isArray(items)||items.length>16||!H.test(protocolSha256)||new Set(items.map(x=>x.anchor?.snapshotId)).size!==items.length||
+    new Set(items.map(x=>x.anchor?.flightInstanceId)).size!==items.length)hold("CONDITIONAL_PAGE_SCOPE");
+ for(const item of items){assertConditionalScope(item.anchor,protocolSha256,item.expectedSignedPacketSha256);assertScopedAnchor(expectedRole,contract,item.anchor);}
+ return withScopedRead(reader,async c=>{
+  const x=await assertPhase7PostScopedActor(c,expectedRole,Date.parse(contract.researchExpiryUtc),conditionalFn);
+  let last:Date=x.at;
+  const results:(ConditionalGroup|null)[]=[];
+  for(const item of items){
+   // The old single-group reader would refuse an already expired anchor
+   // before querying. Preserve that rule and the actual database clock.
+   if(last.getTime()>=Date.parse(item.anchor.sourceExpiresAtUtc))hold("READER_SCOPE_OR_CLOCK");
+   await c.query("SAVEPOINT scoped_conditional_peer");
+   let result:ConditionalGroup;
+   try{result=requireConditionalProof(await readScopedGroupInTransaction(c,contract,profile,item.anchor,last,{protocolSha256,expectedSignedPacketSha256:item.expectedSignedPacketSha256}));}
+   catch(e){
+    if((e as {code?:string})?.code!=="P0002")throw e;
+    try{await c.query("ROLLBACK TO SAVEPOINT scoped_conditional_peer");}
+    catch{return hold("PEER_ROLLBACK_UNACKNOWLEDGED");}
+    results.push(null);
+    continue;
+   }
+   last=new Date(result.observedAtUtc);
+   if(last.getTime()-x.at.getTime()>120000)hold("CONDITIONAL_PAGE_CLOCK");
+   results.push(result);
+   // No release round trip: at most sixteen same-named savepoints, all
+   // discarded by the mandatory acknowledged outer ROLLBACK.
+  }
+  const completed=(await c.query("SELECT clock_timestamp() AS at")).rows[0]?.at;
+  if(!(completed instanceof Date)||!Number.isFinite(completed.getTime())||completed<last||
+     completed.getTime()-x.at.getTime()>120000||completed.getTime()>=Date.parse(contract.researchExpiryUtc)||
+     results.some((z,i)=>z!==null&&completed.getTime()>=Date.parse(items[i].anchor.sourceExpiresAtUtc)))hold("CONDITIONAL_PAGE_CLOCK");
+  return {results,observedAtUtc:completed.toISOString()};
  });
 }
 /** The external reviewer must authenticate settlement and exact same-leg

@@ -6,7 +6,7 @@
 import type {Pool} from "pg";
 import {auditP5ConditionalPostActualT6Batch,type P5ConditionalPostT6BatchScope} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {readP6ActualConditionalT6PostPreCandidatePage} from "../server/lib/disruption/phase6PostNativePreCandidateReadOnce_v39.mjs";
-import {preflightPhase7ConditionalT6ScopedReader,readPhase7ConditionalT6ScopedGroup} from "../server/lib/disruption/phase7PostScopedGroup_v39";
+import {readPhase7ConditionalT6ScopedGroupPage} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import type {P6PostPreservationAnchor} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import type {Phase7DerivedReleaseContract} from "../server/lib/disruption/phase6DerivedTrainingReleaseContract_v39";
 import type {Phase7ReviewedTransformationProfile} from "../server/lib/disruption/phase7ReviewedSourceTransformation_v39";
@@ -51,13 +51,13 @@ async function join(input:Reader,base:BaseScope,actual:{status:string;privateDec
   actual.candidateCount>MAX||Object.getOwnPropertyDescriptor(actual,"privateDecisions")?.enumerable!==false||
   !Object.isFrozen(actual.privateDecisions))hold("ACTUAL_SOURCE_READ_REQUIRED");
  const start=utc(actual.observedDbClockUtc),groups=new Set<string>(),rows=new Set<string>(),flights=new Set<string>();
- let observed=start,sourceEligible=0;
+ let observed=start;
+ const eligible:{decision:T6Decision;anchor:P6PostPreservationAnchor;expectedSignedPacketSha256:string}[]=[];
  const decisions=[],unresolvedGroups:{flightInstanceId:string;reason:"SCOPED_GROUP_UNAVAILABLE_OR_EXPIRED"}[]=[];
  for(const d of actual.privateDecisions){
   if(typeof d.flightInstanceId!=="string"||!ID.test(d.flightInstanceId)||flights.has(d.flightInstanceId))hold("FLIGHT_SCOPE");
   flights.add(d.flightInstanceId);
   if(d.status!=="ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW")continue;
-  sourceEligible++;
   if(d.queryDigestSha256!==base.queryDigestSha256||!hash(d.originalSourceResponseSha256)||!hash(d.expectedSignedPacketSha256)||
    !/^[1-9][0-9]{0,17}$/.test(d.snapshotId)||utc(d.preIssuedAtUtc)>=utc(d.predictionCutoffUtc)||
    utc(d.originalSourceAvailableAtUtc)>utc(d.preIssuedAtUtc)||
@@ -71,14 +71,16 @@ async function join(input:Reader,base:BaseScope,actual:{status:string;privateDec
    selectedNativeTUtc:d.selectedScheduledDepartureUtc,preIssuedAtUtc:d.preIssuedAtUtc,
    originalSourceAvailableAtUtc:d.originalSourceAvailableAtUtc,sourceExpiresAtUtc:d.sourceExpiresAtUtc,
    sourceResponseSha256:d.originalSourceResponseSha256,ambiguousIdentity:false};
-  // One absent/expired exact group is a candidate-level unresolved state,
-  // not a reason to discard independently preserved peers. P0002 is the
-  // STRICT SELECT no-row refusal of V0115; the reader only propagates it
-  // after acknowledged rollback. All other faults (including duplicate
-  // rows, ACL, malformed bytes, uncertain cleanup) remain page-wide HOLD.
-  let result:Awaited<ReturnType<typeof readPhase7ConditionalT6ScopedGroup>>;
-  try{result=await readPhase7ConditionalT6ScopedGroup(input.reader,input.readerRole,input.contract,input.profile,anchor,base.protocolSha256,d.expectedSignedPacketSha256);}
-  catch(e){if((e as {code?:string})?.code!=="P0002")throw e;
+  eligible.push({decision:d,anchor,expectedSignedPacketSha256:d.expectedSignedPacketSha256});
+ }
+ const sourceEligible=eligible.length;
+ if(sourceEligible!==actual.eligibleCount)hold("ELIGIBLE_DENOMINATOR_DRIFT");
+ // One existing restricted session for the whole bounded page, even if
+ // empty. The reader isolates only acknowledged STRICT no-row refusals.
+ const page=await readPhase7ConditionalT6ScopedGroupPage(input.reader,input.readerRole,input.contract,input.profile,base.protocolSha256,eligible);
+ for(const [i,{decision:d,anchor}] of eligible.entries()){
+  const result=page.results[i];
+  if(!result){
    unresolvedGroups.push(Object.freeze({flightInstanceId:d.flightInstanceId,reason:"SCOPED_GROUP_UNAVAILABLE_OR_EXPIRED"}));continue;
   }
   const at=utc(result.observedAtUtc);
@@ -100,15 +102,11 @@ async function join(input:Reader,base:BaseScope,actual:{status:string;privateDec
    configSha256:d.configSha256,selectedTVersion:d.selectedTVersion,
    assessmentWatermarkUtc:d.assessmentWatermarkUtc,groupId,fragments:Object.freeze(result.fragments)}));
  }
- if(sourceEligible!==actual.eligibleCount||decisions.length+unresolvedGroups.length!==sourceEligible)hold("ELIGIBLE_DENOMINATOR_DRIFT");
- // An empty or all-ineligible SOURCE page must not silently bypass actual
- // conditional scoped-reader admission. For eligible rows the same
- // admission is already checked inside each exact scoped group read.
- if(sourceEligible===0){
-  const at=utc(await preflightPhase7ConditionalT6ScopedReader(input.reader,input.readerRole,input.contract));
-  if(at<observed||at-start>120000)hold("GROUP_READ_CLOCK_OR_WINDOW_DRIFT");
-  observed=at;
- }
+ if(page.results.length!==sourceEligible||decisions.length+unresolvedGroups.length!==sourceEligible)hold("ELIGIBLE_DENOMINATOR_DRIFT");
+ const completed=utc(page.observedAtUtc);
+ if(completed<observed||completed-start>120000||
+    decisions.some(d=>completed>=utc(d.assessmentWatermarkUtc)||completed>=utc(d.anchor.sourceExpiresAtUtc)))hold("GROUP_READ_CLOCK_OR_WINDOW_DRIFT");
+ observed=completed;
  const result={status:"ACTUAL_CONDITIONAL_POST_T6_AND_PACKET_B_GROUP_READ_NO_GO",runDayIndex:base.runDayIndex,
   candidateCount:actual.candidateCount,sourceEligibleCount:sourceEligible,verifiedPacketBGroupCount:decisions.length,
   unresolvedPacketBGroupCount:unresolvedGroups.length,

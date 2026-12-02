@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {readPhase7PostScopedGroup,P7_POST_SCOPED_GROUP_SQL,finalizeReviewedPhase7PostGroup,preflightPhase7PostScopedReader,preflightPhase7ConditionalT6ScopedReader} from "../server/lib/disruption/phase7PostScopedGroup_v39";
+import {readPhase7PostScopedGroup,P7_POST_SCOPED_GROUP_SQL,finalizeReviewedPhase7PostGroup,preflightPhase7PostScopedReader,preflightPhase7ConditionalT6ScopedReader,readPhase7ConditionalT6ScopedGroupPage,P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {createHash,randomUUID} from "node:crypto";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
 import {serializePhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
@@ -16,7 +16,7 @@ function fake(extra:Record<string,unknown>={},payloadChange=false){
  const actor={actor:role,login:role,db:"neondb",ro:"on",version:160000,replica:false,at:new Date("2027-02-02T12:00:00Z"),rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_scope:true,can_create:false,can_direct:false,...extra};
  const query=vi.fn(async(sql:string,..._args:any[])=>sql.startsWith("SELECT current_user")?{rows:[actor]}:sql===P7_POST_SCOPED_GROUP_SQL?{rowCount:1,rows:[row]}:sql.startsWith("SELECT clock_timestamp")?{rows:[{at:actor.at}]}:{rows:[]});
  const release=vi.fn(),pool={connect:vi.fn().mockResolvedValue({query,release})};
- return {query,release,pool};
+ return {query,release,pool,row,actor};
 }
 describe("private POST group scoped SQL adapter",()=>{
  it("reads only with restricted read-only actor and exact scope",async()=>{
@@ -59,4 +59,51 @@ it("conditional preflight checks the V0115 signature, not the existing native gr
  const denied=fake({can_scope:false});
  await expect(preflightPhase7ConditionalT6ScopedReader(denied.pool,role,contract)).rejects.toThrow("READER_SCOPE_OR_CLOCK");
  expect(denied.release).toHaveBeenCalledOnce();
+});
+
+function conditionalPageFixture(errorCode="P0002",failSavepointRollback=false){
+ const f=fake(),ids=[1,2,3].map(n=>({anchor:{...anchor,snapshotId:String(n),flightInstanceId:"leg:g5a:"+h("flight"+n)} as any,expectedSignedPacketSha256:h("packet"+n)}));
+ let aborted=false;
+ f.query.mockImplementation(async(sql:string,...args:any[])=>{
+  if(sql.startsWith("SELECT current_user"))return {rows:[f.actor]};
+  if(sql==="ROLLBACK TO SAVEPOINT scoped_conditional_peer"){
+   if(failSavepointRollback)throw Error("missing rollback ACK");
+   aborted=false;return {rows:[]};
+  }
+  if(sql==="ROLLBACK"){aborted=false;return {rows:[]};}
+  if(aborted)throw Error("transaction still aborted");
+  if(sql===P7_POST_CONDITIONAL_T6_GROUP_SQL){
+   const id=Number(args[0][1]);
+   if(id===2){aborted=true;throw Object.assign(Error("fixture group refused"),{code:errorCode});}
+   return {rowCount:1,rows:[{...f.row,group_id:randomUUID(),verified_task_packet_sha256:ids[id-1].expectedSignedPacketSha256,verified_task_receipt_sha256:h("receipt"+id)}]};
+  }
+  if(sql.startsWith("SELECT clock_timestamp"))return {rows:[{at:f.actor.at}]};
+  return {rows:[]};
+ });
+ return {...f,ids};
+}
+it("one restricted conditional page preserves peers around acknowledged STRICT no-row and never adds a paid path",async()=>{
+ const f=conditionalPageFixture(),v=await readPhase7ConditionalT6ScopedGroupPage(f.pool,role,contract,profile,h("protocol"),f.ids);
+ expect(v.results.map(x=>x?.conditionalTaskProof.packetSha256??null)).toEqual([f.ids[0].expectedSignedPacketSha256,null,f.ids[2].expectedSignedPacketSha256]);
+ expect(f.pool.connect).toHaveBeenCalledTimes(1);
+ expect(f.query.mock.calls.filter(([sql])=>sql.startsWith("SELECT current_user"))).toHaveLength(1);
+ expect(f.query.mock.calls.filter(([sql])=>sql==="BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")).toHaveLength(1);
+ expect(f.query.mock.calls.filter(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL)).toHaveLength(3);
+ expect(f.query.mock.calls.filter(([sql])=>sql==="ROLLBACK TO SAVEPOINT scoped_conditional_peer")).toHaveLength(1);
+ expect(f.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
+ expect(f.release).toHaveBeenCalledOnce();
+});
+it("conditional page never disguises shared or uncertain cleanup errors as absent peers",async()=>{
+ for(const f of [conditionalPageFixture("42501"),conditionalPageFixture("P0002",true)]){
+  await expect(readPhase7ConditionalT6ScopedGroupPage(f.pool,role,contract,profile,h("protocol"),f.ids)).rejects.toThrow();
+  expect(f.query.mock.calls.filter(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL)).toHaveLength(2);
+  expect(f.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
+ }
+ const empty=conditionalPageFixture();
+ await expect(readPhase7ConditionalT6ScopedGroupPage(empty.pool,role,contract,profile,h("protocol"),[])).resolves.toMatchObject({results:[]});
+ expect(empty.query.mock.calls.filter(([sql])=>sql.startsWith("SELECT current_user"))).toHaveLength(1);
+ expect(empty.query.mock.calls.some(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL)).toBe(false);
+ const duplicate=conditionalPageFixture();
+ await expect(readPhase7ConditionalT6ScopedGroupPage(duplicate.pool,role,contract,profile,h("protocol"),[duplicate.ids[0],duplicate.ids[0]])).rejects.toThrow("CONDITIONAL_PAGE_SCOPE");
+ expect(duplicate.pool.connect).not.toHaveBeenCalled();
 });
