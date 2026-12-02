@@ -75,28 +75,45 @@ function jsonBytes(b,max,expected){
 }
 
 /** Public frozen planning metadata only; never choose airports or move time. */
-export function readProspectivePilotScope(horizon,bytes,runDayIndex=5){
+// Only the explicitly owner-authorized distinct original r3. Never
+// reinterpret the retired r1, select arbitrary clocks or automatically fall back.
+export const DAY8_R3_TEST="DAY8_T24_R3";
+export const DAY8_R3_T6="DAY8_T6_R3";
+export const DAY8_R3_T90="DAY8_T90_R3";
+const R3_WAVES=Object.freeze({
+ [DAY8_R3_TEST]:Object.freeze({horizon:"T-24h",at:"2026-12-02T04:15:00.000Z",prior:[]}),
+ [DAY8_R3_T6]:Object.freeze({horizon:"T-6h",at:"2026-12-02T22:15:00.000Z",prior:[DAY8_R3_TEST]}),
+ [DAY8_R3_T90]:Object.freeze({horizon:"T-90m",at:"2026-12-03T02:45:00.000Z",prior:[DAY8_R3_TEST,DAY8_R3_T6]})
+});
+export const isDistinctR3Wave=x=>typeof x==="string"&&Object.hasOwn(R3_WAVES,x);
+export const DAY8_R3_MAIN="1ac2bc800b470ff70be70fee234cf8789a2b5eba";
+const DAY8_R3_SOURCE_PIN="2367eab27f4f61e02ba4ca4ab33bf934ba5aaa5f";
+const DAY8_R3_OLD_MAIN="3984639013b4672e0fa4690c8e5b0eb78f91a453";
+const DAY8_R3_OLD_REVIEW="0f6b1171d35123dabd87978a4cfe297895ff60b590a8935de4f734fbc6a1d087";
+export function readProspectivePilotScope(horizon,bytes,runDayIndex=5,wave){
+ if(wave!==undefined&&(!isDistinctR3Wave(wave)||runDayIndex!==8||horizon!==R3_WAVES[wave].horizon))hold("EXPLICIT_DISTINCT_TEST_SCOPE");
  const plan=DAY_PLANS[runDayIndex];if(!plan)hold("UNSUPPORTED_SIGNED_DAY");
  const p=jsonBytes(bytes??readFileSync(plan.path),500000,plan.sha256);
  if(!HORIZONS.includes(horizon)||p.schema!=="v39.phase6.reviewed-future-day-source-plan.v1"||p.runDayIndex!==runDayIndex||
     p.expectedServiceStartUtc!==plan.serviceStartUtc||!Array.isArray(p.templates)||p.templates.length!==plan.templateCount)hold("FROZEN_DAY"+runDayIndex+"_PLAN");
- const all=p.templates.filter(t=>t.horizon===horizon),first=Math.min(...all.map(t=>ms(t.scheduledRequestUtc)));
+ const all=p.templates.filter(t=>t.horizon===horizon),first=isDistinctR3Wave(wave)?Date.parse(R3_WAVES[wave].at):Math.min(...all.map(t=>ms(t.scheduledRequestUtc)));
+ const refresh=isDistinctR3Wave(wave)?"r3":"r1";
  const four=all.filter(t=>ms(t.scheduledRequestUtc)===first);
  if(all.length!==plan.horizonCount||four.length!==4||new Set(four.map(t=>t.slot)).size!==4||four.some(t=>
    t.runDayIndex!==runDayIndex||!SLOTS.includes(t.slot)||t.maxAttempts!==1||t.apiUnitsPerAttempt!==2||
    t.providerQueryDirection!=="Departure"||t.serviceWindowStartUtc!==p.expectedServiceStartUtc||t.serviceWindowEndUtc!==four[0].serviceWindowEndUtc||
-   typeof t.queryKey!=="string"||t.queryKey!==`p6.d${runDayIndex}.${t.slot}.${horizon}.s1.p1.r1`))hold("ORIGINAL_FIRST_FOUR_SLOT_WINDOW");
+   typeof t.queryKey!=="string"||t.queryKey!==`p6.d${runDayIndex}.${t.slot}.${horizon}.s1.p1.${refresh}`))hold("ORIGINAL_FIRST_FOUR_SLOT_WINDOW");
  if(ms(four[0].serviceWindowEndUtc)<=ms(p.expectedServiceStartUtc))hold("ORIGINAL_FIRST_FOUR_SLOT_WINDOW");
   const scope={schema:"v39.phase5b.prospective-source-first-window.v1",runDayIndex,horizon,manifestSha256:PILOT_MANIFEST,
   planSha256:plan.sha256,preparedTemplateCount:plan.templateCount,serviceStartUtc:p.expectedServiceStartUtc,serviceWindowEndUtc:four[0].serviceWindowEndUtc,plannedDispatchUtc:new Date(first).toISOString(),
   preparationOpensUtc:plan.preparationOpensUtc,
   prearmOpensUtc:new Date(first-90*60000).toISOString(),prearmClosesUtc:new Date(first-15*60000).toISOString(),
   maximumChildDispatches:4,maximumApiUnits:8,queryKeys:four.map(t=>t.queryKey).sort(),
-  ...(assessmentOnly(runDayIndex)?{readOnlyAssessment:true}:{})};
+  ...(assessmentOnly(runDayIndex)?{readOnlyAssessment:true}:{}),...(isDistinctR3Wave(wave)?{originalWave:wave}:{})};
  return Object.freeze(scope);
 }
 function checkScope(s){
- const exact=readProspectivePilotScope(s?.horizon,undefined,s?.runDayIndex);
+ const exact=readProspectivePilotScope(s?.horizon,undefined,s?.runDayIndex,s?.originalWave);
  if(JSON.stringify(s)!==JSON.stringify(exact))hold("SCOPE_DRIFT");
  return s;
 }
@@ -119,7 +136,7 @@ export function projectProspectivePilotReadiness(scope,rows,observedAtUtc,drawCo
  for(const r of rows){
   if(!SHA(r.query_digest)||seen.has(r.query_digest)||!scope.queryKeys.includes(r.query_key)||keys.has(r.query_key)||
     r.manifest_sha256!==PILOT_MANIFEST||r.run_day_index!==scope.runDayIndex||r.horizon!==scope.horizon||
-    !SLOTS.includes(r.slot_id)||r.query_key!==`p6.d${scope.runDayIndex}.${r.slot_id}.${scope.horizon}.s1.p1.r1`||
+    !SLOTS.includes(r.slot_id)||r.query_key!==`p6.d${scope.runDayIndex}.${r.slot_id}.${scope.horizon}.s1.p1.${isDistinctR3Wave(scope.originalWave)?"r3":"r1"}`||
     iso(r.planned_dispatch_utc)!==scope.plannedDispatchUtc||ms(r.hard_latest_dispatch_utc)<=ms(r.planned_dispatch_utc)||
     ms(r.hard_latest_dispatch_utc)>=ms(r.prediction_cutoff_utc)||r.api_units_per_attempt!==2||r.max_physical_attempts!==1||
     !["PREPARED","ACTIVE","STOPPED"].includes(r.state)||typeof r.github_run_id!=="string"||
@@ -306,7 +323,7 @@ export function projectHostedDay8T24Preservation(v,observedAtUtc){
 }
 
 /** Existing Replit owner connection, read-only transaction. No new credential. */
-export async function readProspectivePilotOwner(client,scope,{routing=false,readback=false}={}){
+export async function readProspectivePilotOwner(client,scope,{routing=false,readback=false,priorWaves=[]}={}){
  checkScope(scope);if(assessmentOnly(scope.runDayIndex)&&routing)hold("ASSESSMENT_ONLY_NO_ROUTING");let attempted=false;
  const rollback=async()=>{attempted=false;try{await client.query("ROLLBACK");}catch{hold("ROLLBACK_ACK_UNKNOWN");}};
  try{
@@ -329,6 +346,16 @@ export async function readProspectivePilotOwner(client,scope,{routing=false,read
   if(routing&&out.eligibleForDispatch){
    const idx=(await client.query("SELECT run_day_index,revision,manifest_sha256,content_sha256,retention_not_after_utc,committed_at_utc,CASE WHEN retention_not_after_utc>clock_timestamp() THEN payload_bytes END payload_bytes,CASE WHEN retention_not_after_utc>clock_timestamp() THEN review_wire_bytes END review_wire_bytes FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1 ORDER BY revision DESC LIMIT 1",[scope.runDayIndex])).rows;
    if(idx.length!==1)hold("DAY_INDEX_UNPUBLISHED");
+   if(isDistinctR3Wave(scope.originalWave)){
+    const groups=validateDistinctR3PriorWaves(scope,priorWaves),priorDigests=groups.flatMap(g=>g.operations.map(o=>o.queryDigest));
+    const old=(await client.query("SELECT (SELECT count(*)::int FROM phase6_private.day8_operation_policy_v39 WHERE singleton AND reviewed_main_sha=$2 AND release_authority_sha256=$3 AND independent_review_sha256=$3 AND encode(sha256(convert_to(release_authority_receipt,'UTF8')),'hex')=$3) policy,(SELECT count(*)::int FROM phase6_private.day8_operation_custody_v39) custody,(SELECT count(*)::int FROM phase6_private.day8_post_settlement_v39) settlement,(SELECT count(*)::int FROM clean.phase5_fids_physical_attempt_v39 a LEFT JOIN clean.phase5_fids_allowed_query_v39 q USING(manifest_sha256,query_digest) WHERE a.manifest_sha256=$1 AND (q.run_day_index=8 OR q.query_digest IS NULL) AND NOT (a.query_digest=ANY($4::text[]))) attempts,(SELECT count(*)::int FROM clean.phase5_fids_github_prearm_v39 a LEFT JOIN clean.phase5_fids_allowed_query_v39 q USING(manifest_sha256,query_digest) WHERE a.manifest_sha256=$1 AND (q.run_day_index=8 OR q.query_digest IS NULL) AND NOT (a.query_digest=ANY($4::text[]))) prearms,(SELECT count(*)::int FROM clean.phase5_fids_original_binding_v39 a LEFT JOIN clean.phase5_fids_allowed_query_v39 q USING(manifest_sha256,query_digest) WHERE a.manifest_sha256=$1 AND (q.run_day_index=8 OR q.query_digest IS NULL) AND NOT (a.query_digest=ANY($4::text[]))) originals,(SELECT count(*)::int FROM clean.phase5_other_rest_physical_reservation_v39 WHERE manifest_sha256=$1) reservations",[PILOT_MANIFEST,DAY8_R3_OLD_MAIN,DAY8_R3_OLD_REVIEW,priorDigests])).rows[0];
+    if(!old||old.policy!==1||["custody","settlement","attempts","prearms","originals","reservations"].some(k=>old[k]!==0))hold("DISTINCT_TEST_ORIGINAL_UNUSED_SCOPE");
+    for(const g of groups){
+     const previous=(await client.query("SELECT q.query_digest,q.query_key,q.github_run_id,g.github_run_id AS prearm_run_id,a.github_run_id AS attempt_run_id,b.population_query_id IS NOT NULL AS bound FROM clean.phase5_fids_allowed_query_v39 q LEFT JOIN clean.phase5_fids_github_prearm_v39 g USING(manifest_sha256,query_digest) LEFT JOIN clean.phase5_fids_physical_attempt_v39 a USING(manifest_sha256,query_digest) LEFT JOIN clean.phase5_fids_original_binding_v39 b USING(manifest_sha256,query_digest) WHERE q.manifest_sha256=$1 AND q.run_day_index=8 AND q.horizon=$2 AND q.planned_dispatch_utc=$3::timestamptz ORDER BY q.query_key LIMIT 5",[PILOT_MANIFEST,g.scope.horizon,g.scope.plannedDispatchUtc])).rows;
+     const evidence=(await client.query(PILOT_PRESERVATION_SQL,[PILOT_MANIFEST,g.scope.horizon,g.scope.plannedDispatchUtc,8])).rows;
+     requireDistinctR3PriorEvidence(g,previous,evidence,at);
+    }
+   }
    const parsed=jsonBytes(idx[0].payload_bytes,1048576,idx[0].content_sha256),paths=parsed.entries?.filter(e=>
     e.lane==="SOURCE"&&ms(e.notBeforeUtc)<=ms(at)&&ms(at)<ms(e.hardLatestUtc)).map(e=>e.filePath);
    if(!Array.isArray(paths)||paths.length<1||paths.length>4||new Set(paths).size!==paths.length)hold("SOURCE_REGISTRY_BOUND");
@@ -394,6 +421,56 @@ function storedIntent(path,scope,head){
  return x;
 }
 
+
+/** Reuse prior owner journals and actual evidence; no new claim or replay. */
+export function distinctR3PriorScopes(scope){
+ checkScope(scope);
+ return isDistinctR3Wave(scope.originalWave)?R3_WAVES[scope.originalWave].prior.map(w=>readProspectivePilotScope(R3_WAVES[w].horizon,undefined,8,w)):[];
+}
+export function validateDistinctR3PriorWaves(scope,groups){
+ const expected=distinctR3PriorScopes(scope),digests=new Set(),runIds=new Set();
+ if(!Array.isArray(groups)||groups.length!==expected.length)hold("DISTINCT_TEST_PRIOR_JOURNALS");
+ for(const [i,g] of groups.entries()){
+  if(JSON.stringify(g?.scope)!==JSON.stringify(expected[i])||!Array.isArray(g.operations)||g.operations.length!==4||
+   !g.intent||!Array.isArray(g.intent.queryDigests)||g.intent.queryDigests.length!==4||
+   g.intent.scopeSha256!==digest(JSON.stringify(g.scope))||g.intent.reviewedMainSha!==DAY8_R3_MAIN||
+   g.intent.schema!=="v39.phase5b.prospective-source-pilot-intent.v1"||g.intent.dispatchAttempted!==true||g.intent.automaticRetry!==false||
+   ms(g.intent.createdAtUtc)<ms(g.scope.prearmOpensUtc)||ms(g.intent.createdAtUtc)>ms(g.scope.prearmClosesUtc))hold("DISTINCT_TEST_PRIOR_JOURNALS");
+  for(const o of g.operations){
+   if(!SHA(o.queryDigest)||!g.intent.queryDigests.includes(o.queryDigest)||!ID(o.runId)||digests.has(o.queryDigest)||runIds.has(o.runId))hold("DISTINCT_TEST_PRIOR_JOURNALS");
+   digests.add(o.queryDigest);runIds.add(o.runId);
+  }
+ }
+ return groups;
+}
+export function readDistinctR3PriorJournals(scope,head,directory){
+ const groups=distinctR3PriorScopes(scope).map(previous=>{
+  const intent=storedIntent(join(directory,"day8-"+previous.horizon.replace(/[^A-Za-z0-9]/g,"")+"-r3-distinct-window.json"),previous,head);
+  if(!intent)hold("DISTINCT_TEST_PRIOR_JOURNALS");
+  const operations=intent.queryDigests.map(queryDigest=>{
+   const ack=readPilotCustody(join(directory,"ack-"+queryDigest+".json"),"ACK");
+   if(!ack||ack.schema!=="v39.phase5b.prospective-source-pilot-ack.v1"||ack.queryDigest!==queryDigest||ack.reviewedMainSha!==head||!ID(ack.runId))hold("DISTINCT_TEST_PRIOR_JOURNALS");
+   return {queryDigest,runId:ack.runId};
+  });
+  return {scope:previous,intent,operations};
+ });
+ return validateDistinctR3PriorWaves(scope,groups);
+}
+export function requireDistinctR3PriorEvidence(group,rows,evidence,at){
+ const scope=group.scope,operations=new Map(group.operations.map(o=>[o.queryDigest,String(o.runId)]));
+ if(ms(at)<ms(scope.serviceWindowEndUtc)-(scope.horizon==="T-24h"?24:6)*3600000||
+   !Array.isArray(rows)||rows.length!==4||new Set(rows.map(r=>r.query_key)).size!==4||new Set(rows.map(r=>r.query_digest)).size!==4||
+   rows.some(r=>!scope.queryKeys.includes(r.query_key)||!operations.has(r.query_digest)||
+    typeof r.bound!=="boolean"||(r.prearm_run_id===null?r.github_run_id!=="00000":r.prearm_run_id!==operations.get(r.query_digest)||r.github_run_id!==r.prearm_run_id)||
+    r.attempt_run_id!==null&&r.attempt_run_id!==r.prearm_run_id||r.bound&&r.attempt_run_id===null))hold("DISTINCT_TEST_PRIOR_ORIGINAL_LEDGER");
+ if(!Array.isArray(evidence)||evidence.length!==4||evidence.some(e=>!rows.some(r=>r.query_digest===e.query_digest&&r.query_key===e.query_key&&r.bound===e.bound&&(r.attempt_run_id!==null)===e.reserved)))hold("DISTINCT_TEST_PRIOR_ORIGINAL_LEDGER");
+ const proof=projectProspectivePilotPreservation(scope,evidence,at);
+ // Reserved but unbound is an honest missing provider observation. It must
+ // not veto genuinely preserved peers; original run attribution remains.
+ if(proof.status!=="ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED"||proof.uncertain_rows!==0||proof.timely_bindings!==proof.bindings)hold("DISTINCT_TEST_PRIOR_PRESERVATION_REQUIRED");
+ return proof;
+}
+
 /** Common one-use submission primitive for already independently admitted
  * original SOURCE waves. The caller still owns identity, signed review,
  * fresh budget/STOP/account, exclusive admission, and authenticated history.
@@ -448,18 +525,35 @@ export async function dispatchProspectivePilotWaveOnce({scope,head,inputs,prior,
  return {status:"FOUR_ORIGINAL_FIRST_WINDOW_CHILD_ACKS_NOT_COLLECTION_PROOF",workflowDispatches:dispatches,acknowledgedRunIds:acknowledged};
 }
 
-export async function runProspectivePilotOwner({mode,head,horizon,receiptDirectory,runDayIndex=5},{gh,readOwner,now=Date.now}={}){
+export async function runProspectivePilotOwner({mode,head,horizon,receiptDirectory,runDayIndex=5,wave},{gh,readOwner,authorizeWave,now=Date.now}={}){
  if(!MODES.includes(mode)||!CODE(head)||typeof gh!=="function"||typeof readOwner!=="function")hold("OWNER_COMMAND_SCOPE");
  if(assessmentOnly(runDayIndex))hold("ASSESSMENT_ONLY_NO_OWNER_PILOT");
- const scope=readProspectivePilotScope(horizon,undefined,runDayIndex);privateDirectory(receiptDirectory);
- const intentFile=join(receiptDirectory,"day"+scope.runDayIndex+"-"+horizon.replace(/[^A-Za-z0-9]/g,"")+"-first-window.json");
+ const scope=readProspectivePilotScope(horizon,undefined,runDayIndex,wave);privateDirectory(receiptDirectory);
+ const distinct=isDistinctR3Wave(scope.originalWave);
+ if(distinct&&(head!==DAY8_R3_MAIN||mode==="DISPATCH_FIRST_WINDOW_ONCE"&&typeof authorizeWave!=="function"))hold("DISTINCT_TEST_OWNER_AUTHORITY");
+ const intentFile=join(receiptDirectory,"day"+scope.runDayIndex+"-"+horizon.replace(/[^A-Za-z0-9]/g,"")+(distinct?"-r3-distinct-window.json":"-first-window.json"));
  const previous=storedIntent(intentFile,scope,head);let last=-Infinity,requests=0;
+ const priorWaves=distinct&&mode==="DISPATCH_FIRST_WINDOW_ONCE"&&!previous?readDistinctR3PriorJournals(scope,head,receiptDirectory):[];
  // A prior-intent observation must never fall through to fresh admission if
  // custody disappears between the parent's INSPECT and this invocation.
  if(mode==="RECONCILE_PRIOR_INTENT_READONLY"&&!previous)hold("PRIOR_INTENT_REQUIRED_NO_REPLAY");
  const clock=()=>{const t=now();if(!Number.isSafeInteger(t)||t<0||t<last)hold("OWNER_CLOCK");last=t;return t;};
  if(previous&&ms(previous.createdAtUtc)>clock())hold("FUTURE_INTENT");
  const get=async p=>{if(++requests>600)hold("GITHUB_READ_BOUND");return gh(["api","--method","GET",p]);};
+ const verifyPriorRuns=async()=>{
+  for(const group of priorWaves){
+   let successful=0;
+   for(const o of group.operations){
+    const r=await get(ROOT+"/actions/runs/"+o.runId);
+    if(r?.id!==o.runId||r.head_sha!==head||r.head_branch!=="main"||r.path!==".github/workflows/"+PILOT_WORKFLOW||
+      r.event!=="workflow_dispatch"||r.run_attempt!==1||r.actor?.login!==OWNER||r.triggering_actor?.login!==OWNER||
+      r.display_title!=="P5 SOURCE "+o.queryDigest||r.status!=="completed"||!["success","failure","timed_out","cancelled"].includes(r.conclusion)||
+      !Number.isFinite(Date.parse(r.created_at))||Date.parse(r.created_at)<Math.floor(ms(group.intent.createdAtUtc)/1000)*1000||Date.parse(r.created_at)>clock())hold("DISTINCT_TEST_PRIOR_TERMINAL_RUNS");
+    if(r.conclusion==="success")successful++;
+   }
+   if(successful===0)hold("DISTINCT_TEST_PRIOR_TERMINAL_RUNS");
+  }
+ };
  const variableCensus=async environment=>{
   const rows=[];let total;
   const base=ROOT+(environment?"/environments/phase6-protected-runtime":"/actions")+"/variables";
@@ -477,6 +571,15 @@ export async function runProspectivePilotOwner({mode,head,horizon,receiptDirecto
   const a=await variableCensus(false),b=await variableCensus(true),expected={P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head,P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:head,P7_EXPIRY_APPROVED_MAIN_SHA:head};
   for(const [k,v] of Object.entries(expected))if(a.get(k)!==v||b.has(k)&&b.get(k)!==v)hold("PAUSE_OR_RUNTIME_PIN");
   for(const m of [a,b])for(const k of ["P5_AUTO_SOURCE_DISPATCH_ENABLED","P5_POST_AUTO_DISPATCH_ENABLED"])if(m.has(k)&&m.get(k)!=="false")hold("LEGACY_PAID_ROUTE_ENABLED");
+  if(distinct){
+   const old={P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"0",P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:DAY8_R3_OLD_MAIN,
+    P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:DAY8_R3_OLD_MAIN,P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:DAY8_R3_OLD_REVIEW,
+    P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:DAY8_R3_OLD_MAIN+":"+DAY8_R3_OLD_MAIN,
+    P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86"};
+   for(const [k,v] of Object.entries(old))if(a.get(k)!==v||b.has(k))hold("DISTINCT_TEST_RETIRED_HOSTED_PIN");
+   if(a.get("P6_PRIVATE_SOURCE_PARENT_RO_ENABLED")!=="false"||b.has("P6_PRIVATE_SOURCE_PARENT_RO_ENABLED")&&b.get("P6_PRIVATE_SOURCE_PARENT_RO_ENABLED")!=="false"||
+    [a,b].some(x=>x.has("P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM")))hold("DISTINCT_TEST_HOSTED_OR_SHARED_ROUTE_ACTIVE");
+  }
   if(mode!=="READBACK"&&!previous){
    for(const [k,v] of Object.entries(PILOT_PRE_REQUIRED_FLAGS))if(a.get(k)!==v||b.has(k)&&b.get(k)!==v)hold("EXISTING_PRE_PRESERVATION_SCHEDULE_REQUIRED");
    for(const m of [a,b])if(m.has("P5_T24_AUTO_DISPATCH_ENABLED")&&m.get("P5_T24_AUTO_DISPATCH_ENABLED")!=="false")hold("LEGACY_T24_ROUTE_ENABLED");
@@ -499,7 +602,8 @@ export async function runProspectivePilotOwner({mode,head,horizon,receiptDirecto
  if((await get("user"))?.login!==OWNER)hold("OWNER_LOGIN");
  await verifyMainAndPause();
  if(mode==="READBACK")return {...base,workflowDispatches:0,readback:await readOwner(scope,{readback:true}),status:"READONLY_ACTUAL_FIRST_WINDOW_EVIDENCE"};
- const first=await readOwner(scope,{routing:mode==="DISPATCH_FIRST_WINDOW_ONCE"&&!previous});
+ await verifyPriorRuns();
+ const first=await readOwner(scope,{routing:mode==="DISPATCH_FIRST_WINDOW_ONCE"&&!previous,...(distinct?{priorWaves}:{})});
  const readiness=previous?{...first,eligibleForDispatch:false,status:"PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"}:first;
  if(mode==="INSPECT")return {...base,workflowDispatches:0,priorIntentPresent:Boolean(previous),readiness,status:"READONLY_ORIGINAL_PROSPECTIVE_WINDOW"};
  if(previous){
@@ -525,15 +629,60 @@ export async function runProspectivePilotOwner({mode,head,horizon,receiptDirecto
  const prior=await history(),digests=inputs.map(x=>x.query_digest),titles=new Set(digests.map(d=>"P5 SOURCE "+d));
  if(prior.some(r=>titles.has(r.display_title)))hold("ALREADY_SUBMITTED_NO_REPLAY");
  if(prior.some(r=>r.status!=="completed"))hold("OTHER_ACTIVE_SOURCE_NO_CANCEL");
- const fresh=clock();await verifyMainAndPause();const final=await readOwner(scope,{routing:true});
+ const grant=distinct?await authorizeWave(scope,head):null;
+ const grantFresh=()=>{if(distinct&&(!grant||grant.status!=="DISTINCT_R3_OWNER_BUDGET_AND_RECEIVER_VERIFIED"||grant.head!==head||grant.scopeSha256!==digest(JSON.stringify(scope))||!Number.isSafeInteger(grant.expiresAt)||clock()>=grant.expiresAt))hold("DISTINCT_TEST_GRANT_STALE");};
+ grantFresh();
+ const fresh=clock();await verifyMainAndPause();const final=await readOwner(scope,{routing:true,...(distinct?{priorWaves}:{})});
  if(!final.eligibleForDispatch||JSON.stringify(final.privateChildInputs)!==JSON.stringify(inputs)||Math.abs(clock()-ms(final.observedAtUtc))>60000||clock()-fresh>60000)hold("FINAL_FRESH_SCOPE");
  const submitted=await dispatchProspectivePilotWaveOnce({scope,head,inputs,prior,freshAt:fresh},{
-  clock,guard:verifyMainAndPause,
+  clock,guard:async()=>{await verifyMainAndPause();grantFresh();},
   commitIntent:intent=>durableWrite(intentFile,intent,"INTENT"),
   submit:input=>gh(["api","--method","POST",ROOT+"/actions/workflows/"+PILOT_WORKFLOW+"/dispatches","--input","-"],JSON.stringify({ref:"main",return_run_details:true,inputs:input})),
   commitAck:receipt=>durableWrite(join(receiptDirectory,"ack-"+receipt.queryDigest+".json"),receipt,"ACK")
  });
  return {...base,...submitted};
+}
+
+
+/** Shared owner-only account/ledger and live callback validation. Historical
+ * pure test ports remain isolated. The CLI always calls the existing full
+ * envelope/floor/account verifier before returning a context. */
+export function validateDistinctR3BudgetContext(budget,account,receiver,at){
+ if(receiver?.schema!=="v39.phase2f-workspace-runtime.v1"||receiver.status!=="PASS"||receiver.git_head!==DAY8_R3_SOURCE_PIN||
+   receiver.published_deployment!==true||receiver.runtime_owner_mode!=="replit-published-deployment"||receiver.gate05_durable_custody_ready!==true||receiver.provider_mutation!==false)hold("DISTINCT_TEST_PUBLISHED_RECEIVER");
+ if(budget?.manifestSha256!==PILOT_MANIFEST||budget.calendarSha256!==PILOT_CALENDAR||budget.readOnlyRepeatableRead!==true||
+   budget.unresolvedDatabaseStops!==0||budget.elapsedWindowsReusable!==false||budget.providerBillingVerified!==false)hold("DISTINCT_TEST_LEDGER");
+ const b=ms(budget.observedAtUtc),a=ms(account.observedAtUtc),until=Math.min(b+120000,a+120000);
+ if(!Number.isSafeInteger(at)||a>at||b>at||until<=at)hold("DISTINCT_TEST_GRANT_STALE");
+ return until;
+}
+export async function readDistinctR3ActualBudget(env=process.env){
+ const {completionChildEnvironment,verifyCompletionBudget}=await import("./v39_phase5b_production_completion_986_owner.mjs");
+ const connectionString=prospectivePilotProductionDatabaseUrl(completionChildEnvironment("DB_AND_GH",env));
+ const {Client}=createRequire(resolve(process.cwd(),"package.json"))("pg");
+ const response=await fetch("https://replit-tranvr--hk84164.replit.app/__v39/workspace-runtime",{redirect:"error",signal:AbortSignal.timeout(15000)});
+ if(!response.ok)hold("DISTINCT_TEST_PUBLISHED_RECEIVER");
+ const receiver=await response.json();
+ const accountRun=spawnSync(process.execPath,["review-tools/p6_launch_free_account_audit_v39.mjs"],{env:completionChildEnvironment("FREE_ACCOUNT_ONLY",env),encoding:"utf8",timeout:65000,maxBuffer:1024*1024,stdio:["ignore","pipe","pipe"]});
+ if(accountRun.status!==0)hold("DISTINCT_TEST_FREE_ACCOUNT");
+ const account=JSON.parse(accountRun.stdout),{readP5BRestBudget}=await import("./v39_phase5b_budget_reconcile_owner.mjs");
+ const c=new Client({connectionString,connectionTimeoutMillis:8000,query_timeout:30000});
+ let budget;try{await c.connect();budget=await readP5BRestBudget(c);}finally{await c.end();}
+ const now=Date.now();verifyCompletionBudget(budget,account,now);validateDistinctR3BudgetContext(budget,account,receiver,now);
+ return {budget,account,receiver,now};
+}
+
+/** Exact frozen physical charge cell and existing published callback identity.
+ * The caller uses verifyCompletionBudget for all envelope/floor/account checks. */
+export function validateDistinctR3Grant(scope,head,budget,account,receiver,at){
+ checkScope(scope);
+ if(!isDistinctR3Wave(scope.originalWave)||head!==DAY8_R3_MAIN||!Number.isSafeInteger(at)||at<ms(scope.prearmOpensUtc)||at>ms(scope.prearmClosesUtc))hold("DISTINCT_TEST_WINDOW");
+ const budgetExpiry=validateDistinctR3BudgetContext(budget,account,receiver,at);
+ const cells=budget.day8SourceBaseBudgetCells,cell=Array.isArray(cells)&&cells.filter(x=>x.day===scope.plannedDispatchUtc.slice(0,10)&&x.category==="FIDS_BASE_UNITS");
+ if(!cell||cell.length!==1||!COUNT(cell[0].plannedUnits)||!COUNT(cell[0].reservedUnits)||cell[0].plannedUnits-cell[0].reservedUnits<scope.maximumApiUnits)hold("DISTINCT_TEST_CATEGORY_CELL");
+ const expiresAt=Math.min(budgetExpiry,ms(scope.prearmClosesUtc));
+ if(expiresAt<=at)hold("DISTINCT_TEST_GRANT_STALE");
+ return Object.freeze({status:"DISTINCT_R3_OWNER_BUDGET_AND_RECEIVER_VERIFIED",head,scopeSha256:digest(JSON.stringify(scope)),expiresAt});
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
@@ -542,7 +691,13 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const [mode,head,horizon,receiptDirectory,...extra]=process.argv.slice(2);
   const runDayIndex=Number(process.env.P5B_PROSPECTIVE_PILOT_DAY??"5");
   if(extra.length||!MODES.includes(mode)||!CODE(head)||!HORIZONS.includes(horizon)||!Number.isInteger(runDayIndex))hold("CLI_INPUT");
-  const connectionString=prospectivePilotProductionDatabaseUrl(process.env);
+  const wave=process.env.P5B_PROSPECTIVE_TEST_WAVE||undefined;
+  const distinct=isDistinctR3Wave(wave);
+  const confirm=wave===DAY8_R3_TEST?"OWNER_APPROVED_DAY8_T24_R3_FOUR_ORIGINAL_MAX_8_UNITS_NO_REPLAY":wave===DAY8_R3_T6?"OWNER_APPROVED_DAY8_T6_R3_FOUR_ORIGINAL_MAX_8_UNITS_NO_REPLAY":"OWNER_APPROVED_DAY8_T90_R3_FOUR_ORIGINAL_MAX_8_UNITS_NO_REPLAY";
+  if(distinct&&mode==="DISPATCH_FIRST_WINDOW_ONCE"&&process.env.P5B_DISTINCT_TEST_OWNER_CONFIRM!==confirm)hold("DISTINCT_TEST_EXPLICIT_OWNER_CONFIRM");
+  const {completionChildEnvironment,verifyCompletionBudget}=await import("./v39_phase5b_production_completion_986_owner.mjs");
+  const dbEnv=distinct?completionChildEnvironment("DB_AND_GH",process.env):process.env;
+  const connectionString=prospectivePilotProductionDatabaseUrl(dbEnv);
   const {Client}=createRequire(resolve(process.cwd(),"package.json"))("pg");
   const gh=async(args,input)=>{
    const r=spawnSync("gh",args,{input,env:prospectivePilotGithubEnv(process.env),encoding:"utf8",timeout:30000,maxBuffer:2*1024*1024,stdio:["pipe","pipe","pipe"]});
@@ -553,7 +708,11 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
    client=new Client({connectionString,connectionTimeoutMillis:8000,application_name:"phase5b_prospective_pilot_owner_readonly"});
    try{await client.connect();return await readProspectivePilotOwner(client,scope,options);}finally{await client.end();client=null;}
   };
-  const r=await runProspectivePilotOwner({mode,head,horizon,receiptDirectory:resolve(receiptDirectory??""),runDayIndex},{gh,readOwner});
+  const authorizeWave=async(scope,main)=>{
+   const {budget,account,receiver,now}=await readDistinctR3ActualBudget(process.env);
+   return validateDistinctR3Grant(scope,main,budget,account,receiver,now);
+  };
+  const r=await runProspectivePilotOwner({mode,head,horizon,receiptDirectory:resolve(receiptDirectory??""),runDayIndex,wave},{gh,readOwner,authorizeWave});
   console.log(JSON.stringify(r));
   if(["DISPATCH_ACK_UNKNOWN_NO_REPLAY","MISSED_ORIGINAL_PREARM_WINDOW_NO_BACKFILL","EXISTING_OR_STOPPED_FIRST_WINDOW_NO_REPLAY"].includes(r.status)||
    r.status==="PRIOR_INTENT_READONLY_RECONCILIATION_NO_REPLAY"&&!r.dispatchIdentityReconciled)process.exitCode=2;

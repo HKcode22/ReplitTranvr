@@ -8,7 +8,7 @@ import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {
  PILOT_REPO,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_PLAN_PATH,PILOT_PLAN_SHA256,PILOT_DAY8_PLAN_PATH,PILOT_DAY8_PLAN_SHA256,PILOT_DAY6_PLAN_PATH,PILOT_DAY6_PLAN_SHA256,PILOT_DAY7_PLAN_PATH,PILOT_DAY7_PLAN_SHA256,PILOT_CALENDAR,PILOT_PRESERVATION_SQL,
- readProspectivePilotScope,projectProspectivePilotReadiness,makeProspectivePilotChildInputs,
+ DAY8_R3_TEST,DAY8_R3_T6,DAY8_R3_T90,DAY8_R3_MAIN,validateDistinctR3Grant,distinctR3PriorScopes,validateDistinctR3PriorWaves,requireDistinctR3PriorEvidence,readProspectivePilotScope,projectProspectivePilotReadiness,makeProspectivePilotChildInputs,
  projectProspectivePilotPreservation,readProspectivePilotOwner,runProspectivePilotOwner,dispatchProspectivePilotWaveOnce,prospectivePilotGithubEnv,prospectivePilotProductionDatabaseUrl
 } from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 
@@ -556,4 +556,60 @@ test("S009 common wave freezes the admitted original inputs across durable ports
   submit:async p=>{sent.push(p.query_digest);const id=9000+sent.length;return {workflow_run_id:id,run_url:"https://api.github.com/"+ROOT+"/actions/runs/"+id,html_url:"https://github.com/"+PILOT_REPO+"/actions/runs/"+id};},
   commitAck:async v=>v});
  assert.equal(out.workflowDispatches,4);assert.deepEqual(sent,original);
+});
+
+test("distinct Day8 r3 preserves frozen clocks and retired r1",()=>{
+ const x=readProspectivePilotScope("T-24h",undefined,8,DAY8_R3_TEST),old=readProspectivePilotScope("T-24h",undefined,8);
+ assert.equal(x.plannedDispatchUtc,"2026-12-02T04:15:00.000Z");
+ assert.equal(x.prearmOpensUtc,"2026-12-02T02:45:00.000Z");
+ assert.equal(x.prearmClosesUtc,"2026-12-02T04:00:00.000Z");
+ assert.equal(x.maximumApiUnits,8);assert.equal(x.maximumChildDispatches,4);
+ assert(x.queryKeys.every(k=>k.endsWith(".s1.p1.r3")));assert(old.queryKeys.every(k=>k.endsWith(".s1.p1.r1")));
+ for(const [h,day,wave] of [["T-6h",8,DAY8_R3_TEST],["T-24h",7,DAY8_R3_TEST],["T-24h",8,"r4"]])
+  assert.throws(()=>readProspectivePilotScope(h,undefined,day,wave),/EXPLICIT_DISTINCT_TEST_SCOPE/);
+ const rows=x.queryKeys.map(key=>({query_digest:H(key),query_key:key,manifest_sha256:PILOT_MANIFEST,run_day_index:8,slot_id:key.split(".")[2],horizon:"T-24h",state:"PREPARED",github_run_id:"00000",planned_dispatch_utc:x.plannedDispatchUtc,
+ hard_latest_dispatch_utc:"2026-12-02T04:27:00.000Z",prediction_cutoff_utc:"2026-12-02T04:30:00.000Z",api_units_per_attempt:2,max_physical_attempts:1,existing_attempt_sha256:null,existing_prearm_sha256:null,existing_original_population_query_id:null}));
+ assert.equal(projectProspectivePilotReadiness(x,rows,x.prearmOpensUtc,4,192).eligibleForDispatch,true);
+ assert.equal(projectProspectivePilotReadiness(x,rows,"2026-12-02T04:00:00.001Z",4,192).eligibleForDispatch,false);
+ assert.throws(()=>projectProspectivePilotReadiness(old,rows,x.prearmOpensUtc,4,192),/ORIGINAL_FIRST_WINDOW_QUERY_DRIFT/);
+ rows[0].existing_prearm_sha256=H("prior");assert.equal(projectProspectivePilotReadiness(x,rows,x.prearmOpensUtc,4,192).eligibleForDispatch,false);
+});
+test("distinct r3 rejects wrong receiver, stale grant, STOP and insufficient category budget",()=>{
+ const x=readProspectivePilotScope("T-24h",undefined,8,DAY8_R3_TEST),at=Date.parse(x.prearmOpensUtc);
+ const budget={manifestSha256:PILOT_MANIFEST,calendarSha256:PILOT_CALENDAR,readOnlyRepeatableRead:true,unresolvedDatabaseStops:0,elapsedWindowsReusable:false,providerBillingVerified:false,observedAtUtc:x.prearmOpensUtc,day8SourceBaseBudgetCells:[{day:"2026-12-02",category:"FIDS_BASE_UNITS",plannedUnits:8,reservedUnits:0}]};
+ const account={observedAtUtc:x.prearmOpensUtc},receiver={schema:"v39.phase2f-workspace-runtime.v1",status:"PASS",git_head:"2367eab27f4f61e02ba4ca4ab33bf934ba5aaa5f",published_deployment:true,runtime_owner_mode:"replit-published-deployment",gate05_durable_custody_ready:true,provider_mutation:false};
+ assert.equal(validateDistinctR3Grant(x,DAY8_R3_MAIN,budget,account,receiver,at).expiresAt,at+120000);
+ assert.throws(()=>validateDistinctR3Grant(x,DAY8_R3_MAIN,budget,account,{...receiver,git_head:HEAD},at),/PUBLISHED_RECEIVER/);
+ assert.throws(()=>validateDistinctR3Grant(x,DAY8_R3_MAIN,{...budget,unresolvedDatabaseStops:1},account,receiver,at),/LEDGER/);
+ assert.throws(()=>validateDistinctR3Grant(x,DAY8_R3_MAIN,{...budget,day8SourceBaseBudgetCells:[{...budget.day8SourceBaseBudgetCells[0],reservedUnits:1}]},account,receiver,at),/CATEGORY_CELL/);
+ assert.throws(()=>validateDistinctR3Grant(x,DAY8_R3_MAIN,budget,account,receiver,at+120000),/GRANT_STALE/);
+});
+
+test("same original r3 follow-on scopes and prior evidence never retime or fall back",()=>{
+ const t24=readProspectivePilotScope("T-24h",undefined,8,DAY8_R3_TEST);
+ const t6=readProspectivePilotScope("T-6h",undefined,8,DAY8_R3_T6),t90=readProspectivePilotScope("T-90m",undefined,8,DAY8_R3_T90);
+ assert.equal(t6.plannedDispatchUtc,"2026-12-02T22:15:00.000Z");assert.equal(t90.plannedDispatchUtc,"2026-12-03T02:45:00.000Z");
+ assert.equal(t6.prearmOpensUtc,"2026-12-02T20:45:00.000Z");assert.equal(t90.prearmOpensUtc,"2026-12-03T01:15:00.000Z");
+ assert.deepEqual(distinctR3PriorScopes(t6),[t24]);assert.deepEqual(distinctR3PriorScopes(t90),[t24,t6]);
+ assert.throws(()=>validateDistinctR3PriorWaves(t6,[]),/PRIOR_JOURNALS/);
+ const operations=t24.queryKeys.map((key,i)=>({queryDigest:H(key),runId:46797440000+i}));
+ const intent={schema:"v39.phase5b.prospective-source-pilot-intent.v1",reviewedMainSha:DAY8_R3_MAIN,scopeSha256:H(JSON.stringify(t24)),createdAtUtc:t24.prearmOpensUtc,queryDigests:operations.map(o=>o.queryDigest),dispatchAttempted:true,automaticRetry:false};
+ const g={scope:t24,intent,operations};assert.deepEqual(validateDistinctR3PriorWaves(t6,[g]),[g]);
+ assert.throws(()=>validateDistinctR3PriorWaves(t6,[{...g,operations:[operations[0],operations[0],...operations.slice(2)]}]),/PRIOR_JOURNALS/);
+ const rows=operations.map((o,i)=>({query_digest:o.queryDigest,query_key:t24.queryKeys[i],github_run_id:String(o.runId),prearm_run_id:String(o.runId),attempt_run_id:String(o.runId),bound:true}));
+ const evidence=rows.map((r,i)=>({...preservationRows()[i],query_digest:r.query_digest,query_key:r.query_key,evidence_expires_at_utc:i===0?"2026-12-03T04:15:00.000Z":null}));
+ const at=t6.prearmOpensUtc;
+ assert.equal(requireDistinctR3PriorEvidence(g,rows,evidence,at).witnessed_conditional_packet_b_rows,1);
+  const partialRows=rows.map((r,i)=>i>=2?{...r,bound:false}:r);
+  const partialEvidence=evidence.map((r,i)=>i>=2?{...r,bound:false,timely_bound:false,bound_member_observations:null}:r);
+  const partial=requireDistinctR3PriorEvidence(g,partialRows,partialEvidence,at);
+  assert.equal(partial.reservations,4);assert.equal(partial.bindings,2);
+  assert.equal(partial.unbound_query_count,2);assert.equal(partial.witnessed_conditional_packet_b_rows,1);
+  assert.throws(()=>requireDistinctR3PriorEvidence(g,partialRows.map((r,i)=>i===2?{...r,attempt_run_id:"foreign"}:r),partialEvidence,at),/PRIOR_ORIGINAL_LEDGER/);
+  assert.throws(()=>requireDistinctR3PriorEvidence(g,partialRows,partialEvidence.map((r,i)=>i===2?{...r,bound_member_observations:0}:r),at),/READBACK_COUNTS_OR_IDENTITY/);
+  assert.throws(()=>requireDistinctR3PriorEvidence(g,partialRows,partialEvidence.map((r,i)=>i===1?{...r,uncertain_rows:1}:r),at),/PRIOR_PRESERVATION_REQUIRED/);
+  assert.throws(()=>requireDistinctR3PriorEvidence(g,partialRows,partialEvidence.map(r=>({...r,witnessed_conditional_packet_b_rows:0,witnessed_packet_b_rows:0})),at),/PRIOR_PRESERVATION_REQUIRED/);
+ assert.throws(()=>requireDistinctR3PriorEvidence(g,rows.map((r,i)=>i===0?{...r,attempt_run_id:"wrong"}:r),evidence,at),/PRIOR_ORIGINAL_LEDGER/);
+ assert.throws(()=>requireDistinctR3PriorEvidence(g,rows,evidence.map(r=>({...r,witnessed_conditional_packet_b_rows:0,witnessed_packet_b_rows:0})),at),/PRIOR_PRESERVATION_REQUIRED/);
+ assert.throws(()=>requireDistinctR3PriorEvidence(g,rows,evidence,t24.plannedDispatchUtc),/PRIOR_ORIGINAL_LEDGER/);
 });
