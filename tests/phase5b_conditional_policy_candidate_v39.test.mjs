@@ -234,6 +234,8 @@ test("T144 tokenless deterministic recipe reproduces exact protected preview byt
  const args={...inputs,custody,reviewBytes,reviewSha256},pv=preview(args),expected=prepare(inputs);
  const x=previewP6ConditionalDerivationRecipe(args);
  assert.equal(x.recipe.candidateCommitmentSha256,pv.candidateCommitmentSha256);
+ assert.deepEqual(x.candidatePreview,pv);
+ assert.equal(x.candidatePreview.privatePolicyBytes,undefined);
  assert.equal(x.actualConditionalPolicyInstalledVerified,false);assert.equal(x.githubWrites,0);
  for(const d of [...Object.values(baseDigests),expected.dailySha256,expected.signingSha256,expected.transportSha256,fp])
   assert(!JSON.stringify(x).includes(d));

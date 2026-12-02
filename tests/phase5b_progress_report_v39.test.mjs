@@ -12,13 +12,26 @@ test('preserves 23 scoped closures and every open family, with P0 first',()=>{
  assert.deepEqual(r.counts,{total:matrix.failures.length,closed:23,notClosed:matrix.failures.length-23});
  assert.equal(r.openFailures.length,matrix.failures.length-23);
  assert.equal(r.openFailures.find(x=>x.id==='F048').classification,'PARTIAL_OR_OPEN');
- assert.deepEqual(r.openFailures.filter(x=>x.scientificRisk==='P0_SCIENTIFIC').map(x=>x.id),['F005','F010','F026','F027','F029','F042']);
+ const p0=matrix.failures.filter(x=>x.closureStatus==='NOT_CLOSED'&&x.scientificRisk==='P0_SCIENTIFIC').map(x=>x.id).sort();
+ for(const id of ['F005','F010','F026','F027','F029','F042','F060'])assert.ok(p0.includes(id),id+' lost critical scientific priority');
+ assert.deepEqual(r.openFailures.slice(0,p0.length).map(x=>x.id),p0);
+ assert.ok(r.openFailures.slice(p0.length).every(x=>x.scientificRisk!=='P0_SCIENTIFIC'));
  assert.deepEqual(r.sourceSample,{total:2,active:1,queued:0,succeeded:1,failed:0,otherTerminal:0});
  assert.equal(r.actualPreCommitVerified,false);assert.equal(r.softwareCausalImprovementVerified,false);
  const md=renderProgressMarkdown(r);
  for(const f of matrix.failures)assert.ok(md.includes(f.id));
  assert.match(md,/not a complete study denominator/);assert.match(md,/not demonstrated/);
  assert.match(md,/actions\/runs\/2/);
+});
+test('a newly recorded P0 family is reported without changing the original closures',()=>{
+ const m=structuredClone(matrix);
+ const id='F'+String(m.failures.length+1).padStart(3,'0');
+ m.failures.push({id,classification:'PARTIAL_OR_OPEN',closureStatus:'NOT_CLOSED',scientificRisk:'P0_SCIENTIFIC',implementations:['I001'],next:'Synthetic future regression fixture'});
+ m.counts.partialOrOpen++;
+ const r=buildProgressReport(m,evidence),p0=m.failures.filter(f=>f.closureStatus==='NOT_CLOSED'&&f.scientificRisk==='P0_SCIENTIFIC').map(f=>f.id).sort();
+ assert.deepEqual(r.openFailures.slice(0,p0.length).map(f=>f.id),p0);
+ assert.equal(r.counts.closed,23);
+ assert.equal(r.counts.notClosed,m.failures.length-23);
 });
 test('rejects duplicate IDs, closure drift, missing evidence and inconsistent run states',()=>{
  for(const mutate of [
