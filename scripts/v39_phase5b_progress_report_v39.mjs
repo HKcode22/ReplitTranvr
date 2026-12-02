@@ -94,6 +94,49 @@ export function projectRecoveryRegister(source,matrix){
 const fail=()=>{throw Error('HOLD_PROGRESS_EVIDENCE_CONTRADICTION');};
 const sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
 const date=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\dT/.test(x)&&Number.isFinite(Date.parse(x));
+// Generic offline exact-head CI census for prospective releases, not a
+// merge/deploy approval. Required paths must come from the independently
+// reviewed release scope, NEVER from the observed run response itself.
+const workflowPath=x=>typeof x==='string'&&/^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/.test(x);
+const runStates=new Set(['queued','in_progress','completed','waiting','requested','pending']);
+const terminalConclusions=new Set(['success','failure','cancelled','timed_out','neutral','skipped','action_required','stale','startup_failure']);
+export function reviewExactReleaseCi({head,requiredPaths,retryableOfflinePaths=[],pages}={}){
+ const invalid=()=>{throw Error('HOLD_EXACT_RELEASE_CI_METADATA');};
+ const validPaths=x=>Array.isArray(x)&&x.every(workflowPath)&&new Set(x).size===x.length;
+ if(!sha(head)||!validPaths(requiredPaths)||requiredPaths.length===0||!validPaths(retryableOfflinePaths)||
+    retryableOfflinePaths.some(x=>!requiredPaths.includes(x))||!Array.isArray(pages)||pages.length===0||pages.length>10)invalid();
+ const total=pages[0]?.total_count, rows=[],ids=new Set(),paths=new Set();
+ if(!Number.isSafeInteger(total)||total<0||total>1000||pages.length!==Math.max(1,Math.ceil(total/100)))invalid();
+ for(const p of pages){
+  if(!p||p.total_count!==total||!Array.isArray(p.workflow_runs)||p.workflow_runs.length!==Math.min(100,total-rows.length))invalid();
+  for(const r of p.workflow_runs){
+   if(!r||!Number.isSafeInteger(r.id)||r.id<1||ids.has(r.id)||!workflowPath(r.path)||paths.has(r.path)||
+      r.head_sha!==head||r.event!=='pull_request'||r.head_repository?.full_name!=='HKcode22/ReplitTranvr'||
+      !Number.isSafeInteger(r.run_attempt)||r.run_attempt<1||!runStates.has(r.status)||
+      (r.status==='completed'?!terminalConclusions.has(r.conclusion):r.conclusion!==null))invalid();
+   ids.add(r.id);paths.add(r.path);rows.push(r);
+  }
+ }
+ if(rows.length!==total)invalid();
+ const by=new Map(rows.map(r=>[r.path,r])),retryable=new Set(retryableOfflinePaths);
+ const required=requiredPaths.map(path=>{
+  const r=by.get(path);
+  if(!r)return {path,state:'MISSING'};
+  const state=r.run_attempt!==1&&!retryable.has(path)?'UNREVIEWED_RETRY':
+   r.status!=='completed'?'PENDING':r.conclusion==='success'?'SUCCESS':'TERMINAL_NON_SUCCESS';
+  return {path,runId:r.id,attempt:r.run_attempt,state,conclusion:r.conclusion};
+ });
+ const additional=rows.filter(r=>!requiredPaths.includes(r.path)).map(r=>({
+  path:r.path,runId:r.id,attempt:r.run_attempt,status:r.status,conclusion:r.conclusion
+ }));
+ const requiredPassed=required.every(r=>r.state==='SUCCESS');
+ return {schema:'v39.phase5b.exact-release-ci-inventory.v1',head,observedRunCount:total,required,additional,
+  requiredPassed,allObservedSuccessful:rows.length>0&&rows.every(r=>r.status==='completed'&&r.conclusion==='success'),
+  status:requiredPassed?'REVIEWED_CI_SCOPE_SUCCESS_NOT_DEPLOY_AUTHORITY':'REVIEWED_CI_SCOPE_INCOMPLETE',
+  independentReleaseReviewVerified:false,jobStepEvidenceVerified:false,productionDeploymentVerified:false,
+  githubMutations:0,databaseWrites:0,providerCalls:0,phase6PaidGo:false};
+}
+
 export function buildProgressReport(matrix,evidence){
  if(!matrix||!date(matrix.asOfUtc)||!Array.isArray(matrix.failures)||!evidence||!date(evidence.observedAtUtc)||!sha(evidence.mainSha)||!Array.isArray(evidence.runs)||!Number.isSafeInteger(evidence.sampleLimit)||evidence.sampleLimit<evidence.runs.length)fail();
  const ids=new Set(),classes={NARROW_CORRECTION_RECORDED:0,EXACT_CI_GREEN_DEPLOYMENT_PENDING:0,PARTIAL_OR_OPEN:0,HISTORICAL_LOSS_NO_BACKFILL:0};
@@ -148,6 +191,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(process.argv.length===5&&process.argv[2]==='--project-register'){
    const projected=projectRecoveryRegister(readFileSync(process.argv[3],'utf8'),JSON.parse(readFileSync(process.argv[4],'utf8')));
    process.stdout.write(JSON.stringify(projected,null,2)+'\n');
+  }else if(process.argv.length===4&&process.argv[2]==='--release-ci'){
+   const result=reviewExactReleaseCi(JSON.parse(readFileSync(process.argv[3],'utf8')));
+   process.stdout.write(JSON.stringify(result,null,2)+'\n');
+   if(!result.requiredPassed)process.exitCode=2;
   }else{
    if(process.argv.length!==4)throw Error('USAGE');
    process.stdout.write(renderProgressMarkdown(buildProgressReport(JSON.parse(readFileSync(process.argv[2],'utf8')),JSON.parse(readFileSync(process.argv[3],'utf8')))));
