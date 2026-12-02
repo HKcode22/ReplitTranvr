@@ -7,6 +7,7 @@ import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {deriveP6NativeT24PolicyTransition,deriveP6ConditionalT24Scope} from "../server/lib/disruption/phase6PrivateT24RegistryTransport_v39.mjs";
 import {admitP6ConditionalT24Reviewer,admitP6ConditionalLaterReviewer} from "./v39_phase6_stored_source_postcommit_native_later_v39.mjs";
+import {hasValidReviewedStandaloneScope} from "./v39_phase5b_conditional_policy_derivation_v39.mjs";
 import {encodeP6PublicPolicyCommitment} from "./v39_phase5b_conditional_review_metadata_v39.mjs";
 const H=/^[a-f0-9]{64}$/,C=/^[a-f0-9]{40}$/;
 const hash=b=>createHash("sha256").update(b).digest("hex");
@@ -87,7 +88,8 @@ export function openP6ConditionalStageTransport(token){
 export function stageP6ConditionalSuccessor({env,candidate,review,transportFactory=openP6ConditionalStageTransport}){
  if(admitP6ConditionalInstallAction(env,"conditional_custody")!==P6_CONDITIONAL_INSTALL_ACTIONS.STAGE||
   review?.ownerDelegatedTechnicalScopeReviewed!==true||review.protocolSha256!==env.P6_PHASE5B_CONDITIONAL_REVIEW_PROTOCOL_SHA256||
-  review.standaloneNoT24ProtocolSha256!==null||candidate.reviewSha256!==env.P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256)hold("REVIEW_DRIFT");
+  !hasValidReviewedStandaloneScope(review)||candidate.reviewSha256!==env.P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256||
+  candidate.standaloneNoT24Approved!==(review.standaloneNoT24ProtocolSha256!==null))hold("REVIEW_DRIFT");
  const plan=buildP6ConditionalSuccessorStagePlan(candidate,env.P6_PHASE5B_CONDITIONAL_EXPECTED_CANDIDATE_SHA256);
  const g=transportFactory(env.P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN);
  if(g.owner()!=="HKcode22")hold("OWNER_TOKEN_IDENTITY");
@@ -125,13 +127,13 @@ export function verifyP6ConditionalSuccessorReadback({ctx,receipt,review,env}){
   !["providerCalls","databaseWrites","githubWrites","signaturesIssued"].every(k=>receipt[k]===0)||
   actual!==expected||base!==review?.basePolicyCommitmentSha256||
   review.schema!=="v39.phase5b.prospective-conditional-commissioning-commitment-review.v1"||
-  review.ownerDelegatedTechnicalScopeReviewed!==true||review.standaloneNoT24ProtocolSha256!==null||
+  review.ownerDelegatedTechnicalScopeReviewed!==true||!hasValidReviewedStandaloneScope(review)||
   review.manifestSha256!==ctx.trust.manifestSha256||review.rightsSha256!==ctx.trust.rightsSha256||
   review.firstEligibleRunDayIndex!==receipt.prospective.runDayIndex||review.protocolSha256!==protocol||
   !tr||tr.previousDailyPolicySha256!==env.P6_PHASE5B_BASE_DAILY_SHA256||
   tr.firstConditionalRunDayIndex!==review.firstEligibleRunDayIndex||tr.conditionalEffectiveUtc!==review.effectiveUtc||
   !scope||scope.protocolSha256!==protocol||scope.externalContentUseReviewSha256!==review.externalContentUseReviewSha256||
-  p.conditionalLaterPermitReview?.standaloneNoT24ProtocolSha256!==null||
+  p.conditionalLaterPermitReview?.standaloneNoT24ProtocolSha256!==review.standaloneNoT24ProtocolSha256||
   q.conditionalServicePolicy?.firstEligibleRunDayIndex!==review.firstEligibleRunDayIndex||
   q.conditionalServicePolicy?.effectiveUtc!==review.effectiveUtc||
   [p.conditionalT24PermitReview,p.conditionalLaterPermitReview,v.conditionalLaterDayAppendPolicy].some(x=>x?.validFromUtc!==review.effectiveUtc||x?.validUntilUtc!==review.validUntilUtc)||

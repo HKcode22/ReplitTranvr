@@ -38,9 +38,34 @@ test("T088 candidate preserves native and budget bytes, exact review and distinc
 test("T088 refuses missing separate review, published day, retrospective clock, drifted bytes and reused signer",()=>{
  for(const delta of [{prospective:{...prospective,preparedQueryCount:1}},{prospective:{...prospective,genesisAbsent:false}},{observedUtc:prospective.preparationOpensUtc},{dailyBytes:Buffer.concat([dailyBytes,Buffer.from(" ")])},{publicPins:{...publicPins,proofFingerprintSha256:fp}}])
   assert.throws(()=>prepare({...inputs,...delta}),/HOLD_P6_CONDITIONAL_POLICY_CANDIDATE_/);
- for(const delta of [{ownerDelegatedTechnicalScopeReviewed:false},{standaloneNoT24ProtocolSha256:h("standalone")},{effectiveUtc:start},{firstEligibleRunDayIndex:4},{rightsSha256:h("wrong")}]){const b=buf({...review,...delta});assert.throws(()=>prepare({...inputs,reviewBytes:b,reviewSha256:sha(b)}),/EXACT_PROSPECTIVE_REVIEW/)}
+ for(const delta of [{ownerDelegatedTechnicalScopeReviewed:false},{standaloneNoT24ProtocolSha256:"unreviewed"},{standaloneNoT24ProtocolSha256:review.protocolSha256},{effectiveUtc:start},{firstEligibleRunDayIndex:4},{rightsSha256:h("wrong")}]){const b=buf({...review,...delta});assert.throws(()=>prepare({...inputs,reviewBytes:b,reviewSha256:sha(b)}),/EXACT_PROSPECTIVE_REVIEW/)}
 });
 
+test("S012 explicitly reviewed prospective standalone policy reuses existing later-only admission without changing native or T24 policy",()=>{
+ const standalone=h("separate prospective standalone later protocol"),decision={...review,standaloneNoT24ProtocolSha256:standalone};
+ const bytes=buf(decision),candidate=prepare({...inputs,reviewBytes:bytes,reviewSha256:sha(bytes)}),
+  ordinary=prepare(inputs),d=JSON.parse(candidate.privatePolicyBytes.daily),old=JSON.parse(ordinary.privatePolicyBytes.daily);
+ assert.equal(candidate.standaloneNoT24Approved,true);
+ assert.equal(candidate.paidGo,false);assert.equal(candidate.githubWrites,0);
+ assert.equal(d.conditionalLaterPermitReview.standaloneNoT24ProtocolSha256,standalone);
+ assert.deepEqual(d.conditionalT24PermitReview,old.conditionalT24PermitReview);
+ assert.deepEqual(d.nativeLaterReview.conditionalT24Scope,old.nativeLaterReview.conditionalT24Scope);
+ assert.deepEqual(d.nativeLaterReview.dayAppendPolicy,day);
+ assert.equal(d.nativeLaterReview.conditionalLaterDayAppendPolicy.conditionalLaterPreScope.independentlyApprovedStandaloneProtocolSha256,standalone);
+ assert.deepEqual(candidate.privatePolicyBytes.signing,ordinary.privatePolicyBytes.signing);
+ const base=p6ConditionalCommitment("base",baseDigests),{baseDigests:unused,...rest}=decision;
+ const committed=buf({...rest,schema:"v39.phase5b.prospective-conditional-commissioning-commitment-review.v1",basePolicyCommitmentSha256:base});
+ const custody={status:"P6_ACTUAL_PROTECTED_CONDITIONAL_POLICY_CUSTODY_READONLY",prospective,observedDbClockUtc:now,basePolicyCommitmentSha256:base,
+  exactThreePolicyDigestsValidated:true,exact31PlanPinsValidated:true,canonicalNativePredecessorBytes:true,nativePolicyPresent:true,baseIntervalCoversRemainingStudy:true,publicActorsVerified:true,
+  conditionalPolicyFieldState:"ABSENT",signingOrPublishingCapabilityPresent:false,actualConditionalPolicyInstalledVerified:false,actualConditionalPreCommitVerified:false,
+  providerCalls:0,databaseWrites:0,githubWrites:0,signaturesIssued:0,phase6PaidGo:false};
+ const args={...inputs,custody,reviewBytes:committed,reviewSha256:sha(committed)};
+ const recipe=previewP6ConditionalDerivationRecipe(args);
+ const derive={reviewBytes:committed,recipe:recipe.recipe,expectedRecipeSha256:recipe.recipeSha256,kind:"daily",baseBytes:dailyBytes,expectedBaseSha256:baseDigests.daily,laneFingerprintSha256:fp};
+ assert.deepEqual(deriveP6ConditionalPolicyFromReviewedRecipe(derive),candidate.privatePolicyBytes.daily);
+ assert.throws(()=>deriveP6ConditionalPolicyFromReviewedRecipe({...derive,reviewBytes:buf({...rest,standaloneNoT24ProtocolSha256:h("wrong"),schema:"v39.phase5b.prospective-conditional-commissioning-commitment-review.v1",basePolicyCommitmentSha256:base})}),/BASE_BYTES/);
+ assert.equal(preview(args).standaloneNoT24Approved,true);
+});
 test("T089 exact checked-in 31-plan bytes bind preparation clock and cover all prospective conditional days",()=>{
  const result=prepare(inputs);
  const last=Math.max(...reviewedPlanBytes.slice(4).flatMap(b=>JSON.parse(b).templates.map(t=>Date.parse(t.serviceWindowEndUtc))));
@@ -153,7 +178,7 @@ test("T117 protected composite review binds actual predecessor, exact decision a
  assert.equal(result.privatePolicyBytes,undefined);
  for(const delta of [{custody:{...custody,conditionalPolicyFieldState:"PARTIAL_HOLD"}},{custody:{...custody,basePolicyCommitmentSha256:h("wrong")}},{custody:{...custody,observedDbClockUtc:prospective.preparationOpensUtc}},{custody:{...custody,signingOrPublishingCapabilityPresent:true}},{dailyBytes:Buffer.concat([dailyBytes,Buffer.from(" ")])},{reviewSha256:h("unreviewed")}])
   assert.throws(()=>preview({...args,...delta}),/HOLD_P6_CONDITIONAL_POLICY_CANDIDATE_/);
- const bad=buf({...decision,standaloneNoT24ProtocolSha256:h("unapproved")});
+ const bad=buf({...decision,standaloneNoT24ProtocolSha256:"unapproved"});
  assert.throws(()=>preview({...args,reviewBytes:bad,reviewSha256:sha(bad)}),/EXACT_PROSPECTIVE_REVIEW/);
 });
 
