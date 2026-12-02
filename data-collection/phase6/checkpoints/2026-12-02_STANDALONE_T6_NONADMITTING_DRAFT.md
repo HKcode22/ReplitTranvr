@@ -19,3 +19,9 @@ Actual hosted Vitest and disposable PG16 have NOT yet been executed on successor
 ## Safety and production
 
 Keep #996 and main unchanged, #997 draft. No Codex, Replit Agent, paid provider, new role/secret/gate, production Postgres write, historical policy widening, physical-label fabrication or retrospective replay. Do not remove necessary custody verification merely to make CI green.
+
+## Exact-head regression repair and additional actual PostgreSQL test
+
+Predecessor `3f042e814b95cbb8931b0724ea0a5e135d283942` completed T214 functional synthetic tests in the [disposable-only run](https://github.com/HKcode22/ReplitTranvr/actions/runs/46997454385/job/143880627591): 64/64 executed green. The [fixed-metadata-only job](https://github.com/HKcode22/ReplitTranvr/actions/runs/46997454509/job/143880628522) failed at `npm run check` with exact TypeScript TS2345: the runtime-checked `fragment.groupId` string was not narrowed to the UUID-template type expected by `createPhase7DerivedReleasePacket`. Fixed the type at that single call *after the existing v4 UUID guard*, without changing runtime behavior, source authority, or any deadline. This is a test-detected code defect in I217/T214, not a new F family.
+
+Expanded T214 in the existing disposable PostgreSQL16 V0116 test: construct a prospective single T6 PRE-derived draft from the reviewed standalone-only tier; assert it has zero paid/DB actions, no outcome; attempt the exact derived bytes via the existing restricted INSERT and require SQLSTATE 23514 (shape constraint), verify unchanged row count and installed catalog. This proves no accidental admission into the historical paired V0116 store, even with a real PG16 and restricted writer. Live source, signatures and future dedicated settlement remain outside this negative test. Hosted exact-head TypeScript and PostgreSQL verification still pending for the correction.

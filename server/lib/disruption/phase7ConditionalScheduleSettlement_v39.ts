@@ -95,7 +95,7 @@ export function prepareP7StandaloneT6ConditionalPreDraft(
  // physical labels cannot appear in this separate conditional draft.
  const prepared={...r,featureBuckets:{...r.featureBuckets},labelBuckets:{...r.labelBuckets},missingness:{...r.missingness},
   censoring:"censored" as const,qualityFlags:r.qualityFlags|P7_NO_VERIFIED_LABEL};
- const packet=createPhase7DerivedReleasePacket(contract,[prepared],fragment.groupId),packetSha256=sha(serializePhase7DerivedReleasePacket(contract,packet));
+ const packet=createPhase7DerivedReleasePacket(contract,[prepared],fragment.groupId as `${string}-${string}-${string}-${string}-${string}`),packetSha256=sha(serializePhase7DerivedReleasePacket(contract,packet));
  return Object.freeze({
   schema:"v39.phase7.prospective-standalone-t6-conditional-pre-draft.v1" as const,
   packet,

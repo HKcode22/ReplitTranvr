@@ -6,12 +6,12 @@
  */
 import {beforeAll,afterAll,describe,it,expect} from "vitest";
 import {Pool,Client} from "pg";
-import {createHash} from "node:crypto";
+import {createHash,randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {readFileSync,writeFileSync} from "node:fs";
 import {buildPhase7PairedDerivedCandidate} from "../server/lib/disruption/phase7PairedDerivedReleaseCandidate_v39";
 import {validateDurableDerivedBundle,hashPhase7DurableCandidate,serializePhase7DurableCandidate,assertPhase7DerivedStorageActor,type Phase7DurableDerivedBundle,type Phase7DurableBundleApproval} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
-import {validateP7ConditionalScheduleBundle,type P7ConditionalScheduleBundle} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
+import {validateP7ConditionalScheduleBundle,prepareP7StandaloneT6ConditionalPreDraft,type P7ConditionalScheduleBundle} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {createPhase7DerivedReleasePacket,serializePhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
 import {P7_NO_VERIFIED_LABEL} from "../server/lib/disruption/phase7FinalGroupAssembly_v39";
 import type {Phase7DerivedReleaseContract,Phase6ReleaseHorizon} from "../server/lib/disruption/phase6DerivedTrainingReleaseContract_v39";
@@ -252,6 +252,33 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
   for(const bad of invalid)await expect(insert(writer,valid.validated.packetId,serializePhase7DurableCandidate(bad),3)).rejects.toMatchObject({code:"23514"});
   await expect(insert(writer,valid.validated.packetId,valid.validated.bytes,2)).rejects.toMatchObject({code:"23514"});
   expect((await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n).toBe(2);
+ });
+ it("T214 actual V0116 PG16 refuses prospective T6-only candidate without counterfeit T24 or outcome",async()=>{
+  const groupId=randomUUID(),approvedProtocol=sha("synthetic separately reviewed future T6 protocol"),
+   response=sha("synthetic original T6 source"),native=sha("synthetic independent native T review"),
+   expectedProfileSha256=sha("synthetic profile");
+  const existing=conditionalFixture().bundle.packet.rows.find(r=>r.horizon==="T-6h")!;
+  const originalPacket=createPhase7DerivedReleasePacket(contract,[{
+   ...existing,censoring:"not_due",qualityFlags:0,
+   labelBuckets:{delay_bin:null},missingness:{...existing.missingness,delay_bin:true}
+  }]);
+  const fragment={groupId,contractSha256:hashPhase7DurableCandidate(contract),profileSha256:expectedProfileSha256,
+   packetSha256:sha(serializePhase7DerivedReleasePacket(contract,originalPacket)),packet:originalPacket};
+  const review={horizon:"T-6h" as const,expectedSourceResponseSha256:response,
+   independentlyReviewedNativeTEvidenceSha256:native,reviewedStandaloneLaterNoT24:{
+    schema:"v39.phase5.standalone-later-asof-no-t24.v1" as const,reviewedProtocolSha256:approvedProtocol,
+    reviewedOriginalResponseSha256:response,reviewedNativeTSemanticsSha256:native,
+    missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED" as const,
+    independentLaterAsOfAndMissingnessReviewAttested:true as const}};
+  const draft=prepareP7StandaloneT6ConditionalPreDraft(contract,fragment,{
+   review,independentlyApprovedProtocolSha256:approvedProtocol,expectedProfileSha256});
+  expect(draft.packet.rows).toHaveLength(1);
+  expect(draft).toMatchObject({approvedForDurableStorage:false,settlementAuthorized:false,providerCalls:0,databaseWrites:0});
+  expect(draft.conditional.value).toBeNull();expect(draft.packet.packetId).toBe(groupId);
+  const before=(await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n;
+  await expect(insert(writer,groupId,serializePhase7DurableCandidate(draft),1)).rejects.toMatchObject({code:"23514"});
+  expect((await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n).toBe(before);
+  expect(await constraints(owner)).toEqual(installed);
  });
  it("repeat installation is refused with the exact installed catalog left intact",async()=>{
   await rejectedTransaction(owner,sql,"V0116_ALREADY_INSTALLED_READ_ONLY_RECONCILE");
