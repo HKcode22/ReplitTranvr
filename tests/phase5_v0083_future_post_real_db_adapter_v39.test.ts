@@ -319,7 +319,7 @@ describe("V0083 onePhysicalAttemptOnly: no hidden FIDS transport retry after one
 });
 
 describe("stored signed SOURCE registry provenance for POST PRE audit",()=>{
- function fake(q1=sh("1"),q2=sh("2")){
+ function fake(q1=sh("1"),q2=sh("2"),fault="" ){
   const p=approved(),rows=[
    {snapshot_id:"101",horizon:"T-24h",query_digest:q1,prediction_cutoff_utc:stamp("2027-02-01T10:00:00.000Z"),
     created_at:stamp("2027-02-01T09:59:00.000Z"),original_available_at:stamp("2027-02-01T09:58:00.000Z")},
@@ -327,14 +327,16 @@ describe("stored signed SOURCE registry provenance for POST PRE audit",()=>{
     created_at:stamp("2027-02-02T03:59:00.000Z"),original_available_at:stamp("2027-02-02T03:58:00.000Z")}
   ].map(x=>({...x,source_expires_at_utc:stamp("2027-02-05T09:58:00.000Z"),
    selected_t_milestone_utc:stamp(p.expectedSelectedTNativeUtc),fids_response_hash:sh("a"),binding_response_hash:sh("a")}));
-  const sqls:string[]=[];
+  const sqls:string[]=[],released:boolean[]=[];
   const pool={connect:async()=>({query:async(sql:string)=>{
    sqls.push(sql);
+   if(fault.includes("BEGIN")&&sql.startsWith("BEGIN"))throw Error("BEGIN_ACK_LOST");
+   if(fault.includes("ROLLBACK")&&sql==="ROLLBACK")throw Error("ROLLBACK_ACK_LOST");
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:stamp("2027-02-02T11:00:00.000Z")}]};
    if(sql.includes("FROM clean.flight_snapshots"))return {rowCount:rows.length,rows};
    return{rowCount:0,rows:[]};
-  },release:()=>{}})};
-  return{pool,p,rows,sqls};
+  },release:(discard:boolean)=>released.push(discard)})};
+  return{pool,p,rows,sqls,released};
  }
  it("one bound PRE is sufficient and another valid horizon from a different shard remains valid",async()=>{
   const f=fake(),x=await auditP5FuturePostActualPriorPre(f.pool as any,f.p,[sh("1")]);
@@ -344,6 +346,15 @@ describe("stored signed SOURCE registry provenance for POST PRE audit",()=>{
   expect(x.providerCalls).toBe(0);
   expect(f.sqls.some(s=>s.includes("q.query_digest"))).toBe(true);
   expect(f.sqls).toContain("ROLLBACK");
+ });
+ it("single PRE read uses one cleanup, rejects lost BEGIN and destroys uncertain rollback",async()=>{
+  for(const fault of ["BEGIN","ROLLBACK","BEGIN_ROLLBACK"]){
+   const f=fake(sh("1"),sh("2"),fault);
+   await expect(auditP5FuturePostActualPriorPre(f.pool as any,f.p,[sh("1")])).rejects.toThrow(fault.includes("ROLLBACK")?"READONLY_ROLLBACK_UNACKNOWLEDGED":"BEGIN_ACK_LOST");
+   expect(f.sqls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+   expect(f.released).toEqual([fault.includes("ROLLBACK")]);
+   if(fault.includes("BEGIN"))expect(f.sqls.filter(s=>s.startsWith("SELECT"))).toHaveLength(0);
+  }
  });
  it("distinguishes zero bound-registry PRE from no valid PRE anywhere; legacy mode unchanged",async()=>{
   const f=fake();
@@ -386,15 +397,17 @@ describe("bounded same-source PRE batch for future POST",()=>{
  const ids=[id,"leg:test:missing","leg:test:expired","leg:test:ambiguous","leg:test:partial"];
  const scope={manifestSha256:p.manifestSha256,runDayIndex:p.runDayIndex,airportIcao:p.airportIcao,reviewedFrameSha256:p.reviewedFrameSha256,
   candidates:ids.map(flightInstanceId=>({flightInstanceId,expectedSelectedTNativeUtc:p.expectedSelectedTNativeUtc,boundSourceQueryDigests:[sh("b")]}))};
- function mock(rows:any[],role="phase5_fids_source_prod_20261107"){
-  const calls:string[]=[];const pool={connect:async()=>({query:async(sql:string,args?:unknown[])=>{
+ function mock(rows:any[],role="phase5_fids_source_prod_20261107",fault=""){
+  const calls:string[]=[],released:boolean[]=[];const pool={connect:async()=>({query:async(sql:string,args?:unknown[])=>{
    calls.push(sql);let result:any[]=[];
+   if(fault.includes("BEGIN")&&sql.startsWith("BEGIN"))throw Error("BEGIN_ACK_LOST");
+   if(fault.includes("ROLLBACK")&&sql==="ROLLBACK")throw Error("ROLLBACK_ACK_LOST");
    if(sql.startsWith("SELECT current_user"))result=[{role,login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:clock}];
    else if(sql===P5_FUTURE_POST_ACTUAL_PRE_BATCH_SQL){
     expect(args).toEqual([scope.manifestSha256,1,"WSSS",ids,scope.reviewedFrameSha256,31]);result=rows;
    }else if(sql.startsWith("SELECT clock_timestamp"))result=[{now:clock}];
-   return {rows:result,rowCount:result.length};},release:()=>calls.push("RELEASE")})};
-  return {pool,calls};
+   return {rows:result,rowCount:result.length};},release:(discard:boolean)=>{calls.push("RELEASE");released.push(discard);}})};
+  return {pool,calls,released};
  }
  it("one exact metadata read, actual horizon cutoff checks, ordinary missingness and no expired source use",async()=>{
   const f=mock([row(id),{...row(ids[2]),source_expires_at_utc:clock},row(ids[3],"T-6h","5"),row(ids[3],"T-6h","6"),row(ids[4],"T-90m","7")]);
@@ -403,7 +416,18 @@ describe("bounded same-source PRE batch for future POST",()=>{
   expect(x.privateDecisions.map(d=>d.status)).toEqual(["VALID_ACTUAL_PRE_FOR_POST_REVIEW","POST_PRE_UNAVAILABLE_OR_AMBIGUOUS","POST_PRE_UNAVAILABLE_OR_AMBIGUOUS","POST_PRE_UNAVAILABLE_OR_AMBIGUOUS","VALID_ACTUAL_PRE_FOR_POST_REVIEW"]);
   expect(x.privateDecisions[4]).toMatchObject({pre:{observedValidHorizons:["T-90m"],boundSourceRegistryValidHorizonCount:1}});
   expect(f.calls.filter(s=>s===P5_FUTURE_POST_ACTUAL_PRE_BATCH_SQL)).toHaveLength(1);
-  expect(f.calls).toContain("ROLLBACK");expect(JSON.stringify(x)).not.toContain("leg:");
+  expect(f.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+  expect(f.calls.filter(s=>s.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
+  expect(f.released).toEqual([false]);expect(JSON.stringify(x)).not.toContain("leg:");
+ });
+ it("batch PRE read never retries uncertain cleanup or reads after lost BEGIN",async()=>{
+  for(const fault of ["BEGIN","ROLLBACK","BEGIN_ROLLBACK"]){
+   const f=mock([row(id)],"phase5_fids_source_prod_20261107",fault);
+   await expect(auditP5FuturePostActualPriorPreBatch(f.pool as any,scope)).rejects.toThrow(fault.includes("ROLLBACK")?"READONLY_ROLLBACK_UNACKNOWLEDGED":"BEGIN_ACK_LOST");
+   expect(f.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+   expect(f.released).toEqual([fault.includes("ROLLBACK")]);
+   if(fault.includes("BEGIN"))expect(f.calls.filter(s=>s.startsWith("SELECT"))).toHaveLength(0);
+  }
  });
  it("rejects wrong actual role, duplicate selection and out-of-scope SQL row",async()=>{
   const f=mock([],"app_runtime");await expect(auditP5FuturePostActualPriorPreBatch(f.pool as any,scope)).rejects.toThrow("POST_BATCH_NOT_REAL");
