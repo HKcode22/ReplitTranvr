@@ -4,7 +4,7 @@
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
-    "exactCiGreenPendingDeployment": 0,
+    "exactCiGreenPendingDeployment": 1,
     "partialOrOpen": 34,
     "historicalLoss": 2
   },
@@ -320,7 +320,9 @@
       "id": "F021",
       "classification": "PARTIAL_OR_OPEN",
       "implementations": [
-        "I019"
+        "I019",
+        "I193",
+        "I195"
       ],
       "next": "Recover actual failure category; no-due success not closure",
       "closureStatus": "NOT_CLOSED",
@@ -414,7 +416,9 @@
         "I171",
         "I175",
         "I183",
-        "I186"
+        "I186",
+        "I193",
+        "I194"
       ],
       "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. I186/T183 exact 0ac40a55 13/13: parent-clock defect ENG_CLOSED, DEPLOY_PENDING; actual signed index and genuine cutoff-safe preservation remain VALIDATION_PENDING. No replay or authority transfer.",
       "closureStatus": "NOT_CLOSED",
@@ -490,7 +494,8 @@
         "I167",
         "I168",
         "I169",
-        "I186"
+        "I186",
+        "I193"
       ],
       "next": "Require genuine prospective SOURCE, distinct technical review/witness and restricted enrollment to atomic Stage14/Packet B. I169 prevents new later admissions without full original T24 witness proof; separate native and conditional tiers. No standalone authority inferred. I186/T183 exact 0ac40a55 13/13: parent-clock defect ENG_CLOSED, DEPLOY_PENDING; actual signed index and genuine cutoff-safe preservation remain VALIDATION_PENDING. No replay or authority transfer.",
       "closureStatus": "NOT_CLOSED",
@@ -687,7 +692,10 @@
         "I057",
         "I083",
         "I172",
-        "I188"
+        "I188",
+        "I194",
+        "I195",
+        "I196"
       ],
       "next": "Reconcile 46504710609/46515401473/46530722676 stale controller failures; later green 46552298266 still NEED_ATTENTION_NO_GO. Establish actual early draw and retention execution, independent of wake ACK. Actual #555 failed old-main DAILY_PREPARE; later #1019 actual zero due readback, not native cadence or deadline guarantee. Fix deployment rather than suppress true alert. I188/T185 workflow routing fix for retained retired Day8 metadata: candidate CI and authorized future ordinary adoption pending; no current recurrence claim.",
       "closureStatus": "NOT_CLOSED",
@@ -930,11 +938,22 @@
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability",
       "closureEvidence": "Callback V5 test assumed pinned ancestry implied unchanged reviewed source, even though76 reviewed input files differ. Real build wrapper correctly refuses; test incorrectly expected success. Production guard unchanged; actual refusal requires exit2 and HOLD marker. Exact a11538e8 CI46013072497 full suite passed4616 executed tests,259 skipped; all460 original science/artifact blobs verified unchanged."
+    },
+    {
+      "id": "F060",
+      "classification": "EXACT_CI_GREEN_DEPLOYMENT_PENDING",
+      "implementations": [
+        "I193"
+      ],
+      "next": "Deploy actual tested local T24 roster handoff while paid disarmed; future authorized original-clock PRE acceptance separately pending. Exact historical suppressed exception not observed; no retroactive recovery.",
+      "closureStatus": "NOT_CLOSED",
+      "scientificRisk": "P0_SCIENTIFIC",
+      "workstream": "preservation_admission"
     }
   ],
   "binaryClosure": {
     "closed": 23,
-    "notClosed": 36,
+    "notClosed": 37,
     "definition": "CLOSED only for an explicitly evidenced narrowly defined correction. Reproduced software defect plus exact regression and verified deployment can close that implementation defect without deliberately provoking an unsafe paid production fault. Scientific admission, preservation, outcome truth, historical losses and recurrence claims require their own positive evidence. No broader component or future recurrence guarantee."
   },
   "riskDefinition": {
@@ -1389,8 +1408,8 @@
     "broadPhase6PauseIndefinite": true
   },
   "registerCounts": {
-    "failures": 59,
-    "implementations": 192,
+    "failures": 61,
+    "implementations": 196,
     "regressionScenarios": 189,
     "incompleteComponents": 10
   },

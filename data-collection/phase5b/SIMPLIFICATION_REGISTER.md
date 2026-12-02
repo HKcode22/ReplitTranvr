@@ -4,6 +4,8 @@
 
 ## Current engineering closure ledger — controlling, permanent by scope
 
+**Dec1 21:24 PST integration CI recurrence — S028:** [actual source diagnostics CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/46816529497) rejected missing F060 matrix entry and F/I reciprocal links after documentation branch integration. Repair canonical links and matrix counts without changing tests or prematurely closing F060. Existing classification exact CI green deployment pending. Other integrated checks 34/36 green, full offline safety pending at first inspection. No production change or paid operation.
+
 **Dec1 21:20 PST owner-disarmed integrated cleanup:** [checkpoint](../phase6/checkpoints/2026-12-01_2120_PST_PAUSED_INTEGRATED_CLEANUP.md). Exact F060/I193/T190/S021 34/34 ENG_CLOSED; S022/I194/T191 and S026/I195/T192 0281139e, S025/I196/T193 581355cf, S027 combined #995/#996 source bc7d864d, all new work CODE_COMPLETE_TEST_PENDING and DEPLOY_PENDING. Owner actual arm=0 updates acknowledged and 30 route writes; retention remains true, original all nine terminal with 0 PRE, separate provider subscription readback pending. No new paid spend or resume.
 
 **Dec1 21:03 PST terminal r3 and owner pause:** [actual checkpoint](../phase6/checkpoints/2026-12-01_2028_PST_DAY8_R3_PRODUCTION_RECURRENCE_AND_SIMPLIFICATION.md#2103-pst--definitive-terminal-r3-owner-census-pause-decision-and-root-cause-repair). Actual 3 QUARANTINED, 6 MISSED, all 9 zero admission receipts and zero snapshots. F060/I193/T190 local/global roster mismatch fixed 940cee4d + 5c466e5c; exact CI 21/34 passed, 13 pending, 0 failed. Prior #996 23/23 and #995 9/9 exact scopes green. S018–S025 permanent separately trackable subscopes; owner pause decision, actual disarm owner-confirmation pending, no merge or paid spend. No automatic restart.
@@ -103,6 +105,7 @@
 | S025 | Heartbeat stale native cron observations despite actual relay-triggered worker runs | S011/F041; 46812512164 | Distinguish active route, actual missed deadlines and paused/not-applicable | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING |
 | S026 | Intentional paid disarm causes red nonpaid scheduled jobs; cleanup depends on paid arming | S009/S011, F041/F060; actual 46814922465/46814922368/46814925962 | Current cleanup-only arm dependency removed; explicit pause reporting; real config faults remain red | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING |
 | S027 | Concurrent release branches with conflicting .replit source pins and repeated integration CI | S009/S016; #995 c20e9bbd 9/9 and #996 5c466e5c 34/34, only overlapping path .replit | One combined source tree and existing exact source-equivalence pin; do not discard genuine tests or evidence | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING |
+| S028 | Duplicate manual F/I/T reciprocal links and closure-matrix copies drift when new defects are recorded | Actual integrated CI 46816529497: F060 omitted from matrix and reciprocal references incomplete | Keep one canonical register; align existing matrix and exact tests, no invented closure; investigate generated projection instead of manual duplicated edits | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING |
 
 ### How to close an S item
 
