@@ -284,6 +284,16 @@ test("T145 tokenless protected consumers derive only their existing policy, stag
   P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:all.GITHUB_SHA,P6_PHASE5B_DERIVATION_APPROVAL_BASE64:approval};
  const hostedResult=deriveP6ConditionalRuntimeEnvironment(hosted,full);
  assert.equal(hostedResult.derived,true);assert.equal(hostedResult.env.P6_NONPAID_DAILY_POLICY_SHA256,candidate.dailySha256);
+ for(const [k,stem] of [["daily","DAILY_POLICY"],["signing","SIGNING_POLICY"],["transport","TRANSPORT_TRUST"]]){
+  const prefix="P6_NONPAID_"+stem;
+  assert.deepEqual(Buffer.from(hostedResult.env[prefix+"_BASE64"],"base64"),candidate.privatePolicyBytes[k]);
+  assert.equal(hostedResult.env[prefix+"_SHA256"],sha(candidate.privatePolicyBytes[k]));
+  // A verified recipe does not substitute for per-kind exact predecessor bytes.
+  assert.throws(()=>deriveP6ConditionalRuntimeEnvironment({...hosted,[prefix+"_SHA256"]:h("drift "+k)},full),/HOLD_P6_CONDITIONAL_POLICY_CANDIDATE_/);
+ }
+ const implementation=readFileSync("scripts/v39_phase5b_conditional_policy_derivation_v39.mjs","utf8");
+ assert(!implementation.includes("export function deriveWithReviewedRecipe("));
+ assert(implementation.includes("return deriveWithReviewedRecipe(input,readReviewedRecipe(input))"));
  for(const bad of [{...hosted,P6_PHASE5B_DERIVATION_APPROVAL_BASE64:""},
   {...hosted,P6_PHASE5B_DERIVATION_APPROVAL_BASE64:"",P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:decision.protocolSha256},
   {...hosted,P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64:approval}]){

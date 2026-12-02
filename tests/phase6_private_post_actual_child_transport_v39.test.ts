@@ -1,5 +1,6 @@
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {describe,it,expect} from "vitest";
+import {readFileSync} from "node:fs";
 import {readP6StablePostTrust} from "../server/lib/disruption/phase6StoredSourceRuntimeTrust_v39.mjs";
 import {admitP6PrivatePostChildTransport,bindP6PostPrivateDayRoute,deriveP6PostOriginalLocalEnv} from "../scripts/v39_phase6_private_post_existing_v0083_child_v39";
 const h="a".repeat(64),code="b".repeat(40);
@@ -284,5 +285,26 @@ describe("nonpaid recovery of the original signed POST route",()=>{
   const fetcher=async(u:any,i:any)=>{calls++;expect(u).toBe("https://api.github.com/repos/HKcode22/ReplitTranvr/actions/runs/"+selector.originalGithubRunId);expect(i.method).toBe("GET");expect(i.redirect).toBe("error");return new Response(JSON.stringify(originalRun),{status:200});};
   expect(await readP7OriginalPostRun(e,selector,route,clock,fetcher as typeof fetch)).toBe(selector.originalGithubRunId);
   expect(calls).toBe(1);
+ });
+});
+
+describe("one authenticated stored POST handoff per existing entrypoint",()=>{
+ it("does not rehydrate the private signed index after opening the independent consumer",()=>{
+  const source=readFileSync("scripts/v39_phase6_private_post_existing_v0083_child_v39.ts","utf8");
+  const start=source.indexOf("export async function runP6PrivatePostExistingV0083Child(");
+  const inner=source.indexOf("async function runP6AuthenticatedOriginal(",start);
+  const wrapped=source.indexOf("export async function runP6PrivatePostWithIndependentTransport(",inner);
+  const end=source.indexOf("export function p6ConditionalExecutionPhysicalObservability(",wrapped);
+  expect(start).toBeGreaterThanOrEqual(0);expect(inner).toBeGreaterThan(start);expect(wrapped).toBeGreaterThan(inner);expect(end).toBeGreaterThan(wrapped);
+  for(const entry of [source.slice(start,inner),source.slice(wrapped,end)]){
+   expect(entry.match(/await readP6ExactPrivatePostOriginal\(/g)).toHaveLength(1);
+   expect(entry).toContain("runP6AuthenticatedOriginal(stableEnv,");
+   expect(entry).toContain("Object.freeze({...env})");
+  }
+  const body=source.slice(inner,wrapped);
+  expect(body).not.toContain("readP6ExactPrivatePostOriginal(");
+  for(const check of ["requirePhase7PostConsumer(","deriveP6PostOriginalLocalEnv(","admitP5SignedFuturePostGitHub(","preservation.waitForDispatch(","readActualValidPreAndClock(","runP5SignedFuturePost("])expect(body).toContain(check);
+  expect(source).not.toContain("export async function runP6AuthenticatedOriginal(");
+  expect(source.slice(wrapped,end)).toContain("finally{await opened.close();}");
  });
 });

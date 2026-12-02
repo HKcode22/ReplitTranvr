@@ -52,12 +52,15 @@ function readReviewedRecipe({reviewBytes,recipe,expectedRecipeSha256}){
   hold("DERIVATION_REVIEW");
  return d;
 }
-export function deriveP6ConditionalPolicyFromReviewedRecipe({kind,baseBytes,expectedBaseSha256,reviewBytes,recipe,expectedRecipeSha256,
- laneFingerprintSha256,derivedDailyBytes,derivedSigningBytes}){
- if(!kinds.includes(kind))hold("DERIVATION_RECIPE_PIN");
- const d=readReviewedRecipe({reviewBytes,recipe,expectedRecipeSha256});
+export function deriveP6ConditionalPolicyFromReviewedRecipe(input){
+ if(!kinds.includes(input?.kind))hold("DERIVATION_RECIPE_PIN");
+ return deriveWithReviewedRecipe(input,readReviewedRecipe(input));
+}
+// The full runtime already authenticates this exact recipe and decision.
+// Reuse within the same synchronous invocation only; no exported bypass.
+function deriveWithReviewedRecipe({kind,baseBytes,expectedBaseSha256,recipe,laneFingerprintSha256,derivedDailyBytes,derivedSigningBytes},d){
  const p=parse(baseBytes,expectedBaseSha256,maximum[kind]);
- if(policyCommit(kind,"predecessor",hash(baseBytes))!==recipe.commitments[kind].predecessor)
+ if(policyCommit(kind,"predecessor",expectedBaseSha256)!==recipe.commitments[kind].predecessor)
   hold("DERIVATION_PREDECESSOR");
  let out;
  if(kind==="daily"){
@@ -141,21 +144,22 @@ export function deriveP6ConditionalRuntimeEnvironment(env,target){
   out.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256=d.protocolSha256;
   return {env:out,maskValues:[],derived:true};
  }
- const base={},next={},maskValues=[];
+ const base={},next={},digests={},maskValues=[];
  for(const k of target===FULL?kinds:["daily"]){
   const prefix="P6_NONPAID_"+stems[k],b=decode(env[prefix+"_BASE64"],maximum[k]),expectedBaseSha256=env[prefix+"_SHA256"];
-  base[k]=hash(b);
-  next[k]=deriveP6ConditionalPolicyFromReviewedRecipe({...args,kind:k,baseBytes:b,expectedBaseSha256,
+  // deriveWithReviewedRecipe verifies the bytes against this digest.
+  base[k]=expectedBaseSha256;
+  next[k]=deriveWithReviewedRecipe({...args,kind:k,baseBytes:b,expectedBaseSha256,
    ...(k==="daily"?{laneFingerprintSha256:env.P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256}:{}),
-   ...(k==="transport"?{derivedDailyBytes:next.daily,derivedSigningBytes:next.signing}:{})});
+   ...(k==="transport"?{derivedDailyBytes:next.daily,derivedSigningBytes:next.signing}:{})},d);
   const b64=next[k].toString("base64"),digest=hash(next[k]);
-  out[prefix+"_BASE64"]=b64;out[prefix+"_SHA256"]=digest;maskValues.push(b64,digest);
+  digests[k]=digest;out[prefix+"_BASE64"]=b64;out[prefix+"_SHA256"]=digest;maskValues.push(b64,digest);
  }
  if(custody)out.P6_PHASE5B_DERIVATION_READBACK_MODE=active?"ACTIVE_RECIPE":"INACTIVE_RECIPE";
  if(target===FULL){
   const composite=(side,digests)=>hash(JSON.stringify({schema:"v39.phase5b.custody-"+side+"-commitment.v1",...digests}));
   if(composite("base",base)!==a.recipe.basePolicyCommitmentSha256||
-     composite("candidate",Object.fromEntries(kinds.map(k=>[k,hash(next[k])])) )!==a.recipe.candidateCommitmentSha256)
+     composite("candidate",digests)!==a.recipe.candidateCommitmentSha256)
    hold("DERIVATION_COMPOSITE_DRIFT");
   if(active)out.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256=d.protocolSha256;
  }
