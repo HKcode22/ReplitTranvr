@@ -5,6 +5,8 @@ on:
       - 'data-collection/phase6/RECOVERY_REGISTER.md'
       - 'data-collection/phase5b/closure-matrix.json'
       - 'scripts/v39_phase5b_retention_p7_inventory_owner.mjs'
+      - 'scripts/v39_phase5_primary_fids_expiry_github_v39.mjs'
+      - 'tests/phase5_primary_fids_expiry_real_pg_v39.test.ts'
       - 'tests/phase5b_retention_p7_inventory_v39.test.mjs'
       - 'server/lib/disruption/phase5ConditionalPostOutcomeMatcher_v39.ts'
       - 'tests/phase5_conditional_post_outcome_matcher_v39.test.ts'

@@ -10,6 +10,7 @@ import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6
 import {DAY8_SETTLEMENT_MIGRATION,DAY8_SETTLEMENT_READ_SQL,DAY8_SETTLEMENT_RECORD_SQL,settleHostedDay8OriginalPost,verifyHostedDay8SettlementReadiness} from "../scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs";
 import {DAY8_OPERATION_CUSTODY_PATH,DAY8_CUSTODY_APPEND_SQL,DAY8_CUSTODY_READ_SQL,appendHostedDay8OperationCustody,readHostedDay8OperationCustody} from "../scripts/v39_phase5b_hosted_operation_custody_v39.mjs";
 import {readInventory,readNativeShapeInventory} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
+import {withPrimaryExpiryReadSnapshot,runP5PrimaryExpiry} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
 import {conditionalPreparedRead} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {readP6ConditionalQueryScope} from "../scripts/v39_phase5b_conditional_query_scope_owner.mjs";
 import {readP6SourceSlotRows,readP6SourceRunReceiptRows} from "../scripts/v39_phase5b_signed_calendar_coverage_owner.mjs";
@@ -579,6 +580,59 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
     assert.equal((await read(fixtures[0],"PLANNING_BEFORE_W")).length,1);
     console.log("T208_ACTUAL_PG16_V0115_CLOCK_DEFECT_REPRODUCED_V0122_MODE_SCOPE_AND_EXPIRY_PASS");
    }finally{await reader.end();}
+  });
+
+  await t.test("T209 actual PG16 primary retention snapshot cleanup and failed-preflight connection disposal",async()=>{
+   // The existing owner fixture uses disposable localhost only. Exercise
+   // the real shared lifecycle and real pooled release; no retention data
+   // writes or production actor bypass. Exact actor catalog regression
+   // also lives in the dedicated primary FIDS expiry PG16 suite.
+   const w=new pg.Pool({connectionString:ownerUrl,max:1});
+   const r=new pg.Pool({connectionString:ownerUrl,max:1});
+   try{
+    const initial=await w.connect();
+    try{
+     const snapshot=await withPrimaryExpiryReadSnapshot(initial,async()=>{
+      return (await initial.query("SELECT current_setting('transaction_read_only') ro, current_setting('transaction_isolation') iso")).rows[0];
+     });
+     assert.deepEqual(snapshot,{ro:"on",iso:"repeatable read"});
+     assert.equal((await initial.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
+    }finally{initial.release();}
+    for(const actor of ["writer","reader"])for(const fault of ["BEGIN_ACK","ROLLBACK_ACK","ROLLBACK_NOT_SENT"]){
+     const original=actor==="writer"?w:r,calls=[],releases=[];
+     let originalPid;
+     const damaged={connect:async()=>{
+      const client=await original.connect();
+      originalPid=(await client.query("SELECT pg_backend_pid() pid")).rows[0].pid;
+      return {query:async(sql,args)=>{
+       calls.push(sql);
+       if(sql==="ROLLBACK"&&fault==="ROLLBACK_NOT_SENT")throw Error("CI_ROLLBACK_NOT_SENT");
+       const result=await client.query(sql,args);
+       if(sql.startsWith("BEGIN ")&&fault==="BEGIN_ACK")throw Error("CI_LOST_BEGIN_ACK");
+       if(sql==="ROLLBACK"&&fault==="ROLLBACK_ACK")throw Error("CI_LOST_ROLLBACK_ACK");
+       return result;
+      },release:e=>{releases.push(e);client.release(e);}};
+     }};
+     let verified=0;
+     const verify=async client=>withPrimaryExpiryReadSnapshot(client,async()=>{
+      verified++;
+      assert.equal((await client.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"on");
+      return true;
+     },"ACTOR_PREFLIGHT_ROLLBACK_UNKNOWN");
+     await assert.rejects(runP5PrimaryExpiry({writer:actor==="writer"?damaged:w,reader:actor==="reader"?damaged:r,apply:true,verify}),
+      fault==="BEGIN_ACK"?/CI_LOST_BEGIN_ACK/:/ACTOR_PREFLIGHT_ROLLBACK_UNKNOWN/);
+     assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
+     assert.equal(releases.length,1);assert.ok(releases[0] instanceof Error);
+     assert.equal(verified,(actor==="reader"?1:0)+(fault==="BEGIN_ACK"?0:1));
+     assert.ok(calls.every(sql=>!/sweep_v39|status_v39|receipt_v39|stop_v39/.test(sql)));
+     const successor=await original.connect();
+     try{
+      assert.notEqual((await successor.query("SELECT pg_backend_pid() pid")).rows[0].pid,originalPid);
+      assert.equal((await successor.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
+     }finally{successor.release();}
+    }
+    console.log("T209_PG16_PRIMARY_EXPIRY_ACK_FAULTS_DISCARDED_NO_SWEEP_PASS");
+   }finally{await Promise.all([w.end(),r.end()]);}
   });
 
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
