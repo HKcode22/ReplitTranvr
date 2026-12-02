@@ -10,7 +10,7 @@ import {join,resolve} from "node:path";
 import {createRequire} from "node:module";
 import {fileURLToPath} from "node:url";
 import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
-import {readProspectivePilotScope,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_CALENDAR,prospectivePilotProductionDatabaseUrl} from "./v39_phase5b_prospective_source_pilot_owner.mjs";
+import {readProspectivePilotScope,DAY8_R3_MAIN,DAY8_R3_T6,DAY8_R3_T90,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_CALENDAR,prospectivePilotProductionDatabaseUrl} from "./v39_phase5b_prospective_source_pilot_owner.mjs";
 import {CONDITIONAL_OWNER_REPO,CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE,
  conditionalOwnerSha as sha,conditionalOwnerExact as exact,conditionalOwnerHold as hold,conditionalOwnerUtc as utc,
  conditionalOwnerPrivateDirectory,conditionalOwnerReadJson,conditionalOwnerDurableWrite,conditionalOwnerGh,
@@ -34,9 +34,10 @@ function receiptFile(directory,q){return join(directory,publicationKey(q)+"-rece
 
 /** Source dispatch journal is routing custody, not proof of collection.
  * The protected publisher independently reads actual committed T6/Packet B. */
-export function readConditionalPilotSourceIntent(head,directory,{readOnly=false,runDayIndex=5}={}){
- const scope=readProspectivePilotScope("T-6h",undefined,runDayIndex);
- conditionalOwnerPrivateDirectory(directory,{create:!readOnly});const intent=conditionalOwnerReadJson(join(directory,"day"+scope.runDayIndex+"-T6h-first-window.json"));
+export function readConditionalPilotSourceIntent(head,directory,{readOnly=false,runDayIndex=5,originalWave}={}){
+ if(originalWave!==undefined&&(originalWave!==DAY8_R3_T6||runDayIndex!==8||head!==DAY8_R3_MAIN))hold("EXACT_DISTINCT_T6_SOURCE");
+ const scope=readProspectivePilotScope("T-6h",undefined,runDayIndex,originalWave);
+ conditionalOwnerPrivateDirectory(directory,{create:!readOnly});const intent=conditionalOwnerReadJson(join(directory,"day"+scope.runDayIndex+"-T6h-"+(originalWave===DAY8_R3_T6?"r3-distinct-window":"first-window")+".json"));
  if(!exact(intent,["schema","reviewedMainSha","scopeSha256","createdAtUtc","queryDigests","dispatchAttempted","automaticRetry"])||
   intent.schema!=="v39.phase5b.prospective-source-pilot-intent.v1"||intent.reviewedMainSha!==head||intent.scopeSha256!==sha(JSON.stringify(scope))||
   intent.dispatchAttempted!==true||intent.automaticRetry!==false||!Array.isArray(intent.queryDigests)||intent.queryDigests.length!==4||intent.queryDigests.some(q=>!HASH(q))||
@@ -254,7 +255,7 @@ export async function readConditionalPilotOriginalOperation(client,{scope,operat
  * Source-scoped resolution stays transient. After lawful link expiry only
  * the separate exact-day derived-cohort census can be observed anew. */
 export async function readConditionalPilotOwnerSettlements(client,{head,scope,operations}){
- if(!/^[a-f0-9]{40}$/.test(head??"")||![5,8].includes(scope?.runDayIndex)||JSON.stringify(scope)!==JSON.stringify(readProspectivePilotScope("T-6h",undefined,scope.runDayIndex))||!Array.isArray(operations)||operations.length>4||
+ if(!/^[a-f0-9]{40}$/.test(head??"")||![5,8].includes(scope?.runDayIndex)||JSON.stringify(scope)!==JSON.stringify(readProspectivePilotScope("T-6h",undefined,scope.runDayIndex,scope.originalWave))||!Array.isArray(operations)||operations.length>4||
   new Set(operations.map(o=>o.queryDigest)).size!==operations.length)hold("SETTLEMENT_OWNER_SCOPE");
  const day=scope.runDayIndex;
  const session=client;let databaseCalls=0;client={query(...args){databaseCalls++;return session.query(...args);}};
@@ -301,8 +302,11 @@ export async function runConditionalPostPilotOwner(mode,head,sourceDirectory,pos
  if(!CONDITIONAL_POST_PILOT_MODES.includes(mode))hold("PILOT_MODE");
  const runDayIndex=ports.runDayIndex===undefined?5:ports.runDayIndex;
  if(![5,8].includes(runDayIndex))hold("EXACT_CONDITIONAL_PILOT_DAY");
- const readback=mode==="READBACK_ORIGINAL_SETTLEMENTS";
- const c=createConditionalOwnerContext(head,postDirectory,ports,{readOnly:readback}),started=c.clock(),source=readConditionalPilotSourceIntent(head,sourceDirectory,{readOnly:readback,runDayIndex});
+ const readback=mode==="READBACK_ORIGINAL_SETTLEMENTS",originalWave=ports.originalWave;
+ if(originalWave!==undefined&&(originalWave!==DAY8_R3_T6||runDayIndex!==8||head!==DAY8_R3_MAIN))hold("EXACT_DISTINCT_T6_SOURCE");
+ // Reuse nonpaid publication and settlement; distinct paid POST is separate.
+ if(originalWave===DAY8_R3_T6&&mode==="DISPATCH_AND_OBSERVE_ORIGINAL_POSTS")hold("DISTINCT_POST_FRESH_PAID_AUTHORITY_REQUIRED");
+ const c=createConditionalOwnerContext(head,postDirectory,ports,{readOnly:readback}),started=c.clock(),source=readConditionalPilotSourceIntent(head,sourceDirectory,{readOnly:readback,runDayIndex,originalWave});
  if(readback&&typeof ports.readOwnerSettlements!=="function")hold("SETTLEMENT_OWNER_READER_REQUIRED");
  if(utc(source.intent.createdAtUtc)>started)hold("FUTURE_SOURCE_INTENT");
  const initial=await c.guard(),commitment=initial.repo.get(CONDITIONAL_COMMITMENT_VARIABLE);
@@ -324,7 +328,7 @@ export async function runConditionalPostPilotOwner(mode,head,sourceDirectory,pos
   sourceSkippedConclusions:Object.fromEntries(["failure","timed_out","cancelled"].map(s=>[s,sourceSkipped.filter(x=>x.conclusion===s).length]))};
  // A first publication pass yields to the unchanged T90 prearm. The owner
  // scheduler resumes its original nonpaid intents after T90, before POST.
- const t90=readProspectivePilotScope("T-90m",undefined,runDayIndex),yieldAt=utc(t90.prearmOpensUtc)-300000;
+ const t90=readProspectivePilotScope("T-90m",undefined,runDayIndex,originalWave===DAY8_R3_T6?DAY8_R3_T90:undefined),yieldAt=utc(t90.prearmOpensUtc)-300000;
  const publicationStop=started<utc(t90.prearmClosesUtc)?yieldAt:Infinity;
  for(const q of source.queries){
   const key=publicationKey(q.queryDigest),saved=conditionalOwnerReadJson(receiptFile(postDirectory,q.queryDigest));
@@ -429,7 +433,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   // changes the default Day5 continuation or supplies paid authorization.
   const runDayIndex=Number(process.env.P5B_PROSPECTIVE_PILOT_DAY??"5");
   if(![5,8].includes(runDayIndex))hold("EXACT_CONDITIONAL_PILOT_DAY");
-  const ports={gh:conditionalOwnerGh(),runDayIndex};
+  const ports={gh:conditionalOwnerGh(),runDayIndex,originalWave:process.env.P5B_PROSPECTIVE_TEST_WAVE||undefined};
   if(process.argv[2]==="READBACK_ORIGINAL_SETTLEMENTS"){
    const connectionString=prospectivePilotProductionDatabaseUrl(process.env),{Client}=createRequire(resolve(process.cwd(),"package.json"))("pg");
    ports.readOwnerSettlements=async scope=>{const client=new Client({connectionString,connectionTimeoutMillis:8000,application_name:"phase5b_conditional_post_owner_readonly"});

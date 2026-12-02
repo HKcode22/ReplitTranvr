@@ -8,7 +8,7 @@ import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {
  PILOT_REPO,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_PLAN_PATH,PILOT_PLAN_SHA256,PILOT_DAY8_PLAN_PATH,PILOT_DAY8_PLAN_SHA256,PILOT_DAY6_PLAN_PATH,PILOT_DAY6_PLAN_SHA256,PILOT_DAY7_PLAN_PATH,PILOT_DAY7_PLAN_SHA256,PILOT_CALENDAR,PILOT_PRESERVATION_SQL,
- DAY8_R3_TEST,DAY8_R3_MAIN,validateDistinctR3Grant,readProspectivePilotScope,projectProspectivePilotReadiness,makeProspectivePilotChildInputs,
+ DAY8_R3_TEST,DAY8_R3_T6,DAY8_R3_T90,DAY8_R3_MAIN,validateDistinctR3Grant,distinctR3PriorScopes,validateDistinctR3PriorWaves,requireDistinctR3PriorEvidence,readProspectivePilotScope,projectProspectivePilotReadiness,makeProspectivePilotChildInputs,
  projectProspectivePilotPreservation,readProspectivePilotOwner,runProspectivePilotOwner,dispatchProspectivePilotWaveOnce,prospectivePilotGithubEnv,prospectivePilotProductionDatabaseUrl
 } from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 
@@ -583,4 +583,24 @@ test("distinct r3 rejects wrong receiver, stale grant, STOP and insufficient cat
  assert.throws(()=>validateDistinctR3Grant(x,DAY8_R3_MAIN,{...budget,unresolvedDatabaseStops:1},account,receiver,at),/LEDGER/);
  assert.throws(()=>validateDistinctR3Grant(x,DAY8_R3_MAIN,{...budget,day8SourceBaseBudgetCells:[{...budget.day8SourceBaseBudgetCells[0],reservedUnits:1}]},account,receiver,at),/CATEGORY_CELL/);
  assert.throws(()=>validateDistinctR3Grant(x,DAY8_R3_MAIN,budget,account,receiver,at+120000),/GRANT_STALE/);
+});
+
+test("same original r3 follow-on scopes and prior evidence never retime or fall back",()=>{
+ const t24=readProspectivePilotScope("T-24h",undefined,8,DAY8_R3_TEST);
+ const t6=readProspectivePilotScope("T-6h",undefined,8,DAY8_R3_T6),t90=readProspectivePilotScope("T-90m",undefined,8,DAY8_R3_T90);
+ assert.equal(t6.plannedDispatchUtc,"2026-12-02T22:15:00.000Z");assert.equal(t90.plannedDispatchUtc,"2026-12-03T02:45:00.000Z");
+ assert.equal(t6.prearmOpensUtc,"2026-12-02T20:45:00.000Z");assert.equal(t90.prearmOpensUtc,"2026-12-03T01:15:00.000Z");
+ assert.deepEqual(distinctR3PriorScopes(t6),[t24]);assert.deepEqual(distinctR3PriorScopes(t90),[t24,t6]);
+ assert.throws(()=>validateDistinctR3PriorWaves(t6,[]),/PRIOR_JOURNALS/);
+ const operations=t24.queryKeys.map((key,i)=>({queryDigest:H(key),runId:46797440000+i}));
+ const intent={schema:"v39.phase5b.prospective-source-pilot-intent.v1",reviewedMainSha:DAY8_R3_MAIN,scopeSha256:H(JSON.stringify(t24)),createdAtUtc:t24.prearmOpensUtc,queryDigests:operations.map(o=>o.queryDigest),dispatchAttempted:true,automaticRetry:false};
+ const g={scope:t24,intent,operations};assert.deepEqual(validateDistinctR3PriorWaves(t6,[g]),[g]);
+ assert.throws(()=>validateDistinctR3PriorWaves(t6,[{...g,operations:[operations[0],operations[0],...operations.slice(2)]}]),/PRIOR_JOURNALS/);
+ const rows=operations.map((o,i)=>({query_digest:o.queryDigest,query_key:t24.queryKeys[i],github_run_id:String(o.runId),prearm_run_id:String(o.runId),attempt_run_id:String(o.runId),bound:true}));
+ const evidence=rows.map((r,i)=>({...preservationRows()[i],query_digest:r.query_digest,query_key:r.query_key,evidence_expires_at_utc:i===0?"2026-12-03T04:15:00.000Z":null}));
+ const at=t6.prearmOpensUtc;
+ assert.equal(requireDistinctR3PriorEvidence(g,rows,evidence,at).witnessed_conditional_packet_b_rows,1);
+ assert.throws(()=>requireDistinctR3PriorEvidence(g,rows.map((r,i)=>i===0?{...r,attempt_run_id:"wrong"}:r),evidence,at),/PRIOR_ORIGINAL_LEDGER/);
+ assert.throws(()=>requireDistinctR3PriorEvidence(g,rows,evidence.map(r=>({...r,witnessed_conditional_packet_b_rows:0,witnessed_packet_b_rows:0})),at),/PRIOR_PRESERVATION_REQUIRED/);
+ assert.throws(()=>requireDistinctR3PriorEvidence(g,rows,evidence,t24.plannedDispatchUtc),/PRIOR_ORIGINAL_LEDGER/);
 });

@@ -5,7 +5,7 @@ import {mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,writeFileSync} fro
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
-import {readProspectivePilotScope,PILOT_WORKFLOW,PILOT_MANIFEST} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
+import {readProspectivePilotScope,DAY8_R3_MAIN,DAY8_R3_T6,PILOT_WORKFLOW,PILOT_MANIFEST} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 import {conditionalOwnerSha as sha,CONDITIONAL_OWNER_REPO,CONDITIONAL_OWNER_WORKFLOW,CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE}
  from "../scripts/v39_phase5b_conditional_post_commission_owner.mjs";
 import {runConditionalPostPilotOwner,CONDITIONAL_PAID_WORKFLOW,CONDITIONAL_PUBLICATION_CONFIRM,CONDITIONAL_PUBLICATION_STEPS,CONDITIONAL_EXECUTION_STEPS,
@@ -665,4 +665,17 @@ test("F042 expiry between independent proof and publisher admission stops before
  const f=await hostedSettlementTransactionFixture({writerExpired:true});
  await assert.rejects(f.run(),/WRITE_CLOCK_OR_EXPIRY/);assert.equal(f.state.records,0);assert.equal(f.state.commits,0);
  assert.equal(f.state.calls.at(-1)[1],"ROLLBACK");
+});
+
+test("distinct r3 POST reuses exact T6 journal, never retired r1 or unapproved paid admission",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"p5b-distinct-r3-post-")),scope=readProspectivePilotScope("T-6h",undefined,8,DAY8_R3_T6);
+ try{
+  const intent={schema:"v39.phase5b.prospective-source-pilot-intent.v1",reviewedMainSha:DAY8_R3_MAIN,scopeSha256:sha(JSON.stringify(scope)),createdAtUtc:scope.prearmOpensUtc,queryDigests:DIGESTS,dispatchAttempted:true,automaticRetry:false};
+  writeFileSync(join(dir,"day8-T6h-r3-distinct-window.json"),JSON.stringify(intent),{mode:0o600});
+  for(const [i,q] of DIGESTS.entries())writeFileSync(join(dir,"ack-"+q+".json"),JSON.stringify({schema:"v39.phase5b.prospective-source-pilot-ack.v1",reviewedMainSha:DAY8_R3_MAIN,queryDigest:q,runId:1001+i}),{mode:0o600});
+  assert.deepEqual(readConditionalPilotSourceIntent(DAY8_R3_MAIN,dir,{runDayIndex:8,originalWave:DAY8_R3_T6}).scope,scope);
+  assert.throws(()=>readConditionalPilotSourceIntent(DAY8_R3_MAIN,dir,{runDayIndex:8}),/FOUR_ORIGINAL_T6_SOURCE_INTENTS/);
+  assert.throws(()=>readConditionalPilotSourceIntent(HEAD,dir,{runDayIndex:8,originalWave:DAY8_R3_T6}),/EXACT_DISTINCT_T6_SOURCE/);
+  await assert.rejects(runConditionalPostPilotOwner("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS",DAY8_R3_MAIN,dir,dir,{runDayIndex:8,originalWave:DAY8_R3_T6}),/DISTINCT_POST_FRESH_PAID_AUTHORITY_REQUIRED/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
