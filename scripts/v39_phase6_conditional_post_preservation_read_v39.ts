@@ -52,7 +52,7 @@ async function join(input:Reader,base:BaseScope,actual:{status:string;privateDec
   !Object.isFrozen(actual.privateDecisions))hold("ACTUAL_SOURCE_READ_REQUIRED");
  const start=utc(actual.observedDbClockUtc),groups=new Set<string>(),rows=new Set<string>(),flights=new Set<string>();
  let observed=start;
- const eligible:{decision:T6Decision;anchor:P6PostPreservationAnchor;expectedSignedPacketSha256:string}[]=[];
+ const eligible:{decision:Extract<T6Decision,{status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW"}>;anchor:P6PostPreservationAnchor;expectedSignedPacketSha256:string}[]=[];
  const decisions=[],unresolvedGroups:{flightInstanceId:string;reason:"SCOPED_GROUP_UNAVAILABLE_OR_EXPIRED"}[]=[];
  for(const d of actual.privateDecisions){
   if(typeof d.flightInstanceId!=="string"||!ID.test(d.flightInstanceId)||flights.has(d.flightInstanceId))hold("FLIGHT_SCOPE");

@@ -123,8 +123,8 @@ async function readScopedGroupInTransaction(c:PoolClient,contract:Phase7DerivedR
  * without abandoning independently valid peers. Other faults stay fatal.
  * This is not a paid admission; the final producer still rereads live data. */
 export async function readPhase7ConditionalT6ScopedGroupPage(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,protocolSha256:string,items:readonly {anchor:P6PostPreservationAnchor;expectedSignedPacketSha256:string}[]){
- if(!Array.isArray(items)||items.length>16||!H.test(protocolSha256)||new Set(items.map(x=>x.anchor?.snapshotId)).size!==items.length||
-    new Set(items.map(x=>x.anchor?.flightInstanceId)).size!==items.length)hold("CONDITIONAL_PAGE_SCOPE");
+ if(!Array.isArray(items)||items.length>16||typeof protocolSha256!=="string"||!H.test(protocolSha256)||items.some(x=>!x?.anchor)||new Set(items.map(x=>x.anchor.snapshotId)).size!==items.length||
+    new Set(items.map(x=>x.anchor.flightInstanceId)).size!==items.length)hold("CONDITIONAL_PAGE_SCOPE");
  for(const item of items){assertConditionalScope(item.anchor,protocolSha256,item.expectedSignedPacketSha256);assertScopedAnchor(expectedRole,contract,item.anchor);}
  return withScopedRead(reader,async c=>{
   const x=await assertPhase7PostScopedActor(c,expectedRole,Date.parse(contract.researchExpiryUtc),conditionalFn);

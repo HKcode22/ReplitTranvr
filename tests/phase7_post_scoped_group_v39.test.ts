@@ -106,4 +106,17 @@ it("conditional page never disguises shared or uncertain cleanup errors as absen
  const duplicate=conditionalPageFixture();
  await expect(readPhase7ConditionalT6ScopedGroupPage(duplicate.pool,role,contract,profile,h("protocol"),[duplicate.ids[0],duplicate.ids[0]])).rejects.toThrow("CONDITIONAL_PAGE_SCOPE");
  expect(duplicate.pool.connect).not.toHaveBeenCalled();
+ const badDigest=conditionalPageFixture();
+ badDigest.ids[0].expectedSignedPacketSha256="not-a-digest";
+ await expect(readPhase7ConditionalT6ScopedGroupPage(badDigest.pool,role,contract,profile,h("protocol"),badDigest.ids)).rejects.toThrow("CONDITIONAL_T6_SCOPE");
+ expect(badDigest.pool.connect).not.toHaveBeenCalled();
+});
+it("conditional page rejects a failed final rollback rather than returning successful peers",async()=>{
+ const f=conditionalPageFixture(),implementation=f.query.getMockImplementation()!;
+ f.query.mockImplementation(async(sql:string,...args:any[])=>{
+  if(sql==="ROLLBACK")throw Error("lost final rollback");
+  return implementation(sql,...args);
+ });
+ await expect(readPhase7ConditionalT6ScopedGroupPage(f.pool,role,contract,profile,h("protocol"),f.ids)).rejects.toThrow("ROLLBACK_UNACKNOWLEDGED");
+ expect(f.release).toHaveBeenCalledWith(true);
 });
