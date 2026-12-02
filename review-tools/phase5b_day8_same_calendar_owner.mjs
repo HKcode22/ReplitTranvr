@@ -7,7 +7,7 @@ import {readFileSync,realpathSync,mkdirSync} from "node:fs";
 import {join,resolve} from "node:path";
 import {homedir} from "node:os";
 import {fileURLToPath} from "node:url";
-import pg from "pg";
+import {createRequire} from "node:module";
 import {DAY8_MIGRATIONS,validateDay8StagedReadinessReceipt,DAY8_STAGED_READINESS_CONFIRM} from "./v39_phase5b_day8_migration_stack_owner.mjs";
 import {DAY8_SAME_CALENDAR_CONFIRM,DAY8_SAME_CALENDAR_DEADLINE,inspectDay8TransferState,replaceUnusedDay8OwnerAuthorityOnce} from "./v39_phase5b_day8_successor_authority.mjs";
 import {ORIGINAL_MAIN,variableMap} from "./phase5b_day8_retire_owner.mjs";
@@ -72,7 +72,9 @@ async function cli(){
  let u;try{u=new URL(process.env.DATABASE_URL??"");}catch{hold("OWNER_DATABASE_URL");}
  need(["postgresql:","postgres:"].includes(u.protocol)&&decodeURIComponent(u.username)==="neondb_owner"&&u.password&&u.hostname.endsWith(".neon.tech")&&u.pathname==="/neondb"&&!u.hash&&u.searchParams.getAll("sslmode").length===1&&["require","verify-full"].includes(u.searchParams.get("sslmode"))&&[...u.searchParams.keys()].every(k=>["sslmode","channel_binding","connect_timeout","application_name"].includes(k)),"OWNER_TLS");
  u.searchParams.set("sslmode","verify-full");
- const open=async()=>{const c=new pg.Client({connectionString:u.toString(),connectionTimeoutMillis:8000,query_timeout:30000,application_name:"phase5b_day8_same_calendar_owner"});try{await c.connect();return c;}catch(e){await c.end().catch(()=>{});throw e;}};
+ // Metadata-only CI imports the pure guards without installing runtime dependencies.
+ const {Client}=createRequire(join(work,"package.json"))("pg");
+ const open=async()=>{const c=new Client({connectionString:u.toString(),connectionTimeoutMillis:8000,query_timeout:30000,application_name:"phase5b_day8_same_calendar_owner"});try{await c.connect();return c;}catch(e){await c.end().catch(()=>{});throw e;}};
  const dir=join(homedir(),".travnr-day8-same-calendar-"+head);
  conditionalOwnerPrivateDirectory(dir);
  const save=(key,value)=>conditionalOwnerDurableWrite(join(dir,key+".json"),value);

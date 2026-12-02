@@ -459,11 +459,11 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
      return r;
     },end:()=>real.end()};
    };
-   const stages=[],intents=[];
+   const stages=[],successorIntents=[];
    const transfer=await replaceUnusedDay8OwnerAuthorityOnce({open:fixedClockOpen,sqlBytes,main:nextMain,head:nextHead,actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,
-    assertScope:async x=>{stages.push(x.stage);},persistIntent:async x=>{intents.push(x);}});
+    assertScope:async x=>{stages.push(x.stage);},persistIntent:async x=>{successorIntents.push(x);}});
    assert.equal(transfer.status,"SUCCESSOR_POLICY_COMMITTED_NO_PAID_GO");assert.equal(transfer.policyRowsWritten,1);
-   assert.deepEqual(stages,["BEFORE_TRANSACTION","BEFORE_COMMIT"]);assert.equal(intents.length,1);
+   assert.deepEqual(stages,["BEFORE_TRANSACTION","BEFORE_COMMIT"]);assert.equal(successorIntents.length,1);
    const afterTransfer=await inspectDay8TransferState({open,sqlBytes,main:nextMain,head:nextHead,successor:true});
    assert.equal(afterTransfer.releaseAuthoritySha256,transfer.releaseAuthoritySha256);assert.equal(afterTransfer.counts.indexes,0);
    assert.equal(JSON.parse((await c.query("SELECT release_authority_receipt FROM phase6_private.day8_operation_policy_v39")).rows[0].release_authority_receipt).previousAuthorityReceipt,authority.receipt);
