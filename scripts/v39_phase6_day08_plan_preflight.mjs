@@ -164,6 +164,19 @@ export function requireHostedDay8StagedClaimScope(e,now=Date.now()){
  hold("HOSTED_DAY8_STAGED_CLAIM_SCOPE");
 }
 
+// The new claim preserves both historical pins. No clock, budget, identity,
+// signed-input, custody or child authority is established by this predicate.
+export function matchesHostedDay8SameCalendarClaim(e){
+ const h=e?.GITHUB_SHA;
+ return /^[a-f0-9]{40}$/.test(h??"")&&h!==DAY8_ORIGINAL_STAGED_MAIN&&
+  e.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA===h&&e.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA===h&&
+  e.P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM===h+":"+h&&
+  /^[a-f0-9]{64}$/.test(e.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256??"")&&
+  e.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256!==DAY8_ORIGINAL_STAGED_REVIEW&&
+  e.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA===DAY8_ORIGINAL_STAGED_MAIN&&
+  e.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM===DAY8_ORIGINAL_STAGED_MAIN+":"+DAY8_ORIGINAL_STAGED_MAIN&&
+  e.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM===DAY8_HOSTED_PREDECESSOR;
+}
 export const DAY8_PREPARE_WAKE_CONFIRM="PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER";
 export const DAY8_SOURCE_REVIEW_WAKE_CONFIRM="RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE";
 export function requireHostedDay8PausedScope(env,{allowPrepareWake=false,allowSourceReviewWake=false}={}){
@@ -186,17 +199,13 @@ export function requireHostedDay8PausedScope(env,{allowPrepareWake=false,allowSo
  const sameCalendarClaim=env?.P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM;
  const originalRoute=!sameCalendarClaim&&env?.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA===head&&
   env?.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM===head+":"+head;
- const successorPrepare=prepareWake&&!sourceReviewWake&&head!==DAY8_ORIGINAL_STAGED_MAIN&&
-  sameCalendarClaim===head+":"+head&&env.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED==="0"&&
-  env.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA===head&&
-  /^[a-f0-9]{64}$/.test(env.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256??"")&&
-  env.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256!==DAY8_ORIGINAL_STAGED_REVIEW&&
-  env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA===DAY8_ORIGINAL_STAGED_MAIN&&
-  env.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM===DAY8_ORIGINAL_STAGED_MAIN+":"+DAY8_ORIGINAL_STAGED_MAIN&&
-  env.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED==="false";
+ const successor=matchesHostedDay8SameCalendarClaim(env);
+ const successorPrepare=prepareWake&&!sourceReviewWake&&successor&&
+  env.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED==="0"&&env.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED==="false";
+ const successorSource=sourceReviewWake&&successor&&env.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED==="1";
  if(env?.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||env.GITHUB_REF!=="refs/heads/main"||
   (!scheduled&&!prepareWake&&!sourceReviewWake)||env.GITHUB_RUN_ATTEMPT!=="1"||typeof head!=="string"||!/^[a-f0-9]{40}$/.test(head)||
-  (!originalRoute&&!successorPrepare)||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==head||
+  (!originalRoute&&!successorPrepare&&!successorSource)||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==head||
   env.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM!==DAY8_HOSTED_PREDECESSOR||
   env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="false"||env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
   env.V39_P5_MANIFEST_SHA256!==DAY8_HOSTED_MANIFEST||env.V39_P5_CALENDAR_HASH!==DAY8_HOSTED_CALENDAR||
