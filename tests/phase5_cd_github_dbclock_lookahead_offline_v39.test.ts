@@ -72,6 +72,20 @@ describe("Phase5 C+D GitHub early DB-clock PRE window, NO provider/queue writes"
   expect(sleeps).toEqual([2000]);
   expect(sqls.every(x=>x.startsWith("SELECT clock_timestamp()"))).toBe(true);
  });
+ it("checks out one restricted session for all polls and releases it before returning or STOP",async()=>{
+  for(const stop of [false,true]){
+   const e=env();let connects=0,releases=0,polls=0;
+   const db={query:async()=>{throw Error("REPEATED_POOL_CHECKOUT");},
+    connect:async()=>{connects++;return {
+     query:async()=>({rows:[{role:"phase5_fids_pre_writer_prod_20261107",now_utc:new Date(++polls===1?"2035-11-25T05:56:58.000Z":"2035-11-25T05:57:00.000Z") }]}),
+     release:()=>{releases++;}
+    };}};
+   const work=waitP5CdGithubSignedDueWindow(e,db,packets(),async()=>{if(stop)e.P5_CD_GH_PRE_STOP="1";});
+   if(stop)await expect(work).rejects.toThrow("REFUSED_P5_CD_GITHUB_PRE_");
+   else expect((await work).status).toBe("DUE_WINDOW");
+   expect(connects).toBe(1);expect(releases).toBe(1);expect(polls).toBe(stop?1:2);
+  }
+ });
  it("rejects STOP before SQL and wrong database role after a SELECT clock only",async()=>{
   let count=0;
   const db={query:async()=>{

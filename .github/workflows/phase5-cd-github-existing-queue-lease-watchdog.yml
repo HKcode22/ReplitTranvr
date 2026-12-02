@@ -136,7 +136,9 @@ jobs:
               ;;
             PHASE6_APPROVED)
               test "$P5_CD_GH_PHASE5_CANARY_APPROVED" != 1 || { echo HOLD_P6_LITERAL_GATE_P5_CD_GH_PHASE5_CANARY_APPROVED >&2; exit 2; }
-              test "$V39_PHASE6_PROCESS_ARMED" = 1 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2; }
+              # Existing current-scope reaper has no claim/provider path.
+              # Explicit paid disarm must not prevent safe lease cleanup.
+              [[ "$V39_PHASE6_PROCESS_ARMED" == 1 || ( "$V39_PHASE6_PROCESS_ARMED" == 0 && "$P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED" == 1 ) ]] || { echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2; }
               test "$V39_PHASE5_FREEZE_SIGNED" = 1 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE5_FREEZE_SIGNED >&2; exit 2; }
               ;;
             *)

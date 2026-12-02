@@ -90,7 +90,7 @@ export interface P5CdDueWaitReport{
  */
 export async function waitP5CdGithubSignedDueWindow(
  env:NodeJS.ProcessEnv,
- db:Pick<P5CdTaskExecutor,"query">,
+ db:Pick<P5CdTaskExecutor,"query">&{connect?:()=>Promise<Pick<P5CdTaskExecutor,"query">&{release:()=>void}>},
  packets:Map<string,P5CdVerifiedTaskPacket>,
  sleep:(ms:number)=>Promise<void>=
   ms=>new Promise(resolve=>setTimeout(resolve,ms)),
@@ -99,11 +99,17 @@ export async function waitP5CdGithubSignedDueWindow(
  requireP5CdGithubPreRelease(env,options);
  if(!db||typeof db.query!=="function"||typeof sleep!=="function")
   stop("MISSING_RESTRICTED_PRE_DB_CLOCK_READER");
+ // Keep one already verified restricted session for the bounded clock
+ // wait. Do not repeat connection/SET ROLE/catalog checks every five
+ // seconds. The per-poll current_user and release checks remain below.
+ // Release (destroy for the dedicated adapter) before any claim or write.
+ const session=typeof db.connect==="function"?await db.connect():undefined;
+ try{
  let first=NaN,last=NaN,polls=0,waitedMs=0;
  // 8-minute maximum; little 5-second sleeps avoid monopolizing runners.
  for(let i=0;i<=105;i++){
   requireP5CdGithubPreRelease(env,options);
-  const row=(await db.query(
+  const row=(await (session??db).query(
    "SELECT clock_timestamp() AS now_utc,current_user AS role"
   )).rows[0];
   if(row?.role!=="phase5_fids_pre_writer_prod_20261107")
@@ -144,4 +150,5 @@ export async function waitP5CdGithubSignedDueWindow(
   dbClockPolls:polls,waitedMs,
   paidProviderCalls:0,tasksClaimedByWaiter:0,tasksEnqueuedByWaiter:0,
   noDeadlineAccuracyGuaranteed:true};
+ }finally{session?.release();}
 }

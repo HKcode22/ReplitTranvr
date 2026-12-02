@@ -87,12 +87,23 @@ describe("Phase5 independent V0087 queue lease watchdog (NO provider)",()=>{
   expect(r).toMatchObject({claims:0,taskEnrollments:0,directSnapshotWrites:0,quarantinedUnknownWrite:1,readyAfterUnstartedLease:1,providerCalls:0,unknownWriteAutomaticallyRetried:false});
   expect(m.queries.length).toBe(2);expect(m.queries[1].args).toEqual([64]);
   for(const delta of [{P5_CD_GH_PRE_ROSTER_SHA256:hash},{P5_CD_GH_PRE_STOP:"1"},
-   {V39_PHASE6_PROCESS_ARMED:"0"},{V39_P5_RELEASE_SHA256:"c".repeat(64)},
+   {V39_PHASE6_PROCESS_ARMED:""},{V39_PHASE6_PROCESS_ARMED:"invalid"},{V39_P5_RELEASE_SHA256:"c".repeat(64)},
    {P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:"invalid"},{P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"0"},
    {RAPIDAPI_KEY:"CI_FORBIDDEN"},{P5_CD_GH_PRIVATE_CURRENT_APPROVED:"1"}]){
    const bad=mockDb();await expect(runP5CdGithubLeaseWatchdog({...e,...delta},bad.db)).rejects.toThrow();
    expect(bad.queries.length).toBe(0);
   }
+ });
+ it("current lease cleanup remains authorized during explicit paid disarm, never grants PRE admission",async()=>{
+  const e={...current(),V39_PHASE6_PROCESS_ARMED:"0"};
+  const m=mockDb(granted(),["MISSED","QUARANTINED"]);
+  const r=await runP5CdGithubLeaseWatchdog(e,m.db);
+  expect(r).toMatchObject({claims:0,taskEnrollments:0,directSnapshotWrites:0,providerCalls:0,quarantinedUnknownWrite:1,missedDeadlineOrExpiredSource:1});
+  expect(m.queries.length).toBe(2);
+  expect(()=>requireP5CdGithubPreRelease({...e,P5_CD_GH_PRE_ROSTER_SHA256:hash})).toThrow();
+  const stopped=mockDb();
+  await expect(runP5CdGithubLeaseWatchdog({...e,P5_CD_GH_PRE_STOP:"1"},stopped.db)).rejects.toThrow();
+  expect(stopped.queries.length).toBe(0);
  });
  it("requires V0092 and PRE grant, denies old broad claim and direct queue DML",async()=>{
   for(const delta of [
