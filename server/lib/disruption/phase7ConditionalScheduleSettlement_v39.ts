@@ -12,6 +12,7 @@ import {readPhase7ConditionalT6ScopedGroup} from "./phase7PostScopedGroup_v39";
 import type {P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleReceiptProducer_v39";
 import {readP6ConditionalSchedulePolicy,verifyP6ConditionalCommittedSchedulePair,conditionalScheduleReceiptSha256,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust,type P6ConditionalSchedulePolicy} from "./phase6ConditionalScheduleReceipts_v39";
 import type {P6PostCommittedScope} from "./phase6ActualPostOutcomeObservability_v39";
+import {decideP5LaterPreEvidencePath,type P5LaterPreEvidenceChoice} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 const TABLE="phase7_private.derived_release_bundle_v39",H=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const at=conditionalScheduleClock,sha=(v:string|Buffer)=>createHash("sha256").update(v).digest("hex");
@@ -65,6 +66,52 @@ function assemble(p:P6ConditionalSchedulePolicy,policySha256:string,contract:Pha
    groups:[{groupId:packet.packetId,split:t6.split,rows:rows.map(r=>({horizon:r.horizon,releaseRowId:r.releaseRowId}))}],sourceMappingPersisted:false,approvedForUse:true},
   conditional:{schema:"v39.phase7.conditional-schedule-target.v1",policySha256,derivedPacketSha256:packetSha256,targetName:"provider_schedule_revision_abs_ge_15_min",
    primaryHorizon:"T-6h",assessment:"FIRST_T_PLUS_2H",physicalGateOutCertified:false,rows:[{releaseRowId:t6.releaseRowId,value,censoring:"observed"}]}};
+}
+
+/** S012: construct the prospective independent T6 PRE-derived DRAFT using an
+ * existing original, durable one-row fragment; T24 is not a prerequisite.
+ * This is NOT an authenticated POST receipt, observed label, settlement,
+ * storage approval, V0116 upgrade, or substitute for the witnessed path.
+ * The independent private reviewer and future distinct signer/SQL path must
+ * authenticate the claims before any admission or derived write. */
+export function prepareP7StandaloneT6ConditionalPreDraft(
+ contract:Phase7DerivedReleaseContract,fragment:Phase7StoredPreFragment,
+ scope:{review:P5LaterPreEvidenceChoice;independentlyApprovedProtocolSha256:string;expectedProfileSha256:string}
+){
+ if(!scope||!scope.review||scope.review.horizon!=="T-6h"||
+  decideP5LaterPreEvidencePath(scope.review,scope.independentlyApprovedProtocolSha256)!=="STANDALONE_ASOF_LATER_MISSING_T24")
+  hold("STANDALONE_T6_REVIEW_REQUIRED");
+ if(!UUID.test(fragment?.groupId??"")||!H.test(scope.expectedProfileSha256)||
+  fragment.contractSha256!==hash(contract)||fragment.profileSha256!==scope.expectedProfileSha256||
+  fragment.packet?.rows?.length!==1||!contract.allowedHorizons.includes("T-6h")||
+  sha(serializePhase7DerivedReleasePacket(contract,fragment.packet))!==fragment.packetSha256)
+  hold("STANDALONE_ORIGINAL_FRAGMENT_BINDING");
+ const r=fragment.packet.rows[0];
+ if(r.horizon!=="T-6h"||r.censoring!=="not_due"||
+  (r.qualityFlags&P7_NO_VERIFIED_LABEL)!==0||
+  Object.values(r.labelBuckets).some(v=>v!==null))
+  hold("STANDALONE_T6_ORIGINAL_PRE_ONLY");
+ // The PRE row ID, features, cohort, missingness and split remain immutable;
+ // physical labels cannot appear in this separate conditional draft.
+ const prepared={...r,featureBuckets:{...r.featureBuckets},labelBuckets:{...r.labelBuckets},missingness:{...r.missingness},
+  censoring:"censored" as const,qualityFlags:r.qualityFlags|P7_NO_VERIFIED_LABEL};
+ const packet=createPhase7DerivedReleasePacket(contract,[prepared],fragment.groupId),packetSha256=sha(serializePhase7DerivedReleasePacket(contract,packet));
+ return Object.freeze({
+  schema:"v39.phase7.prospective-standalone-t6-conditional-pre-draft.v1" as const,
+  packet,
+  standalone:{schema:"v39.phase7.standalone-t6-pre-association-draft.v1" as const,packetSha256,
+   reviewedProtocolSha256:scope.independentlyApprovedProtocolSha256,
+   primaryHorizon:"T-6h" as const,releaseRowId:prepared.releaseRowId,
+   missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED" as const,approvedForUse:false as const},
+  conditional:{schema:"v39.phase7.standalone-t6-post-pending.v1" as const,
+   targetName:"provider_schedule_revision_abs_ge_15_min" as const,
+   assessment:"FIRST_T_PLUS_2H" as const,primaryHorizon:"T-6h" as const,
+   releaseRowId:prepared.releaseRowId,value:null,
+   postReceiptAuthenticatedHere:false as const,physicalGateOutCertified:false as const},
+  sourceMappingPersisted:false as const,actualPreAndMissingT24CustodyAuthenticatedHere:false as const,
+  databaseWrites:0 as const,providerCalls:0 as const,
+  approvedForDurableStorage:false as const,settlementAuthorized:false as const
+ });
 }
 type ActualIssue=P6ConditionalPostReviewEnvelope;
 type Stored=ReturnType<typeof validateP7ConditionalScheduleBundle>&{approvalSha256:string};

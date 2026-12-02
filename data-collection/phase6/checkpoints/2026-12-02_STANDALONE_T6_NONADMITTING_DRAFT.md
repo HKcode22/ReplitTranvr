@@ -1,0 +1,21 @@
+# S012 / I217 / T214 — Prospective independent T6 conditional PRE-derived draft
+
+## Actual source slice
+
+PR #997 draft exact predecessor `1e04b1fd259d6ff3e8092ee661f7c8004e6bb35c` based on stable #996 `57cf3d152f235362f8c4a765068065e1038f214e`. In existing `phase7ConditionalScheduleSettlement_v39.ts`, export `prepareP7StandaloneT6ConditionalPreDraft` using the *existing* standalone no-T24 review decision `decideP5LaterPreEvidencePath`. It requires independently reviewed prospective standalone protocol, exact reviewed source response/native T semantics, original one-row T6 durable fragment verified against contract and expected profile, group UUID, and unchanged original packet hash. It emits a deterministic, separate, **non-admitting** single-T6 derived PRE draft with original feature buckets, opaque row ID, cohort/split/missingness and all physical labels null/censored. It contains no source response hash, source mapping, original identity, POST value, new physical label, provider action or database action.
+
+This is not a signed PRE/POST receipt, cryptographic verification of a reviewer, actual missing-T24 query or settlement writer. An upstream protected reader must independently verify actual source custody and missing T24 in a real SERIALIZABLE transaction. The draft flags `postReceiptAuthenticatedHere:false`, `approvedForDurableStorage:false`, `settlementAuthorized:false`, `databaseWrites:0`. It has a distinct `prospective-standalone-t6-conditional-pre-draft.v1` schema, and the existing V0116 paired bundle validator rejects it (no covert acceptance). Neither V0116 migration nor existing witnessed-only signed policy is modified.
+
+## Regression coverage and acceptance
+
+T214 adds synthetic tests to the existing `phase7_final_group_assembly_v39.test.ts`:
+- single T6 no T24, preserve original PRE row/features/missingness/UUID/cohort/split/physical-label censorship, zero writes or provider GETs;
+- deterministic packet hashing, no original SHA appearing in candidate, legacy paired validator refusal;
+- missing/aliased standalone protocol, forged T24 witness, wrong source/native review and absent review refuse;
+- wrong contract/profile/fragment hash, malformed group, forged physical label, T24 instead of T6, duplicate rows refuse.
+
+Actual hosted Vitest and disposable PG16 have NOT yet been executed on successor; I217/T214 remains CODE_COMPLETE_TEST_PENDING, DEPLOY_PENDING. Do not claim S012 complete. Required next implementation: distinct future-only signed T6 PRE/POST receipt and baseline, independent actual frozen source review, scoped SQL without T24 proof, separate approved sink constraint/writer and independent durable readback; then production evidence under an explicitly prospective authorized cohort. S024 15/5-minute future-only windows, S009 deployment and S014 Packet B parity remain separate unclosed scopes. No new failure family or simplification ID. Canonical counts now 60 F/217 I/214 T/10 C/38 S, 23 narrow F CLOSED and 37 NOT_CLOSED.
+
+## Safety and production
+
+Keep #996 and main unchanged, #997 draft. No Codex, Replit Agent, paid provider, new role/secret/gate, production Postgres write, historical policy widening, physical-label fabrication or retrospective replay. Do not remove necessary custody verification merely to make CI green.
