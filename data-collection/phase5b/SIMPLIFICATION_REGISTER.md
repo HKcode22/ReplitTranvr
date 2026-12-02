@@ -99,6 +99,7 @@
 | S023 | Overlapping production admission/arm/hosted and route flags complicate pause and restart | S009/F010/F046; verified workflow predicates | One clear authoritative pause, existing budget/STOP and retention, no extra scheduler | ENG_OPEN; pause confirmation owner pending |
 | S024 | Three-minute PRE execution window vs ten-minute wakes; paired comparator dependency | S012/F026/F041; actual signed cutoff geometry | Prospective as-of tolerances, actual timestamps, no post-cutoff data, separate standalone/paired estimands | DECISION_PENDING; no live change |
 | S025 | Heartbeat stale native cron observations despite actual relay-triggered worker runs | S011/F041; 46812512164 | Distinguish active route, actual missed deadlines and paused/not-applicable | ENG_OPEN investigation |
+| S026 | Intentional paid disarm causes red nonpaid scheduled jobs; cleanup depends on paid arming | S009/S011, F041/F060; actual 46814922465/46814922368/46814925962 | Explicit paused/no-work handling and safe independent cleanup-only scope; real config faults remain red | ENG_OPEN; no live change |
 
 ### How to close an S item
 
