@@ -121,7 +121,21 @@ test("complete synthetic protected T24 startup with the actual 31 checked-in cal
  assert.equal(admitP6CurrentT24Worker({...complete,GITHUB_EVENT_NAME:"workflow_dispatch",P6_PRIVATE_CURRENT_T24_DISPATCH_CONFIRM:P6_CURRENT_T24_DISPATCH_CONFIRM}).lanes,4);
  for(const k of ["P6_T24_CUSTODY_APPROVED","P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED","P6_NONPAID_DAILY_POLICY_SHA256","P6_PRIVATE_READER_DATABASE_URL","P5_CD_GH_PRE_ARMED"])assert.throws(()=>admitP6CurrentT24Worker({...complete,[k]:""}),undefined,k);
 });
-test("current T24 jobs project the protected conditional protocol marker into both execution scopes",()=>{
+test("I208/T205 current T24 jobs keep native protocol input and tokenless refusal-only legacy markers in both execution scopes",()=>{
  const workflow=readFileSync(".github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml","utf8");
- assert.equal(workflow.split("P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ (vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 != '' && vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 || vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 || '') }}").length-1,2);
+ const lines=workflow.split("\n");
+ const protocol=lines.filter(l=>l.trimStart().startsWith("P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:"));
+ assert.equal(protocol.length,2);
+ for(const line of protocol){
+  assert(line.includes("vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 || ''"));
+  assert(!line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256"));
+ }
+ const refusal=lines.filter(l=>l.trimStart().startsWith("P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:"));
+ assert.equal(refusal.length,2);
+ for(const line of refusal)assert(line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256"));
+ const recipe=lines.filter(l=>l.trimStart().startsWith("P6_PHASE5B_DERIVATION_APPROVAL_BASE64:"));
+ assert.equal(recipe.length,2);
+ for(const line of recipe)assert(line.includes("vars.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64"));
+ assert.match(workflow,/node scripts\/v39_phase5b_conditional_derived_exec_v39\.mjs npx --no-install tsx scripts\/v39_phase5_cd_github_one_queued_t24_witness_v39\.ts/);
+ assert.match(workflow,/node scripts\/v39_phase5b_conditional_derived_exec_v39\.mjs npx --no-install tsx scripts\/v39_phase6_private_current_t24_worker_v39\.mjs/);
 });
