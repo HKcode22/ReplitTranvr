@@ -7,6 +7,7 @@
  * reader does NOT claim to reverify the original (not stored) review wire.
  */
 import {createHash} from "node:crypto";
+import {P5_CD_V0087_OFFSETS_MS,P5_CD_PRE_COMMIT_MARGIN_MS,P5_CD_LEGACY_PRE_ROUTING_MS} from "./phase5CdDurableQueueClient_v39.ts";
 import {readP6StoredPrivateReviewOnce} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {hydrateP6DayEpochFullRegistriesReadOnly} from "./phase6DayEpochFullRegistryReadOnce_v39.mjs";
 import {inspectP6DayEpochExistingShardSemanticsNoGo} from "./phase6DayEpochOriginalSemanticHandoff_v39.mjs";
@@ -107,11 +108,11 @@ export function projectP6VerifiedLaterQueueRoster({index,hydrated,selector,trust
  let nearCutoffCount=0,expiredCutoffCount=0,standaloneCount=0;
  for(const {permit} of packets.values()){
   preflightP5Stage14ReviewedPermitV39(permit,policy.independentlyApprovedStandaloneProtocolSha256);
-  const cutoff=utc(permit.selectedTNativeUtc)-(permit.horizon==="T-6h"?21600000:5400000);
+  const cutoff=utc(permit.selectedTNativeUtc)-P5_CD_V0087_OFFSETS_MS[permit.horizon];
   if(cutoff>utc(later.hardLatestUtc)||cutoff<=utc(later.notBeforeUtc))
    hold("NATIVE_CUTOFF_OUTSIDE_SIGNED_SHARD_WINDOW");
-  if(cutoff<=now+2000)expiredCutoffCount++;
-  else if(cutoff<=now+660000)nearCutoffCount++;
+  if(cutoff<=now+P5_CD_PRE_COMMIT_MARGIN_MS)expiredCutoffCount++;
+  else if(cutoff<=now+P5_CD_LEGACY_PRE_ROUTING_MS)nearCutoffCount++;
   if(permit.reviewedStandaloneLaterNoT24)standaloneCount++;
  }
  const out={status:"VERIFIED_PRIVATE_LATER_QUEUE_ROSTER_PROJECTION_NO_GO",
@@ -217,7 +218,7 @@ export function selectP6DueLaterQueueSelectors(index,trust,policy){
   if(!Array.isArray(registry.entries)||registry.entries.length<1||registry.entries.length>96)
    hold("NATIVE_PRE_PRIORITY_REGISTRY_BOUND");
   const cutoffs=registry.entries.map(f=>{
-   const offset=f.expectedHorizon==="T-6h"?21600000:f.expectedHorizon==="T-90m"?5400000:null;
+   const offset=["T-6h","T-90m"].includes(f.expectedHorizon)?P5_CD_V0087_OFFSETS_MS[f.expectedHorizon]:null;
    if(offset===null)hold("NATIVE_PRE_PRIORITY_WRONG_HORIZON");
    const c=utc(f.expectedSelectedTNativeUtc)-offset;
    if(c<=utc(e.notBeforeUtc)||c>utc(e.hardLatestUtc))
@@ -294,7 +295,7 @@ export function chooseP6BoundedNativePreSelectors(candidates,observedDbClockUtc)
      x.cutoffs.some(c=>!Number.isSafeInteger(c)||c>utc(s.hardLatestUtc)))
    hold("INVALID_OR_DUPLICATE_NATIVE_PRE_SELECTION");
   seen.add(key);
-  const eligible=x.cutoffs.filter(c=>c>now+2000&&c<=now+660000);
+  const eligible=x.cutoffs.filter(c=>c>now+P5_CD_PRE_COMMIT_MARGIN_MS&&c<=now+P5_CD_LEGACY_PRE_ROUTING_MS);
   if(eligible.length)ranked.push({selector:s,first:Math.min(...eligible)});
  }
  ranked.sort((a,b)=>a.first-b.first||compareP6LaterSelectors(a.selector,b.selector));

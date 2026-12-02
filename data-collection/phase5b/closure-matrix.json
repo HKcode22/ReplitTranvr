@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-12-02T05:44:58.000Z",
-  "exactCandidate": "85b24412 39/39 S032 ENG_CLOSED; b52582b9 38/40 successful, 2 pending, no failures observed; I203/T200 current later roster read consolidation pending CI; no new scientific closure or production adoption.",
+  "exactCandidate": "b52582b9 40/40 I202/T199 ENG_CLOSED; ea4b8aa2 38/40 successful, 2 pending, zero failures observed; I204/T201 shared legacy timing consolidation pending CI; no scientific closure or production adoption.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
@@ -423,7 +423,8 @@
         "I197",
         "I201",
         "I202",
-        "I203"
+        "I203",
+        "I204"
       ],
       "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. I186/T183 exact 0ac40a55 13/13: parent-clock defect ENG_CLOSED, DEPLOY_PENDING; actual signed index and genuine cutoff-safe preservation remain VALIDATION_PENDING. No replay or authority transfer.",
       "closureStatus": "NOT_CLOSED",
@@ -707,7 +708,8 @@
         "I195",
         "I196",
         "I202",
-        "I203"
+        "I203",
+        "I204"
       ],
       "next": "Reconcile 46504710609/46515401473/46530722676 stale controller failures; later green 46552298266 still NEED_ATTENTION_NO_GO. Establish actual early draw and retention execution, independent of wake ACK. Actual #555 failed old-main DAILY_PREPARE; later #1019 actual zero due readback, not native cadence or deadline guarantee. Fix deployment rather than suppress true alert. I188/T185 workflow routing fix for retained retired Day8 metadata: candidate CI and authorized future ordinary adoption pending; no current recurrence claim.",
       "closureStatus": "NOT_CLOSED",
@@ -1422,8 +1424,8 @@
   },
   "registerCounts": {
     "failures": 60,
-    "implementations": 203,
-    "regressionScenarios": 200,
+    "implementations": 204,
+    "regressionScenarios": 201,
     "incompleteComponents": 10
   },
   "currentIteration": {
@@ -1431,12 +1433,14 @@
     "newImplementations": [
       "I201",
       "I202",
-      "I203"
+      "I203",
+      "I204"
     ],
     "newRegressionScenarios": [
       "T198",
       "T199",
-      "T200"
+      "T200",
+      "T201"
     ],
     "newComponents": 0,
     "newFailureClosures": 0,

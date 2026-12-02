@@ -15,7 +15,7 @@ import {
 } from "./phase5T24PreIndependentWitnessChain_v39";
 import {
  claimP5CdSignedRosterDueTasksV39,markP5CdStage14WriteStartedV39,
- acknowledgeP5CdStage14PostCommitV39,reapP5CdExpiredLeasesOnceV39,
+ acknowledgeP5CdStage14PostCommitV39,reapP5CdExpiredLeasesOnceV39,P5_CD_V0087_OFFSETS_MS,
  type P5CdClaimedTask,type P5CdTaskExecutor
 } from "./phase5CdDurableQueueClient_v39";
 import {
@@ -167,8 +167,7 @@ export function bindP5CdTaskToFrozenPermit(
     !Number.isFinite(Date.parse(task.sourceExpiresAtUtc)))
   hold("QUEUE_TASK_AND_FROZEN_PERMIT_IDENTITY_MISMATCH");
  const expected=new Date(Date.parse(task.selectedNativeTUtc)-
-  (task.horizon==="T-24h"?86_400_000:
-   task.horizon==="T-6h"?21_600_000:5_400_000)).toISOString();
+  P5_CD_V0087_OFFSETS_MS[task.horizon]).toISOString();
  if(expected!==task.predictionCutoffUtc)
   hold("QUEUE_CUTOFF_OR_NATIVE_T_CHANGED");
  return p;

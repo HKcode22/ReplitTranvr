@@ -4,6 +4,7 @@
  * and exact current signed SOURCE provenance before becoming a candidate.
  * The original V0100 enrollment and V0092 claim own real write authority. */
 import {createHash,createPublicKey} from "node:crypto";
+import {P5_CD_V0087_OFFSETS_MS,P5_CD_PRE_COMMIT_MARGIN_MS,P5_CD_LEGACY_PRE_ROUTING_MS} from "./phase5CdDurableQueueClient_v39.ts";
 import {sameP5ConditionalLaterReviewerScope} from "./phase5ExternalEd25519LaterShardReviewerVerify_v39.ts";
 import {deriveP6ConditionalT24Scope,deriveP6NativeT24PolicyTransition,readP6T24CurrentRegistrySet,readP6T24PrivateRegistryPackets} from "./phase6PrivateT24RegistryTransport_v39.mjs";
 import {verifyP5CdFrozenRoster} from "./phase5CdGithubBoundedPreTick_v39.ts";
@@ -77,8 +78,8 @@ export function chooseP6T24QueueRegistries(sets,trust,purpose){
     if(ids.has(e.flightInstanceId))hold("CROSS_DAY_DUPLICATE_FLIGHT");
     ids.add(e.flightInstanceId);
     const c=utc(e.cutoffUtc);
-    if(c<=at+2000){expired++;continue;}
-    if(purpose==="PRE_EXECUTION"&&c>at+660000)continue;
+    if(c<=at+P5_CD_PRE_COMMIT_MARGIN_MS){expired++;continue;}
+    if(purpose==="PRE_EXECUTION"&&c>at+P5_CD_LEGACY_PRE_ROUTING_MS)continue;
     due.push(c);
    }
    if(due.length)candidates.push({runDayIndex:x.runDayIndex,registrySha256:r.registrySha256,
@@ -117,10 +118,10 @@ export function projectP6T24QueuePackets(got,trust,purpose){
      p.runDayIndex!==got.runDayIndex||p.queryDigestSha256!==e.queryDigestSha256||p.selectedTNativeUtc!==e.selectedTNativeUtc||
      p.expectedReviewedReleaseSha256!==trust.releaseSha256||p.reviewedFrameSha256!==trust.expectedFrameSha256||
      p.reviewedConfigSha256!==trust.expectedConfigSha256||entry.witnessReview.expectedSelectedTVersion!==trust.expectedSelectedTVersion||
-     utc(p.selectedTNativeUtc)-86400000!==cutoff)
+     utc(p.selectedTNativeUtc)-P5_CD_V0087_OFFSETS_MS["T-24h"]!==cutoff)
    hold("ORIGINAL_T24_PERMIT_DRIFT");
   verifyP5T24PreWitnessCrossReview(p,entry.witnessReview);
-  if(cutoff<=now+2000||(purpose==="PRE_EXECUTION"&&cutoff>now+660000))continue;
+  if(cutoff<=now+P5_CD_PRE_COMMIT_MARGIN_MS||(purpose==="PRE_EXECUTION"&&cutoff>now+P5_CD_LEGACY_PRE_ROUTING_MS))continue;
   out.push({entry,cutoff,runDayIndex:got.runDayIndex,registrySha256:got.registrySha256,roster,rosterBytes,rosterSha256,files:[f]});
  }
  return out;

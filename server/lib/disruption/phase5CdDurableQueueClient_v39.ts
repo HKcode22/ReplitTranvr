@@ -46,9 +46,16 @@ export interface P5CdClaimedTask{
  leaseGeneration:string;
  leaseUntilUtc:string;
 }
-export const P5_CD_V0087_OFFSETS_MS={
+export const P5_CD_V0087_OFFSETS_MS=Object.freeze({
  "T-24h":86_400_000,"T-6h":21_600_000,"T-90m":5_400_000
-} as const;
+} as const);
+// Existing signed study geometry: V0087/V0092 claim SQL and Stage14
+// share these values. The routing envelope is derived, not another policy.
+// Do NOT widen these legacy values to apply a future study's tolerance.
+export const P5_CD_LEGACY_PRE_EARLY_MS=180_000;
+export const P5_CD_PRE_COMMIT_MARGIN_MS=2_000;
+export const P5_CD_PRE_LOOKAHEAD_MS=480_000;
+export const P5_CD_LEGACY_PRE_ROUTING_MS=P5_CD_LEGACY_PRE_EARLY_MS+P5_CD_PRE_LOOKAHEAD_MS;
 const HASH=/^[0-9a-f]{64}$/;
 const ID=/^[A-Za-z0-9_.:|-]{5,200}$/;
 const WORKER=/^[A-Za-z0-9_.:-]{5,96}$/;

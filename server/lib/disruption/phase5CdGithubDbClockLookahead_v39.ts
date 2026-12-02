@@ -11,14 +11,14 @@
  * This is a small-canary capacity improvement, NOT proof that GitHub cron
  * always fires in time. No DB session timer is promised after job cancels.
  */
-import type {P5CdTaskExecutor} from "./phase5CdDurableQueueClient_v39";
+import {P5_CD_V0087_OFFSETS_MS as OFFSETS,P5_CD_LEGACY_PRE_EARLY_MS as WINDOW_MS,
+ P5_CD_PRE_COMMIT_MARGIN_MS as SAFETY_MS,P5_CD_PRE_LOOKAHEAD_MS as LOOKAHEAD_MS,
+ P5_CD_LEGACY_PRE_ROUTING_MS,type P5CdTaskExecutor} from "./phase5CdDurableQueueClient_v39";
 import type {P5CdVerifiedTaskPacket}
  from "./phase5CdGithubBoundedPreTick_v39";
 import {requireP5CdGithubPreRelease}
  from "./phase5CdGithubPreReleaseGate_v39";
 
-const WINDOW_MS=180_000,SAFETY_MS=2_000,LOOKAHEAD_MS=480_000;
-const OFFSETS={"T-24h":86_400_000,"T-6h":21_600_000,"T-90m":5_400_000};
 const ISO=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 function stop(m:string):never{throw Error("REFUSED_P5_CD_GH_EARLY_PRE_"+m);}
 function exactMs(value:unknown):number{
@@ -46,7 +46,7 @@ export function decideP5CdUpcomingDueWindow(
  if(!(packets instanceof Map)||packets.size<1||packets.size>96)
   stop("BOUNDED_REVIEWED_PACKET_ROSTER_REQUIRED");
  let nearest=Infinity;
- let eligibleSignedCutoffs=0;
+ let eligibleSignedCutoffs=0,hasDue=false;
  for(const x of packets.values()){
   const p=x?.permit;
   if(!p||!Object.hasOwn(OFFSETS,p.horizon)||
@@ -57,15 +57,15 @@ export function decideP5CdUpcomingDueWindow(
   if(!Number.isFinite(cutoff))stop("INVALID_NATIVE_T_CUTOFF");
   if(cutoff<=now+SAFETY_MS)continue;
   const left=cutoff-now;
-  if(left<=WINDOW_MS){
-   return{status:"DUE_WINDOW",waitMs:0,
-    eligibleSignedCutoffs:eligibleSignedCutoffs+1};
-  }
-  if(left<=WINDOW_MS+LOOKAHEAD_MS){
+  if(left<=WINDOW_MS)hasDue=true;
+  if(left<=P5_CD_LEGACY_PRE_ROUTING_MS){
    nearest=Math.min(nearest,left-WINDOW_MS);
    eligibleSignedCutoffs++;
   }
  }
+ // Validate every packet and count the entire eligible signed roster,
+ // not just the prefix before the first due flight.
+ if(hasDue)return{status:"DUE_WINDOW",waitMs:0,eligibleSignedCutoffs};
  if(Number.isFinite(nearest))
   return{status:"WAIT_FOR_SIGNED_CUTOFF",
    waitMs:Math.max(0,Math.ceil(nearest)),eligibleSignedCutoffs};

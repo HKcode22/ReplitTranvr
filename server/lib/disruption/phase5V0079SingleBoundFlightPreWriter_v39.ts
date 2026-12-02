@@ -10,6 +10,7 @@
  * The separately commissioned reviewer must verify those outside this code.
  */
 import type {Pool,PoolClient} from "pg";
+import {P5_CD_LEGACY_PRE_EARLY_MS as MAX_EARLY_MS,P5_CD_PRE_COMMIT_MARGIN_MS as COMMIT_MARGIN_MS} from "./phase5CdDurableQueueClient_v39";
 import {
  buildPreSnapshot,persistPreSnapshot,PRE_HORIZON_OFFSET_MIN,
  type SelectedTMilestoneConfig,type PreHorizon
@@ -62,8 +63,6 @@ const GITHUB=/^[0-9]{5,25}$/;
 const ISO=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 const SLOTS=["HUB","MID_A","MID_B","REGIONAL"];
 const HORIZONS=["T-24h","T-6h","T-90m"];
-const MAX_EARLY_MS=180_000;
-const COMMIT_MARGIN_MS=2000;
 const CONDITIONAL_G5A_ID=/^leg:g5a:[a-f0-9]{64}$/;
 /** Only emitted for PostgreSQL SQLSTATE 40001 BEFORE COMMIT, after an
  * ACKNOWLEDGED ROLLBACK. Never emitted for ambiguous COMMIT or readback.

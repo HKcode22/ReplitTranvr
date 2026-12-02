@@ -1,4 +1,8 @@
 import {describe,it,expect} from "vitest";
+import {readFileSync} from "node:fs";
+import {P5_CD_V0087_OFFSETS_MS,P5_CD_LEGACY_PRE_EARLY_MS,P5_CD_PRE_COMMIT_MARGIN_MS,
+ P5_CD_PRE_LOOKAHEAD_MS,P5_CD_LEGACY_PRE_ROUTING_MS} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
+import {PRE_HORIZON_OFFSET_MIN} from "../server/lib/disruption/preSnapshotBuilder_v3";
 import {
  decideP5CdUpcomingDueWindow,waitP5CdGithubSignedDueWindow
 } from "../server/lib/disruption/phase5CdGithubDbClockLookahead_v39";
@@ -167,5 +171,38 @@ describe("Phase5 C+D GitHub early DB-clock PRE window, NO provider/queue writes"
   expect(r.status).toBe("DUE_WINDOW");
   expect(r.tasksClaimedByWaiter).toBe(0);
   expect(n).toBe(1);
+ });
+});
+
+// I204/T201: legacy signed timing stays unchanged until a separate
+// prospective manifest-bound SQL/runtime policy is adopted.
+describe("shared legacy PRE timing",()=>{
+ it("matches immutable V0087/V0092 claim geometry and the snapshot builder",()=>{
+  expect(P5_CD_LEGACY_PRE_EARLY_MS).toBe(180000);
+  expect(P5_CD_PRE_COMMIT_MARGIN_MS).toBe(2000);
+  expect(P5_CD_PRE_LOOKAHEAD_MS).toBe(480000);
+  expect(P5_CD_LEGACY_PRE_ROUTING_MS).toBe(660000);
+  for(const h of ["T-24h","T-6h","T-90m"] as const)
+   expect(P5_CD_V0087_OFFSETS_MS[h]).toBe(PRE_HORIZON_OFFSET_MIN[h]*60000);
+  for(const path of [
+   "migrations/staged/V0087__phase5_cd_durable_per_flight_horizon_queue_v39.sql",
+   "migrations/staged/V0092__phase5_cd_signed_roster_horizon_scoped_queue_claim_v39.sql"]){
+   const sql=readFileSync(path,"utf8");
+   expect(sql).toContain("prediction_cutoff_utc-INTERVAL '"+P5_CD_LEGACY_PRE_EARLY_MS/1000+" seconds'");
+   expect(sql).toContain("prediction_cutoff_utc>clock_timestamp()+INTERVAL '"+P5_CD_PRE_COMMIT_MARGIN_MS/1000+" seconds'");
+  }
+ });
+ it("counts every eligible packet independently of insertion order and never accepts post-cutoff timing",()=>{
+  const cutoff=Date.parse("2035-11-25T06:00:00.000Z"),now=new Date(cutoff-120000).toISOString();
+  const a=packets(),base=[...a.values()][0],extra="c".repeat(64);
+  const later={...base,packetSha256:extra,permit:{...base.permit,selectedTNativeUtc:new Date(Date.parse(native)+300000).toISOString()}};
+  a.set(extra,later);
+  const expected={status:"DUE_WINDOW",waitMs:0,eligibleSignedCutoffs:2};
+  expect(decideP5CdUpcomingDueWindow(now,a)).toEqual(expected);
+  expect(decideP5CdUpcomingDueWindow(now,new Map([...a].reverse()))).toEqual(expected);
+  expect(decideP5CdUpcomingDueWindow(new Date(cutoff-P5_CD_PRE_COMMIT_MARGIN_MS).toISOString(),packets()).status).toBe("NO_NEAR_SIGNED_CUTOFF");
+  expect(decideP5CdUpcomingDueWindow(new Date(cutoff+1).toISOString(),packets()).status).toBe("NO_NEAR_SIGNED_CUTOFF");
+  a.set(extra,{...later,permit:{...later.permit,selectedTNativeUtc:"invalid"}});
+  expect(()=>decideP5CdUpcomingDueWindow(now,a)).toThrow("FROZEN_NATIVE_T_OR_DB_CLOCK_NOT_CANONICAL");
  });
 });
