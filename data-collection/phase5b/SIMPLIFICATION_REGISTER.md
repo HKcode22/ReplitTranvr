@@ -225,3 +225,6 @@ Production remains exact old main with original V0121 paid authorization bound t
 
 
 **Dec1 I190/T187 (F007/F010, C009, S009):** Remove stale literal two-job denominator in existing Day8 owner nonpaid receipt verifier; actual current exact four named jobs, one successful protected preparation and three inert alternatives. Preserve original run identity, intent/ACK, no replay, and actual ledger evidence. CODE_COMPLETE_TEST_PENDING. I189/T186 exact 13d98a78 13/13 ENG_CLOSED scoped; original retirement not executed. [Checkpoint](checkpoints/2026-12-01_POST_ARM_CI_OVERLAP_REPAIRS.md).
+
+
+**I190 V6 integration:** preserve the strict full scripts-tree source equivalence; advance the sole build configuration pin to exact source 9b0476f8 rather than duplicate pins or relax the provenance assertion. Existing F025/I187/T184; exact successor CI pending.
