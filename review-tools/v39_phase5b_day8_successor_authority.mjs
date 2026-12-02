@@ -166,6 +166,39 @@ async function dbSuccessorClock(c){
  need(successorClock(x),"SUCCESSOR_ORIGINAL_ADMISSION_CLOCK");return x;
 }
 const originalUnusedPolicy=x=>x.row?.reviewed_main_sha===OWNER_PAID_MAIN&&x.row.release_authority_sha256===DAY8_ORIGINAL_AUTHORITY_DIGEST&&x.custody===0&&x.settlement===0&&x.stack.unresolvedStops===0;
+/** Owner-only aggregate preflight/readback. No row mutation, provider,
+ * key material or raw packet data leaves this function. Existing catalog and
+ * canonical typed authority checks remain the source of truth. */
+export async function inspectDay8TransferState({open,sqlBytes,main,head,successor=false,requirePublished=false}){
+ need(typeof open==="function"&&code(main)&&code(head)&&typeof successor==="boolean"&&typeof requirePublished==="boolean"&&(!requirePublished||successor),"TRANSFER_INSPECT_SCOPE");
+ const c=await open();let begun=false;
+ try{
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");begun=true;
+  await c.query("SET LOCAL statement_timeout='15000ms'; SET LOCAL lock_timeout='2000ms'");
+  const x=await policyState(c,reviewedDay8MigrationBodies(sqlBytes),"on",successor?3:2);
+  const q=await c.query(DAY8_SUCCESSOR_UNUSED_SQL,[MANIFEST,CALENDAR]);
+  need(q.rowCount===1,"SUCCESSOR_UNUSED_LEDGER");
+  const n=q.rows[0];
+  if(successor){
+   need(x.row?.reviewed_main_sha===main&&JSON.parse(x.row.release_authority_receipt).approvedHead===head&&x.custody===0&&x.settlement===0&&x.stack.unresolvedStops===0,"SUCCESSOR_POLICY_READBACK");
+   requireDay8SuccessorUnused({...n,indexes:0});
+   need(n.indexes===(requirePublished?1:0),"SUCCESSOR_PUBLICATION_DENOMINATOR");
+  }else{
+   need(main===OWNER_PAID_MAIN&&originalUnusedPolicy(x),"SUCCESSOR_ORIGINAL_CUSTODY_OR_POLICY");
+   requireDay8SuccessorUnused(n);
+  }
+  if(requirePublished){
+   const i=await c.query("SELECT revision,previous_index_sha256,retention_not_after_utc>clock_timestamp() AS live,committed_at_utc<=clock_timestamp() AS committed,payload_bytes IS NOT NULL AND encode(sha256(payload_bytes),'hex')=content_sha256 AS digest_ok,review_wire_bytes IS NOT NULL AS review_present FROM phase6_private.signed_run_day_index_revision_v39 WHERE manifest_sha256=$1 AND run_day_index=8",[MANIFEST]);
+   const v=i.rows[0];
+   need(i.rowCount===1&&Number(v.revision)===1&&v.previous_index_sha256===null&&v.live===true&&v.committed===true&&v.digest_ok===true&&v.review_present===true,"SUCCESSOR_LIVE_GENESIS_READBACK");
+  }
+  const observedAtUtc=(await context(c,"on")).at;
+  await c.query("ROLLBACK");begun=false;
+  return {status:requirePublished?"SUCCESSOR_LIVE_SIGNED_INDEX_OBSERVED_NO_PAID_GO":successor?"SUCCESSOR_UNUSED_POLICY_VERIFIED_NO_GO":"ORIGINAL_UNUSED_POLICY_VERIFIED_NO_GO",
+   main,head,observedAtUtc,counts:n,custody:x.custody,settlement:x.settlement,
+   releaseAuthoritySha256:x.row.release_authority_sha256,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+ }finally{try{if(begun)await c.query("ROLLBACK");}finally{await c.end();}}
+}
 /** No CLI entrypoint or paid arm. A future owner orchestrator must prove
  * exact reviewed merged release, disabled/drained old routes, complete
  * child history, fresh budget, retention and rights in assertScope. */

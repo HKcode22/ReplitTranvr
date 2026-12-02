@@ -435,6 +435,45 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    assert.equal(transitionIntents,0);
    assert.equal((await c.query("SELECT release_authority_receipt FROM phase6_private.day8_operation_policy_v39")).rows[0].release_authority_receipt,authority.receipt);
    assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_post_settlement_v39")).rows[0].n,1);
+   // Positive full transaction on the SAME disposable PG16 fixture. Remove
+   // ONLY synthetic prior evidence; production data are never connected.
+   // The authorization clock is a fixed fixture, all other queries, locks,
+   // constraints, transaction and independent connections execute real SQL.
+   await c.query("DELETE FROM phase6_private.day8_post_settlement_v39; DELETE FROM phase6_private.day8_operation_custody_v39");
+   await c.query("DELETE FROM clean.phase5_fids_physical_attempt_v39 WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
+   await c.query("DELETE FROM clean.phase5_fids_original_binding_v39 WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
+   await c.query("DELETE FROM clean.phase5_other_rest_physical_reservation_v39 WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
+   await c.query("DELETE FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
+   await c.query("CREATE TABLE IF NOT EXISTS clean.phase5_fids_github_prearm_v39(manifest_sha256 text,query_digest text)");
+   await c.query("ALTER TABLE phase6_private.signed_run_day_index_revision_v39 ADD COLUMN manifest_sha256 text,ADD COLUMN run_day_index int,ADD COLUMN revision int,ADD COLUMN previous_index_sha256 text,ADD COLUMN content_sha256 text,ADD COLUMN retention_not_after_utc timestamptz,ADD COLUMN committed_at_utc timestamptz,ADD COLUMN payload_bytes bytea,ADD COLUMN review_wire_bytes bytea");
+   await c.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,horizon,planned_dispatch_utc,rights_review_sha256,query_key) SELECT encode(sha256(convert_to('fixture-transfer-'||i,'UTF8')),'hex'),$1,8,'T-24h','2026-12-02T03:45:00Z',$2,'fixture-transfer-'||i FROM generate_series(1,192) i",[PILOT_MANIFEST,rights]);
+   const {inspectDay8TransferState}=await import("../review-tools/v39_phase5b_day8_successor_authority.mjs");
+   const nextMain="a".repeat(40),nextHead="b".repeat(40);
+   const before=await inspectDay8TransferState({open,sqlBytes,main:ownerScope.head,head:nextHead});
+   assert.equal(before.status,"ORIGINAL_UNUSED_POLICY_VERIFIED_NO_GO");assert.equal(before.counts.prepared,192);
+   const fixedClockOpen=async()=>{
+    const real=await open();
+    return {query:async(text,values)=>{
+     const r=await real.query(text,values);
+     if(text==="SELECT clock_timestamp() at"){assert.equal(r.rowCount,1);return {...r,rows:[{at:new Date("2026-12-02T01:00:00.000Z")}]};}
+     return r;
+    },end:()=>real.end()};
+   };
+   const stages=[],intents=[];
+   const transfer=await replaceUnusedDay8OwnerAuthorityOnce({open:fixedClockOpen,sqlBytes,main:nextMain,head:nextHead,actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,
+    assertScope:async x=>{stages.push(x.stage);},persistIntent:async x=>{intents.push(x);}});
+   assert.equal(transfer.status,"SUCCESSOR_POLICY_COMMITTED_NO_PAID_GO");assert.equal(transfer.policyRowsWritten,1);
+   assert.deepEqual(stages,["BEFORE_TRANSACTION","BEFORE_COMMIT"]);assert.equal(intents.length,1);
+   const afterTransfer=await inspectDay8TransferState({open,sqlBytes,main:nextMain,head:nextHead,successor:true});
+   assert.equal(afterTransfer.releaseAuthoritySha256,transfer.releaseAuthoritySha256);assert.equal(afterTransfer.counts.indexes,0);
+   assert.equal(JSON.parse((await c.query("SELECT release_authority_receipt FROM phase6_private.day8_operation_policy_v39")).rows[0].release_authority_receipt).previousAuthorityReceipt,authority.receipt);
+   await assert.rejects(replaceUnusedDay8OwnerAuthorityOnce({open:fixedClockOpen,sqlBytes,main:nextMain,head:nextHead,actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,assertScope:async()=>{},persistIntent:async()=>{throw Error("no second intent");}}),/OWNER_AUTHORITY_CATALOG_DRIFT|SUCCESSOR_ORIGINAL_CUSTODY_OR_POLICY/);
+   await assert.rejects(inspectDay8TransferState({open,sqlBytes,main:nextMain,head:nextHead,successor:true,requirePublished:true}),/SUCCESSOR_PUBLICATION_DENOMINATOR/);
+   const packet=Buffer.from("fixture-index-bytes-not-real-signature"),digestPacket=digest(packet);
+   await c.query("INSERT INTO phase6_private.signed_run_day_index_revision_v39(manifest_sha256,run_day_index,revision,content_sha256,retention_not_after_utc,committed_at_utc,payload_bytes,review_wire_bytes) VALUES($1,8,1,$2,clock_timestamp()+interval '1 hour',clock_timestamp(),$3,$3)",[PILOT_MANIFEST,digestPacket,packet]);
+   assert.equal((await inspectDay8TransferState({open,sqlBytes,main:nextMain,head:nextHead,successor:true,requirePublished:true})).status,"SUCCESSOR_LIVE_SIGNED_INDEX_OBSERVED_NO_PAID_GO");
+   await c.query("UPDATE phase6_private.signed_run_day_index_revision_v39 SET payload_bytes='bad'::bytea WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
+   await assert.rejects(inspectDay8TransferState({open,sqlBytes,main:nextMain,head:nextHead,successor:true,requirePublished:true}),/SUCCESSOR_LIVE_GENESIS_READBACK/);
   });
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
 });
