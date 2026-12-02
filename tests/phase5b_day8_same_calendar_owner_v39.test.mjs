@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
-import {TRANSFER_CI_PATHS,requireExactTransferCi,requireTransferVariables} from "../review-tools/phase5b_day8_same_calendar_owner.mjs";
+import {TRANSFER_CI_PATHS,requireExactTransferCi,requireTransferVariables,requireRetiredNonpaidIntent} from "../review-tools/phase5b_day8_same_calendar_owner.mjs";
 import {PILOT_PRE_REQUIRED_FLAGS} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 const head="a".repeat(40),old="3984639013b4672e0fa4690c8e5b0eb78f91a453",review="b".repeat(64);
 test("same-calendar owner release requires all exact applicable workflows, no pending or failed jobs",()=>{
@@ -34,4 +34,24 @@ test("owner entrypoints keep exact guarded order and shell syntax",()=>{
  assert(shell.includes('gh pr merge 993 -R "$R" --merge --match-head-commit "$H"'));
  assert(!shell.includes("--admin"));assert(!shell.includes("git reset --hard"));
  for(const phrase of ["replaceUnusedDay8OwnerAuthorityOnce","ACTUAL_STAGED_READINESS","SUCCESSOR_LIVE_SIGNED_INDEX","EXACT_PUBLISHED_RECEIVER","activation-intent",'await patch(ENABLE,"0","1")'])assert(js.includes(phrase)||phrase==="SUCCESSOR_LIVE_SIGNED_INDEX"&&js.includes("requirePublished:true"));
+});
+
+test("partial retirement recovery reconciles only the observed original intent and never repeats paid stages",()=>{
+ const x={schema:"v39.phase5b.day8-same-calendar-cutover-intent.v1",head:"4e0fc419dc23c0906e9f0e7fce81a8f7e59fab6c",oldMain:old,
+  previousAuthoritySha256:"0f6b1171d35123dabd87978a4cfe297895ff60b590a8935de4f734fbc6a1d087",
+  observedAtUtc:"2026-12-02T01:58:05.580Z",ownerApproved:true,independentHumanReview:false,automaticRetry:false};
+ assert.equal(requireRetiredNonpaidIntent(x),true);
+ for(const patch of [{head},{oldMain:head},{previousAuthoritySha256:review},{observedAtUtc:"2026-12-02T02:05:00.000Z"},{observedAtUtc:"invalid"},{automaticRetry:true},{ownerApproved:false},{independentHumanReview:true}])
+  assert.throws(()=>requireRetiredNonpaidIntent({...x,...patch}),/ORIGINAL_INTERRUPTED_INTENT/);
+ const shell=readFileSync("review-tools/phase5b_day8_same_calendar_cutover_owner.sh","utf8");
+ const owner=readFileSync("review-tools/phase5b_day8_same_calendar_owner.mjs","utf8");
+ assert(shell.includes("RECOVER_PAUSED_NONPAID_RELEASE) RECOVERY=true"));
+ assert(shell.includes("if [[ \"$CURRENT\" == \"$OLD\" ]];then"));
+ assert(shell.includes("EXACT_MERGED_NONPAID_RECOVERY"));
+ assert(shell.includes("DAY8_PAUSED_NONPAID_RELEASE_ADOPTED"));
+ assert(shell.includes('if [[ "$RECOVERY" == false ]];then adoption_clock_ok'));
+ const a=owner.slice(owner.indexOf(" if(recovery){"),owner.indexOf(' const dir=join(homedir(),".travnr-day8-same-calendar-"+head)'));
+ assert(a.includes("inspectDay8TransferState"));assert(a.includes("requireTransferVariables"));
+ assert(!a.includes("replaceUnusedDay8OwnerAuthorityOnce"));assert(!a.includes("await patch("));assert(!a.includes("await gh("));
+ assert(owner.includes("if(!recovery)deadline()"));
 });

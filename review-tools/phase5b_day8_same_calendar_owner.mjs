@@ -46,11 +46,24 @@ export function requireTransferVariables(repo,env,{main,pilot,review,enabled,sha
  for(const m of [repo,env])for(const k of ["P5_AUTO_SOURCE_DISPATCH_ENABLED","P5_POST_AUTO_DISPATCH_ENABLED","P5_T24_AUTO_DISPATCH_ENABLED"])need(!m.has(k)||m.get(k)==="false","LEGACY_ROUTE_ACTIVE");
  need(hash(repo.get("P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256"))&&!env.has("P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256"),"EXISTING_POST_COMMISSION_DRIFT");
 }
+// This is the observed interrupted owner intent, NOT authorization to
+// transfer the historical paid window. Only the no-paid recovery may use it.
+const RETIRED_INTENT_HEAD="4e0fc419dc23c0906e9f0e7fce81a8f7e59fab6c";
+export function requireRetiredNonpaidIntent(x){
+ need(x?.schema==="v39.phase5b.day8-same-calendar-cutover-intent.v1"&&x.head===RETIRED_INTENT_HEAD&&x.oldMain===OLD&&
+  x.previousAuthoritySha256===OLD_REVIEW&&x.ownerApproved===true&&x.independentHumanReview===false&&x.automaticRetry===false&&
+  typeof x.observedAtUtc==="string"&&Number.isFinite(Date.parse(x.observedAtUtc))&&Date.parse(x.observedAtUtc)<Date.parse(DAY8_SAME_CALENDAR_DEADLINE),
+  "ORIGINAL_INTERRUPTED_INTENT");
+ return true;
+}
 function deadline(){need(Date.now()<Date.parse(DAY8_SAME_CALENDAR_DEADLINE),"ORIGINAL_AUTHORIZATION_DEADLINE");}
 async function cli(){
  const [mode,head,...extra]=process.argv.slice(2);
- need(["PREFLIGHT","STAGE","ARM"].includes(mode)&&code(head)&&!extra.length&&process.env.GITHUB_ACTIONS!=="true"&&process.env.NODE_TLS_REJECT_UNAUTHORIZED!=="0","OWNER_CLI");
- deadline();
+ const recovery=mode==="VERIFY_RETIRED_UNUSED_NONPAID";
+ need(["PREFLIGHT","STAGE","ARM","VERIFY_RETIRED_UNUSED_NONPAID"].includes(mode)&&code(head)&&!extra.length&&process.env.GITHUB_ACTIONS!=="true"&&process.env.NODE_TLS_REJECT_UNAUTHORIZED!=="0","OWNER_CLI");
+ // Paid authority transfer/arm still has its original deadline. A code-only
+ // deployment of an already-disabled pilot must not depend on that clock.
+ if(!recovery)deadline();
  const ghEnv=conditionalOwnerGithubEnv(process.env);
  const get=p=>JSON.parse(execFileSync("gh",["api","--method","GET",p],{env:ghEnv,encoding:"utf8",timeout:20000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]}));
  const gh=conditionalOwnerGh(ghEnv);
@@ -58,10 +71,11 @@ async function cli(){
  const main=get(ROOT+"/git/ref/heads/main").object.sha,work=realpathSync(process.cwd());
  need(get("user").login==="HKcode22"&&get("repos/HKcode22/TravnrClockRelay/git/ref/heads/main").object.sha===RELAY,"OWNER_OR_RELAY_DRIFT");
  const git=(...args)=>execFileSync("git",args,{encoding:"utf8",timeout:20000,stdio:["ignore","pipe","pipe"]}).trim();
- need(git("rev-parse","HEAD")===(mode==="PREFLIGHT"?head:main)&&!git("status","--porcelain"),"EXACT_CLEAN_WORKSPACE");
+ const premerge=mode==="PREFLIGHT"||(recovery&&main===OLD);
+ need(git("rev-parse","HEAD")===(premerge?head:main)&&!git("status","--porcelain"),"EXACT_CLEAN_WORKSPACE");
  const p=get(ROOT+"/pulls/993"),candidate=get(ROOT+"/git/commits/"+head);
  need(p.number===993&&p.user?.login==="HKcode22"&&p.head.sha===head&&p.head.repo?.full_name===REPO&&p.base.ref==="main"&&p.base.repo?.full_name===REPO,"EXACT_OWNER_PR");
- if(mode==="PREFLIGHT")need(main===OLD&&p.base.sha===OLD&&p.state==="open"&&p.merged===false&&p.draft===false&&p.auto_merge===null&&p.mergeable===true,"READY_EXACT_PR");
+ if(premerge)need(main===OLD&&p.base.sha===OLD&&p.state==="open"&&p.merged===false&&p.draft===false&&p.auto_merge===null&&p.mergeable===true,"READY_EXACT_PR");
  else{
   const merge=get(ROOT+"/git/commits/"+main);
   need(main!==OLD&&p.merged===true&&p.merge_commit_sha===main&&merge.tree.sha===candidate.tree.sha&&JSON.stringify(merge.parents.map(x=>x.sha))===JSON.stringify([OLD,head]),"EXACT_MERGED_TREE");
@@ -75,6 +89,22 @@ async function cli(){
  // Metadata-only CI imports the pure guards without installing runtime dependencies.
  const {Client}=createRequire(join(work,"package.json"))("pg");
  const open=async()=>{const c=new Client({connectionString:u.toString(),connectionTimeoutMillis:8000,query_timeout:30000,application_name:"phase5b_day8_same_calendar_owner"});try{await c.connect();return c;}catch(e){await c.end().catch(()=>{});throw e;}};
+ if(recovery){
+  // Reconcile the recorded partial cutover using actual current disabled
+  // variables and exact old policy/unused ledger. No new intent, receipt,
+  // lock, policy write, claim, provider request or paid activation.
+  git("merge-base","--is-ancestor",RETIRED_INTENT_HEAD,head);
+  const priorDir=conditionalOwnerPrivateDirectory(join(homedir(),".travnr-day8-same-calendar-"+RETIRED_INTENT_HEAD),{create:false});
+  requireRetiredNonpaidIntent(conditionalOwnerReadJson(join(priorDir,"cutover-intent.json")));
+  for(const k of ["authority-intent","authority-readback","stage-variable-intent","claim-intent","claim-readback","activation-intent","activation-readback"])
+   need(!conditionalOwnerReadJson(join(priorDir,k+".json")),"ORIGINAL_TRANSFER_INTENT_PRESENT_INSPECT");
+  const scope={main,pilot:OLD,review:OLD_REVIEW,enabled:"0",shared:"false",claim:undefined};
+  requireTransferVariables(vars(false),vars(true),scope);
+  const actual=await inspectDay8TransferState({open,sqlBytes,main:OLD,head});
+  need(actual.releaseAuthoritySha256===OLD_REVIEW&&get(ROOT+"/git/ref/heads/main").object.sha===main&&get("repos/HKcode22/TravnrClockRelay/git/ref/heads/main").object.sha===RELAY,"ORIGINAL_POLICY_OR_MAIN_DRIFT");
+  requireTransferVariables(vars(false),vars(true),scope);
+  console.log(JSON.stringify({...actual,status:"RETIRED_UNUSED_NONPAID_RECOVERY_VERIFIED",deployedMain:main,phase6PaidGo:false,paidAuthorizationTransferred:false}));return;
+ }
  const dir=join(homedir(),".travnr-day8-same-calendar-"+head);
  conditionalOwnerPrivateDirectory(dir);
  const save=(key,value)=>conditionalOwnerDurableWrite(join(dir,key+".json"),value);

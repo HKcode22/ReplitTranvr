@@ -157,10 +157,19 @@ task_ok(){
 }
 # END ADOPTION TESTED GUARDS
 MODE="${1:-}";H="${2:-}"
-[[ "$#" == 2 && "$MODE" == STAGE_UNUSED_DAY8_SAME_CALENDAR_SUCCESSOR && "$H" =~ ^[a-f0-9]{40}$ ]] || hold EXACT_MODE
-adoption_clock_ok "$DISPOSITION" "$(date -u +%s)" || hold ORIGINAL_WINDOW_OPEN
-[[ "$(gh api user --jq .login)" == HKcode22 && "$(main "$R")" == "$OLD" && "$(main "$L")" == "$RELAY" ]] || hold OWNER_OR_MAIN
-[[ -f package.json && -d node_modules && -n "${DATABASE_URL:-}" && "$(git rev-parse HEAD)" == "$H" && -z "$(git status --porcelain)" ]] || hold EXACT_CLEAN_CANDIDATE_WORKSPACE
+RECOVERY=false
+[[ "$#" == 2 && "$H" =~ ^[a-f0-9]{40}$ ]] || hold EXACT_MODE
+case "$MODE" in
+ STAGE_UNUSED_DAY8_SAME_CALENDAR_SUCCESSOR) adoption_clock_ok "$DISPOSITION" "$(date -u +%s)" || hold ORIGINAL_WINDOW_OPEN;;
+ RECOVER_PAUSED_NONPAID_RELEASE) RECOVERY=true;;
+ *) hold EXACT_MODE;;
+esac
+CURRENT="$(main "$R")"
+[[ "$(gh api user --jq .login)" == HKcode22 && "$(main "$L")" == "$RELAY" && "$CURRENT" =~ ^[a-f0-9]{40}$ ]] || hold OWNER_OR_MAIN
+if [[ "$RECOVERY" == false ]];then [[ "$CURRENT" == "$OLD" ]] || hold ORIGINAL_MAIN_DRIFT;fi
+LOCAL="$(git rev-parse HEAD)"
+[[ -f package.json && -d node_modules && -n "${DATABASE_URL:-}" && -z "$(git status --porcelain)" ]] || hold EXACT_CLEAN_CANDIDATE_WORKSPACE
+[[ "$LOCAL" == "$H" || ( "$RECOVERY" == true && "$CURRENT" != "$OLD" && "$LOCAL" == "$CURRENT" ) ]] || hold EXACT_CLEAN_CANDIDATE_WORKSPACE
 D="$(mktemp -d)"
 trap 'rm -rf "$D"' EXIT
 trap 'echo "DAY8_TRANSFER_INTERRUPTED stage=$stage; inspect actual main/policy/pins; do not blindly repeat or re-enable old claim" >&2' ERR
@@ -233,11 +242,23 @@ all_pins(){
  done
 }
 pr="$(gh api "repos/$R/pulls/993")"
-candidate_ok "$H" <<<"$pr" || hold EXACT_READY_PR
+if [[ "$CURRENT" == "$OLD" ]];then candidate_ok "$H" <<<"$pr" || hold EXACT_READY_PR
+else
+ [[ "$RECOVERY" == true ]] || hold EXACT_MODE
+ merged_pr_ok "$H" "$CURRENT" <<<"$pr" || hold EXACT_MERGE_SCOPE
+ gh api "repos/$R/git/commits/$CURRENT" | merged_tree_ok "$H" "$(tree "$H")" || hold MERGE_TREE_DRIFT
+fi
 ci_review "$pr"
 PIN="$(sed -nE 's|^build = \["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39\.sh", "([0-9a-f]{40})"\]$|\1|p' .replit)"
 [[ "$PIN" =~ ^[a-f0-9]{40}$ ]] || hold V6_BUILD_PIN
 bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh "$PIN" --verify-only
+if [[ "$CURRENT" == "$OLD" ]];then
+ if [[ "$RECOVERY" == true ]];then
+  stage=RECONCILE_ALREADY_RETIRED_NONPAID
+  retired
+  bash "$D/pins.sh" "$OLD" "$RELAY" PAUSED > "$D/pins"
+  node review-tools/phase5b_day8_same_calendar_owner.mjs VERIFY_RETIRED_UNUSED_NONPAID "$H"
+ else
 stage=FRESH_UNUSED_AND_BUDGET_PREFLIGHT
 bash "$D/pins.sh" "$OLD" "$RELAY" PAUSED > "$D/pins"
 node review-tools/phase5b_day8_same_calendar_owner.mjs PREFLIGHT "$H"
@@ -248,6 +269,7 @@ stage=DISABLE_UNUSED_ORIGINAL_EXECUTABLE
 node "$D/retire.mjs" RETIRE_ORIGINAL_DAY8_UNUSED_EARLY_NO_REPLAY > "$D/original.json"
 cat "$D/original.json"
 original_disposition_ok "$DISPOSITION" < "$D/original.json" || hold UNUSED_ORIGINAL_NOT_PROVEN
+ fi
 retired
 bash "$D/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD" PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP
 all_pins check "$OLD"
@@ -266,9 +288,12 @@ at="$(jq -ser '.[]|select(.status=="P6_SOURCE_RESERVATION_AND_STOP_READONLY")|.a
 age="$(( $(date -u +%s) - $(date -u -d "$at" +%s) ))"
 ((age>=0 && age<=60)) || hold TASK_CENSUS_STALE
 [[ "$(gh api "repos/$R" --jq .allow_merge_commit)" == true ]] || hold MERGE_METHOD
-adoption_clock_ok "$DISPOSITION" "$(date -u +%s)" || hold ORIGINAL_WINDOW_OPEN
+if [[ "$RECOVERY" == false ]];then adoption_clock_ok "$DISPOSITION" "$(date -u +%s)" || hold ORIGINAL_WINDOW_OPEN;fi
 stage=TARGET_MERGE
 gh pr merge 993 -R "$R" --merge --match-head-commit "$H"
+else
+ stage=EXACT_MERGED_NONPAID_RECOVERY
+fi
 NEW="$(main "$R")"
 [[ "$NEW" != "$OLD" && "$NEW" =~ ^[a-f0-9]{40}$ ]] || hold MERGE_NOT_ACKNOWLEDGED
 pr="$(gh api "repos/$R/pulls/993")"
@@ -289,7 +314,14 @@ git fetch --no-tags "https://github.com/$R.git" "$NEW"
 [[ "$(git rev-parse FETCH_HEAD)" == "$NEW" && "$(main "$R")" == "$NEW" ]] || hold MERGED_FETCH_DRIFT
 git switch --detach "$NEW"
 bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh "$PIN" --verify-only
+if [[ "$RECOVERY" == true ]];then
+ stage=FINAL_RETIRED_NONPAID_READBACK
+ node review-tools/phase5b_day8_same_calendar_owner.mjs VERIFY_RETIRED_UNUSED_NONPAID "$H"
+ echo "DAY8_PAUSED_NONPAID_RELEASE_ADOPTED main=$NEW source_pin=$PIN"
+ echo "PUBLISH_EXISTING_CALLBACK_APP; ORIGINAL_PAID_AUTHORITY_RETIRED_NO_REPLAY"
+else
 stage=TRANSFER_EXISTING_AUTHORITY_AND_STAGE
 node review-tools/phase5b_day8_same_calendar_owner.mjs STAGE "$H"
 echo "DAY8_SUCCESSOR_STAGED_MAIN=$NEW SOURCE_PIN=$PIN"
 echo "PUBLISH_EXISTING_CALLBACK_APP_THEN_RUN_ARM; PAID_EXECUTION_NOT_ENABLED"
+fi
