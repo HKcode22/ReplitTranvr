@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildProgressReport, renderProgressMarkdown, reviewExactReleaseCi} from '../scripts/v39_phase5b_progress_report_v39.mjs';
+import {buildProgressReport, renderProgressMarkdown, reviewExactReleaseCi, reviewExactReleaseChecks} from '../scripts/v39_phase5b_progress_report_v39.mjs';
 const matrix=JSON.parse(readFileSync(new URL('../data-collection/phase5b/closure-matrix.json',import.meta.url)));
 const evidence={observedAtUtc:'2026-11-27T13:32:00Z',mainSha:'2b9cb404da863aede54d9069e440ff32bcf6d00e',sampleLimit:100,runs:[
  {id:1,lane:'SOURCE',headSha:'2b9cb404da863aede54d9069e440ff32bcf6d00e',status:'in_progress',conclusion:null},
@@ -658,4 +658,158 @@ test('T207 complete pagination is required and duplicate workflow paths across p
   [pages[0],{...pages[1],workflow_runs:[{...rows[100],path:rows[0].path}]}]]){
   assert.throws(()=>review({requiredPaths:[rows[100].path],pages:bad}),/HOLD_EXACT_RELEASE_CI_METADATA/);
  }
+});
+
+// T207 follow-up: exact observed #996 check-job metadata, not authority.
+const checkHead="57cf3d152f235362f8c4a765068065e1038f214e";
+const checkFixture=[
+ [143621591899,46926194193,126906619378,"exact-shell","success"],
+ [143621591302,46926194620,126906620653,"phase5b-runtime-compatibility","success"],
+ [143621591240,46926195078,126906622076,"verify-conditional-post-commission","skipped"],
+ [143621591088,46926194448,126906620138,"one-reviewed-later-flight-pre","skipped"],
+ [143621591079,46926195078,126906622076,"publish-one-conditional-post","skipped"],
+ [143621589681,46926194595,126906620612,"direct-protected-recovery-tick","skipped"],
+ [143621589643,46926194609,126906620620,"one-protected-bounded-session","skipped"],
+ [143621589448,46926194560,126906620490,"enroll-current-signed-day","skipped"],
+ [143621589354,46926194595,126906620612,"direct-readonly-verify","skipped"],
+ [143621589034,46926194560,126906620490,"enroll-current-signed-t24-day","skipped"],
+ [143621589033,46926194578,126906620576,"focused-guard","success"],
+ [143621588685,46926194599,126906620599,"one-approved-nonpaid-real-source-candidate-review","skipped"],
+ [143621588436,46926194253,126906619554,"bounded-reviewed-real-pre","skipped"],
+ [143621588234,46926194420,126906620077,"exact-signed-one-v0083-future-post","skipped"],
+ [143621588116,46926194420,126906620077,"exact-main-post-actors-only","skipped"],
+ [143621587187,46926194542,126906620429,"one-approved-queued-native-t24","skipped"],
+ [143621587031,46926194448,126906620138,"offline-admission-only","success"],
+ [143621586958,46926195078,126906622076,"conditional-post-offline-contract","success"],
+ [143621586854,46926194462,126906620179,"native-t24-source-original-readonly-handoff","skipped"],
+ [143621586628,46926194462,126906620179,"separately-authorized-signed-source-children","skipped"],
+ [143621586617,46926194462,126906620179,"separately-authorized-native-post-producer","skipped"],
+ [143621586609,46926194462,126906620179,"separately-authorized-native-later-pre-signed-day-batch","skipped"],
+ [143621586353,46926194462,126906620179,"private-day-source-parent-authentic-ro-review","skipped"],
+ [143621586337,46926194595,126906620612,"offline-direct-recovery","success"],
+ [143621586267,46926194462,126906620179,"hosted-day8-original-source-children","skipped"],
+ [143621586266,46926194609,126906620620,"offline-bounded-session-reconciliation","success"],
+ [143621586219,46926194542,126906620429,"current-private-native-t24","skipped"],
+ [143621586204,46926194683,126906620851,"no-paid-source-release-tests","success"],
+ [143621586201,46926194462,126906620179,"separately-authorized-future-v0083-post-gh-child","skipped"],
+ [143621586144,46926194462,126906620179,"separately-authorized-current-private-post-children","skipped"],
+ [143621586050,46926194599,126906620599,"offline-candidate-review-only","success"],
+ [143621586049,46926194462,126906620179,"separately-authorized-stored-source-children","skipped"],
+ [143621586043,46926194462,126906620179,"signed-main-source-queue-readonly","skipped"],
+ [143621585946,46926194462,126906620179,"separately-authorized-native-later-pre-gh-child","skipped"],
+ [143621585778,46926194462,126906620179,"separately-authorized-native-t24-gh-child","skipped"],
+ [143621585615,46926194572,126906620547,"actual-main-nonpaid-controller-heartbeat","skipped"],
+ [143621585490,46926194552,126906620482,"hosted-public-get","success"],
+ [143621585404,46926194950,126906621657,"source-isolation-and-atomic-secret-mock","success"],
+ [143621585399,46926194560,126906620490,"offline","success"],
+ [143621585198,46926194420,126906620077,"actual-post-partition-disposable-pg16","success"],
+ [143621584974,46926194253,126906619554,"test-offline-release-and-bound-tick","success"],
+ [143621584684,46926194420,126906620077,"offline-pr-no-provider","success"],
+ [143621584109,46926194369,126906619888,"real-restricted-postgres16-signed-day-index","success"],
+ [143621583957,46926194375,126906619923,"real-v0087-queue-existing-stage14","success"],
+ [143621583944,46926194324,126906619773,"prearmed-slot-${{ matrix.wave }}-${{ matrix.slot }}","skipped"],
+ [143621583620,46926194924,126906621594,"disposable-only","success"],
+ [143621583602,46926194369,126906619888,"signed-day-epoch-offline","success"],
+ [143621583181,46926194542,126906620429,"offline-queued-t24-packet-witness-and-stop","success"],
+ [143621583085,46926194166,126906619270,"reviewed-existing-queue-watchdog","skipped"],
+ [143621583058,46926194462,126906620179,"offline-admission-regression","success"],
+ [143621583036,46926194924,126906621594,"conditional-v0116-owner-real-pg16","success"],
+ [143621582940,46926194610,126906620610,"real-v0090-owner-pre-grants","success"],
+ [143621582897,46926194475,126906620231,"role-admission","success"],
+ [143621582733,46926194572,126906620547,"offline-no-provider-regression","success"],
+ [143621582600,46926194221,126906619456,"protected-main-budget-catalog-readonly","skipped"],
+ [143621582535,46926195307,126906622751,"actual-queue-schema-and-recovery","success"],
+ [143621582524,46926194221,126906619456,"protected-main-day8-staged-readiness","skipped"],
+ [143621582287,46926194221,126906619456,"protected-main-one-day-nonpaid","skipped"],
+ [143621581714,46926194437,126906620074,"fixed-metadata-only","success"],
+ [143621581698,46926194652,126906620764,"public-repo-private-data-hold","success"],
+ [143621581679,46926194670,126906620791,"Exact positive ID / signed custody / PostgreSQL16 restricted writer","success"],
+ [143621581648,46926194562,126906620557,"prospective-t24-then-independent-committed-witness","success"],
+ [143621581432,46926194237,126906619483,"real-stage14-synthetic-parallel-pre-only","success"],
+ [143621581319,46926194592,126906620601,"real-stage14-fenced-claims-only","success"],
+ [143621580990,46926194437,126906620074,"conditional-query-owner-real-pg16","success"],
+ [143621580970,46926194553,126906620484,"actual-postgres","success"],
+ [143621580635,46926194103,126906619085,"actual-independent-t24-pre-commit-witness","success"],
+ [143621580443,46926194397,126906620003,"verify-offline-reviewed-receiver-build","success"],
+ [143621580379,46926194645,126906620730,"real-stage14-fenced-claims-only","success"],
+ [143621580341,46926194413,126906620036,"offline-safety","success"],
+ [143621580324,46926194273,126906619575,"real-v0087-queue-existing-stage14","success"],
+ [143621580264,46926194166,126906619270,"offline-watchdog-safety","success"],
+ [143621580160,46926194145,126906619258,"register-one-reviewed-source-flight","skipped"],
+ [143621579371,46926194677,126906620830,"actual-source-bound-v0091-registration","success"],
+ [143621579309,46926194221,126906619456,"offline-exact-admission-and-day-selection","success"],
+ [143621579284,46926194380,126906619949,"real-stage14-fenced-claims-only","success"],
+ [143621578685,46926194250,126906619528,"authentic-one-source-one-flight-pre","success"],
+ [143621578635,46926194324,126906619773,"real-pg16-no-provider","success"],
+ [143621578551,46926194364,126906619914,"stage24-no-provider-pre-horizon","success"],
+ [143621578139,46926194206,126906619458,"original-source-gate-offline-only","success"],
+ [143621577147,46926194145,126906619258,"offline-source-to-queue-admission","success"],
+ [143621576044,46926194238,126906619505,"authentic-v0083-other-rest-pg16","success"],
+ [143621574941,46926194132,126906619255,"real-v0090-owner-pre-grants","success"]
+].map(([id,runId,suiteId,name,conclusion])=>({id,name,head_sha:checkHead,status:'completed',conclusion,details_url:`https://github.com/HKcode22/ReplitTranvr/actions/runs/${runId}/job/${id}`,app:{id:15368,slug:'github-actions'},check_suite:{id:suiteId}}));
+// Explicit independently selected named integration jobs; do not derive the
+// required set from the check-run list in actual release use.
+const checkRequired=[
+ {runId:46926195078,name:'conditional-post-offline-contract'},
+ {runId:46926194677,name:'actual-source-bound-v0091-registration'},
+ {runId:46926194437,name:'conditional-query-owner-real-pg16'},
+ {runId:46926194437,name:'fixed-metadata-only'},
+ {runId:46926194413,name:'offline-safety'},
+ {runId:46926194397,name:'verify-offline-reviewed-receiver-build'}
+];
+const checkPages=(rows=checkFixture,total=rows.length)=>[{total_count:total,check_runs:rows}];
+const checkReview=(override={})=>reviewExactReleaseChecks({head:checkHead,expectedTotal:83,requiredJobs:checkRequired,pages:checkPages(),...override});
+test('T207 actual 83 check jobs: 50 executed successes, 33 skipped; no attempt or deployment proof',()=>{
+ const x=checkReview();
+ assert.equal(x.metadataPassed,true);assert.equal(x.observedJobCount,83);
+ assert.deepEqual(x.counts,{success:50,skipped:33,neutral:0,pending:0,otherTerminal:0});
+ assert.equal(x.required.length,6);assert.equal(x.additional.length,77);
+ assert.equal(x.workflowAttemptVerified,false);assert.equal(x.jobStepEvidenceVerified,false);
+ assert.equal(x.independentReleaseReviewVerified,false);assert.equal(x.productionDeploymentVerified,false);assert.equal(x.phase6PaidGo,false);
+});
+test('T207 same job name on a different run is not required evidence; omitted job/count is visible',()=>{
+ const dupe=checkFixture.filter(r=>r.name==='real-v0087-queue-existing-stage14');
+ assert.equal(dupe.length,2);
+ const run=r=>Number(r.details_url.match(/\/runs\/(\d+)\//)[1]);
+ const wanted=[{runId:run(dupe[0]),name:dupe[0].name}];
+ const rows=checkFixture.filter(r=>r.id!==dupe[0].id);
+ const x=checkReview({requiredJobs:wanted,pages:checkPages(rows)});
+ assert.equal(x.required[0].state,'MISSING');assert.equal(x.expectedCountMatched,false);assert.equal(x.metadataPassed,false);
+ assert.equal(checkReview({expectedTotal:84}).metadataPassed,false);
+});
+test('T207 required skipped/neutral/pending or unrelated red never certifies complete metadata',()=>{
+ const required=checkFixture.find(r=>r.name==='offline-safety'),extra=checkFixture.find(r=>r.name==='exact-shell');
+ for(const conclusion of ['skipped','neutral','failure','cancelled']){
+  const x=checkReview({pages:checkPages(checkFixture.map(r=>r===required?{...r,conclusion}:r))});
+  assert.equal(x.requiredPassed,false);assert.equal(x.metadataPassed,false);
+ }
+ const pending=checkReview({pages:checkPages(checkFixture.map(r=>r===required?{...r,status:'in_progress',conclusion:null}:r))});
+ assert.equal(pending.counts.pending,1);assert.equal(pending.metadataPassed,false);
+ const red=checkReview({pages:checkPages(checkFixture.map(r=>r===extra?{...r,conclusion:'failure'}:r))});
+ assert.equal(red.requiredPassed,true);assert.equal(red.allObservedAcceptable,false);assert.equal(red.metadataPassed,false);
+});
+test('T207 malformed check identity, old head, wrong app, duplicate run/name and partial pages refuse',()=>{
+ const first=checkFixture[0],rest=checkFixture.slice(1);
+ for(const bad of [
+  {...first,head_sha:exactHead},{...first,app:{id:99,slug:'github-actions'}},
+  {...first,details_url:first.details_url.replace('/HKcode22/ReplitTranvr/','/other/repo/')},
+  {...first,details_url:first.details_url+'?x=1'},
+  {...first,details_url:first.details_url.replace('/job/'+first.id,'/job/1')},
+  {...first,status:'queued',conclusion:'success'},{...first,name:'invalid\nname'},
+  {...first,check_suite:{id:rest[0].check_suite.id}}
+ ]){
+  assert.throws(()=>checkReview({pages:checkPages([bad,...rest])}),/HOLD_EXACT_RELEASE_CHECK_METADATA/);
+ }
+ const duplicate={...first,id:1,details_url:first.details_url.replace('/job/'+first.id,'/job/1')};
+ for(const pages of [[],checkPages(rest,83),checkPages([first,first,...rest.slice(1)]),checkPages([first,duplicate,...rest.slice(1)])]){
+  assert.throws(()=>checkReview({pages}),/HOLD_EXACT_RELEASE_CHECK_METADATA/);
+ }
+ assert.throws(()=>checkReview({requiredJobs:[checkRequired[0],checkRequired[0]]}),/HOLD_EXACT_RELEASE_CHECK_METADATA/);
+});
+test('T207 job inventory spans complete pages without silently truncating required or extra results',()=>{
+ const rows=Array.from({length:101},(_,i)=>({...checkFixture[0],id:i+1,name:'job-'+i,check_suite:{id:1000+i},details_url:'https://github.com/HKcode22/ReplitTranvr/actions/runs/'+(2000+i)+'/job/'+(i+1)}));
+ const pages=[{total_count:101,check_runs:rows.slice(0,100)},{total_count:101,check_runs:rows.slice(100)}];
+ const args={expectedTotal:101,requiredJobs:[{runId:2100,name:'job-100'}],pages};
+ assert.equal(checkReview(args).metadataPassed,true);
+ assert.throws(()=>checkReview({...args,pages:pages.slice(0,1)}),/HOLD_EXACT_RELEASE_CHECK_METADATA/);
 });

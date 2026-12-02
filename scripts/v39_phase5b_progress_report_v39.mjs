@@ -137,6 +137,56 @@ export function reviewExactReleaseCi({head,requiredPaths,retryableOfflinePaths=[
   githubMutations:0,databaseWrites:0,providerCalls:0,phase6PaidGo:false};
 }
 
+// Check jobs and workflow runs are different inventories. A complete
+// response from one endpoint is not evidence of completeness of the other.
+// The caller must supply independently reviewed exact run/name identities
+// and expected job count. This is metadata evidence, not job-step proof or
+// release authorization; the workflow-level reviewer remains independent.
+export function reviewExactReleaseChecks({head,requiredJobs,expectedTotal,pages}={}){
+ const invalid=()=>{throw Error('HOLD_EXACT_RELEASE_CHECK_METADATA');};
+ const pos=x=>Number.isSafeInteger(x)&&x>0;
+ const name=x=>typeof x==='string'&&x.length>0&&x.length<=256&&!/[\x00-\x1f\x7f]/.test(x);
+ const key=(runId,n)=>JSON.stringify([runId,n]);
+ if(!sha(head)||!Array.isArray(requiredJobs)||requiredJobs.length===0||
+    !requiredJobs.every(j=>j&&pos(j.runId)&&name(j.name))||
+    new Set(requiredJobs.map(j=>key(j.runId,j.name))).size!==requiredJobs.length||
+    !Number.isSafeInteger(expectedTotal)||expectedTotal<requiredJobs.length||expectedTotal>1000||
+    !Array.isArray(pages)||pages.length===0||pages.length>10)invalid();
+ const total=pages[0]?.total_count,rows=[],ids=new Set(),keys=new Set(),suiteRuns=new Map(),runSuites=new Map();
+ if(!Number.isSafeInteger(total)||total<0||total>1000||pages.length!==Math.max(1,Math.ceil(total/100)))invalid();
+ for(const p of pages){
+  if(!p||p.total_count!==total||!Array.isArray(p.check_runs)||p.check_runs.length!==Math.min(100,total-rows.length))invalid();
+  for(const r of p.check_runs){
+   const match=typeof r?.details_url==='string'&&/^https:\/\/github\.com\/HKcode22\/ReplitTranvr\/actions\/runs\/([1-9][0-9]*)\/job\/([1-9][0-9]*)$/.exec(r.details_url);
+   const runId=match?Number(match[1]):null,suiteId=r?.check_suite?.id,k=key(runId,r?.name);
+   if(!r||!pos(r.id)||ids.has(r.id)||!name(r.name)||!pos(runId)||!match||String(r.id)!==match[2]||
+      !pos(suiteId)||keys.has(k)||r.head_sha!==head||r.app?.slug!=='github-actions'||r.app?.id!==15368||
+      !runStates.has(r.status)||(r.status==='completed'?!terminalConclusions.has(r.conclusion):r.conclusion!==null)||
+      (suiteRuns.has(suiteId)&&suiteRuns.get(suiteId)!==runId)||(runSuites.has(runId)&&runSuites.get(runId)!==suiteId))invalid();
+   ids.add(r.id);keys.add(k);suiteRuns.set(suiteId,runId);runSuites.set(runId,suiteId);
+   rows.push({runId,name:r.name,jobId:r.id,suiteId,status:r.status,conclusion:r.conclusion});
+  }
+ }
+ if(rows.length!==total)invalid();
+ const by=new Map(rows.map(r=>[key(r.runId,r.name),r])),wanted=new Set(requiredJobs.map(j=>key(j.runId,j.name)));
+ const required=requiredJobs.map(j=>{
+  const r=by.get(key(j.runId,j.name));
+  if(!r)return {runId:j.runId,name:j.name,state:'MISSING'};
+  return {...r,state:r.status!=='completed'?'PENDING':r.conclusion==='success'?'SUCCESS':'TERMINAL_NON_SUCCESS'};
+ });
+ const additional=rows.filter(r=>!wanted.has(key(r.runId,r.name)));
+ const counts={success:0,skipped:0,neutral:0,pending:0,otherTerminal:0};
+ for(const r of rows)counts[r.status!=='completed'?'pending':['success','skipped','neutral'].includes(r.conclusion)?r.conclusion:'otherTerminal']++;
+ const expectedCountMatched=total===expectedTotal,requiredPassed=required.every(r=>r.state==='SUCCESS');
+ const allObservedAcceptable=total>0&&counts.pending===0&&counts.otherTerminal===0;
+ const metadataPassed=expectedCountMatched&&requiredPassed&&allObservedAcceptable;
+ return {schema:'v39.phase5b.exact-release-check-inventory.v1',head,expectedTotal,observedJobCount:total,counts,
+  expectedCountMatched,requiredPassed,allObservedAcceptable,metadataPassed,required,additional,
+  status:metadataPassed?'REVIEWED_CHECK_METADATA_SUCCESS_NOT_DEPLOY_AUTHORITY':'REVIEWED_CHECK_METADATA_INCOMPLETE',
+  independentReleaseReviewVerified:false,workflowAttemptVerified:false,jobStepEvidenceVerified:false,productionDeploymentVerified:false,
+  githubMutations:0,databaseWrites:0,providerCalls:0,phase6PaidGo:false};
+}
+
 export function buildProgressReport(matrix,evidence){
  if(!matrix||!date(matrix.asOfUtc)||!Array.isArray(matrix.failures)||!evidence||!date(evidence.observedAtUtc)||!sha(evidence.mainSha)||!Array.isArray(evidence.runs)||!Number.isSafeInteger(evidence.sampleLimit)||evidence.sampleLimit<evidence.runs.length)fail();
  const ids=new Set(),classes={NARROW_CORRECTION_RECORDED:0,EXACT_CI_GREEN_DEPLOYMENT_PENDING:0,PARTIAL_OR_OPEN:0,HISTORICAL_LOSS_NO_BACKFILL:0};
@@ -195,6 +245,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
    const result=reviewExactReleaseCi(JSON.parse(readFileSync(process.argv[3],'utf8')));
    process.stdout.write(JSON.stringify(result,null,2)+'\n');
    if(!result.requiredPassed)process.exitCode=2;
+  }else if(process.argv.length===4&&process.argv[2]==='--release-checks'){
+   const result=reviewExactReleaseChecks(JSON.parse(readFileSync(process.argv[3],'utf8')));
+   process.stdout.write(JSON.stringify(result,null,2)+'\n');
+   if(!result.metadataPassed)process.exitCode=2;
   }else{
    if(process.argv.length!==4)throw Error('USAGE');
    process.stdout.write(renderProgressMarkdown(buildProgressReport(JSON.parse(readFileSync(process.argv[2],'utf8')),JSON.parse(readFileSync(process.argv[3],'utf8')))));
