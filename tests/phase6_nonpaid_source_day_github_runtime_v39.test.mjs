@@ -382,6 +382,8 @@ test("T134/I208/T205 policy consumer census separates retired operational select
   "phase5-cd-github-bounded-pre-tick.yml",
   "phase5-cd-github-one-queued-t24-witness-main-manual.yml",
   "phase5-one-signed-day-source-child-dispatch.yml",
+  "phase5-one-signed-future-post-v0083-main-manual.yml",
+  "phase5b-conditional-post-commission.yml",
   "phase5-source-upcoming-queue-main-scheduled-readonly.yml",
   "phase6-direct-recovery-tick.yml",
   "phase6-private-later-enrollment.yml",
@@ -407,7 +409,7 @@ test("T134/I208/T205 policy consumer census separates retired operational select
     assert(!line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256"),name+":"+m[0]);
     assert(!line.includes("secrets.P6_PHASE5B_CONDITIONAL_"),name+":"+m[0]);
    }else{
-    // Remaining legacy/manual consumers retain the original exact atomic selector check.
+    // The remaining historical SOURCE custody consumer retains its original exact atomic selector check.
     assert.ok(line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 != ''"),name+":"+m[0]);
     assert.ok(line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 == '' && "+m[0]),name+":"+m[0]);
     assert.ok(line.includes("secrets.P6_PHASE5B_CONDITIONAL_"+m[1]+"_"+m[2]),name+":"+m[0]);
@@ -418,8 +420,6 @@ test("T134/I208/T205 policy consumer census separates retired operational select
  }
  assert.deepEqual(direct.sort(),[...retired].sort());
  assert.deepEqual(legacy.sort(),[
-  "phase5-one-signed-future-post-v0083-main-manual.yml",
-  "phase5b-conditional-post-commission.yml",
   "phase6-nonpaid-source-day-prepare-publish.yml"
  ].sort());
  const wf=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");

@@ -420,3 +420,23 @@ test("I208/T205 operational legacy selection retired; historical custody retaine
  const historical=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
  assert.match(historical,/VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER/);
 });
+
+test("I208/T205 manual POST and commissioning use only native predecessor inputs and the fixed tokenless wrapper",()=>{
+ for(const [name,scopes] of [["phase5-one-signed-future-post-v0083-main-manual.yml",1],["phase5b-conditional-post-commission.yml",2]]){
+  const y=readFileSync(".github/workflows/"+name,"utf8"),lines=y.split("\n");
+  assert.doesNotMatch(y,/secrets\.P6_PHASE5B_CONDITIONAL_(?:DAILY_POLICY|SIGNING_POLICY|TRANSPORT_TRUST)_(?:BASE64|SHA256)/,name);
+  for(const suffix of ["BASE64","SHA256"]){
+   const inputs=lines.filter(l=>l.trimStart().startsWith("P6_NONPAID_DAILY_POLICY_"+suffix+":"));
+   assert.equal(inputs.length,scopes,name+":"+suffix);
+   for(const input of inputs)assert(input.includes("secrets.P6_NONPAID_DAILY_POLICY_"+suffix),name);
+  }
+  const stale=lines.filter(l=>l.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256"));
+  assert.equal(stale.length,scopes,name);for(const line of stale)assert(line.includes("P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:"),name);
+  assert.equal(lines.filter(l=>l.trimStart().startsWith("P6_PHASE5B_DERIVATION_APPROVAL_BASE64:")).length,scopes,name);
+  for(const mode of name.startsWith("phase5b-")?["commission pre-key","commission post-key","commission verify","publish"]:["reviewer start reviewer","child"])
+   assert(y.includes("scripts/v39_phase6_conditional_post_runtime_v39.ts "+mode),name+":"+mode);
+ }
+ const wrapper=readFileSync("scripts/v39_phase6_conditional_post_runtime_v39.ts","utf8");
+ assert.match(wrapper,/deriveP6ConditionalRuntimeEnvironment\(original,targets\[mode\]\)/);
+ assert.match(wrapper,/mode==="commission"\|\|mode==="publish"\|\|original\.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"/);
+});
