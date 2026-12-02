@@ -181,10 +181,23 @@ export function requireHostedDay8PausedScope(env,{allowPrepareWake=false,allowSo
   env.GITHUB_ACTOR==="HKcode22"&&env.GITHUB_TRIGGERING_ACTOR==="HKcode22"&&
   env.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED==="true"&&env.P6_PRIVATE_SOURCE_REVIEW_MODE==="stored"&&
   env.P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM===DAY8_SOURCE_REVIEW_WAKE_CONFIRM&&!env.P6_NONPAID_SOURCE_CONFIRM;
+ // The prospective claim authorizes only an explicit nonpaid signing wake
+ // while the pilot and shared reviewer are disabled; historical pins remain.
+ const sameCalendarClaim=env?.P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM;
+ const originalRoute=!sameCalendarClaim&&env?.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA===head&&
+  env?.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM===head+":"+head;
+ const successorPrepare=prepareWake&&!sourceReviewWake&&head!==DAY8_ORIGINAL_STAGED_MAIN&&
+  sameCalendarClaim===head+":"+head&&env.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED==="0"&&
+  env.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA===head&&
+  /^[a-f0-9]{64}$/.test(env.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256??"")&&
+  env.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256!==DAY8_ORIGINAL_STAGED_REVIEW&&
+  env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA===DAY8_ORIGINAL_STAGED_MAIN&&
+  env.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM===DAY8_ORIGINAL_STAGED_MAIN+":"+DAY8_ORIGINAL_STAGED_MAIN&&
+  env.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED==="false";
  if(env?.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||env.GITHUB_REF!=="refs/heads/main"||
   (!scheduled&&!prepareWake&&!sourceReviewWake)||env.GITHUB_RUN_ATTEMPT!=="1"||typeof head!=="string"||!/^[a-f0-9]{40}$/.test(head)||
-  env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA!==head||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==head||
-  env.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM!==head+":"+head||env.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM!==DAY8_HOSTED_PREDECESSOR||
+  (!originalRoute&&!successorPrepare)||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==head||
+  env.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM!==DAY8_HOSTED_PREDECESSOR||
   env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="false"||env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
   env.V39_P5_MANIFEST_SHA256!==DAY8_HOSTED_MANIFEST||env.V39_P5_CALENDAR_HASH!==DAY8_HOSTED_CALENDAR||
   env.P6_NONPAID_SOURCE_REQUESTED_DAY||env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION||

@@ -132,3 +132,5 @@ I192/T189 (F010/F046,C009/S009) removes the never-before-commissioned-only opera
 
 
 Exact strict V6 callback source pin advanced to source commit 0cd8ecc82fd0eb29bfbcbf5746a200594435610f because preflight/runtime in scripts changed; pin-only successor, original equivalence and historical owner hashes unchanged. Exact-head CI pending.
+
+**I192/T189 continuation — nonpaid successor signing route (code, CI pending):** Extend the existing protected owner-dispatched current-calendar no-provider signing wake to an exact separately authorized successor claim while retaining original prepare pin and both historical claims. Require reviewed executable/digest, disabled pilot and shared reviewer, unchanged ordinary pause and frozen clocks. Runtime independently rejects scheduled successor wakes, SOURCE admission, missing claim and drift; actual workflow-expression regressions included. No owner orchestration, claim write, paid activation, production mutation or scientific recovery verified. #992 remains separate.
