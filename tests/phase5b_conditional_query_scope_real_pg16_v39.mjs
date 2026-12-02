@@ -328,7 +328,7 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    // so the production installer sees an absent stack. No production DROP.
    await c.query("DROP FUNCTION phase6_private.record_day8_post_settlement_v39(text,text,text,bigint,bigint,bigint,text,text,text,timestamptz,timestamptz,integer),phase6_private.read_day8_post_settlement_v39(text,text,text,bigint,bigint,bigint,text,text),phase6_private.day8_post_settlement_evidence_v39(text,text,text,bigint),phase6_private.check_day8_post_settlement_scope_v39(text,text,text,bigint,bigint,bigint),phase6_private.append_day8_operation_custody_v39(text,text,text,bigint,integer,bigint),phase6_private.read_day8_operation_custody_v39(text,text,text),phase6_private.read_day8_t24_preservation_aggregate_v39(); DROP TABLE phase6_private.day8_post_settlement_v39,phase6_private.day8_operation_custody_v39,phase6_private.day8_operation_policy_v39");
    await c.query("CREATE TABLE clean.phase5_fids_cycle_budget_v39(manifest_sha256 text,cycle_api_ceiling int,other_category_reserved_units int,protected_api_floor_units int,physically_reserved_units int); CREATE TABLE clean.phase5_fids_cycle_rest_category_cap_v39(manifest_sha256 text,category text,ceiling_units int); CREATE TABLE clean.phase5_fids_utc_charge_budget_v39(manifest_sha256 text,charge_day_utc date,daily_api_ceiling int,daily_other_reserved_units int,physically_reserved_units int); CREATE TABLE clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256 text,charge_day_utc date,category text,planned_units int,physically_reserved_units int); CREATE TABLE clean.phase5_fids_exact_query_partition_v39(manifest_sha256 text,query_digest text,rest_category text); CREATE TABLE clean.phase5_other_rest_physical_reservation_v39(manifest_sha256 text,charged_utc_date date,rest_category text,approved_api_units int); ALTER TABLE clean.phase5_fids_physical_attempt_v39 ADD COLUMN charged_utc_date date");
-   const {DAY8_MIGRATIONS,inspectDay8MigrationStack,installDay8MigrationStack,reviewedDay8MigrationBodies}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+   const {DAY8_MIGRATIONS,inspectDay8MigrationStack,installDay8MigrationStack,reviewedDay8MigrationBodies}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
    const sqlBytes=DAY8_MIGRATIONS.map(([name])=>readFileSync("migrations/staged/"+name));
    const open=async()=>{const x=new pg.Client({connectionString:ownerUrl});await x.connect();return x;};
    let intents=0,checks=0;
@@ -345,7 +345,7 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_operation_policy_v39")).rows[0].n,0);
    await assert.rejects(installDay8MigrationStack(args),/ABSENT_STACK_AND_CLEAR_STOP_REQUIRED/);
    assert.equal(intents,2);assert.equal(checks,4);
-   const {commissionDay8HostedPolicyOnce,inspectDay8HostedPolicy}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+   const {commissionDay8HostedPolicyOnce,inspectDay8HostedPolicy}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
    const head="d".repeat(40),review=digest("staged-review"),scope={...args,head,review,assertScope:async()=>{},persistIntent:async()=>{}};
    assert.equal((await inspectDay8HostedPolicy(scope)).status,"POLICY_ABSENT_READBACK_ONLY");
    const staged=await commissionDay8HostedPolicyOnce(scope);assert.equal(staged.exactPolicy,true);assert.equal(staged.policyRowsWritten,1);
@@ -364,6 +364,116 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
     await assert.rejects(verifyHostedDay8EmptyCustody({reader,writer,ctx:{...ctx,reviewSha256:digest("wrong")}}),/READER_POLICY/);
     assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_operation_custody_v39")).rows[0].n,0);
    }finally{await Promise.allSettled([reader.end(),writer.end()]);}
+   // Only this disposable database: prove existing policy is never replaced,
+   // then clear the synthetic row to model the actual unused installed stack.
+   const {day8OwnerAdmissionAuthority,DAY8_OWNER_AUTHORITY_MIGRATION}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
+   const authority=day8OwnerAdmissionAuthority({actor:"HKcode22",main:"3984639013b4672e0fa4690c8e5b0eb78f91a453",head:"5cb08049526732c3ba93f2ab9a2db347858cbfa9",amendment:"23db3944093abf8f5bcb69a74cfb47a3b5cdad20"});
+   const ownerScope={...scope,head:"3984639013b4672e0fa4690c8e5b0eb78f91a453",review:authority.digest,authority,authoritySqlBytes:readFileSync(DAY8_OWNER_AUTHORITY_MIGRATION[0])};
+   await assert.rejects(commissionDay8HostedPolicyOnce(ownerScope),/POLICY_ORIGINAL_CUSTODY_PRESENT_NO_REPLAY/);
+   await c.query("DELETE FROM phase6_private.day8_operation_policy_v39");
+   await assert.rejects(commissionDay8HostedPolicyOnce({...ownerScope,review:digest("fake-review")}),/TYPED_OWNER_AUTHORITY/);
+   const ownerPolicy=await commissionDay8HostedPolicyOnce(ownerScope);
+   assert.equal(ownerPolicy.releaseAuthority,"OWNER_APPROVED_BOUNDED_PAID");assert.equal(ownerPolicy.independentApproval,false);assert.equal(ownerPolicy.authorityMigrationCommitted,true);
+   assert.equal((await inspectDay8HostedPolicy(ownerScope)).exactPolicy,true);
+   const typed=(await c.query("SELECT release_authority_kind,release_authority_receipt,release_authority_sha256,independent_review_sha256 FROM phase6_private.day8_operation_policy_v39")).rows[0];
+   assert.equal(typed.release_authority_kind,authority.kind);assert.equal(typed.release_authority_receipt,authority.receipt);assert.equal(typed.release_authority_sha256,authority.digest);assert.equal(typed.independent_review_sha256,authority.digest);
+   assert.equal(JSON.parse(typed.release_authority_receipt).independentHumanReview,false);
+   await assert.rejects(c.query("UPDATE phase6_private.day8_operation_policy_v39 SET release_authority_receipt='{}'"),e=>e.code==="23514");
+   await assert.rejects(c.query("UPDATE phase6_private.day8_operation_policy_v39 SET independent_review_sha256=$1",[digest("fake")]),e=>e.code==="428C9");
+   await assert.rejects(commissionDay8HostedPolicyOnce(ownerScope),/TABLE_CATALOG_DRIFT/);
+   const r2=await restricted(loginR,"phase6_private_frozen_reader_v39"),w2=await restricted(loginW,"phase6_private_frozen_publisher_v39");
+   try{
+    const {verifyHostedDay8EmptyCustody}=await import("../scripts/v39_phase5b_hosted_operation_custody_v39.mjs");
+    const {verifyHostedDay8SettlementReadiness}=await import("../scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs");
+    const ctx={head:ownerScope.head,reviewSha256:authority.digest,readerLogin:loginR,writerLogin:loginW};
+    assert.equal((await verifyHostedDay8EmptyCustody({reader:r2,writer:w2,ctx})).originalCustodyKeys,11);
+    assert.equal((await verifyHostedDay8SettlementReadiness({reader:r2,writer:w2,ctx,guard:async()=>{}})).status,"EXACT_RESTRICTED_SETTLEMENT_CATALOG_READY_NO_PAID_GO");
+    await assert.rejects(verifyHostedDay8EmptyCustody({reader:r2,writer:w2,ctx:{...ctx,reviewSha256:digest("fake-independent-review")}}),/READER_POLICY/);
+    await assert.rejects(r2.query("SELECT * FROM phase6_private.day8_operation_policy_v39"),e=>e.code==="42501");
+   }finally{await Promise.allSettled([r2.end(),w2.end()]);}
+
+   // Exact candidate statements on disposable PG16, then rollback. Frozen
+   // receipt clock is only a SQL fixture, not a production authorization.
+   const {day8SameCalendarSuccessorAuthority,day8SuccessorPolicyStatements,DAY8_SAME_CALENDAR_CONFIRM,replaceUnusedDay8OwnerAuthorityOnce}=await import("../review-tools/v39_phase5b_day8_successor_authority.mjs");
+   const prospective=day8SameCalendarSuccessorAuthority({actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,originalReceipt:authority.receipt,main:"a".repeat(40),head:"b".repeat(40),approvedAtUtc:"2026-12-02T01:00:00.000Z"});
+   await c.query("BEGIN");
+   try{
+    for(const step of day8SuccessorPolicyStatements(prospective)){
+     const written=await c.query(step.text,step.values);if(step.expectOne)assert.equal(written.rowCount,1);
+    }
+    const {rows:[replacement]}=await c.query("SELECT reviewed_main_sha,release_authority_receipt,release_authority_sha256,independent_review_sha256,writer_login::text,reader_login::text FROM phase6_private.day8_operation_policy_v39");
+    assert.equal(replacement.reviewed_main_sha,"a".repeat(40));assert.equal(replacement.release_authority_sha256,prospective.digest);
+    assert.equal(replacement.independent_review_sha256,prospective.digest);assert.equal(replacement.writer_login,loginW);assert.equal(replacement.reader_login,loginR);
+    assert.equal(JSON.parse(replacement.release_authority_receipt).previousAuthorityReceipt,authority.receipt);
+    for(const [sql,params] of [
+     ["UPDATE phase6_private.day8_operation_policy_v39 SET release_authority_receipt=$1",[authority.receipt]],
+     ["UPDATE phase6_private.day8_operation_policy_v39 SET reviewed_main_sha=$1",[ownerScope.head]],
+     ["UPDATE phase6_private.day8_operation_policy_v39 SET release_authority_sha256=$1",[authority.digest]]
+    ]){
+     await c.query("SAVEPOINT invalid_successor");
+     await assert.rejects(c.query(sql,params),e=>e.code==="23514");
+     await c.query("ROLLBACK TO SAVEPOINT invalid_successor");await c.query("RELEASE SAVEPOINT invalid_successor");
+    }
+   }finally{await c.query("ROLLBACK");}
+   assert.equal((await inspectDay8HostedPolicy(ownerScope)).exactPolicy,true);
+   // Actual retirement SQL on the installed disposable V0121 schema,
+   // not a mocked query. Synthetic rows here are never collection evidence.
+   const {readRetirementDb}=await import("../review-tools/phase5b_day8_retire_owner.mjs");
+   const empty=await readRetirementDb(open);
+   assert.equal(empty.identityOk,true);assert.equal(empty.exactPolicy,true);
+   assert.equal(empty.unresolvedStops,0);assert.deepEqual(empty.custody,[]);assert.deepEqual(empty.settlements,[]);
+   assert.equal(new Date(empty.dbNow).toISOString(),empty.dbNow);
+   await c.query("INSERT INTO phase6_private.day8_operation_custody_v39(operation,ordinal,reviewed_main_sha,parent_run_id,child_run_id) VALUES('POST:HUB',0,$1,99101,NULL),('POST:HUB',1,$1,99101,99102)",[ownerScope.head]);
+   await c.query("INSERT INTO phase6_private.day8_post_settlement_v39(slot,reviewed_main_sha,post_run_id,observed_at_utc,recorded_at_utc,evidence_expiry_utc,retained_pre_rows) VALUES('HUB',$1,99102,statement_timestamp(),statement_timestamp(),statement_timestamp()+interval '1 hour',2)",[ownerScope.head]);
+   const populated=await readRetirementDb(open);
+   assert.equal(populated.exactPolicy,true);
+   assert.deepEqual(populated.custody,[{operation:"POST:HUB",ordinal:0,reviewed_main_sha:ownerScope.head,parent:99101,child:null},{operation:"POST:HUB",ordinal:1,reviewed_main_sha:ownerScope.head,parent:99101,child:99102}]);
+   assert.deepEqual(populated.settlements,[{slot:"HUB",reviewed_main_sha:ownerScope.head,postRun:99102,beforeExpiry:true}]);
+   assert.deepEqual((await readRetirementDb(open)).custody,populated.custody);
+   let transitionIntents=0;
+   await assert.rejects(replaceUnusedDay8OwnerAuthorityOnce({open,sqlBytes,main:"a".repeat(40),head:"b".repeat(40),actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,assertScope:async()=>{},persistIntent:async()=>{transitionIntents++;}}),/SUCCESSOR_ORIGINAL_CUSTODY_OR_POLICY/);
+   assert.equal(transitionIntents,0);
+   assert.equal((await c.query("SELECT release_authority_receipt FROM phase6_private.day8_operation_policy_v39")).rows[0].release_authority_receipt,authority.receipt);
+   assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_post_settlement_v39")).rows[0].n,1);
+   // Positive full transaction on the SAME disposable PG16 fixture. Remove
+   // ONLY synthetic prior evidence; production data are never connected.
+   // The authorization clock is a fixed fixture, all other queries, locks,
+   // constraints, transaction and independent connections execute real SQL.
+   await c.query("DELETE FROM phase6_private.day8_post_settlement_v39; DELETE FROM phase6_private.day8_operation_custody_v39");
+   await c.query("DELETE FROM clean.phase5_fids_physical_attempt_v39 WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
+   await c.query("DELETE FROM clean.phase5_fids_original_binding_v39 WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
+   await c.query("DELETE FROM clean.phase5_other_rest_physical_reservation_v39 WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
+   await c.query("DELETE FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
+   await c.query("CREATE TABLE IF NOT EXISTS clean.phase5_fids_github_prearm_v39(manifest_sha256 text,query_digest text)");
+   await c.query("ALTER TABLE phase6_private.signed_run_day_index_revision_v39 ADD COLUMN manifest_sha256 text,ADD COLUMN run_day_index int,ADD COLUMN revision int,ADD COLUMN previous_index_sha256 text,ADD COLUMN content_sha256 text,ADD COLUMN retention_not_after_utc timestamptz,ADD COLUMN committed_at_utc timestamptz,ADD COLUMN payload_bytes bytea,ADD COLUMN review_wire_bytes bytea");
+   await c.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,horizon,planned_dispatch_utc,rights_review_sha256,query_key) SELECT encode(sha256(convert_to('fixture-transfer-'||i,'UTF8')),'hex'),$1,8,'T-24h','2026-12-02T03:45:00Z',$2,'fixture-transfer-'||i FROM generate_series(1,192) i",[PILOT_MANIFEST,rights]);
+   const {inspectDay8TransferState}=await import("../review-tools/v39_phase5b_day8_successor_authority.mjs");
+   const nextMain="a".repeat(40),nextHead="b".repeat(40);
+   const before=await inspectDay8TransferState({open,sqlBytes,main:ownerScope.head,head:nextHead});
+   assert.equal(before.status,"ORIGINAL_UNUSED_POLICY_VERIFIED_NO_GO");assert.equal(before.counts.prepared,192);
+   const fixedClockOpen=async()=>{
+    const real=await open();
+    return {query:async(text,values)=>{
+     const r=await real.query(text,values);
+     if(text==="SELECT clock_timestamp() at"){assert.equal(r.rowCount,1);return {...r,rows:[{at:new Date("2026-12-02T01:00:00.000Z")}]};}
+     return r;
+    },end:()=>real.end()};
+   };
+   const stages=[],successorIntents=[];
+   const transfer=await replaceUnusedDay8OwnerAuthorityOnce({open:fixedClockOpen,sqlBytes,main:nextMain,head:nextHead,actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,
+    assertScope:async x=>{stages.push(x.stage);},persistIntent:async x=>{successorIntents.push(x);}});
+   assert.equal(transfer.status,"SUCCESSOR_POLICY_COMMITTED_NO_PAID_GO");assert.equal(transfer.policyRowsWritten,1);
+   assert.deepEqual(stages,["BEFORE_TRANSACTION","BEFORE_COMMIT"]);assert.equal(successorIntents.length,1);
+   const afterTransfer=await inspectDay8TransferState({open,sqlBytes,main:nextMain,head:nextHead,successor:true});
+   assert.equal(afterTransfer.releaseAuthoritySha256,transfer.releaseAuthoritySha256);assert.equal(afterTransfer.counts.indexes,0);
+   assert.equal(JSON.parse((await c.query("SELECT release_authority_receipt FROM phase6_private.day8_operation_policy_v39")).rows[0].release_authority_receipt).previousAuthorityReceipt,authority.receipt);
+   await assert.rejects(replaceUnusedDay8OwnerAuthorityOnce({open:fixedClockOpen,sqlBytes,main:nextMain,head:nextHead,actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,assertScope:async()=>{},persistIntent:async()=>{throw Error("no second intent");}}),/OWNER_AUTHORITY_CATALOG_DRIFT|SUCCESSOR_ORIGINAL_CUSTODY_OR_POLICY/);
+   await assert.rejects(inspectDay8TransferState({open,sqlBytes,main:nextMain,head:nextHead,successor:true,requirePublished:true}),/SUCCESSOR_PUBLICATION_DENOMINATOR/);
+   const packet=Buffer.from("fixture-index-bytes-not-real-signature"),digestPacket=digest(packet);
+   await c.query("INSERT INTO phase6_private.signed_run_day_index_revision_v39(manifest_sha256,run_day_index,revision,content_sha256,retention_not_after_utc,committed_at_utc,payload_bytes,review_wire_bytes) VALUES($1,8,1,$2,clock_timestamp()+interval '1 hour',clock_timestamp(),$3,$3)",[PILOT_MANIFEST,digestPacket,packet]);
+   assert.equal((await inspectDay8TransferState({open,sqlBytes,main:nextMain,head:nextHead,successor:true,requirePublished:true})).status,"SUCCESSOR_LIVE_SIGNED_INDEX_OBSERVED_NO_PAID_GO");
+   await c.query("UPDATE phase6_private.signed_run_day_index_revision_v39 SET payload_bytes='bad'::bytea WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
+   await assert.rejects(inspectDay8TransferState({open,sqlBytes,main:nextMain,head:nextHead,successor:true,requirePublished:true}),/SUCCESSOR_LIVE_GENESIS_READBACK/);
   });
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
 });

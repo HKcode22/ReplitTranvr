@@ -50,6 +50,21 @@ describe("V39 build source identity", () => {
     expect(resolveBuildGitHead(reviewed, root)).toBe(reviewed);
   });
 
+  it("retains the reviewed runtime pin after an owner-tooling-only amendment", () => {
+    const root = makeRepo();
+    mkdirSync(join(root, "review-tools"));
+    writeFileSync(join(root, "review-tools", "owner.mjs"), "export const ownerProcedure = 1;\n");
+    git(root, ["add", "review-tools"]);
+    git(root, ["commit", "--quiet", "-m", "owner tooling baseline"]);
+    const reviewed = git(root, ["rev-parse", "HEAD"]);
+    writeFileSync(join(root, "review-tools", "owner.mjs"), "export const ownerProcedure = 2;\n");
+    git(root, ["add", "review-tools"]);
+    git(root, ["commit", "--quiet", "-m", "owner tooling only"]);
+    expect(resolveBuildGitHead(reviewed, root)).toBe(reviewed);
+    writeFileSync(join(root, "server", "index.ts"), "export const version = 2;\n");
+    expect(() => resolveBuildGitHead(reviewed, root)).toThrow("V39_BUILD_SOURCE_PIN_MISMATCH");
+  });
+
   it("rejects a valid ancestor whose executable inputs differ", () => {
     const root = makeRepo();
     const reviewed = git(root, ["rev-parse", "HEAD"]);

@@ -121,9 +121,10 @@
         "I182",
         "I183",
         "I184",
-        "I185"
+        "I185",
+        "I190"
       ],
-      "next": "Actual Dec1 01:46:31Z owner prewindow readback has eight zero counters and exactly two known actor-only SOURCE runs. Recheck at coordinated exact-main cutover; old runner termination and custody remain unproved. Hosted preparation, exact budget/admission, durable original intent/ACK and settlement remain unverified; staged aggregate projection is not required for the already available owner budget audit. No replay or automatic restart. Verify original physical-date/category headroom at each fresh prearm, separate from actual signed partition admission. Verify exact durable original intent/ACK readback, no replay and independent production evidence; hosted wiring remains open. Require actual zero unresolved database STOP in the same fresh hosted ledger snapshot; preserve no-authority/accounting distinction. Verify hosted read-only first-window readiness for each original horizon, independent witnessed admission and durable custody still required. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. Exact hosted operation custody installation, signed private input/history and end-to-end admission/settlement integration still required. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open.",
+      "next": "Actual Dec1 01:46:31Z owner prewindow readback has eight zero counters and exactly two known actor-only SOURCE runs. Recheck at coordinated exact-main cutover; old runner termination and custody remain unproved. Hosted preparation, exact budget/admission, durable original intent/ACK and settlement remain unverified; staged aggregate projection is not required for the already available owner budget audit. No replay or automatic restart. Verify original physical-date/category headroom at each fresh prearm, separate from actual signed partition admission. Verify exact durable original intent/ACK readback, no replay and independent production evidence; hosted wiring remains open. Require actual zero unresolved database STOP in the same fresh hosted ledger snapshot; preserve no-authority/accounting distinction. Verify hosted read-only first-window readiness for each original horizon, independent witnessed admission and durable custody still required. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. Exact hosted operation custody installation, signed private input/history and end-to-end admission/settlement integration still required. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open. I190/T187 corrects obsolete Day8 preparation owner job inventory; actual production four-job metadata verified, candidate CI pending, no new live owner rejection attributed.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -171,9 +172,14 @@
         "I181",
         "I182",
         "I183",
-        "I185"
+        "I185",
+        "I188",
+        "I189",
+        "I190",
+        "I191",
+        "I192"
       ],
-      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Verify fresh original T24 witnessed continuation only for newly admitted later SOURCE and exact Day8 settlement calendar; production acceptance separate. Verify hosted read-only first-window readiness for each original horizon, independent witnessed admission and durable custody still required. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open.",
+      "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Verify fresh original T24 witnessed continuation only for newly admitted later SOURCE and exact Day8 settlement calendar; production acceptance separate. Verify hosted read-only first-window readiness for each original horizon, independent witnessed admission and durable custody still required. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open. I188/T185 workflow routing fix for retained retired Day8 metadata: candidate CI and authorized future ordinary adoption pending; no current recurrence claim. I189/T186 explicit early-unused retirement option candidate; actual owner disposition and exact CI pending, no original paid authority transfer. I190/T187 corrects obsolete Day8 preparation owner job inventory; actual production four-job metadata verified, candidate CI pending, no new live owner rejection attributed. I191/T188 candidate same-calendar atomic authority primitive; exact CI and protected orchestration pending; no live reauthorization. I192/T189 existing protected staged readiness supports prospective disabled original without erasing claim; candidate CI and complete owner transition pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "release_reliability"
@@ -365,7 +371,8 @@
         "I069",
         "I082",
         "I094",
-        "I136"
+        "I136",
+        "I187"
       ],
       "next": "Preserve narrow correction; reopen only on material new evidence",
       "closureStatus": "CLOSED",
@@ -406,9 +413,10 @@
         "I170",
         "I171",
         "I175",
-        "I183"
+        "I183",
+        "I186"
       ],
-      "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred.",
+      "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. I186/T183 exact 0ac40a55 13/13: parent-clock defect ENG_CLOSED, DEPLOY_PENDING; actual signed index and genuine cutoff-safe preservation remain VALIDATION_PENDING. No replay or authority transfer.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -481,9 +489,10 @@
         "I164",
         "I167",
         "I168",
-        "I169"
+        "I169",
+        "I186"
       ],
-      "next": "Require genuine prospective SOURCE, distinct technical review/witness and restricted enrollment to atomic Stage14/Packet B. I169 prevents new later admissions without full original T24 witness proof; separate native and conditional tiers. No standalone authority inferred.",
+      "next": "Require genuine prospective SOURCE, distinct technical review/witness and restricted enrollment to atomic Stage14/Packet B. I169 prevents new later admissions without full original T24 witness proof; separate native and conditional tiers. No standalone authority inferred. I186/T183 exact 0ac40a55 13/13: parent-clock defect ENG_CLOSED, DEPLOY_PENDING; actual signed index and genuine cutoff-safe preservation remain VALIDATION_PENDING. No replay or authority transfer.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "preservation_admission"
@@ -677,9 +686,10 @@
         "I049",
         "I057",
         "I083",
-        "I172"
+        "I172",
+        "I188"
       ],
-      "next": "Reconcile 46504710609/46515401473/46530722676 stale controller failures; later green 46552298266 still NEED_ATTENTION_NO_GO. Establish actual early draw and retention execution, independent of wake ACK.",
+      "next": "Reconcile 46504710609/46515401473/46530722676 stale controller failures; later green 46552298266 still NEED_ATTENTION_NO_GO. Establish actual early draw and retention execution, independent of wake ACK. Actual #555 failed old-main DAILY_PREPARE; later #1019 actual zero due readback, not native cadence or deadline guarantee. Fix deployment rather than suppress true alert. I188/T185 workflow routing fix for retained retired Day8 metadata: candidate CI and authorized future ordinary adoption pending; no current recurrence claim.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -756,9 +766,12 @@
         "I104",
         "I106",
         "I112",
-        "I142"
+        "I142",
+        "I189",
+        "I191",
+        "I192"
       ],
-      "next": "Paused exact cutover succeeded; preserve recovery safeguards for future coordinated releases.",
+      "next": "Paused exact cutover succeeded; preserve recovery safeguards for future coordinated releases. I189/T186 explicit early-unused retirement option candidate; actual owner disposition and exact CI pending, no original paid authority transfer. I191/T188 candidate same-calendar atomic authority primitive; exact CI and protected orchestration pending; no live reauthorization. I192/T189 existing protected staged readiness supports prospective disabled original without erasing claim; candidate CI and complete owner transition pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -1377,8 +1390,8 @@
   },
   "registerCounts": {
     "failures": 59,
-    "implementations": 185,
-    "regressionScenarios": 182,
+    "implementations": 192,
+    "regressionScenarios": 189,
     "incompleteComponents": 10
   },
   "currentIteration": {
@@ -1392,7 +1405,14 @@
       "I182",
       "I183",
       "I184",
-      "I185"
+      "I185",
+      "I186",
+      "I187",
+      "I188",
+      "I189",
+      "I190",
+      "I191",
+      "I192"
     ],
     "newRegressionScenarios": [
       "T174",
@@ -1403,7 +1423,14 @@
       "T179",
       "T180",
       "T181",
-      "T182"
+      "T182",
+      "T183",
+      "T184",
+      "T185",
+      "T186",
+      "T187",
+      "T188",
+      "T189"
     ],
     "newComponents": 0,
     "newFailureClosures": 0,
@@ -1513,5 +1540,92 @@
     "lastObservedOwnerHelperHead": "9184d39ecd327162014e19b3db50899fb51c91a4",
     "latestActualStudyCensusUtc": "2026-11-29T10:35:15.717Z",
     "predecessorCiEvidence": "reports/2026-11-29_witness_admission_exact_ci.json"
+  },
+  "day8ClockAudit": {
+    "testedHead": "0ac40a550497b0ecabd6392fe5fc39f4a868f805",
+    "workflowsSuccess": 13,
+    "workflowsTotal": 13,
+    "productionMain": "3984639013b4672e0fa4690c8e5b0eb78f91a453",
+    "planBlob": "224c1ff1da6165ad1f1e4b0fcca9de6dd87d6f86",
+    "templates": 192,
+    "oldRejected": 36,
+    "correctedGeometryAccepted": 192,
+    "plannedGroupsCovered": 24,
+    "plannedGroupsTotal": 24,
+    "minimumPlannedSlackAfterMarginsSeconds": 480,
+    "engineering": "ENG_CLOSED",
+    "deployment": "DEPLOY_PENDING",
+    "science": "VALIDATION_PENDING",
+    "latestHeartbeatRun": 46773219846,
+    "latestPreparationFailure": 46773214459,
+    "latestRetentionRun": 46773362631,
+    "noNewScientificClosure": true
+  },
+  "retiredDay8OrdinaryRestart": {
+    "implementation": "I188",
+    "regression": "T185",
+    "status": "ENG_CLOSED",
+    "deployment": "DEPLOY_PENDING",
+    "currentLiveIncidentObserved": false,
+    "oldArchivePreserved": true,
+    "ordinaryEnableRequired": true,
+    "paidAuthorityChanged": false,
+    "testedHead": "8135584dbc4cfd5357a168ea208950344e04577b",
+    "exactCi": "13/13"
+  },
+  "earlyUnusedDay8Retirement": {
+    "implementation": "I189",
+    "regression": "T186",
+    "observedAt": "2026-12-02T00:08:17.113Z",
+    "preparedQueries": 192,
+    "sourceAttempts": 0,
+    "prearms": 0,
+    "originalBindings": 0,
+    "otherRestReservationsEntireManifest": 0,
+    "signedIndexes": 0,
+    "custody": 0,
+    "settlements": 0,
+    "unresolvedStops": 0,
+    "exactOriginalPolicy": true,
+    "hostedEnabled": true,
+    "earlyDeadline": "2026-12-02T02:05:00.000Z",
+    "ownerDisposition": "PENDING",
+    "engineering": "ENG_CLOSED",
+    "deployment": "DEPLOY_PENDING",
+    "testedHead": "13d98a78fb293732bbd8e13f03753fe420619644",
+    "exactCi": "13/13"
+  },
+  "day8PreparationOwnerJobInventory": {
+    "implementation": "I190",
+    "regression": "T187",
+    "observedRun": 46779193086,
+    "actualJobs": 4,
+    "oldExpectedJobs": 2,
+    "status": "CODE_COMPLETE_TEST_PENDING",
+    "deployment": "DEPLOY_PENDING",
+    "observedNewIncident": false,
+    "paidAuthorityChanged": false
+  },
+  "day8SameCalendarAuthority": {
+    "implementation": "I191",
+    "regression": "T188",
+    "status": "COMPONENT_CODE_COMPLETE_TEST_PENDING",
+    "orchestration": "PENDING",
+    "deployment": "DEPLOY_PENDING",
+    "deadline": "2026-12-02T02:05:00.000Z",
+    "originalClaimArchivedInReceipt": true,
+    "paidArmImplemented": false,
+    "actualProductionMutation": false,
+    "module": "review-tools/v39_phase5b_day8_successor_authority.mjs",
+    "historicalHelperBlob": "ad3dae22ffd3345d2d4966268e8962427887070b",
+    "integrationFailureRun": 46781963185,
+    "integrationRepair": "Restore exact pinned predecessor helper and isolate prospective component; no relaxed historical hash assertions.",
+    "protectedStagedReadiness": {
+      "implementation": "I192",
+      "regression": "T189",
+      "status": "CODE_COMPLETE_TEST_PENDING",
+      "noNewClaim": true,
+      "paidArm": false
+    }
   }
 }

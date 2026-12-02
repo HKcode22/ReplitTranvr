@@ -2,7 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {requireHostedDay8PausedScope} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
+import {runInNewContext} from "node:vm";
+import {requireHostedDay8PausedScope,requireHostedDay8StagedClaimScope} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
 import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex"),sha=c=>c.repeat(64),code="f".repeat(40);
@@ -602,4 +603,119 @@ test("S009/S012 hosted witness projection reuses exact owner counts without priv
   assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
   if(fault==="absent"||fault==="drift")assert(!calls.includes(DAY8_T24_PROJECTION_READ_SQL));
  }
+});
+
+
+test("retired exact Day8 archive does not select hosted mode for an independently enabled ordinary successor",()=>{
+ const old="3984639013b4672e0fa4690c8e5b0eb78f91a453",anchor="9c9cddb1aaeb04934d94af2937ee158e6d991f6c",head="7".repeat(40),f=fixture(sha("a"),anchor);
+ const source=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
+ const job=source.slice(source.indexOf("  protected-main-one-day-nonpaid:"),source.indexOf("  protected-main-day8-staged-readiness:"));
+ const expr=job.match(/P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA: >-\n\s*(\$\{\{[\s\S]*?\}\})/)?.[1];
+ assert(expr);
+ const retired={P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true",P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"0",
+  P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:old,P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:old,
+  P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:old+":"+old,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head};
+ // Evaluate the actual workflow projection; all fields are strings.
+ const project=(patch={},main=head)=>{
+  const vars=new Proxy({...retired,...patch},{get:(o,k)=>o[k]??""});
+  return runInNewContext(expr.slice(3,-2).trim(),{vars,github:{sha:main},
+   format:(f,x)=>{assert.equal(f,"{0}:{0}");return x+":"+x;}},{timeout:1000});
+ };
+ assert.equal(project(),"");
+ assert.equal(project({P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:""}),"");
+ for(const delta of [{P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false"},{P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"1"},
+  {P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:""},{P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:"a".repeat(40)},
+  {P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:""},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:old}])
+  assert.equal(project(delta),old);
+ const foreign="a".repeat(40);
+ assert.equal(project({P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:foreign,P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:foreign,
+  P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:foreign+":"+foreign}),foreign);
+ assert.equal(project({P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:old},old),old);
+ const ordinary={...f.env,...retired,GITHUB_SHA:head,P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:project()};
+ const schedule=admitP6NonpaidSourceDayGithub(ordinary);
+ assert.equal(schedule.mode,"schedule");assert.equal(schedule.phase6PaidGo,false);
+ const wake=admitP6NonpaidSourceDayGithub({...ordinary,GITHUB_EVENT_NAME:"workflow_dispatch",
+  P6_NONPAID_SOURCE_CONFIRM:"PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER"});
+ assert.equal(wake.mode,"current_dispatch");assert.equal(wake.phase6PaidGo,false);
+ assert.deepEqual(selectP6NonpaidSourceDay(schedule,loadP6ReviewedDayPlans(schedule,f.read),f.calendar,f.indexes,iso(now)),
+  selectP6NonpaidSourceDay(wake,loadP6ReviewedDayPlans(wake,f.read),f.calendar,f.indexes,iso(now)));
+ // Old behavior would choose hosted mode despite the separately approved successor.
+ assert.throws(()=>admitP6NonpaidSourceDayGithub({...ordinary,P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:old}),/HOSTED_DAY8_PREPARATION_SCOPE/);
+ for(const delta of [{V39_PHASE5_SOURCE_RIGHTS_APPROVED:"0"},{V39_PHASE6_PROCESS_ARMED:"1"},
+  {P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:old},{AERODATABOX_API_KEY:"forbidden"}])
+  assert.throws(()=>admitP6NonpaidSourceDayGithub({...ordinary,...delta}),/HOLD_P6_NONPAID_SOURCE_DAY_GITHUB_/);
+});
+
+
+test("prospective staged readiness preserves original claim, keeps both paid and new claim disabled, and checks actual workflow admission",()=>{
+ const old="3984639013b4672e0fa4690c8e5b0eb78f91a453",oldReview="0f6b1171d35123dabd87978a4cfe297895ff60b590a8935de4f734fbc6a1d087",head="a".repeat(40),at=Date.parse("2026-12-02T01:00:00.000Z");
+ const base={P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head,P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:head,
+  P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:"b".repeat(64),P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",
+  P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
+  P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"false",P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86"};
+ const prospective={...base,P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"0",P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:old,
+  P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:old+":"+old};
+ const w=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
+ const job=w.slice(w.indexOf("  protected-main-day8-staged-readiness:"),w.indexOf("  protected-main-budget-catalog-readonly:"));
+ const expr=job.match(/if: >-\n\s*(\$\{\{[\s\S]*?\}\})/)?.[1];assert(expr);
+ const gate=(v,g={})=>runInNewContext(expr.slice(3,-2).trim(),{vars:new Proxy(v,{get:(o,k)=>o[k]??""}),
+  github:{sha:head,ref:"refs/heads/main",event_name:"workflow_dispatch",actor:"HKcode22",triggering_actor:"HKcode22",...g},
+  inputs:new Proxy({confirm:"VERIFY_STAGED_HOSTED_DAY8_CUSTODY_NO_PROVIDER"},{get:(o,k)=>o[k]??""})},{timeout:1000});
+ const runtime=(v,clock=at)=>requireHostedDay8StagedClaimScope({...v,GITHUB_SHA:head},clock);
+ assert.equal(gate(base),true);assert.equal(runtime(base),"original");
+ assert.equal(gate(prospective),true);assert.equal(runtime(prospective),"prospective");
+ for(const delta of [
+  {P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"1"},{P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:""},
+  {P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:head},{P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:""},
+  {P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"foreign"},{P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:oldReview},
+  {P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"true"},{P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM:head+":"+head},
+  {P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:old},{P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:old}
+ ]){const v={...prospective,...delta};assert.equal(gate(v),false);assert.throws(()=>runtime(v),/HOSTED_DAY8_STAGED_CLAIM_SCOPE/);}
+ for(const clock of [Date.parse("2026-12-01T15:59:59.999Z"),Date.parse("2026-12-02T02:05:00.000Z"),NaN])
+  assert.throws(()=>runtime(prospective,clock),/HOSTED_DAY8_STAGED_CLAIM_SCOPE/);
+ assert.equal(gate(prospective,{triggering_actor:"other"}),false);
+ assert.equal(gate(prospective,{ref:"refs/heads/other"}),false);
+ assert.equal(gate({...prospective,P6_PRIVATE_POST_PARENT_ENABLED:"true"}),false);
+ // This is readiness only, never a current paid/prepare scope.
+ assert.throws(()=>requireHostedDay8PausedScope({...prospective,GITHUB_SHA:head}),/HOSTED_DAY8_PAUSED_SCOPE/);
+});
+
+
+test("claimed same-calendar successor admits only an explicit nonpaid signing wake while disabled",()=>{
+ const old="3984639013b4672e0fa4690c8e5b0eb78f91a453",oldReview="0f6b1171d35123dabd87978a4cfe297895ff60b590a8935de4f734fbc6a1d087",head="a".repeat(40);
+ const vars={P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head,P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:head,
+  P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:"b".repeat(64),P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"0",
+  P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:old,P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:old+":"+old,
+  P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM:head+":"+head,P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86",
+  P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",
+  P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"false"};
+ const confirm="PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER";
+ const e={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+  GITHUB_SHA:head,GITHUB_RUN_ATTEMPT:"1",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"HKcode22",
+  GITHUB_TRIGGERING_ACTOR:"HKcode22",P6_NONPAID_SOURCE_CONFIRM:confirm,
+  V39_P5_MANIFEST_SHA256:"a596feb9b3d8a1d75c8856a2f2f6bc559a87d58fd18132bbfa0f48428965118e",
+  V39_P5_CALENDAR_HASH:"55ea0dd4b50d43af11af65a1e2910928e98a731ffa5efdeda7eee98ac451077b"};
+ const w=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
+ const job=w.slice(w.indexOf("  protected-main-one-day-nonpaid:"),w.indexOf("  protected-main-day8-staged-readiness:"));
+ const expr=job.match(/if: >-\n\s*(\$\{\{[\s\S]*?\}\})/)?.[1];assert(expr);
+ const gate=(v,g={},i={})=>runInNewContext(expr.slice(3,-2).trim(),{
+  vars:new Proxy(v,{get:(o,k)=>o[k]??""}),github:{sha:head,ref:"refs/heads/main",event_name:"workflow_dispatch",actor:"HKcode22",triggering_actor:"HKcode22",...g},
+  inputs:new Proxy({confirm,...i},{get:(o,k)=>o[k]??""}),format:(f,x)=>{assert.equal(f,"{0}:{0}");return x+":"+x;}},{timeout:1000});
+ assert.equal(gate(vars),true);assert.equal(admitP6HostedDay8Preparation({...e,...vars}),8);
+ assert.equal(gate(vars,{event_name:"schedule"}),false);
+ assert.throws(()=>admitP6HostedDay8Preparation({...e,...vars,GITHUB_EVENT_NAME:"schedule",P6_NONPAID_SOURCE_CONFIRM:""}),/HOSTED_DAY8_PREPARATION_SCOPE/);
+ assert.throws(()=>requireHostedDay8PausedScope({...e,...vars,P6_NONPAID_SOURCE_CONFIRM:"",P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"true",
+  P6_PRIVATE_SOURCE_REVIEW_MODE:"stored",P6_PRIVATE_SOURCE_PARENT_RO_CONFIRM:"RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE"},{allowSourceReviewWake:true}),/HOSTED_DAY8_PAUSED_SCOPE/);
+ for(const delta of [{P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM:""},{P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM:old+":"+old},
+  {P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"1"},{P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:old},
+  {P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:oldReview},{P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:""},
+  {P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:head},{P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:head+":"+head},
+  {P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"wrong"},{P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"true"},
+  {P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:old},{P6_PRIVATE_POST_PARENT_ENABLED:"true"}]){
+  const v={...vars,...delta};assert.equal(gate(v),false);assert.throws(()=>admitP6HostedDay8Preparation({...e,...v}),/HOSTED_DAY8_PREPARATION_SCOPE/);
+ }
+ assert.equal(gate(vars,{triggering_actor:"other"}),false);
+ assert.equal(gate(vars,{}, {run_day_index:"8"}),false);
+ assert.throws(()=>admitP6HostedDay8Preparation({...e,...vars,GITHUB_RUN_ATTEMPT:"2"}),/HOSTED_DAY8_PREPARATION_SCOPE/);
+ assert.throws(()=>admitP6HostedDay8Preparation({...e,...vars,P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:"invalid"}),/HOSTED_DAY8_PREPARATION_SCOPE/);
 });

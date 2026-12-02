@@ -247,3 +247,46 @@ test("F042 same wake follows known originals only and yields before future admis
  const z=await followHostedPostWithinWake({pending:[{runId:81001,watermark:W}],now:()=>at,sleep:async n=>{at+=n;},observe:async()=>{reads++;return false;}});
  assert.equal(reads,0);assert.equal(z.unresolvedCount,1);
 });
+
+
+// The prospective successor uses the same bounded coordinator and SQL
+// custody functions; the old exact claims remain unchanged. This is a
+// synthetic contract test, never authorization or production admission.
+import {runInNewContext} from "node:vm";
+import {readFileSync} from "node:fs";
+import {admitHostedPublicationScope} from "../scripts/v39_phase5b_hosted_day8_publication_admission_v39.mjs";
+test("same-calendar claim reaches original bounded SOURCE and publication only with the exact active release",async()=>{
+ const old="3984639013b4672e0fa4690c8e5b0eb78f91a453",originalReview="0f6b1171d35123dabd87978a4cfe297895ff60b590a8935de4f734fbc6a1d087";
+ const successor={...env,P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"1",
+  P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:old,P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:old+":"+old,
+  P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM:head+":"+head};
+ const workflow=readFileSync(".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml","utf8");
+ const job=workflow.slice(workflow.indexOf("  hosted-day8-original-source-children:"));
+ const expr=job.match(/if: >-\n\s*(\$\{\{[\s\S]*?\}\})/)?.[1];assert(expr);
+ const gate=(e,g={})=>runInNewContext(expr.slice(3,-2).trim(),{vars:new Proxy(e,{get:(o,k)=>o[k]??""}),
+  github:{sha:head,ref:"refs/heads/main",event_name:"workflow_dispatch",actor:"HKcode22",triggering_actor:"HKcode22",...g},
+  inputs:{confirm:"RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE"},format:(f,x)=>x+":"+x},{timeout:1000});
+ const pub={...successor,GITHUB_ACTOR:"github-actions[bot]",GITHUB_TRIGGERING_ACTOR:"github-actions[bot]",
+  GITHUB_WORKFLOW_SHA:head,P6_CONDITIONAL_POST_DAY:"8",GITHUB_TOKEN:"fixture-only-token-value-000"};
+ assert.equal(gate(successor),true);
+ assert.equal(admitHostedDay8DispatchScope(successor).head,head);
+ assert.equal(admitHostedPublicationScope(pub).head,head);
+ const f=fixture();
+ assert.equal((await dispatchHostedDay8SourceOnce(successor,f.input,f.ports)).workflowDispatches,4);
+ assert.equal((await dispatchHostedDay8SourceOnce(successor,f.input,f.ports)).workflowDispatches,0);
+ for(const delta of [{P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM:""},{P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM:old+":"+old},
+  {P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:head},{P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:head+":"+head},
+  {P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:old},{P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:originalReview},
+  {P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:""},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:old},
+  {P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"0"},{P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"wrong"},
+  {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{P6_PRIVATE_POST_PARENT_ENABLED:"true"}]){
+  assert.equal(gate({...successor,...delta}),false);
+  assert.throws(()=>admitHostedDay8DispatchScope({...successor,...delta}),/HOLD_/);
+  assert.throws(()=>admitHostedPublicationScope({...pub,...delta}),/HOLD_/);
+ }
+ assert.equal(gate(successor,{actor:"other"}),false);
+ assert.equal(gate(successor,{event_name:"schedule"}),false);
+ assert.throws(()=>admitHostedDay8DispatchScope({...successor,GITHUB_RUN_ATTEMPT:"2"}),/HOLD_/);
+ assert.throws(()=>admitHostedPublicationScope({...pub,GITHUB_ACTOR:"HKcode22"}),/HOLD_/);
+ assert.throws(()=>admitHostedPublicationScope({...pub,P6_CONDITIONAL_POST_DAY:"9"}),/HOLD_/);
+});

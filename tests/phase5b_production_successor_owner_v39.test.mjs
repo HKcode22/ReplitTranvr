@@ -337,7 +337,7 @@ test("990 exact CI demands distinct mandatory paths, successful real job steps a
 });
 
 test("staged hosted readiness receipt is exact, redacted, fresh and never a paid GO",async()=>{
- const {validateDay8StagedReadinessReceipt}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+ const {validateDay8StagedReadinessReceipt}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
  const head="b".repeat(40),review="c".repeat(64),at=Date.parse("2026-12-01T08:00:00.000Z"),p={head,runId:123456,startedAt:at-1000,completedAt:at+1000,now:at+2000};
  const x={schema:"v39.phase5b.hosted-day8-staged-readiness.v1",status:"EXACT_STAGED_HOSTED_DAY8_RESTRICTED_READBACK_NO_GO",headSha:head,reviewSha256:review,runId:"123456",observedAtUtc:new Date(at).toISOString(),restrictedReaderVerified:true,restrictedPublisherVerified:true,originalCustodyKeys:11,emptyOriginalCustody:true,budgetLedgerVerified:true,t24CatalogVerified:true,settlementCatalogVerified:true,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  assert.equal(validateDay8StagedReadinessReceipt(x,p,review),true);
@@ -359,7 +359,7 @@ test("S009 single owner launcher has named failures and skips exact installed st
  assert.match(launcher,/LOCAL_CHANGES_PRESERVED/);
  assert.match(launcher,/V6_WORKSPACE_READY_FOR_PUBLICATION/);
  assert.match(launcher,/phase5b_day8_offline_ci\.jq/);
- assert.match(readFileSync(new URL("../scripts/v39_phase5b_day8_migration_stack_owner.mjs",import.meta.url),"utf8"),/phase5b_day8_offline_ci\.jq/);
+ assert.match(readFileSync(new URL("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs",import.meta.url),"utf8"),/phase5b_day8_offline_ci\.jq/);
  assert.match(launcher,/assertFencedDay8CustodyClear/);
  assert.match(launcher,/git switch --detach "\$M"/);
  assert.doesNotMatch(launcher,/\bgh pr ready\b|\bgit reset\b|\bgit checkout\b|VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE/);
@@ -385,10 +385,10 @@ test("owner-authorized nonpaid cutover is exact-owner only, and every hosted aut
 });
 
 test("owner-only authority is restricted to inert schema, never staged policy or paid arm",async()=>{
- const {isDay8OwnerNonpaidSchemaMode}=await import("../scripts/v39_phase5b_day8_migration_stack_owner.mjs");
+ const {isDay8OwnerNonpaidSchemaMode}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
  assert.equal(isDay8OwnerNonpaidSchemaMode("INSTALL_OWNER_APPROVED_NONPAID_STACK_ONCE"),true);
  for(const mode of ["INSTALL_REVIEWED_STACK_ONCE","INSPECT_STACK_READONLY","INSPECT_HOSTED_POLICY_READONLY","STAGE_REVIEWED_HOSTED_DAY8_ONCE","VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE","OWNER_APPROVED_NONPAID",undefined])assert.equal(isDay8OwnerNonpaidSchemaMode(mode),false);
- const code=readFileSync("scripts/v39_phase5b_day8_migration_stack_owner.mjs","utf8");
+ const code=readFileSync("review-tools/v39_phase5b_day8_migration_stack_owner.mjs","utf8");
  assert.match(code,/if\(ownerNonpaid\)return null/);
  assert.match(code,/const review=await assertPinned\(\);\s*need\(hash\(review\),"INDEPENDENT_EXACT_REVIEW"\)/);
  assert.match(code,/OWNER_NONPAID_HOSTED_AUTHORITY_PRESENT/);
@@ -398,4 +398,58 @@ test("owner-only authority is restricted to inert schema, never staged policy or
  assert.match(launcher,/independentReview=false paidAdmission=false/);
  assert.match(launcher,/DRAFT_NO_AUTO_PROMOTION/);
  assert.doesNotMatch(launcher,/\bgh pr ready\b|VERIFY_AND_ARM_STAGED_HOSTED_DAY8_ONCE/);
+});
+
+
+test("typed owner paid authority binds the original exact pilot, never claims independent human review",async()=>{
+ const {day8OwnerAdmissionAuthority,day8OwnerPaidMode,day8OwnerAuthorityMigrationBody,DAY8_OWNER_AUTHORITY_MIGRATION}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
+ const scope={actor:"HKcode22",main:"3984639013b4672e0fa4690c8e5b0eb78f91a453",head:"5cb08049526732c3ba93f2ab9a2db347858cbfa9",amendment:"e".repeat(40)};
+ const x=day8OwnerAdmissionAuthority(scope),receipt=JSON.parse(x.receipt);
+ assert.equal(x.kind,"OWNER_APPROVED_BOUNDED_PAID");assert.equal(receipt.independentHumanReview,false);
+ assert.equal(receipt.maximumSourceGets,12);assert.equal(receipt.maximumPostGets,4);assert.equal(receipt.maximumApiUnits,32);
+ assert.equal(receipt.ordinaryPhase6Paused,true);assert.equal(receipt.automaticReplay,false);
+ assert.equal(day8OwnerAdmissionAuthority(scope).digest,x.digest);
+ for(const bad of [{actor:"different"},{main:"a".repeat(40)},{head:"a".repeat(40)},{amendment:scope.main},{amendment:"bad"}])assert.throws(()=>day8OwnerAdmissionAuthority({...scope,...bad}),/OWNER_PAID_EXACT_SCOPE/);
+ assert.equal(day8OwnerPaidMode("COMMISSION_AND_ARM_OWNER_APPROVED_DAY8_ONCE"),true);
+ assert.equal(day8OwnerPaidMode("INSTALL_OWNER_APPROVED_NONPAID_STACK_ONCE"),false);
+ const sql=day8OwnerAuthorityMigrationBody(readFileSync(DAY8_OWNER_AUTHORITY_MIGRATION[0]));
+ assert.match(sql,/GENERATED ALWAYS AS \(release_authority_sha256\) STORED/);
+ assert.match(sql,/independentHumanReview.*false/);
+ assert.throws(()=>day8OwnerAuthorityMigrationBody(Buffer.from("changed")),/OWNER_AUTHORITY_SQL_BLOB_DRIFT/);
+ const source=readFileSync("review-tools/v39_phase5b_day8_migration_stack_owner.mjs","utf8");
+ assert.match(source,/if\(ownerPaid\)return authority.digest/);
+ assert.match(source,/OWNER_ADMISSION_FRESH_BUDGET_VERIFIED_NO_PAID_GO/);
+ assert.match(source,/Date.now\(\)<budgetUntil/);
+ assert.match(source,/EXACT_PUBLISHED_RECEIVER/);
+});
+
+
+test("one owner paid command reuses the adopted release without cutover, schema reinstall or direct child dispatch",()=>{
+ const path="review-tools/phase5b_day8_owner_paid_once.sh",s=readFileSync(path,"utf8");
+ assert.equal(spawnSync("bash",["-n",path]).status,0);
+ const bad=spawnSync("bash",[path,"bad","1"],{encoding:"utf8"});assert.equal(bad.status,2);assert.match(bad.stderr,/HOLD_DAY8_OWNER_PAID_EXACT_AMENDMENT/);
+ assert.match(s,/COMMISSION_AND_ARM_OWNER_APPROVED_DAY8_ONCE/);
+ assert.doesNotMatch(s,/gh pr merge|git switch|INSTALL_REVIEWED_STACK_ONCE|gh workflow run/);
+ const code=readFileSync("review-tools/v39_phase5b_day8_migration_stack_owner.mjs","utf8");
+ assert.match(code,/ownerBudget\("preclaim"\)[\s\S]*?const fresh=await safeFence\(\)[\s\S]*?claimFencedDay8SuccessorOnce/);
+ assert.match(code,/ownerBudget\("prearm"\)/);
+});
+
+
+test("S009 original owner amendment retained byte-for-byte outside callback census; historical executable path and launchers remain pinned",()=>{
+ const old="scripts/v39_phase5b_day8_migration_stack_owner.mjs",copy="review-tools/v39_phase5b_day8_migration_stack_owner.mjs";
+ const hash=(p)=>spawnSync("git",["hash-object",p],{encoding:"utf8"}).stdout.trim();
+ assert.equal(hash(old),"b56453ccc73dd96d752185b418d4834921e20980");
+ assert.equal(hash(copy),"ad3dae22ffd3345d2d4966268e8962427887070b");
+ const paid=readFileSync("review-tools/phase5b_day8_owner_paid_once.sh","utf8");
+ assert(paid.includes('fetch_exact "$A" '+old+' "$D/stack.mjs"'));
+ const artifact=readFileSync(copy,"utf8");
+ assert(artifact.includes('fetchBytes("'+old+'",ownerPaid?amendment:head)'));
+ // The current candidate callback pin is intentionally not fixed by this
+ // historical owner-amendment test. The dedicated V6 release test verifies
+ // the single committed .replit pin, exact ancestor and executable/config
+ // equivalence. Keep the original owner helper hashes and launchers above.
+ for(const workflow of [".github/workflows/phase5b-source-diagnostics-offline.yml",".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml"]){
+  const w=readFileSync(workflow,"utf8");assert(w.includes("'"+old+"'"));assert(w.includes("'"+copy+"'"));
+ }
 });

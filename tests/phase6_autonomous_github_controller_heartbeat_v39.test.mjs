@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
 import {
  P6_AUTO_CONTROL_HEARTBEAT_V39,
  P6_EXISTING_CONTROLLER_LANES,
@@ -630,4 +631,42 @@ test("independent dispatch requires a complete unique exact-main job set before 
  assert.equal(olderReads.length,0);
  const unrelated={...complete[0],name:"offline-verification-only"};
  const fallback=await observeP6IndependentDispatches(report,arm,reader({total_count:1,jobs:[unrelated]}));assert.equal(fallback.SOURCE.runId,980);assert.equal(olderReads.length,1);
+});
+
+// F034/F041: the old pre-observer's five-to-ten additional GETs were not
+// used by the incident classifier. The exact workflow now only offsets
+// its read-only observation. Exercise the actual Bash, without sleeping,
+// making network calls, or changing any worker or scientific clocks.
+test("one bounded heartbeat-only offset replaces redundant pre-observation and preserves failure exit",()=>{
+ const workflow=readFileSync(new URL("../.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",import.meta.url),"utf8");
+ const begin=workflow.indexOf('          if [ "$P6_CONTROLLER_HEARTBEAT_CONFIRM" = PREVIEW_ROLLING_CONTROLLER_READONLY_NO_PROVIDER_NO_DISPATCH ]; then');
+ const end=workflow.indexOf("      - name: Preserve independent exact window readback",begin);
+ assert(begin>=0&&end>begin);
+ const body=workflow.slice(begin,end).split("\n").map(x=>x.replace(/^ {10}/,"")).join("\n");
+ const active={GITHUB_EVENT_NAME:"workflow_dispatch",P6_CONTROLLER_HEARTBEAT_CONFIRM:"READONLY_GITHUB_CONTROLLER_HEALTH_NO_PROVIDER_NO_GO",
+  P6_HEARTBEAT_COLLECTION_EXPECTED:"true",P6_ROLLING_CONTROLLER_ENABLED:"1",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0",MOCK_NODE_STATUS:"0"};
+ const runCase=(patch={})=>spawnSync("bash",["-c",
+  'set -Eeuo pipefail\nsleep(){ printf "WAIT:%s\\n" "$*"; }\nnode(){ printf "NODE:%s\\n" "$*"; return "$MOCK_NODE_STATUS"; }\n'+body],{
+   encoding:"utf8",env:{PATH:process.env.PATH,...active,...patch},timeout:2000});
+ const good=runCase();
+ assert.equal(good.status,0);assert.match(good.stdout,/^WAIT:35\nNODE:scripts\/v39_phase6_github_controller_heartbeat_v39\.mjs\n/);
+ assert.equal((good.stdout.match(/WAIT:/g)??[]).length,1);
+ assert.equal((good.stdout.match(/NODE:/g)??[]).length,1);
+ for(const off of [{GITHUB_EVENT_NAME:"schedule",P6_CONTROLLER_HEARTBEAT_CONFIRM:""},
+   {P6_HEARTBEAT_COLLECTION_EXPECTED:"false"},{P6_ROLLING_CONTROLLER_ENABLED:"0"},{P6_ROLLING_DIRECT_RECOVERY_ENABLED:"1"}]){
+  const result=runCase(off);assert.equal(result.status,0);assert.doesNotMatch(result.stdout,/WAIT:/);
+  assert.match(result.stdout,/NODE:scripts\/v39_phase6_github_controller_heartbeat_v39\.mjs/);
+ }
+ for(const [confirm,script] of [
+  ["PREVIEW_ROLLING_CONTROLLER_READONLY_NO_PROVIDER_NO_DISPATCH","v39_phase6_rolling_github_preview_v39.mjs"],
+  ["READONLY_FAILED_ROLLING_CUSTODY_NO_REPLAY_NO_PROVIDER","v39_phase6_rolling_failure_readback_v39.mjs"],
+  ["READONLY_TERMINAL_ROLLING_WINDOW_CUSTODY_NO_PROVIDER_NO_GO","v39_phase6_rolling_window_terminal_readback_v39.mjs"]]){
+  const result=runCase({P6_CONTROLLER_HEARTBEAT_CONFIRM:confirm});assert.equal(result.status,0);
+  assert.doesNotMatch(result.stdout,/WAIT:/);assert(result.stdout.includes("NODE:scripts/"+script));
+ }
+ const failed=runCase({MOCK_NODE_STATUS:"2"});
+ assert.equal(failed.status,2);assert.match(failed.stdout,/WAIT:35/);
+ assert.doesNotMatch(failed.stdout,/PHASE6_GITHUB_AUTO_HEARTBEAT_OBSERVED_NO_PROVIDER_NO_DB_NO_GO/);
+ assert(!workflow.includes("continue-on-error: true"));
+ assert(!workflow.includes("phase6_heartbeat_recent_worker_observation.mjs"));
 });

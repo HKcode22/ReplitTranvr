@@ -1,7 +1,7 @@
 /** A bot may publish only its exact one-use original Day8 operation.
  * No generic bot authority, owner session, provider key or extra signer. */
 import pg from "pg";
-import {inspectDay8Plan,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR} from "./v39_phase6_day08_plan_preflight.mjs";
+import {inspectDay8Plan,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR,matchesHostedDay8SameCalendarClaim} from "./v39_phase6_day08_plan_preflight.mjs";
 import {readHostedDay8OperationCustody} from "./v39_phase5b_hosted_operation_custody_v39.mjs";
 import {readP6StableSourceTrust} from "../server/lib/disruption/phase6StoredSourceRuntimeTrust_v39.mjs";
 import {checkedP6T24TlsUrl} from "./v39_phase6_private_t24_restartable_enrollment_v39.mjs";
@@ -21,11 +21,13 @@ export function verifyHostedPublicationRun(run,{head,id:expectedId,path,actor,ti
 }
 export function admitHostedPublicationScope(e){
  const head=e.GITHUB_SHA,idValue=Number(e.GITHUB_RUN_ID);
+ const original=!e.P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM&&
+  e.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA===head&&e.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM===head+":"+head;
+ const successor=matchesHostedDay8SameCalendarClaim(e);
  if(e.GITHUB_ACTOR!=="github-actions[bot]"||e.GITHUB_TRIGGERING_ACTOR!=="github-actions[bot]"||
  e.GITHUB_WORKFLOW_SHA!==head||e.P6_CONDITIONAL_POST_DAY!=="8"||e.P6_CONDITIONAL_POST_PRE_PACKET_SHA256||
  e.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED!=="1"||e.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA!==head||
- e.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==head||e.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA!==head||
- e.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM!==head+":"+head||
+ e.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==head||(!original&&!successor)||
  e.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM!=="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86"||
  e.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||e.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="false"||e.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
  e.V39_P5_MANIFEST_SHA256!==DAY8_HOSTED_MANIFEST||e.V39_P5_CALENDAR_HASH!==DAY8_HOSTED_CALENDAR||

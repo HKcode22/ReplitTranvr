@@ -6,11 +6,12 @@ import {join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
 import {
  DAY8_PREPARE_REPO,DAY8_PREPARE_WORKFLOW,DAY8_PREPARE_CONFIRM,DAY8_PREPARE_OPENS,DAY8_PREPARE_CLOSES,
- DAY8_PREPARE_REQUIRED_STEPS,day8PrepareGithubEnv,runDay8NonpaidPrepareOwner
+ DAY8_PREPARE_REQUIRED_STEPS,DAY8_SUCCESSOR_PREPARE_MODE,day8PrepareGithubEnv,runDay8NonpaidPrepareOwner
 } from "../scripts/v39_phase5b_day8_nonpaid_prepare_owner.mjs";
+import {DAY8_PREPARE_WAKE_CONFIRM} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
 const HEAD="a".repeat(40),ROOT="repos/"+DAY8_PREPARE_REPO,NOW=Date.parse("2026-12-01T18:00:00.000Z"),RUN=8801;
 const iso=n=>new Date(n).toISOString(),temp=()=>mkdtempSync(join(tmpdir(),"p5b-day8-prepare-test-"));
-function fixture(dir,{fault="",historyCount=0,at=NOW,runMutation,jobMutation}={}){
+function fixture(dir,{fault="",historyCount=0,at=NOW,runMutation,jobMutation,mode}={}){
  const calls=[],posts=[],pages=[],sleeps=[];let mainReads=0;
  let created=at;try{created=Date.parse(JSON.parse(readFileSync(join(dir,"phase5b-day8-nonpaid-prepare-intent.json"),"utf8")).createdAtUtc);}catch{}
  const state={at:Math.max(at,created+2000),polls:0};
@@ -18,10 +19,12 @@ function fixture(dir,{fault="",historyCount=0,at=NOW,runMutation,jobMutation}={}
  if(fault==="active")past.push({id:999,head_sha:HEAD,head_branch:"main",path:".github/workflows/"+DAY8_PREPARE_WORKFLOW,status:"waiting"});
  const run=()=>({id:RUN,path:".github/workflows/"+DAY8_PREPARE_WORKFLOW,head_sha:HEAD,head_branch:"main",event:"workflow_dispatch",run_attempt:1,
   actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"},created_at:iso(created),status:fault==="pending"?"in_progress":"completed",conclusion:fault==="failure"?"failure":"success"});
- const jobs=()=>({total_count:2,jobs:[
+ const jobs=()=>({total_count:4,jobs:[
   {id:9001,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"success",name:"protected-main-one-day-nonpaid",started_at:iso(created),completed_at:iso(created+1000),
    steps:DAY8_PREPARE_REQUIRED_STEPS.map((name,i)=>({name,number:i+1,status:"completed",conclusion:"success",started_at:iso(created),completed_at:iso(created+1000)}))},
-  {id:9002,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"offline-exact-admission-and-day-selection",steps:[]}
+  {id:9002,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"offline-exact-admission-and-day-selection",steps:[]},
+  {id:9003,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"protected-main-day8-staged-readiness",steps:[]},
+  {id:9004,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"protected-main-budget-catalog-readonly",steps:[]}
  ]});
  const gh=async(args,input)=>{
   calls.push(args);const p=args[3];
@@ -30,7 +33,9 @@ function fixture(dir,{fault="",historyCount=0,at=NOW,runMutation,jobMutation}={}
    const intent=JSON.parse(readFileSync(join(dir,"phase5b-day8-nonpaid-prepare-intent.json"),"utf8"));
    assert.equal(intent.dispatchAttempted,true);assert.equal(intent.automaticRetry,false);
    assert.equal(statSync(join(dir,"phase5b-day8-nonpaid-prepare-intent.json")).mode&0o777,0o600);
-   const body=JSON.parse(input);assert.deepEqual(body,{ref:"main",return_run_details:true,inputs:{run_day_index:"8",confirm:DAY8_PREPARE_CONFIRM}});
+   const successor=mode===DAY8_SUCCESSOR_PREPARE_MODE;
+   const body=JSON.parse(input);assert.deepEqual(body,{ref:"main",return_run_details:true,inputs:{run_day_index:successor?"":"8",confirm:successor?DAY8_PREPARE_WAKE_CONFIRM:DAY8_PREPARE_CONFIRM}});
+   assert.equal(intent.confirm,body.inputs.confirm);
    posts.push(body);created=Date.parse(intent.createdAtUtc);state.at+=2000;
    if(fault==="lostAck")throw Error("untrusted secret-bearing response");
    if(fault==="emptyAck")return null;
@@ -60,7 +65,7 @@ function fixture(dir,{fault="",historyCount=0,at=NOW,runMutation,jobMutation}={}
   if(p===ROOT+"/actions/runs/"+RUN+"/jobs?filter=latest&per_page=100"){const j=jobs();jobMutation?.(j);return j;}
   throw Error("unexpected API request "+p);
  };
- return {calls,posts,pages,sleeps,state,run:()=>runDay8NonpaidPrepareOwner(HEAD,dir,{gh,now:()=>state.at,sleep:async ms=>{assert.equal(ms,5000);sleeps.push(ms);state.at+=ms;}})};
+ return {calls,posts,pages,sleeps,state,run:()=>runDay8NonpaidPrepareOwner(HEAD,dir,{gh,mode,now:()=>state.at,sleep:async ms=>{assert.equal(ms,5000);sleeps.push(ms);state.at+=ms;}})};
 }
 
 test("exact fixed nonpaid Day8 dispatch has durable intent/ACK and proves execution, not prepared data",async()=>{
@@ -104,7 +109,15 @@ for(const [name,mutate] of [
  const dir=temp();try{const f=fixture(dir,{runMutation:mutate});await assert.rejects(f.run(),/RUN_IDENTITY/);assert.equal(f.posts.length,1);assert.equal(readdirSync(dir).length,2);}finally{rmSync(dir,{recursive:true,force:true});}
 });
 for(const [name,mutate] of [
- ["missing protected job",j=>{j.jobs.pop();j.total_count=1;}], ["duplicate job",j=>{j.jobs[1]=j.jobs[0];}],
+ ["missing protected job",j=>{j.jobs.shift();j.total_count=3;}], ["duplicate job",j=>{j.jobs[1]=j.jobs[0];}],
+ ["old incomplete two-job inventory",j=>{j.jobs=j.jobs.slice(0,2);j.total_count=2;}],
+ ["foreign same-size inventory",j=>{j.jobs[3].name="unexpected-readonly";}],
+ ["duplicate name distinct ID",j=>{j.jobs[3].name=j.jobs[2].name;}],
+ ["readiness mode executed",j=>{j.jobs[2].conclusion="success";}],
+ ["budget mode executed",j=>{j.jobs[3].conclusion="success";}],
+ ["skipped alternative with executed step",j=>{j.jobs[3].steps=[{name:"unexpected",conclusion:"success"}];}],
+ ["foreign skipped job head",j=>{j.jobs[2].head_sha="b".repeat(40);}],
+ ["skipped alternative still running",j=>{j.jobs[3].status="in_progress";}],
  ["rerun job",j=>{j.jobs[0].run_attempt=2;}], ["skipped publisher",j=>{j.jobs[0].conclusion="skipped";}],
  ["offline job executed",j=>{j.jobs[1].conclusion="success";}], ["missing publisher step",j=>{j.jobs[0].steps.pop();}],
  ["skipped publisher step",j=>{j.jobs[0].steps[1].conclusion="skipped";}], ["future completion",j=>{j.jobs[0].completed_at=iso(NOW+60000);}],
@@ -147,5 +160,40 @@ let out;if(p==='user')out={login:'HKcode22'};else if(p.endsWith('/git/ref/heads/
   assert.equal(readFileSync(log,"utf8").split("\n").filter(x=>x==="POST").length,1);
   assert.equal((one.stdout+one.stderr+two.stdout+two.stderr).includes("fixture-provider-secret"),false);
   assert.equal((one.stdout+one.stderr+two.stdout+two.stderr).includes("postgres://"),false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("actual workflow inventory and owner verifier remain aligned; skipped-job order and null steps are immaterial",async()=>{
+ const workflow=readFileSync(".github/workflows/"+DAY8_PREPARE_WORKFLOW,"utf8");
+ const jobNames=workflow.slice(workflow.indexOf("\njobs:\n")).split("\n").filter(x=>/^  [a-z][a-z0-9-]+:$/.test(x)).map(x=>x.trim().slice(0,-1));
+ const dir=temp();try{
+  const f=fixture(dir,{jobMutation:j=>{assert.deepEqual(j.jobs.map(x=>x.name).sort(),jobNames.sort());j.jobs[3].steps=null;j.jobs.reverse();}});
+  assert.equal((await f.run()).status,"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED");
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test("successor reuses current-calendar protected nonpaid wake without manual day input, paid dispatch or cross-mode replay",async()=>{
+ const dir=temp();try{
+  const f=fixture(dir,{mode:DAY8_SUCCESSOR_PREPARE_MODE});
+  const x=await f.run();
+  assert.equal(x.status,"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED");
+  assert.equal(x.paidSourceDispatched,false);
+  assert.equal(x.actualDatabaseReadbackRequired,true);
+  assert.equal(f.posts.length,1);
+  assert.equal(f.posts[0].inputs.run_day_index,"");
+  assert.equal(f.posts[0].inputs.confirm,DAY8_PREPARE_WAKE_CONFIRM);
+  const again=fixture(dir,{mode:DAY8_SUCCESSOR_PREPARE_MODE});
+  assert.equal((await again.run()).workflowDispatches,0);
+  const wrong=fixture(dir);
+  await assert.rejects(wrong.run(),/INTENT_SCOPE/);
+  assert.equal(wrong.posts.length,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("unknown successor preparation mode cannot dispatch",async()=>{
+ const dir=temp();try{
+  const f=fixture(dir,{mode:"UNREVIEWED_MODE"});
+  await assert.rejects(f.run(),/ARGUMENTS/);
+  assert.deepEqual(f.posts,[]);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });

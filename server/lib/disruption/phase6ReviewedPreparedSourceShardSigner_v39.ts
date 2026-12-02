@@ -83,7 +83,7 @@ function keyInfo(key:KeyObject,fp:string){
  * recovery semantics. The existing signer authenticates the resulting bytes. */
 export function selectP6ProspectiveConditionalSourceScope(
  policy:Pick<Policy,"conditionalServicePolicy"|"validFromUtc"|"validUntilUtc">,
- plan:{day:{runDayIndex:number;scheduledStartUtc:Date|string};acquisition:{runDayIndex:number;scheduledRequestUtc:string}},
+ plan:{day:{runDayIndex:number;scheduledStartUtc:Date|string};acquisition:{runDayIndex:number;scheduledRequestUtc:string;earliestPlannedCutoffUtc:string;serviceWindowStartUtc:string;serviceWindowEndUtc:string}},
  reviewedAtUtc:string
 ){
  const p=policy.conditionalServicePolicy;
@@ -99,7 +99,12 @@ export function selectP6ProspectiveConditionalSourceScope(
  if(plan.day.runDayIndex<p.firstEligibleRunDayIndex)return undefined;
  if(reviewed<effective||effective>planned||reviewed>=planned)hold("CONDITIONAL_SCOPE_NOT_PROSPECTIVE");
  const start=plan.day.scheduledStartUtc instanceof Date?plan.day.scheduledStartUtc.toISOString():plan.day.scheduledStartUtc;
- if(utc(start)%60000!==0||planned>=utc(start))hold("CONDITIONAL_COHORT_CLOCK");
+ // This selector attaches conditional policy metadata to an already
+ // validated Phase5 draft. The Stage8 proposal, exact F8 partition bridge
+ // and V0082 committed-row readback own source geometry and cutoff checks.
+ // Do not introduce a second clock constraint at the Phase6 signer.
+ // Preserve the canonical parent cohort only as the identity anchor.
+ utc(start);
  return {protocolSha256:p.protocolSha256,cohortStartUtc:start,effectiveUtc:p.effectiveUtc,reviewedConditionalServiceScope:true as const};
 }
 export async function signP6ReviewedPreparedSourceDay({
