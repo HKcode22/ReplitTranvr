@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-12-02T05:37:25.000Z",
-  "exactCandidate": "305bbe33924974c9e7946b644efe402201c497f6 37/38; full offline safety and relevant scoped regressions passed; source diagnostics failed progress report P0 fixture. eb8586d0 fixes report and removes repeated compilation; 96c3120f deletes obsolete writer. Combined successor exact CI pending. No deployment or scientific closure.",
+  "asOfUtc": "2026-12-02T05:44:58.000Z",
+  "exactCandidate": "ee3b8079d2a59b5db19d2b18492a49c7c387a610 38/39 successful, one still running, no failures observed; S032 bounded scoped planning-page successor pending CI; no new closure or production adoption.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
@@ -419,7 +419,8 @@
         "I186",
         "I193",
         "I194",
-        "I197"
+        "I197",
+        "I201"
       ],
       "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. I186/T183 exact 0ac40a55 13/13: parent-clock defect ENG_CLOSED, DEPLOY_PENDING; actual signed index and genuine cutoff-safe preservation remain VALIDATION_PENDING. No replay or authority transfer.",
       "closureStatus": "NOT_CLOSED",
@@ -731,7 +732,8 @@
         "I179",
         "I181",
         "I184",
-        "I185"
+        "I185",
+        "I201"
       ],
       "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification. I168/T165 candidate counts confirmed missed original admissions separately and preserves still-valid peer windows; strict prior intent/ACK and exact history checks remain. Actual durable outcome evidence still required. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Verify exact durable original intent/ACK readback, no replay and independent production evidence; hosted wiring remains open. Verify fresh original T24 witnessed continuation only for newly admitted later SOURCE and exact Day8 settlement calendar; production acceptance separate. Exact hosted operation custody installation, signed private input/history and end-to-end admission/settlement integration still required. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open.",
       "closureStatus": "NOT_CLOSED",
@@ -1414,21 +1416,17 @@
   },
   "registerCounts": {
     "failures": 60,
-    "implementations": 200,
-    "regressionScenarios": 197,
+    "implementations": 201,
+    "regressionScenarios": 198,
     "incompleteComponents": 10
   },
   "currentIteration": {
     "newFailureFamilies": 0,
     "newImplementations": [
-      "I198",
-      "I199",
-      "I200"
+      "I201"
     ],
     "newRegressionScenarios": [
-      "T195",
-      "T196",
-      "T197"
+      "T198"
     ],
     "newComponents": 0,
     "newFailureClosures": 0,
