@@ -130,6 +130,24 @@ test("T076 complete scoped pin metadata is required before absence can be certif
  }
 });
 
+test("T076 exact comparison rejects newline and NUL normalization without inspecting unrelated values",()=>{
+ for(const [cfg,marker] of [
+  [{source:"true\n"},/MISMATCH target\/P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED/],
+  [{targetEnv:{P6_PRIVATE_POST_PARENT_ENABLED:"false\n"}},/MISMATCH protected-runtime\/P6_PRIVATE_POST_PARENT_ENABLED/],
+  [{targetEnv:{P6_PRIVATE_POST_PARENT_ENABLED:"__ABSENT__\n"}},/MISMATCH protected-runtime\/P6_PRIVATE_POST_PARENT_ENABLED/],
+  [{targetEnv:{P6_PRIVATE_POST_PARENT_ENABLED:"false\u0000"}},/MISMATCH protected-runtime\/P6_PRIVATE_POST_PARENT_ENABLED/],
+  [{targetEnv:{P5_AUTO_SOURCE_DISPATCH_ENABLED:"false\n"}},/MISMATCH protected-runtime\/P5_AUTO_SOURCE_DISPATCH_ENABLED/],
+  [{targetEnv:{P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"0\n"}},/HOLD_CONDITIONAL_METADATA_REQUIRES_SEPARATE_REVIEW/],
+  [{relayEnv:{TRAVNR_APPROVED_TARGET_MAIN_SHA:"a".repeat(40)+"\n"}},/MISMATCH travnr-target-forward\/TRAVNR_APPROVED_TARGET_MAIN_SHA/]
+ ]){
+  const x=runReadback(cfg);assert.equal(x.status,2,x.stderr+x.stdout);
+  assert.match(x.stdout,marker);
+  assert.doesNotMatch(x.stdout+x.stderr,/P6_POST_CUTOVER_VARIABLE_READBACK_PASS|ignored null byte|__ABSENT__/);
+ }
+ const ok=runReadback({targetEnv:{UNRELATED_MULTILINE:"line one\nline two\n"}});
+ assert.equal(ok.status,0,ok.stderr+ok.stdout);
+});
+
 const sourceCutover=readFileSync(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url),"utf8");
 const sourceGuards=sourceCutover.split("# BEGIN SOURCE ONLY TESTED GUARDS\n")[1].split("# END SOURCE ONLY TESTED GUARDS")[0];
 function runSourceGuards(body){
