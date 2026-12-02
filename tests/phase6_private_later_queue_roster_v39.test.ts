@@ -239,3 +239,28 @@ it("current append-safe roster refresh reads the authenticated review only once,
   expect(hydrate).toHaveBeenCalledTimes(2);
  }finally{review.mockRestore();full.mockRestore();hydrate.mockRestore();}
 });
+
+it("S037 refuses to continue to another day when missing-day cleanup is unacknowledged",async()=>{
+ const f=fixture(),login="phase6_private_reader_login_ci_roster";
+ const calls:string[]=[];
+ const client={query:async(sql:string)=>{
+  calls.push(sql);
+  if(sql==="ROLLBACK")throw Error("synthetic lost rollback ACK");
+  if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL"))return {rowCount:0,rows:[]};
+  if(sql.startsWith("SELECT current_database() AS db"))return {rowCount:1,rows:[{
+   db:"neondb",version:160016,ro:"on",replica:false,actor:"phase6_private_frozen_reader_v39",login,
+   db_now:new Date("2035-11-25T05:58:00.000Z"),index_select:true,index_insert:false,index_update:false,index_delete:false,
+   packet_select:true,packet_insert:false,packet_update:false,packet_delete:false,login_enabled:true,login_superuser:false,
+   login_createrole:false,login_bypassrls:false,group_login:false,group_superuser:false,group_bypassrls:false
+  }]};
+  if(sql.includes("FROM phase6_private.signed_run_day_index_revision_v39"))return {rowCount:0,rows:[]};
+  throw Error("unexpected synthetic query");
+ }};
+ const args={client,trust:{...f.trust,expectedReaderSessionLogin:login},policy:f.policy,runDayIndices:[1,2]};
+ await expect(readP6CurrentLaterQueueRosters(args)).rejects.toThrow("HOLD_P6_STORED_REVIEW_ROLLBACK_UNACKNOWLEDGED");
+ expect(calls.filter(x=>x.startsWith("BEGIN"))).toHaveLength(1);
+ expect(calls.filter(x=>x==="ROLLBACK")).toHaveLength(1);
+ const n=calls.length;
+ await expect(readP6CurrentLaterQueueRosters(args)).rejects.toThrow("READ_SESSION_UNUSABLE_AFTER_ROLLBACK");
+ expect(calls).toHaveLength(n);
+});

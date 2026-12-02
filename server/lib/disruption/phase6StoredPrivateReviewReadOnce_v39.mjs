@@ -6,7 +6,7 @@
  * signed registry selector; later original byte readers and child gates
  * are mandatory. No caller-supplied signer from row or workflow input.
  */
-import {readP6DayEpochRestrictedReaderClock} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
+import {readP6DayEpochRestrictedReaderClock,withP6DayEpochReadSnapshot} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
 import {resolveP6DynamicDayReview,resolveP6DynamicSourceQueryReview,resolveP6DynamicPostReview}
  from "./phase6DynamicSourceReviewSelection_v39.mjs";
 const INDEX="phase6_private.signed_run_day_index_revision_v39";
@@ -63,84 +63,80 @@ export async function readP6StoredPrivateReviewOnce({client,trust,selector,scope
     (packet&&(!(post?POST:PATH).test(s.logicalPath??"")||!SHA.test(s.contentSha256??"")||
       !Number.isSafeInteger(s.shardIndex)||s.shardIndex<1||s.shardIndex>100000)))
   fail("UNMATCHED_EXACT_SELECTOR");
- let begun=false;
  try{
-  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  begun=true;
-  await client.query("SET LOCAL statement_timeout='8000ms'");
-  await client.query("SET LOCAL lock_timeout='1200ms'");
-  const now=await readP6DayEpochRestrictedReaderClock(client,trust.expectedReaderSessionLogin);
-  const fields="run_day_index,content_sha256,reviewed_code_sha,manifest_sha256,"+
-   "rights_sha256,external_review_sha256,externally_reviewed_at_utc,"+
-   "retention_not_after_utc,committed_at_utc,"+
-   (current?"CASE WHEN retention_not_after_utc>$2::timestamptz THEN review_wire_bytes ELSE NULL END AS review_wire_bytes":"review_wire_bytes");
-  const res=packet?await client.query("SELECT "+fields+
-    ",logical_path,shard_index,kind FROM "+PACKET+
-    " WHERE logical_path=$1 AND kind=$2",[s.logicalPath,expectedKind]):
-   await client.query("SELECT "+fields+
-    ",revision,previous_index_sha256,calendar_sha256,release_sha256 FROM "+INDEX+
-    " WHERE run_day_index=$1"+(exact?" AND revision=$2":" ORDER BY revision DESC LIMIT 1"),
-    exact?[s.runDayIndex,s.indexRevision]:[s.runDayIndex,now]);
-  // A missing or expired CURRENT_DAY is local to that day. Corrupt shape,
-  // missing exact child references, SQL/ACL or signature failures remain holds.
-  // The owner cleanup must delete the whole expired day index atomically;
-  // deleting just the head would hide that revision from this reader.
-  if(current&&res?.rowCount===0&&Array.isArray(res.rows)&&res.rows.length===0)
-   fail("CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
-  if(res?.rowCount!==1||res.rows?.length!==1)
-   fail("EXACT_COMMITTED_REVIEW_NOT_FOUND");
-  const row=res.rows[0];
-  // CURRENT_DAY only: an expired current head is ordinary unavailable evidence.
-  // Never select an earlier revision, read expired wire bytes, or classify a
-  // cross-study/malformed result as a missing day. Exact children still refuse.
-  if(current){
-   if(row.run_day_index!==s.runDayIndex||row.reviewed_code_sha!==trust.reviewedCodeSha||
-      row.manifest_sha256!==trust.manifestSha256||row.rights_sha256!==trust.rightsSha256||
-      row.calendar_sha256!==trust.calendarSha256||row.release_sha256!==trust.releaseSha256||
-      !Number.isSafeInteger(row.revision)||row.revision<1||row.revision>1024||!SHA.test(row.content_sha256??"")||
-      !SHA.test(row.external_review_sha256??"")||
-      (row.revision===1?row.previous_index_sha256!==null:!SHA.test(row.previous_index_sha256??""))||
-      time(row.externally_reviewed_at_utc)>time(row.committed_at_utc)||time(row.committed_at_utc)>now||
-      time(row.retention_not_after_utc)<=time(row.committed_at_utc))
-    fail("DAY_REVISION_OR_STUDY_SELECTOR_DRIFT");
-   if(time(row.retention_not_after_utc)<=now)fail("CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
-  }
-  const wire=wireOf(row);
-  checkRow(row,wire,now,trust);
-  if(row.run_day_index!==s.runDayIndex)
-   fail("CROSS_DAY_REVIEW");
-  let result;
-  if(packet){
-   if(row.kind!==expectedKind||row.logical_path!==s.logicalPath||
-      row.shard_index!==s.shardIndex||row.content_sha256!==s.contentSha256)
-    fail("QUERY_REGISTRY_SELECTOR_DRIFT");
-   result=(post?resolveP6DynamicPostReview:resolveP6DynamicSourceQueryReview)({trust,wires:[wire],
-    observedDbClockUtc:now,selector:{runDayIndex:s.runDayIndex,
-     shardIndex:s.shardIndex,logicalPath:s.logicalPath,
-     contentSha256:s.contentSha256,externalReviewEvidenceSha256:row.external_review_sha256}});
-  }else{
-   if(row.calendar_sha256!==trust.calendarSha256||
-      row.release_sha256!==trust.releaseSha256||
-      (exact&&(row.revision!==s.indexRevision||row.content_sha256!==s.indexSha256)))
-    fail("DAY_REVISION_OR_STUDY_SELECTOR_DRIFT");
-   try{result=resolveP6DynamicDayReview({trust,wires:[wire],
-    observedDbClockUtc:now,selector:{runDayIndex:s.runDayIndex,
-     indexRevision:row.revision,indexSha256:row.content_sha256,
-     previousIndexSha256:row.previous_index_sha256,
-     externalReviewEvidenceSha256:row.external_review_sha256}});
-   }catch(e){
-    // Only translate the actual signed resolver's post-verification expiry
-    // refusal. Invalid signatures or future-reviewed wires are hard errors.
-    if(current&&e?.message==="HOLD_P6_DYNAMIC_SOURCE_REVIEW_SIGNED_REVIEW_NOT_LIVE_AT_DB_CLOCK"&&
-       time(wire.review.reviewedAtUtc)<=now&&time(wire.review.validUntilUtc)<=now)
-     fail("CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
-    throw e;
+  return await withP6DayEpochReadSnapshot(client,"review",async()=>{
+   const now=await readP6DayEpochRestrictedReaderClock(client,trust.expectedReaderSessionLogin);
+   const fields="run_day_index,content_sha256,reviewed_code_sha,manifest_sha256,"+
+    "rights_sha256,external_review_sha256,externally_reviewed_at_utc,"+
+    "retention_not_after_utc,committed_at_utc,"+
+    (current?"CASE WHEN retention_not_after_utc>$2::timestamptz THEN review_wire_bytes ELSE NULL END AS review_wire_bytes":"review_wire_bytes");
+   const res=packet?await client.query("SELECT "+fields+
+     ",logical_path,shard_index,kind FROM "+PACKET+
+     " WHERE logical_path=$1 AND kind=$2",[s.logicalPath,expectedKind]):
+    await client.query("SELECT "+fields+
+     ",revision,previous_index_sha256,calendar_sha256,release_sha256 FROM "+INDEX+
+     " WHERE run_day_index=$1"+(exact?" AND revision=$2":" ORDER BY revision DESC LIMIT 1"),
+     exact?[s.runDayIndex,s.indexRevision]:[s.runDayIndex,now]);
+   // A missing or expired CURRENT_DAY is local to that day. Corrupt shape,
+   // missing exact child references, SQL/ACL or signature failures remain holds.
+   // The owner cleanup must delete the whole expired day index atomically;
+   // deleting just the head would hide that revision from this reader.
+   if(current&&res?.rowCount===0&&Array.isArray(res.rows)&&res.rows.length===0)
+    fail("CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
+   if(res?.rowCount!==1||res.rows?.length!==1)
+    fail("EXACT_COMMITTED_REVIEW_NOT_FOUND");
+   const row=res.rows[0];
+   // CURRENT_DAY only: an expired current head is ordinary unavailable evidence.
+   // Never select an earlier revision, read expired wire bytes, or classify a
+   // cross-study/malformed result as a missing day. Exact children still refuse.
+   if(current){
+    if(row.run_day_index!==s.runDayIndex||row.reviewed_code_sha!==trust.reviewedCodeSha||
+       row.manifest_sha256!==trust.manifestSha256||row.rights_sha256!==trust.rightsSha256||
+       row.calendar_sha256!==trust.calendarSha256||row.release_sha256!==trust.releaseSha256||
+       !Number.isSafeInteger(row.revision)||row.revision<1||row.revision>1024||!SHA.test(row.content_sha256??"")||
+       !SHA.test(row.external_review_sha256??"")||
+       (row.revision===1?row.previous_index_sha256!==null:!SHA.test(row.previous_index_sha256??""))||
+       time(row.externally_reviewed_at_utc)>time(row.committed_at_utc)||time(row.committed_at_utc)>now||
+       time(row.retention_not_after_utc)<=time(row.committed_at_utc))
+     fail("DAY_REVISION_OR_STUDY_SELECTOR_DRIFT");
+    if(time(row.retention_not_after_utc)<=now)fail("CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
    }
-  }
-  await client.query("ROLLBACK");begun=false;
-  return result;
+   const wire=wireOf(row);
+   checkRow(row,wire,now,trust);
+   if(row.run_day_index!==s.runDayIndex)
+    fail("CROSS_DAY_REVIEW");
+   let result;
+   if(packet){
+    if(row.kind!==expectedKind||row.logical_path!==s.logicalPath||
+       row.shard_index!==s.shardIndex||row.content_sha256!==s.contentSha256)
+     fail("QUERY_REGISTRY_SELECTOR_DRIFT");
+    result=(post?resolveP6DynamicPostReview:resolveP6DynamicSourceQueryReview)({trust,wires:[wire],
+     observedDbClockUtc:now,selector:{runDayIndex:s.runDayIndex,
+      shardIndex:s.shardIndex,logicalPath:s.logicalPath,
+      contentSha256:s.contentSha256,externalReviewEvidenceSha256:row.external_review_sha256}});
+   }else{
+    if(row.calendar_sha256!==trust.calendarSha256||
+       row.release_sha256!==trust.releaseSha256||
+       (exact&&(row.revision!==s.indexRevision||row.content_sha256!==s.indexSha256)))
+     fail("DAY_REVISION_OR_STUDY_SELECTOR_DRIFT");
+    try{result=resolveP6DynamicDayReview({trust,wires:[wire],
+     observedDbClockUtc:now,selector:{runDayIndex:s.runDayIndex,
+      indexRevision:row.revision,indexSha256:row.content_sha256,
+      previousIndexSha256:row.previous_index_sha256,
+      externalReviewEvidenceSha256:row.external_review_sha256}});
+    }catch(e){
+     // Only translate the actual signed resolver's post-verification expiry
+     // refusal. Invalid signatures or future-reviewed wires are hard errors.
+     if(current&&e?.message==="HOLD_P6_DYNAMIC_SOURCE_REVIEW_SIGNED_REVIEW_NOT_LIVE_AT_DB_CLOCK"&&
+        time(wire.review.reviewedAtUtc)<=now&&time(wire.review.validUntilUtc)<=now)
+      fail("CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
+     throw e;
+    }
+   }
+ 
+   return result;
+  },fail);
  }catch(e){
-  if(begun)await client.query("ROLLBACK").catch(()=>{});
   const msg=String(e?.message??"");
   if(/^HOLD_P6_STORED_REVIEW_[A-Z0-9_]+$/.test(msg))throw e;
   fail("RESTRICTED_READ_OR_SIGNATURE_HOLD_REDACTED");

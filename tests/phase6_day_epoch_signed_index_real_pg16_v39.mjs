@@ -165,6 +165,36 @@ try{
   selector:{kind:"CURRENT_DAY",runDayIndex:1}});
  await assert.rejects(readP6StoredPrivateReviewOnce({client:read,trust,scope,
   selector:{kind:"CURRENT_DAY",runDayIndex:2}}),/CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED/);
+ // S037: actual restricted PG16 transaction with injected lost acknowledgments.
+ // The underlying ROLLBACK is delivered; only the application ACK is lost.
+ const cleanupCalls=[];
+ const uncertainReader={query:async(sql,...args)=>{
+  cleanupCalls.push(sql);
+  const value=await read.query(sql,...args);
+  if(sql==="ROLLBACK")throw Error("synthetic lost rollback ACK");
+  return value;
+ }};
+ await assert.rejects(readP6StoredPrivateReviewOnce({client:uncertainReader,trust,scope,
+  selector:{kind:"CURRENT_DAY",runDayIndex:2}}),/HOLD_P6_STORED_REVIEW_ROLLBACK_UNACKNOWLEDGED/);
+ assert.equal(cleanupCalls.filter(q=>q==="ROLLBACK").length,1);
+ const failedLength=cleanupCalls.length;
+ await assert.rejects(readP6StoredPrivateReviewOnce({client:uncertainReader,trust,scope,
+  selector:{kind:"CURRENT_DAY",runDayIndex:1}}),/READ_SESSION_UNUSABLE_AFTER_ROLLBACK/);
+ assert.equal(cleanupCalls.length,failedLength);
+ const beginCalls=[];let loseBegin=true;
+ const beginReader={query:async(sql,...args)=>{
+  beginCalls.push(sql);
+  const value=await read.query(sql,...args);
+  if(loseBegin&&sql.startsWith("BEGIN")){loseBegin=false;throw Error("synthetic lost begin ACK");}
+  return value;
+ }};
+ await assert.rejects(readP6StoredPrivateReviewOnce({client:beginReader,trust,scope,
+  selector:{kind:"CURRENT_DAY",runDayIndex:1}}),/RESTRICTED_READ_OR_SIGNATURE_HOLD_REDACTED/);
+ assert.deepEqual(beginCalls,["BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY","ROLLBACK"]);
+ assert.equal((await readP6StoredPrivateReviewOnce({client:beginReader,trust,scope,
+  selector:{kind:"CURRENT_DAY",runDayIndex:1}})).pins.expectedIndexRevision,2);
+ console.log("S037_ACTUAL_PG16_READ_CLEANUP_ACK_NO_MISSING_DAY_CONTINUATION_PASS");
+
  assert.equal(stored.pins.expectedIndexRevision,2);
  assert.deepEqual(stored.wire,second.wire);
  const old=await readP6StoredPrivateReviewOnce({client:read,trust,scope,
