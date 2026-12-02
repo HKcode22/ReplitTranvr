@@ -10,7 +10,7 @@ import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {readFileSync,writeFileSync} from "node:fs";
 import {buildPhase7PairedDerivedCandidate} from "../server/lib/disruption/phase7PairedDerivedReleaseCandidate_v39";
-import {validateDurableDerivedBundle,hashPhase7DurableCandidate,serializePhase7DurableCandidate,type Phase7DurableDerivedBundle,type Phase7DurableBundleApproval} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
+import {validateDurableDerivedBundle,hashPhase7DurableCandidate,serializePhase7DurableCandidate,assertPhase7DerivedStorageActor,type Phase7DurableDerivedBundle,type Phase7DurableBundleApproval} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {validateP7ConditionalScheduleBundle,type P7ConditionalScheduleBundle} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {createPhase7DerivedReleasePacket,serializePhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
 import {P7_NO_VERIFIED_LABEL} from "../server/lib/disruption/phase7FinalGroupAssembly_v39";
@@ -175,6 +175,14 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
   expect((await inspectV0116(installerArgs())).status).toBe("V0116_ABSENT_EXACT_NATIVE_SHAPE");
   expect(await boundary(owner)).toEqual(originalBoundary);expect(await constraints(owner)).toEqual(original);
  });
+ it("T212 combined actor census refuses missing V0116 without changing the schema",async()=>{
+  const expected=JSON.parse(readFileSync(CATALOG_PATH,"utf8")),c=await reader.connect();
+  try{await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+   await expect(assertPhase7DerivedStorageActor(c,READER,true,contract.researchExpiryUtc,{name:expected.newConstraintName,expression:expected.newExpression})).rejects.toThrow("exact-installed-shape");
+   expect(await assertPhase7DerivedStorageActor(c,READER,true,contract.researchExpiryUtc)).toBeInstanceOf(Date);
+  }finally{await c.query("ROLLBACK");c.release();}
+  expect(await constraints(owner)).toEqual(original);
+ });
  it("commits exact three-check replacement once; independent catalog produces the actual normalized owner contract",async()=>{
   // The real exported owner path loses its ACK only after PostgreSQL COMMIT.
   // It must stop, close that session and leave reconciliation read-only.
@@ -195,6 +203,19 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
   if(process.env.P7_V0116_WRITE_CATALOG==="1")writeFileSync(CATALOG_PATH,JSON.stringify(catalog,null,2)+"\n");
   expect(JSON.parse(readFileSync(CATALOG_PATH,"utf8"))).toEqual(catalog);
   console.log("P7_V0116_ACTUAL_PG16_CATALOG_AND_NON_SUPERUSER_COMMIT_READBACK_PASS");
+ });
+ it("T212 both actual restricted PG16 actors independently verify the exact installed V0116 shape",async()=>{
+  const expected=JSON.parse(readFileSync(CATALOG_PATH,"utf8")),scope={name:expected.newConstraintName,expression:expected.newExpression};
+  for(const [pool,role,ro] of [[writer,WRITER,false],[reader,READER,true]] as const){
+   const c=await pool.connect();try{
+    await c.query(ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN");
+    expect(await assertPhase7DerivedStorageActor(c,role,ro,contract.researchExpiryUtc,scope)).toBeInstanceOf(Date);
+    for(const invalid of [{...scope,name:scope.name+"_absent"},{...scope,expression:scope.expression+" "},{...scope,expression:scope.expression.toLowerCase()}])
+     await expect(assertPhase7DerivedStorageActor(c,role,ro,contract.researchExpiryUtc,invalid)).rejects.toThrow("exact-installed-shape");
+    expect(await assertPhase7DerivedStorageActor(c,role,ro,contract.researchExpiryUtc)).toBeInstanceOf(Date);
+   }finally{await c.query("ROLLBACK");c.release();}
+  }
+  expect(await constraints(owner)).toEqual(installed);expect(await boundary(owner)).toEqual(originalBoundary);
  });
  it("retains the authentic native validator envelope and independent restricted byte readback",async()=>{
   const f=nativeFixture();nativeId=f.validated.packetId;

@@ -15,7 +15,7 @@ import {prepareP6ConditionalPostRuntime} from "../scripts/v39_phase6_conditional
 import {p6ConditionalExecutionPhysicalObservability} from "../scripts/v39_phase6_private_post_existing_v0083_child_v39";
 import {postSocketPaths,openP7LocalConditionalPostTransport,listenP7PostRole,callP7PostRole} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
 import {requirePhase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
-import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock,preflightP7ConditionalBundleStore} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {publishP6OneConditionalPost} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 const publication=vi.hoisted(()=>({active:false,page:null as any,current:null as any,read:vi.fn(),native:vi.fn()}));
 vi.mock("../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs",async original=>{
@@ -291,5 +291,34 @@ describe("reachable protected workflow contracts",()=>{
   expect(recovery).toContain("scripts/v39_phase6_conditional_post_runtime_v39.ts reviewer start reviewer");
   const branch=runtime.split("if(retained.privateSignedPacket.conditionalPostSourceBinding!==undefined)")[1].split("const opened=openPhase7ProtectedPostConsumer")[0];
   expect(branch).toContain("verifyPhase7RecoveryReceiptForAudit");expect(branch).toContain("opened.recoverCommitted(scope)");expect(branch).not.toMatch(/reserveP5|runP5SignedFuturePost|fetchFids|dispatch/);
+ });
+});
+
+describe("T212 conditional store readiness combined actor and catalog census",()=>{
+ it.each(["success","missing-shape","unvalidated-shape","drifted-shape","null-shape","first-role","final-role","final-expiry","reader-shape","query-error"])("preserves exact actor, catalog and completed clock: %s",async mode=>{
+  const expected=JSON.parse(readFileSync("data-collection/phase5b/reviews/v0116_expected_catalog.json","utf8"));
+  const calls:{kind:string;q:string;args?:unknown[]}[]=[],releases:{kind:string;destroy:boolean}[]=[];
+  const pool=(kind:"writer"|"reader")=>({connect:async()=>{let reads=0;return {
+   release:(destroy:boolean)=>releases.push({kind,destroy}),
+   query:async(q:string,args?:unknown[])=>{
+    calls.push({kind,q,args});
+    if(!q.startsWith("SELECT"))return {rows:[]};
+    const combined=q.includes("AS exact_constraint"),ro=kind==="reader",role=ro?"phase7_bundle_reader_prod20261120":"phase7_bundle_writer_prod20261120";reads++;
+    expect(combined).toBe(reads===1);
+    if(combined){expect(args).toEqual([expected.newConstraintName,expected.newExpression]);expect(q).toContain('COLLATE "C"');}
+    else{expect(args).toBeUndefined();expect(q).not.toContain("pg_get_constraintdef");}
+    if(mode==="query-error"&&kind==="writer"&&reads===1)throw Error("SYNTHETIC_QUERY");
+    const row:any={db_clock:new Date(mode==="final-expiry"&&kind==="writer"&&reads===2?"2035-11-25T14:05:00.000Z":"2035-11-25T14:00:00.000Z"),
+     actor:role,login:role,ro:ro?"on":"off",db:"neondb",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,
+     rolreplication:false,member:false,can_use:true,can_create:false,can_read:ro,can_read_any:ro,can_write:!ro,can_write_any:!ro,can_update:false,can_reference:false,can_mutate:false};
+    if(combined)row.exact_constraint=!(kind==="writer"&&["missing-shape","unvalidated-shape","drifted-shape","null-shape"].includes(mode)||kind==="reader"&&mode==="reader-shape");
+    if(mode==="null-shape"&&kind==="writer"&&combined)row.exact_constraint=null;
+    if(kind==="writer"&&(mode==="first-role"&&reads===1||mode==="final-role"&&reads===2))row.actor="wrong";
+    return {rows:[row]};
+   }};}});
+  const op=preflightP7ConditionalBundleStore(pool("writer") as any,pool("reader") as any,"2035-11-25T14:05:00.000Z");
+  if(mode==="success"){await expect(op).resolves.toBe("2035-11-25T14:00:00.000Z");expect(calls.filter(x=>x.q.startsWith("SELECT"))).toHaveLength(4);}
+  else await expect(op).rejects.toThrow(mode.includes("shape")?"V0116_EXACT_INSTALLED_SHAPE":mode.includes("role")?"restricted-actor":mode==="final-expiry"?"database-research-expired":"SYNTHETIC_QUERY");
+  expect(releases.every(x=>x.destroy===true)).toBe(true);expect(releases).toHaveLength(calls.filter(x=>x.q==="ROLLBACK").length);
  });
 });

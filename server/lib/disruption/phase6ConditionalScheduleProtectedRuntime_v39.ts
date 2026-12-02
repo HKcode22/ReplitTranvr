@@ -75,9 +75,12 @@ export async function preflightP7ConditionalBundleStore(writer:Pool,reader:Pool,
   const c=await pool.connect();
   try{
    await c.query(ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN");await c.query("SET LOCAL statement_timeout='12000ms'");
-   await assertPhase7DerivedStorageActor(c,role,ro,expiryUtc);
-   const q=await c.query("SELECT convalidated,pg_get_constraintdef(oid,true) expression FROM pg_constraint WHERE conrelid='phase7_private.derived_release_bundle_v39'::regclass AND conname=$1",[expected.newConstraintName]);
-   if(q.rowCount!==1||q.rows[0].convalidated!==true||q.rows[0].expression!==expected.newExpression)hold("V0116_EXACT_INSTALLED_SHAPE");
+   try{
+    await assertPhase7DerivedStorageActor(c,role,ro,expiryUtc,{name:expected.newConstraintName,expression:expected.newExpression});
+   }catch(err){
+    if((err as Error)?.message==="PHASE7_DURABLE_BUNDLE_REJECTED:exact-installed-shape")hold("V0116_EXACT_INSTALLED_SHAPE");
+    throw err;
+   }
    observed=(await assertPhase7DerivedStorageActor(c,role,ro,expiryUtc)).toISOString();
   }finally{await rollback(c)}
  }
