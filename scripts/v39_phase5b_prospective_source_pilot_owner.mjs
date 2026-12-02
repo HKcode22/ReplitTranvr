@@ -642,18 +642,43 @@ export async function runProspectivePilotOwner({mode,head,horizon,receiptDirecto
 }
 
 
+/** Shared owner-only account/ledger and live callback validation. Historical
+ * pure test ports remain isolated. The CLI always calls the existing full
+ * envelope/floor/account verifier before returning a context. */
+export function validateDistinctR3BudgetContext(budget,account,receiver,at){
+ if(receiver?.schema!=="v39.phase2f-workspace-runtime.v1"||receiver.status!=="PASS"||receiver.git_head!==DAY8_R3_SOURCE_PIN||
+   receiver.published_deployment!==true||receiver.runtime_owner_mode!=="replit-published-deployment"||receiver.gate05_durable_custody_ready!==true||receiver.provider_mutation!==false)hold("DISTINCT_TEST_PUBLISHED_RECEIVER");
+ if(budget?.manifestSha256!==PILOT_MANIFEST||budget.calendarSha256!==PILOT_CALENDAR||budget.readOnlyRepeatableRead!==true||
+   budget.unresolvedDatabaseStops!==0||budget.elapsedWindowsReusable!==false||budget.providerBillingVerified!==false)hold("DISTINCT_TEST_LEDGER");
+ const b=ms(budget.observedAtUtc),a=ms(account.observedAtUtc),until=Math.min(b+120000,a+120000);
+ if(!Number.isSafeInteger(at)||a>at||b>at||until<=at)hold("DISTINCT_TEST_GRANT_STALE");
+ return until;
+}
+export async function readDistinctR3ActualBudget(env=process.env){
+ const {completionChildEnvironment,verifyCompletionBudget}=await import("./v39_phase5b_production_completion_986_owner.mjs");
+ const connectionString=prospectivePilotProductionDatabaseUrl(completionChildEnvironment("DB_AND_GH",env));
+ const {Client}=createRequire(resolve(process.cwd(),"package.json"))("pg");
+ const response=await fetch("https://replit-tranvr--hk84164.replit.app/__v39/workspace-runtime",{redirect:"error",signal:AbortSignal.timeout(15000)});
+ if(!response.ok)hold("DISTINCT_TEST_PUBLISHED_RECEIVER");
+ const receiver=await response.json();
+ const accountRun=spawnSync(process.execPath,["review-tools/p6_launch_free_account_audit_v39.mjs"],{env:completionChildEnvironment("FREE_ACCOUNT_ONLY",env),encoding:"utf8",timeout:65000,maxBuffer:1024*1024,stdio:["ignore","pipe","pipe"]});
+ if(accountRun.status!==0)hold("DISTINCT_TEST_FREE_ACCOUNT");
+ const account=JSON.parse(accountRun.stdout),{readP5BRestBudget}=await import("./v39_phase5b_budget_reconcile_owner.mjs");
+ const c=new Client({connectionString,connectionTimeoutMillis:8000,query_timeout:30000});
+ let budget;try{await c.connect();budget=await readP5BRestBudget(c);}finally{await c.end();}
+ const now=Date.now();verifyCompletionBudget(budget,account,now);validateDistinctR3BudgetContext(budget,account,receiver,now);
+ return {budget,account,receiver,now};
+}
+
 /** Exact frozen physical charge cell and existing published callback identity.
  * The caller uses verifyCompletionBudget for all envelope/floor/account checks. */
 export function validateDistinctR3Grant(scope,head,budget,account,receiver,at){
  checkScope(scope);
  if(!isDistinctR3Wave(scope.originalWave)||head!==DAY8_R3_MAIN||!Number.isSafeInteger(at)||at<ms(scope.prearmOpensUtc)||at>ms(scope.prearmClosesUtc))hold("DISTINCT_TEST_WINDOW");
- if(receiver?.schema!=="v39.phase2f-workspace-runtime.v1"||receiver.status!=="PASS"||receiver.git_head!==DAY8_R3_SOURCE_PIN||
-   receiver.published_deployment!==true||receiver.runtime_owner_mode!=="replit-published-deployment"||receiver.gate05_durable_custody_ready!==true||receiver.provider_mutation!==false)hold("DISTINCT_TEST_PUBLISHED_RECEIVER");
- if(budget?.manifestSha256!==PILOT_MANIFEST||budget.calendarSha256!==PILOT_CALENDAR||budget.readOnlyRepeatableRead!==true||
-   budget.unresolvedDatabaseStops!==0||budget.elapsedWindowsReusable!==false||budget.providerBillingVerified!==false)hold("DISTINCT_TEST_LEDGER");
+ const budgetExpiry=validateDistinctR3BudgetContext(budget,account,receiver,at);
  const cells=budget.day8SourceBaseBudgetCells,cell=Array.isArray(cells)&&cells.filter(x=>x.day===scope.plannedDispatchUtc.slice(0,10)&&x.category==="FIDS_BASE_UNITS");
  if(!cell||cell.length!==1||!COUNT(cell[0].plannedUnits)||!COUNT(cell[0].reservedUnits)||cell[0].plannedUnits-cell[0].reservedUnits<scope.maximumApiUnits)hold("DISTINCT_TEST_CATEGORY_CELL");
- const expiresAt=Math.min(ms(budget.observedAtUtc)+120000,ms(account.observedAtUtc)+120000,ms(scope.prearmClosesUtc));
+ const expiresAt=Math.min(budgetExpiry,ms(scope.prearmClosesUtc));
  if(expiresAt<=at)hold("DISTINCT_TEST_GRANT_STALE");
  return Object.freeze({status:"DISTINCT_R3_OWNER_BUDGET_AND_RECEIVER_VERIFIED",head,scopeSha256:digest(JSON.stringify(scope)),expiresAt});
 }
@@ -682,16 +707,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
    try{await client.connect();return await readProspectivePilotOwner(client,scope,options);}finally{await client.end();client=null;}
   };
   const authorizeWave=async(scope,main)=>{
-   const response=await fetch("https://replit-tranvr--hk84164.replit.app/__v39/workspace-runtime",{redirect:"error",signal:AbortSignal.timeout(15000)});
-   if(!response.ok)hold("DISTINCT_TEST_PUBLISHED_RECEIVER");
-   const receiver=await response.json();
-   const accountRun=spawnSync(process.execPath,["review-tools/p6_launch_free_account_audit_v39.mjs"],{env:completionChildEnvironment("FREE_ACCOUNT_ONLY",process.env),encoding:"utf8",timeout:65000,maxBuffer:1024*1024,stdio:["ignore","pipe","pipe"]});
-   if(accountRun.status!==0)hold("DISTINCT_TEST_FREE_ACCOUNT");
-   const account=JSON.parse(accountRun.stdout);
-   const {readP5BRestBudget}=await import("./v39_phase5b_budget_reconcile_owner.mjs");
-   const c=new Client({connectionString,connectionTimeoutMillis:8000,query_timeout:30000});
-   let budget;try{await c.connect();budget=await readP5BRestBudget(c);}finally{await c.end();}
-   const now=Date.now();verifyCompletionBudget(budget,account,now);
+   const {budget,account,receiver,now}=await readDistinctR3ActualBudget(process.env);
    return validateDistinctR3Grant(scope,main,budget,account,receiver,now);
   };
   const r=await runProspectivePilotOwner({mode,head,horizon,receiptDirectory:resolve(receiptDirectory??""),runDayIndex,wave},{gh,readOwner,authorizeWave});

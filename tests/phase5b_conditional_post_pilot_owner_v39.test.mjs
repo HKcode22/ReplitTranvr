@@ -5,11 +5,11 @@ import {mkdtempSync,mkdirSync,readFileSync,readdirSync,rmSync,writeFileSync} fro
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
-import {readProspectivePilotScope,DAY8_R3_MAIN,DAY8_R3_T6,PILOT_WORKFLOW,PILOT_MANIFEST} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
+import {readProspectivePilotScope,DAY8_R3_MAIN,DAY8_R3_T6,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_CALENDAR} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 import {conditionalOwnerSha as sha,CONDITIONAL_OWNER_REPO,CONDITIONAL_OWNER_WORKFLOW,CONDITIONAL_COMMITMENT_VARIABLE,CONDITIONAL_APPROVAL_VARIABLE}
  from "../scripts/v39_phase5b_conditional_post_commission_owner.mjs";
 import {runConditionalPostPilotOwner,CONDITIONAL_PAID_WORKFLOW,CONDITIONAL_PUBLICATION_CONFIRM,CONDITIONAL_PUBLICATION_STEPS,CONDITIONAL_EXECUTION_STEPS,
- readConditionalPilotSourceIntent,readConditionalPilotOwnerSettlements,projectConditionalPilotDerivedGroup,CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,CONDITIONAL_PILOT_DERIVED_GROUP_SQL}
+ readConditionalPilotSourceIntent,readConditionalPilotOwnerSettlements,validateDistinctR3PostGrant,projectConditionalPilotDerivedGroup,CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,CONDITIONAL_PILOT_DERIVED_GROUP_SQL}
  from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 const HEAD="a".repeat(40),POLICY="b".repeat(64),ROOT="repos/"+CONDITIONAL_OWNER_REPO,SCOPE=readProspectivePilotScope("T-6h"),
  SOURCE_AT=Date.parse("2026-11-30T08:30:00.000Z"),PRE_AT=Date.parse("2026-11-30T10:15:00.000Z"),W=Date.parse("2026-11-30T18:00:00.000Z"),
@@ -678,4 +678,17 @@ test("distinct r3 POST reuses exact T6 journal, never retired r1 or unapproved p
   assert.throws(()=>readConditionalPilotSourceIntent(HEAD,dir,{runDayIndex:8,originalWave:DAY8_R3_T6}),/EXACT_DISTINCT_T6_SOURCE/);
   await assert.rejects(runConditionalPostPilotOwner("DISPATCH_AND_OBSERVE_ORIGINAL_POSTS",DAY8_R3_MAIN,dir,dir,{runDayIndex:8,originalWave:DAY8_R3_T6}),/DISTINCT_POST_FRESH_PAID_AUTHORITY_REQUIRED/);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("distinct actual POST grant is bound to original published packet and outcome category, never stale or STOP",()=>{
+ const scope=readProspectivePilotScope("T-6h",undefined,8,DAY8_R3_T6),at=Date.parse("2026-12-03T05:45:00.000Z");
+ const publication={headSha:DAY8_R3_MAIN,runDayIndex:8,status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",sourceQuerySha256:DIGESTS[0],postPacketSha256:DIGESTS[1],policyCommitmentSha256:POLICY,childDispatchEarliestUtc:iso(at),postDispatchEarliestUtc:iso(at+600000),postDispatchHardLatestUtc:iso(at+840000)};
+ const budget={manifestSha256:scope.manifestSha256,calendarSha256:"0000000000000000000000000000000000000000000000000000000000000000",readOnlyRepeatableRead:true,unresolvedDatabaseStops:0,elapsedWindowsReusable:false,providerBillingVerified:false,observedAtUtc:iso(at),day8OutcomeBudgetCell:{day:"2026-12-03",category:"OUTCOME_REST_UNIT_BUDGET",plannedUnits:4,reservedUnits:2}};
+ budget.calendarSha256=PILOT_CALENDAR;
+ const account={observedAtUtc:iso(at)},receiver={schema:"v39.phase2f-workspace-runtime.v1",status:"PASS",git_head:"2367eab27f4f61e02ba4ca4ab33bf934ba5aaa5f",published_deployment:true,runtime_owner_mode:"replit-published-deployment",gate05_durable_custody_ready:true,provider_mutation:false};
+ assert.equal(validateDistinctR3PostGrant(scope,DAY8_R3_MAIN,publication,budget,account,receiver,at).packetSha256,DIGESTS[1]);
+ assert.throws(()=>validateDistinctR3PostGrant(scope,DAY8_R3_MAIN,publication,{...budget,day8OutcomeBudgetCell:{...budget.day8OutcomeBudgetCell,reservedUnits:3}},account,receiver,at),/CATEGORY_BUDGET/);
+ assert.throws(()=>validateDistinctR3PostGrant(scope,DAY8_R3_MAIN,publication,{...budget,unresolvedDatabaseStops:1},account,receiver,at),/DISTINCT_TEST_LEDGER/);
+ assert.throws(()=>validateDistinctR3PostGrant(scope,DAY8_R3_MAIN,publication,budget,account,receiver,at+120000),/GRANT_STALE/);
+ assert.throws(()=>validateDistinctR3PostGrant(scope,DAY8_R3_MAIN,publication,budget,account,receiver,at-1),/ORIGINAL_WINDOW/);
 });
