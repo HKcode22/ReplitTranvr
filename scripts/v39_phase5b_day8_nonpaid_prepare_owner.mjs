@@ -23,7 +23,13 @@ export const DAY8_PREPARE_REQUIRED_STEPS=Object.freeze([
  "Prepare and publish at most one eligible independently reviewed future day"
 ]);
 const ROOT="repos/"+DAY8_PREPARE_REPO,OWNER="HKcode22";
-const LIVE_JOB="protected-main-one-day-nonpaid",OFFLINE_JOB="offline-exact-admission-and-day-selection";
+const LIVE_JOB="protected-main-one-day-nonpaid";
+// The protected workflow contains four mutually exclusive jobs. Verify the
+// exact inventory and skipped alternatives; a successful receipt for a
+// different mode is not evidence of preparation.
+const SKIPPED_JOBS=Object.freeze(["offline-exact-admission-and-day-selection",
+ "protected-main-day8-staged-readiness","protected-main-budget-catalog-readonly"]);
+const JOBS=Object.freeze([LIVE_JOB,...SKIPPED_JOBS]);
 const ACTIVE=["queued","in_progress","waiting","requested","pending"];
 const CODE=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.exec(x)?.[0]===x;
 const ID=x=>Number.isSafeInteger(x)&&x>0;
@@ -148,11 +154,13 @@ export async function runDay8NonpaidPrepareOwner(head,receiptDirectory,{gh,now=D
   }
   if(run.conclusion!=="success")return result("PREPARATION_FAILED_NO_REPLAY");
   const proofStarted=clock(),j=await get(ROOT+"/actions/runs/"+runId+"/jobs?filter=latest&per_page=100");
-  if(j?.total_count!==2||!Array.isArray(j.jobs)||j.jobs.length!==2||new Set(j.jobs.map(x=>x?.id)).size!==2||
-   j.jobs.some(x=>!ID(x?.id)||x.run_id!==runId||x.head_sha!==head||x.run_attempt!==1||x.status!=="completed"))hold("JOB_SET");
-  const live=j.jobs.filter(x=>x.name===LIVE_JOB),offline=j.jobs.filter(x=>x.name===OFFLINE_JOB);
-  if(live.length!==1||offline.length!==1||live[0].conclusion!=="success"||offline[0].conclusion!=="skipped"||
-   !(offline[0].steps==null||Array.isArray(offline[0].steps)&&offline[0].steps.length===0))hold("JOB_RESULT");
+  if(j?.total_count!==JOBS.length||!Array.isArray(j.jobs)||j.jobs.length!==JOBS.length||
+   new Set(j.jobs.map(x=>x?.id)).size!==JOBS.length||new Set(j.jobs.map(x=>x?.name)).size!==JOBS.length||
+   j.jobs.some(x=>!ID(x?.id)||!JOBS.includes(x.name)||x.run_id!==runId||x.head_sha!==head||x.run_attempt!==1||x.status!=="completed"))hold("JOB_SET");
+  const live=j.jobs.filter(x=>x.name===LIVE_JOB);
+  if(live.length!==1||live[0].conclusion!=="success"||
+   j.jobs.filter(x=>x.name!==LIVE_JOB).some(x=>x.conclusion!=="skipped"||
+    !(x.steps==null||Array.isArray(x.steps)&&x.steps.length===0)))hold("JOB_RESULT");
   const job=live[0],a=utc(job.started_at),z=utc(job.completed_at),steps=job.steps;
   if(!Number.isFinite(a)||!Number.isFinite(z)||a<utc(run.created_at)||z<a||z>clock()||!Array.isArray(steps)||steps.length<2||steps.length>20||
    steps.some(s=>!ID(s?.number)||s.status!=="completed"||!["success","skipped"].includes(s.conclusion))||

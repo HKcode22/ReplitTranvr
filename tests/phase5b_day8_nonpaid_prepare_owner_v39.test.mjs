@@ -18,10 +18,12 @@ function fixture(dir,{fault="",historyCount=0,at=NOW,runMutation,jobMutation}={}
  if(fault==="active")past.push({id:999,head_sha:HEAD,head_branch:"main",path:".github/workflows/"+DAY8_PREPARE_WORKFLOW,status:"waiting"});
  const run=()=>({id:RUN,path:".github/workflows/"+DAY8_PREPARE_WORKFLOW,head_sha:HEAD,head_branch:"main",event:"workflow_dispatch",run_attempt:1,
   actor:{login:"HKcode22"},triggering_actor:{login:"HKcode22"},created_at:iso(created),status:fault==="pending"?"in_progress":"completed",conclusion:fault==="failure"?"failure":"success"});
- const jobs=()=>({total_count:2,jobs:[
+ const jobs=()=>({total_count:4,jobs:[
   {id:9001,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"success",name:"protected-main-one-day-nonpaid",started_at:iso(created),completed_at:iso(created+1000),
    steps:DAY8_PREPARE_REQUIRED_STEPS.map((name,i)=>({name,number:i+1,status:"completed",conclusion:"success",started_at:iso(created),completed_at:iso(created+1000)}))},
-  {id:9002,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"offline-exact-admission-and-day-selection",steps:[]}
+  {id:9002,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"offline-exact-admission-and-day-selection",steps:[]},
+  {id:9003,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"protected-main-day8-staged-readiness",steps:[]},
+  {id:9004,run_id:RUN,head_sha:HEAD,run_attempt:1,status:"completed",conclusion:"skipped",name:"protected-main-budget-catalog-readonly",steps:[]}
  ]});
  const gh=async(args,input)=>{
   calls.push(args);const p=args[3];
@@ -104,7 +106,15 @@ for(const [name,mutate] of [
  const dir=temp();try{const f=fixture(dir,{runMutation:mutate});await assert.rejects(f.run(),/RUN_IDENTITY/);assert.equal(f.posts.length,1);assert.equal(readdirSync(dir).length,2);}finally{rmSync(dir,{recursive:true,force:true});}
 });
 for(const [name,mutate] of [
- ["missing protected job",j=>{j.jobs.pop();j.total_count=1;}], ["duplicate job",j=>{j.jobs[1]=j.jobs[0];}],
+ ["missing protected job",j=>{j.jobs.shift();j.total_count=3;}], ["duplicate job",j=>{j.jobs[1]=j.jobs[0];}],
+ ["old incomplete two-job inventory",j=>{j.jobs=j.jobs.slice(0,2);j.total_count=2;}],
+ ["foreign same-size inventory",j=>{j.jobs[3].name="unexpected-readonly";}],
+ ["duplicate name distinct ID",j=>{j.jobs[3].name=j.jobs[2].name;}],
+ ["readiness mode executed",j=>{j.jobs[2].conclusion="success";}],
+ ["budget mode executed",j=>{j.jobs[3].conclusion="success";}],
+ ["skipped alternative with executed step",j=>{j.jobs[3].steps=[{name:"unexpected",conclusion:"success"}];}],
+ ["foreign skipped job head",j=>{j.jobs[2].head_sha="b".repeat(40);}],
+ ["skipped alternative still running",j=>{j.jobs[3].status="in_progress";}],
  ["rerun job",j=>{j.jobs[0].run_attempt=2;}], ["skipped publisher",j=>{j.jobs[0].conclusion="skipped";}],
  ["offline job executed",j=>{j.jobs[1].conclusion="success";}], ["missing publisher step",j=>{j.jobs[0].steps.pop();}],
  ["skipped publisher step",j=>{j.jobs[0].steps[1].conclusion="skipped";}], ["future completion",j=>{j.jobs[0].completed_at=iso(NOW+60000);}],
@@ -147,5 +157,14 @@ let out;if(p==='user')out={login:'HKcode22'};else if(p.endsWith('/git/ref/heads/
   assert.equal(readFileSync(log,"utf8").split("\n").filter(x=>x==="POST").length,1);
   assert.equal((one.stdout+one.stderr+two.stdout+two.stderr).includes("fixture-provider-secret"),false);
   assert.equal((one.stdout+one.stderr+two.stdout+two.stderr).includes("postgres://"),false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("actual workflow inventory and owner verifier remain aligned; skipped-job order and null steps are immaterial",async()=>{
+ const workflow=readFileSync(".github/workflows/"+DAY8_PREPARE_WORKFLOW,"utf8");
+ const jobNames=workflow.slice(workflow.indexOf("\njobs:\n")).split("\n").filter(x=>/^  [a-z][a-z0-9-]+:$/.test(x)).map(x=>x.trim().slice(0,-1));
+ const dir=temp();try{
+  const f=fixture(dir,{jobMutation:j=>{assert.deepEqual(j.jobs.map(x=>x.name).sort(),jobNames.sort());j.jobs[3].steps=null;j.jobs.reverse();}});
+  assert.equal((await f.run()).status,"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED");
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
