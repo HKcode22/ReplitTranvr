@@ -462,10 +462,12 @@ export function requireDistinctR3PriorEvidence(group,rows,evidence,at){
    !Array.isArray(rows)||rows.length!==4||new Set(rows.map(r=>r.query_key)).size!==4||new Set(rows.map(r=>r.query_digest)).size!==4||
    rows.some(r=>!scope.queryKeys.includes(r.query_key)||!operations.has(r.query_digest)||
     typeof r.bound!=="boolean"||(r.prearm_run_id===null?r.github_run_id!=="00000":r.prearm_run_id!==operations.get(r.query_digest)||r.github_run_id!==r.prearm_run_id)||
-    r.attempt_run_id!==null&&(r.attempt_run_id!==r.prearm_run_id||r.bound!==true)||r.bound&&r.attempt_run_id===null))hold("DISTINCT_TEST_PRIOR_ORIGINAL_LEDGER");
+    r.attempt_run_id!==null&&r.attempt_run_id!==r.prearm_run_id||r.bound&&r.attempt_run_id===null))hold("DISTINCT_TEST_PRIOR_ORIGINAL_LEDGER");
  if(!Array.isArray(evidence)||evidence.length!==4||evidence.some(e=>!rows.some(r=>r.query_digest===e.query_digest&&r.query_key===e.query_key&&r.bound===e.bound&&(r.attempt_run_id!==null)===e.reserved)))hold("DISTINCT_TEST_PRIOR_ORIGINAL_LEDGER");
  const proof=projectProspectivePilotPreservation(scope,evidence,at);
- if(proof.status!=="ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED"||proof.uncertain_rows!==0||proof.reservations!==proof.bindings||proof.timely_bindings!==proof.bindings)hold("DISTINCT_TEST_PRIOR_PRESERVATION_REQUIRED");
+ // Reserved but unbound is an honest missing provider observation. It must
+ // not veto genuinely preserved peers; original run attribution remains.
+ if(proof.status!=="ACTUAL_CONDITIONAL_PRE_PACKET_B_OWNER_READBACK_CORROBORATED"||proof.uncertain_rows!==0||proof.timely_bindings!==proof.bindings)hold("DISTINCT_TEST_PRIOR_PRESERVATION_REQUIRED");
  return proof;
 }
 

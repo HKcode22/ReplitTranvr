@@ -600,6 +600,15 @@ test("same original r3 follow-on scopes and prior evidence never retime or fall 
  const evidence=rows.map((r,i)=>({...preservationRows()[i],query_digest:r.query_digest,query_key:r.query_key,evidence_expires_at_utc:i===0?"2026-12-03T04:15:00.000Z":null}));
  const at=t6.prearmOpensUtc;
  assert.equal(requireDistinctR3PriorEvidence(g,rows,evidence,at).witnessed_conditional_packet_b_rows,1);
+  const partialRows=rows.map((r,i)=>i>=2?{...r,bound:false}:r);
+  const partialEvidence=evidence.map((r,i)=>i>=2?{...r,bound:false,timely_bound:false,bound_member_observations:null}:r);
+  const partial=requireDistinctR3PriorEvidence(g,partialRows,partialEvidence,at);
+  assert.equal(partial.reservations,4);assert.equal(partial.bindings,2);
+  assert.equal(partial.unbound_query_count,2);assert.equal(partial.witnessed_conditional_packet_b_rows,1);
+  assert.throws(()=>requireDistinctR3PriorEvidence(g,partialRows.map((r,i)=>i===2?{...r,attempt_run_id:"foreign"}:r),partialEvidence,at),/PRIOR_ORIGINAL_LEDGER/);
+  assert.throws(()=>requireDistinctR3PriorEvidence(g,partialRows,partialEvidence.map((r,i)=>i===2?{...r,bound_member_observations:0}:r),at),/READBACK_COUNTS_OR_IDENTITY/);
+  assert.throws(()=>requireDistinctR3PriorEvidence(g,partialRows,partialEvidence.map((r,i)=>i===1?{...r,uncertain_rows:1}:r),at),/PRIOR_PRESERVATION_REQUIRED/);
+  assert.throws(()=>requireDistinctR3PriorEvidence(g,partialRows,partialEvidence.map(r=>({...r,witnessed_conditional_packet_b_rows:0,witnessed_packet_b_rows:0})),at),/PRIOR_PRESERVATION_REQUIRED/);
  assert.throws(()=>requireDistinctR3PriorEvidence(g,rows.map((r,i)=>i===0?{...r,attempt_run_id:"wrong"}:r),evidence,at),/PRIOR_ORIGINAL_LEDGER/);
  assert.throws(()=>requireDistinctR3PriorEvidence(g,rows,evidence.map(r=>({...r,witnessed_conditional_packet_b_rows:0,witnessed_packet_b_rows:0})),at),/PRIOR_PRESERVATION_REQUIRED/);
  assert.throws(()=>requireDistinctR3PriorEvidence(g,rows,evidence,t24.plannedDispatchUtc),/PRIOR_ORIGINAL_LEDGER/);
