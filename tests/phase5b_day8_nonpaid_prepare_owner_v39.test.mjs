@@ -6,11 +6,12 @@ import {join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
 import {
  DAY8_PREPARE_REPO,DAY8_PREPARE_WORKFLOW,DAY8_PREPARE_CONFIRM,DAY8_PREPARE_OPENS,DAY8_PREPARE_CLOSES,
- DAY8_PREPARE_REQUIRED_STEPS,day8PrepareGithubEnv,runDay8NonpaidPrepareOwner
+ DAY8_PREPARE_REQUIRED_STEPS,DAY8_SUCCESSOR_PREPARE_MODE,day8PrepareGithubEnv,runDay8NonpaidPrepareOwner
 } from "../scripts/v39_phase5b_day8_nonpaid_prepare_owner.mjs";
+import {DAY8_PREPARE_WAKE_CONFIRM} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
 const HEAD="a".repeat(40),ROOT="repos/"+DAY8_PREPARE_REPO,NOW=Date.parse("2026-12-01T18:00:00.000Z"),RUN=8801;
 const iso=n=>new Date(n).toISOString(),temp=()=>mkdtempSync(join(tmpdir(),"p5b-day8-prepare-test-"));
-function fixture(dir,{fault="",historyCount=0,at=NOW,runMutation,jobMutation}={}){
+function fixture(dir,{fault="",historyCount=0,at=NOW,runMutation,jobMutation,mode}={}){
  const calls=[],posts=[],pages=[],sleeps=[];let mainReads=0;
  let created=at;try{created=Date.parse(JSON.parse(readFileSync(join(dir,"phase5b-day8-nonpaid-prepare-intent.json"),"utf8")).createdAtUtc);}catch{}
  const state={at:Math.max(at,created+2000),polls:0};
@@ -32,7 +33,9 @@ function fixture(dir,{fault="",historyCount=0,at=NOW,runMutation,jobMutation}={}
    const intent=JSON.parse(readFileSync(join(dir,"phase5b-day8-nonpaid-prepare-intent.json"),"utf8"));
    assert.equal(intent.dispatchAttempted,true);assert.equal(intent.automaticRetry,false);
    assert.equal(statSync(join(dir,"phase5b-day8-nonpaid-prepare-intent.json")).mode&0o777,0o600);
-   const body=JSON.parse(input);assert.deepEqual(body,{ref:"main",return_run_details:true,inputs:{run_day_index:"8",confirm:DAY8_PREPARE_CONFIRM}});
+   const successor=mode===DAY8_SUCCESSOR_PREPARE_MODE;
+   const body=JSON.parse(input);assert.deepEqual(body,{ref:"main",return_run_details:true,inputs:{run_day_index:successor?"":"8",confirm:successor?DAY8_PREPARE_WAKE_CONFIRM:DAY8_PREPARE_CONFIRM}});
+   assert.equal(intent.confirm,body.inputs.confirm);
    posts.push(body);created=Date.parse(intent.createdAtUtc);state.at+=2000;
    if(fault==="lostAck")throw Error("untrusted secret-bearing response");
    if(fault==="emptyAck")return null;
@@ -62,7 +65,7 @@ function fixture(dir,{fault="",historyCount=0,at=NOW,runMutation,jobMutation}={}
   if(p===ROOT+"/actions/runs/"+RUN+"/jobs?filter=latest&per_page=100"){const j=jobs();jobMutation?.(j);return j;}
   throw Error("unexpected API request "+p);
  };
- return {calls,posts,pages,sleeps,state,run:()=>runDay8NonpaidPrepareOwner(HEAD,dir,{gh,now:()=>state.at,sleep:async ms=>{assert.equal(ms,5000);sleeps.push(ms);state.at+=ms;}})};
+ return {calls,posts,pages,sleeps,state,run:()=>runDay8NonpaidPrepareOwner(HEAD,dir,{gh,mode,now:()=>state.at,sleep:async ms=>{assert.equal(ms,5000);sleeps.push(ms);state.at+=ms;}})};
 }
 
 test("exact fixed nonpaid Day8 dispatch has durable intent/ACK and proves execution, not prepared data",async()=>{
@@ -166,5 +169,31 @@ test("actual workflow inventory and owner verifier remain aligned; skipped-job o
  const dir=temp();try{
   const f=fixture(dir,{jobMutation:j=>{assert.deepEqual(j.jobs.map(x=>x.name).sort(),jobNames.sort());j.jobs[3].steps=null;j.jobs.reverse();}});
   assert.equal((await f.run()).status,"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED");
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test("successor reuses current-calendar protected nonpaid wake without manual day input, paid dispatch or cross-mode replay",async()=>{
+ const dir=temp();try{
+  const f=fixture(dir,{mode:DAY8_SUCCESSOR_PREPARE_MODE});
+  const x=await f.run();
+  assert.equal(x.status,"DAY8_NONPAID_PREPARATION_EXECUTION_VERIFIED_DB_READBACK_REQUIRED");
+  assert.equal(x.paidSourceDispatched,false);
+  assert.equal(x.actualDatabaseReadbackRequired,true);
+  assert.equal(f.posts.length,1);
+  assert.equal(f.posts[0].inputs.run_day_index,"");
+  assert.equal(f.posts[0].inputs.confirm,DAY8_PREPARE_WAKE_CONFIRM);
+  const again=fixture(dir,{mode:DAY8_SUCCESSOR_PREPARE_MODE});
+  assert.equal((await again.run()).workflowDispatches,0);
+  const wrong=fixture(dir);
+  await assert.rejects(wrong.run(),/INTENT_SCOPE/);
+  assert.equal(wrong.posts.length,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("unknown successor preparation mode cannot dispatch",async()=>{
+ const dir=temp();try{
+  const f=fixture(dir,{mode:"UNREVIEWED_MODE"});
+  await assert.rejects(f.run(),/ARGUMENTS/);
+  assert.deepEqual(f.posts,[]);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
