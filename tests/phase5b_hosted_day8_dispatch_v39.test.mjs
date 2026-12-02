@@ -290,3 +290,64 @@ test("same-calendar claim reaches original bounded SOURCE and publication only w
  assert.throws(()=>admitHostedPublicationScope({...pub,GITHUB_ACTOR:"HKcode22"}),/HOLD_/);
  assert.throws(()=>admitHostedPublicationScope({...pub,P6_CONDITIONAL_POST_DAY:"9"}),/HOLD_/);
 });
+
+// I207/T204: one actual bounded reader adapter, no mocked-out role or
+// catalog guard. PostgreSQL wire fixture; existing PG16 SQL remains unchanged.
+import {DAY8_OPERATION_KEYS,DAY8_CUSTODY_CATALOG_SQL,DAY8_CUSTODY_READ_SQL,DAY8_OPERATION_CUSTODY_PATH,readHostedDay8OperationCustody,readHostedDay8OperationCustodyPage} from "../scripts/v39_phase5b_hosted_operation_custody_v39.mjs";
+function custodyPageFixture(){
+ const login="phase6_private_reader_login_ci_custody",clock="2026-12-02T12:58:00.000Z";
+ const ctx={head,reviewSha256:H("e"),readerLogin:login},calls=[],fault={},histories=new Map();
+ const ident={db:"neondb",version:160011,ro:"on",replica:false,actor:"phase6_private_frozen_reader_v39",login,db_now:new Date(clock),
+  index_select:true,index_insert:false,index_update:false,index_delete:false,packet_select:true,packet_insert:false,packet_update:false,packet_delete:false,
+  login_enabled:true,login_superuser:false,login_createrole:false,login_bypassrls:false,group_login:false,group_superuser:false,group_bypassrls:false};
+ const body=readFileSync(new URL("../"+DAY8_OPERATION_CUSTODY_PATH,import.meta.url),"utf8").split("$read$")[1];
+ const catalog={owner:"neondb_owner",body,definer:true,volatility:"s",returns_set:false,returns_jsonb:true,language:"plpgsql",
+  config:["search_path=pg_catalog, pg_temp","TimeZone=UTC"],can_execute:true,role_grants:1,exact_grants:true,tables:2,isolated:true};
+ const result=rows=>({rowCount:rows.length,rows});let clocks=0;
+ const reader={query:async(sql,args)=>{
+  calls.push({sql,args});
+  if(sql.startsWith("BEGIN"))return result([]);
+  if(sql.startsWith("SET LOCAL"))return result([]);
+  if(sql==="ROLLBACK"){if(fault.rollback)throw Error("fixture lost rollback");return result([]);}
+  if(sql===DAY8_CUSTODY_CATALOG_SQL)return result([{...catalog,...fault.catalog}]);
+  if(sql.startsWith("SELECT current_database() AS db"))return result([{...ident,...fault.identity,
+   db_now:new Date(++clocks===2&&fault.end?fault.end:clock)}]);
+  if(sql===DAY8_CUSTODY_READ_SQL){
+   assert.deepEqual(args.slice(1),[ctx.head,ctx.reviewSha256]);
+   if(fault.read===args[0])return result([]);
+   return result([{v:histories.get(args[0])??[]}]);
+  }
+  throw Error("UNEXPECTED_CUSTODY_PAGE_SQL");
+ }};
+ return {ctx,reader,calls,fault,histories,clock};
+}
+test("one restricted read-only snapshot verifies all eleven operation histories without extra transactions",async()=>{
+ const f=custodyPageFixture(),operation="PUBLISH:REGIONAL";
+ // Old-head history remains visible rather than being treated as empty.
+ const receipt={operation,reviewedMainSha:"a".repeat(40),parentRunId:parent,ordinal:0,childRunId:null,recordedAtUtc:f.clock};
+ f.histories.set(operation,[receipt]);
+ const page=await readHostedDay8OperationCustodyPage(f.reader,f.ctx,DAY8_OPERATION_KEYS);
+ assert.deepEqual([...page.keys()],DAY8_OPERATION_KEYS);
+ assert.equal(page.size,11);assert.deepEqual(page.get(operation).events,[receipt]);
+ assert.equal(page.get("SOURCE:T-6h").events.length,0);
+ for(const item of page.values())assert.equal(item.permitDispatch,false);
+ assert.equal(f.calls.filter(x=>x.sql.startsWith("BEGIN")).length,1);
+ assert.equal(f.calls.filter(x=>x.sql.startsWith("SELECT current_database() AS db")).length,2);
+ assert.equal(f.calls.filter(x=>x.sql===DAY8_CUSTODY_CATALOG_SQL).length,1);
+ assert.deepEqual(f.calls.filter(x=>x.sql===DAY8_CUSTODY_READ_SQL).map(x=>x.args[0]),DAY8_OPERATION_KEYS);
+ assert.equal(f.calls.at(-1).sql,"ROLLBACK");
+ const single=custodyPageFixture();single.histories.set(operation,[receipt]);
+ assert.deepEqual(await readHostedDay8OperationCustody(single.reader,{...single.ctx,operation}),page.get(operation));
+});
+test("bounded custody census refuses duplicates, invalid role, incomplete history, stale clock and uncertain rollback",async()=>{
+ for(const operations of [[],["PUBLISH:HUB","PUBLISH:HUB"],["UNREVIEWED"]]){
+  const f=custodyPageFixture();await assert.rejects(readHostedDay8OperationCustodyPage(f.reader,f.ctx,operations),/HOLD_/);assert.equal(f.calls.length,0);
+ }
+ for(const fault of [{identity:{packet_update:true}},{catalog:{isolated:false}},{read:"PUBLISH:REGIONAL"},
+  {end:"2026-12-02T12:57:59.999Z"},{end:"2026-12-02T12:59:00.001Z"},{rollback:true}]){
+  const f=custodyPageFixture();Object.assign(f.fault,fault);
+  await assert.rejects(readHostedDay8OperationCustodyPage(f.reader,f.ctx,DAY8_OPERATION_KEYS),/HOLD_|NOT_RESTRICTED/);
+  assert.equal(f.calls.filter(x=>x.sql==="ROLLBACK").length,1);
+  assert.ok(f.calls.every(x=>!x.sql.startsWith("INSERT")&&!x.sql.startsWith("UPDATE")));
+ }
+});

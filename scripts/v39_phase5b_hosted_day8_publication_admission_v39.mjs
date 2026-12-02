@@ -2,7 +2,7 @@
  * No generic bot authority, owner session, provider key or extra signer. */
 import pg from "pg";
 import {inspectDay8Plan,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR,matchesHostedDay8SameCalendarClaim} from "./v39_phase6_day08_plan_preflight.mjs";
-import {readHostedDay8OperationCustody} from "./v39_phase5b_hosted_operation_custody_v39.mjs";
+import {readHostedDay8OperationCustody,readHostedDay8OperationCustodyPage} from "./v39_phase5b_hosted_operation_custody_v39.mjs";
 import {readP6StableSourceTrust} from "../server/lib/disruption/phase6StoredSourceRuntimeTrust_v39.mjs";
 import {checkedP6T24TlsUrl} from "./v39_phase6_private_t24_restartable_enrollment_v39.mjs";
 import {PILOT_WORKFLOW} from "./v39_phase5b_prospective_source_pilot_owner.mjs";
@@ -45,7 +45,8 @@ export async function verifyHostedDay8PublicationChild(e){
  const read=operation=>readHostedDay8OperationCustody(client,{...ctx,operation,readerLogin:trust.expectedReaderSessionLogin});
  try{
   await client.connect();await client.query("SET ROLE phase6_private_frozen_reader_v39");
-  const pub=[];for(const slot of SLOTS){const receipt=await read("PUBLISH:"+slot);if(receipt.events[1]?.childRunId===ctx.id)pub.push({slot,events:receipt.events});}
+  const publicationCustody=await readHostedDay8OperationCustodyPage(client,{...ctx,readerLogin:trust.expectedReaderSessionLogin},SLOTS.map(slot=>"PUBLISH:"+slot));
+  const pub=[];for(const slot of SLOTS){const receipt=publicationCustody.get("PUBLISH:"+slot);if(receipt.events[1]?.childRunId===ctx.id)pub.push({slot,events:receipt.events});}
   if(pub.length!==1||pub[0].events.length!==2||pub[0].events[0].reviewedMainSha!==ctx.head)hold("ORIGINAL_PUBLICATION_ACK_REQUIRED");
   const selected=pub[0],source=await read("SOURCE:T-6h"),now=Date.now(),plan=inspectDay8Plan().horizons.find(x=>x.horizon==="T-6h");
   const index=plan.firstQueryKeys.indexOf("p6.d8."+selected.slot+".T-6h.s1.p1.r1"),q=e.P6_CONDITIONAL_POST_SOURCE_QUERY_SHA256;

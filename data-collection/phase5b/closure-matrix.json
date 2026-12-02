@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-12-02T05:44:58.000Z",
-  "exactCandidate": "a4cb83aa 42/42 I205/T202 ENG_CLOSED; I206/T203 canonical register projection pending exact successor CI; no scientific closure or production adoption.",
+  "exactCandidate": "effc1bbb 42/42 successful; actual older-main watchdog paid-arm HOLD 46886561996 already fixed by S026/I195/T192, deployment pending; I207/T204 bounded custody census pending successor CI; no new scientific closure or production adoption.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
@@ -122,7 +122,8 @@
         "I183",
         "I184",
         "I185",
-        "I190"
+        "I190",
+        "I207"
       ],
       "next": "Actual Dec1 01:46:31Z owner prewindow readback has eight zero counters and exactly two known actor-only SOURCE runs. Recheck at coordinated exact-main cutover; old runner termination and custody remain unproved. Hosted preparation, exact budget/admission, durable original intent/ACK and settlement remain unverified; staged aggregate projection is not required for the already available owner budget audit. No replay or automatic restart. Verify original physical-date/category headroom at each fresh prearm, separate from actual signed partition admission. Verify exact durable original intent/ACK readback, no replay and independent production evidence; hosted wiring remains open. Require actual zero unresolved database STOP in the same fresh hosted ledger snapshot; preserve no-authority/accounting distinction. Verify hosted read-only first-window readiness for each original horizon, independent witnessed admission and durable custody still required. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. Exact hosted operation custody installation, signed private input/history and end-to-end admission/settlement integration still required. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open. I190/T187 corrects obsolete Day8 preparation owner job inventory; actual production four-job metadata verified, candidate CI pending, no new live owner rejection attributed.",
       "closureStatus": "NOT_CLOSED",
@@ -1428,8 +1429,8 @@
   },
   "registerCounts": {
     "failures": 60,
-    "implementations": 206,
-    "regressionScenarios": 203,
+    "implementations": 207,
+    "regressionScenarios": 204,
     "incompleteComponents": 10
   },
   "currentIteration": {
@@ -1440,7 +1441,8 @@
       "I203",
       "I204",
       "I205",
-      "I206"
+      "I206",
+      "I207"
     ],
     "newRegressionScenarios": [
       "T198",
@@ -1448,7 +1450,8 @@
       "T200",
       "T201",
       "T202",
-      "T203"
+      "T203",
+      "T204"
     ],
     "newComponents": 0,
     "newFailureClosures": 0,
