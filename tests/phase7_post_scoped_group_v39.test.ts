@@ -49,11 +49,11 @@ it("preflight uses the same restricted actor and does not read private rows or w
  const denied=fake({can_scope:false});await expect(preflightPhase7PostScopedReader(denied.pool,role,contract)).rejects.toThrow("READER_SCOPE_OR_CLOCK");expect(denied.release).toHaveBeenCalledOnce();
 });
 
-it("conditional preflight checks the V0115 signature, not the existing native grant, without reading a group",async()=>{
+it("conditional preflight checks the V0122 watermark signature, not the historical or native grant, without reading a group",async()=>{
  const f=fake();
  await expect(preflightPhase7ConditionalT6ScopedReader(f.pool,role,contract)).resolves.toBe("2027-02-02T12:00:00.000Z");
  const args=f.query.mock.calls.find(([sql])=>sql.startsWith("SELECT current_user"))?.[1];
- expect(args?.[0]).toBe("phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text)");
+ expect(args?.[0]).toBe("phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text)");
  expect(args?.[1]).toEqual(expect.arrayContaining(["clean.phase5_cd_pre_task_v39","clean.phase5_fids_allowed_query_v39"]));
  expect(f.query).not.toHaveBeenCalledWith(P7_POST_SCOPED_GROUP_SQL,expect.anything());
  const denied=fake({can_scope:false});
@@ -89,6 +89,7 @@ it("one restricted conditional page preserves peers around acknowledged STRICT n
  expect(f.query.mock.calls.filter(([sql])=>sql.startsWith("SELECT current_user"))).toHaveLength(1);
  expect(f.query.mock.calls.filter(([sql])=>sql==="BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")).toHaveLength(1);
  expect(f.query.mock.calls.filter(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL)).toHaveLength(3);
+ expect(f.query.mock.calls.filter(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL).map(([,args])=>args.at(-1))).toEqual(["PLANNING_BEFORE_W","PLANNING_BEFORE_W","PLANNING_BEFORE_W"]);
  expect(f.query.mock.calls.filter(([sql])=>sql==="ROLLBACK TO SAVEPOINT scoped_conditional_peer")).toHaveLength(1);
  expect(f.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
  expect(f.release).toHaveBeenCalledOnce();

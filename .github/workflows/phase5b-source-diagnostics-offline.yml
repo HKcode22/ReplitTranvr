@@ -101,6 +101,7 @@ on:
       - 'scripts/v39_phase5b_v0116_owner_once_v39.mjs'
       - 'tests/phase5b_v0116_owner_once_v39.test.mjs'
       - 'migrations/staged/V0116__phase7_conditional_schedule_settlement_v39.sql'
+      - 'migrations/staged/V0122__phase5b_conditional_t6_watermark_scoped_group_v39.sql'
       - 'data-collection/phase5b/reviews/v0116_expected_catalog.json'
       - 'tests/phase7_conditional_schedule_settlement_pg16_v39.test.ts'
       - 'data-collection/phase5/planning/phase6-source-day-05.json'

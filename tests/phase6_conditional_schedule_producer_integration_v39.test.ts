@@ -308,12 +308,14 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   const planning=await readP6ActualConditionalPreGroup(f.input);
   expect(f.state.calls.filter(isT6)).toHaveLength(1);
   expect(f.state.calls.filter(isGroup)).toHaveLength(1);
+  expect(f.state.calls.filter(isGroup).map((c:Call)=>c.args?.at(-1))).toEqual(["PLANNING_BEFORE_W"]);
   expect(f.state.calls.filter(isWitness)).toHaveLength(1);
   expect(f.state.calls.filter(isPost)).toHaveLength(0);
   f.state.calls=[];
   const issued=await f.issue();
   expect(f.state.calls.filter(isT6)).toHaveLength(1);
   expect(f.state.calls.filter(isGroup)).toHaveLength(2);
+  expect(f.state.calls.filter(isGroup).map((c:Call)=>c.args?.at(-1))).toEqual(["SETTLEMENT_AFTER_FROZEN_W","SETTLEMENT_AFTER_FROZEN_W"]);
   expect(f.state.calls.filter(isWitness)).toHaveLength(1);
   expect(f.state.calls.filter(isPost)).toHaveLength(2);
   const evidenceReads=f.state.calls.filter((c:Call)=>isPost(c)||isT6(c)||isGroup(c)||isWitness(c));

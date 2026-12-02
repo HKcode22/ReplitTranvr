@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-12-02T05:44:58.000Z",
-  "exactCandidate": "8525ee52 exact 46/46 successful; I210/T207 prospective generic release CI census successor CODE_COMPLETE_TEST_PENDING. Scientific and binary closure classifications unchanged.",
+  "exactCandidate": "2da7a892 exact 46/46 successful, I210/T207 scoped engineering closed; I211/T208 V0122 watermark-scoped read staged, exact successor CI pending; binary and scientific closure unchanged.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
@@ -751,9 +751,10 @@
         "I184",
         "I185",
         "I201",
-        "I205"
+        "I205",
+        "I211"
       ],
-      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification. I168/T165 candidate counts confirmed missed original admissions separately and preserves still-valid peer windows; strict prior intent/ACK and exact history checks remain. Actual durable outcome evidence still required. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Verify exact durable original intent/ACK readback, no replay and independent production evidence; hosted wiring remains open. Verify fresh original T24 witnessed continuation only for newly admitted later SOURCE and exact Day8 settlement calendar; production acceptance separate. Exact hosted operation custody installation, signed private input/history and end-to-end admission/settlement integration still required. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open.",
+      "next": "Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST evidence even if current T24 links expired, while retaining the new-admission HOLD. No replay or physical-label certification. I168/T165 candidate counts confirmed missed original admissions separately and preserves still-valid peer windows; strict prior intent/ACK and exact history checks remain. Actual durable outcome evidence still required. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Verify exact durable original intent/ACK readback, no replay and independent production evidence; hosted wiring remains open. Verify fresh original T24 witnessed continuation only for newly admitted later SOURCE and exact Day8 settlement calendar; production acceptance separate. Exact hosted operation custody installation, signed private input/history and end-to-end admission/settlement integration still required. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open. I211/T208 V0115 pre-W versus after-W settlement source contradiction; staged V0122 exact mode read and retained-source check; real PG16 and deployment evidence pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "P0_SCIENTIFIC",
       "workstream": "outcome_truth"
@@ -829,9 +830,10 @@
       "implementations": [
         "I109",
         "I151",
-        "I152"
+        "I152",
+        "I211"
       ],
-      "next": "Prior T24/POST cleanup corrections deployed through #985. Budget and existing prospective source-clock dependency now require one acknowledged rollback or physical discard and final bounded DB clock; authentic PG16 and adapter regressions pass. No production fault induced or inferred.",
+      "next": "Prior T24/POST cleanup corrections deployed through #985. Budget and existing prospective source-clock dependency now require one acknowledged rollback or physical discard and final bounded DB clock; authentic PG16 and adapter regressions pass. No production fault induced or inferred. I211/T208 V0115 pre-W versus after-W settlement source contradiction; staged V0122 exact mode read and retained-source check; real PG16 and deployment evidence pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "preservation_admission"
@@ -1436,8 +1438,8 @@
   },
   "registerCounts": {
     "failures": 60,
-    "implementations": 210,
-    "regressionScenarios": 207,
+    "implementations": 211,
+    "regressionScenarios": 208,
     "incompleteComponents": 10
   },
   "currentIteration": {

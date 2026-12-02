@@ -96,7 +96,7 @@ export async function settleP7ActualConditionalSchedule(input:{trust:P6Condition
  const group=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,"phase7_post_scoped_prod20261120",input.contract,input.profile,i.anchor,p.pairPolicy.protocolSha256,
   // The actual issuer's group proof is already bound to the signed PRE
   // packet; include it in the sealed result rather than trusting a caller.
-  i.taskPacketSha256);
+  i.taskPacketSha256,"SETTLEMENT_AFTER_FROZEN_W");
  if(hash(group.fragments)!==hash(i.fragments)||group.conditionalTaskProof.postCommitReceiptSha256!==i.commit.receiptSha256)hold("FINAL_GROUP_CHANGED");
  const measured=verifyP6ConditionalCommittedSchedulePair(input.trust,i.preWire,i.postWire,i.commit,hash(input.committedPost),group.observedAtUtc,i.witness);
  const signed=measured.privateSignedPostReceipt;

@@ -520,5 +520,66 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    await c.query("UPDATE phase6_private.signed_run_day_index_revision_v39 SET payload_bytes='bad'::bytea WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
    await assert.rejects(inspectDay8TransferState({open,sqlBytes,main:nextMain,head:nextHead,successor:true,requirePublished:true}),/SUCCESSOR_LIVE_GENESIS_READBACK/);
   });
+  await t.test("T208 actual V0115 pre-W refusal at settlement and V0122 mode-scoped live T6 groups",async()=>{
+   await c.query("ALTER TABLE clean.phase5_fids_allowed_query_v39 ADD COLUMN provider_contract_sha256 text; ALTER TABLE clean.flight_population ADD COLUMN arr_airport_icao text, ADD COLUMN flight_number text");
+   const legacy="phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text)";
+   const successor="phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text)";
+   await c.query(readFileSync("migrations/staged/V0115__phase5b_conditional_t6_scoped_packet_b_read_v39.sql","utf8"));
+   const oldCatalog=async()=> (await c.query("SELECT pg_get_functiondef(oid) definition,proacl::text acl FROM pg_proc WHERE oid=to_regprocedure($1)",[legacy])).rows[0];
+   const prior=await oldCatalog();
+   await c.query(readFileSync("migrations/staged/V0122__phase5b_conditional_t6_watermark_scoped_group_v39.sql","utf8"));
+   assert.deepEqual(await oldCatalog(),prior);
+   const role="phase7_post_scoped_prod20261120";
+   await a.query("CREATE ROLE "+role+" LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD 'ci-only-scope'");
+   await c.query("GRANT USAGE ON SCHEMA phase7_private TO "+role+"; GRANT EXECUTE ON FUNCTION "+legacy+" TO "+role);
+   const reader=new pg.Client({connectionString:ownerUrl.replace("neondb_owner:ci-only-scope",role+":ci-only-scope")});
+   const iso=n=>new Date(n).toISOString(),now=(await c.query("SELECT clock_timestamp() at")).rows[0].at.getTime();
+   const frame=digest("T208-frame"),manifest=digest("T208-manifest"),contract=digest("T208-contract"),profile=digest("T208-profile"),provider=digest("T208-provider"),proto=digest("T208-protocol");
+   const exp=iso(now+5*3600000),research=iso(now+30*3600000),fixtures=[];
+   for(const [i,T] of [[1,now+3600000],[2,now-3*3600000]]){
+    const q=digest("T208-query-"+i),response=digest("T208-response-"+i),flight="leg:g5a:"+digest("T208-flight-"+i),pop="00000000-0000-4000-8000-00000000208"+i,
+     group="00000000-0000-4000-8000-00000000218"+i,row="00000000-0000-4000-8000-00000000228"+i;
+    const snapshot=2080+i,cut=iso(T-6*3600000),issued=iso(T-6*3600000-60000),available=iso(T-6*3600000-120000),packet=Buffer.from("T208 fixture fragment "+i);
+    const raw={phase5PopulationIdentityVersion:"P5_CANONICAL_SHA256_V1",fidsRequestContract:{schema:"v39.fids-request-frame.application-intent.v1",endpointKind:"airport_local_fids",direction:"Departure",withLeg:true,withCargo:false,withPrivate:false,withCancelled:true,withCodeshared:true,withLocation:false,airportIcao:"WSSS",openapiSha256:provider,phase5ConditionalService:{protocolSha256:proto}}};
+    await c.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,horizon,planned_dispatch_utc,rights_review_sha256,slot_id,airport_icao,state,prediction_cutoff_utc,service_window_start_utc,service_window_end_utc,provider_contract_sha256) VALUES($1,$2,4,'T-6h',$3,$4,'HUB','WSSS','ACTIVE',$5,$6,$7,$8)",[q,manifest,available,rights,cut,iso(T-1800000),iso(T+1800000),provider]);
+    await c.query("INSERT INTO clean.fids_query_response(population_query_id,response_hash,raw_payload,source_airport_icao,query_direction,available_at,raw_persisted_at_utc) VALUES($1,$2,$3,'WSSS','Departure',$4,$4)",[pop,response,JSON.stringify(raw),available]);
+    await c.query("INSERT INTO clean.phase5_fids_original_binding_v39(manifest_sha256,query_digest,reservation_sha256,population_query_id,bound_at_utc,normalized_members_count,response_hash,source_expires_at_utc,rights_review_sha256) VALUES($1,$2,$3,$4,$5,1,$6,$7,$8)",[manifest,q,digest("T208-reservation-"+i),pop,available,response,exp,rights]);
+    await c.query("INSERT INTO clean.flight_population(id,population_query_id,canonical_flight_instance_id,source_airport_icao,dep_airport_icao,population_role,scope_classification,codeshare_resolution_status,source_type,response_hash,query_direction,population_member_id,dep_scheduled_utc,available_at,arr_airport_icao,flight_number) VALUES($1,$2,$3,'WSSS','WSSS','requested_airport_primary','unknown','g5a_conditional_operator_composite_no_native_id','fids',$4,'Departure','T208-member',$5,$6,'LFQQ','SQ123')",[snapshot,pop,flight,response,iso(T),available]);
+    await c.query("INSERT INTO clean.flight_snapshots(id,population_query_id,fids_response_hash,horizon,prediction_state,created_at,prediction_cutoff_utc,selected_t_milestone_utc,population_member_id,flight_instance_id,frame_hash) VALUES($1,$2,$3,'T-6h','PRE_DEPARTURE',$4,$5,$6,'T208-member',$7,$8)",[snapshot,pop,response,issued,cut,iso(T),flight,frame]);
+    await c.query("INSERT INTO clean.phase5_cd_pre_task_v39(manifest_sha256,source_population_query_id,source_response_sha256,horizon,state,task_id,verified_snapshot_id,verified_receipt_sha256,packet_sha256,selected_native_t_utc,prediction_cutoff_utc,reviewed_source_rights_sha256,source_expires_at_utc,verified_at_utc,flight_instance_id) VALUES($1,$2,$3,'T-6h','VERIFIED_ON_TIME',$4,$4,$5,$6,$7,$8,$9,$10,$11,$12)",[manifest,pop,response,snapshot,digest("T208-receipt-"+i),digest("T208-packet-"+i),iso(T),cut,rights,exp,iso(Date.parse(issued)+1000),flight]);
+    await c.query("INSERT INTO phase7_private.pre_fragment_v39(row_id,split,horizon,research_expiry_utc,cohort_bucket,contract_sha256,profile_sha256,packet_sha256,packet_bytes,group_id) VALUES($1,'train','T-6h',$2,3,$3,$4,$5,$6,$7)",[row,research,contract,profile,digest(packet),packet,group]);
+    await c.query("INSERT INTO phase7_private.pre_source_link_v39(id,snapshot_id,row_id,expires_at_utc) VALUES($1,$1,$2,$3)",[snapshot,row,exp]);
+    fixtures.push({args:[manifest,String(snapshot),rights,q,4,"WSSS",frame,proto],pop,packet,group});
+   }
+   await c.query("INSERT INTO phase7_private.pre_preservation_policy_v39(id,manifest_sha256,rights_sha256,contract_sha256,profile_sha256,valid_from_utc,valid_until_utc,research_expiry_utc) VALUES(2080,$1,$2,$3,$4,$5,$6,$7)",[manifest,rights,contract,profile,iso(now-24*3600000),exp,research]);
+   try{
+    await reader.connect();
+    const select="SELECT * FROM phase7_private.read_bound_conditional_t6_group_v39($1,$2::bigint,$3,$4,$5::integer,$6,$7,$8";
+    const read=async(f,mode)=>{
+     await reader.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+     try{return (await reader.query(select+(mode===undefined?")":",$9)"),mode===undefined?f.args:[...f.args,mode])).rows;}
+     finally{await reader.query("ROLLBACK");}
+    };
+    await assert.rejects(read(fixtures[0],"PLANNING_BEFORE_W"),e=>e.code==="42501");
+    await c.query("GRANT EXECUTE ON FUNCTION "+successor+" TO "+role);
+    assert.equal((await read(fixtures[0]))[0].group_id,fixtures[0].group);
+    await assert.rejects(read(fixtures[1]),e=>e.code==="P0002");
+    const planning=await read(fixtures[0],"PLANNING_BEFORE_W"),settlement=await read(fixtures[1],"SETTLEMENT_AFTER_FROZEN_W");
+    assert.equal(planning.length,1);assert.equal(settlement.length,1);
+    assert.equal(planning[0].group_id,fixtures[0].group);assert.equal(settlement[0].group_id,fixtures[1].group);
+    assert.deepEqual(settlement[0].packet_bytes,fixtures[1].packet);
+    assert.equal(settlement[0].verified_task_packet_sha256,digest("T208-packet-2"));
+    await assert.rejects(read(fixtures[0],"SETTLEMENT_AFTER_FROZEN_W"),e=>e.code==="P0002");
+    await assert.rejects(read(fixtures[1],"PLANNING_BEFORE_W"),e=>e.code==="P0002");
+    await assert.rejects(read(fixtures[1],"UNKNOWN"),/P7_CONDITIONAL_GROUP_WATERMARK_MODE/);
+    await assert.rejects(reader.query("SELECT raw_payload FROM clean.fids_query_response"),e=>e.code==="42501");
+    await assert.rejects(reader.query("SELECT packet_bytes FROM phase7_private.pre_fragment_v39"),e=>e.code==="42501");
+    await c.query("UPDATE clean.fids_query_response SET raw_expired_at_utc=clock_timestamp(),raw_payload=NULL WHERE population_query_id=$1",[fixtures[1].pop]);
+    await assert.rejects(read(fixtures[1],"SETTLEMENT_AFTER_FROZEN_W"),e=>e.code==="P0002");
+    assert.equal((await read(fixtures[0],"PLANNING_BEFORE_W")).length,1);
+    console.log("T208_ACTUAL_PG16_V0115_CLOCK_DEFECT_REPRODUCED_V0122_MODE_SCOPE_AND_EXPIRY_PASS");
+   }finally{await reader.end();}
+  });
+
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
 });

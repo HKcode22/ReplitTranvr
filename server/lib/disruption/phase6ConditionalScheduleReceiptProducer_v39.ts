@@ -115,7 +115,7 @@ async function readConditionalT6Evidence(input:P6ConditionalPreGroupInput,
  const anchor:P6PostPreservationAnchor={manifestSha256:o.manifestSha256,rightsSha256:o.rightsSha256,queryDigestSha256:s.queryDigestSha256,snapshotId:d.snapshotId,
   runDayIndex:o.runDayIndex,airportIcao:o.originIcao,frameSha256:s.frameSha256,flightInstanceId:o.serviceKey,horizon:"T-6h",selectedNativeTUtc:o.firstScheduledDepartureUtc,
   preIssuedAtUtc:d.preIssuedAtUtc,originalSourceAvailableAtUtc:o.sourceAvailableUtc,sourceExpiresAtUtc:o.sourceExpiresUtc,sourceResponseSha256:o.sourceResponseSha256,ambiguousIdentity:false};
- const group=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,sha(input.prePacketBytes));
+ const group=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,sha(input.prePacketBytes),mode);
  if(mode==="PLANNING_BEFORE_W"&&!group.fragments.some(f=>f.packet.rows[0].horizon==="T-24h"))hold("ACTUAL_T24_FRAGMENT_REQUIRED");
  const witnessPage=await readP6ConditionalPostT24WitnessPage(input.witnessMetadataPool,[{flightInstanceId:o.serviceKey,selectedTNativeUtc:o.firstScheduledDepartureUtc,
   predictionCutoffUtc:new Date(at(o.firstScheduledDepartureUtc)-21600000).toISOString(),preIssuedAtUtc:d.preIssuedAtUtc,sourceExpiresAtUtc:o.sourceExpiresUtc,
@@ -159,7 +159,7 @@ export async function issueP6ConditionalPostReceipt(input:P6ConditionalPostProdu
  // Re-read after witness wait; the earlier raw read is never treated as a
  // fresh completed observation merely because signing is fast.
  const fresh=await readP6ActualConditionalPostOriginal(input.sourcePool,input.committedPost),member=matchActualPost(fresh,pre);
- const finalGroup=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,sha(input.prePacketBytes));
+ const finalGroup=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,sha(input.prePacketBytes),"SETTLEMENT_AFTER_FROZEN_W");
  const now=finalGroup.observedAtUtc;
  if(!finalGroup.fragments.some(f=>f.packet.rows[0].horizon==="T-24h"))hold("ACTUAL_T24_FRAGMENT_REQUIRED");
  if(hash(group.fragments)!==hash(finalGroup.fragments)||hash(group.conditionalTaskProof)!==hash(finalGroup.conditionalTaskProof)||

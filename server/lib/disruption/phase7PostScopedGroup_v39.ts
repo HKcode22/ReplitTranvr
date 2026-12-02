@@ -20,8 +20,8 @@ class ScopedSourceExpired extends Error {
 }
 const sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
 const fn="phase7_private.read_bound_pre_group_v39(text,bigint,text,text,integer,text,text)";
-const conditionalFn="phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text)";
-export const P7_POST_CONDITIONAL_T6_GROUP_SQL="SELECT group_id::text AS group_id,contract_sha256,profile_sha256,packet_sha256,packet_bytes,verified_task_packet_sha256,verified_task_receipt_sha256 FROM phase7_private.read_bound_conditional_t6_group_v39($1,$2::bigint,$3,$4,$5::integer,$6,$7,$8)";
+const conditionalFn="phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text)";
+export const P7_POST_CONDITIONAL_T6_GROUP_SQL="SELECT group_id::text AS group_id,contract_sha256,profile_sha256,packet_sha256,packet_bytes,verified_task_packet_sha256,verified_task_receipt_sha256 FROM phase7_private.read_bound_conditional_t6_group_v39($1,$2::bigint,$3,$4,$5::integer,$6,$7,$8,$9)";
 export const P7_POST_SCOPED_GROUP_SQL="SELECT group_id::text AS group_id,contract_sha256,profile_sha256,packet_sha256,packet_bytes FROM phase7_private.read_bound_pre_group_v39($1,$2::bigint,$3,$4,$5::integer,$6,$7)";
 async function assertPhase7PostScopedActor(c:import("pg").PoolClient,expectedRole:string,expiryMs:number,scopedFn=fn){
  if(!role(expectedRole)||!Number.isFinite(expiryMs))hold("BAD_PREFLIGHT_SCOPE");
@@ -56,7 +56,7 @@ export async function preflightPhase7PostScopedReader(reader:Pick<Pool,"connect"
  return withScopedRead(reader,async c=>{const x=await assertPhase7PostScopedActor(c,expectedRole,Date.parse(contract.researchExpiryUtc));return (x.at as Date).toISOString();});
 }
 /** Separate conditional reader readiness, even on an empty candidate page.
- * Native function access is not evidence that V0115 is installed or granted. */
+ * Native or historical V0115 access does not prove the current watermark overload. */
 export async function preflightPhase7ConditionalT6ScopedReader(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract){
  return withScopedRead(reader,async c=>{const x=await assertPhase7PostScopedActor(c,expectedRole,Date.parse(contract.researchExpiryUtc),conditionalFn);return (x.at as Date).toISOString();});
 }
@@ -65,7 +65,8 @@ export async function readPhase7PostScopedGroup(reader:Pick<Pool,"connect">,expe
 }
 /** Conditional schedule-revision lane only; no native physical inference. */
 type ConditionalTaskProof={readonly packetSha256:string;readonly postCommitReceiptSha256:string};
-type ConditionalGroupScope={protocolSha256:string;expectedSignedPacketSha256:string};
+export type P7ConditionalGroupWatermarkMode="PLANNING_BEFORE_W"|"SETTLEMENT_AFTER_FROZEN_W";
+type ConditionalGroupScope={protocolSha256:string;expectedSignedPacketSha256:string;mode:P7ConditionalGroupWatermarkMode};
 function assertConditionalScope(a:P6PostPreservationAnchor,protocolSha256:string,expectedSignedPacketSha256:string){
  if(a?.horizon!=="T-6h"||typeof a.flightInstanceId!=="string"||!/^leg:g5a:[a-f0-9]{64}$/.test(a.flightInstanceId)||
     typeof protocolSha256!=="string"||!H.test(protocolSha256)||typeof expectedSignedPacketSha256!=="string"||!H.test(expectedSignedPacketSha256))hold("CONDITIONAL_T6_SCOPE");
@@ -76,9 +77,10 @@ function requireConditionalProof(result:ScopedGroup):ConditionalGroup{
  if(!result.conditionalTaskProof)return hold("SIGNED_TASK_PROOF_UNAVAILABLE");
  return result as ConditionalGroup;
 }
-export async function readPhase7ConditionalT6ScopedGroup(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,a:P6PostPreservationAnchor,protocolSha256:string,expectedSignedPacketSha256:string){
+export async function readPhase7ConditionalT6ScopedGroup(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,a:P6PostPreservationAnchor,protocolSha256:string,expectedSignedPacketSha256:string,mode:P7ConditionalGroupWatermarkMode="PLANNING_BEFORE_W"){
  assertConditionalScope(a,protocolSha256,expectedSignedPacketSha256);
- return requireConditionalProof(await readScopedGroup(reader,expectedRole,contract,profile,a,{protocolSha256,expectedSignedPacketSha256}));
+ if(mode!=="PLANNING_BEFORE_W"&&mode!=="SETTLEMENT_AFTER_FROZEN_W")hold("CONDITIONAL_WATERMARK_MODE");
+ return requireConditionalProof(await readScopedGroup(reader,expectedRole,contract,profile,a,{protocolSha256,expectedSignedPacketSha256,mode}));
 }
 function assertScopedAnchor(expectedRole:string,contract:Phase7DerivedReleaseContract,a:P6PostPreservationAnchor){
  if(!role(expectedRole)||!a||a.ambiguousIdentity||!(/^[1-9][0-9]{0,17}$/).test(a.snapshotId)||
@@ -95,7 +97,7 @@ async function readScopedGroup(reader:Pick<Pool,"connect">,expectedRole:string,c
 }
 async function readScopedGroupInTransaction(c:PoolClient,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,a:P6PostPreservationAnchor,startedAt:Date,conditional?:ConditionalGroupScope):Promise<ScopedGroup>{
   const args=[a.manifestSha256,a.snapshotId,a.rightsSha256,a.queryDigestSha256,a.runDayIndex,a.airportIcao,a.frameSha256];
-  const q2=conditional===undefined?await c.query(P7_POST_SCOPED_GROUP_SQL,args):await c.query(P7_POST_CONDITIONAL_T6_GROUP_SQL,[...args,conditional.protocolSha256]);
+  const q2=conditional===undefined?await c.query(P7_POST_SCOPED_GROUP_SQL,args):await c.query(P7_POST_CONDITIONAL_T6_GROUP_SQL,[...args,conditional.protocolSha256,conditional.mode]);
   if(q2.rowCount!==q2.rows.length||q2.rows.length<1||q2.rows.length>3)hold("FRAGMENT_COUNT");
   let conditionalTaskProof:ConditionalTaskProof|undefined;
   if(conditional){
@@ -143,7 +145,7 @@ export async function readPhase7ConditionalT6ScopedGroupPage(reader:Pick<Pool,"c
    if(last.getTime()>=Date.parse(item.anchor.sourceExpiresAtUtc)){results.push(null);continue;}
    await c.query("SAVEPOINT scoped_conditional_peer");
    let result:ConditionalGroup;
-   try{result=requireConditionalProof(await readScopedGroupInTransaction(c,contract,profile,item.anchor,last,{protocolSha256,expectedSignedPacketSha256:item.expectedSignedPacketSha256}));}
+   try{result=requireConditionalProof(await readScopedGroupInTransaction(c,contract,profile,item.anchor,last,{protocolSha256,expectedSignedPacketSha256:item.expectedSignedPacketSha256,mode:"PLANNING_BEFORE_W"}));}
    catch(e){
     if(e instanceof ScopedSourceExpired){
      // SQL completed successfully; the local clock invalidated only this
