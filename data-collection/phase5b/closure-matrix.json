@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-12-02T05:44:58.000Z",
-  "exactCandidate": "b0697326 44/45; T205 dedicated POST recovery wrapper fixture corrected; residual POST selector cleanup and S023 I209/T206 scope pending exact successor CI. All scientific risk and closure classifications unchanged.",
+  "exactCandidate": "12021ec2 17/45 successful, 15 running, 13 queued at inspection; I208/T205 final ordinary SOURCE legacy selection isolation and operational ledger scope reconciliation pending successor CI. Scientific classifications unchanged.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,

@@ -422,6 +422,17 @@ test("I208/T205 operational legacy selection retired; historical custody retaine
  }
  const historical=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
  assert.match(historical,/VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER/);
+ const policyLines=historical.split("\n").filter(l=>/^\s+P6_NONPAID_(?:DAILY_POLICY|SIGNING_POLICY|TRANSPORT_TRUST)_(?:BASE64|SHA256):/.test(l));
+ assert.equal(policyLines.length,6);
+ for(const line of policyLines){
+  const key=line.trimStart().split(":")[0];
+  const readOnly="inputs.confirm == 'VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER' && (";
+  const ordinary="|| inputs.confirm != 'VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER' && secrets."+key+" || '')";
+  assert(line.includes(readOnly)&&line.includes(ordinary),key);
+  assert(line.indexOf(readOnly)<line.indexOf("secrets.P6_PHASE5B_CONDITIONAL_"),key);
+  assert(line.indexOf("secrets.P6_PHASE5B_CONDITIONAL_")<line.indexOf(ordinary),key);
+ }
+ assert.match(historical,/P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:.*vars\.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256/);
 });
 
 test("I208/T205 manual POST and commissioning use only native predecessor inputs and the fixed tokenless wrapper",()=>{

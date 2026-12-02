@@ -409,7 +409,12 @@ test("T134/I208/T205 policy consumer census separates retired operational select
     assert(!line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256"),name+":"+m[0]);
     assert(!line.includes("secrets.P6_PHASE5B_CONDITIONAL_"),name+":"+m[0]);
    }else{
-    // The remaining historical SOURCE custody consumer retains its original exact atomic selector check.
+    // The remaining historical SOURCE custody consumer retains the exact
+    // selector only in explicit read-only custody; ordinary execution uses
+    // the native predecessor with the existing refusal-only legacy marker.
+    assert.equal(name,"phase6-nonpaid-source-day-prepare-publish.yml");
+    assert.ok(line.includes("inputs.confirm == 'VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER' && ("),name+":"+m[0]);
+    assert.ok(line.includes("|| inputs.confirm != 'VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER' && "+m[0]+" || '')"),name+":"+m[0]);
     assert.ok(line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 != ''"),name+":"+m[0]);
     assert.ok(line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 == '' && "+m[0]),name+":"+m[0]);
     assert.ok(line.includes("secrets.P6_PHASE5B_CONDITIONAL_"+m[1]+"_"+m[2]),name+":"+m[0]);
