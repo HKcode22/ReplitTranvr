@@ -97,6 +97,34 @@ export type P6ConditionalPostProducerInput={trust:P6ConditionalScheduleReceiptTr
 export type P6ConditionalPreGroupInput=Omit<P6ConditionalPostProducerInput,"committedPost"|"postSigner">;
 const actualPreGroups=new WeakSet<object>();
 export function requireP6ActualConditionalPreGroup(v:object){if(!actualPreGroups.has(v))hold("ACTUAL_PRE_GROUP_REQUIRED")}
+/** Shared witnessed T6 evidence reconstruction. Each invocation independently
+ * reads the actual original, exact committed group and witness in its own
+ * planning/settlement clock mode. No cached evidence or caller assertions. */
+async function readConditionalT6Evidence(input:P6ConditionalPreGroupInput,
+ pre:ReturnType<typeof verifyP6ProspectiveConditionalPreReceipt>["receipt"],reviewedCodeSha:string,
+ mode:NonNullable<Parameters<typeof auditP5ConditionalPostActualT6Batch>[2]>){
+ const o=pre.observation,s=pre.sourceScope;
+ const actual=await auditP5ConditionalPostActualT6Batch(input.sourcePool,{manifestSha256:o.manifestSha256,runDayIndex:o.runDayIndex,airportIcao:o.originIcao,
+  reviewedFrameSha256:s.frameSha256,queryDigestSha256:s.queryDigestSha256,rightsSha256:o.rightsSha256,protocolSha256:o.protocolSha256,
+  releaseSha256:s.releaseSha256,providerContractSha256:s.providerContractSha256,slot:s.slot,serviceWindowStartUtc:s.serviceWindowStartUtc,serviceWindowEndUtc:s.serviceWindowEndUtc,
+  cohortStartUtc:s.cohortStartUtc,candidates:[{flightInstanceId:o.serviceKey,expectedSelectedTNativeUtc:o.firstScheduledDepartureUtc,expectedPacketSha256:sha(input.prePacketBytes),boundSourceQueryDigests:[s.queryDigestSha256]}]},mode);
+ const d=actual.privateDecisions[0];
+ if(actual.eligibleCount!==1||d?.status!=="ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW")return hold("ACTUAL_T6_UNAVAILABLE");
+ if(d.originalPopulationQueryId.toLowerCase()!==o.sourceQueryId.toLowerCase()||d.originalSourceResponseSha256!==o.sourceResponseSha256||d.originalSourceAvailableAtUtc!==o.sourceAvailableUtc||
+  d.sourceExpiresAtUtc!==o.sourceExpiresUtc||d.reportedScheduledDepartureUtc!==o.scheduledDepartureUtc||d.configSha256!==s.configSha256||d.selectedTVersion!==s.selectedTVersion)hold("SIGNED_PRE_ORIGINAL_DRIFT");
+ const anchor:P6PostPreservationAnchor={manifestSha256:o.manifestSha256,rightsSha256:o.rightsSha256,queryDigestSha256:s.queryDigestSha256,snapshotId:d.snapshotId,
+  runDayIndex:o.runDayIndex,airportIcao:o.originIcao,frameSha256:s.frameSha256,flightInstanceId:o.serviceKey,horizon:"T-6h",selectedNativeTUtc:o.firstScheduledDepartureUtc,
+  preIssuedAtUtc:d.preIssuedAtUtc,originalSourceAvailableAtUtc:o.sourceAvailableUtc,sourceExpiresAtUtc:o.sourceExpiresUtc,sourceResponseSha256:o.sourceResponseSha256,ambiguousIdentity:false};
+ const group=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,sha(input.prePacketBytes));
+ if(mode==="PLANNING_BEFORE_W"&&!group.fragments.some(f=>f.packet.rows[0].horizon==="T-24h"))hold("ACTUAL_T24_FRAGMENT_REQUIRED");
+ const witnessPage=await readP6ConditionalPostT24WitnessPage(input.witnessMetadataPool,[{flightInstanceId:o.serviceKey,selectedTNativeUtc:o.firstScheduledDepartureUtc,
+  predictionCutoffUtc:new Date(at(o.firstScheduledDepartureUtc)-21600000).toISOString(),preIssuedAtUtc:d.preIssuedAtUtc,sourceExpiresAtUtc:o.sourceExpiresUtc,
+  assessmentWatermarkUtc:d.assessmentWatermarkUtc,expectedT24ReceiptSha256:o.t24WitnessReceiptSha256,configSha256:s.configSha256,selectedTVersion:s.selectedTVersion}],
+  {independentConditionalPostWitnessReadApproved:true,existingPaidDispatchApproved:false,manifestSha256:o.manifestSha256,rightsSha256:o.rightsSha256,
+   releaseSha256:s.releaseSha256,reviewedCodeSha,expectedFrameSha256:s.frameSha256,sourceQueryDigestSha256:s.queryDigestSha256,
+   runDayIndex:o.runDayIndex,sourceObservedDbClockUtc:group.observedAtUtc,serviceWindowStartUtc:s.serviceWindowStartUtc,serviceWindowEndUtc:s.serviceWindowEndUtc},input.witnessCustody,mode);
+ return {d,anchor,group,witnessPage};
+}
 /** Actual pre-spend and publication admission. Same original signed PRE,
  * committed V0087 task, retained Packet B and authenticated T24 witness.
  * The returned clocks and group are private and cannot be caller asserted. */
@@ -107,26 +135,8 @@ export async function readP6ActualConditionalPreGroup(input:P6ConditionalPreGrou
  const packet=JSON.parse(input.prePacketBytes.toString("utf8")),permit=packet.prePermit as P5Stage14SingleFlightPrePermit,wire=packet.conditionalSchedulePreReceipt as P5ConditionalScheduleWire;
  if(packet.schema!=="v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1"||packet.reviewedCodeSha!==p.reviewedCodeSha)hold("EXACT_PRE_PACKET");
  assertP6ConditionalPreReceiptMatchesPermit(wire,permit);
- const clock=await readP7RestrictedSourceClock(input.sourcePool),{receipt:pre}=verifyP6ProspectiveConditionalPreReceipt(input.trust,wire,clock),o=pre.observation,s=pre.sourceScope;
- const actual=await auditP5ConditionalPostActualT6Batch(input.sourcePool,{manifestSha256:o.manifestSha256,runDayIndex:o.runDayIndex,airportIcao:o.originIcao,
-  reviewedFrameSha256:s.frameSha256,queryDigestSha256:s.queryDigestSha256,rightsSha256:o.rightsSha256,protocolSha256:o.protocolSha256,
-  releaseSha256:s.releaseSha256,providerContractSha256:s.providerContractSha256,slot:s.slot,serviceWindowStartUtc:s.serviceWindowStartUtc,serviceWindowEndUtc:s.serviceWindowEndUtc,
-  cohortStartUtc:s.cohortStartUtc,candidates:[{flightInstanceId:o.serviceKey,expectedSelectedTNativeUtc:o.firstScheduledDepartureUtc,expectedPacketSha256:sha(input.prePacketBytes),boundSourceQueryDigests:[s.queryDigestSha256]}]});
- const d=actual.privateDecisions[0];
- if(actual.eligibleCount!==1||d?.status!=="ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW")return hold("ACTUAL_T6_UNAVAILABLE");
- if(d.originalPopulationQueryId.toLowerCase()!==o.sourceQueryId.toLowerCase()||d.originalSourceResponseSha256!==o.sourceResponseSha256||d.originalSourceAvailableAtUtc!==o.sourceAvailableUtc||
-  d.sourceExpiresAtUtc!==o.sourceExpiresUtc||d.reportedScheduledDepartureUtc!==o.scheduledDepartureUtc||d.configSha256!==s.configSha256||d.selectedTVersion!==s.selectedTVersion)hold("SIGNED_PRE_ORIGINAL_DRIFT");
- const anchor:P6PostPreservationAnchor={manifestSha256:o.manifestSha256,rightsSha256:o.rightsSha256,queryDigestSha256:s.queryDigestSha256,snapshotId:d.snapshotId,
-  runDayIndex:o.runDayIndex,airportIcao:o.originIcao,frameSha256:s.frameSha256,flightInstanceId:o.serviceKey,horizon:"T-6h",selectedNativeTUtc:o.firstScheduledDepartureUtc,
-  preIssuedAtUtc:d.preIssuedAtUtc,originalSourceAvailableAtUtc:o.sourceAvailableUtc,sourceExpiresAtUtc:o.sourceExpiresUtc,sourceResponseSha256:o.sourceResponseSha256,ambiguousIdentity:false};
- const group=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,sha(input.prePacketBytes));
- if(!group.fragments.some(f=>f.packet.rows[0].horizon==="T-24h"))hold("ACTUAL_T24_FRAGMENT_REQUIRED");
- const witness=await readP6ConditionalPostT24WitnessPage(input.witnessMetadataPool,[{flightInstanceId:o.serviceKey,selectedTNativeUtc:o.firstScheduledDepartureUtc,
-  predictionCutoffUtc:new Date(at(o.firstScheduledDepartureUtc)-21600000).toISOString(),preIssuedAtUtc:d.preIssuedAtUtc,sourceExpiresAtUtc:o.sourceExpiresUtc,
-  assessmentWatermarkUtc:d.assessmentWatermarkUtc,expectedT24ReceiptSha256:o.t24WitnessReceiptSha256,configSha256:s.configSha256,selectedTVersion:s.selectedTVersion}],
-  {independentConditionalPostWitnessReadApproved:true,existingPaidDispatchApproved:false,manifestSha256:o.manifestSha256,rightsSha256:o.rightsSha256,
-   releaseSha256:s.releaseSha256,reviewedCodeSha:p.reviewedCodeSha,expectedFrameSha256:s.frameSha256,sourceQueryDigestSha256:s.queryDigestSha256,
-   runDayIndex:o.runDayIndex,sourceObservedDbClockUtc:group.observedAtUtc,serviceWindowStartUtc:s.serviceWindowStartUtc,serviceWindowEndUtc:s.serviceWindowEndUtc},input.witnessCustody);
+ const clock=await readP7RestrictedSourceClock(input.sourcePool),{receipt:pre}=verifyP6ProspectiveConditionalPreReceipt(input.trust,wire,clock),o=pre.observation;
+ const {anchor,group,witnessPage:witness}=await readConditionalT6Evidence(input,pre,p.reviewedCodeSha,"PLANNING_BEFORE_W");
  if(witness.verifiedT24WitnessCount!==1||!witness.privateWitnesses.has(o.serviceKey)||at(witness.observedDbClockUtc)<at(clock)||at(witness.observedDbClockUtc)-at(clock)>120000)hold("LIVE_ORIGINAL_WITNESS");
  const result=Object.freeze(Object.defineProperties({status:"ACTUAL_PROSPECTIVE_CONDITIONAL_PRE_GROUP_VERIFIED",observedDbClockUtc:witness.observedDbClockUtc,providerCalls:0,databaseWrites:0},
   {privatePre:{value:pre},privateAnchor:{value:anchor},privateFragments:{value:group.fragments},privatePrePacketBytes:{value:input.prePacketBytes},privateWitness:{value:witness.privateWitnesses.get(o.serviceKey)!}})) as {readonly status:string;readonly observedDbClockUtc:string;readonly providerCalls:0;readonly databaseWrites:0;readonly privatePre:typeof pre;readonly privateAnchor:typeof anchor;readonly privateFragments:typeof group.fragments;readonly privatePrePacketBytes:Buffer;readonly privateWitness:P5WitnessedFrozenReference};
@@ -141,26 +151,10 @@ export async function issueP6ConditionalPostReceipt(input:P6ConditionalPostProdu
   !Buffer.isBuffer(input.prePacketBytes)||input.prePacketBytes.length>200000||typeof input.witnessMetadataPool?.connect!=="function")hold("EXACT_PRODUCER_SCOPE");
  const packet=JSON.parse(input.prePacketBytes.toString("utf8")),preWire=packet.conditionalSchedulePreReceipt as P5ConditionalScheduleWire,permit=packet.prePermit as P5Stage14SingleFlightPrePermit;
  if(packet.schema!=="v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1"||packet.reviewedCodeSha!==p.reviewedCodeSha)hold("EXACT_PRE_PACKET");
- const preliminary=assertP6ConditionalPreReceiptMatchesPermit(preWire,permit),o=preliminary.observation,s=preliminary.sourceScope;
+ assertP6ConditionalPreReceiptMatchesPermit(preWire,permit);
  const original=await readP6ActualConditionalPostOriginal(input.sourcePool,input.committedPost);
- const {receipt:pre}=verifyP6ProspectiveConditionalPreReceipt(input.trust,preWire,original.observedDbClockUtc);
- const actual=await auditP5ConditionalPostActualT6Batch(input.sourcePool,{manifestSha256:o.manifestSha256,runDayIndex:o.runDayIndex,airportIcao:o.originIcao,
-  reviewedFrameSha256:s.frameSha256,queryDigestSha256:s.queryDigestSha256,rightsSha256:o.rightsSha256,protocolSha256:o.protocolSha256,
-  releaseSha256:s.releaseSha256,providerContractSha256:s.providerContractSha256,slot:s.slot,serviceWindowStartUtc:s.serviceWindowStartUtc,serviceWindowEndUtc:s.serviceWindowEndUtc,
-  cohortStartUtc:s.cohortStartUtc,candidates:[{flightInstanceId:o.serviceKey,expectedSelectedTNativeUtc:o.firstScheduledDepartureUtc,expectedPacketSha256:sha(input.prePacketBytes),boundSourceQueryDigests:[s.queryDigestSha256]}]},"SETTLEMENT_AFTER_FROZEN_W");
- const d=actual.privateDecisions[0];if(actual.eligibleCount!==1||d?.status!=="ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW")return hold("ACTUAL_T6_UNAVAILABLE");
- if(d.originalPopulationQueryId.toLowerCase()!==o.sourceQueryId.toLowerCase()||d.originalSourceResponseSha256!==o.sourceResponseSha256||d.originalSourceAvailableAtUtc!==o.sourceAvailableUtc||
-  d.sourceExpiresAtUtc!==o.sourceExpiresUtc||d.reportedScheduledDepartureUtc!==o.scheduledDepartureUtc||d.configSha256!==s.configSha256||d.selectedTVersion!==s.selectedTVersion)hold("SIGNED_PRE_ORIGINAL_DRIFT");
- const anchor:P6PostPreservationAnchor={manifestSha256:o.manifestSha256,rightsSha256:o.rightsSha256,queryDigestSha256:s.queryDigestSha256,snapshotId:d.snapshotId,
-  runDayIndex:o.runDayIndex,airportIcao:o.originIcao,frameSha256:s.frameSha256,flightInstanceId:o.serviceKey,horizon:"T-6h",selectedNativeTUtc:o.firstScheduledDepartureUtc,
-  preIssuedAtUtc:d.preIssuedAtUtc,originalSourceAvailableAtUtc:o.sourceAvailableUtc,sourceExpiresAtUtc:o.sourceExpiresUtc,sourceResponseSha256:o.sourceResponseSha256,ambiguousIdentity:false};
- const group=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,sha(input.prePacketBytes));
- const witnessPage=await readP6ConditionalPostT24WitnessPage(input.witnessMetadataPool,[{flightInstanceId:o.serviceKey,selectedTNativeUtc:o.firstScheduledDepartureUtc,
-  predictionCutoffUtc:new Date(at(o.firstScheduledDepartureUtc)-21600000).toISOString(),preIssuedAtUtc:d.preIssuedAtUtc,sourceExpiresAtUtc:o.sourceExpiresUtc,
-  assessmentWatermarkUtc:d.assessmentWatermarkUtc,expectedT24ReceiptSha256:o.t24WitnessReceiptSha256,configSha256:s.configSha256,selectedTVersion:s.selectedTVersion}],
-  {independentConditionalPostWitnessReadApproved:true,existingPaidDispatchApproved:false,manifestSha256:o.manifestSha256,rightsSha256:o.rightsSha256,
-   releaseSha256:s.releaseSha256,reviewedCodeSha:p.reviewedCodeSha,expectedFrameSha256:s.frameSha256,sourceQueryDigestSha256:s.queryDigestSha256,
-   runDayIndex:o.runDayIndex,sourceObservedDbClockUtc:group.observedAtUtc,serviceWindowStartUtc:s.serviceWindowStartUtc,serviceWindowEndUtc:s.serviceWindowEndUtc},input.witnessCustody,"SETTLEMENT_AFTER_FROZEN_W");
+ const {receipt:pre}=verifyP6ProspectiveConditionalPreReceipt(input.trust,preWire,original.observedDbClockUtc),o=pre.observation;
+ const {d,anchor,group,witnessPage}=await readConditionalT6Evidence(input,pre,p.reviewedCodeSha,"SETTLEMENT_AFTER_FROZEN_W");
  const witness=witnessPage.privateWitnesses.get(o.serviceKey);if(witnessPage.verifiedT24WitnessCount!==1||!witness)return hold("ACTUAL_T24_WITNESS_UNAVAILABLE");
  // Re-read after witness wait; the earlier raw read is never treated as a
  // fresh completed observation merely because signing is fast.

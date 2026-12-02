@@ -299,6 +299,30 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   expect(JSON.stringify(ownerReadback)).not.toContain(f.flight);
   const again=await f.settle(ipc);expect(again).toMatchObject({status:"CONDITIONAL_DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:0,insertAttempts:0,commitAcknowledged:false,independentlyReadBack:true});expect(f.state.insertAttempts).toBe(1);
  });
+ it("S036 shares witnessed T6 reconstruction without caching planning or settlement evidence",async()=>{
+  const f=await fixture();f.state.now=t("06:02");f.state.calls=[];
+  const isT6=(c:Call)=>c.kind==="source"&&c.sql===P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL;
+  const isGroup=(c:Call)=>c.kind==="scoped"&&c.sql===P7_POST_CONDITIONAL_T6_GROUP_SQL;
+  const isWitness=(c:Call)=>c.kind==="metadata"&&c.sql===P6_CONDITIONAL_T24_WITNESSES_SQL;
+  const isPost=(c:Call)=>c.kind==="source"&&c.sql.includes("SELECT r.population_query_id::text");
+  const planning=await readP6ActualConditionalPreGroup(f.input);
+  expect(f.state.calls.filter(isT6)).toHaveLength(1);
+  expect(f.state.calls.filter(isGroup)).toHaveLength(1);
+  expect(f.state.calls.filter(isWitness)).toHaveLength(1);
+  expect(f.state.calls.filter(isPost)).toHaveLength(0);
+  f.state.calls=[];
+  const issued=await f.issue();
+  expect(f.state.calls.filter(isT6)).toHaveLength(1);
+  expect(f.state.calls.filter(isGroup)).toHaveLength(2);
+  expect(f.state.calls.filter(isWitness)).toHaveLength(1);
+  expect(f.state.calls.filter(isPost)).toHaveLength(2);
+  const evidenceReads=f.state.calls.filter((c:Call)=>isPost(c)||isT6(c)||isGroup(c)||isWitness(c));
+  expect(evidenceReads.map((c:Call)=>isPost(c)?"POST":isT6(c)?"T6":isGroup(c)?"GROUP":"WITNESS")).toEqual(["POST","T6","GROUP","WITNESS","POST","GROUP"]);
+  expect(hash(issued.privateAnchor)).toBe(hash(planning.privateAnchor));
+  expect(f.state.insertAttempts).toBe(0);
+  // A fresh settlement clock cannot be reused as pre-watermark planning authority.
+  await expect(readP6ActualConditionalPreGroup(f.input)).rejects.toThrow("ACTUAL_T6_UNAVAILABLE");
+ });
  it("does not accept caller fabricated SOURCE review evidence",async()=>{
   const f=await fixture();expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,f.scope,{...f.actual},f.flight,f.permit)).toThrow("HOLD_P5_CONDITIONAL_BOUND_ACTUAL_READ_REQUIRED");
   expect(f.state.insertAttempts).toBe(0);
