@@ -22,7 +22,7 @@
     "db:push": "drizzle-kit push",
     "v39:repo-intake": "tsx scripts/v39_repo_intake_v39.ts",
     "v39:migrate:check": "tsx scripts/db_verify_phase0_v39.ts",
-    "v39:test:offline": "vitest run tests/",
+    "v39:test:offline": "vitest run",
     "v39:test:full": "vitest run",
     "v39:typecheck": "tsc --noEmit",
     "v39:lint": "eslint server shared scripts tests client/src",

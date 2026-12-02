@@ -12,6 +12,7 @@ import {
 } from "../server/lib/disruption/budgetAccounting_v3";
 import { checkR1Exclusivity } from "../server/lib/disruption/gates_v3";
 import { operationArgs, runAuthorizedOwner } from "../scripts/v39_wrapper_runtime_v39";
+import { sameCanonicalTestSuite, runPreflightChecks } from "../scripts/v39_preflight_v39";
 
 function packageScripts(): Record<string, string> {
   return JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")).scripts ?? {};
@@ -32,6 +33,59 @@ describe("Phase 0O: executable command surface", () => {
     const scripts = packageScripts();
     expect(scripts["v39:preflight"]).toContain("v39_preflight_v39");
     expect(scripts["v39:preflight"]).not.toBe(scripts["v39:scanner"]);
+  });
+
+  it("S033 executes the same canonical offline/full Vitest suite once while preserving both checks", () => {
+    const scripts = packageScripts();
+    expect(sameCanonicalTestSuite(scripts)).toBe(true);
+    const calls: string[] = [], logs: string[] = [];
+    const failed = runPreflightChecks(scripts, cmd => { calls.push(cmd); return true; }, line => logs.push(line));
+    expect(failed).toEqual([]);
+    expect(calls).toEqual([
+      "npm run v39:repo-intake", "npm run v39:migrate:check", "npm run v39:test:full",
+      "npm run v39:typecheck", "npm run v39:lint", "npm run v39:build",
+      "npm run v39:registry:check", "npm run v39:traceability:check", "npm run v39:scanner",
+    ]);
+    expect(logs.filter(x => x.includes("one canonical Vitest execution"))).toEqual([
+      "  [PASS] test:offline (one canonical Vitest execution)",
+      "  [PASS] test:full (one canonical Vitest execution)",
+    ]);
+  });
+
+  it("S033 shared suite failure fails both prerequisite categories without a retry or false PASS", () => {
+    const calls: string[] = [], logs: string[] = [];
+    const failures = runPreflightChecks(packageScripts(), cmd => {
+      calls.push(cmd);
+      return cmd !== "npm run v39:test:full";
+    }, line => logs.push(line));
+    expect(failures).toEqual(["test:offline", "test:full"]);
+    expect(calls.filter(x => x.includes("v39:test:"))).toEqual(["npm run v39:test:full"]);
+    expect(logs.filter(x => x.includes("one canonical Vitest execution"))).toEqual([
+      "  [FAIL] test:offline (one canonical Vitest execution)",
+      "  [FAIL] test:full (one canonical Vitest execution)",
+    ]);
+  });
+
+  it("S033 changed aliases or lifecycle hooks retain separate original checks; missing/stub mapping fails", () => {
+    const base = packageScripts();
+    for (const scripts of [
+      { ...base, "v39:test:offline": "vitest run tests/" },
+      { ...base, "v39:test:full": "vitest run tests/other" },
+      { ...base, "prev39:test:offline": "node prepare.js" },
+      { ...base, "postv39:test:full": "node verify.js" },
+    ]) {
+      const calls: string[] = [];
+      expect(sameCanonicalTestSuite(scripts)).toBe(false);
+      expect(runPreflightChecks(scripts, cmd => { calls.push(cmd); return true; }, () => {})).toEqual([]);
+      expect(calls.filter(x => x.includes("v39:test:"))).toEqual(["npm run v39:test:offline", "npm run v39:test:full"]);
+    }
+    for (const bad of [undefined, "echo fake"]) {
+      const scripts = { ...base, "v39:test:offline": bad };
+      expect(sameCanonicalTestSuite(scripts)).toBe(false);
+      expect(runPreflightChecks(scripts, () => true, () => {})).toEqual([
+        "test:offline:" + (bad ? "stub" : "missing"),
+      ]);
+    }
   });
 
   it("paid commands route through TypeScript guard-backed wrappers", () => {

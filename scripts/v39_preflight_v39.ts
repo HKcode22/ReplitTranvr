@@ -14,18 +14,33 @@
 import { execSync } from "child_process";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { pathToFileURL } from "url";
 
 interface Step { name: string; cmd: string; }
 
 /** A package script that is a bare echo is a STUB — its exit 0 proves nothing. */
-function mappedCommand(stepName: string): string | null {
+function packageScripts(): Record<string, unknown> {
   try {
     const p = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
-    const v = p?.scripts?.[`v39:${stepName}`];
-    return typeof v === "string" ? v : null;
+    return p?.scripts && typeof p.scripts === "object" && !Array.isArray(p.scripts) ? p.scripts : {};
   } catch {
-    return null;
+    return {};
   }
+}
+
+function mappedCommand(scripts: Record<string, unknown>, stepName: string): string | null {
+  const v = scripts[`v39:${stepName}`];
+  return typeof v === "string" ? v : null;
+}
+
+// Both public commands remain executable. The aggregate can use one
+// canonical Vitest execution only for the exact same command with no
+// distinct npm lifecycle hooks. Any future divergence restores both runs.
+export function sameCanonicalTestSuite(scripts: Record<string, unknown>): boolean {
+  return ["v39:test:offline", "v39:test:full"].every(
+    name => scripts[name] === "vitest run" &&
+      !Object.hasOwn(scripts, "pre" + name) && !Object.hasOwn(scripts, "post" + name)
+  );
 }
 
 function isStub(mapped: string | null): boolean {
@@ -57,24 +72,45 @@ function run(cmd: string): boolean {
   }
 }
 
-function main(): void {
-  console.log("PREFLIGHT (aggregate)");
+/** Evaluate all original check categories; no paid authority or skipped check. */
+export function runPreflightChecks(
+  scripts: Record<string, unknown>,
+  execute: (cmd: string) => boolean = run,
+  log: (line: string) => void = console.log,
+): string[] {
   const failed: string[] = [];
+  const sharedTest = sameCanonicalTestSuite(scripts);
   for (const s of STEPS) {
-    const mapped = mappedCommand(s.name);
+    if (sharedTest && s.name === "test:full") continue;
+    if (sharedTest && s.name === "test:offline") {
+      const ok = execute("npm run v39:test:full");
+      for (const name of ["test:offline", "test:full"]) {
+        log(`  [${ok ? "PASS" : "FAIL"}] ${name} (one canonical Vitest execution)`);
+        if (!ok) failed.push(name);
+      }
+      continue;
+    }
+    const mapped = mappedCommand(scripts, s.name);
     if (!mapped || isStub(mapped)) {
-      console.log(`  [FAIL] ${s.name} (${!mapped ? "missing mapping" : "echo stub — proves nothing"})`);
+      log(`  [FAIL] ${s.name} (${!mapped ? "missing mapping" : "echo stub — proves nothing"})`);
       failed.push(`${s.name}:${!mapped ? "missing" : "stub"}`);
       continue;
     }
-    const ok = run(s.cmd);
-    console.log(`  [${ok ? "PASS" : "FAIL"}] ${s.name}`);
+    const ok = execute(s.cmd);
+    log(`  [${ok ? "PASS" : "FAIL"}] ${s.name}`);
     if (!ok) failed.push(s.name);
   }
+  return failed;
+}
+
+function main(): void {
+  console.log("PREFLIGHT (aggregate)");
+  const scripts = packageScripts();
+  const failed = runPreflightChecks(scripts);
 
   // Phase-0 proves the Phase-2 verifier exists and is not a stub; it does not
   // fabricate the live evidence that Gate 0/Prerequisite P must supply later.
-  const securityMapped = mappedCommand("security:verify");
+  const securityMapped = mappedCommand(scripts, "security:verify");
   const securityOwnerReady = !!securityMapped && !isStub(securityMapped) && securityMapped.includes("v39_security_verify_v39.ts");
   console.log(`  [${securityOwnerReady ? "PASS" : "FAIL"}] security-verifier-owner (${securityMapped ?? "missing"})`);
   if (!securityOwnerReady) failed.push("security-verifier-owner");
@@ -93,4 +129,4 @@ function main(): void {
   console.log("RESULT: PASS — all Phase-0 closure checks green. STOP before Phase 1 / Gate 0 (§1.13).");
 }
 
-main();
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) main();
