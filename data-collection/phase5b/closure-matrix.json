@@ -1,5 +1,5 @@
 {
-  "asOfUtc": "2026-12-01T01:46:31.748Z",
+  "asOfUtc": "2026-12-02T05:28:39.000Z",
   "exactCandidate": "3247e1d2 exact first-attempt hosted CI 34/34, bounded owner/bootstrap 666/666, Linux handoff 21/21, tested tree c4b6e986. I168/T165 known terminal original POST peer-preservation follow-up requires exact successor CI. No new production deployment or scientific closure.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
@@ -418,7 +418,8 @@
         "I183",
         "I186",
         "I193",
-        "I194"
+        "I194",
+        "I197"
       ],
       "next": "Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global derived objects. Require genuine positive original-clock verified PRE/Packet B and independent after-expiry lawful derived readback. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. I186/T183 exact 0ac40a55 13/13: parent-clock defect ENG_CLOSED, DEPLOY_PENDING; actual signed index and genuine cutoff-safe preservation remain VALIDATION_PENDING. No replay or authority transfer.",
       "closureStatus": "NOT_CLOSED",
@@ -495,7 +496,8 @@
         "I168",
         "I169",
         "I186",
-        "I193"
+        "I193",
+        "I197"
       ],
       "next": "Require genuine prospective SOURCE, distinct technical review/witness and restricted enrollment to atomic Stage14/Packet B. I169 prevents new later admissions without full original T24 witness proof; separate native and conditional tiers. No standalone authority inferred. I186/T183 exact 0ac40a55 13/13: parent-clock defect ENG_CLOSED, DEPLOY_PENDING; actual signed index and genuine cutoff-safe preservation remain VALIDATION_PENDING. No replay or authority transfer.",
       "closureStatus": "NOT_CLOSED",
@@ -1408,48 +1410,26 @@
     "broadPhase6PauseIndefinite": true
   },
   "registerCounts": {
-    "failures": 61,
-    "implementations": 196,
-    "regressionScenarios": 189,
+    "failures": 60,
+    "implementations": 197,
+    "regressionScenarios": 194,
     "incompleteComponents": 10
   },
   "currentIteration": {
-    "newFailureFamilies": 0,
+    "newFailureFamilies": 1,
     "newImplementations": [
-      "I177",
-      "I178",
-      "I179",
-      "I180",
-      "I181",
-      "I182",
-      "I183",
-      "I184",
-      "I185",
-      "I186",
-      "I187",
-      "I188",
-      "I189",
-      "I190",
-      "I191",
-      "I192"
+      "I193",
+      "I194",
+      "I195",
+      "I196",
+      "I197"
     ],
     "newRegressionScenarios": [
-      "T174",
-      "T175",
-      "T176",
-      "T177",
-      "T178",
-      "T179",
-      "T180",
-      "T181",
-      "T182",
-      "T183",
-      "T184",
-      "T185",
-      "T186",
-      "T187",
-      "T188",
-      "T189"
+      "T190",
+      "T191",
+      "T192",
+      "T193",
+      "T194"
     ],
     "newComponents": 0,
     "newFailureClosures": 0,
