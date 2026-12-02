@@ -813,3 +813,23 @@ test('T207 job inventory spans complete pages without silently truncating requir
  assert.equal(checkReview(args).metadataPassed,true);
  assert.throws(()=>checkReview({...args,pages:pages.slice(0,1)}),/HOLD_EXACT_RELEASE_CHECK_METADATA/);
 });
+
+test('T213 existing V0116 real-PG16 workflow runs on stacked review PRs, with exact no-provider scope',()=>{
+ const source=readFileSync(new URL('../.github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml',import.meta.url),'utf8');
+ const pr=source.split('on:\n  pull_request:\n')[1]?.split('\npermissions:\n')[0];
+ assert.ok(pr,'pull_request CI absent');
+ assert.doesNotMatch(pr,/^    (?:branches|branches-ignore):/m,'stacked base excluded');
+ for(const path of ['server/lib/disruption/phase7DurableDerivedBundleCandidate_v39.ts',
+  'tests/phase7_conditional_schedule_settlement_pg16_v39.test.ts',
+  '.github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml'])
+  assert.ok(pr.includes("      - '"+path+"'"),'missing path-filtered job relevance '+path);
+ const job=source.split('\n  conditional-v0116-owner-real-pg16:\n')[1];
+ assert.ok(job,'original disposable PG16 job absent');
+ for(const required of ["V39_P7_V0116_DISPOSABLE_PG16: '1'","ADB_AUTO_COLLECT: '0'",
+  "V39_PHASE6_PROCESS_ARMED: '0'",'V39_P7_V0116_SERVICE_CONTAINER_ID: ${{ job.services.postgres.id }}',
+  'vitest run tests/phase7_conditional_schedule_settlement_pg16_v39.test.ts'])
+  assert.ok(job.includes(required),'no-provider PG16 job drift '+required);
+ assert.match(source,/permissions:\n  contents: read\n/);
+ assert.doesNotMatch(source,/^\s*pull_request_target:/m);
+ assert.doesNotMatch(source,/^\s*workflow_dispatch:/m);
+});

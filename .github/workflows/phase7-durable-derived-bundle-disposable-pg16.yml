@@ -1,7 +1,7 @@
 name: Phase7 durable derived bundle (disposable PG16 NO GO)
 on:
   pull_request:
-    branches: [main]
+    # Keep path-limited, no-provider PG16 checks for stacked reviewed bases.
     paths:
       - 'scripts/v39_phase5b_source_only_successor_owner.sh'
       - 'server/lib/disruption/phase7DurableDerivedBundleCandidate_v39.ts'
