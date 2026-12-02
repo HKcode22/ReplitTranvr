@@ -99,14 +99,12 @@ export function selectP6ProspectiveConditionalSourceScope(
  if(plan.day.runDayIndex<p.firstEligibleRunDayIndex)return undefined;
  if(reviewed<effective||effective>planned||reviewed>=planned)hold("CONDITIONAL_SCOPE_NOT_PROSPECTIVE");
  const start=plan.day.scheduledStartUtc instanceof Date?plan.day.scheduledStartUtc.toISOString():plan.day.scheduledStartUtc;
- // The parent-day start is an immutable identity anchor, not every
- // segmented acquisition's cutoff. Later refreshes and later service
- // partitions may be scheduled at/after it. The exact query's reviewed
- // cutoff and service frame are the prospective timing bounds.
- const cohort=utc(start),serviceStart=utc(plan.acquisition.serviceWindowStartUtc),
-  serviceEnd=utc(plan.acquisition.serviceWindowEndUtc),cutoff=utc(plan.acquisition.earliestPlannedCutoffUtc);
- if(cohort%60000!==0||cohort>serviceStart||serviceStart>=serviceEnd||
-    planned>=cutoff||cutoff>serviceEnd)hold("CONDITIONAL_COHORT_CLOCK");
+ // This selector attaches conditional policy metadata to an already
+ // validated Phase5 draft. The Stage8 proposal, exact F8 partition bridge
+ // and V0082 committed-row readback own source geometry and cutoff checks.
+ // Do not introduce a second clock constraint at the Phase6 signer.
+ // Preserve the canonical parent cohort only as the identity anchor.
+ utc(start);
  return {protocolSha256:p.protocolSha256,cohortStartUtc:start,effectiveUtc:p.effectiveUtc,reviewedConditionalServiceScope:true as const};
 }
 export async function signP6ReviewedPreparedSourceDay({
