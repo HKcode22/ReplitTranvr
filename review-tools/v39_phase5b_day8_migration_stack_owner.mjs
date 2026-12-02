@@ -89,13 +89,13 @@ async function catalog(c,bodies,ro,authorityVersion=1){
   entries.push(x);
  }
  for(const [name,originalColumns] of tables){
-  const columns=name==="day8_operation_policy_v39"&&authorityVersion===2?["singleton:boolean","reviewed_main_sha:text","release_authority_sha256:text","writer_login:name","reader_login:name","release_authority_kind:text","release_authority_receipt:text","independent_review_sha256:text"]:originalColumns;
+  const columns=name==="day8_operation_policy_v39"&&authorityVersion>=2?["singleton:boolean","reviewed_main_sha:text","release_authority_sha256:text","writer_login:name","reader_login:name","release_authority_kind:text","release_authority_receipt:text","independent_review_sha256:text"]:originalColumns;
   const q=await c.query(tableSQL,["phase6_private."+name,READER,WRITER]),x=q.rows[0];
   if(q.rowCount===0){entries.push(null);continue;}
   need(q.rowCount===1&&x.owner===OWNER&&x.relkind==="r"&&x.relpersistence==="p"&&!x.relrowsecurity&&!x.relforcerowsecurity&&x.exact_acl===true&&x.isolated===true&&x.triggers===0&&JSON.stringify(x.columns.map(a=>a.name+":"+a.type))===JSON.stringify(columns)&&x.columns.every(a=>a.acl==="")&&Array.isArray(x.constraints)&&x.constraints.every(k=>k.validated===true)&&x.constraints.filter(k=>k.kind==="p").length===1,"TABLE_CATALOG_DRIFT");
-  if(name==="day8_operation_policy_v39"&&authorityVersion===2){
+  if(name==="day8_operation_policy_v39"&&authorityVersion>=2){
    const generated=await c.query("SELECT attgenerated,pg_get_expr(d.adbin,d.adrelid) expression FROM pg_attribute a JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE a.attrelid='phase6_private.day8_operation_policy_v39'::regclass AND a.attname='independent_review_sha256'");
-   need(generated.rowCount===1&&generated.rows[0].attgenerated==="s"&&generated.rows[0].expression==="release_authority_sha256"&&x.columns.find(a=>a.name==="release_authority_kind")?.notnull===true&&x.columns.find(a=>a.name==="release_authority_receipt")?.notnull===true&&x.constraints.some(k=>k.kind==="c"&&k.definition.includes("day8-owner-admission-authority.v1")&&k.definition.includes("release_authority_receipt")&&k.definition.includes("maximumApiUnits")),"OWNER_AUTHORITY_CATALOG_DRIFT");
+   need(generated.rowCount===1&&generated.rows[0].attgenerated==="s"&&generated.rows[0].expression==="release_authority_sha256"&&x.columns.find(a=>a.name==="release_authority_kind")?.notnull===true&&x.columns.find(a=>a.name==="release_authority_receipt")?.notnull===true&&x.constraints.some(k=>k.kind==="c"&&k.definition.includes(authorityVersion===2?"day8-owner-admission-authority.v1":"day8-owner-admission-authority.v2")&&k.definition.includes("release_authority_receipt")&&k.definition.includes("maximumApiUnits")),"OWNER_AUTHORITY_CATALOG_DRIFT");
   }
   entries.push(x);
  }
@@ -144,12 +144,13 @@ async function policyState(c,bodies,ro,authorityVersion=1){
  const readers=roles.rows.filter(x=>x.role===READER&&/^phase6_private_reader_login_[a-z0-9_]{6,50}$/.test(x.login));
  const writers=roles.rows.filter(x=>x.role===WRITER&&/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/.test(x.login));
  need(readers.length===1&&writers.length===1&&roles.rowCount===2&&readers[0].login!==writers[0].login,"EXACT_EXISTING_RESTRICTED_LOGIN_PAIR");
- const q=await c.query("SELECT reviewed_main_sha,independent_review_sha256,writer_login::text,reader_login::text"+(authorityVersion===2?",release_authority_sha256,release_authority_kind,release_authority_receipt":"")+" FROM phase6_private.day8_operation_policy_v39");
+ const q=await c.query("SELECT reviewed_main_sha,independent_review_sha256,writer_login::text,reader_login::text"+(authorityVersion>=2?",release_authority_sha256,release_authority_kind,release_authority_receipt":"")+" FROM phase6_private.day8_operation_policy_v39");
  const n=(await c.query("SELECT (SELECT count(*)::int FROM phase6_private.day8_operation_custody_v39) custody,(SELECT count(*)::int FROM phase6_private.day8_post_settlement_v39) settlement")).rows[0];
  need(q.rowCount<=1&&Number.isSafeInteger(n?.custody)&&Number.isSafeInteger(n?.settlement),"POLICY_DENOMINATOR");
  const row=q.rows[0]??null;
  if(row)need(code(row.reviewed_main_sha)&&hash(row.independent_review_sha256)&&row.reader_login===readers[0].login&&row.writer_login===writers[0].login,"EXISTING_POLICY_DRIFT");
  if(row&&authorityVersion===2)need(row.release_authority_sha256===row.independent_review_sha256&&exactOwnerAuthority({kind:row.release_authority_kind,receipt:row.release_authority_receipt,digest:row.release_authority_sha256},row.reviewed_main_sha,row.release_authority_sha256),"OWNER_AUTHORITY_ROW_DRIFT");
+ if(row&&authorityVersion===3)need(row.release_authority_sha256===row.independent_review_sha256&&exactDay8SuccessorAuthority({kind:row.release_authority_kind,receipt:row.release_authority_receipt,digest:row.release_authority_sha256},row.reviewed_main_sha),"SUCCESSOR_AUTHORITY_ROW_DRIFT");
  return {stack,row,readerLogin:readers[0].login,writerLogin:writers[0].login,custody:n.custody,settlement:n.settlement};
 }
 async function readPolicy(open,bodies,authorityVersion=1){
@@ -201,6 +202,120 @@ export async function commissionDay8HostedPolicyOnce({open,sqlBytes,head,review,
  need(exactPolicy(after,head,review,authority),"POLICY_FRESH_READBACK_NO_REPLAY");
  return {schema:"v39.phase5b.day8-hosted-policy-readback.v1",status:"EXACT_HOSTED_POLICY_COMMITTED_NO_GO",exactPolicy:true,...(authority?{releaseAuthority:authority.kind,releaseAuthoritySha256:authority.digest,independentApproval:false,authorityMigrationCommitted:true}:{}),custodyRows:0,settlementRows:0,unresolvedStops:0,policyRowsWritten:1,providerCalls:0,phase6PaidGo:false};
 }
+
+
+/** Candidate component only, not an owner CLI mode or a paid arm. */
+export const DAY8_SAME_CALENDAR_CONFIRM="AUTHORIZE_UNUSED_DAY8_SAME_CALENDAR_SUCCESSOR";
+export const DAY8_SAME_CALENDAR_DEADLINE="2026-12-02T02:05:00.000Z";
+const DAY8_ORIGINAL_AUTHORITY_DIGEST="0f6b1171d35123dabd87978a4cfe297895ff60b590a8935de4f734fbc6a1d087";
+const DAY8_ORIGINAL_CLAIM=OWNER_PAID_MAIN+":"+OWNER_PAID_MAIN;
+const DAY8_OLDER_CLAIM="c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86";
+const DAY8_PLAN_SHA="5827f74d34db031728ad29b2ea1a98dd548affc82aeb234a4b2993ace5a16dfb";
+const successorClock=at=>typeof at==="string"&&Number.isFinite(Date.parse(at))&&new Date(at).toISOString()===at&&at>="2026-12-01T16:00:00.000Z"&&at<DAY8_SAME_CALENDAR_DEADLINE;
+export function day8SameCalendarSuccessorAuthority({actor,confirmation,originalReceipt,main,head,approvedAtUtc}={}){
+ need(actor==="HKcode22"&&confirmation===DAY8_SAME_CALENDAR_CONFIRM&&code(main)&&code(head)&&main!==head&&main!==OWNER_PAID_MAIN&&head!==OWNER_PAID_MAIN&&head!==OWNER_PAID_HEAD&&successorClock(approvedAtUtc),"SUCCESSOR_EXACT_PROSPECTIVE_OWNER_SCOPE");
+ need(typeof originalReceipt==="string"&&sha(originalReceipt)===DAY8_ORIGINAL_AUTHORITY_DIGEST,"SUCCESSOR_EXACT_ORIGINAL_RECEIPT");
+ const old={kind:"OWNER_APPROVED_BOUNDED_PAID",receipt:originalReceipt,digest:DAY8_ORIGINAL_AUTHORITY_DIGEST};
+ need(exactOwnerAuthority(old,OWNER_PAID_MAIN,old.digest),"SUCCESSOR_EXACT_ORIGINAL_RECEIPT");
+ const kind=old.kind;
+ const receipt=JSON.stringify({
+  schema:"v39.phase5b.day8-owner-admission-authority.v2",authority:kind,actor,independentHumanReview:false,
+  confirmation,main,approvedHead:head,approvedAtUtc,previousMain:OWNER_PAID_MAIN,
+  previousAuthoritySha256:old.digest,previousAuthorityReceipt:old.receipt,
+  previousSuccessorClaim:DAY8_ORIGINAL_CLAIM,olderFencedClaim:DAY8_OLDER_CLAIM,successorClaim:main+":"+main,
+  manifestSha256:MANIFEST,calendarSha256:CALENDAR,planSha256:DAY8_PLAN_SHA,
+  maximumSourceGets:12,maximumPostGets:4,maximumApiUnits:32,
+  firstAdmissionOpensUtc:"2026-12-02T02:15:00.000Z",firstDispatchUtc:"2026-12-02T03:45:00.000Z",
+  authorizationDeadlineUtc:DAY8_SAME_CALENDAR_DEADLINE,ordinaryPhase6Paused:true,automaticReplay:false
+ });
+ return Object.freeze({kind,receipt,digest:sha(receipt)});
+}
+function exactDay8SuccessorAuthority(authority,main){
+ try{
+  const x=JSON.parse(authority.receipt);
+  const want=day8SameCalendarSuccessorAuthority({actor:x.actor,confirmation:x.confirmation,originalReceipt:x.previousAuthorityReceipt,main,head:x.approvedHead,approvedAtUtc:x.approvedAtUtc});
+  return authority.kind===want.kind&&authority.receipt===want.receipt&&authority.digest===want.digest;
+ }catch{return false;}
+}
+/** Exact statements shared with disposable PG16; only validated hex pins
+ * are interpolated into CHECK; receipt bytes are bound parameters. */
+export function day8SuccessorPolicyStatements(authority){
+ let x;try{x=JSON.parse(authority.receipt);}catch{hold("SUCCESSOR_AUTHORITY_SHAPE");}
+ need(exactDay8SuccessorAuthority(authority,x?.main),"SUCCESSOR_AUTHORITY_SHAPE");
+ return [
+  {text:"ALTER TABLE phase6_private.day8_operation_policy_v39 DROP CONSTRAINT day8_owner_authority_receipt_v39"},
+  {text:"UPDATE phase6_private.day8_operation_policy_v39 SET reviewed_main_sha=$1,release_authority_sha256=$2,release_authority_receipt=$3 WHERE singleton AND reviewed_main_sha=$4 AND release_authority_sha256=$5 AND independent_review_sha256=$5 AND release_authority_receipt=$6",values:[x.main,authority.digest,authority.receipt,OWNER_PAID_MAIN,DAY8_ORIGINAL_AUTHORITY_DIGEST,x.previousAuthorityReceipt],expectOne:true},
+  {text:`ALTER TABLE phase6_private.day8_operation_policy_v39 ADD CONSTRAINT day8_owner_authority_receipt_v39 CHECK((
+   reviewed_main_sha='${x.main}' AND release_authority_kind='OWNER_APPROVED_BOUNDED_PAID'
+   AND release_authority_sha256='${authority.digest}'
+   AND release_authority_sha256=encode(sha256(convert_to(release_authority_receipt,'UTF8')),'hex')
+   AND release_authority_receipt::jsonb->>'schema'='v39.phase5b.day8-owner-admission-authority.v2'
+   AND release_authority_receipt::jsonb->>'main'=reviewed_main_sha
+   AND release_authority_receipt::jsonb->>'previousAuthoritySha256'='${DAY8_ORIGINAL_AUTHORITY_DIGEST}'
+   AND encode(sha256(convert_to(release_authority_receipt::jsonb->>'previousAuthorityReceipt','UTF8')),'hex')='${DAY8_ORIGINAL_AUTHORITY_DIGEST}'
+   AND release_authority_receipt::jsonb->'maximumSourceGets'='12'::jsonb
+   AND release_authority_receipt::jsonb->'maximumPostGets'='4'::jsonb
+   AND release_authority_receipt::jsonb->'maximumApiUnits'='32'::jsonb
+   ) IS TRUE)`}
+ ];
+}
+const DAY8_UNUSED_LOCKS="LOCK TABLE phase6_private.day8_operation_policy_v39,phase6_private.day8_operation_custody_v39,phase6_private.day8_post_settlement_v39,clean.adb_phase6_authorization,clean.adb_phase6_calendar_day,clean.adb_incident_stop,clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_github_prearm_v39,clean.phase5_fids_original_binding_v39,clean.phase5_other_rest_physical_reservation_v39,phase6_private.signed_run_day_index_revision_v39 IN SHARE ROW EXCLUSIVE MODE";
+export const DAY8_SUCCESSOR_UNUSED_SQL=`SELECT
+ (SELECT count(*)::int FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1 AND run_day_index=8) prepared,
+ (SELECT count(*)::int FROM clean.phase5_fids_physical_attempt_v39 a LEFT JOIN clean.phase5_fids_allowed_query_v39 q USING(manifest_sha256,query_digest) WHERE a.manifest_sha256=$1 AND (q.run_day_index=8 OR q.query_digest IS NULL)) attempts,
+ (SELECT count(*)::int FROM clean.phase5_fids_github_prearm_v39 a LEFT JOIN clean.phase5_fids_allowed_query_v39 q USING(manifest_sha256,query_digest) WHERE a.manifest_sha256=$1 AND (q.run_day_index=8 OR q.query_digest IS NULL)) prearms,
+ (SELECT count(*)::int FROM clean.phase5_fids_original_binding_v39 a LEFT JOIN clean.phase5_fids_allowed_query_v39 q USING(manifest_sha256,query_digest) WHERE a.manifest_sha256=$1 AND (q.run_day_index=8 OR q.query_digest IS NULL)) originals,
+ (SELECT count(*)::int FROM clean.phase5_other_rest_physical_reservation_v39 WHERE manifest_sha256=$1) reservations,
+ (SELECT count(*)::int FROM phase6_private.signed_run_day_index_revision_v39 WHERE manifest_sha256=$1 AND run_day_index=8) indexes,
+ (SELECT count(*)::int FROM clean.adb_phase6_calendar_day WHERE calendar_hash=$2 AND run_day_index=8 AND scheduled_start_utc='2026-12-03T04:00:00Z'::timestamptz) calendar,
+ (SELECT count(*)::int FROM clean.adb_incident_stop WHERE NOT resolved) stops`;
+export function requireDay8SuccessorUnused(x){
+ need(x&&x.prepared===192&&x.calendar===1&&["attempts","prearms","originals","reservations","indexes","stops"].every(k=>x[k]===0),"SUCCESSOR_UNUSED_LEDGER");
+}
+async function dbSuccessorClock(c){
+ const q=await c.query("SELECT clock_timestamp() at");
+ const x=q.rowCount===1?new Date(q.rows[0].at).toISOString():null;
+ need(successorClock(x),"SUCCESSOR_ORIGINAL_ADMISSION_CLOCK");return x;
+}
+const originalUnusedPolicy=x=>x.row?.reviewed_main_sha===OWNER_PAID_MAIN&&x.row.release_authority_sha256===DAY8_ORIGINAL_AUTHORITY_DIGEST&&x.custody===0&&x.settlement===0&&x.stack.unresolvedStops===0;
+/** No CLI entrypoint or paid arm. A future owner orchestrator must prove
+ * exact reviewed merged release, disabled/drained old routes, complete
+ * child history, fresh budget, retention and rights in assertScope. */
+export async function replaceUnusedDay8OwnerAuthorityOnce({open,sqlBytes,main,head,actor,confirmation,assertScope,persistIntent}){
+ need(typeof open==="function"&&typeof assertScope==="function"&&typeof persistIntent==="function"&&actor==="HKcode22"&&confirmation===DAY8_SAME_CALENDAR_CONFIRM&&code(main)&&code(head)&&main!==head&&main!==OWNER_PAID_MAIN&&head!==OWNER_PAID_MAIN,"SUCCESSOR_EXPLICIT_RELEASE_GUARDS");
+ const bodies=reviewedDay8MigrationBodies(sqlBytes);
+ await assertScope({main,head,stage:"BEFORE_TRANSACTION"});
+ const before=await readPolicy(open,bodies,2);
+ need(originalUnusedPolicy(before),"SUCCESSOR_ORIGINAL_CUSTODY_OR_POLICY");
+ const c=await open();let committing=false,authority;
+ try{
+  await c.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+  await c.query("SET LOCAL statement_timeout='30000ms'; SET LOCAL lock_timeout='3000ms'");
+  // Lock before the first data snapshot, so concurrent ledger writers cannot
+  // make an earlier serializable read appear to be a fresh unused census.
+  await c.query(DAY8_UNUSED_LOCKS);
+  need((await c.query("SELECT pg_try_advisory_xact_lock(hashtext('v39-phase6-provider-mutation')::bigint) ok")).rows[0]?.ok===true,"PROVIDER_MUTATION_FENCE");
+  const current=await policyState(c,bodies,"off",2);
+  need(originalUnusedPolicy(current)&&current.row.release_authority_receipt===before.row.release_authority_receipt&&current.stack.catalogSha256===before.stack.catalogSha256,"SUCCESSOR_ORIGINAL_CUSTODY_OR_POLICY");
+  const counts=await c.query(DAY8_SUCCESSOR_UNUSED_SQL,[MANIFEST,CALENDAR]);
+  need(counts.rowCount===1,"SUCCESSOR_UNUSED_LEDGER");requireDay8SuccessorUnused(counts.rows[0]);
+  const approvedAtUtc=await dbSuccessorClock(c);
+  authority=day8SameCalendarSuccessorAuthority({actor,confirmation,originalReceipt:current.row.release_authority_receipt,main,head,approvedAtUtc});
+  await persistIntent({main,head,previousAuthoritySha256:DAY8_ORIGINAL_AUTHORITY_DIGEST,successorAuthoritySha256:authority.digest,previousClaim:DAY8_ORIGINAL_CLAIM,successorClaim:main+":"+main,observedAtUtc:approvedAtUtc,automaticReplay:false,phase6PaidGo:false});
+  for(const s of day8SuccessorPolicyStatements(authority)){
+   const q=await c.query(s.text,s.values);if(s.expectOne)need(q.rowCount===1,"SUCCESSOR_POLICY_UPDATE_DENOMINATOR");
+  }
+  const applied=await policyState(c,bodies,"off",3);
+  need(applied.row?.reviewed_main_sha===main&&applied.row.release_authority_receipt===authority.receipt&&applied.row.release_authority_sha256===authority.digest&&applied.readerLogin===current.readerLogin&&applied.writerLogin===current.writerLogin&&applied.custody===0&&applied.settlement===0&&applied.stack.unresolvedStops===0,"SUCCESSOR_POLICY_TRANSACTION_READBACK");
+  await assertScope({main,head,stage:"BEFORE_COMMIT"});await dbSuccessorClock(c);
+  committing=true;await c.query("COMMIT");
+ }catch(e){if(committing)hold("SUCCESSOR_COMMIT_UNKNOWN_INSPECT_ONLY");await c.query("ROLLBACK");throw e;}
+ finally{await c.end();}
+ const after=await readPolicy(open,bodies,3);
+ need(after.row?.reviewed_main_sha===main&&after.row.release_authority_receipt===authority.receipt&&after.row.release_authority_sha256===authority.digest&&after.custody===0&&after.settlement===0&&after.stack.unresolvedStops===0,"SUCCESSOR_FRESH_READBACK_NO_REPLAY");
+ return {schema:"v39.phase5b.day8-owner-authority-successor-readback.v1",status:"SUCCESSOR_POLICY_COMMITTED_NO_PAID_GO",main,head,previousAuthoritySha256:DAY8_ORIGINAL_AUTHORITY_DIGEST,releaseAuthoritySha256:authority.digest,previousClaimPreservedInReceipt:true,policyRowsWritten:1,providerCalls:0,variableWrites:0,ordinaryPhase6Paused:true,phase6PaidGo:false,protectedReadinessRequired:true};
+}
+
 export const DAY8_STAGED_READINESS_CONFIRM="VERIFY_STAGED_HOSTED_DAY8_CUSTODY_NO_PROVIDER";
 const READY_JOB="protected-main-day8-staged-readiness",READY_WORKFLOW="phase6-nonpaid-source-day-prepare-publish.yml";
 const PREPARE="P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA",PILOT="P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA",REVIEW="P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256",ENABLE="P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED",CLAIM="P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM";

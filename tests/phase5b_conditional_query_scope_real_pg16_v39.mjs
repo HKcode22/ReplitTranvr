@@ -391,6 +391,31 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
     await assert.rejects(verifyHostedDay8EmptyCustody({reader:r2,writer:w2,ctx:{...ctx,reviewSha256:digest("fake-independent-review")}}),/READER_POLICY/);
     await assert.rejects(r2.query("SELECT * FROM phase6_private.day8_operation_policy_v39"),e=>e.code==="42501");
    }finally{await Promise.allSettled([r2.end(),w2.end()]);}
+
+   // Exact candidate statements on disposable PG16, then rollback. Frozen
+   // receipt clock is only a SQL fixture, not a production authorization.
+   const {day8SameCalendarSuccessorAuthority,day8SuccessorPolicyStatements,DAY8_SAME_CALENDAR_CONFIRM,replaceUnusedDay8OwnerAuthorityOnce}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
+   const prospective=day8SameCalendarSuccessorAuthority({actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,originalReceipt:authority.receipt,main:"a".repeat(40),head:"b".repeat(40),approvedAtUtc:"2026-12-02T01:00:00.000Z"});
+   await c.query("BEGIN");
+   try{
+    for(const step of day8SuccessorPolicyStatements(prospective)){
+     const written=await c.query(step.text,step.values);if(step.expectOne)assert.equal(written.rowCount,1);
+    }
+    const {rows:[replacement]}=await c.query("SELECT reviewed_main_sha,release_authority_receipt,release_authority_sha256,independent_review_sha256,writer_login::text,reader_login::text FROM phase6_private.day8_operation_policy_v39");
+    assert.equal(replacement.reviewed_main_sha,"a".repeat(40));assert.equal(replacement.release_authority_sha256,prospective.digest);
+    assert.equal(replacement.independent_review_sha256,prospective.digest);assert.equal(replacement.writer_login,loginW);assert.equal(replacement.reader_login,loginR);
+    assert.equal(JSON.parse(replacement.release_authority_receipt).previousAuthorityReceipt,authority.receipt);
+    for(const [sql,params] of [
+     ["UPDATE phase6_private.day8_operation_policy_v39 SET release_authority_receipt=$1",[authority.receipt]],
+     ["UPDATE phase6_private.day8_operation_policy_v39 SET reviewed_main_sha=$1",[ownerScope.head]],
+     ["UPDATE phase6_private.day8_operation_policy_v39 SET release_authority_sha256=$1",[authority.digest]]
+    ]){
+     await c.query("SAVEPOINT invalid_successor");
+     await assert.rejects(c.query(sql,params),e=>e.code==="23514");
+     await c.query("ROLLBACK TO SAVEPOINT invalid_successor");await c.query("RELEASE SAVEPOINT invalid_successor");
+    }
+   }finally{await c.query("ROLLBACK");}
+   assert.equal((await inspectDay8HostedPolicy(ownerScope)).exactPolicy,true);
    // Actual retirement SQL on the installed disposable V0121 schema,
    // not a mocked query. Synthetic rows here are never collection evidence.
    const {readRetirementDb}=await import("../review-tools/phase5b_day8_retire_owner.mjs");
@@ -405,6 +430,10 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    assert.deepEqual(populated.custody,[{operation:"POST:HUB",ordinal:0,reviewed_main_sha:ownerScope.head,parent:99101,child:null},{operation:"POST:HUB",ordinal:1,reviewed_main_sha:ownerScope.head,parent:99101,child:99102}]);
    assert.deepEqual(populated.settlements,[{slot:"HUB",reviewed_main_sha:ownerScope.head,postRun:99102,beforeExpiry:true}]);
    assert.deepEqual((await readRetirementDb(open)).custody,populated.custody);
+   let transitionIntents=0;
+   await assert.rejects(replaceUnusedDay8OwnerAuthorityOnce({open,sqlBytes,main:"a".repeat(40),head:"b".repeat(40),actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,assertScope:async()=>{},persistIntent:async()=>{transitionIntents++;}}),/SUCCESSOR_ORIGINAL_CUSTODY_OR_POLICY/);
+   assert.equal(transitionIntents,0);
+   assert.equal((await c.query("SELECT release_authority_receipt FROM phase6_private.day8_operation_policy_v39")).rows[0].release_authority_receipt,authority.receipt);
    assert.equal((await c.query("SELECT count(*)::int n FROM phase6_private.day8_post_settlement_v39")).rows[0].n,1);
   });
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}

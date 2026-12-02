@@ -228,3 +228,6 @@ Production remains exact old main with original V0121 paid authorization bound t
 
 
 **I190 V6 integration:** preserve the strict full scripts-tree source equivalence; advance the sole build configuration pin to exact source 9b0476f8 rather than duplicate pins or relax the provenance assertion. Existing F025/I187/T184; exact successor CI pending.
+
+
+**I191/T188 (F010/F046, C009/S009) prospective same-calendar authority component:** preserve original canonical receipt and historical claims in the new exact bounded receipt, atomic constraint/row transition only under unused prospective scope; no new paid arm. Isolated alternative candidate; orchestration and real verification pending. [Checkpoint](checkpoints/2026-12-01_POST_ARM_CI_OVERLAP_REPAIRS.md).

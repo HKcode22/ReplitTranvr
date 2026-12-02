@@ -122,3 +122,26 @@ test("early retirement reconciles unused counters before and after flag changes;
   else {assert.equal(f.repo.get(enable),"0");assert(f.writes.every(x=>x[2]!=="1"&&x[2]!=="true"));}
  }
 });
+
+
+test("prospective successor archives exact original authority and claim without expanding science",async()=>{
+ const {day8OwnerAdmissionAuthority,day8SameCalendarSuccessorAuthority,day8SuccessorPolicyStatements,DAY8_SAME_CALENDAR_CONFIRM,DAY8_SAME_CALENDAR_DEADLINE,requireDay8SuccessorUnused}=await import("../review-tools/v39_phase5b_day8_migration_stack_owner.mjs");
+ const old=day8OwnerAdmissionAuthority({actor:"HKcode22",main:ORIGINAL_MAIN,head:"5cb08049526732c3ba93f2ab9a2db347858cbfa9",amendment:"23db3944093abf8f5bcb69a74cfb47a3b5cdad20"});
+ assert.equal(old.digest,"0f6b1171d35123dabd87978a4cfe297895ff60b590a8935de4f734fbc6a1d087");
+ const args={actor:"HKcode22",confirmation:DAY8_SAME_CALENDAR_CONFIRM,originalReceipt:old.receipt,main:"a".repeat(40),head:"b".repeat(40),approvedAtUtc:"2026-12-02T01:00:00.000Z"};
+ const next=day8SameCalendarSuccessorAuthority(args),x=JSON.parse(next.receipt);
+ assert.equal(x.previousAuthorityReceipt,old.receipt);assert.equal(x.previousAuthoritySha256,old.digest);
+ assert.equal(x.previousSuccessorClaim,ORIGINAL_MAIN+":"+ORIGINAL_MAIN);assert.equal(x.successorClaim,args.main+":"+args.main);
+ assert.deepEqual([x.maximumSourceGets,x.maximumPostGets,x.maximumApiUnits],[12,4,32]);
+ assert.equal(x.firstAdmissionOpensUtc,"2026-12-02T02:15:00.000Z");assert.equal(x.firstDispatchUtc,"2026-12-02T03:45:00.000Z");
+ assert.equal(x.ordinaryPhase6Paused,true);assert.equal(x.automaticReplay,false);assert.equal(x.independentHumanReview,false);
+ assert.equal(day8SuccessorPolicyStatements(next).length,3);
+ for(const patch of [{actor:"foreign"},{confirmation:""},{originalReceipt:old.receipt+" "},{main:ORIGINAL_MAIN},{main:args.head},{head:ORIGINAL_MAIN},{approvedAtUtc:DAY8_SAME_CALENDAR_DEADLINE},{approvedAtUtc:"2026-12-01T15:59:59.999Z"},{approvedAtUtc:"invalid"}])
+  assert.throws(()=>day8SameCalendarSuccessorAuthority({...args,...patch}),/HOLD_P5B_DAY8_MIGRATION_STACK_SUCCESSOR_/);
+ for(const patch of [{maximumApiUnits:33},{previousSuccessorClaim:"different"},{previousAuthorityReceipt:"{}"},{automaticReplay:true}])
+  assert.throws(()=>day8SuccessorPolicyStatements({...next,receipt:JSON.stringify({...x,...patch})}),/SUCCESSOR_AUTHORITY_SHAPE/);
+ const counts={prepared:192,calendar:1,attempts:0,prearms:0,originals:0,reservations:0,indexes:0,stops:0};
+ requireDay8SuccessorUnused(counts);
+ for(const k of Object.keys(counts))for(const v of [counts[k]+1,undefined,String(counts[k])])
+  assert.throws(()=>requireDay8SuccessorUnused({...counts,[k]:v}),/SUCCESSOR_UNUSED_LEDGER/);
+});
