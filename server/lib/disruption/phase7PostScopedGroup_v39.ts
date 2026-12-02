@@ -13,6 +13,11 @@ import {hashPhase7DurableCandidate,writeReviewedPhase7DurableBundle,type Phase7D
 const H=/^[a-f0-9]{64}$/,UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const role=(s:string)=>/^[a-z][a-z0-9_]{4,62}$/.test(s)&&!["postgres","neondb_owner"].includes(s);
 const hold=(s:string):never=>{throw Error("HOLD_P7_SCOPED_POST_GROUP_"+s);};
+// Only a locally observed source deadline may be isolated by the page.
+// A shared contract deadline, malformed clock or DB error is never this type.
+class ScopedSourceExpired extends Error {
+ constructor(readonly observedAt:Date){super("HOLD_P7_SCOPED_POST_GROUP_EXPIRED_DURING_READ");}
+}
 const sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
 const fn="phase7_private.read_bound_pre_group_v39(text,bigint,text,text,integer,text,text)";
 const conditionalFn="phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text)";
@@ -113,14 +118,16 @@ async function readScopedGroupInTransaction(c:PoolClient,contract:Phase7DerivedR
   if(fragments.some(f=>f.groupId!==fragments[0].groupId)||new Set(fragments.map(f=>f.packet.rows[0].horizon)).size!==fragments.length||
    !fragments.some(f=>f.packet.rows[0].horizon===a.horizon))hold("ANCHOR_GROUP_DRIFT");
   const at=(await c.query("SELECT clock_timestamp() AS at")).rows[0]?.at;
-  if(!(at instanceof Date)||!Number.isFinite(at.getTime())||at<startedAt||at.getTime()>=Math.min(Date.parse(a.sourceExpiresAtUtc),Date.parse(contract.researchExpiryUtc)))hold("EXPIRED_DURING_READ");
+  if(!(at instanceof Date)||!Number.isFinite(at.getTime())||at<startedAt||at.getTime()>=Date.parse(contract.researchExpiryUtc))hold("EXPIRED_DURING_READ");
+  if(at.getTime()>=Date.parse(a.sourceExpiresAtUtc))throw new ScopedSourceExpired(at);
   const result={fragments,observedAtUtc:at.toISOString()};
   return conditionalTaskProof?Object.freeze(Object.defineProperty(result,"conditionalTaskProof",{value:conditionalTaskProof,enumerable:false})):result;
 }
 /** One bounded nonpaid planning page: share the existing restricted actor
  * and repeatable-read snapshot, not any identity or packet validation.
  * The STRICT V0115 no-row exception can be rolled back to a savepoint
- * without abandoning independently valid peers. Other faults stay fatal.
+ * without abandoning independently valid peers. A local source expiry
+ * observed after a successful read also drops only that peer. Other faults stay fatal.
  * This is not a paid admission; the final producer still rereads live data. */
 export async function readPhase7ConditionalT6ScopedGroupPage(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,protocolSha256:string,items:readonly {anchor:P6PostPreservationAnchor;expectedSignedPacketSha256:string}[]){
  if(!Array.isArray(items)||items.length>16||typeof protocolSha256!=="string"||!H.test(protocolSha256)||items.some(x=>!x?.anchor)||new Set(items.map(x=>x.anchor.snapshotId)).size!==items.length||
@@ -138,6 +145,14 @@ export async function readPhase7ConditionalT6ScopedGroupPage(reader:Pick<Pool,"c
    let result:ConditionalGroup;
    try{result=requireConditionalProof(await readScopedGroupInTransaction(c,contract,profile,item.anchor,last,{protocolSha256,expectedSignedPacketSha256:item.expectedSignedPacketSha256}));}
    catch(e){
+    if(e instanceof ScopedSourceExpired){
+     // SQL completed successfully; the local clock invalidated only this
+     // source. No transaction error to roll back, and do not return its bytes.
+     last=e.observedAt;
+     if(last.getTime()-x.at.getTime()>120000)hold("CONDITIONAL_PAGE_CLOCK");
+     results.push(null);
+     continue;
+    }
     if((e as {code?:string})?.code!=="P0002")throw e;
     try{await c.query("ROLLBACK TO SAVEPOINT scoped_conditional_peer");}
     catch{return hold("PEER_ROLLBACK_UNACKNOWLEDGED");}

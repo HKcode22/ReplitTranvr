@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-12-02T05:44:58.000Z",
-  "exactCandidate": "ee3b8079d2a59b5db19d2b18492a49c7c387a610 38/39 successful, one still running, no failures observed; S032 bounded scoped planning-page successor pending CI; no new closure or production adoption.",
+  "exactCandidate": "e02be84037f701bb3c6825a8dee207cc0a96a715 39/39 successful; S030/S031 and S028 fixture ENG_CLOSED at tested scope; I201/T198 S032 local in-read expiry correction pending successor CI; no new scientific closure or production adoption.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,

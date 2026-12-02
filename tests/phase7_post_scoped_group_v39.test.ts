@@ -74,7 +74,7 @@ function conditionalPageFixture(errorCode="P0002",failSavepointRollback=false){
   if(aborted)throw Error("transaction still aborted");
   if(sql===P7_POST_CONDITIONAL_T6_GROUP_SQL){
    const id=Number(args[0][1]);
-   if(id===2){aborted=true;throw Object.assign(Error("fixture group refused"),{code:errorCode});}
+   if(id===2&&errorCode){aborted=true;throw Object.assign(Error("fixture group refused"),{code:errorCode});}
    return {rowCount:1,rows:[{...f.row,group_id:randomUUID(),verified_task_packet_sha256:ids[id-1].expectedSignedPacketSha256,verified_task_receipt_sha256:h("receipt"+id)}]};
   }
   if(sql.startsWith("SELECT clock_timestamp"))return {rows:[{at:f.actor.at}]};
@@ -128,4 +128,31 @@ it("an individually expired anchor is not read, and a later live peer still surv
  expect(v.results.map(x=>x?.conditionalTaskProof.packetSha256??null)).toEqual([f.ids[0].expectedSignedPacketSha256,null,f.ids[2].expectedSignedPacketSha256]);
  expect(f.query.mock.calls.filter(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL)).toHaveLength(2);
  expect(f.query.mock.calls.filter(([sql])=>sql==="ROLLBACK TO SAVEPOINT scoped_conditional_peer")).toHaveLength(0);
+});
+
+// S032/T198: a source can expire after its scoped SQL succeeds but before
+// the post-read clock check. This must not erase independent live peers.
+it("isolates a source expiring during its read, advances the clock, and retains live peers",async()=>{
+ const f=conditionalPageFixture(""),implementation=f.query.getMockImplementation()!;
+ f.ids[1].anchor={...f.ids[1].anchor,sourceExpiresAtUtc:"2027-02-02T12:00:02.000Z"};
+ let checks=0;
+ f.query.mockImplementation(async(sql:string,...args:any[])=>{
+  if(sql.startsWith("SELECT clock_timestamp"))return {rows:[{at:new Date(f.actor.at.getTime()+1000*(++checks))}]};
+  return implementation(sql,...args);
+ });
+ const v=await readPhase7ConditionalT6ScopedGroupPage(f.pool,role,contract,profile,h("protocol"),f.ids);
+ expect(v.results.map(x=>x?.conditionalTaskProof.packetSha256??null)).toEqual([f.ids[0].expectedSignedPacketSha256,null,f.ids[2].expectedSignedPacketSha256]);
+ expect(v.observedAtUtc).toBe("2027-02-02T12:00:04.000Z");
+ expect(f.query.mock.calls.filter(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL)).toHaveLength(3);
+ expect(f.query.mock.calls.filter(([sql])=>sql==="ROLLBACK TO SAVEPOINT scoped_conditional_peer")).toHaveLength(0);
+ expect(f.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
+});
+it("never isolates a shared research expiry or backwards clock as a missing peer",async()=>{
+ for(const invalidAt of [new Date(contract.researchExpiryUtc),new Date("2027-02-02T11:59:59.000Z")]){
+  const f=conditionalPageFixture(""),implementation=f.query.getMockImplementation()!;
+  f.query.mockImplementation(async(sql:string,...args:any[])=>sql.startsWith("SELECT clock_timestamp")?{rows:[{at:invalidAt}]}:implementation(sql,...args));
+  await expect(readPhase7ConditionalT6ScopedGroupPage(f.pool,role,contract,profile,h("protocol"),f.ids)).rejects.toThrow("EXPIRED_DURING_READ");
+  expect(f.query.mock.calls.filter(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL)).toHaveLength(1);
+  expect(f.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
+ }
 });

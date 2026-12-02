@@ -1,0 +1,11 @@
+# S032 — local expiry during restricted planning read
+
+Predecessor [e02be840](https://github.com/HKcode22/ReplitTranvr/commit/e02be84037f701bb3c6825a8dee207cc0a96a715) exact PR-triggered workflow census: 39 successful, 0 pending or failed. Previous 39/39 does not certify the new correction. Source inspection found the same post-read clock condition handles invalid/backwards clock, global research expiry and per-source expiry; the existing page catches only SQL P0002, so local source expiry aborts otherwise valid peers. No actual production occurrence of this particular edge case established.
+
+## Implementation (I201 / T198, S008 / S032)
+
+Split local source expiry from shared deadline/clock faults using a private typed error; after a successful SQL read the planning page drops only that source, advances the last observed DB clock, retains the bounded page limit, and returns no expired bytes. Single scoped reads still refuse expired sources. No extra database query, schema, grant, workflow, credential, or paid capability. Preserve SQL P0002 savepoint rollback, independent paid rereads, shared research expiry and malformed/backward clock refusal. Add two regressions: a local expiry during the read with two valid peers and shared expiry/backwards clock remaining fatal. New candidate CODE_COMPLETE_TEST_PENDING, DEPLOY_PENDING. No local test execution available in this connector turn; exact successor CI required.
+
+## Controlling status by scope
+
+ENG_CLOSED tested scopes: S001 S002 S003 S005 S006 S007 S010 S013 S015 S016 S017 S018 S019 S020 S021 S022 S025 S026 S027 S029 S030 S031. S028 fixed P0 report test ENG_CLOSED; broader register projection ENG_OPEN. S032 original bounded transaction design exact predecessor green, edge correction test pending. Open engineering S004 S008 S009 S011 S012 S023 S024 S028 (broader scope). S014 VALIDATION_PENDING, not a code defect assigned. S012 standalone conditional outcome implementation still open, not just commissioning; S024 future policy-bound SQL/runtime tolerance not changed. No new numbered scope, no F or C closure, no historical loss reclassification. Existing registers remain canonical. No production actions, main merge, paid calls, new rights or scientific acceptance in this continuation.
