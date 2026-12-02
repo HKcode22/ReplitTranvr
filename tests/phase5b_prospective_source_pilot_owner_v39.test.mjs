@@ -8,7 +8,7 @@ import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {
  PILOT_REPO,PILOT_WORKFLOW,PILOT_MANIFEST,PILOT_PLAN_PATH,PILOT_PLAN_SHA256,PILOT_DAY8_PLAN_PATH,PILOT_DAY8_PLAN_SHA256,PILOT_DAY6_PLAN_PATH,PILOT_DAY6_PLAN_SHA256,PILOT_DAY7_PLAN_PATH,PILOT_DAY7_PLAN_SHA256,PILOT_CALENDAR,PILOT_PRESERVATION_SQL,
- readProspectivePilotScope,projectProspectivePilotReadiness,makeProspectivePilotChildInputs,
+ DAY8_R3_TEST,DAY8_R3_MAIN,validateDistinctR3Grant,readProspectivePilotScope,projectProspectivePilotReadiness,makeProspectivePilotChildInputs,
  projectProspectivePilotPreservation,readProspectivePilotOwner,runProspectivePilotOwner,dispatchProspectivePilotWaveOnce,prospectivePilotGithubEnv,prospectivePilotProductionDatabaseUrl
 } from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 
@@ -556,4 +556,31 @@ test("S009 common wave freezes the admitted original inputs across durable ports
   submit:async p=>{sent.push(p.query_digest);const id=9000+sent.length;return {workflow_run_id:id,run_url:"https://api.github.com/"+ROOT+"/actions/runs/"+id,html_url:"https://github.com/"+PILOT_REPO+"/actions/runs/"+id};},
   commitAck:async v=>v});
  assert.equal(out.workflowDispatches,4);assert.deepEqual(sent,original);
+});
+
+test("distinct Day8 r3 preserves frozen clocks and retired r1",()=>{
+ const x=readProspectivePilotScope("T-24h",undefined,8,DAY8_R3_TEST),old=readProspectivePilotScope("T-24h",undefined,8);
+ assert.equal(x.plannedDispatchUtc,"2026-12-02T04:15:00.000Z");
+ assert.equal(x.prearmOpensUtc,"2026-12-02T02:45:00.000Z");
+ assert.equal(x.prearmClosesUtc,"2026-12-02T04:00:00.000Z");
+ assert.equal(x.maximumApiUnits,8);assert.equal(x.maximumChildDispatches,4);
+ assert(x.queryKeys.every(k=>k.endsWith(".s1.p1.r3")));assert(old.queryKeys.every(k=>k.endsWith(".s1.p1.r1")));
+ for(const [h,day,wave] of [["T-6h",8,DAY8_R3_TEST],["T-24h",7,DAY8_R3_TEST],["T-24h",8,"r4"]])
+  assert.throws(()=>readProspectivePilotScope(h,undefined,day,wave),/EXPLICIT_DISTINCT_TEST_SCOPE/);
+ const rows=x.queryKeys.map(key=>({query_digest:H(key),query_key:key,manifest_sha256:PILOT_MANIFEST,run_day_index:8,slot_id:key.split(".")[2],horizon:"T-24h",state:"PREPARED",github_run_id:"00000",planned_dispatch_utc:x.plannedDispatchUtc,
+ hard_latest_dispatch_utc:"2026-12-02T04:27:00.000Z",prediction_cutoff_utc:"2026-12-02T04:30:00.000Z",api_units_per_attempt:2,max_physical_attempts:1,existing_attempt_sha256:null,existing_prearm_sha256:null,existing_original_population_query_id:null}));
+ assert.equal(projectProspectivePilotReadiness(x,rows,x.prearmOpensUtc,4,192).eligibleForDispatch,true);
+ assert.equal(projectProspectivePilotReadiness(x,rows,"2026-12-02T04:00:00.001Z",4,192).eligibleForDispatch,false);
+ assert.throws(()=>projectProspectivePilotReadiness(old,rows,x.prearmOpensUtc,4,192),/ORIGINAL_FIRST_WINDOW_QUERY_DRIFT/);
+ rows[0].existing_prearm_sha256=H("prior");assert.equal(projectProspectivePilotReadiness(x,rows,x.prearmOpensUtc,4,192).eligibleForDispatch,false);
+});
+test("distinct r3 rejects wrong receiver, stale grant, STOP and insufficient category budget",()=>{
+ const x=readProspectivePilotScope("T-24h",undefined,8,DAY8_R3_TEST),at=Date.parse(x.prearmOpensUtc);
+ const budget={manifestSha256:PILOT_MANIFEST,calendarSha256:PILOT_CALENDAR,readOnlyRepeatableRead:true,unresolvedDatabaseStops:0,elapsedWindowsReusable:false,providerBillingVerified:false,observedAtUtc:x.prearmOpensUtc,day8SourceBaseBudgetCells:[{day:"2026-12-02",category:"FIDS_BASE_UNITS",plannedUnits:8,reservedUnits:0}]};
+ const account={observedAtUtc:x.prearmOpensUtc},receiver={schema:"v39.phase2f-workspace-runtime.v1",status:"PASS",git_head:"2367eab27f4f61e02ba4ca4ab33bf934ba5aaa5f",published_deployment:true,runtime_owner_mode:"replit-published-deployment",gate05_durable_custody_ready:true,provider_mutation:false};
+ assert.equal(validateDistinctR3Grant(x,DAY8_R3_MAIN,budget,account,receiver,at).expiresAt,at+120000);
+ assert.throws(()=>validateDistinctR3Grant(x,DAY8_R3_MAIN,budget,account,{...receiver,git_head:HEAD},at),/PUBLISHED_RECEIVER/);
+ assert.throws(()=>validateDistinctR3Grant(x,DAY8_R3_MAIN,{...budget,unresolvedDatabaseStops:1},account,receiver,at),/LEDGER/);
+ assert.throws(()=>validateDistinctR3Grant(x,DAY8_R3_MAIN,{...budget,day8SourceBaseBudgetCells:[{...budget.day8SourceBaseBudgetCells[0],reservedUnits:1}]},account,receiver,at),/CATEGORY_CELL/);
+ assert.throws(()=>validateDistinctR3Grant(x,DAY8_R3_MAIN,budget,account,receiver,at+120000),/GRANT_STALE/);
 });
