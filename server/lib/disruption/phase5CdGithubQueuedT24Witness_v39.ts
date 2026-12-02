@@ -11,7 +11,7 @@ import {createHash} from "node:crypto";
 import type {Pool} from "pg";
 import {
  claimP5CdSignedRosterDueTasksV39,markP5CdStage14WriteStartedV39,
- acknowledgeP5CdStage14PostCommitV39,reapP5CdExpiredLeasesOnceV39,
+ acknowledgeP5CdStage14PostCommitV39,
  type P5CdTaskExecutor
 } from "./phase5CdDurableQueueClient_v39";
 import {
@@ -62,11 +62,31 @@ export interface P5CdT24Deps{
  files:P5CdFrozenRosterEntry[];
  phase7PreResolver?:P5CdPhase7PreResolver;
 }
+/** Fixed failure metadata, never provider bytes, raw SQL or credentials.
+ * Only known local transaction/cutoff conflicts permit peer continuation. */
+export function queuedT24FailureCategory(error:unknown):string{
+ const e=error as {code?:unknown;message?:unknown}|null|undefined;
+ if(e?.code==="40001"||e?.code==="40P01")return "PACKET_TRANSACTION_CONFLICT";
+ if(e?.code==="55P03")return "PACKET_LOCK_CONFLICT";
+ const m=e?.message;
+ if(typeof m==="string"&&[
+  "REFUSED_P5_STAGE14_PRE_MISSED_OWN_FLIGHT_PRE_CUTOFF_NO_BACKFILL",
+  "REFUSED_P5_STAGE14_PRE_EXISTING_PRE_NEVER_OVERWRITE_OR_RETCON",
+  "REFUSED_P5_STAGE14_PRE_PRE_ALREADY_COMMITTED_OR_INSERT_FAILED",
+  "REFUSED_P5_STAGE14_PRE_SOURCE_CLOCK_STALE_RIGHTS_OR_CUTOFF_INVALID",
+  "REFUSED_P5_STAGE14_PRE_PRE_COMMIT_MARGIN_NOT_PROTECTED",
+  "REFUSED_P5_STAGE14_PRE_NO_UNIQUE_BOUND_PROVIDER_SOURCE"
+ ].includes(m))return "PACKET_SOURCE_OR_CUTOFF";
+ if(e?.code==="23505")return "PACKET_UNIQUE_CONFLICT";
+ return "SHARED_OR_UNCLASSIFIED";
+}
 export interface P5CdT24QueuedResult{
  schema:"v39.phase5.queued-t24-pre-independent-v0081-witness.v1";
  status:"T24_PRE_V0081_WITNESS_AND_QUEUE_VERIFIED_NOT_SCIENTIFIC_FREEZE"|
         "NO_DUE_SIGNED_T24_TASK"|"HOLD_T24_UNKNOWN_NO_AUTORETRY";
  taskId:string|null;
+ failureStage?:"PRE_WITNESS_CHAIN"|"INDEPENDENT_READBACK"|"QUEUE_ACK";
+ failureCategory?:string;
  committedSnapshotId:string|null;
  registeredTaskWasSourceBound:boolean;
  stage17WitnessCommittedAndReadBack:boolean;
@@ -107,9 +127,9 @@ export async function runP5CdOneQueuedT24Witness(
   deny("SUPPLEMENTAL_FEATURES_NOT_APPROVED_BEFORE_QUEUE_WRITE_START");
  preflightP5Stage14ReviewedPermitV39(expected.permit);
  const phase7=await resolveP5CdPhase7Pre(env,released,expected,deps.phase7PreResolver);
- const reaped=await reapP5CdExpiredLeasesOnceV39(deps.preDb,16);
- if(reaped.some(x=>x.state==="QUARANTINED"))
-  deny("PRIOR_UNKNOWN_TASK_QUARANTINED_NO_AUTORETRY");
+ // The independent existing lease watchdog owns expiry/quarantine. A
+ // singleton claim is READY-only and packet-scoped; no other flight's
+ // quarantine may veto this claim or be replayed by it.
  const owner="cd-t24-gh-"+env.GITHUB_RUN_ID;
  if(!/^[a-z0-9-]{10,96}$/.test(owner))
   deny("GITHUB_T24_RUN_ID_NOT_REVIEWED");
@@ -141,6 +161,7 @@ export async function runP5CdOneQueuedT24Witness(
 
  const started=await markP5CdStage14WriteStartedV39(deps.preDb,task);
  if(!started)deny("QUEUE_WRITE_STARTED_NOT_ACKNOWLEDGED_NO_RETRY");
+ let failureStage:NonNullable<P5CdT24QueuedResult["failureStage"]>="PRE_WITNESS_CHAIN";
  try{
   const durable=await persistP5ReviewedT24PreAndIndependentWitness(
    deps.prePool,deps.witnessPool,permit,witnessReview,{
@@ -155,6 +176,7 @@ export async function runP5CdOneQueuedT24Witness(
   if(phase7&&durable.phase7DerivedPreFragmentIndependentlyVerified!==true)
    deny("P7_DURABLE_PRE_READBACK_NOT_VERIFIED_NO_ACK");
   const id=durable.committedSnapshotId;
+  failureStage="INDEPENDENT_READBACK";
   // Witness role has SELECT on the existing V0081 witness and the
   // immutable pre snapshot; use a new connection after both commits.
   const c=await deps.witnessPool.connect();
@@ -201,6 +223,7 @@ export async function runP5CdOneQueuedT24Witness(
    date(row.post_pre_commit_db_observed_at_utc),
    date(row.observed_utc)
   ])).digest("hex");
+  failureStage="QUEUE_ACK";
   const ack=await acknowledgeP5CdStage14PostCommitV39(
    deps.preDb,task,id,receipt);
   if(!ack)deny("QUEUE_ACK_UNKNOWN_AFTER_INDEPENDENT_WITNESS");
@@ -214,12 +237,13 @@ export async function runP5CdOneQueuedT24Witness(
    providerCalls:0,paidProviderCalls:0,queuedTasksInserted:0,
    phase5ScientificFreezePassed:false,phase6PaidGo:false
   };
- }catch{
+ }catch(error){
   // After mark, a PRE COMMIT may be durable even if the subsequent
   // witness or ACK fails. Never replay; V0087 reap_once quarantines.
   return{
    schema:"v39.phase5.queued-t24-pre-independent-v0081-witness.v1",
    status:"HOLD_T24_UNKNOWN_NO_AUTORETRY",
+   failureStage,failureCategory:queuedT24FailureCategory(error),
    taskId:task.taskId,committedSnapshotId:null,
    registeredTaskWasSourceBound:true,
    stage17WitnessCommittedAndReadBack:false,

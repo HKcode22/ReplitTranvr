@@ -36,10 +36,16 @@ test("one attempt per packet within four bounded parallel lanes, aggregate only"
  assert.equal(peak,4);assert.equal(seen.size,24);assert.equal(r.verified,24);assert.equal(r.custodied,24);assert.equal(r.held,0);
  assert(!JSON.stringify(r).includes(p[0].entry.packetSha256));
 });
-test("unknown custody after confirmed PRE preserves partial confirmed evidence and stops remaining work",async()=>{
- const r=await runP6BoundedT24Packets(packets(5),1,async()=> "VERIFIED_CUSTODY_UNKNOWN");
- assert.equal(r.status,"HOLD_CURRENT_PRIVATE_T24_UNKNOWN_NO_REPLAY");assert.equal(r.attemptedCount,1);
- assert.equal(r.verified,1);assert.equal(r.custodied,0);assert.equal(r.held,1);assert.equal(r.deferredCount,4);
+test("packet-local unknown does not veto independent peers; confirmed custody gaps stay visible",async()=>{
+ const p=packets(5),seen=new Set();
+ const r=await runP6BoundedT24Packets(p,1,async x=>{
+  assert(!seen.has(x.entry.packetSha256));seen.add(x.entry.packetSha256);
+  return x===p[0]?"UNKNOWN":x===p[1]?"VERIFIED_CUSTODY_UNKNOWN":"VERIFIED_WITH_CUSTODY";
+ });
+ assert.equal(r.status,"HOLD_CURRENT_PRIVATE_T24_UNKNOWN_NO_REPLAY");assert.equal(r.attemptedCount,5);
+ assert.equal(r.verified,4);assert.equal(r.custodied,3);assert.equal(r.held,2);assert.equal(r.deferredCount,0);
+ const shared=await runP6BoundedT24Packets(p,1,async()=> "SHARED_UNKNOWN");
+ assert.equal(shared.attemptedCount,1);assert.equal(shared.deferredCount,4);
 });
 test("unknown PRE stops next attempts and bounds or duplicate packets are refused",async()=>{
  const p=packets(3),r=await runP6BoundedT24Packets(p,1,async()=>{throw Error("synthetic uncertainty");});

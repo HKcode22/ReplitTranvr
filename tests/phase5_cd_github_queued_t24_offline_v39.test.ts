@@ -7,7 +7,7 @@ import {
 import {
  requireP5CdGithubPreRelease
 } from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
-import {runP5CdOneQueuedT24Witness,requireP5CdT24DispatchEvent}
+import {runP5CdOneQueuedT24Witness,requireP5CdT24DispatchEvent,queuedT24FailureCategory}
  from "../server/lib/disruption/phase5CdGithubQueuedT24Witness_v39";
 import type {P5Stage14SingleFlightPrePermit}
  from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
@@ -100,6 +100,26 @@ function fixture(){
  return{permit,witnessReview,json,digest,roster,bytes,hash,env};
 }
 describe("Phase5 true queued T24 Stage14 and separate Stage17 witness handoff",()=>{
+ it("does not reap or veto another flight before the existing exact READY-only claim",async()=>{
+  const f=fixture(),queries:string[]=[];
+  const preDb={query:async(sql:string)=>{queries.push(sql);return {rows:[],rowCount:0};}};
+  const prePool={connect:async()=>{throw Error("NO_WRITE_EXPECTED");}};
+  const witnessPool={connect:async()=>{throw Error("NO_WITNESS_EXPECTED");}};
+  const result=await runP5CdOneQueuedT24Witness(f.env,{
+   preDb:preDb as never,prePool:prePool as never,witnessPool:witnessPool as never,
+   rosterBytes:f.bytes,roster:f.roster,files:[{filePath:path,packetSha256:f.digest,bytes:f.json}]
+  });
+  expect(result.status).toBe("NO_DUE_SIGNED_T24_TASK");
+  expect(queries).toHaveLength(1);
+  expect(queries[0]).toContain("phase5_cd_claim_signed_roster_v39");
+ });
+ it("only fixed local categories permit peer progress; shared DB and unknown errors are not disguised",()=>{
+  expect(queuedT24FailureCategory({code:"40001"})).toBe("PACKET_TRANSACTION_CONFLICT");
+  expect(queuedT24FailureCategory({code:"55P03"})).toBe("PACKET_LOCK_CONFLICT");
+  expect(queuedT24FailureCategory(Error("REFUSED_P5_STAGE14_PRE_MISSED_OWN_FLIGHT_PRE_CUTOFF_NO_BACKFILL"))).toBe("PACKET_SOURCE_OR_CUTOFF");
+  for(const error of [{code:"42501"},{code:"08006"},Error("secret raw database error"),null])
+   expect(queuedT24FailureCategory(error)).toBe("SHARED_OR_UNCLASSIFIED");
+ });
  it("rejects T24 under later-only default, allows only explicit T24+independent witness roster",()=>{
   const f=fixture();
   const release=requireP5CdGithubPreRelease(f.env,{
