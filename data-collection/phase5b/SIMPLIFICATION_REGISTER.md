@@ -234,3 +234,6 @@ Production remains exact old main with original V0121 paid authorization bound t
 
 
 **I191 provenance correction:** original owner helper remains byte-identical (ad3dae22), prospective component isolated in review-tools. Imports canonical receipt and migration-byte checks; local version-aware catalog check is required inside its atomic transition, not another installer. Existing historical provenance assertions remain unchanged. CI pending.
+
+
+**I192/T189:** reuse protected staged readiness for explicitly disabled original + new prospective policy while old claim remains intact. No duplicated workflow or paid capability. Original and prospective exact staged modes, actual DB clock and existing restricted checks. CODE_COMPLETE_TEST_PENDING; full orchestration pending.

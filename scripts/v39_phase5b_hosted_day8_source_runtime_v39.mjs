@@ -5,7 +5,7 @@ import {readFileSync,writeFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {execFileSync} from "node:child_process";
 import {admitHostedDay8DispatchScope,hostedDay8CustodyPorts,dispatchHostedDay8SourceOnce,hostedDay8PublicationWindow,dispatchHostedDay8PublicationOnce,HOSTED_PUBLICATION_WORKFLOW,HOSTED_PUBLICATION_TITLE,dispatchHostedDay8PostOnce,assessHostedDay8PostExecution} from "./v39_phase5b_hosted_day8_dispatch_v39.mjs";
-import {inspectDay8Plan} from "./v39_phase6_day08_plan_preflight.mjs";
+import {inspectDay8Plan,requireHostedDay8StagedClaimScope} from "./v39_phase6_day08_plan_preflight.mjs";
 import {PILOT_WORKFLOW,readProspectivePilotScope} from "./v39_phase5b_prospective_source_pilot_owner.mjs";
 import {conditionalOwnerGh,conditionalOwnerRunHistory,observeConditionalOwnerWorkflow} from "./v39_phase5b_conditional_post_commission_owner.mjs";
 import {CONDITIONAL_PAID_WORKFLOW,CONDITIONAL_PUBLICATION_STEPS,CONDITIONAL_EXECUTION_STEPS,validateConditionalPublicationReceipt,validateConditionalExecutionReceipt} from "./v39_phase5b_conditional_post_pilot_owner.mjs";
@@ -285,14 +285,15 @@ export async function runHostedDay8StagedReadiness(e){
  const head=e.GITHUB_SHA,reviewSha256=e.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256,writerLogin=e.P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN;
  if(e.P6_NONPAID_SOURCE_CONFIRM!=="VERIFY_STAGED_HOSTED_DAY8_CUSTODY_NO_PROVIDER"||e.GITHUB_TRIGGERING_ACTOR!=="HKcode22"||
  e.GITHUB_WORKFLOW_REF!=="HKcode22/ReplitTranvr/.github/workflows/phase6-nonpaid-source-day-prepare-publish.yml@refs/heads/main"||e.GITHUB_WORKFLOW_SHA!==head||
- e.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA!==head||! /^[a-f0-9]{64}$/.test(reviewSha256??"")||e.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED||e.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA||e.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM||
  !/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/.test(writerLogin??"")||!e.GITHUB_TOKEN||!/^[1-9][0-9]{4,14}$/.test(e.GITHUB_RUN_ID??""))hold("STAGED_READINESS_SCOPE");
+ const stagedScope=requireHostedDay8StagedClaimScope(e);
  // Reuse the exact existing reader-only budget admission. The separate
  // publisher is admitted only for a catalog transaction that always rolls back.
  const admitted=admitP6HostedBudgetCatalog({...e,P6_NONPAID_SOURCE_CONFIRM:HOSTED_BUDGET_LEDGER_CONFIRM,P6_PRIVATE_PUBLISHER_DATABASE_URL:""});
  const readerLogin=admitted.readerLogin,readerUrl=new URL(admitted.readerUrl),writerUrl=checkedP6T24TlsUrl(e.P6_PRIVATE_PUBLISHER_DATABASE_URL,writerLogin,readerUrl);
  if(writerLogin===readerLogin||[readerUrl,writerUrl].some(u=>u.hostname.split(".")[0].endsWith("-pooler")))hold("STAGED_DIRECT_RESTRICTED_SESSIONS");
  const guard=async()=>{
+  if(requireHostedDay8StagedClaimScope(e)!==stagedScope)hold("STAGED_SCOPE_DRIFT");
   const res=await fetch(ROOT+"/git/ref/heads/main",{headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+e.GITHUB_TOKEN},redirect:"error",signal:AbortSignal.timeout(10000)});
   if(!res.ok||(await res.json())?.object?.sha!==head)hold("STAGED_MAIN_DRIFT");
  };
@@ -305,6 +306,7 @@ export async function runHostedDay8StagedReadiness(e){
   const t24=await verifyHostedDay8T24CatalogReadiness(reader,ctx);
   const budget=await readP6HostedBudgetCatalog(reader,{mainSha:head,readerLogin,ledgerRequested:true});
   if(budget.status!=="HOSTED_BUDGET_LEDGER_RECONCILED_NO_PAID_GO"||budget.actualLedgerReadVerified!==true||budget.ledgerReconciled!==true||budget.ledger.unresolvedDatabaseStops!==0||custody.emptyOriginalCustody!==true||settlement.status!=="EXACT_RESTRICTED_SETTLEMENT_CATALOG_READY_NO_PAID_GO"||t24.t24CatalogVerified!==true)hold("STAGED_ACTUAL_READBACK");
+  if(stagedScope==="prospective"&&requireHostedDay8StagedClaimScope(e,Date.parse(budget.observedDbClockUtc))!==stagedScope)hold("STAGED_DB_CLOCK");
   await guard();
   return {schema:"v39.phase5b.hosted-day8-staged-readiness.v1",status:"EXACT_STAGED_HOSTED_DAY8_RESTRICTED_READBACK_NO_GO",headSha:head,reviewSha256,runId:e.GITHUB_RUN_ID,observedAtUtc:budget.observedDbClockUtc,restrictedReaderVerified:true,restrictedPublisherVerified:true,originalCustodyKeys:custody.originalCustodyKeys,emptyOriginalCustody:true,budgetLedgerVerified:true,t24CatalogVerified:true,settlementCatalogVerified:true,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  }finally{await Promise.allSettled([reader.end(),writer.end()]);}

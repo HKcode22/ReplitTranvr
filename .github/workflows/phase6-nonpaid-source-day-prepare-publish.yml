@@ -250,9 +250,17 @@ jobs:
           inputs.conditional_derivation_approval_base64 == '' && inputs.conditional_candidate_commitment_sha256 == '' &&
           inputs.conditional_protocol_sha256 == '' && vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha &&
           vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA == github.sha &&
-          vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED == '' &&
-          vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == '' &&
-          vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == '' &&
+          vars.P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM == '' &&
+          ((vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED == '' &&
+            vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == '' &&
+            vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == '') ||
+           (github.sha != '3984639013b4672e0fa4690c8e5b0eb78f91a453' &&
+            vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED == '0' &&
+            vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == '3984639013b4672e0fa4690c8e5b0eb78f91a453' &&
+            vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == '3984639013b4672e0fa4690c8e5b0eb78f91a453:3984639013b4672e0fa4690c8e5b0eb78f91a453' &&
+            vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM == 'c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86' &&
+            vars.P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256 != '0f6b1171d35123dabd87978a4cfe297895ff60b590a8935de4f734fbc6a1d087' &&
+            vars.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED == 'false')) &&
           vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' &&
           vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' && vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false' }}
     permissions:
@@ -273,6 +281,9 @@ jobs:
       P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED || '' }}
       P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA || '' }}
       P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM || '' }}
+      P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM || '' }}
+      P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM || '' }}
+      P6_PRIVATE_SOURCE_PARENT_RO_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_PARENT_RO_ENABLED || '' }}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}

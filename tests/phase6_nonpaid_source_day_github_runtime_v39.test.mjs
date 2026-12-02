@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
-import {requireHostedDay8PausedScope} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
+import {requireHostedDay8PausedScope,requireHostedDay8StagedClaimScope} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
 import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex"),sha=c=>c.repeat(64),code="f".repeat(40);
@@ -644,4 +644,38 @@ test("retired exact Day8 archive does not select hosted mode for an independentl
  for(const delta of [{V39_PHASE5_SOURCE_RIGHTS_APPROVED:"0"},{V39_PHASE6_PROCESS_ARMED:"1"},
   {P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:old},{AERODATABOX_API_KEY:"forbidden"}])
   assert.throws(()=>admitP6NonpaidSourceDayGithub({...ordinary,...delta}),/HOLD_P6_NONPAID_SOURCE_DAY_GITHUB_/);
+});
+
+
+test("prospective staged readiness preserves original claim, keeps both paid and new claim disabled, and checks actual workflow admission",()=>{
+ const old="3984639013b4672e0fa4690c8e5b0eb78f91a453",oldReview="0f6b1171d35123dabd87978a4cfe297895ff60b590a8935de4f734fbc6a1d087",head="a".repeat(40),at=Date.parse("2026-12-02T01:00:00.000Z");
+ const base={P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head,P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:head,
+  P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:"b".repeat(64),P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",
+  P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
+  P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"false",P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86"};
+ const prospective={...base,P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"0",P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:old,
+  P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:old+":"+old};
+ const w=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
+ const job=w.slice(w.indexOf("  protected-main-day8-staged-readiness:"),w.indexOf("  protected-main-budget-catalog-readonly:"));
+ const expr=job.match(/if: >-\n\s*(\$\{\{[\s\S]*?\}\})/)?.[1];assert(expr);
+ const gate=(v,g={})=>runInNewContext(expr.slice(3,-2).trim(),{vars:new Proxy(v,{get:(o,k)=>o[k]??""}),
+  github:{sha:head,ref:"refs/heads/main",event_name:"workflow_dispatch",actor:"HKcode22",triggering_actor:"HKcode22",...g},
+  inputs:new Proxy({confirm:"VERIFY_STAGED_HOSTED_DAY8_CUSTODY_NO_PROVIDER"},{get:(o,k)=>o[k]??""})},{timeout:1000});
+ const runtime=(v,clock=at)=>requireHostedDay8StagedClaimScope({...v,GITHUB_SHA:head},clock);
+ assert.equal(gate(base),true);assert.equal(runtime(base),"original");
+ assert.equal(gate(prospective),true);assert.equal(runtime(prospective),"prospective");
+ for(const delta of [
+  {P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"1"},{P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:""},
+  {P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:head},{P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:""},
+  {P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"foreign"},{P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:oldReview},
+  {P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"true"},{P6_PHASE5B_DAY8_SAME_CALENDAR_OWNER_CLAIM:head+":"+head},
+  {P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:old},{P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:old}
+ ]){const v={...prospective,...delta};assert.equal(gate(v),false);assert.throws(()=>runtime(v),/HOSTED_DAY8_STAGED_CLAIM_SCOPE/);}
+ for(const clock of [Date.parse("2026-12-01T15:59:59.999Z"),Date.parse("2026-12-02T02:05:00.000Z"),NaN])
+  assert.throws(()=>runtime(prospective,clock),/HOSTED_DAY8_STAGED_CLAIM_SCOPE/);
+ assert.equal(gate(prospective,{triggering_actor:"other"}),false);
+ assert.equal(gate(prospective,{ref:"refs/heads/other"}),false);
+ assert.equal(gate({...prospective,P6_PRIVATE_POST_PARENT_ENABLED:"true"}),false);
+ // This is readiness only, never a current paid/prepare scope.
+ assert.throws(()=>requireHostedDay8PausedScope({...prospective,GITHUB_SHA:head}),/HOSTED_DAY8_PAUSED_SCOPE/);
 });
