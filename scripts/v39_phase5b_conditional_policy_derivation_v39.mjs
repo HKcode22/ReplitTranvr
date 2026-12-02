@@ -112,16 +112,20 @@ const stems={daily:"DAILY_POLICY",signing:"SIGNING_POLICY",transport:"TRANSPORT_
 export function deriveP6ConditionalRuntimeEnvironment(env,target){
  const active=env.P6_PHASE5B_DERIVATION_APPROVAL_BASE64||"",staged=env.P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64||"";
  const out={...env};for(const k of [...ENV_KEYS,"P6_PHASE5B_DERIVATION_READBACK_MODE"])delete out[k];
- // The hosted candidate uses the already commissioned tokenless recipe.
- // Historical non-hosted paths remain pending a complete retirement census.
+ const custody=target===FULL&&env.P6_NONPAID_SOURCE_CONFIRM===CUSTODY;
+ const legacy=Boolean(env.P6_PHASE5B_DERIVATION_LEGACY_SELECTOR||env.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256);
+ // Operational legacy selection is retired, not a native fallback.
+ // Explicit historical read-only custody retains its existing admission.
  if(target===FULL&&env.GITHUB_EVENT_NAME==="schedule"&&env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA&&(!active||staged))
   hold("DERIVATION_HOSTED_DAY8_ACTIVE_RECIPE_REQUIRED");
- if(!active&&!staged)return {env:out,maskValues:[],derived:false};
- if(active&&staged||env.P6_PHASE5B_DERIVATION_LEGACY_SELECTOR||env.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256||
+ if(!active&&!staged){
+  if(legacy&&!custody)hold("DERIVATION_RUNTIME_SCOPE");
+  return {env:out,maskValues:[],derived:false};
+ }
+ if(active&&staged||legacy||
     env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!==REPO||env.GITHUB_REF!=="refs/heads/main"||
     env.GITHUB_RUN_ATTEMPT!=="1"||!C.test(env.GITHUB_SHA??"")||env.GITHUB_SHA!==env.P6_PHASE5B_DERIVATION_EXECUTABLE_SHA)
   hold("DERIVATION_RUNTIME_SCOPE");
- const custody=target===FULL&&env.P6_NONPAID_SOURCE_CONFIRM===CUSTODY;
  if(staged&&(!custody||env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION!==STAGED)||
     active&&custody&&env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION!==ACTIVE||
     custody&&(env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_ACTOR!=="HKcode22")||

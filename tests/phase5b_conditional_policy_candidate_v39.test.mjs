@@ -283,6 +283,15 @@ test("T145 tokenless protected consumers derive only their existing policy, stag
   P6_NONPAID_SOURCE_CONFIRM:"VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"HKcode22",
   P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64:reviewBytes.toString("base64"),P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256:reviewSha256,
   P6_PHASE5B_CONDITIONAL_EXPECTED_CANDIDATE_SHA256:x.recipe.candidateCommitmentSha256,P6_PHASE5B_CONDITIONAL_REVIEW_PROTOCOL_SHA256:decision.protocolSha256};
+ // I208/T205: stale selector cannot become native operational fallback.
+ for(const key of ["P6_PHASE5B_DERIVATION_LEGACY_SELECTOR","P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256"]){
+  assert.throws(()=>deriveP6ConditionalRuntimeEnvironment({...daily,[key]:decision.protocolSha256},target),/DERIVATION_RUNTIME_SCOPE/);
+  assert.throws(()=>deriveP6ConditionalRuntimeEnvironment({...all,P6_NONPAID_SOURCE_CONFIRM:"",[key]:decision.protocolSha256},full),/DERIVATION_RUNTIME_SCOPE/);
+ }
+ const historical=deriveP6ConditionalRuntimeEnvironment({...all,P6_PHASE5B_CONDITIONAL_INSTALL_ACTION:"VERIFY_ACTIVE_CONDITIONAL_SUCCESSOR",
+  P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256:decision.protocolSha256},full);
+ assert.equal(historical.derived,false);
+ assert.equal(historical.env.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256,decision.protocolSha256);
  const stageEnv={...all,P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64:approval,P6_PHASE5B_CONDITIONAL_INSTALL_ACTION:"VERIFY_STAGED_CONDITIONAL_SUCCESSOR"};
  const staged=deriveP6ConditionalRuntimeEnvironment(stageEnv,full);
  assert.equal(staged.env.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256,undefined);
@@ -396,4 +405,18 @@ test("T145 the actual paid SOURCE step uses metadata-only tokenless projection b
  assert.doesNotMatch(step,/P6_NONPAID_|P6_PRIVATE_PUBLISHER_DATABASE_URL:|P5_V39_PRE_DATABASE_URL:|_PRIVATE_KEY_BASE64:|_REVIEWER_KEY_BASE64:/);
  const wrapper=readFileSync("scripts/v39_phase5b_conditional_derived_exec_v39.mjs","utf8");
  assert.match(wrapper,/\["scripts\/v39_phase6_private_source_one_original_child_github_v39\.mjs","npx"\]/);
+});
+
+test("I208/T205 operational legacy selection retired; historical custody retained",()=>{
+ for(const name of [".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",".github/workflows/phase5-cd-github-bounded-pre-tick.yml",".github/workflows/phase6-private-later-enrollment.yml",".github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml",".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",".github/workflows/phase6-direct-recovery-tick.yml",".github/workflows/phase6-rolling-controller-bounded-session.yml",".github/workflows/phase6-stored-post-recovery-no-provider.yml"]){
+  const y=readFileSync(name,"utf8");
+  assert.doesNotMatch(y,/secrets\.P6_PHASE5B_CONDITIONAL_(?:DAILY_POLICY|SIGNING_POLICY|TRANSPORT_TRUST)_(?:BASE64|SHA256)/,name);
+  assert.match(y,/P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:.*vars\.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256/,name);
+  assert.match(y,/P6_NONPAID_DAILY_POLICY_BASE64:.*secrets\.P6_NONPAID_DAILY_POLICY_BASE64/,name);
+  assert.match(y,/P6_PHASE5B_DERIVATION_APPROVAL_BASE64:.*vars\.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64/,name);
+  assert.match(y,/node scripts\/v39_phase5b_conditional_derived_exec_v39\.mjs/,name);
+  assert.equal(y.split("\n").filter(l=>l.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256")&&!l.includes("P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:")).length,0,name);
+ }
+ const historical=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
+ assert.match(historical,/VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER/);
 });
