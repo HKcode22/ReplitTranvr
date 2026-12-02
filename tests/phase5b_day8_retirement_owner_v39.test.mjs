@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {ORIGINAL_MAIN,ORIGINAL_CLOSE,retireOriginalDay8,variableMap} from "../review-tools/phase5b_day8_retire_owner.mjs";
+import {ORIGINAL_MAIN,ORIGINAL_CLOSE,EARLY_RETIREMENT_DEADLINE,retireOriginalDay8,variableMap} from "../review-tools/phase5b_day8_retire_owner.mjs";
 const ROOT="repos/HKcode22/ReplitTranvr",relay="f66fc6294c16f86fb14aa2f202535992c3701373";
 const enable="P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED",shared="P6_PRIVATE_SOURCE_PARENT_RO_ENABLED";
 const parent=".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",source=".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",pub=".github/workflows/phase5b-conditional-post-commission.yml",post=".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml";
@@ -83,4 +83,42 @@ test("stale final snapshot cannot be used for the first flag mutation",async()=>
  const read=f.deps.readVars;
  f.deps.readVars=s=>{const v=read(s);now+=31000;return v;};
  await assert.rejects(retireOriginalDay8(f.deps),/RETIREMENT_EVIDENCE_STALE/);assert.deepEqual(f.writes,[]);
+});
+
+
+function unusedEarlyFixture(){
+ const f=fixture(),now=EARLY_RETIREMENT_DEADLINE-60000;
+ f.state.dbNow=new Date(now).toISOString();f.state.custody=[];f.state.settlements=[];
+ f.state.unused={source_attempts_day8_or_unbound:0,prearms_day8_or_unbound:0,originals_day8_or_unbound:0,other_rest_reservations_entire_manifest:0};
+ f.deps={...f.deps,mode:"RETIRE_ORIGINAL_DAY8_UNUSED_EARLY_NO_REPLAY",now:()=>now};
+ return f;
+}
+test("explicit early-unused retirement disables only original admission and keeps original policy, no science or paid GO",async()=>{
+ const f=unusedEarlyFixture(),x=await retireOriginalDay8(f.deps);
+ assert.equal(EARLY_RETIREMENT_DEADLINE,Date.parse("2026-12-02T02:15:00.000Z")-600000);
+ assert.equal(x.earlyUnusedVerified,true);assert.equal(x.allOriginalOperationsAndSettlements,false);
+ assert.equal(x.phase6PaidGo,false);assert.equal(x.scientificAcceptance,false);
+ assert.deepEqual(f.writes,[[false,enable,"0"],[false,shared,"false"],[true,shared,"false"]]);
+ assert.equal(f.calls.filter(x=>x==="db").length,4);
+ assert.equal((await retireOriginalDay8(f.deps)).variableWrites,0);
+});
+test("early mode refuses used or uncertain original, missing counters, active run, STOP, stale clock or elapsed margin",async()=>{
+ for(const change of [
+  f=>{f.state.unused=undefined;},
+  ...["source_attempts_day8_or_unbound","prearms_day8_or_unbound","originals_day8_or_unbound","other_rest_reservations_entire_manifest"].map(k=>f=>{f.state.unused[k]=1;}),
+  f=>{delete f.state.unused.prearms_day8_or_unbound;},f=>{f.state.unused.source_attempts_day8_or_unbound="0";},
+  f=>{f.state.custody.push({});},f=>{f.state.settlements.push({});},f=>{f.state.unresolvedStops=1;},
+  f=>{f.state.dbNow=new Date(EARLY_RETIREMENT_DEADLINE).toISOString();},
+  f=>{f.deps.now=()=>EARLY_RETIREMENT_DEADLINE;},
+  f=>{const get=f.deps.get;f.deps.get=p=>p.includes("actions/runs?")?{total_count:1,workflow_runs:[{id:1,path:parent,head_branch:"main",status:"in_progress"}]}:get(p);}
+ ]){const f=unusedEarlyFixture();change(f);await assert.rejects(retireOriginalDay8(f.deps),/HOLD_DAY8_RETIRE_/);assert.deepEqual(f.writes,[]);}
+});
+test("early retirement reconciles unused counters before and after flag changes; uncertainty never re-arms",async()=>{
+ for(const changedAt of [2,3]){
+  const f=unusedEarlyFixture();let n=0;
+  f.deps.readDb=async()=>{if(++n===changedAt)f.state.unused.prearms_day8_or_unbound=1;return structuredClone(f.state);};
+  await assert.rejects(retireOriginalDay8(f.deps),/EARLY_ORIGINAL_NOT_PROVEN_UNUSED/);
+  if(changedAt===2)assert.deepEqual(f.writes,[]);
+  else {assert.equal(f.repo.get(enable),"0");assert(f.writes.every(x=>x[2]!=="1"&&x[2]!=="true"));}
+ }
 });

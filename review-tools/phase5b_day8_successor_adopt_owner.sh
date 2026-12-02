@@ -21,6 +21,14 @@ tree(){ gh api "repos/$R/git/commits/$1" --jq .tree.sha; }
 
 # BEGIN ADOPTION TESTED GUARDS
 original_closed(){ [[ "$1" =~ ^[0-9]+$ ]] && (( $1 >= 1796286000 )); }
+early_open(){ [[ "$1" =~ ^[0-9]+$ ]] && (( $1 < 1796177100 )); }
+adoption_clock_ok(){
+ case "$1" in
+  EARLY_UNUSED_NO_REPLAY) early_open "$2";;
+  TERMINAL_COMPLETE|UNRESOLVED_NO_REPLAY) original_closed "$2";;
+  *) return 1;;
+ esac
+}
 ci_ok(){
  jq -e --arg h "$1" '
  [".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",
@@ -66,7 +74,12 @@ original_disposition_ok(){
  .hostedEnabled==false and .originalPolicyAndCustodyPreserved==true and
  .ordinaryPhase6Paused==true and .phase6PaidGo==false and
  (.allOriginalOperationsAndSettlements|type)=="boolean" and
- (($d=="UNRESOLVED_NO_REPLAY" and .disposition=="RETIRE_ORIGINAL_DAY8_UNRESOLVED_NO_REPLAY") or
+ (($d=="EARLY_UNUSED_NO_REPLAY" and .disposition=="RETIRE_ORIGINAL_DAY8_UNUSED_EARLY_NO_REPLAY" and
+   .earlyUnusedVerified==true and .custodyRows==0 and .settlementRows==0 and .acknowledgedChildren==0 and
+   .allOriginalOperationsAndSettlements==false and
+   (.unused|type)=="object" and .unused.source_attempts_day8_or_unbound==0 and .unused.prearms_day8_or_unbound==0 and
+   .unused.originals_day8_or_unbound==0 and .unused.other_rest_reservations_entire_manifest==0) or
+  ($d=="UNRESOLVED_NO_REPLAY" and .disposition=="RETIRE_ORIGINAL_DAY8_UNRESOLVED_NO_REPLAY") or
   ($d=="TERMINAL_COMPLETE" and .disposition=="RETIRE_ORIGINAL_DAY8_TERMINAL" and .allOriginalOperationsAndSettlements==true)) and
  .scientificAcceptance==false and .unresolvedStops==0 and .providerCalls==0 and .databaseWrites==0 and
  (.variableWrites|type)=="number" and .variableWrites>=0 and .variableWrites<=3 and .variableWrites==(.variableWrites|floor)
@@ -74,6 +87,7 @@ original_disposition_ok(){
 }
 retirement_mode(){
  case "$1" in
+  EARLY_UNUSED_NO_REPLAY) printf '%s\n' RETIRE_ORIGINAL_DAY8_UNUSED_EARLY_NO_REPLAY;;
   TERMINAL_COMPLETE) printf '%s\n' RETIRE_ORIGINAL_DAY8_TERMINAL;;
   UNRESOLVED_NO_REPLAY) printf '%s\n' RETIRE_ORIGINAL_DAY8_UNRESOLVED_NO_REPLAY;;
   *) return 1;;
@@ -143,6 +157,7 @@ task_ok(){
 # END ADOPTION TESTED GUARDS
 MODE="${1:-}";H="${2:-}"
 case "$MODE" in
+ ADOPT_OWNER_APPROVED_UNUSED_DAY8_EARLY_NO_REPLAY) AUTHORITY=OWNER_APPROVED_NONPAID_992; DISPOSITION=EARLY_UNUSED_NO_REPLAY; MODE=ADOPT_REVIEWED_RETIRED_992;;
  ADOPT_OWNER_APPROVED_RETIRED_992) AUTHORITY=OWNER_APPROVED_NONPAID_992; MODE=ADOPT_REVIEWED_RETIRED_992;;
  ADOPT_OWNER_APPROVED_RETIRED_992_UNRESOLVED_NO_REPLAY) AUTHORITY=OWNER_APPROVED_NONPAID_992; DISPOSITION=UNRESOLVED_NO_REPLAY; MODE=ADOPT_REVIEWED_RETIRED_992;;
  RECOVER_OWNER_APPROVED_MERGED_992) AUTHORITY=OWNER_APPROVED_NONPAID_992; MODE=RECOVER_REVIEWED_MERGED_992;;
@@ -150,7 +165,11 @@ case "$MODE" in
  *) hold EXACT_MODE;;
 esac
 [[ "$#" == 2 && "$H" =~ ^[a-f0-9]{40}$ && ( "$MODE" == ADOPT_REVIEWED_RETIRED_992 || "$MODE" == RECOVER_REVIEWED_MERGED_992 ) ]] || hold EXACT_MODE
-original_closed "$(date -u +%s)" || hold ORIGINAL_WINDOW_OPEN
+# An already merged, exactly retired release needs immediate pin recovery;
+# recovery cannot merge or re-arm and still checks exact merge/tree/flags.
+if [[ "$MODE" == ADOPT_REVIEWED_RETIRED_992 ]];then
+ adoption_clock_ok "$DISPOSITION" "$(date -u +%s)" || hold ORIGINAL_WINDOW_OPEN
+fi
 [[ "$(gh api user --jq .login)" == HKcode22 ]] || hold OWNER
 [[ "$(main "$L")" == "$RELAY" ]] || hold RELAY_DRIFT
 [[ -f package.json && -d node_modules && -n "${DATABASE_URL:-}" ]] || hold OWNER_WORKSPACE
@@ -261,6 +280,7 @@ if [[ "$MODE" == ADOPT_REVIEWED_RETIRED_992 ]];then
  age="$(( $(date -u +%s) - $(date -u -d "$at" +%s) ))"
  ((age>=0 && age<=60)) || hold TASK_CENSUS_STALE
  [[ "$(gh api "repos/$R" --jq .allow_merge_commit)" == true ]] || hold MERGE_METHOD
+ adoption_clock_ok "$DISPOSITION" "$(date -u +%s)" || hold ORIGINAL_WINDOW_OPEN
  stage=TARGET_MERGE
  gh pr merge 992 -R "$R" --merge --match-head-commit "$H"
 else

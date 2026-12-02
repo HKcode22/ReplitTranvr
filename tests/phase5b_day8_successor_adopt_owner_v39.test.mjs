@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
-import {ORIGINAL_MAIN,ORIGINAL_CLOSE} from "../review-tools/phase5b_day8_retire_owner.mjs";
+import {ORIGINAL_MAIN,ORIGINAL_CLOSE,EARLY_RETIREMENT_DEADLINE} from "../review-tools/phase5b_day8_retire_owner.mjs";
 const file="review-tools/phase5b_day8_successor_adopt_owner.sh",src=readFileSync(file,"utf8");
 const defs=src.slice(src.indexOf("# BEGIN ADOPTION TESTED GUARDS"),src.indexOf("# END ADOPTION TESTED GUARDS"));
 const head="a".repeat(40),merged="b".repeat(40),tree="c".repeat(40),repo={full_name:"HKcode22/ReplitTranvr"};
@@ -91,4 +91,24 @@ test("one existing retirement call yields distinct terminal and explicit unresol
  assert.equal(guard('test "$(retirement_mode TERMINAL_COMPLETE)" = RETIRE_ORIGINAL_DAY8_TERMINAL'),0);
  assert.equal(guard('test "$(retirement_mode UNRESOLVED_NO_REPLAY)" = RETIRE_ORIGINAL_DAY8_UNRESOLVED_NO_REPLAY'),0);
  assert.notEqual(guard("retirement_mode UNKNOWN"),0);
+});
+
+
+test("early unused disposition is explicit, independently time-bounded and receipt checked",()=>{
+ const deadline=EARLY_RETIREMENT_DEADLINE/1000;
+ assert.equal(guard("adoption_clock_ok EARLY_UNUSED_NO_REPLAY "+(deadline-1)),0);
+ assert.notEqual(guard("adoption_clock_ok EARLY_UNUSED_NO_REPLAY "+deadline),0);
+ assert.notEqual(guard("adoption_clock_ok TERMINAL_COMPLETE "+(deadline-1)),0);
+ assert.equal(guard("adoption_clock_ok TERMINAL_COMPLETE "+ORIGINAL_CLOSE/1000),0);
+ assert.match(src,/ADOPT_OWNER_APPROVED_UNUSED_DAY8_EARLY_NO_REPLAY\) AUTHORITY=OWNER_APPROVED_NONPAID_992; DISPOSITION=EARLY_UNUSED_NO_REPLAY/);
+ assert.match(src,/adoption_clock_ok "\$DISPOSITION" "\$\(date -u \+%s\)" \|\| hold ORIGINAL_WINDOW_OPEN\n stage=TARGET_MERGE/);
+ assert.equal(guard('test "$(retirement_mode EARLY_UNUSED_NO_REPLAY)" = RETIRE_ORIGINAL_DAY8_UNUSED_EARLY_NO_REPLAY'),0);
+ const x={status:"ORIGINAL_DAY8_RETIRED_NO_REPLAY",disposition:"RETIRE_ORIGINAL_DAY8_UNUSED_EARLY_NO_REPLAY",earlyUnusedVerified:true,
+  custodyRows:0,settlementRows:0,acknowledgedChildren:0,unused:{source_attempts_day8_or_unbound:0,prearms_day8_or_unbound:0,originals_day8_or_unbound:0,other_rest_reservations_entire_manifest:0},
+  hostedEnabled:false,originalPolicyAndCustodyPreserved:true,ordinaryPhase6Paused:true,phase6PaidGo:false,
+  allOriginalOperationsAndSettlements:false,scientificAcceptance:false,unresolvedStops:0,providerCalls:0,databaseWrites:0,variableWrites:3};
+ assert.equal(guard("original_disposition_ok EARLY_UNUSED_NO_REPLAY",x),0);
+ for(const y of [{...x,earlyUnusedVerified:false},{...x,unused:{}},{...x,unused:{...x.unused,prearms_day8_or_unbound:1}},
+  {...x,custodyRows:1},{...x,settlementRows:1},{...x,acknowledgedChildren:1},{...x,allOriginalOperationsAndSettlements:true},{...x,hostedEnabled:true},{...x,unresolvedStops:1}])
+  assert.notEqual(guard("original_disposition_ok EARLY_UNUSED_NO_REPLAY",y),0);
 });

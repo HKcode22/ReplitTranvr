@@ -220,3 +220,5 @@ Production remains exact old main with original V0121 paid authorization bound t
 
 
 **Dec1 future restart correction I188/T185 (F010/F041, C009, S009):** CODE_COMPLETE_TEST_PENDING. Exact retired original archival routing metadata cannot force ordinary successor preparation into the old hosted pilot. Scope-only workflow projection retains archived metadata, explicit ordinary enable, exact current reviewed executable/rights and active/ambiguous hosted fail-closed behavior. No paid or variable mutation. See dated [checkpoint](checkpoints/2026-12-01_POST_ARM_CI_OVERLAP_REPAIRS.md).
+
+**Dec1 actual unused original / early retirement option (I189/T186, F010/F046, C009/S009):** existing retirement/adoption tools now offer explicitly owner-selected disable-only early-unused disposition before 02:05Z, with fresh actual zero consumption, exact policy, STOP/drain and retention guards. No implicit cancellation, new paid scope or clock change. CODE_COMPLETE_TEST_PENDING; OWNER_DISPOSITION_PENDING. [Checkpoint](checkpoints/2026-12-01_POST_ARM_CI_OVERLAP_REPAIRS.md).
