@@ -1,0 +1,33 @@
+# December 2 — operational-only F/S continuation and route shadow consolidation
+
+Owner scope: all remaining S-series engineering and operational F-series; exclude P0/P1 scientific F families from engineering repair queue. Canonical matrix has 60 F families: 23 narrowly CLOSED, 14 operational NOT_CLOSED, 23 scientific NOT_CLOSED (7 P0, 16 P1). Preserve original scientific risk/acceptance and historical losses; do not infer scientific closure or backfill. S012 standalone conditional outcome and S024 prospective timing remain named S scopes but do not alter signed study or reopen P0/P1 F engineering under this instruction. S014 is validation-only. No Codex/Replit Agent.
+
+## Exact CI / S004
+- Prior b0697326 completed 44/45; actual failure [46891000725/job143494769583](https://github.com/HKcode22/ReplitTranvr/actions/runs/46891000725/job/143494769583) T205 expected generic derivation wrapper in POST recovery, which uses the existing fixed conditional POST runtime wrapper. Regression now checks all four actual recovery/reviewer entrypoints, no runtime change. Prior 3 red workflows from d6c1b3de corrected; exact new successor required.
+- [6ed92834](https://github.com/HKcode22/ReplitTranvr/commit/6ed92834aaed5b042f722de2b5468d8d960fa3e6) removes six additional copied-policy selectors from manual POST and protected commissioning/publication; ten operational consumers simplified; historical SOURCE custody retains explicit read-only scope. Last observed 40 successful/5 running for 6ed92834; no final green claim. Active SOURCE readback remains outstanding. I208/T205 CODE_COMPLETE_TEST_PENDING, DEPLOY_PENDING.
+
+## S023/S009/S011 — actual owner-helper simplification I209/T206
+Existing owner pause helper accepts an explicit CONSOLIDATE_PAUSED_ROUTE_SHADOWS mode, never automatically invoked. Only three ordinary repository false routes and matching existing environment false shadows may be consolidated; delete environment variables only, not repository values, secrets, hosted pilot state, review, STOP, paid arm, retention, or relay bindings. It refuses unexpected/active hosted or legacy state, mismatched or incomplete scopes and exact main drift; verifies repo false and absence after each deletion and final full readback. Existing active run snapshots preserved and admitted work untouched. No new runtime switch or scheduler, no automatic resume; explicit owner execution after approved paused release only. No direct execution in production. Existing no-op pause path uses the already complete initial or post-write scope snapshot instead of six per-key metadata re-reads; any intervening drift still fails the independent post/final full readback. Fresh per-write read and exact main check remain. T206 adds actual mocked gh helper tests (three expected deletes, idempotence, active/unknown/malformed refusal, partial ACK and external drift, no-op read counts). CODE_COMPLETE_TEST_PENDING, DEPLOY_PENDING. Canonical register projection executed from exact checked-in pure projectRecoveryRegister function; no independently duplicated reciprocal edits. Existing P0/P1 rows unchanged.
+
+## F036/F037 and current operational evidence
+Relay PR #30 exact b2dec744 4/4 successful (45805355516, 45805355487, 45805355762, 45805356094), merged 91888916, verified ancestor of relay main f66fc629 (ahead 8, behind 0). Last 60 relay main runs: 36 rolling / 24 primary, all green; sample, not complete cancellation history or downstream execution proof. Actual rolling [46891816539/job143497661718](https://github.com/HKcode22/TravnrClockRelay/actions/runs/46891816539/job/143497661718) six ACKs and one RECENT_RUN_DEFERRED, zero provider calls/DB writes/paid authority, exact current target 1ac2bc80. Relay primary [46890208754](https://github.com/HKcode22/TravnrClockRelay/actions/runs/46890208754) ACK and identity matched target 46890304560; both actual primary-fids-expiry and phase7-expiry jobs succeeded (143492303815/143492304230). F036/I035 and relay portion F037/I036 engineering already implemented and exact relay CI verified; keep original cancellation provenance and complete target latency acceptance open. F037/I100 SOURCE history path still requires adopted exact runtime/actual bounded execution. No new relay change.
+
+## Operational dispositions (do not reopen already verified code)
+| F | Engineering/evidence distinction | Next remaining scope |
+| --- | --- | --- |
+| F007 | I207/T204 exact 2fd7854e 42/42 ENG_CLOSED for custody batch; I208/T205 successor test pending | exact runtime adoption and actual custody |
+| F008 | existing I006/I177 | prove fixed prearm/terminal receipt after adoption |
+| F011 | I009 least-privilege repair previously production observed | actual positive scoped actor readback |
+| F015 | actual two-job retention 46890304560 successful | independently verify timely cleanup/backup over time |
+| F016 | existing pacing I012/I086/I087 | actual authorized future provider 429 behavior, no paid run solely for this |
+| F021 | existing I019/I195/I202 scoped diagnostics/reaper repair | actual post-adoption watchdog/lease category |
+| F023 | I021 audit before publisher lock | verify idle and nonempty restricted publisher |
+| F034 | I159/T156 prior exact tests; I209/T206 optional config simplification pending | current owner readback, suppressed original metadata unknown |
+| F036 | relay I035 4/4 and merged, current sampled 60/60 | actual cancellation history; no replay |
+| F037 | relay I036 4/4 and merged; SOURCE I100 existing | bounded actual history/latency verification |
+| F041 | S026/I195/T192 old-main watchdog fix already ENG_CLOSED | deploy, actual cadence and downstream job evidence |
+| F046 | existing cutover/retirement repairs; new I209/T206 config consolidation pending | exact authorized paused successor deployment, not new paid authority |
+| F048 | existing I109/I151/I152 rollback and final clock regressions | actual restricted readback without inducing production fault |
+| F054 | I116 narrow tested/deployed timing guard | normal active-schedule observation; do not manufacture paid window |
+
+S001/S002/S003/S005/S006/S007/S010/S013/S015/S016/S017/S018/S019/S020/S021/S022/S025/S026/S027/S028/S029/S030/S031/S032 retain exact scoped engineering closures, deployment/validation separate. S004/S008/S009/S011/S023 open only for further proven redundant scope; S012/S024 named prospective engineering/design open, no scientific F repair under owner instruction; S014 validation-only. No all-S closure inferred. Production main remains 1ac2bc80 at readback. No provider, production DB, configuration change, merge or automatic paid restart. No live execution or local Node/PG test claimed; only exact hosted CI can certify new code.

@@ -73,6 +73,17 @@ if(a[0]==="variable"&&a[1]==="set"){
  if(c.failWriteAt===s.writes.length)fail();
  done();
 }
+if(a[0]==="variable"&&a[1]==="delete"){
+ const key=a[2],env=a.indexOf("--env"),scope="target/"+a[env+1];
+ if(a[a.indexOf("-R")+1]!=="HKcode22/ReplitTranvr"||scope!=="target/phase6-protected-runtime"||
+   !["P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED","P6_PRIVATE_POST_PARENT_ENABLED","P6_NONPAID_SOURCE_SCHEDULE_ENABLED"].includes(key)||
+   s.vars["target/repo"][key]!=="false"||s.vars[scope][key]!=="false")fail();
+ s.writes.push({scope,key,value:null,operation:"delete"});
+ delete s.vars[scope][key];
+ if(c.repoRouteDriftAfterDelete)s.vars["target/repo"][key]="true";
+ if(c.failWriteAt===s.writes.length)fail();
+ done();
+}
 done("UNEXPECTED_GH_OPERATION",99);
 `;
 function execute(change=()=>{},requestedMode=mode,previousTarget,previousRuntime){
@@ -330,4 +341,69 @@ test("Day8 split predecessor pause proof accepts exact scoped pins and refuses c
  assert.equal(ok.receipt.allowedPreviousRuntimeMainSha,runtime);assert.equal(ok.receipt.allowedPreviousTargetMainSha,target);assert.deepEqual(ok.actual.vars,ok.initial);
  for(const change of [s=>s.vars["target/repo"].P6_PHASE5B_RUNTIME_EXECUTABLE_SHA=target,s=>s.vars["target/repo"].P7_EXPIRY_APPROVED_MAIN_SHA=runtime,s=>s.vars["relay/repo"].TRAVNR_APPROVED_TARGET_MAIN_SHA=runtime])held(execute(s=>{split(s);change(s);},recoveryMode,target,runtime),"TARGET_BINDING_DRIFT");
  held(execute(split,recoveryMode,target,"a".repeat(40)),"EXACT_SCOPE");
+});
+
+const shadowMode="CONSOLIDATE_PAUSED_ROUTE_SHADOWS";
+function inactiveShadows(s){
+ alreadyPaused(s);
+ for(const key of keys)s.vars[protectedScope][key]="false";
+ for(const scope of ["target/repo",protectedScope])s.vars[scope].P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED="0";
+}
+test("T206 S023 existing pause helper removes only matching inactive protected route shadows",()=>{
+ const active=row(901,"phase5-one-signed-day-source-child-dispatch.yml","queued");
+ const r=execute(s=>{inactiveShadows(s);s.active=[active];},shadowMode);
+ assert.equal(r.status,0,r.stderr+r.stdout);
+ assert.equal(r.receipt.status,"PAUSED_ROUTE_SHADOWS_RETIRED_REPOSITORY_FALSE");
+ assert.equal(r.receipt.repositoryRouteAuthority,true);
+ assert.equal(r.receipt.protectedRouteShadowsAbsent,true);
+ assert.equal(r.receipt.paidArmChanged,false);
+ assert.equal(r.receipt.protectedRouteShadowDeletes,3);
+ assert.equal(r.receipt.githubVariableWritesAttempted,3);
+ assert.equal(r.receipt.drainState,"DRAINING");
+ assert.deepEqual(r.actual.active,[active]);
+ assert.equal(r.receipt.automaticResume,false);
+ for(const key of keys){
+  assert.equal(r.actual.vars["target/repo"][key],"false");
+  assert(!Object.hasOwn(r.actual.vars[protectedScope],key));
+ }
+ const expected=structuredClone(r.initial);for(const key of keys)delete expected[protectedScope][key];
+ assert.deepEqual(r.actual.vars,expected);
+ assert.deepEqual(r.actual.writes,keys.map(key=>({scope:protectedScope,key,value:null,operation:"delete"})));
+});
+test("T206 already absent shadows are an idempotent no-op; ordinary paused verification never deletes",()=>{
+ const r=execute(s=>{inactiveShadows(s);for(const k of keys)delete s.vars[protectedScope][k];},shadowMode);
+ assert.equal(r.status,0,r.stderr);assert.equal(r.receipt.protectedRouteShadowDeletes,0);
+ assert.deepEqual(r.actual.vars,r.initial);assert.equal(r.actual.writes.length,0);
+ const v=execute(inactiveShadows,"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION");
+ assert.equal(v.status,0,v.stderr);assert.deepEqual(v.actual.vars,v.initial);
+});
+test("T206 no shadow retirement on active, divergent, unknown or legacy paid configuration",()=>{
+ for(const [change,reason] of [
+  [s=>s.vars["target/repo"][keys[0]]="true","REQUIRED_VARIABLE_DRIFT"],
+  [s=>s.vars[protectedScope][keys[1]]="true","ENVIRONMENT_OVERRIDE_DRIFT"],
+  [s=>s.vars["target/repo"].P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED="1","HOSTED_PILOT_NOT_PAUSED"],
+  [s=>s.vars[protectedScope].P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED="unknown","HOSTED_PILOT_NOT_PAUSED"],
+  [s=>s.vars["target/repo"].P5_T24_AUTO_DISPATCH_ENABLED="true","LEGACY_PAID_ROUTE_ACTIVE"],
+  [s=>s.config={incompleteScope:protectedScope},"VARIABLE_METADATA_MALFORMED"],
+  [s=>s.config={mainDriftBeforeWrite:true},"EXACT_MAIN_DRIFT"]
+ ])held(execute(s=>{inactiveShadows(s);change(s);},shadowMode),reason);
+});
+test("T206 uncertain deletion or repository drift stops without restoring, retrying or arming",()=>{
+ const uncertain=execute(s=>{inactiveShadows(s);s.config.failWriteAt=1;},shadowMode);
+ held(uncertain,"VARIABLE_DELETE_OUTCOME_UNKNOWN",1);
+ assert.match(uncertain.stderr,/variable_writes_attempted=1 variable_writes_confirmed=0/);
+ assert.equal(uncertain.actual.vars["target/repo"][keys[0]],"false");
+ const drift=execute(s=>{inactiveShadows(s);s.config.repoRouteDriftAfterDelete=true;},shadowMode);
+ held(drift,"REQUIRED_VARIABLE_DRIFT",1);
+ assert.equal(drift.actual.writes.length,1);
+});
+test("T206 already paused route verification reuses complete no-op scope census",()=>{
+ const r=execute(inactiveShadows);
+ assert.equal(r.status,0,r.stderr);
+ assert.equal(r.actual.writes.length,0);
+ // Initial, immediate post-pause and final independent full readbacks.
+ // No additional per-key metadata GET for the six disabled scope entries.
+ assert.equal(r.actual.metadataReads["target/repo"],3);
+ assert.equal(r.actual.metadataReads[protectedScope],3);
+ assert.deepEqual(r.actual.vars,r.initial);
 });

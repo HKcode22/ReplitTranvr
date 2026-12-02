@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-12-02T05:44:58.000Z",
-  "exactCandidate": "2fd7854e 42/42 I207/T204 ENG_CLOSED; I208/T205 operational selector cleanup pending successor CI; active SOURCE derivation readback outstanding.",
+  "exactCandidate": "b0697326 44/45; T205 dedicated POST recovery wrapper fixture corrected; residual POST selector cleanup and S023 I209/T206 scope pending exact successor CI. All scientific risk and closure classifications unchanged.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
@@ -615,7 +615,8 @@
         "I157",
         "I158",
         "I159",
-        "I160"
+        "I160",
+        "I209"
       ],
       "next": "Resolve the owner precheck metadata HOLD with fixed safe diagnostics and conservative valid-lifecycle handling; verify same-run nonpaid completion separately from ACK. Original rejected response remains unknown; preserve malformed/incomplete fail-closed behavior.",
       "closureStatus": "NOT_CLOSED",
@@ -799,7 +800,8 @@
         "I142",
         "I189",
         "I191",
-        "I192"
+        "I192",
+        "I209"
       ],
       "next": "Paused exact cutover succeeded; preserve recovery safeguards for future coordinated releases. I189/T186 explicit early-unused retirement option candidate; actual owner disposition and exact CI pending, no original paid authority transfer. I191/T188 candidate same-calendar atomic authority primitive; exact CI and protected orchestration pending; no live reauthorization. I192/T189 existing protected staged readiness supports prospective disabled original without erasing claim; candidate CI and complete owner transition pending.",
       "closureStatus": "NOT_CLOSED",
@@ -1431,8 +1433,8 @@
   },
   "registerCounts": {
     "failures": 60,
-    "implementations": 208,
-    "regressionScenarios": 205,
+    "implementations": 209,
+    "regressionScenarios": 206,
     "incompleteComponents": 10
   },
   "currentIteration": {

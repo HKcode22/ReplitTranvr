@@ -414,7 +414,10 @@ test("I208/T205 operational legacy selection retired; historical custody retaine
   assert.match(y,/P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:.*vars\.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256/,name);
   assert.match(y,/P6_NONPAID_DAILY_POLICY_BASE64:.*secrets\.P6_NONPAID_DAILY_POLICY_BASE64/,name);
   assert.match(y,/P6_PHASE5B_DERIVATION_APPROVAL_BASE64:.*vars\.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64/,name);
-  assert.match(y,/node scripts\/v39_phase5b_conditional_derived_exec_v39\.mjs/,name);
+  if(name.endsWith("phase6-stored-post-recovery-no-provider.yml")){
+   for(const mode of ["recovery issue","recovery publish","reviewer start reviewer","recovery settle"])
+    assert(y.includes("scripts/v39_phase6_conditional_post_runtime_v39.ts "+mode),name+":"+mode);
+  }else assert.match(y,/node scripts\/v39_phase5b_conditional_derived_exec_v39\.mjs/,name);
   assert.equal(y.split("\n").filter(l=>l.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256")&&!l.includes("P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:")).length,0,name);
  }
  const historical=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
