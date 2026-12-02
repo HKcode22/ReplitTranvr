@@ -1,5 +1,7 @@
 # Phase5B / Phase6 recovery register — READ FIRST
 
+**Dec2 I213/T210 status-local active census continuation:** [checkpoint](checkpoints/2026-12-02_CONTROLLER_ACTIVE_SCOPE_OVERFLOW_RECOVERY.md#status-local-rolling-census-continuation). F021/F041, S009/S011, C009/C010: isolate fallback to the affected status (8 scoped GETs rather than 40 when exactly one of five statuses needs fallback); preserve independent complete statuses and reject changed/disappeared visible relevant active identities, including older runs. Nine isolated actual-source synthetic scenarios passed; hosted integration pending. Existing IDs and closure decisions unchanged; CODE_COMPLETE_TEST_PENDING / DEPLOY_PENDING. #996 unchanged.
+
 **Dec2 controller active scope overflow correction:** [checkpoint](checkpoints/2026-12-02_CONTROLLER_ACTIVE_SCOPE_OVERFLOW_RECOVERY.md). I213/T210 F021/F041 S009/S011 C009/C010: valid truncated repository-wide active lists now cause exact complete controller/route-only GET reconciliation in direct recovery; no partial page accepted, scoped limit and malformed results HOLD, no replay or new paid authority. Existing offline direct workflow also runs on stacked Phase5B PR bases. CODE_COMPLETE_TEST_PENDING. I212/T209 hosted results not yet reported. #996 stable and no production mutation.
 
 **Dec2 active primary retention actor snapshot repair:** [checkpoint](checkpoints/2026-12-02_PRIMARY_RETENTION_ACTOR_SNAPSHOT_REPAIR.md). I212/T209 (F015/F048, S008/S011, C009/C010) corrects actual source defect: actor verification swallowed ROLLBACK failure and BEGIN was outside cleanup. Shared current primary read-only snapshot lifecycle and checked client disposal, no successful actor receipt on uncertainty. Actual disposable PG16 fault injection added for lost BEGIN/ROLLBACK ACK and rollback not sent, plus exact-actor test fixture. CODE_COMPLETE_TEST_PENDING; no deletion scope, policy, deadline, permission or backup certification change. #996 unchanged; production not deployed.
@@ -444,7 +446,7 @@ F = failure family or evidenced defect; I = corrective implementation; C = incom
 
 | I212 | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING | S008/S011 current primary retention actor and receipt reads share acknowledged read-only snapshot cleanup; discard checked pool client on preflight/read failure, including lost BEGIN/ROLLBACK ACK | F015, F048 |
 
-| I213 | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING | S009/S011 scoped active GitHub controller/worker histories on structurally valid repository active overflow, no accepting partial pages or POST replay; malformed and scoped limit HOLD | F021, F041 |
+| I213 | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING | S009/S011 scoped active GitHub controller/worker histories on structurally valid repository active overflow; rolling fallback only for affected status (8 vs 40 scoped GETs), preserve prior/visible active identities; malformed, disappearance, duplicate and scoped limit HOLD, no partial acceptance or POST replay | F021, F041 |
 
 ## Completion components (not gates)
 
@@ -739,7 +741,7 @@ T IDs are permanent scenarios, not claims of passing CI. Each references existin
 
 | T209 | CODE_COMPLETE_TEST_PENDING | Actual disposable PG16 primary read snapshot and actor preflight fault injection, lost BEGIN/ROLLBACK ACK or rollback not sent, connection destroyed, no sweep; original exact actor and receipt tests retained | F015, F048 | I212 | C009, C010 | tests/phase5b_conditional_query_scope_real_pg16_v39.mjs; tests/phase5_primary_fids_expiry_real_pg_v39.test.ts |
 
-| T210 | CODE_COMPLETE_TEST_PENDING | Direct recovery synthetic GitHub integration: unrelated repository overflow with complete scopes, malformed or scoped overflow, older controller, disappeared controller, post-ACK scoped limit never replays | F021, F041 | I213 | C009, C010 | tests/phase6_direct_recovery_tick_v39.test.mjs |
+| T210 | CODE_COMPLETE_TEST_PENDING | Direct recovery synthetic GitHub integration: unrelated repository overflow, affected-status-only fallback (8 vs 40 scoped GETs), retained older active rows, changed/disappeared or duplicate active identity, malformed/scoped overflow, older controller, post-ACK scoped limit never replays | F021, F041 | I213 | C009, C010 | tests/phase6_direct_recovery_tick_v39.test.mjs |
 
 ## Scientific and retention authorities
 

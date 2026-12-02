@@ -1,6 +1,6 @@
 {
   "asOfUtc": "2026-12-02T05:44:58.000Z",
-  "exactCandidate": "57cf3d15 release 50 success/33 skipped; separate #997 I210/T207 extension, I212/T209 primary retention and I213/T210 controller active scope overflow staged; exact successor CI pending.",
+  "exactCandidate": "57cf3d15 release 50 success/33 skipped; separate #997 I210/T207 extension, I212/T209 primary retention and I213/T210 controller active scope/status-local fallback staged; exact successor CI pending.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
@@ -330,7 +330,7 @@
         "I202",
         "I213"
       ],
-      "next": "Recover actual failure category; no-due success not closure I213/T210 candidate scoped active overflow reconciliation for direct root and worker observations; exact CI and live cadence pending.",
+      "next": "Recover actual failure category; no-due success not closure I213/T210 candidate scoped active overflow reconciliation for direct root and worker observations; exact CI and live cadence pending. Status-local rolling fallback continuation preserves complete active statuses and visible older identities; nine isolated actual-source synthetic cases passed, full hosted tests and live reliability remain pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
@@ -723,7 +723,7 @@
         "I204",
         "I213"
       ],
-      "next": "Reconcile 46504710609/46515401473/46530722676 stale controller failures; later green 46552298266 still NEED_ATTENTION_NO_GO. Establish actual early draw and retention execution, independent of wake ACK. Actual #555 failed old-main DAILY_PREPARE; later #1019 actual zero due readback, not native cadence or deadline guarantee. Fix deployment rather than suppress true alert. I188/T185 workflow routing fix for retained retired Day8 metadata: candidate CI and authorized future ordinary adoption pending; no current recurrence claim. I213/T210 candidate scoped active overflow reconciliation for direct root and worker observations; exact CI and live cadence pending.",
+      "next": "Reconcile 46504710609/46515401473/46530722676 stale controller failures; later green 46552298266 still NEED_ATTENTION_NO_GO. Establish actual early draw and retention execution, independent of wake ACK. Actual #555 failed old-main DAILY_PREPARE; later #1019 actual zero due readback, not native cadence or deadline guarantee. Fix deployment rather than suppress true alert. I188/T185 workflow routing fix for retained retired Day8 metadata: candidate CI and authorized future ordinary adoption pending; no current recurrence claim. I213/T210 candidate scoped active overflow reconciliation for direct root and worker observations; exact CI and live cadence pending. Status-local rolling fallback continuation preserves complete active statuses and visible older identities; nine isolated actual-source synthetic cases passed, full hosted tests and live reliability remain pending.",
       "closureStatus": "NOT_CLOSED",
       "scientificRisk": "OPERATIONAL",
       "workstream": "release_reliability"
