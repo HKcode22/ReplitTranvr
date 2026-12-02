@@ -1,6 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
 import {requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import {
  requireP5CdLeaseWatchdogRelease,runP5CdGithubLeaseWatchdog
@@ -152,6 +153,50 @@ describe("Phase5 independent V0087 queue lease watchdog (NO provider)",()=>{
   expect(src).toContain('[[ "$V39_PHASE6_PROCESS_ARMED" == 0 || "$V39_PHASE6_PROCESS_ARMED" == 1 ]]');
   expect(src).toContain("ADB_AUTO_COLLECT: '0'");
   expect(src).not.toMatch(/pull_request_target:/);
+ });
+
+ it("T215 actual production Bash preflight accepts only protected existing-lease recovery while paid and daily SOURCE are off",()=>{
+  const yaml=readFileSync(new URL("../.github/workflows/phase5-cd-github-existing-queue-lease-watchdog.yml",import.meta.url),"utf8");
+  const begin="      - name: Stop before dependencies, provider or Neon session\n        shell: bash\n        run: |\n";
+  const ix=yaml.indexOf(begin),end=yaml.indexOf("\n      - uses: actions/setup-node@v4",ix);
+  expect(ix).toBeGreaterThan(0);expect(end).toBeGreaterThan(ix);
+  const raw=yaml.slice(ix+begin.length,end);
+  const preflight=raw.split("\n").map(s=>s.startsWith("          ")?s.slice(10):s).join("\n");
+  expect(preflight).toContain("HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED");
+  expect(preflight).not.toContain("npm ci");
+  expect(preflight).not.toContain("v39_phase5_cd_github_lease_watchdog_once_v39.ts");
+  const execute=(e:NodeJS.ProcessEnv)=>spawnSync("bash",["-c",preflight],{
+   env:{...process.env,...e,GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+    GITHUB_RUN_ATTEMPT:"1",P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"",
+    ADB_AUTO_COLLECT:"0",AERODATABOX_API_KEY:"",AERODATABOX_WEBHOOK_SECRET:"",
+    DATABASE_URL:"",V39_DATABASE_RUNTIME_URL:"",V39_P5_SOURCE_DATABASE_URL:""},
+   encoding:"utf8",timeout:5000,maxBuffer:8192
+  });
+  const paused={...current(),V39_PHASE6_PROCESS_ARMED:"0",
+   P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED:"0",P5_CD_GH_PRE_ROSTER_SHA256:"",
+   P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"",
+   P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:"",V39_P5_RELEASE_SHA256:""};
+  for(const e of [paused,{...paused,P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED:""},
+   {...current(),V39_PHASE6_PROCESS_ARMED:"0"},
+   {...released(),P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED:""}]){
+   const x=execute(e);
+   expect(x.error).toBeUndefined();
+   expect(x.status).toBe(0);
+   expect(x.stderr).not.toMatch(/HOLD_/);
+  }
+  for(const delta of [
+   {V39_PHASE6_PROCESS_ARMED:""}, {V39_PHASE6_PROCESS_ARMED:"invalid"},
+   {P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED:"2"},{P5_CD_GH_PRE_STOP:"1"},
+   {P5_CD_GH_PRE_ARMED:"0"},{P5_CD_GH_WATCHDOG_ENABLED:"0"},
+   {P5_CD_GH_PRE_ROSTER_SHA256:hash},{P5_V39_PRE_DATABASE_URL:""},
+   {P5_CD_GH_PRE_MODE:"not-a-release"}, {V39_PHASE5_FREEZE_SIGNED:"0"},
+   {P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1"}
+  ]){
+   const x=execute({...paused,...delta});
+   expect(x.error).toBeUndefined();
+   expect(x.status).toBe(2);
+   expect(x.stderr).toMatch(/HOLD_/);
+  }
  });
  it("requires V0092 and PRE grant, denies old broad claim and direct queue DML",async()=>{
   for(const delta of [
