@@ -4,7 +4,7 @@
 import {createHash,type KeyObject} from "node:crypto";
 import type {Pool} from "pg";
 import {readP5SignedConditionalServiceReview,requireP5ActualConditionalSourceReview,type P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
-import {readP6ConditionalSchedulePolicyFromEnv,readP6ConditionalSchedulePolicy,signP6ProspectiveConditionalPreReceipt,verifyP6ProspectiveConditionalPreReceipt,assertP6ConditionalPreReceiptMatchesPermit,signP6CommittedConditionalPostReceipt,conditionalScheduleReceiptSha256,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust,type P6ConditionalPostReceipt} from "./phase6ConditionalScheduleReceipts_v39";
+import {readP6ConditionalSchedulePolicyFromEnv,readP6ConditionalSchedulePolicy,signP6ProspectiveConditionalPreReceiptIfRetained,verifyP6ProspectiveConditionalPreReceipt,assertP6ConditionalPreReceiptMatchesPermit,signP6CommittedConditionalPostReceipt,conditionalScheduleReceiptSha256,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust,type P6ConditionalPostReceipt} from "./phase6ConditionalScheduleReceipts_v39";
 import type {P5ConditionalScheduleWire} from "./phase5ConditionalSignedSchedulePair_v39";
 import {auditP5ConditionalPostActualT6Batch,verifyP5FuturePostReviewedFrame} from "./phase5V0083FuturePostOriginalDb_v39";
 import {auditP6ActualPostOutcomeObservability,type P6PostCommittedScope,type P6PostPreservationAnchor,type P6PostOriginalReadback} from "./phase6ActualPostOutcomeObservability_v39";
@@ -21,7 +21,8 @@ const hold=(s:string):never=>{throw Error("HOLD_P6_CONDITIONAL_PRODUCER_"+s)};
 const at=conditionalScheduleClock,sha=(x:Buffer)=>createHash("sha256").update(x).digest("hex");
 type ActualPre=Awaited<ReturnType<typeof readP5SignedConditionalServiceReview>>;
 /** Called in the existing independent lane before the signed PRE packet is
- * constructed. Missing commissioning leaves ordinary eligible PRE intact. */
+ * constructed. Missing commissioning or lawful retention that covers PRE
+ * but not the optional paired outcome leaves ordinary eligible PRE intact. */
 export function issueP6ConditionalPreReceiptFromActualRead(env:NodeJS.ProcessEnv,signer:KeyObject,scope:P5SignedConditionalFeatureReadScope,
  actual:ActualPre,flightInstanceId:string,permit:P5Stage14SingleFlightPrePermit):P5ConditionalScheduleWire|undefined{
  if(env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"){
@@ -35,7 +36,7 @@ export function issueP6ConditionalPreReceiptFromActualRead(env:NodeJS.ProcessEnv
   env.AERODATABOX_API_KEY||env.RAPIDAPI_KEY||env.DATABASE_URL||env.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64||
   env.P6_PRIVATE_PUBLISHER_DATABASE_URL||env.P5_V39_PRE_DATABASE_URL||env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED!=="1")hold("INDEPENDENT_PRE_SCOPE");
  const v=m[0],q=scope.source;
- const wire=signP6ProspectiveConditionalPreReceipt(policy,policySha256,{schema:"v39.phase6.conditional-schedule-pre-review.v2",policySha256,
+ return signP6ProspectiveConditionalPreReceiptIfRetained(policy,policySha256,{schema:"v39.phase6.conditional-schedule-pre-review.v2",policySha256,
   observation:{schema:"v39.phase5.conditional-schedule-receipt.v1",lane:"PRE",manifestSha256:q.manifestSha256,protocolSha256:scope.protocolSha256,
    rightsSha256:q.rightsReviewSha256,runDayIndex:q.runDayIndex,serviceKey:flightInstanceId,operatorFlightNumber:v.expectedOperatorFlightNumber,
    originIcao:q.airportIcao,destinationIcao:v.expectedDestinationIcao,sourceQueryId:scope.expectedPopulationQueryId,sourceResponseSha256:scope.expectedResponseSha256,
@@ -46,8 +47,7 @@ export function issueP6ConditionalPreReceiptFromActualRead(env:NodeJS.ProcessEnv
   sourceScope:{queryDigestSha256:q.queryDigestSha256,frameSha256:permit.reviewedFrameSha256,configSha256:permit.reviewedConfigSha256,
    selectedTVersion:permit.selectedTConfig.milestone+":"+permit.selectedTConfig.version+":"+permit.selectedTConfig.artifactHash,
    releaseSha256:q.reviewedReleaseSha256,providerContractSha256:q.providerContractSha256,slot:q.slot as "HUB"|"MID_A"|"MID_B"|"REGIONAL",cohortStartUtc:scope.frozenStudyStartUtc,
-   serviceWindowStartUtc:scope.expectedServiceWindowStartUtc,serviceWindowEndUtc:scope.expectedServiceWindowEndUtc}},signer,actual.observedDbClockUtc);
- assertP6ConditionalPreReceiptMatchesPermit(wire,permit);return wire;
+   serviceWindowStartUtc:scope.expectedServiceWindowStartUtc,serviceWindowEndUtc:scope.expectedServiceWindowEndUtc}},signer,actual.observedDbClockUtc,permit);
 }
 const actualPostReads=new WeakSet<object>();
 const issuedConditionalPostReceipts=new WeakSet<object>();

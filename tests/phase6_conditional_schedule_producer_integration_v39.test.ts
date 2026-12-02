@@ -12,8 +12,8 @@ import {p5ConditionalStage14Id} from "../server/lib/disruption/phase5Conditional
 import {digestP5Stage24ReviewedReceipt,type P5Stage24ReviewedT24Receipt} from "../server/lib/disruption/phase5T24WitnessedLaterHorizonGuard_v39";
 import {P6_T24_CUSTODY_SCHEMA,p6T24WitnessCustodyPath,p6T24WitnessCustodyPreimage} from "../server/lib/disruption/phase6PrivateT24WitnessReceiptTransport_v39.mjs";
 import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGroup,issueP6ConditionalPostReceipt,privateP6ConditionalPostReviewEnvelope,readP6ActualConditionalPostOriginal} from "../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39";
-import {verifyP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {p5V0083FuturePostReservationSha256,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
+import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
+import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -414,4 +414,32 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   await expect(which==="clock"?readP7RestrictedSourceClock(f.sourcePool):readP6ActualConditionalPostOriginal(f.sourcePool,f.input.committedPost)).rejects.toThrow(/CLEANUP_UNACKNOWLEDGED|ROLLBACK_UNACKNOWLEDGED/);
   expect(f.state.rollbackAttempts).toBe(1);expect(f.state.calls.filter((c:Call)=>c.kind==="source"&&c.sql.startsWith("SELECT"))).toHaveLength(0);expect(f.state.releases.at(-1)).toEqual({kind:"source",discard:true});
  });
+});
+
+// I205/T202: use a fresh branded SOURCE read with a real shorter fixture
+// expiry, not a fabricated object or a changed previously signed receipt.
+it("retains eligible base T6 review without optional paired POST authority when source expires by W",async()=>{
+ const f=await fixture(),expiry=t("13:30");
+ f.state.bound.source_expires_at_utc=expiry;f.state.sourceOriginal.source_expires_at_utc=expiry;
+ const actual=await readP5SignedConditionalServiceReview(f.sourcePool,f.scope,[f.permit.reviewedT24WitnessReceipt!]);
+ expect(actual.memberReview.stage14MatchedMembershipCount).toBe(1);
+ expect(actual.privateSourceExpiresAtUtc).toBe(expiry);
+ expect(issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,f.scope,actual,f.flight,f.permit)).toBeUndefined();
+ // Missing optional outcome must not conceal a bad identity or signer.
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,f.scope,actual,f.flight,{...f.permit,expectedSourceResponseSha256:H("wrong-original")})).toThrow("PRE_PERMIT_DRIFT");
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.postKeys.privateKey,f.scope,actual,f.flight,f.permit)).toThrow("SIGNER_PIN");
+ const strict=JSON.parse(Buffer.from(f.wire.bodyBase64,"base64").toString("utf8"));
+ strict.observation.sourceExpiresUtc=expiry;
+ expect(()=>signP6ProspectiveConditionalPreReceipt(f.policy,f.policySha256,strict,f.keys.privateKey,actual.observedDbClockUtc)).toThrow("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ // Existing actual POST census independently excludes the short-retention
+ // base observation. It cannot become a paid pair or a zero outcome.
+ f.state.actualT6.source_expires_at_utc=expiry;f.state.now=t("06:02");
+ const page=await auditP5ConditionalPostActualT6Batch(f.sourcePool,{
+  manifestSha256:f.permit.manifestSha256,runDayIndex:f.permit.runDayIndex,airportIcao:f.permit.airportIcao,
+  reviewedFrameSha256:f.permit.reviewedFrameSha256,queryDigestSha256:f.permit.queryDigestSha256,rightsSha256:f.permit.expectedReviewedSourceRightsSha256,
+  protocolSha256:f.scope.protocolSha256,releaseSha256:f.permit.expectedReviewedReleaseSha256,providerContractSha256:f.permit.expectedProviderContractSha256,
+  slot:f.permit.slot as "HUB",serviceWindowStartUtc:f.scope.expectedServiceWindowStartUtc,serviceWindowEndUtc:f.scope.expectedServiceWindowEndUtc,
+  cohortStartUtc:f.scope.frozenStudyStartUtc,candidates:[{flightInstanceId:f.flight,expectedSelectedTNativeUtc:f.permit.selectedTNativeUtc,expectedPacketSha256:sha(f.prePacketBytes),boundSourceQueryDigests:[f.permit.queryDigestSha256]}]});
+ expect(page).toMatchObject({candidateCount:1,eligibleCount:0,unavailableCount:1,providerCalls:0,databaseWrites:0});
+ expect(page.privateDecisions[0]).toMatchObject({status:"CONDITIONAL_T6_UNAVAILABLE_OR_AMBIGUOUS",reason:"T6_CLOCK_RETENTION_OR_WATERMARK"});
 });
