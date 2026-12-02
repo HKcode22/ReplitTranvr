@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
 import {
  verifyP5CdFrozenRoster,type P5CdFrozenRoster
 } from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
@@ -9,7 +9,7 @@ import {
 } from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import {runP5CdOneQueuedT24Witness,requireP5CdT24DispatchEvent,queuedT24FailureCategory}
  from "../server/lib/disruption/phase5CdGithubQueuedT24Witness_v39";
-import type {P5Stage14SingleFlightPrePermit}
+import {persistP5V0079SingleBoundFlightPre,type P5Stage14SingleFlightPrePermit}
  from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
 const h=(x:string)=>x.repeat(64);
 const code="a".repeat(40),native="2035-11-25T12:00:00.000Z";
@@ -100,6 +100,47 @@ function fixture(){
  return{permit,witnessReview,json,digest,roster,bytes,hash,env};
 }
 describe("Phase5 true queued T24 Stage14 and separate Stage17 witness handoff",()=>{
+ it("current singleton local roster reaches the real Stage14 writer after exact claim without mutating process env",async()=>{
+  const f=fixture();
+  const gateEnv={...f.env,P5_CD_GH_E_ROUTE_FEATURES_APPROVED:"1"};
+  for(const k of ["DATABASE_URL","V39_DATABASE_RUNTIME_URL","V39_P5_SOURCE_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL","P5_V39_OTHER_REST_REVIEW_DATABASE_URL","P5_V39_OTHER_REST_RESERVE_DATABASE_URL","AERODATABOX_API_KEY","AERODATABOX_WEBHOOK_SECRET","V39_P5_CD_V0088_STAGE14_CI","V39_P5_CD_STAGE14_FENCE_DISPOSABLE","V39_P5_CD_STAGE14_RECEIPT_DISPOSABLE","P5_CD_GH_PRIVATE_LATER_MODE","P5_CD_GH_PRIVATE_CURRENT_APPROVED","P5_CD_GH_STANDALONE_LATER_APPROVED","P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256"])
+   vi.stubEnv(k,undefined);
+  for(const [k,v] of Object.entries(gateEnv))vi.stubEnv(k,v);
+  vi.stubEnv("P5_CD_GH_PRE_ROSTER_SHA256",undefined);
+  let connected=0,marked=0;
+  const prePool={connect:async()=>{connected++;throw Error("REACHED_REAL_STAGE14_CONNECT_NO_DB");}};
+  const witnessPool={connect:async()=>{throw Error("MUST_NOT_WITNESS");}};
+  const cutoff=f.witnessReview.expectedT24CutoffUtc,owner="cd-t24-gh-"+f.env.GITHUB_RUN_ID;
+  const row={task_id:"1",state:"CLAIMED",manifest_sha256:f.permit.manifestSha256,
+   flight_instance_id:f.permit.flightInstanceId,horizon:f.permit.horizon,selected_native_t_utc:f.permit.selectedTNativeUtc,
+   prediction_cutoff_utc:cutoff,packet_sha256:f.digest,source_population_query_id:f.permit.expectedSourcePopulationQueryId,
+   source_response_sha256:f.permit.expectedSourceResponseSha256,reviewed_source_rights_sha256:f.permit.expectedReviewedSourceRightsSha256,
+   source_expires_at_utc:"2035-11-24T12:30:00.000Z",lease_owner:owner,lease_generation:"1",lease_until_utc:"2035-11-24T11:59:30.000Z"};
+  const preDb={query:async(sql:string)=>{
+   if(sql.includes("phase5_cd_claim_signed_roster_v39"))return {rows:[row]};
+   if(sql.includes("phase5_cd_mark_write_started_v39")){marked++;return {rows:[{ok:true}]};}
+   throw Error("UNEXPECTED_QUERY");
+  }};
+  try{
+   const fence={taskId:"1",owner,generation:"1",packetSha256:f.digest};
+   await expect(persistP5V0079SingleBoundFlightPre(prePool as never,f.permit,{realV0088QueueFenceGh:fence,amendmentENativeRouteBoundGh:true})).rejects.toThrow("NO_REVIEWED_MAIN_SOURCE_RIGHTS_FROZEN_GO_OR_STOP_ACTIVE");
+   expect(connected).toBe(0);
+   const result=await runP5CdOneQueuedT24Witness(gateEnv,{
+    preDb:preDb as never,prePool:prePool as never,witnessPool:witnessPool as never,
+    rosterBytes:f.bytes,roster:f.roster,files:[{filePath:path,packetSha256:f.digest,bytes:f.json}]
+   });
+   expect(result.status).toBe("HOLD_T24_UNKNOWN_NO_AUTORETRY");
+   expect(marked).toBe(1);expect(connected).toBe(1);
+   expect(process.env.P5_CD_GH_PRE_ROSTER_SHA256).toBeUndefined();
+   const options={realV0088QueueFenceGh:fence,amendmentENativeRouteBoundGh:true as const,authenticatedT24RosterSha256:f.hash};
+   vi.stubEnv("P5_CD_GH_PRE_STOP","1");
+   await expect(persistP5V0079SingleBoundFlightPre(prePool as never,f.permit,options)).rejects.toThrow("NO_REVIEWED_MAIN_SOURCE_RIGHTS_FROZEN_GO_OR_STOP_ACTIVE");
+   vi.stubEnv("P5_CD_GH_PRE_STOP","0");
+   vi.stubEnv("P5_CD_GH_PRE_ROSTER_SHA256",h("f"));
+   await expect(persistP5V0079SingleBoundFlightPre(prePool as never,f.permit,options)).rejects.toThrow("INVALID_SCOPED_T24_ROSTER_HANDOFF");
+   expect(connected).toBe(1);
+  }finally{vi.unstubAllEnvs();}
+ });
  it("does not reap or veto another flight before the existing exact READY-only claim",async()=>{
   const f=fixture(),queries:string[]=[];
   const preDb={query:async(sql:string)=>{queries.push(sql);return {rows:[],rowCount:0};}};

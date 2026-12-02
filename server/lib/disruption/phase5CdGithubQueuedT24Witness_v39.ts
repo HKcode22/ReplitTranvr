@@ -166,6 +166,9 @@ export async function runP5CdOneQueuedT24Witness(
   const durable=await persistP5ReviewedT24PreAndIndependentWitness(
    deps.prePool,deps.witnessPool,permit,witnessReview,{
     ...(phase7?{phase7PrePreservation:phase7}:{}),
+    // released was validated against the exact singleton roster bytes
+    // above. Stage14 must use the same local digest, not a missing global.
+    authenticatedT24RosterSha256:released.rosterSha256,
     realV0088QueueFenceGh:{
      taskId:task.taskId,owner:task.leaseOwner,
      generation:task.leaseGeneration,packetSha256:task.packetSha256
