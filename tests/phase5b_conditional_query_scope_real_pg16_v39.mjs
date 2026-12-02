@@ -183,6 +183,51 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    assert.equal((await c.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
    assert.ok(!JSON.stringify(x).includes(pqi));
   });
+  await t.test("S035/T127 real PG16 shares day-grain packet counts across independent near-expiry originals",async()=>{
+   // All new rows are disposable fixtures. Retain the prior T127 original
+   // and remove these exact temporary keys before later independent tests.
+   const q4=digest("s035-same-day"),q5=digest("s035-empty-day"),foreign=digest("s035-foreign-manifest");
+   const p4="00000000-0000-0000-0000-000000000004",p5="00000000-0000-0000-0000-000000000005",unbound="00000000-0000-0000-0000-000000000006";
+   const paths=["fixture-s035-active-packet","fixture-s035-foreign-packet","fixture-s035-foreign-day5"];
+   const counts=async day=>(await c.query("SELECT count(*)::int rows,count(*) FILTER(WHERE kind='T24_PRE_PACKET')::int t24 FROM phase6_private.frozen_native_packet_v39 WHERE manifest_sha256=$1 AND run_day_index=$2",[m,day])).rows[0];
+   const old4=await counts(4);
+   try{
+    for(const [q,p,day,horizon] of [[q4,p4,4,"T-90m"],[q5,p5,5,"T-6h"]]){
+     const response=digest("s035-response-"+day);
+     await c.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,horizon,planned_dispatch_utc,rights_review_sha256,slot_id,airport_icao,state,prediction_cutoff_utc,service_window_start_utc,service_window_end_utc) VALUES($1,$2,$3,$4,$5,$6,'MID_B','WSSS','ACTIVE',$7,$8,$9)",[q,m,day,horizon,stamp(-1),rights,stamp(30),stamp(-1),stamp(4)]);
+     await c.query("INSERT INTO clean.fids_query_response(population_query_id,response_hash,raw_payload,raw_expired_at_utc,source_airport_icao,query_direction,available_at,raw_persisted_at_utc) VALUES($1,$2,'{}',NULL,'WSSS','Departure',$3,$4)",[p,response,stamp(-1),stamp(-2)]);
+     await c.query("INSERT INTO clean.phase5_fids_original_binding_v39(manifest_sha256,query_digest,reservation_sha256,population_query_id,bound_at_utc,normalized_members_count,response_hash,source_expires_at_utc,rights_review_sha256) VALUES($1,$2,$3,$4,$5,0,$6,$7,$8)",[m,q,digest("s035-reservation-"+day),p,stamp(-0.5),response,stamp(48/60),rights]);
+    }
+    await c.query("INSERT INTO clean.fids_query_response(population_query_id,response_hash,raw_payload,raw_expired_at_utc,source_airport_icao,query_direction,available_at,raw_persisted_at_utc) VALUES($1,$2,'{}',NULL,'WSSS','Departure',$3,$4)",[unbound,digest("s035-unbound"),stamp(-22),stamp(-23.25)]);
+    for(const [path,day,manifest] of [[paths[0],4,m],[paths[1],4,foreign],[paths[2],5,foreign]]){
+     const bytes=Buffer.from("synthetic metadata-only fixture");
+     await c.query("INSERT INTO phase6_private.frozen_native_packet_v39(logical_path,run_day_index,manifest_sha256,kind,retention_not_after_utc,externally_reviewed_at_utc,rights_sha256,content_sha256,payload_bytes) VALUES($1,$2,$3,'T24_PRE_PACKET',$4,$5,$6,$7,$8)",[path,day,manifest,expiry,reviewed,rights,digest(bytes),bytes]);
+    }
+    const day4=await counts(4),day5=await counts(5);
+    assert.deepEqual(day4,{rows:old4.rows+1,t24:old4.t24+1});
+    assert.deepEqual(day5,{rows:0,t24:0});
+    const report=await readInventory(c),near=report.nearExpiry;
+    assert.equal(near.globalEligibleNextHour,4);
+    assert.equal(near.studyScopedCandidates,3);
+    const shared=near.candidates.filter(x=>x.runDayIndex===4);
+    assert.equal(shared.length,2);
+    const view=x=>x.privatePacketsForStudyDay;
+    for(const row of shared)assert.deepEqual(view(row),{rows:day4.rows,t24PrePackets:day4.t24,sourceLinkedToThisOriginal:false});
+    assert.deepEqual(view(near.candidates.find(x=>x.runDayIndex===5)),{rows:0,t24PrePackets:0,sourceLinkedToThisOriginal:false});
+    const unscoped=near.candidates.find(x=>x.studyScope==="UNBOUND");
+    assert.ok(unscoped);assert.equal(unscoped.runDayIndex,null);
+    assert.deepEqual(view(unscoped),{rows:0,t24PrePackets:0,sourceLinkedToThisOriginal:false});
+    assert.equal(report.databaseWrites,0);assert.equal(report.providerCalls,0);
+    assert.equal(report.studyPreservation.trainingEligibilityCertified,false);
+    assert.equal((await c.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
+    assert.ok(!JSON.stringify(report).includes(unbound));
+   }finally{
+    await c.query("DELETE FROM clean.phase5_fids_original_binding_v39 WHERE population_query_id=ANY($1::uuid[])",[[p4,p5]]);
+    await c.query("DELETE FROM clean.fids_query_response WHERE population_query_id=ANY($1::uuid[])",[[p4,p5,unbound]]);
+    await c.query("DELETE FROM clean.phase5_fids_allowed_query_v39 WHERE query_digest=ANY($1::text[])",[[q4,q5]]);
+    await c.query("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=ANY($1::text[])",[paths]);
+   }
+  });
   await t.test("S009/S012 actual PG16 aggregate owner parity and function-only restricted ACL",async()=>{
    await c.query("ALTER TABLE clean.phase5_fids_allowed_query_v39 ADD COLUMN query_key text; ALTER TABLE clean.phase5_cd_pre_task_v39 ADD COLUMN task_id bigint, ADD COLUMN verified_snapshot_id bigint, ADD COLUMN verified_receipt_sha256 text, ADD COLUMN packet_sha256 text, ADD COLUMN selected_native_t_utc timestamptz, ADD COLUMN prediction_cutoff_utc timestamptz, ADD COLUMN reviewed_source_rights_sha256 text, ADD COLUMN source_expires_at_utc timestamptz, ADD COLUMN verified_at_utc timestamptz, ADD COLUMN flight_instance_id text; ALTER TABLE clean.flight_snapshots ADD COLUMN frame_hash text, ADD COLUMN config_hash text; ALTER TABLE phase7_private.pre_fragment_v39 ADD COLUMN packet_sha256 text, ADD COLUMN packet_bytes bytea; CREATE TABLE clean.phase5_t24_postcommit_witness_v39(snapshot_id bigint,flight_instance_id text,source_query_digest text,population_query_id text,fids_response_hash text,rights_review_sha256 text,frame_hash text,config_hash text,selected_t_native_utc timestamptz,t24_cutoff_utc timestamptz,post_pre_commit_db_observed_at_utc timestamptz); CREATE TABLE clean.adb_incident_stop(resolved boolean); CREATE TABLE phase6_private.signed_run_day_index_revision_v39(id bigint)");
    const role="phase6_private_frozen_reader_v39",login="phase6_private_reader_login_day8_ci";
