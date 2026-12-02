@@ -48,7 +48,7 @@ test("T040 real quiet scanner checks both repos and all active states",()=>{
 // The same owner readback must accept the already-authorized SOURCE-only
 // configuration and refuse unknown effective overrides, without mutations.
 const readbackPath=new URL("../scripts/v39_phase5b_post_cutover_pin_readonly.sh",import.meta.url);
-function runReadback({mode="SOURCE_ONLY",source="true",targetEnv={},relayEnv={},failEnv=false}={}){
+function runReadback({mode="SOURCE_ONLY",source="true",targetEnv={},relayEnv={},failEnv=false,targetEnvPages,relayEnvPages}={}){
  const m="a".repeat(40),r="b".repeat(40);
  const target={P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:m,P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:m,P7_EXPIRY_APPROVED_MAIN_SHA:m,
   P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:source,P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_FULL_RETENTION_BACKSTOP_ENABLED:"true",
@@ -57,15 +57,16 @@ function runReadback({mode="SOURCE_ONLY",source="true",targetEnv={},relayEnv={},
   P6_PRIVATE_EPOCH_EXPIRY_APPROVAL:"APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER",P7_EXPIRY_APPROVAL:"APPLY_P7_DUE_ONLY_NO_PROVIDER",
   P6_ROLLING_CONTROLLER_ENABLED:"1",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0"};
  const relay={TRAVNR_APPROVED_TARGET_MAIN_SHA:m,P6_RELAY_APPROVED_EXECUTABLE_SHA:r,TRAVNR_RELAY_ROLLING_ENABLED:"1",TRAVNR_RELAY_PRIMARY_ENABLED:"1",TRAVNR_RELAY_ROLLING_ROUTE:"INDEPENDENT_WAKE"};
- const vars=x=>JSON.stringify(Object.entries(x).map(([name,value])=>({name,value})));
+ const vars=x=>Object.entries(x).map(([name,value])=>({name,value}));
+ const pages=x=>JSON.stringify([{total_count:vars(x).length,variables:vars(x)}]);
  const mock=`gh(){
   case "$1:$2" in
    api:user) echo HKcode22;;
-   api:--paginate) case "$3" in
-    *ReplitTranvr/environments/*) [[ "$MOCK_FAIL_ENV" == 0 ]] || return 5; jq -c '.[]' <<<"$MOCK_TARGET_ENV";;
-    *TravnrClockRelay/environments/*) jq -c '.[]' <<<"$MOCK_RELAY_ENV";;
-    *ReplitTranvr/actions/variables*) jq -c '.[]' <<<"$MOCK_TARGET";;
-    *TravnrClockRelay/actions/variables*) jq -c '.[]' <<<"$MOCK_RELAY";;
+   api:--paginate) [[ "$3" == --slurp ]] || return 9; case "$4" in
+    *ReplitTranvr/environments/*) [[ "$MOCK_FAIL_ENV" == 0 ]] || return 5; printf '%s\n' "$MOCK_TARGET_ENV";;
+    *TravnrClockRelay/environments/*) printf '%s\n' "$MOCK_RELAY_ENV";;
+    *ReplitTranvr/actions/variables*) printf '%s\n' "$MOCK_TARGET";;
+    *TravnrClockRelay/actions/variables*) printf '%s\n' "$MOCK_RELAY";;
     *) return 9;; esac;;
    api:repos/HKcode22/ReplitTranvr/git/ref/heads/main) echo "$MOCK_MAIN";;
    api:repos/HKcode22/TravnrClockRelay/git/ref/heads/main) echo "$MOCK_RELAY_MAIN";;
@@ -74,7 +75,7 @@ function runReadback({mode="SOURCE_ONLY",source="true",targetEnv={},relayEnv={},
  }
  export -f gh
  bash "$MOCK_SCRIPT" "$MOCK_MAIN" "$MOCK_RELAY_MAIN" "$MOCK_MODE"`;
- return spawnSync("bash",["-c",mock],{encoding:"utf8",timeout:20000,env:{...process.env,MOCK_MAIN:m,MOCK_RELAY_MAIN:r,MOCK_SCRIPT:decodeURIComponent(readbackPath.pathname),MOCK_MODE:mode,MOCK_TARGET:vars(target),MOCK_RELAY:vars(relay),MOCK_TARGET_ENV:vars(targetEnv),MOCK_RELAY_ENV:vars(relayEnv),MOCK_FAIL_ENV:failEnv?"1":"0"}});
+ return spawnSync("bash",["-c",mock],{encoding:"utf8",timeout:20000,env:{...process.env,MOCK_MAIN:m,MOCK_RELAY_MAIN:r,MOCK_SCRIPT:decodeURIComponent(readbackPath.pathname),MOCK_MODE:mode,MOCK_TARGET:pages(target),MOCK_RELAY:pages(relay),MOCK_TARGET_ENV:targetEnvPages??pages(targetEnv),MOCK_RELAY_ENV:relayEnvPages??pages(relayEnv),MOCK_FAIL_ENV:failEnv?"1":"0"}});
 }
 test("T076 SOURCE_ONLY owner readback preserves existing enablement and retention; PAUSED remains supported",()=>{
  for(const cfg of [{},{mode:"PAUSED",source:"false"}]){
@@ -96,6 +97,37 @@ test("T076 fails closed on protected route, retention approval, conditional acti
  const unavailable=runReadback({failEnv:true});
  assert.equal(unavailable.status,5,unavailable.stderr+unavailable.stdout);
  assert.doesNotMatch(unavailable.stdout+unavailable.stderr,/PASS_SOURCE_ONLY_NO_WRITES|parse error|UNEXPECTED_GH/);
+});
+
+test("T076 complete scoped pin metadata is required before absence can be certified",()=>{
+ const row=(name,value)=>({name,value});
+ const page=(total_count,variables)=>({total_count,variables});
+ // A complete empty environment genuinely inherits the repository.
+ const empty=runReadback({targetEnvPages:JSON.stringify([page(0,[])])});
+ assert.equal(empty.status,0,empty.stderr+empty.stdout);
+ // Actual complete multi-page inventory accepts only exact matching pins.
+ const complete=runReadback({targetEnvPages:JSON.stringify([
+  page(2,[row("P6_PRIVATE_POST_PARENT_ENABLED","false")]),
+  page(2,[row("P7_EXPIRY_ENABLED","true")])])});
+ assert.equal(complete.status,0,complete.stderr+complete.stdout);
+ for(const bad of [
+  "", "not-json WITHHELD_METADATA", "[]", "{}", "[]\n[]",
+  JSON.stringify([page(1,[])]),
+  JSON.stringify([page(1,[row("P6_PRIVATE_POST_PARENT_ENABLED","__ABSENT__")])]),
+  JSON.stringify([page(2,[row("P7_EXPIRY_ENABLED","true")]),page(2,[row("P7_EXPIRY_ENABLED","true")])]),
+  JSON.stringify([page(1,[row("P7_EXPIRY_ENABLED","true")]),page(2,[row("P6_PRIVATE_POST_PARENT_ENABLED","false")])]),
+  JSON.stringify([page(1,[row("", "true")])]),
+  JSON.stringify([page(1,[row("P7_EXPIRY_ENABLED",true)])]),
+  JSON.stringify([page(0.5,[])]),
+  JSON.stringify([page(0,null)])
+ ]){
+  for(const scope of ["targetEnvPages","relayEnvPages"]){
+   const x=runReadback({[scope]:bad});
+   assert.equal(x.status,2,x.stderr+x.stdout);
+   assert.match(x.stderr,/HOLD_POST_CUTOVER_VARIABLE_METADATA_MALFORMED/);
+   assert.doesNotMatch(x.stdout+x.stderr,/P6_POST_CUTOVER_VARIABLE_READBACK_PASS|WITHHELD_METADATA|parse error|UNEXPECTED_GH/);
+  }
+ }
 });
 
 const sourceCutover=readFileSync(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url),"utf8");

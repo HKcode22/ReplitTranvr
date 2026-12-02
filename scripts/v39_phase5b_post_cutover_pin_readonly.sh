@@ -17,8 +17,26 @@ check(){ if [[ "$2" == "$3" ]];then printf 'PASS %s=%s\n' "$1" "$2";else printf 
 load(){
  local repo="$1" env="$2" dest="$3" endpoint
  if [[ "$env" == repo ]];then endpoint="repos/$repo/actions/variables";else endpoint="repos/$repo/environments/$env/variables";fi
- # List authenticated variable metadata; an API failure is never interpreted as absent.
- gh api --paginate "$endpoint?per_page=100" --jq '.variables[] | {name,value}' | jq -s '.' > "$dest"
+ # Same complete-page contract as the paused verification helper. A
+ # truncated or malformed authenticated response is not an absent override.
+ # Keep this standalone: historical launchers download the exact old blob.
+ local pages
+ pages="$(gh api --paginate --slurp "$endpoint?per_page=100" 2>/dev/null)" || {
+  local rc=$?; echo "HOLD_POST_CUTOVER_VARIABLE_METADATA_UNVERIFIED" >&2; return "$rc";
+ }
+ if ! jq -sce '
+   if length!=1 then error("variable document count") else .[0] end |
+   if type=="array" and length>0 and all(.[];
+    (.variables|type)=="array" and (.total_count|type)=="number" and
+    .total_count>=0 and .total_count==(.total_count|floor)) then
+    . as $p | [.[].variables[]] as $v |
+    if all($p[];.total_count==$p[0].total_count) and ($v|length)==$p[0].total_count and
+     all($v[];(.name|type)=="string" and (.name|length)>0 and (.value|type)=="string" and .value!="__ABSENT__") and
+     ([$v[].name]|unique|length)==($v|length)
+    then $v|map({name,value}) else error("variable metadata") end
+   else error("variable pages") end' <<<"$pages" > "$dest" 2>/dev/null;then
+  echo "HOLD_POST_CUTOVER_VARIABLE_METADATA_MALFORMED" >&2;exit 2
+ fi
 }
 value(){ jq -r --arg k "$2" '[.[]|select(.name==$k)|.value] | if length==0 then "__ABSENT__" elif length==1 then .[0] else error("duplicate variable") end' "$1"; }
 required(){ check "$1/$3" "$(value "$2" "$3")" "$4"; }
