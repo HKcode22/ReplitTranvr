@@ -17,3 +17,9 @@ Its SQL preview function checks all three hashes, computes the nominal horizon c
 ## Remaining S024 boundary
 
 S024 remains `ENG_OPEN`. No actual reviewed prospective manifest or signed profile exists here. The SQL preview is not connected to claim selection, the Stage14 writer, or the database-clock waiter. A later reviewed successor must bind the profile through all those paths while preserving cutoff, source availability and commit-margin checks. No production migration, timing change, provider request, or paid action was made.
+
+## Verified-review trace extension — December 2
+
+The staged profile now also stores the review digest and reviewer-key fingerprint that the TypeScript verifier has already verified, and the SQL preview returns those values for traceability. Both fields require lowercase SHA-256 form and remain covered by the immutable-row trigger. PostgreSQL does not authenticate the signature; V0123 still seeds no profile and leaves the PRE writer without profile or preview access. The expanded disposable PG16 regression also rejects malformed review metadata while preserving the non-admitting result.
+
+This extension is tracked separately as I223/T220 because the earlier I222/T219 boundary and geometry coverage had already been closed. Exact-head checks for the extension are pending; no production migration, runtime admission, or scientific acceptance is implied.

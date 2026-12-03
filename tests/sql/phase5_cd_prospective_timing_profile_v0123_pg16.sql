@@ -1,15 +1,40 @@
 BEGIN;
 INSERT INTO clean.phase5_cd_pre_timing_profile_v39(
  manifest_sha256,protocol_sha256,policy_sha256,
+ review_sha256,reviewer_fingerprint_sha256,
  t24_early_window_seconds,t6_early_window_seconds,t90_early_window_seconds,
  commit_margin_ms)
-VALUES(repeat('a',64),repeat('b',64),repeat('c',64),900,900,300,2000);
+VALUES(repeat('a',64),repeat('b',64),repeat('c',64),repeat('d',64),repeat('e',64),900,900,300,2000);
 
 DO $checks$
 DECLARE r record;
 DECLARE base_native timestamptz:='2035-11-25 12:00:00+00';
 DECLARE t6_cutoff timestamptz:='2035-11-25 06:00:00+00';
 BEGIN
+ BEGIN
+  INSERT INTO clean.phase5_cd_pre_timing_profile_v39(
+   manifest_sha256,protocol_sha256,policy_sha256,
+   review_sha256,reviewer_fingerprint_sha256,
+   t24_early_window_seconds,t6_early_window_seconds,t90_early_window_seconds,
+   commit_margin_ms)
+  VALUES(repeat('f',64),repeat('b',64),repeat('c',64),
+   'not-a-review-digest',repeat('e',64),900,900,300,2000);
+  RAISE EXCEPTION 'P5_CD_V0123_ACCEPTED_INVALID_REVIEW_DIGEST';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+
+ BEGIN
+  INSERT INTO clean.phase5_cd_pre_timing_profile_v39(
+   manifest_sha256,protocol_sha256,policy_sha256,
+   review_sha256,reviewer_fingerprint_sha256,
+   t24_early_window_seconds,t6_early_window_seconds,t90_early_window_seconds,
+   commit_margin_ms)
+  VALUES(repeat('f',64),repeat('b',64),repeat('c',64),
+   repeat('d',64),'not-a-reviewer-fingerprint',900,900,300,2000);
+  RAISE EXCEPTION 'P5_CD_V0123_ACCEPTED_INVALID_REVIEWER_FINGERPRINT';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+
  SELECT * INTO r FROM clean.phase5_cd_preview_prospective_pre_timing_v39(
   repeat('a',64),repeat('b',64),repeat('c',64),'T-6h',base_native,
   t6_cutoff-INTERVAL '15 minutes 1 millisecond');
@@ -17,6 +42,8 @@ BEGIN
     OR r.window_open_utc<>t6_cutoff-INTERVAL '15 minutes'
     OR r.commit_margin_boundary_utc<>t6_cutoff-INTERVAL '2 seconds'
     OR r.observed_lead_ms<>22500001 OR r.admission_authorized IS DISTINCT FROM false
+    OR r.review_sha256<>repeat('d',64)
+    OR r.reviewer_fingerprint_sha256<>repeat('e',64)
  THEN RAISE EXCEPTION 'P5_CD_V0123_T6_PRE_WINDOW_OPEN_BOUNDARY_FAILED'; END IF;
 
  SELECT * INTO r FROM clean.phase5_cd_preview_prospective_pre_timing_v39(

@@ -31,6 +31,10 @@ CREATE TABLE clean.phase5_cd_pre_timing_profile_v39 (
    CHECK(protocol_sha256 ~ '^[0-9a-f]{64}$'),
  policy_sha256 text NOT NULL
    CHECK(policy_sha256 ~ '^[0-9a-f]{64}$'),
+ review_sha256 text NOT NULL
+   CHECK(review_sha256 ~ '^[0-9a-f]{64}$'),
+ reviewer_fingerprint_sha256 text NOT NULL
+   CHECK(reviewer_fingerprint_sha256 ~ '^[0-9a-f]{64}$'),
  t24_early_window_seconds integer NOT NULL CHECK(t24_early_window_seconds=900),
  t6_early_window_seconds integer NOT NULL CHECK(t6_early_window_seconds=900),
  t90_early_window_seconds integer NOT NULL CHECK(t90_early_window_seconds=300),
@@ -38,7 +42,7 @@ CREATE TABLE clean.phase5_cd_pre_timing_profile_v39 (
  created_at_utc timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 COMMENT ON TABLE clean.phase5_cd_pre_timing_profile_v39 IS
- 'Prospective S024 profile identity only. A digest is not a signature or approval. No rows are seeded by V0123; execution remains on legacy windows until a separately reviewed SQL/runtime/admission successor.';
+ 'Prospective S024 profile and verified review identity only. Review digest and reviewer fingerprint are trace metadata; they do not verify a signature inside PostgreSQL. No rows are seeded by V0123; execution remains on legacy windows until a separately reviewed SQL/runtime/admission successor.';
 REVOKE ALL ON TABLE clean.phase5_cd_pre_timing_profile_v39 FROM PUBLIC;
 REVOKE ALL ON TABLE clean.phase5_cd_pre_timing_profile_v39
  FROM phase5_fids_pre_writer_prod_20261107;
@@ -61,7 +65,8 @@ CREATE FUNCTION clean.phase5_cd_preview_prospective_pre_timing_v39(
 ) RETURNS TABLE(
  nominal_cutoff_utc timestamptz,window_open_utc timestamptz,
  commit_margin_boundary_utc timestamptz,observed_lead_ms bigint,
- status text,admission_authorized boolean
+ status text,admission_authorized boolean,
+ review_sha256 text,reviewer_fingerprint_sha256 text
 )
 LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp
 AS $preview$
@@ -103,7 +108,7 @@ BEGIN
    CASE WHEN left_ms<=2000 THEN 'MISSED'
         WHEN left_ms>early_seconds*1000 THEN 'EARLY'
         ELSE 'DUE' END,
-   false;
+   false,profile.review_sha256,profile.reviewer_fingerprint_sha256;
 END $preview$;
 REVOKE ALL ON FUNCTION clean.phase5_cd_preview_prospective_pre_timing_v39(
  text,text,text,text,timestamptz,timestamptz) FROM PUBLIC;
