@@ -15,3 +15,9 @@ export function publishP6DayEpochIndexRevisionOnce(input:{
 }):Promise<{status:"ONE_DAY_INDEX_COMMITTED_SEPARATE_READBACK_REQUIRED_NO_GO";runDayIndex:number;revision:number;indexSha256:string;registryCount:number;independentPostcommitReadbackRequired:true;providerCalls:0;githubDispatches:0;phase6PaidGo:false}>;
 
 export function readP6DayEpochRestrictedPublisherClock(client:{query:(sql:string,values?:any[])=>Promise<any>},login:string):Promise<string>;
+
+/** Existing caller-owned read snapshot; the callback must throw on a hold. */
+export function withP6DayEpochReadSnapshot<T>(
+ client:{query:(sql:string,values?:any[])=>Promise<any>},
+ kind:"packet"|"index"|"review"|"full",read:()=>Promise<T>,hold:(reason:string)=>never
+):Promise<T>;

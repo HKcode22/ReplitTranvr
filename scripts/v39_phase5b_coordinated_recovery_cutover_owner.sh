@@ -80,27 +80,27 @@ guard_paused(){
   guard_value "$j" "$e" "$k" false disabled
  done
 }
-paused(){
- local j e
+# Both pause and retention checks at a single action boundary use the
+# same complete target snapshot. A later boundary always reads it again.
+guard_target_paused_retention(){
+ local head="${1:-}" e j
  for e in repo "$ENV";do
   j="$(vars "$R" "$e")" || hold VARIABLE_LIST_UNVERIFIED
   guard_paused "$j" "$e"
+  guard_keys "$j" "$e" true "$TARGET_RETENTION_FLAGS"
+  if [[ -n "$head" ]];then guard_keys "$j" "$e" "$head" "$TARGET_EXECUTABLE_PINS";fi
  done
 }
-retention(){
- guard_set "$R" true "$TARGET_RETENTION_FLAGS" "$ENV"
+paused_retention(){
+ guard_target_paused_retention
  guard "$L" TRAVNR_RELAY_PRIMARY_ENABLED 1 travnr-target-forward travnr-cron-audit
 }
 # At the same before/after retention boundary, use a single complete inventory
 # per scope for every applicable predicate. Do not cache across the action.
 guard_baseline_scope(){
  local head="$1" e j
- for e in repo "$ENV";do
-  j="$(vars "$R" "$e")" || hold VARIABLE_LIST_UNVERIFIED
-  guard_paused "$j" "$e"
-  guard_keys "$j" "$e" true "$TARGET_RETENTION_FLAGS"
-  guard_keys "$j" "$e" "$head" "$TARGET_EXECUTABLE_PINS"
- done
+ [[ -n "$head" ]] || hold BASELINE_HEAD_REQUIRED
+ guard_target_paused_retention "$head"
  for e in repo travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal;do
   j="$(vars "$L" "$e")" || hold VARIABLE_LIST_UNVERIFIED
   guard_value "$j" "$e" TRAVNR_APPROVED_TARGET_MAIN_SHA "$head"
@@ -247,7 +247,7 @@ ci "$R" "$H" 46
 ci "$L" "$RH" 4
 ts="$(statecheck "$R" 976 "$OLD" "$H")"
 ls="$(statecheck "$L" 30 "$ROLD" "$RH")"
-paused;retention
+paused_retention
 if [[ "$ts" == OPEN ]];then drain;else wait_quiet target 12 15;fi
 guard "$L" TRAVNR_RELAY_ROLLING_ENABLED 1 travnr-target-forward travnr-cron-audit
 guard "$L" TRAVNR_RELAY_ROLLING_ROUTE INDEPENDENT_WAKE travnr-target-forward
@@ -259,26 +259,26 @@ if [[ "$ts" == OPEN ]];then
  guard_set "$R" "$OLD" "$TARGET_EXECUTABLE_PINS" "$ENV"
  guard "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$OLD" travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal
  bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD"
- paused;retention;drain
+ paused_retention;drain
  stage=TARGET_MERGE
  merge_exact "$R" 976 "$OLD" "$H"
 fi
 NEW="$(main "$R")"
 [[ "$(statecheck "$R" 976 "$OLD" "$H")" == MERGED ]] || hold TARGET_NOT_MERGED
 stage=TARGET_PINS
-paused;retention
+paused_retention
 pin_set "$R" "$OLD" "$NEW" "$TARGET_EXECUTABLE_PINS" "$ENV"
 pin "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$OLD" "$NEW" travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal
 stage=NEW_MAIN_RETENTION
 bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$NEW"
 stage=RELAY_MERGE_AND_PIN
-paused;retention
+paused_retention
 if [[ "$ls" == OPEN ]];then
  guard "$L" P6_RELAY_APPROVED_EXECUTABLE_SHA "$ROLD" travnr-target-forward travnr-cron-audit
  # Target is already exactly merged and retention verified. Wait on read-only
  # status before the relay merge; do not repeat the lengthy target cutover.
  wait_quiet relay 12 15
- paused;retention
+ paused_retention
  guard "$L" P6_RELAY_APPROVED_EXECUTABLE_SHA "$ROLD" travnr-target-forward travnr-cron-audit
  # Last status check is immediately before merge; if another scheduled run
  # arrives during variable readback, wait again under the same bounds.
@@ -289,7 +289,7 @@ RNEW="$(main "$L")"
 [[ "$(statecheck "$L" 30 "$ROLD" "$RH")" == MERGED ]] || hold RELAY_NOT_MERGED
 pin "$L" P6_RELAY_APPROVED_EXECUTABLE_SHA "$ROLD" "$RNEW" travnr-target-forward travnr-cron-audit
 stage=FINAL_READBACK
-paused;retention;wait_quiet target 12 15
+paused_retention;wait_quiet target 12 15
 [[ "$(main "$R")" == "$NEW" && "$(main "$L")" == "$RNEW" ]] || hold FINAL_MAIN_DRIFT
 guard "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$NEW" travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal
 guard "$L" TRAVNR_RELAY_ROLLING_ENABLED 1 travnr-target-forward travnr-cron-audit
