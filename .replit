@@ -38,7 +38,7 @@ externalPort = 80
 [deployment]
 deploymentTarget = "autoscale"
 run = ["env", "V39_CALLBACK_ONLY_RUNTIME=1", "V39_WORKSPACE_RUNTIME_OWNER_MODE=replit-published-deployment", "V39_RUNTIME_DURABILITY_CLASS=autoscale", "V39_GATE05_DURABLE_CUSTODY_REQUIRED=1", "node", "dist/index.mjs"]
-build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "6fcc19f9fe790c8332b52c35409d974f8983769a"]
+build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "a7b0d9001f0846b59103680f7b374920a287bb47"]
 
 [userenv]
 
