@@ -231,6 +231,36 @@ describe("authenticated zero-eligible publication",()=>{
   const r=await publishP6OneConditionalPost(x.input);expect(r).toMatchObject({status:"CONDITIONAL_POST_PUBLICATION_CENSORED_NO_ELIGIBLE_GROUP",indexRevision:9,signedCandidateCount:0,actualEligibleCount:0,postPacketsIssued:0,providerCalls:0,paidReservations:0,phase6PaidGo:false});
   expect(r).not.toHaveProperty("postPacketSha256");expect(x.resources.preflight).toHaveBeenCalledTimes(2);expect(publication.read).toHaveBeenCalledTimes(1);expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false}});
+ function mixed(x:ReturnType<typeof f>){
+  const standalone={flightInstanceId:"leg:g5a:"+sha("standalone"),expectedSelectedTNativeUtc:"2035-11-25T12:00:00.000Z",expectedPacketSha256:sha("standalone PRE")};
+  const witnessed={flightInstanceId:"leg:g5a:"+sha("witnessed"),expectedSelectedTNativeUtc:"2035-11-25T12:30:00.000Z",expectedPacketSha256:sha("witnessed PRE"),expectedT24ReceiptSha256:sha("T24 witness")};
+  const candidates=[standalone,witnessed];
+  Object.assign(publication.page,{eligibleCount:2,totalCandidateCount:2,pageCandidateCount:2,privateCandidates:candidates,privateDecisions:candidates.map(p=>({flightInstanceId:p.flightInstanceId,status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW"}))});
+  // Stop the real publisher at the retained packet read, after its
+  // actual selection and signed-registry lookup. Only the witnessed
+  // digest is in this deliberately bounded fixture.
+  const registry=Buffer.from(JSON.stringify({entries:[{expectedQueryDigestSha256:x.input.sourceQuerySha256,expectedHorizon:"T-6h",expectedPacketSha256:witnessed.expectedPacketSha256,filePath:"witnessed.json"}]}));
+  publication.current.index.privateParsedIndex.entries=[{lane:"LATER_PRE",runDayIndex:5,filePath:"registry.json",fileSha256:sha(registry)}];
+  publication.current.index.getFrozen=vi.fn(()=>registry);
+  x.reader.query.mockImplementation(async(sql:string)=>{
+   if(sql.startsWith("BEGIN"))throw Error("SYNTHETIC_RETAINED_READ_BOUNDARY");
+   return {rowCount:0,rows:[]};
+  });
+  return {standalone,witnessed};
+ }
+ it("T224 selects the witnessed peer even when an earlier retained standalone PRE is eligible",async()=>{const x=f();try{
+  mixed(x);
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_RETAINED_READ_BOUNDARY");
+  expect(publication.current.index.getFrozen).toHaveBeenCalledTimes(1);
+  expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
+ it.each(["explicit standalone","standalone only"])("T224 preserves %s as a distinct unresolved integration, never empty or another task",async mode=>{const x=f();try{
+  const {standalone}=mixed(x);
+  if(mode==="explicit standalone")x.input.prePacketSha256=standalone.expectedPacketSha256;
+  else Object.assign(publication.page,{eligibleCount:1,totalCandidateCount:1,pageCandidateCount:1,privateCandidates:[standalone],privateDecisions:publication.page.privateDecisions.slice(0,1)});
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("STANDALONE_T6_REVIEW_AND_PUBLICATION_INTEGRATION_REQUIRED");
+  expect(publication.read).not.toHaveBeenCalled();expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
  it.each(["incomplete","stale","index drift","foreign selector","unknown read","existing packet","PRE window open"])("keeps %s as HOLD, never censored",async mode=>{const x=f();try{
   if(mode==="incomplete")publication.page.remainingAfterPageCount=1;
   if(mode==="stale")publication.current.index.redactedSummary.observedDbClockUtc="2035-11-25T05:08:00.001Z";

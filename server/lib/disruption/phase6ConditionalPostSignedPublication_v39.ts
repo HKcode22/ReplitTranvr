@@ -125,7 +125,14 @@ export async function publishP6OneConditionalPost(input:{resources:Resources;rea
  const candidates=page.privateCandidates.filter((p:any)=>eligible.has(p.flightInstanceId)&&(!input.prePacketSha256||p.expectedPacketSha256===input.prePacketSha256))
   .sort((a:any,b:any)=>a.expectedSelectedTNativeUtc.localeCompare(b.expectedSelectedTNativeUtc)||a.flightInstanceId.localeCompare(b.flightInstanceId));
  if(!candidates.length||input.prePacketSha256&&candidates.length!==1)hold("NO_REAL_ELIGIBLE_PROSPECTIVE_T6_GROUP");
- const selected=candidates[0],current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
+ // This existing publisher admits only witnessed pairs. The authenticated
+ // registry also carries standalone later PREs with no T24 digest. Do not
+ // let an earlier standalone candidate veto a witnessed peer, silently
+ // switch an explicitly selected task, or count standalone evidence as
+ // absent. Absence of a digest is NOT proof of independent missingness.
+ const selected=candidates.find((p:any)=>p.expectedT24ReceiptSha256!==undefined);
+ if(!selected) return hold("STANDALONE_T6_REVIEW_AND_PUBLICATION_INTEGRATION_REQUIRED");
+ const current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
  if(current.index.redactedSummary.indexSha256!==page.privateIndexSha256)hold("CURRENT_DAY_CHANGED_BEFORE_REVIEW");
  const found=exactPreEntry(current,sourceQuerySha256,selected.expectedPacketSha256),pre=await readExactPre(readerClient,trust,found,selected.expectedPacketSha256);
  const actual=await r.withPre(pre.bytes,readP6ActualConditionalPreGroup),fresh=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
