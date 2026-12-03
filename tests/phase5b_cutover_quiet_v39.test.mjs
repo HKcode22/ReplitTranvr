@@ -603,16 +603,18 @@ test("T217 coordinated guard checks multiple keys in one complete fresh inventor
  const guardDefs=text.slice(text.indexOf("vars(){"),text.indexOf("# BEGIN EXACT POSTMERGE RETENTION ONLY"));
  const shell=`set -Eeuo pipefail
 hold(){ echo HOLD_$1 >&2;exit 2; }
+calls=$(mktemp); trap 'rm -f "$calls"' EXIT
 ${guardDefs}
 gh(){
  [[ "$1:$2:$3" == api:--paginate:--slurp ]] || exit 19
- echo READ_SCOPE >&2
+ echo READ_SCOPE >> "$calls"
  if [[ "$4" == *environments* ]];then echo '[{"total_count":0,"variables":[]}]'
  else echo '[{"total_count":2,"variables":[{"name":"A","value":"on"},{"name":"B","value":"on"}]}]';fi
 }
 guard_set repo on "A B" protected
+cat "$calls"
 echo PASS`;
  const x=spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000});
  assert.equal(x.status,0,x.stderr);assert.match(x.stdout,/PASS/);
- assert.equal((x.stderr.match(/READ_SCOPE/g)??[]).length,2);
+ assert.equal((x.stdout.match(/READ_SCOPE/g)??[]).length,2);
 });
