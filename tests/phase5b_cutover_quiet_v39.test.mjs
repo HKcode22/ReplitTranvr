@@ -509,50 +509,6 @@ test("T217 postmerge-only reuse of pinned baseline is fail-closed and does not e
  }
 });
 
-const coordinatedCutover=readFileSync(new URL("../scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh",import.meta.url),"utf8");
-const coordinatedMerge=coordinatedCutover.slice(coordinatedCutover.indexOf("merge_exact(){"),coordinatedCutover.indexOf("\npin(){"));
-function runOwnerMergeGuard(draft,alreadyMerged=false,method="merge"){
- const metadata={mergeable:"MERGEABLE",statusCheckRollup:[{status:"COMPLETED",conclusion:"SUCCESS"}],isDraft:draft};
- const shell=`set -Eeuo pipefail
- marker=$(mktemp); trap 'rm -f "$marker"' EXIT
- hold(){ echo "HOLD_$1" >&2; exit 2; }
- statecheck(){ if [[ "$MOCK_ALREADY_MERGED" == 1 || -s "$marker" ]];then echo MERGED;else echo OPEN;fi; }
- pr(){ printf '%s\\n' "$MOCK_PR"; }
- gh(){
-  case "$1:$2" in
-   api:repos/target) case "$4" in .allow_merge_commit) [[ "$MOCK_METHOD" == merge ]] \u0026\u0026 echo true || echo false;; .allow_squash_merge) [[ "$MOCK_METHOD" == squash ]] \u0026\u0026 echo true || echo false;; *) return 19;; esac;;
-   pr:merge) [[ "$*" == "pr merge 17 -R target --$MOCK_METHOD --match-head-commit reviewed" ]] || return 19; echo "MERGE_$MOCK_METHOD"; echo merged \u003e "$marker";;
-   *) echo UNEXPECTED_GH_OWNER_OPERATION \u003e\u00262; return 19;;
-  esac
- }
- `+coordinatedMerge+`\nmerge_exact target 17 old reviewed\necho DONE`;
- return spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_PR:JSON.stringify(metadata),MOCK_ALREADY_MERGED:alreadyMerged?"1":"0",MOCK_METHOD:method}});
-}
-test("T040 coordinated recovery cutover refuses to promote draft or ambiguous PR state",()=>{
- for(const state of [true,undefined,null,"false",0]){
-  const r=runOwnerMergeGuard(state);
-  assert.equal(r.status,2,r.stderr+r.stdout);
-  assert.match(r.stderr,/HOLD_OWNER_DRAFT_PROMOTION_REQUIRED/);
-  assert.doesNotMatch(r.stdout+r.stderr,/MERGE_merge|MERGE_squash|UNEXPECTED_GH_OWNER_OPERATION|DONE/);
- }
-});
-test("T040 coordinated recovery exact merge accepts only explicitly promoted PRs",()=>{
- for(const method of ["merge","squash"]){
-  const r=runOwnerMergeGuard(false,false,method);
-  assert.equal(r.status,0,r.stderr+r.stdout);
-  assert.match(r.stdout,new RegExp("MERGE_"+method));
-  assert.match(r.stdout,/DONE/);
-  assert.doesNotMatch(r.stderr,/UNEXPECTED_GH_OWNER_OPERATION/);
- }
-});
-test("T040 coordinated recovery treats already merged as no-mutation success",()=>{
- const r=runOwnerMergeGuard(undefined,true);
- assert.equal(r.status,0,r.stderr+r.stdout);
- assert.match(r.stdout,/DONE/);
- assert.doesNotMatch(r.stdout+r.stderr,/MERGE_merge|MERGE_squash|UNEXPECTED_GH_OWNER_OPERATION/);
-});
-
-
 test("T217 exact-current-main owner mode calls baseline selector and rejects main, paid-route, override and blob drift",()=>{
  // Hermetic fake helper checks selector arguments; production independently
  // validates the SHA-256 Git blob before executing its existing real helper.
@@ -589,4 +545,45 @@ test("T217 exact-current-main owner mode calls baseline selector and rejects mai
   assert.match(bad.stderr,new RegExp("HOLD_P5B_COORDINATED_CUTOVER stage=POSTMERGE_FULL_RETENTION_BASELINE reason="+reason));
   assert.doesNotMatch(bad.stdout,/MOCK_BASELINE_SELECTED_NOT_EXECUTED|P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE/);
  }
+});
+
+
+const mergeFn=text.slice(text.indexOf("merge_exact(){"),text.indexOf("\npin(){"));
+function runOwnerMergeGuard(draft,alreadyMerged=false,method="merge"){
+ const metadata={mergeable:"MERGEABLE",statusCheckRollup:[{status:"COMPLETED",conclusion:"SUCCESS"}],isDraft:draft};
+ const shell=`set -Eeuo pipefail
+ marker=$(mktemp); trap 'rm -f "$marker"' EXIT
+ hold(){ echo "HOLD_$1" >&2; exit 2; }
+ statecheck(){ if [[ "$MOCK_ALREADY_MERGED" == 1 || -s "$marker" ]];then echo MERGED;else echo OPEN;fi; }
+ pr(){ printf '%s\\n' "$MOCK_PR"; }
+ gh(){
+  case "$1:$2" in
+   api:repos/target) case "$4" in .allow_merge_commit) [[ "$MOCK_METHOD" == merge ]] && echo true || echo false;; .allow_squash_merge) [[ "$MOCK_METHOD" == squash ]] && echo true || echo false;; *) return 19;; esac;;
+   pr:merge) [[ "$*" == "pr merge 17 -R target --$MOCK_METHOD --match-head-commit reviewed" ]] || return 19; echo "MERGE_$MOCK_METHOD"; echo merged > "$marker";;
+   *) echo UNEXPECTED_GH_OWNER_OPERATION >&2; return 19;;
+  esac
+ }
+ `+mergeFn+`\nmerge_exact target 17 old reviewed\necho DONE`;
+ return spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_PR:JSON.stringify(metadata),MOCK_ALREADY_MERGED:alreadyMerged?"1":"0",MOCK_METHOD:method}});
+}
+test("T040 owner-only draft promotion refuses true, missing, null and nonboolean states",()=>{
+ for(const state of [true,undefined,null,"false",0]){
+  const r=runOwnerMergeGuard(state);
+  assert.equal(r.status,2,r.stderr+r.stdout);
+  assert.match(r.stderr,/HOLD_OWNER_DRAFT_PROMOTION_REQUIRED/);
+  assert.doesNotMatch(r.stdout+r.stderr,/MERGE_merge|MERGE_squash|UNEXPECTED_GH_OWNER_OPERATION|DONE/);
+ }
+});
+test("T040 explicitly ready exact-head merge and squash still work",()=>{
+ for(const method of ["merge","squash"]){
+  const r=runOwnerMergeGuard(false,false,method);
+  assert.equal(r.status,0,r.stderr+r.stdout);
+  assert.match(r.stdout,new RegExp("MERGE_"+method));assert.match(r.stdout,/DONE/);
+  assert.doesNotMatch(r.stderr,/UNEXPECTED_GH_OWNER_OPERATION/);
+ }
+});
+test("T040 already merged remains a no-mutation success",()=>{
+ const r=runOwnerMergeGuard(undefined,true);
+ assert.equal(r.status,0,r.stderr+r.stdout);assert.match(r.stdout,/DONE/);
+ assert.doesNotMatch(r.stdout+r.stderr,/MERGE_merge|MERGE_squash|UNEXPECTED_GH_OWNER_OPERATION/);
 });
