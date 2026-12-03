@@ -147,6 +147,28 @@ suite("bounded primary expiry actual PG16",()=>{
    const ro=await runP5PrimaryExpiry({...options,apply:false});
    expect(ro).toMatchObject({status:"PRIMARY_FIDS_VERIFY_ONLY_NO_WRITES",databaseWrites:0,before:{eligibleOriginals:1},distinctDbActorsVerified:true});
    expect(await cleared(old.pid)).toBe(false);
+   // T209: actual distinct actor/catalog verification with driver ACK faults.
+   // No sweep, receipt or STOP may follow an uncertain actor transaction.
+   for(const actor of ["writer","reader"] as const){
+    for(const fault of ["BEGIN","ROLLBACK"] as const){
+     const original=actor==="writer"?w:r,calls:string[]=[],released:(Error|undefined)[]=[];
+     const damaged={connect:async()=>{
+      const c=await original.connect();
+      return {query:async(...args:any[])=>{
+       calls.push(args[0]);
+       const result=await (c.query as any)(...args);
+       if(args[0]===fault||fault==="BEGIN"&&args[0].startsWith("BEGIN "))throw Error("CI_LOST_"+fault+"_ACK");
+       return result;
+      },release:(e?:Error)=>{released.push(e);c.release(e);}};
+     },query:(...args:any[])=>(original.query as any)(...args)};
+     await expect(runP5PrimaryExpiry({...options,[actor]:damaged,apply:true})).rejects.toThrow(
+      fault==="BEGIN"?"CI_LOST_BEGIN_ACK":"ACTOR_PREFLIGHT_ROLLBACK_UNKNOWN");
+     expect(calls.filter(x=>x==="ROLLBACK")).toHaveLength(1);
+     expect(calls.some(x=>x.includes("sweep_v39")&&x.startsWith("SELECT clean."))).toBe(false);
+     expect(released).toHaveLength(1);expect(released[0]).toBeInstanceOf(Error);
+     expect(await cleared(old.pid)).toBe(false);
+    }
+   }
    let lost=0;
    const simulated={
     connect:async()=>{
