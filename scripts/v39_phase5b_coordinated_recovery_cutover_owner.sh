@@ -17,7 +17,7 @@ B=8df852a34c08ba91a6b3a0441b2718579901a5ca
 stage=ADMISSION
 hold(){ echo "HOLD_P5B_COORDINATED_CUTOVER stage=$stage reason=$1" >&2;exit 2; }
 trap 'echo "P5B_CUTOVER_INTERRUPTED stage=$stage; inspect exact PR and pins; no automatic paid resume" >&2' ERR
-[[ "${1:-}" == DEPLOY_EXACT_TESTED_RECOVERY_PAUSED_ONLY && "$H" =~ ^[a-f0-9]{40}$ ]] || hold EXACT_MODE
+[[ ( "${1:-}" == DEPLOY_EXACT_TESTED_RECOVERY_PAUSED_ONLY || "${1:-}" == ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY ) && "$H" =~ ^[a-f0-9]{40}$ ]] || hold EXACT_MODE
 [[ "$(gh api user --jq .login)" == HKcode22 ]] || hold OWNER
 main(){ gh api "repos/$1/git/ref/heads/main" --jq .object.sha; }
 tree(){ gh api "repos/$1/git/commits/$2" --jq .tree.sha; }
@@ -50,6 +50,28 @@ retention(){
  for k in P6_FULL_RETENTION_BACKSTOP_ENABLED P5_PRIMARY_FIDS_BACKSTOP_ENABLED P5_PRIMARY_FIDS_EXPIRY_ENABLED P7_EXPIRY_ENABLED;do guard "$R" "$k" true "$ENV";done
  guard "$L" TRAVNR_RELAY_PRIMARY_ENABLED 1 travnr-target-forward travnr-cron-audit
 }
+# BEGIN EXACT POSTMERGE RETENTION ONLY
+# This opt-in owner mode reuses the same immutable reviewed baseline helper
+# as the existing coordinated cutover. No release, new provider, paid arm,
+# migration, role, secret change, or uncertain ACK retry.
+if [[ "${1:-}" == ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY ]];then
+ stage=POSTMERGE_FULL_RETENTION_BASELINE
+ [[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED
+ paused;retention
+ guard "$R" P6_PHASE5B_RUNTIME_EXECUTABLE_SHA "$H" "$ENV"
+ guard "$R" P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA "$H" "$ENV"
+ guard "$R" P7_EXPIRY_APPROVED_MAIN_SHA "$H" "$ENV"
+ guard "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$H" travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal
+ gh api "repos/$R/git/blobs/$B" --jq .content | base64 --decode > "$TMP/baseline.sh"
+ [[ "$(git hash-object "$TMP/baseline.sh")" == "$B" ]] || hold BASELINE_BLOB_DRIFT
+ bash -n "$TMP/baseline.sh" || hold BASELINE_SHELL_DRIFT
+ bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$H"
+ [[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED_AFTER_BASELINE
+ paused;retention
+ echo "P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE main=$H"
+ exit 0
+fi
+# END EXACT POSTMERGE RETENTION ONLY
 pr(){ gh pr view "$2" -R "$1" --json headRefOid,baseRefOid,state,mergeCommit,isDraft,mergeable,statusCheckRollup; }
 statecheck(){
  local repo="$1" num="$2" old="$3" head="$4" j state now
