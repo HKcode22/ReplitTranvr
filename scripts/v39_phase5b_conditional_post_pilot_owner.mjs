@@ -261,7 +261,7 @@ export async function readConditionalPilotOwnerSettlements(client,{head,scope,op
  const session=client;let databaseCalls=0;client={query(...args){databaseCalls++;return session.query(...args);}};
  let tx=false;const rollback=async()=>{tx=false;try{await client.query("ROLLBACK");}catch{hold("SETTLEMENT_ROLLBACK_ACK_UNKNOWN");}};
  try{
-  tx=true;await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await client.query("SET LOCAL statement_timeout='25000ms'");await client.query("SET LOCAL lock_timeout='2000ms'");
+  tx=true;await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await client.query("SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'");
   const w=(await client.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int version,current_setting('transaction_read_only') ro,pg_is_in_recovery() replica,clock_timestamp() at")).rows[0];
   if(w?.db!=="neondb"||w.actor!=="neondb_owner"||w.login!=="neondb_owner"||w.ro!=="on"||w.replica!==false||!Number.isSafeInteger(w.version)||w.version<160000||w.version>=170000)hold("SETTLEMENT_OWNER_READONLY_CONTEXT");
   const at=dbUtc(w.at),auth=(await client.query("SELECT manifest_sha256,calendar_hash FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL")).rows;

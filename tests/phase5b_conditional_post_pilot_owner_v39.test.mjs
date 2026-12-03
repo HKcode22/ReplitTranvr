@@ -692,3 +692,18 @@ test("distinct actual POST grant is bound to original published packet and outco
  assert.throws(()=>validateDistinctR3PostGrant(scope,DAY8_R3_MAIN,publication,budget,account,receiver,at+120000),/GRANT_STALE/);
  assert.throws(()=>validateDistinctR3PostGrant(scope,DAY8_R3_MAIN,publication,budget,account,receiver,at-1),/ORIGINAL_WINDOW/);
 });
+
+
+// S008/S011: configure the existing read-only transaction in one round trip.
+test("T154 settlement timeout setup is batched before evidence and counted once",async()=>{
+ const f=ownerDatabaseFixture(),r=await f.read();
+ assert.deepEqual(f.calls.filter(c=>c.sql.startsWith("SET LOCAL")).map(c=>c.sql),["SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'"]);
+ assert.equal(r.databaseCallsByOwner,f.calls.length);
+ assert.match(f.calls[2].sql,/current_database/);
+});
+test("T154 failed timeout setup rolls back before any evidence query",async()=>{
+ const f=ownerDatabaseFixture(),query=f.client.query;
+ f.client.query=async(sql,args)=>{if(sql.startsWith("SET LOCAL")){f.calls.push({sql,args});throw Error("timeout setup unavailable");}return query(sql,args);};
+ await assert.rejects(f.read(),/timeout setup unavailable/);
+ assert.deepEqual(f.calls.map(c=>c.sql.split(" ")[0]),["BEGIN","SET","ROLLBACK"]);
+});
