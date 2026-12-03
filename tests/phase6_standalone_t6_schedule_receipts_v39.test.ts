@@ -1,7 +1,7 @@
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {describe,it,expect} from "vitest";
 import {signP6StandaloneT6PreReceipt,signP6StandaloneT6PostReceipt,signP6StandaloneT6SourceFreezeReview,signP6StandaloneT6MissingT24Review,
- standaloneT6ReceiptSha256,verifyP6StandaloneT6ConditionalPair,
+ standaloneT6ReceiptSha256,issueP6StandaloneT6PreReceipt,requireP6StandaloneT6PreReviewResult,verifyP6StandaloneT6ConditionalPair,
  readP6StandaloneT6SchedulePolicy,
  type P6StandaloneT6SchedulePolicy,type P6StandaloneT6PreReceipt,type P6StandaloneT6PostReceipt,type P6StandaloneT6IndependentReview,
  type P6StandaloneT6IndependentReviews} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
@@ -57,6 +57,12 @@ function fixture(){
 describe("S012 standalone T6 signed conditional receipts",()=>{
  it("binds separate PRE/POST and independent source/missing-T24 reviewers without a T24 witness",()=>{
   const f=fixture(),out=verifyP6StandaloneT6ConditionalPair(f.trust,{preWire:f.preWire,postWire:f.postWire,commit:f.commit,committedPostScopeSha256:f.committedPostScopeSha256,independentReviews:f.independentReviews},t("14:01"));
+  const issuedPre=issueP6StandaloneT6PreReceipt(f.trust,f.pre,f.independentReviews,f.a.privateKey,t("05:40"));
+  requireP6StandaloneT6PreReviewResult(issuedPre);
+  expect(issuedPre.status).toBe("STANDALONE_T6_PRE_AND_INDEPENDENT_REVIEWS_VERIFIED_NOT_STORED");
+  expect(issuedPre.databaseWrites).toBe(0);
+  expect(Object.keys(issuedPre)).not.toContain("privatePreWire");
+  expect(()=>requireP6StandaloneT6PreReviewResult({...issuedPre})).toThrow(/VERIFIED_PRE_REVIEW_RESULT_REQUIRED/);
   expect(out).toMatchObject({status:"OBSERVED_REVISION_GE_15_MIN",conditionalTierOnly:true,physicalGateOutCertified:false,
    trainingPublicationAuthorized:false,providerCalls:0,databaseWrites:0,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED"});
   expect(out.privatePrimaryBinaryOutcome).toBe(1);

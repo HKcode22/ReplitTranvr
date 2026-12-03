@@ -78,6 +78,7 @@ const postKeys=["schema","policySha256","preReviewSha256","t6OriginalPacketSha25
 const independentReviewKeys=["schema","policySha256","kind","reviewPolicySha256","artifactSha256","t6OriginalPacketSha256","manifestSha256","runDayIndex","sourceQueryIdSha256","reviewedAtUtc"] as const;
 const observationKeys=["schema","lane","manifestSha256","protocolSha256","rightsSha256","runDayIndex","serviceKey","operatorFlightNumber","originIcao","destinationIcao","sourceQueryId","sourceResponseSha256","sourceBodySha256","sourceAvailableUtc","sourceExpiresUtc","sourcePlannedUtc","reviewedAtUtc","scheduledDepartureUtc","firstScheduledDepartureUtc","horizon","preIssueReceiptSha256","preIssuedUtc","postReservationSha256","positiveOperatorUnique","nativeOperatingLegCertified"] as const;
 const verifiedPairs=new WeakSet<object>();
+const verifiedPreBundles=new WeakSet<object>();
 
 function fingerprint(k:KeyObject){return sha(k.export({format:"der",type:"spki"}) as Buffer);}
 function parseObservation(value:unknown,lane:"PRE"|"POST"):P5ConditionalScheduleObservation{
@@ -186,29 +187,59 @@ export function signP6StandaloneT6SourceFreezeReview(trust:P6StandaloneT6Schedul
 export function signP6StandaloneT6MissingT24Review(trust:P6StandaloneT6ScheduleReceiptTrust,receipt:P6StandaloneT6IndependentReview,signer:KeyObject,now:string){
  return signIndependentReview(trust,receipt,signer,now,"T24_MISSINGNESS");
 }
+export type P6StandaloneT6PreReviewWire={preWire:P5ConditionalScheduleWire;independentReviews:P6StandaloneT6IndependentReviews};
+export type P6StandaloneT6PreReviewResult={status:"STANDALONE_T6_PRE_AND_INDEPENDENT_REVIEWS_VERIFIED_NOT_STORED";receiptSha256:string;policySha256:string;providerCalls:0;databaseWrites:0;
+ readonly privatePreWire:P5ConditionalScheduleWire;readonly privatePreReceipt:P6StandaloneT6PreReceipt;
+ readonly privateIndependentReviews:{sourceFreeze:P6StandaloneT6IndependentReview;missingT24:P6StandaloneT6IndependentReview;sourceFreezeWire:P6StandaloneT6IndependentReviewWire;missingT24Wire:P6StandaloneT6IndependentReviewWire}};
+/** Validate the standalone T6 PRE and both independently signed review records
+ * before a later POST exists. This is an in-memory verification only. */
+export function verifyP6StandaloneT6PreAndIndependentReviews(trust:P6StandaloneT6ScheduleReceiptTrust,wire:P6StandaloneT6PreReviewWire,now:string){
+ const p=readP6StandaloneT6SchedulePolicy(trust.policyBytes,trust.expectedPolicySha256),q=p.pairPolicy;
+ const preKey=key(trust.prePublicKeyPem,q.preSignerSpkiSha256),reviewerKey=key(trust.independentReviewerPublicKeyPem,p.independentReviewerSpkiSha256);
+ if(!exact(wire,["preWire","independentReviews"])||!exact(wire.independentReviews,["sourceFreezeWire","missingT24Wire"]))hold("PRE_REVIEW_PAIR_SHAPE");
+ const pre=preShape(parseWire(wire.preWire,preKey,preDomain),p,trust.expectedPolicySha256);
+ const sourceFreeze=independentReviewAgainstPre(independentReviewShape(parseIndependentReview(wire.independentReviews.sourceFreezeWire,reviewerKey,sourceFreezeDomain),"SOURCE_FREEZE",p,trust.expectedPolicySha256),"SOURCE_FREEZE",pre);
+ const missingT24=independentReviewAgainstPre(independentReviewShape(parseIndependentReview(wire.independentReviews.missingT24Wire,reviewerKey,missingT24Domain),"T24_MISSINGNESS",p,trust.expectedPolicySha256),"T24_MISSINGNESS",pre);
+ policyObservation(p,pre.observation,now);
+ const result=Object.freeze(Object.defineProperties({status:"STANDALONE_T6_PRE_AND_INDEPENDENT_REVIEWS_VERIFIED_NOT_STORED" as const,
+  receiptSha256:standaloneT6ReceiptSha256(wire.preWire),policySha256:trust.expectedPolicySha256,providerCalls:0 as const,databaseWrites:0 as const},
+  {privatePreWire:{value:Object.freeze({...wire.preWire})},privatePreReceipt:{value:freezeJson(pre)},
+   privateIndependentReviews:{value:freezeJson({sourceFreeze,missingT24,sourceFreezeWire:Object.freeze({...wire.independentReviews.sourceFreezeWire}),missingT24Wire:Object.freeze({...wire.independentReviews.missingT24Wire})})}})) as unknown as P6StandaloneT6PreReviewResult;
+ verifiedPreBundles.add(result);return result;
+}
+export function requireP6StandaloneT6PreReviewResult(result:object){if(!verifiedPreBundles.has(result))hold("VERIFIED_PRE_REVIEW_RESULT_REQUIRED");}
+/** Issue then independently re-verify a PRE receipt and the two review wires.
+ * The returned receipt remains private for a later approved storage adapter. */
+export function issueP6StandaloneT6PreReceipt(trust:P6StandaloneT6ScheduleReceiptTrust,receipt:P6StandaloneT6PreReceipt,
+ independentReviews:P6StandaloneT6IndependentReviews,signer:KeyObject,now:string){
+ const preWire=signP6StandaloneT6PreReceipt(trust,receipt,signer,now);
+ const verified=verifyP6StandaloneT6PreAndIndependentReviews(trust,{preWire,independentReviews},now);
+ requireP6StandaloneT6PreReviewResult(verified);
+ return verified;
+}
 export type P6StandaloneT6ReceiptResult={status:string;endpoint:string;conditionalTierOnly:true;physicalGateOutCertified:false;trainingPublicationAuthorized:false;providerCalls:0;databaseWrites:0;missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED";readonly privatePrimaryBinaryOutcome:0|1;readonly privatePreReceipt:P6StandaloneT6PreReceipt;readonly privatePostReceipt:P6StandaloneT6PostReceipt;readonly privatePreWire:P5ConditionalScheduleWire;readonly privatePostWire:P5ConditionalScheduleWire;readonly privateCommit:P6StandaloneT6PreCommit;readonly privateIndependentReviews:{sourceFreeze:P6StandaloneT6IndependentReview;missingT24:P6StandaloneT6IndependentReview;sourceFreezeWire:P6StandaloneT6IndependentReviewWire;missingT24Wire:P6StandaloneT6IndependentReviewWire}};
 /** Verify two independently signed future receipts and the actual PRE commit.
  * Source acquisition and durable settlement are separate operations. */
 export function verifyP6StandaloneT6ConditionalPair(trust:P6StandaloneT6ScheduleReceiptTrust,wire:P6StandaloneT6PairWire,now:string){
  const p=readP6StandaloneT6SchedulePolicy(trust.policyBytes,trust.expectedPolicySha256),q=p.pairPolicy;
- const preKey=key(trust.prePublicKeyPem,q.preSignerSpkiSha256),postKey=key(trust.postPublicKeyPem,q.postSignerSpkiSha256);
- const independentReviewerKey=key(trust.independentReviewerPublicKeyPem,p.independentReviewerSpkiSha256);
+ const postKey=key(trust.postPublicKeyPem,q.postSignerSpkiSha256);
  if(!exact(wire,["preWire","postWire","commit","committedPostScopeSha256","independentReviews"])||!exact(wire.independentReviews,["sourceFreezeWire","missingT24Wire"]))hold("PAIR_SHAPE");
- const pre=preShape(parseWire(wire.preWire,preKey,preDomain),p,trust.expectedPolicySha256);
+ const preBundle=verifyP6StandaloneT6PreAndIndependentReviews(trust,{preWire:wire.preWire,independentReviews:wire.independentReviews},now);
+ requireP6StandaloneT6PreReviewResult(preBundle);
+ const pre=preBundle.privatePreReceipt;
  const post=postShape(parseWire(wire.postWire,postKey,postDomain),p,trust.expectedPolicySha256);
- const sourceFreeze=independentReviewAgainstPre(independentReviewShape(parseIndependentReview(wire.independentReviews.sourceFreezeWire,independentReviewerKey,sourceFreezeDomain),"SOURCE_FREEZE",p,trust.expectedPolicySha256),"SOURCE_FREEZE",pre);
- const missingT24=independentReviewAgainstPre(independentReviewShape(parseIndependentReview(wire.independentReviews.missingT24Wire,independentReviewerKey,missingT24Domain),"T24_MISSINGNESS",p,trust.expectedPolicySha256),"T24_MISSINGNESS",pre);
+ const sourceFreeze=preBundle.privateIndependentReviews.sourceFreeze,missingT24=preBundle.privateIndependentReviews.missingT24;
  if(!wire.commit||!exact(wire.commit,["receiptSha256","issuedAtUtc"])||
   !matches(H,wire.committedPostScopeSha256)||!matches(H,wire.commit.receiptSha256)||
   post.preReviewSha256!==standaloneT6ReceiptSha256(wire.preWire)||post.committedPostScopeSha256!==wire.committedPostScopeSha256||
   post.t6OriginalPacketSha256!==pre.t6OriginalPacketSha256||post.sourceFreezeReviewPolicySha256!==pre.sourceFreezeReviewPolicySha256||post.sourceFreezeReviewSha256!==pre.sourceFreezeReviewSha256||
   post.missingT24ReviewPolicySha256!==pre.missingT24ReviewPolicySha256||post.missingT24ReviewSha256!==pre.missingT24ReviewSha256||
   post.observation.preIssueReceiptSha256!==wire.commit.receiptSha256||post.observation.preIssuedUtc!==wire.commit.issuedAtUtc)hold("PAIR_BINDING");
- const preObs=pre.observation,postObs=post.observation;
- policyObservation(p,preObs,now);policyObservation(p,postObs,now);
- const committedAt=clock(wire.commit.issuedAtUtc),cutoff=clock(preObs.firstScheduledDepartureUtc)-21600000;
- if(committedAt<clock(preObs.reviewedAtUtc)||committedAt>=cutoff||clock(postObs.reviewedAtUtc)-clock(postObs.sourceAvailableUtc)>600000||clock(now)-clock(postObs.reviewedAtUtc)>120000)hold("COMMIT_OR_POST_FRESHNESS");
- const boundPre={...preObs,preIssueReceiptSha256:wire.commit.receiptSha256,preIssuedUtc:wire.commit.issuedAtUtc};
+ const postObs=post.observation;
+ policyObservation(p,postObs,now);
+ const committedAt=clock(wire.commit.issuedAtUtc),cutoff=clock(pre.observation.firstScheduledDepartureUtc)-21600000;
+ if(committedAt<clock(pre.observation.reviewedAtUtc)||committedAt>=cutoff||clock(postObs.reviewedAtUtc)-clock(postObs.sourceAvailableUtc)>600000||clock(now)-clock(postObs.reviewedAtUtc)>120000)hold("COMMIT_OR_POST_FRESHNESS");
+ const boundPre={...pre.observation,preIssueReceiptSha256:wire.commit.receiptSha256,preIssuedUtc:wire.commit.issuedAtUtc};
  const measured=measureP5ConditionalScheduleObservationPair(q,boundPre,postObs,now);
  const primaryBinaryOutcome=measured.status==="OBSERVED_REVISION_GE_15_MIN"?1:measured.status==="OBSERVED_REVISION_LT_15_MIN"?0:hold("OUTCOME_NOT_OBSERVED");
  const result=Object.freeze(Object.defineProperties({status:measured.status,endpoint:measured.endpoint,conditionalTierOnly:true as const,physicalGateOutCertified:false as const,
