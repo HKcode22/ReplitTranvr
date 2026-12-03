@@ -2,7 +2,7 @@
 
 ## Candidate and failure repair
 
-The active nonpaid candidate is draft PR [#997](https://github.com/HKcode22/ReplitTranvr/pull/997), base `104ac28f3380a0eded82c2157e0547af0169e31c`, exact head `2453c73a99639f98ee816df45defadc7144ab952`. It remains open and in draft.
+The active nonpaid candidate is draft PR [#997](https://github.com/HKcode22/ReplitTranvr/pull/997), based on `104ac28f3380a0eded82c2157e0547af0169e31c`. Earlier exact head `2453c73a99639f98ee816df45defadc7144ab952` passed its then-current suite; subsequent candidate commits and check runs are recorded below and in the linked PR. The PR remains open and in draft.
 
 The user-referenced callback build run [47011257840](https://github.com/HKcode22/ReplitTranvr/actions/runs/47011257840), job `143929410867`, is an immutable historical failure on source head `7448da433e5427da4415c1c476ff02b4938e5489`. The failing step was “Prove source-equivalent callback-only build and historical constraints.” Its original run record remains failed; the repair is established on the current exact candidate, not by rewriting that historical run.
 
@@ -38,3 +38,5 @@ Remaining S012 work is actual signed standalone review custody and publication/r
 The coordinated owner launcher previously fetched only the first page of candidate workflow runs and treated `total_count > 100` as a failure. Reuse `gh api --paginate --slurp` and validate consistent totals, full page count, unique run IDs, exact head and PR event, successful first attempts, and the existing required workflows. No release or paid authority changed.
 
 Local T217 coverage uses 101 exact-head runs across two pages and refuses a truncated page, failed run, duplicate ID, wrong head, and rerun attempt. `node --test tests/phase5b_cutover_quiet_v39.test.mjs` passes 38/38; `bash -n scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh` and `git diff --check` pass. This scope remains CODE_COMPLETE_TEST_PENDING until the new candidate head's hosted CI completes; generic release adoption remains open. No live GitHub mutation, database access, provider call, Replit operation, publication, or paid action was performed by the code or local tests.
+
+The first owner-helper candidate push (`4952df8e`) exposed the V6 build's intended source-pin guard: changing the owner helper under `scripts/` after the committed build pin correctly held with `EXECUTABLE_DRIFT_AFTER_PIN`. The follow-up candidate config advances the existing build pin to that exact owner-helper code commit. This changes no runtime source and does not invoke a Replit build or publication; source-equivalence verification and fresh hosted checks are required on the successor.
