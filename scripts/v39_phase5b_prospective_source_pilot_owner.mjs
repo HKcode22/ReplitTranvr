@@ -328,7 +328,7 @@ export async function readProspectivePilotOwner(client,scope,{routing=false,read
  const rollback=async()=>{attempted=false;try{await client.query("ROLLBACK");}catch{hold("ROLLBACK_ACK_UNKNOWN");}};
  try{
   attempted=true;await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  await client.query("SET LOCAL statement_timeout='25000ms'");await client.query("SET LOCAL lock_timeout='2000ms'");
+  await client.query("SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'");
   const who=(await client.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int version,current_setting('transaction_read_only') ro,pg_is_in_recovery() replica,clock_timestamp() at")).rows[0];
   if(who?.db!=="neondb"||who.actor!=="neondb_owner"||who.login!=="neondb_owner"||who.ro!=="on"||who.replica!==false||!Number.isSafeInteger(who.version)||who.version<160000||who.version>=170000)hold("OWNER_READONLY_CONTEXT");
   const at=iso(who.at),auth=(await client.query("SELECT manifest_sha256,calendar_hash FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL")).rows;

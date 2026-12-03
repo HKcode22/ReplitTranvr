@@ -76,12 +76,11 @@ export async function preflightP7ConditionalBundleStore(writer:Pool,reader:Pool,
   try{
    await c.query(ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN");await c.query("SET LOCAL statement_timeout='12000ms'");
    try{
-    await assertPhase7DerivedStorageActor(c,role,ro,expiryUtc,{name:expected.newConstraintName,expression:expected.newExpression});
+    observed=(await assertPhase7DerivedStorageActor(c,role,ro,expiryUtc,{name:expected.newConstraintName,expression:expected.newExpression})).toISOString();
    }catch(err){
     if((err as Error)?.message==="PHASE7_DURABLE_BUNDLE_REJECTED:exact-installed-shape")hold("V0116_EXACT_INSTALLED_SHAPE");
     throw err;
    }
-   observed=(await assertPhase7DerivedStorageActor(c,role,ro,expiryUtc)).toISOString();
   }finally{await rollback(c)}
  }
  return observed;

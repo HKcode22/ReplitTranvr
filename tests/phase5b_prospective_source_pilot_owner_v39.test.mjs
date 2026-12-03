@@ -162,7 +162,7 @@ function dbFixture(fault=""){
   calls.push({sql,args});let rows=[];
   if(sql.startsWith("BEGIN")){if(fault==="beginAck")throw Error("lost BEGIN ACK fixture");}
   else if(sql==="ROLLBACK"){rollback++;if(fault==="rollbackAck")throw Error("lost ROLLBACK ACK fixture");}
-  else if(sql.startsWith("SET LOCAL")){}
+  else if(sql.startsWith("SET LOCAL")){if(fault==="setupAck")throw Error("lost setup ACK fixture");}
   else if(sql.startsWith("SELECT current_database()"))rows=[{db:"neondb",actor:"neondb_owner",login:"neondb_owner",version:160008,ro:"on",replica:false,at:AT}];
   else if(sql.startsWith("SELECT manifest_sha256"))rows=[{manifest_sha256:PILOT_MANIFEST,calendar_hash:H("calendar")}];
   else if(sql.includes("adb_incident_stop"))rows=[{n:fault==="stop"?1:0}];
@@ -181,6 +181,7 @@ test("actual owner reader stays read-only and acknowledges rollback before expos
  const f=dbFixture(),r=await readProspectivePilotOwner(f.client,SCOPE,{routing:true});
  assert.equal(r.eligibleForDispatch,true);assert.equal(r.privateChildInputs.length,4);assert.equal(f.rollbacks(),1);
  assert.ok(f.calls.every(x=>/^(?:BEGIN|SET LOCAL|SELECT|ROLLBACK)/.test(x.sql)));
+ assert.deepEqual(f.calls.filter(x=>x.sql.startsWith("SET LOCAL")).map(x=>x.sql),["SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'"]);
  assert.equal(JSON.stringify(r).includes("sourceq_"),false);
  const read=dbFixture(),out=await readProspectivePilotOwner(read.client,SCOPE,{readback:true});
  assert.equal(out.witnessed_conditional_packet_b_rows,0);assert.equal(out.privateChildInputs,undefined);
@@ -192,9 +193,10 @@ test("full Day5 index may contain fourteen SOURCE shards while only due registri
  assert.equal(reads.length,1);assert.deepEqual(reads[0].args,[["data-collection/phase5/frozen/source_day05_t24_first_fixture.json"]]);
  assert.equal(reads[0].args[0].some(path=>path.includes("other_shard")),false);
 });
-for(const fault of ["beginAck","rollbackAck","stale","stop"])
+for(const fault of ["beginAck","setupAck","rollbackAck","stale","stop"])
  test("owner reader "+fault+" cannot expose dispatchable evidence",async()=>{
   const f=dbFixture(fault);await assert.rejects(readProspectivePilotOwner(f.client,SCOPE,{routing:true}));assert.equal(f.rollbacks(),1);
+  if(fault==="setupAck")assert.deepEqual(f.calls.map(x=>x.sql.split(" ")[0]),["BEGIN","SET","ROLLBACK"]);
  });
 test("GH subprocess gets only GitHub/OS capability and explicit local STOP",()=>{
  const e=prospectivePilotGithubEnv({PATH:"/fixture/bin",HOME:"/fixture",GH_TOKEN:"fixture-gh",DATABASE_URL:"fixture-db",AERODATABOX_API_KEY:"fixture-provider",
