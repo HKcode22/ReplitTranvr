@@ -18,7 +18,7 @@ Settlement accepts only the private issuer result, re-reads the exact scoped tas
 
 ## Verification and remaining boundary
 
-At this checkpoint the candidate is based on `f6bc45ee3364dfab35c228637d57c94a81970b4f`; code and register changes are local. `npm run check` passed. The focused S012 and scoped group suites passed 57/57, including source-identity drift refusal, private-read branding, exact retry, and ambiguous-COMMIT no-replay. `git diff --check` passed. Exact-hosted verification for the successor head remains pending. The source-pin update is intentionally a separate commit after the candidate code commit so the V6 equality guard can verify the exact committed source without weakening it.
+The code candidate is committed as `685bb2319ed69006f5e3fdc8d540fc4e6216503d`, based on #997 predecessor `f6bc45ee3364dfab35c228637d57c94a81970b4f`. The separate V6 .replit pin commit and exact hosted checks remain pending. `npm run check` passed. The focused S012 and scoped group suites passed 57/57, including source-identity drift refusal, private-read branding, exact retry, and ambiguous-COMMIT no-replay. `git diff --check` passed. Exact-hosted verification for the successor head remains pending. The source-pin update is intentionally a separate commit after the candidate code commit so the V6 equality guard can verify the exact committed source without weakening it.
 
 S012 remains `ENG_OPEN` for live source/task custody, prospective authorization, deployed integration, and actual independent settlement. This synthetic candidate does not establish a real POST outcome, a durable production settlement, or scientific usability. F007/F026/F042 remain open for their independent evidence and operational requirements.
 
