@@ -269,7 +269,7 @@ export async function readP6RollingGithubSnapshot({sha,epoch,token,now=()=>Date.
   hold("NO_BOUNDED_SESSION_HISTORY_SCOPE");
  laneHistoryEpoch(P6_ROLLING_ROUTES.find(r=>r.lane==="EARLY_DRAW"),{epoch,clock:started,directRecovery,earlyDrawHistoryEpoch});
  const headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+token,"X-GitHub-Api-Version":"2022-11-28"};
- async function get(path,key){
+ async function get(path,key,onTruncatedActive){
   for(let attempt=0;attempt<3;attempt++){
    let res;
    try{res=await fetcher(ROOT+path,{method:"GET",headers,redirect:"error",signal:AbortSignal.timeout(10000)});}
@@ -285,8 +285,19 @@ export async function readP6RollingGithubSnapshot({sha,epoch,token,now=()=>Date.
    const scope=key==="jobs"?"JOBS":path.includes("status=")?"ACTIVE_SWEEP":"ROUTE_HISTORY";
    if(!Number.isSafeInteger(v?.total_count)||v.total_count<0||!Array.isArray(v[key]))
     hold("GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_"+scope+"_SHAPE");
-   if(v.total_count>100)
+   if(v.total_count>100){
+    // Only a structurally valid truncated repository-wide active page
+    // can select the exact scoped fallback. Malformed or route-level
+    // limits remain a HOLD; a partial page is never accepted.
+    const activeStatus=new URL(ROOT+path).searchParams.get("status");
+    if(scope==="ACTIVE_SWEEP"&&path.startsWith("/actions/runs?")&&v[key].length===100&&
+       new Set(v[key].map(r=>r?.id)).size===100&&v[key].every(r=>ACK_ID(r?.id)&&
+        typeof r.path==="string"&&r.head_branch==="main"&&r.status===activeStatus&&r.conclusion===null)){
+     onTruncatedActive?.(v[key]);
+     hold("GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_REPOSITORY_ACTIVE_LIMIT");
+    }
     hold("GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_"+scope+"_LIMIT");
+   }
    if(v[key].length!==v.total_count){
     if(attempt<2&&now()-started<110000){await sleep(500*(attempt+1));continue;}
     hold("GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_"+scope+"_COUNT");
@@ -338,21 +349,29 @@ export async function readP6RollingGithubSnapshot({sha,epoch,token,now=()=>Date.
   if(checked.status!==status||activeById.has(checked.id))hold("GITHUB_ACTIVE_SWEEP_CHANGED");
   activeById.set(checked.id,row);
  }
- try{
-  for(const status of ACTIVE){
-   const list=await get("/actions/runs?branch=main&status="+status+"&per_page=100","workflow_runs");
+ for(const status of ACTIVE){
+  let visible=[];
+  try{
+   const list=await get("/actions/runs?branch=main&status="+status+"&per_page=100","workflow_runs",rows=>{visible=rows;});
    for(const row of list)addActive(row,status);
-  }
- }catch(e){
-  // Repo-wide active results include unrelated workflows. If their count
-  // cannot be reconciled, discard the entire partial sweep and obtain
-  // independently complete active histories for EVERY approved route.
-  // Never infer emptiness, accept partial pages, or retry any POST.
-  if(!directRecovery||e?.message!=="HOLD_P6_ROLLING_CONTROLLER_GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_ACTIVE_SWEEP_COUNT")throw e;
-  activeById.clear();
-  for(const status of ACTIVE){
+  }catch(e){
+   // Only replace the incomplete status, not the four independent complete
+   // status reads. Preserve earlier active identities and cross-status
+   // duplicate detection. A truncated page is never absence evidence.
+   if(!directRecovery||!["HOLD_P6_ROLLING_CONTROLLER_GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_ACTIVE_SWEEP_COUNT",
+    "HOLD_P6_ROLLING_CONTROLLER_GITHUB_HISTORY_UNAVAILABLE_OR_INCOMPLETE_REPOSITORY_ACTIVE_LIMIT"].includes(e?.message))throw e;
    const lists=await Promise.all(P6_ROLLING_ROUTES.map(route=>get("/actions/workflows/"+route.workflow+"/runs?branch=main&status="+status+"&per_page=100","workflow_runs")));
    for(let i=0;i<lists.length;i++)for(const row of lists[i])addActive(row,status,P6_ROLLING_ROUTES[i]);
+   // A relevant run visible in a valid truncated page must remain visible
+   // in its complete scoped read, including runs older than the route epoch.
+   for(const row of visible){
+    if(!P6_ROLLING_ROUTES.some(r=>row.path===".github/workflows/"+r.workflow))continue;
+    const prior=exactRun(row),current=activeById.get(prior.id);
+    if(!current||current.path!==prior.path||current.status!==status||
+       current.head_sha!==prior.head_sha||current.event!==prior.event||
+       current.run_attempt!==prior.run_attempt||current.created_at!==prior.created_at)
+     hold("GITHUB_ACTIVE_SWEEP_CHANGED");
+   }
   }
  }
  const activeFor=route=>[...activeById.values()].filter(x=>x.path===".github/workflows/"+route.workflow);
