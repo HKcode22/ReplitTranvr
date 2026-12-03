@@ -1,5 +1,9 @@
 # ReplitTranvr — standing operator/tool boundary
 
+## December 3 complete engineering and simplification goal
+
+Follow the December 3 owner expansion in [SCIENTIFIC_RECOVERY_GOAL.md](data-collection/phase5b/SCIENTIFIC_RECOVERY_GOAL.md): finish all actionable S/F/I/T/C implementation, runtime integration and regression work, including P0/P1 technical dependencies. Paid scientific acceptance is a separate evidence boundary, never a reason to hide missing code under VALIDATION_PENDING or reopen tested engineering solely for missing observations. Prioritize removal, reduction, consolidation, scientifically defensible relaxed tolerances, decoupling, root-cause repair and optimization. Preserve authentic clocks/identity, source rights, leakage prevention, budget/STOP/no-replay and existing closures. Keep paid routes disabled pending separately scoped prospective authority. Use existing goal/registers and coordinate current candidate changes; no competing framework, external Codex review/invocation, automatic draft promotion or Replit AI Agent.
+
 **Effective 2026-10-12; indefinite until the project owner explicitly changes this rule.**
 
 ## CODEX USAGE REQUIRES EXPLICIT OWNER PERMISSION — effective 2026-11-30
