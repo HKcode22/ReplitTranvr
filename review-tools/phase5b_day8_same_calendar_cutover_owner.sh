@@ -255,7 +255,6 @@ bash scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh "$PIN" --verif
 if [[ "$CURRENT" == "$OLD" ]];then
  if [[ "$RECOVERY" == true ]];then
   stage=RECONCILE_ALREADY_RETIRED_NONPAID
-  retired
   bash "$D/pins.sh" "$OLD" "$RELAY" PAUSED > "$D/pins"
   node review-tools/phase5b_day8_same_calendar_owner.mjs VERIFY_RETIRED_UNUSED_NONPAID "$H"
  else
@@ -270,7 +269,6 @@ node "$D/retire.mjs" RETIRE_ORIGINAL_DAY8_UNUSED_EARLY_NO_REPLAY > "$D/original.
 cat "$D/original.json"
 original_disposition_ok "$DISPOSITION" < "$D/original.json" || hold UNUSED_ORIGINAL_NOT_PROVEN
  fi
-retired
 bash "$D/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD" PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP
 all_pins check "$OLD"
 stage=FINAL_MERGE_GUARD
