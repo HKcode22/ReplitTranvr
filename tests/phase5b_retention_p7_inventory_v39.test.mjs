@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {project,projectNearExpiryRows,readInventory,projectStudyPreservationRows} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
+import {project,projectNearExpiryRows,readInventory,readNativeShapeInventory,projectStudyPreservationRows} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
 const row={"run_day_index":2,"horizon":"T-6h","bindings":44,"timely_bindings":44,"live_payloads":0,"expired_metadata_only":44,"other_custody":0,"historical_members":500,"linked_pre_rows":0,"cutoff_safe_pre_rows":0},b={"rows":0,"unexpired":0,"links":0,"policies":1},at="2026-11-27T08:41:46.236Z";
 test("T114 expired original metadata remains an acquisition, not a retained PRE",()=>{
  const x=project([row],[],b,at);
@@ -94,4 +94,29 @@ test("S011 live exact source/PRE/Packet B metadata separate from training eligib
  assert.equal(JSON.stringify(v).includes("private"),false);
  for(const patch of [{live_packet_b_link_rows:3},{exact_source_binding:false},{near_expiry_ordinal:2},{cutoff_safe_pre_rows:1}])assert.throws(()=>projectStudyPreservationRows([{...x,...patch}],expected),/METADATA_SCOPE/);
  assert.throws(()=>projectStudyPreservationRows([x,x]),/METADATA_SCOPE/);
+});
+
+test("S008/S011 T114 both owner metadata audits clean up a lost BEGIN acknowledgement once",async()=>{
+ for(const read of [readInventory,c=>readNativeShapeInventory(c,4)]){
+  const calls=[];
+  const c={async query(sql){calls.push(sql);if(sql.startsWith("BEGIN"))throw Error("fixture lost BEGIN acknowledgement");return {rows:[]};}};
+  await assert.rejects(()=>read(c),/lost BEGIN acknowledgement/);
+  assert.deepEqual(calls,["BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY","ROLLBACK"]);
+ }
+});
+
+test("S008/S011 T114 both metadata audits share bounded timeout and exact manifest context",async()=>{
+ for(const read of [readInventory,c=>readNativeShapeInventory(c,4)]){
+  const calls=[];
+  const c={async query(sql){
+   calls.push(sql);
+   if(sql.startsWith("SELECT current_database"))return {rows:[{db:true,owner:true,login:true,primary:true,ro:true,at:new Date(at)}]};
+   if(sql.startsWith("SELECT manifest_sha256"))return {rows:[{manifest_sha256:"invalid"}]};
+   return {rows:[]};
+  }};
+  await assert.rejects(()=>read(c),/MANIFEST/);
+  assert.deepEqual(calls.filter(x=>x.startsWith("SET LOCAL")),["SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'"]);
+  assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
+  assert.equal(calls.length,5,"stop before scientific or private packet queries");
+ }
 });
