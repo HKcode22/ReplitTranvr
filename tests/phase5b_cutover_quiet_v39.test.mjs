@@ -399,3 +399,71 @@ test("F026 paused 984/985 actual owner mode selection resolves the exact predece
    assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),"1 "+pr+" "+old+" PAUSED");
   }
 });
+
+test("T217 postmerge-only reuse of pinned baseline is fail-closed and does not enter generic merge",()=>{
+ const mode="ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY";
+ const script="scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh";
+ const a=text.split("# BEGIN EXACT POSTMERGE RETENTION ONLY\n")[1]?.split("# END EXACT POSTMERGE RETENTION ONLY")[0];
+ assert.ok(a,"missing current-main baseline mode");
+ assert.ok(text.includes("B=8df852a34c08ba91a6b3a0441b2718579901a5ca"));
+ for(const v of [
+  '[[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED',
+  'paused;retention',
+  'guard "$R" P6_PHASE5B_RUNTIME_EXECUTABLE_SHA "$H" "$ENV"',
+  'guard "$R" P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA "$H" "$ENV"',
+  'guard "$R" P7_EXPIRY_APPROVED_MAIN_SHA "$H" "$ENV"',
+  'guard "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$H"',
+  'git hash-object "$TMP/baseline.sh"',
+  'bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$H"',
+  'exit 0'
+ ])assert.ok(a.includes(v),v);
+ assert.ok(text.includes(mode));
+ assert.ok(text.indexOf("# END EXACT POSTMERGE RETENTION ONLY")<text.indexOf("stage=EXACT_BOTH_CI_AND_PAUSED_PRECHECK"));
+ assert.doesNotMatch(a,/gh pr (?:merge|ready)|gh variable set|gh workflow run|AERODATABOX_API_KEY|DATABASE_URL/);
+ const syntax=spawnSync("bash",["-n",script],{encoding:"utf8",timeout:5000});
+ assert.equal(syntax.status,0,syntax.stderr);
+ for(const args of [[mode,"wrong"],[mode,"a".repeat(39)],["UNREVIEWED_MODE","a".repeat(40)]]){
+  const x=spawnSync("bash",[script,...args],{encoding:"utf8",timeout:5000});
+  assert.equal(x.status,2,x.stderr);assert.match(x.stderr,/HOLD_P5B_COORDINATED_CUTOVER stage=ADMISSION reason=EXACT_MODE/);
+  assert.doesNotMatch(x.stdout+x.stderr,/P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE/);
+ }
+});
+
+
+test("T217 exact-current-main owner mode calls baseline selector and rejects main, paid-route, override and blob drift",()=>{
+ // Hermetic fake helper checks selector arguments; production independently
+ // validates the SHA-256 Git blob before executing its existing real helper.
+ const SHA="a".repeat(40),B="8df852a34c08ba91a6b3a0441b2718579901a5ca";
+ const fake='#!/usr/bin/env bash\nset -Eeuo pipefail\n[[ "$1" == ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE ]]\n[[ "$2" == "$MOCK_SHA" ]]\necho MOCK_BASELINE_SELECTED_NOT_EXECUTED\n';
+ function toB64(s){
+  const abc="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let z="";
+  for(let i=0;i<s.length;i+=3){
+   const a=s.charCodeAt(i),b=i+1<s.length?s.charCodeAt(i+1):0,c=i+2<s.length?s.charCodeAt(i+2):0;
+   if(a>127||b>127||c>127)throw Error("fixture must be ASCII");
+   z+=abc[a>>2]+abc[((a&3)<<4)|(b>>4)]+(i+1<s.length?abc[((b&15)<<2)|(c>>6)]:"=")+(i+2<s.length?abc[c&63]:"=");
+  }
+  return z;
+ }
+ const shell="set -Eeuo pipefail\ngh(){\n case \"$1:$2\" in\n  api:user) printf 'HKcode22\\n';;\n  api:repos/HKcode22/ReplitTranvr/git/ref/heads/main) printf '%s\\n' \"$MOCK_MAIN\";;\n  api:repos/HKcode22/ReplitTranvr/git/blobs/8df852a34c08ba91a6b3a0441b2718579901a5ca) printf '%s\\n' \"$MOCK_HELPER_B64\";;\n  api:--paginate)\n   case \"$3\" in\n    *ReplitTranvr/environments/phase6-protected-runtime/variables*)\n     if [[ \"$MOCK_OVERRIDE\" == 1 ]];then printf '{\"name\":\"P6_PRIVATE_POST_PARENT_ENABLED\",\"value\":\"true\"}\\n';fi;;\n    *) :;;\n   esac;;\n  variable:get)\n   case \"$3\" in\n    P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED) printf 'false\\n';;\n    P6_PRIVATE_POST_PARENT_ENABLED) printf '%s\\n' \"$MOCK_PAID_POST\";;\n    P5_PRIMARY_FIDS_BACKSTOP_ENABLED|P6_FULL_RETENTION_BACKSTOP_ENABLED|P5_PRIMARY_FIDS_EXPIRY_ENABLED|P7_EXPIRY_ENABLED) printf 'true\\n';;\n    P6_PHASE5B_RUNTIME_EXECUTABLE_SHA|P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA|P7_EXPIRY_APPROVED_MAIN_SHA|TRAVNR_APPROVED_TARGET_MAIN_SHA) printf '%s\\n' \"$MOCK_SHA\";;\n    P5_PRIMARY_FIDS_EXPIRY_APPROVAL) printf 'APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER\\n';;\n    P6_PRIVATE_EPOCH_EXPIRY_MODE) printf 'APPLY_DUE_ONLY\\n';;\n    P6_PRIVATE_EPOCH_EXPIRY_APPROVAL) printf 'APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER\\n';;\n    P7_EXPIRY_APPROVAL) printf 'APPLY_P7_DUE_ONLY_NO_PROVIDER\\n';;\n    TRAVNR_RELAY_PRIMARY_ENABLED) printf '1\\n';;\n    *) echo UNEXPECTED_OWNER_CONFIG_KEY >&2;return 19;;\n   esac;;\n  *) echo UNEXPECTED_GH_OWNER_OPERATION >&2;return 19;;\n esac\n}\ngit(){\n if [[ \"$1\" == hash-object && \"$2\" == */baseline.sh ]];then\n  printf '%s\\n' \"$MOCK_HASH\"\n else\n  echo UNEXPECTED_GIT_OWNER_OPERATION >&2;return 19\n fi\n}\nexport -f gh git\nbash scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY \"$MOCK_SHA\"";
+ const run=patch=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:18000,env:{
+  ...process.env,MOCK_SHA:SHA,MOCK_MAIN:SHA,MOCK_HASH:B,MOCK_HELPER_B64:toB64(fake),
+  MOCK_PAID_POST:"false",MOCK_OVERRIDE:"0",...patch
+ }});
+ const good=run({});
+ assert.equal(good.status,0,good.stderr+"\n"+good.stdout);
+ assert.match(good.stdout,/MOCK_BASELINE_SELECTED_NOT_EXECUTED/);
+ assert.match(good.stdout,/P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE/);
+ assert.doesNotMatch(good.stdout+good.stderr,/UNEXPECTED_GH_OWNER_OPERATION|UNEXPECTED_GIT_OWNER_OPERATION/);
+ for(const [patch,reason] of [
+  [{MOCK_MAIN:"b".repeat(40)},"MAIN_CHANGED"],
+  [{MOCK_PAID_POST:"true"},"REPO_P6_PRIVATE_POST_PARENT_ENABLED"],
+  [{MOCK_OVERRIDE:"1"},"ENV_P6_PRIVATE_POST_PARENT_ENABLED"],
+  [{MOCK_HASH:"c".repeat(40)},"BASELINE_BLOB_DRIFT"]
+ ]){
+  const bad=run(patch);
+  assert.equal(bad.status,2,bad.stderr+"\n"+bad.stdout);
+  assert.match(bad.stderr,new RegExp("HOLD_P5B_COORDINATED_CUTOVER stage=POSTMERGE_FULL_RETENTION_BASELINE reason="+reason));
+  assert.doesNotMatch(bad.stdout,/MOCK_BASELINE_SELECTED_NOT_EXECUTED|P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE/);
+ }
+});
