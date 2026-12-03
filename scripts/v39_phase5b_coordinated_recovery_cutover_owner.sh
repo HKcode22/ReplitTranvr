@@ -23,31 +23,63 @@ main(){ gh api "repos/$1/git/ref/heads/main" --jq .object.sha; }
 tree(){ gh api "repos/$1/git/commits/$2" --jq .tree.sha; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-# Successful authenticated list, never interpret an API error as no override.
-vars(){ local repo="$1" env="$2" endpoint; if [[ "$env" == repo ]];then endpoint="repos/$repo/actions/variables";else endpoint="repos/$repo/environments/$env/variables";fi
- gh api --paginate "$endpoint?per_page=100" --jq '.variables[]|{name,value}' | jq -s '.'
+# Complete authenticated pages, as in the existing exact post-cutover readback.
+# Never convert partial metadata or normalized shell strings into a valid pin.
+vars(){
+ local repo="$1" env="$2" endpoint pages
+ if [[ "$env" == repo ]];then endpoint="repos/$repo/actions/variables";else endpoint="repos/$repo/environments/$env/variables";fi
+ pages="$(gh api --paginate --slurp "$endpoint?per_page=100" 2>/dev/null)" || return 3
+ jq -sce '
+  if length!=1 then error("variable document count") else .[0] end |
+  if type=="array" and length>0 and all(.[];
+   (.variables|type)=="array" and (.total_count|type)=="number" and
+   .total_count>=0 and .total_count==(.total_count|floor)) then
+   . as $p | [.[].variables[]] as $v |
+   if all($p[];.total_count==$p[0].total_count) and ($v|length)==$p[0].total_count and
+    all($v[];(.name|type)=="string" and (.name|length)>0 and (.value|type)=="string" and .value!="__ABSENT__") and
+    ([$v[].name]|unique|length)==($v|length)
+   then $v|map({name,value}) else error("variable metadata") end
+  else error("variable pages") end' <<<"$pages" 2>/dev/null
 }
-value(){ jq -er --arg k "$2" '[.[]|select(.name==$k)|.value]|if length==0 then "__ABSENT__" elif length==1 then .[0] else error("duplicate variable") end' <<<"$1"; }
-v(){ gh variable get "$2" -R "$1"; }
-effective(){
- local a j
- j="$(vars "$1" "$3")" || return 3
- a="$(value "$j" "$2")" || return 3
- if [[ "$a" == __ABSENT__ ]];then v "$1" "$2";else printf '%s\n' "$a";fi
+# Return an enum, never raw observed values through shell substitution.
+match_value(){
+ jq -er --arg k "$2" --arg expected "$3" '[.[]|select(.name==$k)|.value] |
+ if length==0 then "ABSENT" elif length!=1 then error("duplicate variable") elif .[0]==$expected then "MATCH" else "MISMATCH" end' <<<"$1" 2>/dev/null
 }
-guard(){ local repo="$1" key="$2" expected="$3";shift 3
- [[ "$(v "$repo" "$key")" == "$expected" ]] || hold "REPO_$key"
- local e;for e in "$@";do [[ "$(effective "$repo" "$key" "$e")" == "$expected" ]] || hold "ENV_$key";done
+# One fresh inventory per scope within a guard, not one API read per key.
+# Callers still repeat fresh guard stages before and after consequential actions.
+guard_set(){
+ local repo="$1" expected="$2" keylist="$3";shift 3
+ local e j k result prefix
+ local -a keys
+ read -ra keys <<<"$keylist"
+ for e in repo "$@";do
+  j="$(vars "$repo" "$e")" || hold VARIABLE_LIST_UNVERIFIED
+  if [[ "$e" == repo ]];then prefix=REPO;else prefix=ENV;fi
+  for k in "${keys[@]}";do
+   result="$(match_value "$j" "$k" "$expected")" || hold VARIABLE_VALUE_UNVERIFIED
+   [[ "$result" == MATCH || ( "$e" != repo && "$result" == ABSENT ) ]] || hold "${prefix}_$k"
+  done
+ done
 }
+guard(){ local repo="$1" key="$2" expected="$3";shift 3;guard_set "$repo" "$expected" "$key" "$@"; }
 paused(){
- for k in P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED P6_PRIVATE_POST_PARENT_ENABLED;do guard "$R" "$k" false "$ENV";done
- local j e k
- for e in repo "$ENV";do j="$(vars "$R" "$e")" || hold VARIABLE_LIST_UNVERIFIED;for k in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED;do
-  [[ "$(value "$j" "$k")" == false || "$(value "$j" "$k")" == __ABSENT__ ]] || hold LEGACY_ROUTE_ACTIVE
- done;done
+ local j e k result prefix
+ for e in repo "$ENV";do
+  j="$(vars "$R" "$e")" || hold VARIABLE_LIST_UNVERIFIED
+  if [[ "$e" == repo ]];then prefix=REPO;else prefix=ENV;fi
+  for k in P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED P6_PRIVATE_POST_PARENT_ENABLED;do
+   result="$(match_value "$j" "$k" false)" || hold VARIABLE_VALUE_UNVERIFIED
+   [[ "$result" == MATCH || ( "$e" != repo && "$result" == ABSENT ) ]] || hold "${prefix}_$k"
+  done
+  for k in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED;do
+   result="$(match_value "$j" "$k" false)" || hold VARIABLE_VALUE_UNVERIFIED
+   [[ "$result" == MATCH || "$result" == ABSENT ]] || hold LEGACY_ROUTE_ACTIVE
+  done
+ done
 }
 retention(){
- for k in P6_FULL_RETENTION_BACKSTOP_ENABLED P5_PRIMARY_FIDS_BACKSTOP_ENABLED P5_PRIMARY_FIDS_EXPIRY_ENABLED P7_EXPIRY_ENABLED;do guard "$R" "$k" true "$ENV";done
+ guard_set "$R" true "P6_FULL_RETENTION_BACKSTOP_ENABLED P5_PRIMARY_FIDS_BACKSTOP_ENABLED P5_PRIMARY_FIDS_EXPIRY_ENABLED P7_EXPIRY_ENABLED" "$ENV"
  guard "$L" TRAVNR_RELAY_PRIMARY_ENABLED 1 travnr-target-forward travnr-cron-audit
 }
 # BEGIN EXACT POSTMERGE RETENTION ONLY
@@ -58,9 +90,7 @@ if [[ "${1:-}" == ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY ]
  stage=POSTMERGE_FULL_RETENTION_BASELINE
  [[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED
  paused;retention
- guard "$R" P6_PHASE5B_RUNTIME_EXECUTABLE_SHA "$H" "$ENV"
- guard "$R" P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA "$H" "$ENV"
- guard "$R" P7_EXPIRY_APPROVED_MAIN_SHA "$H" "$ENV"
+ guard_set "$R" "$H" "P6_PHASE5B_RUNTIME_EXECUTABLE_SHA P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA P7_EXPIRY_APPROVED_MAIN_SHA" "$ENV"
  guard "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$H" travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal
  gh api "repos/$R/git/blobs/$B" --jq .content | base64 --decode > "$TMP/baseline.sh"
  [[ "$(git hash-object "$TMP/baseline.sh")" == "$B" ]] || hold BASELINE_BLOB_DRIFT
@@ -158,19 +188,29 @@ merge_exact(){
 }
 pin(){
  local repo="$1" key="$2" old="$3" new="$4";shift 4
- local x e
- x="$(v "$repo" "$key")";[[ "$x" == "$old" || "$x" == "$new" ]] || hold UNEXPECTED_REPO_PIN
- if [[ "$x" != "$new" ]];then gh variable set "$key" -R "$repo" --body "$new";fi
- for e in "$@";do
-  local j
+ local e j result previous
+ local -a change=()
+ # Verify all existing scopes before mutating any of them. Reuse the same
+ # validated JSON comparison for old/new/absent, with no raw value export.
+ for e in repo "$@";do
   j="$(vars "$repo" "$e")" || hold VARIABLE_LIST_UNVERIFIED
-  x="$(value "$j" "$key")" || hold VARIABLE_VALUE_UNVERIFIED
-  if [[ "$x" == __ABSENT__ ]];then continue;fi
-  [[ "$x" == "$old" || "$x" == "$new" ]] || hold UNEXPECTED_ENV_PIN
-  if [[ "$x" != "$new" ]];then gh variable set "$key" -R "$repo" --env "$e" --body "$new";fi
+  result="$(match_value "$j" "$key" "$new")" || hold VARIABLE_VALUE_UNVERIFIED
+  if [[ "$result" == MATCH || ( "$e" != repo && "$result" == ABSENT ) ]];then continue;fi
+  previous="$(match_value "$j" "$key" "$old")" || hold VARIABLE_VALUE_UNVERIFIED
+  if [[ "$e" == repo ]];then
+   [[ "$previous" == MATCH ]] || hold UNEXPECTED_REPO_PIN
+  else
+   [[ "$previous" == MATCH ]] || hold UNEXPECTED_ENV_PIN
+  fi
+  change+=("$e")
+ done
+ for e in "${change[@]}";do
+  if [[ "$e" == repo ]];then gh variable set "$key" -R "$repo" --body "$new"
+  else gh variable set "$key" -R "$repo" --env "$e" --body "$new";fi
  done
  guard "$repo" "$key" "$new" "$@"
 }
+
 stage=EXACT_BOTH_CI_AND_PAUSED_PRECHECK
 # Minimum is not a replacement for checking every returned exact run.
 ci "$R" "$H" 46
@@ -186,9 +226,7 @@ gh api "repos/$R/git/blobs/$B" --jq .content | base64 --decode > "$TMP/baseline.
 bash -n "$TMP/baseline.sh"
 if [[ "$ts" == OPEN ]];then
  stage=PREMERGE_BASELINE
- guard "$R" P6_PHASE5B_RUNTIME_EXECUTABLE_SHA "$OLD" "$ENV"
- guard "$R" P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA "$OLD" "$ENV"
- guard "$R" P7_EXPIRY_APPROVED_MAIN_SHA "$OLD" "$ENV"
+ guard_set "$R" "$OLD" "P6_PHASE5B_RUNTIME_EXECUTABLE_SHA P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA P7_EXPIRY_APPROVED_MAIN_SHA" "$ENV"
  guard "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$OLD" travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal
  bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD"
  paused;retention;drain
