@@ -1,5 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {createHash,generateKeyPairSync} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
 import {requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import {
  requireP5CdLeaseWatchdogRelease,runP5CdGithubLeaseWatchdog
@@ -87,11 +89,59 @@ describe("Phase5 independent V0087 queue lease watchdog (NO provider)",()=>{
   expect(r).toMatchObject({claims:0,taskEnrollments:0,directSnapshotWrites:0,quarantinedUnknownWrite:1,readyAfterUnstartedLease:1,providerCalls:0,unknownWriteAutomaticallyRetried:false});
   expect(m.queries.length).toBe(2);expect(m.queries[1].args).toEqual([64]);
   for(const delta of [{P5_CD_GH_PRE_ROSTER_SHA256:hash},{P5_CD_GH_PRE_STOP:"1"},
-   {V39_PHASE6_PROCESS_ARMED:"0"},{V39_P5_RELEASE_SHA256:"c".repeat(64)},
+   {V39_PHASE6_PROCESS_ARMED:""},{V39_PHASE6_PROCESS_ARMED:"invalid"},
+   {V39_P5_RELEASE_SHA256:"c".repeat(64)},
    {P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:"invalid"},{P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"0"},
    {RAPIDAPI_KEY:"CI_FORBIDDEN"},{P5_CD_GH_PRIVATE_CURRENT_APPROVED:"1"}]){
    const bad=mockDb();await expect(runP5CdGithubLeaseWatchdog({...e,...delta},bad.db)).rejects.toThrow();
    expect(bad.queries.length).toBe(0);
+  }
+ });
+
+ it("I195/T192 focused old-main backport: disarmed paid state reaps existing leases only, never enables PRE",async()=>{
+  const paused={...current(),V39_PHASE6_PROCESS_ARMED:"0"};
+  const m=mockDb(granted(),["READY","MISSED","QUARANTINED"]);
+  expect(requireP5CdLeaseWatchdogRelease(paused).releaseMode).toBe("PHASE6_APPROVED");
+  expect(()=>requireP5CdGithubPreRelease({...paused,P5_CD_GH_PRE_ROSTER_SHA256:hash})).toThrow();
+  const r=await runP5CdGithubLeaseWatchdog(paused,m.db);
+  expect(r).toMatchObject({claims:0,taskEnrollments:0,directSnapshotWrites:0,
+   providerCalls:0,paidProviderCalls:0,unknownWriteAutomaticallyRetried:false,
+   readyAfterUnstartedLease:1,missedDeadlineOrExpiredSource:1,quarantinedUnknownWrite:1});
+  expect(m.queries).toHaveLength(2);
+  for(const delta of [{P5_CD_GH_PRE_STOP:"1"},{P5_CD_GH_WATCHDOG_ENABLED:"0"},
+   {V39_PHASE6_PROCESS_ARMED:""},{V39_PHASE6_PROCESS_ARMED:"invalid"},
+   {P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED:"0"},
+   {P5_CD_GH_PRE_ROSTER_SHA256:hash},{GITHUB_REF:"refs/heads/not-main"}]){
+   const rejected=mockDb();
+   await expect(runP5CdGithubLeaseWatchdog({...paused,...delta},rejected.db)).rejects.toThrow();
+   expect(rejected.queries).toHaveLength(0);
+  }
+ });
+ it("I195/T192 exact GitHub watchdog shell preflight permits paused existing-lease cleanup only",()=>{
+  const yaml=readFileSync(new URL("../.github/workflows/phase5-cd-github-existing-queue-lease-watchdog.yml",import.meta.url),"utf8");
+  const start="      - name: Stop before dependencies, provider or Neon session\n        shell: bash\n        run: |\n";
+  const i=yaml.indexOf(start),j=yaml.indexOf("\n      - uses: actions/setup-node@v4",i);
+  expect(i).toBeGreaterThan(0);expect(j).toBeGreaterThan(i);
+  const shell=yaml.slice(i+start.length,j).split("\n").map(s=>s.startsWith("          ")?s.slice(10):s).join("\n");
+  const run=(delta:NodeJS.ProcessEnv={})=>spawnSync("bash",["-c",shell],{
+   env:{...process.env,...current(),V39_PHASE6_PROCESS_ARMED:"0",...delta,
+    GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+    GITHUB_RUN_ATTEMPT:"1",P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"",
+    ADB_AUTO_COLLECT:"0",AERODATABOX_API_KEY:"",AERODATABOX_WEBHOOK_SECRET:"",
+    DATABASE_URL:"",V39_DATABASE_RUNTIME_URL:"",V39_P5_SOURCE_DATABASE_URL:""},
+   encoding:"utf8",timeout:5000,maxBuffer:8192});
+  const good=run();expect(good.error).toBeUndefined();expect(good.status).toBe(0);
+  for(const delta of [
+   {V39_PHASE6_PROCESS_ARMED:""},{V39_PHASE6_PROCESS_ARMED:"invalid"},
+   {P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED:"0"},{P5_CD_GH_PRE_STOP:"1"},
+   {P5_CD_GH_WATCHDOG_ENABLED:"0"},{P5_CD_GH_PRE_ARMED:"0"},
+   {P5_CD_GH_PRE_ROSTER_SHA256:hash},{P5_V39_PRE_DATABASE_URL:""},
+   {V39_PHASE5_FREEZE_SIGNED:"0"},{P5_CD_GH_PRE_MODE:"unknown"}
+  ]){
+   const x=run(delta);
+   expect(x.error).toBeUndefined();
+   expect(x.status).toBe(2);
+   expect(x.stderr).toMatch(/HOLD_/);
   }
  });
  it("requires V0092 and PRE grant, denies old broad claim and direct queue DML",async()=>{
