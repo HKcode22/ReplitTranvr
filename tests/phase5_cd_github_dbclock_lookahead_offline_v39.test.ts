@@ -14,12 +14,14 @@ const native="2035-11-25T12:00:00.000Z";
 const hash="b".repeat(64);
 const code="a".repeat(40);
 const prospectiveManifestSha256="e".repeat(64);
+const prospectiveProtocolSha256="d".repeat(64);
 function prospectivePolicy(){
  const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.cd-prospective-pre-timing-policy.v1",
-  manifestSha256:prospectiveManifestSha256,protocolSha256:"d".repeat(64),
+  manifestSha256:prospectiveManifestSha256,protocolSha256:prospectiveProtocolSha256,
   earlyWindowSecondsByHorizon:{"T-24h":900,"T-6h":900,"T-90m":300},commitMarginMs:2000}));
  const policySha256=createHash("sha256").update(bytes).digest("hex");
- return {bytes,policySha256,policy:readP5CdProspectivePreTimingPolicyV1(bytes,policySha256,prospectiveManifestSha256)};
+ return {bytes,policySha256,policy:readP5CdProspectivePreTimingPolicyV1(
+  bytes,policySha256,prospectiveManifestSha256,prospectiveProtocolSha256)};
 }
 function packets(){
  return new Map<string,P5CdVerifiedTaskPacket>([[
@@ -225,13 +227,15 @@ describe("S024 I204/T201 prospective geometry preview, no admission",()=>{
    earlyWindowSecondsByHorizon:{"T-24h":900,"T-6h":900,"T-90m":300}});
   expect(Object.isFrozen(policy)).toBe(true);
   expect(Object.isFrozen(policy.earlyWindowSecondsByHorizon)).toBe(true);
-  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,"f".repeat(64),prospectiveManifestSha256))
+  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,"f".repeat(64),prospectiveManifestSha256,prospectiveProtocolSha256))
    .toThrow("PROSPECTIVE_TIMING_POLICY_DIGEST");
-  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,policySha256,"a".repeat(64)))
+  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,policySha256,"a".repeat(64),prospectiveProtocolSha256))
+   .toThrow("PROSPECTIVE_TIMING_POLICY_SCOPE");
+  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,policySha256,prospectiveManifestSha256,"f".repeat(64)))
    .toThrow("PROSPECTIVE_TIMING_POLICY_SCOPE");
   const changed=Buffer.from(bytes.toString("utf8").replace('"T-90m":300','"T-90m":301'));
   const changedSha=createHash("sha256").update(changed).digest("hex");
-  expect(()=>readP5CdProspectivePreTimingPolicyV1(changed,changedSha,prospectiveManifestSha256))
+  expect(()=>readP5CdProspectivePreTimingPolicyV1(changed,changedSha,prospectiveManifestSha256,prospectiveProtocolSha256))
    .toThrow("PROSPECTIVE_TIMING_POLICY_SCOPE");
  });
  it("keeps exact legacy boundaries unchanged",()=>{

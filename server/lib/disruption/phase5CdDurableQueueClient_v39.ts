@@ -116,10 +116,12 @@ function stamp(x:unknown):number{
  * bytes and hash pins. This checks profile identity/binding only; it does not
  * verify a signature or authorize queue admission. */
 export function readP5CdProspectivePreTimingPolicyV1(
- bytes:Buffer,expectedPolicySha256:string,expectedManifestSha256:string
+ bytes:Buffer,expectedPolicySha256:string,expectedManifestSha256:string,
+ expectedProtocolSha256:string
 ):P5CdProspectivePreTimingPolicyV1{
  if(!Buffer.isBuffer(bytes)||bytes.length<100||bytes.length>2048||
   !HASH.test(expectedPolicySha256)||!HASH.test(expectedManifestSha256)||
+  !HASH.test(expectedProtocolSha256)||
   createHash("sha256").update(bytes).digest("hex")!==expectedPolicySha256)
   reject("PROSPECTIVE_TIMING_POLICY_DIGEST");
  let p:any;try{p=JSON.parse(bytes.toString("utf8"))}catch{return reject("PROSPECTIVE_TIMING_POLICY_JSON")}
@@ -127,7 +129,7 @@ export function readP5CdProspectivePreTimingPolicyV1(
  const windows=p?.earlyWindowSecondsByHorizon;
  if(!p||typeof p!=="object"||Array.isArray(p)||Object.keys(p).sort().join("|")!==keys.sort().join("|")||
   p.schema!==TIMING_POLICY_SCHEMA||p.manifestSha256!==expectedManifestSha256||
-  !HASH.test(p.protocolSha256??"")||!windows||typeof windows!=="object"||Array.isArray(windows)||
+  p.protocolSha256!==expectedProtocolSha256||!windows||typeof windows!=="object"||Array.isArray(windows)||
   Object.keys(windows).sort().join("|")!==["T-24h","T-6h","T-90m"].sort().join("|")||
   windows["T-24h"]!==prospectiveEarlySeconds["T-24h"]||
   windows["T-6h"]!==prospectiveEarlySeconds["T-6h"]||
