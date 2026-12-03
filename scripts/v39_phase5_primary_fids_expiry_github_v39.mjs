@@ -125,6 +125,24 @@ function verifyTls(c){
     !host||!stream.getPeerCertificate()||checkServerIdentity(host,stream.getPeerCertificate())!==undefined)
    HOLD("ACTUAL_TLS_VERIFICATION_FAILED");
 }
+// Shared read-only lifecycle for the active primary retention verifier
+// and committed-receipt reads. Even a lost BEGIN acknowledgement requires
+// cleanup. Never return a successful result after an uncertain rollback.
+export async function withPrimaryExpiryReadSnapshot(c,read,rollbackReason="READONLY_ROLLBACK_UNKNOWN"){
+ try{
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query("SET LOCAL statement_timeout='12000ms'");
+  return await read();
+ }finally{
+  try{await c.query("ROLLBACK");}catch{HOLD(rollbackReason);}
+ }
+}
+async function withCheckedExpiryClient(pool,read){
+ const c=await pool.connect();let failure;
+ try{return await read(c);}
+ catch(e){failure=new Error("PRIMARY_EXPIRY_CHECKED_CONNECTION_NOT_REUSABLE");throw e;}
+ finally{c.release(failure);}
+}
 /** Review actual production function definitions and all granted authority.
  * Disposable bypass of TLS/role names strictly gated on test-only URL.
  */
@@ -132,9 +150,7 @@ export async function verifyP5PrimaryExpiryActor(c,actor,{test=false,role,owner=
  if(!["writer","reader"].includes(actor)||typeof privateExpiry!=="boolean"||typeof privateCommission!=="boolean"||privateExpiry&&privateCommission||test&&!disposable())HOLD("ACTOR_TEST_SCOPE");
  const expected=test?role:actor==="writer"?P5_PRIMARY_WRITER:P5_PRIMARY_READER;
  if(!test){owner="neondb_owner";writerRole=P5_PRIMARY_WRITER;readerRole=P5_PRIMARY_READER;verifyTls(c);}
- await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
- try{
-  await c.query("SET LOCAL statement_timeout='12000ms'");
+ return withPrimaryExpiryReadSnapshot(c,async()=>{
   const a=(await c.query(`SELECT current_database() db,current_user actor,session_user login,
     current_setting('server_version_num')::int version,current_setting('transaction_read_only') ro,
     pg_is_in_recovery() replica,r.rolcanlogin,r.rolsuper,r.rolcreatedb,r.rolcreaterole,r.rolreplication,
@@ -209,7 +225,7 @@ export async function verifyP5PrimaryExpiryActor(c,actor,{test=false,role,owner=
      AND has_sequence_privilege(current_user,t.oid,'USAGE,SELECT,UPDATE')`)).rows[0];
   if(extra?.n!==0||seq?.n!==0)HOLD("EXCESS_DEFINER_OR_SEQUENCE_AUTHORITY");
   return privateCommission?privateState:true;
- }finally{await c.query("ROLLBACK").catch(()=>{});}
+ },"ACTOR_PREFLIGHT_ROLLBACK_UNKNOWN");
 }
 const STATUS_KEYS=["liveOriginals","eligibleOriginals","hardDueOriginals","eligibleNextHour","hardDueNextHour","unboundLiveOriginals","markedExpiredPayloadPresent","unlinkedUnexpiredPopulation","unexpiredPopulationWithoutLiveOriginal"];
 function checkStatus(v){
@@ -223,18 +239,11 @@ function checkStatus(v){
 }
 const bad=s=>s.markedExpiredPayloadPresent||s.unlinkedUnexpiredPopulation||s.unexpiredPopulationWithoutLiveOriginal;
 async function readOnly(pool,sql,args=[]){
- const c=await pool.connect();let poison=false;
- try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  await c.query("SET LOCAL statement_timeout='12000ms'");
+ return withCheckedExpiryClient(pool,c=>withPrimaryExpiryReadSnapshot(c,async()=>{
   const result=await c.query(sql,args);
   if(result.rows.length!==1)HOLD("NO_UNIQUE_READBACK");
   return result.rows[0].v;
- }finally{
-  try{await c.query("ROLLBACK");}catch{poison=true;}
-  c.release(poison?new Error("READONLY_ROLLBACK_UNKNOWN"):undefined);
-  if(poison)HOLD("READONLY_ROLLBACK_UNKNOWN");
- }
+ }));
 }
 const status=p=>readOnly(p,"SELECT clean."+F+"status_v39() v").then(checkStatus);
 function checkSweep(v,limit,deadlineProfile){
@@ -300,7 +309,7 @@ export async function runP5PrimaryExpiry({writer,reader,apply=false,verify=verif
  primaryDeadlineSqlForFunction("sweep",deadlineProfile);
  const states=[];
  for(const [pool,actor] of [[writer,"writer"],[reader,"reader"]]){
-  const c=await pool.connect();try{states.push(await verify(c,actor,verifyOptions[actor]));}finally{c.release();}
+  states.push(await withCheckedExpiryClient(pool,c=>verify(c,actor,verifyOptions[actor])));
  }
  const transition=verifyOptions.writer?.privateCommission===true||verifyOptions.reader?.privateCommission===true;
  if(transition&&(!verifyOptions.writer?.privateCommission||!verifyOptions.reader?.privateCommission||
