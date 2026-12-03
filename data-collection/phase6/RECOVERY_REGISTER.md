@@ -470,7 +470,7 @@ F = failure family or evidenced defect; I = corrective implementation; C = incom
 | I216 | Scoped ENG_CLOSED exact 0ebd9f3d T213 metadata 18/18 and original V0116 real PG16 14/14; DEPLOY_PENDING | S009 restore V0116 actual PostgreSQL CI for stacked #997 by removing main-only pull_request base selector from existing relevant-path no-provider workflow; T213 regression, no duplicate job | F046 |
 | I217 | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING | S012 isolated future-only T6 PRE-derived draft using existing source review tier; no T24 prerequisite, no POST outcome admission/settlement, no schema change or paid execution; follow-up protected signed POST and storage still open | F026, F042 |
 | I218 | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING | S026/F021/F041 decouple independent existing-queue lease reaper from unrelated paid process arm and SOURCE schedule flag, preserving separate watchdog opt-in, STOP, frozen rights, code pin, V0092 restricted PRE role, and no unknown retry; no provider/flight admission | F021, F041 |
-| I219 | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING | S009/S011 F034/F046 canonical F/S census from existing 60 F and 38 S, no new reporting store, provider, DB or deployment authority | F034, F046 |
+| I219 | ENG_CLOSED scoped at 7cc5cb18 exact 5/5 PR CI; DEPLOY_PENDING | S009/S011 F034/F046 canonical F/S census from existing 60 F and 38 S, no new reporting store, provider, DB or deployment authority | F034, F046 |
 
 ## Completion components (not gates)
 
@@ -771,7 +771,7 @@ T IDs are permanent scenarios, not claims of passing CI. Each references existin
 | T213 | Scoped ENG_CLOSED exact 0ebd9f3d original V0116 job 14/14 and fixed-metadata progress-report 18/18 | Existing path-limited no-provider V0116 disposable PG16 workflow handles reviewed stacked PR bases; exact source/test/workflow filters, original restricted job, no paid authority, exact GitHub scheduling required | F046 | I216 | C009, C010 | tests/phase5b_progress_report_v39.test.mjs; .github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml |
 | T214 | CODE_COMPLETE_TEST_PENDING | S012 independent T6 prospective PRE draft: reuses separately reviewed no-T24 tier and durable one-row PRE, reproduces exact preserved features/opaque identifiers, refuses paired V0116 admission, rejects counterfeit witness or missing source/contract evidence | F026, F042 | I217 | C001, C003 | tests/phase7_final_group_assembly_v39.test.ts |
 | T215 | CODE_COMPLETE_TEST_PENDING | Independent existing-lease V0087 reaper after paid disarm and SOURCE daily-schedule STOP, no roster, no new claim or provider, unchanged Stage30/V0092 privilege fencing, malformed toggles and no-STOP bypass, stacked PR offline CI and main-only protected execution | F021, F041 | I218 | C005, C009, C010 | tests/phase5_cd_github_lease_watchdog_offline_v39.test.ts; .github/workflows/phase5-cd-github-existing-queue-lease-watchdog.yml |
-| T216 | CODE_COMPLETE_TEST_PENDING | Complete F/S census; no missing/duplicate/renumbered S, invented F status/risk/count; all operational-open remain visible | F034, F046 | I219 | C009, C010 | tests/phase5b_progress_report_v39.test.mjs |
+| T216 | ENG_CLOSED exact 7cc5cb18 5/5 triggered CI | Complete F/S census; no missing/duplicate/renumbered S, invented F status/risk/count; all operational-open remain visible | F034, F046 | I219 | C009, C010 | tests/phase5b_progress_report_v39.test.mjs |
 
 ## Scientific and retention authorities
 
