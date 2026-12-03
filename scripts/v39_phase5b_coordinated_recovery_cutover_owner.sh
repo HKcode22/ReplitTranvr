@@ -46,41 +46,68 @@ match_value(){
  jq -er --arg k "$2" --arg expected "$3" '[.[]|select(.name==$k)|.value] |
  if length==0 then "ABSENT" elif length!=1 then error("duplicate variable") elif .[0]==$expected then "MATCH" else "MISMATCH" end' <<<"$1" 2>/dev/null
 }
-# One fresh inventory per scope within a guard, not one API read per key.
-# Callers still repeat fresh guard stages before and after consequential actions.
-guard_set(){
- local repo="$1" expected="$2" keylist="$3";shift 3
- local e j k result prefix
+# One comparison of complete JSON strings; only an authenticated absent
+# override may inherit the repository value. Legacy disabled keys may be absent.
+guard_value(){
+ local j="$1" e="$2" k="$3" expected="$4" mode="${5:-required}" result prefix
+ result="$(match_value "$j" "$k" "$expected")" || hold VARIABLE_VALUE_UNVERIFIED
+ if [[ "$result" == MATCH || ( "$result" == ABSENT && ( "$mode" == disabled || "$e" != repo ) ) ]];then return 0;fi
+ [[ "$mode" != disabled ]] || hold LEGACY_ROUTE_ACTIVE
+ if [[ "$e" == repo ]];then prefix=REPO;else prefix=ENV;fi
+ hold "${prefix}_$k"
+}
+guard_keys(){
+ local j="$1" e="$2" expected="$3" keylist="$4" k
  local -a keys
  read -ra keys <<<"$keylist"
+ for k in "${keys[@]}";do guard_value "$j" "$e" "$k" "$expected";done
+}
+TARGET_EXECUTABLE_PINS="P6_PHASE5B_RUNTIME_EXECUTABLE_SHA P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA P7_EXPIRY_APPROVED_MAIN_SHA"
+TARGET_RETENTION_FLAGS="P6_FULL_RETENTION_BACKSTOP_ENABLED P5_PRIMARY_FIDS_BACKSTOP_ENABLED P5_PRIMARY_FIDS_EXPIRY_ENABLED P7_EXPIRY_ENABLED"
+guard_set(){
+ local repo="$1" expected="$2" keylist="$3";shift 3
+ local e j
  for e in repo "$@";do
   j="$(vars "$repo" "$e")" || hold VARIABLE_LIST_UNVERIFIED
-  if [[ "$e" == repo ]];then prefix=REPO;else prefix=ENV;fi
-  for k in "${keys[@]}";do
-   result="$(match_value "$j" "$k" "$expected")" || hold VARIABLE_VALUE_UNVERIFIED
-   [[ "$result" == MATCH || ( "$e" != repo && "$result" == ABSENT ) ]] || hold "${prefix}_$k"
-  done
+  guard_keys "$j" "$e" "$expected" "$keylist"
  done
 }
 guard(){ local repo="$1" key="$2" expected="$3";shift 3;guard_set "$repo" "$expected" "$key" "$@"; }
+guard_paused(){
+ local j="$1" e="$2" k
+ guard_keys "$j" "$e" false "P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED P6_PRIVATE_POST_PARENT_ENABLED"
+ for k in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED;do
+  guard_value "$j" "$e" "$k" false disabled
+ done
+}
 paused(){
- local j e k result prefix
+ local j e
  for e in repo "$ENV";do
   j="$(vars "$R" "$e")" || hold VARIABLE_LIST_UNVERIFIED
-  if [[ "$e" == repo ]];then prefix=REPO;else prefix=ENV;fi
-  for k in P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED P6_PRIVATE_POST_PARENT_ENABLED;do
-   result="$(match_value "$j" "$k" false)" || hold VARIABLE_VALUE_UNVERIFIED
-   [[ "$result" == MATCH || ( "$e" != repo && "$result" == ABSENT ) ]] || hold "${prefix}_$k"
-  done
-  for k in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED;do
-   result="$(match_value "$j" "$k" false)" || hold VARIABLE_VALUE_UNVERIFIED
-   [[ "$result" == MATCH || "$result" == ABSENT ]] || hold LEGACY_ROUTE_ACTIVE
-  done
+  guard_paused "$j" "$e"
  done
 }
 retention(){
- guard_set "$R" true "P6_FULL_RETENTION_BACKSTOP_ENABLED P5_PRIMARY_FIDS_BACKSTOP_ENABLED P5_PRIMARY_FIDS_EXPIRY_ENABLED P7_EXPIRY_ENABLED" "$ENV"
+ guard_set "$R" true "$TARGET_RETENTION_FLAGS" "$ENV"
  guard "$L" TRAVNR_RELAY_PRIMARY_ENABLED 1 travnr-target-forward travnr-cron-audit
+}
+# At the same before/after retention boundary, use a single complete inventory
+# per scope for every applicable predicate. Do not cache across the action.
+guard_baseline_scope(){
+ local head="$1" e j
+ for e in repo "$ENV";do
+  j="$(vars "$R" "$e")" || hold VARIABLE_LIST_UNVERIFIED
+  guard_paused "$j" "$e"
+  guard_keys "$j" "$e" true "$TARGET_RETENTION_FLAGS"
+  guard_keys "$j" "$e" "$head" "$TARGET_EXECUTABLE_PINS"
+ done
+ for e in repo travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal;do
+  j="$(vars "$L" "$e")" || hold VARIABLE_LIST_UNVERIFIED
+  guard_value "$j" "$e" TRAVNR_APPROVED_TARGET_MAIN_SHA "$head"
+  if [[ "$e" == repo || "$e" == travnr-target-forward || "$e" == travnr-cron-audit ]];then
+   guard_value "$j" "$e" TRAVNR_RELAY_PRIMARY_ENABLED 1
+  fi
+ done
 }
 # BEGIN EXACT POSTMERGE RETENTION ONLY
 # This opt-in owner mode reuses the same immutable reviewed baseline helper
@@ -89,15 +116,13 @@ retention(){
 if [[ "${1:-}" == ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY ]];then
  stage=POSTMERGE_FULL_RETENTION_BASELINE
  [[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED
- paused;retention
- guard_set "$R" "$H" "P6_PHASE5B_RUNTIME_EXECUTABLE_SHA P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA P7_EXPIRY_APPROVED_MAIN_SHA" "$ENV"
- guard "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$H" travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal
+ guard_baseline_scope "$H"
  gh api "repos/$R/git/blobs/$B" --jq .content | base64 --decode > "$TMP/baseline.sh"
  [[ "$(git hash-object "$TMP/baseline.sh")" == "$B" ]] || hold BASELINE_BLOB_DRIFT
  bash -n "$TMP/baseline.sh" || hold BASELINE_SHELL_DRIFT
  bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$H"
  [[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED_AFTER_BASELINE
- paused;retention
+ guard_baseline_scope "$H"
  echo "P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE main=$H"
  exit 0
 fi
@@ -186,29 +211,34 @@ merge_exact(){
  else hold NO_REVIEWED_MERGE_METHOD;fi
  [[ "$(statecheck "$repo" "$num" "$old" "$head")" == MERGED ]] || hold MERGE_NOT_PROVEN
 }
-pin(){
- local repo="$1" key="$2" old="$3" new="$4";shift 4
- local e j result previous
- local -a change=()
- # Verify all existing scopes before mutating any of them. Reuse the same
- # validated JSON comparison for old/new/absent, with no raw value export.
+pin(){ local repo="$1" key="$2" old="$3" new="$4";shift 4;pin_set "$repo" "$old" "$new" "$key" "$@"; }
+pin_set(){
+ local repo="$1" old="$2" new="$3" keylist="$4";shift 4
+ local e j k result previous n
+ local -a keys change_scope=() change_key=()
+ read -ra keys <<<"$keylist"
+ # Validate every key in every complete inventory before the first write.
+ # The existing exact post-write guard is fresh, not the pre-write snapshot.
  for e in repo "$@";do
   j="$(vars "$repo" "$e")" || hold VARIABLE_LIST_UNVERIFIED
-  result="$(match_value "$j" "$key" "$new")" || hold VARIABLE_VALUE_UNVERIFIED
-  if [[ "$result" == MATCH || ( "$e" != repo && "$result" == ABSENT ) ]];then continue;fi
-  previous="$(match_value "$j" "$key" "$old")" || hold VARIABLE_VALUE_UNVERIFIED
-  if [[ "$e" == repo ]];then
-   [[ "$previous" == MATCH ]] || hold UNEXPECTED_REPO_PIN
-  else
-   [[ "$previous" == MATCH ]] || hold UNEXPECTED_ENV_PIN
-  fi
-  change+=("$e")
+  for k in "${keys[@]}";do
+   result="$(match_value "$j" "$k" "$new")" || hold VARIABLE_VALUE_UNVERIFIED
+   if [[ "$result" == MATCH || ( "$e" != repo && "$result" == ABSENT ) ]];then continue;fi
+   previous="$(match_value "$j" "$k" "$old")" || hold VARIABLE_VALUE_UNVERIFIED
+   if [[ "$e" == repo ]];then
+    [[ "$previous" == MATCH ]] || hold UNEXPECTED_REPO_PIN
+   else
+    [[ "$previous" == MATCH ]] || hold UNEXPECTED_ENV_PIN
+   fi
+   change_scope+=("$e");change_key+=("$k")
+  done
  done
- for e in "${change[@]}";do
-  if [[ "$e" == repo ]];then gh variable set "$key" -R "$repo" --body "$new"
-  else gh variable set "$key" -R "$repo" --env "$e" --body "$new";fi
+ for n in "${!change_scope[@]}";do
+  e="${change_scope[$n]}";k="${change_key[$n]}"
+  if [[ "$e" == repo ]];then gh variable set "$k" -R "$repo" --body "$new"
+  else gh variable set "$k" -R "$repo" --env "$e" --body "$new";fi
  done
- guard "$repo" "$key" "$new" "$@"
+ guard_set "$repo" "$new" "$keylist" "$@"
 }
 
 stage=EXACT_BOTH_CI_AND_PAUSED_PRECHECK
@@ -226,7 +256,7 @@ gh api "repos/$R/git/blobs/$B" --jq .content | base64 --decode > "$TMP/baseline.
 bash -n "$TMP/baseline.sh"
 if [[ "$ts" == OPEN ]];then
  stage=PREMERGE_BASELINE
- guard_set "$R" "$OLD" "P6_PHASE5B_RUNTIME_EXECUTABLE_SHA P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA P7_EXPIRY_APPROVED_MAIN_SHA" "$ENV"
+ guard_set "$R" "$OLD" "$TARGET_EXECUTABLE_PINS" "$ENV"
  guard "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$OLD" travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal
  bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD"
  paused;retention;drain
@@ -237,9 +267,7 @@ NEW="$(main "$R")"
 [[ "$(statecheck "$R" 976 "$OLD" "$H")" == MERGED ]] || hold TARGET_NOT_MERGED
 stage=TARGET_PINS
 paused;retention
-pin "$R" P6_PHASE5B_RUNTIME_EXECUTABLE_SHA "$OLD" "$NEW" "$ENV"
-pin "$R" P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA "$OLD" "$NEW" "$ENV"
-pin "$R" P7_EXPIRY_APPROVED_MAIN_SHA "$OLD" "$NEW" "$ENV"
+pin_set "$R" "$OLD" "$NEW" "$TARGET_EXECUTABLE_PINS" "$ENV"
 pin "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$OLD" "$NEW" travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal
 stage=NEW_MAIN_RETENTION
 bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$NEW"

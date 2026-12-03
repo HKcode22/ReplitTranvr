@@ -488,13 +488,12 @@ test("T217 postmerge-only reuse of pinned baseline is fail-closed and does not e
  assert.ok(text.includes("B=8df852a34c08ba91a6b3a0441b2718579901a5ca"));
  for(const v of [
   '[[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED',
-  'paused;retention',
-  'guard_set "$R" "$H" "P6_PHASE5B_RUNTIME_EXECUTABLE_SHA P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA P7_EXPIRY_APPROVED_MAIN_SHA" "$ENV"',
-  'guard "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$H"',
+  'guard_baseline_scope "$H"',
   'git hash-object "$TMP/baseline.sh"',
   'bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$H"',
   'exit 0'
  ])assert.ok(a.includes(v),v);
+ assert.equal(a.split('guard_baseline_scope "$H"').length-1,2);
  assert.ok(text.includes(mode));
  assert.ok(text.indexOf("# END EXACT POSTMERGE RETENTION ONLY")<text.indexOf("stage=EXACT_BOTH_CI_AND_PAUSED_PRECHECK"));
  assert.doesNotMatch(a,/gh pr (?:merge|ready)|gh variable set|gh workflow run|AERODATABOX_API_KEY|DATABASE_URL/);
@@ -617,4 +616,69 @@ echo PASS`;
  const x=spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000});
  assert.equal(x.status,0,x.stderr);assert.match(x.stdout,/PASS/);
  assert.equal((x.stdout.match(/READ_SCOPE/g)??[]).length,2);
+});
+
+test("T217 grouped executable pin update checks every scope before any write and reuses four fresh inventories",()=>{
+ const guardDefs=text.slice(text.indexOf("vars(){"),text.indexOf("# BEGIN EXACT POSTMERGE RETENTION ONLY"));
+ const pinDefs=text.slice(text.indexOf("\npin(){"),text.indexOf("\nstage=EXACT_BOTH_CI_AND_PAUSED_PRECHECK"));
+ const shell=`set -Eeuo pipefail
+ hold(){ echo HOLD_$1 >&2;exit 2; }
+ tmp=$(mktemp -d);trap 'cat "$tmp/calls";rm -rf "$tmp"' EXIT
+ ${guardDefs}
+ ${pinDefs}
+ printf '%s\\n' '[{"name":"A","value":"old"},{"name":"B","value":"new"},{"name":"C","value":"old"}]' > "$tmp/repo"
+ printf '%s\\n' "$MOCK_ENV" > "$tmp/protected"
+ touch "$tmp/calls"
+ vars(){ echo "READ:$2" >> "$tmp/calls";cat "$tmp/$2"; }
+ gh(){
+  [[ "$1:$2" == variable:set ]] || return 19
+  local scope=repo key="$3"
+  if [[ "$6" == --env ]];then scope="$7";shift 2;fi
+  [[ "$6" == --body && "$7" == new ]] || return 19
+  echo "WRITE:$scope:$key" >> "$tmp/calls"
+  jq --arg k "$key" 'map(if .name==$k then .value="new" else . end)' "$tmp/$scope" > "$tmp/updated"
+  mv "$tmp/updated" "$tmp/$scope"
+ }
+ pin_set repo old new "A B C" protected
+ echo PASS`;
+ const run=env=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_ENV:JSON.stringify(env)}});
+ const good=run([{name:"A",value:"old"},{name:"C",value:"new"}]);
+ assert.equal(good.status,0,good.stdout+good.stderr);assert.match(good.stdout,/PASS/);
+ assert.equal((good.stdout.match(/READ:/g)??[]).length,4);
+ assert.equal((good.stdout.match(/WRITE:/g)??[]).length,3);
+ assert.doesNotMatch(good.stdout,/WRITE:protected:B|WRITE:repo:B|WRITE:protected:C/);
+ for(const value of ["foreign","old\n"]){
+  const bad=run([{name:"A",value:"old"},{name:"C",value}]);
+  assert.equal(bad.status,2,bad.stdout+bad.stderr);assert.match(bad.stderr,/HOLD_UNEXPECTED_ENV_PIN/);
+  assert.doesNotMatch(bad.stdout,/WRITE:|PASS/);
+ }
+});
+test("T217 postmerge retention boundary uses seven inventories and detects pin drift in its fresh read",()=>{
+ const guardDefs=text.slice(text.indexOf("vars(){"),text.indexOf("# BEGIN EXACT POSTMERGE RETENTION ONLY"));
+ const shell=`set -Eeuo pipefail
+ hold(){ echo HOLD_$1 >&2;exit 2; }
+ R=target;L=relay;ENV=protected
+ tmp=$(mktemp -d);trap 'cat "$tmp/calls";rm -rf "$tmp"' EXIT
+ touch "$tmp/calls"
+ ${guardDefs}
+ vars(){
+  echo "READ:$1:$2" >> "$tmp/calls"
+  if [[ "$2" != repo ]];then echo '[]';return;fi
+  if [[ "$1" == relay ]];then
+   jq -nc --arg h "$MOCK_RELAY_PIN" '[{name:"TRAVNR_APPROVED_TARGET_MAIN_SHA",value:$h},{name:"TRAVNR_RELAY_PRIMARY_ENABLED",value:"1"}]'
+  else
+   jq -nc --arg p "$TARGET_EXECUTABLE_PINS" --arg f "$TARGET_RETENTION_FLAGS" '[$p|split(" ")[]|{name:.,value:"head"}]+[$f|split(" ")[]|{name:.,value:"true"}]+[{name:"P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED",value:"false"},{name:"P6_PRIVATE_POST_PARENT_ENABLED",value:"false"}]'
+  fi
+ }
+ MOCK_RELAY_PIN=head
+ guard_baseline_scope head
+ echo BASELINE
+ MOCK_RELAY_PIN="$MOCK_FINAL_PIN"
+ guard_baseline_scope head
+ echo PASS`;
+ const run=pin=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_FINAL_PIN:pin}});
+ const good=run("head");assert.equal(good.status,0,good.stdout+good.stderr);
+ assert.equal((good.stdout.match(/READ:/g)??[]).length,14);
+ const bad=run("foreign");assert.equal(bad.status,2,bad.stdout+bad.stderr);
+ assert.match(bad.stdout,/BASELINE/);assert.doesNotMatch(bad.stdout,/PASS/);assert.match(bad.stderr,/HOLD_REPO_TRAVNR_APPROVED_TARGET_MAIN_SHA/);
 });
