@@ -727,7 +727,8 @@
         "I204",
         "I213",
         "I218",
-        "I221"
+        "I221",
+        "I222"
       ],
       "next": "Reconcile 46504710609/46515401473/46530722676 stale controller failures; later green 46552298266 still NEED_ATTENTION_NO_GO. Establish actual early draw and retention execution, independent of wake ACK. Actual #555 failed old-main DAILY_PREPARE; later #1019 actual zero due readback, not native cadence or deadline guarantee. Fix deployment rather than suppress true alert. I188/T185 workflow routing fix for retained retired Day8 metadata: candidate CI and authorized future ordinary adoption pending; no current recurrence claim. I213/T210 candidate scoped active overflow reconciliation for direct root and worker observations; exact CI and live cadence pending. Status-local rolling fallback continuation preserves complete active statuses and visible older identities; nine isolated actual-source synthetic cases passed, full hosted tests and live reliability remain pending. Exact 397363e7 scoped I213/T210 direct 34/34 ENG_CLOSED; deployment/operational evidence still pending. Dec2 read-only production last-100 census 14 failed V0087 watchdog runs on old main 1ac2bc80; latest run 46994946481 step 3 HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED before DB/provider. Known S026 paused lease-reaper fix on #996 has not been adopted and its current-private-schedule condition has not been read back; do not infer deployment resolves live STOP. I218/T215 S026 removes paused existing-lease reaper dependence on both Phase6 paid arm and current PRE schedule; keeps STOP/restricted V0092/no provider/no replay, hosted tests and actual main deployment pending. Observed production old-main HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED remains unremediated until adoption. Dec2 current-main relay 47026723346 dispatched target 47026751967 (two jobs: primary exit2 from private deadline-due alert after committed cleanups, P7 success); prior relay-driven targets 47022790843 and 47024793313 both succeeded. Native cron remains stale despite declared schedule; do not turn off true alert. See 2026-12-02_F015_NONEMPTY_RETENTION_AND_PRIVATE_DEADLINE_HOLD.md. Dec2 PST superseding old-main literal paid-arm statements: #998 scoped I195/T192 and #999 I213/T210 adopted. Current main 328d9b84 heartbeat 47030472431 and two watchdog dispatches 47030468599/47031723965 passed; actual retention baseline 47029966211 passed. No native cron cadence or recurring deadline compliance inferred. #1004 T215 stacked tests passed 12/12; latest 47032994614 watchdog and 47032488766 full retention current main succeeded; native cadence not established.",
       "closureStatus": "NOT_CLOSED",
@@ -1454,8 +1455,8 @@
   },
   "registerCounts": {
     "failures": 60,
-    "implementations": 221,
-    "regressionScenarios": 218,
+    "implementations": 222,
+    "regressionScenarios": 219,
     "incompleteComponents": 10
   },
   "currentIteration": {

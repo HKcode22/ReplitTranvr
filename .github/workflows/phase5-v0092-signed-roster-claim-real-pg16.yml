@@ -7,6 +7,8 @@ on:
       - 'migrations/staged/V0090__phase5_cd_queue_worker_function_owner_and_pre_group_v39.sql'
       - 'scripts/v39_phase5_cd_v0090_owner_once.mjs'
       - 'migrations/staged/V0092__phase5_cd_signed_roster_horizon_scoped_queue_claim_v39.sql'
+      - 'migrations/staged/V0123__phase5_cd_prospective_pre_timing_profile_preview_v39.sql'
+      - 'tests/sql/phase5_cd_prospective_timing_profile_v0123_pg16.sql'
       - 'scripts/v39_phase5_cd_v0092_owner_once.mjs'
       - 'server/lib/disruption/phase5CdDurableQueueClient_v39.ts'
       - 'server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts'
@@ -151,6 +153,14 @@ jobs:
           test "$(psql "$OWNER_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT has_function_privilege('phase5_fids_pre_writer_prod_20261107','clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)','EXECUTE')")" = t
           test "$(psql "$OWNER_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT pg_catalog.pg_has_role('phase5_cd_ci_owner','phase5_cd_queue_function_owner_v39','SET')")" = f
           echo P5_CD_V0092_NEW_SIGNED_ONLY_FUNCTION_INSTALLED_IN_DISPOSABLE_PG16
+      - name: Verify inert S024 profile binding and SQL timing preview on PG16
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          OWNER_URL='postgresql://phase5_cd_ci_owner:ci-only@localhost:5432/neondb?sslmode=disable'
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0123__phase5_cd_prospective_pre_timing_profile_preview_v39.sql
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/phase5_cd_prospective_timing_profile_v0123_pg16.sql
+          echo P5_CD_V0123_S024_PROTOCOL_BOUND_SQL_PREVIEW_PG16_PASS_NO_ADMISSION
       - name: Two horizon collision must never cross-lease or issue unexpected PRE
         shell: bash
         run: |
