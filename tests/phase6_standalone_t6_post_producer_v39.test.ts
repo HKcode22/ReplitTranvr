@@ -13,6 +13,7 @@ vi.mock("../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39",async
 });
 
 import {issueP6StandaloneT6PostReceipt,readP6ActualStandaloneT6PreGroup} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
+import {bindP6StandaloneT6PlanningSourceScope} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {issueP6StandaloneT6PreReceipt,type P6StandaloneT6IndependentReview,type P6StandaloneT6PreReceipt,type P6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 import {serializePhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
@@ -87,7 +88,7 @@ function fixture(standaloneReview:Record<string,unknown>={}){
   group={fragments:[fragment],observedAtUtc:"2035-11-25T14:00:01.000Z",conditionalTaskProof:{packetSha256:stage14TaskPacketSha256,postCommitReceiptSha256:H("Stage14 commit")}};
  mocks.readActual.mockResolvedValue(audit);mocks.readAnchor.mockResolvedValue({anchor,observedDbClockUtc:"2035-11-25T14:00:00.000Z"});
  mocks.matchActual.mockReturnValue({sourceBodySha256:sourceBodyPostSha,scheduledDepartureUtc:scheduledPost});mocks.readGroup.mockResolvedValue(group);
- return {preReview,prePacketBytes,sourceScope,trust,contract,profile,committedPost,postSigner:postSigner.privateKey,stage14TaskPacketSha256,originalPacketSha256,serviceKey,audit,anchor,group};
+ return {preReview,prePacketBytes,sourceScope,trust,contract,profile,committedPost,postSigner:postSigner.privateKey,stage14TaskPacketSha256,originalPacketSha256,serviceKey,audit,anchor,group,p};
 }
 function requireReceipts(){return receiptFns;}
 import * as receiptFns from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
@@ -211,5 +212,54 @@ describe("S012/T224 shared actual standalone PRE planning",()=>{
   const wrong=generateKeyPairSync("ed25519").publicKey.export({format:"pem",type:"spki"}).toString();
   await expect(readP6ActualStandaloneT6PreGroup({...input(f),trust:{...f.trust,independentReviewerPublicKeyPem:wrong}})).rejects.toThrow("SIGNER_PIN");
   expect(mocks.readActual).not.toHaveBeenCalled();
+ });
+});
+
+describe("S012/T224 shared protected planning scope projection",()=>{
+ function scoped(f:ReturnType<typeof fixture>){
+  const o=f.preReview.privatePreReceipt.observation,s=f.sourceScope,compiled:any={policy:f.p,
+   dailyPolicy:{conditionalLaterPermitReview:{standaloneNoT24ProtocolSha256:f.p.standaloneNoT24ProtocolSha256}},
+   nativePolicy:{releaseSha256:s.releaseSha256,reviewedProviderContractSha256:s.providerContractSha256,reviewedFrameSha256:s.frameSha256}};
+  const candidate={flightInstanceId:o.serviceKey,expectedPacketSha256:f.stage14TaskPacketSha256,expectedSelectedTNativeUtc:o.firstScheduledDepartureUtc},
+   decision={flightInstanceId:o.serviceKey,status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW",expectedSignedPacketSha256:f.stage14TaskPacketSha256,
+    queryDigestSha256:s.queryDigestSha256,originalPopulationQueryId:o.sourceQueryId,originalSourceResponseSha256:o.sourceResponseSha256,
+    originalSourceAvailableAtUtc:o.sourceAvailableUtc,sourceExpiresAtUtc:o.sourceExpiresUtc,selectedScheduledDepartureUtc:o.firstScheduledDepartureUtc,
+    reportedScheduledDepartureUtc:o.scheduledDepartureUtc,configSha256:s.configSha256,selectedTVersion:s.selectedTVersion};
+  const page={status:"ACTUAL_CONDITIONAL_T6_POST_PRE_CANDIDATE_PAGE_NO_GO",providerCalls:0,databaseWrites:0,postPacketsIssued:0,phase6PaidGo:false,
+   runDayIndex:o.runDayIndex,privateReviewedFrameSha256:s.frameSha256,privateCandidates:[candidate],privateDecisions:[decision],
+   privateSourceScope:{manifestSha256:o.manifestSha256,rightsReviewSha256:o.rightsSha256,reviewedReleaseSha256:s.releaseSha256,providerContractSha256:s.providerContractSha256,
+    queryDigestSha256:s.queryDigestSha256,runDayIndex:o.runDayIndex,airportIcao:o.originIcao,horizon:"T-6h",slot:s.slot,
+    conditionalServiceScope:{reviewedConditionalServiceScope:true,protocolSha256:o.protocolSha256,cohortStartUtc:s.cohortStartUtc},
+    expectedServiceWindowStartUtc:s.serviceWindowStartUtc,expectedServiceWindowEndUtc:s.serviceWindowEndUtc}};
+  return {compiled,page,candidate,decision};
+ }
+ it("reuses the existing SOURCE scope and actual decision metadata for the exact independently reviewed task",async()=>{
+  const f=fixture(),{compiled,page}=scoped(f);
+  const sourceScope=bindP6StandaloneT6PlanningSourceScope(compiled,page,f.trust,f.preReview);
+  expect(sourceScope).toEqual(f.sourceScope);expect(Object.isFrozen(sourceScope)).toBe(true);
+  mocks.readAnchor.mockResolvedValue({anchor:f.anchor,observedDbClockUtc:stamp("13:46")});
+  mocks.readGroup.mockResolvedValue({...f.group,observedAtUtc:stamp("13:46")});
+  const actual=await readP6ActualStandaloneT6PreGroup({...f,sourceScope,sourcePool:{connect:vi.fn()},scopedReader:{connect:vi.fn()},scopedReaderRole:"phase7_post_scoped_prod20261120"});
+  expect(actual.phase6PaidGo).toBe(false);expect(actual.privateFragments).toHaveLength(1);
+  expect(mocks.readActual).not.toHaveBeenCalled();
+ });
+ it("refuses a separate no-T24 policy that was not actually approved by the existing daily review",()=>{
+  const f=fixture(),{compiled,page}=scoped(f);
+  for(const protocol of [null,sha("unapproved"),f.p.pairPolicy.protocolSha256]){
+   compiled.dailyPolicy.conditionalLaterPermitReview.standaloneNoT24ProtocolSha256=protocol;
+   expect(()=>bindP6StandaloneT6PlanningSourceScope(compiled,page,f.trust,f.preReview)).toThrow("STANDALONE_EXISTING_REVIEW_SCOPE");
+  }
+ });
+ it("does not project another task, witnessed candidate, original response or SOURCE policy as standalone scope",()=>{
+  const f=fixture(),{compiled,page,candidate,decision}=scoped(f);
+  for(const patch of [
+   {privateCandidates:[{...candidate,expectedPacketSha256:sha("other task")}]},
+   {privateCandidates:[{...candidate,expectedT24ReceiptSha256:sha("witness")}]},
+   {privateCandidates:[candidate,candidate]},
+   {privateDecisions:[{...decision,originalSourceResponseSha256:sha("other original")}]},
+   {privateDecisions:[{...decision,status:"CONDITIONAL_T6_UNAVAILABLE_OR_AMBIGUOUS"}]},
+   {privateSourceScope:{...page.privateSourceScope,conditionalServiceScope:{...page.privateSourceScope.conditionalServiceScope,protocolSha256:sha("other source")}}}
+  ])expect(()=>bindP6StandaloneT6PlanningSourceScope(compiled,{...page,...patch},f.trust,f.preReview)).toThrow(/STANDALONE_(EXACT_TASK_AND_ORIGINAL|ORIGINAL_CANDIDATE_SCOPE)/);
+  expect(mocks.readAnchor).not.toHaveBeenCalled();
  });
 });

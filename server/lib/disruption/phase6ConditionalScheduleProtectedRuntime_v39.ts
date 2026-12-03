@@ -11,6 +11,9 @@ import {assertP6ConditionalT24MetadataReader} from "./phase6LaterT24EvidenceBatc
 import {preflightPhase7ConditionalT6ScopedReader} from "./phase7PostScopedGroup_v39";
 import {assertPhase7DerivedStorageActor,hashPhase7DurableCandidate as hash} from "./phase7DurableDerivedBundleCandidate_v39";
 import {readP6ActualConditionalPreGroup,type P6ConditionalPreGroupInput,type P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleReceiptProducer_v39";
+import {readP6ActualStandaloneT6PreGroup,type P6StandaloneT6PreGroupInput} from "./phase6StandaloneT6PostReceiptProducer_v39";
+import {readP6StandaloneT6SchedulePolicy,requireP6StandaloneT6PreReviewResult,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
+import type {P6ConditionalPreSourceScope} from "./phase6ConditionalScheduleReceipts_v39";
 import {readP6ConditionalPostBinding} from "./phase6ConditionalPostRequestBinding_v39";
 import {settleP7ActualConditionalSchedule} from "./phase7ConditionalScheduleSettlement_v39";
 import {admitPhase7ProtectedPostResolver,P7_POST_ACTORS} from "./phase7ProtectedPostResolver_v39";
@@ -33,6 +36,44 @@ export function assertP6ConditionalReadinessClock(e:NodeJS.ProcessEnv,policy:Ret
   mode==="PRODUCTION"&&n<Date.parse(policy.pairPolicy.effectiveUtc))hold("COMPLETED_POLICY_CLOCK");
  return final;
 }
+/** Project existing authenticated candidate-page metadata for the standalone
+ * actual reader. This is not an admission or a signed custody adapter:
+ * the reader independently rereads the exact original and committed group.
+ * Existing reviewed source geometry is not copied into a new policy/secret. */
+export function bindP6StandaloneT6PlanningSourceScope(compiled:ReturnType<typeof compileP6ConditionalSchedulePolicy>,page:any,
+ trust:P6StandaloneT6ScheduleReceiptTrust,preReview:P6StandaloneT6PreReviewResult):P6ConditionalPreSourceScope{
+ requireP6StandaloneT6PreReviewResult(preReview);
+ const policy=readP6StandaloneT6SchedulePolicy(trust.policyBytes,trust.expectedPolicySha256),base=compiled.policy,
+  q=policy.pairPolicy,p=base.pairPolicy,pre=preReview.privatePreReceipt,o=pre.observation,
+  delegation=compiled.dailyPolicy.conditionalLaterPermitReview,n=compiled.nativePolicy,s=page?.privateSourceScope,m=s?.conditionalServiceScope;
+ if(preReview.policySha256!==trust.expectedPolicySha256||!delegation?.standaloneNoT24ProtocolSha256||
+  policy.standaloneNoT24ProtocolSha256!==delegation.standaloneNoT24ProtocolSha256||policy.reviewedCodeSha!==base.reviewedCodeSha||
+  policy.contractSha256!==base.contractSha256||policy.profileSha256!==base.profileSha256||policy.researchExpiryUtc!==base.researchExpiryUtc||
+  policy.firstRunDayIndex<base.firstRunDayIndex||policy.lastRunDayIndex>base.lastRunDayIndex||
+  q.manifestSha256!==p.manifestSha256||q.rightsSha256!==p.rightsSha256||q.protocolSha256!==p.protocolSha256||
+  q.preSignerSpkiSha256!==p.preSignerSpkiSha256||q.postSignerSpkiSha256!==p.postSignerSpkiSha256||
+  Date.parse(q.effectiveUtc)<Date.parse(p.effectiveUtc)||Date.parse(q.expiresUtc)>Date.parse(p.expiresUtc))
+  hold("STANDALONE_EXISTING_REVIEW_SCOPE");
+ if(page?.status!=="ACTUAL_CONDITIONAL_T6_POST_PRE_CANDIDATE_PAGE_NO_GO"||page.providerCalls!==0||page.databaseWrites!==0||
+  page.postPacketsIssued!==0||page.phase6PaidGo!==false||!Array.isArray(page.privateCandidates)||!Array.isArray(page.privateDecisions)||
+  s?.manifestSha256!==o.manifestSha256||s?.rightsReviewSha256!==o.rightsSha256||s?.reviewedReleaseSha256!==n.releaseSha256||
+  s?.providerContractSha256!==n.reviewedProviderContractSha256||page.privateReviewedFrameSha256!==n.reviewedFrameSha256||
+  page.runDayIndex!==o.runDayIndex||s?.runDayIndex!==o.runDayIndex||s?.airportIcao!==o.originIcao||s?.horizon!=="T-6h"||
+  !m||m.reviewedConditionalServiceScope!==true||m.protocolSha256!==o.protocolSha256)
+  hold("STANDALONE_ORIGINAL_CANDIDATE_SCOPE");
+ const candidates=page.privateCandidates.filter((v:any)=>v.flightInstanceId===o.serviceKey),decisions=page.privateDecisions.filter((v:any)=>v.flightInstanceId===o.serviceKey),
+  c=candidates[0],d=decisions[0];
+ if(candidates.length!==1||decisions.length!==1||c.expectedPacketSha256!==pre.stage14TaskPacketSha256||c.expectedT24ReceiptSha256!==undefined||
+  c.expectedSelectedTNativeUtc!==o.firstScheduledDepartureUtc||d.status!=="ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW"||
+  d.expectedSignedPacketSha256!==pre.stage14TaskPacketSha256||d.queryDigestSha256!==s.queryDigestSha256||
+  String(d.originalPopulationQueryId).toLowerCase()!==o.sourceQueryId.toLowerCase()||d.originalSourceResponseSha256!==o.sourceResponseSha256||
+  d.originalSourceAvailableAtUtc!==o.sourceAvailableUtc||d.sourceExpiresAtUtc!==o.sourceExpiresUtc||
+  d.selectedScheduledDepartureUtc!==o.firstScheduledDepartureUtc||d.reportedScheduledDepartureUtc!==o.scheduledDepartureUtc)
+  hold("STANDALONE_EXACT_TASK_AND_ORIGINAL");
+ return Object.freeze({queryDigestSha256:s.queryDigestSha256,frameSha256:page.privateReviewedFrameSha256,configSha256:d.configSha256,
+  selectedTVersion:d.selectedTVersion,releaseSha256:s.reviewedReleaseSha256,providerContractSha256:s.providerContractSha256,slot:s.slot,
+  cohortStartUtc:m.cohortStartUtc,serviceWindowStartUtc:s.expectedServiceWindowStartUtc,serviceWindowEndUtc:s.expectedServiceWindowEndUtc});
+}
 export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
  const compiled=compileP6ConditionalSchedulePolicy(e);
  if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||compiled.policyCommitmentSha256!==e.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256||
@@ -45,13 +86,19 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
  const scoped=new Pool({connectionString:scopedUrl.toString(),max:1,connectionTimeoutMillis:8000,query_timeout:20000,application_name:"conditional_post_scoped_group"});
  const privateReader=new Pool({connectionString:readerUrl.toString(),max:2,connectionTimeoutMillis:8000,query_timeout:20000,application_name:"conditional_post_witness_custody",options:"-c default_transaction_read_only=on"});
  const metadata={async connect(){const c=await privateReader.connect();try{await c.query("SET ROLE phase6_private_frozen_reader_v39");const release=c.release.bind(c);c.release=()=>release(true);return c}catch(err){c.release(true);throw err}}};
+ const preResources={sourcePool:source,scopedReader:scoped,scopedReaderRole:P7_POST_ACTORS.scoped.role,
+  contract:compiled.prePolicy.contract,profile:compiled.prePolicy.profile};
+ const readStandalonePre=async(input:{trust:P6StandaloneT6ScheduleReceiptTrust;preReview:P6StandaloneT6PreReviewResult;prePacketBytes:Buffer;page:any})=>{
+  const sourceScope=bindP6StandaloneT6PlanningSourceScope(compiled,input.page,input.trust,input.preReview);
+  const actual:P6StandaloneT6PreGroupInput={...preResources,trust:input.trust,preReview:input.preReview,prePacketBytes:input.prePacketBytes,sourceScope};
+  return readP6ActualStandaloneT6PreGroup(actual);
+ };
  const withPre=async<T>(prePacketBytes:Buffer,fn:(i:P6ConditionalPreGroupInput)=>Promise<T>):Promise<T>=>{
   const packet=JSON.parse(prePacketBytes.toString("utf8")),o=packet.conditionalSchedulePreReceipt?JSON.parse(Buffer.from(packet.conditionalSchedulePreReceipt.bodyBase64,"base64").toString("utf8")).observation:null;
   const v=compiled.dailyPolicy.nativeLaterReview,cfg=v.selectedTConfig;
   if(!o||!v.t24Custody||!cfg)hold("EXACT_PRE_WITNESS_SCOPE");
   const c=await metadata.connect();
-  try{return await fn({trust:compiled.trust,sourcePool:source,scopedReader:scoped,scopedReaderRole:P7_POST_ACTORS.scoped.role,
-   contract:compiled.prePolicy.contract,profile:compiled.prePolicy.profile,prePacketBytes,witnessMetadataPool:metadata,
+  try{return await fn({...preResources,trust:compiled.trust,prePacketBytes,witnessMetadataPool:metadata,
    witnessCustody:{readerClient:c,trust:{...v.t24Custody,runDayIndex:o.runDayIndex,reviewedCodeSha:compiled.policy.reviewedCodeSha,
     manifestSha256:o.manifestSha256,rightsSha256:o.rightsSha256,releaseSha256:compiled.nativePolicy.releaseSha256,
     expectedFrameSha256:v.frameSha256,expectedConfigSha256:v.configSha256,expectedSelectedTVersion:cfg.milestone+":"+cfg.version+":"+cfg.artifactHash},
@@ -66,7 +113,7 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
   finally{await rollback(c)}
   return assertP6ConditionalReadinessClock(e,compiled.policy,start,clock,final!,mode);
  };
- return {compiled,source,scoped,privateReader,metadata,withPre,preflight,async close(){await Promise.allSettled([rawSource.end(),scoped.end(),privateReader.end()])}};
+ return {compiled,source,scoped,privateReader,metadata,withPre,readStandalonePre,preflight,async close(){await Promise.allSettled([rawSource.end(),scoped.end(),privateReader.end()])}};
 }
 export async function preflightP7ConditionalBundleStore(writer:Pool,reader:Pool,expiryUtc:string){
  const expected=JSON.parse(readFileSync("data-collection/phase5b/reviews/v0116_expected_catalog.json","utf8"));
