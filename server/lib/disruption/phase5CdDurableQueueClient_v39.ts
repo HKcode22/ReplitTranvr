@@ -56,6 +56,30 @@ export const P5_CD_LEGACY_PRE_EARLY_MS=180_000;
 export const P5_CD_PRE_COMMIT_MARGIN_MS=2_000;
 export const P5_CD_PRE_LOOKAHEAD_MS=480_000;
 export const P5_CD_LEGACY_PRE_ROUTING_MS=P5_CD_LEGACY_PRE_EARLY_MS+P5_CD_PRE_LOOKAHEAD_MS;
+// One boundary calculation for the existing writer and waiter. The
+// prospective proposal below is deliberately not a live mode or an arm.
+function classifyPreLeadMs(leftMs:number,earlyMs:number):"MISSED"|"EARLY"|"DUE"{
+ if(leftMs<=P5_CD_PRE_COMMIT_MARGIN_MS)return "MISSED";
+ return leftMs>earlyMs?"EARLY":"DUE";
+}
+export function classifyP5CdLegacyPreLeadMs(leftMs:number){
+ return classifyPreLeadMs(leftMs,P5_CD_LEGACY_PRE_EARLY_MS);
+}
+const prospectiveEarlyMs=Object.freeze({"T-24h":900_000,"T-6h":900_000,"T-90m":300_000} as const);
+/** S024 design geometry only. The proposed tolerance must be bound to a new
+ * reviewed manifest and actual SQL/runtime admission before operational use.
+ * This function cannot authorize a queue claim, PRE write, or provider call. */
+export function previewP5CdProspectivePreTiming(horizon:P5CdHorizon,selectedNativeTUtc:string,observedAtUtc:string){
+ if(!Object.hasOwn(prospectiveEarlyMs,horizon))reject("INVALID_PROSPECTIVE_HORIZON");
+ const cutoff=stamp(selectedNativeTUtc)-P5_CD_V0087_OFFSETS_MS[horizon];
+ const now=stamp(observedAtUtc),earlyMs=prospectiveEarlyMs[horizon];
+ const leftMs=cutoff-now;
+ return Object.freeze({horizon,nominalCutoffUtc:new Date(cutoff).toISOString(),
+  windowOpenUtc:new Date(cutoff-earlyMs).toISOString(),
+  commitMarginBoundaryUtc:new Date(cutoff-P5_CD_PRE_COMMIT_MARGIN_MS).toISOString(),
+  observedLeadMs:stamp(selectedNativeTUtc)-now,status:classifyPreLeadMs(leftMs,earlyMs),
+  prospectiveDraftOnly:true as const,admissionAuthorized:false as const});
+}
 const HASH=/^[0-9a-f]{64}$/;
 const ID=/^[A-Za-z0-9_.:|-]{5,200}$/;
 const WORKER=/^[A-Za-z0-9_.:-]{5,96}$/;
@@ -130,7 +154,7 @@ export async function enqueueP5CdReviewedTaskV39(
  const cutoff=new Date(t-P5_CD_V0087_OFFSETS_MS[input.horizon]).toISOString();
  // DB clock is authoritative; this local check is *only* a preliminary
  // refusal. The SQL's DB-clock trigger repeats it authoritatively.
- if(expiry<=Date.now()||Date.parse(cutoff)<=Date.now()+2000)
+ if(expiry<=Date.now()||Date.parse(cutoff)<=Date.now()+P5_CD_PRE_COMMIT_MARGIN_MS)
    reject("EXPIRED_OR_RETROSPECTIVE_PRE");
  const rows=getRows(await db.query(
   "INSERT INTO clean.phase5_cd_pre_task_v39("+

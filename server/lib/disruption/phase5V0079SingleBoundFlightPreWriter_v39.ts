@@ -10,7 +10,7 @@
  * The separately commissioned reviewer must verify those outside this code.
  */
 import type {Pool,PoolClient} from "pg";
-import {P5_CD_LEGACY_PRE_EARLY_MS as MAX_EARLY_MS,P5_CD_PRE_COMMIT_MARGIN_MS as COMMIT_MARGIN_MS} from "./phase5CdDurableQueueClient_v39";
+import {classifyP5CdLegacyPreLeadMs,P5_CD_PRE_COMMIT_MARGIN_MS as COMMIT_MARGIN_MS} from "./phase5CdDurableQueueClient_v39";
 import {
  buildPreSnapshot,persistPreSnapshot,PRE_HORIZON_OFFSET_MIN,
  type SelectedTMilestoneConfig,type PreHorizon
@@ -534,9 +534,9 @@ export function verifyP5Stage14SourceBindingForIndependentRead(p:P5Stage14Single
  return {sourceExpiresAtUtc:new Date(s.expires).toISOString(),cutoffUtc:cutoff.toISOString()};
 }
 function due(cutoff:Date,now:Date){
- const left=cutoff.getTime()-now.getTime();
- if(left<=COMMIT_MARGIN_MS)hold("MISSED_OWN_FLIGHT_PRE_CUTOFF_NO_BACKFILL");
- if(left>MAX_EARLY_MS)hold("FLIGHT_PRE_NOT_YET_DUE");
+ const state=classifyP5CdLegacyPreLeadMs(cutoff.getTime()-now.getTime());
+ if(state==="MISSED")hold("MISSED_OWN_FLIGHT_PRE_CUTOFF_NO_BACKFILL");
+ if(state==="EARLY")hold("FLIGHT_PRE_NOT_YET_DUE");
 }
 /**
  * One-source/one-flight/one-horizon transactional PRE. No batch grouping and

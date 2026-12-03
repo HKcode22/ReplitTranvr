@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {P5_CD_V0087_OFFSETS_MS,P5_CD_LEGACY_PRE_EARLY_MS,P5_CD_PRE_COMMIT_MARGIN_MS,
- P5_CD_PRE_LOOKAHEAD_MS,P5_CD_LEGACY_PRE_ROUTING_MS} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
+ P5_CD_PRE_LOOKAHEAD_MS,P5_CD_LEGACY_PRE_ROUTING_MS,classifyP5CdLegacyPreLeadMs,previewP5CdProspectivePreTiming} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
 import {PRE_HORIZON_OFFSET_MIN} from "../server/lib/disruption/preSnapshotBuilder_v3";
 import {
  decideP5CdUpcomingDueWindow,waitP5CdGithubSignedDueWindow
@@ -204,5 +204,33 @@ describe("shared legacy PRE timing",()=>{
   expect(decideP5CdUpcomingDueWindow(new Date(cutoff+1).toISOString(),packets()).status).toBe("NO_NEAR_SIGNED_CUTOFF");
   a.set(extra,{...later,permit:{...later.permit,selectedTNativeUtc:"invalid"}});
   expect(()=>decideP5CdUpcomingDueWindow(now,a)).toThrow("FROZEN_NATIVE_T_OR_DB_CLOCK_NOT_CANONICAL");
+ });
+});
+
+
+describe("S024 I204/T201 prospective geometry preview, no admission",()=>{
+ it("keeps exact legacy boundaries unchanged",()=>{
+  expect(classifyP5CdLegacyPreLeadMs(180001)).toBe("EARLY");
+  expect(classifyP5CdLegacyPreLeadMs(180000)).toBe("DUE");
+  expect(classifyP5CdLegacyPreLeadMs(2001)).toBe("DUE");
+  expect(classifyP5CdLegacyPreLeadMs(2000)).toBe("MISSED");
+  expect(classifyP5CdLegacyPreLeadMs(-1)).toBe("MISSED");
+ });
+ it.each([["T-24h",900000],["T-6h",900000],["T-90m",300000]] as const)("proposes %s timing without shifting cutoff or arming admission",(horizon,early)=>{
+  const cutoff=Date.parse(native)-P5_CD_V0087_OFFSETS_MS[horizon];
+  const preview=(left:number)=>previewP5CdProspectivePreTiming(horizon,native,new Date(cutoff-left).toISOString());
+  const p=preview(early);
+  expect(p).toMatchObject({nominalCutoffUtc:new Date(cutoff).toISOString(),
+   windowOpenUtc:new Date(cutoff-early).toISOString(),observedLeadMs:P5_CD_V0087_OFFSETS_MS[horizon]+early,
+   status:"DUE",prospectiveDraftOnly:true,admissionAuthorized:false});
+  expect(preview(early+1).status).toBe("EARLY");
+  expect(preview(2001).status).toBe("DUE");
+  for(const left of [2000,0,-1])expect(preview(left).status).toBe("MISSED");
+  expect(classifyP5CdLegacyPreLeadMs(early)).toBe("EARLY");
+ });
+ it("rejects invalid horizon or clocks",()=>{
+  expect(()=>previewP5CdProspectivePreTiming("T-6h","invalid",native)).toThrow();
+  expect(()=>previewP5CdProspectivePreTiming("T-6h",native,"2035-11-25T12:00:00Z")).toThrow();
+  expect(()=>previewP5CdProspectivePreTiming("bad" as never,native,native)).toThrow();
  });
 });

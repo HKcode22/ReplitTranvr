@@ -12,7 +12,7 @@
  * always fires in time. No DB session timer is promised after job cancels.
  */
 import {P5_CD_V0087_OFFSETS_MS as OFFSETS,P5_CD_LEGACY_PRE_EARLY_MS as WINDOW_MS,
- P5_CD_PRE_COMMIT_MARGIN_MS as SAFETY_MS,P5_CD_PRE_LOOKAHEAD_MS as LOOKAHEAD_MS,
+ P5_CD_PRE_LOOKAHEAD_MS as LOOKAHEAD_MS,classifyP5CdLegacyPreLeadMs,
  P5_CD_LEGACY_PRE_ROUTING_MS,type P5CdTaskExecutor} from "./phase5CdDurableQueueClient_v39";
 import type {P5CdVerifiedTaskPacket}
  from "./phase5CdGithubBoundedPreTick_v39";
@@ -55,9 +55,9 @@ export function decideP5CdUpcomingDueWindow(
   const native=exactMs(p.selectedTNativeUtc);
   const cutoff=native-OFFSETS[p.horizon as keyof typeof OFFSETS];
   if(!Number.isFinite(cutoff))stop("INVALID_NATIVE_T_CUTOFF");
-  if(cutoff<=now+SAFETY_MS)continue;
-  const left=cutoff-now;
-  if(left<=WINDOW_MS)hasDue=true;
+  const left=cutoff-now,state=classifyP5CdLegacyPreLeadMs(left);
+  if(state==="MISSED")continue;
+  if(state==="DUE")hasDue=true;
   if(left<=P5_CD_LEGACY_PRE_ROUTING_MS){
    nearest=Math.min(nearest,left-WINDOW_MS);
    eligibleSignedCutoffs++;
