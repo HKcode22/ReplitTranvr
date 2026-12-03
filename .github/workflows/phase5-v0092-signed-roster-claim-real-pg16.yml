@@ -173,8 +173,18 @@ jobs:
           set -Eeuo pipefail
           OWNER_URL='postgresql://phase5_cd_ci_owner:ci-only@localhost:5432/neondb?sslmode=disable'
           psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0124__phase5_cd_prospective_pre_timing_admission_v39.sql
-          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/phase5_cd_prospective_timing_admission_v0124_pg16.sql
           PRE_URL='postgresql://phase5_p30_pre_login_20261107:ci-only@localhost:5432/neondb?sslmode=disable'
+          UNSEEDED="$(printf '%s\n' \
+            'SET ROLE phase5_fids_pre_writer_prod_20261107;' \
+            "SELECT clean.phase5_cd_pre_timing_profile_matches_v39(repeat('f',64),repeat('b',64),repeat('c',64),repeat('d',64),repeat('e',64));" \
+            | psql "$PRE_URL" -XAt -v ON_ERROR_STOP=1 | tail -1)"
+          test "$UNSEEDED" = f
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/phase5_cd_prospective_timing_admission_v0124_pg16.sql
+          MATCHED="$(printf '%s\n' \
+            'SET ROLE phase5_fids_pre_writer_prod_20261107;' \
+            "SELECT clean.phase5_cd_pre_timing_profile_matches_v39(repeat('f',64),repeat('b',64),repeat('c',64),repeat('d',64),repeat('e',64));" \
+            | psql "$PRE_URL" -XAt -v ON_ERROR_STOP=1 | tail -1)"
+          test "$MATCHED" = t
           LEGACY="$(printf '%s\n' \
             'SET ROLE phase5_fids_pre_writer_prod_20261107;' \
             "SELECT count(*) FROM clean.phase5_cd_claim_signed_roster_v39(ARRAY[repeat('1',64),repeat('2',64),repeat('3',64)],ARRAY['T-24h','T-6h','T-90m'],'ci-prospect-old',3,60);" \

@@ -5,9 +5,6 @@ BEGIN
  IF (SELECT count(*) FROM clean.phase5_cd_pre_timing_profile_v39)<>0 THEN
   RAISE EXCEPTION 'P5_CD_V0124_PROFILE_MUST_START_EMPTY';
  END IF;
- IF clean.phase5_cd_pre_timing_profile_matches_v39(
-   repeat('f',64),repeat('b',64),repeat('c',64),repeat('d',64),repeat('e',64))
- THEN RAISE EXCEPTION 'P5_CD_V0124_UNSEEDED_PROFILE_MATCHED'; END IF;
  IF pg_catalog.has_table_privilege('phase5_fids_pre_writer_prod_20261107',
    'clean.phase5_cd_pre_timing_profile_v39','SELECT')
  THEN RAISE EXCEPTION 'P5_CD_V0124_PRE_ROLE_READS_PROFILE_TABLE'; END IF;
