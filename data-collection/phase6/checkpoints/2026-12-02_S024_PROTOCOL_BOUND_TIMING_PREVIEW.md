@@ -1,0 +1,21 @@
+# S024 prospective timing profile binding — December 2 PST
+
+## Scope
+
+This checkpoint records one non-admitting S024 code slice on draft PR [#997](https://github.com/HKcode22/ReplitTranvr/pull/997). It does not change current admission behavior, alter the legacy signed study, publish the Replit app, or change scientific acceptance.
+
+At exact head `8c9f52a8ab397fdbbd702339fb608373fd74b816`, the prospective PRE timing-profile reader requires all three expected identities: the canonical profile-byte digest, the reviewed prospective manifest digest, and the independently reviewed protocol digest. Wrong or malformed hashes refuse. The profile still accepts only the proposed 900/900/300-second horizon windows and 2-second commit margin. Its geometry result remains explicitly non-admitting.
+
+The server source change required moving the `.replit` V6 reviewed source pin from `3075b437` to its exact source commit `59602967`. The existing source-equivalence check remains strict. The V6 verification passed; no Replit publication was performed.
+
+## Verification
+
+- Focused timing tests: 17 passed, 0 failed.
+- Combined timing and V6 tests: 20 passed, 0 failed.
+- Exact #997 head: 55 executed checks succeeded, 33 checks were intentionally skipped, 0 failed or pending.
+- [V6 reviewed callback source-equivalence job](https://github.com/HKcode22/ReplitTranvr/actions/runs/47049335055/job/144056982269) passed.
+- [Source-diagnostics job](https://github.com/HKcode22/ReplitTranvr/actions/runs/47049334685/job/144056980291) passed.
+
+I221/T218 are `ENG_CLOSED` for this narrow profile-identity check only. The profile is not signature-verified, there is no actual reviewed prospective manifest, and no SQL claim, Stage14 writer, or database-clock waiter consumes the wider windows. S024 remains `ENG_OPEN` for coordinated SQL/runtime/admission work. No timing policy has changed in production.
+
+S012 remains `ENG_OPEN` for an independent signed T−6 POST receipt and separate durable settlement; no outcome or T24 witness is inferred. F007 custody, F041 cadence, and the other operational live-evidence items remain open for their specific owner/live evidence. P0/P1 scientific work remains excluded from this engineering slice.
