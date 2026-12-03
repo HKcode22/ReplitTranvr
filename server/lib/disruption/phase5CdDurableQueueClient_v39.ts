@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 /**
  * Phase5 C+D durable PostgreSQL queue adapter.
  *
@@ -56,6 +57,17 @@ export const P5_CD_LEGACY_PRE_EARLY_MS=180_000;
 export const P5_CD_PRE_COMMIT_MARGIN_MS=2_000;
 export const P5_CD_PRE_LOOKAHEAD_MS=480_000;
 export const P5_CD_LEGACY_PRE_ROUTING_MS=P5_CD_LEGACY_PRE_EARLY_MS+P5_CD_PRE_LOOKAHEAD_MS;
+const prospectiveEarlySeconds=Object.freeze({"T-24h":900,"T-6h":900,"T-90m":300} as const);
+const TIMING_POLICY_SCHEMA="v39.phase5.cd-prospective-pre-timing-policy.v1" as const;
+const verifiedProspectiveTimingPolicies=new WeakSet<object>();
+export interface P5CdProspectivePreTimingPolicyV1{
+ readonly schema:typeof TIMING_POLICY_SCHEMA;
+ readonly manifestSha256:string;
+ readonly protocolSha256:string;
+ readonly earlyWindowSecondsByHorizon:Readonly<Record<P5CdHorizon,number>>;
+ readonly commitMarginMs:typeof P5_CD_PRE_COMMIT_MARGIN_MS;
+ readonly policySha256:string;
+}
 // One boundary calculation for the existing writer and waiter. The
 // prospective proposal below is deliberately not a live mode or an arm.
 function classifyPreLeadMs(leftMs:number,earlyMs:number):"MISSED"|"EARLY"|"DUE"{
@@ -65,19 +77,24 @@ function classifyPreLeadMs(leftMs:number,earlyMs:number):"MISSED"|"EARLY"|"DUE"{
 export function classifyP5CdLegacyPreLeadMs(leftMs:number){
  return classifyPreLeadMs(leftMs,P5_CD_LEGACY_PRE_EARLY_MS);
 }
-const prospectiveEarlyMs=Object.freeze({"T-24h":900_000,"T-6h":900_000,"T-90m":300_000} as const);
 /** S024 design geometry only. The proposed tolerance must be bound to a new
  * reviewed manifest and actual SQL/runtime admission before operational use.
  * This function cannot authorize a queue claim, PRE write, or provider call. */
-export function previewP5CdProspectivePreTiming(horizon:P5CdHorizon,selectedNativeTUtc:string,observedAtUtc:string){
- if(!Object.hasOwn(prospectiveEarlyMs,horizon))reject("INVALID_PROSPECTIVE_HORIZON");
+export function previewP5CdProspectivePreTiming(
+ policy:P5CdProspectivePreTimingPolicyV1,expectedManifestSha256:string,
+ horizon:P5CdHorizon,selectedNativeTUtc:string,observedAtUtc:string
+){
+ if(!policy||!verifiedProspectiveTimingPolicies.has(policy)||
+  policy.manifestSha256!==expectedManifestSha256||
+  !Object.hasOwn(prospectiveEarlySeconds,horizon))reject("INVALID_PROSPECTIVE_TIMING_BINDING");
  const cutoff=stamp(selectedNativeTUtc)-P5_CD_V0087_OFFSETS_MS[horizon];
- const now=stamp(observedAtUtc),earlyMs=prospectiveEarlyMs[horizon];
+ const now=stamp(observedAtUtc),earlyMs=policy.earlyWindowSecondsByHorizon[horizon]*1000;
  const leftMs=cutoff-now;
  return Object.freeze({horizon,nominalCutoffUtc:new Date(cutoff).toISOString(),
   windowOpenUtc:new Date(cutoff-earlyMs).toISOString(),
-  commitMarginBoundaryUtc:new Date(cutoff-P5_CD_PRE_COMMIT_MARGIN_MS).toISOString(),
+  commitMarginBoundaryUtc:new Date(cutoff-policy.commitMarginMs).toISOString(),
   observedLeadMs:stamp(selectedNativeTUtc)-now,status:classifyPreLeadMs(leftMs,earlyMs),
+  manifestSha256:policy.manifestSha256,policySha256:policy.policySha256,
   prospectiveDraftOnly:true as const,admissionAuthorized:false as const});
 }
 const HASH=/^[0-9a-f]{64}$/;
@@ -94,6 +111,34 @@ function stamp(x:unknown):number{
  if(!Number.isFinite(ms)||new Date(ms).toISOString()!==x)
   reject("NONCANONICAL_UTC");
  return ms;
+}
+/** Read an externally reviewed future timing profile using exact canonical
+ * bytes and hash pins. This checks profile identity/binding only; it does not
+ * verify a signature or authorize queue admission. */
+export function readP5CdProspectivePreTimingPolicyV1(
+ bytes:Buffer,expectedPolicySha256:string,expectedManifestSha256:string
+):P5CdProspectivePreTimingPolicyV1{
+ if(!Buffer.isBuffer(bytes)||bytes.length<100||bytes.length>2048||
+  !HASH.test(expectedPolicySha256)||!HASH.test(expectedManifestSha256)||
+  createHash("sha256").update(bytes).digest("hex")!==expectedPolicySha256)
+  reject("PROSPECTIVE_TIMING_POLICY_DIGEST");
+ let p:any;try{p=JSON.parse(bytes.toString("utf8"))}catch{return reject("PROSPECTIVE_TIMING_POLICY_JSON")}
+ const keys=["schema","manifestSha256","protocolSha256","earlyWindowSecondsByHorizon","commitMarginMs"];
+ const windows=p?.earlyWindowSecondsByHorizon;
+ if(!p||typeof p!=="object"||Array.isArray(p)||Object.keys(p).sort().join("|")!==keys.sort().join("|")||
+  p.schema!==TIMING_POLICY_SCHEMA||p.manifestSha256!==expectedManifestSha256||
+  !HASH.test(p.protocolSha256??"")||!windows||typeof windows!=="object"||Array.isArray(windows)||
+  Object.keys(windows).sort().join("|")!==["T-24h","T-6h","T-90m"].sort().join("|")||
+  windows["T-24h"]!==prospectiveEarlySeconds["T-24h"]||
+  windows["T-6h"]!==prospectiveEarlySeconds["T-6h"]||
+  windows["T-90m"]!==prospectiveEarlySeconds["T-90m"]||
+  p.commitMarginMs!==P5_CD_PRE_COMMIT_MARGIN_MS||bytes.toString("utf8")!==JSON.stringify(p))
+  reject("PROSPECTIVE_TIMING_POLICY_SCOPE");
+ const policy=Object.freeze({...p,
+  earlyWindowSecondsByHorizon:Object.freeze({...windows}),
+  policySha256:expectedPolicySha256}) as P5CdProspectivePreTimingPolicyV1;
+ verifiedProspectiveTimingPolicies.add(policy);
+ return policy;
 }
 function exactHash(s:string){return typeof s==="string"&&HASH.test(s);}
 function checkedId(s:unknown){

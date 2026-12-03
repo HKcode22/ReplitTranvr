@@ -447,7 +447,7 @@ F = failure family or evidenced defect; I = corrective implementation; C = incom
 
 | I203 | ENG_CLOSED exact ea4b8aa2 40/40; DEPLOY_PENDING | S008/S011 append-safe current later roster refresh reads one stored signed review rather than two; existing exact current revision, signed byte and packet hydration and digest checks retained | F026, F027, F041 |
 
-| I204 | ENG_CLOSED exact cd4c96f4 42/42; DEPLOY_PENDING | S024 consolidate legacy PRE early/margin/lookahead/routing constants and horizon offsets across existing queue/waiter/Stage14/current routing, count complete eligible roster; no tolerance expansion or changed historical cutoff | F026, F041 |
+| I204 | ENG_CLOSED exact cd4c96f4 42/42; DEPLOY_PENDING | S024 consolidate legacy PRE early/margin/lookahead/routing constants and horizon offsets across existing queue/waiter/Stage14/current routing, count complete eligible roster; no tolerance expansion or changed historical cutoff. Successor adds a canonical hash- and manifest-bound 15/15/5-minute preview profile only; no signature verification, SQL/runtime admission, or historical scope change; exact successor CI pending. | F026, F041 |
 
 | I205 | ENG_CLOSED exact a4cb83aa 42/42; DEPLOY_PENDING | S012 optional witnessed-pair PRE receipt no longer rejects otherwise eligible base PRE solely for lawful retention ending after cutoff but by W; no receipt or paid outcome, strict pair consumers unchanged | F026, F027, F042 |
 
@@ -749,7 +749,7 @@ T IDs are permanent scenarios, not claims of passing CI. Each references existin
 
 | T200 | ENG_CLOSED exact ea4b8aa2 40/40 | One authenticated current review read; exact mode unchanged; rollback/equal revision drift and actual stale head refuse, unchanged digest and full/packet verification remain | F026, F027, F041 | I203 | C009 | tests/phase6_private_later_queue_roster_v39.test.ts; tests/phase6_private_current_pre_scope_v39.test.ts |
 
-| T201 | ENG_CLOSED exact cd4c96f4 42/42 | Legacy timing constants match existing SQL and snapshot builder; exact margin and no post-cutoff, full count invariant to packet order, malformed later packet refused | F026, F041 | I204 | C009 | tests/phase5_cd_github_dbclock_lookahead_offline_v39.test.ts |
+| T201 | ENG_CLOSED exact cd4c96f4 42/42; successor preview-binding regression pending | Legacy timing constants match existing SQL and snapshot builder; exact margin and no post-cutoff, full count invariant to packet order, malformed later packet refused. Successor adds exact profile digest, allowed values, expected-manifest binding, immutable profile and no-admission preview assertions. | F026, F041 | I204 | C009 | tests/phase5_cd_github_dbclock_lookahead_offline_v39.test.ts |
 
 | T202 | ENG_CLOSED exact a4cb83aa 42/42 | Actual branded conditional source read with short lawful expiry retains base candidate; optional pair wire absent; invalid permit/signer and strict receipt issuance refuse; actual POST census excludes expiry<=W | F026, F027, F042 | I205 | C009 | tests/phase6_conditional_schedule_producer_integration_v39.test.ts |
 

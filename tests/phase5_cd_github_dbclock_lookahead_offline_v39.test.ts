@@ -1,7 +1,9 @@
 import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
 import {P5_CD_V0087_OFFSETS_MS,P5_CD_LEGACY_PRE_EARLY_MS,P5_CD_PRE_COMMIT_MARGIN_MS,
- P5_CD_PRE_LOOKAHEAD_MS,P5_CD_LEGACY_PRE_ROUTING_MS,classifyP5CdLegacyPreLeadMs,previewP5CdProspectivePreTiming} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
+ P5_CD_PRE_LOOKAHEAD_MS,P5_CD_LEGACY_PRE_ROUTING_MS,classifyP5CdLegacyPreLeadMs,
+ previewP5CdProspectivePreTiming,readP5CdProspectivePreTimingPolicyV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
 import {PRE_HORIZON_OFFSET_MIN} from "../server/lib/disruption/preSnapshotBuilder_v3";
 import {
  decideP5CdUpcomingDueWindow,waitP5CdGithubSignedDueWindow
@@ -11,6 +13,14 @@ import type {P5CdVerifiedTaskPacket}
 const native="2035-11-25T12:00:00.000Z";
 const hash="b".repeat(64);
 const code="a".repeat(40);
+const prospectiveManifestSha256="e".repeat(64);
+function prospectivePolicy(){
+ const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.cd-prospective-pre-timing-policy.v1",
+  manifestSha256:prospectiveManifestSha256,protocolSha256:"d".repeat(64),
+  earlyWindowSecondsByHorizon:{"T-24h":900,"T-6h":900,"T-90m":300},commitMarginMs:2000}));
+ const policySha256=createHash("sha256").update(bytes).digest("hex");
+ return {bytes,policySha256,policy:readP5CdProspectivePreTimingPolicyV1(bytes,policySha256,prospectiveManifestSha256)};
+}
 function packets(){
  return new Map<string,P5CdVerifiedTaskPacket>([[
   hash,{packetSha256:hash,permit:{
@@ -209,6 +219,21 @@ describe("shared legacy PRE timing",()=>{
 
 
 describe("S024 I204/T201 prospective geometry preview, no admission",()=>{
+ it("requires exact canonical policy bytes bound to the expected prospective manifest",()=>{
+  const {bytes,policySha256,policy}=prospectivePolicy();
+  expect(policy).toMatchObject({manifestSha256:prospectiveManifestSha256,policySha256,
+   earlyWindowSecondsByHorizon:{"T-24h":900,"T-6h":900,"T-90m":300}});
+  expect(Object.isFrozen(policy)).toBe(true);
+  expect(Object.isFrozen(policy.earlyWindowSecondsByHorizon)).toBe(true);
+  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,"f".repeat(64),prospectiveManifestSha256))
+   .toThrow("PROSPECTIVE_TIMING_POLICY_DIGEST");
+  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,policySha256,"a".repeat(64)))
+   .toThrow("PROSPECTIVE_TIMING_POLICY_SCOPE");
+  const changed=Buffer.from(bytes.toString("utf8").replace('"T-90m":300','"T-90m":301'));
+  const changedSha=createHash("sha256").update(changed).digest("hex");
+  expect(()=>readP5CdProspectivePreTimingPolicyV1(changed,changedSha,prospectiveManifestSha256))
+   .toThrow("PROSPECTIVE_TIMING_POLICY_SCOPE");
+ });
  it("keeps exact legacy boundaries unchanged",()=>{
   expect(classifyP5CdLegacyPreLeadMs(180001)).toBe("EARLY");
   expect(classifyP5CdLegacyPreLeadMs(180000)).toBe("DUE");
@@ -217,11 +242,14 @@ describe("S024 I204/T201 prospective geometry preview, no admission",()=>{
   expect(classifyP5CdLegacyPreLeadMs(-1)).toBe("MISSED");
  });
  it.each([["T-24h",900000],["T-6h",900000],["T-90m",300000]] as const)("proposes %s timing without shifting cutoff or arming admission",(horizon,early)=>{
+  const {policy}=prospectivePolicy();
   const cutoff=Date.parse(native)-P5_CD_V0087_OFFSETS_MS[horizon];
-  const preview=(left:number)=>previewP5CdProspectivePreTiming(horizon,native,new Date(cutoff-left).toISOString());
+  const preview=(left:number)=>previewP5CdProspectivePreTiming(policy,prospectiveManifestSha256,
+   horizon,native,new Date(cutoff-left).toISOString());
   const p=preview(early);
   expect(p).toMatchObject({nominalCutoffUtc:new Date(cutoff).toISOString(),
    windowOpenUtc:new Date(cutoff-early).toISOString(),observedLeadMs:P5_CD_V0087_OFFSETS_MS[horizon]+early,
+   manifestSha256:prospectiveManifestSha256,policySha256:policy.policySha256,
    status:"DUE",prospectiveDraftOnly:true,admissionAuthorized:false});
   expect(preview(early+1).status).toBe("EARLY");
   expect(preview(2001).status).toBe("DUE");
@@ -229,8 +257,13 @@ describe("S024 I204/T201 prospective geometry preview, no admission",()=>{
   expect(classifyP5CdLegacyPreLeadMs(early)).toBe("EARLY");
  });
  it("rejects invalid horizon or clocks",()=>{
-  expect(()=>previewP5CdProspectivePreTiming("T-6h","invalid",native)).toThrow();
-  expect(()=>previewP5CdProspectivePreTiming("T-6h",native,"2035-11-25T12:00:00Z")).toThrow();
-  expect(()=>previewP5CdProspectivePreTiming("bad" as never,native,native)).toThrow();
+  const {policy}=prospectivePolicy();
+  expect(()=>previewP5CdProspectivePreTiming(policy,prospectiveManifestSha256,"T-6h","invalid",native)).toThrow();
+  expect(()=>previewP5CdProspectivePreTiming(policy,prospectiveManifestSha256,"T-6h",native,"2035-11-25T12:00:00Z")).toThrow();
+  expect(()=>previewP5CdProspectivePreTiming(policy,prospectiveManifestSha256,"bad" as never,native,native)).toThrow();
+  expect(()=>previewP5CdProspectivePreTiming({...policy},prospectiveManifestSha256,"T-6h",native,native))
+   .toThrow("INVALID_PROSPECTIVE_TIMING_BINDING");
+  expect(()=>previewP5CdProspectivePreTiming(policy,"a".repeat(64),"T-6h",native,native))
+   .toThrow("INVALID_PROSPECTIVE_TIMING_BINDING");
  });
 });
