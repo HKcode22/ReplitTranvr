@@ -104,24 +104,34 @@ const date=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\dT/.test(x)&&Number.isFinite(
 const workflowPath=x=>typeof x==='string'&&/^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/.test(x);
 const runStates=new Set(['queued','in_progress','completed','waiting','requested','pending']);
 const terminalConclusions=new Set(['success','failure','cancelled','timed_out','neutral','skipped','action_required','stale','startup_failure']);
-export function reviewExactReleaseCi({head,requiredPaths,retryableOfflinePaths=[],pages}={}){
+// Shared exact-page reader: both endpoints must prove complete, ordered page
+// cardinality before their endpoint-specific identities are interpreted.
+function exactReleaseRows(pages,field,invalid){
+ if(!Array.isArray(pages)||pages.length===0||pages.length>10)invalid();
+ const total=pages[0]?.total_count,rows=[];
+ if(!Number.isSafeInteger(total)||total<0||total>1000||pages.length!==Math.max(1,Math.ceil(total/100)))invalid();
+ for(const p of pages){
+  if(!p||p.total_count!==total||!Array.isArray(p[field])||p[field].length!==Math.min(100,total-rows.length))invalid();
+  rows.push(...p[field]);
+ }
+ if(rows.length!==total)invalid();
+ return rows;
+}
+function exactReleaseLifecycle(r){
+ return runStates.has(r.status)&&(r.status==='completed'?terminalConclusions.has(r.conclusion):r.conclusion===null);
+}
+export function reviewExactReleaseCi({head,requiredPaths,retryableOfflinePaths=[],pages,checks}={}){
  const invalid=()=>{throw Error('HOLD_EXACT_RELEASE_CI_METADATA');};
  const validPaths=x=>Array.isArray(x)&&x.every(workflowPath)&&new Set(x).size===x.length;
  if(!sha(head)||!validPaths(requiredPaths)||requiredPaths.length===0||!validPaths(retryableOfflinePaths)||
-    retryableOfflinePaths.some(x=>!requiredPaths.includes(x))||!Array.isArray(pages)||pages.length===0||pages.length>10)invalid();
- const total=pages[0]?.total_count, rows=[],ids=new Set(),paths=new Set();
- if(!Number.isSafeInteger(total)||total<0||total>1000||pages.length!==Math.max(1,Math.ceil(total/100)))invalid();
- for(const p of pages){
-  if(!p||p.total_count!==total||!Array.isArray(p.workflow_runs)||p.workflow_runs.length!==Math.min(100,total-rows.length))invalid();
-  for(const r of p.workflow_runs){
-   if(!r||!Number.isSafeInteger(r.id)||r.id<1||ids.has(r.id)||!workflowPath(r.path)||paths.has(r.path)||
-      r.head_sha!==head||r.event!=='pull_request'||r.head_repository?.full_name!=='HKcode22/ReplitTranvr'||
-      !Number.isSafeInteger(r.run_attempt)||r.run_attempt<1||!runStates.has(r.status)||
-      (r.status==='completed'?!terminalConclusions.has(r.conclusion):r.conclusion!==null))invalid();
-   ids.add(r.id);paths.add(r.path);rows.push(r);
-  }
+    retryableOfflinePaths.some(x=>!requiredPaths.includes(x)))invalid();
+ const rows=exactReleaseRows(pages,'workflow_runs',invalid),ids=new Set(),paths=new Set(),total=rows.length;
+ for(const r of rows){
+  if(!r||!Number.isSafeInteger(r.id)||r.id<1||ids.has(r.id)||!workflowPath(r.path)||paths.has(r.path)||
+     r.head_sha!==head||r.event!=='pull_request'||r.head_repository?.full_name!=='HKcode22/ReplitTranvr'||
+     !Number.isSafeInteger(r.run_attempt)||r.run_attempt<1||!exactReleaseLifecycle(r))invalid();
+  ids.add(r.id);paths.add(r.path);
  }
- if(rows.length!==total)invalid();
  const by=new Map(rows.map(r=>[r.path,r])),retryable=new Set(retryableOfflinePaths);
  const required=requiredPaths.map(path=>{
   const r=by.get(path);
@@ -134,11 +144,26 @@ export function reviewExactReleaseCi({head,requiredPaths,retryableOfflinePaths=[
   path:r.path,runId:r.id,attempt:r.run_attempt,status:r.status,conclusion:r.conclusion
  }));
  const requiredPassed=required.every(r=>r.state==='SUCCESS');
- return {schema:'v39.phase5b.exact-release-ci-inventory.v1',head,observedRunCount:total,required,additional,
+ const result={schema:'v39.phase5b.exact-release-ci-inventory.v1',head,observedRunCount:total,required,additional,
   requiredPassed,allObservedSuccessful:rows.length>0&&rows.every(r=>r.status==='completed'&&r.conclusion==='success'),
   status:requiredPassed?'REVIEWED_CI_SCOPE_SUCCESS_NOT_DEPLOY_AUTHORITY':'REVIEWED_CI_SCOPE_INCOMPLETE',
   independentReleaseReviewVerified:false,jobStepEvidenceVerified:false,productionDeploymentVerified:false,
   githubMutations:0,databaseWrites:0,providerCalls:0,phase6PaidGo:false};
+ // Keep the historical workflow-only projection. A prospective combined
+ // review supplies independently reviewed jobs and total under this same
+ // entrypoint, never a second independently selected head or observed scope.
+ if(checks===undefined)return result;
+ if(!checks||Object.keys(checks).sort().join('|')!=='expectedTotal|pages|requiredJobs')invalid();
+ const jobs=reviewExactReleaseChecks({...checks,head}),runs=new Map(rows.map(r=>[r.id,r]));
+ // A check with a matching name/head but no corresponding exact PR run
+ // cannot be used as evidence. Neither can an impossible completed run/job
+ // lifecycle, or a required job from an unrelated workflow.
+ const allJobs=[...jobs.required.filter(j=>j.jobId!==undefined),...jobs.additional];
+ if(checks.requiredJobs.some(j=>!required.some(r=>r.runId===j.runId))||
+    allJobs.some(j=>!runs.has(j.runId)||(runs.get(j.runId).status==='completed'&&j.status!=='completed')))invalid();
+ const metadataPassed=result.requiredPassed&&jobs.metadataPassed;
+ return {...result,checkInventory:jobs,metadataPassed,
+  status:metadataPassed?'REVIEWED_COMBINED_CI_METADATA_SUCCESS_NOT_DEPLOY_AUTHORITY':'REVIEWED_COMBINED_CI_METADATA_INCOMPLETE'};
 }
 
 // Check jobs and workflow runs are different inventories. A complete
@@ -154,24 +179,17 @@ export function reviewExactReleaseChecks({head,requiredJobs,expectedTotal,pages}
  if(!sha(head)||!Array.isArray(requiredJobs)||requiredJobs.length===0||
     !requiredJobs.every(j=>j&&pos(j.runId)&&name(j.name))||
     new Set(requiredJobs.map(j=>key(j.runId,j.name))).size!==requiredJobs.length||
-    !Number.isSafeInteger(expectedTotal)||expectedTotal<requiredJobs.length||expectedTotal>1000||
-    !Array.isArray(pages)||pages.length===0||pages.length>10)invalid();
- const total=pages[0]?.total_count,rows=[],ids=new Set(),keys=new Set(),suiteRuns=new Map(),runSuites=new Map();
- if(!Number.isSafeInteger(total)||total<0||total>1000||pages.length!==Math.max(1,Math.ceil(total/100)))invalid();
- for(const p of pages){
-  if(!p||p.total_count!==total||!Array.isArray(p.check_runs)||p.check_runs.length!==Math.min(100,total-rows.length))invalid();
-  for(const r of p.check_runs){
-   const match=typeof r?.details_url==='string'&&/^https:\/\/github\.com\/HKcode22\/ReplitTranvr\/actions\/runs\/([1-9][0-9]*)\/job\/([1-9][0-9]*)$/.exec(r.details_url);
-   const runId=match?Number(match[1]):null,suiteId=r?.check_suite?.id,k=key(runId,r?.name);
-   if(!r||!pos(r.id)||ids.has(r.id)||!name(r.name)||!pos(runId)||!match||String(r.id)!==match[2]||
-      !pos(suiteId)||keys.has(k)||r.head_sha!==head||r.app?.slug!=='github-actions'||r.app?.id!==15368||
-      !runStates.has(r.status)||(r.status==='completed'?!terminalConclusions.has(r.conclusion):r.conclusion!==null)||
-      (suiteRuns.has(suiteId)&&suiteRuns.get(suiteId)!==runId)||(runSuites.has(runId)&&runSuites.get(runId)!==suiteId))invalid();
-   ids.add(r.id);keys.add(k);suiteRuns.set(suiteId,runId);runSuites.set(runId,suiteId);
-   rows.push({runId,name:r.name,jobId:r.id,suiteId,status:r.status,conclusion:r.conclusion});
-  }
+    !Number.isSafeInteger(expectedTotal)||expectedTotal<requiredJobs.length||expectedTotal>1000)invalid();
+ const raw=exactReleaseRows(pages,'check_runs',invalid),total=raw.length,rows=[],ids=new Set(),keys=new Set(),suiteRuns=new Map(),runSuites=new Map();
+ for(const r of raw){
+  const match=typeof r?.details_url==='string'&&/^https:\/\/github\.com\/HKcode22\/ReplitTranvr\/actions\/runs\/([1-9][0-9]*)\/job\/([1-9][0-9]*)$/.exec(r.details_url);
+  const runId=match?Number(match[1]):null,suiteId=r?.check_suite?.id,k=key(runId,r?.name);
+  if(!r||!pos(r.id)||ids.has(r.id)||!name(r.name)||!pos(runId)||!match||String(r.id)!==match[2]||
+     !pos(suiteId)||keys.has(k)||r.head_sha!==head||r.app?.slug!=='github-actions'||r.app?.id!==15368||
+     !exactReleaseLifecycle(r)||(suiteRuns.has(suiteId)&&suiteRuns.get(suiteId)!==runId)||(runSuites.has(runId)&&runSuites.get(runId)!==suiteId))invalid();
+  ids.add(r.id);keys.add(k);suiteRuns.set(suiteId,runId);runSuites.set(runId,suiteId);
+  rows.push({runId,name:r.name,jobId:r.id,suiteId,status:r.status,conclusion:r.conclusion});
  }
- if(rows.length!==total)invalid();
  const by=new Map(rows.map(r=>[key(r.runId,r.name),r])),wanted=new Set(requiredJobs.map(j=>key(j.runId,j.name)));
  const required=requiredJobs.map(j=>{
   const r=by.get(key(j.runId,j.name));
@@ -351,7 +369,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   }else if(process.argv.length===4&&process.argv[2]==='--release-ci'){
    const result=reviewExactReleaseCi(JSON.parse(readFileSync(process.argv[3],'utf8')));
    process.stdout.write(JSON.stringify(result,null,2)+'\n');
-   if(!result.requiredPassed)process.exitCode=2;
+   if(!(result.metadataPassed??result.requiredPassed))process.exitCode=2;
   }else if(process.argv.length===4&&process.argv[2]==='--release-checks'){
    const result=reviewExactReleaseChecks(JSON.parse(readFileSync(process.argv[3],'utf8')));
    process.stdout.write(JSON.stringify(result,null,2)+'\n');

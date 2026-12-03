@@ -904,3 +904,24 @@ test('T216 refuses duplicate recorded links and altered evidence for a narrowly 
  cols[4]=cols[4].trimEnd()+', '+linked+' ';
  assert.throws(()=>buildFullFsEngineeringCensus(matrix,s,r.replace(row,cols.join('|'))),/T001 duplicate reference F/);
 });
+
+test('T207 combined existing release review links exact jobs to exact reviewed PR workflow runs',()=>{
+ const raw=checkFixture.filter(x=>x.name==='fixed-metadata-only'||x.name==='conditional-query-owner-real-pg16'||x.name==='offline-safety');
+ const runId=r=>Number(r.details_url.match(/\/runs\/(\d+)\//)[1]);
+ const runs=[...new Set(raw.map(runId))].map((id,i)=>({...exactRows[0],id,head_sha:checkHead,path:'.github/workflows/combined-'+i+'.yml'}));
+ const checks={requiredJobs:raw.map(j=>({runId:runId(j),name:j.name})),expectedTotal:raw.length,pages:checkPages(raw)};
+ const input={head:checkHead,requiredPaths:runs.map(r=>r.path),pages:evidencePages(runs),checks};
+ const good=reviewExactReleaseCi(input);
+ assert.equal(good.metadataPassed,true);assert.equal(good.checkInventory.metadataPassed,true);
+ assert.equal(good.independentReleaseReviewVerified,false);assert.equal(good.jobStepEvidenceVerified,false);assert.equal(good.productionDeploymentVerified,false);assert.equal(good.phase6PaidGo,false);
+ assert.equal(reviewExactReleaseCi({...input,checks:{...checks,expectedTotal:raw.length+1}}).metadataPassed,false);
+ assert.equal(reviewExactReleaseCi({...input,pages:evidencePages(runs.map((r,i)=>i===0?{...r,status:'in_progress',conclusion:null}:r))}).metadataPassed,false);
+ const failed=raw.map((r,i)=>i===0?{...r,conclusion:'failure'}:r);
+ assert.equal(reviewExactReleaseCi({...input,checks:{...checks,pages:checkPages(failed)}}).metadataPassed,false);
+ for(const bad of [
+  {...input,checks:{...checks,head:exactHead}},
+  {...input,requiredPaths:[runs[0].path]},
+  {...input,pages:evidencePages(runs.map((r,i)=>i===0?{...r,id:12345}:r))},
+  {...input,checks:{...checks,pages:checkPages(raw.map((r,i)=>i===0?{...r,status:'in_progress',conclusion:null}:r))}},
+ ])assert.throws(()=>reviewExactReleaseCi(bad),/HOLD_EXACT_RELEASE_CI_METADATA/);
+});
