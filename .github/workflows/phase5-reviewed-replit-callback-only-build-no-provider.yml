@@ -1,7 +1,7 @@
 name: Phase5 Replit Reviewed Callback-Only Build (NO Provider)
 on:
   pull_request:
-    branches: [main, 'hotfix/20261202-i220-postmerge-retention-baseline']
+    branches: [main]
     paths:
       - 'scripts/v39_phase5b_source_only_successor_owner.sh'
       - '.replit'
