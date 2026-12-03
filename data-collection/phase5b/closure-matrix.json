@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-12-03T02:23:00.000Z",
-  "exactCandidate": "I219/T216 ENG_CLOSED scoped exact 7cc5cb18 5/5 CI, DEPLOY_PENDING. I220/T217 current-main full-retention baseline owner reuse CODE_COMPLETE_TEST_PENDING, no paid, no new release workflow; main 343dd2b5 #999 merged. F015/F041 live baseline still owner-evidence pending; all F closures unchanged.",
+  "asOfUtc": "2026-12-03T02:58:18.000Z",
+  "exactCandidate": "I219/T216 ENG_CLOSED scoped exact 7cc5cb18 5/5, DEPLOY_PENDING; I220/T217 ENG_CLOSED scoped exact 584980de 5/5 CI, 1000 isolated main-based ba77a57b 9/9 workflows 10/10 checks READY_FOR_REVIEW, DEPLOY_PENDING. Production main 343dd2b5 owner baseline 47020750043 plus subsequent independent relay 47022757071 -> protected target 47022790843 both primary/P7 expiry completed, no due items, paid false; controller Actions 47022702407 green but actual state NEED_ATTENTION_NO_GO due native schedule missing and stale historic lanes. F015/F041 nonempty deletion/backup/PITR/native cron VALIDATION_PENDING; F closure totals unchanged, science deferred.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,

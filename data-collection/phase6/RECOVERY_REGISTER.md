@@ -471,7 +471,7 @@ F = failure family or evidenced defect; I = corrective implementation; C = incom
 | I217 | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING | S012 isolated future-only T6 PRE-derived draft using existing source review tier; no T24 prerequisite, no POST outcome admission/settlement, no schema change or paid execution; follow-up protected signed POST and storage still open | F026, F042 |
 | I218 | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING | S026/F021/F041 decouple independent existing-queue lease reaper from unrelated paid process arm and SOURCE schedule flag, preserving separate watchdog opt-in, STOP, frozen rights, code pin, V0092 restricted PRE role, and no unknown retry; no provider/flight admission | F021, F041 |
 | I219 | ENG_CLOSED scoped at 7cc5cb18 exact 5/5 PR CI; DEPLOY_PENDING | S009/S011 F034/F046 canonical F/S census from existing 60 F and 38 S, no new reporting store, provider, DB or deployment authority | F034, F046 |
-| I220 | CODE_COMPLETE_TEST_PENDING; DEPLOY_PENDING | S009/S011 F015/F046 optional exact-current-main postmerge full-retention baseline mode on existing owner cutover; reuse immutable 8df852a3 helper after paid pause and target/relay pin readbacks; no new workflow/provider/role/migration or replay | F015, F046 |
+| I220 | ENG_CLOSED scoped exact 584980de 5/5 CI; DEPLOY_PENDING | S009/S011 F015/F046 optional exact-current-main postmerge full-retention baseline mode on existing owner cutover; reuse immutable 8df852a3 helper after paid pause and target/relay pin readbacks; no new workflow/provider/role/migration or replay | F015, F046 |
 
 ## Completion components (not gates)
 
@@ -773,7 +773,7 @@ T IDs are permanent scenarios, not claims of passing CI. Each references existin
 | T214 | CODE_COMPLETE_TEST_PENDING | S012 independent T6 prospective PRE draft: reuses separately reviewed no-T24 tier and durable one-row PRE, reproduces exact preserved features/opaque identifiers, refuses paired V0116 admission, rejects counterfeit witness or missing source/contract evidence | F026, F042 | I217 | C001, C003 | tests/phase7_final_group_assembly_v39.test.ts |
 | T215 | CODE_COMPLETE_TEST_PENDING | Independent existing-lease V0087 reaper after paid disarm and SOURCE daily-schedule STOP, no roster, no new claim or provider, unchanged Stage30/V0092 privilege fencing, malformed toggles and no-STOP bypass, stacked PR offline CI and main-only protected execution | F021, F041 | I218 | C005, C009, C010 | tests/phase5_cd_github_lease_watchdog_offline_v39.test.ts; .github/workflows/phase5-cd-github-existing-queue-lease-watchdog.yml |
 | T216 | ENG_CLOSED exact 7cc5cb18 5/5 triggered CI | Complete F/S census; no missing/duplicate/renumbered S, invented F status/risk/count; all operational-open remain visible | F034, F046 | I219 | C009, C010 | tests/phase5b_progress_report_v39.test.mjs |
-| T217 | CODE_COMPLETE_TEST_PENDING | Postmerge-only mode shell syntax, exact literal guard, pinned helper and owner pin/paused gating, invalid scope refusal, no generic merge or paid route | F015, F046 | I220 | C009, C010 | tests/phase5b_cutover_quiet_v39.test.mjs |
+| T217 | ENG_CLOSED exact 584980de 5/5 CI, tested positive and fail-closed owner mode | Postmerge-only mode shell syntax, exact literal guard, pinned helper and owner pin/paused gating, invalid scope refusal, no generic merge or paid route | F015, F046 | I220 | C009, C010 | tests/phase5b_cutover_quiet_v39.test.mjs |
 
 ## Scientific and retention authorities
 
