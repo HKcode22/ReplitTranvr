@@ -10,9 +10,9 @@ This does not verify an external signature, add a real reviewed study manifest, 
 
 - Node 26.8.1 direct module check passed for exact T6 timing, frozen policy values, hash output, non-admitting status and manifest-drift refusal.
 - `git diff --check` passed.
-- The immediately preceding PR #997 head `bad36efe55bbff67ee45a05dbc95f224902b60f0` had 48/48 hosted pull-request workflows successful. The new source changes have not yet received their own hosted checks.
+- The immediately preceding PR #997 head `bad36efe55bbff67ee45a05dbc95f224902b60f0` had 48/48 hosted pull-request workflows successful. The first run on source commit `3075b437c2216227e44dca54e70108da1d4a90b4` correctly failed the V6 exact-source check because `.replit` still named the prior source pin `fb93d8a68fd799af1c1b0dabffcee1742731c1f2`; the runtime bytes changed after that pin. This follow-up updates only `.replit` to the exact new source commit. The configuration-only pin successor requires a fresh exact-head workflow run before it is considered checked.
 - Local Vitest dependencies are not installed in this worktree; the focused regression is staged for the existing hosted workflow.
 
 ## Next step
 
-Run the existing exact-head CI on the updated #997 branch. After that, continue only with manifest-bound SQL/waiter/Stage14 admission work under the same prospective-only boundary. No provider request, production database write, migration installation, paid arm, deployment or scientific closure occurred in this change.
+Run the existing exact-head CI on the configuration-only pin successor. After that, continue only with manifest-bound SQL/waiter/Stage14 admission work under the same prospective-only boundary. No provider request, production database write, migration installation, paid arm, deployment or scientific closure occurred in this change.
