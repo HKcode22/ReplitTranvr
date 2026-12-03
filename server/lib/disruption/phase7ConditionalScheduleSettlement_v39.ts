@@ -11,10 +11,10 @@ import {hashPhase7DurableCandidate as hash,serializePhase7DurableCandidate,asser
 import {readPhase7ConditionalT6ScopedGroup} from "./phase7PostScopedGroup_v39";
 import type {P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleReceiptProducer_v39";
 import {readP6ConditionalSchedulePolicy,verifyP6ConditionalCommittedSchedulePair,conditionalScheduleReceiptSha256,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust,type P6ConditionalSchedulePolicy} from "./phase6ConditionalScheduleReceipts_v39";
-import type {P6PostCommittedScope} from "./phase6ActualPostOutcomeObservability_v39";
 import {decideP5LaterPreEvidencePath,type P5LaterPreEvidenceChoice} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 import {requireP6StandaloneT6ReceiptPair,readP6StandaloneT6SchedulePolicy,standaloneT6ReceiptSha256,type P6StandaloneT6ReceiptResult,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
-import type {P6PostPreservationAnchor} from "./phase6ActualPostOutcomeObservability_v39";
+import {readP6CommittedPostOutcomeObservability,requireP6CommittedPostOutcomeObservability,type P6PostCommittedScope,type P6PostPreservationAnchor} from "./phase6ActualPostOutcomeObservability_v39";
+import {requireP6StandaloneT6ActualPostIssue,type P6StandaloneT6ActualPostIssue} from "./phase6StandaloneT6PostReceiptProducer_v39";
 const TABLE="phase7_private.derived_release_bundle_v39",H=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const at=conditionalScheduleClock,sha=(v:string|Buffer)=>createHash("sha256").update(v).digest("hex");
@@ -272,6 +272,78 @@ export async function settleP7ActualConditionalSchedule(input:{trust:P6Condition
   c.release(discard||commit&&!ack);
  }
  if(error){try{const read=await readExact(input.bundleReader,v,false);if(read.state==="EXACT")return result(true,read.observedAtUtc)}catch{/* one read only; no replay */}throw error}
+ if(!ack||rollback)hold("UNKNOWN_COMMIT_NO_REPLAY");
+ const final=await readExact(input.bundleReader,v,false);return result(false,final.observedAtUtc);
+}
+
+/** S012 standalone T6 actual settlement. It consumes only the branded
+ * source-bound POST issuer, rereads both the exact Stage14 task proof and
+ * committed POST evidence, then uses the existing V0116 writer/readback
+ * actors. No T24 evidence, provider call, source mapping or new table is
+ * introduced. */
+export async function settleP7StandaloneT6ConditionalSchedule(input:{trust:P6StandaloneT6ScheduleReceiptTrust;issued:P6StandaloneT6ActualPostIssue;
+ committedPost:P6PostCommittedScope;contract:Phase7DerivedReleaseContract;profile:Phase7ReviewedTransformationProfile;
+ sourcePool:Pick<Pool,"connect">;scopedReader:Pick<Pool,"connect">;bundleWriter:Pick<Pool,"connect">;bundleReader:Pick<Pool,"connect">}){
+ requireP6StandaloneT6ActualPostIssue(input.issued);
+ const issued=input.issued,issuedPair=issued.privatePair,pre=issuedPair.privatePreReceipt,post=issuedPair.privatePostReceipt,
+  taskSha=issued.privateTaskPacketSha256;
+ const policy=readP6StandaloneT6SchedulePolicy(input.trust.policyBytes,input.trust.expectedPolicySha256);
+ if(new Set([input.sourcePool,input.scopedReader,input.bundleWriter,input.bundleReader]).size!==4||
+  hash(input.contract)!==policy.contractSha256||hash(input.profile)!==policy.profileSha256||
+  input.contract.researchExpiryUtc!==policy.researchExpiryUtc||
+  hash(input.committedPost)!==post.committedPostScopeSha256||hash(input.committedPost)!==hash(issued.privateCommittedPost)||taskSha!==pre.stage14TaskPacketSha256)
+  hold("STANDALONE_ACTUAL_SETTLEMENT_SCOPE");
+ const group=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,"phase7_post_scoped_prod20261120",input.contract,input.profile,
+  issued.privateAnchor,policy.pairPolicy.protocolSha256,taskSha,"SETTLEMENT_AFTER_FROZEN_W");
+ if(group.conditionalTaskProof.packetSha256!==taskSha||group.conditionalTaskProof.postCommitReceiptSha256!==issuedPair.privateCommit.receiptSha256)
+  hold("STANDALONE_TASK_PROOF_CHANGED");
+ const t6=group.fragments.filter(f=>f.packet.rows.length===1&&f.packet.rows[0].horizon==="T-6h");
+ if(t6.length!==1||hash(t6[0].packet)!==pre.t6OriginalPacketSha256||hash(t6)!==post.fragmentsSha256||hash(issued.privateAnchor)!==post.preAnchorSha256)
+  hold("STANDALONE_T6_FRAGMENT_CHANGED");
+ const actual=await readP6CommittedPostOutcomeObservability(input.sourcePool,input.committedPost);
+ requireP6CommittedPostOutcomeObservability(actual);
+ const matching=actual.privateDecisions.filter(d=>d.draft.flightInstanceId===pre.observation.serviceKey&&d.draft.horizon==="T-6h"),
+  anchors=actual.privatePreservationAnchors.filter(a=>a.flightInstanceId===pre.observation.serviceKey&&a.horizon==="T-6h");
+ if(matching.length!==1||anchors.length!==1||hash(anchors[0])!==hash(issued.privateAnchor)||
+  matching[0].reportedScheduledUtc!==post.observation.scheduledDepartureUtc||
+  matching[0].postResponseSha256!==post.observation.sourceResponseSha256||matching[0].postDecodedBodySha256!==post.observation.sourceBodySha256||
+  actual.privateSourceQueryId!==post.observation.sourceQueryId||actual.privateSourceResponseSha256!==post.observation.sourceResponseSha256||
+  actual.privateOriginalAvailableAtUtc!==post.observation.sourceAvailableUtc||actual.privateSourceExpiresAtUtc!==post.observation.sourceExpiresUtc||
+  actual.privateSourcePlannedUtc!==post.observation.sourcePlannedUtc||at(actual.privateObservedDbClockUtc)<at(group.observedAtUtc)||
+  at(actual.privateObservedDbClockUtc)-at(issued.privateObservedDbClockUtc)>120000)
+  hold("STANDALONE_ACTUAL_POST_READBACK_DRIFT");
+ const candidate=prepareP7StandaloneT6ConditionalBundle({trust:input.trust,result:issuedPair,contract:input.contract,fragment:t6[0],preAnchor:issued.privateAnchor,fragments:t6});
+ const validated=validateP7StandaloneT6ConditionalBundle(input.contract,candidate.bundle),approvalSha256=hash({
+  schema:"v39.phase7.standalone-t6-conditional-settlement-approval.v1",policySha256:input.trust.expectedPolicySha256,
+  stage14TaskPacketSha256:taskSha,t6OriginalPacketSha256:pre.t6OriginalPacketSha256,
+  preReviewSha256:standaloneT6ReceiptSha256(issuedPair.privatePreWire),postReviewSha256:standaloneT6ReceiptSha256(issuedPair.privatePostWire),
+  preCommitReceiptSha256:issuedPair.privateCommit.receiptSha256,committedPostScopeSha256:post.committedPostScopeSha256,
+  bundleSha256:validated.bundleSha256});
+ const v={...validated,approvalSha256};
+ let insertAttempts=0,insertSucceeded=false,commit=false,ack=false;
+ const result=(reused:boolean,observedAtUtc:string)=>({status:reused?"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY":"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",
+  observedAtUtc,retainedRows:v.rowCount,conditionalObserved:1,physicalObserved:0,sourceMappingPersisted:false,trainingPublicationAuthorized:false,providerCalls:0,
+  databaseWrites:insertSucceeded&&commit?1:0,insertAttempts,commitAcknowledged:ack,independentlyReadBack:true});
+ const prior=await readExact(input.bundleReader,v,true);if(prior.state==="EXACT")return result(true,prior.observedAtUtc);
+ const expiry=new Date(Math.min(at(pre.observation.sourceExpiresUtc),at(post.observation.sourceExpiresUtc),at(policy.pairPolicy.expiresUtc),
+  at(post.observation.reviewedAtUtc)+120000,at(post.observation.sourceAvailableUtc)+600000,at(policy.researchExpiryUtc))).toISOString();
+ const c=await input.bundleWriter.connect();let rollback=false,discard=false,error:unknown;
+ try{
+  await c.query("BEGIN");await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='2000ms'");
+  const clock=await assertPhase7DerivedStorageActor(c,"phase7_bundle_writer_prod20261120",false,expiry);
+  if(clock.getTime()<at(group.observedAtUtc))hold("COMPLETED_CLOCK_REGRESSION");
+  insertAttempts++;
+  const q=await c.query("INSERT INTO "+TABLE+"(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",
+   [v.packetId,v.bundleSha256,v.approvalSha256,v.rowCount,v.researchExpiryUtc,Buffer.from(v.bytes)]);
+  if(q.rowCount!==1)hold("INSERT_COUNT");insertSucceeded=true;
+  await assertPhase7DerivedStorageActor(c,"phase7_bundle_writer_prod20261120",false,expiry);
+  commit=true;await c.query("COMMIT");ack=true;
+ }catch(e){error=e}
+ finally{
+  if(!commit){rollback=true;try{await c.query("ROLLBACK")}catch{discard=true;error=Error("HOLD_P7_STANDALONE_T6_SETTLEMENT_ROLLBACK_UNACKNOWLEDGED")}}
+  c.release(discard||commit&&!ack);
+ }
+ if(error){try{const read=await readExact(input.bundleReader,v,false);if(read.state==="EXACT")return result(true,read.observedAtUtc)}catch{/* one independent read only; never replay */}throw error}
  if(!ack||rollback)hold("UNKNOWN_COMMIT_NO_REPLAY");
  const final=await readExact(input.bundleReader,v,false);return result(false,final.observedAtUtc);
 }

@@ -27,15 +27,15 @@ function fixture(){
   sourceBodySha256:h("pre body"),sourceAvailableUtc:t("05:00"),sourceExpiresUtc:t("23:00"),sourcePlannedUtc:t("04:50"),reviewedAtUtc:t("05:40"),
   scheduledDepartureUtc:t("12:00"),firstScheduledDepartureUtc:t("12:00"),horizon:"T-6h" as const,positiveOperatorUnique:true as const,nativeOperatingLegCertified:false as const};
  const pre:P6StandaloneT6PreReceipt={schema:"v39.phase6.standalone-t6-conditional-pre-review.v1",policySha256,
-  t6OriginalPacketSha256:h("t6 original packet"),sourceFreezeReviewPolicySha256:p.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:h("source freeze evidence"),
+  t6OriginalPacketSha256:h("t6 original packet"),stage14TaskPacketSha256:h("stage14 task packet"),sourceFreezeReviewPolicySha256:p.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:h("source freeze evidence"),
   missingT24ReviewPolicySha256:p.missingT24ReviewPolicySha256,missingT24ReviewSha256:h("missing t24 evidence"),missingT24ReviewAsOfUtc:t("05:30"),
   observation:{...common,lane:"PRE",sourceQueryId:"c23e4567-e89b-42d3-a456-426614174013",sourceResponseSha256:h("pre response"),
    preIssueReceiptSha256:null,preIssuedUtc:null,postReservationSha256:null}};
  const sourceFreezeReview:P6StandaloneT6IndependentReview={schema:"v39.phase6.standalone-t6-independent-review.v1",policySha256,kind:"SOURCE_FREEZE",
-  reviewPolicySha256:pre.sourceFreezeReviewPolicySha256,artifactSha256:pre.sourceFreezeReviewSha256,t6OriginalPacketSha256:pre.t6OriginalPacketSha256,
+  reviewPolicySha256:pre.sourceFreezeReviewPolicySha256,artifactSha256:pre.sourceFreezeReviewSha256,t6OriginalPacketSha256:pre.t6OriginalPacketSha256,stage14TaskPacketSha256:pre.stage14TaskPacketSha256,
   manifestSha256:pre.observation.manifestSha256,runDayIndex:pre.observation.runDayIndex,sourceQueryIdSha256:h(pre.observation.sourceQueryId),reviewedAtUtc:t("05:20")};
  const missingT24Review:P6StandaloneT6IndependentReview={schema:"v39.phase6.standalone-t6-independent-review.v1",policySha256,kind:"T24_MISSINGNESS",
-  reviewPolicySha256:pre.missingT24ReviewPolicySha256,artifactSha256:pre.missingT24ReviewSha256,t6OriginalPacketSha256:pre.t6OriginalPacketSha256,
+  reviewPolicySha256:pre.missingT24ReviewPolicySha256,artifactSha256:pre.missingT24ReviewSha256,t6OriginalPacketSha256:pre.t6OriginalPacketSha256,stage14TaskPacketSha256:pre.stage14TaskPacketSha256,
   manifestSha256:pre.observation.manifestSha256,runDayIndex:pre.observation.runDayIndex,sourceQueryIdSha256:h(pre.observation.sourceQueryId),reviewedAtUtc:t("05:30")};
  const independentReviews:P6StandaloneT6IndependentReviews={sourceFreezeWire:signP6StandaloneT6SourceFreezeReview(trust,sourceFreezeReview,c.privateKey,t("05:20")),
   missingT24Wire:signP6StandaloneT6MissingT24Review(trust,missingT24Review,c.privateKey,t("05:30"))};
@@ -43,7 +43,7 @@ function fixture(){
  const commit={receiptSha256:h("actual pre commit receipt"),issuedAtUtc:t("05:45")};
  const committedPostScopeSha256=h("committed post scope");
  const post:P6StandaloneT6PostReceipt={schema:"v39.phase6.standalone-t6-conditional-post-review.v1",policySha256,
-  preReviewSha256:standaloneT6ReceiptSha256(preWire),t6OriginalPacketSha256:pre.t6OriginalPacketSha256,
+  preReviewSha256:standaloneT6ReceiptSha256(preWire),t6OriginalPacketSha256:pre.t6OriginalPacketSha256,stage14TaskPacketSha256:pre.stage14TaskPacketSha256,
   sourceFreezeReviewPolicySha256:pre.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:pre.sourceFreezeReviewSha256,
   missingT24ReviewPolicySha256:pre.missingT24ReviewPolicySha256,missingT24ReviewSha256:pre.missingT24ReviewSha256,
   committedPostScopeSha256,preAnchorSha256:h("pre anchor"),fragmentsSha256:h("pre fragments"),
@@ -85,6 +85,8 @@ describe("S012 standalone T6 signed conditional receipts",()=>{
  it("rejects a different missing-T24 review, source baseline, commit, or wire signature",()=>{
   const f=fixture();
   expect(()=>signP6StandaloneT6PostReceipt(f.trust,f.preWire,{...f.post,missingT24ReviewSha256:sha("different missingness claim")},f.commit,
+   f.committedPostScopeSha256,f.independentReviews,f.b.privateKey,t("14:00"))).toThrow(/PAIR_BINDING/);
+  expect(()=>signP6StandaloneT6PostReceipt(f.trust,f.preWire,{...f.post,stage14TaskPacketSha256:sha("different stage14 packet")},f.commit,
    f.committedPostScopeSha256,f.independentReviews,f.b.privateKey,t("14:00"))).toThrow(/PAIR_BINDING/);
   expect(()=>verifyP6StandaloneT6ConditionalPair(f.trust,{preWire:f.preWire,postWire:f.postWire,commit:{...f.commit,receiptSha256:sha("different commit")},committedPostScopeSha256:f.committedPostScopeSha256,independentReviews:f.independentReviews},t("14:01"))).toThrow(/PAIR_BINDING/);
   expect(()=>signP6StandaloneT6PreReceipt(f.trust,{...f.pre,sourceFreezeReviewPolicySha256:sha("wrong policy")} as any,f.a.privateKey,t("05:40"))).toThrow(/PRE_REVIEW_SCOPE/);

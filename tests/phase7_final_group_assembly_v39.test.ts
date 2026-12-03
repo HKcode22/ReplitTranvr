@@ -180,15 +180,15 @@ describe("S012 signed standalone T6 outcome bundle preparation (in memory only)"
    rightsSha256:policy.pairPolicy.rightsSha256,runDayIndex:2,serviceKey,operatorFlightNumber:"SQ78",originIcao:"WSSS",destinationIcao:"YSSY",
    sourceBodySha256:H("pre body"),sourceAvailableUtc:stamp("05:00"),sourceExpiresUtc:stamp("23:00"),sourcePlannedUtc:stamp("04:50"),reviewedAtUtc:stamp("05:40"),
    scheduledDepartureUtc:stamp("12:00"),firstScheduledDepartureUtc:stamp("12:00"),horizon:"T-6h" as const,positiveOperatorUnique:true as const,nativeOperatingLegCertified:false as const};
-  const pre:P6StandaloneT6PreReceipt={schema:"v39.phase6.standalone-t6-conditional-pre-review.v1",policySha256,t6OriginalPacketSha256:originalPacketSha,
+  const pre:P6StandaloneT6PreReceipt={schema:"v39.phase6.standalone-t6-conditional-pre-review.v1",policySha256,t6OriginalPacketSha256:originalPacketSha,stage14TaskPacketSha256:H("Stage14 source task packet"),
    sourceFreezeReviewPolicySha256:policy.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:H("freeze evidence"),missingT24ReviewPolicySha256:policy.missingT24ReviewPolicySha256,
    missingT24ReviewSha256:H("missing T24 evidence"),missingT24ReviewAsOfUtc:stamp("05:30"),observation:{...common,lane:"PRE",sourceQueryId:"c23e4567-e89b-42d3-a456-426614174013",
     sourceResponseSha256:H("pre response"),preIssueReceiptSha256:null,preIssuedUtc:null,postReservationSha256:null}};
   const freeze:P6StandaloneT6IndependentReview={schema:"v39.phase6.standalone-t6-independent-review.v1",policySha256,kind:"SOURCE_FREEZE",reviewPolicySha256:pre.sourceFreezeReviewPolicySha256,
-   artifactSha256:pre.sourceFreezeReviewSha256,t6OriginalPacketSha256:originalPacketSha,manifestSha256:pre.observation.manifestSha256,runDayIndex:2,
+   artifactSha256:pre.sourceFreezeReviewSha256,t6OriginalPacketSha256:originalPacketSha,stage14TaskPacketSha256:pre.stage14TaskPacketSha256,manifestSha256:pre.observation.manifestSha256,runDayIndex:2,
    sourceQueryIdSha256:H(pre.observation.sourceQueryId),reviewedAtUtc:stamp("05:20")};
   const missing:P6StandaloneT6IndependentReview={schema:"v39.phase6.standalone-t6-independent-review.v1",policySha256,kind:"T24_MISSINGNESS",reviewPolicySha256:pre.missingT24ReviewPolicySha256,
-   artifactSha256:pre.missingT24ReviewSha256,t6OriginalPacketSha256:originalPacketSha,manifestSha256:pre.observation.manifestSha256,runDayIndex:2,
+   artifactSha256:pre.missingT24ReviewSha256,t6OriginalPacketSha256:originalPacketSha,stage14TaskPacketSha256:pre.stage14TaskPacketSha256,manifestSha256:pre.observation.manifestSha256,runDayIndex:2,
    sourceQueryIdSha256:H(pre.observation.sourceQueryId),reviewedAtUtc:stamp("05:30")};
   const independentReviews={sourceFreezeWire:signP6StandaloneT6SourceFreezeReview(trust,freeze,c.privateKey,stamp("05:20")),
    missingT24Wire:signP6StandaloneT6MissingT24Review(trust,missing,c.privateKey,stamp("05:30"))};
@@ -197,7 +197,7 @@ describe("S012 signed standalone T6 outcome bundle preparation (in memory only)"
    airportIcao:"WSSS",frameSha256:H("frame"),flightInstanceId:serviceKey,horizon:"T-6h",selectedNativeTUtc:stamp("12:00"),preIssuedAtUtc:commit.issuedAtUtc,
    originalSourceAvailableAtUtc:pre.observation.sourceAvailableUtc,sourceExpiresAtUtc:pre.observation.sourceExpiresUtc,sourceResponseSha256:pre.observation.sourceResponseSha256,ambiguousIdentity:false};
   const post:P6StandaloneT6PostReceipt={schema:"v39.phase6.standalone-t6-conditional-post-review.v1",policySha256,preReviewSha256:standaloneT6ReceiptSha256(preWire),
-   t6OriginalPacketSha256:originalPacketSha,sourceFreezeReviewPolicySha256:pre.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:pre.sourceFreezeReviewSha256,
+   t6OriginalPacketSha256:originalPacketSha,stage14TaskPacketSha256:pre.stage14TaskPacketSha256,sourceFreezeReviewPolicySha256:pre.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:pre.sourceFreezeReviewSha256,
    missingT24ReviewPolicySha256:pre.missingT24ReviewPolicySha256,missingT24ReviewSha256:pre.missingT24ReviewSha256,committedPostScopeSha256,preAnchorSha256:hashPhase7DurableCandidate(preAnchor),
    fragmentsSha256:hashPhase7DurableCandidate([fragment]),observation:{...common,lane:"POST",sourceQueryId:"c23e4567-e89b-42d3-a456-426614174014",
     sourceResponseSha256:H("post response"),sourceBodySha256:H("post body"),sourceAvailableUtc:stamp("13:55"),sourceExpiresUtc:"2026-11-23T12:00:00.000Z",sourcePlannedUtc:stamp("13:50"),

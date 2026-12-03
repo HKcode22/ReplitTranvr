@@ -1,0 +1,27 @@
+# December 3 — S012 standalone T6 POST and settlement
+
+## Scope
+
+Non-paid engineering continuation for S012 / F007, F026, and F042. This checkpoint keeps the separate witnessed T24 path unchanged and keeps the P0/P1 paid end-to-end queue excluded. No production release, source request, provider request, migration, paid action, or scientific acceptance was performed here.
+
+## Predecessor and linked CI diagnosis
+
+The starting exact draft PR #997 head was `f6bc45ee3364dfab35c228637d57c94a81970b4f` on `phase5b/20261202-release-verification-followup`, based on `main`. The user-linked run [47011257840 / job 143929410867](https://github.com/HKcode22/ReplitTranvr/actions/runs/47011257840/job/143929410867) belongs to the historical PR branch `hotfix/20261202-f021-active-history-overflow` at `7448da433e5427da4415c1c476ff02b4938e5489`. Its strict V6 source-equivalence test correctly rejected two executable files changed after the `.replit` pin `8c9c705d19e58765c0b238e7bd92c263804b338c`.
+
+The guard remains strict. The subsequent main-line `.replit` pin names `7448da433e5427da4415c1c476ff02b4938e5489`; main V6 source-equivalence passed on `343dd2b5ef0db95db4121056f351ad0c1b049bdf` in run [47013191918, job 143936003764](https://github.com/HKcode22/ReplitTranvr/actions/runs/47013191918/job/143936003764), and again on current main `328d9b84f7afcd377624952d03e6062fe34c0ad2` in [47029889946, job 143991859373](https://github.com/HKcode22/ReplitTranvr/actions/runs/47029889946/job/143991859373). Current-main heartbeat run [47094664877](https://github.com/HKcode22/ReplitTranvr/actions/runs/47094664877) succeeded; current-main primary FIDS retention backstop [47092359765](https://github.com/HKcode22/ReplitTranvr/actions/runs/47092359765) succeeded. Earlier operational incidents remain historical evidence and do not establish scientific acceptance or persistent native-schedule cadence.
+
+## S012 candidate changes
+
+`I227/T224` adds the source-bound standalone T6 POST issuance and distinct V0116 settlement path. PRE, POST, and independent review receipts now bind the original Stage14 task packet digest separately from the one-row T6 fragment digest. The issuer requires the privately verified PRE/review result, checks the reviewed standalone no-T24 permit, reads the already committed POST through the existing restricted source reader, proves the exact Stage14 task/group via V0115, and re-reads the POST source before signing. The before/after source query, response/body hashes, and availability, retrieval, expiry, and plan timestamps are required to remain identical across the scoped read.
+
+Settlement accepts only the private issuer result, re-reads the exact scoped task and committed POST evidence, and writes through the existing V0116 writer/readback actors. An exact prior bundle is reused without another insert. An uncertain COMMIT gets one independent readback and never a replay. No T24 lookup, provider call, source mapping, training authorization, or physical gate-out label was added.
+
+## Verification and remaining boundary
+
+At this checkpoint the candidate is based on `f6bc45ee3364dfab35c228637d57c94a81970b4f`; code and register changes are local. `npm run check` passed. The focused S012 and scoped group suites passed 57/57, including source-identity drift refusal, private-read branding, exact retry, and ambiguous-COMMIT no-replay. `git diff --check` passed. Exact-hosted verification for the successor head remains pending. The source-pin update is intentionally a separate commit after the candidate code commit so the V6 equality guard can verify the exact committed source without weakening it.
+
+S012 remains `ENG_OPEN` for live source/task custody, prospective authorization, deployed integration, and actual independent settlement. This synthetic candidate does not establish a real POST outcome, a durable production settlement, or scientific usability. F007/F026/F042 remain open for their independent evidence and operational requirements.
+
+## Next action
+
+Finish the local focused verification, commit the scoped candidate and this checkpoint, advance only the exact `.replit` source pin in a follow-up commit, push the existing draft #997 branch, then record exact-head hosted CI. Keep the PR draft and do not merge or publish.

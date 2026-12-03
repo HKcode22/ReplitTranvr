@@ -151,7 +151,7 @@ export function auditP6ActualPostOutcomeObservability(s:P6PostCommittedScope,row
   const a=grouped.get(key)??[];a.push(x);grouped.set(key,a);
  }
  const crossKeyAliases=prospectiveCrossKeyAliases(grouped.values());
- const uniqueRetainedFlights=new Set<string>();const privateDecisions: {draft:P5EGateOutFirstCycleInput;postResponseSha256:string;postDecodedBodySha256:string;postMatch:"EXACT_REPORTED_NATIVE_ID_ROUTE_NUMBER_NOT_INDEPENDENT_PHYSICAL_CERTIFICATION";reportedRevisedUtc:string|null;reportedRunwayUtc:string|null;reportedCancellation:boolean}[]=[];
+ const uniqueRetainedFlights=new Set<string>();const privateDecisions: {draft:P5EGateOutFirstCycleInput;postResponseSha256:string;postDecodedBodySha256:string;postMatch:"EXACT_REPORTED_NATIVE_ID_ROUTE_NUMBER_NOT_INDEPENDENT_PHYSICAL_CERTIFICATION";reportedScheduledUtc:string;reportedRevisedUtc:string|null;reportedRunwayUtc:string|null;reportedCancellation:boolean}[]=[];
  const bodySha=String(obj(raw.originalDecodedEntityBodyEvidence).bodySha256);
  // The public FlightContract does not promise a stable id. Report a separate
  // diagnostic for ID-less exact scheduled services; never invent an id or
@@ -246,6 +246,7 @@ export function auditP6ActualPostOutcomeObservability(s:P6PostCommittedScope,row
   c.labelEvidenceUnverified++;
   privateDecisions.push({draft,postResponseSha256:s.responseSha256,postDecodedBodySha256:bodySha,
    postMatch:"EXACT_REPORTED_NATIVE_ID_ROUTE_NUMBER_NOT_INDEPENDENT_PHYSICAL_CERTIFICATION",
+   reportedScheduledUtc:iso(scheduled),
    reportedRevisedUtc:revised===null?null:iso(revised),reportedRunwayUtc:runway===null?null:iso(runway),reportedCancellation:cancellation});
  }
  // Compare horizons on the same retained leg and the same immutable T/route,
@@ -334,11 +335,21 @@ export function auditP6ActualPostOutcomeObservability(s:P6PostCommittedScope,row
  return Object.freeze(Object.defineProperties(out,{
   privateObservedDbClockUtc:{value:clockUtc,enumerable:false},
   privateOriginalAvailableAtUtc:{value:iso(available),enumerable:false},
+  privateOriginalRetrievedAtUtc:{value:iso(retrieved),enumerable:false},
+  privateSourceExpiresAtUtc:{value:iso(retrieved+23*3600000),enumerable:false},
+  privateSourceQueryId:{value:s.populationQueryId,enumerable:false},
+  privateSourceResponseSha256:{value:s.responseSha256,enumerable:false},
+  privateSourcePlannedUtc:{value:new Date(Date.parse(p.postDispatchEarliestUtc)).toISOString(),enumerable:false},
+  privateSourceBodySha256:{value:bodySha,enumerable:false},
   privateDecisions:{value:Object.freeze(privateDecisions),enumerable:false},
   privatePreservationAnchors:{value:Object.freeze(privatePreservationAnchors),enumerable:false},
   privateAmbiguousPreservationFlightIds:{value:Object.freeze(privateAmbiguousPreservationFlightIds),enumerable:false}
- })) as typeof out&{readonly privateObservedDbClockUtc:string;readonly privateOriginalAvailableAtUtc:string;readonly privateDecisions:typeof privateDecisions;readonly privatePreservationAnchors:readonly P6PostPreservationAnchor[];readonly privateAmbiguousPreservationFlightIds:readonly string[]};
+ })) as typeof out&{readonly privateObservedDbClockUtc:string;readonly privateOriginalAvailableAtUtc:string;readonly privateOriginalRetrievedAtUtc:string;readonly privateSourceExpiresAtUtc:string;
+  readonly privateSourceQueryId:string;readonly privateSourceResponseSha256:string;readonly privateSourcePlannedUtc:string;readonly privateSourceBodySha256:string;
+  readonly privateDecisions:typeof privateDecisions;readonly privatePreservationAnchors:readonly P6PostPreservationAnchor[];readonly privateAmbiguousPreservationFlightIds:readonly string[]};
 }
+const actualPostOutcomeReads=new WeakSet<object>();
+export function requireP6CommittedPostOutcomeObservability(result:object){if(!actualPostOutcomeReads.has(result))hold("ACTUAL_COMMITTED_POST_READ_REQUIRED");}
 /** Fresh restricted DB read immediately after original+members COMMIT.
  * No logging raw bytes or private decisions. Failure is an audit failure
  * AFTER confirmed capture, never permission to repeat a paid GET. */
@@ -379,6 +390,7 @@ export async function readP6CommittedPostOutcomeObservability(pool:Pick<Pool,"co
   const out=auditP6ActualPostOutcomeObservability(s,post.rows[0],pre.rows,iso(at));
   rollbackAttempted=true;
   try{await c.query("ROLLBACK");tx=false;}catch{discard=true;hold("ROLLBACK_UNACKNOWLEDGED");}
+  actualPostOutcomeReads.add(out);
   return out;
  }finally{
   try{
