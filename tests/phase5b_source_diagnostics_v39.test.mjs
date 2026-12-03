@@ -259,3 +259,32 @@ test("S009 successful no-content subprocess is not reclassified as failure",asyn
  const result=await runSafeSourceDiagnosticSubprocess(process.execPath,["-e",JSON.stringify(labels)+'.forEach(x=>console.log("P6_SOURCE_DIAG "+x))'],{env:{},timeoutMs:10000});
  assert.equal(result.status,0);assert.equal(sourceOriginalChildNoContent(result),true);
 });
+
+import {readP6SignedCalendarCoverage} from "../scripts/v39_phase5b_signed_calendar_coverage_owner.mjs";
+function calendarSessionFixture({beginLost=false,rollbackLost=false,setupLost=false}={}){
+ const calls=[],calendar=Array.from({length:31},(_,i)=>({run_day_index:i+1,evaluation_partition:i<20?"train":i<25?"validation":"test",start_utc:new Date(Date.UTC(2026,10,24+i))}));
+ return {calls,client:{async query(sql){
+  calls.push(sql);
+  if(sql.startsWith("BEGIN")){if(beginLost)throw Error("lost begin acknowledgement");return {rows:[]};}
+  if(sql==="ROLLBACK"){if(rollbackLost)throw Error("lost rollback acknowledgement");return {rows:[]};}
+  if(sql.startsWith("SET LOCAL")){if(setupLost)throw Error("setup failed");return {rows:[]};}
+  if(sql.includes("current_database()"))return {rows:[{db:true,owner:true,login:true,primary:true,ro:true,at:new Date("2026-12-03T19:00:00.000Z")}]};
+  if(sql.includes("FROM clean.adb_phase6_authorization"))return {rows:[{manifest_sha256:"a".repeat(64),calendar_hash:"b".repeat(64)}]};
+  if(sql.includes("FROM clean.adb_phase6_calendar_day"))return {rows:calendar};
+  if(sql.includes("cross_day_ids"))return {rows:[{cross_day_ids:0,cross_partition_ids:0,duplicate_day_horizon_ids:0}]};
+  if(sql.includes("clean.phase5_fids_allowed_query_v39"))return {rows:[]};
+  throw Error("unexpected fixture query");
+ }}};
+}
+test("T092/F048 coverage receipt requires acknowledged rollback and batches unchanged timeouts",async()=>{
+ const f=calendarSessionFixture(),r=await readP6SignedCalendarCoverage(f.client);
+ assert.equal(r.cells.length,93);assert.equal(f.calls.at(-1),"ROLLBACK");
+ assert.deepEqual(f.calls.filter(s=>s.startsWith("SET LOCAL")),["SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'"]);
+ const lost=calendarSessionFixture({rollbackLost:true});
+ await assert.rejects(readP6SignedCalendarCoverage(lost.client),/ROLLBACK_ACK_UNKNOWN/);
+ assert.equal(lost.calls.filter(s=>s==="ROLLBACK").length,1);
+});
+for(const fault of ["beginLost","setupLost"])test("T092/F048 "+fault+" attempts one rollback before evidence",async()=>{
+ const f=calendarSessionFixture({[fault]:true});await assert.rejects(readP6SignedCalendarCoverage(f.client));
+ assert.equal(f.calls.filter(s=>s==="ROLLBACK").length,1);assert.equal(f.calls.some(s=>s.startsWith("SELECT")),false);
+});
