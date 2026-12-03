@@ -189,7 +189,7 @@ export function reviewExactReleaseChecks({head,requiredJobs,expectedTotal,pages}
 
 // I219/T216: canonical, queryless, no-provider inventory. Existing F and S
 // statuses are source decisions, never implied full engineering acceptance.
-export function buildFullFsEngineeringCensus(matrix,sRegister){
+export function buildFullFsEngineeringCensus(matrix,sRegister,recoveryRegister){
  const hold=()=>{throw Error('HOLD_FS_ENGINEERING_CENSUS_INCONSISTENT');};
  if(!matrix||!date(matrix.asOfUtc)||!Array.isArray(matrix.failures)||
     !matrix.counts||!matrix.binaryClosure||!matrix.registerCounts||typeof sRegister!=='string')hold();
@@ -233,12 +233,32 @@ export function buildFullFsEngineeringCensus(matrix,sRegister){
      !/(ENG_CLOSED|ENG_OPEN|VALIDATION_PENDING|CODE_COMPLETE_TEST_PENDING)/.test(c[4]))hold();
   return {id:c[0],complexity:c[1],references:c[2],invariant:c[3],recordedStatus:c[4]};
  });
+ // Project the existing I/T/C records, not an independent status ledger.
+ // Legacy status text is deliberately not interpreted as unfinished code.
+ let linkedRegister;
+ if(recoveryRegister!==undefined){
+  const rows=parseRegister(recoveryRegister);validateRegister(rows);
+  const by=Object.fromEntries(["F","I","T","C"].map(k=>[k,rows.filter(r=>r[0].startsWith(k))]));
+  for(const [k,count] of [["F","failures"],["I","implementations"],["T","regressionScenarios"],["C","incompleteComponents"]])
+   if(by[k].length!==matrix.registerCounts[count])hold();
+  for(const [i,f] of matrix.failures.entries())
+   if(by.F[i][0]!==f.id||JSON.stringify(refs(by.F[i][3]))!==JSON.stringify(f.implementations))hold();
+  const entries=Object.fromEntries(["I","T","C"].map(k=>[k,by[k].map(r=>({id:r[0],recordedStatus:r[1],scope:r[2],failures:refs(r[3]),
+   ...(k==="I"?{}:{implementations:refs(r[4])}),...(k==="T"?{components:refs(r[5]),testPaths:r[6]}:{})}))]));
+  const markerCounts=Object.fromEntries(["I","T","C"].map(k=>[k,{
+   total:entries[k].length,
+   explicitScopedEngClosed:entries[k].filter(x=>/ENG_CLOSED/.test(x.recordedStatus)).length,
+   explicitOrchestrationPending:entries[k].filter(x=>/ORCHESTRATION_PENDING/.test(x.recordedStatus)).length
+  }]));
+  linkedRegister={entries,markerCounts,totalRegisteredIds:rows.length+simplifications.length,
+   remainingCodingCount:null,interpretation:"Scoped status markers overlap and historical statuses may be superseded. A complete remaining coding count requires current scope-level reconciliation; open scientific acceptance is not itself an unfinished implementation."};
+ }
  return {schema:'v39.phase5b.fs-readonly-engineering-census.v1',matrixAsOfUtc:matrix.asOfUtc,
   counts:{failureFamilies:matrix.failures.length,...n,simplificationFamilies:simplifications.length},
   operationalOpenIds:risks.OPERATIONAL,scientificDeferredIds:[...risks.P0_SCIENTIFIC,...risks.P1_SCIENTIFIC],
   failures:matrix.failures.map(f=>({id:f.id,risk:f.scientificRisk,closure:f.closureStatus,
    classification:f.classification,implementations:[...f.implementations],recordedNext:f.next})),
-  simplifications,statusesProjectedOnly:true,scientificAcceptanceVerified:false,
+  simplifications,...(linkedRegister?{linkedRegister}:{}),statusesProjectedOnly:true,scientificAcceptanceVerified:false,
   productionAdoptionVerified:false,githubMutations:0,databaseReads:0,databaseWrites:0,providerCalls:0,phase6PaidGo:false};
 }
 export function renderFullFsEngineeringCensusMarkdown(c){
@@ -247,11 +267,20 @@ export function renderFullFsEngineeringCensusMarkdown(c){
   c.counts.failureFamilies+' F: '+c.counts.closed+' closed, '+c.counts.notClosed+' open ('+c.counts.operationalOpen+' operational, '+c.counts.scientificDeferred+' scientific). '+c.counts.simplificationFamilies+' S.','',
   '## All F','| ID | Risk | Recorded closure | Implementations |','|---|---|---|---|',
   ...c.failures.map(f=>'| '+f.id+' | '+f.risk+' | '+f.closure+' | '+f.implementations.join(', ')+' |'),'',
-  '## Open operational F','| ID | Recorded next action |','|---|---|',
-  ...c.failures.filter(f=>f.risk==='OPERATIONAL'&&f.closure==='NOT_CLOSED').map(f=>'| '+f.id+' | '+cell(f.recordedNext)+' |'),'',
+  '## All open F, including P0/P1 engineering review','| ID | Recorded next action |','|---|---|',
+  ...c.failures.filter(f=>f.closure==='NOT_CLOSED').map(f=>'| '+f.id+' | '+cell(f.recordedNext)+' |'),'',
   '## All S (verbatim recorded scoped status, not invented closure)','| ID | Simplification | Recorded scoped status |','|---|---|---|',
   ...c.simplifications.map(s=>'| '+s.id+' | '+cell(s.complexity)+' | '+cell(s.recordedStatus)+' |'),'',
-  'Full source text remains in existing closure-matrix.json and SIMPLIFICATION_REGISTER.md. No provider, DB, release or scientific acceptance.',''].join('\n');
+  ...(c.linkedRegister?[
+   '## Complete linked engineering register (recorded status, not automatic closure)','',
+   c.linkedRegister.totalRegisteredIds+' total registered IDs across F/I/T/C/S. '+c.linkedRegister.interpretation,'',
+   ...["I","T","C"].flatMap(k=>[
+    '### '+k+' ('+c.linkedRegister.markerCounts[k].total+')','',
+    '| ID | Recorded status | Scope | Linked F |','|---|---|---|---|',
+    ...c.linkedRegister.entries[k].map(x=>'| '+x.id+' | '+cell(x.recordedStatus)+' | '+cell(x.scope)+' | '+x.failures.join(', ')+' |'),''
+   ])
+  ]:[]),
+  'Full source text remains in existing closure-matrix.json, RECOVERY_REGISTER.md and SIMPLIFICATION_REGISTER.md. No provider, DB, release or scientific acceptance.',''].join('\n');
 }
 
 export function buildProgressReport(matrix,evidence){
@@ -305,8 +334,8 @@ export function renderProgressMarkdown(r){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
-  if(process.argv.length===5&&process.argv[2]==='--fs-census'){
-   process.stdout.write(renderFullFsEngineeringCensusMarkdown(buildFullFsEngineeringCensus(JSON.parse(readFileSync(process.argv[3],'utf8')),readFileSync(process.argv[4],'utf8'))));
+  if([5,6].includes(process.argv.length)&&process.argv[2]==='--fs-census'){
+   process.stdout.write(renderFullFsEngineeringCensusMarkdown(buildFullFsEngineeringCensus(JSON.parse(readFileSync(process.argv[3],'utf8')),readFileSync(process.argv[4],'utf8'),process.argv[5]===undefined?undefined:readFileSync(process.argv[5],'utf8'))));
   }else if(process.argv.length===5&&process.argv[2]==='--project-register'){
    const projected=projectRecoveryRegister(readFileSync(process.argv[3],'utf8'),JSON.parse(readFileSync(process.argv[4],'utf8')));
    process.stdout.write(JSON.stringify(projected,null,2)+'\n');

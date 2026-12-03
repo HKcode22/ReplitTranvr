@@ -862,3 +862,21 @@ test('T216 missing/duplicate/drifted S and invented F closure refuse',()=>{
   assert.throws(()=>buildFullFsEngineeringCensus(altered,s),/HOLD_FS_ENGINEERING_CENSUS_INCONSISTENT/);
  }
 });
+
+test('T216 full linked F/I/T/C/S report preserves all canonical records and all open scientific next actions',()=>{
+ const s=readFileSync(new URL('../data-collection/phase5b/SIMPLIFICATION_REGISTER.md',import.meta.url),'utf8');
+ const r=readFileSync(new URL('../data-collection/phase6/RECOVERY_REGISTER.md',import.meta.url),'utf8');
+ const c=buildFullFsEngineeringCensus(matrix,s,r),md=renderFullFsEngineeringCensusMarkdown(c);
+ for(const [k,n] of [['I',matrix.registerCounts.implementations],['T',matrix.registerCounts.regressionScenarios],['C',matrix.registerCounts.incompleteComponents]]){
+  assert.equal(c.linkedRegister.entries[k].length,n);assert.equal(c.linkedRegister.markerCounts[k].total,n);
+  for(const x of c.linkedRegister.entries[k])assert.ok(md.includes('| '+x.id+' |'),x.id);
+ }
+ assert.equal(c.linkedRegister.totalRegisteredIds,matrix.registerCounts.failures+matrix.registerCounts.implementations+matrix.registerCounts.regressionScenarios+matrix.registerCounts.incompleteComponents+c.counts.simplificationFamilies);
+ assert.equal(c.linkedRegister.remainingCodingCount,null);
+ for(const f of c.failures.filter(x=>x.closure==='NOT_CLOSED'))assert.ok(md.includes(f.recordedNext.replaceAll('|','\\|')),f.id);
+ assert.equal(c.providerCalls,0);assert.equal(c.productionAdoptionVerified,false);
+ const wrong=structuredClone(matrix);wrong.registerCounts.implementations--;
+ assert.throws(()=>buildFullFsEngineeringCensus(wrong,s,r),/HOLD_FS_ENGINEERING_CENSUS_INCONSISTENT/);
+ const last=r.split('\n').find(x=>x.startsWith('| I'+String(matrix.registerCounts.implementations).padStart(3,'0')+' |'));
+ assert.throws(()=>buildFullFsEngineeringCensus(matrix,s,r.replace(last+'\n','')));
+});
