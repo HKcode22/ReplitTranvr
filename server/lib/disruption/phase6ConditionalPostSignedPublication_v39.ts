@@ -4,7 +4,7 @@
 import {createHash,sign} from "node:crypto";
 import {readP6CurrentPostPublicationDay,assertP6CurrentPostPublicationDay,inspectP6IndexedPostRequests,verifyP6NativePostDelegation,buildP6PostDayAppend} from "./phase6NativePostSignedPublication_v39.mjs";
 import {readP6ActualConditionalT6PostPreCandidatePage} from "./phase6PostNativePreCandidateReadOnce_v39.mjs";
-import {readP6DayEpochRestrictedReaderClock,publishP6DayEpochIndexRevisionOnce} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
+import {readP6DayEpochRestrictedReaderClock,publishP6DayEpochIndexRevisionOnce,withP6DayEpochReadSnapshot} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
 import {P6_SOURCE_POST_REVIEW_SCHEMA,P6_SOURCE_POST_REVIEW_AUDIENCE,signedP6PrivateSourcePostReviewBytes,verifyP6ExternalSourcePostReview,readP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostReadOnce_v39.mjs";
 import {readP6StoredPrivateReviewOnce} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {publishP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostPublisherOnce_v39.mjs";
@@ -29,9 +29,7 @@ function exactPreEntry(current:any,query:string,packetSha:string){
  if(matches.length!==1)hold("EXACT_SIGNED_PRE_ENTRY");return matches[0];
 }
 async function readExactPre(client:any,trust:any,found:any,expectedSha:string){
- let done=false;
- try{
-  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await client.query("SET LOCAL statement_timeout='12000ms'");
+ return withP6DayEpochReadSnapshot(client,"packet",async()=>{
   const before=await readP6DayEpochRestrictedReaderClock(client,trust.expectedReaderSessionLogin);
   const q=await client.query("SELECT kind,run_day_index,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,retention_not_after_utc,committed_at_utc,payload_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[found.f.filePath]);
   const row=q.rows[0],clock=await readP6DayEpochRestrictedReaderClock(client,trust.expectedReaderSessionLogin);
@@ -40,8 +38,8 @@ async function readExactPre(client:any,trust:any,found:any,expectedSha:string){
    !Buffer.isBuffer(row.payload_bytes)||row.payload_bytes.length>70000||sha(row.payload_bytes)!==expectedSha||
    !(row.retention_not_after_utc instanceof Date)||row.retention_not_after_utc.getTime()<=at(clock)||!(row.committed_at_utc instanceof Date)||row.committed_at_utc.getTime()>at(before)||
    at(clock)<at(before)||at(clock)-at(before)>120000)hold("ACTUAL_RETAINED_PRE_PACKET");
-  done=true;await client.query("ROLLBACK");return {bytes:row.payload_bytes as Buffer,expiresAtUtc:row.retention_not_after_utc.toISOString()};
- }finally{if(!done)await client.query("ROLLBACK")}
+  return {bytes:row.payload_bytes as Buffer,expiresAtUtc:row.retention_not_after_utc.toISOString()};
+ },hold);
 }
 export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:Awaited<ReturnType<typeof readP6ActualConditionalPreGroup>>;page:any;current:any;authority:any;trust:any;githubRunId:string;prePacketExpiresAtUtc:string}){
  const {resources:r,actual,page,current,authority:a,trust:t,githubRunId}=input;

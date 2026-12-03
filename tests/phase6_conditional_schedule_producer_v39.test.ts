@@ -16,6 +16,7 @@ import {p6ConditionalExecutionPhysicalObservability} from "../scripts/v39_phase6
 import {postSocketPaths,openP7LocalConditionalPostTransport,listenP7PostRole,callP7PostRole} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
 import {requirePhase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock,preflightP7ConditionalBundleStore} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {withP6DayEpochReadSnapshot} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 import {publishP6OneConditionalPost} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 const publication=vi.hoisted(()=>({active:false,page:null as any,current:null as any,read:vi.fn(),native:vi.fn()}));
 vi.mock("../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs",async original=>{
@@ -252,6 +253,38 @@ describe("authenticated zero-eligible publication",()=>{
   mixed(x);
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_RETAINED_READ_BOUNDARY");
   expect(publication.current.index.getFrozen).toHaveBeenCalledTimes(1);
+  expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
+ it("T224/F048 packet snapshot returns exact bytes only after acknowledged cleanup",async()=>{
+  const calls:string[]=[],payload=Buffer.from("synthetic retained PRE bytes"),client={query:async(sql:string)=>{calls.push(sql);return {rows:[]};}};
+  const value=await withP6DayEpochReadSnapshot(client,"packet",async()=>payload,(s:string)=>{throw Error(s);});
+  expect(value).toBe(payload);expect(calls).toEqual(["BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY","SET LOCAL statement_timeout='12000ms'","ROLLBACK"]);
+ });
+ it("T224/F048 retained PRE read quarantines unknown rollback without repeating cleanup",async()=>{const x=f();try{
+  mixed(x);
+  x.reader.query.mockImplementation(async(sql:string)=>{
+   if(sql.startsWith("BEGIN"))throw Error("SYNTHETIC_RETAINED_READ_BOUNDARY");
+   if(sql==="ROLLBACK")throw Error("synthetic lost cleanup acknowledgement");
+   return {rowCount:0,rows:[]};
+  });
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("ROLLBACK_UNACKNOWLEDGED");
+  expect(x.reader.query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(1);
+  const begins=x.reader.query.mock.calls.filter(([sql])=>String(sql).startsWith("BEGIN")).length;
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("READ_SESSION_UNUSABLE_AFTER_ROLLBACK");
+  expect(x.reader.query.mock.calls.filter(([sql])=>String(sql).startsWith("BEGIN"))).toHaveLength(begins);
+  expect(x.reader.query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(1);
+  expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
+ it("T224/F048 retained PRE read preserves timeout and acknowledges cleanup after setup failure",async()=>{const x=f();try{
+  mixed(x);
+  x.reader.query.mockImplementation(async(sql:string)=>{
+   if(sql.startsWith("SET LOCAL"))throw Error("synthetic setup acknowledgement lost");
+   return {rowCount:0,rows:[]};
+  });
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("synthetic setup acknowledgement lost");
+  expect(x.reader.query.mock.calls.filter(([sql])=>String(sql).startsWith("SET LOCAL")).map(([sql])=>sql)).toEqual(["SET LOCAL statement_timeout='12000ms'"]);
+  expect(x.reader.query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(1);
+  expect(x.reader.query.mock.calls.some(([sql])=>String(sql).includes("SELECT kind,run_day_index"))).toBe(false);
   expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false}});
  it.each(["explicit standalone","standalone only"])("T224 preserves %s as a distinct unresolved integration, never empty or another task",async mode=>{const x=f();try{

@@ -286,6 +286,7 @@ function readRow(row,idx,review,now,expectedSha){
 // connection retains responsibility for closing it.
 const uncertainDayEpochReadClients=new WeakSet();
 const readTimeoutSql=Object.freeze({
+ packet:"SET LOCAL statement_timeout='12000ms'",
  index:"SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'",
  review:"SET LOCAL statement_timeout='8000ms'; SET LOCAL lock_timeout='1200ms'",
  full:"SET LOCAL statement_timeout='18000ms'; SET LOCAL lock_timeout='1500ms'"
