@@ -9,19 +9,19 @@ import {signP6StandaloneT6PreReceipt,signP6StandaloneT6PostReceipt,signP6Standal
 const sha=(x:string|Buffer)=>createHash("sha256").update(x).digest("hex");
 const t=(s:string)=>`2035-11-25T${s}:00.000Z`;
 function fixture(){
- const a=generateKeyPairSync("ed25519"),b=generateKeyPairSync("ed25519"),c=generateKeyPairSync("ed25519"),d=generateKeyPairSync("ed25519");
+ const a=generateKeyPairSync("ed25519"),b=generateKeyPairSync("ed25519"),c=generateKeyPairSync("ed25519");
  const fp=(k:typeof a.publicKey)=>sha(k.export({type:"spki",format:"der"}));
  const h=(x:string)=>sha(x);
  const p:P6StandaloneT6SchedulePolicy={schema:"v39.phase6.standalone-t6-conditional-schedule-policy.v1",reviewedCodeSha:"0123456789abcdef0123456789abcdef01234567",
   pairPolicy:{schema:"v39.phase5.conditional-schedule-pair-policy.v1",manifestSha256:h("manifest"),protocolSha256:h("protocol"),rightsSha256:h("rights"),effectiveUtc:t("04:00"),expiresUtc:"2035-11-26T00:00:00.000Z",
    preSignerSpkiSha256:fp(a.publicKey),postSignerSpkiSha256:fp(b.publicKey),endpoint:"PROVIDER_SCHEDULE_REVISION_ABS_GE_15_MIN",approvedSeparateTier:true},
-  contractSha256:h("contract"),profileSha256:h("profile"),sourceFreezeReviewPolicySha256:h("source freeze policy"),sourceFreezeReviewerSpkiSha256:fp(c.publicKey),
-  missingT24ReviewPolicySha256:h("missing t24 policy"),missingT24ReviewerSpkiSha256:fp(d.publicKey),
+  contractSha256:h("contract"),profileSha256:h("profile"),sourceFreezeReviewPolicySha256:h("source freeze policy"),
+  missingT24ReviewPolicySha256:h("missing t24 policy"),independentReviewerSpkiSha256:fp(c.publicKey),
   researchExpiryUtc:"2035-11-30T00:00:00.000Z",firstRunDayIndex:1,lastRunDayIndex:4,independentSourceFreezeReviewRequired:true,
   independentT24MissingnessReviewRequired:true,physicalGateOutApproved:false,sourceMappingPersisted:false};
  const policyBytes=Buffer.from(JSON.stringify(p)),policySha256=sha(policyBytes),trust={policyBytes,expectedPolicySha256:policySha256,
   prePublicKeyPem:a.publicKey.export({type:"spki",format:"pem"}).toString(),postPublicKeyPem:b.publicKey.export({type:"spki",format:"pem"}).toString(),
-  sourceFreezePublicKeyPem:c.publicKey.export({type:"spki",format:"pem"}).toString(),missingT24PublicKeyPem:d.publicKey.export({type:"spki",format:"pem"}).toString()};
+  independentReviewerPublicKeyPem:c.publicKey.export({type:"spki",format:"pem"}).toString()};
  const common={schema:"v39.phase5.conditional-schedule-receipt.v1" as const,manifestSha256:p.pairPolicy.manifestSha256,protocolSha256:p.pairPolicy.protocolSha256,
   rightsSha256:p.pairPolicy.rightsSha256,runDayIndex:2,serviceKey:`leg:g5a:${h("service")}`,operatorFlightNumber:"SQ78",originIcao:"WSSS",destinationIcao:"YSSY",
   sourceBodySha256:h("pre body"),sourceAvailableUtc:t("05:00"),sourceExpiresUtc:t("23:00"),sourcePlannedUtc:t("04:50"),reviewedAtUtc:t("05:40"),
@@ -38,7 +38,7 @@ function fixture(){
   reviewPolicySha256:pre.missingT24ReviewPolicySha256,artifactSha256:pre.missingT24ReviewSha256,t6OriginalPacketSha256:pre.t6OriginalPacketSha256,
   manifestSha256:pre.observation.manifestSha256,runDayIndex:pre.observation.runDayIndex,sourceQueryIdSha256:h(pre.observation.sourceQueryId),reviewedAtUtc:t("05:30")};
  const independentReviews:P6StandaloneT6IndependentReviews={sourceFreezeWire:signP6StandaloneT6SourceFreezeReview(trust,sourceFreezeReview,c.privateKey,t("05:20")),
-  missingT24Wire:signP6StandaloneT6MissingT24Review(trust,missingT24Review,d.privateKey,t("05:30"))};
+  missingT24Wire:signP6StandaloneT6MissingT24Review(trust,missingT24Review,c.privateKey,t("05:30"))};
  const preWire=signP6StandaloneT6PreReceipt(trust,pre,a.privateKey,t("05:40"));
  const commit={receiptSha256:h("actual pre commit receipt"),issuedAtUtc:t("05:45")};
  const committedPostScopeSha256=h("committed post scope");
@@ -51,7 +51,7 @@ function fixture(){
    sourceAvailableUtc:t("13:55"),sourceExpiresUtc:"2035-11-26T12:30:00.000Z",sourcePlannedUtc:t("13:50"),reviewedAtUtc:t("14:00"),scheduledDepartureUtc:t("12:25"),
    preIssueReceiptSha256:commit.receiptSha256,preIssuedUtc:commit.issuedAtUtc,postReservationSha256:h("post reservation")}};
  const postWire=signP6StandaloneT6PostReceipt(trust,preWire,post,commit,committedPostScopeSha256,independentReviews,b.privateKey,t("14:00"));
- return {p,policySha256,trust,pre,post,preWire,postWire,commit,committedPostScopeSha256,independentReviews,sourceFreezeReview,missingT24Review,a,b,c,d};
+ return {p,policySha256,trust,pre,post,preWire,postWire,commit,committedPostScopeSha256,independentReviews,sourceFreezeReview,missingT24Review,a,b,c};
 }
 
 describe("S012 standalone T6 signed conditional receipts",()=>{
@@ -91,12 +91,12 @@ describe("S012 standalone T6 signed conditional receipts",()=>{
  });
  it("requires distinct reviewer keys and source-bound attestations before PRE",()=>{
   const f=fixture();
-  const aliasedPolicy={...f.p,sourceFreezeReviewerSpkiSha256:f.p.pairPolicy.preSignerSpkiSha256},aliasedBytes=Buffer.from(JSON.stringify(aliasedPolicy));
+  const aliasedPolicy={...f.p,independentReviewerSpkiSha256:f.p.pairPolicy.preSignerSpkiSha256},aliasedBytes=Buffer.from(JSON.stringify(aliasedPolicy));
   expect(()=>readP6StandaloneT6SchedulePolicy(aliasedBytes,sha(aliasedBytes))).toThrow(/EXACT_STANDALONE_POLICY/);
-  expect(()=>signP6StandaloneT6SourceFreezeReview(f.trust,f.sourceFreezeReview,f.d.privateKey,t("05:20"))).toThrow(/SIGNER_PIN/);
-  expect(()=>signP6StandaloneT6MissingT24Review(f.trust,f.missingT24Review,f.c.privateKey,t("05:30"))).toThrow(/SIGNER_PIN/);
+  expect(()=>signP6StandaloneT6SourceFreezeReview(f.trust,f.sourceFreezeReview,f.a.privateKey,t("05:20"))).toThrow(/SIGNER_PIN/);
+  expect(()=>signP6StandaloneT6MissingT24Review(f.trust,f.missingT24Review,f.b.privateKey,t("05:30"))).toThrow(/SIGNER_PIN/);
   const late={...f.missingT24Review,reviewedAtUtc:t("05:41")};
-  const lateReviews={...f.independentReviews,missingT24Wire:signP6StandaloneT6MissingT24Review(f.trust,late,f.d.privateKey,t("05:41"))};
+  const lateReviews={...f.independentReviews,missingT24Wire:signP6StandaloneT6MissingT24Review(f.trust,late,f.c.privateKey,t("05:41"))};
   expect(()=>verifyP6StandaloneT6ConditionalPair(f.trust,{preWire:f.preWire,postWire:f.postWire,commit:f.commit,committedPostScopeSha256:f.committedPostScopeSha256,independentReviews:lateReviews},t("14:01"))).toThrow(/MISSING_T24_REVIEW_CLOCK/);
   const tampered={...f.independentReviews,sourceFreezeWire:{...f.independentReviews.sourceFreezeWire,signatureBase64:f.independentReviews.missingT24Wire.signatureBase64}};
   expect(()=>verifyP6StandaloneT6ConditionalPair(f.trust,{preWire:f.preWire,postWire:f.postWire,commit:f.commit,committedPostScopeSha256:f.committedPostScopeSha256,independentReviews:tampered},t("14:01"))).toThrow(/SIGNATURE/);

@@ -27,9 +27,8 @@ export type P6StandaloneT6SchedulePolicy={
  contractSha256:string;
  profileSha256:string;
  sourceFreezeReviewPolicySha256:string;
- sourceFreezeReviewerSpkiSha256:string;
  missingT24ReviewPolicySha256:string;
- missingT24ReviewerSpkiSha256:string;
+ independentReviewerSpkiSha256:string;
  researchExpiryUtc:string;
  firstRunDayIndex:number;
  lastRunDayIndex:number;
@@ -38,7 +37,7 @@ export type P6StandaloneT6SchedulePolicy={
  physicalGateOutApproved:false;
  sourceMappingPersisted:false;
 };
-export type P6StandaloneT6ScheduleReceiptTrust={policyBytes:Buffer;expectedPolicySha256:string;prePublicKeyPem:string;postPublicKeyPem:string;sourceFreezePublicKeyPem:string;missingT24PublicKeyPem:string};
+export type P6StandaloneT6ScheduleReceiptTrust={policyBytes:Buffer;expectedPolicySha256:string;prePublicKeyPem:string;postPublicKeyPem:string;independentReviewerPublicKeyPem:string};
 export type P6StandaloneT6PreReceipt={
  schema:"v39.phase6.standalone-t6-conditional-pre-review.v1";
  policySha256:string;
@@ -72,7 +71,7 @@ export type P6StandaloneT6IndependentReviewWire={bodyBase64:string;signatureBase
 export type P6StandaloneT6IndependentReviews={sourceFreezeWire:P6StandaloneT6IndependentReviewWire;missingT24Wire:P6StandaloneT6IndependentReviewWire};
 export type P6StandaloneT6PairWire={preWire:P5ConditionalScheduleWire;postWire:P5ConditionalScheduleWire;commit:P6StandaloneT6PreCommit;committedPostScopeSha256:string;independentReviews:P6StandaloneT6IndependentReviews};
 
-const policyKeys=["schema","reviewedCodeSha","pairPolicy","contractSha256","profileSha256","sourceFreezeReviewPolicySha256","sourceFreezeReviewerSpkiSha256","missingT24ReviewPolicySha256","missingT24ReviewerSpkiSha256","researchExpiryUtc","firstRunDayIndex","lastRunDayIndex","independentSourceFreezeReviewRequired","independentT24MissingnessReviewRequired","physicalGateOutApproved","sourceMappingPersisted"] as const;
+const policyKeys=["schema","reviewedCodeSha","pairPolicy","contractSha256","profileSha256","sourceFreezeReviewPolicySha256","missingT24ReviewPolicySha256","independentReviewerSpkiSha256","researchExpiryUtc","firstRunDayIndex","lastRunDayIndex","independentSourceFreezeReviewRequired","independentT24MissingnessReviewRequired","physicalGateOutApproved","sourceMappingPersisted"] as const;
 const pairKeys=["schema","manifestSha256","protocolSha256","rightsSha256","effectiveUtc","expiresUtc","preSignerSpkiSha256","postSignerSpkiSha256","endpoint","approvedSeparateTier"] as const;
 const preKeys=["schema","policySha256","t6OriginalPacketSha256","sourceFreezeReviewPolicySha256","sourceFreezeReviewSha256","missingT24ReviewPolicySha256","missingT24ReviewSha256","missingT24ReviewAsOfUtc","observation"] as const;
 const postKeys=["schema","policySha256","preReviewSha256","t6OriginalPacketSha256","sourceFreezeReviewPolicySha256","sourceFreezeReviewSha256","missingT24ReviewPolicySha256","missingT24ReviewSha256","committedPostScopeSha256","preAnchorSha256","fragmentsSha256","observation"] as const;
@@ -116,10 +115,10 @@ export function readP6StandaloneT6SchedulePolicy(bytes:Buffer,expectedSha256:str
  let p:P6StandaloneT6SchedulePolicy;try{p=JSON.parse(bytes.toString("utf8"));}catch{return hold("POLICY_JSON");}
  const q=p.pairPolicy;
  if(!exact(p,policyKeys)||p.schema!=="v39.phase6.standalone-t6-conditional-schedule-policy.v1"||!matches(C,p.reviewedCodeSha)||
-  ![p.contractSha256,p.profileSha256,p.sourceFreezeReviewPolicySha256,p.sourceFreezeReviewerSpkiSha256,p.missingT24ReviewPolicySha256,p.missingT24ReviewerSpkiSha256].every(x=>matches(H,x))||
+  ![p.contractSha256,p.profileSha256,p.sourceFreezeReviewPolicySha256,p.missingT24ReviewPolicySha256,p.independentReviewerSpkiSha256].every(x=>matches(H,x))||
   !exact(q,pairKeys)||q.schema!=="v39.phase5.conditional-schedule-pair-policy.v1"||q.endpoint!=="PROVIDER_SCHEDULE_REVISION_ABS_GE_15_MIN"||q.approvedSeparateTier!==true||
   ![q.manifestSha256,q.protocolSha256,q.rightsSha256,q.preSignerSpkiSha256,q.postSignerSpkiSha256].every(x=>matches(H,x))||
-  new Set([q.preSignerSpkiSha256,q.postSignerSpkiSha256,p.sourceFreezeReviewerSpkiSha256,p.missingT24ReviewerSpkiSha256]).size!==4||
+  new Set([q.preSignerSpkiSha256,q.postSignerSpkiSha256,p.independentReviewerSpkiSha256]).size!==3||
   clock(q.effectiveUtc)>=clock(q.expiresUtc)||clock(q.expiresUtc)>clock(p.researchExpiryUtc)||
   !Number.isSafeInteger(p.firstRunDayIndex)||!Number.isSafeInteger(p.lastRunDayIndex)||p.firstRunDayIndex<1||p.lastRunDayIndex>31||p.firstRunDayIndex>p.lastRunDayIndex||
   p.independentSourceFreezeReviewRequired!==true||p.independentT24MissingnessReviewRequired!==true||p.physicalGateOutApproved!==false||p.sourceMappingPersisted!==false)hold("EXACT_STANDALONE_POLICY");
@@ -177,7 +176,7 @@ function signIndependentReview(trust:P6StandaloneT6ScheduleReceiptTrust,receipt:
  kind:P6StandaloneT6IndependentReviewKind){
  const p=readP6StandaloneT6SchedulePolicy(trust.policyBytes,trust.expectedPolicySha256),r=independentReviewShape(receipt,kind,p,trust.expectedPolicySha256);
  if(r.reviewedAtUtc!==now)hold("INDEPENDENT_REVIEW_AUTHORITY_OR_CLOCK");
- const expected=kind==="SOURCE_FREEZE"?p.sourceFreezeReviewerSpkiSha256:p.missingT24ReviewerSpkiSha256;
+ const expected=p.independentReviewerSpkiSha256;
  const domain=kind==="SOURCE_FREEZE"?sourceFreezeDomain:missingT24Domain;
  return signed(r,signer,expected,domain);
 }
@@ -193,12 +192,12 @@ export type P6StandaloneT6ReceiptResult={status:string;endpoint:string;condition
 export function verifyP6StandaloneT6ConditionalPair(trust:P6StandaloneT6ScheduleReceiptTrust,wire:P6StandaloneT6PairWire,now:string){
  const p=readP6StandaloneT6SchedulePolicy(trust.policyBytes,trust.expectedPolicySha256),q=p.pairPolicy;
  const preKey=key(trust.prePublicKeyPem,q.preSignerSpkiSha256),postKey=key(trust.postPublicKeyPem,q.postSignerSpkiSha256);
- const sourceFreezeKey=key(trust.sourceFreezePublicKeyPem,p.sourceFreezeReviewerSpkiSha256),missingT24Key=key(trust.missingT24PublicKeyPem,p.missingT24ReviewerSpkiSha256);
+ const independentReviewerKey=key(trust.independentReviewerPublicKeyPem,p.independentReviewerSpkiSha256);
  if(!exact(wire,["preWire","postWire","commit","committedPostScopeSha256","independentReviews"])||!exact(wire.independentReviews,["sourceFreezeWire","missingT24Wire"]))hold("PAIR_SHAPE");
  const pre=preShape(parseWire(wire.preWire,preKey,preDomain),p,trust.expectedPolicySha256);
  const post=postShape(parseWire(wire.postWire,postKey,postDomain),p,trust.expectedPolicySha256);
- const sourceFreeze=independentReviewAgainstPre(independentReviewShape(parseIndependentReview(wire.independentReviews.sourceFreezeWire,sourceFreezeKey,sourceFreezeDomain),"SOURCE_FREEZE",p,trust.expectedPolicySha256),"SOURCE_FREEZE",pre);
- const missingT24=independentReviewAgainstPre(independentReviewShape(parseIndependentReview(wire.independentReviews.missingT24Wire,missingT24Key,missingT24Domain),"T24_MISSINGNESS",p,trust.expectedPolicySha256),"T24_MISSINGNESS",pre);
+ const sourceFreeze=independentReviewAgainstPre(independentReviewShape(parseIndependentReview(wire.independentReviews.sourceFreezeWire,independentReviewerKey,sourceFreezeDomain),"SOURCE_FREEZE",p,trust.expectedPolicySha256),"SOURCE_FREEZE",pre);
+ const missingT24=independentReviewAgainstPre(independentReviewShape(parseIndependentReview(wire.independentReviews.missingT24Wire,independentReviewerKey,missingT24Domain),"T24_MISSINGNESS",p,trust.expectedPolicySha256),"T24_MISSINGNESS",pre);
  if(!wire.commit||!exact(wire.commit,["receiptSha256","issuedAtUtc"])||
   !matches(H,wire.committedPostScopeSha256)||!matches(H,wire.commit.receiptSha256)||
   post.preReviewSha256!==standaloneT6ReceiptSha256(wire.preWire)||post.committedPostScopeSha256!==wire.committedPostScopeSha256||
