@@ -280,7 +280,10 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
   expect((await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n).toBe(before);
   expect(await constraints(owner)).toEqual(installed);
  });
- it("T215 actual V0116 PG16 accepts a one-row signed-pair T6 envelope inside a rolled-back candidate",async()=>{
+ it("T215 actual V0116 PG16 accepts the one-row standalone T6 envelope shape in a rolled-back candidate",async()=>{
+  // SQL validates the durable envelope's structural shape. PRE/POST signatures
+  // and independent review bytes are verified by the TypeScript issuer path.
+  // These synthetic digests exercise only the disposable database constraint.
   const conditional=conditionalFixture().bundle,source=conditional.packet.rows.find(r=>r.horizon==="T-6h")!;
   const packet=createPhase7DerivedReleasePacket(contract,[{...source,releaseRowId:randomUUID()}]);
   const packetSha256=sha(serializePhase7DerivedReleasePacket(contract,packet)),receipt=sha("synthetic signed T6 receipt"),
