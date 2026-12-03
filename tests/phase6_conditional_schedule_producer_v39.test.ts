@@ -2,7 +2,7 @@
  * policies, clocks and DB replies in this file are synthetic test fixtures. */
 import {describe,it,expect,vi} from "vitest";
 import {createHash,generateKeyPairSync} from "node:crypto";
-import {mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {compileP6ConditionalSchedulePolicy,deriveP6ConditionalPostEnvironment,conditionalPostPolicyCommitment,P6_CONDITIONAL_POST_REVIEW_PATH} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
@@ -182,7 +182,7 @@ describe("actual-source cleanup acknowledgement",()=>{
  });
 });
 
-function ipcEnv(root:string):NodeJS.ProcessEnv{return {RUNNER_TEMP:root,GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:"a".repeat(40),V39_P5_POST_APPROVED_CODE_SHA:"a".repeat(40),GITHUB_RUN_ID:"1234567890",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml@refs/heads/main",V39_P5_MANIFEST_SHA256:sha("manifest"),V39_P5_RIGHTS_SHA256:sha("rights"),P6_PRIVATE_POST_PACKET_SHA:sha("packet"),P6_PRIVATE_POST_DAY:"5",ADB_AUTO_COLLECT:"0",P6_PHASE7_POST_RECOVERY_APPROVED:"1",P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"};}
+function ipcEnv(root:string):NodeJS.ProcessEnv{return {RUNNER_TEMP:realpathSync(root),GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:"a".repeat(40),V39_P5_POST_APPROVED_CODE_SHA:"a".repeat(40),GITHUB_RUN_ID:"1234567890",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml@refs/heads/main",V39_P5_MANIFEST_SHA256:sha("manifest"),V39_P5_RIGHTS_SHA256:sha("rights"),P6_PRIVATE_POST_PACKET_SHA:sha("packet"),P6_PRIVATE_POST_DAY:"5",ADB_AUTO_COLLECT:"0",P6_PHASE7_POST_RECOVERY_APPROVED:"1",P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"};}
 const committed=(e:NodeJS.ProcessEnv)=>({packet:{manifestSha256:e.V39_P5_MANIFEST_SHA256,reviewedSourceRightsSha256:e.V39_P5_RIGHTS_SHA256,runDayIndex:5,githubRunId:e.GITHUB_RUN_ID},populationQueryId:"123e4567-e89b-42d3-a456-426614174013",reservationSha256:sha("reservation"),responseSha256:sha("original"),normalizedMembers:1}) as any;
 describe("existing conditional POST IPC branch",()=>{
  it("routes exact original PRE bytes and committed scope only to the independent reviewer",async()=>{
@@ -209,6 +209,11 @@ describe("existing conditional POST IPC branch",()=>{
   const root=mkdtempSync(join(tmpdir(),"p6cp-"));try{const e=ipcEnv(root),{scope}=postSocketPaths(e,true),c=committed(e);
    for(const b of [{committed:c,prePacketBase64:"short"},{committed:c,prePacketBase64:"x".repeat(94001)},{committed:c,prePacketBase64:Buffer.alloc(400).toString("base64"),extra:true}])await expect(callP7PostRole("/never-opened",scope,"conditional",b)).rejects.toThrow("CONDITIONAL_ORIGINAL_PRE_BYTES");
   }finally{rmSync(root,{recursive:true,force:true})}
+ });
+ it("rejects a symlinked runner temp alias while accepting canonical temp paths",()=>{
+  const root=mkdtempSync(join(tmpdir(),"p6cp-")),alias=join(root,"runner-alias");symlinkSync(root,alias);
+  try{expect(()=>postSocketPaths({...ipcEnv(root),RUNNER_TEMP:alias},true)).toThrow("RUNNER_DIRECTORY");}
+  finally{rmSync(root,{recursive:true,force:true})}
  });
  it("actual Unix IPC executes one conditional request and refuses replay without another handler call",async()=>{
   const root=mkdtempSync(join(tmpdir(),"p6cp-"));let s:Awaited<ReturnType<typeof listenP7PostRole>>|undefined;
