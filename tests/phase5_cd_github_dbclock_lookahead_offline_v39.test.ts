@@ -1,9 +1,11 @@
 import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
-import {createHash} from "node:crypto";
+import {createHash,createPublicKey,generateKeyPairSync,sign} from "node:crypto";
 import {P5_CD_V0087_OFFSETS_MS,P5_CD_LEGACY_PRE_EARLY_MS,P5_CD_PRE_COMMIT_MARGIN_MS,
  P5_CD_PRE_LOOKAHEAD_MS,P5_CD_LEGACY_PRE_ROUTING_MS,classifyP5CdLegacyPreLeadMs,
- previewP5CdProspectivePreTiming,readP5CdProspectivePreTimingPolicyV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
+ P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,
+ p5CdProspectivePreTimingReviewPreimageV1,previewP5CdProspectivePreTiming,
+ readP5CdProspectivePreTimingPolicyV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
 import {PRE_HORIZON_OFFSET_MIN} from "../server/lib/disruption/preSnapshotBuilder_v3";
 import {
  decideP5CdUpcomingDueWindow,waitP5CdGithubSignedDueWindow
@@ -15,13 +17,29 @@ const hash="b".repeat(64);
 const code="a".repeat(40);
 const prospectiveManifestSha256="e".repeat(64);
 const prospectiveProtocolSha256="d".repeat(64);
+const timingReviewKeys=generateKeyPairSync("ed25519");
+const timingReviewPublicKeyPem=timingReviewKeys.publicKey.export({type:"spki",format:"pem"}).toString();
+const timingReviewFingerprint=createHash("sha256").update(createPublicKey(timingReviewPublicKeyPem)
+ .export({format:"der",type:"spki"})).digest("hex");
+function timingReviewWire(profileSha256:string,overrides:Record<string,unknown>={}){
+ const review={schema:P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,
+  audience:P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,approved:true as const,
+  profileSha256,manifestSha256:prospectiveManifestSha256,
+  protocolSha256:prospectiveProtocolSha256,
+  earlyWindowSecondsByHorizon:{"T-24h":900,"T-6h":900,"T-90m":300},
+  commitMarginMs:2000,reviewerFingerprintSha256:timingReviewFingerprint,
+  ...overrides} as Parameters<typeof p5CdProspectivePreTimingReviewPreimageV1>[0];
+ return {review,signatureBase64:sign(null,
+  p5CdProspectivePreTimingReviewPreimageV1(review),timingReviewKeys.privateKey).toString("base64")};
+}
 function prospectivePolicy(){
  const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.cd-prospective-pre-timing-policy.v1",
   manifestSha256:prospectiveManifestSha256,protocolSha256:prospectiveProtocolSha256,
   earlyWindowSecondsByHorizon:{"T-24h":900,"T-6h":900,"T-90m":300},commitMarginMs:2000}));
  const policySha256=createHash("sha256").update(bytes).digest("hex");
  return {bytes,policySha256,policy:readP5CdProspectivePreTimingPolicyV1(
-  bytes,policySha256,prospectiveManifestSha256,prospectiveProtocolSha256)};
+  bytes,policySha256,prospectiveManifestSha256,prospectiveProtocolSha256,
+  timingReviewWire(policySha256),timingReviewPublicKeyPem,timingReviewFingerprint)};
 }
 function packets(){
  return new Map<string,P5CdVerifiedTaskPacket>([[
@@ -224,19 +242,42 @@ describe("S024 I204/T201 prospective geometry preview, no admission",()=>{
  it("requires exact canonical policy bytes bound to the expected prospective manifest",()=>{
   const {bytes,policySha256,policy}=prospectivePolicy();
   expect(policy).toMatchObject({manifestSha256:prospectiveManifestSha256,policySha256,
-   earlyWindowSecondsByHorizon:{"T-24h":900,"T-6h":900,"T-90m":300}});
+   protocolSha256:prospectiveProtocolSha256,
+   earlyWindowSecondsByHorizon:{"T-24h":900,"T-6h":900,"T-90m":300},
+   reviewerFingerprintSha256:timingReviewFingerprint});
   expect(Object.isFrozen(policy)).toBe(true);
   expect(Object.isFrozen(policy.earlyWindowSecondsByHorizon)).toBe(true);
-  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,"f".repeat(64),prospectiveManifestSha256,prospectiveProtocolSha256))
+  expect(policy.reviewerFingerprintSha256).toBe(timingReviewFingerprint);
+  expect(policy.reviewSha256).toMatch(/^[0-9a-f]{64}$/);
+  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,"f".repeat(64),prospectiveManifestSha256,
+   prospectiveProtocolSha256,timingReviewWire(policySha256),timingReviewPublicKeyPem,timingReviewFingerprint))
    .toThrow("PROSPECTIVE_TIMING_POLICY_DIGEST");
-  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,policySha256,"a".repeat(64),prospectiveProtocolSha256))
+  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,policySha256,"a".repeat(64),prospectiveProtocolSha256,
+   timingReviewWire(policySha256),timingReviewPublicKeyPem,timingReviewFingerprint))
    .toThrow("PROSPECTIVE_TIMING_POLICY_SCOPE");
-  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,policySha256,prospectiveManifestSha256,"f".repeat(64)))
+  expect(()=>readP5CdProspectivePreTimingPolicyV1(bytes,policySha256,prospectiveManifestSha256,"f".repeat(64),
+   timingReviewWire(policySha256),timingReviewPublicKeyPem,timingReviewFingerprint))
    .toThrow("PROSPECTIVE_TIMING_POLICY_SCOPE");
   const changed=Buffer.from(bytes.toString("utf8").replace('"T-90m":300','"T-90m":301'));
   const changedSha=createHash("sha256").update(changed).digest("hex");
-  expect(()=>readP5CdProspectivePreTimingPolicyV1(changed,changedSha,prospectiveManifestSha256,prospectiveProtocolSha256))
+  expect(()=>readP5CdProspectivePreTimingPolicyV1(changed,changedSha,prospectiveManifestSha256,
+   prospectiveProtocolSha256,timingReviewWire(changedSha),timingReviewPublicKeyPem,timingReviewFingerprint))
    .toThrow("PROSPECTIVE_TIMING_POLICY_SCOPE");
+ });
+ it("rejects an unsigned, altered, wrong-key, or wrong-manifest timing review",()=>{
+  const {bytes,policySha256}=prospectivePolicy(),wire=timingReviewWire(policySha256);
+  const read=(reviewWire:typeof wire,pem=timingReviewPublicKeyPem,fp=timingReviewFingerprint)=>
+   readP5CdProspectivePreTimingPolicyV1(bytes,policySha256,prospectiveManifestSha256,
+    prospectiveProtocolSha256,reviewWire,pem,fp);
+  const altered={...wire,review:{...wire.review,manifestSha256:"a".repeat(64)}};
+  expect(()=>read({...wire,signatureBase64:Buffer.alloc(64).toString("base64")}))
+   .toThrow("PROSPECTIVE_TIMING_REVIEW_SIGNATURE");
+  expect(()=>read(altered)).toThrow("PROSPECTIVE_TIMING_REVIEW_SCOPE");
+  const other=generateKeyPairSync("ed25519");
+  const otherPem=other.publicKey.export({type:"spki",format:"pem"}).toString();
+  expect(()=>read(wire,otherPem,timingReviewFingerprint)).toThrow("PROSPECTIVE_TIMING_REVIEW_KEY_PIN");
+  expect(()=>read({...wire,review:{...wire.review,reviewerFingerprintSha256:"f".repeat(64)}}))
+   .toThrow("PROSPECTIVE_TIMING_REVIEW_SCOPE");
  });
  it("keeps exact legacy boundaries unchanged",()=>{
   expect(classifyP5CdLegacyPreLeadMs(180001)).toBe("EARLY");
@@ -253,7 +294,9 @@ describe("S024 I204/T201 prospective geometry preview, no admission",()=>{
   const p=preview(early);
   expect(p).toMatchObject({nominalCutoffUtc:new Date(cutoff).toISOString(),
    windowOpenUtc:new Date(cutoff-early).toISOString(),observedLeadMs:P5_CD_V0087_OFFSETS_MS[horizon]+early,
-   manifestSha256:prospectiveManifestSha256,policySha256:policy.policySha256,
+   manifestSha256:prospectiveManifestSha256,protocolSha256:prospectiveProtocolSha256,
+   policySha256:policy.policySha256,reviewSha256:policy.reviewSha256,
+   reviewerFingerprintSha256:timingReviewFingerprint,
    status:"DUE",prospectiveDraftOnly:true,admissionAuthorized:false});
   expect(preview(early+1).status).toBe("EARLY");
   expect(preview(2001).status).toBe("DUE");

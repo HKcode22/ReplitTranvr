@@ -1,4 +1,4 @@
-import {createHash} from "node:crypto";
+import {createHash,createPublicKey,verify} from "node:crypto";
 /**
  * Phase5 C+D durable PostgreSQL queue adapter.
  *
@@ -59,7 +59,28 @@ export const P5_CD_PRE_LOOKAHEAD_MS=480_000;
 export const P5_CD_LEGACY_PRE_ROUTING_MS=P5_CD_LEGACY_PRE_EARLY_MS+P5_CD_PRE_LOOKAHEAD_MS;
 const prospectiveEarlySeconds=Object.freeze({"T-24h":900,"T-6h":900,"T-90m":300} as const);
 const TIMING_POLICY_SCHEMA="v39.phase5.cd-prospective-pre-timing-policy.v1" as const;
+export const P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA=
+ "v39.phase5.cd-prospective-pre-timing-review-ed25519.v1" as const;
+export const P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE=
+ "HKcode22/ReplitTranvr:S024_PROSPECTIVE_PRE_TIMING" as const;
+const TIMING_REVIEW_DOMAIN=Buffer.from(
+ "HKcode22/ReplitTranvr:S024_PROSPECTIVE_PRE_TIMING_REVIEW:v1\n","utf8");
 const verifiedProspectiveTimingPolicies=new WeakSet<object>();
+export interface P5CdProspectivePreTimingReviewV1{
+ readonly schema:typeof P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA;
+ readonly audience:typeof P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE;
+ readonly approved:true;
+ readonly profileSha256:string;
+ readonly manifestSha256:string;
+ readonly protocolSha256:string;
+ readonly earlyWindowSecondsByHorizon:Readonly<Record<P5CdHorizon,number>>;
+ readonly commitMarginMs:typeof P5_CD_PRE_COMMIT_MARGIN_MS;
+ readonly reviewerFingerprintSha256:string;
+}
+export interface P5CdProspectivePreTimingReviewWireV1{
+ readonly review:P5CdProspectivePreTimingReviewV1;
+ readonly signatureBase64:string;
+}
 export interface P5CdProspectivePreTimingPolicyV1{
  readonly schema:typeof TIMING_POLICY_SCHEMA;
  readonly manifestSha256:string;
@@ -67,6 +88,8 @@ export interface P5CdProspectivePreTimingPolicyV1{
  readonly earlyWindowSecondsByHorizon:Readonly<Record<P5CdHorizon,number>>;
  readonly commitMarginMs:typeof P5_CD_PRE_COMMIT_MARGIN_MS;
  readonly policySha256:string;
+ readonly reviewSha256:string;
+ readonly reviewerFingerprintSha256:string;
 }
 // One boundary calculation for the existing writer and waiter. The
 // prospective proposal below is deliberately not a live mode or an arm.
@@ -94,7 +117,9 @@ export function previewP5CdProspectivePreTiming(
   windowOpenUtc:new Date(cutoff-earlyMs).toISOString(),
   commitMarginBoundaryUtc:new Date(cutoff-policy.commitMarginMs).toISOString(),
   observedLeadMs:stamp(selectedNativeTUtc)-now,status:classifyPreLeadMs(leftMs,earlyMs),
-  manifestSha256:policy.manifestSha256,policySha256:policy.policySha256,
+  manifestSha256:policy.manifestSha256,protocolSha256:policy.protocolSha256,
+  policySha256:policy.policySha256,reviewSha256:policy.reviewSha256,
+  reviewerFingerprintSha256:policy.reviewerFingerprintSha256,
   prospectiveDraftOnly:true as const,admissionAuthorized:false as const});
 }
 const HASH=/^[0-9a-f]{64}$/;
@@ -112,12 +137,30 @@ function stamp(x:unknown):number{
   reject("NONCANONICAL_UTC");
  return ms;
 }
-/** Read an externally reviewed future timing profile using exact canonical
- * bytes and hash pins. This checks profile identity/binding only; it does not
- * verify a signature or authorize queue admission. */
+/** Domain-separated canonical signed content for an independent prospective
+ * timing review. The signature attests to hashes and fixed geometry only; it
+ * is not a signed manifest, a live authorization, or an admission decision. */
+export function p5CdProspectivePreTimingReviewPreimageV1(
+ review:P5CdProspectivePreTimingReviewV1
+):Buffer{
+ const canonical={schema:review.schema,audience:review.audience,approved:review.approved,
+  profileSha256:review.profileSha256,manifestSha256:review.manifestSha256,
+  protocolSha256:review.protocolSha256,
+  earlyWindowSecondsByHorizon:{"T-24h":review.earlyWindowSecondsByHorizon["T-24h"],
+   "T-6h":review.earlyWindowSecondsByHorizon["T-6h"],
+   "T-90m":review.earlyWindowSecondsByHorizon["T-90m"]},
+  commitMarginMs:review.commitMarginMs,
+  reviewerFingerprintSha256:review.reviewerFingerprintSha256};
+ return Buffer.concat([TIMING_REVIEW_DOMAIN,Buffer.from(JSON.stringify(canonical),"utf8")]);
+}
+/** Read exact canonical profile bytes only after an independent Ed25519
+ * review signature matches the pinned reviewer key and the exact profile,
+ * prospective manifest, protocol, timing geometry, and commit margin. This
+ * still cannot authorize queue claim, Stage14 write, or provider access. */
 export function readP5CdProspectivePreTimingPolicyV1(
  bytes:Buffer,expectedPolicySha256:string,expectedManifestSha256:string,
- expectedProtocolSha256:string
+ expectedProtocolSha256:string,wire:P5CdProspectivePreTimingReviewWireV1,
+ reviewerPublicKeyPem:string,expectedReviewerFingerprintSha256:string
 ):P5CdProspectivePreTimingPolicyV1{
  if(!Buffer.isBuffer(bytes)||bytes.length<100||bytes.length>2048||
   !HASH.test(expectedPolicySha256)||!HASH.test(expectedManifestSha256)||
@@ -136,9 +179,40 @@ export function readP5CdProspectivePreTimingPolicyV1(
   windows["T-90m"]!==prospectiveEarlySeconds["T-90m"]||
   p.commitMarginMs!==P5_CD_PRE_COMMIT_MARGIN_MS||bytes.toString("utf8")!==JSON.stringify(p))
   reject("PROSPECTIVE_TIMING_POLICY_SCOPE");
+ const r=wire?.review;
+ const reviewKeys=["schema","audience","approved","profileSha256","manifestSha256",
+  "protocolSha256","earlyWindowSecondsByHorizon","commitMarginMs","reviewerFingerprintSha256"];
+ if(!wire||Object.keys(wire).sort().join("|")!==["review","signatureBase64"].sort().join("|")||
+  !r||typeof r!=="object"||Array.isArray(r)||Object.keys(r).sort().join("|")!==reviewKeys.sort().join("|")||
+  r.schema!==P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA||
+  r.audience!==P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE||r.approved!==true||
+  r.profileSha256!==expectedPolicySha256||r.manifestSha256!==expectedManifestSha256||
+  r.protocolSha256!==expectedProtocolSha256||r.commitMarginMs!==P5_CD_PRE_COMMIT_MARGIN_MS||
+  r.earlyWindowSecondsByHorizon?.["T-24h"]!==prospectiveEarlySeconds["T-24h"]||
+  r.earlyWindowSecondsByHorizon?.["T-6h"]!==prospectiveEarlySeconds["T-6h"]||
+  r.earlyWindowSecondsByHorizon?.["T-90m"]!==prospectiveEarlySeconds["T-90m"]||
+  !r.earlyWindowSecondsByHorizon||typeof r.earlyWindowSecondsByHorizon!=="object"||
+  Array.isArray(r.earlyWindowSecondsByHorizon)||
+  Object.keys(r.earlyWindowSecondsByHorizon).sort().join("|")!==["T-24h","T-6h","T-90m"].sort().join("|")||
+  !exactHash(expectedReviewerFingerprintSha256)||
+  r.reviewerFingerprintSha256!==expectedReviewerFingerprintSha256||
+  typeof wire.signatureBase64!=="string")
+  reject("PROSPECTIVE_TIMING_REVIEW_SCOPE");
+ let reviewer;
+ try{reviewer=createPublicKey(reviewerPublicKeyPem)}catch{return reject("PROSPECTIVE_TIMING_REVIEW_KEY")}
+ if(reviewer.type!=="public"||reviewer.asymmetricKeyType!=="ed25519"||
+  createHash("sha256").update(reviewer.export({format:"der",type:"spki"})).digest("hex")!==expectedReviewerFingerprintSha256)
+  reject("PROSPECTIVE_TIMING_REVIEW_KEY_PIN");
+ const signature=Buffer.from(wire.signatureBase64,"base64");
+ if(signature.length!==64||signature.toString("base64")!==wire.signatureBase64)
+  reject("PROSPECTIVE_TIMING_REVIEW_SIGNATURE_ENCODING");
+ const preimage=p5CdProspectivePreTimingReviewPreimageV1(r);
+ if(!verify(null,preimage,reviewer,signature))reject("PROSPECTIVE_TIMING_REVIEW_SIGNATURE");
  const policy=Object.freeze({...p,
   earlyWindowSecondsByHorizon:Object.freeze({...windows}),
-  policySha256:expectedPolicySha256}) as P5CdProspectivePreTimingPolicyV1;
+  policySha256:expectedPolicySha256,
+  reviewSha256:createHash("sha256").update(preimage).digest("hex"),
+  reviewerFingerprintSha256:expectedReviewerFingerprintSha256}) as P5CdProspectivePreTimingPolicyV1;
  verifiedProspectiveTimingPolicies.add(policy);
  return policy;
 }
