@@ -140,9 +140,22 @@ statecheck(){
  printf '%s\n' "$state"
 }
 ci(){
- local repo="$1" head="$2" minimum="$3" j
- j="$(gh api "repos/$repo/actions/runs?head_sha=$head&event=pull_request&per_page=100")"
- jq -e --arg h "$head" --argjson n "$minimum" '.total_count<=100 and (.workflow_runs|length)==.total_count and .total_count>=$n and all(.workflow_runs[];.head_sha==$h and .status=="completed" and .conclusion=="success" and .run_attempt==1)' <<<"$j" >/dev/null || hold EXACT_CI_NOT_ALL_GREEN
+ local repo="$1" head="$2" minimum="$3" pages j
+ pages="$(gh api --paginate --slurp "repos/$repo/actions/runs?head_sha=$head&event=pull_request&per_page=100" 2>/dev/null)" || hold EXACT_CI_NOT_ALL_GREEN
+ j="$(jq -ce --arg h "$head" --argjson n "$minimum" '
+  if type=="array" and length>0 and all(.[];
+   type=="object" and (.total_count|type)=="number" and .total_count>=0 and .total_count==(.total_count|floor) and
+   (.workflow_runs|type)=="array" and (.workflow_runs|length)<=100) then
+   . as $pages | $pages[0].total_count as $total | [$pages[].workflow_runs[]] as $runs |
+   if all($pages[];.total_count==$total) and
+    ($pages|length)==(if $total==0 then 1 else (($total+99)/100|floor) end) and
+    ($runs|length)==$total and $total>=$n and
+    ([ $runs[].id ]|unique|length)==($runs|length) and
+    all($runs[];(.id|type)=="number" and .id>0 and .id==(.id|floor) and .head_sha==$h and .event=="pull_request" and
+     .status=="completed" and .conclusion=="success" and .run_attempt==1) then
+    {total_count:$total,workflow_runs:$runs}
+   else error("incomplete or inconsistent workflow pages") end
+  else error("malformed workflow pages") end' <<<"$pages" 2>/dev/null)" || hold EXACT_CI_NOT_ALL_GREEN
  if [[ "$repo" == "$R" ]];then
   jq -e '([.workflow_runs[].name] as $n | ["V3.9 Offline Safety","Phase5B source diagnostics offline tests","Phase5B conditional T24 existing witness path real PG16 (NO paid)","Phase5 V0091 genuine-source-to-V0087 scoped enrollment PG16 (NO PROVIDER)","Phase5B exact executable successor compatibility","Phase5B Phase7 actual role executable admission"] | all(. as $x|$n|index($x)!=null))' <<<"$j" >/dev/null || hold MANDATORY_CI_MISSING
  fi

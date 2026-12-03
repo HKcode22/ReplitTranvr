@@ -4,6 +4,21 @@ import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 const text=readFileSync(new URL("../scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh",import.meta.url),"utf8");
 const functions=text.split("# BEGIN TESTED QUIET FUNCTIONS\n")[1].split("# END TESTED QUIET FUNCTIONS")[0];
+const coordinatedCi=text.slice(text.indexOf("\nci(){")+1,text.indexOf("\n# BEGIN TESTED QUIET FUNCTIONS"));
+const coordinatedCiHead="f".repeat(40);
+function runCoordinatedCi(pages,minimum=46){
+ const shell=`set -Eeuo pipefail
+R=target
+hold(){ echo HOLD_$1 >&2;exit 2; }
+gh(){
+ [[ "$1:$2:$3" == api:--paginate:--slurp ]] || { echo UNEXPECTED_GH_CI_READ >&2;return 19; }
+ [[ "$4" == "repos/target/actions/runs?head_sha=$MOCK_HEAD&event=pull_request&per_page=100" ]] || { echo WRONG_GH_CI_SCOPE >&2;return 19; }
+ printf '%s\\n' "$MOCK_PAGES"
+}
+${coordinatedCi}
+ci target "$MOCK_HEAD" "$MOCK_MINIMUM"`;
+ return spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:10000,env:{...process.env,MOCK_HEAD:coordinatedCiHead,MOCK_MINIMUM:String(minimum),MOCK_PAGES:JSON.stringify(pages)}});
+}
 function run(body){
  const script="set -Eeuo pipefail\nshopt -s inherit_errexit\nR=target\nL=relay\nhold(){ echo HOLD_\"$1\" >&2; exit 2; }\n"+functions+"\n"+body;
  return spawnSync("bash",["-c",script],{encoding:"utf8",timeout:5000});
@@ -729,4 +744,26 @@ test("T217 ordinary pause and retention share each fresh target inventory withou
  }
  assert.doesNotMatch(text,/paused;retention/);
  assert.equal((text.match(/^\s*paused_retention(?:;|$)/gm)??[]).length,6);
+});
+
+test("T217 coordinated release CI paginates the complete exact-head workflow inventory",()=>{
+ const mandatory=["V3.9 Offline Safety","Phase5B source diagnostics offline tests","Phase5B conditional T24 existing witness path real PG16 (NO paid)",
+  "Phase5 V0091 genuine-source-to-V0087 scoped enrollment PG16 (NO PROVIDER)","Phase5B exact executable successor compatibility","Phase5B Phase7 actual role executable admission"];
+ const runs=Array.from({length:101},(_,i)=>({id:i+1,head_sha:coordinatedCiHead,event:"pull_request",status:"completed",conclusion:"success",run_attempt:1,name:mandatory[i]??`workflow-${i}`}));
+ const pages=[{total_count:101,workflow_runs:runs.slice(0,100)},{total_count:101,workflow_runs:runs.slice(100)}];
+ const good=runCoordinatedCi(pages);
+ assert.equal(good.status,0,good.stdout+good.stderr);
+ assert.match(good.stdout,/EXACT_CI_PASS repo=target .* count=101/);
+ for(const bad of [
+  [{...pages[0],workflow_runs:runs.slice(0,100)},{total_count:101,workflow_runs:[]}],
+  [pages[0],{...pages[1],workflow_runs:[{...runs[100],conclusion:"failure"}]}],
+  [{...pages[0],workflow_runs:[{...runs[0],id:runs[1].id},...runs.slice(1,100)]},pages[1]],
+  [{...pages[0],workflow_runs:[{...runs[0],head_sha:"0".repeat(40)},...runs.slice(1,100)]},pages[1]],
+  [{...pages[0],workflow_runs:[{...runs[0],run_attempt:2},...runs.slice(1,100)]},pages[1]]
+ ]){
+  const failed=runCoordinatedCi(bad);
+  assert.equal(failed.status,2,failed.stdout+failed.stderr);
+  assert.match(failed.stderr,/HOLD_EXACT_CI_NOT_ALL_GREEN/);
+  assert.doesNotMatch(failed.stdout,/EXACT_CI_PASS/);
+ }
 });

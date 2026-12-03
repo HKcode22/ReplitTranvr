@@ -32,3 +32,9 @@ The audit's S009 automatic draft-promotion correction is present in current #997
 Local verification exposed that the existing T110 and T138 shell mocks depended on GNU `date -d`, which macOS does not support. A test-only deterministic Node timestamp adapter now supplies the same epoch behavior without changing production shell or timing assertions. `node --test tests/phase5b_cutover_quiet_v39.test.mjs` passes 37/37, and `git diff --check` passes. This closes test portability only and does not close generic release adoption.
 
 Remaining S012 work is actual signed standalone review custody and publication/runtime integration. Keep it ENG_OPEN; do not treat the green candidate, synthetic receipt tests, or this test-harness repair as paid-demonstration readiness or scientific acceptance. No production database, provider, publication, merge, draft-promotion, or paid action occurred.
+
+## S009 coordinated owner CI pagination — December 3
+
+The coordinated owner launcher previously fetched only the first page of candidate workflow runs and treated `total_count > 100` as a failure. Reuse `gh api --paginate --slurp` and validate consistent totals, full page count, unique run IDs, exact head and PR event, successful first attempts, and the existing required workflows. No release or paid authority changed.
+
+Local T217 coverage uses 101 exact-head runs across two pages and refuses a truncated page, failed run, duplicate ID, wrong head, and rerun attempt. `node --test tests/phase5b_cutover_quiet_v39.test.mjs` passes 38/38; `bash -n scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh` and `git diff --check` pass. This scope remains CODE_COMPLETE_TEST_PENDING until the new candidate head's hosted CI completes; generic release adoption remains open. No live GitHub mutation, database access, provider call, Replit operation, publication, or paid action was performed by the code or local tests.
