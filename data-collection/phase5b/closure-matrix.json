@@ -180,7 +180,8 @@
         "I189",
         "I190",
         "I191",
-        "I192"
+        "I192",
+        "I224"
       ],
       "next": "Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denominators required; owner 01:39Z census Days5–8 no prepared rows, missingness not zero yield; owner custody/adoption unresolved. Only separately reviewed bounded original validation before normal restart. I166/T163 and I157/T154: at most one prompt independent follow-up for live exact executed groups without verified owner bundle, original paid run identity and counts enforced; no new paid work. Actual production preservation still required. I169/T166 follow-up preserves exact individually identifiable original SOURCE runs and lawful independent denominator readback after ambiguous/partial submission, before HOLD without replay or new later admission. Exact CI and actual production evidence pending. I168/T165 preserves already admitted exact original POST peers through bounded read-only reconciliation after terminal non-success, with no further admission/replay. Successor CI and actual production acceptance separate. Verify fresh original T24 witnessed continuation only for newly admitted later SOURCE and exact Day8 settlement calendar; production acceptance separate. Verify hosted read-only first-window readiness for each original horizon, independent witnessed admission and durable custody still required. Exact staged restricted T24 aggregate needs actual catalog/adoption and genuine witnessed observations; no closure inferred. Candidate bounded hosted admission/custody integrated; exact protected runtime wiring, installation and actual independent prospective evidence remain open. I188/T185 workflow routing fix for retained retired Day8 metadata: candidate CI and authorized future ordinary adoption pending; no current recurrence claim. I189/T186 explicit early-unused retirement option candidate; actual owner disposition and exact CI pending, no original paid authority transfer. I190/T187 corrects obsolete Day8 preparation owner job inventory; actual production four-job metadata verified, candidate CI pending, no new live owner rejection attributed. I191/T188 candidate same-calendar atomic authority primitive; exact CI and protected orchestration pending; no live reauthorization. I192/T189 existing protected staged readiness supports prospective disabled original without erasing claim; candidate CI and complete owner transition pending. Dec2 no current paid restart authorized by candidate; integrated release is nonpaid engineering only. Complete denominator and repeated genuine prospective evidence required; historical loss unchanged.",
       "closureStatus": "NOT_CLOSED",
@@ -820,7 +821,8 @@
         "I210",
         "I216",
         "I219",
-        "I220"
+        "I220",
+        "I224"
       ],
       "next": "Paused exact cutover succeeded; preserve recovery safeguards for future coordinated releases. I189/T186 explicit early-unused retirement option candidate; actual owner disposition and exact CI pending, no original paid authority transfer. I191/T188 candidate same-calendar atomic authority primitive; exact CI and protected orchestration pending; no live reauthorization. I192/T189 existing protected staged readiness supports prospective disabled original without erasing claim; candidate CI and complete owner transition pending. I210/T207 reusable exact candidate CI census implemented; exact successor testing and actual release adoption remain pending, no evidence of new production recurrence. I210/T207 original scope verified; separate exact check-job census extension pending hosted tests (83-job observed fixture). I210/T207 check-job extension ENG_CLOSED exact 397363e7 progress-report 17/17 job 143862056952; actual coordinated release/adoption remains pending. I216/T213: reviewed stacked-PR V0116 real PG16 CI excluded by prior main-only pull_request branch filter; removed that restriction in existing path-limited no-provider workflow; hosted proof pending. I216/T213 actual original V0116 PG16 workflow triggered on stacked #997 and passed 14/14, plus T213 metadata 18/18 on exact 0ebd9f3d; scoped engineering ENG_CLOSED, generic release still DEPLOY_PENDING. Dec2 owner merged #1000 to exact production main a52101f1, four existing target/expiry/relay pins converged; both protected retention jobs 47027749826 succeeded with primary/private/P7 zero due and no provider/paid traffic. I220/T217 scoped ENG_CLOSED and PRODUCTION_DEPLOYED. F046 remains NOT_CLOSED for generic coordinated future releases, #996/#997 adoption and independent production verification. Dec2 PST #1001 also merged at 328d9b84 with coordinated pins and successful exact-main retention 47029966211. S008/S011/S035 metadata-only scope deployed. #1003 candidate integrated against exact main; fresh CI incomplete. Generic adoption and remaining #996/#997 unique scope NOT_CLOSED. Dec2 integrated #996/#997 and queued #1003/#1004 tree, source c3692546, strict V6 pin, candidate full main CI pending; no duplicate runtime backports or production mutation.",
       "closureStatus": "NOT_CLOSED",
@@ -1456,8 +1458,8 @@
   },
   "registerCounts": {
     "failures": 60,
-    "implementations": 223,
-    "regressionScenarios": 220,
+    "implementations": 224,
+    "regressionScenarios": 221,
     "incompleteComponents": 10
   },
   "currentIteration": {
