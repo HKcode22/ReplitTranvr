@@ -186,6 +186,7 @@
 | S036 | Duplicated conditional T6 PRE/POST evidence reconstruction | f2cad634 45/45; integration job 143563069937, 52 tests | Shared private helper, separate modes and fresh independent reads, exact signed witness/commit and expiry | ENG_CLOSED scoped; DEPLOY_PENDING |
 | S037 | Three active private readers duplicate setup and swallow uncertain rollback | 6fb0b2b0 46/46; real PG16 job 143567207015; offline 143567206181 | Shared read lifecycle; one cleanup attempt, no false missing-day continuation or reuse after failed acknowledgement | ENG_CLOSED scoped; DEPLOY_PENDING |
 | S038 | Separate count and private registry transport round trips in the same signed-day snapshot | Current bounded registry reader; S008/S011; real PG16 job 143585460816 and offline 143585460994 on 597b1257 | One server-bounded response; deny incomplete/oversize payload at SQL boundary, preserve exact per-row digest/ACL/expiry and same signed snapshot | ENG_CLOSED focused real PG16 and offline scope; DEPLOY_PENDING |
+<!-- S_SERIES_LAST_ID=S038 -->
 
 ### How to close an S item
 
@@ -376,3 +377,8 @@ Production main `328d9b84f7afcd377624952d03e6062fe34c0ad2`: owner #1000 merge a5
 ## S016/S017 — V6 trigger and diagnostic alignment
 
 After retargeting #997 to main, initial combined head 062fc761 had only five previously stacked workflows; no V6 run observed. Existing V6 wrapper verifies all `scripts/`, but the workflow selected only named scripts and main PRs. Extend the **existing** path-limited no-provider workflow to reviewed `phase5b/**` bases and every `scripts/**` change on PRs and main pushes. Remove duplicate `scripts/build.ts` trigger from each event, preserve named historical triggers. Existing V6 test now checks every guarded root, exact full history, least-privilege/no-provider controls, and emits only the fixed HOLD reason if the verify-only test fails. No wrapper, runtime, source pin, paid permission, or historical gate change. This is distinct CI coverage work under S016/S017; preserve F025/F052 prior scoped closures. New main-target exact-head CI required.
+
+
+## Dec 2 PST — exact full-CI lint and full F/S projection repair
+
+Combined head cfea7654 V6 47034724824/job144007949142 passed. Actual Offline Safety 47034725339/job144007951562 failed lint only: `no-regex-spaces` at callback test line 22 (two spaces) and lease test line 193 (four spaces). Replace equivalent literal-space regex repetitions by explicit quantifiers; preserve negative guards, all tests and source pin semantics. I219/T216/S028 follow-up: the existing census accepted a truncated contiguous S prefix, and its rendering truncated long status/next-action cells including latest evidence. Add one canonical S table end-ID marker and require matching complete contiguous rows and immediate marker; render existing recorded status and open operational next action in full. Existing T216 regression covers tail/marker omission, duplication and mismatch as well as no truncation. No additional register, F/I/T/C/S ID, new permission or runtime authority; prior narrow closures remain. Fresh exact-head CI pending; paid and production unchanged.

@@ -190,7 +190,7 @@ describe("Phase5 independent V0087 queue lease watchdog (NO provider)",()=>{
   const src=readFileSync(new URL("../.github/workflows/phase5-cd-github-existing-queue-lease-watchdog.yml",import.meta.url),"utf8");
   const pr=src.split("  pull_request:\n")[1]?.split("\npermissions:\n")[0];
   expect(pr).toBeTruthy();
-  expect(pr).not.toMatch(/^    branches:/m);
+  expect(pr).not.toMatch(/^ {4}branches:/m);
   for(const path of ["server/lib/disruption/phase5CdGithubLeaseWatchdog_v39.ts",
     "server/lib/disruption/phase5CdGithubPreReleaseGate_v39.ts",
     "tests/phase5_cd_github_lease_watchdog_offline_v39.test.ts"])

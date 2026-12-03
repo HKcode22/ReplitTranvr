@@ -19,7 +19,7 @@ describe("V6 candidate callback-only source release (no publication)",()=>{
    }
    expect(event.split("      - 'scripts/build.ts'").length).toBe(2);
   }
-  expect(workflow).not.toMatch(/^  pull_request_target:/m);
+  expect(workflow).not.toMatch(/^ {2}pull_request_target:/m);
   expect(workflow).toContain("contents: read");
   expect(workflow).toContain("V39_PHASE6_PROCESS_ARMED: '0'");
   expect(workflow).toContain("AERODATABOX_API_KEY: ''");

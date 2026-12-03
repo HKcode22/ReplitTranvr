@@ -217,8 +217,15 @@ export function buildFullFsEngineeringCensus(matrix,sRegister){
      exactCiGreenPendingDeployment:cls.EXACT_CI_GREEN_DEPLOYMENT_PENDING,
      partialOrOpen:cls.PARTIAL_OR_OPEN,historicalLoss:cls.HISTORICAL_LOSS_NO_BACKFILL})
      .some(([k,v])=>matrix.counts[k]!==v))hold();
- const rows=sRegister.split(/\r?\n/).filter(x=>/^\|\s*S\d{3}\s*\|/.test(x));
- if(!rows.length)hold();
+ // The end marker belongs to the one canonical S table. A contiguous
+ // prefix alone cannot prove that the terminal row was not lost.
+ const lines=sRegister.split(/\r?\n/);
+ const endMarkers=lines.filter(x=>x.startsWith('<!-- S_SERIES_LAST_ID='));
+ if(endMarkers.length!==1)hold();
+ const end=/^<!-- S_SERIES_LAST_ID=(S\d{3}) -->$/.exec(endMarkers[0]);
+ const rows=lines.filter(x=>/^\|\s*S\d{3}\s*\|/.test(x));
+ if(!end||!rows.length||end[1]!=='S'+String(rows.length).padStart(3,'0')||
+    lines.indexOf(endMarkers[0])!==lines.indexOf(rows[rows.length-1])+1)hold();
  const simplifications=rows.map((line,i)=>{
   const c=line.split('|').slice(1,-1).map(x=>x.trim());
   if(c.length!==5||c[0]!=='S'+String(i+1).padStart(3,'0')||
@@ -236,15 +243,14 @@ export function buildFullFsEngineeringCensus(matrix,sRegister){
 }
 export function renderFullFsEngineeringCensusMarkdown(c){
  if(c?.schema!=='v39.phase5b.fs-readonly-engineering-census.v1')throw Error('HOLD_FS_ENGINEERING_CENSUS_INCONSISTENT');
- const clip=(s,n=125)=>s.length>n?s.slice(0,n-3)+'...':s;
  return ['# Canonical F/S engineering census (NO PROVIDER)','',
   c.counts.failureFamilies+' F: '+c.counts.closed+' closed, '+c.counts.notClosed+' open ('+c.counts.operationalOpen+' operational, '+c.counts.scientificDeferred+' scientific). '+c.counts.simplificationFamilies+' S.','',
   '## All F','| ID | Risk | Recorded closure | Implementations |','|---|---|---|---|',
   ...c.failures.map(f=>'| '+f.id+' | '+f.risk+' | '+f.closure+' | '+f.implementations.join(', ')+' |'),'',
-  '## Open operational F','| ID | Recorded next action excerpt |','|---|---|',
-  ...c.failures.filter(f=>f.risk==='OPERATIONAL'&&f.closure==='NOT_CLOSED').map(f=>'| '+f.id+' | '+cell(clip(f.recordedNext,200))+' |'),'',
-  '## All S (verbatim recorded scoped status, not invented closure)','| ID | Simplification | Recorded scoped status excerpt |','|---|---|---|',
-  ...c.simplifications.map(s=>'| '+s.id+' | '+cell(clip(s.complexity,100))+' | '+cell(clip(s.recordedStatus,220))+' |'),'',
+  '## Open operational F','| ID | Recorded next action |','|---|---|',
+  ...c.failures.filter(f=>f.risk==='OPERATIONAL'&&f.closure==='NOT_CLOSED').map(f=>'| '+f.id+' | '+cell(f.recordedNext)+' |'),'',
+  '## All S (verbatim recorded scoped status, not invented closure)','| ID | Simplification | Recorded scoped status |','|---|---|---|',
+  ...c.simplifications.map(s=>'| '+s.id+' | '+cell(s.complexity)+' | '+cell(s.recordedStatus)+' |'),'',
   'Full source text remains in existing closure-matrix.json and SIMPLIFICATION_REGISTER.md. No provider, DB, release or scientific acceptance.',''].join('\n');
 }
 

@@ -842,12 +842,17 @@ test('T216 all F/S ID and operational-science separation from canonical source',
  assert.equal(c.productionAdoptionVerified,false);assert.equal(c.scientificAcceptanceVerified,false);
  assert.equal(c.providerCalls,0);assert.equal(c.databaseReads,0);assert.equal(c.githubMutations,0);
  for(const f of c.failures)assert.ok(md.includes('| '+f.id+' |'),f.id);
- for(const x of c.simplifications)assert.ok(md.includes('| '+x.id+' |'),x.id);
+ for(const x of c.simplifications){assert.ok(md.includes('| '+x.id+' |'),x.id);assert.ok(md.includes(x.recordedStatus.replaceAll('|','\\|')),x.id+' status truncated');}
+ for(const x of c.failures.filter(f=>f.risk==='OPERATIONAL'&&f.closure==='NOT_CLOSED'))assert.ok(md.includes(x.recordedNext.replaceAll('|','\\|')),x.id+' next action truncated');
 });
 test('T216 missing/duplicate/drifted S and invented F closure refuse',()=>{
  const s=readFileSync(new URL('../data-collection/phase5b/SIMPLIFICATION_REGISTER.md',import.meta.url),'utf8');
  const row=s.split('\n').find(x=>/^\|\s*S019\s*\|/.test(x));assert.ok(row);
- for(const changed of [s.replace(row+'\n',''),s.replace(row,row+'\n'+row),
+ const last=s.split('\n').find(x=>/^\|\s*S038\s*\|/.test(x));assert.ok(last);
+ const end='<!-- S_SERIES_LAST_ID=S038 -->';
+ for(const changed of [s.replace(last+'\n',''),s.replace(end+'\n',''),s.replace(end,end+'\n'+end),
+  s.replace(end,'<!-- S_SERIES_LAST_ID=S037 -->'),s.slice(0,s.indexOf(last)),
+  s.replace(row+'\n',''),s.replace(row,row+'\n'+row),
   s.replace(row,row.replace('| S019 |','| S020 |')),
   s.replace(row,row.replace(/ENG_CLOSED/,'NOT_A_STATUS'))])
    assert.throws(()=>buildFullFsEngineeringCensus(matrix,changed),/HOLD_FS_ENGINEERING_CENSUS_INCONSISTENT/);
