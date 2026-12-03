@@ -77,7 +77,8 @@ export function compileP6ConditionalSchedulePolicy(e:NodeJS.ProcessEnv,reviewByt
  const policyBytes=Buffer.from(JSON.stringify(policy)),policySha256=sha(policyBytes),policyCommitmentSha256=conditionalPostPolicyCommitment(policySha256);
  readP6ConditionalSchedulePolicy(policyBytes,policySha256);
  const trust:P6ConditionalScheduleReceiptTrust={policyBytes,expectedPolicySha256:policySha256,prePublicKeyPem,postPublicKeyPem};
- return {policy,policyBytes,policySha256,policyCommitmentSha256,trust,prePolicy:pre,nativePolicy:n,dailyPolicy:d};
+ return {policy,policyBytes,policySha256,policyCommitmentSha256,trust,prePolicy:pre,nativePolicy:n,dailyPolicy:d,
+  preProofReviewerFingerprintSha256:fps[0]!};
 }
 export function deriveP6ConditionalPostEnvironment(e:NodeJS.ProcessEnv){
  if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"){

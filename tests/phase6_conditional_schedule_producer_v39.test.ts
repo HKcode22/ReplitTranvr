@@ -67,6 +67,7 @@ describe("exact protected prospective conditional compiler",()=>{
   expect(a.policy.pairPolicy).toMatchObject({preSignerSpkiSha256:f.keys[1].fp,postSignerSpkiSha256:f.keys[2].fp,effectiveUtc:"2035-11-24T02:00:00.000Z",expiresUtc:"2035-12-29T00:00:00.000Z",witnessedFrozenT24RetimeApproved:true});
   expect(a.policy).toMatchObject({physicalGateOutApproved:false,sourceMappingPersisted:false,firstRunDayIndex:5,lastRunDayIndex:31,conditionalEndpointReviewSha256:sha(readFileSync(P6_CONDITIONAL_POST_REVIEW_PATH))});
   expect(a.policy.requestPolicy).toMatchObject({prearmLeadSeconds:900,dispatchLeadSeconds:300,dispatchWindowSeconds:240,maximumGroupsPerRequest:1,automaticPostParentApproved:false,existingV0083OutcomeReservationRequired:true});
+  expect(a.preProofReviewerFingerprintSha256).toBe(f.keys[0].fp);
   expect(a.policyCommitmentSha256).toBe(conditionalPostPolicyCommitment(a.policySha256));
   expect(a.policyBytes.toString()).not.toContain("PRIVATE KEY");
  });

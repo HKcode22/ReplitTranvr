@@ -1,6 +1,7 @@
 /** Existing restricted actors, independently authenticated conditional POST
  * signatures and the existing durable store. No key in the paid consumer. */
 import {Pool,type PoolClient} from "pg";
+import {createHash,createPublicKey} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {compileP6ConditionalSchedulePolicy} from "./phase6ConditionalSchedulePolicyCompiler_v39";
 import {sameP6NeonDatabaseEndpoint} from "./phase6SameNeonEndpoint_v39";
@@ -46,7 +47,11 @@ export function bindP6StandaloneT6PlanningSourceScope(compiled:ReturnType<typeof
  const policy=readP6StandaloneT6SchedulePolicy(trust.policyBytes,trust.expectedPolicySha256),base=compiled.policy,
   q=policy.pairPolicy,p=base.pairPolicy,pre=preReview.privatePreReceipt,o=pre.observation,
   delegation=compiled.dailyPolicy.conditionalLaterPermitReview,n=compiled.nativePolicy,s=page?.privateSourceScope,m=s?.conditionalServiceScope;
- if(preReview.policySha256!==trust.expectedPolicySha256||!delegation?.standaloneNoT24ProtocolSha256||
+ let reviewerFingerprint="";
+ try{reviewerFingerprint=createHash("sha256").update(createPublicKey(trust.independentReviewerPublicKeyPem).export({format:"der",type:"spki"})).digest("hex")}catch{}
+ if(reviewerFingerprint!==compiled.preProofReviewerFingerprintSha256||
+  policy.independentReviewerSpkiSha256!==compiled.preProofReviewerFingerprintSha256||
+  preReview.policySha256!==trust.expectedPolicySha256||!delegation?.standaloneNoT24ProtocolSha256||
   policy.standaloneNoT24ProtocolSha256!==delegation.standaloneNoT24ProtocolSha256||policy.reviewedCodeSha!==base.reviewedCodeSha||
   policy.contractSha256!==base.contractSha256||policy.profileSha256!==base.profileSha256||policy.researchExpiryUtc!==base.researchExpiryUtc||
   policy.firstRunDayIndex<base.firstRunDayIndex||policy.lastRunDayIndex>base.lastRunDayIndex||

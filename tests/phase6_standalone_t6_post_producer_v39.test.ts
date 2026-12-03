@@ -219,7 +219,8 @@ describe("S012/T224 shared protected planning scope projection",()=>{
  function scoped(f:ReturnType<typeof fixture>){
   const o=f.preReview.privatePreReceipt.observation,s=f.sourceScope,compiled:any={policy:f.p,
    dailyPolicy:{conditionalLaterPermitReview:{standaloneNoT24ProtocolSha256:f.p.standaloneNoT24ProtocolSha256}},
-   nativePolicy:{releaseSha256:s.releaseSha256,reviewedProviderContractSha256:s.providerContractSha256,reviewedFrameSha256:s.frameSha256}};
+   nativePolicy:{releaseSha256:s.releaseSha256,reviewedProviderContractSha256:s.providerContractSha256,reviewedFrameSha256:s.frameSha256},
+   preProofReviewerFingerprintSha256:f.p.independentReviewerSpkiSha256};
   const candidate={flightInstanceId:o.serviceKey,expectedPacketSha256:f.stage14TaskPacketSha256,expectedSelectedTNativeUtc:o.firstScheduledDepartureUtc},
    decision={flightInstanceId:o.serviceKey,status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW",expectedSignedPacketSha256:f.stage14TaskPacketSha256,
     queryDigestSha256:s.queryDigestSha256,originalPopulationQueryId:o.sourceQueryId,originalSourceResponseSha256:o.sourceResponseSha256,
@@ -249,6 +250,16 @@ describe("S012/T224 shared protected planning scope projection",()=>{
    compiled.dailyPolicy.conditionalLaterPermitReview.standaloneNoT24ProtocolSha256=protocol;
    expect(()=>bindP6StandaloneT6PlanningSourceScope(compiled,page,f.trust,f.preReview)).toThrow("STANDALONE_EXISTING_REVIEW_SCOPE");
   }
+ });
+ it("requires the standalone PRE signatures to use the already pinned independent PRE reviewer",()=>{
+  const f=fixture(),{compiled,page}=scoped(f),wrong=generateKeyPairSync("ed25519").publicKey.export({format:"pem",type:"spki"}).toString();
+  const cases:any[]=[
+   [compiled,{...f.trust,independentReviewerPublicKeyPem:wrong}],
+   [{...compiled,preProofReviewerFingerprintSha256:sha("different reviewer")},f.trust],
+   [compiled,{...f.trust,independentReviewerPublicKeyPem:""}]
+  ];
+  for(const [candidate,trust] of cases)expect(()=>bindP6StandaloneT6PlanningSourceScope(candidate,page,trust,f.preReview)).toThrow("STANDALONE_EXISTING_REVIEW_SCOPE");
+  expect(mocks.readAnchor).not.toHaveBeenCalled();
  });
  it("does not project another task, witnessed candidate, original response or SOURCE policy as standalone scope",()=>{
   const f=fixture(),{compiled,page,candidate,decision}=scoped(f);
