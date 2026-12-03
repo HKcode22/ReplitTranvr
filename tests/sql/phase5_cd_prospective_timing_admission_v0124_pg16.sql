@@ -20,7 +20,9 @@ VALUES(repeat('f',64),repeat('b',64),repeat('c',64),repeat('d',64),
  repeat('e',64),900,900,300,2000);
 
 DO $tasks$
-DECLARE cutoff timestamptz:=clock_timestamp()+interval '10 minutes';
+-- Four minutes keeps the legacy 180s gate closed while placing T-90m inside
+-- its reviewed 300s prospective window at the later claim check.
+DECLARE cutoff timestamptz:=clock_timestamp()+interval '4 minutes';
 BEGIN
  INSERT INTO clean.phase5_cd_pre_task_v39(
   manifest_sha256,flight_instance_id,horizon,selected_native_t_utc,
