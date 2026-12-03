@@ -9,9 +9,9 @@ import type {P6ConditionalPreReceipt,P6ConditionalPreSourceScope} from "./phase6
 import {readP6ActualConditionalT6Anchor,readP6ActualConditionalPostOriginal,matchP6ActualConditionalPostService} from "./phase6ConditionalScheduleReceiptProducer_v39";
 import {P5_CONDITIONAL_STANDALONE_PACKET} from "./phase5ConditionalPreQueuePacket_v39";
 import {requireP6StandaloneT6PreReviewResult,signP6StandaloneT6PostReceipt,standaloneT6ReceiptSha256,verifyP6StandaloneT6ConditionalPair,
- readP6StandaloneT6SchedulePolicy,type P6StandaloneT6PreCommit,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ReceiptResult,
+ readP6StandaloneT6SchedulePolicy,verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6PreCommit,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ReceiptResult,
  type P6StandaloneT6ScheduleReceiptTrust,type P6StandaloneT6PostReceipt} from "./phase6StandaloneT6ScheduleReceipts_v39";
-import {readPhase7ConditionalT6ScopedGroup} from "./phase7PostScopedGroup_v39";
+import {readPhase7ConditionalT6ScopedGroup,type P7ConditionalGroupWatermarkMode} from "./phase7PostScopedGroup_v39";
 import type {Phase7DerivedReleaseContract} from "./phase6DerivedTrainingReleaseContract_v39";
 import type {Phase7ReviewedTransformationProfile} from "./phase7ReviewedSourceTransformation_v39";
 import type {Phase7StoredPreFragment} from "./phase7FinalGroupAssembly_v39";
@@ -56,25 +56,24 @@ export type P6StandaloneT6ActualPostIssue={
  readonly privateFragment:Phase7StoredPreFragment;readonly privateTaskPacketSha256:string;
  readonly privateCommittedPost:P6PostCommittedScope;readonly privateSourceScope:Readonly<P6ConditionalPreSourceScope>;readonly privateObservedDbClockUtc:string;
 };
-export type P6StandaloneT6PostProducerInput={
+export type P6StandaloneT6PreGroupInput={
  trust:P6StandaloneT6ScheduleReceiptTrust;preReview:P6StandaloneT6PreReviewResult;
  sourcePool:Pick<Pool,"connect">;scopedReader:Pick<Pool,"connect">;scopedReaderRole:string;
  contract:Phase7DerivedReleaseContract;profile:Phase7ReviewedTransformationProfile;
- prePacketBytes:Buffer;sourceScope:P6ConditionalPreSourceScope;committedPost:P6PostCommittedScope;postSigner:KeyObject;
+ prePacketBytes:Buffer;sourceScope:P6ConditionalPreSourceScope;
 };
+export type P6StandaloneT6PostProducerInput=P6StandaloneT6PreGroupInput&{committedPost:P6PostCommittedScope;postSigner:KeyObject};
 
-/** Build a distinct signed T6 POST only after independently verifying the
- * existing standalone PRE review, the actual committed source read and the
- * Stage14 task/fragment read. The two packet digests remain separate all the
- * way into the signed pair. */
-export async function issueP6StandaloneT6PostReceipt(input:P6StandaloneT6PostProducerInput):Promise<P6StandaloneT6ActualPostIssue>{
+/** The exact same signed task/permit and source scope are required at
+ * publication planning and POST settlement; neither path can invent T24. */
+function validateStandalonePreInput(input:P6StandaloneT6PreGroupInput){
  requireP6StandaloneT6PreReviewResult(input.preReview);
  const policy=readP6StandaloneT6SchedulePolicy(input.trust.policyBytes,input.trust.expectedPolicySha256),pre=input.preReview.privatePreReceipt,
   preWire=input.preReview.privatePreWire,o=pre.observation;
  if(input.sourcePool===input.scopedReader||input.scopedReaderRole!=="phase7_post_scoped_prod20261120"||
   hash(input.contract)!==policy.contractSha256||hash(input.profile)!==policy.profileSha256||input.contract.researchExpiryUtc!==policy.researchExpiryUtc||
   !Buffer.isBuffer(input.prePacketBytes)||input.prePacketBytes.length<300||input.prePacketBytes.length>200000||
-  !input.committedPost||typeof input.committedPost.populationQueryId!=="string")hold("EXACT_PRODUCER_SCOPE");
+  !input.sourceScope||input.preReview.policySha256!==input.trust.expectedPolicySha256)hold("EXACT_PRODUCER_SCOPE");
  const taskSha=sha(input.prePacketBytes);
  if(taskSha!==pre.stage14TaskPacketSha256)hold("SIGNED_STAGE14_TASK_PACKET_DIGEST");
  let packet:Record<string,any>;try{packet=JSON.parse(input.prePacketBytes.toString("utf8"));}catch{return hold("STAGE14_TASK_PACKET_JSON");}
@@ -97,12 +96,51 @@ export async function issueP6StandaloneT6PostReceipt(input:P6StandaloneT6PostPro
   standalone?.reviewedOriginalResponseSha256!==o.sourceResponseSha256)hold("STANDALONE_PRE_TASK_PACKET");
 
  const sourcePre={observation:o,sourceScope:s};
- const first=await readP6StandaloneT6ActualEvidence(input.sourcePool,taskSha,sourcePre,input.committedPost);
- const firstGroup=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,first.anchor,o.protocolSha256,taskSha,"SETTLEMENT_AFTER_FROZEN_W");
- const t6=firstGroup.fragments.filter(f=>f.packet.rows.length===1&&f.packet.rows[0].horizon==="T-6h");
+ return {pre,preWire,o,s,taskSha,sourcePre};
+}
+type StandalonePreScope=ReturnType<typeof validateStandalonePreInput>;
+async function readStandaloneScopedT6(input:P6StandaloneT6PreGroupInput,scope:StandalonePreScope,anchor:P6PostPreservationAnchor,
+ startedAt:string,mode:P7ConditionalGroupWatermarkMode){
+ const {pre,o,s,taskSha}=scope;
+ const group=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,taskSha,mode);
+ const t6=group.fragments.filter(f=>f.packet.rows.length===1&&f.packet.rows[0].horizon==="T-6h");
  if(t6.length!==1||hash(t6[0].packet)!==pre.t6OriginalPacketSha256||
-  first.anchor.queryDigestSha256!==permit.queryDigestSha256||first.anchor.frameSha256!==permit.reviewedFrameSha256||
-  firstGroup.conditionalTaskProof.packetSha256!==taskSha||!H.test(firstGroup.conditionalTaskProof.postCommitReceiptSha256))hold("SCOPED_T6_FRAGMENT_OR_TASK_PROOF");
+  anchor.queryDigestSha256!==s.queryDigestSha256||anchor.frameSha256!==s.frameSha256||
+  group.conditionalTaskProof.packetSha256!==taskSha||!H.test(group.conditionalTaskProof.postCommitReceiptSha256))hold("SCOPED_T6_FRAGMENT_OR_TASK_PROOF");
+ const now=at(group.observedAtUtc),W=at(o.firstScheduledDepartureUtc)+7200000,issued=at(anchor.preIssuedAtUtc);
+ if(now<at(startedAt)||now-at(startedAt)>120000||(mode==="PLANNING_BEFORE_W"?now>=W:now<W)||
+  issued<at(o.reviewedAtUtc)||issued>=at(o.firstScheduledDepartureUtc)-21600000||now>=at(o.sourceExpiresUtc))
+  hold("SCOPED_T6_CLOCK_OR_COMMIT");
+ return {group,t6};
+}
+/** Actual standalone pre-publication evidence, not a paid authorization.
+ * Reuses the same restricted conditional census, scoped task/fragment read
+ * and independent signature verifier. No original POST or T24 witness read. */
+export async function readP6ActualStandaloneT6PreGroup(input:P6StandaloneT6PreGroupInput){
+ const scope=validateStandalonePreInput(input),{sourcePre,taskSha,preWire}=scope;
+ const {anchor,observedDbClockUtc}=await readP6ActualConditionalT6Anchor(input.sourcePool,taskSha,sourcePre,"PLANNING_BEFORE_W");
+ const {group,t6}=await readStandaloneScopedT6(input,scope,anchor,observedDbClockUtc,"PLANNING_BEFORE_W");
+ const verified=verifyP6StandaloneT6PreAndIndependentReviews(input.trust,{preWire,independentReviews:{
+  sourceFreezeWire:input.preReview.privateIndependentReviews.sourceFreezeWire,
+  missingT24Wire:input.preReview.privateIndependentReviews.missingT24Wire}},group.observedAtUtc);
+ return Object.freeze(Object.defineProperties({status:"ACTUAL_STANDALONE_T6_PRE_GROUP_VERIFIED_NO_PAID_GO" as const,
+  observedDbClockUtc:group.observedAtUtc,providerCalls:0 as const,databaseWrites:0 as const,phase6PaidGo:false as const},
+  {privatePre:{value:verified.privatePreReceipt},privateAnchor:{value:anchor},privateFragments:{value:Object.freeze(t6)},
+   privateTaskPacketSha256:{value:taskSha},privateTaskProof:{value:group.conditionalTaskProof},privateSourceScope:{value:scope.s}})) as {
+   readonly status:"ACTUAL_STANDALONE_T6_PRE_GROUP_VERIFIED_NO_PAID_GO";readonly observedDbClockUtc:string;readonly providerCalls:0;readonly databaseWrites:0;readonly phase6PaidGo:false;
+   readonly privatePre:typeof verified.privatePreReceipt;readonly privateAnchor:P6PostPreservationAnchor;readonly privateFragments:readonly Phase7StoredPreFragment[];
+   readonly privateTaskPacketSha256:string;readonly privateTaskProof:typeof group.conditionalTaskProof;readonly privateSourceScope:Readonly<P6ConditionalPreSourceScope>};
+}
+
+/** Build a distinct signed T6 POST only after independently verifying the
+ * existing standalone PRE review, the actual committed source read and the
+ * Stage14 task/fragment read. The two packet digests remain separate all the
+ * way into the signed pair. */
+export async function issueP6StandaloneT6PostReceipt(input:P6StandaloneT6PostProducerInput):Promise<P6StandaloneT6ActualPostIssue>{
+ if(!input.committedPost||typeof input.committedPost.populationQueryId!=="string")hold("EXACT_PRODUCER_SCOPE");
+ const scope=validateStandalonePreInput(input),{pre,preWire,o,s,taskSha,sourcePre}=scope;
+ const first=await readP6StandaloneT6ActualEvidence(input.sourcePool,taskSha,sourcePre,input.committedPost);
+ const {group:firstGroup,t6}=await readStandaloneScopedT6(input,scope,first.anchor,first.observedDbClockUtc,"SETTLEMENT_AFTER_FROZEN_W");
  const final=await readP6StandaloneT6ActualEvidence(input.sourcePool,taskSha,sourcePre,input.committedPost);
  if(!sameLiveT6(first,final)||at(final.observedDbClockUtc)<at(firstGroup.observedAtUtc)||
   at(final.observedDbClockUtc)-at(first.observedDbClockUtc)>120000)hold("ACTUAL_POST_OR_GROUP_DRIFT");

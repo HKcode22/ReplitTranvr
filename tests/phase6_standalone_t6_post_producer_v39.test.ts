@@ -12,7 +12,7 @@ vi.mock("../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39",async
  return {...original,assertPhase7DerivedStorageActor:mocks.assertStorage};
 });
 
-import {issueP6StandaloneT6PostReceipt} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
+import {issueP6StandaloneT6PostReceipt,readP6ActualStandaloneT6PreGroup} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {issueP6StandaloneT6PreReceipt,type P6StandaloneT6IndependentReview,type P6StandaloneT6PreReceipt,type P6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 import {serializePhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
@@ -82,10 +82,10 @@ function fixture(){
    row:{population_query_id:committedPost.populationQueryId,response_hash:committedPost.responseSha256,
     available_at:stamp("13:55"),fids_retrieval_utc:stamp("13:54")}},
   fragment={groupId,contractSha256:hash(contract),profileSha256:hash(profile),packetSha256:originalPacketSha256,packet},
-  group={fragments:[fragment],observedAtUtc:"2035-11-25T14:00:00.000Z",conditionalTaskProof:{packetSha256:stage14TaskPacketSha256,postCommitReceiptSha256:H("Stage14 commit")}};
+  group={fragments:[fragment],observedAtUtc:"2035-11-25T14:00:01.000Z",conditionalTaskProof:{packetSha256:stage14TaskPacketSha256,postCommitReceiptSha256:H("Stage14 commit")}};
  mocks.readActual.mockResolvedValue(audit);mocks.readAnchor.mockResolvedValue({anchor,observedDbClockUtc:"2035-11-25T14:00:00.000Z"});
  mocks.matchActual.mockReturnValue({sourceBodySha256:sourceBodyPostSha,scheduledDepartureUtc:scheduledPost});mocks.readGroup.mockResolvedValue(group);
- return {preReview,prePacketBytes,sourceScope,trust,contract,profile,committedPost,postSigner:postSigner.privateKey,stage14TaskPacketSha256,originalPacketSha256,serviceKey,audit};
+ return {preReview,prePacketBytes,sourceScope,trust,contract,profile,committedPost,postSigner:postSigner.privateKey,stage14TaskPacketSha256,originalPacketSha256,serviceKey,audit,anchor,group};
 }
 function requireReceipts(){return receiptFns;}
 import * as receiptFns from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
@@ -148,5 +148,58 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   expect(retry).toMatchObject({status:"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:0,insertAttempts:0,independentlyReadBack:true});
   expect(insertCount).toBe(1);
   expect(writerCalls.filter(q=>q.startsWith("SET LOCAL"))).toHaveLength(1);
+ });
+});
+
+describe("S012/T224 shared actual standalone PRE planning",()=>{
+ const input=(f:ReturnType<typeof fixture>)=>({...f,sourcePool:{connect:vi.fn()},scopedReader:{connect:vi.fn()},scopedReaderRole:"phase7_post_scoped_prod20261120"});
+ function planning(f:ReturnType<typeof fixture>){
+  mocks.readAnchor.mockResolvedValue({anchor:f.anchor,observedDbClockUtc:stamp("13:46")});
+  mocks.readGroup.mockResolvedValue({...f.group,observedAtUtc:stamp("13:46")});
+ }
+ it("reads one original T6 and exact task before W without any POST, T24 witness or write",async()=>{
+  const f=fixture();planning(f);
+  const {committedPost,postSigner,...preInput}=input(f);
+  const result=await readP6ActualStandaloneT6PreGroup(preInput);
+  expect(result).toMatchObject({status:"ACTUAL_STANDALONE_T6_PRE_GROUP_VERIFIED_NO_PAID_GO",providerCalls:0,databaseWrites:0,phase6PaidGo:false});
+  expect(result.privateTaskPacketSha256).toBe(f.stage14TaskPacketSha256);
+  expect(result.privateFragments).toHaveLength(1);
+  expect(result.privateFragments[0].packetSha256).toBe(f.originalPacketSha256);
+  expect(mocks.readAnchor).toHaveBeenCalledTimes(1);
+  expect(mocks.readAnchor).toHaveBeenCalledWith(preInput.sourcePool,f.stage14TaskPacketSha256,expect.anything(),"PLANNING_BEFORE_W");
+  expect(mocks.readGroup).toHaveBeenCalledTimes(1);
+  expect(mocks.readGroup).toHaveBeenCalledWith(preInput.scopedReader,preInput.scopedReaderRole,f.contract,f.profile,f.anchor,expect.any(String),f.stage14TaskPacketSha256,"PLANNING_BEFORE_W");
+  expect(mocks.readActual).not.toHaveBeenCalled();expect(mocks.matchActual).not.toHaveBeenCalled();expect(mocks.assertStorage).not.toHaveBeenCalled();
+  expect(JSON.stringify(result)).not.toMatch(/leg:g5a:|privateAnchor|privateFragments|SQ78/);
+ });
+ it("rejects incomplete or mismatched signed task scope before source reads",async()=>{
+  const f=fixture();planning(f);
+  await expect(readP6ActualStandaloneT6PreGroup({...input(f),sourceScope:{...f.sourceScope,frameSha256:sha("wrong frame")}})).rejects.toThrow("STANDALONE_PRE_TASK_PACKET");
+  expect(mocks.readAnchor).not.toHaveBeenCalled();expect(mocks.readGroup).not.toHaveBeenCalled();
+ });
+ it("refuses wrong task or fragment even with a valid independent PRE receipt",async()=>{
+  const f=fixture();planning(f);
+  mocks.readGroup.mockResolvedValue({...f.group,observedAtUtc:stamp("13:46"),conditionalTaskProof:{...f.group.conditionalTaskProof,packetSha256:sha("wrong task")}});
+  await expect(readP6ActualStandaloneT6PreGroup(input(f))).rejects.toThrow("SCOPED_T6_FRAGMENT_OR_TASK_PROOF");
+  mocks.readGroup.mockResolvedValue({...f.group,observedAtUtc:stamp("13:46"),fragments:[]});
+  await expect(readP6ActualStandaloneT6PreGroup(input(f))).rejects.toThrow("SCOPED_T6_FRAGMENT_OR_TASK_PROOF");
+  expect(mocks.readActual).not.toHaveBeenCalled();
+ });
+ it("does not turn a stale or crossed-W read into planning evidence",async()=>{
+  const f=fixture();planning(f);
+  for(const clock of [stamp("13:45"),stamp("13:49"),stamp("14:00")]){
+   mocks.readGroup.mockResolvedValue({...f.group,observedAtUtc:clock});
+   await expect(readP6ActualStandaloneT6PreGroup(input(f))).rejects.toThrow("SCOPED_T6_CLOCK_OR_COMMIT");
+  }
+  mocks.readAnchor.mockResolvedValue({anchor:f.anchor,observedDbClockUtc:stamp("13:59")});
+  mocks.readGroup.mockResolvedValue({...f.group,observedAtUtc:stamp("14:00")});
+  await expect(readP6ActualStandaloneT6PreGroup(input(f))).rejects.toThrow("SCOPED_T6_CLOCK_OR_COMMIT");
+  expect(mocks.readActual).not.toHaveBeenCalled();
+ });
+ it("reverifies independent signatures against the current trust before returning planning evidence",async()=>{
+  const f=fixture();planning(f);
+  const wrong=generateKeyPairSync("ed25519").publicKey.export({format:"pem",type:"spki"}).toString();
+  await expect(readP6ActualStandaloneT6PreGroup({...input(f),trust:{...f.trust,independentReviewerPublicKeyPem:wrong}})).rejects.toThrow("SIGNER_PIN");
+  expect(mocks.readActual).not.toHaveBeenCalled();
  });
 });
