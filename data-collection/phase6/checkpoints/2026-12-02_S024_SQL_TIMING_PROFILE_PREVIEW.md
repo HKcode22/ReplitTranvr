@@ -11,8 +11,8 @@ Its SQL preview function checks all three hashes, computes the nominal horizon c
 ## Verification
 
 - The SQL regression passed on an isolated local PostgreSQL 14 instance using minimal V0087/V0092 interface stubs. It covered T6, T24 and T90 geometry, the exact 2-second boundary, profile hash mismatch, immutable rows and denied PRE-writer privileges.
-- This local check is not a PostgreSQL 16 run and does not test the real V0087 queue. The existing V0092 disposable PostgreSQL 16 workflow now installs the staged migration and runs the regression; that hosted result is pending.
-- TypeScript `npm run check` and `git diff --check` are being checked for this change.
+- The existing V0092 disposable PostgreSQL 16 workflow passed on PR #997 head `47a44ac4` (run [47052322255](https://github.com/HKcode22/ReplitTranvr/actions/runs/47052322255), job 144067053104). This verifies the staged migration and SQL test in disposable PG16, not production or real V0087 queue admission.
+- `npm run check`, `git diff --check`, and the focused recovery-register suite passed locally. The exact-head offline diagnostic run found 76/77 passing before the T219 register-reference correction; the corrected focused register suite is 9/9. Exact-head CI is being rerun for the correction.
 
 ## Remaining S024 boundary
 
