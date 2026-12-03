@@ -96,18 +96,23 @@ export function prepareP7StandaloneT6ConditionalPreDraft(
  const prepared={...r,featureBuckets:{...r.featureBuckets},labelBuckets:{...r.labelBuckets},missingness:{...r.missingness},
   censoring:"censored" as const,qualityFlags:r.qualityFlags|P7_NO_VERIFIED_LABEL};
  const packet=createPhase7DerivedReleasePacket(contract,[prepared],fragment.groupId as `${string}-${string}-${string}-${string}-${string}`),packetSha256=sha(serializePhase7DerivedReleasePacket(contract,packet));
+ // The draft is not admitting, but its reviewed hash must not drift in memory.
+ // Packet creation freezes only the wrapper; freeze the copied row/maps and
+ // the structural row array before exposing this prospective draft.
+ Object.freeze(prepared.featureBuckets);Object.freeze(prepared.labelBuckets);Object.freeze(prepared.missingness);
+ Object.freeze(prepared);Object.freeze(packet.rows);
  return Object.freeze({
   schema:"v39.phase7.prospective-standalone-t6-conditional-pre-draft.v1" as const,
   packet,
-  standalone:{schema:"v39.phase7.standalone-t6-pre-association-draft.v1" as const,packetSha256,
+  standalone:Object.freeze({schema:"v39.phase7.standalone-t6-pre-association-draft.v1" as const,packetSha256,
    reviewedProtocolSha256:scope.independentlyApprovedProtocolSha256,
    primaryHorizon:"T-6h" as const,releaseRowId:prepared.releaseRowId,
-   missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED" as const,approvedForUse:false as const},
-  conditional:{schema:"v39.phase7.standalone-t6-post-pending.v1" as const,
+   missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED" as const,approvedForUse:false as const}),
+  conditional:Object.freeze({schema:"v39.phase7.standalone-t6-post-pending.v1" as const,
    targetName:"provider_schedule_revision_abs_ge_15_min" as const,
    assessment:"FIRST_T_PLUS_2H" as const,primaryHorizon:"T-6h" as const,
    releaseRowId:prepared.releaseRowId,value:null,
-   postReceiptAuthenticatedHere:false as const,physicalGateOutCertified:false as const},
+   postReceiptAuthenticatedHere:false as const,physicalGateOutCertified:false as const}),
   sourceMappingPersisted:false as const,actualPreAndMissingT24CustodyAuthenticatedHere:false as const,
   databaseWrites:0 as const,providerCalls:0 as const,
   approvedForDurableStorage:false as const,settlementAuthorized:false as const

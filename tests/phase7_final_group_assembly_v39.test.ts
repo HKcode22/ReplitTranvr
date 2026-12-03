@@ -118,6 +118,17 @@ describe("T214 S012 future-only independent T6 PRE-derived draft (no POST or DB)
   expect(JSON.stringify(draft)).not.toContain(sourceSha);expect(JSON.stringify(f)).toBe(prior);
   expect(()=>validateP7ConditionalScheduleBundle(contract,draft as any)).toThrow("BUNDLE_SHAPE");
  });
+ it("keeps the draft hash and non-admission metadata immutable after creation",()=>{
+  const draft=prepareP7StandaloneT6ConditionalPreDraft(contract,pre("T-6h"),args()),r=draft.packet.rows[0];
+  const originalHash=hashPhase7DerivedReleasePacket(draft.packet);
+  expect([draft,draft.packet,draft.packet.rows,r,r.featureBuckets,r.labelBuckets,r.missingness,
+   draft.standalone,draft.conditional].every(x=>Object.isFrozen(x))).toBe(true);
+  expect(Reflect.set(r.featureBuckets,"context_bin",999)).toBe(false);
+  expect(Reflect.set(draft.standalone,"approvedForUse",true)).toBe(false);
+  expect(Reflect.set(draft.conditional,"value",1)).toBe(false);
+  expect(hashPhase7DerivedReleasePacket(draft.packet)).toBe(originalHash);
+  expect(draft).toMatchObject({approvedForDurableStorage:false,settlementAuthorized:false,databaseWrites:0,providerCalls:0});
+ });
  it("is deterministic for the same genuine fragment and cannot be mistaken for witnessed version",()=>{
   const f=pre("T-6h"),a=prepareP7StandaloneT6ConditionalPreDraft(contract,f,args());
   expect(prepareP7StandaloneT6ConditionalPreDraft(contract,f,args())).toEqual(a);
