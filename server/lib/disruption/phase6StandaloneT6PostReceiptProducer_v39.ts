@@ -4,7 +4,10 @@
  * database. Durable V0116 settlement is a separate operation. */
 import {createHash,type KeyObject} from "node:crypto";
 import type {Pool} from "pg";
-import {readP6CommittedPostOutcomeObservability,requireP6CommittedPostOutcomeObservability,type P6PostCommittedScope,type P6PostPreservationAnchor} from "./phase6ActualPostOutcomeObservability_v39";
+import type {P6PostCommittedScope,P6PostPreservationAnchor} from "./phase6ActualPostOutcomeObservability_v39";
+import type {P6ConditionalPreReceipt,P6ConditionalPreSourceScope} from "./phase6ConditionalScheduleReceipts_v39";
+import {readP6ActualConditionalT6Anchor,readP6ActualConditionalPostOriginal,matchP6ActualConditionalPostService} from "./phase6ConditionalScheduleReceiptProducer_v39";
+import {P5_CONDITIONAL_STANDALONE_PACKET} from "./phase5ConditionalPreQueuePacket_v39";
 import {requireP6StandaloneT6PreReviewResult,signP6StandaloneT6PostReceipt,standaloneT6ReceiptSha256,verifyP6StandaloneT6ConditionalPair,
  readP6StandaloneT6SchedulePolicy,type P6StandaloneT6PreCommit,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ReceiptResult,
  type P6StandaloneT6ScheduleReceiptTrust,type P6StandaloneT6PostReceipt} from "./phase6StandaloneT6ScheduleReceipts_v39";
@@ -21,33 +24,29 @@ const at=(v:string)=>{const n=Date.parse(v);if(!Number.isFinite(n)||new Date(n).
 const issuedResults=new WeakSet<object>();
 export function requireP6StandaloneT6ActualPostIssue(result:object){if(!issuedResults.has(result))hold("ACTUAL_POST_ISSUER_REQUIRED");}
 
-type ActualAudit=Awaited<ReturnType<typeof readP6CommittedPostOutcomeObservability>>;
-type LiveT6={anchor:P6PostPreservationAnchor;decision:ActualAudit["privateDecisions"][number];sourceBindingSha256:string};
-function liveT6(a:ActualAudit,pre:P6StandaloneT6PreReviewResult["privatePreReceipt"]):LiveT6{
- requireP6CommittedPostOutcomeObservability(a);
- const matches=a.privateDecisions.filter(d=>d.draft.flightInstanceId===pre.observation.serviceKey&&d.draft.horizon==="T-6h");
- const anchors=a.privatePreservationAnchors.filter(x=>x.flightInstanceId===pre.observation.serviceKey&&x.horizon==="T-6h");
- if(matches.length!==1||anchors.length!==1)hold("UNIQUE_LIVE_T6_MATCH_REQUIRED");
- const d=matches[0],anchor=anchors[0],o=pre.observation;
- if(d.postMatch!=="EXACT_REPORTED_NATIVE_ID_ROUTE_NUMBER_NOT_INDEPENDENT_PHYSICAL_CERTIFICATION"||
-  d.reportedScheduledUtc===null||d.postResponseSha256!==a.privateSourceResponseSha256||d.postDecodedBodySha256!==a.privateSourceBodySha256||
-  anchor.ambiguousIdentity||anchor.manifestSha256!==o.manifestSha256||anchor.rightsSha256!==o.rightsSha256||
-  anchor.flightInstanceId!==o.serviceKey||anchor.horizon!==o.horizon||anchor.selectedNativeTUtc!==o.firstScheduledDepartureUtc||
-  anchor.sourceResponseSha256!==o.sourceResponseSha256||anchor.originalSourceAvailableAtUtc!==o.sourceAvailableUtc||
-  anchor.sourceExpiresAtUtc!==o.sourceExpiresUtc||!H.test(anchor.queryDigestSha256)||!H.test(anchor.frameSha256))hold("PRE_TO_ACTUAL_POST_BINDING");
- // The scoped task proof is read between two independent committed-POST
- // snapshots. Bind the whole source identity and freshness tuple across that
- // interval, not just the matched schedule and response body.
- const sourceBindingSha256=hash({queryId:a.privateSourceQueryId,responseSha256:a.privateSourceResponseSha256,
-  bodySha256:a.privateSourceBodySha256,availableAtUtc:a.privateOriginalAvailableAtUtc,retrievedAtUtc:a.privateOriginalRetrievedAtUtc,
-  expiresAtUtc:a.privateSourceExpiresAtUtc,plannedAtUtc:a.privateSourcePlannedUtc});
- return {anchor,decision:d,sourceBindingSha256};
+/** Reuse the actual conditional-source census and exact positive-operator
+ * POST matcher; native physical-observability SQL excludes leg:g5a by design.
+ * Scope metadata is checked against the original retained source and task;
+ * it is not an authorization or a substitute for the independent PRE review. */
+export async function readP6StandaloneT6ActualEvidence(sourcePool:Pick<Pool,"connect">,taskSha:string,
+ pre:Pick<P6ConditionalPreReceipt,"observation"|"sourceScope">,committed:P6PostCommittedScope){
+ const o=pre.observation,s=pre.sourceScope,p=committed.packet;
+ if(!s||!p||p.manifestSha256!==o.manifestSha256||p.reviewedSourceRightsSha256!==o.rightsSha256||
+  p.reviewedFrameSha256!==s.frameSha256||p.reviewedProviderContractSha256!==s.providerContractSha256||
+  p.runDayIndex!==o.runDayIndex||p.airportIcao!==o.originIcao||p.slot!==s.slot||p.flightInstanceId!==o.serviceKey||
+  p.expectedSelectedTNativeUtc!==o.firstScheduledDepartureUtc||p.plannedSourceFromUtc!==s.serviceWindowStartUtc||
+  p.plannedSourceToUtc!==s.serviceWindowEndUtc)hold("EXACT_CONDITIONAL_SOURCE_SCOPE");
+ const {anchor,observedDbClockUtc:preClock}=await readP6ActualConditionalT6Anchor(sourcePool,taskSha,pre,"SETTLEMENT_AFTER_FROZEN_W");
+ const actual=await readP6ActualConditionalPostOriginal(sourcePool,committed),member=matchP6ActualConditionalPostService(actual,pre);
+ if(at(actual.observedDbClockUtc)<at(preClock)||at(actual.observedDbClockUtc)-at(preClock)>120000)hold("ACTUAL_POST_OR_GROUP_DRIFT");
+ const row=actual.row,source={queryId:row.population_query_id,responseSha256:row.response_hash,bodySha256:member.sourceBodySha256,
+  availableAtUtc:new Date(row.available_at as string).toISOString(),retrievedAtUtc:new Date(row.fids_retrieval_utc as string).toISOString(),
+  expiresAtUtc:new Date(new Date(row.fids_retrieval_utc as string).getTime()+23*3600000).toISOString(),plannedAtUtc:p.postDispatchEarliestUtc};
+ return {anchor,source,sourceBindingSha256:hash(source),reportedScheduledUtc:member.scheduledDepartureUtc,observedDbClockUtc:actual.observedDbClockUtc};
 }
+type LiveT6=Awaited<ReturnType<typeof readP6StandaloneT6ActualEvidence>>;
 function sameLiveT6(a:LiveT6,b:LiveT6){
- return hash(a.anchor)===hash(b.anchor)&&a.sourceBindingSha256===b.sourceBindingSha256&&a.decision.draft.flightInstanceId===b.decision.draft.flightInstanceId&&
-  a.decision.draft.horizon===b.decision.draft.horizon&&a.decision.draft.selectedNativeTUtc===b.decision.draft.selectedNativeTUtc&&
-  a.decision.reportedScheduledUtc===b.decision.reportedScheduledUtc&&a.decision.postResponseSha256===b.decision.postResponseSha256&&
-  a.decision.postDecodedBodySha256===b.decision.postDecodedBodySha256;
+ return hash(a.anchor)===hash(b.anchor)&&a.sourceBindingSha256===b.sourceBindingSha256&&a.reportedScheduledUtc===b.reportedScheduledUtc;
 }
 
 export type P6StandaloneT6ActualPostIssue={
@@ -55,13 +54,13 @@ export type P6StandaloneT6ActualPostIssue={
  readonly providerCalls:0;readonly databaseWrites:0;readonly physicalGateOutCertified:false;
  readonly privatePair:P6StandaloneT6ReceiptResult;readonly privateAnchor:P6PostPreservationAnchor;
  readonly privateFragment:Phase7StoredPreFragment;readonly privateTaskPacketSha256:string;
- readonly privateCommittedPost:P6PostCommittedScope;readonly privateObservedDbClockUtc:string;
+ readonly privateCommittedPost:P6PostCommittedScope;readonly privateSourceScope:Readonly<P6ConditionalPreSourceScope>;readonly privateObservedDbClockUtc:string;
 };
 export type P6StandaloneT6PostProducerInput={
  trust:P6StandaloneT6ScheduleReceiptTrust;preReview:P6StandaloneT6PreReviewResult;
  sourcePool:Pick<Pool,"connect">;scopedReader:Pick<Pool,"connect">;scopedReaderRole:string;
  contract:Phase7DerivedReleaseContract;profile:Phase7ReviewedTransformationProfile;
- prePacketBytes:Buffer;committedPost:P6PostCommittedScope;postSigner:KeyObject;
+ prePacketBytes:Buffer;sourceScope:P6ConditionalPreSourceScope;committedPost:P6PostCommittedScope;postSigner:KeyObject;
 };
 
 /** Build a distinct signed T6 POST only after independently verifying the
@@ -82,7 +81,11 @@ export async function issueP6StandaloneT6PostReceipt(input:P6StandaloneT6PostPro
  const permitValue=packet.prePermit as unknown;
  if(!permitValue||typeof permitValue!=="object"||Array.isArray(permitValue))hold("STAGE14_PRE_PERMIT_REQUIRED");
  const permit=permitValue as Record<string,any>,standalone=permit.reviewedStandaloneLaterNoT24;
- if(packet.schema!=="v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1"||packet.reviewedCodeSha!==policy.reviewedCodeSha||
+ const s=Object.freeze({...input.sourceScope}),cfg=permit.selectedTConfig;
+ if(packet.schema!==P5_CONDITIONAL_STANDALONE_PACKET||packet.reviewedCodeSha!==policy.reviewedCodeSha||
+  !cfg||s.queryDigestSha256!==permit.queryDigestSha256||s.frameSha256!==permit.reviewedFrameSha256||
+  s.configSha256!==permit.reviewedConfigSha256||s.selectedTVersion!==cfg.milestone+":"+cfg.version+":"+cfg.artifactHash||
+  s.releaseSha256!==permit.expectedReviewedReleaseSha256||s.providerContractSha256!==permit.expectedProviderContractSha256||s.slot!==permit.slot||
   permit?.flightInstanceId!==o.serviceKey||permit?.horizon!=="T-6h"||permit?.selectedTNativeUtc!==o.firstScheduledDepartureUtc||
   permit?.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||permit?.reviewedProtocolAmendmentSha256!==o.protocolSha256||
   permit?.expectedSourcePopulationQueryId?.toLowerCase()!==o.sourceQueryId.toLowerCase()||permit?.expectedSourceResponseSha256!==o.sourceResponseSha256||
@@ -93,33 +96,34 @@ export async function issueP6StandaloneT6PostReceipt(input:P6StandaloneT6PostPro
   standalone?.missingT24Class!=="HONEST_T24_UNOBSERVED_NOT_BACKFILLED"||standalone?.reviewedProtocolSha256!==o.protocolSha256||
   standalone?.reviewedOriginalResponseSha256!==o.sourceResponseSha256)hold("STANDALONE_PRE_TASK_PACKET");
 
- const firstAudit=await readP6CommittedPostOutcomeObservability(input.sourcePool,input.committedPost),first=liveT6(firstAudit,pre);
+ const sourcePre={observation:o,sourceScope:s};
+ const first=await readP6StandaloneT6ActualEvidence(input.sourcePool,taskSha,sourcePre,input.committedPost);
  const firstGroup=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,first.anchor,o.protocolSha256,taskSha,"SETTLEMENT_AFTER_FROZEN_W");
  const t6=firstGroup.fragments.filter(f=>f.packet.rows.length===1&&f.packet.rows[0].horizon==="T-6h");
  if(t6.length!==1||hash(t6[0].packet)!==pre.t6OriginalPacketSha256||
   first.anchor.queryDigestSha256!==permit.queryDigestSha256||first.anchor.frameSha256!==permit.reviewedFrameSha256||
   firstGroup.conditionalTaskProof.packetSha256!==taskSha||!H.test(firstGroup.conditionalTaskProof.postCommitReceiptSha256))hold("SCOPED_T6_FRAGMENT_OR_TASK_PROOF");
- const finalAudit=await readP6CommittedPostOutcomeObservability(input.sourcePool,input.committedPost),final=liveT6(finalAudit,pre);
- if(!sameLiveT6(first,final)||at(finalAudit.privateObservedDbClockUtc)<at(firstGroup.observedAtUtc)||
-  at(finalAudit.privateObservedDbClockUtc)-at(firstAudit.privateObservedDbClockUtc)>120000)hold("ACTUAL_POST_OR_GROUP_DRIFT");
+ const final=await readP6StandaloneT6ActualEvidence(input.sourcePool,taskSha,sourcePre,input.committedPost);
+ if(!sameLiveT6(first,final)||at(final.observedDbClockUtc)<at(firstGroup.observedAtUtc)||
+  at(final.observedDbClockUtc)-at(first.observedDbClockUtc)>120000)hold("ACTUAL_POST_OR_GROUP_DRIFT");
  const committedPostScopeSha256=hash(input.committedPost),commit:P6StandaloneT6PreCommit={receiptSha256:firstGroup.conditionalTaskProof.postCommitReceiptSha256,issuedAtUtc:first.anchor.preIssuedAtUtc};
  const post:P6StandaloneT6PostReceipt={schema:"v39.phase6.standalone-t6-conditional-post-review.v1",policySha256:input.trust.expectedPolicySha256,
   preReviewSha256:standaloneT6ReceiptSha256(preWire),t6OriginalPacketSha256:pre.t6OriginalPacketSha256,stage14TaskPacketSha256:taskSha,
   sourceFreezeReviewPolicySha256:pre.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:pre.sourceFreezeReviewSha256,
   missingT24ReviewPolicySha256:pre.missingT24ReviewPolicySha256,missingT24ReviewSha256:pre.missingT24ReviewSha256,
   committedPostScopeSha256,preAnchorSha256:hash(first.anchor),fragmentsSha256:hash(t6),
-  observation:{...o,lane:"POST",sourceQueryId:finalAudit.privateSourceQueryId,sourceResponseSha256:finalAudit.privateSourceResponseSha256,
-   sourceBodySha256:finalAudit.privateSourceBodySha256,sourceAvailableUtc:finalAudit.privateOriginalAvailableAtUtc,
-   sourceExpiresUtc:finalAudit.privateSourceExpiresAtUtc,sourcePlannedUtc:finalAudit.privateSourcePlannedUtc,
-   reviewedAtUtc:finalAudit.privateObservedDbClockUtc,scheduledDepartureUtc:final.decision.reportedScheduledUtc,
+  observation:{...o,lane:"POST",sourceQueryId:final.source.queryId,sourceResponseSha256:final.source.responseSha256,
+   sourceBodySha256:final.source.bodySha256,sourceAvailableUtc:final.source.availableAtUtc,
+   sourceExpiresUtc:final.source.expiresAtUtc,sourcePlannedUtc:final.source.plannedAtUtc,
+   reviewedAtUtc:final.observedDbClockUtc,scheduledDepartureUtc:final.reportedScheduledUtc,
    preIssueReceiptSha256:commit.receiptSha256,preIssuedUtc:commit.issuedAtUtc,postReservationSha256:input.committedPost.reservationSha256}};
  const independentReviews={sourceFreezeWire:input.preReview.privateIndependentReviews.sourceFreezeWire,missingT24Wire:input.preReview.privateIndependentReviews.missingT24Wire};
- const postWire=signP6StandaloneT6PostReceipt(input.trust,preWire,post,commit,committedPostScopeSha256,independentReviews,input.postSigner,finalAudit.privateObservedDbClockUtc);
+ const postWire=signP6StandaloneT6PostReceipt(input.trust,preWire,post,commit,committedPostScopeSha256,independentReviews,input.postSigner,final.observedDbClockUtc);
  const pair=verifyP6StandaloneT6ConditionalPair(input.trust,{preWire,postWire,commit,committedPostScopeSha256,
-  independentReviews},finalAudit.privateObservedDbClockUtc);
+  independentReviews},final.observedDbClockUtc);
  const result=Object.freeze(Object.defineProperties({status:"STANDALONE_T6_POST_ISSUED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK" as const,
   providerCalls:0 as const,databaseWrites:0 as const,physicalGateOutCertified:false as const},
   {privatePair:{value:pair},privateAnchor:{value:first.anchor},privateFragment:{value:t6[0]},privateTaskPacketSha256:{value:taskSha},
-   privateCommittedPost:{value:input.committedPost},privateObservedDbClockUtc:{value:finalAudit.privateObservedDbClockUtc}})) as unknown as P6StandaloneT6ActualPostIssue;
+   privateCommittedPost:{value:input.committedPost},privateSourceScope:{value:s},privateObservedDbClockUtc:{value:final.observedDbClockUtc}})) as unknown as P6StandaloneT6ActualPostIssue;
  issuedResults.add(result);return result;
 }

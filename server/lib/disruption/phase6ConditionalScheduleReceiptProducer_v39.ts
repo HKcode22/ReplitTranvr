@@ -4,7 +4,7 @@
 import {createHash,type KeyObject} from "node:crypto";
 import type {Pool} from "pg";
 import {readP5SignedConditionalServiceReview,requireP5ActualConditionalSourceReview,type P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
-import {readP6ConditionalSchedulePolicyFromEnv,readP6ConditionalSchedulePolicy,signP6ProspectiveConditionalPreReceiptIfRetained,verifyP6ProspectiveConditionalPreReceipt,assertP6ConditionalPreReceiptMatchesPermit,signP6CommittedConditionalPostReceipt,conditionalScheduleReceiptSha256,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust,type P6ConditionalPostReceipt} from "./phase6ConditionalScheduleReceipts_v39";
+import {readP6ConditionalSchedulePolicyFromEnv,readP6ConditionalSchedulePolicy,signP6ProspectiveConditionalPreReceiptIfRetained,verifyP6ProspectiveConditionalPreReceipt,assertP6ConditionalPreReceiptMatchesPermit,signP6CommittedConditionalPostReceipt,conditionalScheduleReceiptSha256,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust,type P6ConditionalPostReceipt,type P6ConditionalPreReceipt} from "./phase6ConditionalScheduleReceipts_v39";
 import type {P5ConditionalScheduleWire} from "./phase5ConditionalSignedSchedulePair_v39";
 import {auditP5ConditionalPostActualT6Batch,verifyP5FuturePostReviewedFrame} from "./phase5V0083FuturePostOriginalDb_v39";
 import {auditP6ActualPostOutcomeObservability,type P6PostCommittedScope,type P6PostPreservationAnchor,type P6PostOriginalReadback} from "./phase6ActualPostOutcomeObservability_v39";
@@ -72,7 +72,7 @@ export async function readP6ActualConditionalPostOriginal(pool:Pick<Pool,"connec
  }catch(e){if(!attempted){attempted=true;try{await c.query("ROLLBACK")}catch{discard=true;hold("ROLLBACK_UNACKNOWLEDGED")}}throw e}
  finally{c.release(discard)}
 }
-function matchActualPost(actual:Awaited<ReturnType<typeof readP6ActualConditionalPostOriginal>>,pre:ReturnType<typeof verifyP6ProspectiveConditionalPreReceipt>["receipt"]){
+export function matchP6ActualConditionalPostService(actual:Awaited<ReturnType<typeof readP6ActualConditionalPostOriginal>>,pre:Pick<P6ConditionalPreReceipt,"observation"|"sourceScope">){
  if(!actualPostReads.has(actual))hold("ACTUAL_POST_READ_REQUIRED");
  const raw=actual.row.raw_payload as Record<string,any>,q=raw.fidsRequestContract,o=pre.observation;
  if(q?.schema!=="v39.fids-request-frame.application-intent.v1"||q.endpointKind!=="airport_local_fids"||q.direction!=="Departure"||q.airportIcao!==o.originIcao||
@@ -97,17 +97,16 @@ export type P6ConditionalPostProducerInput={trust:P6ConditionalScheduleReceiptTr
 export type P6ConditionalPreGroupInput=Omit<P6ConditionalPostProducerInput,"committedPost"|"postSigner">;
 const actualPreGroups=new WeakSet<object>();
 export function requireP6ActualConditionalPreGroup(v:object){if(!actualPreGroups.has(v))hold("ACTUAL_PRE_GROUP_REQUIRED")}
-/** Shared witnessed T6 evidence reconstruction. Each invocation independently
- * reads the actual original, exact committed group and witness in its own
- * planning/settlement clock mode. No cached evidence or caller assertions. */
-async function readConditionalT6Evidence(input:P6ConditionalPreGroupInput,
- pre:ReturnType<typeof verifyP6ProspectiveConditionalPreReceipt>["receipt"],reviewedCodeSha:string,
+/** One exact conditional-source PRE reader for both the witnessed and
+ * standalone paths. It never queries the native-only PRE partition. */
+export async function readP6ActualConditionalT6Anchor(sourcePool:Pick<Pool,"connect">,taskPacketSha256:string,
+ pre:Pick<P6ConditionalPreReceipt,"observation"|"sourceScope">,
  mode:NonNullable<Parameters<typeof auditP5ConditionalPostActualT6Batch>[2]>){
  const o=pre.observation,s=pre.sourceScope;
- const actual=await auditP5ConditionalPostActualT6Batch(input.sourcePool,{manifestSha256:o.manifestSha256,runDayIndex:o.runDayIndex,airportIcao:o.originIcao,
+ const actual=await auditP5ConditionalPostActualT6Batch(sourcePool,{manifestSha256:o.manifestSha256,runDayIndex:o.runDayIndex,airportIcao:o.originIcao,
   reviewedFrameSha256:s.frameSha256,queryDigestSha256:s.queryDigestSha256,rightsSha256:o.rightsSha256,protocolSha256:o.protocolSha256,
   releaseSha256:s.releaseSha256,providerContractSha256:s.providerContractSha256,slot:s.slot,serviceWindowStartUtc:s.serviceWindowStartUtc,serviceWindowEndUtc:s.serviceWindowEndUtc,
-  cohortStartUtc:s.cohortStartUtc,candidates:[{flightInstanceId:o.serviceKey,expectedSelectedTNativeUtc:o.firstScheduledDepartureUtc,expectedPacketSha256:sha(input.prePacketBytes),boundSourceQueryDigests:[s.queryDigestSha256]}]},mode);
+  cohortStartUtc:s.cohortStartUtc,candidates:[{flightInstanceId:o.serviceKey,expectedSelectedTNativeUtc:o.firstScheduledDepartureUtc,expectedPacketSha256:taskPacketSha256,boundSourceQueryDigests:[s.queryDigestSha256]}]},mode);
  const d=actual.privateDecisions[0];
  if(actual.eligibleCount!==1||d?.status!=="ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW")return hold("ACTUAL_T6_UNAVAILABLE");
  if(d.originalPopulationQueryId.toLowerCase()!==o.sourceQueryId.toLowerCase()||d.originalSourceResponseSha256!==o.sourceResponseSha256||d.originalSourceAvailableAtUtc!==o.sourceAvailableUtc||
@@ -115,6 +114,14 @@ async function readConditionalT6Evidence(input:P6ConditionalPreGroupInput,
  const anchor:P6PostPreservationAnchor={manifestSha256:o.manifestSha256,rightsSha256:o.rightsSha256,queryDigestSha256:s.queryDigestSha256,snapshotId:d.snapshotId,
   runDayIndex:o.runDayIndex,airportIcao:o.originIcao,frameSha256:s.frameSha256,flightInstanceId:o.serviceKey,horizon:"T-6h",selectedNativeTUtc:o.firstScheduledDepartureUtc,
   preIssuedAtUtc:d.preIssuedAtUtc,originalSourceAvailableAtUtc:o.sourceAvailableUtc,sourceExpiresAtUtc:o.sourceExpiresUtc,sourceResponseSha256:o.sourceResponseSha256,ambiguousIdentity:false};
+ return {d,anchor,observedDbClockUtc:actual.completedDbClockUtc};
+}
+/** Witnessed path adds only its independent T24 evidence to the shared T6 read. */
+async function readConditionalT6Evidence(input:P6ConditionalPreGroupInput,
+ pre:ReturnType<typeof verifyP6ProspectiveConditionalPreReceipt>["receipt"],reviewedCodeSha:string,
+ mode:NonNullable<Parameters<typeof auditP5ConditionalPostActualT6Batch>[2]>){
+ const o=pre.observation,s=pre.sourceScope;
+ const {d,anchor}=await readP6ActualConditionalT6Anchor(input.sourcePool,sha(input.prePacketBytes),pre,mode);
  const group=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,sha(input.prePacketBytes),mode);
  if(mode==="PLANNING_BEFORE_W"&&!group.fragments.some(f=>f.packet.rows[0].horizon==="T-24h"))hold("ACTUAL_T24_FRAGMENT_REQUIRED");
  const witnessPage=await readP6ConditionalPostT24WitnessPage(input.witnessMetadataPool,[{flightInstanceId:o.serviceKey,selectedTNativeUtc:o.firstScheduledDepartureUtc,
@@ -158,7 +165,7 @@ export async function issueP6ConditionalPostReceipt(input:P6ConditionalPostProdu
  const witness=witnessPage.privateWitnesses.get(o.serviceKey);if(witnessPage.verifiedT24WitnessCount!==1||!witness)return hold("ACTUAL_T24_WITNESS_UNAVAILABLE");
  // Re-read after witness wait; the earlier raw read is never treated as a
  // fresh completed observation merely because signing is fast.
- const fresh=await readP6ActualConditionalPostOriginal(input.sourcePool,input.committedPost),member=matchActualPost(fresh,pre);
+ const fresh=await readP6ActualConditionalPostOriginal(input.sourcePool,input.committedPost),member=matchP6ActualConditionalPostService(fresh,pre);
  const finalGroup=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,sha(input.prePacketBytes),"SETTLEMENT_AFTER_FROZEN_W");
  const now=finalGroup.observedAtUtc;
  if(!finalGroup.fragments.some(f=>f.packet.rows[0].horizon==="T-24h"))hold("ACTUAL_T24_FRAGMENT_REQUIRED");

@@ -1,9 +1,10 @@
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {beforeEach,describe,expect,it,vi} from "vitest";
 
-const mocks=vi.hoisted(()=>({readActual:vi.fn(),requireActual:vi.fn(),readGroup:vi.fn(),assertStorage:vi.fn()}));
-vi.mock("../server/lib/disruption/phase6ActualPostOutcomeObservability_v39",()=>({
- readP6CommittedPostOutcomeObservability:mocks.readActual,requireP6CommittedPostOutcomeObservability:mocks.requireActual
+const mocks=vi.hoisted(()=>({readActual:vi.fn(),readAnchor:vi.fn(),matchActual:vi.fn(),readGroup:vi.fn(),assertStorage:vi.fn()}));
+vi.mock("../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39",async original=>({
+ ...await original<any>(),readP6ActualConditionalPostOriginal:mocks.readActual,readP6ActualConditionalT6Anchor:mocks.readAnchor,
+ matchP6ActualConditionalPostService:mocks.matchActual
 }));
 vi.mock("../server/lib/disruption/phase7PostScopedGroup_v39",()=>({readPhase7ConditionalT6ScopedGroup:mocks.readGroup}));
 vi.mock("../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39",async importOriginal=>{
@@ -33,11 +34,13 @@ function fixture(){
   packet=buildPhase7DerivedReleasePacket(contract,[row],groupId),packetBytes=Buffer.from(serializePhase7DerivedReleasePacket(contract,packet)),originalPacketSha256=sha(packetBytes),
   serviceKey=`leg:g5a:${H("service")}`,queryDigestSha256=H("query"),frameSha256=H("frame"),sourceQueryId="c23e4567-e89b-42d3-a456-426614174013",
   sourceResponseSha256=H("pre response"),sourceBodySha256=H("pre body"),task={
-   schema:"v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1",reviewedCodeSha:"0123456789abcdef0123456789abcdef01234567",
+   schema:"v39.phase5.github-conditional-standalone-later-pre-asof-reviewed.v1",reviewedCodeSha:"0123456789abcdef0123456789abcdef01234567",
    prePermit:{flightInstanceId:serviceKey,horizon:"T-6h",selectedTNativeUtc:stamp("12:00"),identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",
     reviewedProtocolAmendmentSha256:H("protocol"),expectedSourcePopulationQueryId:sourceQueryId,expectedSourceResponseSha256:sourceResponseSha256,
     manifestSha256:H("manifest"),queryDigestSha256,expectedReviewedSourceRightsSha256:H("rights"),runDayIndex:2,airportIcao:"WSSS",
     expectedOperatorFlightNumber:"SQ78",expectedDestinationIcao:"YSSY",reviewedFrameSha256:frameSha256,reviewedT24WitnessReceipt:undefined,
+    reviewedConfigSha256:H("config"),selectedTConfig:{milestone:"scheduled",version:"v1",artifactHash:H("selected")},
+    expectedReviewedReleaseSha256:H("release"),expectedProviderContractSha256:H("provider"),slot:"HUB",
     reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedProtocolSha256:H("protocol"),
      reviewedOriginalResponseSha256:sourceResponseSha256,reviewedNativeTSemanticsSha256:H("native T"),missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED"}}
   },prePacketBytes=Buffer.from(JSON.stringify(task)),stage14TaskPacketSha256=sha(prePacketBytes),
@@ -65,27 +68,29 @@ function fixture(){
   sourceFreezeWire:(()=>{const {signP6StandaloneT6SourceFreezeReview}=requireReceipts();return signP6StandaloneT6SourceFreezeReview(trust,freeze,reviewer.privateKey,stamp("05:20"));})(),
   missingT24Wire:(()=>{const {signP6StandaloneT6MissingT24Review}=requireReceipts();return signP6StandaloneT6MissingT24Review(trust,missing,reviewer.privateKey,stamp("05:30"));})()
  },preSigner.privateKey,stamp("05:40"));
+ const sourceScope={queryDigestSha256,frameSha256,configSha256:H("config"),selectedTVersion:"scheduled:v1:"+H("selected"),
+  releaseSha256:H("release"),providerContractSha256:H("provider"),slot:"HUB" as const,cohortStartUtc:stamp("10:00"),
+  serviceWindowStartUtc:stamp("11:00"),serviceWindowEndUtc:stamp("15:00")};
  const anchor={manifestSha256:observation.manifestSha256,rightsSha256:observation.rightsSha256,queryDigestSha256,snapshotId:"42",runDayIndex:2,airportIcao:"WSSS",frameSha256,
   flightInstanceId:serviceKey,horizon:"T-6h" as const,selectedNativeTUtc:stamp("12:00"),preIssuedAtUtc:stamp("05:45"),originalSourceAvailableAtUtc:observation.sourceAvailableUtc,
   sourceExpiresAtUtc:observation.sourceExpiresUtc,sourceResponseSha256,ambiguousIdentity:false},
-  committedPost={packet:{postDispatchEarliestUtc:stamp("13:50")} as any,populationQueryId:"c23e4567-e89b-42d3-a456-426614174014",responseSha256:H("post response"),normalizedMembers:1,reservationSha256:H("reservation")},
-  sourceBodyPostSha=H("post body"),scheduledPost=stamp("12:25"),audit=Object.defineProperties({schema:"v39.phase6.actual-post-outcome-observability.v1"},
-   {privateObservedDbClockUtc:{value:"2035-11-25T14:00:01.000Z",enumerable:false},privateOriginalAvailableAtUtc:{value:stamp("13:55"),enumerable:false},
-    privateOriginalRetrievedAtUtc:{value:stamp("13:54"),enumerable:false},privateSourceExpiresAtUtc:{value:"2035-11-26T12:54:00.000Z",enumerable:false},
-    privateSourceQueryId:{value:committedPost.populationQueryId,enumerable:false},privateSourceResponseSha256:{value:committedPost.responseSha256,enumerable:false},
-    privateSourcePlannedUtc:{value:stamp("13:50"),enumerable:false},privateSourceBodySha256:{value:sourceBodyPostSha,enumerable:false},
-    privateDecisions:{value:[{draft:{flightInstanceId:serviceKey,horizon:"T-6h",selectedNativeTUtc:stamp("12:00")},
-     postMatch:"EXACT_REPORTED_NATIVE_ID_ROUTE_NUMBER_NOT_INDEPENDENT_PHYSICAL_CERTIFICATION",reportedScheduledUtc:scheduledPost,
-     postResponseSha256:committedPost.responseSha256,postDecodedBodySha256:sourceBodyPostSha}]},privatePreservationAnchors:{value:[anchor]},privateAmbiguousPreservationFlightIds:{value:[]}}),
+  committedPost={packet:{manifestSha256:observation.manifestSha256,reviewedSourceRightsSha256:observation.rightsSha256,reviewedFrameSha256:frameSha256,
+   reviewedProviderContractSha256:sourceScope.providerContractSha256,runDayIndex:2,airportIcao:"WSSS",slot:"HUB",flightInstanceId:serviceKey,
+   expectedSelectedTNativeUtc:stamp("12:00"),plannedSourceFromUtc:sourceScope.serviceWindowStartUtc,plannedSourceToUtc:sourceScope.serviceWindowEndUtc,
+   postDispatchEarliestUtc:stamp("13:50")} as any,populationQueryId:"c23e4567-e89b-42d3-a456-426614174014",responseSha256:H("post response"),normalizedMembers:1,reservationSha256:H("reservation")},
+  sourceBodyPostSha=H("post body"),scheduledPost=stamp("12:25"),audit={observedDbClockUtc:"2035-11-25T14:00:01.000Z",
+   row:{population_query_id:committedPost.populationQueryId,response_hash:committedPost.responseSha256,
+    available_at:stamp("13:55"),fids_retrieval_utc:stamp("13:54")}},
   fragment={groupId,contractSha256:hash(contract),profileSha256:hash(profile),packetSha256:originalPacketSha256,packet},
   group={fragments:[fragment],observedAtUtc:"2035-11-25T14:00:00.000Z",conditionalTaskProof:{packetSha256:stage14TaskPacketSha256,postCommitReceiptSha256:H("Stage14 commit")}};
- mocks.readActual.mockResolvedValue(audit);mocks.readGroup.mockResolvedValue(group);
- return {preReview,prePacketBytes,trust,contract,profile,committedPost,postSigner:postSigner.privateKey,stage14TaskPacketSha256,originalPacketSha256,serviceKey,audit};
+ mocks.readActual.mockResolvedValue(audit);mocks.readAnchor.mockResolvedValue({anchor,observedDbClockUtc:"2035-11-25T14:00:00.000Z"});
+ mocks.matchActual.mockReturnValue({sourceBodySha256:sourceBodyPostSha,scheduledDepartureUtc:scheduledPost});mocks.readGroup.mockResolvedValue(group);
+ return {preReview,prePacketBytes,sourceScope,trust,contract,profile,committedPost,postSigner:postSigner.privateKey,stage14TaskPacketSha256,originalPacketSha256,serviceKey,audit};
 }
 function requireReceipts(){return receiptFns;}
 import * as receiptFns from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 
-beforeEach(()=>{mocks.readActual.mockReset();mocks.requireActual.mockReset();mocks.readGroup.mockReset();mocks.assertStorage.mockReset();});
+beforeEach(()=>{mocks.readActual.mockReset();mocks.readAnchor.mockReset();mocks.matchActual.mockReset();mocks.readGroup.mockReset();mocks.assertStorage.mockReset();});
 describe("S012 source-bound standalone T6 POST producer",()=>{
  it("binds the independent Stage14 task digest separately from the T6 fragment and signs only the actual matched schedule",async()=>{
   const f=fixture(),issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool:{connect:vi.fn()},scopedReader:{connect:vi.fn()},scopedReaderRole:"phase7_post_scoped_prod20261120"});
@@ -96,7 +101,7 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   expect(issued.privatePair.privatePostReceipt.t6OriginalPacketSha256).toBe(f.originalPacketSha256);
   expect(issued.privatePair.privatePostReceipt.observation.scheduledDepartureUtc).toBe(stamp("12:25"));
   expect(issued.providerCalls).toBe(0);expect(issued.databaseWrites).toBe(0);
-  expect(mocks.readActual).toHaveBeenCalledTimes(2);expect(mocks.readGroup).toHaveBeenCalledWith(expect.anything(),"phase7_post_scoped_prod20261120",
+  expect(mocks.readActual).toHaveBeenCalledTimes(2);expect(mocks.readAnchor).toHaveBeenCalledTimes(2);expect(mocks.readGroup).toHaveBeenCalledWith(expect.anything(),"phase7_post_scoped_prod20261120",
    f.contract,f.profile,expect.objectContaining({flightInstanceId:f.serviceKey}),expect.any(String),f.stage14TaskPacketSha256,"SETTLEMENT_AFTER_FROZEN_W");
  });
  it("refuses a changed original Stage14 packet before either protected read",async()=>{
@@ -106,11 +111,10 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   expect(mocks.readActual).not.toHaveBeenCalled();expect(mocks.readGroup).not.toHaveBeenCalled();
  });
  it("refuses POST source identity or freshness drift while reading the scoped task",async()=>{
-  const f=fixture(),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()},descriptors=Object.getOwnPropertyDescriptors(f.audit);
+  const f=fixture(),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()};
   // Keep the same schedule/body but change the source query identity between
   // the before/after snapshots around the scoped task read.
-  descriptors.privateSourceQueryId.value="c23e4567-e89b-42d3-a456-426614174099";
-  const drifted=Object.defineProperties({},descriptors) as typeof f.audit;
+  const drifted={...f.audit,row:{...f.audit.row,population_query_id:"c23e4567-e89b-42d3-a456-426614174099"}};
   mocks.readActual.mockResolvedValueOnce(f.audit).mockResolvedValueOnce(drifted);
   await expect(issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"}))
    .rejects.toThrow(/ACTUAL_POST_OR_GROUP_DRIFT/);

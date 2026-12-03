@@ -12,6 +12,8 @@ import {p5ConditionalStage14Id} from "../server/lib/disruption/phase5Conditional
 import {digestP5Stage24ReviewedReceipt,type P5Stage24ReviewedT24Receipt} from "../server/lib/disruption/phase5T24WitnessedLaterHorizonGuard_v39";
 import {P6_T24_CUSTODY_SCHEMA,p6T24WitnessCustodyPath,p6T24WitnessCustodyPreimage} from "../server/lib/disruption/phase6PrivateT24WitnessReceiptTransport_v39.mjs";
 import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGroup,issueP6ConditionalPostReceipt,privateP6ConditionalPostReviewEnvelope,readP6ActualConditionalPostOriginal} from "../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39";
+import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
+import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
 import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
@@ -472,4 +474,18 @@ it("retains eligible base T6 review without optional paired POST authority when 
   cohortStartUtc:f.scope.frozenStudyStartUtc,candidates:[{flightInstanceId:f.flight,expectedSelectedTNativeUtc:f.permit.selectedTNativeUtc,expectedPacketSha256:sha(f.prePacketBytes),boundSourceQueryDigests:[f.permit.queryDigestSha256]}]});
  expect(page).toMatchObject({candidateCount:1,eligibleCount:0,unavailableCount:1,providerCalls:0,databaseWrites:0});
  expect(page.privateDecisions[0]).toMatchObject({status:"CONDITIONAL_T6_UNAVAILABLE_OR_AMBIGUOUS",reason:"T6_CLOCK_RETENTION_OR_WATERMARK"});
+});
+
+it("T224 standalone source evidence uses actual conditional T6 SQL and genuine ID-less POST matching, not native or T24 reads",async()=>{
+ const f=await fixture();
+ const pre=verifyP6ProspectiveConditionalPreReceipt(f.trust,f.wire,t("05:04")).receipt;
+ f.state.now="2035-11-25T14:00:30.000Z";f.state.calls=[];
+ const evidence=await readP6StandaloneT6ActualEvidence(f.sourcePool,sha(f.prePacketBytes),pre,f.input.committedPost);
+ expect(evidence.anchor).toMatchObject({flightInstanceId:f.flight,horizon:"T-6h",snapshotId:"9002"});
+ expect(evidence.reportedScheduledUtc).toBe(t("12:30"));
+ expect(f.state.calls.filter((c:Call)=>c.sql===P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL)).toHaveLength(1);
+ expect(f.state.calls.filter((c:Call)=>c.sql===P6_POST_PARTITION_PRE_SQL||c.kind==="metadata"||c.kind==="custody")).toHaveLength(0);
+ f.replacePost([f.movement(t("12:30")),f.movement(t("12:35"))]);
+ await expect(readP6StandaloneT6ActualEvidence(f.sourcePool,sha(f.prePacketBytes),pre,f.input.committedPost)).rejects.toThrow("POST_MISSING_OR_AMBIGUOUS_SERVICE");
+ expect(f.state.insertAttempts).toBe(0);
 });

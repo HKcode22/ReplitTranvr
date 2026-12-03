@@ -13,8 +13,8 @@ import type {P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleR
 import {readP6ConditionalSchedulePolicy,verifyP6ConditionalCommittedSchedulePair,conditionalScheduleReceiptSha256,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust,type P6ConditionalSchedulePolicy} from "./phase6ConditionalScheduleReceipts_v39";
 import {decideP5LaterPreEvidencePath,type P5LaterPreEvidenceChoice} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 import {requireP6StandaloneT6ReceiptPair,readP6StandaloneT6SchedulePolicy,standaloneT6ReceiptSha256,type P6StandaloneT6ReceiptResult,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
-import {readP6CommittedPostOutcomeObservability,requireP6CommittedPostOutcomeObservability,type P6PostCommittedScope,type P6PostPreservationAnchor} from "./phase6ActualPostOutcomeObservability_v39";
-import {requireP6StandaloneT6ActualPostIssue,type P6StandaloneT6ActualPostIssue} from "./phase6StandaloneT6PostReceiptProducer_v39";
+import type {P6PostCommittedScope,P6PostPreservationAnchor} from "./phase6ActualPostOutcomeObservability_v39";
+import {requireP6StandaloneT6ActualPostIssue,readP6StandaloneT6ActualEvidence,type P6StandaloneT6ActualPostIssue} from "./phase6StandaloneT6PostReceiptProducer_v39";
 const TABLE="phase7_private.derived_release_bundle_v39",H=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const at=conditionalScheduleClock,sha=(v:string|Buffer)=>createHash("sha256").update(v).digest("hex");
@@ -307,17 +307,12 @@ export async function settleP7StandaloneT6ConditionalSchedule(input:{trust:P6Sta
  const t6=group.fragments.filter(f=>f.packet.rows.length===1&&f.packet.rows[0].horizon==="T-6h");
  if(t6.length!==1||hash(t6[0].packet)!==pre.t6OriginalPacketSha256||hash(t6)!==post.fragmentsSha256||hash(issued.privateAnchor)!==post.preAnchorSha256)
   hold("STANDALONE_T6_FRAGMENT_CHANGED");
- const actual=await readP6CommittedPostOutcomeObservability(input.sourcePool,input.committedPost);
- requireP6CommittedPostOutcomeObservability(actual);
- const matching=actual.privateDecisions.filter(d=>d.draft.flightInstanceId===pre.observation.serviceKey&&d.draft.horizon==="T-6h"),
-  anchors=actual.privatePreservationAnchors.filter(a=>a.flightInstanceId===pre.observation.serviceKey&&a.horizon==="T-6h");
- if(matching.length!==1||anchors.length!==1||hash(anchors[0])!==hash(issued.privateAnchor)||
-  matching[0].reportedScheduledUtc!==post.observation.scheduledDepartureUtc||
-  matching[0].postResponseSha256!==post.observation.sourceResponseSha256||matching[0].postDecodedBodySha256!==post.observation.sourceBodySha256||
-  actual.privateSourceQueryId!==post.observation.sourceQueryId||actual.privateSourceResponseSha256!==post.observation.sourceResponseSha256||
-  actual.privateOriginalAvailableAtUtc!==post.observation.sourceAvailableUtc||actual.privateSourceExpiresAtUtc!==post.observation.sourceExpiresUtc||
-  actual.privateSourcePlannedUtc!==post.observation.sourcePlannedUtc||at(actual.privateObservedDbClockUtc)<at(group.observedAtUtc)||
-  at(actual.privateObservedDbClockUtc)-at(issued.privateObservedDbClockUtc)>120000)
+ const actual=await readP6StandaloneT6ActualEvidence(input.sourcePool,taskSha,{observation:pre.observation,sourceScope:issued.privateSourceScope},input.committedPost);
+ if(hash(actual.anchor)!==hash(issued.privateAnchor)||actual.reportedScheduledUtc!==post.observation.scheduledDepartureUtc||
+  actual.source.queryId!==post.observation.sourceQueryId||actual.source.responseSha256!==post.observation.sourceResponseSha256||
+  actual.source.bodySha256!==post.observation.sourceBodySha256||actual.source.availableAtUtc!==post.observation.sourceAvailableUtc||
+  actual.source.expiresAtUtc!==post.observation.sourceExpiresUtc||actual.source.plannedAtUtc!==post.observation.sourcePlannedUtc||
+  at(actual.observedDbClockUtc)<at(group.observedAtUtc)||at(actual.observedDbClockUtc)-at(issued.privateObservedDbClockUtc)>120000)
   hold("STANDALONE_ACTUAL_POST_READBACK_DRIFT");
  const candidate=prepareP7StandaloneT6ConditionalBundle({trust:input.trust,result:issuedPair,contract:input.contract,fragment:t6[0],preAnchor:issued.privateAnchor,fragments:t6});
  const validated=validateP7StandaloneT6ConditionalBundle(input.contract,candidate.bundle),approvalSha256=hash({
