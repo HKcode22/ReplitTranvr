@@ -1,7 +1,8 @@
-// Offline evidence projection. No network, provider, database, signing or mutation.
+// Evidence projection is offline by default. Explicit release metadata mode uses GitHub GET only; no provider, database, signing or mutation.
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 
 // Canonical recovery register parsing and validation, shared with the
 // existing offline CI. Projection does not change approved closure decisions.
@@ -104,6 +105,21 @@ const date=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\dT/.test(x)&&Number.isFinite(
 const workflowPath=x=>typeof x==='string'&&/^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/.test(x);
 const runStates=new Set(['queued','in_progress','completed','waiting','requested','pending']);
 const terminalConclusions=new Set(['success','failure','cancelled','timed_out','neutral','skipped','action_required','stale','startup_failure']);
+// Validate the independently supplied scope before reading either endpoint.
+const releasePaths=x=>Array.isArray(x)&&x.every(workflowPath)&&new Set(x).size===x.length;
+function exactReleaseScope(head,requiredPaths,retryableOfflinePaths,invalid){
+ if(!sha(head)||!releasePaths(requiredPaths)||requiredPaths.length===0||!releasePaths(retryableOfflinePaths)||
+    retryableOfflinePaths.some(x=>!requiredPaths.includes(x)))invalid();
+}
+const positiveId=x=>Number.isSafeInteger(x)&&x>0;
+const checkName=x=>typeof x==='string'&&x.length>0&&x.length<=256&&!/[\x00-\x1f\x7f]/.test(x);
+const checkKey=(runId,n)=>JSON.stringify([runId,n]);
+function exactCheckScope(head,requiredJobs,expectedTotal,invalid){
+ if(!sha(head)||!Array.isArray(requiredJobs)||requiredJobs.length===0||
+    !requiredJobs.every(j=>j&&positiveId(j.runId)&&checkName(j.name))||
+    new Set(requiredJobs.map(j=>checkKey(j.runId,j.name))).size!==requiredJobs.length||
+    !Number.isSafeInteger(expectedTotal)||expectedTotal<requiredJobs.length||expectedTotal>1000)invalid();
+}
 // Shared exact-page reader: both endpoints must prove complete, ordered page
 // cardinality before their endpoint-specific identities are interpreted.
 function exactReleaseRows(pages,field,invalid){
@@ -122,9 +138,7 @@ function exactReleaseLifecycle(r){
 }
 export function reviewExactReleaseCi({head,requiredPaths,retryableOfflinePaths=[],pages,checks}={}){
  const invalid=()=>{throw Error('HOLD_EXACT_RELEASE_CI_METADATA');};
- const validPaths=x=>Array.isArray(x)&&x.every(workflowPath)&&new Set(x).size===x.length;
- if(!sha(head)||!validPaths(requiredPaths)||requiredPaths.length===0||!validPaths(retryableOfflinePaths)||
-    retryableOfflinePaths.some(x=>!requiredPaths.includes(x)))invalid();
+ exactReleaseScope(head,requiredPaths,retryableOfflinePaths,invalid);
  const rows=exactReleaseRows(pages,'workflow_runs',invalid),ids=new Set(),paths=new Set(),total=rows.length;
  for(const r of rows){
   if(!r||!Number.isSafeInteger(r.id)||r.id<1||ids.has(r.id)||!workflowPath(r.path)||paths.has(r.path)||
@@ -173,13 +187,8 @@ export function reviewExactReleaseCi({head,requiredPaths,retryableOfflinePaths=[
 // release authorization; the workflow-level reviewer remains independent.
 export function reviewExactReleaseChecks({head,requiredJobs,expectedTotal,pages}={}){
  const invalid=()=>{throw Error('HOLD_EXACT_RELEASE_CHECK_METADATA');};
- const pos=x=>Number.isSafeInteger(x)&&x>0;
- const name=x=>typeof x==='string'&&x.length>0&&x.length<=256&&!/[\x00-\x1f\x7f]/.test(x);
- const key=(runId,n)=>JSON.stringify([runId,n]);
- if(!sha(head)||!Array.isArray(requiredJobs)||requiredJobs.length===0||
-    !requiredJobs.every(j=>j&&pos(j.runId)&&name(j.name))||
-    new Set(requiredJobs.map(j=>key(j.runId,j.name))).size!==requiredJobs.length||
-    !Number.isSafeInteger(expectedTotal)||expectedTotal<requiredJobs.length||expectedTotal>1000)invalid();
+ const pos=positiveId,name=checkName,key=checkKey;
+ exactCheckScope(head,requiredJobs,expectedTotal,invalid);
  const raw=exactReleaseRows(pages,'check_runs',invalid),total=raw.length,rows=[],ids=new Set(),keys=new Set(),suiteRuns=new Map(),runSuites=new Map();
  for(const r of raw){
   const match=typeof r?.details_url==='string'&&/^https:\/\/github\.com\/HKcode22\/ReplitTranvr\/actions\/runs\/([1-9][0-9]*)\/job\/([1-9][0-9]*)$/.exec(r.details_url);
@@ -207,6 +216,29 @@ export function reviewExactReleaseChecks({head,requiredJobs,expectedTotal,pages}
   status:metadataPassed?'REVIEWED_CHECK_METADATA_SUCCESS_NOT_DEPLOY_AUTHORITY':'REVIEWED_CHECK_METADATA_INCOMPLETE',
   independentReleaseReviewVerified:false,workflowAttemptVerified:false,jobStepEvidenceVerified:false,productionDeploymentVerified:false,
   githubMutations:0,databaseWrites:0,providerCalls:0,phase6PaidGo:false};
+}
+
+// One reusable acquisition adapter for the existing combined reviewer. The
+// required paths and jobs are supplied from review, never inferred from GETs.
+export function collectExactReleaseCi(scope,readPages){
+ const invalid=()=>{throw Error('HOLD_EXACT_RELEASE_READ_SCOPE');};
+ if(!scope||!['checks|head|requiredPaths','checks|head|requiredPaths|retryableOfflinePaths'].includes(Object.keys(scope).sort().join('|'))||
+    !scope.checks||Object.keys(scope.checks).sort().join('|')!=='expectedTotal|requiredJobs'||typeof readPages!=='function')invalid();
+ const {head,requiredPaths,retryableOfflinePaths=[],checks}=scope;
+ exactReleaseScope(head,requiredPaths,retryableOfflinePaths,invalid);
+ exactCheckScope(head,checks.requiredJobs,checks.expectedTotal,invalid);
+ const repo='repos/HKcode22/ReplitTranvr';
+ const pages=readPages(repo+'/actions/runs?head_sha='+head+'&event=pull_request&per_page=100');
+ const checkPages=readPages(repo+'/commits/'+head+'/check-runs?per_page=100');
+ const result=reviewExactReleaseCi({head,requiredPaths,retryableOfflinePaths,pages,checks:{...checks,pages:checkPages}});
+ // The older mutating owner path requires all observed workflow runs green.
+ // Keep that stronger boundary visible; no additional workflow failure may
+ // disappear behind a passing selected scope or an empty/skipped job list.
+ return {...result,completeObservedCiPassed:result.metadataPassed&&result.allObservedSuccessful};
+}
+function githubReleasePages(endpoint){
+ return JSON.parse(execFileSync('gh',['api','--method','GET','--paginate','--slurp',endpoint],
+  {encoding:'utf8',timeout:30000,maxBuffer:32*1024*1024,stdio:['ignore','pipe','ignore']}));
 }
 
 // I219/T216: canonical, queryless, no-provider inventory. Existing F and S
@@ -366,6 +398,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   }else if(process.argv.length===5&&process.argv[2]==='--project-register'){
    const projected=projectRecoveryRegister(readFileSync(process.argv[3],'utf8'),JSON.parse(readFileSync(process.argv[4],'utf8')));
    process.stdout.write(JSON.stringify(projected,null,2)+'\n');
+  }else if(process.argv.length===4&&process.argv[2]==='--release-ci-github'){
+   const result=collectExactReleaseCi(JSON.parse(readFileSync(process.argv[3],'utf8')),githubReleasePages);
+   process.stdout.write(JSON.stringify(result,null,2)+'\n');
+   if(!result.completeObservedCiPassed)process.exitCode=2;
   }else if(process.argv.length===4&&process.argv[2]==='--release-ci'){
    const result=reviewExactReleaseCi(JSON.parse(readFileSync(process.argv[3],'utf8')));
    process.stdout.write(JSON.stringify(result,null,2)+'\n');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildProgressReport, renderProgressMarkdown, reviewExactReleaseCi, reviewExactReleaseChecks, buildFullFsEngineeringCensus, renderFullFsEngineeringCensusMarkdown} from '../scripts/v39_phase5b_progress_report_v39.mjs';
+import {buildProgressReport, renderProgressMarkdown, reviewExactReleaseCi, reviewExactReleaseChecks, collectExactReleaseCi, buildFullFsEngineeringCensus, renderFullFsEngineeringCensusMarkdown} from '../scripts/v39_phase5b_progress_report_v39.mjs';
 const matrix=JSON.parse(readFileSync(new URL('../data-collection/phase5b/closure-matrix.json',import.meta.url)));
 const evidence={observedAtUtc:'2026-11-27T13:32:00Z',mainSha:'2b9cb404da863aede54d9069e440ff32bcf6d00e',sampleLimit:100,runs:[
  {id:1,lane:'SOURCE',headSha:'2b9cb404da863aede54d9069e440ff32bcf6d00e',status:'in_progress',conclusion:null},
@@ -924,4 +924,23 @@ test('T207 combined existing release review links exact jobs to exact reviewed P
   {...input,pages:evidencePages(runs.map((r,i)=>i===0?{...r,id:12345}:r))},
   {...input,checks:{...checks,pages:checkPages(raw.map((r,i)=>i===0?{...r,status:'in_progress',conclusion:null}:r))}},
  ])assert.throws(()=>reviewExactReleaseCi(bad),/HOLD_EXACT_RELEASE_CI_METADATA/);
+});
+
+test('T207 existing combined reviewer reads exact GitHub workflow and job inventories once each',()=>{
+ const raw=checkFixture.filter(x=>x.name==='fixed-metadata-only'||x.name==='conditional-query-owner-real-pg16'||x.name==='offline-safety');
+ const runId=r=>Number(r.details_url.match(/\/runs\/(\d+)\//)[1]);
+ const runs=[...new Set(raw.map(runId))].map((id,i)=>({...exactRows[0],id,head_sha:checkHead,path:'.github/workflows/combined-'+i+'.yml'}));
+ const scope={head:checkHead,requiredPaths:runs.map(r=>r.path),checks:{requiredJobs:raw.map(j=>({runId:runId(j),name:j.name})),expectedTotal:raw.length}};
+ const endpoints=[],read=endpoint=>{endpoints.push(endpoint);return endpoint.includes('/actions/runs?')?evidencePages(runs):checkPages(raw);};
+ const good=collectExactReleaseCi(scope,read);
+ assert.deepEqual(endpoints,['repos/HKcode22/ReplitTranvr/actions/runs?head_sha='+checkHead+'&event=pull_request&per_page=100','repos/HKcode22/ReplitTranvr/commits/'+checkHead+'/check-runs?per_page=100']);
+ assert.equal(good.completeObservedCiPassed,true);assert.equal(good.independentReleaseReviewVerified,false);assert.equal(good.githubMutations,0);assert.equal(good.phase6PaidGo,false);
+ for(const bad of [{...scope,head:'other'},{...scope,pages:[]},{...scope,requiredPaths:[]},{...scope,checks:{...scope.checks,pages:[]}},{...scope,checks:{...scope.checks,requiredJobs:[]}}]){
+  endpoints.length=0;assert.throws(()=>collectExactReleaseCi(bad,read),/HOLD_EXACT_RELEASE_READ_SCOPE/);assert.equal(endpoints.length,0);
+ }
+ const extra={...runs[0],id:123456,path:'.github/workflows/other.yml',conclusion:'failure'};
+ const failed=collectExactReleaseCi(scope,p=>p.includes('/actions/runs?')?evidencePages([...runs,extra]):checkPages(raw));
+ assert.equal(failed.metadataPassed,true);assert.equal(failed.completeObservedCiPassed,false);
+ assert.throws(()=>collectExactReleaseCi(scope,p=>{if(p.includes('/actions/runs?'))throw Error('transport');return checkPages(raw);}),/transport/);
+ assert.throws(()=>collectExactReleaseCi(scope,p=>p.includes('/actions/runs?')?evidencePages(runs):[]),/HOLD_EXACT_RELEASE_CHECK_METADATA/);
 });
