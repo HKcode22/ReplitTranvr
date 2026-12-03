@@ -5,11 +5,13 @@ import {P5_CD_V0087_OFFSETS_MS,P5_CD_LEGACY_PRE_EARLY_MS,P5_CD_PRE_COMMIT_MARGIN
  P5_CD_PRE_LOOKAHEAD_MS,P5_CD_LEGACY_PRE_ROUTING_MS,classifyP5CdLegacyPreLeadMs,
  P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,
  p5CdProspectivePreTimingReviewPreimageV1,previewP5CdProspectivePreTiming,
- readP5CdProspectivePreTimingPolicyV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
+ readP5CdProspectivePreTimingPolicyV1,claimP5CdProspectiveSignedRosterDueTasksV39} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
 import {PRE_HORIZON_OFFSET_MIN} from "../server/lib/disruption/preSnapshotBuilder_v3";
 import {
  decideP5CdUpcomingDueWindow,waitP5CdGithubSignedDueWindow
 } from "../server/lib/disruption/phase5CdGithubDbClockLookahead_v39";
+import {requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
+import {claimP5CdQueuedT24RosterTask} from "../server/lib/disruption/phase5CdGithubQueuedT24Witness_v39";
 import type {P5CdVerifiedTaskPacket}
  from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
 const native="2035-11-25T12:00:00.000Z";
@@ -40,6 +42,22 @@ function prospectivePolicy(){
  return {bytes,policySha256,policy:readP5CdProspectivePreTimingPolicyV1(
   bytes,policySha256,prospectiveManifestSha256,prospectiveProtocolSha256,
   timingReviewWire(policySha256),timingReviewPublicKeyPem,timingReviewFingerprint)};
+}
+function prospectiveTimingEnv(){
+ const {bytes,policySha256}=prospectivePolicy(),wire=timingReviewWire(policySha256);
+ return {...env(),V39_P5_MANIFEST_SHA256:prospectiveManifestSha256,
+  P5_CD_GH_PROSPECTIVE_PRE_TIMING_ENABLED:"1",
+  P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_BASE64:bytes.toString("base64"),
+  P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_SHA256:policySha256,
+  P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEW_BASE64:Buffer.from(JSON.stringify(wire)).toString("base64"),
+  P5_CD_GH_PROSPECTIVE_PRE_TIMING_PROTOCOL_SHA256:prospectiveProtocolSha256,
+  P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(timingReviewPublicKeyPem).toString("base64"),
+  P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEWER_FINGERPRINT_SHA256:timingReviewFingerprint};
+}
+function prospectivePackets(){
+ return new Map<string,P5CdVerifiedTaskPacket>([[hash,{packetSha256:hash,permit:{
+  manifestSha256:prospectiveManifestSha256,horizon:"T-6h",selectedTNativeUtc:native
+ } as P5CdVerifiedTaskPacket["permit"]}]]);
 }
 function packets(){
  return new Map<string,P5CdVerifiedTaskPacket>([[
@@ -312,5 +330,65 @@ describe("S024 I204/T201 prospective geometry preview, no admission",()=>{
    .toThrow("INVALID_PROSPECTIVE_TIMING_BINDING");
   expect(()=>previewP5CdProspectivePreTiming(policy,"a".repeat(64),"T-6h",native,native))
    .toThrow("INVALID_PROSPECTIVE_TIMING_BINDING");
+ });
+ it("uses the signed prospective profile only for its exact manifest and SQL profile",async()=>{
+  const e=prospectiveTimingEnv(),release=requireP5CdGithubPreRelease(e),profile=release.prospectiveTimingPolicy!;
+  const p=prospectivePackets();
+  expect(profile.manifestSha256).toBe(prospectiveManifestSha256);
+  expect(decideP5CdUpcomingDueWindow("2035-11-25T05:44:59.000Z",p,{prospectiveTimingPolicy:profile}))
+   .toEqual({status:"WAIT_FOR_SIGNED_CUTOFF",waitMs:1000,eligibleSignedCutoffs:1});
+  expect(decideP5CdUpcomingDueWindow("2035-11-25T05:45:00.000Z",p,{prospectiveTimingPolicy:profile}).status)
+   .toBe("DUE_WINDOW");
+  expect(decideP5CdUpcomingDueWindow("2035-11-25T05:45:00.000Z",p).status)
+   .toBe("NO_NEAR_SIGNED_CUTOFF");
+  expect(()=>decideP5CdUpcomingDueWindow("2035-11-25T05:45:00.000Z",packets(),{prospectiveTimingPolicy:profile}))
+   .toThrow("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
+
+  const sqls:string[]=[],sleeps:number[]=[];let n=0;
+  const db={query:async(sql:string,args:unknown[])=>{
+   sqls.push(sql);expect(args).toEqual([profile.manifestSha256,profile.protocolSha256,
+    profile.policySha256,profile.reviewSha256,profile.reviewerFingerprintSha256]);
+   return{rows:[{now_utc:new Date(++n===1?"2035-11-25T05:44:59.000Z":"2035-11-25T05:45:00.000Z"),
+    role:"phase5_fids_pre_writer_prod_20261107",timing_profile_matched:true}]};
+  }};
+  const result=await waitP5CdGithubSignedDueWindow(e,db,p,async ms=>{sleeps.push(ms)},
+   {prospectiveTimingPolicy:profile});
+  expect(result.status).toBe("DUE_WINDOW");expect(sleeps).toEqual([1000]);
+  expect(sqls).toHaveLength(2);expect(sqls.every(x=>x.includes("phase5_cd_pre_timing_profile_matches_v39"))).toBe(true);
+ });
+ it("claims through the prospective SQL overload only with an in-process verified policy",async()=>{
+  const {policy}=prospectivePolicy();let sql="",args:unknown[]=[];
+  const db={query:async(s:string,a:unknown[])=>{sql=s;args=a;return{rows:[]};}};
+  expect(await claimP5CdProspectiveSignedRosterDueTasksV39(db,"cd-prospect-01",[hash],["T-6h"],policy,1,60))
+   .toEqual([]);
+  expect(sql).toContain("phase5_cd_claim_signed_roster_prospective_v39");
+  expect(args).toEqual([[hash],["T-6h"],"cd-prospect-01",prospectiveManifestSha256,
+   prospectiveProtocolSha256,policy.policySha256,policy.reviewSha256,timingReviewFingerprint,1,60]);
+  await expect(claimP5CdProspectiveSignedRosterDueTasksV39(db,"cd-prospect-01",[hash],["T-6h"],{...policy},1,60))
+   .rejects.toThrow("PROSPECTIVE_SIGNED_ROSTER_OR_VERIFIED_PROFILE_INVALID");
+ });
+ it("routes the isolated T24 worker through the same verified profile claim",async()=>{
+  const {policy}=prospectivePolicy();let sql="",args:unknown[]=[];
+  const db={query:async(s:string,a:unknown[])=>{sql=s;args=a;return{rows:[]};}};
+  expect(await claimP5CdQueuedT24RosterTask(db,"cd-t24-gh-12345",hash,
+   prospectiveManifestSha256,policy)).toEqual([]);
+  expect(sql).toContain("phase5_cd_claim_signed_roster_prospective_v39");
+  expect(args).toEqual([[hash],["T-24h"],"cd-t24-gh-12345",
+   prospectiveManifestSha256,prospectiveProtocolSha256,policy.policySha256,
+   policy.reviewSha256,timingReviewFingerprint,1,90]);
+  await expect(claimP5CdQueuedT24RosterTask(db,"cd-t24-gh-12345",hash,
+   "a".repeat(64),policy)).rejects.toThrow(
+    "PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
+ });
+ it("requires all reviewed timing inputs and refuses a DB profile mismatch before waiting",async()=>{
+  expect(()=>requireP5CdGithubPreRelease({...env(),P5_CD_GH_PROSPECTIVE_PRE_TIMING_ENABLED:"1"}))
+   .toThrow("INCOMPLETE_PROSPECTIVE_TIMING_PROFILE");
+  const e=prospectiveTimingEnv(),profile=requireP5CdGithubPreRelease(e).prospectiveTimingPolicy!;
+  let calls=0;
+  await expect(waitP5CdGithubSignedDueWindow(e,{query:async()=>{calls++;return{rows:[{
+   now_utc:new Date("2035-11-25T05:44:59.000Z"),role:"phase5_fids_pre_writer_prod_20261107",timing_profile_matched:false
+  }]};}},prospectivePackets(),async()=>{},{prospectiveTimingPolicy:profile}))
+   .rejects.toThrow("PROSPECTIVE_TIMING_PROFILE_NOT_INSTALLED_OR_MISMATCHED");
+  expect(calls).toBe(1);
  });
 });

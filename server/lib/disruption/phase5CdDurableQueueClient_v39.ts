@@ -327,13 +327,43 @@ export async function claimP5CdSignedRosterDueTasksV39(
   "SELECT * FROM clean.phase5_cd_claim_signed_roster_v39("+
   "$1::text[],$2::text[],$3,$4,$5)",
   [packetShas,horizons,owner,limit,leaseSeconds]));
- if(rows.length>limit)reject("SIGNED_CLAIM_OVER_RETURNED");
+ return validateSignedClaimRows(rows,owner,packetShas,horizons,limit,"SIGNED_CLAIM");
+}
+/** S024: claim only the exact manifest/profile whose independent Ed25519
+ * review was verified by this process. Legacy manifests keep using the
+ * unchanged V0092 three-minute claim function above. */
+export async function claimP5CdProspectiveSignedRosterDueTasksV39(
+ db:P5CdTaskExecutor,owner:string,packetShas:string[],horizons:P5CdHorizon[],
+ policy:P5CdProspectivePreTimingPolicyV1,limit=2,leaseSeconds=90
+):Promise<P5CdClaimedTask[]>{
+ if(!db||typeof db.query!=="function"||!WORKER.test(owner)||
+   !policy||!verifiedProspectiveTimingPolicies.has(policy)||
+   !Array.isArray(packetShas)||packetShas.length<1||packetShas.length>96||
+   packetShas.some(x=>!exactHash(x))||new Set(packetShas).size!==packetShas.length||
+   !Array.isArray(horizons)||horizons.length<1||horizons.length>3||
+   horizons.some(x=>!Object.hasOwn(P5_CD_V0087_OFFSETS_MS,x))||
+   new Set(horizons).size!==horizons.length||
+   !Number.isInteger(limit)||limit<1||limit>16||
+   !Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>120)
+  reject("PROSPECTIVE_SIGNED_ROSTER_OR_VERIFIED_PROFILE_INVALID");
+ const rows=getRows(await db.query(
+  "SELECT * FROM clean.phase5_cd_claim_signed_roster_prospective_v39("+
+  "$1::text[],$2::text[],$3,$4,$5,$6,$7,$8,$9,$10)",
+  [packetShas,horizons,owner,policy.manifestSha256,policy.protocolSha256,
+   policy.policySha256,policy.reviewSha256,policy.reviewerFingerprintSha256,
+   limit,leaseSeconds]));
+ return validateSignedClaimRows(rows,owner,packetShas,horizons,limit,"PROSPECTIVE_SIGNED_CLAIM");
+}
+function validateSignedClaimRows(rows:any[],owner:string,packetShas:string[],horizons:P5CdHorizon[],limit:number,label:string):P5CdClaimedTask[]{
+ if(rows.length>limit)reject(label+"_OVER_RETURNED");
  const packetSet=new Set(packetShas),horizonSet=new Set(horizons);
  const tasks=rows.map(taskFromDb);
  if(tasks.some(x=>!packetSet.has(x.packetSha256)||
      !horizonSet.has(x.horizon)||x.leaseOwner!==owner)||
    new Set(tasks.map(x=>x.taskId)).size!==tasks.length)
-  reject("SIGNED_DB_CLAIM_CONTAINS_UNREVIEWED_FLIGHT_OR_HORIZON");
+  reject(label==="SIGNED_CLAIM"?
+   "SIGNED_DB_CLAIM_CONTAINS_UNREVIEWED_FLIGHT_OR_HORIZON":
+   label+"_CONTAINS_UNREVIEWED_FLIGHT_OR_HORIZON");
  return tasks;
 }
 

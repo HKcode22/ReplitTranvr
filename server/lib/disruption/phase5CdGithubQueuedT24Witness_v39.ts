@@ -10,9 +10,10 @@
 import {createHash} from "node:crypto";
 import type {Pool} from "pg";
 import {
- claimP5CdSignedRosterDueTasksV39,markP5CdStage14WriteStartedV39,
+ claimP5CdSignedRosterDueTasksV39,claimP5CdProspectiveSignedRosterDueTasksV39,
+ markP5CdStage14WriteStartedV39,
  acknowledgeP5CdStage14PostCommitV39,
- type P5CdTaskExecutor
+ type P5CdTaskExecutor,type P5CdProspectivePreTimingPolicyV1
 } from "./phase5CdDurableQueueClient_v39";
 import {
  verifyP5CdFrozenRoster,bindP5CdTaskToFrozenPermit,resolveP5CdPhase7Pre,
@@ -61,6 +62,24 @@ export interface P5CdT24Deps{
  roster:P5CdFrozenRoster;
  files:P5CdFrozenRosterEntry[];
  phase7PreResolver?:P5CdPhase7PreResolver;
+ /** Must be the exact verified profile used by the read-only DB-clock wait. */
+ prospectiveTimingPolicy?:P5CdProspectivePreTimingPolicyV1;
+}
+/** Keep the T24 horizon on the same exact prospective profile selected by
+ * the preceding read-only clock wait. The client validates the in-process
+ * signature-verification marker before it can call the prospective SQL. */
+export async function claimP5CdQueuedT24RosterTask(
+ db:P5CdTaskExecutor,owner:string,packetSha256:string,manifestSha256:string,
+ timing?:P5CdProspectivePreTimingPolicyV1
+){
+ if(timing){
+  if(timing.manifestSha256!==manifestSha256)
+   deny("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
+  return claimP5CdProspectiveSignedRosterDueTasksV39(
+   db,owner,[packetSha256],["T-24h"],timing,1,90);
+ }
+ return claimP5CdSignedRosterDueTasksV39(
+  db,owner,[packetSha256],["T-24h"],1,90);
 }
 /** Fixed failure metadata, never provider bytes, raw SQL or credentials.
  * Only known local transaction/cutoff conflicts permit peer continuation. */
@@ -106,6 +125,16 @@ export async function runP5CdOneQueuedT24Witness(
  const released=requireP5CdGithubPreRelease(env,
   {allowReviewedT24Witness:true});
  requireP5CdT24DispatchEvent(env);
+ const timing=released.prospectiveTimingPolicy;
+ const waitedTiming=deps?.prospectiveTimingPolicy;
+ if((timing===undefined)!==(waitedTiming===undefined)||
+    (timing&&waitedTiming&&(
+     timing.manifestSha256!==waitedTiming.manifestSha256||
+     timing.protocolSha256!==waitedTiming.protocolSha256||
+     timing.policySha256!==waitedTiming.policySha256||
+     timing.reviewSha256!==waitedTiming.reviewSha256||
+     timing.reviewerFingerprintSha256!==waitedTiming.reviewerFingerprintSha256)))
+  deny("PROSPECTIVE_TIMING_PROFILE_CHANGED_AFTER_DB_CLOCK_WAIT");
  if(!deps||!deps.preDb||!deps.prePool||!deps.witnessPool||
     deps.prePool===deps.witnessPool||
     !Array.isArray(deps.files)||deps.files.length!==1||
@@ -117,6 +146,8 @@ export async function runP5CdOneQueuedT24Witness(
  const expected=[...packets.values()][0];
  if(expected.permit.horizon!=="T-24h")
   deny("T24_INDEPENDENT_WITNESS_FROZEN_SCOPE_MISSING");
+ if(timing&&expected.permit.manifestSha256!==timing.manifestSha256)
+  deny("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
  const witnessReview=required(expected.witnessReview,
    "T24_INDEPENDENT_WITNESS_FROZEN_SCOPE_MISSING");
  verifyP5T24PreWitnessCrossReview(
@@ -133,8 +164,8 @@ export async function runP5CdOneQueuedT24Witness(
  const owner="cd-t24-gh-"+env.GITHUB_RUN_ID;
  if(!/^[a-z0-9-]{10,96}$/.test(owner))
   deny("GITHUB_T24_RUN_ID_NOT_REVIEWED");
- const claims=await claimP5CdSignedRosterDueTasksV39(
-  deps.preDb,owner,[expected.packetSha256],["T-24h"],1,90);
+ const claims=await claimP5CdQueuedT24RosterTask(
+  deps.preDb,owner,expected.packetSha256,expected.permit.manifestSha256,timing);
  if(claims.length===0){
   return{
    schema:"v39.phase5.queued-t24-pre-independent-v0081-witness.v1",

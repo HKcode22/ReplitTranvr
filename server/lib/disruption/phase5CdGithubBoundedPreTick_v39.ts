@@ -14,7 +14,8 @@ import {
  type P5IndependentT24WitnessReview
 } from "./phase5T24PreIndependentWitnessChain_v39";
 import {
- claimP5CdSignedRosterDueTasksV39,markP5CdStage14WriteStartedV39,
+ claimP5CdSignedRosterDueTasksV39,claimP5CdProspectiveSignedRosterDueTasksV39,
+ markP5CdStage14WriteStartedV39,
  acknowledgeP5CdStage14PostCommitV39,reapP5CdExpiredLeasesOnceV39,P5_CD_V0087_OFFSETS_MS,
  type P5CdClaimedTask,type P5CdTaskExecutor
 } from "./phase5CdDurableQueueClient_v39";
@@ -294,9 +295,16 @@ export async function runP5CdGithubPreTick(
  // Explicit legacy/canary invocations retain their original recovery path.
  const reap=env.P5_CD_GH_PRIVATE_LATER_MODE==="PRIVATE_CURRENT_SCHEDULE"?
   []:await reapP5CdExpiredLeasesOnceV39(deps.db,64);
- const tasks=await claimP5CdSignedRosterDueTasksV39(
-  deps.db,opts.owner,[...deps.packets.keys()],
-  ["T-6h","T-90m"],limit,seconds);
+ const timing=release.prospectiveTimingPolicy;
+ if(timing&&[...deps.packets.values()].some(x=>x.permit.manifestSha256!==timing.manifestSha256))
+  hold("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
+ const tasks=timing?
+  await claimP5CdProspectiveSignedRosterDueTasksV39(
+   deps.db,opts.owner,[...deps.packets.keys()],
+   ["T-6h","T-90m"],timing,limit,seconds):
+  await claimP5CdSignedRosterDueTasksV39(
+   deps.db,opts.owner,[...deps.packets.keys()],
+   ["T-6h","T-90m"],limit,seconds);
  const results:P5CdTickRecord[]=[];
  for(const task of tasks){
   // STOP/rights may have been revoked between tasks in this process;

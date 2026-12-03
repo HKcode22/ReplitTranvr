@@ -13,7 +13,8 @@
  */
 import {P5_CD_V0087_OFFSETS_MS as OFFSETS,P5_CD_LEGACY_PRE_EARLY_MS as WINDOW_MS,
  P5_CD_PRE_LOOKAHEAD_MS as LOOKAHEAD_MS,classifyP5CdLegacyPreLeadMs,
- P5_CD_LEGACY_PRE_ROUTING_MS,type P5CdTaskExecutor} from "./phase5CdDurableQueueClient_v39";
+ P5_CD_LEGACY_PRE_ROUTING_MS,previewP5CdProspectivePreTiming,
+ type P5CdProspectivePreTimingPolicyV1,type P5CdTaskExecutor} from "./phase5CdDurableQueueClient_v39";
 import type {P5CdVerifiedTaskPacket}
  from "./phase5CdGithubBoundedPreTick_v39";
 import {requireP5CdGithubPreRelease}
@@ -31,6 +32,8 @@ function exactMs(value:unknown):number{
 export interface P5CdDueWindowOptions{
  /** Only dedicated PRE + separate Stage17/V0081 witness may schedule T24. */
  allowReviewedT24Witness?:true;
+ /** Exact independently signed S024 profile. Absence preserves legacy timing. */
+ prospectiveTimingPolicy?:P5CdProspectivePreTimingPolicyV1;
 }
 export interface P5CdDueWaitDecision{
  status:"DUE_WINDOW"|"WAIT_FOR_SIGNED_CUTOFF"|"NO_NEAR_SIGNED_CUTOFF";
@@ -55,11 +58,25 @@ export function decideP5CdUpcomingDueWindow(
   const native=exactMs(p.selectedTNativeUtc);
   const cutoff=native-OFFSETS[p.horizon as keyof typeof OFFSETS];
   if(!Number.isFinite(cutoff))stop("INVALID_NATIVE_T_CUTOFF");
-  const left=cutoff-now,state=classifyP5CdLegacyPreLeadMs(left);
+  const left=cutoff-now;
+  let earlyMs:number,state:"MISSED"|"EARLY"|"DUE",routingMs:number;
+  if(options.prospectiveTimingPolicy){
+   const policy=options.prospectiveTimingPolicy;
+   if(p.manifestSha256!==policy.manifestSha256)
+    stop("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
+   const preview=previewP5CdProspectivePreTiming(policy,policy.manifestSha256,
+    p.horizon,p.selectedTNativeUtc,new Date(now).toISOString());
+   earlyMs=policy.earlyWindowSecondsByHorizon[p.horizon]*1000;
+   state=preview.status;
+   routingMs=earlyMs+LOOKAHEAD_MS;
+  }else{
+   earlyMs=WINDOW_MS;state=classifyP5CdLegacyPreLeadMs(left);
+   routingMs=P5_CD_LEGACY_PRE_ROUTING_MS;
+  }
   if(state==="MISSED")continue;
   if(state==="DUE")hasDue=true;
-  if(left<=P5_CD_LEGACY_PRE_ROUTING_MS){
-   nearest=Math.min(nearest,left-WINDOW_MS);
+  if(left<=routingMs){
+   nearest=Math.min(nearest,left-earlyMs);
    eligibleSignedCutoffs++;
   }
  }
@@ -96,9 +113,15 @@ export async function waitP5CdGithubSignedDueWindow(
   ms=>new Promise(resolve=>setTimeout(resolve,ms)),
  options:P5CdDueWindowOptions={}
 ):Promise<P5CdDueWaitReport>{
- requireP5CdGithubPreRelease(env,options);
+ const release=requireP5CdGithubPreRelease(env,options);
  if(!db||typeof db.query!=="function"||typeof sleep!=="function")
   stop("MISSING_RESTRICTED_PRE_DB_CLOCK_READER");
+ if(options.prospectiveTimingPolicy&&
+   (!release.prospectiveTimingPolicy||
+    release.prospectiveTimingPolicy.policySha256!==options.prospectiveTimingPolicy.policySha256||
+    release.prospectiveTimingPolicy.reviewSha256!==options.prospectiveTimingPolicy.reviewSha256||
+    release.manifestSha256!==options.prospectiveTimingPolicy.manifestSha256))
+  stop("PROSPECTIVE_TIMING_PROFILE_NOT_BOUND_TO_RELEASE_GATE");
  // Keep one already verified restricted session for the bounded clock
  // wait. Do not repeat connection/SET ROLE/catalog checks every five
  // seconds. The per-poll current_user and release checks remain below.
@@ -108,12 +131,23 @@ export async function waitP5CdGithubSignedDueWindow(
  let first=NaN,last=NaN,polls=0,waitedMs=0;
  // 8-minute maximum; little 5-second sleeps avoid monopolizing runners.
  for(let i=0;i<=105;i++){
-  requireP5CdGithubPreRelease(env,options);
+  const liveRelease=requireP5CdGithubPreRelease(env,options);
+  if(options.prospectiveTimingPolicy&&
+    liveRelease.prospectiveTimingPolicy?.policySha256!==options.prospectiveTimingPolicy.policySha256)
+   stop("PROSPECTIVE_TIMING_PROFILE_CHANGED_DURING_WAIT");
   const row=(await (session??db).query(
-   "SELECT clock_timestamp() AS now_utc,current_user AS role"
+   options.prospectiveTimingPolicy?
+    "SELECT clock_timestamp() AS now_utc,current_user AS role,"+
+    "clean.phase5_cd_pre_timing_profile_matches_v39($1,$2,$3,$4,$5) AS timing_profile_matched":
+    "SELECT clock_timestamp() AS now_utc,current_user AS role",
+   options.prospectiveTimingPolicy?[options.prospectiveTimingPolicy.manifestSha256,
+    options.prospectiveTimingPolicy.protocolSha256,options.prospectiveTimingPolicy.policySha256,
+    options.prospectiveTimingPolicy.reviewSha256,options.prospectiveTimingPolicy.reviewerFingerprintSha256]:[]
   )).rows[0];
   if(row?.role!=="phase5_fids_pre_writer_prod_20261107")
    stop("NOT_EXISTING_STAGE30_SET_ONLY_PRE_ROLE");
+  if(options.prospectiveTimingPolicy&&row?.timing_profile_matched!==true)
+   stop("PROSPECTIVE_TIMING_PROFILE_NOT_INSTALLED_OR_MISMATCHED");
   const now=row?.now_utc instanceof Date?
     row.now_utc.toISOString():row?.now_utc;
   const ms=exactMs(now);
