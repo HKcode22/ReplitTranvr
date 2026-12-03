@@ -149,7 +149,8 @@ merge_exact(){
  [[ "$(statecheck "$repo" "$num" "$old" "$head")" == OPEN ]] || return 0
  j="$(pr "$repo" "$num")"
  jq -e '.mergeable=="MERGEABLE" and (.statusCheckRollup|length)>0 and all(.statusCheckRollup[];.status=="COMPLETED" and (.conclusion=="SUCCESS" or .conclusion=="SKIPPED" or .conclusion=="NEUTRAL"))' <<<"$j" >/dev/null || hold CHECK_ROLLUP
- if [[ "$(jq -r .isDraft <<<"$j")" == true ]];then gh pr ready "$num" -R "$repo";fi
+ # Draft promotion is an explicit owner action, never a cutover side effect.
+ jq -e '.isDraft==false' <<<"$j" >/dev/null || hold OWNER_DRAFT_PROMOTION_REQUIRED
  if [[ "$(gh api "repos/$repo" --jq .allow_merge_commit)" == true ]];then gh pr merge "$num" -R "$repo" --merge --match-head-commit "$head"
  elif [[ "$(gh api "repos/$repo" --jq .allow_squash_merge)" == true ]];then gh pr merge "$num" -R "$repo" --squash --match-head-commit "$head"
  else hold NO_REVIEWED_MERGE_METHOD;fi
