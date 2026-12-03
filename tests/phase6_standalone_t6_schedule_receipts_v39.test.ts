@@ -15,7 +15,7 @@ function fixture(){
  const p:P6StandaloneT6SchedulePolicy={schema:"v39.phase6.standalone-t6-conditional-schedule-policy.v1",reviewedCodeSha:"0123456789abcdef0123456789abcdef01234567",
   pairPolicy:{schema:"v39.phase5.conditional-schedule-pair-policy.v1",manifestSha256:h("manifest"),protocolSha256:h("protocol"),rightsSha256:h("rights"),effectiveUtc:t("04:00"),expiresUtc:"2035-11-26T00:00:00.000Z",
    preSignerSpkiSha256:fp(a.publicKey),postSignerSpkiSha256:fp(b.publicKey),endpoint:"PROVIDER_SCHEDULE_REVISION_ABS_GE_15_MIN",approvedSeparateTier:true},
-  contractSha256:h("contract"),profileSha256:h("profile"),sourceFreezeReviewPolicySha256:h("source freeze policy"),
+  standaloneNoT24ProtocolSha256:h("standalone protocol"),contractSha256:h("contract"),profileSha256:h("profile"),sourceFreezeReviewPolicySha256:h("source freeze policy"),
   missingT24ReviewPolicySha256:h("missing t24 policy"),independentReviewerSpkiSha256:fp(c.publicKey),
   researchExpiryUtc:"2035-11-30T00:00:00.000Z",firstRunDayIndex:1,lastRunDayIndex:4,independentSourceFreezeReviewRequired:true,
   independentT24MissingnessReviewRequired:true,physicalGateOutApproved:false,sourceMappingPersisted:false};
@@ -101,6 +101,10 @@ describe("S012 standalone T6 signed conditional receipts",()=>{
   const f=fixture();
   const aliasedPolicy={...f.p,independentReviewerSpkiSha256:f.p.pairPolicy.preSignerSpkiSha256},aliasedBytes=Buffer.from(JSON.stringify(aliasedPolicy));
   expect(()=>readP6StandaloneT6SchedulePolicy(aliasedBytes,sha(aliasedBytes))).toThrow(/EXACT_STANDALONE_POLICY/);
+  for(const protocol of [undefined,f.p.pairPolicy.protocolSha256,"malformed"]){
+   const bytes=Buffer.from(JSON.stringify({...f.p,standaloneNoT24ProtocolSha256:protocol}));
+   expect(()=>readP6StandaloneT6SchedulePolicy(bytes,sha(bytes))).toThrow(/EXACT_STANDALONE_POLICY/);
+  }
   expect(()=>signP6StandaloneT6SourceFreezeReview(f.trust,f.sourceFreezeReview,f.a.privateKey,t("05:20"))).toThrow(/SIGNER_PIN/);
   expect(()=>signP6StandaloneT6MissingT24Review(f.trust,f.missingT24Review,f.b.privateKey,t("05:30"))).toThrow(/SIGNER_PIN/);
   const late={...f.missingT24Review,reviewedAtUtc:t("05:41")};

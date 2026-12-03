@@ -22,7 +22,7 @@ import type {Phase7ReviewedTransformationProfile} from "../server/lib/disruption
 import {hashPhase7DurableCandidate as hash} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 
 const sha=(v:string|Buffer)=>createHash("sha256").update(v).digest("hex"),stamp=(h:string)=>`2035-11-25T${h}:00.000Z`;
-function fixture(){
+function fixture(standaloneReview:Record<string,unknown>={}){
  const preSigner=generateKeyPairSync("ed25519"),postSigner=generateKeyPairSync("ed25519"),reviewer=generateKeyPairSync("ed25519"),
   fp=(k:typeof preSigner.publicKey)=>sha(k.export({format:"der",type:"spki"})),H=(s:string)=>sha(s),
   contract:Phase7DerivedReleaseContract={schema:"v39.phase6.phase7-derived-release-contract.v2",version:"v01",featureDictionarySha256:H("dict"),termsReviewSha256:H("terms"),derivedWorkReviewSha256:H("work"),
@@ -41,13 +41,15 @@ function fixture(){
     expectedOperatorFlightNumber:"SQ78",expectedDestinationIcao:"YSSY",reviewedFrameSha256:frameSha256,reviewedT24WitnessReceipt:undefined,
     reviewedConfigSha256:H("config"),selectedTConfig:{milestone:"scheduled",version:"v1",artifactHash:H("selected")},
     expectedReviewedReleaseSha256:H("release"),expectedProviderContractSha256:H("provider"),slot:"HUB",
-    reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedProtocolSha256:H("protocol"),
-     reviewedOriginalResponseSha256:sourceResponseSha256,reviewedNativeTSemanticsSha256:H("native T"),missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED"}}
+    independentlyReviewedNativeTEvidenceSha256:H("native T"),
+    reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedProtocolSha256:H("standalone protocol"),
+     reviewedOriginalResponseSha256:sourceResponseSha256,reviewedNativeTSemanticsSha256:H("native T"),missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",
+     independentLaterAsOfAndMissingnessReviewAttested:true,...standaloneReview}}
   },prePacketBytes=Buffer.from(JSON.stringify(task)),stage14TaskPacketSha256=sha(prePacketBytes),
   p:P6StandaloneT6SchedulePolicy={schema:"v39.phase6.standalone-t6-conditional-schedule-policy.v1",reviewedCodeSha:task.reviewedCodeSha,
    pairPolicy:{schema:"v39.phase5.conditional-schedule-pair-policy.v1",manifestSha256:H("manifest"),protocolSha256:H("protocol"),rightsSha256:H("rights"),effectiveUtc:stamp("04:00"),expiresUtc:"2035-11-26T00:00:00.000Z",
     preSignerSpkiSha256:fp(preSigner.publicKey),postSignerSpkiSha256:fp(postSigner.publicKey),endpoint:"PROVIDER_SCHEDULE_REVISION_ABS_GE_15_MIN",approvedSeparateTier:true},
-   contractSha256:hash(contract),profileSha256:hash(profile),sourceFreezeReviewPolicySha256:H("freeze policy"),missingT24ReviewPolicySha256:H("missing policy"),independentReviewerSpkiSha256:fp(reviewer.publicKey),
+   standaloneNoT24ProtocolSha256:H("standalone protocol"),contractSha256:hash(contract),profileSha256:hash(profile),sourceFreezeReviewPolicySha256:H("freeze policy"),missingT24ReviewPolicySha256:H("missing policy"),independentReviewerSpkiSha256:fp(reviewer.publicKey),
    researchExpiryUtc:contract.researchExpiryUtc,firstRunDayIndex:1,lastRunDayIndex:4,independentSourceFreezeReviewRequired:true,independentT24MissingnessReviewRequired:true,physicalGateOutApproved:false,sourceMappingPersisted:false},
   policyBytes=Buffer.from(JSON.stringify(p)),trust={policyBytes,expectedPolicySha256:sha(policyBytes),prePublicKeyPem:preSigner.publicKey.export({format:"pem",type:"spki"}).toString(),
    postPublicKeyPem:postSigner.publicKey.export({format:"pem",type:"spki"}).toString(),independentReviewerPublicKeyPem:reviewer.publicKey.export({format:"pem",type:"spki"}).toString()},
@@ -175,6 +177,14 @@ describe("S012/T224 shared actual standalone PRE planning",()=>{
  it("rejects incomplete or mismatched signed task scope before source reads",async()=>{
   const f=fixture();planning(f);
   await expect(readP6ActualStandaloneT6PreGroup({...input(f),sourceScope:{...f.sourceScope,frameSha256:sha("wrong frame")}})).rejects.toThrow("STANDALONE_PRE_TASK_PACKET");
+  expect(mocks.readAnchor).not.toHaveBeenCalled();expect(mocks.readGroup).not.toHaveBeenCalled();
+ });
+ it("uses the distinct approved no-T24 protocol and existing missingness/native-semantics decision before any source read",async()=>{
+  for(const review of [{reviewedProtocolSha256:sha("protocol")},{reviewedProtocolSha256:sha("unapproved")},
+   {reviewedNativeTSemanticsSha256:sha("wrong semantics")},{independentLaterAsOfAndMissingnessReviewAttested:false}]){
+   const f=fixture(review);planning(f);
+   await expect(readP6ActualStandaloneT6PreGroup(input(f))).rejects.toThrow("MISSING_SIGNED_INDEPENDENT_STANDALONE_REVIEW");
+  }
   expect(mocks.readAnchor).not.toHaveBeenCalled();expect(mocks.readGroup).not.toHaveBeenCalled();
  });
  it("refuses wrong task or fragment even with a valid independent PRE receipt",async()=>{

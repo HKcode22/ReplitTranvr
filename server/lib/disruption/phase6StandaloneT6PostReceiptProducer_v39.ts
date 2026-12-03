@@ -8,6 +8,7 @@ import type {P6PostCommittedScope,P6PostPreservationAnchor} from "./phase6Actual
 import type {P6ConditionalPreReceipt,P6ConditionalPreSourceScope} from "./phase6ConditionalScheduleReceipts_v39";
 import {readP6ActualConditionalT6Anchor,readP6ActualConditionalPostOriginal,matchP6ActualConditionalPostService} from "./phase6ConditionalScheduleReceiptProducer_v39";
 import {P5_CONDITIONAL_STANDALONE_PACKET} from "./phase5ConditionalPreQueuePacket_v39";
+import {decideP5LaterPreEvidencePath} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 import {requireP6StandaloneT6PreReviewResult,signP6StandaloneT6PostReceipt,standaloneT6ReceiptSha256,verifyP6StandaloneT6ConditionalPair,
  readP6StandaloneT6SchedulePolicy,verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6PreCommit,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ReceiptResult,
  type P6StandaloneT6ScheduleReceiptTrust,type P6StandaloneT6PostReceipt} from "./phase6StandaloneT6ScheduleReceipts_v39";
@@ -79,7 +80,7 @@ function validateStandalonePreInput(input:P6StandaloneT6PreGroupInput){
  let packet:Record<string,any>;try{packet=JSON.parse(input.prePacketBytes.toString("utf8"));}catch{return hold("STAGE14_TASK_PACKET_JSON");}
  const permitValue=packet.prePermit as unknown;
  if(!permitValue||typeof permitValue!=="object"||Array.isArray(permitValue))hold("STAGE14_PRE_PERMIT_REQUIRED");
- const permit=permitValue as Record<string,any>,standalone=permit.reviewedStandaloneLaterNoT24;
+ const permit=permitValue as Record<string,any>;
  const s=Object.freeze({...input.sourceScope}),cfg=permit.selectedTConfig;
  if(packet.schema!==P5_CONDITIONAL_STANDALONE_PACKET||packet.reviewedCodeSha!==policy.reviewedCodeSha||
   !cfg||s.queryDigestSha256!==permit.queryDigestSha256||s.frameSha256!==permit.reviewedFrameSha256||
@@ -91,9 +92,13 @@ function validateStandalonePreInput(input:P6StandaloneT6PreGroupInput){
   permit?.manifestSha256!==o.manifestSha256||permit?.queryDigestSha256===undefined||permit?.expectedReviewedSourceRightsSha256!==o.rightsSha256||
   permit?.runDayIndex!==o.runDayIndex||permit?.airportIcao!==o.originIcao||permit?.expectedOperatorFlightNumber!==o.operatorFlightNumber||
   permit?.expectedDestinationIcao!==o.destinationIcao||permit?.reviewedFrameSha256===undefined||
-  permit?.reviewedT24WitnessReceipt!==undefined||standalone?.schema!=="v39.phase5.standalone-later-asof-no-t24.v1"||
-  standalone?.missingT24Class!=="HONEST_T24_UNOBSERVED_NOT_BACKFILLED"||standalone?.reviewedProtocolSha256!==o.protocolSha256||
-  standalone?.reviewedOriginalResponseSha256!==o.sourceResponseSha256)hold("STANDALONE_PRE_TASK_PACKET");
+  permit?.reviewedT24WitnessReceipt!==undefined)hold("STANDALONE_PRE_TASK_PACKET");
+ // Use the already reviewed standalone decision, not a second, weaker
+ // approximation or the distinct conditional SOURCE protocol digest.
+ if(decideP5LaterPreEvidencePath({horizon:permit.horizon,expectedSourceResponseSha256:permit.expectedSourceResponseSha256,
+  independentlyReviewedNativeTEvidenceSha256:permit.independentlyReviewedNativeTEvidenceSha256,
+  reviewedStandaloneLaterNoT24:permit.reviewedStandaloneLaterNoT24},policy.standaloneNoT24ProtocolSha256)!=="STANDALONE_ASOF_LATER_MISSING_T24")
+  hold("STANDALONE_PRE_TASK_PACKET");
 
  const sourcePre={observation:o,sourceScope:s};
  return {pre,preWire,o,s,taskSha,sourcePre};

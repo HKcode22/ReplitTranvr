@@ -24,6 +24,8 @@ export type P6StandaloneT6SchedulePolicy={
  schema:"v39.phase6.standalone-t6-conditional-schedule-policy.v1";
  reviewedCodeSha:string;
  pairPolicy:P5ConditionalSchedulePairPolicy;
+ /** Existing separately approved daily later-without-T24 protocol, not the SOURCE identity protocol. */
+ standaloneNoT24ProtocolSha256:string;
  contractSha256:string;
  profileSha256:string;
  sourceFreezeReviewPolicySha256:string;
@@ -73,7 +75,7 @@ export type P6StandaloneT6IndependentReviewWire={bodyBase64:string;signatureBase
 export type P6StandaloneT6IndependentReviews={sourceFreezeWire:P6StandaloneT6IndependentReviewWire;missingT24Wire:P6StandaloneT6IndependentReviewWire};
 export type P6StandaloneT6PairWire={preWire:P5ConditionalScheduleWire;postWire:P5ConditionalScheduleWire;commit:P6StandaloneT6PreCommit;committedPostScopeSha256:string;independentReviews:P6StandaloneT6IndependentReviews};
 
-const policyKeys=["schema","reviewedCodeSha","pairPolicy","contractSha256","profileSha256","sourceFreezeReviewPolicySha256","missingT24ReviewPolicySha256","independentReviewerSpkiSha256","researchExpiryUtc","firstRunDayIndex","lastRunDayIndex","independentSourceFreezeReviewRequired","independentT24MissingnessReviewRequired","physicalGateOutApproved","sourceMappingPersisted"] as const;
+const policyKeys=["schema","reviewedCodeSha","pairPolicy","standaloneNoT24ProtocolSha256","contractSha256","profileSha256","sourceFreezeReviewPolicySha256","missingT24ReviewPolicySha256","independentReviewerSpkiSha256","researchExpiryUtc","firstRunDayIndex","lastRunDayIndex","independentSourceFreezeReviewRequired","independentT24MissingnessReviewRequired","physicalGateOutApproved","sourceMappingPersisted"] as const;
 const pairKeys=["schema","manifestSha256","protocolSha256","rightsSha256","effectiveUtc","expiresUtc","preSignerSpkiSha256","postSignerSpkiSha256","endpoint","approvedSeparateTier"] as const;
 const preKeys=["schema","policySha256","t6OriginalPacketSha256","stage14TaskPacketSha256","sourceFreezeReviewPolicySha256","sourceFreezeReviewSha256","missingT24ReviewPolicySha256","missingT24ReviewSha256","missingT24ReviewAsOfUtc","observation"] as const;
 const postKeys=["schema","policySha256","preReviewSha256","t6OriginalPacketSha256","stage14TaskPacketSha256","sourceFreezeReviewPolicySha256","sourceFreezeReviewSha256","missingT24ReviewPolicySha256","missingT24ReviewSha256","committedPostScopeSha256","preAnchorSha256","fragmentsSha256","observation"] as const;
@@ -118,7 +120,8 @@ export function readP6StandaloneT6SchedulePolicy(bytes:Buffer,expectedSha256:str
  let p:P6StandaloneT6SchedulePolicy;try{p=JSON.parse(bytes.toString("utf8"));}catch{return hold("POLICY_JSON");}
  const q=p.pairPolicy;
  if(!exact(p,policyKeys)||p.schema!=="v39.phase6.standalone-t6-conditional-schedule-policy.v1"||!matches(C,p.reviewedCodeSha)||
-  ![p.contractSha256,p.profileSha256,p.sourceFreezeReviewPolicySha256,p.missingT24ReviewPolicySha256,p.independentReviewerSpkiSha256].every(x=>matches(H,x))||
+  ![p.contractSha256,p.profileSha256,p.sourceFreezeReviewPolicySha256,p.missingT24ReviewPolicySha256,p.independentReviewerSpkiSha256,p.standaloneNoT24ProtocolSha256].every(x=>matches(H,x))||
+  p.standaloneNoT24ProtocolSha256===q?.protocolSha256||
   !exact(q,pairKeys)||q.schema!=="v39.phase5.conditional-schedule-pair-policy.v1"||q.endpoint!=="PROVIDER_SCHEDULE_REVISION_ABS_GE_15_MIN"||q.approvedSeparateTier!==true||
   ![q.manifestSha256,q.protocolSha256,q.rightsSha256,q.preSignerSpkiSha256,q.postSignerSpkiSha256].every(x=>matches(H,x))||
   new Set([q.preSignerSpkiSha256,q.postSignerSpkiSha256,p.independentReviewerSpkiSha256]).size!==3||
