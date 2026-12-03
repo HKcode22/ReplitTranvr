@@ -1,0 +1,159 @@
+# December 2, 2026 — complete F/S nonpaid engineering census and release adoption checkpoint
+
+## Scope, authority and immutable facts
+
+This checkpoint is staged on draft [PR #997](https://github.com/HKcode22/ReplitTranvr/pull/997) for the **new I219/T216** queryless status projection under existing F034/F046 and S009/S011. It does not create another source of scientific authority, relax signed study cutoffs, add secret/role/provider/workflow, authorize production merge or enable paid collection. Historical scoped closures remain closed. It records all F and S entries below so they are not independently reclassified or repaired twice.
+
+* Production main: `fb8fcb8ef44d6e99935485e32d6e8fd3b7ab3461`, from merged [hotfix #998](https://github.com/HKcode22/ReplitTranvr/pull/998), adopted at 2026-12-03T00:33:55Z. Previous old main `1ac2bc80` remained responsible for repeated pre-hotfix watchdog failures.
+* New-main paused V0087 watchdog manual runs [47004944439](https://github.com/HKcode22/ReplitTranvr/actions/runs/47004944439), [47007660600](https://github.com/HKcode22/ReplitTranvr/actions/runs/47007660600) and [47009071576](https://github.com/HKcode22/ReplitTranvr/actions/runs/47009071576) succeeded. First exact log returned `EMPTY_OR_SAFE_RECOVERY`, `phase6PaidGo:false`, `unknownWriteAutomaticallyRetried:false`. Task result array was empty. Secret masking obscured numeric counters; do not invent moved-lease or provider-call quantities. **Native schedule recurrence and actual due nonempty disposition remain unproved**.
+* New-main controller [47006321776](https://github.com/HKcode22/ReplitTranvr/actions/runs/47006321776), at 2026-12-03T00:48Z, reported `PRIMARY_FIDS_EXPIRY / NO_SCHEDULE_RUN_ON_CURRENT_MAIN` before a current-main primary expiry run existed. Subsequently [scheduled run 47008864070](https://github.com/HKcode22/ReplitTranvr/actions/runs/47008864070), created 2026-12-03T01:07:12Z, completed both `primary-fids-expiry` and `phase7-expiry` real job steps successfully. A second controller check, recurring timing, independent deletion/storage readback and backup/PITR remain pending; do not erase the historical incident.
+* Latest reviewed 100 `main` Actions executions: **20 success, 69 skipped, 11 failed**; ten failures were on pre-hotfix `1ac2bc80` V0087 reaper, one on new-main controller. These are workflow executions, not 11 unique unresolved defects.
+* [PR #996](https://github.com/HKcode22/ReplitTranvr/pull/996) remains OPEN at `57cf3d15` with 88 commits/126 files, green 50-executed/33-skipped predecessor CI but **not merged**. It needs reconciliation of #998 hotfix and coordinated V0122, runtime/expiry/relay pins, CI, release review and protected adoption. [PR #997](https://github.com/HKcode22/ReplitTranvr/pull/997) remains DRAFT stacked on #996; former `2c856eec` passed five triggered checks, while the I219/T216 successor requires new exact-head CI. Branch ancestry must be reconciled; do not merge old base directly into main.
+* Earlier related open PRs #994/#995 (Day8 paid studies), #978, #969, #968, #967 and #966 are separate staged/historical work, not silently production adopted. Do not close, rebase, cherry-pick or delete them without per-path ancestry/custody review. No new paid activation is authorized by this checkpoint.
+
+## All 60 F tiers — canonical candidate statuses
+
+The matrix `data-collection/phase5b/closure-matrix.json` is authoritative for the complete next-action and evidence text. This table contains the *recorded* P0/P1 and operational classification, binary closure and a short excerpt only. **23 CLOSED** means narrowly evidenced correction, not guaranteed future recurrence or any global scientific acceptance; **37 NOT_CLOSED** includes **14 OPERATIONAL** and **23 P0/P1 SCIENTIFIC**.
+
+| ID | Risk | Recorded closure | Next action excerpt |
+|---|---|---|---|
+| F001 | OPERATIONAL | CLOSED | Preserve narrow correction; reopen only on material new evidence |
+| F002 | OPERATIONAL | CLOSED | Preserve narrow correction; reopen only on material new evidence |
+| F003 | P1_SCIENTIFIC | NOT_CLOSED | Reconcile each selected original opportunity and reservation/binding to actual terminal receipt and member counts. Unbound count is unknown, not observe... |
+| F004 | OPERATIONAL | CLOSED | Preserve narrow correction; reopen only on material new evidence |
+| F005 | P0_SCIENTIFIC | NOT_CLOSED | Genuine eligible tier-specific observations, cutoff-safe PRE and independent Packet B on original Day8; no native physical identity fabricated. |
+| F006 | OPERATIONAL | CLOSED | Preserve narrow correction; reopen only on material new evidence |
+| F007 | OPERATIONAL | NOT_CLOSED | Actual Dec1 01:46:31Z owner prewindow readback has eight zero counters and exactly two known actor-only SOURCE runs. Recheck at coordinated exact-main c... |
+| F008 | OPERATIONAL | NOT_CLOSED | Verify actual failure receipt lineage, not ACK Verify live fixed PREARM marker and exact child disposition after reviewed deployment; live logs are oper... |
+| F009 | OPERATIONAL | CLOSED | Preserve the narrowly evidenced correction; reopen only on material new evidence |
+| F010 | P0_SCIENTIFIC | NOT_CLOSED | Broad Phase6 postponed indefinitely; no automatic restart Dec1 or retimed original window. Genuine repeated prospective preservation and complete denomi... |
+| F011 | OPERATIONAL | NOT_CLOSED | Positive scoped SOURCE/POST actor execution under least privilege |
+| F012 | P1_SCIENTIFIC | NOT_CLOSED | Require current prospective restricted SOURCE commit and exact original/member readback. Direct7/7 real Stage4 PG regression passed historically in45967... |
+| F013 | OPERATIONAL | CLOSED | Preserve narrow correction; reopen only on material new evidence |
+| F014 | OPERATIONAL | CLOSED | Preserve narrow deployed identity correction and actual owner ledger acceptance. Reopen only on material new mismatch evidence; fresh budget, STOP, prov... |
+| F015 | OPERATIONAL | NOT_CLOSED | Actual 46539989071 late private cleanup cleared 204 hard-due packets and one index in two independently verified batches; later 46554420027 succeeded. P... |
+| F016 | OPERATIONAL | NOT_CLOSED | Observe future 429 rate with signed pacing unchanged |
+| F017 | P1_SCIENTIFIC | NOT_CLOSED | Reconcile terminal original HTTP/no-content/body results and airport/horizon denominators; no paid replay or inferred external cause. I169 records bound... |
+| F018 | P1_SCIENTIFIC | NOT_CLOSED | Migration episode resolved; actual restricted conditional task remains |
+| F019 | P1_SCIENTIFIC | NOT_CLOSED | Actual conditional candidate read respects availability and signed cutoff |
+| F020 | P1_SCIENTIFIC | NOT_CLOSED | Verify no duplicate retimed PRE in actual prospective task |
+| F021 | OPERATIONAL | NOT_CLOSED | Recover actual failure category; no-due success not closure I213/T210 candidate scoped active overflow reconciliation for direct root and worker observa... |
+| F022 | OPERATIONAL | CLOSED | Actual 09:07:06Z I120/T114 inventory proves 52 expired metadata correctly distinguished; preserve regression |
+| F023 | OPERATIONAL | NOT_CLOSED | Verify idle path and actual nonempty publisher path |
+| F024 | P1_SCIENTIFIC | NOT_CLOSED | Verify actual FIDS-only permit/PRE with absent optional weather. Present weather still requires authentic independent proof. Current deployed CLI has no... |
+| F025 | OPERATIONAL | CLOSED | Preserve narrow correction; reopen only on material new evidence |
+| F026 | P0_SCIENTIFIC | NOT_CLOSED | Latest owner actual 2026-11-29T10:35:15.717Z: 180 timely bindings all expired, 10,998 historical member observations, zero cutoff-safe PRE or global der... |
+| F027 | P0_SCIENTIFIC | NOT_CLOSED | Require genuine prospective SOURCE, distinct technical review/witness and restricted enrollment to atomic Stage14/Packet B. I169 prevents new later admi... |
+| F028 | OPERATIONAL | CLOSED | Preserve narrow correction; reopen only on material new evidence |
+| F029 | P0_SCIENTIFIC | NOT_CLOSED | Known external physical-source observability limitation; do not reopen settled semantics without genuinely new qualified evidence. Separate V0116 condit... |
+| F030 | P1_SCIENTIFIC | NOT_CLOSED | Actual raw/normalized conditional matching parity |
+| F031 | P1_SCIENTIFIC | NOT_CLOSED | Actual timestamp parsing and missingness; no guessed zone |
+| F032 | OPERATIONAL | CLOSED | Preserve narrow correction; reopen only on material new evidence |
+| F033 | P1_SCIENTIFIC | NOT_CLOSED | Actual final-clock safe candidate/permit publication |
+| F034 | OPERATIONAL | NOT_CLOSED | Resolve the owner precheck metadata HOLD with fixed safe diagnostics and conservative valid-lifecycle handling; verify same-run nonpaid completion separ... |
+| F035 | OPERATIONAL | CLOSED | Preserve the narrowly evidenced correction; reopen only on material new evidence |
+| F036 | OPERATIONAL | NOT_CLOSED | Actual relay cancellation history and bounded successor execution |
+| F037 | OPERATIONAL | NOT_CLOSED | Actual bounded parallel SOURCE history and relay latency |
+| F038 | P1_SCIENTIFIC | NOT_CLOSED | Positive immutable source acceptance in production |
+| F039 | P1_SCIENTIFIC | NOT_CLOSED | Actual signed bytes/parsed object parity |
+| F040 | OPERATIONAL | CLOSED | Preserve exact reviewed pins and natural-drain/quiet helper; future overlaps still require fresh guard |
+| F041 | OPERATIONAL | NOT_CLOSED | Reconcile 46504710609/46515401473/46530722676 stale controller failures; later green 46552298266 still NEED_ATTENTION_NO_GO. Establish actual early draw... |
+| F042 | P0_SCIENTIFIC | NOT_CLOSED | Require genuine independent publication, distinct original paid POST and durable settlement. I169 preserves read-only authentic already-admitted POST ev... |
+| F043 | OPERATIONAL | CLOSED | Preserve narrow correction; reopen only on material new evidence |
+| F044 | P1_SCIENTIFIC | NOT_CLOSED | Actual tokenless additive conditional policy commissioning completed with native predecessor preserved. Require genuine prospective conditional reads an... |
+| F045 | P1_SCIENTIFIC | NOT_CLOSED | Earlier native unaffected, future conditional clock applies only to prospective scope |
+| F046 | OPERATIONAL | NOT_CLOSED | Paused exact cutover succeeded; preserve recovery safeguards for future coordinated releases. I189/T186 explicit early-unused retirement option candidat... |
+| F047 | OPERATIONAL | CLOSED | Preserve the deployed narrow correction; no intentional recurrence test or broader scientific acceptance inferred. |
+| F048 | OPERATIONAL | NOT_CLOSED | Prior T24/POST cleanup corrections deployed through #985. Budget and existing prospective source-clock dependency now require one acknowledged rollback ... |
+| F049 | P1_SCIENTIFIC | CLOSED | Preserve the deployed narrow correction; no intentional recurrence test or broader scientific acceptance inferred. |
+| F050 | P1_SCIENTIFIC | CLOSED | Preserve the deployed narrow correction; no intentional recurrence test or broader scientific acceptance inferred. |
+| F051 | P1_SCIENTIFIC | NOT_CLOSED | Protected preview 46137334305 and later tokenless active commissioning 46146440443 completed; preserve actual proof-key binding in genuine prospective a... |
+| F052 | OPERATIONAL | CLOSED | Preserve narrow correction; reopen only on material new evidence |
+| F053 | P1_SCIENTIFIC | NOT_CLOSED | Protected preview46137334305 and active tokenless commissioning46146440443 completed. Require genuine rights-bound feature review in a prospective admit... |
+| F054 | OPERATIONAL | NOT_CLOSED | Normal active-schedule freshness guard remains separately scoped; do not manufacture an active paid window to test it. |
+| F055 | P1_SCIENTIFIC | CLOSED | Preserve the deployed narrow correction; no intentional recurrence test or broader scientific acceptance inferred. |
+| F056 | OPERATIONAL | CLOSED | Preserve the deployed narrow correction; no intentional recurrence test or broader scientific acceptance inferred. |
+| F057 | P1_SCIENTIFIC | CLOSED | Preserve the deployed narrow correction; no intentional recurrence test or broader scientific acceptance inferred. |
+| F058 | P1_SCIENTIFIC | CLOSED | Preserve evidenced scoped correction; reopen only for material new evidence, not as scientific or component closure |
+| F059 | OPERATIONAL | CLOSED | Preserve evidenced scoped correction; reopen only for material new evidence, not as scientific or component closure |
+| F060 | P0_SCIENTIFIC | NOT_CLOSED | Deploy actual tested local T24 roster handoff while paid disarmed; future authorized original-clock PRE acceptance separately pending. Exact historical ... |
+
+## All 38 S tiers — recorded scoped statuses
+
+Each S entry below retains the *literal* engineering/status wording from `data-collection/phase5b/SIMPLIFICATION_REGISTER.md`, not a new all-or-nothing closure decision. Tested engineering and incomplete deployment/live validation are deliberately separable.
+
+| ID | Redundancy/complexity targeted | Existing scoped engineering and deployment status |
+|---|---|---|
+| S001 | Repeated whole commissioning after non-atomic GitHub status metadata drift; bounded fresh read-only snapshot ins... | ENG_CLOSED for existing tested bounded commissioning reconciliation; DEPLOY_PENDING Day8 |
+| S002 | Giant copied shell, duplicate inactive protected preview, manual assembly of identical policy and separate secre... | ENG_CLOSED for exact policy reuse; DEPLOY_PENDING |
+| S003 | Historical plans, stale instructions and competing reading order | ENG_CLOSED for deployed #984 consolidated controlling addendum |
+| S004 | Repeated policy copies / secret distribution and legacy successor selector paths after tokenless derivation | ENG_CLOSED scoped legacy-path removal I208/T205 on e83992b2 45/45; DEPLOY_PENDING actual active SOURCE policy readback; historical read-only custody retained |
+| S005 | Optional weather/ADSB/context blocks otherwise admissible base PRE | ENG_CLOSED at faeba9e8; DEPLOY_PENDING; VALIDATION_PENDING actual PRE |
+| S006 | Whole conditional POST page aborted when one T6 has no live scoped Packet B mapping | ENG_CLOSED for tested peer paths; VALIDATION_PENDING |
+| S007 | Separate duplicate native/conditional processing where only evidence tier differs | ENG_CLOSED for tested shared path; VALIDATION_PENDING |
+| S008 | Repeated per-flight source/group reads and serial round trips | S022 scoped clock reuse ENG_CLOSED; S032 conditional group planning read batch green at e02be840; in-read local expiry correction ENG_CLOSED exact 85b24412 39/39; further measured N+1 optimization only ; I203/T200 single current review retrieval ENG_CLOSED exact ea4b8aa2 40/40 ; I207/T204 shared bounded hosted custody read ENG_CLOSED exact 2fd7854e 42/42 |
+| S009 | Repeated full-suite releases and per-PR hand-coded mode branches / stale blob pins | ENG_CLOSED tested launcher/V6/workspace prep; CODE_COMPLETE_TEST_PENDING separate owner installer relocation; DEPLOY_PENDING; no blanket input exclusion |
+| S010 | Redundant repeated readbacks of already-installed migration/roles | ENG_CLOSED tested stack installer and reuse; DEPLOY_PENDING |
+| S011 | Retention-only dashboards and source counts being treated as science | ENG_CLOSED shared release CI; CODE_COMPLETE_TEST_PENDING separate duplicate migration census removal; VALIDATION_PENDING science denominator  I202/T199 current later PRE global reaper removal ENG_CLOSED exact b52582b9 40/40 ; I203/T200 current stored review read consolidation ENG_CLOSED exact ea4b8aa2 40/40 ; I207/T204 shared role/catalog verification across bounded metadata census ENG_CLOSED exact 2fd7854e 42/42 |
+| S012 | Treating T24 availability as optional or mandatory by accident | ENG_CLOSED existing native mechanism; owner design DECISION_CLOSED; new prospective compiler ENG_CLOSED scoped regression at 305bbe33; standalone conditional outcome design and implementation ENG_OPEN; commissioning and actual science VALIDATION_PENDING  I202/T199 unrelated quarantine veto repair ENG_CLOSED exact b52582b9 40/40; independent conditional outcome remains ENG_OPEN ; I205/T202 optional paired receipt retention isolation ENG_CLOSED exact a4cb83aa 42/42 |
+| S013 | Repeated outcome assembly / separate paid calls for each member or horizon | ENG_CLOSED tested settlement reuse; DEPLOY_PENDING; VALIDATION_PENDING |
+| S014 | Permanent raw copying or unnecessary Packet A → B duplication | VALIDATION_PENDING actual lawful Packet B field parity; no further identified raw-copy implementation assigned |
+| S015 | First-attempt-only offline release checks | ENG_CLOSED at faeba9e8 for exact offline reruns/attempt-bound job checks; DEPLOY_PENDING |
+| S016 | Redundant CI unrelated owner-script triggers | ENG_CLOSED at faeba9e8 for scoped historical trigger and shared 37-path gate; DEPLOY_PENDING |
+| S017 | Repeated V6 pin edits in CI/tests | ENG_CLOSED single V6 pin; DEPLOY_PENDING publication |
+| S018 | Documented HTTP204 fails body validation and entire SOURCE workflow | ENG_CLOSED; DEPLOY_PENDING |
+| S019 | Global quarantine veto and repeated per-singleton lease reaper block independent flights | ENG_CLOSED exact tested scope; DEPLOY_PENDING |
+| S020 | Universal prior reserved-response binding equality in continuation | ENG_CLOSED exact tested scope; DEPLOY_PENDING |
+| S021 | Authenticated local T24 roster checked again against missing global environment | ENG_CLOSED at 5c466e5c 34/34; DEPLOY_PENDING; VALIDATION_PENDING |
+| S022 | Repeated role/session checkout and catalog checks during DB clock polling | ENG_CLOSED scoped regression at 305bbe33; DEPLOY_PENDING |
+| S023 | Overlapping production admission/arm/hosted and route flags complicate pause and restart | ENG_CLOSED scoped matching inactive shadows I209/T206 verified exact green successor; DEPLOY_PENDING owner execution; independent STOP, arm and retention purposes preserved |
+| S024 | Three-minute PRE execution window vs ten-minute wakes; paired comparator dependency | Owner prospective direction approved; exact numerical tolerance proposed; ENG_OPEN for coordinated SQL/runtime implementation; no live change ; I204/T201 shared legacy runtime geometry ENG_CLOSED exact cd4c96f4 42/42; prospective widened scope ENG_OPEN |
+| S025 | Heartbeat stale native cron observations despite actual relay-triggered worker runs | ENG_CLOSED scoped regression at 305bbe33; DEPLOY_PENDING |
+| S026 | Intentional paid disarm causes red nonpaid scheduled jobs; cleanup depends on paid arming | ENG_CLOSED scoped I195/T192 at 305bbe33; DEPLOY_PENDING; actual old-main watchdog recurrence 46915035352 confirms same literal paid-arm failure before dependencies/DB; no new repair assignment |
+| S027 | Concurrent release branches with conflicting .replit source pins and repeated integration CI | ENG_CLOSED combined tested tree and single V6 source pin; exact e83992b2 45/45, f2cad634 45/45, 6fb0b2b0 46/46; DEPLOY_PENDING |
+| S028 | Duplicate manual F/I/T reciprocal links and closure-matrix copies drift when new defects are recorded | ENG_CLOSED fixed P0 fixture at e02be840; I206/T203 canonical F/I and matrix count projection ENG_CLOSED exact effc1bbb 42/42 |
+| S029 | Prospective policy derivation forces standalone scope null; paired POST compiler rejects coexistence | ENG_CLOSED scoped regression at 305bbe33; DEPLOY_PENDING; VALIDATION_PENDING |
+| S030 | Legacy token-based six-secret conditional successor staging duplicates commissioned tokenless recipe | ENG_CLOSED exact e02be840 39/39; DEPLOY_PENDING |
+| S031 | Protected custody preview compiles identical policy and validates all 31 plan pins twice | ENG_CLOSED exact e02be840 39/39; DEPLOY_PENDING |
+| S032 | Conditional POST planning page repeats restricted role/ACL checks and a separate transaction per flight; expiry ... | e02be840 39/39 for original batching; in-read individual expiry correction ENG_CLOSED exact 85b24412 39/39; DEPLOY_PENDING |
+| S033 | Duplicate identical aggregate CI suite execution | ENG_CLOSED scoped actual hosted test evidence; DEPLOY_PENDING |
+| S034 | Permanent authority mixed with dated operational and pilot-specific instructions | ENG_CLOSED index and navigation update authored; DEPLOY_PENDING coordinated adoption |
+| S035 | Identical per-day packet counts repeated for each near-expiry original | ENG_CLOSED scoped; DEPLOY_PENDING |
+| S036 | Duplicated conditional T6 PRE/POST evidence reconstruction | ENG_CLOSED scoped; DEPLOY_PENDING |
+| S037 | Three active private readers duplicate setup and swallow uncertain rollback | ENG_CLOSED scoped; DEPLOY_PENDING |
+| S038 | Separate count and private registry transport round trips in the same signed-day snapshot | ENG_CLOSED focused real PG16 and offline scope; DEPLOY_PENDING |
+
+## Prioritized nonpaid operational queue
+
+| F family | What remains to close without paid collection | Status after this checkpoint |
+|---|---|---|
+| F007 | Existing custody/ACK and safe same-main deployment process; no replay of incomplete Day8 owners | ENG_OPEN / VALIDATION_PENDING |
+| F008 | Protected failure receipt lineage and PREARM marker stream readback | VALIDATION_PENDING |
+| F011 | Nonpaid least-privilege role/catalog verification; positive SOURCE/POST evidence separately deferred | VALIDATION_PENDING for protected actors |
+| F015 | Repeated scheduled FIDS/Phase7/backup retention and independent readback | VALIDATION_PENDING; first new-main scheduled expiry success proved |
+| F016 | Prospective provider HTTP429 recurrence and pacing | DEFERRED: needs future acquisition; no paid call now |
+| F021 | Exact controller failures/active overflow; paused V0087 manual safe recovery proven, recurring schedule not | VALIDATION_PENDING; candidate I213 tested |
+| F023 | Idle publisher and nonempty future actual accepted publish | Idle-only check possible; nonempty positive source deferred |
+| F034 | Distinguish ACK/pending from executed jobs; I219/T216 full F/S offline validation | CODE_COMPLETE_TEST_PENDING |
+| F036 | Actual relay cancellation history and bounded successor execution, no paid | VALIDATION_PENDING |
+| F037 | Actual parallel SOURCE route history and observed relay latency | VALIDATION_PENDING; no paid provider action now |
+| F041 | Native controller/schedule + retention, distinct from paid dispatch and V0087 manual success | VALIDATION_PENDING |
+| F046 | Reconcile release ancestry, exact CI, independent reviewed nonpaid coordinated cutover | ENG_OPEN for generic adoption |
+| F048 | Scoped transaction cleanup code passed PG16 on candidate; adoption and nonpaid permitted role/readback | DEPLOY_PENDING / VALIDATION_PENDING |
+| F054 | Active-schedule freshness guard; do not fabricate armed study to pass test | PAUSED scientific acceptance; offline guards remain intact |
+
+## Status decisions and safety
+
+* S001–S038 are **all listed** above. Most have `ENG_CLOSED` at an explicitly narrower tested scope and `DEPLOY_PENDING`; this is not permission to reimplement them, nor proof they are in production. S008/S009/S011 have unfinished operational simplification/release integration. S012/S024 still have genuinely prospective scientific design/code; S014 has actual preserved Packet B parity pending. Those scientific/paid portions are excluded from this owner-requested nonpaid pass.
+* Reuse existing controller, watchdog and retention workflows and existing V6 callback build; never add a redundant launch service or paid admission gate merely to make CI green. Preserve exact signers, cutoff, protected roles, rights, STOP and no automatic replay of uncertain writes.
+* I219/T216 adds a **new optional mode** to the *existing* `scripts/v39_phase5b_progress_report_v39.mjs`, not a new process or source-of-truth store. It validates all F/S rows, original explicit risk/closure and complete counts, rejects S ID gaps/duplicates, and leaves status strings verbatim. The new exact-head test result is required before `ENG_CLOSED`. No hosted/production claims before CI.
+
+## Reproducibility and next cutover gate
+
+From the exact #997 candidate checkout, offline only:
+
+```bash
+node scripts/v39_phase5b_progress_report_v39.mjs --fs-census data-collection/phase5b/closure-matrix.json data-collection/phase5b/SIMPLIFICATION_REGISTER.md
+```
+
+Later production adoption must compare main head with candidate base, reconcile merged #998 hotfix, verify all applicable required CI and actual PostgreSQL migrations, respect independent review and existing STOP/paid-disarmed variables, and perform fresh readbacks. A green offline test or a manual lease-reaper success is never a scientific paid end-to-end demonstration.
