@@ -28,7 +28,11 @@ export function validateRegister(rows){
  for(const prefix of ["F","I","C","T"]){const a=rows.filter(r=>r[0].startsWith(prefix));assert.ok(a.length);a.forEach((r,i)=>assert.equal(r[0],prefix+String(i+1).padStart(3,"0")));}
  for(const r of rows){
   const expected=r[0].startsWith("T")?[[r[3],"F"],[r[4],"I"],[r[5],"C"]]:r[0].startsWith("C")?[[r[3],"F"],[r[4],"I"]]:[[r[3],r[0].startsWith("F")?"I":"F"]];
-  for(const [col,prefix] of expected)for(const id of refs(col)){assert.ok(ids.has(id),r[0]+" unknown reference "+id);assert.ok(id.startsWith(prefix),r[0]+" wrong reference family "+id);}
+  for(const [col,prefix] of expected){
+   const linked=refs(col);
+   assert.equal(new Set(linked).size,linked.length,r[0]+" duplicate reference "+prefix);
+   for(const id of linked){assert.ok(ids.has(id),r[0]+" unknown reference "+id);assert.ok(id.startsWith(prefix),r[0]+" wrong reference family "+id);}
+  }
  }
  const by=new Map(rows.map(r=>[r[0],r]));
  const tests=rows.filter(r=>r[0].startsWith("T")),matchedF=new Set(),matchedI=new Set();
@@ -242,7 +246,8 @@ export function buildFullFsEngineeringCensus(matrix,sRegister,recoveryRegister){
   for(const [k,count] of [["F","failures"],["I","implementations"],["T","regressionScenarios"],["C","incompleteComponents"]])
    if(by[k].length!==matrix.registerCounts[count])hold();
   for(const [i,f] of matrix.failures.entries())
-   if(by.F[i][0]!==f.id||JSON.stringify(refs(by.F[i][3]))!==JSON.stringify(f.implementations))hold();
+   if(by.F[i][0]!==f.id||JSON.stringify(refs(by.F[i][3]))!==JSON.stringify(f.implementations)||
+      (f.closureStatus==='CLOSED'&&by.F[i][2]!==f.closureEvidence))hold();
   const entries=Object.fromEntries(["I","T","C"].map(k=>[k,by[k].map(r=>({id:r[0],recordedStatus:r[1],scope:r[2],failures:refs(r[3]),
    ...(k==="I"?{}:{implementations:refs(r[4])}),...(k==="T"?{components:refs(r[5]),testPaths:r[6]}:{})}))]));
   const markerCounts=Object.fromEntries(["I","T","C"].map(k=>[k,{
@@ -269,15 +274,19 @@ export function renderFullFsEngineeringCensusMarkdown(c){
   ...c.failures.map(f=>'| '+f.id+' | '+f.risk+' | '+f.closure+' | '+f.implementations.join(', ')+' |'),'',
   '## All open F, including P0/P1 engineering review','| ID | Recorded next action |','|---|---|',
   ...c.failures.filter(f=>f.closure==='NOT_CLOSED').map(f=>'| '+f.id+' | '+cell(f.recordedNext)+' |'),'',
-  '## All S (verbatim recorded scoped status, not invented closure)','| ID | Simplification | Recorded scoped status |','|---|---|---|',
-  ...c.simplifications.map(s=>'| '+s.id+' | '+cell(s.complexity)+' | '+cell(s.recordedStatus)+' |'),'',
+  '## All S (verbatim recorded scoped status, not invented closure)','| ID | Simplification | Recorded scoped status | References | Retained invariant |','|---|---|---|---|---|',
+  ...c.simplifications.map(s=>'| '+s.id+' | '+cell(s.complexity)+' | '+cell(s.recordedStatus)+' | '+cell(s.references)+' | '+cell(s.invariant)+' |'),'',
   ...(c.linkedRegister?[
    '## Complete linked engineering register (recorded status, not automatic closure)','',
    c.linkedRegister.totalRegisteredIds+' total registered IDs across F/I/T/C/S. '+c.linkedRegister.interpretation,'',
    ...["I","T","C"].flatMap(k=>[
     '### '+k+' ('+c.linkedRegister.markerCounts[k].total+')','',
-    '| ID | Recorded status | Scope | Linked F |','|---|---|---|---|',
-    ...c.linkedRegister.entries[k].map(x=>'| '+x.id+' | '+cell(x.recordedStatus)+' | '+cell(x.scope)+' | '+x.failures.join(', ')+' |'),''
+    'Explicit scoped ENG_CLOSED markers: '+c.linkedRegister.markerCounts[k].explicitScopedEngClosed+
+     '; explicit ORCHESTRATION_PENDING markers: '+c.linkedRegister.markerCounts[k].explicitOrchestrationPending+'.','',
+    '| ID | Recorded status | Scope | Linked F |'+(k==='I'?'':' Linked I |')+(k==='T'?' Linked C | Test paths |':''),
+    '|---|---|---|---|'+(k==='I'?'':'---|')+(k==='T'?'---|---|':''),
+    ...c.linkedRegister.entries[k].map(x=>'| '+x.id+' | '+cell(x.recordedStatus)+' | '+cell(x.scope)+' | '+x.failures.join(', ')+' |'+
+     (k==='I'?'':' '+x.implementations.join(', ')+' |')+(k==='T'?' '+x.components.join(', ')+' | '+cell(x.testPaths)+' |':'')),''
    ])
   ]:[]),
   'Full source text remains in existing closure-matrix.json, RECOVERY_REGISTER.md and SIMPLIFICATION_REGISTER.md. No provider, DB, release or scientific acceptance.',''].join('\n');

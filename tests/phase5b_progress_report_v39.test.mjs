@@ -869,14 +869,38 @@ test('T216 full linked F/I/T/C/S report preserves all canonical records and all 
  const c=buildFullFsEngineeringCensus(matrix,s,r),md=renderFullFsEngineeringCensusMarkdown(c);
  for(const [k,n] of [['I',matrix.registerCounts.implementations],['T',matrix.registerCounts.regressionScenarios],['C',matrix.registerCounts.incompleteComponents]]){
   assert.equal(c.linkedRegister.entries[k].length,n);assert.equal(c.linkedRegister.markerCounts[k].total,n);
-  for(const x of c.linkedRegister.entries[k])assert.ok(md.includes('| '+x.id+' |'),x.id);
+  for(const x of c.linkedRegister.entries[k]){
+   const line=md.split('\n').find(l=>l.startsWith('| '+x.id+' |'));assert.ok(line,x.id);
+   if(k!=='I')assert.ok(line.includes('| '+x.implementations.join(', ')+' |'),x.id+' implementation links hidden');
+   if(k==='T'){
+    assert.ok(line.includes('| '+x.components.join(', ')+' |'),x.id+' component links hidden');
+    assert.ok(line.includes(x.testPaths.replaceAll('|','\\|')),x.id+' test paths hidden');
+   }
+  }
  }
  assert.equal(c.linkedRegister.totalRegisteredIds,matrix.registerCounts.failures+matrix.registerCounts.implementations+matrix.registerCounts.regressionScenarios+matrix.registerCounts.incompleteComponents+c.counts.simplificationFamilies);
  assert.equal(c.linkedRegister.remainingCodingCount,null);
+ for(const x of c.simplifications){
+  const line=md.split('\n').find(l=>l.startsWith('| '+x.id+' |'));assert.ok(line,x.id);
+  assert.ok(line.includes(x.references.replaceAll('|','\\|')),x.id+' references hidden');
+  assert.ok(line.includes(x.invariant.replaceAll('|','\\|')),x.id+' invariant hidden');
+ }
  for(const f of c.failures.filter(x=>x.closure==='NOT_CLOSED'))assert.ok(md.includes(f.recordedNext.replaceAll('|','\\|')),f.id);
  assert.equal(c.providerCalls,0);assert.equal(c.productionAdoptionVerified,false);
  const wrong=structuredClone(matrix);wrong.registerCounts.implementations--;
  assert.throws(()=>buildFullFsEngineeringCensus(wrong,s,r),/HOLD_FS_ENGINEERING_CENSUS_INCONSISTENT/);
  const last=r.split('\n').find(x=>x.startsWith('| I'+String(matrix.registerCounts.implementations).padStart(3,'0')+' |'));
  assert.throws(()=>buildFullFsEngineeringCensus(matrix,s,r.replace(last+'\n','')));
+});
+
+test('T216 refuses duplicate recorded links and altered evidence for a narrowly closed F',()=>{
+ const s=readFileSync(new URL('../data-collection/phase5b/SIMPLIFICATION_REGISTER.md',import.meta.url),'utf8');
+ const r=readFileSync(new URL('../data-collection/phase6/RECOVERY_REGISTER.md',import.meta.url),'utf8');
+ const altered=structuredClone(matrix),closed=altered.failures.find(f=>f.closureStatus==='CLOSED');
+ closed.closureEvidence+=' changed without register evidence';
+ assert.throws(()=>buildFullFsEngineeringCensus(altered,s,r),/HOLD_FS_ENGINEERING_CENSUS_INCONSISTENT/);
+ const row=r.split('\n').find(l=>l.startsWith('| T001 |'));assert.ok(row);
+ const cols=row.split('|'),linked=cols[4].trim().split(',')[0].trim();
+ cols[4]=cols[4].trimEnd()+', '+linked+' ';
+ assert.throws(()=>buildFullFsEngineeringCensus(matrix,s,r.replace(row,cols.join('|'))),/T001 duplicate reference F/);
 });
