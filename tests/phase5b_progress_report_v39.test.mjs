@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildProgressReport, renderProgressMarkdown, reviewExactReleaseCi, reviewExactReleaseChecks} from '../scripts/v39_phase5b_progress_report_v39.mjs';
+import {buildProgressReport, renderProgressMarkdown, reviewExactReleaseCi, reviewExactReleaseChecks, buildFullFsEngineeringCensus, renderFullFsEngineeringCensusMarkdown} from '../scripts/v39_phase5b_progress_report_v39.mjs';
 const matrix=JSON.parse(readFileSync(new URL('../data-collection/phase5b/closure-matrix.json',import.meta.url)));
 const evidence={observedAtUtc:'2026-11-27T13:32:00Z',mainSha:'2b9cb404da863aede54d9069e440ff32bcf6d00e',sampleLimit:100,runs:[
  {id:1,lane:'SOURCE',headSha:'2b9cb404da863aede54d9069e440ff32bcf6d00e',status:'in_progress',conclusion:null},
@@ -832,4 +832,28 @@ test('T213 existing V0116 real-PG16 workflow runs on stacked review PRs, with ex
  assert.match(source,/permissions:\n  contents: read\n/);
  assert.doesNotMatch(source,/^\s*pull_request_target:/m);
  assert.doesNotMatch(source,/^\s*workflow_dispatch:/m);
+});
+
+test('T216 all F/S ID and operational-science separation from canonical source',()=>{
+ const s=readFileSync(new URL('../data-collection/phase5b/SIMPLIFICATION_REGISTER.md',import.meta.url),'utf8');
+ const c=buildFullFsEngineeringCensus(matrix,s),md=renderFullFsEngineeringCensusMarkdown(c);
+ assert.deepEqual(c.counts,{failureFamilies:60,closed:23,notClosed:37,operationalOpen:14,scientificDeferred:23,simplificationFamilies:38});
+ assert.deepEqual(c.operationalOpenIds,['F007','F008','F011','F015','F016','F021','F023','F034','F036','F037','F041','F046','F048','F054']);
+ assert.equal(c.productionAdoptionVerified,false);assert.equal(c.scientificAcceptanceVerified,false);
+ assert.equal(c.providerCalls,0);assert.equal(c.databaseReads,0);assert.equal(c.githubMutations,0);
+ for(const f of c.failures)assert.ok(md.includes('| '+f.id+' |'),f.id);
+ for(const x of c.simplifications)assert.ok(md.includes('| '+x.id+' |'),x.id);
+});
+test('T216 missing/duplicate/drifted S and invented F closure refuse',()=>{
+ const s=readFileSync(new URL('../data-collection/phase5b/SIMPLIFICATION_REGISTER.md',import.meta.url),'utf8');
+ const row=s.split('\n').find(x=>/^\|\s*S019\s*\|/.test(x));assert.ok(row);
+ for(const changed of [s.replace(row+'\n',''),s.replace(row,row+'\n'+row),
+  s.replace(row,row.replace('| S019 |','| S020 |')),
+  s.replace(row,row.replace(/ENG_CLOSED/,'NOT_A_STATUS'))])
+   assert.throws(()=>buildFullFsEngineeringCensus(matrix,changed),/HOLD_FS_ENGINEERING_CENSUS_INCONSISTENT/);
+ for(const fn of [m=>m.failures[0].closureStatus='NOT_CLOSED',m=>m.failures[6].scientificRisk='FAKE',
+  m=>m.failures[6].id='F081',m=>m.binaryClosure.closed++,m=>m.registerCounts.failures--,m=>m.counts.partialOrOpen++]){
+  const altered=structuredClone(matrix);fn(altered);
+  assert.throws(()=>buildFullFsEngineeringCensus(altered,s),/HOLD_FS_ENGINEERING_CENSUS_INCONSISTENT/);
+ }
 });

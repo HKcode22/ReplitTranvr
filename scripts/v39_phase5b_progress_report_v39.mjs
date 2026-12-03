@@ -187,6 +187,67 @@ export function reviewExactReleaseChecks({head,requiredJobs,expectedTotal,pages}
   githubMutations:0,databaseWrites:0,providerCalls:0,phase6PaidGo:false};
 }
 
+// I219/T216: canonical, queryless, no-provider inventory. Existing F and S
+// statuses are source decisions, never implied full engineering acceptance.
+export function buildFullFsEngineeringCensus(matrix,sRegister){
+ const hold=()=>{throw Error('HOLD_FS_ENGINEERING_CENSUS_INCONSISTENT');};
+ if(!matrix||!date(matrix.asOfUtc)||!Array.isArray(matrix.failures)||
+    !matrix.counts||!matrix.binaryClosure||!matrix.registerCounts||typeof sRegister!=='string')hold();
+ const n={closed:0,notClosed:0,operationalOpen:0,scientificDeferred:0};
+ const cls={NARROW_CORRECTION_RECORDED:0,EXACT_CI_GREEN_DEPLOYMENT_PENDING:0,PARTIAL_OR_OPEN:0,HISTORICAL_LOSS_NO_BACKFILL:0};
+ const risks={OPERATIONAL:[],P0_SCIENTIFIC:[],P1_SCIENTIFIC:[]};
+ for(const [i,f] of matrix.failures.entries()){
+  if(!f||f.id!=='F'+String(i+1).padStart(3,'0')||
+     !Object.hasOwn(cls,f.classification)||!Object.hasOwn(risks,f.scientificRisk)||
+     !['CLOSED','NOT_CLOSED'].includes(f.closureStatus)||
+     (f.closureStatus==='CLOSED')!==(f.classification==='NARROW_CORRECTION_RECORDED')||
+     !Array.isArray(f.implementations)||!f.implementations.length||
+     !f.implementations.every(x=>/^I\d{3}$/.test(x))||
+     typeof f.next!=='string'||!f.next.trim()||
+     (f.closureStatus==='CLOSED'&&!f.closureEvidence))hold();
+  cls[f.classification]++;n[f.closureStatus==='CLOSED'?'closed':'notClosed']++;
+  if(f.closureStatus==='NOT_CLOSED'){
+   risks[f.scientificRisk].push(f.id);
+   n[f.scientificRisk==='OPERATIONAL'?'operationalOpen':'scientificDeferred']++;
+  }
+ }
+ if(matrix.failures.length!==matrix.registerCounts.failures||n.closed!==matrix.binaryClosure.closed||
+    n.notClosed!==matrix.binaryClosure.notClosed||
+    Object.entries({narrowCorrected:cls.NARROW_CORRECTION_RECORDED,
+     exactCiGreenPendingDeployment:cls.EXACT_CI_GREEN_DEPLOYMENT_PENDING,
+     partialOrOpen:cls.PARTIAL_OR_OPEN,historicalLoss:cls.HISTORICAL_LOSS_NO_BACKFILL})
+     .some(([k,v])=>matrix.counts[k]!==v))hold();
+ const rows=sRegister.split(/\r?\n/).filter(x=>/^\|\s*S\d{3}\s*\|/.test(x));
+ if(!rows.length)hold();
+ const simplifications=rows.map((line,i)=>{
+  const c=line.split('|').slice(1,-1).map(x=>x.trim());
+  if(c.length!==5||c[0]!=='S'+String(i+1).padStart(3,'0')||
+     c.slice(1).some(x=>!x)||
+     !/(ENG_CLOSED|ENG_OPEN|VALIDATION_PENDING|CODE_COMPLETE_TEST_PENDING)/.test(c[4]))hold();
+  return {id:c[0],complexity:c[1],references:c[2],invariant:c[3],recordedStatus:c[4]};
+ });
+ return {schema:'v39.phase5b.fs-readonly-engineering-census.v1',matrixAsOfUtc:matrix.asOfUtc,
+  counts:{failureFamilies:matrix.failures.length,...n,simplificationFamilies:simplifications.length},
+  operationalOpenIds:risks.OPERATIONAL,scientificDeferredIds:[...risks.P0_SCIENTIFIC,...risks.P1_SCIENTIFIC],
+  failures:matrix.failures.map(f=>({id:f.id,risk:f.scientificRisk,closure:f.closureStatus,
+   classification:f.classification,implementations:[...f.implementations],recordedNext:f.next})),
+  simplifications,statusesProjectedOnly:true,scientificAcceptanceVerified:false,
+  productionAdoptionVerified:false,githubMutations:0,databaseReads:0,databaseWrites:0,providerCalls:0,phase6PaidGo:false};
+}
+export function renderFullFsEngineeringCensusMarkdown(c){
+ if(c?.schema!=='v39.phase5b.fs-readonly-engineering-census.v1')throw Error('HOLD_FS_ENGINEERING_CENSUS_INCONSISTENT');
+ const clip=(s,n=125)=>s.length>n?s.slice(0,n-3)+'...':s;
+ return ['# Canonical F/S engineering census (NO PROVIDER)','',
+  c.counts.failureFamilies+' F: '+c.counts.closed+' closed, '+c.counts.notClosed+' open ('+c.counts.operationalOpen+' operational, '+c.counts.scientificDeferred+' scientific). '+c.counts.simplificationFamilies+' S.','',
+  '## All F','| ID | Risk | Recorded closure | Implementations |','|---|---|---|---|',
+  ...c.failures.map(f=>'| '+f.id+' | '+f.risk+' | '+f.closure+' | '+f.implementations.join(', ')+' |'),'',
+  '## Open operational F','| ID | Recorded next action excerpt |','|---|---|',
+  ...c.failures.filter(f=>f.risk==='OPERATIONAL'&&f.closure==='NOT_CLOSED').map(f=>'| '+f.id+' | '+cell(clip(f.recordedNext,200))+' |'),'',
+  '## All S (verbatim recorded scoped status, not invented closure)','| ID | Simplification | Recorded scoped status excerpt |','|---|---|---|',
+  ...c.simplifications.map(s=>'| '+s.id+' | '+cell(clip(s.complexity,100))+' | '+cell(clip(s.recordedStatus,220))+' |'),'',
+  'Full source text remains in existing closure-matrix.json and SIMPLIFICATION_REGISTER.md. No provider, DB, release or scientific acceptance.',''].join('\n');
+}
+
 export function buildProgressReport(matrix,evidence){
  if(!matrix||!date(matrix.asOfUtc)||!Array.isArray(matrix.failures)||!evidence||!date(evidence.observedAtUtc)||!sha(evidence.mainSha)||!Array.isArray(evidence.runs)||!Number.isSafeInteger(evidence.sampleLimit)||evidence.sampleLimit<evidence.runs.length)fail();
  const ids=new Set(),classes={NARROW_CORRECTION_RECORDED:0,EXACT_CI_GREEN_DEPLOYMENT_PENDING:0,PARTIAL_OR_OPEN:0,HISTORICAL_LOSS_NO_BACKFILL:0};
@@ -238,7 +299,9 @@ export function renderProgressMarkdown(r){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
-  if(process.argv.length===5&&process.argv[2]==='--project-register'){
+  if(process.argv.length===5&&process.argv[2]==='--fs-census'){
+   process.stdout.write(renderFullFsEngineeringCensusMarkdown(buildFullFsEngineeringCensus(JSON.parse(readFileSync(process.argv[3],'utf8')),readFileSync(process.argv[4],'utf8'))));
+  }else if(process.argv.length===5&&process.argv[2]==='--project-register'){
    const projected=projectRecoveryRegister(readFileSync(process.argv[3],'utf8'),JSON.parse(readFileSync(process.argv[4],'utf8')));
    process.stdout.write(JSON.stringify(projected,null,2)+'\n');
   }else if(process.argv.length===4&&process.argv[2]==='--release-ci'){

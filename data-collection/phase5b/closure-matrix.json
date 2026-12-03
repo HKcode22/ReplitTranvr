@@ -1,6 +1,6 @@
 {
-  "asOfUtc": "2026-12-02T05:44:58.000Z",
-  "exactCandidate": "Stable #996 57cf3d15 50 success/33 skipped; #997 efad1618 S012 I217/T214 real PG16 15/15 and first 64/64 synthetic, aggregate pending; I218/T215 S026 paused existing-lease reaper-only scope staged, exact successor CI pending.",
+  "asOfUtc": "2026-12-03T01:08:41.000Z",
+  "exactCandidate": "I219/T216 new read-only F/S inventory on PR997, CODE_COMPLETE_TEST_PENDING. 60 F, 38 S, 14 operational-open; scientific closure unchanged. #998 V0087 manual/new-main scheduled retention execution verified, broader release #996/#997 pending.",
   "canonicalRegister": "../phase6/RECOVERY_REGISTER.md",
   "counts": {
     "narrowCorrected": 23,
@@ -622,7 +622,8 @@
         "I159",
         "I160",
         "I209",
-        "I210"
+        "I210",
+        "I219"
       ],
       "next": "Resolve the owner precheck metadata HOLD with fixed safe diagnostics and conservative valid-lifecycle handling; verify same-run nonpaid completion separately from ACK. Original rejected response remains unknown; preserve malformed/incomplete fail-closed behavior. I210/T207 reusable exact candidate CI census implemented; exact successor testing and actual release adoption remain pending, no evidence of new production recurrence. I210/T207 original scope verified; separate exact check-job census extension pending hosted tests (83-job observed fixture). I210/T207 check-job extension ENG_CLOSED exact 397363e7 progress-report 17/17 job 143862056952; actual coordinated release/adoption remains pending.",
       "closureStatus": "NOT_CLOSED",
@@ -813,7 +814,8 @@
         "I192",
         "I209",
         "I210",
-        "I216"
+        "I216",
+        "I219"
       ],
       "next": "Paused exact cutover succeeded; preserve recovery safeguards for future coordinated releases. I189/T186 explicit early-unused retirement option candidate; actual owner disposition and exact CI pending, no original paid authority transfer. I191/T188 candidate same-calendar atomic authority primitive; exact CI and protected orchestration pending; no live reauthorization. I192/T189 existing protected staged readiness supports prospective disabled original without erasing claim; candidate CI and complete owner transition pending. I210/T207 reusable exact candidate CI census implemented; exact successor testing and actual release adoption remain pending, no evidence of new production recurrence. I210/T207 original scope verified; separate exact check-job census extension pending hosted tests (83-job observed fixture). I210/T207 check-job extension ENG_CLOSED exact 397363e7 progress-report 17/17 job 143862056952; actual coordinated release/adoption remains pending. I216/T213: reviewed stacked-PR V0116 real PG16 CI excluded by prior main-only pull_request branch filter; removed that restriction in existing path-limited no-provider workflow; hosted proof pending. I216/T213 actual original V0116 PG16 workflow triggered on stacked #997 and passed 14/14, plus T213 metadata 18/18 on exact 0ebd9f3d; scoped engineering ENG_CLOSED, generic release still DEPLOY_PENDING.",
       "closureStatus": "NOT_CLOSED",
@@ -1449,8 +1451,8 @@
   },
   "registerCounts": {
     "failures": 60,
-    "implementations": 218,
-    "regressionScenarios": 215,
+    "implementations": 219,
+    "regressionScenarios": 216,
     "incompleteComponents": 10
   },
   "currentIteration": {
