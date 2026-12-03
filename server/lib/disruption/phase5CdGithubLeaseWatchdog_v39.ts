@@ -24,7 +24,10 @@ export function requireP5CdLeaseWatchdogRelease(env:NodeJS.ProcessEnv){
     env.P5_CD_GH_WATCHDOG_CONFIRM!==CONFIRM||
     !["schedule","workflow_dispatch"].includes(env.GITHUB_EVENT_NAME??""))
   deny("NOT_SEPARATELY_ENABLED_OR_CONFIRMED");
- return env.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED==="1"?
+ if(!["","0","1"].includes(env.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED??"")||
+    (env.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED==="1"&&env.P5_CD_GH_PRE_MODE!=="PHASE6_APPROVED"))
+  deny("CONFLICTING_ACTIVE_SCHEDULE_MODE");
+ return env.P5_CD_GH_PRE_MODE==="PHASE6_APPROVED"?
   requireP5CdGithubCurrentLeaseRecoveryScope(env):requireP5CdGithubPreRelease(env);
 }
 export interface P5CdLeaseWatchdogResult{

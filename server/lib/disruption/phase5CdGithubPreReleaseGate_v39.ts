@@ -178,7 +178,13 @@ export function requireP5CdGithubCurrentPrivateT24Scope(env:NodeJS.ProcessEnv){
  * reviewed study, STOP, lineage, and restricted PRE actor; a changing
  * daily roster hash is NOT a prerequisite for the existing reaper. */
 export function requireP5CdGithubCurrentLeaseRecoveryScope(env:NodeJS.ProcessEnv){
- if(env.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED!=="1"||
+ // Existing-lease cleanup changes no SOURCE/POST authority and must remain
+ // usable after daily admission was disabled. The independent watchdog
+ // switch, STOP, reviewed code, restricted role and V0092 grants still apply.
+ const scheduled=env.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED??"";
+ if(!["","0","1"].includes(scheduled)||
+    (scheduled!=="1"&&(env.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED||
+     env.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64||env.V39_P5_RELEASE_SHA256))||
     env.P5_CD_GH_WATCHDOG_ENABLED!=="1"||env.P5_CD_GH_WATCHDOG_EXECUTE!=="1"||
     env.P5_CD_GH_WATCHDOG_CONFIRM!=="REAP_EXISTING_CD_LEASES_ONLY_NO_REPLAY_NO_PROVIDER"||
     env.P5_CD_GH_PRE_MODE!=="PHASE6_APPROVED"||
@@ -188,7 +194,9 @@ export function requireP5CdGithubCurrentLeaseRecoveryScope(env:NodeJS.ProcessEnv
     !p6ReviewedPolicyMatchesRuntime(env,env.P5_CD_GH_PRE_APPROVED_CODE_SHA))
   hold("NO_SEPARATE_CURRENT_LEASE_RECOVERY_SCOPE");
  const base=requireP5CdGithubPreScopeInternal(env,{leaseRecoveryOnly:true});
- readP6StableSourceTrust(env);
+ // Active daily SOURCE must retain its independently reviewed trust. When
+ // the daily schedule is off there is no SOURCE read or flight admission.
+ if(scheduled==="1")readP6StableSourceTrust(env);
  return base;
 }
 export function requireP5CdGithubPreRelease(
