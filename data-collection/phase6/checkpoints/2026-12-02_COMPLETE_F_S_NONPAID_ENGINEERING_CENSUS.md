@@ -157,3 +157,7 @@ node scripts/v39_phase5b_progress_report_v39.mjs --fs-census data-collection/pha
 ```
 
 Later production adoption must compare main head with candidate base, reconcile merged #998 hotfix, verify all applicable required CI and actual PostgreSQL migrations, respect independent review and existing STOP/paid-disarmed variables, and perform fresh readbacks. A green offline test or a manual lease-reaper success is never a scientific paid end-to-end demonstration.
+
+## Exact-head T216 CI repair — preserve existing test-source restrictions
+
+First successor head `d90fc994` ran five affected workflows: four successful and one failed in the source-diagnostics `fixed-metadata-only` job [47011069997](https://github.com/HKcode22/ReplitTranvr/actions/runs/47011069997). Failure was the exact legacy registry validation `tests/phase5b_recovery_register_v39.test.mjs` path rule: T216's evidence cell wrongly listed both the regression test and its `scripts/` implementation path. The existing test correctly permits only `tests/` and `.github/workflows/` evidence paths. Correct only T216's evidence cell to the existing `tests/phase5b_progress_report_v39.test.mjs`; keep implementation path in I219 and the checkpoint. This repairs a new ledger entry without weakening any guard, rewriting earlier IDs, changing source behavior, paid collection or database rights. **Exact successor CI remains CODE_COMPLETE_TEST_PENDING** until the rerun passes.
