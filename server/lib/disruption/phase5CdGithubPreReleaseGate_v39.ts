@@ -80,7 +80,10 @@ function requireP5CdGithubPreScopeInternal(
  const phase6=env.P5_CD_GH_PRE_MODE==="PHASE6_APPROVED"&&
   env.P5_CD_GH_PHASE5_CANARY_APPROVED!=="1"&&
   env.V39_PHASE5_FREEZE_SIGNED==="1"&&
-  env.V39_PHASE6_PROCESS_ARMED==="1";
+  (env.V39_PHASE6_PROCESS_ARMED==="1"||
+   // The independent watchdog may REAP EXISTING LEASES ONLY while paid
+   // collection is disarmed. PRE admission still requires paid arming.
+   (options?.leaseRecoveryOnly===true&&env.V39_PHASE6_PROCESS_ARMED==="0"));
  if((!canary&&!phase6)||
     env.GITHUB_ACTIONS!=="true"||
     env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
