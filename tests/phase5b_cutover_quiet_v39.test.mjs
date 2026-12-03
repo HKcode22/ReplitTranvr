@@ -682,3 +682,42 @@ test("T217 postmerge retention boundary uses seven inventories and detects pin d
  const bad=run("foreign");assert.equal(bad.status,2,bad.stdout+bad.stderr);
  assert.match(bad.stdout,/BASELINE/);assert.doesNotMatch(bad.stdout,/PASS/);assert.match(bad.stderr,/HOLD_REPO_TRAVNR_APPROVED_TARGET_MAIN_SHA/);
 });
+
+test("T217 ordinary pause and retention share each fresh target inventory without weakening either check",()=>{
+ const guardDefs=text.slice(text.indexOf("vars(){"),text.indexOf("# BEGIN EXACT POSTMERGE RETENTION ONLY"));
+ const shell=`set -Eeuo pipefail
+ hold(){ echo HOLD_$1 >&2;exit 2; }
+ R=target;L=relay;ENV=protected
+ tmp=$(mktemp -d);trap 'cat "$tmp/calls";rm -rf "$tmp"' EXIT
+ touch "$tmp/calls"
+ ${guardDefs}
+ vars(){
+  echo "READ:$1:$2" >> "$tmp/calls"
+  if [[ "$1" == relay ]];then
+   if [[ "$2" == repo ]];then jq -nc '[{name:"TRAVNR_RELAY_PRIMARY_ENABLED",value:"1"}]';else echo '[]';fi
+  elif [[ "$2" == repo ]];then
+   jq -nc --arg f "$TARGET_RETENTION_FLAGS" '[$f|split(" ")[]|{name:.,value:"true"}]+[{name:"P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED",value:"false"},{name:"P6_PRIVATE_POST_PARENT_ENABLED",value:"false"}]'
+  else
+   printf '%s\\n' "$MOCK_TARGET_ENV"
+  fi
+ }
+ MOCK_TARGET_ENV='[]'
+ paused_retention
+ echo FIRST_BOUNDARY
+ MOCK_TARGET_ENV="$MOCK_FINAL_ENV"
+ paused_retention
+ echo PASS`;
+ const run=rows=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_FINAL_ENV:JSON.stringify(rows)}});
+ const good=run([]);assert.equal(good.status,0,good.stdout+good.stderr);
+ assert.equal((good.stdout.match(/READ:/g)??[]).length,10);
+ assert.equal((good.stdout.match(/READ:target:repo/g)??[]).length,2);
+ assert.equal((good.stdout.match(/READ:target:protected/g)??[]).length,2);
+ for(const [key,value] of [["P6_PRIVATE_POST_PARENT_ENABLED","true"],["P7_EXPIRY_ENABLED","false"]]){
+  const bad=run([{name:key,value}]);assert.equal(bad.status,2,bad.stdout+bad.stderr);
+  assert.match(bad.stdout,/FIRST_BOUNDARY/);assert.doesNotMatch(bad.stdout,/PASS/);
+  assert.match(bad.stderr,new RegExp("HOLD_ENV_"+key));
+  assert.equal((bad.stdout.match(/READ:/g)??[]).length,7);
+ }
+ assert.doesNotMatch(text,/paused;retention/);
+ assert.equal((text.match(/^\\s*paused_retention(?:;|$)/gm)??[]).length,6);
+});
