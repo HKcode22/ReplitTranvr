@@ -402,7 +402,7 @@ function classifyP5PostPreRows(p:P5PostPreIdentity,rows:readonly Record<string,a
  * on uncertain rollback (including a lost BEGIN acknowledgement).
  * Scientific scope and row/clock validation stay with the individual reader.
  */
-async function readP5ActualPostPre<T>(pool:Pick<Pool,"connect">,lockBound:boolean,read:(c:PoolClient)=>Promise<T>):Promise<T>{
+export async function readP5ActualPostPre<T>(pool:Pick<Pool,"connect">,lockBound:boolean,read:(c:PoolClient)=>Promise<T>):Promise<T>{
  const c=await pool.connect();let discard=false;
  try{
   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");

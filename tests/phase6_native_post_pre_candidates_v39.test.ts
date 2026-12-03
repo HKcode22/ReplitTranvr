@@ -351,8 +351,30 @@ describe("bounded actual PRE metadata scheduler",()=>{
    return {rowCount:0,rows:[]};},release:()=>calls.push("RELEASE")})};
   const args={sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")};
   expect(await readP6PostSourceQueryHints(args)).toMatchObject({hintCount:1,providerCalls:0,databaseWrites:0});
-  expect(calls).toContain("ROLLBACK");row.query_digest=h("2");
+  expect(calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+  expect(calls.filter(s=>s.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
+  row.query_digest=h("2");
   await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
+ });
+ it("T103/F048 native metadata hint reader shares exactly one cleanup on success, lost BEGIN, failed read and lost ROLLBACK",async()=>{
+  for(const failAt of ["none","BEGIN","SET LOCAL","SELECT q.query_digest"])for(const rollbackFails of [false,true]){
+   const f=fixture(),calls:string[]=[],released:boolean[]=[],queryDigests=[h("1")];
+   const pool={connect:async()=>({query:async(sql:string)=>{
+    calls.push(sql);
+    if(sql==="ROLLBACK"&&rollbackFails)throw Error("ROLLBACK_ACK_LOST");
+    if(failAt!=="none"&&sql.startsWith(failAt))throw Error("ORIGINAL_HINT_READ_ERROR");
+    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",
+     db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
+    return {rowCount:0,rows:[]};
+   },release:(discard:boolean)=>released.push(discard)})};
+   const result=readP6PostSourceQueryHints({sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")});
+   if(rollbackFails)await expect(result).rejects.toThrow("READONLY_ROLLBACK_UNACKNOWLEDGED");
+   else if(failAt!=="none")await expect(result).rejects.toThrow("ORIGINAL_HINT_READ_ERROR");
+   else expect(await result).toMatchObject({hintCount:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false});
+   expect(calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+   expect(released).toEqual([rollbackFails]);
+   if(failAt==="BEGIN"||failAt==="SET LOCAL")expect(calls.filter(s=>s.startsWith("SELECT"))).toHaveLength(0);
+  }
  });
 });
 

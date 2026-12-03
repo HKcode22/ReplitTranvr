@@ -12,7 +12,7 @@ import {P6_SOURCE_POST_REVIEW_SCHEMA,P6_SOURCE_POST_REVIEW_AUDIENCE,signedP6Priv
 import {publishP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostPublisherOnce_v39.mjs";
 import {readP6DayEpochRestrictedReaderClock,P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EPOCH_REVIEW_AUDIENCE,p6DayEpochReviewPreimage,validateP6DayEpochIndexBytes,verifyP6DayEpochExternalReview,publishP6DayEpochIndexRevisionOnce} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
 import {admitP5FuturePostFrozenForReadOnly} from "./phase5FuturePostGithubReadonlyRelease_v39.ts";
-import {verifyP5FuturePostReviewedFrame,auditP5FuturePostActualPriorPreBatch} from "./phase5V0083FuturePostOriginalDb_v39.ts";
+import {verifyP5FuturePostReviewedFrame,auditP5FuturePostActualPriorPreBatch,readP5ActualPostPre} from "./phase5V0083FuturePostOriginalDb_v39.ts";
 import {readP6ConditionalPostBinding} from "./phase6ConditionalPostRequestBinding_v39.ts";
 const H=/^[a-f0-9]{64}$/,LOGIN=/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/;
 const hold=s=>{throw Error("HOLD_P6_NATIVE_POST_PUBLISH_"+s);};
@@ -355,10 +355,9 @@ export async function readP6PostSourceQueryHints({sourcePool,trust,runDayIndex,q
     !H.test(trust?.manifestSha256??"")||!H.test(frameSha256??"")||!Array.isArray(queryDigests)||queryDigests.length<1||
     queryDigests.length>384||new Set(queryDigests).size!==queryDigests.length||queryDigests.some(x=>!H.test(x??"")))
   hold("UNBOUND_POST_HINT_SCOPE");
- const conn=await sourcePool.connect();let tx=false;
- try{
-  await conn.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
-  await conn.query("SET LOCAL statement_timeout='12000ms'");await conn.query("SET LOCAL lock_timeout='2000ms'");
+ // Same restricted POST/PRE read lifecycle as the actual candidate readers:
+ // one acknowledged rollback even after a lost BEGIN ACK; discard on doubt.
+ return readP5ActualPostPre(sourcePool,true,async conn=>{
   const w=await conn.query("SELECT current_user AS role,session_user AS login,current_database() AS db,"+
    "current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::int AS version,"+
    "pg_is_in_recovery() AS replica,clock_timestamp() AS now");
@@ -389,10 +388,9 @@ export async function readP6PostSourceQueryHints({sourcePool,trust,runDayIndex,q
    seen.add(x.query_digest);hints.push({runDayIndex,queryDigestSha256:x.query_digest,horizon:x.horizon,airportIcao:x.airport_icao,
     fromUtc:from,toUtc:to,committedPreHintCount:n});
   }
-  await conn.query("ROLLBACK");tx=false;
   return Object.freeze(Object.defineProperty({status:"ACTUAL_POST_QUERY_HINTS_NOT_ADMISSION",runDayIndex,observedDbClockUtc:clock,
    hintCount:hints.length,providerCalls:0,databaseWrites:0,phase6PaidGo:false},"privateHints",{value:Object.freeze(hints)}));
- }finally{if(tx)await conn.query("ROLLBACK").catch(()=>{});conn.release();}
+ });
 }
 /** Plan one airport+service-window at a time. Use actual DB time and
  * already indexed requests to avoid starvation from completed windows.
