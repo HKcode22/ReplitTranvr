@@ -150,6 +150,21 @@ test("T076 exact comparison rejects newline and NUL normalization without inspec
 
 const sourceCutover=readFileSync(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url),"utf8");
 const sourceGuards=sourceCutover.split("# BEGIN SOURCE ONLY TESTED GUARDS\n")[1].split("# END SOURCE ONLY TESTED GUARDS")[0];
+const sourceMerge=sourceCutover.slice(sourceCutover.indexOf("merge_exact(){"),sourceCutover.indexOf("\npin(){"));
+function runSourceMerge(isDraft){
+ const pr=JSON.stringify({mergeable:"MERGEABLE",isDraft,statusCheckRollup:[{status:"COMPLETED",conclusion:"SUCCESS"}]});
+ const shell=`set -Eeuo pipefail
+hold(){ echo HOLD_$1 >&2; exit 2; }
+R=target
+TARGET_PR=42
+MERGED=0
+statecheck(){ [[ "$MERGED" == 1 ]] && echo MERGED || echo OPEN; }
+pr(){ printf '%s\\n' "$MOCK_PR"; }
+gh(){ if [[ "$1" == api && "$4" == .allow_merge_commit ]];then echo true;else MERGED=1;printf 'MOCK_GH %s\\n' "$*";fi; }
+${sourceMerge}
+merge_exact target 42 old head`;
+ return spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_PR:JSON.stringify({...JSON.parse(pr),isDraft})}});
+}
 function runSourceGuards(body){
  return spawnSync("bash",["-c","set -Eeuo pipefail\nR=target\nL=relay\nhold(){ echo HOLD_\"$1\";exit 2; }\n"+sourceGuards+"\n"+body],{encoding:"utf8",timeout:10000});
 }
@@ -256,8 +271,21 @@ test("T110 final 980 merge retains the full 130-minute margin and fresh database
  assert.notEqual(call(0,"bad-clock").status,0);
  assert.notEqual(call(0,at,{...base,cells:[{...base.cells[0],open_unreserved:1}]}).status,0);
  const merge=sourceCutover.slice(sourceCutover.indexOf("merge_exact(){"),sourceCutover.indexOf("\npin(){"));
- assert.match(merge,/gh pr ready[\s\S]*?all_main_quiet[\s\S]*?fresh_980_gap[\s\S]*?gh pr merge/);
+ assert.doesNotMatch(merge,/gh pr ready/);
+ assert.match(merge,/DRAFT_REQUIRES_OWNER_REVIEW_CONFIG_CHECK_AND_EXPLICIT_PROMOTION/);
+ assert.match(merge,/all_main_quiet[\s\S]*?fresh_980_gap[\s\S]*?gh pr merge/);
  assert.match(merge,/FINAL_MERGE_EVIDENCE_STALE_OR_GAP/);
+});
+
+test("S009 draft cutover refuses automatic promotion and accepts only an already owner-promoted PR",()=>{
+ const draft=runSourceMerge(true);
+ assert.equal(draft.status,2,draft.stderr+draft.stdout);
+ assert.match(draft.stderr,/HOLD_DRAFT_REQUIRES_OWNER_REVIEW_CONFIG_CHECK_AND_EXPLICIT_PROMOTION/);
+ assert.doesNotMatch(draft.stdout+draft.stderr,/gh pr ready|gh pr merge|MOCK_GH/);
+ const ready=runSourceMerge(false);
+ assert.equal(ready.status,0,ready.stderr+ready.stdout);
+ assert.match(ready.stdout,/MOCK_GH pr merge 42/);
+ assert.doesNotMatch(ready.stdout,/gh pr ready/);
 });
 
 
@@ -381,7 +409,9 @@ test("T138 paused #982 deployment reuses final task, quiet, pin and retention pr
  assert.match(sourceCutover,/DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_982/);
  assert.match(sourceCutover,/RECOVER_EXACT_MERGED_PAUSED_TARGET_982/);
  const merge=sourceCutover.slice(sourceCutover.indexOf("merge_exact(){"),sourceCutover.indexOf("\npin(){"));
- assert.match(merge,/gh pr ready[\s\S]*?all_main_quiet[\s\S]*?verify_paused "\$OLD"[\s\S]*?all_main_quiet[\s\S]*?fresh_paused_cutover[\s\S]*?gh pr merge/);
+ assert.doesNotMatch(merge,/gh pr ready/);
+ assert.match(merge,/DRAFT_REQUIRES_OWNER_REVIEW_CONFIG_CHECK_AND_EXPLICIT_PROMOTION/);
+ assert.match(merge,/all_main_quiet[\s\S]*?verify_paused "\$OLD"[\s\S]*?all_main_quiet[\s\S]*?fresh_paused_cutover[\s\S]*?gh pr merge/);
  const lastCheck=sourceCutover.slice(sourceCutover.indexOf("stage=QUIET_AND_GAP"),sourceCutover.indexOf("stage=TARGET_MERGE"));
  assert.match(lastCheck,/wait_all_quiet[\s\S]*?node "\$TMP\/funnel.cjs"[\s\S]*?cutover_pre_tasks_ok[\s\S]*?verify_paused[\s\S]*?fresh_paused_cutover[\s\S]*?else\s+node "\$TMP\/census.mjs"/);
  assert.match(sourceCutover,/stage=NEW_TARGET_RETENTION[\s\S]*?ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE[\s\S]*?stage=FINAL_TARGET_ONLY_READBACK[\s\S]*?verify_paused "\$NEW"/);
