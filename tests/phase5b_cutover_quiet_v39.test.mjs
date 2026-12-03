@@ -168,6 +168,15 @@ merge_exact target 42 old head`;
 function runSourceGuards(body){
  return spawnSync("bash",["-c","set -Eeuo pipefail\nR=target\nL=relay\nhold(){ echo HOLD_\"$1\";exit 2; }\n"+sourceGuards+"\n"+body],{encoding:"utf8",timeout:10000});
 }
+function portableDateMock(nowEpoch){
+ return `date(){
+  if [[ "$#" == 2 && "$1" == "-u" ]];then echo ${nowEpoch};
+  elif [[ "$#" == 4 && "$1" == "-u" && "$2" == "-d" && "$4" == "+%s" ]];then
+   node -e 'const n=Date.parse(process.argv[1]);if(!Number.isFinite(n))process.exit(1);process.stdout.write(String(Math.floor(n/1000)))' "$3";
+  else command date "$@";fi
+ };
+ `;
+}
 test("T078 exact SOURCE-only cutover gap rejects open, short, missing and malformed evidence",()=>{
  const base={status:"SIGNED_CALENDAR_PREPARED_QUERY_AND_SPLIT_COUNTS_READONLY",calendarDays:31,providerCalls:0,databaseWrites:0,observedAtUtc:"2026-11-26T23:04:07.489Z",
  cells:[{status:"PREPARED_DENOMINATOR_OBSERVED",open_unreserved:0,future_unreserved:64,next_planned_utc:"2026-11-27T01:45:00.000Z"}]};
@@ -264,7 +273,7 @@ test("T110 final 980 merge retains the full 130-minute margin and fresh database
  const at="2026-11-27T15:40:00.000Z",sec=Date.parse(at)/1000;
  const base={status:"SIGNED_CALENDAR_PREPARED_QUERY_AND_SPLIT_COUNTS_READONLY",calendarDays:31,providerCalls:0,databaseWrites:0,observedAtUtc:at,
   cells:[{status:"PREPARED_DENOMINATOR_OBSERVED",open_unreserved:0,future_unreserved:64,next_planned_utc:"2026-11-27T17:50:30.000Z"}]};
- const call=(elapsed,task=at,data=base)=>runSourceGuards("date(){ if [[ \"$#\" == 2 ]];then echo "+(sec+elapsed)+";else command date \"$@\";fi; }; fresh_980_gap '"+JSON.stringify(data)+"' '"+task+"' && echo PASS");
+ const call=(elapsed,task=at,data=base)=>runSourceGuards(portableDateMock(sec+elapsed)+"fresh_980_gap '"+JSON.stringify(data)+"' '"+task+"' && echo PASS");
  for(const e of [0,30])assert.equal(call(e).status,0,call(e).stderr);
  for(const e of [-1,31,61])assert.notEqual(call(e).status,0);
  assert.notEqual(call(0,"2026-11-27T15:38:59.000Z").status,0);
@@ -368,7 +377,7 @@ test("T138 paused cutover needs fresh read-only route proof, quiet admissions an
   publicationPauseScope:"FUTURE_SOURCE_DAY_PREPARATION_ONLY",drainState:"QUIESCENT",activeAfter:[],snapshotOnly:true,
   drainCompletionGuaranteed:false,githubVariableWritesAttempted:0,githubVariableWritesConfirmed:0,githubDispatches:0,
   cancelledRuns:0,providerCalls:0,databaseWrites:0,policyBytesChanged:false,phase6PaidGo:false,automaticResume:false,observedAtUtc:at};
- const call=(j=receipt,elapsed=0,task=at)=>runSourceGuards("date(){ if [[ \"$#\" == 2 ]];then echo "+(sec+elapsed)+";else command date \"$@\";fi; }; fresh_paused_cutover '"+JSON.stringify(j)+"' '"+task+"' "+m+" "+r+" && echo PAUSED_PASS");
+ const call=(j=receipt,elapsed=0,task=at)=>runSourceGuards(portableDateMock(sec+elapsed)+"fresh_paused_cutover '"+JSON.stringify(j)+"' '"+task+"' "+m+" "+r+" && echo PAUSED_PASS");
  for(const elapsed of [0,60])assert.equal(call(receipt,elapsed).status,0,call(receipt,elapsed).stderr);
  for(const patch of [
   {status:"NEW_PAID_ADMISSIONS_AND_FUTURE_SOURCE_PUBLICATION_PAUSED"},{targetMainSha:r},{relayMainSha:m},
