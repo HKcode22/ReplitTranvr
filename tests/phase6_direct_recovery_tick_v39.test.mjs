@@ -7,7 +7,7 @@ import {join} from "node:path";
 import {execFileSync} from "node:child_process";
 import {directAdmissionFailures,runDirectTick,directDisposition,readDirectReceipt,downloadDirectArchive,retryableDirectRouteHistory,retryableDirectObservationError,DIRECT_WF,DIRECT_TITLE,DIRECT_CONFIRM} from "../scripts/v39_phase6_direct_recovery_tick_v39.mjs";
 import {readP6DirectReadonlySnapshot} from "../scripts/v39_phase6_direct_recovery_readonly_probe_v39.mjs";
-import {P6_ROLLING_ROUTES,assessP6RollingRoute} from "../server/lib/disruption/phase6RollingGithubController_v39.mjs";
+import {P6_ROLLING_ROUTES,assessP6RollingRoute,readP6RollingGithubSnapshot} from "../server/lib/disruption/phase6RollingGithubController_v39.mjs";
 const sha="a".repeat(40),hash="b".repeat(64),start=Date.parse("2030-01-02T00:00:00.000Z"),MIN=60000,H=60*MIN;
 const iso=t=>new Date(t).toISOString(),digest=b=>createHash("sha256").update(b).digest("hex");
 const root="https://api.github.com/repos/HKcode22/ReplitTranvr",old="phase6-rolling-controller-bounded-session.yml";
@@ -312,7 +312,7 @@ test("only the exact route observation race is eligible for fresh GET reconcilia
  assert.equal(retryableDirectRouteHistory(plan("DUE_REVIEWED_ROUTE")),false);
 });
 
-test("post-ACK repository active sweep mismatch falls back to all route-specific reads without POST replay",async()=>{
+test("post-ACK repository active sweep mismatch falls back only for the affected status without POST replay",async()=>{
  const f=fixture(),original=f.options.fetcher;
  let mismatches=0;const scoped=new Set();
  f.options.fetcher=async(url,opt)=>{
@@ -327,7 +327,8 @@ test("post-ACK repository active sweep mismatch falls back to all route-specific
  };
  const out=await runDirectTick(f.env,f.options);
  assert.equal(mismatches,3);
- assert.equal(scoped.size,5*P6_ROLLING_ROUTES.length);
+ assert.equal(scoped.size,P6_ROLLING_ROUTES.length);
+ assert([...scoped].every(x=>x.endsWith(":queued")));
  assert.equal(out.status,"DIRECT_WAVE_TERMINAL_NOT_COLLECTION_PROOF");
  assert.equal(out.verifiedTerminal,f.posts());
  assert.equal(new Set(f.runs.map(r=>r.path)).size,f.posts());
@@ -399,4 +400,126 @@ test("malformed direct root history is not a count retry and cannot dispatch",as
  };
  const out=await runDirectTick(f.env,f.options);
  assert.equal(n,1);assert.equal(f.posts(),0);assert.equal(out.status,"DIRECT_PREFLIGHT_HOLD_NO_POST");
+});
+
+test("T210 unrelated repository active overflow uses complete exact scopes, never repeats POST",async()=>{
+ const f=fixture(),original=f.options.fetcher,scoped=new Set();
+ let overflow=0;
+ f.options.fetcher=async(url,opt)=>{
+  const u=new URL(url),status=u.searchParams.get("status");
+  if(opt.method==="GET"&&status&&!u.searchParams.has("created")){
+   if(u.pathname.includes("/actions/workflows/"))scoped.add(u.pathname+":"+status);
+   if(u.pathname.endsWith("/actions/runs")&&status==="in_progress"){
+    const base=await original(url,opt),v=await base.json(),rows=v.workflow_runs;
+    overflow++;
+    return {ok:true,status:200,json:async()=>({total_count:101,
+     workflow_runs:[...rows,...Array.from({length:100-rows.length},(_,i)=>({
+      id:80000+i,path:".github/workflows/unrelated.yml",head_branch:"main",status,conclusion:null
+     }))]})};
+   }
+  }
+  return original(url,opt);
+ };
+ const out=await runDirectTick(f.env,f.options);
+ assert(overflow>=2);assert(f.posts()>0);
+ assert(f.events.some(x=>x.status==="DIRECT_ROOT_ACTIVE_SCOPE_FALLBACK"));
+ assert(scoped.has("/repos/HKcode22/ReplitTranvr/actions/workflows/"+DIRECT_WF+"/runs:in_progress"));
+ assert(scoped.has("/repos/HKcode22/ReplitTranvr/actions/workflows/"+old+"/runs:in_progress"));
+ assert(P6_ROLLING_ROUTES.every(r=>scoped.has("/repos/HKcode22/ReplitTranvr/actions/workflows/"+r.workflow+"/runs:in_progress")));
+ assert.equal(scoped.size,P6_ROLLING_ROUTES.length+2);
+ assert([...scoped].every(x=>x.endsWith(":in_progress")));
+ assert.equal(out.status,"DIRECT_WAVE_TERMINAL_NOT_COLLECTION_PROOF");
+ assert.equal(out.verifiedTerminal,f.posts());
+ assert.equal(new Set(f.runs.map(r=>r.path)).size,f.posts());
+});
+test("T210 malformed overflow, scoped overflow or hidden older controller cannot admit a wave",async()=>{
+ for(const fault of ["malformed","scopeLimit","oldController","changed"]){
+  const f=fixture(),original=f.options.fetcher;
+  f.options.fetcher=async(url,opt)=>{
+   const u=new URL(url),status=u.searchParams.get("status");
+   if(opt.method==="GET"&&status==="in_progress"&&!u.searchParams.has("created")){
+    if(u.pathname.endsWith("/actions/runs")){
+     const r=await original(url,opt),{workflow_runs:rows}=await r.json();
+     const other=Array.from({length:100-rows.length},(_,i)=>({id:81000+i,path:".github/workflows/unrelated.yml",head_branch:"main",status,conclusion:null}));
+     const page=[...rows,...other];
+     if(fault==="malformed")page[99]=page[0];
+     return {ok:true,status:200,json:async()=>({total_count:101,workflow_runs:page})};
+    }
+    if(u.pathname.endsWith("/"+DIRECT_WF+"/runs")&&fault==="changed")
+     return {ok:true,status:200,json:async()=>({total_count:0,workflow_runs:[]})};
+    if(u.pathname.endsWith("/"+old+"/runs")){
+     const row={id:90000,path:".github/workflows/"+old,head_branch:"main",status,conclusion:null,created_at:iso(start-24*H)};
+     if(fault==="scopeLimit")return {ok:true,status:200,json:async()=>({total_count:101,workflow_runs:Array.from({length:100},(_,i)=>({...row,id:row.id+i}))})};
+     if(fault==="oldController")return {ok:true,status:200,json:async()=>({total_count:1,workflow_runs:[row]})};
+    }
+   }
+   return original(url,opt);
+  };
+  const out=await runDirectTick(f.env,f.options);
+  assert.equal(out.status,"DIRECT_PREFLIGHT_HOLD_NO_POST",fault);
+  assert.equal(f.posts(),0,fault);
+ }
+});
+test("T210 post-ACK overflow at exact route still quarantines without replay",async()=>{
+ const f=fixture(),original=f.options.fetcher;
+ f.options.fetcher=async(url,opt)=>{
+  const u=new URL(url),status=u.searchParams.get("status");
+  if(f.posts()>0&&opt.method==="GET"&&status==="in_progress"&&!u.searchParams.has("created")){
+   const route=P6_ROLLING_ROUTES[0];
+   if(u.pathname.endsWith("/actions/runs"))
+    return {ok:true,status:200,json:async()=>({total_count:101,workflow_runs:Array.from({length:100},(_,i)=>({id:84000+i,path:".github/workflows/unrelated.yml",head_branch:"main",status,conclusion:null}))})};
+   if(u.pathname.endsWith("/"+route.workflow+"/runs"))
+    return {ok:true,status:200,json:async()=>({total_count:101,workflow_runs:[]})};
+  }
+  return original(url,opt);
+ };
+ await assert.rejects(runDirectTick(f.env,f.options),/ACTIVE_SWEEP_LIMIT_NO_REPLAY/);
+ assert(f.posts()>0);assert.equal(new Set(f.runs.map(r=>r.path)).size,f.posts());
+});
+
+test("T210 rolling active fallback preserves completed statuses and rejects changed visible old identities",async()=>{
+ const first=P6_ROLLING_ROUTES[0],second=P6_ROLLING_ROUTES[1];
+ const active=(route,id,status)=>({id,path:".github/workflows/"+route.workflow,head_branch:"main",head_sha:sha,
+  event:"workflow_dispatch",run_attempt:1,status,conclusion:null,created_at:iso(start-24*H)});
+ const queued=active(first,19001,"queued"),running=active(second,19002,"in_progress");
+ for(const fault of ["normal","overflow","count","disappeared","changed","duplicate","limit","malformed","nonDirect"]){
+  const scoped=[],fetcher=async(url,opt)=>{
+   assert.equal(opt.method,"GET");
+   const u=new URL(url),status=u.searchParams.get("status");
+   let rows=[],total;
+   if(status&&u.pathname.endsWith("/actions/runs")){
+    if(status==="queued")rows=[queued];
+    if(status==="in_progress"){
+     rows=[running];
+     if(fault==="count"){rows=[];total=1;}
+     else if(fault!=="normal"){
+      rows=[running,...Array.from({length:99},(_,i)=>({id:80000+i,path:".github/workflows/unrelated.yml",head_branch:"main",status,conclusion:null}))];
+      if(fault==="malformed")rows[99]=rows[0];
+      total=101;
+     }
+    }
+   }else if(status&&u.pathname.includes("/actions/workflows/")){
+    scoped.push(status);
+    if(status==="in_progress"&&u.pathname.endsWith("/"+second.workflow+"/runs")){
+     rows=fault==="disappeared"?[]:fault==="changed"?[{...running,head_sha:"c".repeat(40)}]:[running];
+     if(fault==="limit")total=101;
+    }
+    if(status==="in_progress"&&u.pathname.endsWith("/"+first.workflow+"/runs")&&fault==="duplicate")rows=[{...queued,status}];
+   }
+   return {ok:true,status:200,json:async()=>({total_count:total??rows.length,workflow_runs:rows})};
+  };
+  const read=()=>readP6RollingGithubSnapshot({sha,epoch:start-3*H,token:"synthetic-token-no-access",
+   now:()=>start,fetcher,sleep:async()=>{},directRecovery:fault!=="nonDirect"});
+  if(["normal","overflow","count"].includes(fault)){
+   const out=await read();
+   assert.equal(out.plan.assessments[0].state,"ACTIVE_NO_OVERLAP",fault);
+   assert.equal(out.plan.assessments[1].state,"ACTIVE_NO_OVERLAP",fault);
+   assert.equal(scoped.length,fault==="normal"?0:P6_ROLLING_ROUTES.length,fault);
+   assert(scoped.every(x=>x==="in_progress"),fault);
+  }else{
+   const reason=["disappeared","changed","duplicate"].includes(fault)?/GITHUB_ACTIVE_SWEEP_CHANGED/:/ACTIVE_(?:SWEEP_LIMIT|LIMIT)/;
+   await assert.rejects(read(),reason,fault);
+   if(["malformed","nonDirect"].includes(fault))assert.equal(scoped.length,0,fault);
+  }
+ }
 });

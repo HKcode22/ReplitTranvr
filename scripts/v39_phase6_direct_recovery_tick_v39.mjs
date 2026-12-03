@@ -258,11 +258,35 @@ export async function runDirectTick(env,{now=Date.now,sleep=ms=>new Promise(r=>s
    predecessorRunId=r.id;
   }
   priorVerified=true;
+  const controllerPaths=new Set([DIRECT_WF,OLD].map(wf=>".github/workflows/"+wf));
+  const seenControllers=new Set();
+  function validateActive(rows,status){
+   if(new Set(rows.map(r=>r?.id)).size!==rows.length||
+      rows.some(r=>!validId(r?.id)||typeof r.path!=="string"||r.head_branch!=="main"||r.status!==status||r.conclusion!==null))hold("ACTIVE_HISTORY_IDENTITY");
+  }
   for(const status of states){
    const {response:x,rows}=await getBounded("/actions/runs?branch=main&status="+status+"&per_page=100","workflow_runs");
-   if(x.total_count>100)hold("ACTIVE_HISTORY_INCOMPLETE");
-   if(rows.some(r=>!validId(r.id)||typeof r.path!=="string"||r.head_branch!=="main"||r.status!==status))hold("ACTIVE_HISTORY_IDENTITY");
-   const controllers=rows.filter(r=>[DIRECT_WF,OLD].some(wf=>r.path===".github/workflows/"+wf));
+   validateActive(rows,status);
+   let controllers=rows.filter(r=>controllerPaths.has(r.path));
+   if(x.total_count>100){
+    // A valid truncated repository page proves neither absence nor a
+    // complete controller inventory. Re-read both exact controller
+    // workflows without a time filter, including older active runs.
+    // No POST retry and no acceptance of an over-limit scoped response.
+    const scoped=await Promise.all([DIRECT_WF,OLD].map(async wf=>{
+     const v=await getBounded("/actions/workflows/"+wf+"/runs?branch=main&status="+status+"&per_page=100","workflow_runs");
+     if(v.response.total_count>100)hold("ACTIVE_HISTORY_INCOMPLETE");
+     validateActive(v.rows,status);
+     if(v.rows.some(r=>r.path!==".github/workflows/"+wf))hold("ACTIVE_HISTORY_IDENTITY");
+     return v.rows;
+    }));
+    const complete=scoped.flat();
+    if(controllers.some(r=>!complete.some(v=>v.id===r.id&&v.path===r.path)))hold("ACTIVE_HISTORY_CHANGED");
+    controllers=complete;
+    emit({status:"DIRECT_ROOT_ACTIVE_SCOPE_FALLBACK",activeStatus:status});
+   }
+   if(controllers.some(r=>seenControllers.has(r.id)))hold("ACTIVE_HISTORY_CHANGED");
+   for(const r of controllers)seenControllers.add(r.id);
    if(status==="in_progress"&&!controllers.some(r=>r.id===a.id&&exactRoot(r)))hold("SELF_NOT_VISIBLE");
    if(controllers.some(r=>r.id!==a.id||!exactRoot(r)||r.status!==status))hold("OVERLAPPING_CONTROLLER");
   }
