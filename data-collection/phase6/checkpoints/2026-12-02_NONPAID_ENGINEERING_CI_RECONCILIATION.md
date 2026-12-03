@@ -1,0 +1,19 @@
+# December 2 — non-paid engineering and exact CI reconciliation
+
+## Current source and CI state
+
+Current production `main` is `328d9b84f7afcd377624952d03e6062fe34c0ad2`. The latest 100 completed `main` workflow executions contain zero failures. The linked callback-only build failure [47011257840/job143929410867](https://github.com/HKcode22/ReplitTranvr/actions/runs/47011257840/job/143929410867) is on hotfix branch `hotfix/20261202-f021-active-history-overflow`, exact head `7448da433e5427da4415c1c476ff02b4938e5489`, and failed the V6 source-equivalence pin check. It is not a current-main failure.
+
+Draft PR #997 remains at exact head `ffeebbe9220b5852a7583b3871b8d5e97633f23d`. Its exact-head inventory has 88 workflow checks: 55 successful, 33 skipped, zero failed and zero pending. V6 reviewed-source build run [47042554056](https://github.com/HKcode22/ReplitTranvr/actions/runs/47042554056) and source-diagnostics run [47042554113](https://github.com/HKcode22/ReplitTranvr/actions/runs/47042554113) passed. The PR has not been merged or deployed.
+
+## Newly reconciled engineering scopes
+
+| Scope | Verified result | Remaining axis |
+| --- | --- | --- |
+| S004 / I208 / T205 | ENG_CLOSED for the tested workflow-selection cleanup at #997 exact head; ordinary flows retain native policy and tokenless wrapper, historical read-only custody remains | Actual active SOURCE derivation and coordinated deployment; F007/F027 remain as recorded |
+| S023 / I209 / T206 | ENG_CLOSED for matching inactive protected route-shadow consolidation at #997 exact head; refusal, partial-delete and no-op read-count cases passed | Owner-controlled adoption and live F034/F046 readback |
+| S026 / I218 / T215 | ENG_CLOSED for the schedule-independent existing-lease reaper at #997 exact head; exact offline watchdog-safety job 144034265040 passed | Deployment and actual schedule/lease recurrence remain open under F021/F041 |
+| S012 / I217 / T214 | ENG_CLOSED for the isolated, non-admitting T6 PRE-derived draft; offline and V0116 disposable PG16 jobs [47042553631](https://github.com/HKcode22/ReplitTranvr/actions/runs/47042553631) passed | Independent signed POST, distinct durable settlement, prospective authorization and scientific evidence remain open |
+| S024 / I204 / T201 | ENG_CLOSED for the canonical hash- and manifest-bound non-admitting preview | SQL claim, waiter and Stage14 integration remains ENG_OPEN; no reviewed prospective manifest or signature is present in this checkout |
+
+No F status was changed to CLOSED. The operational F families still need their named production readback, cadence, custody or deployment evidence. The P0/P1 scientific F families remain outside this non-paid engineering pass. No provider request, production database write, paid arm, migration installation, merge or deployment occurred during this reconciliation.
