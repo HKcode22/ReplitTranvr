@@ -25,3 +25,9 @@ S012 remains `ENG_OPEN` for live source/task custody, prospective authorization,
 ## Next action
 
 Finish the local focused verification, commit the scoped candidate and this checkpoint, advance only the exact `.replit` source pin in a follow-up commit, push the existing draft #997 branch, then record exact-head hosted CI. Keep the PR draft and do not merge or publish.
+
+## Exact-head follow-up — December 3
+
+The source-pin follow-up is now pushed. Draft PR #997 remains open and draft, based on main `328d9b84f7afcd377624952d03e6062fe34c0ad2`, at exact head `f2b3bd9431b1c1ad36f9395e3a7661a76523824b`. Its full check set completed with 55 successes, 33 intentional skips and no failures or pending checks. The exact V6 reviewed-source job [47095708753/144215984682](https://github.com/HKcode22/ReplitTranvr/actions/runs/47095708753/job/144215984682), Offline Safety [47095709013/144215985915](https://github.com/HKcode22/ReplitTranvr/actions/runs/47095709013/job/144215985915), fixed-metadata/source diagnostics [47095708740/144215983780](https://github.com/HKcode22/ReplitTranvr/actions/runs/47095708740/job/144215983780), conditional query PG16 [47095708740/144215984263](https://github.com/HKcode22/ReplitTranvr/actions/runs/47095708740/job/144215984263), and V0116 settlement PG16 [47095708868/144215984794](https://github.com/HKcode22/ReplitTranvr/actions/runs/47095708868/job/144215984794) all passed. I227/T224 is ENG_CLOSED for this tested candidate only.
+
+S012 remains ENG_OPEN for live source/task custody, independent prospective authorization, deployed integration, actual independent settlement and actual scientific evidence. F007/F026/F042 remain open for their separate acceptance. No production database write, migration installation, merge, publication, provider request, paid action or scientific acceptance was performed or inferred.
