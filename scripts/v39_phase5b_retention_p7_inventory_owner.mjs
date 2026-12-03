@@ -201,16 +201,29 @@ export async function readStudyPreservationMetadata(c,manifest,nearReport){
  return projectStudyPreservationRows((await c.query(P7_LIVE_STUDY_LINK_METADATA_SQL,[manifest])).rows,nearReport);
 }
 
-export async function readInventory(c){
- let begun=false;
+// S008/S011: one owner-only snapshot boundary for both metadata audits.
+// A BEGIN acknowledgement can be lost; attempt exactly one cleanup even
+// then. No successful report escapes an unacknowledged ROLLBACK. The CLI
+// owns and closes its dedicated connection, including any failed session.
+async function withInventorySnapshot(c,read){
+ let beginAttempted=false,rollbackAttempted=false;
  try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");begun=true;
-  await c.query("SET LOCAL statement_timeout='25000ms'");
-  await c.query("SET LOCAL lock_timeout='2000ms'");
+  beginAttempted=true;
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query("SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'");
   const id=(await c.query("SELECT current_database()='neondb' db,current_user='neondb_owner' owner,session_user='neondb_owner' login,NOT pg_is_in_recovery() primary,current_setting('transaction_read_only')='on' ro,transaction_timestamp() at")).rows[0];
   if(!id?.db||!id.owner||!id.login||!id.primary||!id.ro)throw Error("OWNER_CONTEXT");
   const auth=(await c.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL")).rows;
   if(auth.length!==1||!/^[a-f0-9]{64}$/.test(auth[0].manifest_sha256??""))throw Error("MANIFEST");
+  const result=await read({manifest:auth[0].manifest_sha256,observedAtUtc:new Date(id.at).toISOString()});
+  rollbackAttempted=true;
+  await c.query("ROLLBACK");
+  return result;
+ }finally{if(beginAttempted&&!rollbackAttempted)await c.query("ROLLBACK");}
+}
+
+export async function readInventory(c){
+ return withInventorySnapshot(c,async({manifest,observedAtUtc})=>{
   const rows=(await c.query(`
    WITH bound AS MATERIALIZED (
     SELECT q.run_day_index,q.horizon,q.prediction_cutoff_utc,b.population_query_id,b.response_hash,b.bound_at_utc,b.source_expires_at_utc,b.normalized_members_count,
@@ -233,7 +246,7 @@ export async function readInventory(c){
     GROUP BY 1,2
    )
    SELECT counts.*,coalesce(pre.linked_pre_rows,0)::int linked_pre_rows,coalesce(pre.cutoff_safe_pre_rows,0)::int cutoff_safe_pre_rows FROM counts LEFT JOIN pre USING(run_day_index,horizon) ORDER BY 1,2
-  `,[auth[0].manifest_sha256])).rows;
+  `,[manifest])).rows;
   const nearExpiry=(await c.query(`
    WITH p5b_near_expiry_clock AS MATERIALIZED (
     SELECT transaction_timestamp() AS observed_at
@@ -309,6 +322,19 @@ export async function readInventory(c){
      count(id) FILTER(WHERE native_shape_pass)::int native_shape_pass_members,
      count(id) FILTER(WHERE cutoff_lead_prescreen_pass)::int cutoff_lead_prescreen_members
     FROM p5b_near_expiry_members GROUP BY population_query_id
+   ), p5b_near_expiry_packet_days AS MATERIALIZED (
+    SELECT DISTINCT run_day_index
+    FROM p5b_near_expiry_ordered
+    WHERE candidate_ordinal<=513 AND run_day_index IS NOT NULL
+   ), p5b_near_expiry_day_packets AS MATERIALIZED (
+    -- S035: counts are study-day metadata, not individual-source linkage.
+    -- Group once per bounded distinct day instead of one scan per original.
+    SELECT packet.run_day_index,count(*)::int day_private_packet_rows,
+     count(*) FILTER(WHERE packet.kind='T24_PRE_PACKET')::int day_t24_pre_packet_rows
+    FROM phase6_private.frozen_native_packet_v39 packet
+    JOIN p5b_near_expiry_packet_days d ON d.run_day_index=packet.run_day_index
+    WHERE packet.manifest_sha256=$1
+    GROUP BY packet.run_day_index
    )
    SELECT g.candidate_ordinal,g.global_count,g.study_scope_status,g.run_day_index,g.slot_id,g.horizon,
     g.query_state,g.source_available_at_utc,g.raw_persisted_at_utc,g.access_deadline_utc,
@@ -345,23 +371,17 @@ export async function readInventory(c){
     WHERE snap.population_query_id=g.population_query_id::text AND snap.fids_response_hash=g.response_hash
      AND snap.horizon=g.horizon AND snap.prediction_state='PRE_DEPARTURE'
    ) s ON true
-   LEFT JOIN LATERAL (
-    SELECT count(*)::int day_private_packet_rows,
-     count(*) FILTER(WHERE packet.kind='T24_PRE_PACKET')::int day_t24_pre_packet_rows
-    FROM phase6_private.frozen_native_packet_v39 packet
-    WHERE packet.manifest_sha256=$1 AND packet.run_day_index=g.run_day_index
-   ) p ON true
-   ORDER BY g.candidate_ordinal`,[auth[0].manifest_sha256])).rows;
+   LEFT JOIN p5b_near_expiry_day_packets p ON p.run_day_index=g.run_day_index
+   ORDER BY g.candidate_ordinal`,[manifest])).rows;
   const nearExpiryGlobal=nearExpiry.length?safeCount(nearExpiry[0].global_count):0;
   const nearExpiryObserved=nearExpiry.filter(x=>x.candidate_ordinal!==null);
-  const nearExpiryReport=projectNearExpiryRows(nearExpiryObserved,new Date(id.at).toISOString(),nearExpiryGlobal);
-  const studyPreservation=await readStudyPreservationMetadata(c,auth[0].manifest_sha256,nearExpiryReport);
+  const nearExpiryReport=projectNearExpiryRows(nearExpiryObserved,observedAtUtc,nearExpiryGlobal);
+  const studyPreservation=await readStudyPreservationMetadata(c,manifest,nearExpiryReport);
   const fragments=(await c.query("SELECT split,horizon,count(*)::int rows,count(*) FILTER(WHERE research_expiry_utc>transaction_timestamp())::int unexpired FROM phase7_private.pre_fragment_v39 GROUP BY 1,2 ORDER BY 1,2")).rows;
   const bundles=(await c.query("SELECT count(*)::int rows,count(*) FILTER(WHERE research_expiry_utc>transaction_timestamp())::int unexpired,(SELECT count(*)::int FROM phase7_private.pre_source_link_v39) links,(SELECT count(*)::int FROM phase7_private.pre_preservation_policy_v39) policies FROM phase7_private.derived_release_bundle_v39")).rows[0];
-  const result=project(rows,fragments,bundles,new Date(id.at).toISOString());
-  begun=false;await c.query("ROLLBACK");
+  const result=project(rows,fragments,bundles,observedAtUtc);
   return {...result,nearExpiry:nearExpiryReport,studyPreservation};
- }finally{if(begun)await c.query("ROLLBACK");}
+ });
 }
 /** I124/T118: count-only current native shape diagnostics. Mirrors the
  * field checks in phase5ActualSourceNativeFlightCandidateAudit_v39.ts,
@@ -445,21 +465,12 @@ export async function readNativeShapeRows(c,manifest,day){
  return rows.map(x=>Object.fromEntries(["slot_id","horizon","live_originals","expected_members","observed_members","member_count_mismatch_originals",...fields].map(f=>[f,x[f]])));
 }
 export async function readNativeShapeInventory(c,day){
- let begun=false;
- try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");begun=true;
-  await c.query("SET LOCAL statement_timeout='25000ms'");
-  await c.query("SET LOCAL lock_timeout='2000ms'");
-  const id=(await c.query("SELECT current_database()='neondb' db,current_user='neondb_owner' owner,session_user='neondb_owner' login,NOT pg_is_in_recovery() primary,current_setting('transaction_read_only')='on' ro,transaction_timestamp() at")).rows[0];
-  if(!id?.db||!id.owner||!id.login||!id.primary||!id.ro)throw Error("OWNER_CONTEXT");
-  const auth=(await c.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL")).rows;
-  if(auth.length!==1)throw Error("MANIFEST");
-  const cells=await readNativeShapeRows(c,auth[0].manifest_sha256,day);
-  begun=false;await c.query("ROLLBACK");
-  return {status:"P5B_LIVE_NATIVE_SHAPE_COUNTS_READONLY",day,observedAtUtc:new Date(id.at).toISOString(),cells,
+ return withInventorySnapshot(c,async({manifest,observedAtUtc})=>{
+  const cells=await readNativeShapeRows(c,manifest,day);
+  return {status:"P5B_LIVE_NATIVE_SHAPE_COUNTS_READONLY",day,observedAtUtc,cells,
    countsOverlap:true,scope:"CURRENT_EXACT_LIVE_BOUND_ORIGINALS_ONLY",historicalCauseCertified:false,
    crossOriginalIdentityScreenPerformed:false,timingOrIndependentReviewCertified:false,actualPreCommitVerified:false,providerCalls:0,databaseWrites:0};
- }finally{if(begun)await c.query("ROLLBACK");}
+ });
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
