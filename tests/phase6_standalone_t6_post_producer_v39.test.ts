@@ -119,9 +119,11 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
  it("settles through one V0116 insert and exact independent readback; lost COMMIT acknowledgement never replays",async()=>{
   const f=fixture(),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()},issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"});
   let stored:any=null,pending:any=null,insertCount=0,commitAckLost=false;
+  const writerCalls:string[]=[];
   mocks.assertStorage.mockImplementation(async(_c,role,readOnly,expiry)=>{expect(["phase7_bundle_reader_prod20261120","phase7_bundle_writer_prod20261120"]).toContain(role);
    expect(Date.parse(expiry)).toBeLessThanOrEqual(Date.parse(f.contract.researchExpiryUtc));return new Date("2035-11-25T14:00:02.000Z");});
   const writer={connect:async()=>({query:async(sql:string,args:unknown[]=[]):Promise<any>=>{
+   writerCalls.push(sql);
    if(sql.startsWith("INSERT INTO phase7_private.derived_release_bundle_v39")){insertCount++;const [packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes]=args;pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};return {rowCount:1,rows:[]};}
    if(sql==="COMMIT"){stored=pending;pending=null;if(commitAckLost)throw Error("COMMIT_ACK_LOST");return {rowCount:null,rows:[]};}
    if(sql==="ROLLBACK"){pending=null;return {rowCount:null,rows:[]};}
@@ -136,8 +138,11 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   const first=await settle();
   expect(first).toMatchObject({status:"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:1,insertAttempts:1,independentlyReadBack:true,providerCalls:0});
   expect(insertCount).toBe(1);
+  expect(writerCalls.filter(q=>q.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
+  expect(writerCalls.filter(q=>q==="COMMIT")).toHaveLength(1);expect(writerCalls.filter(q=>q==="ROLLBACK")).toHaveLength(0);
   const retry=await settle();
   expect(retry).toMatchObject({status:"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:0,insertAttempts:0,independentlyReadBack:true});
   expect(insertCount).toBe(1);
+  expect(writerCalls.filter(q=>q.startsWith("SET LOCAL"))).toHaveLength(1);
  });
 });

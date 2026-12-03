@@ -275,6 +275,7 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   expect(JSON.stringify(signed)).not.toMatch(/SQ78|leg:g5a:|privatePostWire|9002/);
   const outcome=await f.settle(ipc);
   expect(outcome).toMatchObject({status:"CONDITIONAL_DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK",retainedRows:2,conditionalObserved:1,physicalObserved:0,sourceMappingPersisted:false,providerCalls:0,databaseWrites:1,insertAttempts:1,commitAcknowledged:true,independentlyReadBack:true});
+  expect(f.state.calls.filter((c:Call)=>c.kind==="writer"&&c.sql.startsWith("SET LOCAL")).map((c:Call)=>c.sql)).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
   const bundle=JSON.parse(f.state.stored.payload_bytes.toString());
   expect(validateP7ConditionalScheduleBundle(f.contract,bundle).bundleSha256).toBe(f.state.stored.bundle_sha256);
   expect(bundle.conditional.rows[0]).toMatchObject({value:1,censoring:"observed"});
