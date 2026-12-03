@@ -44,11 +44,23 @@ describe("V6 candidate callback-only source release (no publication)",()=>{
  });
  it("requires exact committed pin whenever the full history is available",()=>{
   const ancestor=spawnSync("git",["merge-base","--is-ancestor",PIN,"HEAD"],{timeout:10000});
+  const source=readFileSync(FILE,"utf8");
+  const guardedInputs=source.match(/git diff --quiet "\$PIN" HEAD -- \\\n([\s\S]*?) \|\| hold EXECUTABLE_DRIFT_AFTER_PIN/);
+  expect(guardedInputs,"V6 executable-input list").not.toBeNull();
+  const inputPaths=guardedInputs![1].trim().split(/\s+/);
+  const executableDrift=spawnSync("git",["diff","--quiet",PIN,"HEAD","--",...inputPaths],{timeout:10000});
   const result=spawnSync("bash",[FILE,PIN,"--verify-only"],{encoding:"utf8",timeout:20000});
   // Surface only the wrapper's fixed diagnostic class, never arbitrary output.
   const reason=result.stderr?.match(/PHASE5_CALLBACK_REVIEWED_SOURCE_BUILD_HOLD reason=([A-Z_]+)/)?.[1]??"NO_FIXED_HOLD_REASON";
-  if(ancestor.status===0){expect(result.status,"V6 verify-only: "+reason).toBe(0);expect(result.stdout).toContain("PHASE5_V6_CALLBACK_SOURCE_EQUIVALENCE_VERIFIED_NOT_PUBLISHED");}
-  else expect(result.status).toBe(2);
+  if(ancestor.status===0&&executableDrift.status===0){
+   expect(result.status,"V6 verify-only: "+reason).toBe(0);
+   expect(result.stdout).toContain("PHASE5_V6_CALLBACK_SOURCE_EQUIVALENCE_VERIFIED_NOT_PUBLISHED");
+  }else if(ancestor.status===0&&executableDrift.status===1){
+   expect(result.status).toBe(2);
+   expect(reason).toBe("EXECUTABLE_DRIFT_AFTER_PIN");
+  }else{
+   expect(result.status).toBe(2);
+  }
   if(ancestor.status===0&&result.status===0){
    const invalidOverride=spawnSync("bash",[FILE,PIN,"--verify-only"],{encoding:"utf8",timeout:20000,env:{...process.env,V39_BUILD_GIT_HEAD:"invalid-ci-only-override"}});
    expect(invalidOverride.status).toBe(2);expect(invalidOverride.stderr).toContain("reason=BUILD_GIT_HEAD_OVERRIDE_MISMATCH");
