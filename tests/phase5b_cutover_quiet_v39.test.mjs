@@ -449,3 +449,32 @@ test("F026 paused 984/985 actual owner mode selection resolves the exact predece
    assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),"1 "+pr+" "+old+" PAUSED");
   }
 });
+
+test("T217 postmerge-only reuse of pinned baseline is fail-closed and does not enter generic merge",()=>{
+ const mode="ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY";
+ const script="scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh";
+ const a=text.split("# BEGIN EXACT POSTMERGE RETENTION ONLY\n")[1]?.split("# END EXACT POSTMERGE RETENTION ONLY")[0];
+ assert.ok(a,"missing current-main baseline mode");
+ assert.ok(text.includes("B=8df852a34c08ba91a6b3a0441b2718579901a5ca"));
+ for(const v of [
+  '[[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED',
+  'paused;retention',
+  'guard "$R" P6_PHASE5B_RUNTIME_EXECUTABLE_SHA "$H" "$ENV"',
+  'guard "$R" P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA "$H" "$ENV"',
+  'guard "$R" P7_EXPIRY_APPROVED_MAIN_SHA "$H" "$ENV"',
+  'guard "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$H"',
+  'git hash-object "$TMP/baseline.sh"',
+  'bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$H"',
+  'exit 0'
+ ])assert.ok(a.includes(v),v);
+ assert.ok(text.includes(mode));
+ assert.ok(text.indexOf("# END EXACT POSTMERGE RETENTION ONLY")<text.indexOf("stage=EXACT_BOTH_CI_AND_PAUSED_PRECHECK"));
+ assert.doesNotMatch(a,/gh pr (?:merge|ready)|gh variable set|gh workflow run|AERODATABOX_API_KEY|DATABASE_URL/);
+ const syntax=spawnSync("bash",["-n",script],{encoding:"utf8",timeout:5000});
+ assert.equal(syntax.status,0,syntax.stderr);
+ for(const args of [[mode,"wrong"],[mode,"a".repeat(39)],["UNREVIEWED_MODE","a".repeat(40)]]){
+  const x=spawnSync("bash",[script,...args],{encoding:"utf8",timeout:5000});
+  assert.equal(x.status,2,x.stderr);assert.match(x.stderr,/HOLD_P5B_COORDINATED_CUTOVER stage=ADMISSION reason=EXACT_MODE/);
+  assert.doesNotMatch(x.stdout+x.stderr,/P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE/);
+ }
+});
