@@ -280,6 +280,28 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
   expect((await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n).toBe(before);
   expect(await constraints(owner)).toEqual(installed);
  });
+ it("T215 actual V0116 PG16 accepts a one-row signed-pair T6 envelope inside a rolled-back candidate",async()=>{
+  const conditional=conditionalFixture().bundle,source=conditional.packet.rows.find(r=>r.horizon==="T-6h")!;
+  const packet=createPhase7DerivedReleasePacket(contract,[{...source,releaseRowId:randomUUID()}]);
+  const packetSha256=sha(serializePhase7DerivedReleasePacket(contract,packet)),receipt=sha("synthetic signed T6 receipt"),
+   review=sha("synthetic independent T6 reviews"),commit=sha("synthetic PRE commit"),postScope=sha("synthetic POST scope");
+  const bundle={schema:"v39.phase7.conditional-schedule-derived-bundle.v1",packet,
+   paired:{schema:"v39.phase7.standalone-t6-receipt-pair-association.v1",packetSha256,reviewEvidenceSha256:review,
+    preReceiptSha256:receipt,postReceiptSha256:sha("synthetic post receipt"),preCommitReceiptSha256:commit,committedPostScopeSha256:postScope,
+    sourceFreezeReviewSha256:sha("synthetic source freeze"),missingT24ReviewSha256:sha("synthetic missing T24"),sourceMappingPersisted:false,approvedForUse:true},
+   conditional:{schema:"v39.phase7.conditional-schedule-target.v1",policySha256:sha("synthetic standalone policy"),derivedPacketSha256:packetSha256,
+    targetName:"provider_schedule_revision_abs_ge_15_min",primaryHorizon:"T-6h",assessment:"FIRST_T_PLUS_2H",physicalGateOutCertified:false,
+    rows:[{releaseRowId:packet.rows[0].releaseRowId,value:1,censoring:"observed"}]}};
+  const bytes=Buffer.from(serializePhase7DurableCandidate(bundle)),before=(await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n,c=await writer.connect();
+  try{
+   await c.query("BEGIN");
+   const q=await c.query("INSERT INTO "+TABLE+"(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",
+    [packet.packetId,sha(bytes),sha("synthetic independently reviewed approval"),1,contract.researchExpiryUtc,bytes]);
+   expect(q.rowCount).toBe(1);
+  }finally{await c.query("ROLLBACK");c.release();}
+  expect((await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n).toBe(before);
+  expect(await constraints(owner)).toEqual(installed);
+ });
  it("repeat installation is refused with the exact installed catalog left intact",async()=>{
   await rejectedTransaction(owner,sql,"V0116_ALREADY_INSTALLED_READ_ONLY_RECONCILE");
   const r=await installV0116Once({...installerArgs(),persistIntent:async()=>{throw Error("fixture repeated intent forbidden");}});
