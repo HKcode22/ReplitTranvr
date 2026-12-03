@@ -3,6 +3,7 @@ import {describe,it,expect,vi} from "vitest";
 import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
 import {p5V0083FuturePostReservationSha256,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {auditP6ActualPostOutcomeObservability,readP6CommittedPostOutcomeObservability,requireP6CommittedPostOutcomeObservability,P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
+import {readP6ActualConditionalPostOriginal} from "../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39";
 const H=(x:string)=>x.repeat(64),sha=(x:Buffer|string)=>createHash("sha256").update(x).digest("hex");
 function fixture(realDigestShape=false){
  const D=(x:string)=>realDigestShape?sha('synthetic-post-pin:'+x):H(x);
@@ -230,6 +231,28 @@ describe("actual POST outcome observability, original cutoff-safe retained PRE p
    else expect((await result).actualGateOutNumericCandidates).toBe(0);
    expect(query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(1);
    expect(release).toHaveBeenCalledExactlyOnceWith(rollbackLost);
+  }
+ });
+ it.each(["success","lost-begin","lost-setup","lost-rollback","lost-both","release-error"])("T103/F048 conditional original uses the shared acknowledged lifecycle: %s",async mode=>{
+  const f=fixture(true),calls:string[]=[],release=vi.fn((destroy?:boolean)=>{if(mode==="release-error")throw Error("CI_POST_RELEASE_ERROR")});
+  const c={release,query:vi.fn(async(sql:string)=>{
+   calls.push(sql);
+   if(sql.startsWith("BEGIN")&&["lost-begin","lost-both"].includes(mode))throw Error("CI_POST_BEGIN_ACK_LOST");
+   if(sql.startsWith("SET LOCAL")&&mode==="lost-setup")throw Error("CI_POST_SETUP_ACK_LOST");
+   if(sql==="ROLLBACK"&&["lost-rollback","lost-both"].includes(mode))throw Error("CI_POST_ROLLBACK_ACK_LOST");
+   if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{actor:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,at:new Date(f.clock)}]};
+   if(sql==="SELECT clock_timestamp() AS at")return {rowCount:1,rows:[{at:new Date(f.clock)}]};
+   if(sql.startsWith("SELECT r.population_query_id"))return {rowCount:1,rows:[f.row]};
+   return {rowCount:0,rows:[]};
+  })};
+  const pool={connect:async()=>c},result=readP6ActualConditionalPostOriginal(pool as any,f.s);
+  if(mode==="success"){const out=await result;expect(out.observedDbClockUtc).toBe(f.clock);expect(out.row).toBe(f.row);expect(Object.keys(out)).toEqual(["observedDbClockUtc"]);}
+  else await expect(result).rejects.toThrow(["lost-rollback","lost-both"].includes(mode)?"ROLLBACK_UNACKNOWLEDGED":mode==="lost-begin"?"CI_POST_BEGIN_ACK_LOST":mode==="lost-setup"?"CI_POST_SETUP_ACK_LOST":"CI_POST_RELEASE_ERROR");
+  expect(calls.filter(q=>q==="ROLLBACK")).toHaveLength(1);
+  expect(release).toHaveBeenCalledExactlyOnceWith(["lost-rollback","lost-both"].includes(mode));
+  if(["lost-rollback","lost-both"].includes(mode)){
+   const before=calls.length;await expect(readP6ActualConditionalPostOriginal(pool as any,f.s)).rejects.toThrow("READ_SESSION_UNUSABLE_AFTER_ROLLBACK");
+   expect(calls).toHaveLength(before);expect(release).toHaveBeenCalledTimes(2);expect(release).toHaveBeenLastCalledWith(true);
   }
  });
  it("rechecks the actual POST freshness and PRE expiry at the completed database clock",async()=>{

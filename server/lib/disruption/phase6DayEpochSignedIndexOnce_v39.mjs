@@ -312,6 +312,16 @@ export async function withP6DayEpochReadSnapshot(client,kind,read,hold){
   throw e;
  }
 }
+// Existing pooled SOURCE and metadata readers share the same acknowledged
+// lifecycle. A known-clean rollback permits ordinary release; uncertain
+// cleanup or a quarantined client must be physically discarded.
+export async function withP6PooledReadSnapshot(pool,kind,read,hold){
+ const client=await pool.connect();let discard=false;
+ try{return await withP6DayEpochReadSnapshot(client,kind,()=>read(client),reason=>{
+  if(reason==="ROLLBACK_UNACKNOWLEDGED"||reason==="READ_SESSION_UNUSABLE_AFTER_ROLLBACK")discard=true;
+  return hold(reason);
+ });}finally{client.release(discard);}
+}
 export async function readP6DayEpochIndexCurrentPriorOnce({
  client,pins,wire,publicKeyPem
 }){

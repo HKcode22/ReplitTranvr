@@ -21,3 +21,7 @@ export function withP6DayEpochReadSnapshot<T>(
  client:{query:(sql:string,values?:any[])=>Promise<any>},
  kind:"packet"|"index"|"review"|"full",read:()=>Promise<T>,hold:(reason:string)=>never
 ):Promise<T>;
+
+export function withP6PooledReadSnapshot<C extends {query:(sql:string,values?:any[])=>Promise<any>;release:(destroy?:boolean)=>void},T>(
+ pool:{connect:()=>Promise<C>},kind:"packet"|"index"|"review"|"full",read:(client:C)=>Promise<T>,hold:(reason:string)=>never
+):Promise<T>;

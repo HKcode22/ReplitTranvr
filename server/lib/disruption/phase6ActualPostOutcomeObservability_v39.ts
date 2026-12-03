@@ -7,6 +7,7 @@
  * Report only aggregate counts. Missing/expired PRE is not a negative outcome.
  */
 import type {Pool} from "pg";
+import {withP6PooledReadSnapshot} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
 import {verifyStoredDecodedFidsBodyV39} from "./phase4Gate5DecodedFidsReadback_v39";
 import {verifyCanonicalFidsEnvelopeV39} from "./fidsEnvelopeCanonical_v39";
 import {inspectP4OnePaidNonretainedFidsV39} from "./phase4Gate5OnePaidNonretainedSourceInspection_v39";
@@ -357,13 +358,7 @@ export async function readP6CommittedPostOutcomeObservability(pool:Pick<Pool,"co
  const f=verifyP5FuturePostReviewedFrame(s.packet);
  if(s.reservationSha256!==f.reservedSha256||!UUID.test(s.populationQueryId??"")||!SHA.test(s.responseSha256??""))
   hold("UNBOUND_POST_READ");
- const c=await pool.connect();let tx=false,rollbackAttempted=false,discard=false;
- try{
-  // BEGIN may reach PostgreSQL before its acknowledgement is lost. Mark
-  // the attempted transaction before awaiting it, and reconcile this same
-  // session exactly once before permitting pooled connection reuse.
-  tx=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  await c.query("SET LOCAL statement_timeout='12000ms'");
+ const out=await withP6PooledReadSnapshot(pool,"packet",async c=>{
   const q=await c.query("SELECT current_user AS role,session_user AS login,current_database() AS db,"+
    "current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::int AS version,pg_is_in_recovery() AS replica,clock_timestamp() AS now");
   const w=q.rows[0];
@@ -387,17 +382,8 @@ export async function readP6CommittedPostOutcomeObservability(pool:Pick<Pool,"co
   // Fresh at transaction start is insufficient. Reuse the existing audit
   // against the completed DB clock so expired PRE and a stale POST cannot
   // reach the independent recovery/settlement issuer as fresh evidence.
-  const out=auditP6ActualPostOutcomeObservability(s,post.rows[0],pre.rows,iso(at));
-  rollbackAttempted=true;
-  try{await c.query("ROLLBACK");tx=false;}catch{discard=true;hold("ROLLBACK_UNACKNOWLEDGED");}
-  actualPostOutcomeReads.add(out);
-  return out;
- }finally{
-  try{
-   if(tx&&!rollbackAttempted){
-    rollbackAttempted=true;
-    try{await c.query("ROLLBACK");}catch{discard=true;hold("ROLLBACK_UNACKNOWLEDGED");}
-   }
-  }finally{c.release(discard);}
- }
+  return auditP6ActualPostOutcomeObservability(s,post.rows[0],pre.rows,iso(at));
+ },hold);
+ actualPostOutcomeReads.add(out);
+ return out;
 }

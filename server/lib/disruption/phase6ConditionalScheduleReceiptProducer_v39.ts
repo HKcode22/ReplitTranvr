@@ -3,6 +3,7 @@
  * No provider call, reservation, raw reconstruction, or native target write. */
 import {createHash,type KeyObject} from "node:crypto";
 import type {Pool} from "pg";
+import {withP6PooledReadSnapshot} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
 import {readP5SignedConditionalServiceReview,requireP5ActualConditionalSourceReview,type P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
 import {readP6ConditionalSchedulePolicyFromEnv,readP6ConditionalSchedulePolicy,signP6ProspectiveConditionalPreReceiptIfRetained,verifyP6ProspectiveConditionalPreReceipt,assertP6ConditionalPreReceiptMatchesPermit,signP6CommittedConditionalPostReceipt,conditionalScheduleReceiptSha256,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust,type P6ConditionalPostReceipt,type P6ConditionalPreReceipt} from "./phase6ConditionalScheduleReceipts_v39";
 import type {P5ConditionalScheduleWire} from "./phase5ConditionalSignedSchedulePair_v39";
@@ -57,9 +58,7 @@ export function requireP6ActualConditionalPostIssue(result:object){if(!issuedCon
 export async function readP6ActualConditionalPostOriginal(pool:Pick<Pool,"connect">,scope:P6PostCommittedScope){
  const f=verifyP5FuturePostReviewedFrame(scope.packet);
  if(scope.reservationSha256!==f.reservedSha256)hold("POST_RESERVATION");
- const c=await pool.connect();let attempted=false,discard=false;
- try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout='12000ms'");
+ const result=await withP6PooledReadSnapshot(pool,"packet",async c=>{
   const who=await c.query("SELECT current_user AS actor,session_user AS login,current_database() AS db,current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::int AS version,pg_is_in_recovery() AS replica,clock_timestamp() AS at");
   const w=who.rows[0];
   if(who.rowCount!==1||w?.actor!=="phase5_fids_source_prod_20261107"||w.login!=="phase5_p5_source_login_20261108"||w.db!=="neondb"||w.ro!=="on"||w.version<160000||w.version>=170000||w.replica!==false||!(w.at instanceof Date))hold("POST_SOURCE_ROLE");
@@ -67,10 +66,9 @@ export async function readP6ActualConditionalPostOriginal(pool:Pick<Pool,"connec
   const end=await c.query("SELECT clock_timestamp() AS at"),now=end.rows[0]?.at;
   if(q.rowCount!==1||q.rows.length!==1||end.rowCount!==1||!(now instanceof Date)||now.getTime()<w.at.getTime()||now.getTime()-w.at.getTime()>120000)hold("POST_SOURCE_CLOCK_OR_COUNT");
   auditP6ActualPostOutcomeObservability(scope,q.rows[0] as P6PostOriginalReadback,[],now.toISOString());
-  attempted=true;try{await c.query("ROLLBACK")}catch{discard=true;hold("ROLLBACK_UNACKNOWLEDGED")}
-  const result=Object.freeze(Object.defineProperty({observedDbClockUtc:now.toISOString()},"row",{value:q.rows[0] as P6PostOriginalReadback,enumerable:false})) as {readonly observedDbClockUtc:string;readonly row:P6PostOriginalReadback};actualPostReads.add(result);return result;
- }catch(e){if(!attempted){attempted=true;try{await c.query("ROLLBACK")}catch{discard=true;hold("ROLLBACK_UNACKNOWLEDGED")}}throw e}
- finally{c.release(discard)}
+  return Object.freeze(Object.defineProperty({observedDbClockUtc:now.toISOString()},"row",{value:q.rows[0] as P6PostOriginalReadback,enumerable:false})) as {readonly observedDbClockUtc:string;readonly row:P6PostOriginalReadback};
+ },hold);
+ actualPostReads.add(result);return result;
 }
 export function matchP6ActualConditionalPostService(actual:Awaited<ReturnType<typeof readP6ActualConditionalPostOriginal>>,pre:Pick<P6ConditionalPreReceipt,"observation"|"sourceScope">){
  if(!actualPostReads.has(actual))hold("ACTUAL_POST_READ_REQUIRED");
