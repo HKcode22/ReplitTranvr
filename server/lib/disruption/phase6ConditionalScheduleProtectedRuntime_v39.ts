@@ -6,7 +6,7 @@ import {compileP6ConditionalSchedulePolicy} from "./phase6ConditionalSchedulePol
 import {sameP6NeonDatabaseEndpoint} from "./phase6SameNeonEndpoint_v39";
 import {makeP5Stage28DedicatedRolePool} from "./phase5Stage28DedicatedRolePool_v39";
 import {readP7RestrictedSourceClock,waitP7RestrictedSourceClockUntil} from "./phase7ExactSourcePreProofProducer_v39";
-import {readP6DayEpochRestrictedReaderClock} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
+import {readP6DayEpochRestrictedReaderClock,withP6DayEpochReadSnapshot} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
 import {assertP6ConditionalT24MetadataReader} from "./phase6LaterT24EvidenceBatchReadOnly_v39";
 import {preflightPhase7ConditionalT6ScopedReader} from "./phase7PostScopedGroup_v39";
 import {assertPhase7DerivedStorageActor,hashPhase7DurableCandidate as hash} from "./phase7DurableDerivedBundleCandidate_v39";
@@ -26,7 +26,7 @@ function url(raw:string|undefined,role:string,base?:URL){
   !["require","verify-full"].includes(u.searchParams.get("sslmode")??"")||[...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k)))hold("RESTRICTED_ENDPOINT");
  return u;
 }
-async function rollback(c:PoolClient){try{await c.query("ROLLBACK");c.release(true)}catch{c.release(true);hold("ROLLBACK_UNACKNOWLEDGED")}}
+async function rollback(c:PoolClient){try{await c.query("ROLLBACK")}catch{hold("ROLLBACK_UNACKNOWLEDGED")}finally{c.release(true)}}
 export function assertP6ConditionalReadinessClock(e:NodeJS.ProcessEnv,policy:ReturnType<typeof compileP6ConditionalSchedulePolicy>["policy"],start:string,scoped:string,final:string,mode:"PRODUCTION"|"NONPAID_COMMISSION"="PRODUCTION"){
  if(mode!=="PRODUCTION"&&mode!=="NONPAID_COMMISSION")hold("READINESS_MODE");
  if(mode==="NONPAID_COMMISSION"&&(e.P6_CONDITIONAL_POST_CONFIRM!=="VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER"||e.ADB_AUTO_COLLECT!=="0"||e.V39_PHASE6_PROCESS_ARMED!=="0"||
@@ -107,11 +107,13 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
  };
  const preflight=async(mode:"PRODUCTION"|"NONPAID_COMMISSION"="PRODUCTION")=>{
   const start=await readP7RestrictedSourceClock(source),clock=await preflightPhase7ConditionalT6ScopedReader(scoped,P7_POST_ACTORS.scoped.role,compiled.prePolicy.contract);
-  const c=await metadata.connect();let final:string;
-  try{await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout='12000ms'");
-   await assertP6ConditionalT24MetadataReader(c,login);final=await readP6DayEpochRestrictedReaderClock(c,login);}
-  finally{await rollback(c)}
-  return assertP6ConditionalReadinessClock(e,compiled.policy,start,clock,final!,mode);
+  const c=await metadata.connect();
+  try{
+   const final=await withP6DayEpochReadSnapshot(c,"packet",async()=>{
+    await assertP6ConditionalT24MetadataReader(c,login);return readP6DayEpochRestrictedReaderClock(c,login);
+   },hold);
+   return assertP6ConditionalReadinessClock(e,compiled.policy,start,clock,final,mode);
+  }finally{c.release(true)}
  };
  return {compiled,source,scoped,privateReader,metadata,withPre,readStandalonePre,preflight,async close(){await Promise.allSettled([rawSource.end(),scoped.end(),privateReader.end()])}};
 }

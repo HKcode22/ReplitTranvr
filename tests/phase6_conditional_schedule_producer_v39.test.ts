@@ -358,13 +358,18 @@ describe("reachable protected workflow contracts",()=>{
 });
 
 describe("T212 conditional store readiness combined actor and catalog census",()=>{
- it.each(["success","missing-shape","unvalidated-shape","drifted-shape","null-shape","writer-role","reader-role","writer-expiry","reader-expiry","reader-shape","query-error"])("preserves exact actor, catalog and completed clock: %s",async mode=>{
+ it.each(["success","missing-shape","unvalidated-shape","drifted-shape","null-shape","writer-role","reader-role","writer-expiry","reader-expiry","reader-shape","query-error","begin-error","rollback-error","release-error"])("preserves exact actor, catalog and completed clock: %s",async mode=>{
   const expected=JSON.parse(readFileSync("data-collection/phase5b/reviews/v0116_expected_catalog.json","utf8"));
   const calls:{kind:string;q:string;args?:unknown[]}[]=[],releases:{kind:string;destroy:boolean}[]=[];
   const pool=(kind:"writer"|"reader")=>({connect:async()=>{let reads=0;return {
-   release:(destroy:boolean)=>releases.push({kind,destroy}),
+   release:(destroy:boolean)=>{
+    releases.push({kind,destroy});
+    if(mode==="release-error"&&kind==="writer")throw Error("SYNTHETIC_RELEASE");
+   },
    query:async(q:string,args?:unknown[])=>{
     calls.push({kind,q,args});
+    if(mode==="begin-error"&&kind==="writer"&&q==="BEGIN")throw Error("SYNTHETIC_BEGIN");
+    if(mode==="rollback-error"&&kind==="writer"&&q==="ROLLBACK")throw Error("SYNTHETIC_ROLLBACK");
     if(/^(BEGIN|SET LOCAL|ROLLBACK)/.test(q))return {rows:[]};
     const combined=q.includes("AS exact_constraint"),ro=kind==="reader",role=ro?"phase7_bundle_reader_prod20261120":"phase7_bundle_writer_prod20261120";reads++;
     expect(reads).toBe(1);expect(combined).toBe(true);
@@ -381,7 +386,12 @@ describe("T212 conditional store readiness combined actor and catalog census",()
    }};}});
   const op=preflightP7ConditionalBundleStore(pool("writer") as any,pool("reader") as any,"2035-11-25T14:05:00.000Z");
   if(mode==="success"){await expect(op).resolves.toBe("2035-11-25T14:00:00.000Z");expect(calls.filter(x=>x.q.startsWith("WITH checked AS MATERIALIZED"))).toHaveLength(2);}
-  else await expect(op).rejects.toThrow(mode.includes("shape")?"V0116_EXACT_INSTALLED_SHAPE":mode.includes("role")?"restricted-actor":mode.includes("expiry")?"database-research-expired":"SYNTHETIC_QUERY");
+  else await expect(op).rejects.toThrow(mode.includes("shape")?"V0116_EXACT_INSTALLED_SHAPE":mode.includes("role")?"restricted-actor":mode.includes("expiry")?"database-research-expired":mode==="begin-error"?"SYNTHETIC_BEGIN":mode==="rollback-error"?"ROLLBACK_UNACKNOWLEDGED":mode==="release-error"?"SYNTHETIC_RELEASE":"SYNTHETIC_QUERY");
   expect(releases.every(x=>x.destroy===true)).toBe(true);expect(releases).toHaveLength(calls.filter(x=>x.q==="ROLLBACK").length);
+  if(["begin-error","rollback-error","release-error"].includes(mode)){
+   expect(releases).toEqual([{kind:"writer",destroy:true}]);
+   expect(calls.filter(x=>x.q==="ROLLBACK")).toHaveLength(1);
+   expect(calls.some(x=>x.kind==="reader")).toBe(false);
+  }
  });
 });
