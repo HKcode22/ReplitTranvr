@@ -462,10 +462,24 @@ describe("same-original physical observability stays separate",()=>{
 
 describe("reachable protected workflow contracts",()=>{
  const source=readFileSync(".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","utf8"),post=readFileSync(".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml","utf8"),commission=readFileSync(".github/workflows/phase5b-conditional-post-commission.yml","utf8");
- it("provides compiler public pins only to the existing PRE lane and keeps POST key absent",()=>{
+ it("isolates the POST compiler to the PRE lane; proof and publisher receive only standalone public trust",()=>{
   const lane=source.split("- name: Preflight independent PRE lane role")[1].split("- name: Preflight independent PRE proof role")[0];
   expect(lane).toContain("P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256");expect(lane).toContain("P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64");expect(lane).not.toContain("P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64");expect(lane).toContain("start lane");
-  expect(source.split("- name: Preflight independent PRE proof role")[1].split("- name:")[0]).not.toContain("P6_CONDITIONAL_POST_RECEIPTS_APPROVED");
+  const proof=source.split("- name: Preflight independent PRE proof role")[1].split("- name:")[0],
+    publisher=source.split("- name: Preflight independent PRE publisher role")[1].split("- name:")[0],
+    acquisition=source.split("- name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child")[1].split("- name:")[0];
+   for(const step of [proof,publisher]){
+    expect(step).toContain("P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64");
+    expect(step).toContain("P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256");
+    expect(step).toContain("P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64");
+    expect(step).toContain("V39_PHASE6_PROCESS_ARMED: '0'");
+    for(const forbidden of ["P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256","P6_CONDITIONAL_POST_POLICY_BASE64","P6_NATIVE_POST_POLICY_BASE64","P6_PHASE7_POST_PRESERVATION_POLICY_BASE64","P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64","P5_V39_OTHER_REST_RESERVE_DATABASE_URL","P5_V39_OTHER_REST_REVIEW_DATABASE_URL","AERODATABOX_API_KEY:","RAPIDAPI_KEY:","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64"])
+     expect(step).not.toContain(forbidden);
+   }
+   expect(proof).not.toContain("P6_PRIVATE_PUBLISHER_DATABASE_URL");
+   expect(publisher).not.toContain("PRIVATE_KEY_BASE64");
+   expect(acquisition).not.toContain("P6_STANDALONE_T6_SCHEDULE_POLICY");
+   expect(acquisition).not.toContain("PRIVATE_KEY_BASE64");
  });
  it("routes production reviewer and stored child through the fixed wrapper and preserves native entry",()=>{
   const paid=post.split("  exact-signed-one-v0083-future-post:")[1].split("  actual-post-partition-disposable-pg16:")[0];

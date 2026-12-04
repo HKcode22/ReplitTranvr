@@ -7,11 +7,12 @@ const evidence={observedAtUtc:'2026-11-27T13:32:00Z',mainSha:'2b9cb404da863aede5
  {id:1,lane:'SOURCE',headSha:'2b9cb404da863aede54d9069e440ff32bcf6d00e',status:'in_progress',conclusion:null},
  {id:2,lane:'SOURCE',headSha:'2b9cb404da863aede54d9069e440ff32bcf6d00e',status:'completed',conclusion:'success'},
  {id:3,lane:'CI',headSha:'c4408c621a84a2549355d935cca7333c5527d3c2',status:'completed',conclusion:'failure'}]};
-test('preserves 23 scoped closures and every open family, with P0 first',()=>{
+test('preserves 24 scoped closures and every open family, with P0 first',()=>{
  const r=buildProgressReport(matrix,evidence);
- assert.deepEqual(r.counts,{total:matrix.failures.length,closed:23,notClosed:matrix.failures.length-23});
- assert.equal(r.openFailures.length,matrix.failures.length-23);
+ assert.deepEqual(r.counts,{total:matrix.failures.length,closed:24,notClosed:matrix.failures.length-24});
+ assert.equal(r.openFailures.length,matrix.failures.length-24);
  assert.equal(r.openFailures.find(x=>x.id==='F048').classification,'PARTIAL_OR_OPEN');
+ const f046=r.closedFailures.find(x=>x.id==='F046');assert.ok(f046);assert.match(matrix.failures.find(x=>x.id==='F046').next,/reopen only for a material new reproducible/);assert.ok(!r.openFailures.some(x=>x.id==='F046'));
  const p0=matrix.failures.filter(x=>x.closureStatus==='NOT_CLOSED'&&x.scientificRisk==='P0_SCIENTIFIC').map(x=>x.id).sort();
  for(const id of ['F005','F010','F026','F027','F029','F042','F060'])assert.ok(p0.includes(id),id+' lost critical scientific priority');
  assert.deepEqual(r.openFailures.slice(0,p0.length).map(x=>x.id),p0);
@@ -30,8 +31,8 @@ test('a newly recorded P0 family is reported without changing the original closu
  m.counts.partialOrOpen++;
  const r=buildProgressReport(m,evidence),p0=m.failures.filter(f=>f.closureStatus==='NOT_CLOSED'&&f.scientificRisk==='P0_SCIENTIFIC').map(f=>f.id).sort();
  assert.deepEqual(r.openFailures.slice(0,p0.length).map(f=>f.id),p0);
- assert.equal(r.counts.closed,23);
- assert.equal(r.counts.notClosed,m.failures.length-23);
+ assert.equal(r.counts.closed,24);
+ assert.equal(r.counts.notClosed,m.failures.length-24);
 });
 test('rejects duplicate IDs, closure drift, missing evidence and inconsistent run states',()=>{
  for(const mutate of [
@@ -45,7 +46,7 @@ test('rejects duplicate IDs, closure drift, missing evidence and inconsistent ru
 });
 test('does not promote candidate or historical loss from green CI or SOURCE success',()=>{
  const r=buildProgressReport(matrix,{...evidence,runs:evidence.runs.map(x=>({...x,status:'completed',conclusion:'success'}))});
- assert.equal(r.counts.notClosed,matrix.failures.length-23);
+ assert.equal(r.counts.notClosed,matrix.failures.length-24);
  assert.equal(r.actualPreCommitVerified,false);
  assert.equal(r.openFailures.find(x=>x.id==='F026').classification,'HISTORICAL_LOSS_NO_BACKFILL');
  assert.ok(r.closedFailures.every(x=>x.closureStatus==='CLOSED'));
@@ -837,8 +838,8 @@ test('T213 existing V0116 real-PG16 workflow runs on stacked review PRs, with ex
 test('T216 all F/S ID and operational-science separation from canonical source',()=>{
  const s=readFileSync(new URL('../data-collection/phase5b/SIMPLIFICATION_REGISTER.md',import.meta.url),'utf8');
  const c=buildFullFsEngineeringCensus(matrix,s),md=renderFullFsEngineeringCensusMarkdown(c);
- assert.deepEqual(c.counts,{failureFamilies:60,closed:23,notClosed:37,operationalOpen:14,scientificDeferred:23,simplificationFamilies:38});
- assert.deepEqual(c.operationalOpenIds,['F007','F008','F011','F015','F016','F021','F023','F034','F036','F037','F041','F046','F048','F054']);
+ assert.deepEqual(c.counts,{failureFamilies:60,closed:24,notClosed:36,operationalOpen:13,scientificDeferred:23,simplificationFamilies:38});
+ assert.deepEqual(c.operationalOpenIds,['F007','F008','F011','F015','F016','F021','F023','F034','F036','F037','F041','F048','F054']);
  assert.equal(c.productionAdoptionVerified,false);assert.equal(c.scientificAcceptanceVerified,false);
  assert.equal(c.providerCalls,0);assert.equal(c.databaseReads,0);assert.equal(c.githubMutations,0);
  for(const f of c.failures)assert.ok(md.includes('| '+f.id+' |'),f.id);
