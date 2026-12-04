@@ -1,4 +1,6 @@
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {p5CdProspectivePreTimingReviewPreimageV1,P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,type P5CdProspectivePreTimingReviewV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
 import {
  requireP5CdGithubPreRelease,requireP5CdGithubEFeatures
 } from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
@@ -105,6 +107,51 @@ describe("Phase5 C+D real GH Stage14 and STOP/release admission",()=>{
     realV0088QueueFenceGh:task
    })).rejects.toThrow("REFUSED_P5_CD_GITHUB_PRE_");
   expect(connected).toBe(0);
+ });
+ it("S024/F033: actual Stage14 later writer uses installed authenticated prospective timing, never a legacy fallback",async()=>{
+  const keys=generateKeyPairSync("ed25519"),digest=(v:Buffer)=>createHash("sha256").update(v).digest("hex");
+  const protocol="d".repeat(64),windows={"T-24h":900,"T-6h":900,"T-90m":300};
+  const profile=Buffer.from(JSON.stringify({schema:"v39.phase5.cd-prospective-pre-timing-policy.v1",manifestSha256:hash,protocolSha256:protocol,earlyWindowSecondsByHorizon:windows,commitMarginMs:2000}));
+  const reviewer=digest(keys.publicKey.export({type:"spki",format:"der"}));
+  const review:P5CdProspectivePreTimingReviewV1={schema:P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,audience:P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,approved:true,profileSha256:digest(profile),manifestSha256:hash,protocolSha256:protocol,earlyWindowSecondsByHorizon:windows,commitMarginMs:2000,reviewerFingerprintSha256:reviewer};
+  const signed={review,signatureBase64:sign(null,p5CdProspectivePreTimingReviewPreimageV1(review),keys.privateKey).toString("base64")};
+  const e={...approved(),P5_CD_GH_PRE_MODE:"PHASE5_CANARY",P5_CD_GH_PHASE5_CANARY_APPROVED:"1",V39_PHASE5_FREEZE_SIGNED:"0",V39_PHASE6_PROCESS_ARMED:"0",V39_P5_CD_V0088_STAGE14_CI:"",V39_P5_CD_STAGE14_FENCE_DISPOSABLE:"",V39_P5_CD_STAGE14_RECEIPT_DISPOSABLE:""};
+  const timing={P5_CD_GH_PROSPECTIVE_PRE_TIMING_ENABLED:"1",P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_BASE64:profile.toString("base64"),P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_SHA256:digest(profile),P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEW_BASE64:Buffer.from(JSON.stringify(signed)).toString("base64"),P5_CD_GH_PROSPECTIVE_PRE_TIMING_PROTOCOL_SHA256:protocol,P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(keys.publicKey.export({type:"spki",format:"pem"})).toString("base64"),P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEWER_FINGERPRINT_SHA256:reviewer};
+  const native="2035-11-25T12:00:00.000Z",role="phase5_fids_pre_writer_prod_20261107";
+  const p={manifestSha256:hash,queryDigestSha256:hash,expectedSourceResponseSha256:hash,expectedReviewedReleaseSha256:hash,expectedReviewedSourceRightsSha256:hash,expectedProviderContractSha256:hash,expectedEarlyDrawSha256:hash,reviewedFrameSha256:hash,reviewedConfigSha256:hash,independentlyReviewedOperatingLegEvidenceSha256:hash,independentlyReviewedNativeTEvidenceSha256:hash,independentlyReviewedRunAndRetentionEvidenceSha256:hash,frozenBuilderSha256:hash,builderFrozenAtUtc:"2035-11-24T00:00:00.000Z",expectedSourcePopulationQueryId:"c23e4567-e89b-42d3-a456-426614174013",expectedGithubSourceRunId:"42363348888",expectedRestrictedPreWriterRole:role,flightInstanceId:"leg:ci:prospective:later",slot:"HUB",horizon:"T-6h",airportIcao:"WSSS",runDayIndex:1,maxPopulationStalenessSeconds:3600,externalNativeTPhysicalLegAndSourceUseReviewed:true,reviewedT24WitnessReceipt:{},selectedTNativeUtc:native,selectedTConfig:{verifiedProviderNativeSchedule:true,milestone:"departure.scheduledTime.utc",semanticsEvidenceSha256:hash,artifactHash:hash,version:"ci"}} as unknown as P5Stage14SingleFlightPrePermit;
+  const task={taskId:"1",owner:"cd-github-worker01",generation:"1",packetSha256:hash};
+  try{
+   for(const [enabled,installed,lead,horizon,expected] of [
+    [false,false,240,"T-6h","FLIGHT_PRE_NOT_YET_DUE"],
+    [true,false,240,"T-6h","PROSPECTIVE_TIMING_PROFILE_NOT_INSTALLED_OR_MISMATCHED"],
+    [true,true,240,"T-6h","CI_STOP_BEFORE_TASK_FENCE"],
+    [true,true,901,"T-6h","FLIGHT_PRE_NOT_YET_DUE"],
+    [true,true,2,"T-6h","MISSED_OWN_FLIGHT_PRE_CUTOFF_NO_BACKFILL"],
+    [true,true,240,"T-90m","CI_STOP_BEFORE_TASK_FENCE"],
+    [true,true,301,"T-90m","FLIGHT_PRE_NOT_YET_DUE"]
+   ] as const){
+    for(const [k,v] of Object.entries(e))vi.stubEnv(k,v??"");
+    for(const [k,v] of Object.entries(timing))vi.stubEnv(k,enabled?v:"");
+    const cutoff=Date.parse(native)-(horizon==="T-6h"?21600000:5400000),queries:string[]=[];
+    const release=vi.fn();
+    const pool={connect:async()=>({release,query:async(sql:string,args?:unknown[])=>{
+     queries.push(sql);
+     if(sql.startsWith("SELECT current_database()"))return {rows:[{db:"neondb",actor:role,ro:"off",at:new Date(cutoff-lead*1000),replica:false,can_pre:true,can_update:false,can_delete:false,can_source:false,can_t24_witness:true}]};
+     if(sql.includes("phase5_cd_pre_timing_profile_matches_v39")){
+      expect(args).toEqual([hash,protocol,digest(profile),requireP5CdGithubPreRelease(process.env).prospectiveTimingPolicy!.reviewSha256,reviewer]);
+      return {rowCount:1,rows:[{ok:installed}]};
+     }
+     if(sql.startsWith("SELECT pg_advisory_xact_lock"))throw Error("CI_STOP_BEFORE_TASK_FENCE");
+     if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return {rows:[]};
+     throw Error("UNEXPECTED_SQL "+sql);
+    }})};
+    await expect(persistP5V0079SingleBoundFlightPre(pool as any,{...p,horizon},{realV0088QueueFenceGh:task})).rejects.toThrow(expected);
+    expect(queries.filter(q=>q.includes("phase5_cd_pre_timing_profile_matches_v39"))).toHaveLength(enabled?1:0);
+    expect(queries.filter(q=>q==="ROLLBACK")).toHaveLength(1);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(queries.some(q=>q.includes("INSERT"))).toBe(false);
+   }
+  }finally{vi.unstubAllEnvs();}
  });
  it("cannot enable GH Amendment E without real queue claim",async()=>{
   let connected=0;

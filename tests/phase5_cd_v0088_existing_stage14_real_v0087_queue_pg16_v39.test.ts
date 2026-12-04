@@ -615,6 +615,32 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    taskId:String(t.task_id),owner:String(t.lease_owner),
    generation:String(t.lease_generation),packetSha256:t.packet_sha256
   };
+  // F048: actual Stage14 transaction starts on a restricted PG16
+  // session, then the adapter loses BEGIN and optionally ROLLBACK ACK.
+  // Both failures must leave the original task and all PRE rows intact.
+  for(const loseRollback of [false,true]){
+   let rollbacks=0;const releases:(boolean|Error|undefined)[]=[];
+   const faulty={connect:async()=>{
+    const client=await writer.connect();
+    return new Proxy(client,{get(target,k){
+     if(k==="query")return async(sql:string,...args:unknown[])=>{
+      if(sql.startsWith("BEGIN TRANSACTION")){
+       await Reflect.apply(target.query,target,[sql,...args]);throw Error("CI_PRE_BEGIN_ACK_LOST");
+      }
+      if(sql==="ROLLBACK"){
+       rollbacks++;if(loseRollback)throw Error("CI_PRE_ROLLBACK_ACK_LOST");
+      }
+      return Reflect.apply(target.query,target,[sql,...args]);
+     };
+     if(k==="release")return (err?:boolean|Error)=>{releases.push(err);target.release(err);};
+     const v=Reflect.get(target,k);return typeof v==="function"?v.bind(target):v;
+    }});
+   }};
+   await expect(persistP5V0079SingleBoundFlightPre(faulty,permit,{realV0088QueueFenceCi:claimInfo})).rejects.toThrow(loseRollback?"PRE_ROLLBACK_UNACKNOWLEDGED_QUARANTINE":"CI_PRE_BEGIN_ACK_LOST");
+   expect(rollbacks).toBe(1);expect(releases).toEqual([loseRollback?true:undefined]);
+   expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots")).rows[0].n).toBe(0);
+  }
+  console.log("F048_REAL_STAGE14_BEGIN_ROLLBACK_ACK_NO_REPLAY_PASS");
   // Synthetic as-of receipts exercise the original Stage14 DB feature path.
   // They neither imply physical FIDS rights nor represent measured flights.
   const member=(await admin.query(

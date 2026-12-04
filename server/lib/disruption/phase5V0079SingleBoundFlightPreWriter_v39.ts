@@ -10,7 +10,7 @@
  * The separately commissioned reviewer must verify those outside this code.
  */
 import type {Pool,PoolClient} from "pg";
-import {classifyP5CdLegacyPreLeadMs,P5_CD_PRE_COMMIT_MARGIN_MS as COMMIT_MARGIN_MS} from "./phase5CdDurableQueueClient_v39";
+import {classifyP5CdLegacyPreLeadMs,previewP5CdProspectivePreTiming,type P5CdProspectivePreTimingPolicyV1,P5_CD_PRE_COMMIT_MARGIN_MS as COMMIT_MARGIN_MS} from "./phase5CdDurableQueueClient_v39";
 import {
  buildPreSnapshot,persistPreSnapshot,PRE_HORIZON_OFFSET_MIN,
  type SelectedTMilestoneConfig,type PreHorizon
@@ -286,8 +286,7 @@ function validateP5CdGithubFence(
  // process-global roster or override any STOP, role, code or rights flag.
  const env=authenticatedT24RosterSha256===undefined?process.env:
   {...process.env,P5_CD_GH_PRE_ROSTER_SHA256:authenticatedT24RosterSha256};
- if(route)requireP5CdGithubEFeatures(env,t24);
- else requireP5CdGithubPreRelease(env,t24);
+ return route?requireP5CdGithubEFeatures(env,t24):requireP5CdGithubPreRelease(env,t24);
 }
 
 export interface P5Stage14SingleFlightPreResult{
@@ -533,8 +532,12 @@ export function verifyP5Stage14SourceBindingForIndependentRead(p:P5Stage14Single
  strictMember(members,p,cutoff,s.available);
  return {sourceExpiresAtUtc:new Date(s.expires).toISOString(),cutoffUtc:cutoff.toISOString()};
 }
-function due(cutoff:Date,now:Date){
- const state=classifyP5CdLegacyPreLeadMs(cutoff.getTime()-now.getTime());
+function due(cutoff:Date,now:Date,p:P5Stage14SingleFlightPrePermit,timing?:P5CdProspectivePreTimingPolicyV1){
+ // Only the independently authenticated, installed prospective profile
+ // can change the later-horizon early boundary. T24 and its separate
+ // postcommit witness retain their existing common legacy geometry.
+ const state=timing?previewP5CdProspectivePreTiming(timing,p.manifestSha256,p.horizon,p.selectedTNativeUtc,now.toISOString()).status:
+  classifyP5CdLegacyPreLeadMs(cutoff.getTime()-now.getTime());
  if(state==="MISSED")hold("MISSED_OWN_FLIGHT_PRE_CUTOFF_NO_BACKFILL");
  if(state==="EARLY")hold("FLIGHT_PRE_NOT_YET_DUE");
 }
@@ -575,8 +578,10 @@ export async function persistP5V0079SingleBoundFlightPre(
     (options.realV0088QueueFenceCi||options.disposableCdQueueFence||
      options.amendmentENativeRouteBoundCi))
   hold("CI_AND_GITHUB_QUEUE_FENCE_MUST_BE_DISJOINT");
- validateP5CdGithubFence(options?.realV0088QueueFenceGh,
+ const release=validateP5CdGithubFence(options?.realV0088QueueFenceGh,
   options?.amendmentENativeRouteBoundGh===true,p.horizon,options?.authenticatedT24RosterSha256);
+ const timing=p.horizon==="T-24h"?undefined:release?.prospectiveTimingPolicy;
+ if(timing&&timing.manifestSha256!==p.manifestSha256)hold("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
  // A real GH queue fence is not permission to invent the separate later
  // missing-T24 protocol at the writer boundary.
  if(options?.realV0088QueueFenceGh&&p.reviewedStandaloneLaterNoT24){
@@ -603,11 +608,11 @@ export async function persistP5V0079SingleBoundFlightPre(
  const cutoff=new Date(native.getTime()-PRE_HORIZON_OFFSET_MIN[p.horizon]*60_000);
  if(!pool||typeof pool.connect!=="function")hold("NO_RESTRICTED_PRE_WRITER");
  const c:PoolClient=await pool.connect();
- let begun=false,commitAttempted=false,commitAcknowledged=false;
+ let beginAttempted=false,commitAttempted=false,commitAcknowledged=false,discard=false;
  let preserved:Phase7PreFragmentReceipt|undefined;
  try{
+  beginAttempted=true;
   await c.query("BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE READ WRITE");
-  begun=true;
   await c.query("SET LOCAL statement_timeout='12000ms'");
   await c.query("SET LOCAL lock_timeout='2000ms'");
   const who=(await c.query(
@@ -629,7 +634,15 @@ export async function persistP5V0079SingleBoundFlightPre(
     (p.horizon!=="T-24h"&&who.can_t24_witness!==true))
    hold("WRONG_RESTRICTED_PRE_ONLY_DB_ROLE");
   const first=dbTime(who.at,"DB_NOW_INITIAL");
-  due(cutoff,first);
+  if(timing){
+   // Reuse the existing restricted V0124 function; no raw table grant,
+   // new policy or inference from a claimed row. Verify once inside the
+   // same serializable writer transaction before the existing task fence.
+   const installed=await c.query("SELECT clean.phase5_cd_pre_timing_profile_matches_v39($1,$2,$3,$4,$5) AS ok",
+    [timing.manifestSha256,timing.protocolSha256,timing.policySha256,timing.reviewSha256,timing.reviewerFingerprintSha256]);
+   if(installed.rowCount!==1||installed.rows[0]?.ok!==true)hold("PROSPECTIVE_TIMING_PROFILE_NOT_INSTALLED_OR_MISMATCHED");
+  }
+  due(cutoff,first,p,timing);
   // One flight/horizon can have multiple overlapping FIDS observations.
   // Serialize the PRE identity, never turn a second observation into a
   // duplicate or an accidental revised-T PRE.
@@ -747,7 +760,7 @@ export async function persistP5V0079SingleBoundFlightPre(
     [p.flightInstanceId,p.horizon])).rows;
   if(already.length!==0)hold("EXISTING_PRE_NEVER_OVERWRITE_OR_RETCON");
   const checkBeforeInsert=async()=>due(cutoff,dbTime((await c.query("SELECT clock_timestamp() AS at"))
-    .rows[0]?.at,"DB_BEFORE_INSERT"));
+    .rows[0]?.at,"DB_BEFORE_INSERT"),p,timing);
   let insertedSnapshotId:string|undefined;
   if(preserve){
    let proof:Phase7VerifiedPreFieldProof|undefined;
@@ -770,7 +783,7 @@ export async function persistP5V0079SingleBoundFlightPre(
   }
   const immediatelyBeforeCommit=dbTime((await c.query(
     "SELECT clock_timestamp() AS at")).rows[0]?.at,"DB_BEFORE_COMMIT");
-  due(cutoff,immediatelyBeforeCommit);
+  due(cutoff,immediatelyBeforeCommit,p,timing);
   if(immediatelyBeforeCommit.getTime()+COMMIT_MARGIN_MS>cutoff.getTime())
    hold("PRE_COMMIT_MARGIN_NOT_PROTECTED");
   // Lease must STILL be live immediately before committing the snapshot.
@@ -782,7 +795,7 @@ export async function persistP5V0079SingleBoundFlightPre(
   if(options?.realV0088QueueFenceGh)
    await assertP5CdV0088RealSameTx(c,p,options.realV0088QueueFenceGh,cutoff);
   commitAttempted=true;
-  await c.query("COMMIT");begun=false;commitAcknowledged=true;
+  await c.query("COMMIT");commitAcknowledged=true;
   // Before-COMMIT clock is NOT durable-commit evidence. Confirm the
   // persisted immutable row and DB clock after the COMMIT was acknowledged.
   // If COMMIT succeeded but post-commit proof is unavailable or late,
@@ -840,18 +853,18 @@ export async function persistP5V0079SingleBoundFlightPre(
    phase5FreezePassed:false,phase6PaidGo:false
   };
  }catch(e){
-  if(begun&&!commitAttempted){
+  if(beginAttempted&&!commitAttempted){
    // PostgreSQL 40001 from a pre-COMMIT statement aborts this transaction.
    // A *confirmed* ROLLBACK allows a separately reviewed queue owner to
    // consider a bounded fresh attempt AFTER read-only snapshot reconciliation.
    // If the ROLLBACK acknowledgment is lost, quarantine instead of guessing.
    let rollbackAcknowledged=false;
-   try{await c.query("ROLLBACK");rollbackAcknowledged=true;}catch{}
-   if((e as {code?:unknown})?.code==="40001"){
-    if(!rollbackAcknowledged)
-     hold("SERIALIZATION_ROLLBACK_UNACKNOWLEDGED_QUARANTINE");
-    throw new P5Stage14ConfirmedPrecommitSerializationAbort();
+   try{await c.query("ROLLBACK");rollbackAcknowledged=true;}catch{discard=true;}
+   if(!rollbackAcknowledged){
+    if((e as {code?:unknown})?.code==="40001")hold("SERIALIZATION_ROLLBACK_UNACKNOWLEDGED_QUARANTINE");
+    hold("PRE_ROLLBACK_UNACKNOWLEDGED_QUARANTINE");
    }
+   if((e as {code?:unknown})?.code==="40001")throw new P5Stage14ConfirmedPrecommitSerializationAbort();
   }
   if(commitAttempted){
    // A SQLSTATE 40001 *returned by the PostgreSQL server on COMMIT*
@@ -860,13 +873,14 @@ export async function persistP5V0079SingleBoundFlightPre(
    // reliable COMMIT outcome; those always retain the original HOLD.
    if(!commitAcknowledged&&(e as {code?:unknown})?.code==="40001"){
     let rollbackAcknowledged=false;
-    try{await c.query("ROLLBACK");rollbackAcknowledged=true;}catch{}
+    try{await c.query("ROLLBACK");rollbackAcknowledged=true;}catch{discard=true;}
     if(!rollbackAcknowledged)
      hold("COMMIT_40001_ROLLBACK_UNACKNOWLEDGED_QUARANTINE");
     throw new P5Stage14ConfirmedCommitSerializationAbort();
    }
+   discard=true;
    hold("POST_COMMIT_PROOF_MISSING_OR_AMBIGUOUS_QUARANTINE_NO_RETRY");
   }
   throw e;
- }finally{c.release();}
+ }finally{c.release(discard?true:undefined);}
 }
