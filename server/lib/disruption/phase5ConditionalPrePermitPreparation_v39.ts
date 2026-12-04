@@ -9,7 +9,10 @@ import {readP6ConditionalLaterT24EvidencePage} from "./phase6LaterT24EvidenceBat
  * Legacy Stage14 field names are retained for compatible execution, but
  * the evidence is explicitly conditional service / reported schedule only. */
 import {createHash,createPublicKey,verify,sign,type KeyObject} from "node:crypto";
-import {attachPhase7SignedProofBeforeRoster} from "./phase7SignedPreFieldProof_v39";
+import {attachPhase7SignedProofBeforeRoster,isP7StandaloneConditionalT6,verifyPhase7SignedPreFieldProof,type Phase7SignedPreFieldProofWire} from "./phase7SignedPreFieldProof_v39";
+import {readP6StandaloneT6SchedulePolicy,signP6StandaloneT6SourceFreezeReview,signP6StandaloneT6MissingT24Review,issueP6StandaloneT6PreReceipt,privateP6StandaloneT6PreReviewEnvelope,type P6StandaloneT6ScheduleReceiptTrust,type P6StandaloneT6IndependentReview,type P6StandaloneT6IndependentReviews,type P6StandaloneT6PreReceipt,type P6StandaloneT6PreReviewWire} from "./phase6StandaloneT6ScheduleReceipts_v39";
+import {parsePhase7ProtectedPrePolicy} from "./phase7ProtectedPreResolver_v39";
+import type {P5ConditionalScheduleObservation} from "./phase5ConditionalSignedSchedulePair_v39";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
 import type {Phase7CanonicalFieldDisposition} from "./phase7CanonicalFieldParity_v39";
 import {P5_CONDITIONAL_T24_PACKET,P5_CONDITIONAL_WITNESSED_LATER_PACKET,P5_CONDITIONAL_STANDALONE_PACKET} from "./phase5ConditionalPreQueuePacket_v39";
@@ -162,8 +165,8 @@ export async function prepareP5ConditionalPrePermitPageForIndependentSigning(poo
  const summary={status:"CONDITIONAL_STAGE14_PERMIT_PAGE_PREPARED_NOT_SIGNED",preparedCount:prepared.length,originalBodyReadCount:1,
   identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",nativeOperatingLegCertified:false,physicalGateOutCertified:false,
   signedPrePacketsIssued:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
- return Object.freeze(Object.defineProperties(summary,{privatePrepared:{value:Object.freeze(prepared),enumerable:false},privateSourceExpiresAtUtc:{value:read.privateSourceExpiresAtUtc,enumerable:false}})) as typeof summary&{
-  readonly privatePrepared:readonly ReturnType<typeof constructFromBound>[];readonly privateSourceExpiresAtUtc:string};
+ return Object.freeze(Object.defineProperties(summary,{privatePrepared:{value:Object.freeze(prepared),enumerable:false},privateSourceExpiresAtUtc:{value:read.privateSourceExpiresAtUtc,enumerable:false},privateBound:{value:read,enumerable:false}})) as typeof summary&{
+  readonly privatePrepared:readonly ReturnType<typeof constructFromBound>[];readonly privateSourceExpiresAtUtc:string;readonly privateBound:Bound};
 }
 export async function prepareP5ConditionalPrePermitForIndependentSigning(pool:P5EReadOnlyPgPool,scope:P5SignedConditionalFeatureReadScope,
  flightInstanceId:string,reviewBytes:Buffer,pins:Pins){
@@ -544,4 +547,141 @@ export async function issueP5ConditionalLaterSignedReviewPage(
   horizon:q.horizon,sourceGithubRunId:q.expectedSourceGithubRunId,reviews};
  const wire={page,signatureBase64:sign(null,p5ConditionalReviewPagePreimage(page),input.signer).toString("base64")};
  return Object.freeze(Object.defineProperty(summary,"privateWire",{value:wire,enumerable:false})) as typeof summary&{readonly privateWire:P5ConditionalReviewPageWire|null};
+}
+
+/** Final standalone review uses the actual signed later page and its exact
+ * field-proof-attached task bytes. Both existing signers independently
+ * reconstruct those bytes from the restricted original SOURCE. A short
+ * retention window or an out-of-window optional POST policy does not remove
+ * a valid base PRE. No per-flight policy, key, or new storage is introduced. */
+export type P5StandaloneT6FinalTask={permitSha256:string;taskPacketSha256:string;fieldProof:Phase7SignedPreFieldProofWire};
+export type P5StandaloneT6FinalPage={reviewWire:P5ConditionalReviewPageWire;tasks:P5StandaloneT6FinalTask[]};
+export type P5StandaloneT6IndependentRow={taskPacketSha256:string;reviews:P6StandaloneT6IndependentReviews};
+export type P5StandaloneT6PublicationRow={taskPacketSha256:string;wire:P6StandaloneT6PreReviewWire};
+
+async function readP5StandaloneT6FinalReviewPage(pool:P5EReadOnlyPgPool,scope:P5SignedConditionalFeatureReadScope,
+ request:P5StandaloneT6FinalPage,authority:P5ConditionalReviewPagePins,env:NodeJS.ProcessEnv,trust:P6StandaloneT6ScheduleReceiptTrust){
+ const policy=readP6StandaloneT6SchedulePolicy(trust.policyBytes,trust.expectedPolicySha256),q=scope.source,p7=parsePhase7ProtectedPrePolicy(env);
+ if(env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||env.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256!==trust.expectedPolicySha256||
+    policy.reviewedCodeSha!==authority.expectedReviewedCodeSha||policy.reviewedCodeSha!==env.V39_P5_APPROVED_CODE_SHA||
+    policy.pairPolicy.manifestSha256!==q.manifestSha256||policy.pairPolicy.rightsSha256!==q.rightsReviewSha256||
+    policy.pairPolicy.protocolSha256!==scope.protocolSha256||policy.standaloneNoT24ProtocolSha256!==authority.independentlyApprovedStandaloneProtocolSha256||
+    policy.contractSha256!==hashPhase7DurableCandidate(p7.contract)||policy.profileSha256!==hashPhase7DurableCandidate(p7.profile)||
+    policy.researchExpiryUtc!==p7.contract.researchExpiryUtc||q.horizon!=="T-6h")return hold("STANDALONE_FINAL_POLICY");
+ const ids=request.reviewWire.page.reviews.map(x=>x.flightInstanceId),tasks=request.tasks;
+ if(!Array.isArray(tasks)||tasks.length!==ids.length||tasks.length<1||tasks.length>96||
+    new Set(tasks.map(t=>t.permitSha256)).size!==tasks.length||new Set(tasks.map(t=>t.taskPacketSha256)).size!==tasks.length||
+    tasks.some(t=>!H.test(t.permitSha256??"")||!H.test(t.taskPacketSha256??"")))return hold("STANDALONE_FINAL_TASK_SET");
+ const prepared=await prepareP5ConditionalPrePermitPageFromSignedReviews(pool,scope,ids,request.reviewWire,authority);
+ const preview=buildP5ConditionalPreProofPage(prepared.privatePrepared);
+ const attached=completeP5ConditionalPreProofPage(preview,env,p7.reviewSha256,p7.dispositions,new Map(tasks.map(t=>[t.permitSha256,t.fieldProof])));
+ const actual=prepared.privateBound,now=time(actual.observedDbClockUtc),members=new Map(actual.memberReview.privateReviewProposals.map(v=>[v.flightInstanceId,v]));
+ const drafts=new Map(actual.privateFeatureDrafts.map(v=>[v.flightInstanceId,v]));
+ const rows=attached.privateAttachedPackets.flatMap((packet,i)=>{
+  const p=packet.packet.prePermit,t=tasks[i];
+  if(hashPhase7DurableCandidate(p)!==t.permitSha256||packet.packetSha256!==t.taskPacketSha256) return hold("STANDALONE_FINAL_PACKET_DRIFT");
+  if(!isP7StandaloneConditionalT6(p))return [];
+  const proof=verifyPhase7SignedPreFieldProof(env,p,p7.reviewSha256,p7.dispositions,t.fieldProof),fragment=proof.preparedFragment;
+  const m=members.get(p.flightInstanceId),draft=drafts.get(p.flightInstanceId);
+  if(!m||!draft||!fragment||time(proof.issuedAtUtc)>now||time(proof.validUntilUtc)<=now||m.currentReportedScheduleUtc!==p.selectedTNativeUtc||
+     m.expectedSourceResponseSha256!==p.expectedSourceResponseSha256||m.expectedSourcePopulationQueryId!==p.expectedSourcePopulationQueryId||
+     m.expectedOperatorFlightNumber!==p.expectedOperatorFlightNumber||m.expectedDestinationIcao!==p.expectedDestinationIcao)
+   return hold("STANDALONE_FINAL_SOURCE_OR_FRAGMENT");
+  const available=time(actual.privateOriginalSourceAvailableAtUtc),expiry=time(actual.privateSourceExpiresAtUtc),first=time(p.selectedTNativeUtc);
+  // This is optional paired-outcome eligibility, not a new base PRE gate.
+  if(p.runDayIndex<policy.firstRunDayIndex||p.runDayIndex>policy.lastRunDayIndex||
+     time(q.plannedRequestUtc)<time(policy.pairPolicy.effectiveUtc)||now>=time(policy.pairPolicy.expiresUtc)||
+     expiry<=first+7200000||time(policy.pairPolicy.expiresUtc)<=first+7200000)return [];
+  if(available>now||expiry>available+23*3600000||now+900000>=first-21600000)return hold("STANDALONE_FINAL_CLOCK");
+  const observation:P5ConditionalScheduleObservation={schema:"v39.phase5.conditional-schedule-receipt.v1",lane:"PRE",manifestSha256:q.manifestSha256,
+   protocolSha256:scope.protocolSha256,rightsSha256:q.rightsReviewSha256,runDayIndex:q.runDayIndex,serviceKey:p.flightInstanceId,
+   operatorFlightNumber:m.expectedOperatorFlightNumber,originIcao:q.airportIcao,destinationIcao:m.expectedDestinationIcao,
+   sourceQueryId:scope.expectedPopulationQueryId,sourceResponseSha256:scope.expectedResponseSha256,sourceBodySha256:m.sourceBodySha256,
+   sourceAvailableUtc:actual.privateOriginalSourceAvailableAtUtc,sourceExpiresUtc:actual.privateSourceExpiresAtUtc,sourcePlannedUtc:q.plannedRequestUtc!,
+   reviewedAtUtc:actual.observedDbClockUtc,scheduledDepartureUtc:m.currentReportedScheduleUtc,firstScheduledDepartureUtc:p.selectedTNativeUtc,
+   horizon:"T-6h",preIssueReceiptSha256:null,preIssuedUtc:null,postReservationSha256:null,positiveOperatorUnique:true,nativeOperatingLegCertified:false};
+  const sourceFreezeReviewSha256=hashPhase7DurableCandidate({schema:"v39.phase6.standalone-t6-source-freeze-evidence.v1",
+   policySha256:policy.sourceFreezeReviewPolicySha256,memberEvidenceSha256:digestP5ConditionalPermitEvidence(m,draft,actual.privateSourceBoundAtUtc),
+   signedReviewPageSha256:hashPhase7DurableCandidate(request.reviewWire),fieldProofSha256:hashPhase7DurableCandidate(t.fieldProof),
+   taskPacketSha256:t.taskPacketSha256,originalFragmentSha256:fragment.packetSha256,sourceBodySha256:m.sourceBodySha256});
+  return [{permit:p,taskPacketSha256:t.taskPacketSha256,t6OriginalPacketSha256:fragment.packetSha256,sourceFreezeReviewSha256,observation}];
+ });
+ return {policy,rows,actual};
+}
+function missingArtifact(policySha256:string,taskPacketSha256:string,flightInstanceId:string,reviewedAtUtc:string){
+ return hashPhase7DurableCandidate({schema:"v39.phase6.standalone-t6-missing-t24-evidence.v1",policySha256,taskPacketSha256,flightInstanceId,
+  decision:"T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED",reviewedAtUtc});
+}
+/** The proof signer has no publisher or lane key. It authenticates the
+ * exact signed lane review and proof, then independently reads the actual
+ * T24 snapshot, witness and private custody presence under existing PG16
+ * restricted roles. Invalid/expired/partial custody is not absence. */
+export async function issueP5StandaloneT6IndependentReviews(pool:P5EReadOnlyPgPool,prePool:Parameters<typeof readP6ConditionalLaterT24EvidencePage>[1],
+ scope:P5SignedConditionalFeatureReadScope,request:P5StandaloneT6FinalPage,authority:P5ConditionalReviewPagePins,
+ env:NodeJS.ProcessEnv,trust:P6StandaloneT6ScheduleReceiptTrust,signer:KeyObject,custody:Parameters<typeof readP6ConditionalLaterT24EvidencePage>[5]){
+ const {policy,rows}=await readP5StandaloneT6FinalReviewPage(pool,scope,request,authority,env,trust);
+ if(!rows.length)return [];
+ const p=rows[0].permit,login=env.P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN;
+ if(env.P6_PHASE7_PRE_PROOF_ISSUER_APPROVED!=="1"||env.P6_CONDITIONAL_LATER_METADATA_READ_ENABLED!=="1"||!login||custody.trust!==undefined||
+    custody.scope.expectedSessionLogin!==login||rows.some(x=>x.permit.reviewedFrameSha256!==p.reviewedFrameSha256||
+     x.permit.reviewedConfigSha256!==p.reviewedConfigSha256||hashPhase7DurableCandidate(x.permit.selectedTConfig)!==hashPhase7DurableCandidate(p.selectedTConfig)))
+  return hold("STANDALONE_INDEPENDENT_CUSTODY_SCOPE");
+ const evidence=await readP6ConditionalLaterT24EvidencePage(pool,prePool,scope,rows.map(x=>x.permit.flightInstanceId),{
+  independentConditionalLaterEvidenceReadApproved:true,existingPaidDispatchApproved:false,expectedReviewedCodeSha:policy.reviewedCodeSha,
+  expectedProtocolSha256:scope.protocolSha256,expectedContentUseReviewSha256:scope.externalContentUseReviewSha256,expectedFrameSha256:p.reviewedFrameSha256,
+  expectedConfigSha256:p.reviewedConfigSha256,expectedSelectedTVersion:p.selectedTConfig.milestone+":"+p.selectedTConfig.version+":"+p.selectedTConfig.artifactHash,
+  conditionalMetadataReaderLogin:login,standaloneNoT24ProtocolSha256:policy.standaloneNoT24ProtocolSha256},custody);
+ const decisions=new Map(evidence.privateDecisions.map(d=>[d.flightInstanceId,d])),at=evidence.observedDbClockUtc;
+ // Structural/clock failures remain hard HOLDs. A member with unresolved
+ // optional T24 custody is not absence and gets no paired POST authority;
+ // it must not discard independently established absence for other members
+ // or invalidate the already authenticated base PRE page.
+ if(decisions.size!==rows.length||evidence.privateDecisions.length!==rows.length||
+    evidence.privateCustodyVerifiedCount!==0||
+    evidence.privateCustodyAbsentCount+evidence.privateCustodyUnresolvedCount!==rows.length||
+    rows.some(x=>!decisions.has(x.permit.flightInstanceId)||time(at)<time(x.observation.reviewedAtUtc)))
+  return hold("STANDALONE_INDEPENDENT_MISSINGNESS_UNRESOLVED");
+ const eligible=rows.filter(x=>decisions.get(x.permit.flightInstanceId)?.status==="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"&&
+    time(at)+900000<time(x.observation.firstScheduledDepartureUtc)-21600000);
+ if(eligible.length>evidence.privateCustodyAbsentCount)return hold("STANDALONE_INDEPENDENT_MISSINGNESS_UNRESOLVED");
+ return eligible.map((x):P5StandaloneT6IndependentRow=>{
+  const common={schema:"v39.phase6.standalone-t6-independent-review.v1" as const,policySha256:trust.expectedPolicySha256,
+   t6OriginalPacketSha256:x.t6OriginalPacketSha256,stage14TaskPacketSha256:x.taskPacketSha256,manifestSha256:x.observation.manifestSha256,
+   runDayIndex:x.observation.runDayIndex,sourceQueryIdSha256:hash(x.observation.sourceQueryId),reviewedAtUtc:at};
+  const freeze:P6StandaloneT6IndependentReview={...common,kind:"SOURCE_FREEZE",reviewPolicySha256:policy.sourceFreezeReviewPolicySha256,artifactSha256:x.sourceFreezeReviewSha256};
+  const missing:P6StandaloneT6IndependentReview={...common,kind:"T24_MISSINGNESS",reviewPolicySha256:policy.missingT24ReviewPolicySha256,
+   artifactSha256:missingArtifact(policy.missingT24ReviewPolicySha256,x.taskPacketSha256,x.permit.flightInstanceId,at)};
+  return {taskPacketSha256:x.taskPacketSha256,reviews:{sourceFreezeWire:signP6StandaloneT6SourceFreezeReview(trust,freeze,signer,at),
+   missingT24Wire:signP6StandaloneT6MissingT24Review(trust,missing,signer,at)}};
+ });
+}
+/** The separate lane authority independently reconstructs the final task
+ * from SOURCE and verifies both review signatures before signing the PRE.
+ * It receives no independent-review signing or publishing credential. */
+export async function issueP5StandaloneT6FinalPreReviews(pool:P5EReadOnlyPgPool,scope:P5SignedConditionalFeatureReadScope,
+ request:P5StandaloneT6FinalPage,authority:P5ConditionalReviewPagePins,env:NodeJS.ProcessEnv,trust:P6StandaloneT6ScheduleReceiptTrust,
+ signer:KeyObject,independent:readonly P5StandaloneT6IndependentRow[]){
+ const {policy,rows}=await readP5StandaloneT6FinalReviewPage(pool,scope,request,authority,env,trust);
+ const eligibleTasks=new Set(rows.map(x=>x.taskPacketSha256));
+ if(env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED!=="1"||!Array.isArray(independent)||independent.length>rows.length||
+    new Set(independent.map(x=>x.taskPacketSha256)).size!==independent.length||
+    independent.some(x=>!eligibleTasks.has(x.taskPacketSha256)))return hold("STANDALONE_INDEPENDENT_REVIEW_SET");
+ const byTask=new Map(independent.map(x=>[x.taskPacketSha256,x.reviews]));
+ return rows.filter(x=>byTask.has(x.taskPacketSha256)).map((x):P5StandaloneT6PublicationRow=>{
+  const reviews=byTask.get(x.taskPacketSha256);
+  if(!reviews)return hold("STANDALONE_INDEPENDENT_REVIEW_SET");
+  // Decode only bounded untrusted metadata; issueP6... authenticates both
+  // independent signatures, exact task/fragment, scope and clock before use.
+  const raw=reviews.missingT24Wire?.bodyBase64;
+  if(typeof raw!=="string"||raw.length<100||raw.length>32768)return hold("STANDALONE_INDEPENDENT_REVIEW_BYTES");
+  const bytes=Buffer.from(raw,"base64");if(bytes.toString("base64")!==raw)return hold("STANDALONE_INDEPENDENT_REVIEW_BYTES");
+  const at=JSON.parse(bytes.toString("utf8"))?.reviewedAtUtc;time(at);
+  const receipt:P6StandaloneT6PreReceipt={schema:"v39.phase6.standalone-t6-conditional-pre-review.v1",policySha256:trust.expectedPolicySha256,
+   t6OriginalPacketSha256:x.t6OriginalPacketSha256,stage14TaskPacketSha256:x.taskPacketSha256,
+   sourceFreezeReviewPolicySha256:policy.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:x.sourceFreezeReviewSha256,
+   missingT24ReviewPolicySha256:policy.missingT24ReviewPolicySha256,missingT24ReviewSha256:missingArtifact(policy.missingT24ReviewPolicySha256,x.taskPacketSha256,x.permit.flightInstanceId,at),
+   missingT24ReviewAsOfUtc:at,observation:x.observation};
+  const verified=issueP6StandaloneT6PreReceipt(trust,receipt,reviews,signer,x.observation.reviewedAtUtc);
+  return {taskPacketSha256:x.taskPacketSha256,wire:privateP6StandaloneT6PreReviewEnvelope(verified)};
+ });
 }

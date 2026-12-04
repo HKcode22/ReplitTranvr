@@ -479,14 +479,16 @@ export function publishP7PreEvidenceWireFromProtectedEnv(env:NodeJS.ProcessEnv,p
  * All signed metadata wires commit together; an ambiguous commit or failed
  * independent readback is a HOLD for the whole page, never a retry. Recovery
  * receipts/fences remain on the separate existing single-wire protocol. */
-export async function publishP7PreEvidenceBatchOnce(input:{client:DB;reader:DB;trust:P7ReviewTrust;items:readonly {selector:P7ReviewSelector;wire:unknown}[]}){
+export async function publishP7PreEvidenceBatchOnce(input:{client:DB;reader:DB;trust:P7ReviewTrust;items:readonly {selector:P7StoredSelector;wire:unknown}[]}){
  const {client:c,reader,trust:t,items}=input,e=validateTrust(t);
  if(c===reader||e.P6_PHASE7_PRIVATE_REVIEW_PUBLISH_APPROVED!=="1"||
   Object.entries(e).some(([k,v])=>k.startsWith("P6_PHASE7_")&&k.includes("PRIVATE_KEY")&&v)||
   [e.AERODATABOX_API_KEY,e.RAPIDAPI_KEY,e.AERODATABOX_WEBHOOK_SECRET,e.P5_V39_OTHER_REST_RESERVE_DATABASE_URL,e.P5_V39_OTHER_REST_REVIEW_DATABASE_URL,e.P5_V39_PRE_DATABASE_URL,e.P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL,e.P6_PRIVATE_LATER_REVIEWER_KEY_BASE64,e.P6_PRIVATE_DAY_REVIEWER_KEY_BASE64].some(Boolean)||
   !Array.isArray(items)||items.length<1||items.length>96)hold("PRE_BATCH_PUBLISHER_SCOPE");
  const selectors=items.map(x=>x.selector),paths=selectors.map(p7ReviewPath);
- if(!["PRE_PROOF","PRE_LANE_RECEIPT"].includes(selectors[0].kind)||
+ if(!["PRE_PROOF","PRE_LANE_RECEIPT","STANDALONE_T6_PRE"].includes(selectors[0].kind)||
+  (selectors[0].kind==="STANDALONE_T6_PRE"&&(!t.standalone||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||
+    Object.entries(e).some(([k,v])=>v&&/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k))))||
   selectors.some(s=>s.kind!==selectors[0].kind||s.runDayIndex!==selectors[0].runDayIndex)||
   new Set(paths).size!==paths.length||new Set(selectors.map(s=>s.scopeSha256)).size!==selectors.length)hold("PRE_BATCH_SELECTOR");
  let tx=false,commitAttempted=false;
@@ -494,7 +496,7 @@ export async function publishP7PreEvidenceBatchOnce(input:{client:DB;reader:DB;t
   await c.query("BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");tx=true;
   await c.query("SET LOCAL statement_timeout='15000ms'");await c.query("SET LOCAL lock_timeout='2000ms'");
   const now=await readP6DayEpochRestrictedPublisherClock(c,t.expectedPublisherSessionLogin);await checkInstalled(c);
-  const verified=items.map(x=>verifyP7StoredWire(t,x.selector,x.wire,now));
+  const verified=items.map(x=>verifyStoredReview(t,x.selector,x.wire,now));
   const q=await c.query("SELECT count(*)::int AS n FROM "+TABLE+" WHERE logical_path=ANY($1::text[])",[paths]);
   if(q.rowCount!==1||q.rows[0]?.n!==0)hold("ALREADY_PRESENT_READ_ONLY_RECONCILE");
   const args:unknown[]=[];
@@ -505,11 +507,11 @@ export async function publishP7PreEvidenceBatchOnce(input:{client:DB;reader:DB;t
   const z=await c.query("INSERT INTO "+TABLE+" (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) VALUES "+rows.join(","),args);
   if(z.rowCount!==items.length)hold("PRE_BATCH_INSERT_COUNT");
   const end=await readP6DayEpochRestrictedPublisherClock(c,t.expectedPublisherSessionLogin);
-  for(const x of items)verifyP7StoredWire(t,x.selector,x.wire,end);
+  for(const x of items)verifyStoredReview(t,x.selector,x.wire,end);
   commitAttempted=true;await c.query("COMMIT");tx=false;
  }catch(err){if(commitAttempted)hold("UNKNOWN_COMMIT_READ_ONLY_RECONCILE");throw err}
  finally{if(tx)await c.query("ROLLBACK").catch(()=>{});}
- const recovered=await readP7PrivateSignedReviews(reader,t,selectors);
+ const recovered=await readStoredReviews(reader,t,selectors);
  if(recovered.size!==items.length||items.some(x=>JSON.stringify(recovered.get(x.selector.scopeSha256))!==JSON.stringify(x.wire)))hold("PRE_BATCH_INDEPENDENT_READBACK_DRIFT");
  return {status:"P7_PRE_BATCH_COMMITTED_INDEPENDENT_READBACK_NO_GO" as const,committedCount:items.length,providerCalls:0 as const,phase6PaidGo:false as const};
 }
@@ -537,6 +539,17 @@ export async function publishP7PreEvidenceBatchFromProtectedEnv(env:NodeJS.Proce
   if(kind==="PRE_PROOF")verifyPhase7SignedPreFieldProof(env,p,policy.reviewSha256,policy.dispositions,wire);
   return {selector,wire};
  });
+ return withP7PreEvidenceEndpoints(env,trust,(publisher,reader,t)=>publishP7PreEvidenceBatchOnce({client:publisher,reader,trust:t,items}));
+}
+/** Same restricted batch transaction/readback as lane and proof publication,
+ * now for the three-signature exact standalone task receipts. */
+export async function publishP7StandaloneT6ReviewBatchFromProtectedEnv(env:NodeJS.ProcessEnv,runDayIndex:number,
+ rows:readonly {taskPacketSha256:string;wire:P6StandaloneT6PreReviewWire}[]){
+ const base=preBatchTrust(env,"PRE_LANE_RECEIPT");preBatchTrust(env,"PRE_PROOF");
+ const standalone=readP7StandaloneT6CustodyTrust(env);
+ if(!standalone||env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!Array.isArray(rows)||!rows.length||rows.length>96)hold("STANDALONE_BATCH_SCOPE");
+ const trust={...base,standalone};
+ const items=rows.map(r=>({selector:standaloneT6PreReviewSelector(runDayIndex,r.taskPacketSha256),wire:r.wire}));
  return withP7PreEvidenceEndpoints(env,trust,(publisher,reader,t)=>publishP7PreEvidenceBatchOnce({client:publisher,reader,trust:t,items}));
 }
 async function withP7PreEvidenceEndpoints<T>(env:NodeJS.ProcessEnv,trust:P7ReviewTrust,fn:(publisher:DB,reader:DB,trust:P7ReviewTrust)=>Promise<T>){

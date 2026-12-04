@@ -16,9 +16,13 @@ import {lstatSync,realpathSync,readFileSync,writeFileSync,unlinkSync,rmdirSync} 
 import {join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {callP7LocalPreRole,launchP7DetachedPreRole,listenP7LocalPreRole,makeP7LocalPreRequest,p7LocalPreSocketPaths,readP7LocalPreScope,type P7LocalPreRole} from "../server/lib/disruption/phase7LocalPrivatePreHandoff_v39";
-import {openP7ActualPreLaneEvidenceAuthority} from "../server/lib/disruption/phase7ExactPreLaneEvidenceAuthority_v39";
+import {openP7ActualPreLaneEvidenceAuthority,admitP7ConditionalLaterMetadataEndpoint} from "../server/lib/disruption/phase7ExactPreLaneEvidenceAuthority_v39";
+import {Pool} from "pg";
+import {assertP6ConditionalT24MetadataReader} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
+import {readP6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
+import {sameP5ConditionalLaterReviewerScope} from "../server/lib/disruption/phase5ExternalEd25519LaterShardReviewerVerify_v39";
 import {openP7ExactSourcePreProofProducer} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
-import {inspectP7PreEvidenceBatchPublisher,openP7StoredPreLaneArchivePort,publishP7PreEvidenceBatchFromProtectedEnv} from "../server/lib/disruption/phase7PrivateSignedReviewTransport_v39";
+import {inspectP7PreEvidenceBatchPublisher,openP7StoredPreLaneArchivePort,publishP7PreEvidenceBatchFromProtectedEnv,publishP7StandaloneT6ReviewBatchFromProtectedEnv,readP7StandaloneT6CustodyTrust} from "../server/lib/disruption/phase7PrivateSignedReviewTransport_v39";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeonEndpoint_v39";
 import {P5_E_V0079_SOURCE_READONLY_LOGIN_V39} from "../server/lib/disruption/phase5AmendmentEOriginalFidsReadonlyCompiler_v39";
@@ -31,7 +35,9 @@ const common=["PATH","HOME","TMPDIR","RUNNER_TEMP","RUNNER_TRACKING_ID","GITHUB_
  "P6_PHASE7_PRE_SAME_RUNNER_HANDOFF_APPROVED","P6_PHASE7_PRE_POLICY_BASE64","P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256",
  "P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256","P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64",
  "P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64",
- "P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256","P6_PHASE7_PRE_PROOF_ISSUER_APPROVED","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED"];
+ "P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256","P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64",
+ "P6_CONDITIONAL_POST_RECEIPTS_APPROVED","P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64","P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256",
+ "P6_PHASE7_PRE_PROOF_ISSUER_APPROVED","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED"];
 const conditionalPost=[...P6_CONDITIONAL_POST_COMPILER_ENV,...P6_CONDITIONAL_POST_PUBLIC_ENV,"P6_CONDITIONAL_POST_POLICY_BASE64","P6_CONDITIONAL_POST_POLICY_SHA256"];
 const daily=["P6_NONPAID_DAILY_POLICY_BASE64","P6_NONPAID_DAILY_POLICY_SHA256"];
 const instructionPins=["P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","P6_PRIVATE_DAY_INDEX_REVISION","P6_PRIVATE_DAY_INDEX_SHA256","P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256"];
@@ -68,7 +74,7 @@ export function projectP7LocalRoleEnvironment(e:NodeJS.ProcessEnv,role:P7LocalPr
  if(role==="lane")e=deriveP6ConditionalPostEnvironment(e,true);
  const out:NodeJS.ProcessEnv={};
  const laneMetadata=metadata?["P6_CONDITIONAL_LATER_METADATA_READ_ENABLED","P6_PRIVATE_READER_DATABASE_URL","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED","P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN"]:[];
- for(const name of [...common,...roleOnly[role],...laneMetadata,...(role==="lane"?conditionalPost:[]),...(role==="publisher"?[]:instructionPins)])if(e[name]!==undefined)out[name]=e[name];
+ for(const name of [...common,...roleOnly[role],...laneMetadata,...(role==="lane"?conditionalPost:[]),...(role==="proof"?["P6_CONDITIONAL_LATER_METADATA_READ_ENABLED"]:[]),...(role==="publisher"?[]:instructionPins)])if(e[name]!==undefined)out[name]=e[name];
  if(role==="publisher"){
   // The publisher never receives a live SOURCE password, even in its
   // launch step. Endpoint-only pointer was made by the lane step after
@@ -157,6 +163,22 @@ async function serve(role:P7LocalPreRole){
  let clean:()=>Promise<unknown>=async()=>{};
  let handler:Parameters<typeof listenP7LocalPreRole>[0]["handler"];
  const instructionContext=new AsyncLocalStorage<unknown>();
+ const standalone=readP7StandaloneT6CustodyTrust(e);
+ if(standalone&&e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1")hold("STANDALONE_UNAPPROVED_SCOPE");
+ function standaloneAuthority(){
+  if(!standalone)return hold("STANDALONE_POLICY_NOT_COMMISSIONED");
+  const x=readP7ConditionalInstructionRolePolicy(e),p=readP6StandaloneT6SchedulePolicy(standalone.policyBytes,standalone.expectedPolicySha256);
+  const daily=JSON.parse(Buffer.from(e.P6_NONPAID_DAILY_POLICY_BASE64!,"base64").toString("utf8")),d=daily.conditionalLaterPermitReview;
+  if(d?.approved!==true||d.reviewerFingerprintSha256!==p.pairPolicy.preSignerSpkiSha256||
+     d.protocolSha256!==p.pairPolicy.protocolSha256||d.standaloneNoT24ProtocolSha256!==p.standaloneNoT24ProtocolSha256||
+     !sameP5ConditionalLaterReviewerScope(daily.nativeLaterReview?.conditionalLaterDayAppendPolicy?.conditionalLaterPreScope,{
+       protocolSha256:d.protocolSha256,externalContentUseReviewSha256:d.externalContentUseReviewSha256,
+       independentlyApprovedStandaloneProtocolSha256:d.standaloneNoT24ProtocolSha256}))
+   return hold("STANDALONE_DAILY_DELEGATION");
+  return {expectedReviewerFingerprintSha256:p.pairPolicy.preSignerSpkiSha256,reviewerPublicKeyPem:standalone.prePublicKeyPem,
+   expectedReviewedCodeSha:x.trust.reviewedCodeSha,independentlyApprovedStandaloneProtocolSha256:p.standaloneNoT24ProtocolSha256,
+   forbiddenSignerFingerprints:[x.trust.dayReviewerFingerprintSha256,x.trust.queryReviewerFingerprintSha256,p.independentReviewerSpkiSha256,p.pairPolicy.postSignerSpkiSha256]};
+ }
  let readClock:()=>Promise<string>=async()=>hold("CONDITIONAL_SOURCE_CLOCK");
  const conditionalScope:P7ConditionalProofScopePort={async readExactSignedConditionalScope(p){
   const proof=instructionContext.getStore();if(!proof)hold("CONDITIONAL_INSTRUCTION_SCOPE");
@@ -166,6 +188,13 @@ async function serve(role:P7LocalPreRole){
   if(role==="lane"){
    const a=openP7ActualPreLaneEvidenceAuthority(e,key(e[laneKey]),undefined,conditionalScope);clean=a.close;readClock=a.preflight;await a.preflight();
    handler=async q=>{
+    if(q.op==="issue_standalone_pre"){
+     const v=q.standalone;
+     if(!standalone||!v||!("page" in v)||!v.independent)return hold("STANDALONE_FINAL_REQUEST");
+     const scope=await instructionContext.run(q.conditionalSourceProof,()=>conditionalScope.readExactSignedConditionalScope(q.permits[0]));
+     const publications=await a.issueStandaloneFinalPreReviews(scope,v.page,standaloneAuthority(),e,standalone,key(e[laneKey]),v.independent);
+     return {wires:[],committedCount:0,standalone:{publications}};
+    }
     if(q.op==="issue_conditional_later_review"){
      if(e.P6_CONDITIONAL_LATER_METADATA_READ_ENABLED!=="1")hold("CONDITIONAL_LATER_RESTRICTED_READ_ROLE_NOT_COMMISSIONED");
      const x=readP7ConditionalInstructionRolePolicy(e),request=q.conditionalLaterReview!;
@@ -186,13 +215,46 @@ async function serve(role:P7LocalPreRole){
   }else if(role==="proof"){
    const archive=openP7StoredPreLaneArchivePort(e);await archive.inspect();
    const a=openP7ExactSourcePreProofProducer(e,key(e[proofKey]),archive,conditionalScope);clean=a.close;readClock=a.preflight;await a.preflight();
+   const meta=standalone?admitP7ConditionalLaterMetadataEndpoint(e,e.V39_P5_SOURCE_DATABASE_URL!):null;
+   if(standalone&&!meta)return hold("STANDALONE_METADATA_READER_NOT_COMMISSIONED");
+   const metadata=meta?new Pool({connectionString:meta.url,max:2,connectionTimeoutMillis:8000,query_timeout:25000,
+    application_name:"p7_independent_standalone_t24_presence",options:"-c default_transaction_read_only=on"}):null;
+   if(metadata)clean=()=>Promise.allSettled([a.close(),metadata.end()]);
+   const metaConnect=async()=>{
+    if(!metadata)return hold("STANDALONE_METADATA_READER_NOT_COMMISSIONED");
+    const c=await metadata.connect();
+    try{await c.query("SET ROLE phase6_private_frozen_reader_v39");const release=c.release.bind(c);c.release=()=>release(true);return c;}
+    catch(err){c.release(true);throw err;}
+   };
+   if(meta){
+    const c=await metaConnect();try{await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+     await assertP6ConditionalT24MetadataReader(c,meta.login);
+    }finally{await c.query("ROLLBACK").catch(()=>{});c.release();}
+   }
    handler=async q=>{
+    if(q.op==="issue_standalone_independent"){
+     const v=q.standalone;
+     if(!standalone||!meta||!v||!("page" in v))return hold("STANDALONE_INDEPENDENT_REQUEST");
+     const scope=await instructionContext.run(q.conditionalSourceProof,()=>conditionalScope.readExactSignedConditionalScope(q.permits[0]));
+     const c=await metaConnect();
+     try{
+      const independent=await a.issueStandaloneIndependentReviews({connect:metaConnect},scope,v.page,standaloneAuthority(),e,standalone,key(e[proofKey]),
+       {readerClient:c,scope:{privateT24CustodyApproved:true,existingPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",expectedSessionLogin:meta.login}});
+      return {wires:[],committedCount:0,standalone:{independent}};
+     }finally{c.release();}
+    }
     const m=await instructionContext.run(q.conditionalSourceProof,()=>a.port.readExactPermitProofs(q.permits));
     return {wires:q.permits.map(p=>{const permitSha256=hashPhase7DurableCandidate(p),wire=m.get(permitSha256);if(!wire)return hold("EXACT_PROOF_SET");return {permitSha256,wire};}),committedCount:0};
    };
   }else{
    source(e.V39_P5_SOURCE_DATABASE_URL,false);await inspectP7PreEvidenceBatchPublisher(e);
    handler=async q=>{
+    if(q.op==="publish_standalone_pre"){
+     const v=q.standalone;
+     if(!standalone||!v||!("publications" in v))return hold("STANDALONE_PUBLICATION_REQUEST");
+     const result=await publishP7StandaloneT6ReviewBatchFromProtectedEnv(e,q.scope.runDayIndex,v.publications);
+     return {wires:[],committedCount:result.committedCount};
+    }
     const result=await publishP7PreEvidenceBatchFromProtectedEnv(e,q.permits,q.op==="publish_lane"?"PRE_LANE_RECEIPT":"PRE_PROOF",new Map(q.wires.map(x=>[x.permitSha256,x.wire])));
     return {wires:[],committedCount:result.committedCount};
    };

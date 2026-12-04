@@ -12,6 +12,9 @@ import type {Phase7PostConsumer} from "../server/lib/disruption/phase7PostPreser
 import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
 import {p5V0083FuturePostReservationSha256,auditP5FuturePostActualPriorPre,auditP5FuturePostActualPriorPreBatch,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {readP6CommittedPostOutcomeObservability} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
+import {readP6ActualConditionalPostOriginal,matchP6ActualConditionalPostService} from "../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39";
+import {p5ConditionalStage14Id} from "../server/lib/disruption/phase5ConditionalServiceIdentity_v39";
+import type {P6ConditionalPreReceipt} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
 import {readP6PostSourceQueryHints} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 const URL="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable";
 const SOURCE="phase5_fids_source_prod_20261107",LOGIN="phase5_p5_source_login_20261108";
@@ -238,6 +241,51 @@ active("actual V0079 + POST original on disposable PostgreSQL16",()=>{
    expect(paired.physicalGateOutLabels).toBe(0);
    expect(paired.providerCalls).toBe(0);expect(paired.databaseWrites).toBe(0);
    console.log("P6_ACTUAL_SCHEMA_PAIRED_T6_T90_WITH_MISSING_T24_AND_EXPIRED_BINDING_REFUSAL_PASS_NO_PROVIDER_NO_PHYSICAL_LABEL");
+
+   // F029/F030/F042: use the same real restricted SOURCE role and actual
+   // retained-original schema for a distinct synthetic ID-less POST. The
+   // comparison PRE metadata below is a fixture, not a committed PRE claim.
+   // No mocking of the POST original reader, matcher, clock or SQL.
+   const cohort=iso(t-86400000),conditionalFlight=p5ConditionalStage14Id({carrier:"SQ",number:"80",origin:"WSSS",destination:"YSSY"},cohort);
+   const cp:P5ReviewedFuturePostOneGet={...p,requestSha256:sha("ci conditional post request"),
+    githubRunId:"1234567891",flightInstanceId:conditionalFlight};
+   const cr=p5V0083FuturePostReservationSha256(cp),cid="d23e4567-e89b-42d3-a456-426614174010";
+   const moved=iso(t+20*60000),conditionalMember={number:"SQ80",codeshareStatus:"IsOperator",isCargo:false,
+    airline:{icao:"SIA"},departure:{airport:{icao:"WSSS"},scheduledTime:{utc:moved}},arrival:{airport:{icao:"YSSY"}},status:"Departed"};
+   const body=Buffer.from(JSON.stringify({departures:[conditionalMember],arrivals:[]}));
+   const conditionalRaw=addCanonicalFidsEnvelopeHashV39({airport:cp.airportIcao,fromLocal:cp.fromLocal,toLocal:cp.toLocal,ianaTimezone:cp.airportIanaTimezone,
+    fidsRequestContract:{schema:"v39.fids-request-frame.application-intent.v1",endpointKind:"airport_local_fids",direction:"Departure",airportIcao:cp.airportIcao,
+     fromLocal:cp.fromLocal,toLocal:cp.toLocal,openapiSha256:cp.reviewedProviderContractSha256,phase5PostReservationSha256:cr,
+     withLeg:true,withCargo:false,withPrivate:false,withCancelled:true,withCodeshared:true,withLocation:false},
+    phase5PostReservationSha256:cr,phase5PostPurpose:"FUTURE_POST_SOURCE_OBSERVATION_NOT_AN_ACTUAL_PHYSICAL_LABEL",
+    payloadRepresentation:"RECONSTRUCTED_RESPONSE_JSON_NOT_VERBATIM_HTTP_BYTES",originalHttpWireBytesPreserved:false,originalDecodedEntityBodyPreserved:true,
+    originalDecodedEntityBodyEvidence:{schema:"v39.fids-fetch-decoded-source-body.v1",representation:"FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE",
+     bodySha256:sha(body),bodyLengthBytes:body.length,bodyBase64:body.toString("base64")},departures:[conditionalMember],arrivals:[],fetchedAtUtc:retrieved});
+   const ch=sha(JSON.stringify(conditionalRaw));
+   await q("INSERT INTO clean.fids_query_response(population_query_id,source_airport_icao,query_direction,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,fids_retrieval_utc,raw_persisted_at_utc,available_at,response_hash,raw_payload,provider_api_version,fids_protocol_version,openapi_sha256) VALUES($1,'WSSS','Departure',$2,$3,$4,$5,'Asia/Singapore',$6,$7,$7,$8,$9::jsonb,'ci','ci',$10)",
+    [cid,cp.plannedSourceFromUtc,cp.plannedSourceToUtc,cp.fromLocal,cp.toLocal,retrieved,available,ch,JSON.stringify(conditionalRaw),cp.reviewedProviderContractSha256]);
+   await q("INSERT INTO clean.flight_population(batch_id,source_airport_icao,dep_airport_icao,arr_airport_icao,dep_scheduled_utc,window_start_utc,window_end_utc,cutoff_utc,source_type,population_query_id,analytic_identity_id,canonical_flight_instance_id,population_role,scope_classification,available_at,response_hash,flight_number,query_direction,from_local,to_local,airport_iana_timezone,codeshare_resolution_status,fids_retrieval_utc,provider_api_version,fids_protocol_version,openapi_sha256) VALUES($1,'WSSS','WSSS','YSSY',$2,$3,$4,$5,'fids',$6,$7,$7,'requested_airport_primary','unknown',$8,$9,'SQ80','Departure',$10,$11,'Asia/Singapore','g5a_conditional_operator_composite_no_native_id',$12,'ci','ci',$13)",
+    [cr,moved,cp.plannedSourceFromUtc,cp.plannedSourceToUtc,iso(cutoff),cid,conditionalFlight,available,ch,cp.fromLocal,cp.toLocal,retrieved,cp.reviewedProviderContractSha256]);
+   const cs={packet:cp,populationQueryId:cid,responseSha256:ch,normalizedMembers:1,reservationSha256:cr};
+   const comparison:Pick<P6ConditionalPreReceipt,"observation"|"sourceScope">={
+    observation:{schema:"v39.phase5.conditional-schedule-receipt.v1",lane:"PRE",manifestSha256:cp.manifestSha256,protocolSha256:sha("ci conditional protocol"),
+     rightsSha256:rights,runDayIndex:1,serviceKey:conditionalFlight,operatorFlightNumber:"SQ80",originIcao:"WSSS",destinationIcao:"YSSY",
+     sourceQueryId:"e23e4567-e89b-42d3-a456-426614174010",sourceResponseSha256:sha("ci pre fixture response"),sourceBodySha256:sha("ci pre fixture body"),
+     sourceAvailableUtc:source,sourceExpiresUtc:iso(now+3*3600000),sourcePlannedUtc:iso(cutoff-900000),reviewedAtUtc:issued,
+     scheduledDepartureUtc:iso(t),firstScheduledDepartureUtc:iso(t),horizon:"T-6h",preIssueReceiptSha256:null,preIssuedUtc:null,postReservationSha256:null,
+     positiveOperatorUnique:true,nativeOperatingLegCertified:false},
+    sourceScope:{queryDigestSha256:query,frameSha256:cp.reviewedFrameSha256,configSha256:h("4"),selectedTVersion:"ci-conditional",
+     releaseSha256:h("6"),providerContractSha256:cp.reviewedProviderContractSha256,slot:"HUB",cohortStartUtc:cohort,
+     serviceWindowStartUtc:cp.plannedSourceFromUtc,serviceWindowEndUtc:cp.plannedSourceToUtc}};
+   const actual=await readP6ActualConditionalPostOriginal(restricted,cs);
+   expect(matchP6ActualConditionalPostService(actual,comparison)).toEqual({scheduledDepartureUtc:moved,sourceBodySha256:sha(body)});
+   expect(Date.parse(moved)-Date.parse(comparison.observation.scheduledDepartureUtc)).toBe(20*60000);
+   expect(()=>matchP6ActualConditionalPostService(actual,{...comparison,observation:{...comparison.observation,serviceKey:"leg:g5a:"+sha("foreign service")}})).toThrow("POST_MISSING_OR_AMBIGUOUS_SERVICE");
+   expect(()=>matchP6ActualConditionalPostService(actual,{...comparison,observation:{...comparison.observation,destinationIcao:"YMML"}})).toThrow("POST_SERVICE_EVIDENCE");
+   expect(()=>matchP6ActualConditionalPostService({...actual,row:actual.row},comparison)).toThrow("ACTUAL_POST_READ_REQUIRED");
+   await expect(readP6ActualConditionalPostOriginal(restricted,{...cs,responseSha256:sha("foreign body")})).rejects.toThrow("POST_SOURCE_CLOCK_OR_COUNT");
+   await expect(readP6ActualConditionalPostOriginal(restricted,{...cs,normalizedMembers:2})).rejects.toThrow("COMMITTED_ORIGINAL_OR_SCOPE_DRIFT");
+   console.log("F029_F030_F042_ACTUAL_CONDITIONAL_POST_ORIGINAL_IDLESS_MATCH_REAL_PG16_PASS_NO_PROVIDER_NO_PHYSICAL_LABEL");
 
   }finally{await Promise.allSettled([db.end(),login?.end()]);}
  },60000);

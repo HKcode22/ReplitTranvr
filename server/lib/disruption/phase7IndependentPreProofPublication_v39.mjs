@@ -2,7 +2,7 @@
  * A commissioned independent port must return genuine signed evidence. */
 import {parsePhase7ProtectedPrePolicy} from "./phase7ProtectedPreResolver_v39.ts";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39.ts";
-import {verifyPhase7SignedPreFieldProof} from "./phase7SignedPreFieldProof_v39.ts";
+import {verifyPhase7SignedPreFieldProof,isP7StandaloneConditionalT6} from "./phase7SignedPreFieldProof_v39.ts";
 import {prepareP5ConditionalPrePermitPageFromSignedReviews,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage} from "./phase5ConditionalPrePermitPreparation_v39.ts";
 const conditionalResolvedPages=new WeakMap();
 const hold=s=>{throw Error("HOLD_P7_PRE_PROOF_PUBLICATION_"+s);};
@@ -49,6 +49,18 @@ export async function resolveP7ConditionalPublicationPage({pool,scope,requestedF
  const proofs=await resolveP7PublicationProofs({preview,env:protectedEnv,port,readClock,
   forbiddenSignerFingerprints:[...forbiddenSignerFingerprints,authority.expectedReviewerFingerprintSha256]});
  const done=completeP5ConditionalPreProofPage(preview,protectedEnv,policy.reviewSha256,policy.dispositions,proofs.phase7IndependentProofsByPermitSha256);
+ // Only an explicitly commissioned, stable standalone receipt policy
+ // enables the optional paired outcome. Preserve base PRE when absent.
+ if(scope.source.horizon==="T-6h"&&done.privateAttachedPackets.some(x=>isP7StandaloneConditionalT6(x.packet.prePermit))&&
+    (protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64||protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256)){
+  if(protectedEnv.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64||
+     !protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256||typeof port.publishStandaloneT6PreReviews!=="function")hold("STANDALONE_RECEIPT_PORT_NOT_COMMISSIONED");
+  const packets=done.privateAttachedPackets,permits=packets.map(x=>x.packet.prePermit);
+  await port.publishStandaloneT6PreReviews(permits,{reviewWire,tasks:packets.map(x=>{
+   const permitSha256=hashPhase7DurableCandidate(x.packet.prePermit);
+   return {permitSha256,taskPacketSha256:x.packetSha256,fieldProof:proofs.phase7IndependentProofsByPermitSha256.get(permitSha256)};
+  })});
+ }
  const result=Object.freeze(Object.defineProperties({...done},{privateAttachedPackets:{value:done.privateAttachedPackets,enumerable:false},privateSourceExpiresAtUtc:{value:prepared.privateSourceExpiresAtUtc,enumerable:false}}));
  conditionalResolvedPages.set(result,Object.freeze({reviewerFingerprintSha256:authority.expectedReviewerFingerprintSha256,
   proofReviewerFingerprintSha256:proofFp,reviewedCodeSha:authority.expectedReviewedCodeSha,

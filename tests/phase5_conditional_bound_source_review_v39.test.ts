@@ -12,7 +12,8 @@ import {createHash} from "node:crypto";
 import {describe,it,expect} from "vitest";
 import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
 import {readP7ExactConditionalSelectedFeaturesPage,readP7ReviewedTierSelectedFeaturesPage,requireP7ActualSourceReadback} from "../server/lib/disruption/phase7IndependentPreSourceReader_v39";
-import {digestP5ConditionalPermitEvidence,prepareP5ConditionalPrePermitForIndependentSigning,prepareP5ConditionalPrePermitPageForIndependentSigning,buildP5ConditionalPrePacketPreview,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,attachP5ConditionalPreFieldProof,prepareP5ConditionalPrePermitPageFromSignedReviews,p5ConditionalReviewPagePreimage,issueP5ConditionalT24SignedReviewPage,issueP5ConditionalLaterSignedReviewPage,type P5ConditionalReviewPage} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39";
+import {verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
+import {issueP5StandaloneT6IndependentReviews,issueP5StandaloneT6FinalPreReviews,digestP5ConditionalPermitEvidence,prepareP5ConditionalPrePermitForIndependentSigning,prepareP5ConditionalPrePermitPageForIndependentSigning,buildP5ConditionalPrePacketPreview,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,attachP5ConditionalPreFieldProof,prepareP5ConditionalPrePermitPageFromSignedReviews,p5ConditionalReviewPagePreimage,issueP5ConditionalT24SignedReviewPage,issueP5ConditionalLaterSignedReviewPage,type P5ConditionalReviewPage} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39";
 import {generateKeyPairSync,sign} from "node:crypto";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {digestP5LaterShardPrivatePacketFileManifest,signedP5ExternalLaterReviewBytes,verifyP5ExternalEd25519ReviewOfLaterShard,type P5Ed25519ExternalLaterShardReview,type P5Ed25519ReviewWireEnvelope} from "../server/lib/disruption/phase5ExternalEd25519LaterShardReviewerVerify_v39";
@@ -462,6 +463,50 @@ describe("source-bound conditional service preparation",()=>{
   await expect(resolveP7ConditionalPublicationPage({...sharedArgs,pool:aliasDb.pool,
    forbiddenSignerFingerprints:[permitAuthority.expectedReviewerFingerprintSha256]})).rejects.toThrow("CONDITIONAL_PROTECTED_SCOPE_OR_SIGNER_ALIAS");
   expect(aliasDb.queries).toHaveLength(0);
+  // F007: production issuer functions, real independent CI signatures and
+  // exact final task binding, using the restricted SOURCE/metadata SQL fixture.
+  const postKey=generateKeyPairSync("ed25519");
+  const standalonePolicy:P6StandaloneT6SchedulePolicy={
+   schema:"v39.phase6.standalone-t6-conditional-schedule-policy.v1",reviewedCodeSha:review.reviewedCodeSha,
+   pairPolicy:{schema:"v39.phase5.conditional-schedule-pair-policy.v1",manifestSha256:p.manifestSha256,
+    protocolSha256:scope.protocolSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,
+    effectiveUtc:t("04:00"),expiresUtc:t("23:00"),preSignerSpkiSha256:permitAuthority.expectedReviewerFingerprintSha256,
+    postSignerSpkiSha256:hd(postKey.publicKey.export({format:"der",type:"spki"})),endpoint:"PROVIDER_SCHEDULE_REVISION_ABS_GE_15_MIN",approvedSeparateTier:true},
+   standaloneNoT24ProtocolSha256:h("b"),contractSha256:hashPhase7DurableCandidate(contract),profileSha256:hashPhase7DurableCandidate(profile),
+   sourceFreezeReviewPolicySha256:hd("CI source freeze"),missingT24ReviewPolicySha256:hd("CI missingness"),
+   independentReviewerSpkiSha256:env.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256,researchExpiryUtc:contract.researchExpiryUtc,
+   firstRunDayIndex:1,lastRunDayIndex:31,independentSourceFreezeReviewRequired:true,independentT24MissingnessReviewRequired:true,
+   physicalGateOutApproved:false,sourceMappingPersisted:false};
+  const standaloneBytes=Buffer.from(JSON.stringify(standalonePolicy));
+  const standaloneTrust={policyBytes:standaloneBytes,expectedPolicySha256:hd(standaloneBytes),prePublicKeyPem:permitAuthority.reviewerPublicKeyPem,
+   postPublicKeyPem:postKey.publicKey.export({type:"spki",format:"pem"}).toString(),
+   independentReviewerPublicKeyPem:keys.publicKey.export({type:"spki",format:"pem"}).toString()};
+  const stableEnv={...protectedEnv,V39_P5_APPROVED_CODE_SHA:review.reviewedCodeSha,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",
+   P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256:standaloneTrust.expectedPolicySha256,
+   P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64:standaloneBytes.toString("base64"),P6_PHASE7_PRE_PROOF_ISSUER_APPROVED:"1",
+   P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED:"1",P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"1",
+   P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN:custody.scope.expectedSessionLogin};
+  const fragment={packetId:"10000000-0000-4000-8000-000000000001",rowId:"10000000-0000-4000-8000-000000000002",packetSha256:hd("synthetic original fragment commitment")};
+  const finalProofPayload=Buffer.from(JSON.stringify({...JSON.parse(Buffer.from(sharedWire(built.privatePermit).payloadBase64,"base64").toString("utf8")),preparedFragment:fragment}));
+  const finalProof={payloadBase64:finalProofPayload.toString("base64"),signatureBase64:sign(null,finalProofPayload,keys.privateKey).toString("base64")};
+  const finalPacket=completeP5ConditionalPreProofPage(proofPage,stableEnv,staticSha,dispositions,new Map([[proofKey,finalProof]])).privateAttachedPackets[0];
+  const finalPage={reviewWire:reviewWire(),tasks:[{permitSha256:proofKey,taskPacketSha256:finalPacket.packetSha256,fieldProof:finalProof}]};
+  const freshSource=()=>make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]).pool;
+  const independent=await issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,noCustody);
+  expect(independent).toHaveLength(1);
+  const receipts=await issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,independent);
+  expect(receipts).toHaveLength(1);
+  const authenticated=verifyP6StandaloneT6PreAndIndependentReviews(standaloneTrust,receipts[0].wire,t("05:04"));
+  expect(authenticated.privatePreReceipt.stage14TaskPacketSha256).toBe(finalPacket.packetSha256);
+  expect(authenticated.privatePreReceipt.t6OriginalPacketSha256).toBe(fragment.packetSha256);
+  await expect(issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,{...finalPage,tasks:[{...finalPage.tasks[0],taskPacketSha256:hd("different task")}]},permitAuthority,stableEnv,standaloneTrust,keys.privateKey,noCustody)).rejects.toThrow("STANDALONE_FINAL_PACKET_DRIFT");
+  // An unresolved optional T24 row must not be signed as absence or erase the authenticated base PRE.
+  await expect(issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,existingUnverified)).resolves.toEqual([]);
+  await expect(issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,[])).resolves.toEqual([]);
+  expect(finalPacket.packetSha256).toBe(hd(finalPacket.packetBytes));
+  await expect(issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,independent.map(r=>({...r,taskPacketSha256:hd("foreign task")})))).rejects.toThrow("STANDALONE_INDEPENDENT_REVIEW_SET");
+  const badIndependent=independent.map(r=>({...r,reviews:{...r.reviews,missingT24Wire:{...r.reviews.missingT24Wire,signatureBase64:Buffer.alloc(64).toString("base64")}}}));
+  await expect(issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,badIndependent)).rejects.toThrow("SIGNATURE");
   const packet=attachedPage.privateAttachedPackets[0];
   expect(packet.packetSha256).toBe(hd(packet.packetBytes));
   expect(JSON.stringify(packet)).not.toMatch(/SQ78|payloadBase64|privatePermit/);

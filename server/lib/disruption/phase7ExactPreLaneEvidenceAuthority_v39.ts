@@ -17,7 +17,7 @@ import {readP6DayEpochRestrictedReaderClock} from "./phase6DayEpochSignedIndexOn
  */
 import {createHash,createPublicKey,randomUUID,sign,type KeyObject} from "node:crypto";
 import {Pool} from "pg";
-import {issueP5ConditionalT24SignedReviewPage,issueP5ConditionalLaterSignedReviewPage} from "./phase5ConditionalPrePermitPreparation_v39";
+import {issueP5ConditionalT24SignedReviewPage,issueP5ConditionalLaterSignedReviewPage,issueP5StandaloneT6FinalPreReviews} from "./phase5ConditionalPrePermitPreparation_v39";
 import type {P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
 import {makeP5Stage28DedicatedRolePool} from "./phase5Stage28DedicatedRolePool_v39";
 import {P5_E_V0079_SOURCE_READONLY_LOGIN_V39} from "./phase5AmendmentEOriginalFidsReadonlyCompiler_v39";
@@ -175,7 +175,8 @@ export function openP7ActualPreLaneEvidenceAuthority(env:NodeJS.ProcessEnv,signe
    await readP6DayEpochRestrictedReaderClock(c,meta.login);await assertP6ConditionalT24MetadataReader(c,meta.login);
   }finally{await c.query("ROLLBACK").catch(()=>{});c.release();}
  };
- return {async issueConditionalLaterReview(scope:P5SignedConditionalFeatureReadScope,ids:readonly string[],reviewedCodeSha:string,additionalForbidden:readonly string[]){
+ return {issueStandaloneFinalPreReviews:async (...args:Parameters<typeof issueP5StandaloneT6FinalPreReviews> extends [any,...infer P]?P:never)=>issueP5StandaloneT6FinalPreReviews(pool,...args),
+ async issueConditionalLaterReview(scope:P5SignedConditionalFeatureReadScope,ids:readonly string[],reviewedCodeSha:string,additionalForbidden:readonly string[]){
   if(!meta||reviewedCodeSha!==meta.trust.reviewedCodeSha)return hold("CONDITIONAL_METADATA_READER_NOT_COMMISSIONED");
   const raw=env.P6_NONPAID_DAILY_POLICY_BASE64??"",policyBytes=Buffer.from(raw,"base64");
   if(policyBytes.toString("base64")!==raw||sha(policyBytes)!==env.P6_NONPAID_DAILY_POLICY_SHA256)return hold("CONDITIONAL_LATER_POLICY_BYTES");
