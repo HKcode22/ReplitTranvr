@@ -212,6 +212,8 @@ export async function verifyP6StandaloneT6ActualPostEnvelope(input:P6StandaloneT
  const material=await readStandaloneActualPostMaterial({...input,preReview:earlyPair.privatePreReview});
  const pair=verifyP6StandaloneT6ConditionalPair(input.trust,input.envelope,material.final.observedDbClockUtc),post=pair.privatePostReceipt;
  const {scope,first,group,t6,final,commit,committedPostScopeSha256}=material;
+ // The signed issuer review precedes transport; pair verification above checks its freshness
+ // against the receiver database clock without rewriting the signed observation time.
  if(input.envelope.committedPostScopeSha256!==committedPostScopeSha256||post.committedPostScopeSha256!==committedPostScopeSha256||
   pair.privateCommit.receiptSha256!==commit.receiptSha256||pair.privateCommit.issuedAtUtc!==commit.issuedAtUtc||
   post.stage14TaskPacketSha256!==scope.taskSha||post.t6OriginalPacketSha256!==scope.pre.t6OriginalPacketSha256||
@@ -220,7 +222,7 @@ export async function verifyP6StandaloneT6ActualPostEnvelope(input:P6StandaloneT
   post.observation.sourceQueryId!==final.source.queryId||post.observation.sourceResponseSha256!==final.source.responseSha256||
   post.observation.sourceBodySha256!==final.source.bodySha256||post.observation.sourceAvailableUtc!==final.source.availableAtUtc||
   post.observation.sourceExpiresUtc!==final.source.expiresAtUtc||post.observation.sourcePlannedUtc!==final.source.plannedAtUtc||
-  post.observation.reviewedAtUtc!==final.observedDbClockUtc||post.observation.scheduledDepartureUtc!==final.reportedScheduledUtc||
+  post.observation.scheduledDepartureUtc!==final.reportedScheduledUtc||
   post.observation.postReservationSha256!==input.committedPost.reservationSha256)hold("ACTUAL_POST_ENVELOPE_BINDING");
  return brandActualPostIssue("STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK",material,pair,input.committedPost);
 }

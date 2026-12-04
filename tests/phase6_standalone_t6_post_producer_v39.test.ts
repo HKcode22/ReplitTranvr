@@ -144,6 +144,23 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
    scopedReaderRole:"phase7_post_scoped_prod20261120"})).rejects.toThrow(/SIGNATURE/);
   expect(mocks.readActual).not.toHaveBeenCalled();expect(mocks.readAnchor).not.toHaveBeenCalled();expect(mocks.readGroup).not.toHaveBeenCalled();
  });
+ it("preserves signed review time across later receiver reads and rejects stale transport",async()=>{
+  const f=fixture(),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()},issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,
+   scopedReaderRole:"phase7_post_scoped_prod20261120"}),envelope=JSON.parse(JSON.stringify(privateP6StandaloneT6ActualPostEnvelope(issued)));
+  const signedReview=issued.privatePair.privatePostReceipt.observation.reviewedAtUtc;
+  mocks.readAnchor.mockResolvedValue({anchor:f.anchor,observedDbClockUtc:"2035-11-25T14:00:30.000Z"});
+  mocks.readActual.mockResolvedValue({...f.audit,observedDbClockUtc:"2035-11-25T14:00:31.000Z"});
+  mocks.readGroup.mockResolvedValue({...f.group,observedAtUtc:"2035-11-25T14:00:31.000Z"});
+  const verified=await verifyP6StandaloneT6ActualPostEnvelope({...f,envelope,nowUtc:"2035-11-25T14:00:30.000Z",sourcePool,scopedReader,
+   scopedReaderRole:"phase7_post_scoped_prod20261120"});
+  expect(verified.privatePair.privatePostReceipt.observation.reviewedAtUtc).toBe(signedReview);
+  expect(verified.privateObservedDbClockUtc).toBe("2035-11-25T14:00:31.000Z");
+  mocks.readAnchor.mockResolvedValue({anchor:f.anchor,observedDbClockUtc:"2035-11-25T14:02:00.000Z"});
+  mocks.readActual.mockResolvedValue({...f.audit,observedDbClockUtc:"2035-11-25T14:02:01.001Z"});
+  mocks.readGroup.mockResolvedValue({...f.group,observedAtUtc:"2035-11-25T14:02:01.001Z"});
+  await expect(verifyP6StandaloneT6ActualPostEnvelope({...f,envelope,nowUtc:signedReview,sourcePool,scopedReader,
+   scopedReaderRole:"phase7_post_scoped_prod20261120"})).rejects.toThrow(/COMMIT_OR_POST_FRESHNESS/);
+ });
  it("settles through one V0116 insert and exact independent readback; lost COMMIT acknowledgement never replays",async()=>{
   const f=fixture(),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()},issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"});
   let stored:any=null,pending:any=null,insertCount=0,commitAckLost=false;
