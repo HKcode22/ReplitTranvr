@@ -36,7 +36,8 @@ const profileSchema = z.object({
   notes: z.string().optional().default(""),
 });
 
-type ProfileFormValues = z.infer<typeof profileSchema>;
+type ProfileFormInput = z.input<typeof profileSchema>;
+type ProfileFormValues = z.output<typeof profileSchema>;
 
 export default function ProfilePage() {
   const { user } = useAuth();
@@ -52,7 +53,7 @@ export default function ProfilePage() {
     },
   });
 
-  const form = useForm<ProfileFormValues>({
+  const form = useForm<ProfileFormInput, any, ProfileFormValues>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
       name: "", phone: "", homeAirport: "", passportCountry: "",
@@ -166,7 +167,7 @@ export default function ProfilePage() {
                   <FormItem><FormLabel>Date of Birth</FormLabel><FormControl><Input type="date" {...field} data-testid="input-profile-dob" /></FormControl><FormMessage /></FormItem>
                 )} />
                 <FormField control={form.control} name="phone" render={({ field }) => (
-                  <FormItem><FormLabel>Phone Number</FormLabel><FormControl><PhoneInput value={field.value} onChange={field.onChange} data-testid="input-profile-phone" /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormLabel>Phone Number</FormLabel><FormControl><PhoneInput value={field.value ?? ""} onChange={field.onChange} data-testid="input-profile-phone" /></FormControl><FormMessage /></FormItem>
                 )} />
               </div>
               <div className="grid sm:grid-cols-3 gap-4">

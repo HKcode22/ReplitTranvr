@@ -33,9 +33,8 @@ export const passengerInputSchema = z.object({
   lastName: z.string().min(1, "Last name is required"),
   bornOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date of birth must be YYYY-MM-DD"),
   // Gender requires an explicit selection — no silent default.
-  gender: z.enum(["m", "f", "x", "u"], {
-    required_error: "Gender is required",
-    invalid_type_error: "Gender is required",
+  gender: z.enum(["m", "f", "x", "u"] as const, {
+    error: "Gender is required",
   }),
   title: z.enum(["mr", "ms", "mrs", "miss", "dr"]).optional().default("mr"),
   residenceCountry: isoCountry,
