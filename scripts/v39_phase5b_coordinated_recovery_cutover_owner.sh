@@ -374,12 +374,38 @@ generic_adopt(){
   bash "$TMP/pause.sh" VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION "$OLD" "$ROLD" > "$TMP/paused.json"
   bash "$TMP/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD"
   stage=FRESH_PAUSED_CUSTODY
-  bash "$TMP/pause.sh" VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION "$OLD" "$ROLD" > "$TMP/paused.json"
-  node "$TMP/funnel.cjs" > "$TMP/funnel.jsonl"
-  generic_hosted_disabled
-  generic_pr OPEN
-  generic_mains "$OLD"
-  bash "$TMP/successor.sh" VERIFY_PAUSED_CUTOVER_EVIDENCE "$OLD" "$ROLD" "$TMP/paused.json" "$TMP/funnel.jsonl"
+  # Scheduled nonpaid workers may be active during a snapshot, and unrelated
+  # metadata reads can consume the existing 60-second evidence window.
+  # Refresh only the premerge read-only evidence; never replay retention,
+  # merge, a dispatch or pin writes. The original task/freshness guard remains
+  # authoritative. Any other failure stops immediately.
+  local attempt evidence_ok=0
+  for attempt in 1 2 3;do
+   generic_hosted_disabled
+   generic_pr OPEN
+   generic_mains "$OLD"
+   bash "$TMP/pause.sh" VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION "$OLD" "$ROLD" > "$TMP/paused.json"
+   node "$TMP/funnel.cjs" > "$TMP/funnel.jsonl"
+   generic_pr OPEN
+   generic_mains "$OLD"
+   if ( bash "$TMP/successor.sh" VERIFY_PAUSED_CUTOVER_EVIDENCE "$OLD" "$ROLD" "$TMP/paused.json" "$TMP/funnel.jsonl" ) > "$TMP/evidence.out" 2> "$TMP/evidence.err";then
+    cat "$TMP/evidence.out"
+    evidence_ok=1
+    break
+   else
+    # The verifier's explicit stale/active refusal is not a merge receipt.
+    # Do not retry malformed evidence, STOP/task holds or unknown errors.
+    if ! grep -Fxq 'HOLD_SOURCE_ONLY_CUTOVER stage=ADMISSION reason=PAUSE_EVIDENCE_STALE_OR_ACTIVE' "$TMP/evidence.err";then
+     cat "$TMP/evidence.err" >&2
+     hold PAUSED_CUSTODY_EVIDENCE_REJECTED
+    fi
+    cat "$TMP/evidence.err" >&2
+    [[ "$attempt" != 3 ]] || hold FRESH_PAUSED_CUSTODY_NOT_OBSERVED_NO_CANCEL
+    printf 'REFRESH_PAUSED_CUSTODY_READONLY attempt=%s\n' "$attempt" >&2
+    sleep 5
+   fi
+  done
+  [[ "$evidence_ok" == 1 ]] || hold FRESH_PAUSED_CUSTODY_NOT_OBSERVED_NO_CANCEL
   stage=TARGET_MERGE
   # Never squash or rebase a reviewed V6 source ancestor.
   gh pr merge "$TARGET_PR" -R "$R" --merge --match-head-commit "$H"

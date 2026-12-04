@@ -129,23 +129,16 @@ paused(){
  local key
  for key in "${keys[@]}";do required "$TMP/target" "$key" false;override "$TMP/target-env" "$key" false;done
 }
-active_snapshot(){
- local dest="$1" state attempt bad reason transitions
- # GitHub status pages are non-atomic: a moving run can invalidate a page.
- # Retry only a fresh complete read-only snapshot, never a mutation, and
- # never turn an invalid/incomplete page into evidence of quiescence.
- for attempt in 1 2 3;do
-  bad=""
-  : > "$TMP/active-lines"
-  for state in queued in_progress waiting requested pending;do
-  if ! gh api "repos/$R/actions/runs?branch=main&status=$state&per_page=100" > "$TMP/runs" 2>/dev/null;then
-   printf 'ACTIVE_SNAPSHOT_FAILURE status=%s reason=API_READ_FAILED\n' "$state" >&2
-   hold ACTIVE_METADATA_UNVERIFIED
-  fi
-  # I159/T156: a run can advance after selection by an active-status index.
-  # Validate completeness and identity independently from that moving status.
-  # Emit only fixed structural reason tokens, never raw API data or stderr.
-  if ! reason="$(jq -sre '
+active_workflows=(
+ ".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml"
+ ".github/workflows/phase6-rolling-controller-bounded-session.yml"
+ ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml"
+ ".github/workflows/phase5-one-signed-day-source-child-dispatch.yml"
+ ".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml"
+)
+active_page_reason(){
+ local file="$1" scope="${2:-}"
+ jq -sre --arg scope "$scope" '
     if length!=1 then "JSON_DOCUMENT_COUNT" else .[0] |
     if type!="object" then "RESPONSE_OBJECT"
     elif (.total_count|type)!="number" then "COUNT_TYPE"
@@ -161,27 +154,71 @@ active_snapshot(){
     elif any(.workflow_runs[];.head_branch!="main") then "RUN_BRANCH"
     elif any(.workflow_runs[];(.path|type)!="string" or .path=="") then "RUN_PATH"
     elif any(.workflow_runs[];(.created_at|type)!="string" or .created_at=="") then "RUN_CREATED_AT"
-    else "VALID" end end' "$TMP/runs" 2>/dev/null)";then reason=INVALID_JSON;fi
-  if [[ "$reason" != VALID ]];then bad="$state";break;fi
-  transitions="$(jq -r --arg status "$state" '[.workflow_runs[]|select(.status!=$status)]|length' "$TMP/runs")"
-  if [[ "$transitions" != 0 ]];then
-   printf 'ACTIVE_SNAPSHOT_TRANSITION status=%s count=%s relevant_rows_retained_conservatively=true\n' "$state" "$transitions" >&2
+    elif $scope!="" and any(.workflow_runs[];(.path|split("@")[0])!=$scope) then "RUN_WORKFLOW_SCOPE"
+    else "VALID" end end' "$file" 2>/dev/null
+}
+active_append(){
+ local state="$1" transitions
+ transitions="$(jq -r --arg status "$state" '[.workflow_runs[]|select(.status!=$status)]|length' "$TMP/runs")"
+ if [[ "$transitions" != 0 ]];then
+  printf 'ACTIVE_SNAPSHOT_TRANSITION status=%s count=%s relevant_rows_retained_conservatively=true\n' "$state" "$transitions" >&2
+ fi
+ jq -c --arg status "$state" '[.workflow_runs[]|{id,path,status,createdAtUtc:.created_at,listedByStatus:$status}]' "$TMP/runs" >> "$TMP/active-lines"
+}
+# In exact postmerge recovery, an incomplete repo-wide index may be caused
+# by unrelated CI. Reuse the same complete-page and identity predicate for
+# only the five existing admission workflows; never infer absent work from
+# missing or incomplete scoped responses.
+active_recovery_scoped(){
+ local state="$1" path reason
+ for path in "${active_workflows[@]}";do
+  if ! gh api "repos/$R/actions/workflows/${path##*/}/runs?branch=main&status=$state&per_page=100" > "$TMP/runs" 2>/dev/null;then
+   hold ACTIVE_METADATA_UNVERIFIED
   fi
-  jq -c --arg status "$state" '[.workflow_runs[]|{id,path,status,createdAtUtc:.created_at,listedByStatus:$status}]' "$TMP/runs" >> "$TMP/active-lines"
+  reason="$(active_page_reason "$TMP/runs" "$path")" || reason=INVALID_JSON
+  if [[ "$reason" != VALID ]];then
+   printf 'ACTIVE_SCOPED_SNAPSHOT_RECHECK status=%s reason=%s\n' "$state" "$reason" >&2
+   return 1
+  fi
+  active_append "$state" || hold ACTIVE_METADATA_MALFORMED
+ done
+}
+active_snapshot(){
+ local dest="$1" state attempt bad reason workflows
+ workflows="$(printf '%s\n' "${active_workflows[@]}" | jq -Rsc 'split("\n")|map(select(length>0))')"
+ # GitHub status pages are non-atomic: a moving run can invalidate a page.
+ # Retry only a fresh complete read-only snapshot, never a mutation, and
+ # never turn an invalid/incomplete page into evidence of quiescence.
+ for attempt in 1 2 3;do
+  bad=""
+  : > "$TMP/active-lines"
+  for state in queued in_progress waiting requested pending;do
+  if ! gh api "repos/$R/actions/runs?branch=main&status=$state&per_page=100" > "$TMP/runs" 2>/dev/null;then
+   printf 'ACTIVE_SNAPSHOT_FAILURE status=%s reason=API_READ_FAILED\n' "$state" >&2
+   hold ACTIVE_METADATA_UNVERIFIED
+  fi
+  # I159/T156: a run can advance after selection by an active-status index.
+  # Validate completeness and identity independently from that moving status.
+  # Emit only fixed structural reason tokens, never raw API data or stderr.
+  reason="$(active_page_reason "$TMP/runs")" || reason=INVALID_JSON
+  if [[ "$MODE" == VERIFY_PAUSED_RECOVERY_INVARIANTS ]] &&
+    { [[ "$reason" == INCOMPLETE_PAGE ]] || { [[ "$reason" == COUNT_BOUND ]] && jq -e '.total_count|type=="number" and .>100 and .==floor' "$TMP/runs" >/dev/null 2>&1; }; };then
+   printf 'ACTIVE_RECOVERY_SCOPED_CENSUS status=%s reason=%s\n' "$state" "$reason" >&2
+   if active_recovery_scoped "$state";then continue;fi
+   bad="$state";reason=SCOPED_METADATA_INCOMPLETE;break
+  fi
+  if [[ "$reason" != VALID ]];then bad="$state";break;fi
+  active_append "$state"
   done
   if [[ -z "$bad" ]];then
    # The same run may appear in consecutive status pages while moving. Its
    # identity must agree. Retain matching rows even if their current status
    # is completed; an active-filter observation cannot certify quiescence.
-   if jq -se '
+   if jq -se --argjson workflows "$workflows" '
     add | group_by(.id) |
     if all(.[];([.[]|{path,createdAtUtc}]|unique|length)==1) then map(last) |
       map(select((.path|split("@")[0]) as $p |
-       [".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",
-        ".github/workflows/phase6-rolling-controller-bounded-session.yml",
-        ".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",
-        ".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",
-        ".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml"]|index($p)!=null))
+       $workflows|index($p)!=null))
     else error("run identity drift") end' "$TMP/active-lines" > "$dest" 2>/dev/null;then return 0;fi
    bad=all;reason=RUN_IDENTITY_DRIFT
   fi

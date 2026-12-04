@@ -898,12 +898,22 @@ bash(){
  elif [[ "$1" == */successor.sh ]];then
   [[ "$2:$3:$4" == "VERIFY_PAUSED_CUTOVER_EVIDENCE:$MOCK_OLD:$MOCK_RELAY" ]] || return 19
   [[ "$MOCK_HOLD" != evidence ]] || hold STALE_OR_ACTIVE_CUSTODY
+  if [[ "$MOCK_HOLD" == transient || "$MOCK_HOLD" == persistent ]];then
+   local n=0
+   if [[ -f "$TMP/attempt" ]];then n="$(cat "$TMP/attempt")";fi
+   n=$((n+1));printf '%s' "$n" > "$TMP/attempt"
+   if [[ "$MOCK_HOLD" == persistent || "$n" == 1 ]];then
+    echo 'HOLD_SOURCE_ONLY_CUTOVER stage=ADMISSION reason=PAUSE_EVIDENCE_STALE_OR_ACTIVE' >&2
+    return 2
+   fi
+  fi
   echo FRESH_CUSTODY;
  elif [[ "$1" == */readback.sh ]];then
   [[ "$2:$3:$4" == "$MOCK_NEW:$MOCK_RELAY:PAUSED" ]] || return 19
   echo FINAL_READBACK;
  else return 19;fi
 }
+sleep(){ [[ "$1" == 5 ]] || return 19; echo READONLY_REFRESH_SLEEP >&2; }
 pin_set(){ echo "PIN $1 $2 $3 $4"; }
 guard_baseline_scope(){ [[ "$1" == "$MOCK_NEW" ]]; }
 generic_adopt "$TMP/input.json"
@@ -941,6 +951,22 @@ test("T217 generic release fails early on draft, stale refs, missing positive co
  for(const [args,reason] of [[{parents:{parents:[{sha:genericHead}]}},"MERGED_PARENT_DRIFT"],[{holdAt:"tree"},"MERGED_TREE_DRIFT"],[{live:genericNew,merged:{...genericMerged,merge_commit_sha:genericOld}},"EXACT_MERGE_NOT_PROVEN"]]){
   const x=runGeneric(args);assert.equal(x.status,2,x.stdout+x.stderr);assert.match(x.stderr,new RegExp(reason));assert.doesNotMatch(x.stdout,/PIN target|ADOPTED/);
  }
+});
+test("F046 paused adoption refreshes only explicit stale/active premerge evidence and never repeats retention or merge",()=>{
+ const x=runGeneric({holdAt:"transient"});assert.equal(x.status,0,x.stdout+x.stderr);
+ assert.equal(x.stderr.match(/REFRESH_PAUSED_CUSTODY_READONLY/g)?.length,1);
+ assert.equal(x.stderr.match(/FUNNEL/g)?.length,2);
+ assert.equal(x.stdout.split("RETENTION "+genericOld).length-1,1);
+ assert.equal(x.stdout.match(/MERGE_ONCE/g)?.length,1);
+ const y=runGeneric({holdAt:"persistent"});assert.equal(y.status,2,y.stdout+y.stderr);
+ assert.match(y.stderr,/FRESH_PAUSED_CUSTODY_NOT_OBSERVED_NO_CANCEL/);
+ assert.equal(y.stderr.match(/FUNNEL/g)?.length,3);
+ assert.equal(y.stdout.split("RETENTION "+genericOld).length-1,1);
+ assert.doesNotMatch(y.stdout,/MERGE_ONCE|PIN target|ADOPTED/);
+ const z=runGeneric({holdAt:"evidence"});assert.equal(z.status,2,z.stdout+z.stderr);
+ assert.equal(z.stderr.match(/FUNNEL/g)?.length,1);
+ assert.doesNotMatch(z.stderr,/REFRESH_PAUSED_CUSTODY_READONLY/);
+ assert.doesNotMatch(z.stdout,/MERGE_ONCE|PIN target|ADOPTED/);
 });
 test("T217 generic release helper fetch binds exact candidate path, byte hash and declared length",()=>{
  const body="verified helper bytes\n";
