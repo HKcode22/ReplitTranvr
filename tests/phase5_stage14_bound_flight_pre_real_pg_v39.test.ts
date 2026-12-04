@@ -429,6 +429,35 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
   expect(saved[0].source_query_digest).toBe(query);
   expect(saved[0].population_query_id).toBe(qid);
  });
+ witnessIt("F008/F048: real restricted witness BEGIN and rollback acknowledgement loss never reuses an uncertain session",async()=>{
+  // The original witness is already durable. Fault injection is before
+  // any witness INSERT and executes real BEGIN on a restricted PG16 actor.
+  const before=(await admin.query("SELECT count(*)::int n FROM clean.phase5_t24_postcommit_witness_v39")).rows[0].n;
+  for(const loseRollback of [false,true]){
+   let rollbacks=0;const releases:(boolean|Error|undefined)[]=[];
+   const faulty={connect:async()=>{
+    const client=await witnessWriter.connect();
+    return new Proxy(client,{get(target,k){
+     if(k==="query")return async(sql:string,...args:unknown[])=>{
+      if(sql.startsWith("BEGIN TRANSACTION")){
+       await Reflect.apply(target.query,target,[sql,...args]);throw Error("CI_WITNESS_BEGIN_ACK_LOST");
+      }
+      if(sql==="ROLLBACK"){
+       rollbacks++;if(loseRollback)throw Error("CI_WITNESS_ROLLBACK_ACK_LOST");
+      }
+      return Reflect.apply(target.query,target,[sql,...args]);
+     };
+     if(k==="release")return (err?:boolean|Error)=>{releases.push(err);target.release(err);};
+     const v=Reflect.get(target,k);return typeof v==="function"?v.bind(target):v;
+    }});
+   }};
+   await expect(persistP5T24SeparateTransactionWitness(faulty,witnessPermit)).rejects.toThrow(
+    loseRollback?"WITNESS_ROLLBACK_UNACKNOWLEDGED_QUARANTINE":"CI_WITNESS_BEGIN_ACK_LOST");
+   expect(rollbacks).toBe(1);expect(releases).toEqual([loseRollback?true:undefined]);
+   expect((await admin.query("SELECT count(*)::int n FROM clean.phase5_t24_postcommit_witness_v39")).rows[0].n).toBe(before);
+  }
+  console.log("F008_F048_REAL_PG16_WITNESS_BEGIN_ROLLBACK_ACK_NO_REPLAY_PASS");
+ });
  witnessIt("refuses replay or wrong database role and cannot rewrite witness",async()=>{
   await expect(persistP5T24SeparateTransactionWitness(
    witnessWriter,witnessPermit))

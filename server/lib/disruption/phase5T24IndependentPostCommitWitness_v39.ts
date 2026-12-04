@@ -126,10 +126,11 @@ export async function persistP5T24SeparateTransactionWitness(
  if(!pool||typeof pool.connect!=="function")
   HOLD("MISSING_RESTRICTED_WITNESS_ROLE_POOL");
  const c:PoolClient=await pool.connect();
- let opened=false,commitStarted=false;
+ let beginAttempted=false,commitStarted=false,discard=false;
  try{
+  // The server can open the transaction before the client receives ACK.
+  beginAttempted=true;
   await c.query("BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE READ WRITE");
-  opened=true;
   await c.query("SET LOCAL statement_timeout='10000ms'");
   await c.query("SET LOCAL lock_timeout='2000ms'");
   const ident=(await c.query(
@@ -189,7 +190,7 @@ export async function persistP5T24SeparateTransactionWitness(
    "SELECT clock_timestamp() AS now")).rows[0]?.now,
    "DB_BEFORE_WITNESS_COMMIT"),cutoff);
   commitStarted=true;
-  await c.query("COMMIT");opened=false;
+  await c.query("COMMIT");
   // This is the essential second proof: witness transaction was DURABLE and
   // visible, and DB clock still strictly precedes the own T24 cutoff.
   const readback=(await c.query(P5_STAGE17_WITNESS_READBACK_SQL,
@@ -230,10 +231,16 @@ export async function persistP5T24SeparateTransactionWitness(
    providerCalls:0,databaseSourceWrites:0,alertCreates:0
   };
  }catch(e){
-  if(opened&&!commitStarted)
-   await c.query("ROLLBACK").catch(()=>{});
-  if(commitStarted)
+  if(beginAttempted&&!commitStarted){
+   try{await c.query("ROLLBACK");}
+   catch{discard=true;HOLD("WITNESS_ROLLBACK_UNACKNOWLEDGED_QUARANTINE");}
+  }
+  if(commitStarted){
+   // A lost COMMIT or failed post-COMMIT proof is not permission to
+   // retry the witness. Do not return an uncertain session to the pool.
+   discard=true;
    HOLD("AMBIGUOUS_WITNESS_COMMIT_QUARANTINE_DO_NOT_RETRY");
+  }
   throw e;
- }finally{c.release();}
+ }finally{c.release(discard?true:undefined);}
 }

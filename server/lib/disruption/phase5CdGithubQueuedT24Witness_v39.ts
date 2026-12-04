@@ -10,7 +10,7 @@
 import {createHash} from "node:crypto";
 import type {Pool} from "pg";
 import {
- claimP5CdSignedRosterDueTasksV39,claimP5CdProspectiveSignedRosterDueTasksV39,
+ claimP5CdSignedRosterDueTasksV39,
  markP5CdStage14WriteStartedV39,
  acknowledgeP5CdStage14PostCommitV39,
  type P5CdTaskExecutor,type P5CdProspectivePreTimingPolicyV1
@@ -65,19 +65,17 @@ export interface P5CdT24Deps{
  /** Must be the exact verified profile used by the read-only DB-clock wait. */
  prospectiveTimingPolicy?:P5CdProspectivePreTimingPolicyV1;
 }
-/** Keep the T24 horizon on the same exact prospective profile selected by
- * the preceding read-only clock wait. The client validates the in-process
- * signature-verification marker before it can call the prospective SQL. */
+/** T24 PRE, Stage17 and the deployed V0081 witness trigger share the
+ * legacy window. A wider proposed profile must not claim a T24 task before
+ * those existing boundaries allow the actual two-transaction chain. The
+ * optional profile still binds the waiter/release manifest, not a wider
+ * witness admission. Later horizons use the existing prospective SQL. */
 export async function claimP5CdQueuedT24RosterTask(
  db:P5CdTaskExecutor,owner:string,packetSha256:string,manifestSha256:string,
  timing?:P5CdProspectivePreTimingPolicyV1
 ){
- if(timing){
-  if(timing.manifestSha256!==manifestSha256)
-   deny("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
-  return claimP5CdProspectiveSignedRosterDueTasksV39(
-   db,owner,[packetSha256],["T-24h"],timing,1,90);
- }
+ if(timing&&timing.manifestSha256!==manifestSha256)
+  deny("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
  return claimP5CdSignedRosterDueTasksV39(
   db,owner,[packetSha256],["T-24h"],1,90);
 }

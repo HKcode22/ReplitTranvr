@@ -60,10 +60,14 @@ export function decideP5CdUpcomingDueWindow(
   if(!Number.isFinite(cutoff))stop("INVALID_NATIVE_T_CUTOFF");
   const left=cutoff-now;
   let earlyMs:number,state:"MISSED"|"EARLY"|"DUE",routingMs:number;
-  if(options.prospectiveTimingPolicy){
-   const policy=options.prospectiveTimingPolicy;
-   if(p.manifestSha256!==policy.manifestSha256)
-    stop("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
+  const policy=options.prospectiveTimingPolicy;
+  if(policy&&p.manifestSha256!==policy.manifestSha256)
+   stop("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
+  // Stage17/V0081 still requires the original T24 witness window. Use
+  // the same executable geometry as the claim and writer, not the wider
+  // T24 design preview. The installed profile remains authenticated by
+  // the waiter. Later horizons use the signed wider window.
+  if(policy&&p.horizon!=="T-24h"){
    const preview=previewP5CdProspectivePreTiming(policy,policy.manifestSha256,
     p.horizon,p.selectedTNativeUtc,new Date(now).toISOString());
    earlyMs=policy.earlyWindowSecondsByHorizon[p.horizon]*1000;

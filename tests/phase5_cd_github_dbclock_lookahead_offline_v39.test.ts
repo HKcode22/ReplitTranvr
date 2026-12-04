@@ -367,15 +367,20 @@ describe("S024 I204/T201 prospective geometry preview, no admission",()=>{
   await expect(claimP5CdProspectiveSignedRosterDueTasksV39(db,"cd-prospect-01",[hash],["T-6h"],{...policy},1,60))
    .rejects.toThrow("PROSPECTIVE_SIGNED_ROSTER_OR_VERIFIED_PROFILE_INVALID");
  });
- it("routes the isolated T24 worker through the same verified profile claim",async()=>{
+ it("keeps the actual isolated T24 claim and witness waiter on identical legacy geometry even with a wider reviewed profile",async()=>{
   const {policy}=prospectivePolicy();let sql="",args:unknown[]=[];
   const db={query:async(s:string,a:unknown[])=>{sql=s;args=a;return{rows:[]};}};
   expect(await claimP5CdQueuedT24RosterTask(db,"cd-t24-gh-12345",hash,
    prospectiveManifestSha256,policy)).toEqual([]);
-  expect(sql).toContain("phase5_cd_claim_signed_roster_prospective_v39");
-  expect(args).toEqual([[hash],["T-24h"],"cd-t24-gh-12345",
-   prospectiveManifestSha256,prospectiveProtocolSha256,policy.policySha256,
-   policy.reviewSha256,timingReviewFingerprint,1,90]);
+  expect(sql).toContain("phase5_cd_claim_signed_roster_v39");
+  expect(args).toEqual([[hash],["T-24h"],"cd-t24-gh-12345",1,90]);
+  const packets=prospectivePackets(),entry=packets.get(hash)!;
+  packets.set(hash,{...entry,permit:{...entry.permit,horizon:"T-24h"}});
+  const cutoff=Date.parse(native)-P5_CD_V0087_OFFSETS_MS["T-24h"],options={allowReviewedT24Witness:true as const,prospectiveTimingPolicy:policy};
+  expect(decideP5CdUpcomingDueWindow(new Date(cutoff-900000).toISOString(),packets,options).status).toBe("NO_NEAR_SIGNED_CUTOFF");
+  expect(decideP5CdUpcomingDueWindow(new Date(cutoff-180001).toISOString(),packets,options)).toMatchObject({status:"WAIT_FOR_SIGNED_CUTOFF",waitMs:1});
+  expect(decideP5CdUpcomingDueWindow(new Date(cutoff-180000).toISOString(),packets,options).status).toBe("DUE_WINDOW");
+  expect(decideP5CdUpcomingDueWindow(new Date(cutoff-2000).toISOString(),packets,options).status).toBe("NO_NEAR_SIGNED_CUTOFF");
   await expect(claimP5CdQueuedT24RosterTask(db,"cd-t24-gh-12345",hash,
    "a".repeat(64),policy)).rejects.toThrow(
     "PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
