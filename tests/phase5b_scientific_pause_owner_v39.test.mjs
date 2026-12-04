@@ -55,12 +55,22 @@ if(a[0]==="api"){
   if(c.malformedScope===scope)done([{total_count:0,unexpected:[]}]);
   done([{total_count:entries.length+(c.incompleteScope===scope?1:0),variables:entries}]);
  }
+ if(endpoint.includes("/actions/workflows/")&&endpoint.includes("/runs?")){
+  const path=".github/workflows/"+endpoint.split("/actions/workflows/")[1].split("/runs?")[0];
+  const status=endpoint.match(/[?&]status=([^&]+)/)[1];
+  s.scopedReads=(s.scopedReads??0)+1;
+  const runs=s.active.filter(x=>x.status===status&&x.path.split("@")[0]===path);
+  if(c.scopedFault==="api")fail();
+  if(c.scopedFault==="foreign")done({total_count:1,workflow_runs:[{id:990,path:".github/workflows/unrelated.yml",status,head_branch:"main",created_at:"2026-11-28T08:00:00Z"}]});
+  done({total_count:runs.length+(c.scopedFault==="partial"?1:0),workflow_runs:runs});
+ }
  if(endpoint.includes("/actions/runs?")){
   s.runReads++;
   if(c.failPostPauseRuns&&s.runReads>5)fail();
   const status=endpoint.match(/[?&]status=([^&]+)/)[1];
   if(c.runPages&&Object.hasOwn(c.runPages,status))done(c.runPages[status]);
   const runs=s.active.filter(x=>x.status===status);
+  if(c.repoQueuedIncomplete&&status==="queued")done({total_count:runs.length+1,workflow_runs:runs});
   done({total_count:c.badRuns?101:c.badRunsAt===s.runReads?runs.length+1:runs.length,workflow_runs:runs});
  }
 }
@@ -236,6 +246,20 @@ test("T137 recovery invariant verification still refuses retention, relay, senti
  ]){
   const r=execute(s=>{mixedRecovery(s);change(s);},recoveryMode,previousTarget);held(r,reason);
   assert.ok(r.actual.calls.every(a=>a[0]==="api"));
+ }
+});
+test("T137 recovery scoped census ignores incomplete unrelated repo index, retains exact admitted child",()=>{
+ const child=row(909,"phase5-one-signed-day-source-child-dispatch.yml","queued");
+ const r=execute(s=>{mixedRecovery(s);s.config.repoQueuedIncomplete=true;s.active=[child,row(910,"v39-phase0-offline.yml","queued")];},recoveryMode,previousTarget);
+ assert.equal(r.status,0,r.stderr);assert.equal(r.actual.scopedReads,10);assert.equal(r.receipt.drainState,"DRAINING");
+ assert.deepEqual(r.receipt.activeAfter.map(x=>x.id),[909]);assert.match(r.stderr,/ACTIVE_RECOVERY_SCOPED_CENSUS status=queued reason=INCOMPLETE_PAGE/);
+ assert.deepEqual(r.actual.vars,r.initial);assert.equal(r.actual.writes.length,0);
+});
+test("T137 recovery scoped census fails closed on incomplete, foreign or unavailable relevant workflow metadata",()=>{
+ for(const fault of ["partial","foreign","api"]){
+  const r=execute(s=>{mixedRecovery(s);s.config.repoQueuedIncomplete=true;s.config.scopedFault=fault;},recoveryMode,previousTarget);
+  held(r,fault==="api"?"ACTIVE_METADATA_UNVERIFIED":"ACTIVE_METADATA_MALFORMED");
+  assert.ok(r.actual.scopedReads>0);assert.equal(r.actual.writes.length,0);
  }
 });
 test("T137 recovery mode requires an exact distinct previous target and the actual current main",()=>{
