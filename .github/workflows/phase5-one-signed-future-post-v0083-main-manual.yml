@@ -516,4 +516,9 @@ jobs:
         run: |
           # V0108 must be tested before other disposable fixtures populate private custody.
           P6_PRIVATE_V0108_REGRESSION=1 npx --no-install vitest run tests/phase7_private_signed_review_transport_v39.test.ts -t 'V0108_RECOVERY_METADATA_ONLY retires'
-          npx --no-install vitest run tests/phase6_actual_post_outcome_real_pg16_v39.test.ts tests/phase7_private_signed_review_transport_v39.test.ts
+          # These fixtures share the same disposable PG16 custody table and
+          # restricted roles. File-level concurrency caused real SSI 40001
+          # conflicts in 47411142260; keep the custody/expiry fixture first.
+          # Preserve production SERIALIZABLE, atomic fences and no-replay.
+          npx --no-install vitest run tests/phase7_private_signed_review_transport_v39.test.ts
+          npx --no-install vitest run tests/phase6_actual_post_outcome_real_pg16_v39.test.ts
