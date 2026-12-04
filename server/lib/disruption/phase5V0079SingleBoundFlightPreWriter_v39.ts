@@ -643,6 +643,11 @@ export async function persistP5V0079SingleBoundFlightPre(
    if(installed.rowCount!==1||installed.rows[0]?.ok!==true)hold("PROSPECTIVE_TIMING_PROFILE_NOT_INSTALLED_OR_MISMATCHED");
   }
   due(cutoff,first,p,timing);
+  let lastWriteClock=first.getTime();
+  const checkWriteClock=(observed:Date)=>{
+   if(observed.getTime()<lastWriteClock)hold("PRE_WRITE_CLOCK_REGRESSION");
+   due(cutoff,observed,p,timing);lastWriteClock=observed.getTime();
+  };
   // One flight/horizon can have multiple overlapping FIDS observations.
   // Serialize the PRE identity, never turn a second observation into a
   // duplicate or an accidental revised-T PRE.
@@ -759,8 +764,8 @@ export async function persistP5V0079SingleBoundFlightPre(
     " AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",
     [p.flightInstanceId,p.horizon])).rows;
   if(already.length!==0)hold("EXISTING_PRE_NEVER_OVERWRITE_OR_RETCON");
-  const checkBeforeInsert=async()=>due(cutoff,dbTime((await c.query("SELECT clock_timestamp() AS at"))
-    .rows[0]?.at,"DB_BEFORE_INSERT"),p,timing);
+  const checkBeforeInsert=async()=>checkWriteClock(dbTime((await c.query("SELECT clock_timestamp() AS at"))
+    .rows[0]?.at,"DB_BEFORE_INSERT"));
   let insertedSnapshotId:string|undefined;
   if(preserve){
    let proof:Phase7VerifiedPreFieldProof|undefined;
@@ -783,7 +788,7 @@ export async function persistP5V0079SingleBoundFlightPre(
   }
   const immediatelyBeforeCommit=dbTime((await c.query(
     "SELECT clock_timestamp() AS at")).rows[0]?.at,"DB_BEFORE_COMMIT");
-  due(cutoff,immediatelyBeforeCommit,p,timing);
+  checkWriteClock(immediatelyBeforeCommit);
   if(immediatelyBeforeCommit.getTime()+COMMIT_MARGIN_MS>cutoff.getTime())
    hold("PRE_COMMIT_MARGIN_NOT_PROTECTED");
   // Lease must STILL be live immediately before committing the snapshot.
@@ -823,6 +828,8 @@ export async function persistP5V0079SingleBoundFlightPre(
        native.getTime()||
     dbTime(checked?.prediction_cutoff_utc,"POST_COMMIT_CUTOFF").getTime()!==
        cutoff.getTime()||
+    post.getTime()<immediatelyBeforeCommit.getTime()||
+    dbTime(checked?.created_at,"POST_COMMIT_CREATED_AT").getTime()>post.getTime()||
     post.getTime()>=cutoff.getTime())
     hold("POST_COMMIT_LATE_OR_UNVERIFIED_QUARANTINE_NO_RETRY");
   if(preserved&&preserve)await verifyPhase7PreFragmentReadback(preserve.reader,preserve.expectedReaderRole,preserved);

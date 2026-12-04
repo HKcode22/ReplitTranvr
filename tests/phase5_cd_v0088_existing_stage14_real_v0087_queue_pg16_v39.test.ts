@@ -700,6 +700,35 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
     expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots")).rows[0].n).toBe(0);
     expect((await admin.query("SELECT count(*)::int n FROM phase7_private.pre_fragment_v39")).rows[0].n).toBe(0);
    }
+   // F033: execute the real writer and its actual database statements.
+   // At the adapter only, report a backwards clock at each precommit
+   // boundary. Neither a PRE nor its atomic Packet B may survive.
+   for(const boundary of [1,2]){
+    let firstClock:number|undefined,reads=0,rollbackCount=0;
+    const fault={connect:async()=>{
+     const client=await writer.connect();
+     return new Proxy(client,{get(target,k){
+      if(k==="query")return async(sql:string,...args:unknown[])=>{
+       const got=await Reflect.apply(target.query,target,[sql,...args]);
+       if(sql.startsWith("SELECT current_database() AS db"))firstClock=got.rows[0].at.getTime();
+       if(sql==="SELECT clock_timestamp() AS at"&&++reads===boundary){
+        if(firstClock===undefined)throw Error("CI_INITIAL_CLOCK_MISSING");
+        got.rows[0].at=new Date(firstClock-1);
+       }
+       if(sql==="ROLLBACK")rollbackCount++;
+       return got;
+      };
+      const v=Reflect.get(target,k);return typeof v==="function"?v.bind(target):v;
+     }});
+    }};
+    await expect(persistP5V0079SingleBoundFlightPre(fault,extendedPermit,{
+     realV0088QueueFenceCi:claimInfo,amendmentENativeRouteBoundCi:true,...(p7?{phase7PrePreservation:p7}:{})
+    })).rejects.toThrow("PRE_WRITE_CLOCK_REGRESSION");
+    expect(rollbackCount).toBe(1);
+    expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots")).rows[0].n).toBe(0);
+    if(p7)expect((await admin.query("SELECT count(*)::int n FROM phase7_private.pre_fragment_v39")).rows[0].n).toBe(0);
+   }
+   console.log("F033_REAL_STAGE14_BACKWARD_CLOCK_ATOMIC_ROLLBACK_PASS");
    saved=await persistP5V0079SingleBoundFlightPre(writer,extendedPermit,{
     realV0088QueueFenceCi:claimInfo,
     amendmentENativeRouteBoundCi:true,
@@ -1560,7 +1589,29 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    expect(proof.fields.map(f=>f.field).sort()).toEqual(["destination_icao","origin_icao"]);
    expect(item.packetSha256).toBe(sha(item.packetBytes.toString("utf8")));
    expect(JSON.stringify(attached)).not.toContain(flight);
+   // Carry the actual proof-attached bytes through the existing roster
+   // verifier and restricted V0100/V0091 enrollment, rather than build a
+   // second synthetic packet. The future cutoff is unchanged.
+   const filePath="data-collection/phase5/frozen/conditional_ci_upstream_packet.json";
+   const roster:P5CdFrozenRoster={schema:"v39.phase5.cd-existing-signed-pre-packet-roster.v1",reviewedCodeSha:code,manifestSha256:manifest,rightsSha256:rights,entries:[{filePath,packetSha256:item.packetSha256}]};
+   const rosterBytes=Buffer.from(JSON.stringify(roster));
+   const packets=verifyP5CdFrozenRoster(rosterBytes,roster,[{filePath,packetSha256:item.packetSha256,bytes:item.packetBytes}],
+    {schema:"v39.phase5.cd-gh-pre-explicit-release.v1",releaseMode:"PHASE6_APPROVED",approvedCodeSha:code,rosterSha256:sha(rosterBytes.toString("utf8")),manifestSha256:manifest,rightsSha256:rights,
+     conditionalPreScope:{protocolSha256:protocol,externalContentUseReviewSha256:content},independentlyApprovedStandaloneProtocolSha256:standalone,stop:false,providerCalls:0,scientificFreezeEstablishedByThisFunction:false});
+   const entry=packets.get(item.packetSha256)!;
+   expect(entry.permit).toEqual(p);
+   const prep=new Pool({connectionString:"postgresql://phase5_p30_prepare_login_20261107:ci-only@localhost:5432/neondb?sslmode=disable",max:1});
+   try{const c=await prep.connect();try{
+    await c.query("SET ROLE phase5_fids_prepare_prod_20261107");
+    const inputs=[{entry,cutoff}];
+    expect(await executeP6PrivateEnrollmentBatch(c,inputs)).toMatchObject({newlyRegistered:1,alreadyRegistered:0,expiredBeforeEnrollment:0});
+    expect(await executeP6PrivateEnrollmentBatch(c,inputs)).toMatchObject({newlyRegistered:0,alreadyRegistered:1,expiredBeforeEnrollment:0});
+    await expect(executeP6PrivateEnrollmentBatch(c,[{entry:{...entry,packetSha256:sha("different upstream packet")},cutoff}])).rejects.toThrow("P6_V0100_EXISTING_TASK_IDENTITY_OR_PACKET_CONFLICT");
+   }finally{c.release(true);}}finally{await prep.end();}
+   const rows=(await admin.query("SELECT state,packet_sha256,selected_native_t_utc,prediction_cutoff_utc FROM clean.phase5_cd_pre_task_v39 WHERE flight_instance_id=$1 AND horizon='T-6h'",[flight])).rows;
+   expect(rows).toEqual([{state:"READY",packet_sha256:item.packetSha256,selected_native_t_utc:native,prediction_cutoff_utc:new Date(cutoff)}]);
    expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots WHERE flight_instance_id=$1",[flight])).rows[0].n).toBe(0);
+   console.log("F005_F007_F026_F027_REAL_UPSTREAM_EXACT_CUSTODY_TO_QUEUE_PASS");
    console.log("F005_F026_F027_REAL_PG16_SOURCE_INDEPENDENT_SIGNED_PRE_TASK_NO_PROVIDER_PASS");
   }finally{await source.end();}
  },30000);

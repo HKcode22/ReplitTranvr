@@ -152,7 +152,8 @@ export async function persistP5T24SeparateTransactionWitness(
     ident.witness_update!==false||ident.witness_delete!==false||
     ident.source_write!==false)
     HOLD("NOT_STRICTLY_INDEPENDENT_WITNESS_ONLY_ROLE");
-  inDueWindow(dt(ident.now,"DB_NOW"),cutoff);
+  const first=dt(ident.now,"DB_NOW");
+  inDueWindow(first,cutoff);
   await c.query(
    "SELECT pg_advisory_xact_lock(hashtext('phase5-t24-witness'),hashtext($1))",
    [p.flightInstanceId]
@@ -186,9 +187,13 @@ export async function persistP5T24SeparateTransactionWitness(
    [p.expectedSnapshotId])).rows;
   if(inserted.length!==1||inserted[0].id!==p.expectedSnapshotId)
    HOLD("POST_PRE_COMMIT_WITNESS_INSERT_REFUSED");
-  inDueWindow(dt((await c.query(
+  const stamped=dt(inserted[0].stamped,"WITNESS_INSERT_CLOCK");
+  const beforeCommit=dt((await c.query(
    "SELECT clock_timestamp() AS now")).rows[0]?.now,
-   "DB_BEFORE_WITNESS_COMMIT"),cutoff);
+   "DB_BEFORE_WITNESS_COMMIT");
+  if(stamped.getTime()<first.getTime()||beforeCommit.getTime()<stamped.getTime())
+   HOLD("WITNESS_WRITE_CLOCK_REGRESSION");
+  inDueWindow(beforeCommit,cutoff);
   commitStarted=true;
   await c.query("COMMIT");
   // This is the essential second proof: witness transaction was DURABLE and
@@ -211,7 +216,8 @@ export async function persistP5T24SeparateTransactionWitness(
       Date.parse(p.selectedTNativeUtc)||
     dt(v.t24_cutoff_utc,"WITNESS_CUTOFF").getTime()!==cutoff.getTime()||
     recorded.getTime()<cutoff.getTime()-180_000||
-    recorded.getTime()>t.getTime()||
+    recorded.getTime()!==stamped.getTime()||
+    t.getTime()<beforeCommit.getTime()||recorded.getTime()>t.getTime()||
     t.getTime()>=cutoff.getTime())
      HOLD("POST_WITNESS_COMMIT_TOO_LATE_OR_UNVERIFIED_QUARANTINE");
   return {
