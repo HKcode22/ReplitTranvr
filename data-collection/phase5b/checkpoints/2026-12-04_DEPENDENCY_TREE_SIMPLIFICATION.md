@@ -16,7 +16,7 @@
 - `npm run v39:test:full -- --reporter=dot` passed: 665 files passed, 49 skipped; 4,942 tests passed, 279 skipped, 0 failed. Skips are authorization/environment gated, including real-PG16-only cases.
 - `npm run v39:build` passed and baked `877e4d716ddb328c7995ff15462311c7ccb67b0f`. It still reports the existing >500 kB client chunk and PostCSS/Zod annotation warnings; this cleanup did not claim bundle-size closure.
 - `scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh e97115d67c8804870fd87bc6388008f31d6bc407 --verify-only` returned `PHASE5_V6_CALLBACK_SOURCE_EQUIVALENCE_VERIFIED_NOT_PUBLISHED`.
-- `git diff --check` passed. Exact-head hosted checks are pending the push below.
+- `git diff --check` passed. Exact-head hosted checks on `ef9a9aabc3409bf2353325c2c92bce971ac86de9` completed with 17 passes, 17 authorization-gated skips, 0 failures, and 0 pending: [offline safety](https://github.com/HKcode22/ReplitTranvr/actions/runs/47302972020), [actual POST partition PG16](https://github.com/HKcode22/ReplitTranvr/actions/runs/47302972045), [V0116 settlement/readback PG16](https://github.com/HKcode22/ReplitTranvr/actions/runs/47302972099), [source diagnostics](https://github.com/HKcode22/ReplitTranvr/actions/runs/47302972113), [role admission](https://github.com/HKcode22/ReplitTranvr/actions/runs/47302972235), and [V6 source-equivalence build](https://github.com/HKcode22/ReplitTranvr/actions/runs/47302972039).
 
 ## Adoption and remaining work
 
