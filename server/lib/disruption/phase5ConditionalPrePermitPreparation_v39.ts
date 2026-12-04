@@ -632,11 +632,19 @@ export async function issueP5StandaloneT6IndependentReviews(pool:P5EReadOnlyPgPo
   expectedConfigSha256:p.reviewedConfigSha256,expectedSelectedTVersion:p.selectedTConfig.milestone+":"+p.selectedTConfig.version+":"+p.selectedTConfig.artifactHash,
   conditionalMetadataReaderLogin:login,standaloneNoT24ProtocolSha256:policy.standaloneNoT24ProtocolSha256},custody);
  const decisions=new Map(evidence.privateDecisions.map(d=>[d.flightInstanceId,d])),at=evidence.observedDbClockUtc;
- if(decisions.size!==rows.length||evidence.privateCustodyAbsentCount!==rows.length||evidence.privateCustodyUnresolvedCount!==0||
-    rows.some(x=>decisions.get(x.permit.flightInstanceId)?.status!=="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"||
-     time(at)<time(x.observation.reviewedAtUtc)||time(at)+900000>=time(x.observation.firstScheduledDepartureUtc)-21600000))
+ // Structural/clock failures remain hard HOLDs. A member with unresolved
+ // optional T24 custody is not absence and gets no paired POST authority;
+ // it must not discard independently established absence for other members
+ // or invalidate the already authenticated base PRE page.
+ if(decisions.size!==rows.length||evidence.privateDecisions.length!==rows.length||
+    evidence.privateCustodyVerifiedCount!==0||
+    evidence.privateCustodyAbsentCount+evidence.privateCustodyUnresolvedCount!==rows.length||
+    rows.some(x=>!decisions.has(x.permit.flightInstanceId)||time(at)<time(x.observation.reviewedAtUtc)))
   return hold("STANDALONE_INDEPENDENT_MISSINGNESS_UNRESOLVED");
- return rows.map((x):P5StandaloneT6IndependentRow=>{
+ const eligible=rows.filter(x=>decisions.get(x.permit.flightInstanceId)?.status==="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"&&
+    time(at)+900000<time(x.observation.firstScheduledDepartureUtc)-21600000);
+ if(eligible.length>evidence.privateCustodyAbsentCount)return hold("STANDALONE_INDEPENDENT_MISSINGNESS_UNRESOLVED");
+ return eligible.map((x):P5StandaloneT6IndependentRow=>{
   const common={schema:"v39.phase6.standalone-t6-independent-review.v1" as const,policySha256:trust.expectedPolicySha256,
    t6OriginalPacketSha256:x.t6OriginalPacketSha256,stage14TaskPacketSha256:x.taskPacketSha256,manifestSha256:x.observation.manifestSha256,
    runDayIndex:x.observation.runDayIndex,sourceQueryIdSha256:hash(x.observation.sourceQueryId),reviewedAtUtc:at};
@@ -654,10 +662,12 @@ export async function issueP5StandaloneT6FinalPreReviews(pool:P5EReadOnlyPgPool,
  request:P5StandaloneT6FinalPage,authority:P5ConditionalReviewPagePins,env:NodeJS.ProcessEnv,trust:P6StandaloneT6ScheduleReceiptTrust,
  signer:KeyObject,independent:readonly P5StandaloneT6IndependentRow[]){
  const {policy,rows}=await readP5StandaloneT6FinalReviewPage(pool,scope,request,authority,env,trust);
- if(env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED!=="1"||!Array.isArray(independent)||independent.length!==rows.length||
-    new Set(independent.map(x=>x.taskPacketSha256)).size!==rows.length)return hold("STANDALONE_INDEPENDENT_REVIEW_SET");
+ const eligibleTasks=new Set(rows.map(x=>x.taskPacketSha256));
+ if(env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED!=="1"||!Array.isArray(independent)||independent.length>rows.length||
+    new Set(independent.map(x=>x.taskPacketSha256)).size!==independent.length||
+    independent.some(x=>!eligibleTasks.has(x.taskPacketSha256)))return hold("STANDALONE_INDEPENDENT_REVIEW_SET");
  const byTask=new Map(independent.map(x=>[x.taskPacketSha256,x.reviews]));
- return rows.map((x):P5StandaloneT6PublicationRow=>{
+ return rows.filter(x=>byTask.has(x.taskPacketSha256)).map((x):P5StandaloneT6PublicationRow=>{
   const reviews=byTask.get(x.taskPacketSha256);
   if(!reviews)return hold("STANDALONE_INDEPENDENT_REVIEW_SET");
   // Decode only bounded untrusted metadata; issueP6... authenticates both

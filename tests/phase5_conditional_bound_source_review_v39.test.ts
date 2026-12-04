@@ -500,7 +500,11 @@ describe("source-bound conditional service preparation",()=>{
   expect(authenticated.privatePreReceipt.stage14TaskPacketSha256).toBe(finalPacket.packetSha256);
   expect(authenticated.privatePreReceipt.t6OriginalPacketSha256).toBe(fragment.packetSha256);
   await expect(issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,{...finalPage,tasks:[{...finalPage.tasks[0],taskPacketSha256:hd("different task")}]},permitAuthority,stableEnv,standaloneTrust,keys.privateKey,noCustody)).rejects.toThrow("STANDALONE_FINAL_PACKET_DRIFT");
-  await expect(issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,existingUnverified)).rejects.toThrow("STANDALONE_INDEPENDENT_MISSINGNESS_UNRESOLVED");
+  // An unresolved optional T24 row must not be signed as absence or erase the authenticated base PRE.
+  await expect(issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,existingUnverified)).resolves.toEqual([]);
+  await expect(issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,[])).resolves.toEqual([]);
+  expect(finalPacket.packetSha256).toBe(hd(finalPacket.packetBytes));
+  await expect(issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,independent.map(r=>({...r,taskPacketSha256:hd("foreign task")})))).rejects.toThrow("STANDALONE_INDEPENDENT_REVIEW_SET");
   const badIndependent=independent.map(r=>({...r,reviews:{...r.reviews,missingT24Wire:{...r.reviews.missingT24Wire,signatureBase64:Buffer.alloc(64).toString("base64")}}}));
   await expect(issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,badIndependent)).rejects.toThrow("SIGNATURE");
   const packet=attachedPage.privateAttachedPackets[0];
