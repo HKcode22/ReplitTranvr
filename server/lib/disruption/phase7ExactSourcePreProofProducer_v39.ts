@@ -16,6 +16,7 @@ import {readP7ExactSelectedFeatures,readP7ReviewedTierSelectedFeatures,readP7Rev
 import {verifyP7NoaaExactPreLaneEvidence,type P7SignedPublicNoaaArtifact} from "./phase7IndependentNoaaReceipt_v39";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
 import type {P5Stage14SingleFlightPrePermit} from "./phase5V0079SingleBoundFlightPreWriter_v39";
+import {issueP5StandaloneT6IndependentReviews} from "./phase5ConditionalPrePermitPreparation_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P7_EXACT_PRE_PRODUCER_"+s);};
 const H=/^[a-f0-9]{64}$/,C=/^[a-f0-9]{40}$/;
 const digest=(s:unknown):s is string=>typeof s==="string"&&H.test(s)&&!/^([a-f0-9])\1{63}$/.test(s);
@@ -168,6 +169,7 @@ export function openP7ExactSourcePreProofProducer(env:NodeJS.ProcessEnv,proofSig
     },
     readDatabaseClockUtc:()=>readP7RestrictedSourceClock(pool)
    }});
-  return {port,preflight:()=>readP7RestrictedSourceClock(pool),close:()=>underlying.end()};
+  return {port,issueStandaloneIndependentReviews:async (...args:Parameters<typeof issueP5StandaloneT6IndependentReviews> extends [any,...infer P]?P:never)=>issueP5StandaloneT6IndependentReviews(pool,...args),
+   preflight:()=>readP7RestrictedSourceClock(pool),close:()=>underlying.end()};
  }catch(e){void underlying.end();throw e}
 }

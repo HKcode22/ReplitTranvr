@@ -12,7 +12,9 @@ import {join} from "node:path";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
 import type {P5Stage14SingleFlightPrePermit} from "./phase5V0079SingleBoundFlightPreWriter_v39";
 import type {P7Wire} from "./phase7PrivateSignedReviewTransport_v39";
-import type {P5ConditionalReviewPageWire} from "./phase5ConditionalPrePermitPreparation_v39";
+import type {P5ConditionalReviewPageWire,P5StandaloneT6FinalPage,P5StandaloneT6IndependentRow,P5StandaloneT6PublicationRow} from "./phase5ConditionalPrePermitPreparation_v39";
+import type {P6StandaloneT6PreReviewWire,P6StandaloneT6IndependentReviews} from "./phase6StandaloneT6ScheduleReceipts_v39";
+import {isP7StandaloneConditionalT6} from "./phase7SignedPreFieldProof_v39";
 const H=/^[a-f0-9]{64}$/,C=/^[a-f0-9]{40}$/,GH=/^[0-9]{5,25}$/;
 const hold=(s:string):never=>{throw Error("HOLD_P7_LOCAL_PRE_HANDOFF_"+s);};
 const exact=(v:unknown,keys:string[])=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -20,17 +22,19 @@ const sha=(x:unknown):x is string=>typeof x==="string"&&H.test(x);
 const key=hashPhase7DurableCandidate;
 const MAX_FRAME=24*1024*1024,MAX_PAGE=96,MAX_REQUESTS=128,MAX_CONDITIONAL_PROOF=4*1024*1024;
 export type P7LocalPreRole="lane"|"proof"|"publisher";
-export type P7LocalPreOp="ready"|"stop"|"issue_lane"|"issue_proof"|"publish_lane"|"publish_proof"|"issue_conditional_t24_review"|"issue_conditional_later_review";
+export type P7LocalPreOp="ready"|"stop"|"issue_lane"|"issue_proof"|"publish_lane"|"publish_proof"|"issue_conditional_t24_review"|"issue_conditional_later_review"|"issue_standalone_independent"|"issue_standalone_pre"|"publish_standalone_pre";
 export type P7LocalPreScope={codeSha:string;runId:string;runDayIndex:number;queryDigestSha256:string;manifestSha256:string;rightsSha256:string;releaseSha256:string;providerContractSha256:string};
 type WireRow={permitSha256:string;wire:P7Wire};
 export type P7ConditionalT24ReviewRequest={anchor:{sourceGithubRunId:string;populationQueryId:string;responseSha256:string};flightInstanceIds:string[]};
 export type P7ConditionalLaterReviewRequest=P7ConditionalT24ReviewRequest&{horizon:"T-6h"|"T-90m"};
-export type P7LocalPreRequest={schema:"v39.phase7.local-pre-handoff-request.v1";scope:P7LocalPreScope;op:P7LocalPreOp;permits:P5Stage14SingleFlightPrePermit[];wires:WireRow[];conditionalSourceProof?:unknown;conditionalT24Review?:P7ConditionalT24ReviewRequest;conditionalLaterReview?:P7ConditionalLaterReviewRequest;requestSha256:string};
-type OK={schema:"v39.phase7.local-pre-handoff-response.v1";requestSha256:string;ok:true;wires:WireRow[];committedCount:number;conditionalReviewWire?:P5ConditionalReviewPageWire|null;conditionalLaterReviewWire?:P5ConditionalReviewPageWire|null};
+type P7StandaloneLocalRequest={page:P5StandaloneT6FinalPage;independent?:P5StandaloneT6IndependentRow[]}|{publications:P5StandaloneT6PublicationRow[]};
+type P7StandaloneLocalResponse={independent:P5StandaloneT6IndependentRow[]}|{publications:P5StandaloneT6PublicationRow[]};
+export type P7LocalPreRequest={schema:"v39.phase7.local-pre-handoff-request.v1";scope:P7LocalPreScope;op:P7LocalPreOp;permits:P5Stage14SingleFlightPrePermit[];wires:WireRow[];conditionalSourceProof?:unknown;conditionalT24Review?:P7ConditionalT24ReviewRequest;conditionalLaterReview?:P7ConditionalLaterReviewRequest;standalone?:P7StandaloneLocalRequest;requestSha256:string};
+type OK={schema:"v39.phase7.local-pre-handoff-response.v1";requestSha256:string;ok:true;wires:WireRow[];committedCount:number;conditionalReviewWire?:P5ConditionalReviewPageWire|null;conditionalLaterReviewWire?:P5ConditionalReviewPageWire|null;standalone?:P7StandaloneLocalResponse};
 type Bad={schema:"v39.phase7.local-pre-handoff-response.v1";requestSha256:string;ok:false};
 type Response=OK|Bad;
-type Payload={wires:WireRow[];committedCount:number;conditionalReviewWire?:P5ConditionalReviewPageWire|null;conditionalLaterReviewWire?:P5ConditionalReviewPageWire|null};
-const ops:Record<P7LocalPreRole,readonly P7LocalPreOp[]>={lane:["issue_lane","issue_conditional_t24_review","issue_conditional_later_review"],proof:["issue_proof"],publisher:["publish_lane","publish_proof"]};
+type Payload={wires:WireRow[];committedCount:number;conditionalReviewWire?:P5ConditionalReviewPageWire|null;conditionalLaterReviewWire?:P5ConditionalReviewPageWire|null;standalone?:P7StandaloneLocalResponse};
+const ops:Record<P7LocalPreRole,readonly P7LocalPreOp[]>={lane:["issue_lane","issue_conditional_t24_review","issue_conditional_later_review","issue_standalone_pre"],proof:["issue_proof","issue_standalone_independent"],publisher:["publish_lane","publish_proof","publish_standalone_pre"]};
 function scopeValid(s:P7LocalPreScope){
  if(!exact(s,["codeSha","runId","runDayIndex","queryDigestSha256","manifestSha256","rightsSha256","releaseSha256","providerContractSha256"])||
   !C.test(s.codeSha)||!GH.test(s.runId)||!Number.isSafeInteger(s.runDayIndex)||s.runDayIndex<1||s.runDayIndex>31||
@@ -72,8 +76,8 @@ function isConditionalPage(permits:readonly P5Stage14SingleFlightPrePermit[]){
  if(n!==0&&n!==permits.length)hold("MIXED_IDENTITY_TIERS");
  return n>0;
 }
-export function makeP7LocalPreRequest(s:P7LocalPreScope,op:P7LocalPreOp,permits:readonly P5Stage14SingleFlightPrePermit[]=[],wires:readonly WireRow[]=[],conditionalSourceProof?:unknown,conditionalT24Review?:P7ConditionalT24ReviewRequest,conditionalLaterReview?:P7ConditionalLaterReviewRequest):P7LocalPreRequest{
- const body={schema:"v39.phase7.local-pre-handoff-request.v1" as const,scope:s,op,permits:[...permits],wires:[...wires],...(conditionalSourceProof===undefined?{}:{conditionalSourceProof}),...(conditionalT24Review===undefined?{}:{conditionalT24Review}),...(conditionalLaterReview===undefined?{}:{conditionalLaterReview})};
+export function makeP7LocalPreRequest(s:P7LocalPreScope,op:P7LocalPreOp,permits:readonly P5Stage14SingleFlightPrePermit[]=[],wires:readonly WireRow[]=[],conditionalSourceProof?:unknown,conditionalT24Review?:P7ConditionalT24ReviewRequest,conditionalLaterReview?:P7ConditionalLaterReviewRequest,standalone?:P7StandaloneLocalRequest):P7LocalPreRequest{
+ const body={schema:"v39.phase7.local-pre-handoff-request.v1" as const,scope:s,op,permits:[...permits],wires:[...wires],...(conditionalSourceProof===undefined?{}:{conditionalSourceProof}),...(conditionalT24Review===undefined?{}:{conditionalT24Review}),...(conditionalLaterReview===undefined?{}:{conditionalLaterReview}),...(standalone===undefined?{}:{standalone})};
  const req={...body,requestSha256:key(body)};
  const transported=JSON.parse(frame(req).toString("utf8"));
  // JSON must not silently omit undefined fields or change the canonical
@@ -85,14 +89,38 @@ export function makeP7LocalPreRequest(s:P7LocalPreScope,op:P7LocalPreOp,permits:
 export function validateP7LocalPreRequest(input:unknown,s:P7LocalPreScope,role?:P7LocalPreRole):asserts input is P7LocalPreRequest{
  scopeValid(s);
  const q=input as P7LocalPreRequest;
- const proofPresent=!!q&&Object.hasOwn(q,"conditionalSourceProof"),reviewPresent=!!q&&Object.hasOwn(q,"conditionalT24Review"),laterPresent=!!q&&Object.hasOwn(q,"conditionalLaterReview");
- if(!exact(q,["schema","scope","op","permits","wires","requestSha256",...(proofPresent?["conditionalSourceProof"]:[]),...(reviewPresent?["conditionalT24Review"]:[]),...(laterPresent?["conditionalLaterReview"]:[])])||q.schema!=="v39.phase7.local-pre-handoff-request.v1"||
+ const proofPresent=!!q&&Object.hasOwn(q,"conditionalSourceProof"),reviewPresent=!!q&&Object.hasOwn(q,"conditionalT24Review"),laterPresent=!!q&&Object.hasOwn(q,"conditionalLaterReview"),standalonePresent=!!q&&Object.hasOwn(q,"standalone");
+ if(!exact(q,["schema","scope","op","permits","wires","requestSha256",...(proofPresent?["conditionalSourceProof"]:[]),...(reviewPresent?["conditionalT24Review"]:[]),...(laterPresent?["conditionalLaterReview"]:[]),...(standalonePresent?["standalone"]:[])])||q.schema!=="v39.phase7.local-pre-handoff-request.v1"||
   key(q.scope)!==key(s)||!sha(q.requestSha256)||!Array.isArray(q.permits)||!Array.isArray(q.wires))hold("REQUEST_SCOPE");
  const {requestSha256,...body}=q;if(key(body)!==requestSha256)hold("REQUEST_DIGEST");
  if(q.op==="ready"||q.op==="stop"){
-  if(q.permits.length!==0||q.wires.length!==0||proofPresent||reviewPresent||laterPresent)hold("CONTROL_SCOPE");return;
+  if(q.permits.length!==0||q.wires.length!==0||proofPresent||reviewPresent||laterPresent||standalonePresent)hold("CONTROL_SCOPE");return;
  }
- if(!["issue_lane","issue_proof","publish_lane","publish_proof","issue_conditional_t24_review","issue_conditional_later_review"].includes(q.op)||(role&&!ops[role].includes(q.op)))hold("ROLE_OPERATION");
+ if(!["issue_lane","issue_proof","publish_lane","publish_proof","issue_conditional_t24_review","issue_conditional_later_review","issue_standalone_independent","issue_standalone_pre","publish_standalone_pre"].includes(q.op)||(role&&!ops[role].includes(q.op)))hold("ROLE_OPERATION");
+ if(q.op==="issue_standalone_independent"||q.op==="issue_standalone_pre"||q.op==="publish_standalone_pre"){
+  if(!standalonePresent||reviewPresent||laterPresent||q.wires.length)hold("STANDALONE_REQUEST_SCOPE");
+  const v=q.standalone;
+  if(q.op==="publish_standalone_pre"){
+   if(proofPresent||q.permits.length||!exact(v,["publications"])||!v||!("publications" in v))return hold("STANDALONE_REQUEST_SCOPE");
+   checkStandaloneRows(v.publications,"wire");if(!v.publications.length)hold("STANDALONE_REQUEST_SCOPE");
+  }else{
+   const pre=q.op==="issue_standalone_pre";
+   if(!v||!("page" in v)||!exact(v,["page",...(pre?["independent"]:[])])||!proofPresent||
+      !q.conditionalSourceProof||typeof q.conditionalSourceProof!=="object"||Array.isArray(q.conditionalSourceProof)||
+      Buffer.byteLength(JSON.stringify(q.conditionalSourceProof))>MAX_CONDITIONAL_PROOF||!isConditionalPage(q.permits)||
+      q.permits.some(p=>p.horizon!=="T-6h")||!q.permits.some(isP7StandaloneConditionalT6))return hold("STANDALONE_REQUEST_SCOPE");
+   const ks=permitKeys(q.permits,s),page=v.page;
+   if(!exact(page,["reviewWire","tasks"])||!page?.reviewWire||!Array.isArray(page.tasks)||page.tasks.length!==ks.length||
+      !Array.isArray(page.reviewWire.page?.reviews)||page.reviewWire.page.reviews.length!==ks.length||
+      new Set(page.tasks.map(t=>t.taskPacketSha256)).size!==ks.length||
+      page.tasks.some((t,i)=>!exact(t,["permitSha256","taskPacketSha256","fieldProof"])||t.permitSha256!==ks[i]||!sha(t.taskPacketSha256)||
+       page.reviewWire.page.reviews[i].flightInstanceId!==q.permits[i].flightInstanceId))return hold("STANDALONE_TASK_SET");
+   checkWires(page.tasks.map(t=>({permitSha256:t.permitSha256,wire:t.fieldProof})),ks);
+   if(pre)checkStandaloneRows(v.independent,"reviews",page.tasks.filter((_,i)=>isP7StandaloneConditionalT6(q.permits[i])).map(t=>t.taskPacketSha256));
+  }
+  return;
+ }
+ if(standalonePresent)hold("STANDALONE_REQUEST_SCOPE");
  if(q.op==="issue_conditional_t24_review"||q.op==="issue_conditional_later_review"){
   const later=q.op==="issue_conditional_later_review",v=later?q.conditionalLaterReview:q.conditionalT24Review,a=v?.anchor,ids=v?.flightInstanceIds;
   if(reviewPresent===later||laterPresent!==later||!proofPresent||q.permits.length||q.wires.length||!exact(v,["anchor","flightInstanceIds",...(later?["horizon"]:[])])||
@@ -110,11 +138,34 @@ export function validateP7LocalPreRequest(input:unknown,s:P7LocalPreScope,role?:
  if(proofPresent!==(conditional&&q.op.startsWith("issue"))||proofPresent&&(!q.conditionalSourceProof||typeof q.conditionalSourceProof!=="object"||Array.isArray(q.conditionalSourceProof)||Buffer.byteLength(JSON.stringify(q.conditionalSourceProof))>MAX_CONDITIONAL_PROOF))hold("CONDITIONAL_INSTRUCTION_SCOPE");
  if(q.op.startsWith("publish"))checkWires(q.wires,ks);else if(q.wires.length)hold("SIGNER_NO_CALLER_WIRE");
 }
+function checkStandaloneRows(rows:unknown,kind:"reviews"|"wire",allowed?:readonly string[]){
+ const signed=(w:any)=>exact(w,["bodyBase64","signatureBase64"])&&typeof w.bodyBase64==="string"&&w.bodyBase64.length>=100&&w.bodyBase64.length<=32768&&
+   typeof w.signatureBase64==="string"&&/^[A-Za-z0-9+/]{86}==$/.test(w.signatureBase64);
+ const reviews=(w:P6StandaloneT6IndependentReviews)=>exact(w,["sourceFreezeWire","missingT24Wire"])&&signed(w.sourceFreezeWire)&&signed(w.missingT24Wire);
+ if(!Array.isArray(rows)||rows.length>MAX_PAGE||new Set(rows.map(r=>r?.taskPacketSha256)).size!==rows.length||
+    rows.some(r=>!exact(r,["taskPacketSha256",kind])||!sha(r.taskPacketSha256)||(allowed&&!allowed.includes(r.taskPacketSha256))||
+      (kind==="reviews"?!reviews(r.reviews):!exact(r.wire,["preWire","independentReviews"])||!signed((r.wire as P6StandaloneT6PreReviewWire).preWire)||!reviews(r.wire.independentReviews))))
+  hold("STANDALONE_WIRE_SET");
+}
 function validateResponse(raw:unknown,q:P7LocalPreRequest):OK{
  const x=raw as Response;
  if(!x||x.schema!=="v39.phase7.local-pre-handoff-response.v1"||x.requestSha256!==q.requestSha256||x.ok!==true||
-  !exact(x,["schema","requestSha256","ok","wires","committedCount",...(q.op==="issue_conditional_t24_review"?["conditionalReviewWire"]:q.op==="issue_conditional_later_review"?["conditionalLaterReviewWire"]:[])]))return hold("REMOTE_HOLD_NO_REPLAY");
- if(q.op==="issue_conditional_t24_review"){
+  !exact(x,["schema","requestSha256","ok","wires","committedCount",...(q.op==="issue_conditional_t24_review"?["conditionalReviewWire"]:q.op==="issue_conditional_later_review"?["conditionalLaterReviewWire"]:q.op==="issue_standalone_independent"||q.op==="issue_standalone_pre"?["standalone"]:[])]))return hold("REMOTE_HOLD_NO_REPLAY");
+ if(q.op==="issue_standalone_independent"||q.op==="issue_standalone_pre"){
+  const v=q.standalone,pre=q.op==="issue_standalone_pre",out=x.standalone;
+  if(!v||!("page" in v)||x.committedCount!==0||!Array.isArray(x.wires)||x.wires.length||!out||
+     !exact(out,[pre?"publications":"independent"]))return hold("STANDALONE_RESPONSE_SCOPE");
+  if(pre){
+   if(!("publications" in out)||!v.independent||out.publications.length!==v.independent.length)return hold("STANDALONE_RESPONSE_SCOPE");
+   checkStandaloneRows(out.publications,"wire",v.independent.map(r=>r.taskPacketSha256));
+  }else{
+   if(!("independent" in out))return hold("STANDALONE_RESPONSE_SCOPE");
+   checkStandaloneRows(out.independent,"reviews",v.page.tasks.filter((_,i)=>isP7StandaloneConditionalT6(q.permits[i])).map(t=>t.taskPacketSha256));
+  }
+ }else if(q.op==="publish_standalone_pre"){
+  const v=q.standalone;
+  if(!v||!("publications" in v)||!Array.isArray(x.wires)||x.wires.length||x.committedCount!==v.publications.length)return hold("STANDALONE_PUBLICATION_DENOMINATOR");
+ }else if(q.op==="issue_conditional_t24_review"){
   const w=x.conditionalReviewWire,v=q.conditionalT24Review;
   if(!v||x.committedCount!==0||!Array.isArray(x.wires)||x.wires.length||w===undefined)return hold("CONDITIONAL_REVIEW_RESPONSE_SCOPE");
   if(w!==null&&(!exact(w,["page","signatureBase64"])||!(/^[A-Za-z0-9+/]{86}==$/).test(w.signatureBase64)||
@@ -256,6 +307,20 @@ export function openP7LocalPrivatePreHandoff(input:{scope:P7LocalPreScope;paths:
   const q=makeP7LocalPreRequest(scope,"issue_conditional_later_review",[],[],proof,undefined,request);
   const got=await call(paths.lane,q);
   return validateResponse(got,q).conditionalLaterReviewWire!;
+ },async publishStandaloneT6PreReviews(permits:readonly P5Stage14SingleFlightPrePermit[],page:P5StandaloneT6FinalPage){
+  if(!permits.some(isP7StandaloneConditionalT6))return {committedCount:0};
+  if(!input.readConditionalInstructionProof)hold("CONDITIONAL_INSTRUCTION_SCOPE");
+  const proof=await input.readConditionalInstructionProof!(permits[0]);
+  const independentRequest=makeP7LocalPreRequest(scope,"issue_standalone_independent",permits,[],proof,undefined,undefined,{page});
+  const independentResponse=validateResponse(await call(paths.proof,independentRequest),independentRequest).standalone;
+  if(!independentResponse||!("independent" in independentResponse))return hold("STANDALONE_RESPONSE_SCOPE");
+  if(!independentResponse.independent.length)return {committedCount:0};
+  const laneRequest=makeP7LocalPreRequest(scope,"issue_standalone_pre",permits,[],proof,undefined,undefined,{page,independent:independentResponse.independent});
+  const laneResponse=validateResponse(await call(paths.lane,laneRequest),laneRequest).standalone;
+  if(!laneResponse||!("publications" in laneResponse))return hold("STANDALONE_RESPONSE_SCOPE");
+  const publishRequest=makeP7LocalPreRequest(scope,"publish_standalone_pre",[],[],undefined,undefined,undefined,{publications:laneResponse.publications});
+  const delivered=validateResponse(await call(paths.publisher,publishRequest),publishRequest);
+  return {committedCount:delivered.committedCount};
  },async readExactPermitProofs(permits:readonly P5Stage14SingleFlightPrePermit[]){
   const ks=permitKeys(permits,scope);
   // All four operations block on the exact immutable original preview.
