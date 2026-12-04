@@ -9,6 +9,7 @@ import type {PreFeatureInput} from "./preSnapshotBuilder_v3";
 import type {P5Stage14SingleFlightPrePermit} from "./phase5V0079SingleBoundFlightPreWriter_v39";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
 import type {Phase7CanonicalFieldDisposition} from "./phase7CanonicalFieldParity_v39";
+import {assertPhase7PreparedPreFragmentCommitment,type Phase7PreparedPreFragmentCommitment} from "./phase7PreFragmentTransaction_v39";
 const H=/^[a-f0-9]{64}$/;
 const digest=(x:unknown):x is string=>typeof x==="string"&&H.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
 const hold=(s:string):never=>{throw Error("HOLD_P7_SIGNED_PRE_PROOF_"+s);};
@@ -27,17 +28,24 @@ export interface Phase7VerifiedPreFieldProof{
  schema:"v39.phase7.separate-pre-field-proof.v1";
  manifestSha256:string;rightsSha256:string;policySha256:string;permitSha256:string;
  issuedAtUtc:string;validUntilUtc:string;fields:readonly FieldProof[];
+ /** Present only on newly prepared independent standalone conditional T6. */
+ preparedFragment?:Phase7PreparedPreFragmentCommitment;
 }
+export function isP7StandaloneConditionalT6(p:Readonly<P5Stage14SingleFlightPrePermit>){
+ return p.horizon==="T-6h"&&p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"&&!!p.reviewedStandaloneLaterNoT24&&!p.reviewedT24WitnessReceipt;
+}
+const proofKeys=(x:Phase7VerifiedPreFieldProof)=>["schema","manifestSha256","rightsSha256","policySha256","permitSha256","issuedAtUtc","validUntilUtc","fields",...(x&&Object.hasOwn(x,"preparedFragment")?["preparedFragment"]:[])];
 /** Exact signed PRE proof shape, checked before private mailbox storage.
  * Only canonical field names and digests are permitted; a signed extra
  * source value is not a field proof. This is not independent evidence or
  * field-policy approval. The consumer still binds the permit and policy. */
 export function assertPhase7PreProofMetadataShape(input:unknown): asserts input is Phase7VerifiedPreFieldProof {
  const x=input as Phase7VerifiedPreFieldProof;
- if(!exact(x,["schema","manifestSha256","rightsSha256","policySha256","permitSha256","issuedAtUtc","validUntilUtc","fields"])||
+ if(!exact(x,proofKeys(x))||
   x.schema!=="v39.phase7.separate-pre-field-proof.v1"||
   ![x.manifestSha256,x.rightsSha256,x.policySha256,x.permitSha256].every(digest)||
   !Array.isArray(x.fields)||x.fields.length>16)hold("METADATA_SHAPE");
+ if(Object.hasOwn(x,"preparedFragment"))assertPhase7PreparedPreFragmentCommitment(x.preparedFragment);
  const fields=new Set<string>();
  for(const f of x.fields){
   if(!exact(f,["field","selectedFeatureSha256","independentEvidenceSha256"])||
@@ -66,18 +74,22 @@ export function verifyPhase7SignedPreFieldProof(env:NodeJS.ProcessEnv,p:P5Stage1
  if(key.asymmetricKeyType!=="ed25519"||createHash("sha256").update(key.export({type:"spki",format:"der"})).digest("hex")!==env.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256||
   sig.length!==64||!verify(null,bytes,key,sig))hold("SIGNATURE");
  const x=JSON.parse(bytes.toString("utf8")) as Phase7VerifiedPreFieldProof;
- if(!exact(x,["schema","manifestSha256","rightsSha256","policySha256","permitSha256","issuedAtUtc","validUntilUtc","fields"])||
+ if(!exact(x,proofKeys(x))||
   x.schema!=="v39.phase7.separate-pre-field-proof.v1"||x.manifestSha256!==p.manifestSha256||
   x.rightsSha256!==p.expectedReviewedSourceRightsSha256||x.policySha256!==policySha256||
   x.permitSha256!==hashPhase7DurableCandidate(p)||!Array.isArray(x.fields)||x.fields.length>16||
   new Set(x.fields.map(f=>f.field)).size!==x.fields.length)hold("EXACT_PERMIT");
+ if(Object.hasOwn(x,"preparedFragment")){
+  assertPhase7PreparedPreFragmentCommitment(x.preparedFragment);
+  if(!isP7StandaloneConditionalT6(p))hold("PREPARED_FRAGMENT_SCOPE");
+ }
  const from=clock(x.issuedAtUtc),until=clock(x.validUntilUtc);
  const cutoff=clock(p.selectedTNativeUtc)-({"T-24h":86400000,"T-6h":21600000,"T-90m":5400000}[p.horizon]);
  if(!Number.isFinite(cutoff)||from>=until||until>cutoff||until-from>24*3600000)hold("PROSPECTIVE_WINDOW");
  for(const f of x.fields)if(!exact(f,["field","selectedFeatureSha256","independentEvidenceSha256"])||
   !digest(f.selectedFeatureSha256)||!digest(f.independentEvidenceSha256)||
   !dispositions.some(d=>d.field===f.field&&["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(d.disposition)))hold("FIELD_SCOPE");
- return Object.freeze({...x,fields:Object.freeze(x.fields.map(f=>Object.freeze({...f})))});
+ return Object.freeze({...x,fields:Object.freeze(x.fields.map(f=>Object.freeze({...f}))),...(x.preparedFragment?{preparedFragment:Object.freeze({...x.preparedFragment})}:{})});
 }
 /** Rebind the signed proof to the actual Stage14 selected values and DB issue
  * clock inside the transaction. Never accept an unrelated earlier field hash. */

@@ -111,11 +111,17 @@ export function buildPreSnapshot(input: PrePopulationInput): PreSnapshotOutcome 
   };
 }
 
-/** DB failures throw. A zero rowCount means only an expected idempotent conflict. */
+/** The existing insert also returns its exact identity when the same-transaction
+ * Packet B writer needs it. Other callers retain the original row-count API
+ * and INSERT-only privilege requirement. No conflict is treated as an insert. */
+type PreInsertPool = { query: (text: string, params: unknown[]) => Promise<{ rowCount: number | null; rows?: {id:string}[] }> };
+export function persistPreSnapshot(pool: PreInsertPool, snapshot: PreSnapshot): Promise<number>;
+export function persistPreSnapshot(pool: PreInsertPool, snapshot: PreSnapshot, returnId: true): Promise<string|null>;
 export async function persistPreSnapshot(
-  pool: { query: (text: string, params: unknown[]) => Promise<{ rowCount: number | null }> },
+  pool: PreInsertPool,
   snapshot: PreSnapshot,
-): Promise<number> {
+  returnId = false,
+): Promise<number|string|null> {
   const res = await pool.query(
     `INSERT INTO clean.flight_snapshots
        (flight_instance_id, prediction_state, horizon, prediction_cutoff_utc,
@@ -123,7 +129,8 @@ export async function persistPreSnapshot(
         fids_response_hash, schedule_version, frame_hash, config_hash,
         features_json, missingness_flags, builder_version, provenance_json)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,$15::jsonb)
-     ON CONFLICT (flight_instance_id, horizon, prediction_cutoff_utc) DO NOTHING`,
+     ON CONFLICT (flight_instance_id, horizon, prediction_cutoff_utc) DO NOTHING` +
+      (returnId ? " RETURNING id::text AS id" : ""),
     [snapshot.flightInstanceId, snapshot.predictionState, snapshot.horizon, snapshot.predictionCutoffUtc,
       snapshot.selectedTMilestoneUtc, snapshot.selectedTVersion, snapshot.populationQueryId,
       snapshot.provenance.fidsResponseHash, snapshot.provenance.scheduleVersion,
@@ -132,7 +139,12 @@ export async function persistPreSnapshot(
       JSON.stringify(snapshot.provenance.missingnessFlags), snapshot.provenance.builderVersion,
       JSON.stringify(snapshot.provenance)],
   );
-  return res.rowCount ?? 0;
+  if (!returnId) return res.rowCount ?? 0;
+  if (res.rowCount === 0 && res.rows?.length === 0) return null;
+  const id = res.rows?.[0]?.id;
+  if (res.rowCount !== 1 || res.rows?.length !== 1 || typeof id !== "string" || !/^[1-9][0-9]{0,17}$/.test(id))
+    throw Error("PRE_EXACT_INSERTED_SNAPSHOT_REQUIRED");
+  return id;
 }
 
 export const PRE_HORIZON_OFFSET_MIN: Record<PreHorizon, number> = {

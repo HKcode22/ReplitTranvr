@@ -101,8 +101,12 @@ hold(){ echo "HOLD_SOURCE_ONLY_CUTOVER stage=$stage reason=$1" >&2;exit 2; }
 trap 'echo "SOURCE_ONLY_CUTOVER_INTERRUPTED stage=$stage; inspect actual main and pins; never blindly replay" >&2' ERR
 if [[ "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY || "$MODE" == VERIFY_PAUSED_DAY8_SUCCESSOR_BINDINGS_READONLY ]];then trap 'hold READONLY_VERIFICATION_UNACKNOWLEDGED' ERR;fi
 gh(){ ( unset DATABASE_URL V39_DATABASE_RUNTIME_URL; command gh "$@" ); }
-[[ ( "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_SUCCESSOR || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_979 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_980 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_980 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_981 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_981 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_982 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_982 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_983 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_983 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_984 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_984 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_985 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_985 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_986 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_986 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_987 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_987 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_DAY8_SUCCESSOR || "$MODE" == VERIFY_PAUSED_DAY8_SUCCESSOR_BINDINGS_READONLY || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_990 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_990 ) && "$H" =~ ^[a-f0-9]{40}$ && "$#" == 2 ]] || hold EXACT_MODE
-[[ "$(gh api user --jq .login)" == HKcode22 ]] || hold OWNER
+if [[ "$MODE" == VERIFY_PAUSED_CUTOVER_EVIDENCE ]];then
+ [[ "$#" == 5 && "$H" =~ ^[a-f0-9]{40}$ && "$3" =~ ^[a-f0-9]{40}$ && -r "$4" && -r "$5" ]] || hold EXACT_EVIDENCE_SCOPE
+else
+ [[ ( "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_SUCCESSOR || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_979 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_980 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_980 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_981 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_981 || "$MODE" == DEPLOY_EXACT_REVIEWED_SOURCE_ONLY_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_SOURCE_ONLY_TARGET_982 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_982 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_982 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_983 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_983 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_984 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_984 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_985 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_985 || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_986 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_986 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_986_READONLY || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_987 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_987 || "$MODE" == VERIFY_EXACT_MERGED_PAUSED_TARGET_987_READONLY || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_DAY8_SUCCESSOR || "$MODE" == VERIFY_PAUSED_DAY8_SUCCESSOR_BINDINGS_READONLY || "$MODE" == DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_990 || "$MODE" == RECOVER_EXACT_MERGED_PAUSED_TARGET_990 ) && "$H" =~ ^[a-f0-9]{40}$ && "$#" == 2 ]] || hold EXACT_MODE
+ [[ "$(gh api user --jq .login)" == HKcode22 ]] || hold OWNER
+fi
 main(){ gh api "repos/$1/git/ref/heads/main" --jq .object.sha; }
 tree(){ gh api "repos/$1/git/commits/$2" --jq .tree.sha; }
 TMP="$(mktemp -d)"
@@ -624,10 +628,13 @@ wait_all_quiet(){
 }
 # The durable queue retains terminal history; requiring an empty table
 # would prohibit every future safe deployment after the first genuine PRE.
-# Do not waive ambiguous writes or quarantined tasks.
+# Ordinary/source-enabled releases retain the strict historical custody
+# predicate. A verified paused code-only cutover may preserve *expired*,
+# isolated QUARANTINED history without claiming a write outcome or replay.
 cutover_pre_tasks_ok(){
- local j="$1"
- jq -es '
+ local j="$1" disposition="${2:-STRICT}"
+ [[ "$disposition" == STRICT || "$disposition" == PAUSED_CODE_ONLY ]] || return 1
+ jq -es --arg disposition "$disposition" '
   ([.[]|select(.status=="P6_SOURCE_RESERVATION_AND_STOP_READONLY")]) as $s |
   ([.[]|select(.status=="P6_PRIVATE_PACKET_AND_PRE_TASK_CUSTODY_READONLY")]) as $t |
   ($s|length)==1 and ($t|length)==1 and
@@ -643,7 +650,11 @@ cutover_pre_tasks_ok(){
     (.tasks_with_snapshot_ref|type=="number" and .>=0 and .==floor) and
     (.linked_cutoff_safe_verified|type=="number" and .>=0 and .==floor) and
     ((.state=="VERIFIED_ON_TIME" and .tasks_with_snapshot_ref==.tasks and .linked_cutoff_safe_verified==.tasks) or
-     (.state=="MISSED" and .tasks_with_snapshot_ref==0 and .linked_cutoff_safe_verified==0)))
+     (.state=="MISSED" and .tasks_with_snapshot_ref==0 and .linked_cutoff_safe_verified==0) or
+     ($disposition=="PAUSED_CODE_ONLY" and .state=="QUARANTINED" and
+      .tasks_with_snapshot_ref==0 and .linked_cutoff_safe_verified==0 and
+      (.quarantined_expired_isolated|type=="number" and .>=0 and .==floor) and
+      .quarantined_expired_isolated==.tasks)))
  ' <<<"$j" >/dev/null
 }
 # #980 final local wall clock is only a conservative freshness guard;
@@ -727,6 +738,18 @@ verify_paused_recovery(){
  ' "$TMP/paused-recovery" >/dev/null || hold PAUSED_RECOVERY_INVARIANTS_UNVERIFIED
 }
 blob(){ gh api "repos/$R/git/blobs/$1" --jq .content | base64 --decode > "$2"; [[ "$(git hash-object "$2")" == "$1" ]] || hold BLOB_MISMATCH; }
+# A local evidence-only entrypoint for the existing coordinated owner release.
+# Reuse the original task and freshness guards; no API, dispatch or mutation.
+if [[ "$MODE" == VERIFY_PAUSED_CUTOVER_EVIDENCE ]];then
+ cutover_pre_tasks_ok "$(cat "$5")" PAUSED_CODE_ONLY || hold STOP_OR_UNSETTLED_PRE_TASKS
+ observed="$(jq -ser '.[]|select(.status=="P6_SOURCE_RESERVATION_AND_STOP_READONLY")|.at' "$5")"
+ fresh_paused_cutover "$(cat "$4")" "$observed" "$H" "$3" || hold PAUSE_EVIDENCE_STALE_OR_ACTIVE
+ jq -sc '
+  [.[]|select(.status=="P6_PRIVATE_PACKET_AND_PRE_TASK_CUSTODY_READONLY")|.tasks[]|select(.state=="QUARANTINED")|{horizon,tasks,quarantined_expired_isolated}] |
+  {status:"PAUSED_CUTOVER_QUARANTINE_PRESERVED_NO_REPLAY",quarantinedGroups:.,scientificAcceptance:false,phase6PaidGo:false,productionWrites:0}' "$5"
+ echo PAUSED_CUTOVER_EVIDENCE_VERIFIED_READONLY
+ exit 0
+fi
 RETENTION_BASELINE_SCOPE=()
 if [[ ( "$TARGET_PR" == 985 || "$TARGET_PR" == 986 || "$TARGET_PR" == 987 || "$TARGET_PR" == 989 || "$TARGET_PR" == 990 ) && "$ROUTE_MODE" == PAUSED ]];then RETENTION_BASELINE_SCOPE=(PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP);fi
 if [[ "$TARGET_PR" == 986 || "$TARGET_PR" == 987 ]];then

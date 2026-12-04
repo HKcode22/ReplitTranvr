@@ -143,7 +143,7 @@ export function openP7ExactSourcePreProofProducer(env:NodeJS.ProcessEnv,proofSig
  const underlying=new Pool({connectionString:a.sourceUrl,max:1,connectionTimeoutMillis:8000,query_timeout:25000,application_name:"p7_exact_source_pre_proof_issuer",options:"-c default_transaction_read_only=on"});
  const pool=makeP5Stage28DedicatedRolePool(underlying,{group:"source",reviewedDedicatedLogin:P5_E_V0079_SOURCE_READONLY_LOGIN_V39,forbiddenApplicationLogin:"phase5_runtime_application_login"});
  try{
-  const port=createPhase7IndependentPreProofPort({env,policySha256:a.policy.reviewSha256,dispositions:a.policy.dispositions,
+  const port=createPhase7IndependentPreProofPort({env,policySha256:a.policy.reviewSha256,dispositions:a.policy.dispositions,preservationPolicy:a.policy,
    evidenceAuthorityPublicKey:a.authority,proofSigningKey,forbiddenSignerFingerprints:a.forbiddenSignerFingerprints,
    reader:{
     async readExactLaneEvidence(p){

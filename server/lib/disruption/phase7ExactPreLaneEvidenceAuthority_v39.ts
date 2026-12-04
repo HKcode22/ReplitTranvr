@@ -180,14 +180,14 @@ export function openP7ActualPreLaneEvidenceAuthority(env:NodeJS.ProcessEnv,signe
   const raw=env.P6_NONPAID_DAILY_POLICY_BASE64??"",policyBytes=Buffer.from(raw,"base64");
   if(policyBytes.toString("base64")!==raw||sha(policyBytes)!==env.P6_NONPAID_DAILY_POLICY_SHA256)return hold("CONDITIONAL_LATER_POLICY_BYTES");
   const v=JSON.parse(policyBytes.toString("utf8"))?.nativeLaterReview,ct=v?.t24Custody,cfg=v?.selectedTConfig,q=scope.source;
-  if(!ct||!cfg||q.manifestSha256!==meta.trust.manifestSha256||q.rightsReviewSha256!==meta.trust.rightsSha256||
+  if(!cfg||q.manifestSha256!==meta.trust.manifestSha256||q.rightsReviewSha256!==meta.trust.rightsSha256||
      q.reviewedReleaseSha256!==meta.trust.releaseSha256)return hold("CONDITIONAL_LATER_POLICY_SCOPE");
   const c=await metaConnect();
   try{
    const result=await issueP5ConditionalLaterSignedReviewPage(pool,{connect:metaConnect},scope,ids,
-    {readerClient:c,trust:{...ct,runDayIndex:q.runDayIndex,reviewedCodeSha,manifestSha256:q.manifestSha256,
+    {readerClient:c,...(ct!=null?{trust:{...ct,runDayIndex:q.runDayIndex,reviewedCodeSha,manifestSha256:q.manifestSha256,
      rightsSha256:q.rightsReviewSha256,releaseSha256:q.reviewedReleaseSha256,expectedFrameSha256:v.frameSha256,
-     expectedConfigSha256:v.configSha256,expectedSelectedTVersion:cfg.milestone+":"+cfg.version+":"+cfg.artifactHash},
+     expectedConfigSha256:v.configSha256,expectedSelectedTVersion:cfg.milestone+":"+cfg.version+":"+cfg.artifactHash}}:{}),
      scope:{privateT24CustodyApproved:true,existingPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",expectedSessionLogin:meta.login}},
     {policyBytes,expectedPolicySha256:env.P6_NONPAID_DAILY_POLICY_SHA256??"",expectedReviewedCodeSha:reviewedCodeSha,
      expectedReviewerFingerprintSha256:fp,forbiddenSignerFingerprints:[...new Set([...a.forbiddenSignerFingerprints,...additionalForbidden])],signer,env});

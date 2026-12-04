@@ -1,10 +1,13 @@
 import type {Pool,PoolClient} from "pg";
-import {persistPhase7BoundPreFragmentInTransaction,inspectPhase7PreFragmentReader,verifyPhase7PreFragmentReadback,type Phase7ProspectivePrePreservationPolicy,type Phase7BoundPreTransactionInput} from "../server/lib/disruption/phase7PreFragmentTransaction_v39";
+import {preparePhase7BoundPreFragment,persistPhase7BoundPreFragmentInTransaction,inspectPhase7PreFragmentReader,verifyPhase7PreFragmentReadback,type Phase7ProspectivePrePreservationPolicy,type Phase7BoundPreTransactionInput} from "../server/lib/disruption/phase7PreFragmentTransaction_v39";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {preparePhase7BoundPrePreservation,type Phase7BoundPrePreservationRequest} from "../server/lib/disruption/phase7BoundPrePreservation_v39";
 import {P5_E_ALLOWED_PRE_FEATURES} from "../server/lib/disruption/phase5AmendmentEAsOfFeatureSelectionOffline_v39";
 import {selectP5EStage14BoundRouteFeatures} from "../server/lib/disruption/phase5AmendmentEStage14BoundRouteFeatures_v39";
-import {createHash} from 'node:crypto';
+import {createHash,generateKeyPairSync,sign} from 'node:crypto';
+import {createPhase7IndependentPreProofPort,type Phase7AuthenticatedLaneReceipt} from "../server/lib/disruption/phase7IndependentPreProofIssuer_v39";
+import {verifyPhase7SignedPreFieldProof} from "../server/lib/disruption/phase7SignedPreFieldProof_v39";
+import type {P5Stage14SingleFlightPrePermit} from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
 import {describe, expect, it} from 'vitest';
 import {
   transformPhase7ReviewedSourceDecisions,
@@ -379,6 +382,39 @@ describe("native FIDS status grouping candidate: exact public contract domain, n
   expect(known.audit.counts.reported_pre_departure_status).toMatchObject({present:1,preserved:1,lost:0,falsePresence:0});
   const absent=preparePhase7BoundPrePreservation(c,p,{...request,features:[]});
   expect(absent.audit.counts.reported_pre_departure_status).toMatchObject({present:0,preserved:0,lost:0,falsePresence:0});
+ });
+ it("S012 independent exact T6 proof freezes the actual derived packet identity before Stage14",async()=>{
+  const {c,p}=make();c.cohortBucketCount=31;
+  const at="2026-11-21T05:30:00.000Z",cutoffUtc="2026-11-21T06:00:00.000Z",selectedNativeTUtc="2026-11-21T12:00:00.000Z",sourceExpiresAtUtc="2026-11-22T04:00:00.000Z";
+  const dispositions:Phase7BoundPrePreservationRequest["dispositions"]=P5_E_ALLOWED_PRE_FEATURES.map(field=>{
+   const f=p.fields.find(v=>v.role==="feature"&&v.sourceField===field);
+   return f?{field,disposition:"REVIEWED_DERIVED_BUCKET",outputField:f.outputField,reviewSha256:f.transformEvidenceSha256}:{field,disposition:"INDEPENDENT_SOURCE_EXACT_LANE",outputField:null,reviewSha256:sha("review "+field)};
+  });
+  const manifestSha256=sha("manifest"),rightsSha256=sha("rights"),queryDigestSha256=sha("query");
+  const review:Phase7ProspectivePrePreservationPolicy={schema:"v39.phase7.prospective-pre-preservation-review.v1",manifestSha256,rightsSha256,contractSha256:hashPhase7DurableCandidate(c),profileSha256:hashPhase7DurableCandidate(p),dispositionsSha256:hashPhase7DurableCandidate(dispositions),mappingHours:24,researchExpiryUtc:c.researchExpiryUtc,approvedForPreDurableStorage:true,boundedSameLegLinkApproved:true};
+  const policy={contract:c,profile:p,dispositions,review,reviewSha256:hashPhase7DurableCandidate(review)};
+  const permit={manifestSha256,expectedReviewedSourceRightsSha256:rightsSha256,queryDigestSha256,runDayIndex:1,horizon:"T-6h",selectedTNativeUtc:selectedNativeTUtc,identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",reviewedStandaloneLaterNoT24:{missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED"}} as P5Stage14SingleFlightPrePermit;
+  const features:Phase7BoundPrePreservationRequest["features"]=[{featureName:"reported_pre_departure_status",value:"Boarding",informationAvailableAt:new Date("2026-11-21T05:10:00.000Z"),source:"AERODATABOX_FIDS",sourceVersion:sha("original")}];
+  const lane=generateKeyPairSync("ed25519"),proof=generateKeyPairSync("ed25519");
+  const fp=(k:typeof lane.publicKey)=>createHash("sha256").update(k.export({type:"spki",format:"der"})).digest("hex");
+  const env={V39_P5_MANIFEST_SHA256:manifestSha256,V39_P5_RIGHTS_SHA256:rightsSha256,P6_PHASE7_PRE_PROOF_ISSUER_APPROVED:"1",P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:policy.reviewSha256,P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:fp(lane.publicKey),P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:fp(proof.publicKey),P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(proof.publicKey.export({type:"spki",format:"pem"})).toString("base64")};
+  const laneReceipt:Phase7AuthenticatedLaneReceipt={schema:"v39.phase7.independent-pre-lane-readback.v1",manifestSha256,rightsSha256,policySha256:policy.reviewSha256,permitSha256:hashPhase7DurableCandidate(permit),sourceExpiresAtUtc,reviewedAtUtc:"2026-11-21T05:20:00.000Z",validUntilUtc:cutoffUtc,fields:[]};
+  const laneBytes=Buffer.from(JSON.stringify(laneReceipt));
+  const reader={readExactLaneEvidence:async()=>({selectedFeatures:features,wire:{payloadBase64:laneBytes.toString("base64"),signatureBase64:sign(null,laneBytes,lane.privateKey).toString("base64")}}),readDatabaseClockUtc:async()=>at};
+  const port=createPhase7IndependentPreProofPort({env,policySha256:policy.reviewSha256,dispositions,preservationPolicy:policy,evidenceAuthorityPublicKey:lane.publicKey,proofSigningKey:proof.privateKey,forbiddenSignerFingerprints:[],reader});
+  const wires=await port.readExactPermitProofs([permit]);
+  const verified=verifyPhase7SignedPreFieldProof(env,permit,policy.reviewSha256,dispositions,wires.get(hashPhase7DurableCandidate(permit)));
+  expect(verified.preparedFragment).toBeDefined();
+  const x={...policy,manifestSha256,rightsSha256,queryDigestSha256,runDayIndex:1,selectedNativeTUtc,cutoffUtc,issuedAtUtc:"2026-11-21T05:59:00.000Z",sourceExpiresAtUtc,horizon:"T-6h" as const,features,separatelyVerifiedFields:[]};
+  const finalAt="2026-11-21T05:59:01.000Z",commitment=verified.preparedFragment!;
+  const replay=preparePhase7BoundPreFragment(x,finalAt,commitment);
+  expect(replay).toMatchObject(commitment);
+  expect(preparePhase7BoundPreFragment(x,finalAt).packetSha256).not.toBe(commitment.packetSha256);
+  let inserts=0;
+  const db={query:async()=>({rows:[{at:new Date(finalAt),isolation:"serializable",ro:"off"}]})} as unknown as PoolClient;
+  await expect(persistPhase7BoundPreFragmentInTransaction(db,{...x,preparedFragment:commitment,features:features.map(f=>({...f,value:"Departed"})),insertSnapshot:async()=>{inserts++;return "1";}})).rejects.toThrow("prepared-fragment-drift");
+  expect(inserts).toBe(0);
+  expect(()=>preparePhase7BoundPreFragment(x,finalAt,{...commitment,packetId:commitment.rowId})).toThrow("prepared-fragment-commitment");
  });
  it("keeps the independent approval and as-of fences",()=>{
   const {c,p,status}=make();

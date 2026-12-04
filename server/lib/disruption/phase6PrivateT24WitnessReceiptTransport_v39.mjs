@@ -24,9 +24,14 @@ function trustCheck(t){
   !Number.isSafeInteger(t.maximumRetentionHours)||t.maximumRetentionHours<1||t.maximumRetentionHours>168||
   utc(t.policyValidUntilUtc)<=utc(t.policyValidFromUtc))fail("NO_PINNED_CUSTODY_TRUST");
 }
+function custodyPathForScope(t){
+ if(!t||!SHA.test(t.manifestSha256??"")||!Number.isSafeInteger(t.runDayIndex)||t.runDayIndex<1||t.runDayIndex>31||
+  typeof t.flightInstanceId!=="string"||!ID.test(t.flightInstanceId))fail("EXACT_CUSTODY_PATH_SCOPE");
+ return "data-collection/phase5/frozen/t24w_"+hash(JSON.stringify([t.manifestSha256,t.runDayIndex,t.flightInstanceId]))+".json";
+}
 export function p6T24WitnessCustodyPath(trust){
  trustCheck(trust);
- return "data-collection/phase5/frozen/t24w_"+hash(JSON.stringify([trust.manifestSha256,trust.runDayIndex,trust.flightInstanceId]))+".json";
+ return custodyPathForScope(trust);
 }
 export function p6T24WitnessCustodyPreimage(review){return Buffer.concat([Buffer.from(DOMAIN),Buffer.from(JSON.stringify(review),"utf8")]);}
 function json(bytes,max){
@@ -130,16 +135,24 @@ export async function readP6T24WitnessCustodyOnce({client,trust,scope}){
  * A missing custody row is NOT missing T24; only the separate actual PRE
  * and witness read can establish absence. Invalid/expired stored rows
  * remain unresolved, never synthesize or backdate a receipt. */
-export async function readP6T24WitnessCustodyBatch({client,trusts,scope}){
+export async function readP6T24WitnessCustodyBatch({client,trusts,presenceScopes,scope}){
  scopeCheck(scope,"reader");
- if(!Array.isArray(trusts)||trusts.length<1||trusts.length>96)fail("UNBOUNDED_CUSTODY_BATCH");
- const byPath=new Map(),first=trusts[0];
- const stable=["runDayIndex","reviewedCodeSha","manifestSha256","rightsSha256","releaseSha256","policySha256",
+ // The separately approved standalone path needs to know whether an
+ // original custody row EXISTS, not to authenticate an unavailable T24
+ // signing policy. Never interpret an existing row as missing evidence.
+ const presenceOnly=presenceScopes!==undefined;
+ if(presenceOnly&&trusts!==undefined)fail("CUSTODY_BATCH_MODE");
+ const selected=presenceOnly?presenceScopes:trusts;
+ if(!Array.isArray(selected)||selected.length<1||selected.length>96)fail("UNBOUNDED_CUSTODY_BATCH");
+ const byPath=new Map(),first=selected[0];
+ const stable=presenceOnly?["runDayIndex","manifestSha256"]:["runDayIndex","reviewedCodeSha","manifestSha256","rightsSha256","releaseSha256","policySha256",
   "reviewerFingerprintSha256","reviewerPublicKeyPem","expectedFrameSha256","expectedConfigSha256","expectedSelectedTVersion",
   "maximumRetentionHours","policyValidFromUtc","policyValidUntilUtc"];
- for(const t of trusts){
-  trustCheck(t);
-  const path=p6T24WitnessCustodyPath(t);
+ for(const t of selected){
+  if(presenceOnly){
+   if(!keys(t,["runDayIndex","manifestSha256","flightInstanceId"])||!/^leg:g5a:[a-f0-9]{64}$/.test(t.flightInstanceId??""))fail("CONDITIONAL_PRESENCE_SCOPE");
+  }else trustCheck(t);
+  const path=custodyPathForScope(t);
   if(byPath.has(path)||stable.some(k=>t[k]!==first[k]))fail("CROSS_SCOPE_OR_DUPLICATE_CUSTODY_BATCH");
   byPath.set(path,t);
  }
@@ -148,9 +161,9 @@ export async function readP6T24WitnessCustodyBatch({client,trusts,scope}){
   await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
   await client.query("SET LOCAL statement_timeout='12000ms'");await client.query("SET LOCAL lock_timeout='2000ms'");
   const now=await readP6DayEpochRestrictedReaderClock(client,scope.expectedSessionLogin);
-  const out=await client.query("SELECT "+T24_READ_FIELDS+" FROM "+TABLE+" WHERE logical_path=ANY($1::text[]) LIMIT $2",
-   [[...byPath.keys()],trusts.length+1]);
-  if(!Array.isArray(out.rows)||out.rowCount!==out.rows.length||out.rows.length>trusts.length)fail("CUSTODY_BATCH_CARDINALITY");
+  const out=await client.query("SELECT "+(presenceOnly?"logical_path":T24_READ_FIELDS)+" FROM "+TABLE+" WHERE logical_path=ANY($1::text[]) LIMIT $2",
+   [[...byPath.keys()],selected.length+1]);
+  if(!Array.isArray(out.rows)||out.rowCount!==out.rows.length||out.rows.length>selected.length)fail("CUSTODY_BATCH_CARDINALITY");
   const rows=new Map();
   for(const x of out.rows){
    if(!byPath.has(x.logical_path)||rows.has(x.logical_path))fail("CUSTODY_BATCH_UNREVIEWED_OR_DUPLICATE_ROW");
@@ -160,6 +173,9 @@ export async function readP6T24WitnessCustodyBatch({client,trusts,scope}){
   for(const [path,t] of byPath){
    const row=rows.get(path);
    if(!row){decisions.push(Object.freeze({flightInstanceId:t.flightInstanceId,status:"CUSTODY_ABSENT_NOT_NEGATIVE_T24_EVIDENCE"}));continue;}
+   if(presenceOnly){
+    decisions.push(Object.freeze({flightInstanceId:t.flightInstanceId,status:"CUSTODY_INVALID_OR_EXPIRED_UNRESOLVED",reason:"HOLD_P6_T24_CUSTODY_PRESENT_WITHOUT_REVIEW_TRUST"}));continue;
+   }
    try{
     const {receipt}=verifyP6StoredT24CustodyRow(row,t,now);
     decisions.push(Object.freeze({flightInstanceId:t.flightInstanceId,status:"EXACT_CUSTODY_RECEIPT_AWAIT_SCIENTIFIC_REVIEW",receipt:Object.freeze(receipt)}));
@@ -172,7 +188,7 @@ export async function readP6T24WitnessCustodyBatch({client,trusts,scope}){
   await client.query("ROLLBACK");tx=false;
   const count=s=>decisions.filter(x=>x.status===s).length;
   const result={status:"BOUNDED_T24_PRIVATE_CUSTODY_READ_ONLY_NOT_SCIENTIFIC_REVIEW",runDayIndex:first.runDayIndex,
-   observedDbClockUtc:now,requestedCount:trusts.length,
+   observedDbClockUtc:now,requestedCount:selected.length,
    verifiedCount:count("EXACT_CUSTODY_RECEIPT_AWAIT_SCIENTIFIC_REVIEW"),absentCount:count("CUSTODY_ABSENT_NOT_NEGATIVE_T24_EVIDENCE"),
    unresolvedCount:count("CUSTODY_INVALID_OR_EXPIRED_UNRESOLVED"),scientificReviewCompleted:false,
    mayLaunchLaterPreAutomatically:false,providerCalls:0,databaseWrites:0,phase6PaidGo:false};

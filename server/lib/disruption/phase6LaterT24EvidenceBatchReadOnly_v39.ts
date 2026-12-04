@@ -338,8 +338,13 @@ export async function readP6ConditionalLaterT24EvidencePage(
  expectedReviewedCodeSha:string;expectedProtocolSha256:string;expectedContentUseReviewSha256:string;
  expectedFrameSha256:string;expectedConfigSha256:string;expectedSelectedTVersion:string;
  conditionalMetadataReaderLogin?:string;
- },custody:PendingStoredT24Custody){
+ /** Only the existing independently reviewed standalone protocol can
+  * permit the presence-only path; it does not authorize a new PRE. */
+ standaloneNoT24ProtocolSha256?:string;
+ },custody:Omit<PendingStoredT24Custody,"trust">&{trust?:PendingStoredT24Custody["trust"]}){
  const q=sourceScope?.source,t=custody?.trust;
+ const presenceOnly=t===undefined&&!!scope?.conditionalMetadataReaderLogin&&H.test(scope.standaloneNoT24ProtocolSha256??"")&&
+  scope.standaloneNoT24ProtocolSha256!==scope.expectedProtocolSha256;
  if(!q||!scope||scope.independentConditionalLaterEvidenceReadApproved!==true||scope.existingPaidDispatchApproved!==false||
     !["T-6h","T-90m"].includes(q.horizon)||!/^([a-f0-9]{40})$/.test(scope.expectedReviewedCodeSha??"")||
     ![scope.expectedProtocolSha256,scope.expectedContentUseReviewSha256,scope.expectedFrameSha256,scope.expectedConfigSha256].every(x=>H.test(x??""))||
@@ -348,9 +353,9 @@ export async function readP6ConditionalLaterT24EvidencePage(
     typeof scope.expectedSelectedTVersion!=="string"||scope.expectedSelectedTVersion.length<10||
     !Array.isArray(requestedFlightInstanceIds)||requestedFlightInstanceIds.length<1||requestedFlightInstanceIds.length>96||
     new Set(requestedFlightInstanceIds).size!==requestedFlightInstanceIds.length||requestedFlightInstanceIds.some(x=>!/^leg:g5a:[a-f0-9]{64}$/.test(x))||
-    !t||t.independentT24CustodyTrustApproved!==true||t.runDayIndex!==q.runDayIndex||t.reviewedCodeSha!==scope.expectedReviewedCodeSha||
+    (!presenceOnly&&(!t||t.independentT24CustodyTrustApproved!==true||t.runDayIndex!==q.runDayIndex||t.reviewedCodeSha!==scope.expectedReviewedCodeSha||
     t.manifestSha256!==q.manifestSha256||t.rightsSha256!==q.rightsReviewSha256||t.releaseSha256!==q.reviewedReleaseSha256||
-    t.expectedFrameSha256!==scope.expectedFrameSha256||t.expectedConfigSha256!==scope.expectedConfigSha256||t.expectedSelectedTVersion!==scope.expectedSelectedTVersion)
+    t.expectedFrameSha256!==scope.expectedFrameSha256||t.expectedConfigSha256!==scope.expectedConfigSha256||t.expectedSelectedTVersion!==scope.expectedSelectedTVersion)))
   return hold("CONDITIONAL_EXACT_SCOPE");
  const actual=await readP5ConditionalLaterIdentityInventory(sourcePool,sourceScope);
  const members=new Map(actual.memberReview.privateReviewProposals.map(p=>[p.flightInstanceId,p]));
@@ -365,7 +370,9 @@ export async function readP6ConditionalLaterT24EvidencePage(
    return hold("CONDITIONAL_MEMBER_CUTOFF_DRIFT");
   return {source:{flightInstanceId:id,selectedTNativeUtc:p.selectedTNativeUtc,ownPreCutoffUtc:p.predictionCutoffUtc,horizon:p.horizon}};
  });
- const got=await readP6T24WitnessCustodyBatch({client:custody.readerClient,trusts:requestedFlightInstanceIds.map(flightInstanceId=>({...t,flightInstanceId})),scope:custody.scope});
+ const got=await readP6T24WitnessCustodyBatch({client:custody.readerClient,scope:custody.scope,...(presenceOnly?
+  {presenceScopes:requestedFlightInstanceIds.map(flightInstanceId=>({manifestSha256:q.manifestSha256,runDayIndex:q.runDayIndex,flightInstanceId}))}:
+  {trusts:requestedFlightInstanceIds.map(flightInstanceId=>({...t!,flightInstanceId}))})});
  if(utc(got.observedDbClockUtc)<utc(actual.observedDbClockUtc))return hold("CONDITIONAL_CUSTODY_CLOCK_REGRESSION");
  const byReceipt=new Map<string,ReviewReceipt>(),unresolved:string[]=[];
  for(const x of got.privateDecisions){

@@ -28,7 +28,15 @@ export async function runP5CdGithubLeaseWatchdogMain(
    group:"pre",reviewedDedicatedLogin:"phase5_p30_pre_login_20261107",
    forbiddenApplicationLogin:"phase5_runtime_application_login"
   });
-  return await runP5CdGithubLeaseWatchdog(env,pre);
+  // Both the live privilege readback and bounded reaper use the same
+  // already authenticated dedicated session. The adapter still destroys
+  // it on release; never reconnect/retry an uncertain reaper result.
+  const session=await pre.connect();
+  try{
+   return await runP5CdGithubLeaseWatchdog(env,session);
+  }finally{
+   session.release();
+  }
  }finally{
   await raw.end().catch(()=>{});
  }

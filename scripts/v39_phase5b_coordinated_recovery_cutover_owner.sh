@@ -17,7 +17,11 @@ B=9bc4bb025830c0e83602a6ced8005e443b5710c5
 stage=ADMISSION
 hold(){ echo "HOLD_P5B_COORDINATED_CUTOVER stage=$stage reason=$1" >&2;exit 2; }
 trap 'echo "P5B_CUTOVER_INTERRUPTED stage=$stage; inspect exact PR and pins; no automatic paid resume" >&2' ERR
-[[ ( "${1:-}" == DEPLOY_EXACT_TESTED_RECOVERY_PAUSED_ONLY || "${1:-}" == ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY ) && "$H" =~ ^[a-f0-9]{40}$ ]] || hold EXACT_MODE
+if [[ "${1:-}" == ADOPT_EXACT_OWNER_PAUSED_TARGET_ONLY ]];then
+ [[ "$#" == 3 && "$H" =~ ^[a-f0-9]{40}$ && -f "$3" && -r "$3" ]] || hold EXACT_RELEASE_SCOPE
+else
+ [[ ( "${1:-}" == DEPLOY_EXACT_TESTED_RECOVERY_PAUSED_ONLY || "${1:-}" == ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY ) && "$H" =~ ^[a-f0-9]{40}$ ]] || hold EXACT_MODE
+fi
 [[ "$(gh api user --jq .login)" == HKcode22 ]] || hold OWNER
 main(){ gh api "repos/$1/git/ref/heads/main" --jq .object.sha; }
 tree(){ gh api "repos/$1/git/commits/$2" --jq .tree.sha; }
@@ -258,6 +262,162 @@ pin_set(){
 }
 
 stage=EXACT_BOTH_CI_AND_PAUSED_PRECHECK
+# BEGIN GENERIC PAUSED TARGET ADOPTION
+# Explicit authenticated owner, independently enumerated exact CI scope,
+# immutable candidate bytes, same-repository target-only release. No
+# automatic review/promotion, paid or policy authority, relay code merge,
+# migration, replay or additional release approval system.
+generic_scope(){
+ local file="$1"
+ [[ "$(wc -c < "$file")" -le 65536 ]] || hold RELEASE_SCOPE_SIZE
+ cp -- "$file" "$TMP/scope.json"
+ jq -se --arg h "$H" '
+ length==1 and (.[0] | type=="object" and
+ (keys|sort)==["base","ci","head","pullRequest","relay"] and
+ .head==$h and .ci.head==$h and
+ (.base|type=="string" and test("^[0-9a-f]{40}$")) and .base!=$h and
+ (.relay|type=="string" and test("^[0-9a-f]{40}$")) and
+ (.pullRequest|type=="number" and .>=1 and .<=2147483647 and .==floor) and
+ (.ci|type=="object"))' "$TMP/scope.json" >/dev/null || hold EXACT_RELEASE_SCOPE
+ OLD="$(jq -er .base "$TMP/scope.json")"
+ ROLD="$(jq -er .relay "$TMP/scope.json")"
+ TARGET_PR="$(jq -er .pullRequest "$TMP/scope.json")"
+ jq -e .ci "$TMP/scope.json" > "$TMP/ci-scope.json"
+}
+generic_fetch(){
+ local path="$1" dest="$2" meta blob
+ meta="$(gh api "repos/$R/contents/$path?ref=$H")" || hold RELEASE_HELPER_UNAVAILABLE
+ blob="$(jq -er --arg p "$path" '
+ select(.type=="file" and .path==$p and .encoding=="base64" and
+ (.size|type=="number" and .>0 and .<=1048576 and .==floor) and
+ (.sha|type=="string" and test("^[0-9a-f]{40}$")) and
+ (.content|type=="string"))|.sha' <<<"$meta")" || hold RELEASE_HELPER_METADATA
+ jq -er .content <<<"$meta" | base64 --decode > "$TMP/$dest"
+ [[ "$(git hash-object "$TMP/$dest")" == "$blob" &&
+    "$(wc -c < "$TMP/$dest")" == "$(jq -er .size <<<"$meta")" ]] || hold RELEASE_HELPER_BYTES
+}
+generic_mains(){
+ [[ "$(main "$R")" == "$1" && "$(main "$L")" == "$ROLD" ]] || hold MAIN_DRIFT
+}
+generic_pr(){
+ local p
+ p="$(gh api "repos/$R/pulls/$TARGET_PR")" || hold PR_METADATA_UNAVAILABLE
+ jq -e --argjson n "$TARGET_PR" --arg r "$R" --arg h "$H" '
+ .number==$n and .head.sha==$h and .head.repo.full_name==$r and
+ .base.ref=="main" and .base.repo.full_name==$r' <<<"$p" >/dev/null || hold PR_IDENTITY_DRIFT
+ if [[ "$1" == OPEN ]];then
+  jq -e '.state=="open" and .merged==false' <<<"$p" >/dev/null || hold PR_STATE
+  jq -e '.draft==false' <<<"$p" >/dev/null || hold OWNER_READY_REQUIRED
+  jq -e --arg old "$OLD" '.base.sha==$old and .mergeable==true and .auto_merge==null' <<<"$p" >/dev/null || hold PR_BASE_OR_MERGEABILITY
+ else
+  jq -e --arg new "$2" '.state=="closed" and .merged==true and .merge_commit_sha==$new' <<<"$p" >/dev/null || hold EXACT_MERGE_NOT_PROVEN
+ fi
+}
+generic_ci_ok(){
+ # The existing I210 verifier checks complete workflow/check pagination and
+ # independently specified applicable jobs; these core executable-release
+ # jobs must also be positively successful in the supplied scope.
+ jq -e --arg h "$H" '
+ [
+ [".github/workflows/v39-phase0-offline.yml","offline-safety"],
+ [".github/workflows/phase5b-source-diagnostics-offline.yml","fixed-metadata-only"],
+ [".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml","verify-offline-reviewed-receiver-build"],
+ [".github/workflows/phase5b-runtime-successor-compatibility.yml","phase5b-runtime-compatibility"]
+ ] as $core |
+ . as $result | .head==$h and .completeObservedCiPassed==true and
+ all($core[]; . as $c |
+  any($result.required[]; .path==$c[0] and .state=="SUCCESS" and
+   (.runId as $id | any($result.checkInventory.required[];
+    .runId==$id and .name==$c[1] and .state=="SUCCESS"))))
+ ' "$1" >/dev/null
+}
+generic_hosted_disabled(){
+ local e j
+ for e in repo "$ENV";do
+  j="$(vars "$R" "$e")" || hold VARIABLE_LIST_UNVERIFIED
+  guard_value "$j" "$e" P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED 0 disabled
+  guard_value "$j" "$e" P5_T24_AUTO_DISPATCH_ENABLED false disabled
+ done
+}
+generic_adopt(){
+ local current new
+ stage=EXACT_RELEASE_SCOPE
+ generic_scope "$1"
+ current="$(main "$R")"
+ generic_mains "$current"
+ # Fail early on an unpromoted/stale PR, before CI, DB or retention work.
+ if [[ "$current" == "$OLD" ]];then
+  generic_pr OPEN
+  [[ "$(gh api "repos/$R" --jq .allow_merge_commit)" == true ]] || hold ANCESTRY_PRESERVING_MERGE_REQUIRED
+ else
+  generic_pr MERGED "$current"
+ fi
+ stage=EXACT_RELEASE_HELPERS
+ generic_fetch scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh self.sh
+ cmp -s "$0" "$TMP/self.sh" || hold SELF_BYTES_NOT_REVIEWED
+ generic_fetch scripts/v39_phase5b_progress_report_v39.mjs ci.mjs
+ generic_fetch scripts/v39_phase5b_scientific_pause_owner.sh pause.sh
+ generic_fetch scripts/v39_phase5b_source_only_successor_owner.sh successor.sh
+ generic_fetch scripts/v39_phase5b_owner_source_to_pre_funnel_readonly.cjs funnel.cjs
+ generic_fetch scripts/v39_phase5b_full_retention_baseline_owner.sh retention.sh
+ generic_fetch scripts/v39_phase5b_retention_incident_readonly.mjs v39_phase5b_retention_incident_readonly.mjs
+ generic_fetch scripts/phase5b_retention_recovery_v39.mjs phase5b_retention_recovery_v39.mjs
+ generic_fetch scripts/v39_phase5b_post_cutover_pin_readonly.sh readback.sh
+ stage=EXACT_RELEASE_CI
+ node "$TMP/ci.mjs" --release-ci-github "$TMP/ci-scope.json" > "$TMP/ci.json"
+ generic_ci_ok "$TMP/ci.json" || hold EXACT_APPLICABLE_CI
+ echo EXACT_PAUSED_TARGET_CI_VERIFIED
+ if [[ "$current" == "$OLD" ]];then
+  stage=PREMERGE_RETENTION
+  generic_mains "$OLD"
+  generic_hosted_disabled
+  bash "$TMP/pause.sh" VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION "$OLD" "$ROLD" > "$TMP/paused.json"
+  bash "$TMP/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD"
+  stage=FRESH_PAUSED_CUSTODY
+  bash "$TMP/pause.sh" VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION "$OLD" "$ROLD" > "$TMP/paused.json"
+  node "$TMP/funnel.cjs" > "$TMP/funnel.jsonl"
+  generic_hosted_disabled
+  generic_pr OPEN
+  generic_mains "$OLD"
+  bash "$TMP/successor.sh" VERIFY_PAUSED_CUTOVER_EVIDENCE "$OLD" "$ROLD" "$TMP/paused.json" "$TMP/funnel.jsonl"
+  stage=TARGET_MERGE
+  # Never squash or rebase a reviewed V6 source ancestor.
+  gh pr merge "$TARGET_PR" -R "$R" --merge --match-head-commit "$H"
+ fi
+ stage=EXACT_MERGED_TREE
+ new="$(main "$R")"
+ generic_pr MERGED "$new"
+ [[ "$new" != "$OLD" && "$new" =~ ^[a-f0-9]{40}$ ]] || hold MERGE_NOT_PROVEN
+ gh api "repos/$R/git/commits/$new" | jq -e --arg old "$OLD" --arg h "$H" \
+  '(.parents|map(.sha))==[$old,$h]' >/dev/null || hold MERGED_PARENT_DRIFT
+ [[ "$(tree "$R" "$new")" == "$(tree "$R" "$H")" ]] || hold MERGED_TREE_DRIFT
+ stage=PIN_CONVERGENCE
+ generic_mains "$new"
+ generic_hosted_disabled
+ # On interrupted adoption, this existing helper admits only exact prior/new
+ # pins; it never requires a new paid window or replays the merge.
+ bash "$TMP/pause.sh" VERIFY_PAUSED_RECOVERY_INVARIANTS "$new" "$ROLD" "$OLD" > "$TMP/recovery.json"
+ pin_set "$R" "$OLD" "$new" "$TARGET_EXECUTABLE_PINS" "$ENV"
+ generic_mains "$new"
+ pin_set "$L" "$OLD" "$new" TRAVNR_APPROVED_TARGET_MAIN_SHA \
+  travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal
+ stage=NEW_MAIN_RETENTION
+ generic_mains "$new"
+ guard_baseline_scope "$new"
+ bash "$TMP/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$new"
+ stage=FINAL_READBACK
+ generic_hosted_disabled
+ bash "$TMP/readback.sh" "$new" "$ROLD" PAUSED
+ echo "PHASE5B_EXACT_PAUSED_TARGET_ADOPTED target=$new relay=$ROLD pr=$TARGET_PR"
+ echo "NO_PAID_GO_NO_REPLAY_NO_MIGRATION"
+}
+# END GENERIC PAUSED TARGET ADOPTION
+if [[ "${1:-}" == ADOPT_EXACT_OWNER_PAUSED_TARGET_ONLY ]];then
+ # Keep database credentials out of GitHub subprocesses.
+ gh(){ ( unset DATABASE_URL V39_DATABASE_RUNTIME_URL; command gh "$@" ); }
+ generic_adopt "$3"
+ exit 0
+fi
 # Minimum is not a replacement for checking every returned exact run.
 ci "$R" "$H" 46
 ci "$L" "$RH" 4

@@ -1,6 +1,6 @@
 /** Explicit one-query protected publisher. Never dispatches a paid child;
  * its exact signed route is reviewed by the existing bounded owner path. */
-import {createHash,createPrivateKey,createPublicKey} from "node:crypto";
+import {createPrivateKey} from "node:crypto";
 import {Client} from "pg";
 import {writeFileSync,lstatSync} from "node:fs";
 import {join} from "node:path";
@@ -10,26 +10,23 @@ import {checkedP6T24TlsUrl} from "./v39_phase6_private_t24_restartable_enrollmen
 import {verifyP6NativePostDelegation} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 import {openP6ConditionalPostReadResources} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {publishP6OneConditionalPost} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
-import type {P6StandaloneT6PreReviewWire,P6StandaloneT6ScheduleReceiptTrust} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
+import {readP7StandaloneT6CustodyTrust,readP7AvailableStandaloneT6Reviews,standaloneT6PreReviewSelector} from "../server/lib/disruption/phase7PrivateSignedReviewTransport_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P6_CONDITIONAL_POST_PRODUCER_"+s)};
 const key=(raw:string|undefined)=>{const b=Buffer.from(raw??"","base64");try{if(!raw||raw.length>12000||b.toString("base64")!==raw)return hold("KEY");return createPrivateKey(b)}finally{b.fill(0)}};
-const sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
-function standaloneReview(e:NodeJS.ProcessEnv,compiled:ReturnType<typeof openP6ConditionalPostReadResources>["compiled"]){
- const names=["P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64","P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256","P6_STANDALONE_T6_PRE_REVIEW_BASE64"],values=names.map(k=>e[k]);
- if(values.every(x=>!x))return undefined;
- if(values.some(x=>!x))hold("INCOMPLETE_EXISTING_STANDALONE_PRE_REVIEW");
- const [policy64,policySha,review64]=values as [string,string,string],policyBytes=Buffer.from(policy64,"base64"),reviewBytes=Buffer.from(review64,"base64"),
-  public64=e.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64??"",publicBytes=Buffer.from(public64,"base64");
- if(policy64.length>22000||policyBytes.length<100||policyBytes.length>16000||policyBytes.toString("base64")!==policy64||sha(policyBytes)!==policySha||
-  review64.length>24000||reviewBytes.length<100||reviewBytes.length>18000||reviewBytes.toString("base64")!==review64||
-  !public64||public64.length>4096||publicBytes.toString("base64")!==public64)hold("BOUNDED_STANDALONE_PRE_REVIEW_BYTES");
- let preReviewWire:P6StandaloneT6PreReviewWire,independentReviewerPublicKeyPem:string;
- try{preReviewWire=JSON.parse(reviewBytes.toString("utf8"));independentReviewerPublicKeyPem=createPublicKey(publicBytes).export({format:"pem",type:"spki"}).toString();}
- catch{return hold("STANDALONE_PRE_REVIEW_PUBLIC_WIRE");}
- if(createPublicKey(independentReviewerPublicKeyPem).asymmetricKeyType!=="ed25519")hold("STANDALONE_REVIEWER_KEY_TYPE");
- const trust:P6StandaloneT6ScheduleReceiptTrust={policyBytes,expectedPolicySha256:policySha,prePublicKeyPem:compiled.trust.prePublicKeyPem,
-  postPublicKeyPem:compiled.trust.postPublicKeyPem,independentReviewerPublicKeyPem};
- return {trust,preReviewWire,independentReviewerPublicKeyPem};
+/** Consume exact, already signed observation custody from the existing
+ * private review store on the already-open restricted reader. No per-flight
+ * secret or fallback to an unbound review. The ordered page is from actual
+ * authenticated eligible standalone candidates. */
+export async function readStandaloneReview(e:NodeJS.ProcessEnv,reader:Pick<Client,"query">,runDayIndex:number,orderedTaskDigests:readonly string[]){
+ const st=readP7StandaloneT6CustodyTrust(e);
+ if(!st)return undefined;
+ const t={env:e,expectedReaderSessionLogin:e.P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN??"",expectedPublisherSessionLogin:e.P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN??"",standalone:st};
+ const wires=await readP7AvailableStandaloneT6Reviews(reader,t,orderedTaskDigests.map(d=>standaloneT6PreReviewSelector(runDayIndex,d)));
+ for(const d of orderedTaskDigests){
+  const preReviewWire=wires.get(d);
+  if(preReviewWire)return {trust:st,preReviewWire,independentReviewerPublicKeyPem:st.independentReviewerPublicKeyPem};
+ }
+ return undefined;
 }
 export async function runP6ConditionalPostProducer(e:NodeJS.ProcessEnv){
  await admitConditionalCommission(e,true);
@@ -48,7 +45,7 @@ export async function runP6ConditionalPostProducer(e:NodeJS.ProcessEnv){
   await publisher.connect();await publisher.query("SET ROLE phase6_private_frozen_publisher_v39");
   const result=await publishP6OneConditionalPost({resources:r,readerClient:reader,publisherClient:publisher,trust,authority,runDayIndex:Number(e.P6_CONDITIONAL_POST_DAY),
    sourceQuerySha256:e.P6_CONDITIONAL_POST_SOURCE_QUERY_SHA256!,prePacketSha256:e.P6_CONDITIONAL_POST_PRE_PACKET_SHA256||undefined,githubRunId:e.GITHUB_RUN_ID!,
-   standaloneReview:standaloneReview(e,r.compiled)});
+   readStandaloneReview:taskDigests=>readStandaloneReview(local,reader,Number(e.P6_CONDITIONAL_POST_DAY),taskDigests)});
   await admitConditionalCommission(e,true);
   const receipt={schema:"v39.phase5b.conditional-post-publication-readback.v1",repository:e.GITHUB_REPOSITORY!,headSha:e.GITHUB_SHA!,runId:e.GITHUB_RUN_ID!,runAttempt:1,...result};
   if(!e.RUNNER_TEMP||!lstatSync(e.RUNNER_TEMP).isDirectory())hold("ARTIFACT_DIRECTORY");

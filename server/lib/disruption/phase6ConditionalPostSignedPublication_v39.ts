@@ -10,8 +10,7 @@ import {readP6StoredPrivateReviewOnce} from "./phase6StoredPrivateReviewReadOnce
 import {publishP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostPublisherOnce_v39.mjs";
 import {readP6ActualConditionalPreGroup,requireP6ActualConditionalPreGroup} from "./phase6ConditionalScheduleReceiptProducer_v39";
 import {readP6ActualStandaloneT6PreGroup} from "./phase6StandaloneT6PostReceiptProducer_v39";
-import {verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6PreReviewWire,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
-import {readP7RestrictedSourceClock} from "./phase7ExactSourcePreProofProducer_v39";
+import {verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6PreReviewWire,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
 import {conditionalPhysicalPostRequestSha,readP6ConditionalPostBinding,readP6StandaloneT6PostBinding,type P6ConditionalPostSourceBinding,type P6StandaloneT6PostSourceBinding} from "./phase6ConditionalPostRequestBinding_v39";
 import {conditionalScheduleClock} from "./phase6ConditionalScheduleReceipts_v39";
 import {verifyP5FuturePostReviewedFrame,type P5ReviewedFuturePostOneGet} from "./phase5V0083FuturePostOriginalDb_v39";
@@ -21,6 +20,7 @@ const H=/^[a-f0-9]{64}$/,at=conditionalScheduleClock,iso=(n:number)=>new Date(n)
 const bytes=(x:unknown)=>Buffer.from(JSON.stringify(x)),hold=(s:string):never=>{throw Error("HOLD_P6_CONDITIONAL_POST_PUBLICATION_"+s)};
 const ro={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
 type Resources=ReturnType<typeof openP6ConditionalPostReadResources>;
+type StandaloneReviewMaterial={trust:P6StandaloneT6ScheduleReceiptTrust;preReviewWire:P6StandaloneT6PreReviewWire;independentReviewerPublicKeyPem:string};
 export const conditionalPostLogicalPath=(querySha256:string)=>{if(!H.test(querySha256))return hold("QUERY_DIGEST");return "data-collection/phase5/frozen/post_conditional_"+querySha256+".json"};
 function exactPreEntry(current:any,query:string,packetSha:string){
  const matches:any[]=[];
@@ -119,7 +119,7 @@ export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:a
 /** One explicit selected SOURCE query. A retained existing packet is never
  * replaced, and no uncertainty causes a second INSERT or a new group. */
 export async function publishP6OneConditionalPost(input:{resources:Resources;readerClient:any;publisherClient:any;trust:any;authority:any;runDayIndex:number;sourceQuerySha256:string;prePacketSha256?:string;githubRunId:string;
- standaloneReview?:{trust:P6StandaloneT6ScheduleReceiptTrust;preReviewWire:P6StandaloneT6PreReviewWire;independentReviewerPublicKeyPem:string}}){
+ readStandaloneReview?:(orderedTaskDigests:readonly string[])=>StandaloneReviewMaterial|undefined|Promise<StandaloneReviewMaterial|undefined>}){
  const {resources:r,readerClient,publisherClient,trust,authority,runDayIndex,sourceQuerySha256}=input,c=r.compiled;
  if(readerClient===publisherClient||!H.test(sourceQuerySha256)||runDayIndex<c.policy.firstRunDayIndex||runDayIndex>c.policy.lastRunDayIndex||input.prePacketSha256&&!H.test(input.prePacketSha256))hold("EXPLICIT_QUERY_SCOPE");
  const n=verifyP6NativePostDelegation(trust,authority),path=conditionalPostLogicalPath(sourceQuerySha256);
@@ -162,25 +162,38 @@ export async function publishP6OneConditionalPost(input:{resources:Resources;rea
  // review, not for admission: its actual signed missingness is still required.
  // Never replace an explicitly selected task or turn missing custody into a
  // witnessed success. Select first, then run only the applicable preflight.
- const selected=input.prePacketSha256?candidates[0]:
+ let selected=input.prePacketSha256?candidates[0]:
   candidates.find((p:any)=>(p.expectedT24ReceiptSha256!==undefined)===c.witnessedT24CustodyApproved)??candidates[0];
  const standalone=selected.expectedT24ReceiptSha256===undefined;
- await (standalone?r.preflightStandalone():r.preflight());
+ let buildStandalone:StandaloneReviewMaterial|undefined,preReview:P6StandaloneT6PreReviewResult|undefined;
+ if(standalone){
+  // Load optional custody only for the selected standalone route. An unused
+  // standalone configuration cannot veto a witnessed peer or an empty page.
+  const taskDigests=candidates.filter((p:any)=>p.expectedT24ReceiptSha256===undefined).map((p:any)=>p.expectedPacketSha256 as string);
+  if(taskDigests.some((d:string)=>!H.test(d))||new Set(taskDigests).size!==taskDigests.length)hold("STANDALONE_CANDIDATE_TASK_SCOPE");
+  buildStandalone=await input.readStandaloneReview?.(taskDigests);
+  if(!buildStandalone)hold("STANDALONE_T6_SIGNED_PRE_REVIEW_REQUIRED");
+  const b=buildStandalone!,reviewClock=await r.preflightStandalone();
+  preReview=verifyP6StandaloneT6PreAndIndependentReviews(b.trust,b.preReviewWire,reviewClock);
+  const policy=JSON.parse(b.trust.policyBytes.toString("utf8")),reviewed=preReview.privatePreReceipt,o=reviewed.observation;
+  if(policy.reviewedCodeSha!==c.policy.reviewedCodeSha||policy.standaloneNoT24ProtocolSha256!==c.dailyPolicy.conditionalLaterPermitReview?.standaloneNoT24ProtocolSha256||
+   policy.contractSha256!==hash(c.prePolicy.contract)||policy.profileSha256!==hash(c.prePolicy.profile)||
+   b.independentReviewerPublicKeyPem!==b.trust.independentReviewerPublicKeyPem||b.independentReviewerPublicKeyPem.length>3000)hold("STANDALONE_T6_POLICY_OR_REVIEWER_SCOPE");
+  // The signed review identifies one exact task. Never let an earlier
+  // unrelated standalone peer steal its selection; an explicit selector
+  // stays exact, because candidates above are already filtered by it.
+  const matches=candidates.filter((v:any)=>v.expectedT24ReceiptSha256===undefined&&v.expectedPacketSha256===reviewed.stage14TaskPacketSha256&&
+   v.flightInstanceId===o.serviceKey&&v.expectedSelectedTNativeUtc===o.firstScheduledDepartureUtc);
+  if(o.runDayIndex!==runDayIndex||matches.length!==1)hold("STANDALONE_T6_REVIEW_NOT_IN_SELECTED_SCOPE");
+  selected=matches[0];
+ }else await r.preflight();
  const current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
  if(current.index.redactedSummary.indexSha256!==page.privateIndexSha256)hold("CURRENT_DAY_CHANGED_BEFORE_REVIEW");
  const found=exactPreEntry(current,sourceQuerySha256,selected.expectedPacketSha256),pre=await readExactPre(readerClient,trust,found,selected.expectedPacketSha256);
- if(standalone&&!input.standaloneReview)hold("STANDALONE_T6_SIGNED_PRE_REVIEW_REQUIRED");
- let actual:any,buildStandalone:NonNullable<typeof input.standaloneReview>|undefined;
- if(standalone){
-  buildStandalone=input.standaloneReview!;
-  const reviewClock=await readP7RestrictedSourceClock(r.source),preReview=verifyP6StandaloneT6PreAndIndependentReviews(buildStandalone.trust,buildStandalone.preReviewWire,reviewClock),
-   policy=JSON.parse(buildStandalone.trust.policyBytes.toString("utf8"));
-  if(buildStandalone.trust.expectedPolicySha256!==sha(buildStandalone.trust.policyBytes)||
-   policy.reviewedCodeSha!==c.policy.reviewedCodeSha||policy.standaloneNoT24ProtocolSha256!==c.dailyPolicy.conditionalLaterPermitReview?.standaloneNoT24ProtocolSha256||
-   policy.contractSha256!==hash(c.prePolicy.contract)||policy.profileSha256!==hash(c.prePolicy.profile)||
-   buildStandalone.independentReviewerPublicKeyPem.length>3000)hold("STANDALONE_T6_POLICY_OR_REVIEWER_SCOPE");
-  actual=await r.readStandalonePre({trust:buildStandalone.trust,preReview,prePacketBytes:pre.bytes,page});
- }else actual=await r.withPre(pre.bytes,readP6ActualConditionalPreGroup);
+ // The actual scoped PRE reader independently checks the current live
+ // source/commit clock and the same signed task and original before use.
+ const actual=standalone?await r.readStandalonePre({trust:buildStandalone!.trust,preReview:preReview!,prePacketBytes:pre.bytes,page}):
+  await r.withPre(pre.bytes,readP6ActualConditionalPreGroup);
  const fresh=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex),b=buildP6ConditionalPostPacket({resources:r,actual,page,current:fresh,authority,trust,
   githubRunId:input.githubRunId,prePacketExpiresAtUtc:pre.expiresAtUtc,...(standalone?{standalone:{...buildStandalone!,prePacketBytes:pre.bytes}}: {})}),review=b.privateWire.review;
  await publishP6PrivateSourcePostOnce({client:publisherClient,pins:b.privatePins,wire:b.privateWire,reviewerPublicKeyPem:trust.postReviewerPublicKeyPem,packetBytes:b.privatePacketBytes,
