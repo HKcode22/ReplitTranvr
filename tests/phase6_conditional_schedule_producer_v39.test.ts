@@ -12,12 +12,18 @@ import {conditionalPhysicalPostRequestSha} from "../server/lib/disruption/phase6
 import {readP7RestrictedSourceClock,waitP7RestrictedSourceClockUntil} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
 import {readP5SignedConditionalServiceReview} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
 import {prepareP6ConditionalPostRuntime} from "../scripts/v39_phase6_conditional_post_runtime_v39";
+import {runConditionalCommission} from "../scripts/v39_phase5b_conditional_post_commission_v39";
 import {p6ConditionalExecutionPhysicalObservability} from "../scripts/v39_phase6_private_post_existing_v0083_child_v39";
 import {postSocketPaths,openP7LocalConditionalPostTransport,listenP7PostRole,callP7PostRole} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
 import {requirePhase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock,preflightP7ConditionalBundleStore,openP6ConditionalPostReadResources} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {withP6DayEpochReadSnapshot} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 import {publishP6OneConditionalPost} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
+const commissionGit=vi.hoisted(()=>({head:""}));
+vi.mock("node:child_process",async original=>{
+ const actual=await original<any>();
+ return {...actual,execFileSync:(...a:any[])=>commissionGit.head&&a[0]==="git"&&JSON.stringify(a[1])==='["rev-parse","HEAD"]'?commissionGit.head+"\n":actual.execFileSync(...a)};
+});
 const publication=vi.hoisted(()=>({active:false,page:null as any,current:null as any,read:vi.fn(),native:vi.fn()}));
 vi.mock("../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs",async original=>{
  const actual=await original<any>();return {...actual,
@@ -104,6 +110,29 @@ describe("exact protected prospective conditional compiler",()=>{
    expect(()=>compileP6ConditionalSchedulePolicy(bad,undefined,true)).toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
    expect(()=>compileP6ConditionalSchedulePolicy(change(f.env,"P6_NONPAID_DAILY_POLICY",{nativeLaterReview:{}}),undefined,true)).toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
   }finally{await resources.close()}
+ });
+ it("S012/T224 actual commission key modes accept independently approved standalone without T24, but never an unapproved route",async()=>{
+  const f=fixture(),standalone=sha("reviewed standalone commission"),delegation={...f.daily.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:standalone};
+  const scope={protocolSha256:delegation.protocolSha256,externalContentUseReviewSha256:delegation.externalContentUseReviewSha256,independentlyApprovedStandaloneProtocolSha256:standalone};
+  const e=change(f.env,"P6_NONPAID_DAILY_POLICY",{conditionalLaterPermitReview:delegation,nativeLaterReview:{conditionalLaterDayAppendPolicy:{conditionalLaterPreScope:scope}}});
+  const head="b".repeat(40),env={...e,GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+   GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_ACTOR:"HKcode22",GITHUB_TRIGGERING_ACTOR:"HKcode22",
+   GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5b-conditional-post-commission.yml@refs/heads/main",
+   GITHUB_SHA:head,GITHUB_RUN_ID:"12345",GITHUB_TOKEN:"synthetic",P6_CONDITIONAL_POST_EXPECTED_MAIN_SHA:head,
+   P6_CONDITIONAL_POST_CONFIRM:"VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER",P6_PRIVATE_POST_PARENT_ENABLED:"false",
+   P5_POST_AUTO_DISPATCH_ENABLED:"false",ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
+  commissionGit.head=head;vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>({object:{sha:head}})}));
+  try{
+   const pem=(i:number)=>Buffer.from(f.keys[i].privateKey.export({format:"pem",type:"pkcs8"})).toString("base64");
+   const pre={...env,P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64:pem(1)};
+   const post={...env,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:pem(2)};
+   for(const [mode,input] of [["pre-key",pre],["post-key",post]] as const)
+    await expect(runConditionalCommission(input,mode)).resolves.toMatchObject({status:"EXISTING_CONDITIONAL_REVIEW_KEY_CUSTODY_VERIFIED",role:mode,providerCalls:0,databaseWrites:0,signaturesIssued:0});
+   const bad=change(pre,"P6_NONPAID_DAILY_POLICY",{conditionalLaterPermitReview:{...delegation,standaloneNoT24ProtocolSha256:sha("wrong")}});
+   await expect(runConditionalCommission(bad,"pre-key")).rejects.toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
+   await expect(runConditionalCommission({...pre,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:pem(2)},"pre-key")).rejects.toThrow("DISTINCT_KEY_CUSTODY");
+   await expect(runConditionalCommission({...pre,V39_PHASE6_PROCESS_ARMED:"1"},"pre-key")).rejects.toThrow("EXACT_NONPAID_MAIN_OWNER_SCOPE");
+  }finally{commissionGit.head="";vi.unstubAllGlobals()}
  });
  it("requires exact activation commitment and emits only the internal in-memory policy",()=>{
   const {env}=fixture(),c=compileP6ConditionalSchedulePolicy(env);
@@ -389,6 +418,9 @@ describe("reachable protected workflow contracts",()=>{
   const acquisition=paid.split("- name: Exactly one future V0083 reviewed OUTCOME GET plus source original")[1].split("- name: Upload actual")[0];expect(acquisition).not.toContain("PRIVATE_KEY_BASE64");expect(acquisition).not.toContain("P6_PRIVATE_PUBLISHER_DATABASE_URL");
  });
  it("admits CI offline only and protects commission/publication; metadata artifacts retain no raw policy",()=>{
+  const entry=readFileSync("scripts/v39_phase5b_conditional_post_commission_v39.ts","utf8");
+  expect(entry).toContain('compileP6ConditionalSchedulePolicy(e,undefined,true)');
+  expect(entry).toContain('r.preflight("NONPAID_COMMISSION",c.witnessedT24CustodyApproved?"WITNESSED":"STANDALONE")');
   expect(commission).toContain("conditional-post-offline-contract:");expect(commission).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
   expect(commission.match(/github\.event_name == 'workflow_dispatch'/g)).toHaveLength(2);expect(commission).not.toContain("AERODATABOX_API_KEY:");expect(commission).not.toContain("P5_V39_OTHER_REST_RESERVE_DATABASE_URL:");expect(commission).not.toContain("actions: write");
   expect(commission.match(/retention-days: 3/g)).toHaveLength(2);expect(commission).toContain("conditional-post-commission.json");expect(commission).toContain("conditional-post-publication.json");

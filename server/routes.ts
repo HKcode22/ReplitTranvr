@@ -1734,7 +1734,7 @@ export async function registerRoutes(
     try {
       const parsed = registerSchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid input" });
+        return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid input" });
       }
       const { email, password, firstName, lastName, phone, claimToken } = parsed.data;
       const normalizedPhone = normalizePhoneE164(phone)!; // schema guarantees non-null
@@ -2060,7 +2060,7 @@ export async function registerRoutes(
   app.post("/api/call-requests", isAuthenticated, async (req: Request, res: Response) => {
     const parsed = callRequestBodySchema.safeParse(req.body);
     if (!parsed.success) {
-      return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid input" });
+      return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid input" });
     }
     let phone = parsed.data.phone || "";
     if (!phone) {
@@ -2175,7 +2175,7 @@ export async function registerRoutes(
     try {
       const parsed = createProposalSchema.safeParse(req.body);
       if (!parsed.success) {
-      return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid proposal data" });
+        return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid proposal data" });
       }
       const { title, summary, items, callRequestId } = parsed.data;
 
@@ -2431,7 +2431,7 @@ export async function registerRoutes(
       try {
         const userId = req.session.userId!;
         const parsed = userFlightAddSchema.safeParse(req.body);
-        if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid input" });
+        if (!parsed.success) return res.status(400).json({ error: parsed.error.errors[0]?.message || "Invalid input" });
         const todayStr = new Date().toISOString().slice(0, 10);
         if (parsed.data.departureDate < todayStr) return res.status(400).json({ error: "Departure date must be today or later" });
 
@@ -4043,7 +4043,7 @@ export async function registerRoutes(
     try {
       const parsed = hotelTestSearchSchema.safeParse(req.body || {});
       if (!parsed.success) {
-        return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid request" });
+        return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid request" });
       }
       const request = parsed.data;
       if (Date.parse(request.checkOutDate) <= Date.parse(request.checkInDate)) {
@@ -4315,7 +4315,7 @@ export async function registerRoutes(
       // malformed request.
       const parsed = hotelBookingBodySchema.safeParse(req.body || {});
       if (!parsed.success) {
-        const firstErr = parsed.error.issues[0]?.message || "Invalid request";
+        const firstErr = parsed.error.errors[0]?.message || "Invalid request";
         console.log(`[hotels] booking attempt result=blocked blockReason=invalid_body err=${firstErr}`);
         return res.status(400).json({
           message: firstErr,
@@ -8331,8 +8331,9 @@ export async function registerRoutes(
       // Gender requires an explicit selection — no silent default. The UI
       // ships an empty placeholder option so users must affirmatively pick
       // one (m/f/x/u) before submit.
-      gender: z.enum(["m", "f", "x", "u"] as const, {
-        error: "Gender is required",
+      gender: z.enum(["m", "f", "x", "u"], {
+        required_error: "Gender is required",
+        invalid_type_error: "Gender is required",
       }),
       title: z.enum(["mr", "ms", "mrs", "miss", "dr"]).optional().default("mr"),
       residenceCountry: isoCountry,
@@ -8425,7 +8426,7 @@ export async function registerRoutes(
       const optionToken = param(req.params.optionToken);
       const parsed = guestConfirmSchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid input" });
+        return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid input" });
       }
       const { paymentIntentId, contact, passengers } = parsed.data;
 
@@ -9098,7 +9099,7 @@ export async function registerRoutes(
   app.post("/api/callback-request", callbackLimiter, async (req: Request, res: Response) => {
     const parsed = callbackBodySchema.safeParse(req.body);
     if (!parsed.success) {
-      return res.status(400).json({ message: parsed.error.issues[0]?.message || "Phone and email are required" });
+      return res.status(400).json({ message: parsed.error.errors[0]?.message || "Phone and email are required" });
     }
     const cb = await storage.createCallbackRequest(parsed.data);
 
@@ -9442,7 +9443,7 @@ export async function registerRoutes(
         if (!parsed.success) {
           return res
             .status(400)
-            .json({ error: parsed.error.issues[0]?.message || "Invalid input" });
+            .json({ error: parsed.error.errors[0]?.message || "Invalid input" });
         }
         const { name, contactEmail, contactName, password } = parsed.data;
         const normalizedEmail = contactEmail.toLowerCase().trim();
@@ -9478,7 +9479,7 @@ export async function registerRoutes(
         if (!parsed.success) {
           return res
             .status(400)
-            .json({ error: parsed.error.issues[0]?.message || "Invalid input" });
+            .json({ error: parsed.error.errors[0]?.message || "Invalid input" });
         }
         const normalizedEmail = parsed.data.email.toLowerCase().trim();
         const [agency] = await db
@@ -9674,7 +9675,7 @@ export async function registerRoutes(
         if (!parsed.success) {
           return res
             .status(400)
-            .json({ error: parsed.error.issues[0]?.message || "Invalid input" });
+            .json({ error: parsed.error.errors[0]?.message || "Invalid input" });
         }
         const todayStr = new Date().toISOString().slice(0, 10);
         if (parsed.data.departureDate < todayStr) {
@@ -9908,7 +9909,7 @@ export async function registerRoutes(
         if (Number.isNaN(id)) return res.status(400).json({ error: "Invalid id" });
         const parsed = simulateSchema.safeParse(req.body);
         if (!parsed.success) {
-          return res.status(400).json({ error: parsed.error.issues[0]?.message || "Invalid input" });
+          return res.status(400).json({ error: parsed.error.errors[0]?.message || "Invalid input" });
         }
         const [flight] = await db
           .select()

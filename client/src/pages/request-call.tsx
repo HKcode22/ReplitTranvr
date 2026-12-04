@@ -18,8 +18,7 @@ const callRequestSchema = z.object({
   notes: z.string().optional().default(""),
 });
 
-type CallRequestFormInput = z.input<typeof callRequestSchema>;
-type CallRequestFormValues = z.output<typeof callRequestSchema>;
+type CallRequestFormValues = z.infer<typeof callRequestSchema>;
 
 export default function RequestCallPage() {
   const [, setLocation] = useLocation();
@@ -37,7 +36,7 @@ export default function RequestCallPage() {
 
   const hasPhone = !!profile?.phone;
 
-  const form = useForm<CallRequestFormInput, any, CallRequestFormValues>({
+  const form = useForm<CallRequestFormValues>({
     resolver: zodResolver(callRequestSchema),
     defaultValues: {
       notes: "",

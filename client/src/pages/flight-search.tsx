@@ -40,8 +40,7 @@ const searchSchema = z.object({
   cabinClass: z.string().optional().default("economy"),
 });
 
-type SearchFormInput = z.input<typeof searchSchema>;
-type SearchFormValues = z.output<typeof searchSchema>;
+type SearchFormValues = z.infer<typeof searchSchema>;
 
 function formatTime(dateStr: string) {
   return new Date(dateStr).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -805,7 +804,7 @@ export default function FlightSearchPage() {
   const [passengerCount, setPassengerCount] = useState(initialPassengers);
   const { toast } = useToast();
 
-  const form = useForm<SearchFormInput, any, SearchFormValues>({
+  const form = useForm<SearchFormValues>({
     resolver: zodResolver(searchSchema),
     defaultValues: {
       departureDate: initialParams.get("departureDate") || "",
