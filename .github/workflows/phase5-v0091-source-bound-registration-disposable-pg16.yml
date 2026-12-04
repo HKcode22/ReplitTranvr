@@ -238,6 +238,12 @@ jobs:
           assert.deepEqual((await runEmptyOwnerChain({open,installAllowed:true})).installed,["V0097","V0098","V0099"]);
           assert.equal((await installV0101Once({open,bytes:readFileSync(PATH)})).status,"V0101_INSTALLED_EMPTY_T24_TRANSPORT_NO_GO");
           JS
+          # Existing empty/stopped V0106 schema is required by the actual
+          # signed PRE custody writer in this disposable-only integration.
+          # The disposable owner mirrors ownership of the authorization
+          # table; no additional worker privileges or production change.
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "ALTER TABLE clean.adb_phase6_authorization OWNER TO neondb_owner"
+          psql "$CUSTODY_OWNER" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0106__phase7_signed_review_transport_existing_custody_inert_v39.sql
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0113__phase5b_conditional_t24_metadata_reader_v39.sql
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE phase6_private_publisher_login_ci_postwitness LOGIN NOINHERIT PASSWORD 'ci-only';
