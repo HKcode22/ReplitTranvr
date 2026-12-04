@@ -320,7 +320,11 @@ active("real private custody signed-review transport",()=>{
    const st=standaloneFixture((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at.getTime());
    const missing=standaloneT6PreReviewSelector(st.s.runDayIndex,h("standalone absent peer"));
    expect((await readP7AvailableStandaloneT6Reviews(reader,st.t,[missing,st.s])).size).toBe(0);
-   await expect(publishP7PrivateSignedReviewOnce({client:publisher,reader,trust:st.t,selector:st.s,wire:st.wire})).resolves.toMatchObject({status:"P7_SIGNED_WIRE_COMMITTED_INDEPENDENT_READBACK_NO_GO"});
+   const batch=(selector=st.s,wire=st.wire)=>publishP7PreEvidenceBatchOnce({client:publisher,reader,trust:st.t,items:[{selector,wire}]});
+   await expect(batch({...st.s,scopeSha256:h("wrong task")})).rejects.toThrow("STANDALONE_TASK_SCOPE");
+   await expect(batch(st.s,{...st.wire,independentReviews:{...st.wire.independentReviews,missingT24Wire:{...st.wire.independentReviews.missingT24Wire,signatureBase64:Buffer.alloc(64).toString("base64")}}})).rejects.toThrow("SIGNATURE");
+   expect((await readP7AvailableStandaloneT6Reviews(reader,st.t,[st.s])).size).toBe(0);
+   await expect(batch()).resolves.toMatchObject({status:"P7_PRE_BATCH_COMMITTED_INDEPENDENT_READBACK_NO_GO",committedCount:1,providerCalls:0});
    expect([...(await readP7AvailableStandaloneT6Reviews(reader,st.t,[missing,st.s])).entries()]).toEqual([[st.s.scopeSha256,st.wire]]);
    expect((await readStandaloneReview(st.t.env,reader,st.s.runDayIndex,[missing.scopeSha256,st.s.scopeSha256]))?.preReviewWire).toEqual(st.wire);
    expect(await readStandaloneReview(st.t.env,reader,st.s.runDayIndex,[missing.scopeSha256])).toBeUndefined();
