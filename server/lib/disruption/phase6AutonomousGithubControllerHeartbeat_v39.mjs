@@ -418,9 +418,12 @@ export async function observeP6IndependentDispatches(report,env,readGithub){
      Date.parse(x.created_at)>=Date.parse(c.mostRecentRun?.createdAtUtc??"1970-01-01T00:00:00Z")).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||b.id-a.id);
    let pending=null;
    for(const row of rows){
-    // Preserve a short bounded in-progress observation separately; never claim execution.
-    if(row.status!=="completed"&&["queued","in_progress","waiting","requested","pending"].includes(row.status)&&now-Date.parse(row.created_at)<=120000)pending??=row;
-    // A queued/pending manual verification is not worker evidence.
+    // A newer bounded pending dispatch has no job identity yet. Do not
+    // certify an older successful worker in its place. Once completed,
+    // a proved unrelated verification-only run can still be skipped.
+    if(row.status!=="completed"&&["queued","in_progress","waiting","requested","pending"].includes(row.status)&&now-Date.parse(row.created_at)<=120000){
+     pending=row;break;
+    }
     if(row.status!=="completed")continue;
     const j=await readGithub(ROOT+"/actions/runs/"+row.id+"/jobs?filter=latest&per_page=50");
     // An incomplete/duplicated job response is not independent execution

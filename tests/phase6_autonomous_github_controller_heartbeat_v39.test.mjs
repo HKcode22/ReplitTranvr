@@ -736,6 +736,32 @@ test("disarmed rolling heartbeat observes nonpaid workers and exact pauses witho
  assert.equal(partial.PRE_RECOVERY.state,"INDEPENDENT_WORKER_READ_UNAVAILABLE");
  assert((await verify(paused,partial)).incidents.some(i=>i.lane==="PRE_RECOVERY"));
  assert((await verify({...paused,P6_PRIVATE_POST_PARENT_ENABLED:""},good)).incidents.some(i=>i.job==="separately-authorized-current-private-post-children"));
+ // Exercise the real heartbeat entrypoint, including history and primary
+ // expiry, rather than just the two pure notification helpers.
+ const full=async(workerReader)=>readP6GithubAutoControllerHeartbeat(paused,{now:()=>new Date(T),
+  fetcher:async url=>({ok:true,json:async()=>new URL(url).searchParams.get("event")==="schedule"?
+   {total_count:1,workflow_runs:[run(100,{conclusion:"success",created:"2026-11-13T18:00:00Z"})]}:await workerReader(url)})});
+ const observed=await full(reader());
+ assert.equal(observed.activeNotifications.incidentCount,0);
+ assert.equal(observed.activeNotifications.intentionalPauses.length,3);
+ assert.equal(observed.independentDispatchObservations.PRE_RECOVERY.runId,971);
+ assert(observed.controllerProblemCount>0);assert.equal(observed.paidPhase6Go,false);
+ const broken=await full(reader(true));
+ assert.equal(broken.status,"AUTONOMOUS_GITHUB_CONTROLLERS_NEED_ATTENTION_NO_GO");
+ assert(broken.activeNotifications.incidents.some(x=>x.lane==="PRE_RECOVERY"));
+ // A fresh unverified dispatch must not inherit the previous worker's
+ // success. Completed unrelated verification is still handled separately.
+ const pendingReads=[],baseReader=reader(),source=assessments.find(x=>x.lane==="SOURCE");
+ const pending=await full(async url=>{
+  if(url.includes("/runs/970/jobs"))pendingReads.push(url);
+  const rows=await baseReader(url);
+  if(!url.includes(source.workflow))return rows;
+  return {total_count:2,workflow_runs:[{...rows.workflow_runs[0],id:973,created_at:"2026-11-14T02:00:00Z",status:"in_progress",conclusion:null},...rows.workflow_runs]};
+ });
+ assert.equal(pendingReads.length,0);
+ assert.equal(pending.independentDispatchObservations.SOURCE.state,"INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF");
+ assert(pending.activeNotifications.incidents.some(x=>x.lane==="SOURCE"&&x.reason==="INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED"));
+ assert.equal(pending.paidPhase6Go,false);
  for(const patch of [{P6_ROLLING_CONTROLLER_ENABLED:"0"},{P6_ROLLING_DIRECT_RECOVERY_ENABLED:"1"},{P6_HEARTBEAT_COLLECTION_EXPECTED:""}]){
   const stopped={...paused,...patch};
   assert.deepEqual(await observeP6IndependentDispatches(report,stopped,async()=>{throw Error("disabled")}),{});
