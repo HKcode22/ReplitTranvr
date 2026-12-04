@@ -42,6 +42,13 @@ PR #1007 is still an open draft based on main `4101bdc1b5382f22890cedfa1fe7cd1ac
 
 The local dependency and inactive-reference cleanup is uncommitted and unpushed; it has no exact-head hosted result. PR #1007 remains an open draft at `573bbf9b82bbf358c491caa9fed1d1ec9480f875`. Production target/relay adoption remains on the existing coordinated owner cutover path after a reviewed candidate is adopted; protected-variable mismatches must not be repaired independently. Phase 5B remains active, and no scientific acceptance is inferred from this code cleanup.
 
+### Dec4 10:25 UTC — exact committed build and full offline suite
+
+- Source cleanup commit `dd5b2d38a96856b4b80544cb6d3c65cc93e6df66` and `.replit` source-pin follow-up `afe34f36ee1fadf862bde142573799bc8fc2b5c9` now form a clean candidate. The V6 verify-only command returned `PHASE5_V6_CALLBACK_SOURCE_EQUIVALENCE_VERIFIED_NOT_PUBLISHED`; the corresponding callback-only build returned `PHASE5_V6_CALLBACK_REVIEWED_BUILD_COMPLETE_NOT_DEPLOYED`.
+- The exact lockfile installs with npm 10.8.2. `npm ci --ignore-scripts`, the complete audit and production-only audit pass; each audit reports zero vulnerabilities. Typecheck passes. The full offline suite passes 665 files, with 49 skipped; 4,942 tests passed, 279 authorization/environment-gated tests skipped, and zero failed. Focused standalone T6 suites pass 113/113 executable cases with 14 environment-gated skips.
+- The standard build passes at the pinned source. Existing PostCSS/Zod annotation warnings and the over-500 kB client chunk warning remain; this cleanup does not claim bundle-size reduction. No Replit publication or production runtime change occurred.
+- Exact-head hosted CI has not yet run for the new candidate. The existing 17/17 hosted result belongs to the preceding head. The candidate remains a draft and requires its own hosted results before adoption.
+
 ### Dec4 10:20 UTC follow-up — scoped dependency security and reproducible install
 
 - A clean `npm ci --ignore-scripts` using npm 10.8.2 installed the exact updated lockfile. The complete dependency audit and `--omit=dev` production audit both report zero vulnerabilities.
