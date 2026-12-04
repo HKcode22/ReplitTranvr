@@ -7,7 +7,9 @@ import {digestP5Stage24ReviewedReceipt,type P5Stage24ReviewedT24Receipt} from ".
 import {verifyP5SignedLaterPreDayRegistry,type P5SignedLaterPreDayRegistry} from "../server/lib/disruption/phase5SignedLaterPreDayRegistry_v39";
 import type {P5SignedSourceBatchRegistry} from "../server/lib/disruption/phase5SignedPerDaySourceBatchReadonly_v39";
 import {verifyP5CdFrozenRoster,type P5CdFrozenRoster} from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
-import {verifyPhase7SignedPreFieldProof} from "../server/lib/disruption/phase7SignedPreFieldProof_v39";
+import {verifyPhase7SignedPreFieldProof,phase7SelectedFeatureDigest} from "../server/lib/disruption/phase7SignedPreFieldProof_v39";
+import {preparePhase7BoundPreFragment} from "../server/lib/disruption/phase7PreFragmentTransaction_v39";
+import {recomputeP7ExactSelectedFeatures} from "../server/lib/disruption/phase7IndependentPreSourceReader_v39";
 import {executeP6PrivateEnrollmentBatch} from "../scripts/v39_phase6_private_later_restartable_enrollment_v39";
 import {makeP5CdV0091RegisterArgs,makeP5CdReviewedSourceRegistrationCall} from "../scripts/v39_phase5_cd_github_one_source_bound_enqueue_v39";
 /**
@@ -889,10 +891,21 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",externalConditionalScheduleSourceAndUseReviewed:true,reviewedProtocolAmendmentSha256:protocol,reviewedStableServiceKeySha256:stable,expectedOperatorFlightNumber:"CI300",expectedDestinationIcao:"YSSY",requireProspectiveConditionalSourceMarker:true,
    ...(witness?{reviewedT24WitnessReceipt:witness}:{reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1" as const,reviewedProtocolSha256:standalone,reviewedOriginalResponseSha256:response,reviewedNativeTSemanticsSha256:base.independentlyReviewedNativeTEvidenceSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED" as const,independentLaterAsOfAndMissingnessReviewAttested:true as const}}),
    reviewedSupplementalFeatureBundle:{schema:"v39.phase5.e-signed-source-supplement.v1",flightInstanceId:flight,populationQueryId:qid2,originalResponseSha256:response,observationsSha256:sha(JSON.stringify(observations)),externalSourceAndContentsReviewReceiptSha256:content,fields:["reported_pre_departure_status"],observations}};
-  const issued=(await admin.query("SELECT clock_timestamp() AS at")).rows[0].at.toISOString(),code="a".repeat(40),policy=sha("CI proof policy"),proof=generateKeyPairSync("ed25519");
-  const proofRaw=Buffer.from(JSON.stringify({schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:manifest,rightsSha256:rights,policySha256:policy,permitSha256:hashPhase7DurableCandidate(p),issuedAtUtc:issued,validUntilUtc:iso(ownCutoff),fields:[]}));
-  const wire={payloadBase64:proofRaw.toString("base64"),signatureBase64:sign(null,proofRaw,proof.privateKey).toString("base64")};
-  expect(verifyPhase7SignedPreFieldProof({P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:policy,P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:createHash("sha256").update(proof.publicKey.export({type:"spki",format:"der"})).digest("hex"),P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(proof.publicKey.export({type:"spki",format:"pem"})).toString("base64")},p,policy,[],wire).permitSha256).toBe(hashPhase7DurableCandidate(p));
+  const issued=(await admin.query("SELECT clock_timestamp() AS at")).rows[0].at.toISOString(),code="a".repeat(40),proof=generateKeyPairSync("ed25519");
+  const prepared=p7&&!witnessed&&horizon==="T-6h"?await (async()=>{
+   const member=(await admin.query("SELECT * FROM clean.flight_population WHERE analytic_identity_id=$1 AND population_query_id=$2",[flight,qid2])).rows[0];
+   const expiry=(await admin.query("SELECT source_expires_at_utc FROM clean.phase5_fids_original_binding_v39 WHERE population_query_id=$1",[qid2])).rows[0].source_expires_at_utc.toISOString();
+   const actual=recomputeP7ExactSelectedFeatures(p,p.reviewedSupplementalFeatureBundle!,{normalizedMember:member,observedDbClockUtc:issued,sourceExpiresAtUtc:expiry},content);
+   const fields=p7!.separatelyVerifiedFields.map(field=>({field,selectedFeatureSha256:phase7SelectedFeatureDigest(actual.privateSelectedFeatures.find(f=>f.featureName===field)!),independentEvidenceSha256:sha("CI independent "+field)}));
+   const fragment=preparePhase7BoundPreFragment({...p7!,manifestSha256:manifest,rightsSha256:rights,queryDigestSha256:q2,runDayIndex,selectedNativeTUtc:p.selectedTNativeUtc,cutoffUtc:iso(ownCutoff),issuedAtUtc:issued,sourceExpiresAtUtc:expiry,horizon,features:actual.privateSelectedFeatures},issued);
+   return {fields,fragment};
+  })():undefined;
+  const policy=prepared?p7!.reviewSha256:sha("CI proof policy");
+  const proofEnv={P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:policy,P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:createHash("sha256").update(proof.publicKey.export({type:"spki",format:"der"})).digest("hex"),P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(proof.publicKey.export({type:"spki",format:"pem"})).toString("base64")};
+  const proofValue={schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:manifest,rightsSha256:rights,policySha256:policy,permitSha256:hashPhase7DurableCandidate(p),issuedAtUtc:issued,validUntilUtc:iso(ownCutoff),fields:prepared?.fields??[],...(prepared?{preparedFragment:{packetId:prepared.fragment.packetId,rowId:prepared.fragment.rowId,packetSha256:prepared.fragment.packetSha256}}:{})};
+  const makeWire=(v:unknown)=>{const raw=Buffer.from(JSON.stringify(v));return {payloadBase64:raw.toString("base64"),signatureBase64:sign(null,raw,proof.privateKey).toString("base64")}};
+  const wire=makeWire(proofValue);
+  expect(verifyPhase7SignedPreFieldProof(proofEnv,p,policy,prepared?p7!.dispositions:[],wire).permitSha256).toBe(hashPhase7DurableCandidate(p));
   const bytes=Buffer.from(JSON.stringify({schema:witnessed?"v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1":"v39.phase5.github-conditional-standalone-later-pre-asof-reviewed.v1",reviewedCodeSha:code,reviewArtifactSha256:sha("CI review artifact"),independentlyReviewedConditionalScheduleServiceAndSourceAttested:true,reviewedConditionalProtocolSha256:protocol,prePermit:p,phase7FieldProof:wire})),packetSha=sha(bytes.toString("utf8")),path="data-collection/phase5/frozen/conditional_ci_packet.json",sourcePath="data-collection/phase5/frozen/conditional_ci_source.json",registryPath="data-collection/phase5/frozen/conditional_ci_registry.json";
   const source:P5SignedSourceBatchRegistry={schema:"v39.phase5.signed-per-day-source-batch-readonly.v1",manifestSha256:manifest,runDayIndex,entries:[{filePath:"data-collection/phase5/frozen/conditional_ci_query.json",expectedPacketSha256:sha("CI source packet"),expectedQueryDigestSha256:q2}]};
   const sourceRaw=Buffer.from(JSON.stringify(source)),sourceSha=sha(sourceRaw.toString("utf8")),reg:P5SignedLaterPreDayRegistry={schema:"v39.phase5.signed-later-pre-day-registry.v1",manifestSha256:manifest,reviewedCodeSha:code,sourceDayRegistryFilePath:sourcePath,sourceDayRegistrySha256:sourceSha,runDayIndex,shardIndex:1,entries:[{filePath:path,expectedPacketSha256:packetSha,expectedQueryDigestSha256:q2,expectedFlightInstanceId:flight,expectedHorizon:horizon,expectedSelectedTNativeUtc:p.selectedTNativeUtc,expectedSourcePopulationQueryId:qid2,...(witness?{expectedT24ReceiptSha256:witness.receiptSha256}:{})}]};
@@ -991,6 +1004,8 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
   expect((await admin.query("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) ok",[c.task_id,c.lease_owner,c.lease_generation])).rows[0].ok).toBe(true);
   const fence={taskId:String(c.task_id),owner:String(c.lease_owner),generation:String(c.lease_generation),packetSha256:packetSha};
   process.env.V39_P5_E_SUPPLEMENT_CI="1";
+  const oldProofEnv=Object.fromEntries(Object.keys(proofEnv).map(k=>[k,process.env[k]]));
+  if(prepared)Object.assign(process.env,proofEnv);
   try{
    const options={realV0088QueueFenceCi:fence,amendmentENativeRouteBoundCi:true as const};
    if(!witnessed)await expect(persistP5V0079SingleBoundFlightPre(writer,p,options)).rejects.toThrow("MISSING_SIGNED_INDEPENDENT_STANDALONE_REVIEW");
@@ -1012,7 +1027,16 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
     expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2",[flight,horizon])).rows[0].n).toBe(0);
     expect((await admin.query("SELECT count(*)::int n FROM phase7_private.pre_fragment_v39")).rows[0].n).toBe(fragmentsBefore);
    }
-   const saved=await persistP5V0079SingleBoundFlightPre(writer,entry.permit,{...options,...laterApproval,...(p7?{phase7PrePreservation:p7}:{})});
+   if(prepared){
+    const bad=makeWire({...proofValue,preparedFragment:{...proofValue.preparedFragment!,packetSha256:sha("wrong reviewed derived bytes")}});
+    await expect(persistP5V0079SingleBoundFlightPre(writer,entry.permit,{...options,...laterApproval,phase7PrePreservation:{...p7!,signedSeparateFieldProof:bad}})).rejects.toThrow("prepared-fragment-drift");
+    expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2",[flight,horizon])).rows[0].n).toBe(0);
+   }
+   const saved=await persistP5V0079SingleBoundFlightPre(writer,entry.permit,{...options,...laterApproval,...(p7?{phase7PrePreservation:{...p7,...(prepared?{signedSeparateFieldProof:entry.phase7FieldProof}:{})}}:{})});
+   if(prepared){
+    const z=(await admin.query("SELECT f.packet_bytes,f.packet_sha256,f.row_id::text AS row_id FROM phase7_private.pre_fragment_v39 f JOIN phase7_private.pre_source_link_v39 l ON l.row_id=f.row_id WHERE l.snapshot_id=$1",[saved.committedSnapshotId])).rows;
+    expect(z).toEqual([{packet_bytes:Buffer.from(prepared.fragment.bytes),packet_sha256:prepared.fragment.packetSha256,row_id:prepared.fragment.rowId}]);
+   }
    expect(saved).toMatchObject({horizon,identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",conditionalServiceCertifiedPhysicalLeg:false,authenticPersistedT24WitnessAnchoredForLaterHorizon:witnessed,missingT24ExplicitlyRecordedWithoutBackfill:!witnessed,postCommitDatabaseReadbackVerified:true,preSnapshotsInserted:1,providerCalls:0,...(p7?{phase7DerivedPreFragmentIndependentlyVerified:true}:{})});
    expect((await admin.query("SELECT clean.phase5_cd_ack_verified_v39($1::bigint,$2,$3::bigint,$4::bigint,$5) ok",[c.task_id,c.lease_owner,c.lease_generation,saved.committedSnapshotId,sha("CI conditional ACK "+horizon)])).rows[0].ok).toBe(true);
    const queued=(await admin.query("SELECT state,verified_snapshot_id::text AS snapshot,selected_native_t_utc,prediction_cutoff_utc FROM clean.phase5_cd_pre_task_v39 WHERE task_id=$1",[c.task_id])).rows[0];
@@ -1360,7 +1384,7 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    await admin.query("UPDATE clean.phase5_cd_pre_task_v39 SET lease_until_utc=clock_timestamp()-interval '1 second' WHERE task_id=$1",[c2[0].task_id]);
    const r2=(await admin.query("SELECT * FROM clean.phase5_cd_reap_once_v39(16)")).rows;
    expect(r2.find((x:any)=>String(x.task_id)===String(c2[0].task_id))?.new_state).toBe("QUARANTINED");
-  }finally{delete process.env.V39_P5_E_SUPPLEMENT_CI;}
+  }finally{delete process.env.V39_P5_E_SUPPLEMENT_CI;for(const [k,v] of Object.entries(oldProofEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
   console.log("T070_CONDITIONAL_REGISTRY_V0100_V0087_STAGE14_P7_CRASH_RECOVERY_REAL_PG16_ACK_"+caseKey+"_CI_ONLY_NO_PROVIDER");
  });
 

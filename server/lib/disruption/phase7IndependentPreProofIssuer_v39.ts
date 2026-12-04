@@ -9,8 +9,9 @@ import type {PreFeatureInput} from "./preSnapshotBuilder_v3";
 import {P5_E_ALLOWED_PRE_FEATURES,type P5EPreField} from "./phase5AmendmentEAsOfFeatureSelectionOffline_v39";
 import type {P5Stage14SingleFlightPrePermit} from "./phase5V0079SingleBoundFlightPreWriter_v39";
 import type {Phase7CanonicalFieldDisposition} from "./phase7CanonicalFieldParity_v39";
-import {phase7SelectedFeatureDigest,verifyPhase7SignedPreFieldProof,type Phase7SignedPreFieldProofWire,type Phase7VerifiedPreFieldProof} from "./phase7SignedPreFieldProof_v39";
+import {isP7StandaloneConditionalT6,phase7SelectedFeatureDigest,verifyPhase7SignedPreFieldProof,type Phase7SignedPreFieldProofWire,type Phase7VerifiedPreFieldProof} from "./phase7SignedPreFieldProof_v39";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
+import {preparePhase7BoundPreFragment,type Phase7BoundPreFragmentInput} from "./phase7PreFragmentTransaction_v39";
 const H=/^[a-f0-9]{64}$/;
 const digest=(x:unknown):x is string=>typeof x==="string"&&H.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
 const hold=(s:string):never=>{throw Error("HOLD_P7_INDEPENDENT_PRE_ISSUER_"+s);};
@@ -52,6 +53,7 @@ type Settings={
  env:NodeJS.ProcessEnv;policySha256:string;dispositions:readonly Phase7CanonicalFieldDisposition[];
  evidenceAuthorityPublicKey:KeyObject;proofSigningKey:KeyObject;forbiddenSignerFingerprints:readonly string[];
  reader:Phase7IndependentPreLaneReader;
+ preservationPolicy?:Pick<Phase7BoundPreFragmentInput,"contract"|"profile"|"dispositions"|"review"|"reviewSha256">;
 };
 const fieldKeys=["field","disposition","purpose","fieldReviewSha256","selectedFeatureSha256","durableEvidenceSha256","durableReadAtUtc"] as const;
 /** A separate authority receipt may be kept in the existing private signed
@@ -131,6 +133,18 @@ export function createPhase7IndependentPreProofPort(d:Settings){
    issuedAtUtc:at,validUntilUtc:new Date(cutoff).toISOString(),fields:x.fields.map(e=>({
     field:e.field,selectedFeatureSha256:e.selectedFeatureSha256,
     independentEvidenceSha256:hashPhase7DurableCandidate({receiptSha256:sha(raw),signatureSha256:sha(sig),field:e.field,evidenceSha256:e.durableEvidenceSha256})}))};
+  if(isP7StandaloneConditionalT6(p)){
+   // Exact source/field verification above has already authenticated these
+   // inputs. Prepare once, before roster signing and Stage14 issuance.
+   // Only the commitment enters the existing expiring signed proof.
+   const policy=d.preservationPolicy;
+   if(!policy||policy.reviewSha256!==policySha256)hold("STANDALONE_PRESERVATION_POLICY");
+   const fragment=preparePhase7BoundPreFragment({...policy!,manifestSha256:p.manifestSha256,
+    rightsSha256:p.expectedReviewedSourceRightsSha256,queryDigestSha256:p.queryDigestSha256,runDayIndex:p.runDayIndex,
+    horizon:p.horizon,selectedNativeTUtc:p.selectedTNativeUtc,cutoffUtc:proof.validUntilUtc,issuedAtUtc:at,
+    sourceExpiresAtUtc:x.sourceExpiresAtUtc,features:result.selectedFeatures,separatelyVerifiedFields:proof.fields.map(f=>f.field)},at);
+   proof.preparedFragment={packetId:fragment.packetId,rowId:fragment.rowId,packetSha256:fragment.packetSha256};
+  }
   const rawProof=Buffer.from(JSON.stringify(proof)),wire={payloadBase64:rawProof.toString("base64"),signatureBase64:sign(null,rawProof,signer).toString("base64")};
   verifyPhase7SignedPreFieldProof(env,p,policySha256,dispositions,wire);
   return Object.freeze(wire);

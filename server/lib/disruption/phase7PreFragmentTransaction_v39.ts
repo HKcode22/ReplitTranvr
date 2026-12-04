@@ -6,7 +6,7 @@ import {randomUUID,createHash} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import {preparePhase7BoundPrePreservation,type Phase7BoundPrePreservationRequest} from "./phase7BoundPrePreservation_v39";
 import {buildPhase7DerivedReleasePacket} from "./phase7DerivedReleaseWriter_v39";
-import {serializePhase7DerivedReleasePacket} from "./phase6DerivedTrainingReleasePacket_v39";
+import {createPhase7DerivedReleasePacket,serializePhase7DerivedReleasePacket} from "./phase6DerivedTrainingReleasePacket_v39";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
 import type {Phase7DerivedReleaseContract} from "./phase6DerivedTrainingReleaseContract_v39";
 import type {Phase7ReviewedTransformationProfile} from "./phase7ReviewedSourceTransformation_v39";
@@ -42,11 +42,21 @@ export function checkProspectivePrePolicy(x:PolicyInputs,manifest:string,rights:
  need(p&&Object.keys(p).length===keys.length&&keys.every(k=>Object.hasOwn(p,k))&&p.schema==="v39.phase7.prospective-pre-preservation-review.v1"&&[manifest,rights,x.reviewSha256,p.contractSha256,p.profileSha256,p.dispositionsSha256].every(digest)&&p.manifestSha256===manifest&&p.rightsSha256===rights&&p.contractSha256===hashPhase7DurableCandidate(x.contract)&&p.profileSha256===hashPhase7DurableCandidate(x.profile)&&p.dispositionsSha256===hashPhase7DurableCandidate(x.dispositions)&&x.reviewSha256===hashPhase7DurableCandidate(p)&&p.mappingHours===x.contract.sourceToReleaseMappingExpiryHours&&p.mappingHours===x.profile.mappingExpiryHours&&p.researchExpiryUtc===x.contract.researchExpiryUtc&&p.approvedForPreDurableStorage===true&&p.boundedSameLegLinkApproved===true,"review-binding");
  // No future claim that these hashes alone authenticate a reviewer.
 }
-type Phase7BoundPreFragmentInput=Omit<Phase7BoundPreTransactionInput,"snapshotId">;
+export type Phase7BoundPreFragmentInput=Omit<Phase7BoundPreTransactionInput,"snapshotId">;
+/** Only random packet-local IDs and the canonical derived digest travel in
+ * the existing signed proof. No duplicate source or derived body is stored. */
+export type Phase7PreparedPreFragmentCommitment={packetId:string;rowId:string;packetSha256:string};
+export function assertPhase7PreparedPreFragmentCommitment(x:unknown):asserts x is Phase7PreparedPreFragmentCommitment{
+ const v=x as Phase7PreparedPreFragmentCommitment;
+ if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).length!==3||
+  !["packetId","rowId","packetSha256"].every(k=>Object.hasOwn(v,k))||
+  typeof v.packetId!=="string"||!UUID.test(v.packetId)||typeof v.rowId!=="string"||!UUID.test(v.rowId)||
+  v.packetId===v.rowId||!digest(v.packetSha256))fail("prepared-fragment-commitment");
+}
 /** One canonical packet preparation path. Its output is not independent
  * review evidence or an authorization to write. The transaction writer
  * invokes it before inserting the snapshot, not after issuance. */
-export function preparePhase7BoundPreFragment(x:Phase7BoundPreFragmentInput,at:string){
+export function preparePhase7BoundPreFragment(x:Phase7BoundPreFragmentInput,at:string,commitment?:Phase7PreparedPreFragmentCommitment){
  checkProspectivePrePolicy(x,x.manifestSha256,x.rightsSha256);
  need(digest(x.queryDigestSha256)&&Number.isInteger(x.runDayIndex)&&x.runDayIndex>=1&&x.runDayIndex<=31&&x.contract.cohortBucketCount>=31,"exact-source-scope");
  // Original 20/5/6 chronological day assignment. Same-leg groups with
@@ -58,15 +68,17 @@ export function preparePhase7BoundPreFragment(x:Phase7BoundPreFragmentInput,at:s
  // remains legitimate. Input review choices do not authorize data loss.
  need(Object.values(out.audit.counts).every(v=>v.lost===0&&v.falsePresence===0),"unpreserved-present-field");
  need(x.dispositions.every(d=>d.disposition!=="LONG_TERM_RIGHTS_REQUIRED"),"unresolved-field-review");
- const packet=buildPhase7DerivedReleasePacket(x.contract,[out.input]),rowId=packet.rows[0].releaseRowId;
- const bytes=serializePhase7DerivedReleasePacket(x.contract,packet),packetSha256=hash(bytes);
- return Object.freeze({rowId,bytes,packetSha256});
+ if(commitment!==undefined)assertPhase7PreparedPreFragmentCommitment(commitment);
+ const packet=commitment?createPhase7DerivedReleasePacket(x.contract,[{...out.input,releaseRowId:commitment.rowId}],commitment.packetId as ReturnType<typeof randomUUID>):buildPhase7DerivedReleasePacket(x.contract,[out.input]);
+ const rowId=packet.rows[0].releaseRowId,bytes=serializePhase7DerivedReleasePacket(x.contract,packet),packetSha256=hash(bytes);
+ if(commitment&&packetSha256!==commitment.packetSha256)fail("prepared-fragment-drift");
+ return Object.freeze({packetId:packet.packetId,rowId,bytes,packetSha256});
 }
-export async function persistPhase7BoundPreFragmentInTransaction(c:PoolClient,x:Phase7BoundPreFragmentInput&({snapshotId:string;insertSnapshot?:never}|{snapshotId?:never;insertSnapshot:()=>Promise<string>})):Promise<Phase7PreFragmentReceipt>{
+export async function persistPhase7BoundPreFragmentInTransaction(c:PoolClient,x:Phase7BoundPreFragmentInput&{preparedFragment?:Phase7PreparedPreFragmentCommitment}&({snapshotId:string;insertSnapshot?:never}|{snapshotId?:never;insertSnapshot:()=>Promise<string>})):Promise<Phase7PreFragmentReceipt>{
  const q=(await c.query("SELECT clock_timestamp() AS at,current_setting('transaction_isolation') AS isolation,current_setting('transaction_read_only') AS ro")).rows;
  need(q.length===1&&q[0].isolation==="serializable"&&q[0].ro==="off","same-transaction");
  const at=iso(q[0].at);
- const {rowId,bytes,packetSha256}=preparePhase7BoundPreFragment(x,at);
+ const {rowId,bytes,packetSha256}=preparePhase7BoundPreFragment(x,at,x.preparedFragment);
  // The active Stage14 route inserts only after preparation succeeds.
  // The unchanged SQL boundary still proves snapshot xmin/current xact,
  // original issue and source clocks, policy, expiry and exact row identity.
