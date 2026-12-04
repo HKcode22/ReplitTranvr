@@ -1,3 +1,4 @@
+import {readPhase5UtcFixtureWindow,phase5UtcFixtureWindow,PHASE5_FIXTURE_SETUP_TIMEOUT_MS} from "./helpers/phase5_utc_fixture_window_v39";
 /**
  * No-paid, real disposable B0062/V0079/V0080 PostgreSQL16.
  * Actual GITHUB_RUN_ID is unknown at source template commit time; prove
@@ -5,7 +6,7 @@
  */
 import {createHash} from "node:crypto";
 import {Pool} from "pg";
-import {afterAll,beforeAll,describe,expect,it} from "vitest";
+import {afterAll,beforeAll,describe,expect,it,test} from "vitest";
 import {prearmP5V0080ActualGitHubRun,phase5PrearmDigest}
  from "../server/lib/disruption/phase5V0080GitHubPrearm_v39";
 const URL="postgresql://postgres:postgres@localhost:5432/v39_ci?sslmode=disable";
@@ -28,7 +29,8 @@ suite("P5 V0080 bind actual GH run ID before physical FIDS GET on PostgreSQL16",
      process.env.V39_P5_V0080_PG16!=="1"||process.env.DATABASE_URL!==URL)
    throw Error("REFUSED_NONDISPOSABLE_V0080_DB");
   db=new Pool({connectionString:URL,max:3});
-  const now=new Date((await db.query("SELECT clock_timestamp() t")).rows[0].t);
+  const window=await readPhase5UtcFixtureWindow(async()=>new Date((await db.query("SELECT clock_timestamp() t")).rows[0].t).getTime());
+  const now=new Date(window.now);
   chargeDate=now.toISOString().slice(0,10);
   const service=new Date(now.getTime()+29*3600_000);
   await db.query(
@@ -87,10 +89,10 @@ suite("P5 V0080 bind actual GH run ID before physical FIDS GET on PostgreSQL16",
     'Asia/Singapore','CI-PROVIDER','CI-PROTOCOL',$9,$10,$11,$12,'PREPARED')`,
    [q,m,draw,H("1"),rights,provider,service.toISOString(),
     new Date(service.getTime()+4*3600_000).toISOString(),
-    new Date(now.getTime()-5000).toISOString(),chargeDate,
-    new Date(now.getTime()+60000).toISOString(),
+    new Date(Math.max(now.getTime()-5000,Date.parse(window.dayUtc+"T00:00:00.000Z"))).toISOString(),chargeDate,
+    new Date(Math.min(now.getTime()+60000,window.latest)).toISOString(),
     new Date(now.getTime()+900000).toISOString()]);
- });
+ },PHASE5_FIXTURE_SETUP_TIMEOUT_MS);
  afterAll(async()=>{if(db)await db.end();});
 
  it("blocks forged direct ACTIVE attempt without trusted preceding V0080 prearm",async()=>{
@@ -150,4 +152,9 @@ suite("P5 V0080 bind actual GH run ID before physical FIDS GET on PostgreSQL16",
     'EXECUTE') public_execute`)).rows[0];
   expect(roles).toMatchObject({public_insert:false,public_execute:false});
  });
+});
+
+test("V0080 disposable fixture waits out the actual late-day blackout without changing SQL",async()=>{
+ for(const at of ["23:50:00.000","23:58:00.000","23:59:59.999"])expect(phase5UtcFixtureWindow(Date.parse("2026-12-03T"+at+"Z")).waitUntil).toBe(Date.parse("2026-12-04T00:00:01.000Z"));
+ const midnight=phase5UtcFixtureWindow(Date.parse("2026-12-04T00:00:00.000Z"));expect(midnight.waitUntil).toBeNull();expect(midnight.dayUtc).toBe("2026-12-04");
 });

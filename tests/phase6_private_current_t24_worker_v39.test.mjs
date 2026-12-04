@@ -36,10 +36,16 @@ test("one attempt per packet within four bounded parallel lanes, aggregate only"
  assert.equal(peak,4);assert.equal(seen.size,24);assert.equal(r.verified,24);assert.equal(r.custodied,24);assert.equal(r.held,0);
  assert(!JSON.stringify(r).includes(p[0].entry.packetSha256));
 });
-test("unknown custody after confirmed PRE preserves partial confirmed evidence and stops remaining work",async()=>{
- const r=await runP6BoundedT24Packets(packets(5),1,async()=> "VERIFIED_CUSTODY_UNKNOWN");
- assert.equal(r.status,"HOLD_CURRENT_PRIVATE_T24_UNKNOWN_NO_REPLAY");assert.equal(r.attemptedCount,1);
- assert.equal(r.verified,1);assert.equal(r.custodied,0);assert.equal(r.held,1);assert.equal(r.deferredCount,4);
+test("packet-local unknown does not veto independent peers; confirmed custody gaps stay visible",async()=>{
+ const p=packets(5),seen=new Set();
+ const r=await runP6BoundedT24Packets(p,1,async x=>{
+  assert(!seen.has(x.entry.packetSha256));seen.add(x.entry.packetSha256);
+  return x===p[0]?"UNKNOWN":x===p[1]?"VERIFIED_CUSTODY_UNKNOWN":"VERIFIED_WITH_CUSTODY";
+ });
+ assert.equal(r.status,"HOLD_CURRENT_PRIVATE_T24_UNKNOWN_NO_REPLAY");assert.equal(r.attemptedCount,5);
+ assert.equal(r.verified,4);assert.equal(r.custodied,3);assert.equal(r.held,2);assert.equal(r.deferredCount,0);
+ const shared=await runP6BoundedT24Packets(p,1,async()=> "SHARED_UNKNOWN");
+ assert.equal(shared.attemptedCount,1);assert.equal(shared.deferredCount,4);
 });
 test("unknown PRE stops next attempts and bounds or duplicate packets are refused",async()=>{
  const p=packets(3),r=await runP6BoundedT24Packets(p,1,async()=>{throw Error("synthetic uncertainty");});
@@ -115,7 +121,21 @@ test("complete synthetic protected T24 startup with the actual 31 checked-in cal
  assert.equal(admitP6CurrentT24Worker({...complete,GITHUB_EVENT_NAME:"workflow_dispatch",P6_PRIVATE_CURRENT_T24_DISPATCH_CONFIRM:P6_CURRENT_T24_DISPATCH_CONFIRM}).lanes,4);
  for(const k of ["P6_T24_CUSTODY_APPROVED","P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED","P6_NONPAID_DAILY_POLICY_SHA256","P6_PRIVATE_READER_DATABASE_URL","P5_CD_GH_PRE_ARMED"])assert.throws(()=>admitP6CurrentT24Worker({...complete,[k]:""}),undefined,k);
 });
-test("current T24 jobs project the protected conditional protocol marker into both execution scopes",()=>{
+test("I208/T205 current T24 jobs keep native protocol input and tokenless refusal-only legacy markers in both execution scopes",()=>{
  const workflow=readFileSync(".github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml","utf8");
- assert.equal(workflow.split("P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ (vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 != '' && vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 || vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 || '') }}").length-1,2);
+ const lines=workflow.split("\n");
+ const protocol=lines.filter(l=>l.trimStart().startsWith("P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:"));
+ assert.equal(protocol.length,2);
+ for(const line of protocol){
+  assert(line.includes("vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 || ''"));
+  assert(!line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256"));
+ }
+ const refusal=lines.filter(l=>l.trimStart().startsWith("P6_PHASE5B_DERIVATION_LEGACY_SELECTOR:"));
+ assert.equal(refusal.length,2);
+ for(const line of refusal)assert(line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256"));
+ const recipe=lines.filter(l=>l.trimStart().startsWith("P6_PHASE5B_DERIVATION_APPROVAL_BASE64:"));
+ assert.equal(recipe.length,2);
+ for(const line of recipe)assert(line.includes("vars.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64"));
+ assert.match(workflow,/node scripts\/v39_phase5b_conditional_derived_exec_v39\.mjs npx --no-install tsx scripts\/v39_phase5_cd_github_one_queued_t24_witness_v39\.ts/);
+ assert.match(workflow,/node scripts\/v39_phase5b_conditional_derived_exec_v39\.mjs npx --no-install tsx scripts\/v39_phase6_private_current_t24_worker_v39\.mjs/);
 });

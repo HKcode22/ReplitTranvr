@@ -818,12 +818,15 @@ export async function fetchFidsAirport(
         await resp.body?.cancel().catch(()=>undefined);
         return null;
       }
-      // The reviewed FIDS operation documents 200 for a full payload and
-      // 204 for no content. 206 or any other unexpected 2xx must not be
-      // accepted as a complete observation in the one-GET research lane.
-      // Keep 204/205 body-unavailable diagnostics and legacy callers intact.
+      // HTTP 204 is a documented successful no-content response. No body
+      // exists to validate or persist; retain missingness, not a measured zero.
+      if (resp.status===204 && resp.ok) {
+        opts?.onResponseDiagnostic?.("BODY_UNAVAILABLE");
+        return null;
+      }
+      // A partial or unexpected 2xx is not a complete observed population.
       if (opts?.onePhysicalAttemptOnly===true && resp.ok &&
-          resp.status!==200 && resp.status!==204 && resp.status!==205) {
+          resp.status!==200 && resp.status!==205) {
         await resp.body?.cancel().catch(()=>undefined);
         return null;
       }

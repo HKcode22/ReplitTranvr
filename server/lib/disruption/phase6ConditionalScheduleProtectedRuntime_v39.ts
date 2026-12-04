@@ -1,16 +1,20 @@
 /** Existing restricted actors, independently authenticated conditional POST
  * signatures and the existing durable store. No key in the paid consumer. */
 import {Pool,type PoolClient} from "pg";
+import {createHash,createPublicKey} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {compileP6ConditionalSchedulePolicy} from "./phase6ConditionalSchedulePolicyCompiler_v39";
 import {sameP6NeonDatabaseEndpoint} from "./phase6SameNeonEndpoint_v39";
 import {makeP5Stage28DedicatedRolePool} from "./phase5Stage28DedicatedRolePool_v39";
-import {readP7RestrictedSourceClock} from "./phase7ExactSourcePreProofProducer_v39";
-import {readP6DayEpochRestrictedReaderClock} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
+import {readP7RestrictedSourceClock,waitP7RestrictedSourceClockUntil} from "./phase7ExactSourcePreProofProducer_v39";
+import {readP6DayEpochRestrictedReaderClock,withP6DayEpochReadSnapshot} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
 import {assertP6ConditionalT24MetadataReader} from "./phase6LaterT24EvidenceBatchReadOnly_v39";
 import {preflightPhase7ConditionalT6ScopedReader} from "./phase7PostScopedGroup_v39";
 import {assertPhase7DerivedStorageActor,hashPhase7DurableCandidate as hash} from "./phase7DurableDerivedBundleCandidate_v39";
 import {readP6ActualConditionalPreGroup,type P6ConditionalPreGroupInput,type P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleReceiptProducer_v39";
+import {readP6ActualStandaloneT6PreGroup,type P6StandaloneT6PreGroupInput} from "./phase6StandaloneT6PostReceiptProducer_v39";
+import {readP6StandaloneT6SchedulePolicy,requireP6StandaloneT6PreReviewResult,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
+import type {P6ConditionalPreSourceScope} from "./phase6ConditionalScheduleReceipts_v39";
 import {readP6ConditionalPostBinding} from "./phase6ConditionalPostRequestBinding_v39";
 import {settleP7ActualConditionalSchedule} from "./phase7ConditionalScheduleSettlement_v39";
 import {admitPhase7ProtectedPostResolver,P7_POST_ACTORS} from "./phase7ProtectedPostResolver_v39";
@@ -23,7 +27,7 @@ function url(raw:string|undefined,role:string,base?:URL){
   !["require","verify-full"].includes(u.searchParams.get("sslmode")??"")||[...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k)))hold("RESTRICTED_ENDPOINT");
  return u;
 }
-async function rollback(c:PoolClient){try{await c.query("ROLLBACK");c.release(true)}catch{c.release(true);hold("ROLLBACK_UNACKNOWLEDGED")}}
+async function rollback(c:PoolClient){try{await c.query("ROLLBACK")}catch{hold("ROLLBACK_UNACKNOWLEDGED")}finally{c.release(true)}}
 export function assertP6ConditionalReadinessClock(e:NodeJS.ProcessEnv,policy:ReturnType<typeof compileP6ConditionalSchedulePolicy>["policy"],start:string,scoped:string,final:string,mode:"PRODUCTION"|"NONPAID_COMMISSION"="PRODUCTION"){
  if(mode!=="PRODUCTION"&&mode!=="NONPAID_COMMISSION")hold("READINESS_MODE");
  if(mode==="NONPAID_COMMISSION"&&(e.P6_CONDITIONAL_POST_CONFIRM!=="VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER"||e.ADB_AUTO_COLLECT!=="0"||e.V39_PHASE6_PROCESS_ARMED!=="0"||
@@ -32,6 +36,48 @@ export function assertP6ConditionalReadinessClock(e:NodeJS.ProcessEnv,policy:Ret
  if(![a,b,n].every(Number.isFinite)||n<b||b<a||n-a>120000||n>=Date.parse(policy.pairPolicy.expiresUtc)||
   mode==="PRODUCTION"&&n<Date.parse(policy.pairPolicy.effectiveUtc))hold("COMPLETED_POLICY_CLOCK");
  return final;
+}
+/** Project existing authenticated candidate-page metadata for the standalone
+ * actual reader. This is not an admission or a signed custody adapter:
+ * the reader independently rereads the exact original and committed group.
+ * Existing reviewed source geometry is not copied into a new policy/secret. */
+export function bindP6StandaloneT6PlanningSourceScope(compiled:ReturnType<typeof compileP6ConditionalSchedulePolicy>,page:any,
+ trust:P6StandaloneT6ScheduleReceiptTrust,preReview:P6StandaloneT6PreReviewResult):P6ConditionalPreSourceScope{
+ requireP6StandaloneT6PreReviewResult(preReview);
+ const policy=readP6StandaloneT6SchedulePolicy(trust.policyBytes,trust.expectedPolicySha256),base=compiled.policy,
+  q=policy.pairPolicy,p=base.pairPolicy,pre=preReview.privatePreReceipt,o=pre.observation,
+  delegation=compiled.dailyPolicy.conditionalLaterPermitReview,n=compiled.nativePolicy,s=page?.privateSourceScope,m=s?.conditionalServiceScope;
+ let reviewerFingerprint="";
+ try{reviewerFingerprint=createHash("sha256").update(createPublicKey(trust.independentReviewerPublicKeyPem).export({format:"der",type:"spki"})).digest("hex")}catch{}
+ if(reviewerFingerprint!==compiled.preProofReviewerFingerprintSha256||
+  policy.independentReviewerSpkiSha256!==compiled.preProofReviewerFingerprintSha256||
+  preReview.policySha256!==trust.expectedPolicySha256||!delegation?.standaloneNoT24ProtocolSha256||
+  policy.standaloneNoT24ProtocolSha256!==delegation.standaloneNoT24ProtocolSha256||policy.reviewedCodeSha!==base.reviewedCodeSha||
+  policy.contractSha256!==base.contractSha256||policy.profileSha256!==base.profileSha256||policy.researchExpiryUtc!==base.researchExpiryUtc||
+  policy.firstRunDayIndex<base.firstRunDayIndex||policy.lastRunDayIndex>base.lastRunDayIndex||
+  q.manifestSha256!==p.manifestSha256||q.rightsSha256!==p.rightsSha256||q.protocolSha256!==p.protocolSha256||
+  q.preSignerSpkiSha256!==p.preSignerSpkiSha256||q.postSignerSpkiSha256!==p.postSignerSpkiSha256||
+  Date.parse(q.effectiveUtc)<Date.parse(p.effectiveUtc)||Date.parse(q.expiresUtc)>Date.parse(p.expiresUtc))
+  hold("STANDALONE_EXISTING_REVIEW_SCOPE");
+ if(page?.status!=="ACTUAL_CONDITIONAL_T6_POST_PRE_CANDIDATE_PAGE_NO_GO"||page.providerCalls!==0||page.databaseWrites!==0||
+  page.postPacketsIssued!==0||page.phase6PaidGo!==false||!Array.isArray(page.privateCandidates)||!Array.isArray(page.privateDecisions)||
+  s?.manifestSha256!==o.manifestSha256||s?.rightsReviewSha256!==o.rightsSha256||s?.reviewedReleaseSha256!==n.releaseSha256||
+  s?.providerContractSha256!==n.reviewedProviderContractSha256||page.privateReviewedFrameSha256!==n.reviewedFrameSha256||
+  page.runDayIndex!==o.runDayIndex||s?.runDayIndex!==o.runDayIndex||s?.airportIcao!==o.originIcao||s?.horizon!=="T-6h"||
+  !m||m.reviewedConditionalServiceScope!==true||m.protocolSha256!==o.protocolSha256)
+  hold("STANDALONE_ORIGINAL_CANDIDATE_SCOPE");
+ const candidates=page.privateCandidates.filter((v:any)=>v.flightInstanceId===o.serviceKey),decisions=page.privateDecisions.filter((v:any)=>v.flightInstanceId===o.serviceKey),
+  c=candidates[0],d=decisions[0];
+ if(candidates.length!==1||decisions.length!==1||c.expectedPacketSha256!==pre.stage14TaskPacketSha256||c.expectedT24ReceiptSha256!==undefined||
+  c.expectedSelectedTNativeUtc!==o.firstScheduledDepartureUtc||d.status!=="ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW"||
+  d.expectedSignedPacketSha256!==pre.stage14TaskPacketSha256||d.queryDigestSha256!==s.queryDigestSha256||
+  String(d.originalPopulationQueryId).toLowerCase()!==o.sourceQueryId.toLowerCase()||d.originalSourceResponseSha256!==o.sourceResponseSha256||
+  d.originalSourceAvailableAtUtc!==o.sourceAvailableUtc||d.sourceExpiresAtUtc!==o.sourceExpiresUtc||
+  d.selectedScheduledDepartureUtc!==o.firstScheduledDepartureUtc||d.reportedScheduledDepartureUtc!==o.scheduledDepartureUtc)
+  hold("STANDALONE_EXACT_TASK_AND_ORIGINAL");
+ return Object.freeze({queryDigestSha256:s.queryDigestSha256,frameSha256:page.privateReviewedFrameSha256,configSha256:d.configSha256,
+  selectedTVersion:d.selectedTVersion,releaseSha256:s.reviewedReleaseSha256,providerContractSha256:s.providerContractSha256,slot:s.slot,
+  cohortStartUtc:m.cohortStartUtc,serviceWindowStartUtc:s.expectedServiceWindowStartUtc,serviceWindowEndUtc:s.expectedServiceWindowEndUtc});
 }
 export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
  const compiled=compileP6ConditionalSchedulePolicy(e);
@@ -45,13 +91,19 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
  const scoped=new Pool({connectionString:scopedUrl.toString(),max:1,connectionTimeoutMillis:8000,query_timeout:20000,application_name:"conditional_post_scoped_group"});
  const privateReader=new Pool({connectionString:readerUrl.toString(),max:2,connectionTimeoutMillis:8000,query_timeout:20000,application_name:"conditional_post_witness_custody",options:"-c default_transaction_read_only=on"});
  const metadata={async connect(){const c=await privateReader.connect();try{await c.query("SET ROLE phase6_private_frozen_reader_v39");const release=c.release.bind(c);c.release=()=>release(true);return c}catch(err){c.release(true);throw err}}};
+ const preResources={sourcePool:source,scopedReader:scoped,scopedReaderRole:P7_POST_ACTORS.scoped.role,
+  contract:compiled.prePolicy.contract,profile:compiled.prePolicy.profile};
+ const readStandalonePre=async(input:{trust:P6StandaloneT6ScheduleReceiptTrust;preReview:P6StandaloneT6PreReviewResult;prePacketBytes:Buffer;page:any})=>{
+  const sourceScope=bindP6StandaloneT6PlanningSourceScope(compiled,input.page,input.trust,input.preReview);
+  const actual:P6StandaloneT6PreGroupInput={...preResources,trust:input.trust,preReview:input.preReview,prePacketBytes:input.prePacketBytes,sourceScope};
+  return readP6ActualStandaloneT6PreGroup(actual);
+ };
  const withPre=async<T>(prePacketBytes:Buffer,fn:(i:P6ConditionalPreGroupInput)=>Promise<T>):Promise<T>=>{
   const packet=JSON.parse(prePacketBytes.toString("utf8")),o=packet.conditionalSchedulePreReceipt?JSON.parse(Buffer.from(packet.conditionalSchedulePreReceipt.bodyBase64,"base64").toString("utf8")).observation:null;
   const v=compiled.dailyPolicy.nativeLaterReview,cfg=v.selectedTConfig;
   if(!o||!v.t24Custody||!cfg)hold("EXACT_PRE_WITNESS_SCOPE");
   const c=await metadata.connect();
-  try{return await fn({trust:compiled.trust,sourcePool:source,scopedReader:scoped,scopedReaderRole:P7_POST_ACTORS.scoped.role,
-   contract:compiled.prePolicy.contract,profile:compiled.prePolicy.profile,prePacketBytes,witnessMetadataPool:metadata,
+  try{return await fn({...preResources,trust:compiled.trust,prePacketBytes,witnessMetadataPool:metadata,
    witnessCustody:{readerClient:c,trust:{...v.t24Custody,runDayIndex:o.runDayIndex,reviewedCodeSha:compiled.policy.reviewedCodeSha,
     manifestSha256:o.manifestSha256,rightsSha256:o.rightsSha256,releaseSha256:compiled.nativePolicy.releaseSha256,
     expectedFrameSha256:v.frameSha256,expectedConfigSha256:v.configSha256,expectedSelectedTVersion:cfg.milestone+":"+cfg.version+":"+cfg.artifactHash},
@@ -60,13 +112,15 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
  };
  const preflight=async(mode:"PRODUCTION"|"NONPAID_COMMISSION"="PRODUCTION")=>{
   const start=await readP7RestrictedSourceClock(source),clock=await preflightPhase7ConditionalT6ScopedReader(scoped,P7_POST_ACTORS.scoped.role,compiled.prePolicy.contract);
-  const c=await metadata.connect();let final:string;
-  try{await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout='12000ms'");
-   await assertP6ConditionalT24MetadataReader(c,login);final=await readP6DayEpochRestrictedReaderClock(c,login);}
-  finally{await rollback(c)}
-  return assertP6ConditionalReadinessClock(e,compiled.policy,start,clock,final!,mode);
+  const c=await metadata.connect();
+  try{
+   const final=await withP6DayEpochReadSnapshot(c,"packet",async()=>{
+    await assertP6ConditionalT24MetadataReader(c,login);return readP6DayEpochRestrictedReaderClock(c,login);
+   },hold);
+   return assertP6ConditionalReadinessClock(e,compiled.policy,start,clock,final,mode);
+  }finally{c.release(true)}
  };
- return {compiled,source,scoped,privateReader,metadata,withPre,preflight,async close(){await Promise.allSettled([rawSource.end(),scoped.end(),privateReader.end()])}};
+ return {compiled,source,scoped,privateReader,metadata,withPre,readStandalonePre,preflight,async close(){await Promise.allSettled([rawSource.end(),scoped.end(),privateReader.end()])}};
 }
 export async function preflightP7ConditionalBundleStore(writer:Pool,reader:Pool,expiryUtc:string){
  const expected=JSON.parse(readFileSync("data-collection/phase5b/reviews/v0116_expected_catalog.json","utf8"));
@@ -75,10 +129,12 @@ export async function preflightP7ConditionalBundleStore(writer:Pool,reader:Pool,
   const c=await pool.connect();
   try{
    await c.query(ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN");await c.query("SET LOCAL statement_timeout='12000ms'");
-   await assertPhase7DerivedStorageActor(c,role,ro,expiryUtc);
-   const q=await c.query("SELECT convalidated,pg_get_constraintdef(oid,true) expression FROM pg_constraint WHERE conrelid='phase7_private.derived_release_bundle_v39'::regclass AND conname=$1",[expected.newConstraintName]);
-   if(q.rowCount!==1||q.rows[0].convalidated!==true||q.rows[0].expression!==expected.newExpression)hold("V0116_EXACT_INSTALLED_SHAPE");
-   observed=(await assertPhase7DerivedStorageActor(c,role,ro,expiryUtc)).toISOString();
+   try{
+    observed=(await assertPhase7DerivedStorageActor(c,role,ro,expiryUtc,{name:expected.newConstraintName,expression:expected.newExpression})).toISOString();
+   }catch(err){
+    if((err as Error)?.message==="PHASE7_DURABLE_BUNDLE_REJECTED:exact-installed-shape")hold("V0116_EXACT_INSTALLED_SHAPE");
+    throw err;
+   }
   }finally{await rollback(c)}
  }
  return observed;
@@ -108,20 +164,14 @@ export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packe
  const consumer:Phase7ConditionalPostConsumer={outcomeTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",policySha256:r.compiled.policySha256,
   async preflight(p){await r.preflight();await preflightP7ConditionalBundleStore(writer,reader,r.compiled.policy.researchExpiryUtc);await transport.preflight();await readActualPre(p,true)},readActualPre,
   async waitForDispatch(p){
-   await this.preflight(p);const started=Date.now(),target=Date.parse(p.postDispatchEarliestUtc);let prior=-Infinity;
-   for(;;){const now=Date.parse(await readP7RestrictedSourceClock(r.source));
-    if(now<prior||target-now>600000||Date.now()-started>660000||now>=Date.parse(p.postDispatchHardLatestUtc))hold("ORIGINAL_PREARM_WINDOW");
-    prior=now;if(now>=target)return;await new Promise(resolve=>setTimeout(resolve,Math.min(5000,target-now)));
-   }
+   await this.preflight(p);
+   await waitP7RestrictedSourceClockUntil(r.source,{targetUtc:p.postDispatchEarliestUtc,hardLatestUtc:p.postDispatchHardLatestUtc,
+    maxAheadMs:600000,maxElapsedMs:660000},()=>hold("ORIGINAL_PREARM_WINDOW"));
   },
   async preserveConditionalCommitted(scope){
    if(finished||hash(scope.packet)!==exactPacketHash)hold("ONE_EXACT_COMMITTED_ORIGINAL_NO_REPLAY");finished=true;
-   const start=Date.now();let prior=-Infinity,clock="";
-   const W=Date.parse(packet.conditionalPostSourceBinding.assessmentWatermarkUtc);
-   for(;;){clock=await readP7RestrictedSourceClock(r.source);const n=Date.parse(clock);
-    if(n<prior||W-n>300000||Date.now()-start>360000)hold("FROZEN_W_WAIT_BOUND");prior=n;if(n>=W)break;
-    await new Promise(resolve=>setTimeout(resolve,Math.min(5000,W-n)));
-   }
+   const clock=await waitP7RestrictedSourceClockUntil(r.source,{targetUtc:packet.conditionalPostSourceBinding.assessmentWatermarkUtc,
+    maxAheadMs:300000,maxElapsedMs:360000},()=>hold("FROZEN_W_WAIT_BOUND"));
    const b=readP6ConditionalPostBinding(packet,r.compiled.trust,clock,scope.packet.githubRunId);
    const issued=await transport.issue(scope,b.prePacketBytes);
    const settled=await settleP7ActualConditionalSchedule({trust:r.compiled.trust,issued,committedPost:scope,contract:r.compiled.prePolicy.contract,

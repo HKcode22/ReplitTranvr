@@ -84,11 +84,14 @@ function decode(w:P5ConditionalScheduleWire){
 export function conditionalScheduleReceiptSha256(w:P5ConditionalScheduleWire){decode(w);return hash(w)}
 function key(pem:string,expected:string){const k=createPublicKey(pem);if(k.asymmetricKeyType!=="ed25519"||fingerprint(k)!==expected)hold("SIGNER_PIN");return k}
 function verifyWire(w:P5ConditionalScheduleWire,k:KeyObject,domain:string){const b=decode(w);if(!verify(null,Buffer.concat([Buffer.from(domain),b.body]),k,b.signature))hold("SIGNATURE");return b.value}
-function signed(value:P6ConditionalPreReceipt|P6ConditionalPostReceipt,k:KeyObject,domain:string,expected:string){
+function assertSigner(k:KeyObject,expected:string){
  if(k?.type!=="private"||k.asymmetricKeyType!=="ed25519"||fingerprint(createPublicKey(k))!==expected)hold("SIGNER_PIN");
+}
+function signed(value:P6ConditionalPreReceipt|P6ConditionalPostReceipt,k:KeyObject,domain:string,expected:string){
+ assertSigner(k,expected);
  const body=Buffer.from(JSON.stringify(value));return Object.freeze({bodyBase64:body.toString("base64"),signatureBase64:sign(null,Buffer.concat([Buffer.from(domain),body]),k).toString("base64")});
 }
-function preShape(x:P6ConditionalPreReceipt){
+function preShape(x:P6ConditionalPreReceipt,allowShortPairRetention=false){
  if(!exact(x,["schema","policySha256","observation","sourceScope"])||x.schema!=="v39.phase6.conditional-schedule-pre-review.v2"||!match(H,x.policySha256))hold("PRE_SHAPE");
  observation(x.observation);const o=x.observation,s=x.sourceScope;
  if(o.lane!=="PRE"||o.preIssueReceiptSha256!==null||o.preIssuedUtc!==null||o.postReservationSha256!==null||
@@ -98,19 +101,28 @@ function preShape(x:P6ConditionalPreReceipt){
   at(s.serviceWindowStartUtc)>=at(s.serviceWindowEndUtc)||at(s.cohortStartUtc)>at(s.serviceWindowStartUtc)||at(s.serviceWindowEndUtc)>at(s.cohortStartUtc)+21600000||
   at(o.firstScheduledDepartureUtc)<at(s.serviceWindowStartUtc)||at(o.firstScheduledDepartureUtc)>=at(s.serviceWindowEndUtc))hold("PRE_SOURCE_SCOPE");
  const a=at(o.sourceAvailableUtc),r=at(o.reviewedAtUtc),c=at(o.firstScheduledDepartureUtc)-21600000,e=at(o.sourceExpiresUtc);
- if(at(o.sourcePlannedUtc)>a||a>r||r+900000>=c||e<=c+28800000||e>a+23*3600000)hold("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ if(at(o.sourcePlannedUtc)>a||a>r||r+900000>=c||e<=c||e>a+23*3600000)hold("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ // Base PRE only needs lawful source retention through its own cutoff.
+ // The optional pair needs the original to remain live beyond T+2h.
+ // All actual receipt consumers retain the original stricter boundary.
+ const retainedForPair=e>c+28800000;
+ if(!retainedForPair&&!allowShortPairRetention)hold("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ return retainedForPair;
 }
 /** Metadata guard at the existing queue boundary. Cryptography is checked by
  * the independent review page producer and again by the POST consumer. */
 export function assertP6ConditionalPreReceiptMatchesPermit(w:P5ConditionalScheduleWire,p:P5Stage14SingleFlightPrePermit){
- const x=decode(w).value as P6ConditionalPreReceipt;preShape(x);const o=x.observation,s=x.sourceScope;
+ const x=decode(w).value as P6ConditionalPreReceipt;preShape(x);
+ assertPrePermit(x,p);return x;
+}
+function assertPrePermit(x:P6ConditionalPreReceipt,p:P5Stage14SingleFlightPrePermit){
+ const o=x.observation,s=x.sourceScope;
  if(p.horizon!=="T-6h"||p.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||!p.reviewedT24WitnessReceipt||p.reviewedStandaloneLaterNoT24||
   o.manifestSha256!==p.manifestSha256||o.rightsSha256!==p.expectedReviewedSourceRightsSha256||o.protocolSha256!==p.reviewedProtocolAmendmentSha256||
   o.runDayIndex!==p.runDayIndex||o.serviceKey!==p.flightInstanceId||o.operatorFlightNumber!==p.expectedOperatorFlightNumber||o.originIcao!==p.airportIcao||o.destinationIcao!==p.expectedDestinationIcao||
   o.sourceQueryId.toLowerCase()!==p.expectedSourcePopulationQueryId.toLowerCase()||o.sourceResponseSha256!==p.expectedSourceResponseSha256||o.firstScheduledDepartureUtc!==p.selectedTNativeUtc||
   o.t24WitnessReceiptSha256!==p.reviewedT24WitnessReceipt.receiptSha256||s.queryDigestSha256!==p.queryDigestSha256||s.frameSha256!==p.reviewedFrameSha256||s.configSha256!==p.reviewedConfigSha256||
   s.selectedTVersion!==p.selectedTConfig.milestone+":"+p.selectedTConfig.version+":"+p.selectedTConfig.artifactHash||s.releaseSha256!==p.expectedReviewedReleaseSha256||s.providerContractSha256!==p.expectedProviderContractSha256||s.slot!==p.slot)hold("PRE_PERMIT_DRIFT");
- return x;
 }
 function policyObservation(p:P6ConditionalSchedulePolicy,x:P5ConditionalScheduleObservation,now:string){
  const q=p.pairPolicy;
@@ -118,9 +130,22 @@ function policyObservation(p:P6ConditionalSchedulePolicy,x:P5ConditionalSchedule
   at(q.effectiveUtc)>at(x.sourcePlannedUtc)||at(now)>=at(q.expiresUtc)||at(now)>=at(x.sourceExpiresUtc)||at(now)<at(x.reviewedAtUtc))hold("POLICY_OBSERVATION_SCOPE");
 }
 /** Called only by the independent PRE lane after its actual SOURCE read. */
-export function signP6ProspectiveConditionalPreReceipt(p:P6ConditionalSchedulePolicy,policySha256:string,x:P6ConditionalPreReceipt,signer:KeyObject,actualDbClockUtc:string){
- preShape(x);policyObservation(p,x.observation,actualDbClockUtc);
+function checkPreSigning(p:P6ConditionalSchedulePolicy,policySha256:string,x:P6ConditionalPreReceipt,actualDbClockUtc:string){
+ policyObservation(p,x.observation,actualDbClockUtc);
  if(x.policySha256!==policySha256||x.observation.reviewedAtUtc!==actualDbClockUtc)hold("ORIGINAL_PRE_REVIEW_CLOCK");
+}
+export function signP6ProspectiveConditionalPreReceipt(p:P6ConditionalSchedulePolicy,policySha256:string,x:P6ConditionalPreReceipt,signer:KeyObject,actualDbClockUtc:string){
+ preShape(x);checkPreSigning(p,policySha256,x,actualDbClockUtc);
+ return signed(x,signer,preDomain,p.pairPolicy.preSignerSpkiSha256);
+}
+/** Only the optional PRE pair issuer uses this branch. Do not suppress
+ * invalid review metadata, identity, policy or signer errors. An absent
+ * wire carries no POST authority and is not an observed negative label. */
+export function signP6ProspectiveConditionalPreReceiptIfRetained(p:P6ConditionalSchedulePolicy,policySha256:string,x:P6ConditionalPreReceipt,signer:KeyObject,actualDbClockUtc:string,permit:P5Stage14SingleFlightPrePermit){
+ const retainedForPair=preShape(x,true);
+ checkPreSigning(p,policySha256,x,actualDbClockUtc);
+ assertPrePermit(x,permit);
+ if(!retainedForPair){assertSigner(signer,p.pairPolicy.preSignerSpkiSha256);return undefined;}
  return signed(x,signer,preDomain,p.pairPolicy.preSignerSpkiSha256);
 }
 export function verifyP6ProspectiveConditionalPreReceipt(t:P6ConditionalScheduleReceiptTrust,w:P5ConditionalScheduleWire,now:string){

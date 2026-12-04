@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {spawnSync} from "node:child_process";
+import {spawnSync,execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 
@@ -104,8 +104,10 @@ function successor33Fixture(s){
  s.vars["relay/repo"].P6_RELAY_APPROVED_EXECUTABLE_SHA=relay33Actual;
 }
 const fullScript=fileURLToPath(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url));
-const pauseBytes=readFileSync(new URL("../scripts/v39_phase5b_scientific_pause_owner.sh",import.meta.url));
+// The historical owner shell downloads this exact immutable Git blob.
+// Do not substitute the current, independently evolving pause helper.
 const pauseBlob="4a29c7bb9ae3286d86fb7101ddbbf3a7b32b54a0";
+const pauseBytes=execFileSync("git",["cat-file","blob",pauseBlob],{cwd:fileURLToPath(new URL("../",import.meta.url)),maxBuffer:65536});
 assert.equal(createHash("sha1").update("blob "+pauseBytes.length+"\0").update(pauseBytes).digest("hex"),pauseBlob);
 const targetMain="e".repeat(40),targetTree="f".repeat(40);
 const ciPaths=[

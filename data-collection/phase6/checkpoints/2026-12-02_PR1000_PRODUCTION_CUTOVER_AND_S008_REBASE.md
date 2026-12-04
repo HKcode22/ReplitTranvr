@@ -1,0 +1,12 @@
+# PR #1000 production cutover and #1001 main-based S008 integration — Dec 2, 2026
+
+## Independently verified owner release
+- PR #1000 merged; current production main `a52101f15bbee62624f77d8f0b31567c28a2a04c`. The owner updated existing runtime, primary, Phase7 and TravnrClockRelay target SHA variables to exactly this new main. No paid arm, provider requests, new roles or migration.
+- Git blob for the tested I220/T217 existing owner cutover script is `6ae70823c90333cec8e9122b3fa0d1e6eb040429` on both production main and the still-draft #997; do not reimplement/remerge.
+- [Full-retention run #47027749826](https://github.com/HKcode22/ReplitTranvr/actions/runs/47027749826) exact-main primary job 143984778928 and Phase7 job 143984779453 both passed; the owner script emitted `PR1000_NONPAID_CUTOVER_BASELINE_VERIFIED`. Independent primary readback `03:27:37Z`: zero live/eligible/hard-due originals, private duePackets=0/dueIndexes=0 and five claims preserved. Independent P7: zero due/deleted links/bundles/fragments. No writes were due in this post-merge run; providerCalls=0; phase6PaidGo=false.
+- The main's 32 check jobs at the observed merge included no failures, with paused SOURCE/PRE jobs skipped; V6 callback, retention, watchdog and offline safety successes. The pasted historical #285 V6 failure was on an older candidate, not this reviewed main.
+
+## Scope boundaries
+- I220/T217 in S009/S011/F015/F046: scoped `ENG_CLOSED` and **PRODUCTION_DEPLOYED**. Generic release F046 stays `NOT_CLOSED` for future release and #996/#997 unresolved scopes.
+- [Earlier run #47026751967](https://github.com/HKcode22/ReplitTranvr/actions/runs/47026751967) actually cleared two originals, 145 population rows (147 tombstones), and ten already-due private packets; intentional private deadline exit2 remains historical and must not be silenced by new zero-due run. F015/F041 `VALIDATION_PENDING` for prospective native cron, no overdue data, backup/PITR and independently measured deadlines.
+- [PR #1001](https://github.com/HKcode22/ReplitTranvr/pull/1001) now targets actual main rather than deleted/merged hotfix base; temporary branch-only V6 filter removed, four files remain, reviewed source-ancestor `.replit` pin updated. Fresh V6/PG16/Offline Safety/source diagnostics triggered; **DEPLOY_PENDING**, do not merge before all exact-head checks and appropriate review. No duplicate IDs; 60 F, 38 S, 23 closed F and 37 not closed preserved.

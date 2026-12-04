@@ -4,6 +4,21 @@ import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 const text=readFileSync(new URL("../scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh",import.meta.url),"utf8");
 const functions=text.split("# BEGIN TESTED QUIET FUNCTIONS\n")[1].split("# END TESTED QUIET FUNCTIONS")[0];
+const coordinatedCi=text.slice(text.indexOf("\nci(){")+1,text.indexOf("\n# BEGIN TESTED QUIET FUNCTIONS"));
+const coordinatedCiHead="f".repeat(40);
+function runCoordinatedCi(pages,minimum=46,repo="target"){
+ const shell=`set -Eeuo pipefail
+R=target
+hold(){ echo HOLD_$1 >&2;exit 2; }
+gh(){
+ [[ "$1:$2:$3" == api:--paginate:--slurp ]] || { echo UNEXPECTED_GH_CI_READ >&2;return 19; }
+ [[ "$4" == "repos/$MOCK_REPO/actions/runs?head_sha=$MOCK_HEAD&event=pull_request&per_page=100" ]] || { echo WRONG_GH_CI_SCOPE >&2;return 19; }
+ printf '%s\\n' "$MOCK_PAGES"
+}
+${coordinatedCi}
+ci "$MOCK_REPO" "$MOCK_HEAD" "$MOCK_MINIMUM"`;
+ return spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:10000,env:{...process.env,MOCK_REPO:repo,MOCK_HEAD:coordinatedCiHead,MOCK_MINIMUM:String(minimum),MOCK_PAGES:JSON.stringify(pages)}});
+}
 function run(body){
  const script="set -Eeuo pipefail\nshopt -s inherit_errexit\nR=target\nL=relay\nhold(){ echo HOLD_\"$1\" >&2; exit 2; }\n"+functions+"\n"+body;
  return spawnSync("bash",["-c",script],{encoding:"utf8",timeout:5000});
@@ -48,7 +63,7 @@ test("T040 real quiet scanner checks both repos and all active states",()=>{
 // The same owner readback must accept the already-authorized SOURCE-only
 // configuration and refuse unknown effective overrides, without mutations.
 const readbackPath=new URL("../scripts/v39_phase5b_post_cutover_pin_readonly.sh",import.meta.url);
-function runReadback({mode="SOURCE_ONLY",source="true",targetEnv={},relayEnv={},failEnv=false}={}){
+function runReadback({mode="SOURCE_ONLY",source="true",targetEnv={},relayEnv={},failEnv=false,targetEnvPages,relayEnvPages}={}){
  const m="a".repeat(40),r="b".repeat(40);
  const target={P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:m,P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:m,P7_EXPIRY_APPROVED_MAIN_SHA:m,
   P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:source,P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_FULL_RETENTION_BACKSTOP_ENABLED:"true",
@@ -57,15 +72,16 @@ function runReadback({mode="SOURCE_ONLY",source="true",targetEnv={},relayEnv={},
   P6_PRIVATE_EPOCH_EXPIRY_APPROVAL:"APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER",P7_EXPIRY_APPROVAL:"APPLY_P7_DUE_ONLY_NO_PROVIDER",
   P6_ROLLING_CONTROLLER_ENABLED:"1",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0"};
  const relay={TRAVNR_APPROVED_TARGET_MAIN_SHA:m,P6_RELAY_APPROVED_EXECUTABLE_SHA:r,TRAVNR_RELAY_ROLLING_ENABLED:"1",TRAVNR_RELAY_PRIMARY_ENABLED:"1",TRAVNR_RELAY_ROLLING_ROUTE:"INDEPENDENT_WAKE"};
- const vars=x=>JSON.stringify(Object.entries(x).map(([name,value])=>({name,value})));
+ const vars=x=>Object.entries(x).map(([name,value])=>({name,value}));
+ const pages=x=>JSON.stringify([{total_count:vars(x).length,variables:vars(x)}]);
  const mock=`gh(){
   case "$1:$2" in
    api:user) echo HKcode22;;
-   api:--paginate) case "$3" in
-    *ReplitTranvr/environments/*) [[ "$MOCK_FAIL_ENV" == 0 ]] || return 5; jq -c '.[]' <<<"$MOCK_TARGET_ENV";;
-    *TravnrClockRelay/environments/*) jq -c '.[]' <<<"$MOCK_RELAY_ENV";;
-    *ReplitTranvr/actions/variables*) jq -c '.[]' <<<"$MOCK_TARGET";;
-    *TravnrClockRelay/actions/variables*) jq -c '.[]' <<<"$MOCK_RELAY";;
+   api:--paginate) [[ "$3" == --slurp ]] || return 9; case "$4" in
+    *ReplitTranvr/environments/*) [[ "$MOCK_FAIL_ENV" == 0 ]] || return 5; printf '%s\n' "$MOCK_TARGET_ENV";;
+    *TravnrClockRelay/environments/*) printf '%s\n' "$MOCK_RELAY_ENV";;
+    *ReplitTranvr/actions/variables*) printf '%s\n' "$MOCK_TARGET";;
+    *TravnrClockRelay/actions/variables*) printf '%s\n' "$MOCK_RELAY";;
     *) return 9;; esac;;
    api:repos/HKcode22/ReplitTranvr/git/ref/heads/main) echo "$MOCK_MAIN";;
    api:repos/HKcode22/TravnrClockRelay/git/ref/heads/main) echo "$MOCK_RELAY_MAIN";;
@@ -74,7 +90,7 @@ function runReadback({mode="SOURCE_ONLY",source="true",targetEnv={},relayEnv={},
  }
  export -f gh
  bash "$MOCK_SCRIPT" "$MOCK_MAIN" "$MOCK_RELAY_MAIN" "$MOCK_MODE"`;
- return spawnSync("bash",["-c",mock],{encoding:"utf8",timeout:20000,env:{...process.env,MOCK_MAIN:m,MOCK_RELAY_MAIN:r,MOCK_SCRIPT:decodeURIComponent(readbackPath.pathname),MOCK_MODE:mode,MOCK_TARGET:vars(target),MOCK_RELAY:vars(relay),MOCK_TARGET_ENV:vars(targetEnv),MOCK_RELAY_ENV:vars(relayEnv),MOCK_FAIL_ENV:failEnv?"1":"0"}});
+ return spawnSync("bash",["-c",mock],{encoding:"utf8",timeout:20000,env:{...process.env,MOCK_MAIN:m,MOCK_RELAY_MAIN:r,MOCK_SCRIPT:decodeURIComponent(readbackPath.pathname),MOCK_MODE:mode,MOCK_TARGET:pages(target),MOCK_RELAY:pages(relay),MOCK_TARGET_ENV:targetEnvPages??pages(targetEnv),MOCK_RELAY_ENV:relayEnvPages??pages(relayEnv),MOCK_FAIL_ENV:failEnv?"1":"0"}});
 }
 test("T076 SOURCE_ONLY owner readback preserves existing enablement and retention; PAUSED remains supported",()=>{
  for(const cfg of [{},{mode:"PAUSED",source:"false"}]){
@@ -98,10 +114,83 @@ test("T076 fails closed on protected route, retention approval, conditional acti
  assert.doesNotMatch(unavailable.stdout+unavailable.stderr,/PASS_SOURCE_ONLY_NO_WRITES|parse error|UNEXPECTED_GH/);
 });
 
+test("T076 complete scoped pin metadata is required before absence can be certified",()=>{
+ const row=(name,value)=>({name,value});
+ const page=(total_count,variables)=>({total_count,variables});
+ // A complete empty environment genuinely inherits the repository.
+ const empty=runReadback({targetEnvPages:JSON.stringify([page(0,[])])});
+ assert.equal(empty.status,0,empty.stderr+empty.stdout);
+ // Actual complete multi-page inventory accepts only exact matching pins.
+ const complete=runReadback({targetEnvPages:JSON.stringify([
+  page(2,[row("P6_PRIVATE_POST_PARENT_ENABLED","false")]),
+  page(2,[row("P7_EXPIRY_ENABLED","true")])])});
+ assert.equal(complete.status,0,complete.stderr+complete.stdout);
+ for(const bad of [
+  "", "not-json WITHHELD_METADATA", "[]", "{}", "[]\n[]",
+  JSON.stringify([page(1,[])]),
+  JSON.stringify([page(1,[row("P6_PRIVATE_POST_PARENT_ENABLED","__ABSENT__")])]),
+  JSON.stringify([page(2,[row("P7_EXPIRY_ENABLED","true")]),page(2,[row("P7_EXPIRY_ENABLED","true")])]),
+  JSON.stringify([page(1,[row("P7_EXPIRY_ENABLED","true")]),page(2,[row("P6_PRIVATE_POST_PARENT_ENABLED","false")])]),
+  JSON.stringify([page(1,[row("", "true")])]),
+  JSON.stringify([page(1,[row("P7_EXPIRY_ENABLED",true)])]),
+  JSON.stringify([page(0.5,[])]),
+  JSON.stringify([page(0,null)])
+ ]){
+  for(const scope of ["targetEnvPages","relayEnvPages"]){
+   const x=runReadback({[scope]:bad});
+   assert.equal(x.status,2,x.stderr+x.stdout);
+   assert.match(x.stderr,/HOLD_POST_CUTOVER_VARIABLE_METADATA_MALFORMED/);
+   assert.doesNotMatch(x.stdout+x.stderr,/P6_POST_CUTOVER_VARIABLE_READBACK_PASS|WITHHELD_METADATA|parse error|UNEXPECTED_GH/);
+  }
+ }
+});
+
+test("T076 exact comparison rejects newline and NUL normalization without inspecting unrelated values",()=>{
+ for(const [cfg,marker] of [
+  [{source:"true\n"},/MISMATCH target\/P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED/],
+  [{targetEnv:{P6_PRIVATE_POST_PARENT_ENABLED:"false\n"}},/MISMATCH protected-runtime\/P6_PRIVATE_POST_PARENT_ENABLED/],
+  [{targetEnv:{P6_PRIVATE_POST_PARENT_ENABLED:"__ABSENT__\n"}},/MISMATCH protected-runtime\/P6_PRIVATE_POST_PARENT_ENABLED/],
+  [{targetEnv:{P6_PRIVATE_POST_PARENT_ENABLED:"false\u0000"}},/MISMATCH protected-runtime\/P6_PRIVATE_POST_PARENT_ENABLED/],
+  [{targetEnv:{P5_AUTO_SOURCE_DISPATCH_ENABLED:"false\n"}},/MISMATCH protected-runtime\/P5_AUTO_SOURCE_DISPATCH_ENABLED/],
+  [{targetEnv:{P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"0\n"}},/HOLD_CONDITIONAL_METADATA_REQUIRES_SEPARATE_REVIEW/],
+  [{relayEnv:{TRAVNR_APPROVED_TARGET_MAIN_SHA:"a".repeat(40)+"\n"}},/MISMATCH travnr-target-forward\/TRAVNR_APPROVED_TARGET_MAIN_SHA/]
+ ]){
+  const x=runReadback(cfg);assert.equal(x.status,2,x.stderr+x.stdout);
+  assert.match(x.stdout,marker);
+  assert.doesNotMatch(x.stdout+x.stderr,/P6_POST_CUTOVER_VARIABLE_READBACK_PASS|ignored null byte|__ABSENT__/);
+ }
+ const ok=runReadback({targetEnv:{UNRELATED_MULTILINE:"line one\nline two\n"}});
+ assert.equal(ok.status,0,ok.stderr+ok.stdout);
+});
+
 const sourceCutover=readFileSync(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url),"utf8");
 const sourceGuards=sourceCutover.split("# BEGIN SOURCE ONLY TESTED GUARDS\n")[1].split("# END SOURCE ONLY TESTED GUARDS")[0];
+const sourceMerge=sourceCutover.slice(sourceCutover.indexOf("merge_exact(){"),sourceCutover.indexOf("\npin(){"));
+function runSourceMerge(isDraft){
+ const pr=JSON.stringify({mergeable:"MERGEABLE",isDraft,statusCheckRollup:[{status:"COMPLETED",conclusion:"SUCCESS"}]});
+ const shell=`set -Eeuo pipefail
+hold(){ echo HOLD_$1 >&2; exit 2; }
+R=target
+TARGET_PR=42
+MERGED=0
+statecheck(){ [[ "$MERGED" == 1 ]] && echo MERGED || echo OPEN; }
+pr(){ printf '%s\\n' "$MOCK_PR"; }
+gh(){ if [[ "$1" == api && "$4" == .allow_merge_commit ]];then echo true;else MERGED=1;printf 'MOCK_GH %s\\n' "$*";fi; }
+${sourceMerge}
+merge_exact target 42 old head`;
+ return spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_PR:JSON.stringify({...JSON.parse(pr),isDraft})}});
+}
 function runSourceGuards(body){
  return spawnSync("bash",["-c","set -Eeuo pipefail\nR=target\nL=relay\nhold(){ echo HOLD_\"$1\";exit 2; }\n"+sourceGuards+"\n"+body],{encoding:"utf8",timeout:10000});
+}
+function portableDateMock(nowEpoch){
+ return `date(){
+  if [[ "$#" == 2 && "$1" == "-u" ]];then echo ${nowEpoch};
+  elif [[ "$#" == 4 && "$1" == "-u" && "$2" == "-d" && "$4" == "+%s" ]];then
+   node -e 'const n=Date.parse(process.argv[1]);if(!Number.isFinite(n))process.exit(1);process.stdout.write(String(Math.floor(n/1000)))' "$3";
+  else command date "$@";fi
+ };
+ `;
 }
 test("T078 exact SOURCE-only cutover gap rejects open, short, missing and malformed evidence",()=>{
  const base={status:"SIGNED_CALENDAR_PREPARED_QUERY_AND_SPLIT_COUNTS_READONLY",calendarDays:31,providerCalls:0,databaseWrites:0,observedAtUtc:"2026-11-26T23:04:07.489Z",
@@ -199,15 +288,28 @@ test("T110 final 980 merge retains the full 130-minute margin and fresh database
  const at="2026-11-27T15:40:00.000Z",sec=Date.parse(at)/1000;
  const base={status:"SIGNED_CALENDAR_PREPARED_QUERY_AND_SPLIT_COUNTS_READONLY",calendarDays:31,providerCalls:0,databaseWrites:0,observedAtUtc:at,
   cells:[{status:"PREPARED_DENOMINATOR_OBSERVED",open_unreserved:0,future_unreserved:64,next_planned_utc:"2026-11-27T17:50:30.000Z"}]};
- const call=(elapsed,task=at,data=base)=>runSourceGuards("date(){ if [[ \"$#\" == 2 ]];then echo "+(sec+elapsed)+";else command date \"$@\";fi; }; fresh_980_gap '"+JSON.stringify(data)+"' '"+task+"' && echo PASS");
+ const call=(elapsed,task=at,data=base)=>runSourceGuards(portableDateMock(sec+elapsed)+"fresh_980_gap '"+JSON.stringify(data)+"' '"+task+"' && echo PASS");
  for(const e of [0,30])assert.equal(call(e).status,0,call(e).stderr);
  for(const e of [-1,31,61])assert.notEqual(call(e).status,0);
  assert.notEqual(call(0,"2026-11-27T15:38:59.000Z").status,0);
  assert.notEqual(call(0,"bad-clock").status,0);
  assert.notEqual(call(0,at,{...base,cells:[{...base.cells[0],open_unreserved:1}]}).status,0);
  const merge=sourceCutover.slice(sourceCutover.indexOf("merge_exact(){"),sourceCutover.indexOf("\npin(){"));
- assert.match(merge,/gh pr ready[\s\S]*?all_main_quiet[\s\S]*?fresh_980_gap[\s\S]*?gh pr merge/);
+ assert.doesNotMatch(merge,/gh pr ready/);
+ assert.match(merge,/DRAFT_REQUIRES_OWNER_REVIEW_CONFIG_CHECK_AND_EXPLICIT_PROMOTION/);
+ assert.match(merge,/all_main_quiet[\s\S]*?fresh_980_gap[\s\S]*?gh pr merge/);
  assert.match(merge,/FINAL_MERGE_EVIDENCE_STALE_OR_GAP/);
+});
+
+test("S009 draft cutover refuses automatic promotion and accepts only an already owner-promoted PR",()=>{
+ const draft=runSourceMerge(true);
+ assert.equal(draft.status,2,draft.stderr+draft.stdout);
+ assert.match(draft.stderr,/HOLD_DRAFT_REQUIRES_OWNER_REVIEW_CONFIG_CHECK_AND_EXPLICIT_PROMOTION/);
+ assert.doesNotMatch(draft.stdout+draft.stderr,/gh pr ready|gh pr merge|MOCK_GH/);
+ const ready=runSourceMerge(false);
+ assert.equal(ready.status,0,ready.stderr+ready.stdout);
+ assert.match(ready.stdout,/MOCK_GH pr merge 42/);
+ assert.doesNotMatch(ready.stdout,/gh pr ready/);
 });
 
 
@@ -290,7 +392,7 @@ test("T138 paused cutover needs fresh read-only route proof, quiet admissions an
   publicationPauseScope:"FUTURE_SOURCE_DAY_PREPARATION_ONLY",drainState:"QUIESCENT",activeAfter:[],snapshotOnly:true,
   drainCompletionGuaranteed:false,githubVariableWritesAttempted:0,githubVariableWritesConfirmed:0,githubDispatches:0,
   cancelledRuns:0,providerCalls:0,databaseWrites:0,policyBytesChanged:false,phase6PaidGo:false,automaticResume:false,observedAtUtc:at};
- const call=(j=receipt,elapsed=0,task=at)=>runSourceGuards("date(){ if [[ \"$#\" == 2 ]];then echo "+(sec+elapsed)+";else command date \"$@\";fi; }; fresh_paused_cutover '"+JSON.stringify(j)+"' '"+task+"' "+m+" "+r+" && echo PAUSED_PASS");
+ const call=(j=receipt,elapsed=0,task=at)=>runSourceGuards(portableDateMock(sec+elapsed)+"fresh_paused_cutover '"+JSON.stringify(j)+"' '"+task+"' "+m+" "+r+" && echo PAUSED_PASS");
  for(const elapsed of [0,60])assert.equal(call(receipt,elapsed).status,0,call(receipt,elapsed).stderr);
  for(const patch of [
   {status:"NEW_PAID_ADMISSIONS_AND_FUTURE_SOURCE_PUBLICATION_PAUSED"},{targetMainSha:r},{relayMainSha:m},
@@ -331,7 +433,9 @@ test("T138 paused #982 deployment reuses final task, quiet, pin and retention pr
  assert.match(sourceCutover,/DEPLOY_EXACT_REVIEWED_PAUSED_TARGET_982/);
  assert.match(sourceCutover,/RECOVER_EXACT_MERGED_PAUSED_TARGET_982/);
  const merge=sourceCutover.slice(sourceCutover.indexOf("merge_exact(){"),sourceCutover.indexOf("\npin(){"));
- assert.match(merge,/gh pr ready[\s\S]*?all_main_quiet[\s\S]*?verify_paused "\$OLD"[\s\S]*?all_main_quiet[\s\S]*?fresh_paused_cutover[\s\S]*?gh pr merge/);
+ assert.doesNotMatch(merge,/gh pr ready/);
+ assert.match(merge,/DRAFT_REQUIRES_OWNER_REVIEW_CONFIG_CHECK_AND_EXPLICIT_PROMOTION/);
+ assert.match(merge,/all_main_quiet[\s\S]*?verify_paused "\$OLD"[\s\S]*?all_main_quiet[\s\S]*?fresh_paused_cutover[\s\S]*?gh pr merge/);
  const lastCheck=sourceCutover.slice(sourceCutover.indexOf("stage=QUIET_AND_GAP"),sourceCutover.indexOf("stage=TARGET_MERGE"));
  assert.match(lastCheck,/wait_all_quiet[\s\S]*?node "\$TMP\/funnel.cjs"[\s\S]*?cutover_pre_tasks_ok[\s\S]*?verify_paused[\s\S]*?fresh_paused_cutover[\s\S]*?else\s+node "\$TMP\/census.mjs"/);
  assert.match(sourceCutover,/stage=NEW_TARGET_RETENTION[\s\S]*?ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE[\s\S]*?stage=FINAL_TARGET_ONLY_READBACK[\s\S]*?verify_paused "\$NEW"/);
@@ -408,15 +512,12 @@ test("T217 postmerge-only reuse of pinned baseline is fail-closed and does not e
  assert.ok(text.includes("B=8df852a34c08ba91a6b3a0441b2718579901a5ca"));
  for(const v of [
   '[[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED',
-  'paused;retention',
-  'guard "$R" P6_PHASE5B_RUNTIME_EXECUTABLE_SHA "$H" "$ENV"',
-  'guard "$R" P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA "$H" "$ENV"',
-  'guard "$R" P7_EXPIRY_APPROVED_MAIN_SHA "$H" "$ENV"',
-  'guard "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$H"',
+  'guard_baseline_scope "$H"',
   'git hash-object "$TMP/baseline.sh"',
   'bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$H"',
   'exit 0'
  ])assert.ok(a.includes(v),v);
+ assert.equal(a.split('guard_baseline_scope "$H"').length-1,2);
  assert.ok(text.includes(mode));
  assert.ok(text.indexOf("# END EXACT POSTMERGE RETENTION ONLY")<text.indexOf("stage=EXACT_BOTH_CI_AND_PAUSED_PRECHECK"));
  assert.doesNotMatch(a,/gh pr (?:merge|ready)|gh variable set|gh workflow run|AERODATABOX_API_KEY|DATABASE_URL/);
@@ -428,7 +529,6 @@ test("T217 postmerge-only reuse of pinned baseline is fail-closed and does not e
   assert.doesNotMatch(x.stdout+x.stderr,/P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE/);
  }
 });
-
 
 test("T217 exact-current-main owner mode calls baseline selector and rejects main, paid-route, override and blob drift",()=>{
  // Hermetic fake helper checks selector arguments; production independently
@@ -445,11 +545,18 @@ test("T217 exact-current-main owner mode calls baseline selector and rejects mai
   }
   return z;
  }
- const shell="set -Eeuo pipefail\ngh(){\n case \"$1:$2\" in\n  api:user) printf 'HKcode22\\n';;\n  api:repos/HKcode22/ReplitTranvr/git/ref/heads/main) printf '%s\\n' \"$MOCK_MAIN\";;\n  api:repos/HKcode22/ReplitTranvr/git/blobs/8df852a34c08ba91a6b3a0441b2718579901a5ca) printf '%s\\n' \"$MOCK_HELPER_B64\";;\n  api:--paginate)\n   case \"$3\" in\n    *ReplitTranvr/environments/phase6-protected-runtime/variables*)\n     if [[ \"$MOCK_OVERRIDE\" == 1 ]];then printf '{\"name\":\"P6_PRIVATE_POST_PARENT_ENABLED\",\"value\":\"true\"}\\n';fi;;\n    *) :;;\n   esac;;\n  variable:get)\n   case \"$3\" in\n    P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED) printf 'false\\n';;\n    P6_PRIVATE_POST_PARENT_ENABLED) printf '%s\\n' \"$MOCK_PAID_POST\";;\n    P5_PRIMARY_FIDS_BACKSTOP_ENABLED|P6_FULL_RETENTION_BACKSTOP_ENABLED|P5_PRIMARY_FIDS_EXPIRY_ENABLED|P7_EXPIRY_ENABLED) printf 'true\\n';;\n    P6_PHASE5B_RUNTIME_EXECUTABLE_SHA|P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA|P7_EXPIRY_APPROVED_MAIN_SHA|TRAVNR_APPROVED_TARGET_MAIN_SHA) printf '%s\\n' \"$MOCK_SHA\";;\n    P5_PRIMARY_FIDS_EXPIRY_APPROVAL) printf 'APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER\\n';;\n    P6_PRIVATE_EPOCH_EXPIRY_MODE) printf 'APPLY_DUE_ONLY\\n';;\n    P6_PRIVATE_EPOCH_EXPIRY_APPROVAL) printf 'APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER\\n';;\n    P7_EXPIRY_APPROVAL) printf 'APPLY_P7_DUE_ONLY_NO_PROVIDER\\n';;\n    TRAVNR_RELAY_PRIMARY_ENABLED) printf '1\\n';;\n    *) echo UNEXPECTED_OWNER_CONFIG_KEY >&2;return 19;;\n   esac;;\n  *) echo UNEXPECTED_GH_OWNER_OPERATION >&2;return 19;;\n esac\n}\ngit(){\n if [[ \"$1\" == hash-object && \"$2\" == */baseline.sh ]];then\n  printf '%s\\n' \"$MOCK_HASH\"\n else\n  echo UNEXPECTED_GIT_OWNER_OPERATION >&2;return 19\n fi\n}\nexport -f gh git\nbash scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY \"$MOCK_SHA\"";
- const run=patch=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:18000,env:{
-  ...process.env,MOCK_SHA:SHA,MOCK_MAIN:SHA,MOCK_HASH:B,MOCK_HELPER_B64:toB64(fake),
-  MOCK_PAID_POST:"false",MOCK_OVERRIDE:"0",...patch
- }});
+ const shell="set -Eeuo pipefail\ngh(){\n case \"$1:$2\" in\n  api:user) printf 'HKcode22\\n';;\n  api:repos/HKcode22/ReplitTranvr/git/ref/heads/main) printf '%s\\n' \"$MOCK_MAIN\";;\n  api:repos/HKcode22/ReplitTranvr/git/blobs/8df852a34c08ba91a6b3a0441b2718579901a5ca) printf '%s\\n' \"$MOCK_HELPER_B64\";;\n  api:--paginate)\n   [[ \"$3\" == --slurp ]] || return 19\n   case \"$4\" in\n    *ReplitTranvr/environments/phase6-protected-runtime/variables*) printf '%s\\n' \"$MOCK_TARGET_ENV\";;\n    *ReplitTranvr/actions/variables*) printf '%s\\n' \"$MOCK_TARGET\";;\n    *TravnrClockRelay/environments/*) printf '%s\\n' \"$MOCK_RELAY_ENV\";;\n    *TravnrClockRelay/actions/variables*) printf '%s\\n' \"$MOCK_RELAY\";;\n    *) return 19;; esac;;\n  *) echo UNEXPECTED_GH_OWNER_OPERATION >&2;return 19;;\n esac\n}\ngit(){\n if [[ \"$1\" == hash-object && \"$2\" == */baseline.sh ]];then\n  printf '%s\\n' \"$MOCK_HASH\"\n else\n  echo UNEXPECTED_GIT_OWNER_OPERATION >&2;return 19\n fi\n}\nexport -f gh git\nbash scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY \"$MOCK_SHA\"";
+ const pages=x=>JSON.stringify([{total_count:Object.keys(x).length,variables:Object.entries(x).map(([name,value])=>({name,value}))}]);
+ const run=(patch={})=>{
+  const target={P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:patch.MOCK_PAID_POST??"false",
+   P5_PRIMARY_FIDS_BACKSTOP_ENABLED:"true",P6_FULL_RETENTION_BACKSTOP_ENABLED:"true",P5_PRIMARY_FIDS_EXPIRY_ENABLED:"true",P7_EXPIRY_ENABLED:"true",
+   P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:SHA,P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:SHA,P7_EXPIRY_APPROVED_MAIN_SHA:SHA};
+  return spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:18000,env:{
+   ...process.env,MOCK_SHA:SHA,MOCK_MAIN:SHA,MOCK_HASH:B,MOCK_HELPER_B64:toB64(fake),
+   MOCK_TARGET:pages(target),MOCK_TARGET_ENV:pages(patch.MOCK_OVERRIDE==="1"?{P6_PRIVATE_POST_PARENT_ENABLED:"true"}:{}),
+   MOCK_RELAY:pages({TRAVNR_APPROVED_TARGET_MAIN_SHA:SHA,TRAVNR_RELAY_PRIMARY_ENABLED:"1"}),MOCK_RELAY_ENV:pages({}),...patch
+  }});
+ };
  const good=run({});
  assert.equal(good.status,0,good.stderr+"\n"+good.stdout);
  assert.match(good.stdout,/MOCK_BASELINE_SELECTED_NOT_EXECUTED/);
@@ -459,11 +566,220 @@ test("T217 exact-current-main owner mode calls baseline selector and rejects mai
   [{MOCK_MAIN:"b".repeat(40)},"MAIN_CHANGED"],
   [{MOCK_PAID_POST:"true"},"REPO_P6_PRIVATE_POST_PARENT_ENABLED"],
   [{MOCK_OVERRIDE:"1"},"ENV_P6_PRIVATE_POST_PARENT_ENABLED"],
+  [{MOCK_PAID_POST:"false\n"},"REPO_P6_PRIVATE_POST_PARENT_ENABLED"],
+  [{MOCK_TARGET_ENV:pages({P6_PRIVATE_POST_PARENT_ENABLED:"false\u0000"})},"ENV_P6_PRIVATE_POST_PARENT_ENABLED"],
+  [{MOCK_TARGET_ENV:JSON.stringify([{total_count:1,variables:[]}])},"VARIABLE_LIST_UNVERIFIED"],
+  [{MOCK_TARGET_ENV:JSON.stringify([{total_count:2,variables:[{name:"X",value:"false"},{name:"X",value:"false"}]}])},"VARIABLE_LIST_UNVERIFIED"],
+  [{MOCK_TARGET_ENV:pages({X:"__ABSENT__"})},"VARIABLE_LIST_UNVERIFIED"],
+  [{MOCK_TARGET_ENV:"[]"},"VARIABLE_LIST_UNVERIFIED"],
   [{MOCK_HASH:"c".repeat(40)},"BASELINE_BLOB_DRIFT"]
  ]){
   const bad=run(patch);
   assert.equal(bad.status,2,bad.stderr+"\n"+bad.stdout);
   assert.match(bad.stderr,new RegExp("HOLD_P5B_COORDINATED_CUTOVER stage=POSTMERGE_FULL_RETENTION_BASELINE reason="+reason));
   assert.doesNotMatch(bad.stdout,/MOCK_BASELINE_SELECTED_NOT_EXECUTED|P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE/);
+ }
+});
+
+
+const mergeFn=text.slice(text.indexOf("merge_exact(){"),text.indexOf("\npin(){"));
+function runOwnerMergeGuard(draft,alreadyMerged=false,method="merge"){
+ const metadata={mergeable:"MERGEABLE",statusCheckRollup:[{status:"COMPLETED",conclusion:"SUCCESS"}],isDraft:draft};
+ const shell=`set -Eeuo pipefail
+ marker=$(mktemp); trap 'rm -f "$marker"' EXIT
+ hold(){ echo "HOLD_$1" >&2; exit 2; }
+ statecheck(){ if [[ "$MOCK_ALREADY_MERGED" == 1 || -s "$marker" ]];then echo MERGED;else echo OPEN;fi; }
+ pr(){ printf '%s\\n' "$MOCK_PR"; }
+ gh(){
+  case "$1:$2" in
+   api:repos/target) case "$4" in .allow_merge_commit) [[ "$MOCK_METHOD" == merge ]] && echo true || echo false;; .allow_squash_merge) [[ "$MOCK_METHOD" == squash ]] && echo true || echo false;; *) return 19;; esac;;
+   pr:merge) [[ "$*" == "pr merge 17 -R target --$MOCK_METHOD --match-head-commit reviewed" ]] || return 19; echo "MERGE_$MOCK_METHOD"; echo merged > "$marker";;
+   *) echo UNEXPECTED_GH_OWNER_OPERATION >&2; return 19;;
+  esac
+ }
+ `+mergeFn+`\nmerge_exact target 17 old reviewed\necho DONE`;
+ return spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_PR:JSON.stringify(metadata),MOCK_ALREADY_MERGED:alreadyMerged?"1":"0",MOCK_METHOD:method}});
+}
+test("T040 owner-only draft promotion refuses true, missing, null and nonboolean states",()=>{
+ for(const state of [true,undefined,null,"false",0]){
+  const r=runOwnerMergeGuard(state);
+  assert.equal(r.status,2,r.stderr+r.stdout);
+  assert.match(r.stderr,/HOLD_OWNER_DRAFT_PROMOTION_REQUIRED/);
+  assert.doesNotMatch(r.stdout+r.stderr,/MERGE_merge|MERGE_squash|UNEXPECTED_GH_OWNER_OPERATION|DONE/);
+ }
+});
+test("T040 explicitly ready exact-head merge and squash still work",()=>{
+ for(const method of ["merge","squash"]){
+  const r=runOwnerMergeGuard(false,false,method);
+  assert.equal(r.status,0,r.stderr+r.stdout);
+  assert.match(r.stdout,new RegExp("MERGE_"+method));assert.match(r.stdout,/DONE/);
+  assert.doesNotMatch(r.stderr,/UNEXPECTED_GH_OWNER_OPERATION/);
+ }
+});
+test("T040 already merged remains a no-mutation success",()=>{
+ const r=runOwnerMergeGuard(undefined,true);
+ assert.equal(r.status,0,r.stderr+r.stdout);assert.match(r.stdout,/DONE/);
+ assert.doesNotMatch(r.stdout+r.stderr,/MERGE_merge|MERGE_squash|UNEXPECTED_GH_OWNER_OPERATION/);
+});
+
+test("T217 coordinated guard checks multiple keys in one complete fresh inventory per scope",()=>{
+ const guardDefs=text.slice(text.indexOf("vars(){"),text.indexOf("# BEGIN EXACT POSTMERGE RETENTION ONLY"));
+ const shell=`set -Eeuo pipefail
+hold(){ echo HOLD_$1 >&2;exit 2; }
+calls=$(mktemp); trap 'rm -f "$calls"' EXIT
+${guardDefs}
+gh(){
+ [[ "$1:$2:$3" == api:--paginate:--slurp ]] || exit 19
+ echo READ_SCOPE >> "$calls"
+ if [[ "$4" == *environments* ]];then echo '[{"total_count":0,"variables":[]}]'
+ else echo '[{"total_count":2,"variables":[{"name":"A","value":"on"},{"name":"B","value":"on"}]}]';fi
+}
+guard_set repo on "A B" protected
+cat "$calls"
+echo PASS`;
+ const x=spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000});
+ assert.equal(x.status,0,x.stderr);assert.match(x.stdout,/PASS/);
+ assert.equal((x.stdout.match(/READ_SCOPE/g)??[]).length,2);
+});
+
+test("T217 grouped executable pin update checks every scope before any write and reuses four fresh inventories",()=>{
+ const guardDefs=text.slice(text.indexOf("vars(){"),text.indexOf("# BEGIN EXACT POSTMERGE RETENTION ONLY"));
+ const pinDefs=text.slice(text.indexOf("\npin(){"),text.indexOf("\nstage=EXACT_BOTH_CI_AND_PAUSED_PRECHECK"));
+ const shell=`set -Eeuo pipefail
+ hold(){ echo HOLD_$1 >&2;exit 2; }
+ tmp=$(mktemp -d);trap 'cat "$tmp/calls";rm -rf "$tmp"' EXIT
+ ${guardDefs}
+ ${pinDefs}
+ printf '%s\\n' '[{"name":"A","value":"old"},{"name":"B","value":"new"},{"name":"C","value":"old"}]' > "$tmp/repo"
+ printf '%s\\n' "$MOCK_ENV" > "$tmp/protected"
+ touch "$tmp/calls"
+ vars(){ echo "READ:$2" >> "$tmp/calls";cat "$tmp/$2"; }
+ gh(){
+  [[ "$1:$2" == variable:set ]] || return 19
+  local scope=repo key="$3"
+  if [[ "$6" == --env ]];then scope="$7";shift 2;fi
+  [[ "$6" == --body && "$7" == new ]] || return 19
+  echo "WRITE:$scope:$key" >> "$tmp/calls"
+  jq --arg k "$key" 'map(if .name==$k then .value="new" else . end)' "$tmp/$scope" > "$tmp/updated"
+  mv "$tmp/updated" "$tmp/$scope"
+ }
+ pin_set repo old new "A B C" protected
+ echo PASS`;
+ const run=env=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_ENV:JSON.stringify(env)}});
+ const good=run([{name:"A",value:"old"},{name:"C",value:"new"}]);
+ assert.equal(good.status,0,good.stdout+good.stderr);assert.match(good.stdout,/PASS/);
+ assert.equal((good.stdout.match(/READ:/g)??[]).length,4);
+ assert.equal((good.stdout.match(/WRITE:/g)??[]).length,3);
+ assert.doesNotMatch(good.stdout,/WRITE:protected:B|WRITE:repo:B|WRITE:protected:C/);
+ for(const value of ["foreign","old\n"]){
+  const bad=run([{name:"A",value:"old"},{name:"C",value}]);
+  assert.equal(bad.status,2,bad.stdout+bad.stderr);assert.match(bad.stderr,/HOLD_UNEXPECTED_ENV_PIN/);
+  assert.doesNotMatch(bad.stdout,/WRITE:|PASS/);
+ }
+});
+test("T217 postmerge retention boundary uses seven inventories and detects pin drift in its fresh read",()=>{
+ const guardDefs=text.slice(text.indexOf("vars(){"),text.indexOf("# BEGIN EXACT POSTMERGE RETENTION ONLY"));
+ const shell=`set -Eeuo pipefail
+ hold(){ echo HOLD_$1 >&2;exit 2; }
+ R=target;L=relay;ENV=protected
+ tmp=$(mktemp -d);trap 'cat "$tmp/calls";rm -rf "$tmp"' EXIT
+ touch "$tmp/calls"
+ ${guardDefs}
+ vars(){
+  echo "READ:$1:$2" >> "$tmp/calls"
+  if [[ "$2" != repo ]];then echo '[]';return;fi
+  if [[ "$1" == relay ]];then
+   jq -nc --arg h "$MOCK_RELAY_PIN" '[{name:"TRAVNR_APPROVED_TARGET_MAIN_SHA",value:$h},{name:"TRAVNR_RELAY_PRIMARY_ENABLED",value:"1"}]'
+  else
+   jq -nc --arg p "$TARGET_EXECUTABLE_PINS" --arg f "$TARGET_RETENTION_FLAGS" '[$p|split(" ")[]|{name:.,value:"head"}]+[$f|split(" ")[]|{name:.,value:"true"}]+[{name:"P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED",value:"false"},{name:"P6_PRIVATE_POST_PARENT_ENABLED",value:"false"}]'
+  fi
+ }
+ MOCK_RELAY_PIN=head
+ guard_baseline_scope head
+ echo BASELINE
+ MOCK_RELAY_PIN="$MOCK_FINAL_PIN"
+ guard_baseline_scope head
+ echo PASS`;
+ const run=pin=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_FINAL_PIN:pin}});
+ const good=run("head");assert.equal(good.status,0,good.stdout+good.stderr);
+ assert.equal((good.stdout.match(/READ:/g)??[]).length,14);
+ const bad=run("foreign");assert.equal(bad.status,2,bad.stdout+bad.stderr);
+ assert.match(bad.stdout,/BASELINE/);assert.doesNotMatch(bad.stdout,/PASS/);assert.match(bad.stderr,/HOLD_REPO_TRAVNR_APPROVED_TARGET_MAIN_SHA/);
+});
+
+test("T217 ordinary pause and retention share each fresh target inventory without weakening either check",()=>{
+ const guardDefs=text.slice(text.indexOf("vars(){"),text.indexOf("# BEGIN EXACT POSTMERGE RETENTION ONLY"));
+ const shell=`set -Eeuo pipefail
+ hold(){ echo HOLD_$1 >&2;exit 2; }
+ R=target;L=relay;ENV=protected
+ tmp=$(mktemp -d);trap 'cat "$tmp/calls";rm -rf "$tmp"' EXIT
+ touch "$tmp/calls"
+ ${guardDefs}
+ vars(){
+  echo "READ:$1:$2" >> "$tmp/calls"
+  if [[ "$1" == relay ]];then
+   if [[ "$2" == repo ]];then jq -nc '[{name:"TRAVNR_RELAY_PRIMARY_ENABLED",value:"1"}]';else echo '[]';fi
+  elif [[ "$2" == repo ]];then
+   jq -nc --arg f "$TARGET_RETENTION_FLAGS" '[$f|split(" ")[]|{name:.,value:"true"}]+[{name:"P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED",value:"false"},{name:"P6_PRIVATE_POST_PARENT_ENABLED",value:"false"}]'
+  else
+   printf '%s\\n' "$MOCK_TARGET_ENV"
+  fi
+ }
+ MOCK_TARGET_ENV='[]'
+ paused_retention
+ echo FIRST_BOUNDARY
+ MOCK_TARGET_ENV="$MOCK_FINAL_ENV"
+ paused_retention
+ echo PASS`;
+ const run=rows=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_FINAL_ENV:JSON.stringify(rows)}});
+ const good=run([]);assert.equal(good.status,0,good.stdout+good.stderr);
+ assert.equal((good.stdout.match(/READ:/g)??[]).length,10);
+ assert.equal((good.stdout.match(/READ:target:repo/g)??[]).length,2);
+ assert.equal((good.stdout.match(/READ:target:protected/g)??[]).length,2);
+ for(const [key,value] of [["P6_PRIVATE_POST_PARENT_ENABLED","true"],["P7_EXPIRY_ENABLED","false"]]){
+  const bad=run([{name:key,value}]);assert.equal(bad.status,2,bad.stdout+bad.stderr);
+  assert.match(bad.stdout,/FIRST_BOUNDARY/);assert.doesNotMatch(bad.stdout,/PASS/);
+  assert.match(bad.stderr,new RegExp("HOLD_ENV_"+key));
+  assert.equal((bad.stdout.match(/READ:/g)??[]).length,7);
+ }
+ assert.doesNotMatch(text,/paused;retention/);
+ assert.equal((text.match(/^\s*paused_retention(?:;|$)/gm)??[]).length,6);
+});
+
+test("T217 coordinated release CI paginates the complete exact-head workflow inventory",()=>{
+ const mandatory=["V3.9 Offline Safety","Phase5B source diagnostics offline tests","Phase5B conditional T24 existing witness path real PG16 (NO paid)",
+  "Phase5 V0091 genuine-source-to-V0087 scoped enrollment PG16 (NO PROVIDER)","Phase5B exact executable successor compatibility","Phase5B Phase7 actual role executable admission"];
+ const runs=Array.from({length:101},(_,i)=>({id:i+1,head_sha:coordinatedCiHead,event:"pull_request",status:"completed",conclusion:"success",run_attempt:1,name:mandatory[i]??`workflow-${i}`}));
+ const pages=[{total_count:101,workflow_runs:runs.slice(0,100)},{total_count:101,workflow_runs:runs.slice(100)}];
+ const good=runCoordinatedCi(pages);
+ assert.equal(good.status,0,good.stdout+good.stderr);
+ assert.match(good.stdout,/EXACT_CI_PASS repo=target .* count=101/);
+ for(const bad of [
+  [{...pages[0],workflow_runs:runs.slice(0,100)},{total_count:101,workflow_runs:[]}],
+  [pages[0],{...pages[1],workflow_runs:[{...runs[100],conclusion:"failure"}]}],
+  [{...pages[0],workflow_runs:[{...runs[0],id:runs[1].id},...runs.slice(1,100)]},pages[1]],
+  [{...pages[0],workflow_runs:[{...runs[0],head_sha:"0".repeat(40)},...runs.slice(1,100)]},pages[1]],
+  [{...pages[0],workflow_runs:[{...runs[0],run_attempt:0},...runs.slice(1,100)]},pages[1]]
+ ]){
+  const failed=runCoordinatedCi(bad);
+  assert.equal(failed.status,2,failed.stdout+failed.stderr);
+  assert.match(failed.stderr,/HOLD_EXACT_CI_NOT_ALL_GREEN/);
+  assert.doesNotMatch(failed.stdout,/EXACT_CI_PASS/);
+ }
+});
+
+test("T217 coordinated target PR CI reuses successful offline attempts while relay remains first-attempt",()=>{
+ const names=["V3.9 Offline Safety","Phase5B source diagnostics offline tests","Phase5B conditional T24 existing witness path real PG16 (NO paid)","Phase5 V0091 genuine-source-to-V0087 scoped enrollment PG16 (NO PROVIDER)","Phase5B exact executable successor compatibility","Phase5B Phase7 actual role executable admission"];
+ const runs=names.map((name,i)=>({id:i+1,head_sha:coordinatedCiHead,event:"pull_request",status:"completed",conclusion:"success",run_attempt:1,name}));
+ const pages=rows=>[{total_count:rows.length,workflow_runs:rows}];
+ for(const attempt of [2,5]){
+  const retry=runs.map((r,i)=>i===0?{...r,run_attempt:attempt}:r);
+  const target=runCoordinatedCi(pages(retry),6);assert.equal(target.status,0,target.stdout+target.stderr);
+  const relay=runCoordinatedCi(pages(retry),6,"relay");assert.equal(relay.status,2);assert.match(relay.stderr,/EXACT_CI_NOT_ALL_GREEN/);
+ }
+ assert.equal(runCoordinatedCi(pages(runs),6,"relay").status,0);
+ for(const delta of [{run_attempt:0},{run_attempt:-1},{run_attempt:1.5},{run_attempt:"2"},{run_attempt:null},{run_attempt:2,conclusion:"failure"},{run_attempt:2,status:"in_progress",conclusion:null},{run_attempt:2,event:"workflow_dispatch"},{run_attempt:2,head_sha:"0".repeat(40)}]){
+  const bad=runCoordinatedCi(pages(runs.map((r,i)=>i===0?{...r,...delta}:r)),6);
+  assert.equal(bad.status,2,bad.stdout+bad.stderr);assert.match(bad.stderr,/EXACT_CI_NOT_ALL_GREEN/);
  }
 });

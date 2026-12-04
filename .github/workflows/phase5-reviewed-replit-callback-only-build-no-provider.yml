@@ -1,13 +1,15 @@
 name: Phase5 Replit Reviewed Callback-Only Build (NO Provider)
 on:
   pull_request:
-    branches: [main]
+    # This read-only offline build must also certify reviewed Phase5B stacks.
+    branches: [main, 'phase5b/**']
     paths:
       - 'scripts/v39_phase5b_source_only_successor_owner.sh'
       - '.replit'
       - 'client/**'
       - 'server/**'
       - 'shared/**'
+      - 'scripts/**'
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/build.ts'
@@ -32,7 +34,6 @@ on:
       - 'tests/phase2g_p25_replit_callback_published_deploy_contract_v39.test.ts'
       - 'tests/phase2g_owned_callback_isolation_v39.test.ts'
       - 'scripts/v39_phase5b_callback_worker_only_guard.sh'
-      - 'scripts/build.ts'
       - 'scripts/v39_build_source_identity_v39.ts'
       - 'scripts/v39_phase5b_build_identity_candidate_guard.sh'
       - 'tests/v39_build_source_identity_v39.test.ts'
@@ -45,6 +46,7 @@ on:
       - 'client/**'
       - 'server/**'
       - 'shared/**'
+      - 'scripts/**'
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/build.ts'
@@ -65,7 +67,6 @@ on:
       - 'tests/phase5_callback_release_v3_reviewed_build_v39.test.ts'
       - 'tests/phase5_callback_release_v5_reviewed_build_v39.test.ts'
       - 'tests/phase5_reviewed_callback_only_build_v39.test.ts'
-      - 'scripts/build.ts'
       - 'scripts/v39_build_source_identity_v39.ts'
       - 'scripts/v39_phase5b_build_identity_candidate_guard.sh'
       - 'tests/v39_build_source_identity_v39.test.ts'

@@ -14,8 +14,9 @@ import {
  type P5IndependentT24WitnessReview
 } from "./phase5T24PreIndependentWitnessChain_v39";
 import {
- claimP5CdSignedRosterDueTasksV39,markP5CdStage14WriteStartedV39,
- acknowledgeP5CdStage14PostCommitV39,reapP5CdExpiredLeasesOnceV39,
+ claimP5CdSignedRosterDueTasksV39,claimP5CdProspectiveSignedRosterDueTasksV39,
+ markP5CdStage14WriteStartedV39,
+ acknowledgeP5CdStage14PostCommitV39,reapP5CdExpiredLeasesOnceV39,P5_CD_V0087_OFFSETS_MS,
  type P5CdClaimedTask,type P5CdTaskExecutor
 } from "./phase5CdDurableQueueClient_v39";
 import {
@@ -167,8 +168,7 @@ export function bindP5CdTaskToFrozenPermit(
     !Number.isFinite(Date.parse(task.sourceExpiresAtUtc)))
   hold("QUEUE_TASK_AND_FROZEN_PERMIT_IDENTITY_MISMATCH");
  const expected=new Date(Date.parse(task.selectedNativeTUtc)-
-  (task.horizon==="T-24h"?86_400_000:
-   task.horizon==="T-6h"?21_600_000:5_400_000)).toISOString();
+  P5_CD_V0087_OFFSETS_MS[task.horizon]).toISOString();
  if(expected!==task.predictionCutoffUtc)
   hold("QUEUE_CUTOFF_OR_NATIVE_T_CHANGED");
  return p;
@@ -288,10 +288,23 @@ export async function runP5CdGithubPreTick(
   const policy=await resolveP5CdPhase7Pre(env,release,record,deps.phase7PreResolver);
   if(policy)preservation.set(record.packetSha256,policy);
  }
- const reap=await reapP5CdExpiredLeasesOnceV39(deps.db,64);
- const tasks=await claimP5CdSignedRosterDueTasksV39(
-  deps.db,opts.owner,[...deps.packets.keys()],
-  ["T-6h","T-90m"],limit,seconds);
+ // The authenticated current scheduled route already has a separate
+ // V0087 lease watchdog, as does its T24 sibling. The V0092 claim below
+ // is READY-only and scoped to the exact packet/horizon. Do not run a
+ // global reaper here or let unrelated quarantined tasks veto this tick.
+ // Explicit legacy/canary invocations retain their original recovery path.
+ const reap=env.P5_CD_GH_PRIVATE_LATER_MODE==="PRIVATE_CURRENT_SCHEDULE"?
+  []:await reapP5CdExpiredLeasesOnceV39(deps.db,64);
+ const timing=release.prospectiveTimingPolicy;
+ if(timing&&[...deps.packets.values()].some(x=>x.permit.manifestSha256!==timing.manifestSha256))
+  hold("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
+ const tasks=timing?
+  await claimP5CdProspectiveSignedRosterDueTasksV39(
+   deps.db,opts.owner,[...deps.packets.keys()],
+   ["T-6h","T-90m"],timing,limit,seconds):
+  await claimP5CdSignedRosterDueTasksV39(
+   deps.db,opts.owner,[...deps.packets.keys()],
+   ["T-6h","T-90m"],limit,seconds);
  const results:P5CdTickRecord[]=[];
  for(const task of tasks){
   // STOP/rights may have been revoked between tasks in this process;

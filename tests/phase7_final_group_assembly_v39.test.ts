@@ -2,8 +2,11 @@ import {describe,it,expect} from "vitest";
 import {createHash,randomUUID,generateKeyPairSync,sign} from "node:crypto";
 import {verifyPhase7SignedPostSettlement,phase7PostFragmentsDigest} from "../server/lib/disruption/phase7SignedPostReview_v39";
 import type {P6PostCommittedScope,P6PostPreservationAnchor} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
-import {assemblePhase7FinalGroupCandidate,P7_ABSENT_PRE_PLACEHOLDER,P7_CANCELLED_SEPARATE_OUTCOME,type Phase7StoredPreFragment} from "../server/lib/disruption/phase7FinalGroupAssembly_v39";
+import {assemblePhase7FinalGroupCandidate,P7_ABSENT_PRE_PLACEHOLDER,P7_CANCELLED_SEPARATE_OUTCOME,P7_NO_VERIFIED_LABEL,type Phase7StoredPreFragment} from "../server/lib/disruption/phase7FinalGroupAssembly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
+import {prepareP7StandaloneT6ConditionalPreDraft,prepareP7StandaloneT6ConditionalBundle,validateP7ConditionalScheduleBundle,validateP7StandaloneT6ConditionalBundle} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
+import {signP6StandaloneT6PreReceipt,signP6StandaloneT6PostReceipt,signP6StandaloneT6SourceFreezeReview,signP6StandaloneT6MissingT24Review,verifyP6StandaloneT6ConditionalPair,standaloneT6ReceiptSha256,
+ type P6StandaloneT6SchedulePolicy,type P6StandaloneT6PreReceipt,type P6StandaloneT6PostReceipt,type P6StandaloneT6IndependentReview} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 import {hashPhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
 import {hashPhase7DurableCandidate,validateDurableDerivedBundle,type Phase7DurableDerivedBundle,type Phase7DurableBundleApproval} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import type {Phase7DerivedReleaseContract,Phase6ReleaseHorizon} from "../server/lib/disruption/phase6DerivedTrainingReleaseContract_v39";
@@ -91,5 +94,136 @@ describe("independent exact POST settlement wire (synthetic signer only)",()=>{
   expect(()=>verifyPhase7SignedPostSettlement({...args,observedDbClockUtc:payload.validUntilUtc})).toThrow("LIVE_SETTLEMENT_WINDOW");
   expect(()=>verifyPhase7SignedPostSettlement({...args,wire:wireFor({...payload,approval:{...approval,bundleSha256:sha("wrong")}})})).toThrow("exact-reviewed-bundle-bytes");
   expect(()=>verifyPhase7SignedPostSettlement({...args,wire:{...args.wire,signatureBase64:Buffer.alloc(64).toString("base64")}})).toThrow("SIGNATURE");
+ });
+});
+
+describe("T214 S012 future-only independent T6 PRE-derived draft (no POST or DB)",()=>{
+ const approved=sha("synthetic distinct prospective standalone protocol"),sourceSha=sha("original source"),nativeSha=sha("native T external review");
+ const choice=()=>({horizon:"T-6h" as const,expectedSourceResponseSha256:sourceSha,
+  independentlyReviewedNativeTEvidenceSha256:nativeSha,reviewedStandaloneLaterNoT24:{
+   schema:"v39.phase5.standalone-later-asof-no-t24.v1" as const,reviewedProtocolSha256:approved,
+   reviewedOriginalResponseSha256:sourceSha,reviewedNativeTSemanticsSha256:nativeSha,
+   missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED" as const,
+   independentLaterAsOfAndMissingnessReviewAttested:true as const}});
+ const args=()=>({review:choice(),independentlyApprovedProtocolSha256:approved,expectedProfileSha256:hashPhase7DurableCandidate(profile)});
+ it("preserves original T6 features and opaque identifiers without inventing T24, outcome or settlement",()=>{
+  const f=pre("T-6h"),prior=JSON.stringify(f),draft=prepareP7StandaloneT6ConditionalPreDraft(contract,f,args()),r=draft.packet.rows[0];
+  expect(draft.packet.packetId).toBe(f.groupId);expect(draft.packet.rows).toHaveLength(1);
+  expect(r.horizon).toBe("T-6h");expect(r.releaseRowId).toBe(f.packet.rows[0].releaseRowId);
+  expect(r.featureBuckets).toEqual(f.packet.rows[0].featureBuckets);expect(r.missingness).toEqual(f.packet.rows[0].missingness);
+  expect(r.split).toBe(f.packet.rows[0].split);expect(r.cohortBucket).toBe(f.packet.rows[0].cohortBucket);
+  expect(r.censoring).toBe("censored");expect(r.qualityFlags&P7_NO_VERIFIED_LABEL).toBe(P7_NO_VERIFIED_LABEL);
+  expect(r.labelBuckets).toEqual({delay_bin:null});
+  expect(draft.standalone).toMatchObject({primaryHorizon:"T-6h",missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",approvedForUse:false});
+  expect(draft.conditional).toMatchObject({value:null,postReceiptAuthenticatedHere:false,physicalGateOutCertified:false});
+  expect(draft).toMatchObject({databaseWrites:0,providerCalls:0,approvedForDurableStorage:false,settlementAuthorized:false,sourceMappingPersisted:false});
+  expect(JSON.stringify(draft)).not.toContain(sourceSha);expect(JSON.stringify(f)).toBe(prior);
+  expect(()=>validateP7ConditionalScheduleBundle(contract,draft as any)).toThrow("BUNDLE_SHAPE");
+ });
+ it("keeps the draft hash and non-admission metadata immutable after creation",()=>{
+  const draft=prepareP7StandaloneT6ConditionalPreDraft(contract,pre("T-6h"),args()),r=draft.packet.rows[0];
+  const originalHash=hashPhase7DerivedReleasePacket(draft.packet);
+  expect([draft,draft.packet,draft.packet.rows,r,r.featureBuckets,r.labelBuckets,r.missingness,
+   draft.standalone,draft.conditional].every(x=>Object.isFrozen(x))).toBe(true);
+  expect(Reflect.set(r.featureBuckets,"context_bin",999)).toBe(false);
+  expect(Reflect.set(draft.standalone,"approvedForUse",true)).toBe(false);
+  expect(Reflect.set(draft.conditional,"value",1)).toBe(false);
+  expect(hashPhase7DerivedReleasePacket(draft.packet)).toBe(originalHash);
+  expect(draft).toMatchObject({approvedForDurableStorage:false,settlementAuthorized:false,databaseWrites:0,providerCalls:0});
+ });
+ it("is deterministic for the same genuine fragment and cannot be mistaken for witnessed version",()=>{
+  const f=pre("T-6h"),a=prepareP7StandaloneT6ConditionalPreDraft(contract,f,args());
+  expect(prepareP7StandaloneT6ConditionalPreDraft(contract,f,args())).toEqual(a);
+  expect(a.standalone.packetSha256).toBe(hashPhase7DerivedReleasePacket(a.packet));
+ });
+ it("rejects all missing, aliased, mismatched or retroactive standalone review",()=>{
+  const f=pre("T-6h"),s=args();
+  for(const changed of [
+   {...s,independentlyApprovedProtocolSha256:sha("different prospective protocol")},
+   {...s,review:{...s.review,horizon:"T-90m" as const}},
+   {...s,review:{...s.review,reviewedT24WitnessReceipt:{receiptSha256:sha("witness")}}},
+   {...s,review:{...s.review,reviewedStandaloneLaterNoT24:undefined}},
+   {...s,review:{...s.review,reviewedStandaloneLaterNoT24:{...s.review.reviewedStandaloneLaterNoT24,reviewedOriginalResponseSha256:sha("other")}}},
+   {...s,review:{...s.review,reviewedStandaloneLaterNoT24:{...s.review.reviewedStandaloneLaterNoT24,independentLaterAsOfAndMissingnessReviewAttested:false as const}}}
+  ])expect(()=>prepareP7StandaloneT6ConditionalPreDraft(contract,f,changed as any)).toThrow();
+ });
+ it("rejects altered durability, foreign cohort, nonexistent group, physical label or T24 instead of backfilling",()=>{
+  const f=pre("T-6h"),r=f.packet.rows[0],args0=args();
+  const alter=(patch:Partial<typeof f>)=>({...f,...patch});
+  for(const v of [
+   alter({groupId:"not-a-uuid"}),alter({contractSha256:sha("different contract")}),
+   alter({profileSha256:sha("different profile")}),alter({packetSha256:sha("different packet")}),
+   alter({packet:{...f.packet,rows:[{...r,horizon:"T-24h" as const}]}}),
+   alter({packet:{...f.packet,rows:[{...r,censoring:"observed" as const}]}}),
+   alter({packet:{...f.packet,rows:[{...r,labelBuckets:{delay_bin:1}}]}}),
+   alter({packet:{...f.packet,rows:[{...r,qualityFlags:P7_NO_VERIFIED_LABEL}]}}),
+   alter({packet:{...f.packet,rows:[r,r]}})
+  ])expect(()=>prepareP7StandaloneT6ConditionalPreDraft(contract,v,args0)).toThrow();
+ });
+});
+
+describe("S012 signed standalone T6 outcome bundle preparation (in memory only)",()=>{
+ const H=(x:string)=>sha(x),stamp=(hhmm:string)=>`2026-11-22T${hhmm}:00.000Z`;
+ function signedOutcome(fragment:Phase7StoredPreFragment){
+  const a=generateKeyPairSync("ed25519"),b=generateKeyPairSync("ed25519"),c=generateKeyPairSync("ed25519"),fp=(k:typeof a.publicKey)=>createHash("sha256").update(k.export({type:"spki",format:"der"})).digest("hex");
+  const policy:P6StandaloneT6SchedulePolicy={schema:"v39.phase6.standalone-t6-conditional-schedule-policy.v1",reviewedCodeSha:"0123456789abcdef0123456789abcdef01234567",
+   pairPolicy:{schema:"v39.phase5.conditional-schedule-pair-policy.v1",manifestSha256:H("manifest"),protocolSha256:H("protocol"),rightsSha256:H("rights"),effectiveUtc:stamp("04:00"),expiresUtc:"2026-11-23T00:00:00.000Z",
+    preSignerSpkiSha256:fp(a.publicKey),postSignerSpkiSha256:fp(b.publicKey),endpoint:"PROVIDER_SCHEDULE_REVISION_ABS_GE_15_MIN",approvedSeparateTier:true},
+   standaloneNoT24ProtocolSha256:H("standalone protocol"),contractSha256:hashPhase7DurableCandidate(contract),profileSha256:hashPhase7DurableCandidate(profile),sourceFreezeReviewPolicySha256:H("freeze policy"),missingT24ReviewPolicySha256:H("missing T24 policy"),
+   independentReviewerSpkiSha256:fp(c.publicKey),researchExpiryUtc:contract.researchExpiryUtc,firstRunDayIndex:1,lastRunDayIndex:4,
+   independentSourceFreezeReviewRequired:true,independentT24MissingnessReviewRequired:true,physicalGateOutApproved:false,sourceMappingPersisted:false};
+  const policyBytes=Buffer.from(JSON.stringify(policy)),policySha256=H(policyBytes),trust={policyBytes,expectedPolicySha256:policySha256,
+   prePublicKeyPem:a.publicKey.export({type:"spki",format:"pem"}).toString(),postPublicKeyPem:b.publicKey.export({type:"spki",format:"pem"}).toString(),
+   independentReviewerPublicKeyPem:c.publicKey.export({type:"spki",format:"pem"}).toString()};
+  const originalPacketSha=hashPhase7DerivedReleasePacket(fragment.packet),serviceKey=`leg:g5a:${H("service")}`;
+  const common={schema:"v39.phase5.conditional-schedule-receipt.v1" as const,manifestSha256:policy.pairPolicy.manifestSha256,protocolSha256:policy.pairPolicy.protocolSha256,
+   rightsSha256:policy.pairPolicy.rightsSha256,runDayIndex:2,serviceKey,operatorFlightNumber:"SQ78",originIcao:"WSSS",destinationIcao:"YSSY",
+   sourceBodySha256:H("pre body"),sourceAvailableUtc:stamp("05:00"),sourceExpiresUtc:stamp("23:00"),sourcePlannedUtc:stamp("04:50"),reviewedAtUtc:stamp("05:40"),
+   scheduledDepartureUtc:stamp("12:00"),firstScheduledDepartureUtc:stamp("12:00"),horizon:"T-6h" as const,positiveOperatorUnique:true as const,nativeOperatingLegCertified:false as const};
+  const pre:P6StandaloneT6PreReceipt={schema:"v39.phase6.standalone-t6-conditional-pre-review.v1",policySha256,t6OriginalPacketSha256:originalPacketSha,stage14TaskPacketSha256:H("Stage14 source task packet"),
+   sourceFreezeReviewPolicySha256:policy.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:H("freeze evidence"),missingT24ReviewPolicySha256:policy.missingT24ReviewPolicySha256,
+   missingT24ReviewSha256:H("missing T24 evidence"),missingT24ReviewAsOfUtc:stamp("05:30"),observation:{...common,lane:"PRE",sourceQueryId:"c23e4567-e89b-42d3-a456-426614174013",
+    sourceResponseSha256:H("pre response"),preIssueReceiptSha256:null,preIssuedUtc:null,postReservationSha256:null}};
+  const freeze:P6StandaloneT6IndependentReview={schema:"v39.phase6.standalone-t6-independent-review.v1",policySha256,kind:"SOURCE_FREEZE",reviewPolicySha256:pre.sourceFreezeReviewPolicySha256,
+   artifactSha256:pre.sourceFreezeReviewSha256,t6OriginalPacketSha256:originalPacketSha,stage14TaskPacketSha256:pre.stage14TaskPacketSha256,manifestSha256:pre.observation.manifestSha256,runDayIndex:2,
+   sourceQueryIdSha256:H(pre.observation.sourceQueryId),reviewedAtUtc:stamp("05:20")};
+  const missing:P6StandaloneT6IndependentReview={schema:"v39.phase6.standalone-t6-independent-review.v1",policySha256,kind:"T24_MISSINGNESS",reviewPolicySha256:pre.missingT24ReviewPolicySha256,
+   artifactSha256:pre.missingT24ReviewSha256,t6OriginalPacketSha256:originalPacketSha,stage14TaskPacketSha256:pre.stage14TaskPacketSha256,manifestSha256:pre.observation.manifestSha256,runDayIndex:2,
+   sourceQueryIdSha256:H(pre.observation.sourceQueryId),reviewedAtUtc:stamp("05:30")};
+  const independentReviews={sourceFreezeWire:signP6StandaloneT6SourceFreezeReview(trust,freeze,c.privateKey,stamp("05:20")),
+   missingT24Wire:signP6StandaloneT6MissingT24Review(trust,missing,c.privateKey,stamp("05:30"))};
+  const preWire=signP6StandaloneT6PreReceipt(trust,pre,a.privateKey,stamp("05:40")),commit={receiptSha256:H("T6 PRE commit"),issuedAtUtc:stamp("05:45")},committedPostScopeSha256=H("committed T6 POST scope");
+  const preAnchor:P6PostPreservationAnchor={manifestSha256:policy.pairPolicy.manifestSha256,rightsSha256:policy.pairPolicy.rightsSha256,queryDigestSha256:H("query"),snapshotId:"42",runDayIndex:2,
+   airportIcao:"WSSS",frameSha256:H("frame"),flightInstanceId:serviceKey,horizon:"T-6h",selectedNativeTUtc:stamp("12:00"),preIssuedAtUtc:commit.issuedAtUtc,
+   originalSourceAvailableAtUtc:pre.observation.sourceAvailableUtc,sourceExpiresAtUtc:pre.observation.sourceExpiresUtc,sourceResponseSha256:pre.observation.sourceResponseSha256,ambiguousIdentity:false};
+  const post:P6StandaloneT6PostReceipt={schema:"v39.phase6.standalone-t6-conditional-post-review.v1",policySha256,preReviewSha256:standaloneT6ReceiptSha256(preWire),
+   t6OriginalPacketSha256:originalPacketSha,stage14TaskPacketSha256:pre.stage14TaskPacketSha256,sourceFreezeReviewPolicySha256:pre.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:pre.sourceFreezeReviewSha256,
+   missingT24ReviewPolicySha256:pre.missingT24ReviewPolicySha256,missingT24ReviewSha256:pre.missingT24ReviewSha256,committedPostScopeSha256,preAnchorSha256:hashPhase7DurableCandidate(preAnchor),
+   fragmentsSha256:hashPhase7DurableCandidate([fragment]),observation:{...common,lane:"POST",sourceQueryId:"c23e4567-e89b-42d3-a456-426614174014",
+    sourceResponseSha256:H("post response"),sourceBodySha256:H("post body"),sourceAvailableUtc:stamp("13:55"),sourceExpiresUtc:"2026-11-23T12:00:00.000Z",sourcePlannedUtc:stamp("13:50"),
+    reviewedAtUtc:stamp("14:00"),scheduledDepartureUtc:stamp("12:25"),preIssueReceiptSha256:commit.receiptSha256,preIssuedUtc:commit.issuedAtUtc,postReservationSha256:H("reservation")}};
+  const postWire=signP6StandaloneT6PostReceipt(trust,preWire,post,commit,committedPostScopeSha256,independentReviews,b.privateKey,stamp("14:00"));
+  const result=verifyP6StandaloneT6ConditionalPair(trust,{preWire,postWire,commit,committedPostScopeSha256,independentReviews},"2026-11-22T14:01:00.000Z");
+  return {trust,result,preAnchor,fragment,fragments:[fragment] as const,post,serviceKey,contract};
+ }
+ it("binds signed T6 outcome and actual PRE fragment into a censored non-physical envelope",()=>{
+  const fragment=pre("T-6h"),f=signedOutcome(fragment),candidate=prepareP7StandaloneT6ConditionalBundle(f);
+  expect(validateP7StandaloneT6ConditionalBundle(contract,candidate.bundle)).toMatchObject({packetId:groupId,rowCount:1,bundleSha256:candidate.bundleSha256});
+  expect(candidate).toMatchObject({status:"P7_STANDALONE_T6_SIGNED_CONDITIONAL_BUNDLE_PREPARED_NOT_STORED",providerCalls:0,databaseWrites:0,
+   sourceMappingPersisted:false,trainingPublicationAuthorized:false,physicalGateOutCertified:false});
+  expect(candidate.bundle.packet.rows).toHaveLength(1);expect(candidate.bundle.packet.rows[0]).toMatchObject({horizon:"T-6h",censoring:"censored",qualityFlags:P7_NO_VERIFIED_LABEL});
+  expect(candidate.bundle.paired.schema).toBe("v39.phase7.standalone-t6-receipt-pair-association.v1");
+  expect(candidate.bundle.conditional.rows).toEqual([{releaseRowId:fragment.packet.rows[0].releaseRowId,value:1,censoring:"observed"}]);
+  expect(JSON.stringify(candidate)).not.toContain(f.serviceKey);expect(JSON.stringify(candidate)).not.toContain("sourceQueryId");
+  expect(Object.isFrozen(candidate.bundle.packet.rows[0].featureBuckets)).toBe(true);
+ });
+ it("rejects altered original PRE, anchor, fragment custody, policy or conditional bytes",()=>{
+  const f=signedOutcome(pre("T-6h")),base=prepareP7StandaloneT6ConditionalBundle(f);
+  expect(()=>prepareP7StandaloneT6ConditionalBundle({...f,fragment:{...f.fragment,profileSha256:sha("wrong profile")}})).toThrow(/POLICY_BINDING/);
+  expect(()=>prepareP7StandaloneT6ConditionalBundle({...f,preAnchor:{...f.preAnchor,ambiguousIdentity:true}})).toThrow(/SIGNED_CUSTODY_DIGESTS/);
+  expect(()=>prepareP7StandaloneT6ConditionalBundle({...f,fragments:[{...f.fragment,packetSha256:sha("wrong packet")}]})).toThrow(/SIGNED_CUSTODY_DIGESTS/);
+  expect(()=>prepareP7StandaloneT6ConditionalBundle({...f,trust:{...f.trust,expectedPolicySha256:sha("wrong policy")}})).toThrow(/PINNED_POLICY/);
+  expect(()=>validateP7StandaloneT6ConditionalBundle(contract,{...base.bundle,conditional:{...base.bundle.conditional,physicalGateOutCertified:true}} as any)).toThrow(/STANDALONE_CONDITIONAL_BINDING/);
+  expect(()=>validateP7StandaloneT6ConditionalBundle(contract,{...base.bundle,conditional:{...base.bundle.conditional,rows:[{...base.bundle.conditional.rows[0],value:2}]}} as any)).toThrow(/STANDALONE_CONDITIONAL_BINDING/);
  });
 });

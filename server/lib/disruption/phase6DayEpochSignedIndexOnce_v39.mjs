@@ -280,6 +280,48 @@ function readRow(row,idx,review,now,expectedSha){
   err("PREDECESSOR_DAY_OR_SCHEMA_DRIFT");
  return obj;
 }
+// Existing V0097/V0098 private readers share a caller-owned session.
+// A failed rollback acknowledgement is not ordinary missing evidence: the
+// same object must never start another read snapshot. The owner of the
+// connection retains responsibility for closing it.
+const uncertainDayEpochReadClients=new WeakSet();
+const readTimeoutSql=Object.freeze({
+ packet:"SET LOCAL statement_timeout='12000ms'",
+ index:"SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'",
+ review:"SET LOCAL statement_timeout='8000ms'; SET LOCAL lock_timeout='1200ms'",
+ full:"SET LOCAL statement_timeout='18000ms'; SET LOCAL lock_timeout='1500ms'"
+});
+export async function withP6DayEpochReadSnapshot(client,kind,read,hold){
+ if(uncertainDayEpochReadClients.has(client))hold("READ_SESSION_UNUSABLE_AFTER_ROLLBACK");
+ if(!Object.hasOwn(readTimeoutSql,kind))hold("INTERNAL_READ_SNAPSHOT_KIND");
+ let rollbackAttempted=false;
+ const rollback=async()=>{
+  rollbackAttempted=true;
+  try{await client.query("ROLLBACK");}
+  catch{uncertainDayEpochReadClients.add(client);hold("ROLLBACK_UNACKNOWLEDGED");}
+ };
+ try{
+  // Even a rejected BEGIN can have reached PostgreSQL.
+  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await client.query(readTimeoutSql[kind]);
+  const result=await read();
+  await rollback();
+  return result;
+ }catch(e){
+  if(!rollbackAttempted)await rollback();
+  throw e;
+ }
+}
+// Existing pooled SOURCE and metadata readers share the same acknowledged
+// lifecycle. A known-clean rollback permits ordinary release; uncertain
+// cleanup or a quarantined client must be physically discarded.
+export async function withP6PooledReadSnapshot(pool,kind,read,hold){
+ const client=await pool.connect();let discard=false;
+ try{return await withP6DayEpochReadSnapshot(client,kind,()=>read(client),reason=>{
+  if(reason==="ROLLBACK_UNACKNOWLEDGED"||reason==="READ_SESSION_UNUSABLE_AFTER_ROLLBACK")discard=true;
+  return hold(reason);
+ });}finally{client.release(discard);}
+}
 export async function readP6DayEpochIndexCurrentPriorOnce({
  client,pins,wire,publicKeyPem
 }){
@@ -288,75 +330,71 @@ export async function readP6DayEpochIndexCurrentPriorOnce({
     !LOGREAD.test(pins.expectedReaderSessionLogin??""))
   err("NO_APPROVED_PRIVATE_DAY_INDEX_READER");
  const signed=verifyP6DayEpochExternalReview({wire,publicKeyPem,pins});
- let begun=false;
  try{
-  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  begun=true;
-  await client.query("SET LOCAL statement_timeout='12000ms'");
-  await client.query("SET LOCAL lock_timeout='1500ms'");
-  const identity=await client.query(identitySQL);
-  if(identity?.rowCount!==1)err("NO_ACTUAL_POSTGRESQL_READER_IDENTITY");
-  const id=identity.rows[0];
-  validPgId(id,"reader",pins.expectedReaderSessionLogin);
-  const now=clock(id.db_now);
-  if(signed.reviewedAtMs>now||signed.validUntilMs<=now||
-     signed.retentionNotAfterMs<=now||
-     signed.retentionNotAfterMs>now+MAX7)
-   err("PRIVATE_DAY_INDEX_REVIEW_EXPIRED");
-  const revision=signed.review.indexRevision;
-  const wanted=revision===1?[1]:[revision,revision-1];
-  const out=await client.query(indexSQL,[signed.review.runDayIndex,wanted]);
-  if(out?.rowCount!==wanted.length||
-     !Array.isArray(out.rows)||out.rows.length!==wanted.length)
-   err("CURRENT_OR_PRIOR_DAY_INDEX_UNAVAILABLE");
-  const row=out.rows[0],prior=out.rows[1]??null;
-  if(row.previous_index_sha256!==signed.review.previousIndexSha256||
-     row.external_review_sha256!==
-       signed.review.externalReviewEvidenceSha256||
-     clock(row.retention_not_after_utc)!==signed.retentionNotAfterMs)
-   err("CURRENT_DAY_INDEX_REVIEW_ROW_DRIFT");
-  const current=readRow(row,revision,signed.review,now,
-    signed.review.indexSha256);
-  validateP6DayEpochIndexBytes(row.payload_bytes,signed.review);
-  let previous=null;
-  if(revision>1){
-   if(!prior||
-      prior.content_sha256!==signed.review.previousIndexSha256||
-      prior.revision!==revision-1)
-    err("PRIOR_SAME_DAY_SHA_NOT_PRESENT");
-   if(clock(prior.retention_not_after_utc)<signed.retentionNotAfterMs)
-    err("PREDECESSOR_EXPIRES_BEFORE_CURRENT_DAY_INDEX");
-   previous=readRow(prior,revision-1,signed.review,now,
-      signed.review.previousIndexSha256);
-   sameDayPrefix(current,previous);
-  }else if(prior)err("GENESIS_MUST_HAVE_NO_PARENT");
-  await client.query("ROLLBACK");begun=false;
-  const receipt={
-   redactedSummary:Object.freeze({
-    schema:P6_DAY_EPOCH_MODULE_SCHEMA,
-    status:"SIGNED_SAME_DAY_INDEX_CURRENT_PRIOR_READ_NO_DISPATCH",
-    runDayIndex:signed.review.runDayIndex,
-    revision,indexSha256:signed.review.indexSha256,
-    previousIndexSha256:signed.review.previousIndexSha256,
-    entryCount:current.entries.length,
-    previousEntryCount:previous?.entries.length??0,
-    realDbClockUtc:new Date(now).toISOString(),
-    exactRestrictedReaderRoleVerified:true,
-    actualAllRegistryBytesRead:false,
-    privateByteDeleteAndBackupExpiryCertified:false,
-    providerCalls:0,databaseWrites:0,githubDispatches:0,
-    phase6PaidGo:false
-   })
-  };
-  Object.defineProperties(receipt,{
-   currentIndexBytes:{enumerable:false,value:Buffer.from(row.payload_bytes)},
-   previousIndexBytes:{enumerable:false,
-      value:prior?Buffer.from(prior.payload_bytes):null},
-   currentParsedIndex:{enumerable:false,value:current}
-  });
-  return Object.freeze(receipt);
+  return await withP6DayEpochReadSnapshot(client,"index",async()=>{
+   const identity=await client.query(identitySQL);
+   if(identity?.rowCount!==1)err("NO_ACTUAL_POSTGRESQL_READER_IDENTITY");
+   const id=identity.rows[0];
+   validPgId(id,"reader",pins.expectedReaderSessionLogin);
+   const now=clock(id.db_now);
+   if(signed.reviewedAtMs>now||signed.validUntilMs<=now||
+      signed.retentionNotAfterMs<=now||
+      signed.retentionNotAfterMs>now+MAX7)
+    err("PRIVATE_DAY_INDEX_REVIEW_EXPIRED");
+   const revision=signed.review.indexRevision;
+   const wanted=revision===1?[1]:[revision,revision-1];
+   const out=await client.query(indexSQL,[signed.review.runDayIndex,wanted]);
+   if(out?.rowCount!==wanted.length||
+      !Array.isArray(out.rows)||out.rows.length!==wanted.length)
+    err("CURRENT_OR_PRIOR_DAY_INDEX_UNAVAILABLE");
+   const row=out.rows[0],prior=out.rows[1]??null;
+   if(row.previous_index_sha256!==signed.review.previousIndexSha256||
+      row.external_review_sha256!==
+        signed.review.externalReviewEvidenceSha256||
+      clock(row.retention_not_after_utc)!==signed.retentionNotAfterMs)
+    err("CURRENT_DAY_INDEX_REVIEW_ROW_DRIFT");
+   const current=readRow(row,revision,signed.review,now,
+     signed.review.indexSha256);
+   validateP6DayEpochIndexBytes(row.payload_bytes,signed.review);
+   let previous=null;
+   if(revision>1){
+    if(!prior||
+       prior.content_sha256!==signed.review.previousIndexSha256||
+       prior.revision!==revision-1)
+     err("PRIOR_SAME_DAY_SHA_NOT_PRESENT");
+    if(clock(prior.retention_not_after_utc)<signed.retentionNotAfterMs)
+     err("PREDECESSOR_EXPIRES_BEFORE_CURRENT_DAY_INDEX");
+    previous=readRow(prior,revision-1,signed.review,now,
+       signed.review.previousIndexSha256);
+    sameDayPrefix(current,previous);
+   }else if(prior)err("GENESIS_MUST_HAVE_NO_PARENT");
+ 
+   const receipt={
+    redactedSummary:Object.freeze({
+     schema:P6_DAY_EPOCH_MODULE_SCHEMA,
+     status:"SIGNED_SAME_DAY_INDEX_CURRENT_PRIOR_READ_NO_DISPATCH",
+     runDayIndex:signed.review.runDayIndex,
+     revision,indexSha256:signed.review.indexSha256,
+     previousIndexSha256:signed.review.previousIndexSha256,
+     entryCount:current.entries.length,
+     previousEntryCount:previous?.entries.length??0,
+     realDbClockUtc:new Date(now).toISOString(),
+     exactRestrictedReaderRoleVerified:true,
+     actualAllRegistryBytesRead:false,
+     privateByteDeleteAndBackupExpiryCertified:false,
+     providerCalls:0,databaseWrites:0,githubDispatches:0,
+     phase6PaidGo:false
+    })
+   };
+   Object.defineProperties(receipt,{
+    currentIndexBytes:{enumerable:false,value:Buffer.from(row.payload_bytes)},
+    previousIndexBytes:{enumerable:false,
+       value:prior?Buffer.from(prior.payload_bytes):null},
+    currentParsedIndex:{enumerable:false,value:current}
+   });
+   return Object.freeze(receipt);
+  },err);
  }catch(e){
-  if(begun)await client.query("ROLLBACK").catch(()=>{});
   if(String(e?.message??"").startsWith("HOLD_P6_DAY_EPOCH_INDEX_"))
    throw e;
   err("PRIVATE_DB_OR_REVIEW_FAILURE_REDACTED");

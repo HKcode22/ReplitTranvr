@@ -1,46 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {existsSync,readFileSync} from "node:fs";
+import {parseRegister,validateRegister,projectRecoveryRegister} from "../scripts/v39_phase5b_progress_report_v39.mjs";
 const doc=readFileSync(new URL("../data-collection/phase6/RECOVERY_REGISTER.md",import.meta.url),"utf8");
-const sections=new Map([["Failures","F"],["Implementations","I"],["Completion components (not gates)","C"],["Regression tests","T"]]);
-function parseRegister(source){
- const seen=new Set(), rows=[];
- let prefix;
- for(const line of source.split(/\r?\n/)){
-  const heading=/^## (.+)$/.exec(line);
-  if(heading){prefix=sections.get(heading[1]);if(prefix){assert.ok(!seen.has(prefix),"duplicate register section "+prefix);seen.add(prefix);}continue;}
-  if(!prefix||!/^\|\s*[FICT]\d{3}\s*\|/.test(line))continue;
-  const r=line.split("|").slice(1,-1).map(s=>s.trim());
-  assert.equal(r[0][0],prefix,"ID in wrong section: "+r[0]);
-  assert.equal(r.length,prefix==="T"?7:prefix==="C"?5:4,"wrong column count: "+r[0]);
-  rows.push(r);
- }
- assert.equal(seen.size,sections.size,"missing register section");
- return rows;
-}
 const refs=s=>s.split(",").map(s=>s.trim());
-function validateRegister(rows){
- const ids=new Set(rows.map(r=>r[0]));assert.equal(ids.size,rows.length,"duplicate primary ID");
- for(const prefix of ["F","I","C","T"]){const a=rows.filter(r=>r[0].startsWith(prefix));assert.ok(a.length);a.forEach((r,i)=>assert.equal(r[0],prefix+String(i+1).padStart(3,"0")));}
- for(const r of rows){
-  const expected=r[0].startsWith("T")?[[r[3],"F"],[r[4],"I"],[r[5],"C"]]:r[0].startsWith("C")?[[r[3],"F"],[r[4],"I"]]:[[r[3],r[0].startsWith("F")?"I":"F"]];
-  for(const [col,prefix] of expected)for(const id of refs(col)){assert.ok(ids.has(id),r[0]+" unknown reference "+id);assert.ok(id.startsWith(prefix),r[0]+" wrong reference family "+id);}
- }
- const by=new Map(rows.map(r=>[r[0],r]));
- const tests=rows.filter(r=>r[0].startsWith("T")),matchedF=new Set(),matchedI=new Set();
- for(const row of tests){
-  const failures=refs(row[3]);
-  for(const f of failures)assert.ok(refs(row[4]).some(id=>refs(by.get(id)[3]).includes(f)),row[0]+" unrelated failure "+f);
-  for(const id of refs(row[4])){
-   const intersection=refs(by.get(id)[3]).filter(f=>failures.includes(f));
-   assert.ok(intersection.length,row[0]+" unrelated implementation "+id);
-   matchedI.add(id);intersection.forEach(f=>matchedF.add(f));
-  }
- }
- for(const r of rows.filter(r=>r[0].startsWith("F")))assert.ok(matchedF.has(r[0]),"failure without matching implementation regression "+r[0]);
- for(const r of rows.filter(r=>r[0].startsWith("I")))assert.ok(matchedI.has(r[0]),"implementation without matching regression "+r[0]);
- for(const r of rows.filter(r=>/^[FI]/.test(r[0])))for(const id of refs(r[3]))assert.ok(refs(by.get(id)[3]).includes(r[0]),r[0]+" not reciprocated by "+id);
-}
 test("consecutive F/I/C/T identifiers, valid reciprocal references and durable operator entrypoint",()=>{
  const rows=parseRegister(doc);validateRegister(rows);
  for(const row of rows.filter(r=>r[0].startsWith("T")))for(const path of row[6].split(";").map(x=>x.trim())){
@@ -138,4 +101,31 @@ test("T116 refuses premature closure, duplicates, omissions, count and risk drif
  bad(m=>{m.failures.find(f=>f.id==="F035").closureEvidence="relay wake ACK only";});
  bad(m=>{m.failures.find(f=>f.id==="F022").closureEvidence="unsupported";});
  bad(m=>{m.failures.find(f=>f.id==="F032").implementations.pop();});
+});
+
+// T203: exercise the actual historical recurrence mappings against the
+// current canonical register. Never generate a new scientific closure.
+test("canonical projection is idempotent and restores omitted reciprocal/matrix links",()=>{
+ const original=JSON.parse(readFileSync(matrixPath,"utf8"));
+ assert.deepEqual(projectRecoveryRegister(doc,original),{register:doc,matrix:original});
+ for(const [fid,iid] of [["F026","I057"],["F007","I176"]]){
+  const matrix=structuredClone(original),f=matrix.failures.find(x=>x.id===fid);
+  assert.ok(f.implementations.includes(iid));f.implementations=f.implementations.filter(x=>x!==iid);
+  const damaged=doc.replace(new RegExp("^\\| "+fid+" \\|.*$","m"),line=>{
+   const cols=line.split("|");cols[cols.length-2]=" "+refs(cols[cols.length-2]).filter(x=>x!==iid).join(", ")+" ";return cols.join("|");
+  });
+  const restored=projectRecoveryRegister(damaged,matrix);
+  assert.deepEqual(restored,{register:doc,matrix:original});
+  validateClosure(restored.matrix,parseRegister(restored.register));
+ }
+});
+test("projection refuses missing explicit F metadata, dropped links, and closure drift",()=>{
+ const original=JSON.parse(readFileSync(matrixPath,"utf8"));
+ const bad=fn=>{const m=structuredClone(original);fn(m);return m;};
+ assert.throws(()=>projectRecoveryRegister(doc,bad(m=>m.failures.pop())),/explicit failure metadata/);
+ assert.throws(()=>projectRecoveryRegister(doc,bad(m=>m.failures[0].implementations.push("I999"))),/existing link would be removed/);
+ assert.throws(()=>projectRecoveryRegister(doc,bad(m=>m.failures[0].closureEvidence="unsupported")),/closed evidence drift/);
+ assert.throws(()=>projectRecoveryRegister(doc,bad(m=>m.failures.find(f=>f.id==="F027").closureStatus="CLOSED")),/closure decision conflict/);
+ const damaged=bad(m=>{m.counts.partialOrOpen=0;m.registerCounts.implementations=0;m.binaryClosure.notClosed=0;});
+ assert.deepEqual(projectRecoveryRegister(doc,damaged),{register:doc,matrix:original});
 });

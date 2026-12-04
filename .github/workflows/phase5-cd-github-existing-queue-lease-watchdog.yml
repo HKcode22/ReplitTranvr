@@ -10,7 +10,7 @@ on:
         required: true
         type: string
   pull_request:
-    branches: [main]
+    # Relevant offline safety checks must execute on stacked reviewed PRs.
     paths:
       - '.github/workflows/phase5-cd-github-existing-queue-lease-watchdog.yml'
       - 'server/lib/disruption/phase5CdGithubLeaseWatchdog_v39.ts'
@@ -82,7 +82,7 @@ jobs:
       P5_CD_GH_PHASE5_CANARY_APPROVED: ${{ secrets.P5_CD_GH_PHASE5_CANARY_APPROVED }}
       P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.P5_CD_GH_PRE_APPROVED_CODE_SHA }}
       P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED: ${{ vars.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED }}
-      P5_CD_GH_PRE_ROSTER_SHA256: ${{ vars.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED != '1' && secrets.P5_CD_GH_PRE_ROSTER_SHA256 || '' }}
+      P5_CD_GH_PRE_ROSTER_SHA256: ${{ vars.P5_CD_GH_PRE_MODE == 'PHASE5_CANARY' && secrets.P5_CD_GH_PRE_ROSTER_SHA256 || '' }}
       P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ vars.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED == '1' && secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED || '' }}
       P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ vars.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED == '1' && secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 || '' }}
       V39_P5_RELEASE_SHA256: ${{ vars.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED == '1' && secrets.V39_P5_RELEASE_SHA256 || '' }}
@@ -111,14 +111,23 @@ jobs:
           test "$P5_CD_GH_PRE_ARMED" = 1 || { echo HOLD_P6_LITERAL_GATE_P5_CD_GH_PRE_ARMED >&2; exit 2; }
           test "$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = 1 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE5_SOURCE_RIGHTS_APPROVED >&2; exit 2; }
           test -n "$P5_CD_GH_PRE_APPROVED_CODE_SHA" || { echo HOLD_P6_PRESENCE_GATE_P5_CD_GH_PRE_APPROVED_CODE_SHA >&2; exit 2; }
-          if [[ "$P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED" == 1 ]]; then
-            test "$P5_CD_GH_PRE_MODE" = PHASE6_APPROVED || { echo HOLD_P6_LITERAL_GATE_P5_CD_GH_PRE_MODE >&2; exit 2; }
+          case "$P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED" in
+            ''|0|1) ;;
+            *) echo HOLD_P6_LITERAL_GATE_P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED >&2; exit 2 ;;
+          esac
+          if [[ "$P5_CD_GH_PRE_MODE" == PHASE6_APPROVED ]]; then
+            # A separately enabled reaper never enrolls/claims flights.
             test -z "$P5_CD_GH_PRE_ROSTER_SHA256" || { echo HOLD_P6_PRESENCE_GATE_P5_CD_GH_PRE_ROSTER_SHA256 >&2; exit 2; }
             [[ ( "$P5_CD_GH_PRE_APPROVED_CODE_SHA" == "$GITHUB_SHA" && -z "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) || ( "$P5_CD_GH_PRE_APPROVED_CODE_SHA" == "9c9cddb1aaeb04934d94af2937ee158e6d991f6c" && "$GITHUB_SHA" == "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) ]] || { echo HOLD_P6_LITERAL_GATE_P5_CD_GH_PRE_APPROVED_CODE_SHA >&2; exit 2; }
-            test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = 1 || { echo HOLD_P6_LITERAL_GATE_P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED >&2; exit 2; }
-            test -n "$P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64" || { echo HOLD_P6_PRESENCE_GATE_P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 >&2; exit 2; }
-            test -n "$V39_P5_RELEASE_SHA256" || { echo HOLD_P6_PRESENCE_GATE_V39_P5_RELEASE_SHA256 >&2; exit 2; }
+            if [[ "$P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED" == 1 ]]; then
+              test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = 1 || { echo HOLD_P6_LITERAL_GATE_P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED >&2; exit 2; }
+              test -n "$P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64" || { echo HOLD_P6_PRESENCE_GATE_P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 >&2; exit 2; }
+              test -n "$V39_P5_RELEASE_SHA256" || { echo HOLD_P6_PRESENCE_GATE_V39_P5_RELEASE_SHA256 >&2; exit 2; }
+            else
+              test -z "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED$P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64$V39_P5_RELEASE_SHA256" || { echo HOLD_P6_INACTIVE_SCHEDULE_SOURCE_AUTHORITY >&2; exit 2; }
+            fi
           else
+            test "$P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED" != 1 || { echo HOLD_P6_LITERAL_GATE_P5_CD_GH_PRE_MODE >&2; exit 2; }
             test -n "$P5_CD_GH_PRE_ROSTER_SHA256" || { echo HOLD_P6_PRESENCE_GATE_P5_CD_GH_PRE_ROSTER_SHA256 >&2; exit 2; }
           fi
           test -n "$P5_V39_PRE_DATABASE_URL" || { echo HOLD_P6_PRESENCE_GATE_P5_V39_PRE_DATABASE_URL >&2; exit 2; }
@@ -139,7 +148,7 @@ jobs:
               # Only the separate existing-lease watchdog reaches this job.
               # Keep PRE admission disarmed; do not let paused paid state
               # block recovery of existing leases.
-              [[ "$V39_PHASE6_PROCESS_ARMED" == 1 || ( "$V39_PHASE6_PROCESS_ARMED" == 0 && "$P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED" == 1 ) ]] || { echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2; }
+              [[ "$V39_PHASE6_PROCESS_ARMED" == 0 || "$V39_PHASE6_PROCESS_ARMED" == 1 ]] || { echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2; }
               test "$V39_PHASE5_FREEZE_SIGNED" = 1 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE5_FREEZE_SIGNED >&2; exit 2; }
               ;;
             *)

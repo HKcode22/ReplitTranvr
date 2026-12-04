@@ -185,6 +185,19 @@ function noContentOutcome(labels){
     ["OUTCOME_TIMELY","OUTCOME_LATE","ORIGINAL_PERSIST_STARTED","ORIGINAL_PERSIST_CONFIRMED"].some(x=>d.has(x)))return null;
  return http[0]==="HTTP_NO_CONTENT"?"NO_CONTENT":"RESET_CONTENT";
 }
+/** A documented 204 is operational success, never a synthetic original.
+ * Admission, reservation, custody and every other failure remain visible. */
+export function sourceOriginalExitCode(outcome,httpStatus){
+ if(outcome?.status==="SOURCE_ORIGINAL_BOUND_TIMELY_NOT_FLIGHT_PRE")return 0;
+ return httpStatus===204&&outcome?.status==="SOURCE_UNOBSERVED_OR_UNPERSISTED"&&
+  outcome.physicalAttemptsReserved===1&&outcome.providerOriginalBound===false&&
+  outcome.actualPreCertified===false?0:3;
+}
+export function sourceOriginalChildNoContent(child){
+ if(child?.error||child?.signal||child?.status!==0)return false;
+ const labels=readSafeSourceDiagnosticLines(child.stdout,child.stderr).map(x=>x.slice(PREFIX.length));
+ return labels.includes("PREARM_COMMITTED")&&!labels.includes("INNER_FAILED")&&noContentOutcome(labels)==="NO_CONTENT";
+}
 export function sourceOriginalChildFailureCode(child){
  if(child?.error||child?.signal||!Number.isSafeInteger(child?.status)||child.status<=0)return "ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY";
  const outcome=noContentOutcome(readSafeSourceDiagnosticLines(child.stdout,child.stderr).map(x=>x.slice(PREFIX.length)));

@@ -1,5 +1,5 @@
-import type {PoolClient} from "pg";
-import {persistPhase7BoundPreFragmentInTransaction,type Phase7ProspectivePrePreservationPolicy,type Phase7BoundPreTransactionInput} from "../server/lib/disruption/phase7PreFragmentTransaction_v39";
+import type {Pool,PoolClient} from "pg";
+import {persistPhase7BoundPreFragmentInTransaction,inspectPhase7PreFragmentReader,verifyPhase7PreFragmentReadback,type Phase7ProspectivePrePreservationPolicy,type Phase7BoundPreTransactionInput} from "../server/lib/disruption/phase7PreFragmentTransaction_v39";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {preparePhase7BoundPrePreservation,type Phase7BoundPrePreservationRequest} from "../server/lib/disruption/phase7BoundPrePreservation_v39";
 import {P5_E_ALLOWED_PRE_FEATURES} from "../server/lib/disruption/phase5AmendmentEAsOfFeatureSelectionOffline_v39";
@@ -386,4 +386,28 @@ describe("native FIDS status grouping candidate: exact public contract domain, n
   const out=transformPhase7ReviewedSourceDecisions(p,c,[...decisions(),{...status("Expected"),availableAtUtc:"2026-11-19T00:30:00.001Z"}],context);
   expect(out.input.featureBuckets.state_bin).toBeNull();expect(out.input.qualityFlags & 32).toBe(32);
  });
+});
+
+describe("F026/F048 independent PRE reader transaction cleanup",()=>{
+ const role="phase7_pre_reader_fixture";
+ const receipt={rowId:"0f333333-3333-4333-8333-333333333333",groupId:"0f444444-4444-4444-8444-444444444444",packetSha256:sha("fixture"),bytes:"fixture",researchExpiryUtc:"2035-12-31T00:00:00.000Z",temporaryLinkExpiresAtUtc:"2035-11-26T00:00:00.000Z"};
+ for(const kind of ["preflight","readback"] as const){
+  it.each(["success","begin","setup","privileges","rollback"] as const)(kind+" %s uses one acknowledged cleanup",async mode=>{
+   const calls:string[]=[],released:boolean[]=[];
+   const pool={connect:async()=>({query:async(q:string)=>{
+    calls.push(q);
+    if(mode==="begin"&&q.startsWith("BEGIN")||mode==="setup"&&q.startsWith("SET LOCAL")||mode==="rollback"&&q==="ROLLBACK")throw Error("fixture "+mode);
+    if(q.includes("FROM pg_roles"))return {rows:[{actor:mode==="privileges"?"wrong":role,login:role,ro:"on",replica:false,can_read:true,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_write:false,can_mutate:false,can_link:false,can_mutate_link:false,can_create:false}]};
+    if(q.includes("FROM phase7_private.pre_fragment_v39 WHERE"))return {rows:[{group_id:receipt.groupId,packet_sha256:receipt.packetSha256,packet_bytes:Buffer.from(receipt.bytes),research_expiry_utc:new Date(receipt.researchExpiryUtc)}]};
+    return {rows:[]};
+   },release:(discard:boolean)=>released.push(discard)})} as unknown as Pool;
+   const op=kind==="preflight"?inspectPhase7PreFragmentReader(pool,role):verifyPhase7PreFragmentReadback(pool,role,receipt);
+   if(mode==="success")await expect(op).resolves.toMatchObject(kind==="preflight"?{ready:true}:{verified:true});
+   else await expect(op).rejects.toThrow(mode==="rollback"?"rollback-unacknowledged":mode==="privileges"?"independent-reader-privileges":"fixture "+mode);
+   expect(calls.filter(q=>q==="ROLLBACK")).toHaveLength(1);
+   expect(released).toEqual([mode==="rollback"]);
+   expect(calls.at(-1)).toBe("ROLLBACK");
+   if(["begin","setup","privileges"].includes(mode))expect(calls.some(q=>q.includes("FROM phase7_private.pre_fragment_v39 WHERE"))).toBe(false);
+  });
+ }
 });

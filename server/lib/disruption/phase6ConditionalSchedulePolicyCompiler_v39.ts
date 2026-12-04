@@ -1,6 +1,7 @@
 /** Compile the prospective conditional receipt/request policy from existing
  * protected policies and public key pins. The owner activates only its
  * commitment; no policy copy, new key, native delegation edit or paid GO. */
+import {sameP5ConditionalLaterReviewerScope} from "./phase5ExternalEd25519LaterShardReviewerVerify_v39";
 import {createHash,createPublicKey} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {parsePhase7ProtectedPrePolicy} from "./phase7ProtectedPreResolver_v39";
@@ -50,7 +51,15 @@ export function compileP6ConditionalSchedulePolicy(e:NodeJS.ProcessEnv,reviewByt
  if(d.schema!=="v39.phase6.delegated-daily-source-review-policy.v1"||d.delegatedDailyPacketProductionApproved!==true||
   f?.schema!=="v39.phase5.conditional-pre-feature-review-policy.v1"||f.approved!==true||f.rightsSha256!==r.rightsSha256||!H.test(f.protocolSha256??"")||!H.test(f.externalContentUseReviewSha256??"")||
   delegation?.schema!=="v39.phase5.conditional-later-permit-review-delegation.v1"||delegation.approved!==true||delegation.protocolSha256!==f.protocolSha256||delegation.externalContentUseReviewSha256!==f.externalContentUseReviewSha256||
-  delegation.standaloneNoT24ProtocolSha256!==null||delegation.reviewerFingerprintSha256!==e.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256||
+  // A separately reviewed standalone PRE scope can coexist with the
+  // unchanged witnessed-only pair. It never grants a standalone label.
+  (delegation.standaloneNoT24ProtocolSha256!==null&&(
+   !H.test(delegation.standaloneNoT24ProtocolSha256??"")||
+   delegation.standaloneNoT24ProtocolSha256===delegation.protocolSha256||
+   !sameP5ConditionalLaterReviewerScope(d.nativeLaterReview?.conditionalLaterDayAppendPolicy?.conditionalLaterPreScope,{
+    protocolSha256:delegation.protocolSha256,externalContentUseReviewSha256:delegation.externalContentUseReviewSha256,
+    independentlyApprovedStandaloneProtocolSha256:delegation.standaloneNoT24ProtocolSha256
+   })))||delegation.reviewerFingerprintSha256!==e.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256||
   !d.nativeLaterReview?.t24Custody?.independentT24CustodyTrustApproved)hold("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
  const fps=[e.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256,e.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256,e.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256,n.queryReviewerFingerprintSha256,n.dayReviewerFingerprintSha256,n.postReviewerFingerprintSha256];
  if(fps.some(x=>typeof x!=="string"||!H.test(x))||new Set(fps).size!==6)hold("SIX_DISTINCT_REVIEWER_PINS");
@@ -68,7 +77,8 @@ export function compileP6ConditionalSchedulePolicy(e:NodeJS.ProcessEnv,reviewByt
  const policyBytes=Buffer.from(JSON.stringify(policy)),policySha256=sha(policyBytes),policyCommitmentSha256=conditionalPostPolicyCommitment(policySha256);
  readP6ConditionalSchedulePolicy(policyBytes,policySha256);
  const trust:P6ConditionalScheduleReceiptTrust={policyBytes,expectedPolicySha256:policySha256,prePublicKeyPem,postPublicKeyPem};
- return {policy,policyBytes,policySha256,policyCommitmentSha256,trust,prePolicy:pre,nativePolicy:n,dailyPolicy:d};
+ return {policy,policyBytes,policySha256,policyCommitmentSha256,trust,prePolicy:pre,nativePolicy:n,dailyPolicy:d,
+  preProofReviewerFingerprintSha256:fps[0]!};
 }
 export function deriveP6ConditionalPostEnvironment(e:NodeJS.ProcessEnv){
  if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"){

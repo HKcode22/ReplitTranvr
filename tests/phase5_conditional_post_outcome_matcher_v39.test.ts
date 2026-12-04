@@ -71,6 +71,17 @@ describe("P0-E (F029/F042) separated native physical gate-out and conditional sc
   expect(condLeg.physicalGateOutCertified).toBe(false);
   expect(condLeg.conditionalScheduleRevisionOnly).toBe(true);
   expect(condLeg.candidatePhysicalDelayMinutes).toBeNull();
+  // S012: the existing signed comparison needs only the authentic T6
+  // anchor. Optional comparator availability cannot change its result.
+  const conditionalT6=anchors.find(a=>a.preSnapshotId==="2001")!;
+  const only=matchP5PreservedPreToSeparatedPostOutcomes([conditionalT6],[outcomes[1]]);
+  expect(only.coverage).toMatchObject({withT6Primary:1,pairedT6T90:0,fullT24T6T90Triple:0,
+   signedConditionalRevisionCandidatesUnverifiedAnchor:1,observedNativePhysicalGateOut:0});
+  expect(only.matchedLegs[0]).toMatchObject({horizonsPresent:["T-6h"],hasT6Primary:true,
+   classification:condLeg.classification,conditionalRevisionStatus:condLeg.conditionalRevisionStatus,
+   physicalGateOutCertified:false,candidatePhysicalDelayMinutes:null});
+  expect(only.productionAnchorReadbackVerified).toBe(false);
+  expect(only.phase6PaidGo).toBe(false);
   // T141: an authentic signature over a different availability clock is
   // not evidence of the stored PRE original's actual chronology.
   for(const available of [undefined,"2026-11-30T09:54:00.000Z"]){

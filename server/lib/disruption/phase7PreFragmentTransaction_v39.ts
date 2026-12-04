@@ -70,30 +70,32 @@ async function requirePhase7PreFragmentReaderPrivileges(c:PoolClient,expectedRea
   const a=q[0];need(q.length===1&&a.actor===expectedReaderRole&&a.login===expectedReaderRole&&a.ro==="on"&&a.replica===false&&a.can_read===true&&["rolsuper","rolcreaterole","rolcreatedb","rolbypassrls","rolreplication","member","can_write","can_mutate","can_link","can_mutate_link","can_create"].every(k=>a[k]===false),"independent-reader-privileges");
 
 }
-/** Read-only reader preflight before SOURCE, without a fake fragment. */
-export async function inspectPhase7PreFragmentReader(reader:Pool,expectedReaderRole:string){
- need(/^phase7_pre_reader_[a-z0-9_]{6,40}$/.test(expectedReaderRole),"reader-role");
- const c=await reader.connect();
+/** Both restricted PRE readers use one read-only transaction and one
+ * acknowledged cleanup, including uncertain BEGIN/setup and failed reads. */
+async function withPreFragmentReader<T>(reader:Pool,expectedReaderRole:string,read:(c:PoolClient)=>Promise<T>):Promise<T>{
+ const c=await reader.connect();let discard=false;
  try{
   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'");
   await requirePhase7PreFragmentReaderPrivileges(c,expectedReaderRole);
-  await c.query("ROLLBACK");
-  return {ready:true as const,providerCalls:0 as const,databaseWrites:0 as const};
- }finally{await c.query("ROLLBACK").catch(()=>{});c.release()}
+  return await read(c);
+ }finally{
+  try{await c.query("ROLLBACK")}catch{discard=true;fail("rollback-unacknowledged")}
+  finally{c.release(discard)}
+ }
+}
+/** Read-only reader preflight before SOURCE, without a fake fragment. */
+export async function inspectPhase7PreFragmentReader(reader:Pool,expectedReaderRole:string){
+ need(/^phase7_pre_reader_[a-z0-9_]{6,40}$/.test(expectedReaderRole),"reader-role");
+ return withPreFragmentReader(reader,expectedReaderRole,async()=>({ready:true as const,providerCalls:0 as const,databaseWrites:0 as const}));
 }
 /** Separate restricted reader. No temporary source linkage permission is
  * necessary; failures after the original commit are reconcile/no-replay. */
 export async function verifyPhase7PreFragmentReadback(reader:Pool,expectedReaderRole:string,receipt:Phase7PreFragmentReceipt){
  need(/^[a-z][a-z0-9_]{4,62}$/.test(expectedReaderRole)&&!["postgres","neondb_owner"].includes(expectedReaderRole),"reader-role");
- const c=await reader.connect();
- try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  await c.query("SET LOCAL statement_timeout='12000ms'");
-  await requirePhase7PreFragmentReaderPrivileges(c,expectedReaderRole);
+ return withPreFragmentReader(reader,expectedReaderRole,async c=>{
   const z=(await c.query("SELECT group_id::text AS group_id,packet_sha256,packet_bytes,research_expiry_utc FROM phase7_private.pre_fragment_v39 WHERE row_id=$1::uuid AND research_expiry_utc>clock_timestamp()",[receipt.rowId])).rows;
   need(z.length===1&&z[0].group_id===receipt.groupId&&z[0].packet_sha256===receipt.packetSha256&&Buffer.isBuffer(z[0].packet_bytes)&&z[0].packet_bytes.equals(Buffer.from(receipt.bytes))&&iso(z[0].research_expiry_utc)===receipt.researchExpiryUtc,"independent-fragment-readback");
-  await c.query("ROLLBACK");
   return {verified:true,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
- }finally{await c.query("ROLLBACK").catch(()=>{});c.release()}
+ });
 }

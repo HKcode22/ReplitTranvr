@@ -149,8 +149,8 @@ export async function readP6SourceRunReceiptRows(client,manifest,receipts){
 export async function readP6SignedCalendarCoverage(client,runReceipts=null){
  let tx=false;
  try{
-  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
-  await client.query("SET LOCAL statement_timeout='25000ms'");await client.query("SET LOCAL lock_timeout='2000ms'");
+  tx=true;await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await client.query("SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'");
   const ident=(await client.query("SELECT current_database()='neondb' db,current_user='neondb_owner' owner,session_user='neondb_owner' login,NOT pg_is_in_recovery() primary,current_setting('transaction_read_only')='on' ro,transaction_timestamp() at")).rows[0];
   if(!ident?.db||!ident.owner||!ident.login||!ident.primary||!ident.ro)fail("OWNER_CONTEXT");
   const auth=(await client.query("SELECT manifest_sha256,calendar_hash FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL")).rows;
@@ -200,7 +200,7 @@ export async function readP6SignedCalendarCoverage(client,runReceipts=null){
   const slotRows=await readP6SourceSlotRows(client,m);
   const runReceiptReconciliation=runReceipts===null?null:await readP6SourceRunReceiptRows(client,m,runReceipts);
   return {...coverage,bySlot:projectP6SourceSlotCoverage(slotRows,coverage.cells),runReceiptReconciliation};
- }finally{if(tx)await client.query("ROLLBACK").catch(()=>{});}
+ }finally{if(tx){try{await client.query("ROLLBACK");}catch{fail("ROLLBACK_ACK_UNKNOWN");}}}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  let c;

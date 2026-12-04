@@ -7,12 +7,20 @@ on:
       - 'migrations/staged/V0090__phase5_cd_queue_worker_function_owner_and_pre_group_v39.sql'
       - 'scripts/v39_phase5_cd_v0090_owner_once.mjs'
       - 'migrations/staged/V0092__phase5_cd_signed_roster_horizon_scoped_queue_claim_v39.sql'
+      - 'migrations/staged/V0123__phase5_cd_prospective_pre_timing_profile_preview_v39.sql'
+      - 'tests/sql/phase5_cd_prospective_timing_profile_v0123_pg16.sql'
+      - 'migrations/staged/V0124__phase5_cd_prospective_pre_timing_admission_v39.sql'
+      - 'tests/sql/phase5_cd_prospective_timing_admission_v0124_pg16.sql'
       - 'scripts/v39_phase5_cd_v0092_owner_once.mjs'
       - 'server/lib/disruption/phase5CdDurableQueueClient_v39.ts'
+      - 'server/lib/disruption/phase5CdGithubPreReleaseGate_v39.ts'
+      - 'server/lib/disruption/phase5CdGithubDbClockLookahead_v39.ts'
       - 'server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts'
       - 'server/lib/disruption/phase5CdGithubQueuedT24Witness_v39.ts'
+      - 'scripts/v39_phase5_cd_github_one_queued_t24_witness_v39.ts'
       - 'tests/phase5_cd_durable_queue_client_offline_v39.test.ts'
       - 'tests/phase5_cd_github_bounded_pre_tick_offline_v39.test.ts'
+      - 'tests/phase5_cd_github_dbclock_lookahead_offline_v39.test.ts'
 permissions:
   contents: read
 jobs:
@@ -151,6 +159,50 @@ jobs:
           test "$(psql "$OWNER_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT has_function_privilege('phase5_fids_pre_writer_prod_20261107','clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)','EXECUTE')")" = t
           test "$(psql "$OWNER_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT pg_catalog.pg_has_role('phase5_cd_ci_owner','phase5_cd_queue_function_owner_v39','SET')")" = f
           echo P5_CD_V0092_NEW_SIGNED_ONLY_FUNCTION_INSTALLED_IN_DISPOSABLE_PG16
+      - name: Verify inert S024 profile binding and SQL timing preview on PG16
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          OWNER_URL='postgresql://phase5_cd_ci_owner:ci-only@localhost:5432/neondb?sslmode=disable'
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0123__phase5_cd_prospective_pre_timing_profile_preview_v39.sql
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/phase5_cd_prospective_timing_profile_v0123_pg16.sql
+          echo P5_CD_V0123_S024_PROTOCOL_BOUND_SQL_PREVIEW_PG16_PASS_NO_ADMISSION
+      - name: Install opt-in S024 prospective admission functions in disposable PG16
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          OWNER_URL='postgresql://phase5_cd_ci_owner:ci-only@localhost:5432/neondb?sslmode=disable'
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0124__phase5_cd_prospective_pre_timing_admission_v39.sql
+          PRE_URL='postgresql://phase5_p30_pre_login_20261107:ci-only@localhost:5432/neondb?sslmode=disable'
+          UNSEEDED="$(printf '%s\n' \
+            'SET ROLE phase5_fids_pre_writer_prod_20261107;' \
+            "SELECT clean.phase5_cd_pre_timing_profile_matches_v39(repeat('f',64),repeat('b',64),repeat('c',64),repeat('d',64),repeat('e',64));" \
+            | psql "$PRE_URL" -XAt -v ON_ERROR_STOP=1 | tail -1)"
+          printf 'V0124_UNSEEDED_PROFILE_MATCH=%s\n' "$UNSEEDED"
+          test "$UNSEEDED" = f
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f tests/sql/phase5_cd_prospective_timing_admission_v0124_pg16.sql
+          LEGACY="$(printf '%s\n' \
+            'SET ROLE phase5_fids_pre_writer_prod_20261107;' \
+            "SELECT count(*) FROM clean.phase5_cd_claim_signed_roster_v39(ARRAY[repeat('1',64),repeat('2',64),repeat('3',64)],ARRAY['T-24h','T-6h','T-90m'],'ci-prospect-old',3,60);" \
+            | psql "$PRE_URL" -XAt -v ON_ERROR_STOP=1 | tail -1)"
+          printf 'V0124_LEGACY_CLAIM_COUNT=%s\n' "$LEGACY"
+          test "$LEGACY" = 0
+          PROSPECTIVE="$(printf '%s\n' \
+            'SET ROLE phase5_fids_pre_writer_prod_20261107;' \
+            "SELECT string_agg(horizon||':'||state,',' ORDER BY horizon) FROM clean.phase5_cd_claim_signed_roster_prospective_v39(ARRAY[repeat('1',64),repeat('2',64),repeat('3',64)],ARRAY['T-24h','T-6h','T-90m'],'ci-prospect-new',repeat('f',64),repeat('b',64),repeat('c',64),repeat('d',64),repeat('e',64),3,60);" \
+            | psql "$PRE_URL" -XAt -v ON_ERROR_STOP=1 | tail -1)"
+          printf 'V0124_PROSPECTIVE_CLAIM_STATES=%s\n' "$PROSPECTIVE"
+          test "$PROSPECTIVE" = 'T-24h:CLAIMED,T-6h:CLAIMED,T-90m:CLAIMED'
+          if printf '%s\n' \
+            'SET ROLE phase5_fids_pre_writer_prod_20261107;' \
+            "SELECT count(*) FROM clean.phase5_cd_claim_signed_roster_prospective_v39(ARRAY[repeat('f',64)],ARRAY['T-6h'],'ci-prospect-bad',repeat('f',64),repeat('b',64),repeat('c',64),repeat('9',64),repeat('e',64),1,60);" \
+            | psql "$PRE_URL" -XAt -v ON_ERROR_STOP=1 > /tmp/v0124_bad_review.out 2>&1; then
+            echo FAIL_V0124_MISMATCHED_REVIEW_CLAIM_ACCEPTED
+            exit 2
+          fi
+          grep -Fq 'P5_CD_V0124_PROSPECTIVE_PROFILE_NOT_INSTALLED_OR_MISMATCHED' /tmp/v0124_bad_review.out
+          test "$(psql "$OWNER_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='CLAIMED' AND manifest_sha256=repeat('f',64)")" = 3
+          echo P5_CD_V0124_EXACT_MANIFEST_PROFILE_OPENS_T24_T6_T90_CLAIMS_AND_LEAVES_LEGACY_WINDOWS_INTACT
       - name: Two horizon collision must never cross-lease or issue unexpected PRE
         shell: bash
         run: |
@@ -183,7 +235,7 @@ jobs:
           test "$T6" = 'T-6h:CLAIMED'
           AGAIN="$(printf '%s\n'             'SET ROLE phase5_fids_pre_writer_prod_20261107;'             "SELECT count(*) FROM clean.phase5_cd_claim_signed_roster_v39(ARRAY[repeat('a',64)],ARRAY['T-24h'],'ci-t24-worker-02',1,60);"             | psql "$PRE_URL" -XAt -v ON_ERROR_STOP=1 | tail -1)"
           test "$AGAIN" = 0
-          test "$(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='CLAIMED'")" = 2
+          test "$(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='CLAIMED'")" = 5
           test "$(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE horizon='T-24h' AND lease_owner='ci-t24-worker-01'")" = 1
           test "$(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE horizon='T-6h' AND lease_owner='ci-t6-worker-01'")" = 1
           echo P5_CD_V0092_T24_T6_SIGNED_PACKET_HORIZON_ISOLATION_REAL_PG16_PASS
@@ -209,5 +261,5 @@ jobs:
              exit 2
           fi
           grep -Eqi '(duplicate key|unique constraint|phase5_cd_one_signed_packet_per_horizon_v39)' /tmp/v0092_dedupe.out
-          npx --no-install vitest run             tests/phase5_cd_durable_queue_client_offline_v39.test.ts             tests/phase5_cd_github_bounded_pre_tick_offline_v39.test.ts             tests/phase5_cd_github_queued_t24_offline_v39.test.ts
+          npx --no-install vitest run             tests/phase5_cd_durable_queue_client_offline_v39.test.ts             tests/phase5_cd_github_bounded_pre_tick_offline_v39.test.ts             tests/phase5_cd_github_queued_t24_offline_v39.test.ts             tests/phase5_cd_github_dbclock_lookahead_offline_v39.test.ts
           echo P5_CD_V0092_SIGNED_CLAIM_AND_OLD_STAGE14_ADAPTER_TESTS_PASS

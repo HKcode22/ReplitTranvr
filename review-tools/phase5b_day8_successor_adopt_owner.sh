@@ -260,7 +260,6 @@ if [[ "$MODE" == ADOPT_REVIEWED_RETIRED_992 ]];then
  node "$D/retire.mjs" "$retire_mode" > "$D/original.json"
  cat "$D/original.json"
  original_disposition_ok "$DISPOSITION" < "$D/original.json" || hold ORIGINAL_DISPOSITION_NOT_PROVEN
- retired
  echo "ORIGINAL_RETIREMENT_DISPOSITION=$DISPOSITION"
  bash "$D/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$OLD" PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP
  all_pins check "$OLD"

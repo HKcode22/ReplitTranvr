@@ -10,6 +10,7 @@
  * The separately commissioned reviewer must verify those outside this code.
  */
 import type {Pool,PoolClient} from "pg";
+import {classifyP5CdLegacyPreLeadMs,P5_CD_PRE_COMMIT_MARGIN_MS as COMMIT_MARGIN_MS} from "./phase5CdDurableQueueClient_v39";
 import {
  buildPreSnapshot,persistPreSnapshot,PRE_HORIZON_OFFSET_MIN,
  type SelectedTMilestoneConfig,type PreHorizon
@@ -62,8 +63,6 @@ const GITHUB=/^[0-9]{5,25}$/;
 const ISO=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 const SLOTS=["HUB","MID_A","MID_B","REGIONAL"];
 const HORIZONS=["T-24h","T-6h","T-90m"];
-const MAX_EARLY_MS=180_000;
-const COMMIT_MARGIN_MS=2000;
 const CONDITIONAL_G5A_ID=/^leg:g5a:[a-f0-9]{64}$/;
 /** Only emitted for PostgreSQL SQLSTATE 40001 BEFORE COMMIT, after an
  * ACKNOWLEDGED ROLLBACK. Never emitted for ambiguous COMMIT or readback.
@@ -257,8 +256,13 @@ async function assertP5CdV0088RealSameTx(
  */
 function validateP5CdGithubFence(
  f:P5CdV0088RealQueueCiFence|undefined,route:boolean,
- horizon:PreHorizon
+ horizon:PreHorizon,authenticatedT24RosterSha256?:string
 ){
+ if(authenticatedT24RosterSha256!==undefined&&(!f||horizon!=="T-24h"||
+    !SHA.test(authenticatedT24RosterSha256)||
+    (process.env.P5_CD_GH_PRE_ROSTER_SHA256&&
+     process.env.P5_CD_GH_PRE_ROSTER_SHA256!==authenticatedT24RosterSha256)))
+  hold("INVALID_SCOPED_T24_ROSTER_HANDOFF");
  if(f===undefined){
   if(route)hold("GH_E_ROUTE_REQUIRES_EXPLICIT_REAL_CD_LEASE");
   return;
@@ -277,8 +281,13 @@ function validateP5CdGithubFence(
   hold("UNREVIEWED_GITHUB_C_D_LEASE_IDENTITY");
  const t24=horizon==="T-24h"?
   {allowReviewedT24Witness:true as const}:undefined;
- if(route)requireP5CdGithubEFeatures(process.env,t24);
- else requireP5CdGithubPreRelease(process.env,t24);
+ // Current T24 authenticates a singleton roster in a local copy, not
+ // process.env. Reuse that exact already-verified digest; never set a
+ // process-global roster or override any STOP, role, code or rights flag.
+ const env=authenticatedT24RosterSha256===undefined?process.env:
+  {...process.env,P5_CD_GH_PRE_ROSTER_SHA256:authenticatedT24RosterSha256};
+ if(route)requireP5CdGithubEFeatures(env,t24);
+ else requireP5CdGithubPreRelease(env,t24);
 }
 
 export interface P5Stage14SingleFlightPreResult{
@@ -525,9 +534,9 @@ export function verifyP5Stage14SourceBindingForIndependentRead(p:P5Stage14Single
  return {sourceExpiresAtUtc:new Date(s.expires).toISOString(),cutoffUtc:cutoff.toISOString()};
 }
 function due(cutoff:Date,now:Date){
- const left=cutoff.getTime()-now.getTime();
- if(left<=COMMIT_MARGIN_MS)hold("MISSED_OWN_FLIGHT_PRE_CUTOFF_NO_BACKFILL");
- if(left>MAX_EARLY_MS)hold("FLIGHT_PRE_NOT_YET_DUE");
+ const state=classifyP5CdLegacyPreLeadMs(cutoff.getTime()-now.getTime());
+ if(state==="MISSED")hold("MISSED_OWN_FLIGHT_PRE_CUTOFF_NO_BACKFILL");
+ if(state==="EARLY")hold("FLIGHT_PRE_NOT_YET_DUE");
 }
 /**
  * One-source/one-flight/one-horizon transactional PRE. No batch grouping and
@@ -542,6 +551,8 @@ export async function persistP5V0079SingleBoundFlightPre(
   realV0088QueueFenceCi?:P5CdV0088RealQueueCiFence;
   /** Only reviewed GH main, signed roster, STOP-clear, separate Phase5/6 GO. */
   realV0088QueueFenceGh?:P5CdV0088RealQueueCiFence;
+  /** Only from the already verified singleton T24 release/roster handoff. */
+  authenticatedT24RosterSha256?:string;
   amendmentENativeRouteBoundCi?:true;
   amendmentENativeRouteBoundGh?:true;
   phase7PrePreservation?:Phase7PreIntegration;
@@ -565,7 +576,7 @@ export async function persistP5V0079SingleBoundFlightPre(
      options.amendmentENativeRouteBoundCi))
   hold("CI_AND_GITHUB_QUEUE_FENCE_MUST_BE_DISJOINT");
  validateP5CdGithubFence(options?.realV0088QueueFenceGh,
-  options?.amendmentENativeRouteBoundGh===true,p.horizon);
+  options?.amendmentENativeRouteBoundGh===true,p.horizon,options?.authenticatedT24RosterSha256);
  // A real GH queue fence is not permission to invent the separate later
  // missing-T24 protocol at the writer boundary.
  if(options?.realV0088QueueFenceGh&&p.reviewedStandaloneLaterNoT24){

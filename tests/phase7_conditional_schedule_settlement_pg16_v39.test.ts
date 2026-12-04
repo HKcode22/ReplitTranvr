@@ -6,12 +6,12 @@
  */
 import {beforeAll,afterAll,describe,it,expect} from "vitest";
 import {Pool,Client} from "pg";
-import {createHash} from "node:crypto";
+import {createHash,randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {readFileSync,writeFileSync} from "node:fs";
 import {buildPhase7PairedDerivedCandidate} from "../server/lib/disruption/phase7PairedDerivedReleaseCandidate_v39";
-import {validateDurableDerivedBundle,hashPhase7DurableCandidate,serializePhase7DurableCandidate,type Phase7DurableDerivedBundle,type Phase7DurableBundleApproval} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
-import {validateP7ConditionalScheduleBundle,type P7ConditionalScheduleBundle} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
+import {validateDurableDerivedBundle,hashPhase7DurableCandidate,serializePhase7DurableCandidate,assertPhase7DerivedStorageActor,type Phase7DurableDerivedBundle,type Phase7DurableBundleApproval} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
+import {validateP7ConditionalScheduleBundle,prepareP7StandaloneT6ConditionalPreDraft,type P7ConditionalScheduleBundle} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {createPhase7DerivedReleasePacket,serializePhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
 import {P7_NO_VERIFIED_LABEL} from "../server/lib/disruption/phase7FinalGroupAssembly_v39";
 import type {Phase7DerivedReleaseContract,Phase6ReleaseHorizon} from "../server/lib/disruption/phase6DerivedTrainingReleaseContract_v39";
@@ -175,6 +175,14 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
   expect((await inspectV0116(installerArgs())).status).toBe("V0116_ABSENT_EXACT_NATIVE_SHAPE");
   expect(await boundary(owner)).toEqual(originalBoundary);expect(await constraints(owner)).toEqual(original);
  });
+ it("T212 combined actor census refuses missing V0116 without changing the schema",async()=>{
+  const expected=JSON.parse(readFileSync(CATALOG_PATH,"utf8")),c=await reader.connect();
+  try{await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+   await expect(assertPhase7DerivedStorageActor(c,READER,true,contract.researchExpiryUtc,{name:expected.newConstraintName,expression:expected.newExpression})).rejects.toThrow("exact-installed-shape");
+   expect(await assertPhase7DerivedStorageActor(c,READER,true,contract.researchExpiryUtc)).toBeInstanceOf(Date);
+  }finally{await c.query("ROLLBACK");c.release();}
+  expect(await constraints(owner)).toEqual(original);
+ });
  it("commits exact three-check replacement once; independent catalog produces the actual normalized owner contract",async()=>{
   // The real exported owner path loses its ACK only after PostgreSQL COMMIT.
   // It must stop, close that session and leave reconciliation read-only.
@@ -195,6 +203,19 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
   if(process.env.P7_V0116_WRITE_CATALOG==="1")writeFileSync(CATALOG_PATH,JSON.stringify(catalog,null,2)+"\n");
   expect(JSON.parse(readFileSync(CATALOG_PATH,"utf8"))).toEqual(catalog);
   console.log("P7_V0116_ACTUAL_PG16_CATALOG_AND_NON_SUPERUSER_COMMIT_READBACK_PASS");
+ });
+ it("T212 both actual restricted PG16 actors independently verify the exact installed V0116 shape",async()=>{
+  const expected=JSON.parse(readFileSync(CATALOG_PATH,"utf8")),scope={name:expected.newConstraintName,expression:expected.newExpression};
+  for(const [pool,role,ro] of [[writer,WRITER,false],[reader,READER,true]] as const){
+   const c=await pool.connect();try{
+    await c.query(ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN");
+    expect(await assertPhase7DerivedStorageActor(c,role,ro,contract.researchExpiryUtc,scope)).toBeInstanceOf(Date);
+    for(const invalid of [{...scope,name:scope.name+"_absent"},{...scope,expression:scope.expression+" "},{...scope,expression:scope.expression.toLowerCase()}])
+     await expect(assertPhase7DerivedStorageActor(c,role,ro,contract.researchExpiryUtc,invalid)).rejects.toThrow("exact-installed-shape");
+    expect(await assertPhase7DerivedStorageActor(c,role,ro,contract.researchExpiryUtc)).toBeInstanceOf(Date);
+   }finally{await c.query("ROLLBACK");c.release();}
+  }
+  expect(await constraints(owner)).toEqual(installed);expect(await boundary(owner)).toEqual(originalBoundary);
  });
  it("retains the authentic native validator envelope and independent restricted byte readback",async()=>{
   const f=nativeFixture();nativeId=f.validated.packetId;
@@ -231,6 +252,58 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
   for(const bad of invalid)await expect(insert(writer,valid.validated.packetId,serializePhase7DurableCandidate(bad),3)).rejects.toMatchObject({code:"23514"});
   await expect(insert(writer,valid.validated.packetId,valid.validated.bytes,2)).rejects.toMatchObject({code:"23514"});
   expect((await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n).toBe(2);
+ });
+ it("T214 actual V0116 PG16 refuses prospective T6-only candidate without counterfeit T24 or outcome",async()=>{
+  const groupId=randomUUID(),approvedProtocol=sha("synthetic separately reviewed future T6 protocol"),
+   response=sha("synthetic original T6 source"),native=sha("synthetic independent native T review"),
+   expectedProfileSha256=sha("synthetic profile");
+  const existing=conditionalFixture().bundle.packet.rows.find(r=>r.horizon==="T-6h")!;
+  const originalPacket=createPhase7DerivedReleasePacket(contract,[{
+   ...existing,censoring:"not_due",qualityFlags:0,
+   labelBuckets:{delay_bin:null},missingness:{...existing.missingness,delay_bin:true}
+  }]);
+  const fragment={groupId,contractSha256:hashPhase7DurableCandidate(contract),profileSha256:expectedProfileSha256,
+   packetSha256:sha(serializePhase7DerivedReleasePacket(contract,originalPacket)),packet:originalPacket};
+  const review={horizon:"T-6h" as const,expectedSourceResponseSha256:response,
+   independentlyReviewedNativeTEvidenceSha256:native,reviewedStandaloneLaterNoT24:{
+    schema:"v39.phase5.standalone-later-asof-no-t24.v1" as const,reviewedProtocolSha256:approvedProtocol,
+    reviewedOriginalResponseSha256:response,reviewedNativeTSemanticsSha256:native,
+    missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED" as const,
+    independentLaterAsOfAndMissingnessReviewAttested:true as const}};
+  const draft=prepareP7StandaloneT6ConditionalPreDraft(contract,fragment,{
+   review,independentlyApprovedProtocolSha256:approvedProtocol,expectedProfileSha256});
+  expect(draft.packet.rows).toHaveLength(1);
+  expect(draft).toMatchObject({approvedForDurableStorage:false,settlementAuthorized:false,providerCalls:0,databaseWrites:0});
+  expect(draft.conditional.value).toBeNull();expect(draft.packet.packetId).toBe(groupId);
+  const before=(await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n;
+  await expect(insert(writer,groupId,serializePhase7DurableCandidate(draft),1)).rejects.toMatchObject({code:"23514"});
+  expect((await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n).toBe(before);
+  expect(await constraints(owner)).toEqual(installed);
+ });
+ it("T215 actual V0116 PG16 accepts the one-row standalone T6 envelope shape in a rolled-back candidate",async()=>{
+  // SQL validates the durable envelope's structural shape. PRE/POST signatures
+  // and independent review bytes are verified by the TypeScript issuer path.
+  // These synthetic digests exercise only the disposable database constraint.
+  const conditional=conditionalFixture().bundle,source=conditional.packet.rows.find(r=>r.horizon==="T-6h")!;
+  const packet=createPhase7DerivedReleasePacket(contract,[{...source,releaseRowId:randomUUID()}]);
+  const packetSha256=sha(serializePhase7DerivedReleasePacket(contract,packet)),receipt=sha("synthetic signed T6 receipt"),
+   review=sha("synthetic independent T6 reviews"),commit=sha("synthetic PRE commit"),postScope=sha("synthetic POST scope");
+  const bundle={schema:"v39.phase7.conditional-schedule-derived-bundle.v1",packet,
+   paired:{schema:"v39.phase7.standalone-t6-receipt-pair-association.v1",packetSha256,reviewEvidenceSha256:review,
+    preReceiptSha256:receipt,postReceiptSha256:sha("synthetic post receipt"),preCommitReceiptSha256:commit,committedPostScopeSha256:postScope,
+    sourceFreezeReviewSha256:sha("synthetic source freeze"),missingT24ReviewSha256:sha("synthetic missing T24"),sourceMappingPersisted:false,approvedForUse:true},
+   conditional:{schema:"v39.phase7.conditional-schedule-target.v1",policySha256:sha("synthetic standalone policy"),derivedPacketSha256:packetSha256,
+    targetName:"provider_schedule_revision_abs_ge_15_min",primaryHorizon:"T-6h",assessment:"FIRST_T_PLUS_2H",physicalGateOutCertified:false,
+    rows:[{releaseRowId:packet.rows[0].releaseRowId,value:1,censoring:"observed"}]}};
+  const bytes=Buffer.from(serializePhase7DurableCandidate(bundle)),before=(await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n,c=await writer.connect();
+  try{
+   await c.query("BEGIN");
+   const q=await c.query("INSERT INTO "+TABLE+"(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",
+    [packet.packetId,sha(bytes),sha("synthetic independently reviewed approval"),1,contract.researchExpiryUtc,bytes]);
+   expect(q.rowCount).toBe(1);
+  }finally{await c.query("ROLLBACK");c.release();}
+  expect((await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n).toBe(before);
+  expect(await constraints(owner)).toEqual(installed);
  });
  it("repeat installation is refused with the exact installed catalog left intact",async()=>{
   await rejectedTransaction(owner,sql,"V0116_ALREADY_INSTALLED_READ_ONLY_RECONCILE");

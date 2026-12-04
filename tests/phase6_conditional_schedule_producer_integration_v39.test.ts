@@ -12,8 +12,10 @@ import {p5ConditionalStage14Id} from "../server/lib/disruption/phase5Conditional
 import {digestP5Stage24ReviewedReceipt,type P5Stage24ReviewedT24Receipt} from "../server/lib/disruption/phase5T24WitnessedLaterHorizonGuard_v39";
 import {P6_T24_CUSTODY_SCHEMA,p6T24WitnessCustodyPath,p6T24WitnessCustodyPreimage} from "../server/lib/disruption/phase6PrivateT24WitnessReceiptTransport_v39.mjs";
 import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGroup,issueP6ConditionalPostReceipt,privateP6ConditionalPostReviewEnvelope,readP6ActualConditionalPostOriginal} from "../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39";
-import {verifyP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {p5V0083FuturePostReservationSha256,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
+import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
+import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
+import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
+import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -135,7 +137,10 @@ async function fixture(){
    if(kind==="scoped"){
     if(sql.includes("FROM pg_roles"))return result([{actor:SCOPED,login:SCOPED,db:"neondb",ro:"on",version:160011,replica:false,at:clock,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_scope:true,can_direct:false}]);
     if(sql===P7_POST_CONDITIONAL_T6_GROUP_SQL){
-     expect(args).toEqual([H("manifest"),"9002",H("rights"),H("query"),2,"WSSS",H("frame"),H("protocol")]);state.groupReads++;
+     // The same fixed assessment watermark governs the actual SQL and
+     // this synthetic wire. Do not hide a missing or wrong ninth argument.
+     const mode=clock.getTime()<Date.parse(t("14:00"))?"PLANNING_BEFORE_W":"SETTLEMENT_AFTER_FROZEN_W";
+     expect(args).toEqual([H("manifest"),"9002",H("rights"),H("query"),2,"WSSS",H("frame"),H("protocol"),mode]);state.groupReads++;
      const task=state.fault.changedTaskAt===state.groupReads?H("changed-task-receipt"):state.taskReceipt;
      return result(state.fragments.map((f:any)=>({...f,verified_task_packet_sha256:state.fault.taskPacket??state.prePacketSha256,verified_task_receipt_sha256:task})));
     }
@@ -272,6 +277,7 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   expect(JSON.stringify(signed)).not.toMatch(/SQ78|leg:g5a:|privatePostWire|9002/);
   const outcome=await f.settle(ipc);
   expect(outcome).toMatchObject({status:"CONDITIONAL_DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK",retainedRows:2,conditionalObserved:1,physicalObserved:0,sourceMappingPersisted:false,providerCalls:0,databaseWrites:1,insertAttempts:1,commitAcknowledged:true,independentlyReadBack:true});
+  expect(f.state.calls.filter((c:Call)=>c.kind==="writer"&&c.sql.startsWith("SET LOCAL")).map((c:Call)=>c.sql)).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
   const bundle=JSON.parse(f.state.stored.payload_bytes.toString());
   expect(validateP7ConditionalScheduleBundle(f.contract,bundle).bundleSha256).toBe(f.state.stored.bundle_sha256);
   expect(bundle.conditional.rows[0]).toMatchObject({value:1,censoring:"observed"});
@@ -298,6 +304,32 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   expect(JSON.stringify(ownerReadback)).not.toContain(f.state.fragments[0].group_id);
   expect(JSON.stringify(ownerReadback)).not.toContain(f.flight);
   const again=await f.settle(ipc);expect(again).toMatchObject({status:"CONDITIONAL_DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:0,insertAttempts:0,commitAcknowledged:false,independentlyReadBack:true});expect(f.state.insertAttempts).toBe(1);
+ });
+ it("S036 shares witnessed T6 reconstruction without caching planning or settlement evidence",async()=>{
+  const f=await fixture();f.state.now=t("06:02");f.state.calls=[];
+  const isT6=(c:Call)=>c.kind==="source"&&c.sql===P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL;
+  const isGroup=(c:Call)=>c.kind==="scoped"&&c.sql===P7_POST_CONDITIONAL_T6_GROUP_SQL;
+  const isWitness=(c:Call)=>c.kind==="metadata"&&c.sql===P6_CONDITIONAL_T24_WITNESSES_SQL;
+  const isPost=(c:Call)=>c.kind==="source"&&c.sql.includes("SELECT r.population_query_id::text");
+  const planning=await readP6ActualConditionalPreGroup(f.input);
+  expect(f.state.calls.filter(isT6)).toHaveLength(1);
+  expect(f.state.calls.filter(isGroup)).toHaveLength(1);
+  expect(f.state.calls.filter(isGroup).map((c:Call)=>c.args?.at(-1))).toEqual(["PLANNING_BEFORE_W"]);
+  expect(f.state.calls.filter(isWitness)).toHaveLength(1);
+  expect(f.state.calls.filter(isPost)).toHaveLength(0);
+  f.state.calls=[];
+  const issued=await f.issue();
+  expect(f.state.calls.filter(isT6)).toHaveLength(1);
+  expect(f.state.calls.filter(isGroup)).toHaveLength(2);
+  expect(f.state.calls.filter(isGroup).map((c:Call)=>c.args?.at(-1))).toEqual(["SETTLEMENT_AFTER_FROZEN_W","SETTLEMENT_AFTER_FROZEN_W"]);
+  expect(f.state.calls.filter(isWitness)).toHaveLength(1);
+  expect(f.state.calls.filter(isPost)).toHaveLength(2);
+  const evidenceReads=f.state.calls.filter((c:Call)=>isPost(c)||isT6(c)||isGroup(c)||isWitness(c));
+  expect(evidenceReads.map((c:Call)=>isPost(c)?"POST":isT6(c)?"T6":isGroup(c)?"GROUP":"WITNESS")).toEqual(["POST","T6","GROUP","WITNESS","POST","GROUP"]);
+  expect(hash(issued.privateAnchor)).toBe(hash(planning.privateAnchor));
+  expect(f.state.insertAttempts).toBe(0);
+  // A fresh settlement clock cannot be reused as pre-watermark planning authority.
+  await expect(readP6ActualConditionalPreGroup(f.input)).rejects.toThrow("ACTUAL_T6_UNAVAILABLE");
  });
  it("does not accept caller fabricated SOURCE review evidence",async()=>{
   const f=await fixture();expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,f.scope,{...f.actual},f.flight,f.permit)).toThrow("HOLD_P5_CONDITIONAL_BOUND_ACTUAL_READ_REQUIRED");
@@ -414,4 +446,46 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   await expect(which==="clock"?readP7RestrictedSourceClock(f.sourcePool):readP6ActualConditionalPostOriginal(f.sourcePool,f.input.committedPost)).rejects.toThrow(/CLEANUP_UNACKNOWLEDGED|ROLLBACK_UNACKNOWLEDGED/);
   expect(f.state.rollbackAttempts).toBe(1);expect(f.state.calls.filter((c:Call)=>c.kind==="source"&&c.sql.startsWith("SELECT"))).toHaveLength(0);expect(f.state.releases.at(-1)).toEqual({kind:"source",discard:true});
  });
+});
+
+// I205/T202: use a fresh branded SOURCE read with a real shorter fixture
+// expiry, not a fabricated object or a changed previously signed receipt.
+it("retains eligible base T6 review without optional paired POST authority when source expires by W",async()=>{
+ const f=await fixture(),expiry=t("13:30");
+ f.state.bound.source_expires_at_utc=expiry;f.state.sourceOriginal.source_expires_at_utc=expiry;
+ const actual=await readP5SignedConditionalServiceReview(f.sourcePool,f.scope,[f.permit.reviewedT24WitnessReceipt!]);
+ expect(actual.memberReview.stage14MatchedMembershipCount).toBe(1);
+ expect(actual.privateSourceExpiresAtUtc).toBe(expiry);
+ expect(issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,f.scope,actual,f.flight,f.permit)).toBeUndefined();
+ // Missing optional outcome must not conceal a bad identity or signer.
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,f.scope,actual,f.flight,{...f.permit,expectedSourceResponseSha256:H("wrong-original")})).toThrow("PRE_PERMIT_DRIFT");
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.postKeys.privateKey,f.scope,actual,f.flight,f.permit)).toThrow("SIGNER_PIN");
+ const strict=JSON.parse(Buffer.from(f.wire.bodyBase64,"base64").toString("utf8"));
+ strict.observation.sourceExpiresUtc=expiry;
+ expect(()=>signP6ProspectiveConditionalPreReceipt(f.policy,f.policySha256,strict,f.keys.privateKey,actual.observedDbClockUtc)).toThrow("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ // Existing actual POST census independently excludes the short-retention
+ // base observation. It cannot become a paid pair or a zero outcome.
+ f.state.actualT6.source_expires_at_utc=expiry;f.state.now=t("06:02");
+ const page=await auditP5ConditionalPostActualT6Batch(f.sourcePool,{
+  manifestSha256:f.permit.manifestSha256,runDayIndex:f.permit.runDayIndex,airportIcao:f.permit.airportIcao,
+  reviewedFrameSha256:f.permit.reviewedFrameSha256,queryDigestSha256:f.permit.queryDigestSha256,rightsSha256:f.permit.expectedReviewedSourceRightsSha256,
+  protocolSha256:f.scope.protocolSha256,releaseSha256:f.permit.expectedReviewedReleaseSha256,providerContractSha256:f.permit.expectedProviderContractSha256,
+  slot:f.permit.slot as "HUB",serviceWindowStartUtc:f.scope.expectedServiceWindowStartUtc,serviceWindowEndUtc:f.scope.expectedServiceWindowEndUtc,
+  cohortStartUtc:f.scope.frozenStudyStartUtc,candidates:[{flightInstanceId:f.flight,expectedSelectedTNativeUtc:f.permit.selectedTNativeUtc,expectedPacketSha256:sha(f.prePacketBytes),boundSourceQueryDigests:[f.permit.queryDigestSha256]}]});
+ expect(page).toMatchObject({candidateCount:1,eligibleCount:0,unavailableCount:1,providerCalls:0,databaseWrites:0});
+ expect(page.privateDecisions[0]).toMatchObject({status:"CONDITIONAL_T6_UNAVAILABLE_OR_AMBIGUOUS",reason:"T6_CLOCK_RETENTION_OR_WATERMARK"});
+});
+
+it("T224 standalone source evidence uses actual conditional T6 SQL and genuine ID-less POST matching, not native or T24 reads",async()=>{
+ const f=await fixture();
+ const pre=verifyP6ProspectiveConditionalPreReceipt(f.trust,f.wire,t("05:04")).receipt;
+ f.state.now="2035-11-25T14:00:30.000Z";f.state.calls=[];
+ const evidence=await readP6StandaloneT6ActualEvidence(f.sourcePool,sha(f.prePacketBytes),pre,f.input.committedPost);
+ expect(evidence.anchor).toMatchObject({flightInstanceId:f.flight,horizon:"T-6h",snapshotId:"9002"});
+ expect(evidence.reportedScheduledUtc).toBe(t("12:30"));
+ expect(f.state.calls.filter((c:Call)=>c.sql===P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL)).toHaveLength(1);
+ expect(f.state.calls.filter((c:Call)=>c.sql===P6_POST_PARTITION_PRE_SQL||c.kind==="metadata"||c.kind==="custody")).toHaveLength(0);
+ f.replacePost([f.movement(t("12:30")),f.movement(t("12:35"))]);
+ await expect(readP6StandaloneT6ActualEvidence(f.sourcePool,sha(f.prePacketBytes),pre,f.input.committedPost)).rejects.toThrow("POST_MISSING_OR_AMBIGUOUS_SERVICE");
+ expect(f.state.insertAttempts).toBe(0);
 });

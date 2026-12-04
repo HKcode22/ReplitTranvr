@@ -33,7 +33,7 @@ if [[ "$MODE" == VERIFY_PAUSED_RECOVERY_INVARIANTS ]];then
   [[ "$PREVIOUS_TARGET" == 3fa7ace6ceed8711edf2becb3f4506d1dad684e4 && "$PREVIOUS_RUNTIME" == c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027 && "$PREVIOUS_RUNTIME" != "$MAIN" ]] || hold EXACT_SCOPE
  fi
 else
- [[ "$#" == 3 && ( "$MODE" == PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION || "$MODE" == VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION ) ]] || hold EXACT_SCOPE
+ [[ "$#" == 3 && ( "$MODE" == PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION || "$MODE" == VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION || "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS ) ]] || hold EXACT_SCOPE
 fi
 [[ "$(gh api user --jq .login 2>/dev/null)" == HKcode22 ]] || hold OWNER_UNVERIFIED
 TMP="$(mktemp -d)"
@@ -192,6 +192,14 @@ active_snapshot(){
 pause_scope(){
  local key="$1" scope="$2" file="$3" x
  stage="PAUSE_${key}_${scope}"
+ # The complete initial (or latest post-write) scope snapshot already
+ # establishes a no-op. Do not repeat it for each disabled route; final
+ # independent readbacks still refuse any intervening configuration drift.
+ if [[ "$scope" != repo ]] && ! present "$file" "$key";then return;fi
+ x="$(value "$file" "$key")"
+ [[ "$x" == true || "$x" == false ]] || hold UNEXPECTED_ROUTE_VALUE
+ if [[ "$x" == false ]];then return;fi
+ # A possible write retains its original fresh scoped read and main fence.
  load_vars "$R" "$scope" "$file"
  if [[ "$scope" != repo ]] && ! present "$file" "$key";then return;fi
  x="$(value "$file" "$key")"
@@ -209,9 +217,51 @@ pause_scope(){
   written=$((written+1))
  fi
 }
+# S023: explicit owner-only retirement of matching, inactive environment
+# shadows. Repository route flags remain the single configuration source
+# for these routes; independent paid arm, admission, STOP and retention
+# remain untouched. This never runs as part of ordinary pause or resume.
+shadow_scope(){
+ paused
+ local f
+ for f in "$TMP/target" "$TMP/target-env";do
+  if present "$f" P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED;then
+   [[ "$(value "$f" P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED)" == 0 ]] || hold HOSTED_PILOT_NOT_PAUSED
+  fi
+  if present "$f" P5_T24_AUTO_DISPATCH_ENABLED;then
+   [[ "$(value "$f" P5_T24_AUTO_DISPATCH_ENABLED)" == false ]] || hold LEGACY_PAID_ROUTE_ACTIVE
+  fi
+ done
+}
+shadows_absent(){
+ shadow_scope
+ local key
+ for key in "${keys[@]}";do
+  if present "$TMP/target-env" "$key";then hold ROUTE_SHADOW_STILL_PRESENT;fi
+ done
+}
+retire_shadow(){
+ local key="$1"
+ stage="CONSOLIDATE_SHADOW_${key}"
+ mains
+ load_vars "$R" repo "$TMP/target"
+ load_vars "$R" "$P5B_PROTECTED_ENV" "$TMP/target-env"
+ invariants;shadow_scope
+ if ! present "$TMP/target-env" "$key";then return;fi
+ # Only a matching false environment value can be removed; the
+ # repository false value remains required before and after deletion.
+ attempted=$((attempted+1))
+ gh variable delete "$key" -R "$R" --env "$P5B_PROTECTED_ENV" >/dev/null 2>&1 || hold VARIABLE_DELETE_OUTCOME_UNKNOWN
+ load_vars "$R" repo "$TMP/target"
+ load_vars "$R" "$P5B_PROTECTED_ENV" "$TMP/target-env"
+ invariants;shadow_scope
+ if present "$TMP/target-env" "$key";then hold ROUTE_SHADOW_STILL_PRESENT;fi
+ written=$((written+1))
+}
 stage=READ_ONLY_PRECHECK
 mains;load_all;invariants
 if [[ "$MODE" != PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION ]];then paused;fi
+if [[ "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS ]];then shadow_scope;fi
 active_snapshot "$TMP/before"
 mains
 if [[ "$MODE" == PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION ]];then
@@ -219,9 +269,12 @@ if [[ "$MODE" == PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION ]];then
   pause_scope "$key" repo "$TMP/target"
   pause_scope "$key" "$P5B_PROTECTED_ENV" "$TMP/target-env"
  done
+elif [[ "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS ]];then
+ for key in "${keys[@]}";do retire_shadow "$key";done
 fi
 stage=PAUSE_READBACK
 mains;load_all;invariants;paused
+if [[ "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS ]];then shadows_absent;fi
 routes_verified=true
 paused_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 stage=POST_PAUSE_ACTIVE_SNAPSHOT
@@ -231,6 +284,7 @@ snapshot_completed="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 stage=FINAL_READBACK
 routes_verified=false
 mains;load_all;invariants;paused
+if [[ "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS ]];then shadows_absent;fi
 routes_verified=true
 jq -n --arg mode "$MODE" --arg main "$MAIN" --arg relay "$RELAY" --arg at "$paused_at" --arg observed "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
  --arg previous "$PREVIOUS_TARGET" --arg previousRuntime "$PREVIOUS_RUNTIME" \
@@ -239,6 +293,7 @@ jq -n --arg mode "$MODE" --arg main "$MAIN" --arg relay "$RELAY" --arg at "$paus
  {schema:"v39.phase5b.scientific-pause-receipt.v1",
   status:(if $mode=="VERIFY_PAUSED_RECOVERY_INVARIANTS" then "PAUSED_RECOVERY_INVARIANTS_VERIFIED_READONLY"
     elif $mode=="VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION" then "PAUSED_ADMISSIONS_AND_FUTURE_SOURCE_PUBLICATION_VERIFIED_READONLY"
+    elif $mode=="CONSOLIDATE_PAUSED_ROUTE_SHADOWS" then "PAUSED_ROUTE_SHADOWS_RETIRED_REPOSITORY_FALSE"
     else "NEW_PAID_ADMISSIONS_AND_FUTURE_SOURCE_PUBLICATION_PAUSED" end),
   mode:$mode,targetMainSha:$main,relayMainSha:$relay,pauseObservedAtUtc:$at,observedAtUtc:$observed,
   allowedPreviousTargetMainSha:(if $previous=="" then null else $previous end),
@@ -253,4 +308,7 @@ jq -n --arg mode "$MODE" --arg main "$MAIN" --arg relay "$RELAY" --arg at "$paus
   activeSnapshotConsistency:"SEQUENTIAL_NONATOMIC_STATUS_READS",activeSnapshotStartedAtUtc:$snapshotStarted,activeSnapshotCompletedAtUtc:$snapshotCompleted,
   snapshotOnly:true,drainCompletionGuaranteed:false,alreadyAdmittedWorkMayStillExecute:true,
   futureSignedWindowsMayBeMissed:true,automaticResume:false,githubDispatches:0,
-  cancelledRuns:0,providerCalls:0,databaseWrites:0,policyBytesChanged:false,phase6PaidGo:false}'
+  cancelledRuns:0,providerCalls:0,databaseWrites:0,policyBytesChanged:false,phase6PaidGo:false}
+  + (if $mode=="CONSOLIDATE_PAUSED_ROUTE_SHADOWS" then
+    {repositoryRouteAuthority:true,protectedRouteShadowsAbsent:true,paidArmChanged:false,protectedRouteShadowDeletes:$written}
+    else {} end)'

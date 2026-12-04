@@ -376,45 +376,60 @@ test("T132 public commitment survives numeric log masking without revealing cons
 
 
 import {readdirSync} from "node:fs";
-test("T134 all workflow policy consumers choose an exact staged successor only by the same atomic selector",()=>{
+test("T134/I208/T205 policy consumer census separates retired operational selection from remaining legacy scope",()=>{
  const paths=readdirSync(".github/workflows").filter(x=>x.endsWith(".yml")||x.endsWith(".yaml"));
- const consumers=[];
+ const retired=new Set([
+  "phase5-cd-github-bounded-pre-tick.yml",
+  "phase5-cd-github-one-queued-t24-witness-main-manual.yml",
+  "phase5-one-signed-day-source-child-dispatch.yml",
+  "phase5-one-signed-future-post-v0083-main-manual.yml",
+  "phase5b-conditional-post-commission.yml",
+  "phase5-source-upcoming-queue-main-scheduled-readonly.yml",
+  "phase6-direct-recovery-tick.yml",
+  "phase6-private-later-enrollment.yml",
+  "phase6-rolling-controller-bounded-session.yml",
+  "phase6-stored-post-recovery-no-provider.yml"
+ ]);
+ const direct=[],legacy=[];
  for(const name of paths){
   const s=readFileSync(".github/workflows/"+name,"utf8");
   let found=false;
   for(const line of s.split("\n")){
    const m=line.match(/secrets\.P6_NONPAID_(DAILY_POLICY|SIGNING_POLICY|TRANSPORT_TRUST)_(BASE64|SHA256)\b/);
    if(!m)continue;
-   // The three explicitly named readback-only predecessor digests are
-   // not effective policy selectors and never enter the live consumer.
+   // Explicit readback-only predecessor digests are not effective policy selectors.
    if(/P6_PHASE5B_BASE_(DAILY|SIGNING|TRANSPORT)_SHA256:/.test(line)){
     assert.equal(name,"phase6-nonpaid-source-day-prepare-publish.yml");
     assert.match(line,/VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER/);continue;
    }
    found=true;
-   assert.ok(line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 != ''"),name+":"+m[0]);
-   assert.ok(line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 == '' && "+m[0]),name+":"+m[0]);
-   assert.ok(line.includes("secrets.P6_PHASE5B_CONDITIONAL_"+m[1]+"_"+m[2]),name+":"+m[0]);
+   if(retired.has(name)){
+    // Native predecessor bytes feed the authenticated tokenless wrapper.
+    // The retired selector must not choose policy bytes, even if accidentally populated.
+    assert(!line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256"),name+":"+m[0]);
+    assert(!line.includes("secrets.P6_PHASE5B_CONDITIONAL_"),name+":"+m[0]);
+   }else{
+    // The remaining historical SOURCE custody consumer retains the exact
+    // selector only in explicit read-only custody; ordinary execution uses
+    // the native predecessor with the existing refusal-only legacy marker.
+    assert.equal(name,"phase6-nonpaid-source-day-prepare-publish.yml");
+    assert.ok(line.includes("inputs.confirm == 'VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER' && ("),name+":"+m[0]);
+    assert.ok(line.includes("|| inputs.confirm != 'VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER' && "+m[0]+" || '')"),name+":"+m[0]);
+    assert.ok(line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 != ''"),name+":"+m[0]);
+    assert.ok(line.includes("vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 == '' && "+m[0]),name+":"+m[0]);
+    assert.ok(line.includes("secrets.P6_PHASE5B_CONDITIONAL_"+m[1]+"_"+m[2]),name+":"+m[0]);
+   }
   }
-  if(found)consumers.push(name);
-  if(name!=="phase6-nonpaid-source-day-prepare-publish.yml")assert(!s.includes("secrets.P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN"),name);
+  if(found)(retired.has(name)?direct:legacy).push(name);
+  assert(!s.includes("secrets.P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN"),name);
  }
- assert.deepEqual(consumers.sort(),[
-  "phase5-cd-github-bounded-pre-tick.yml",
-  "phase5-cd-github-one-queued-t24-witness-main-manual.yml",
-  "phase5-one-signed-day-source-child-dispatch.yml",
-  "phase5-one-signed-future-post-v0083-main-manual.yml",
-  "phase5-source-upcoming-queue-main-scheduled-readonly.yml",
-  "phase5b-conditional-post-commission.yml",
-  "phase6-direct-recovery-tick.yml",
-  "phase6-nonpaid-source-day-prepare-publish.yml",
-  "phase6-private-later-enrollment.yml",
-  "phase6-rolling-controller-bounded-session.yml",
-  "phase6-stored-post-recovery-no-provider.yml"
+ assert.deepEqual(direct.sort(),[...retired].sort());
+ assert.deepEqual(legacy.sort(),[
+  "phase6-nonpaid-source-day-prepare-publish.yml"
  ].sort());
  const wf=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
- const token=wf.split("\n").find(l=>l.includes("secrets.P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN"));
- assert.match(token,/VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER.*STAGE_EXACT_REVIEWED_CONDITIONAL_SUCCESSOR/);
+ assert(!wf.includes("STAGE_EXACT_REVIEWED_CONDITIONAL_SUCCESSOR"));
+ assert(wf.includes("conditional_derivation_approval_base64"));
  assert.match(wf,/github.actor == 'HKcode22'/);
  assert.match(wf,/environment: phase6-protected-runtime/);
 });

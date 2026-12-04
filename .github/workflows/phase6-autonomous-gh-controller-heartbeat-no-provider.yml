@@ -116,7 +116,8 @@ jobs:
       P6_ROLLING_DIRECT_RECOVERY_ENABLED: ${{ vars.P6_ROLLING_DIRECT_RECOVERY_ENABLED }}
       P6_ROLLING_DIRECT_RECOVERY_SINCE_UTC: ${{ vars.P6_ROLLING_DIRECT_RECOVERY_SINCE_UTC }}
       # Only expose a boolean expectation, never the secret itself or any credential.
-      P6_HEARTBEAT_COLLECTION_EXPECTED: ${{ secrets.V39_PHASE6_PROCESS_ARMED == '1' && 'true' || 'false' }}
+      P6_HEARTBEAT_COLLECTION_EXPECTED: ${{ secrets.V39_PHASE6_PROCESS_ARMED == '1' && 'true' || secrets.V39_PHASE6_PROCESS_ARMED == '0' && 'false' || '' }}
+      P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED }}
       # Same repository-level admission switches as the two paid parent jobs.
       P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
       P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}

@@ -10,6 +10,7 @@ import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6
 import {DAY8_SETTLEMENT_MIGRATION,DAY8_SETTLEMENT_READ_SQL,DAY8_SETTLEMENT_RECORD_SQL,settleHostedDay8OriginalPost,verifyHostedDay8SettlementReadiness} from "../scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs";
 import {DAY8_OPERATION_CUSTODY_PATH,DAY8_CUSTODY_APPEND_SQL,DAY8_CUSTODY_READ_SQL,appendHostedDay8OperationCustody,readHostedDay8OperationCustody} from "../scripts/v39_phase5b_hosted_operation_custody_v39.mjs";
 import {readInventory,readNativeShapeInventory} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
+import {withPrimaryExpiryReadSnapshot,runP5PrimaryExpiry} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
 import {conditionalPreparedRead} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {readP6ConditionalQueryScope} from "../scripts/v39_phase5b_conditional_query_scope_owner.mjs";
 import {readP6SourceSlotRows,readP6SourceRunReceiptRows} from "../scripts/v39_phase5b_signed_calendar_coverage_owner.mjs";
@@ -182,6 +183,51 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    assert.equal((await c.query("SELECT count(*)::int n FROM clean.fids_query_response WHERE raw_payload IS NOT NULL AND raw_expired_at_utc IS NULL")).rows[0].n,before);
    assert.equal((await c.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
    assert.ok(!JSON.stringify(x).includes(pqi));
+  });
+  await t.test("S035/T127 real PG16 shares day-grain packet counts across independent near-expiry originals",async()=>{
+   // All new rows are disposable fixtures. Retain the prior T127 original
+   // and remove these exact temporary keys before later independent tests.
+   const q4=digest("s035-same-day"),q5=digest("s035-empty-day"),foreign=digest("s035-foreign-manifest");
+   const p4="00000000-0000-0000-0000-000000000004",p5="00000000-0000-0000-0000-000000000005",unbound="00000000-0000-0000-0000-000000000006";
+   const paths=["fixture-s035-active-packet","fixture-s035-foreign-packet","fixture-s035-foreign-day5"];
+   const counts=async day=>(await c.query("SELECT count(*)::int rows,count(*) FILTER(WHERE kind='T24_PRE_PACKET')::int t24 FROM phase6_private.frozen_native_packet_v39 WHERE manifest_sha256=$1 AND run_day_index=$2",[m,day])).rows[0];
+   const old4=await counts(4);
+   try{
+    for(const [q,p,day,horizon] of [[q4,p4,4,"T-90m"],[q5,p5,5,"T-6h"]]){
+     const response=digest("s035-response-"+day);
+     await c.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,horizon,planned_dispatch_utc,rights_review_sha256,slot_id,airport_icao,state,prediction_cutoff_utc,service_window_start_utc,service_window_end_utc) VALUES($1,$2,$3,$4,$5,$6,'MID_B','WSSS','ACTIVE',$7,$8,$9)",[q,m,day,horizon,stamp(-1),rights,stamp(30),stamp(-1),stamp(4)]);
+     await c.query("INSERT INTO clean.fids_query_response(population_query_id,response_hash,raw_payload,raw_expired_at_utc,source_airport_icao,query_direction,available_at,raw_persisted_at_utc) VALUES($1,$2,'{}',NULL,'WSSS','Departure',$3,$4)",[p,response,stamp(-1),stamp(-2)]);
+     await c.query("INSERT INTO clean.phase5_fids_original_binding_v39(manifest_sha256,query_digest,reservation_sha256,population_query_id,bound_at_utc,normalized_members_count,response_hash,source_expires_at_utc,rights_review_sha256) VALUES($1,$2,$3,$4,$5,0,$6,$7,$8)",[m,q,digest("s035-reservation-"+day),p,stamp(-0.5),response,stamp(48/60),rights]);
+    }
+    await c.query("INSERT INTO clean.fids_query_response(population_query_id,response_hash,raw_payload,raw_expired_at_utc,source_airport_icao,query_direction,available_at,raw_persisted_at_utc) VALUES($1,$2,'{}',NULL,'WSSS','Departure',$3,$4)",[unbound,digest("s035-unbound"),stamp(-22),stamp(-23.25)]);
+    for(const [path,day,manifest] of [[paths[0],4,m],[paths[1],4,foreign],[paths[2],5,foreign]]){
+     const bytes=Buffer.from("synthetic metadata-only fixture");
+     await c.query("INSERT INTO phase6_private.frozen_native_packet_v39(logical_path,run_day_index,manifest_sha256,kind,retention_not_after_utc,externally_reviewed_at_utc,rights_sha256,content_sha256,payload_bytes) VALUES($1,$2,$3,'T24_PRE_PACKET',$4,$5,$6,$7,$8)",[path,day,manifest,expiry,reviewed,rights,digest(bytes),bytes]);
+    }
+    const day4=await counts(4),day5=await counts(5);
+    assert.deepEqual(day4,{rows:old4.rows+1,t24:old4.t24+1});
+    assert.deepEqual(day5,{rows:0,t24:0});
+    const report=await readInventory(c),near=report.nearExpiry;
+    assert.equal(near.globalEligibleNextHour,4);
+    assert.equal(near.studyScopedCandidates,3);
+    const shared=near.candidates.filter(x=>x.runDayIndex===4);
+    assert.equal(shared.length,2);
+    const view=x=>x.privatePacketsForStudyDay;
+    for(const row of shared)assert.deepEqual(view(row),{rows:day4.rows,t24PrePackets:day4.t24,sourceLinkedToThisOriginal:false});
+    assert.deepEqual(view(near.candidates.find(x=>x.runDayIndex===5)),{rows:0,t24PrePackets:0,sourceLinkedToThisOriginal:false});
+    const unscoped=near.candidates.find(x=>x.studyScope==="UNBOUND");
+    assert.ok(unscoped);assert.equal(unscoped.runDayIndex,null);
+    assert.deepEqual(view(unscoped),{rows:0,t24PrePackets:0,sourceLinkedToThisOriginal:false});
+    assert.equal(report.databaseWrites,0);assert.equal(report.providerCalls,0);
+    assert.equal(report.studyPreservation.trainingEligibilityCertified,false);
+    assert.equal((await c.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
+    assert.ok(!JSON.stringify(report).includes(unbound));
+   }finally{
+    await c.query("DELETE FROM clean.phase5_fids_original_binding_v39 WHERE population_query_id=ANY($1::uuid[])",[[p4,p5]]);
+    await c.query("DELETE FROM clean.fids_query_response WHERE population_query_id=ANY($1::uuid[])",[[p4,p5,unbound]]);
+    await c.query("DELETE FROM clean.phase5_fids_allowed_query_v39 WHERE query_digest=ANY($1::text[])",[[q4,q5]]);
+    await c.query("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=ANY($1::text[])",[paths]);
+   }
   });
   await t.test("S009/S012 actual PG16 aggregate owner parity and function-only restricted ACL",async()=>{
    await c.query("ALTER TABLE clean.phase5_fids_allowed_query_v39 ADD COLUMN query_key text; ALTER TABLE clean.phase5_cd_pre_task_v39 ADD COLUMN task_id bigint, ADD COLUMN verified_snapshot_id bigint, ADD COLUMN verified_receipt_sha256 text, ADD COLUMN packet_sha256 text, ADD COLUMN selected_native_t_utc timestamptz, ADD COLUMN prediction_cutoff_utc timestamptz, ADD COLUMN reviewed_source_rights_sha256 text, ADD COLUMN source_expires_at_utc timestamptz, ADD COLUMN verified_at_utc timestamptz, ADD COLUMN flight_instance_id text; ALTER TABLE clean.flight_snapshots ADD COLUMN frame_hash text, ADD COLUMN config_hash text; ALTER TABLE phase7_private.pre_fragment_v39 ADD COLUMN packet_sha256 text, ADD COLUMN packet_bytes bytea; CREATE TABLE clean.phase5_t24_postcommit_witness_v39(snapshot_id bigint,flight_instance_id text,source_query_digest text,population_query_id text,fids_response_hash text,rights_review_sha256 text,frame_hash text,config_hash text,selected_t_native_utc timestamptz,t24_cutoff_utc timestamptz,post_pre_commit_db_observed_at_utc timestamptz); CREATE TABLE clean.adb_incident_stop(resolved boolean); CREATE TABLE phase6_private.signed_run_day_index_revision_v39(id bigint)");
@@ -475,5 +521,119 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
    await c.query("UPDATE phase6_private.signed_run_day_index_revision_v39 SET payload_bytes='bad'::bytea WHERE manifest_sha256=$1",[PILOT_MANIFEST]);
    await assert.rejects(inspectDay8TransferState({open,sqlBytes,main:nextMain,head:nextHead,successor:true,requirePublished:true}),/SUCCESSOR_LIVE_GENESIS_READBACK/);
   });
+  await t.test("T208 actual V0115 pre-W refusal at settlement and V0122 mode-scoped live T6 groups",async()=>{
+   await c.query("ALTER TABLE clean.phase5_fids_allowed_query_v39 ADD COLUMN provider_contract_sha256 text; ALTER TABLE clean.flight_population ADD COLUMN arr_airport_icao text, ADD COLUMN flight_number text");
+   const legacy="phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text)";
+   const successor="phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text)";
+   await c.query(readFileSync("migrations/staged/V0115__phase5b_conditional_t6_scoped_packet_b_read_v39.sql","utf8"));
+   const oldCatalog=async()=> (await c.query("SELECT pg_get_functiondef(oid) definition,proacl::text acl FROM pg_proc WHERE oid=to_regprocedure($1)",[legacy])).rows[0];
+   const prior=await oldCatalog();
+   await c.query(readFileSync("migrations/staged/V0122__phase5b_conditional_t6_watermark_scoped_group_v39.sql","utf8"));
+   assert.deepEqual(await oldCatalog(),prior);
+   const role="phase7_post_scoped_prod20261120";
+   await a.query("CREATE ROLE "+role+" LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD 'ci-only-scope'");
+   await c.query("GRANT USAGE ON SCHEMA phase7_private TO "+role+"; GRANT EXECUTE ON FUNCTION "+legacy+" TO "+role);
+   const reader=new pg.Client({connectionString:ownerUrl.replace("neondb_owner:ci-only-scope",role+":ci-only-scope")});
+   const iso=n=>new Date(n).toISOString(),now=(await c.query("SELECT clock_timestamp() at")).rows[0].at.getTime();
+   const frame=digest("T208-frame"),manifest=digest("T208-manifest"),contract=digest("T208-contract"),profile=digest("T208-profile"),provider=digest("T208-provider"),proto=digest("T208-protocol");
+   const exp=iso(now+5*3600000),research=iso(now+30*3600000),fixtures=[];
+   for(const [i,T] of [[1,now+3600000],[2,now-3*3600000]]){
+    const q=digest("T208-query-"+i),response=digest("T208-response-"+i),flight="leg:g5a:"+digest("T208-flight-"+i),pop="00000000-0000-4000-8000-00000000208"+i,
+     group="00000000-0000-4000-8000-00000000218"+i,row="00000000-0000-4000-8000-00000000228"+i;
+    const snapshot=2080+i,cut=iso(T-6*3600000),issued=iso(T-6*3600000-60000),available=iso(T-6*3600000-120000),packet=Buffer.from("T208 fixture fragment "+i);
+    const raw={phase5PopulationIdentityVersion:"P5_CANONICAL_SHA256_V1",fidsRequestContract:{schema:"v39.fids-request-frame.application-intent.v1",endpointKind:"airport_local_fids",direction:"Departure",withLeg:true,withCargo:false,withPrivate:false,withCancelled:true,withCodeshared:true,withLocation:false,airportIcao:"WSSS",openapiSha256:provider,phase5ConditionalService:{protocolSha256:proto}}};
+    await c.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,horizon,planned_dispatch_utc,rights_review_sha256,slot_id,airport_icao,state,prediction_cutoff_utc,service_window_start_utc,service_window_end_utc,provider_contract_sha256) VALUES($1,$2,4,'T-6h',$3,$4,'HUB','WSSS','ACTIVE',$5,$6,$7,$8)",[q,manifest,available,rights,cut,iso(T-1800000),iso(T+1800000),provider]);
+    await c.query("INSERT INTO clean.fids_query_response(population_query_id,response_hash,raw_payload,source_airport_icao,query_direction,available_at,raw_persisted_at_utc) VALUES($1,$2,$3,'WSSS','Departure',$4,$4)",[pop,response,JSON.stringify(raw),available]);
+    await c.query("INSERT INTO clean.phase5_fids_original_binding_v39(manifest_sha256,query_digest,reservation_sha256,population_query_id,bound_at_utc,normalized_members_count,response_hash,source_expires_at_utc,rights_review_sha256) VALUES($1,$2,$3,$4,$5,1,$6,$7,$8)",[manifest,q,digest("T208-reservation-"+i),pop,available,response,exp,rights]);
+    await c.query("INSERT INTO clean.flight_population(id,population_query_id,canonical_flight_instance_id,source_airport_icao,dep_airport_icao,population_role,scope_classification,codeshare_resolution_status,source_type,response_hash,query_direction,population_member_id,dep_scheduled_utc,available_at,arr_airport_icao,flight_number) VALUES($1,$2,$3,'WSSS','WSSS','requested_airport_primary','unknown','g5a_conditional_operator_composite_no_native_id','fids',$4,'Departure','T208-member',$5,$6,'LFQQ','SQ123')",[snapshot,pop,flight,response,iso(T),available]);
+    await c.query("INSERT INTO clean.flight_snapshots(id,population_query_id,fids_response_hash,horizon,prediction_state,created_at,prediction_cutoff_utc,selected_t_milestone_utc,population_member_id,flight_instance_id,frame_hash) VALUES($1,$2,$3,'T-6h','PRE_DEPARTURE',$4,$5,$6,'T208-member',$7,$8)",[snapshot,pop,response,issued,cut,iso(T),flight,frame]);
+    await c.query("INSERT INTO clean.phase5_cd_pre_task_v39(manifest_sha256,source_population_query_id,source_response_sha256,horizon,state,task_id,verified_snapshot_id,verified_receipt_sha256,packet_sha256,selected_native_t_utc,prediction_cutoff_utc,reviewed_source_rights_sha256,source_expires_at_utc,verified_at_utc,flight_instance_id) VALUES($1,$2,$3,'T-6h','VERIFIED_ON_TIME',$4,$4,$5,$6,$7,$8,$9,$10,$11,$12)",[manifest,pop,response,snapshot,digest("T208-receipt-"+i),digest("T208-packet-"+i),iso(T),cut,rights,exp,iso(Date.parse(issued)+1000),flight]);
+    await c.query("INSERT INTO phase7_private.pre_fragment_v39(row_id,split,horizon,research_expiry_utc,cohort_bucket,contract_sha256,profile_sha256,packet_sha256,packet_bytes,group_id) VALUES($1,'train','T-6h',$2,3,$3,$4,$5,$6,$7)",[row,research,contract,profile,digest(packet),packet,group]);
+    await c.query("INSERT INTO phase7_private.pre_source_link_v39(id,snapshot_id,row_id,expires_at_utc) VALUES($1,$1,$2,$3)",[snapshot,row,exp]);
+    fixtures.push({args:[manifest,String(snapshot),rights,q,4,"WSSS",frame,proto],pop,packet,group});
+   }
+   await c.query("INSERT INTO phase7_private.pre_preservation_policy_v39(id,manifest_sha256,rights_sha256,contract_sha256,profile_sha256,valid_from_utc,valid_until_utc,research_expiry_utc) VALUES(2080,$1,$2,$3,$4,$5,$6,$7)",[manifest,rights,contract,profile,iso(now-24*3600000),exp,research]);
+   try{
+    await reader.connect();
+    const select="SELECT * FROM phase7_private.read_bound_conditional_t6_group_v39($1,$2::bigint,$3,$4,$5::integer,$6,$7,$8";
+    const read=async(f,mode)=>{
+     await reader.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+     try{return (await reader.query(select+(mode===undefined?")":",$9)"),mode===undefined?f.args:[...f.args,mode])).rows;}
+     finally{await reader.query("ROLLBACK");}
+    };
+    await assert.rejects(read(fixtures[0],"PLANNING_BEFORE_W"),e=>e.code==="42501");
+    await c.query("GRANT EXECUTE ON FUNCTION "+successor+" TO "+role);
+    assert.equal((await read(fixtures[0]))[0].group_id,fixtures[0].group);
+    await assert.rejects(read(fixtures[1]),e=>e.code==="P0002");
+    const planning=await read(fixtures[0],"PLANNING_BEFORE_W"),settlement=await read(fixtures[1],"SETTLEMENT_AFTER_FROZEN_W");
+    assert.equal(planning.length,1);assert.equal(settlement.length,1);
+    assert.equal(planning[0].group_id,fixtures[0].group);assert.equal(settlement[0].group_id,fixtures[1].group);
+    assert.deepEqual(settlement[0].packet_bytes,fixtures[1].packet);
+    assert.equal(settlement[0].verified_task_packet_sha256,digest("T208-packet-2"));
+    await assert.rejects(read(fixtures[0],"SETTLEMENT_AFTER_FROZEN_W"),e=>e.code==="P0002");
+    await assert.rejects(read(fixtures[1],"PLANNING_BEFORE_W"),e=>e.code==="P0002");
+    await assert.rejects(read(fixtures[1],"UNKNOWN"),/P7_CONDITIONAL_GROUP_WATERMARK_MODE/);
+    await assert.rejects(reader.query("SELECT raw_payload FROM clean.fids_query_response"),e=>e.code==="42501");
+    await assert.rejects(reader.query("SELECT packet_bytes FROM phase7_private.pre_fragment_v39"),e=>e.code==="42501");
+    await c.query("UPDATE clean.fids_query_response SET raw_expired_at_utc=clock_timestamp(),raw_payload=NULL WHERE population_query_id=$1",[fixtures[1].pop]);
+    await assert.rejects(read(fixtures[1],"SETTLEMENT_AFTER_FROZEN_W"),e=>e.code==="P0002");
+    assert.equal((await read(fixtures[0],"PLANNING_BEFORE_W")).length,1);
+    console.log("T208_ACTUAL_PG16_V0115_CLOCK_DEFECT_REPRODUCED_V0122_MODE_SCOPE_AND_EXPIRY_PASS");
+   }finally{await reader.end();}
+  });
+
+  await t.test("T209 actual PG16 primary retention snapshot cleanup and failed-preflight connection disposal",async()=>{
+   // The existing owner fixture uses disposable localhost only. Exercise
+   // the real shared lifecycle and real pooled release; no retention data
+   // writes or production actor bypass. Exact actor catalog regression
+   // also lives in the dedicated primary FIDS expiry PG16 suite.
+   const w=new pg.Pool({connectionString:ownerUrl,max:1});
+   const r=new pg.Pool({connectionString:ownerUrl,max:1});
+   try{
+    const initial=await w.connect();
+    try{
+     const snapshot=await withPrimaryExpiryReadSnapshot(initial,async()=>{
+      return (await initial.query("SELECT current_setting('transaction_read_only') ro, current_setting('transaction_isolation') iso")).rows[0];
+     });
+     assert.deepEqual(snapshot,{ro:"on",iso:"repeatable read"});
+     assert.equal((await initial.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
+    }finally{initial.release();}
+    for(const actor of ["writer","reader"])for(const fault of ["BEGIN_ACK","ROLLBACK_ACK","ROLLBACK_NOT_SENT"]){
+     const original=actor==="writer"?w:r,calls=[],releases=[];
+     let originalPid;
+     const damaged={connect:async()=>{
+      const client=await original.connect();
+      originalPid=(await client.query("SELECT pg_backend_pid() pid")).rows[0].pid;
+      return {query:async(sql,args)=>{
+       calls.push(sql);
+       if(sql==="ROLLBACK"&&fault==="ROLLBACK_NOT_SENT")throw Error("CI_ROLLBACK_NOT_SENT");
+       const result=await client.query(sql,args);
+       if(sql.startsWith("BEGIN ")&&fault==="BEGIN_ACK")throw Error("CI_LOST_BEGIN_ACK");
+       if(sql==="ROLLBACK"&&fault==="ROLLBACK_ACK")throw Error("CI_LOST_ROLLBACK_ACK");
+       return result;
+      },release:e=>{releases.push(e);client.release(e);}};
+     }};
+     let verified=0;
+     const verify=async client=>withPrimaryExpiryReadSnapshot(client,async()=>{
+      verified++;
+      assert.equal((await client.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"on");
+      return true;
+     },"ACTOR_PREFLIGHT_ROLLBACK_UNKNOWN");
+     await assert.rejects(runP5PrimaryExpiry({writer:actor==="writer"?damaged:w,reader:actor==="reader"?damaged:r,apply:true,verify}),
+      fault==="BEGIN_ACK"?/CI_LOST_BEGIN_ACK/:/ACTOR_PREFLIGHT_ROLLBACK_UNKNOWN/);
+     assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
+     assert.equal(releases.length,1);assert.ok(releases[0] instanceof Error);
+     assert.equal(verified,(actor==="reader"?1:0)+(fault==="BEGIN_ACK"?0:1));
+     assert.ok(calls.every(sql=>!/sweep_v39|status_v39|receipt_v39|stop_v39/.test(sql)));
+     const successor=await original.connect();
+     try{
+      assert.notEqual((await successor.query("SELECT pg_backend_pid() pid")).rows[0].pid,originalPid);
+      assert.equal((await successor.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
+     }finally{successor.release();}
+    }
+    console.log("T209_PG16_PRIMARY_EXPIRY_ACK_FAULTS_DISCARDED_NO_SWEEP_PASS");
+   }finally{await Promise.all([w.end(),r.end()]);}
+  });
+
  }finally{await c.end().catch(()=>{});await a.end().catch(()=>{});}
 });
