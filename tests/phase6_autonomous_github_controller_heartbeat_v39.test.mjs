@@ -683,3 +683,87 @@ test("one bounded heartbeat-only offset replaces redundant pre-observation and p
  assert(!workflow.includes("continue-on-error: true"));
  assert(!workflow.includes("phase6_heartbeat_recent_worker_observation.mjs"));
 });
+
+// F034/F041: the actual rolling relay remains enabled during paid disarm.
+ // Current-main target job execution is independent of the paid arm.
+test("disarmed rolling heartbeat observes nonpaid workers and exact pauses without suppressing real failures",async()=>{
+ const assessments=P6_EXISTING_CONTROLLER_LANES.map((l,i)=>reviewP6OneScheduledController(l,[run(i+100,{conclusion:"success",created:"2026-11-13T18:00:00Z"})],T));
+ const report=summarizeP6ControllerHeartbeat(assessments,T);
+ const paused={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"false",P6_ROLLING_CONTROLLER_ENABLED:"1",
+  P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",
+  P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false"};
+ const laneDefs={
+  SOURCE:{id:970,conclusion:"success",jobs:[
+   ["separately-authorized-stored-source-children",null,"skipped"],
+   ["separately-authorized-current-private-post-children",null,"skipped"],
+   ["separately-authorized-native-post-producer","Review and publish bounded current POST windows with independent readback","success"]]},
+  PRE_RECOVERY:{id:971,conclusion:"success",jobs:[["reviewed-existing-queue-watchdog","Bounded existing V0087 reaper, UNKNOWN quarantines never replay","success"]]},
+  DAILY_PREPARE:{id:972,conclusion:"skipped",jobs:[["protected-main-one-day-nonpaid",null,"skipped"]]}
+ };
+ const calls=[];
+ const reader=(failure=false,incomplete=false)=>async url=>{
+  calls.push(url);
+  for(const [lane,def] of Object.entries(laneDefs)){
+   const c=assessments.find(x=>x.lane===lane);
+   if(url.includes("/runs/"+def.id+"/jobs")){
+    const jobs=def.jobs.map(([name,step,conclusion],i)=>{
+     const value=failure&&lane==="PRE_RECOVERY"?"failure":conclusion;
+     return {id:def.id*10+i,run_id:def.id,head_sha:ID,run_attempt:1,name,status:"completed",conclusion:value,
+      steps:step?[{name:step,status:"completed",conclusion:value}]:[]};
+    });
+    return {total_count:jobs.length+(incomplete&&lane==="PRE_RECOVERY"?1:0),jobs};
+   }
+   if(url.includes(c.workflow)){
+    const row={...run(def.id,{event:"workflow_dispatch",conclusion:failure&&lane==="PRE_RECOVERY"?"failure":def.conclusion,created:"2026-11-14T01:59:00Z"}),
+     path:".github/workflows/"+c.workflow,run_attempt:1};
+    return {total_count:1,workflow_runs:[row]};
+   }
+  }
+  throw Error("unexpected lane read");
+ };
+ const verify=(e,o)=>reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:o},e,async()=>{throw Error("no native fallback evidence")});
+ const good=await observeP6IndependentDispatches(report,paused,reader());
+ assert.deepEqual(Object.keys(good).sort(),["DAILY_PREPARE","PRE_RECOVERY","SOURCE"]);
+ assert.equal(calls.length,6);
+ const quiet=await verify(paused,good);
+ assert.equal(quiet.incidentCount,0);assert.equal(quiet.intentionalPauses.length,3);
+ assert.equal(quiet.collectionExpected,false);assert.equal(quiet.flightCollectionVerified,false);
+ assert.equal(quiet.databaseReads,0);assert.equal(quiet.databaseWrites,0);assert.equal(quiet.providerCalls,0);assert.equal(quiet.dispatches,0);
+ assert.equal(report.controllerStates.find(x=>x.lane==="SOURCE").state,"SCHEDULE_OBSERVATION_STALE");
+ const failed=await verify(paused,await observeP6IndependentDispatches(report,paused,reader(true)));
+ assert(failed.incidents.some(i=>i.lane==="PRE_RECOVERY"&&i.reason==="INDEPENDENT_WORKER_FAILED_SKIPPED_OR_UNVERIFIED"));
+ const partial=await observeP6IndependentDispatches(report,paused,reader(false,true));
+ assert.equal(partial.PRE_RECOVERY.state,"INDEPENDENT_WORKER_READ_UNAVAILABLE");
+ assert((await verify(paused,partial)).incidents.some(i=>i.lane==="PRE_RECOVERY"));
+ assert((await verify({...paused,P6_PRIVATE_POST_PARENT_ENABLED:""},good)).incidents.some(i=>i.job==="separately-authorized-current-private-post-children"));
+ // Exercise the real heartbeat entrypoint, including history and primary
+ // expiry, rather than just the two pure notification helpers.
+ const full=async(workerReader)=>readP6GithubAutoControllerHeartbeat(paused,{now:()=>new Date(T),
+  fetcher:async url=>({ok:true,json:async()=>new URL(url).searchParams.get("event")==="schedule"?
+   {total_count:1,workflow_runs:[run(100,{conclusion:"success",created:"2026-11-13T18:00:00Z"})]}:await workerReader(url)})});
+ const observed=await full(reader());
+ assert.equal(observed.activeNotifications.incidentCount,0);
+ assert.equal(observed.activeNotifications.intentionalPauses.length,3);
+ assert.equal(observed.independentDispatchObservations.PRE_RECOVERY.runId,971);
+ assert(observed.controllerProblemCount>0);assert.equal(observed.paidPhase6Go,false);
+ const broken=await full(reader(true));
+ assert.equal(broken.status,"AUTONOMOUS_GITHUB_CONTROLLERS_NEED_ATTENTION_NO_GO");
+ assert(broken.activeNotifications.incidents.some(x=>x.lane==="PRE_RECOVERY"));
+ // A fresh unverified dispatch must not inherit the previous worker's
+ // success. Completed unrelated verification is still handled separately.
+ const pendingReads=[],baseReader=reader(),source=assessments.find(x=>x.lane==="SOURCE");
+ const pending=await full(async url=>{
+  if(url.includes("/runs/970/jobs"))pendingReads.push(url);
+  const rows=await baseReader(url);
+  if(!url.includes(source.workflow))return rows;
+  return {total_count:2,workflow_runs:[{...rows.workflow_runs[0],id:973,created_at:"2026-11-14T02:00:00Z",status:"in_progress",conclusion:null},...rows.workflow_runs]};
+ });
+ assert.equal(pendingReads.length,0);
+ assert.equal(pending.independentDispatchObservations.SOURCE.state,"INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF");
+ assert(pending.activeNotifications.incidents.some(x=>x.lane==="SOURCE"&&x.reason==="INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED"));
+ assert.equal(pending.paidPhase6Go,false);
+ for(const patch of [{P6_ROLLING_CONTROLLER_ENABLED:"0"},{P6_ROLLING_DIRECT_RECOVERY_ENABLED:"1"},{P6_HEARTBEAT_COLLECTION_EXPECTED:""}]){
+  const stopped={...paused,...patch};
+  assert.deepEqual(await observeP6IndependentDispatches(report,stopped,async()=>{throw Error("disabled")}),{});
+ }
+});
