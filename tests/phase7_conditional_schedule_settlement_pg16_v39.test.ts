@@ -359,6 +359,33 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
    expect(before.sourceReads).toBeGreaterThanOrEqual(8);expect(before.groupReads).toBeGreaterThanOrEqual(2);
    expect(verified.privatePair.privatePostReceipt.observation.sourceBodySha256).toBe(sha(body));
    expect(verified.privateTaskProof).toEqual({packetSha256:f.stage14TaskPacketSha256,postCommitReceiptSha256:taskReceipt});
+   // F033/F042/F048: inject regressed clock evidence at the adapter only.
+   // All SQL and rollback use the actual restricted disposable PG16 actors.
+   const settlementInput={trust:f.trust,issued:verified,committedPost,contract:f.contract,profile:f.profile};
+   const regressedClock=(pool:Pool,atCall:number)=>{
+    let calls=0;
+    return {connect:async()=>{
+     const c=await pool.connect();
+     return new Proxy(c,{get(target,key){
+      if(key==="query")return async(sql:string,...args:unknown[])=>{
+       const result=await Reflect.apply(target.query,target,[sql,...args]);
+       if(sql.startsWith("SELECT clock_timestamp() AS db_clock,")&&++calls===atCall){
+        return {...result,rows:result.rows.map((r:Record<string,unknown>)=>({...r,db_clock:new Date(Date.parse(verified.privateGroupObservedAtUtc)-1000)}))};
+       }
+       return result;
+      };
+      const value=Reflect.get(target,key);return typeof value==="function"?value.bind(target):value;
+     }});
+    }};
+   };
+   const assertAbsent=async()=>expect((await reader.query("SELECT packet_id FROM "+TABLE+" WHERE packet_id=$1",[standaloneId])).rowCount).toBe(0);
+   await expect(settleP7StandaloneT6ConditionalSchedule({...settlementInput,bundleWriter:writer,bundleReader:regressedClock(reader,1)})).rejects.toThrow("COMPLETED_CLOCK_REGRESSION");
+   await assertAbsent();
+   await expect(settleP7StandaloneT6ConditionalSchedule({...settlementInput,bundleWriter:writer,bundleReader:regressedClock(reader,2)})).rejects.toThrow("COMPLETED_CLOCK_REGRESSION");
+   await assertAbsent();
+   // Actual INSERT followed by regressed pre-COMMIT clock must roll back.
+   await expect(settleP7StandaloneT6ConditionalSchedule({...settlementInput,bundleWriter:regressedClock(writer,2),bundleReader:reader})).rejects.toThrow("COMPLETED_CLOCK_REGRESSION");
+   await assertAbsent();
    const settled=await settleP7StandaloneT6ConditionalSchedule({trust:f.trust,issued:verified,committedPost,contract:f.contract,profile:f.profile,bundleWriter:writer,bundleReader:reader});
    expect({sourceReads,groupReads}).toEqual(before);
    expect(settled).toMatchObject({status:"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",retainedRows:1,databaseWrites:1,insertAttempts:1,
