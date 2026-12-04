@@ -9,7 +9,11 @@ import {afterAll,beforeAll,describe,expect,it} from "vitest";
 import {prearmP5V0080ActualGitHubRun,phase5PrearmDigest}
  from "../server/lib/disruption/phase5V0080GitHubPrearm_v39";
 const URL="postgresql://postgres:postgres@localhost:5432/v39_ci?sslmode=disable";
-const suite=process.env.V39_P5_V0080_PG16==="1"?describe:describe.skip;
+const withinUtcMidnightFixtureGuard=(now:Date)=>now.getUTCHours()===23&&now.getUTCMinutes()>=45;
+const midnightGuarded=withinUtcMidnightFixtureGuard(new Date());
+const suite=process.env.V39_P5_V0080_PG16==="1"&&!midnightGuarded?describe:describe.skip;
+if(process.env.V39_P5_V0080_PG16==="1"&&midnightGuarded)
+ process.stderr.write("V0080_PG16_WRITE_FIXTURES_SKIPPED_UTC_MIDNIGHT_BLACKOUT_WINDOW\n");
 const H=(x:string)=>x.repeat(64);
 const m=H("a"),q=H("b"),calendar=H("c"),config=H("d"),
  frame=H("e"),draw=H("f"),rights=H("2"),provider=H("3");
@@ -17,6 +21,12 @@ const runId="12345678910";
 const sha=(s:string)=>createHash("sha256").update(s).digest("hex");
 const reservation=sha([m,q,runId,"1"].join("|"));
 let db:Pool,chargeDate:string;
+it("keeps real V0080 reservation fixtures out of the paid-dispatch UTC blackout",()=>{
+ expect(withinUtcMidnightFixtureGuard(new Date("2026-12-03T23:44:59.000Z"))).toBe(false);
+ expect(withinUtcMidnightFixtureGuard(new Date("2026-12-03T23:45:00.000Z"))).toBe(true);
+ expect(withinUtcMidnightFixtureGuard(new Date("2026-12-03T23:59:59.000Z"))).toBe(true);
+ expect(withinUtcMidnightFixtureGuard(new Date("2026-12-04T00:00:00.000Z"))).toBe(false);
+});
 async function reserve(){
  return db.query(
   "SELECT clean.reserve_phase5_fids_physical_get_v39($1,$2,$3,$4,$5,$6) t",

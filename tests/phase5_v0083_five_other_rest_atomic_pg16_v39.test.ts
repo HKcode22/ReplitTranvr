@@ -28,8 +28,8 @@ const login="phase5_other_rest_ci_login";
 const guestURL="postgresql://"+login+":ci-only@localhost:5432/neondb?sslmode=disable";
 const sameUtcDayWindow=(now:number)=>{
  const dayUtc=new Date(now).toISOString().slice(0,10),utcMidnight=Date.parse(dayUtc+"T00:00:00.000Z")+24*60*60000,
-  latest=Math.min(now+15*60000,utcMidnight-2*60000);
- return {dayUtc,latest,waitUntil:latest-now<=2*60000?utcMidnight+2*60000+1000:null};
+  latest=Math.min(now+15*60000,utcMidnight-10000);
+ return {dayUtc,latest,waitUntil:latest-now<=90000?utcMidnight+61000:null};
 };
 const specs=[
  ["FIDS_RETRY_UNIT_BUDGET",2,"2"],
@@ -48,13 +48,13 @@ const token=(req:string,units:number)=>sha(
 test("V0083 disposable PG fixture bounds synthetic deadlines to one UTC budget day",()=>{
  const beforeMidnight=sameUtcDayWindow(Date.parse("2026-12-03T23:54:00.000Z"));
  expect(beforeMidnight.dayUtc).toBe("2026-12-03");
- expect(new Date(beforeMidnight.latest).toISOString()).toBe("2026-12-03T23:58:00.000Z");
+ expect(new Date(beforeMidnight.latest).toISOString()).toBe("2026-12-03T23:59:50.000Z");
  expect(beforeMidnight.waitUntil).toBeNull();
- const tooClose=sameUtcDayWindow(Date.parse("2026-12-03T23:57:00.000Z"));
- expect(tooClose.waitUntil).toBe(Date.parse("2026-12-04T00:02:01.000Z"));
- const refreshed=sameUtcDayWindow(Date.parse("2026-12-04T00:02:01.000Z"));
+ const tooClose=sameUtcDayWindow(Date.parse("2026-12-03T23:58:20.000Z"));
+ expect(tooClose.waitUntil).toBe(Date.parse("2026-12-04T00:01:01.000Z"));
+ const refreshed=sameUtcDayWindow(Date.parse("2026-12-04T00:01:01.000Z"));
  expect(refreshed.dayUtc).toBe("2026-12-04");
- expect(new Date(refreshed.latest).toISOString()).toBe("2026-12-04T00:17:01.000Z");
+ expect(new Date(refreshed.latest).toISOString()).toBe("2026-12-04T00:16:01.000Z");
  expect(refreshed.waitUntil).toBeNull();
 });
 suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
@@ -74,8 +74,8 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
   let now=Date.parse((await admin.query(
    "SELECT clock_timestamp() at")).rows[0].at);
   // The fixture charges one exact UTC date. Near midnight, cap its synthetic
-  // deadline before rollover; if fewer than two minutes remain for setup and
-  // assertions, wait for the next date and read the database clock again.
+  // deadline before rollover; if the fixture window is under 90 seconds,
+  // wait for the next date and read the database clock again.
   let window=sameUtcDayWindow(now);
   if(window.waitUntil!==null){
    await new Promise<void>(resolve=>setTimeout(resolve,window.waitUntil!-now));
@@ -83,9 +83,9 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    window=sameUtcDayWindow(now);
   }
   dayUtc=window.dayUtc;
-  dispatch=new Date(now-2*60000).toISOString();
+  dispatch=new Date(now-60000).toISOString();
   latest=new Date(window.latest).toISOString();
-  if(latest.slice(0,10)!==dayUtc||Date.parse(latest)-now<=2*60000)
+  if(latest.slice(0,10)!==dayUtc||Date.parse(latest)-now<=90000)
    throw Error("REFUSED_CI_UTC_MIDNIGHT_WINDOW_NEEDS_FRESH_DATE");
   await admin.query(
    "INSERT INTO clean.adb_phase6_authorization "+
@@ -204,7 +204,7 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    "GRANT EXECUTE ON FUNCTION clean.reserve_phase5_other_rest_once_v39"+
    "(text,text,text,text,text,text) TO "+group);
   worker=new Pool({connectionString:guestURL,max:1});
- });
+ }, 4*60*1000);
  afterAll(async()=>{
   if(runner)runner.release();
   if(worker)await worker.end();
