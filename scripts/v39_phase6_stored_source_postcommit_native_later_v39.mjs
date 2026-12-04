@@ -113,7 +113,7 @@ export function admitP6ConditionalLaterReviewer(env,p,t){
 /** Existing exact source audit checks retained. The extra ROLE/key
  * credentials are limited to this follow-on step, never passed to the
  * original audit's admission or the paid SOURCE child. */
-export function admitP6NativeLaterRuntime(env,read,mode="committed"){
+export function admitP6NativeLaterRuntime(env,read,mode="committed",deferT24Publisher=false){
  const actorOnly=mode==="actor-preflight";
  if((!actorOnly&&env.P6_NATIVE_LATER_RUNTIME_ENABLED!=="1")||env.P6_NATIVE_LATER_RUNTIME_APPROVED!=="1"||
     env.AERODATABOX_API_KEY||env.RAPIDAPI_KEY||env.AERODATABOX_WEBHOOK_SECRET||
@@ -123,8 +123,13 @@ export function admitP6NativeLaterRuntime(env,read,mode="committed"){
  const c=admitP6PostcommitNativeAudit(auditEnv,read,mode);
  const policyBytes=Buffer.from(env.P6_NONPAID_DAILY_POLICY_BASE64,"base64"),p=JSON.parse(policyBytes.toString("utf8")),v=p.nativeLaterReview;
  const t=c.trust,day=v?.dayAppendPolicy,custody=v?.t24Custody;
- const conditionalT24Reviewer=admitP6ConditionalT24Reviewer(env,p,t),conditionalLaterReviewer=admitP6ConditionalLaterReviewer(env,p,t);
+ const conditionalLaterReviewer=admitP6ConditionalLaterReviewer(env,p,t);
  const standaloneNoT24=H.test(conditionalLaterReviewer?.scope?.independentlyApprovedStandaloneProtocolSha256??"");
+ // Only the actual nonpaid follow-on can defer the T24 publisher checks,
+ // until the immutable SOURCE identifies its horizon. This is not a
+ // missingness attestation and does not defer shared custody verification.
+ const conditionalT24ReviewerDeferred=mode==="committed"&&deferT24Publisher===true&&standaloneNoT24;
+ const conditionalT24Reviewer=conditionalT24ReviewerDeferred?null:admitP6ConditionalT24Reviewer(env,p,t);
  if(v?.approved!==true||v.privatePublicationApproved!==true||
     !LOGIN.test(v.expectedPublisherSessionLogin??"")||
     new Set([v.expectedPublisherSessionLogin,t.expectedReaderSessionLogin,preLogin,"phase5_p5_source_login_20261108"]).size!==4||
@@ -166,7 +171,7 @@ export function admitP6NativeLaterRuntime(env,read,mode="committed"){
  if(nativeT24PolicyTransition&&c.selector.runDayIndex>=nativeT24PolicyTransition.firstConditionalRunDayIndex&&
     (!conditionalLaterReviewer||(!conditionalT24Reviewer&&!standaloneNoT24)))hold("CONDITIONAL_PRESERVATION_CHAIN_NOT_READY");
  const conditionalDayBytes=conditionalLaterReviewer?Buffer.from(JSON.stringify(conditionalLaterReviewer.day)):null;
- return {auditEnv,c,v,custody,policyBytes,publisherUrl,preUrl,conditionalT24Reviewer,conditionalLaterReviewer,nativeT24PolicyTransition,
+ return {auditEnv,c,v,custody,policyBytes,publisherUrl,preUrl,conditionalT24Reviewer,conditionalT24ReviewerDeferred,conditionalLaterReviewer,nativeT24PolicyTransition,
   conditionalAppendApproval:conditionalDayBytes?{policyBytes:conditionalDayBytes,expectedPolicySha256:hash(conditionalDayBytes),dayReviewerKey,independentlyApprovedDelegatedDayAppend:true,noProviderCredentialsInSigner:true}:null,
   authority:{trust:t,policyBytes,expectedPolicySha256:env.P6_NONPAID_DAILY_POLICY_SHA256,
    independentDelegatedNativeReviewApproved:true,noProviderCredentialsInReviewer:true,laterReviewerKey},
@@ -396,7 +401,7 @@ export function planP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIn
 }
 export async function runP6NativeLaterRuntime(env,phase7ProofPort){
  if(typeof phase7ProofPort?.readExactPermitProofs!=="function")hold("INDEPENDENT_PRE_PROOF_PORT_NOT_COMMISSIONED");
- const x=admitP6NativeLaterRuntime(env),t=x.c.trust,v=x.v;
+ const x=admitP6NativeLaterRuntime(env,undefined,"committed",true),t=x.c.trust,v=x.v;
  const publisher=new pg.Client({connectionString:x.publisherUrl,connectionTimeoutMillis:8000,query_timeout:35000,
   application_name:"p6_native_later_registry_publication"});
  const reader=new pg.Client({connectionString:x.c.readerUrl,connectionTimeoutMillis:8000,query_timeout:25000,
@@ -411,6 +416,15 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
   const handoff=actual.privateUnsignedPreReview;
   let features=actual.privateNativeFeatureReview;
   if(!handoff||handoff.runDayIndex!==x.c.selector.runDayIndex)hold("SOURCE_HANDOFF_MISSING");
+  if(x.conditionalT24ReviewerDeferred&&handoff.horizon==="T-24h"){
+   // No T24 write or even publisher connection before exact T24 admission.
+   // The later-source route must not inherit this publisher prerequisite.
+   x.conditionalT24Reviewer=admitP6ConditionalT24Reviewer(env,JSON.parse(x.policyBytes.toString("utf8")),t);
+   if(x.nativeT24PolicyTransition&&handoff.runDayIndex>=x.nativeT24PolicyTransition.firstConditionalRunDayIndex&&!x.conditionalT24Reviewer)
+    hold("CONDITIONAL_PRESERVATION_CHAIN_NOT_READY");
+   const reviewer=x.conditionalT24Reviewer,clock=actual.observedDbClockUtc;
+   if(reviewer&&(!iso(clock)||clock<reviewer.validFromUtc||clock>=reviewer.validUntilUtc))hold("CONDITIONAL_T24_REVIEWER_CLOCK");
+  }
   const report={status:"ACTUAL_SOURCE_TO_LATER_REVIEW_RUNTIME_NO_PAID_GO",runDayIndex:handoff.runDayIndex,horizon:handoff.horizon,
    candidateCount:handoff.reviewEntryCount,reviewedCount:0,committedShardCount:0,insertedPrivateRows:0,
    missingNativeOriginal:0,unresolvedT24:0,lateOrRetention:0,heldPages:0,providerCalls:0,phase6PaidGo:false,

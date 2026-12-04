@@ -240,6 +240,18 @@ test("T069 conditional later uses separate day policy and exact current member d
  const standaloneAdmission=admitP6NativeLaterRuntime(standaloneEnv,()=>plan);
  assert.equal(standaloneAdmission.custody,undefined);
  assert.deepEqual(standaloneAdmission.conditionalLaterReviewer.scope,standaloneScope);
+ // An invalid unrelated T24 publisher delegation cannot block the
+ // authenticated nonpaid later-source route. Generic preflight and
+ // witnessed-only admission retain their existing fail-closed behavior.
+ const unrelatedT24={...standalonePolicy,conditionalT24PermitReview:{approved:false}};
+ const unrelatedEnv={...f.withPolicy(unrelatedT24),...env};
+ assert.throws(()=>admitP6NativeLaterRuntime(unrelatedEnv,()=>plan),/CONDITIONAL_T24_DELEGATION_WITHOUT_REGISTRY_SCOPE/);
+ const deferred=admitP6NativeLaterRuntime(unrelatedEnv,()=>plan,"committed",true);
+ assert.equal(deferred.conditionalT24Reviewer,null);
+ assert.equal(deferred.conditionalT24ReviewerDeferred,true);
+ assert.deepEqual(deferred.conditionalLaterReviewer.scope,standaloneScope);
+ const witnessedEnv={...f.withPolicy({...p,conditionalT24PermitReview:{approved:false}}),...env};
+ assert.throws(()=>admitP6NativeLaterRuntime(witnessedEnv,()=>plan,"committed",true),/CONDITIONAL_T24_DELEGATION_WITHOUT_REGISTRY_SCOPE/);
  assert.throws(()=>admitP6NativeLaterRuntime(f.withPolicy({...standalonePolicy,conditionalLaterPermitReview:{...standalonePolicy.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:null}}),()=>plan),/PINNED_DELEGATION_CUSTODY_OR_PUBLICATION_POLICY_DRIFT/);
  assert.throws(()=>admitP6ConditionalLaterReviewer(env,{...p,nativeLaterReview:{...p.nativeLaterReview,dayAppendPolicy:{...v.dayAppendPolicy,conditionalLaterPreScope:cs}}},trust),/NOT_READY/);
  assert.throws(()=>admitP6ConditionalLaterReviewer(env,{...p,conditionalLaterPermitReview:{...p.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:"3".repeat(64)}},trust),/NOT_READY/);
@@ -323,6 +335,9 @@ test("T015 existing native/conditional follow-on audits and returns idle before 
  assert.ok(start>=0);
  const body=source.slice(start);
  const audit=body.indexOf("const actual=await runP6PostcommitNativeAudit(x.auditEnv)");
+ const routeAdmission=body.indexOf('if(x.conditionalT24ReviewerDeferred&&handoff.horizon==="T-24h")');
+ const routeReviewer=body.indexOf("x.conditionalT24Reviewer=admitP6ConditionalT24Reviewer");
+ assert.ok(audit>=0&&audit<routeAdmission&&routeAdmission<routeReviewer&&routeReviewer<body.indexOf("await publisher.connect()"));
  const native=body.indexOf("const nativeCandidateNeeded=Boolean(");
  const t24=body.indexOf("const conditionalNeeded=Boolean(");
  const later=body.indexOf("const conditionalLaterNeeded=Boolean(");
