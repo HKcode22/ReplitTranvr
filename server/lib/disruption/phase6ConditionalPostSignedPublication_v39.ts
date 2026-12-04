@@ -123,7 +123,8 @@ export async function publishP6OneConditionalPost(input:{resources:Resources;rea
  const {resources:r,readerClient,publisherClient,trust,authority,runDayIndex,sourceQuerySha256}=input,c=r.compiled;
  if(readerClient===publisherClient||!H.test(sourceQuerySha256)||runDayIndex<c.policy.firstRunDayIndex||runDayIndex>c.policy.lastRunDayIndex||input.prePacketSha256&&!H.test(input.prePacketSha256))hold("EXPLICIT_QUERY_SCOPE");
  const n=verifyP6NativePostDelegation(trust,authority),path=conditionalPostLogicalPath(sourceQuerySha256);
- await r.preflight();
+ // The candidate page verifies its own restricted SOURCE and private-reader
+ // scope. Select the route before requiring its route-specific preflight.
  const existing=await readerClient.query("SELECT content_sha256 FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[path]);
  if(existing.rowCount!==0)hold("EXISTING_QUERY_POST_NO_NEW_PACKET_OR_GROUP_NO_REPLAY");
  const f=c.dailyPolicy.conditionalPreFeatureReview;
@@ -139,7 +140,7 @@ export async function publishP6OneConditionalPost(input:{resources:Resources;rea
  if(eligible.size===0){
   // This is an observed empty eligible set, not a conversion of an error,
   // failed signature, missing permission or unknown commit into success.
-  const clock=await r.preflight(),current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex),index=assertP6CurrentPostPublicationDay(current,trust,runDayIndex);
+  const clock=await r.preflightStandalone(),current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex),index=assertP6CurrentPostPublicationDay(current,trust,runDayIndex);
   const final=current.index.redactedSummary.observedDbClockUtc;
   if(current.index.redactedSummary.indexSha256!==page.privateIndexSha256||at(clock)<at(page.observedDbClockUtc)||at(final)<at(clock)||at(final)-at(page.observedDbClockUtc)>120000)
    hold("EMPTY_CANDIDATE_FINAL_CLOCK_OR_INDEX_DRIFT");
@@ -156,16 +157,18 @@ export async function publishP6OneConditionalPost(input:{resources:Resources;rea
  const candidates=page.privateCandidates.filter((p:any)=>eligible.has(p.flightInstanceId)&&(!input.prePacketSha256||p.expectedPacketSha256===input.prePacketSha256))
   .sort((a:any,b:any)=>a.expectedSelectedTNativeUtc.localeCompare(b.expectedSelectedTNativeUtc)||a.flightInstanceId.localeCompare(b.flightInstanceId));
  if(!candidates.length||input.prePacketSha256&&candidates.length!==1)hold("NO_REAL_ELIGIBLE_PROSPECTIVE_T6_GROUP");
- // This existing publisher admits only witnessed pairs. The authenticated
- // registry also carries standalone later PREs with no T24 digest. Do not
- // let an earlier standalone candidate veto a witnessed peer, silently
- // switch an explicitly selected task, or count standalone evidence as
- // absent. Absence of a digest is NOT proof of independent missingness.
- const selected=input.prePacketSha256?candidates[0]:candidates.find((p:any)=>p.expectedT24ReceiptSha256!==undefined)??candidates[0];
+ // Preserve witnessed preference when its custody is approved. Without that
+ // approval a retained standalone candidate is independently eligible for
+ // review, not for admission: its actual signed missingness is still required.
+ // Never replace an explicitly selected task or turn missing custody into a
+ // witnessed success. Select first, then run only the applicable preflight.
+ const selected=input.prePacketSha256?candidates[0]:
+  candidates.find((p:any)=>(p.expectedT24ReceiptSha256!==undefined)===c.witnessedT24CustodyApproved)??candidates[0];
+ const standalone=selected.expectedT24ReceiptSha256===undefined;
+ await (standalone?r.preflightStandalone():r.preflight());
  const current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
  if(current.index.redactedSummary.indexSha256!==page.privateIndexSha256)hold("CURRENT_DAY_CHANGED_BEFORE_REVIEW");
  const found=exactPreEntry(current,sourceQuerySha256,selected.expectedPacketSha256),pre=await readExactPre(readerClient,trust,found,selected.expectedPacketSha256);
- const standalone=selected.expectedT24ReceiptSha256===undefined;
  if(standalone&&!input.standaloneReview)hold("STANDALONE_T6_SIGNED_PRE_REVIEW_REQUIRED");
  let actual:any,buildStandalone:NonNullable<typeof input.standaloneReview>|undefined;
  if(standalone){

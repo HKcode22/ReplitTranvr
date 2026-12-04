@@ -106,7 +106,9 @@ export async function issueP6StandaloneT6PostRoleReview(input:{packet:any;
  return privateP6StandaloneT6ActualPostEnvelope(issued);
 }
 export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
- const compiled=compileP6ConditionalSchedulePolicy(e);
+ // This shared POST opener accepts either independently approved route.
+ // Witnessed custody remains mandatory when the selected route uses it.
+ const compiled=compileP6ConditionalSchedulePolicy(e,undefined,true);
  if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||compiled.policyCommitmentSha256!==e.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256||
   e.ADB_AUTO_COLLECT!=="0"||e.NODE_TLS_REJECT_UNAUTHORIZED==="0"||e.DATABASE_URL||e.V39_DATABASE_RUNTIME_URL||e.P5_V39_PRE_DATABASE_URL||e.P6_PRIVATE_PUBLISHER_DATABASE_URL)hold("COMMISSIONED_RESTRICTED_SCOPE");
  const sourceUrl=url(e.V39_P5_SOURCE_DATABASE_URL,"phase5_p5_source_login_20261108"),login=e.P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN;
@@ -128,8 +130,8 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
   verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage({...preResources,...input,compiled,page:input.page});
  const withPre=async<T>(prePacketBytes:Buffer,fn:(i:P6ConditionalPreGroupInput)=>Promise<T>):Promise<T>=>{
   const packet=JSON.parse(prePacketBytes.toString("utf8")),o=packet.conditionalSchedulePreReceipt?JSON.parse(Buffer.from(packet.conditionalSchedulePreReceipt.bodyBase64,"base64").toString("utf8")).observation:null;
-  const v=compiled.dailyPolicy.nativeLaterReview,cfg=v.selectedTConfig;
-  if(!o||!v.t24Custody||!cfg)hold("EXACT_PRE_WITNESS_SCOPE");
+  const v=compiled.dailyPolicy.nativeLaterReview,cfg=v?.selectedTConfig;
+  if(!compiled.witnessedT24CustodyApproved||!o||!v?.t24Custody||!cfg)hold("EXACT_PRE_WITNESS_SCOPE");
   const c=await metadata.connect();
   try{return await fn({...preResources,trust:compiled.trust,prePacketBytes,witnessMetadataPool:metadata,
    witnessCustody:{readerClient:c,trust:{...v.t24Custody,runDayIndex:o.runDayIndex,reviewedCodeSha:compiled.policy.reviewedCodeSha,
@@ -139,6 +141,7 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
   finally{c.release()}
  };
  const preflight=async(mode:"PRODUCTION"|"NONPAID_COMMISSION"="PRODUCTION",tier:"WITNESSED"|"STANDALONE"="WITNESSED")=>{
+  if(tier==="WITNESSED"&&!compiled.witnessedT24CustodyApproved)hold("WITNESSED_T24_CUSTODY_NOT_APPROVED");
   const start=await readP7RestrictedSourceClock(source),clock=await preflightPhase7ConditionalT6ScopedReader(scoped,P7_POST_ACTORS.scoped.role,compiled.prePolicy.contract);
   const c=await metadata.connect();
   try{

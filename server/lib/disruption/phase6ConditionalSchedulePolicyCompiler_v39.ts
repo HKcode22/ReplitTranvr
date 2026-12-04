@@ -31,7 +31,7 @@ function pem(e:NodeJS.ProcessEnv,stem:string){
  return b.toString("utf8");
 }
 export function conditionalPostPolicyCommitment(policySha256:string){if(!H.test(policySha256))return hold("POLICY_HASH");return sha(JSON.stringify({schema:"v39.phase5b.conditional-post-policy-commitment.v1",policySha256}));}
-export function compileP6ConditionalSchedulePolicy(e:NodeJS.ProcessEnv,reviewBytes=readFileSync(P6_CONDITIONAL_POST_REVIEW_PATH)){
+export function compileP6ConditionalSchedulePolicy(e:NodeJS.ProcessEnv,reviewBytes=readFileSync(P6_CONDITIONAL_POST_REVIEW_PATH),allowStandaloneOnly=false){
  const pre=parsePhase7ProtectedPrePolicy(e),post=pinned({...e,P6_PHASE7_POST_PRESERVATION_POLICY_SHA256:e.P6_PHASE7_POST_PRESERVATION_POLICY_SHA256},"P6_PHASE7_POST_PRESERVATION_POLICY"),native=pinned(e,"P6_NATIVE_POST_POLICY"),daily=pinned(e,"P6_NONPAID_DAILY_POLICY");
  const r=JSON.parse(reviewBytes.toString("utf8")),p=post.value,n=native.value,d=daily.value,delegation=d.conditionalLaterPermitReview,f=d.conditionalPreFeatureReview;
  if(reviewBytes.length<100||reviewBytes.length>8000||r.schema!=="v39.phase5b.conditional-post-prospective-technical-scope.v1"||r.ownerDelegatedTechnicalScopeReviewed!==true||
@@ -48,6 +48,7 @@ export function compileP6ConditionalSchedulePolicy(e:NodeJS.ProcessEnv,reviewByt
   !C.test(n.reviewedCodeSha??"")||n.reviewedCodeSha!==e.V39_P5_POST_APPROVED_CODE_SHA||n.reviewedCodeSha!==e.V39_P5_APPROVED_CODE_SHA||
   n.manifestSha256!==r.manifestSha256||n.rightsSha256!==r.rightsSha256||d.approvedCodeSha!==n.reviewedCodeSha||
   d.manifestSha256!==r.manifestSha256||d.rightsSha256!==r.rightsSha256||d.calendarSha256!==n.calendarSha256||d.releaseSha256!==n.releaseSha256)hold("EXISTING_RELEASE_BINDING");
+ const witnessedT24CustodyApproved=d.nativeLaterReview?.t24Custody?.independentT24CustodyTrustApproved===true;
  if(d.schema!=="v39.phase6.delegated-daily-source-review-policy.v1"||d.delegatedDailyPacketProductionApproved!==true||
   f?.schema!=="v39.phase5.conditional-pre-feature-review-policy.v1"||f.approved!==true||f.rightsSha256!==r.rightsSha256||!H.test(f.protocolSha256??"")||!H.test(f.externalContentUseReviewSha256??"")||
   delegation?.schema!=="v39.phase5.conditional-later-permit-review-delegation.v1"||delegation.approved!==true||delegation.protocolSha256!==f.protocolSha256||delegation.externalContentUseReviewSha256!==f.externalContentUseReviewSha256||
@@ -60,7 +61,7 @@ export function compileP6ConditionalSchedulePolicy(e:NodeJS.ProcessEnv,reviewByt
     protocolSha256:delegation.protocolSha256,externalContentUseReviewSha256:delegation.externalContentUseReviewSha256,
     independentlyApprovedStandaloneProtocolSha256:delegation.standaloneNoT24ProtocolSha256
    })))||delegation.reviewerFingerprintSha256!==e.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256||
-  !d.nativeLaterReview?.t24Custody?.independentT24CustodyTrustApproved)hold("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
+  (!witnessedT24CustodyApproved&&!(allowStandaloneOnly&&H.test(delegation.standaloneNoT24ProtocolSha256??""))))hold("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
  const fps=[e.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256,e.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256,e.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256,n.queryReviewerFingerprintSha256,n.dayReviewerFingerprintSha256,n.postReviewerFingerprintSha256];
  if(fps.some(x=>typeof x!=="string"||!H.test(x))||new Set(fps).size!==6)hold("SIX_DISTINCT_REVIEWER_PINS");
  const prePublicKeyPem=pem(e,"P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY"),postPublicKeyPem=pem(e,"P6_PHASE7_POST_OUTCOME_REVIEWER");
@@ -78,14 +79,14 @@ export function compileP6ConditionalSchedulePolicy(e:NodeJS.ProcessEnv,reviewByt
  readP6ConditionalSchedulePolicy(policyBytes,policySha256);
  const trust:P6ConditionalScheduleReceiptTrust={policyBytes,expectedPolicySha256:policySha256,prePublicKeyPem,postPublicKeyPem};
  return {policy,policyBytes,policySha256,policyCommitmentSha256,trust,prePolicy:pre,nativePolicy:n,dailyPolicy:d,
-  preProofReviewerFingerprintSha256:fps[0]!};
+  preProofReviewerFingerprintSha256:fps[0]!,witnessedT24CustodyApproved};
 }
-export function deriveP6ConditionalPostEnvironment(e:NodeJS.ProcessEnv){
+export function deriveP6ConditionalPostEnvironment(e:NodeJS.ProcessEnv,allowStandaloneOnly=false){
  if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"){
   if(e.P6_CONDITIONAL_POST_POLICY_BASE64||e.P6_CONDITIONAL_POST_POLICY_SHA256)hold("UNREVIEWED_POLICY_INJECTION");
   return e;
  }
- const c=compileP6ConditionalSchedulePolicy(e);
+ const c=compileP6ConditionalSchedulePolicy(e,undefined,allowStandaloneOnly);
  if(c.policyCommitmentSha256!==e.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256)hold("EXACT_ACTIVATION_COMMITMENT");
  if((e.P6_CONDITIONAL_POST_POLICY_BASE64&&e.P6_CONDITIONAL_POST_POLICY_BASE64!==c.policyBytes.toString("base64"))||
   (e.P6_CONDITIONAL_POST_POLICY_SHA256&&e.P6_CONDITIONAL_POST_POLICY_SHA256!==c.policySha256))hold("POLICY_INJECTION");
