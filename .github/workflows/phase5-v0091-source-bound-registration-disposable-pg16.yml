@@ -214,7 +214,13 @@ jobs:
             WITH ADMIN FALSE, INHERIT FALSE, SET TRUE;
           GRANT USAGE ON SCHEMA clean TO phase5_fids_source_prod_20261107;
           GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_original_binding_v39,
-           clean.fids_query_response,clean.flight_population,clean.flight_snapshots TO phase5_fids_source_prod_20261107;
+           clean.phase5_fids_physical_attempt_v39,clean.fids_query_response,clean.flight_population,clean.flight_snapshots TO phase5_fids_source_prod_20261107;
+          -- Existing source binding join requires attempt readback; no direct attempt write.
+          DO $ BEGIN
+           IF has_table_privilege('phase5_fids_source_prod_20261107','clean.phase5_fids_physical_attempt_v39','INSERT') THEN
+            RAISE EXCEPTION 'CI_SOURCE_ATTEMPT_WRITE_NOT_ALLOWED';
+           END IF;
+          END $;
           SQL
           # Reuse existing real private custody schema and restricted roles
           # for the synthetic T24 witness -> committed T6/Packet B consumer.
