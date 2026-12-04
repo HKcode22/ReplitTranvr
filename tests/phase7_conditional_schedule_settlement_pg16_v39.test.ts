@@ -17,7 +17,7 @@ import {P7_NO_VERIFIED_LABEL} from "../server/lib/disruption/phase7FinalGroupAss
 import type {Phase7DerivedReleaseContract,Phase6ReleaseHorizon} from "../server/lib/disruption/phase6DerivedTrainingReleaseContract_v39";
 import type {Phase7ApprovedDerivedInput} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
 import {inspectV0116,installV0116Once} from "../scripts/v39_phase5b_v0116_owner_once_v39.mjs";
-import {issueP6StandaloneT6PostReceipt} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
+import {issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
 
@@ -300,9 +300,15 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
   standaloneMocks.readAnchor.mockResolvedValue({anchor:f.anchor,observedDbClockUtc:f.anchorClockUtc});
   standaloneMocks.matchActual.mockReturnValue({sourceBodySha256:f.sourceBodyPostSha,scheduledDepartureUtc:f.scheduledPost});
   standaloneMocks.readGroup.mockResolvedValue(f.group);
-  const issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"});
-  const settled=await settleP7StandaloneT6ConditionalSchedule({trust:f.trust,issued,committedPost:f.committedPost,contract:f.contract,profile:f.profile,
-   sourcePool,scopedReader,bundleWriter:writer,bundleReader:reader});
+  const issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"}),
+   envelope=JSON.parse(JSON.stringify(privateP6StandaloneT6ActualPostEnvelope(issued))),
+   verified=await verifyP6StandaloneT6ActualPostEnvelope({...f,envelope,nowUtc:f.audit.observedDbClockUtc,sourcePool,scopedReader,
+    scopedReaderRole:"phase7_post_scoped_prod20261120"}),sourceReads={actual:standaloneMocks.readActual.mock.calls.length,
+    anchor:standaloneMocks.readAnchor.mock.calls.length,group:standaloneMocks.readGroup.mock.calls.length};
+  const settled=await settleP7StandaloneT6ConditionalSchedule({trust:f.trust,issued:verified,committedPost:f.committedPost,contract:f.contract,profile:f.profile,
+   bundleWriter:writer,bundleReader:reader});
+  expect({actual:standaloneMocks.readActual.mock.calls.length,anchor:standaloneMocks.readAnchor.mock.calls.length,
+   group:standaloneMocks.readGroup.mock.calls.length}).toEqual(sourceReads);
   expect(settled).toMatchObject({status:"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",retainedRows:1,databaseWrites:1,insertAttempts:1,
    commitAcknowledged:true,independentlyReadBack:true,conditionalObserved:1,physicalObserved:0,sourceMappingPersisted:false,
    trainingPublicationAuthorized:false,providerCalls:0});

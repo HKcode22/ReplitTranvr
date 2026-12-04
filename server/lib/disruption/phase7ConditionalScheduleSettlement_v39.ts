@@ -14,7 +14,7 @@ import {readP6ConditionalSchedulePolicy,verifyP6ConditionalCommittedSchedulePair
 import {decideP5LaterPreEvidencePath,type P5LaterPreEvidenceChoice} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 import {requireP6StandaloneT6ReceiptPair,readP6StandaloneT6SchedulePolicy,standaloneT6ReceiptSha256,type P6StandaloneT6ReceiptResult,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
 import type {P6PostCommittedScope,P6PostPreservationAnchor} from "./phase6ActualPostOutcomeObservability_v39";
-import {requireP6StandaloneT6ActualPostIssue,readP6StandaloneT6ActualEvidence,type P6StandaloneT6ActualPostIssue} from "./phase6StandaloneT6PostReceiptProducer_v39";
+import {requireP6StandaloneT6VerifiedPostIssue,type P6StandaloneT6VerifiedPostIssue} from "./phase6StandaloneT6PostReceiptProducer_v39";
 const TABLE="phase7_private.derived_release_bundle_v39",H=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const at=conditionalScheduleClock,sha=(v:string|Buffer)=>createHash("sha256").update(v).digest("hex");
@@ -283,36 +283,34 @@ export async function settleP7ActualConditionalSchedule(input:{trust:P6Condition
   retainedRows:v.rowCount,conditionalObserved:1,physicalObserved:0,sourceMappingPersisted:false,providerCalls:0,...receipt};
 }
 
-/** S012 standalone T6 actual settlement. It consumes only the branded
- * source-bound POST issuer, rereads both the exact Stage14 task proof and
- * committed POST evidence, then uses the existing V0116 writer/readback
- * actors. No T24 evidence, provider call, source mapping or new table is
- * introduced. */
-export async function settleP7StandaloneT6ConditionalSchedule(input:{trust:P6StandaloneT6ScheduleReceiptTrust;issued:P6StandaloneT6ActualPostIssue;
+/** S012 standalone T6 settlement consumes the receiver's fresh source/task
+ * snapshot once, then uses the existing V0116 writer and independent reader.
+ * The receiver already reverified the signer pair, POST source and exact task;
+ * repeat reads here add no independent evidence. */
+export async function settleP7StandaloneT6ConditionalSchedule(input:{trust:P6StandaloneT6ScheduleReceiptTrust;issued:P6StandaloneT6VerifiedPostIssue;
  committedPost:P6PostCommittedScope;contract:Phase7DerivedReleaseContract;profile:Phase7ReviewedTransformationProfile;
- sourcePool:Pick<Pool,"connect">;scopedReader:Pick<Pool,"connect">;bundleWriter:Pick<Pool,"connect">;bundleReader:Pick<Pool,"connect">}){
- requireP6StandaloneT6ActualPostIssue(input.issued);
+ bundleWriter:Pick<Pool,"connect">;bundleReader:Pick<Pool,"connect">}){
+ requireP6StandaloneT6VerifiedPostIssue(input.issued);
  const issued=input.issued,issuedPair=issued.privatePair,pre=issuedPair.privatePreReceipt,post=issuedPair.privatePostReceipt,
-  taskSha=issued.privateTaskPacketSha256;
+  taskSha=issued.privateTaskPacketSha256,taskProof=issued.privateTaskProof,groupClockUtc=issued.privateGroupObservedAtUtc,
+  t6=[issued.privateFragment],actual=issued.privateSourceEvidence;
  const policy=readP6StandaloneT6SchedulePolicy(input.trust.policyBytes,input.trust.expectedPolicySha256);
- if(new Set([input.sourcePool,input.scopedReader,input.bundleWriter,input.bundleReader]).size!==4||
+ if(new Set([input.bundleWriter,input.bundleReader]).size!==2||
   hash(input.contract)!==policy.contractSha256||hash(input.profile)!==policy.profileSha256||
   input.contract.researchExpiryUtc!==policy.researchExpiryUtc||
-  hash(input.committedPost)!==post.committedPostScopeSha256||hash(input.committedPost)!==hash(issued.privateCommittedPost)||taskSha!==pre.stage14TaskPacketSha256)
+  hash(input.committedPost)!==post.committedPostScopeSha256||taskSha!==pre.stage14TaskPacketSha256)
   hold("STANDALONE_ACTUAL_SETTLEMENT_SCOPE");
- const group=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,"phase7_post_scoped_prod20261120",input.contract,input.profile,
-  issued.privateAnchor,policy.pairPolicy.protocolSha256,taskSha,"SETTLEMENT_AFTER_FROZEN_W");
- if(group.conditionalTaskProof.packetSha256!==taskSha||group.conditionalTaskProof.postCommitReceiptSha256!==issuedPair.privateCommit.receiptSha256)
+ if(taskProof.packetSha256!==taskSha||taskProof.postCommitReceiptSha256!==issuedPair.privateCommit.receiptSha256||!H.test(taskProof.postCommitReceiptSha256))
   hold("STANDALONE_TASK_PROOF_CHANGED");
- const t6=group.fragments.filter(f=>f.packet.rows.length===1&&f.packet.rows[0].horizon==="T-6h");
- if(t6.length!==1||hash(t6[0].packet)!==pre.t6OriginalPacketSha256||hash(t6)!==post.fragmentsSha256||hash(issued.privateAnchor)!==post.preAnchorSha256)
+ if(t6[0].packet.rows.length!==1||t6[0].packet.rows[0].horizon!=="T-6h"||hash(t6[0].packet)!==pre.t6OriginalPacketSha256||
+  hash(t6)!==post.fragmentsSha256||hash(issued.privateAnchor)!==post.preAnchorSha256)
   hold("STANDALONE_T6_FRAGMENT_CHANGED");
- const actual=await readP6StandaloneT6ActualEvidence(input.sourcePool,taskSha,{observation:pre.observation,sourceScope:issued.privateSourceScope},input.committedPost);
  if(hash(actual.anchor)!==hash(issued.privateAnchor)||actual.reportedScheduledUtc!==post.observation.scheduledDepartureUtc||
   actual.source.queryId!==post.observation.sourceQueryId||actual.source.responseSha256!==post.observation.sourceResponseSha256||
   actual.source.bodySha256!==post.observation.sourceBodySha256||actual.source.availableAtUtc!==post.observation.sourceAvailableUtc||
   actual.source.expiresAtUtc!==post.observation.sourceExpiresUtc||actual.source.plannedAtUtc!==post.observation.sourcePlannedUtc||
-  at(actual.observedDbClockUtc)<at(group.observedAtUtc)||at(actual.observedDbClockUtc)-at(issued.privateObservedDbClockUtc)>120000)
+  at(actual.observedDbClockUtc)<at(groupClockUtc)||
+  at(actual.observedDbClockUtc)-at(post.observation.reviewedAtUtc)>120000)
   hold("STANDALONE_ACTUAL_POST_READBACK_DRIFT");
  const candidate=prepareP7StandaloneT6ConditionalBundle({trust:input.trust,result:issuedPair,contract:input.contract,fragment:t6[0],preAnchor:issued.privateAnchor,fragments:t6});
  const validated=validateP7StandaloneT6ConditionalBundle(input.contract,candidate.bundle),approvalSha256=hash({
@@ -324,7 +322,7 @@ export async function settleP7StandaloneT6ConditionalSchedule(input:{trust:P6Sta
  const v={...validated,approvalSha256};
  const expiry=new Date(Math.min(at(pre.observation.sourceExpiresUtc),at(post.observation.sourceExpiresUtc),at(policy.pairPolicy.expiresUtc),
   at(post.observation.reviewedAtUtc)+120000,at(post.observation.sourceAvailableUtc)+600000,at(policy.researchExpiryUtc))).toISOString();
- const {reused,...receipt}=await persistConditionalSettlement(input.bundleWriter,input.bundleReader,v,expiry,group.observedAtUtc,"HOLD_P7_STANDALONE_T6_SETTLEMENT_ROLLBACK_UNACKNOWLEDGED");
+ const {reused,...receipt}=await persistConditionalSettlement(input.bundleWriter,input.bundleReader,v,expiry,groupClockUtc,"HOLD_P7_STANDALONE_T6_SETTLEMENT_ROLLBACK_UNACKNOWLEDGED");
  return {status:reused?"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY":"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",
   retainedRows:v.rowCount,conditionalObserved:1,physicalObserved:0,sourceMappingPersisted:false,trainingPublicationAuthorized:false,providerCalls:0,...receipt};
 }

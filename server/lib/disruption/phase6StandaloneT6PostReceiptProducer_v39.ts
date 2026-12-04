@@ -55,7 +55,11 @@ export type P6StandaloneT6ActualPostIssue={
  readonly providerCalls:0;readonly databaseWrites:0;readonly physicalGateOutCertified:false;
  readonly privatePair:P6StandaloneT6ReceiptResult;readonly privateAnchor:P6PostPreservationAnchor;
  readonly privateFragment:Phase7StoredPreFragment;readonly privateTaskPacketSha256:string;
- readonly privateCommittedPost:P6PostCommittedScope;readonly privateSourceScope:Readonly<P6ConditionalPreSourceScope>;readonly privateObservedDbClockUtc:string;
+ readonly privateTaskProof:Readonly<{packetSha256:string;postCommitReceiptSha256:string}>;
+ readonly privateGroupObservedAtUtc:string;readonly privateSourceEvidence:LiveT6;
+};
+export type P6StandaloneT6VerifiedPostIssue=P6StandaloneT6ActualPostIssue&{
+ readonly status:"STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK";
 };
 export type P6StandaloneT6PreGroupInput={
  trust:P6StandaloneT6ScheduleReceiptTrust;preReview:P6StandaloneT6PreReviewResult;
@@ -176,15 +180,23 @@ export async function issueP6StandaloneT6PostReceipt(input:P6StandaloneT6PostPro
   material.independentReviews,input.postSigner,material.final.observedDbClockUtc);
  const pair=verifyP6StandaloneT6ConditionalPair(input.trust,{preWire:material.scope.preWire,postWire,commit:material.commit,
   committedPostScopeSha256:material.committedPostScopeSha256,independentReviews:material.independentReviews},material.final.observedDbClockUtc);
- return brandActualPostIssue("STANDALONE_T6_POST_ISSUED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK",material,pair,input.committedPost);
+ return brandActualPostIssue("STANDALONE_T6_POST_ISSUED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK",material,pair);
 }
 
-function brandActualPostIssue(status:P6StandaloneT6ActualPostIssue["status"],material:StandaloneActualPostMaterial,pair:P6StandaloneT6ReceiptResult,
- committedPost:P6PostCommittedScope):P6StandaloneT6ActualPostIssue{
+function brandActualPostIssue<S extends P6StandaloneT6ActualPostIssue["status"]>(status:S,material:StandaloneActualPostMaterial,
+ pair:P6StandaloneT6ReceiptResult):P6StandaloneT6ActualPostIssue&{readonly status:S}{
  const result=Object.freeze(Object.defineProperties({status,providerCalls:0 as const,databaseWrites:0 as const,physicalGateOutCertified:false as const},
   {privatePair:{value:pair},privateAnchor:{value:material.first.anchor},privateFragment:{value:material.t6[0]},privateTaskPacketSha256:{value:material.scope.taskSha},
-   privateCommittedPost:{value:committedPost},privateSourceScope:{value:material.scope.s},privateObservedDbClockUtc:{value:material.final.observedDbClockUtc}})) as unknown as P6StandaloneT6ActualPostIssue;
+   privateTaskProof:{value:Object.freeze({...material.group.conditionalTaskProof})},privateGroupObservedAtUtc:{value:material.group.observedAtUtc},
+   privateSourceEvidence:{value:Object.freeze({anchor:Object.freeze({...material.final.anchor}),source:Object.freeze({...material.final.source}),
+    sourceBindingSha256:material.final.sourceBindingSha256,reportedScheduledUtc:material.final.reportedScheduledUtc,
+    observedDbClockUtc:material.final.observedDbClockUtc})}})) as unknown as P6StandaloneT6ActualPostIssue&{readonly status:S};
  issuedResults.add(result);return result;
+}
+
+export function requireP6StandaloneT6VerifiedPostIssue(result:P6StandaloneT6ActualPostIssue):asserts result is P6StandaloneT6VerifiedPostIssue{
+ requireP6StandaloneT6ActualPostIssue(result);
+ if(result.status!=="STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK")hold("RECEIVER_VERIFIED_POST_ISSUE_REQUIRED");
 }
 
 /** Private local-IPC envelope. The receiver must verify the signed PRE/POST
@@ -204,7 +216,7 @@ export function privateP6StandaloneT6ActualPostEnvelope(issue:P6StandaloneT6Actu
  * the exact PRE task, scoped T6 fragment, committed POST and all source
  * identity/freshness fields are checked again with the consumer's read-only
  * actors before the result is accepted. */
-export async function verifyP6StandaloneT6ActualPostEnvelope(input:P6StandaloneT6ActualPostVerificationInput):Promise<P6StandaloneT6ActualPostIssue>{
+export async function verifyP6StandaloneT6ActualPostEnvelope(input:P6StandaloneT6ActualPostVerificationInput):Promise<P6StandaloneT6VerifiedPostIssue>{
  // Reject a forged receipt before opening the bounded source and group reads.
  // The pair is verified again after those reads at the database observation
  // clock, so this fast check can never admit stale evidence by trusting
@@ -230,5 +242,5 @@ export async function verifyP6StandaloneT6ActualPostEnvelope(input:P6StandaloneT
   post.observation.sourceExpiresUtc!==final.source.expiresAtUtc||post.observation.sourcePlannedUtc!==final.source.plannedAtUtc||
   post.observation.scheduledDepartureUtc!==final.reportedScheduledUtc||
   post.observation.postReservationSha256!==input.committedPost.reservationSha256)hold("ACTUAL_POST_ENVELOPE_BINDING");
- return brandActualPostIssue("STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK",material,pair,input.committedPost);
+ return brandActualPostIssue("STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK",material,pair);
 }

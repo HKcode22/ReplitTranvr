@@ -200,7 +200,7 @@ export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packe
     const envelope=await issueStandalone!(scope),issued=await r.verifyStandalonePostEnvelope({trust:b.trust,envelope,nowUtc:clock,
      committedPost:scope,prePacketBytes:b.prePacketBytes,page:b.page});
     const settled=await settleP7StandaloneT6ConditionalSchedule({trust:b.trust,issued,committedPost:scope,contract:r.compiled.prePolicy.contract,
-     profile:r.compiled.prePolicy.profile,sourcePool:r.source,scopedReader:r.scoped,bundleWriter:writer,bundleReader:reader});
+     profile:r.compiled.prePolicy.profile,bundleWriter:writer,bundleReader:reader});
     if(settled.conditionalObserved!==1||settled.physicalObserved!==0)hold("EXACT_STANDALONE_T6_READBACK");
     return {independentlyReadBack:true,sourceMappingPersisted:false,providerCalls:0,verifiedGroupCount:1,conditionalObserved:1,physicalObserved:0,observedAtUtc:settled.observedAtUtc};
    }

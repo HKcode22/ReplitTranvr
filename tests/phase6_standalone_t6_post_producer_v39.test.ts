@@ -135,7 +135,7 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
    expect(Date.parse(expiry)).toBeLessThanOrEqual(Date.parse(f.contract.researchExpiryUtc));return new Date("2035-11-25T14:01:01.000Z");
   });
   const settled=await settleP7StandaloneT6ConditionalSchedule({trust:f.trust,issued:verified,committedPost:committed,contract:f.contract,profile:f.profile,
-   sourcePool,scopedReader,bundleWriter:writer,bundleReader:reader});
+   bundleWriter:writer,bundleReader:reader});
   expect(settled).toMatchObject({status:"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",databaseWrites:1,insertAttempts:1,independentlyReadBack:true,
    conditionalObserved:1,physicalObserved:0,providerCalls:0});
   expect(insertCount).toBe(1);expect(stored.bundle_sha256).toMatch(/^[a-f0-9]{64}$/);expect(stored.payload_bytes).toBeInstanceOf(Buffer);
@@ -186,7 +186,7 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   const verified=await verifyP6StandaloneT6ActualPostEnvelope({...f,envelope,nowUtc:"2035-11-25T14:00:30.000Z",sourcePool,scopedReader,
    scopedReaderRole:"phase7_post_scoped_prod20261120"});
   expect(verified.privatePair.privatePostReceipt.observation.reviewedAtUtc).toBe(signedReview);
-  expect(verified.privateObservedDbClockUtc).toBe("2035-11-25T14:00:31.000Z");
+  expect(verified.privateSourceEvidence.observedDbClockUtc).toBe("2035-11-25T14:00:31.000Z");
   mocks.readAnchor.mockResolvedValue({anchor:f.anchor,observedDbClockUtc:"2035-11-25T14:02:00.000Z"});
   mocks.readActual.mockResolvedValue({...f.audit,observedDbClockUtc:"2035-11-25T14:02:01.001Z"});
   mocks.readGroup.mockResolvedValue({...f.group,observedAtUtc:"2035-11-25T14:02:01.001Z"});
@@ -194,7 +194,9 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
    scopedReaderRole:"phase7_post_scoped_prod20261120"})).rejects.toThrow(/COMMIT_OR_POST_FRESHNESS/);
  });
  it("settles through one V0116 insert and exact independent readback; lost COMMIT acknowledgement never replays",async()=>{
-  const f=fixture(),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()},issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"});
+  const f=fixture(),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()},issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"}),
+   envelope=JSON.parse(JSON.stringify(privateP6StandaloneT6ActualPostEnvelope(issued))),
+   verified=await verifyP6StandaloneT6ActualPostEnvelope({...f,envelope,nowUtc:stamp("14:01"),sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"});
   let stored:any=null,pending:any=null,insertCount=0,commitAckLost=false;
   const writerCalls:string[]=[];
   mocks.assertStorage.mockImplementation(async(_c,role,readOnly,expiry)=>{expect(["phase7_bundle_reader_prod20261120","phase7_bundle_writer_prod20261120"]).toContain(role);
@@ -209,15 +211,20 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
    if(sql.startsWith("SELECT bundle_sha256"))return stored?{rowCount:1,rows:[{bundle_sha256:stored.bundle_sha256,approval_sha256:stored.approval_sha256,row_count:stored.row_count,
     research_expiry_utc:stored.research_expiry_utc,payload_bytes:stored.payload_bytes}]}:{rowCount:0,rows:[]};
    return {rowCount:null,rows:[]};},release:vi.fn()})};
-  const settle=()=>settleP7StandaloneT6ConditionalSchedule({trust:f.trust,issued,committedPost:f.committedPost,contract:f.contract,profile:f.profile,
-   sourcePool,scopedReader,bundleWriter:writer,bundleReader:reader});
+  const settle=(postIssue:typeof verified=verified)=>settleP7StandaloneT6ConditionalSchedule({trust:f.trust,issued:postIssue,committedPost:f.committedPost,contract:f.contract,profile:f.profile,
+   bundleWriter:writer,bundleReader:reader});
+  await expect(settle(issued as typeof verified)).rejects.toThrow("RECEIVER_VERIFIED_POST_ISSUE_REQUIRED");
+  expect(insertCount).toBe(0);
+  const sourceReads={actual:mocks.readActual.mock.calls.length,anchor:mocks.readAnchor.mock.calls.length,group:mocks.readGroup.mock.calls.length};
   commitAckLost=true;
   const first=await settle();
+  expect({actual:mocks.readActual.mock.calls.length,anchor:mocks.readAnchor.mock.calls.length,group:mocks.readGroup.mock.calls.length}).toEqual(sourceReads);
   expect(first).toMatchObject({status:"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:1,insertAttempts:1,independentlyReadBack:true,providerCalls:0});
   expect(insertCount).toBe(1);
   expect(writerCalls.filter(q=>q.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
   expect(writerCalls.filter(q=>q==="COMMIT")).toHaveLength(1);expect(writerCalls.filter(q=>q==="ROLLBACK")).toHaveLength(0);
   const retry=await settle();
+  expect({actual:mocks.readActual.mock.calls.length,anchor:mocks.readAnchor.mock.calls.length,group:mocks.readGroup.mock.calls.length}).toEqual(sourceReads);
   expect(retry).toMatchObject({status:"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:0,insertAttempts:0,independentlyReadBack:true});
   expect(insertCount).toBe(1);
   expect(writerCalls.filter(q=>q.startsWith("SET LOCAL"))).toHaveLength(1);
@@ -323,7 +330,10 @@ describe("S012/T224 shared protected planning scope projection",()=>{
    committedPost:f.committedPost,envelope,nowUtc:stamp("14:01"),sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120",
    contract:f.contract,profile:f.profile,compiled,page});
   expect(verified.status).toBe("STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK");
-  expect(verified.privateSourceScope).toEqual(f.sourceScope);
+  expect(mocks.readAnchor.mock.calls[0]?.[2]?.sourceScope).toEqual(f.sourceScope);
+  expect(verified.privateSourceEvidence.source).toMatchObject({queryId:f.committedPost.populationQueryId,
+   responseSha256:f.committedPost.responseSha256,bodySha256:f.sourceBodyPostSha});
+  expect(verified.privateSourceEvidence.reportedScheduledUtc).toBe(f.scheduledPost);
   expect(mocks.readActual).toHaveBeenCalledTimes(2);expect(mocks.readAnchor).toHaveBeenCalledTimes(2);expect(mocks.readGroup).toHaveBeenCalledTimes(1);
   mocks.readActual.mockClear();mocks.readAnchor.mockClear();mocks.readGroup.mockClear();
   const tampered={...envelope,postWire:{...envelope.postWire,signatureBase64:envelope.preWire.signatureBase64}};
