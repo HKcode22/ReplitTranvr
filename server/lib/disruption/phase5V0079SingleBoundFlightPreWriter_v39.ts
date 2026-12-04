@@ -746,18 +746,25 @@ export async function persistP5V0079SingleBoundFlightPre(
     " AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",
     [p.flightInstanceId,p.horizon])).rows;
   if(already.length!==0)hold("EXISTING_PRE_NEVER_OVERWRITE_OR_RETCON");
-  due(cutoff,dbTime((await c.query("SELECT clock_timestamp() AS at"))
+  const checkBeforeInsert=async()=>due(cutoff,dbTime((await c.query("SELECT clock_timestamp() AS at"))
     .rows[0]?.at,"DB_BEFORE_INSERT"));
-  const inserted=await persistPreSnapshot(c,built.snapshot);
-  if(inserted!==1)hold("PRE_ALREADY_COMMITTED_OR_INSERT_FAILED");
+  let insertedSnapshotId:string|undefined;
   if(preserve){
    if(options?.realV0088QueueFenceGh&&process.env.P5_CD_GH_PRE_MODE==="PHASE6_APPROVED"){
     const proof=verifyPhase7SignedPreFieldProof(process.env,p,preserve.reviewSha256,preserve.dispositions,preserve.signedSeparateFieldProof);
     verifyPhase7SelectedFieldProofs(proof,[...eRoute,...extras],first.toISOString(),new Date(source.expires).toISOString());
    }
-   const rows=(await c.query("SELECT id::text AS id FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2 AND prediction_cutoff_utc=$3 AND prediction_state=\u0027PRE_DEPARTURE\u0027 LIMIT 2",[p.flightInstanceId,p.horizon,cutoff])).rows;
-   if(rows.length!==1||!/^[1-9][0-9]{0,17}$/.test(rows[0].id??""))hold("P7_PRE_EXACT_INSERTED_SNAPSHOT_REQUIRED");
-   preserved=await persistPhase7BoundPreFragmentInTransaction(c,{contract:preserve.contract,profile:preserve.profile,dispositions:preserve.dispositions,review:preserve.review,reviewSha256:preserve.reviewSha256,separatelyVerifiedFields:preserve.separatelyVerifiedFields,manifestSha256:p.manifestSha256,queryDigestSha256:p.queryDigestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,snapshotId:rows[0].id,runDayIndex:p.runDayIndex,selectedNativeTUtc:p.selectedTNativeUtc,cutoffUtc:cutoff.toISOString(),issuedAtUtc:first.toISOString(),sourceExpiresAtUtc:new Date(source.expires).toISOString(),horizon:p.horizon,features:[...eRoute,...extras]});
+   preserved=await persistPhase7BoundPreFragmentInTransaction(c,{contract:preserve.contract,profile:preserve.profile,dispositions:preserve.dispositions,review:preserve.review,reviewSha256:preserve.reviewSha256,separatelyVerifiedFields:preserve.separatelyVerifiedFields,manifestSha256:p.manifestSha256,queryDigestSha256:p.queryDigestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,insertSnapshot:async()=>{
+     await checkBeforeInsert();
+     const id=await persistPreSnapshot(c,built.snapshot,true);
+     if(id===null)return hold("PRE_ALREADY_COMMITTED_OR_INSERT_FAILED");
+     insertedSnapshotId=id;
+     return id;
+    },runDayIndex:p.runDayIndex,selectedNativeTUtc:p.selectedTNativeUtc,cutoffUtc:cutoff.toISOString(),issuedAtUtc:first.toISOString(),sourceExpiresAtUtc:new Date(source.expires).toISOString(),horizon:p.horizon,features:[...eRoute,...extras]});
+  }else{
+   await checkBeforeInsert();
+   const inserted=await persistPreSnapshot(c,built.snapshot);
+   if(inserted!==1)hold("PRE_ALREADY_COMMITTED_OR_INSERT_FAILED");
   }
   const immediatelyBeforeCommit=dbTime((await c.query(
     "SELECT clock_timestamp() AS at")).rows[0]?.at,"DB_BEFORE_COMMIT");
@@ -792,6 +799,7 @@ export async function persistP5V0079SingleBoundFlightPre(
   const post=dbTime(checked?.readback_at,"POST_COMMIT_DB_CLOCK");
   if(confirmed.rowCount!==1||
     !/^[1-9][0-9]{0,17}$/.test(checked?.id??"")||
+    (preserved!==undefined&&checked?.id!==insertedSnapshotId)||
     checked?.has_member!==true||
     checked?.population_query_id!==p.expectedSourcePopulationQueryId||
     checked?.fids_response_hash!==p.expectedSourceResponseSha256||

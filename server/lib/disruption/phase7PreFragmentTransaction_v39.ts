@@ -42,15 +42,16 @@ export function checkProspectivePrePolicy(x:PolicyInputs,manifest:string,rights:
  need(p&&Object.keys(p).length===keys.length&&keys.every(k=>Object.hasOwn(p,k))&&p.schema==="v39.phase7.prospective-pre-preservation-review.v1"&&[manifest,rights,x.reviewSha256,p.contractSha256,p.profileSha256,p.dispositionsSha256].every(digest)&&p.manifestSha256===manifest&&p.rightsSha256===rights&&p.contractSha256===hashPhase7DurableCandidate(x.contract)&&p.profileSha256===hashPhase7DurableCandidate(x.profile)&&p.dispositionsSha256===hashPhase7DurableCandidate(x.dispositions)&&x.reviewSha256===hashPhase7DurableCandidate(p)&&p.mappingHours===x.contract.sourceToReleaseMappingExpiryHours&&p.mappingHours===x.profile.mappingExpiryHours&&p.researchExpiryUtc===x.contract.researchExpiryUtc&&p.approvedForPreDurableStorage===true&&p.boundedSameLegLinkApproved===true,"review-binding");
  // No future claim that these hashes alone authenticate a reviewer.
 }
-export async function persistPhase7BoundPreFragmentInTransaction(c:PoolClient,x:Phase7BoundPreTransactionInput):Promise<Phase7PreFragmentReceipt>{
+type Phase7BoundPreFragmentInput=Omit<Phase7BoundPreTransactionInput,"snapshotId">;
+/** One canonical packet preparation path. Its output is not independent
+ * review evidence or an authorization to write. The transaction writer
+ * invokes it before inserting the snapshot, not after issuance. */
+export function preparePhase7BoundPreFragment(x:Phase7BoundPreFragmentInput,at:string){
  checkProspectivePrePolicy(x,x.manifestSha256,x.rightsSha256);
- need(digest(x.queryDigestSha256)&&/^[1-9][0-9]{0,17}$/.test(x.snapshotId)&&Number.isInteger(x.runDayIndex)&&x.runDayIndex>=1&&x.runDayIndex<=31&&x.contract.cohortBucketCount>=31,"exact-source-scope");
+ need(digest(x.queryDigestSha256)&&Number.isInteger(x.runDayIndex)&&x.runDayIndex>=1&&x.runDayIndex<=31&&x.contract.cohortBucketCount>=31,"exact-source-scope");
  // Original 20/5/6 chronological day assignment. Same-leg groups with
  // conflicting day assignments must hold rather than move across splits.
  const split=x.runDayIndex<=20?"train":x.runDayIndex<=25?"validation":"test";
- const q=(await c.query("SELECT clock_timestamp() AS at,current_setting('transaction_isolation') AS isolation,current_setting('transaction_read_only') AS ro")).rows;
- need(q.length===1&&q[0].isolation==="serializable"&&q[0].ro==="off","same-transaction");
- const at=iso(q[0].at);
  need(Date.parse(at)<Date.parse(x.cutoffUtc),"late-preservation");
  const out=preparePhase7BoundPrePreservation(x.contract,x.profile,{horizon:x.horizon,selectedNativeTUtc:x.selectedNativeTUtc,cutoffUtc:x.cutoffUtc,issuedAtUtc:x.issuedAtUtc,transformedAtUtc:at,sourceExpiresAtUtc:x.sourceExpiresAtUtc,cohortBucket:x.runDayIndex-1,split,features:x.features,dispositions:x.dispositions,separatelyVerifiedFields:x.separatelyVerifiedFields});
  // A source-present field must not silently disappear. Null/missing input
@@ -59,7 +60,19 @@ export async function persistPhase7BoundPreFragmentInTransaction(c:PoolClient,x:
  need(x.dispositions.every(d=>d.disposition!=="LONG_TERM_RIGHTS_REQUIRED"),"unresolved-field-review");
  const packet=buildPhase7DerivedReleasePacket(x.contract,[out.input]),rowId=packet.rows[0].releaseRowId;
  const bytes=serializePhase7DerivedReleasePacket(x.contract,packet),packetSha256=hash(bytes);
- const result=await c.query("SELECT group_id::text AS group_id,expires_at_utc FROM phase7_private.persist_bound_pre_fragment_v39($1,$2,$3::bigint,$4::uuid,$5::uuid,$6,$7,$8,$9,$10,$11,$12::timestamptz,$13::timestamptz,$14,$15::timestamptz)",[x.manifestSha256,x.queryDigestSha256,x.snapshotId,randomUUID(),rowId,x.review.contractSha256,x.review.profileSha256,x.rightsSha256,x.reviewSha256,Buffer.from(bytes),packetSha256,x.issuedAtUtc,x.sourceExpiresAtUtc,x.review.mappingHours,x.review.researchExpiryUtc]);
+ return Object.freeze({rowId,bytes,packetSha256});
+}
+export async function persistPhase7BoundPreFragmentInTransaction(c:PoolClient,x:Phase7BoundPreFragmentInput&({snapshotId:string;insertSnapshot?:never}|{snapshotId?:never;insertSnapshot:()=>Promise<string>})):Promise<Phase7PreFragmentReceipt>{
+ const q=(await c.query("SELECT clock_timestamp() AS at,current_setting('transaction_isolation') AS isolation,current_setting('transaction_read_only') AS ro")).rows;
+ need(q.length===1&&q[0].isolation==="serializable"&&q[0].ro==="off","same-transaction");
+ const at=iso(q[0].at);
+ const {rowId,bytes,packetSha256}=preparePhase7BoundPreFragment(x,at);
+ // The active Stage14 route inserts only after preparation succeeds.
+ // The unchanged SQL boundary still proves snapshot xmin/current xact,
+ // original issue and source clocks, policy, expiry and exact row identity.
+ const snapshotId=x.insertSnapshot?await x.insertSnapshot():x.snapshotId;
+ need(typeof snapshotId==="string"&&/^[1-9][0-9]{0,17}$/.test(snapshotId),"exact-source-scope");
+ const result=await c.query("SELECT group_id::text AS group_id,expires_at_utc FROM phase7_private.persist_bound_pre_fragment_v39($1,$2,$3::bigint,$4::uuid,$5::uuid,$6,$7,$8,$9,$10,$11,$12::timestamptz,$13::timestamptz,$14,$15::timestamptz)",[x.manifestSha256,x.queryDigestSha256,snapshotId,randomUUID(),rowId,x.review.contractSha256,x.review.profileSha256,x.rightsSha256,x.reviewSha256,Buffer.from(bytes),packetSha256,x.issuedAtUtc,x.sourceExpiresAtUtc,x.review.mappingHours,x.review.researchExpiryUtc]);
  const z=result.rows[0];need(result.rowCount===1&&UUID.test(z?.group_id),"exact-fragment-insert");
  const expiry=iso(z.expires_at_utc);
  need(Date.parse(expiry)<=Math.min(Date.parse(x.sourceExpiresAtUtc),Date.parse(x.issuedAtUtc)+x.review.mappingHours*3600000,Date.parse(x.review.researchExpiryUtc))&&Date.parse(expiry)>Date.parse(at),"mapping-clock");

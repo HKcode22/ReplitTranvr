@@ -1002,8 +1002,13 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    const laterApproval=witnessed?{}:{independentlyApprovedStandaloneProtocolSha256:standalone};
    const fragmentsBefore=p7?(await admin.query("SELECT count(*)::int n FROM phase7_private.pre_fragment_v39")).rows[0].n:0;
    if(p7){
-    // Atomic transaction rollback: missing separate field proof leaves zero partial PRE or Packet B rows.
+    // Reject before the snapshot INSERT, not merely by rolling it back.
+    // Sequence allocation is nontransactional and would expose an attempted insert.
+    const sequenceSql="SELECT pg_sequence_last_value(pg_get_serial_sequence('clean.flight_snapshots','id')::regclass)::text AS value";
+    const sequenceBefore=(await admin.query(sequenceSql)).rows[0].value;
+    expect(sequenceBefore).not.toBeNull();
     await expect(persistP5V0079SingleBoundFlightPre(writer,entry.permit,{...options,...laterApproval,phase7PrePreservation:{...p7,separatelyVerifiedFields:[]}})).rejects.toThrow(/unpreserved-present-field/);
+    expect((await admin.query(sequenceSql)).rows[0].value).toBe(sequenceBefore);
     expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2",[flight,horizon])).rows[0].n).toBe(0);
     expect((await admin.query("SELECT count(*)::int n FROM phase7_private.pre_fragment_v39")).rows[0].n).toBe(fragmentsBefore);
    }
