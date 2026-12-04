@@ -762,6 +762,26 @@ test("disarmed rolling heartbeat observes nonpaid workers and exact pauses witho
  assert.equal(pending.independentDispatchObservations.SOURCE.state,"INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF");
  assert(pending.activeNotifications.incidents.some(x=>x.lane==="SOURCE"&&x.reason==="INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED"));
  assert.equal(pending.paidPhase6Go,false);
+ // A queued or running dispatch remains unverified throughout the existing
+ // lane freshness window, including after the previous two-minute grace.
+ // No extra job API call, no fallback to the older completed SOURCE worker,
+ // and no loss of independently successful PRE_RECOVERY evidence.
+ for(const status of ["queued","in_progress","waiting","requested","pending"]){
+  const olderReads=[],base=reader();
+  const aged=await full(async url=>{
+   if(url.includes("/runs/970/jobs"))olderReads.push(url);
+   const data=await base(url);
+   if(!url.includes(source.workflow))return data;
+   const prior={...data.workflow_runs[0],created_at:"2026-11-14T01:45:00Z"};
+   return {total_count:2,workflow_runs:[{...prior,id:974,created_at:"2026-11-14T01:50:00Z",status,conclusion:null},prior]};
+  });
+  assert.equal(olderReads.length,0);
+  assert.equal(aged.independentDispatchObservations.SOURCE.state,"INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF");
+  assert.equal(aged.independentDispatchObservations.SOURCE.runId,974);
+  assert(aged.activeNotifications.incidents.some(x=>x.lane==="SOURCE"&&x.reason==="INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED"));
+  assert.equal(aged.independentDispatchObservations.PRE_RECOVERY.runId,971);
+  assert.equal(aged.paidPhase6Go,false);
+ }
  for(const patch of [{P6_ROLLING_CONTROLLER_ENABLED:"0"},{P6_ROLLING_DIRECT_RECOVERY_ENABLED:"1"},{P6_HEARTBEAT_COLLECTION_EXPECTED:""}]){
   const stopped={...paused,...patch};
   assert.deepEqual(await observeP6IndependentDispatches(report,stopped,async()=>{throw Error("disabled")}),{});

@@ -418,10 +418,11 @@ export async function observeP6IndependentDispatches(report,env,readGithub){
      Date.parse(x.created_at)>=Date.parse(c.mostRecentRun?.createdAtUtc??"1970-01-01T00:00:00Z")).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||b.id-a.id);
    let pending=null;
    for(const row of rows){
-    // A newer bounded pending dispatch has no job identity yet. Do not
-    // certify an older successful worker in its place. Once completed,
-    // a proved unrelated verification-only run can still be skipped.
-    if(row.status!=="completed"&&["queued","in_progress","waiting","requested","pending"].includes(row.status)&&now-Date.parse(row.created_at)<=120000){
+    // The lane's existing freshness bound above applies to pending runs too.
+    // After two minutes a newer unverified dispatch is still not execution
+    // evidence; never replace it with an older successful worker. Completed
+    // unrelated verification-only runs may still be skipped.
+    if(row.status!=="completed"&&["queued","in_progress","waiting","requested","pending"].includes(row.status)){
      pending=row;break;
     }
     if(row.status!=="completed")continue;
