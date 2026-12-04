@@ -1663,6 +1663,23 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
       expect(await claimP5CdProspectiveSignedRosterDueTasksV39(worker,"ci-upstream-exact",[item.packetSha256],["T-6h"],timing,1,90)).toEqual([]);
       expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots WHERE flight_instance_id=$1",[flight])).rows[0].n).toBe(1);
       console.log("F005_F007_F010_F026_F027_F033_REAL_SAME_ORIGINAL_SIGNED_CUSTODY_STAGE14_PACKET_B_ACK_PASS");
+      // The downstream reader must consume this same newly committed
+      // snapshot, exact queue ACK and independently reviewed Packet B.
+      // This is pre-watermark POST planning, not an outcome observation.
+      if(!p7Scoped)throw Error("CI_REAL_CONDITIONAL_POST_SCOPED_READER_REQUIRED");
+      const postScope={manifestSha256:manifest,runDayIndex:1,airportIcao:"WSSS",reviewedFrameSha256:p.reviewedFrameSha256,
+       queryDigestSha256:queryDigest,rightsSha256:rights,protocolSha256:protocol,releaseSha256:h("5"),providerContractSha256:contract,
+       slot:"MID_B" as const,serviceWindowStartUtc:native.toISOString(),serviceWindowEndUtc:end.toISOString(),cohortStartUtc:cohort,
+       candidates:[{flightInstanceId:flight,expectedSelectedTNativeUtc:native.toISOString(),expectedPacketSha256:item.packetSha256,boundSourceQueryDigests:[queryDigest]}]};
+      const postInput={reader:p7Scoped,readerRole:P7SCOPED,contract:p7.contract,profile:p7.profile,
+       scope:{independentConditionalPostPreservationReadApproved:true as const,existingPaidDispatchApproved:false as const,noProviderCredentialsInAudit:true as const,manifestSha256:manifest,rightsSha256:rights,expectedContractSha256:hashPhase7DurableCandidate(p7.contract),expectedProfileSha256:hashPhase7DurableCandidate(p7.profile)}};
+      const planned=await readP6ConditionalPostT6PreservationBatch(restricted,postScope,postInput);
+      expect(planned).toMatchObject({status:"ACTUAL_CONDITIONAL_POST_T6_AND_PACKET_B_GROUP_READ_NO_GO",candidateCount:1,sourceEligibleCount:1,verifiedPacketBGroupCount:1,verifiedTaskPacketBindingCount:1,signedPacketCommitVerified:true,postIssuerCommissioned:false,physicalGateOutCertified:false,providerCalls:0,databaseWrites:0,postPacketsIssued:0,phase6PaidGo:false});
+      expect(planned.privateDecisions[0]).toMatchObject({expectedSignedPacketSha256:item.packetSha256,verifiedTaskReceiptSha256:sha(JSON.stringify(saved)),originalPopulationQueryId:id,assessmentWatermarkUtc:iso(native.getTime()+7200000),anchor:{snapshotId:saved.committedSnapshotId,flightInstanceId:flight,sourceResponseSha256:responseHash,selectedNativeTUtc:native.toISOString()}});
+      expect(planned.privateDecisions[0].fragments.filter(x=>x.packet.rows[0].horizon==="T-6h").map(x=>({packetSha256:x.packetSha256,rowId:x.packet.rows[0].releaseRowId}))).toEqual([{packetSha256:proof.preparedFragment!.packetSha256,rowId:proof.preparedFragment!.rowId}]);
+      await expect(readP6ConditionalPostT6PreservationBatch(restricted,{...postScope,candidates:[{...postScope.candidates[0],expectedPacketSha256:sha("unrelated exact upstream packet")}]},postInput)).rejects.toThrow("SIGNED_TASK_PACKET_OR_RECEIPT_MISMATCH");
+      expect(JSON.stringify(planned)).not.toContain(flight);
+      console.log("F042_REAL_SAME_ORIGINAL_PRE_PACKET_B_TO_RESTRICTED_POST_PLANNING_PASS");
      }finally{worker.release(true);}
     }finally{
      for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v;}
