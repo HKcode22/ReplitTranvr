@@ -1,3 +1,4 @@
+import {readP6ActualStandaloneT6PreGroup} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {auditP5ConditionalPostActualT6Batch} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {preflightPhase7ConditionalT6ScopedReader} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {readP6ConditionalPostT6PreservationBatch} from "../scripts/v39_phase6_conditional_post_preservation_read_v39";
@@ -1680,6 +1681,39 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
       await expect(readP6ConditionalPostT6PreservationBatch(restricted,{...postScope,candidates:[{...postScope.candidates[0],expectedPacketSha256:sha("unrelated exact upstream packet")}]},postInput)).rejects.toThrow("SIGNED_TASK_PACKET_OR_RECEIPT_MISMATCH");
       expect(JSON.stringify(planned)).not.toContain(flight);
       console.log("F042_REAL_SAME_ORIGINAL_PRE_PACKET_B_TO_RESTRICTED_POST_PLANNING_PASS");
+      // Independently reopen the durable signed PRE review after real
+      // Stage14 commit and ACK. Exercise the actual publication admission
+      // reader, not just the generic planning census. All clocks and stored
+      // PRE bytes belong to the same original; no synthetic historical PRE.
+      const postReviewPool=new Pool({connectionString:LOGIN_URL.replace(ROLE,readerLogin),max:1});
+      try{
+       const custodyReader=await postReviewPool.connect();
+       try{
+        await custodyReader.query("SET ROLE phase6_private_frozen_reader_v39");
+        const selector=standaloneT6PreReviewSelector(1,item.packetSha256);
+        const signed=(await readP7AvailableStandaloneT6Reviews(custodyReader,trust,[selector])).get(item.packetSha256);
+        if(!signed)throw Error("CI_COMMITTED_STANDALONE_PRE_REVIEW_ABSENT");
+        const preReview=verifyP6StandaloneT6PreAndIndependentReviews(standaloneTrust,signed,await readP7RestrictedSourceClock(restricted));
+        const cfg=p.selectedTConfig;
+        const publicationInput={trust:standaloneTrust,preReview,sourcePool:restricted,scopedReader:p7Scoped,scopedReaderRole:P7SCOPED,
+         contract:p7.contract,profile:p7.profile,prePacketBytes:item.packetBytes,
+         sourceScope:{queryDigestSha256:queryDigest,frameSha256:p.reviewedFrameSha256,configSha256:p.reviewedConfigSha256,
+          selectedTVersion:cfg.milestone+":"+cfg.version+":"+cfg.artifactHash,releaseSha256:h("5"),providerContractSha256:contract,
+          slot:"MID_B" as const,cohortStartUtc:cohort,serviceWindowStartUtc:native.toISOString(),serviceWindowEndUtc:end.toISOString()}};
+        const publication=await readP6ActualStandaloneT6PreGroup(publicationInput);
+        expect(publication).toMatchObject({status:"ACTUAL_STANDALONE_T6_PRE_GROUP_VERIFIED_NO_PAID_GO",providerCalls:0,databaseWrites:0,phase6PaidGo:false});
+        expect(publication.privateTaskPacketSha256).toBe(item.packetSha256);
+        expect(publication.privateTaskProof).toEqual({packetSha256:item.packetSha256,postCommitReceiptSha256:sha(JSON.stringify(saved))});
+        expect(publication.privateAnchor).toMatchObject({snapshotId:saved.committedSnapshotId,flightInstanceId:flight,sourceResponseSha256:responseHash,selectedNativeTUtc:native.toISOString()});
+        expect(publication.privateFragments).toHaveLength(1);
+        expect(publication.privateFragments[0].packetSha256).toBe(proof.preparedFragment!.packetSha256);
+        expect(publication.privateFragments[0].packet.rows[0].releaseRowId).toBe(proof.preparedFragment!.rowId);
+        expect(JSON.stringify(publication)).not.toContain(flight);
+        await expect(readP6ActualStandaloneT6PreGroup({...publicationInput,prePacketBytes:Buffer.concat([item.packetBytes,Buffer.from(" ")])})).rejects.toThrow("SIGNED_STAGE14_TASK_PACKET_DIGEST");
+        await expect(readP6ActualStandaloneT6PreGroup({...publicationInput,sourceScope:{...publicationInput.sourceScope,configSha256:sha("different publication config")}})).rejects.toThrow("STANDALONE_PRE_TASK_PACKET");
+        console.log("F007_F026_F027_F042_REAL_SAME_ORIGINAL_CUSTODY_STAGE14_ACK_STANDALONE_POST_PUBLICATION_ADMISSION_PASS");
+       }finally{custodyReader.release(true);}
+      }finally{await postReviewPool.end();}
      }finally{worker.release(true);}
     }finally{
      for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v;}
