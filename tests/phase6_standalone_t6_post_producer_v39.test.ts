@@ -12,7 +12,8 @@ vi.mock("../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39",async
  return {...original,assertPhase7DerivedStorageActor:mocks.assertStorage};
 });
 
-import {issueP6StandaloneT6PostReceipt,readP6ActualStandaloneT6PreGroup} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
+import {issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope,
+ requireP6StandaloneT6ActualPostIssue,readP6ActualStandaloneT6PreGroup} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {bindP6StandaloneT6PlanningSourceScope} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {issueP6StandaloneT6PreReceipt,type P6StandaloneT6IndependentReview,type P6StandaloneT6PreReceipt,type P6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
@@ -122,6 +123,26 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   await expect(issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"}))
    .rejects.toThrow(/ACTUAL_POST_OR_GROUP_DRIFT/);
   expect(mocks.readActual).toHaveBeenCalledTimes(2);expect(mocks.readGroup).toHaveBeenCalledTimes(1);
+ });
+ it("reverifies the signed standalone POST envelope and actual source/task after JSON role transport",async()=>{
+  const f=fixture(),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()},issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,
+   scopedReaderRole:"phase7_post_scoped_prod20261120"}),envelope=JSON.parse(JSON.stringify(privateP6StandaloneT6ActualPostEnvelope(issued)));
+  expect(Object.keys(envelope).sort()).toEqual(["commit","committedPostScopeSha256","independentReviews","postWire","preWire"]);
+  expect(JSON.stringify(envelope)).not.toContain("privateAnchor");
+  mocks.readActual.mockClear();mocks.readAnchor.mockClear();mocks.readGroup.mockClear();
+  const verified=await verifyP6StandaloneT6ActualPostEnvelope({...f,envelope,nowUtc:stamp("14:01"),sourcePool,scopedReader,
+   scopedReaderRole:"phase7_post_scoped_prod20261120"});
+  requireP6StandaloneT6ActualPostIssue(verified);
+  expect(verified.status).toBe("STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK");
+  expect(verified.privateTaskPacketSha256).toBe(f.stage14TaskPacketSha256);
+  expect(verified.privatePair.privatePostReceipt.observation.scheduledDepartureUtc).toBe(stamp("12:25"));
+  expect(mocks.readActual).toHaveBeenCalledTimes(2);expect(mocks.readAnchor).toHaveBeenCalledTimes(2);
+  expect(mocks.readGroup).toHaveBeenCalledTimes(1);
+  mocks.readActual.mockClear();mocks.readAnchor.mockClear();mocks.readGroup.mockClear();
+  const tampered={...envelope,postWire:{...envelope.postWire,signatureBase64:envelope.preWire.signatureBase64}};
+  await expect(verifyP6StandaloneT6ActualPostEnvelope({...f,envelope:tampered,nowUtc:stamp("14:01"),sourcePool,scopedReader,
+   scopedReaderRole:"phase7_post_scoped_prod20261120"})).rejects.toThrow(/SIGNATURE/);
+  expect(mocks.readActual).not.toHaveBeenCalled();expect(mocks.readAnchor).not.toHaveBeenCalled();expect(mocks.readGroup).not.toHaveBeenCalled();
  });
  it("settles through one V0116 insert and exact independent readback; lost COMMIT acknowledgement never replays",async()=>{
   const f=fixture(),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()},issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"});
