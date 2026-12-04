@@ -224,6 +224,16 @@ describe("existing conditional POST IPC branch",()=>{
    await expect(t.issue(c,bytes)).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");expect(handler).toHaveBeenCalledTimes(1);
   }finally{await s?.close();rmSync(root,{recursive:true,force:true})}
  });
+ it("routes a standalone receipt request through the existing reviewer socket with the exact committed POST scope",async()=>{
+  const root=mkdtempSync(join(tmpdir(),"p6cp-"));let s:Awaited<ReturnType<typeof listenP7PostRole>>|undefined;
+  try{const e=ipcEnv(root),{scope,paths}=postSocketPaths(e,true),handler=vi.fn(async(q:any)=>({standalone:true,scopeSha256:hash(q.body.committed)}));
+   s=await listenP7PostRole(paths.reviewer,scope,"reviewer",handler,20*60000);const t=openP7LocalConditionalPostTransport(e),c=committed(e);
+   await t.preflight();expect(await t.issueStandalone(c)).toEqual({standalone:true,scopeSha256:hash(c)});
+   expect(handler).toHaveBeenCalledTimes(1);expect(handler.mock.calls[0][0]).toMatchObject({op:"standalone",body:{committed:c}});
+   expect(handler.mock.calls[0][0].body).toEqual({committed:c});
+   await expect(t.issueStandalone({...c,packet:{...c.packet,githubRunId:"9876543210"}})).rejects.toThrow("COMMITTED_SCOPE");expect(handler).toHaveBeenCalledTimes(1);
+  }finally{await s?.close();rmSync(root,{recursive:true,force:true})}
+ });
 });
 
 describe("authenticated zero-eligible publication",()=>{
@@ -243,10 +253,11 @@ describe("authenticated zero-eligible publication",()=>{
   const witnessed={flightInstanceId:"leg:g5a:"+sha("witnessed"),expectedSelectedTNativeUtc:"2035-11-25T12:30:00.000Z",expectedPacketSha256:sha("witnessed PRE"),expectedT24ReceiptSha256:sha("T24 witness")};
   const candidates=[standalone,witnessed];
   Object.assign(publication.page,{eligibleCount:2,totalCandidateCount:2,pageCandidateCount:2,privateCandidates:candidates,privateDecisions:candidates.map(p=>({flightInstanceId:p.flightInstanceId,status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW"}))});
-  // Stop the real publisher at the retained packet read, after its
-  // actual selection and signed-registry lookup. Only the witnessed
-  // digest is in this deliberately bounded fixture.
-  const registry=Buffer.from(JSON.stringify({entries:[{expectedQueryDigestSha256:x.input.sourceQuerySha256,expectedHorizon:"T-6h",expectedPacketSha256:witnessed.expectedPacketSha256,filePath:"witnessed.json"}]}));
+  // Stop at the retained packet read after actual task selection and signed
+  // registry lookup. Both tiers are independently present in this registry.
+  const registry=Buffer.from(JSON.stringify({entries:[
+   {expectedQueryDigestSha256:x.input.sourceQuerySha256,expectedHorizon:"T-6h",expectedPacketSha256:standalone.expectedPacketSha256,filePath:"standalone.json"},
+   {expectedQueryDigestSha256:x.input.sourceQuerySha256,expectedHorizon:"T-6h",expectedPacketSha256:witnessed.expectedPacketSha256,filePath:"witnessed.json"}]}));
   publication.current.index.privateParsedIndex.entries=[{lane:"LATER_PRE",runDayIndex:5,filePath:"registry.json",fileSha256:sha(registry)}];
   publication.current.index.getFrozen=vi.fn(()=>registry);
   x.reader.query.mockImplementation(async(sql:string)=>{
@@ -293,12 +304,12 @@ describe("authenticated zero-eligible publication",()=>{
   expect(x.reader.query.mock.calls.some(([sql])=>String(sql).includes("SELECT kind,run_day_index"))).toBe(false);
   expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false}});
- it.each(["explicit standalone","standalone only"])("T224 preserves %s as a distinct unresolved integration, never empty or another task",async mode=>{const x=f();try{
+ it.each(["explicit standalone","standalone only"])("T224 selects %s as its own retained task before any publisher write",async mode=>{const x=f();try{
   const {standalone}=mixed(x);
   if(mode==="explicit standalone")x.input.prePacketSha256=standalone.expectedPacketSha256;
   else Object.assign(publication.page,{eligibleCount:1,totalCandidateCount:1,pageCandidateCount:1,privateCandidates:[standalone],privateDecisions:publication.page.privateDecisions.slice(0,1)});
-  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("STANDALONE_T6_REVIEW_AND_PUBLICATION_INTEGRATION_REQUIRED");
-  expect(publication.read).not.toHaveBeenCalled();expect(x.publisher.query).not.toHaveBeenCalled();
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_RETAINED_READ_BOUNDARY");
+  expect(publication.current.index.getFrozen).toHaveBeenCalledTimes(1);expect(publication.read).toHaveBeenCalledTimes(1);expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false}});
  it.each(["incomplete","stale","index drift","foreign selector","unknown read","existing packet","PRE window open"])("keeps %s as HOLD, never censored",async mode=>{const x=f();try{
   if(mode==="incomplete")publication.page.remainingAfterPageCount=1;
@@ -353,12 +364,31 @@ describe("reachable protected workflow contracts",()=>{
   expect(commission.match(/github\.event_name == 'workflow_dispatch'/g)).toHaveLength(2);expect(commission).not.toContain("AERODATABOX_API_KEY:");expect(commission).not.toContain("P5_V39_OTHER_REST_RESERVE_DATABASE_URL:");expect(commission).not.toContain("actions: write");
   expect(commission.match(/retention-days: 3/g)).toHaveLength(2);expect(commission).toContain("conditional-post-commission.json");expect(commission).toContain("conditional-post-publication.json");
  });
+ it("keeps standalone evidence on the publisher and wires the existing protected receiver and settlement",()=>{
+  const publish=commission.split("  publish-one-conditional-post:")[1],runtime=readFileSync("server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39.ts","utf8"),
+   verify=commission.split("  verify-conditional-post-commission:")[1].split("  publish-one-conditional-post:")[0],
+   role=readFileSync("scripts/v39_phase7_local_post_review_roles_v39.ts","utf8");
+  expect(verify).not.toContain("P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64");
+  expect(commission).toContain("tests/phase6_standalone_t6_post_producer_v39.test.ts");
+  expect(commission).toContain("scripts/v39_phase7_local_post_review_roles_v39.ts");
+  expect(commission).toContain("vitest run tests/phase6_conditional_schedule_producer_v39.test.ts tests/phase6_conditional_schedule_producer_integration_v39.test.ts tests/phase6_standalone_t6_post_producer_v39.test.ts");
+  expect(publish).toContain("P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64");expect(publish).toContain("P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256");expect(publish).toContain("P6_STANDALONE_T6_PRE_REVIEW_BASE64");
+  expect(verify).not.toContain("P6_STANDALONE_T6_");
+  expect(runtime).toContain("await (standalone?r.preflightStandalone():r.preflight())");expect(runtime).toContain("transport.issueStandalone");
+  expect(runtime).toContain("r.verifyStandalonePostEnvelope");expect(runtime).toContain("settleP7StandaloneT6ConditionalSchedule");
+  expect(role).toContain('if(q.op==="standalone")');expect(role).toContain("issueP6StandaloneT6PostReceipt");expect(role).toContain("privateP6StandaloneT6ActualPostEnvelope");
+  expect(role).toContain("if(witnessed&&standalone)hold(\"EXACT_CONDITIONAL_PACKET_TIER\")");
+  const route=role.split("if(witnessed||standalone){")[1],conditionalReaders=route.split("}else{")[0],nativeReaders=route.split("}else{")[1].split("\n  }\n  let authenticated")[0];
+  expect(conditionalReaders).toContain("source=conditional.source");expect(conditionalReaders).toContain("preflightStandalone():conditional.preflight()");
+  expect(conditionalReaders).not.toContain("new Pool(");expect(conditionalReaders).not.toContain("issuer.preflight()");
+  expect(nativeReaders).toContain("sourcePool=new Pool(");expect(nativeReaders).toContain("group=new Pool(");expect(nativeReaders).toContain("await readP7RestrictedSourceClock(source);await issuer.preflight()");
+ });
  it("existing recovery entry stays no-provider and executes the same conditional reviewer and settlement",()=>{
   const recovery=readFileSync(".github/workflows/phase6-stored-post-recovery-no-provider.yml","utf8"),runtime=readFileSync("server/lib/disruption/phase7StoredPostRecoveryAdmission_v39.ts","utf8");
   expect(recovery).toContain("vars.P6_PHASE7_POST_RECOVERY_ENABLED == '1'");expect(recovery).toContain("AERODATABOX_API_KEY: ''");expect(recovery).toContain("P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''");
   for(const mode of ["issue","publish","settle"])expect(recovery).toContain("scripts/v39_phase6_conditional_post_runtime_v39.ts recovery "+mode);
   expect(recovery).toContain("scripts/v39_phase6_conditional_post_runtime_v39.ts reviewer start reviewer");
-  const branch=runtime.split("if(retained.privateSignedPacket.conditionalPostSourceBinding!==undefined)")[1].split("const opened=openPhase7ProtectedPostConsumer")[0];
+  const branch=runtime.split("if(retained.privateSignedPacket.conditionalPostSourceBinding!==undefined||retained.privateSignedPacket.standaloneT6PostSourceBinding!==undefined)")[1].split("const opened=openPhase7ProtectedPostConsumer")[0];
   expect(branch).toContain("verifyPhase7RecoveryReceiptForAudit");expect(branch).toContain("opened.recoverCommitted(scope)");expect(branch).not.toMatch(/reserveP5|runP5SignedFuturePost|fetchFids|dispatch/);
  });
 });

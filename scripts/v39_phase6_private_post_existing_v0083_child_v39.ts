@@ -124,13 +124,18 @@ export function bindP6PostPrivateDayRoute(handoff:any,ctx:ReturnType<typeof admi
  // Delegated native POST retains the exact original anchor query for
  // recovery and subsequent actual PRE verification. Legacy reviewed
  // packets without this optional transport binding keep their old scope.
- const packet=JSON.parse(post.toString("utf8")),binding=packet.nativePostSourceBinding;
- if(packet.conditionalPostSourceBinding!==undefined){
-  const b=packet.conditionalPostSourceBinding;
-  if(binding!==undefined||b.schema!=="v39.phase6.conditional-post-source-binding.v1"||b.sourceRegistryPath!==r.boundSourceRegistryPath||b.sourceRegistrySha256!==r.boundSourceRegistrySha256||
+ const packet=JSON.parse(post.toString("utf8")),binding=packet.nativePostSourceBinding,
+  witnessed=packet.conditionalPostSourceBinding,standalone=packet.standaloneT6PostSourceBinding;
+ if(witnessed!==undefined&&standalone!==undefined)hold("CONDITIONAL_PACKET_TIER_COLLISION");
+ if(witnessed!==undefined||standalone!==undefined){
+  const b=witnessed??standalone,expectedSchema=witnessed!==undefined?"v39.phase6.conditional-post-source-binding.v1":"v39.phase6.standalone-t6-post-source-binding.v1",
+   expectedNotBefore=Date.parse(b.assessmentWatermarkUtc)-900000;
+  if(binding!==undefined||b.schema!==expectedSchema||b.sourceRegistryPath!==r.boundSourceRegistryPath||b.sourceRegistrySha256!==r.boundSourceRegistrySha256||
    !sourceDigests.includes(b.queryDigestSha256)||!SHA.test(b.policySha256??"")||!SHA.test(b.prePacketSha256??"")||r.signedFrozenPath!==conditionalPostLogicalPath(b.queryDigestSha256)||
-   Date.parse(r.notBeforeUtc)!==Date.parse(b.assessmentWatermarkUtc)-900000||r.hardLatestUtc!==packet.reviewed?.postDispatchHardLatestUtc||
-   !Number.isFinite(Date.parse(b.anchorBoundPreRetentionNotAfterUtc))||Date.parse(b.anchorBoundPreRetentionNotAfterUtc)<=Date.parse(b.assessmentWatermarkUtc))hold("CONDITIONAL_POST_SOURCE_BINDING_DRIFT");
+   Date.parse(r.notBeforeUtc)!==expectedNotBefore||r.hardLatestUtc!==packet.reviewed?.postDispatchHardLatestUtc||
+   !Number.isFinite(expectedNotBefore)||expectedNotBefore>=Date.parse(packet.reviewed?.postDispatchEarliestUtc)||
+   (witnessed!==undefined&&(!Number.isFinite(Date.parse(b.anchorBoundPreRetentionNotAfterUtc))||Date.parse(b.anchorBoundPreRetentionNotAfterUtc)<=Date.parse(b.assessmentWatermarkUtc))))
+   hold("CONDITIONAL_POST_SOURCE_BINDING_DRIFT");
   return {route:r,post,sourceDigests:[b.queryDigestSha256] as string[],observedDbClockUtc:z.observedRealPgClockUtc};
  }
  if(binding!==undefined){
@@ -224,11 +229,13 @@ async function runP6AuthenticatedOriginal(env:NodeJS.ProcessEnv,ctx:ReturnType<t
  const local=deriveP6PostOriginalLocalEnv(env,ctx,raw,packet);
  const p=admitP5SignedFuturePostGitHub(local,raw,packet,bound.route.signedFrozenPath);
  if(p.runDayIndex!==s.runDayIndex)hold("ORIGINAL_POST_WRONG_RUN_DAY");
+ const conditionalPacket=packet.conditionalPostSourceBinding!==undefined||packet.standaloneT6PostSourceBinding!==undefined;
+ if(packet.conditionalPostSourceBinding!==undefined&&packet.standaloneT6PostSourceBinding!==undefined)hold("CONDITIONAL_PACKET_TIER_COLLISION");
  if(preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"){
-  if(!packet.conditionalPostSourceBinding)hold("CONDITIONAL_SIGNED_PACKET_REQUIRED");
+  if(!conditionalPacket)hold("CONDITIONAL_SIGNED_PACKET_REQUIRED");
   await preservation.waitForDispatch(p);
  }else{
-  if(packet.conditionalPostSourceBinding)hold("CONDITIONAL_CANNOT_USE_NATIVE_CONSUMER");
+  if(conditionalPacket)hold("CONDITIONAL_CANNOT_USE_NATIVE_CONSUMER");
   const actual=await readActualValidPreAndClock(env.V39_P5_SOURCE_DATABASE_URL!,p,bound.sourceDigests),clock=Date.parse(actual.dbClockUtc);
   if(!Number.isFinite(clock)||clock<Date.parse(bound.route.notBeforeUtc)||clock>=Date.parse(bound.route.hardLatestUtc)||(actual.pre.boundSourceRegistryValidHorizonCount??0)<1)
    hold("ORIGINAL_SAME_FLIGHT_PRE_OUTSIDE_SIGNED_SOURCE_OR_TIME");
@@ -242,7 +249,8 @@ async function runP6AuthenticatedOriginal(env:NodeJS.ProcessEnv,ctx:ReturnType<t
 export async function runP6PrivatePostWithIndependentTransport(env:NodeJS.ProcessEnv,transport:Phase7PrivateOutcomeReviewTransport){
  const stableEnv=Object.freeze({...env});
  const context=admitP6PrivatePostChildTransport(stableEnv),original=await readP6ExactPrivatePostOriginal(context,!context.dynamic);
- const opened=original.packet.conditionalPostSourceBinding?openP7ProtectedConditionalPostConsumer(stableEnv,original.packet,openP7LocalConditionalPostTransport(stableEnv)):openPhase7ProtectedPostConsumer(stableEnv,transport);
+ const opened=(original.packet.conditionalPostSourceBinding||original.packet.standaloneT6PostSourceBinding)?
+  openP7ProtectedConditionalPostConsumer(stableEnv,original.packet,openP7LocalConditionalPostTransport(stableEnv)):openPhase7ProtectedPostConsumer(stableEnv,transport);
  try{return await runP6AuthenticatedOriginal(stableEnv,context,original,opened.consumer);}
  finally{await opened.close();}
 }
