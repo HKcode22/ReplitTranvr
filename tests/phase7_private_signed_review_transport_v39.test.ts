@@ -5,7 +5,9 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {Client,Pool} from "pg";
 import {readFileSync} from "node:fs";
 import {runP6PrivateEpochExpiryCore,P6_PRIVATE_METADATA_PROFILE} from "../scripts/v39_phase6_private_epoch_expiry_runtime_v39.mjs";
-import {p7ReviewPath,p7RecoveryFencePath,verifyP7StoredWire,publishP7PrivateSignedReviewOnce,publishP7PreEvidenceBatchOnce,readP7PrivateSignedReviews,type P7ReviewSelector} from "../server/lib/disruption/phase7PrivateSignedReviewTransport_v39";
+import {p7ReviewPath,p7RecoveryFencePath,verifyP7StoredWire,publishP7PrivateSignedReviewOnce,publishP7PreEvidenceBatchOnce,readP7PrivateSignedReviews,readP7AvailableStandaloneT6Reviews,readP7StandaloneT6CustodyTrust,standaloneT6PreReviewSelector,verifyP7StandaloneT6StoredWire,type P7ReviewSelector} from "../server/lib/disruption/phase7PrivateSignedReviewTransport_v39";
+import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
+import {privateP6StandaloneT6PreReviewEnvelope} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {readP6PrivateDeadlinePressure,P6_PRIVATE_DEADLINE_PRESSURE_SQL} from "../server/lib/disruption/phase6PrivateDeadlinePressure_v39";
 const h=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -65,6 +67,31 @@ it("authenticates exact signed scope, separate key, study and short-lived clock 
  expect(()=>verifyP7StoredWire(trust,f.c,wire({...f.settlementPayload,scope:{...f.settlementPayload.scope,evidence:{"T-6h":null,unreviewed:null}}},post),f.clock)).toThrow("CUSTODY_SCOPE");
  expect(()=>verifyP7StoredWire(trust,f.c,wire({...f.settlementPayload,approval:{...f.settlementPayload.approval,sourceMappingPersisted:true}},post),f.clock)).toThrow("CUSTODY_APPROVAL_SHAPE");
  expect(()=>verifyP7StoredWire({...trust,env:{...trust.env,P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"0"}},f.a,f.aw,f.clock)).toThrow("PROTECTED_STUDY");
+});
+function standaloneFixture(now?:number){
+ const f=phase6StandaloneT6PostFixture({},now===undefined?undefined:new Date(now+8*3600000+5*60000+1000).toISOString()),p=f.p,o=f.preReview.privatePreReceipt.observation;
+ const env={...trust.env,GITHUB_SHA:p.reviewedCodeSha,V39_P5_APPROVED_CODE_SHA:p.reviewedCodeSha,V39_P5_MANIFEST_SHA256:p.pairPolicy.manifestSha256,V39_P5_RIGHTS_SHA256:p.pairPolicy.rightsSha256,
+  P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64:f.trust.policyBytes.toString("base64"),P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256:f.trust.expectedPolicySha256,
+  P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:Buffer.from(f.trust.prePublicKeyPem).toString("base64"),
+  P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:p.pairPolicy.preSignerSpkiSha256,
+  P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(f.trust.postPublicKeyPem).toString("base64"),
+  P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256:p.pairPolicy.postSignerSpkiSha256,
+  P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(f.trust.independentReviewerPublicKeyPem).toString("base64"),
+  P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:p.independentReviewerSpkiSha256};
+ return {f,t:{...trust,env,standalone:readP7StandaloneT6CustodyTrust(env)!},s:standaloneT6PreReviewSelector(o.runDayIndex,f.stage14TaskPacketSha256),
+  wire:privateP6StandaloneT6PreReviewEnvelope(f.preReview),clock:now===undefined?"2035-11-25T05:55:00.000Z":new Date(now).toISOString()};
+}
+it("S012/T224 binds three genuine fixture signatures to an existing hard-expiring exact-task custody row",()=>{
+ const {f,t,s,wire,clock}=standaloneFixture(),v=verifyP7StandaloneT6StoredWire(t,s,wire,clock);
+ expect(v.wire).toEqual(wire);expect(v.storageKind).toBe("PHASE7_SIGNED_REVIEW");expect(v.validUntilUtc).toBe("2035-11-25T14:00:00.000Z");
+ expect(v.path).not.toEqual(p7ReviewPath({...s,kind:"PRE_PROOF"}));
+ expect(()=>verifyP7StandaloneT6StoredWire(t,{...s,scopeSha256:h("foreign task")},wire,clock)).toThrow("STANDALONE_TASK_SCOPE");
+ expect(()=>verifyP7StandaloneT6StoredWire(t,s,wire,v.validUntilUtc)).toThrow("STANDALONE_LIVE_REVIEW");
+ expect(()=>verifyP7StandaloneT6StoredWire(t,s,{...wire,independentReviews:{...wire.independentReviews,missingT24Wire:{...wire.independentReviews.missingT24Wire,signatureBase64:Buffer.alloc(64).toString("base64")}}},clock)).toThrow("SIGNATURE");
+ expect(()=>verifyP7StandaloneT6StoredWire({...t,env:{...t.env,V39_P5_RIGHTS_SHA256:h("foreign rights")}},s,wire,clock)).toThrow("STANDALONE_STUDY_SCOPE");
+ expect(()=>readP7StandaloneT6CustodyTrust({...t.env,P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:h("foreign key")})).toThrow("STANDALONE_REVIEWER_PIN");
+ expect(readP7StandaloneT6CustodyTrust({})).toBeUndefined();
+ expect(f.preReview.privatePreReceipt.stage14TaskPacketSha256).toBe(s.scopeSha256);
 });
 const url="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable";
 const active=process.env.P6_POST_OUTCOME_DISPOSABLE_PG16==="1"?describe:describe.skip;
@@ -287,6 +314,18 @@ active("real private custody signed-review transport",()=>{
     await expect(readP7PrivateSignedReviews(reader,trust,[f.b])).rejects.toThrow("RECOVERY_PREVIOUSLY_ISSUED_NO_REISSUE");
     await expect(publishP7PrivateSignedReviewOnce({client:publisher,reader,trust,selector:f.b,wire:f.bw})).rejects.toThrow("ALREADY_PRESENT_READ_ONLY_RECONCILE");
    }finally{await owner.end()}
+   // Actual same V0106 store, roles, immutability and expiry. An earlier
+   // eligible task without custody does not veto a retained signed peer.
+   const st=standaloneFixture((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at.getTime());
+   const missing=standaloneT6PreReviewSelector(st.s.runDayIndex,h("standalone absent peer"));
+   expect((await readP7AvailableStandaloneT6Reviews(reader,st.t,[missing,st.s])).size).toBe(0);
+   await expect(publishP7PrivateSignedReviewOnce({client:publisher,reader,trust:st.t,selector:st.s,wire:st.wire})).resolves.toMatchObject({status:"P7_SIGNED_WIRE_COMMITTED_INDEPENDENT_READBACK_NO_GO"});
+   expect([...(await readP7AvailableStandaloneT6Reviews(reader,st.t,[missing,st.s])).entries()]).toEqual([[st.s.scopeSha256,st.wire]]);
+   await expect(publishP7PrivateSignedReviewOnce({client:publisher,reader,trust:st.t,selector:st.s,wire:st.wire})).rejects.toThrow("ALREADY_PRESENT_READ_ONLY_RECONCILE");
+   const stored=(await reader.query("SELECT kind,retention_not_after_utc,payload_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[p7ReviewPath(st.s)])).rows[0];
+   expect(stored.kind).toBe("PHASE7_SIGNED_REVIEW");expect(stored.payload_bytes).toEqual(Buffer.from(JSON.stringify(st.wire)));
+   expect(stored.retention_not_after_utc.toISOString()).toBe(verifyP7StandaloneT6StoredWire(st.t,st.s,st.wire,st.clock).validUntilUtc);
+   await expect(readP7AvailableStandaloneT6Reviews(publisher,st.t,[st.s])).rejects.toThrow();
    console.log("P7_PRIVATE_SIGNED_REVIEW_REAL_PG16_EXACT_READBACK_PASS_SYNTHETIC_ONLY");
   }finally{await Promise.allSettled([reader.end(),publisher.end()])}
  },30000);

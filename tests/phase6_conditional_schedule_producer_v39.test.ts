@@ -387,9 +387,9 @@ describe("authenticated zero-eligible publication",()=>{
   return {peer,reviewed,witnessed,material};
  }
  it("S012/T224 selects the signed standalone task instead of an earlier unreviewed peer without witnessed custody",async()=>{const x=f();try{
-  signedStandalone(x);x.resources.preflight.mockRejectedValue(Error("WITNESSED_T24_CUSTODY_NOT_APPROVED"));
+  const {peer,reviewed}=signedStandalone(x);x.resources.preflight.mockRejectedValue(Error("WITNESSED_T24_CUSTODY_NOT_APPROVED"));
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_REVIEWED_TASK_READ_BOUNDARY");
-  expect(x.resources.preflightStandalone).toHaveBeenCalledTimes(1);expect(x.input.readStandaloneReview).toHaveBeenCalledTimes(1);
+  expect(x.resources.preflightStandalone).toHaveBeenCalledTimes(1);expect(x.input.readStandaloneReview).toHaveBeenCalledTimes(1);expect(x.input.readStandaloneReview).toHaveBeenCalledWith([peer.expectedPacketSha256,reviewed.expectedPacketSha256]);
   expect(x.resources.preflight).not.toHaveBeenCalled();expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false;publication.clock=null}});
  it("S012/T224 preserves explicit standalone selection and refuses a signed review for a different peer before reading PRE",async()=>{const x=f();try{
@@ -472,7 +472,8 @@ describe("reachable protected workflow contracts",()=>{
   expect(commission).toContain("tests/phase6_standalone_t6_post_producer_v39.test.ts");
   expect(commission).toContain("scripts/v39_phase7_local_post_review_roles_v39.ts");
   expect(commission).toContain("vitest run tests/phase6_conditional_schedule_producer_v39.test.ts tests/phase6_conditional_schedule_producer_integration_v39.test.ts tests/phase6_standalone_t6_post_producer_v39.test.ts");
-  expect(publish).toContain("P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64");expect(publish).toContain("P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256");expect(publish).toContain("P6_STANDALONE_T6_PRE_REVIEW_BASE64");
+  expect(publish).toContain("P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64");expect(publish).toContain("P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256");expect(commission).not.toContain("P6_STANDALONE_T6_PRE_REVIEW_BASE64");
+  const producer=readFileSync("scripts/v39_phase6_conditional_post_producer_v39.ts","utf8");expect(producer).toContain("readP7AvailableStandaloneT6Reviews(reader,t,");expect(producer).not.toContain("P6_STANDALONE_T6_PRE_REVIEW_BASE64");
   expect(verify).not.toContain("P6_STANDALONE_T6_");
   expect(runtime).toContain("await (standalone?r.preflightStandalone():r.preflight())");expect(runtime).toContain("transport.issueStandalone");
   expect(runtime).toContain("r.verifyStandalonePostEnvelope");expect(runtime).toContain("settleP7StandaloneT6ConditionalSchedule");

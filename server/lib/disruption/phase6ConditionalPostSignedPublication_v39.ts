@@ -119,7 +119,7 @@ export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:a
 /** One explicit selected SOURCE query. A retained existing packet is never
  * replaced, and no uncertainty causes a second INSERT or a new group. */
 export async function publishP6OneConditionalPost(input:{resources:Resources;readerClient:any;publisherClient:any;trust:any;authority:any;runDayIndex:number;sourceQuerySha256:string;prePacketSha256?:string;githubRunId:string;
- readStandaloneReview?:()=>StandaloneReviewMaterial|undefined|Promise<StandaloneReviewMaterial|undefined>}){
+ readStandaloneReview?:(orderedTaskDigests:readonly string[])=>StandaloneReviewMaterial|undefined|Promise<StandaloneReviewMaterial|undefined>}){
  const {resources:r,readerClient,publisherClient,trust,authority,runDayIndex,sourceQuerySha256}=input,c=r.compiled;
  if(readerClient===publisherClient||!H.test(sourceQuerySha256)||runDayIndex<c.policy.firstRunDayIndex||runDayIndex>c.policy.lastRunDayIndex||input.prePacketSha256&&!H.test(input.prePacketSha256))hold("EXPLICIT_QUERY_SCOPE");
  const n=verifyP6NativePostDelegation(trust,authority),path=conditionalPostLogicalPath(sourceQuerySha256);
@@ -169,7 +169,9 @@ export async function publishP6OneConditionalPost(input:{resources:Resources;rea
  if(standalone){
   // Load optional custody only for the selected standalone route. An unused
   // standalone configuration cannot veto a witnessed peer or an empty page.
-  buildStandalone=await input.readStandaloneReview?.();
+  const taskDigests=candidates.filter((p:any)=>p.expectedT24ReceiptSha256===undefined).map((p:any)=>p.expectedPacketSha256 as string);
+  if(taskDigests.some((d:string)=>!H.test(d))||new Set(taskDigests).size!==taskDigests.length)hold("STANDALONE_CANDIDATE_TASK_SCOPE");
+  buildStandalone=await input.readStandaloneReview?.(taskDigests);
   if(!buildStandalone)hold("STANDALONE_T6_SIGNED_PRE_REVIEW_REQUIRED");
   const b=buildStandalone!,reviewClock=await r.preflightStandalone();
   preReview=verifyP6StandaloneT6PreAndIndependentReviews(b.trust,b.preReviewWire,reviewClock);
