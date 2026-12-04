@@ -16,6 +16,7 @@ on:
       - 'tests/phase6_conditional_schedule_producer_v39.test.ts'
       - 'tests/phase6_conditional_schedule_producer_integration_v39.test.ts'
       - 'tests/phase6_standalone_t6_post_producer_v39.test.ts'
+      - 'tests/fixtures/phase6_standalone_t6_post_fixture_v39.ts'
   push:
     branches: [main]
     paths:
@@ -30,6 +31,7 @@ on:
       - 'tests/phase6_conditional_schedule_producer_v39.test.ts'
       - 'tests/phase6_conditional_schedule_producer_integration_v39.test.ts'
       - 'tests/phase6_standalone_t6_post_producer_v39.test.ts'
+      - 'tests/fixtures/phase6_standalone_t6_post_fixture_v39.ts'
   workflow_dispatch:
     inputs:
       confirm:
