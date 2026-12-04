@@ -361,7 +361,7 @@ generic_adopt(){
  generic_fetch scripts/v39_phase5b_owner_source_to_pre_funnel_readonly.cjs funnel.cjs
  generic_fetch scripts/v39_phase5b_full_retention_baseline_owner.sh retention.sh
  generic_fetch scripts/v39_phase5b_retention_incident_readonly.mjs v39_phase5b_retention_incident_readonly.mjs
- generic_fetch server/lib/disruption/phase5bRetentionRecovery_v39.mjs phase5b_retention_recovery_v39.mjs
+ generic_fetch scripts/phase5b_retention_recovery_v39.mjs phase5b_retention_recovery_v39.mjs
  generic_fetch scripts/v39_phase5b_post_cutover_pin_readonly.sh readback.sh
  stage=EXACT_RELEASE_CI
  node "$TMP/ci.mjs" --release-ci-github "$TMP/ci-scope.json" > "$TMP/ci.json"

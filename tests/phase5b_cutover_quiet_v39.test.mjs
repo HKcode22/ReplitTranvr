@@ -813,3 +813,122 @@ test("T217 coordinated target PR CI reuses successful offline attempts while rel
   assert.equal(bad.status,2,bad.stdout+bad.stderr);assert.match(bad.stderr,/EXACT_CI_NOT_ALL_GREEN/);
  }
 });
+
+
+// T217: exercise the actual generic release orchestration with bounded
+// synthetic GitHub/owner ports. No real credential, provider or mutation.
+const genericDefs=text.split("# BEGIN GENERIC PAUSED TARGET ADOPTION\n")[1].split("# END GENERIC PAUSED TARGET ADOPTION")[0];
+const genericOld="a".repeat(40),genericHead="b".repeat(40),genericRelay="c".repeat(40),genericNew="d".repeat(40);
+const genericCore=[
+ ["v39-phase0-offline","offline-safety"],
+ ["phase5b-source-diagnostics-offline","fixed-metadata-only"],
+ ["phase5-reviewed-replit-callback-only-build-no-provider","verify-offline-reviewed-receiver-build"],
+ ["phase5b-runtime-successor-compatibility","phase5b-runtime-compatibility"]
+];
+const genericPaths=genericCore.map(([p])=>".github/workflows/"+p+".yml");
+const genericJobs=genericCore.map(([,name],i)=>({runId:i+11,name}));
+const genericScope={base:genericOld,head:genericHead,relay:genericRelay,pullRequest:1007,ci:{head:genericHead,requiredPaths:genericPaths,checks:{expectedTotal:4,requiredJobs:genericJobs}}};
+const genericPassed={head:genericHead,completeObservedCiPassed:true,required:genericPaths.map((path,i)=>({path,runId:i+11,state:"SUCCESS"})),checkInventory:{required:genericJobs.map(j=>({...j,state:"SUCCESS"}))}};
+const genericOpen={number:1007,head:{sha:genericHead,repo:{full_name:"target"}},base:{sha:genericOld,ref:"main",repo:{full_name:"target"}},state:"open",merged:false,draft:false,mergeable:true,auto_merge:null};
+const genericMerged={...genericOpen,state:"closed",merged:true,merge_commit_sha:genericNew};
+const genericParents={parents:[{sha:genericOld},{sha:genericHead}]};
+function runGeneric({scope=genericScope,open=genericOpen,merged=genericMerged,ci=genericPassed,parents=genericParents,live=genericOld,relay=genericRelay,holdAt="",mergeMethod="true"}={}){
+ const shell=[
+  "set -Eeuo pipefail",
+  'R=target; L=relay; ENV=protected; H="$MOCK_HEAD"; TMP="$(mktemp -d)"; trap \'rm -rf "$TMP"\' EXIT',
+  'TARGET_EXECUTABLE_PINS="runtime primary phase7"',
+  'printf "%s" "$MOCK_SCOPE" > "$TMP/input.json"; printf "%s" "$MOCK_LIVE" > "$TMP/live"',
+  'hold(){ echo "HOLD_GENERIC_$1" >&2; exit 2; }',
+  genericDefs,
+  String.raw`
+main(){ if [[ "$1" == target ]];then cat "$TMP/live";else printf '%s' "$MOCK_RELAY";fi; }
+tree(){ if [[ "$MOCK_HOLD" == tree && "$2" == "$MOCK_NEW" ]];then echo drift;else echo same;fi; }
+gh(){
+ case "$1:$2" in
+  api:repos/target/pulls/1007)
+   if [[ "$(main target)" == "$MOCK_OLD" ]];then printf '%s' "$MOCK_OPEN";else printf '%s' "$MOCK_MERGED";fi;;
+  api:repos/target) printf '%s' "$MOCK_MERGE_METHOD";;
+  api:repos/target/git/commits/"$MOCK_NEW") printf '%s' "$MOCK_PARENTS";;
+  pr:merge)
+   [[ "$3:$4:$5:$6:$7:$8" == "1007:-R:target:--merge:--match-head-commit:$MOCK_HEAD" ]] || return 19
+   echo MERGE_ONCE; printf '%s' "$MOCK_NEW" > "$TMP/live";;
+  *) echo UNEXPECTED_GH >&2; return 19;;
+ esac
+}
+generic_fetch(){ echo "FETCH $1" >&2; }
+cmp(){ return 0; }
+node(){
+ if [[ "$1" == */ci.mjs ]];then printf '%s' "$MOCK_CI";else echo FUNNEL >&2;fi
+}
+generic_hosted_disabled(){ [[ "$MOCK_HOLD" != hosted ]] || hold HOSTED_PILOT_ACTIVE; }
+bash(){
+ if [[ "$1" == */pause.sh ]];then
+  if [[ "$2" == VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION ]];then echo PAUSE_READ >&2;
+  elif [[ "$2" == VERIFY_PAUSED_RECOVERY_INVARIANTS ]];then
+   [[ "$3:$4:$5" == "$MOCK_NEW:$MOCK_RELAY:$MOCK_OLD" ]] || return 19
+   echo RECOVERY_READ >&2;
+  else return 19;fi
+ elif [[ "$1" == */retention.sh ]];then echo "RETENTION $3";
+ elif [[ "$1" == */successor.sh ]];then
+  [[ "$2:$3:$4" == "VERIFY_PAUSED_CUTOVER_EVIDENCE:$MOCK_OLD:$MOCK_RELAY" ]] || return 19
+  [[ "$MOCK_HOLD" != evidence ]] || hold STALE_OR_ACTIVE_CUSTODY
+  echo FRESH_CUSTODY;
+ elif [[ "$1" == */readback.sh ]];then
+  [[ "$2:$3:$4" == "$MOCK_NEW:$MOCK_RELAY:PAUSED" ]] || return 19
+  echo FINAL_READBACK;
+ else return 19;fi
+}
+pin_set(){ echo "PIN $1 $2 $3 $4"; }
+guard_baseline_scope(){ [[ "$1" == "$MOCK_NEW" ]]; }
+generic_adopt "$TMP/input.json"
+`
+ ].join("\n");
+ return spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:15000,env:{...process.env,MOCK_SCOPE:JSON.stringify(scope),MOCK_OPEN:JSON.stringify(open),MOCK_MERGED:JSON.stringify(merged),MOCK_CI:JSON.stringify(ci),MOCK_PARENTS:JSON.stringify(parents),MOCK_OLD:genericOld,MOCK_HEAD:genericHead,MOCK_NEW:genericNew,MOCK_LIVE:live,MOCK_RELAY:relay,MOCK_HOLD:holdAt,MOCK_MERGE_METHOD:mergeMethod}});
+}
+test("T217 S009 generic paused adoption merges once, converges existing pins and proves both retention boundaries",()=>{
+ const x=runGeneric();assert.equal(x.status,0,x.stdout+x.stderr);
+ assert.equal(x.stdout.match(/MERGE_ONCE/g)?.length,1);
+ const order=["EXACT_PAUSED_TARGET_CI_VERIFIED","RETENTION "+genericOld,"FRESH_CUSTODY","MERGE_ONCE","PIN target","PIN relay","RETENTION "+genericNew,"FINAL_READBACK","PHASE5B_EXACT_PAUSED_TARGET_ADOPTED"];
+ let last=-1;for(const mark of order){const i=x.stdout.indexOf(mark);assert.ok(i>last,mark+" missing or out of order: "+x.stdout);last=i;}
+ const resumed=runGeneric({live:genericNew});assert.equal(resumed.status,0,resumed.stdout+resumed.stderr);
+ assert.doesNotMatch(resumed.stdout,/MERGE_ONCE|FRESH_CUSTODY/);
+ assert.ok(!resumed.stdout.includes("RETENTION "+genericOld));
+ assert.match(resumed.stdout,/PIN target.*\nPIN relay/);
+ assert.match(resumed.stdout,/PHASE5B_EXACT_PAUSED_TARGET_ADOPTED/);
+});
+test("T217 generic release fails early on draft, stale refs, missing positive core CI, active custody and unexpected merge tree",()=>{
+ const cases=[
+  [{open:{...genericOpen,draft:true}},"OWNER_READY_REQUIRED"],
+  [{open:{...genericOpen,draft:null}},"OWNER_READY_REQUIRED"],
+  [{open:{...genericOpen,base:{...genericOpen.base,sha:genericNew}}},"PR_BASE_OR_MERGEABILITY"],
+  [{open:{...genericOpen,head:{...genericOpen.head,sha:genericNew}}},"PR_IDENTITY_DRIFT"],
+  [{scope:{...genericScope,head:genericNew}},"EXACT_RELEASE_SCOPE"],
+  [{relay:genericNew},"MAIN_DRIFT"],
+  [{mergeMethod:"false"},"ANCESTRY_PRESERVING_MERGE_REQUIRED"],
+  [{ci:{...genericPassed,completeObservedCiPassed:false}},"EXACT_APPLICABLE_CI"],
+  [{ci:{...genericPassed,checkInventory:{required:genericPassed.checkInventory.required.slice(1)}}},"EXACT_APPLICABLE_CI"],
+  [{ci:{...genericPassed,checkInventory:{required:genericPassed.checkInventory.required.map((j,i)=>i===0?{...j,runId:99}:j)}}},"EXACT_APPLICABLE_CI"],
+  [{holdAt:"hosted"},"HOSTED_PILOT_ACTIVE"],
+  [{holdAt:"evidence"},"STALE_OR_ACTIVE_CUSTODY"]
+ ];
+ for(const [args,reason] of cases){const x=runGeneric(args);assert.equal(x.status,2,x.stdout+x.stderr);assert.match(x.stderr,new RegExp(reason));assert.doesNotMatch(x.stdout,/MERGE_ONCE|PIN target|ADOPTED/);if(reason==="OWNER_READY_REQUIRED")assert.doesNotMatch(x.stderr,/FETCH|FUNNEL/);}
+ for(const [args,reason] of [[{parents:{parents:[{sha:genericHead}]}},"MERGED_PARENT_DRIFT"],[{holdAt:"tree"},"MERGED_TREE_DRIFT"],[{live:genericNew,merged:{...genericMerged,merge_commit_sha:genericOld}},"EXACT_MERGE_NOT_PROVEN"]]){
+  const x=runGeneric(args);assert.equal(x.status,2,x.stdout+x.stderr);assert.match(x.stderr,new RegExp(reason));assert.doesNotMatch(x.stdout,/PIN target|ADOPTED/);
+ }
+});
+test("T217 generic release helper fetch binds exact candidate path, byte hash and declared length",()=>{
+ const body="verified helper bytes\n";
+ const hash=spawnSync("git",["hash-object","--stdin"],{input:body,encoding:"utf8"}).stdout.trim();
+ const path="scripts/phase5b_retention_recovery_v39.mjs",meta={type:"file",path,encoding:"base64",sha:hash,size:Buffer.byteLength(body),content:Buffer.from(body).toString("base64")};
+ const shell=[
+  "set -Eeuo pipefail",
+  'R=target; H="$MOCK_HEAD"; TMP="$(mktemp -d)"; trap \'rm -rf "$TMP"\' EXIT',
+  'hold(){ echo "HOLD_GENERIC_$1" >&2;exit 2; }',
+  genericDefs,
+  'gh(){ [[ "$1:$2" == "api:repos/target/contents/$MOCK_PATH?ref=$MOCK_HEAD" ]] || return 19; printf "%s" "$MOCK_META"; }',
+  'generic_fetch "$MOCK_PATH" exact; cat "$TMP/exact"'
+ ].join("\n");
+ const run=m=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:5000,env:{...process.env,MOCK_PATH:path,MOCK_HEAD:genericHead,MOCK_META:JSON.stringify(m)}});
+ const x=run(meta);assert.equal(x.status,0,x.stderr);assert.equal(x.stdout,body);
+ for(const bad of [{...meta,path:"other"},{...meta,sha:"a".repeat(40)},{...meta,size:meta.size+1},{...meta,content:Buffer.from("different").toString("base64")}])assert.notEqual(run(bad).status,0);
+});
