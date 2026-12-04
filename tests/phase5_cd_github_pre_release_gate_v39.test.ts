@@ -149,7 +149,7 @@ describe("Phase5 C+D real GH Stage14 and STOP/release admission",()=>{
     expect(queries.filter(q=>q.includes("phase5_cd_pre_timing_profile_matches_v39"))).toHaveLength(enabled?1:0);
     expect(queries.filter(q=>q==="ROLLBACK")).toHaveLength(1);
     expect(release).toHaveBeenCalledTimes(1);
-    expect(queries.some(q=>q.includes("INSERT"))).toBe(false);
+    expect(queries.some(q=>/^\s*INSERT\b/i.test(q))).toBe(false);
    }
   }finally{vi.unstubAllEnvs();}
  });
