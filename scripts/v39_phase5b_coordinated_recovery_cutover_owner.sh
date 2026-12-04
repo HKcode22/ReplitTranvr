@@ -139,10 +139,12 @@ statecheck(){
  else hold PR_STATE;fi
  printf '%s\n' "$state"
 }
+# Target PR checks reuse the established offline rerun policy. Relay and
+# original paid-operation histories retain their first-attempt constraints.
 ci(){
  local repo="$1" head="$2" minimum="$3" pages j
  pages="$(gh api --paginate --slurp "repos/$repo/actions/runs?head_sha=$head&event=pull_request&per_page=100" 2>/dev/null)" || hold EXACT_CI_NOT_ALL_GREEN
- j="$(jq -ce --arg h "$head" --argjson n "$minimum" '
+ j="$(jq -ce --arg h "$head" --arg target "$R" --arg repo "$repo" --argjson n "$minimum" '
   if type=="array" and length>0 and all(.[];
    type=="object" and (.total_count|type)=="number" and .total_count>=0 and .total_count==(.total_count|floor) and
    (.workflow_runs|type)=="array" and (.workflow_runs|length)<=100) then
@@ -152,7 +154,8 @@ ci(){
     ($runs|length)==$total and $total>=$n and
     ([ $runs[].id ]|unique|length)==($runs|length) and
     all($runs[];(.id|type)=="number" and .id>0 and .id==(.id|floor) and .head_sha==$h and .event=="pull_request" and
-     .status=="completed" and .conclusion=="success" and .run_attempt==1) then
+     .status=="completed" and .conclusion=="success" and (.run_attempt|type)=="number" and
+     .run_attempt>=1 and .run_attempt==(.run_attempt|floor) and ($repo==$target or .run_attempt==1)) then
     {total_count:$total,workflow_runs:$runs}
    else error("incomplete or inconsistent workflow pages") end
   else error("malformed workflow pages") end' <<<"$pages" 2>/dev/null)" || hold EXACT_CI_NOT_ALL_GREEN
