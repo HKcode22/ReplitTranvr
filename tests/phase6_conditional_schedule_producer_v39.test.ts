@@ -12,6 +12,7 @@ import {conditionalPhysicalPostRequestSha} from "../server/lib/disruption/phase6
 import {readP7RestrictedSourceClock,waitP7RestrictedSourceClockUntil} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
 import {readP5SignedConditionalServiceReview} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
 import {prepareP6ConditionalPostRuntime} from "../scripts/v39_phase6_conditional_post_runtime_v39";
+import {projectP7LocalRoleEnvironment} from "../scripts/v39_phase7_local_pre_evidence_roles_v39";
 import {runConditionalCommission} from "../scripts/v39_phase5b_conditional_post_commission_v39";
 import {p6ConditionalExecutionPhysicalObservability} from "../scripts/v39_phase6_private_post_existing_v0083_child_v39";
 import {postSocketPaths,openP7LocalConditionalPostTransport,listenP7PostRole,callP7PostRole} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
@@ -108,6 +109,22 @@ describe("exact protected prospective conditional compiler",()=>{
    V39_P5_SOURCE_DATABASE_URL:url("phase5_p5_source_login_20261108"),
    P6_PRIVATE_READER_DATABASE_URL:url("phase6_private_reader_login_fixture"),P6_PHASE7_POST_SCOPED_DATABASE_URL:url("phase7_post_scoped_prod20261120")};
   expect(deriveP6ConditionalPostEnvironment(active,true).P6_CONDITIONAL_POST_POLICY_SHA256).toBe(c.policySha256);
+  // Exercise the actual launcher's role projection, not just the compiler.
+  const lane={...active,GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+   GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main",
+   GITHUB_RUN_ID:"123456",GITHUB_SHA:f.env.V39_P5_APPROVED_CODE_SHA,P5_SOURCE_BATCH_RUN_DAY_INDEX:"5",
+   P5_SOURCE_CHILD_EXPECTED_QUERY_DIGEST:sha("query"),V39_P5_RELEASE_SHA256:f.native.releaseSha256,V39_P5_PROVIDER_CONTRACT_SHA256:sha("provider contract"),
+   V39_PHASE6_PROCESS_ARMED:"0",P6_PHASE7_PRE_SAME_RUNNER_HANDOFF_APPROVED:"1",RUNNER_TRACKING_ID:"synthetic-runner",
+   P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64:Buffer.from(f.keys[1].privateKey.export({format:"pem",type:"pkcs8"})).toString("base64"),
+   P6_PHASE7_PRE_REFERENCE_LINK_POLICY_BASE64:b64({synthetic:true}),P6_PHASE7_PRE_REFERENCE_LINK_POLICY_SHA256:sha("link"),
+   P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"1"};
+  const projected=projectP7LocalRoleEnvironment(lane,"lane");
+  expect(projected.P6_CONDITIONAL_POST_POLICY_SHA256).toBe(c.policySha256);
+  expect(projected.P6_CONDITIONAL_POST_POLICY_BASE64).toBe(c.policyBytes.toString("base64"));
+  expect(projected.P6_PHASE7_POST_SCOPED_DATABASE_URL).toBeUndefined();
+  expect(projected.P6_PRIVATE_PUBLISHER_DATABASE_URL).toBeUndefined();
+  expect(()=>projectP7LocalRoleEnvironment({...lane,P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:sha("wrong")},"lane")).toThrow("EXACT_ACTIVATION_COMMITMENT");
+  expect(()=>projectP7LocalRoleEnvironment(change(lane,"P6_NONPAID_DAILY_POLICY",{nativeLaterReview:{}}),"lane")).toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
   const resources=openP6ConditionalPostReadResources(active);
   try{expect(resources.compiled.witnessedT24CustodyApproved).toBe(false);
    await expect(resources.preflight()).rejects.toThrow("WITNESSED_T24_CUSTODY_NOT_APPROVED");

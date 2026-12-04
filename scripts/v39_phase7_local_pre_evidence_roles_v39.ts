@@ -61,6 +61,11 @@ export function projectP7LocalRoleEnvironment(e:NodeJS.ProcessEnv,role:P7LocalPr
  if(!roles.includes(role)||!e.RUNNER_TRACKING_ID||
   [e.P5_V39_PRE_DATABASE_URL,e.P5_V39_PREPARE_DATABASE_URL,e.P5_V39_T24_WITNESS_DATABASE_URL,e.P5_V39_OTHER_REST_RESERVE_DATABASE_URL,e.P5_V39_OTHER_REST_REVIEW_DATABASE_URL,e.P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL,e.P6_PRIVATE_DAY_REVIEWER_KEY_BASE64,e.P6_PRIVATE_LATER_REVIEWER_KEY_BASE64,e.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64].some(Boolean)||
   (role!=="lane"&&!!e[laneKey])||(role!=="proof"&&!!e[proofKey])||(role!=="publisher"&&!!e.P6_PRIVATE_PUBLISHER_DATABASE_URL)||(role==="lane"&&!!e.P6_PRIVATE_READER_DATABASE_URL&&!metadata))hold("CROSS_ROLE_LAUNCH_CREDENTIALS");
+ // The existing compiler independently validates the separately approved
+ // standalone protocol and the unchanged activation commitment. Do not
+ // require a witnessed T24 delegation just to launch the PRE lane role.
+ // Witnessed receipt issuance still has its own strict witness predicate.
+ if(role==="lane")e=deriveP6ConditionalPostEnvironment(e,true);
  const out:NodeJS.ProcessEnv={};
  const laneMetadata=metadata?["P6_CONDITIONAL_LATER_METADATA_READ_ENABLED","P6_PRIVATE_READER_DATABASE_URL","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED","P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN"]:[];
  for(const name of [...common,...roleOnly[role],...laneMetadata,...(role==="lane"?conditionalPost:[]),...(role==="publisher"?[]:instructionPins)])if(e[name]!==undefined)out[name]=e[name];
@@ -95,7 +100,7 @@ async function start(role:P7LocalPreRole){
   endpoint=inspectEndpoint(dir);
   if(role==="proof"&&!sameP6NeonDatabaseEndpoint(source(e.V39_P5_SOURCE_DATABASE_URL,true),source(endpoint,false)))hold("SOURCE_ENDPOINT_DRIFT");
  }
- const env=projectP7LocalRoleEnvironment(role==="lane"?deriveP6ConditionalPostEnvironment(e):e,role,endpoint);
+ const env=projectP7LocalRoleEnvironment(e,role,endpoint);
  // This is the actual paid-child startup, before the separate provider step.
  // Actor-only diagnostics have no signed day index and must not invent one.
  if(role!=="publisher"&&e.V39_P5_CHILD_CONFIRM==="ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET")
