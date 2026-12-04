@@ -232,6 +232,15 @@ test("T069 conditional later uses separate day policy and exact current member d
  assert.equal(admitP6ConditionalLaterReviewer({},p,trust),null);
  const reviewer=admitP6ConditionalLaterReviewer(env,p,trust);
  assert.deepEqual(reviewer.scope,cs);
+ const standaloneProtocol="4".repeat(64),standaloneScope={...cs,independentlyApprovedStandaloneProtocolSha256:standaloneProtocol};
+ const standalonePolicy={...p,conditionalLaterPermitReview:{...p.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:standaloneProtocol},
+  nativeLaterReview:{...p.nativeLaterReview,t24Custody:undefined,nativeT24ReviewApproved:false,independentT24WitnessProtocolReviewed:false,
+   reviewedWitnessOnlyRole:undefined,conditionalLaterDayAppendPolicy:{...v.dayAppendPolicy,conditionalLaterPreScope:standaloneScope}}};
+ const standaloneEnv={...f.withPolicy(standalonePolicy),...env,P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"1"};
+ const standaloneAdmission=admitP6NativeLaterRuntime(standaloneEnv,()=>plan);
+ assert.equal(standaloneAdmission.custody,undefined);
+ assert.deepEqual(standaloneAdmission.conditionalLaterReviewer.scope,standaloneScope);
+ assert.throws(()=>admitP6NativeLaterRuntime(f.withPolicy({...standalonePolicy,conditionalLaterPermitReview:{...standalonePolicy.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:null}}),()=>plan),/PINNED_DELEGATION_CUSTODY_OR_PUBLICATION_POLICY_DRIFT/);
  assert.throws(()=>admitP6ConditionalLaterReviewer(env,{...p,nativeLaterReview:{...p.nativeLaterReview,dayAppendPolicy:{...v.dayAppendPolicy,conditionalLaterPreScope:cs}}},trust),/NOT_READY/);
  assert.throws(()=>admitP6ConditionalLaterReviewer(env,{...p,conditionalLaterPermitReview:{...p.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:"3".repeat(64)}},trust),/NOT_READY/);
  const ids=[1,2,3,4,5].map(i=>"leg:g5a:"+String(i).repeat(64)),clock="2026-11-22T05:00:00.000Z",
@@ -285,6 +294,26 @@ test("F026 conditional day must have all admitted PRE preservation actors before
  requireP6ConditionalPreflightClock({...x,c:{selector:{runDayIndex:4}},conditionalT24Reviewer:null,conditionalLaterReviewer:null,conditionalAppendApproval:null},before,false);
 });
 
+test("standalone no-T24 conditional later review bypasses only the T24 actor and custody prerequisites",()=>{
+ const effective="2026-11-29T02:45:00.000Z",expires="2026-12-30T00:00:00.000Z",now="2026-11-30T00:00:00.000Z";
+ const f={approved:true,protocolSha256:"a".repeat(64),externalContentUseReviewSha256:"b".repeat(64)};
+ const standalone="c".repeat(64),scope={protocolSha256:f.protocolSha256,externalContentUseReviewSha256:f.externalContentUseReviewSha256,
+  independentlyApprovedStandaloneProtocolSha256:standalone};
+ const l={scope,validFromUtc:effective,validUntilUtc:expires,day:{validFromUtc:effective,validUntilUtc:expires}};
+ const x={nativeT24PolicyTransition:{firstConditionalRunDayIndex:5,conditionalEffectiveUtc:effective},c:{selector:{runDayIndex:5},policy:{conditionalPreFeatureReview:f}},
+  conditionalT24Reviewer:null,conditionalLaterReviewer:l,conditionalAppendApproval:{}};
+ assert.doesNotThrow(()=>requireP6ConditionalPreflightClock(x,now,false));
+ assert.throws(()=>requireP6ConditionalPreflightClock({...x,conditionalLaterReviewer:{...l,scope:{...scope,independentlyApprovedStandaloneProtocolSha256:f.protocolSha256}}},now,false),/CONDITIONAL_PRESERVATION_CHAIN_NOT_READY/);
+ assert.throws(()=>requireP6ConditionalPreflightClock({...x,conditionalLaterReviewer:{...l,scope:{protocolSha256:f.protocolSha256,externalContentUseReviewSha256:f.externalContentUseReviewSha256}}},now,false),/CONDITIONAL_PRESERVATION_CHAIN_NOT_READY/);
+ assert.throws(()=>requireP6ConditionalPreflightClock({...x,conditionalAppendApproval:null},now,false),/CONDITIONAL_PRESERVATION_CHAIN_NOT_READY/);
+ assert.throws(()=>requireP6ConditionalPreflightClock({...x,conditionalLaterReviewer:{...l,validUntilUtc:now}},now,false),/CONDITIONAL_LATER_REVIEWER_CLOCK/);
+ const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8"),start=source.indexOf("export async function preflightP6NativeLaterRuntime(");
+ const preflight=source.slice(start,source.indexOf("\n}",start)+2);
+ assert.match(preflight,/const standaloneNoT24=H\.test\(x\.conditionalLaterReviewer\?\.scope\?\.independentlyApprovedStandaloneProtocolSha256/);
+ assert.match(preflight,/if\(!standaloneNoT24&&\(x\.v\.nativeT24ReviewApproved/);
+ assert.match(preflight,/x\.custody\?\[/);
+});
+
 // T015/F023: preserve the already implemented idle-path ordering. This
 // source-order regression supplements, but is not, an actual PG16 publisher
 // execution; genuine nonempty restricted publisher readback remains separate.
@@ -294,7 +323,7 @@ test("T015 existing native/conditional follow-on audits and returns idle before 
  assert.ok(start>=0);
  const body=source.slice(start);
  const audit=body.indexOf("const actual=await runP6PostcommitNativeAudit(x.auditEnv)");
- const native=body.indexOf("const nativeNeeded=Boolean(");
+ const native=body.indexOf("const nativeCandidateNeeded=Boolean(");
  const t24=body.indexOf("const conditionalNeeded=Boolean(");
  const later=body.indexOf("const conditionalLaterNeeded=Boolean(");
  const noWork=body.indexOf("if(!nativeNeeded&&!conditionalNeeded&&!conditionalLaterNeeded)return {...report,sourceAuditOnly:true}");
@@ -302,6 +331,7 @@ test("T015 existing native/conditional follow-on audits and returns idle before 
  const lock=body.indexOf("SELECT pg_advisory_lock");
  assert.ok(audit>=0&&audit<native&&native<t24&&t24<later&&later<noWork&&noWork<connect&&connect<lock);
  assert.equal(body.slice(0,noWork).includes("await publisher.query("),false);
- assert.match(body.slice(native,noWork),/handoff\.reviewEntryCount&&features\?\.matchedCount/);
+ assert.match(body.slice(native,noWork),/const nativeCandidateNeeded=Boolean\(handoff\.reviewEntryCount&&features\?\.matchedCount/);
+ assert.match(body.slice(native,noWork),/const nativeNeeded=Boolean\(x\.custody&&nativeCandidateNeeded\)/);
  assert.match(body.slice(t24,noWork),/privateConditionalSourceReview\?\.privateFeatureDrafts\.length/);
 });
