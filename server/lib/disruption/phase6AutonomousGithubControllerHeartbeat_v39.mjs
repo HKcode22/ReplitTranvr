@@ -352,6 +352,17 @@ const P6_EXPECTED_ACTIVE_JOBS=Object.freeze({
  PRE_ENROLLMENT:[["enroll-current-signed-day",null],["enroll-current-signed-t24-day",null]],
  T24:[["current-private-native-t24","Current signed T24 packets through original Stage14 and independent V0081"]]
 });
+// Paid disarm does not disable the existing rolling nonpaid worker routes.
+ // Reuse exactly the same current-main job evidence for these three lanes;
+ // do not require intentionally disarmed acquisition/PRE lanes to execute.
+ function p6NotificationRequirements(env){
+  const all=Object.entries(P6_EXPECTED_ACTIVE_JOBS);
+  if(env.P6_HEARTBEAT_COLLECTION_EXPECTED==="true")return all;
+  if(env.P6_HEARTBEAT_COLLECTION_EXPECTED==="false"&&env.P6_ROLLING_CONTROLLER_ENABLED==="1"&&
+     env.P6_ROLLING_DIRECT_RECOVERY_ENABLED!=="1")
+   return all.filter(([lane])=>["SOURCE","PRE_RECOVERY","DAILY_PREPARE"].includes(lane));
+  return [];
+ }
 /** Six-slot EARLY_DRAW handover: a verified first-parent execution is
  * historical evidence only. Wait no longer than the first existing relay
  * slot after a cutover (10..40 minutes of each four-hour UTC block + two
@@ -391,10 +402,10 @@ async function observeEarlyDrawHandover(c,history,env,readGithub,now){
  */
 export async function observeP6IndependentDispatches(report,env,readGithub){
  const out={};
- if(env.P6_HEARTBEAT_COLLECTION_EXPECTED!=="true"||env.P6_ROLLING_CONTROLLER_ENABLED!=="1"||
+ if(env.P6_ROLLING_CONTROLLER_ENABLED!=="1"||
     env.P6_ROLLING_DIRECT_RECOVERY_ENABLED==="1")return out;
  const now=Date.parse(report.observedAtGithubRunnerUtc);
- for(const [lane,requirements] of Object.entries(P6_EXPECTED_ACTIVE_JOBS)){
+ for(const [lane,requirements] of p6NotificationRequirements(env)){
   const c=report.controllerStates.find(x=>x.lane===lane);
   if(!c)continue;
   try{
@@ -487,8 +498,8 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
   intentionalPauses.push({lane,job:job.name,runId,reason:"EXPLICIT_PAID_ROUTE_PAUSE_NOT_COLLECTION"});
   return true;
  };
- if(expected==="true"){
-  for(const [lane,requirements] of Object.entries(P6_EXPECTED_ACTIVE_JOBS)){
+ {
+  for(const [lane,requirements] of p6NotificationRequirements(env)){
    const c=report.controllerStates.find(x=>x.lane===lane);
    if(!c)fail("MISSING_NOTIFICATION_LANE");
    const independent=report.independentDispatchObservations?.[lane];
