@@ -470,25 +470,30 @@ export async function issueP5ConditionalLaterSignedReviewPage(
  // Bind custody authority even for an absent receipt: a caller-selected
  // alternate archive key/retention window cannot certify missingness.
  const ct=v.t24Custody,actualTrust=custody?.trust,readerLogin=input.env.P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN;
- if(!ct||ct.independentT24CustodyTrustApproved!==true||!actualTrust||
+ const presenceOnly=ct==null&&actualTrust===undefined&&H.test(standalone??"")&&standalone!==scope.protocolSha256&&
+  input.env.P6_CONDITIONAL_LATER_METADATA_READ_ENABLED==="1";
+ if(!/^phase6_private_reader_login_[a-z0-9_]{6,50}$/.test(readerLogin??"")||
+   custody?.scope?.expectedSessionLogin!==readerLogin)return hold("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
+ if(!presenceOnly){
+  if(!ct||ct.independentT24CustodyTrustApproved!==true||!actualTrust||
    !H.test(ct.policySha256??"")||!H.test(ct.reviewerFingerprintSha256??"")||
    !Number.isSafeInteger(ct.maximumRetentionHours)||ct.maximumRetentionHours<1||ct.maximumRetentionHours>168||
    time(ct.policyValidFromUtc)>=time(ct.policyValidUntilUtc)||
-   !/^phase6_private_reader_login_[a-z0-9_]{6,50}$/.test(readerLogin??"")||
-   custody.scope?.expectedSessionLogin!==readerLogin||
    !["independentT24CustodyTrustApproved","policySha256","reviewerFingerprintSha256","reviewerPublicKeyPem",
      "maximumRetentionHours","policyValidFromUtc","policyValidUntilUtc"].every(k=>actualTrust[k as keyof typeof actualTrust]===ct[k]))
-  return hold("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
- try{
-  const pub=createPublicKey(ct.reviewerPublicKeyPem);
-  if(pub.asymmetricKeyType!=="ed25519"||hash(pub.export({format:"der",type:"spki"}))!==ct.reviewerFingerprintSha256)
-   return hold("CONDITIONAL_LATER_CUSTODY_KEY_DRIFT");
- }catch{return hold("CONDITIONAL_LATER_CUSTODY_KEY_DRIFT");}
+   return hold("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
+  try{
+   const pub=createPublicKey(ct.reviewerPublicKeyPem);
+   if(pub.asymmetricKeyType!=="ed25519"||hash(pub.export({format:"der",type:"spki"}))!==ct.reviewerFingerprintSha256)
+    return hold("CONDITIONAL_LATER_CUSTODY_KEY_DRIFT");
+  }catch{return hold("CONDITIONAL_LATER_CUSTODY_KEY_DRIFT");}
+ }
  const evidence=await readP6ConditionalLaterT24EvidencePage(pool,prePool,scope,requestedFlightIds,{
   independentConditionalLaterEvidenceReadApproved:true,existingPaidDispatchApproved:false,expectedReviewedCodeSha:p.approvedCodeSha,
   expectedProtocolSha256:d.protocolSha256,expectedContentUseReviewSha256:d.externalContentUseReviewSha256,
   expectedFrameSha256:v.frameSha256,expectedConfigSha256:v.configSha256,expectedSelectedTVersion:cfg.milestone+":"+cfg.version+":"+cfg.artifactHash,
-  ...(input.env.P6_CONDITIONAL_LATER_METADATA_READ_ENABLED==="1"?{conditionalMetadataReaderLogin:readerLogin}: {})},custody);
+  ...(input.env.P6_CONDITIONAL_LATER_METADATA_READ_ENABLED==="1"?{conditionalMetadataReaderLogin:readerLogin}: {}),
+  ...(presenceOnly?{standaloneNoT24ProtocolSha256:standalone}:{})},custody);
  const witnessedIds=new Set(evidence.privateDecisions.filter(d=>d.status==="T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED").map(d=>d.flightInstanceId));
  const frozenReceipts=evidence.privateCustodyReceipts.filter(r=>witnessedIds.has(r.receipt.flightInstanceId)).map(r=>r.receipt);
  // Re-read the authentic current original and member clocks after actual

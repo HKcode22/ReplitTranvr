@@ -232,7 +232,7 @@ describe("source-bound conditional service preparation",()=>{
      manifestSha256:scope.source.manifestSha256,rightsSha256:scope.source.rightsReviewSha256,releaseSha256:scope.source.reviewedReleaseSha256,
      laterReviewerFingerprintSha256:h("c"),dayReviewerFingerprintSha256:h("d"),queryReviewerFingerprintSha256:h("f"),validFromUtc:t("00:00"),validUntilUtc:t("23:00"),
      conditionalLaterPreScope:{...conditionalScope,independentlyApprovedStandaloneProtocolSha256:h("b")}}}};
-  const issueLater=(policy:unknown,partial=false,actualCustody=exactCustody,sourcePool=actual.pool,metadataPool=preRead(partial),metadataEnabled=false)=>{
+  const issueLater=(policy:unknown,partial=false,actualCustody:Parameters<typeof issueP5ConditionalLaterSignedReviewPage>[4]=exactCustody,sourcePool=actual.pool,metadataPool=preRead(partial),metadataEnabled=false)=>{
    const bytes=Buffer.from(JSON.stringify(policy)),sha=laterHash(bytes);
    return issueP5ConditionalLaterSignedReviewPage(sourcePool,metadataPool,proofScope,[id],actualCustody,{policyBytes:bytes,expectedPolicySha256:sha,
     expectedReviewedCodeSha:laterCode,expectedReviewerFingerprintSha256:laterFp,forbiddenSignerFingerprints:[h("c"),h("d"),h("f")],signer:laterKeys.privateKey,
@@ -292,6 +292,36 @@ describe("source-bound conditional service preparation",()=>{
     post_pre_commit_db_observed_at_utc:witnessReceipt.witnessDbObservedAtUtc,...patch}]};
    return {rowCount:0,rows:[]};
   }})}) as any;
+  // S012: the real issuer with a separately approved standalone scope
+  // need not possess a T24 custody verification policy if neither a
+  // custody row nor a persisted T24 snapshot/witness exists. The same
+  // restricted reads must still distinguish absence from uncertainty.
+  const standaloneOnly={...laterPolicy,nativeLaterReview:{...laterPolicy.nativeLaterReview,t24Custody:undefined}};
+  const queries:string[]=[];
+  const noCustody={scope:custody.scope,readerClient:{query:async(sql:string)=>{
+   queries.push(sql);return exactCustody.readerClient.query(sql);
+  }}};
+  const emptyNarrow=()=>({connect:async()=>({release(){},query:async(sql:string)=>{
+   if(sql.includes("current_database()"))return {rowCount:1,rows:[{db:"neondb",actor:"phase6_private_frozen_reader_v39",login:custody.scope.expectedSessionLogin,
+    ro:"on",replica:false,version:160010,now:t("05:04"),snap_read:true,witness_read:true,snap_write:false,witness_write:false,base_access:false,
+    login_enabled:true,login_super:false,login_admin:false,login_bypass:false,group_login:false,group_super:false,group_bypass:false}]};
+   return {rowCount:0,rows:[]};
+  }})}) as any;
+  const standaloneWithoutTrust=await issueLater(standaloneOnly,false,noCustody,actual.pool,emptyNarrow(),true);
+  expect(standaloneWithoutTrust).toMatchObject({reviewedCount:1,heldCount:0});
+  expect((await prepareP5ConditionalPrePermitPageFromSignedReviews(actual.pool,proofScope,[id],standaloneWithoutTrust.privateWire!,{
+   expectedReviewerFingerprintSha256:laterFp,reviewerPublicKeyPem:laterKeys.publicKey.export({format:"pem",type:"spki"}).toString(),
+   expectedReviewedCodeSha:laterCode,forbiddenSignerFingerprints:[h("c")],independentlyApprovedStandaloneProtocolSha256:h("b")})).privatePrepared[0].privatePermit.reviewedStandaloneLaterNoT24?.missingT24Class).toBe("HONEST_T24_UNOBSERVED_NOT_BACKFILLED");
+  expect(queries.filter(x=>x.includes("logical_path=ANY"))).toEqual(["SELECT logical_path FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=ANY($1::text[]) LIMIT $2"]);
+  const existingUnverified={...noCustody,readerClient:{query:async(sql:string)=>{
+   if(sql.includes("logical_path=ANY"))return {rowCount:1,rows:[{logical_path:custodyReview.logicalPath}]};
+   return noCustody.readerClient.query(sql);
+  }}};
+  expect((await issueLater(standaloneOnly,false,existingUnverified,actual.pool,emptyNarrow(),true)).privateWire).toBeNull();
+  expect((await issueLater(standaloneOnly,false,noCustody,actual.pool,narrow(),true)).privateWire).toBeNull();
+  await expect(issueLater(standaloneOnly,false,noCustody,actual.pool,emptyNarrow(),false)).rejects.toThrow("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
+  await expect(issueLater({...witnessedOnly,nativeLaterReview:{...witnessedOnly.nativeLaterReview,t24Custody:undefined}},false,noCustody,actual.pool,emptyNarrow(),true)).rejects.toThrow("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
+  await expect(issueLater({...standaloneOnly,nativeLaterReview:{...standaloneOnly.nativeLaterReview,t24Custody:{invalid:true}}},false,noCustody,actual.pool,emptyNarrow(),true)).rejects.toThrow("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
   const witnessed=await issueLater(witnessedOnly,false,signedCustody,actual.pool,narrow(),true);
   expect(witnessed).toMatchObject({reviewedCount:1,heldCount:0,providerCalls:0,databaseWrites:0});
   const verifiedWitness=await prepareP5ConditionalPrePermitPageFromSignedReviews(actual.pool,proofScope,[id],witnessed.privateWire!,{

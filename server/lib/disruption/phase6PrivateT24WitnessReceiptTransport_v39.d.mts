@@ -29,7 +29,9 @@ export type P6T24CustodyDecision=
  | {flightInstanceId:string;status:"EXACT_CUSTODY_RECEIPT_AWAIT_SCIENTIFIC_REVIEW";receipt:P5Stage24ReviewedT24Receipt}
  | {flightInstanceId:string;status:"CUSTODY_ABSENT_NOT_NEGATIVE_T24_EVIDENCE"}
  | {flightInstanceId:string;status:"CUSTODY_INVALID_OR_EXPIRED_UNRESOLVED";reason:string};
-export function readP6T24WitnessCustodyBatch(args:{client:Client;trusts:readonly P6T24CustodyTrust[];scope:P6T24CustodyScope}):
+export function readP6T24WitnessCustodyBatch(args:{client:Client;scope:P6T24CustodyScope}&(
+ {trusts:readonly P6T24CustodyTrust[];presenceScopes?:never}|
+ {trusts?:never;presenceScopes:readonly Pick<P6T24CustodyTrust,"manifestSha256"|"runDayIndex"|"flightInstanceId">[]})):
  Promise<Base&{status:"BOUNDED_T24_PRIVATE_CUSTODY_READ_ONLY_NOT_SCIENTIFIC_REVIEW";observedDbClockUtc:string;
  requestedCount:number;verifiedCount:number;absentCount:number;unresolvedCount:number;mayLaunchLaterPreAutomatically:false;
  databaseWrites:0;readonly privateDecisions:readonly P6T24CustodyDecision[]}>;
