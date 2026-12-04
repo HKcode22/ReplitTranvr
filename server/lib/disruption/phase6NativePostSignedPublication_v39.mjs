@@ -13,7 +13,7 @@ import {publishP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostPublisher
 import {readP6DayEpochRestrictedReaderClock,P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EPOCH_REVIEW_AUDIENCE,p6DayEpochReviewPreimage,validateP6DayEpochIndexBytes,verifyP6DayEpochExternalReview,publishP6DayEpochIndexRevisionOnce} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
 import {admitP5FuturePostFrozenForReadOnly} from "./phase5FuturePostGithubReadonlyRelease_v39.ts";
 import {verifyP5FuturePostReviewedFrame,auditP5FuturePostActualPriorPreBatch,readP5ActualPostPre} from "./phase5V0083FuturePostOriginalDb_v39.ts";
-import {readP6ConditionalPostBinding} from "./phase6ConditionalPostRequestBinding_v39.ts";
+import {readP6ConditionalPostBinding,readP6StandaloneT6PostBinding} from "./phase6ConditionalPostRequestBinding_v39.ts";
 const H=/^[a-f0-9]{64}$/,LOGIN=/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/;
 const hold=s=>{throw Error("HOLD_P6_NATIVE_POST_PUBLISH_"+s);};
 const bytes=x=>Buffer.from(JSON.stringify(x),"utf8");
@@ -182,11 +182,18 @@ export function buildP6PostDayAppend({currentDay:x,signedPacket:b,receipt,author
   hold("POST_APPEND_CAPACITY_OR_CONCURRENT_SHARD_NO_REPLAY");
  const start=utc(d.postDispatchEarliestUtc),end=utc(d.postDispatchHardLatestUtc);
  let notBeforeUtc=d.postDispatchEarliestUtc;
- if(JSON.parse(raw.toString("utf8")).conditionalPostSourceBinding!==undefined){
+ const signedPacket=JSON.parse(raw.toString("utf8"));
+ if(signedPacket.conditionalPostSourceBinding!==undefined&&signedPacket.standaloneT6PostSourceBinding!==undefined)hold("CONDITIONAL_PACKET_TIER_COLLISION");
+ if(signedPacket.conditionalPostSourceBinding!==undefined){
   if(!a.conditionalProductionTrust)hold("SEPARATE_CONDITIONAL_APPEND_AUTHORITY");
-  const separate=readP6ConditionalPostBinding(JSON.parse(raw.toString("utf8")),a.conditionalProductionTrust,iso(now),a.githubRunId);
+  const separate=readP6ConditionalPostBinding(signedPacket,a.conditionalProductionTrust,iso(now),a.githubRunId);
   if(separate.policy.requestPolicy.nativeDelegationSha256!==a.expectedPolicySha256)hold("CONDITIONAL_EXISTING_APPEND_PINS");
   notBeforeUtc=iso(utc(separate.assessmentWatermarkUtc)-separate.policy.requestPolicy.prearmLeadSeconds*1000);
+ }else if(signedPacket.standaloneT6PostSourceBinding!==undefined){
+  if(!a.conditionalProductionCompiled)hold("SEPARATE_STANDALONE_APPEND_AUTHORITY");
+  const separate=readP6StandaloneT6PostBinding(signedPacket,a.conditionalProductionCompiled,iso(now),a.githubRunId);
+  if(a.conditionalProductionCompiled.policy.requestPolicy.nativeDelegationSha256!==a.expectedPolicySha256)hold("STANDALONE_EXISTING_APPEND_PINS");
+  notBeforeUtc=iso(utc(separate.assessmentWatermarkUtc)-a.conditionalProductionCompiled.policy.requestPolicy.prearmLeadSeconds*1000);
  }
  const retention=Math.min(utc(prior.retentionNotAfterUtc),utc(r.retentionNotAfterUtc),utc(p.validUntilUtc));
  const valid=Math.min(retention,utc(prior.validUntilUtc),utc(r.validUntilUtc));

@@ -11,7 +11,7 @@ import {P5_CONDITIONAL_STANDALONE_PACKET} from "./phase5ConditionalPreQueuePacke
 import {decideP5LaterPreEvidencePath} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 import {requireP6StandaloneT6PreReviewResult,signP6StandaloneT6PostReceipt,standaloneT6ReceiptSha256,verifyP6StandaloneT6ConditionalPair,
  readP6StandaloneT6SchedulePolicy,verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6PreCommit,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ReceiptResult,
- type P6StandaloneT6ScheduleReceiptTrust,type P6StandaloneT6PostReceipt} from "./phase6StandaloneT6ScheduleReceipts_v39";
+ type P6StandaloneT6ScheduleReceiptTrust,type P6StandaloneT6PostReceipt,type P6StandaloneT6PairWire,type P6StandaloneT6PreReviewWire} from "./phase6StandaloneT6ScheduleReceipts_v39";
 import {readPhase7ConditionalT6ScopedGroup,type P7ConditionalGroupWatermarkMode} from "./phase7PostScopedGroup_v39";
 import type {Phase7DerivedReleaseContract} from "./phase6DerivedTrainingReleaseContract_v39";
 import type {Phase7ReviewedTransformationProfile} from "./phase7ReviewedSourceTransformation_v39";
@@ -51,11 +51,15 @@ function sameLiveT6(a:LiveT6,b:LiveT6){
 }
 
 export type P6StandaloneT6ActualPostIssue={
- readonly status:"STANDALONE_T6_POST_ISSUED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK";
+ readonly status:"STANDALONE_T6_POST_ISSUED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK"|"STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK";
  readonly providerCalls:0;readonly databaseWrites:0;readonly physicalGateOutCertified:false;
  readonly privatePair:P6StandaloneT6ReceiptResult;readonly privateAnchor:P6PostPreservationAnchor;
  readonly privateFragment:Phase7StoredPreFragment;readonly privateTaskPacketSha256:string;
- readonly privateCommittedPost:P6PostCommittedScope;readonly privateSourceScope:Readonly<P6ConditionalPreSourceScope>;readonly privateObservedDbClockUtc:string;
+ readonly privateTaskProof:Readonly<{packetSha256:string;postCommitReceiptSha256:string}>;
+ readonly privateGroupObservedAtUtc:string;readonly privateSourceEvidence:LiveT6;
+};
+export type P6StandaloneT6VerifiedPostIssue=P6StandaloneT6ActualPostIssue&{
+ readonly status:"STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK";
 };
 export type P6StandaloneT6PreGroupInput={
  trust:P6StandaloneT6ScheduleReceiptTrust;preReview:P6StandaloneT6PreReviewResult;
@@ -64,6 +68,35 @@ export type P6StandaloneT6PreGroupInput={
  prePacketBytes:Buffer;sourceScope:P6ConditionalPreSourceScope;
 };
 export type P6StandaloneT6PostProducerInput=P6StandaloneT6PreGroupInput&{committedPost:P6PostCommittedScope;postSigner:KeyObject};
+export type P6StandaloneT6ActualPostVerificationInput=Omit<P6StandaloneT6PreGroupInput,"preReview"|"sourceScope">&{
+ committedPost:P6PostCommittedScope;envelope:P6StandaloneT6PairWire;nowUtc:string
+}&({sourceScope:P6ConditionalPreSourceScope;sourceScopeForPreReview?:never}|
+ {sourceScope?:never;sourceScopeForPreReview:(preReview:P6StandaloneT6PreReviewResult)=>P6ConditionalPreSourceScope});
+
+type StandaloneActualPostMaterial=Awaited<ReturnType<typeof readStandaloneActualPostMaterial>>;
+async function readStandaloneActualPostMaterial(input:P6StandaloneT6PreGroupInput&{committedPost:P6PostCommittedScope}){
+ if(!input.committedPost||typeof input.committedPost.populationQueryId!=="string")hold("EXACT_PRODUCER_SCOPE");
+ const scope=validateStandalonePreInput(input),{pre,preWire,o,s,taskSha,sourcePre}=scope;
+ const first=await readP6StandaloneT6ActualEvidence(input.sourcePool,taskSha,sourcePre,input.committedPost);
+ const {group,t6}=await readStandaloneScopedT6(input,scope,first.anchor,first.observedDbClockUtc,"SETTLEMENT_AFTER_FROZEN_W");
+ const final=await readP6StandaloneT6ActualEvidence(input.sourcePool,taskSha,sourcePre,input.committedPost);
+ if(!sameLiveT6(first,final)||at(final.observedDbClockUtc)<at(group.observedAtUtc)||
+  at(final.observedDbClockUtc)-at(first.observedDbClockUtc)>120000)hold("ACTUAL_POST_OR_GROUP_DRIFT");
+ const committedPostScopeSha256=hash(input.committedPost),commit:P6StandaloneT6PreCommit={receiptSha256:group.conditionalTaskProof.postCommitReceiptSha256,issuedAtUtc:first.anchor.preIssuedAtUtc};
+ const post:P6StandaloneT6PostReceipt={schema:"v39.phase6.standalone-t6-conditional-post-review.v1",policySha256:input.trust.expectedPolicySha256,
+  preReviewSha256:standaloneT6ReceiptSha256(preWire),t6OriginalPacketSha256:pre.t6OriginalPacketSha256,stage14TaskPacketSha256:taskSha,
+  sourceFreezeReviewPolicySha256:pre.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:pre.sourceFreezeReviewSha256,
+  missingT24ReviewPolicySha256:pre.missingT24ReviewPolicySha256,missingT24ReviewSha256:pre.missingT24ReviewSha256,
+  committedPostScopeSha256,preAnchorSha256:hash(first.anchor),fragmentsSha256:hash(t6),
+  observation:{...o,lane:"POST",sourceQueryId:final.source.queryId,sourceResponseSha256:final.source.responseSha256,
+   sourceBodySha256:final.source.bodySha256,sourceAvailableUtc:final.source.availableAtUtc,
+   sourceExpiresUtc:final.source.expiresAtUtc,sourcePlannedUtc:final.source.plannedAtUtc,
+   reviewedAtUtc:final.observedDbClockUtc,scheduledDepartureUtc:final.reportedScheduledUtc,
+   preIssueReceiptSha256:commit.receiptSha256,preIssuedUtc:commit.issuedAtUtc,postReservationSha256:input.committedPost.reservationSha256}};
+ return {scope,first,group,t6,final,commit,post,committedPostScopeSha256,
+  independentReviews:{sourceFreezeWire:input.preReview.privateIndependentReviews.sourceFreezeWire,
+   missingT24Wire:input.preReview.privateIndependentReviews.missingT24Wire}};
+}
 
 /** The exact same signed task/permit and source scope are required at
  * publication planning and POST settlement; neither path can invent T24. */
@@ -142,31 +175,72 @@ export async function readP6ActualStandaloneT6PreGroup(input:P6StandaloneT6PreGr
  * Stage14 task/fragment read. The two packet digests remain separate all the
  * way into the signed pair. */
 export async function issueP6StandaloneT6PostReceipt(input:P6StandaloneT6PostProducerInput):Promise<P6StandaloneT6ActualPostIssue>{
- if(!input.committedPost||typeof input.committedPost.populationQueryId!=="string")hold("EXACT_PRODUCER_SCOPE");
- const scope=validateStandalonePreInput(input),{pre,preWire,o,s,taskSha,sourcePre}=scope;
- const first=await readP6StandaloneT6ActualEvidence(input.sourcePool,taskSha,sourcePre,input.committedPost);
- const {group:firstGroup,t6}=await readStandaloneScopedT6(input,scope,first.anchor,first.observedDbClockUtc,"SETTLEMENT_AFTER_FROZEN_W");
- const final=await readP6StandaloneT6ActualEvidence(input.sourcePool,taskSha,sourcePre,input.committedPost);
- if(!sameLiveT6(first,final)||at(final.observedDbClockUtc)<at(firstGroup.observedAtUtc)||
-  at(final.observedDbClockUtc)-at(first.observedDbClockUtc)>120000)hold("ACTUAL_POST_OR_GROUP_DRIFT");
- const committedPostScopeSha256=hash(input.committedPost),commit:P6StandaloneT6PreCommit={receiptSha256:firstGroup.conditionalTaskProof.postCommitReceiptSha256,issuedAtUtc:first.anchor.preIssuedAtUtc};
- const post:P6StandaloneT6PostReceipt={schema:"v39.phase6.standalone-t6-conditional-post-review.v1",policySha256:input.trust.expectedPolicySha256,
-  preReviewSha256:standaloneT6ReceiptSha256(preWire),t6OriginalPacketSha256:pre.t6OriginalPacketSha256,stage14TaskPacketSha256:taskSha,
-  sourceFreezeReviewPolicySha256:pre.sourceFreezeReviewPolicySha256,sourceFreezeReviewSha256:pre.sourceFreezeReviewSha256,
-  missingT24ReviewPolicySha256:pre.missingT24ReviewPolicySha256,missingT24ReviewSha256:pre.missingT24ReviewSha256,
-  committedPostScopeSha256,preAnchorSha256:hash(first.anchor),fragmentsSha256:hash(t6),
-  observation:{...o,lane:"POST",sourceQueryId:final.source.queryId,sourceResponseSha256:final.source.responseSha256,
-   sourceBodySha256:final.source.bodySha256,sourceAvailableUtc:final.source.availableAtUtc,
-   sourceExpiresUtc:final.source.expiresAtUtc,sourcePlannedUtc:final.source.plannedAtUtc,
-   reviewedAtUtc:final.observedDbClockUtc,scheduledDepartureUtc:final.reportedScheduledUtc,
-   preIssueReceiptSha256:commit.receiptSha256,preIssuedUtc:commit.issuedAtUtc,postReservationSha256:input.committedPost.reservationSha256}};
- const independentReviews={sourceFreezeWire:input.preReview.privateIndependentReviews.sourceFreezeWire,missingT24Wire:input.preReview.privateIndependentReviews.missingT24Wire};
- const postWire=signP6StandaloneT6PostReceipt(input.trust,preWire,post,commit,committedPostScopeSha256,independentReviews,input.postSigner,final.observedDbClockUtc);
- const pair=verifyP6StandaloneT6ConditionalPair(input.trust,{preWire,postWire,commit,committedPostScopeSha256,
-  independentReviews},final.observedDbClockUtc);
- const result=Object.freeze(Object.defineProperties({status:"STANDALONE_T6_POST_ISSUED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK" as const,
-  providerCalls:0 as const,databaseWrites:0 as const,physicalGateOutCertified:false as const},
-  {privatePair:{value:pair},privateAnchor:{value:first.anchor},privateFragment:{value:t6[0]},privateTaskPacketSha256:{value:taskSha},
-   privateCommittedPost:{value:input.committedPost},privateSourceScope:{value:s},privateObservedDbClockUtc:{value:final.observedDbClockUtc}})) as unknown as P6StandaloneT6ActualPostIssue;
+ const material=await readStandaloneActualPostMaterial(input);
+ const postWire=signP6StandaloneT6PostReceipt(input.trust,material.scope.preWire,material.post,material.commit,material.committedPostScopeSha256,
+  material.independentReviews,input.postSigner,material.final.observedDbClockUtc);
+ const pair=verifyP6StandaloneT6ConditionalPair(input.trust,{preWire:material.scope.preWire,postWire,commit:material.commit,
+  committedPostScopeSha256:material.committedPostScopeSha256,independentReviews:material.independentReviews},material.final.observedDbClockUtc);
+ return brandActualPostIssue("STANDALONE_T6_POST_ISSUED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK",material,pair);
+}
+
+function brandActualPostIssue<S extends P6StandaloneT6ActualPostIssue["status"]>(status:S,material:StandaloneActualPostMaterial,
+ pair:P6StandaloneT6ReceiptResult):P6StandaloneT6ActualPostIssue&{readonly status:S}{
+ const result=Object.freeze(Object.defineProperties({status,providerCalls:0 as const,databaseWrites:0 as const,physicalGateOutCertified:false as const},
+  {privatePair:{value:pair},privateAnchor:{value:material.first.anchor},privateFragment:{value:material.t6[0]},privateTaskPacketSha256:{value:material.scope.taskSha},
+   privateTaskProof:{value:Object.freeze({...material.group.conditionalTaskProof})},privateGroupObservedAtUtc:{value:material.group.observedAtUtc},
+   privateSourceEvidence:{value:Object.freeze({anchor:Object.freeze({...material.final.anchor}),source:Object.freeze({...material.final.source}),
+    sourceBindingSha256:material.final.sourceBindingSha256,reportedScheduledUtc:material.final.reportedScheduledUtc,
+    observedDbClockUtc:material.final.observedDbClockUtc})}})) as unknown as P6StandaloneT6ActualPostIssue&{readonly status:S};
  issuedResults.add(result);return result;
+}
+
+export function requireP6StandaloneT6VerifiedPostIssue(result:P6StandaloneT6ActualPostIssue):asserts result is P6StandaloneT6VerifiedPostIssue{
+ requireP6StandaloneT6ActualPostIssue(result);
+ if(result.status!=="STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK")hold("RECEIVER_VERIFIED_POST_ISSUE_REQUIRED");
+}
+
+/** Private local-IPC envelope. The receiver must verify the signed PRE/POST
+ * and independent review wires, then reread the original POST and exact task
+ * before a branded issue can reach durable settlement. */
+export function privateP6StandaloneT6ActualPostEnvelope(issue:P6StandaloneT6ActualPostIssue):P6StandaloneT6PairWire{
+ requireP6StandaloneT6ActualPostIssue(issue);
+ const pair=issue.privatePair;
+ return Object.freeze({preWire:Object.freeze({...pair.privatePreWire}),postWire:Object.freeze({...pair.privatePostWire}),
+  commit:Object.freeze({...pair.privateCommit}),committedPostScopeSha256:pair.privatePostReceipt.committedPostScopeSha256,
+  independentReviews:Object.freeze({sourceFreezeWire:Object.freeze({...pair.privateIndependentReviews.sourceFreezeWire}),
+   missingT24Wire:Object.freeze({...pair.privateIndependentReviews.missingT24Wire})})});
+}
+
+/** Rebuild the private issuer brand in the protected consumer process. JSON
+ * transport alone never confers authority: both independent review wires,
+ * the exact PRE task, scoped T6 fragment, committed POST and all source
+ * identity/freshness fields are checked again with the consumer's read-only
+ * actors before the result is accepted. */
+export async function verifyP6StandaloneT6ActualPostEnvelope(input:P6StandaloneT6ActualPostVerificationInput):Promise<P6StandaloneT6VerifiedPostIssue>{
+ // Reject a forged receipt before opening the bounded source and group reads.
+ // The pair is verified again after those reads at the database observation
+ // clock, so this fast check can never admit stale evidence by trusting
+ // caller-provided time.
+ const earlyPair=verifyP6StandaloneT6ConditionalPair(input.trust,input.envelope,input.nowUtc);
+ const sourceScope="sourceScopeForPreReview" in input&&input.sourceScopeForPreReview?
+  input.sourceScopeForPreReview(earlyPair.privatePreReview):input.sourceScope;
+ if(!sourceScope)hold("RECEIVER_SOURCE_SCOPE_REQUIRED");
+ const material=await readStandaloneActualPostMaterial({trust:input.trust,sourcePool:input.sourcePool,scopedReader:input.scopedReader,
+  scopedReaderRole:input.scopedReaderRole,contract:input.contract,profile:input.profile,prePacketBytes:input.prePacketBytes,
+  committedPost:input.committedPost,preReview:earlyPair.privatePreReview,sourceScope});
+ const pair=verifyP6StandaloneT6ConditionalPair(input.trust,input.envelope,material.final.observedDbClockUtc),post=pair.privatePostReceipt;
+ const {scope,first,group,t6,final,commit,committedPostScopeSha256}=material;
+ // The signed issuer review precedes transport; pair verification above checks its freshness
+ // against the receiver database clock without rewriting the signed observation time.
+ if(input.envelope.committedPostScopeSha256!==committedPostScopeSha256||post.committedPostScopeSha256!==committedPostScopeSha256||
+  pair.privateCommit.receiptSha256!==commit.receiptSha256||pair.privateCommit.issuedAtUtc!==commit.issuedAtUtc||
+  post.stage14TaskPacketSha256!==scope.taskSha||post.t6OriginalPacketSha256!==scope.pre.t6OriginalPacketSha256||
+  post.preAnchorSha256!==hash(first.anchor)||post.fragmentsSha256!==hash(t6)||
+  group.conditionalTaskProof.packetSha256!==scope.taskSha||group.conditionalTaskProof.postCommitReceiptSha256!==pair.privateCommit.receiptSha256||
+  post.observation.sourceQueryId!==final.source.queryId||post.observation.sourceResponseSha256!==final.source.responseSha256||
+  post.observation.sourceBodySha256!==final.source.bodySha256||post.observation.sourceAvailableUtc!==final.source.availableAtUtc||
+  post.observation.sourceExpiresUtc!==final.source.expiresAtUtc||post.observation.sourcePlannedUtc!==final.source.plannedAtUtc||
+  post.observation.scheduledDepartureUtc!==final.reportedScheduledUtc||
+  post.observation.postReservationSha256!==input.committedPost.reservationSha256)hold("ACTUAL_POST_ENVELOPE_BINDING");
+ return brandActualPostIssue("STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK",material,pair);
 }

@@ -1,6 +1,6 @@
 import {p6ReviewedPolicyMatchesRuntime} from "./phase6ReviewedRuntimeCode_v39.mjs";
 import {compileP6ConditionalSchedulePolicy} from "./phase6ConditionalSchedulePolicyCompiler_v39";
-import {readP6ConditionalPostBinding} from "./phase6ConditionalPostRequestBinding_v39";
+import {readP6ConditionalPostBinding,readP6StandaloneT6PostBinding} from "./phase6ConditionalPostRequestBinding_v39";
 /** Independent no-GET restart admission for one previously attempted signed
  * POST. Verifies the actual retained day revision, original signed packet and
  * GitHub child identity. Never calls the paid-child admission/dispatcher.
@@ -150,11 +150,13 @@ export async function readP7StoredPostRecoveryPacket(env:NodeJS.ProcessEnv,s:P7R
     requestSha256:packet.reviewed?.requestSha256,requestContextSha256:packet.reviewed?.reviewedRequestContextSha256,
     frameSha256:env.V39_P5_FRAME_HASH!,providerPriceSha256:env.V39_P5_POST_PRICE_SHA256!});
   let notBefore=p.postDispatchEarliestUtc;
-  if(packet.conditionalPostSourceBinding!==undefined){
+  if(packet.conditionalPostSourceBinding!==undefined||packet.standaloneT6PostSourceBinding!==undefined){
    const conditional=compileP6ConditionalSchedulePolicy(env);
    if(env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||conditional.policyCommitmentSha256!==env.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256)HOLD("CONDITIONAL_NOT_COMMISSIONED");
-   const b=readP6ConditionalPostBinding(packet,conditional.trust,z.observedDatabaseClockUtc,originalRun);
-   notBefore=new Date(at(b.assessmentWatermarkUtc)-b.policy.requestPolicy.prearmLeadSeconds*1000).toISOString();
+   if(packet.conditionalPostSourceBinding!==undefined&&packet.standaloneT6PostSourceBinding!==undefined)HOLD("CONDITIONAL_PACKET_TIER_COLLISION");
+   const b=packet.standaloneT6PostSourceBinding!==undefined?readP6StandaloneT6PostBinding(packet,conditional,z.observedDatabaseClockUtc,originalRun):
+    readP6ConditionalPostBinding(packet,conditional.trust,z.observedDatabaseClockUtc,originalRun);
+   notBefore=new Date(at(b.assessmentWatermarkUtc)-conditional.policy.requestPolicy.prearmLeadSeconds*1000).toISOString();
   }
   if(p.runDayIndex!==s.runDayIndex||notBefore!==route.notBeforeUtc||p.postDispatchHardLatestUtc!==route.hardLatestUtc)HOLD("ORIGINAL_PACKET_ROUTE_CLOCK");
   const out={status:"EXACT_ORIGINAL_RUN_AND_RETAINED_SIGNED_POST_RECOVERY_PACKET_NO_GET",providerCalls:0,paidReservations:0,phase6PaidGo:false};
@@ -233,7 +235,7 @@ export async function executeP7StoredPostRecovery(env:NodeJS.ProcessEnv,selector
   const scope=await discoverPhase7CommittedPostScope(source,packet);
   const transport=liveTransport??openP7StoredPostRecoveryTransport(env,scope);
   const wire=await transport.readExactRecoveryReceipt(scope);
-  if(retained.privateSignedPacket.conditionalPostSourceBinding!==undefined){
+  if(retained.privateSignedPacket.conditionalPostSourceBinding!==undefined||retained.privateSignedPacket.standaloneT6PostSourceBinding!==undefined){
    const audit=await readP6CommittedPostOutcomeObservability(source,scope);
    verifyPhase7RecoveryReceiptForAudit(env,scope,audit,wire,audit.privateObservedDbClockUtc);
    const [{openP7ProtectedConditionalPostConsumer},{openP7LocalConditionalPostTransport}]=await Promise.all([

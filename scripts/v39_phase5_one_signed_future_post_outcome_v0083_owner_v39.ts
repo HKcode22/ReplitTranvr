@@ -15,7 +15,7 @@ import {createHash} from "node:crypto";
 import {Pool} from "pg";
 import {readP6CommittedPostOutcomeObservability} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {requirePhase7PostConsumer,consumeCommittedPhase7Post,type Phase7AnyPostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
-import type {P6ConditionalPostSourceBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
+import type {P6ConditionalPostSourceBinding,P6StandaloneT6PostSourceBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {fetchFidsAirport} from
  "../server/lib/disruption/aerodataboxLimiter_v3";
 import {fetchFidsPopulation,persistFidsObservation,
@@ -44,6 +44,7 @@ export interface P5SignedFuturePostPacket{
  reviewed:Omit<P5ReviewedFuturePostOneGet,"githubRunId">;
  independentSourceContentsUseAndRESTReleaseAttested:true;
  conditionalPostSourceBinding?:P6ConditionalPostSourceBinding;
+ standaloneT6PostSourceBinding?:P6StandaloneT6PostSourceBinding;
 }
 function validateDbUrl(raw:string|undefined,username:string,label:string){
  if(!raw)return hold(label+"_DB_MISSING");
@@ -128,7 +129,8 @@ export async function runP5SignedFuturePost(
 ){
  const p=admitP5SignedFuturePostGitHub(env,bytes,packet,file);
  const preservation=requirePhase7PostConsumer(env,phase7Consumer);
- if((packet.conditionalPostSourceBinding!==undefined)!==(preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"))hold("SIGNED_CONDITIONAL_CONSUMER_TIER");
+ const conditionalBinding=packet.conditionalPostSourceBinding!==undefined,standaloneBinding=packet.standaloneT6PostSourceBinding!==undefined;
+ if(conditionalBinding&&standaloneBinding||(conditionalBinding||standaloneBinding)!==(preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"))hold("SIGNED_CONDITIONAL_CONSUMER_TIER");
  // Verify independent consumer scope and commissioning before any paid reservation.
  await preservation.preflight(p);
  const reservePool=new Pool({

@@ -28,7 +28,9 @@ export async function admitConditionalCommission(e:NodeJS.ProcessEnv,publication
  if(hosted)await verifyHostedDay8PublicationChild(e);
 }
 export async function runConditionalCommission(e:NodeJS.ProcessEnv,mode:string){
- await admitConditionalCommission(e);const c=compileP6ConditionalSchedulePolicy(e);
+ // Common readiness uses the existing separately approved standalone route
+ // when witnessed custody is absent; this does not issue or authorize a PRE review.
+ await admitConditionalCommission(e);const c=compileP6ConditionalSchedulePolicy(e,undefined,true);
  const pre="P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64",post="P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64";
  if(mode==="pre-key"||mode==="post-key"){
   const name=mode==="pre-key"?pre:post,other=mode==="pre-key"?post:pre;
@@ -44,7 +46,7 @@ export async function runConditionalCommission(e:NodeJS.ProcessEnv,mode:string){
  const a=admitPhase7ProtectedPostResolver(local),r=openP6ConditionalPostReadResources(local);
  const writer=new Pool({connectionString:a.privateUrls.writer,max:1,connectionTimeoutMillis:8000,query_timeout:20000}),reader=new Pool({connectionString:a.privateUrls.reader,max:1,connectionTimeoutMillis:8000,query_timeout:20000});
  try{
-  const first=await r.preflight("NONPAID_COMMISSION"),observedAtUtc=await preflightP7ConditionalBundleStore(writer,reader,c.policy.researchExpiryUtc);
+  const first=await r.preflight("NONPAID_COMMISSION",c.witnessedT24CustodyApproved?"WITNESSED":"STANDALONE"),observedAtUtc=await preflightP7ConditionalBundleStore(writer,reader,c.policy.researchExpiryUtc);
   assertP6ConditionalReadinessClock(e,c.policy,first,first,observedAtUtc,"NONPAID_COMMISSION");
   await admitConditionalCommission(e);
   const receipt={schema:"v39.phase5b.conditional-post-commission-readback.v1",status:"CONDITIONAL_POST_POLICY_AND_RESTRICTED_ACTORS_VERIFIED_NO_GO",

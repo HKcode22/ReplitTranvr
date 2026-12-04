@@ -11,7 +11,7 @@ export function prepareP6ConditionalPostRuntime(original:NodeJS.ProcessEnv,argv:
  // existing native role behavior and require no additional base inputs.
  const needs=mode==="commission"||mode==="publish"||original.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1";
  let env=original,maskValues:readonly string[]=[];
- if(needs){const d=deriveP6ConditionalRuntimeEnvironment(original,targets[mode]);env=mode==="commission"?d.env:deriveP6ConditionalPostEnvironment(d.env);maskValues=d.maskValues;}
+ if(needs){const d=deriveP6ConditionalRuntimeEnvironment(original,targets[mode]);env=mode==="commission"?d.env:deriveP6ConditionalPostEnvironment(d.env,true);maskValues=d.maskValues;}
  return {target:targets[mode],args,env,maskValues};
 }
 if(process.argv[1]?.endsWith("v39_phase6_conditional_post_runtime_v39.ts"))try{

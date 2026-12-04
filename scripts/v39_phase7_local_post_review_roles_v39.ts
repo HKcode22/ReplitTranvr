@@ -19,7 +19,7 @@ import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeo
 import {hashPhase7DurableCandidate as hash} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import type {P6PostCommittedScope} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {P6_CONDITIONAL_POST_COMPILER_ENV,P6_CONDITIONAL_POST_PUBLIC_ENV} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
-import {openP6ConditionalPostReadResources} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {issueP6StandaloneT6PostRoleReview,openP6ConditionalPostReadResources} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {issueP6ConditionalPostReceipt,privateP6ConditionalPostReviewEnvelope} from "../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39";
 import {readP6ConditionalPostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P7_LOCAL_POST_ROLE_"+s)};
@@ -77,21 +77,29 @@ async function serve(e:NodeJS.ProcessEnv,role:PostRole){
   await s.closed;return;
  }
  const sel=exactPostLocalSelector(e),mode=e.P6_PHASE7_POST_RECOVERY_CONFIRM?"recovery":"same-run";
- const a=admitP7StoredPostRecovery(Object.fromEntries(Object.entries(e).filter(([k])=>k!==signerName)),sel,mode);
- const env={...e,P6_PHASE7_POST_NATIVE_REVIEWER_FINGERPRINT_SHA256:a.trust.postReviewerFingerprintSha256};delete env[signerName];
- const k=key(e[signerName]),p=parsePhase7ProtectedPrePolicy(env);
- const sourcePool=new Pool({connectionString:a.privateSourceUrl,max:1,connectionTimeoutMillis:8000,query_timeout:25000,application_name:"p7_independent_post_source_read"});
- const u=new URL(env.P6_PHASE7_POST_SCOPED_DATABASE_URL??"");
- if(!sameP6NeonDatabaseEndpoint(u,new URL(a.privateSourceUrl))||decodeURIComponent(u.username)!=="phase7_post_scoped_prod20261120"||!u.password||u.searchParams.getAll("sslmode").length!==1||u.searchParams.get("sslmode")!=="verify-full"||[...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k)))hold("SCOPED_READER");
- const group=new Pool({connectionString:u.toString(),max:1,connectionTimeoutMillis:8000,query_timeout:25000,application_name:"p7_independent_post_group_read"});
- let conditional:ReturnType<typeof openP6ConditionalPostReadResources>|undefined;
+ const env={...e};delete env[signerName];const k=key(e[signerName]);
+ await openP7PrivateSignedReviewReader(env).inspect();
+ const prepared=(await readP7StoredPostRecoveryPacket(env,sel,fetch,mode)).privateSignedPacket,
+  witnessed=prepared.conditionalPostSourceBinding!==undefined,standalone=prepared.standaloneT6PostSourceBinding!==undefined;
+ if(witnessed&&standalone)hold("EXACT_CONDITIONAL_PACKET_TIER");
+ let source:any,sourcePool:Pool|undefined,group:Pool|undefined,conditional:ReturnType<typeof openP6ConditionalPostReadResources>|undefined,
+  issuer:ReturnType<typeof createP7IndependentPostSettlementIssuer>|undefined;
  try{
-  const source=makeP5Stage28DedicatedRolePool(sourcePool,{group:"source",reviewedDedicatedLogin:"phase5_p5_source_login_20261108",forbiddenApplicationLogin:"phase5_p30_prepare_login_20261107"});
-  const receipt=openP7StoredRecoveryReceiptPort(env);
-  const issuer=createP7IndependentPostSettlementIssuer({env,signer:k,source,scopedReader:group,scopedReaderRole:"phase7_post_scoped_prod20261120",contract:p.contract,profile:p.profile,readExactRecoveryReceipt:receipt.readExactRecoveryReceipt});
-  await readP7RestrictedSourceClock(source);await openP7PrivateSignedReviewReader(env).inspect();await issuer.preflight();
-  const prepared=(await readP7StoredPostRecoveryPacket(env,sel,fetch,mode)).privateSignedPacket;
-  if(prepared.conditionalPostSourceBinding!==undefined){conditional=openP6ConditionalPostReadResources(env);await conditional.preflight()}
+  if(witnessed||standalone){
+   conditional=openP6ConditionalPostReadResources(env);source=conditional.source;
+   await (standalone?conditional.preflightStandalone():conditional.preflight());
+  }else{
+   const a=admitP7StoredPostRecovery(Object.fromEntries(Object.entries(e).filter(([k])=>k!==signerName)),sel,mode),
+    nativeEnv={...env,P6_PHASE7_POST_NATIVE_REVIEWER_FINGERPRINT_SHA256:a.trust.postReviewerFingerprintSha256},p=parsePhase7ProtectedPrePolicy(nativeEnv);
+   sourcePool=new Pool({connectionString:a.privateSourceUrl,max:1,connectionTimeoutMillis:8000,query_timeout:25000,application_name:"p7_independent_post_source_read"});
+   const u=new URL(nativeEnv.P6_PHASE7_POST_SCOPED_DATABASE_URL??"");
+   if(!sameP6NeonDatabaseEndpoint(u,new URL(a.privateSourceUrl))||decodeURIComponent(u.username)!=="phase7_post_scoped_prod20261120"||!u.password||u.searchParams.getAll("sslmode").length!==1||u.searchParams.get("sslmode")!=="verify-full"||[...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k)))hold("SCOPED_READER");
+   group=new Pool({connectionString:u.toString(),max:1,connectionTimeoutMillis:8000,query_timeout:25000,application_name:"p7_independent_post_group_read"});
+   source=makeP5Stage28DedicatedRolePool(sourcePool,{group:"source",reviewedDedicatedLogin:"phase5_p5_source_login_20261108",forbiddenApplicationLogin:"phase5_p30_prepare_login_20261107"});
+   const receipt=openP7StoredRecoveryReceiptPort(nativeEnv);
+   issuer=createP7IndependentPostSettlementIssuer({env:nativeEnv,signer:k,source,scopedReader:group,scopedReaderRole:"phase7_post_scoped_prod20261120",contract:p.contract,profile:p.profile,readExactRecoveryReceipt:receipt.readExactRecoveryReceipt});
+   await readP7RestrictedSourceClock(source);await issuer.preflight();
+  }
   let authenticated:string|null=null;
   const match=async(c:P6PostCommittedScope)=>{
    const h=hash(c);if(authenticated===h)return;if(authenticated!==null)hold("ONE_ORIGINAL");
@@ -103,18 +111,24 @@ async function serve(e:NodeJS.ProcessEnv,role:PostRole){
   const s=await listenP7PostRole(x.paths.reviewer,x.scope,role,async q=>{
    await match(q.body.committed);
    if(q.op==="conditional"){
+    if(standalone)return hold("WITNESSED_REVIEW_FOR_STANDALONE_PACKET");
     if(!conditional||q.body.prePacketBase64!==prepared.conditionalPostSourceBinding.prePacketBase64)return hold("EXACT_CONDITIONAL_PRE_BINDING");
     const clock=await readP7RestrictedSourceClock(source),binding=readP6ConditionalPostBinding(prepared,conditional.compiled.trust,clock,q.body.committed.packet.githubRunId);
     return conditional.withPre(binding.prePacketBytes,async i=>privateP6ConditionalPostReviewEnvelope(await issueP6ConditionalPostReceipt({...i,committedPost:q.body.committed,postSigner:k})));
    }
+   if(q.op==="standalone"){
+    if(!standalone||!conditional)return hold("STANDALONE_REVIEW_FOR_WITNESSED_PACKET");
+    return issueP6StandaloneT6PostRoleReview({packet:prepared,resources:conditional,committedPost:q.body.committed,postSigner:k});
+   }
    if(conditional)return hold("CONDITIONAL_CANNOT_ENTER_NATIVE_SETTLEMENT");
+   if(!issuer)hold("NATIVE_SETTLEMENT_NOT_OPEN");
    if(q.op==="recovery")return (await issuePhase7CommittedPostRecoveryReceipt({env,source,scope:q.body.committed,priorAudit:q.body.priorAudit,signer:k})).privateWire;
-   if(q.op==="prepare")return issuer.prepare(q.body.committed);
-   if(q.op==="settlement")return (await issuer.issue(q.body)).privateWire;
+   if(q.op==="prepare")return issuer!.prepare(q.body.committed);
+   if(q.op==="settlement")return (await issuer!.issue(q.body)).privateWire;
    return hold("OPERATION");
   },conditional?20*60000:14*60000);
   await s.closed;
- }finally{await Promise.allSettled([sourcePool.end(),group.end(),conditional?.close()])}
+ }finally{await Promise.allSettled([sourcePool?.end(),group?.end(),conditional?.close()])}
 }
 async function stop(e:NodeJS.ProcessEnv){
  const dir=join(e.RUNNER_TEMP??"","p7-post-"+(e.GITHUB_RUN_ID??""));

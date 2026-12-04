@@ -213,6 +213,17 @@ export function verifyP6StandaloneT6PreAndIndependentReviews(trust:P6StandaloneT
  verifiedPreBundles.add(result);return result;
 }
 export function requireP6StandaloneT6PreReviewResult(result:object){if(!verifiedPreBundles.has(result))hold("VERIFIED_PRE_REVIEW_RESULT_REQUIRED");}
+/** Transfer only the signed standalone PRE and its two independent review
+ * wires across the existing protected local role boundary. Private parsed
+ * receipts stay non-enumerable; the receiver must verify these wires again
+ * under its own pinned trust before using them. */
+export function privateP6StandaloneT6PreReviewEnvelope(result:P6StandaloneT6PreReviewResult):P6StandaloneT6PreReviewWire{
+ requireP6StandaloneT6PreReviewResult(result);
+ return Object.freeze({preWire:Object.freeze({...result.privatePreWire}),independentReviews:Object.freeze({
+  sourceFreezeWire:Object.freeze({...result.privateIndependentReviews.sourceFreezeWire}),
+  missingT24Wire:Object.freeze({...result.privateIndependentReviews.missingT24Wire})
+ })});
+}
 /** Issue then independently re-verify a PRE receipt and the two review wires.
  * The returned receipt remains private for a later approved storage adapter. */
 export function issueP6StandaloneT6PreReceipt(trust:P6StandaloneT6ScheduleReceiptTrust,receipt:P6StandaloneT6PreReceipt,
@@ -222,7 +233,7 @@ export function issueP6StandaloneT6PreReceipt(trust:P6StandaloneT6ScheduleReceip
  requireP6StandaloneT6PreReviewResult(verified);
  return verified;
 }
-export type P6StandaloneT6ReceiptResult={status:string;endpoint:string;conditionalTierOnly:true;physicalGateOutCertified:false;trainingPublicationAuthorized:false;providerCalls:0;databaseWrites:0;missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED";readonly privatePrimaryBinaryOutcome:0|1;readonly privatePreReceipt:P6StandaloneT6PreReceipt;readonly privatePostReceipt:P6StandaloneT6PostReceipt;readonly privatePreWire:P5ConditionalScheduleWire;readonly privatePostWire:P5ConditionalScheduleWire;readonly privateCommit:P6StandaloneT6PreCommit;readonly privateIndependentReviews:{sourceFreeze:P6StandaloneT6IndependentReview;missingT24:P6StandaloneT6IndependentReview;sourceFreezeWire:P6StandaloneT6IndependentReviewWire;missingT24Wire:P6StandaloneT6IndependentReviewWire}};
+export type P6StandaloneT6ReceiptResult={status:string;endpoint:string;conditionalTierOnly:true;physicalGateOutCertified:false;trainingPublicationAuthorized:false;providerCalls:0;databaseWrites:0;missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED";readonly privatePrimaryBinaryOutcome:0|1;readonly privatePreReceipt:P6StandaloneT6PreReceipt;readonly privatePostReceipt:P6StandaloneT6PostReceipt;readonly privatePreWire:P5ConditionalScheduleWire;readonly privatePostWire:P5ConditionalScheduleWire;readonly privateCommit:P6StandaloneT6PreCommit;readonly privatePreReview:P6StandaloneT6PreReviewResult;readonly privateIndependentReviews:{sourceFreeze:P6StandaloneT6IndependentReview;missingT24:P6StandaloneT6IndependentReview;sourceFreezeWire:P6StandaloneT6IndependentReviewWire;missingT24Wire:P6StandaloneT6IndependentReviewWire}};
 /** Verify two independently signed future receipts and the actual PRE commit.
  * Source acquisition and durable settlement are separate operations. */
 export function verifyP6StandaloneT6ConditionalPair(trust:P6StandaloneT6ScheduleReceiptTrust,wire:P6StandaloneT6PairWire,now:string){
@@ -252,6 +263,7 @@ export function verifyP6StandaloneT6ConditionalPair(trust:P6StandaloneT6Schedule
   receiptSha256:standaloneT6ReceiptSha256(wire.postWire),preReviewSha256:standaloneT6ReceiptSha256(wire.preWire),committedPostScopeSha256:wire.committedPostScopeSha256},
   {privatePrimaryBinaryOutcome:{value:primaryBinaryOutcome},privatePreReceipt:{value:freezeJson(pre)},privatePostReceipt:{value:freezeJson(post)},
    privatePreWire:{value:Object.freeze({...wire.preWire})},privatePostWire:{value:Object.freeze({...wire.postWire})},privateCommit:{value:Object.freeze({...wire.commit})},
+   privatePreReview:{value:preBundle},
    privateIndependentReviews:{value:freezeJson({sourceFreeze,missingT24,sourceFreezeWire:Object.freeze({...wire.independentReviews.sourceFreezeWire}),missingT24Wire:Object.freeze({...wire.independentReviews.missingT24Wire})})}})) as unknown as P6StandaloneT6ReceiptResult;
  verifiedPairs.add(result);return result;
 }

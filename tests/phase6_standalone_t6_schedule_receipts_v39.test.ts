@@ -2,6 +2,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {describe,it,expect} from "vitest";
 import {signP6StandaloneT6PreReceipt,signP6StandaloneT6PostReceipt,signP6StandaloneT6SourceFreezeReview,signP6StandaloneT6MissingT24Review,
  standaloneT6ReceiptSha256,issueP6StandaloneT6PreReceipt,requireP6StandaloneT6PreReviewResult,verifyP6StandaloneT6ConditionalPair,
+ privateP6StandaloneT6PreReviewEnvelope,verifyP6StandaloneT6PreAndIndependentReviews,
  readP6StandaloneT6SchedulePolicy,
  type P6StandaloneT6SchedulePolicy,type P6StandaloneT6PreReceipt,type P6StandaloneT6PostReceipt,type P6StandaloneT6IndependentReview,
  type P6StandaloneT6IndependentReviews} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
@@ -75,6 +76,21 @@ describe("S012 standalone T6 signed conditional receipts",()=>{
   expect(Reflect.set(out.privatePostReceipt.observation,"sourceResponseSha256",sha("mutated"))).toBe(false);
   expect(Object.keys(JSON.parse(Buffer.from(f.preWire.bodyBase64,"base64").toString("utf8")).observation)).not.toContain("t24WitnessReceiptSha256");
   expect(JSON.stringify(out)).not.toMatch(/SQ78|serviceKey|scheduledRevisionMinutes/);
+ });
+ it("round-trips only signed standalone review wires across the protected process boundary",()=>{
+  const f=fixture(),issued=issueP6StandaloneT6PreReceipt(f.trust,f.pre,f.independentReviews,f.a.privateKey,t("05:40")),
+   envelope=privateP6StandaloneT6PreReviewEnvelope(issued),transported=JSON.parse(JSON.stringify(envelope)),
+   reverified=verifyP6StandaloneT6PreAndIndependentReviews(f.trust,transported,t("14:01"));
+  requireP6StandaloneT6PreReviewResult(reverified);
+  expect(Object.keys(envelope).sort()).toEqual(["independentReviews","preWire"]);
+  expect(Object.keys(envelope.independentReviews).sort()).toEqual(["missingT24Wire","sourceFreezeWire"]);
+  expect(JSON.stringify(envelope)).not.toContain("privatePreReceipt");
+  expect(reverified.privatePreReceipt.stage14TaskPacketSha256).toBe(f.pre.stage14TaskPacketSha256);
+  expect(reverified.privateIndependentReviews.sourceFreeze.kind).toBe("SOURCE_FREEZE");
+  expect(reverified.privateIndependentReviews.missingT24.kind).toBe("T24_MISSINGNESS");
+  const altered={...transported,independentReviews:{...transported.independentReviews,missingT24Wire:transported.independentReviews.sourceFreezeWire}};
+  expect(()=>verifyP6StandaloneT6PreAndIndependentReviews(f.trust,altered,t("14:01"))).toThrow(/SIGNATURE/);
+  expect(()=>privateP6StandaloneT6PreReviewEnvelope({...issued})).toThrow(/VERIFIED_PRE_REVIEW_RESULT_REQUIRED/);
  });
  it("preserves an observed sub-threshold schedule update as a true zero",()=>{
   const f=fixture(),post={...f.post,observation:{...f.post.observation,scheduledDepartureUtc:t("12:14")}};

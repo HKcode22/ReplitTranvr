@@ -13,12 +13,13 @@ import type {P6PostCommittedScope} from "./phase6ActualPostOutcomeObservability_
 import type {P7RecoverySelector} from "./phase7StoredPostRecoveryAdmission_v39";
 import type {P6ConditionalPostReviewTransport} from "./phase6ConditionalScheduleProtectedRuntime_v39";
 import type {P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleReceiptProducer_v39";
+import type {P6StandaloneT6PairWire} from "./phase6StandaloneT6ScheduleReceipts_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P7_LOCAL_POST_"+s)};
 const H=/^[a-f0-9]{64}$/,C=/^[a-f0-9]{40}$/,R=/^[1-9][0-9]{4,14}$/;
 const exact=(v:any,k:string[])=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===k.length&&k.every(x=>Object.hasOwn(v,x));
 type Scope={runId:string;codeSha:string;manifestSha256:string;rightsSha256:string;originalRunId:string;day:number;packetSha256:string};
 export type PostRole="reviewer"|"publisher";
-type Op="ready"|"stop"|"recovery"|"prepare"|"settlement"|"conditional"|"publish";
+type Op="ready"|"stop"|"recovery"|"prepare"|"settlement"|"conditional"|"standalone"|"publish";
 type Request={scope:Scope;op:Op;body:any;sha256:string};
 const bytes=(x:unknown)=>{const b=Buffer.from(JSON.stringify(x)+"\n");if(b.length>1024*1024)hold("FRAME_BOUND");return b};
 export function postLocalScope(e:NodeJS.ProcessEnv):Scope{
@@ -54,12 +55,13 @@ function validate(q:Request,s:Scope,role?:PostRole){
   const x=q.body.selector as P7ReviewSelector;p7ReviewPath(x);
   if(x.runDayIndex!==s.day||!["POST_RECOVERY","POST_SETTLEMENT"].includes(x.kind))hold("PUBLISH_SELECTOR");
  }else{
-  if(role==="publisher"||!["recovery","prepare","settlement","conditional"].includes(q.op))hold("OPERATION");
+  if(role==="publisher"||!["recovery","prepare","settlement","conditional","standalone"].includes(q.op))hold("OPERATION");
   assertCommitted(s,q.body?.committed);
   if(q.op==="recovery"&&(!exact(q.body,["committed","priorAudit"])||!exact(q.body.priorAudit,["sha256","observedAtUtc"])))hold("PRIOR_AUDIT");
   if(q.op==="prepare"&&!exact(q.body,["committed"]))hold("PREPARE");
   if(q.op==="settlement"&&(!exact(q.body,["committed","anchor","fragments","observedDbClockUtc"])||!Array.isArray(q.body.fragments)||q.body.fragments.length<1||q.body.fragments.length>3))hold("GROUP");
   if(q.op==="conditional"&&(!exact(q.body,["committed","prePacketBase64"])||typeof q.body.prePacketBase64!=="string"||q.body.prePacketBase64.length<400||q.body.prePacketBase64.length>94000||Buffer.from(q.body.prePacketBase64,"base64").toString("base64")!==q.body.prePacketBase64))hold("CONDITIONAL_ORIGINAL_PRE_BYTES");
+  if(q.op==="standalone"&&!exact(q.body,["committed"]))hold("STANDALONE_ORIGINAL_SCOPE");
  }
 }
 export async function callP7PostRole(path:string,scope:Scope,op:Op,body:any=null,timeout=45000){
@@ -105,6 +107,9 @@ export function openP7LocalConditionalPostTransport(e:NodeJS.ProcessEnv,call=cal
  return {async preflight(){await call(paths.reviewer,scope,"ready")},async issue(committed,prePacketBytes){
   assertCommitted(scope,committed);
   return await call(paths.reviewer,scope,"conditional",{committed,prePacketBase64:prePacketBytes.toString("base64")},120000) as P6ConditionalPostReviewEnvelope;
+ },async issueStandalone(committed){
+  assertCommitted(scope,committed);
+  return await call(paths.reviewer,scope,"standalone",{committed},120000) as P6StandaloneT6PairWire;
  }};
 }
 /** Recovery completion event has no workflow input selector. Reuse the

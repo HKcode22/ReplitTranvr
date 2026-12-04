@@ -52,6 +52,22 @@ function endpoint(raw,login,source,direct){
     (direct&&u.hostname.split(".")[0].endsWith("-pooler")))hold("RESTRICTED_TLS_ENDPOINT_OR_LOGIN_DRIFT");
  return raw;
 }
+function p6T24CustodyShape(custody){
+ return Boolean(custody?.independentT24CustodyTrustApproved===true&&H.test(custody.policySha256??"")&&
+  H.test(custody.reviewerFingerprintSha256??"")&&Number.isSafeInteger(custody.maximumRetentionHours)&&
+  custody.maximumRetentionHours>=1&&custody.maximumRetentionHours<=168&&iso(custody.policyValidFromUtc)&&
+  iso(custody.policyValidUntilUtc)&&custody.policyValidFromUtc<custody.policyValidUntilUtc);
+}
+function p6T24CustodyKeyMatches(custody){
+ try{
+  const pub=createPublicKey(custody.reviewerPublicKeyPem);
+  return pub.asymmetricKeyType==="ed25519"&&hash(pub.export({format:"der",type:"spki"}))===custody.reviewerFingerprintSha256;
+ }catch{return false;}
+}
+function p6T24CustodyCurrent(custody,clock){
+ return p6T24CustodyShape(custody)&&p6T24CustodyKeyMatches(custody)&&iso(clock)&&
+  clock>=custody.policyValidFromUtc&&clock<custody.policyValidUntilUtc;
+}
 /** The conditional publisher must have its separately pinned public
  * reviewer identity before SOURCE. Uncommissioned native-only policy
  * keeps the original behavior; never defer a known missing pin until
@@ -95,7 +111,7 @@ export function admitP6ConditionalLaterReviewer(env,p,t){
   f.schema!=="v39.phase5.conditional-pre-feature-review-policy.v1"||f.approved!==true||f.rightsSha256!==t.rightsSha256||
   f.protocolSha256!==d.protocolSha256||f.externalContentUseReviewSha256!==d.externalContentUseReviewSha256||
   d.reportedScheduleSemanticsSha256!==v.selectedTConfig?.semanticsEvidenceSha256||
-  (standalone!==null&&!H.test(standalone??""))||
+  (standalone!==null&&(!H.test(standalone??"")||standalone===d.protocolSha256))||
   day.schema!=="v39.phase6.delegated-later-day-append-review-policy.v1"||day.delegatedAutomatedLaterDayAppendApproved!==true||
   !["approvedCodeSha","manifestSha256","calendarSha256","releaseSha256","rightsSha256","laterReviewerFingerprintSha256","dayReviewerFingerprintSha256","queryReviewerFingerprintSha256"].every(k=>day[k]===v.dayAppendPolicy[k])||
   !sameP5ConditionalLaterReviewerScope(day.conditionalLaterPreScope,scope)||
@@ -113,7 +129,7 @@ export function admitP6ConditionalLaterReviewer(env,p,t){
 /** Existing exact source audit checks retained. The extra ROLE/key
  * credentials are limited to this follow-on step, never passed to the
  * original audit's admission or the paid SOURCE child. */
-export function admitP6NativeLaterRuntime(env,read,mode="committed"){
+export function admitP6NativeLaterRuntime(env,read,mode="committed",deferT24Publisher=false){
  const actorOnly=mode==="actor-preflight";
  if((!actorOnly&&env.P6_NATIVE_LATER_RUNTIME_ENABLED!=="1")||env.P6_NATIVE_LATER_RUNTIME_APPROVED!=="1"||
     env.AERODATABOX_API_KEY||env.RAPIDAPI_KEY||env.AERODATABOX_WEBHOOK_SECRET||
@@ -123,17 +139,24 @@ export function admitP6NativeLaterRuntime(env,read,mode="committed"){
  const c=admitP6PostcommitNativeAudit(auditEnv,read,mode);
  const policyBytes=Buffer.from(env.P6_NONPAID_DAILY_POLICY_BASE64,"base64"),p=JSON.parse(policyBytes.toString("utf8")),v=p.nativeLaterReview;
  const t=c.trust,day=v?.dayAppendPolicy,custody=v?.t24Custody;
+ const conditionalLaterReviewer=admitP6ConditionalLaterReviewer(env,p,t);
+ const standaloneNoT24=H.test(conditionalLaterReviewer?.scope?.independentlyApprovedStandaloneProtocolSha256??"");
+ // A separately approved standalone path does not depend on the T24 route.
+ // Readiness can defer T24 admission, and the actual follow-on does so only
+ // until its immutable SOURCE identifies the horizon. T24 checks still run
+ // before a T24 publisher is opened; this does not attest missingness.
+ const conditionalT24ReviewerDeferred=standaloneNoT24&&
+  (mode==="actor-preflight"||(mode==="committed"&&deferT24Publisher===true));
+ const conditionalT24Reviewer=conditionalT24ReviewerDeferred?null:admitP6ConditionalT24Reviewer(env,p,t);
  if(v?.approved!==true||v.privatePublicationApproved!==true||
     !LOGIN.test(v.expectedPublisherSessionLogin??"")||
     new Set([v.expectedPublisherSessionLogin,t.expectedReaderSessionLogin,preLogin,"phase5_p5_source_login_20261108"]).size!==4||
-    ![v.laterReviewerFingerprintSha256,v.frameSha256,v.configSha256,v.builderSha256,v.runAndRetentionEvidenceSha256,
-       custody?.policySha256,custody?.reviewerFingerprintSha256].every(x=>H.test(x??""))||
+    ![v.laterReviewerFingerprintSha256,v.frameSha256,v.configSha256,v.builderSha256,v.runAndRetentionEvidenceSha256].every(x=>H.test(x??""))||
     v.frameSha256!==p.frameSha256||v.configSha256!==p.configSha256||
     !iso(v.validFromUtc)||!iso(v.validUntilUtc)||v.validFromUtc>=v.validUntilUtc||
     !Number.isSafeInteger(v.maximumPrivateRetentionHours)||v.maximumPrivateRetentionHours<1||v.maximumPrivateRetentionHours>168||
-    !c.nativePreFeatureReview||!custody||custody.independentT24CustodyTrustApproved!==true||
-    !Number.isSafeInteger(custody.maximumRetentionHours)||custody.maximumRetentionHours<1||custody.maximumRetentionHours>168||
-    !iso(custody.policyValidFromUtc)||!iso(custody.policyValidUntilUtc)||custody.policyValidFromUtc>=custody.policyValidUntilUtc||
+    !c.nativePreFeatureReview||(!custody&&!standaloneNoT24)||
+    (!conditionalT24ReviewerDeferred&&custody&&!p6T24CustodyShape(custody))||
     v.selectedTConfig?.verifiedProviderNativeSchedule!==true||v.selectedTConfig.milestone!=="departure.scheduledTime.utc"||
     typeof v.selectedTConfig.version!=="string"||!v.selectedTConfig.version.trim()||!H.test(v.selectedTConfig.artifactHash??"")||
     day?.schema!=="v39.phase6.delegated-later-day-append-review-policy.v1"||day.delegatedAutomatedLaterDayAppendApproved!==true||
@@ -144,24 +167,21 @@ export function admitP6NativeLaterRuntime(env,read,mode="committed"){
     !Number.isSafeInteger(day.maximumIndexRevision)||day.maximumIndexRevision<2||day.maximumIndexRevision>1024||
     !iso(day.validFromUtc)||!iso(day.validUntilUtc)||day.validFromUtc>=day.validUntilUtc)
   hold("PINNED_DELEGATION_CUSTODY_OR_PUBLICATION_POLICY_DRIFT");
- try{
-  const pub=createPublicKey(custody.reviewerPublicKeyPem);
-  if(pub.asymmetricKeyType!=="ed25519"||hash(pub.export({format:"der",type:"spki"}))!==custody.reviewerFingerprintSha256)hold("CUSTODY_KEY_DRIFT");
- }catch{hold("CUSTODY_KEY_DRIFT");}
+ if(custody&&!conditionalT24ReviewerDeferred&&!p6T24CustodyKeyMatches(custody))hold("CUSTODY_KEY_DRIFT");
  const source=new URL(c.sourceUrl);
  const publisherUrl=endpoint(env.P6_PRIVATE_PUBLISHER_DATABASE_URL,v.expectedPublisherSessionLogin,source,true);
  const preUrl=endpoint(env.P5_V39_PRE_DATABASE_URL,preLogin,source,false);
  const laterReviewerKey=key(env.P6_PRIVATE_LATER_REVIEWER_KEY_BASE64,v.laterReviewerFingerprintSha256);
  const dayReviewerKey=key(env.P6_PRIVATE_DAY_REVIEWER_KEY_BASE64,t.dayReviewerFingerprintSha256);
- const dayPolicyBytes=Buffer.from(JSON.stringify(day)),conditionalT24Reviewer=admitP6ConditionalT24Reviewer(env,p,t),conditionalLaterReviewer=admitP6ConditionalLaterReviewer(env,p,t);
+ const dayPolicyBytes=Buffer.from(JSON.stringify(day));
  const nativeT24PolicyTransition=deriveP6NativeT24PolicyTransition(p);
- // Do not spend for a conditional-marked future day with only the native
- // actor chain ready. Missing conditional metadata transport is not an
- // optional feature: it would silently strand every conditional later PRE.
+ // A future conditional day needs its existing later-review path. The
+ // independently approved standalone protocol is the alternate authority
+ // for T6/T90; it does not inherit the T24 witness reviewer requirement.
  if(nativeT24PolicyTransition&&c.selector.runDayIndex>=nativeT24PolicyTransition.firstConditionalRunDayIndex&&
-    (!conditionalT24Reviewer||!conditionalLaterReviewer))hold("CONDITIONAL_PRESERVATION_CHAIN_NOT_READY");
+    (!conditionalLaterReviewer||(!conditionalT24Reviewer&&!standaloneNoT24)))hold("CONDITIONAL_PRESERVATION_CHAIN_NOT_READY");
  const conditionalDayBytes=conditionalLaterReviewer?Buffer.from(JSON.stringify(conditionalLaterReviewer.day)):null;
- return {auditEnv,c,v,custody,policyBytes,publisherUrl,preUrl,conditionalT24Reviewer,conditionalLaterReviewer,nativeT24PolicyTransition,
+ return {auditEnv,c,v,custody,policyBytes,publisherUrl,preUrl,conditionalT24Reviewer,conditionalT24ReviewerDeferred,conditionalLaterReviewer,nativeT24PolicyTransition,
   conditionalAppendApproval:conditionalDayBytes?{policyBytes:conditionalDayBytes,expectedPolicySha256:hash(conditionalDayBytes),dayReviewerKey,independentlyApprovedDelegatedDayAppend:true,noProviderCredentialsInSigner:true}:null,
   authority:{trust:t,policyBytes,expectedPolicySha256:env.P6_NONPAID_DAILY_POLICY_SHA256,
    independentDelegatedNativeReviewApproved:true,noProviderCredentialsInReviewer:true,laterReviewerKey},
@@ -229,23 +249,29 @@ export function requireP6ConditionalPreflightClock(x,clock,actorOnly){
  if(tr&&(!Number.isSafeInteger(day)||day<1||day>31))hold("CONDITIONAL_PREFLIGHT_DAY");
  if(tr&&day<tr.firstConditionalRunDayIndex)return;
  if(tr){
-  const f=x.c?.policy?.conditionalPreFeatureReview,t=x.conditionalT24Reviewer,l=x.conditionalLaterReviewer;
-  if(!f||f.approved!==true||!t||!l||!x.conditionalAppendApproval||
+  const f=x.c?.policy?.conditionalPreFeatureReview,t=x.conditionalT24Reviewer,l=x.conditionalLaterReviewer,
+   standalone=l?.scope?.independentlyApprovedStandaloneProtocolSha256;
+  const standaloneReady=H.test(standalone??"")&&standalone!==f?.protocolSha256;
+  if(!f||f.approved!==true||(!t&&!standaloneReady)||!l||!x.conditionalAppendApproval||
      !H.test(f.protocolSha256??"")||!H.test(f.externalContentUseReviewSha256??"")||
-     t.scope?.protocolSha256!==f.protocolSha256||l.scope?.protocolSha256!==f.protocolSha256||
-     t.scope?.externalContentUseReviewSha256!==f.externalContentUseReviewSha256||l.scope?.externalContentUseReviewSha256!==f.externalContentUseReviewSha256||
-     t.validFromUtc!==tr.conditionalEffectiveUtc||l.validFromUtc!==tr.conditionalEffectiveUtc||
-     !iso(t.validUntilUtc)||!iso(l.validUntilUtc)||!iso(l.day?.validFromUtc)||!iso(l.day?.validUntilUtc)||
+     (t&&(t.scope?.protocolSha256!==f.protocolSha256||t.scope?.externalContentUseReviewSha256!==f.externalContentUseReviewSha256||
+      t.validFromUtc!==tr.conditionalEffectiveUtc||!iso(t.validUntilUtc)))||
+     l.scope?.protocolSha256!==f.protocolSha256||l.scope?.externalContentUseReviewSha256!==f.externalContentUseReviewSha256||
+     l.validFromUtc!==tr.conditionalEffectiveUtc||!iso(l.validUntilUtc)||!iso(l.day?.validFromUtc)||!iso(l.day?.validUntilUtc)||
      l.day.validFromUtc!==tr.conditionalEffectiveUtc)hold("CONDITIONAL_PRESERVATION_CHAIN_NOT_READY");
  }
- if(x.conditionalT24Reviewer&&(clock>=x.conditionalT24Reviewer.validUntilUtc||(!actorOnly&&clock<x.conditionalT24Reviewer.validFromUtc)))hold("CONDITIONAL_T24_REVIEWER_CLOCK");
+ const standalone=x.conditionalLaterReviewer?.scope?.independentlyApprovedStandaloneProtocolSha256;
+ const standaloneReady=H.test(standalone??"")&&standalone!==x.c?.policy?.conditionalPreFeatureReview?.protocolSha256;
+ if(x.conditionalT24Reviewer&&!standaloneReady&&
+   (clock>=x.conditionalT24Reviewer.validUntilUtc||(!actorOnly&&clock<x.conditionalT24Reviewer.validFromUtc)))hold("CONDITIONAL_T24_REVIEWER_CLOCK");
  if(x.conditionalLaterReviewer&&(clock>=x.conditionalLaterReviewer.validUntilUtc||(!actorOnly&&clock<x.conditionalLaterReviewer.validFromUtc)))hold("CONDITIONAL_LATER_REVIEWER_CLOCK");
  if(tr&&clock>=x.conditionalLaterReviewer.day.validUntilUtc)hold("CONDITIONAL_PRESERVATION_CHAIN_NOT_READY");
 }
 export async function preflightP6NativeLaterRuntime(env){
  const actorOnly=env.V39_P5_CHILD_CONFIRM==="ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER";
  const x=admitP6NativeLaterRuntime(env,undefined,actorOnly?"actor-preflight":"committed");
- if(x.v.nativeT24ReviewApproved!==true||x.v.independentT24WitnessProtocolReviewed!==true||x.v.reviewedWitnessOnlyRole!=="phase5_fids_t24_witness_prod_20261107")hold("T24_WITNESS_PROTOCOL_NOT_APPROVED");
+ const standaloneNoT24=H.test(x.conditionalLaterReviewer?.scope?.independentlyApprovedStandaloneProtocolSha256??"");
+ if(!standaloneNoT24&&(x.v.nativeT24ReviewApproved!==true||x.v.independentT24WitnessProtocolReviewed!==true||x.v.reviewedWitnessOnlyRole!=="phase5_fids_t24_witness_prod_20261107"))hold("T24_WITNESS_PROTOCOL_NOT_APPROVED");
  const policy=parsePhase7ProtectedPrePolicy(env),local=p7LocalPreSocketPaths(env,false);
  const underlying=new pg.Pool({connectionString:x.preUrl,max:1,connectionTimeoutMillis:8000,query_timeout:25000,application_name:"p6_pre_spend_writer_privilege_check"});
  const pre=makeP5Stage28DedicatedRolePool(underlying,{group:"pre",reviewedDedicatedLogin:preLogin,forbiddenApplicationLogin:"phase5_runtime_application_login"});
@@ -253,7 +279,9 @@ export async function preflightP6NativeLaterRuntime(env){
  try{
   opened=openPhase7ProtectedPreResolver(env);
   const z=await inspectPhase7PreWriterRole(pre),clock=z.observedDbClockUtc;
-  for(const p of [x.v,x.v.dayAppendPolicy,{validFromUtc:x.custody.policyValidFromUtc,validUntilUtc:x.custody.policyValidUntilUtc}]){
+  const clocks=[x.v,x.v.dayAppendPolicy,...(x.custody&&!x.conditionalT24ReviewerDeferred?
+   [{validFromUtc:x.custody.policyValidFromUtc,validUntilUtc:x.custody.policyValidUntilUtc}]:[])];
+  for(const p of clocks){
    if(Date.parse(clock)>=Date.parse(p.validUntilUtc)||(!actorOnly&&Date.parse(clock)<Date.parse(p.validFromUtc)))hold("NATIVE_POLICY_CLOCK");
   }
   requireP6ConditionalPreflightClock(x,clock,actorOnly);
@@ -387,7 +415,7 @@ export function planP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIn
 }
 export async function runP6NativeLaterRuntime(env,phase7ProofPort){
  if(typeof phase7ProofPort?.readExactPermitProofs!=="function")hold("INDEPENDENT_PRE_PROOF_PORT_NOT_COMMISSIONED");
- const x=admitP6NativeLaterRuntime(env),t=x.c.trust,v=x.v;
+ const x=admitP6NativeLaterRuntime(env,undefined,"committed",true),t=x.c.trust,v=x.v;
  const publisher=new pg.Client({connectionString:x.publisherUrl,connectionTimeoutMillis:8000,query_timeout:35000,
   application_name:"p6_native_later_registry_publication"});
  const reader=new pg.Client({connectionString:x.c.readerUrl,connectionTimeoutMillis:8000,query_timeout:25000,
@@ -402,12 +430,25 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
   const handoff=actual.privateUnsignedPreReview;
   let features=actual.privateNativeFeatureReview;
   if(!handoff||handoff.runDayIndex!==x.c.selector.runDayIndex)hold("SOURCE_HANDOFF_MISSING");
+  if(x.conditionalT24ReviewerDeferred&&handoff.horizon==="T-24h"){
+   // No T24 write or even publisher connection before exact T24 admission.
+   // The later-source route must not inherit this publisher prerequisite.
+   x.conditionalT24Reviewer=admitP6ConditionalT24Reviewer(env,JSON.parse(x.policyBytes.toString("utf8")),t);
+   if(x.nativeT24PolicyTransition&&handoff.runDayIndex>=x.nativeT24PolicyTransition.firstConditionalRunDayIndex&&!x.conditionalT24Reviewer)
+    hold("CONDITIONAL_PRESERVATION_CHAIN_NOT_READY");
+   const reviewer=x.conditionalT24Reviewer,clock=actual.observedDbClockUtc;
+   if(reviewer&&(!iso(clock)||clock<reviewer.validFromUtc||clock>=reviewer.validUntilUtc))hold("CONDITIONAL_T24_REVIEWER_CLOCK");
+  }
   const report={status:"ACTUAL_SOURCE_TO_LATER_REVIEW_RUNTIME_NO_PAID_GO",runDayIndex:handoff.runDayIndex,horizon:handoff.horizon,
    candidateCount:handoff.reviewEntryCount,reviewedCount:0,committedShardCount:0,insertedPrivateRows:0,
    missingNativeOriginal:0,unresolvedT24:0,lateOrRetention:0,heldPages:0,providerCalls:0,phase6PaidGo:false,
    ...(actual.conditionalSourceReview?{conditionalSourceReview:actual.conditionalSourceReview}:{}),
    nativeReadback:p6NativeLaterReadbackDiagnostics(actual,handoff,features,v.nativeT24ReviewApproved)};
-  const nativeNeeded=Boolean(handoff.reviewEntryCount&&features?.matchedCount&&(handoff.horizon!=="T-24h"||v.nativeT24ReviewApproved===true));
+  const nativeCandidateNeeded=Boolean(handoff.reviewEntryCount&&features?.matchedCount&&(handoff.horizon!=="T-24h"||v.nativeT24ReviewApproved===true));
+  const nativeCustodyReady=p6T24CustodyCurrent(x.custody,actual.observedDbClockUtc);
+  const nativeNeeded=Boolean(nativeCustodyReady&&nativeCandidateNeeded);
+  if(nativeCandidateNeeded&&!nativeCustodyReady)report.nativePublicationStatus=x.custody?
+   "HELD_T24_CUSTODY_NOT_READY_STANDALONE_PATH_REMAINS_ELIGIBLE":"HELD_T24_CUSTODY_NOT_CONFIGURED_STANDALONE_PATH_REMAINS_ELIGIBLE";
   const conditionalT24Scope=x.conditionalT24Reviewer?.scope;
   const conditionalNeeded=Boolean(handoff.horizon==="T-24h"&&conditionalT24Scope&&actual.privateConditionalSourceReview?.privateFeatureDrafts.length);
   const conditionalLaterNeeded=Boolean(handoff.horizon!=="T-24h"&&x.conditionalLaterReviewer&&actual.privateConditionalSourceReview?.privateFeatureDrafts.length);

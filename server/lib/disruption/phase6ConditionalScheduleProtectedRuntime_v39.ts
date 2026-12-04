@@ -1,7 +1,7 @@
 /** Existing restricted actors, independently authenticated conditional POST
  * signatures and the existing durable store. No key in the paid consumer. */
 import {Pool,type PoolClient} from "pg";
-import {createHash,createPublicKey} from "node:crypto";
+import {createHash,createPublicKey,type KeyObject} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {compileP6ConditionalSchedulePolicy} from "./phase6ConditionalSchedulePolicyCompiler_v39";
 import {sameP6NeonDatabaseEndpoint} from "./phase6SameNeonEndpoint_v39";
@@ -12,11 +12,12 @@ import {assertP6ConditionalT24MetadataReader} from "./phase6LaterT24EvidenceBatc
 import {preflightPhase7ConditionalT6ScopedReader} from "./phase7PostScopedGroup_v39";
 import {assertPhase7DerivedStorageActor,hashPhase7DurableCandidate as hash} from "./phase7DurableDerivedBundleCandidate_v39";
 import {readP6ActualConditionalPreGroup,type P6ConditionalPreGroupInput,type P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleReceiptProducer_v39";
-import {readP6ActualStandaloneT6PreGroup,type P6StandaloneT6PreGroupInput} from "./phase6StandaloneT6PostReceiptProducer_v39";
+import {readP6ActualStandaloneT6PreGroup,issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope,type P6StandaloneT6PreGroupInput,type P6StandaloneT6ActualPostVerificationInput} from "./phase6StandaloneT6PostReceiptProducer_v39";
 import {readP6StandaloneT6SchedulePolicy,requireP6StandaloneT6PreReviewResult,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
 import type {P6ConditionalPreSourceScope} from "./phase6ConditionalScheduleReceipts_v39";
-import {readP6ConditionalPostBinding} from "./phase6ConditionalPostRequestBinding_v39";
-import {settleP7ActualConditionalSchedule} from "./phase7ConditionalScheduleSettlement_v39";
+import {readP6ConditionalPostBinding,readP6StandaloneT6PostBinding} from "./phase6ConditionalPostRequestBinding_v39";
+import {settleP7ActualConditionalSchedule,settleP7StandaloneT6ConditionalSchedule} from "./phase7ConditionalScheduleSettlement_v39";
+import type {P6StandaloneT6PairWire} from "./phase6StandaloneT6ScheduleReceipts_v39";
 import {admitPhase7ProtectedPostResolver,P7_POST_ACTORS} from "./phase7ProtectedPostResolver_v39";
 import type {P6PostCommittedScope} from "./phase6ActualPostOutcomeObservability_v39";
 import type {Phase7ConditionalPostConsumer} from "./phase7PostPreservationBridge_v39";
@@ -79,8 +80,35 @@ export function bindP6StandaloneT6PlanningSourceScope(compiled:ReturnType<typeof
   selectedTVersion:d.selectedTVersion,releaseSha256:s.reviewedReleaseSha256,providerContractSha256:s.providerContractSha256,slot:s.slot,
   cohortStartUtc:m.cohortStartUtc,serviceWindowStartUtc:s.expectedServiceWindowStartUtc,serviceWindowEndUtc:s.expectedServiceWindowEndUtc});
 }
+/** Receiver adapter: derive the source scope only after the transported
+ * standalone PRE and independent review signatures verify. The shared
+ * producer then re-reads the original POST and exact task/group through the
+ * existing protected read-only actors before rebuilding its private brand. */
+export function verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage(input:Omit<P6StandaloneT6ActualPostVerificationInput,"sourceScope"|"sourceScopeForPreReview">&{
+ compiled:ReturnType<typeof compileP6ConditionalSchedulePolicy>;page:any}){
+ const {compiled,page,...verification}=input;
+ return verifyP6StandaloneT6ActualPostEnvelope({...verification,sourceScopeForPreReview:preReview=>
+  bindP6StandaloneT6PlanningSourceScope(compiled,page,input.trust,preReview)});
+}
+/** Execute the existing local reviewer operation for a published standalone
+ * T6 packet. The same function is used by the socket role and synthetic
+ * end-to-end coverage, so packet binding, source scope and signed envelope
+ * cannot drift into separate implementations. */
+export async function issueP6StandaloneT6PostRoleReview(input:{packet:any;
+ resources:Pick<ReturnType<typeof openP6ConditionalPostReadResources>,"compiled"|"source"|"scoped">;
+ committedPost:P6PostCommittedScope;postSigner:KeyObject}):Promise<P6StandaloneT6PairWire>{
+ const {compiled,source,scoped}=input.resources,observedDbClockUtc=await readP7RestrictedSourceClock(source),
+  binding=readP6StandaloneT6PostBinding(input.packet,compiled,observedDbClockUtc,input.committedPost.packet.githubRunId),
+  sourceScope=bindP6StandaloneT6PlanningSourceScope(compiled,binding.page,binding.trust,binding.preReview),
+  issued=await issueP6StandaloneT6PostReceipt({trust:binding.trust,preReview:binding.preReview,sourcePool:source,scopedReader:scoped,
+   scopedReaderRole:P7_POST_ACTORS.scoped.role,contract:compiled.prePolicy.contract,profile:compiled.prePolicy.profile,
+   prePacketBytes:binding.prePacketBytes,sourceScope,committedPost:input.committedPost,postSigner:input.postSigner});
+ return privateP6StandaloneT6ActualPostEnvelope(issued);
+}
 export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
- const compiled=compileP6ConditionalSchedulePolicy(e);
+ // This shared POST opener accepts either independently approved route.
+ // Witnessed custody remains mandatory when the selected route uses it.
+ const compiled=compileP6ConditionalSchedulePolicy(e,undefined,true);
  if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||compiled.policyCommitmentSha256!==e.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256||
   e.ADB_AUTO_COLLECT!=="0"||e.NODE_TLS_REJECT_UNAUTHORIZED==="0"||e.DATABASE_URL||e.V39_DATABASE_RUNTIME_URL||e.P5_V39_PRE_DATABASE_URL||e.P6_PRIVATE_PUBLISHER_DATABASE_URL)hold("COMMISSIONED_RESTRICTED_SCOPE");
  const sourceUrl=url(e.V39_P5_SOURCE_DATABASE_URL,"phase5_p5_source_login_20261108"),login=e.P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN;
@@ -98,10 +126,12 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
   const actual:P6StandaloneT6PreGroupInput={...preResources,trust:input.trust,preReview:input.preReview,prePacketBytes:input.prePacketBytes,sourceScope};
   return readP6ActualStandaloneT6PreGroup(actual);
  };
+ const verifyStandalonePostEnvelope=async(input:Omit<P6StandaloneT6ActualPostVerificationInput,"sourcePool"|"scopedReader"|"scopedReaderRole"|"contract"|"profile"|"sourceScope"|"sourceScopeForPreReview">&{page:any})=>
+  verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage({...preResources,...input,compiled,page:input.page});
  const withPre=async<T>(prePacketBytes:Buffer,fn:(i:P6ConditionalPreGroupInput)=>Promise<T>):Promise<T>=>{
   const packet=JSON.parse(prePacketBytes.toString("utf8")),o=packet.conditionalSchedulePreReceipt?JSON.parse(Buffer.from(packet.conditionalSchedulePreReceipt.bodyBase64,"base64").toString("utf8")).observation:null;
-  const v=compiled.dailyPolicy.nativeLaterReview,cfg=v.selectedTConfig;
-  if(!o||!v.t24Custody||!cfg)hold("EXACT_PRE_WITNESS_SCOPE");
+  const v=compiled.dailyPolicy.nativeLaterReview,cfg=v?.selectedTConfig;
+  if(!compiled.witnessedT24CustodyApproved||!o||!v?.t24Custody||!cfg)hold("EXACT_PRE_WITNESS_SCOPE");
   const c=await metadata.connect();
   try{return await fn({...preResources,trust:compiled.trust,prePacketBytes,witnessMetadataPool:metadata,
    witnessCustody:{readerClient:c,trust:{...v.t24Custody,runDayIndex:o.runDayIndex,reviewedCodeSha:compiled.policy.reviewedCodeSha,
@@ -110,17 +140,20 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
     scope:{privateT24CustodyApproved:true,existingPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",expectedSessionLogin:login}}});}
   finally{c.release()}
  };
- const preflight=async(mode:"PRODUCTION"|"NONPAID_COMMISSION"="PRODUCTION")=>{
+ const preflight=async(mode:"PRODUCTION"|"NONPAID_COMMISSION"="PRODUCTION",tier:"WITNESSED"|"STANDALONE"="WITNESSED")=>{
+  if(tier==="WITNESSED"&&!compiled.witnessedT24CustodyApproved)hold("WITNESSED_T24_CUSTODY_NOT_APPROVED");
   const start=await readP7RestrictedSourceClock(source),clock=await preflightPhase7ConditionalT6ScopedReader(scoped,P7_POST_ACTORS.scoped.role,compiled.prePolicy.contract);
   const c=await metadata.connect();
   try{
    const final=await withP6DayEpochReadSnapshot(c,"packet",async()=>{
-    await assertP6ConditionalT24MetadataReader(c,login);return readP6DayEpochRestrictedReaderClock(c,login);
+    if(tier==="WITNESSED")await assertP6ConditionalT24MetadataReader(c,login);return readP6DayEpochRestrictedReaderClock(c,login);
    },hold);
    return assertP6ConditionalReadinessClock(e,compiled.policy,start,clock,final,mode);
   }finally{c.release(true)}
  };
- return {compiled,source,scoped,privateReader,metadata,withPre,readStandalonePre,preflight,async close(){await Promise.allSettled([rawSource.end(),scoped.end(),privateReader.end()])}};
+ const preflightStandalone=()=>preflight("PRODUCTION","STANDALONE");
+ return {compiled,source,scoped,privateReader,metadata,withPre,readStandalonePre,verifyStandalonePostEnvelope,preflight,preflightStandalone,
+  async close(){await Promise.allSettled([rawSource.end(),scoped.end(),privateReader.end()])}};
 }
 export async function preflightP7ConditionalBundleStore(writer:Pool,reader:Pool,expiryUtc:string){
  const expected=JSON.parse(readFileSync("data-collection/phase5b/reviews/v0116_expected_catalog.json","utf8"));
@@ -139,7 +172,8 @@ export async function preflightP7ConditionalBundleStore(writer:Pool,reader:Pool,
  }
  return observed;
 }
-export type P6ConditionalPostReviewTransport={preflight():Promise<void>;issue(scope:P6PostCommittedScope,prePacketBytes:Buffer):Promise<P6ConditionalPostReviewEnvelope>};
+export type P6ConditionalPostReviewTransport={preflight():Promise<void>;issue(scope:P6PostCommittedScope,prePacketBytes:Buffer):Promise<P6ConditionalPostReviewEnvelope>;
+ issueStandalone?(scope:P6PostCommittedScope):Promise<P6StandaloneT6PairWire>};
 export function assertP6ConditionalCommittedRecoveryScope(e:NodeJS.ProcessEnv,scope:P6PostCommittedScope){
  if(e.P6_PHASE7_POST_RECOVERY_CONFIRM!=="RECOVER_EXACT_COMMITTED_POST_NO_PROVIDER"||e.V39_PHASE6_PROCESS_ARMED!=="0"||
   scope.packet.githubRunId!==e.P6_PHASE7_ORIGINAL_POST_RUN_ID||scope.packet.githubRunId===e.GITHUB_RUN_ID||
@@ -147,22 +181,26 @@ export function assertP6ConditionalCommittedRecoveryScope(e:NodeJS.ProcessEnv,sc
 }
 export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packet:any,transport:P6ConditionalPostReviewTransport){
  if(Object.entries(e).some(([k,v])=>v&&/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k)))hold("CONSUMER_SIGNER_FORBIDDEN");
+ const witnessed=packet?.conditionalPostSourceBinding!==undefined,standalone=packet?.standaloneT6PostSourceBinding!==undefined;
+ if(witnessed===standalone)hold("EXACT_CONDITIONAL_PACKET_TIER");
  const admitted=admitPhase7ProtectedPostResolver(e),r=openP6ConditionalPostReadResources(e),urls=admitted.privateUrls;
  const writer=new Pool({connectionString:urls.writer,max:1,connectionTimeoutMillis:8000,query_timeout:20000}),reader=new Pool({connectionString:urls.reader,max:1,connectionTimeoutMillis:8000,query_timeout:20000});
  const close=async()=>{await Promise.allSettled([r.close(),writer.end(),reader.end()])};
  let exactPacketHash:string|null=null,finished=false;
  const readActualPre=async(p:any,prearm=false)=>{
-  const at=await readP7RestrictedSourceClock(r.source),b=readP6ConditionalPostBinding(packet,r.compiled.trust,at,p.githubRunId);
+  const at=await readP7RestrictedSourceClock(r.source),b:any=standalone?readP6StandaloneT6PostBinding(packet,r.compiled,at,p.githubRunId):readP6ConditionalPostBinding(packet,r.compiled.trust,at,p.githubRunId);
   if(hash(b.packet)!==hash(p))hold("EXACT_SIGNED_PACKET");
-  const actual=await r.withPre(b.prePacketBytes,readP6ActualConditionalPreGroup),now=Date.parse(actual.observedDbClockUtc);
-  const lower=prearm?Date.parse(b.assessmentWatermarkUtc)-b.policy.requestPolicy.prearmLeadSeconds*1000:Date.parse(p.postDispatchEarliestUtc);
+  const actual=standalone?await r.readStandalonePre({trust:b.trust,preReview:b.preReview,prePacketBytes:b.prePacketBytes,page:b.page}):
+   await r.withPre(b.prePacketBytes,readP6ActualConditionalPreGroup),now=Date.parse(actual.observedDbClockUtc);
+  const requestPolicy=standalone?r.compiled.policy.requestPolicy:b.policy.requestPolicy,
+   lower=prearm?Date.parse(b.assessmentWatermarkUtc)-requestPolicy.prearmLeadSeconds*1000:Date.parse(p.postDispatchEarliestUtc);
   if(now<lower||now>=Date.parse(p.postDispatchHardLatestUtc))hold("SIGNED_DISPATCH_CLOCK");
   const horizons=new Set(actual.privateFragments.map(f=>f.packet.rows[0].horizon));
   exactPacketHash=hash(p);
   return {observedDbClockUtc:actual.observedDbClockUtc,observedValidHorizonCount:horizons.size,missingPreHorizons:["T-24h","T-6h","T-90m"].filter(h=>!horizons.has(h as any))};
  };
  const consumer:Phase7ConditionalPostConsumer={outcomeTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",policySha256:r.compiled.policySha256,
-  async preflight(p){await r.preflight();await preflightP7ConditionalBundleStore(writer,reader,r.compiled.policy.researchExpiryUtc);await transport.preflight();await readActualPre(p,true)},readActualPre,
+  async preflight(p){await (standalone?r.preflightStandalone():r.preflight());await preflightP7ConditionalBundleStore(writer,reader,r.compiled.policy.researchExpiryUtc);await transport.preflight();await readActualPre(p,true)},readActualPre,
   async waitForDispatch(p){
    await this.preflight(p);
    await waitP7RestrictedSourceClockUntil(r.source,{targetUtc:p.postDispatchEarliestUtc,hardLatestUtc:p.postDispatchHardLatestUtc,
@@ -170,10 +208,21 @@ export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packe
   },
   async preserveConditionalCommitted(scope){
    if(finished||hash(scope.packet)!==exactPacketHash)hold("ONE_EXACT_COMMITTED_ORIGINAL_NO_REPLAY");finished=true;
-   const clock=await waitP7RestrictedSourceClockUntil(r.source,{targetUtc:packet.conditionalPostSourceBinding.assessmentWatermarkUtc,
+   const initial=await readP7RestrictedSourceClock(r.source),bound=standalone?readP6StandaloneT6PostBinding(packet,r.compiled,initial,scope.packet.githubRunId):
+    readP6ConditionalPostBinding(packet,r.compiled.trust,initial,scope.packet.githubRunId);
+   const clock=await waitP7RestrictedSourceClockUntil(r.source,{targetUtc:bound.assessmentWatermarkUtc,
     maxAheadMs:300000,maxElapsedMs:360000},()=>hold("FROZEN_W_WAIT_BOUND"));
-   const b=readP6ConditionalPostBinding(packet,r.compiled.trust,clock,scope.packet.githubRunId);
-   const issued=await transport.issue(scope,b.prePacketBytes);
+   if(standalone){
+    const b=readP6StandaloneT6PostBinding(packet,r.compiled,clock,scope.packet.githubRunId),issueStandalone=transport.issueStandalone;
+    if(!issueStandalone)hold("STANDALONE_REVIEWER_TRANSPORT_REQUIRED");
+    const envelope=await issueStandalone!(scope),issued=await r.verifyStandalonePostEnvelope({trust:b.trust,envelope,nowUtc:clock,
+     committedPost:scope,prePacketBytes:b.prePacketBytes,page:b.page});
+    const settled=await settleP7StandaloneT6ConditionalSchedule({trust:b.trust,issued,committedPost:scope,contract:r.compiled.prePolicy.contract,
+     profile:r.compiled.prePolicy.profile,bundleWriter:writer,bundleReader:reader});
+    if(settled.conditionalObserved!==1||settled.physicalObserved!==0)hold("EXACT_STANDALONE_T6_READBACK");
+    return {independentlyReadBack:true,sourceMappingPersisted:false,providerCalls:0,verifiedGroupCount:1,conditionalObserved:1,physicalObserved:0,observedAtUtc:settled.observedAtUtc};
+   }
+   const b=readP6ConditionalPostBinding(packet,r.compiled.trust,clock,scope.packet.githubRunId),issued=await transport.issue(scope,b.prePacketBytes);
    const settled=await settleP7ActualConditionalSchedule({trust:r.compiled.trust,issued,committedPost:scope,contract:r.compiled.prePolicy.contract,
     profile:r.compiled.prePolicy.profile,scopedReader:r.scoped,bundleWriter:writer,bundleReader:reader});
    if(settled.conditionalObserved!==1||settled.physicalObserved!==0)hold("EXACT_CONDITIONAL_READBACK");
@@ -181,8 +230,8 @@ export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packe
   }};
  const recoverCommitted=async(scope:P6PostCommittedScope)=>{
   assertP6ConditionalCommittedRecoveryScope(e,scope);
-  await r.preflight();await preflightP7ConditionalBundleStore(writer,reader,r.compiled.policy.researchExpiryUtc);await transport.preflight();
-  const clock=await readP7RestrictedSourceClock(r.source),binding=readP6ConditionalPostBinding(packet,r.compiled.trust,clock,scope.packet.githubRunId);
+  await (standalone?r.preflightStandalone():r.preflight());await preflightP7ConditionalBundleStore(writer,reader,r.compiled.policy.researchExpiryUtc);await transport.preflight();
+  const clock=await readP7RestrictedSourceClock(r.source),binding=standalone?readP6StandaloneT6PostBinding(packet,r.compiled,clock,scope.packet.githubRunId):readP6ConditionalPostBinding(packet,r.compiled.trust,clock,scope.packet.githubRunId);
   if(hash(binding.packet)!==hash(scope.packet)||exactPacketHash!==null||finished)hold("RECOVERY_EXACT_COMMITTED_PACKET");
   exactPacketHash=hash(binding.packet);
   // No pre-spend admission or paid window substitution. The isolated

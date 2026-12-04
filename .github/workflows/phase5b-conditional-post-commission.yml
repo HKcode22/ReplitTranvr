@@ -10,10 +10,13 @@ on:
       - 'scripts/v39_phase5b_hosted_day8_publication_admission_v39.mjs'
       - 'scripts/v39_phase5b_conditional_post_commission*'
       - 'scripts/v39_phase6_conditional_post_*'
+      - 'scripts/v39_phase7_local_post_review_roles_v39.ts'
       - 'server/lib/disruption/phase6Conditional*'
       - 'server/lib/disruption/phase7Conditional*'
       - 'tests/phase6_conditional_schedule_producer_v39.test.ts'
       - 'tests/phase6_conditional_schedule_producer_integration_v39.test.ts'
+      - 'tests/phase6_standalone_t6_post_producer_v39.test.ts'
+      - 'tests/fixtures/phase6_standalone_t6_post_fixture_v39.ts'
   push:
     branches: [main]
     paths:
@@ -22,10 +25,13 @@ on:
       - 'scripts/v39_phase5b_source_only_successor_owner.sh'
       - 'scripts/v39_phase5b_conditional_post_commission*'
       - 'scripts/v39_phase6_conditional_post_*'
+      - 'scripts/v39_phase7_local_post_review_roles_v39.ts'
       - 'server/lib/disruption/phase6Conditional*'
       - 'server/lib/disruption/phase7Conditional*'
       - 'tests/phase6_conditional_schedule_producer_v39.test.ts'
       - 'tests/phase6_conditional_schedule_producer_integration_v39.test.ts'
+      - 'tests/phase6_standalone_t6_post_producer_v39.test.ts'
+      - 'tests/fixtures/phase6_standalone_t6_post_fixture_v39.ts'
   workflow_dispatch:
     inputs:
       confirm:
@@ -64,7 +70,7 @@ jobs:
           cache: npm
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Conditional producer signatures clocks scope and workflow contracts
-        run: npx --no-install vitest run tests/phase6_conditional_schedule_producer_v39.test.ts tests/phase6_conditional_schedule_producer_integration_v39.test.ts
+        run: npx --no-install vitest run tests/phase6_conditional_schedule_producer_v39.test.ts tests/phase6_conditional_schedule_producer_integration_v39.test.ts tests/phase6_standalone_t6_post_producer_v39.test.ts
   verify-conditional-post-commission:
     if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm == 'VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER' }}
     environment: phase6-protected-runtime
@@ -206,6 +212,10 @@ jobs:
       P6_NATIVE_POST_POLICY_BASE64: ${{ secrets.P6_NATIVE_POST_POLICY_BASE64 }}
       P6_NATIVE_POST_POLICY_SHA256: ${{ secrets.P6_NATIVE_POST_POLICY_SHA256 }}
       P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 }}
+      P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64 }}
+      P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64: ${{ secrets.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64 || '' }}
+      P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256: ${{ secrets.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256 || '' }}
+      P6_STANDALONE_T6_PRE_REVIEW_BASE64: ${{ secrets.P6_STANDALONE_T6_PRE_REVIEW_BASE64 || '' }}
       P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
       P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 }}
       P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 }}
