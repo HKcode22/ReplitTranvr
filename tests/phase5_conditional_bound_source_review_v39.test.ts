@@ -507,6 +507,32 @@ describe("source-bound conditional service preparation",()=>{
   await expect(issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,independent.map(r=>({...r,taskPacketSha256:hd("foreign task")})))).rejects.toThrow("STANDALONE_INDEPENDENT_REVIEW_SET");
   const badIndependent=independent.map(r=>({...r,reviews:{...r.reviews,missingT24Wire:{...r.reviews.missingT24Wire,signatureBase64:Buffer.alloc(64).toString("base64")}}}));
   await expect(issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,badIndependent)).rejects.toThrow("SIGNATURE");
+  // Exercise the production resolver's optional standalone publication
+  // handoff, rather than separately invoking the two issuers only. The
+  // SQL ports here remain deterministic fixtures; the signatures, permit,
+  // final packet and roster bytes use the actual implementation.
+  for(const missingness of ["ABSENT","UNRESOLVED"] as const){
+   let calls=0,issuedCount=-1;
+   const resolved=await resolveP7ConditionalPublicationPage({...sharedArgs,pool:freshSource(),env:stableEnv,
+    port:{readExactPermitProofs:async(permits:readonly P5Stage14SingleFlightPrePermit[])=>{
+      expect(permits.map(hashPhase7DurableCandidate)).toEqual([proofKey]);
+      return new Map([[proofKey,finalProof]]);
+     },publishStandaloneT6PreReviews:async(permits:readonly P5Stage14SingleFlightPrePermit[],taskPage:Parameters<typeof issueP5StandaloneT6FinalPreReviews>[2])=>{
+      calls++;
+      expect(permits.map(hashPhase7DurableCandidate)).toEqual([proofKey]);
+      expect(taskPage).toEqual(finalPage);
+      const reviews=await issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,taskPage,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,
+       missingness==="ABSENT"?noCustody:existingUnverified);
+      const signed=await issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,taskPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,reviews);
+      issuedCount=signed.length;
+      for(const row of signed)expect(verifyP6StandaloneT6PreAndIndependentReviews(standaloneTrust,row.wire,t("05:04")).privatePreReceipt.stage14TaskPacketSha256).toBe(finalPacket.packetSha256);
+      return {committedCount:signed.length};
+     }}});
+   expect(calls).toBe(1);expect(issuedCount).toBe(missingness==="ABSENT"?1:0);
+   expect(resolved.privateAttachedPackets[0].packetSha256).toBe(finalPacket.packetSha256);
+   expect(resolved.privateAttachedPackets[0].packetBytes).toEqual(finalPacket.packetBytes);
+   expect(JSON.stringify(resolved)).not.toContain(finalProof.payloadBase64);
+  }
   const packet=attachedPage.privateAttachedPackets[0];
   expect(packet.packetSha256).toBe(hd(packet.packetBytes));
   expect(JSON.stringify(packet)).not.toMatch(/SQ78|payloadBase64|privatePermit/);
