@@ -13,7 +13,7 @@ ROLD=879494843b02699ef3e3bebd0acd8f6ddf9551d0
 RH=b2dec744491d5438a8041adc38f74d9fcc9f3b64
 H="${2:-}"
 ENV=phase6-protected-runtime
-B=8df852a34c08ba91a6b3a0441b2718579901a5ca
+B=9bc4bb025830c0e83602a6ced8005e443b5710c5
 stage=ADMISSION
 hold(){ echo "HOLD_P5B_COORDINATED_CUTOVER stage=$stage reason=$1" >&2;exit 2; }
 trap 'echo "P5B_CUTOVER_INTERRUPTED stage=$stage; inspect exact PR and pins; no automatic paid resume" >&2' ERR

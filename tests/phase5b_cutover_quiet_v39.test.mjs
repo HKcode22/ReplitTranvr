@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 const text=readFileSync(new URL("../scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh",import.meta.url),"utf8");
+const retentionBaseline=readFileSync(new URL("../scripts/v39_phase5b_full_retention_baseline_owner.sh",import.meta.url),"utf8");
 const functions=text.split("# BEGIN TESTED QUIET FUNCTIONS\n")[1].split("# END TESTED QUIET FUNCTIONS")[0];
 const coordinatedCi=text.slice(text.indexOf("\nci(){")+1,text.indexOf("\n# BEGIN TESTED QUIET FUNCTIONS"));
 const coordinatedCiHead="f".repeat(40);
@@ -509,7 +510,7 @@ test("T217 postmerge-only reuse of pinned baseline is fail-closed and does not e
  const script="scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh";
  const a=text.split("# BEGIN EXACT POSTMERGE RETENTION ONLY\n")[1]?.split("# END EXACT POSTMERGE RETENTION ONLY")[0];
  assert.ok(a,"missing current-main baseline mode");
- assert.ok(text.includes("B=8df852a34c08ba91a6b3a0441b2718579901a5ca"));
+ assert.ok(text.includes("B=9bc4bb025830c0e83602a6ced8005e443b5710c5"));
  for(const v of [
   '[[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED',
   'guard_baseline_scope "$H"',
@@ -533,7 +534,9 @@ test("T217 postmerge-only reuse of pinned baseline is fail-closed and does not e
 test("T217 exact-current-main owner mode calls baseline selector and rejects main, paid-route, override and blob drift",()=>{
  // Hermetic fake helper checks selector arguments; production independently
  // validates the SHA-256 Git blob before executing its existing real helper.
- const SHA="a".repeat(40),B="8df852a34c08ba91a6b3a0441b2718579901a5ca";
+ const SHA="a".repeat(40),B="9bc4bb025830c0e83602a6ced8005e443b5710c5";
+ const actualBlob=spawnSync("git",["hash-object","scripts/v39_phase5b_full_retention_baseline_owner.sh"],{encoding:"utf8",timeout:5000});
+ assert.equal(actualBlob.status,0,actualBlob.stderr);assert.equal(actualBlob.stdout.trim(),B);
  const fake='#!/usr/bin/env bash\nset -Eeuo pipefail\n[[ "$1" == ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE ]]\n[[ "$2" == "$MOCK_SHA" ]]\necho MOCK_BASELINE_SELECTED_NOT_EXECUTED\n';
  function toB64(s){
   const abc="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -545,7 +548,7 @@ test("T217 exact-current-main owner mode calls baseline selector and rejects mai
   }
   return z;
  }
- const shell="set -Eeuo pipefail\ngh(){\n case \"$1:$2\" in\n  api:user) printf 'HKcode22\\n';;\n  api:repos/HKcode22/ReplitTranvr/git/ref/heads/main) printf '%s\\n' \"$MOCK_MAIN\";;\n  api:repos/HKcode22/ReplitTranvr/git/blobs/8df852a34c08ba91a6b3a0441b2718579901a5ca) printf '%s\\n' \"$MOCK_HELPER_B64\";;\n  api:--paginate)\n   [[ \"$3\" == --slurp ]] || return 19\n   case \"$4\" in\n    *ReplitTranvr/environments/phase6-protected-runtime/variables*) printf '%s\\n' \"$MOCK_TARGET_ENV\";;\n    *ReplitTranvr/actions/variables*) printf '%s\\n' \"$MOCK_TARGET\";;\n    *TravnrClockRelay/environments/*) printf '%s\\n' \"$MOCK_RELAY_ENV\";;\n    *TravnrClockRelay/actions/variables*) printf '%s\\n' \"$MOCK_RELAY\";;\n    *) return 19;; esac;;\n  *) echo UNEXPECTED_GH_OWNER_OPERATION >&2;return 19;;\n esac\n}\ngit(){\n if [[ \"$1\" == hash-object && \"$2\" == */baseline.sh ]];then\n  printf '%s\\n' \"$MOCK_HASH\"\n else\n  echo UNEXPECTED_GIT_OWNER_OPERATION >&2;return 19\n fi\n}\nexport -f gh git\nbash scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY \"$MOCK_SHA\"";
+ const shell="set -Eeuo pipefail\ngh(){\n case \"$1:$2\" in\n  api:user) printf 'HKcode22\\n';;\n  api:repos/HKcode22/ReplitTranvr/git/ref/heads/main) printf '%s\\n' \"$MOCK_MAIN\";;\n  api:repos/HKcode22/ReplitTranvr/git/blobs/9bc4bb025830c0e83602a6ced8005e443b5710c5) printf '%s\\n' \"$MOCK_HELPER_B64\";;\n  api:--paginate)\n   [[ \"$3\" == --slurp ]] || return 19\n   case \"$4\" in\n    *ReplitTranvr/environments/phase6-protected-runtime/variables*) printf '%s\\n' \"$MOCK_TARGET_ENV\";;\n    *ReplitTranvr/actions/variables*) printf '%s\\n' \"$MOCK_TARGET\";;\n    *TravnrClockRelay/environments/*) printf '%s\\n' \"$MOCK_RELAY_ENV\";;\n    *TravnrClockRelay/actions/variables*) printf '%s\\n' \"$MOCK_RELAY\";;\n    *) return 19;; esac;;\n  *) echo UNEXPECTED_GH_OWNER_OPERATION >&2;return 19;;\n esac\n}\ngit(){\n if [[ \"$1\" == hash-object && \"$2\" == */baseline.sh ]];then\n  printf '%s\\n' \"$MOCK_HASH\"\n else\n  echo UNEXPECTED_GIT_OWNER_OPERATION >&2;return 19\n fi\n}\nexport -f gh git\nbash scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY \"$MOCK_SHA\"";
  const pages=x=>JSON.stringify([{total_count:Object.keys(x).length,variables:Object.entries(x).map(([name,value])=>({name,value}))}]);
  const run=(patch={})=>{
   const target={P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:patch.MOCK_PAID_POST??"false",
@@ -579,6 +582,33 @@ test("T217 exact-current-main owner mode calls baseline selector and rejects mai
   assert.match(bad.stderr,new RegExp("HOLD_P5B_COORDINATED_CUTOVER stage=POSTMERGE_FULL_RETENTION_BASELINE reason="+reason));
   assert.doesNotMatch(bad.stdout,/MOCK_BASELINE_SELECTED_NOT_EXECUTED|P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE/);
  }
+});
+
+test("T217 exact retention job success does not depend on optional GitHub step details",()=>{
+ const predicate=retentionBaseline.match(/jq -e --arg h "\$H" --argjson id "\$rid" '([\s\S]*?)'\s+<<<"\$j"/)?.[1];
+ assert.ok(predicate,"missing exact dual-job evidence predicate");
+ const head="a".repeat(40),id=47246178635;
+ const job=(name,extra={})=>({name,head_sha:head,run_id:id,run_attempt:1,status:"completed",conclusion:"success",...extra});
+ const primary=job("primary-fids-expiry"),phase7=job("phase7-expiry");
+ const verify=(jobs,total=jobs.length)=>spawnSync("jq",["-e","--arg","h",head,"--argjson","id",String(id),predicate],{
+  encoding:"utf8",input:JSON.stringify({total_count:total,jobs}),timeout:5000
+ });
+ for(const rows of [
+  [primary,phase7],
+  [{...primary,steps:[]},{...phase7,steps:[]}],
+  [{...primary,steps:[{name:"Verify exact main and execute only bounded primary FIDS expiry",conclusion:"success"}]},
+   {...phase7,steps:[{name:"Bounded derived research and temporary link due-only expiry",conclusion:"success"}]}]
+ ])assert.equal(verify(rows).status,0,verify(rows).stderr);
+ for(const [rows,total] of [
+  [[primary],2],
+  [[primary,phase7],3],
+  [[primary,{...phase7,name:"unexpected-job"}],2],
+  [[primary,{...phase7,head_sha:"b".repeat(40)}],2],
+  [[primary,{...phase7,run_id:id+1}],2],
+  [[primary,{...phase7,run_attempt:2}],2],
+  [[primary,{...phase7,conclusion:"failure"}],2],
+  [[primary,{...phase7,status:"in_progress",conclusion:null}],2]
+ ])assert.notEqual(verify(rows,total).status,0,JSON.stringify(rows));
 });
 
 
