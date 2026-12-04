@@ -185,7 +185,7 @@ export async function persistP5ReviewedT24PreAndIndependentWitness(
  try{
   observed=await persistP5T24SeparateTransactionWitness(witnessPool,{
    ...witness,expectedSnapshotId:saved.committedSnapshotId
-  });
+  },saved.postCommitDbClockAtUtc);
  }catch(error){
   // The PRE may be committed even if witness failed or had ambiguous COMMIT.
   // Never blindly replay the two-step operation; independent read-only

@@ -458,6 +458,29 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
   }
   console.log("F008_F048_REAL_PG16_WITNESS_BEGIN_ROLLBACK_ACK_NO_REPLAY_PASS");
  });
+ witnessIt("F033/F008: Stage17 refuses a regressed clock from Stage14 readback before any witness INSERT",async()=>{
+  const prior=(await admin.query("SELECT clock_timestamp() AS at")).rows[0].at as Date;
+  const before=(await admin.query("SELECT count(*)::int n FROM clean.phase5_t24_postcommit_witness_v39")).rows[0].n;
+  let inserts=0,rollbacks=0;
+  const faulty={connect:async()=>{
+   const client=await witnessWriter.connect();
+   return new Proxy(client,{get(target,key){
+    if(key==="query")return async(sql:string,...args:unknown[])=>{
+     if(sql.startsWith("INSERT INTO clean.phase5_t24_postcommit_witness_v39"))inserts++;
+     if(sql==="ROLLBACK")rollbacks++;
+     const result=await Reflect.apply(target.query,target,[sql,...args]);
+     if(sql.startsWith("SELECT current_database() AS db,current_user AS actor,"))
+      return {...result,rows:result.rows.map((row:Record<string,unknown>)=>({...row,now:new Date(prior.getTime()-1000)}))};
+     return result;
+    };
+    const value=Reflect.get(target,key);return typeof value==="function"?value.bind(target):value;
+   }});
+  }};
+  await expect(persistP5T24SeparateTransactionWitness(faulty,witnessPermit,prior.toISOString())).rejects.toThrow("PRE_TO_WITNESS_CLOCK_REGRESSION");
+  expect(inserts).toBe(0);expect(rollbacks).toBe(1);
+  expect((await admin.query("SELECT count(*)::int n FROM clean.phase5_t24_postcommit_witness_v39")).rows[0].n).toBe(before);
+  console.log("F033_F008_REAL_PG16_PRE_TO_WITNESS_CLOCK_REGRESSION_REFUSED");
+ });
  witnessIt("refuses replay or wrong database role and cannot rewrite witness",async()=>{
   await expect(persistP5T24SeparateTransactionWitness(
    witnessWriter,witnessPermit))

@@ -120,9 +120,14 @@ function inDueWindow(now:Date,cutoff:Date){
   HOLD("MISSED_T24_COMMIT_WITNESS_NO_BACKFILL");
 }
 export async function persistP5T24SeparateTransactionWitness(
- pool:Pick<Pool,"connect">,p:P5Stage17T24WitnessPermit
+ pool:Pick<Pool,"connect">,p:P5Stage17T24WitnessPermit,
+ // Internal handoff from the actual Stage14 result. Legacy independent
+ // callers still verify the same stored PRE and witness without this hint.
+ preReadbackUtc?:string
 ):Promise<P5Stage17WitnessResult>{
  const cutoff=validPermit(p);
+ const preReadback=preReadbackUtc===undefined?undefined:validateUTC(preReadbackUtc,"PRE_READBACK_CLOCK_INVALID").getTime();
+ if(preReadback!==undefined&&preReadback>=cutoff.getTime())HOLD("PRE_READBACK_AFTER_CUTOFF");
  if(!pool||typeof pool.connect!=="function")
   HOLD("MISSING_RESTRICTED_WITNESS_ROLE_POOL");
  const c:PoolClient=await pool.connect();
@@ -153,6 +158,7 @@ export async function persistP5T24SeparateTransactionWitness(
     ident.source_write!==false)
     HOLD("NOT_STRICTLY_INDEPENDENT_WITNESS_ONLY_ROLE");
   const first=dt(ident.now,"DB_NOW");
+  if(preReadback!==undefined&&first.getTime()<preReadback)HOLD("PRE_TO_WITNESS_CLOCK_REGRESSION");
   inDueWindow(first,cutoff);
   await c.query(
    "SELECT pg_advisory_xact_lock(hashtext('phase5-t24-witness'),hashtext($1))",
@@ -193,6 +199,10 @@ export async function persistP5T24SeparateTransactionWitness(
    "DB_BEFORE_WITNESS_COMMIT");
   if(stamped.getTime()<first.getTime()||beforeCommit.getTime()<stamped.getTime())
    HOLD("WITNESS_WRITE_CLOCK_REGRESSION");
+  // Match the existing unsigned receipt's strictly later witness clock
+  // before COMMIT, rather than persisting an unusable witness.
+  if(preReadback!==undefined&&stamped.getTime()<=preReadback)
+   HOLD("PRE_TO_WITNESS_CLOCK_REGRESSION");
   inDueWindow(beforeCommit,cutoff);
   commitStarted=true;
   await c.query("COMMIT");
