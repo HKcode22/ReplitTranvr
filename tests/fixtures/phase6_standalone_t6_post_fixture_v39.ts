@@ -6,6 +6,8 @@ import type {Phase7DerivedReleaseContract} from "../../server/lib/disruption/pha
 import type {Phase7ReviewedTransformationProfile} from "../../server/lib/disruption/phase7ReviewedSourceTransformation_v39";
 import {hashPhase7DurableCandidate as hash} from "../../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import * as receiptFns from "../../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
+import {addCanonicalFidsEnvelopeHashV39} from "../../server/lib/disruption/fidsEnvelopeCanonical_v39";
+import {p5ConditionalStage14Id} from "../../server/lib/disruption/phase5ConditionalServiceIdentity_v39";
 
 const sha=(v:string|Buffer)=>createHash("sha256").update(v).digest("hex");
 
@@ -13,7 +15,7 @@ const sha=(v:string|Buffer)=>createHash("sha256").update(v).digest("hex");
  * V0116 settlement test. Optional clock shifts keep the real PG writer's
  * clock inside the same signed freshness window without changing the fixture
  * geometry or acceptance rules. */
-export function phase6StandaloneT6PostFixture(standaloneReview:Record<string,unknown>={},postObservationUtc?:string){
+export function phase6StandaloneT6PostFixture(standaloneReview:Record<string,unknown>={},postObservationUtc?:string,bindSyntheticOriginal=false){
  const shiftMs=postObservationUtc?Date.parse(postObservationUtc)-Date.parse("2035-11-25T14:00:01.000Z"):0,
   at=(value:string)=>new Date(Date.parse(value)+shiftMs).toISOString(),
   stamp=(h:string)=>at("2035-11-25T"+h+":00.000Z"),
@@ -26,8 +28,23 @@ export function phase6StandaloneT6PostFixture(standaloneReview:Record<string,unk
   profile:Phase7ReviewedTransformationProfile={schema:"v39.phase7.reviewed-source-transformation.v1",version:"v01",featureDictionarySha256:H("dict"),termsReviewSha256:H("terms"),derivedWorkReviewSha256:H("work"),mappingExpiryHours:24,approvedForUse:true,fields:[]},
   groupId="12345678-1234-4123-8123-123456789abc",row={horizon:"T-6h" as const,cohortBucket:1,split:"train" as const,featureBuckets:{context_bin:1},labelBuckets:{delay_bin:null},missingness:{context_bin:false,delay_bin:true},qualityFlags:0,censoring:"not_due" as const},
   packet=buildPhase7DerivedReleasePacket(contract,[row],groupId),packetBytes=Buffer.from(serializePhase7DerivedReleasePacket(contract,packet)),originalPacketSha256=sha(packetBytes),
-  serviceKey="leg:g5a:"+H("service"),queryDigestSha256=H("query"),frameSha256=H("frame"),sourceQueryId="c23e4567-e89b-42d3-a456-426614174013",
-  sourceResponseSha256=H("pre response"),sourceBodySha256=H("pre body"),task={
+  serviceKey=bindSyntheticOriginal?p5ConditionalStage14Id({carrier:"SQ",number:"78",origin:"WSSS",destination:"YSSY"},stamp("10:00")):"leg:g5a:"+H("service"),
+  queryDigestSha256=H("query"),frameSha256=H("frame"),sourceQueryId="c23e4567-e89b-42d3-a456-426614174013",
+  preMember={number:"SQ78",codeshareStatus:"IsOperator",isCargo:false,airline:{icao:"SIA"},departure:{airport:{icao:"WSSS"},scheduledTime:{utc:stamp("12:00")}},arrival:{airport:{icao:"YSSY"}},status:"Expected"},
+  originalBody=Buffer.from(JSON.stringify({departures:[preMember],arrivals:[]})),
+  original=addCanonicalFidsEnvelopeHashV39({airport:"WSSS",fromLocal:new Date(Date.parse(stamp("11:00"))+28800000).toISOString().slice(0,16),
+   toLocal:new Date(Date.parse(stamp("15:00"))+28800000).toISOString().slice(0,16),ianaTimezone:"Asia/Singapore",
+   phase5PopulationIdentityVersion:"P5_CANONICAL_SHA256_V1",
+   fidsRequestContract:{schema:"v39.fids-request-frame.application-intent.v1",endpointKind:"airport_local_fids",direction:"Departure",airportIcao:"WSSS",
+    fromLocal:new Date(Date.parse(stamp("11:00"))+28800000).toISOString().slice(0,16),toLocal:new Date(Date.parse(stamp("15:00"))+28800000).toISOString().slice(0,16),
+    openapiSha256:H("provider"),withLeg:true,withCargo:false,withPrivate:false,withCancelled:true,withCodeshared:true,withLocation:false,
+    phase5ConditionalService:{cohortStartUtc:stamp("10:00"),protocolSha256:H("protocol")}},
+   payloadRepresentation:"RECONSTRUCTED_RESPONSE_JSON_NOT_VERBATIM_HTTP_BYTES",originalHttpWireBytesPreserved:false,originalDecodedEntityBodyPreserved:true,
+   originalDecodedEntityBodyEvidence:{schema:"v39.fids-fetch-decoded-source-body.v1",representation:"FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE",
+    bodySha256:sha(originalBody),bodyLengthBytes:originalBody.length,bodyBase64:originalBody.toString("base64")},
+   departures:[preMember],arrivals:[],fetchedAtUtc:stamp("05:00")}),
+  sourceResponseSha256=bindSyntheticOriginal?sha(JSON.stringify(original)):H("pre response"),
+  sourceBodySha256=bindSyntheticOriginal?sha(originalBody):H("pre body"),task={
    schema:"v39.phase5.github-conditional-standalone-later-pre-asof-reviewed.v1",reviewedCodeSha:"0123456789abcdef0123456789abcdef01234567",
    prePermit:{flightInstanceId:serviceKey,horizon:"T-6h",selectedTNativeUtc:stamp("12:00"),identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",
     reviewedProtocolAmendmentSha256:H("protocol"),expectedSourcePopulationQueryId:sourceQueryId,expectedSourceResponseSha256:sourceResponseSha256,
@@ -78,5 +95,5 @@ export function phase6StandaloneT6PostFixture(standaloneReview:Record<string,unk
   fragment={groupId,contractSha256:hash(contract),profileSha256:hash(profile),packetSha256:originalPacketSha256,packet},
   group={fragments:[fragment],observedAtUtc:audit.observedDbClockUtc,conditionalTaskProof:{packetSha256:stage14TaskPacketSha256,postCommitReceiptSha256:H("Stage14 commit")}};
  return {preReview,prePacketBytes,sourceScope,trust,contract,profile,committedPost,postSigner:postSigner.privateKey,stage14TaskPacketSha256,originalPacketSha256,
-  serviceKey,audit,anchor,anchorClockUtc:stamp("14:00"),sourceBodyPostSha,scheduledPost,group,p};
+  serviceKey,audit,anchor,anchorClockUtc:stamp("14:00"),sourceBodyPostSha,scheduledPost,group,p,original};
 }
