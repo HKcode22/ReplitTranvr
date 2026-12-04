@@ -12,7 +12,7 @@ import {assertP6ConditionalT24MetadataReader} from "./phase6LaterT24EvidenceBatc
 import {preflightPhase7ConditionalT6ScopedReader} from "./phase7PostScopedGroup_v39";
 import {assertPhase7DerivedStorageActor,hashPhase7DurableCandidate as hash} from "./phase7DurableDerivedBundleCandidate_v39";
 import {readP6ActualConditionalPreGroup,type P6ConditionalPreGroupInput,type P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleReceiptProducer_v39";
-import {readP6ActualStandaloneT6PreGroup,type P6StandaloneT6PreGroupInput} from "./phase6StandaloneT6PostReceiptProducer_v39";
+import {readP6ActualStandaloneT6PreGroup,verifyP6StandaloneT6ActualPostEnvelope,type P6StandaloneT6PreGroupInput,type P6StandaloneT6ActualPostVerificationInput} from "./phase6StandaloneT6PostReceiptProducer_v39";
 import {readP6StandaloneT6SchedulePolicy,requireP6StandaloneT6PreReviewResult,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
 import type {P6ConditionalPreSourceScope} from "./phase6ConditionalScheduleReceipts_v39";
 import {readP6ConditionalPostBinding} from "./phase6ConditionalPostRequestBinding_v39";
@@ -79,6 +79,16 @@ export function bindP6StandaloneT6PlanningSourceScope(compiled:ReturnType<typeof
   selectedTVersion:d.selectedTVersion,releaseSha256:s.reviewedReleaseSha256,providerContractSha256:s.providerContractSha256,slot:s.slot,
   cohortStartUtc:m.cohortStartUtc,serviceWindowStartUtc:s.expectedServiceWindowStartUtc,serviceWindowEndUtc:s.expectedServiceWindowEndUtc});
 }
+/** Receiver adapter: derive the source scope only after the transported
+ * standalone PRE and independent review signatures verify. The shared
+ * producer then re-reads the original POST and exact task/group through the
+ * existing protected read-only actors before rebuilding its private brand. */
+export function verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage(input:Omit<P6StandaloneT6ActualPostVerificationInput,"sourceScope"|"sourceScopeForPreReview">&{
+ compiled:ReturnType<typeof compileP6ConditionalSchedulePolicy>;page:any}){
+ const {compiled,page,...verification}=input;
+ return verifyP6StandaloneT6ActualPostEnvelope({...verification,sourceScopeForPreReview:preReview=>
+  bindP6StandaloneT6PlanningSourceScope(compiled,page,input.trust,preReview)});
+}
 export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
  const compiled=compileP6ConditionalSchedulePolicy(e);
  if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||compiled.policyCommitmentSha256!==e.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256||
@@ -98,6 +108,8 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
   const actual:P6StandaloneT6PreGroupInput={...preResources,trust:input.trust,preReview:input.preReview,prePacketBytes:input.prePacketBytes,sourceScope};
   return readP6ActualStandaloneT6PreGroup(actual);
  };
+ const verifyStandalonePostEnvelope=async(input:Omit<P6StandaloneT6ActualPostVerificationInput,"sourcePool"|"scopedReader"|"scopedReaderRole"|"contract"|"profile"|"sourceScope"|"sourceScopeForPreReview">&{page:any})=>
+  verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage({...preResources,...input,compiled,page:input.page});
  const withPre=async<T>(prePacketBytes:Buffer,fn:(i:P6ConditionalPreGroupInput)=>Promise<T>):Promise<T>=>{
   const packet=JSON.parse(prePacketBytes.toString("utf8")),o=packet.conditionalSchedulePreReceipt?JSON.parse(Buffer.from(packet.conditionalSchedulePreReceipt.bodyBase64,"base64").toString("utf8")).observation:null;
   const v=compiled.dailyPolicy.nativeLaterReview,cfg=v.selectedTConfig;
@@ -120,7 +132,8 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
    return assertP6ConditionalReadinessClock(e,compiled.policy,start,clock,final,mode);
   }finally{c.release(true)}
  };
- return {compiled,source,scoped,privateReader,metadata,withPre,readStandalonePre,preflight,async close(){await Promise.allSettled([rawSource.end(),scoped.end(),privateReader.end()])}};
+ return {compiled,source,scoped,privateReader,metadata,withPre,readStandalonePre,verifyStandalonePostEnvelope,preflight,
+  async close(){await Promise.allSettled([rawSource.end(),scoped.end(),privateReader.end()])}};
 }
 export async function preflightP7ConditionalBundleStore(writer:Pool,reader:Pool,expiryUtc:string){
  const expected=JSON.parse(readFileSync("data-collection/phase5b/reviews/v0116_expected_catalog.json","utf8"));

@@ -14,7 +14,7 @@ vi.mock("../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39",async
 
 import {issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope,
  requireP6StandaloneT6ActualPostIssue,readP6ActualStandaloneT6PreGroup} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
-import {bindP6StandaloneT6PlanningSourceScope} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {bindP6StandaloneT6PlanningSourceScope,verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {issueP6StandaloneT6PreReceipt,type P6StandaloneT6IndependentReview,type P6StandaloneT6PreReceipt,type P6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 import {serializePhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
@@ -281,6 +281,24 @@ describe("S012/T224 shared protected planning scope projection",()=>{
   const actual=await readP6ActualStandaloneT6PreGroup({...f,sourceScope,sourcePool:{connect:vi.fn()},scopedReader:{connect:vi.fn()},scopedReaderRole:"phase7_post_scoped_prod20261120"});
   expect(actual.phase6PaidGo).toBe(false);expect(actual.privateFragments).toHaveLength(1);
   expect(mocks.readActual).not.toHaveBeenCalled();
+ });
+ it("binds a transported standalone POST envelope to the protected source page before source/task verification",async()=>{
+  const f=fixture(),{compiled,page}=scoped(f),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()},
+   issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"}),
+   envelope=JSON.parse(JSON.stringify(privateP6StandaloneT6ActualPostEnvelope(issued)));
+  mocks.readActual.mockClear();mocks.readAnchor.mockClear();mocks.readGroup.mockClear();
+  const verified=await verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage({trust:f.trust,prePacketBytes:f.prePacketBytes,
+   committedPost:f.committedPost,envelope,nowUtc:stamp("14:01"),sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120",
+   contract:f.contract,profile:f.profile,compiled,page});
+  expect(verified.status).toBe("STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK");
+  expect(verified.privateSourceScope).toEqual(f.sourceScope);
+  expect(mocks.readActual).toHaveBeenCalledTimes(2);expect(mocks.readAnchor).toHaveBeenCalledTimes(2);expect(mocks.readGroup).toHaveBeenCalledTimes(1);
+  mocks.readActual.mockClear();mocks.readAnchor.mockClear();mocks.readGroup.mockClear();
+  const tampered={...envelope,postWire:{...envelope.postWire,signatureBase64:envelope.preWire.signatureBase64}};
+  await expect(verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage({trust:f.trust,prePacketBytes:f.prePacketBytes,
+   committedPost:f.committedPost,envelope:tampered,nowUtc:stamp("14:01"),sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120",
+   contract:f.contract,profile:f.profile,compiled,page:{}})).rejects.toThrow(/SIGNATURE/);
+  expect(mocks.readActual).not.toHaveBeenCalled();expect(mocks.readAnchor).not.toHaveBeenCalled();expect(mocks.readGroup).not.toHaveBeenCalled();
  });
  it("refuses a separate no-T24 policy that was not actually approved by the existing daily review",()=>{
   const f=fixture(),{compiled,page}=scoped(f);

@@ -64,9 +64,10 @@ export type P6StandaloneT6PreGroupInput={
  prePacketBytes:Buffer;sourceScope:P6ConditionalPreSourceScope;
 };
 export type P6StandaloneT6PostProducerInput=P6StandaloneT6PreGroupInput&{committedPost:P6PostCommittedScope;postSigner:KeyObject};
-export type P6StandaloneT6ActualPostVerificationInput=Omit<P6StandaloneT6PreGroupInput,"preReview">&{
+export type P6StandaloneT6ActualPostVerificationInput=Omit<P6StandaloneT6PreGroupInput,"preReview"|"sourceScope">&{
  committedPost:P6PostCommittedScope;envelope:P6StandaloneT6PairWire;nowUtc:string
-};
+}&({sourceScope:P6ConditionalPreSourceScope;sourceScopeForPreReview?:never}|
+ {sourceScope?:never;sourceScopeForPreReview:(preReview:P6StandaloneT6PreReviewResult)=>P6ConditionalPreSourceScope});
 
 type StandaloneActualPostMaterial=Awaited<ReturnType<typeof readStandaloneActualPostMaterial>>;
 async function readStandaloneActualPostMaterial(input:P6StandaloneT6PreGroupInput&{committedPost:P6PostCommittedScope}){
@@ -209,7 +210,12 @@ export async function verifyP6StandaloneT6ActualPostEnvelope(input:P6StandaloneT
  // clock, so this fast check can never admit stale evidence by trusting
  // caller-provided time.
  const earlyPair=verifyP6StandaloneT6ConditionalPair(input.trust,input.envelope,input.nowUtc);
- const material=await readStandaloneActualPostMaterial({...input,preReview:earlyPair.privatePreReview});
+ const sourceScope="sourceScopeForPreReview" in input&&input.sourceScopeForPreReview?
+  input.sourceScopeForPreReview(earlyPair.privatePreReview):input.sourceScope;
+ if(!sourceScope)hold("RECEIVER_SOURCE_SCOPE_REQUIRED");
+ const material=await readStandaloneActualPostMaterial({trust:input.trust,sourcePool:input.sourcePool,scopedReader:input.scopedReader,
+  scopedReaderRole:input.scopedReaderRole,contract:input.contract,profile:input.profile,prePacketBytes:input.prePacketBytes,
+  committedPost:input.committedPost,preReview:earlyPair.privatePreReview,sourceScope});
  const pair=verifyP6StandaloneT6ConditionalPair(input.trust,input.envelope,material.final.observedDbClockUtc),post=pair.privatePostReceipt;
  const {scope,first,group,t6,final,commit,committedPostScopeSha256}=material;
  // The signed issuer review precedes transport; pair verification above checks its freshness
