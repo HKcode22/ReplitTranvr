@@ -17,7 +17,7 @@ B=9bc4bb025830c0e83602a6ced8005e443b5710c5
 stage=ADMISSION
 hold(){ echo "HOLD_P5B_COORDINATED_CUTOVER stage=$stage reason=$1" >&2;exit 2; }
 trap 'echo "P5B_CUTOVER_INTERRUPTED stage=$stage; inspect exact PR and pins; no automatic paid resume" >&2' ERR
-[[ ( "${1:-}" == DEPLOY_EXACT_TESTED_RECOVERY_PAUSED_ONLY || "${1:-}" == ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY ) && "$H" =~ ^[a-f0-9]{40}$ ]] || hold EXACT_MODE
+[[ ( "${1:-}" == DEPLOY_EXACT_TESTED_RECOVERY_PAUSED_ONLY || "${1:-}" == ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY || "${1:-}" == RECONCILE_EXACT_PAUSED_CURRENT_MAIN_PINS ) && "$H" =~ ^[a-f0-9]{40}$ ]] || hold EXACT_MODE
 [[ "$(gh api user --jq .login)" == HKcode22 ]] || hold OWNER
 main(){ gh api "repos/$1/git/ref/heads/main" --jq .object.sha; }
 tree(){ gh api "repos/$1/git/commits/$2" --jq .tree.sha; }
@@ -256,6 +256,94 @@ pin_set(){
  done
  guard_set "$repo" "$new" "$keylist" "$@"
 }
+
+
+# BEGIN CURRENT MAIN PIN RECOVERY
+# Repair the already-reviewed #1005/#1006 main, not another release.
+# Preserve the broad pause; independent wake is repinned last.
+recovery_pin_allowed(){
+ local j="$1" scope="$2" key="$3" previous="$4" next="$5" x
+ x="$(match_value "$j" "$key" "$next")" || hold VARIABLE_VALUE_UNVERIFIED
+ if [[ "$x" == MATCH || ( "$scope" != repo && "$x" == ABSENT ) ]];then return;fi
+ [[ "$(match_value "$j" "$key" "$previous")" == MATCH ]] || hold UNREVIEWED_RECOVERY_PIN
+}
+recovery_target_scope(){
+ local j="$1" e="$2"
+ guard_paused "$j" "$e"
+ guard_keys "$j" "$e" true "$TARGET_RETENTION_FLAGS"
+ guard_value "$j" "$e" P6_NONPAID_SOURCE_SCHEDULE_ENABLED false
+ guard_value "$j" "$e" P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED 0 disabled
+ guard_value "$j" "$e" P5_T24_AUTO_DISPATCH_ENABLED false disabled
+ guard_value "$j" "$e" P6_ROLLING_DIRECT_RECOVERY_ENABLED 0
+ guard_value "$j" "$e" P5_PRIMARY_FIDS_EXPIRY_APPROVAL APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER
+ guard_value "$j" "$e" P6_PRIVATE_EPOCH_EXPIRY_MODE APPLY_DUE_ONLY
+ guard_value "$j" "$e" P6_PRIVATE_EPOCH_EXPIRY_APPROVAL APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER
+ guard_value "$j" "$e" P7_EXPIRY_APPROVAL APPLY_P7_DUE_ONLY_NO_PROVIDER
+}
+reconcile_current_main_pins(){
+ local previous=0cc61dc1b15331b8bdf325f91ea9928ccd32df8f relay=f66fc6294c16f86fb14aa2f202535992c3701373
+ local e j k controller_safe=1 x
+ local -a relay_envs=(travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal)
+ [[ "$H" == 4101bdc1b5382f22890cedfa1fe7cd1acb44878c && "$(main "$R")" == "$H" && "$(main "$L")" == "$relay" ]] || hold EXACT_CURRENT_RECOVERY_SCOPE
+ stage=CURRENT_MAIN_PRECHECK
+ # All seven scopes must be validated before any write. Already-converged
+ # pins are accepted, but an unknown third predecessor is not.
+ for e in repo "$ENV";do
+  j="$(vars "$R" "$e")" || hold VARIABLE_LIST_UNVERIFIED
+  recovery_target_scope "$j" "$e"
+  for k in $TARGET_EXECUTABLE_PINS;do recovery_pin_allowed "$j" "$e" "$k" "$previous" "$H";done
+  # Do not reactivate a separate legacy scheduled root. If its disabled
+  # state or prior controller flag is unknown, leave the flag untouched.
+  x="$(match_value "$j" P6_ROLLING_SCHEDULED_ROOT_ENABLED 0)"
+  if [[ "$x" != MATCH && "$x" != ABSENT ]];then controller_safe=0;fi
+  x="$(match_value "$j" P6_ROLLING_CONTROLLER_ENABLED 1)"
+  if [[ "$x" != MATCH && ( "$e" == repo || "$x" != ABSENT ) && "$(match_value "$j" P6_ROLLING_CONTROLLER_ENABLED 0)" != MATCH ]];then controller_safe=0;fi
+ done
+ for e in repo "${relay_envs[@]}";do
+  j="$(vars "$L" "$e")" || hold VARIABLE_LIST_UNVERIFIED
+  recovery_pin_allowed "$j" "$e" TRAVNR_APPROVED_TARGET_MAIN_SHA "$previous" "$H"
+  guard_keys "$j" "$e" 1 "TRAVNR_RELAY_PRIMARY_ENABLED TRAVNR_RELAY_ROLLING_ENABLED"
+  if [[ "$e" == repo || "$e" == travnr-target-forward || "$e" == travnr-cron-audit ]];then guard_value "$j" "$e" P6_RELAY_APPROVED_EXECUTABLE_SHA "$relay";fi
+  if [[ "$e" == repo || "$e" == travnr-target-forward ]];then guard_value "$j" "$e" TRAVNR_RELAY_ROLLING_ROUTE INDEPENDENT_WAKE;fi
+ done
+ wait_quiet target 12 15
+ [[ "$(main "$R")" == "$H" && "$(main "$L")" == "$relay" ]] || hold CURRENT_RECOVERY_MAIN_DRIFT
+ stage=CURRENT_TARGET_PINS
+ pin_set "$R" "$previous" "$H" "$TARGET_EXECUTABLE_PINS" "$ENV"
+ for e in repo "$ENV";do
+  j="$(vars "$R" "$e")" || hold VARIABLE_LIST_UNVERIFIED
+  recovery_target_scope "$j" "$e"
+  x="$(match_value "$j" P6_ROLLING_SCHEDULED_ROOT_ENABLED 0)"
+  if [[ "$x" != MATCH && "$x" != ABSENT ]];then controller_safe=0;fi
+ done
+ [[ "$(main "$R")" == "$H" && "$(main "$L")" == "$relay" ]] || hold CURRENT_RECOVERY_MAIN_DRIFT
+ if [[ "$controller_safe" == 1 ]];then
+  stage=CURRENT_GROUPED_CONTROLLER
+  pin "$R" P6_ROLLING_CONTROLLER_ENABLED 0 1 "$ENV"
+  echo "CURRENT_GROUPED_CONTROLLER_RESTORED_NONPAID"
+ else
+  echo "CURRENT_GROUPED_CONTROLLER_UNCHANGED_NATIVE_ROOT_OR_FLAG_UNVERIFIED"
+ fi
+ stage=CURRENT_RELAY_TARGET_PIN
+ pin "$L" TRAVNR_APPROVED_TARGET_MAIN_SHA "$previous" "$H" "${relay_envs[@]}"
+ guard_baseline_scope "$H"
+ [[ "$(main "$R")" == "$H" && "$(main "$L")" == "$relay" ]] || hold CURRENT_RECOVERY_MAIN_DRIFT
+ echo "EXACT_CURRENT_MAIN_SHA_PINS_CONVERGED_PAUSED target=$H relay=$relay"
+}
+# END CURRENT MAIN PIN RECOVERY
+if [[ "${1:-}" == RECONCILE_EXACT_PAUSED_CURRENT_MAIN_PINS ]];then
+ [[ "$#" == 2 ]] || hold EXACT_MODE
+ reconcile_current_main_pins
+ stage=CURRENT_MAIN_RETENTION_BASELINE
+ gh api "repos/$R/git/blobs/$B" --jq .content | base64 --decode > "$TMP/baseline.sh"
+ [[ "$(git hash-object "$TMP/baseline.sh")" == "$B" ]] || hold BASELINE_BLOB_DRIFT
+ bash -n "$TMP/baseline.sh" || hold BASELINE_SHELL_DRIFT
+ bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$H"
+ guard_baseline_scope "$H"
+ [[ "$(main "$R")" == "$H" && "$(main "$L")" == f66fc6294c16f86fb14aa2f202535992c3701373 ]] || hold CURRENT_RECOVERY_MAIN_DRIFT
+ echo "EXACT_CURRENT_MAIN_NONPAID_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE main=$H"
+ exit 0
+fi
 
 stage=EXACT_BOTH_CI_AND_PAUSED_PRECHECK
 # Minimum is not a replacement for checking every returned exact run.

@@ -813,3 +813,60 @@ test("T217 coordinated target PR CI reuses successful offline attempts while rel
   assert.equal(bad.status,2,bad.stdout+bad.stderr);assert.match(bad.stderr,/EXACT_CI_NOT_ALL_GREEN/);
  }
 });
+
+
+test("T217 current-main recovery preflights every pin before writes and restores only a safe grouped controller",()=>{
+ const guardDefs=text.slice(text.indexOf("vars(){"),text.indexOf("# BEGIN EXACT POSTMERGE RETENTION ONLY"));
+ const pinDefs=text.slice(text.indexOf("\npin(){"),text.indexOf("# BEGIN CURRENT MAIN PIN RECOVERY"));
+ const repair=text.split("# BEGIN CURRENT MAIN PIN RECOVERY\n")[1].split("# END CURRENT MAIN PIN RECOVERY")[0];
+ const shell=String.raw`set -Eeuo pipefail
+hold(){ echo HOLD_$1 >&2;exit 2; }
+R=target; L=relay; ENV=protected
+H=4101bdc1b5382f22890cedfa1fe7cd1acb44878c
+old=0cc61dc1b15331b8bdf325f91ea9928ccd32df8f
+rel=f66fc6294c16f86fb14aa2f202535992c3701373
+`+guardDefs+"\n"+pinDefs+"\n"+repair+"\n"+String.raw`
+tmp=$(mktemp -d);trap 'cat "$tmp/calls";rm -rf "$tmp"' EXIT
+touch "$tmp/calls"
+main(){ if [[ "$1" == "$R" ]];then echo "$H";else echo "$rel";fi; }
+wait_quiet(){ :; }
+jq -nc --arg o "$old" --arg p "$TARGET_EXECUTABLE_PINS" --arg f "$TARGET_RETENTION_FLAGS" --arg root "$MOCK_ROOT" '
+ [$p|split(" ")[]|{name:.,value:$o}]+[$f|split(" ")[]|{name:.,value:"true"}]+
+ [{name:"P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED",value:"false"},{name:"P6_PRIVATE_POST_PARENT_ENABLED",value:"false"},
+ {name:"P6_NONPAID_SOURCE_SCHEDULE_ENABLED",value:"false"},{name:"P6_ROLLING_DIRECT_RECOVERY_ENABLED",value:"0"},
+ {name:"P6_ROLLING_CONTROLLER_ENABLED",value:"0"},{name:"P6_ROLLING_SCHEDULED_ROOT_ENABLED",value:$root},
+ {name:"P5_PRIMARY_FIDS_EXPIRY_APPROVAL",value:"APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER"},
+ {name:"P6_PRIVATE_EPOCH_EXPIRY_MODE",value:"APPLY_DUE_ONLY"},{name:"P6_PRIVATE_EPOCH_EXPIRY_APPROVAL",value:"APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER"},
+ {name:"P7_EXPIRY_APPROVAL",value:"APPLY_P7_DUE_ONLY_NO_PROVIDER"}]' > "$tmp/target-repo"
+printf '%s\n' '[{"name":"P6_ROLLING_CONTROLLER_ENABLED","value":"0"}]' > "$tmp/target-protected"
+jq -nc --arg o "$old" --arg rel "$rel" '
+ [{name:"TRAVNR_APPROVED_TARGET_MAIN_SHA",value:$o},{name:"P6_RELAY_APPROVED_EXECUTABLE_SHA",value:$rel},
+ {name:"TRAVNR_RELAY_PRIMARY_ENABLED",value:"1"},{name:"TRAVNR_RELAY_ROLLING_ENABLED",value:"1"},
+ {name:"TRAVNR_RELAY_ROLLING_ROUTE",value:"INDEPENDENT_WAKE"}]' > "$tmp/relay-repo"
+for e in travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal;do echo '[]' > "$tmp/relay-$e";done
+if [[ "$MOCK_FAULT" == foreign ]];then printf '%s\n' '[{"name":"TRAVNR_APPROVED_TARGET_MAIN_SHA","value":"unknown"}]' > "$tmp/relay-travnr-cron-lease-renewal";fi
+if [[ "$MOCK_FAULT" == paid ]];then printf '%s\n' '[{"name":"P6_PRIVATE_POST_PARENT_ENABLED","value":"true"}]' > "$tmp/target-protected";fi
+vars(){ cat "$tmp/$1-$2"; }
+gh(){
+ [[ "$1:$2" == variable:set && "$4" == -R ]] || return 19
+ local key="$3" repo="$5" scope=repo
+ if [[ "$6" == --env ]];then scope="$7";shift 2;fi
+ [[ "$6" == --body ]] || return 19
+ echo "WRITE:$repo:$scope:$key:$7" >> "$tmp/calls"
+ jq --arg k "$key" --arg v "$7" 'map(if .name==$k then .value=$v else . end)' "$tmp/$repo-$scope" > "$tmp/updated"
+ mv "$tmp/updated" "$tmp/$repo-$scope"
+}
+reconcile_current_main_pins
+`;
+ const run=(root,fault="none")=>spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:20000,env:{...process.env,MOCK_ROOT:root,MOCK_FAULT:fault}});
+ const good=run("0");assert.equal(good.status,0,good.stdout+good.stderr);
+ assert.match(good.stdout,/EXACT_CURRENT_MAIN_SHA_PINS_CONVERGED_PAUSED/);
+ assert.match(good.stdout,/CURRENT_GROUPED_CONTROLLER_RESTORED_NONPAID/);
+ assert.equal((good.stdout.match(/WRITE:/g)??[]).length,6);
+ assert.equal(good.stdout.trim().split("\n").at(-1).split(":")[3],"TRAVNR_APPROVED_TARGET_MAIN_SHA");
+ const legacy=run("1");assert.equal(legacy.status,0,legacy.stdout+legacy.stderr);
+ assert.match(legacy.stdout,/CURRENT_GROUPED_CONTROLLER_UNCHANGED/);
+ assert.equal((legacy.stdout.match(/WRITE:/g)??[]).length,4);
+ for(const fault of ["foreign","paid"]){const x=run("0",fault);assert.equal(x.status,2,x.stdout+x.stderr);assert.doesNotMatch(x.stdout,/WRITE:/);}
+
+});
