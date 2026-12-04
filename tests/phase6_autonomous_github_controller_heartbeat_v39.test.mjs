@@ -665,8 +665,17 @@ test("one bounded heartbeat-only offset replaces redundant pre-observation and p
  assert.equal(good.status,0);assert.match(good.stdout,/^WAIT:35\nNODE:scripts\/v39_phase6_github_controller_heartbeat_v39\.mjs\n/);
  assert.equal((good.stdout.match(/WAIT:/g)??[]).length,1);
  assert.equal((good.stdout.match(/NODE:/g)??[]).length,1);
+ // During explicit paid disarm SOURCE, PRE_RECOVERY and DAILY_PREPARE
+ // remain independently observed. Their sibling starts need the same offset.
+ const paused=runCase({P6_HEARTBEAT_COLLECTION_EXPECTED:"false"});
+ assert.equal(paused.status,0);assert.match(paused.stdout,/^WAIT:35\nNODE:/);
+ assert.equal((paused.stdout.match(/WAIT:/g)??[]).length,1);
+ const pausedFailure=runCase({P6_HEARTBEAT_COLLECTION_EXPECTED:"false",MOCK_NODE_STATUS:"2"});
+ assert.equal(pausedFailure.status,2);assert.match(pausedFailure.stdout,/WAIT:35/);
+ assert.doesNotMatch(pausedFailure.stdout,/PHASE6_GITHUB_AUTO_HEARTBEAT_OBSERVED_NO_PROVIDER_NO_DB_NO_GO/);
  for(const off of [{GITHUB_EVENT_NAME:"schedule",P6_CONTROLLER_HEARTBEAT_CONFIRM:""},
-   {P6_HEARTBEAT_COLLECTION_EXPECTED:"false"},{P6_ROLLING_CONTROLLER_ENABLED:"0"},{P6_ROLLING_DIRECT_RECOVERY_ENABLED:"1"}]){
+   {P6_HEARTBEAT_COLLECTION_EXPECTED:""},{P6_HEARTBEAT_COLLECTION_EXPECTED:"unknown"},
+   {P6_ROLLING_CONTROLLER_ENABLED:"0"},{P6_ROLLING_DIRECT_RECOVERY_ENABLED:"1"}]){
   const result=runCase(off);assert.equal(result.status,0);assert.doesNotMatch(result.stdout,/WAIT:/);
   assert.match(result.stdout,/NODE:scripts\/v39_phase6_github_controller_heartbeat_v39\.mjs/);
  }

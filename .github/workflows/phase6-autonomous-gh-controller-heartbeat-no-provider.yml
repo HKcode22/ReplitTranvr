@@ -162,12 +162,13 @@ jobs:
             node scripts/v39_phase6_rolling_window_terminal_readback_v39.mjs
           else
             # Relay-dispatched health probes observed sibling workers before
-            # completion (F034/F041). A single bounded observation offset,
+            # completion (F034/F041). Nonpaid rolling lanes also execute during
+            # explicit paid disarm. A single bounded observation offset,
             # not another worker read/dispatch layer. The original classifier
             # still checks actual exact run/job metadata and reports failures.
             if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch &&
                   "$P6_CONTROLLER_HEARTBEAT_CONFIRM" == READONLY_GITHUB_CONTROLLER_HEALTH_NO_PROVIDER_NO_GO &&
-                  "$P6_HEARTBEAT_COLLECTION_EXPECTED" == true &&
+                  ( "$P6_HEARTBEAT_COLLECTION_EXPECTED" == true || "$P6_HEARTBEAT_COLLECTION_EXPECTED" == false ) &&
                   "$P6_ROLLING_CONTROLLER_ENABLED" == 1 &&
                   "$P6_ROLLING_DIRECT_RECOVERY_ENABLED" != 1 ]]; then
               sleep 35
