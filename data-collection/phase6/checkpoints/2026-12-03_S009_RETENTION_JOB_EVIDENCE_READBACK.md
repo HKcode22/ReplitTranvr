@@ -15,6 +15,8 @@ GitHub's Jobs API returned `steps: []` for both jobs. The owner helper then requ
 
 The existing verifier now requires exactly two jobs with the exact existing names, exact head SHA and run ID, first attempt, and completed success. It no longer requires optional per-step details. It still fails closed on missing or extra jobs, another run/head, retries, incomplete status or failed conclusions. The regression reuses T217 and tests both omitted and empty step arrays without adding a workflow, API family, ID or verification layer.
 
+The first exact-head candidate run at `01a5b0d0c7f9fb0a21e057d0e999ac3b0c086f1a` exposed a stale companion assertion: T147 compared the current helper against bytes pinned by the historical #985 owner path. That path actually pins immutable blob `acc63bb430cb57426a3c751b42df952a2678e531`; T147 now reads that historical blob from Git, while the current postmerge coordinator pins the updated helper bytes `9bc4bb025830c0e83602a6ced8005e443b5710c5`. The same first run correctly held the callback-only build because the approved V6 source pin requires any changed `scripts/` bytes to be included in an exact source pin. The guard stays intact; no build or publication was run. The successor exact-head workflow is pending.
+
 The existing owner helper was rerun read-only against the already completed run and returned:
 
 `CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED main=0cc61dc1b15331b8bdf325f91ea9928ccd32df8f run=47246178635`
@@ -23,7 +25,7 @@ No second retention dispatch was made. The runner logs report zero due primary o
 
 ## Verification and remaining boundary
 
-- `node --test tests/phase5b_cutover_quiet_v39.test.mjs`: 40/40 passed locally.
+- `node --test tests/phase5b_cutover_quiet_v39.test.mjs tests/phase5b_retention_recovery_owner_v39.test.mjs`: 47/47 passed locally.
 - `bash -n scripts/v39_phase5b_full_retention_baseline_owner.sh`: passed.
 - `git diff --check`: passed.
 - The separate current-main heartbeat [47246613534](https://github.com/HKcode22/ReplitTranvr/actions/runs/47246613534) still truthfully reports `NO_SCHEDULE_RUN_ON_CURRENT_MAIN` and stale independent schedule observations. This verifier repair does not suppress that alert.
