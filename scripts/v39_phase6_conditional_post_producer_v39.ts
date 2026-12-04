@@ -48,7 +48,7 @@ export async function runP6ConditionalPostProducer(e:NodeJS.ProcessEnv){
   await publisher.connect();await publisher.query("SET ROLE phase6_private_frozen_publisher_v39");
   const result=await publishP6OneConditionalPost({resources:r,readerClient:reader,publisherClient:publisher,trust,authority,runDayIndex:Number(e.P6_CONDITIONAL_POST_DAY),
    sourceQuerySha256:e.P6_CONDITIONAL_POST_SOURCE_QUERY_SHA256!,prePacketSha256:e.P6_CONDITIONAL_POST_PRE_PACKET_SHA256||undefined,githubRunId:e.GITHUB_RUN_ID!,
-   standaloneReview:standaloneReview(e,r.compiled)});
+   readStandaloneReview:()=>standaloneReview(e,r.compiled)});
   await admitConditionalCommission(e,true);
   const receipt={schema:"v39.phase5b.conditional-post-publication-readback.v1",repository:e.GITHUB_REPOSITORY!,headSha:e.GITHUB_SHA!,runId:e.GITHUB_RUN_ID!,runAttempt:1,...result};
   if(!e.RUNNER_TEMP||!lstatSync(e.RUNNER_TEMP).isDirectory())hold("ARTIFACT_DIRECTORY");
