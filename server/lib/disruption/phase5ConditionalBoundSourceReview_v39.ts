@@ -67,6 +67,19 @@ export function prepareP5BoundConditionalServiceReview(s:ReviewScope,rows:readon
   maximumStalenessSeconds:q.maxPopulationStalenessSeconds,minimumReviewLeadSeconds:s.minimumReviewLeadSeconds
  },timing);
 }
+/** Within one authenticated repeatable-read snapshot a later monotonic
+ * clock can only remove eligible candidates. Reuse the original verified
+ * decoded body and identity conflict screen; never decode it a second time
+ * merely to advance the review clock. No source data crosses snapshots. */
+function retainLiveConditionalCandidates(report:ReturnType<typeof prepareP5BoundConditionalServiceReview>,now:number,minimumReviewLeadSeconds:number){
+ if(!report.predictionTimingReviewed)return report;
+ const live=report.privateCandidates.filter(x=>ms(x.ownCutoffUtc)-now>minimumReviewLeadSeconds*1000);
+ const dropped=report.privateCandidates.length-live.length;
+ if(!dropped)return report;
+ return Object.freeze(Object.defineProperty({...report,counts:{...report.counts,conditionalCandidates:live.length,
+  identityReviewCandidates:0,lateOrStale:report.counts.lateOrStale+dropped}},
+  "privateCandidates",{value:Object.freeze(live),enumerable:false})) as typeof report;
+}
 /** Existing Stage14 writer accepts exactly these G5A fields. This
  * does not fabricate a signed permit or an issued PRE. */
 export function matchP5ConditionalStage14Members(
@@ -201,8 +214,10 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
     o.state!=="ACTIVE"||o.github_run_id!==q.expectedSourceGithubRunId||o.attempt_run_id!==q.expectedSourceGithubRunId||
     o.rights_review_sha256!==q.rightsReviewSha256||o.bound_rights!==q.rightsReviewSha256||o.reviewed_release_sha256!==q.reviewedReleaseSha256||
     o.provider_contract_sha256!==q.providerContractSha256||o.early_draw_sha256!==q.earlyDrawSha256||o.original_current!==true||
-    o.population_query_id!==s.expectedPopulationQueryId||o.original_response_hash!==s.expectedResponseSha256||o.fids_response_hash!==s.expectedResponseSha256||
-    ms(o.source_expires_at_utc)<=ms((await c.query("SELECT clock_timestamp() AS at")).rows[0]?.at)+30000)hold("ORIGINAL_SCOPE_OR_EXPIRY");
+    o.population_query_id!==s.expectedPopulationQueryId||o.original_response_hash!==s.expectedResponseSha256||o.fids_response_hash!==s.expectedResponseSha256)hold("ORIGINAL_SCOPE_OR_EXPIRY");
+  const initial=(await c.query("SELECT clock_timestamp() AS at")).rows;
+  if(initial.length!==1||ms(o.source_expires_at_utc)<=ms(initial[0].at)+30000)hold("ORIGINAL_SCOPE_OR_EXPIRY");
+  const initialMs=ms(initial[0].at);
   if(signed&&(ms(o.service_window_start_utc)!==ms(s.expectedServiceWindowStartUtc)||ms(o.service_window_end_utc)!==ms(s.expectedServiceWindowEndUtc)))hold("SIGNED_SOURCE_WINDOW_DRIFT");
   // Existing reader SQL plus a fresh retention fence before retrieving raw.
   const sql=P5_E_BATCH_ORIGINAL_SQL.replace("AND r.raw_payload IS NOT NULL","AND b.source_expires_at_utc>clock_timestamp()+interval '30 seconds' AND r.raw_payload IS NOT NULL");
@@ -215,13 +230,14 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
     hold("SIGNED_ORIGINAL_COHORT_MARKER_DRIFT");
   }
   const z=(await c.query("SELECT clock_timestamp() AS at")).rows;
-  if(z.length!==1)hold("CLOCK");
-   prepareP5BoundConditionalServiceReview(s,rows,originals,stamp(z[0].at),timing);
+  if(z.length!==1||ms(z[0].at)<initialMs)hold("ORIGINAL_READ_CLOCK_MOVED_BACKWARD");
+  const originalReport=prepareP5BoundConditionalServiceReview(s,rows,originals,stamp(z[0].at),timing);
   const members=(await c.query(P5_ACTUAL_SOURCE_ALL_MEMBERS_READONLY_SQL,[s.expectedPopulationQueryId])).rows;
   const fresh=(await c.query("SELECT clock_timestamp() AS at")).rows;
-  if(fresh.length!==1||ms(fresh[0].at)>=ms(o.source_expires_at_utc))hold("FRESH_MEMBER_CLOCK");
-  // Reprepare at actual fresh clock: member reading cannot steal PRE lead.
-   const finalReport=prepareP5BoundConditionalServiceReview(s,rows,originals,stamp(fresh[0].at),timing);
+  if(fresh.length!==1||ms(fresh[0].at)<ms(z[0].at)||ms(fresh[0].at)>=ms(o.source_expires_at_utc))hold("FRESH_MEMBER_CLOCK");
+  // The immutable SOURCE and reference checks were performed once. Clock
+  // advance can only remove candidates, including at the exact lead edge.
+  const finalReport=retainLiveConditionalCandidates(originalReport,ms(fresh[0].at),s.minimumReviewLeadSeconds);
   const memberReview=matchP5ConditionalStage14Members(s,finalReport,members,Number(o.normalized_members_count),stamp(fresh[0].at),stamp(o.source_available));
   // F027/C002: reuse the existing feature dictionary, but only from the
   // actual decoded original index independently matched to its stored G5A
@@ -249,12 +265,7 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   // describe the same final database clock. The earlier authenticated raw
   // match remains valid; time can only remove candidates, never add any.
   const endClock=stamp(end[0].at),endMs=ms(endClock);
-   const liveCandidates=finalReport.privateCandidates.filter(x=>!finalReport.predictionTimingReviewed||ms(x.ownCutoffUtc)-endMs>s.minimumReviewLeadSeconds*1000);
-  const dropped=finalReport.privateCandidates.length-liveCandidates.length;
-  const liveReport=Object.freeze(Object.defineProperty({...finalReport,
-    counts:{...finalReport.counts,conditionalCandidates:finalReport.predictionTimingReviewed?liveCandidates.length:0,
-     identityReviewCandidates:finalReport.predictionTimingReviewed?0:liveCandidates.length,lateOrStale:finalReport.counts.lateOrStale+dropped}},
-   "privateCandidates",{value:Object.freeze(liveCandidates),enumerable:false})) as typeof finalReport;
+  const liveReport=retainLiveConditionalCandidates(finalReport,endMs,s.minimumReviewLeadSeconds);
   const liveMemberReview=endClock===stamp(fresh[0].at)?memberReview:
    matchP5ConditionalStage14Members(s,liveReport,members,Number(o.normalized_members_count),endClock,stamp(o.source_available));
   const liveIds=new Set(liveMemberReview.privateReviewProposals.map(m=>m.flightInstanceId));

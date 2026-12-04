@@ -159,6 +159,24 @@ describe("source-bound conditional service preparation",()=>{
   expect(expiredLead.memberReview.privateReviewProposals).toHaveLength(0);
   expect(expiredLead.conditionalFeatureReview).toMatchObject({featureDraftCount:0,lateDraftCount:1,actualPreIssued:false});
   expect(expiredLead.privateFeatureDrafts).toHaveLength(0);
+  // An exact lead boundary can pass while the normalized members are being
+  // read. The first verified body is not reinterpreted at a new clock.
+  const memberLate=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m],
+   [t("05:04"),t("05:04"),t("05:45")]);
+  const droppedBeforeFeatures=await readSigned(memberLate.pool,{...input,externalContentUseReviewSha256:h("8")});
+  expect(droppedBeforeFeatures.report.counts).toMatchObject({conditionalCandidates:0,lateOrStale:1});
+  expect(droppedBeforeFeatures.privateFeatureDrafts).toEqual([]);
+  expect(memberLate.queries.filter(x=>x.includes("SELECT r.raw_payload"))).toHaveLength(1);
+  for(const [clocks,error] of [
+   [[t("05:04"),t("05:03")],"ORIGINAL_READ_CLOCK_MOVED_BACKWARD"],
+   [[t("05:04"),t("05:05"),t("05:04")],"FRESH_MEMBER_CLOCK"],
+   [[t("05:04"),t("05:04"),t("05:05"),t("05:04")],"FRESH_FEATURE_CLOCK"]
+  ] as const){
+   const backwards=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m],[...clocks]);
+   await expect(readSigned(backwards.pool,{...input,externalContentUseReviewSha256:h("8")})).rejects.toThrow(error);
+   expect(backwards.queries.at(-1)).toBe("ROLLBACK");
+   expect(backwards.queries).not.toContain("COMMIT");
+  }
   const stillLive=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m],
    [t("05:04"),t("05:04"),t("05:04"),t("05:44")]);
   const updated=await readSigned(stillLive.pool,{...input,externalContentUseReviewSha256:h("8")});
