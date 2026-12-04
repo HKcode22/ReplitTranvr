@@ -4,7 +4,7 @@
  * installs V0116, while independent restricted writers/readers prove the
  * resulting bytes and the existing due-only expiry boundary.
  */
-import {beforeAll,afterAll,describe,it,expect,vi} from "vitest";
+import {beforeAll,afterAll,describe,it,expect} from "vitest";
 import {Pool,Client} from "pg";
 import {createHash,randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
@@ -20,14 +20,8 @@ import {inspectV0116,installV0116Once} from "../scripts/v39_phase5b_v0116_owner_
 import {issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
-
-const standaloneMocks=vi.hoisted(()=>({readActual:vi.fn(),readAnchor:vi.fn(),matchActual:vi.fn(),readGroup:vi.fn()}));
-vi.mock("../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39",async importOriginal=>{
- const original=await importOriginal<typeof import("../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39")>();
- return {...original,readP6ActualConditionalPostOriginal:standaloneMocks.readActual,
-  readP6ActualConditionalT6Anchor:standaloneMocks.readAnchor,matchP6ActualConditionalPostService:standaloneMocks.matchActual};
-});
-vi.mock("../server/lib/disruption/phase7PostScopedGroup_v39",()=>({readPhase7ConditionalT6ScopedGroup:standaloneMocks.readGroup}));
+import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
+import {p5V0083FuturePostReservationSha256,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 
 const enabled=process.env.V39_P7_V0116_DISPOSABLE_PG16==="1";
 const active=enabled?describe:describe.skip;
@@ -291,36 +285,107 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
   expect((await reader.query("SELECT count(*)::int n FROM "+TABLE)).rows[0].n).toBe(before);
   expect(await constraints(owner)).toEqual(installed);
  });
- it("T215 actual V0116 PG16 stores the signed standalone T6 through the production settlement and restricted readback",async()=>{
+ it("T215 actual PG16 retained signed T6, original POST, V0122 task/fragment and V0116 settlement without mocked reads",async()=>{
+  // Fixture-only retained PRE at an earlier clock: this tests the real
+  // subsequent read/issuer/receiver/writer chain, not a retrospective PRE
+  // admission or production acquisition. The actual Stage14 writer has its
+  // own prospective-clock tests; do not bypass that clock in production.
   const dbNow=(await reader.query("SELECT clock_timestamp() AS now")).rows[0].now,
-   postObservationUtc=new Date(Date.parse(dbNow)-15000).toISOString(),f=phase6StandaloneT6PostFixture({},postObservationUtc),
-   sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()};
-  standaloneId=f.group.fragments[0].groupId;
-  standaloneMocks.readActual.mockResolvedValue(f.audit);
-  standaloneMocks.readAnchor.mockResolvedValue({anchor:f.anchor,observedDbClockUtc:f.anchorClockUtc});
-  standaloneMocks.matchActual.mockReturnValue({sourceBodySha256:f.sourceBodyPostSha,scheduledDepartureUtc:f.scheduledPost});
-  standaloneMocks.readGroup.mockResolvedValue(f.group);
-  const issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"}),
-   envelope=JSON.parse(JSON.stringify(privateP6StandaloneT6ActualPostEnvelope(issued))),
-   verified=await verifyP6StandaloneT6ActualPostEnvelope({...f,envelope,nowUtc:f.audit.observedDbClockUtc,sourcePool,scopedReader,
-    scopedReaderRole:"phase7_post_scoped_prod20261120"}),sourceReads={actual:standaloneMocks.readActual.mock.calls.length,
-    anchor:standaloneMocks.readAnchor.mock.calls.length,group:standaloneMocks.readGroup.mock.calls.length};
-  const settled=await settleP7StandaloneT6ConditionalSchedule({trust:f.trust,issued:verified,committedPost:f.committedPost,contract:f.contract,profile:f.profile,
-   bundleWriter:writer,bundleReader:reader});
-  expect({actual:standaloneMocks.readActual.mock.calls.length,anchor:standaloneMocks.readAnchor.mock.calls.length,
-   group:standaloneMocks.readGroup.mock.calls.length}).toEqual(sourceReads);
-  expect(settled).toMatchObject({status:"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",retainedRows:1,databaseWrites:1,insertAttempts:1,
-   commitAcknowledged:true,independentlyReadBack:true,conditionalObserved:1,physicalObserved:0,sourceMappingPersisted:false,
-   trainingPublicationAuthorized:false,providerCalls:0});
-  const stored=(await reader.query("SELECT bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes FROM "+TABLE+" WHERE packet_id=$1",[standaloneId])).rows[0];
-  expect(stored.bundle_sha256).toMatch(/^[a-f0-9]{64}$/);expect(stored.approval_sha256).toMatch(/^[a-f0-9]{64}$/);expect(stored.row_count).toBe(1);
-  expect(stored.payload_bytes).toBeInstanceOf(Buffer);const bundle=JSON.parse(stored.payload_bytes.toString("utf8"));
-  expect(bundle.schema).toBe("v39.phase7.conditional-schedule-derived-bundle.v1");expect(bundle.packet.rows).toHaveLength(1);
-  expect(bundle.packet.rows[0].horizon).toBe("T-6h");expect(bundle.conditional.physicalGateOutCertified).toBe(false);
-  expect(bundle.conditional.targetName).toBe("provider_schedule_revision_abs_ge_15_min");
-  expect(bundle.paired.sourceMappingPersisted).toBe(false);expect(bundle.paired.approvedForUse).toBe(true);
-  console.log("P7_V0116_PRODUCTION_STANDALONE_T6_SETTLEMENT_AND_RESTRICTED_READBACK_PASS_NO_PROVIDER");
- });
+   f=phase6StandaloneT6PostFixture({},new Date(Date.parse(dbNow)-15000).toISOString(),true),
+   o=f.preReview.privatePreReceipt.observation,s=f.sourceScope,
+   SOURCE="phase5_fids_source_prod_20261107",LOGIN="phase5_p5_source_login_20261108",SCOPED="phase7_post_scoped_prod20261120",
+   scopeFn="phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text)";
+  const fragment=f.group.fragments[0],row=fragment.packet.rows[0],snapshot=42,taskReceipt=f.group.conditionalTaskProof.postCommitReceiptSha256;
+  standaloneId=fragment.groupId;
+  let sourceLogin:Pool|undefined,scoped:Pool|undefined;
+  let sourceReads=0,groupReads=0;
+  const fromLocal=new Date(Date.parse(s.serviceWindowStartUtc)+28800000).toISOString().slice(0,16),
+   toLocal=new Date(Date.parse(s.serviceWindowEndUtc)+28800000).toISOString().slice(0,16),
+   retrieved=f.audit.row.fids_retrieval_utc,available=f.audit.row.available_at,
+   latest=new Date(Math.min(Date.parse(retrieved)+60000,Date.parse(retrieved.slice(0,10)+"T23:59:59.999Z"))).toISOString();
+  const packet:P5ReviewedFuturePostOneGet={schema:"v39.phase5.future-post-reviewed-outcome-one-get.v1",manifestSha256:o.manifestSha256,
+   requestSha256:sha("synthetic standalone original POST"),githubRunId:"1234567890",reviewedSourceRightsSha256:o.rightsSha256,
+   reviewedProviderPriceSha256:sha("price"),reviewedCategoryBudgetSha256:sha("budget"),reviewedRequestContextSha256:sha("context"),
+   reviewedProviderContractSha256:s.providerContractSha256,reviewedFrameSha256:s.frameSha256,runDayIndex:o.runDayIndex,slot:s.slot,airportIcao:o.originIcao,
+   flightInstanceId:o.serviceKey,expectedSelectedTNativeUtc:o.firstScheduledDepartureUtc,plannedSourceFromUtc:s.serviceWindowStartUtc,
+   plannedSourceToUtc:s.serviceWindowEndUtc,fromLocal,toLocal,airportIanaTimezone:"Asia/Singapore",postDispatchEarliestUtc:retrieved,
+   postDispatchHardLatestUtc:latest,expectedApiUnitsPerGet:2,independentFuturePostRequestAndRightsReview:true};
+  const reservation=p5V0083FuturePostReservationSha256(packet),member={number:o.operatorFlightNumber,codeshareStatus:"IsOperator",isCargo:false,airline:{icao:"SIA"},
+   departure:{airport:{icao:o.originIcao},scheduledTime:{utc:f.scheduledPost}},arrival:{airport:{icao:o.destinationIcao}},status:"Departed"},
+   body=Buffer.from(JSON.stringify({departures:[member],arrivals:[]})),post=addCanonicalFidsEnvelopeHashV39({
+    airport:o.originIcao,fromLocal,toLocal,ianaTimezone:"Asia/Singapore",
+    fidsRequestContract:{schema:"v39.fids-request-frame.application-intent.v1",endpointKind:"airport_local_fids",direction:"Departure",airportIcao:o.originIcao,
+     fromLocal,toLocal,openapiSha256:s.providerContractSha256,phase5PostReservationSha256:reservation,
+     withLeg:true,withCargo:false,withPrivate:false,withCancelled:true,withCodeshared:true,withLocation:false},
+    phase5PostReservationSha256:reservation,phase5PostPurpose:"FUTURE_POST_SOURCE_OBSERVATION_NOT_AN_ACTUAL_PHYSICAL_LABEL",
+    payloadRepresentation:"RECONSTRUCTED_RESPONSE_JSON_NOT_VERBATIM_HTTP_BYTES",originalHttpWireBytesPreserved:false,originalDecodedEntityBodyPreserved:true,
+    originalDecodedEntityBodyEvidence:{schema:"v39.fids-fetch-decoded-source-body.v1",representation:"FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE",
+     bodySha256:sha(body),bodyLengthBytes:body.length,bodyBase64:body.toString("base64")},departures:[member],arrivals:[],fetchedAtUtc:retrieved});
+  const committedPost={packet,populationQueryId:f.committedPost.populationQueryId,responseSha256:sha(JSON.stringify(post)),normalizedMembers:1,reservationSha256:reservation};
+  const cutoff=new Date(Date.parse(o.firstScheduledDepartureUtc)-21600000).toISOString();
+  try{
+   // Real V0122 function and existing real Phase7 tables; only the source
+   // columns needed by the production SELECTs are fixture-created, in this
+   // already guarded disposable schema. No helper responses are mocked.
+   await owner.query("CREATE SCHEMA clean; CREATE TABLE clean.fids_query_response(population_query_id uuid PRIMARY KEY,response_hash text,raw_payload jsonb,source_airport_icao text,query_direction text,service_window_start_utc timestamptz,service_window_end_utc timestamptz,from_local text,to_local text,airport_iana_timezone text,openapi_sha256 text,fids_retrieval_utc timestamptz,available_at timestamptz,raw_persisted_at_utc timestamptz,raw_expired_at_utc timestamptz); CREATE TABLE clean.flight_population(population_query_id uuid,population_member_id text,canonical_flight_instance_id text,batch_id text,source_airport_icao text,dep_airport_icao text,arr_airport_icao text,flight_number text,dep_scheduled_utc timestamptz,available_at timestamptz,population_role text,source_type text,query_direction text,scope_classification text,codeshare_resolution_status text,response_hash text,provider_content_expired_at_utc timestamptz); CREATE TABLE clean.phase5_fids_allowed_query_v39(query_digest text PRIMARY KEY,manifest_sha256 text,run_day_index integer,airport_icao text,state text,rights_review_sha256 text,horizon text,reviewed_release_sha256 text,provider_contract_sha256 text,slot_id text,service_window_start_utc timestamptz,service_window_end_utc timestamptz); CREATE TABLE clean.phase5_fids_original_binding_v39(population_query_id uuid PRIMARY KEY,query_digest text,manifest_sha256 text,response_hash text,rights_review_sha256 text,source_expires_at_utc timestamptz); CREATE TABLE clean.flight_snapshots(id bigint PRIMARY KEY,flight_instance_id text,horizon text,selected_t_milestone_utc timestamptz,prediction_cutoff_utc timestamptz,created_at timestamptz,population_query_id text,population_member_id text,fids_response_hash text,frame_hash text,config_hash text,selected_t_version text,prediction_state text); CREATE TABLE clean.phase5_cd_pre_task_v39(verified_snapshot_id bigint,manifest_sha256 text,flight_instance_id text,horizon text,state text,selected_native_t_utc timestamptz,prediction_cutoff_utc timestamptz,source_population_query_id text,source_response_sha256 text,reviewed_source_rights_sha256 text,verified_at_utc timestamptz,source_expires_at_utc timestamptz,packet_sha256 text,verified_receipt_sha256 text)");
+   await owner.query(readFileSync("migrations/staged/V0122__phase5b_conditional_t6_watermark_scoped_group_v39.sql","utf8"));
+   await admin.query("CREATE ROLE "+SOURCE+" NOLOGIN NOINHERIT NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS; CREATE ROLE "+LOGIN+" LOGIN NOINHERIT NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS PASSWORD 'ci-only-v0116'; GRANT "+SOURCE+" TO "+LOGIN+" WITH INHERIT FALSE, SET TRUE; CREATE ROLE "+SCOPED+" LOGIN NOINHERIT NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS PASSWORD 'ci-only-v0116'");
+   await owner.query("GRANT USAGE ON SCHEMA clean TO "+SOURCE+"; GRANT SELECT ON clean.fids_query_response,clean.flight_population,clean.flight_snapshots,clean.phase5_fids_original_binding_v39,clean.phase5_fids_allowed_query_v39 TO "+SOURCE+"; GRANT USAGE ON SCHEMA phase7_private TO "+SCOPED+"; GRANT EXECUTE ON FUNCTION "+scopeFn+" TO "+SCOPED);
+   sourceLogin=new Pool({connectionString:local(LOGIN),max:1});scoped=new Pool({connectionString:local(SCOPED),max:1});
+   const sourcePool={connect:async()=>{sourceReads++;const c=await sourceLogin!.connect();try{await c.query("SET ROLE "+SOURCE);return c;}catch(e){c.release(true);throw e;}}},
+    scopedReader={connect:async()=>{groupReads++;return scoped!.connect();}};
+   const q=(sql:string,values:unknown[])=>owner.query(sql,values);
+   for(const [id,digest,raw,at,fetch] of [[o.sourceQueryId,o.sourceResponseSha256,f.original,o.sourceAvailableUtc,o.sourceAvailableUtc],[committedPost.populationQueryId,committedPost.responseSha256,post,available,retrieved]] as const)
+    await q("INSERT INTO clean.fids_query_response VALUES($1,$2,$3::jsonb,$4,'Departure',$5,$6,$7,$8,'Asia/Singapore',$9,$10,$11,$11,NULL)",[id,digest,JSON.stringify(raw),o.originIcao,s.serviceWindowStartUtc,s.serviceWindowEndUtc,fromLocal,toLocal,s.providerContractSha256,fetch,at]);
+   for(const [id,digest,batch,scheduled,at] of [[o.sourceQueryId,o.sourceResponseSha256,sha("fixture pre reservation"),o.scheduledDepartureUtc,o.sourceAvailableUtc],[committedPost.populationQueryId,committedPost.responseSha256,reservation,f.scheduledPost,available]] as const)
+    await q("INSERT INTO clean.flight_population VALUES($1,'member-1',$2,$3,$4,$4,$5,$6,$7,$8,'requested_airport_primary','fids','Departure','unknown','g5a_conditional_operator_composite_no_native_id',$9,NULL)",[id,o.serviceKey,batch,o.originIcao,o.destinationIcao,o.operatorFlightNumber,scheduled,at,digest]);
+   await q("INSERT INTO clean.phase5_fids_allowed_query_v39 VALUES($1,$2,$3,$4,'ACTIVE',$5,'T-6h',$6,$7,$8,$9,$10)",[s.queryDigestSha256,o.manifestSha256,o.runDayIndex,o.originIcao,o.rightsSha256,s.releaseSha256,s.providerContractSha256,s.slot,s.serviceWindowStartUtc,s.serviceWindowEndUtc]);
+   await q("INSERT INTO clean.phase5_fids_original_binding_v39 VALUES($1,$2,$3,$4,$5,$6)",[o.sourceQueryId,s.queryDigestSha256,o.manifestSha256,o.sourceResponseSha256,o.rightsSha256,o.sourceExpiresUtc]);
+   await q("INSERT INTO clean.flight_snapshots VALUES($1,$2,'T-6h',$3,$4,$5,$6,'member-1',$7,$8,$9,$10,'PRE_DEPARTURE')",[snapshot,o.serviceKey,o.firstScheduledDepartureUtc,cutoff,f.anchor.preIssuedAtUtc,o.sourceQueryId,o.sourceResponseSha256,s.frameSha256,s.configSha256,s.selectedTVersion]);
+   await q("INSERT INTO clean.phase5_cd_pre_task_v39 VALUES($1,$2,$3,'T-6h','VERIFIED_ON_TIME',$4,$5,$6,$7,$8,$9,$10,$11,$12)",[snapshot,o.manifestSha256,o.serviceKey,o.firstScheduledDepartureUtc,cutoff,o.sourceQueryId,o.sourceResponseSha256,o.rightsSha256,f.anchor.preIssuedAtUtc,o.sourceExpiresUtc,f.stage14TaskPacketSha256,taskReceipt]);
+   await q("INSERT INTO phase7_private.pre_preservation_policy_v39(manifest_sha256,contract_sha256,profile_sha256,rights_sha256,policy_review_sha256,valid_from_utc,valid_until_utc,feature_dictionary_sha256,contract_version,feature_bucket_limits,label_bucket_limits,mapping_hours,research_expiry_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'{\"context_bin\":3}'::jsonb,'{\"delay_bin\":4}'::jsonb,24,$10)",[o.manifestSha256,fragment.contractSha256,fragment.profileSha256,o.rightsSha256,sha("fixture preservation review"),o.sourceAvailableUtc,o.sourceExpiresUtc,f.contract.featureDictionarySha256,f.contract.version,f.contract.researchExpiryUtc]);
+   await q("INSERT INTO phase7_private.pre_fragment_v39(row_id,group_id,horizon,cohort_bucket,split,contract_sha256,profile_sha256,research_expiry_utc,packet_sha256,packet_bytes) VALUES($1,$2,'T-6h',$3,$4,$5,$6,$7,$8,$9)",[row.releaseRowId,fragment.groupId,row.cohortBucket,row.split,fragment.contractSha256,fragment.profileSha256,f.contract.researchExpiryUtc,fragment.packetSha256,Buffer.from(serializePhase7DerivedReleasePacket(f.contract,fragment.packet))]);
+   await q("INSERT INTO phase7_private.pre_source_link_v39 VALUES($1,$2,$3)",[snapshot,row.releaseRowId,o.sourceExpiresUtc]);
+   const input={...f,committedPost,sourcePool,scopedReader,scopedReaderRole:SCOPED};
+   await expect(scoped.query("SELECT raw_payload FROM clean.fids_query_response")).rejects.toMatchObject({code:"42501"});
+   await expect(scoped.query("SELECT packet_bytes FROM phase7_private.pre_fragment_v39")).rejects.toMatchObject({code:"42501"});
+   // The actual group function must bind the reviewed packet and verified task.
+   await q("UPDATE clean.phase5_cd_pre_task_v39 SET packet_sha256=$1 WHERE verified_snapshot_id=$2",[sha("different task"),snapshot]);
+   await expect(issueP6StandaloneT6PostReceipt(input)).rejects.toThrow("SIGNED_TASK_PACKET_OR_RECEIPT_MISMATCH");
+   await q("UPDATE clean.phase5_cd_pre_task_v39 SET packet_sha256=$1 WHERE verified_snapshot_id=$2",[f.stage14TaskPacketSha256,snapshot]);
+   const issued=await issueP6StandaloneT6PostReceipt(input),envelope=JSON.parse(JSON.stringify(privateP6StandaloneT6ActualPostEnvelope(issued)));
+   const verified=await verifyP6StandaloneT6ActualPostEnvelope({...input,envelope,nowUtc:issued.privateSourceEvidence.observedDbClockUtc});
+   const before={sourceReads,groupReads};
+   expect(before.sourceReads).toBeGreaterThanOrEqual(8);expect(before.groupReads).toBeGreaterThanOrEqual(2);
+   expect(verified.privatePair.privatePostReceipt.observation.sourceBodySha256).toBe(sha(body));
+   expect(verified.privateTaskProof).toEqual({packetSha256:f.stage14TaskPacketSha256,postCommitReceiptSha256:taskReceipt});
+   const settled=await settleP7StandaloneT6ConditionalSchedule({trust:f.trust,issued:verified,committedPost,contract:f.contract,profile:f.profile,bundleWriter:writer,bundleReader:reader});
+   expect({sourceReads,groupReads}).toEqual(before);
+   expect(settled).toMatchObject({status:"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",retainedRows:1,databaseWrites:1,insertAttempts:1,
+    commitAcknowledged:true,independentlyReadBack:true,conditionalObserved:1,physicalObserved:0,sourceMappingPersisted:false,trainingPublicationAuthorized:false,providerCalls:0});
+   const stored=(await reader.query("SELECT bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes FROM "+TABLE+" WHERE packet_id=$1",[standaloneId])).rows[0];
+   expect(stored.bundle_sha256).toMatch(/^[a-f0-9]{64}$/);expect(stored.approval_sha256).toMatch(/^[a-f0-9]{64}$/);expect(stored.row_count).toBe(1);
+   expect(stored.payload_bytes).toBeInstanceOf(Buffer);const bundle=JSON.parse(stored.payload_bytes.toString("utf8"));
+   expect(bundle.schema).toBe("v39.phase7.conditional-schedule-derived-bundle.v1");expect(bundle.packet.rows).toHaveLength(1);
+   expect(bundle.packet.rows[0].horizon).toBe("T-6h");expect(bundle.conditional.physicalGateOutCertified).toBe(false);
+   expect(bundle.conditional.rows[0].value).toBe(1);expect(bundle.conditional.targetName).toBe("provider_schedule_revision_abs_ge_15_min");
+   expect(bundle.paired.sourceMappingPersisted).toBe(false);expect(bundle.paired.approvedForUse).toBe(true);
+   const duplicate=await settleP7StandaloneT6ConditionalSchedule({trust:f.trust,issued:verified,committedPost,contract:f.contract,profile:f.profile,bundleWriter:writer,bundleReader:reader});
+   expect(duplicate.status).toBe("STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY");expect(duplicate.databaseWrites).toBe(0);
+   await q("UPDATE clean.fids_query_response SET raw_expired_at_utc=clock_timestamp(),raw_payload=NULL WHERE population_query_id=$1",[o.sourceQueryId]);
+   await expect(issueP6StandaloneT6PostReceipt(input)).rejects.toThrow("ACTUAL_T6_UNAVAILABLE");
+   console.log("T215_REAL_RESTRICTED_ORIGINAL_TASK_V0122_V0116_SETTLEMENT_NO_MOCK_NO_PROVIDER_NO_PHYSICAL_LABEL");
+  }finally{
+   // Remove disposable-only additions before the existing catalog/expiry
+   // invariance checks. The independently settled durable row remains.
+   await Promise.all([sourceLogin?.end(),scoped?.end()]);
+   await owner.query("DELETE FROM phase7_private.pre_source_link_v39 WHERE snapshot_id=$1",[snapshot]);
+   await owner.query("DELETE FROM phase7_private.pre_fragment_v39 WHERE row_id=$1",[row.releaseRowId]);
+   await owner.query("DELETE FROM phase7_private.pre_preservation_policy_v39 WHERE manifest_sha256=$1",[o.manifestSha256]);
+   await owner.query("DROP FUNCTION IF EXISTS "+scopeFn+"; REVOKE USAGE ON SCHEMA phase7_private FROM "+SCOPED+"; DROP SCHEMA clean CASCADE");
+   await admin.query("DROP ROLE "+LOGIN+"; DROP ROLE "+SOURCE+"; DROP ROLE "+SCOPED);
+  }
+ },30000);
  it("repeat installation is refused with the exact installed catalog left intact",async()=>{
   await rejectedTransaction(owner,sql,"V0116_ALREADY_INSTALLED_READ_ONLY_RECONCILE");
   const r=await installV0116Once({...installerArgs(),persistIntent:async()=>{throw Error("fixture repeated intent forbidden");}});
