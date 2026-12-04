@@ -2,20 +2,21 @@
  * policies, clocks and DB replies in this file are synthetic test fixtures. */
 import {describe,it,expect,vi} from "vitest";
 import {createHash,generateKeyPairSync} from "node:crypto";
-import {mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {compileP6ConditionalSchedulePolicy,deriveP6ConditionalPostEnvironment,conditionalPostPolicyCommitment,P6_CONDITIONAL_POST_REVIEW_PATH} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
 import {hashPhase7DurableCandidate as hash} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {readP6ConditionalSchedulePolicyFromEnv} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
 import {conditionalPhysicalPostRequestSha} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
-import {readP7RestrictedSourceClock} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
+import {readP7RestrictedSourceClock,waitP7RestrictedSourceClockUntil} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
 import {readP5SignedConditionalServiceReview} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
 import {prepareP6ConditionalPostRuntime} from "../scripts/v39_phase6_conditional_post_runtime_v39";
 import {p6ConditionalExecutionPhysicalObservability} from "../scripts/v39_phase6_private_post_existing_v0083_child_v39";
 import {postSocketPaths,openP7LocalConditionalPostTransport,listenP7PostRole,callP7PostRole} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
 import {requirePhase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
-import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock,preflightP7ConditionalBundleStore} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {withP6DayEpochReadSnapshot} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 import {publishP6OneConditionalPost} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 const publication=vi.hoisted(()=>({active:false,page:null as any,current:null as any,read:vi.fn(),native:vi.fn()}));
 vi.mock("../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs",async original=>{
@@ -66,8 +67,21 @@ describe("exact protected prospective conditional compiler",()=>{
   expect(a.policy.pairPolicy).toMatchObject({preSignerSpkiSha256:f.keys[1].fp,postSignerSpkiSha256:f.keys[2].fp,effectiveUtc:"2035-11-24T02:00:00.000Z",expiresUtc:"2035-12-29T00:00:00.000Z",witnessedFrozenT24RetimeApproved:true});
   expect(a.policy).toMatchObject({physicalGateOutApproved:false,sourceMappingPersisted:false,firstRunDayIndex:5,lastRunDayIndex:31,conditionalEndpointReviewSha256:sha(readFileSync(P6_CONDITIONAL_POST_REVIEW_PATH))});
   expect(a.policy.requestPolicy).toMatchObject({prearmLeadSeconds:900,dispatchLeadSeconds:300,dispatchWindowSeconds:240,maximumGroupsPerRequest:1,automaticPostParentApproved:false,existingV0083OutcomeReservationRequired:true});
+  expect(a.preProofReviewerFingerprintSha256).toBe(f.keys[0].fp);
   expect(a.policyCommitmentSha256).toBe(conditionalPostPolicyCommitment(a.policySha256));
   expect(a.policyBytes.toString()).not.toContain("PRIVATE KEY");
+ });
+ it("standalone PRE coexistence does not change the existing witnessed pair policy or permit standalone labels",()=>{
+  const f=fixture(),standalone=sha("separately reviewed future standalone"),
+   delegation={...f.daily.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:standalone},
+   scope={protocolSha256:delegation.protocolSha256,externalContentUseReviewSha256:delegation.externalContentUseReviewSha256,
+    independentlyApprovedStandaloneProtocolSha256:standalone};
+  const e=change(f.env,"P6_NONPAID_DAILY_POLICY",{conditionalLaterPermitReview:delegation,nativeLaterReview:{
+   ...f.daily.nativeLaterReview,conditionalLaterDayAppendPolicy:{conditionalLaterPreScope:scope}
+  }});
+  expect(compileP6ConditionalSchedulePolicy(e).policyBytes).toEqual(compileP6ConditionalSchedulePolicy(f.env).policyBytes);
+  const bad=change(e,"P6_NONPAID_DAILY_POLICY",{conditionalLaterPermitReview:{...delegation,standaloneNoT24ProtocolSha256:sha("unmatched")}});
+  expect(()=>compileP6ConditionalSchedulePolicy(bad)).toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
  });
  it("requires exact activation commitment and emits only the internal in-memory policy",()=>{
   const {env}=fixture(),c=compileP6ConditionalSchedulePolicy(env);
@@ -132,6 +146,36 @@ describe("actual-source cleanup acknowledgement",()=>{
   if(mode==="success")expect(await readP7RestrictedSourceClock(pool)).toBe("2035-11-25T05:04:00.000Z");else await expect(readP7RestrictedSourceClock(pool)).rejects.toThrow();
   expect(queries.filter(q=>q==="ROLLBACK")).toHaveLength(1);expect(release).toHaveBeenCalledExactlyOnceWith(["lost-cleanup","lost-both"].includes(mode));
  });
+
+ it.each(["prearm","settlement","at-target","too-early","hard-latest","backward","wall-time","role-drift","invalid-clock","lost-begin","lost-rollback","sleep-error","invalid-scope"])("T211 bounded source clock %s retains one session and short independent transactions",async mode=>{
+  const base=Date.parse("2035-11-25T13:55:00.000Z"),iso=(n:number)=>new Date(n).toISOString();
+  const bounds:{targetUtc:string;hardLatestUtc?:string;maxAheadMs:number;maxElapsedMs:number}={targetUtc:iso(base+10000),
+   maxAheadMs:600000,maxElapsedMs:660000,...(mode==="settlement"?{maxAheadMs:300000,maxElapsedMs:360000}:{hardLatestUtc:iso(base+15000)})};
+  if(mode==="invalid-scope")bounds.targetUtc="bad";
+  if(mode==="too-early"){bounds.targetUtc=iso(base+600001);bounds.hardLatestUtc=iso(base+700000);}
+  if(mode==="wall-time")bounds.maxElapsedMs=1;
+  let connects=0,poll=0,wall=0,txn=false,rollbacks=0;
+  const queries:string[]=[],release=vi.fn(),pool={connect:async()=>{connects++;return {release,query:async(q:string)=>{
+   queries.push(q);
+   if(q.startsWith("BEGIN")){expect(txn).toBe(false);txn=true;if(mode==="lost-begin"&&poll===1)throw Error("LOST_BEGIN");return {rows:[]};}
+   if(q==="ROLLBACK"){rollbacks++;expect(txn).toBe(true);txn=false;if(mode==="lost-rollback"&&poll===2)throw Error("LOST_ROLLBACK");return {rows:[]};}
+   expect(txn).toBe(true);
+   if(q.startsWith("SET LOCAL"))return {rows:[]};
+   expect(q).toMatch(/^SELECT current_user/);
+   const n=mode==="at-target"?base+10000:mode==="hard-latest"?base+15000:mode==="backward"&&poll===1?base-1:base+5000*poll;poll++;
+   return {rows:[{actor:mode==="role-drift"&&poll===2?"wrong":"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",ver:160011,replica:false,at:new Date(mode==="invalid-clock"?NaN:n)}]};
+  }}}};
+  const operation=waitP7RestrictedSourceClockUntil(pool,bounds,()=>{throw Error("BOUND")},{now:()=>wall,sleep:async ms=>{
+   expect(txn).toBe(false);expect(ms).toBeGreaterThan(0);expect(ms).toBeLessThanOrEqual(5000);
+   if(mode==="sleep-error")throw Error("SLEEP");wall+=ms;
+  }});
+  const errors:Record<string,string>={"too-early":"BOUND","hard-latest":"BOUND","backward":"BOUND","wall-time":"BOUND","role-drift":"RESTRICTED_REAL_CLOCK","invalid-clock":"RESTRICTED_REAL_CLOCK","lost-begin":"LOST_BEGIN","lost-rollback":"CLEANUP_UNACKNOWLEDGED","sleep-error":"SLEEP","invalid-scope":"BOUND"};
+  if(errors[mode])await expect(operation).rejects.toThrow(errors[mode]);else await expect(operation).resolves.toBe(iso(base+10000));
+  expect(connects).toBe(mode==="invalid-scope"?0:1);
+  if(mode==="invalid-scope")expect(release).not.toHaveBeenCalled();else expect(release).toHaveBeenCalledExactlyOnceWith(mode==="lost-rollback");
+  expect(txn).toBe(false);expect(rollbacks).toBe(queries.filter(q=>q.startsWith("BEGIN")).length);
+  if(["prearm","settlement"].includes(mode)){expect(poll).toBe(3);expect(queries).toHaveLength(12);}
+ });
  it("prospective PRE source review never returns a brand after lost BEGIN plus rollback acknowledgement",async()=>{
   const q:string[]=[],release=vi.fn(),pool={connect:async()=>({release,query:async(s:string)=>{q.push(s);throw Error("synthetic transaction acknowledgement lost")}})};
   await expect(readP5SignedConditionalServiceReview(pool,{expectedServiceWindowStartUtc:"2035-11-25T11:00:00.000Z",expectedServiceWindowEndUtc:"2035-11-25T15:00:00.000Z"} as any)).rejects.toThrow("TRANSACTION_CLEANUP_UNACKNOWLEDGED");
@@ -139,7 +183,7 @@ describe("actual-source cleanup acknowledgement",()=>{
  });
 });
 
-function ipcEnv(root:string):NodeJS.ProcessEnv{return {RUNNER_TEMP:root,GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:"a".repeat(40),V39_P5_POST_APPROVED_CODE_SHA:"a".repeat(40),GITHUB_RUN_ID:"1234567890",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml@refs/heads/main",V39_P5_MANIFEST_SHA256:sha("manifest"),V39_P5_RIGHTS_SHA256:sha("rights"),P6_PRIVATE_POST_PACKET_SHA:sha("packet"),P6_PRIVATE_POST_DAY:"5",ADB_AUTO_COLLECT:"0",P6_PHASE7_POST_RECOVERY_APPROVED:"1",P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"};}
+function ipcEnv(root:string):NodeJS.ProcessEnv{return {RUNNER_TEMP:realpathSync(root),GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:"a".repeat(40),V39_P5_POST_APPROVED_CODE_SHA:"a".repeat(40),GITHUB_RUN_ID:"1234567890",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml@refs/heads/main",V39_P5_MANIFEST_SHA256:sha("manifest"),V39_P5_RIGHTS_SHA256:sha("rights"),P6_PRIVATE_POST_PACKET_SHA:sha("packet"),P6_PRIVATE_POST_DAY:"5",ADB_AUTO_COLLECT:"0",P6_PHASE7_POST_RECOVERY_APPROVED:"1",P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"};}
 const committed=(e:NodeJS.ProcessEnv)=>({packet:{manifestSha256:e.V39_P5_MANIFEST_SHA256,reviewedSourceRightsSha256:e.V39_P5_RIGHTS_SHA256,runDayIndex:5,githubRunId:e.GITHUB_RUN_ID},populationQueryId:"123e4567-e89b-42d3-a456-426614174013",reservationSha256:sha("reservation"),responseSha256:sha("original"),normalizedMembers:1}) as any;
 describe("existing conditional POST IPC branch",()=>{
  it("routes exact original PRE bytes and committed scope only to the independent reviewer",async()=>{
@@ -167,6 +211,11 @@ describe("existing conditional POST IPC branch",()=>{
    for(const b of [{committed:c,prePacketBase64:"short"},{committed:c,prePacketBase64:"x".repeat(94001)},{committed:c,prePacketBase64:Buffer.alloc(400).toString("base64"),extra:true}])await expect(callP7PostRole("/never-opened",scope,"conditional",b)).rejects.toThrow("CONDITIONAL_ORIGINAL_PRE_BYTES");
   }finally{rmSync(root,{recursive:true,force:true})}
  });
+ it("rejects a symlinked runner temp alias while accepting canonical temp paths",()=>{
+  const root=mkdtempSync(join(tmpdir(),"p6cp-")),alias=join(root,"runner-alias");symlinkSync(root,alias);
+  try{expect(()=>postSocketPaths({...ipcEnv(root),RUNNER_TEMP:alias},true)).toThrow("RUNNER_DIRECTORY");}
+  finally{rmSync(root,{recursive:true,force:true})}
+ });
  it("actual Unix IPC executes one conditional request and refuses replay without another handler call",async()=>{
   const root=mkdtempSync(join(tmpdir(),"p6cp-"));let s:Awaited<ReturnType<typeof listenP7PostRole>>|undefined;
   try{const e=ipcEnv(root),{scope,paths}=postSocketPaths(e,true),handler=vi.fn(async(q:any)=>({synthetic:true,scopeSha256:hash(q.body.committed),preBytesSha256:sha(Buffer.from(q.body.prePacketBase64,"base64"))}));
@@ -188,6 +237,68 @@ describe("authenticated zero-eligible publication",()=>{
  it("returns actual empty eligible set only after complete fresh same-index readback and performs zero writes",async()=>{const x=f();try{
   const r=await publishP6OneConditionalPost(x.input);expect(r).toMatchObject({status:"CONDITIONAL_POST_PUBLICATION_CENSORED_NO_ELIGIBLE_GROUP",indexRevision:9,signedCandidateCount:0,actualEligibleCount:0,postPacketsIssued:0,providerCalls:0,paidReservations:0,phase6PaidGo:false});
   expect(r).not.toHaveProperty("postPacketSha256");expect(x.resources.preflight).toHaveBeenCalledTimes(2);expect(publication.read).toHaveBeenCalledTimes(1);expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
+ function mixed(x:ReturnType<typeof f>){
+  const standalone={flightInstanceId:"leg:g5a:"+sha("standalone"),expectedSelectedTNativeUtc:"2035-11-25T12:00:00.000Z",expectedPacketSha256:sha("standalone PRE")};
+  const witnessed={flightInstanceId:"leg:g5a:"+sha("witnessed"),expectedSelectedTNativeUtc:"2035-11-25T12:30:00.000Z",expectedPacketSha256:sha("witnessed PRE"),expectedT24ReceiptSha256:sha("T24 witness")};
+  const candidates=[standalone,witnessed];
+  Object.assign(publication.page,{eligibleCount:2,totalCandidateCount:2,pageCandidateCount:2,privateCandidates:candidates,privateDecisions:candidates.map(p=>({flightInstanceId:p.flightInstanceId,status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW"}))});
+  // Stop the real publisher at the retained packet read, after its
+  // actual selection and signed-registry lookup. Only the witnessed
+  // digest is in this deliberately bounded fixture.
+  const registry=Buffer.from(JSON.stringify({entries:[{expectedQueryDigestSha256:x.input.sourceQuerySha256,expectedHorizon:"T-6h",expectedPacketSha256:witnessed.expectedPacketSha256,filePath:"witnessed.json"}]}));
+  publication.current.index.privateParsedIndex.entries=[{lane:"LATER_PRE",runDayIndex:5,filePath:"registry.json",fileSha256:sha(registry)}];
+  publication.current.index.getFrozen=vi.fn(()=>registry);
+  x.reader.query.mockImplementation(async(sql:string)=>{
+   if(sql.startsWith("BEGIN"))throw Error("SYNTHETIC_RETAINED_READ_BOUNDARY");
+   return {rowCount:0,rows:[]};
+  });
+  return {standalone,witnessed};
+ }
+ it("T224 selects the witnessed peer even when an earlier retained standalone PRE is eligible",async()=>{const x=f();try{
+  mixed(x);
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_RETAINED_READ_BOUNDARY");
+  expect(publication.current.index.getFrozen).toHaveBeenCalledTimes(1);
+  expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
+ it("T224/F048 packet snapshot returns exact bytes only after acknowledged cleanup",async()=>{
+  const calls:string[]=[],payload=Buffer.from("synthetic retained PRE bytes"),client={query:async(sql:string)=>{calls.push(sql);return {rows:[]};}};
+  const value=await withP6DayEpochReadSnapshot(client,"packet",async()=>payload,(s:string)=>{throw Error(s);});
+  expect(value).toBe(payload);expect(calls).toEqual(["BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY","SET LOCAL statement_timeout='12000ms'","ROLLBACK"]);
+ });
+ it("T224/F048 retained PRE read quarantines unknown rollback without repeating cleanup",async()=>{const x=f();try{
+  mixed(x);
+  x.reader.query.mockImplementation(async(sql:string)=>{
+   if(sql.startsWith("BEGIN"))throw Error("SYNTHETIC_RETAINED_READ_BOUNDARY");
+   if(sql==="ROLLBACK")throw Error("synthetic lost cleanup acknowledgement");
+   return {rowCount:0,rows:[]};
+  });
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("ROLLBACK_UNACKNOWLEDGED");
+  expect(x.reader.query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(1);
+  const begins=x.reader.query.mock.calls.filter(([sql])=>String(sql).startsWith("BEGIN")).length;
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("READ_SESSION_UNUSABLE_AFTER_ROLLBACK");
+  expect(x.reader.query.mock.calls.filter(([sql])=>String(sql).startsWith("BEGIN"))).toHaveLength(begins);
+  expect(x.reader.query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(1);
+  expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
+ it("T224/F048 retained PRE read preserves timeout and acknowledges cleanup after setup failure",async()=>{const x=f();try{
+  mixed(x);
+  x.reader.query.mockImplementation(async(sql:string)=>{
+   if(sql.startsWith("SET LOCAL"))throw Error("synthetic setup acknowledgement lost");
+   return {rowCount:0,rows:[]};
+  });
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("synthetic setup acknowledgement lost");
+  expect(x.reader.query.mock.calls.filter(([sql])=>String(sql).startsWith("SET LOCAL")).map(([sql])=>sql)).toEqual(["SET LOCAL statement_timeout='12000ms'"]);
+  expect(x.reader.query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(1);
+  expect(x.reader.query.mock.calls.some(([sql])=>String(sql).includes("SELECT kind,run_day_index"))).toBe(false);
+  expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
+ it.each(["explicit standalone","standalone only"])("T224 preserves %s as a distinct unresolved integration, never empty or another task",async mode=>{const x=f();try{
+  const {standalone}=mixed(x);
+  if(mode==="explicit standalone")x.input.prePacketSha256=standalone.expectedPacketSha256;
+  else Object.assign(publication.page,{eligibleCount:1,totalCandidateCount:1,pageCandidateCount:1,privateCandidates:[standalone],privateDecisions:publication.page.privateDecisions.slice(0,1)});
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("STANDALONE_T6_REVIEW_AND_PUBLICATION_INTEGRATION_REQUIRED");
+  expect(publication.read).not.toHaveBeenCalled();expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false}});
  it.each(["incomplete","stale","index drift","foreign selector","unknown read","existing packet","PRE window open"])("keeps %s as HOLD, never censored",async mode=>{const x=f();try{
   if(mode==="incomplete")publication.page.remainingAfterPageCount=1;
@@ -249,5 +360,44 @@ describe("reachable protected workflow contracts",()=>{
   expect(recovery).toContain("scripts/v39_phase6_conditional_post_runtime_v39.ts reviewer start reviewer");
   const branch=runtime.split("if(retained.privateSignedPacket.conditionalPostSourceBinding!==undefined)")[1].split("const opened=openPhase7ProtectedPostConsumer")[0];
   expect(branch).toContain("verifyPhase7RecoveryReceiptForAudit");expect(branch).toContain("opened.recoverCommitted(scope)");expect(branch).not.toMatch(/reserveP5|runP5SignedFuturePost|fetchFids|dispatch/);
+ });
+});
+
+describe("T212 conditional store readiness combined actor and catalog census",()=>{
+ it.each(["success","missing-shape","unvalidated-shape","drifted-shape","null-shape","writer-role","reader-role","writer-expiry","reader-expiry","reader-shape","query-error","begin-error","rollback-error","release-error"])("preserves exact actor, catalog and completed clock: %s",async mode=>{
+  const expected=JSON.parse(readFileSync("data-collection/phase5b/reviews/v0116_expected_catalog.json","utf8"));
+  const calls:{kind:string;q:string;args?:unknown[]}[]=[],releases:{kind:string;destroy:boolean}[]=[];
+  const pool=(kind:"writer"|"reader")=>({connect:async()=>{let reads=0;return {
+   release:(destroy:boolean)=>{
+    releases.push({kind,destroy});
+    if(mode==="release-error"&&kind==="writer")throw Error("SYNTHETIC_RELEASE");
+   },
+   query:async(q:string,args?:unknown[])=>{
+    calls.push({kind,q,args});
+    if(mode==="begin-error"&&kind==="writer"&&q==="BEGIN")throw Error("SYNTHETIC_BEGIN");
+    if(mode==="rollback-error"&&kind==="writer"&&q==="ROLLBACK")throw Error("SYNTHETIC_ROLLBACK");
+    if(/^(BEGIN|SET LOCAL|ROLLBACK)/.test(q))return {rows:[]};
+    const combined=q.includes("AS exact_constraint"),ro=kind==="reader",role=ro?"phase7_bundle_reader_prod20261120":"phase7_bundle_writer_prod20261120";reads++;
+    expect(reads).toBe(1);expect(combined).toBe(true);
+    expect(q).toMatch(/^WITH checked AS MATERIALIZED \(SELECT /);expect(q).toContain(') SELECT clock_timestamp() AS db_clock,checked.* FROM checked');
+    expect(args).toEqual([expected.newConstraintName,expected.newExpression]);expect(q).toContain('COLLATE "C"');
+    if(mode==="query-error"&&kind==="writer")throw Error("SYNTHETIC_QUERY");
+    const row:any={db_clock:new Date(mode===kind+"-expiry"?"2035-11-25T14:05:00.000Z":"2035-11-25T14:00:00.000Z"),
+     actor:role,login:role,ro:ro?"on":"off",db:"neondb",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,
+     rolreplication:false,member:false,can_use:true,can_create:false,can_read:ro,can_read_any:ro,can_write:!ro,can_write_any:!ro,can_update:false,can_reference:false,can_mutate:false};
+    if(combined)row.exact_constraint=!(kind==="writer"&&["missing-shape","unvalidated-shape","drifted-shape","null-shape"].includes(mode)||kind==="reader"&&mode==="reader-shape");
+    if(mode==="null-shape"&&kind==="writer"&&combined)row.exact_constraint=null;
+    if(mode===kind+"-role")row.actor="wrong";
+    return {rows:[row]};
+   }};}});
+  const op=preflightP7ConditionalBundleStore(pool("writer") as any,pool("reader") as any,"2035-11-25T14:05:00.000Z");
+  if(mode==="success"){await expect(op).resolves.toBe("2035-11-25T14:00:00.000Z");expect(calls.filter(x=>x.q.startsWith("WITH checked AS MATERIALIZED"))).toHaveLength(2);}
+  else await expect(op).rejects.toThrow(mode.includes("shape")?"V0116_EXACT_INSTALLED_SHAPE":mode.includes("role")?"restricted-actor":mode.includes("expiry")?"database-research-expired":mode==="begin-error"?"SYNTHETIC_BEGIN":mode==="rollback-error"?"ROLLBACK_UNACKNOWLEDGED":mode==="release-error"?"SYNTHETIC_RELEASE":"SYNTHETIC_QUERY");
+  expect(releases.every(x=>x.destroy===true)).toBe(true);expect(releases).toHaveLength(calls.filter(x=>x.q==="ROLLBACK").length);
+  if(["begin-error","rollback-error","release-error"].includes(mode)){
+   expect(releases).toEqual([{kind:"writer",destroy:true}]);
+   expect(calls.filter(x=>x.q==="ROLLBACK")).toHaveLength(1);
+   expect(calls.some(x=>x.kind==="reader")).toBe(false);
+  }
  });
 });

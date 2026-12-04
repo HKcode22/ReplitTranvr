@@ -8,6 +8,26 @@ const config=readFileSync(".replit","utf8");
 const pins=[...config.matchAll(/^build = \["bash", "scripts\/v39_phase5_callback_release_v6_reviewed_build_v39\.sh", "([0-9a-f]{40})"\]$/gm)];
 const PIN=pins[0]?.[1]??"";
 describe("V6 candidate callback-only source release (no publication)",()=>{
+ it("S016/S017 existing path-limited V6 CI covers every guarded executable root and reviewed stacks",()=>{
+  const workflow=readFileSync(".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml","utf8");
+  const pr=workflow.split("  pull_request:\n")[1]?.split("\n  push:\n")[0]??"";
+  const push=workflow.split("  push:\n")[1]?.split("\npermissions:\n")[0]??"";
+  expect(pr).toContain("    branches: [main, 'phase5b/**']");
+  expect(push).toContain("    branches: [main]");
+  for(const event of [pr,push]){
+   for(const path of [".replit","client/**","server/**","shared/**","scripts/**","package.json","package-lock.json",
+     "vite.config.ts","tsconfig.json","postcss.config.js","tailwind.config.ts","tailwind.config.js","components.json","drizzle.config.ts"]){
+    expect(event).toContain("      - '"+path+"'");
+   }
+   expect(event.split("      - 'scripts/build.ts'").length).toBe(2);
+  }
+  expect(workflow).not.toMatch(/^ {2}pull_request_target:/m);
+  expect(workflow).toContain("contents: read");
+  expect(workflow).toContain("V39_PHASE6_PROCESS_ARMED: '0'");
+  expect(workflow).toContain("AERODATABOX_API_KEY: ''");
+  expect(workflow).toContain("DATABASE_URL: ''");
+  expect(workflow).toContain("fetch-depth: 0");
+ });
  it("pins the committed source ancestor and keeps strict source equivalence",()=>{
   const source=readFileSync(FILE,"utf8"),cfg=readFileSync(".replit","utf8");
   expect(pins).toHaveLength(1);

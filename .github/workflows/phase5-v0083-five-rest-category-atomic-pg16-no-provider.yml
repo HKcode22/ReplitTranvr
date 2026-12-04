@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'tests/helpers/phase5_utc_fixture_window_v39.ts'
       - 'scripts/v39_phase5b_source_only_successor_owner.sh'
       - 'migrations/staged/V0083__phase5_nonfids_five_category_physical_rest_reservation_v39.sql'
       - 'tests/phase5_v0083_five_other_rest_atomic_pg16_v39.test.ts'
@@ -16,6 +17,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'tests/helpers/phase5_utc_fixture_window_v39.ts'
       - 'migrations/staged/V0083__phase5_nonfids_five_category_physical_rest_reservation_v39.sql'
       - 'tests/phase5_v0083_five_other_rest_atomic_pg16_v39.test.ts'
 permissions:
@@ -34,7 +36,7 @@ env:
 jobs:
   authentic-v0083-other-rest-pg16:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16

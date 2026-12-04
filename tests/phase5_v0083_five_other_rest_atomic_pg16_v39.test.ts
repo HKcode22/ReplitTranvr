@@ -1,3 +1,4 @@
+import {phase5UtcFixtureWindow as sameUtcDayWindow,readPhase5UtcFixtureWindow,PHASE5_FIXTURE_SETUP_TIMEOUT_MS} from "./helpers/phase5_utc_fixture_window_v39";
 /**
  * Real disposable PG16 B0062+V0079+V0082+V0083 only.
  * All reviewed requests, prices, account rights and GH runs are synthetic.
@@ -7,7 +8,7 @@
 import {Pool,type PoolClient} from "pg";
 import {createHash,randomUUID} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {afterAll,beforeAll,describe,it,expect} from "vitest";
+import {afterAll,beforeAll,describe,it,test,expect} from "vitest";
 import {readP5BRestBudget,readP5BRestBudgetInSnapshot,readP5BHostedBudgetProjectionInSnapshot,HOSTED_BUDGET_PROJECTION_PATH,HOSTED_BUDGET_PROJECTION_READ_SQL} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
 import {HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_COLUMNS,projectP6HostedBudgetCatalog} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {readP6RestLedgerAccounting} from "../server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs";
@@ -40,6 +41,19 @@ const retrySource=sha("V0083-CI-FIDS-PROSPECTIVE-SOURCE-ORIGINAL");
 const token=(req:string,units:number)=>sha(
  manifest+"|"+req+"|"+run+"|"+units+"|"+rights+"|"+price
 );
+test("V0083 disposable PG fixture respects the actual 23:50 blackout and UTC rollover",async()=>{
+ const safe=sameUtcDayWindow(Date.parse("2026-12-03T23:45:00.000Z"));
+ expect(new Date(safe.latest).toISOString()).toBe("2026-12-03T23:49:59.000Z");expect(safe.waitUntil).toBeNull();
+ for(const at of ["23:49:00.000","23:50:00.000","23:57:00.000"]){
+  expect(sameUtcDayWindow(Date.parse("2026-12-03T"+at+"Z")).waitUntil).toBe(Date.parse("2026-12-04T00:00:01.000Z"));
+ }
+ let now=Date.parse("2026-12-03T23:57:00.000Z"),reads=0;const sleeps:number[]=[];
+ const refreshed=await readPhase5UtcFixtureWindow(async()=>{reads++;return now;},async ms=>{sleeps.push(ms);now+=ms;});
+ expect(refreshed.dayUtc).toBe("2026-12-04");expect(new Date(refreshed.latest).toISOString()).toBe("2026-12-04T00:15:01.000Z");
+ expect(refreshed.earliest).toBe(Date.parse("2026-12-04T00:00:00.000Z"));
+ expect(reads).toBe(2);expect(sleeps.every(ms=>ms>0&&ms<=30000)).toBe(true);
+ await expect(readPhase5UtcFixtureWindow(async()=>Date.parse("2026-12-03T23:57:00.000Z"),async()=>{})).rejects.toThrow("CLOCK_NOT_ADVANCED");
+});
 suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
  let admin:Pool,worker:Pool,runner:PoolClient|null=null;
  let dayUtc:string,dispatch:string,latest:string;
@@ -54,12 +68,11 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    throw Error("REFUSED_NOT_DISPOSABLE_V0083_NONFIDS_CI");
   admin=new Pool({connectionString:URL,max:3});
   if(liveGuard)await admin.query(readFileSync(guardSql,"utf8"));
-  const now=Date.parse((await admin.query(
-   "SELECT clock_timestamp() at")).rows[0].at);
-  dayUtc=new Date(now).toISOString().slice(0,10);
-  dispatch=new Date(now-2*60000).toISOString();
-  latest=new Date(now+15*60000).toISOString();
-  if(latest.slice(0,10)!==dayUtc)
+  const window=await readPhase5UtcFixtureWindow(async()=>new Date((await admin.query("SELECT clock_timestamp() at")).rows[0].at).getTime()),now=window.now;
+  dayUtc=window.dayUtc;
+  dispatch=new Date(window.earliest).toISOString();
+  latest=new Date(window.latest).toISOString();
+  if(latest.slice(0,10)!==dayUtc||Date.parse(latest)-now<=60000)
    throw Error("REFUSED_CI_UTC_MIDNIGHT_WINDOW_NEEDS_FRESH_DATE");
   await admin.query(
    "INSERT INTO clean.adb_phase6_authorization "+
@@ -178,7 +191,7 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    "GRANT EXECUTE ON FUNCTION clean.reserve_phase5_other_rest_once_v39"+
    "(text,text,text,text,text,text) TO "+group);
   worker=new Pool({connectionString:guestURL,max:1});
- });
+ },PHASE5_FIXTURE_SETUP_TIMEOUT_MS);
  afterAll(async()=>{
   if(runner)runner.release();
   if(worker)await worker.end();

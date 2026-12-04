@@ -60,23 +60,37 @@ async function catalog(c,write){
   !x.config.includes("search_path=pg_catalog, pg_temp")||!x.config.some(v=>/^timezone=UTC$/i.test(v))||
   x.can_execute!==true||x.role_grants!==1||x.exact_grants!==true||x.tables!==2||x.isolated!==true)hold("CATALOG");
 }
-export async function readHostedDay8OperationCustody(reader,ctx){
- scope(ctx);if(!reader||typeof reader.query!=="function")hold("READER");
+/** Bounded metadata-only operation census. One actual restricted snapshot,
+ * one catalog verification, and the existing V0119 function for each
+ * requested operation. No reuse of stale custody between invocations or
+ * across a write. All results remain unavailable until rollback succeeds. */
+export async function readHostedDay8OperationCustodyPage(reader,ctx,operations){
+ if(!Array.isArray(operations)||operations.length<1||operations.length>DAY8_OPERATION_KEYS.length||
+  new Set(operations).size!==operations.length)hold("PAGE_SCOPE");
+ for(const operation of operations)scope({...ctx,operation});
+ if(!reader||typeof reader.query!=="function")hold("READER");
  let open=false,attempted=false;
  const rollback=async()=>{attempted=true;try{await reader.query("ROLLBACK");open=false;}catch{hold("READ_ROLLBACK_UNKNOWN");}};
  try{
   open=true;await reader.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await reader.query("SET LOCAL statement_timeout='15000ms'; SET LOCAL lock_timeout='2000ms'");
   const start=utc(await readP6DayEpochRestrictedReaderClock(reader,ctx.readerLogin));await catalog(reader,false);
-  const q=await reader.query(DAY8_CUSTODY_READ_SQL,[ctx.operation,ctx.head,ctx.reviewSha256]);
-  if(q.rowCount!==1)hold("READ_DENOMINATOR");
-  const rows=validateDay8CustodyHistory(q.rows[0]?.v,ctx.operation);
+  const histories=new Map();
+  for(const operation of operations){
+   const q=await reader.query(DAY8_CUSTODY_READ_SQL,[operation,ctx.head,ctx.reviewSha256]);
+   if(q.rowCount!==1||!Array.isArray(q.rows)||q.rows.length!==1)hold("READ_DENOMINATOR");
+   histories.set(operation,validateDay8CustodyHistory(q.rows[0]?.v,operation));
+  }
   const end=utc(await readP6DayEpochRestrictedReaderClock(reader,ctx.readerLogin));
-  if(end<start||end-start>60000||rows.some(e=>utc(e.recordedAtUtc)>end))hold("READ_CLOCK");
+  if(end<start||end-start>60000||[...histories.values()].some(rows=>rows.some(e=>utc(e.recordedAtUtc)>end)))hold("READ_CLOCK");
   await rollback();
-  return {status:rows.length?"ORIGINAL_DURABLE_CUSTODY_EXISTS_NO_REPLAY":"NO_RECORDED_CUSTODY_NOT_ADMISSION",events:rows,
-   observedAtUtc:new Date(end).toISOString(),independentRestrictedReadback:true,permitDispatch:false,phase6PaidGo:false};
+  return new Map([...histories].map(([operation,rows])=>[operation,{
+   status:rows.length?"ORIGINAL_DURABLE_CUSTODY_EXISTS_NO_REPLAY":"NO_RECORDED_CUSTODY_NOT_ADMISSION",events:rows,
+   observedAtUtc:new Date(end).toISOString(),independentRestrictedReadback:true,permitDispatch:false,phase6PaidGo:false}]));
  }finally{if(open&&!attempted)await rollback();}
+}
+export async function readHostedDay8OperationCustody(reader,ctx){
+ return (await readHostedDay8OperationCustodyPage(reader,ctx,[ctx?.operation])).get(ctx.operation);
 }
 export async function appendHostedDay8OperationCustody({writer,reader,ctx,parentRunId,ordinal,childRunId}){
  scope(ctx);
@@ -115,8 +129,7 @@ export async function verifyHostedDay8EmptyCustody({reader,writer,ctx}){
   const start=utc(await readP6DayEpochRestrictedPublisherClock(writer,ctx.writerLogin));await catalog(writer,true);
   const end=utc(await readP6DayEpochRestrictedPublisherClock(writer,ctx.writerLogin));if(end<start||end-start>60000)hold("READINESS_CLOCK");
  }finally{if(opened)await writer.query("ROLLBACK");}
- for(const operation of DAY8_OPERATION_KEYS){
-  const x=await readHostedDay8OperationCustody(reader,{...ctx,operation});if(x.events.length!==0)hold("READINESS_ORIGINAL_CUSTODY_PRESENT");
- }
+ const custody=await readHostedDay8OperationCustodyPage(reader,ctx,DAY8_OPERATION_KEYS);
+ if([...custody.values()].some(x=>x.events.length!==0))hold("READINESS_ORIGINAL_CUSTODY_PRESENT");
  return {originalCustodyKeys:DAY8_OPERATION_KEYS.length,emptyOriginalCustody:true,databaseWrites:0,phase6PaidGo:false};
 }

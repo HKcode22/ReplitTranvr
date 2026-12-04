@@ -11,15 +11,25 @@ const parse=(b,d,max)=>{
  if(!Buffer.isBuffer(b)||b.length<100||b.length>max||typeof d!=="string"||!H.test(d)||hash(b)!==d)hold("BASE_BYTES");
  try{const x=JSON.parse(b.toString("utf8"));if(!x||Array.isArray(x)||typeof x!=="object")hold("BASE_JSON");return x;}catch{hold("BASE_JSON")}
 };
+/** The existing exact prospective review may explicitly pin the separate
+ * standalone protocol. Null preserves historical paired-only policy bytes.
+ * This validates shape only; it grants no signer, activation or paid GO. */
+export function hasValidReviewedStandaloneScope(decision){
+ const standalone=decision?.standaloneNoT24ProtocolSha256;
+ return standalone===null||(typeof standalone==="string"&&H.test(standalone)&&standalone!==decision.protocolSha256);
+}
 export function buildConditionalDailyBytes(p,decision,fp,baseDailySha){
  const v=p.nativeLaterReview,day=v.dayAppendPolicy;
  const scope={protocolSha256:decision.protocolSha256,externalContentUseReviewSha256:decision.externalContentUseReviewSha256};
+ if(!hasValidReviewedStandaloneScope(decision))hold("STANDALONE_PROTOCOL_SCOPE");
+ const standalone=decision.standaloneNoT24ProtocolSha256;
+ const laterScope=standalone===null?scope:{...scope,independentlyApprovedStandaloneProtocolSha256:standalone};
  const interval={validFromUtc:decision.effectiveUtc,validUntilUtc:decision.validUntilUtc};
  const delegation={approved:true,...scope,reviewerFingerprintSha256:fp,reportedScheduleSemanticsSha256:v.selectedTConfig.semanticsEvidenceSha256,...interval};
  const nextDaily={...p,conditionalPreFeatureReview:{schema:"v39.phase5.conditional-pre-feature-review-policy.v1",approved:true,...scope,rightsSha256:p.rightsSha256},
   conditionalT24PermitReview:{schema:"v39.phase5.conditional-t24-permit-review-delegation.v1",...delegation},
-  conditionalLaterPermitReview:{schema:"v39.phase5.conditional-later-permit-review-delegation.v1",...delegation,standaloneNoT24ProtocolSha256:null},
-  nativeLaterReview:{...v,conditionalT24Scope:scope,conditionalLaterDayAppendPolicy:{...day,...interval,conditionalLaterPreScope:scope},
+  conditionalLaterPermitReview:{schema:"v39.phase5.conditional-later-permit-review-delegation.v1",...delegation,standaloneNoT24ProtocolSha256:standalone},
+  nativeLaterReview:{...v,conditionalT24Scope:scope,conditionalLaterDayAppendPolicy:{...day,...interval,conditionalLaterPreScope:laterScope},
    nativeT24PolicyTransition:{schema:"v39.phase5b.native-t24-policy-transition.v1",previousDailyPolicySha256:baseDailySha,firstConditionalRunDayIndex:decision.firstEligibleRunDayIndex,conditionalEffectiveUtc:decision.effectiveUtc}}};
  return Buffer.from(JSON.stringify(nextDaily));
 }
@@ -44,7 +54,7 @@ function readReviewedRecipe({reviewBytes,recipe,expectedRecipeSha256}){
  const d=parse(reviewBytes,recipe.reviewSha256,16000);
  if(!exact(d,["schema","ownerDelegatedTechnicalScopeReviewed","protocolSha256","externalContentUseReviewSha256","manifestSha256","rightsSha256","basePolicyCommitmentSha256","firstEligibleRunDayIndex","effectiveUtc","validUntilUtc","standaloneNoT24ProtocolSha256"])||
   d.schema!=="v39.phase5b.prospective-conditional-commissioning-commitment-review.v1"||
-  d.ownerDelegatedTechnicalScopeReviewed!==true||d.standaloneNoT24ProtocolSha256!==null||
+  d.ownerDelegatedTechnicalScopeReviewed!==true||!hasValidReviewedStandaloneScope(d)||
   d.basePolicyCommitmentSha256!==recipe.basePolicyCommitmentSha256||
   ![d.protocolSha256,d.externalContentUseReviewSha256,d.manifestSha256,d.rightsSha256].every(v=>typeof v==="string"&&H.test(v))||
   !Number.isSafeInteger(d.firstEligibleRunDayIndex)||d.firstEligibleRunDayIndex<5||d.firstEligibleRunDayIndex>31||
@@ -52,12 +62,15 @@ function readReviewedRecipe({reviewBytes,recipe,expectedRecipeSha256}){
   hold("DERIVATION_REVIEW");
  return d;
 }
-export function deriveP6ConditionalPolicyFromReviewedRecipe({kind,baseBytes,expectedBaseSha256,reviewBytes,recipe,expectedRecipeSha256,
- laneFingerprintSha256,derivedDailyBytes,derivedSigningBytes}){
- if(!kinds.includes(kind))hold("DERIVATION_RECIPE_PIN");
- const d=readReviewedRecipe({reviewBytes,recipe,expectedRecipeSha256});
+export function deriveP6ConditionalPolicyFromReviewedRecipe(input){
+ if(!kinds.includes(input?.kind))hold("DERIVATION_RECIPE_PIN");
+ return deriveWithReviewedRecipe(input,readReviewedRecipe(input));
+}
+// The full runtime already authenticates this exact recipe and decision.
+// Reuse within the same synchronous invocation only; no exported bypass.
+function deriveWithReviewedRecipe({kind,baseBytes,expectedBaseSha256,recipe,laneFingerprintSha256,derivedDailyBytes,derivedSigningBytes},d){
  const p=parse(baseBytes,expectedBaseSha256,maximum[kind]);
- if(policyCommit(kind,"predecessor",hash(baseBytes))!==recipe.commitments[kind].predecessor)
+ if(policyCommit(kind,"predecessor",expectedBaseSha256)!==recipe.commitments[kind].predecessor)
   hold("DERIVATION_PREDECESSOR");
  let out;
  if(kind==="daily"){
@@ -99,16 +112,20 @@ const stems={daily:"DAILY_POLICY",signing:"SIGNING_POLICY",transport:"TRANSPORT_
 export function deriveP6ConditionalRuntimeEnvironment(env,target){
  const active=env.P6_PHASE5B_DERIVATION_APPROVAL_BASE64||"",staged=env.P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64||"";
  const out={...env};for(const k of [...ENV_KEYS,"P6_PHASE5B_DERIVATION_READBACK_MODE"])delete out[k];
- // The hosted candidate uses the already commissioned tokenless recipe.
- // Historical non-hosted paths remain pending a complete retirement census.
+ const custody=target===FULL&&env.P6_NONPAID_SOURCE_CONFIRM===CUSTODY;
+ const legacy=Boolean(env.P6_PHASE5B_DERIVATION_LEGACY_SELECTOR||env.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256);
+ // Operational legacy selection is retired, not a native fallback.
+ // Explicit historical read-only custody retains its existing admission.
  if(target===FULL&&env.GITHUB_EVENT_NAME==="schedule"&&env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA&&(!active||staged))
   hold("DERIVATION_HOSTED_DAY8_ACTIVE_RECIPE_REQUIRED");
- if(!active&&!staged)return {env:out,maskValues:[],derived:false};
- if(active&&staged||env.P6_PHASE5B_DERIVATION_LEGACY_SELECTOR||env.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256||
+ if(!active&&!staged){
+  if(legacy&&!custody)hold("DERIVATION_RUNTIME_SCOPE");
+  return {env:out,maskValues:[],derived:false};
+ }
+ if(active&&staged||legacy||
     env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!==REPO||env.GITHUB_REF!=="refs/heads/main"||
     env.GITHUB_RUN_ATTEMPT!=="1"||!C.test(env.GITHUB_SHA??"")||env.GITHUB_SHA!==env.P6_PHASE5B_DERIVATION_EXECUTABLE_SHA)
   hold("DERIVATION_RUNTIME_SCOPE");
- const custody=target===FULL&&env.P6_NONPAID_SOURCE_CONFIRM===CUSTODY;
  if(staged&&(!custody||env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION!==STAGED)||
     active&&custody&&env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION!==ACTIVE||
     custody&&(env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_ACTOR!=="HKcode22")||
@@ -141,21 +158,22 @@ export function deriveP6ConditionalRuntimeEnvironment(env,target){
   out.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256=d.protocolSha256;
   return {env:out,maskValues:[],derived:true};
  }
- const base={},next={},maskValues=[];
+ const base={},next={},digests={},maskValues=[];
  for(const k of target===FULL?kinds:["daily"]){
   const prefix="P6_NONPAID_"+stems[k],b=decode(env[prefix+"_BASE64"],maximum[k]),expectedBaseSha256=env[prefix+"_SHA256"];
-  base[k]=hash(b);
-  next[k]=deriveP6ConditionalPolicyFromReviewedRecipe({...args,kind:k,baseBytes:b,expectedBaseSha256,
+  // deriveWithReviewedRecipe verifies the bytes against this digest.
+  base[k]=expectedBaseSha256;
+  next[k]=deriveWithReviewedRecipe({...args,kind:k,baseBytes:b,expectedBaseSha256,
    ...(k==="daily"?{laneFingerprintSha256:env.P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256}:{}),
-   ...(k==="transport"?{derivedDailyBytes:next.daily,derivedSigningBytes:next.signing}:{})});
+   ...(k==="transport"?{derivedDailyBytes:next.daily,derivedSigningBytes:next.signing}:{})},d);
   const b64=next[k].toString("base64"),digest=hash(next[k]);
-  out[prefix+"_BASE64"]=b64;out[prefix+"_SHA256"]=digest;maskValues.push(b64,digest);
+  digests[k]=digest;out[prefix+"_BASE64"]=b64;out[prefix+"_SHA256"]=digest;maskValues.push(b64,digest);
  }
  if(custody)out.P6_PHASE5B_DERIVATION_READBACK_MODE=active?"ACTIVE_RECIPE":"INACTIVE_RECIPE";
  if(target===FULL){
   const composite=(side,digests)=>hash(JSON.stringify({schema:"v39.phase5b.custody-"+side+"-commitment.v1",...digests}));
   if(composite("base",base)!==a.recipe.basePolicyCommitmentSha256||
-     composite("candidate",Object.fromEntries(kinds.map(k=>[k,hash(next[k])])) )!==a.recipe.candidateCommitmentSha256)
+     composite("candidate",digests)!==a.recipe.candidateCommitmentSha256)
    hold("DERIVATION_COMPOSITE_DRIFT");
   if(active)out.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256=d.protocolSha256;
  }

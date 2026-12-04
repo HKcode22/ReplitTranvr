@@ -207,11 +207,20 @@ export function deriveP6PostOriginalLocalEnv(env:NodeJS.ProcessEnv,
   V39_P5_POST_CONTEXT_SHA256:packet.reviewed.reviewedRequestContextSha256});
 }
 export async function runP6PrivatePostExistingV0083Child(env:NodeJS.ProcessEnv,phase7Consumer?:Phase7AnyPostConsumer){
- const preservation=requirePhase7PostConsumer(env,phase7Consumer);
- const ctx=admitP6PrivatePostChildTransport(env),s=ctx.selector;
+ const stableEnv=Object.freeze({...env});
+ requirePhase7PostConsumer(stableEnv,phase7Consumer);
+ const ctx=admitP6PrivatePostChildTransport(stableEnv);
  // An admitted child can finish with its exact retained append-only revision
  // even if the current index gained other routes; it is not a new planner.
- const {bound,packet,raw}=await readP6ExactPrivatePostOriginal(ctx,!ctx.dynamic);
+ const original=await readP6ExactPrivatePostOriginal(ctx,!ctx.dynamic);
+ return runP6AuthenticatedOriginal(stableEnv,ctx,original,phase7Consumer);
+}
+/** Only the two entrypoints in this module can supply this authenticated,
+ * immutable stored read. Do not expose a caller-provided readback port.
+ * Every original V0083 and fresh PRE/clock/reservation check stays below. */
+async function runP6AuthenticatedOriginal(env:NodeJS.ProcessEnv,ctx:ReturnType<typeof admitP6PrivatePostChildTransport>,
+ {bound,packet,raw}:Awaited<ReturnType<typeof readP6ExactPrivatePostOriginal>>,phase7Consumer?:Phase7AnyPostConsumer){
+ const preservation=requirePhase7PostConsumer(env,phase7Consumer),s=ctx.selector;
  const local=deriveP6PostOriginalLocalEnv(env,ctx,raw,packet);
  const p=admitP5SignedFuturePostGitHub(local,raw,packet,bound.route.signedFrozenPath);
  if(p.runDayIndex!==s.runDayIndex)hold("ORIGINAL_POST_WRONG_RUN_DAY");
@@ -231,9 +240,10 @@ export async function runP6PrivatePostExistingV0083Child(env:NodeJS.ProcessEnv,p
 /** A commissioned caller supplies the independent wire transport, not a
  * caller-created approval. Owns the three restricted pool lifetimes. */
 export async function runP6PrivatePostWithIndependentTransport(env:NodeJS.ProcessEnv,transport:Phase7PrivateOutcomeReviewTransport){
- const context=admitP6PrivatePostChildTransport(env),original=await readP6ExactPrivatePostOriginal(context,!context.dynamic);
- const opened=original.packet.conditionalPostSourceBinding?openP7ProtectedConditionalPostConsumer(env,original.packet,openP7LocalConditionalPostTransport(env)):openPhase7ProtectedPostConsumer(env,transport);
- try{return await runP6PrivatePostExistingV0083Child(env,opened.consumer);}
+ const stableEnv=Object.freeze({...env});
+ const context=admitP6PrivatePostChildTransport(stableEnv),original=await readP6ExactPrivatePostOriginal(context,!context.dynamic);
+ const opened=original.packet.conditionalPostSourceBinding?openP7ProtectedConditionalPostConsumer(stableEnv,original.packet,openP7LocalConditionalPostTransport(stableEnv)):openPhase7ProtectedPostConsumer(stableEnv,transport);
+ try{return await runP6AuthenticatedOriginal(stableEnv,context,original,opened.consumer);}
  finally{await opened.close();}
 }
 /** Nonraw aggregate projection of the existing SAME committed original's

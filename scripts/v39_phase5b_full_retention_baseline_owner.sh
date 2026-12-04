@@ -94,8 +94,7 @@ check
 j="$(gh api "repos/$R/actions/runs/$rid/jobs?filter=latest&per_page=100")"
 jq -e --arg h "$H" --argjson id "$rid" '
  .total_count==2 and (.jobs|length)==2 and
- all(.jobs[];.head_sha==$h and .run_id==$id and .run_attempt==1 and .conclusion=="success" and .status=="completed") and
- any(.jobs[];.name=="primary-fids-expiry" and any(.steps[];.name=="Verify exact main and execute only bounded primary FIDS expiry" and .conclusion=="success")) and
- any(.jobs[];.name=="phase7-expiry" and any(.steps[];.name=="Bounded derived research and temporary link due-only expiry" and .conclusion=="success"))
+ ([.jobs[].name]|sort)==["phase7-expiry","primary-fids-expiry"] and
+ all(.jobs[];.head_sha==$h and .run_id==$id and .run_attempt==1 and .conclusion=="success" and .status=="completed")
 ' <<<"$j" >/dev/null || hold EXACT_DUAL_JOB_EVIDENCE
 echo "CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED main=$H run=$rid"

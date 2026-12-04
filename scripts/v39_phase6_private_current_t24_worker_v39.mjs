@@ -2,7 +2,9 @@
  * Stage14/V0081, and private receipt custody. No provider, new queue, new
  * storage, synthetic witness, enrollment or paid authority. Up to four
  * approved parallel lanes, prospective DB-clock wait, bounded restartable
- * suffix. Unknown PRE/witness/receipt result stops new work, never replay. */
+ * suffix. A claimed packet's unknown result remains quarantined; independent
+ * packets retain their own admission. Unexpected shared/runtime errors stop
+ * new work. Never replay an uncertain packet. */
 import pg from "pg";
 import {pathToFileURL} from "node:url";
 import {readP6T24ProtectedQueueTrust,checkedP6T24TlsUrl,readP6T24RoutingClock} from "./v39_phase6_private_t24_restartable_enrollment_v39.mjs";
@@ -71,8 +73,9 @@ export function localP6T24SingletonEnv(env,projection){
  return {local,packets};
 }
 /** No external actions except the supplied actual singleton worker.
- * Each selected packet is attempted at most once per invocation. Do not
- * begin another after an unknown result. Already-started peers may finish.
+ * Each selected packet is attempted at most once per invocation. A returned
+ * packet-scoped unknown is recorded, not propagated into independent peers.
+ * A thrown or unrecognized runtime fault still stops new admissions.
  * Only aggregate confirmed observations are returned. */
 export async function runP6BoundedT24Packets(packets,lanes,work,clock=()=>performance.now()){
  if(!Array.isArray(packets)||packets.length>384||!Number.isSafeInteger(lanes)||lanes<1||lanes>4||
@@ -92,11 +95,13 @@ export async function runP6BoundedT24Packets(packets,lanes,work,clock=()=>perfor
     // Recheck stop after any lookahead in work before invoking write.
     const r=await work(p,()=>stopped);
     if(r==="VERIFIED_WITH_CUSTODY"){verified++;custodied++;}
-    else if(r==="VERIFIED_CUSTODY_UNKNOWN"){verified++;held++;stopped=true;}
+    else if(r==="VERIFIED_CUSTODY_UNKNOWN"){verified++;held++;}
+    else if(r==="UNKNOWN"){held++;}
     else if(r==="NO_DUE"){notDue++;}
     else if(r==="SKIPPED"){skipped++;}
     else{held++;stopped=true;}
-   }catch{held++;stopped=true;}
+   }catch(error){held++;stopped=true;
+    console.error(currentT24FailureDiagnostic(error));}
   }
  }));
  return {status:held?"HOLD_CURRENT_PRIVATE_T24_UNKNOWN_NO_REPLAY":"BOUNDED_CURRENT_PRIVATE_T24_COMPLETE",
@@ -156,9 +161,13 @@ export async function runP6CurrentT24Worker(env,phase7PreResolver){
     const t=await runP5CdOneQueuedT24Witness(b.local,{preDb:pre,prePool:pre,witnessPool:witness,
      rosterBytes:q.rosterBytes,roster:q.roster,files:q.files,phase7PreResolver});
     if(t.status==="NO_DUE_SIGNED_T24_TASK")return "NO_DUE";
-    if(t.status!=="T24_PRE_V0081_WITNESS_AND_QUEUE_VERIFIED_NOT_SCIENTIFIC_FREEZE")return "UNKNOWN";
+    if(t.status==="HOLD_T24_UNKNOWN_NO_AUTORETRY"){
+     console.error(JSON.stringify({status:"T24_TASK_UNKNOWN_NO_REPLAY",stage:t.failureStage,category:t.failureCategory}));
+     return t.failureCategory==="SHARED_OR_UNCLASSIFIED"?"SHARED_UNKNOWN":"UNKNOWN";
+    }
+    if(t.status!=="T24_PRE_V0081_WITNESS_AND_QUEUE_VERIFIED_NOT_SCIENTIFIC_FREEZE")hold("UNRECOGNIZED_SINGLETON_RESULT");
     try{const c=await custody.publish(t);return c.privateT24CustodyCommittedAndReadBack?"VERIFIED_WITH_CUSTODY":"VERIFIED_CUSTODY_UNKNOWN";}
-    catch{return "VERIFIED_CUSTODY_UNKNOWN";}
+    catch(error){console.error(currentT24FailureDiagnostic(error));return "VERIFIED_CUSTODY_UNKNOWN";}
    }finally{await custody.close();}
   });
   return {...result,lanes:ctx.lanes,deferredRegistries:selected.deferredRegistryCount};

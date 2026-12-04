@@ -397,6 +397,23 @@ function classifyP5PostPreRows(p:P5PostPreIdentity,rows:readonly Record<string,a
   };
 }
 
+/** Shared read-only custody for the three existing actual PRE readers.
+ * One bounded setup request, one acknowledged cleanup, no returned result
+ * on uncertain rollback (including a lost BEGIN acknowledgement).
+ * Scientific scope and row/clock validation stay with the individual reader.
+ */
+export async function readP5ActualPostPre<T>(pool:Pick<Pool,"connect">,lockBound:boolean,read:(c:PoolClient)=>Promise<T>):Promise<T>{
+ const c=await pool.connect();let discard=false;
+ try{
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query(lockBound?"SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'":"SET LOCAL statement_timeout='12000ms'");
+  return await read(c);
+ }finally{
+  try{await c.query("ROLLBACK");}
+  catch{discard=true;fail("READONLY_ROLLBACK_UNACKNOWLEDGED");}
+  finally{c.release(discard);}
+ }
+}
 export async function auditP5FuturePostActualPriorPre(
  pool:Pick<Pool,"connect">,p:P5ReviewedFuturePostOneGet,
  boundSourceQueryDigests?:readonly string[]
@@ -408,10 +425,7 @@ export async function auditP5FuturePostActualPriorPre(
     new Set(boundSourceQueryDigests).size!==boundSourceQueryDigests.length))
   fail("INVALID_SIGNED_SOURCE_REGISTRY_QUERY_SCOPE");
  const bound=boundSourceQueryDigests===undefined?null:new Set(boundSourceQueryDigests);
- const db=await pool.connect();let tx=false;
- try{
-  await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
-  await db.query("SET LOCAL statement_timeout='12000ms'");
+ return readP5ActualPostPre(pool,false,async db=>{
   const who=await db.query(
    "SELECT current_user AS role,current_database() AS db,"+
    " current_setting('transaction_read_only') AS ro,session_user AS login,"+
@@ -429,13 +443,8 @@ export async function auditP5FuturePostActualPriorPre(
   // written. The historical cutoff proof stays intact, but current lawful
   // source availability is needed before this paid request can proceed.
   const retained=x.rows.filter(row=>Date.parse(sqlClock(row.source_expires_at_utc))>now);
-  const result=classifyP5PostPreRows(p,retained,bound);
-  await db.query("ROLLBACK");tx=false;
-  return result;
- }catch(e){
-  if(tx)await db.query("ROLLBACK").catch(()=>{});
-  throw e;
- }finally{db.release();}
+  return classifyP5PostPreRows(p,retained,bound);
+ });
 }
 
 
@@ -523,10 +532,7 @@ export async function auditP5FuturePostActualPriorPreBatch(pool:Pick<Pool,"conne
      p.boundSourceQueryDigests.some((x:unknown)=>typeof x!=="string"||!H.test(x)))fail("UNBOUND_OR_DUPLICATE_POST_PRE_BATCH_CANDIDATE");
   utc(p.expectedSelectedTNativeUtc);ids.add(p.flightInstanceId);
  }
- const db=await pool.connect();let tx=false;
- try{
-  await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
-  await db.query("SET LOCAL statement_timeout='12000ms'");await db.query("SET LOCAL lock_timeout='2000ms'");
+ return readP5ActualPostPre(pool,true,async db=>{
   const who=await db.query("SELECT current_user AS role,session_user AS login,current_database() AS db,"+
    "current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::integer AS version,"+
    "pg_is_in_recovery() AS replica,clock_timestamp() AS now");
@@ -570,14 +576,13 @@ export async function auditP5FuturePostActualPriorPreBatch(pool:Pick<Pool,"conne
   const end=await db.query("SELECT clock_timestamp() AS now");
   const completed=sqlClock(end.rows[0]?.now);
   if(end.rowCount!==1||Date.parse(completed)<now||Date.parse(completed)-now>120000)fail("POST_PRE_BATCH_CLOCK_DRIFT");
-  await db.query("ROLLBACK");tx=false;
   const eligible=decisions.filter(d=>d.status==="VALID_ACTUAL_PRE_FOR_POST_REVIEW").length;
   const out={status:"ACTUAL_SOURCE_BOUND_PRE_BATCH_FOR_POST_REVIEW_NO_GO",runDayIndex:scope.runDayIndex,
    observedDbClockUtc:clock,completedDbClockUtc:completed,candidateCount:decisions.length,
    eligibleCount:eligible,unavailableCount:decisions.length-eligible,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
   return Object.freeze(Object.defineProperty(out,"privateDecisions",{value:Object.freeze(decisions),enumerable:false})) as typeof out&
    {readonly privateDecisions:readonly (typeof decisions)[number][]};
- }finally{if(tx)await db.query("ROLLBACK").catch(()=>{});db.release();}
+ });
 }
 
 /** Separate conditional T6 planning read. Never use native physical POST
@@ -656,10 +661,7 @@ export async function auditP5ConditionalPostActualT6Batch(pool:Pick<Pool,"connec
   const T=Date.parse(utc(p.expectedSelectedTNativeUtc));if(T<start||T>=end)fail("CONDITIONAL_POST_T6_GEOMETRY");
   ids.add(p.flightInstanceId);
  }
- const c=await pool.connect();let tx=false,discard=false;
- try{
-  tx=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='2000ms'");
+ return readP5ActualPostPre(pool,true,async c=>{
   const who=await c.query("SELECT current_user AS role,session_user AS login,current_database() AS db,"+
    "current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::integer AS version,"+
    "pg_is_in_recovery() AS replica,clock_timestamp() AS now");
@@ -707,7 +709,6 @@ export async function auditP5ConditionalPostActualT6Batch(pool:Pick<Pool,"connec
     predictionCutoffUtc:new Date(cutoff).toISOString(),sourceExpiresAtUtc:new Date(expiry).toISOString(),
     assessmentWatermarkUtc:new Date(W).toISOString()});
   });
-  try{await c.query("ROLLBACK");tx=false;}catch(e){discard=true;throw e;}
   const eligible=decisions.filter(x=>x.status==="ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW").length;
   const out={status:"ACTUAL_CONDITIONAL_T6_POST_CANDIDATE_BATCH_NO_GO",runDayIndex:scope.runDayIndex,
    observedDbClockUtc:new Date(now).toISOString(),completedDbClockUtc:new Date(completed).toISOString(),
@@ -715,5 +716,5 @@ export async function auditP5ConditionalPostActualT6Batch(pool:Pick<Pool,"connec
    independentT24WitnessVerified:false,packetBAnchorVerified:false,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
   return Object.freeze(Object.defineProperty(out,"privateDecisions",{value:Object.freeze(decisions),enumerable:false})) as typeof out&
     {readonly privateDecisions:readonly (typeof decisions)[number][]};
- }finally{if(tx&&!discard){try{await c.query("ROLLBACK");}catch{discard=true;}}c.release(discard);}
+ });
 }

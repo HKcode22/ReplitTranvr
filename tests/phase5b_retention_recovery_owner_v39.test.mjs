@@ -10,10 +10,13 @@ const observed=JSON.parse(readFileSync(new URL("./fixtures/phase5b_late_private_
 const log=f=>"2026-11-28T16:34:57.1192586Z "+JSON.stringify(f.primary)+"\n2026-11-28T16:34:57.7913265Z "+JSON.stringify(f.private)+"\n2026-11-28T16:34:57.8128448Z ##[error]Process completed with exit code 2.";
 const head=observed.run.head_sha,script=new URL("../scripts/v39_phase5b_full_retention_baseline_owner.sh",import.meta.url).pathname;
 
-test("T147 exact #985 deployment downloads the tested retention helper bytes",()=>{
+test("T147 exact #985 deployment preserves the historical retention helper bytes",()=>{
  const deploy=readFileSync(new URL("../scripts/v39_phase5b_source_only_successor_owner.sh",import.meta.url),"utf8");
  const block=deploy.slice(deploy.indexOf('if [[ "$TARGET_PR" == 985 ]];then\n blob'),deploy.indexOf('else\n blob 8df852'));
+ assert.ok(block.includes('blob acc63bb430cb57426a3c751b42df952a2678e531 "$TMP/retention.sh"'),
+  "#985 must retain its immutable historical helper blob without requiring a full local Git clone");
  for(const [path,dest] of [["v39_phase5b_full_retention_baseline_owner.sh","retention.sh"],["v39_phase5b_retention_incident_readonly.mjs","v39_phase5b_retention_incident_readonly.mjs"],["phase5b_retention_recovery_v39.mjs","phase5b_retention_recovery_v39.mjs"]]){
+  if(path==="v39_phase5b_full_retention_baseline_owner.sh")continue;
   const bytes=readFileSync(new URL("../scripts/"+path,import.meta.url));
   const sha=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
   assert.ok(block.includes('blob '+sha+' "$TMP/'+dest+'"'),path+" must pin the tested bytes");

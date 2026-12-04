@@ -144,6 +144,17 @@ describe("Phase5 independent V0087 queue lease watchdog (NO provider)",()=>{
    expect(x.stderr).toMatch(/HOLD_/);
   }
  });
+ it("current lease cleanup remains authorized during explicit paid disarm, never grants PRE admission",async()=>{
+  const e={...current(),V39_PHASE6_PROCESS_ARMED:"0"};
+  const m=mockDb(granted(),["MISSED","QUARANTINED"]);
+  const r=await runP5CdGithubLeaseWatchdog(e,m.db);
+  expect(r).toMatchObject({claims:0,taskEnrollments:0,directSnapshotWrites:0,providerCalls:0,quarantinedUnknownWrite:1,missedDeadlineOrExpiredSource:1});
+  expect(m.queries.length).toBe(2);
+  expect(()=>requireP5CdGithubPreRelease({...e,P5_CD_GH_PRE_ROSTER_SHA256:hash})).toThrow();
+  const stopped=mockDb();
+  await expect(runP5CdGithubLeaseWatchdog({...e,P5_CD_GH_PRE_STOP:"1"},stopped.db)).rejects.toThrow();
+  expect(stopped.queries.length).toBe(0);
+ });
  it("T215 safely reaps existing leases with Phase6 paid arm and daily SOURCE schedule independently off",async()=>{
   for(const schedule of ["0",""]){
    const e={...current(),V39_PHASE6_PROCESS_ARMED:"0",

@@ -1,4 +1,4 @@
-import {buildConditionalDailyBytes,buildConditionalSigningBytes,buildConditionalTransportBytes,policyCommit,deriveP6ConditionalPolicyFromReviewedRecipe} from "./v39_phase5b_conditional_policy_derivation_v39.mjs";
+import {buildConditionalDailyBytes,buildConditionalSigningBytes,buildConditionalTransportBytes,policyCommit,deriveP6ConditionalPolicyFromReviewedRecipe,hasValidReviewedStandaloneScope} from "./v39_phase5b_conditional_policy_derivation_v39.mjs";
 export {deriveP6ConditionalPolicyFromReviewedRecipe};
 const kinds=["daily","signing","transport"];
 import {hasP6NativePreFeatureReview} from "../server/lib/disruption/phase6NativePreFeaturePolicy_v39.mjs";
@@ -66,7 +66,7 @@ export function prepareP6ConditionalPolicyCandidate({dailyBytes,signingBytes,tra
  const decision=parse(reviewBytes,reviewSha256,16000),v=p.nativeLaterReview,day=v?.dayAppendPolicy;
  if(!exact(decision,["schema","ownerDelegatedTechnicalScopeReviewed","protocolSha256","externalContentUseReviewSha256","manifestSha256","rightsSha256","baseDigests","firstEligibleRunDayIndex","effectiveUtc","validUntilUtc","standaloneNoT24ProtocolSha256"])||
     decision.schema!=="v39.phase5b.prospective-conditional-commissioning-review.v1"||
-    decision.ownerDelegatedTechnicalScopeReviewed!==true||decision.standaloneNoT24ProtocolSha256!==null||
+    decision.ownerDelegatedTechnicalScopeReviewed!==true||!hasValidReviewedStandaloneScope(decision)||
     ![decision.protocolSha256,decision.externalContentUseReviewSha256].every(x=>H.test(x??""))||
     !exact(decision.baseDigests,["daily","signing","transport"])||
     !Object.keys(baseDigests).every(k=>baseDigests[k]===decision.baseDigests[k])||
@@ -115,7 +115,7 @@ export function prepareP6ConditionalPolicyCandidate({dailyBytes,signingBytes,tra
  if(!deriveP6NativeT24PolicyTransition(nextDaily)||!deriveP6ConditionalT24Scope(nextDaily)||!admitP6ConditionalT24Reviewer(e,nextDaily,trust)||!admitP6ConditionalLaterReviewer(e,nextDaily,trust))hold("ACTUAL_ADMISSION");
  const result={status:"CONDITIONAL_POLICY_CANDIDATE_PREPARED_NOT_INSTALLED",firstEligibleRunDayIndex:prospective.runDayIndex,
   dailySha256:hash(b),signingSha256:hash(s),transportSha256:hash(t),reviewSha256,reviewedConditionalThroughUtc,
-  nativePolicyPreserved:true,standaloneNoT24Approved:false,protectedActualReadbackVerified:false,providerCalls:0,databaseWrites:0,githubWrites:0,paidGo:false};
+  nativePolicyPreserved:true,standaloneNoT24Approved:decision.standaloneNoT24ProtocolSha256!==null,protectedActualReadbackVerified:false,providerCalls:0,databaseWrites:0,githubWrites:0,paidGo:false};
  Object.defineProperty(result,"privatePolicyBytes",{value:Object.freeze({daily:b,signing:s,transport:t}),enumerable:false,writable:false});
  return Object.freeze(result);
 }
@@ -142,21 +142,11 @@ function compileP6ConditionalCandidateFromCommitment({dailyBytes,signingBytes,tr
  const receipt=Object.freeze({status:"CONDITIONAL_POLICY_CANDIDATE_PREVIEW_NOT_INSTALLED",reviewSha256,
   basePolicyCommitmentSha256:commitment,candidateCommitmentSha256:hash(JSON.stringify({schema:"v39.phase5b.custody-candidate-commitment.v1",daily:c.dailySha256,signing:c.signingSha256,transport:c.transportSha256})),
   firstEligibleRunDayIndex:c.firstEligibleRunDayIndex,reviewedConditionalThroughUtc:c.reviewedConditionalThroughUtc,
-  nativePolicyPreserved:true,standaloneNoT24Approved:false,actualConditionalPolicyInstalledVerified:false,actualConditionalPreCommitVerified:false,
+  nativePolicyPreserved:true,standaloneNoT24Approved:c.standaloneNoT24Approved,actualConditionalPolicyInstalledVerified:false,actualConditionalPreCommitVerified:false,
   providerCalls:0,databaseWrites:0,githubWrites:0,signaturesIssued:0,phase6PaidGo:false});
  return {receipt,privatePolicyBytes:c.privatePolicyBytes};
 }
 export function previewP6ConditionalCandidateFromCommitment(args){return compileP6ConditionalCandidateFromCommitment(args).receipt;}
-/** Only the separately owner-authorized protected staging path consumes these
- * bytes. The ordinary read-only preview never returns them. */
-export function prepareP6ConditionalSuccessorStageFromCommitment(args,expectedCandidateCommitmentSha256){
- const x=compileP6ConditionalCandidateFromCommitment(args);
- if(!H.test(expectedCandidateCommitmentSha256??"")||x.receipt.candidateCommitmentSha256!==expectedCandidateCommitmentSha256)hold("EXPECTED_CANDIDATE_COMMITMENT_DRIFT");
- const result={...x.receipt};
- Object.defineProperty(result,"privatePolicyBytes",{value:x.privatePolicyBytes,enumerable:false,writable:false});
- return Object.freeze(result);
-}
-
 /** Tokenless commissioning building block. No secret writes, clock replay,
  * output of individual secret digests, activation or runtime authorization.
  * A future protected caller must authenticate its exact preview and owner
@@ -175,6 +165,6 @@ export function previewP6ConditionalDerivationRecipe(args){
   basePolicyCommitmentSha256:v.basePolicyCommitmentSha256,candidateCommitmentSha256:v.candidateCommitmentSha256,
   commitments:Object.freeze(commitments)});
  return Object.freeze({status:"CONDITIONAL_DERIVATION_RECIPE_PREVIEW_NOT_ACTIVE",
-  recipe,recipeSha256:hash(JSON.stringify(recipe)),actualConditionalPolicyInstalledVerified:false,
+  candidatePreview:v,recipe,recipeSha256:hash(JSON.stringify(recipe)),actualConditionalPolicyInstalledVerified:false,
   actualConditionalPreCommitVerified:false,providerCalls:0,databaseWrites:0,githubWrites:0,signaturesIssued:0,phase6PaidGo:false});
 }

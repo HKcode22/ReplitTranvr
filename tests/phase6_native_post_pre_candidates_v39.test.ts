@@ -351,8 +351,30 @@ describe("bounded actual PRE metadata scheduler",()=>{
    return {rowCount:0,rows:[]};},release:()=>calls.push("RELEASE")})};
   const args={sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")};
   expect(await readP6PostSourceQueryHints(args)).toMatchObject({hintCount:1,providerCalls:0,databaseWrites:0});
-  expect(calls).toContain("ROLLBACK");row.query_digest=h("2");
+  expect(calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+  expect(calls.filter(s=>s.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
+  row.query_digest=h("2");
   await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
+ });
+ it("T103/F048 native metadata hint reader shares exactly one cleanup on success, lost BEGIN, failed read and lost ROLLBACK",async()=>{
+  for(const failAt of ["none","BEGIN","SET LOCAL","SELECT q.query_digest"])for(const rollbackFails of [false,true]){
+   const f=fixture(),calls:string[]=[],released:boolean[]=[],queryDigests=[h("1")];
+   const pool={connect:async()=>({query:async(sql:string)=>{
+    calls.push(sql);
+    if(sql==="ROLLBACK"&&rollbackFails)throw Error("ROLLBACK_ACK_LOST");
+    if(failAt!=="none"&&sql.startsWith(failAt))throw Error("ORIGINAL_HINT_READ_ERROR");
+    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",
+     db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
+    return {rowCount:0,rows:[]};
+   },release:(discard:boolean)=>released.push(discard)})};
+   const result=readP6PostSourceQueryHints({sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")});
+   if(rollbackFails)await expect(result).rejects.toThrow("READONLY_ROLLBACK_UNACKNOWLEDGED");
+   else if(failAt!=="none")await expect(result).rejects.toThrow("ORIGINAL_HINT_READ_ERROR");
+   else expect(await result).toMatchObject({hintCount:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false});
+   expect(calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+   expect(released).toEqual([rollbackFails]);
+   if(failAt==="BEGIN"||failAt==="SET LOCAL")expect(calls.filter(s=>s.startsWith("SELECT"))).toHaveLength(0);
+  }
  });
 });
 
@@ -400,13 +422,14 @@ describe("separate conditional actual T6 metadata read preserves frozen referenc
   population_query_id:"12345678-1234-4123-8123-123456789abc",source_expires_at_utc:"2027-02-11T04:10:00.000Z",
   binding_response_hash:H("3"),member_available_at:at("05:11"),reported_departure_utc:at("11:35"),
   config_hash:H("7"),selected_t_version:"gate-out:reviewed-ci"};
- function fixture(rows:any[]=[row],clock=at("11:00"),rollbackFails=false){
+ function fixture(rows:any[]=[row],clock=at("11:00"),rollbackFails=false,beginFails=false){
   const calls:string[]=[],released:boolean[]=[];
   const client={query:async(sql:string,args?:any[])=>{
    calls.push(sql);
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160000,replica:false,now:clock}]};
    if(sql===P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL){expect(args).toEqual([scope.manifestSha256,5,"WSSS",[id],scope.reviewedFrameSha256,scope.queryDigestSha256,scope.rightsSha256,scope.protocolSha256,scope.releaseSha256,scope.providerContractSha256,"HUB",scope.serviceWindowStartUtc,scope.serviceWindowEndUtc,scope.cohortStartUtc,3]);return {rows,rowCount:rows.length};}
    if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:clock}]};
+   if(sql.startsWith("BEGIN")&&beginFails)throw Error("BEGIN_ACK_LOST");
    if(sql==="ROLLBACK"&&rollbackFails)throw Error("ROLLBACK_UNCERTAIN");
    return {rowCount:null,rows:[]};
   },release:(discard:boolean)=>released.push(discard)};
@@ -418,6 +441,8 @@ describe("separate conditional actual T6 metadata read preserves frozen referenc
   expect(out.privateDecisions[0]).toMatchObject({status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW",selectedScheduledDepartureUtc:T,reportedScheduledDepartureUtc:at("11:35"),predictionCutoffUtc:at("05:20"),assessmentWatermarkUtc:at("13:20")});
   expect(JSON.stringify(out)).not.toContain(id);expect(JSON.stringify(out)).not.toContain(at("11:35"));
   expect(f.released).toEqual([false]);expect(f.calls.at(-1)).toBe("ROLLBACK");
+  expect(f.calls.filter(s=>s.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
+  expect(f.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
   expect(P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL).toContain("g5a_conditional_operator_composite_no_native_id");
   expect(P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL).toContain("protocolSha256}'=$8");
   expect(P5_FUTURE_POST_ACTUAL_PRE_SQL).toContain("NOT LIKE 'leg:g5a:%'");
@@ -434,6 +459,12 @@ describe("separate conditional actual T6 metadata read preserves frozen referenc
   const f=fixture([{...row,flight_instance_id:"leg:g5a:"+H("5")}]);
   await expect(auditP5ConditionalPostActualT6Batch(f.pool,scope)).rejects.toThrow("CONDITIONAL_POST_T6_CROSS_FLIGHT");
   const bad=fixture();await expect(auditP5ConditionalPostActualT6Batch(bad.pool,{...scope,protocolSha256:"bad"})).rejects.toThrow("CONDITIONAL_POST_T6_SCOPE");expect(bad.calls).toHaveLength(0);
-  const unknown=fixture([row],at("11:00"),true);await expect(auditP5ConditionalPostActualT6Batch(unknown.pool,scope)).rejects.toThrow("ROLLBACK_UNCERTAIN");expect(unknown.released).toEqual([true]);
+  const unknown=fixture([row],at("11:00"),true);await expect(auditP5ConditionalPostActualT6Batch(unknown.pool,scope)).rejects.toThrow("READONLY_ROLLBACK_UNACKNOWLEDGED");expect(unknown.released).toEqual([true]);expect(unknown.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+  for(const rollbackFails of [false,true]){
+   const lost=fixture([row],at("11:00"),rollbackFails,true);
+   await expect(auditP5ConditionalPostActualT6Batch(lost.pool,scope)).rejects.toThrow(rollbackFails?"READONLY_ROLLBACK_UNACKNOWLEDGED":"BEGIN_ACK_LOST");
+   expect(lost.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);expect(lost.released).toEqual([rollbackFails]);
+   expect(lost.calls.filter(s=>s.startsWith("SELECT"))).toHaveLength(0);
+  }
  });
 });

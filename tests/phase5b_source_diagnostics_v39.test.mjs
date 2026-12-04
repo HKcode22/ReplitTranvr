@@ -118,7 +118,7 @@ test("T081 real GitHub masked step name and second-precision interval retain tim
 });
 
 
-import {selectP6PaidChildAuditRuns,sourceOriginalChildFailureCode} from "../scripts/v39_phase5b_source_diagnostics_v39.mjs";
+import {selectP6PaidChildAuditRuns,sourceOriginalChildFailureCode,sourceOriginalExitCode,sourceOriginalChildNoContent} from "../scripts/v39_phase5b_source_diagnostics_v39.mjs";
 import {projectP6SourceSlotCoverage} from "../scripts/v39_phase5b_signed_calendar_coverage_owner.mjs";
 test("T091 full prearm cannot hide terminal SOURCE failures from the bounded audit",()=>{
  const rows=Array.from({length:100},(_,i)=>({id:2000-i,status:i<24?"in_progress":"completed",created_at:new Date(Date.UTC(2026,10,27,4,20)-i*10000).toISOString()}));
@@ -237,4 +237,54 @@ test("S011 subprocess byte overflow and timeout never become a successful or no-
   assert(result.error||result.signal||result.status!==0);
   assert.equal(sourceOriginalChildFailureCode(result),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
  }
+});
+
+// Dec1 r3: no-content must finish green without claiming data or replaying.
+test("S009 documented 204 is a terminal operational success, not an observed population",()=>{
+ const absent={status:"SOURCE_UNOBSERVED_OR_UNPERSISTED",physicalAttemptsReserved:1,providerOriginalBound:false,actualPreCertified:false};
+ assert.equal(sourceOriginalExitCode(absent,204),0);
+ for(const status of [0,200,205,206,400,401,403,404,429,500,503])
+  assert.equal(sourceOriginalExitCode(absent,status),3);
+ for(const out of [{...absent,physicalAttemptsReserved:0},{...absent,providerOriginalBound:true},{...absent,actualPreCertified:true},{...absent,status:"BOUND_SOURCE_LATE_NOT_PRE"}])
+  assert.equal(sourceOriginalExitCode(out,204),3);
+ assert.equal(sourceOriginalExitCode({status:"SOURCE_ORIGINAL_BOUND_TIMELY_NOT_FLIGHT_PRE"},200),0);
+ const stdout=["PREARM_COMMITTED","RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"].map(sourceDiagnosticLine).join("\n");
+ const child={status:0,stdout,stderr:""};
+ assert.equal(sourceOriginalChildNoContent(child),true);
+ for(const invalid of [{...child,status:3},{...child,signal:"SIGTERM"},{...child,error:true},{...child,stdout:stdout.replace("HTTP_NO_CONTENT","HTTP_OK")},{...child,stdout:stdout.replace("PREARM_COMMITTED","INNER_ADMITTED")},{...child,stdout:stdout+"\n"+sourceDiagnosticLine("ORIGINAL_PERSIST_STARTED")},{...child,stdout:stdout+"\n"+sourceDiagnosticLine("INNER_FAILED")}])
+  assert.equal(sourceOriginalChildNoContent(invalid),false);
+});
+test("S009 successful no-content subprocess is not reclassified as failure",async()=>{
+ const labels=["PREARM_COMMITTED","RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"];
+ const result=await runSafeSourceDiagnosticSubprocess(process.execPath,["-e",JSON.stringify(labels)+'.forEach(x=>console.log("P6_SOURCE_DIAG "+x))'],{env:{},timeoutMs:10000});
+ assert.equal(result.status,0);assert.equal(sourceOriginalChildNoContent(result),true);
+});
+
+import {readP6SignedCalendarCoverage} from "../scripts/v39_phase5b_signed_calendar_coverage_owner.mjs";
+function calendarSessionFixture({beginLost=false,rollbackLost=false,setupLost=false}={}){
+ const calls=[],calendar=Array.from({length:31},(_,i)=>({run_day_index:i+1,evaluation_partition:i<20?"train":i<25?"validation":"test",start_utc:new Date(Date.UTC(2026,10,24+i))}));
+ return {calls,client:{async query(sql){
+  calls.push(sql);
+  if(sql.startsWith("BEGIN")){if(beginLost)throw Error("lost begin acknowledgement");return {rows:[]};}
+  if(sql==="ROLLBACK"){if(rollbackLost)throw Error("lost rollback acknowledgement");return {rows:[]};}
+  if(sql.startsWith("SET LOCAL")){if(setupLost)throw Error("setup failed");return {rows:[]};}
+  if(sql.includes("current_database()"))return {rows:[{db:true,owner:true,login:true,primary:true,ro:true,at:new Date("2026-12-03T19:00:00.000Z")}]};
+  if(sql.includes("FROM clean.adb_phase6_authorization"))return {rows:[{manifest_sha256:"a".repeat(64),calendar_hash:"b".repeat(64)}]};
+  if(sql.includes("FROM clean.adb_phase6_calendar_day"))return {rows:calendar};
+  if(sql.includes("cross_day_ids"))return {rows:[{cross_day_ids:0,cross_partition_ids:0,duplicate_day_horizon_ids:0}]};
+  if(sql.includes("clean.phase5_fids_allowed_query_v39"))return {rows:[]};
+  throw Error("unexpected fixture query");
+ }}};
+}
+test("T092/F048 coverage receipt requires acknowledged rollback and batches unchanged timeouts",async()=>{
+ const f=calendarSessionFixture(),r=await readP6SignedCalendarCoverage(f.client);
+ assert.equal(r.cells.length,93);assert.equal(f.calls.at(-1),"ROLLBACK");
+ assert.deepEqual(f.calls.filter(s=>s.startsWith("SET LOCAL")),["SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'"]);
+ const lost=calendarSessionFixture({rollbackLost:true});
+ await assert.rejects(readP6SignedCalendarCoverage(lost.client),/ROLLBACK_ACK_UNKNOWN/);
+ assert.equal(lost.calls.filter(s=>s==="ROLLBACK").length,1);
+});
+for(const fault of ["beginLost","setupLost"])test("T092/F048 "+fault+" attempts one rollback before evidence",async()=>{
+ const f=calendarSessionFixture({[fault]:true});await assert.rejects(readP6SignedCalendarCoverage(f.client));
+ assert.equal(f.calls.filter(s=>s==="ROLLBACK").length,1);assert.equal(f.calls.some(s=>s.startsWith("SELECT")),false);
 });

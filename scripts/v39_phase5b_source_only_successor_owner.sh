@@ -236,12 +236,16 @@ merge_exact(){
   # No automated draft promotion (may consume Codex quota); no self approval.
   [[ "$(jq -r .isDraft <<<"$j")" == false ]] || hold EXACT_990_DRAFT_NO_AUTO_REVIEW
   target_990_release_authority_ok "$head" || hold EXACT_990_RELEASE_AUTHORITY_REQUIRED
- elif [[ "$(jq -r .isDraft <<<"$j")" == true ]];then gh pr ready "$num" -R "$repo";fi
+ else
+  # Draft promotion stays an explicit owner action after the review-config check.
+  [[ "$(jq -r .isDraft <<<"$j")" == false ]] || hold DRAFT_REQUIRES_OWNER_REVIEW_CONFIG_CHECK_AND_EXPLICIT_PROMOTION
+ fi
  local method
  if [[ "$(gh api "repos/$repo" --jq .allow_merge_commit)" == true ]];then method=--merge
  elif [[ "$TARGET_PR" != 987 && "$TARGET_PR" != 990 && "$(gh api "repos/$repo" --jq .allow_squash_merge)" == true ]];then method=--squash
  else hold NO_REVIEWED_MERGE_METHOD;fi
- # Metadata reads and draft promotion may consume the original time margin.
+ # Metadata reads may consume the original time margin. Draft promotion occurs
+ # before this owner-only script, after its separate review-config check.
  # For #980, recertify quiet and fresh evidence at the final merge boundary.
  if [[ "$repo" == "$R" && ( "$num" == 980 || "$num" == 981 || "$num" == 982 || "$num" == 983 || "$num" == 984 || "$num" == 985 || "$num" == 986 || "$num" == 987 ) ]];then
   all_main_quiet || hold ACTIVE_NO_CANCEL

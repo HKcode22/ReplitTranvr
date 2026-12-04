@@ -44,8 +44,8 @@ export function projectP6ConditionalQueryScope(rows,observedAtUtc){
 export async function readP6ConditionalQueryScope(c){
  let tx=false,stage="TRANSACTION";
  try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
-  await c.query("SET LOCAL statement_timeout='25000ms'");await c.query("SET LOCAL lock_timeout='2000ms'");
+  tx=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query("SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'");
   stage="OWNER_CONTEXT";
   const who=(await c.query("SELECT current_database()='neondb' db,current_user='neondb_owner' owner,session_user='neondb_owner' login,NOT pg_is_in_recovery() primary,current_setting('transaction_read_only')='on' ro,transaction_timestamp() at")).rows[0];
   if(!who?.db||!who.owner||!who.login||!who.primary||!who.ro)hold("OWNER_CONTEXT");
@@ -108,7 +108,7 @@ export async function readP6ConditionalQueryScope(c){
   const safe=new Error("HOLD_P6_CONDITIONAL_QUERY_SCOPE_"+stage);
   safe.stage=stage;safe.code=err?.code;safe.position=err?.position;
   throw safe;
- }finally{if(tx)await c.query("ROLLBACK").catch(()=>{});}
+ }finally{if(tx){try{await c.query("ROLLBACK");}catch{const safe=new Error("HOLD_P6_CONDITIONAL_QUERY_SCOPE_ROLLBACK_ACK_UNKNOWN");safe.stage="TRANSACTION";throw safe;}}}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  let c;

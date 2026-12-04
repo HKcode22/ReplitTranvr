@@ -9,7 +9,6 @@ import {createHash} from "node:crypto";
 import {isP6CurrentPreTrigger} from "./phase6LaterCalendarDueDays_v39.mjs";
 import {readP6StableSourceTrust} from "./phase6StoredSourceRuntimeTrust_v39.mjs";
 import {readP6PrivateLaterQueueRoster} from "./phase6PrivateLaterQueueRosterReadOnce_v39.mjs";
-import {readP6StoredPrivateReviewOnce} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
 const storage=new AsyncLocalStorage();
 const fail=s=>{throw Error("REFUSED_P5_CD_GH_CURRENT_PRIVATE_SCOPE_"+s);};
 const HASH=/^[a-f0-9]{64}$/;
@@ -95,15 +94,12 @@ export async function readP6UnchangedCurrentPreRoster({client,env,selector,polic
     !Number.isSafeInteger(selector.shardIndex)||selector.shardIndex<1||selector.shardIndex>100000||
     ![selector.indexSha256,selector.laterRegistrySha256,expectedUnchangedRosterDigest].every(x=>typeof x==="string"&&HASH.test(x)))
   fail("ORIGINAL_AUTHENTICATED_SHARD_AND_DIGEST_REQUIRED");
- const current=await readP6StoredPrivateReviewOnce({client,trust,scope:{
-  privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false},
-  selector:{kind:"CURRENT_DAY",runDayIndex:selector.runDayIndex}});
- const pins=current.pins,rev=pins.expectedIndexRevision,sha=pins.expectedIndexSha256;
- if(pins.expectedRunDayIndex!==selector.runDayIndex||!Number.isSafeInteger(rev)||rev<selector.indexRevision||
+ const projection=await readP6PrivateLaterQueueRoster({client,trust,selector,policy,refreshCurrentRevision:true});
+ const rev=projection?.revision,sha=projection?.signedIndexSha256;
+ if(projection?.day!==selector.runDayIndex||!Number.isSafeInteger(rev)||rev<selector.indexRevision||
     rev>1024||!HASH.test(sha??"")||(rev===selector.indexRevision&&sha!==selector.indexSha256))
   fail("CURRENT_SIGNED_DAY_ROLLBACK_OR_IDENTITY_DRIFT");
  const selected={...selector,indexRevision:rev,indexSha256:sha};
- const projection=await readP6PrivateLaterQueueRoster({client,trust,selector:selected,policy});
  if(projection.status!=="VERIFIED_PRIVATE_LATER_QUEUE_ROSTER_PROJECTION_NO_GO"||
     projection.day!==selected.runDayIndex||projection.revision!==rev||projection.shard!==selected.shardIndex||
     projection.signedIndexSha256!==sha||projection.signedLaterRegistrySha256!==selector.laterRegistrySha256||

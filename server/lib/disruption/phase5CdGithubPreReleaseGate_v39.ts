@@ -11,6 +11,9 @@ import type {P5ConditionalQueueScope} from "./phase5ConditionalPreQueuePacket_v3
 import {assertP6CurrentPrivatePreMode,readP6ScopedCurrentPrivateRosterDigest} from "./phase6CurrentPrivatePreScope_v39.mjs";
 import {isP6CurrentT24Trigger} from "./phase6LaterCalendarDueDays_v39.mjs";
 import {readP6StableSourceTrust} from "./phase6StoredSourceRuntimeTrust_v39.mjs";
+import {readP5CdProspectivePreTimingPolicyV1,
+ type P5CdProspectivePreTimingPolicyV1,
+ type P5CdProspectivePreTimingReviewWireV1} from "./phase5CdDurableQueueClient_v39";
 const SHA=/^[a-f0-9]{40}$/;
 const SHA256=/^[a-f0-9]{64}$/;
 const HOLDER="ONE_SIGNED_SOURCE_BOUND_CD_PRE_NO_PROVIDER";
@@ -56,12 +59,42 @@ export interface P5CdGithubPreRelease{
  approvedCodeSha:string;
  rosterSha256:string;
  independentlyApprovedStandaloneProtocolSha256?:string;
+ prospectiveTimingPolicy?:P5CdProspectivePreTimingPolicyV1;
  conditionalPreScope?:P5ConditionalQueueScope;
  rightsSha256:string;
  manifestSha256:string;
  stop:false;
  providerCalls:0;
  scientificFreezeEstablishedByThisFunction:false;
+}
+/** Optional S024 profile. Absence preserves the legacy signed-study timing.
+ * A partial, unsigned, or altered profile is a hard HOLD, never a fallback. */
+function readP5CdProspectiveTimingPolicy(env:NodeJS.ProcessEnv,manifestSha256:string){
+ const enabled=env.P5_CD_GH_PROSPECTIVE_PRE_TIMING_ENABLED??"";
+ const names=["P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_BASE64",
+  "P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_SHA256",
+  "P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEW_BASE64",
+  "P5_CD_GH_PROSPECTIVE_PRE_TIMING_PROTOCOL_SHA256",
+  "P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEWER_PUBLIC_KEY_BASE64",
+  "P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEWER_FINGERPRINT_SHA256"] as const;
+ const values=names.map(k=>env[k]??"");
+ if(enabled===""||enabled==="0"){
+  if(values.some(Boolean))hold("PROSPECTIVE_TIMING_PROFILE_PRESENT_WITHOUT_EXPLICIT_ENABLE");
+  return undefined;
+ }
+ if(enabled!=="1"||values.some(v=>!v))hold("INCOMPLETE_PROSPECTIVE_TIMING_PROFILE");
+ const [policyRaw,policySha,reviewRaw,protocolSha,keyRaw,fingerprint]=values;
+ const decode=(raw:string,max:number)=>{
+  if(raw.length>max*2)hold("PROSPECTIVE_TIMING_INPUT_BOUND");
+  const b=Buffer.from(raw,"base64");
+  if(!b.length||b.length>max||b.toString("base64")!==raw)hold("PROSPECTIVE_TIMING_INPUT_ENCODING");
+  return b;
+ };
+ const policyBytes=decode(policyRaw!,2048),reviewBytes=decode(reviewRaw!,4096),keyBytes=decode(keyRaw!,4096);
+ let review:P5CdProspectivePreTimingReviewWireV1;
+ try{review=JSON.parse(reviewBytes.toString("utf8"));}catch{return hold("PROSPECTIVE_TIMING_REVIEW_JSON");}
+ return readP5CdProspectivePreTimingPolicyV1(policyBytes,policySha!,manifestSha256,
+  protocolSha!,review,keyBytes.toString("utf8"),fingerprint!);
 }
 function requireP5CdGithubPreScopeInternal(
  env:NodeJS.ProcessEnv,
@@ -143,9 +176,11 @@ function requireP5CdGithubPreScopeInternal(
     ["localhost","127.0.0.1","::1"].includes(url.hostname))
   hold("NOT_REAL_EXISTING_RESTRICTED_PRE_LOGIN");
  const standalone=readP5CdStandaloneLaterProtocol(env),conditional=phase6?readP5CdConditionalPreScope(env):undefined;
+ const prospectiveTimingPolicy=readP5CdProspectiveTimingPolicy(env,env.V39_P5_MANIFEST_SHA256!);
  return{
   schema:"v39.phase5.cd-gh-pre-explicit-release.v1",
   ...(standalone?{independentlyApprovedStandaloneProtocolSha256:standalone}:{}),
+  ...(prospectiveTimingPolicy?{prospectiveTimingPolicy}:{}),
   ...(conditional?{conditionalPreScope:conditional}:{}),
   releaseMode:canary?"PHASE5_CANARY":"PHASE6_APPROVED",
   approvedCodeSha:env.P5_CD_GH_PRE_APPROVED_CODE_SHA!,

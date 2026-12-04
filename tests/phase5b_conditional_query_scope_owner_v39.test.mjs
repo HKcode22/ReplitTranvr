@@ -49,3 +49,32 @@ test("T086 real SQL errors return a safe stage and position, never raw SQL or se
  await assert.rejects(()=>read(c),e=>e.message==="HOLD_P6_CONDITIONAL_QUERY_SCOPE_QUERY_PROJECTION"&&e.stage==="QUERY_PROJECTION"&&e.code==="42601"&&e.position==="42");
  assert.equal(calls.at(-1),"ROLLBACK");
 });
+
+function queryScopeSession({beginLost=false,setupLost=false,rollbackLost=false,projectionLost=false}={}){
+ const calls=[];return {calls,client:{async query(sql){
+  calls.push(sql);
+  if(sql.startsWith("BEGIN")){if(beginLost)throw Error("private begin failure");return {rows:[]};}
+  if(sql.startsWith("SET LOCAL")){if(setupLost)throw Error("private setup failure");return {rows:[]};}
+  if(sql==="ROLLBACK"){if(rollbackLost)throw Error("private rollback failure");return {rows:[]};}
+  if(sql.startsWith("SELECT current_database"))return {rows:[{db:true,owner:true,login:true,primary:true,ro:true,at:new Date("2026-11-27T00:00:00.000Z")}]};
+  if(sql.startsWith("SELECT manifest_sha256"))return {rows:[{manifest_sha256:"a".repeat(64),calendar_hash:"b".repeat(64)}]};
+  if(sql.trimStart().startsWith("WITH packets")){if(projectionLost)throw Error("private projection failure");return {rows:[r]};}
+  throw Error("unexpected query");
+ }}};
+}
+test("T085/F048 query-scope receipt batches setup and requires acknowledged cleanup",async()=>{
+ const f=queryScopeSession(),out=await read(f.client);assert.equal(out.cells[3].prepared,1);
+ assert.deepEqual(f.calls.filter(s=>s.startsWith("SET LOCAL")),["SET LOCAL statement_timeout='25000ms'; SET LOCAL lock_timeout='2000ms'"]);
+ assert.equal(f.calls.filter(s=>s==="ROLLBACK").length,1);assert.equal(f.calls.at(-1),"ROLLBACK");
+});
+for(const fault of ["beginLost","setupLost","rollbackLost","projectionLost"])test("T086/F048 "+fault+" has one cleanup attempt and no false receipt",async()=>{
+ const f=queryScopeSession({[fault]:true});
+ await assert.rejects(read(f.client),e=>{assert.doesNotMatch(e.message,/private/);return e.stage===(fault==="projectionLost"?"QUERY_PROJECTION":"TRANSACTION");});
+ assert.equal(f.calls.filter(s=>s==="ROLLBACK").length,1);
+ if(fault==="beginLost"||fault==="setupLost")assert.equal(f.calls.some(s=>s.startsWith("SELECT")),false);
+});
+test("T086/F048 rollback ambiguity supersedes query failure without leaking diagnostic text",async()=>{
+ const f=queryScopeSession({projectionLost:true,rollbackLost:true});
+ await assert.rejects(read(f.client),e=>e.message==="HOLD_P6_CONDITIONAL_QUERY_SCOPE_ROLLBACK_ACK_UNKNOWN"&&e.stage==="TRANSACTION");
+ assert.equal(f.calls.filter(s=>s==="ROLLBACK").length,1);
+});

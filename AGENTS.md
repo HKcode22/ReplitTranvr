@@ -1,5 +1,9 @@
 # ReplitTranvr — standing operator/tool boundary
 
+## December 3 complete engineering and simplification goal
+
+Follow the December 3 owner expansion in [SCIENTIFIC_RECOVERY_GOAL.md](data-collection/phase5b/SCIENTIFIC_RECOVERY_GOAL.md): finish all actionable S/F/I/T/C implementation, runtime integration and regression work, including P0/P1 technical dependencies. Paid scientific acceptance is a separate evidence boundary, never a reason to hide missing code under VALIDATION_PENDING or reopen tested engineering solely for missing observations. Prioritize removal, reduction, consolidation, scientifically defensible relaxed tolerances, decoupling, root-cause repair and optimization. Preserve authentic clocks/identity, source rights, leakage prevention, budget/STOP/no-replay and existing closures. Keep paid routes disabled pending separately scoped prospective authority. Use existing goal/registers and coordinate current candidate changes; no competing framework, external Codex review/invocation, automatic draft promotion or Replit AI Agent.
+
 **Effective 2026-10-12; indefinite until the project owner explicitly changes this rule.**
 
 ## CODEX USAGE REQUIRES EXPLICIT OWNER PERMISSION — effective 2026-11-30
@@ -9,6 +13,8 @@
 ## Permanent engineering closure — owner direction 2026-11-30 (controlling)
 
 Before assigning Phase5B/Phase6 repair work, read the **Current engineering closure ledger** at the top of [the permanent simplification register](data-collection/phase5b/SIMPLIFICATION_REGISTER.md). Its scope-specific ENG_CLOSED and DECISION_CLOSED statuses are standing dispositions, not temporary session notes. Do not re-audit, redesign, rerun obsolete CI, or reimplement those scopes merely because a deployment or scientific acceptance remains pending. CODE_COMPLETE_TEST_PENDING belongs only in the exact test queue, not another speculative implementation loop. DEPLOY_PENDING and VALIDATION_PENDING belong only in the execution/evidence queue. Reopen an engineering closure solely for a concrete new material regression with exact code/test or production evidence; record the affected scope, evidence, reason and successor, without erasing prior closure. Distinct new scope gets its own explicit work item, not a blanket reset of the original ID. Update the same ledger when evidence changes; historical narratives are immutable evidence, not active assignments. Scientific F/I/T/C and closure-matrix semantics, authentic independent approval, rights, cutoffs, budget, STOP and no paid replay remain unchanged. Pending paid outcomes never invalidate a verified engineering closure. This is a tracking convention, not a new release gate or authorization. Carry the ledger and this rule into coordinated main adoption.
+
+For S028, author I-to-F references once in the implementation row. Use the existing offline progress script `node scripts/v39_phase5b_progress_report_v39.mjs --project-register data-collection/phase6/RECOVERY_REGISTER.md data-collection/phase5b/closure-matrix.json` to emit the canonical reciprocal register and matrix projection together as JSON; review and commit both outputs, without manually duplicating reverse links or aggregate counts. The command is read-only. New F classification/risk/acceptance and any reviewed closure decision remain explicit; T/C scope and actual regression evidence remain authored. Never erase existing links or overwrite closure evidence to make projection pass. No new release or runtime dependency.
 
 ## December 1 original bounded owner-paid admission amendment — controlling only for this pilot
 

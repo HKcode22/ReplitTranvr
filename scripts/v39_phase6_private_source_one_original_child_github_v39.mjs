@@ -24,7 +24,8 @@ import {readP6StoredPrivateReviewOnce} from "../server/lib/disruption/phase6Stor
 import {readP6StableSourceTrust,P6_STORED_PRIVATE_PATH_PLACEHOLDER}
  from "../server/lib/disruption/phase6StoredSourceRuntimeTrust_v39.mjs";
 import {resolve} from "node:path";
-import {runSafeSourceDiagnosticSubprocess,sourceChildFailureDiagnostic,sourceOriginalChildFailureCode} from "./v39_phase5b_source_diagnostics_v39.mjs";
+import {appendFileSync} from "node:fs";
+import {runSafeSourceDiagnosticSubprocess,sourceChildFailureDiagnostic,sourceOriginalChildFailureCode,sourceOriginalChildNoContent} from "./v39_phase5b_source_diagnostics_v39.mjs";
 import {
  hydrateAndInspectP6DayEpochOriginalSemanticsReadOnly
 } from "../server/lib/disruption/phase6DayEpochOriginalSemanticHandoff_v39.mjs";
@@ -254,6 +255,8 @@ export function isolatedP6OriginalOneGetChildEnv(parentEnv){
   if(key.startsWith("P6_PRIVATE_")||key.startsWith("P6_PHASE7_"))
    delete child[key];
  }
+ // Only the authenticated parent emits the workflow disposition.
+ delete child.GITHUB_OUTPUT;
  child.P5_SIGNED_DAY_SOURCE_CHILD_ENTRYPOINT="1";
  return child;
 }
@@ -375,6 +378,7 @@ export async function runP6OnePrivateSourceOriginalGHChild(
   report(undefined);fail("UNBOUND_PRIVATE_ROUTE_REGISTRY_OR_QUERY_PATH");
  }
 
+ let providerNoContent=false;
  const runOriginal=options.runPreviouslyAdmittedExistingChild??
   (async(paths)=>{
    // Only reviewed fixed existing executable; not a caller-selected shell.
@@ -389,6 +393,7 @@ export async function runP6OnePrivateSourceOriginalGHChild(
    });
    if(child.error||child.signal||child.status!==0)
     fail(sourceOriginalChildFailureCode(child));
+   providerNoContent=sourceOriginalChildNoContent(child);
   });
  const admission=options.runExistingAdmission??
   runP6OneSourceThroughExistingP5ChildAdmission;
@@ -415,6 +420,7 @@ export async function runP6OnePrivateSourceOriginalGHChild(
   sourceQueryDigestSha256:out.queryDigestSha256,
   sourcePacketSha256:out.queryPacketSha256,
   privateOriginalRegistryCleaned:out.privateSourceQueryAndRegistryCleaned,
+  providerNoContent,
   existingPaidWorkerMustMakeFinalPhysicalGetAndChargeDecision:true,
   providerGetOutcomeNotCertifiedByTransport:true,
   phase5ScientificFreezeCertifiedHere:false,
@@ -424,6 +430,10 @@ export async function runP6OnePrivateSourceOriginalGHChild(
 }
 if(process.env.P6_PRIVATE_SOURCE_CHILD_RUNTIME_ENTRYPOINT==="1"){
  runP6OnePrivateSourceOriginalGHChild(process.env,{onDiagnostic:x=>console.error(JSON.stringify(x))}).then(out=>{
+  // Skip only this query's observation-dependent follow-on steps; peer
+  // requests and scheduled workers remain independent. No source is invented.
+  if(process.env.GITHUB_OUTPUT)
+   appendFileSync(process.env.GITHUB_OUTPUT,"source_no_content="+String(out.providerNoContent)+"\n");
   console.log(JSON.stringify(out));
  }).catch(()=>{
   console.error("HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_NO_RETRY_NO_GO_REDACTED");

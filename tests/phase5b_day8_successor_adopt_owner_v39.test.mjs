@@ -17,6 +17,11 @@ test("992 adoption refuses original live window, syntax is valid, no auto promot
  assert.match(src,/candidate_ok "\$H"[\s\S]*retire_mode="\$\(retirement_mode "\$DISPOSITION"\)"[\s\S]*node "\$D\/retire\.mjs" "\$retire_mode"[\s\S]*original_disposition_ok "\$DISPOSITION"[\s\S]*gh pr merge 992/);
  assert.doesNotMatch(src,/INSPECT_ORIGINAL_DAY8_RETIREMENT/);
  assert.equal((src.match(/node "\$D\/retire\.mjs"/g)||[]).length,1);
+ const retirement=src.slice(src.indexOf("stage=RETIRE_ORIGINAL"),src.indexOf("stage=FINAL_MERGE_GUARD"));
+ assert.match(retirement,/node "\$D\/retire\.mjs" "\$retire_mode"[\s\S]*original_disposition_ok "\$DISPOSITION"/);
+ assert.doesNotMatch(retirement,/\n\s*retired\s*\n/);
+ const finalGuard=src.slice(src.indexOf("stage=FINAL_MERGE_GUARD"),src.indexOf("stage=TARGET_MERGE"));
+ assert.match(finalGuard,/task_ok[\s\S]*VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION[\s\S]*quiet\s*\n\s*retired\s*\n[\s\S]*ci_review/);
  assert.match(src,/VERIFY_PAUSED_RECOVERY_INVARIANTS[\s\S]*all_pins write/);
 });
 test("exact 13 applicable CI paths including segmented PG16 and genuine review for the independent mode",()=>{

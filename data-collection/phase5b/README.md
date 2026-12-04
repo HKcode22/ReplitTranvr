@@ -2,7 +2,9 @@
 
 Phase5B simplifies recovery operations alongside Phase6. It does not restart the study or add scientific gates. Preserve f.8, Packet A/B, canonical Amendment E, C+D, all 16 feature dispositions and the distinct purpose-bound reference lane, signed calendar/draw, budget/STOP, provider rights, same-flight grouping and the 20/5/6 split. No replay, fabricated PRE, extended raw retention or schedule substitution for physical gate-out.
 
-## Current status — November29 scientific recovery
+**Current reading order:** [Phase 5B / Phase 6 authority index](../plans/PHASE5B_PHASE6_AUTHORITY_INDEX.md), [permanent simplification register](SIMPLIFICATION_REGISTER.md), and [dated recovery checkpoints](../phase6/checkpoints/). The November 29 status and links below are preserved historical evidence, not current run instructions or new paid approval.
+
+## Historical status — November29 scientific recovery
 
 **Broad Phase6 remains paused through Monday, November 30 Pacific. The original Day8 bounded validation is the current prospective objective; elapsed Day5 windows are not replayed.** Use the [single runbook](RUNBOOK.md), [current repair and risk checkpoint](checkpoints/2026-11-29_DAY8_WITNESS_ADMISSION_AND_SCIENTIFIC_RISK_CROSSWALK.md) and [complete recovery goal](SCIENTIFIC_RECOVERY_GOAL.md). The ceiling remains 12 SOURCE GETs/24 units plus four eligible original conditional POST GETs/eight units, with fresh live budget/admission checks. Tuesday, December 1 at 08:00 Pacific is an evidence review, without automatic parent activation; broad collection stays HOLD if evidence is insufficient.
 

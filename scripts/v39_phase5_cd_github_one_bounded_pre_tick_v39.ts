@@ -164,7 +164,8 @@ export async function runP5CdGithubPreController(env:NodeJS.ProcessEnv){
   // GitHub 5-minute cron can miss a 3-minute PRE window. Start early
   // from the reviewed frozen native T, then check the restricted real
   // PostgreSQL clock BEFORE claiming, never claim or write early.
-  const early=await waitP5CdGithubSignedDueWindow(env,pre,packets);
+  const early=await waitP5CdGithubSignedDueWindow(env,pre,packets,undefined,
+   gate.prospectiveTimingPolicy?{prospectiveTimingPolicy:gate.prospectiveTimingPolicy}:{});
   // The opt-in capacity wrapper REUSES the original per-flight Stage14
   // V0092 claim -> WRITE_STARTED -> postcommit readback -> ACK. Default is
   // exactly one existing two-task tick; no additional SQL privileges.

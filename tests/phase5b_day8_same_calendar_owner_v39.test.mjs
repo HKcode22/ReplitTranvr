@@ -50,6 +50,13 @@ test("partial retirement recovery reconciles only the observed original intent a
  assert(shell.includes("EXACT_MERGED_NONPAID_RECOVERY"));
  assert(shell.includes("DAY8_PAUSED_NONPAID_RELEASE_ADOPTED"));
  assert(shell.includes('if [[ "$RECOVERY" == false ]];then adoption_clock_ok'));
+ assert.equal((shell.match(/node "\$D\/retire\.mjs"/g)||[]).length,1);
+ const freshRetirement=shell.slice(shell.indexOf("stage=DISABLE_UNUSED_ORIGINAL_EXECUTABLE"),shell.indexOf("stage=FINAL_MERGE_GUARD"));
+ assert.match(freshRetirement,/node "\$D\/retire\.mjs" RETIRE_ORIGINAL_DAY8_UNUSED_EARLY_NO_REPLAY[\s\S]*original_disposition_ok "\$DISPOSITION"/);
+ assert.doesNotMatch(freshRetirement,/\n\s*retired\s*\n/);
+ assert(!freshRetirement.includes("VERIFY_RETIRED_UNUSED_NONPAID"));
+ const finalGuard=shell.slice(shell.indexOf("stage=FINAL_MERGE_GUARD"),shell.indexOf("stage=TARGET_MERGE"));
+ assert.match(finalGuard,/task_ok[\s\S]*VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION[\s\S]*quiet\s*\n\s*retired\s*\n[\s\S]*ci_review/);
  const a=owner.slice(owner.indexOf(" if(recovery){"),owner.indexOf(' const dir=join(homedir(),".travnr-day8-same-calendar-"+head)'));
  assert(a.includes("inspectDay8TransferState"));assert(a.includes("requireTransferVariables"));
  assert(!a.includes("replaceUnusedDay8OwnerAuthorityOnce"));assert(!a.includes("await patch("));assert(!a.includes("await gh("));

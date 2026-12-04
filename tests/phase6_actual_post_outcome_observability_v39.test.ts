@@ -2,7 +2,8 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {describe,it,expect,vi} from "vitest";
 import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
 import {p5V0083FuturePostReservationSha256,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
-import {auditP6ActualPostOutcomeObservability,readP6CommittedPostOutcomeObservability,P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
+import {auditP6ActualPostOutcomeObservability,readP6CommittedPostOutcomeObservability,requireP6CommittedPostOutcomeObservability,P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
+import {readP6ActualConditionalPostOriginal} from "../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39";
 const H=(x:string)=>x.repeat(64),sha=(x:Buffer|string)=>createHash("sha256").update(x).digest("hex");
 function fixture(realDigestShape=false){
  const D=(x:string)=>realDigestShape?sha('synthetic-post-pin:'+x):H(x);
@@ -71,6 +72,10 @@ describe("actual POST outcome observability, original cutoff-safe retained PRE p
   expect(a.pairedHorizonObservability).toMatchObject({retainedUniqueFlightCandidates:1,retainedT6UniquePre:1,retainedT90UniquePre:1,retainedConsistentT6T90Pairs:1,sameNativeReportedPostT6T90PairsAfterScheduledT:1,actualPhysicalLabelPairsCertified:0,fullStudyDenominatorCertified:false});
   expect(a.privateDecisions[0].draft.scheduled).toMatchObject({milestone:"GENERAL_SCHEDULED_DEPARTURE",externallyVerifiedGateOutMeaning:false});
   expect(a.privateDecisions[0].draft.outcome).toMatchObject({event:"NO_EVENT",actualUtc:null,externallyVerifiedActualOnly:false});
+  expect(a.privateDecisions[0].reportedScheduledUtc).toBe(f.p.expectedSelectedTNativeUtc);
+  expect(a.privateSourceQueryId).toBe(f.s.populationQueryId);
+  expect(a.privateSourceResponseSha256).toBe(f.s.responseSha256);
+  expect(Object.getOwnPropertyDescriptor(a,"privateSourceQueryId")?.enumerable).toBe(false);
   expect(JSON.stringify(a)).not.toContain("native-001");expect(JSON.stringify(a)).not.toContain("leg:synthetic:001");
  });
  it("missing POST, absent native id, late/expired PRE, duplicate/ambiguous IDs are local not cancellation",()=>{
@@ -191,7 +196,8 @@ describe("actual POST outcome observability, original cutoff-safe retained PRE p
   expect(()=>auditP6ActualPostOutcomeObservability(f.s,f.row,[f.pre()],"2027-02-02T12:20:00.000Z")).toThrow("POST_BODY_RECEIPT_OR_FRESHNESS_DRIFT");
  });
  it("reads exact original and whole partition via current restricted read-only role, not anchor alone",async()=>{
-  const f=fixture(),sqls:string[]=[];
+  const f=fixture(),sqls:string[]=[],synthetic=auditP6ActualPostOutcomeObservability(f.s,f.row,[f.pre()],f.clock);
+  expect(()=>requireP6CommittedPostOutcomeObservability(synthetic)).toThrow("HOLD_P6_ACTUAL_POST_OBSERVABILITY_ACTUAL_COMMITTED_POST_READ_REQUIRED");
   const pool={connect:async()=>({query:async(sql:string,args?:unknown[])=>{
    sqls.push(sql);
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",
@@ -201,6 +207,7 @@ describe("actual POST outcome observability, original cutoff-safe retained PRE p
    if(sql===P6_POST_PARTITION_PRE_SQL){expect(args?.[3]).toBe(f.p.plannedSourceFromUtc);expect(sql).not.toContain("s.flight_instance_id=$4");return {rowCount:2,rows:[f.pre(),f.pre("T-6h",2,"native-other","leg:synthetic:002")]};}
    return {rowCount:0,rows:[]};},release:()=>sqls.push("released")})};
   const a=await readP6CommittedPostOutcomeObservability(pool as any,f.s);
+  expect(()=>requireP6CommittedPostOutcomeObservability(a)).not.toThrow();
   expect(a.byHorizon["T-6h"]).toMatchObject({matchedNativePost:1,postAbsent:1,retainedCutoffSafePre:2});
   expect(a.privateObservedDbClockUtc).toBe("2027-02-02T12:03:01.000Z");
   expect(sqls).toContain("ROLLBACK");expect(sqls.every(x=>!/^INSERT|^UPDATE|^DELETE|^COMMIT/.test(x))).toBe(true);
@@ -224,6 +231,28 @@ describe("actual POST outcome observability, original cutoff-safe retained PRE p
    else expect((await result).actualGateOutNumericCandidates).toBe(0);
    expect(query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(1);
    expect(release).toHaveBeenCalledExactlyOnceWith(rollbackLost);
+  }
+ });
+ it.each(["success","lost-begin","lost-setup","lost-rollback","lost-both","release-error"])("T103/F048 conditional original uses the shared acknowledged lifecycle: %s",async mode=>{
+  const f=fixture(true),calls:string[]=[],release=vi.fn((destroy?:boolean)=>{if(mode==="release-error")throw Error("CI_POST_RELEASE_ERROR")});
+  const c={release,query:vi.fn(async(sql:string)=>{
+   calls.push(sql);
+   if(sql.startsWith("BEGIN")&&["lost-begin","lost-both"].includes(mode))throw Error("CI_POST_BEGIN_ACK_LOST");
+   if(sql.startsWith("SET LOCAL")&&mode==="lost-setup")throw Error("CI_POST_SETUP_ACK_LOST");
+   if(sql==="ROLLBACK"&&["lost-rollback","lost-both"].includes(mode))throw Error("CI_POST_ROLLBACK_ACK_LOST");
+   if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{actor:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,at:new Date(f.clock)}]};
+   if(sql==="SELECT clock_timestamp() AS at")return {rowCount:1,rows:[{at:new Date(f.clock)}]};
+   if(sql.startsWith("SELECT r.population_query_id"))return {rowCount:1,rows:[f.row]};
+   return {rowCount:0,rows:[]};
+  })};
+  const pool={connect:async()=>c},result=readP6ActualConditionalPostOriginal(pool as any,f.s);
+  if(mode==="success"){const out=await result;expect(out.observedDbClockUtc).toBe(f.clock);expect(out.row).toBe(f.row);expect(Object.keys(out)).toEqual(["observedDbClockUtc"]);}
+  else await expect(result).rejects.toThrow(["lost-rollback","lost-both"].includes(mode)?"ROLLBACK_UNACKNOWLEDGED":mode==="lost-begin"?"CI_POST_BEGIN_ACK_LOST":mode==="lost-setup"?"CI_POST_SETUP_ACK_LOST":"CI_POST_RELEASE_ERROR");
+  expect(calls.filter(q=>q==="ROLLBACK")).toHaveLength(1);
+  expect(release).toHaveBeenCalledExactlyOnceWith(["lost-rollback","lost-both"].includes(mode));
+  if(["lost-rollback","lost-both"].includes(mode)){
+   const before=calls.length;await expect(readP6ActualConditionalPostOriginal(pool as any,f.s)).rejects.toThrow("READ_SESSION_UNUSABLE_AFTER_ROLLBACK");
+   expect(calls).toHaveLength(before);expect(release).toHaveBeenCalledTimes(2);expect(release).toHaveBeenLastCalledWith(true);
   }
  });
  it("rechecks the actual POST freshness and PRE expiry at the completed database clock",async()=>{

@@ -284,3 +284,24 @@ test("F026 conditional day must have all admitted PRE preservation actors before
  assert.throws(()=>requireP6ConditionalPreflightClock(x,expires,true),/CHAIN_NOT_READY|REVIEWER_CLOCK/);
  requireP6ConditionalPreflightClock({...x,c:{selector:{runDayIndex:4}},conditionalT24Reviewer:null,conditionalLaterReviewer:null,conditionalAppendApproval:null},before,false);
 });
+
+// T015/F023: preserve the already implemented idle-path ordering. This
+// source-order regression supplements, but is not, an actual PG16 publisher
+// execution; genuine nonempty restricted publisher readback remains separate.
+test("T015 existing native/conditional follow-on audits and returns idle before publisher connect or advisory lock",()=>{
+ const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8");
+ const start=source.indexOf("export async function runP6NativeLaterRuntime(");
+ assert.ok(start>=0);
+ const body=source.slice(start);
+ const audit=body.indexOf("const actual=await runP6PostcommitNativeAudit(x.auditEnv)");
+ const native=body.indexOf("const nativeNeeded=Boolean(");
+ const t24=body.indexOf("const conditionalNeeded=Boolean(");
+ const later=body.indexOf("const conditionalLaterNeeded=Boolean(");
+ const noWork=body.indexOf("if(!nativeNeeded&&!conditionalNeeded&&!conditionalLaterNeeded)return {...report,sourceAuditOnly:true}");
+ const connect=body.indexOf("await publisher.connect()");
+ const lock=body.indexOf("SELECT pg_advisory_lock");
+ assert.ok(audit>=0&&audit<native&&native<t24&&t24<later&&later<noWork&&noWork<connect&&connect<lock);
+ assert.equal(body.slice(0,noWork).includes("await publisher.query("),false);
+ assert.match(body.slice(native,noWork),/handoff\.reviewEntryCount&&features\?\.matchedCount/);
+ assert.match(body.slice(t24,noWork),/privateConditionalSourceReview\?\.privateFeatureDrafts\.length/);
+});

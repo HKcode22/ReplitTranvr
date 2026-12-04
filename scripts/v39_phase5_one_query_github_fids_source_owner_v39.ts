@@ -23,7 +23,7 @@ import {runP5ScopedFidsSource,
  type P5SourceSingleQueryPlan}
  from "../server/lib/disruption/phase5ScopedFidsSourceBridge_v39";
 
-import {sourceDiagnosticLine,sourceHttpDiagnosticLabel,sourceDbDiagnosticLabel,sourceTransportDiagnosticLabel}
+import {sourceDiagnosticLine,sourceHttpDiagnosticLabel,sourceDbDiagnosticLabel,sourceTransportDiagnosticLabel,sourceOriginalExitCode}
  from "./v39_phase5b_source_diagnostics_v39.mjs";
 const diagnostic=(label:string)=>console.log(sourceDiagnosticLine(label));
 function refuse():never{throw Error("REFUSED_P5_GITHUB_SOURCE_NOT_ADMITTED");}
@@ -116,6 +116,7 @@ async function main():Promise<void>{
   requireP5PaidGetBeforeHardLatest(
    postWaitClock.rows[0].t,due.hardLatestDispatchUtc);
   diagnostic("SIGNED_SLOT_REACHED");
+  let providerHttpStatus=0;
   const basePorts=createP5V0079ScopedDbPorts({
    plan,
    manifestSha256:admitted.manifestSha256,
@@ -126,6 +127,7 @@ async function main():Promise<void>{
     diagnostic("HTTP_STARTED");
     try{
      const response=await fetch(...args);
+     providerHttpStatus=response.status;
      diagnostic(sourceHttpDiagnosticLabel(response.status,response.ok));
      return response;
     }catch(e){diagnostic(sourceTransportDiagnosticLabel(e));throw e;}
@@ -169,8 +171,10 @@ async function main():Promise<void>{
    providerOriginalBound:outcome.providerOriginalBound,
    actualFlightPreCertified:false,phase6Go:false,
   }));
-  if(outcome.status!=="SOURCE_ORIGINAL_BOUND_TIMELY_NOT_FLIGHT_PRE")
-   process.exitCode=3;
+  // A reserved HTTP 204 completes the operation without an observation.
+  // It is not a software failure and must not prevent independent peers.
+  const exitCode=sourceOriginalExitCode(outcome,providerHttpStatus);
+  if(exitCode!==0)process.exitCode=exitCode;
  }finally{
   await rawPool.end().catch(()=>{});
  }

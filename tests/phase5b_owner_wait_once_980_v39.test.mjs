@@ -10,11 +10,26 @@ const helper=execFileSync('git',['cat-file','blob',helperBlob]);
 test('T130 exact historical fixture identity, shallow CI acquisition and no replacement by mutable branch',()=>{
  assert.equal(execFileSync('git',['hash-object','--stdin'],{input:helper,encoding:'utf8'}).trim(),helperBlob);
  const workflow=readFileSync(resolve('.github/workflows/phase5b-source-diagnostics-offline.yml'),'utf8');
- const acquisition=workflow.indexOf('git fetch --no-tags --depth=1 origin c4408c621a84a2549355d935cca7333c5527d3c2');
+ // Test the consolidated exact-blob acquisition contract, not a particular
+ // step name or hard-coded inline fetch command. Both historical consumers
+ // must still obtain their immutable object before their first test.
+ const start=workflow.indexOf('for pair in');
+ const end=workflow.indexOf('\n          done',start);
+ const firstConsumer=workflow.indexOf('- run: node --test tests/phase5b_production_successor_owner_v39.test.mjs');
+ const bootstrap=workflow.indexOf('node --test tests/phase5b_day8_owner_adoption_audit_v39.test.mjs');
  const testStep=workflow.indexOf('- run: node --test tests/phase5b_progress_report_v39.test.mjs tests/phase5b_paid_audit_cli_transport_v39.test.mjs tests/phase5b_owner_wait_once_980_v39.test.mjs');
- assert.ok(acquisition>=0&&testStep>acquisition);
- assert.match(workflow,/git cat-file -e 1bbec6f1d0dacbc0432b5c7c36955b43163855fa\^\{blob\}/);
- assert.match(workflow,/git cat-file blob 1bbec6f1d0dacbc0432b5c7c36955b43163855fa \| git hash-object --stdin/);
+ assert.ok(start>=0&&end>start&&firstConsumer>end&&bootstrap>end&&testStep>end);
+ const acquisition=workflow.slice(start,end);
+ const pairs=[...acquisition.matchAll(/'([a-f0-9]{40}) ([a-f0-9]{40})'/g)].map(m=>[m[1],m[2]]);
+ assert.deepEqual(pairs,[
+  ['4a29c7bb9ae3286d86fb7101ddbbf3a7b32b54a0','1ac2bc800b470ff70be70fee234cf8789a2b5eba'],
+  [helperBlob,'c4408c621a84a2549355d935cca7333c5527d3c2'],
+ ]);
+ assert.ok(acquisition.includes('read -r blob reviewed_commit <<< "$pair"'));
+ const check=acquisition.indexOf('if ! git cat-file -e "$blob^{blob}" 2>/dev/null; then');
+ const fetch=acquisition.indexOf('git fetch --no-tags --depth=1 origin "$reviewed_commit"');
+ const verify=acquisition.indexOf('test "$(git cat-file blob "$blob" | git hash-object --stdin)" = "$blob"');
+ assert.ok(check>=0&&fetch>check&&verify>fetch);
 });
 test('T126 waits without mutation then invokes exact reviewed helper once, never retries a hold',()=>{
  for(const scenario of ['quiet','active_then_quiet','before_window_then_quiet','expired','unknown','changed_main','helper_hold','wrong_head','wrong_blob']){

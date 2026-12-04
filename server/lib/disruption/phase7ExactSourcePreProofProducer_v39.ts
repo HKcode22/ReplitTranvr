@@ -64,19 +64,44 @@ export function admitP7ExactSourcePreProducer(env:NodeJS.ProcessEnv,mode:"proof"
  if(forbidden.some(v=>!digest(v))||new Set(forbidden).size!==4)hold("DISTINCT_PINNED_SIGNERS");
  return {policy,externalContentUseReviewSha256:f.externalContentUseReviewSha256 as string,authority:publicKey(env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64),forbiddenSignerFingerprints:forbidden as string[],sourceUrl:source.toString()};
 }
+/** One dedicated, verified session for a bounded sequence of clock reads.
+ * Each read owns a short READ ONLY transaction and acknowledged rollback;
+ * no transaction or snapshot remains open during a sleep. */
+async function withP7RestrictedSourceClock<T>(pool:P5EReadOnlyPgPool,use:(read:()=>Promise<string>)=>Promise<T>){
+ const c=await pool.connect();let discard=false;
+ const read=async()=>{
+  try{
+   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout='12000ms'");
+   const z=(await c.query("SELECT current_user actor,session_user login,current_database() db,current_setting('transaction_read_only') ro,current_setting('server_version_num')::int ver,pg_is_in_recovery() replica,clock_timestamp() at")).rows;
+   const x=z[0];if(z.length!==1||x.actor!==P5_STAGE28_GROUPS.source||x.login!==P5_E_V0079_SOURCE_READONLY_LOGIN_V39||x.db!=="neondb"||x.ro!=="on"||Number(x.ver)<160000||Number(x.ver)>=170000||x.replica!==false||!(x.at instanceof Date)||!Number.isFinite(x.at.getTime()))hold("RESTRICTED_REAL_CLOCK");
+   return (x.at as Date).toISOString();
+  }finally{
+   try{await c.query("ROLLBACK")}catch{discard=true;hold("SOURCE_CLOCK_CLEANUP_UNACKNOWLEDGED")}
+  }
+ };
+ try{return await use(read);}
+ finally{(c as typeof c&{release:(destroy?:boolean)=>void}).release(discard);}
+}
 export async function readP7RestrictedSourceClock(pool:P5EReadOnlyPgPool){
- const c=await pool.connect();let cleanupAttempted=false,discard=false;
- try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout='12000ms'");
-  const z=(await c.query("SELECT current_user actor,session_user login,current_database() db,current_setting('transaction_read_only') ro,current_setting('server_version_num')::int ver,pg_is_in_recovery() replica,clock_timestamp() at")).rows;
-  const x=z[0];if(z.length!==1||x.actor!==P5_STAGE28_GROUPS.source||x.login!==P5_E_V0079_SOURCE_READONLY_LOGIN_V39||x.db!=="neondb"||x.ro!=="on"||Number(x.ver)<160000||Number(x.ver)>=170000||x.replica!==false||!(x.at instanceof Date)||!Number.isFinite(x.at.getTime()))hold("RESTRICTED_REAL_CLOCK");
-  cleanupAttempted=true;
-  try{await c.query("ROLLBACK")}catch{discard=true;hold("SOURCE_CLOCK_CLEANUP_UNACKNOWLEDGED")}
-  return (x.at as Date).toISOString();
- }finally{
-  try{if(!cleanupAttempted){cleanupAttempted=true;try{await c.query("ROLLBACK")}catch{discard=true;hold("SOURCE_CLOCK_CLEANUP_UNACKNOWLEDGED")}}}
-  finally{(c as typeof c&{release:(destroy?:boolean)=>void}).release(discard)}
- }
+ return withP7RestrictedSourceClock(pool,read=>read());
+}
+/** Reuse only the already verified connection, never a prior clock or
+ * snapshot. Both callers retain their own existing signed bounds. */
+export async function waitP7RestrictedSourceClockUntil(pool:P5EReadOnlyPgPool,
+ bounds:{targetUtc:string;hardLatestUtc?:string;maxAheadMs:number;maxElapsedMs:number},onBound:()=>never,
+ {now=Date.now,sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))}={}){
+ const started=now(),target=Date.parse(bounds.targetUtc),latest=bounds.hardLatestUtc===undefined?Infinity:Date.parse(bounds.hardLatestUtc);
+ if(!Number.isFinite(target)||Number.isNaN(latest)||target>=latest||!Number.isSafeInteger(bounds.maxAheadMs)||bounds.maxAheadMs<0||
+    !Number.isSafeInteger(bounds.maxElapsedMs)||bounds.maxElapsedMs<0)onBound();
+ return withP7RestrictedSourceClock(pool,async read=>{
+  let prior=-Infinity;
+  for(;;){
+   const clock=await read(),n=Date.parse(clock);
+   if(n<prior||target-n>bounds.maxAheadMs||now()-started>bounds.maxElapsedMs||n>=latest)onBound();
+   prior=n;if(n>=target)return clock;
+   await sleep(Math.min(5000,target-n));
+  }
+ });
 }
 function decodeReceipt(w:unknown):Phase7AuthenticatedLaneReceipt{
  if(!w||typeof w!=="object"||Array.isArray(w)||Object.keys(w).sort().join("|")!=="payloadBase64|signatureBase64")return hold("AUTHORITY_WIRE");

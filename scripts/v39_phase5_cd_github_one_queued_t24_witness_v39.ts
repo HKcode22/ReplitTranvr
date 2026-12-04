@@ -87,17 +87,24 @@ export async function runP5CdOneQueuedT24GithubMain(env:NodeJS.ProcessEnv){
    reviewedDedicatedLogin:"phase5_p30_witness_login_20261107",
    forbiddenApplicationLogin:"phase5_runtime_application_login"
   });
-  // Schedule may arrive early; use only DB clock and original
-  // 180-second cutoff window. V0092 still owns the actual scoped claim.
+  // Schedule may arrive early; use only the restricted DB clock. An
+  // independently signed S024 profile may widen the timing-only waiter;
+  // SQL still owns the exact profile-bound claim and cutoff.
   const clock=await waitP5CdGithubSignedDueWindow(
-   env,pre,packets,undefined,{allowReviewedT24Witness:true});
+   env,pre,packets,undefined,{
+    allowReviewedT24Witness:true,
+    ...(released.prospectiveTimingPolicy?
+     {prospectiveTimingPolicy:released.prospectiveTimingPolicy}:{})
+   });
   if(clock.status==="MAX_REVIEWED_LOOKAHEAD_EXHAUSTED")
    hold("T24_DB_CLOCK_LOOKAHEAD_EXHAUSTED_NO_REPLAY");
   const result=await runP5CdOneQueuedT24Witness(env,{
    preDb:pre,prePool:pre,witnessPool:witness,
    rosterBytes,roster,files:[{
     filePath:p.filePath,packetSha256:p.packetSha256,bytes:packetBytes
-   }]
+   }],
+   ...(released.prospectiveTimingPolicy?
+    {prospectiveTimingPolicy:released.prospectiveTimingPolicy}:{})
   });
   // Preserve the exact in-memory original receipt after actual ACK; a
   // storage failure is not permission to repeat Stage14 or Stage17.
