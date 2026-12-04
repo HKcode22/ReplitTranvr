@@ -1,4 +1,13 @@
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
+const watchdogMocks=vi.hoisted(()=>({makePool:vi.fn()}));
+vi.mock("pg",async original=>({
+ ...(await original<typeof import("pg")>()),
+ Pool:vi.fn(function(){return watchdogMocks.makePool()})
+}));
+vi.mock("../server/lib/disruption/phase5CdGithubCodeLineage_v39",async original=>({
+ ...(await original<typeof import("../server/lib/disruption/phase5CdGithubCodeLineage_v39")>()),
+ verifyP5CdGithubFrozenCodeLineage:vi.fn()
+}));
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
@@ -292,6 +301,61 @@ describe("Phase5 independent V0087 queue lease watchdog (NO provider)",()=>{
   await expect(runP5CdGithubLeaseWatchdog(
    released(),m.db)).rejects.toThrow("REAPER_STATE_UNEXPECTED");
   expect(m.writes).toBe(1);
+ });
+ it("I218/T215 actual watchdog entrypoint reuses one verified restricted session and never retries an uncertain reaper",async()=>{
+  // Import the real entrypoint without starting the CLI or touching the DB.
+  vi.stubEnv("P5_CD_GH_WATCHDOG_EXECUTE","0");
+  try{
+   const {runP5CdGithubLeaseWatchdogMain}=await import("../scripts/v39_phase5_cd_github_lease_watchdog_once_v39");
+   const group="phase5_fids_pre_writer_prod_20261107";
+   const login="phase5_p30_pre_login_20261107";
+   const groups=["phase5_fids_prepare_prod_20261107","phase5_fids_source_prod_20261107",group,"phase5_fids_t24_witness_prod_20261107"];
+   for(const outcome of ["success","permission_denied","lost_ack"] as const){
+    const sqls:string[]=[];
+    const destroy=vi.fn();
+    const client={
+     release:destroy,
+     query:vi.fn(async(sql:string)=>{
+      sqls.push(sql);
+      const rows=(items:unknown[])=>({rows:items,rowCount:items.length});
+      if(sql.includes("pg_catalog.pg_roles auth CROSS JOIN"))return rows([{
+       db:"neondb",ver:"160000",effective_role:login,session_login:login,
+       login_enabled:true,login_superuser:false,login_admin:false,login_bypass_rls:false,
+       group_login_enabled:false,group_inherits:false,can_set_role:true
+      }]);
+      if(sql.includes("FROM pg_catalog.pg_auth_members"))return rows([{
+       target_role:group,admin_option:false,set_option:true,inherit_option:false
+      }]);
+      if(sql.includes("pg_has_role(session_user,r.oid"))return rows(groups.map(rolname=>({rolname,can_set:rolname===group,inherits:false})));
+      if(sql==="SET ROLE "+group)return rows([]);
+      if(sql.includes("AS can_write_pre"))return rows([{
+       effective_role:group,session_login:login,can_write_pre:true,can_write_witness:false,
+       can_prepare:false,can_write_original:false,can_directly_write_paid_attempt:false
+      }]);
+      if(sql.includes(" AS can_reap,"))return rows([{...granted(),can_reap:outcome!=="permission_denied"}]);
+      if(sql.startsWith("SELECT task_id::text,new_state")){
+       if(outcome==="lost_ack")throw Error("synthetic reaper acknowledgement lost");
+       return rows([]);
+      }
+      throw Error("UNEXPECTED_WATCHDOG_SESSION_SQL");
+     })
+    };
+    const pool={connect:vi.fn(async()=>client),end:vi.fn(async()=>{})};
+    watchdogMocks.makePool.mockReturnValueOnce(pool);
+    const env={...current(),V39_PHASE6_PROCESS_ARMED:"0"};
+    const result=runP5CdGithubLeaseWatchdogMain(env);
+    if(outcome==="success")await expect(result).resolves.toMatchObject({status:"EMPTY_OR_SAFE_RECOVERY",providerCalls:0,claims:0,unknownWriteAutomaticallyRetried:false});
+    else await expect(result).rejects.toThrow(outcome==="permission_denied"?"V0092_OR_RESTRICTED_QUEUE_REAPER_NOT_COMMISSIONED":"synthetic reaper acknowledgement lost");
+    expect(pool.connect).toHaveBeenCalledTimes(1);
+    expect(sqls.filter(sql=>sql==="SET ROLE "+group)).toHaveLength(1);
+    expect(sqls.filter(sql=>sql.includes(" AS can_reap,"))).toHaveLength(1);
+    expect(sqls.filter(sql=>sql.startsWith("SELECT task_id::text,new_state"))).toHaveLength(outcome==="permission_denied"?0:1);
+    expect(sqls).toHaveLength(outcome==="permission_denied"?6:7);
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(destroy).toHaveBeenCalledWith(true);
+    expect(pool.end).toHaveBeenCalledTimes(1);
+   }
+  }finally{vi.unstubAllEnvs()}
  });
  it("manual dispatch still needs exact confirmation and separate approval",()=>{
   expect(requireP5CdLeaseWatchdogRelease({
