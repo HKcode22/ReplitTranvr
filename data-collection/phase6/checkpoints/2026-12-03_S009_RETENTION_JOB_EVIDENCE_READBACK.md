@@ -21,6 +21,8 @@ The existing owner helper was rerun read-only against the already completed run 
 
 `CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED main=0cc61dc1b15331b8bdf325f91ea9928ccd32df8f run=47246178635`
 
+The successor exact-head run `47249293357` confirmed the T147 assertion depended on the historical blob being present in the runner's local Git object store. That workflow intentionally uses a shallow checkout. The regression now compares the exact immutable helper blob ID embedded in the #985 deployment script and continues hashing the two current companion files; it no longer requires unreachable historical objects in the local clone.
+
 No second retention dispatch was made. The runner logs report zero due primary originals, zero due private packets/indexes, zero deletions, zero provider calls and zero possible database writes. They explicitly report `backupOrPitrVerified:false`, `completeRetentionDeploymentVerified:false` and `phase6PaidGo:false`; this is evidence of the bounded successful readback, not deletion or deadline-guarantee proof.
 
 ## Verification and remaining boundary
