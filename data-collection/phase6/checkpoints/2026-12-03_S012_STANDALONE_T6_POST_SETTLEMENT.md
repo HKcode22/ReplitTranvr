@@ -77,3 +77,20 @@ S012 remains ENG_OPEN for live source/task custody, independent prospective auth
 | S011 malformed standalone POST fast refusal | ENG_CLOSED scoped at #1007 code head `512c8a5e`; 21/21 local tests and 10/10 hosted checks | DEPLOY_PENDING | VALIDATION_PENDING |
 | S012/F007 standalone T6 | ENG_OPEN: protected consumer, signed custody/policy, publication/dispatch and runtime settlement integration remain | DEPLOY_PENDING | VALIDATION_PENDING; not ready for paid demonstration |
 | F/P0/P1 scientific acceptance and all remaining S/F/I/C/T rows | No blanket status change; preserve per-item register | Existing per-item status | Paid/live acceptance remains separately pending |
+
+## December 3 PST / December 4 UTC — protected receiver source-page adapter
+
+**S012/F007/F026/F027/F042, I227/T224 and C001/C003/C009 — CODE_COMPLETE_TEST_PENDING for the receiver adapter only:** The protected verifier previously required callers to preassemble standalone source-scope metadata. It now verifies the signed PRE/independent-review wires first, derives source scope from the reviewed candidate page, then rereads the original POST and exact Stage14 task/T6 group through the existing restricted source/scoped actors. `openP6ConditionalPostReadResources` exposes this adapter through its existing pools. The implementation adds no T24 observation dependency, pool, role, policy, secret, query, database write, provider call or publication.
+
+The local branch is synchronized onto the latest PR #1007 commits: the signed POST timestamp transport fix and its V6 pin alignment. Receiver adapter code commit `391ca5d6c10cc403cbd008bd20a81b275ec5e400`; `.replit` pin follow-up `8077dc73c603518788a99982aca4bf101a7331ef` points to that exact code. Two focused suites pass 70/70, `npm run v39:typecheck` passes, and exact V6 verify-only returns `PHASE5_V6_CALLBACK_SOURCE_EQUIVALENCE_VERIFIED_NOT_PUBLISHED`. The immediately preceding exact PR #1007 head `d937462a05f9a5d70ac87d4f48d6afbfc43b5005` passed 10/10 hosted checks; exact hosted CI for the new receiver adapter and pin successor remains pending.
+
+This adapter is not yet invoked by the protected local POST role operation. Signed standalone trust/policy custody, role transport, publication/dispatch, production-compatible settlement adoption and actual independent readback remain engineering or deployment work. S012 and F007 remain ENG_OPEN; C001, C003 and C009 remain open. P0/P1 scientific acceptance, paid authorization and live evidence are unchanged. F046 generic coordinated release remains ENG_OPEN. The earlier stale-pin failure run `47011257840` remains immutable; current main's separate #1006 pin-ancestry correction remains verified. No provider, production DB mutation, Replit publication, paid action or scientific acceptance occurred.
+
+| Scope | Engineering | Deployment | Validation |
+| --- | --- | --- | --- |
+| S012/F007/F026/F027/F042 I227/T224 protected receiver adapter | CODE_COMPLETE_TEST_PENDING, adapter only; exact hosted CI pending | DEPLOY_PENDING | VALIDATION_PENDING |
+| S009 candidate V6 source pin | Local exact verify-only passed at `8077dc73`; parent exact CI passed at `d937462a`; new successor CI pending | DEPLOY_PENDING; no Replit build/publication | No runtime deployment inferred |
+| S009 generic release / F046 | ENG_OPEN | DEPLOY_PENDING | VALIDATION_PENDING |
+| C001/C003/C009 | Open; no component closure from this adapter | Existing per-component status | Scientific acceptance unchanged |
+
+No aggregate S/F/I/T/C count changed. Existing I191/I192 and T188/T189 scoped engineering closures remain unchanged; protected orchestration/adoption is separate. No statuses outside this explicit scope were promoted.
