@@ -38,7 +38,7 @@ on:
         required: true
         type: string
   pull_request:
-    branches: [main]
+    # Path-limited offline and disposable PG16 jobs also verify stacked review bases.
     paths:
       - 'scripts/v39_phase5b_source_only_successor_owner.sh'
       - 'server/lib/disruption/phase6SameNeonEndpoint_v39.ts'

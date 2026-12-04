@@ -249,6 +249,7 @@ export async function readP7AvailableStandaloneT6Reviews(c:DB,t:P7ReviewTrust,se
 export async function publishP7PrivateSignedReviewOnce(input:{client:DB;reader:DB;trust:P7ReviewTrust;selector:P7StoredSelector;wire:unknown}){
  const {client:c,reader,trust:t,selector:s,wire}=input,e=validateTrust(t);
  if(c===reader||e.P6_PHASE7_PRIVATE_REVIEW_PUBLISH_APPROVED!=="1"||
+ (s.kind==="STANDALONE_T6_PRE"&&(e.V39_PHASE6_PROCESS_ARMED!=="0"||e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||Object.entries(e).some(([k,v])=>v&&/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k))))||
  Object.entries(e).some(([k,v])=>k.startsWith("P6_PHASE7_")&&k.includes("PRIVATE_KEY")&&v)||
  [e.AERODATABOX_API_KEY,e.RAPIDAPI_KEY,e.AERODATABOX_WEBHOOK_SECRET,e.P5_V39_OTHER_REST_RESERVE_DATABASE_URL,e.P5_V39_OTHER_REST_REVIEW_DATABASE_URL,e.P5_V39_PRE_DATABASE_URL,e.P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL].some(Boolean))hold("PUBLISHER_NO_PAID_SCOPE");
  let tx=false,commitAttempted=false;

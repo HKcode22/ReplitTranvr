@@ -6,6 +6,7 @@ import {Client,Pool} from "pg";
 import {readFileSync} from "node:fs";
 import {runP6PrivateEpochExpiryCore,P6_PRIVATE_METADATA_PROFILE} from "../scripts/v39_phase6_private_epoch_expiry_runtime_v39.mjs";
 import {p7ReviewPath,p7RecoveryFencePath,verifyP7StoredWire,publishP7PrivateSignedReviewOnce,publishP7PreEvidenceBatchOnce,readP7PrivateSignedReviews,readP7AvailableStandaloneT6Reviews,readP7StandaloneT6CustodyTrust,standaloneT6PreReviewSelector,verifyP7StandaloneT6StoredWire,type P7ReviewSelector} from "../server/lib/disruption/phase7PrivateSignedReviewTransport_v39";
+import {readStandaloneReview} from "../scripts/v39_phase6_conditional_post_producer_v39";
 import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
 import {privateP6StandaloneT6PreReviewEnvelope} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
@@ -70,7 +71,7 @@ it("authenticates exact signed scope, separate key, study and short-lived clock 
 });
 function standaloneFixture(now?:number){
  const f=phase6StandaloneT6PostFixture({},now===undefined?undefined:new Date(now+8*3600000+5*60000+1000).toISOString()),p=f.p,o=f.preReview.privatePreReceipt.observation;
- const env={...trust.env,GITHUB_SHA:p.reviewedCodeSha,V39_P5_APPROVED_CODE_SHA:p.reviewedCodeSha,V39_P5_MANIFEST_SHA256:p.pairPolicy.manifestSha256,V39_P5_RIGHTS_SHA256:p.pairPolicy.rightsSha256,
+ const env={...trust.env,V39_PHASE6_PROCESS_ARMED:"0",P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN:readerLogin,P6_PHASE7_PRIVATE_REVIEW_PUBLISHER_LOGIN:publisherLogin,GITHUB_SHA:p.reviewedCodeSha,V39_P5_APPROVED_CODE_SHA:p.reviewedCodeSha,V39_P5_MANIFEST_SHA256:p.pairPolicy.manifestSha256,V39_P5_RIGHTS_SHA256:p.pairPolicy.rightsSha256,
   P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64:f.trust.policyBytes.toString("base64"),P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256:f.trust.expectedPolicySha256,
   P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:Buffer.from(f.trust.prePublicKeyPem).toString("base64"),
   P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:p.pairPolicy.preSignerSpkiSha256,
@@ -321,6 +322,8 @@ active("real private custody signed-review transport",()=>{
    expect((await readP7AvailableStandaloneT6Reviews(reader,st.t,[missing,st.s])).size).toBe(0);
    await expect(publishP7PrivateSignedReviewOnce({client:publisher,reader,trust:st.t,selector:st.s,wire:st.wire})).resolves.toMatchObject({status:"P7_SIGNED_WIRE_COMMITTED_INDEPENDENT_READBACK_NO_GO"});
    expect([...(await readP7AvailableStandaloneT6Reviews(reader,st.t,[missing,st.s])).entries()]).toEqual([[st.s.scopeSha256,st.wire]]);
+   expect((await readStandaloneReview(st.t.env,reader,st.s.runDayIndex,[missing.scopeSha256,st.s.scopeSha256]))?.preReviewWire).toEqual(st.wire);
+   expect(await readStandaloneReview(st.t.env,reader,st.s.runDayIndex,[missing.scopeSha256])).toBeUndefined();
    await expect(publishP7PrivateSignedReviewOnce({client:publisher,reader,trust:st.t,selector:st.s,wire:st.wire})).rejects.toThrow("ALREADY_PRESENT_READ_ONLY_RECONCILE");
    const stored=(await reader.query("SELECT kind,retention_not_after_utc,payload_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[p7ReviewPath(st.s)])).rows[0];
    expect(stored.kind).toBe("PHASE7_SIGNED_REVIEW");expect(stored.payload_bytes).toEqual(Buffer.from(JSON.stringify(st.wire)));
