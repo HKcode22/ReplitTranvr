@@ -9,7 +9,15 @@ import type {P5SignedSourceBatchRegistry} from "../server/lib/disruption/phase5S
 import {verifyP5CdFrozenRoster,type P5CdFrozenRoster} from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
 import {verifyPhase7SignedPreFieldProof,phase7SelectedFeatureDigest} from "../server/lib/disruption/phase7SignedPreFieldProof_v39";
 import {preparePhase7BoundPreFragment} from "../server/lib/disruption/phase7PreFragmentTransaction_v39";
-import {recomputeP7ExactSelectedFeatures} from "../server/lib/disruption/phase7IndependentPreSourceReader_v39";
+import {recomputeP7ExactSelectedFeatures,readP7ExactConditionalSelectedFeaturesPage} from "../server/lib/disruption/phase7IndependentPreSourceReader_v39";
+import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
+import {p5ConditionalStage14Id} from "../server/lib/disruption/phase5ConditionalServiceIdentity_v39";
+import {readP5SignedConditionalServiceReview,type P5SignedConditionalFeatureReadScope} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
+import {digestP5ConditionalPermitEvidence,p5ConditionalReviewPagePreimage,type P5ConditionalReviewPage} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39";
+import {resolveP7ConditionalPublicationPage} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
+import {parseP7ReferenceLinkPolicy,signP7ActualPreLaneReceipt} from "../server/lib/disruption/phase7ExactPreLaneEvidenceAuthority_v39";
+import {createPhase7IndependentPreProofPort} from "../server/lib/disruption/phase7IndependentPreProofIssuer_v39";
+import {readP7RestrictedSourceClock,reconcileP7ActualSourceLaneReceipt} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
 import {executeP6PrivateEnrollmentBatch} from "../scripts/v39_phase6_private_later_restartable_enrollment_v39";
 import {makeP5CdV0091RegisterArgs,makeP5CdReviewedSourceRegistrationCall} from "../scripts/v39_phase5_cd_github_one_source_bound_enqueue_v39";
 /**
@@ -1413,5 +1421,73 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
   }finally{delete process.env.V39_P5_E_SUPPLEMENT_CI;for(const [k,v] of Object.entries(oldProofEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
   console.log("T070_CONDITIONAL_REGISTRY_V0100_V0087_STAGE14_P7_CRASH_RECOVERY_REAL_PG16_ACK_"+caseKey+"_CI_ONLY_NO_PROVIDER");
  });
+
+ // Real upstream regression: future cutoff is deliberate. No virtual
+ // clock, fabricated prior PRE, test-only production gate or backfill.
+ // The existing Stage14/Packet B cases above exercise actual due commits;
+ // this independent SOURCE/permit/proof case closes the earlier mock-SQL
+ // gap without claiming those separate cases are the same flight.
+ (CONDITIONAL_QUEUE&&P7&&process.env.V39_P5B_CONDITIONAL_POST_T6_CI==="1"?it:it.skip)("F005/F026/F027 actual restricted conditional SOURCE -> signed permit -> independent lane/proof -> exact prepared task",async()=>{
+  if(!p7)throw Error("CI_P7_POLICY_REQUIRED");
+  const policy={contract:p7.contract,profile:p7.profile,dispositions:p7.dispositions,review:p7.review,reviewSha256:p7.reviewSha256};
+  const at=(await admin.query("SELECT clock_timestamp() AS at")).rows[0].at.getTime();
+  const cutoff=at+20*60000,native=new Date(cutoff+21600000),end=new Date(native.getTime()+4*3600000);
+  const cohort=iso(Math.floor(native.getTime()/60000)*60000),dispatch=iso(at-60000);
+  const fromLocal=iso(native.getTime()+8*3600000).slice(0,16),toLocal=iso(end.getTime()+8*3600000).slice(0,16);
+  const id="a23e4567-e89b-42d3-a456-426614174006",queryDigest=sha("CI actual upstream source"),reservationDigest=sha("CI actual upstream reservation");
+  const protocol=sha("CI upstream protocol"),standalone=sha("CI upstream standalone"),content=sha("CI upstream content review"),code="a".repeat(40);
+  const flight=p5ConditionalStage14Id({carrier:"SQ",number:"79",origin:"WSSS",destination:"YSSY"},cohort);
+  await admin.query("INSERT INTO clean.phase5_fids_utc_charge_budget_v39(manifest_sha256,charge_day_utc,daily_api_ceiling,daily_other_reserved_units) VALUES($1,$2,1900,100) ON CONFLICT DO NOTHING",[manifest,dispatch.slice(0,10)]);
+  await admin.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,api_units_per_attempt,max_physical_attempts,state) VALUES($1,$2,1,'ci_actual_upstream','MID_B','T-6h','WSSS',$3,$4,$5,$6,'42363348764',$7,$8,$9,$10,'Asia/Singapore','1.15.4','v39',$11,$12::date,$13,$14,2,1,'ACTIVE')",
+   [queryDigest,manifest,h("4"),h("5"),rights,contract,native,end,fromLocal,toLocal,dispatch,dispatch.slice(0,10),iso(at+60000),iso(cutoff)]);
+  await admin.query("INSERT INTO clean.phase5_fids_physical_attempt_v39(reservation_sha256,query_digest,manifest_sha256,github_run_id,observed_selected_at_utc,charged_utc_date) VALUES($1,$2,$3,'42363348764',$4,$5::date)",[reservationDigest,queryDigest,manifest,iso(at-48*3600000),dispatch.slice(0,10)]);
+  const fetched=(await admin.query("SELECT clock_timestamp() AS at")).rows[0].at.toISOString();
+  const departures=[{number:"SQ79",codeshareStatus:"IsOperator",isCargo:false,status:"Boarding",departure:{scheduledTime:{utc:native.toISOString()}},arrival:{airport:{icao:"YSSY"}}}],arrivals:unknown[]=[];
+  const body=Buffer.from(JSON.stringify({departures,arrivals})),bodyHash=sha(body.toString("utf8"));
+  const envelope=addCanonicalFidsEnvelopeHashV39({phase5PopulationIdentityVersion:"P5_CANONICAL_SHA256_V1",fidsRequestContract:{schema:"v39.fids-request-frame.application-intent.v1",endpointKind:"airport_local_fids",direction:"Departure",airportIcao:"WSSS",fromLocal,toLocal,openapiSha256:contract,withLeg:true,withCargo:false,withPrivate:false,withCancelled:true,withCodeshared:true,withLocation:false,phase5ConditionalService:{protocolSha256:protocol,cohortStartUtc:cohort}},payloadRepresentation:"RECONSTRUCTED_RESPONSE_JSON_NOT_VERBATIM_HTTP_BYTES",originalHttpWireBytesPreserved:false,originalDecodedEntityBodyPreserved:true,originalDecodedEntityBodyEvidence:{schema:"v39.fids-fetch-decoded-source-body.v1",representation:"FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE",bodySha256:bodyHash,bodyLengthBytes:body.length,bodyBase64:body.toString("base64")},departures,arrivals,fetchedAtUtc:fetched});
+  const responseHash=sha(JSON.stringify(envelope));
+  await admin.query("INSERT INTO clean.fids_query_response(population_query_id,source_airport_icao,query_direction,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,fids_retrieval_utc,raw_persisted_at_utc,available_at,response_hash,raw_payload,provider_api_version,fids_protocol_version,openapi_sha256) VALUES($1,'WSSS','Departure',$2,$3,$4,$5,'Asia/Singapore',$6,$6,$6,$7,$8::jsonb,'1.15.4','v39',$9)",[id,native,end,fromLocal,toLocal,fetched,responseHash,JSON.stringify(envelope),contract]);
+  await admin.query("INSERT INTO clean.flight_population(source_airport_icao,dep_airport_icao,arr_airport_icao,dep_scheduled_utc,window_start_utc,window_end_utc,cutoff_utc,source_type,population_query_id,analytic_identity_id,canonical_flight_instance_id,population_role,scope_classification,available_at,response_hash,flight_number,query_direction,from_local,to_local,airport_iana_timezone,codeshare_resolution_status,fids_retrieval_utc,provider_api_version,fids_protocol_version,openapi_sha256) VALUES('WSSS','WSSS','YSSY',$1,$1,$2,$3,'fids',$4,$5,$5,'requested_airport_primary','unknown',clock_timestamp(),$6,'SQ79','Departure',$7,$8,'Asia/Singapore','g5a_conditional_operator_composite_no_native_id',$9,'1.15.4','v39',$10)",[native,end,iso(cutoff),id,flight,responseHash,fromLocal,toLocal,fetched,contract]);
+  await admin.query("INSERT INTO clean.phase5_fids_original_binding_v39(population_query_id,reservation_sha256,query_digest,manifest_sha256,response_hash,decoded_original_body_sha256,rights_review_sha256,normalized_members_count,source_expires_at_utc) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8)",[id,reservationDigest,queryDigest,manifest,responseHash,bodyHash,rights,iso(Date.parse(fetched)+22*3600000)]);
+  const scope:P5SignedConditionalFeatureReadScope={source:{manifestSha256:manifest,queryDigestSha256:queryDigest,reviewedReleaseSha256:h("5"),rightsReviewSha256:rights,providerContractSha256:contract,earlyDrawSha256:h("4"),runDayIndex:1,slot:"MID_B",horizon:"T-6h",airportIcao:"WSSS",expectedSourceGithubRunId:"42363348764",maxPopulationStalenessSeconds:3600,plannedRequestUtc:dispatch},protocolSha256:protocol,ownerProspectiveSeparateTierApproved:true,frozenStudyStartUtc:cohort,policyEffectiveUtc:iso(at-3600000),minimumReviewLeadSeconds:900,expectedPopulationQueryId:id,expectedResponseSha256:responseHash,expectedLocalFrom:fromLocal,expectedLocalTo:toLocal,expectedServiceWindowStartUtc:native.toISOString(),expectedServiceWindowEndUtc:end.toISOString(),externalContentUseReviewSha256:content};
+  const source=new Pool({connectionString:"postgresql://phase5_p5_source_login_20261108:ci-only@localhost:5432/neondb?sslmode=disable",max:2});
+  const restricted={connect:async()=>{const c=await source.connect();try{await c.query("SET ROLE phase5_fids_source_prod_20261107");const release=c.release.bind(c);c.release=()=>release(true);return c;}catch(e){c.release(true);throw e;}}};
+  try{
+   const read=await readP5SignedConditionalServiceReview(restricted,scope);
+   expect(read.report.counts.conditionalCandidates).toBe(1);
+   expect(read.memberReview.privateReviewProposals[0].flightInstanceId).toBe(flight);
+   expect(read.conditionalFeatureReview.featureDraftCount).toBe(1);
+   const member=read.memberReview.privateReviewProposals[0],draft=read.privateFeatureDrafts[0];
+   const review={schema:"v39.phase5.external-conditional-pre-permit-review.v1",reviewedCodeSha:code,reviewedProtocolSha256:protocol,reviewedMemberEvidenceSha256:digestP5ConditionalPermitEvidence(member,draft,read.privateSourceBoundAtUtc),reviewedAtUtc:read.observedDbClockUtc,reviewedFrameSha256:h("3"),reviewedConfigSha256:h("2"),reviewedConditionalServiceEvidenceSha256:sha("CI independently reviewed service"),reviewedReportedScheduleEvidenceSha256:permit.independentlyReviewedNativeTEvidenceSha256,reviewedRunAndRetentionEvidenceSha256:sha("CI retention"),frozenBuilderSha256:permit.frozenBuilderSha256,builderFrozenAtUtc:permit.builderFrozenAtUtc,selectedTConfig:permit.selectedTConfig,reviewedConditionalScheduleSourceAndUse:true,nativeOperatingLegCertified:false,reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedProtocolSha256:standalone,reviewedOriginalResponseSha256:responseHash,reviewedNativeTSemanticsSha256:permit.independentlyReviewedNativeTEvidenceSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",independentLaterAsOfAndMissingnessReviewAttested:true}};
+   const reviewBytes=Buffer.from(JSON.stringify(review)),permitKey=generateKeyPairSync("ed25519"),laneKey=generateKeyPairSync("ed25519"),proofKey=generateKeyPairSync("ed25519");
+   const fp=(k:typeof permitKey)=>createHash("sha256").update(k.publicKey.export({type:"spki",format:"der"})).digest("hex");
+   const page:P5ConditionalReviewPage={schema:"v39.phase5.conditional-pre-external-review-page.v1",reviewedCodeSha:code,manifestSha256:manifest,rightsSha256:rights,protocolSha256:protocol,externalContentUseReviewSha256:content,queryDigestSha256:queryDigest,populationQueryId:id,responseSha256:responseHash,runDayIndex:1,horizon:"T-6h",sourceGithubRunId:"42363348764",reviews:[{flightInstanceId:flight,reviewArtifactBase64:reviewBytes.toString("base64"),reviewArtifactSha256:sha(reviewBytes.toString("utf8")),separatelyApprovedStandaloneProtocolSha256:standalone}]};
+   const reviewWire={page,signatureBase64:sign(null,p5ConditionalReviewPagePreimage(page),permitKey.privateKey).toString("base64")};
+   const reviewAuthority={expectedReviewerFingerprintSha256:fp(permitKey),reviewerPublicKeyPem:permitKey.publicKey.export({type:"spki",format:"pem"}).toString(),expectedReviewedCodeSha:code,forbiddenSignerFingerprints:[fp(laneKey),fp(proofKey)],independentlyApprovedStandaloneProtocolSha256:standalone};
+   const referencePolicy={schema:"v39.phase7.pre-reference-link-purpose-policy.v1",manifestSha256:manifest,rightsSha256:rights,prePolicySha256:policy.reviewSha256,termsReviewSha256:policy.profile.termsReviewSha256,independentPurposeReviewSha256:sha("CI reference purpose review"),validFromUtc:iso(at-3600000),validUntilUtc:iso(at+24*3600000),scope:"SINGLE_ORIGINAL_MEMBER_LINK_ONLY",allowSubstituteCompilation:false,allowPerFlightTrainingLink:false,fields:policy.dispositions.filter(d=>d.disposition==="PURPOSE_BOUND_REFERENCE_LANE").map(d=>({field:d.field,kind:"airport_icao",purpose:"link",fieldReviewSha256:d.reviewSha256}))};
+   const refBytes=Buffer.from(JSON.stringify(referencePolicy)),env={V39_P5_MANIFEST_SHA256:manifest,V39_P5_RIGHTS_SHA256:rights,P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:policy.reviewSha256,P6_PHASE7_PRE_POLICY_BASE64:Buffer.from(JSON.stringify(policy)).toString("base64"),P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED:"1",P6_PHASE7_PRE_PROOF_ISSUER_APPROVED:"1",P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:fp(laneKey),P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:fp(proofKey),P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(proofKey.publicKey.export({type:"spki",format:"pem"})).toString("base64"),P6_PHASE7_PRE_REFERENCE_LINK_POLICY_BASE64:refBytes.toString("base64"),P6_PHASE7_PRE_REFERENCE_LINK_POLICY_SHA256:sha(refBytes.toString("utf8"))};
+   const reference=parseP7ReferenceLinkPolicy(env,policy.profile.termsReviewSha256,policy.dispositions);
+   let realLaneReads=0,realProofReads=0;
+   const port=createPhase7IndependentPreProofPort({env,policySha256:policy.reviewSha256,dispositions:policy.dispositions,preservationPolicy:policy,evidenceAuthorityPublicKey:laneKey.publicKey,proofSigningKey:proofKey.privateKey,forbiddenSignerFingerprints:[fp(permitKey)],reader:{
+    async readExactLaneEvidence(p){
+     const [laneSource]=await readP7ExactConditionalSelectedFeaturesPage(restricted,[p],scope);realLaneReads++;
+     const lane=signP7ActualPreLaneReceipt({env,signer:laneKey.privateKey,termsReviewSha256:policy.profile.termsReviewSha256,dispositions:policy.dispositions,referencePolicy:reference},p,laneSource,[]);
+     expect(lane.referenceLinkFields).toBe(2);
+     const [proofSource]=await readP7ExactConditionalSelectedFeaturesPage(restricted,[p],scope);realProofReads++;
+     return reconcileP7ActualSourceLaneReceipt({env,permit:p,dispositions:policy.dispositions,source:proofSource,archive:{wire:lane.privateWire,weatherArtifacts:[]}});
+    },readDatabaseClockUtc:()=>readP7RestrictedSourceClock(restricted)}});
+   const attached=await resolveP7ConditionalPublicationPage({pool:restricted,scope,requestedFlightIds:[flight],reviewWire,reviewAuthority,env,port,readClock:()=>readP7RestrictedSourceClock(restricted)});
+   const item=attached.privateAttachedPackets[0],p=item.packet.prePermit;
+   const proof=verifyPhase7SignedPreFieldProof(env,p,policy.reviewSha256,policy.dispositions,item.packet.phase7FieldProof);
+   expect(realLaneReads).toBe(1);expect(realProofReads).toBe(1);
+   expect(p.flightInstanceId).toBe(flight);expect(p.expectedSourceResponseSha256).toBe(responseHash);
+   expect(proof.preparedFragment?.packetSha256).toMatch(/^[a-f0-9]{64}$/);
+   expect(proof.fields.map(f=>f.field).sort()).toEqual(["destination_icao","origin_icao"]);
+   expect(item.packetSha256).toBe(sha(item.packetBytes.toString("utf8")));
+   expect(JSON.stringify(attached)).not.toContain(flight);
+   expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots WHERE flight_instance_id=$1",[flight])).rows[0].n).toBe(0);
+   console.log("F005_F026_F027_REAL_PG16_SOURCE_INDEPENDENT_SIGNED_PRE_TASK_NO_PROVIDER_PASS");
+  }finally{await source.end();}
+ },30000);
 
 });
