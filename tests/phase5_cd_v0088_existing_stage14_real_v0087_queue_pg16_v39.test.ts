@@ -1461,6 +1461,11 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
   const source=new Pool({connectionString:"postgresql://phase5_p5_source_login_20261108:ci-only@localhost:5432/neondb?sslmode=disable",max:2});
   const restricted={connect:async()=>{const c=await source.connect();try{await c.query("SET ROLE phase5_fids_source_prod_20261107");const release=c.release.bind(c);c.release=()=>release(true);return c;}catch(e){c.release(true);throw e;}}};
   try{
+   const acl=await restricted.connect();
+   try{
+    const role=(await acl.query("SELECT current_user AS actor,session_user AS login,has_table_privilege(current_user,'clean.phase5_fids_physical_attempt_v39','SELECT') AS can_read,has_table_privilege(current_user,'clean.phase5_fids_physical_attempt_v39','INSERT,UPDATE,DELETE') AS can_write")).rows;
+    expect(role).toEqual([{actor:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",can_read:true,can_write:false}]);
+   }finally{acl.release();}
    const read=await readP5SignedConditionalServiceReview(restricted,scope);
    expect(read.report.counts.conditionalCandidates).toBe(1);
    expect(read.memberReview.privateReviewProposals[0].flightInstanceId).toBe(flight);
