@@ -1,12 +1,18 @@
 import {createHash,createPublicKey,generateKeyPairSync} from "node:crypto";
+import {chmodSync,mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {beforeEach,describe,expect,it,vi} from "vitest";
 
-const mocks=vi.hoisted(()=>({readActual:vi.fn(),readAnchor:vi.fn(),matchActual:vi.fn(),readGroup:vi.fn(),assertStorage:vi.fn()}));
+const mocks=vi.hoisted(()=>({readActual:vi.fn(),readAnchor:vi.fn(),matchActual:vi.fn(),readGroup:vi.fn(),assertStorage:vi.fn(),readClock:vi.fn()}));
 vi.mock("../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39",async original=>({
  ...await original<any>(),readP6ActualConditionalPostOriginal:mocks.readActual,readP6ActualConditionalT6Anchor:mocks.readAnchor,
  matchP6ActualConditionalPostService:mocks.matchActual
 }));
 vi.mock("../server/lib/disruption/phase7PostScopedGroup_v39",()=>({readPhase7ConditionalT6ScopedGroup:mocks.readGroup}));
+vi.mock("../server/lib/disruption/phase7ExactSourcePreProofProducer_v39",async original=>({
+ ...await original<any>(),readP7RestrictedSourceClock:mocks.readClock
+}));
 vi.mock("../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39",async importOriginal=>{
  const original=await importOriginal<typeof import("../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39")>();
  return {...original,assertPhase7DerivedStorageActor:mocks.assertStorage};
@@ -15,10 +21,12 @@ vi.mock("../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39",async
 import {issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope,
  requireP6StandaloneT6ActualPostIssue,readP6ActualStandaloneT6PreGroup} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {bindP6StandaloneT6PlanningSourceScope,verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {issueP6StandaloneT6PostRoleReview} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 import {readP6StandaloneT6PostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
+import {callP7PostRole,listenP7PostRole} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
 import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
 
 const sha=(v:string|Buffer)=>createHash("sha256").update(v).digest("hex"),H=(v:string)=>sha("synthetic:"+v),stamp=(h:string)=>`2035-11-25T${h}:00.000Z`;
@@ -29,7 +37,7 @@ function fixture(standaloneReview:Record<string,unknown>={}){
  return f;
 }
 
-beforeEach(()=>{mocks.readActual.mockReset();mocks.readAnchor.mockReset();mocks.matchActual.mockReset();mocks.readGroup.mockReset();mocks.assertStorage.mockReset();});
+beforeEach(()=>{mocks.readActual.mockReset();mocks.readAnchor.mockReset();mocks.matchActual.mockReset();mocks.readGroup.mockReset();mocks.assertStorage.mockReset();mocks.readClock.mockReset();});
 describe("S012 source-bound standalone T6 POST producer",()=>{
  it("binds the independent Stage14 task digest separately from the T6 fragment and signs only the actual matched schedule",async()=>{
   const f=fixture(),issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool:{connect:vi.fn()},scopedReader:{connect:vi.fn()},scopedReaderRole:"phase7_post_scoped_prod20261120"});
@@ -68,8 +76,17 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
     acquisition:{icao:"WSSS",slot:f.sourceScope.slot,runDayIndex:2,horizon:"T-6h",serviceWindowStartUtc:f.sourceScope.serviceWindowStartUtc,serviceWindowEndUtc:f.sourceScope.serviceWindowEndUtc}}},
    page={status:"ACTUAL_CONDITIONAL_T6_POST_PRE_CANDIDATE_PAGE_NO_GO",providerCalls:0,databaseWrites:0,postPacketsIssued:0,phase6PaidGo:false,
     privateCandidates:[{flightInstanceId:f.serviceKey,expectedPacketSha256:f.stage14TaskPacketSha256,expectedSelectedTNativeUtc:stamp("12:00")}],
-    privateDecisions:[{flightInstanceId:f.serviceKey,status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW"}],
-    privateSourceScope:{queryDigestSha256:f.sourceScope.queryDigestSha256,horizon:"T-6h"},privateReviewedFrameSha256:f.sourceScope.frameSha256,runDayIndex:2,
+    privateDecisions:[{flightInstanceId:f.serviceKey,status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW",expectedSignedPacketSha256:f.stage14TaskPacketSha256,
+     queryDigestSha256:f.sourceScope.queryDigestSha256,originalPopulationQueryId:f.preReview.privatePreReceipt.observation.sourceQueryId,
+     originalSourceResponseSha256:f.preReview.privatePreReceipt.observation.sourceResponseSha256,
+     originalSourceAvailableAtUtc:f.preReview.privatePreReceipt.observation.sourceAvailableUtc,sourceExpiresAtUtc:f.preReview.privatePreReceipt.observation.sourceExpiresUtc,
+     selectedScheduledDepartureUtc:f.preReview.privatePreReceipt.observation.firstScheduledDepartureUtc,
+     reportedScheduledDepartureUtc:f.preReview.privatePreReceipt.observation.scheduledDepartureUtc,configSha256:f.sourceScope.configSha256,selectedTVersion:f.sourceScope.selectedTVersion}],
+    privateSourceScope:{manifestSha256:f.p.pairPolicy.manifestSha256,rightsReviewSha256:f.p.pairPolicy.rightsSha256,reviewedReleaseSha256:f.sourceScope.releaseSha256,
+     providerContractSha256:f.sourceScope.providerContractSha256,runDayIndex:2,airportIcao:"WSSS",horizon:"T-6h",queryDigestSha256:f.sourceScope.queryDigestSha256,
+     expectedServiceWindowStartUtc:f.sourceScope.serviceWindowStartUtc,expectedServiceWindowEndUtc:f.sourceScope.serviceWindowEndUtc,slot:"HUB",
+     conditionalServiceScope:{reviewedConditionalServiceScope:true,protocolSha256:f.preReview.privatePreReceipt.observation.protocolSha256,cohortStartUtc:f.sourceScope.cohortStartUtc}},
+    privateReviewedFrameSha256:f.sourceScope.frameSha256,runDayIndex:2,
     privateSourceQueryBytes:Buffer.from(JSON.stringify(sourceQuery)),privateIndexSha256:indexSha256,privateSourceRegistryPath:sourceRegistryPath,privateSourceRegistrySha256:sourceRegistrySha256,
     privateSourceQueryRetentionNotAfterUtc:"2035-11-25T23:00:00.000Z"};
   const publisherKeys={post:generateKeyPairSync("ed25519"),day:generateKeyPairSync("ed25519"),query:generateKeyPairSync("ed25519")},fp=(k:any)=>sha(k.export({format:"der",type:"spki"})),
@@ -92,10 +109,13 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
     independentDelegatedPostAndDayAppendApproved:true,noProviderCredentialsInReviewer:true};
   authority.expectedPolicySha256=sha(authority.policyBytes);
   const compiled:any={policy:{schema:"v39.phase6.conditional-schedule-production-policy.v1",reviewedCodeSha:f.p.reviewedCodeSha,
-    pairPolicy:{...f.p.pairPolicy},requestPolicy:{nativeDelegationSha256:authority.expectedPolicySha256,prearmLeadSeconds:900,dispatchLeadSeconds:300,dispatchWindowSeconds:240}},
+    pairPolicy:{...f.p.pairPolicy},contractSha256:f.p.contractSha256,profileSha256:f.p.profileSha256,researchExpiryUtc:f.p.researchExpiryUtc,
+    firstRunDayIndex:f.p.firstRunDayIndex,lastRunDayIndex:f.p.lastRunDayIndex,
+    requestPolicy:{nativeDelegationSha256:authority.expectedPolicySha256,prearmLeadSeconds:900,dispatchLeadSeconds:300,dispatchWindowSeconds:240}},
    policySha256:H("conditional policy"),trust:{policyBytes:Buffer.from("compiled policy"),expectedPolicySha256:H("conditional policy"),
     prePublicKeyPem:f.trust.prePublicKeyPem,postPublicKeyPem:f.trust.postPublicKeyPem},
-   dailyPolicy:{conditionalLaterPermitReview:{standaloneNoT24ProtocolSha256:f.p.standaloneNoT24ProtocolSha256}},
+   nativePolicy:{releaseSha256:f.sourceScope.releaseSha256,reviewedProviderContractSha256:f.sourceScope.providerContractSha256,reviewedFrameSha256:f.sourceScope.frameSha256},
+   dailyPolicy:{conditionalLaterPermitReview:{protocolSha256:f.p.pairPolicy.protocolSha256,standaloneNoT24ProtocolSha256:f.p.standaloneNoT24ProtocolSha256}},
    preProofReviewerFingerprintSha256:fp(createPublicKey(f.trust.independentReviewerPublicKeyPem)),prePolicy:{contract:f.contract,profile:f.profile}};
   const resources:any={compiled,readStandalonePre:vi.fn(),preflight:vi.fn()};
   const args={resources,actual,page,current:makeCurrent(publishClock),authority,trust:publicationTrust,githubRunId:"1234567890",prePacketExpiresAtUtc:"2035-11-25T23:00:00.000Z",
@@ -116,8 +136,22 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   expect(indexed.entries.at(-1)).toMatchObject({lane:"POST",filePath:publication.privateWire.review.logicalPath,notBeforeUtc:stamp("13:45"),hardLatestUtc:stamp("13:59"),sourceRegistryFilePath:sourceRegistryPath});
   const committed={...f.committedPost,packet:binding.packet,reservationSha256:H("committed POST reservation")};
   mocks.readAnchor.mockResolvedValue({anchor:f.anchor,observedDbClockUtc:stamp("14:00")});mocks.readGroup.mockResolvedValue({...f.group,observedAtUtc:"2035-11-25T14:00:01.000Z"});
-  const issued=await issueP6StandaloneT6PostReceipt({...f,committedPost:committed,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"});
-  const envelope=JSON.parse(JSON.stringify(privateP6StandaloneT6ActualPostEnvelope(issued)));
+  mocks.readClock.mockResolvedValue(publishClock);
+  const roleScope={runId:"1234567890",codeSha:f.p.reviewedCodeSha,manifestSha256:publicationTrust.manifestSha256,rightsSha256:publicationTrust.rightsSha256,
+   originalRunId:"1234567890",day:2,packetSha256:sha(publication.privatePacketBytes)},roleRoot=mkdtempSync(join(tmpdir(),"standalone-t6-review-")),
+   socket=join(roleRoot,"review.sock"),roleResources:any={compiled,source:sourcePool,scoped:scopedReader};
+  chmodSync(roleRoot,0o700);
+  let reviewer:Awaited<ReturnType<typeof listenP7PostRole>>|undefined,reviewError:unknown;
+  let envelope:any;
+  try{
+   reviewer=await listenP7PostRole(socket,roleScope,"reviewer",async q=>{
+    expect(q.op).toBe("standalone");expect(q.body).toEqual({committed});
+    try{return await issueP6StandaloneT6PostRoleReview({packet,resources:roleResources,committedPost:q.body.committed,postSigner});}
+    catch(err){reviewError=err;throw err;}
+   },20*60000);
+   try{envelope=await callP7PostRole(socket,roleScope,"standalone",{committed},120000);}
+   catch(err){throw reviewError??err;}
+  }finally{await reviewer?.close();rmSync(roleRoot,{recursive:true,force:true});}
   const verified=await verifyP6StandaloneT6ActualPostEnvelope({...f,committedPost:committed,envelope,nowUtc:stamp("14:01"),sourcePool,scopedReader,
    scopedReaderRole:"phase7_post_scoped_prod20261120"});
   requireP6StandaloneT6ActualPostIssue(verified);

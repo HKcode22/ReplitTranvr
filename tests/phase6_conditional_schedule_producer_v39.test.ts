@@ -376,7 +376,10 @@ describe("reachable protected workflow contracts",()=>{
   expect(verify).not.toContain("P6_STANDALONE_T6_");
   expect(runtime).toContain("await (standalone?r.preflightStandalone():r.preflight())");expect(runtime).toContain("transport.issueStandalone");
   expect(runtime).toContain("r.verifyStandalonePostEnvelope");expect(runtime).toContain("settleP7StandaloneT6ConditionalSchedule");
-  expect(role).toContain('if(q.op==="standalone")');expect(role).toContain("issueP6StandaloneT6PostReceipt");expect(role).toContain("privateP6StandaloneT6ActualPostEnvelope");
+  expect(role).toContain('if(q.op==="standalone")');expect(role).toContain("issueP6StandaloneT6PostRoleReview");
+  expect(runtime).toContain("readP6StandaloneT6PostBinding(input.packet,compiled,observedDbClockUtc,input.committedPost.packet.githubRunId)");
+  expect(runtime).toContain("bindP6StandaloneT6PlanningSourceScope(compiled,binding.page,binding.trust,binding.preReview)");
+  expect(runtime).toContain("issueP6StandaloneT6PostReceipt");expect(runtime).toContain("privateP6StandaloneT6ActualPostEnvelope(issued)");
   expect(role).toContain("if(witnessed&&standalone)hold(\"EXACT_CONDITIONAL_PACKET_TIER\")");
   const route=role.split("if(witnessed||standalone){")[1],conditionalReaders=route.split("}else{")[0],nativeReaders=route.split("}else{")[1].split("\n  }\n  let authenticated")[0];
   expect(conditionalReaders).toContain("source=conditional.source");expect(conditionalReaders).toContain("preflightStandalone():conditional.preflight()");

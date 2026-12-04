@@ -1,7 +1,7 @@
 /** Existing restricted actors, independently authenticated conditional POST
  * signatures and the existing durable store. No key in the paid consumer. */
 import {Pool,type PoolClient} from "pg";
-import {createHash,createPublicKey} from "node:crypto";
+import {createHash,createPublicKey,type KeyObject} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {compileP6ConditionalSchedulePolicy} from "./phase6ConditionalSchedulePolicyCompiler_v39";
 import {sameP6NeonDatabaseEndpoint} from "./phase6SameNeonEndpoint_v39";
@@ -12,7 +12,7 @@ import {assertP6ConditionalT24MetadataReader} from "./phase6LaterT24EvidenceBatc
 import {preflightPhase7ConditionalT6ScopedReader} from "./phase7PostScopedGroup_v39";
 import {assertPhase7DerivedStorageActor,hashPhase7DurableCandidate as hash} from "./phase7DurableDerivedBundleCandidate_v39";
 import {readP6ActualConditionalPreGroup,type P6ConditionalPreGroupInput,type P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleReceiptProducer_v39";
-import {readP6ActualStandaloneT6PreGroup,verifyP6StandaloneT6ActualPostEnvelope,type P6StandaloneT6PreGroupInput,type P6StandaloneT6ActualPostVerificationInput} from "./phase6StandaloneT6PostReceiptProducer_v39";
+import {readP6ActualStandaloneT6PreGroup,issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope,type P6StandaloneT6PreGroupInput,type P6StandaloneT6ActualPostVerificationInput} from "./phase6StandaloneT6PostReceiptProducer_v39";
 import {readP6StandaloneT6SchedulePolicy,requireP6StandaloneT6PreReviewResult,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
 import type {P6ConditionalPreSourceScope} from "./phase6ConditionalScheduleReceipts_v39";
 import {readP6ConditionalPostBinding,readP6StandaloneT6PostBinding} from "./phase6ConditionalPostRequestBinding_v39";
@@ -89,6 +89,21 @@ export function verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage(input:Omit<P
  const {compiled,page,...verification}=input;
  return verifyP6StandaloneT6ActualPostEnvelope({...verification,sourceScopeForPreReview:preReview=>
   bindP6StandaloneT6PlanningSourceScope(compiled,page,input.trust,preReview)});
+}
+/** Execute the existing local reviewer operation for a published standalone
+ * T6 packet. The same function is used by the socket role and synthetic
+ * end-to-end coverage, so packet binding, source scope and signed envelope
+ * cannot drift into separate implementations. */
+export async function issueP6StandaloneT6PostRoleReview(input:{packet:any;
+ resources:Pick<ReturnType<typeof openP6ConditionalPostReadResources>,"compiled"|"source"|"scoped">;
+ committedPost:P6PostCommittedScope;postSigner:KeyObject}):Promise<P6StandaloneT6PairWire>{
+ const {compiled,source,scoped}=input.resources,observedDbClockUtc=await readP7RestrictedSourceClock(source),
+  binding=readP6StandaloneT6PostBinding(input.packet,compiled,observedDbClockUtc,input.committedPost.packet.githubRunId),
+  sourceScope=bindP6StandaloneT6PlanningSourceScope(compiled,binding.page,binding.trust,binding.preReview),
+  issued=await issueP6StandaloneT6PostReceipt({trust:binding.trust,preReview:binding.preReview,sourcePool:source,scopedReader:scoped,
+   scopedReaderRole:P7_POST_ACTORS.scoped.role,contract:compiled.prePolicy.contract,profile:compiled.prePolicy.profile,
+   prePacketBytes:binding.prePacketBytes,sourceScope,committedPost:input.committedPost,postSigner:input.postSigner});
+ return privateP6StandaloneT6ActualPostEnvelope(issued);
 }
 export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
  const compiled=compileP6ConditionalSchedulePolicy(e);

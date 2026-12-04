@@ -19,10 +19,9 @@ import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeo
 import {hashPhase7DurableCandidate as hash} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import type {P6PostCommittedScope} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {P6_CONDITIONAL_POST_COMPILER_ENV,P6_CONDITIONAL_POST_PUBLIC_ENV} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
-import {openP6ConditionalPostReadResources} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {issueP6StandaloneT6PostRoleReview,openP6ConditionalPostReadResources} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {issueP6ConditionalPostReceipt,privateP6ConditionalPostReviewEnvelope} from "../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39";
-import {issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
-import {bindP6StandaloneT6PlanningSourceScope,readP6ConditionalPostBinding,readP6StandaloneT6PostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
+import {readP6ConditionalPostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P7_LOCAL_POST_ROLE_"+s)};
 const roles=["reviewer","publisher"] as const,signerName="P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64";
 const common=["PATH","HOME","RUNNER_TEMP","RUNNER_TRACKING_ID","GITHUB_ACTIONS","GITHUB_REPOSITORY","GITHUB_REF","GITHUB_EVENT_NAME","GITHUB_RUN_ATTEMPT","GITHUB_WORKFLOW_REF","GITHUB_RUN_ID","GITHUB_SHA","P6_PHASE5B_RUNTIME_EXECUTABLE_SHA",
@@ -119,12 +118,7 @@ async function serve(e:NodeJS.ProcessEnv,role:PostRole){
    }
    if(q.op==="standalone"){
     if(!standalone||!conditional)return hold("STANDALONE_REVIEW_FOR_WITNESSED_PACKET");
-    const clock=await readP7RestrictedSourceClock(source),binding=readP6StandaloneT6PostBinding(prepared,conditional.compiled,clock,q.body.committed.packet.githubRunId),
-     sourceScope=bindP6StandaloneT6PlanningSourceScope(conditional.compiled,binding.page,binding.trust,binding.preReview);
-    const issued=await issueP6StandaloneT6PostReceipt({trust:binding.trust,preReview:binding.preReview,sourcePool:conditional.source,scopedReader:conditional.scoped,
-     scopedReaderRole:"phase7_post_scoped_prod20261120",contract:conditional.compiled.prePolicy.contract,profile:conditional.compiled.prePolicy.profile,
-     prePacketBytes:binding.prePacketBytes,sourceScope,committedPost:q.body.committed,postSigner:k});
-    return privateP6StandaloneT6ActualPostEnvelope(issued);
+    return issueP6StandaloneT6PostRoleReview({packet:prepared,resources:conditional,committedPost:q.body.committed,postSigner:k});
    }
    if(conditional)return hold("CONDITIONAL_CANNOT_ENTER_NATIVE_SETTLEMENT");
    if(!issuer)hold("NATIVE_SETTLEMENT_NOT_OPEN");
