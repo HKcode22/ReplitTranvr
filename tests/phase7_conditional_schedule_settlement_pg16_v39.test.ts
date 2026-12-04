@@ -32,7 +32,7 @@ vi.mock("../server/lib/disruption/phase7PostScopedGroup_v39",()=>({readPhase7Con
 const enabled=process.env.V39_P7_V0116_DISPOSABLE_PG16==="1";
 const active=enabled?describe:describe.skip;
 const ADMIN="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable";
-const OWNER="neondb_owner",WRITER="p7_v0116_ci_writer",READER="p7_v0116_ci_reader",EXPIRY="p7_v0116_ci_expiry";
+const OWNER="neondb_owner",WRITER="phase7_bundle_writer_prod20261120",READER="phase7_bundle_reader_prod20261120",EXPIRY="p7_v0116_ci_expiry";
 const local=(role:string)=>`postgresql://${role}:ci-only-v0116@localhost:5432/neondb?sslmode=disable`;
 const TABLE="phase7_private.derived_release_bundle_v39";
 const SQL_PATH="migrations/staged/V0116__phase7_conditional_schedule_settlement_v39.sql";
