@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 const text=readFileSync(new URL("../scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh",import.meta.url),"utf8");
+const retentionBaseline=readFileSync(new URL("../scripts/v39_phase5b_full_retention_baseline_owner.sh",import.meta.url),"utf8");
 const functions=text.split("# BEGIN TESTED QUIET FUNCTIONS\n")[1].split("# END TESTED QUIET FUNCTIONS")[0];
 const coordinatedCi=text.slice(text.indexOf("\nci(){")+1,text.indexOf("\n# BEGIN TESTED QUIET FUNCTIONS"));
 const coordinatedCiHead="f".repeat(40);
@@ -579,6 +580,33 @@ test("T217 exact-current-main owner mode calls baseline selector and rejects mai
   assert.match(bad.stderr,new RegExp("HOLD_P5B_COORDINATED_CUTOVER stage=POSTMERGE_FULL_RETENTION_BASELINE reason="+reason));
   assert.doesNotMatch(bad.stdout,/MOCK_BASELINE_SELECTED_NOT_EXECUTED|P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE/);
  }
+});
+
+test("T217 exact retention job success does not depend on optional GitHub step details",()=>{
+ const predicate=retentionBaseline.match(/jq -e --arg h "\$H" --argjson id "\$rid" '([\s\S]*?)'\s+<<<"\$j"/)?.[1];
+ assert.ok(predicate,"missing exact dual-job evidence predicate");
+ const head="a".repeat(40),id=47246178635;
+ const job=(name,extra={})=>({name,head_sha:head,run_id:id,run_attempt:1,status:"completed",conclusion:"success",...extra});
+ const primary=job("primary-fids-expiry"),phase7=job("phase7-expiry");
+ const verify=(jobs,total=jobs.length)=>spawnSync("jq",["-e","--arg","h",head,"--argjson","id",String(id),predicate],{
+  encoding:"utf8",input:JSON.stringify({total_count:total,jobs}),timeout:5000
+ });
+ for(const rows of [
+  [primary,phase7],
+  [{...primary,steps:[]},{...phase7,steps:[]}],
+  [{...primary,steps:[{name:"Verify exact main and execute only bounded primary FIDS expiry",conclusion:"success"}]},
+   {...phase7,steps:[{name:"Bounded derived research and temporary link due-only expiry",conclusion:"success"}]}]
+ ])assert.equal(verify(rows).status,0,verify(rows).stderr);
+ for(const [rows,total] of [
+  [[primary],2],
+  [[primary,phase7],3],
+  [[primary,{...phase7,name:"unexpected-job"}],2],
+  [[primary,{...phase7,head_sha:"b".repeat(40)}],2],
+  [[primary,{...phase7,run_id:id+1}],2],
+  [[primary,{...phase7,run_attempt:2}],2],
+  [[primary,{...phase7,conclusion:"failure"}],2],
+  [[primary,{...phase7,status:"in_progress",conclusion:null}],2]
+ ])assert.notEqual(verify(rows,total).status,0,JSON.stringify(rows));
 });
 
 
