@@ -250,8 +250,19 @@ test("T069 conditional later uses separate day policy and exact current member d
  assert.equal(deferred.conditionalT24Reviewer,null);
  assert.equal(deferred.conditionalT24ReviewerDeferred,true);
  assert.deepEqual(deferred.conditionalLaterReviewer.scope,standaloneScope);
+ const actorOnlyControls={V39_P5_CHILD_CONFIRM:"ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER",P6_NATIVE_LATER_RUNTIME_ENABLED:"0",
+  P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED:"0",P6_PRIVATE_DAY_INDEX_SHA256:"",P6_PRIVATE_DAY_INDEX_REVISION:""};
+ const preflightDeferred=admitP6NativeLaterRuntime({...unrelatedEnv,...actorOnlyControls},()=>plan,"actor-preflight");
+ assert.equal(preflightDeferred.conditionalT24Reviewer,null);
+ assert.equal(preflightDeferred.conditionalT24ReviewerDeferred,true);
+ const expiredCustody={...f.p.nativeLaterReview.t24Custody,policyValidFromUtc:"2026-11-20T00:00:00.000Z",policyValidUntilUtc:"2026-11-21T00:00:00.000Z"};
+ const expiredCustodyPolicy={...standalonePolicy,nativeLaterReview:{...standalonePolicy.nativeLaterReview,t24Custody:expiredCustody}};
+ const expiredCustodyAdmission=admitP6NativeLaterRuntime({...f.withPolicy(expiredCustodyPolicy),...env,...actorOnlyControls},()=>plan,"actor-preflight");
+ assert.equal(expiredCustodyAdmission.conditionalT24ReviewerDeferred,true);
+ assert.equal(expiredCustodyAdmission.custody.policyValidUntilUtc,"2026-11-21T00:00:00.000Z");
  const witnessedEnv={...f.withPolicy({...p,conditionalT24PermitReview:{approved:false}}),...env};
  assert.throws(()=>admitP6NativeLaterRuntime(witnessedEnv,()=>plan,"committed",true),/CONDITIONAL_T24_DELEGATION_WITHOUT_REGISTRY_SCOPE/);
+ assert.throws(()=>admitP6NativeLaterRuntime(unrelatedEnv,()=>plan,"committed"),/CONDITIONAL_T24_DELEGATION_WITHOUT_REGISTRY_SCOPE/);
  assert.throws(()=>admitP6NativeLaterRuntime(f.withPolicy({...standalonePolicy,conditionalLaterPermitReview:{...standalonePolicy.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:null}}),()=>plan),/PINNED_DELEGATION_CUSTODY_OR_PUBLICATION_POLICY_DRIFT/);
  assert.throws(()=>admitP6ConditionalLaterReviewer(env,{...p,nativeLaterReview:{...p.nativeLaterReview,dayAppendPolicy:{...v.dayAppendPolicy,conditionalLaterPreScope:cs}}},trust),/NOT_READY/);
  assert.throws(()=>admitP6ConditionalLaterReviewer(env,{...p,conditionalLaterPermitReview:{...p.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:"3".repeat(64)}},trust),/NOT_READY/);
@@ -319,11 +330,15 @@ test("standalone no-T24 conditional later review bypasses only the T24 actor and
  assert.throws(()=>requireP6ConditionalPreflightClock({...x,conditionalLaterReviewer:{...l,scope:{protocolSha256:f.protocolSha256,externalContentUseReviewSha256:f.externalContentUseReviewSha256}}},now,false),/CONDITIONAL_PRESERVATION_CHAIN_NOT_READY/);
  assert.throws(()=>requireP6ConditionalPreflightClock({...x,conditionalAppendApproval:null},now,false),/CONDITIONAL_PRESERVATION_CHAIN_NOT_READY/);
  assert.throws(()=>requireP6ConditionalPreflightClock({...x,conditionalLaterReviewer:{...l,validUntilUtc:now}},now,false),/CONDITIONAL_LATER_REVIEWER_CLOCK/);
+ assert.doesNotThrow(()=>requireP6ConditionalPreflightClock({...x,conditionalT24Reviewer:{...l,validUntilUtc:now}},now,false));
+ assert.throws(()=>requireP6ConditionalPreflightClock({...x,
+  conditionalT24Reviewer:{...l,validUntilUtc:now},conditionalLaterReviewer:{...l,scope:{protocolSha256:f.protocolSha256,externalContentUseReviewSha256:f.externalContentUseReviewSha256}}},now,false),/CONDITIONAL_T24_REVIEWER_CLOCK/);
  const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8"),start=source.indexOf("export async function preflightP6NativeLaterRuntime(");
  const preflight=source.slice(start,source.indexOf("\n}",start)+2);
  assert.match(preflight,/const standaloneNoT24=H\.test\(x\.conditionalLaterReviewer\?\.scope\?\.independentlyApprovedStandaloneProtocolSha256/);
  assert.match(preflight,/if\(!standaloneNoT24&&\(x\.v\.nativeT24ReviewApproved/);
- assert.match(preflight,/x\.custody\?\[/);
+ assert.match(preflight,/x\.custody&&!x\.conditionalT24ReviewerDeferred/);
+ assert.match(source,/function p6T24CustodyCurrent\(custody,clock\)/);
 });
 
 // T015/F023: preserve the already implemented idle-path ordering. This
@@ -338,6 +353,8 @@ test("T015 existing native/conditional follow-on audits and returns idle before 
  const routeAdmission=body.indexOf('if(x.conditionalT24ReviewerDeferred&&handoff.horizon==="T-24h")');
  const routeReviewer=body.indexOf("x.conditionalT24Reviewer=admitP6ConditionalT24Reviewer");
  assert.ok(audit>=0&&audit<routeAdmission&&routeAdmission<routeReviewer&&routeReviewer<body.indexOf("await publisher.connect()"));
+ const nativeCustody=body.indexOf("const nativeCustodyReady=p6T24CustodyCurrent(x.custody,actual.observedDbClockUtc)");
+ assert.ok(routeReviewer<nativeCustody&&nativeCustody<body.indexOf("await publisher.connect()"));
  const native=body.indexOf("const nativeCandidateNeeded=Boolean(");
  const t24=body.indexOf("const conditionalNeeded=Boolean(");
  const later=body.indexOf("const conditionalLaterNeeded=Boolean(");
@@ -347,6 +364,6 @@ test("T015 existing native/conditional follow-on audits and returns idle before 
  assert.ok(audit>=0&&audit<native&&native<t24&&t24<later&&later<noWork&&noWork<connect&&connect<lock);
  assert.equal(body.slice(0,noWork).includes("await publisher.query("),false);
  assert.match(body.slice(native,noWork),/const nativeCandidateNeeded=Boolean\(handoff\.reviewEntryCount&&features\?\.matchedCount/);
- assert.match(body.slice(native,noWork),/const nativeNeeded=Boolean\(x\.custody&&nativeCandidateNeeded\)/);
+ assert.match(body.slice(native,noWork),/const nativeNeeded=Boolean\(nativeCustodyReady&&nativeCandidateNeeded\)/);
  assert.match(body.slice(t24,noWork),/privateConditionalSourceReview\?\.privateFeatureDrafts\.length/);
 });
