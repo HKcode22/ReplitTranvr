@@ -41,6 +41,7 @@ jobs:
       V39_P5B_CONDITIONAL_QUEUE_CI: '1'
       V39_P5B_CONDITIONAL_POST_T6_CI: '1'
       V39_P5B_CONDITIONAL_POST_WITNESS_CI: '1'
+      V39_P5B_REAL_UPSTREAM_COMMIT_CI: '1'
       V39_P7_STAGE14_PRESERVATION_DISPOSABLE: '1'
       V39_P5_E_NATIVE_ROUTE_STAGE14_CI: '1'
       V39_P5_CD_STAGE14_FENCE_DISPOSABLE: '0'
@@ -106,6 +107,11 @@ jobs:
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0088__phase5_cd_real_v0087_queue_stage14_scoped_admission_v39.sql
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE phase5_fids_pre_writer_prod_20261107 NOLOGIN NOINHERIT;
+          CREATE ROLE phase5_p30_pre_login_20261107 LOGIN PASSWORD 'ci-only'
+           NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+          GRANT phase5_fids_pre_writer_prod_20261107 TO phase5_p30_pre_login_20261107
+           WITH ADMIN FALSE, INHERIT FALSE, SET TRUE;
+          GRANT USAGE ON SCHEMA clean TO phase5_fids_pre_writer_prod_20261107;
           CREATE ROLE phase5_fids_prepare_prod_20261107 NOLOGIN NOINHERIT;
           CREATE ROLE phase5_fids_source_prod_20261107 NOLOGIN NOINHERIT;
           CREATE ROLE phase5_p30_prepare_login_20261107 LOGIN PASSWORD 'ci-only'
@@ -121,6 +127,10 @@ jobs:
            CREATEROLE NOINHERIT NOSUPERUSER NOCREATEDB NOBYPASSRLS;
           ALTER SCHEMA clean OWNER TO phase5_cd_ci_owner;
           ALTER TABLE clean.phase5_cd_pre_task_v39 OWNER TO phase5_cd_ci_owner;
+          ALTER FUNCTION clean.phase5_cd_claim_due_v39(text,integer,integer) OWNER TO phase5_cd_ci_owner;
+          ALTER FUNCTION clean.phase5_cd_mark_write_started_v39(bigint,text,bigint) OWNER TO phase5_cd_ci_owner;
+          ALTER FUNCTION clean.phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text) OWNER TO phase5_cd_ci_owner;
+          ALTER FUNCTION clean.phase5_cd_reap_once_v39(integer) OWNER TO phase5_cd_ci_owner;
           GRANT SELECT ON clean.phase5_fids_allowed_query_v39,
            clean.phase5_fids_physical_attempt_v39,
            clean.phase5_fids_original_binding_v39,
@@ -136,6 +146,12 @@ jobs:
            TO phase5_cd_ci_owner WITH GRANT OPTION;
           SQL
           OWNER_URL='postgresql://phase5_cd_ci_owner:ci-only@localhost:5432/neondb?sslmode=disable'
+          # Reuse the existing queue role, signed-roster claim and immutable
+          # timing profile migrations in this same zero-task disposable DB.
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0090__phase5_cd_queue_worker_function_owner_and_pre_group_v39.sql
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0092__phase5_cd_signed_roster_horizon_scoped_queue_claim_v39.sql
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0123__phase5_cd_prospective_pre_timing_profile_preview_v39.sql
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0124__phase5_cd_prospective_pre_timing_admission_v39.sql
           node --check scripts/v39_phase5_cd_v0091_owner_once.mjs
           umask 077
           TMP="$(mktemp -d -t p5-cd-v0091-XXXXXX)"

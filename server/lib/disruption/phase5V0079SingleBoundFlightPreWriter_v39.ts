@@ -552,6 +552,9 @@ export async function persistP5V0079SingleBoundFlightPre(
   independentlyApprovedStandaloneProtocolSha256?:string;
   disposableCdQueueFence?:P5CdDisposableQueueFence;
   realV0088QueueFenceCi?:P5CdV0088RealQueueCiFence;
+  /** Same authenticated/installed V0124 profile in the existing strictly
+   * local no-provider CI lane. Never a production timing override. */
+  disposableProspectiveTimingPolicy?:P5CdProspectivePreTimingPolicyV1;
   /** Only reviewed GH main, signed roster, STOP-clear, separate Phase5/6 GO. */
   realV0088QueueFenceGh?:P5CdV0088RealQueueCiFence;
   /** Only from the already verified singleton T24 release/roster handoff. */
@@ -580,7 +583,11 @@ export async function persistP5V0079SingleBoundFlightPre(
   hold("CI_AND_GITHUB_QUEUE_FENCE_MUST_BE_DISJOINT");
  const release=validateP5CdGithubFence(options?.realV0088QueueFenceGh,
   options?.amendmentENativeRouteBoundGh===true,p.horizon,options?.authenticatedT24RosterSha256);
- const timing=p.horizon==="T-24h"?undefined:release?.prospectiveTimingPolicy;
+ if(options?.disposableProspectiveTimingPolicy&&
+    (!allowedCi||options.realV0088QueueFenceGh||options.disposableCdQueueFence||p.horizon==="T-24h"))
+  hold("PROSPECTIVE_TIMING_CI_REQUIRES_LOCAL_LATER_PRESERVATION");
+ const timing=p.horizon==="T-24h"?undefined:
+  release?.prospectiveTimingPolicy??options?.disposableProspectiveTimingPolicy;
  if(timing&&timing.manifestSha256!==p.manifestSha256)hold("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
  // A real GH queue fence is not permission to invent the separate later
  // missing-T24 protocol at the writer boundary.

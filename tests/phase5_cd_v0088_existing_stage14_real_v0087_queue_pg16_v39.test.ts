@@ -7,6 +7,7 @@ import {digestP5Stage24ReviewedReceipt,type P5Stage24ReviewedT24Receipt} from ".
 import {verifyP5SignedLaterPreDayRegistry,type P5SignedLaterPreDayRegistry} from "../server/lib/disruption/phase5SignedLaterPreDayRegistry_v39";
 import type {P5SignedSourceBatchRegistry} from "../server/lib/disruption/phase5SignedPerDaySourceBatchReadonly_v39";
 import {verifyP5CdFrozenRoster,type P5CdFrozenRoster} from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
+import {readP5CdProspectivePreTimingPolicyV1,p5CdProspectivePreTimingReviewPreimageV1,P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,claimP5CdProspectiveSignedRosterDueTasksV39,claimP5CdSignedRosterDueTasksV39,markP5CdStage14WriteStartedV39,acknowledgeP5CdStage14PostCommitV39,type P5CdProspectivePreTimingReviewV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
 import {verifyPhase7SignedPreFieldProof,phase7SelectedFeatureDigest} from "../server/lib/disruption/phase7SignedPreFieldProof_v39";
 import {preparePhase7BoundPreFragment} from "../server/lib/disruption/phase7PreFragmentTransaction_v39";
 import {recomputeP7ExactSelectedFeatures,readP7ExactConditionalSelectedFeaturesPage} from "../server/lib/disruption/phase7IndependentPreSourceReader_v39";
@@ -1462,7 +1463,11 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
   if(!p7)throw Error("CI_P7_POLICY_REQUIRED");
   const policy={contract:p7.contract,profile:p7.profile,dispositions:p7.dispositions,review:p7.review,reviewSha256:p7.reviewSha256};
   const at=(await admin.query("SELECT clock_timestamp() AS at")).rows[0].at.getTime();
-  const cutoff=at+20*60000,native=new Date(cutoff+21600000),end=new Date(native.getTime()+4*3600000);
+  const complete=process.env.V39_P5B_REAL_UPSTREAM_COMMIT_CI==="1";
+  // Independent issuance still requires >900s of real remaining lead.
+  // The installed, signed V0124 profile opens at 900s. Leave 60s
+  // for preparation and wait only for this real database-clock boundary.
+  const cutoff=at+(complete?960000:20*60000),native=new Date(cutoff+21600000),end=new Date(native.getTime()+4*3600000);
   const cohort=iso(Math.floor(native.getTime()/60000)*60000),dispatch=iso(at-60000);
   const fromLocal=iso(native.getTime()+8*3600000).slice(0,16),toLocal=iso(end.getTime()+8*3600000).slice(0,16);
   const id="a23e4567-e89b-42d3-a456-426614174006",queryDigest=sha("CI actual upstream source"),reservationDigest=sha("CI actual upstream reservation");
@@ -1613,7 +1618,58 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots WHERE flight_instance_id=$1",[flight])).rows[0].n).toBe(0);
    console.log("F005_F007_F026_F027_REAL_UPSTREAM_EXACT_CUSTODY_TO_QUEUE_PASS");
    console.log("F005_F026_F027_REAL_PG16_SOURCE_INDEPENDENT_SIGNED_PRE_TASK_NO_PROVIDER_PASS");
+   if(complete){
+    // Use the exact installed prospective profile and the restricted PRE
+    // actor. No retiming of the source, permit, packet, DB clock or task.
+    const timingKey=generateKeyPairSync("ed25519"),fingerprint=fp(timingKey);
+    const windows={"T-24h":900,"T-6h":900,"T-90m":300};
+    const policyBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.cd-prospective-pre-timing-policy.v1",manifestSha256:manifest,protocolSha256:protocol,earlyWindowSecondsByHorizon:windows,commitMarginMs:2000}));
+    const policySha=sha(policyBytes.toString("utf8"));
+    const timingReview:P5CdProspectivePreTimingReviewV1={schema:P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,audience:P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,approved:true,profileSha256:policySha,manifestSha256:manifest,protocolSha256:protocol,earlyWindowSecondsByHorizon:windows,commitMarginMs:2000,reviewerFingerprintSha256:fingerprint};
+    const timing=readP5CdProspectivePreTimingPolicyV1(policyBytes,policySha,manifest,protocol,{review:timingReview,signatureBase64:sign(null,p5CdProspectivePreTimingReviewPreimageV1(timingReview),timingKey.privateKey).toString("base64")},timingKey.publicKey.export({type:"spki",format:"pem"}).toString(),fingerprint);
+    // Disposable owner fixture only. Existing immutable catalog and
+    // exact restricted function are installed before any test rows.
+    await admin.query("INSERT INTO clean.phase5_cd_pre_timing_profile_v39(manifest_sha256,protocol_sha256,policy_sha256,review_sha256,reviewer_fingerprint_sha256,t24_early_window_seconds,t6_early_window_seconds,t90_early_window_seconds,commit_margin_ms) VALUES($1,$2,$3,$4,$5,900,900,300,2000)",[manifest,protocol,policySha,timing.reviewSha256,fingerprint]);
+    const prePool=new Pool({connectionString:"postgresql://phase5_p30_pre_login_20261107:ci-only@localhost:5432/neondb?sslmode=disable",max:2});
+    const actor=p.expectedRestrictedPreWriterRole;
+    expect(actor).toBe("phase5_fids_pre_writer_prod_20261107");
+    // The original disposable fixture grants these same PRE-only rights to
+    // its earlier synthetic login. This test uses the actual NOLOGIN group.
+    await admin.query("GRANT USAGE ON SCHEMA clean,phase7_private TO phase5_fids_pre_writer_prod_20261107");
+    await admin.query("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_original_binding_v39,clean.fids_query_response,clean.flight_population,clean.flight_snapshots,clean.phase5_t24_postcommit_witness_v39 TO phase5_fids_pre_writer_prod_20261107");
+    await admin.query("GRANT INSERT ON clean.flight_snapshots TO phase5_fids_pre_writer_prod_20261107; GRANT USAGE ON SEQUENCE clean.flight_snapshots_id_seq TO phase5_fids_pre_writer_prod_20261107");
+    await admin.query("GRANT EXECUTE ON FUNCTION phase7_private.persist_bound_pre_fragment_v39(text,text,bigint,uuid,uuid,text,text,text,text,bytea,text,timestamptz,timestamptz,integer,timestamptz) TO phase5_fids_pre_writer_prod_20261107");
+    const scopedPre={connect:async()=>{const c=await prePool.connect();try{await c.query("SET ROLE phase5_fids_pre_writer_prod_20261107");return c;}catch(e){c.release(true);throw e;}}};
+    const previous=Object.fromEntries([...Object.keys(env),"V39_P5_E_SUPPLEMENT_CI"].map(k=>[k,process.env[k]]));
+    try{
+     Object.assign(process.env,env,{V39_P5_E_SUPPLEMENT_CI:"1"});
+     const worker=await scopedPre.connect();
+     try{
+      const acl=(await worker.query("SELECT current_user AS actor,session_user AS login,has_table_privilege(current_user,'clean.phase5_cd_pre_timing_profile_v39','SELECT') AS raw_profile,has_table_privilege(current_user,'clean.phase5_cd_pre_task_v39','UPDATE') AS queue_write")).rows;
+      expect(acl).toEqual([{actor,login:"phase5_p30_pre_login_20261107",raw_profile:false,queue_write:false}]);
+      expect(await claimP5CdSignedRosterDueTasksV39(worker,"ci-upstream-exact", [item.packetSha256],["T-6h"],1,90)).toEqual([]);
+      const dbNow=Date.parse(await readP7RestrictedSourceClock(restricted));
+      const wait=Math.max(0,cutoff-900000-dbNow+100);
+      expect(wait).toBeLessThanOrEqual(65000);
+      if(wait)await new Promise<void>(resolve=>setTimeout(resolve,wait));
+      const [task,...other]=await claimP5CdProspectiveSignedRosterDueTasksV39(worker,"ci-upstream-exact",[item.packetSha256],["T-6h"],timing,1,90);
+      expect(other).toEqual([]);expect(task).toMatchObject({flightInstanceId:flight,packetSha256:item.packetSha256,sourcePopulationQueryId:id,sourceResponseSha256:responseHash});
+      expect(await markP5CdStage14WriteStartedV39(worker,task)).toBe(true);
+      const saved=await persistP5V0079SingleBoundFlightPre(scopedPre,p,{realV0088QueueFenceCi:{taskId:task.taskId,owner:task.leaseOwner,generation:task.leaseGeneration,packetSha256:item.packetSha256},amendmentENativeRouteBoundCi:true,disposableProspectiveTimingPolicy:timing,independentlyApprovedStandaloneProtocolSha256:standalone,phase7PrePreservation:{...p7,signedSeparateFieldProof:item.packet.phase7FieldProof}});
+      expect(saved).toMatchObject({horizon:"T-6h",postCommitDatabaseReadbackVerified:true,flightPreCommittedBeforeOwnCutoff:true,phase7DerivedPreFragmentIndependentlyVerified:true,missingT24ExplicitlyRecordedWithoutBackfill:true,providerCalls:0});
+      expect(await acknowledgeP5CdStage14PostCommitV39(worker,task,saved.committedSnapshotId,sha(JSON.stringify(saved)))).toBe(true);
+      const durable=(await admin.query("SELECT t.state,t.packet_sha256,t.verified_snapshot_id::text AS snapshot,f.packet_sha256 AS fragment_sha,f.row_id::text AS row_id,s.created_at<s.prediction_cutoff_utc AS before_cutoff FROM clean.phase5_cd_pre_task_v39 t JOIN clean.flight_snapshots s ON s.id=t.verified_snapshot_id JOIN phase7_private.pre_source_link_v39 l ON l.snapshot_id=s.id JOIN phase7_private.pre_fragment_v39 f ON f.row_id=l.row_id WHERE t.task_id=$1",[task.taskId])).rows;
+      expect(durable).toEqual([{state:"VERIFIED_ON_TIME",packet_sha256:item.packetSha256,snapshot:saved.committedSnapshotId,fragment_sha:proof.preparedFragment!.packetSha256,row_id:proof.preparedFragment!.rowId,before_cutoff:true}]);
+      expect(await claimP5CdProspectiveSignedRosterDueTasksV39(worker,"ci-upstream-exact",[item.packetSha256],["T-6h"],timing,1,90)).toEqual([]);
+      expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots WHERE flight_instance_id=$1",[flight])).rows[0].n).toBe(1);
+      console.log("F005_F007_F010_F026_F027_F033_REAL_SAME_ORIGINAL_SIGNED_CUSTODY_STAGE14_PACKET_B_ACK_PASS");
+     }finally{worker.release(true);}
+    }finally{
+     for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v;}
+     await prePool.end();
+    }
+   }
   }finally{await source.end();}
- },30000);
+ },120000);
 
 });

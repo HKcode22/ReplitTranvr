@@ -38,6 +38,8 @@ function pages(n:number,settings:{
   const page=Number(u.searchParams.get("page"));
   seen.push(page);
   expect(opts.method).toBe("GET");
+  expect(opts.signal).toBeInstanceOf(AbortSignal);
+  expect(opts.redirect).toBe("error");
   expect(opts.headers.Authorization).toBe(headers.Authorization);
   expect(u.searchParams.get("event")).toBe("workflow_dispatch");
   expect(u.searchParams.get("per_page")).toBe("100");
@@ -124,6 +126,24 @@ describe("one exact complete GH child history for all four Phase6 lanes",()=>{
    base(workflows[1]),changed.fetcher,headers)).rejects.toThrow(
     "CHANGED_OR_OVERSIZED_GITHUB_HISTORY");
  });
+ it("reads bounded remaining pages concurrently without admitting partial history",async()=>{
+  const started:number[]=[];
+  let unblock!:()=>void;
+  const gate=new Promise<void>(r=>{unblock=r;});
+  const f=async(raw:string,opts:RequestInit)=>{
+   const page=Number(new URL(raw).searchParams.get("page"));started.push(page);
+   expect(opts.signal).toBeInstanceOf(AbortSignal);
+   if(page>1)await gate;
+   return {ok:true,json:async()=>({total_count:250,workflow_runs:Array.from({length:page===3?50:100},(_,i)=>run((page-1)*100+i+1))})};
+  };
+  const pending=readP5CompleteGithubWorkflowHistory(base(workflows[0]),f as any,headers);
+  try{
+   await new Promise<void>(r=>setTimeout(r,0));
+   expect(started).toEqual([1,2,3]);
+  }finally{unblock();}
+  const out=await pending;expect(out.workflow_runs.map(x=>x.id)).toEqual(Array.from({length:250},(_,i)=>i+1));
+  await expect(readP5CompleteGithubWorkflowHistory(base(workflows[0]),(async()=>{throw Error("network");}) as any,headers)).rejects.toThrow("GITHUB_HISTORY_PAGE_UNAVAILABLE");
+ });
  it("HOLD on duplicate ids, truncated page, malformed attempt, failed GitHub GET",async()=>{
   for(const [opts,label] of [
    [{duplicateAt:2},"DUPLICATE_GITHUB_CHILD_RUN_ID"],
@@ -173,6 +193,19 @@ describe("combined current parent event history",()=>{
   };
   return {events,fetcher:fetcher as unknown as typeof fetch};
  };
+ it("starts both event reads before either response and preserves deterministic union order",async()=>{
+  const events:string[]=[];
+  let unblock!:()=>void;const gate=new Promise<void>(r=>{unblock=r;});
+  const fetcher=async(raw:string)=>{
+   const event=new URL(raw).searchParams.get("event")!;events.push(event);
+   if(event==="schedule")await gate;
+   return {ok:true,json:async()=>({total_count:1,workflow_runs:[run(event==="schedule"?1:2)]})};
+  };
+  const pending=readP5CompleteCurrentParentHistory(clock,fetcher as any,headers);
+  try{await new Promise<void>(r=>setTimeout(r,0));expect(events).toEqual(["schedule","workflow_dispatch"]);}
+  finally{unblock();}
+  expect((await pending).workflow_runs.map(x=>x.id)).toEqual([1,2]);
+ });
  it("requires complete history for both triggers and rejects duplicate IDs",async()=>{
   const x=fixture(2),h=await readP5CompleteCurrentParentHistory(clock,x.fetcher,headers);
   expect(x.events).toEqual(["schedule","workflow_dispatch"]);
