@@ -2,9 +2,10 @@
 import {describe,it,expect,beforeAll,afterAll} from "vitest";
 import {Pool, type PoolClient} from "pg";
 import {createHash,randomUUID} from "node:crypto";
+import {EventEmitter} from "node:events";
 import {readFileSync} from "node:fs";
 import {sha256} from "../server/lib/disruption/retentionExpiry_v39";
-import {runP5PrimaryExpiry,admitP5PrimaryExpiryGithub,P5_PRIMARY_APPLY} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
+import {runP5PrimaryExpiry,admitP5PrimaryExpiryGithub,P5_PRIMARY_APPLY,trackPrimaryExpiryConnectionFaults} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
 const URL="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable";
 const SQL="migrations/staged/V0103__phase5_bounded_primary_fids_expiry_inert_v39.sql";
 const F="clean.phase5_primary_fids_expiry_";
@@ -17,6 +18,19 @@ it("pins the exact existing canonical Buffer plan hash and revokes all four PUBL
  expect(sql).toContain(planHash);
  for(const [name,args] of [["status",""],["sweep","integer"],["receipt","text"],["stop","text"]]){
   expect(sql).toContain("REVOKE ALL ON FUNCTION "+F+name+"_v39("+args+") FROM PUBLIC;");
+ }
+});
+it("T209: checked-out and idle connection errors are redacted sticky HOLDs, not unhandled errors or success",()=>{
+ for(const location of ["checked-out","idle"]){
+  const writer=new EventEmitter(),reader=new EventEmitter(),client=new EventEmitter();
+  const healthy=trackPrimaryExpiryConnectionFaults(writer,reader);
+  reader.emit("connect",client);
+  expect(()=>healthy()).not.toThrow();
+  const error=Error("CI_ONLY_UNREDACTED_SOCKET_DETAIL");
+  expect(()=> (location==="checked-out"?client:writer).emit("error",error)).not.toThrow();
+  expect(()=>healthy()).toThrow("HOLD_P5_PRIMARY_FIDS_EXPIRY_CONNECTION_LOST_NO_REPLAY");
+  const replacement=new EventEmitter();reader.emit("connect",replacement);
+  expect(()=>healthy()).toThrow("HOLD_P5_PRIMARY_FIDS_EXPIRY_CONNECTION_LOST_NO_REPLAY");
  }
 });
 suite("bounded primary expiry actual PG16",()=>{
@@ -64,6 +78,21 @@ suite("bounded primary expiry actual PG16",()=>{
   expect(v.db).toBe("neondb");expect(v.v).toBeGreaterThanOrEqual(160000);expect(v.v).toBeLessThan(170000);
  });
  afterAll(async()=>{await db?.end()});
+ it("T209: real disposable checked-out socket termination is contained without retry",async()=>{
+  const pool=new Pool({connectionString:URL,max:1});
+  const healthy=trackPrimaryExpiryConnectionFaults(pool);
+  const c=await pool.connect();
+  try{
+   const pid=(await c.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
+   const disconnected=new Promise<void>(resolve=>c.once("error",()=>resolve()));
+   expect((await db.query("SELECT pg_terminate_backend($1) AS terminated",[pid])).rows[0].terminated).toBe(true);
+   await disconnected;
+   expect(()=>healthy()).toThrow("HOLD_P5_PRIMARY_FIDS_EXPIRY_CONNECTION_LOST_NO_REPLAY");
+  }finally{
+   c.release(Error("CI_DISCONNECTED_CLIENT"));
+   await pool.end();
+  }
+ });
  it("inert installation has no public execution, scoped actor grants cannot read raw content or broad tables",async()=>{
   await db.query("CREATE ROLE "+writer+" LOGIN NOINHERIT PASSWORD 'ci-primary-test-only'; CREATE ROLE "+reader+" LOGIN NOINHERIT PASSWORD 'ci-primary-test-only'");
   for(const role of [writer,reader]){
@@ -169,6 +198,9 @@ suite("bounded primary expiry actual PG16",()=>{
      expect(await cleared(old.pid)).toBe(false);
     }
    }
+   // A connection fault observed after the read preflight must prevent any sweep.
+   await expect(runP5PrimaryExpiry({...options,apply:true,assertConnectionHealthy:()=>{throw Error("CI_CONNECTION_LOST_BEFORE_SWEEP");}})).rejects.toThrow("CI_CONNECTION_LOST_BEFORE_SWEEP");
+   expect(await cleared(old.pid)).toBe(false);
    let lost=0;
    const simulated={
     connect:async()=>{
