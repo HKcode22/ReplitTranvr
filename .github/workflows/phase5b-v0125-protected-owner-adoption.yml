@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/phase5b-v0125-protected-owner-adoption.yml'
+      - 'migrations/staged/V0123__phase5_cd_prospective_pre_timing_profile_preview_v39.sql'
+      - 'migrations/staged/V0124__phase5_cd_prospective_pre_timing_admission_v39.sql'
       - 'migrations/staged/V0125__phase5_cd_prospective_t24_witness_timing_v39.sql'
 permissions:
   contents: read
@@ -142,28 +144,84 @@ jobs:
               console.log("F008_F033_F060_V0125_ALREADY_INSTALLED_VERIFIED_NO_REPLAY");
               process.exit(0);
             }
-            const sql=readFileSync("migrations/staged/V0125__phase5_cd_prospective_t24_witness_timing_v39.sql","utf8");
-            let applyError;
-            try{await c.query(sql);}catch(e){applyError=e;}
+            const catalog=async(client)=>{
+              const q=await client.query(`
+                SELECT
+                  pg_catalog.to_regclass('clean.phase5_cd_pre_timing_profile_v39') IS NOT NULL AS v0123_table,
+                  pg_catalog.to_regprocedure('clean.phase5_cd_preview_prospective_pre_timing_v39(text,text,text,text,timestamptz,timestamptz)') IS NOT NULL AS v0123_preview,
+                  pg_catalog.to_regprocedure('clean.phase5_cd_pre_timing_profile_matches_v39(text,text,text,text,text)') IS NOT NULL AS v0124_match,
+                  pg_catalog.to_regprocedure('clean.phase5_cd_claim_signed_roster_prospective_v39(text[],text[],text,text,text,text,text,text,integer,integer)') IS NOT NULL AS v0124_claim,
+                  pg_catalog.to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NOT NULL AS v0125_profile,
+                  pg_catalog.to_regprocedure('clean.phase5_t24_witness_before_insert_v39()') IS NOT NULL AS witness_trigger,
+                  pg_catalog.to_regclass('clean.phase5_cd_pre_admission_receipt_v39') IS NOT NULL AS admission_receipt,
+                  pg_catalog.to_regprocedure('clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)') IS NOT NULL AS v0092_claim,
+                  pg_catalog.to_regclass('clean.phase5_cd_pre_task_v39') IS NOT NULL AS pre_task
+              `);
+              if(q.rowCount!==1)throw Error("HOLD_V0123_V0125_CATALOG_SHAPE");
+              return q.rows[0];
+            };
+            const applyOne=async(file,tag,allowed)=>{
+              const sql=readFileSync(file,"utf8");
+              try{await c.query(sql);}
+              catch(e){
+                const reason=allowed.find(x=>String(e?.message??"").includes(x))??"UNCLASSIFIED";
+                console.error("HOLD_"+tag+"_OWNER_APPLY_REASON="+reason);
+                throw Error("HOLD_"+tag+"_OWNER_APPLY_UNVERIFIED");
+              }
+            };
+            let state=await catalog(c);
+            if(!state.pre_task||!state.v0092_claim||!state.witness_trigger||!state.admission_receipt)
+              throw Error("HOLD_V0123_V0125_EXACT_PREDECESSOR_MISSING");
+            if(state.v0123_table!==state.v0123_preview)
+              throw Error("HOLD_V0123_PARTIAL_STATE");
+            if(state.v0124_match!==state.v0124_claim)
+              throw Error("HOLD_V0124_PARTIAL_STATE");
+            if(!state.v0123_table){
+              await applyOne(
+                "migrations/staged/V0123__phase5_cd_prospective_pre_timing_profile_preview_v39.sql",
+                "V0123",
+                ["P5_CD_V0123_EXPECTS_EXISTING_V0092_AND_NO_REPEAT"]
+              );
+              state=await catalog(c);
+              if(!state.v0123_table||!state.v0123_preview)throw Error("HOLD_V0123_OWNER_POSTFLIGHT_UNVERIFIED");
+              console.log("F008_F033_F060_V0123_PROTECTED_OWNER_ADOPTION_VERIFIED");
+            }
+            if(!state.v0124_match){
+              await applyOne(
+                "migrations/staged/V0124__phase5_cd_prospective_pre_timing_admission_v39.sql",
+                "V0124",
+                [
+                  "P5_CD_V0124_EXPECTS_INERT_V0123_PROFILE_AND_V0092",
+                  "P5_CD_V0124_QUEUE_OWNER_OR_PROFILE_CUSTODY",
+                  "P5_CD_V0124_TEMPORARY_SET_MEMBERSHIP_UNAVAILABLE",
+                  "P5_CD_V0124_TEMPORARY_SET_MEMBERSHIP_NOT_REVOKED",
+                  "P5_CD_V0124_PROFILE_FUNCTION_OWNER_OR_ACL_POSTFLIGHT"
+                ]
+              );
+              state=await catalog(c);
+              if(!state.v0124_match||!state.v0124_claim)throw Error("HOLD_V0124_OWNER_POSTFLIGHT_UNVERIFIED");
+              console.log("F008_F033_F060_V0124_PROTECTED_OWNER_ADOPTION_VERIFIED");
+            }
+            if(!state.v0125_profile){
+              await applyOne(
+                "migrations/staged/V0125__phase5_cd_prospective_t24_witness_timing_v39.sql",
+                "V0125",
+                [
+                  "P5_CD_V0125_EXACT_PRIOR_PROFILE_AND_WITNESS_REQUIRED",
+                  "P5_CD_V0125_RESTRICTED_EXISTING_ROLES_REQUIRED",
+                  "P5_CD_V0125_TEMPORARY_SET_UNAVAILABLE",
+                  "P5_CD_V0125_TEMPORARY_SET_NOT_REVOKED",
+                  "P5_CD_V0125_EXACT_WITNESS_PREDECESSOR_REQUIRED",
+                  "P5_CD_V0125_PROFILE_WITNESS_ACL_POSTFLIGHT"
+                ]
+              );
+            }
             await c.end().catch(()=>{});
             c=await connect();
             if(await installed(c)){
-              console.log("F008_F033_F060_V0125_PROTECTED_OWNER_ADOPTION_VERIFIED");
+              console.log("F008_F033_F060_V0123_V0124_V0125_PROTECTED_OWNER_STACK_VERIFIED");
               process.exit(0);
             }
-            if(applyError){
-              const allowed=[
-                "P5_CD_V0125_EXACT_PRIOR_PROFILE_AND_WITNESS_REQUIRED",
-                "P5_CD_V0125_RESTRICTED_EXISTING_ROLES_REQUIRED",
-                "P5_CD_V0125_TEMPORARY_SET_UNAVAILABLE",
-                "P5_CD_V0125_TEMPORARY_SET_NOT_REVOKED",
-                "P5_CD_V0125_EXACT_WITNESS_PREDECESSOR_REQUIRED",
-                "P5_CD_V0125_PROFILE_WITNESS_ACL_POSTFLIGHT"
-              ];
-              const reason=allowed.find(x=>String(applyError?.message??"").includes(x))??"UNCLASSIFIED";
-              console.error("HOLD_V0125_OWNER_APPLY_REASON="+reason);
-              throw Error("HOLD_V0125_OWNER_APPLY_UNVERIFIED");
-            }
-            throw Error("HOLD_V0125_OWNER_POSTFLIGHT_UNVERIFIED");
+            throw Error("HOLD_V0123_V0125_OWNER_STACK_POSTFLIGHT_UNVERIFIED");
           } finally {await c.end().catch(()=>{});}
           NODE
