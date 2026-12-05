@@ -213,7 +213,7 @@ jobs:
                 SELECT p.oid,p.proowner,p.prosecdef,p.provolatile,pg_catalog.pg_get_functiondef(p.oid) def
                 FROM pg_catalog.pg_proc p JOIN ns ON ns.oid=p.pronamespace
                 WHERE p.proname='phase5_cd_t24_witness_profile_v39'
-                  AND pg_catalog.pg_get_function_identity_arguments(p.oid)='bigint, text'
+                  AND pg_catalog.oidvectortypes(p.proargtypes)='bigint, text'
               ), trigger_fn AS (
                 SELECT p.oid,pg_catalog.pg_get_functiondef(p.oid) def
                 FROM pg_catalog.pg_proc p JOIN ns ON ns.oid=p.pronamespace
@@ -245,7 +245,13 @@ jobs:
                 (SELECT count(*)=1 AND bool_and(position('900' in def)>0) FROM trigger_fn) AS wider_window,
                 (SELECT count(*)=1 AND bool_and(position('interval ''3 minutes''' in def)=0) FROM trigger_fn) AS old_window_removed
             `);
-            if(q.rowCount!==1||Object.values(q.rows[0]).some(v=>v!==true))throw Error("HOLD_F008_F033_F060_V0125_PROTECTED_READBACK");
+            const allowed=["db_ok","version_ok","primary_ok","login_ok","fn_ok","owner_ok","fn_shape_ok","witness_execute_ok","create_revoked","profile_direct_revoked","receipt_direct_revoked","profile_bound","wider_window","old_window_removed"];
+            if(q.rowCount!==1||Object.keys(q.rows[0]).sort().join("|")!==[...allowed].sort().join("|"))throw Error("HOLD_F008_F033_F060_V0125_PROTECTED_READBACK_SHAPE");
+            const failed=allowed.filter(k=>q.rows[0][k]!==true);
+            if(failed.length){
+              console.error("HOLD_F008_F033_F060_V0125_PROTECTED_READBACK_FIELDS="+failed.join(","));
+              throw Error("HOLD_F008_F033_F060_V0125_PROTECTED_READBACK");
+            }
             await client.query("ROLLBACK"); rollback=true;
             console.log("F008_F033_F060_V0125_PROTECTED_READBACK_VERIFIED_NO_WRITES");
           } finally {

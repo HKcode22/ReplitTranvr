@@ -21,6 +21,7 @@ import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessCl
 import {withP6DayEpochReadSnapshot} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 import {publishP6OneConditionalPost,buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
+import {p6ReviewedPolicyMatchesRuntime,P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
 import {privateP6StandaloneT6PreReviewEnvelope} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 const commissionGit=vi.hoisted(()=>({head:""}));
 vi.mock("node:child_process",async original=>{
@@ -78,6 +79,23 @@ function fixture(){
  return {env,keys,scope,pre,native,post,daily};
 }
 function change(env:NodeJS.ProcessEnv,stem:string,patch:Record<string,unknown>){const p={...JSON.parse(Buffer.from(env[stem+"_BASE64"]!,"base64").toString()),...patch};return {...env,[stem+"_BASE64"]:b64(p),[stem+"_SHA256"]:sha(JSON.stringify(p))};}
+
+it("F007/F011/F048 exact main push may reuse historical study trust only inside nonpaid conditional commissioning",()=>{
+ const head="7".repeat(40),base={
+  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_RUN_ATTEMPT:"1",
+  GITHUB_SHA:head,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head,GITHUB_EVENT_NAME:"push",
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5b-conditional-post-commission.yml@refs/heads/main",
+  P6_CONDITIONAL_POST_CONFIRM:"VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER",
+  ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",P6_PRIVATE_POST_PARENT_ENABLED:"false",P5_POST_AUTO_DISPATCH_ENABLED:"false"
+ };
+ expect(p6ReviewedPolicyMatchesRuntime(base,P6_PHASE5B_REVIEWED_POLICY_ANCHOR)).toBe(true);
+ for(const patch of [
+  {GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/other.yml@refs/heads/main"},
+  {P6_CONDITIONAL_POST_CONFIRM:"PUBLISH_ONE_PROSPECTIVE_CONDITIONAL_POST_NO_PROVIDER"},
+  {ADB_AUTO_COLLECT:"1"},{V39_PHASE6_PROCESS_ARMED:"1"},{P6_PRIVATE_POST_PARENT_ENABLED:"true"},
+  {P5_POST_AUTO_DISPATCH_ENABLED:"true"},{GITHUB_EVENT_NAME:"pull_request"},{GITHUB_SHA:"8".repeat(40)}
+ ]) expect(p6ReviewedPolicyMatchesRuntime({...base,...patch},P6_PHASE5B_REVIEWED_POLICY_ANCHOR)).toBe(false);
+});
 
 describe("exact protected prospective conditional compiler",()=>{
  it("deterministically binds existing policies, all six keys and unchanged frozen science",()=>{
@@ -697,6 +715,12 @@ it("F007/F011/F048 session-bound restricted readers retain exact endpoint and ve
  expect(conditionalCommissionFailure("RESTRICTED_READERS",Error("HOLD_P6_DAY_EPOCH_INDEX_NOT_RESTRICTED_REAL_NEON_PG16_ROLE_OR_ACL"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESTRICTED_READERS_PRIVATE_READER_ROLE_ACL");
  expect(conditionalCommissionFailure("RESTRICTED_READERS",Error("REFUSED_P5_STAGE28_CROSS_GROUP_OR_ADMIN_RUNTIME_MEMBERSHIP"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESTRICTED_READERS_SOURCE_ROLE_MEMBERSHIP");
  expect(conditionalCommissionFailure("RESTRICTED_READERS",Error("REFUSED_P5_STAGE28_NON_ISOLATED_ROLE_PRIVILEGE_MATRIX"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESTRICTED_READERS_SOURCE_ROLE_ACL");
+});
+
+it("F007/F011/F048 owner admission preserves fixed current-main refusal categories",()=>{
+ expect(conditionalCommissionFailure("OWNER_ADMISSION",Error("HOLD_P6_CONDITIONAL_POST_COMMISSION_EXACT_NONPAID_MAIN_OWNER_SCOPE"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_OWNER_ADMISSION_OWNER_SCOPE");
+ expect(conditionalCommissionFailure("OWNER_ADMISSION",Error("HOLD_P6_CONDITIONAL_POST_COMMISSION_CURRENT_MAIN_DRIFT"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_OWNER_ADMISSION_CURRENT_MAIN_DRIFT");
+ expect(conditionalCommissionFailure("OWNER_ADMISSION",Error("HOLD_P6_CONDITIONAL_POST_COMMISSION_MAIN_READBACK_TOKEN"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_OWNER_ADMISSION_MAIN_READBACK_TOKEN");
 });
 
 it("F007/F011/F048 resolver admission preserves only finite nonsecret failure categories",()=>{
