@@ -68,7 +68,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Conditional producer signatures clocks scope and workflow contracts
@@ -135,7 +135,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Verify existing PRE lane key custody
@@ -239,7 +239,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Verify exact prospective conditional group and publish existing POST route
