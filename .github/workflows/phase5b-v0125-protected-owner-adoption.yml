@@ -11,7 +11,34 @@ concurrency:
   group: phase5b-v0125-protected-owner-adoption
   cancel-in-progress: false
 jobs:
+  source-endpoint-fingerprint:
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      endpoint_sha256: ${{ steps.endpoint.outputs.endpoint_sha256 }}
+    env:
+      V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+    steps:
+      - id: endpoint
+        shell: bash
+        run: |
+          set +x
+          set -Eeuo pipefail
+          test -n "$V39_P5_SOURCE_DATABASE_URL"
+          node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
+          import {createHash} from "node:crypto";
+          const u=new URL(process.env.V39_P5_SOURCE_DATABASE_URL);
+          if(!["postgres:","postgresql:"].includes(u.protocol)||u.pathname!=="/neondb"||(u.port!==""&&u.port!=="5432"))
+            throw Error("HOLD_V0125_SOURCE_ENDPOINT_SCOPE");
+          const [label,...suffix]=u.hostname.toLowerCase().split(".");
+          const canonical=[label.replace(/-pooler$/,""),...suffix].join(".");
+          if(!/^ep-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.neon\.tech$/.test(canonical))throw Error("HOLD_V0125_SOURCE_ENDPOINT_SCOPE");
+          const id=canonical+"|neondb|5432";
+          console.log("endpoint_sha256="+createHash("sha256").update(id).digest("hex"));
+          NODE
   adopt-v0125:
+    needs: source-endpoint-fingerprint
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     environment: phase2g-paid
     runs-on: ubuntu-latest
@@ -23,6 +50,7 @@ jobs:
       P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
       P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
       P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED || 'false' }}
+      EXPECTED_SOURCE_ENDPOINT_SHA256: ${{ needs.source-endpoint-fingerprint.outputs.endpoint_sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,6 +75,7 @@ jobs:
           node --input-type=module <<'NODE'
           import pg from "pg";
           import {readFileSync} from "node:fs";
+          import {createHash} from "node:crypto";
           const {Client}=pg;
           const raw=process.env.DATABASE_URL;
           const u=new URL(raw);
@@ -55,6 +84,11 @@ jobs:
              [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding","connect_timeout","application_name"].includes(k))||
              (u.searchParams.has("channel_binding")&&u.searchParams.get("channel_binding")!=="require"))
             throw Error("HOLD_V0125_OWNER_DATABASE_SCOPE");
+          const [label,...suffix]=u.hostname.toLowerCase().split(".");
+          const canonical=[label.replace(/-pooler$/,""),...suffix].join(".");
+          const endpointSha=createHash("sha256").update(canonical+"|neondb|5432").digest("hex");
+          if(!/^[a-f0-9]{64}$/.test(process.env.EXPECTED_SOURCE_ENDPOINT_SHA256??"")||endpointSha!==process.env.EXPECTED_SOURCE_ENDPOINT_SHA256)
+            throw Error("HOLD_V0125_OWNER_SOURCE_ENDPOINT_MISMATCH");
           u.searchParams.set("sslmode","verify-full");
           const safeUrl=u.toString();
           const connect=async()=>{
@@ -117,7 +151,19 @@ jobs:
               console.log("F008_F033_F060_V0125_PROTECTED_OWNER_ADOPTION_VERIFIED");
               process.exit(0);
             }
-            if(applyError) throw Error("HOLD_V0125_OWNER_APPLY_UNVERIFIED");
+            if(applyError){
+              const allowed=[
+                "P5_CD_V0125_EXACT_PRIOR_PROFILE_AND_WITNESS_REQUIRED",
+                "P5_CD_V0125_RESTRICTED_EXISTING_ROLES_REQUIRED",
+                "P5_CD_V0125_TEMPORARY_SET_UNAVAILABLE",
+                "P5_CD_V0125_TEMPORARY_SET_NOT_REVOKED",
+                "P5_CD_V0125_EXACT_WITNESS_PREDECESSOR_REQUIRED",
+                "P5_CD_V0125_PROFILE_WITNESS_ACL_POSTFLIGHT"
+              ];
+              const reason=allowed.find(x=>String(applyError?.message??"").includes(x))??"UNCLASSIFIED";
+              console.error("HOLD_V0125_OWNER_APPLY_REASON="+reason);
+              throw Error("HOLD_V0125_OWNER_APPLY_UNVERIFIED");
+            }
             throw Error("HOLD_V0125_OWNER_POSTFLIGHT_UNVERIFIED");
           } finally {await c.end().catch(()=>{});}
           NODE
