@@ -19,7 +19,7 @@ import {postSocketPaths,openP7LocalConditionalPostTransport,listenP7PostRole,cal
 import {requirePhase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock,preflightP7ConditionalBundleStore,openP6ConditionalPostReadResources} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {withP6DayEpochReadSnapshot} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
-import {publishP6OneConditionalPost,buildP6ConditionalPostPacket,conditionalPostLogicalPath} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
+import {publishP6OneConditionalPost,buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
 import {privateP6StandaloneT6PreReviewEnvelope} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 const commissionGit=vi.hoisted(()=>({head:""}));
