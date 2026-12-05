@@ -56,7 +56,7 @@ export function conditionalCommissionFailure(stage:unknown,error:unknown):string
 export const CONDITIONAL_COMMISSION_ARTIFACT="conditional-post-commission.json";
 export async function admitConditionalCommission(e:NodeJS.ProcessEnv,publication=false){
  const hosted=publication&&e.GITHUB_ACTOR==="github-actions[bot]"&&e.GITHUB_TRIGGERING_ACTOR==="github-actions[bot]";
- if(e.GITHUB_ACTIONS!=="true"||e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||e.GITHUB_REF!=="refs/heads/main"||e.GITHUB_EVENT_NAME!=="workflow_dispatch"||e.GITHUB_RUN_ATTEMPT!=="1"||
+ if(e.GITHUB_ACTIONS!=="true"||e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||e.GITHUB_REF!=="refs/heads/main"||!["workflow_dispatch","push"].includes(e.GITHUB_EVENT_NAME??"")||e.GITHUB_RUN_ATTEMPT!=="1"||
   (!hosted&&(e.GITHUB_ACTOR!=="HKcode22"||e.GITHUB_TRIGGERING_ACTOR!=="HKcode22"||publication&&e.P6_CONDITIONAL_POST_DAY==="8"&&e.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED==="1"))||e.GITHUB_WORKFLOW_REF!=="HKcode22/ReplitTranvr/.github/workflows/phase5b-conditional-post-commission.yml@refs/heads/main"||
   !/^[a-f0-9]{40}$/.test(e.GITHUB_SHA??"")||e.GITHUB_SHA!==e.P6_CONDITIONAL_POST_EXPECTED_MAIN_SHA||!/^\d{5,25}$/.test(e.GITHUB_RUN_ID??"")||
   e.P6_CONDITIONAL_POST_CONFIRM!==(publication?"PUBLISH_ONE_PROSPECTIVE_CONDITIONAL_POST_NO_PROVIDER":"VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER")||e.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||e.P5_POST_AUTO_DISPATCH_ENABLED!=="false"||
