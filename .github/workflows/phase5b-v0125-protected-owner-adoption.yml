@@ -104,7 +104,7 @@ jobs:
                 SELECT p.oid,p.proowner,p.prosecdef,p.provolatile,pg_catalog.pg_get_functiondef(p.oid) def
                 FROM pg_catalog.pg_proc p JOIN ns ON ns.oid=p.pronamespace
                 WHERE p.proname='phase5_cd_t24_witness_profile_v39'
-                  AND pg_catalog.pg_get_function_identity_arguments(p.oid)='bigint, text'
+                  AND pg_catalog.oidvectortypes(p.proargtypes)='bigint, text'
               ), w AS (
                 SELECT p.oid,pg_catalog.pg_get_functiondef(p.oid) def
                 FROM pg_catalog.pg_proc p JOIN ns ON ns.oid=p.pronamespace
