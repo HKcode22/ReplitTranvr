@@ -4,7 +4,7 @@
  * dispatch, or Phase6 GO. Reuse existing separately restricted roles. */
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {readP6DayEpochRestrictedReaderClock,readP6DayEpochRestrictedPublisherClock} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
-import {digestP5Stage24ReviewedReceipt} from "./phase5T24WitnessedLaterHorizonGuard_v39.ts";
+import {digestP5Stage24ReviewedReceipt,p5Stage24ReceiptEarlyWindowMs} from "./phase5T24WitnessedLaterHorizonGuard_v39.ts";
 export const P6_T24_CUSTODY_SCHEMA="v39.phase6.t24-witness-custody-ed25519.v1";
 const AUD="HKcode22/ReplitTranvr:PHASE6_T24_WITNESS_CUSTODY_ONLY";
 const DOMAIN="HKcode22/ReplitTranvr:PHASE6_T24_WITNESS_CUSTODY:v1\n";
@@ -65,13 +65,13 @@ export function verifyP6T24WitnessCustody({trust,wire,packetBytes,observedDbCloc
   c.schema!=="v39.phase5.unsigned-t24-stage24-handoff.v1"||c.status!=="DURABLE_T24_RECEIPT_CANDIDATE_AWAITING_INDEPENDENT_REVIEW"||
   c.reviewedByIndependentAuthority!==false||c.mayLaunchLaterPreAutomatically!==false||c.providerCalls!==0||
   !keys(w,["schema","snapshotId","flightInstanceId","selectedTNativeUtc","frozenT24CutoffUtc","expectedSelectedTVersion","t24OriginalFidsSha256","t24SourceQueryDigestSha256","t24FrameSha256","t24ConfigSha256","witnessDbObservedAtUtc","stage17PostCommitReadbackAtUtc","receiptSha256"])||
-  w.schema!=="v39.phase5.stage24.externally-reviewed-stage17-receipt.v1"||w.flightInstanceId!==trust.flightInstanceId||
+  !["v39.phase5.stage24.externally-reviewed-stage17-receipt.v1","v39.phase5.stage24.externally-reviewed-stage17-receipt.v2"].includes(w.schema)||w.flightInstanceId!==trust.flightInstanceId||
   typeof w.snapshotId!=="string"||!/^[1-9][0-9]{0,17}$/.test(w.snapshotId)||
   w.expectedSelectedTVersion!==trust.expectedSelectedTVersion||w.t24FrameSha256!==trust.expectedFrameSha256||w.t24ConfigSha256!==trust.expectedConfigSha256||
   ![w.t24OriginalFidsSha256,w.t24SourceQueryDigestSha256,w.receiptSha256].every(x=>SHA.test(x??""))||
   w.receiptSha256!==r.receiptSha256||digestP5Stage24ReviewedReceipt(w)!==w.receiptSha256)fail("CANDIDATE_SCOPE_OR_DIGEST_DRIFT");
  const cutoff=utc(w.frozenT24CutoffUtc),observed=utc(w.witnessDbObservedAtUtc),readback=utc(w.stage17PostCommitReadbackAtUtc);
- if(utc(w.selectedTNativeUtc)-cutoff!==86400000||observed<cutoff-180000||observed>=cutoff-2000||
+ if(utc(w.selectedTNativeUtc)-cutoff!==86400000||observed<cutoff-p5Stage24ReceiptEarlyWindowMs(w.schema)||observed>=cutoff-2000||
   readback<observed||readback>=cutoff||readback>reviewed)fail("NOT_ORIGINAL_PRECUTOFF_READBACK");
  return {review:r,receipt:w};
 }

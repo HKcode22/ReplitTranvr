@@ -34,7 +34,7 @@ const iso=(s:unknown,name:string):number=>{
  return n;
 };
 export interface P5Stage24ReviewedT24Receipt {
- schema:"v39.phase5.stage24.externally-reviewed-stage17-receipt.v1";
+ schema:"v39.phase5.stage24.externally-reviewed-stage17-receipt.v1"|"v39.phase5.stage24.externally-reviewed-stage17-receipt.v2";
  snapshotId:string;
  flightInstanceId:string;
  selectedTNativeUtc:string;
@@ -71,13 +71,22 @@ export function digestP5Stage24ReviewedReceipt(
  return createHash("sha256").update(versioned(
   receipt as P5Stage24ReviewedT24Receipt)).digest("hex");
 }
+/** The version is included in the exact receipt digest and independent
+ * custody signature. V2 is issued only by the prospective Stage14/V0125
+ * witness chain. Both versions still require the actual persisted row.
+ * Never reinterpret an existing V1 receipt using the wider geometry. */
+export function p5Stage24ReceiptEarlyWindowMs(schema:unknown):number{
+ if(schema==="v39.phase5.stage24.externally-reviewed-stage17-receipt.v1")return 180_000;
+ if(schema==="v39.phase5.stage24.externally-reviewed-stage17-receipt.v2")return 900_000;
+ return deny("MISSING_INDEPENDENT_T24_REVIEW_RECEIPT");
+}
 /** Input row MUST be obtained by actual DB SELECT, not an arbitrary payload. */
 export function verifyP5Stage24WitnessedFrozenT(
  witnessRow:Record<string,unknown>,
  r:P5Stage24ReviewedT24Receipt,
  expected:P5Stage24WitnessExpectation
 ):{snapshotId:string;anchorUtc:string;stage17ReadbackUtc:string}{
- if(!r||r.schema!=="v39.phase5.stage24.externally-reviewed-stage17-receipt.v1"||
+ if(!r||!["v39.phase5.stage24.externally-reviewed-stage17-receipt.v1","v39.phase5.stage24.externally-reviewed-stage17-receipt.v2"].includes(r.schema)||
    !POS.test(r.snapshotId??"")||!ID.test(r.flightInstanceId??"")||
    ![r.t24OriginalFidsSha256,r.t24SourceQueryDigestSha256,
      r.t24FrameSha256,r.t24ConfigSha256,r.receiptSha256].every(x=>
@@ -102,7 +111,7 @@ export function verifyP5Stage24WitnessedFrozenT(
     r.t24FrameSha256!==expected.expectedFrameSha256||
     r.t24ConfigSha256!==expected.expectedConfigSha256)
   deny("REVIEW_T24_NATIVE_ANCHOR_OR_PARTITION_CHANGED");
- if(witness<t24-180000||witness>=t24-2000||
+ if(witness<t24-p5Stage24ReceiptEarlyWindowMs(r.schema)||witness>=t24-2000||
     readback<witness||readback>=t24||
     readback>=cutoff)
   deny("REVIEWED_WITNESS_NOT_DURABLE_BEFORE_T24_CUTOFF");

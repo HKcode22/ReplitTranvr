@@ -290,6 +290,8 @@ function validateP5CdGithubFence(
 }
 
 export interface P5Stage14SingleFlightPreResult{
+ /** In-process handoff to Stage17 only; never serialized as public evidence. */
+ readonly privateProspectiveTimingPolicy?:P5CdProspectivePreTimingPolicyV1;
  schema:"v39.phase5.stage14.single-bound-flight-pre-writer.v1";
  status:"ONE_SOURCE_BOUND_PROSPECTIVE_PRE_SAVED_NOT_SCIENTIFIC_FREEZE";
  identityEvidenceTier:P5Stage14IdentityTier;
@@ -583,11 +585,15 @@ export async function persistP5V0079SingleBoundFlightPre(
   hold("CI_AND_GITHUB_QUEUE_FENCE_MUST_BE_DISJOINT");
  const release=validateP5CdGithubFence(options?.realV0088QueueFenceGh,
   options?.amendmentENativeRouteBoundGh===true,p.horizon,options?.authenticatedT24RosterSha256);
+ const allowedT24TimingCi=p.horizon==="T-24h"&&options?.realV0088QueueFenceCi!==undefined&&
+  process.env.V39_P5_CD_T24_QUEUE_REAL_PG16==="1"&&process.env.V39_P5_CD_V0088_STAGE14_CI==="1"&&
+  process.env.GITHUB_ACTIONS==="true"&&process.env.DATABASE_URL==="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable"&&
+  process.env.V39_PHASE6_PROCESS_ARMED==="0"&&process.env.ADB_AUTO_COLLECT==="0"&&
+  !process.env.AERODATABOX_API_KEY&&!process.env.RAPIDAPI_KEY&&!process.env.AERODATABOX_WEBHOOK_SECRET;
  if(options?.disposableProspectiveTimingPolicy&&
-    (!allowedCi||options.realV0088QueueFenceGh||options.disposableCdQueueFence||p.horizon==="T-24h"))
+    ((!allowedCi&&!allowedT24TimingCi)||options.realV0088QueueFenceGh||options.disposableCdQueueFence))
   hold("PROSPECTIVE_TIMING_CI_REQUIRES_LOCAL_LATER_PRESERVATION");
- const timing=p.horizon==="T-24h"?undefined:
-  release?.prospectiveTimingPolicy??options?.disposableProspectiveTimingPolicy;
+ const timing=release?.prospectiveTimingPolicy??options?.disposableProspectiveTimingPolicy;
  if(timing&&timing.manifestSha256!==p.manifestSha256)hold("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
  // A real GH queue fence is not permission to invent the separate later
  // missing-T24 protocol at the writer boundary.
@@ -645,9 +651,12 @@ export async function persistP5V0079SingleBoundFlightPre(
    // Reuse the existing restricted V0124 function; no raw table grant,
    // new policy or inference from a claimed row. Verify once inside the
    // same serializable writer transaction before the existing task fence.
-   const installed=await c.query("SELECT clean.phase5_cd_pre_timing_profile_matches_v39($1,$2,$3,$4,$5) AS ok",
+   const installed=await c.query("SELECT clean.phase5_cd_pre_timing_profile_matches_v39($1,$2,$3,$4,$5) AS ok"+
+    (p.horizon==="T-24h"?",to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NOT NULL AS t24_witness_timing_installed":""),
     [timing.manifestSha256,timing.protocolSha256,timing.policySha256,timing.reviewSha256,timing.reviewerFingerprintSha256]);
    if(installed.rowCount!==1||installed.rows[0]?.ok!==true)hold("PROSPECTIVE_TIMING_PROFILE_NOT_INSTALLED_OR_MISMATCHED");
+   if(p.horizon==="T-24h"&&installed.rows[0]?.t24_witness_timing_installed!==true)
+    hold("PROSPECTIVE_T24_WITNESS_TIMING_NOT_INSTALLED");
   }
   due(cutoff,first,p,timing);
   let lastWriteClock=first.getTime();
@@ -840,7 +849,7 @@ export async function persistP5V0079SingleBoundFlightPre(
     post.getTime()>=cutoff.getTime())
     hold("POST_COMMIT_LATE_OR_UNVERIFIED_QUARANTINE_NO_RETRY");
   if(preserved&&preserve)await verifyPhase7PreFragmentReadback(preserve.reader,preserve.expectedReaderRole,preserved);
-  return {
+  const result:P5Stage14SingleFlightPreResult={
    schema:"v39.phase5.stage14.single-bound-flight-pre-writer.v1",
    status:"ONE_SOURCE_BOUND_PROSPECTIVE_PRE_SAVED_NOT_SCIENTIFIC_FREEZE",
    identityEvidenceTier:p.identityEvidenceTier??"PROVIDER_NATIVE_OPERATING_LEG",
@@ -866,6 +875,7 @@ export async function persistP5V0079SingleBoundFlightPre(
    actualOnlyWheelsOffAndOutcomeCertified:false,
    phase5FreezePassed:false,phase6PaidGo:false
   };
+  return timing&&p.horizon==="T-24h"?Object.defineProperty(result,"privateProspectiveTimingPolicy",{value:timing,enumerable:false}):result;
  }catch(e){
   if(beginAttempted&&!commitAttempted){
    // PostgreSQL 40001 from a pre-COMMIT statement aborts this transaction.
