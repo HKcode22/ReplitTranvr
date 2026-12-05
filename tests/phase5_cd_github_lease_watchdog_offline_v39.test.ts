@@ -321,12 +321,10 @@ describe("Phase5 independent V0087 queue lease watchdog (NO provider)",()=>{
       if(sql.includes("pg_catalog.pg_roles auth CROSS JOIN"))return rows([{
        db:"neondb",ver:"160000",effective_role:login,session_login:login,
        login_enabled:true,login_superuser:false,login_admin:false,login_bypass_rls:false,
-       group_login_enabled:false,group_inherits:false,can_set_role:true
+       group_login_enabled:false,group_inherits:false,can_set_role:true,
+       direct_memberships:[{target_role:group,admin_option:false,set_option:true,inherit_option:false}],
+       reachable_groups:groups.map(rolname=>({rolname,can_set:rolname===group,inherits:false}))
       }]);
-      if(sql.includes("FROM pg_catalog.pg_auth_members"))return rows([{
-       target_role:group,admin_option:false,set_option:true,inherit_option:false
-      }]);
-      if(sql.includes("pg_has_role(session_user,r.oid"))return rows(groups.map(rolname=>({rolname,can_set:rolname===group,inherits:false})));
       if(sql==="SET ROLE "+group)return rows([]);
       if(sql.includes("AS can_write_pre"))return rows([{
        effective_role:group,session_login:login,can_write_pre:true,can_write_witness:false,
@@ -350,7 +348,8 @@ describe("Phase5 independent V0087 queue lease watchdog (NO provider)",()=>{
     expect(sqls.filter(sql=>sql==="SET ROLE "+group)).toHaveLength(1);
     expect(sqls.filter(sql=>sql.includes(" AS can_reap,"))).toHaveLength(1);
     expect(sqls.filter(sql=>sql.startsWith("SELECT task_id::text,new_state"))).toHaveLength(outcome==="permission_denied"?0:1);
-    expect(sqls).toHaveLength(outcome==="permission_denied"?6:7);
+    expect(sqls.filter(sql=>sql.includes("AS direct_memberships")&&sql.includes("AS reachable_groups"))).toHaveLength(1);
+    expect(sqls).toHaveLength(outcome==="permission_denied"?4:5);
     expect(destroy).toHaveBeenCalledTimes(1);
     expect(destroy).toHaveBeenCalledWith(true);
     expect(pool.end).toHaveBeenCalledTimes(1);
