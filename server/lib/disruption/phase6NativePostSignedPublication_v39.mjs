@@ -10,7 +10,7 @@ import {hydrateP6DayEpochFullRegistriesReadOnly} from "./phase6DayEpochFullRegis
 import {inspectP6DayEpochExistingShardSemanticsNoGo} from "./phase6DayEpochOriginalSemanticHandoff_v39.mjs";
 import {P6_SOURCE_POST_REVIEW_SCHEMA,P6_SOURCE_POST_REVIEW_AUDIENCE,signedP6PrivateSourcePostReviewBytes,verifyP6ExternalSourcePostReview,readP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostReadOnce_v39.mjs";
 import {publishP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostPublisherOnce_v39.mjs";
-import {readP6DayEpochRestrictedReaderClock,P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EPOCH_REVIEW_AUDIENCE,p6DayEpochReviewPreimage,validateP6DayEpochIndexBytes,verifyP6DayEpochExternalReview,publishP6DayEpochIndexRevisionOnce} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
+import {readP6DayEpochRestrictedReaderClock,P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EPOCH_REVIEW_AUDIENCE,p6DayEpochReviewPreimage,validateP6DayEpochIndexBytes,verifyP6DayEpochExternalReview,publishP6DayEpochIndexRevisionOnce,withP6DayEpochReadSnapshot} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
 import {admitP5FuturePostFrozenForReadOnly} from "./phase5FuturePostGithubReadonlyRelease_v39.ts";
 import {verifyP5FuturePostReviewedFrame,auditP5FuturePostActualPriorPreBatch,readP5ActualPostPre} from "./phase5V0083FuturePostOriginalDb_v39.ts";
 import {readP6ConditionalPostBinding,readP6StandaloneT6PostBinding} from "./phase6ConditionalPostRequestBinding_v39.ts";
@@ -224,41 +224,48 @@ export function buildP6PostDayAppend({currentDay:x,signedPacket:b,receipt,author
 /** Exact stable path observation, metadata only until independent signature
  * and expiry checks. Existing packet bytes, not a newly chosen anchor or
  * newly issued signature, are the only allowed recovery input. */
-async function readExistingNativePost({readerClient,trust,authority,requestSha256}){
- const path="data-collection/phase5/frozen/post_"+requestSha256+".json";
- if(!H.test(requestSha256??""))hold("INVALID_RECOVERY_REQUEST_DIGEST");
- let tx=false,row,now;
- try{
-  await readerClient.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
-  await readerClient.query("SET LOCAL statement_timeout='8000ms'");
-  now=await readP6DayEpochRestrictedReaderClock(readerClient,trust.expectedReaderSessionLogin);
+export async function readP6ExistingPostAtPath({readerClient,trust,path}){
+ if(!/^data-collection\/phase5\/frozen\/post_(?:conditional_)?[a-f0-9]{64}\.json$/.test(path??""))
+  hold("INVALID_RECOVERY_REQUEST_PATH");
+ const meta=await withP6DayEpochReadSnapshot(readerClient,"review",async()=>{
+  const now=await readP6DayEpochRestrictedReaderClock(readerClient,trust.expectedReaderSessionLogin);
   const q=await readerClient.query("SELECT run_day_index,shard_index,kind,content_sha256,manifest_sha256,rights_sha256,reviewed_code_sha,retention_not_after_utc FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[path]);
-  if(q.rowCount===0){await readerClient.query("ROLLBACK");tx=false;return null;}
+  if(q.rowCount===0&&q.rows.length===0)return null;
   if(q.rowCount!==1||q.rows.length!==1)hold("AMBIGUOUS_STABLE_POST_PATH");
-  row=q.rows[0];
+  const row=q.rows[0];
   if(row.kind!=="POST_PACKET"||!H.test(row.content_sha256??"")||row.manifest_sha256!==trust.manifestSha256||
      row.rights_sha256!==trust.rightsSha256||row.reviewed_code_sha!==trust.reviewedCodeSha||
      !Number.isSafeInteger(row.run_day_index)||row.run_day_index<1||row.run_day_index>31||
      !Number.isSafeInteger(row.shard_index)||row.shard_index<1||row.shard_index>100000)
-    hold("EXISTING_STABLE_PATH_SCOPE_DRIFT");
+   hold("EXISTING_STABLE_PATH_SCOPE_DRIFT");
   const expires=new Date(row.retention_not_after_utc).getTime();
   if(!Number.isFinite(expires))hold("EXISTING_STABLE_PATH_EXPIRY_UNKNOWN");
-  await readerClient.query("ROLLBACK");tx=false;
-  if(expires<=utc(now))return {status:"POST_PHYSICAL_REQUEST_ALREADY_EXPIRED_NO_REPLAY"};
- }finally{if(tx)await readerClient.query("ROLLBACK").catch(()=>{});}
- const stored=await readP6StoredPrivateReviewOnce({client:readerClient,trust,scope:ro,
+  return {row,expired:expires<=utc(now)};
+ },hold);
+ if(!meta)return null;
+ if(meta.expired)return {status:"POST_PHYSICAL_REQUEST_ALREADY_EXPIRED_NO_REPLAY"};
+ const row=meta.row,stored=await readP6StoredPrivateReviewOnce({client:readerClient,trust,scope:ro,
   selector:{kind:"POST",runDayIndex:row.run_day_index,shardIndex:row.shard_index,logicalPath:path,contentSha256:row.content_sha256}});
  const receipt=await readP6PrivateSourcePostOnce(readerClient,stored.pins,stored.wire,stored.publicKeyPem);
- const packet=JSON.parse(receipt.privateBytes.toString("utf8")),d=packet.reviewed,b=packet.nativePostSourceBinding;
+ const packet=JSON.parse(receipt.privateBytes.toString("utf8")),d=packet.reviewed;
  if(packet.schema!=="v39.phase5.github-future-post-reviewed-release.v1"||packet.approvedCodeSha!==trust.reviewedCodeSha||
     packet.independentSourceContentsUseAndRESTReleaseAttested!==true||d?.independentFuturePostRequestAndRightsReview!==true||
-    d.requestSha256!==requestSha256||d.runDayIndex!==row.run_day_index||d.manifestSha256!==trust.manifestSha256||
-    d.reviewedSourceRightsSha256!==trust.rightsSha256||!b||
+    !H.test(d.requestSha256??"")||d.runDayIndex!==row.run_day_index||d.manifestSha256!==trust.manifestSha256||
+    d.reviewedSourceRightsSha256!==trust.rightsSha256)
+  hold("EXISTING_POST_PACKET_IS_NOT_EXACT_PROTECTED_BINDING_NO_REPLAY");
+ return {status:"EXACT_EXISTING_POST",stored,receipt,packet};
+}
+async function readExistingNativePost({readerClient,trust,authority,requestSha256}){
+ if(!H.test(requestSha256??""))hold("INVALID_RECOVERY_REQUEST_DIGEST");
+ const original=await readP6ExistingPostAtPath({readerClient,trust,path:"data-collection/phase5/frozen/post_"+requestSha256+".json"});
+ if(!original||original.status!=="EXACT_EXISTING_POST")return original;
+ const {packet}=original,d=packet.reviewed,b=packet.nativePostSourceBinding;
+ if(d.requestSha256!==requestSha256||!b||packet.conditionalPostSourceBinding!==undefined||packet.standaloneT6PostSourceBinding!==undefined||
     b.schema!=="v39.phase6.native-post-source-binding.v1"||b.policySha256!==authority.expectedPolicySha256||
     !H.test(b.sourceRegistrySha256??"")||!H.test(b.queryDigestSha256??"")||
     !/^data-collection\/phase5\/frozen\/source_[A-Za-z0-9_.-]{8,125}\.json$/.test(b.sourceRegistryPath??""))
   hold("EXISTING_POST_PACKET_IS_NOT_EXACT_PROTECTED_BINDING_NO_REPLAY");
- return {status:"EXACT_EXISTING_NATIVE_POST",stored,receipt,packet};
+ return {...original,status:"EXACT_EXISTING_NATIVE_POST"};
 }
 async function recheckAnchor({sourcePool,trust,d,queryDigest,reviewClock}){
  const actual=await auditP5FuturePostActualPriorPreBatch(sourcePool,{manifestSha256:trust.manifestSha256,runDayIndex:d.runDayIndex,
