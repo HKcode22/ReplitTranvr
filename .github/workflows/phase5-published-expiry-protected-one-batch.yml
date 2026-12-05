@@ -41,9 +41,12 @@ env:
   P5_RECURRING_EXPIRY_READER_URL: ''
   P5_EXPIRY_RECEIVER_AUTH_TOKEN: ''
 jobs:
+  # Legacy published receiver is not a dependency of native GitHub retention.
+  # Unknown or enabled native backstop must never invoke the old deployment.
   protected-one-batch:
     if: >-
       ${{ github.ref == 'refs/heads/main' &&
+          vars.P6_FULL_RETENTION_BACKSTOP_ENABLED == 'false' &&
           inputs.confirm == 'APPLY_ONE_REVIEWED_DECLARED_EXPIRY_ONLY_BATCH_NO_PROVIDER_NO_GO' &&
           inputs.approved_main_sha == github.sha &&
           inputs.approved_deployed_sha == vars.P5_EXPIRY_RECEIVER_DEPLOYED_SOURCE_SHA }}

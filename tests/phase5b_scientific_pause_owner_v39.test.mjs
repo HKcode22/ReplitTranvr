@@ -71,6 +71,8 @@ if(a[0]==="api"){
   if(c.runPages&&Object.hasOwn(c.runPages,status))done(c.runPages[status]);
   const runs=s.active.filter(x=>x.status===status);
   if(c.repoQueuedIncomplete&&status==="queued")done({total_count:runs.length+1,workflow_runs:runs});
+  if(c.repoPostPauseIncomplete&&s.runReads>5&&status==="in_progress")
+    done({total_count:runs.length+1,workflow_runs:runs});
   done({total_count:c.badRuns?101:c.badRunsAt===s.runReads?runs.length+1:runs.length,workflow_runs:runs});
  }
 }
@@ -321,11 +323,9 @@ test("T156 malformed, incomplete, duplicate or unknown active metadata still hol
   ["{\"total_count\":0,\"workflow_runs\":[]}\n{\"total_count\":0,\"workflow_runs\":[]}","JSON_DOCUMENT_COUNT"],
   [[],"RESPONSE_OBJECT"],
   [{total_count:"0",workflow_runs:[]},"COUNT_TYPE"],
-  [{total_count:101,workflow_runs:[]},"COUNT_BOUND"],
   [{total_count:-1,workflow_runs:[]},"COUNT_BOUND"],
   [{total_count:0.5,workflow_runs:[]},"COUNT_BOUND"],
   [{total_count:0,workflow_runs:null},"RUNS_ARRAY"],
-  [{total_count:2,workflow_runs:[child]},"INCOMPLETE_PAGE"],
   [page(null),"RUN_OBJECT"],
   [page({...child,id:"430"}),"RUN_ID"],
   [page({...child,id:0}),"RUN_ID"],
@@ -355,6 +355,49 @@ test("T156 conflicting run identity across complete active pages cannot be dedup
   assert.match(r.stderr,/ACTIVE_SNAPSHOT_RECHECK status=all attempt=3 reason=RUN_IDENTITY_DRIFT/);
   assert.equal(r.actual.runReads,15);assert.deepEqual(r.actual.vars,r.initial);
  }
+});
+
+// Dec4 owner cutover stopped at POST_PAUSE_ACTIVE_SNAPSHOT when unrelated
+// in-progress repo metadata repeatedly reported an incomplete page.
+test("T137 F034/F041 exact premerge paused verification recovers incomplete repo snapshot via all five complete workflow pages",()=>{
+ const verify="VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION";
+ const child=row(460,"phase5-one-signed-day-source-child-dispatch.yml");
+ for(const relevant of [false,true]){
+  const r=execute(s=>{
+   alreadyPaused(s);s.config.repoPostPauseIncomplete=true;
+   s.active=[row(461,"v39-phase0-offline.yml"),...(relevant?[child]:[])];
+  },verify);
+  assert.equal(r.status,0,r.stderr+r.stdout);
+  assert.equal(r.receipt.drainState,relevant?"DRAINING":"QUIESCENT");
+  assert.deepEqual(r.receipt.activeAfter.map(x=>x.id),relevant?[460]:[]);
+  assert.equal(r.actual.scopedReads,5);
+  assert.match(r.stderr,/ACTIVE_SNAPSHOT_RECHECK status=in_progress attempt=1 reason=INCOMPLETE_PAGE/);
+  assert.match(r.stderr,/ACTIVE_PAUSED_SCOPED_CENSUS status=in_progress reason=INCOMPLETE_PAGE/);
+  assert.deepEqual(r.actual.vars,r.initial);assert.equal(r.actual.writes.length,0);
+ }
+});
+test("T137 F034/F041 exact premerge verification never treats missing or malformed relevant scoped metadata as quiet",()=>{
+ const verify="VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION";
+ for(const fault of ["partial","foreign","api"]){
+  const r=execute(s=>{alreadyPaused(s);s.config.repoPostPauseIncomplete=true;s.config.scopedFault=fault;},verify);
+  held(r,fault==="api"?"ACTIVE_METADATA_UNVERIFIED":"ACTIVE_METADATA_MALFORMED");
+  assert.ok(r.actual.scopedReads>0);
+  assert.match(r.stderr,/ACTIVE_PAUSED_SCOPED_CENSUS status=in_progress reason=INCOMPLETE_PAGE/);
+  assert.deepEqual(r.actual.vars,r.initial);
+ }
+});
+test("T137 F034/F041 bounded oversized unrelated repo index uses exact scoped inventory only in verification",()=>{
+ const verify="VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION";
+ const child=row(462,"phase5-one-signed-day-source-child-dispatch.yml","queued");
+ const r=execute(s=>{alreadyPaused(s);s.config.runPages={queued:{total_count:101,workflow_runs:[]}};s.active=[child];},verify);
+ assert.equal(r.status,0,r.stderr+r.stdout);
+ assert.deepEqual(r.receipt.activeAfter.map(x=>x.id),[462]);
+ assert.equal(r.actual.scopedReads,10);
+ assert.match(r.stderr,/ACTIVE_PAUSED_SCOPED_CENSUS status=queued reason=COUNT_BOUND/);
+ assert.equal(r.actual.writes.length,0);
+ const refused=execute(s=>{s.config.runPages={queued:{total_count:101,workflow_runs:[]}};});
+ held(refused,"ACTIVE_METADATA_MALFORMED");
+ assert.equal(refused.actual.scopedReads??0,0);
 });
 
 // T172: the independent pause helper must also validate the split pins, not just the outer shell.

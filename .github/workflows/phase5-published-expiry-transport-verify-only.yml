@@ -89,9 +89,11 @@ jobs:
           node --test tests/phase5_expiry_apply_receipt_readonly_v39.test.mjs
           node --test tests/phase5_expiry_receiver_verify_once_v39.test.mjs tests/phase5_expiry_receiver_apply_once_v39.test.mjs tests/phase5_expiry_v4_verify_handoff_owner_v39.test.mjs tests/phase5_expiry_v4_apply_handoff_owner_v39.test.mjs
           npx vitest run tests/phase5_expiry_receiver_transport_v39.test.ts tests/phase5_recurring_blob_expiry_runtime_v39.test.ts tests/phase5_expiry_sealed_handoff_v39.test.ts tests/phase5_expiry_sealed_crypto_v39.test.ts
+  # Offline contracts remain testable; native retention needs no live receiver.
   actual-verify-only:
     if: >-
       ${{ github.event_name == 'workflow_dispatch' &&
+        vars.P6_FULL_RETENTION_BACKSTOP_ENABLED == 'false' &&
         github.ref == 'refs/heads/main' &&
         inputs.confirm == 'VERIFY_PUBLISHED_EXPIRY_TRANSPORT_NO_PROVIDER_NO_DELETE' &&
         inputs.approved_main_sha == github.sha &&
