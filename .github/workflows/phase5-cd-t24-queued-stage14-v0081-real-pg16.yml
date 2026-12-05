@@ -143,3 +143,119 @@ jobs:
           set -Eeuo pipefail
           npx vitest run tests/phase5_stage14_bound_flight_pre_real_pg_v39.test.ts
           echo 'P5_CD_V0087_T24_STAGE14_V0081_WITNESS_QUEUE_ACK_REAL_PG16_PASS LIVE_PROVIDER_CALLS=0 REAL_PROD_PRE=0 PHASE5_FREEZE=HOLD'
+
+  protected-v0125-adoption:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      AERODATABOX_API_KEY: ''
+      RAPIDAPI_KEY: ''
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+      P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Read back exact protected V0125 prospective T24 witness adoption
+        shell: bash
+        run: |
+          set +x
+          set -Eeuo pipefail
+          umask 077
+          test -n "$V39_P5_SOURCE_DATABASE_URL"
+          test "$ADB_AUTO_COLLECT" = 0
+          test "$V39_PHASE6_PROCESS_ARMED" = 0
+          test -z "$AERODATABOX_API_KEY"
+          test -z "$RAPIDAPI_KEY"
+          test "$P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED" = false
+          test "$P6_PRIVATE_POST_PARENT_ENABLED" = false
+          test "$P5_POST_AUTO_DISPATCH_ENABLED" = false
+          node --input-type=module <<'NODE'
+          import pg from "pg";
+          const {Client}=pg;
+          const u=new URL(process.env.V39_P5_SOURCE_DATABASE_URL);
+          if(!["postgres:","postgresql:"].includes(u.protocol)||!u.password||u.pathname!=="/neondb"||
+             !/^phase5_p5_source_login_20261108$/.test(decodeURIComponent(u.username))||
+             u.searchParams.getAll("sslmode").length!==1||!["require","verify-full"].includes(u.searchParams.get("sslmode"))||
+             [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k))||
+             (u.searchParams.has("channel_binding")&&
+              (u.searchParams.getAll("channel_binding").length!==1||u.searchParams.get("channel_binding")!=="require")))
+            throw Error("HOLD_V0125_PROTECTED_SOURCE_URL");
+          const channelBindingRequired=u.searchParams.get("channel_binding")==="require";
+          u.searchParams.delete("channel_binding");
+          u.searchParams.set("sslmode","verify-full");
+          const client=new Client({connectionString:u.toString(),enableChannelBinding:channelBindingRequired,connectionTimeoutMillis:8000,query_timeout:15000,application_name:"phase5b_v0125_protected_readback"});
+          let negotiatedMechanism;
+          if(channelBindingRequired)client.connection.prependOnceListener("authenticationSASLFinal",()=>{
+            negotiatedMechanism=client.saslSession?.mechanism;
+          });
+          let rollback=false;
+          try{
+            await client.connect();
+            if(channelBindingRequired&&negotiatedMechanism!=="SCRAM-SHA-256-PLUS")
+              throw Error("HOLD_V0125_PROTECTED_CHANNEL_BINDING");
+            await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+            const q=await client.query(`
+              WITH ns AS (
+                SELECT oid FROM pg_catalog.pg_namespace WHERE nspname='clean'
+              ), profile_fn AS (
+                SELECT p.oid,p.proowner,p.prosecdef,p.provolatile,pg_catalog.pg_get_functiondef(p.oid) def
+                FROM pg_catalog.pg_proc p JOIN ns ON ns.oid=p.pronamespace
+                WHERE p.proname='phase5_cd_t24_witness_profile_v39'
+                  AND pg_catalog.oidvectortypes(p.proargtypes)='bigint, text'
+              ), trigger_fn AS (
+                SELECT p.oid,pg_catalog.pg_get_functiondef(p.oid) def
+                FROM pg_catalog.pg_proc p JOIN ns ON ns.oid=p.pronamespace
+                WHERE p.proname='phase5_t24_witness_before_insert_v39'
+                  AND pg_catalog.pg_get_function_identity_arguments(p.oid)=''
+              ), profile_rel AS (
+                SELECT c.oid FROM pg_catalog.pg_class c JOIN ns ON ns.oid=c.relnamespace
+                WHERE c.relname='phase5_cd_pre_timing_profile_v39'
+              ), receipt_rel AS (
+                SELECT c.oid FROM pg_catalog.pg_class c JOIN ns ON ns.oid=c.relnamespace
+                WHERE c.relname='phase5_cd_pre_admission_receipt_v39'
+              ), roles AS (
+                SELECT max(oid) FILTER (WHERE rolname='phase5_cd_queue_function_owner_v39') owner_oid,
+                       max(oid) FILTER (WHERE rolname='phase5_fids_t24_witness_prod_20261107') witness_oid
+                FROM pg_catalog.pg_roles
+              )
+              SELECT current_database()='neondb' AS db_ok,
+                current_setting('server_version_num')::int BETWEEN 160000 AND 169999 AS version_ok,
+                NOT pg_is_in_recovery() AS primary_ok,
+                session_user='phase5_p5_source_login_20261108' AS login_ok,
+                (SELECT count(*)=1 FROM profile_fn) AS fn_ok,
+                (SELECT count(*)=1 AND bool_and(proowner=roles.owner_oid) FROM profile_fn,roles) AS owner_ok,
+                (SELECT count(*)=1 AND bool_and(prosecdef AND provolatile='s') FROM profile_fn) AS fn_shape_ok,
+                (SELECT count(*)=1 AND bool_and(pg_catalog.has_function_privilege(roles.witness_oid,profile_fn.oid,'EXECUTE')) FROM profile_fn,roles) AS witness_execute_ok,
+                (SELECT owner_oid IS NOT NULL AND NOT pg_catalog.has_schema_privilege(owner_oid,ns.oid,'CREATE') FROM roles,ns) AS create_revoked,
+                (SELECT count(*)=1 AND bool_and(NOT pg_catalog.has_table_privilege(roles.witness_oid,profile_rel.oid,'SELECT')) FROM profile_rel,roles) AS profile_direct_revoked,
+                (SELECT count(*)=1 AND bool_and(NOT pg_catalog.has_table_privilege(roles.witness_oid,receipt_rel.oid,'SELECT')) FROM receipt_rel,roles) AS receipt_direct_revoked,
+                (SELECT count(*)=1 AND bool_and(position('phase5_cd_t24_witness_profile_v39' in def)>0) FROM trigger_fn) AS profile_bound,
+                (SELECT count(*)=1 AND bool_and(position('900' in def)>0) FROM trigger_fn) AS wider_window,
+                (SELECT count(*)=1 AND bool_and(position('interval ''3 minutes''' in def)=0) FROM trigger_fn) AS old_window_removed
+            `);
+            const allowed=["db_ok","version_ok","primary_ok","login_ok","fn_ok","owner_ok","fn_shape_ok","witness_execute_ok","create_revoked","profile_direct_revoked","receipt_direct_revoked","profile_bound","wider_window","old_window_removed"];
+            if(q.rowCount!==1||Object.keys(q.rows[0]).sort().join("|")!==[...allowed].sort().join("|"))throw Error("HOLD_F008_F033_F060_V0125_PROTECTED_READBACK_SHAPE");
+            const failed=allowed.filter(k=>q.rows[0][k]!==true);
+            if(failed.length){
+              console.error("HOLD_F008_F033_F060_V0125_PROTECTED_READBACK_FIELDS="+failed.join(","));
+              throw Error("HOLD_F008_F033_F060_V0125_PROTECTED_READBACK");
+            }
+            await client.query("ROLLBACK"); rollback=true;
+            console.log("F008_F033_F060_V0125_PROTECTED_READBACK_VERIFIED_NO_WRITES");
+          } finally {
+            if(!rollback) await client.query("ROLLBACK").catch(()=>{});
+            await client.end().catch(()=>{});
+          }
+          NODE

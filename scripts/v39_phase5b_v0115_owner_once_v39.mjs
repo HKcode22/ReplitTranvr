@@ -10,6 +10,9 @@ import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
 export const V0115_PATH="migrations/staged/V0115__phase5b_conditional_t6_scoped_packet_b_read_v39.sql";
+export const V0122_PATH="migrations/staged/V0122__phase5b_conditional_t6_watermark_scoped_group_v39.sql";
+const V0122_BLOB="745c78b8b7ea9cb5072f0e6184f0bab074505ea9";
+const V0122_SIGNATURE="phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text)";
 export const NATIVE_PATH="data-collection/phase5/review-tools/p7_pre_fragment_storage_candidate_NOT_FOR_INSTALL.sql";
 const SELF="scripts/v39_phase5b_v0115_owner_once_v39.mjs";
 const V0115_BLOB="e8e8341379347115825e34e37c5c6faeccae64c3",NATIVE_BLOB="8d202ec52729100343f721da66a46a761e1a0101";
@@ -54,15 +57,21 @@ async function catalog(c,p,ro){
  const a=await c.query(contextSQL,[OWNER,READER]),x=a.rows[0];
  need(a.rowCount===1&&x.db==="neondb"&&x.actor===OWNER&&x.login===OWNER&&x.schema_owner===OWNER&&x.owner_super===false&&x.version>=160000&&x.version<170000&&x.replica===false&&x.ro===ro,"EXACT_NONSUPERUSER_OWNER_PG16");
  need(x.reader_login===true&&x.can_use===true&&x.relation_count===10&&x.owner_task_read===true&&x.direct_access===0&&["rolsuper","rolcreaterole","rolcreatedb","rolreplication","rolbypassrls","rolinherit","reader_member","unexpected_member","can_create"].every(k=>x[k]===false),"EXISTING_SCOPED_READER_BOUNDARY");
- const inspect=async(sig,body,required,result)=>{
+ const inspect=async(sig,body,required,result,allowOwnerOnly=false)=>{
   const q=await c.query(functionSQL,[sig,READER]);
   if(q.rowCount===0&&!required)return null;
-  const z=q.rows[0];need(q.rowCount===1&&z.owner===OWNER&&z.definer===true&&z.volatility==="v"&&z.retset===true&&z.language==="plpgsql"&&JSON.stringify(z.config)===JSON.stringify(["search_path=pg_catalog, pg_temp"])&&z.result===result&&z.body===body&&z.can_execute===true,"EXACT_FUNCTION_BODY_OR_ROLE_DRIFT");
-  need(Array.isArray(z.acl)&&z.acl.length===2&&[OWNER,READER].every(role=>z.acl.filter(v=>v.grantee===role&&v.grantor===OWNER&&v.privilege==="EXECUTE"&&(role===OWNER||v.grantable===false)).length===1),"EXACT_FUNCTION_ACL");
+  const z=q.rows[0];need(q.rowCount===1&&z.owner===OWNER&&z.definer===true&&z.volatility==="v"&&z.retset===true&&z.language==="plpgsql"&&JSON.stringify(z.config)===JSON.stringify(["search_path=pg_catalog, pg_temp"])&&z.result===result&&z.body===body,"EXACT_FUNCTION_BODY_OR_ROLE_DRIFT");
+  const exactGrant=role=>z.acl?.filter(v=>v.grantee===role&&v.grantor===OWNER&&v.privilege==="EXECUTE"&&(role===OWNER||v.grantable===false)).length===1;
+  if(allowOwnerOnly&&Array.isArray(z.acl)&&z.acl.length===1&&exactGrant(OWNER)&&z.can_execute===false)return z;
+  need(z.can_execute===true,"EXACT_FUNCTION_BODY_OR_ROLE_DRIFT");
+  need(Array.isArray(z.acl)&&z.acl.length===2&&[OWNER,READER].every(exactGrant),"EXACT_FUNCTION_ACL");
   return z;
  };
  await inspect(NATIVE,p.nativeBody,true,NATIVE_RESULT);
- return await inspect(CONDITIONAL,p.conditionalBody,false,CONDITIONAL_RESULT)?"V0115_INSTALLED_EXACT_NO_GO":"V0115_ABSENT_EXACT_NATIVE_AND_READER_NO_GO";
+ const predecessor=await inspect(CONDITIONAL,p.conditionalBody,Boolean(p.successorBody),CONDITIONAL_RESULT);
+ if(!p.successorBody)return predecessor?"V0115_INSTALLED_EXACT_NO_GO":"V0115_ABSENT_EXACT_NATIVE_AND_READER_NO_GO";
+ const next=await inspect(V0122_SIGNATURE,p.successorBody,false,CONDITIONAL_RESULT,true);
+ return !next?"V0122_ABSENT_EXACT_V0115_NO_GO":next.can_execute?"V0122_INSTALLED_EXACT_NO_GO":"V0122_EXACT_OWNER_ONLY_GRANT_MISSING_NO_GO";
 }
 async function close(c){await c.end();}
 async function read(open,p){
@@ -94,6 +103,47 @@ export async function installV0115Once({open,bytes,nativeBytes,assertPinned=asyn
  need(await read(open,p)==="V0115_INSTALLED_EXACT_NO_GO","FRESH_READBACK_FAILED_NO_REPLAY");
  return {...receipt("V0115_INSTALLED_EXACT_NO_GO",true),alreadyInstalledNoReplay:false};
 }
+/** F042/I211: reuse the existing exact scoped installer for V0122.
+ * DDL and its sole reviewed reader grant must be atomic. Never commit
+ * the migration's internal transaction before checking the grant. */
+function pinnedV0122(bytes,nativeBytes,successorBytes){
+ const p=pinned(bytes,nativeBytes);
+ need(Buffer.isBuffer(successorBytes)&&blob(successorBytes)===V0122_BLOB,"EXACT_V0122_SQL_BLOB");
+ const sql=successorBytes.toString("utf8"),parts=sql.split("$read$");
+ need(parts.length===3&&parts[1].length>100&&(sql.match(/^BEGIN;$/gm)||[]).length===1&&(sql.match(/^COMMIT;$/gm)||[]).length===1&&/\nCOMMIT;\s*$/.test(sql),"V0122_TRANSACTION_BOUNDARY");
+ return {...p,successorBody:parts[1],successorSql:sql.replace(/^BEGIN;\r?\n/m,"").replace(/\nCOMMIT;\s*$/,"")};
+}
+const v122Receipt=(state,installed,granted)=>({...receipt(state,installed),scopeGrantApplied:granted,alreadyInstalledNoReplay:state==="V0122_INSTALLED_EXACT_NO_GO"&&!installed&&!granted});
+export async function inspectV0122({open,bytes,nativeBytes,successorBytes}){
+ return v122Receipt(await read(open,pinnedV0122(bytes,nativeBytes,successorBytes)),false,false);
+}
+export async function installV0122Once({open,bytes,nativeBytes,successorBytes,assertPinned}){
+ need(typeof assertPinned==="function","V0122_EXACT_CALLER_GUARD");
+ const p=pinnedV0122(bytes,nativeBytes,successorBytes);
+ await assertPinned();
+ const before=await read(open,p);
+ if(before==="V0122_INSTALLED_EXACT_NO_GO")return v122Receipt(before,false,false);
+ const absent=before==="V0122_ABSENT_EXACT_V0115_NO_GO";
+ need(absent||before==="V0122_EXACT_OWNER_ONLY_GRANT_MISSING_NO_GO","V0122_UNEXPECTED_CATALOG");
+ const c=await open();let commitAttempted=false;
+ try{
+  await c.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+  await c.query("SET LOCAL statement_timeout='30000ms'; SET LOCAL lock_timeout='2000ms'");
+  const lock=await c.query("SELECT pg_try_advisory_xact_lock(hashtext('v39-phase6-provider-mutation')::bigint) ok");
+  need(lock.rowCount===1&&lock.rows[0].ok===true,"PROVIDER_MUTATION_FENCE");
+  need(await catalog(c,p,"off")===before,"CATALOG_CHANGED_NO_REPLAY");
+  if(absent)await c.query(p.successorSql);
+  await c.query("GRANT EXECUTE ON FUNCTION "+V0122_SIGNATURE+" TO "+READER);
+  need(await catalog(c,p,"off")==="V0122_INSTALLED_EXACT_NO_GO","V0122_INSTALL_READBACK");
+  await assertPinned();commitAttempted=true;await c.query("COMMIT");
+ }catch(e){
+  if(commitAttempted)need(false,"COMMIT_UNKNOWN_READONLY_RECONCILE");
+  await c.query("ROLLBACK").catch(()=>{});throw e;
+ }finally{await close(c);}
+ need(await read(open,p)==="V0122_INSTALLED_EXACT_NO_GO","FRESH_READBACK_FAILED_NO_REPLAY");
+ return v122Receipt("V0122_INSTALLED_EXACT_NO_GO",absent,true);
+}
+
 const G=/^[a-f0-9]{40}$/;
 function gh(args){return execFileSync("gh",args,{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:30000,maxBuffer:4*1024*1024}).trim();}
 const api=p=>JSON.parse(gh(["api","repos/"+repo+p]));

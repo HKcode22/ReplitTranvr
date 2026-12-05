@@ -13,14 +13,15 @@ import {readP7RestrictedSourceClock,waitP7RestrictedSourceClockUntil} from "../s
 import {readP5SignedConditionalServiceReview} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
 import {prepareP6ConditionalPostRuntime} from "../scripts/v39_phase6_conditional_post_runtime_v39";
 import {projectP7LocalRoleEnvironment} from "../scripts/v39_phase7_local_pre_evidence_roles_v39";
-import {runConditionalCommission} from "../scripts/v39_phase5b_conditional_post_commission_v39";
+import {runConditionalCommission,conditionalCommissionFailure} from "../scripts/v39_phase5b_conditional_post_commission_v39";
 import {p6ConditionalExecutionPhysicalObservability} from "../scripts/v39_phase6_private_post_existing_v0083_child_v39";
 import {postSocketPaths,openP7LocalConditionalPostTransport,listenP7PostRole,callP7PostRole} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
 import {requirePhase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
-import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock,preflightP7ConditionalBundleStore,openP6ConditionalPostReadResources} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock,preflightP7ConditionalBundleStore,openP6ConditionalPostReadResources,conditionalRestrictedReaderUrl} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {withP6DayEpochReadSnapshot} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 import {publishP6OneConditionalPost,buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
+import {p6ReviewedPolicyMatchesRuntime,P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
 import {privateP6StandaloneT6PreReviewEnvelope} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 const commissionGit=vi.hoisted(()=>({head:""}));
 vi.mock("node:child_process",async original=>{
@@ -79,6 +80,23 @@ function fixture(){
 }
 function change(env:NodeJS.ProcessEnv,stem:string,patch:Record<string,unknown>){const p={...JSON.parse(Buffer.from(env[stem+"_BASE64"]!,"base64").toString()),...patch};return {...env,[stem+"_BASE64"]:b64(p),[stem+"_SHA256"]:sha(JSON.stringify(p))};}
 
+it("F007/F011/F048 exact main push may reuse historical study trust only inside nonpaid conditional commissioning",()=>{
+ const head="7".repeat(40),base={
+  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_RUN_ATTEMPT:"1",
+  GITHUB_SHA:head,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head,GITHUB_EVENT_NAME:"push",
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5b-conditional-post-commission.yml@refs/heads/main",
+  P6_CONDITIONAL_POST_CONFIRM:"VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER",
+  ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",P6_PRIVATE_POST_PARENT_ENABLED:"false",P5_POST_AUTO_DISPATCH_ENABLED:"false"
+ };
+ expect(p6ReviewedPolicyMatchesRuntime(base,P6_PHASE5B_REVIEWED_POLICY_ANCHOR)).toBe(true);
+ for(const patch of [
+  {GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/other.yml@refs/heads/main"},
+  {P6_CONDITIONAL_POST_CONFIRM:"PUBLISH_ONE_PROSPECTIVE_CONDITIONAL_POST_NO_PROVIDER"},
+  {ADB_AUTO_COLLECT:"1"},{V39_PHASE6_PROCESS_ARMED:"1"},{P6_PRIVATE_POST_PARENT_ENABLED:"true"},
+  {P5_POST_AUTO_DISPATCH_ENABLED:"true"},{GITHUB_EVENT_NAME:"pull_request"},{GITHUB_SHA:"8".repeat(40)}
+ ]) expect(p6ReviewedPolicyMatchesRuntime({...base,...patch},P6_PHASE5B_REVIEWED_POLICY_ANCHOR)).toBe(false);
+});
+
 describe("exact protected prospective conditional compiler",()=>{
  it("deterministically binds existing policies, all six keys and unchanged frozen science",()=>{
   const f=fixture(),before=JSON.stringify(f.env),a=compileP6ConditionalSchedulePolicy(f.env),b=compileP6ConditionalSchedulePolicy(f.env);
@@ -110,7 +128,7 @@ describe("exact protected prospective conditional compiler",()=>{
   const c=compileP6ConditionalSchedulePolicy(e,undefined,true);
   expect(c.witnessedT24CustodyApproved).toBe(false);
   expect(c.policyBytes).toEqual(compileP6ConditionalSchedulePolicy(f.env).policyBytes);
-  const url=(login:string)=>"postgresql://"+login+":synthetic@ep-test.example.neon.tech/neondb?sslmode=verify-full";
+  const url=(login:string)=>"postgresql://"+login+":synthetic@ep-test-pooler.example.neon.tech/neondb?sslmode=require";
   const active={...e,ADB_AUTO_COLLECT:"0",P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:c.policyCommitmentSha256,
    P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1",P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN:"phase6_private_reader_login_fixture",
    V39_P5_SOURCE_DATABASE_URL:url("phase5_p5_source_login_20261108"),
@@ -134,6 +152,12 @@ describe("exact protected prospective conditional compiler",()=>{
   expect(()=>projectP7LocalRoleEnvironment(change(lane,"P6_NONPAID_DAILY_POLICY",{nativeLaterReview:{}}),"lane")).toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
   const resources=openP6ConditionalPostReadResources(active);
   try{expect(resources.compiled.witnessedT24CustodyApproved).toBe(false);
+   const privateUrl=new URL(resources.privateReader.options.connectionString!);
+   const scopedUrl=new URL(resources.scoped.options.connectionString!);
+   expect(privateUrl.hostname).toBe("ep-test.example.neon.tech");
+   expect(scopedUrl.hostname).toBe("ep-test-pooler.example.neon.tech");
+   expect(privateUrl.searchParams.get("sslmode")).toBe("verify-full");
+   expect(scopedUrl.searchParams.get("sslmode")).toBe("verify-full");
    await expect(resources.preflight()).rejects.toThrow("WITNESSED_T24_CUSTODY_NOT_APPROVED");
    const bad=change(e,"P6_NONPAID_DAILY_POLICY",{conditionalLaterPermitReview:{...delegation,standaloneNoT24ProtocolSha256:sha("unmatched")}});
    expect(()=>compileP6ConditionalSchedulePolicy(bad,undefined,true)).toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
@@ -161,6 +185,8 @@ describe("exact protected prospective conditional compiler",()=>{
    await expect(runConditionalCommission(bad,"pre-key")).rejects.toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
    await expect(runConditionalCommission({...pre,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:pem(2)},"pre-key")).rejects.toThrow("DISTINCT_KEY_CUSTODY");
    await expect(runConditionalCommission({...pre,V39_PHASE6_PROCESS_ARMED:"1"},"pre-key")).rejects.toThrow("EXACT_NONPAID_MAIN_OWNER_SCOPE");
+   const push={...pre,GITHUB_EVENT_NAME:"push"};
+   await expect(runConditionalCommission(push,"pre-key")).resolves.toMatchObject({status:"EXISTING_CONDITIONAL_REVIEW_KEY_CUSTODY_VERIFIED",role:"pre-key",providerCalls:0,databaseWrites:0,signaturesIssued:0});
   }finally{commissionGit.head="";vi.unstubAllGlobals()}
  });
  it("requires exact activation commitment and emits only the internal in-memory policy",()=>{
@@ -584,7 +610,12 @@ describe("reachable protected workflow contracts",()=>{
   expect(entry).toContain('compileP6ConditionalSchedulePolicy(e,undefined,true)');
   expect(entry).toContain('r.preflight("NONPAID_COMMISSION",c.witnessedT24CustodyApproved?"WITNESSED":"STANDALONE")');
   expect(commission).toContain("conditional-post-offline-contract:");expect(commission).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
-  expect(commission.match(/github\.event_name == 'workflow_dispatch'/g)).toHaveLength(2);expect(commission).not.toContain("AERODATABOX_API_KEY:");expect(commission).not.toContain("P5_V39_OTHER_REST_RESERVE_DATABASE_URL:");expect(commission).not.toContain("actions: write");
+  const verifyBlock=commission.split("  verify-conditional-post-commission:")[1].split("  publish-one-conditional-post:")[0],publishBlock=commission.split("  publish-one-conditional-post:")[1];
+  expect(verifyBlock).toContain("github.event_name == 'push'");expect(verifyBlock).toContain("github.event_name == 'workflow_dispatch'");
+  expect(verifyBlock).toContain("P6_PHASE5B_RUNTIME_EXECUTABLE_SHA: ${{ github.event_name == 'push' && github.sha || vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}");
+  expect(verifyBlock).toContain("P6_PHASE5B_DERIVATION_EXECUTABLE_SHA: ${{ github.event_name == 'push' && github.sha || vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}");
+  expect(publishBlock).toContain("github.event_name == 'workflow_dispatch'");expect(publishBlock).not.toContain("github.event_name == 'push'");
+  expect(commission).not.toContain("AERODATABOX_API_KEY:");expect(commission).not.toContain("P5_V39_OTHER_REST_RESERVE_DATABASE_URL:");expect(commission).not.toContain("actions: write");
   expect(commission.match(/retention-days: 3/g)).toHaveLength(2);expect(commission).toContain("conditional-post-commission.json");expect(commission).toContain("conditional-post-publication.json");
  });
  it("keeps standalone evidence on the publisher and wires the existing protected receiver and settlement",()=>{
@@ -657,4 +688,54 @@ describe("T212 conditional store readiness combined actor and catalog census",()
    expect(calls.some(x=>x.kind==="reader")).toBe(false);
   }
  });
+});
+
+it("F007/F011/F048 protected commissioning reports fixed actionable stage and reason without leaking exception contents",()=>{
+ expect(conditionalCommissionFailure("BUNDLE_STORAGE",Error("PHASE7_DURABLE_BUNDLE_REJECTED:restricted-actor"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_BUNDLE_STORAGE_BUNDLE_ACTOR_ACL");
+ expect(conditionalCommissionFailure("RESTRICTED_READERS",Error("HOLD_P6_CONDITIONAL_RUNTIME_COMPLETED_POLICY_CLOCK"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESTRICTED_READERS_POLICY_CLOCK");
+ expect(conditionalCommissionFailure("BUNDLE_STORAGE",Object.assign(Error("postgresql://secret@host/db"),{code:"42501"}))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_BUNDLE_STORAGE_DB_ACL");
+ for(const value of [Error("HOLD_PRIVATE_SECRET_VALUE"),Error("PHASE7_DURABLE_BUNDLE_REJECTED:restricted-actor secret"),"secret",{message:"PHASE7_DURABLE_BUNDLE_REJECTED:restricted-actor",code:"SECRET"}])expect(conditionalCommissionFailure("BUNDLE_STORAGE",value)).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_BUNDLE_STORAGE_REDACTED");
+ expect(conditionalCommissionFailure("secret",Error("secret"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_REDACTED");
+});
+
+it("F007/F011/F048 session-bound restricted readers retain exact endpoint and verified TLS without pooled SET ROLE state",()=>{
+ const base=new URL("postgresql://source_login:synthetic@ep-study-pooler.region.neon.tech/neondb?sslmode=require");
+ const raw="postgresql://private_reader:synthetic@ep-study-pooler.region.neon.tech/neondb?sslmode=require&channel_binding=require";
+ const direct=conditionalRestrictedReaderUrl(raw,"private_reader",base,true);
+ expect(direct.hostname).toBe("ep-study.region.neon.tech");
+ expect(direct.username).toBe("private_reader");
+ expect(direct.password).toBe("synthetic");
+ expect(direct.pathname).toBe("/neondb");
+ expect(direct.searchParams.get("sslmode")).toBe("verify-full");
+ expect(direct.searchParams.get("channel_binding")).toBe("require");
+ expect(conditionalRestrictedReaderUrl(direct.toString(),"private_reader",base,true).toString()).toBe(direct.toString());
+ expect(conditionalRestrictedReaderUrl(raw,"private_reader",base).hostname).toBe("ep-study-pooler.region.neon.tech");
+ for(const wrong of [raw.replace("ep-study-pooler","ep-other-pooler"),raw.replace("private_reader","wrong_reader"),raw.replace("sslmode=require","sslmode=disable"),raw.replace("channel_binding=require","channel_binding=disable"),raw+"&sslmode=verify-full",raw+"&options=unsafe"])
+  expect(()=>conditionalRestrictedReaderUrl(wrong,"private_reader",base,true)).toThrow("RESTRICTED_ENDPOINT");
+ expect(conditionalCommissionFailure("RESTRICTED_READERS",Error("HOLD_P6_DAY_EPOCH_INDEX_NOT_RESTRICTED_REAL_NEON_PG16_ROLE_OR_ACL"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESTRICTED_READERS_PRIVATE_READER_ROLE_ACL");
+ expect(conditionalCommissionFailure("RESTRICTED_READERS",Error("REFUSED_P5_STAGE28_CROSS_GROUP_OR_ADMIN_RUNTIME_MEMBERSHIP"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESTRICTED_READERS_SOURCE_ROLE_MEMBERSHIP");
+ expect(conditionalCommissionFailure("RESTRICTED_READERS",Error("REFUSED_P5_STAGE28_NON_ISOLATED_ROLE_PRIVILEGE_MATRIX"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESTRICTED_READERS_SOURCE_ROLE_ACL");
+});
+
+it("F007/F011/F048 owner admission preserves fixed current-main refusal categories",()=>{
+ expect(conditionalCommissionFailure("OWNER_ADMISSION",Error("HOLD_P6_CONDITIONAL_POST_COMMISSION_EXACT_NONPAID_MAIN_OWNER_SCOPE"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_OWNER_ADMISSION_OWNER_SCOPE");
+ expect(conditionalCommissionFailure("OWNER_ADMISSION",Error("HOLD_P6_CONDITIONAL_POST_COMMISSION_CURRENT_MAIN_DRIFT"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_OWNER_ADMISSION_CURRENT_MAIN_DRIFT");
+ expect(conditionalCommissionFailure("OWNER_ADMISSION",Error("HOLD_P6_CONDITIONAL_POST_COMMISSION_MAIN_READBACK_TOKEN"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_OWNER_ADMISSION_MAIN_READBACK_TOKEN");
+});
+
+it("F007/F011/F048 resolver admission preserves only finite nonsecret failure categories",()=>{
+ const cases=[
+  ["HOLD_P7_PROTECTED_PRE_RESOLVER_MISSING_POLICY","PRE_POLICY_MISSING"],
+  ["HOLD_P7_PROTECTED_PRE_RESOLVER_UNCOMMISSIONED_POLICY","PRE_POLICY_SCOPE"],
+  ["HOLD_P6_STORED_SOURCE_TRUST_MISSING_BOUNDED_TRUST","SOURCE_TRUST_MISSING"],
+  ["HOLD_P6_STORED_SOURCE_TRUST_DRIFTED_STABLE_STUDY_PINS","SOURCE_TRUST_PINS"],
+  ["HOLD_P6_STORED_SOURCE_TRUST_SEPARATE_POST_REVIEW_APPROVAL_REQUIRED","POST_TRUST_APPROVAL"],
+  ["HOLD_P6_STORED_SOURCE_TRUST_DISTINCT_POST_REVIEWER_PINS_REQUIRED","POST_TRUST_REVIEWER_PINS"],
+  ["HOLD_P7_SIGNED_POST_REVIEW_PROTECTED_POLICY","POST_REVIEW_POLICY"],
+  ["HOLD_P7_SIGNED_POST_REVIEW_DISTINCT_SIGNER","POST_REVIEW_SIGNER"],
+ ] as const;
+ for(const [message,reason] of cases)
+  expect(conditionalCommissionFailure("RESOLVER_ADMISSION",Error(message))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESOLVER_ADMISSION_"+reason);
+ for(const value of [Error("postgresql://secret@host/db"),Error("HOLD_P6_STORED_SOURCE_TRUST_SECRET_VALUE"),{message:"HOLD_P7_SIGNED_POST_REVIEW_PROTECTED_POLICY"}])
+  expect(conditionalCommissionFailure("RESOLVER_ADMISSION",value)).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESOLVER_ADMISSION_REDACTED");
 });

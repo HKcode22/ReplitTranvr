@@ -22,10 +22,25 @@ import {admitPhase7ProtectedPostResolver,P7_POST_ACTORS} from "./phase7Protected
 import type {P6PostCommittedScope} from "./phase6ActualPostOutcomeObservability_v39";
 import type {Phase7ConditionalPostConsumer} from "./phase7PostPreservationBridge_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P6_CONDITIONAL_RUNTIME_"+s)};
-function url(raw:string|undefined,role:string,base?:URL){
+/** SOURCE and private custody both SET ROLE before opening their read
+ * transaction. A transaction-pooler cannot promise that this role state
+ * survives into the next transaction. Use the same commissioned endpoint's
+ * direct host for those session-bound readers; do not change database,
+ * identity, credentials, channel binding or authorization.
+ */
+export function conditionalRestrictedReaderUrl(raw:string|undefined,role:string,base?:URL,sessionBound=false){
  let u:URL;try{u=new URL(raw??"")}catch{return hold("RESTRICTED_ENDPOINT")}
  if(!sameP6NeonDatabaseEndpoint(u,base??u)||decodeURIComponent(u.username)!==role||!u.password||u.searchParams.getAll("sslmode").length!==1||
-  !["require","verify-full"].includes(u.searchParams.get("sslmode")??"")||[...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k)))hold("RESTRICTED_ENDPOINT");
+  !["require","verify-full"].includes(u.searchParams.get("sslmode")??"")||[...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k))||
+  (u.searchParams.has("channel_binding")&&(u.searchParams.getAll("channel_binding").length!==1||u.searchParams.get("channel_binding")!=="require")))hold("RESTRICTED_ENDPOINT");
+ // Match the existing exact PRE source opener: legacy require is accepted
+ // as input but the actual restricted connection always verifies TLS.
+ u.searchParams.set("sslmode","verify-full");
+ if(sessionBound){
+  const [label,...suffix]=u.hostname.split(".");
+  u.hostname=[label.replace(/-pooler$/,""),...suffix].join(".");
+  if(!sameP6NeonDatabaseEndpoint(u,base??new URL(raw!)))hold("RESTRICTED_ENDPOINT");
+ }
  return u;
 }
 async function rollback(c:PoolClient){try{await c.query("ROLLBACK")}catch{hold("ROLLBACK_UNACKNOWLEDGED")}finally{c.release(true)}}
@@ -111,9 +126,9 @@ export function openP6ConditionalPostReadResources(e:NodeJS.ProcessEnv){
  const compiled=compileP6ConditionalSchedulePolicy(e,undefined,true);
  if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||compiled.policyCommitmentSha256!==e.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256||
   e.ADB_AUTO_COLLECT!=="0"||e.NODE_TLS_REJECT_UNAUTHORIZED==="0"||e.DATABASE_URL||e.V39_DATABASE_RUNTIME_URL||e.P5_V39_PRE_DATABASE_URL||e.P6_PRIVATE_PUBLISHER_DATABASE_URL)hold("COMMISSIONED_RESTRICTED_SCOPE");
- const sourceUrl=url(e.V39_P5_SOURCE_DATABASE_URL,"phase5_p5_source_login_20261108"),login=e.P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN;
+ const sourceUrl=conditionalRestrictedReaderUrl(e.V39_P5_SOURCE_DATABASE_URL,"phase5_p5_source_login_20261108",undefined,true),login=e.P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN;
  if(typeof login!=="string"||!/^phase6_private_reader_login_[a-z0-9_]{6,50}$/.test(login)||e.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED!=="1")return hold("PRIVATE_READER_IDENTITY");
- const readerUrl=url(e.P6_PRIVATE_READER_DATABASE_URL,login,sourceUrl),scopedUrl=url(e.P6_PHASE7_POST_SCOPED_DATABASE_URL,P7_POST_ACTORS.scoped.role,sourceUrl);
+ const readerUrl=conditionalRestrictedReaderUrl(e.P6_PRIVATE_READER_DATABASE_URL,login,sourceUrl,true),scopedUrl=conditionalRestrictedReaderUrl(e.P6_PHASE7_POST_SCOPED_DATABASE_URL,P7_POST_ACTORS.scoped.role,sourceUrl);
  const rawSource=new Pool({connectionString:sourceUrl.toString(),max:1,connectionTimeoutMillis:8000,query_timeout:20000,application_name:"conditional_post_actual_source_read"});
  const source=makeP5Stage28DedicatedRolePool(rawSource,{group:"source",reviewedDedicatedLogin:"phase5_p5_source_login_20261108",forbiddenApplicationLogin:"phase5_runtime_application_login"});
  const scoped=new Pool({connectionString:scopedUrl.toString(),max:1,connectionTimeoutMillis:8000,query_timeout:20000,application_name:"conditional_post_scoped_group"});

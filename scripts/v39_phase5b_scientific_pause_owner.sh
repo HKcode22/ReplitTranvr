@@ -15,6 +15,7 @@ MAIN="${2:-}"
 RELAY="${3:-}"
 PREVIOUS_TARGET="${4:-}"
 PREVIOUS_RUNTIME="${5:-$PREVIOUS_TARGET}"
+PREVIOUS_RELAY="${6:-}"
 stage=ADMISSION
 attempted=0
 written=0
@@ -27,7 +28,12 @@ hold(){
 trap 'hold UNEXPECTED_COMMAND_FAILURE' ERR
 [[ "$MAIN" =~ ^[a-f0-9]{40}$ && "$RELAY" =~ ^[a-f0-9]{40}$ ]] || hold EXACT_SCOPE
 if [[ "$MODE" == VERIFY_PAUSED_RECOVERY_INVARIANTS ]];then
- [[ ( "$#" == 4 || "$#" == 5 ) && "$PREVIOUS_TARGET" =~ ^[a-f0-9]{40}$ && "$PREVIOUS_TARGET" != "$MAIN" ]] || hold EXACT_SCOPE
+ [[ ( "$#" == 4 || "$#" == 5 || "$#" == 6 ) && "$PREVIOUS_TARGET" =~ ^[a-f0-9]{40}$ && "$PREVIOUS_TARGET" != "$MAIN" ]] || hold EXACT_SCOPE
+ # Coordinated recovery of both already-merged repositories is read-only.
+ # Explicit prior relay scope is separate from the historical split #989.
+ if [[ "$#" == 6 ]];then
+  [[ "$PREVIOUS_RUNTIME" == "$PREVIOUS_TARGET" && "$PREVIOUS_RELAY" =~ ^[a-f0-9]{40}$ && "$PREVIOUS_RELAY" != "$RELAY" ]] || hold EXACT_SCOPE
+ fi
  # Only the evidenced #989 split predecessor may use this fifth argument.
  if [[ "$#" == 5 ]];then
   [[ "$PREVIOUS_TARGET" == 3fa7ace6ceed8711edf2becb3f4506d1dad684e4 && "$PREVIOUS_RUNTIME" == c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027 && "$PREVIOUS_RUNTIME" != "$MAIN" ]] || hold EXACT_SCOPE
@@ -45,6 +51,17 @@ mains(){
  target="$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha 2>/dev/null)" || hold TARGET_MAIN_UNVERIFIED
  actual_relay="$(gh api "repos/$L/git/ref/heads/main" --jq .object.sha 2>/dev/null)" || hold RELAY_MAIN_UNVERIFIED
  [[ "$target" == "$MAIN" && "$actual_relay" == "$RELAY" ]] || hold EXACT_MAIN_DRIFT
+}
+# Only the new two-repository recovery scope may accept previous relay bytes.
+# Verify ancestry using complete commit identities, never a mutable ref.
+verify_recovery_ancestor(){
+ local repo="$1" previous="$2" current="$3" comparison
+ comparison="$(gh api "repos/$repo/compare/$previous...$current" 2>/dev/null)" || hold RECOVERY_ANCESTRY_UNVERIFIED
+ jq -e --arg p "$previous" '
+  .status=="ahead" and .behind_by==0 and
+  (.ahead_by|type)=="number" and .ahead_by>0 and .ahead_by==(.ahead_by|floor) and
+  .base_commit.sha==$p and .merge_base_commit.sha==$p
+ ' <<<"$comparison" >/dev/null 2>&1 || hold RECOVERY_ANCESTRY_UNVERIFIED
 }
 load_vars(){
  local repo="$1" scope="$2" dest="$3" endpoint
@@ -103,7 +120,12 @@ P7_EXPIRY_APPROVAL APPLY_P7_DUE_ONLY_NO_PROVIDER
 P6_ROLLING_CONTROLLER_ENABLED 1
 P6_ROLLING_DIRECT_RECOVERY_ENABLED 0
 PINS
- required "$TMP/relay" P6_RELAY_APPROVED_EXECUTABLE_SHA "$RELAY"
+ if [[ -n "$PREVIOUS_RELAY" ]];then
+  x="$(value "$TMP/relay" P6_RELAY_APPROVED_EXECUTABLE_SHA)" || hold RELAY_EXECUTABLE_BINDING_DRIFT
+  [[ "$x" == "$RELAY" || "$x" == "$PREVIOUS_RELAY" ]] || hold RELAY_EXECUTABLE_BINDING_DRIFT
+ else
+  required "$TMP/relay" P6_RELAY_APPROVED_EXECUTABLE_SHA "$RELAY"
+ fi
  target_binding "$TMP/relay" TRAVNR_APPROVED_TARGET_MAIN_SHA
  required "$TMP/relay" TRAVNR_RELAY_ROLLING_ROUTE INDEPENDENT_WAKE
  for k in TRAVNR_RELAY_PRIMARY_ENABLED TRAVNR_RELAY_ROLLING_ENABLED;do
@@ -111,7 +133,16 @@ PINS
   for e in "${relay_envs[@]}";do override "$TMP/$e" "$k" 1;done
  done
  for e in "${relay_envs[@]}";do target_binding_override "$TMP/$e" TRAVNR_APPROVED_TARGET_MAIN_SHA;done
- for e in travnr-target-forward travnr-cron-audit;do override "$TMP/$e" P6_RELAY_APPROVED_EXECUTABLE_SHA "$RELAY";done
+ if [[ -n "$PREVIOUS_RELAY" ]];then
+  for e in "${relay_envs[@]}";do
+   if present "$TMP/$e" P6_RELAY_APPROVED_EXECUTABLE_SHA;then
+    x="$(value "$TMP/$e" P6_RELAY_APPROVED_EXECUTABLE_SHA)" || hold RELAY_EXECUTABLE_BINDING_DRIFT
+    [[ "$x" == "$RELAY" || "$x" == "$PREVIOUS_RELAY" ]] || hold RELAY_EXECUTABLE_BINDING_DRIFT
+   fi
+  done
+ else
+  for e in travnr-target-forward travnr-cron-audit;do override "$TMP/$e" P6_RELAY_APPROVED_EXECUTABLE_SHA "$RELAY";done
+ fi
  override "$TMP/travnr-target-forward" TRAVNR_RELAY_ROLLING_ROUTE INDEPENDENT_WAKE
  for f in "$TMP/target" "$TMP/target-env";do
   for k in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED;do
@@ -304,9 +335,17 @@ retire_shadow(){
  written=$((written+1))
 }
 stage=READ_ONLY_PRECHECK
-mains;load_all;invariants
-if [[ "$MODE" != PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION ]];then paused;fi
-if [[ "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS ]];then shadow_scope;fi
+mains
+if [[ -n "$PREVIOUS_RELAY" ]];then
+ verify_recovery_ancestor "$R" "$PREVIOUS_TARGET" "$MAIN"
+ verify_recovery_ancestor "$L" "$PREVIOUS_RELAY" "$RELAY"
+fi
+load_all;invariants
+if [[ "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS || -n "$PREVIOUS_RELAY" ]];then
+ shadow_scope
+elif [[ "$MODE" != PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION ]];then
+ paused
+fi
 active_snapshot "$TMP/before"
 mains
 if [[ "$MODE" == PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION ]];then
@@ -318,8 +357,14 @@ elif [[ "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS ]];then
  for key in "${keys[@]}";do retire_shadow "$key";done
 fi
 stage=PAUSE_READBACK
-mains;load_all;invariants;paused
-if [[ "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS ]];then shadows_absent;fi
+mains;load_all;invariants
+if [[ "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS ]];then
+ shadows_absent
+elif [[ -n "$PREVIOUS_RELAY" ]];then
+ shadow_scope
+else
+ paused
+fi
 routes_verified=true
 paused_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 stage=POST_PAUSE_ACTIVE_SNAPSHOT
@@ -328,11 +373,17 @@ active_snapshot "$TMP/after"
 snapshot_completed="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 stage=FINAL_READBACK
 routes_verified=false
-mains;load_all;invariants;paused
-if [[ "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS ]];then shadows_absent;fi
+mains;load_all;invariants
+if [[ "$MODE" == CONSOLIDATE_PAUSED_ROUTE_SHADOWS ]];then
+ shadows_absent
+elif [[ -n "$PREVIOUS_RELAY" ]];then
+ shadow_scope
+else
+ paused
+fi
 routes_verified=true
 jq -n --arg mode "$MODE" --arg main "$MAIN" --arg relay "$RELAY" --arg at "$paused_at" --arg observed "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
- --arg previous "$PREVIOUS_TARGET" --arg previousRuntime "$PREVIOUS_RUNTIME" \
+ --arg previous "$PREVIOUS_TARGET" --arg previousRuntime "$PREVIOUS_RUNTIME" --arg previousRelay "$PREVIOUS_RELAY" \
  --arg snapshotStarted "$snapshot_started" --arg snapshotCompleted "$snapshot_completed" \
  --argjson attempted "$attempted" --argjson written "$written" --slurpfile before "$TMP/before" --slurpfile after "$TMP/after" '
  {schema:"v39.phase5b.scientific-pause-receipt.v1",
@@ -354,6 +405,7 @@ jq -n --arg mode "$MODE" --arg main "$MAIN" --arg relay "$RELAY" --arg at "$paus
   snapshotOnly:true,drainCompletionGuaranteed:false,alreadyAdmittedWorkMayStillExecute:true,
   futureSignedWindowsMayBeMissed:true,automaticResume:false,githubDispatches:0,
   cancelledRuns:0,providerCalls:0,databaseWrites:0,policyBytesChanged:false,phase6PaidGo:false}
+  + (if $previousRelay!="" then {allowedPreviousRelayMainSha:$previousRelay} else {} end)
   + (if $mode=="CONSOLIDATE_PAUSED_ROUTE_SHADOWS" then
     {repositoryRouteAuthority:true,protectedRouteShadowsAbsent:true,paidArmChanged:false,protectedRouteShadowDeletes:$written}
     else {} end)'

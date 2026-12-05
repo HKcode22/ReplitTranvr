@@ -12,6 +12,7 @@ on:
       - 'scripts/v39_phase6_conditional_post_*'
       - 'scripts/v39_phase7_local_post_review_roles_v39.ts'
       - 'server/lib/disruption/phase6Conditional*'
+      - 'server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs'
       - 'server/lib/disruption/phase7Conditional*'
       - 'tests/phase6_conditional_schedule_producer_v39.test.ts'
       - 'tests/phase6_conditional_schedule_producer_integration_v39.test.ts'
@@ -27,6 +28,7 @@ on:
       - 'scripts/v39_phase6_conditional_post_*'
       - 'scripts/v39_phase7_local_post_review_roles_v39.ts'
       - 'server/lib/disruption/phase6Conditional*'
+      - 'server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs'
       - 'server/lib/disruption/phase7Conditional*'
       - 'tests/phase6_conditional_schedule_producer_v39.test.ts'
       - 'tests/phase6_conditional_schedule_producer_integration_v39.test.ts'
@@ -66,13 +68,13 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Conditional producer signatures clocks scope and workflow contracts
         run: npx --no-install vitest run tests/phase6_conditional_schedule_producer_v39.test.ts tests/phase6_conditional_schedule_producer_integration_v39.test.ts tests/phase6_standalone_t6_post_producer_v39.test.ts
   verify-conditional-post-commission:
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm == 'VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER' }}
+    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.confirm == 'VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER') || github.event_name == 'push') }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -80,15 +82,15 @@ jobs:
       ADB_AUTO_COLLECT: '0'
       V39_PHASE6_PROCESS_ARMED: '0'
       GITHUB_TOKEN: ${{ github.token }}
-      P6_CONDITIONAL_POST_CONFIRM: ${{ inputs.confirm }}
-      P6_CONDITIONAL_POST_EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
-      P6_CONDITIONAL_POST_DAY: ${{ inputs.run_day }}
-      P6_CONDITIONAL_POST_SOURCE_QUERY_SHA256: ${{ inputs.source_query_sha256 }}
-      P6_CONDITIONAL_POST_PRE_PACKET_SHA256: ${{ inputs.pre_packet_sha256 }}
+      P6_CONDITIONAL_POST_CONFIRM: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm || 'VERIFY_PROSPECTIVE_CONDITIONAL_POST_COMMISSION_NO_PROVIDER' }}
+      P6_CONDITIONAL_POST_EXPECTED_MAIN_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_main_sha || github.sha }}
+      P6_CONDITIONAL_POST_DAY: ${{ github.event_name == 'workflow_dispatch' && inputs.run_day || '' }}
+      P6_CONDITIONAL_POST_SOURCE_QUERY_SHA256: ${{ github.event_name == 'workflow_dispatch' && inputs.source_query_sha256 || '' }}
+      P6_CONDITIONAL_POST_PRE_PACKET_SHA256: ${{ github.event_name == 'workflow_dispatch' && inputs.pre_packet_sha256 || '' }}
       P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
       P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED || 'false' }}
-      P6_PHASE5B_RUNTIME_EXECUTABLE_SHA: ${{ vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}
-      P6_PHASE5B_DERIVATION_EXECUTABLE_SHA: ${{ vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}
+      P6_PHASE5B_RUNTIME_EXECUTABLE_SHA: ${{ github.event_name == 'push' && github.sha || vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}
+      P6_PHASE5B_DERIVATION_EXECUTABLE_SHA: ${{ github.event_name == 'push' && github.sha || vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}
       P6_PHASE5B_DERIVATION_APPROVAL_BASE64: ${{ vars.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64 }}
       P6_PHASE5B_DERIVATION_LEGACY_SELECTOR: ${{ vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 || '' }}
       P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
@@ -133,7 +135,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Verify existing PRE lane key custody
@@ -237,7 +239,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Verify exact prospective conditional group and publish existing POST route

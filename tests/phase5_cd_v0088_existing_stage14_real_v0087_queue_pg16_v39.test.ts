@@ -33,7 +33,7 @@ import {makeP5CdV0091RegisterArgs,makeP5CdReviewedSourceRegistrationCall} from "
  */
 import {beforeAll,afterAll,describe,it,expect} from "vitest";
 import {Pool,Client} from "pg";
-import {inspectV0115,installV0115Once,V0115_PATH,NATIVE_PATH} from "../scripts/v39_phase5b_v0115_owner_once_v39.mjs";
+import {inspectV0115,installV0115Once,inspectV0122,installV0122Once,V0115_PATH,V0122_PATH,NATIVE_PATH} from "../scripts/v39_phase5b_v0115_owner_once_v39.mjs";
 import {readStudyPreservationMetadata} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
 import {PILOT_PRESERVATION_SQL,readProspectivePilotScope} from "../scripts/v39_phase5b_prospective_source_pilot_owner.mjs";
 import {CONDITIONAL_PILOT_SETTLEMENT_ANCHOR_SQL,CONDITIONAL_PILOT_DERIVED_GROUP_SQL,CONDITIONAL_PILOT_CALENDAR_DAY_SQL,CONDITIONAL_PILOT_RETAINED_COHORT_SQL,projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
@@ -272,14 +272,25 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
      await admin.query("REVOKE EXECUTE ON FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text) FROM PUBLIC");
      expect((await inspectV0115(args)).status).toBe("V0115_INSTALLED_EXACT_NO_GO");
      console.log("S010_V0115_ACTUAL_NONSUPERUSER_OWNER_INSTALL_EXACT_ACL_NO_REPLAY_PASS");
-     // T208: retain the original V0115 installer test and add the actual
-     // reviewed successor as the same nonsuperuser schema/function owner.
-     const successor=await open();
-     try{
-      await successor.query(readFileSync("migrations/staged/V0122__phase5b_conditional_t6_watermark_scoped_group_v39.sql","utf8"));
-      await successor.query("GRANT EXECUTE ON FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text) TO "+P7SCOPED);
-     }finally{await successor.end();}
+     // F042/T208: exercise the real reusable installer, rather than manual fixture grants.
+     const scopedFn="phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text)";
+     const nextArgs={...args,successorBytes:readFileSync(V0122_PATH),assertPinned:async()=>{}};
+     expect((await inspectV0122(nextArgs)).status).toBe("V0122_ABSENT_EXACT_V0115_NO_GO");
+     await expect(installV0122Once({...nextArgs,successorBytes:Buffer.from("not reviewed SQL")})).rejects.toThrow("EXACT_V0122_SQL_BLOB");
+     let guards=0;
+     await expect(installV0122Once({...nextArgs,assertPinned:async()=>{if(++guards===2)throw Error("fixture-final-pin-drift")}})).rejects.toThrow("fixture-final-pin-drift");
+     expect((await inspectV0122(nextArgs)).status).toBe("V0122_ABSENT_EXACT_V0115_NO_GO");
+     expect(await installV0122Once(nextArgs)).toMatchObject({status:"V0122_INSTALLED_EXACT_NO_GO",schemaInstalled:true,scopeGrantApplied:true,studyDataWrites:0,phase6PaidGo:false});
+     expect(await installV0122Once(nextArgs)).toMatchObject({schemaInstalled:false,scopeGrantApplied:false,alreadyInstalledNoReplay:true});
+     await admin.query("REVOKE EXECUTE ON FUNCTION "+scopedFn+" FROM "+P7SCOPED);
+     expect((await inspectV0122(nextArgs)).status).toBe("V0122_EXACT_OWNER_ONLY_GRANT_MISSING_NO_GO");
+     expect(await installV0122Once(nextArgs)).toMatchObject({schemaInstalled:false,scopeGrantApplied:true});
+     await admin.query("GRANT EXECUTE ON FUNCTION "+scopedFn+" TO PUBLIC");
+     await expect(installV0122Once(nextArgs)).rejects.toThrow("EXACT_FUNCTION_ACL");
+     await admin.query("REVOKE EXECUTE ON FUNCTION "+scopedFn+" FROM PUBLIC");
+     expect((await inspectV0122(nextArgs)).status).toBe("V0122_INSTALLED_EXACT_NO_GO");
      expect((await inspectV0115(args)).status).toBe("V0115_INSTALLED_EXACT_NO_GO");
+     console.log("F042_T208_REAL_PG16_V0122_ATOMIC_INSTALL_GRANT_RECOVERY_NO_REPLAY_PASS");
     }else{
      await admin.query(readFileSync(V0115_PATH,"utf8"));
      await admin.query("GRANT EXECUTE ON FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text) TO "+P7SCOPED);

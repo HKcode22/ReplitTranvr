@@ -41,6 +41,13 @@ if(a[0]==="api"){
   if(endpoint.includes("/ReplitTranvr/")){s.targetMainReads++;done(c.initialMainDrift||(c.mainDriftAfterWrites&&s.writes.length>0)||(c.mainDriftBeforeWrite&&s.targetMainReads>=2)?"c".repeat(40):s.main);}
   done(s.relay);
  }
+ if(endpoint.includes("/compare/")){
+  const repo=endpoint.includes("/ReplitTranvr/")?"target":"relay";
+  const [previous,current]=endpoint.split("/compare/")[1].split("...");
+  if(current!==(repo==="target"?s.main:s.relay)||!/^([a-f0-9]{40})$/.test(previous))fail();
+  const ok=c.ancestryFault!==repo;
+  done({status:ok?"ahead":"diverged",ahead_by:1,behind_by:ok?0:1,base_commit:{sha:previous},merge_base_commit:{sha:ok?previous:"f".repeat(40)}});
+ }
  if(endpoint.includes("/variables?")){
   const repo=endpoint.includes("/ReplitTranvr/")?"target":"relay";
   const env=endpoint.match(/\/environments\/([^/]+)\/variables/);
@@ -98,12 +105,12 @@ if(a[0]==="variable"&&a[1]==="delete"){
 }
 done("UNEXPECTED_GH_OPERATION",99);
 `;
-function execute(change=()=>{},requestedMode=mode,previousTarget,previousRuntime){
+function execute(change=()=>{},requestedMode=mode,previousTarget,previousRuntime,previousRelay){
  const d=mkdtempSync(join(tmpdir(),"p5b-pause-test-"));
  try{
   const s=fixture();change(s);const initial=structuredClone(s.vars);
   const state=join(d,"state.json");writeFileSync(state,JSON.stringify(s));writeFileSync(join(d,"gh"),mock,{mode:0o700});
-  const args=[script,requestedMode,main,relay];if(previousTarget!==undefined)args.push(previousTarget);if(previousRuntime!==undefined)args.push(previousRuntime);
+  const args=[script,requestedMode,main,relay];if(previousTarget!==undefined)args.push(previousTarget);if(previousRuntime!==undefined)args.push(previousRuntime);if(previousRelay!==undefined)args.push(previousRelay);
   const r=spawnSync("bash",args,{encoding:"utf8",timeout:30000,
    env:{...process.env,PATH:d+delimiter+process.env.PATH,MOCK_GH_STATE:state}});
   const actual=JSON.parse(readFileSync(state,"utf8"));
@@ -473,4 +480,42 @@ test("T206 already paused route verification reuses complete no-op scope census"
  assert.equal(r.actual.metadataReads["target/repo"],3);
  assert.equal(r.actual.metadataReads[protectedScope],3);
  assert.deepEqual(r.actual.vars,r.initial);
+});
+
+test("S009/T137 dual-repository paused recovery verifies both exact prior ancestors and existing shadows without mutating or certifying deployment",()=>{
+ const priorRelay="b".repeat(40);
+ const dual=s=>{mixedRecovery(s);
+  s.vars["relay/repo"].P6_RELAY_APPROVED_EXECUTABLE_SHA=priorRelay;
+  s.vars["relay/travnr-cron-audit"].P6_RELAY_APPROVED_EXECUTABLE_SHA=priorRelay;
+  s.vars["relay/travnr-target-forward"].P6_RELAY_APPROVED_EXECUTABLE_SHA=relay;
+  s.vars["target/repo"].P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED="0";
+  s.vars[protectedScope].P5_T24_AUTO_DISPATCH_ENABLED="false";
+ };
+ const r=execute(dual,recoveryMode,previousTarget,previousTarget,priorRelay);
+ assert.equal(r.status,0,r.stderr+r.stdout);
+ assert.equal(r.receipt.allowedPreviousRelayMainSha,priorRelay);
+ assert.equal(r.receipt.allowedPreviousTargetMainSha,previousTarget);
+ assert.equal(r.receipt.runtimePinConvergenceCertified,false);
+ assert.equal(r.receipt.deploymentEvidence,false);
+ assert.equal(r.receipt.drainState,"QUIESCENT");
+ assert.deepEqual(r.actual.vars,r.initial);
+ assert.equal(r.actual.writes.length,0);
+ assert.equal(r.actual.calls.filter(a=>a.some(v=>v.includes("/compare/"))).length,2);
+ for(const [change,reason] of [
+  [s=>s.config.ancestryFault="target","RECOVERY_ANCESTRY_UNVERIFIED"],
+  [s=>s.config.ancestryFault="relay","RECOVERY_ANCESTRY_UNVERIFIED"],
+  [s=>s.vars["relay/repo"].P6_RELAY_APPROVED_EXECUTABLE_SHA="e".repeat(40),"RELAY_EXECUTABLE_BINDING_DRIFT"],
+  [s=>s.vars["relay/travnr-cron-management"].P6_RELAY_APPROVED_EXECUTABLE_SHA="e".repeat(40),"RELAY_EXECUTABLE_BINDING_DRIFT"],
+  [s=>s.vars["relay/travnr-cron-lease-renewal"].P6_RELAY_APPROVED_EXECUTABLE_SHA="__ABSENT__","RELAY_EXECUTABLE_BINDING_DRIFT"],
+  [s=>s.vars[protectedScope].P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED="1","HOSTED_PILOT_NOT_PAUSED"],
+  [s=>s.vars["target/repo"].P5_T24_AUTO_DISPATCH_ENABLED="true","LEGACY_PAID_ROUTE_ACTIVE"]
+ ])held(execute(s=>{dual(s);change(s);},recoveryMode,previousTarget,previousTarget,priorRelay),reason);
+ held(execute(dual,recoveryMode,previousTarget,"a".repeat(40),priorRelay),"EXACT_SCOPE");
+ held(execute(dual,recoveryMode,previousTarget,previousTarget,relay),"EXACT_SCOPE");
+ held(execute(dual,recoveryMode,previousTarget),"REQUIRED_VARIABLE_DRIFT");
+ const active=execute(s=>{dual(s);s.active=[row(931,"phase5-one-signed-day-source-child-dispatch.yml","queued")];},recoveryMode,previousTarget,previousTarget,priorRelay);
+ assert.equal(active.status,0,active.stderr);
+ assert.equal(active.receipt.drainState,"DRAINING");
+ assert.equal(active.receipt.cutoverReadinessCertified,false);
+ assert.equal(active.actual.writes.length,0);
 });
