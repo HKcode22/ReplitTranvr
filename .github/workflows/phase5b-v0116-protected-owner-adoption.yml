@@ -1,0 +1,157 @@
+name: Phase5B exact V0116 protected owner adoption (NO PROVIDER)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase5b-v0116-protected-owner-adoption.yml'
+      - 'scripts/v39_phase5b_v0116_owner_once_v39.mjs'
+      - 'migrations/staged/V0116__phase7_conditional_schedule_settlement_v39.sql'
+      - 'data-collection/phase5b/reviews/v0116_expected_catalog.json'
+permissions:
+  contents: read
+concurrency:
+  group: phase5b-v0116-protected-owner-adoption
+  cancel-in-progress: false
+jobs:
+  source-endpoint-fingerprint:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      endpoint_sha256: ${{ steps.endpoint.outputs.endpoint_sha256 }}
+    env:
+      V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+    steps:
+      - id: endpoint
+        shell: bash
+        run: |
+          set +x
+          set -Eeuo pipefail
+          test -n "$V39_P5_SOURCE_DATABASE_URL"
+          node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
+          import {createHash} from "node:crypto";
+          const u=new URL(process.env.V39_P5_SOURCE_DATABASE_URL);
+          if(!["postgres:","postgresql:"].includes(u.protocol)||u.pathname!=="/neondb"||u.hash||(u.port!==""&&u.port!=="5432")||
+             decodeURIComponent(u.username)!=="phase5_p5_source_login_20261108"||!u.password||
+             u.searchParams.getAll("sslmode").length!==1||!["require","verify-full"].includes(u.searchParams.get("sslmode"))||
+             [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k))||
+             (u.searchParams.has("channel_binding")&&(u.searchParams.getAll("channel_binding").length!==1||u.searchParams.get("channel_binding")!=="require")))
+            throw Error("HOLD_V0116_SOURCE_ENDPOINT_SCOPE");
+          const [label,...suffix]=u.hostname.toLowerCase().split(".");
+          const canonical=[label.replace(/-pooler$/,""),...suffix].join(".");
+          if(!/^ep-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.neon\.tech$/.test(canonical))throw Error("HOLD_V0116_SOURCE_ENDPOINT_SCOPE");
+          console.log("endpoint_sha256="+createHash("sha256").update(canonical+"|neondb|5432").digest("hex"));
+          NODE
+
+  adopt-v0116:
+    needs: source-endpoint-fingerprint
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    environment: phase2g-paid
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.GATE05_AUTOMATION_DATABASE_URL }}
+      EXPECTED_SOURCE_ENDPOINT_SHA256: ${{ needs.source-endpoint-fingerprint.outputs.endpoint_sha256 }}
+      GITHUB_TOKEN: ${{ github.token }}
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      V39_PHASE6_OWNER_APPROVED: '0'
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+      P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Adopt exact V0116 bundle shape while paid paths remain paused
+        shell: bash
+        run: |
+          set +x
+          set -Eeuo pipefail
+          umask 077
+          node --input-type=module <<'NODE'
+          import {createHash} from "node:crypto";
+          import {readFileSync} from "node:fs";
+          import pg from "pg";
+          import {
+            V0116_SQL_PATH,V0116_CATALOG_PATH,
+            inspectV0116,installV0116Once
+          } from "./scripts/v39_phase5b_v0116_owner_once_v39.mjs";
+          const {Client}=pg;
+          const hold=s=>{throw Error("HOLD_V0116_PROTECTED_OWNER_"+s)};
+          if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
+             process.env.GITHUB_REF!=="refs/heads/main"||process.env.GITHUB_EVENT_NAME!=="push"||
+             process.env.GITHUB_RUN_ATTEMPT!=="1"||!/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA??"")||
+             process.env.ADB_AUTO_COLLECT!=="0"||process.env.V39_PHASE6_PROCESS_ARMED!=="0"||
+             process.env.V39_PHASE6_OWNER_APPROVED!=="0"||process.env.NODE_TLS_REJECT_UNAUTHORIZED==="0"||
+             process.env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||
+             process.env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
+             process.env.P5_POST_AUTO_DISPATCH_ENABLED!=="false")hold("PAUSED_EXACT_MAIN_SCOPE");
+          const token=process.env.GITHUB_TOKEN;
+          if(!token)hold("MAIN_READBACK_TOKEN");
+          const raw=process.env.DATABASE_URL;
+          if(!raw)hold("OWNER_DATABASE_URL_UNAVAILABLE");
+          const u=new URL(raw);
+          if(!["postgres:","postgresql:"].includes(u.protocol)||!u.password||u.pathname!=="/neondb"||u.hash||!["","5432"].includes(u.port)||decodeURIComponent(u.username)!=="neondb_owner"||
+             u.searchParams.getAll("sslmode").length!==1||!["require","verify-full"].includes(u.searchParams.get("sslmode"))||
+             [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding","connect_timeout","application_name"].includes(k))||
+             (u.searchParams.has("channel_binding")&&(u.searchParams.getAll("channel_binding").length!==1||u.searchParams.get("channel_binding")!=="require")))
+            hold("OWNER_DATABASE_SCOPE");
+          const [label,...suffix]=u.hostname.toLowerCase().split(".");
+          const canonical=[label.replace(/-pooler$/,""),...suffix].join(".");
+          if(!/^ep-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.neon\.tech$/.test(canonical))hold("OWNER_DATABASE_SCOPE");
+          const endpointSha=createHash("sha256").update(canonical+"|neondb|5432").digest("hex");
+          if(!/^[a-f0-9]{64}$/.test(process.env.EXPECTED_SOURCE_ENDPOINT_SHA256??"")||
+             endpointSha!==process.env.EXPECTED_SOURCE_ENDPOINT_SHA256)hold("SOURCE_ENDPOINT_MISMATCH");
+          const channelBindingRequired=u.searchParams.get("channel_binding")==="require";
+          u.searchParams.delete("channel_binding");
+          u.searchParams.set("sslmode","verify-full");
+          const connectionString=u.toString();
+          const open=async()=>{
+            const c=new Client({connectionString,enableChannelBinding:channelBindingRequired,connectionTimeoutMillis:8000,query_timeout:35000,application_name:"phase5b_v0116_owner_adoption"});
+            let negotiatedMechanism;
+            if(channelBindingRequired)c.connection.prependOnceListener("authenticationSASLFinal",()=>{negotiatedMechanism=c.saslSession?.mechanism;});
+            try{
+              await c.connect();
+              if(channelBindingRequired&&negotiatedMechanism!=="SCRAM-SHA-256-PLUS")hold("CHANNEL_BINDING");
+              return c;
+            }catch(error){await c.end().catch(()=>{});throw error;}
+          };
+          const assertPinned=async()=>{
+            if(process.env.ADB_AUTO_COLLECT!=="0"||process.env.V39_PHASE6_PROCESS_ARMED!=="0"||
+               process.env.V39_PHASE6_OWNER_APPROVED!=="0"||process.env.NODE_TLS_REJECT_UNAUTHORIZED==="0"||
+               process.env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||
+               process.env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
+               process.env.P5_POST_AUTO_DISPATCH_ENABLED!=="false")hold("PAUSE_DRIFT");
+            const response=await fetch("https://api.github.com/repos/HKcode22/ReplitTranvr/git/ref/heads/main",{
+              headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},
+              signal:AbortSignal.timeout(12000)
+            });
+            const body=response.ok?await response.json():null;
+            if(!response.ok||body?.object?.sha!==process.env.GITHUB_SHA)hold("MAIN_DRIFT");
+          };
+          const sqlBytes=readFileSync(V0116_SQL_PATH),catalogBytes=readFileSync(V0116_CATALOG_PATH);
+          await assertPinned();
+          const before=await inspectV0116({open,sqlBytes,catalogBytes});
+          const out=before.status==="V0116_INSTALLED_EXACT_NO_GO"
+            ? before
+            : await installV0116Once({open,sqlBytes,catalogBytes,assertPinned});
+          await assertPinned();
+          const final=await inspectV0116({open,sqlBytes,catalogBytes});
+          if(final.status!=="V0116_INSTALLED_EXACT_NO_GO"||
+             final.preservedCatalogSha256!==out.preservedCatalogSha256)hold("FINAL_READBACK");
+          console.log(JSON.stringify({
+            status:"F011_F042_F048_V0116_PROTECTED_OWNER_ADOPTION_VERIFIED",
+            before:before.status,final:final.status,
+            schemaDdlCommitted:out.schemaDdlCommitted===true,
+            alreadyInstalledNoReplay:out.alreadyInstalledNoReplay===true,
+            preservedCatalogSha256:final.preservedCatalogSha256,
+            providerCalls:0,studyDataWrites:0,paidAuthorityGranted:false
+          }));
+          NODE

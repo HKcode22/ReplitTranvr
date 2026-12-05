@@ -39,6 +39,7 @@ on:
       - 'tests/phase6_conditional_schedule_producer_integration_v39.test.ts'
       - 'tests/phase7_conditional_schedule_settlement_pg16_v39.test.ts'
       - 'tests/fixtures/phase6_standalone_t6_post_fixture_v39.ts'
+      - '.github/workflows/phase5b-v0116-protected-owner-adoption.yml'
       - '.github/workflows/phase7-durable-derived-bundle-disposable-pg16.yml'
 permissions:
   contents: read
