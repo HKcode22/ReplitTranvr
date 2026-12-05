@@ -72,13 +72,15 @@ async function stop(writer,reader,m,r,profile){
  }catch{hold("STOP_UNVERIFIED_NO_REPLAY");}
  hold("STOP_RECORDED_NO_REPLAY");
 }
-async function one(writer,reader,m,limit,profile){
+async function one(writer,reader,m,limit,profile,assertConnectionHealthy){
  const c=await writer.connect();let r,attempted=false,ack=false,poison=false;
  try{
   await c.query("BEGIN");
   await c.query("SET LOCAL statement_timeout='20000ms'");
   await c.query("SET LOCAL lock_timeout='3000ms'");
+  assertConnectionHealthy();
   r=sweepReceipt((await c.query("SELECT "+F+"sweep_v39($1,$2) v",[m,limit])).rows[0]?.v,limit,profile);
+  assertConnectionHealthy();
   attempted=true;await c.query("COMMIT");ack=true;
  }catch(e){
   if(!attempted){try{await c.query("ROLLBACK");}catch{poison=true;}throw e;}
@@ -95,12 +97,13 @@ async function one(writer,reader,m,limit,profile){
  * At most 4 invocations, each at most 128 packets + one 1024-revision epoch.
  * Actual production throughput and deadlines are NOT certified here.
  */
-export async function runP6PrivateEpochExpiryCore({writer,reader,manifest,apply=false,limit=128,maxBatches=4,privateDeadlineProfile="V0105"}){
+export async function runP6PrivateEpochExpiryCore({writer,reader,manifest,apply=false,limit=128,maxBatches=4,privateDeadlineProfile="V0105",assertConnectionHealthy=()=>{}}){
  if(!writer||!reader||writer===reader||!SHA.test(manifest??"")||
     typeof apply!=="boolean"||!n(limit)||limit<1||limit>128||
     !n(maxBatches)||maxBatches<1||maxBatches>4)hold("INVALID_SCOPE");
  if(!["V0105",P6_PRIVATE_METADATA_PROFILE].includes(privateDeadlineProfile))hold("INVALID_PRIVATE_DEADLINE_PROFILE");
  const before=await status(reader,manifest,privateDeadlineProfile);
+ assertConnectionHealthy();
  // Due at the signed retention_not_after boundary is evidence requiring
  // deadline review even if a later recovery sweep clears everything.
  // Do not report deletion recovery as on-time physical retention.
@@ -110,7 +113,8 @@ export async function runP6PrivateEpochExpiryCore({writer,reader,manifest,apply=
  if(before.deletionStopUnresolved)hold("DELETION_STOP");
  const receipts=[];let current=before;
  for(let i=0;i<maxBatches&&(current.duePackets||current.dueIndexes);i++){
-  const r=await one(writer,reader,manifest,limit,privateDeadlineProfile);receipts.push(r);
+  assertConnectionHealthy();
+  const r=await one(writer,reader,manifest,limit,privateDeadlineProfile,assertConnectionHealthy);receipts.push(r);
   current=await status(reader,manifest,privateDeadlineProfile);
   if(current.deletionStopUnresolved)hold("DELETION_STOP_AFTER_SWEEP");
   if(r.packets+r.indexRevisions===0)break;
