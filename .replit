@@ -28,7 +28,7 @@ outputType = "webview"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "V39_CALLBACK_ONLY_RUNTIME=1 V39_WORKSPACE_RUNTIME_OWNER_MODE=replit-managed-project ./node_modules/.bin/tsx server/phase2gCallbackOnly.ts"
+args = "NODE_ENV=development ./node_modules/.bin/tsx server/index.ts"
 waitForPort = 5000
 
 [[ports]]
@@ -37,8 +37,8 @@ externalPort = 80
 
 [deployment]
 deploymentTarget = "autoscale"
-run = ["env", "V39_CALLBACK_ONLY_RUNTIME=1", "V39_WORKSPACE_RUNTIME_OWNER_MODE=replit-published-deployment", "V39_RUNTIME_DURABILITY_CLASS=autoscale", "V39_GATE05_DURABLE_CUSTODY_REQUIRED=1", "node", "dist/index.mjs"]
-build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "536b8e73a05b96cd5b8a856c340091e85440226f"]
+run = ["env", "HOLD_PAYMENTS_AND_MIGRATIONS=1", "node", "dist/index.mjs"]
+build = ["npm", "run", "build"]
 
 [userenv]
 

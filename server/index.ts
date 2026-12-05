@@ -20,6 +20,12 @@ if (process.env.V39_CALLBACK_ONLY_RUNTIME === "1") {
   );
 }
 
+// Transitional flag for the first full-app publish: boot migrations and
+// Stripe startup are deliberately held off until the deployment DB/secrets
+// are confirmed, so the site can go live without firing either automatically.
+const holdPaymentsAndMigrations =
+  process.env.HOLD_PAYMENTS_AND_MIGRATIONS === "1";
+
 // Persist every console line to logs/collector.log so collection logs
 // survive Shell refreshes / restarts (tail -f logs/collector.log).
 installConsoleTee();
@@ -308,11 +314,15 @@ app.use((req, res, next) => {
   // registered. Existing live databases must already carry an ADOPTED
   // baseline history row; fresh databases receive B0062 once. Any migration
   // failure is fatal because the routes below depend on the verified schema.
-  try {
-    await applyBootMigrations();
-  } catch (err: any) {
-    console.error("Boot migrations failed:", err?.message || err);
-    throw err;
+  if (holdPaymentsAndMigrations) {
+    console.log("Boot migrations held (HOLD_PAYMENTS_AND_MIGRATIONS=1)");
+  } else {
+    try {
+      await applyBootMigrations();
+    } catch (err: any) {
+      console.error("Boot migrations failed:", err?.message || err);
+      throw err;
+    }
   }
 
   // v3 — AeroDataBox Flight Alert webhook + subscription management
@@ -378,9 +388,13 @@ app.use((req, res, next) => {
     },
     () => {
       log(`serving on port ${port}`);
-      initStripe().catch((err) => {
-        console.warn('Stripe initialization failed:', err?.message || err);
-      });
+      if (holdPaymentsAndMigrations) {
+        console.log("Stripe startup held (HOLD_PAYMENTS_AND_MIGRATIONS=1)");
+      } else {
+        initStripe().catch((err) => {
+          console.warn('Stripe initialization failed:', err?.message || err);
+        });
+      }
       // [disabled 2026-07-28] v1 disruption monitoring and test flight seeder
       // are disabled. server2/ owns all risk scoring and monitoring (v2 schema).
       // v1 server handles everything else (auth, bookings, etc.).
