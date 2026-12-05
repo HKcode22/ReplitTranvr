@@ -10,7 +10,7 @@ import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6
 import {DAY8_SETTLEMENT_MIGRATION,DAY8_SETTLEMENT_READ_SQL,DAY8_SETTLEMENT_RECORD_SQL,settleHostedDay8OriginalPost,verifyHostedDay8SettlementReadiness} from "../scripts/v39_phase5b_hosted_day8_post_settlement_v39.mjs";
 import {DAY8_OPERATION_CUSTODY_PATH,DAY8_CUSTODY_APPEND_SQL,DAY8_CUSTODY_READ_SQL,appendHostedDay8OperationCustody,readHostedDay8OperationCustody} from "../scripts/v39_phase5b_hosted_operation_custody_v39.mjs";
 import {readInventory,readNativeShapeInventory} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
-import {withPrimaryExpiryReadSnapshot,runP5PrimaryExpiry} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
+import {withPrimaryExpiryReadSnapshot,runP5PrimaryExpiry,trackPrimaryExpiryConnectionFaults} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
 import {readP6NonpaidCalendarSnapshot} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {readP6ConditionalQueryScope} from "../scripts/v39_phase5b_conditional_query_scope_owner.mjs";
 import {readP6SourceSlotRows,readP6SourceRunReceiptRows} from "../scripts/v39_phase5b_signed_calendar_coverage_owner.mjs";
@@ -646,7 +646,35 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
       assert.equal((await successor.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
      }finally{successor.release();}
     }
+    // Exercise the actual pg Client error path, including an idle socket.
+    // Each disposable pool is isolated so a prior expected fault cannot
+    // make a later test pass. No production credentials or expiry writes.
+    for(const checkedOut of [true,false]){
+     const faultPool=new pg.Pool({connectionString:ownerUrl,max:1});
+     const healthy=trackPrimaryExpiryConnectionFaults(faultPool);
+     let victim;
+     try{
+      victim=await faultPool.connect();
+      const pid=(await victim.query("SELECT pg_backend_pid() pid")).rows[0].pid;
+      const disconnected=new Promise(resolve=>victim.once("error",resolve));
+      if(!checkedOut){victim.release();victim=null;}
+      assert.doesNotThrow(healthy);
+      assert.equal((await a.query("SELECT pg_terminate_backend($1) terminated",[pid])).rows[0].terminated,true);
+      await disconnected;
+      assert.throws(healthy,/HOLD_P5_PRIMARY_FIDS_EXPIRY_CONNECTION_LOST_NO_REPLAY/);
+      if(victim){victim.release(Error("CI_SOCKET_TERMINATED"));victim=null;}
+      const successor=await faultPool.connect();
+      try{
+       assert.notEqual((await successor.query("SELECT pg_backend_pid() pid")).rows[0].pid,pid);
+       assert.throws(healthy,/HOLD_P5_PRIMARY_FIDS_EXPIRY_CONNECTION_LOST_NO_REPLAY/);
+      }finally{successor.release();}
+     }finally{
+      if(victim)victim.release(Error("CI_SOCKET_TEST_CLEANUP"));
+      await faultPool.end();
+     }
+    }
     console.log("T209_PG16_PRIMARY_EXPIRY_ACK_FAULTS_DISCARDED_NO_SWEEP_PASS");
+    console.log("T209_PG16_ACTIVE_AND_IDLE_SOCKET_FAULTS_HOLD_NO_REPLAY_PASS");
    }finally{await Promise.all([w.end(),r.end()]);}
   });
 

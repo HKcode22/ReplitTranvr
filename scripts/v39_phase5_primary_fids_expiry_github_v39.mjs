@@ -137,6 +137,20 @@ export async function withPrimaryExpiryReadSnapshot(c,read,rollbackReason="READO
   try{await c.query("ROLLBACK");}catch{HOLD(rollbackReason);}
  }
 }
+// pg removes its idle error listener while a client is checked out. Keep
+// one redacted fault observation for the lifetime of each production pool;
+// neither an idle nor an active socket failure may become a green run.
+// Do not retry a sweep. Existing COMMIT/receipt/STOP reconciliation remains
+// responsible for any mutation already attempted.
+export function trackPrimaryExpiryConnectionFaults(...pools){
+ let failed=false;
+ const mark=()=>{failed=true;};
+ for(const pool of pools){
+  pool.on("connect",client=>client.on("error",mark));
+  pool.on("error",mark);
+ }
+ return ()=>{if(failed)HOLD("CONNECTION_LOST_NO_REPLAY");};
+}
 async function withCheckedExpiryClient(pool,read){
  const c=await pool.connect();let failure;
  try{return await read(c);}
@@ -271,14 +285,16 @@ async function uncertainStop(writer,reader,runId){
  }catch{HOLD("UNCERTAINTY_STOP_UNVERIFIED_NO_REPLAY");}
  HOLD("UNCERTAINTY_STOP_RECORDED_NO_REPLAY");
 }
-async function oneSweep(writer,reader,limit,deadlineProfile){
+async function oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHealthy){
  const c=await writer.connect();let batch,attempted=false,ack=false,poison=false;
  try{
   await c.query("BEGIN");
   await c.query("SET LOCAL statement_timeout='20000ms'");
   await c.query("SET LOCAL lock_timeout='3000ms'");
+  assertConnectionHealthy();
   const z=await c.query("SELECT clean."+F+"sweep_v39($1) v",[limit]);
   batch=checkSweep(z.rows[0]?.v,limit,deadlineProfile);
+  assertConnectionHealthy();
   attempted=true;await c.query("COMMIT");ack=true;
  }catch(e){
   if(!attempted){try{await c.query("ROLLBACK");}catch{poison=true;}throw e;}
@@ -301,7 +317,7 @@ export function primaryDeadlineUnprovenAfterSweep(receipt,readback){
  const deadline=Date.parse(receipt.earliestClearedHardDeadlineUtc),at=Date.parse(readback.observedAtUtc);
  return !Number.isFinite(deadline)||!Number.isFinite(at)||at>=deadline;
 }
-export async function runP5PrimaryExpiry({writer,reader,apply=false,verify=verifyP5PrimaryExpiryActor,verifyOptions={},limit=BATCH,maxBatches=MAX_BATCHES}){
+export async function runP5PrimaryExpiry({writer,reader,apply=false,verify=verifyP5PrimaryExpiryActor,verifyOptions={},limit=BATCH,maxBatches=MAX_BATCHES,assertConnectionHealthy=()=>{}}){
  if(writer===reader||typeof apply!=="boolean"||!n(limit)||limit<1||limit>BATCH||
     !n(maxBatches)||maxBatches<1||maxBatches>MAX_BATCHES)HOLD("RUNTIME_SCOPE");
  const deadlineProfile=verifyOptions.writer?.primaryDeadlineProfile??"V0103";
@@ -316,12 +332,14 @@ export async function runP5PrimaryExpiry({writer,reader,apply=false,verify=verif
     !["ABSENT","INERT","GRANTED"].includes(states[0])||states[0]!==states[1]))
   HOLD("PRIVATE_TRANSITION_CHANGED_RECHECK_NO_PRIVATE_APPLY");
  const before=await status(reader);
+ assertConnectionHealthy();
  const base={providerCalls:0,objectDeletions:0,backupOrPitrVerified:false,completeRetentionDeploymentVerified:false,phase6PaidGo:false,distinctDbActorsVerified:true,...(transition?{privateCommissionState:states[0]}:{})};
  if(!apply)return {status:"PRIMARY_FIDS_VERIFY_ONLY_NO_WRITES",before,...base,databaseWrites:0};
  if(before.deletionStopUnresolved||bad(before))HOLD("PRIMARY_STATUS_OR_DELETION_STOP_REVIEW_REQUIRED");
  const receipts=[];let current=before,deadlineEvidenceHold=before.hardDueOriginals>0;
  for(let i=0;i<maxBatches&&current.eligibleOriginals>0;i++){
-  const r=await oneSweep(writer,reader,limit,deadlineProfile);
+  assertConnectionHealthy();
+  const r=await oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHealthy);
   current=await status(reader);
   const unproven=primaryDeadlineUnprovenAfterSweep(r,current);
   deadlineEvidenceHold=deadlineEvidenceHold||unproven;
@@ -337,12 +355,14 @@ async function main(){
  const config={max:1,connectionTimeoutMillis:8000,query_timeout:30000};
  const writer=new pg.Pool({...config,connectionString:a.writerUrl,application_name:"p5_fids_expiry_writer"});
  const reader=new pg.Pool({...config,connectionString:a.readerUrl,options:"-c default_transaction_read_only=on",application_name:"p5_fids_expiry_reader"});
+ const assertConnectionHealthy=trackPrimaryExpiryConnectionFaults(writer,reader);
  try{
   const extension=a.privateExpiry;
   const actorOptions={primaryDeadlineProfile:a.primaryDeadlineProfile,privateDeadlineProfile:extension.privateDeadlineProfile??"V0105",...(extension.enabled?{privateExpiry:true}:extension.commission?{privateCommission:true}:{})};
   const verifyOptions={writer:actorOptions,reader:{...actorOptions}};
-  const result=await runP5PrimaryExpiry({writer,reader,apply:a.apply,verifyOptions});
+  const result=await runP5PrimaryExpiry({writer,reader,apply:a.apply,verifyOptions,assertConnectionHealthy});
   console.log(JSON.stringify({...result,reviewedMainSha:a.sha,primaryDeadlineProfile:a.primaryDeadlineProfile}));
+  assertConnectionHealthy();
   const primaryHold=result.status==="PRIMARY_FIDS_ELIGIBLE_BACKLOG_REMAINS"||
     result.before.deletionStopUnresolved||bad(result.before)||result.before.hardDueOriginals>0||result.deadlineEvidenceHold===true;
   if(primaryHold)process.exitCode=2;
@@ -352,8 +372,9 @@ async function main(){
   if(extension.enabled){
    if(primaryHold){console.log(JSON.stringify({status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",providerCalls:0,phase6PaidGo:false}));}
    else{
-    const p=await runP6PrivateEpochExpiryCore({writer,reader,manifest:extension.manifest,apply:extension.apply,privateDeadlineProfile:extension.privateDeadlineProfile??"V0105"});
+    const p=await runP6PrivateEpochExpiryCore({writer,reader,manifest:extension.manifest,apply:extension.apply,privateDeadlineProfile:extension.privateDeadlineProfile??"V0105",assertConnectionHealthy});
     console.log(JSON.stringify({...p,reviewedMainSha:a.sha}));
+    assertConnectionHealthy();
     if(p.status==="PRIVATE_EXPIRY_BACKLOG_REMAINS"||p.before.deletionStopUnresolved||
        (p.deadlineDueObservedAtInitialRead||p.deadlineDueObservedDuringSweep===true))process.exitCode=2;
    }
