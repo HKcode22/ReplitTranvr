@@ -152,6 +152,17 @@ suite("Phase5 atomic early writer on disposable B0062 PostgreSQL16 ONLY",()=>{
     await expect(verifyP5EarlyDrawReadonlyAcl(drawDb,"phase5_early_draw_prod20261115","v39_ci",{...scope,calendar:hex("f")}))
       .rejects.toThrow("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
     expect(await n()).toBe(before);
+    // The paused path still reads and validates calendar shape when the
+    // authority is inactive. The intentionally incomplete fixture remains
+    // refused; the writer does not gain permission from this readback.
+    await db.query("UPDATE clean.adb_phase6_authorization SET enabled=false WHERE singleton_key=true");
+    try{
+      await expect(verifyP5EarlyDrawReadonlyAcl(drawDb,"phase5_early_draw_prod20261115","v39_ci",scope))
+        .rejects.toThrow("MISSING_FROZEN_31_PARENT_DAY_CALENDAR");
+      expect(await n()).toBe(before);
+    }finally{
+      await db.query("UPDATE clean.adb_phase6_authorization SET enabled=true WHERE singleton_key=true");
+    }
   });
 
   it("commits real atomic four-row selections and advances historical washout state",async()=>{

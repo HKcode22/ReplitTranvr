@@ -144,14 +144,14 @@ describe("one real-time GitHub clock owner reuses existing early selector",()=>{
  it("S025/S026 read-only prelaunch uses the same real calendar selector without arming or drawing",async()=>{
   const rows=dates(),calls:string[]=[];
   const pins={manifest:h("d"),calendar:h("a"),config:h("b"),frame:h("c")};
-  let auth={manifest_sha256:h("d"),calendar_hash:h("a"),config_hash:h("b"),enabled:true,revoked_at_utc:null};
+  let auth={manifest_sha256:h("d"),calendar_hash:h("a"),config_hash:h("b"),enabled:true,revoked_at_utc:null as string|null};
   const client={query:async(sql:string)=>{
    calls.push(sql);
    if(sql.includes("FROM clean.adb_phase6_authorization"))return {rowCount:1,rows:[auth]};
    if(sql.includes("FROM clean.adb_phase6_calendar_day"))return {rowCount:rows.length,rows};
    throw Error("unexpected read-only query");
   }} as unknown as Pick<import("pg").PoolClient,"query">;
-  const run=()=>readP5EarlyDrawSelection(client,pins,NOW);
+  const run=()=>readP5EarlyDrawSelection(client,pins,NOW,true);
   const out=await run();
   expect(out).toMatchObject({observedDbClockUtc:NOW,
    selection:{status:"ONE_DUE_REVIEWED_DAY",runDayIndex:1,providerCalls:0,databaseWrites:0},
@@ -165,8 +165,13 @@ describe("one real-time GitHub clock owner reuses existing early selector",()=>{
   await expect(run()).rejects.toThrow("CALENDAR_OR_FOUR_SLOT_DRAW_DRIFT");
   rows[0].draw_count=0;
   auth={...auth,enabled:false};
-  await expect(run()).rejects.toThrow("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
-  auth={...auth,enabled:true,calendar_hash:h("e")};
+  expect(await run()).toMatchObject({authorizationActive:false,selection:null,
+   calendarCandidate:{status:"ONE_DUE_REVIEWED_DAY",runDayIndex:1},phase6PaidGo:false});
+  await expect(readP5EarlyDrawSelection(client,pins,NOW)).rejects.toThrow("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
+  auth={...auth,enabled:true,revoked_at_utc:NOW};
+  expect(await run()).toMatchObject({authorizationActive:false,selection:null,phase6PaidGo:false});
+  await expect(readP5EarlyDrawSelection(client,pins,NOW)).rejects.toThrow("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
+  auth={...auth,enabled:true,revoked_at_utc:null,calendar_hash:h("e")};
   await expect(run()).rejects.toThrow("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
   expect(calls.every(sql=>/^SELECT\b/.test(sql))).toBe(true);
   expect(JSON.stringify(out)).not.toContain("selected_icao");

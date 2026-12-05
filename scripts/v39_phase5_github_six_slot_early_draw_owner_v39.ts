@@ -119,7 +119,7 @@ export async function verifyP5EarlyDrawReadonlyAcl(pool:Pick<Pool,"connect">,exp
      !Number.isInteger(who.version)||who.version<160000||who.version>=170000)
    HOLD("WRONG_READONLY_ACL_IDENTITY");
   const verifiedTableCount=await verifyP5EarlyDrawObjectAcl(c,expectedRole);
-  const readiness=selectionPins?await readP5EarlyDrawSelection(c,selectionPins,who.now):null;
+  const readiness=selectionPins?await readP5EarlyDrawSelection(c,selectionPins,who.now,true):null;
   await c.query("ROLLBACK");tx=false;
   return {status:"EXISTING_EARLY_DRAW_LOGIN_READONLY_ACL_PASS_NO_GO",actor:expectedRole,database:expectedDb,
    pgVersion:who.version,verifiedTableCount,...(readiness?{prospectiveDrawReadiness:readiness}:{}),
@@ -154,16 +154,22 @@ export function parseP5GitHubApprovedEarlyDrawContext(env:Env){
 /** Shared signed-calendar census and selection. Both callers enter an
  * acknowledged read-only repeatable-read transaction before this call. The
  * read-only preflight never invokes the serializable draw writer. */
-export async function readP5EarlyDrawSelection(client:Pick<import("pg").PoolClient,"query">,ctx:EarlyDrawSelectionPins,observedAt:Date|string){
+export async function readP5EarlyDrawSelection(client:Pick<import("pg").PoolClient,"query">,ctx:EarlyDrawSelectionPins,observedAt:Date|string,readinessOnly=false){
   const auth=await client.query(
    "SELECT manifest_sha256,calendar_hash,config_hash,enabled,revoked_at_utc"+
    " FROM clean.adb_phase6_authorization WHERE singleton_key=true"
   );
-  if(auth.rowCount!==1||auth.rows[0].enabled!==true||
-     auth.rows[0].revoked_at_utc!==null||
-     auth.rows[0].manifest_sha256!==ctx.manifest||
-     auth.rows[0].calendar_hash!==ctx.calendar||
-     auth.rows[0].config_hash!==ctx.config)
+  const row=auth.rows[0];
+  if(auth.rowCount!==1||!row||typeof row.enabled!=="boolean"||
+     row.manifest_sha256!==ctx.manifest||
+     row.calendar_hash!==ctx.calendar||
+     row.config_hash!==ctx.config)
+   HOLD("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
+  const authorizationActive=row.enabled===true&&row.revoked_at_utc===null;
+  // Read-only readiness must be inspectable while intentionally disarmed.
+  // Never return an actionable selection when the DB authority is inactive.
+  // The actual writer uses the default strict path and still refuses.
+  if(!authorizationActive&&!readinessOnly)
    HOLD("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
   const calendar=await client.query(
    "SELECT c.run_day_index,c.scheduled_start_utc,c.calendar_hash,"+
@@ -186,7 +192,9 @@ export async function readP5EarlyDrawSelection(client:Pick<import("pg").PoolClie
   });
  return {
   observedDbClockUtc:new Date(observedAt).toISOString(),
-  selection:selected,
+  authorizationActive,
+  selection:authorizationActive?selected:null,
+  calendarCandidate:readinessOnly?selected:null,
   drawDays:calendar.rows.map(row=>({runDayIndex:Number(row.run_day_index),
    scheduledStartUtc:new Date(row.scheduled_start_utc).toISOString(),drawCount:Number(row.draw_count)})),
   actualDrawCommittedByReadback:false,phase6PaidGo:false
@@ -224,6 +232,7 @@ export async function runP5GitHubAutonomousEarlyDraw(
      who.ro!=="on"||who.replica!==false)
    HOLD("WRONG_READONLY_DATABASE_IDENTITY");
   const {selection:selected}=await readP5EarlyDrawSelection(client,ctx,who.now);
+  if(!selected)HOLD("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
   await client.query("ROLLBACK");tx=false;
   client.release();client=undefined;
   if(selected.status==="NOT_DUE_OR_ALREADY_SELECTED"){
