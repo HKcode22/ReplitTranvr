@@ -167,6 +167,8 @@ describe("exact protected prospective conditional compiler",()=>{
    await expect(runConditionalCommission(bad,"pre-key")).rejects.toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
    await expect(runConditionalCommission({...pre,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:pem(2)},"pre-key")).rejects.toThrow("DISTINCT_KEY_CUSTODY");
    await expect(runConditionalCommission({...pre,V39_PHASE6_PROCESS_ARMED:"1"},"pre-key")).rejects.toThrow("EXACT_NONPAID_MAIN_OWNER_SCOPE");
+   const push={...pre,GITHUB_EVENT_NAME:"push"};
+   await expect(runConditionalCommission(push,"pre-key")).resolves.toMatchObject({status:"EXISTING_CONDITIONAL_REVIEW_KEY_CUSTODY_VERIFIED",role:"pre-key",providerCalls:0,databaseWrites:0,signaturesIssued:0});
   }finally{commissionGit.head="";vi.unstubAllGlobals()}
  });
  it("requires exact activation commitment and emits only the internal in-memory policy",()=>{
