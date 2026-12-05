@@ -531,7 +531,7 @@ test("F026 paused 984/985 actual owner mode selection resolves the exact predece
   }
 });
 
-test("T217 postmerge-only reuse of pinned baseline is fail-closed and does not enter generic merge",()=>{
+test("T217 postmerge-only reuse of exact-commit baseline is fail-closed and does not enter generic merge",()=>{
  const mode="ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY";
  const script="scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh";
  const a=text.split("# BEGIN EXACT POSTMERGE RETENTION ONLY\n")[1]?.split("# END EXACT POSTMERGE RETENTION ONLY")[0];
@@ -540,11 +540,12 @@ test("T217 postmerge-only reuse of pinned baseline is fail-closed and does not e
  for(const v of [
   '[[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED',
   'guard_baseline_scope "$H"',
-  'git hash-object "$TMP/baseline.sh"',
-  'bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$H"',
+  'fetch_retention_helpers',
+  'bash "$TMP/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$H"',
   'exit 0'
  ])assert.ok(a.includes(v),v);
  assert.equal(a.split('guard_baseline_scope "$H"').length-1,2);
+ assert.doesNotMatch(a,/git\/blobs|\$B\b/);
  assert.ok(text.includes(mode));
  assert.ok(text.indexOf("# END EXACT POSTMERGE RETENTION ONLY")<text.indexOf("stage=EXACT_BOTH_CI_AND_PAUSED_PRECHECK"));
  assert.doesNotMatch(a,/gh pr (?:merge|ready)|gh variable set|gh workflow run|AERODATABOX_API_KEY|DATABASE_URL/);
@@ -558,30 +559,49 @@ test("T217 postmerge-only reuse of pinned baseline is fail-closed and does not e
 });
 
 test("T217 exact-current-main owner mode calls baseline selector and rejects main, paid-route, override and blob drift",()=>{
- // Hermetic fake helper checks selector arguments; production independently
- // validates the SHA-256 Git blob before executing its existing real helper.
- const SHA="a".repeat(40),B="9bc4bb025830c0e83602a6ced8005e443b5710c5";
- const actualBlob=spawnSync("git",["hash-object","scripts/v39_phase5b_full_retention_baseline_owner.sh"],{encoding:"utf8",timeout:5000});
- assert.equal(actualBlob.status,0,actualBlob.stderr);assert.equal(actualBlob.stdout.trim(),B);
- const fake='#!/usr/bin/env bash\nset -Eeuo pipefail\n[[ "$1" == ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE ]]\n[[ "$2" == "$MOCK_SHA" ]]\necho MOCK_BASELINE_SELECTED_NOT_EXECUTED\n';
- function toB64(s){
-  const abc="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let z="";
-  for(let i=0;i<s.length;i+=3){
-   const a=s.charCodeAt(i),b=i+1<s.length?s.charCodeAt(i+1):0,c=i+2<s.length?s.charCodeAt(i+2):0;
-   if(a>127||b>127||c>127)throw Error("fixture must be ASCII");
-   z+=abc[a>>2]+abc[((a&3)<<4)|(b>>4)]+(i+1<s.length?abc[((b&15)<<2)|(c>>6)]:"=")+(i+2<s.length?abc[c&63]:"=");
-  }
-  return z;
- }
- const shell="set -Eeuo pipefail\ngh(){\n case \"$1:$2\" in\n  api:user) printf 'HKcode22\\n';;\n  api:repos/HKcode22/ReplitTranvr/git/ref/heads/main) printf '%s\\n' \"$MOCK_MAIN\";;\n  api:repos/HKcode22/ReplitTranvr/git/blobs/9bc4bb025830c0e83602a6ced8005e443b5710c5) printf '%s\\n' \"$MOCK_HELPER_B64\";;\n  api:--paginate)\n   [[ \"$3\" == --slurp ]] || return 19\n   case \"$4\" in\n    *ReplitTranvr/environments/phase6-protected-runtime/variables*) printf '%s\\n' \"$MOCK_TARGET_ENV\";;\n    *ReplitTranvr/actions/variables*) printf '%s\\n' \"$MOCK_TARGET\";;\n    *TravnrClockRelay/environments/*) printf '%s\\n' \"$MOCK_RELAY_ENV\";;\n    *TravnrClockRelay/actions/variables*) printf '%s\\n' \"$MOCK_RELAY\";;\n    *) return 19;; esac;;\n  *) echo UNEXPECTED_GH_OWNER_OPERATION >&2;return 19;;\n esac\n}\ngit(){\n if [[ \"$1\" == hash-object && \"$2\" == */baseline.sh ]];then\n  printf '%s\\n' \"$MOCK_HASH\"\n else\n  echo UNEXPECTED_GIT_OWNER_OPERATION >&2;return 19\n fi\n}\nexport -f gh git\nbash scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY \"$MOCK_SHA\"";
+ // Hermetic exact-path fixtures; use real Git byte hashes, not mocked hashes.
+ const SHA="a".repeat(40);
+ const fake='#!/usr/bin/env bash\nset -Eeuo pipefail\n[[ "$1" == ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE ]]\n[[ "$2" == "$MOCK_SHA" ]]\n[[ -f "$(dirname "$0")/v39_phase5b_retention_incident_readonly.mjs" ]]\n[[ -f "$(dirname "$0")/phase5b_retention_recovery_v39.mjs" ]]\necho MOCK_BASELINE_SELECTED_NOT_EXECUTED\n';
+ const files={
+  "scripts/v39_phase5b_full_retention_baseline_owner.sh":fake,
+  "scripts/v39_phase5b_retention_incident_readonly.mjs":"// incident fixture\n",
+  "scripts/phase5b_retention_recovery_v39.mjs":"// recovery fixture\n"
+ };
+ const metadata=Object.fromEntries(Object.entries(files).map(([path,body])=>[path,{
+  type:"file",path,encoding:"base64",
+  sha:spawnSync("git",["hash-object","--stdin"],{input:body,encoding:"utf8"}).stdout.trim(),
+  size:Buffer.byteLength(body),content:Buffer.from(body).toString("base64")
+ }]));
+ const shell=String.raw`set -Eeuo pipefail
+gh(){
+ case "$1:$2" in
+  api:user) printf 'HKcode22\n';;
+  api:repos/HKcode22/ReplitTranvr/git/ref/heads/main) printf '%s\n' "$MOCK_MAIN";;
+  api:repos/HKcode22/ReplitTranvr/contents/*)
+   [[ "$2" == *"?ref=$MOCK_SHA" ]] || return 19
+   local path; path="$(printf '%s' "$2" | cut -d '?' -f 1)"
+   path="${path#repos/HKcode22/ReplitTranvr/contents/}"
+   jq -ce --arg p "$path" '.[$p]' <<<"$MOCK_HELPERS";;
+  api:--paginate)
+   [[ "$3" == --slurp ]] || return 19
+   case "$4" in
+    *ReplitTranvr/environments/phase6-protected-runtime/variables*) printf '%s\n' "$MOCK_TARGET_ENV";;
+    *ReplitTranvr/actions/variables*) printf '%s\n' "$MOCK_TARGET";;
+    *TravnrClockRelay/environments/*) printf '%s\n' "$MOCK_RELAY_ENV";;
+    *TravnrClockRelay/actions/variables*) printf '%s\n' "$MOCK_RELAY";;
+    *) return 19;; esac;;
+  *) echo UNEXPECTED_GH_OWNER_OPERATION >&2;return 19;;
+ esac
+}
+export -f gh
+bash scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY "$MOCK_SHA"`;
  const pages=x=>JSON.stringify([{total_count:Object.keys(x).length,variables:Object.entries(x).map(([name,value])=>({name,value}))}]);
  const run=(patch={})=>{
   const target={P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:patch.MOCK_PAID_POST??"false",
    P5_PRIMARY_FIDS_BACKSTOP_ENABLED:"true",P6_FULL_RETENTION_BACKSTOP_ENABLED:"true",P5_PRIMARY_FIDS_EXPIRY_ENABLED:"true",P7_EXPIRY_ENABLED:"true",
    P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:SHA,P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:SHA,P7_EXPIRY_APPROVED_MAIN_SHA:SHA};
   return spawnSync("bash",["-c",shell],{encoding:"utf8",timeout:18000,env:{
-   ...process.env,MOCK_SHA:SHA,MOCK_MAIN:SHA,MOCK_HASH:B,MOCK_HELPER_B64:toB64(fake),
+   ...process.env,MOCK_SHA:SHA,MOCK_MAIN:SHA,MOCK_HELPERS:JSON.stringify(metadata),
    MOCK_TARGET:pages(target),MOCK_TARGET_ENV:pages(patch.MOCK_OVERRIDE==="1"?{P6_PRIVATE_POST_PARENT_ENABLED:"true"}:{}),
    MOCK_RELAY:pages({TRAVNR_APPROVED_TARGET_MAIN_SHA:SHA,TRAVNR_RELAY_PRIMARY_ENABLED:"1"}),MOCK_RELAY_ENV:pages({}),...patch
   }});
@@ -601,7 +621,8 @@ test("T217 exact-current-main owner mode calls baseline selector and rejects mai
   [{MOCK_TARGET_ENV:JSON.stringify([{total_count:2,variables:[{name:"X",value:"false"},{name:"X",value:"false"}]}])},"VARIABLE_LIST_UNVERIFIED"],
   [{MOCK_TARGET_ENV:pages({X:"__ABSENT__"})},"VARIABLE_LIST_UNVERIFIED"],
   [{MOCK_TARGET_ENV:"[]"},"VARIABLE_LIST_UNVERIFIED"],
-  [{MOCK_HASH:"c".repeat(40)},"BASELINE_BLOB_DRIFT"]
+  [{MOCK_HELPERS:JSON.stringify({...metadata,"scripts/v39_phase5b_full_retention_baseline_owner.sh":{...metadata["scripts/v39_phase5b_full_retention_baseline_owner.sh"],sha:"c".repeat(40)}})},"RELEASE_HELPER_BYTES"],
+  [{MOCK_HELPERS:JSON.stringify({...metadata,"scripts/v39_phase5b_retention_incident_readonly.mjs":null})},"RELEASE_HELPER_METADATA"]
  ]){
   const bad=run(patch);
   assert.equal(bad.status,2,bad.stderr+"\n"+bad.stdout);
@@ -843,7 +864,7 @@ test("T217 coordinated target PR CI reuses successful offline attempts while rel
 
 // T217: exercise the actual generic release orchestration with bounded
 // synthetic GitHub/owner ports. No real credential, provider or mutation.
-const genericDefs=text.split("# BEGIN GENERIC PAUSED TARGET ADOPTION\n")[1].split("# END GENERIC PAUSED TARGET ADOPTION")[0];
+const genericDefs=text.split("# BEGIN EXACT RELEASE FETCH\n")[1].split("# END EXACT RELEASE FETCH")[0]+text.split("# BEGIN GENERIC PAUSED TARGET ADOPTION\n")[1].split("# END GENERIC PAUSED TARGET ADOPTION")[0];
 const genericOld="a".repeat(40),genericHead="b".repeat(40),genericRelay="c".repeat(40),genericNew="d".repeat(40);
 const genericCore=[
  ["v39-phase0-offline","offline-safety"],
@@ -882,6 +903,7 @@ gh(){
  esac
 }
 generic_fetch(){ echo "FETCH $1" >&2; }
+fetch_retention_helpers(){ echo "FETCH retention helpers" >&2; }
 cmp(){ return 0; }
 node(){
  if [[ "$1" == */ci.mjs ]];then printf '%s' "$MOCK_CI";else echo FUNNEL >&2;fi
