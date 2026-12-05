@@ -110,7 +110,7 @@ function runGuard(options={}){
   const originalWrapper=readFileSync(join(repositoryRoot,WRAPPER));
   assert.deepEqual(readFileSync(join(root,WRAPPER)),originalWrapper);
   const oldReplit='build = ["bash", "scripts/v39_phase5_callback_release_v4_reviewed_build_v39.sh"]\n';
-  writeFileSync(join(root,".replit"),oldReplit.replace("release_v4_","release_v5_"));
+  writeFileSync(join(root,".replit"),options.v6?`build = ["bash", "scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh", "${PIN}"]\n`:oldReplit.replace("release_v4_","release_v5_"));
   writeFileSync(join(root,"bin","git"),gitMock,{mode:0o700});
   const buildTrace=join(root,"unexpected-build");
   writeFileSync(join(root,"bin","npm"),'#!/usr/bin/env bash\nprintf "BUILD_ATTEMPTED\\n" >> "$P5B_CALLBACK_BUILD_TRACE"\nexit 97\n',{mode:0o700});
@@ -119,7 +119,7 @@ function runGuard(options={}){
    changes:{[BASE]:fullInputs,[BASE_982]:worker982Inputs,[PIN]:fullInputs},
    unstaged:[],staged:[],untracked:[],wrapperFalseSuccess:false,...options.fixture};
   writeFileSync(fixturePath,JSON.stringify(fixture));
-  const result=spawnSync("bash",[join(root,activeGuard),options.base??BASE_982,options.head??HEAD],{
+  const result=spawnSync("bash",[join(root,activeGuard),...(options.v6?["--offline-v6-successor",options.base??BASE_982,options.head??HEAD,options.pin??PIN]:[options.base??BASE_982,options.head??HEAD])],{
    cwd:root,encoding:"utf8",timeout:15000,
    env:{...process.env,PATH:join(root,"bin")+":"+process.env.PATH,V39_BUILD_GIT_HEAD:options.override??"",
     P5B_CALLBACK_FIXTURE:fixturePath,P5B_CALLBACK_TRACE:trace,P5B_CALLBACK_BUILD_TRACE:buildTrace,
@@ -373,4 +373,34 @@ test("post-validation heartbeat, bundle and POST discovery cleanup admit only ex
  const line=workflow.split("\n").find(s=>s.includes("BUILD_IDENTITY_CANDIDATE:"));
  assert(line.includes("github.event.pull_request.number == 990 && github.event.pull_request.base.sha == '"+base+"'"));
  assert(!line.includes("github.event.before == '"+base+"'"),"draft CI only; no future push admission by implication");
+});
+
+test("S009/S017 V6 nonpublishable successor CI no longer depends on historical PR or base numbers",()=>{
+ const base="caac7c17a9d751c2bf80e006ed1af9371321ce4a";
+ const worker="server/lib/disruption/phase5Stage28DedicatedRolePool_v39.ts";
+ const v6="scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh";
+ const changes={[base]:[worker],[PIN]:[worker]};
+ const run=(fixture={},options={})=>runGuard({candidate:true,v6:true,base,fixture:{changes,...fixture},...options});
+ const good=run();
+ assert.equal(good.status,0,good.stdout+good.stderr);
+ assert.equal(good.stdout.trim(),"PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION");
+ assert.equal(wrapperReadCount(good),0,"the workflow owns the single actual V6 refusal");
+ for(const bad of [
+  run({changes:{...changes,[PIN]:[]}}),
+  run({missingAncestors:[base]}),run({missingAncestors:[PIN]}),
+  run({},{head:"b".repeat(40)}),run({},{pin:"wrong"}),run({},{override:PIN}),
+  run({failUntrackedRead:true}),
+  ...[".replit",v6,WRAPPER,"scripts/v39_phase5_reviewed_source_build_v39.sh"].map(path=>run({changes:{...changes,[base]:[worker,path]}})),
+  ...["staged","unstaged","untracked"].flatMap(key=>[worker,".replit",v6].map(path=>run({[key]:[path]})))
+ ]){
+  assert.equal(bad.status,2,bad.stdout+bad.stderr);
+  assert.match(bad.stderr,/PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD/);
+  assert.equal(bad.stdout,"");
+ }
+ const workflow=readFileSync(join(repositoryRoot,".github/workflows/phase5-reviewed-replit-callback-only-build-no-provider.yml"),"utf8");
+ assert.match(workflow,/OFFLINE_V6_SUCCESSOR:.*head.repo.full_name == github.repository/);
+ assert.ok(workflow.includes("reason=EXECUTABLE_DRIFT_AFTER_PIN"));
+ assert.ok(workflow.includes('--offline-v6-successor "$BASE_SHA" "$EXACT_SHA" "$PIN"'));
+ assert.ok(workflow.includes("echo 'publishable=false'"));
+ assert.ok(workflow.includes("if: steps.callback-admission.outputs.publishable == 'true'"));
 });

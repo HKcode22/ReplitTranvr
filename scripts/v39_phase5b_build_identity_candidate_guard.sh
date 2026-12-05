@@ -13,6 +13,31 @@ EXPECTED=(scripts/build.ts scripts/v39_build_source_identity_v39.ts server/lib/d
 INPUTS=(client server shared package.json package-lock.json scripts/build.ts scripts/v39_build_source_identity_v39.ts vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts tailwind.config.js components.json drizzle.config.ts)
 hold(){ echo 'PHASE5B_BUILD_IDENTITY_CANDIDATE_HOLD' >&2; exit 2; }
 
+# V6 separates a source-equivalent publication candidate from an ordinary
+# offline source successor. A same-repository exact-head build must not need
+# another historical PR/base allowlist entry, and must NEVER publish.
+if [[ "${1:-}" == --offline-v6-successor ]];then
+ [[ "$#" == 4 && "$2" =~ ^[a-f0-9]{40}$ && "$3" =~ ^[a-f0-9]{40}$ && "$4" =~ ^[a-f0-9]{40}$ ]] || hold
+ base="$2"; head="$3"; pin="$4"
+ [[ "$(git rev-parse HEAD)" == "$head" && -z "${V39_BUILD_GIT_HEAD:-}" ]] || hold
+ git merge-base --is-ancestor "$base" HEAD || hold
+ git merge-base --is-ancestor "$pin" HEAD || hold
+ git cat-file -e "$pin^{commit}" || hold
+ V6_INPUTS=(client server shared scripts package.json package-lock.json vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts tailwind.config.js components.json drizzle.config.ts)
+ PUBLICATION_INPUTS=(.replit scripts/v39_phase5_reviewed_source_build_v39.sh 'scripts/v39_phase5_callback_release_*_reviewed_build_v39.sh')
+ [[ "$(grep -Fxc "build = [\"bash\", \"scripts/v39_phase5_callback_release_v6_reviewed_build_v39.sh\", \"$pin\"]" .replit)" == 1 ]] || hold
+ git diff --quiet "$base" HEAD -- "${PUBLICATION_INPUTS[@]}" || hold
+ CLEAN_INPUTS=("${V6_INPUTS[@]}" "${PUBLICATION_INPUTS[@]}")
+ git diff --quiet HEAD -- "${CLEAN_INPUTS[@]}" || hold
+ git diff --cached --quiet HEAD -- "${CLEAN_INPUTS[@]}" || hold
+ untracked="$(git ls-files --others --directory --no-empty-directory -- "${CLEAN_INPUTS[@]}")" || hold
+ [[ -z "$untracked" ]] || hold
+ # Only real source drift qualifies; an unreadable comparison is not drift.
+ if git diff --quiet "$pin" HEAD -- "${V6_INPUTS[@]}";then hold;else [[ "$?" == 1 ]] || hold;fi
+ echo 'PHASE5B_BUILD_IDENTITY_CANDIDATE_VERIFIED_NO_PUBLICATION'
+ exit 0
+fi
+
 [[ "$#" == 2 && ( "$1" == "$BASE" || "$1" == "$SUCCESSOR_BASE" || "$1" == "$POST_VALIDATION_BASE" ) && "$2" =~ ^[a-f0-9]{40}$ ]] || hold
 [[ "$(git rev-parse HEAD)" == "$2" ]] || hold
 git merge-base --is-ancestor "$BASE" HEAD || hold
