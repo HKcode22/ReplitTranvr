@@ -148,9 +148,9 @@ jobs:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 6
     env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
       ADB_AUTO_COLLECT: '0'
       V39_PHASE6_PROCESS_ARMED: '0'
       AERODATABOX_API_KEY: ''
@@ -162,13 +162,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Adopt exact V0125 prospective T24 witness timing while paid paths are paused
+      - name: Read back exact protected V0125 prospective T24 witness adoption
         shell: bash
         run: |
           set +x
           set -Eeuo pipefail
           umask 077
-          test -n "$DATABASE_URL"
+          test -n "$V39_P5_SOURCE_DATABASE_URL"
           test "$ADB_AUTO_COLLECT" = 0
           test "$V39_PHASE6_PROCESS_ARMED" = 0
           test -z "$AERODATABOX_API_KEY"
@@ -177,44 +177,39 @@ jobs:
           test "$P6_PRIVATE_POST_PARENT_ENABLED" = false
           test "$P5_POST_AUTO_DISPATCH_ENABLED" = false
           node --input-type=module <<'NODE'
-          const u=new URL(process.env.DATABASE_URL);
+          const u=new URL(process.env.V39_P5_SOURCE_DATABASE_URL);
           if(!["postgres:","postgresql:"].includes(u.protocol)||!u.password||u.pathname!=="/neondb"||
-             u.searchParams.getAll("sslmode").length!==1||u.searchParams.get("sslmode")!=="verify-full"||
-             [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding","connect_timeout","application_name"].includes(k)))
-            throw Error("HOLD_V0125_PROTECTED_DATABASE_URL");
+             !/^phase5_p5_source_login_20261108$/.test(decodeURIComponent(u.username))||
+             u.searchParams.getAll("sslmode").length!==1||!["require","verify-full"].includes(u.searchParams.get("sslmode"))||
+             [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k))||
+             (u.searchParams.has("channel_binding")&&u.searchParams.get("channel_binding")!=="require"))
+            throw Error("HOLD_V0125_PROTECTED_SOURCE_URL");
+          u.searchParams.set("sslmode","verify-full");
+          process.stdout.write(u.toString());
           NODE
-          present() {
-            test "$(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NOT NULL")" = t
-          }
-          verify() {
-            test "$(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "
-              SELECT current_database()='neondb'
-               AND current_setting('server_version_num')::int BETWEEN 160000 AND 169999
-               AND NOT pg_is_in_recovery()
-               AND to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NOT NULL
-               AND pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid='clean.phase5_cd_t24_witness_profile_v39(bigint,text)'::regprocedure))='phase5_cd_queue_function_owner_v39'
-               AND (SELECT prosecdef AND provolatile='s' FROM pg_proc WHERE oid='clean.phase5_cd_t24_witness_profile_v39(bigint,text)'::regprocedure)
-               AND has_function_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_t24_witness_profile_v39(bigint,text)','EXECUTE')
-               AND NOT has_schema_privilege('phase5_cd_queue_function_owner_v39','clean','CREATE')
-               AND NOT has_table_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_pre_timing_profile_v39','SELECT')
-               AND NOT has_table_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_pre_admission_receipt_v39','SELECT')
-               AND NOT pg_has_role(current_user,'phase5_cd_queue_function_owner_v39','SET')
-               AND position('phase5_cd_t24_witness_profile_v39' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))>0
-               AND position('900' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))>0
-               AND position('interval ''3 minutes''' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))=0
-            ")" = t
-          }
-          if present; then
-            verify
-            echo F008_F033_F060_V0125_PROTECTED_ADOPTION_ALREADY_VERIFIED
-            exit 0
-          fi
-          rc=0
-          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0125__phase5_cd_prospective_t24_witness_timing_v39.sql || rc=$?
-          if verify; then
-            echo F008_F033_F060_V0125_PROTECTED_ADOPTION_VERIFIED
-            exit 0
-          fi
-          echo HOLD_F008_F033_F060_V0125_PROTECTED_ADOPTION >&2
-          test "$rc" -ne 0 && exit "$rc"
-          exit 2
+          SAFE_URL="$(node --input-type=module <<'NODE'
+          const u=new URL(process.env.V39_P5_SOURCE_DATABASE_URL);
+          u.searchParams.set("sslmode","verify-full");
+          process.stdout.write(u.toString());
+          NODE
+          )"
+          test "$(psql "$SAFE_URL" -XAt -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+          SELECT current_database()='neondb'
+            AND current_setting('server_version_num')::int BETWEEN 160000 AND 169999
+            AND NOT pg_is_in_recovery()
+            AND session_user='phase5_p5_source_login_20261108'
+            AND to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NOT NULL
+            AND pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid='clean.phase5_cd_t24_witness_profile_v39(bigint,text)'::regprocedure))='phase5_cd_queue_function_owner_v39'
+            AND (SELECT prosecdef AND provolatile='s' FROM pg_proc WHERE oid='clean.phase5_cd_t24_witness_profile_v39(bigint,text)'::regprocedure)
+            AND has_function_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_t24_witness_profile_v39(bigint,text)','EXECUTE')
+            AND NOT has_schema_privilege('phase5_cd_queue_function_owner_v39','clean','CREATE')
+            AND NOT has_table_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_pre_timing_profile_v39','SELECT')
+            AND NOT has_table_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_pre_admission_receipt_v39','SELECT')
+            AND position('phase5_cd_t24_witness_profile_v39' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))>0
+            AND position('900' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))>0
+            AND position('interval ''3 minutes''' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))=0;
+          ROLLBACK;
+          SQL
+          )" = t || { echo HOLD_F008_F033_F060_V0125_PROTECTED_READBACK >&2; exit 2; }
+          echo F008_F033_F060_V0125_PROTECTED_READBACK_VERIFIED_NO_WRITES
