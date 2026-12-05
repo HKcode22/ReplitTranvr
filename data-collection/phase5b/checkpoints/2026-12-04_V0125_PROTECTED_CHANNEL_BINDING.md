@@ -1,0 +1,9 @@
+# December 4 — protected V0125 readback channel binding
+
+**F008/F033/F060, S024, C009; existing I193/T190 roster scope unchanged.** Engineering status: CODE_COMPLETE_TEST_PENDING. Deployment status: DEPLOY_PENDING. Scientific status: VALIDATION_PENDING.
+
+At main `ffa4a443` after #1028, the protected V0125 readback uses `pg` with Node system TLS trust. The preceding libpq command honored an optional `channel_binding=require` in the restricted SOURCE URL. The Node client accepts that URL parameter but does not use it to enable or require SCRAM channel binding. The readback could therefore pass with ordinary SCRAM when the owner URL required the stronger binding. This is a new transport regression in the exact protected readback, not evidence that a production query was accepted incorrectly.
+
+The successor keeps the URL shape check, `sslmode=verify-full`, restricted SOURCE login, read-only transaction, existing catalog assertions and paid-disarm checks. It removes `channel_binding` from the URL passed to `pg`, enables channel binding in the client only when the accepted owner URL requires it, captures the negotiated SASL mechanism before `pg` clears its session, and refuses anything other than `SCRAM-SHA-256-PLUS` before `BEGIN` or any catalog query. The connection closes on refusal. No role, grant, migration, provider request, production write, timing profile, study clock or paid setting changes.
+
+Local checks: workflow YAML parses with Ruby Psych; the extracted Node block passes `node --check`; `git diff --check` passes; installed `pg` exposes `enableChannelBinding` and TLS configuration as expected. The installed `pg` implementation selects `SCRAM-SHA-256-PLUS` when enabled and offered, but also permits ordinary SCRAM, so the explicit negotiated-mechanism check is necessary. Exact-head hosted CI and a fresh protected main readback remain required. No Replit Shell action is needed for this code-only correction. Replit AI Agent was not used.
