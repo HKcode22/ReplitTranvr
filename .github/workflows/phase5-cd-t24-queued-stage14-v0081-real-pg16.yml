@@ -162,6 +162,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
       - name: Read back exact protected V0125 prospective T24 witness adoption
         shell: bash
         run: |
@@ -177,6 +182,8 @@ jobs:
           test "$P6_PRIVATE_POST_PARENT_ENABLED" = false
           test "$P5_POST_AUTO_DISPATCH_ENABLED" = false
           node --input-type=module <<'NODE'
+          import pg from "pg";
+          const {Client}=pg;
           const u=new URL(process.env.V39_P5_SOURCE_DATABASE_URL);
           if(!["postgres:","postgresql:"].includes(u.protocol)||!u.password||u.pathname!=="/neondb"||
              !/^phase5_p5_source_login_20261108$/.test(decodeURIComponent(u.username))||
@@ -185,31 +192,35 @@ jobs:
              (u.searchParams.has("channel_binding")&&u.searchParams.get("channel_binding")!=="require"))
             throw Error("HOLD_V0125_PROTECTED_SOURCE_URL");
           u.searchParams.set("sslmode","verify-full");
-          process.stdout.write(u.toString());
+          const client=new Client({connectionString:u.toString(),connectionTimeoutMillis:8000,query_timeout:15000,application_name:"phase5b_v0125_protected_readback"});
+          let rollback=false;
+          try{
+            await client.connect();
+            await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+            const q=await client.query(`
+              SELECT current_database()='neondb' AS db_ok,
+                current_setting('server_version_num')::int BETWEEN 160000 AND 169999 AS version_ok,
+                NOT pg_is_in_recovery() AS primary_ok,
+                session_user='phase5_p5_source_login_20261108' AS login_ok,
+                to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NOT NULL AS fn_ok,
+                CASE WHEN to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NULL THEN false
+                  ELSE pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid='clean.phase5_cd_t24_witness_profile_v39(bigint,text)'::regprocedure))='phase5_cd_queue_function_owner_v39' END AS owner_ok,
+                CASE WHEN to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NULL THEN false
+                  ELSE (SELECT prosecdef AND provolatile='s' FROM pg_proc WHERE oid='clean.phase5_cd_t24_witness_profile_v39(bigint,text)'::regprocedure) END AS fn_shape_ok,
+                CASE WHEN to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NULL THEN false
+                  ELSE has_function_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_t24_witness_profile_v39(bigint,text)','EXECUTE') END AS witness_execute_ok,
+                NOT has_schema_privilege('phase5_cd_queue_function_owner_v39','clean','CREATE') AS create_revoked,
+                NOT has_table_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_pre_timing_profile_v39','SELECT') AS profile_direct_revoked,
+                NOT has_table_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_pre_admission_receipt_v39','SELECT') AS receipt_direct_revoked,
+                position('phase5_cd_t24_witness_profile_v39' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))>0 AS profile_bound,
+                position('900' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))>0 AS wider_window,
+                position('interval ''3 minutes''' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))=0 AS old_window_removed
+            `);
+            if(q.rowCount!==1||Object.values(q.rows[0]).some(v=>v!==true))throw Error("HOLD_F008_F033_F060_V0125_PROTECTED_READBACK");
+            await client.query("ROLLBACK"); rollback=true;
+            console.log("F008_F033_F060_V0125_PROTECTED_READBACK_VERIFIED_NO_WRITES");
+          } finally {
+            if(!rollback) await client.query("ROLLBACK").catch(()=>{});
+            await client.end().catch(()=>{});
+          }
           NODE
-          SAFE_URL="$(node --input-type=module <<'NODE'
-          const u=new URL(process.env.V39_P5_SOURCE_DATABASE_URL);
-          u.searchParams.set("sslmode","verify-full");
-          process.stdout.write(u.toString());
-          NODE
-          )"
-          test "$(psql "$SAFE_URL" -XAt -v ON_ERROR_STOP=1 <<'SQL'
-          BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
-          SELECT current_database()='neondb'
-            AND current_setting('server_version_num')::int BETWEEN 160000 AND 169999
-            AND NOT pg_is_in_recovery()
-            AND session_user='phase5_p5_source_login_20261108'
-            AND to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NOT NULL
-            AND pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid='clean.phase5_cd_t24_witness_profile_v39(bigint,text)'::regprocedure))='phase5_cd_queue_function_owner_v39'
-            AND (SELECT prosecdef AND provolatile='s' FROM pg_proc WHERE oid='clean.phase5_cd_t24_witness_profile_v39(bigint,text)'::regprocedure)
-            AND has_function_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_t24_witness_profile_v39(bigint,text)','EXECUTE')
-            AND NOT has_schema_privilege('phase5_cd_queue_function_owner_v39','clean','CREATE')
-            AND NOT has_table_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_pre_timing_profile_v39','SELECT')
-            AND NOT has_table_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_pre_admission_receipt_v39','SELECT')
-            AND position('phase5_cd_t24_witness_profile_v39' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))>0
-            AND position('900' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))>0
-            AND position('interval ''3 minutes''' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))=0;
-          ROLLBACK;
-          SQL
-          )" = t || { echo HOLD_F008_F033_F060_V0125_PROTECTED_READBACK >&2; exit 2; }
-          echo F008_F033_F060_V0125_PROTECTED_READBACK_VERIFIED_NO_WRITES
