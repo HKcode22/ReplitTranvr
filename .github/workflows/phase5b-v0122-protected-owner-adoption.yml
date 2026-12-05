@@ -36,7 +36,7 @@ jobs:
              decodeURIComponent(u.username)!=="phase5_p5_source_login_20261108"||!u.password||
              u.searchParams.getAll("sslmode").length!==1||!["require","verify-full"].includes(u.searchParams.get("sslmode"))||
              [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k))||
-             (u.searchParams.has("channel_binding")&&u.searchParams.get("channel_binding")!=="require"))
+             (u.searchParams.has("channel_binding")&&(u.searchParams.getAll("channel_binding").length!==1||u.searchParams.get("channel_binding")!=="require")))
             throw Error("HOLD_V0122_SOURCE_ENDPOINT_SCOPE");
           const [label,...suffix]=u.hostname.toLowerCase().split(".");
           const canonical=[label.replace(/-pooler$/,""),...suffix].join(".");
@@ -96,10 +96,10 @@ jobs:
           const raw=process.env.DATABASE_URL;
           if(!raw)hold("OWNER_DATABASE_URL_UNAVAILABLE");
           const u=new URL(raw);
-          if(!["postgres:","postgresql:"].includes(u.protocol)||!u.password||u.pathname!=="/neondb"||
+          if(!["postgres:","postgresql:"].includes(u.protocol)||!u.password||u.pathname!=="/neondb"||u.hash||!["","5432"].includes(u.port)||decodeURIComponent(u.username)!=="neondb_owner"||
              u.searchParams.getAll("sslmode").length!==1||!["require","verify-full"].includes(u.searchParams.get("sslmode"))||
              [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding","connect_timeout","application_name"].includes(k))||
-             (u.searchParams.has("channel_binding")&&u.searchParams.get("channel_binding")!=="require"))
+             (u.searchParams.has("channel_binding")&&(u.searchParams.getAll("channel_binding").length!==1||u.searchParams.get("channel_binding")!=="require")))
             hold("OWNER_DATABASE_SCOPE");
           const [label,...suffix]=u.hostname.toLowerCase().split(".");
           const canonical=[label.replace(/-pooler$/,""),...suffix].join(".");
@@ -107,11 +107,19 @@ jobs:
           const endpointSha=createHash("sha256").update(canonical+"|neondb|5432").digest("hex");
           if(!/^[a-f0-9]{64}$/.test(process.env.EXPECTED_SOURCE_ENDPOINT_SHA256??"")||
              endpointSha!==process.env.EXPECTED_SOURCE_ENDPOINT_SHA256)hold("SOURCE_ENDPOINT_MISMATCH");
+          const channelBindingRequired=u.searchParams.get("channel_binding")==="require";
+          u.searchParams.delete("channel_binding");
           u.searchParams.set("sslmode","verify-full");
           const connectionString=u.toString();
           const open=async()=>{
-            const c=new Client({connectionString,connectionTimeoutMillis:8000,query_timeout:35000,application_name:"phase5b_v0122_owner_adoption"});
-            await c.connect();return c;
+            const c=new Client({connectionString,enableChannelBinding:channelBindingRequired,connectionTimeoutMillis:8000,query_timeout:35000,application_name:"phase5b_v0122_owner_adoption"});
+            let negotiatedMechanism;
+            if(channelBindingRequired)c.connection.prependOnceListener("authenticationSASLFinal",()=>{negotiatedMechanism=c.saslSession?.mechanism;});
+            try{
+              await c.connect();
+              if(channelBindingRequired&&negotiatedMechanism!=="SCRAM-SHA-256-PLUS")hold("CHANNEL_BINDING");
+              return c;
+            }catch(error){await c.end().catch(()=>{});throw error;}
           };
           const assertPinned=async()=>{
             if(process.env.ADB_AUTO_COLLECT!=="0"||process.env.V39_PHASE6_PROCESS_ARMED!=="0"||
