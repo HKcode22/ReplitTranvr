@@ -198,23 +198,43 @@ jobs:
             await client.connect();
             await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
             const q=await client.query(`
+              WITH ns AS (
+                SELECT oid FROM pg_catalog.pg_namespace WHERE nspname='clean'
+              ), profile_fn AS (
+                SELECT p.oid,p.proowner,p.prosecdef,p.provolatile,pg_catalog.pg_get_functiondef(p.oid) def
+                FROM pg_catalog.pg_proc p JOIN ns ON ns.oid=p.pronamespace
+                WHERE p.proname='phase5_cd_t24_witness_profile_v39'
+                  AND pg_catalog.pg_get_function_identity_arguments(p.oid)='bigint, text'
+              ), trigger_fn AS (
+                SELECT p.oid,pg_catalog.pg_get_functiondef(p.oid) def
+                FROM pg_catalog.pg_proc p JOIN ns ON ns.oid=p.pronamespace
+                WHERE p.proname='phase5_t24_witness_before_insert_v39'
+                  AND pg_catalog.pg_get_function_identity_arguments(p.oid)=''
+              ), profile_rel AS (
+                SELECT c.oid FROM pg_catalog.pg_class c JOIN ns ON ns.oid=c.relnamespace
+                WHERE c.relname='phase5_cd_pre_timing_profile_v39'
+              ), receipt_rel AS (
+                SELECT c.oid FROM pg_catalog.pg_class c JOIN ns ON ns.oid=c.relnamespace
+                WHERE c.relname='phase5_cd_pre_admission_receipt_v39'
+              ), roles AS (
+                SELECT max(oid) FILTER (WHERE rolname='phase5_cd_queue_function_owner_v39') owner_oid,
+                       max(oid) FILTER (WHERE rolname='phase5_fids_t24_witness_prod_20261107') witness_oid
+                FROM pg_catalog.pg_roles
+              )
               SELECT current_database()='neondb' AS db_ok,
                 current_setting('server_version_num')::int BETWEEN 160000 AND 169999 AS version_ok,
                 NOT pg_is_in_recovery() AS primary_ok,
                 session_user='phase5_p5_source_login_20261108' AS login_ok,
-                to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NOT NULL AS fn_ok,
-                CASE WHEN to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NULL THEN false
-                  ELSE pg_get_userbyid((SELECT proowner FROM pg_proc WHERE oid='clean.phase5_cd_t24_witness_profile_v39(bigint,text)'::regprocedure))='phase5_cd_queue_function_owner_v39' END AS owner_ok,
-                CASE WHEN to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NULL THEN false
-                  ELSE (SELECT prosecdef AND provolatile='s' FROM pg_proc WHERE oid='clean.phase5_cd_t24_witness_profile_v39(bigint,text)'::regprocedure) END AS fn_shape_ok,
-                CASE WHEN to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NULL THEN false
-                  ELSE has_function_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_t24_witness_profile_v39(bigint,text)','EXECUTE') END AS witness_execute_ok,
-                NOT has_schema_privilege('phase5_cd_queue_function_owner_v39','clean','CREATE') AS create_revoked,
-                NOT has_table_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_pre_timing_profile_v39','SELECT') AS profile_direct_revoked,
-                NOT has_table_privilege('phase5_fids_t24_witness_prod_20261107','clean.phase5_cd_pre_admission_receipt_v39','SELECT') AS receipt_direct_revoked,
-                position('phase5_cd_t24_witness_profile_v39' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))>0 AS profile_bound,
-                position('900' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))>0 AS wider_window,
-                position('interval ''3 minutes''' in pg_get_functiondef('clean.phase5_t24_witness_before_insert_v39()'::regprocedure))=0 AS old_window_removed
+                (SELECT count(*)=1 FROM profile_fn) AS fn_ok,
+                (SELECT count(*)=1 AND bool_and(proowner=roles.owner_oid) FROM profile_fn,roles) AS owner_ok,
+                (SELECT count(*)=1 AND bool_and(prosecdef AND provolatile='s') FROM profile_fn) AS fn_shape_ok,
+                (SELECT count(*)=1 AND bool_and(pg_catalog.has_function_privilege(roles.witness_oid,profile_fn.oid,'EXECUTE')) FROM profile_fn,roles) AS witness_execute_ok,
+                (SELECT owner_oid IS NOT NULL AND NOT pg_catalog.has_schema_privilege(owner_oid,ns.oid,'CREATE') FROM roles,ns) AS create_revoked,
+                (SELECT count(*)=1 AND bool_and(NOT pg_catalog.has_table_privilege(roles.witness_oid,profile_rel.oid,'SELECT')) FROM profile_rel,roles) AS profile_direct_revoked,
+                (SELECT count(*)=1 AND bool_and(NOT pg_catalog.has_table_privilege(roles.witness_oid,receipt_rel.oid,'SELECT')) FROM receipt_rel,roles) AS receipt_direct_revoked,
+                (SELECT count(*)=1 AND bool_and(position('phase5_cd_t24_witness_profile_v39' in def)>0) FROM trigger_fn) AS profile_bound,
+                (SELECT count(*)=1 AND bool_and(position('900' in def)>0) FROM trigger_fn) AS wider_window,
+                (SELECT count(*)=1 AND bool_and(position('interval ''3 minutes''' in def)=0) FROM trigger_fn) AS old_window_removed
             `);
             if(q.rowCount!==1||Object.values(q.rows[0]).some(v=>v!==true))throw Error("HOLD_F008_F033_F060_V0125_PROTECTED_READBACK");
             await client.query("ROLLBACK"); rollback=true;
