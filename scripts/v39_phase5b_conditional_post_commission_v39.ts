@@ -10,6 +10,42 @@ import {openP6ConditionalPostReadResources,preflightP7ConditionalBundleStore,ass
 import {verifyHostedDay8PublicationChild} from "./v39_phase5b_hosted_day8_publication_admission_v39.mjs";
 import {admitPhase7ProtectedPostResolver} from "../server/lib/disruption/phase7ProtectedPostResolver_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P6_CONDITIONAL_POST_COMMISSION_"+s)},sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
+// The protected verify job used to erase every actionable failure into one
+// REDACTED code. Report only fixed stage and enumerated internal reason codes;
+// never an exception string, host, SQL, policy contents or secret value.
+const commissionStages=["OWNER_ADMISSION","POLICY_COMPILE","KEY_CUSTODY","RESOLVER_ADMISSION","READ_RESOURCES","RESTRICTED_READERS","BUNDLE_STORAGE","FINAL_CLOCK","FINAL_ADMISSION","ARTIFACT"] as const;
+type CommissionStage=typeof commissionStages[number];
+const commissionReasons=new Map<string,string>([
+ ["HOLD_P7_PROTECTED_POST_RESOLVER_PROTECTED_STORAGE_SCOPE","STORAGE_SCOPE"],
+ ["HOLD_P7_PROTECTED_POST_RESOLVER_PRE_POST_CONTRACT_MISMATCH","CONTRACT_MISMATCH"],
+ ["HOLD_P7_PROTECTED_POST_RESOLVER_DISTINCT_EXACT_REVIEWER","REVIEWER_SCOPE"],
+ ["HOLD_P7_PROTECTED_POST_RESOLVER_MISSING_RESTRICTED_URL","RESTRICTED_URL_MISSING"],
+ ["HOLD_P7_PROTECTED_POST_RESOLVER_DISTINCT_TLS_ACTOR","RESTRICTED_TLS_ACTOR"],
+ ["HOLD_P7_PROTECTED_POST_RESOLVER_SOURCE_ENDPOINT","SOURCE_ENDPOINT"],
+ ["HOLD_P6_CONDITIONAL_RUNTIME_RESTRICTED_ENDPOINT","RESTRICTED_ENDPOINT"],
+ ["HOLD_P6_CONDITIONAL_RUNTIME_COMMISSIONED_RESTRICTED_SCOPE","RESTRICTED_SCOPE"],
+ ["HOLD_P6_CONDITIONAL_RUNTIME_PRIVATE_READER_IDENTITY","PRIVATE_READER_IDENTITY"],
+ ["HOLD_P6_CONDITIONAL_RUNTIME_COMMISSION_READONLY_FUTURE_SCOPE","READONLY_SCOPE"],
+ ["HOLD_P6_CONDITIONAL_RUNTIME_COMPLETED_POLICY_CLOCK","POLICY_CLOCK"],
+ ["HOLD_P6_CONDITIONAL_RUNTIME_WITNESSED_T24_CUSTODY_NOT_APPROVED","WITNESSED_CUSTODY"],
+ ["HOLD_P6_CONDITIONAL_RUNTIME_V0116_EXACT_INSTALLED_SHAPE","V0116_CATALOG"],
+ ["HOLD_P6_CONDITIONAL_RUNTIME_ROLLBACK_UNACKNOWLEDGED","ROLLBACK_UNACKNOWLEDGED"],
+ ["HOLD_P7_EXACT_PRE_PRODUCER_RESTRICTED_REAL_CLOCK","SOURCE_CLOCK"],
+ ["HOLD_P7_EXACT_PRE_PRODUCER_SOURCE_CLOCK_CLEANUP_UNACKNOWLEDGED","SOURCE_ROLLBACK"],
+ ["HOLD_P7_SCOPED_POST_GROUP_READER_SCOPE_OR_CLOCK","SCOPED_READER_SCOPE_OR_CLOCK"],
+ ["HOLD_P6_LATER_T24_EVIDENCE_READ_CONDITIONAL_METADATA_ROLE_OR_ACL","T24_METADATA_ACL"],
+ ["HOLD_P6_DAY_EPOCH_INDEX_NO_ACTUAL_POSTGRESQL_READER_IDENTITY","PRIVATE_READER_IDENTITY"],
+ ["PHASE7_DURABLE_BUNDLE_REJECTED:restricted-actor","BUNDLE_ACTOR_ACL"],
+ ["PHASE7_DURABLE_BUNDLE_REJECTED:database-research-expired","RESEARCH_EXPIRY"],
+ ["PHASE7_DURABLE_BUNDLE_REJECTED:exact-installed-shape","V0116_CATALOG"],
+]);
+const commissionSqlStates=new Map<string,string>([["42501","DB_ACL"],["42P01","DB_RELATION"],["42883","DB_FUNCTION"],["28000","DB_AUTH"],["28P01","DB_AUTH"],["57014","DB_TIMEOUT"],["40001","DB_SERIALIZATION"],["53300","DB_CAPACITY"],["08006","DB_CONNECTION"],["08001","DB_CONNECTION"]]);
+export function conditionalCommissionFailure(stage:unknown,error:unknown):string{
+ if(typeof stage!=="string"||!commissionStages.includes(stage as CommissionStage))return "HOLD_P6_CONDITIONAL_POST_COMMISSION_REDACTED";
+ const x=error instanceof Error?error:undefined,sql=(x as (Error&{code?:unknown})|undefined)?.code;
+ const reason=(x&&commissionReasons.get(x.message))||(typeof sql==="string"&&commissionSqlStates.get(sql))||"REDACTED";
+ return "HOLD_P6_CONDITIONAL_POST_COMMISSION_"+stage+"_"+reason;
+}
 export const CONDITIONAL_COMMISSION_ARTIFACT="conditional-post-commission.json";
 export async function admitConditionalCommission(e:NodeJS.ProcessEnv,publication=false){
  const hosted=publication&&e.GITHUB_ACTOR==="github-actions[bot]"&&e.GITHUB_TRIGGERING_ACTOR==="github-actions[bot]";
@@ -27,12 +63,13 @@ export async function admitConditionalCommission(e:NodeJS.ProcessEnv,publication
  if(!response.ok||(await response.json() as any)?.object?.sha!==e.GITHUB_SHA)hold("CURRENT_MAIN_DRIFT");
  if(hosted)await verifyHostedDay8PublicationChild(e);
 }
-export async function runConditionalCommission(e:NodeJS.ProcessEnv,mode:string){
+export async function runConditionalCommission(e:NodeJS.ProcessEnv,mode:string,stage:(value:CommissionStage)=>void=()=>{}){
  // Common readiness uses the existing separately approved standalone route
  // when witnessed custody is absent; this does not issue or authorize a PRE review.
- await admitConditionalCommission(e);const c=compileP6ConditionalSchedulePolicy(e,undefined,true);
+ stage("OWNER_ADMISSION");await admitConditionalCommission(e);stage("POLICY_COMPILE");const c=compileP6ConditionalSchedulePolicy(e,undefined,true);
  const pre="P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64",post="P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64";
  if(mode==="pre-key"||mode==="post-key"){
+  stage("KEY_CUSTODY");
   const name=mode==="pre-key"?pre:post,other=mode==="pre-key"?post:pre;
   if(e[other]||Object.entries(e).some(([k,v])=>v&&k!==name&&/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k)))hold("DISTINCT_KEY_CUSTODY");
   const raw=e[name]??"",b=Buffer.from(raw,"base64");
@@ -43,12 +80,15 @@ export async function runConditionalCommission(e:NodeJS.ProcessEnv,mode:string){
  }
  if(mode!=="verify"||Object.entries(e).some(([k,v])=>v&&/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k)))hold("VERIFY_WITHOUT_SIGNERS");
  const local={...e,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:c.policyCommitmentSha256};
- const a=admitPhase7ProtectedPostResolver(local),r=openP6ConditionalPostReadResources(local);
+ stage("RESOLVER_ADMISSION");const a=admitPhase7ProtectedPostResolver(local);
+ stage("READ_RESOURCES");const r=openP6ConditionalPostReadResources(local);
  const writer=new Pool({connectionString:a.privateUrls.writer,max:1,connectionTimeoutMillis:8000,query_timeout:20000}),reader=new Pool({connectionString:a.privateUrls.reader,max:1,connectionTimeoutMillis:8000,query_timeout:20000});
  try{
-  const first=await r.preflight("NONPAID_COMMISSION",c.witnessedT24CustodyApproved?"WITNESSED":"STANDALONE"),observedAtUtc=await preflightP7ConditionalBundleStore(writer,reader,c.policy.researchExpiryUtc);
-  assertP6ConditionalReadinessClock(e,c.policy,first,first,observedAtUtc,"NONPAID_COMMISSION");
-  await admitConditionalCommission(e);
+  stage("RESTRICTED_READERS");const first=await r.preflight("NONPAID_COMMISSION",c.witnessedT24CustodyApproved?"WITNESSED":"STANDALONE");
+  stage("BUNDLE_STORAGE");const observedAtUtc=await preflightP7ConditionalBundleStore(writer,reader,c.policy.researchExpiryUtc);
+  stage("FINAL_CLOCK");assertP6ConditionalReadinessClock(e,c.policy,first,first,observedAtUtc,"NONPAID_COMMISSION");
+  stage("FINAL_ADMISSION");await admitConditionalCommission(e);
+  stage("ARTIFACT");
   const receipt={schema:"v39.phase5b.conditional-post-commission-readback.v1",status:"CONDITIONAL_POST_POLICY_AND_RESTRICTED_ACTORS_VERIFIED_NO_GO",
    repository:e.GITHUB_REPOSITORY!,headSha:e.GITHUB_SHA!,runId:e.GITHUB_RUN_ID!,runAttempt:1,observedAtUtc,policyCommitmentSha256:c.policyCommitmentSha256,
    policyEffectiveUtc:c.policy.pairPolicy.effectiveUtc,policyExpiresUtc:c.policy.pairPolicy.expiresUtc,
@@ -59,4 +99,7 @@ export async function runConditionalCommission(e:NodeJS.ProcessEnv,mode:string){
   return {status:receipt.status,providerCalls:0,databaseWrites:0,signaturesIssued:0,physicalGateOutCertified:false};
  }finally{await Promise.allSettled([r.close(),writer.end(),reader.end()])}
 }
-if(process.argv[1]?.endsWith("v39_phase5b_conditional_post_commission_v39.ts"))runConditionalCommission(process.env,process.argv[2]??"").then(v=>console.log(JSON.stringify(v))).catch(()=>{console.error("HOLD_P6_CONDITIONAL_POST_COMMISSION_REDACTED");process.exitCode=2});
+if(process.argv[1]?.endsWith("v39_phase5b_conditional_post_commission_v39.ts")){
+ let current:CommissionStage="OWNER_ADMISSION";
+ runConditionalCommission(process.env,process.argv[2]??"",stage=>{current=stage;}).then(v=>console.log(JSON.stringify(v))).catch(e=>{console.error(conditionalCommissionFailure(current,e));process.exitCode=2});
+}

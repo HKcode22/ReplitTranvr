@@ -13,7 +13,7 @@ import {readP7RestrictedSourceClock,waitP7RestrictedSourceClockUntil} from "../s
 import {readP5SignedConditionalServiceReview} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
 import {prepareP6ConditionalPostRuntime} from "../scripts/v39_phase6_conditional_post_runtime_v39";
 import {projectP7LocalRoleEnvironment} from "../scripts/v39_phase7_local_pre_evidence_roles_v39";
-import {runConditionalCommission} from "../scripts/v39_phase5b_conditional_post_commission_v39";
+import {runConditionalCommission,conditionalCommissionFailure} from "../scripts/v39_phase5b_conditional_post_commission_v39";
 import {p6ConditionalExecutionPhysicalObservability} from "../scripts/v39_phase6_private_post_existing_v0083_child_v39";
 import {postSocketPaths,openP7LocalConditionalPostTransport,listenP7PostRole,callP7PostRole} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
 import {requirePhase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
@@ -657,4 +657,12 @@ describe("T212 conditional store readiness combined actor and catalog census",()
    expect(calls.some(x=>x.kind==="reader")).toBe(false);
   }
  });
+});
+
+it("F007/F011/F048 protected commissioning reports fixed actionable stage and reason without leaking exception contents",()=>{
+ expect(conditionalCommissionFailure("BUNDLE_STORAGE",Error("PHASE7_DURABLE_BUNDLE_REJECTED:restricted-actor"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_BUNDLE_STORAGE_BUNDLE_ACTOR_ACL");
+ expect(conditionalCommissionFailure("RESTRICTED_READERS",Error("HOLD_P6_CONDITIONAL_RUNTIME_COMPLETED_POLICY_CLOCK"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESTRICTED_READERS_POLICY_CLOCK");
+ expect(conditionalCommissionFailure("BUNDLE_STORAGE",Object.assign(Error("postgresql://secret@host/db"),{code:"42501"}))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_BUNDLE_STORAGE_DB_ACL");
+ for(const value of [Error("HOLD_PRIVATE_SECRET_VALUE"),Error("PHASE7_DURABLE_BUNDLE_REJECTED:restricted-actor secret"),"secret",{message:"PHASE7_DURABLE_BUNDLE_REJECTED:restricted-actor",code:"SECRET"}])expect(conditionalCommissionFailure("BUNDLE_STORAGE",value)).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_BUNDLE_STORAGE_REDACTED");
+ expect(conditionalCommissionFailure("secret",Error("secret"))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_REDACTED");
 });
