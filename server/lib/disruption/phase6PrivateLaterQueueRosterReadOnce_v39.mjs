@@ -7,7 +7,7 @@
  * reader does NOT claim to reverify the original (not stored) review wire.
  */
 import {createHash} from "node:crypto";
-import {P5_CD_V0087_OFFSETS_MS,P5_CD_PRE_COMMIT_MARGIN_MS,P5_CD_LEGACY_PRE_ROUTING_MS} from "./phase5CdDurableQueueClient_v39.ts";
+import {P5_CD_V0087_OFFSETS_MS,P5_CD_PRE_COMMIT_MARGIN_MS,p5CdPreRoutingWindowMs} from "./phase5CdDurableQueueClient_v39.ts";
 import {readP6StoredPrivateReviewOnce} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {hydrateP6DayEpochFullRegistriesReadOnly} from "./phase6DayEpochFullRegistryReadOnce_v39.mjs";
 import {inspectP6DayEpochExistingShardSemanticsNoGo} from "./phase6DayEpochOriginalSemanticHandoff_v39.mjs";
@@ -112,7 +112,7 @@ export function projectP6VerifiedLaterQueueRoster({index,hydrated,selector,trust
   if(cutoff>utc(later.hardLatestUtc)||cutoff<=utc(later.notBeforeUtc))
    hold("NATIVE_CUTOFF_OUTSIDE_SIGNED_SHARD_WINDOW");
   if(cutoff<=now+P5_CD_PRE_COMMIT_MARGIN_MS)expiredCutoffCount++;
-  else if(cutoff<=now+P5_CD_LEGACY_PRE_ROUTING_MS)nearCutoffCount++;
+  else if(cutoff<=now+p5CdPreRoutingWindowMs(permit.horizon,trust.manifestSha256,policy.prospectiveTimingPolicy))nearCutoffCount++;
   if(permit.reviewedStandaloneLaterNoT24)standaloneCount++;
  }
  const out={status:"VERIFIED_PRIVATE_LATER_QUEUE_ROSTER_PROJECTION_NO_GO",
@@ -227,7 +227,8 @@ export function selectP6DueLaterQueueSelectors(index,trust,policy){
   });
   // Retain the bounded list, not just the first cutoff; another day read
   // can advance the actual planning clock past an already examined member.
-  return Object.freeze({selector,cutoffs:Object.freeze(cutoffs)});
+  return Object.freeze({selector,cutoffs:Object.freeze(cutoffs),
+   horizons:Object.freeze(registry.entries.map(f=>f.expectedHorizon))});
  });
  Object.defineProperties(out,{
   privateSelectors:{value:Object.freeze(selectors),enumerable:false},
@@ -278,13 +279,13 @@ export function chooseP6BoundedLaterEnrollmentSelectors(selectors,observedDbCloc
  }
  return picked.sort(compareP6LaterSelectors);
 }
-/** Urgent PRE differs from restartable enrollment. Match original 3-min
- * claim + 8-min lookahead; expired or far-future members cannot monopolize
+/** Urgent PRE differs from restartable enrollment. Match the verified
+ * horizon-specific claim window + original 8-min lookahead; expired or far-future members cannot monopolize
  * four lanes. EDF on actual remaining signed per-flight cutoffs. No claim
  * or source evidence here; the original restricted packet reader and Stage14
  * are still invoked. A future unprocessed flight may remain missing if the
  * GitHub scheduler is late; no coverage guarantee or increased spend. */
-export function chooseP6BoundedNativePreSelectors(candidates,observedDbClockUtc){
+export function chooseP6BoundedNativePreSelectors(candidates,observedDbClockUtc,timingPolicy=undefined,manifestSha256=undefined){
  const now=utc(observedDbClockUtc);
  if(!Array.isArray(candidates)||candidates.length>2048)
   hold("UNBOUNDED_NATIVE_PRE_SELECTION");
@@ -295,7 +296,11 @@ export function chooseP6BoundedNativePreSelectors(candidates,observedDbClockUtc)
      x.cutoffs.some(c=>!Number.isSafeInteger(c)||c>utc(s.hardLatestUtc)))
    hold("INVALID_OR_DUPLICATE_NATIVE_PRE_SELECTION");
   seen.add(key);
-  const eligible=x.cutoffs.filter(c=>c>now+P5_CD_PRE_COMMIT_MARGIN_MS&&c<=now+P5_CD_LEGACY_PRE_ROUTING_MS);
+  if(timingPolicy!==undefined&&(!Array.isArray(x.horizons)||x.horizons.length!==x.cutoffs.length||
+     x.horizons.some(h=>!["T-6h","T-90m"].includes(h))))
+   hold("PROSPECTIVE_NATIVE_PRE_HORIZON_DRIFT");
+  const eligible=x.cutoffs.filter((c,i)=>c>now+P5_CD_PRE_COMMIT_MARGIN_MS&&
+   c<=now+p5CdPreRoutingWindowMs(x.horizons?.[i]??"T-6h",manifestSha256,timingPolicy));
   if(eligible.length)ranked.push({selector:s,first:Math.min(...eligible)});
  }
  ranked.sort((a,b)=>a.first-b.first||compareP6LaterSelectors(a.selector,b.selector));
@@ -339,7 +344,7 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
   if(latestClock===null||utc(index.redactedSummary.observedDbClockUtc)>utc(latestClock))latestClock=index.redactedSummary.observedDbClockUtc;
  }
  const chosen=latestClock===null?[]:selectionPurpose==="PRE_EXECUTION"?
-  chooseP6BoundedNativePreSelectors(nativeCandidates,latestClock):
+  chooseP6BoundedNativePreSelectors(nativeCandidates,latestClock,policy.prospectiveTimingPolicy,trust.manifestSha256):
   chooseP6BoundedLaterEnrollmentSelectors(selectors,latestClock);
  const rosters=[];
  // Reauthenticate exact current revision and all native permit bytes.

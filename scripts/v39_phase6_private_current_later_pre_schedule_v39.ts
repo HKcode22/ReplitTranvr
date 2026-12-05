@@ -40,7 +40,8 @@ export function admitP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv){
  return {trust,calendar,readerUrl:env.P6_PRIVATE_READER_DATABASE_URL!,
   policy:{independentLaterQueueTransportProjectionApproved:true,existingPaidDispatchApproved:false,
    independentlyApprovedStandaloneProtocolSha256:base.independentlyApprovedStandaloneProtocolSha256,
-   ...(base.conditionalPreScope?{conditionalPreScope:base.conditionalPreScope}:{})}};
+   ...(base.conditionalPreScope?{conditionalPreScope:base.conditionalPreScope}:{}),
+   ...(base.prospectiveTimingPolicy?{prospectiveTimingPolicy:base.prospectiveTimingPolicy}:{})}};
 }
 type Projection=Awaited<ReturnType<typeof readP6CurrentLaterQueueRosters>>["privateRosters"][number];
 type Selector={runDayIndex:number;indexRevision:number;shardIndex:number;indexSha256:string;laterRegistrySha256:string};
@@ -111,7 +112,8 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
    try{
     // The original DB-clock waiter uses the same real PRE role, not UTC
     // wall clock. Scope expires after lookahead and is freshly re-read.
-    const early=await authenticated(x=>waitP5CdGithubSignedDueWindow(env,pre,verifiedPackets(x,env)));
+    const early=await authenticated(x=>waitP5CdGithubSignedDueWindow(env,pre,verifiedPackets(x,env),undefined,
+     ctx.policy.prospectiveTimingPolicy?{prospectiveTimingPolicy:ctx.policy.prospectiveTimingPolicy}:{}));
     if(early.status==="MAX_REVIEWED_LOOKAHEAD_EXHAUSTED")hold("LOOKAHEAD_EXHAUSTED");
     if(early.status!=="DUE_WINDOW"||stopped)return {claimed:0,verified:0,hold:false,skipped:true};
     return await authenticated(async x=>{

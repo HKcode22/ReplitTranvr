@@ -4,7 +4,7 @@
  * and exact current signed SOURCE provenance before becoming a candidate.
  * The original V0100 enrollment and V0092 claim own real write authority. */
 import {createHash,createPublicKey} from "node:crypto";
-import {P5_CD_V0087_OFFSETS_MS,P5_CD_PRE_COMMIT_MARGIN_MS,P5_CD_LEGACY_PRE_ROUTING_MS} from "./phase5CdDurableQueueClient_v39.ts";
+import {P5_CD_V0087_OFFSETS_MS,P5_CD_PRE_COMMIT_MARGIN_MS,p5CdPreRoutingWindowMs} from "./phase5CdDurableQueueClient_v39.ts";
 import {sameP5ConditionalLaterReviewerScope} from "./phase5ExternalEd25519LaterShardReviewerVerify_v39.ts";
 import {deriveP6ConditionalT24Scope,deriveP6NativeT24PolicyTransition,readP6T24CurrentRegistrySet,readP6T24PrivateRegistryPackets} from "./phase6PrivateT24RegistryTransport_v39.mjs";
 import {verifyP5CdFrozenRoster} from "./phase5CdGithubBoundedPreTick_v39.ts";
@@ -59,11 +59,12 @@ function currentCheck(x,t){
 }
 /** Earliest cutoff priority across the actual reviewed study days, not
  * wall-clock guesses. Limit to four full registries for enrollment (<=384
- * packets); execution hydration is restricted to the same 11 minute
- * lookahead as existing Stage14. Do not confuse a selector with a claim. */
-export function chooseP6T24QueueRegistries(sets,trust,purpose){
+ * packets); execution hydration uses the same authenticated profile and
+ * lookahead as existing Stage14 (11 minutes in legacy mode). Do not confuse a selector with a claim. */
+export function chooseP6T24QueueRegistries(sets,trust,purpose,timingPolicy=undefined){
  if(!["ENROLLMENT","PRE_EXECUTION"].includes(purpose)||!Array.isArray(sets)||sets.length>2)
   hold("UNBOUNDED_SELECTION");
+ const routeMs=purpose==="PRE_EXECUTION"?p5CdPreRoutingWindowMs("T-24h",trust.manifestSha256,timingPolicy):0;
  const days=new Set(),ids=new Set(),candidates=[];
  let at=-Infinity,expired=0;
  for(const x of sets){currentCheck(x,trust);if(days.has(x.runDayIndex))hold("DUPLICATE_DAY");days.add(x.runDayIndex);at=Math.max(at,utc(x.observedDbClockUtc));}
@@ -79,7 +80,7 @@ export function chooseP6T24QueueRegistries(sets,trust,purpose){
     ids.add(e.flightInstanceId);
     const c=utc(e.cutoffUtc);
     if(c<=at+P5_CD_PRE_COMMIT_MARGIN_MS){expired++;continue;}
-    if(purpose==="PRE_EXECUTION"&&c>at+P5_CD_LEGACY_PRE_ROUTING_MS)continue;
+    if(purpose==="PRE_EXECUTION"&&c>at+routeMs)continue;
     due.push(c);
    }
    if(due.length)candidates.push({runDayIndex:x.runDayIndex,registrySha256:r.registrySha256,
@@ -92,7 +93,7 @@ export function chooseP6T24QueueRegistries(sets,trust,purpose){
 /** Exact singleton compatibility roster for the original T24 worker.
  * Registry verification has already authenticated all packet bytes; the
  * singleton selection cannot be used to substitute another signed flight. */
-export function projectP6T24QueuePackets(got,trust,purpose){
+export function projectP6T24QueuePackets(got,trust,purpose,timingPolicy=undefined){
  const conditional=got?.status==="EXACT_PRIVATE_CONDITIONAL_T24_PACKETS_READONLY_NO_GO";
  if((!conditional&&got?.status!=="EXACT_PRIVATE_NATIVE_T24_PACKETS_READONLY_NO_GO")||got.providerCalls!==0||got.databaseWrites!==0||got.phase6PaidGo!==false||
     !H.test(got.registrySha256??"")||!sealed(got,"privateRegistry")||!sealed(got,"privateFiles")||
@@ -104,6 +105,7 @@ export function projectP6T24QueuePackets(got,trust,purpose){
  if(conditional?(!trust.conditionalT24Scope||!sameP5ConditionalLaterReviewerScope(trust.conditionalT24Scope,got.privateRegistry.conditionalT24Scope)):
     Object.hasOwn(got.privateRegistry,"conditionalT24Scope"))hold("CONDITIONAL_T24_SCOPE_DRIFT");
  const now=utc(got.observedDbClockUtc),out=[];
+ const routeMs=purpose==="PRE_EXECUTION"?p5CdPreRoutingWindowMs("T-24h",trust.manifestSha256,timingPolicy):0;
  for(const [i,e] of got.privateRegistry.entries.entries()){
   const f=got.privateFiles[i],cutoff=utc(e.cutoffUtc);
   if(e.filePath!==f?.filePath||e.packetSha256!==f.packetSha256||!Buffer.isBuffer(f.bytes)||hash(f.bytes)!==e.packetSha256)
@@ -121,12 +123,12 @@ export function projectP6T24QueuePackets(got,trust,purpose){
      utc(p.selectedTNativeUtc)-P5_CD_V0087_OFFSETS_MS["T-24h"]!==cutoff)
    hold("ORIGINAL_T24_PERMIT_DRIFT");
   verifyP5T24PreWitnessCrossReview(p,entry.witnessReview);
-  if(cutoff<=now+P5_CD_PRE_COMMIT_MARGIN_MS||(purpose==="PRE_EXECUTION"&&cutoff>now+P5_CD_LEGACY_PRE_ROUTING_MS))continue;
+  if(cutoff<=now+P5_CD_PRE_COMMIT_MARGIN_MS||(purpose==="PRE_EXECUTION"&&cutoff>now+routeMs))continue;
   out.push({entry,cutoff,runDayIndex:got.runDayIndex,registrySha256:got.registrySha256,roster,rosterBytes,rosterSha256,files:[f]});
  }
  return out;
 }
-export async function readP6CurrentT24QueuePackets({client,trust,runDayIndices,purpose}){
+export async function readP6CurrentT24QueuePackets({client,trust,runDayIndices,purpose,timingPolicy=undefined}){
  if(!Array.isArray(runDayIndices)||runDayIndices.length<1||runDayIndices.length>2||new Set(runDayIndices).size!==runDayIndices.length||
     runDayIndices.some(d=>!Number.isSafeInteger(d)||d<1||d>31))hold("UNBOUNDED_DAY_SELECTION");
  const sets=[];let unavailable=0;
@@ -134,10 +136,10 @@ export async function readP6CurrentT24QueuePackets({client,trust,runDayIndices,p
   try{sets.push(await readP6T24CurrentRegistrySet({client,trust,runDayIndex:day}));}
   catch(e){if(e?.message!=="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED")throw e;unavailable++;}
  }
- const selected=chooseP6T24QueueRegistries(sets,trust,purpose),packets=[];
+ const selected=chooseP6T24QueueRegistries(sets,trust,purpose,timingPolicy),packets=[];
  for(const s of selected.selectors){
   const got=await readP6T24PrivateRegistryPackets({client,trust,runDayIndex:s.runDayIndex,registrySha256:s.registrySha256});
-  packets.push(...projectP6T24QueuePackets(got,trust,purpose));
+  packets.push(...projectP6T24QueuePackets(got,trust,purpose,timingPolicy));
  }
  const seen=new Set();
  for(const p of packets){if(seen.has(p.entry.permit.flightInstanceId))hold("DUPLICATE_SELECTED_FLIGHT");seen.add(p.entry.permit.flightInstanceId);}

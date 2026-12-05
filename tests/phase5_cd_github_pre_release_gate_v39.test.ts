@@ -1,9 +1,11 @@
 import {describe,it,expect,vi} from "vitest";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {p5CdProspectivePreTimingReviewPreimageV1,P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,type P5CdProspectivePreTimingReviewV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
+import {p5CdPreRoutingWindowMs,p5CdProspectivePreTimingReviewPreimageV1,P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,type P5CdProspectivePreTimingReviewV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
 import {
  requireP5CdGithubPreRelease,requireP5CdGithubEFeatures
 } from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
+import {chooseP6BoundedNativePreSelectors} from "../server/lib/disruption/phase6PrivateLaterQueueRosterReadOnce_v39.mjs";
+import {chooseP6T24QueueRegistries} from "../server/lib/disruption/phase6PrivateT24QueueRouting_v39.mjs";
 import {persistP5V0079SingleBoundFlightPre,
  type P5Stage14SingleFlightPrePermit}
  from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
@@ -117,6 +119,24 @@ describe("Phase5 C+D real GH Stage14 and STOP/release admission",()=>{
   const signed={review,signatureBase64:sign(null,p5CdProspectivePreTimingReviewPreimageV1(review),keys.privateKey).toString("base64")};
   const e={...approved(),P5_CD_GH_PRE_MODE:"PHASE5_CANARY",P5_CD_GH_PHASE5_CANARY_APPROVED:"1",V39_PHASE5_FREEZE_SIGNED:"0",V39_PHASE6_PROCESS_ARMED:"0",V39_P5_CD_V0088_STAGE14_CI:"",V39_P5_CD_STAGE14_FENCE_DISPOSABLE:"",V39_P5_CD_STAGE14_RECEIPT_DISPOSABLE:""};
   const timing={P5_CD_GH_PROSPECTIVE_PRE_TIMING_ENABLED:"1",P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_BASE64:profile.toString("base64"),P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_SHA256:digest(profile),P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEW_BASE64:Buffer.from(JSON.stringify(signed)).toString("base64"),P5_CD_GH_PROSPECTIVE_PRE_TIMING_PROTOCOL_SHA256:protocol,P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(keys.publicKey.export({type:"spki",format:"pem"})).toString("base64"),P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEWER_FINGERPRINT_SHA256:reviewer};
+  const verifiedPolicy=requireP5CdGithubPreRelease({...e,...timing}).prospectiveTimingPolicy!;
+  expect(p5CdPreRoutingWindowMs("T-6h",hash)).toBe(660000);
+  expect(p5CdPreRoutingWindowMs("T-24h",hash,verifiedPolicy)).toBe(1380000);
+  expect(p5CdPreRoutingWindowMs("T-6h",hash,verifiedPolicy)).toBe(1380000);
+  expect(p5CdPreRoutingWindowMs("T-90m",hash,verifiedPolicy)).toBe(780000);
+  expect(()=>p5CdPreRoutingWindowMs("T-6h",protocol,verifiedPolicy)).toThrow("INVALID_PROSPECTIVE_TIMING_BINDING");
+  expect(()=>p5CdPreRoutingWindowMs("T-6h",hash,{...verifiedPolicy})).toThrow("INVALID_PROSPECTIVE_TIMING_BINDING");
+  const now="2035-11-25T05:00:00.000Z",ms=Date.parse(now);
+  const item=(shardIndex:number,horizon:string,lead:number)=>({selector:{runDayIndex:1,shardIndex,hardLatestUtc:new Date(ms+1800000).toISOString()},cutoffs:[ms+lead],horizons:[horizon]});
+  const candidates=[item(1,"T-6h",1380000),item(2,"T-6h",1380001),item(3,"T-90m",780000),item(4,"T-90m",780001),item(5,"T-6h",2000)];
+  expect(chooseP6BoundedNativePreSelectors(candidates,now)).toEqual([]);
+  expect(chooseP6BoundedNativePreSelectors(candidates,now,verifiedPolicy,hash).map(x=>x.shardIndex)).toEqual([3,1]);
+  expect(()=>chooseP6BoundedNativePreSelectors([item(1,"wrong",900000)],now,verifiedPolicy,hash)).toThrow("PROSPECTIVE_NATIVE_PRE_HORIZON_DRIFT");
+  const trust={manifestSha256:hash,policyValidFromUtc:"2035-11-24T00:00:00.000Z",policyValidUntilUtc:"2035-11-26T00:00:00.000Z"};
+  const set=Object.defineProperty({status:"CURRENT_PRIVATE_T24_REGISTRY_SET_NO_GO",providerCalls:0,databaseWrites:0,phase6PaidGo:false,runDayIndex:1,observedDbClockUtc:now,registryCount:1},"privateRegistries",{value:[{reg:{runDayIndex:1,shardIndex:1,entries:[{flightInstanceId:"ci",cutoffUtc:new Date(ms+1380000).toISOString()}]},review:{runDayIndex:1,shardIndex:1,registrySha256:hash}}],enumerable:false,writable:false});
+  expect(chooseP6T24QueueRegistries([set],trust,"PRE_EXECUTION").selectors).toEqual([]);
+  expect(chooseP6T24QueueRegistries([set],trust,"PRE_EXECUTION",verifiedPolicy).selectors).toHaveLength(1);
+  expect(()=>chooseP6T24QueueRegistries([set],{...trust,manifestSha256:protocol},"PRE_EXECUTION",verifiedPolicy)).toThrow("INVALID_PROSPECTIVE_TIMING_BINDING");
   const native="2035-11-25T12:00:00.000Z",role="phase5_fids_pre_writer_prod_20261107";
   const p={manifestSha256:hash,queryDigestSha256:hash,expectedSourceResponseSha256:hash,expectedReviewedReleaseSha256:hash,expectedReviewedSourceRightsSha256:hash,expectedProviderContractSha256:hash,expectedEarlyDrawSha256:hash,reviewedFrameSha256:hash,reviewedConfigSha256:hash,independentlyReviewedOperatingLegEvidenceSha256:hash,independentlyReviewedNativeTEvidenceSha256:hash,independentlyReviewedRunAndRetentionEvidenceSha256:hash,frozenBuilderSha256:hash,builderFrozenAtUtc:"2035-11-24T00:00:00.000Z",expectedSourcePopulationQueryId:"c23e4567-e89b-42d3-a456-426614174013",expectedGithubSourceRunId:"42363348888",expectedRestrictedPreWriterRole:role,flightInstanceId:"leg:ci:prospective:later",slot:"HUB",horizon:"T-6h",airportIcao:"WSSS",runDayIndex:1,maxPopulationStalenessSeconds:3600,externalNativeTPhysicalLegAndSourceUseReviewed:true,reviewedT24WitnessReceipt:{},selectedTNativeUtc:native,selectedTConfig:{verifiedProviderNativeSchedule:true,milestone:"departure.scheduledTime.utc",semanticsEvidenceSha256:hash,artifactHash:hash,version:"ci"}} as unknown as P5Stage14SingleFlightPrePermit;
   const task={taskId:"1",owner:"cd-github-worker01",generation:"1",packetSha256:hash};

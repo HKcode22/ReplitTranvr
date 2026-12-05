@@ -91,6 +91,16 @@ export interface P5CdProspectivePreTimingPolicyV1{
  readonly reviewSha256:string;
  readonly reviewerFingerprintSha256:string;
 }
+/** Read-only routing envelope derived from the SAME authenticated timing
+ * policy as the claim and writer. No profile means the unchanged legacy
+ * envelope. A plain object, other manifest or other horizon cannot widen it. */
+export function p5CdPreRoutingWindowMs(horizon:P5CdHorizon,manifestSha256:string,
+ policy?:P5CdProspectivePreTimingPolicyV1):number{
+ if(policy===undefined)return P5_CD_LEGACY_PRE_ROUTING_MS;
+ if(!verifiedProspectiveTimingPolicies.has(policy)||policy.manifestSha256!==manifestSha256||
+    !Object.hasOwn(prospectiveEarlySeconds,horizon))reject("INVALID_PROSPECTIVE_TIMING_BINDING");
+ return policy.earlyWindowSecondsByHorizon[horizon]*1000+P5_CD_PRE_LOOKAHEAD_MS;
+}
 // One boundary calculation for the existing writer and waiter. The
 // prospective proposal below is deliberately not a live mode or an arm.
 function classifyPreLeadMs(leftMs:number,earlyMs:number):"MISSED"|"EARLY"|"DUE"{
