@@ -49,7 +49,7 @@ if(a[0]==='variable'&&a[1]==='get'){
  out(pins.includes(key)?head:values[key]??'true');
 }else if(a[0]==='run'&&a[1]==='list'){
  s.lists++;save();
- let rows=s.empty?[]:[row(old,'failure')];
+ let rows=s.alreadyGreen?[row(newId,'success')]:s.empty?[]:[row(old,'failure')];
  if(s.dispatched&&!s.lostAck)rows.unshift(row(newId,s.failedNew?'failure':'success'));
  if(s.historyChanged&&s.lists>1)rows.unshift(row(newId+1,'success'));
  if(s.ambiguous&&s.dispatched)rows.unshift(row(newId+2,'success'));
@@ -57,13 +57,21 @@ if(a[0]==='variable'&&a[1]==='get'){
 }else if(a[0]==='workflow'&&a[1]==='run'){
  if(a[2]!=='phase5-primary-fids-expiry-no-provider.yml'||!a.includes('confirm=APPLY_REVIEWED_FULL_RETENTION_BACKSTOP_NO_PROVIDER')||!a.includes('approved_main_sha='+head))process.exit(93);
  s.dispatched++;save();if(s.lostAck)process.exit(1);
-}else if(a[0]==='run'&&a[1]==='watch'){if(a[2]!==String(newId))process.exit(94);if(s.failedNew)process.exit(1);}
+}else if(a[0]==='run'&&a[1]==='watch'){s.watchCalls++;save();process.stderr.write('failed to get annotations: HTTP 502\n');process.exit(1);}
 else if(a[0]==='api'){
  const p=a.filter(x=>x!=='--allow-escape-sequences')[1];
  if(p==='user')out('HKcode22');
  else if(p.endsWith('/git/ref/heads/main'))out(head);
  else if(p.endsWith('/actions/runs/'+old))out(f.run);
- else if(p.endsWith('/actions/runs/'+newId))out({...f.run,id:newId});
+ else if(p.endsWith('/actions/runs/'+newId)){
+  s.runReads++;save();
+  if(s.metadataUnavailable)process.exit(1);
+  const run={...f.run,id:newId,conclusion:s.failedNew?'failure':'success'};
+  if(s.runDrift)run.head_sha='a'.repeat(40);
+  if(s.cancelled)run.conclusion='cancelled';
+  if(s.pendingOnce&&s.runReads===1){run.status='in_progress';run.conclusion=null;}
+  out(run);
+ }
  else if(p.includes('/actions/runs/'+old+'/jobs'))out(f.jobs);
  else if(p.includes('/actions/jobs/'+f.jobs.jobs[0].id+'/logs'))out(f.log);
  else if(p.includes('/actions/runs/'+newId+'/jobs')){
@@ -71,11 +79,12 @@ else if(a[0]==='api'){
  }else process.exit(95);
 }else process.exit(96);
 `;
-function world({change,empty=false,lostAck=false,ambiguous=false,historyChanged=false,failedNew=false,paused=false}={}){
+function world({change,empty=false,lostAck=false,ambiguous=false,historyChanged=false,failedNew=false,paused=false,alreadyGreen=false,runDrift=false,cancelled=false,metadataUnavailable=false,pendingOnce=false}={}){
  const root=mkdtempSync(join(tmpdir(),"p5b-retention-owner-")),bin=join(root,"bin"),fixture=join(root,"fixture.json"),state=join(root,"state.json");
  mkdirSync(bin);const f=structuredClone(observed);change?.(f);f.log=log(f);writeFileSync(fixture,JSON.stringify(f));
- writeFileSync(state,JSON.stringify({dispatched:0,lists:0,empty,lostAck,ambiguous,historyChanged,failedNew}));
+ writeFileSync(state,JSON.stringify({dispatched:0,lists:0,watchCalls:0,runReads:0,empty,lostAck,ambiguous,historyChanged,failedNew,alreadyGreen,runDrift,cancelled,metadataUnavailable,pendingOnce}));
  writeFileSync(join(bin,"gh"),'#!'+process.execPath+'\n'+ghMock,{mode:0o700});
+ writeFileSync(join(bin,"sleep"),'#!/usr/bin/env bash\nexit 0\n',{mode:0o700});
  writeFileSync(join(bin,"date"),'#!/usr/bin/env bash\nprintf "%s\\n" '+Math.floor(Date.parse(observed.run.created_at)/1000)+'\n',{mode:0o700});
  // Execute the real durable-intent code against a private fixture path;
  // do not change HOME or write a test journal into the operator's home.
@@ -116,4 +125,14 @@ test("T147 only the scoped paused cutover can use a newly acknowledged late clea
   if(paused){assert.equal(r.status,0,r.stderr+r.stdout);assert.match(r.stdout,/CURRENT_MAIN_FULL_RETENTION_CLEANUP_VERIFIED_DEADLINE_INCIDENT_PRESERVED/);assert.doesNotMatch(r.stdout,/CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED/);}
   else{assert.notEqual(r.status,0);assert.match(r.stderr,/FAILED_OR_PENDING_NO_REPLAY/);}
  }finally{w.close();}}
+});
+
+test("S009/T147 already successful exact run never depends on annotation retrieval or another dispatch",()=>{
+ const w=world({alreadyGreen:true});try{const r=w.run();assert.equal(r.status,0,r.stderr+r.stdout);assert.match(r.stdout,/CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED/);assert.equal(w.read().dispatched,0);assert.equal(w.read().watchCalls,0);assert.equal(w.read().runReads,1);assert.equal(w.intent(),null);}finally{w.close();}
+});
+test("S009/T147 observe an existing pending run to completion without annotations or replay",()=>{
+ const w=world({alreadyGreen:true,pendingOnce:true});try{const r=w.run();assert.equal(r.status,0,r.stderr+r.stdout);assert.equal(w.read().runReads,2);assert.equal(w.read().watchCalls,0);assert.equal(w.read().dispatched,0);}finally{w.close();}
+});
+test("S009/T147 refuse drift, cancellation or unavailable exact run metadata; do not retry mutation",()=>{
+ for(const options of [{runDrift:true},{cancelled:true},{metadataUnavailable:true}]){const w=world({...options,alreadyGreen:true});try{const r=w.run();assert.notEqual(r.status,0);assert.doesNotMatch(r.stdout,/CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED/);assert.equal(w.read().watchCalls,0);assert.equal(w.read().dispatched,0);assert.equal(w.intent(),null);}finally{w.close();}}
 });
