@@ -1,0 +1,121 @@
+name: Phase5B exact V0125 protected owner adoption (NO PROVIDER)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase5b-v0125-protected-owner-adoption.yml'
+      - 'migrations/staged/V0125__phase5_cd_prospective_t24_witness_timing_v39.sql'
+permissions:
+  contents: read
+concurrency:
+  group: phase5b-v0125-protected-owner-adoption
+  cancel-in-progress: false
+jobs:
+  adopt-v0125:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    environment: phase2g-paid
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+      P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - name: Adopt exact V0125 while paid collection remains disarmed
+        shell: bash
+        run: |
+          set +x
+          set -Eeuo pipefail
+          umask 077
+          test -n "$DATABASE_URL" || { echo HOLD_V0125_OWNER_DATABASE_URL_UNAVAILABLE >&2; exit 2; }
+          test "$ADB_AUTO_COLLECT" = 0
+          test "$V39_PHASE6_PROCESS_ARMED" = 0
+          test "$P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED" = false
+          test "$P6_PRIVATE_POST_PARENT_ENABLED" = false
+          test "$P5_POST_AUTO_DISPATCH_ENABLED" = false
+          node --input-type=module <<'NODE'
+          import pg from "pg";
+          import {readFileSync} from "node:fs";
+          const {Client}=pg;
+          const raw=process.env.DATABASE_URL;
+          const u=new URL(raw);
+          if(!["postgres:","postgresql:"].includes(u.protocol)||!u.password||u.pathname!=="/neondb"||
+             u.searchParams.getAll("sslmode").length!==1||u.searchParams.get("sslmode")!=="verify-full"||
+             [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding","connect_timeout","application_name"].includes(k))||
+             (u.searchParams.has("channel_binding")&&u.searchParams.get("channel_binding")!=="require"))
+            throw Error("HOLD_V0125_OWNER_DATABASE_SCOPE");
+          const connect=async()=>{
+            const c=new Client({connectionString:raw,connectionTimeoutMillis:8000,query_timeout:20000,application_name:"phase5b_v0125_owner_adoption"});
+            await c.connect();return c;
+          };
+          const installed=async(c)=>{
+            const q=await c.query(`
+              WITH ns AS (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname='clean'),
+              f AS (
+                SELECT p.oid,p.proowner,p.prosecdef,p.provolatile,pg_catalog.pg_get_functiondef(p.oid) def
+                FROM pg_catalog.pg_proc p JOIN ns ON ns.oid=p.pronamespace
+                WHERE p.proname='phase5_cd_t24_witness_profile_v39'
+                  AND pg_catalog.pg_get_function_identity_arguments(p.oid)='bigint, text'
+              ), w AS (
+                SELECT p.oid,pg_catalog.pg_get_functiondef(p.oid) def
+                FROM pg_catalog.pg_proc p JOIN ns ON ns.oid=p.pronamespace
+                WHERE p.proname='phase5_t24_witness_before_insert_v39'
+                  AND pg_catalog.pg_get_function_identity_arguments(p.oid)=''
+              ), roles AS (
+                SELECT max(oid) FILTER (WHERE rolname='phase5_cd_queue_function_owner_v39') owner_oid,
+                       max(oid) FILTER (WHERE rolname='phase5_fids_t24_witness_prod_20261107') witness_oid
+                FROM pg_catalog.pg_roles
+              ), pr AS (
+                SELECT c.oid FROM pg_catalog.pg_class c JOIN ns ON ns.oid=c.relnamespace
+                WHERE c.relname='phase5_cd_pre_timing_profile_v39'
+              ), ar AS (
+                SELECT c.oid FROM pg_catalog.pg_class c JOIN ns ON ns.oid=c.relnamespace
+                WHERE c.relname='phase5_cd_pre_admission_receipt_v39'
+              )
+              SELECT current_database()='neondb' db_ok,
+                current_setting('server_version_num')::int BETWEEN 160000 AND 169999 version_ok,
+                NOT pg_is_in_recovery() primary_ok,
+                (SELECT count(*)=1 FROM f) fn_ok,
+                (SELECT count(*)=1 AND bool_and(proowner=roles.owner_oid AND prosecdef AND provolatile='s') FROM f,roles) fn_shape_ok,
+                (SELECT count(*)=1 AND bool_and(pg_catalog.has_function_privilege(roles.witness_oid,f.oid,'EXECUTE')) FROM f,roles) witness_execute_ok,
+                (SELECT count(*)=1 AND bool_and(NOT pg_catalog.has_table_privilege(roles.witness_oid,pr.oid,'SELECT')) FROM pr,roles) profile_direct_revoked,
+                (SELECT count(*)=1 AND bool_and(NOT pg_catalog.has_table_privilege(roles.witness_oid,ar.oid,'SELECT')) FROM ar,roles) receipt_direct_revoked,
+                (SELECT owner_oid IS NOT NULL AND NOT pg_catalog.has_schema_privilege(owner_oid,ns.oid,'CREATE') FROM roles,ns) create_revoked,
+                (SELECT count(*)=1 AND bool_and(position('phase5_cd_t24_witness_profile_v39' in def)>0 AND position('900' in def)>0 AND position('interval ''3 minutes''' in def)=0) FROM w) witness_def_ok
+            `);
+            return q.rowCount===1&&Object.values(q.rows[0]).every(v=>v===true);
+          };
+          let c=await connect();
+          try{
+            const id=await c.query("SELECT current_database() db,current_setting('server_version_num')::int ver,pg_is_in_recovery() replica,r.rolsuper,r.rolcreaterole FROM pg_catalog.pg_roles r WHERE r.rolname=current_user");
+            const x=id.rows[0];
+            if(id.rowCount!==1||x.db!=="neondb"||x.ver<160000||x.ver>=170000||x.replica!==false||x.rolsuper!==false||x.rolcreaterole!==true)
+              throw Error("HOLD_V0125_OWNER_ROLE_SCOPE");
+            if(await installed(c)){
+              console.log("F008_F033_F060_V0125_ALREADY_INSTALLED_VERIFIED_NO_REPLAY");
+              process.exit(0);
+            }
+            const sql=readFileSync("migrations/staged/V0125__phase5_cd_prospective_t24_witness_timing_v39.sql","utf8");
+            let applyError;
+            try{await c.query(sql);}catch(e){applyError=e;}
+            await c.end().catch(()=>{});
+            c=await connect();
+            if(await installed(c)){
+              console.log("F008_F033_F060_V0125_PROTECTED_OWNER_ADOPTION_VERIFIED");
+              process.exit(0);
+            }
+            if(applyError) throw Error("HOLD_V0125_OWNER_APPLY_UNVERIFIED");
+            throw Error("HOLD_V0125_OWNER_POSTFLIGHT_UNVERIFIED");
+          } finally {await c.end().catch(()=>{});}
+          NODE
