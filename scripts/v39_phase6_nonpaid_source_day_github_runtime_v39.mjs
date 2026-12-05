@@ -468,18 +468,22 @@ export async function readP6NonpaidCalendarSnapshot(restricted,ctx){
   }
  }
 }
-async function indexRead(reader,ctx){
+/** The independent reader is a dedicated Client, closed by the runtime
+ * on every exit. Never retry an unacknowledged rollback on that session. */
+export async function readP6NonpaidIndexSnapshot(reader,ctx,readClock=readP6DayEpochRestrictedReaderClock){
  let tx=false;
  try{
   await reader.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
   await reader.query("SET LOCAL statement_timeout='8000ms'");
-  const now=await readP6DayEpochRestrictedReaderClock(reader,ctx.trust.expectedReaderSessionLogin);
+  const now=await readClock(reader,ctx.trust.expectedReaderSessionLogin);
   const z=await reader.query("SELECT d AS run_day_index,"+
    "(SELECT count(*)::int FROM phase6_private.signed_run_day_epoch_claim_v39 c WHERE c.run_day_index=d) AS claim_n,"+
    "(SELECT count(*)::int FROM phase6_private.signed_run_day_index_revision_v39 i WHERE i.run_day_index=d) AS index_n "+
    "FROM generate_series(1,31) d ORDER BY d");
-  await reader.query("ROLLBACK");tx=false;return{rows:z.rows,now};
- }finally{if(tx)await reader.query("ROLLBACK").catch(()=>{});}
+  return {rows:z.rows,now};
+ }finally{
+  if(tx){try{await reader.query("ROLLBACK");}catch{hold("INDEX_ROLLBACK_UNVERIFIED");}}
+ }
 }
 /** Owner-only conditional commissioning inspection, not issuance, signing,
  * installation or new SOURCE authority. Existing admission validates the
@@ -612,7 +616,7 @@ export async function runP6NonpaidSourceDayGithub(env){
  try{
   await reader.connect();
   await reader.query("SET ROLE phase6_private_frozen_reader_v39");
-  const c=await readP6NonpaidCalendarSnapshot(restricted,ctx),i=await indexRead(reader,ctx);
+  const c=await readP6NonpaidCalendarSnapshot(restricted,ctx),i=await readP6NonpaidIndexSnapshot(reader,ctx);
   if(Math.abs(utc(c.clock)-utc(i.now))>120000)hold("CROSS_SNAPSHOT_DB_CLOCK_DRIFT");
   if(ctx.mode==="conditional_custody"){
    const count=c.prepared;

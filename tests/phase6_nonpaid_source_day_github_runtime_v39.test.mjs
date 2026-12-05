@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {requireHostedDay8PausedScope,requireHostedDay8StagedClaimScope} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
-import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,readP6NonpaidCalendarSnapshot,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM}
+import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,readP6NonpaidCalendarSnapshot,readP6NonpaidIndexSnapshot,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex"),sha=c=>c.repeat(64),code="f".repeat(40);
 const fp=k=>h(k.export({format:"der",type:"spki"}));
@@ -264,6 +264,37 @@ test("S008/S037 T103 calendar and conditional custody share one prepare-role sna
  x=fake(["rollback"]);
  await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,{mode:"manual"}),/CALENDAR_ROLLBACK_UNVERIFIED/);
  assert.deepEqual(x.releases,["discard"]);
+});
+
+test("S037 T103 independent index read has one cleanup attempt and no receipt on uncertain rollback",async()=>{
+ const ctx={trust:{expectedReaderSessionLogin:"fixture"}},rows=[{run_day_index:1,claim_n:0,index_n:0}];
+ function fake(failAt=[]){
+  const statements=[];
+  const fail=step=>{statements.push(step);if(failAt.includes(step))throw Error("injected "+step);};
+  const reader={async query(sql){
+   const step=sql.startsWith("BEGIN")?"begin":sql.startsWith("SET LOCAL")?"timeout":
+    sql.includes("FROM generate_series(1,31)")?"index":sql==="ROLLBACK"?"rollback":"unexpected";
+   fail(step);if(step==="index")return {rows};
+  }};
+  return {reader,statements,readClock:async(client,login)=>{
+   assert.equal(client,reader);assert.equal(login,"fixture");fail("clock");return iso(now);
+  }};
+ }
+ let x=fake();
+ assert.deepEqual(await readP6NonpaidIndexSnapshot(x.reader,ctx,x.readClock),{rows,now:iso(now)});
+ assert.deepEqual(x.statements,["begin","timeout","clock","index","rollback"]);
+ x=fake(["begin"]);
+ await assert.rejects(readP6NonpaidIndexSnapshot(x.reader,ctx,x.readClock),/injected begin/);
+ assert.deepEqual(x.statements,["begin"]);
+ for(const step of ["timeout","clock","index"]){
+  x=fake([step]);await assert.rejects(readP6NonpaidIndexSnapshot(x.reader,ctx,x.readClock),new RegExp("injected "+step));
+  assert.equal(x.statements.filter(v=>v==="rollback").length,1);
+  x=fake([step,"rollback"]);await assert.rejects(readP6NonpaidIndexSnapshot(x.reader,ctx,x.readClock),/INDEX_ROLLBACK_UNVERIFIED/);
+  assert.equal(x.statements.filter(v=>v==="rollback").length,1);
+ }
+ x=fake(["rollback"]);
+ await assert.rejects(readP6NonpaidIndexSnapshot(x.reader,ctx,x.readClock),/INDEX_ROLLBACK_UNVERIFIED/);
+ assert.equal(x.statements.filter(v=>v==="rollback").length,1);
 });
 
 test("T104 custody cannot skip an earlier unsigned prospective conditional day",()=>{
