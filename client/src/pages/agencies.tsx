@@ -297,11 +297,15 @@ export default function AgenciesPage() {
             Request early access
             <ArrowRight className="w-4 h-4 ml-2" />
           </Button>
+          <p className="mt-3 text-sm text-muted-foreground max-w-md mx-auto" data-testid="text-agencies-cta-clarify">
+            Early access is for the full AI disruption model — automatic monitoring, prediction, and rebooking.
+          </p>
           <p className="mt-4 text-sm text-muted-foreground">
-            Already a partner?{" "}
+            Just want manual flight tracking?{" "}
             <Link href="/agency/auth" className="underline hover:text-foreground" data-testid="link-agency-auth-hero">
-              Log in or create your account
+              Create a free account
             </Link>
+            {" "}or log in — no early access required.
           </p>
         </div>
       </section>
@@ -459,7 +463,14 @@ export default function AgenciesPage() {
               Let's build this together.
             </h2>
             <p className="text-muted-foreground max-w-xl mx-auto">
-              We're working with a small group of agencies to shape Travnr for Agencies. If you manage corporate or high-volume travel, we want to hear from you.
+              We're working with a small group of agencies to shape Travnr's AI disruption model — the automatic monitoring, prediction, and rebooking described above. If you manage corporate or high-volume travel, we want to hear from you.
+            </p>
+            <p className="text-sm text-muted-foreground max-w-xl mx-auto mt-3">
+              Don't need that yet?{" "}
+              <Link href="/agency/auth" className="underline hover:text-foreground" data-testid="link-agency-auth-contact">
+                Create a free account
+              </Link>
+              {" "}for manual flight tracking — no waitlist.
             </p>
           </div>
           <ContactForm />
