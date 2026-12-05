@@ -117,10 +117,13 @@ export async function readP6ActualConditionalT6Anchor(sourcePool:Pick<Pool,"conn
 /** Witnessed path adds only its independent T24 evidence to the shared T6 read. */
 async function readConditionalT6Evidence(input:P6ConditionalPreGroupInput,
  pre:ReturnType<typeof verifyP6ProspectiveConditionalPreReceipt>["receipt"],reviewedCodeSha:string,
- mode:NonNullable<Parameters<typeof auditP5ConditionalPostActualT6Batch>[2]>){
+ mode:NonNullable<Parameters<typeof auditP5ConditionalPostActualT6Batch>[2]>,startedAtUtc:string){
  const o=pre.observation,s=pre.sourceScope;
- const {d,anchor}=await readP6ActualConditionalT6Anchor(input.sourcePool,sha(input.prePacketBytes),pre,mode);
+ const {d,anchor,observedDbClockUtc}=await readP6ActualConditionalT6Anchor(input.sourcePool,sha(input.prePacketBytes),pre,mode);
+ // Carry the completed database observation across restricted actors.
+ if(at(observedDbClockUtc)<at(startedAtUtc))hold("PRE_SOURCE_CLOCK_REGRESSION");
  const group=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,sha(input.prePacketBytes),mode);
+ if(at(group.observedAtUtc)<at(observedDbClockUtc))hold("PRE_GROUP_CLOCK_REGRESSION");
  if(mode==="PLANNING_BEFORE_W"&&!group.fragments.some(f=>f.packet.rows[0].horizon==="T-24h"))hold("ACTUAL_T24_FRAGMENT_REQUIRED");
  const witnessPage=await readP6ConditionalPostT24WitnessPage(input.witnessMetadataPool,[{flightInstanceId:o.serviceKey,selectedTNativeUtc:o.firstScheduledDepartureUtc,
   predictionCutoffUtc:new Date(at(o.firstScheduledDepartureUtc)-21600000).toISOString(),preIssuedAtUtc:d.preIssuedAtUtc,sourceExpiresAtUtc:o.sourceExpiresUtc,
@@ -141,7 +144,7 @@ export async function readP6ActualConditionalPreGroup(input:P6ConditionalPreGrou
  if(packet.schema!=="v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1"||packet.reviewedCodeSha!==p.reviewedCodeSha)hold("EXACT_PRE_PACKET");
  assertP6ConditionalPreReceiptMatchesPermit(wire,permit);
  const clock=await readP7RestrictedSourceClock(input.sourcePool),{receipt:pre}=verifyP6ProspectiveConditionalPreReceipt(input.trust,wire,clock),o=pre.observation;
- const {anchor,group,witnessPage:witness}=await readConditionalT6Evidence(input,pre,p.reviewedCodeSha,"PLANNING_BEFORE_W");
+ const {anchor,group,witnessPage:witness}=await readConditionalT6Evidence(input,pre,p.reviewedCodeSha,"PLANNING_BEFORE_W",clock);
  if(witness.verifiedT24WitnessCount!==1||!witness.privateWitnesses.has(o.serviceKey)||at(witness.observedDbClockUtc)<at(clock)||at(witness.observedDbClockUtc)-at(clock)>120000)hold("LIVE_ORIGINAL_WITNESS");
  const result=Object.freeze(Object.defineProperties({status:"ACTUAL_PROSPECTIVE_CONDITIONAL_PRE_GROUP_VERIFIED",observedDbClockUtc:witness.observedDbClockUtc,providerCalls:0,databaseWrites:0},
   {privatePre:{value:pre},privateAnchor:{value:anchor},privateFragments:{value:group.fragments},privatePrePacketBytes:{value:input.prePacketBytes},privateWitness:{value:witness.privateWitnesses.get(o.serviceKey)!}})) as {readonly status:string;readonly observedDbClockUtc:string;readonly providerCalls:0;readonly databaseWrites:0;readonly privatePre:typeof pre;readonly privateAnchor:typeof anchor;readonly privateFragments:typeof group.fragments;readonly privatePrePacketBytes:Buffer;readonly privateWitness:P5WitnessedFrozenReference};
@@ -159,11 +162,12 @@ export async function issueP6ConditionalPostReceipt(input:P6ConditionalPostProdu
  assertP6ConditionalPreReceiptMatchesPermit(preWire,permit);
  const original=await readP6ActualConditionalPostOriginal(input.sourcePool,input.committedPost);
  const {receipt:pre}=verifyP6ProspectiveConditionalPreReceipt(input.trust,preWire,original.observedDbClockUtc),o=pre.observation;
- const {d,anchor,group,witnessPage}=await readConditionalT6Evidence(input,pre,p.reviewedCodeSha,"SETTLEMENT_AFTER_FROZEN_W");
+ const {d,anchor,group,witnessPage}=await readConditionalT6Evidence(input,pre,p.reviewedCodeSha,"SETTLEMENT_AFTER_FROZEN_W",original.observedDbClockUtc);
  const witness=witnessPage.privateWitnesses.get(o.serviceKey);if(witnessPage.verifiedT24WitnessCount!==1||!witness)return hold("ACTUAL_T24_WITNESS_UNAVAILABLE");
  // Re-read after witness wait; the earlier raw read is never treated as a
  // fresh completed observation merely because signing is fast.
  const fresh=await readP6ActualConditionalPostOriginal(input.sourcePool,input.committedPost),member=matchP6ActualConditionalPostService(fresh,pre);
+ if(at(fresh.observedDbClockUtc)<at(witnessPage.observedDbClockUtc))hold("POST_SOURCE_CLOCK_REGRESSION");
  const finalGroup=await readPhase7ConditionalT6ScopedGroup(input.scopedReader,input.scopedReaderRole,input.contract,input.profile,anchor,o.protocolSha256,sha(input.prePacketBytes),"SETTLEMENT_AFTER_FROZEN_W");
  const now=finalGroup.observedAtUtc;
  if(!finalGroup.fragments.some(f=>f.packet.rows[0].horizon==="T-24h"))hold("ACTUAL_T24_FRAGMENT_REQUIRED");

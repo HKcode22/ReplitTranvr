@@ -13,6 +13,7 @@
  * legal/semantic rights, contact AeroDataBox, or authorize Phase6.
  */
 import type {Pool,PoolClient} from "pg";
+import {previewP5CdProspectivePreTiming,type P5CdProspectivePreTimingPolicyV1} from "./phase5CdDurableQueueClient_v39";
 const SHA=/^[0-9a-f]{64}$/;
 const ROLE=/^phase5_fids_t24_witness_[a-z0-9_]{6,40}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -45,6 +46,7 @@ export interface P5Stage17T24WitnessPermit{
  reviewedConditionalProtocolSha256?:string;
 }
 export interface P5Stage17WitnessResult{
+ readonly privateProspectiveTimingPolicy?:P5CdProspectivePreTimingPolicyV1;
  schema:"v39.phase5.stage17.separate-transaction-t24-pre-commit-witness.v1";
  status:"T24_PRE_SEPARATE_TRANSACTION_DB_WITNESS_DURABLE_BEFORE_CUTOFF";
  snapshotId:string;flightInstanceId:string;
@@ -113,23 +115,31 @@ function exactSnapshot(s:Record<string,unknown>,p:P5Stage17T24WitnessPermit,
     dt(s.prediction_cutoff_utc,"STORED_T24_CUTOFF").getTime()!==
       cutoff.getTime())HOLD("PRE_SNAPSHOT_PROVENANCE_OR_T_CHANGED");
 }
-function inDueWindow(now:Date,cutoff:Date){
- if(now.getTime()<cutoff.getTime()-180_000)
+function inDueWindow(now:Date,cutoff:Date,earlyMs=180_000){
+ if(now.getTime()<cutoff.getTime()-earlyMs)
   HOLD("T24_WITNESS_TOO_EARLY");
  if(now.getTime()>=cutoff.getTime()-2000)
   HOLD("MISSED_T24_COMMIT_WITNESS_NO_BACKFILL");
 }
 export async function persistP5T24SeparateTransactionWitness(
- pool:Pick<Pool,"connect">,p:P5Stage17T24WitnessPermit
+ pool:Pick<Pool,"connect">,p:P5Stage17T24WitnessPermit,
+ // Internal handoff from the actual Stage14 result. Legacy independent
+ // callers still verify the same stored PRE and witness without this hint.
+ preReadbackUtc?:string,timing?:P5CdProspectivePreTimingPolicyV1
 ):Promise<P5Stage17WitnessResult>{
  const cutoff=validPermit(p);
+ if(timing)previewP5CdProspectivePreTiming(timing,timing.manifestSha256,"T-24h",p.selectedTNativeUtc,p.expectedT24CutoffUtc);
+ const earlyMs=timing?timing.earlyWindowSecondsByHorizon["T-24h"]*1000:180_000;
+ const preReadback=preReadbackUtc===undefined?undefined:validateUTC(preReadbackUtc,"PRE_READBACK_CLOCK_INVALID").getTime();
+ if(preReadback!==undefined&&preReadback>=cutoff.getTime())HOLD("PRE_READBACK_AFTER_CUTOFF");
  if(!pool||typeof pool.connect!=="function")
   HOLD("MISSING_RESTRICTED_WITNESS_ROLE_POOL");
  const c:PoolClient=await pool.connect();
- let opened=false,commitStarted=false;
+ let beginAttempted=false,commitStarted=false,discard=false;
  try{
+  // The server can open the transaction before the client receives ACK.
+  beginAttempted=true;
   await c.query("BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE READ WRITE");
-  opened=true;
   await c.query("SET LOCAL statement_timeout='10000ms'");
   await c.query("SET LOCAL lock_timeout='2000ms'");
   const ident=(await c.query(
@@ -142,7 +152,9 @@ export async function persistP5T24SeparateTransactionWitness(
    "has_table_privilege(current_user,'clean.phase5_t24_postcommit_witness_v39','SELECT') AS witness_read,"+
    "has_table_privilege(current_user,'clean.phase5_t24_postcommit_witness_v39','UPDATE') AS witness_update,"+
    "has_table_privilege(current_user,'clean.phase5_t24_postcommit_witness_v39','DELETE') AS witness_delete,"+
-   "has_table_privilege(current_user,'clean.phase5_fids_allowed_query_v39','INSERT') AS source_write"
+   "has_table_privilege(current_user,'clean.phase5_fids_allowed_query_v39','INSERT') AS source_write"+
+   (timing?",clean.phase5_cd_t24_witness_profile_v39($1::bigint,$2) AS timing_profile":""),
+   timing?[p.expectedSnapshotId,timing.manifestSha256]:[]
   )).rows[0];
   if(ident?.db!=="neondb"||ident.actor!==p.expectedWitnessOnlyRole||
     ident.read_only!=="off"||ident.replica!==false||
@@ -151,7 +163,11 @@ export async function persistP5T24SeparateTransactionWitness(
     ident.witness_update!==false||ident.witness_delete!==false||
     ident.source_write!==false)
     HOLD("NOT_STRICTLY_INDEPENDENT_WITNESS_ONLY_ROLE");
-  inDueWindow(dt(ident.now,"DB_NOW"),cutoff);
+  if(timing&&ident.timing_profile!==[timing.policySha256,timing.reviewSha256,timing.reviewerFingerprintSha256].join(":"))
+   HOLD("PROSPECTIVE_T24_WITNESS_PROFILE_OR_COMMITTED_PRE_MISMATCH");
+  const first=dt(ident.now,"DB_NOW");
+  if(preReadback!==undefined&&first.getTime()<preReadback)HOLD("PRE_TO_WITNESS_CLOCK_REGRESSION");
+  inDueWindow(first,cutoff,earlyMs);
   await c.query(
    "SELECT pg_advisory_xact_lock(hashtext('phase5-t24-witness'),hashtext($1))",
    [p.flightInstanceId]
@@ -185,11 +201,19 @@ export async function persistP5T24SeparateTransactionWitness(
    [p.expectedSnapshotId])).rows;
   if(inserted.length!==1||inserted[0].id!==p.expectedSnapshotId)
    HOLD("POST_PRE_COMMIT_WITNESS_INSERT_REFUSED");
-  inDueWindow(dt((await c.query(
+  const stamped=dt(inserted[0].stamped,"WITNESS_INSERT_CLOCK");
+  const beforeCommit=dt((await c.query(
    "SELECT clock_timestamp() AS now")).rows[0]?.now,
-   "DB_BEFORE_WITNESS_COMMIT"),cutoff);
+   "DB_BEFORE_WITNESS_COMMIT");
+  if(stamped.getTime()<first.getTime()||beforeCommit.getTime()<stamped.getTime())
+   HOLD("WITNESS_WRITE_CLOCK_REGRESSION");
+  // Match the existing unsigned receipt's strictly later witness clock
+  // before COMMIT, rather than persisting an unusable witness.
+  if(preReadback!==undefined&&stamped.getTime()<=preReadback)
+   HOLD("PRE_TO_WITNESS_CLOCK_REGRESSION");
+  inDueWindow(beforeCommit,cutoff,earlyMs);
   commitStarted=true;
-  await c.query("COMMIT");opened=false;
+  await c.query("COMMIT");
   // This is the essential second proof: witness transaction was DURABLE and
   // visible, and DB clock still strictly precedes the own T24 cutoff.
   const readback=(await c.query(P5_STAGE17_WITNESS_READBACK_SQL,
@@ -209,11 +233,12 @@ export async function persistP5T24SeparateTransactionWitness(
     dt(v.selected_t_native_utc,"WITNESS_NATIVE_T").getTime()!==
       Date.parse(p.selectedTNativeUtc)||
     dt(v.t24_cutoff_utc,"WITNESS_CUTOFF").getTime()!==cutoff.getTime()||
-    recorded.getTime()<cutoff.getTime()-180_000||
-    recorded.getTime()>t.getTime()||
+    recorded.getTime()<cutoff.getTime()-earlyMs||
+    recorded.getTime()!==stamped.getTime()||
+    t.getTime()<beforeCommit.getTime()||recorded.getTime()>t.getTime()||
     t.getTime()>=cutoff.getTime())
      HOLD("POST_WITNESS_COMMIT_TOO_LATE_OR_UNVERIFIED_QUARANTINE");
-  return {
+  const result:P5Stage17WitnessResult={
    schema:"v39.phase5.stage17.separate-transaction-t24-pre-commit-witness.v1",
    status:"T24_PRE_SEPARATE_TRANSACTION_DB_WITNESS_DURABLE_BEFORE_CUTOFF",
    snapshotId:p.expectedSnapshotId,flightInstanceId:p.flightInstanceId,
@@ -229,11 +254,18 @@ export async function persistP5T24SeparateTransactionWitness(
    paidPhase6Authorized:false,
    providerCalls:0,databaseSourceWrites:0,alertCreates:0
   };
+  return timing?Object.defineProperty(result,"privateProspectiveTimingPolicy",{value:timing,enumerable:false}):result;
  }catch(e){
-  if(opened&&!commitStarted)
-   await c.query("ROLLBACK").catch(()=>{});
-  if(commitStarted)
+  if(beginAttempted&&!commitStarted){
+   try{await c.query("ROLLBACK");}
+   catch{discard=true;HOLD("WITNESS_ROLLBACK_UNACKNOWLEDGED_QUARANTINE");}
+  }
+  if(commitStarted){
+   // A lost COMMIT or failed post-COMMIT proof is not permission to
+   // retry the witness. Do not return an uncertain session to the pool.
+   discard=true;
    HOLD("AMBIGUOUS_WITNESS_COMMIT_QUARANTINE_DO_NOT_RETRY");
+  }
   throw e;
- }finally{c.release();}
+ }finally{c.release(discard?true:undefined);}
 }

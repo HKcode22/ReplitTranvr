@@ -33,6 +33,31 @@ const iso=(d:unknown)=>{if(!(d instanceof Date)||!Number.isFinite(d.getTime()))r
 const digest=(s:unknown):s is string=>typeof s==="string"&&H.test(s)&&!/^([a-f0-9])\1{63}$/.test(s);
 function b64(v:unknown,max:number){if(typeof v!=="string"||v.length>Math.ceil(max/3)*4||!(/^[A-Za-z0-9+/]+={0,2}$/).test(v))return hold("ENCODING");const b=Buffer.from(v,"base64");if(b.length>max||b.toString("base64")!==v)hold("ENCODING");return b}
 type DB={query:(sql:string,args?:any[])=>Promise<any>};
+// Both custody write paths own exactly one transaction. Lost BEGIN or
+// ROLLBACK acknowledgement must not return a possibly active connection to
+// the caller; an unknown COMMIT is never retried, even on the same client.
+const uncertainReviewWriterSessions=new WeakSet<DB>();
+async function withP7ReviewWriteTransaction<T>(c:DB,write:()=>Promise<T>):Promise<T>{
+ if(uncertainReviewWriterSessions.has(c))hold("PUBLISH_SESSION_UNUSABLE");
+ let commitAttempted=false;
+ try{
+  await c.query("BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");
+  const result=await write();
+  commitAttempted=true;await c.query("COMMIT");return result;
+ }catch(err){
+  try{await c.query("ROLLBACK");}
+  catch{
+   uncertainReviewWriterSessions.add(c);
+   if(commitAttempted)hold("UNKNOWN_COMMIT_READ_ONLY_RECONCILE");
+   hold("PUBLISH_ROLLBACK_UNACKNOWLEDGED");
+  }
+  if(commitAttempted){
+   uncertainReviewWriterSessions.add(c);
+   hold("UNKNOWN_COMMIT_READ_ONLY_RECONCILE");
+  }
+  throw err;
+ }
+}
 export type P7ReviewSelector={kind:"PRE_PROOF"|"PRE_LANE_RECEIPT"|"POST_RECOVERY"|"POST_SETTLEMENT";runDayIndex:number;scopeSha256:string};
 export type P7Wire=Phase7SignedPreFieldProofWire;
 export type P7StandaloneT6ReviewSelector={kind:"STANDALONE_T6_PRE";runDayIndex:number;scopeSha256:string};
@@ -252,8 +277,8 @@ export async function publishP7PrivateSignedReviewOnce(input:{client:DB;reader:D
  (s.kind==="STANDALONE_T6_PRE"&&(e.V39_PHASE6_PROCESS_ARMED!=="0"||e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||Object.entries(e).some(([k,v])=>v&&/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k))))||
  Object.entries(e).some(([k,v])=>k.startsWith("P6_PHASE7_")&&k.includes("PRIVATE_KEY")&&v)||
  [e.AERODATABOX_API_KEY,e.RAPIDAPI_KEY,e.AERODATABOX_WEBHOOK_SECRET,e.P5_V39_OTHER_REST_RESERVE_DATABASE_URL,e.P5_V39_OTHER_REST_REVIEW_DATABASE_URL,e.P5_V39_PRE_DATABASE_URL,e.P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL].some(Boolean))hold("PUBLISHER_NO_PAID_SCOPE");
- let tx=false,commitAttempted=false;
- try{await c.query("BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");tx=true;await c.query("SET LOCAL statement_timeout='10000ms'");await c.query("SET LOCAL lock_timeout='2000ms'");
+ await withP7ReviewWriteTransaction(c,async()=>{
+  await c.query("SET LOCAL statement_timeout='10000ms'");await c.query("SET LOCAL lock_timeout='2000ms'");
   const now=await readP6DayEpochRestrictedPublisherClock(c,t.expectedPublisherSessionLogin);await checkInstalled(c);
   const w=verifyStoredReview(t,s,wire,now);
   const f=s.kind==="POST_RECOVERY"?recoveryFence(s,w):null;
@@ -268,9 +293,7 @@ export async function publishP7PrivateSignedReviewOnce(input:{client:DB;reader:D
    if(marker.rowCount!==1)hold("FENCE_INSERT_COUNT");
   }
   verifyStoredReview(t,s,wire,await readP6DayEpochRestrictedPublisherClock(c,t.expectedPublisherSessionLogin));
-  commitAttempted=true;await c.query("COMMIT");tx=false;
- }catch(err){if(commitAttempted)hold("UNKNOWN_COMMIT_READ_ONLY_RECONCILE");throw err}
- finally{if(tx)await c.query("ROLLBACK").catch(()=>{});}
+ });
  const recovered=(await readStoredReviews(reader,t,[s])).get(s.scopeSha256);
  if(!recovered||JSON.stringify(recovered)!==JSON.stringify(wire))hold("INDEPENDENT_READBACK_DRIFT");
  return {status:"P7_SIGNED_WIRE_COMMITTED_INDEPENDENT_READBACK_NO_GO" as const,providerCalls:0 as const,phase6PaidGo:false as const};
@@ -491,9 +514,7 @@ export async function publishP7PreEvidenceBatchOnce(input:{client:DB;reader:DB;t
     Object.entries(e).some(([k,v])=>v&&/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k))))||
   selectors.some(s=>s.kind!==selectors[0].kind||s.runDayIndex!==selectors[0].runDayIndex)||
   new Set(paths).size!==paths.length||new Set(selectors.map(s=>s.scopeSha256)).size!==selectors.length)hold("PRE_BATCH_SELECTOR");
- let tx=false,commitAttempted=false;
- try{
-  await c.query("BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");tx=true;
+ await withP7ReviewWriteTransaction(c,async()=>{
   await c.query("SET LOCAL statement_timeout='15000ms'");await c.query("SET LOCAL lock_timeout='2000ms'");
   const now=await readP6DayEpochRestrictedPublisherClock(c,t.expectedPublisherSessionLogin);await checkInstalled(c);
   const verified=items.map(x=>verifyStoredReview(t,x.selector,x.wire,now));
@@ -508,9 +529,7 @@ export async function publishP7PreEvidenceBatchOnce(input:{client:DB;reader:DB;t
   if(z.rowCount!==items.length)hold("PRE_BATCH_INSERT_COUNT");
   const end=await readP6DayEpochRestrictedPublisherClock(c,t.expectedPublisherSessionLogin);
   for(const x of items)verifyStoredReview(t,x.selector,x.wire,end);
-  commitAttempted=true;await c.query("COMMIT");tx=false;
- }catch(err){if(commitAttempted)hold("UNKNOWN_COMMIT_READ_ONLY_RECONCILE");throw err}
- finally{if(tx)await c.query("ROLLBACK").catch(()=>{});}
+ });
  const recovered=await readStoredReviews(reader,t,selectors);
  if(recovered.size!==items.length||items.some(x=>JSON.stringify(recovered.get(x.selector.scopeSha256))!==JSON.stringify(x.wire)))hold("PRE_BATCH_INDEPENDENT_READBACK_DRIFT");
  return {status:"P7_PRE_BATCH_COMMITTED_INDEPENDENT_READBACK_NO_GO" as const,committedCount:items.length,providerCalls:0 as const,phase6PaidGo:false as const};

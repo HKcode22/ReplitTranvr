@@ -8,6 +8,7 @@
  * transactions; on missing/ambiguous second proof, HOLD with no replay.
  */
 import type {Pool} from "pg";
+import {previewP5CdProspectivePreTiming} from "./phase5CdDurableQueueClient_v39";
 import {digestP5Stage24ReviewedReceipt,
  type P5Stage24ReviewedT24Receipt}
  from "./phase5T24WitnessedLaterHorizonGuard_v39";
@@ -93,6 +94,11 @@ export function draftP5UnsignedStage24ReceiptFromCommittedChain(
    HOLD("UNVERIFIED_POSTCOMMIT_WITNESS_CLOCK");
   return Date.parse(v as string);
  };
+ const timing=saved?.privateProspectiveTimingPolicy;
+ if(timing!==witness?.privateProspectiveTimingPolicy)
+  HOLD("STAGE14_STAGE17_PROSPECTIVE_PROFILE_DRIFT");
+ if(timing)previewP5CdProspectivePreTiming(timing,pre.manifestSha256,"T-24h",pre.selectedTNativeUtc,saved.postCommitDbClockAtUtc);
+ const earlyMs=timing?timing.earlyWindowSecondsByHorizon["T-24h"]*1000:180_000;
  const preClock=instant(saved?.postCommitDbClockAtUtc),
    witnessedAt=instant(witness?.postPreCommitDbObservedAtUtc),
    readAt=instant(witness?.postWitnessCommitReadbackAtUtc);
@@ -111,13 +117,13 @@ export function draftP5UnsignedStage24ReceiptFromCommittedChain(
     witness.originalT24SnapshotVisibleInSeparateTransaction!==true||
     witness.witnessCommittedAndReadBackBeforeOwnCutoff!==true||
     preClock>=witnessedAt||witnessedAt>readAt||
-    witnessedAt<cutoff-180_000||witnessedAt>=cutoff-2000||
+    witnessedAt<cutoff-earlyMs||witnessedAt>=cutoff-2000||
     readAt>=cutoff)
   HOLD("CHAIN_DOES_NOT_PROVE_DURABLE_T24_RECEIPT");
  const version=pre.selectedTConfig.milestone+":"+
   pre.selectedTConfig.version+":"+pre.selectedTConfig.artifactHash;
  const unsigned:Omit<P5Stage24ReviewedT24Receipt,"receiptSha256">={
-  schema:"v39.phase5.stage24.externally-reviewed-stage17-receipt.v1",
+  schema:timing?"v39.phase5.stage24.externally-reviewed-stage17-receipt.v2":"v39.phase5.stage24.externally-reviewed-stage17-receipt.v1",
   snapshotId:saved.committedSnapshotId,
   flightInstanceId:pre.flightInstanceId,
   selectedTNativeUtc:pre.selectedTNativeUtc,
@@ -185,7 +191,7 @@ export async function persistP5ReviewedT24PreAndIndependentWitness(
  try{
   observed=await persistP5T24SeparateTransactionWitness(witnessPool,{
    ...witness,expectedSnapshotId:saved.committedSnapshotId
-  });
+  },saved.postCommitDbClockAtUtc,saved.privateProspectiveTimingPolicy);
  }catch(error){
   // The PRE may be committed even if witness failed or had ambiguous COMMIT.
   // Never blindly replay the two-step operation; independent read-only

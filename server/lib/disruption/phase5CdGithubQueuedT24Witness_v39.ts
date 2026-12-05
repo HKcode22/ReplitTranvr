@@ -65,9 +65,10 @@ export interface P5CdT24Deps{
  /** Must be the exact verified profile used by the read-only DB-clock wait. */
  prospectiveTimingPolicy?:P5CdProspectivePreTimingPolicyV1;
 }
-/** Keep the T24 horizon on the same exact prospective profile selected by
- * the preceding read-only clock wait. The client validates the in-process
- * signature-verification marker before it can call the prospective SQL. */
+/** Reuse the exact reviewed prospective claim only when the corresponding
+ * independent witness timing successor is installed. Legacy manifests
+ * continue to use the original V0092 claim. No fallback after a failed
+ * prospective admission or a claimed task. */
 export async function claimP5CdQueuedT24RosterTask(
  db:P5CdTaskExecutor,owner:string,packetSha256:string,manifestSha256:string,
  timing?:P5CdProspectivePreTimingPolicyV1
@@ -75,8 +76,10 @@ export async function claimP5CdQueuedT24RosterTask(
  if(timing){
   if(timing.manifestSha256!==manifestSha256)
    deny("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
-  return claimP5CdProspectiveSignedRosterDueTasksV39(
-   db,owner,[packetSha256],["T-24h"],timing,1,90);
+  const ready=await db.query("SELECT to_regprocedure('clean.phase5_cd_t24_witness_profile_v39(bigint,text)') IS NOT NULL AS installed",[]);
+  if(ready.rows.length!==1||ready.rows[0]?.installed!==true)
+   deny("PROSPECTIVE_T24_WITNESS_TIMING_NOT_INSTALLED");
+  return claimP5CdProspectiveSignedRosterDueTasksV39(db,owner,[packetSha256],["T-24h"],timing,1,90);
  }
  return claimP5CdSignedRosterDueTasksV39(
   db,owner,[packetSha256],["T-24h"],1,90);

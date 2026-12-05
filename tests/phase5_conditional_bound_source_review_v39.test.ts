@@ -159,6 +159,24 @@ describe("source-bound conditional service preparation",()=>{
   expect(expiredLead.memberReview.privateReviewProposals).toHaveLength(0);
   expect(expiredLead.conditionalFeatureReview).toMatchObject({featureDraftCount:0,lateDraftCount:1,actualPreIssued:false});
   expect(expiredLead.privateFeatureDrafts).toHaveLength(0);
+  // An exact lead boundary can pass while the normalized members are being
+  // read. The first verified body is not reinterpreted at a new clock.
+  const memberLate=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m],
+   [t("05:04"),t("05:04"),t("05:45")]);
+  const droppedBeforeFeatures=await readSigned(memberLate.pool,{...input,externalContentUseReviewSha256:h("8")});
+  expect(droppedBeforeFeatures.report.counts).toMatchObject({conditionalCandidates:0,lateOrStale:1});
+  expect(droppedBeforeFeatures.privateFeatureDrafts).toEqual([]);
+  expect(memberLate.queries.filter(x=>x.includes("SELECT r.raw_payload"))).toHaveLength(1);
+  for(const [clocks,error] of [
+   [[t("05:04"),t("05:03")],"ORIGINAL_READ_CLOCK_MOVED_BACKWARD"],
+   [[t("05:04"),t("05:05"),t("05:04")],"FRESH_MEMBER_CLOCK"],
+   [[t("05:04"),t("05:04"),t("05:05"),t("05:04")],"FRESH_FEATURE_CLOCK"]
+  ] as const){
+   const backwards=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m],[...clocks]);
+   await expect(readSigned(backwards.pool,{...input,externalContentUseReviewSha256:h("8")})).rejects.toThrow(error);
+   expect(backwards.queries.at(-1)).toBe("ROLLBACK");
+   expect(backwards.queries).not.toContain("COMMIT");
+  }
   const stillLive=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m],
    [t("05:04"),t("05:04"),t("05:04"),t("05:44")]);
   const updated=await readSigned(stillLive.pool,{...input,externalContentUseReviewSha256:h("8")});
@@ -507,6 +525,32 @@ describe("source-bound conditional service preparation",()=>{
   await expect(issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,independent.map(r=>({...r,taskPacketSha256:hd("foreign task")})))).rejects.toThrow("STANDALONE_INDEPENDENT_REVIEW_SET");
   const badIndependent=independent.map(r=>({...r,reviews:{...r.reviews,missingT24Wire:{...r.reviews.missingT24Wire,signatureBase64:Buffer.alloc(64).toString("base64")}}}));
   await expect(issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,badIndependent)).rejects.toThrow("SIGNATURE");
+  // Exercise the production resolver's optional standalone publication
+  // handoff, rather than separately invoking the two issuers only. The
+  // SQL ports here remain deterministic fixtures; the signatures, permit,
+  // final packet and roster bytes use the actual implementation.
+  for(const missingness of ["ABSENT","UNRESOLVED"] as const){
+   let calls=0,issuedCount=-1;
+   const resolved=await resolveP7ConditionalPublicationPage({...sharedArgs,pool:freshSource(),env:stableEnv,
+    port:{readExactPermitProofs:async(permits:readonly P5Stage14SingleFlightPrePermit[])=>{
+      expect(permits.map(hashPhase7DurableCandidate)).toEqual([proofKey]);
+      return new Map([[proofKey,finalProof]]);
+     },publishStandaloneT6PreReviews:async(permits:readonly P5Stage14SingleFlightPrePermit[],taskPage:Parameters<typeof issueP5StandaloneT6FinalPreReviews>[2])=>{
+      calls++;
+      expect(permits.map(hashPhase7DurableCandidate)).toEqual([proofKey]);
+      expect(taskPage).toEqual(finalPage);
+      const reviews=await issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,taskPage,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,
+       missingness==="ABSENT"?noCustody:existingUnverified);
+      const signed=await issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,taskPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,reviews);
+      issuedCount=signed.length;
+      for(const row of signed)expect(verifyP6StandaloneT6PreAndIndependentReviews(standaloneTrust,row.wire,t("05:04")).privatePreReceipt.stage14TaskPacketSha256).toBe(finalPacket.packetSha256);
+      return {committedCount:signed.length};
+     }}});
+   expect(calls).toBe(1);expect(issuedCount).toBe(missingness==="ABSENT"?1:0);
+   expect(resolved.privateAttachedPackets[0].packetSha256).toBe(finalPacket.packetSha256);
+   expect(resolved.privateAttachedPackets[0].packetBytes).toEqual(finalPacket.packetBytes);
+   expect(JSON.stringify(resolved)).not.toContain(finalProof.payloadBase64);
+  }
   const packet=attachedPage.privateAttachedPackets[0];
   expect(packet.packetSha256).toBe(hd(packet.packetBytes));
   expect(JSON.stringify(packet)).not.toMatch(/SQ78|payloadBase64|privatePermit/);

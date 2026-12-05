@@ -7,7 +7,7 @@ import {expect} from "vitest";
 import {P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EPOCH_REVIEW_AUDIENCE,p6DayEpochReviewPreimage,publishP6DayEpochIndexRevisionOnce} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 import {P6_SOURCE_POST_REVIEW_SCHEMA,P6_SOURCE_POST_REVIEW_AUDIENCE,signedP6PrivateSourcePostReviewBytes} from "../server/lib/disruption/phase6PrivateSourcePostReadOnce_v39.mjs";
 import {publishP6PrivateSourcePostOnce} from "../server/lib/disruption/phase6PrivateSourcePostPublisherOnce_v39.mjs";
-import {runP6NativePostPublication} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
+import {runP6NativePostPublication,readP6ExistingPostAtPath} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 import type {P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 const hash=(b:Buffer|string)=>createHash("sha256").update(b).digest("hex"),H=(s:string)=>s.repeat(64),bytes=(o:unknown)=>Buffer.from(JSON.stringify(o));
 export async function exerciseNativePostPublication(p:P5ReviewedFuturePostOneGet,sourcePool:any,digest:string){
@@ -68,6 +68,14 @@ export async function exerciseNativePostPublication(p:P5ReviewedFuturePostOneGet
   expect(injected).toBe(true);
   const stored=async()=>(await owner.query("SELECT logical_path,content_sha256,review_wire_bytes FROM phase6_private.frozen_native_packet_v39 WHERE kind='POST_PACKET'")).rows;
   const before=await stored();expect(before).toHaveLength(1);
+  // Both native and conditional orphan recovery now use this exact
+  // restricted metadata + original signed packet readback.
+  const original=await readP6ExistingPostAtPath({readerClient:read,trust,path:before[0].logical_path});
+  expect(original.status).toBe("EXACT_EXISTING_POST");
+  expect(hash(original.receipt.privateBytes)).toBe(before[0].content_sha256);
+  expect(original.stored.wire.review.contentSha256).toBe(before[0].content_sha256);
+  expect(await readP6ExistingPostAtPath({readerClient:read,trust,path:"data-collection/phase5/frozen/post_conditional_"+H("0")+".json"})).toBeNull();
+  await expect(readP6ExistingPostAtPath({readerClient:read,trust,path:"data-collection/phase5/frozen/post_invalid.json"})).rejects.toThrow("INVALID_RECOVERY_REQUEST_PATH");
   const rev=async()=>(await owner.query("SELECT max(revision)::int AS r FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=1")).rows[0].r;
   expect(await rev()).toBe(2);
   expect(await runP6NativePostPublication(args)).toMatchObject({status:"NATIVE_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",revision:3,existingPacketRecoveredWithoutReinsert:true,providerCalls:0,phase6PaidGo:false});

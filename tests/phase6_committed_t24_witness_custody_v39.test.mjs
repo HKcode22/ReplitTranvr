@@ -69,3 +69,19 @@ test("same actual queued T24 result signs custody using original receipt and act
   assert.throws(()=>buildP6ActualT24CustodyWire(ctx,{...f.result,...d},f.now),/NOT_ACTUAL_QUEUED_T24_RECEIPT/);
  assert.throws(()=>buildP6ActualT24CustodyWire(ctx,f.result,"2026-11-22T11:59:10.000Z"),/NOT_ORIGINAL_PRECUTOFF_READBACK/);
 });
+
+test("prospective V2 receipt remains exact signed custody; legacy V1 never inherits the wider window",()=>{
+ const f=fixture(),ctx=admitP6CommittedT24Custody(f.env,f.pre,f.witness);
+ const receipt=f.result.unsignedStage24ReceiptCandidate.receipt;
+ receipt.witnessDbObservedAtUtc="2026-11-22T11:50:00.000Z";
+ receipt.stage17PostCommitReadbackAtUtc="2026-11-22T11:50:30.000Z";
+ receipt.receiptSha256=digestP5Stage24ReviewedReceipt(receipt);
+ assert.throws(()=>buildP6ActualT24CustodyWire(ctx,f.result,f.now),/NOT_ORIGINAL_PRECUTOFF_READBACK/);
+ receipt.schema="v39.phase5.stage24.externally-reviewed-stage17-receipt.v2";
+ receipt.receiptSha256=digestP5Stage24ReviewedReceipt(receipt);
+ const b=buildP6ActualT24CustodyWire(ctx,f.result,f.now);
+ assert.deepEqual(verifyP6T24WitnessCustody({trust:ctx.trust,wire:b.wire,packetBytes:b.packetBytes,observedDbClockUtc:f.now}).receipt,receipt);
+ receipt.witnessDbObservedAtUtc="2026-11-22T11:44:59.000Z";
+ receipt.receiptSha256=digestP5Stage24ReviewedReceipt(receipt);
+ assert.throws(()=>buildP6ActualT24CustodyWire(ctx,f.result,f.now),/NOT_ORIGINAL_PRECUTOFF_READBACK/);
+});

@@ -66,11 +66,12 @@ export function localP6T24SingletonEnv(env,projection){
     projection.entry?.permit?.horizon!=="T-24h"||!projection.entry.witnessReview)
   hold("NO_EXACT_T24_SINGLETON_PROJECTION");
  const local={...env,P5_CD_GH_PRE_ROSTER_SHA256:projection.rosterSha256};
+ const release=requireP5CdGithubPreRelease(local,{allowReviewedT24Witness:true});
  const packets=verifyP5CdFrozenRoster(projection.rosterBytes,projection.roster,projection.files,
-  requireP5CdGithubPreRelease(local,{allowReviewedT24Witness:true}),"T24_WITH_SEPARATE_WITNESS");
+  release,"T24_WITH_SEPARATE_WITNESS");
  if(packets.size!==1||!packets.has(projection.entry.packetSha256))
   hold("PRIVATE_SINGLETON_DRIFT");
- return {local,packets};
+ return {local,packets,prospectiveTimingPolicy:release.prospectiveTimingPolicy};
 }
 /** No external actions except the supplied actual singleton worker.
  * Each selected packet is attempted at most once per invocation. A returned
@@ -148,7 +149,8 @@ export async function runP6CurrentT24Worker(env,phase7PreResolver){
    // Initial authenticated bytes allow the original read-only wait. Fresh
    // registry/readback AFTER waiting must still authenticate same packet.
    const a=localP6T24SingletonEnv(env,p);
-   const due=await waitP5CdGithubSignedDueWindow(a.local,pre,a.packets,undefined,{allowReviewedT24Witness:true});
+   const due=await waitP5CdGithubSignedDueWindow(a.local,pre,a.packets,undefined,{allowReviewedT24Witness:true,
+    ...(a.prospectiveTimingPolicy?{prospectiveTimingPolicy:a.prospectiveTimingPolicy}:{})});
    if(due.status==="MAX_REVIEWED_LOOKAHEAD_EXHAUSTED")return "SKIPPED";
    if(due.status!=="DUE_WINDOW"||stopped())return "SKIPPED";
    const q=await fresh(p);if(!q||stopped())return "SKIPPED";
@@ -159,7 +161,8 @@ export async function runP6CurrentT24Worker(env,phase7PreResolver){
    try{
     if(stopped())return "SKIPPED";
     const t=await runP5CdOneQueuedT24Witness(b.local,{preDb:pre,prePool:pre,witnessPool:witness,
-     rosterBytes:q.rosterBytes,roster:q.roster,files:q.files,phase7PreResolver});
+     rosterBytes:q.rosterBytes,roster:q.roster,files:q.files,phase7PreResolver,
+     ...(a.prospectiveTimingPolicy?{prospectiveTimingPolicy:a.prospectiveTimingPolicy}:{})});
     if(t.status==="NO_DUE_SIGNED_T24_TASK")return "NO_DUE";
     if(t.status==="HOLD_T24_UNKNOWN_NO_AUTORETRY"){
      console.error(JSON.stringify({status:"T24_TASK_UNKNOWN_NO_REPLAY",stage:t.failureStage,category:t.failureCategory}));

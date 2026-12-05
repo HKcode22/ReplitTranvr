@@ -165,10 +165,10 @@ active_append(){
  fi
  jq -c --arg status "$state" '[.workflow_runs[]|{id,path,status,createdAtUtc:.created_at,listedByStatus:$status}]' "$TMP/runs" >> "$TMP/active-lines"
 }
-# In exact postmerge recovery, an incomplete repo-wide index may be caused
-# by unrelated CI. Reuse the same complete-page and identity predicate for
-# only the five existing admission workflows; never infer absent work from
-# missing or incomplete scoped responses.
+# An incomplete repository-wide index may be caused by unrelated CI, both
+# before an exact paused cutover and during postmerge recovery. Reuse the
+# same complete-page and identity predicate for the five admission workflows;
+# never infer absent work from missing or incomplete scoped responses.
 active_recovery_scoped(){
  local state="$1" path reason
  for path in "${active_workflows[@]}";do
@@ -201,9 +201,17 @@ active_snapshot(){
   # Validate completeness and identity independently from that moving status.
   # Emit only fixed structural reason tokens, never raw API data or stderr.
   reason="$(active_page_reason "$TMP/runs")" || reason=INVALID_JSON
-  if [[ "$MODE" == VERIFY_PAUSED_RECOVERY_INVARIANTS ]] &&
+  # Preserve the cheap fresh whole-snapshot retry for ordinary verification.
+  # If the unrelated repository index remains incomplete, use the already
+  # reviewed exact workflow scope. Mutation modes retain their original rule.
+  if { [[ "$MODE" == VERIFY_PAUSED_RECOVERY_INVARIANTS ]] ||
+       [[ "$MODE" == VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION && "$attempt" -ge 2 ]]; } &&
     { [[ "$reason" == INCOMPLETE_PAGE ]] || { [[ "$reason" == COUNT_BOUND ]] && jq -e '.total_count|type=="number" and .>100 and .==floor' "$TMP/runs" >/dev/null 2>&1; }; };then
-   printf 'ACTIVE_RECOVERY_SCOPED_CENSUS status=%s reason=%s\n' "$state" "$reason" >&2
+   if [[ "$MODE" == VERIFY_PAUSED_RECOVERY_INVARIANTS ]];then
+    printf 'ACTIVE_RECOVERY_SCOPED_CENSUS status=%s reason=%s\n' "$state" "$reason" >&2
+   else
+    printf 'ACTIVE_PAUSED_SCOPED_CENSUS status=%s reason=%s\n' "$state" "$reason" >&2
+   fi
    if active_recovery_scoped "$state";then continue;fi
    bad="$state";reason=SCOPED_METADATA_INCOMPLETE;break
   fi

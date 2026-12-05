@@ -54,6 +54,22 @@ describe("Stage24 exact T24 original cannot be retrofitted from T6/T90",()=>{
    expect(actual.snapshotId).toBe("123456");
    expect(actual.stage17ReadbackUtc).toBe(p.receipt.stage17PostCommitReadbackAtUtc);
  });
+ it("accepts a prospective V2 exact committed witness while preserving legacy and cutoff rules",()=>{
+  const p=setup();
+  p.receipt.witnessDbObservedAtUtc="2027-01-07T11:50:00.000Z";
+  p.receipt.stage17PostCommitReadbackAtUtc="2027-01-07T11:50:03.000Z";
+  p.row.post_pre_commit_db_observed_at_utc=p.receipt.witnessDbObservedAtUtc;
+  p.receipt.receiptSha256=digestP5Stage24ReviewedReceipt(p.receipt);
+  expect(()=>verifyP5Stage24WitnessedFrozenT(p.row,p.receipt,p.expected)).toThrow("REVIEWED_WITNESS_NOT_DURABLE_BEFORE_T24_CUTOFF");
+  p.receipt.schema="v39.phase5.stage24.externally-reviewed-stage17-receipt.v2";
+  expect(()=>verifyP5Stage24WitnessedFrozenT(p.row,p.receipt,p.expected)).toThrow("T24_RECEIPT_HASH_DOES_NOT_BIND_EVIDENCE");
+  p.receipt.receiptSha256=digestP5Stage24ReviewedReceipt(p.receipt);
+  expect(verifyP5Stage24WitnessedFrozenT(p.row,p.receipt,p.expected).snapshotId).toBe("123456");
+  p.receipt.witnessDbObservedAtUtc="2027-01-07T11:44:59.000Z";
+  p.row.post_pre_commit_db_observed_at_utc=p.receipt.witnessDbObservedAtUtc;
+  p.receipt.receiptSha256=digestP5Stage24ReviewedReceipt(p.receipt);
+  expect(()=>verifyP5Stage24WitnessedFrozenT(p.row,p.receipt,p.expected)).toThrow("REVIEWED_WITNESS_NOT_DURABLE_BEFORE_T24_CUTOFF");
+ });
  it("rejects receipt hash mismatch",()=>{
   const p=setup();
   p.receipt.t24OriginalFidsSha256=rep("f");

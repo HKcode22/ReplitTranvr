@@ -10,6 +10,9 @@ on:
       - 'migrations/staged/V0088__phase5_cd_real_v0087_queue_stage14_scoped_admission_v39.sql'
       - 'migrations/staged/V0089__phase5_cd_v0088_no_login_function_owner_commission_v39.sql'
       - 'tests/phase5_t24_pre_independent_witness_chain_v39.test.ts'
+      - 'migrations/staged/V0123__phase5_cd_prospective_pre_timing_profile_preview_v39.sql'
+      - 'migrations/staged/V0124__phase5_cd_prospective_pre_timing_admission_v39.sql'
+      - 'migrations/staged/V0125__phase5_cd_prospective_t24_witness_timing_v39.sql'
       - '.github/workflows/phase5-cd-t24-queued-stage14-v0081-real-pg16.yml'
   push:
     branches: [main]
@@ -17,6 +20,9 @@ on:
       - 'tests/phase5_stage14_bound_flight_pre_real_pg_v39.test.ts'
       - 'server/lib/disruption/phase5T24PreIndependentWitnessChain_v39.ts'
       - 'tests/phase5_t24_pre_independent_witness_chain_v39.test.ts'
+      - 'migrations/staged/V0123__phase5_cd_prospective_pre_timing_profile_preview_v39.sql'
+      - 'migrations/staged/V0124__phase5_cd_prospective_pre_timing_admission_v39.sql'
+      - 'migrations/staged/V0125__phase5_cd_prospective_t24_witness_timing_v39.sql'
       - '.github/workflows/phase5-cd-t24-queued-stage14-v0081-real-pg16.yml'
 permissions:
   contents: read
@@ -103,6 +109,33 @@ jobs:
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0087__phase5_cd_durable_per_flight_horizon_queue_v39.sql
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0088__phase5_cd_real_v0087_queue_stage14_scoped_admission_v39.sql
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0089__phase5_cd_v0088_no_login_function_owner_commission_v39.sql
+          # Existing V0090 prerequisite only, local disposable login; no production credential.
+          # Match the existing V0091 disposable owner fixture. A postgres
+          # superuser always has SET access to every role, so it cannot
+          # prove the actual V0090 postflight membership-revocation invariant.
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE phase5_p30_pre_login_20261107 LOGIN NOINHERIT NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS;
+          GRANT phase5_fids_pre_writer_prod_20261107 TO phase5_p30_pre_login_20261107 WITH SET TRUE, INHERIT FALSE, ADMIN FALSE;
+          CREATE ROLE phase5_cd_ci_owner LOGIN PASSWORD 'ci-only'
+           CREATEROLE NOINHERIT NOSUPERUSER NOCREATEDB NOBYPASSRLS;
+          ALTER SCHEMA clean OWNER TO phase5_cd_ci_owner;
+          ALTER TABLE clean.phase5_cd_pre_task_v39 OWNER TO phase5_cd_ci_owner;
+          ALTER FUNCTION clean.phase5_cd_claim_due_v39(text,integer,integer) OWNER TO phase5_cd_ci_owner;
+          ALTER FUNCTION clean.phase5_cd_mark_write_started_v39(bigint,text,bigint) OWNER TO phase5_cd_ci_owner;
+          ALTER FUNCTION clean.phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text) OWNER TO phase5_cd_ci_owner;
+          ALTER FUNCTION clean.phase5_cd_reap_once_v39(integer) OWNER TO phase5_cd_ci_owner;
+          ALTER FUNCTION clean.phase5_t24_witness_before_insert_v39() OWNER TO phase5_cd_ci_owner;
+          GRANT SELECT ON clean.flight_snapshots,clean.phase5_cd_pre_admission_receipt_v39
+           TO phase5_cd_ci_owner WITH GRANT OPTION;
+          SQL
+          OWNER_URL='postgresql://phase5_cd_ci_owner:ci-only@localhost:5432/neondb?sslmode=disable'
+          test "$(psql "$OWNER_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT NOT rolsuper AND rolcreaterole FROM pg_roles WHERE rolname=current_user")" = t
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0090__phase5_cd_queue_worker_function_owner_and_pre_group_v39.sql
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0092__phase5_cd_signed_roster_horizon_scoped_queue_claim_v39.sql
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0123__phase5_cd_prospective_pre_timing_profile_preview_v39.sql
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0124__phase5_cd_prospective_pre_timing_admission_v39.sql
+          psql "$OWNER_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0125__phase5_cd_prospective_t24_witness_timing_v39.sql
+          test "$(psql "$OWNER_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT NOT pg_has_role(current_user,'phase5_cd_queue_function_owner_v39','SET') AND NOT has_schema_privilege('phase5_cd_queue_function_owner_v39','clean','CREATE')")" = t
           test "$(psql "$DATABASE_URL" -XAt -c "SELECT to_regclass('clean.phase5_cd_pre_admission_receipt_v39') IS NOT NULL")" = t
           echo P5_CD_T24_EXISTING_V0087_V0088_V0089_DISPOSABLE_INSTALLED
       - name: Prove actual V0087 T24 lease to Stage14 PRE + separate V0081 witness + V0087 ACK

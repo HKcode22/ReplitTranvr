@@ -2,7 +2,7 @@
  * packet and day append. Fixed D1 W, existing physical request identity,
  * existing publication roles, expiry and V0083 OUTCOME ledger; no new queue. */
 import {createHash,sign} from "node:crypto";
-import {readP6CurrentPostPublicationDay,assertP6CurrentPostPublicationDay,inspectP6IndexedPostRequests,verifyP6NativePostDelegation,buildP6PostDayAppend} from "./phase6NativePostSignedPublication_v39.mjs";
+import {readP6CurrentPostPublicationDay,assertP6CurrentPostPublicationDay,inspectP6IndexedPostRequests,verifyP6NativePostDelegation,buildP6PostDayAppend,readP6ExistingPostAtPath} from "./phase6NativePostSignedPublication_v39.mjs";
 import {readP6ActualConditionalT6PostPreCandidatePage} from "./phase6PostNativePreCandidateReadOnce_v39.mjs";
 import {readP6DayEpochRestrictedReaderClock,publishP6DayEpochIndexRevisionOnce,withP6DayEpochReadSnapshot} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
 import {P6_SOURCE_POST_REVIEW_SCHEMA,P6_SOURCE_POST_REVIEW_AUDIENCE,signedP6PrivateSourcePostReviewBytes,verifyP6ExternalSourcePostReview,readP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostReadOnce_v39.mjs";
@@ -116,17 +116,79 @@ export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:a
  return Object.freeze(Object.defineProperties({status:"CONDITIONAL_POST_PACKET_AWAIT_PUBLICATION_NO_GO",providerCalls:0,phase6PaidGo:false},
   {privatePacketBytes:{value:packetBytes},privateWire:{value:wire},privatePins:{value:pins},privateSource:{value:src[0]}})) as any;
 }
+type ConditionalPublicationInput={resources:Resources;readerClient:any;publisherClient:any;trust:any;authority:any;runDayIndex:number;sourceQuerySha256:string;prePacketSha256?:string;githubRunId:string;
+ readStandaloneReview?:(orderedTaskDigests:readonly string[])=>StandaloneReviewMaterial|undefined|Promise<StandaloneReviewMaterial|undefined>};
+/** Recover only the independently signed original packet. A failed append
+ * must not force a new candidate, a new signature or another packet INSERT.
+ * An already indexed request stays a no-replay HOLD, never a fresh route. */
+async function recoverP6ConditionalPostAppend(input:ConditionalPublicationInput,n:any,path:string,expectedSha:string){
+ const {resources:r,readerClient,trust,authority,runDayIndex,sourceQuerySha256}=input,c=r.compiled;
+ const original=await readP6ExistingPostAtPath({readerClient,trust,path});
+ if(!original||original.status!=="EXACT_EXISTING_POST")return hold("EXISTING_QUERY_POST_UNAVAILABLE_NO_REPLAY");
+ const {packet,stored,receipt}=original,review=stored.wire.review,d=packet.reviewed;
+ if(review.contentSha256!==expectedSha||review.logicalPath!==path||review.runDayIndex!==runDayIndex||d.runDayIndex!==runDayIndex||
+  d.reviewedFrameSha256!==n.reviewedFrameSha256||d.reviewedProviderContractSha256!==n.reviewedProviderContractSha256||
+  d.reviewedCategoryBudgetSha256!==n.reviewedCategoryBudgetSha256||d.reviewedProviderPriceSha256!==n.reviewedProviderPriceSha256||
+  c.policy.requestPolicy.nativeDelegationSha256!==authority.expectedPolicySha256)hold("EXISTING_QUERY_POST_SCOPE_DRIFT");
+ const current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex),head=assertP6CurrentPostPublicationDay(current,trust,runDayIndex),
+  now=current.index.redactedSummary.observedDbClockUtc,hit=inspectP6IndexedPostRequests(current,d.requestSha256).hit;
+ if(hit){
+  if(hit.filePath!==path||hit.fileSha256!==expectedSha)hold("EXISTING_PHYSICAL_REQUEST_CONFLICT_NO_REPLAY");
+  hold("EXISTING_QUERY_POST_ALREADY_INDEXED_NO_REPLAY");
+ }
+ const standalone=packet.standaloneT6PostSourceBinding!==undefined,witnessed=packet.conditionalPostSourceBinding!==undefined;
+ if(standalone===witnessed||packet.nativePostSourceBinding!==undefined)hold("EXISTING_QUERY_POST_TIER");
+ const binding=standalone?packet.standaloneT6PostSourceBinding:packet.conditionalPostSourceBinding;
+ if(binding.queryDigestSha256!==sourceQuerySha256||input.prePacketSha256&&binding.prePacketSha256!==input.prePacketSha256)
+  hold("EXISTING_QUERY_POST_PRE_SELECTOR_DRIFT");
+ const src=head.entries.filter((e:any)=>e.lane==="SOURCE"&&e.filePath===binding.sourceRegistryPath&&e.fileSha256===binding.sourceRegistrySha256);
+ if(src.length!==1)hold("EXISTING_QUERY_POST_SOURCE_REGISTRY");
+ const registry=current.index.getFrozen(src[0].filePath);
+ if(!Buffer.isBuffer(registry)||sha(registry)!==src[0].fileSha256||
+  !JSON.parse(registry.toString("utf8")).entries.some((e:any)=>e.expectedQueryDigestSha256===sourceQuerySha256))
+  hold("EXISTING_QUERY_POST_SOURCE_QUERY");
+ // Use the exact original receipt and task bytes, never the current
+ // candidate ranking. Both routes reuse the actual restricted PRE reader.
+ let actual:any;
+ const found=exactPreEntry(current,sourceQuerySha256,binding.prePacketSha256),pre=await readExactPre(readerClient,trust,found,binding.prePacketSha256);
+ if(at(pre.expiresAtUtc)<at(review.retentionNotAfterUtc))hold("EXISTING_QUERY_POST_PRE_RETENTION");
+ if(standalone){
+  const b=readP6StandaloneT6PostBinding(packet,c,now,input.githubRunId);
+  if(!pre.bytes.equals(b.prePacketBytes))hold("EXISTING_QUERY_POST_PRE_BYTES");
+  await r.preflightStandalone();
+  actual=await r.readStandalonePre({trust:b.trust,preReview:b.preReview,prePacketBytes:pre.bytes,page:b.page});
+  if(actual.status!=="ACTUAL_STANDALONE_T6_PRE_GROUP_VERIFIED_NO_PAID_GO"||actual.privateTaskPacketSha256!==binding.prePacketSha256||
+   hash(actual.privatePre)!==hash(b.preReview.privatePreReceipt))hold("EXISTING_QUERY_POST_STANDALONE_PRE_DRIFT");
+ }else{
+  const b=readP6ConditionalPostBinding(packet,c.trust,now,input.githubRunId);
+  if(!pre.bytes.equals(b.prePacketBytes))hold("EXISTING_QUERY_POST_PRE_BYTES");
+  await r.preflight();
+  actual=await r.withPre(pre.bytes,readP6ActualConditionalPreGroup);requireP6ActualConditionalPreGroup(actual);
+  if(hash(actual.privatePre)!==hash(b.pre))hold("EXISTING_QUERY_POST_WITNESSED_PRE_DRIFT");
+ }
+ if(actual.providerCalls!==0||actual.databaseWrites!==0||at(actual.observedDbClockUtc)<at(now)||
+  at(actual.privatePre.observation.sourceExpiresUtc)<at(review.retentionNotAfterUtc))hold("EXISTING_QUERY_POST_PRE_CLOCK_OR_RETENTION");
+ const b=Object.freeze(Object.defineProperties({status:"EXACT_EXISTING_POST_READBACK_NO_REPLAY",phase6PaidGo:false},
+  {privatePacketBytes:{value:receipt.privateBytes},privateWire:{value:stored.wire},privatePins:{value:stored.pins},privateSource:{value:src[0]}}));
+ // Refresh the independent receipt after actual PRE revalidation. The
+ // common append code still enforces the original W, prearm and expiry.
+ const fresh=await readP6PrivateSourcePostOnce(readerClient,stored.pins,stored.wire,stored.publicKeyPem);
+ return appendP6ConditionalPost(input,n,b,fresh,path);
+}
 /** One explicit selected SOURCE query. A retained existing packet is never
  * replaced, and no uncertainty causes a second INSERT or a new group. */
-export async function publishP6OneConditionalPost(input:{resources:Resources;readerClient:any;publisherClient:any;trust:any;authority:any;runDayIndex:number;sourceQuerySha256:string;prePacketSha256?:string;githubRunId:string;
- readStandaloneReview?:(orderedTaskDigests:readonly string[])=>StandaloneReviewMaterial|undefined|Promise<StandaloneReviewMaterial|undefined>}){
+export async function publishP6OneConditionalPost(input:ConditionalPublicationInput){
  const {resources:r,readerClient,publisherClient,trust,authority,runDayIndex,sourceQuerySha256}=input,c=r.compiled;
  if(readerClient===publisherClient||!H.test(sourceQuerySha256)||runDayIndex<c.policy.firstRunDayIndex||runDayIndex>c.policy.lastRunDayIndex||input.prePacketSha256&&!H.test(input.prePacketSha256))hold("EXPLICIT_QUERY_SCOPE");
  const n=verifyP6NativePostDelegation(trust,authority),path=conditionalPostLogicalPath(sourceQuerySha256);
  // The candidate page verifies its own restricted SOURCE and private-reader
  // scope. Select the route before requiring its route-specific preflight.
  const existing=await readerClient.query("SELECT content_sha256 FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[path]);
- if(existing.rowCount!==0)hold("EXISTING_QUERY_POST_NO_NEW_PACKET_OR_GROUP_NO_REPLAY");
+ if(existing.rowCount!==0){
+  if(existing.rowCount!==1||existing.rows.length!==1||!H.test(existing.rows[0]?.content_sha256??""))
+   hold("EXISTING_QUERY_POST_UNKNOWN_NO_REPLAY");
+  return recoverP6ConditionalPostAppend(input,n,path,existing.rows[0].content_sha256);
+ }
  const f=c.dailyPolicy.conditionalPreFeatureReview;
  const page=await readP6ActualConditionalT6PostPreCandidatePage({readerClient,sourcePool:r.source,trust,selector:{runDayIndex,queryDigestSha256:sourceQuerySha256},pageSize:384,
   policy:{independentPostCandidateReadOnlyApproved:true,independentNativeCandidateReadOnlyApproved:true,independentConditionalPostCandidateReadOnlyApproved:true,
@@ -202,6 +264,10 @@ export async function publishP6OneConditionalPost(input:{resources:Resources;rea
    externalReviewEvidenceSha256:review.externalReviewEvidenceSha256,persistVerifiedReviewWire:true,expectedSourceDayRegistryLogicalPath:b.privateSource.filePath,expectedSourceDayRegistrySha256:b.privateSource.fileSha256}});
  const stored=await readP6StoredPrivateReviewOnce({client:readerClient,trust,scope:ro,selector:{kind:"POST",runDayIndex,shardIndex:review.shardIndex,logicalPath:review.logicalPath,contentSha256:review.contentSha256}}),
   receipt=await readP6PrivateSourcePostOnce(readerClient,stored.pins,stored.wire,stored.publicKeyPem);
+ return appendP6ConditionalPost(input,n,b,receipt,path);
+}
+async function appendP6ConditionalPost(input:ConditionalPublicationInput,n:any,b:any,receipt:any,path:string){
+ const {resources:r,readerClient,publisherClient,trust,authority,runDayIndex,sourceQuerySha256}=input,c=r.compiled,review=b.privateWire.review;
  const next=buildP6PostDayAppend({currentDay:await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex),signedPacket:b,receipt,
   authority:{...authority,conditionalProductionTrust:c.trust,conditionalProductionCompiled:c,githubRunId:input.githubRunId},trust});
  if(next.status!=="DELEGATED_POST_DAY_APPEND_AWAIT_PUBLICATION_NO_GO")hold("APPEND_UNKNOWN_NO_REPLAY");

@@ -1,0 +1,5 @@
+# December 4 — real upstream SOURCE and independently signed PRE task regression
+
+F005/F026/F027: added real disposable PG16 conditional source/permit/proof integration to existing actual Stage14/conditional POST suite. Synthetic canonical FIDS original is stored under exact V0079 binding and real restricted SOURCE session; separate Ed25519 permit, lane and proof signers run actual read/prepare/proof/packet functions, with real DB clock and exact prepared fragment commitment. The future cutoff deliberately prevents writing a PRE in this new case; do not claim same-flight full PRE/POST settlement or production scientific validation. Existing actual due Stage14 and T215 downstream tests remain separate. Exact new head test pending; no production code, workflow or migration added for this test.
+
+Earlier candidate 578eeb1c all 23 workflows passed; current 3ec73b91 and b2c224a8 real Stage17 witness fault regression passed on b2c224a8 [job 145421058942](https://github.com/HKcode22/ReplitTranvr/actions/runs/47441774686/job/145421058942), 9/9. Preserve F046 CLOSED and 24 fully closed / 36 not closed. No intermediate merge, paid authorization or replay.

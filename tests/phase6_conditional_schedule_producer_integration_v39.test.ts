@@ -384,6 +384,24 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   f.replacePost(kind==="ambiguous"?[m,m]:kind==="provider-id"?[{...m,id:"native-id-no-longer-conditional"}]:[m]);
   await expect(f.issue()).rejects.toThrow(/POST_(MISSING_OR_AMBIGUOUS_SERVICE|SERVICE_EVIDENCE)/);expect(f.state.insertAttempts).toBe(0);
  });
+ it.each([["source",2,"PRE_SOURCE_CLOCK_REGRESSION"],["scoped",1,"PRE_GROUP_CLOCK_REGRESSION"],["source",3,"POST_SOURCE_CLOCK_REGRESSION"]] as const)(
+  "rejects an independently completed %s read %s whose clock regresses between actors",async(kind,index,error)=>{
+   const f=await fixture();let begins=0;
+   f.state.onQuery=(actor:string,sql:string)=>{
+    if(actor===kind&&sql.startsWith("BEGIN")&&++begins===index)
+     f.state.now="2035-11-25T14:00:29.000Z";
+   };
+   await expect(f.issue()).rejects.toThrow(error);
+   expect(f.state.insertAttempts).toBe(0);
+  });
+ it("rejects a regressed planning group clock before requesting the T24 witness",async()=>{
+  const f=await fixture();f.state.now=t("06:02");
+  f.state.onQuery=(kind:string,sql:string)=>{
+   if(kind==="scoped"&&sql.startsWith("BEGIN"))f.state.now="2035-11-25T06:01:59.000Z";
+  };
+  await expect(readP6ActualConditionalPreGroup(f.input)).rejects.toThrow("PRE_GROUP_CLOCK_REGRESSION");
+  expect(f.state.insertAttempts).toBe(0);
+ });
  it("reads the completed POST clock again after witness latency",async()=>{
   const f=await fixture();f.state.onQuery=(kind:string,sql:string)=>{if(kind==="metadata"&&sql===P6_CONDITIONAL_T24_WITNESSES_SQL)f.state.now=t("14:07");};
   await expect(f.issue()).rejects.toThrow(/FRESH|CLOCK|STALE/);expect(f.state.insertAttempts).toBe(0);

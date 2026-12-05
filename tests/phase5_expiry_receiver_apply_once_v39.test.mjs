@@ -74,3 +74,16 @@ test("exact aggregate apply receipt rejects false cleared, wrong counts, storage
   {backupRetentionVerified:true},{extra:"raw"},{providerCalls:1},{mode:"VERIFY_ONLY"}])
   assert.throws(()=>checkP5ApplyReceipt({...result,...patch},source),/RECEIPT/);
 });
+
+// Native GitHub retention is the active authority. Neither legacy published
+// transport job can execute while that authority is enabled or unspecified.
+test("native retention disables legacy live published expiry jobs without disabling offline regressions",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const root=new URL("../.github/workflows/",import.meta.url);
+ const apply=readFileSync(new URL("phase5-published-expiry-protected-one-batch.yml",root),"utf8");
+ const verify=readFileSync(new URL("phase5-published-expiry-transport-verify-only.yml",root),"utf8");
+ const liveGuard="vars.P6_FULL_RETENTION_BACKSTOP_ENABLED == 'false'";
+ assert.ok(apply.split("  protected-one-batch:\n")[1].split("    environment:")[0].includes(liveGuard));
+ assert.ok(verify.split("  actual-verify-only:\n")[1].split("    runs-on:")[0].includes(liveGuard));
+ assert.ok(!verify.split("  offline-contract:\n")[1].split("  actual-verify-only:\n")[0].includes(liveGuard));
+});

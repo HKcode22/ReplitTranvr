@@ -106,37 +106,46 @@ export async function readP5CompleteGithubWorkflowHistory(
     !headers.Authorization.startsWith("Bearer ")||
     headers.Authorization.length<27)
   refuse("NO_REVIEWED_GITHUB_READ_CREDENTIAL");
- let total:number|null=null;
- const all:P5CompleteGithubWorkflowRun[]=[];
- const ids=new Set<number>();
- // No additional page is fetched when the collection is already complete.
- for(let page=1;page<=P5_COMPLETE_HISTORY_MAX/PER_PAGE;page++){
+ // One bounded read deadline, shared across all pages of this lane.
+ // No redirects or implicit retry; an unavailable page cannot authorize
+ // child dispatch. Read page one before allocating the remaining bounded
+ // requests, then fetch the remaining independent pages concurrently.
+ const signal=AbortSignal.timeout(20_000);
+ async function fetchPage(page:number){
   const u=new URL(reviewed);
   u.searchParams.set("page",String(page));
-  const res=await fetcher(u.toString(),{method:"GET",headers});
+  let res:Response;
+  try{res=await fetcher(u.toString(),{method:"GET",headers,signal,redirect:"error"});}
+  catch{return refuse("GITHUB_HISTORY_PAGE_UNAVAILABLE");}
   if(!res.ok)refuse("GITHUB_HISTORY_PAGE_UNAVAILABLE");
   let data:unknown;
   try{data=await res.json();}catch{return refuse("GITHUB_HISTORY_PAGE_NOT_JSON");}
   const d=data as Partial<P5CompleteGithubWorkflowHistory>|null;
   if(!d||!Number.isSafeInteger(d.total_count)||
-     Number(d.total_count)<0||
-     Number(d.total_count)>P5_COMPLETE_HISTORY_MAX||
-     !Array.isArray(d.workflow_runs)||
-     (total!==null&&d.total_count!==total))
+     Number(d.total_count)<0||Number(d.total_count)>P5_COMPLETE_HISTORY_MAX||
+     !Array.isArray(d.workflow_runs))
    return refuse("CHANGED_OR_OVERSIZED_GITHUB_HISTORY");
-  total=Number(d.total_count);
-  const expected=Math.min(PER_PAGE,total-all.length);
-  if(expected<0||d.workflow_runs!.length!==expected)
-   refuse("TRUNCATED_OR_OVERLAPPING_GITHUB_HISTORY_PAGE");
-  for(const row of d.workflow_runs!){
-   reviewRun(row);
-   if(ids.has(row.id))refuse("DUPLICATE_GITHUB_CHILD_RUN_ID");
-   ids.add(row.id);all.push({...row,created_at:canonicalGithubCreatedAt(row.created_at)});
-  }
-  if(all.length===total)
-   return{total_count:total,workflow_runs:all};
+  return {total_count:Number(d.total_count),workflow_runs:d.workflow_runs};
  }
- return refuse("INCOMPLETE_GITHUB_HISTORY_AFTER_FIVE_PAGES");
+ const first=await fetchPage(1),total=first.total_count;
+ function reviewPage(d:P5CompleteGithubWorkflowHistory,page:number){
+  if(d.total_count!==total)refuse("CHANGED_OR_OVERSIZED_GITHUB_HISTORY");
+  if(d.workflow_runs.length!==Math.min(PER_PAGE,total-(page-1)*PER_PAGE))
+   refuse("TRUNCATED_OR_OVERLAPPING_GITHUB_HISTORY_PAGE");
+  for(const row of d.workflow_runs)reviewRun(row);
+ }
+ reviewPage(first,1);
+ const tail=await Promise.all(Array.from({length:Math.max(0,Math.ceil(total/PER_PAGE)-1)},async(_,i)=>{
+  const page=i+2,d=await fetchPage(page);
+  reviewPage(d,page);return d;
+ }));
+ const all:P5CompleteGithubWorkflowRun[]=[],ids=new Set<number>();
+ for(const d of [first,...tail])for(const row of d.workflow_runs){
+  if(ids.has(row.id))refuse("DUPLICATE_GITHUB_CHILD_RUN_ID");
+  ids.add(row.id);all.push({...row,created_at:canonicalGithubCreatedAt(row.created_at)});
+ }
+ if(all.length!==total)refuse("INCOMPLETE_GITHUB_HISTORY_AFTER_FIVE_PAGES");
+ return {total_count:total,workflow_runs:all};
 }
 
 /** Both trigger modes share the original singleton and child admission. A
@@ -152,9 +161,10 @@ export async function readP5CompleteCurrentParentHistory(
   new Date(clock+60000).toISOString());
  const all:P5CompleteGithubWorkflowRun[]=[];
  const seen=new Set<number>();
- for(const event of ["schedule","workflow_dispatch"]){
-  const h=await readP5CompleteGithubWorkflowHistory(ROOT+PREFIX+STORED_SOURCE_PARENT+
-   "/runs?event="+event+"&per_page=100&created="+window,fetcher,headers);
+ const histories=await Promise.all(["schedule","workflow_dispatch"].map(event=>
+  readP5CompleteGithubWorkflowHistory(ROOT+PREFIX+STORED_SOURCE_PARENT+
+   "/runs?event="+event+"&per_page=100&created="+window,fetcher,headers)));
+ for(const h of histories){
   for(const row of h.workflow_runs){
    if(seen.has(row.id))refuse("DUPLICATE_RUN_ACROSS_PARENT_TRIGGER_HISTORY");
    seen.add(row.id);all.push(row);

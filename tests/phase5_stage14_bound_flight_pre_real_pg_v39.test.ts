@@ -9,7 +9,10 @@ import {assertP6ConditionalT24MetadataReader,P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6
  */
 import {beforeAll,afterAll,describe,it,expect} from "vitest";
 import {Pool} from "pg";
-import {createHash} from "node:crypto";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {readP5CdProspectivePreTimingPolicyV1,p5CdProspectivePreTimingReviewPreimageV1,P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,type P5CdProspectivePreTimingPolicyV1,type P5CdProspectivePreTimingReviewV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
+import {claimP5CdQueuedT24RosterTask} from "../server/lib/disruption/phase5CdGithubQueuedT24Witness_v39";
+import {verifyP5Stage24WitnessedFrozenT,digestP5Stage24ReviewedReceipt} from "../server/lib/disruption/phase5T24WitnessedLaterHorizonGuard_v39";
 import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS}
  from "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39";
 import {persistP5V0079SingleBoundFlightPre,
@@ -52,6 +55,7 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
  let chainedT24SnapshotId:string|undefined;
  let queuedTaskId:string|undefined;let queuedOwner:string|undefined;
  let queuedGeneration:string|undefined;
+ let prospectiveTiming:P5CdProspectivePreTimingPolicyV1|undefined;
  beforeAll(async()=>{
   if(process.env.GITHUB_ACTIONS!=="true"||
     process.env.V39_P5_STAGE14_REAL_PG16!=="1"||
@@ -63,7 +67,16 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
     throw Error("REFUSED_STAGE14_NOT_DISPOSABLE_NO_PROVIDER");
   admin=new Pool({connectionString:URL,max:2});
   const now=new Date((await admin.query("SELECT clock_timestamp() AS at")).rows[0].at).getTime();
-  const cutoff=new Date(now+150_000);
+  const cutoff=new Date(now+(QUEUED_T24?600_000:150_000));
+  if(QUEUED_T24){
+   const keys=generateKeyPairSync("ed25519"),fp=createHash("sha256").update(keys.publicKey.export({type:"spki",format:"der"})).digest("hex");
+   const windows={"T-24h":900,"T-6h":900,"T-90m":300},protocol=h("9");
+   const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.cd-prospective-pre-timing-policy.v1",manifestSha256:manifest,protocolSha256:protocol,earlyWindowSecondsByHorizon:windows,commitMarginMs:2000}));
+   const digest=createHash("sha256").update(bytes).digest("hex");
+   const review:P5CdProspectivePreTimingReviewV1={schema:P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,audience:P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,approved:true,profileSha256:digest,manifestSha256:manifest,protocolSha256:protocol,earlyWindowSecondsByHorizon:windows,commitMarginMs:2000,reviewerFingerprintSha256:fp};
+   prospectiveTiming=readP5CdProspectivePreTimingPolicyV1(bytes,digest,manifest,protocol,{review,signatureBase64:sign(null,p5CdProspectivePreTimingReviewPreimageV1(review),keys.privateKey).toString("base64")},keys.publicKey.export({type:"spki",format:"pem"}).toString(),fp);
+   await admin.query("INSERT INTO clean.phase5_cd_pre_timing_profile_v39(manifest_sha256,protocol_sha256,policy_sha256,review_sha256,reviewer_fingerprint_sha256,t24_early_window_seconds,t6_early_window_seconds,t90_early_window_seconds,commit_margin_ms) VALUES($1,$2,$3,$4,$5,900,900,300,2000)",[manifest,protocol,digest,prospectiveTiming.reviewSha256,fp]);
+  }
   const serviceStart=new Date(cutoff.getTime()+24*3600_000);
   const serviceEnd=new Date(serviceStart.getTime()+4*3600_000);
   const dispatch=new Date(now-15*60_000);
@@ -311,24 +324,25 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
    let queueFence:Parameters<
     typeof persistP5ReviewedT24PreAndIndependentWitness>[4];
    if(QUEUED_T24){
-    const claimed=(await admin.query(
-     "SELECT task_id::text,lease_owner,lease_generation::text,"+
-     "packet_sha256,state FROM clean.phase5_cd_claim_due_v39("+
-     "'cd-t24-ci-owner',1,100)"
-    )).rows;
-    expect(claimed).toHaveLength(1);
-    const task=claimed[0];
-    expect(task.state).toBe("CLAIMED");
-    queuedTaskId=task.task_id;queuedOwner=task.lease_owner;
-    queuedGeneration=task.lease_generation;
+    const packet=createHash("sha256").update("reviewed-ci-t24-packet-v0087").digest("hex");
+    const actor=await writer.connect();
+    let task;
+    try{
+     expect((await admin.query("SELECT task_id FROM clean.phase5_cd_claim_due_v39('cd-t24-legacy-ci',1,90)")).rows).toHaveLength(0);
+     const claimed=await claimP5CdQueuedT24RosterTask(actor,"cd-t24-ci-owner",packet,manifest,prospectiveTiming);
+     expect(claimed).toHaveLength(1);
+     task=claimed[0];expect(task.state).toBe("CLAIMED");
+    }finally{actor.release();}
+    queuedTaskId=task.taskId;queuedOwner=task.leaseOwner;
+    queuedGeneration=task.leaseGeneration;
     expect((await admin.query(
      "SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",
      [queuedTaskId,queuedOwner,queuedGeneration]
     )).rows[0].ok).toBe(true);
     queueFence={realV0088QueueFenceCi:{
      taskId:queuedTaskId!,owner:queuedOwner!,
-     generation:queuedGeneration!,packetSha256:task.packet_sha256
-    }};
+     generation:queuedGeneration!,packetSha256:task.packetSha256
+    },disposableProspectiveTimingPolicy:prospectiveTiming};
    }
    const chain=await persistP5ReviewedT24PreAndIndependentWitness(
     writer,witnessWriter,permit,reviewedWitness,queueFence);
@@ -348,6 +362,23 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
     expect(done).toEqual({
      state:"VERIFIED_ON_TIME",id:chain.committedSnapshotId
     });
+    const receiptV2=chain.unsignedStage24ReceiptCandidate.receipt;
+    expect(receiptV2.schema).toBe("v39.phase5.stage24.externally-reviewed-stage17-receipt.v2");
+    const lead=Date.parse(receiptV2.frozenT24CutoffUtc)-Date.parse(receiptV2.witnessDbObservedAtUtc);
+    expect(lead).toBeGreaterThan(180_000);expect(lead).toBeLessThanOrEqual(900_000);
+    const row=(await admin.query("SELECT w.snapshot_id::text AS snapshot_id,s.id::text AS joined_snapshot_id,w.flight_instance_id,w.selected_t_version,w.fids_response_hash,w.source_query_digest,w.frame_hash,w.config_hash,w.selected_t_native_utc,w.t24_cutoff_utc,w.post_pre_commit_db_observed_at_utc,s.population_query_id AS source_t24_population_query_id,s.prediction_state AS snapshot_prediction_state,s.horizon AS snapshot_horizon FROM clean.phase5_t24_postcommit_witness_v39 w JOIN clean.flight_snapshots s ON s.id=w.snapshot_id WHERE w.snapshot_id=$1",[chain.committedSnapshotId])).rows[0];
+    const expected={flightInstanceId:permit.flightInstanceId,selectedTNativeUtc:permit.selectedTNativeUtc,expectedSelectedTVersion:receiptV2.expectedSelectedTVersion,expectedFrameSha256:permit.reviewedFrameSha256,expectedConfigSha256:permit.reviewedConfigSha256,cutoffUtc:iso(Date.parse(permit.selectedTNativeUtc)-21600000),horizon:"T-6h" as const};
+    expect(verifyP5Stage24WitnessedFrozenT(row,receiptV2,expected).snapshotId).toBe(chain.committedSnapshotId);
+    const legacy={...receiptV2,schema:"v39.phase5.stage24.externally-reviewed-stage17-receipt.v1" as const};
+    legacy.receiptSha256=digestP5Stage24ReviewedReceipt(legacy);
+    expect(()=>verifyP5Stage24WitnessedFrozenT(row,legacy,expected)).toThrow("REVIEWED_WITNESS_NOT_DURABLE_BEFORE_T24_CUTOFF");
+    const witnessActor=await witnessWriter.connect();
+    try{
+     expect((await witnessActor.query("SELECT clean.phase5_cd_t24_witness_profile_v39($1,$2) AS profile",[chain.committedSnapshotId,h("0")])).rows[0].profile).toBeNull();
+     expect((await witnessActor.query("SELECT clean.phase5_cd_t24_witness_profile_v39($1,$2) AS profile",[chain.committedSnapshotId,manifest])).rows[0].profile).toBe([prospectiveTiming!.policySha256,prospectiveTiming!.reviewSha256,prospectiveTiming!.reviewerFingerprintSha256].join(":"));
+     await expect(witnessActor.query("SELECT * FROM clean.phase5_cd_pre_timing_profile_v39")).rejects.toThrow(/permission denied/);
+    }finally{witnessActor.release();}
+    console.log("F033_S024_REAL_PG16_PROSPECTIVE_T24_STAGE14_STAGE17_STAGE24_ACK_PASS");
     console.log("P5_REAL_V0087_QUEUED_T24_STAGE14_V0081_WITNESS_ACK_PASS");
    }
    chainedT24SnapshotId=chain.committedSnapshotId;
@@ -429,9 +460,61 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
   expect(saved[0].source_query_digest).toBe(query);
   expect(saved[0].population_query_id).toBe(qid);
  });
+ witnessIt("F008/F048: real restricted witness BEGIN and rollback acknowledgement loss never reuses an uncertain session",async()=>{
+  // The original witness is already durable. Fault injection is before
+  // any witness INSERT and executes real BEGIN on a restricted PG16 actor.
+  const before=(await admin.query("SELECT count(*)::int n FROM clean.phase5_t24_postcommit_witness_v39")).rows[0].n;
+  for(const loseRollback of [false,true]){
+   let rollbacks=0;const releases:(boolean|Error|undefined)[]=[];
+   const faulty={connect:async()=>{
+    const client=await witnessWriter.connect();
+    return new Proxy(client,{get(target,k){
+     if(k==="query")return async(sql:string,...args:unknown[])=>{
+      if(sql.startsWith("BEGIN TRANSACTION")){
+       await Reflect.apply(target.query,target,[sql,...args]);throw Error("CI_WITNESS_BEGIN_ACK_LOST");
+      }
+      if(sql==="ROLLBACK"){
+       rollbacks++;if(loseRollback)throw Error("CI_WITNESS_ROLLBACK_ACK_LOST");
+      }
+      return Reflect.apply(target.query,target,[sql,...args]);
+     };
+     if(k==="release")return (err?:boolean|Error)=>{releases.push(err);target.release(err);};
+     const v=Reflect.get(target,k);return typeof v==="function"?v.bind(target):v;
+    }});
+   }};
+   await expect(persistP5T24SeparateTransactionWitness(faulty,witnessPermit)).rejects.toThrow(
+    loseRollback?"WITNESS_ROLLBACK_UNACKNOWLEDGED_QUARANTINE":"CI_WITNESS_BEGIN_ACK_LOST");
+   expect(rollbacks).toBe(1);expect(releases).toEqual([loseRollback?true:undefined]);
+   expect((await admin.query("SELECT count(*)::int n FROM clean.phase5_t24_postcommit_witness_v39")).rows[0].n).toBe(before);
+  }
+  console.log("F008_F048_REAL_PG16_WITNESS_BEGIN_ROLLBACK_ACK_NO_REPLAY_PASS");
+ });
+ witnessIt("F033/F008: Stage17 refuses a regressed clock from Stage14 readback before any witness INSERT",async()=>{
+  const prior=(await admin.query("SELECT clock_timestamp() AS at")).rows[0].at as Date;
+  const before=(await admin.query("SELECT count(*)::int n FROM clean.phase5_t24_postcommit_witness_v39")).rows[0].n;
+  let inserts=0,rollbacks=0;
+  const faulty={connect:async()=>{
+   const client=await witnessWriter.connect();
+   return new Proxy(client,{get(target,key){
+    if(key==="query")return async(sql:string,...args:unknown[])=>{
+     if(sql.startsWith("INSERT INTO clean.phase5_t24_postcommit_witness_v39"))inserts++;
+     if(sql==="ROLLBACK")rollbacks++;
+     const result=await Reflect.apply(target.query,target,[sql,...args]);
+     if(sql.startsWith("SELECT current_database() AS db,current_user AS actor,"))
+      return {...result,rows:result.rows.map((row:Record<string,unknown>)=>({...row,now:new Date(prior.getTime()-1000)}))};
+     return result;
+    };
+    const value=Reflect.get(target,key);return typeof value==="function"?value.bind(target):value;
+   }});
+  }};
+  await expect(persistP5T24SeparateTransactionWitness(faulty,witnessPermit,prior.toISOString())).rejects.toThrow("PRE_TO_WITNESS_CLOCK_REGRESSION");
+  expect(inserts).toBe(0);expect(rollbacks).toBe(1);
+  expect((await admin.query("SELECT count(*)::int n FROM clean.phase5_t24_postcommit_witness_v39")).rows[0].n).toBe(before);
+  console.log("F033_F008_REAL_PG16_PRE_TO_WITNESS_CLOCK_REGRESSION_REFUSED");
+ });
  witnessIt("refuses replay or wrong database role and cannot rewrite witness",async()=>{
   await expect(persistP5T24SeparateTransactionWitness(
-   witnessWriter,witnessPermit))
+   witnessWriter,witnessPermit,undefined,prospectiveTiming))
    .rejects.toThrow("EXISTING_IMMUTABLE_T24_WITNESS_NO_RETRY");
   await expect(persistP5T24SeparateTransactionWitness(
    admin,witnessPermit))
@@ -454,7 +537,7 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
    .rejects.toThrow("FROZEN_T24_ANCHOR_SHIFTED");
   await expect(persistP5T24SeparateTransactionWitness(
    witnessWriter,{...witnessPermit,
-    expectedSourceResponseSha256:h("0")}))
+    expectedSourceResponseSha256:h("0")},undefined,prospectiveTiming))
    .rejects.toThrow("PRE_SNAPSHOT_PROVENANCE_OR_T_CHANGED");
   expect((await admin.query(
     "SELECT count(*)::integer n FROM clean.phase5_t24_postcommit_witness_v39"

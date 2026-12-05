@@ -289,6 +289,45 @@ active("real private custody signed-review transport",()=>{
    await expect(publishP7PreEvidenceBatchOnce({client:publisher,reader,trust,items:[unseen,items[0]]})).rejects.toThrow("ALREADY_PRESENT_READ_ONLY_RECONCILE");
    expect((await reader.query("SELECT count(*)::int AS n FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[p7ReviewPath(unseen.selector)])).rows[0].n).toBe(0);
    await expect(publishP7PreEvidenceBatchOnce({client:publisher,reader,trust,items:[items[0],{selector:f.d,wire:f.dw}]})).rejects.toThrow("PRE_BATCH_SELECTOR");
+   // F048/F007: actual PG16 write lifecycle for both existing custody
+   // entrypoints. Fault injection is after the real database command:
+   // losing an acknowledgement is not the same as not executing it.
+   for(const mode of ["single","batch"] as const){
+    for(const fault of ["BEGIN","ROLLBACK","COMMIT"] as const){
+     const selector={...f.a,scopeSha256:h("write acknowledgement "+mode+" "+fault)};
+     const original=wire({...f.prePayload,permitSha256:selector.scopeSha256},pre);
+     const commands:string[]=[];
+     const guarded=new Proxy(publisher,{get(target,k){
+      if(k==="query")return async(sql:string,...args:unknown[])=>{
+       commands.push(sql);
+       const value=await Reflect.apply(target.query,target,[sql,...args]);
+       if((sql.startsWith("BEGIN ")&&(fault==="BEGIN"||fault==="ROLLBACK"))||sql===fault)
+        throw Error("CI_"+fault+"_ACK_LOST");
+       return value;
+      };
+      const value=Reflect.get(target,k);return typeof value==="function"?value.bind(target):value;
+     }});
+     const attempt=(client:typeof publisher)=>mode==="single"?
+      publishP7PrivateSignedReviewOnce({client,reader,trust,selector,wire:original}):
+      publishP7PreEvidenceBatchOnce({client,reader,trust,items:[{selector,wire:original}]});
+     const expected=fault==="COMMIT"?"UNKNOWN_COMMIT_READ_ONLY_RECONCILE":fault==="ROLLBACK"?"PUBLISH_ROLLBACK_UNACKNOWLEDGED":"CI_BEGIN_ACK_LOST";
+     await expect(attempt(guarded)).rejects.toThrow(expected);
+     expect(commands.filter(sql=>sql==="ROLLBACK")).toHaveLength(1);
+     const n=async()=>(await reader.query("SELECT count(*)::int n FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[p7ReviewPath(selector)])).rows[0].n;
+     expect(await n()).toBe(fault==="COMMIT"?1:0);
+     if(fault!=="BEGIN"){
+      const count=commands.length;
+      await expect(attempt(guarded)).rejects.toThrow("PUBLISH_SESSION_UNUSABLE");
+      expect(commands).toHaveLength(count);
+     }
+     if(fault==="COMMIT"){
+      expect((await readP7PrivateSignedReviews(reader,trust,[selector])).get(selector.scopeSha256)).toEqual(original);
+      await expect(attempt(publisher)).rejects.toThrow("ALREADY_PRESENT_READ_ONLY_RECONCILE");
+      expect(await n()).toBe(1);
+     }
+    }
+   }
+   console.log("F007_F048_REAL_PG16_CUSTODY_WRITE_ACK_NO_REPLAY_PASS");
    // Direct restricted INSERT must not smuggle source-shaped values into the
    // short operational kind even when bypassing the JS publisher completely.
    const badRecovery=wire({...f.recoveryPayload,originalAuditSha256:{flight:"synthetic-not-a-digest"}},post);
