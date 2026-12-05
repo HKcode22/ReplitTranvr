@@ -579,8 +579,7 @@ gh(){
   api:repos/HKcode22/ReplitTranvr/git/ref/heads/main) printf '%s\n' "$MOCK_MAIN";;
   api:repos/HKcode22/ReplitTranvr/contents/*)
    [[ "$2" == *"?ref=$MOCK_SHA" ]] || return 19
-   local path; path="$(printf '%s' "$2" | cut -d '?' -f 1)"
-   path="${path#repos/HKcode22/ReplitTranvr/contents/}"
+   local path; path="$(printf '%s' "$2" | cut -d '?' -f 1 | cut -d / -f 5-)"
    jq -ce --arg p "$path" '.[$p]' <<<"$MOCK_HELPERS";;
   api:--paginate)
    [[ "$3" == --slurp ]] || return 19
@@ -622,7 +621,7 @@ bash scripts/v39_phase5b_coordinated_recovery_cutover_owner.sh ENSURE_POSTMERGE_
   [{MOCK_TARGET_ENV:pages({X:"__ABSENT__"})},"VARIABLE_LIST_UNVERIFIED"],
   [{MOCK_TARGET_ENV:"[]"},"VARIABLE_LIST_UNVERIFIED"],
   [{MOCK_HELPERS:JSON.stringify({...metadata,"scripts/v39_phase5b_full_retention_baseline_owner.sh":{...metadata["scripts/v39_phase5b_full_retention_baseline_owner.sh"],sha:"c".repeat(40)}})},"RELEASE_HELPER_BYTES"],
-  [{MOCK_HELPERS:JSON.stringify({...metadata,"scripts/v39_phase5b_retention_incident_readonly.mjs":null})},"RELEASE_HELPER_METADATA"]
+  [{MOCK_HELPERS:JSON.stringify({...metadata,"scripts/v39_phase5b_retention_incident_readonly.mjs":null})},"RELEASE_HELPER_UNAVAILABLE"]
  ]){
   const bad=run(patch);
   assert.equal(bad.status,2,bad.stderr+"\n"+bad.stdout);
