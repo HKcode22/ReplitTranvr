@@ -397,8 +397,8 @@ export default function AgencyDashboardPage() {
       }));
       setSearchResults(mappedFlights);
       setSearchMessage(data.message || null);
-    } catch {
-      setSearchMessage("Search failed. Check your connection and try again.");
+    } catch (err: any) {
+      setSearchMessage(err?.message || "Search failed. Check your connection and try again.");
     } finally {
       setSearchLoading(false);
     }
