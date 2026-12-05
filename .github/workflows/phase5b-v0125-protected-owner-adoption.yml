@@ -51,12 +51,14 @@ jobs:
           const raw=process.env.DATABASE_URL;
           const u=new URL(raw);
           if(!["postgres:","postgresql:"].includes(u.protocol)||!u.password||u.pathname!=="/neondb"||
-             u.searchParams.getAll("sslmode").length!==1||u.searchParams.get("sslmode")!=="verify-full"||
+             u.searchParams.getAll("sslmode").length!==1||!["require","verify-full"].includes(u.searchParams.get("sslmode"))||
              [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding","connect_timeout","application_name"].includes(k))||
              (u.searchParams.has("channel_binding")&&u.searchParams.get("channel_binding")!=="require"))
             throw Error("HOLD_V0125_OWNER_DATABASE_SCOPE");
+          u.searchParams.set("sslmode","verify-full");
+          const safeUrl=u.toString();
           const connect=async()=>{
-            const c=new Client({connectionString:raw,connectionTimeoutMillis:8000,query_timeout:20000,application_name:"phase5b_v0125_owner_adoption"});
+            const c=new Client({connectionString:safeUrl,connectionTimeoutMillis:8000,query_timeout:20000,application_name:"phase5b_v0125_owner_adoption"});
             await c.connect();return c;
           };
           const installed=async(c)=>{
