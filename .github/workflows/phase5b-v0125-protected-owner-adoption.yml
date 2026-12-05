@@ -97,7 +97,7 @@ jobs:
             const c=new Client({connectionString:safeUrl,connectionTimeoutMillis:8000,query_timeout:20000,application_name:"phase5b_v0125_owner_adoption"});
             await c.connect();return c;
           };
-          const installed=async(c)=>{
+          const installed=async(c,report=false)=>{
             const q=await c.query(`
               WITH ns AS (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname='clean'),
               f AS (
@@ -132,7 +132,12 @@ jobs:
                 (SELECT owner_oid IS NOT NULL AND NOT pg_catalog.has_schema_privilege(owner_oid,ns.oid,'CREATE') FROM roles,ns) create_revoked,
                 (SELECT count(*)=1 AND bool_and(position('phase5_cd_t24_witness_profile_v39' in def)>0 AND position('900' in def)>0 AND position('interval ''3 minutes''' in def)=0) FROM w) witness_def_ok
             `);
-            return q.rowCount===1&&Object.values(q.rows[0]).every(v=>v===true);
+            if(q.rowCount!==1)throw Error("HOLD_V0125_OWNER_READBACK_SHAPE");
+            const allowed=["db_ok","version_ok","primary_ok","fn_ok","fn_shape_ok","witness_execute_ok","profile_direct_revoked","receipt_direct_revoked","create_revoked","witness_def_ok"];
+            if(Object.keys(q.rows[0]).sort().join("|")!==[...allowed].sort().join("|"))throw Error("HOLD_V0125_OWNER_READBACK_SHAPE");
+            const failed=allowed.filter(k=>q.rows[0][k]!==true);
+            if(report&&failed.length)console.error("HOLD_V0125_OWNER_POSTFLIGHT_FIELDS="+failed.join(","));
+            return failed.length===0;
           };
           let c=await connect();
           try{
@@ -218,7 +223,7 @@ jobs:
             }
             await c.end().catch(()=>{});
             c=await connect();
-            if(await installed(c)){
+            if(await installed(c,true)){
               console.log("F008_F033_F060_V0123_V0124_V0125_PROTECTED_OWNER_STACK_VERIFIED");
               process.exit(0);
             }
