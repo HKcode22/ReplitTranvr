@@ -189,7 +189,8 @@ jobs:
              !/^phase5_p5_source_login_20261108$/.test(decodeURIComponent(u.username))||
              u.searchParams.getAll("sslmode").length!==1||!["require","verify-full"].includes(u.searchParams.get("sslmode"))||
              [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k))||
-             (u.searchParams.has("channel_binding")&&u.searchParams.get("channel_binding")!=="require"))
+             (u.searchParams.has("channel_binding")&&
+              (u.searchParams.getAll("channel_binding").length!==1||u.searchParams.get("channel_binding")!=="require")))
             throw Error("HOLD_V0125_PROTECTED_SOURCE_URL");
           const channelBindingRequired=u.searchParams.get("channel_binding")==="require";
           u.searchParams.delete("channel_binding");
