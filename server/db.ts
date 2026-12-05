@@ -3,8 +3,13 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "@shared/schema";
 import { runSchemaMigrationsV39 } from "./lib/disruption/schemaMigration_v39";
 
+// The app's general-purpose pool needs full CRUD on every core table
+// (users, sessions, agency_accounts, payments, ...). DATABASE_RUNTIME_URL
+// is the least-privilege V3.9 role (see provision_runtime_role_v39.ts) —
+// it's only granted on the V3.9/disruption tables, so it must never be the
+// primary connection here. It's kept only as a last-resort fallback.
 const runtimeConnectionString =
-  process.env.DATABASE_RUNTIME_URL || process.env.DATABASE_URL;
+  process.env.DATABASE_URL || process.env.DATABASE_RUNTIME_URL;
 const ownerConnectionString =
   process.env.DATABASE_URL || process.env.DATABASE_RUNTIME_URL;
 

@@ -261,11 +261,17 @@ export default function AgenciesPage() {
             <Link href="/contact">
               <Button variant="ghost" size="sm" data-testid="link-contact">Contact</Button>
             </Link>
+            <Link href="/agency/auth">
+              <Button variant="outline" size="sm" data-testid="link-agency-auth">Agency log in / sign up</Button>
+            </Link>
             <ThemeToggle />
           </div>
           <div className="flex sm:hidden items-center gap-1">
             <Link href="/">
               <Button variant="ghost" size="sm" data-testid="link-home-mobile">Home</Button>
+            </Link>
+            <Link href="/agency/auth">
+              <Button variant="outline" size="sm" data-testid="link-agency-auth-mobile">Agency log in</Button>
             </Link>
             <ThemeToggle />
           </div>
@@ -291,6 +297,12 @@ export default function AgenciesPage() {
             Request early access
             <ArrowRight className="w-4 h-4 ml-2" />
           </Button>
+          <p className="mt-4 text-sm text-muted-foreground">
+            Already a partner?{" "}
+            <Link href="/agency/auth" className="underline hover:text-foreground" data-testid="link-agency-auth-hero">
+              Log in or create your account
+            </Link>
+          </p>
         </div>
       </section>
 
