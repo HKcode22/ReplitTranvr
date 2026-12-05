@@ -92,6 +92,10 @@ describe("V39 build source identity", () => {
     const reviewed = git(root, ["rev-parse", "HEAD"]);
     expect(resolveBuildGitHead(reviewed, root)).toBe(reviewed);
     writeFileSync(join(root, "server", "index.ts"), "export const version = 2;\n");
+    // Run the clean filter explicitly through staging. Newer Git versions
+    // can report a racy same-size worktree write as dirty before filtering.
+    // The committed/index bytes must match while the raw worktree differs.
+    git(root, ["add", "server/index.ts"]);
     expect(git(root, ["diff", "--name-only", reviewed, "--", "server/index.ts"])).toBe("");
     expect(() => resolveBuildGitHead(reviewed, root)).toThrow("V39_BUILD_SOURCE_PIN_MISMATCH");
   });

@@ -89,12 +89,13 @@ describe("Oct 4 safe structural root cleanup", () => {
   it("rejects code references to moved original filenames",()=>{
     const dirs=["scripts","server","client","shared","migrations",".github"];
     const unsafe:string[]=[];
-    for(const [oldPath] of exactMoves){
-      try {
-        const out=execFileSync("git",["grep","-I","-l","-F","-e",oldPath,"--",...dirs],{encoding:"utf8",timeout:9000}).trim();
-        if(out)unsafe.push(oldPath+" referenced in "+out);
-      } catch(e) { if((e as {status?:number}).status!==1)throw e; }
-    }
+    // One scan covers all patterns; repeated full-tree scans exceeded the
+    // test deadline as the repository grew. Keep the same Git-tracked scope.
+    try {
+      const patterns=exactMoves.flatMap(([oldPath])=>["-e",oldPath]);
+      const out=execFileSync("git",["grep","-I","-l","-F",...patterns,"--",...dirs],{encoding:"utf8",timeout:9000}).trim();
+      if(out)unsafe.push(...out.split("\n"));
+    } catch(e) { if((e as {status?:number}).status!==1)throw e; }
     expect(unsafe).toEqual([]);
   });
 });

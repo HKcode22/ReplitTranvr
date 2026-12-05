@@ -1,6 +1,14 @@
-import {describe,expect,it} from "vitest";
+import {describe,expect,it,vi} from "vitest";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
+const {offlineGh}=vi.hoisted(()=>({offlineGh:vi.fn()}));
+vi.mock("node:child_process",async(importOriginal)=>{
+  const actual=await importOriginal<typeof import("node:child_process")>();
+  return {...actual,execFileSync:(...args:Parameters<typeof actual.execFileSync>)=>{
+    if(args[0]==="gh")return offlineGh(...args);
+    return actual.execFileSync(...args);
+  }};
+});
 import {
   GATE3_OPERATOR_ONE_CANARY_SCOPE_V39,
   GATE3_INDEPENDENT_WATCHDOG_RELEASED_V39,
@@ -56,10 +64,13 @@ describe("one WSSS Gate3 paid owner: exact scope AND no unsupported hard-cap rel
     // token when the owner actually invokes the paid operator.
     process.env.GH_CONFIG_DIR=join(tmpdir(),"v39-no-gh-auth-config");
     process.env.GH_HOST="offline.invalid";
+    offlineGh.mockImplementation(()=>{throw new Error("fixture: GitHub authentication unavailable");});
     try{
       await expect(executeOneWsssGate3OperatorV39(flags))
         .rejects.toThrow("GATE3_OPERATOR_AUTHENTICATED_GITHUB_API_REQUIRED");
+      expect(offlineGh).toHaveBeenCalledWith("gh",["auth","token"],expect.any(Object));
     }finally{
+      offlineGh.mockReset();
       for(const name of names){
         if(previous[name]===undefined)delete process.env[name];
         else process.env[name]=previous[name];
