@@ -43,6 +43,9 @@ function valid(x:P5Stage28DedicatedSessionPermit){
   deny("NO_INDEPENDENT_DEDICATED_LOGIN_SCOPE");
 }
 
+// Fetch the login identity, direct memberships and transitive role access
+// together. These remain three distinct checks, but need only one catalog
+// request before SET ROLE. Post-switch identity/write checks remain separate.
 const BEFORE=[
  "SELECT current_database() AS db,current_setting('server_version_num') AS ver,",
  "current_user AS effective_role,session_user AS session_login,",
@@ -50,18 +53,22 @@ const BEFORE=[
  "auth.rolcreaterole AS login_admin,auth.rolbypassrls AS login_bypass_rls,",
  "target.rolcanlogin AS group_login_enabled,",
  "target.rolinherit AS group_inherits,",
- "pg_has_role(session_user,$1::text,'SET') AS can_set_role",
+ "pg_has_role(session_user,$1::text,'SET') AS can_set_role,",
+ "COALESCE((SELECT jsonb_agg(jsonb_build_object(",
+ "'target_role',member_target.rolname,'admin_option',a.admin_option,",
+ "'set_option',a.set_option,'inherit_option',a.inherit_option))",
+ "FROM pg_catalog.pg_auth_members a",
+ "JOIN pg_catalog.pg_roles member_target ON member_target.oid=a.roleid",
+ "JOIN pg_catalog.pg_roles login ON login.oid=a.member",
+ "WHERE login.rolname=session_user AND member_target.rolname=ANY($2::text[])),",
+ "'[]'::jsonb) AS direct_memberships,",
+ "COALESCE((SELECT jsonb_agg(jsonb_build_object(",
+ "'rolname',r.rolname,'can_set',pg_has_role(session_user,r.oid,'SET'),",
+ "'inherits',pg_has_role(session_user,r.oid,'USAGE')))",
+ "FROM pg_catalog.pg_roles r WHERE r.rolname=ANY($2::text[])),",
+ "'[]'::jsonb) AS reachable_groups",
  "FROM pg_catalog.pg_roles auth CROSS JOIN pg_catalog.pg_roles target",
  "WHERE auth.rolname=session_user AND target.rolname=$1"
-].join(" ");
-const MEMBERS=[
- "SELECT target.rolname AS target_role,a.admin_option,",
- "a.set_option,a.inherit_option",
- "FROM pg_catalog.pg_auth_members a",
- "JOIN pg_catalog.pg_roles target ON target.oid=a.roleid",
- "JOIN pg_catalog.pg_roles login ON login.oid=a.member",
- "WHERE login.rolname=session_user AND",
- "target.rolname=ANY($1::text[])"
 ].join(" ");
 const AFTER=[
  "SELECT current_user AS effective_role,session_user AS session_login,",
@@ -85,7 +92,7 @@ async function checkedOut(
  let released=false;
  try{
   // Require a fresh session, not a role already SET by an earlier borrower.
-  const before=await client.query(BEFORE,[expected]);
+  const before=await client.query(BEFORE,[expected,Object.values(P5_STAGE28_GROUPS)]);
   const b=before.rows[0];
   if(before.rowCount!==1||b.db!=="neondb"||Number(b.ver)<160000||
      b.session_login!==permit.reviewedDedicatedLogin||
@@ -95,9 +102,8 @@ async function checkedOut(
      b.group_login_enabled!==false||b.group_inherits!==false||
      b.can_set_role!==true)
    deny("UNREVIEWED_ROLE_LOGIN_OR_SET_PRIVILEGE");
-  const membership=await client.query(MEMBERS,[Object.values(P5_STAGE28_GROUPS)]);
-  const a=membership.rows;
-  if(membership.rowCount!==1||a.length!==1||
+  const a=b.direct_memberships;
+  if(!Array.isArray(a)||a.length!==1||
      a[0].target_role!==expected||
      a[0].set_option!==true||
      a[0].inherit_option!==false||
@@ -106,13 +112,8 @@ async function checkedOut(
   // Direct pg_auth_members rows are not sufficient. PostgreSQL16 SET or
   // INHERIT permissions can be transitive through an intermediate role.
   // Require exactly one reachable group via SET, and no inherited group.
-  const reachable=await client.query(
-   "SELECT r.rolname,pg_has_role(session_user,r.oid,'SET') AS can_set,"+
-   "pg_has_role(session_user,r.oid,'USAGE') AS inherits "+
-   "FROM pg_catalog.pg_roles r WHERE r.rolname=ANY($1::text[])",
-   [Object.values(P5_STAGE28_GROUPS)]
-  );
-  if(reachable.rows.length!==4||reachable.rows.some((r:Record<string,unknown>)=>
+  const reachable=b.reachable_groups;
+  if(!Array.isArray(reachable)||reachable.length!==4||reachable.some((r:Record<string,unknown>)=>
       r.inherits!==false||
       r.can_set!==(r.rolname===expected)))
    deny("INDIRECT_CROSS_GROUP_OR_INHERITED_RUNTIME_ACCESS");

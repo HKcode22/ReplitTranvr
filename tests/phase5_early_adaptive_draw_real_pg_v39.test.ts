@@ -141,6 +141,30 @@ suite("Phase5 atomic early writer on disposable B0062 PostgreSQL16 ONLY",()=>{
     finally{await db.query("REVOKE UPDATE (selected_icao) ON clean.adb_sampling_draw FROM phase5_early_draw_prod20261115");}
   });
 
+  it("paused prospective draw readiness refuses an incomplete frozen calendar with no mutation",async()=>{
+    const n=async()=>Number((await db.query("SELECT count(*) AS n FROM clean.adb_sampling_draw")).rows[0].n);
+    const before=await n();
+    const scope={manifest:pins.expectedManifestSha256,calendar:pins.expectedCalendarHash,
+      config:pins.expectedConfigHash,frame:pins.expectedFrameHash};
+    await expect(verifyP5EarlyDrawReadonlyAcl(drawDb,"phase5_early_draw_prod20261115","v39_ci",scope))
+      .rejects.toThrow("MISSING_FROZEN_31_PARENT_DAY_CALENDAR");
+    expect(await n()).toBe(before);
+    await expect(verifyP5EarlyDrawReadonlyAcl(drawDb,"phase5_early_draw_prod20261115","v39_ci",{...scope,calendar:hex("f")}))
+      .rejects.toThrow("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
+    expect(await n()).toBe(before);
+    // The paused path still reads and validates calendar shape when the
+    // authority is inactive. The intentionally incomplete fixture remains
+    // refused; the writer does not gain permission from this readback.
+    await db.query("UPDATE clean.adb_phase6_authorization SET enabled=false WHERE singleton_key=true");
+    try{
+      await expect(verifyP5EarlyDrawReadonlyAcl(drawDb,"phase5_early_draw_prod20261115","v39_ci",scope))
+        .rejects.toThrow("MISSING_FROZEN_31_PARENT_DAY_CALENDAR");
+      expect(await n()).toBe(before);
+    }finally{
+      await db.query("UPDATE clean.adb_phase6_authorization SET enabled=true WHERE singleton_key=true");
+    }
+  });
+
   it("commits real atomic four-row selections and advances historical washout state",async()=>{
     const acl=(await drawDb.query("SELECT current_user actor,session_user login,has_any_column_privilege(current_user,'clean.adb_sampling_draw','UPDATE') draw_update,has_table_privilege(current_user,'clean.adb_sampling_draw','DELETE') draw_delete,has_any_column_privilege(current_user,'clean.adb_phase6_authorization','UPDATE') auth_update,has_any_column_privilege(current_user,'clean.flight_snapshots','INSERT') pre_insert,has_any_column_privilege(current_user,'clean.fids_query_response','INSERT') source_insert")).rows[0];
     expect(acl).toMatchObject({actor:"phase5_early_draw_prod20261115",login:"phase5_early_draw_prod20261115",draw_update:false,draw_delete:false,auth_update:false,pre_insert:false,source_insert:false});

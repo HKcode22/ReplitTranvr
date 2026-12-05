@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {requireHostedDay8PausedScope,requireHostedDay8StagedClaimScope} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
-import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM}
+import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,readP6NonpaidCalendarSnapshot,readP6NonpaidIndexSnapshot,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex"),sha=c=>c.repeat(64),code="f".repeat(40);
 const fp=k=>h(k.export({format:"der",type:"spki"}));
@@ -208,38 +208,93 @@ test("T102 protected future conditional custody is explicit owner-only, no publi
  assert.throws(()=>projectP6ConditionalPolicyCustody(ctx,plans,f.calendar,f.indexes,iso(now),0,e),/CONDITIONAL_CUSTODY_NOT_UNSIGNED/);
 });
 
-test("T103 conditional custody refuses uncertain transaction cleanup and discards the client",async()=>{
- const ctx={trust:{manifestSha256:sha("a")},requestedDay:5};
- function fake(failAt=[]){
-  const statements=[],releases=[];
+test("S008/S037 T103 calendar and conditional custody share one prepare-role snapshot and refuse uncertain cleanup",async()=>{
+ const ctx={mode:"conditional_custody",trust:{manifestSha256:sha("a")},requestedDay:5};
+ const calendar=[{run_day_index:5}],count={prepared:0,observed:iso(now+1000),ro:"on"};
+ function fake(failAt=[],patch={}){
+  const statements=[],releases=[];let connects=0;
   const client={async query(sql,args){
-   const step=sql.startsWith("BEGIN")?"begin":sql.startsWith("SET LOCAL")?"timeout":sql.startsWith("SELECT")?"read":sql==="ROLLBACK"?"rollback":"unexpected";
+   const step=sql.startsWith("BEGIN")?"begin":sql.startsWith("SET LOCAL")?"timeout":
+    sql.includes("AS now")?"clock":sql.includes("FROM clean.adb_phase6_calendar_day")?"calendar":
+    sql.includes("FROM clean.phase5_fids_allowed_query_v39")?"prepared":sql==="ROLLBACK"?"rollback":"unexpected";
    statements.push(step);
    if(failAt.includes(step))throw Error("injected "+step);
-   if(step==="read"){
+   if(step==="clock")return {rowCount:1,rows:[{now:iso(now),ro:"on",...patch.clock}]};
+   if(step==="calendar")return {rowCount:1,rows:calendar};
+   if(step==="prepared"){
     assert.deepEqual(args,[ctx.trust.manifestSha256,ctx.requestedDay]);
-    return {rowCount:1,rows:[{prepared:0,observed:iso(now),ro:"on"}]};
+    return {rowCount:1,rows:[{...count,...patch.prepared}]};
    }
   },release(destroy){releases.push(destroy===true?"discard":"reuse");}};
-  return {pool:{async connect(){return client;}},statements,releases};
+  return {pool:{async connect(){connects++;return client;}},statements,releases,connects:()=>connects};
  }
  let x=fake();
- assert.deepEqual(await conditionalPreparedRead(x.pool,ctx),{count:0,clock:iso(now)});
- assert.deepEqual(x.statements,["begin","timeout","read","rollback"]);assert.deepEqual(x.releases,["reuse"]);
+ assert.deepEqual(await readP6NonpaidCalendarSnapshot(x.pool,ctx),{calendar,clock:iso(now),prepared:{count:0,clock:iso(now+1000)}});
+ assert.deepEqual(x.statements,["begin","timeout","clock","calendar","prepared","rollback"]);
+ assert.equal(x.connects(),1);assert.deepEqual(x.releases,["reuse"]);
+ x=fake();
+ assert.deepEqual(await readP6NonpaidCalendarSnapshot(x.pool,{mode:"manual"}),{calendar,clock:iso(now),prepared:null});
+ assert.deepEqual(x.statements,["begin","timeout","clock","calendar","rollback"]);
+ assert.equal(x.connects(),1);assert.deepEqual(x.releases,["reuse"]);
  x=fake(["rollback"]);
- await assert.rejects(conditionalPreparedRead(x.pool,ctx),/CONDITIONAL_CUSTODY_ROLLBACK_UNVERIFIED/);
- assert.deepEqual(x.statements,["begin","timeout","read","rollback"]);assert.deepEqual(x.releases,["discard"]);
+ await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,ctx),/CONDITIONAL_CUSTODY_ROLLBACK_UNVERIFIED/);
+ assert.deepEqual(x.statements,["begin","timeout","clock","calendar","prepared","rollback"]);assert.deepEqual(x.releases,["discard"]);
  x=fake(["begin"]);
- await assert.rejects(conditionalPreparedRead(x.pool,ctx),/injected begin/);
+ await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,ctx),/injected begin/);
  assert.deepEqual(x.statements,["begin"]);assert.deepEqual(x.releases,["discard"]);
- for(const step of ["timeout","read"]){
+ for(const step of ["timeout","clock","calendar","prepared"]){
   x=fake([step]);
-  await assert.rejects(conditionalPreparedRead(x.pool,ctx),new RegExp("injected "+step));
+  await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,ctx),new RegExp("injected "+step));
   assert.equal(x.statements.at(-1),"rollback");assert.deepEqual(x.releases,["reuse"]);
   x=fake([step,"rollback"]);
-  await assert.rejects(conditionalPreparedRead(x.pool,ctx),/CONDITIONAL_CUSTODY_ROLLBACK_UNVERIFIED/);
-  assert.equal(x.statements.at(-1),"rollback");assert.deepEqual(x.releases,["discard"]);
+  await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,ctx),/CONDITIONAL_CUSTODY_ROLLBACK_UNVERIFIED/);
+  assert.equal(x.statements.filter(s=>s==="rollback").length,1);assert.deepEqual(x.releases,["discard"]);
  }
+ for(const [patch,error] of [
+  [{clock:{ro:"off"}},/NO_ACTUAL_CALENDAR_READONLY/],
+  [{prepared:{ro:"off"}},/CONDITIONAL_CUSTODY_PREPARED_READ/],
+  [{prepared:{prepared:null}},/CONDITIONAL_CUSTODY_PREPARED_READ/],
+  [{prepared:{observed:iso(now-1)}},/CONDITIONAL_CUSTODY_CLOCK_DRIFT/],
+  [{prepared:{observed:iso(now+120001)}},/CONDITIONAL_CUSTODY_CLOCK_DRIFT/]
+ ]){
+  x=fake([],patch);
+  await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,ctx),error);
+  assert.equal(x.statements.at(-1),"rollback");assert.deepEqual(x.releases,["reuse"]);
+ }
+ x=fake(["rollback"]);
+ await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,{mode:"manual"}),/CALENDAR_ROLLBACK_UNVERIFIED/);
+ assert.deepEqual(x.releases,["discard"]);
+});
+
+test("S037 T103 independent index read has one cleanup attempt and no receipt on uncertain rollback",async()=>{
+ const ctx={trust:{expectedReaderSessionLogin:"fixture"}},rows=[{run_day_index:1,claim_n:0,index_n:0}];
+ function fake(failAt=[]){
+  const statements=[];
+  const fail=step=>{statements.push(step);if(failAt.includes(step))throw Error("injected "+step);};
+  const reader={async query(sql){
+   const step=sql.startsWith("BEGIN")?"begin":sql.startsWith("SET LOCAL")?"timeout":
+    sql.includes("FROM generate_series(1,31)")?"index":sql==="ROLLBACK"?"rollback":"unexpected";
+   fail(step);if(step==="index")return {rows};
+  }};
+  return {reader,statements,readClock:async(client,login)=>{
+   assert.equal(client,reader);assert.equal(login,"fixture");fail("clock");return iso(now);
+  }};
+ }
+ let x=fake();
+ assert.deepEqual(await readP6NonpaidIndexSnapshot(x.reader,ctx,x.readClock),{rows,now:iso(now)});
+ assert.deepEqual(x.statements,["begin","timeout","clock","index","rollback"]);
+ x=fake(["begin"]);
+ await assert.rejects(readP6NonpaidIndexSnapshot(x.reader,ctx,x.readClock),/injected begin/);
+ assert.deepEqual(x.statements,["begin"]);
+ for(const step of ["timeout","clock","index"]){
+  x=fake([step]);await assert.rejects(readP6NonpaidIndexSnapshot(x.reader,ctx,x.readClock),new RegExp("injected "+step));
+  assert.equal(x.statements.filter(v=>v==="rollback").length,1);
+  x=fake([step,"rollback"]);await assert.rejects(readP6NonpaidIndexSnapshot(x.reader,ctx,x.readClock),/INDEX_ROLLBACK_UNVERIFIED/);
+  assert.equal(x.statements.filter(v=>v==="rollback").length,1);
+ }
+ x=fake(["rollback"]);
+ await assert.rejects(readP6NonpaidIndexSnapshot(x.reader,ctx,x.readClock),/INDEX_ROLLBACK_UNVERIFIED/);
+ assert.equal(x.statements.filter(v=>v==="rollback").length,1);
 });
 
 test("T104 custody cannot skip an earlier unsigned prospective conditional day",()=>{
@@ -257,6 +312,35 @@ test("T104 custody cannot skip an earlier unsigned prospective conditional day",
  assert.throws(run,/ACTUAL_DAY_PLAN_OR_INDEX_STATE_DRIFT/);
  f.calendar[4].config_hash=ctx.p.configSha256;
  assert.equal(run().prospective.runDayIndex,6);
+});
+test("S008 T104 future custody reuses the calendar/index census and refuses every earlier scope drift",()=>{
+ const f=fixture(),e=custodyEnv({...f.env,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"HKcode22",
+  P6_NONPAID_SOURCE_CONFIRM:"VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER",P6_NONPAID_SOURCE_REQUESTED_DAY:"31"});
+ const ctx=admitP6NonpaidSourceDayGithub(e),plans=loadP6ReviewedDayPlans(ctx,f.read);
+ for(let day=5;day<31;day++){
+  f.indexes[day-1].claim_n=1;f.indexes[day-1].index_n=1;
+ }
+ // The earlier-day validations must not recreate either full metadata map.
+ let calendarScans=0,indexScans=0;
+ const calendar=new Proxy(f.calendar,{get(o,k,r){
+  if(k==="map")calendarScans++;return Reflect.get(o,k,r);
+ }});
+ const indexes=new Proxy(f.indexes,{get(o,k,r){
+  if(k==="map")indexScans++;return Reflect.get(o,k,r);
+ }});
+ const run=()=>projectP6ConditionalPolicyCustody(ctx,plans,calendar,indexes,iso(now),0,e);
+ assert.equal(run().prospective.runDayIndex,31);
+ assert.equal(calendarScans,1);assert.equal(indexScans,1);
+ for(const day of [5,17,30]){
+  const row=f.indexes[day-1];row.index_n=0;
+  assert.throws(run,/CONDITIONAL_CUSTODY_EARLIER_UNSIGNED_PROSPECTIVE_DAY/);
+  row.index_n=1;
+  const c=f.calendar[day-1];c.config_hash=sha("9");
+  assert.throws(run,/ACTUAL_DAY_PLAN_OR_INDEX_STATE_DRIFT/);
+  c.config_hash=ctx.p.configSha256;
+ }
+ f.indexes[0].run_day_index=2;
+ assert.throws(run,/INCOMPLETE_ACTUAL_CALENDAR_OR_INDEX_METADATA/);
 });
 test("T105 custody accounts for the nested day-append conditional scope",()=>{
  const f=fixture(),e=custodyEnv({...f.env,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"HKcode22",

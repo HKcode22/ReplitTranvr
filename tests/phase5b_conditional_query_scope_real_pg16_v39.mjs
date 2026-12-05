@@ -11,7 +11,7 @@ import {DAY8_SETTLEMENT_MIGRATION,DAY8_SETTLEMENT_READ_SQL,DAY8_SETTLEMENT_RECOR
 import {DAY8_OPERATION_CUSTODY_PATH,DAY8_CUSTODY_APPEND_SQL,DAY8_CUSTODY_READ_SQL,appendHostedDay8OperationCustody,readHostedDay8OperationCustody} from "../scripts/v39_phase5b_hosted_operation_custody_v39.mjs";
 import {readInventory,readNativeShapeInventory} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
 import {withPrimaryExpiryReadSnapshot,runP5PrimaryExpiry} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
-import {conditionalPreparedRead} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
+import {readP6NonpaidCalendarSnapshot} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {readP6ConditionalQueryScope} from "../scripts/v39_phase5b_conditional_query_scope_owner.mjs";
 import {readP6SourceSlotRows,readP6SourceRunReceiptRows} from "../scripts/v39_phase5b_signed_calendar_coverage_owner.mjs";
 const adminUrl="postgresql://postgres:postgres@127.0.0.1:5432/neondb?sslmode=disable";
@@ -64,29 +64,44 @@ test("T086 real PostgreSQL 16 parses and executes the actual owner query with pr
   assert.deepEqual(counts,{q:9,p:8});
   const who=(await c.query("SELECT current_user=session_user AS same, NOT rolsuper AS non_super FROM pg_roles WHERE rolname=current_user")).rows[0];
   assert.deepEqual(who,{same:true,non_super:true});
-  await t.test("T102 exact protected custody SQL uses a restricted login and always rolls back",async()=>{
+  await t.test("T102/T103 exact combined calendar and custody snapshot uses restricted login and rolls back",async()=>{
    // Fixture ACL only: no production grant or proof of production permissions.
    const role="phase5_p30_prepare_login_20261107";
    await a.query("CREATE ROLE phase5_p30_prepare_login_20261107 LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB PASSWORD 'ci-only-custody'");
    await c.query("GRANT USAGE ON SCHEMA clean TO phase5_p30_prepare_login_20261107");
-   await c.query("GRANT SELECT ON clean.phase5_fids_allowed_query_v39 TO phase5_p30_prepare_login_20261107");
+   // Match only the calendar/draw columns needed by the combined read;
+   // preserve all fixture restrictions on the prepared rows and writes.
+   await c.query("ALTER TABLE clean.adb_phase6_calendar_day ADD COLUMN config_hash text, ADD COLUMN frame_hash text; CREATE TABLE clean.adb_sampling_draw(run_day_index integer)");
+   await c.query("UPDATE clean.adb_phase6_calendar_day SET config_hash=$1,frame_hash=$2",[digest("config"),digest("frame")]);
+   await c.query("INSERT INTO clean.adb_sampling_draw VALUES(4),(4),(4),(4)");
+   await c.query("GRANT SELECT ON clean.adb_phase6_calendar_day,clean.adb_sampling_draw,clean.phase5_fids_allowed_query_v39 TO phase5_p30_prepare_login_20261107");
    const pool=new pg.Pool({connectionString:"postgresql://"+role+":ci-only-custody@127.0.0.1:5432/neondb?sslmode=disable",max:1});
-   const ctx={trust:{manifestSha256:m},requestedDay:4};
+   const ctx={mode:"conditional_custody",trust:{manifestSha256:m},requestedDay:4};
    try{
     const who=(await pool.query("SELECT current_user AS actor, NOT rolsuper AS non_super FROM pg_roles WHERE rolname=current_user")).rows[0];
     assert.deepEqual(who,{actor:role,non_super:true});
-    const positive=await conditionalPreparedRead(pool,ctx);
-    assert.equal(positive.count,9);assert.equal(new Date(positive.clock).toISOString(),positive.clock);
-    assert.equal((await conditionalPreparedRead(pool,{...ctx,requestedDay:5})).count,0);
-    assert.equal((await conditionalPreparedRead(pool,{...ctx,trust:{manifestSha256:digest("foreign")}})).count,0);
+    const positive=await readP6NonpaidCalendarSnapshot(pool,ctx);
+    assert.equal(positive.prepared.count,9);
+    assert.equal(new Date(positive.prepared.clock).toISOString(),positive.prepared.clock);
+    assert.ok(Date.parse(positive.prepared.clock)>=Date.parse(positive.clock));
+    assert.deepEqual(positive.calendar.map(x=>[x.run_day_index,x.draw_n]),[[3,0],[4,4]]);
+    assert.equal((await readP6NonpaidCalendarSnapshot(pool,{...ctx,requestedDay:5})).prepared.count,0);
+    assert.equal((await readP6NonpaidCalendarSnapshot(pool,{...ctx,trust:{manifestSha256:digest("foreign")}})).prepared.count,0);
     // The same reusable connection must leave read-only transaction state.
     assert.equal((await pool.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
     await assert.rejects(pool.query("UPDATE clean.phase5_fids_allowed_query_v39 SET run_day_index=5"),e=>e.code==="42501");
     await c.query("REVOKE SELECT ON clean.phase5_fids_allowed_query_v39 FROM phase5_p30_prepare_login_20261107");
-    await assert.rejects(conditionalPreparedRead(pool,ctx),e=>e.code==="42501");
+    await assert.rejects(readP6NonpaidCalendarSnapshot(pool,ctx),e=>e.code==="42501");
     assert.equal((await pool.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
+    // Ordinary mode must not access the revoked prepared table.
+    const ordinary=await readP6NonpaidCalendarSnapshot(pool,{mode:"manual"});
+    assert.equal(ordinary.prepared,null);assert.equal(ordinary.calendar.length,2);
     await c.query("GRANT SELECT ON clean.phase5_fids_allowed_query_v39 TO phase5_p30_prepare_login_20261107");
-    assert.equal((await conditionalPreparedRead(pool,ctx)).count,9);
+    assert.equal((await readP6NonpaidCalendarSnapshot(pool,ctx)).prepared.count,9);
+    await c.query("REVOKE SELECT ON clean.adb_sampling_draw FROM phase5_p30_prepare_login_20261107");
+    await assert.rejects(readP6NonpaidCalendarSnapshot(pool,ctx),e=>e.code==="42501");
+    assert.equal((await pool.query("SHOW transaction_read_only")).rows[0].transaction_read_only,"off");
+    await c.query("GRANT SELECT ON clean.adb_sampling_draw TO phase5_p30_prepare_login_20261107");
    }finally{await pool.end();}
   });
   await t.test("T092 execute actual slot aggregate with real PG16, bound and missing reservations separated",async()=>{

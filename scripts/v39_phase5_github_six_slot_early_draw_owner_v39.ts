@@ -37,6 +37,14 @@ function parseEarlyDrawLogin(env:Env){
  return {expectedRole:expectedRole!,url:env.V39_P5_EARLY_DRAW_DATABASE_URL!};
 }
 
+type EarlyDrawSelectionPins={manifest:string;calendar:string;config:string;frame:string};
+function readSelectionPins(env:Env):EarlyDrawSelectionPins{
+ const keys=[env.V39_P5_MANIFEST_SHA256,env.V39_P5_CALENDAR_HASH,
+  env.V39_P5_CONFIG_HASH,env.V39_P5_FRAME_HASH];
+ if(!keys.every(x=>typeof x==="string"&&SHA.test(x)))
+  HOLD("UNPINNED_SCENE_HASHES");
+ return {manifest:keys[0]!,calendar:keys[1]!,config:keys[2]!,frame:keys[3]!};
+}
 export const P5_EARLY_DRAW_READONLY_CONFIRM="VERIFY_EXISTING_EARLY_DRAW_LOGIN_READONLY_NO_GO";
 export function parseP5EarlyDrawReadonlyContext(env:Env){
  if(env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
@@ -48,7 +56,7 @@ export function parseP5EarlyDrawReadonlyContext(env:Env){
     env.AERODATABOX_API_KEY||env.AERODATABOX_WEBHOOK_SECRET||env.RAPIDAPI_KEY||
     env.DATABASE_URL||env.V39_DATABASE_RUNTIME_URL||env.NODE_TLS_REJECT_UNAUTHORIZED==="0")
   HOLD("NO_EXACT_READONLY_INSPECTION");
- return parseEarlyDrawLogin(env);
+ return {...parseEarlyDrawLogin(env),...readSelectionPins(env)};
 }
 
 export const EARLY_DRAW_READ_TABLES=["adb_phase6_authorization","adb_phase6_calendar_day","adb_sampling_frame_registry","adb_sampling_frame",
@@ -88,10 +96,12 @@ export async function verifyP5EarlyDrawObjectAcl(c:Pick<import("pg").PoolClient,
  return EARLY_DRAW_READ_TABLES.length+other.length;
 }
 
-// The same live narrow credential used by the existing writer, but no
-// calendar or flight records are selected, and no writes are attempted.
-// Expected database is injectable only for disposable real-PG tests.
-export async function verifyP5EarlyDrawReadonlyAcl(pool:Pick<Pool,"connect">,expectedRole:string,expectedDb="neondb"){
+// The same live narrow credential used by the existing writer. Credential
+// commissioning may verify ACLs before a calendar exists. The already
+// deployed owner-dispatched read-only preflight also supplies the frozen
+// selection pins to report actual day/count/clock readiness, without writes,
+// airport identities or provider data. No separate readiness workflow.
+export async function verifyP5EarlyDrawReadonlyAcl(pool:Pick<Pool,"connect">,expectedRole:string,expectedDb="neondb",selectionPins?:EarlyDrawSelectionPins){
  const c=await pool.connect();
  let tx=false;
  try{
@@ -99,7 +109,7 @@ export async function verifyP5EarlyDrawReadonlyAcl(pool:Pick<Pool,"connect">,exp
   await c.query("SET LOCAL statement_timeout='10000ms'");
   const who=(await c.query(`SELECT current_database() db,current_user actor,session_user login,
     current_setting('server_version_num')::int version,current_setting('transaction_read_only') ro,
-    pg_is_in_recovery() replica,
+    pg_is_in_recovery() replica,clock_timestamp() AS now,
     (SELECT rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
       FROM pg_roles WHERE rolname=current_user) restricted,
     has_schema_privilege(current_user,'clean','USAGE') schema_usage,
@@ -109,9 +119,11 @@ export async function verifyP5EarlyDrawReadonlyAcl(pool:Pick<Pool,"connect">,exp
      !Number.isInteger(who.version)||who.version<160000||who.version>=170000)
    HOLD("WRONG_READONLY_ACL_IDENTITY");
   const verifiedTableCount=await verifyP5EarlyDrawObjectAcl(c,expectedRole);
+  const readiness=selectionPins?await readP5EarlyDrawSelection(c,selectionPins,who.now,true):null;
   await c.query("ROLLBACK");tx=false;
   return {status:"EXISTING_EARLY_DRAW_LOGIN_READONLY_ACL_PASS_NO_GO",actor:expectedRole,database:expectedDb,
-   pgVersion:who.version,verifiedTableCount,databaseWrites:0,providerCalls:0,phase6PaidGo:false};
+   pgVersion:who.version,verifiedTableCount,...(readiness?{prospectiveDrawReadiness:readiness}:{}),
+   databaseWrites:0,providerCalls:0,phase6PaidGo:false};
  }finally{
   if(tx)await c.query("ROLLBACK").catch(()=>{});
   c.release();
@@ -136,14 +148,56 @@ export function parseP5GitHubApprovedEarlyDrawContext(env:Env){
     env.V39_PHASE5_SOURCE_RIGHTS_APPROVED!=="1"||
     env.V39_PHASE6_PROCESS_ARMED!=="1")
   HOLD("NO_MAIN_ONLY_SIGNED_PHASE6_AUTH");
- const keys=[env.V39_P5_MANIFEST_SHA256,env.V39_P5_CALENDAR_HASH,
-  env.V39_P5_CONFIG_HASH,env.V39_P5_FRAME_HASH];
- if(!keys.every(x=>typeof x==="string"&&SHA.test(x)))
-  HOLD("UNPINNED_SCENE_HASHES");
- const {expectedRole,url}=parseEarlyDrawLogin(env);
+ const pins=readSelectionPins(env);
+ return {...pins,...parseEarlyDrawLogin(env)};
+}
+/** Shared signed-calendar census and selection. Both callers enter an
+ * acknowledged read-only repeatable-read transaction before this call. The
+ * read-only preflight never invokes the serializable draw writer. */
+export async function readP5EarlyDrawSelection(client:Pick<import("pg").PoolClient,"query">,ctx:EarlyDrawSelectionPins,observedAt:Date|string,readinessOnly=false){
+  const auth=await client.query(
+   "SELECT manifest_sha256,calendar_hash,config_hash,enabled,revoked_at_utc"+
+   " FROM clean.adb_phase6_authorization WHERE singleton_key=true"
+  );
+  const row=auth.rows[0];
+  if(auth.rowCount!==1||!row||typeof row.enabled!=="boolean"||
+     row.manifest_sha256!==ctx.manifest||
+     row.calendar_hash!==ctx.calendar||
+     row.config_hash!==ctx.config)
+   HOLD("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
+  const authorizationActive=row.enabled===true&&row.revoked_at_utc===null;
+  // Read-only readiness must be inspectable while intentionally disarmed.
+  // Never return an actionable selection when the DB authority is inactive.
+  // The actual writer uses the default strict path and still refuses.
+  if(!authorizationActive&&!readinessOnly)
+   HOLD("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
+  const calendar=await client.query(
+   "SELECT c.run_day_index,c.scheduled_start_utc,c.calendar_hash,"+
+   "c.config_hash,c.frame_hash,c.date_utc,"+
+   "COUNT(d.run_day_index)::integer AS draw_count"+
+   " FROM clean.adb_phase6_calendar_day c"+
+   " LEFT JOIN clean.adb_sampling_draw d"+
+   " ON d.run_day_index=c.run_day_index"+
+   " GROUP BY c.run_day_index,c.scheduled_start_utc,c.calendar_hash,"+
+   "c.config_hash,c.frame_hash,c.date_utc"+
+   " ORDER BY c.run_day_index"
+  );
+  const selected=selectP5GitHubNextEarlyDraw({
+   dbClockUtc:observedAt,
+   expectedCalendarSha256:ctx.calendar,
+   expectedConfigSha256:ctx.config,
+   expectedFrameSha256:ctx.frame,
+   // Exact separately approved code includes this prospective censoring policy.
+   allowLocalMissedDay:true,rows:calendar.rows as P5SchedulerDayRow[]
+  });
  return {
-  manifest:keys[0]!,calendar:keys[1]!,config:keys[2]!,
-  frame:keys[3]!,expectedRole,url
+  observedDbClockUtc:new Date(observedAt).toISOString(),
+  authorizationActive,
+  selection:authorizationActive?selected:null,
+  calendarCandidate:readinessOnly?selected:null,
+  drawDays:calendar.rows.map(row=>({runDayIndex:Number(row.run_day_index),
+   scheduledStartUtc:new Date(row.scheduled_start_utc).toISOString(),drawCount:Number(row.draw_count)})),
+  actualDrawCommittedByReadback:false,phase6PaidGo:false
  };
 }
 export async function runP5GitHubAutonomousEarlyDraw(
@@ -177,35 +231,8 @@ export async function runP5GitHubAutonomousEarlyDraw(
      who.restricted_login!==true||who.auth_update!==false||who.source_insert!==false||who.pre_insert!==false||who.draw_immutable!==true||
      who.ro!=="on"||who.replica!==false)
    HOLD("WRONG_READONLY_DATABASE_IDENTITY");
-  const auth=await client.query(
-   "SELECT manifest_sha256,calendar_hash,config_hash,enabled,revoked_at_utc"+
-   " FROM clean.adb_phase6_authorization WHERE singleton_key=true"
-  );
-  if(auth.rowCount!==1||auth.rows[0].enabled!==true||
-     auth.rows[0].revoked_at_utc!==null||
-     auth.rows[0].manifest_sha256!==ctx.manifest||
-     auth.rows[0].calendar_hash!==ctx.calendar||
-     auth.rows[0].config_hash!==ctx.config)
-   HOLD("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
-  const calendar=await client.query(
-   "SELECT c.run_day_index,c.scheduled_start_utc,c.calendar_hash,"+
-   "c.config_hash,c.frame_hash,c.date_utc,"+
-   "COUNT(d.run_day_index)::integer AS draw_count"+
-   " FROM clean.adb_phase6_calendar_day c"+
-   " LEFT JOIN clean.adb_sampling_draw d"+
-   " ON d.run_day_index=c.run_day_index"+
-   " GROUP BY c.run_day_index,c.scheduled_start_utc,c.calendar_hash,"+
-   "c.config_hash,c.frame_hash,c.date_utc"+
-   " ORDER BY c.run_day_index"
-  );
-  const selected=selectP5GitHubNextEarlyDraw({
-   dbClockUtc:who.now,
-   expectedCalendarSha256:ctx.calendar,
-   expectedConfigSha256:ctx.config,
-   expectedFrameSha256:ctx.frame,
-   // Exact separately approved code includes this prospective censoring policy.
-   allowLocalMissedDay:true,rows:calendar.rows as P5SchedulerDayRow[]
-  });
+  const {selection:selected}=await readP5EarlyDrawSelection(client,ctx,who.now);
+  if(!selected)HOLD("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
   await client.query("ROLLBACK");tx=false;
   client.release();client=undefined;
   if(selected.status==="NOT_DUE_OR_ALREADY_SELECTED"){
@@ -253,7 +280,7 @@ if(process.env.P5_EARLY_DRAW_READONLY_ENTRYPOINT==="1"){
  (async()=>{
   const ctx=parseP5EarlyDrawReadonlyContext(process.env);
   const pool=new Pool({connectionString:ctx.url,max:1,connectionTimeoutMillis:8000,query_timeout:15000});
-  try{console.log(JSON.stringify(await verifyP5EarlyDrawReadonlyAcl(pool,ctx.expectedRole)));}
+  try{console.log(JSON.stringify(await verifyP5EarlyDrawReadonlyAcl(pool,ctx.expectedRole,"neondb",ctx)));}
   finally{await pool.end();}
  })().catch(e=>{
   const s=String(e?.message??"");

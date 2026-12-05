@@ -8,7 +8,7 @@ on:
       confirm:
         type: string
         required: true
-        description: "Use exact approved draw confirmation, or VERIFY_EXISTING_EARLY_DRAW_LOGIN_READONLY_NO_GO"
+        description: "Use exact approved draw confirmation, or VERIFY_EXISTING_EARLY_DRAW_LOGIN_READONLY_NO_GO for ACL and prospective day/count readiness only"
       reviewed_main_sha:
         type: string
         required: false
@@ -58,11 +58,15 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '20', cache: npm}
       - run: npm ci --include=dev --no-audit --no-fund
-      - name: Verify only existing early draw login and ACL, no actual draw
+      - name: Verify existing early draw login, ACL and signed calendar readiness, no actual draw
         env:
           P5_EARLY_DRAW_READONLY_ENTRYPOINT: '1'
           V39_P5_EARLY_DRAW_DATABASE_URL: ${{ secrets.V39_P5_EARLY_DRAW_DATABASE_URL }}
           V39_P5_EARLY_DRAW_EFFECTIVE_ROLE: ${{ secrets.V39_P5_EARLY_DRAW_EFFECTIVE_ROLE }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_CALENDAR_HASH: ${{ secrets.V39_P5_CALENDAR_HASH }}
+          V39_P5_CONFIG_HASH: ${{ secrets.V39_P5_CONFIG_HASH }}
+          V39_P5_FRAME_HASH: ${{ secrets.V39_P5_FRAME_HASH }}
         run: npx --no-install tsx scripts/v39_phase5_github_six_slot_early_draw_owner_v39.ts
   gated-exact-early-parent:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.confirm != 'VERIFY_EXISTING_EARLY_DRAW_LOGIN_READONLY_NO_GO' }}

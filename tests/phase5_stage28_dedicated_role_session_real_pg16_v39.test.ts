@@ -1,4 +1,5 @@
-import {afterAll,describe,expect,it} from "vitest";
+import {afterAll,describe,expect,it,vi} from "vitest";
+import type {PoolClient} from "pg";
 import pg from "pg";
 import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS} from
  "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39";
@@ -33,6 +34,27 @@ describe.skipIf(!enabled)("Stage28 exact PG16 NOLOGIN role and SET privilege ses
    "has_table_privilege(current_user,'clean.phase5_fids_original_binding_v39','INSERT') AS source,"+
    "has_table_privilege(current_user,'clean.phase5_t24_postcommit_witness_v39','INSERT') AS witness");
   expect(acl.rows[0]).toMatchObject({pre:true,source:false,witness:false});
+ });
+ it("one pre-switch catalog request preserves separate post-switch ACL validation",async()=>{
+  const p=pool("pre");
+  let statements:()=>unknown[]=()=>[];
+  p.once("connect",(client:PoolClient)=>{
+   const spy=vi.spyOn(client,"query");
+   statements=()=>spy.mock.calls.map(call=>call[0]);
+  });
+  const adapter=makeP5Stage28DedicatedRolePool(p,{
+   group:"pre",reviewedDedicatedLogin:"phase5_stage28_pre_ci",
+   forbiddenApplicationLogin:"phase5_runtime_app_ci"
+  });
+  const sql="SELECT current_user AS actor";
+  expect((await adapter.query(sql)).rows[0].actor).toBe(P5_STAGE28_GROUPS.pre);
+  const calls=statements();
+  expect(calls).toHaveLength(4);
+  expect(calls[0]).toEqual(expect.stringContaining("AS direct_memberships"));
+  expect(calls[0]).toEqual(expect.stringContaining("AS reachable_groups"));
+  expect(calls[1]).toBe("SET ROLE "+P5_STAGE28_GROUPS.pre);
+  expect(calls[2]).toEqual(expect.stringContaining("can_directly_write_paid_attempt"));
+  expect(calls[3]).toBe(sql);
  });
  it("source login can only SET source role, no PRE or witness writes",async()=>{
   const p=pool("source");
