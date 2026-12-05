@@ -313,6 +313,35 @@ test("T104 custody cannot skip an earlier unsigned prospective conditional day",
  f.calendar[4].config_hash=ctx.p.configSha256;
  assert.equal(run().prospective.runDayIndex,6);
 });
+test("S008 T104 future custody reuses the calendar/index census and refuses every earlier scope drift",()=>{
+ const f=fixture(),e=custodyEnv({...f.env,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"HKcode22",
+  P6_NONPAID_SOURCE_CONFIRM:"VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER",P6_NONPAID_SOURCE_REQUESTED_DAY:"31"});
+ const ctx=admitP6NonpaidSourceDayGithub(e),plans=loadP6ReviewedDayPlans(ctx,f.read);
+ for(let day=5;day<31;day++){
+  f.indexes[day-1].claim_n=1;f.indexes[day-1].index_n=1;
+ }
+ // The earlier-day validations must not recreate either full metadata map.
+ let calendarScans=0,indexScans=0;
+ const calendar=new Proxy(f.calendar,{get(o,k,r){
+  if(k==="map")calendarScans++;return Reflect.get(o,k,r);
+ }});
+ const indexes=new Proxy(f.indexes,{get(o,k,r){
+  if(k==="map")indexScans++;return Reflect.get(o,k,r);
+ }});
+ const run=()=>projectP6ConditionalPolicyCustody(ctx,plans,calendar,indexes,iso(now),0,e);
+ assert.equal(run().prospective.runDayIndex,31);
+ assert.equal(calendarScans,1);assert.equal(indexScans,1);
+ for(const day of [5,17,30]){
+  const row=f.indexes[day-1];row.index_n=0;
+  assert.throws(run,/CONDITIONAL_CUSTODY_EARLIER_UNSIGNED_PROSPECTIVE_DAY/);
+  row.index_n=1;
+  const c=f.calendar[day-1];c.config_hash=sha("9");
+  assert.throws(run,/ACTUAL_DAY_PLAN_OR_INDEX_STATE_DRIFT/);
+  c.config_hash=ctx.p.configSha256;
+ }
+ f.indexes[0].run_day_index=2;
+ assert.throws(run,/INCOMPLETE_ACTUAL_CALENDAR_OR_INDEX_METADATA/);
+});
 test("T105 custody accounts for the nested day-append conditional scope",()=>{
  const f=fixture(),e=custodyEnv({...f.env,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"HKcode22",
   P6_NONPAID_SOURCE_CONFIRM:"VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER",P6_NONPAID_SOURCE_REQUESTED_DAY:"5"});

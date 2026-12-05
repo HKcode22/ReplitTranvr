@@ -378,12 +378,21 @@ export function loadP6ReviewedDayPlans(ctx,read=readFileSync){
 }
 /** Actual DB clock, no selection of airports or guessed calendar date. */
 export function selectP6NonpaidSourceDay(ctx,plans,calendar,indexRows,observedUtc){
- const now=utc(observedUtc),minimum=ctx.reviewed.minimumPreparationLeadMinutes*60000,
-  maximum=ctx.reviewed.maximumPreparationLookaheadMinutes*60000;
- if(!Array.isArray(calendar)||calendar.length!==31||new Set(calendar.map(x=>x.run_day_index)).size!==31||
-  !Array.isArray(indexRows)||indexRows.length!==31||new Set(indexRows.map(x=>x.run_day_index)).size!==31)
+ const now=utc(observedUtc);
+ return selectP6DayFromMetadata(ctx,plans,daySelectionMetadata(calendar,indexRows),now);
+}
+// A single census and lookup shared by selection and earlier-day custody
+// checks. Every relevant plan still passes the exact existing validator.
+function daySelectionMetadata(calendar,indexRows){
+ if(!Array.isArray(calendar)||calendar.length!==31||!Array.isArray(indexRows)||indexRows.length!==31)
   hold("INCOMPLETE_ACTUAL_CALENDAR_OR_INDEX_METADATA");
  const byDay=new Map(calendar.map(x=>[x.run_day_index,x])),indexes=new Map(indexRows.map(x=>[x.run_day_index,x]));
+ if(byDay.size!==31||indexes.size!==31)hold("INCOMPLETE_ACTUAL_CALENDAR_OR_INDEX_METADATA");
+ return {byDay,indexes};
+}
+function selectP6DayFromMetadata(ctx,plans,{byDay,indexes},now){
+ const minimum=ctx.reviewed.minimumPreparationLeadMinutes*60000,
+  maximum=ctx.reviewed.maximumPreparationLookaheadMinutes*60000;
  let tooLate=0,missingDraw=0,alreadyIndexed=0;const eligible=[];
  // Content-free operational evidence, separate from provider or flight
  // outcomes. A past first-request deadline is not a valid backfill window.
@@ -397,9 +406,9 @@ export function selectP6NonpaidSourceDay(ctx,plans,calendar,indexRows,observedUt
      !Number.isSafeInteger(i.claim_n)||i.claim_n<0||i.claim_n>1||
      !Number.isSafeInteger(i.index_n)||i.index_n<0||i.index_n>1024)
    hold("ACTUAL_DAY_PLAN_OR_INDEX_STATE_DRIFT");
-  const lead=utc(plan.firstRequestUtc)-now;
+  const first=utc(plan.firstRequestUtc),lead=first-now;
   const deadline={runDayIndex:plan.runDayIndex,firstRequestUtc:plan.firstRequestUtc,
-   preparationDeadlineUtc:new Date(utc(plan.firstRequestUtc)-minimum).toISOString()};
+   preparationDeadlineUtc:new Date(first-minimum).toISOString()};
   // Completed genesis metadata must not be called a missed preparation
   // simply because its first request is now close or in the past.
   const indexed=i.claim_n===1&&i.index_n>=1;
@@ -411,7 +420,7 @@ export function selectP6NonpaidSourceDay(ctx,plans,calendar,indexRows,observedUt
    continue;
   }
   if(lead>maximum){
-   if(!indexed)futurePreparation.push({...deadline,preparationOpensUtc:new Date(utc(plan.firstRequestUtc)-maximum).toISOString(),
+   if(!indexed)futurePreparation.push({...deadline,preparationOpensUtc:new Date(first-maximum).toISOString(),
     drawCount:c.draw_n,genesisState:i.claim_n===0&&i.index_n===0?"ABSENT": "PARTIAL_REQUIRES_REVIEW"});
    continue;
   }
@@ -493,17 +502,18 @@ export function projectP6ConditionalPolicyCustody(ctx,plans,calendar,indexRows,o
  if(ctx.mode!=="conditional_custody"||!Number.isSafeInteger(ctx.requestedDay)||ctx.requestedDay<5||ctx.requestedDay>31||
     plans.length!==31||!Number.isSafeInteger(preparedCount)||preparedCount<0)
   hold("CONDITIONAL_CUSTODY_SCOPE");
- const selected=selectP6NonpaidSourceDay(ctx,plans,calendar,indexRows,observedUtc);
+ const now=utc(observedUtc),metadata=daySelectionMetadata(calendar,indexRows);
+ const selected=selectP6DayFromMetadata(ctx,plans,metadata,now);
  const day=selected.nextFuturePreparation;
- if(!day||day.runDayIndex!==ctx.requestedDay||day.genesisState!=="ABSENT"||preparedCount!==0||utc(observedUtc)>=utc(day.preparationOpensUtc))
+ if(!day||day.runDayIndex!==ctx.requestedDay||day.genesisState!=="ABSENT"||preparedCount!==0||now>=utc(day.preparationOpensUtc))
   hold("CONDITIONAL_CUSTODY_NOT_UNSIGNED_BEFORE_PREPARATION");
  // The requested day selector is intentionally scoped for ordinary manual
  // preparation. Commissioning instead needs the next unsigned prospective
  // conditional day, not a caller-selected later day which skips one.
- for(const earlier of plans.filter(x=>x.runDayIndex>=5&&x.runDayIndex<ctx.requestedDay&&utc(x.firstRequestUtc)>utc(observedUtc))){
+ for(const earlier of plans.filter(x=>x.runDayIndex>=5&&x.runDayIndex<ctx.requestedDay&&utc(x.firstRequestUtc)>now)){
   const earlierCtx={requestedDay:earlier.runDayIndex,p:ctx.p,reviewed:ctx.reviewed};
-  selectP6NonpaidSourceDay(earlierCtx,plans,calendar,indexRows,observedUtc);
-  const prior=indexRows.find(x=>x.run_day_index===earlier.runDayIndex);
+  selectP6DayFromMetadata(earlierCtx,[earlier],metadata,now);
+  const prior=metadata.indexes.get(earlier.runDayIndex);
   if(prior?.claim_n!==1||prior.index_n<1)hold("CONDITIONAL_CUSTODY_EARLIER_UNSIGNED_PROSPECTIVE_DAY");
  }
  const p=ctx.p,q=ctx.q,v=p.nativeLaterReview;
