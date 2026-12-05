@@ -12,7 +12,7 @@ import {assertP6ConditionalT24MetadataReader} from "./phase6LaterT24EvidenceBatc
 import {preflightPhase7ConditionalT6ScopedReader} from "./phase7PostScopedGroup_v39";
 import {assertPhase7DerivedStorageActor,hashPhase7DurableCandidate as hash} from "./phase7DurableDerivedBundleCandidate_v39";
 import {readP6ActualConditionalPreGroup,type P6ConditionalPreGroupInput,type P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleReceiptProducer_v39";
-import {readP6ActualStandaloneT6PreGroup,issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope,type P6StandaloneT6PreGroupInput,type P6StandaloneT6ActualPostVerificationInput} from "./phase6StandaloneT6PostReceiptProducer_v39";
+import {readP6ActualStandaloneT6PreGroup,issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope,type P6StandaloneT6PreGroupInput,type P6StandaloneT6ActualPostVerificationInput,type P6StandaloneT6VerifiedPostIssue} from "./phase6StandaloneT6PostReceiptProducer_v39";
 import {readP6StandaloneT6SchedulePolicy,requireP6StandaloneT6PreReviewResult,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
 import type {P6ConditionalPreSourceScope} from "./phase6ConditionalScheduleReceipts_v39";
 import {readP6ConditionalPostBinding,readP6StandaloneT6PostBinding} from "./phase6ConditionalPostRequestBinding_v39";
@@ -174,6 +174,26 @@ export async function preflightP7ConditionalBundleStore(writer:Pool,reader:Pool,
 }
 export type P6ConditionalPostReviewTransport={preflight():Promise<void>;issue(scope:P6PostCommittedScope,prePacketBytes:Buffer):Promise<P6ConditionalPostReviewEnvelope>;
  issueStandalone?(scope:P6PostCommittedScope):Promise<P6StandaloneT6PairWire>};
+/** Actual live and recovery consumer handoff. The watermark clock was
+ * read BEFORE invoking the independent reviewer. It cannot authenticate
+ * a later signed review. Observe the same restricted database AFTER
+ * receipt transport, before signature/freshness verification, and require
+ * the receiver's own completed SOURCE/group read to follow that clock.
+ * No caller-supplied signed time, process clock or renewed window. */
+export async function receiveP6StandaloneT6PostReview(input:{
+ source:Parameters<typeof readP7RestrictedSourceClock>[0];watermarkObservedAtUtc:string;
+ issue:()=>Promise<P6StandaloneT6PairWire>;
+ verify:(envelope:P6StandaloneT6PairWire,nowUtc:string)=>Promise<P6StandaloneT6VerifiedPostIssue>;
+}){
+ const before=Date.parse(input.watermarkObservedAtUtc);
+ if(!Number.isFinite(before)||new Date(before).toISOString()!==input.watermarkObservedAtUtc)hold("STANDALONE_REVIEW_HANDOFF_CLOCK");
+ const envelope=await input.issue(),receiverClock=await readP7RestrictedSourceClock(input.source),received=Date.parse(receiverClock);
+ if(!Number.isFinite(received)||received<before)hold("STANDALONE_REVIEW_HANDOFF_CLOCK");
+ const verified=await input.verify(envelope,receiverClock);
+ const completed=Date.parse(verified.privateSourceEvidence.observedDbClockUtc);
+ if(!Number.isFinite(completed)||completed<received||completed-received>120000)hold("STANDALONE_REVIEW_RECEIVER_CLOCK");
+ return verified;
+}
 export function assertP6ConditionalCommittedRecoveryScope(e:NodeJS.ProcessEnv,scope:P6PostCommittedScope){
  if(e.P6_PHASE7_POST_RECOVERY_CONFIRM!=="RECOVER_EXACT_COMMITTED_POST_NO_PROVIDER"||e.V39_PHASE6_PROCESS_ARMED!=="0"||
   scope.packet.githubRunId!==e.P6_PHASE7_ORIGINAL_POST_RUN_ID||scope.packet.githubRunId===e.GITHUB_RUN_ID||
@@ -215,8 +235,9 @@ export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packe
    if(standalone){
     const b=readP6StandaloneT6PostBinding(packet,r.compiled,clock,scope.packet.githubRunId),issueStandalone=transport.issueStandalone;
     if(!issueStandalone)hold("STANDALONE_REVIEWER_TRANSPORT_REQUIRED");
-    const envelope=await issueStandalone!(scope),issued=await r.verifyStandalonePostEnvelope({trust:b.trust,envelope,nowUtc:clock,
-     committedPost:scope,prePacketBytes:b.prePacketBytes,page:b.page});
+    const issued=await receiveP6StandaloneT6PostReview({source:r.source,watermarkObservedAtUtc:clock,
+     issue:()=>issueStandalone!(scope),verify:(envelope,nowUtc)=>r.verifyStandalonePostEnvelope({trust:b.trust,envelope,nowUtc,
+      committedPost:scope,prePacketBytes:b.prePacketBytes,page:b.page})});
     const settled=await settleP7StandaloneT6ConditionalSchedule({trust:b.trust,issued,committedPost:scope,contract:r.compiled.prePolicy.contract,
      profile:r.compiled.prePolicy.profile,bundleWriter:writer,bundleReader:reader});
     if(settled.conditionalObserved!==1||settled.physicalObserved!==0)hold("EXACT_STANDALONE_T6_READBACK");

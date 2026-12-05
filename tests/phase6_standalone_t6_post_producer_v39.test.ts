@@ -21,7 +21,7 @@ vi.mock("../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39",async
 import {issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope,
  requireP6StandaloneT6ActualPostIssue,readP6ActualStandaloneT6PreGroup} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {bindP6StandaloneT6PlanningSourceScope,verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
-import {issueP6StandaloneT6PostRoleReview} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {issueP6StandaloneT6PostRoleReview,receiveP6StandaloneT6PostReview} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
@@ -173,6 +173,23 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   expect(settled).toMatchObject({status:"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",databaseWrites:1,insertAttempts:1,independentlyReadBack:true,
    conditionalObserved:1,physicalObserved:0,providerCalls:0});
   expect(insertCount).toBe(1);expect(stored.bundle_sha256).toMatch(/^[a-f0-9]{64}$/);expect(stored.payload_bytes).toBeInstanceOf(Buffer);
+ });
+ it("uses the actual post-review receiver clock, never the earlier watermark clock",async()=>{
+  const f=fixture(),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()},
+   input={...f,sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"};
+  const watermarkObservedAtUtc=stamp("14:00"),issue=vi.fn(async()=>privateP6StandaloneT6ActualPostEnvelope(await issueP6StandaloneT6PostReceipt(input))),
+   verify=vi.fn((envelope:ReturnType<typeof privateP6StandaloneT6ActualPostEnvelope>,nowUtc:string)=>verifyP6StandaloneT6ActualPostEnvelope({...input,envelope,nowUtc}));
+  mocks.readClock.mockImplementation(async()=>{expect(issue).toHaveBeenCalledTimes(1);return f.audit.observedDbClockUtc});
+  const verified=await receiveP6StandaloneT6PostReview({source:sourcePool,watermarkObservedAtUtc,issue,verify});
+  expect(verify).toHaveBeenCalledWith(expect.anything(),f.audit.observedDbClockUtc);
+  expect(verified.status).toBe("STANDALONE_T6_POST_ENVELOPE_VERIFIED_FROM_ACTUAL_SOURCE_AND_SCOPED_TASK");
+  mocks.readClock.mockResolvedValue("2035-11-25T13:59:59.999Z");verify.mockClear();
+  await expect(receiveP6StandaloneT6PostReview({source:sourcePool,watermarkObservedAtUtc,issue,verify})).rejects.toThrow("STANDALONE_REVIEW_HANDOFF_CLOCK");
+  expect(verify).not.toHaveBeenCalled();
+  // Use a valid signed wire with a fresh receiver observation, but regress
+  // its subsequent independent SOURCE/group reads behind that observation.
+  mocks.readClock.mockResolvedValue("2035-11-25T14:00:02.000Z");
+  await expect(receiveP6StandaloneT6PostReview({source:sourcePool,watermarkObservedAtUtc,issue,verify})).rejects.toThrow("STANDALONE_REVIEW_RECEIVER_CLOCK");
  });
  it("refuses a changed original Stage14 packet before either protected read",async()=>{
   const f=fixture(),changed=Buffer.from(f.prePacketBytes);changed[changed.length-2]^=1;

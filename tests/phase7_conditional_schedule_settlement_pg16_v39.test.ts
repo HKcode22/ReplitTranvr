@@ -20,6 +20,8 @@ import {inspectV0116,installV0116Once} from "../scripts/v39_phase5b_v0116_owner_
 import {issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
+import {receiveP6StandaloneT6PostReview} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {readP7RestrictedSourceClock} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
 import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
 import {p5V0083FuturePostReservationSha256,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 
@@ -353,8 +355,19 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
    await q("UPDATE clean.phase5_cd_pre_task_v39 SET packet_sha256=$1 WHERE verified_snapshot_id=$2",[sha("different task"),snapshot]);
    await expect(issueP6StandaloneT6PostReceipt(input)).rejects.toThrow("SIGNED_TASK_PACKET_OR_RECEIPT_MISMATCH");
    await q("UPDATE clean.phase5_cd_pre_task_v39 SET packet_sha256=$1 WHERE verified_snapshot_id=$2",[f.stage14TaskPacketSha256,snapshot]);
-   const issued=await issueP6StandaloneT6PostReceipt(input),envelope=JSON.parse(JSON.stringify(privateP6StandaloneT6ActualPostEnvelope(issued)));
-   const verified=await verifyP6StandaloneT6ActualPostEnvelope({...input,envelope,nowUtc:issued.privateSourceEvidence.observedDbClockUtc});
+   // Exercise the same handoff used by the actual protected consumer.
+   // A real short delay establishes that the independently signed clock
+   // comes AFTER the pre-review database observation, without changing the DB clock.
+   const watermarkObservedAtUtc=await readP7RestrictedSourceClock(sourcePool);
+   const verified=await receiveP6StandaloneT6PostReview({source:sourcePool,watermarkObservedAtUtc,issue:async()=>{
+    await owner.query("SELECT pg_sleep(0.025)");
+    const issued=await issueP6StandaloneT6PostReceipt(input),
+     envelope=JSON.parse(JSON.stringify(privateP6StandaloneT6ActualPostEnvelope(issued)));
+    expect(Date.parse(issued.privateSourceEvidence.observedDbClockUtc)).toBeGreaterThan(Date.parse(watermarkObservedAtUtc));
+    await expect(verifyP6StandaloneT6ActualPostEnvelope({...input,envelope,nowUtc:watermarkObservedAtUtc})).rejects.toThrow("POLICY_OR_LIVE_SCOPE");
+    return envelope;
+   },verify:(envelope,nowUtc)=>verifyP6StandaloneT6ActualPostEnvelope({...input,envelope,nowUtc})});
+   console.log("F042_REAL_PG16_POST_REVIEW_TRANSPORT_FRESH_RECEIVER_CLOCK_PASS");
    const before={sourceReads,groupReads};
    expect(before.sourceReads).toBeGreaterThanOrEqual(8);expect(before.groupReads).toBeGreaterThanOrEqual(2);
    expect(verified.privatePair.privatePostReceipt.observation.sourceBodySha256).toBe(sha(body));
