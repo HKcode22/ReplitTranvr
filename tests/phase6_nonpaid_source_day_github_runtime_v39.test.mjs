@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {requireHostedDay8PausedScope,requireHostedDay8StagedClaimScope} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
-import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,conditionalPreparedRead,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM}
+import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,readP6NonpaidCalendarSnapshot,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex"),sha=c=>c.repeat(64),code="f".repeat(40);
 const fp=k=>h(k.export({format:"der",type:"spki"}));
@@ -208,38 +208,62 @@ test("T102 protected future conditional custody is explicit owner-only, no publi
  assert.throws(()=>projectP6ConditionalPolicyCustody(ctx,plans,f.calendar,f.indexes,iso(now),0,e),/CONDITIONAL_CUSTODY_NOT_UNSIGNED/);
 });
 
-test("T103 conditional custody refuses uncertain transaction cleanup and discards the client",async()=>{
- const ctx={trust:{manifestSha256:sha("a")},requestedDay:5};
- function fake(failAt=[]){
-  const statements=[],releases=[];
+test("S008/S037 T103 calendar and conditional custody share one prepare-role snapshot and refuse uncertain cleanup",async()=>{
+ const ctx={mode:"conditional_custody",trust:{manifestSha256:sha("a")},requestedDay:5};
+ const calendar=[{run_day_index:5}],count={prepared:0,observed:iso(now+1000),ro:"on"};
+ function fake(failAt=[],patch={}){
+  const statements=[],releases=[];let connects=0;
   const client={async query(sql,args){
-   const step=sql.startsWith("BEGIN")?"begin":sql.startsWith("SET LOCAL")?"timeout":sql.startsWith("SELECT")?"read":sql==="ROLLBACK"?"rollback":"unexpected";
+   const step=sql.startsWith("BEGIN")?"begin":sql.startsWith("SET LOCAL")?"timeout":
+    sql.includes("AS now")?"clock":sql.includes("FROM clean.adb_phase6_calendar_day")?"calendar":
+    sql.includes("FROM clean.phase5_fids_allowed_query_v39")?"prepared":sql==="ROLLBACK"?"rollback":"unexpected";
    statements.push(step);
    if(failAt.includes(step))throw Error("injected "+step);
-   if(step==="read"){
+   if(step==="clock")return {rowCount:1,rows:[{now:iso(now),ro:"on",...patch.clock}]};
+   if(step==="calendar")return {rowCount:1,rows:calendar};
+   if(step==="prepared"){
     assert.deepEqual(args,[ctx.trust.manifestSha256,ctx.requestedDay]);
-    return {rowCount:1,rows:[{prepared:0,observed:iso(now),ro:"on"}]};
+    return {rowCount:1,rows:[{...count,...patch.prepared}]};
    }
   },release(destroy){releases.push(destroy===true?"discard":"reuse");}};
-  return {pool:{async connect(){return client;}},statements,releases};
+  return {pool:{async connect(){connects++;return client;}},statements,releases,connects:()=>connects};
  }
  let x=fake();
- assert.deepEqual(await conditionalPreparedRead(x.pool,ctx),{count:0,clock:iso(now)});
- assert.deepEqual(x.statements,["begin","timeout","read","rollback"]);assert.deepEqual(x.releases,["reuse"]);
+ assert.deepEqual(await readP6NonpaidCalendarSnapshot(x.pool,ctx),{calendar,clock:iso(now),prepared:{count:0,clock:iso(now+1000)}});
+ assert.deepEqual(x.statements,["begin","timeout","clock","calendar","prepared","rollback"]);
+ assert.equal(x.connects(),1);assert.deepEqual(x.releases,["reuse"]);
+ x=fake();
+ assert.deepEqual(await readP6NonpaidCalendarSnapshot(x.pool,{mode:"manual"}),{calendar,clock:iso(now),prepared:null});
+ assert.deepEqual(x.statements,["begin","timeout","clock","calendar","rollback"]);
+ assert.equal(x.connects(),1);assert.deepEqual(x.releases,["reuse"]);
  x=fake(["rollback"]);
- await assert.rejects(conditionalPreparedRead(x.pool,ctx),/CONDITIONAL_CUSTODY_ROLLBACK_UNVERIFIED/);
- assert.deepEqual(x.statements,["begin","timeout","read","rollback"]);assert.deepEqual(x.releases,["discard"]);
+ await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,ctx),/CONDITIONAL_CUSTODY_ROLLBACK_UNVERIFIED/);
+ assert.deepEqual(x.statements,["begin","timeout","clock","calendar","prepared","rollback"]);assert.deepEqual(x.releases,["discard"]);
  x=fake(["begin"]);
- await assert.rejects(conditionalPreparedRead(x.pool,ctx),/injected begin/);
+ await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,ctx),/injected begin/);
  assert.deepEqual(x.statements,["begin"]);assert.deepEqual(x.releases,["discard"]);
- for(const step of ["timeout","read"]){
+ for(const step of ["timeout","clock","calendar","prepared"]){
   x=fake([step]);
-  await assert.rejects(conditionalPreparedRead(x.pool,ctx),new RegExp("injected "+step));
+  await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,ctx),new RegExp("injected "+step));
   assert.equal(x.statements.at(-1),"rollback");assert.deepEqual(x.releases,["reuse"]);
   x=fake([step,"rollback"]);
-  await assert.rejects(conditionalPreparedRead(x.pool,ctx),/CONDITIONAL_CUSTODY_ROLLBACK_UNVERIFIED/);
-  assert.equal(x.statements.at(-1),"rollback");assert.deepEqual(x.releases,["discard"]);
+  await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,ctx),/CONDITIONAL_CUSTODY_ROLLBACK_UNVERIFIED/);
+  assert.equal(x.statements.filter(s=>s==="rollback").length,1);assert.deepEqual(x.releases,["discard"]);
  }
+ for(const [patch,error] of [
+  [{clock:{ro:"off"}},/NO_ACTUAL_CALENDAR_READONLY/],
+  [{prepared:{ro:"off"}},/CONDITIONAL_CUSTODY_PREPARED_READ/],
+  [{prepared:{prepared:null}},/CONDITIONAL_CUSTODY_PREPARED_READ/],
+  [{prepared:{observed:iso(now-1)}},/CONDITIONAL_CUSTODY_CLOCK_DRIFT/],
+  [{prepared:{observed:iso(now+120001)}},/CONDITIONAL_CUSTODY_CLOCK_DRIFT/]
+ ]){
+  x=fake([],patch);
+  await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,ctx),error);
+  assert.equal(x.statements.at(-1),"rollback");assert.deepEqual(x.releases,["reuse"]);
+ }
+ x=fake(["rollback"]);
+ await assert.rejects(readP6NonpaidCalendarSnapshot(x.pool,{mode:"manual"}),/CALENDAR_ROLLBACK_UNVERIFIED/);
+ assert.deepEqual(x.releases,["discard"]);
 });
 
 test("T104 custody cannot skip an earlier unsigned prospective conditional day",()=>{

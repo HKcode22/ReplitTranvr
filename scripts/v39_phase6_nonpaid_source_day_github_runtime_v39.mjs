@@ -432,18 +432,41 @@ export function selectP6NonpaidSourceDay(ctx,plans,calendar,indexRows,observedUt
   nextFuturePreparation:futurePreparation.sort((a,b)=>a.firstRequestUtc.localeCompare(b.firstRequestUtc)||a.runDayIndex-b.runDayIndex)[0]??null,
   futureOutsideLookaheadCount:futurePreparation.length};
 }
-async function calendarRead(restricted,ctx){
- const c=await restricted.connect();
+/** One prepare-role read-only snapshot for calendar and, only during
+ * conditional custody, the requested day's prepared count. The independent
+ * private index reader remains a separate role and snapshot. */
+export async function readP6NonpaidCalendarSnapshot(restricted,ctx){
+ const c=await restricted.connect(),conditional=ctx.mode==="conditional_custody";
+ let tx=false;
  try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
   await c.query("SET LOCAL statement_timeout='12000ms'");
   const clock=(await c.query("SELECT clock_timestamp() AS now, current_setting('transaction_read_only') AS ro")).rows[0];
   if(clock?.ro!=="on")hold("NO_ACTUAL_CALENDAR_READONLY");
+  const clockUtc=new Date(clock.now).toISOString();
   const rs=await c.query("SELECT c.run_day_index,c.scheduled_start_utc,c.calendar_hash,c.config_hash,c.frame_hash,"+
    "(SELECT count(*)::int FROM clean.adb_sampling_draw d WHERE d.run_day_index=c.run_day_index) AS draw_n "+
    "FROM clean.adb_phase6_calendar_day c ORDER BY run_day_index LIMIT 32");
-  await c.query("ROLLBACK");return{calendar:rs.rows,clock:new Date(clock.now).toISOString()};
- }finally{c.release();}
+  let prepared=null;
+  if(conditional){
+   const z=await c.query("SELECT count(*)::int AS prepared,clock_timestamp() AS observed,current_setting('transaction_read_only') AS ro FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1 AND run_day_index=$2",[ctx.trust.manifestSha256,ctx.requestedDay]);
+   const r=z.rows[0];
+   if(z.rowCount!==1||r?.ro!=="on"||!Number.isSafeInteger(r.prepared)||r.prepared<0)hold("CONDITIONAL_CUSTODY_PREPARED_READ");
+   const observed=new Date(r.observed).toISOString();
+   if(utc(observed)<utc(clockUtc)||utc(observed)-utc(clockUtc)>120000)hold("CONDITIONAL_CUSTODY_CLOCK_DRIFT");
+   prepared={count:r.prepared,clock:observed};
+  }
+  return {calendar:rs.rows,clock:clockUtc,prepared};
+ }finally{
+  // BEGIN might have executed without acknowledgement. Never reuse that
+  // connection, and do not return a receipt until rollback is acknowledged.
+  if(!tx)c.release(true);
+  else{
+   try{await c.query("ROLLBACK");}
+   catch{c.release(true);hold(conditional?"CONDITIONAL_CUSTODY_ROLLBACK_UNVERIFIED":"CALENDAR_ROLLBACK_UNVERIFIED");}
+   c.release();
+  }
+ }
 }
 async function indexRead(reader,ctx){
  let tx=false;
@@ -531,27 +554,6 @@ export function projectP6ConditionalPolicyCustody(ctx,plans,calendar,indexRows,o
   actualConditionalPolicyInstalledVerified:false,actualConditionalPreCommitVerified:false,
   providerCalls:0,databaseWrites:0,githubWrites:0,signaturesIssued:0,phase6PaidGo:false});
 }
-export async function conditionalPreparedRead(restricted,ctx){
- const c=await restricted.connect();let tx=false;
- try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
-  await c.query("SET LOCAL statement_timeout='12000ms'");
-  const z=await c.query("SELECT count(*)::int AS prepared,transaction_timestamp() AS observed,current_setting('transaction_read_only') AS ro FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1 AND run_day_index=$2",[ctx.trust.manifestSha256,ctx.requestedDay]);
-  const r=z.rows[0];
-  if(z.rowCount!==1||r?.ro!=="on"||!Number.isSafeInteger(r.prepared)||r.prepared<0)hold("CONDITIONAL_CUSTODY_PREPARED_READ");
-  return {count:r.prepared,clock:new Date(r.observed).toISOString()};
- }finally{
-  // An unacknowledged BEGIN or ROLLBACK leaves transaction state unknown.
-  // Discard the pooled connection; never emit a successful custody receipt
-  // if the read-only transaction's cleanup could not be confirmed.
-  if(!tx)c.release(true);
-  else{
-   try{await c.query("ROLLBACK");}
-   catch{c.release(true);hold("CONDITIONAL_CUSTODY_ROLLBACK_UNVERIFIED");}
-   c.release();
-  }
- }
-}
 /** One explicit owner-approved incident using existing protected credentials.
  * The existing daily reviewer signs the exact late fixed registration scope
  * under the successor code pin. No new key, credential or paid dispatch. */
@@ -610,10 +612,10 @@ export async function runP6NonpaidSourceDayGithub(env){
  try{
   await reader.connect();
   await reader.query("SET ROLE phase6_private_frozen_reader_v39");
-  const c=await calendarRead(restricted,ctx),i=await indexRead(reader,ctx);
+  const c=await readP6NonpaidCalendarSnapshot(restricted,ctx),i=await indexRead(reader,ctx);
   if(Math.abs(utc(c.clock)-utc(i.now))>120000)hold("CROSS_SNAPSHOT_DB_CLOCK_DRIFT");
   if(ctx.mode==="conditional_custody"){
-   const count=await conditionalPreparedRead(restricted,ctx);
+   const count=c.prepared;
    if(Math.abs(utc(count.clock)-utc(i.now))>120000)hold("CONDITIONAL_CUSTODY_CLOCK_DRIFT");
    const receipt=projectP6ConditionalPolicyCustody(ctx,plans,c.calendar,i.rows,count.clock,count.count,env);
    const reviewSha256=env.P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256;
