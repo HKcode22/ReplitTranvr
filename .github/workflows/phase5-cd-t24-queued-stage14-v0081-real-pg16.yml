@@ -189,13 +189,22 @@ jobs:
              !/^phase5_p5_source_login_20261108$/.test(decodeURIComponent(u.username))||
              u.searchParams.getAll("sslmode").length!==1||!["require","verify-full"].includes(u.searchParams.get("sslmode"))||
              [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k))||
-             (u.searchParams.has("channel_binding")&&u.searchParams.get("channel_binding")!=="require"))
+             (u.searchParams.has("channel_binding")&&
+              (u.searchParams.getAll("channel_binding").length!==1||u.searchParams.get("channel_binding")!=="require")))
             throw Error("HOLD_V0125_PROTECTED_SOURCE_URL");
+          const channelBindingRequired=u.searchParams.get("channel_binding")==="require";
+          u.searchParams.delete("channel_binding");
           u.searchParams.set("sslmode","verify-full");
-          const client=new Client({connectionString:u.toString(),connectionTimeoutMillis:8000,query_timeout:15000,application_name:"phase5b_v0125_protected_readback"});
+          const client=new Client({connectionString:u.toString(),enableChannelBinding:channelBindingRequired,connectionTimeoutMillis:8000,query_timeout:15000,application_name:"phase5b_v0125_protected_readback"});
+          let negotiatedMechanism;
+          if(channelBindingRequired)client.connection.prependOnceListener("authenticationSASLFinal",()=>{
+            negotiatedMechanism=client.saslSession?.mechanism;
+          });
           let rollback=false;
           try{
             await client.connect();
+            if(channelBindingRequired&&negotiatedMechanism!=="SCRAM-SHA-256-PLUS")
+              throw Error("HOLD_V0125_PROTECTED_CHANNEL_BINDING");
             await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
             const q=await client.query(`
               WITH ns AS (
