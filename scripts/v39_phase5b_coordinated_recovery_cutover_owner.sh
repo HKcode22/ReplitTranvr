@@ -13,6 +13,7 @@ ROLD=879494843b02699ef3e3bebd0acd8f6ddf9551d0
 RH=b2dec744491d5438a8041adc38f74d9fcc9f3b64
 H="${2:-}"
 ENV=phase6-protected-runtime
+# Immutable historical fixed-release path only; current owner recovery uses exact H.
 B=9bc4bb025830c0e83602a6ced8005e443b5710c5
 stage=ADMISSION
 hold(){ echo "HOLD_P5B_COORDINATED_CUTOVER stage=$stage reason=$1" >&2;exit 2; }
@@ -113,18 +114,37 @@ guard_baseline_scope(){
   fi
  done
 }
+# BEGIN EXACT RELEASE FETCH
+generic_fetch(){
+ local path="$1" dest="$2" meta blob
+ meta="$(gh api "repos/$R/contents/$path?ref=$H")" || hold RELEASE_HELPER_UNAVAILABLE
+ blob="$(jq -er --arg p "$path" '
+ select(.type=="file" and .path==$p and .encoding=="base64" and
+ (.size|type=="number" and .>0 and .<=1048576 and .==floor) and
+ (.sha|type=="string" and test("^[0-9a-f]{40}$")) and
+ (.content|type=="string"))|.sha' <<<"$meta")" || hold RELEASE_HELPER_METADATA
+ jq -er .content <<<"$meta" | base64 --decode > "$TMP/$dest"
+ [[ "$(git hash-object "$TMP/$dest")" == "$blob" &&
+    "$(wc -c < "$TMP/$dest")" == "$(jq -er .size <<<"$meta")" ]] || hold RELEASE_HELPER_BYTES
+}
+fetch_retention_helpers(){
+ generic_fetch scripts/v39_phase5b_full_retention_baseline_owner.sh retention.sh
+ generic_fetch scripts/v39_phase5b_retention_incident_readonly.mjs v39_phase5b_retention_incident_readonly.mjs
+ generic_fetch scripts/phase5b_retention_recovery_v39.mjs phase5b_retention_recovery_v39.mjs
+ bash -n "$TMP/retention.sh" || hold BASELINE_SHELL_DRIFT
+}
+# END EXACT RELEASE FETCH
 # BEGIN EXACT POSTMERGE RETENTION ONLY
-# This opt-in owner mode reuses the same immutable reviewed baseline helper
-# as the existing coordinated cutover. No release, new provider, paid arm,
+# This opt-in owner mode reuses the same exact-commit helper retrieval
+# as the existing coordinated cutover; no rolling hard-coded helper pin. No release, new provider, paid arm,
 # migration, role, secret change, or uncertain ACK retry.
 if [[ "${1:-}" == ENSURE_POSTMERGE_CURRENT_MAIN_RETENTION_BASELINE_PAUSED_ONLY ]];then
  stage=POSTMERGE_FULL_RETENTION_BASELINE
  [[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED
  guard_baseline_scope "$H"
- gh api "repos/$R/git/blobs/$B" --jq .content | base64 --decode > "$TMP/baseline.sh"
- [[ "$(git hash-object "$TMP/baseline.sh")" == "$B" ]] || hold BASELINE_BLOB_DRIFT
- bash -n "$TMP/baseline.sh" || hold BASELINE_SHELL_DRIFT
- bash "$TMP/baseline.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$H"
+ fetch_retention_helpers
+ [[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED
+ bash "$TMP/retention.sh" ENSURE_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE "$H"
  [[ "$(main "$R")" == "$H" ]] || hold MAIN_CHANGED_AFTER_BASELINE
  guard_baseline_scope "$H"
  echo "P5B_EXACT_CURRENT_MAIN_FULL_RETENTION_BASELINE_VERIFIED_NOT_SCIENCE main=$H"
@@ -284,18 +304,6 @@ generic_scope(){
  TARGET_PR="$(jq -er .pullRequest "$TMP/scope.json")"
  jq -e .ci "$TMP/scope.json" > "$TMP/ci-scope.json"
 }
-generic_fetch(){
- local path="$1" dest="$2" meta blob
- meta="$(gh api "repos/$R/contents/$path?ref=$H")" || hold RELEASE_HELPER_UNAVAILABLE
- blob="$(jq -er --arg p "$path" '
- select(.type=="file" and .path==$p and .encoding=="base64" and
- (.size|type=="number" and .>0 and .<=1048576 and .==floor) and
- (.sha|type=="string" and test("^[0-9a-f]{40}$")) and
- (.content|type=="string"))|.sha' <<<"$meta")" || hold RELEASE_HELPER_METADATA
- jq -er .content <<<"$meta" | base64 --decode > "$TMP/$dest"
- [[ "$(git hash-object "$TMP/$dest")" == "$blob" &&
-    "$(wc -c < "$TMP/$dest")" == "$(jq -er .size <<<"$meta")" ]] || hold RELEASE_HELPER_BYTES
-}
 generic_mains(){
  [[ "$(main "$R")" == "$1" && "$(main "$L")" == "$ROLD" ]] || hold MAIN_DRIFT
 }
@@ -359,9 +367,7 @@ generic_adopt(){
  generic_fetch scripts/v39_phase5b_scientific_pause_owner.sh pause.sh
  generic_fetch scripts/v39_phase5b_source_only_successor_owner.sh successor.sh
  generic_fetch scripts/v39_phase5b_owner_source_to_pre_funnel_readonly.cjs funnel.cjs
- generic_fetch scripts/v39_phase5b_full_retention_baseline_owner.sh retention.sh
- generic_fetch scripts/v39_phase5b_retention_incident_readonly.mjs v39_phase5b_retention_incident_readonly.mjs
- generic_fetch scripts/phase5b_retention_recovery_v39.mjs phase5b_retention_recovery_v39.mjs
+ fetch_retention_helpers
  generic_fetch scripts/v39_phase5b_post_cutover_pin_readonly.sh readback.sh
  stage=EXACT_RELEASE_CI
  node "$TMP/ci.mjs" --release-ci-github "$TMP/ci-scope.json" > "$TMP/ci.json"
