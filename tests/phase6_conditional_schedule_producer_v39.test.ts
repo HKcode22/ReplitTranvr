@@ -594,6 +594,8 @@ describe("reachable protected workflow contracts",()=>{
   expect(commission).toContain("conditional-post-offline-contract:");expect(commission).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
   const verifyBlock=commission.split("  verify-conditional-post-commission:")[1].split("  publish-one-conditional-post:")[0],publishBlock=commission.split("  publish-one-conditional-post:")[1];
   expect(verifyBlock).toContain("github.event_name == 'push'");expect(verifyBlock).toContain("github.event_name == 'workflow_dispatch'");
+  expect(verifyBlock).toContain("P6_PHASE5B_RUNTIME_EXECUTABLE_SHA: ${{ github.event_name == 'push' && github.sha || vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}");
+  expect(verifyBlock).toContain("P6_PHASE5B_DERIVATION_EXECUTABLE_SHA: ${{ github.event_name == 'push' && github.sha || vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}");
   expect(publishBlock).toContain("github.event_name == 'workflow_dispatch'");expect(publishBlock).not.toContain("github.event_name == 'push'");
   expect(commission).not.toContain("AERODATABOX_API_KEY:");expect(commission).not.toContain("P5_V39_OTHER_REST_RESERVE_DATABASE_URL:");expect(commission).not.toContain("actions: write");
   expect(commission.match(/retention-days: 3/g)).toHaveLength(2);expect(commission).toContain("conditional-post-commission.json");expect(commission).toContain("conditional-post-publication.json");
