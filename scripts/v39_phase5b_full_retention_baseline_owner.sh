@@ -80,16 +80,36 @@ NODE
  done
 fi
 [[ -n "$rid" ]] || hold NO_ACK
-if ! timeout 360 gh run watch "$rid" -R "$R" --exit-status;then
- # Only this separately scoped PAUSED code cutover may use a new, fully
- # acknowledged cleanup receipt while preserving its failed deadline. A
- # generic SOURCE_ONLY baseline still needs both jobs to succeed.
- [[ "$RECOVERY_SCOPE" == PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP && "$dispatched_here" == 1 ]] || hold FAILED_OR_PENDING_NO_REPLAY
- node "$SCRIPT_DIR/v39_phase5b_retention_incident_readonly.mjs" "$H" "$rid" "$dispatch_started" || hold FAILED_OR_PENDING_NO_REPLAY
- check
- echo "CURRENT_MAIN_FULL_RETENTION_CLEANUP_VERIFIED_DEADLINE_INCIDENT_PRESERVED main=$H run=$rid phase6PaidGo=false"
- exit 0
-fi
+# Observe only the authoritative exact run lifecycle. gh run watch also
+# retrieves annotations, and an annotation-service outage must not
+# interrupt an otherwise successful retention run. GET only; never rerun.
+deadline=$((SECONDS+360))
+while :;do
+ run="$(timeout 15 gh api "repos/$R/actions/runs/$rid")" || hold RUN_METADATA_UNVERIFIED_NO_REPLAY
+ state="$(jq -er --arg h "$H" --argjson id "$rid" --arg path ".github/workflows/$WF" '
+  select(.id==$id and .head_sha==$h and .head_branch=="main" and
+   .path==$path and .event=="workflow_dispatch" and
+   .display_title=="P5 FULL RETENTION BACKSTOP CHILD" and .run_attempt==1)
+  | if .status=="completed" and (.conclusion|type)=="string" then .conclusion
+    elif (.status as $s | ["queued","in_progress","waiting","requested","pending"]|index($s)!=null) and .conclusion==null then "PENDING"
+    else error("run lifecycle") end
+ ' <<<"$run")" || hold EXACT_RUN_METADATA_NO_REPLAY
+ case "$state" in
+  success) break;;
+  PENDING)
+   (( SECONDS < deadline )) || hold FAILED_OR_PENDING_NO_REPLAY
+   sleep 5;;
+  failure)
+   # Only this separately scoped PAUSED code cutover may use a new,
+   # fully acknowledged cleanup receipt while preserving its deadline incident.
+   [[ "$RECOVERY_SCOPE" == PAUSED_CODE_CUTOVER_ALLOW_ACKNOWLEDGED_LATE_CLEANUP && "$dispatched_here" == 1 ]] || hold FAILED_OR_PENDING_NO_REPLAY
+   node "$SCRIPT_DIR/v39_phase5b_retention_incident_readonly.mjs" "$H" "$rid" "$dispatch_started" || hold FAILED_OR_PENDING_NO_REPLAY
+   check
+   echo "CURRENT_MAIN_FULL_RETENTION_CLEANUP_VERIFIED_DEADLINE_INCIDENT_PRESERVED main=$H run=$rid phase6PaidGo=false"
+   exit 0;;
+  *) hold FAILED_OR_PENDING_NO_REPLAY;;
+ esac
+done
 check
 j="$(gh api "repos/$R/actions/runs/$rid/jobs?filter=latest&per_page=100")"
 jq -e --arg h "$H" --argjson id "$rid" '

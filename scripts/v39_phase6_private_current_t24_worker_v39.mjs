@@ -54,7 +54,7 @@ export function admitP6CurrentT24Worker(env){
  const pre=checkedP6T24TlsUrl(env.P5_V39_PRE_DATABASE_URL,"phase5_p30_pre_login_20261107");
  checkedP6T24TlsUrl(env.P5_V39_T24_WITNESS_DATABASE_URL,"phase5_p30_witness_login_20261107",pre);
  checkedP6T24TlsUrl(env.P6_PRIVATE_READER_DATABASE_URL,trust.expectedReaderSessionLogin,pre);
- return {trust,lanes,calendar:loadP6CurrentT24CalendarWindows(env,trust)};
+ return {trust,lanes,calendar:loadP6CurrentT24CalendarWindows(env,trust),prospectiveTimingPolicy:base.prospectiveTimingPolicy};
 }
 /** Do not manufacture a legacy roster authorization from workflow inputs.
  * This local copy is only used after the real current private reader's
@@ -122,7 +122,7 @@ export async function runP6CurrentT24Worker(env,phase7PreResolver){
  const selected=await read(async c=>{
   const due=selectP6LaterCalendarDueDays(ctx.calendar,await readP6T24RoutingClock(c,ctx.trust));
   if(!due.dayIndices.length)return null;
-  return readP6CurrentT24QueuePackets({client:c,trust:ctx.trust,runDayIndices:due.dayIndices,purpose:"PRE_EXECUTION"});
+  return readP6CurrentT24QueuePackets({client:c,trust:ctx.trust,runDayIndices:due.dayIndices,purpose:"PRE_EXECUTION",timingPolicy:ctx.prospectiveTimingPolicy});
  });
  if(!selected?.packetCount)return {status:"NO_DUE_CURRENT_PRIVATE_T24_PACKETS",verified:0,custodied:0,providerCalls:0,phase6PaidGo:false};
  if(selected.status!=="CURRENT_SIGNED_T24_QUEUE_PACKET_PROJECTION_NO_GO"||selected.purpose!=="PRE_EXECUTION"||
@@ -137,7 +137,7 @@ export async function runP6CurrentT24Worker(env,phase7PreResolver){
  async function fresh(p){
   return read(async c=>{
    const got=await readP6T24PrivateRegistryPackets({client:c,trust:ctx.trust,runDayIndex:p.runDayIndex,registrySha256:p.registrySha256});
-   const x=projectP6T24QueuePackets(got,ctx.trust,"PRE_EXECUTION").filter(x=>x.entry.packetSha256===p.entry.packetSha256);
+   const x=projectP6T24QueuePackets(got,ctx.trust,"PRE_EXECUTION",ctx.prospectiveTimingPolicy).filter(x=>x.entry.packetSha256===p.entry.packetSha256);
    if(x.length>1||x.some(x=>x.rosterSha256!==p.rosterSha256||!x.rosterBytes.equals(p.rosterBytes)||x.cutoff!==p.cutoff))
     hold("T24_SINGLETON_CHANGED_NO_REPLAY");
    return x[0]??null;
