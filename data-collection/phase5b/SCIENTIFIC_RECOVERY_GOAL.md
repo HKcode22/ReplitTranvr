@@ -1,5 +1,9 @@
 # Phase5B scientific preservation recovery goal
 
+## December 5, 2026, 23:35 PST — owner-authorized Workstreams A and B through December 8
+
+The current controlling work program is saved at the top of [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413), with the full actionable checklist, owner authority, dates and completion criteria. Workstream A: remove unnecessary scientific prerequisites and cross-horizon dependencies, redundant operational work and gates, equivalent architectural paths, unused dependencies and excess database/resource occupancy, duplicate configuration and tests. Preserve meaningful independence, true missingness, signed clocks, cutoff, rights, retention, budget/STOP and no replay. Finish every concrete launch-critical defect and selected justified reduction; optional cleanup must not delay otherwise lawful admission. Workstream B: S004/C007/C009 selected protected route/policy and actor readiness; S024 actual approved timing fit; C010 current managed recovery settings; S025/S026 original eligible preparation and operation; actual rights/ledger/STOP and separately applicable prospective paid authorization. Do not require the full month's scientific or sustained operational evidence in advance. Dec8 is readiness target, not automatic activation. No Codex, external coding assistant, Replit publication, new paid scope or fabricated independent review. Current #1049 deployed, D12/D13 draws committed, preparation restored. Both workstreams remain active; all existing verified scoped closures remain standing.
+
 Owner reaffirmed November 29, 2026 Pacific. GitHub is the source of truth; this goal is implemented through the existing recovery PR, permanent register, single runbook and scheduled evidence watch. It is not a new study, gate or permission to reconstruct missing observations.
 
 ## Phase 5B continuation objective — December 3 owner direction
