@@ -17,7 +17,7 @@ import {P5_CD_V0087_OFFSETS_MS as OFFSETS,P5_CD_LEGACY_PRE_EARLY_MS as WINDOW_MS
  type P5CdProspectivePreTimingPolicyV1,type P5CdTaskExecutor} from "./phase5CdDurableQueueClient_v39";
 import type {P5CdVerifiedTaskPacket}
  from "./phase5CdGithubBoundedPreTick_v39";
-import {requireP5CdGithubPreRelease}
+import {createP5CdGithubPreReleasePoller,type P5CdGithubPreRelease}
  from "./phase5CdGithubPreReleaseGate_v39";
 
 const ISO=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
@@ -116,15 +116,20 @@ export async function waitP5CdGithubSignedDueWindow(
   ms=>new Promise(resolve=>setTimeout(resolve,ms)),
  options:P5CdDueWindowOptions={}
 ):Promise<P5CdDueWaitReport>{
- const release=requireP5CdGithubPreRelease(env,options);
+ const readRelease=createP5CdGithubPreReleasePoller(env,options);
+ const release=readRelease();
  if(!db||typeof db.query!=="function"||typeof sleep!=="function")
   stop("MISSING_RESTRICTED_PRE_DB_CLOCK_READER");
- if(options.prospectiveTimingPolicy&&
-   (!release.prospectiveTimingPolicy||
-    release.prospectiveTimingPolicy.policySha256!==options.prospectiveTimingPolicy.policySha256||
-    release.prospectiveTimingPolicy.reviewSha256!==options.prospectiveTimingPolicy.reviewSha256||
-    release.manifestSha256!==options.prospectiveTimingPolicy.manifestSha256))
-  stop("PROSPECTIVE_TIMING_PROFILE_NOT_BOUND_TO_RELEASE_GATE");
+ const profile=options.prospectiveTimingPolicy;
+ const matchesProfile=(live:P5CdGithubPreRelease)=>{
+  const p=live.prospectiveTimingPolicy;
+  if(!profile||!p)return !profile&&!p;
+  return live.manifestSha256===profile.manifestSha256&&
+   p.manifestSha256===profile.manifestSha256&&p.protocolSha256===profile.protocolSha256&&
+   p.policySha256===profile.policySha256&&p.reviewSha256===profile.reviewSha256&&
+   p.reviewerFingerprintSha256===profile.reviewerFingerprintSha256;
+ };
+ if(!matchesProfile(release))stop("PROSPECTIVE_TIMING_PROFILE_NOT_BOUND_TO_RELEASE_GATE");
  // Keep one already verified restricted session for the bounded clock
  // wait. Do not repeat connection/SET ROLE/catalog checks every five
  // seconds. The per-poll current_user and release checks remain below.
@@ -134,10 +139,8 @@ export async function waitP5CdGithubSignedDueWindow(
  let first=NaN,last=NaN,polls=0,waitedMs=0;
  // 8-minute maximum; little 5-second sleeps avoid monopolizing runners.
  for(let i=0;i<=105;i++){
-  const liveRelease=requireP5CdGithubPreRelease(env,options);
-  if(options.prospectiveTimingPolicy&&
-    liveRelease.prospectiveTimingPolicy?.policySha256!==options.prospectiveTimingPolicy.policySha256)
-   stop("PROSPECTIVE_TIMING_PROFILE_CHANGED_DURING_WAIT");
+  const liveRelease=readRelease();
+  if(!matchesProfile(liveRelease))stop("PROSPECTIVE_TIMING_PROFILE_CHANGED_DURING_WAIT");
   const row=(await (session??db).query(
    options.prospectiveTimingPolicy?
     "SELECT clock_timestamp() AS now_utc,current_user AS role,"+
