@@ -73,13 +73,19 @@ export async function runP6DurableDailySourcePreparation({
    hold("WRONG_DELEGATED_REVIEWER_KEY");
   const generated=await produceP6DelegatedDailySourceReview(producer);
   const bytes=generated.privatePacketBytes;
-  let tx=false,observed="";
+  let cleanupNeeded=false,observed="";
   try{
-   await readerClient.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
+   cleanupNeeded=true;await readerClient.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
    await readerClient.query("SET LOCAL statement_timeout='12000ms'");
    observed=await readP6DayEpochRestrictedReaderClock(readerClient,scope.expectedReaderSessionLogin);
-   await readerClient.query("ROLLBACK");tx=false;
-  }finally{if(tx)await readerClient.query("ROLLBACK").catch(()=>{});}
+  }finally{
+   // Do not sign a new review unless the fresh restricted clock read
+   // completed with one acknowledged rollback. The caller closes on HOLD.
+   if(cleanupNeeded){
+    try{await readerClient.query("ROLLBACK");}
+    catch{hold("REVIEW_CLOCK_ROLLBACK_UNVERIFIED");}
+   }
+  }
   const expiry=new Date(Math.min(Date.parse(trust.policyValidUntilUtc),
    Date.parse(observed)+trust.maximumRetentionHours*3600000)).toISOString();
   const review={schema:P6_DAILY_PREPARE_REVIEW_SCHEMA,

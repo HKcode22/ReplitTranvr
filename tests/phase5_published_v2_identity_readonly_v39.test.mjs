@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {assessV2PublishedIdentity} from '../scripts/v39_phase5_published_v2_identity_readonly.mjs';
 const PIN='6c187d58e2b1339aace71079e27767523d8ca3ce';
 const OLD='84b7f1565d0402facc8c3b9aacedc599eb6e2af1';
@@ -46,4 +47,29 @@ test('wrong source SHA or malformed public response never reflected as credentia
  const b=assessV2PublishedIdentity({httpCode:200,curlExit:0,elapsedMs:10,body:'{"schema":"v39.phase2f-workspace-runtime.v1","status":"PASS","git_head":"NO_SECRET_BUT_INVALID","published_deployment":true,"prepaid_route_registered":true}'});
  assert.equal(b.claimedPublishedGitHead,null);
  assert.equal(b.sourcePinMatchesReviewedV2,false);
+});
+
+test('legacy receiver diagnostics never require the old account or contact a deployment during PR CI',()=>{
+ const load=name=>readFileSync(new URL('../.github/workflows/'+name,import.meta.url),'utf8');
+ const p25=load('phase2g-yssy-p25-published-identity-readonly.yml');
+ const v2=load('phase5-v2-published-receiver-readonly.yml');
+ const next4=load('phase3-gate4-next4-published-readonly.yml');
+ for(const yaml of [p25,next4]){
+  assert(!/^  (pull_request|push|schedule|workflow_run):/m.test(yaml));
+  assert(/^  workflow_dispatch:/m.test(yaml));
+ }
+ for(const yaml of [p25,v2,next4]){
+  assert(!yaml.includes('hk84164'));
+  assert(yaml.includes('receiver_url:'));
+  assert(yaml.includes('PUBLISHED_URL: ${{ inputs.receiver_url }}'));
+  assert(yaml.includes('HOLD_OPTIONAL_RECEIVER_URL_SCOPE'));
+  assert(yaml.includes("--proto '=https'"));
+  assert(!/curl[^\n]*\s(?:-L|--location)\s/.test(yaml));
+ }
+ assert(/^  pull_request:/m.test(v2));
+ assert(v2.includes('node --test tests/phase5_published_v2_identity_readonly_v39.test.mjs'));
+ const get=v2.slice(v2.indexOf('- name: Actual public HTTPS GET'));
+ assert(get.includes("if: github.event_name == 'workflow_dispatch'"));
+ assert(get.indexOf("if: github.event_name == 'workflow_dispatch'")<get.indexOf('curl --silent'));
+ assert.equal((get.match(/if: github\.event_name == 'workflow_dispatch'/g)??[]).length,2);
 });

@@ -8,12 +8,13 @@ const source=readFileSync(path,"utf8");
 const flow=readFileSync(workflowPath,"utf8");
 
 describe("Gate05 prospective WSSS new-scope FREE planning checks",()=>{
-  it("auto starts from reviewed main without timed owner shell entry",()=>{
-    expect(flow).toContain("push:");
-    expect(flow).toContain("branches: [main]");
-    expect(flow).toContain(workflowPath);
+  it("runs only on explicit manual historical confirmation, never automatically",()=>{
+    expect(flow).not.toMatch(/^ {2}(push|pull_request|pull_request_target|schedule|workflow_run|workflow_call|repository_dispatch):/m);
+    expect(flow).toMatch(/^ {2}workflow_dispatch:/m);
+    expect(flow).toContain("github.ref == 'refs/heads/main' && inputs.confirm == 'VERIFY_HISTORICAL_GATE05_FREE_PREARM_ONLY'");
     expect(flow).toContain(path);
-    expect(flow).not.toMatch(/cron:|schedule:/);
+    expect(flow).not.toContain("receiver_url:");
+    expect(source).toContain('const PUB="https://replit-tranvr--hk84164.replit.app";');
     expect(flow).toContain("environment: phase2g-paid");
     expect(flow).toContain("persist-credentials: false");
     expect(flow).toContain("permissions:\n  contents: read");

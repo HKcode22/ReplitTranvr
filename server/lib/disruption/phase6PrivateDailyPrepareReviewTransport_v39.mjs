@@ -90,11 +90,11 @@ function checkScope(scope,kind){
   fail("NO_SEPARATE_RESTRICTED_STORAGE_APPROVAL");
 }
 export async function publishP6DailyPrepareReviewOnce({client,trust,wire,packetBytes,scope}){
- checkScope(scope,"publisher");let tx=false,attempted=false;
+ checkScope(scope,"publisher");let cleanupNeeded=false,attempted=false;
  try{
-  await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");tx=true;
-  await client.query("SET LOCAL statement_timeout='12000ms'");
-  await client.query("SET LOCAL lock_timeout='2000ms'");
+  // BEGIN may execute even if its acknowledgement is lost.
+  cleanupNeeded=true;await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");
+  await client.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
   const now=await readP6DayEpochRestrictedPublisherClock(client,scope.expectedSessionLogin);
   const {review:r,packet}=verifyP6DailyPrepareReview({trust,wire,packetBytes,observedDbClockUtc:now});
   // Publication itself must precede earliest planned GET. A recovery read
@@ -115,18 +115,25 @@ export async function publishP6DailyPrepareReviewOnce({client,trust,wire,packetB
   if(end.rowCount!==1||utc(at(end.rows[0].now))>=utc(r.validUntilUtc)||
      packet.reviewedPrepareInput.readScope.templates.some(x=>utc(x.scheduledRequestUtc)<=utc(at(end.rows[0].now))))
    fail("DAILY_REVIEW_EXPIRED_BEFORE_COMMIT");
-  attempted=true;await client.query("COMMIT");tx=false;
+  attempted=true;await client.query("COMMIT");cleanupNeeded=false;
   return Object.freeze({runDayIndex:r.runDayIndex,exactDailyPacketSha256:r.packetSha256,independentReadbackRequired:true,
    providerCalls:0,phase6PaidGo:false});
- }catch(e){if(attempted)fail("UNKNOWN_COMMIT_READBACK_ONLY_NEVER_REPLAY");if(tx)await client.query("ROLLBACK").catch(()=>{});
-  if(/^HOLD_P6_DAILY_PREPARE_TRANSPORT_[A-Z0-9_]+$/.test(e?.message??""))throw e;fail("PUBLISHER_FAILURE_REDACTED");}
+ }catch(e){if(attempted)fail("UNKNOWN_COMMIT_READBACK_ONLY_NEVER_REPLAY");
+  if(/^HOLD_P6_DAILY_PREPARE_TRANSPORT_[A-Z0-9_]+$/.test(e?.message??""))throw e;fail("PUBLISHER_FAILURE_REDACTED");
+ }finally{
+  // Unknown COMMIT is not a rollback/retry opportunity. The dedicated
+  // caller closes the session on refusal; do not reuse an uncertain one.
+  if(cleanupNeeded&&!attempted){
+   try{await client.query("ROLLBACK");}
+   catch{fail("PUBLISHER_ROLLBACK_UNVERIFIED");}
+  }
+ }
 }
 export async function readP6DailyPrepareReviewOnce({client,trust,scope}){
- checkScope(scope,"reader");validateTrust(trust);let tx=false;
+ checkScope(scope,"reader");validateTrust(trust);let cleanupNeeded=false;
  try{
-  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
-  await client.query("SET LOCAL statement_timeout='12000ms'");
-  await client.query("SET LOCAL lock_timeout='2000ms'");
+  cleanupNeeded=true;await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await client.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
   const now=await readP6DayEpochRestrictedReaderClock(client,scope.expectedSessionLogin);
   const out=await client.query("SELECT logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,"+
    "manifest_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,"+
@@ -142,11 +149,19 @@ export async function readP6DailyPrepareReviewOnce({client,trust,scope}){
    at(x.externally_reviewed_at_utc)!==r.reviewedAtUtc||at(x.retention_not_after_utc)!==r.retentionNotAfterUtc||
    at(x.committed_at_utc)<r.reviewedAtUtc||at(x.committed_at_utc)>now)
    fail("IMMUTABLE_REVIEW_ROW_DRIFT");
-  await client.query("ROLLBACK");tx=false;
   const summary={runDayIndex:r.runDayIndex,exactDailyPacketSha256:r.packetSha256,
    verifiedOriginalReviewWire:true,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
   return Object.freeze(Object.defineProperties(summary,{privatePacketBytes:{value:Buffer.from(bytes),enumerable:false},
    privatePacket:{value:packet,enumerable:false},privateWire:{value:wire,enumerable:false}}));
- }catch(e){if(tx)await client.query("ROLLBACK").catch(()=>{});
-  if(/^HOLD_P6_DAILY_PREPARE_TRANSPORT_[A-Z0-9_]+$/.test(e?.message??""))throw e;fail("READER_FAILURE_REDACTED");}
+ }catch(e){
+  if(/^HOLD_P6_DAILY_PREPARE_TRANSPORT_[A-Z0-9_]+$/.test(e?.message??""))throw e;fail("READER_FAILURE_REDACTED");
+ }finally{
+  // An exact absence is actionable only after acknowledged rollback.
+  // A failure here overrides either the result or the absence exception.
+  // The dedicated runtime closes this session on refusal; no second rollback.
+  if(cleanupNeeded){
+   try{await client.query("ROLLBACK");}
+   catch{fail("READER_ROLLBACK_UNVERIFIED");}
+  }
+ }
 }

@@ -1,13 +1,9 @@
-name: Gate05 WSSS Finite Free ADS-B Live Continuity RESEARCH ONLY
+name: Gate05 WSSS Finite Free ADS-B Live Continuity — RETIRED
 
+# Original research authorization expired 2026-11-01 UTC.
+# Preserve historical workflow and executable; do not wake it annually.
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/phase3-gate05-wsss-bounded-public-adsb-research.yml'
-      - 'scripts/v39_gate05_adsb_lol_wsss_bounded_live_20261029.ts'
-  schedule:
-    - cron: '13 0,8,16 29-31 10 *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,7 +14,7 @@ concurrency:
 
 jobs:
   finite-six-get-source-research:
-    if: github.ref == 'refs/heads/main'
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

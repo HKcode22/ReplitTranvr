@@ -1,5 +1,7 @@
 # Phase 5B / Phase 6 authority and reading order
 
+**Current controlling operational amendment (December 6):** read the [owner-adopted Gate 0.5 / Replit independence amendment](V3.9_DataCollectPlan_CURRENT.md#december-6-2026-pacific--owner-adopted-operational-amendment-retire-the-historical-gate-05-receiver-prerequisite) before historical gate-order instructions. It changes operational dependencies for the existing REST route, not the historical signed study, scientific acceptance or paid authorization.
+
 **Purpose:** one small, durable navigation index, not another scientific plan, new authority, checklist, release gate, or copy of the original signed contract. The owner approved separating permanent scientific/contractual requirements, engineering architecture, temporary execution and superseded history. See the initial [authority-separation checkpoint](../phase6/checkpoints/2026-12-02_AUTHORITY_SEPARATION_AND_DIAGNOSTIC_DEEP_CLEAN.md). Preserve every earlier plan and historical checkpoint at its original path and Git identity. This index supersedes only **reading-order and current-status placement**, not the scientific decisions in those files.
 
 ## 1. Permanent scientific and contractual authority
