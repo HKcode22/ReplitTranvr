@@ -9,8 +9,8 @@ const src=readFileSync(codePath,"utf8");
 
 describe("Gate05 historical published source + Neon V0075 read-only attestation",()=>{
   it("requires explicit historical confirmation on main and cannot run automatically",()=>{
-    expect(flow).not.toMatch(/^  (push|pull_request|pull_request_target|schedule|workflow_run|workflow_call|repository_dispatch):/m);
-    expect(flow).toMatch(/^  workflow_dispatch:/m);
+    expect(flow).not.toMatch(/^ {2}(push|pull_request|pull_request_target|schedule|workflow_run|workflow_call|repository_dispatch):/m);
+    expect(flow).toMatch(/^ {2}workflow_dispatch:/m);
     expect(flow).toContain("VERIFY_HISTORICAL_GATE05_V0075_RECEIVER_ONLY");
     expect(flow).toContain("github.ref == 'refs/heads/main' && inputs.confirm == 'VERIFY_HISTORICAL_GATE05_V0075_RECEIVER_ONLY'");
     expect(flow).toContain("permissions:\n  contents: read");

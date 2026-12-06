@@ -1,5 +1,9 @@
 # Phase5B scientific preservation recovery goal
 
+## December 6 — owner-adopted operational plan amendment
+
+Apply [the current plan's Gate 0.5 / Replit independence amendment](../plans/V3.9_DataCollectPlan_CURRENT.md). The owner reports the original [hk84164 project](https://replit.com/@hk84164/ReplitTranvr) inaccessible without $20/month; only [almabdella/Travnr-Environment-Setupzip](https://replit.com/@almabdella/Travnr-Environment-Setupzip) is accessible. No old receiver, optional webhook pilot, Gate 4 callback proof, publish parity, payment or replacement publication is a precondition for existing GitHub REST collection. Keep genuine scientific invariants and exact prospective admission; remove actual obsolete operational prerequisites and reconcile tests rather than adding replacement ceremonies. Current A/B remains owner-authorized with supervised Codex as needed. Dec8 readiness is the target, not automatic paid GO.
+
 ## December 5–6 owner amendment — Replit independence and Codex
 
 The owner explicitly authorizes Codex as needed for supervised current Workstreams A/B, subject to [AGENTS.md](../../AGENTS.md); no automatic review setting or background agent authorization by implication. Owner reports loss of `hk84164` and accessible `almurtada` Replit workspace. Do not require any Replit republication, published receiver SHA parity, recovery of the old account, or a replacement publication to resume the existing GitHub-hosted scientific workers. Retain offline builds, actual approved callback-specific protections when applicable, existing protected roles, retention, rights, clocks, no replay and actual prospective paid authority. Legacy read-only public receiver observations are optional manual diagnostics only. Keep both workstreams and Dec8 target; no scientific acceptance or paid GO inferred.

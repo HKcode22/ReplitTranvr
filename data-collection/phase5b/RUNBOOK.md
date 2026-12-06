@@ -1,5 +1,9 @@
 # Phase 5B single operational runbook
 
+## December 6 — current execution procedure supersedes historical callback dependencies
+
+Follow [the owner-adopted operational amendment](../plans/V3.9_DataCollectPlan_CURRENT.md). Use GitHub CI, protected Actions, existing DB roles and independent relay; optional owner terminal [almabdella/Travnr-Environment-Setupzip](https://replit.com/@almabdella/Travnr-Environment-Setupzip) only. Former [hk84164/ReplitTranvr](https://replit.com/@hk84164/ReplitTranvr) is inaccessible at owner-reported $20/month cost. No Gate 0.5 or Gate 4 historical receiver repetition, public SHA parity or Replit publication for current REST admission. Do not run a historical callback or paid pilot merely to satisfy old instructions. Maintain exact coordinated paused release and prospective scientific/paid boundaries.
+
 ## Current runtime independence — December 5–6 owner decision
 
 The active Phase 5B/6 program uses GitHub-hosted scientific workers, existing restricted database roles and independent clock relay. Former `hk84164` Replit deployment is inaccessible to the owner; accessible workspace is identified as `almurtada`. Do not require a Replit publish/republish or public app SHA match for these workers. Existing owner-only Shell remains a possible terminal, not a long-lived worker or publication prerequisite. Optional historical public callback observation requires explicit manual dispatch and explicit URL; offline builds and distinct webhook-specific requirements remain valid in their original scope. Codex is authorized for supervised current A/B engineering, per AGENTS.md; no automatic review activation, unsupervised tasks, paid provider activation, or Replit Agent. Historical commands below are not current launch instructions.
