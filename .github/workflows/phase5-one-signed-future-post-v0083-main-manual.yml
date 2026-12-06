@@ -42,6 +42,7 @@ on:
     paths:
       - 'scripts/v39_phase5b_source_only_successor_owner.sh'
       - 'server/lib/disruption/phase6SameNeonEndpoint_v39.ts'
+      - 'server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs'
       - '.github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml'
       - 'scripts/v39_phase5_one_signed_future_post_outcome_v0083_owner_v39.ts'
       - 'scripts/v39_phase6_private_post_existing_v0083_child_v39.ts'
@@ -171,7 +172,7 @@ jobs:
           test "$P6_POST_ACTOR_PARENT_ROUTE" = false || hold POST_PARENT_NOT_DISABLED
           test "$P6_POST_ACTOR_PREFLIGHT_CONFIRM" = ONLY_POST_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER || hold EXACT_CONFIRM
           test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET$DATABASE_URL$V39_DATABASE_RUNTIME_URL" || hold FORBIDDEN_CREDENTIAL
-          [[ ( "$V39_P5_POST_APPROVED_CODE_SHA" == "$GITHUB_SHA" && -z "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) || ( "$V39_P5_POST_APPROVED_CODE_SHA" == "9c9cddb1aaeb04934d94af2937ee158e6d991f6c" && "$GITHUB_SHA" == "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) ]] || hold REVIEWED_CODE
+          node --input-type=module -e 'import {p6ReviewedPolicyMatchesRuntime} from "./server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs"; if(!process.argv.slice(1).every(k=>p6ReviewedPolicyMatchesRuntime(process.env,process.env[k]))) {console.error("HOLD_P6_REVIEWED_RUNTIME"); process.exitCode=2;}' V39_P5_POST_APPROVED_CODE_SHA || hold REVIEWED_CODE
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA" || hold CHECKOUT
           echo P7_POST_ACTOR_LOCAL_ADMISSION_NO_PROVIDER
       - uses: actions/setup-node@v4
@@ -307,7 +308,7 @@ jobs:
           test "$V39_PHASE6_PROCESS_ARMED" = 1
           test "$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = 1
           test "$V39_P5_POST_INDEPENDENT_REST_ROLES_APPROVED" = 1
-          [[ ( "$V39_P5_POST_APPROVED_CODE_SHA" == "$GITHUB_SHA" && -z "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) || ( "$V39_P5_POST_APPROVED_CODE_SHA" == "9c9cddb1aaeb04934d94af2937ee158e6d991f6c" && "$GITHUB_SHA" == "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) ]]
+          node --input-type=module -e 'import {p6ReviewedPolicyMatchesRuntime} from "./server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs"; if(!process.argv.slice(1).every(k=>p6ReviewedPolicyMatchesRuntime(process.env,process.env[k]))) {console.error("HOLD_P6_REVIEWED_RUNTIME"); process.exitCode=2;}' V39_P5_POST_APPROVED_CODE_SHA
           case "$P6_PRIVATE_POST_CHILD_MODE" in
             checkout)
               [[ "$PACKET" =~ ^data-collection/phase5/frozen/[A-Za-z0-9_-]{8,100}\.json$ ]]
