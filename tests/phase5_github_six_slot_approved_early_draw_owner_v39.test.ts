@@ -1,6 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import * as writer from "../server/lib/disruption/phase5EarlyAdaptiveDrawOwner_v39";
 import type {Pool} from "pg";
+import {inspectP5EarlyDrawAdmission,planP5EarlyDrawWorkflow,P5_EARLY_DRAW_GATE_READONLY_CONFIRM} from "../server/lib/disruption/phase5GithubEarlyDrawAdmission_v39.mjs";
 import {
  selectP5GitHubNextEarlyDraw,type P5SchedulerDayRow
 } from "../server/lib/disruption/phase5GithubClockEarlyDrawSelector_v39";
@@ -48,6 +49,38 @@ const paused=()=>({...env(),GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"
  P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",
  P6_PRIVATE_POST_PARENT_ENABLED:"false",P5_AUTO_SOURCE_DISPATCH_ENABLED:"false",P5_POST_AUTO_DISPATCH_ENABLED:"false"});
 describe("one real-time GitHub clock owner reuses existing early selector",()=>{
+ it("S026 shared workflow/runner gate exposes fixed refusal categories and never activates read-only inspection",()=>{
+  const p=paused(),verify={...p,P5_EARLY_DRAW_MANUAL_CONFIRM:P5_EARLY_DRAW_GATE_READONLY_CONFIRM};
+  expect(planP5EarlyDrawWorkflow(p)).toMatchObject({active:true,exitCode:0,reasons:[]});
+  expect(planP5EarlyDrawWorkflow(verify)).toEqual({active:false,exitCode:0,status:"PAUSED_DRAW_ADMISSION_READY_NO_WRITES",reasons:[]});
+  const cases=[
+   [{V39_P5_EARLY_DRAW_OWNER_APPROVED:"0"},"DEDICATED_DRAW_APPROVAL_REQUIRED"],
+   [{V39_PHASE5_FREEZE_SIGNED:"0"},"SIGNED_FREEZE_REQUIRED"],
+   [{V39_PHASE5_SOURCE_RIGHTS_APPROVED:"0"},"SOURCE_RIGHTS_APPROVAL_REQUIRED"],
+   [{V39_PHASE6_PROCESS_ARMED:""},"PAID_ARM_NOT_CONFIRMED_OFF"],
+   [{V39_PHASE6_OWNER_APPROVED:"1"},"GLOBAL_PAID_OWNER_APPROVAL_NOT_OFF"],
+   [{V39_P5_APPROVED_CODE_SHA:"f".repeat(40)},"REVIEWED_EXECUTABLE_MISMATCH"],
+   [{P6_PRIVATE_POST_PARENT_ENABLED:"true"},"BROAD_ROUTES_NOT_PAUSED"],
+   [{V39_P5_MANIFEST_SHA256:"private-invalid-pin"},"FROZEN_STUDY_PINS_REQUIRED"],
+   [{V39_P5_EARLY_DRAW_DATABASE_URL:""},"RESTRICTED_DRAW_LOGIN_REQUIRED"]
+  ] as const;
+  for(const [bad,reason] of cases){
+   const r=planP5EarlyDrawWorkflow({...p,...bad});
+   expect(r).toMatchObject({active:false,exitCode:2,status:"HOLD_EXACT_OWNER_PAUSED_DRAW_SCOPE_NO_WRITES"});
+   expect(r.reasons).toContain(reason);
+   const v=planP5EarlyDrawWorkflow({...verify,...bad});
+   expect(v).toMatchObject({active:false,exitCode:0,status:"PAUSED_DRAW_ADMISSION_BLOCKED_NO_WRITES"});
+   expect(v.reasons).toContain(reason);
+   expect(inspectP5EarlyDrawAdmission({...p,...bad}).admitted).toBe(false);
+   expect(()=>parseP5GitHubApprovedEarlyDrawContext({...p,...bad})).toThrow();
+   expect(JSON.stringify(v)).not.toContain("private-invalid-pin");
+  }
+  expect(()=>parseP5GitHubApprovedEarlyDrawContext(verify)).toThrow();
+  expect(planP5EarlyDrawWorkflow({...verify,GITHUB_ACTOR:"other"})).toMatchObject({active:false,exitCode:2,reasons:["EXACT_OWNER_MANUAL_SCOPE_REQUIRED"]});
+  expect(planP5EarlyDrawWorkflow({...p,GITHUB_EVENT_NAME:"schedule"}).active).toBe(false);
+  expect(planP5EarlyDrawWorkflow({...env(),V39_PHASE6_PROCESS_ARMED:"0"})).toMatchObject({active:false,exitCode:0,reasons:[]});
+  expect(planP5EarlyDrawWorkflow(env()).active).toBe(true);
+ });
  it("S026/C009 admits exact owner manual nonpaid draw only with original signed scope and all paid routes paused",()=>{
   const p=paused();
   expect(parseP5GitHubApprovedEarlyDrawContext(p)).toMatchObject({requestedPausedDay:1,manifest:h("d")});

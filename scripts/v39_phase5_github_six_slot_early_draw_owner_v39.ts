@@ -1,4 +1,5 @@
-import {p6ReviewedPolicyMatchesRuntime} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
+import {inspectP5EarlyDrawAdmission,P5_EARLY_DRAW_PAUSED_CONFIRM} from "../server/lib/disruption/phase5GithubEarlyDrawAdmission_v39.mjs";
+export {P5_EARLY_DRAW_PAUSED_CONFIRM};
 /**
  * GitHub schedule -> signed 31-parent-day -> ONE due 4-airport draw.
  * Reuses prior six-slot GitHub clock/canary and the existing installed DB
@@ -130,48 +131,12 @@ export async function verifyP5EarlyDrawReadonlyAcl(pool:Pick<Pool,"connect">,exp
  }
 }
 
-export const P5_EARLY_DRAW_PAUSED_CONFIRM="ONE_REVIEWED_FUTURE_DRAW_WHILE_PHASE6_PAUSED_NO_PROVIDER";
-/** Owner-authorized S026: one exact due day, no automatic paused draw.
- * The existing signed DB authorization, freeze, rights and writer remain required. */
-function pausedDrawDay(env:Env):number|null{
- if(env.P5_EARLY_DRAW_MANUAL_CONFIRM!==P5_EARLY_DRAW_PAUSED_CONFIRM)return null;
- const day=env.P5_EARLY_DRAW_REQUESTED_DAY??"";
- if(env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_ACTOR!=="HKcode22"||
-    env.GITHUB_TRIGGERING_ACTOR!=="HKcode22"||
-    env.P5_EARLY_DRAW_REVIEWED_MAIN!==env.GITHUB_SHA||
-    env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==env.GITHUB_SHA||
-    env.V39_PHASE6_PROCESS_ARMED!=="0"||
-    !["","0"].includes(env.V39_PHASE6_OWNER_APPROVED??"")||
-    env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="false"||
-    env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||
-    env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
-    !["","false"].includes(env.P5_AUTO_SOURCE_DISPATCH_ENABLED??"")||
-    !["","false"].includes(env.P5_POST_AUTO_DISPATCH_ENABLED??"")||
-    !/^(?:[1-9]|[12][0-9]|3[01])$/.test(day))
-  HOLD("NO_EXACT_OWNER_PAUSED_DRAW_SCOPE");
- return Number(day);
-}
 export function parseP5GitHubApprovedEarlyDrawContext(env:Env){
- const requestedPausedDay=pausedDrawDay(env);
- if(env.GITHUB_ACTIONS!=="true"||
-    env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
-    env.GITHUB_REF!=="refs/heads/main"||
-    !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA??"")||
-    env.GITHUB_RUN_ATTEMPT!=="1"||!p6ReviewedPolicyMatchesRuntime(env,env.V39_P5_APPROVED_CODE_SHA)||
-    !["schedule","workflow_dispatch"].includes(env.GITHUB_EVENT_NAME??"")||
-    (requestedPausedDay===null&&env.GITHUB_EVENT_NAME==="workflow_dispatch"&&
-     env.P5_EARLY_DRAW_MANUAL_CONFIRM!==
-      "ONE_FUTURE_EARLY_DRAW_AFTER_SEPARATE_PHASE6_GO")||
-    env.ADB_AUTO_COLLECT!=="0"||
-    env.AERODATABOX_API_KEY||env.RAPIDAPI_KEY||env.AERODATABOX_WEBHOOK_SECRET||
-    env.DATABASE_URL||env.V39_DATABASE_RUNTIME_URL||env.NODE_TLS_REJECT_UNAUTHORIZED==="0"||
-    env.V39_P5_EARLY_DRAW_OWNER_APPROVED!=="1"||
-    env.V39_PHASE5_FREEZE_SIGNED!=="1"||
-    env.V39_PHASE5_SOURCE_RIGHTS_APPROVED!=="1"||
-    (requestedPausedDay===null&&env.V39_PHASE6_PROCESS_ARMED!=="1"))
-  HOLD("NO_MAIN_ONLY_SIGNED_PHASE6_AUTH");
+ const gate=inspectP5EarlyDrawAdmission(env);
+ if(!gate.admitted)HOLD(env.P5_EARLY_DRAW_MANUAL_CONFIRM===P5_EARLY_DRAW_PAUSED_CONFIRM?
+  "PAUSED_DRAW_"+gate.reasons[0]:"NO_MAIN_ONLY_SIGNED_PHASE6_AUTH");
  const pins=readSelectionPins(env);
- return {...pins,...parseEarlyDrawLogin(env),requestedPausedDay};
+ return {...pins,...parseEarlyDrawLogin(env),requestedPausedDay:gate.requestedPausedDay};
 }
 /** Shared signed-calendar census and selection. Both callers enter an
  * acknowledged read-only repeatable-read transaction before this call. The
