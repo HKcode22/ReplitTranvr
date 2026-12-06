@@ -7,16 +7,17 @@ const codePath="scripts/v39_gate05_v0075_published_live_readonly_20261028.mjs";
 const flow=readFileSync(flowPath,"utf8");
 const src=readFileSync(codePath,"utf8");
 
-describe("Gate05 automated published source + Neon V0075 read-only attestation",()=>{
-  it("auto-starts on safe main changes with no owner timed shell commands",()=>{
-    expect(flow).toContain("push:");
-    expect(flow).toContain("branches: [main]");
-    expect(flow).toContain(flowPath);
-    expect(flow).toContain(codePath);
-    expect(flow).toContain("workflow_dispatch:");
-    expect(flow).not.toMatch(/cron:|schedule:/);
-    expect(flow).toContain("github.ref == 'refs/heads/main'");
+describe("Gate05 historical published source + Neon V0075 read-only attestation",()=>{
+  it("requires explicit historical confirmation on main and cannot run automatically",()=>{
+    expect(flow).not.toMatch(/^  (push|pull_request|pull_request_target|schedule|workflow_run|workflow_call|repository_dispatch):/m);
+    expect(flow).toMatch(/^  workflow_dispatch:/m);
+    expect(flow).toContain("VERIFY_HISTORICAL_GATE05_V0075_RECEIVER_ONLY");
+    expect(flow).toContain("github.ref == 'refs/heads/main' && inputs.confirm == 'VERIFY_HISTORICAL_GATE05_V0075_RECEIVER_ONLY'");
     expect(flow).toContain("permissions:\n  contents: read");
+    expect(flow).toContain(codePath);
+    expect(flow).not.toContain("receiver_url:");
+    expect(src).toContain('const base="https://replit-tranvr--hk84164.replit.app";');
+    expect(src).toContain('redirect:"error"');
   });
   it("uses protected runtime DB secret only in final read-only step",()=>{
     expect(flow).toContain("environment: phase2g-paid");

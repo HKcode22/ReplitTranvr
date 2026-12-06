@@ -73,15 +73,3 @@ test('legacy receiver diagnostics never require the old account or contact a dep
  assert(get.indexOf("if: github.event_name == 'workflow_dispatch'")<get.indexOf('curl --silent'));
  assert.equal((get.match(/if: github\.event_name == 'workflow_dispatch'/g)??[]).length,2);
 });
-
-test('retired credential-bearing Gate05 V0075 probe is manual only and keeps its exact destination',()=>{
- const load=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
- const yaml=load('.github/workflows/phase3-gate05-v0075-live-readonly.yml');
- const verifier=load('scripts/v39_gate05_v0075_published_live_readonly_20261028.mjs');
- assert(!/^  (pull_request|push|schedule|workflow_run):/m.test(yaml));
- assert(/^  workflow_dispatch:/m.test(yaml));
- assert(yaml.includes("inputs.confirm == 'VERIFY_HISTORICAL_GATE05_V0075_RECEIVER_ONLY'"));
- assert(!yaml.includes('receiver_url:'));
- assert(verifier.includes('const base="https://replit-tranvr--hk84164.replit.app";'));
- assert(verifier.includes('redirect:"error"'));
-});
