@@ -7,8 +7,25 @@ import * as stage14 from "../server/lib/disruption/phase5V0079SingleBoundFlightP
 import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster,withP6CurrentPreDedicatedReader} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
 import {loadP6LaterCalendarWindows,loadP6CurrentPreCalendarWindows,P6_CURRENT_PRE_DISPATCH_CONFIRM}
  from "../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs";
-const mock=vi.hoisted(()=>({read:vi.fn()}));
-vi.mock("../server/lib/disruption/phase6PrivateLaterQueueRosterReadOnce_v39.mjs",()=>({readP6PrivateLaterQueueRoster:mock.read}));
+const mock=vi.hoisted(()=>({read:vi.fn(),planned:vi.fn()}));
+vi.mock("../server/lib/disruption/phase6PrivateLaterQueueRosterReadOnce_v39.mjs",()=>({
+ readP6PrivateLaterQueueRoster:mock.read,readP6CurrentLaterQueueRosters:mock.planned
+}));
+// Never contact PostgreSQL from this offline runner test. Other pg exports
+// remain unchanged; the actual reader, role and clock guards have separate suites.
+vi.mock("pg",async importOriginal=>{
+ const actual=await importOriginal<typeof import("pg")>();
+ class Client {
+  async connect(){}
+  async query(){return {rows:[]};}
+  async end(){}
+ }
+ class Pool {
+  async connect(){throw Error("UNEXPECTED_REAL_DB_CHECKOUT");}
+  async end(){}
+ }
+ return {...actual,Client,Pool};
+});
 const hash="a".repeat(64),code="b".repeat(40),login="phase6_private_reader_login_ci_current";
 const pub=generateKeyPairSync("ed25519").publicKey;
 const pem=pub.export({type:"spki",format:"pem"}).toString(),fp=createHash("sha256").update(pub.export({type:"spki",format:"der"})).digest("hex");
@@ -247,6 +264,55 @@ describe("S037/C009 current private PRE releases read-only connections before wa
   const source=readFileSync("scripts/v39_phase6_private_current_later_pre_schedule_v39.ts","utf8");
   expect(source).toContain("return withP6CurrentPreDedicatedReader(c,work)");
   expect(source).toMatch(/withP6AuthenticatedCurrentPrivateRoster\([\s\S]*?await release\(\);\s*s=selector\(x\);return work\(x\)/);
-  expect(source).toMatch(/const fresh=await read\(c=>readP6UnchangedCurrentPreRoster[\s\S]*?runP5CdGithubPreTick/);
+  expect(source).toMatch(/if\(confirmed\[i\]\.ticks>0\)\{[\s\S]*?readP6UnchangedCurrentPreRoster[\s\S]*?runP5CdGithubPreTick/);
+ });
+});
+
+
+// Exercise the actual current runner and actual microburst, not a parallel
+// implementation of the claim loop. Only external boundaries are mocked.
+describe("S008/S037/C009 reuse the post-wait authenticated read for the first PRE tick",()=>{
+ it.each([
+  {ticks:1,driftAt:0,expected:["read1","wait","read2","tick1"],claimed:2,held:0},
+  {ticks:2,driftAt:0,expected:["read1","wait","read2","tick1","read3","tick2"],claimed:4,held:0},
+  {ticks:2,driftAt:2,expected:["read1","wait","read2"],claimed:0,held:1},
+  {ticks:2,driftAt:3,expected:["read1","wait","read2","tick1","read3"],claimed:2,held:1}
+ ])("actual runner: $ticks ticks, drift at read $driftAt",async({ticks,driftAt,expected,claimed,held})=>{
+  const lineage=await import("../server/lib/disruption/phase5CdGithubCodeLineage_v39");
+  const calendar=await import("../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs");
+  const readerClock=await import("../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs");
+  const tickModule=await import("../server/lib/disruption/phase5CdGithubBoundedPreTick_v39");
+  const waiter=await import("../server/lib/disruption/phase5CdGithubDbClockLookahead_v39");
+  const {runP6CurrentPrivateLaterPre}=await import("../scripts/v39_phase6_private_current_later_pre_schedule_v39");
+  const e={...env(),GITHUB_RUN_ID:"12345",P5_CD_GH_BURST_TICKS:String(ticks),P5_CD_GH_BURST_APPROVED:"1"};
+  const s=sel(1),bytes=Buffer.from("{}"),digest=createHash("sha256").update(bytes).digest("hex");
+  const p={...fakeRead(s),privateRosterBytes:bytes,derivedCompatibilityRosterSha256:digest,
+   privateEntries:[{bytes:Buffer.from(JSON.stringify({prePermit:{flightInstanceId:"ci-original",horizon:"T-6h"}}))}]};
+  const events:string[]=[];let reads=0,claims=0;
+  mock.planned.mockResolvedValue({selectionPurpose:"PRE_EXECUTION",providerCalls:0,databaseWrites:0,
+   phase6PaidGo:false,privateRosters:[p],hydratedShardCount:1,deferredDueShardCount:0});
+  mock.read.mockImplementation(async()=>{
+   events.push("read"+(++reads));
+   return reads===driftAt?{...p,privateRosterBytes:Buffer.from("changed")}:p;
+  });
+  try{
+   vi.spyOn(lineage,"verifyP5CdGithubFrozenCodeLineage").mockReturnValue({head:code,reviewedCodeCommit:code,frozenDataMayChange:true});
+   vi.spyOn(calendar,"loadP6CurrentPreCalendarWindows").mockReturnValue([] as any);
+   vi.spyOn(calendar,"selectP6LaterCalendarDueDays").mockReturnValue({dayIndices:[1],deferredDays:0} as any);
+   vi.spyOn(readerClock,"readP6DayEpochRestrictedReaderClock").mockResolvedValue("2030-01-01T00:00:00.000Z");
+   vi.spyOn(tickModule,"verifyP5CdFrozenRoster").mockReturnValue(new Map());
+   vi.spyOn(waiter,"waitP5CdGithubSignedDueWindow").mockImplementation(async()=>{
+    events.push("wait");return {status:"DUE_WINDOW"} as any;
+   });
+   vi.spyOn(tickModule,"runP5CdGithubPreTick").mockImplementation(async()=>{
+    events.push("tick"+(++claims));
+    return {schema:"v39.phase5.cd-gh-bounded-pre-tick.v1",status:"COMPLETED_WITH_PROSPECTIVE_EVIDENCE_OR_RECORDED_MISSINGNESS",
+     claimed:2,verified:2,reaped:[],results:[{taskId:String(2*claims-1),result:"VERIFIED_ON_TIME"},{taskId:String(2*claims),result:"VERIFIED_ON_TIME"}],
+     providerCalls:0,paidProviderCalls:0,tasksEnqueued:0,independentScientificFreezeGranted:false,phase6PaidGoGrantedByTick:false};
+   });
+   const result=await runP6CurrentPrivateLaterPre(e,async()=>{throw Error("UNEXPECTED_PROVIDER_OR_WRITER");});
+   expect(events).toEqual(expected);
+   expect(result).toMatchObject({claimed,verified:claimed,held,providerCalls:0,phase6PaidGo:false});
+  }finally{vi.restoreAllMocks();}
  });
 });

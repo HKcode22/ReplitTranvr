@@ -1,6 +1,10 @@
 # Phase 5B single operational runbook
 
-## Current controlling hold — November 29 Pacific
+## Current work sequence — December 5–8, 2026 Pacific
+
+Use the [current recovery goal](SCIENTIFIC_RECOVERY_GOAL.md), [current dated checkpoint](checkpoints/2026-12-05_FINAL_RUNTIME_GATE_CONSOLIDATION.md) and [permanent register](../phase6/RECOVERY_REGISTER.md). Complete actual prelaunch engineering, applicable tests, exact coordinated paused adoption, route/timing fit and genuine authorization; assess sustained operations and scientific outcomes during lawful prospective Phase 6 where permitted. Do not require another optional timed rehearsal, every historical family closure or a month of evidence before collection. Do not repeat commissioning, old owner-runner handoffs or past-day preparation solely for evidence. Retain signed original calendar, rights, clocks, independent proof, budget/STOP and no-replay. The owner target is December 8 readiness, not automatic paid activation; existing separately scoped prospective paid and protected route authority remains required. Historical procedures below are preserved as evidence for their named original scopes, not a new launch recipe.
+
+## Historical hold — November 29 Pacific (original pilot scope)
 
 Owner postpones ordinary Phase6 indefinitely until actionable preservation risks are repaired and genuine bounded validation supports separate resumption. Dec1 review is informational only; no date-triggered restart or unverified Day6/7/8 pilot. Earlier bounded validation permission is not broadened; the original single 32-unit ceiling, signed scope/clocks, budget, STOP, retention, source rights and no-replay rules stay. Do not reopen settled physical-source semantics: F029 remains an explicitly known external observability limitation, not an actionable blocker to lawful PRE/Packet B/conditional schedule-revision settlement. V0116 already separates the conditional endpoint from physical labels; actual gate-out remains censored/unknown, numerical physical acceptance remains unproved, no target relabeling or new physical adapter required for conditional recovery. Revisit only on genuinely new qualified source evidence. No independent science acceptance or F029 closure inferred; existing binary risk/closure counts unchanged.
 

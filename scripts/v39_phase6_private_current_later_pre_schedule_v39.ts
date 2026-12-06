@@ -125,12 +125,16 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
       // Other already-started lanes can finish; do not start another tick
       // after any lane observes an uncertain result.
       if(stopped)hold("PEER_LANE_STOPPED");
-      // No source shard substitution or stale day revision after lookahead.
-      // Same exact bytes may be reauthenticated under an appended index.
-      const fresh=await read(c=>readP6UnchangedCurrentPreRoster({client:c,env,selector:s,policy:ctx.policy,
-       expectedUnchangedRosterDigest:originalDigest}));
-      s=fresh.selector;
-      if(stopped)hold("PEER_LANE_STOPPED");
+      // The enclosing authenticated read is already the fresh post-wait
+      // read for the first tick; its reader is closed before this callback.
+      // Subsequent ticks must refresh the same original shard, including
+      // any append-only index revision, before another claim.
+      if(confirmed[i].ticks>0){
+       const fresh=await read(c=>readP6UnchangedCurrentPreRoster({client:c,env,selector:s,policy:ctx.policy,
+        expectedUnchangedRosterDigest:originalDigest}));
+       s=fresh.selector;
+       if(stopped)hold("PEER_LANE_STOPPED");
+      }
       const z=await runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver},{
        owner:"cd-gh-"+env.GITHUB_RUN_ID+"-lane"+(i+1),limit:2,leaseSeconds:120});
       // Preserve confirmed prior tick counts if a later DB read or peer
