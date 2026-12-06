@@ -1,10 +1,11 @@
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
+import * as writer from "../server/lib/disruption/phase5EarlyAdaptiveDrawOwner_v39";
 import type {Pool} from "pg";
 import {
  selectP5GitHubNextEarlyDraw,type P5SchedulerDayRow
 } from "../server/lib/disruption/phase5GithubClockEarlyDrawSelector_v39";
 import {
- parseP5GitHubApprovedEarlyDrawContext,parseP5EarlyDrawReadonlyContext,P5_EARLY_DRAW_READONLY_CONFIRM,
+ parseP5GitHubApprovedEarlyDrawContext,parseP5EarlyDrawReadonlyContext,P5_EARLY_DRAW_READONLY_CONFIRM,P5_EARLY_DRAW_PAUSED_CONFIRM,
  runP5GitHubAutonomousEarlyDraw,readP5EarlyDrawSelection
 } from "../scripts/v39_phase5_github_six_slot_early_draw_owner_v39";
 
@@ -39,7 +40,81 @@ const env=()=>({
  V39_P5_EARLY_DRAW_DATABASE_URL:
   "postgresql://phase5_fids_early_draw_ci:dummy@ep-ci.neon.tech:5432/neondb?sslmode=require"
 });
+const paused=()=>({...env(),GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"HKcode22",
+ GITHUB_TRIGGERING_ACTOR:"HKcode22",P5_EARLY_DRAW_MANUAL_CONFIRM:P5_EARLY_DRAW_PAUSED_CONFIRM,
+ V39_P5_APPROVED_CODE_SHA:"9c9cddb1aaeb04934d94af2937ee158e6d991f6c",
+ P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"e".repeat(40),P5_EARLY_DRAW_REVIEWED_MAIN:"e".repeat(40),
+ P5_EARLY_DRAW_REQUESTED_DAY:"1",V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0",
+ P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",
+ P6_PRIVATE_POST_PARENT_ENABLED:"false",P5_AUTO_SOURCE_DISPATCH_ENABLED:"false",P5_POST_AUTO_DISPATCH_ENABLED:"false"});
 describe("one real-time GitHub clock owner reuses existing early selector",()=>{
+ it("S026/C009 admits exact owner manual nonpaid draw only with original signed scope and all paid routes paused",()=>{
+  const p=paused();
+  expect(parseP5GitHubApprovedEarlyDrawContext(p)).toMatchObject({requestedPausedDay:1,manifest:h("d")});
+  for(const bad of [
+   {GITHUB_EVENT_NAME:"schedule"},{GITHUB_ACTOR:"other"},{GITHUB_TRIGGERING_ACTOR:"other"},
+   {P5_EARLY_DRAW_REVIEWED_MAIN:"f".repeat(40)},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"f".repeat(40)},
+   {P5_EARLY_DRAW_REQUESTED_DAY:"0"},{P5_EARLY_DRAW_REQUESTED_DAY:"01"},{P5_EARLY_DRAW_REQUESTED_DAY:"32"},
+   {V39_PHASE6_PROCESS_ARMED:"1"},{V39_PHASE6_OWNER_APPROVED:"1"},
+   {P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true"},{P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},
+   {P6_PRIVATE_POST_PARENT_ENABLED:"true"},{P5_AUTO_SOURCE_DISPATCH_ENABLED:"true"},{P5_POST_AUTO_DISPATCH_ENABLED:"true"},
+   {V39_PHASE5_FREEZE_SIGNED:"0"},{V39_PHASE5_SOURCE_RIGHTS_APPROVED:"0"},{V39_P5_EARLY_DRAW_OWNER_APPROVED:"0"},
+   {GITHUB_RUN_ATTEMPT:"2"},{AERODATABOX_API_KEY:"forbidden"},{AERODATABOX_WEBHOOK_SECRET:"forbidden"},
+   {DATABASE_URL:"forbidden"},{V39_DATABASE_RUNTIME_URL:"forbidden"},{P5_EARLY_DRAW_MANUAL_CONFIRM:"wrong"}
+  ])expect(()=>parseP5GitHubApprovedEarlyDrawContext({...p,...bad})).toThrow();
+  expect(()=>parseP5EarlyDrawReadonlyContext(p)).toThrow();
+ });
+ it("S026/C009 exact eligible paused draw invokes the unchanged writer once, with original signed pins",async()=>{
+  const calls:string[]=[];const rows=dates();let ended=0;
+  const fake={
+   connect:async()=>({query:async(sql:string)=>{
+    calls.push(sql);
+    if(sql.includes("current_database()"))return {rows:[{db:"neondb",role:"phase5_fids_early_draw_ci",login:"phase5_fids_early_draw_ci",
+      version:160016,restricted_login:true,auth_update:false,source_insert:false,pre_insert:false,draw_immutable:true,
+      ro:"on",replica:false,now:new Date(NOW)}]};
+    if(sql.includes("FROM clean.adb_phase6_authorization"))return {rowCount:1,rows:[{manifest_sha256:h("d"),calendar_hash:h("a"),config_hash:h("b"),enabled:true,revoked_at_utc:null}]};
+    if(sql.includes("FROM clean.adb_phase6_calendar_day"))return {rowCount:31,rows};
+    return {rowCount:0,rows:[]};
+   },release:()=>{}}),
+   end:async()=>{ended++;}
+  } as unknown as Pool;
+  const write=vi.spyOn(writer,"commitEarlyPhase5Draw").mockResolvedValue({status:"EARLY_DRAW_COMMITTED",
+   runDayIndex:1,selectedAtUtc:NOW,selectedAirportCount:4,drawSha256:h("f"),frozenCalendarHash:h("a"),
+   flightLevelPreVerified:false,flightAlertSubscriptionsCreated:0,providerCalls:0});
+  try{
+   const r=await runP5GitHubAutonomousEarlyDraw(paused(),()=>fake);
+   expect(write).toHaveBeenCalledExactlyOnceWith(fake,{runDayIndex:1,expectedManifestSha256:h("d"),
+     expectedCalendarHash:h("a"),expectedConfigHash:h("b"),expectedFrameHash:h("c"),
+     phase5FreezeApproved:true,githubOnlyApproved:true});
+   expect(r).toMatchObject({drawAuthority:"OWNER_EXACT_PAUSED_DRAW_ONLY",drawWriteOutcome:"EARLY_DRAW_COMMITTED",
+    runDayIndex:1,selectedAirportCount:4,providerFidsGets:0,providerAlertCreates:0,flightPreRowsCreated:0,
+    phase6PaidGoGrantedByThisJob:false});
+   expect(calls.at(-1)).toBe("ROLLBACK");expect(ended).toBe(1);
+  }finally{write.mockRestore();}
+ });
+ it("S026/C009 refuses a different or unavailable day before opening the existing write transaction",async()=>{
+  for(const scenario of ["different","not_due","revoked","already_drawn"]){
+   const calls:string[]=[];let connections=0,ended=0;
+   const rows=dates();if(scenario==="already_drawn")rows[0].draw_count=4;
+   const fake={
+    connect:async()=>{connections++;return {query:async(sql:string)=>{
+     calls.push(sql);
+     if(sql.includes("current_database()"))return {rows:[{db:"neondb",role:"phase5_fids_early_draw_ci",login:"phase5_fids_early_draw_ci",
+      version:160016,restricted_login:true,auth_update:false,source_insert:false,pre_insert:false,draw_immutable:true,
+      ro:"on",replica:false,now:new Date(scenario==="not_due"?FIRST-80*3600000:FIRST-48*3600000)}]};
+     if(sql.includes("FROM clean.adb_phase6_authorization"))return {rowCount:1,rows:[{manifest_sha256:h("d"),calendar_hash:h("a"),config_hash:h("b"),enabled:true,revoked_at_utc:scenario==="revoked"?NOW:null}]};
+     if(sql.includes("FROM clean.adb_phase6_calendar_day"))return {rowCount:31,rows};
+     return {rowCount:0,rows:[]};
+    },release:()=>{}};},
+    end:async()=>{ended++;}
+   } as unknown as Pool;
+   await expect(runP5GitHubAutonomousEarlyDraw({...paused(),P5_EARLY_DRAW_REQUESTED_DAY:scenario==="different"?"2":"1"},()=>fake))
+    .rejects.toThrow(scenario==="revoked"?"SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED":"REQUESTED_PAUSED_DRAW_NOT_EXACT_NEXT_DUE_DAY");
+   expect(connections).toBe(1);expect(ended).toBe(1);
+   expect(calls).toContain("ROLLBACK");
+   expect(calls.some(s=>/^\s*(?:INSERT|UPDATE|DELETE|COMMIT|BEGIN ISOLATION LEVEL SERIALIZABLE)\b/i.test(s))).toBe(false);
+  }
+ });
  it("admits only exact explicit read-only credential inspection and never the drawing branch",()=>{
   const v={...env(),GITHUB_EVENT_NAME:"workflow_dispatch",P5_EARLY_DRAW_MANUAL_CONFIRM:P5_EARLY_DRAW_READONLY_CONFIRM,
    P5_EARLY_DRAW_READONLY_MAIN:"e".repeat(40),V39_PHASE6_OWNER_APPROVED:"0",V39_PHASE6_PROCESS_ARMED:"0"};

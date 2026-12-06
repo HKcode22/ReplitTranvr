@@ -8,11 +8,15 @@ on:
       confirm:
         type: string
         required: true
-        description: "Use exact approved draw confirmation, or VERIFY_EXISTING_EARLY_DRAW_LOGIN_READONLY_NO_GO for ACL and prospective day/count readiness only"
+        description: "Existing armed draw, VERIFY_EXISTING_EARLY_DRAW_LOGIN_READONLY_NO_GO, or ONE_REVIEWED_FUTURE_DRAW_WHILE_PHASE6_PAUSED_NO_PROVIDER"
       reviewed_main_sha:
         type: string
         required: false
-        description: "Exact main SHA for read-only credential verification only"
+        description: "Exact main SHA for read-only verification or manual paused draw"
+      run_day_index:
+        type: string
+        required: false
+        description: "Exact next eligible original day for manual paused draw only"
   pull_request:
     branches: [main]
     paths:
@@ -83,10 +87,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check all separate Phase5 FREEZE and Phase6 GO switches BEFORE installing dependencies
+      - name: Check existing signed study and exact armed or owner-paused draw scope
         id: gate
         env:
           P5_EARLY_DRAW_MANUAL_CONFIRM: ${{ inputs.confirm }}
+          P5_EARLY_DRAW_REVIEWED_MAIN: ${{ inputs.reviewed_main_sha }}
+          P5_EARLY_DRAW_REQUESTED_DAY: ${{ inputs.run_day_index }}
+          V39_PHASE6_OWNER_APPROVED: ${{ secrets.V39_PHASE6_OWNER_APPROVED }}
+          P6_NONPAID_SOURCE_SCHEDULE_ENABLED: ${{ vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED }}
+          P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
+          P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+          P5_AUTO_SOURCE_DISPATCH_ENABLED: ${{ vars.P5_AUTO_SOURCE_DISPATCH_ENABLED }}
+          P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED }}
           V39_P5_EARLY_DRAW_OWNER_APPROVED: ${{ secrets.V39_P5_EARLY_DRAW_OWNER_APPROVED }}
           V39_P5_APPROVED_CODE_SHA: ${{ secrets.V39_P5_APPROVED_CODE_SHA }}
           V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
@@ -103,6 +115,27 @@ jobs:
           set -Eeuo pipefail
           set +x
           echo 'active=0' >> "$GITHUB_OUTPUT"
+          draw_allowed=0
+          if [[ "$V39_PHASE6_PROCESS_ARMED" == '1' ]] &&
+             [[ "$GITHUB_EVENT_NAME" == 'schedule' ||
+                ( "$GITHUB_EVENT_NAME" == 'workflow_dispatch' &&
+                  "$P5_EARLY_DRAW_MANUAL_CONFIRM" == 'ONE_FUTURE_EARLY_DRAW_AFTER_SEPARATE_PHASE6_GO' ) ]]; then
+            draw_allowed=1
+          elif [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' &&
+                  "$P5_EARLY_DRAW_MANUAL_CONFIRM" == 'ONE_REVIEWED_FUTURE_DRAW_WHILE_PHASE6_PAUSED_NO_PROVIDER' &&
+                  "$GITHUB_ACTOR" == HKcode22 && "$GITHUB_TRIGGERING_ACTOR" == HKcode22 &&
+                  "$P5_EARLY_DRAW_REVIEWED_MAIN" == "$GITHUB_SHA" &&
+                  "$P6_PHASE5B_RUNTIME_EXECUTABLE_SHA" == "$GITHUB_SHA" &&
+                  "$P5_EARLY_DRAW_REQUESTED_DAY" =~ ^([1-9]|[12][0-9]|3[01])$ &&
+                  "$V39_PHASE6_PROCESS_ARMED" == '0' &&
+                  ( -z "$V39_PHASE6_OWNER_APPROVED" || "$V39_PHASE6_OWNER_APPROVED" == '0' ) &&
+                  "$P6_NONPAID_SOURCE_SCHEDULE_ENABLED" == 'false' &&
+                  "$P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED" == 'false' &&
+                  "$P6_PRIVATE_POST_PARENT_ENABLED" == 'false' &&
+                  ( -z "$P5_AUTO_SOURCE_DISPATCH_ENABLED" || "$P5_AUTO_SOURCE_DISPATCH_ENABLED" == 'false' ) &&
+                  ( -z "$P5_POST_AUTO_DISPATCH_ENABLED" || "$P5_POST_AUTO_DISPATCH_ENABLED" == 'false' ) ]]; then
+            draw_allowed=1
+          fi
           if [[ "$GITHUB_REPOSITORY" == 'HKcode22/ReplitTranvr' &&
                 "$GITHUB_REF" == 'refs/heads/main' &&
                 "$GITHUB_RUN_ATTEMPT" == '1' &&
@@ -110,17 +143,18 @@ jobs:
                 "$V39_P5_EARLY_DRAW_OWNER_APPROVED" == '1' &&
                 "$V39_PHASE5_FREEZE_SIGNED" == '1' &&
                 "$V39_PHASE5_SOURCE_RIGHTS_APPROVED" == '1' &&
-                "$V39_PHASE6_PROCESS_ARMED" == '1' &&
+                "$draw_allowed" == '1' &&
                 -n "$V39_P5_EARLY_DRAW_DATABASE_URL" &&
                 -n "$V39_P5_EARLY_DRAW_EFFECTIVE_ROLE" &&
                 -n "$V39_P5_MANIFEST_SHA256" &&
                 -n "$V39_P5_CALENDAR_HASH" &&
                 -n "$V39_P5_CONFIG_HASH" &&
-                -n "$V39_P5_FRAME_HASH" ]] &&
-             [[ "$GITHUB_EVENT_NAME" == 'schedule' ||
-                ( "$GITHUB_EVENT_NAME" == 'workflow_dispatch' &&
-                  "$P5_EARLY_DRAW_MANUAL_CONFIRM" == 'ONE_FUTURE_EARLY_DRAW_AFTER_SEPARATE_PHASE6_GO' ) ]]; then
+                -n "$V39_P5_FRAME_HASH" ]]; then
             echo 'active=1' >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' &&
+                  "$P5_EARLY_DRAW_MANUAL_CONFIRM" == 'ONE_REVIEWED_FUTURE_DRAW_WHILE_PHASE6_PAUSED_NO_PROVIDER' ]]; then
+            echo 'HOLD_EXACT_OWNER_PAUSED_DRAW_SCOPE_NO_WRITES'
+            exit 2
           else
             echo 'PHASE5_GH_SIX_SLOT_EARLY_DRAW_INERT_NO_DB_NO_PROVIDER'
           fi
@@ -129,7 +163,7 @@ jobs:
         with:
           node-version: '20'
           cache: npm
-      - name: Install source-pinned dependencies ONLY for offline CI or independently armed Phase6
+      - name: Install source-pinned dependencies ONLY for offline CI or exact approved draw
         if: ${{ github.event_name == 'pull_request' || steps.gate.outputs.active == '1' }}
         run: npm ci --include=dev --no-audit --no-fund
       - name: Test offline future parent selection and signed GO boundary without provider/database
@@ -140,6 +174,14 @@ jobs:
         env:
           P5_GITHUB_AUTONOMOUS_EARLY_DRAW_MAIN_ENTRYPOINT: '1'
           P5_EARLY_DRAW_MANUAL_CONFIRM: ${{ inputs.confirm }}
+          P5_EARLY_DRAW_REVIEWED_MAIN: ${{ inputs.reviewed_main_sha }}
+          P5_EARLY_DRAW_REQUESTED_DAY: ${{ inputs.run_day_index }}
+          V39_PHASE6_OWNER_APPROVED: ${{ secrets.V39_PHASE6_OWNER_APPROVED }}
+          P6_NONPAID_SOURCE_SCHEDULE_ENABLED: ${{ vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED }}
+          P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
+          P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+          P5_AUTO_SOURCE_DISPATCH_ENABLED: ${{ vars.P5_AUTO_SOURCE_DISPATCH_ENABLED }}
+          P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED }}
           V39_P5_EARLY_DRAW_OWNER_APPROVED: ${{ secrets.V39_P5_EARLY_DRAW_OWNER_APPROVED }}
           V39_P5_APPROVED_CODE_SHA: ${{ secrets.V39_P5_APPROVED_CODE_SHA }}
           V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}

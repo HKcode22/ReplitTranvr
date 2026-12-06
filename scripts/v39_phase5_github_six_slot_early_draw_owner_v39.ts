@@ -130,14 +130,36 @@ export async function verifyP5EarlyDrawReadonlyAcl(pool:Pick<Pool,"connect">,exp
  }
 }
 
+export const P5_EARLY_DRAW_PAUSED_CONFIRM="ONE_REVIEWED_FUTURE_DRAW_WHILE_PHASE6_PAUSED_NO_PROVIDER";
+/** Owner-authorized S026: one exact due day, no automatic paused draw.
+ * The existing signed DB authorization, freeze, rights and writer remain required. */
+function pausedDrawDay(env:Env):number|null{
+ if(env.P5_EARLY_DRAW_MANUAL_CONFIRM!==P5_EARLY_DRAW_PAUSED_CONFIRM)return null;
+ const day=env.P5_EARLY_DRAW_REQUESTED_DAY??"";
+ if(env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_ACTOR!=="HKcode22"||
+    env.GITHUB_TRIGGERING_ACTOR!=="HKcode22"||
+    env.P5_EARLY_DRAW_REVIEWED_MAIN!==env.GITHUB_SHA||
+    env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==env.GITHUB_SHA||
+    env.V39_PHASE6_PROCESS_ARMED!=="0"||
+    !["","0"].includes(env.V39_PHASE6_OWNER_APPROVED??"")||
+    env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="false"||
+    env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||
+    env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
+    !["","false"].includes(env.P5_AUTO_SOURCE_DISPATCH_ENABLED??"")||
+    !["","false"].includes(env.P5_POST_AUTO_DISPATCH_ENABLED??"")||
+    !/^(?:[1-9]|[12][0-9]|3[01])$/.test(day))
+  HOLD("NO_EXACT_OWNER_PAUSED_DRAW_SCOPE");
+ return Number(day);
+}
 export function parseP5GitHubApprovedEarlyDrawContext(env:Env){
+ const requestedPausedDay=pausedDrawDay(env);
  if(env.GITHUB_ACTIONS!=="true"||
     env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
     env.GITHUB_REF!=="refs/heads/main"||
     !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA??"")||
     env.GITHUB_RUN_ATTEMPT!=="1"||!p6ReviewedPolicyMatchesRuntime(env,env.V39_P5_APPROVED_CODE_SHA)||
     !["schedule","workflow_dispatch"].includes(env.GITHUB_EVENT_NAME??"")||
-    (env.GITHUB_EVENT_NAME==="workflow_dispatch"&&
+    (requestedPausedDay===null&&env.GITHUB_EVENT_NAME==="workflow_dispatch"&&
      env.P5_EARLY_DRAW_MANUAL_CONFIRM!==
       "ONE_FUTURE_EARLY_DRAW_AFTER_SEPARATE_PHASE6_GO")||
     env.ADB_AUTO_COLLECT!=="0"||
@@ -146,10 +168,10 @@ export function parseP5GitHubApprovedEarlyDrawContext(env:Env){
     env.V39_P5_EARLY_DRAW_OWNER_APPROVED!=="1"||
     env.V39_PHASE5_FREEZE_SIGNED!=="1"||
     env.V39_PHASE5_SOURCE_RIGHTS_APPROVED!=="1"||
-    env.V39_PHASE6_PROCESS_ARMED!=="1")
+    (requestedPausedDay===null&&env.V39_PHASE6_PROCESS_ARMED!=="1"))
   HOLD("NO_MAIN_ONLY_SIGNED_PHASE6_AUTH");
  const pins=readSelectionPins(env);
- return {...pins,...parseEarlyDrawLogin(env)};
+ return {...pins,...parseEarlyDrawLogin(env),requestedPausedDay};
 }
 /** Shared signed-calendar census and selection. Both callers enter an
  * acknowledged read-only repeatable-read transaction before this call. The
@@ -233,6 +255,8 @@ export async function runP5GitHubAutonomousEarlyDraw(
    HOLD("WRONG_READONLY_DATABASE_IDENTITY");
   const {selection:selected}=await readP5EarlyDrawSelection(client,ctx,who.now);
   if(!selected)HOLD("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
+  if(ctx.requestedPausedDay!==null&&(selected.status!=="ONE_DUE_REVIEWED_DAY"||selected.runDayIndex!==ctx.requestedPausedDay))
+   HOLD("REQUESTED_PAUSED_DRAW_NOT_EXACT_NEXT_DUE_DAY");
   await client.query("ROLLBACK");tx=false;
   client.release();client=undefined;
   if(selected.status==="NOT_DUE_OR_ALREADY_SELECTED"){
@@ -257,6 +281,8 @@ export async function runP5GitHubAutonomousEarlyDraw(
   return {
    schema:"v39.phase5.github-six-slot-approved-one-early-draw.v1",
    status:"ONE_APPROVED_EARLY_FOUR_SLOT_DRAW_COMMITTED_NOT_SOURCE",
+   drawAuthority:ctx.requestedPausedDay===null?"EXISTING_ARMED_DRAW":"OWNER_EXACT_PAUSED_DRAW_ONLY",
+   drawWriteOutcome:committed.status,
    runDayIndex:selected.runDayIndex,
    priorCommittedDays:selected.priorCommittedDays,
    missedRunDayIndices:selected.missedRunDayIndices,
