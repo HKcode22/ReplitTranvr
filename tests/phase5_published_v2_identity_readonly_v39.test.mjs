@@ -53,9 +53,12 @@ test('legacy receiver diagnostics never require the old account or contact a dep
  const load=name=>readFileSync(new URL('../.github/workflows/'+name,import.meta.url),'utf8');
  const p25=load('phase2g-yssy-p25-published-identity-readonly.yml');
  const v2=load('phase5-v2-published-receiver-readonly.yml');
- assert(!/^  (pull_request|push|schedule|workflow_run):/m.test(p25));
- assert(/^  workflow_dispatch:/m.test(p25));
- for(const yaml of [p25,v2]){
+ const next4=load('phase3-gate4-next4-published-readonly.yml');
+ for(const yaml of [p25,next4]){
+  assert(!/^  (pull_request|push|schedule|workflow_run):/m.test(yaml));
+  assert(/^  workflow_dispatch:/m.test(yaml));
+ }
+ for(const yaml of [p25,v2,next4]){
   assert(!yaml.includes('hk84164'));
   assert(yaml.includes('receiver_url:'));
   assert(yaml.includes('PUBLISHED_URL: ${{ inputs.receiver_url }}'));
@@ -69,4 +72,16 @@ test('legacy receiver diagnostics never require the old account or contact a dep
  assert(get.includes("if: github.event_name == 'workflow_dispatch'"));
  assert(get.indexOf("if: github.event_name == 'workflow_dispatch'")<get.indexOf('curl --silent'));
  assert.equal((get.match(/if: github\.event_name == 'workflow_dispatch'/g)??[]).length,2);
+});
+
+test('retired credential-bearing Gate05 V0075 probe is manual only and keeps its exact destination',()=>{
+ const load=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ const yaml=load('.github/workflows/phase3-gate05-v0075-live-readonly.yml');
+ const verifier=load('scripts/v39_gate05_v0075_published_live_readonly_20261028.mjs');
+ assert(!/^  (pull_request|push|schedule|workflow_run):/m.test(yaml));
+ assert(/^  workflow_dispatch:/m.test(yaml));
+ assert(yaml.includes("inputs.confirm == 'VERIFY_HISTORICAL_GATE05_V0075_RECEIVER_ONLY'"));
+ assert(!yaml.includes('receiver_url:'));
+ assert(verifier.includes('const base="https://replit-tranvr--hk84164.replit.app";'));
+ assert(verifier.includes('redirect:"error"'));
 });
