@@ -24,6 +24,7 @@ on:
       - 'server/lib/disruption/phase6DynamicSourceReviewSelection_v39.mjs'
       - 'tests/phase6_dynamic_source_review_selection_v39.test.mjs'
       - 'tests/phase6_day_epoch_signed_index_real_pg16_v39.mjs'
+      - 'scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs'
       - 'scripts/v39_phase6_empty_private_schema_owner_chain_v39.mjs'
       - 'tests/phase6_empty_private_schema_owner_chain_v39.test.mjs'
       - 'scripts/v39_phase6_v0098_owner_schema_readonly_and_once.mjs'
@@ -188,6 +189,6 @@ jobs:
           fi
           npx tsx tests/phase6_private_t24_witness_transport_real_pg16_v39.mts
           node tests/phase6_private_daily_prepare_review_real_pg16_v39.mjs
-          node tests/phase6_day_epoch_signed_index_real_pg16_v39.mjs
+          npx --no-install tsx tests/phase6_day_epoch_signed_index_real_pg16_v39.mjs
           npx tsx tests/phase6_reviewed_later_shard_append_real_pg16_v39.mts
           echo 'P6_DAY_EPOCH_SIGNED_RESTRICTED_REAL_PG16_NO_PROVIDER_GO_PASS' >> "$GITHUB_STEP_SUMMARY"

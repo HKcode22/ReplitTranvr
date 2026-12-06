@@ -453,9 +453,12 @@ export async function readP6NonpaidCalendarSnapshot(restricted,ctx){
   const clock=(await c.query("SELECT clock_timestamp() AS now, current_setting('transaction_read_only') AS ro")).rows[0];
   if(clock?.ro!=="on")hold("NO_ACTUAL_CALENDAR_READONLY");
   const clockUtc=new Date(clock.now).toISOString();
+  // Count draw rows once per day before joining the immutable calendar.
+  // Keep zero-count and extra/duplicate calendar-row detection unchanged.
   const rs=await c.query("SELECT c.run_day_index,c.scheduled_start_utc,c.calendar_hash,c.config_hash,c.frame_hash,"+
-   "(SELECT count(*)::int FROM clean.adb_sampling_draw d WHERE d.run_day_index=c.run_day_index) AS draw_n "+
-   "FROM clean.adb_phase6_calendar_day c ORDER BY run_day_index LIMIT 32");
+   "coalesce(d.draw_n,0)::int AS draw_n FROM clean.adb_phase6_calendar_day c "+
+   "LEFT JOIN (SELECT run_day_index,count(*)::int AS draw_n FROM clean.adb_sampling_draw GROUP BY run_day_index) d "+
+   "ON d.run_day_index=c.run_day_index ORDER BY c.run_day_index LIMIT 32");
   let prepared=null;
   if(conditional){
    const z=await c.query("SELECT count(*)::int AS prepared,clock_timestamp() AS observed,current_setting('transaction_read_only') AS ro FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1 AND run_day_index=$2",[ctx.trust.manifestSha256,ctx.requestedDay]);
@@ -485,10 +488,15 @@ export async function readP6NonpaidIndexSnapshot(reader,ctx,readClock=readP6DayE
   await reader.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
   await reader.query("SET LOCAL statement_timeout='8000ms'");
   const now=await readClock(reader,ctx.trust.expectedReaderSessionLogin);
-  const z=await reader.query("SELECT d AS run_day_index,"+
-   "(SELECT count(*)::int FROM phase6_private.signed_run_day_epoch_claim_v39 c WHERE c.run_day_index=d) AS claim_n,"+
-   "(SELECT count(*)::int FROM phase6_private.signed_run_day_index_revision_v39 i WHERE i.run_day_index=d) AS index_n "+
-   "FROM generate_series(1,31) d ORDER BY d");
+  // Independently aggregate the two relations, never join raw claim and
+  // revision rows (which would multiply counts). The fixed 31-day domain
+  // preserves absent and claim-only genesis states.
+  const z=await reader.query("SELECT days.d AS run_day_index,coalesce(c.claim_n,0)::int AS claim_n,coalesce(i.index_n,0)::int AS index_n "+
+   "FROM generate_series(1,31) AS days(d) "+
+   "LEFT JOIN (SELECT run_day_index,count(*)::int AS claim_n FROM phase6_private.signed_run_day_epoch_claim_v39 "+
+   "WHERE run_day_index BETWEEN 1 AND 31 GROUP BY run_day_index) c ON c.run_day_index=days.d "+
+   "LEFT JOIN (SELECT run_day_index,count(*)::int AS index_n FROM phase6_private.signed_run_day_index_revision_v39 "+
+   "WHERE run_day_index BETWEEN 1 AND 31 GROUP BY run_day_index) i ON i.run_day_index=days.d ORDER BY days.d");
   return {rows:z.rows,now};
  }finally{
   if(tx){try{await reader.query("ROLLBACK");}catch{hold("INDEX_ROLLBACK_UNVERIFIED");}}
@@ -721,8 +729,9 @@ export async function runP6NonpaidSourceDayGithub(env){
    signingPolicyBytes:ctx.signingPolicyBytes,expectedSigningPolicySha256:ctx.signingPolicySha,
    queryKey:ctx.queryKey,registryKey:ctx.registryKey,lateScope,scope:{...common,independentlyApprovedSourceDayPublicationRuntime:true,
     independentlyApprovedReadbackRecovery:true}});
-  return Object.freeze({...base,status:"ONE_PROSPECTIVE_DAY_PREPARED_AND_PUBLISHED_NO_PAID_GO",runDayIndex:plan.runDayIndex,
-   insertedDailyReviewRow:prep.insertedDailyReviewRow,preparedLedgerInserts:prep.preparedLedgerInserts,
+  // The independently read-back publication result owns the terminal status
+  // and day. Do not assign a misleading outer status that is overwritten.
+  return Object.freeze({...base,insertedDailyReviewRow:prep.insertedDailyReviewRow,preparedLedgerInserts:prep.preparedLedgerInserts,
    verifiedPreparedQueryCount:prep.verifiedQueryCount,...published});
  }finally{if(publisher)await publisher.end().catch(()=>{});await reader.end().catch(()=>{});await raw.end().catch(()=>{});}
 }

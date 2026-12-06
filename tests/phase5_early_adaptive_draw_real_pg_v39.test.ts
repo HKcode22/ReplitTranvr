@@ -6,6 +6,7 @@ import {verifyP5EarlyDrawReadonlyAcl,readP5EarlyDrawSelection} from "../scripts/
  * the production early draw writer against actual serializable SQL/constraints.
  */
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
+import {readP6NonpaidCalendarSnapshot} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import { Pool } from "pg";
 import {
   commitEarlyPhase5Draw, type EarlyDrawOwnerPins,
@@ -184,6 +185,9 @@ suite("Phase5 atomic early writer on disposable B0062 PostgreSQL16 ONLY",()=>{
       FROM clean.adb_phase6_calendar_day c CROSS JOIN generate_series(3,31) g(d)
       WHERE c.run_day_index=1
     `);
+    const calendarBefore=await readP6NonpaidCalendarSnapshot(drawDb,{mode:"manual"});
+    expect(calendarBefore.calendar).toHaveLength(31);
+    expect(calendarBefore.calendar.map((x:{draw_n:number})=>x.draw_n)).toEqual(Array(31).fill(0));
     // Use actual restricted DB-clock selection and the unchanged writer with
     // the CI workflow's global paid arm=0. The unit suite tests the wrapper's
     // hosted owner admission; the disposable DB is not disguised as neondb.
@@ -202,6 +206,13 @@ suite("Phase5 atomic early writer on disposable B0062 PostgreSQL16 ONLY",()=>{
     const output=await commitEarlyPhase5Draw(drawDb,{...pins,runDayIndex:selected.runDayIndex});
     expect(output.status).toBe("EARLY_DRAW_COMMITTED");
     expect(output.selectedAirportCount).toBe(4);
+    const calendarAfter=await readP6NonpaidCalendarSnapshot(drawDb,{mode:"manual"});
+    const legacy=(await drawDb.query("SELECT c.run_day_index,c.scheduled_start_utc,c.calendar_hash,c.config_hash,c.frame_hash,"+
+      "(SELECT count(*)::int FROM clean.adb_sampling_draw d WHERE d.run_day_index=c.run_day_index) AS draw_n "+
+      "FROM clean.adb_phase6_calendar_day c ORDER BY run_day_index LIMIT 32")).rows;
+    expect(calendarAfter.calendar).toEqual(legacy);
+    expect(calendarAfter.calendar.map((x:{draw_n:number})=>x.draw_n)).toEqual([4,...Array(30).fill(0)]);
+    expect(calendarAfter.prepared).toBeNull();
     expect(output.flightLevelPreVerified).toBe(false);
     expect(output.providerCalls).toBe(0);
     const rows=(await db.query(

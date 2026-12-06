@@ -54,6 +54,7 @@ on:
       - 'scripts/v39_phase5b_conditional_review_metadata_v39.mjs'
       - 'tests/phase5b_conditional_policy_candidate_v39.test.mjs'
       - 'scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs'
+      - 'server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs'
       - 'scripts/v39_phase6_day08_plan_preflight.mjs'
       - 'scripts/v39_phase5b_budget_reconcile_owner.mjs'
       - 'migrations/staged/V0117__phase5b_frozen_rest_budget_aggregate_reader_v39.sql'
@@ -192,7 +193,11 @@ jobs:
           test "$GITHUB_REF" = refs/heads/main
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          [[ ( "$P6_NONPAID_SOURCE_APPROVED_MAIN_SHA" == "$GITHUB_SHA" && -z "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) || ( "$P6_NONPAID_SOURCE_APPROVED_MAIN_SHA" == "9c9cddb1aaeb04934d94af2937ee158e6d991f6c" && "$GITHUB_SHA" == "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) ]]
+          node --input-type=module -e '
+            import {p6ReviewedPolicyMatchesRuntime} from "./server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
+            if (!p6ReviewedPolicyMatchesRuntime(process.env,process.env.P6_NONPAID_SOURCE_APPROVED_MAIN_SHA)) {
+              console.error("HOLD_P6_NONPAID_SOURCE_REVIEWED_RUNTIME"); process.exitCode=2;
+            }'
           test "$P6_NONPAID_SOURCE_RUNTIME_APPROVED" = 1
           test "$V39_P5_PREPARE_OWNER_APPROVED" = 1
           test "$V39_PHASE5_FREEZE_SIGNED" = 1

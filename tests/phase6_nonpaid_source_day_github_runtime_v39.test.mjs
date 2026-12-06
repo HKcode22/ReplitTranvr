@@ -220,7 +220,13 @@ test("S008/S037 T103 calendar and conditional custody share one prepare-role sna
    statements.push(step);
    if(failAt.includes(step))throw Error("injected "+step);
    if(step==="clock")return {rowCount:1,rows:[{now:iso(now),ro:"on",...patch.clock}]};
-   if(step==="calendar")return {rowCount:1,rows:calendar};
+   if(step==="calendar"){
+    assert.match(sql,/GROUP BY run_day_index/);
+    assert.match(sql,/coalesce\(d\.draw_n,0\)::int/);
+    assert.match(sql,/ORDER BY c\.run_day_index LIMIT 32/);
+    assert.doesNotMatch(sql,/\(SELECT count\(\*\)::int FROM/);
+    return {rowCount:1,rows:calendar};
+   }
    if(step==="prepared"){
     assert.deepEqual(args,[ctx.trust.manifestSha256,ctx.requestedDay]);
     return {rowCount:1,rows:[{...count,...patch.prepared}]};
@@ -274,7 +280,13 @@ test("S037 T103 independent index read has one cleanup attempt and no receipt on
   const reader={async query(sql){
    const step=sql.startsWith("BEGIN")?"begin":sql.startsWith("SET LOCAL")?"timeout":
     sql.includes("FROM generate_series(1,31)")?"index":sql==="ROLLBACK"?"rollback":"unexpected";
-   fail(step);if(step==="index")return {rows};
+   fail(step);if(step==="index"){
+    assert.equal((sql.match(/GROUP BY run_day_index/g)||[]).length,2);
+    assert.match(sql,/coalesce\(c\.claim_n,0\)::int/);
+    assert.match(sql,/coalesce\(i\.index_n,0\)::int/);
+    assert.doesNotMatch(sql,/\(SELECT count\(\*\)::int FROM/);
+    return {rows};
+   }
   }};
   return {reader,statements,readClock:async(client,login)=>{
    assert.equal(client,reader);assert.equal(login,"fixture");fail("clock");return iso(now);
@@ -817,4 +829,14 @@ test("claimed same-calendar successor admits only an explicit nonpaid signing wa
  assert.equal(gate(vars,{}, {run_day_index:"8"}),false);
  assert.throws(()=>admitP6HostedDay8Preparation({...e,...vars,GITHUB_RUN_ATTEMPT:"2"}),/HOSTED_DAY8_PREPARATION_SCOPE/);
  assert.throws(()=>admitP6HostedDay8Preparation({...e,...vars,P6_PHASE5B_DAY8_HOSTED_PILOT_REVIEW_SHA256:"invalid"}),/HOSTED_DAY8_PREPARATION_SCOPE/);
+});
+
+
+test("S004/S009 ordinary nonpaid workflow shares exact reviewed-runtime predicate before dependency installation",()=>{
+ const source=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
+ const gate=source.slice(source.indexOf("      - name: Exact reviewed main and independent freeze/rights/runtime gates"),source.indexOf("      - name: Prepare and publish at most one eligible independently reviewed future day"));
+ assert.match(gate,/p6ReviewedPolicyMatchesRuntime\(process\.env,process\.env\.P6_NONPAID_SOURCE_APPROVED_MAIN_SHA\)/);
+ assert.ok(gate.indexOf("node --input-type=module")<gate.indexOf("npm ci"));
+ assert.doesNotMatch(gate,/9c9cddb1aaeb04934d94af2937ee158e6d991f6c/);
+ for(const k of ["V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED","V39_PHASE6_PROCESS_ARMED","V39_PHASE6_OWNER_APPROVED","P6_NONPAID_SOURCE_RUNTIME_APPROVED","V39_P5_PREPARE_OWNER_APPROVED"])assert.ok(gate.includes('test "$'+k+'"'));
 });

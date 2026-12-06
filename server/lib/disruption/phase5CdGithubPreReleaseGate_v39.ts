@@ -69,7 +69,8 @@ export interface P5CdGithubPreRelease{
 }
 /** Optional S024 profile. Absence preserves the legacy signed-study timing.
  * A partial, unsigned, or altered profile is a hard HOLD, never a fallback. */
-function readP5CdProspectiveTimingPolicy(env:NodeJS.ProcessEnv,manifestSha256:string){
+type P5CdTimingMemo={inputs?:readonly string[];policy?:P5CdProspectivePreTimingPolicyV1};
+function readP5CdProspectiveTimingPolicy(env:NodeJS.ProcessEnv,manifestSha256:string,memo?:P5CdTimingMemo){
  const enabled=env.P5_CD_GH_PROSPECTIVE_PRE_TIMING_ENABLED??"";
  const names=["P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_BASE64",
   "P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_SHA256",
@@ -80,9 +81,16 @@ function readP5CdProspectiveTimingPolicy(env:NodeJS.ProcessEnv,manifestSha256:st
  const values=names.map(k=>env[k]??"");
  if(enabled===""||enabled==="0"){
   if(values.some(Boolean))hold("PROSPECTIVE_TIMING_PROFILE_PRESENT_WITHOUT_EXPLICIT_ENABLE");
+  if(memo){memo.inputs=undefined;memo.policy=undefined;}
   return undefined;
  }
  if(enabled!=="1"||values.some(v=>!v))hold("INCOMPLETE_PROSPECTIVE_TIMING_PROFILE");
+ // A memo belongs to ONE bounded waiter, not a process-global cache.
+ // Compare every exact input before reusing the immutable verified object.
+ // Changed bytes, manifest, key or signature must authenticate again.
+ const inputs=[manifestSha256,...values];
+ if(memo?.policy&&memo.inputs?.length===inputs.length&&memo.inputs.every((v,i)=>v===inputs[i]))
+  return memo.policy;
  const [policyRaw,policySha,reviewRaw,protocolSha,keyRaw,fingerprint]=values;
  const decode=(raw:string,max:number)=>{
   if(raw.length>max*2)hold("PROSPECTIVE_TIMING_INPUT_BOUND");
@@ -93,12 +101,15 @@ function readP5CdProspectiveTimingPolicy(env:NodeJS.ProcessEnv,manifestSha256:st
  const policyBytes=decode(policyRaw!,2048),reviewBytes=decode(reviewRaw!,4096),keyBytes=decode(keyRaw!,4096);
  let review:P5CdProspectivePreTimingReviewWireV1;
  try{review=JSON.parse(reviewBytes.toString("utf8"));}catch{return hold("PROSPECTIVE_TIMING_REVIEW_JSON");}
- return readP5CdProspectivePreTimingPolicyV1(policyBytes,policySha!,manifestSha256,
+ const policy=readP5CdProspectivePreTimingPolicyV1(policyBytes,policySha!,manifestSha256,
   protocolSha!,review,keyBytes.toString("utf8"),fingerprint!);
+ if(memo){memo.inputs=inputs;memo.policy=policy;}
+ return policy;
 }
 function requireP5CdGithubPreScopeInternal(
  env:NodeJS.ProcessEnv,
- options?:{allowReviewedT24Witness?:true;privateT24Routing?:true;leaseRecoveryOnly?:true}
+ options?:{allowReviewedT24Witness?:true;privateT24Routing?:true;leaseRecoveryOnly?:true},
+ timingMemo?:P5CdTimingMemo
 ):Omit<P5CdGithubPreRelease,"rosterSha256">{
  const current=env.P5_CD_GH_PRIVATE_LATER_MODE==="PRIVATE_CURRENT_SCHEDULE";
  if(current){if(options?.allowReviewedT24Witness)hold("CURRENT_LATER_NEVER_T24");assertP6CurrentPrivatePreMode(env);}
@@ -176,7 +187,7 @@ function requireP5CdGithubPreScopeInternal(
     ["localhost","127.0.0.1","::1"].includes(url.hostname))
   hold("NOT_REAL_EXISTING_RESTRICTED_PRE_LOGIN");
  const standalone=readP5CdStandaloneLaterProtocol(env),conditional=phase6?readP5CdConditionalPreScope(env):undefined;
- const prospectiveTimingPolicy=readP5CdProspectiveTimingPolicy(env,env.V39_P5_MANIFEST_SHA256!);
+ const prospectiveTimingPolicy=readP5CdProspectiveTimingPolicy(env,env.V39_P5_MANIFEST_SHA256!,timingMemo);
  return{
   schema:"v39.phase5.cd-gh-pre-explicit-release.v1",
   ...(standalone?{independentlyApprovedStandaloneProtocolSha256:standalone}:{}),
@@ -234,13 +245,27 @@ export function requireP5CdGithubCurrentLeaseRecoveryScope(env:NodeJS.ProcessEnv
  if(scheduled==="1")readP6StableSourceTrust(env);
  return base;
 }
-export function requireP5CdGithubPreRelease(
- env:NodeJS.ProcessEnv,options?:{allowReviewedT24Witness?:true}
+function requireP5CdGithubPreReleaseInternal(
+ env:NodeJS.ProcessEnv,options?:{allowReviewedT24Witness?:true},timingMemo?:P5CdTimingMemo
 ):P5CdGithubPreRelease{
- const base=requireP5CdGithubPreScopeInternal(env,options);
+ const base=requireP5CdGithubPreScopeInternal(env,options,timingMemo);
  const rosterSha256=env.P5_CD_GH_PRIVATE_LATER_MODE==="PRIVATE_CURRENT_SCHEDULE"?
   readP6ScopedCurrentPrivateRosterDigest(env):env.P5_CD_GH_PRE_ROSTER_SHA256!;
  return {...base,rosterSha256};
+}
+export function requireP5CdGithubPreRelease(
+ env:NodeJS.ProcessEnv,options?:{allowReviewedT24Witness?:true}
+):P5CdGithubPreRelease{
+ return requireP5CdGithubPreReleaseInternal(env,options);
+}
+/** Only reuse the authenticated immutable timing bytes within one bounded
+ * wait. Every call still runs the actual release, STOP, roster, mode,
+ * rights and credential predicates against current inputs. */
+export function createP5CdGithubPreReleasePoller(
+ env:NodeJS.ProcessEnv,options?:{allowReviewedT24Witness?:true}
+):()=>P5CdGithubPreRelease{
+ const memo:P5CdTimingMemo={};
+ return ()=>requireP5CdGithubPreReleaseInternal(env,options,memo);
 }
 export function requireP5CdGithubEFeatures(
  env:NodeJS.ProcessEnv,

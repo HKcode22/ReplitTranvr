@@ -10,7 +10,7 @@ import {PRE_HORIZON_OFFSET_MIN} from "../server/lib/disruption/preSnapshotBuilde
 import {
  decideP5CdUpcomingDueWindow,waitP5CdGithubSignedDueWindow
 } from "../server/lib/disruption/phase5CdGithubDbClockLookahead_v39";
-import {requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
+import {requireP5CdGithubPreRelease,createP5CdGithubPreReleasePoller} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import {claimP5CdQueuedT24RosterTask} from "../server/lib/disruption/phase5CdGithubQueuedT24Witness_v39";
 import type {P5CdVerifiedTaskPacket}
  from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
@@ -355,6 +355,44 @@ describe("S024 I204/T201 prospective geometry preview, no admission",()=>{
    {prospectiveTimingPolicy:profile});
   expect(result.status).toBe("DUE_WINDOW");expect(sleeps).toEqual([1000]);
   expect(sqls).toHaveLength(2);expect(sqls.every(x=>x.includes("phase5_cd_pre_timing_profile_matches_v39"))).toBe(true);
+ });
+ it("reuses one authenticated timing object only for identical inputs within one bounded release poller",()=>{
+  const e=prospectiveTimingEnv(),read=createP5CdGithubPreReleasePoller(e);
+  const original=read().prospectiveTimingPolicy!;
+  expect(read().prospectiveTimingPolicy).toBe(original);
+  expect(createP5CdGithubPreReleasePoller(e)().prospectiveTimingPolicy).not.toBe(original);
+  e.P5_CD_GH_PRE_STOP="1";
+  expect(read).toThrow("NO_REVIEWED_MAIN_SOURCE_RIGHTS_FROZEN_GO_OR_STOP_ACTIVE");
+  e.P5_CD_GH_PRE_STOP="0";
+  const saved=e.P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEW_BASE64!;
+  const wire=JSON.parse(Buffer.from(saved,"base64").toString("utf8"));
+  wire.signatureBase64=Buffer.alloc(64).toString("base64");
+  e.P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEW_BASE64=Buffer.from(JSON.stringify(wire)).toString("base64");
+  expect(read).toThrow("PROSPECTIVE_TIMING_REVIEW_SIGNATURE");
+  e.P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEW_BASE64=saved;
+  expect(read().prospectiveTimingPolicy).toBe(original);
+  e.V39_P5_MANIFEST_SHA256="f".repeat(64);
+  expect(read).toThrow("PROSPECTIVE_TIMING_POLICY_SCOPE");
+ });
+ it("refuses legacy fallback and a changed independently signed review for the same policy during the DB-clock wait",async()=>{
+  const e=prospectiveTimingEnv(),profile=requireP5CdGithubPreRelease(e).prospectiveTimingPolicy!;
+  let calls=0;
+  const db={query:async()=>{calls++;return{rows:[{
+   now_utc:new Date("2035-11-25T05:44:59.000Z"),role:"phase5_fids_pre_writer_prod_20261107",timing_profile_matched:true
+  }]};}};
+  await expect(waitP5CdGithubSignedDueWindow(e,db,prospectivePackets(),async()=>{}))
+   .rejects.toThrow("PROSPECTIVE_TIMING_PROFILE_NOT_BOUND_TO_RELEASE_GATE");
+  expect(calls).toBe(0);
+  const other=generateKeyPairSync("ed25519"),pem=other.publicKey.export({type:"spki",format:"pem"}).toString();
+  const fp=createHash("sha256").update(other.publicKey.export({type:"spki",format:"der"})).digest("hex");
+  const review={...timingReviewWire(profile.policySha256).review,reviewerFingerprintSha256:fp};
+  const wire={review,signatureBase64:sign(null,p5CdProspectivePreTimingReviewPreimageV1(review),other.privateKey).toString("base64")};
+  await expect(waitP5CdGithubSignedDueWindow(e,db,prospectivePackets(),async()=>{
+   e.P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEWER_PUBLIC_KEY_BASE64=Buffer.from(pem).toString("base64");
+   e.P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEWER_FINGERPRINT_SHA256=fp;
+   e.P5_CD_GH_PROSPECTIVE_PRE_TIMING_REVIEW_BASE64=Buffer.from(JSON.stringify(wire)).toString("base64");
+  },{prospectiveTimingPolicy:profile})).rejects.toThrow("PROSPECTIVE_TIMING_PROFILE_CHANGED_DURING_WAIT");
+  expect(calls).toBe(1);
  });
  it("claims through the prospective SQL overload only with an in-process verified policy",async()=>{
   const {policy}=prospectivePolicy();let sql="",args:unknown[]=[];
