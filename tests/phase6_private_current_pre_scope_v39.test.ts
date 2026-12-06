@@ -1,9 +1,10 @@
 import {createHash,generateKeyPairSync} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {describe,it,expect,vi} from "vitest";
 import {requireP5CdGithubCurrentPrivatePreScope,requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import {runP5CdGithubPreTick,type P5CdVerifiedTaskPacket} from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
 import * as stage14 from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
-import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
+import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster,withP6CurrentPreDedicatedReader} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
 import {loadP6LaterCalendarWindows,loadP6CurrentPreCalendarWindows,P6_CURRENT_PRE_DISPATCH_CONFIRM}
  from "../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs";
 const mock=vi.hoisted(()=>({read:vi.fn()}));
@@ -193,4 +194,59 @@ it("authenticated current later tick claims only its roster without invoking a g
   await expect(runP5CdGithubPreTick({...e,P5_CD_GH_PRE_STOP:"1"},deps,{owner:"ci-current-later-1"})).rejects.toThrow();
   expect(query).toHaveBeenCalledTimes(1);
  }finally{protectedProof.mockRestore();}
+});
+
+
+describe("S037/C009 current private PRE releases read-only connections before wait or Stage14",()=>{
+ const fixture=()=>({connect:vi.fn(async()=>{}),query:vi.fn(async()=>({rows:[]})),end:vi.fn(async()=>{})});
+ it("authenticates the original before closing and retains the ephemeral scope without retaining the reader",async()=>{
+  const e=env(),c=fixture(),original=sel(1),digest=fakeRead(original).derivedCompatibilityRosterSha256;
+  mock.read.mockImplementation(async({client,selector})=>{
+   expect(client).toBe(c);expect(c.end).not.toHaveBeenCalled();return fakeRead(selector);
+  });
+  const out=await withP6CurrentPreDedicatedReader(c,(client:typeof c,release:()=>Promise<void>)=>
+   withP6AuthenticatedCurrentPrivateRoster({client,env:e,selector:original,policy,expectedUnchangedRosterDigest:digest},async()=>{
+    await release();
+    expect(c.end).toHaveBeenCalledTimes(1);
+    expect(requireP5CdGithubPreRelease(e).rosterSha256).toBe(digest);
+    await release();
+    return "closed-before-work";
+   }));
+  expect(out).toBe("closed-before-work");
+  expect(c.connect).toHaveBeenCalledTimes(1);
+  expect(c.query).toHaveBeenCalledExactlyOnceWith("SET ROLE phase6_private_frozen_reader_v39");
+  expect(c.end).toHaveBeenCalledTimes(1);
+  expect(()=>requireP5CdGithubPreRelease(e)).toThrow("NO_LIVE_AUTHENTICATED_ROSTER_CONTEXT");
+ });
+ it("failed reader close stops before execution; no second close or leaked scope",async()=>{
+  const e=env(),c=fixture(),work=vi.fn();
+  c.end.mockRejectedValueOnce(Error("READER_CLOSE_UNCERTAIN"));
+  mock.read.mockImplementation(async({selector})=>fakeRead(selector));
+  await expect(withP6CurrentPreDedicatedReader(c,(client:typeof c,release:()=>Promise<void>)=>
+   withP6AuthenticatedCurrentPrivateRoster({client,env:e,selector:sel(1),policy},async()=>{
+    await release();return work();
+   }))).rejects.toThrow("READER_CLOSE_UNCERTAIN");
+  expect(c.end).toHaveBeenCalledTimes(1);
+  expect(work).not.toHaveBeenCalled();
+  expect(()=>requireP5CdGithubPreRelease(e)).toThrow("NO_LIVE_AUTHENTICATED_ROSTER_CONTEXT");
+ });
+ it("role failure and roster refusal clean up once; ordinary fresh reads also close",async()=>{
+  const c=fixture(),work=vi.fn();
+  c.query.mockRejectedValueOnce(Error("ROLE_REFUSED"));
+  await expect(withP6CurrentPreDedicatedReader(c,work)).rejects.toThrow("ROLE_REFUSED");
+  expect(work).not.toHaveBeenCalled();expect(c.end).toHaveBeenCalledTimes(1);
+  const d=fixture();
+  mock.read.mockResolvedValue(fakeRead(sel(2)));
+  await expect(withP6CurrentPreDedicatedReader(d,(client:typeof d)=>withP6AuthenticatedCurrentPrivateRoster({client,env:env(),selector:sel(1),policy},work))).rejects.toThrow("CURRENT_AUTHENTICATED_PROJECTION_REQUIRED");
+  expect(work).not.toHaveBeenCalled();expect(d.end).toHaveBeenCalledTimes(1);
+  const f=fixture();
+  expect(await withP6CurrentPreDedicatedReader(f,async()=>3)).toBe(3);
+  expect(f.end).toHaveBeenCalledTimes(1);
+ });
+ it("actual current runner closes authenticated reader before work and keeps fresh read before each tick",()=>{
+  const source=readFileSync("scripts/v39_phase6_private_current_later_pre_schedule_v39.ts","utf8");
+  expect(source).toContain("return withP6CurrentPreDedicatedReader(c,work)");
+  expect(source).toMatch(/withP6AuthenticatedCurrentPrivateRoster\([\s\S]*?await release\(\);\s*s=selector\(x\);return work\(x\)/);
+  expect(source).toMatch(/const fresh=await read\(c=>readP6UnchangedCurrentPreRoster[\s\S]*?runP5CdGithubPreTick/);
+ });
 });
