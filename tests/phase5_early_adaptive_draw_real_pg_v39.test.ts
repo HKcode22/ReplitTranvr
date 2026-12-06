@@ -1,5 +1,5 @@
 import {commissionP5EarlyDrawOnce,EARLY_DRAW_COMMISSION_APPROVAL} from "../scripts/v39_phase5_early_draw_credential_owner_once";
-import {verifyP5EarlyDrawReadonlyAcl} from "../scripts/v39_phase5_github_six_slot_early_draw_owner_v39";
+import {verifyP5EarlyDrawReadonlyAcl,readP5EarlyDrawSelection} from "../scripts/v39_phase5_github_six_slot_early_draw_owner_v39";
 /**
  * Disposable CI PostgreSQL16 only. Never run against an owner/live database.
  * Sets up a minimal authentic B0062 calendar/frame/authorization, then uses
@@ -168,7 +168,38 @@ suite("Phase5 atomic early writer on disposable B0062 PostgreSQL16 ONLY",()=>{
   it("commits real atomic four-row selections and advances historical washout state",async()=>{
     const acl=(await drawDb.query("SELECT current_user actor,session_user login,has_any_column_privilege(current_user,'clean.adb_sampling_draw','UPDATE') draw_update,has_table_privilege(current_user,'clean.adb_sampling_draw','DELETE') draw_delete,has_any_column_privilege(current_user,'clean.adb_phase6_authorization','UPDATE') auth_update,has_any_column_privilege(current_user,'clean.flight_snapshots','INSERT') pre_insert,has_any_column_privilege(current_user,'clean.fids_query_response','INSERT') source_insert")).rows[0];
     expect(acl).toMatchObject({actor:"phase5_early_draw_prod20261115",login:"phase5_early_draw_prod20261115",draw_update:false,draw_delete:false,auth_update:false,pre_insert:false,source_insert:false});
-    const output=await commitEarlyPhase5Draw(drawDb,pins);
+    // Complete the original synthetic calendar after the incomplete-calendar
+    // refusal above. No production identities, clocks or permissions used.
+    await db.query(`
+      INSERT INTO clean.adb_phase6_calendar_day
+          (run_day_index,budget_day_id,calendar_hash,config_hash,date_utc,
+           utc_slot,time_class,window_shape,evaluation_partition,draw_type,
+           slot_regions,anchor_icao,pair_airport_set,frozen_draw_seed,
+           scheduled_start_utc,active_duration_minutes,frame_hash)
+      SELECT g.d,'P6D'||lpad(g.d::text,2,'0'),c.calendar_hash,c.config_hash,
+             ((c.scheduled_start_utc+(g.d-1)*interval '1 day') AT TIME ZONE 'UTC')::date,
+             c.utc_slot,c.time_class,c.window_shape,c.evaluation_partition,c.draw_type,
+             c.slot_regions,c.anchor_icao,NULL,'ci-phase5-seed-'||g.d,
+             c.scheduled_start_utc+(g.d-1)*interval '1 day',c.active_duration_minutes,c.frame_hash
+      FROM clean.adb_phase6_calendar_day c CROSS JOIN generate_series(3,31) g(d)
+      WHERE c.run_day_index=1
+    `);
+    // Use actual restricted DB-clock selection and the unchanged writer with
+    // the CI workflow's global paid arm=0. The unit suite tests the wrapper's
+    // hosted owner admission; the disposable DB is not disguised as neondb.
+    expect(process.env.V39_PHASE6_PROCESS_ARMED).toBe("0");
+    const c=await drawDb.connect();
+    let selected;
+    try{
+      await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const now=(await c.query("SELECT clock_timestamp() AS now")).rows[0].now;
+      selected=(await readP5EarlyDrawSelection(c,{manifest:pins.expectedManifestSha256,
+        calendar:pins.expectedCalendarHash,config:pins.expectedConfigHash,frame:pins.expectedFrameHash},now)).selection;
+      await c.query("ROLLBACK");
+    }finally{c.release();}
+    expect(selected).toMatchObject({status:"ONE_DUE_REVIEWED_DAY",runDayIndex:1,providerCalls:0,databaseWrites:0});
+    if(selected?.status!=="ONE_DUE_REVIEWED_DAY")throw Error("CI_EXACT_DRAW_SELECTION_REQUIRED");
+    const output=await commitEarlyPhase5Draw(drawDb,{...pins,runDayIndex:selected.runDayIndex});
     expect(output.status).toBe("EARLY_DRAW_COMMITTED");
     expect(output.selectedAirportCount).toBe(4);
     expect(output.flightLevelPreVerified).toBe(false);
