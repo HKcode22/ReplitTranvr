@@ -1,5 +1,9 @@
 # Project instructions
 
+## Current owner direction — December 5–6, 2026 Pacific
+
+The owner reports loss of access to the former `hk84164` Replit deployment and identifies `almurtada` as the accessible Replit account/workspace. GitHub-hosted science and protected runtime are the current execution path. Do not require the old account, either Replit project's publication, source/public deployment SHA matching, or a long-running Replit coordinator for current Phase 5B/6 readiness. Use GitHub CI and existing authorized protected database access; the current owner Shell is only a possible owner-operation terminal. Preserve old callback provenance and genuine separate webhook-destination requirements, not a mandatory callback activation. Offline receiver builds do not require republishing. Do not substitute a new database, new paid service, new endpoint, or copy secrets. Per [AGENTS.md](AGENTS.md), Codex is permitted with explicit owner authorization, now granted for bounded current A/B engineering/review; no automated review activation, unsupervised use, Replit AI Agent or paid provider activation by implication.
+
 ## Git and read-only safety
 
 - Do not run or initiate a Git operation that stages changes, creates or alters commits, changes branches, or modifies local or remote refs unless the current user request explicitly authorizes that exact operation. This includes `git add`, `git commit`, `git push`, `git merge`, `git reset`, `git checkout`, `git switch`, `git rebase`, `git cherry-pick`, `git fetch`, `git pull`, branch or tag creation/deletion, and equivalent commands, APIs, callbacks, or UI actions.
@@ -14,7 +18,7 @@
 
 **Until the project owner explicitly says otherwise, never contact or use Replit AI Agent.** The owner reports its free monthly quota is exhausted, with reset on November 5, 2026; the ban persists after that date. The 2026-10-12 Agent queries and source-sync attempt returned free-quota-limit errors and performed **no verified work**. Never claim the workspace was synchronized because an Agent call returned `updating` or a checkpoint notification.
 
-For all Replit-specific inspections, source sync, tests, republishing and cleanup, prepare minimal, reviewed **human-executed Replit Shell commands** or straightforward manual UI steps; the owner executes and pastes the result. Do not use `ask_question`, `update_app_using_prompt`, Replit chat/Agent or any Replit connector tool unless owner expressly lifts the ban. No chargeable AI plan upgrade is required. Use GitHub Actions for independent secret-free tests where appropriate. Preserve the local Replit worktree/branch/commit and running rehearsals; no hard reset, payment, provider action, production DB mutation or paid GO without appropriate explicit authorization. See [AGENTS.md](AGENTS.md) for the full standing rule.
+For necessary owner-only operations in the accessible Replit workspace, prepare minimal, reviewed **human-executed Replit Shell commands**; the owner executes and pastes the result. Current Phase 5B/6 does not require republishing either workspace. Do not use `ask_question`, `update_app_using_prompt`, Replit chat/Agent or any Replit connector tool unless owner expressly lifts the ban. No chargeable AI plan upgrade is required. Use GitHub Actions for independent secret-free tests where appropriate. Preserve the local Replit worktree/branch/commit and running rehearsals; no hard reset, payment, provider action, production DB mutation or paid GO without appropriate explicit authorization. See [AGENTS.md](AGENTS.md) for the full standing rule.
 
 ## Standing owner Git authorization — November 27, 2026
 

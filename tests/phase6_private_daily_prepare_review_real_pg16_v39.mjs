@@ -48,13 +48,43 @@ try{
  const common={privateDailyReviewTransportApproved:true,existingPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0"};
  const put={client:pub,trust,wire,packetBytes:bytes,scope:{...common,expectedSessionLogin:"phase6_private_publisher_login_ci_epoch"}};
  const get={client:read,trust,scope:{...common,expectedSessionLogin:"phase6_private_reader_login_ci_epoch"}};
+ // Exercise actual PG16 transactions with lost acknowledgements at the
+ // query boundary, not a mock of the transport or its cryptographic reader.
+ const faultClient=(client,fault)=>{const calls=[];return {calls,client:{query:async(sql,args)=>{
+  calls.push(sql);const result=await client.query(sql,args);
+  if((fault==="begin"&&sql.startsWith("BEGIN"))||(fault==="rollback"&&sql==="ROLLBACK"))
+   throw Error("CI_ACK_LOST");
+  return result;
+ }}};};
+ const rollbackCount=f=>f.calls.filter(s=>s==="ROLLBACK").length;
+ await assert.rejects(readP6DailyPrepareReviewOnce(get),/EXACT_DAILY_REVIEW_ABSENT/);
+ // The runtime creates a new review only on the exact ABSENT code. Losing
+ // rollback acknowledgement must never be converted into that code.
+ let f=faultClient(read,"rollback");
+ await assert.rejects(readP6DailyPrepareReviewOnce({...get,client:f.client}),
+  e=>e.message==="HOLD_P6_DAILY_PREPARE_TRANSPORT_READER_ROLLBACK_UNVERIFIED");
+ assert.equal(rollbackCount(f),1);
+ f=faultClient(read,"begin");
+ await assert.rejects(readP6DailyPrepareReviewOnce({...get,client:f.client}),/READER_FAILURE_REDACTED/);
+ assert.equal(rollbackCount(f),1);
+ await assert.rejects(readP6DailyPrepareReviewOnce(get),/EXACT_DAILY_REVIEW_ABSENT/);
+ f=faultClient(pub,"begin");
+ await assert.rejects(publishP6DailyPrepareReviewOnce({...put,client:f.client}),/PUBLISHER_FAILURE_REDACTED/);
+ assert.equal(rollbackCount(f),1);assert.equal(f.calls.includes("COMMIT"),false);
+ f=faultClient(pub,"rollback");
+ await assert.rejects(publishP6DailyPrepareReviewOnce({...put,client:f.client,packetBytes:Buffer.from(JSON.stringify({...packet,runDayIndex:3}))}),
+  /PUBLISHER_ROLLBACK_UNVERIFIED/);
+ assert.equal(rollbackCount(f),1);assert.equal(f.calls.includes("COMMIT"),false);
  await assert.rejects(readP6DailyPrepareReviewOnce(get),/EXACT_DAILY_REVIEW_ABSENT/);
  await assert.rejects(publishP6DailyPrepareReviewOnce({...put,client:read}),/PUBLISHER_FAILURE_REDACTED/);
  await assert.rejects(publishP6DailyPrepareReviewOnce({...put,packetBytes:Buffer.from(JSON.stringify({...packet,runDayIndex:3}))}),/UNPINNED_EXACT_DAILY_REVIEW/);
- let lost=false;
- const wrapped={query:async(sql,args)=>{const result=await pub.query(sql,args);if(sql==="COMMIT"&&!lost){lost=true;throw Error("ACK_LOST");}return result;}};
+ let lost=false;const commitCalls=[];
+ const wrapped={query:async(sql,args)=>{commitCalls.push(sql);const result=await pub.query(sql,args);if(sql==="COMMIT"&&!lost){lost=true;throw Error("ACK_LOST");}return result;}};
  await assert.rejects(publishP6DailyPrepareReviewOnce({...put,client:wrapped}),/UNKNOWN_COMMIT_READBACK_ONLY_NEVER_REPLAY/);
- assert.equal(lost,true);
+ assert.equal(lost,true);assert.equal(commitCalls.includes("ROLLBACK"),false);
+ f=faultClient(read,"rollback");
+ await assert.rejects(readP6DailyPrepareReviewOnce({...get,client:f.client}),/READER_ROLLBACK_UNVERIFIED/);
+ assert.equal(rollbackCount(f),1);
  const actual=await readP6DailyPrepareReviewOnce(get);
  assert.equal(actual.exactDailyPacketSha256,hash(bytes));assert.deepEqual(actual.privatePacketBytes,bytes);
  assert.deepEqual(actual.privateWire,wire);assert.equal(JSON.stringify(actual).includes(wire.signatureBase64),false);

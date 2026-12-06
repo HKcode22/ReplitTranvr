@@ -154,13 +154,11 @@ export async function produceP6DelegatedDailySourceReview({
  // current exact physical UTC budget counters. Stage7 independently repeats
  // the draw/calendar/authorization and cutoff validation before returning.
  const client=await readPool.connect();
- let tx=false;
  let readScope!:P5CommittedDayReadonlyScope,sourceReview!:P5Stage8SourceReviewWithoutCopiedDraw;
  let observed:string;
  try{
-  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
-  await client.query("SET LOCAL statement_timeout='12000ms'");
-  await client.query("SET LOCAL lock_timeout='2000ms'");
+  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await client.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
   const id=await client.query("SELECT current_database() db,current_user actor,"+
    "current_setting('server_version_num')::int ver,current_setting('transaction_read_only') ro,"+
    "pg_is_in_recovery() replica,clock_timestamp() at,"+
@@ -250,8 +248,15 @@ export async function produceP6DelegatedDailySourceReview({
    rightsReviewSha256:p.rightsSha256,localFrames,chargeDayBudgets,
    cycleUnitsAvailable:Number(b.cycle_api_ceiling)-Number(b.other_category_reserved_units)-
     Number(b.protected_api_floor_units)-Number(b.physically_reserved_units)};
-  await client.query("ROLLBACK");tx=false;
- }finally{if(tx)await client.query("ROLLBACK").catch(()=>{});client.release();}
+ }finally{
+  // The BEGIN may have executed without acknowledgement. Perform one
+  // cleanup attempt before using this snapshot or checking out another
+  // session; never return an uncertain transaction to the pool.
+  let discard=false;
+  try{await client.query("ROLLBACK");}
+  catch{discard=true;hold("REVIEWER_ROLLBACK_UNVERIFIED");}
+  finally{client.release(discard);}
+ }
  const saved=lateScope?await readCommittedP6Day1LateCandidateGrid(readPool,readScope,lateScope):await readCommittedP5DayCandidateGrid(readPool,readScope);
  if(saved.dbClockAtReadUtc<observed!||saved.dbClockAtReadUtc>=until)
   hold("SECOND_READ_OUTSIDE_APPROVED_CLOCK");
