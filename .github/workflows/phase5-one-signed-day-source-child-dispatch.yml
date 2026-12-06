@@ -244,7 +244,7 @@ jobs:
             [[ "$REGISTRY_FILE" =~ ^data-collection/phase5/frozen/[A-Za-z0-9_.-]{8,125}\.json$ ]]
             [[ "$RELEASE_FILE" =~ ^data-collection/phase5/frozen/[A-Za-z0-9_.-]{8,125}\.json$ ]]
           fi
-          [[ ( "$V39_P5_APPROVED_CODE_SHA" == "$GITHUB_SHA" && -z "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) || ( "$V39_P5_APPROVED_CODE_SHA" == "9c9cddb1aaeb04934d94af2937ee158e6d991f6c" && "$GITHUB_SHA" == "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) ]]
+          node --input-type=module -e 'import {p6ReviewedPolicyMatchesRuntime} from "./server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs"; if(!process.argv.slice(1).every(k=>p6ReviewedPolicyMatchesRuntime(process.env,process.env[k]))) {console.error("HOLD_P6_REVIEWED_RUNTIME"); process.exitCode=2;}' V39_P5_APPROVED_CODE_SHA
           test "$P6_PRIVATE_SOURCE_CHILD_RUNTIME_ENTRYPOINT" = 1
           test "$P5_SIGNED_DAY_SOURCE_CHILD_ENTRYPOINT" = 0
           test "$P6_PRIVATE_SOURCE_CHILD_RUNTIME_CONFIRM" = 'ONE_PRIVATE_SOURCE_ORIGINAL_P5_CHILD_SAME_JOB_ONE_GET'
@@ -275,7 +275,7 @@ jobs:
           test "$GITHUB_REF" = refs/heads/main
           test "$GITHUB_EVENT_NAME" = workflow_dispatch
           test "$GITHUB_RUN_ATTEMPT" = 1
-          [[ ( "$V39_P5_APPROVED_CODE_SHA" == "$GITHUB_SHA" && -z "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) || ( "$V39_P5_APPROVED_CODE_SHA" == "9c9cddb1aaeb04934d94af2937ee158e6d991f6c" && "$GITHUB_SHA" == "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) ]]
+          node --input-type=module -e 'import {p6ReviewedPolicyMatchesRuntime} from "./server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs"; if(!process.argv.slice(1).every(k=>p6ReviewedPolicyMatchesRuntime(process.env,process.env[k]))) {console.error("HOLD_P6_REVIEWED_RUNTIME"); process.exitCode=2;}' V39_P5_APPROVED_CODE_SHA
           test "$ADB_AUTO_COLLECT" = 0
           test "$V39_PHASE6_PROCESS_ARMED" = 0
           test "$P6_PRIVATE_SOURCE_TRANSPORT_INPUT" = stored

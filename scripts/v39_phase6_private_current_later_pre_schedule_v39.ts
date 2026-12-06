@@ -5,7 +5,7 @@
  */
 import {Client,Pool} from "pg";
 import {requireP5CdGithubCurrentPrivatePreScope,requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
-import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
+import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster,withP6CurrentPreDedicatedReader} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
 import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeonEndpoint_v39";
 import {verifyP5CdGithubFrozenCodeLineage} from "../server/lib/disruption/phase5CdGithubCodeLineage_v39";
 import {loadP6CurrentPreCalendarWindows,selectP6LaterCalendarDueDays} from "../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs";
@@ -56,12 +56,10 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
  observeStage("RELEASE_ADMISSION");
  const ctx=admitP6CurrentPrivateLaterPre(env);
  if(typeof phase7PreResolver!=="function")hold("P7_INDEPENDENT_PER_PACKET_PRESERVATION_NOT_COMMISSIONED");
- async function read<T>(work:(c:Client)=>Promise<T>){
+ async function read<T>(work:(c:Client,release:()=>Promise<void>)=>Promise<T>):Promise<T>{
   const c=new Client({connectionString:ctx.readerUrl,connectionTimeoutMillis:8000,query_timeout:25000,
    application_name:"phase6_current_later_pre_reader"});
-  await c.connect();
-  try{await c.query("SET ROLE phase6_private_frozen_reader_v39");return await work(c);}
-  finally{await c.end();}
+  return withP6CurrentPreDedicatedReader(c,work);
  }
  observeStage("READ_DUE_ROSTERS");
  const planned=await read(async c=>{
@@ -104,9 +102,13 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
   const result=await Promise.allSettled(planned.rosters.map(async(p,i)=>{
    let s=selector(p);
    const originalDigest=p.derivedCompatibilityRosterSha256;
-   const authenticated=<T>(work:(projection:Projection)=>Promise<T>)=>read(c=>
+   const authenticated=<T>(work:(projection:Projection)=>Promise<T>)=>read((c,release)=>
     withP6AuthenticatedCurrentPrivateRoster({client:c,env,selector:s,policy:ctx.policy,
      expectedUnchangedRosterDigest:originalDigest},async(x:Projection)=>{
+      // The restricted read has finished. Do not hold its connection across
+      // the DB-clock wait or Stage14 execution. The existing fresh read
+      // before every tick still authenticates the exact original bytes.
+      await release();
       s=selector(x);return work(x);
     }));
    try{
@@ -123,12 +125,16 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
       // Other already-started lanes can finish; do not start another tick
       // after any lane observes an uncertain result.
       if(stopped)hold("PEER_LANE_STOPPED");
-      // No source shard substitution or stale day revision after lookahead.
-      // Same exact bytes may be reauthenticated under an appended index.
-      const fresh=await read(c=>readP6UnchangedCurrentPreRoster({client:c,env,selector:s,policy:ctx.policy,
-       expectedUnchangedRosterDigest:originalDigest}));
-      s=fresh.selector;
-      if(stopped)hold("PEER_LANE_STOPPED");
+      // The enclosing authenticated read is already the fresh post-wait
+      // read for the first tick; its reader is closed before this callback.
+      // Subsequent ticks must refresh the same original shard, including
+      // any append-only index revision, before another claim.
+      if(confirmed[i].ticks>0){
+       const fresh=await read(c=>readP6UnchangedCurrentPreRoster({client:c,env,selector:s,policy:ctx.policy,
+        expectedUnchangedRosterDigest:originalDigest}));
+       s=fresh.selector;
+       if(stopped)hold("PEER_LANE_STOPPED");
+      }
       const z=await runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver},{
        owner:"cd-gh-"+env.GITHUB_RUN_ID+"-lane"+(i+1),limit:2,leaseSeconds:120});
       // Preserve confirmed prior tick counts if a later DB read or peer

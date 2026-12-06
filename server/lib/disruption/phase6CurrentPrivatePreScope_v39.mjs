@@ -33,6 +33,19 @@ export function assertP6CurrentPrivatePreMode(env){
  if(!env.P6_PRIVATE_READER_DATABASE_URL)fail("MISSING_RESTRICTED_READER");
  return trust;
 }
+/** One existing dedicated private reader checkout. Its authenticated roster
+ * is usable within the bounded in-process scope after the reader closes;
+ * fresh claim-time signed reads still use separate restricted checkouts.
+ * A failed close cannot be converted to successful work or retried. */
+export async function withP6CurrentPreDedicatedReader(client,work){
+ await client.connect();
+ let closing;
+ const release=()=>closing??=Promise.resolve().then(()=>client.end());
+ try{
+  await client.query("SET ROLE phase6_private_frozen_reader_v39");
+  return await work(client,release);
+ }finally{await release();}
+}
 export function readP6ScopedCurrentPrivateRosterDigest(env){
  const trust=assertP6CurrentPrivatePreMode(env),x=storage.getStore();
  if(!x?.active||!HASH.test(x.digest)||

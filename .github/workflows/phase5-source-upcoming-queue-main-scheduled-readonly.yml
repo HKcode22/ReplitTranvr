@@ -34,6 +34,7 @@ on:
       - 'scripts/v39_phase6_private_source_parent_readonly_v39.mjs'
       - 'scripts/v39_phase6_day08_plan_preflight.mjs'
       - 'scripts/v39_phase6_stored_source_child_dispatcher_v39.mjs'
+      - 'server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs'
       - 'tests/phase6_stored_source_child_dispatcher_v39.test.mjs'
       - 'scripts/v39_phase6_private_source_one_original_child_github_v39.mjs'
       - 'server/lib/disruption/phase6StoredSourceRuntimeTrust_v39.mjs'
@@ -1042,8 +1043,7 @@ jobs:
             *) exit 2 ;;
           esac
           test "$GITHUB_RUN_ATTEMPT" = 1
-          [[ ( "$V39_P5_APPROVED_CODE_SHA" == "$GITHUB_SHA" && -z "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) || ( "$V39_P5_APPROVED_CODE_SHA" == "9c9cddb1aaeb04934d94af2937ee158e6d991f6c" && "$GITHUB_SHA" == "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) ]]
-          [[ ( "$V39_P5_QUEUE_APPROVED_CODE_SHA" == "$GITHUB_SHA" && -z "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) || ( "$V39_P5_QUEUE_APPROVED_CODE_SHA" == "9c9cddb1aaeb04934d94af2937ee158e6d991f6c" && "$GITHUB_SHA" == "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) ]]
+          node --input-type=module -e 'import {p6ReviewedPolicyMatchesRuntime} from "./server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs"; if(!process.argv.slice(1).every(k=>p6ReviewedPolicyMatchesRuntime(process.env,process.env[k]))) {console.error("HOLD_P6_REVIEWED_RUNTIME"); process.exitCode=2;}' V39_P5_APPROVED_CODE_SHA V39_P5_QUEUE_APPROVED_CODE_SHA P6_PRIVATE_SOURCE_PARENT_RO_MAIN_SHA
           test "$P6_PRIVATE_SOURCE_STORED_DISPATCH_APPROVED" = 1
           test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = 1
           test "$V39_PHASE6_PROCESS_ARMED" = 1
@@ -1156,7 +1156,7 @@ jobs:
             workflow_dispatch) test "$P6_CURRENT_PARENT_DISPATCH_CONFIRM" = RUN_CURRENT_SIGNED_POST_PARENT ;;
             *) exit 2 ;;
           esac
-          [[ ( "$V39_P5_POST_APPROVED_CODE_SHA" == "$GITHUB_SHA" && -z "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) || ( "$V39_P5_POST_APPROVED_CODE_SHA" == "9c9cddb1aaeb04934d94af2937ee158e6d991f6c" && "$GITHUB_SHA" == "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) ]]
+          node --input-type=module -e 'import {p6ReviewedPolicyMatchesRuntime} from "./server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs"; if(!process.argv.slice(1).every(k=>p6ReviewedPolicyMatchesRuntime(process.env,process.env[k]))) {console.error("HOLD_P6_REVIEWED_RUNTIME"); process.exitCode=2;}' V39_P5_POST_APPROVED_CODE_SHA
           test "$V39_PHASE5_FREEZE_SIGNED" = 1
           test "$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = 1
           test "$V39_PHASE6_PROCESS_ARMED" = 1
@@ -1269,7 +1269,7 @@ jobs:
             workflow_dispatch) test "$P6_NATIVE_POST_PRODUCER_CONFIRM" = PUBLISH_CURRENT_SIGNED_POST_WINDOWS_NO_PROVIDER ;;
             *) exit 2 ;;
           esac
-          [[ ( "$V39_P5_POST_APPROVED_CODE_SHA" == "$GITHUB_SHA" && -z "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) || ( "$V39_P5_POST_APPROVED_CODE_SHA" == "9c9cddb1aaeb04934d94af2937ee158e6d991f6c" && "$GITHUB_SHA" == "${P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:-}" ) ]]
+          node --input-type=module -e 'import {p6ReviewedPolicyMatchesRuntime} from "./server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs"; if(!process.argv.slice(1).every(k=>p6ReviewedPolicyMatchesRuntime(process.env,process.env[k]))) {console.error("HOLD_P6_REVIEWED_RUNTIME"); process.exitCode=2;}' V39_P5_POST_APPROVED_CODE_SHA
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$P6_NATIVE_POST_PRODUCER_APPROVED" = 1
           test "$V39_PHASE5_FREEZE_SIGNED" = 1

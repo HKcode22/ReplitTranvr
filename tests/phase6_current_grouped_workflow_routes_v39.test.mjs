@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
+import {spawnSync} from "node:child_process";
+import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
 const source=readFileSync(".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml","utf8");
 const enrollment=readFileSync(".github/workflows/phase6-private-later-enrollment.yml","utf8");
 function jobs(text){
@@ -129,4 +131,36 @@ test("exact armed Day8 uses the protected SOURCE observer once, not the failing 
  assert.equal(admitted(ro,"schedule","",{...retired,P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"}),true);
  assert.equal(admitted(ro,"schedule","",{...retired,P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true"}),true);
  assert.equal(admitted(ro,"schedule","",{...retired,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:original}),true);
+});
+
+
+test("S004/S009 current SOURCE and POST pre-install gates share runtime policy identity and fail before dependency installation",()=>{
+ const child=readFileSync(".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","utf8");
+ const post=readFileSync(".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml","utf8");
+ const scopes=[
+  [jobs(source)["separately-authorized-stored-source-children"],[["V39_P5_APPROVED_CODE_SHA","V39_P5_QUEUE_APPROVED_CODE_SHA","P6_PRIVATE_SOURCE_PARENT_RO_MAIN_SHA"]]],
+  [jobs(source)["separately-authorized-current-private-post-children"],[["V39_P5_POST_APPROVED_CODE_SHA"]]],
+  [jobs(source)["separately-authorized-native-post-producer"],[["V39_P5_POST_APPROVED_CODE_SHA"]]],
+  [jobs(child)["exact-private-source-existing-one-get-child"],[["V39_P5_APPROVED_CODE_SHA"],["V39_P5_APPROVED_CODE_SHA"]]],
+  [jobs(post)["exact-main-post-actors-only"],[["V39_P5_POST_APPROVED_CODE_SHA"]]],
+  [jobs(post)["exact-signed-one-v0083-future-post"],[["V39_P5_POST_APPROVED_CODE_SHA"]]]
+ ];
+ const head="a".repeat(40),anchor=P6_PHASE5B_REVIEWED_POLICY_ANCHOR;
+ for(const [job,expected] of scopes){
+  assert(job);assert(!job.includes(anchor));
+  const gates=job.split("\n").filter(l=>l.includes("node --input-type=module -e 'import {p6ReviewedPolicyMatchesRuntime}"));
+  assert.equal(gates.length,expected.length);
+  for(const [i,line] of gates.entries()){
+   assert(job.indexOf(line)<job.indexOf("npm ci"));
+   const args=line.trim().split("' ").at(-1).split(" || ")[0].split(" ");
+   assert.deepEqual(args,expected[i]);
+   const valid={PATH:process.env.PATH,GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:head,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head,...Object.fromEntries(args.map(k=>[k,anchor]))};
+   const run=patch=>spawnSync("bash",["-c","hold(){ exit 2; }\n"+line.trim()],{encoding:"utf8",env:{...valid,...patch},timeout:10000});
+   assert.equal(run({}).status,0,line);
+   assert.equal(run({P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"",...Object.fromEntries(args.map(k=>[k,head]))}).status,0);
+   for(const patch of [{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"b".repeat(40)},{GITHUB_RUN_ATTEMPT:"2"},{GITHUB_REF:"refs/heads/other"},{GITHUB_EVENT_NAME:"pull_request"},...args.map(k=>({[k]:"never-print-this-pin"}))]){
+    const result=run(patch);assert.equal(result.status,2);assert(!result.stderr.includes("never-print-this-pin"));
+   }
+  }
+ }
 });
