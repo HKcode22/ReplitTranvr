@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import pg from "pg";
 import {readFileSync} from "node:fs";
+import {readP6NonpaidIndexSnapshot} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {runP6PrivateEpochExpiryCore} from "../scripts/v39_phase6_private_epoch_expiry_runtime_v39.mjs";
 import {inspectP6PrivateExpiryOwner,commissionP6PrivateExpiryDb} from "../scripts/v39_phase6_private_epoch_expiry_owner_commission_v39.mjs";
 import {verifyP5PrimaryExpiryActor,runP5PrimaryExpiry,admitP6PrivateExpiryExtension,P6_PRIVATE_EXPIRY_APPLY} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
@@ -129,6 +130,18 @@ await pub.connect();await read.connect();
 try{
  await pub.query("SET ROLE phase6_private_frozen_publisher_v39");
  await read.query("SET ROLE phase6_private_frozen_reader_v39");
+ const census=async()=>{
+  const actual=await readP6NonpaidIndexSnapshot(read,{trust:{expectedReaderSessionLogin:"phase6_private_reader_login_ci_epoch"}});
+  const legacy=(await read.query("SELECT d AS run_day_index,"+
+   "(SELECT count(*)::int FROM phase6_private.signed_run_day_epoch_claim_v39 c WHERE c.run_day_index=d) AS claim_n,"+
+   "(SELECT count(*)::int FROM phase6_private.signed_run_day_index_revision_v39 i WHERE i.run_day_index=d) AS index_n "+
+   "FROM generate_series(1,31) d ORDER BY d")).rows;
+  assert.deepEqual(actual.rows,legacy);
+  assert.equal(actual.rows.length,31);
+  return actual.rows;
+ };
+ const empty=await census();
+ assert.ok(empty.every(x=>x.claim_n===0&&x.index_n===0));
  const d1=registry(1,1),d2=registry(1,2),d31=registry(31,1);
  await insertRegistry(d1);await insertRegistry(d2);await insertRegistry(d31);
  const first=indexPacket(1,1,[d1.entry],null);
@@ -365,6 +378,10 @@ try{
   client:read,pins:day31.pins,wire:day31.wire,publicKeyPem:pem
  });
  assert.equal(laterDay.redactedSummary.runDayIndex,31);
+ const populated=await census();
+ assert.deepEqual(populated[0],{run_day_index:1,claim_n:1,index_n:2});
+ assert.deepEqual(populated[30],{run_day_index:31,claim_n:1,index_n:1});
+ assert.ok(populated.slice(1,30).every(x=>x.claim_n===0&&x.index_n===0));
  const day31Bytes=await hydrateP6DayEpochFullRegistriesReadOnly({
   client:read,pins:day31.pins,wire:day31.wire,publicKeyPem:pem,
   scope:{privateDayRegistryReadOnlyApproved:true,
@@ -484,6 +501,10 @@ try{
  const removed=await dbOwner.query(
   "DELETE FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=1");
  assert.equal(removed.rowCount,2);
+ const afterDelete=await census();
+ assert.deepEqual(afterDelete[0],{run_day_index:1,claim_n:1,index_n:0});
+ assert.deepEqual(afterDelete[30],{run_day_index:31,claim_n:1,index_n:1});
+ console.log("P6_NONPAID_GROUPED_31_DAY_INDEX_CENSUS_REAL_RESTRICTED_PG16_PARITY_PASS");
  await assert.rejects(publishP6DayEpochIndexRevisionOnce({
   client:pub,pins:first.pins,wire:first.wire,
   publicKeyPem:pem,indexBytes:first.bytes,scope:first.scope
