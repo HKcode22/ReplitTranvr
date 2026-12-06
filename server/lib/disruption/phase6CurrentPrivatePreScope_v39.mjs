@@ -33,6 +33,22 @@ export function assertP6CurrentPrivatePreMode(env){
  if(!env.P6_PRIVATE_READER_DATABASE_URL)fail("MISSING_RESTRICTED_READER");
  return trust;
 }
+/** Own one dedicated restricted reader session. The caller may finish its
+ * acknowledged reads before a long clock wait or PRE microburst. Never
+ * reuse a closed/uncertain session or run the worker after failed close.
+ * No roster or permission is established by this lifecycle helper. */
+export async function withP6CurrentPrivateReaderSession(client,work){
+ let closing;
+ const close=()=>closing??=(async()=>{await client.end();})();
+ try{
+  await client.connect();
+  await client.query("SET ROLE phase6_private_frozen_reader_v39");
+  return await work(client,close);
+ }finally{
+  // Reawait the original close outcome; do not retry an ambiguous close.
+  await close();
+ }
+}
 export function readP6ScopedCurrentPrivateRosterDigest(env){
  const trust=assertP6CurrentPrivatePreMode(env),x=storage.getStore();
  if(!x?.active||!HASH.test(x.digest)||

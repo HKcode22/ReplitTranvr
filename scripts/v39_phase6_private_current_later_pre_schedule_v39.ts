@@ -5,7 +5,7 @@
  */
 import {Client,Pool} from "pg";
 import {requireP5CdGithubCurrentPrivatePreScope,requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
-import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
+import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster,withP6CurrentPrivateReaderSession} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
 import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeonEndpoint_v39";
 import {verifyP5CdGithubFrozenCodeLineage} from "../server/lib/disruption/phase5CdGithubCodeLineage_v39";
 import {loadP6CurrentPreCalendarWindows,selectP6LaterCalendarDueDays} from "../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs";
@@ -56,12 +56,10 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
  observeStage("RELEASE_ADMISSION");
  const ctx=admitP6CurrentPrivateLaterPre(env);
  if(typeof phase7PreResolver!=="function")hold("P7_INDEPENDENT_PER_PACKET_PRESERVATION_NOT_COMMISSIONED");
- async function read<T>(work:(c:Client)=>Promise<T>){
+ async function read<T>(work:(c:Client,close:()=>Promise<void>)=>Promise<T>){
   const c=new Client({connectionString:ctx.readerUrl,connectionTimeoutMillis:8000,query_timeout:25000,
    application_name:"phase6_current_later_pre_reader"});
-  await c.connect();
-  try{await c.query("SET ROLE phase6_private_frozen_reader_v39");return await work(c);}
-  finally{await c.end();}
+  return withP6CurrentPrivateReaderSession(c,work);
  }
  observeStage("READ_DUE_ROSTERS");
  const planned=await read(async c=>{
@@ -104,9 +102,13 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
   const result=await Promise.allSettled(planned.rosters.map(async(p,i)=>{
    let s=selector(p);
    const originalDigest=p.derivedCompatibilityRosterSha256;
-   const authenticated=<T>(work:(projection:Projection)=>Promise<T>)=>read(c=>
+   const authenticated=<T>(work:(projection:Projection)=>Promise<T>)=>read((c,close)=>
     withP6AuthenticatedCurrentPrivateRoster({client:c,env,selector:s,policy:ctx.policy,
      expectedUnchangedRosterDigest:originalDigest},async(x:Projection)=>{
+      // All restricted read transactions have completed. Keep only the
+      // authenticated in-process roster scope, not its idle DB session.
+      // Every subsequent claim still performs the original fresh read.
+      await close();
       s=selector(x);return work(x);
     }));
    try{

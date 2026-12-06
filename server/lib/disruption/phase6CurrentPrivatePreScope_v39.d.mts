@@ -12,6 +12,9 @@ export function assertP6CurrentPrivatePreMode(env:NodeJS.ProcessEnv):Readonly<{
  queryReviewerFingerprintSha256:string;
  queryReviewerPublicKeyPem:string;
 }>;
+export function withP6CurrentPrivateReaderSession<T,C extends {
+ connect():Promise<unknown>;query(sql:string):Promise<unknown>;end():Promise<unknown>;
+}>(client:C,work:(client:C,close:()=>Promise<void>)=>Promise<T>):Promise<T>;
 export function readP6ScopedCurrentPrivateRosterDigest(env:NodeJS.ProcessEnv):string;
 export function withP6AuthenticatedCurrentPrivateRoster<T>(input:{
  client:unknown;env:NodeJS.ProcessEnv;

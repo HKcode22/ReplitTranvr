@@ -3,7 +3,7 @@ import {describe,it,expect,vi} from "vitest";
 import {requireP5CdGithubCurrentPrivatePreScope,requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import {runP5CdGithubPreTick,type P5CdVerifiedTaskPacket} from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
 import * as stage14 from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
-import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
+import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster,withP6CurrentPrivateReaderSession} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
 import {loadP6LaterCalendarWindows,loadP6CurrentPreCalendarWindows,P6_CURRENT_PRE_DISPATCH_CONFIRM}
  from "../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs";
 const mock=vi.hoisted(()=>({read:vi.fn()}));
@@ -193,4 +193,59 @@ it("authenticated current later tick claims only its roster without invoking a g
   await expect(runP5CdGithubPreTick({...e,P5_CD_GH_PRE_STOP:"1"},deps,{owner:"ci-current-later-1"})).rejects.toThrow();
   expect(query).toHaveBeenCalledTimes(1);
  }finally{protectedProof.mockRestore();}
+});
+
+describe("S022/S037 dedicated current PRE reader lifetime",()=>{
+ function session(){
+  let closed=false;
+  const events:string[]=[];
+  const client={
+   connect:vi.fn(async()=>{events.push("connect");}),
+   query:vi.fn(async(_sql:string)=>{if(closed)throw Error("READER_ALREADY_CLOSED");events.push("role");return {rows:[]};}),
+   end:vi.fn(async()=>{closed=true;events.push("close");})
+  };
+  return {client,events,isClosed:()=>closed};
+ }
+ it("closes the authenticated reader before bounded work and keeps only ephemeral scope",async()=>{
+  const e=env(),s=session();
+  mock.read.mockImplementation(async({selector,client})=>{
+   expect(client).toBe(s.client);expect(s.isClosed()).toBe(false);
+   s.events.push("authenticated-read");return fakeRead(selector);
+  });
+  const result=await withP6CurrentPrivateReaderSession(s.client,(c,close)=>
+   withP6AuthenticatedCurrentPrivateRoster({client:c,env:e,selector:sel(1),policy},async p=>{
+    await close();
+    expect(s.isClosed()).toBe(true);
+    expect(requireP5CdGithubPreRelease(e).rosterSha256).toBe(p.derivedCompatibilityRosterSha256);
+    s.events.push("bounded-work");await Promise.resolve();
+    expect(()=>requireP5CdGithubPreRelease({...e,P5_CD_GH_PRE_STOP:"1"})).toThrow();
+    await close();return p.derivedCompatibilityRosterSha256;
+   }));
+  expect(result).toBe(fakeRead(sel(1)).derivedCompatibilityRosterSha256);
+  expect(s.events).toEqual(["connect","role","authenticated-read","close","bounded-work"]);
+  expect(s.client.end).toHaveBeenCalledTimes(1);
+  expect(()=>requireP5CdGithubPreRelease(e)).toThrow("NO_LIVE_AUTHENTICATED_ROSTER_CONTEXT");
+ });
+ it("does not start bounded work after failed close and never retries close",async()=>{
+  const e=env(),s=session(),work=vi.fn();
+  s.client.end.mockRejectedValueOnce(Error("CLOSE_UNACKNOWLEDGED"));
+  mock.read.mockResolvedValue(fakeRead(sel(1)));
+  await expect(withP6CurrentPrivateReaderSession(s.client,(c,close)=>
+   withP6AuthenticatedCurrentPrivateRoster({client:c,env:e,selector:sel(1),policy},async()=>{
+    await close();return work();
+   }))).rejects.toThrow("CLOSE_UNACKNOWLEDGED");
+  expect(work).not.toHaveBeenCalled();
+  expect(s.client.end).toHaveBeenCalledTimes(1);
+  expect(()=>requireP5CdGithubPreRelease(e)).toThrow("NO_LIVE_AUTHENTICATED_ROSTER_CONTEXT");
+ });
+ it("closes once on role, read or connect failure, without starting subsequent work",async()=>{
+  for(const failure of ["connect","role","read"]){
+   const s=session(),work=vi.fn(async()=>{throw Error("READ_FAILED");});
+   if(failure==="connect")s.client.connect.mockRejectedValueOnce(Error("CONNECT_FAILED"));
+   if(failure==="role")s.client.query.mockRejectedValueOnce(Error("ROLE_FAILED"));
+   await expect(withP6CurrentPrivateReaderSession(s.client,work)).rejects.toThrow();
+   expect(s.client.end).toHaveBeenCalledTimes(1);
+   expect(work).toHaveBeenCalledTimes(failure==="read"?1:0);
+  }
+ });
 });
