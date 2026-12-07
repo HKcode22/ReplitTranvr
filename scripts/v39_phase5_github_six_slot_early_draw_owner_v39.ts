@@ -70,23 +70,32 @@ export const EARLY_DRAW_INSERT_COLUMNS:Record<string,string[]>={
 export const EARLY_DRAW_UPDATE_COLUMNS:Record<string,string[]>={adb_airport_sampling_state:["last_selected_at","last_selected_run_day","updated_at_utc"]};
 
 export async function verifyP5EarlyDrawObjectAcl(c:Pick<import("pg").PoolClient,"query">,role:string){
-  for(const table of [...EARLY_DRAW_READ_TABLES,...other]){
-   const relation="clean."+table;
-   const columns=(await c.query(`SELECT attname,
-    has_column_privilege($2::name,attrelid,attnum,'SELECT') AS sel,
-    has_column_privilege($2::name,attrelid,attnum,'INSERT') AS ins,
-    has_column_privilege($2::name,attrelid,attnum,'UPDATE') AS upd
-    FROM pg_attribute WHERE attrelid=to_regclass($1) AND attnum>0 AND NOT attisdropped ORDER BY attname`,[relation,role])).rows;
-   if(!columns.length)HOLD("ACL_REQUIRED_TABLE_MISSING");
-   const actual=(key:"ins"|"upd")=>columns.filter(x=>x[key]===true).map(x=>String(x.attname)).sort().join(",");
+  const tables=[...EARLY_DRAW_READ_TABLES,...other];
+  // Same eight relations and effective grants, one bounded catalog read.
+  // Keep sequence verification, role identity and independent writer checks.
+  const rows=(await c.query(`WITH relations AS MATERIALIZED (
+    SELECT relation,to_regclass(relation) AS oid FROM unnest($1::text[]) AS r(relation)
+   ) SELECT r.relation,count(a.attnum)::int AS column_n,
+    bool_and(has_column_privilege($2::name,a.attrelid,a.attnum,'SELECT') IS TRUE) AS all_sel,
+    coalesce(array_agg(a.attname::text) FILTER (WHERE has_column_privilege($2::name,a.attrelid,a.attnum,'INSERT') IS TRUE),ARRAY[]::text[]) AS ins,
+    coalesce(array_agg(a.attname::text) FILTER (WHERE has_column_privilege($2::name,a.attrelid,a.attnum,'UPDATE') IS TRUE),ARRAY[]::text[]) AS upd,
+    (has_table_privilege($2::name,r.oid,'DELETE') OR
+     has_table_privilege($2::name,r.oid,'TRUNCATE') OR has_table_privilege($2::name,r.oid,'TRIGGER')) AS bad
+   FROM relations r LEFT JOIN pg_attribute a
+    ON a.attrelid=r.oid AND a.attnum>0 AND NOT a.attisdropped
+   GROUP BY r.relation,r.oid`,[tables.map(table=>"clean."+table),role])).rows;
+  for(const table of tables){
+   const found=rows.filter(x=>x.relation==="clean."+table);
+   const acl=found[0];
+   if(found.length!==1||!Number.isSafeInteger(acl.column_n)||acl.column_n<1)HOLD("ACL_REQUIRED_TABLE_MISSING");
+   const actual=(key:"ins"|"upd")=>Array.isArray(acl[key])?acl[key].slice().sort().join(","):null;
    if(actual("ins")!==(EARLY_DRAW_INSERT_COLUMNS[table]??[]).slice().sort().join(",")||
       actual("upd")!==(EARLY_DRAW_UPDATE_COLUMNS[table]??[]).slice().sort().join(",")||
-      (EARLY_DRAW_READ_TABLES.includes(table)&&columns.some(x=>x.sel!==true)))
+      (EARLY_DRAW_READ_TABLES.includes(table)&&acl.all_sel!==true))
     HOLD("ACL_REQUIRED_OR_EXCESS_COLUMN_GRANTS");
-   const broad=(await c.query(`SELECT has_table_privilege($2::name,$1::text,'DELETE') OR
-      has_table_privilege($2::name,$1::text,'TRUNCATE') OR has_table_privilege($2::name,$1::text,'TRIGGER') bad`,[relation,role])).rows[0];
-   if(broad?.bad!==false)HOLD("ACL_EXCESS_TABLE_GRANTS");
+   if(acl.bad!==false)HOLD("ACL_EXCESS_TABLE_GRANTS");
   }
+  if(rows.length!==tables.length)HOLD("ACL_REQUIRED_TABLE_MISSING");
   const seq=(await c.query(`SELECT pg_get_serial_sequence('clean.adb_sampling_draw','draw_id') name`)).rows[0]?.name;
   if(seq){
    const s=(await c.query(`SELECT has_sequence_privilege($2::name,$1::text,'USAGE') allowed,

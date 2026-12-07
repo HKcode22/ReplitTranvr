@@ -400,6 +400,8 @@ export async function readP6DayEpochIndexCurrentPriorOnce({
   err("PRIVATE_DB_OR_REVIEW_FAILURE_REDACTED");
  }
 }
+// Never reuse a caller-owned publisher session after uncertain cleanup or commit.
+const uncertainDayEpochPublishClients=new WeakSet();
 export async function publishP6DayEpochIndexRevisionOnce({
  client,pins,wire,publicKeyPem,indexBytes,scope
 }){
@@ -424,12 +426,14 @@ export async function publishP6DayEpochIndexRevisionOnce({
   Buffer.from(JSON.stringify(wire),"utf8"):null;
  if(storedWire&&(storedWire.length<100||storedWire.length>4096))
   err("STORED_REVIEW_WIRE_SIZE");
- let begun=false,commitAttempted=false;
+ if(uncertainDayEpochPublishClients.has(client))
+  err("PUBLISH_SESSION_UNUSABLE_AFTER_UNKNOWN_TRANSACTION");
+ let commitAttempted=false;
  try{
+  // A rejected BEGIN may have reached PostgreSQL. One cleanup attempt is
+  // required on every pre-COMMIT failure, including a lost BEGIN reply.
   await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");
-  begun=true;
-  await client.query("SET LOCAL statement_timeout='30000ms'");
-  await client.query("SET LOCAL lock_timeout='3000ms'");
+  await client.query("SET LOCAL statement_timeout='30000ms'; SET LOCAL lock_timeout='3000ms'");
   const ident=await client.query(identitySQL);
   if(ident?.rowCount!==1)err("NO_ACTUAL_POSTGRESQL_PUBLISHER_IDENTITY");
   const id=ident.rows[0];
@@ -464,17 +468,20 @@ export async function publishP6DayEpochIndexRevisionOnce({
     err("UNSIGNED_REGISTRY_STUDY_DAY_RIGHTS_OR_EXPIRY");
   }
   const rev=signed.review.indexRevision;
-  const existing=await client.query(
-    "SELECT COUNT(*)::integer AS n FROM "+TABLE+
-    " WHERE run_day_index=$1 AND revision=$2",
-    [signed.review.runDayIndex,rev]);
-  if(existing?.rowCount!==1||Number(existing.rows[0]?.n)!==0)
+  // Keep the two immutable genesis tests distinct but read them in the
+  // same serializable statement. The append path still needs its predecessor.
+  const existing=await client.query(rev===1?
+   "SELECT (SELECT COUNT(*)::integer FROM "+TABLE+
+   " WHERE run_day_index=$1 AND revision=$2) AS n,"+
+   "(SELECT COUNT(*)::integer FROM "+CLAIM+
+   " WHERE run_day_index=$1) AS claim_n":
+   "SELECT COUNT(*)::integer AS n FROM "+TABLE+
+   " WHERE run_day_index=$1 AND revision=$2",
+   [signed.review.runDayIndex,rev]);
+  if(existing?.rowCount!==1||existing.rows?.[0]?.n!==0)
    err("REPEATED_OR_UNCERTAIN_INDEX_REVISION");
   if(rev===1){
-   const claims=await client.query(
-    "SELECT COUNT(*)::integer AS n FROM "+CLAIM+
-    " WHERE run_day_index=$1",[signed.review.runDayIndex]);
-   if(claims?.rowCount!==1||Number(claims.rows[0]?.n)!==0)
+   if(existing.rows[0].claim_n!==0)
     err("DAY_GENESIS_ALREADY_CLAIMED_NO_REPLAY");
   }else{
    const previous=await client.query(indexSQL,[
@@ -514,7 +521,6 @@ export async function publishP6DayEpochIndexRevisionOnce({
    err("SIGNED_REVIEW_EXPIRED_BEFORE_COMMIT");
   commitAttempted=true;
   await client.query("COMMIT");
-  begun=false;
   return Object.freeze({
    schema:P6_DAY_EPOCH_MODULE_SCHEMA,
    status:"ONE_DAY_INDEX_COMMITTED_SEPARATE_READBACK_REQUIRED_NO_GO",
@@ -525,9 +531,15 @@ export async function publishP6DayEpochIndexRevisionOnce({
    providerCalls:0,githubDispatches:0,phase6PaidGo:false
   });
  }catch(e){
-  if(commitAttempted)
+  if(commitAttempted){
+   uncertainDayEpochPublishClients.add(client);
    err("UNKNOWN_COMMIT_INDEPENDENT_READBACK_NEVER_REPLAY");
-  if(begun)await client.query("ROLLBACK").catch(()=>{});
+  }
+  try{await client.query("ROLLBACK");}
+  catch{
+   uncertainDayEpochPublishClients.add(client);
+   err("PUBLISH_ROLLBACK_UNACKNOWLEDGED");
+  }
   if(String(e?.message??"").startsWith("HOLD_P6_DAY_EPOCH_INDEX_"))
    throw e;
   err("PRIVATE_INDEX_DB_OR_SIGNING_FAILURE_REDACTED");

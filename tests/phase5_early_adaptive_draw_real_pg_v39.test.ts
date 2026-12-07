@@ -134,12 +134,23 @@ suite("Phase5 atomic early writer on disposable B0062 PostgreSQL16 ONLY",()=>{
   });
   afterAll(async()=>{if(drawDb)await drawDb.end();if(db)await db.end();});
 
-  it("read-only preflight confirms exact narrow existing grants and refuses overbroad update",async()=>{
-    const result=await verifyP5EarlyDrawReadonlyAcl(drawDb,"phase5_early_draw_prod20261115","v39_ci");
+  it("S008 read-only preflight batches exact narrow ACLs and refuses excess grants",async()=>{
+    const calls:string[]=[];
+    const c=await drawDb.connect();
+    const wrapped={connect:async()=>({
+      query:async(sql:string,params?:unknown[])=>{calls.push(sql);return c.query(sql,params);},
+      release:(destroy=false)=>c.release(destroy)
+    })} as unknown as Pick<Pool,"connect">;
+    const result=await verifyP5EarlyDrawReadonlyAcl(wrapped,"phase5_early_draw_prod20261115","v39_ci");
     expect(result).toMatchObject({status:"EXISTING_EARLY_DRAW_LOGIN_READONLY_ACL_PASS_NO_GO",verifiedTableCount:8,databaseWrites:0,providerCalls:0,phase6PaidGo:false});
+    expect(calls.filter(q=>q.includes("pg_attribute"))).toHaveLength(1);
+    expect(calls.filter(q=>q.includes("has_table_privilege")&&q.includes("'TRUNCATE'"))).toHaveLength(1);
     await db.query("GRANT UPDATE (selected_icao) ON clean.adb_sampling_draw TO phase5_early_draw_prod20261115");
     try{await expect(verifyP5EarlyDrawReadonlyAcl(drawDb,"phase5_early_draw_prod20261115","v39_ci")).rejects.toThrow("ACL_REQUIRED_OR_EXCESS_COLUMN_GRANTS");}
     finally{await db.query("REVOKE UPDATE (selected_icao) ON clean.adb_sampling_draw FROM phase5_early_draw_prod20261115");}
+    await db.query("GRANT DELETE ON clean.adb_sampling_draw TO phase5_early_draw_prod20261115");
+    try{await expect(verifyP5EarlyDrawReadonlyAcl(drawDb,"phase5_early_draw_prod20261115","v39_ci")).rejects.toThrow("ACL_EXCESS_TABLE_GRANTS");}
+    finally{await db.query("REVOKE DELETE ON clean.adb_sampling_draw FROM phase5_early_draw_prod20261115");}
   });
 
   it("S037 real PG16 delivered BEGIN and ROLLBACK ACK loss cannot leak a reusable uncertain checkout",async()=>{
