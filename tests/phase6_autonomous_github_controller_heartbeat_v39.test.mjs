@@ -12,7 +12,7 @@ import {
  readP6GithubAutoControllerHeartbeat,
  reviewP6ActiveStandaloneNotifications,observeP6DirectRecovery,observeP6IndependentDispatches,summarizeP6PaidRouteConfiguration
 } from "../server/lib/disruption/phase6AutonomousGithubControllerHeartbeat_v39.mjs";
-import {formatP6ControllerHeartbeatHuman}
+import {formatP6ControllerHeartbeatHuman,p6ActionableHeartbeatIncidents}
  from "../scripts/v39_phase6_github_controller_heartbeat_v39.mjs";
 
 const T="2026-11-14T02:00:00.000Z";
@@ -795,4 +795,59 @@ test("disarmed rolling heartbeat observes nonpaid workers and exact pauses witho
   const stopped={...paused,...patch};
   assert.deepEqual(await observeP6IndependentDispatches(report,stopped,async()=>{throw Error("disabled")}),{});
  }
+});
+
+test("actual active nonpaid publication is bounded pending notice, never success; incomplete, aged and failed evidence still alerts",async()=>{
+ const states=P6_EXISTING_CONTROLLER_LANES.map((l,i)=>reviewP6OneScheduledController(l,[run(i+100,{conclusion:"success",created:"2026-11-13T18:00:00Z"})],T));
+ const report=summarizeP6ControllerHeartbeat(states,T);
+ const lane=states.find(x=>x.lane==="DAILY_PREPARE");
+ const paused={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"false",P6_ROLLING_CONTROLLER_ENABLED:"1",
+  P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",
+  P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true"};
+ const pending={...run(990,{event:"workflow_dispatch",created:"2026-11-14T01:59:00Z",status:"in_progress",conclusion:null}),
+  path:".github/workflows/"+lane.workflow,run_attempt:1};
+ const identity={run_id:990,head_sha:ID,run_attempt:1};
+ const active={...identity,id:9901,name:"protected-main-one-day-nonpaid",status:"in_progress",conclusion:null,started_at:"2026-11-14T01:59:05Z",
+  steps:[{name:"Set up job",status:"completed",conclusion:"success"},
+   {name:"Prepare and publish at most one eligible independently reviewed future day",status:"in_progress",conclusion:null,started_at:"2026-11-14T01:59:25Z"}]};
+ const other={...identity,id:9902,name:"offline-exact-admission-and-day-selection",status:"completed",conclusion:"skipped",steps:[]};
+ async function probe({e=paused,row=pending,jobs=[active,other],total=jobs.length,history=[]}={}){
+  let jobReads=0;
+  const observed=await observeP6IndependentDispatches(report,e,async url=>{
+   if(url.includes("/runs/990/jobs")){jobReads++;return {total_count:total,jobs};}
+   return {workflow_runs:url.includes(lane.workflow)?[row,...history]:[]};
+  });
+  const notices=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:observed},e,async()=>{throw Error("native missing")});
+  const actionable=p6ActionableHeartbeatIncidents({activeNotifications:notices});
+  return {observed,notices,actionable,jobReads};
+ }
+ const good=await probe();
+ assert.equal(good.jobReads,1);
+ assert.equal(good.observed.DAILY_PREPARE.state,"INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF");
+ assert.deepEqual(good.observed.DAILY_PREPARE.boundedActiveNonpaidPreparation,{jobId:9901,recheckByUtc:"2026-11-14T02:09:00.000Z"});
+ assert(good.notices.incidents.some(i=>i.lane==="DAILY_PREPARE"&&i.reason==="INDEPENDENT_NONPAID_PREPARATION_ACTIVE_RECHECK_REQUIRED"));
+ assert(!good.actionable.some(i=>i.lane==="DAILY_PREPARE"));
+ assert(good.actionable.some(i=>i.lane==="SOURCE"));
+ assert.equal(good.notices.realDueDrawOrPreparationVerified,false);
+ assert.equal(good.notices.flightCollectionVerified,false);
+ for(const options of [
+  {row:{...pending,status:"queued"}},
+  {row:{...pending,created_at:"2026-11-14T01:50:00Z"}},
+  {e:{...paused,P6_PRIVATE_POST_PARENT_ENABLED:""}},
+  {e:{...paused,P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false"}},
+  {e:{...paused,P6_HEARTBEAT_COLLECTION_EXPECTED:"true"}},
+  {jobs:[{...active,head_sha:"c".repeat(40)},other]},
+  {jobs:[active,other],total:3},
+  {jobs:[active,{...other,id:9901}]},
+  {jobs:[{...active,steps:[{name:"Set up job",status:"in_progress",conclusion:null}]},other]},
+  {jobs:[{...active,status:"completed",conclusion:"failure"},other]},
+  {history:[{...pending,id:989,created_at:"2026-11-14T01:55:00Z",status:"completed",conclusion:"failure"}]}
+ ]){
+  const bad=await probe(options);
+  assert(!bad.observed.DAILY_PREPARE.boundedActiveNonpaidPreparation);
+  assert(bad.actionable.some(i=>i.lane==="DAILY_PREPARE"&&i.reason==="INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED"));
+ }
+ const failure=await probe({row:{...pending,status:"completed",conclusion:"failure"},
+  jobs:[{...active,status:"completed",conclusion:"failure"},other]});
+ assert(failure.actionable.some(i=>i.lane==="DAILY_PREPARE"&&i.reason==="INDEPENDENT_WORKER_FAILED_SKIPPED_OR_UNVERIFIED"));
 });

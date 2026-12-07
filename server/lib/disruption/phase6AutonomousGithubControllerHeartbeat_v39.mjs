@@ -396,6 +396,45 @@ async function observeEarlyDrawHandover(c,history,env,readGithub,now){
   previousHeadSha:prior.head_sha,createdAtUtc:prior.created_at,cutoverUtc:new Date(cutover).toISOString(),
   recheckByUtc:new Date(until).toISOString(),currentExecutableVerified:false,flightCollectionVerified:false};
 }
+/** A normal protected nonpaid publication can outlast the existing 35s
+ * observer offset (actual D11 took over four minutes). Within one existing
+ * ten-minute wake interval, distinguish a genuinely executing publication
+ * step from a queued/verification-only dispatch. This is NOT success.
+ * Only read the extra exact job inventory for this narrow paused lane;
+ * preserve prior failed receipts, all paid-lane alerts and the timeout. */
+async function observeBoundedNonpaidPreparation(row,rows,env,readGithub,now){
+ const created=Date.parse(row.created_at),until=created+10*60000;
+ if(env.P6_HEARTBEAT_COLLECTION_EXPECTED!=="false"||
+    env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="true"||
+    env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||
+    env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
+    row.status!=="in_progress"||row.conclusion!==null||
+    !Number.isFinite(created)||now<created||now>=until||
+    rows.some(r=>r.id!==row.id&&r.status==="completed"&&
+      !["success","skipped"].includes(r.conclusion)))return null;
+ try{
+  const body=await readGithub(ROOT+"/actions/runs/"+row.id+"/jobs?filter=latest&per_page=50");
+  if(!Number.isSafeInteger(body?.total_count)||body.total_count<1||body.total_count>50||
+     !Array.isArray(body.jobs)||body.jobs.length!==body.total_count||
+     new Set(body.jobs.map(j=>j?.id)).size!==body.jobs.length||
+     !body.jobs.every(j=>Number.isSafeInteger(j?.id)&&j.id>0&&j.run_id===row.id&&
+       j.head_sha===env.GITHUB_SHA&&j.run_attempt===1&&typeof j.name==="string"))return null;
+  const [name,stepName]=P6_EXPECTED_ACTIVE_JOBS.DAILY_PREPARE[0];
+  const jobs=body.jobs.filter(j=>j.name===name);
+  if(jobs.length!==1||body.jobs.some(j=>j.name!==name&&
+      (j.status!=="completed"||j.conclusion!=="skipped")))return null;
+  const job=jobs[0],started=Date.parse(job.started_at);
+  if(job.status!=="in_progress"||job.conclusion!==null||
+     !Number.isFinite(started)||started<created||started>now||
+     !Array.isArray(job.steps))return null;
+  const steps=job.steps.filter(s=>s.name===stepName);
+  if(steps.length!==1||steps[0].status!=="in_progress"||steps[0].conclusion!==null||
+     job.steps.some(s=>s.status==="completed"&&s.conclusion!=="success"&&s.conclusion!=="skipped"))return null;
+  const stepStarted=Date.parse(steps[0].started_at);
+  if(!Number.isFinite(stepStarted)||stepStarted<started||stepStarted>now)return null;
+  return {jobId:job.id,recheckByUtc:new Date(until).toISOString()};
+ }catch{return null;}
+}
 /** Inspect actual independent wake worker jobs, not a relay ACK or native
  * schedule alone. Bounded recent reads, no historic count equality, and a
  * local observation failure must not hide other lanes. Preserve native gaps.
@@ -447,7 +486,13 @@ export async function observeP6IndependentDispatches(report,env,readGithub){
       parentConclusion:row.conclusion,jobs:required.map(x=>x[0])};
     break;
    }
-   if(!out[lane]&&pending)out[lane]={state:"INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF",runId:pending.id,createdAtUtc:pending.created_at};
+   if(!out[lane]&&pending){
+    const active=lane==="DAILY_PREPARE"?
+     await observeBoundedNonpaidPreparation(pending,rows,env,readGithub,now):null;
+    out[lane]={state:"INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF",
+     runId:pending.id,createdAtUtc:pending.created_at,
+     ...(active?{boundedActiveNonpaidPreparation:active}:{})};
+   }
    if(!out[lane]&&lane==="EARLY_DRAW"){
     const prior=await observeEarlyDrawHandover(c,h.workflow_runs,env,readGithub,now);
     if(prior)out[lane]=prior;
@@ -529,9 +574,17 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
     continue;
    }
    if(independent?.state==="INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF"){
-    // A fresh run may be a verification-only dispatch; retain an actionable
-    // pending notice rather than silently clearing the lane or alleging a stale clock.
-    incidents.push({lane,reason:"INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED",runId:independent.runId,job:null});continue;
+    // Preserve pending as a notice, never execution proof. Only the exact
+    // observed nonpaid publication step inside one wake interval is nonfatal.
+    const active=independent.boundedActiveNonpaidPreparation;
+    if(lane==="DAILY_PREPARE"&&active&&
+       Number.isSafeInteger(active.jobId)&&active.jobId>0&&
+       Number.isFinite(Date.parse(active.recheckByUtc))&&
+       Date.parse(report.observedAtGithubRunnerUtc)<Date.parse(active.recheckByUtc)){
+     incidents.push({lane,reason:"INDEPENDENT_NONPAID_PREPARATION_ACTIVE_RECHECK_REQUIRED",
+      runId:independent.runId,job:DAILY_PREPARE_JOB,jobId:active.jobId,recheckByUtc:active.recheckByUtc});
+    }else incidents.push({lane,reason:"INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED",runId:independent.runId,job:null});
+    continue;
    }
    const run=c.mostRecentRun;
    const add=(reason,job=null)=>incidents.push({lane,reason,runId:run?.id??null,job});
