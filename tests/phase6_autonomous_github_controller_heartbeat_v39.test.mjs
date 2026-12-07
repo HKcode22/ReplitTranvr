@@ -335,6 +335,61 @@ test("native primary schedule warning remains while exact current-main backup ch
  }
 });
 
+test("fresh pending retention child gets one bounded exact terminal recheck; unknown or failed evidence still alerts",async()=>{
+ const enabled={...env(),P5_PRIMARY_FIDS_EXPIRY_ENABLED:"true",P5_PRIMARY_FIDS_BACKSTOP_ENABLED:"true",
+  P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:ID,P5_PRIMARY_FIDS_EXPIRY_APPROVAL:"APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER"};
+ const child={...run(800,{event:"workflow_dispatch",created:"2026-11-14T01:59:59Z",status:"in_progress",conclusion:null}),
+  path:".github/workflows/phase5-primary-fids-expiry-no-provider.yml",display_title:"P5 FULL RETENTION BACKSTOP CHILD",run_attempt:1};
+ const complete={...child,status:"completed",conclusion:"success"};
+ const job={id:801,run_id:800,head_sha:ID,run_attempt:1,name:"primary-fids-expiry",
+  status:"completed",conclusion:"success",completed_at:"2026-11-14T02:00:35Z",
+  steps:[{name:"Verify exact main and execute only bounded primary FIDS expiry",status:"completed",conclusion:"success"}]};
+ const phase7={...job,id:802,name:"phase7-expiry"};
+ async function check({initial=child,refreshed=complete,jobs=[job,phase7],patch={},badClock=false}={}){
+  let clock=Date.parse(T),historyReads=0,jobReads=0;const waits=[];
+  const report=await readP6GithubAutoControllerHeartbeat({...enabled,...patch},{
+   now:()=>new Date(clock),wait:async ms=>{waits.push(ms);clock+=badClock?180000:ms;},
+   fetcher:async(url,opts)=>{
+    assert.equal(opts.method,"GET");
+    if(url.includes("/actions/runs/800/jobs?")){jobReads++;return {ok:true,json:async()=>({total_count:jobs.length,jobs})};}
+    if(url.includes("phase5-primary-fids-expiry-no-provider.yml")&&url.includes("event=workflow_dispatch")){
+     historyReads++;return {ok:true,json:async()=>({total_count:1,workflow_runs:[historyReads===1?initial:refreshed]})};
+    }
+    if(url.includes("phase5-primary-fids-expiry-no-provider.yml"))
+     return {ok:true,json:async()=>({total_count:1,workflow_runs:[{...run(600,{conclusion:"success"}),head_sha:"c".repeat(40)}]})};
+    return {ok:true,json:async()=>({total_count:1,workflow_runs:[run(1)]})};
+   }});
+  return {report,backup:report.primaryFidsExpiry.backup,actionable:p6ActionableHeartbeatIncidents(report),waits,historyReads,jobReads};
+ }
+ const recovered=await check();
+ assert.deepEqual(recovered.waits,[60000]);assert.equal(recovered.historyReads,2);assert.equal(recovered.jobReads,1);
+ assert.equal(recovered.backup.state,"BACKSTOP_CHILD_STEP_RECENT_NOT_DELETION_PROOF");
+ assert.equal(recovered.backup.runId,800);assert.equal(recovered.backup.executedStepVerified,true);
+ assert.equal(recovered.backup.actualRetentionReceiptVerified,false);assert.equal(recovered.backup.retentionDeadlineGuaranteed,false);
+ assert.deepEqual(recovered.backup.pendingRecheck,{runId:800,initialObservedAtUtc:T,recheckedAtUtc:"2026-11-14T02:01:00.000Z"});
+ assert.equal(recovered.report.primaryFidsExpiry.state,"NO_SCHEDULE_RUN_ON_CURRENT_MAIN");
+ assert.equal(recovered.report.activeNotifications.incidentCount,1);assert.equal(recovered.actionable.length,0);
+ assert.equal(recovered.report.paidPhase6Go,false);
+ for(const [refreshed,state] of [
+  [child,"BACKSTOP_CHILD_PENDING"],[{...complete,conclusion:"failure"},"BACKSTOP_CHILD_NOT_SUCCESSFUL"],
+  [{...complete,id:803},"BACKSTOP_CHILD_RECHECK_IDENTITY_CHANGED"],
+  [{...complete,created_at:"2026-11-14T02:00:00Z"},"BACKSTOP_CHILD_RECHECK_IDENTITY_CHANGED"],
+  [{...complete,head_sha:"c".repeat(40)},"NO_BACKSTOP_CHILD_ON_CURRENT_MAIN"]
+ ]){
+  const x=await check({refreshed});assert.deepEqual(x.waits,[60000]);assert.equal(x.historyReads,2);
+  assert.equal(x.jobReads,0);assert.equal(x.backup.state,state);assert.equal(x.backup.executedStepVerified,false);assert.equal(x.actionable.length,1);
+ }
+ const incomplete=await check({jobs:[{...job,steps:[]},phase7]});
+ assert.equal(incomplete.backup.state,"BACKSTOP_CHILD_STEP_UNVERIFIED");assert.equal(incomplete.actionable.length,1);
+ for(const args of [{initial:{...child,created_at:"2026-11-14T01:55:00Z"}},
+  {initial:{...child,status:"unknown"}},{initial:{...child,conclusion:"failure"}},
+  {initial:{...complete,conclusion:"failure"}},{patch:{P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:"c".repeat(40)}}]){
+  const x=await check(args);assert.deepEqual(x.waits,[]);assert.equal(x.historyReads,1);assert.equal(x.jobReads,0);assert.equal(x.actionable.length,1);
+ }
+ const clock=await check({badClock:true});assert.deepEqual(clock.waits,[60000]);assert.equal(clock.historyReads,1);
+ assert.equal(clock.backup.state,"BACKSTOP_CHILD_PENDING");assert.equal(clock.actionable.length,1);
+});
+
 test("native notification branch is dormant before activation and ignores old historical gaps",async()=>{
  const a=P6_EXISTING_CONTROLLER_LANES.map((l,i)=>reviewP6OneScheduledController(l,[run(i+100),run(i+200,{created:"2026-11-13T18:00:00Z"})],T));
  const report=summarizeP6ControllerHeartbeat(a,T);
