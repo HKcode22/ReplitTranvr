@@ -8,7 +8,7 @@ on:
       confirm:
         type: string
         required: true
-        description: "Existing armed draw, VERIFY_EXISTING_EARLY_DRAW_LOGIN_READONLY_NO_GO, ONE_REVIEWED_FUTURE_DRAW_WHILE_PHASE6_PAUSED_NO_PROVIDER, or VERIFY_EXACT_PAUSED_DRAW_ADMISSION_NO_WRITES"
+        description: "RUN_CURRENT_SIGNED_EARLY_DRAW_NO_PROVIDER (ordinary current cycle), existing armed draw, VERIFY_EXISTING_EARLY_DRAW_LOGIN_READONLY_NO_GO, ONE_REVIEWED_FUTURE_DRAW_WHILE_PHASE6_PAUSED_NO_PROVIDER, or VERIFY_EXACT_PAUSED_DRAW_ADMISSION_NO_WRITES"
       reviewed_main_sha:
         type: string
         required: false
