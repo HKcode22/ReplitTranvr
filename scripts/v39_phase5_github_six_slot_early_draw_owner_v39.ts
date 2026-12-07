@@ -160,7 +160,7 @@ export function parseP5GitHubApprovedEarlyDrawContext(env:Env){
  if(!gate.admitted)HOLD(env.P5_EARLY_DRAW_MANUAL_CONFIRM===P5_EARLY_DRAW_PAUSED_CONFIRM?
   "PAUSED_DRAW_"+gate.reasons[0]:"NO_MAIN_ONLY_SIGNED_PHASE6_AUTH");
  const pins=readSelectionPins(env);
- return {...pins,...parseEarlyDrawLogin(env),requestedPausedDay:gate.requestedPausedDay};
+ return {...pins,...parseEarlyDrawLogin(env),requestedPausedDay:gate.requestedPausedDay,drawAuthority:gate.drawAuthority};
 }
 /** Shared signed-calendar census and selection. Both callers enter an
  * acknowledged read-only repeatable-read transaction before this call. The
@@ -265,7 +265,7 @@ export async function runP5GitHubAutonomousEarlyDraw(
   return {
    schema:"v39.phase5.github-six-slot-approved-one-early-draw.v1",
    status:"ONE_APPROVED_EARLY_FOUR_SLOT_DRAW_COMMITTED_NOT_SOURCE",
-   drawAuthority:ctx.requestedPausedDay===null?"EXISTING_ARMED_DRAW":"OWNER_EXACT_PAUSED_DRAW_ONLY",
+   drawAuthority:ctx.drawAuthority,
    drawWriteOutcome:committed.status,
    runDayIndex:selected.runDayIndex,
    priorCommittedDays:selected.priorCommittedDays,

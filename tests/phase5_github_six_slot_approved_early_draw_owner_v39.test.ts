@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import * as writer from "../server/lib/disruption/phase5EarlyAdaptiveDrawOwner_v39";
 import type {Pool} from "pg";
-import {inspectP5EarlyDrawAdmission,planP5EarlyDrawWorkflow,P5_EARLY_DRAW_GATE_READONLY_CONFIRM} from "../server/lib/disruption/phase5GithubEarlyDrawAdmission_v39.mjs";
+import {inspectP5EarlyDrawAdmission,planP5EarlyDrawWorkflow,P5_EARLY_DRAW_GATE_READONLY_CONFIRM,P5_EARLY_DRAW_CYCLE_CONFIRM} from "../server/lib/disruption/phase5GithubEarlyDrawAdmission_v39.mjs";
 import {
  selectP5GitHubNextEarlyDraw,type P5SchedulerDayRow
 } from "../server/lib/disruption/phase5GithubClockEarlyDrawSelector_v39";
@@ -48,7 +48,72 @@ const paused=()=>({...env(),GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"
  P5_EARLY_DRAW_REQUESTED_DAY:"1",V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0",
  P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",
  P6_PRIVATE_POST_PARENT_ENABLED:"false",P5_AUTO_SOURCE_DISPATCH_ENABLED:"false",P5_POST_AUTO_DISPATCH_ENABLED:"false"});
+const autoPaused=()=>({...paused(),GITHUB_EVENT_NAME:"schedule",P5_EARLY_DRAW_MANUAL_CONFIRM:"",
+ P5_EARLY_DRAW_REVIEWED_MAIN:"",P5_EARLY_DRAW_REQUESTED_DAY:"",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true"});
 describe("one real-time GitHub clock owner reuses existing early selector",()=>{
+ it("S025/S026 ordinary signed nonpaid draw uses the existing schedule switch without paid arm",()=>{
+  const a=autoPaused(),wake={...a,GITHUB_EVENT_NAME:"workflow_dispatch",P5_EARLY_DRAW_MANUAL_CONFIRM:P5_EARLY_DRAW_CYCLE_CONFIRM};
+  for(const e of [a,wake]){
+   expect(planP5EarlyDrawWorkflow(e)).toMatchObject({active:true,exitCode:0,reasons:[]});
+   expect(parseP5GitHubApprovedEarlyDrawContext(e)).toMatchObject({requestedPausedDay:null,drawAuthority:"APPROVED_NONPAID_SCHEDULE_DRAW_ONLY"});
+   for(const bad of [
+    {P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false"},{P6_NONPAID_SOURCE_SCHEDULE_ENABLED:""},
+    {V39_PHASE6_OWNER_APPROVED:"1"},{V39_PHASE6_PROCESS_ARMED:""},
+    {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{P6_PRIVATE_POST_PARENT_ENABLED:"true"},
+    {P5_AUTO_SOURCE_DISPATCH_ENABLED:"true"},{P5_POST_AUTO_DISPATCH_ENABLED:"true"},
+    {P5_EARLY_DRAW_REQUESTED_DAY:"2"},{P5_EARLY_DRAW_REVIEWED_MAIN:"e".repeat(40)},
+    {P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"f".repeat(40)},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:""},
+    {V39_PHASE5_FREEZE_SIGNED:"0"},{V39_PHASE5_SOURCE_RIGHTS_APPROVED:"0"},
+    {V39_P5_EARLY_DRAW_OWNER_APPROVED:"0"},{V39_P5_EARLY_DRAW_DATABASE_URL:""},
+    {GITHUB_RUN_ATTEMPT:"2"},{GITHUB_REF:"refs/heads/other"},
+    {AERODATABOX_API_KEY:"forbidden"},{RAPIDAPI_KEY:"forbidden"},{DATABASE_URL:"forbidden"}
+   ]){
+    expect(planP5EarlyDrawWorkflow({...e,...bad}).active).toBe(false);
+    expect(()=>parseP5GitHubApprovedEarlyDrawContext({...e,...bad})).toThrow();
+   }
+  }
+  for(const bad of [{GITHUB_ACTOR:"other"},{GITHUB_TRIGGERING_ACTOR:"other"},
+   {P5_EARLY_DRAW_MANUAL_CONFIRM:"ONE_FUTURE_EARLY_DRAW_AFTER_SEPARATE_PHASE6_GO"}]){
+   expect(planP5EarlyDrawWorkflow({...wake,...bad}).active).toBe(false);
+  }
+  const armedWake={...wake,V39_PHASE6_PROCESS_ARMED:"1"};
+  expect(parseP5GitHubApprovedEarlyDrawContext(armedWake)).toMatchObject({drawAuthority:"EXISTING_ARMED_DRAW"});
+  for(const bad of [{P5_EARLY_DRAW_REQUESTED_DAY:"2"},{P5_EARLY_DRAW_REVIEWED_MAIN:"e".repeat(40)},
+   {P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:""},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"f".repeat(40)}]){
+   expect(planP5EarlyDrawWorkflow({...armedWake,...bad}).active).toBe(false);
+  }
+ });
+ it("S026 automatic paused draw selects the same original next day once; committed or revoked state never writes",async()=>{
+  for(const scenario of ["due","committed","revoked"]){
+   const rows=dates(),calls:string[]=[];
+   if(scenario==="committed")rows[0].draw_count=4;
+   const fake={
+    connect:async()=>({query:async(sql:string)=>{
+     calls.push(sql);
+     if(sql.includes("current_database()"))return {rows:[{db:"neondb",role:"phase5_fids_early_draw_ci",login:"phase5_fids_early_draw_ci",
+       version:160016,restricted_login:true,auth_update:false,source_insert:false,pre_insert:false,draw_immutable:true,
+       ro:"on",replica:false,now:new Date(NOW)}]};
+     if(sql.includes("FROM clean.adb_phase6_authorization"))return {rowCount:1,rows:[{manifest_sha256:h("d"),calendar_hash:h("a"),config_hash:h("b"),enabled:true,revoked_at_utc:scenario==="revoked"?NOW:null}]};
+     if(sql.includes("FROM clean.adb_phase6_calendar_day"))return {rowCount:31,rows};
+     return {rowCount:0,rows:[]};
+    },release:()=>{}}),end:async()=>{}
+   } as unknown as Pool;
+   const write=vi.spyOn(writer,"commitEarlyPhase5Draw").mockResolvedValue({status:"EARLY_DRAW_COMMITTED",
+    runDayIndex:1,selectedAtUtc:NOW,selectedAirportCount:4,drawSha256:h("f"),frozenCalendarHash:h("a"),
+    flightLevelPreVerified:false,flightAlertSubscriptionsCreated:0,providerCalls:0});
+   try{
+    if(scenario==="revoked")await expect(runP5GitHubAutonomousEarlyDraw(autoPaused(),()=>fake)).rejects.toThrow("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
+    else{
+     const result=await runP5GitHubAutonomousEarlyDraw(autoPaused(),()=>fake);
+     if(scenario==="due")expect(result).toMatchObject({drawAuthority:"APPROVED_NONPAID_SCHEDULE_DRAW_ONLY",runDayIndex:1,selectedAirportCount:4,phase6PaidGoGrantedByThisJob:false});
+     else expect(result).toMatchObject({status:"NO_DUE_FUTURE_DRAW_AT_DB_CLOCK",phase6PaidGoGrantedByThisJob:false});
+    }
+    if(scenario==="due")expect(write).toHaveBeenCalledExactlyOnceWith(fake,{runDayIndex:1,expectedManifestSha256:h("d"),expectedCalendarHash:h("a"),expectedConfigHash:h("b"),expectedFrameHash:h("c"),phase5FreezeApproved:true,githubOnlyApproved:true});
+    else expect(write).not.toHaveBeenCalled();
+    expect(calls.at(-1)).toBe("ROLLBACK");
+   }finally{write.mockRestore();}
+  }
+ });
  it("S026 shared workflow/runner gate exposes fixed refusal categories and never activates read-only inspection",()=>{
   const p=paused(),verify={...p,P5_EARLY_DRAW_MANUAL_CONFIRM:P5_EARLY_DRAW_GATE_READONLY_CONFIRM};
   expect(planP5EarlyDrawWorkflow(p)).toMatchObject({active:true,exitCode:0,reasons:[]});
