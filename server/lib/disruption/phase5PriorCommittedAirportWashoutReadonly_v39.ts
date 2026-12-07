@@ -193,17 +193,28 @@ export function inspectP5PriorCommittedAirportWashoutReadonly(
    configHash:String(first.config_hash),
    frameHash:String(first.frame_hash)
   };
-  // Only an exact closed Day1 left-join NULL result is tolerated. Use all
-  // four original frozen sites as conservative possible exposures. No rows
-  // fabricated, no backdated draw, no inferred actual observations.
+  // The reviewed early-draw selector already censors a wholly missed day.
+  // A closed fixed-pair parent with a genuine all-NULL LEFT JOIN contributes
+  // the four reviewed possible exposure sites, not four committed draws.
+  // Keep every actual-row check, the immutable shape, and END->START washout.
+  // An ordinary adaptive day without known sites, an open day, or a partial
+  // or contradictory row is NOT this exception.
   if(joined.length===1){
-   const fixed={HUB:"OMAA",MID_A:"OMSJ",MID_B:"SPJC",REGIONAL:"KDEC"};
-   if(dayIndex!==1||start!==Date.parse("2026-11-25T00:00:00.000Z")||clock<end||
-     prior.pairId===null||drawType!=="NEW_TEMPLATE"||!prep.pairAirportSet||
-     SLOTS.some(s=>prep.pairAirportSet?.[s]?.icao!==fixed[s]||prior.pairedAirportCandidates?.[s]!==fixed[s]||prep.pairAirportSet?.[s]?.region!==prep.slotRegions[s])||
+   const fixed=prior.pairedAirportCandidates;
+   if(clock<end||prior.pairId===null||!fixed||!prep.pairAirportSet||
+     SLOTS.some(s=>typeof fixed[s]!=="string"||!ICAO.test(fixed[s])||
+       prep.pairAirportSet?.[s]?.icao!==fixed[s]||
+       typeof prep.slotRegions[s]!=="string"||!prep.slotRegions[s].trim()||
+       prep.pairAirportSet?.[s]?.region!==prep.slotRegions[s])||
+     new Set(SLOTS.map(s=>fixed[s])).size!==4||
      ["slot_id","target_region","selected_draw_type","selected_icao","selected_draw_seed","selected_at_utc","adaptive_state_hash","probability_vector","airport_layer_design_probability"].some(k=>(first as unknown as Record<string,unknown>)[k]!==null))
     refuse("INCOMPLETE_EARLIER_FOUR_ROW_HISTORY");
-   for(const icao of Object.values(fixed))lastEndByAirport.set(icao,end);
+   for(const slot of SLOTS){
+    const icao=fixed[slot],previousEnd=lastEndByAirport.get(icao);
+    if(previousEnd!==undefined&&start-previousEnd<DAY_MS)
+     refuse("EARLIER_DAYS_GLOBAL_AIRPORT_WASHOUT_VIOLATED");
+    lastEndByAirport.set(icao,end);
+   }
    missingFixed.push(dayIndex);continue;
   }
   const draws:PreparedDrawRow[]=joined.map(r=>({

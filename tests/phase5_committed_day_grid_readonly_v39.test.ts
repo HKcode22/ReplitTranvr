@@ -4,6 +4,8 @@ import {
 } from "../server/lib/disruption/phase5CommittedDayGridReadonly_v39";
 import {verifyPreparedDailyDraw} from
  "../server/lib/disruption/phase5EarlyPreselectionReadback_v39";
+import {inspectP5PriorCommittedAirportWashoutReadonly,type P5JoinedPriorDayRow}
+ from "../server/lib/disruption/phase5PriorCommittedAirportWashoutReadonly_v39";
 import {planP5Stage8FromCommittedDayReadback}
  from "../server/lib/disruption/phase5V0079DailyPreparedQueryProposals_v39";
 
@@ -550,5 +552,94 @@ describe("Phase6 actual frozen Nov25 Day1 incident does not poison ordinary Day6
    else o.priorJoinedRows!.splice(4,1);
    await expect(readCommittedP5DayCandidateGrid(fake(o,{now}).pool,o.scope)).rejects.toThrow();
   }
+ });
+});
+
+describe("Dec7 D12 preparation: reviewed missed fixed D10 must not poison later eligible ordinary draw",()=>{
+ const plan=JSON.parse(readFileSync(new URL("../data-collection/phase5/planning/phase6-source-day-12.json",import.meta.url),"utf8"));
+ const {envelope,independentlyReviewedShapeEnvelopeSha256}=plan.reviewedOrdinaryDayEnvelope;
+ const slots=["HUB","MID_A","MID_B","REGIONAL"] as const;
+ const joinedFields=["slot_id","target_region","selected_draw_type","selected_icao","selected_draw_seed","selected_at_utc","adaptive_state_hash","probability_vector","airport_layer_design_probability"] as const;
+ function setup(){
+  const f=fixture(),p=envelope.days[11],start12=Date.parse(p.startUtc);
+  const sites={HUB:"KZAZ",MID_A:"KZBZ",MID_B:"KZCZ",REGIONAL:"KZDZ"};
+  const o={...f,cal:{...f.cal,run_day_index:12,scheduled_start_utc:new Date(start12),
+   date_utc:p.dateUtc,window_shape:"4h",active_duration_minutes:240,anchor_icao:sites.HUB},
+   draw:f.draw.map(x=>({...x,selected_icao:sites[x.slot_id],
+    selected_at_utc:fmt(start12-60*3600000),
+    probability_vector:x.slot_id==="REGIONAL"?[{icao:sites.REGIONAL,probability:1,drawScore:1}]:null})),
+   priorJoinedRows:[] as P5JoinedPriorDayRow[]};
+  o.scope.runDayIndex=12;
+  o.scope.reviewedOrdinaryDayEnvelope={envelope,independentlyReviewedShapeEnvelopeSha256};
+  o.scope.templates=plan.templates;
+  o.scope.reviewedRefreshTiming=plan.reviewedRefreshTiming;
+  o.scope.reviewedSegmentedSource=plan.reviewedSegmentedSource;
+  o.scope.expectedEarlyDrawSha256=verifyPreparedDailyDraw({
+   runDayIndex:12,scheduledStartUtc:o.cal.scheduled_start_utc,
+   frozenDrawSeed:o.cal.frozen_draw_seed,drawType:"NEW_TEMPLATE",anchorIcao:sites.HUB,
+   slotRegions:o.cal.slot_regions,pairAirportSet:null,calendarHash:o.cal.calendar_hash,
+   configHash:o.cal.config_hash,frameHash:o.cal.frame_hash},o.draw).stateHash;
+  for(const d of envelope.days.slice(0,11)){
+   const names=d.pairedAirportCandidates??{HUB:"KXAZ",MID_A:"KXBZ",MID_B:"KXCZ",REGIONAL:"KXDZ"};
+   const drawType=d.pairId!==null&&d.crossoverPeriod===2?"PAIR_REPLAY":"NEW_TEMPLATE";
+   const pair=d.pairId===null?null:Object.fromEntries(slots.map(s=>[s,{icao:names[s],region:o.cal.slot_regions[s]}]));
+   for(const slot of slots){
+    const row:P5JoinedPriorDayRow={
+     run_day_index:d.runDayIndex,scheduled_start_utc:new Date(d.startUtc),
+     frozen_draw_seed:"fixture-prior-"+d.runDayIndex,draw_type:drawType,anchor_icao:names.HUB,
+     slot_regions:o.cal.slot_regions,pair_airport_set:pair,
+     calendar_hash:o.scope.expectedCalendarSha256,config_hash:o.scope.expectedConfigSha256,frame_hash:o.scope.expectedFrameSha256,
+     date_utc:d.dateUtc,window_shape:d.windowShape,active_duration_minutes:d.windowShape==="up-to-6h"?360:240,
+     slot_id:slot,target_region:o.cal.slot_regions[slot],selected_draw_type:drawType,
+     selected_icao:names[slot],selected_draw_seed:"fixture-prior-"+d.runDayIndex,
+     selected_at_utc:fmt(Date.parse(d.startUtc)-26*3600000),
+     adaptive_state_hash:slot==="REGIONAL"&&d.pairId===null?sha("d"):null,
+     probability_vector:slot==="REGIONAL"?[{icao:names[slot],probability:1,drawScore:1}]:null,
+     airport_layer_design_probability:slot==="REGIONAL"?1:null
+    };
+    o.priorJoinedRows.push(row);
+   }
+  }
+  const day10=o.priorJoinedRows.filter(x=>x.run_day_index===10);
+  const nullDraw={...day10[0]};
+  for(const k of joinedFields)nullDraw[k]=null;
+  o.priorJoinedRows=o.priorJoinedRows.flatMap(x=>x.run_day_index!==10?[x]:x.slot_id==="HUB"?[nullDraw]:[]);
+  const now="2026-12-07T07:49:05.000Z";
+  const inspect=(at=now)=>inspectP5PriorCommittedAirportWashoutReadonly({
+   envelope,independentlyReviewedShapeEnvelopeSha256,
+   expectedCalendarSha256:o.scope.expectedCalendarSha256,
+   expectedConfigSha256:o.scope.expectedConfigSha256,
+   expectedFrameSha256:o.scope.expectedFrameSha256,currentRunDayIndex:12,currentStartUtc:p.startUtc,
+   currentSelectedIcaos:sites,dbClockAtReadUtc:at,joinedEarlierDays:o.priorJoinedRows});
+  return {o,now,nullDraw,day10,inspect};
+ }
+ it("admits exact D12 current draw after the wholly missed closed fixed D10 with honest historical denominator",async()=>{
+  const {o,now}=setup(),pg=fake(o,{now});
+  const result=await readCommittedP5DayCandidateGrid(pg.pool,o.scope);
+  expect(result.ordinaryDayEnvelopeReadback?.priorCommittedWashoutAudit).toMatchObject({
+   priorParentDaysVerified:11,priorAirportDayObservationsVerified:40,priorFixedPairMissingDays:[10],
+   minimumRequiredEndToStartHours:24,sourceOriginalAndPreVerified:false,providerCalls:0,databaseWrites:0,phase6Go:false
+  });
+  expect(result.selectedDayCandidateGrid.acquisitionCount).toBe(plan.templates.length);
+  expect(pg.sql.at(-1)).toBe("COMMIT");
+  expect(pg.sql.some(q=>/INSERT|UPDATE|DELETE|TRUNCATE/i.test(q))).toBe(false);
+ });
+ it("still refuses partial, populated singleton, altered fixed template and not-yet-closed history",()=>{
+  for(const mode of ["partial","populated","drift","open"]){
+   const {o,nullDraw,day10,inspect}=setup();
+   if(mode==="partial")o.priorJoinedRows=[...o.priorJoinedRows.filter(x=>x.run_day_index!==10),...day10.slice(0,3)];
+   if(mode==="populated")Object.assign(nullDraw,day10[0]);
+   if(mode==="drift")nullDraw.pair_airport_set={...(nullDraw.pair_airport_set as object),
+    HUB:{icao:"WSSS",region:o.cal.slot_regions.HUB}};
+   const at=mode==="open"?"2026-12-05T17:59:59.999Z":undefined;
+   expect(()=>inspect(at)).toThrow("INCOMPLETE_EARLIER_FOUR_ROW_HISTORY");
+  }
+ });
+ it("does not convert a wholly missing adaptive day with unknown sites into washout proof",()=>{
+  const {o,inspect}=setup();
+  const missing={...o.priorJoinedRows.find(x=>x.run_day_index===6)!};
+  for(const k of joinedFields)missing[k]=null;
+  o.priorJoinedRows=[...o.priorJoinedRows.filter(x=>x.run_day_index!==6),missing];
+  expect(()=>inspect()).toThrow("INCOMPLETE_EARLIER_FOUR_ROW_HISTORY");
  });
 });
