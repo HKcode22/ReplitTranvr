@@ -75,7 +75,7 @@ function exactNamedJob(body,runId,head,max,name){
  const matches=body.jobs.filter(x=>x.name===name);
  return matches.length===1?matches[0]:null;
 }
-async function observeP6PrimaryBackup(env,readGithub,observedAtUtc){
+async function observeP6PrimaryBackup(env,readGithub,observedAtUtc,expectedPending=null){
  const off={state:"BACKSTOP_DISABLED",runId:null,jobId:null,executedStepVerified:false,
   actualRetentionReceiptVerified:false,physicalDeletionVerified:false,retentionDeadlineGuaranteed:false};
  if(env.P5_PRIMARY_FIDS_BACKSTOP_ENABLED!=="true")return off;
@@ -93,7 +93,12 @@ async function observeP6PrimaryBackup(env,readGithub,observedAtUtc){
      !Number.isFinite(when)||when>now+5000)return {...off,state:"BACKSTOP_CHILD_IDENTITY_UNVERIFIED"};
   const base={...off,runId:child.id};
   if(child.head_sha!==env.GITHUB_SHA)return {...base,state:"NO_BACKSTOP_CHILD_ON_CURRENT_MAIN"};
-  if(child.status!=="completed")return {...base,state:"BACKSTOP_CHILD_PENDING"};
+  if(expectedPending&&(child.id!==expectedPending.runId||child.created_at!==expectedPending.pendingCreatedAtUtc||
+     child.display_title!==expectedPending.pendingDisplayTitle))
+   return {...base,state:"BACKSTOP_CHILD_RECHECK_IDENTITY_CHANGED"};
+  if(child.status!=="completed")return {...base,state:"BACKSTOP_CHILD_PENDING",
+   ...(["queued","in_progress","waiting","requested","pending"].includes(child.status)&&child.conclusion===null?
+    {pendingCreatedAtUtc:child.created_at,pendingDisplayTitle:child.display_title}:{})};
   if(child.conclusion!=="success")return {...base,state:"BACKSTOP_CHILD_NOT_SUCCESSFUL"};
   const j=await readGithub(ROOT+"/actions/runs/"+child.id+"/jobs?filter=latest&per_page=10");
   const job=exactNamedJob(j,child.id,env.GITHUB_SHA,10,"primary-fids-expiry");
@@ -642,7 +647,7 @@ export function admitP6HeartbeatGithubEnv(env){
  return {token:env.GITHUB_TOKEN,sha:env.GITHUB_SHA};
 }
 export async function readP6GithubAutoControllerHeartbeat(
- env,{fetcher=fetch,now=()=>new Date()}={}
+ env,{fetcher=fetch,now=()=>new Date(),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}
 ){
  const {token}=admitP6HeartbeatGithubEnv(env);
  const time=now();
@@ -694,6 +699,31 @@ export async function readP6GithubAutoControllerHeartbeat(
  if(env.P6_ROLLING_DIRECT_RECOVERY_ENABLED==="1"&&!directRecovery.recentOperationalTick&&directRecovery.state!=="DIRECT_RECOVERY_PENDING"){
   activeNotifications.incidents.push({lane:"DIRECT_RECOVERY",reason:directRecovery.state,runId:directRecovery.runId,job:"direct-protected-recovery-tick"});
   activeNotifications.incidentCount++;
+ }
+ // A relay retention child can start during this heartbeat's own observation.
+ // Recheck once, after the other lanes have been observed, rather than making
+ // a premature terminal incident or accepting a pending child as successful.
+ // This is a bounded read-only retry of existing metadata, not a new cadence,
+ // retention deadline, dispatcher, or permission. Never fall back to an older
+ // successful child or defer a separate actionable lane.
+ const pendingBackup=primaryFidsExpiry.backup;
+ const pendingCreated=Date.parse(pendingBackup.pendingCreatedAtUtc);
+ if(activeNotifications.incidentCount===0&&primaryFidsExpiry.scheduledApplyEnabled&&
+    primaryFidsExpiry.approvalPinMatchesCurrentMain&&primaryFidsExpiry.separateApplyApprovalPresent&&
+    ["NO_SCHEDULE_RUN_OBSERVED","NO_SCHEDULE_RUN_ON_CURRENT_MAIN","SCHEDULE_OBSERVATION_STALE"].includes(primaryFidsExpiry.state)&&
+    pendingBackup.state==="BACKSTOP_CHILD_PENDING"&&Number.isFinite(pendingCreated)){
+  const start=now(),started=start instanceof Date?start.getTime():NaN;
+  if(Number.isFinite(started)&&started>=Date.parse(observedAtUtc)&&
+     started>=pendingCreated&&started-pendingCreated<=120000){
+   await wait(60000);
+   const finish=now(),finished=finish instanceof Date?finish.getTime():NaN;
+   if(Number.isFinite(finished)&&finished>=started&&finished-started<=120000){
+    const recheckedAtUtc=finish.toISOString();
+    const refreshed=await observeP6PrimaryBackup(env,readGithub,recheckedAtUtc,pendingBackup);
+    primaryFidsExpiry.backup={...refreshed,pendingRecheck:{
+     runId:pendingBackup.runId,initialObservedAtUtc:observedAtUtc,recheckedAtUtc}};
+   }
+  }
  }
  // Enabled expiry merits current alerts independently of paid activation.
  // A normal pending run or an old gap by itself must not spam failures.
