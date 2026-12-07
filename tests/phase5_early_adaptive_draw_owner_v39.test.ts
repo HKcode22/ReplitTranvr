@@ -43,6 +43,7 @@ function mockDb(opts:{
   disabled?:boolean; mismatchedFrame?:boolean;
   wrongCalendar?:boolean; beforeNow?:string;
   partial?:boolean; failAfterInsert?:boolean;
+  lostBegin?:boolean;lostRollback?:boolean;lostCommit?:boolean;
   expireAtCommit?:boolean; mutableReadback?:boolean;
   frameRows?:typeof frame; midARegion?:string; futurePairRows?:Row[];
   lateDay1?:boolean;lateCommitClock?:string;lateReadClock?:string;lateRoleWrong?:boolean;lateHistory?:Row;lateFutureDraws?:Row[];
@@ -59,12 +60,16 @@ function mockDb(opts:{
  let txUpdates:Row[]=[];
  let clockReads=0;
  let releases=0;
+ const releaseFlags:boolean[]=[];
  const client={
   async query(sql:string,params:any[]=[]):Promise<any>{
    queries.push(sql);
-   if(sql.startsWith("BEGIN")){inTx=true;txDraws=db.draws.map(x=>({...x}));txUpdates=[];return {rowCount:0,rows:[]};}
-   if(sql==="COMMIT"){db.draws=txDraws;db.updates.push(...txUpdates);inTx=false;return {rowCount:0,rows:[]};}
-   if(sql==="ROLLBACK"){inTx=false;return {rowCount:0,rows:[]};}
+   if(sql.startsWith("BEGIN")){inTx=true;txDraws=db.draws.map(x=>({...x}));txUpdates=[];
+     if(opts.lostBegin)throw Error("SIMULATED_BEGIN_ACK_LOST");return {rowCount:0,rows:[]};}
+   if(sql==="COMMIT"){db.draws=txDraws;db.updates.push(...txUpdates);inTx=false;
+     if(opts.lostCommit)throw Error("SIMULATED_COMMIT_ACK_LOST");return {rowCount:0,rows:[]};}
+   if(sql==="ROLLBACK"){inTx=false;
+     if(opts.lostRollback)throw Error("SIMULATED_ROLLBACK_ACK_LOST");return {rowCount:0,rows:[]};}
    if(sql.startsWith("SET LOCAL")||sql.includes("pg_advisory_xact_lock"))
      return {rowCount:1,rows:[{}]};
    if(sql.includes("current_user AS reader_role"))return {rowCount:1,rows:[{reader_role:"phase5_fids_prepare_test20261123",read_only:"on",at:new Date(opts.lateReadClock??"2026-11-24T04:51:00.000Z")}]};
@@ -134,9 +139,9 @@ function mockDb(opts:{
    }
    throw Error("UNEXPECTED_SQL_IN_OFFLINE_TEST");
   },
-  release(){releases++;}
+  release(destroy=false){releases++;releaseFlags.push(destroy);}
  };
- return {pool:{async connect(){return client;}} as any,db,queries,
+ return {pool:{async connect(){return client;}} as any,db,queries,releaseFlags,
    getReleaseCount:()=>releases,getClockReads:()=>clockReads,
    getInTx:()=>inTx};
 }
@@ -158,6 +163,29 @@ describe("Phase5 early adaptive DB owner (mock transaction, no provider)",()=>{
   expect(m.queries[0]).toBe("BEGIN ISOLATION LEVEL SERIALIZABLE");
   expect(m.queries.some(s=>s.includes("pg_advisory_xact_lock"))).toBe(true);
   expect(m.getClockReads()).toBe(2);
+ });
+ it("S037/C009 cleans up a delivered BEGIN even when its ACK is lost",async()=>{
+  for(const lostRollback of [false,true]){
+   const m=mockDb({lostBegin:true,lostRollback});
+   await expect(commitEarlyPhase5Draw(m.pool,pins)).rejects.toThrow("SIMULATED_BEGIN_ACK_LOST");
+   expect(m.queries).toEqual(["BEGIN ISOLATION LEVEL SERIALIZABLE","ROLLBACK"]);
+   expect(m.releaseFlags).toEqual([lostRollback]);expect(m.db.draws).toHaveLength(0);
+  }
+ });
+ it("S037/C009 destroys an unverified precommit cleanup without a second rollback",async()=>{
+  const m=mockDb({failAfterInsert:true,lostRollback:true});
+  await expect(commitEarlyPhase5Draw(m.pool,pins)).rejects.toThrow("SIMULATED_DB_WRITE_FAILURE");
+  expect(m.queries.filter(q=>q==="ROLLBACK")).toHaveLength(1);
+  expect(m.queries).not.toContain("COMMIT");expect(m.releaseFlags).toEqual([true]);
+  expect(m.db.draws).toHaveLength(0);
+ });
+ it("S037/C009 lost COMMIT ACK preserves actual four rows and refuses any rollback or replay",async()=>{
+  const m=mockDb({lostCommit:true});
+  await expect(commitEarlyPhase5Draw(m.pool,pins)).rejects.toThrow("COMMIT_OUTCOME_UNKNOWN_READBACK_ONLY_NEVER_REPLAY");
+  expect(m.db.draws).toHaveLength(4);expect(m.db.updates).toHaveLength(4);
+  expect(m.queries.filter(q=>q==="COMMIT")).toHaveLength(1);
+  expect(m.queries.at(-1)).toBe("COMMIT");expect(m.queries).not.toContain("ROLLBACK");
+  expect(m.releaseFlags).toEqual([true]);
  });
  it("excludes only documented KTEB scope before an ordinary North America MID choice",async()=>{
   const template=frame[1];

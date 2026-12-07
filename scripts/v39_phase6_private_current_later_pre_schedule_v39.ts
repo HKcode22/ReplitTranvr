@@ -154,7 +154,10 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
   }
   return {status:held?"HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY":"BOUNDED_CURRENT_PRIVATE_LATER_PRE_COMPLETE",
    lanes:planned.rosters.length,claimed,verified,held,skipped,incompleteLanes,
-   aggregateCountsMayExcludeUnknownCommits:incompleteLanes>0,phase6PaidGoGrantedByWorker:false,deferredDays:planned.deferredDays,
+   // A resolved HOLD report may contain WRITE_STARTED_UNKNOWN or a reaped
+   // quarantine, not just a rejected lane. Count only verified evidence and
+   // keep this uncertainty explicit, as in the current T24 worker.
+   aggregateCountsMayExcludeUnknownCommits:held>0,phase6PaidGoGrantedByWorker:false,deferredDays:planned.deferredDays,
    deferredShards:planned.deferredShards,providerCalls:0,phase6PaidGo:false};
  }finally{
   // Keep the original failure stage if a worker throws; cleanup must not

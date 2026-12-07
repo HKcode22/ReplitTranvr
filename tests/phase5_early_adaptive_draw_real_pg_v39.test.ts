@@ -142,6 +142,27 @@ suite("Phase5 atomic early writer on disposable B0062 PostgreSQL16 ONLY",()=>{
     finally{await db.query("REVOKE UPDATE (selected_icao) ON clean.adb_sampling_draw FROM phase5_early_draw_prod20261115");}
   });
 
+  it("S037 real PG16 delivered BEGIN and ROLLBACK ACK loss cannot leak a reusable uncertain checkout",async()=>{
+    for(const fault of ["BEGIN","ROLLBACK"]){
+      const calls:string[]=[];const releases:boolean[]=[];
+      const c=await drawDb.connect();
+      const wrapped={connect:async()=>({
+        query:async(sql:string,params?:unknown[])=>{
+          calls.push(sql);
+          const result=await c.query(sql,params);
+          if(sql.startsWith(fault))throw Error("CI_REAL_DRAW_ACK_LOST");
+          return result;
+        },
+        release:(destroy=false)=>{releases.push(destroy);c.release(destroy);}
+      })} as unknown as Pick<Pool,"connect">;
+      if(fault==="BEGIN")await expect(commitEarlyPhase5Draw(wrapped,pins)).rejects.toThrow("CI_REAL_DRAW_ACK_LOST");
+      else await expect(verifyP5EarlyDrawReadonlyAcl(wrapped,"phase5_early_draw_prod20261115","v39_ci")).rejects.toThrow("CI_REAL_DRAW_ACK_LOST");
+      expect(calls.filter(q=>q==="ROLLBACK")).toHaveLength(1);
+      expect(releases).toEqual([fault==="ROLLBACK"]);
+      expect(Number((await db.query("SELECT count(*) AS n FROM clean.adb_sampling_draw")).rows[0].n)).toBe(0);
+    }
+  });
+
   it("paused prospective draw readiness refuses an incomplete frozen calendar with no mutation",async()=>{
     const n=async()=>Number((await db.query("SELECT count(*) AS n FROM clean.adb_sampling_draw")).rows[0].n);
     const before=await n();
@@ -238,6 +259,24 @@ suite("Phase5 atomic early writer on disposable B0062 PostgreSQL16 ONLY",()=>{
       "SELECT array_agg(draw_id ORDER BY slot_id) ids FROM clean.adb_sampling_draw"
     )).rows[0].ids;
     expect(after).toEqual(before);
+  });
+  it("S037 real PG16 delivered COMMIT with lost reply is never rolled back or retried",async()=>{
+    const read=async()=>(await db.query("SELECT array_agg(draw_id ORDER BY slot_id) ids FROM clean.adb_sampling_draw")).rows[0].ids;
+    const before=await read(),calls:string[]=[],releases:boolean[]=[];
+    const c=await drawDb.connect();
+    const wrapped={connect:async()=>({
+      query:async(sql:string,params?:unknown[])=>{
+        calls.push(sql);
+        const result=await c.query(sql,params);
+        if(sql==="COMMIT")throw Error("CI_REAL_DRAW_COMMIT_ACK_LOST");
+        return result;
+      },
+      release:(destroy=false)=>{releases.push(destroy);c.release(destroy);}
+    })} as unknown as Pick<Pool,"connect">;
+    await expect(commitEarlyPhase5Draw(wrapped,pins)).rejects.toThrow("COMMIT_OUTCOME_UNKNOWN_READBACK_ONLY_NEVER_REPLAY");
+    expect(calls.at(-1)).toBe("COMMIT");expect(calls.filter(q=>q==="COMMIT")).toHaveLength(1);
+    expect(calls).not.toContain("ROLLBACK");expect(releases).toEqual([true]);
+    expect(await read()).toEqual(before);
   });
   it("cannot admit authorization with the wrong calendar pin",async()=>{
     await expect(commitEarlyPhase5Draw(db,{

@@ -9,7 +9,7 @@ export {P5_EARLY_DRAW_PAUSED_CONFIRM};
  * configured reviewed GitHub secret AND actual enabled PG Phase6 auth.
  * No source originals, PRE, POST, Alert or paid collection here.
  */
-import {Pool} from "pg";
+import {Pool,type PoolClient} from "pg";
 import {commitEarlyPhase5Draw,type EarlyDrawOwnerPins}
  from "../server/lib/disruption/phase5EarlyAdaptiveDrawOwner_v39";
 import {selectP5GitHubNextEarlyDraw,type P5SchedulerDayRow}
@@ -97,17 +97,36 @@ export async function verifyP5EarlyDrawObjectAcl(c:Pick<import("pg").PoolClient,
  return EARLY_DRAW_READ_TABLES.length+other.length;
 }
 
+// Both existing read-only paths use one snapshot/cleanup boundary. BEGIN
+// may be delivered without its reply; a failed ROLLBACK must never return
+// a possibly open transaction to the writer's pool or yield a selection.
+async function readP5EarlyDrawSnapshot<T>(pool:Pick<Pool,"connect">,read:(c:PoolClient)=>Promise<T>):Promise<T>{
+ const c=await pool.connect();
+ let cleanupNeeded=true,reusable=false;
+ try{
+  await c.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query("SET LOCAL statement_timeout='10000ms'");
+  const result=await read(c);
+  cleanupNeeded=false;
+  await c.query("ROLLBACK");
+  reusable=true;
+  return result;
+ }finally{
+  if(cleanupNeeded){
+   try{await c.query("ROLLBACK");reusable=true;}
+   catch{/* Do not reuse a session with unacknowledged cleanup. */}
+  }
+  c.release(!reusable);
+ }
+}
+
 // The same live narrow credential used by the existing writer. Credential
 // commissioning may verify ACLs before a calendar exists. The already
 // deployed owner-dispatched read-only preflight also supplies the frozen
 // selection pins to report actual day/count/clock readiness, without writes,
 // airport identities or provider data. No separate readiness workflow.
 export async function verifyP5EarlyDrawReadonlyAcl(pool:Pick<Pool,"connect">,expectedRole:string,expectedDb="neondb",selectionPins?:EarlyDrawSelectionPins){
- const c=await pool.connect();
- let tx=false;
- try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
-  await c.query("SET LOCAL statement_timeout='10000ms'");
+ return readP5EarlyDrawSnapshot(pool,async c=>{
   const who=(await c.query(`SELECT current_database() db,current_user actor,session_user login,
     current_setting('server_version_num')::int version,current_setting('transaction_read_only') ro,
     pg_is_in_recovery() replica,clock_timestamp() AS now,
@@ -121,14 +140,10 @@ export async function verifyP5EarlyDrawReadonlyAcl(pool:Pick<Pool,"connect">,exp
    HOLD("WRONG_READONLY_ACL_IDENTITY");
   const verifiedTableCount=await verifyP5EarlyDrawObjectAcl(c,expectedRole);
   const readiness=selectionPins?await readP5EarlyDrawSelection(c,selectionPins,who.now,true):null;
-  await c.query("ROLLBACK");tx=false;
   return {status:"EXISTING_EARLY_DRAW_LOGIN_READONLY_ACL_PASS_NO_GO",actor:expectedRole,database:expectedDb,
    pgVersion:who.version,verifiedTableCount,...(readiness?{prospectiveDrawReadiness:readiness}:{}),
    databaseWrites:0,providerCalls:0,phase6PaidGo:false};
- }finally{
-  if(tx)await c.query("ROLLBACK").catch(()=>{});
-  c.release();
- }
+ });
 }
 
 export function parseP5GitHubApprovedEarlyDrawContext(env:Env){
@@ -195,13 +210,8 @@ export async function runP5GitHubAutonomousEarlyDraw(
 ){
  const ctx=parseP5GitHubApprovedEarlyDrawContext(env);
  const pool=poolFactory(ctx.url);
- let client:Awaited<ReturnType<Pool["connect"]>>|undefined;
- let tx=false;
  try{
-  client=await pool.connect();
-  await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  tx=true;
-  await client.query("SET LOCAL statement_timeout='10000ms'");
+  const selected=await readP5EarlyDrawSnapshot(pool,async client=>{
   const who=(await client.query(
    "SELECT current_database() AS db,current_user AS role,session_user AS login,"+
    "current_setting('server_version_num')::integer AS version,"+
@@ -222,8 +232,8 @@ export async function runP5GitHubAutonomousEarlyDraw(
   if(!selected)HOLD("SEPARATE_PHASE6_DB_AUTHORIZATION_DISABLED_OR_DRIFTED");
   if(ctx.requestedPausedDay!==null&&(selected.status!=="ONE_DUE_REVIEWED_DAY"||selected.runDayIndex!==ctx.requestedPausedDay))
    HOLD("REQUESTED_PAUSED_DRAW_NOT_EXACT_NEXT_DUE_DAY");
-  await client.query("ROLLBACK");tx=false;
-  client.release();client=undefined;
+  return selected;
+  });
   if(selected.status==="NOT_DUE_OR_ALREADY_SELECTED"){
    return {
     ...selected,status:"NO_DUE_FUTURE_DRAW_AT_DB_CLOCK",
@@ -259,11 +269,7 @@ export async function runP5GitHubAutonomousEarlyDraw(
    phase5ScientificFreezePassedByThisJob:false,
    phase6PaidGoGrantedByThisJob:false
   };
- }catch(e){
-  if(tx&&client)await client.query("ROLLBACK").catch(()=>{});
-  throw e;
  }finally{
-  if(client)client.release();
   await pool.end().catch(()=>{});
  }
 }

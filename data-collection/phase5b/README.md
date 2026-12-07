@@ -4,6 +4,21 @@ Phase5B simplifies recovery operations alongside Phase6. It does not restart the
 
 **Current reading order:** [Phase 5B / Phase 6 authority index](../plans/PHASE5B_PHASE6_AUTHORITY_INDEX.md), [permanent simplification register](SIMPLIFICATION_REGISTER.md), and [dated recovery checkpoints](../phase6/checkpoints/). The November 29 status and links below are preserved historical evidence, not current run instructions or new paid approval.
 
+## Start here — teammate guide and current launch work (December 6, 2026 Pacific)
+
+The Phase 5B directory now provides a plain-language companion to the permanent registers. These guides explain every registered tier and the recovery history; they are not new authority documents or a duplicate status register.
+
+| Guide | What it explains |
+| --- | --- |
+| [Phase 5B recovery explained](PHASE5B_RECOVERY_EXPLAINED.md) | What Phase 6 is, what went wrong, why we paused, delays/lessons, D12/D13/D14, A/B, S024 and fastest lawful restart. |
+| [F — all 60 failure families](TIER_F_FAILURES.md) | Actual incidents, risks, consequences, and remaining scientific/operational evidence. |
+| [I — all 227 implementation assignments](TIER_I_IMPLEMENTATIONS.md) | Repair definitions and links to failure families. |
+| [T — all 224 regression scenarios](TIER_T_REGRESSIONS.md) | Test definitions and F/I/C cross-references. |
+| [C — all 10 completion components](TIER_C_COMPONENTS.md) | Integrated requirements, prelaunch versus actual Phase 6 evidence. |
+| [S — all 38 simplification assignments](TIER_S_SIMPLIFICATIONS.md) | Complexity removed/reduced, safeguards retained, current targeted work. |
+
+**Current status:** use [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413) before dated history, then the [current execution contract](../plans/V3.9_DataCollectPlan_CURRENT.md), [recovery goal](SCIENTIFIC_RECOVERY_GOAL.md), [runbook](RUNBOOK.md), [F/I/T/C register](../phase6/RECOVERY_REGISTER.md), [S ledger](SIMPLIFICATION_REGISTER.md), and [closure matrix](closure-matrix.json). December 6 baseline: 24/60 narrowly CLOSED F families; known repair/decision scopes of the remaining 36 are closed, actual acceptance separate. One new early-draw cleanup candidate remains code-complete/test-pending. Do not reopen closed engineering, repeat successful commissioning, require legacy Replit publication or manufacture scientific evidence. No paid GO follows from this guide. Dated November material below remains history only.
+
 ## Historical status — November29 scientific recovery
 
 **Broad Phase6 remains paused through Monday, November 30 Pacific. The original Day8 bounded validation is the current prospective objective; elapsed Day5 windows are not replayed.** Use the [single runbook](RUNBOOK.md), [current repair and risk checkpoint](checkpoints/2026-11-29_DAY8_WITNESS_ADMISSION_AND_SCIENTIFIC_RISK_CROSSWALK.md) and [complete recovery goal](SCIENTIFIC_RECOVERY_GOAL.md). The ceiling remains 12 SOURCE GETs/24 units plus four eligible original conditional POST GETs/eight units, with fresh live budget/admission checks. Tuesday, December 1 at 08:00 Pacific is an evidence review, without automatic parent activation; broad collection stays HOLD if evidence is insufficient.
@@ -14,7 +29,7 @@ The canonical [register](../phase6/RECOVERY_REGISTER.md) and [closure matrix](cl
 
 The latest actual study census remains **November 29, 10:35:15.717Z**: 180 timely bindings, all expired, 10,998 historical member observations, zero linked/cutoff-safe PRE and zero global derived objects. Member observations are not distinct flights. Later zero-due retention is not new preservation evidence.
 
-## Start here
+## Historical November 29 links (not current execution instructions)
 
 - [Exact-process owner handoff](checkpoints/2026-11-29_EXACT_OWNER_HANDOFF.md): I171/T168, immutable staging and guarded original-process transition; actual owner execution remains separate.
 
