@@ -200,8 +200,8 @@ export function inspectP5PriorCommittedAirportWashoutReadonly(
   // An ordinary adaptive day without known sites, an open day, or a partial
   // or contradictory row is NOT this exception.
   if(joined.length===1){
-   const fixed=prior.pairedAirportCandidates;
-   if(clock<end||prior.pairId===null||!fixed||!prep.pairAirportSet||
+   const fixed=prior.pairedAirportCandidates??refuse("INCOMPLETE_EARLIER_FOUR_ROW_HISTORY");
+   if(clock<end||prior.pairId===null||!prep.pairAirportSet||
      SLOTS.some(s=>typeof fixed[s]!=="string"||!ICAO.test(fixed[s])||
        prep.pairAirportSet?.[s]?.icao!==fixed[s]||
        typeof prep.slotRegions[s]!=="string"||!prep.slotRegions[s].trim()||
