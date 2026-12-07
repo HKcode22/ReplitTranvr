@@ -771,7 +771,28 @@ jobs:
       P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ''
       P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
       P6_PRIVATE_SOURCE_PARENT_RO_ENTRYPOINT: '1'
-      P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA: ${{ vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA || '' }}
+      # I188 follow-on: keep the original retired pilot archive unchanged.
+      # Only the authenticated explicit ordinary NO-GO read may omit its
+      # historical routing hint. Active or ambiguous pilot scope still holds.
+      P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA: >-
+        ${{ !(github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'READ_ONLY_AUTHENTIC_PRIVATE_DAY_SOURCE_NO_PROVIDER_NO_DISPATCH' &&
+          github.actor == 'HKcode22' && github.triggering_actor == 'HKcode22' &&
+          vars.P6_PRIVATE_SOURCE_REVIEW_MODE == 'stored' &&
+          vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'true' &&
+          vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' &&
+          vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false' &&
+          vars.P5_AUTO_SOURCE_DISPATCH_ENABLED != 'true' &&
+          vars.P5_POST_AUTO_DISPATCH_ENABLED != 'true' &&
+          vars.P5_T24_AUTO_DISPATCH_ENABLED != 'true' &&
+          vars.P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED == '0' &&
+          vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA == '3984639013b4672e0fa4690c8e5b0eb78f91a453' &&
+          vars.P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA == vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA &&
+          vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM == format('{0}:{0}', vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA) &&
+          vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM == 'c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86' &&
+          vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA != github.sha &&
+          vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha) &&
+          vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA || '' }}
       P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM || '' }}
       P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM: ${{ vars.P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM || '' }}
       P6_NONPAID_SOURCE_SCHEDULE_ENABLED: ${{ vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED || '' }}

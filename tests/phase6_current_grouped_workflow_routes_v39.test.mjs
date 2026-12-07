@@ -134,6 +134,42 @@ test("exact armed Day8 uses the protected SOURCE observer once, not the failing 
 });
 
 
+test("I188 follow-on: exact retired Day8 archive cannot block explicit ordinary SOURCE NO-GO review",()=>{
+ const ro=jobs(source)["private-day-source-parent-authentic-ro-review"];
+ const original="3984639013b4672e0fa4690c8e5b0eb78f91a453",head="a".repeat(40);
+ const explicit="READ_ONLY_AUTHENTIC_PRIVATE_DAY_SOURCE_NO_PROVIDER_NO_DISPATCH";
+ const vars={P6_PRIVATE_SOURCE_REVIEW_MODE:"stored",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true",
+  P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
+  P5_AUTO_SOURCE_DISPATCH_ENABLED:"false",P5_POST_AUTO_DISPATCH_ENABLED:"false",P5_T24_AUTO_DISPATCH_ENABLED:"false",
+  P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED:"0",P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:original,
+  P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA:original,P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:original+":"+original,
+  P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM:"c2b05b8c7aa0741f37d4de0eb80f8f1d06f20027:f2f2d42c553c3dc22e8bbd9d9fcd9b3da03bca86",
+  P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head};
+ const github={ref:"refs/heads/main",sha:head,event_name:"workflow_dispatch",actor:"HKcode22",triggering_actor:"HKcode22"};
+ const expression=ro.match(/      P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA: >-\n([\s\S]*?)\n      P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM:/)?.[1]?.trim();
+ assert(expression?.startsWith("${{")&&expression.endsWith("}}"));
+ const project=(v={},g={},confirm=explicit)=>runInNewContext(expression.slice(3,-2).trim(),{
+  vars:new Proxy({...vars,...v},{get:(o,k)=>o[k]??""}),github:{...github,...g},inputs:{confirm},
+  format:(f,x)=>{assert.equal(f,"{0}:{0}");return x+":"+x;}
+ },{timeout:1000});
+ assert.equal(project(),"");
+ for(const [key,value] of [
+  ["P6_PRIVATE_SOURCE_REVIEW_MODE","static"],["P6_NONPAID_SOURCE_SCHEDULE_ENABLED","false"],
+  ["P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED","true"],["P6_PRIVATE_POST_PARENT_ENABLED","true"],
+  ["P5_AUTO_SOURCE_DISPATCH_ENABLED","true"],["P5_POST_AUTO_DISPATCH_ENABLED","true"],["P5_T24_AUTO_DISPATCH_ENABLED","true"],
+  ["P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED","1"],["P6_PHASE5B_DAY8_HOSTED_PILOT_ENABLED",""],
+  ["P6_PHASE5B_DAY8_HOSTED_PILOT_MAIN_SHA",head],["P6_PHASE5B_DAY8_SUCCESSOR_FENCED_OWNER_CLAIM",""],
+  ["P6_PHASE5B_DAY8_FENCED_OWNER_CLAIM",""],["P6_PHASE5B_RUNTIME_EXECUTABLE_SHA",original]
+ ])assert.equal(project({[key]:value}),original,key);
+ for(const g of [{actor:"other"},{triggering_actor:"other"},{event_name:"schedule"},{sha:original}])
+  assert.equal(project({},g),original);
+ assert.equal(project({},{},"RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE"),original);
+ assert.equal(project({P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:head}),head);
+ assert.equal(project({P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:original},{sha:original}),original);
+ assert.equal(vars.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA,original);
+ assert(!ro.includes("actions: write"));
+});
+
 test("S004/S009 current SOURCE and POST pre-install gates share runtime policy identity and fail before dependency installation",()=>{
  const child=readFileSync(".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","utf8");
  const post=readFileSync(".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml","utf8");
