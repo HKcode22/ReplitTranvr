@@ -121,8 +121,11 @@ function fixture(day=1,revision=1){
   const calls:Array<{sql:string,params:any[]}>=[],marks:string[]=[];
   const client={async query(sql:string,params:any[]=[]){
    calls.push({sql,params});
-   if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")
+   if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK"){
+    if(sql.startsWith("BEGIN")&&opts.unknownBegin)throw Error("PRIVATE_BEGIN_SECRET_ERROR");
+    if(sql==="ROLLBACK"&&opts.unknownRollback)throw Error("PRIVATE_ROLLBACK_SECRET_ERROR");
     return{rowCount:0,rows:[]};
+   }
    if(sql==="COMMIT"){
     if(opts.unknownCommit)throw Error("PRIVATE_COMMIT_SECRET_ERROR");
     return{rowCount:0,rows:[]};
@@ -145,9 +148,9 @@ function fixture(day=1,revision=1){
     const rows=opts.missingPacket?all.slice(0,-1):all;
     return{rowCount:rows.length,rows};
    }
+   if(sql.startsWith("SELECT (SELECT COUNT(*)::integer FROM phase6_private.signed_run_day_index_revision_v39"))
+    return{rowCount:1,rows:[{n:opts.existingIndex?1:0,claim_n:opts.missingClaimCount?null:opts.existingClaim?1:0}]};
    if(sql.startsWith("SELECT COUNT(*)::integer AS n FROM phase6_private.signed_run_day_index_revision_v39"))
-    return{rowCount:1,rows:[{n:0}]};
-   if(sql.startsWith("SELECT COUNT(*)::integer AS n FROM phase6_private.signed_run_day_epoch_claim_v39"))
     return{rowCount:1,rows:[{n:0}]};
    if(sql.includes("SELECT run_day_index,revision,previous_index_sha256")){
     const prior={
@@ -214,6 +217,8 @@ describe("Signed day-epoch private reader and publisher — no provider/GO",()=>
    expect(out.runDayIndex).toBe(day);
    expect(out.phase6PaidGo).toBe(false);
    expect(db.marks).toEqual(["ONE_SQL_INDEX_INSERT"]);
+   expect(db.calls.filter(x=>x.sql.startsWith("SET LOCAL"))).toHaveLength(1);
+   expect(db.calls.filter(x=>x.sql.includes("AS claim_n"))).toHaveLength(1);
    expect(db.calls.some(x=>x.sql==="COMMIT")).toBe(true);
   }
  });
@@ -282,6 +287,38 @@ describe("Signed day-epoch private reader and publisher — no provider/GO",()=>
   expect(db.marks).toHaveLength(1);
   expect(db.calls.filter(x=>x.sql==="COMMIT")).toHaveLength(1);
   expect(db.calls.filter(x=>x.sql==="ROLLBACK")).toHaveLength(0);
+  const n=db.calls.length;
+  await expect(publishP6DayEpochIndexRevisionOnce({
+   client:db.client,pins:a.pins,wire:a.wire,publicKeyPem:pem,indexBytes:a.bytes,scope:a.scope
+  })).rejects.toThrow("PUBLISH_SESSION_UNUSABLE_AFTER_UNKNOWN_TRANSACTION");
+  expect(db.calls).toHaveLength(n);
+ });
+ it("S008/S038 single genesis read refuses existing or uncertain index/claim counts",async()=>{
+  const a=fixture();
+  for(const [opts,reason] of [
+   [{existingIndex:true},"REPEATED_OR_UNCERTAIN_INDEX_REVISION"],
+   [{existingClaim:true},"DAY_GENESIS_ALREADY_CLAIMED_NO_REPLAY"],
+   [{missingClaimCount:true},"DAY_GENESIS_ALREADY_CLAIMED_NO_REPLAY"]
+  ] as const){
+   const db=a.mocked("publisher",opts);
+   await expect(publishP6DayEpochIndexRevisionOnce({
+    client:db.client,pins:a.pins,wire:a.wire,publicKeyPem:pem,indexBytes:a.bytes,scope:a.scope
+   })).rejects.toThrow(reason);
+   expect(db.calls.filter(x=>x.sql.includes("AS claim_n"))).toHaveLength(1);
+   expect(db.marks).toHaveLength(0);
+   expect(db.calls.filter(x=>x.sql==="ROLLBACK")).toHaveLength(1);
+  }
+ });
+ it("S037 lost BEGIN receives one cleanup and uncertain rollback quarantines the session",async()=>{
+  const a=fixture(),db=a.mocked("publisher",{unknownBegin:true,unknownRollback:true});
+  const args={client:db.client,pins:a.pins,wire:a.wire,publicKeyPem:pem,indexBytes:a.bytes,scope:a.scope};
+  await expect(publishP6DayEpochIndexRevisionOnce(args)).rejects.toThrow("PUBLISH_ROLLBACK_UNACKNOWLEDGED");
+  expect(db.calls.map(x=>x.sql)).toEqual(["BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE","ROLLBACK"]);
+  await expect(publishP6DayEpochIndexRevisionOnce(args)).rejects.toThrow("PUBLISH_SESSION_UNUSABLE_AFTER_UNKNOWN_TRANSACTION");
+  expect(db.calls).toHaveLength(2);
+  const clean=a.mocked("publisher",{unknownBegin:true});
+  await expect(publishP6DayEpochIndexRevisionOnce({...args,client:clean.client})).rejects.toThrow("PRIVATE_INDEX_DB_OR_SIGNING_FAILURE_REDACTED");
+  expect(clean.calls.map(x=>x.sql)).toEqual(["BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE","ROLLBACK"]);
  });
  it("scope booleans cannot bypass independent rights, armed STOP or code/calendar drift",async()=>{
   const a=fixture(),db=a.mocked("publisher");
