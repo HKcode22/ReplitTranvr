@@ -76,7 +76,12 @@ describe("one real-time GitHub clock owner reuses existing early selector",()=>{
    {P5_EARLY_DRAW_MANUAL_CONFIRM:"ONE_FUTURE_EARLY_DRAW_AFTER_SEPARATE_PHASE6_GO"}]){
    expect(planP5EarlyDrawWorkflow({...wake,...bad}).active).toBe(false);
   }
-  expect(parseP5GitHubApprovedEarlyDrawContext({...wake,V39_PHASE6_PROCESS_ARMED:"1"})).toMatchObject({drawAuthority:"EXISTING_ARMED_DRAW"});
+  const armedWake={...wake,V39_PHASE6_PROCESS_ARMED:"1"};
+  expect(parseP5GitHubApprovedEarlyDrawContext(armedWake)).toMatchObject({drawAuthority:"EXISTING_ARMED_DRAW"});
+  for(const bad of [{P5_EARLY_DRAW_REQUESTED_DAY:"2"},{P5_EARLY_DRAW_REVIEWED_MAIN:"e".repeat(40)},
+   {P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:""},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"f".repeat(40)}]){
+   expect(planP5EarlyDrawWorkflow({...armedWake,...bad}).active).toBe(false);
+  }
  });
  it("S026 automatic paused draw selects the same original next day once; committed or revoked state never writes",async()=>{
   for(const scenario of ["due","committed","revoked"]){

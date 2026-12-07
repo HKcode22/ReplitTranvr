@@ -49,6 +49,12 @@ export function inspectP5EarlyDrawAdmission(e){
   check(e.GITHUB_EVENT_NAME==="schedule"||ordinaryCycle(e)||
    (e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.P5_EARLY_DRAW_MANUAL_CONFIRM===ARMED_CONFIRM),"ARMED_DRAW_CONFIRM_REQUIRED");
   check(e.V39_PHASE6_PROCESS_ARMED==="1","ARMED_DRAW_NOT_AUTHORIZED");
+  // The new neutral relay confirmation must never be interpreted as a
+  // caller-selected day or an unpinned executable, even after paid GO.
+  if(e.P5_EARLY_DRAW_MANUAL_CONFIRM===P5_EARLY_DRAW_CYCLE_CONFIRM){
+   check(e.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA===e.GITHUB_SHA,"CURRENT_RUNTIME_PIN_REQUIRED");
+   check(!e.P5_EARLY_DRAW_REQUESTED_DAY&&!e.P5_EARLY_DRAW_REVIEWED_MAIN,"AUTOMATIC_CYCLE_INPUTS_MUST_BE_EMPTY");
+  }
  }
  check(e.ADB_AUTO_COLLECT==="0"&&
   ![e.AERODATABOX_API_KEY,e.RAPIDAPI_KEY,e.AERODATABOX_WEBHOOK_SECRET,
