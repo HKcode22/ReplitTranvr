@@ -125,6 +125,30 @@ describe("one real-time GitHub clock owner reuses existing early selector",()=>{
    expect(calls.at(-1)).toBe("ROLLBACK");expect(ended).toBe(1);
   }finally{write.mockRestore();}
  });
+ it("S037/C009 snapshot ACK loss cannot reach the existing draw writer",async()=>{
+  for(const fault of ["BEGIN","ROLLBACK"]){
+   const calls:string[]=[];const releases:boolean[]=[];let ended=0;
+   const fake={
+    connect:async()=>({query:async(sql:string)=>{
+     calls.push(sql);
+     if(sql.startsWith(fault))throw Error("SIMULATED_SNAPSHOT_ACK_LOST");
+     if(sql.includes("current_database()"))return {rows:[{db:"neondb",role:"phase5_fids_early_draw_ci",login:"phase5_fids_early_draw_ci",
+       version:160016,restricted_login:true,auth_update:false,source_insert:false,pre_insert:false,draw_immutable:true,
+       ro:"on",replica:false,now:new Date(NOW)}]};
+     if(sql.includes("FROM clean.adb_phase6_authorization"))return {rowCount:1,rows:[{manifest_sha256:h("d"),calendar_hash:h("a"),config_hash:h("b"),enabled:true,revoked_at_utc:null}]};
+     if(sql.includes("FROM clean.adb_phase6_calendar_day"))return {rowCount:31,rows:dates()};
+     return {rowCount:0,rows:[]};
+    },release:(destroy=false)=>{releases.push(destroy);}}),
+    end:async()=>{ended++;}
+   } as unknown as Pool;
+   const write=vi.spyOn(writer,"commitEarlyPhase5Draw");
+   try{
+    await expect(runP5GitHubAutonomousEarlyDraw(paused(),()=>fake)).rejects.toThrow("SIMULATED_SNAPSHOT_ACK_LOST");
+    expect(write).not.toHaveBeenCalled();expect(calls.filter(q=>q==="ROLLBACK")).toHaveLength(1);
+    expect(releases).toEqual([fault==="ROLLBACK"]);expect(ended).toBe(1);
+   }finally{write.mockRestore();}
+  }
+ });
  it("S026/C009 refuses a different or unavailable day before opening the existing write transaction",async()=>{
   for(const scenario of ["different","not_due","revoked","already_drawn"]){
    const calls:string[]=[];let connections=0,ended=0;

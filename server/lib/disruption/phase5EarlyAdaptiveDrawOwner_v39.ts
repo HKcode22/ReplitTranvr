@@ -191,10 +191,16 @@ export interface LateDay1DrawOutcome {
 async function commitDrawInternal(pool:Pick<Pool,"connect">,pins:EarlyDrawOwnerPins,late?:{policy:LatePolicyInput;expectedSessionLogin:string}):Promise<EarlyDrawOutcome|LateDay1DrawOutcome> {
   checkPins(pins);
   const client: PoolClient = await pool.connect();
-  let tx = false;
+  // A server can execute BEGIN or COMMIT before the client loses its ACK.
+  // Only an acknowledged terminal operation makes this checkout reusable.
+  let commitAttempted=false,reusable=false;
+  const commit=async()=>{
+    commitAttempted=true;
+    await client.query("COMMIT");
+    reusable=true;
+  };
   try {
     await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
-    tx=true;
     await client.query("SET LOCAL statement_timeout='12000ms'");
     await client.query("SET LOCAL lock_timeout='3000ms'");
     // Stable per-run-day writer lease even when there are no existing rows.
@@ -253,7 +259,7 @@ async function commitDrawInternal(pool:Pick<Pool,"connect">,pins:EarlyDrawOwnerP
       if(existing.rowCount!==4) refuse("PARTIAL_OR_UNKNOWN_EXISTING_DRAW");
       const result=safeOutput(day,existing.rows as PreparedDrawRow[],
         "EARLY_DRAW_IDEMPOTENT_READBACK");
-      await client.query("COMMIT");tx=false;
+      await commit();
       return result;
     }
     if(!late)validateEarlyDrawWindow(now,day.scheduledStartUtc);
@@ -409,14 +415,18 @@ async function commitDrawInternal(pool:Pick<Pool,"connect">,pins:EarlyDrawOwnerP
         refuse("LATE_DAY1_CUTOFF_ADVANCED_DURING_COMMIT");
     }else validateEarlyDrawWindow(beforeCommit,day.scheduledStartUtc);
     // No "COMMIT" before the 4-row readback AND DB clock are proven.
-    await client.query("COMMIT");tx=false;
+    await commit();
     return verifiedAgain;
   }catch(e){
-    if(tx)await client.query("ROLLBACK").catch(()=>{});
+    // A lost COMMIT reply is not evidence that no rows were committed.
+    // Do not issue another command on this session or retry the draw.
+    if(commitAttempted)refuse("COMMIT_OUTCOME_UNKNOWN_READBACK_ONLY_NEVER_REPLAY");
+    try{await client.query("ROLLBACK");reusable=true;}
+    catch{/* Destroy the checkout if cleanup cannot be established. */}
     // Never print candidate probabilities or the release manifest in errors.
     throw e;
   }finally{
-    client.release();
+    client.release(!reusable);
   }
 }
 
