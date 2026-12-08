@@ -1,5 +1,9 @@
 # Phase5B scientific preservation recovery goal
 
+## December 7 — owner Phase 5B flexibility and Phase 6B continuous collection direction
+
+Apply the [Phase 5B flexibility decision](2026-12-07_PHASE6B_FLEXIBLE_COLLECTION_AND_REPAIR_DECISION.md) and [Phase 6B governing document](../phase6b/GOVERNING_DOCUMENT.md). Continue original eligible data collection and repair concurrently where compatible; replace the blanket optional-change freeze with risk-based scoped repair, preserving actual STOP and exact owner-controlled adoption. Plan separately reviewed prospective cycles beyond original 31 days and iterative Phase 7 before total collection ends; original signed study/20/5/6 split and missed data remain intact. Do not wait for future-cycle adoption or all F families to close before independently admitted original collection. No new scientific approval, paid GO or implementation completion follows from this direction.
+
 ## December 6 — owner-adopted operational plan amendment
 
 Apply [the current plan's Gate 0.5 / Replit independence amendment](../plans/V3.9_DataCollectPlan_CURRENT.md). The owner reports the original [hk84164 project](https://replit.com/@hk84164/ReplitTranvr) inaccessible without $20/month; only [almabdella/Travnr-Environment-Setupzip](https://replit.com/@almabdella/Travnr-Environment-Setupzip) is accessible. No old receiver, optional webhook pilot, Gate 4 callback proof, publish parity, payment or replacement publication is a precondition for existing GitHub REST collection. Keep genuine scientific invariants and exact prospective admission; remove actual obsolete operational prerequisites and reconcile tests rather than adding replacement ceremonies. Current A/B remains owner-authorized with supervised Codex as needed. Dec8 readiness is the target, not automatic paid GO.

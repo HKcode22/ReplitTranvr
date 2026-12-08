@@ -906,3 +906,80 @@ test("actual active nonpaid publication is bounded pending notice, never success
   jobs:[{...active,status:"completed",conclusion:"failure"},other]});
  assert(failure.actionable.some(i=>i.lane==="DAILY_PREPARE"&&i.reason==="INDEPENDENT_WORKER_FAILED_SKIPPED_OR_UNVERIFIED"));
 });
+
+
+// F041/F026 I057/T052: actual Dec7 paid-disarmed, separately enabled PRE
+// recurrence. No new worker/authorization, use exact existing job evidence.
+test("paid-disarmed heartbeat observes enabled PRE lanes and does not hide their failures",async()=>{
+ const assessments=P6_EXISTING_CONTROLLER_LANES.map((l,i)=>reviewP6OneScheduledController(l,[run(i+150,{conclusion:"success",created:"2026-11-13T18:00:00Z"})],T));
+ const report=summarizeP6ControllerHeartbeat(assessments,T);
+ const paused={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"false",P6_ROLLING_CONTROLLER_ENABLED:"1",
+  P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",
+  P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true",
+  P5_CD_GH_PRE_SCHEDULE_ENABLED:"1",P6_PRIVATE_LATER_ENROLL_ENABLED:"1",
+  P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED:"1",P6_PRIVATE_T24_ENROLL_ENABLED:"1",
+  P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED:"1",P6_PRIVATE_T24_EXECUTION_ENABLED:"1",
+  P5_CD_GH_T24_SCHEDULE_ENABLED:"1",P5_T24_AUTO_DISPATCH_ENABLED:"false"};
+ const lanes={
+  SOURCE:{id:1100,rows:[["separately-authorized-stored-source-children",null,"skipped"],
+   ["separately-authorized-current-private-post-children",null,"skipped"],
+   ["separately-authorized-native-post-producer","Review and publish bounded current POST windows with independent readback","success"]]},
+  PRE_RECOVERY:{id:1101,rows:[["reviewed-existing-queue-watchdog","Bounded existing V0087 reaper, UNKNOWN quarantines never replay","success"]]},
+  DAILY_PREPARE:{id:1102,rows:[["protected-main-one-day-nonpaid","Prepare and publish at most one eligible independently reviewed future day","success"]]},
+  PRE:{id:1103,rows:[["bounded-reviewed-real-pre","One signed bounded lease tick — original Stage14 and no paid provider","failure"]]},
+  PRE_ENROLLMENT:{id:1104,rows:[["enroll-current-signed-day",null,"failure"],["enroll-current-signed-t24-day",null,"failure"]]},
+  T24:{id:1105,rows:[["current-private-native-t24","Current signed T24 packets through original Stage14 and independent V0081","failure"]]}
+ };
+ const calls=[];
+ const reader=(good=false,oneEnrollment=false,pending=false)=>async url=>{
+  calls.push(url);
+  for(const [lane,d] of Object.entries(lanes)){
+   const c=assessments.find(x=>x.lane===lane);
+   const rows=d.rows.map(([name,step,original])=>[name,step,
+    oneEnrollment&&name==="enroll-current-signed-t24-day"?"skipped":good&&original==="failure"?"success":original]);
+   if(url.includes("/runs/"+d.id+"/jobs")){
+    const jobs=rows.map(([name,step,conclusion],i)=>({id:d.id*10+i,run_id:d.id,head_sha:ID,run_attempt:1,name,
+     status:"completed",conclusion,steps:step?[{name:step,status:"completed",conclusion}]:[]}));
+    return {total_count:jobs.length,jobs};
+   }
+   if(url.includes(c.workflow)){
+    const conclusion=rows.some(x=>x[2]==="failure")?"failure":"success";
+    const row={...run(d.id,{event:"workflow_dispatch",conclusion,created:"2026-11-14T01:59:00Z"}),
+     path:".github/workflows/"+c.workflow,run_attempt:1};
+    return {total_count:1,workflow_runs:[pending&&lane==="PRE"?{...row,status:"in_progress",conclusion:null}:row]};
+   }
+  }
+  throw Error("unexpected read");
+ };
+ const inspect=async(e,read)=>{
+  const obs=await observeP6IndependentDispatches(report,e,read);
+  const checked=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:obs},e,async()=>{throw Error("no native fallback evidence")});
+  return {obs,checked,actionable:p6ActionableHeartbeatIncidents({activeNotifications:checked})};
+ };
+ const bad=await inspect(paused,reader());
+ assert.deepEqual(Object.keys(bad.obs).sort(),["DAILY_PREPARE","PRE","PRE_ENROLLMENT","PRE_RECOVERY","SOURCE","T24"]);
+ assert.equal(calls.length,12);
+ assert.equal(bad.checked.collectionExpected,false);
+ assert.equal(bad.checked.flightCollectionVerified,false);
+ assert.equal(bad.checked.databaseWrites,0);assert.equal(bad.checked.providerCalls,0);assert.equal(bad.checked.dispatches,0);
+ assert.equal(bad.checked.intentionalPauses.length,2);
+ assert.deepEqual(bad.actionable.map(x=>[x.lane,x.job]).sort(),[
+  ["PRE","bounded-reviewed-real-pre"],["PRE_ENROLLMENT","enroll-current-signed-day"],
+  ["PRE_ENROLLMENT","enroll-current-signed-t24-day"],["T24","current-private-native-t24"]].sort());
+ assert(bad.actionable.every(x=>x.reason==="INDEPENDENT_WORKER_FAILED_SKIPPED_OR_UNVERIFIED"));
+ const recovered=await inspect(paused,reader(true));
+ assert.equal(recovered.actionable.length,0);assert.equal(recovered.checked.flightCollectionVerified,false);
+ const one=await inspect({...paused,P6_PRIVATE_T24_ENROLL_ENABLED:"0",P5_CD_GH_PRE_SCHEDULE_ENABLED:"0",P5_CD_GH_T24_SCHEDULE_ENABLED:"0"},reader(true,true));
+ assert.deepEqual(Object.keys(one.obs).sort(),["DAILY_PREPARE","PRE_ENROLLMENT","PRE_RECOVERY","SOURCE"]);
+ assert.equal(one.actionable.length,0);
+ assert.deepEqual(one.obs.PRE_ENROLLMENT.jobs.map(x=>x.name),["enroll-current-signed-day"]);
+ const pending=await inspect(paused,reader(true,false,true));
+ assert(pending.actionable.some(x=>x.lane==="PRE"&&x.reason==="INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED"));
+ const off=await inspect({...paused,P5_CD_GH_PRE_SCHEDULE_ENABLED:"0",
+  P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED:"0",P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED:"0",
+  P5_T24_AUTO_DISPATCH_ENABLED:"true"},reader());
+ assert.deepEqual(Object.keys(off.obs).sort(),["DAILY_PREPARE","PRE_RECOVERY","SOURCE"]);
+ assert.equal(off.actionable.length,0);
+ const workflow=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ for(const key of ["P5_CD_GH_PRE_SCHEDULE_ENABLED","P6_PRIVATE_LATER_ENROLL_ENABLED","P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED","P6_PRIVATE_T24_ENROLL_ENABLED","P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED","P6_PRIVATE_T24_EXECUTION_ENABLED","P5_CD_GH_T24_SCHEDULE_ENABLED","P5_T24_AUTO_DISPATCH_ENABLED"])assert(workflow.includes(key+": $"+ "{{ vars."+key+" }}"),key);
+});
