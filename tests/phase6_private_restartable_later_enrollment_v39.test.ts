@@ -1,5 +1,6 @@
 import {describe,it,expect} from "vitest";
-import {createHash} from "node:crypto";
+import {createHash,generateKeyPairSync} from "node:crypto";
+import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {requireP5CdGithubPreparePrivateDayScope,requireP5CdGithubPrepareAdmission} from "../server/lib/disruption/phase5CdGithubPrepareRegistrationGate_v39";
@@ -156,5 +157,39 @@ describe("private enrollment existing arm refusal is actionable before dependenc
    expect(stopped.status).toBe(2);
    expect(stopped.stderr.trim()).toBe("HOLD_P6_LITERAL_GATE_P5_CD_GH_PRE_STOP");
   }
+ });
+});
+
+// Exact protected current enrollment replaces only the global paid arm.
+describe("independent nonpaid PREPARE admission through actual role gate",()=>{
+ it("allows reviewed current enrollment but not the historical arbitrary roster route",()=>{
+  const reviewed=P6_PHASE5B_REVIEWED_POLICY_ANCHOR;
+  const hash=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
+  const key=(lane:string)=>{
+   const {publicKey}=generateKeyPairSync("ed25519");
+   return {[lane+"ReviewerPublicKeyPem"]:publicKey.export({type:"spki",format:"pem"}),
+    [lane+"ReviewerFingerprintSha256"]:hash(publicKey.export({type:"spki",format:"der"}))};
+  };
+  const study={reviewedCodeSha:reviewed,manifestSha256:h,calendarSha256:h,releaseSha256:h,rightsSha256:h};
+  const trust={...study,independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:"phase6_private_reader_login_testcase",...key("day"),...key("query")};
+  const policy=Buffer.from(JSON.stringify({...study,schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:reviewed}));
+  const digest=hash(policy);
+  const current={...env(),GITHUB_EVENT_NAME:"schedule",
+   GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-later-enrollment.yml@refs/heads/main",
+   P5_CD_GH_PRE_MODE:"PHASE6_APPROVED",P5_CD_GH_PHASE5_CANARY_APPROVED:"0",
+   V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE6_OWNER_APPROVED:"0",V39_PHASE6_PROCESS_ARMED:"0",
+   P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
+   P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:code,P5_CD_GH_PRE_APPROVED_CODE_SHA:reviewed,
+   P5_CD_GH_CODE_LINEAGE_VERIFIED:code+":"+reviewed,V39_P5_RELEASE_SHA256:h,
+   P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(trust)).toString("base64"),
+   P6_NONPAID_DAILY_POLICY_BASE64:policy.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:digest,
+   P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL:"v39.nonpaid-pre-enroll.v1:"+code+":"+digest,
+   P6_PRIVATE_LATER_ENROLL_ENTRYPOINT:"1",P6_PRIVATE_LATER_ENROLL_ENABLED:"1",P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED:"1",
+   P5_CD_GH_PREPARE_PRIVATE_DAY_CONFIRM:"REGISTER_CURRENT_SIGNED_LATER_DAY_NO_PROVIDER"};
+  expect(requireP5CdGithubPreparePrivateDayScope(current).gate).toMatchObject({releaseMode:"PHASE6_APPROVED",providerCalls:0});
+  for(const delta of [{P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL:""},{P5_CD_GH_PRE_STOP:"1"},
+   {P5_CD_GH_CODE_LINEAGE_VERIFIED:"wrong"},{P5_V39_PREPARE_DATABASE_URL:"postgresql://neondb_owner:ci@ep-test.neon.tech/neondb"}])
+   expect(()=>requireP5CdGithubPreparePrivateDayScope({...current,...delta})).toThrow();
+  expect(()=>requireP5CdGithubPrepareAdmission({...current,GITHUB_EVENT_NAME:"workflow_dispatch",P5_CD_GH_PRE_ROSTER_SHA256:h})).toThrow();
  });
 });
