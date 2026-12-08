@@ -114,7 +114,7 @@ async function main(){
    primaryFidsExpiryNeedsAttention:report.primaryFidsExpiryNeedsAttention,
    activeNotifications:report.activeNotifications,
    directRecovery:report.directRecovery,
-   independentDispatchObservations:Object.fromEntries(Object.entries(report.independentDispatchObservations??{}).map(([lane,x])=>[lane,{state:x.state,runId:x.runId,parentConclusion:x.parentConclusion,recheckByUtc:x.recheckByUtc,currentExecutableVerified:x.currentExecutableVerified,boundedActiveNonpaidPreparation:x.boundedActiveNonpaidPreparation,stepEvidenceRecheck:x.stepEvidenceRecheck}])),
+   independentDispatchObservations:Object.fromEntries(Object.entries(report.independentDispatchObservations??{}).map(([lane,x])=>[lane,{state:x.state,runId:x.runId,parentConclusion:x.parentConclusion,recheckByUtc:x.recheckByUtc,currentExecutableVerified:x.currentExecutableVerified,boundedActiveNonpaidPreparation:x.boundedActiveNonpaidPreparation,stepEvidenceRecheck:x.stepEvidenceRecheck,pendingRecheck:x.pendingRecheck}])),
    controllerProblemCount:report.controllerProblemCount,
    controllerHistoricalGapCount:report.controllerHistoricalGapCount,
    releaseLanesNotProvedByHeartbeat:report.honestMissingAutonomousEndToEndLanes,

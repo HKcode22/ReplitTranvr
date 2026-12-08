@@ -458,7 +458,7 @@ async function observeBoundedNonpaidPreparation(row,rows,env,readGithub,now){
  * schedule alone. Bounded recent reads, no historic count equality, and a
  * local observation failure must not hide other lanes. Preserve native gaps.
  */
-export async function observeP6IndependentDispatches(report,env,readGithub){
+export async function observeP6IndependentDispatches(report,env,readGithub,{clock,wait}={}){
  const out={};
  if(env.P6_ROLLING_CONTROLLER_ENABLED!=="1"||
     env.P6_ROLLING_DIRECT_RECOVERY_ENABLED==="1")return out;
@@ -510,7 +510,7 @@ export async function observeP6IndependentDispatches(report,env,readGithub){
     const active=lane==="DAILY_PREPARE"?
      await observeBoundedNonpaidPreparation(pending,rows,env,readGithub,now):null;
     out[lane]={state:"INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF",
-     runId:pending.id,createdAtUtc:pending.created_at,
+     runId:pending.id,createdAtUtc:pending.created_at,pendingStatus:pending.status,
      ...(active?{boundedActiveNonpaidPreparation:active}:{})};
    }
    if(!out[lane]&&lane==="EARLY_DRAW"){
@@ -526,6 +526,49 @@ export async function observeP6IndependentDispatches(report,env,readGithub){
  if(env.P6_HEARTBEAT_COLLECTION_EXPECTED==="false"&&
     env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED==="false"&&
     env.P6_PRIVATE_POST_PARENT_ENABLED==="false"){
+  // Dec8: the exact nonpaid SOURCE/POST parent can still be in progress
+  // while its siblings complete. Give only a fresh running parent one
+  // bounded terminal recheck; never accept pending as successful or
+  // substitute an older run. Paid/queued/aged/failed paths stay actionable.
+  const source=out.SOURCE,sourceLane=report.controllerStates.find(x=>x.lane==="SOURCE");
+  if(source?.state==="INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF"&&
+     source.pendingStatus==="in_progress"&&sourceLane&&typeof clock==="function"&&typeof wait==="function"){
+   const created=Date.parse(source.createdAtUtc),start=clock(),started=start instanceof Date?start.getTime():NaN;
+   if(Number.isFinite(created)&&Number.isFinite(started)&&started>=now&&started>=created&&started-created<=120000){
+    source.pendingRecheck="SAME_RUN_TERMINAL_EVIDENCE_UNRESOLVED";
+    try{
+     await wait(60000);
+     const finish=clock(),finished=finish instanceof Date?finish.getTime():NaN;
+     if(Number.isFinite(finished)&&finished-started>=60000&&finished-started<=120000){
+      const parent=await readGithub(ROOT+"/actions/runs/"+source.runId);
+      if(parent?.id===source.runId&&parent.created_at===source.createdAtUtc&&
+         parent.head_sha===env.GITHUB_SHA&&parent.head_branch==="main"&&parent.run_attempt===1&&
+         parent.event==="workflow_dispatch"&&parent.path===".github/workflows/"+sourceLane.workflow&&
+         parent.status==="completed"){
+       if(parent.conclusion!=="success"){
+        source.pendingRecheck="SAME_RUN_TERMINAL_NON_SUCCESS";
+       }else{
+        const body=await readGithub(ROOT+"/actions/runs/"+source.runId+"/jobs?filter=latest&per_page=50");
+        if(completeFirstAttemptJobs(body,source.runId,env.GITHUB_SHA,50)){
+         const required=P6_EXPECTED_ACTIVE_JOBS.SOURCE.map(([name])=>body.jobs.filter(j=>j.name===name));
+         if(required.every(x=>x.length===1)&&body.jobs.every(j=>["success","skipped"].includes(j.conclusion))){
+          const jobs=required.map(x=>x[0]);
+          const [stored,post,producer]=jobs;
+          if(stored.conclusion==="skipped"&&post.conclusion==="skipped"&&
+             producer.conclusion==="success"&&p6RequiredStepExecuted(producer,P6_EXPECTED_ACTIVE_JOBS.SOURCE[2][1])&&
+             !jobs.some(j=>j.steps?.some?.(s=>s.status==="completed"&&!["success","skipped"].includes(s.conclusion)))){
+           out.SOURCE={state:"INDEPENDENT_WORKER_JOBS_OBSERVED_NOT_COLLECTION_PROOF",
+            runId:source.runId,createdAtUtc:source.createdAtUtc,parentConclusion:"success",jobs,
+            pendingRecheck:"SAME_RUN_TERMINAL_EVIDENCE_RECOVERED"};
+          }
+         }
+        }
+       }
+      }
+     }
+    }catch{/* exact original pending incident remains actionable */}
+   }
+  }
   for(const [lane,requirements] of requirementsByLane){
    const o=out[lane];
    if(o?.state!=="INDEPENDENT_WORKER_JOBS_OBSERVED_NOT_COLLECTION_PROOF"||
@@ -649,7 +692,7 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
        Date.parse(report.observedAtGithubRunnerUtc)<Date.parse(active.recheckByUtc)){
      incidents.push({lane,reason:"INDEPENDENT_NONPAID_PREPARATION_ACTIVE_RECHECK_REQUIRED",
       runId:independent.runId,job:DAILY_PREPARE_JOB,jobId:active.jobId,recheckByUtc:active.recheckByUtc});
-    }else incidents.push({lane,reason:"INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED",runId:independent.runId,job:null});
+    }else incidents.push({lane,reason:independent.pendingRecheck==="SAME_RUN_TERMINAL_NON_SUCCESS"?"INDEPENDENT_WORKER_TERMINAL_NON_SUCCESS":"INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED",runId:independent.runId,job:null});
     continue;
    }
    const run=c.mostRecentRun;
@@ -752,7 +795,7 @@ export async function readP6GithubAutoControllerHeartbeat(
   (primaryFidsExpiry.state!=="SCHEDULE_EXECUTED_EXPIRY_STEP_NOT_DELETION_PROOF"||
    primaryFidsExpiry.scheduleObservation.historicalCadence.intervalsExceedingExpectedMax>0);
  const directRecovery=await observeP6DirectRecovery(env,readGithub,observedAtUtc);
- const independentDispatchObservations=await observeP6IndependentDispatches(summary,env,readGithub);
+ const independentDispatchObservations=await observeP6IndependentDispatches(summary,env,readGithub,{clock:now,wait});
  const activeNotifications=await reviewP6ActiveStandaloneNotifications({...summary,independentDispatchObservations},env,readGithub);
  // Never suppress native incidents solely because a controller received a
  // wake. Conversely, surface a stale/skipped/held enabled backup even when
