@@ -146,8 +146,30 @@ describe.skipIf(url!=="postgresql://postgres:postgres@127.0.0.1:5432/neondb?sslm
     await expect(inspectPhase7PreWriterRole(scopedPre)).rejects.toThrow("NO_DIRECT_TABLE_OR_OTHER_FUNCTION_GRANTS");
     await pool.query("DROP FUNCTION phase7_private.read_bound_conditional_t6_group_v39(integer)");
     expect(await inspectPhase7PreWriterRole(scopedPre)).toMatchObject({providerCalls:0,databaseWrites:0});
+    // V0122 requires a real nonsuperuser session owning the V0115 function.
+    // Execute the actual unchanged DDL under that disposable owner, not a mock.
+    const sig2="phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text,text)";
+    const migrationOwner="p7_ci_v0122_owner";
+    await pool.query("CREATE ROLE "+migrationOwner+" LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'ci-v0122-only'; GRANT USAGE,CREATE ON SCHEMA phase7_private TO "+migrationOwner+"; ALTER FUNCTION "+sig+" OWNER TO "+migrationOwner);
+    const migration=new Pool({connectionString:url!.replace("postgres:postgres@",migrationOwner+":ci-v0122-only@"),max:1});
+    try{
+     await migration.query(readFileSync("migrations/staged/V0122__phase5b_conditional_t6_watermark_scoped_group_v39.sql","utf8"));
+    }finally{await migration.end();}
+    await pool.query("GRANT EXECUTE ON FUNCTION "+sig2+" TO "+P7_INERT_ROLES.postScopedReader);
+    expect(await inspectPhase7PreWriterRole(scopedPre)).toMatchObject({providerCalls:0,databaseWrites:0});
+    expect(await inspectPhase7PrePolicyCommission(pool,compiled)).toMatchObject({policyRows:1});
+    // The additional POST overload is recognized only as an inaccessible
+    // catalog entry for PRE. Neither direct nor PUBLIC EXECUTE is tolerated.
+    for(const grantee of [P5_STAGE28_GROUPS.pre,"PUBLIC"]){
+     await pool.query("GRANT EXECUTE ON FUNCTION "+sig2+" TO "+grantee);
+     await expect(inspectPhase7PreWriterRole(scopedPre)).rejects.toThrow("NO_DIRECT_TABLE_OR_OTHER_FUNCTION_GRANTS");
+     await pool.query("REVOKE EXECUTE ON FUNCTION "+sig2+" FROM "+grantee);
+    }
     await pool.query("DROP FUNCTION "+sig);
-    console.log("F026_V0115_PRE_WRITER_ACTUAL_ROLE_PARITY_AND_REFUSALS_PASS");
+    await expect(inspectPhase7PreWriterRole(scopedPre)).rejects.toThrow("NO_DIRECT_TABLE_OR_OTHER_FUNCTION_GRANTS");
+    await pool.query("DROP FUNCTION "+sig2+"; REVOKE USAGE,CREATE ON SCHEMA phase7_private FROM "+migrationOwner+"; DROP ROLE "+migrationOwner);
+    expect(await inspectPhase7PreWriterRole(scopedPre)).toMatchObject({providerCalls:0,databaseWrites:0});
+    console.log("F026_V0115_V0122_PRE_WRITER_ACTUAL_ROLE_PARITY_AND_REFUSALS_PASS");
    }
    finally{await preLogin.end();}
    checkPhase7PrePolicyStructure(JSON.parse(fx.raw.toString("utf8")),fx.scope.firstSourceUtc);

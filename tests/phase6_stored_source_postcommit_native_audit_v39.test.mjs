@@ -367,3 +367,10 @@ test("T015 existing native/conditional follow-on audits and returns idle before 
  assert.match(body.slice(native,noWork),/const nativeNeeded=Boolean\(nativeCustodyReady&&nativeCandidateNeeded\)/);
  assert.match(body.slice(t24,noWork),/privateConditionalSourceReview\?\.privateFeatureDrafts\.length/);
 });
+
+
+test("F026 native SOURCE readiness reports only known P7 failure codes and redacts arbitrary detail",async()=>{
+ const {redactP6NativeLaterRuntimeFailure:report}=await import("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs");
+ for(const s of ["HOLD_P7_PRE_POLICY_COMMISSION_NO_DIRECT_TABLE_OR_OTHER_FUNCTION_GRANTS","HOLD_P7_PRE_POLICY_COMMISSION_RESTRICTED_ACTUAL_WRITER","HOLD_P7_PROTECTED_PRE_RESOLVER_DISTINCT_TLS_READER","HOLD_P7_PRIVATE_REVIEW_TRANSPORT_PROTECTED_STUDY","HOLD_P6_NATIVE_LATER_RUNTIME_NOT_APPROVED_NONPAID_RUNTIME"])assert.equal(report(Error(s)),s);
+ for(const s of ["HOLD_P7_UNREVIEWED_SECRET","HOLD_P7_PRE_POLICY_COMMISSION_PRE_ROLE_SCOPE raw-private-value","postgresql://private","unexpected SQL diagnostic"])assert.equal(report(Error(s)),"HOLD_P6_NATIVE_LATER_RUNTIME_REDACTED_NO_REPLAY");
+});
