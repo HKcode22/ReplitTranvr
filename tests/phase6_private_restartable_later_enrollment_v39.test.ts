@@ -1,5 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
 import {requireP5CdGithubPreparePrivateDayScope,requireP5CdGithubPrepareAdmission} from "../server/lib/disruption/phase5CdGithubPrepareRegistrationGate_v39";
 import {executeP6PrivateEnrollmentBatch} from "../scripts/v39_phase6_private_later_restartable_enrollment_v39";
 const code="a".repeat(40),h="b".repeat(64);
@@ -127,5 +129,32 @@ describe("exact current enrollment handoff retains the original signed calendar"
   expect(()=>loadP6CurrentEnrollmentCalendarWindows({...manual,V39_PHASE5_FREEZE_SIGNED:"0"},trust,read,horizon)).toThrow("EXPLICIT_SCHEDULE_SCOPE_REQUIRED");
   expect(()=>loadP6CurrentEnrollmentCalendarWindows({...manual,P6_NONPAID_DAILY_POLICY_SHA256:"d".repeat(64)},trust,read,horizon)).toThrow("POLICY_HASH_DRIFT");
   expect(()=>requireP5CdGithubPreparePrivateDayScope({...manual,P5_CD_GH_PRE_STOP:"1"})).toThrow();
+ });
+});
+
+// F021/I019/T014: exercise both actual workflow pre-install shell gates,
+// not a second mock gate. No secret values, database or provider access.
+describe("private enrollment existing arm refusal is actionable before dependencies",()=>{
+ const yaml=readFileSync(".github/workflows/phase6-private-later-enrollment.yml","utf8");
+ const marker="      - name: STOP before opening any DB session\n        run: |\n";
+ const gates=yaml.split(marker).slice(1).map(part=>part.split("\n      - uses:")[0].split("\n").map(l=>l.replace(/^ {10}/,"")).join("\n"));
+ const gateEnv={PATH:process.env.PATH??"/usr/bin:/bin",P5_CD_GH_PRE_STOP:"0",P5_CD_GH_PRE_ARMED:"1",P5_CD_GH_PREPARE_ARMED:"1",P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",GITHUB_RUN_ATTEMPT:"1",P5_CD_GH_T24_PREPARE_APPROVED:"1",P5_CD_GH_T24_WITNESS_APPROVED:"1",P5_CD_GH_PRE_MODE:"PHASE6_APPROVED"};
+ const run=(gate:string,delta:Record<string,string>)=>spawnSync("bash",["-c",gate],{env:{...gateEnv,...delta},encoding:"utf8"});
+ it("fails both existing Phase6 gates explicitly for a disabled, absent or invalid arm",()=>{
+  expect(gates).toHaveLength(2);
+  for(const gate of gates)for(const arm of ["0","","invalid"]){
+   const result=run(gate,{V39_PHASE6_PROCESS_ARMED:arm});
+   expect(result.status).toBe(2);
+   expect(result.stderr.trim()).toBe("HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED");
+  }
+ });
+ it("preserves armed Phase6 and historical canary shell behavior and STOP precedence",()=>{
+  for(const gate of gates){
+   expect(run(gate,{V39_PHASE6_PROCESS_ARMED:"1"}).status).toBe(0);
+   expect(run(gate,{P5_CD_GH_PRE_MODE:"PHASE5_CANARY",V39_PHASE6_PROCESS_ARMED:"0"}).status).toBe(0);
+   const stopped=run(gate,{V39_PHASE6_PROCESS_ARMED:"1",P5_CD_GH_PRE_STOP:"1"});
+   expect(stopped.status).toBe(2);
+   expect(stopped.stderr.trim()).toBe("HOLD_P6_LITERAL_GATE_P5_CD_GH_PRE_STOP");
+  }
  });
 });
