@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
+import {createP6IndependentNonpaidT24SingletonEnv} from "../server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs";
 import {loadP6CurrentT24CalendarWindows,loadP6LaterCalendarWindows,isP6CurrentPreTrigger,P6_CURRENT_T24_DISPATCH_CONFIRM} from "../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs";
 import {currentT24FailureDiagnostic,runP6BoundedT24Packets,localP6T24SingletonEnv,admitP6CurrentT24Worker} from "../scripts/v39_phase6_private_current_t24_worker_v39.mjs";
 import {requireP5CdGithubCurrentPrivateT24Scope,requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39.ts";
@@ -108,6 +110,28 @@ test("complete synthetic protected T24 startup with the actual 31 checked-in cal
  const complete={...env(),P6_T24_CUSTODY_ENABLED:"1",P6_T24_CUSTODY_APPROVED:"1",P5_CD_GH_E_ROUTE_FEATURES_APPROVED:"1",P5_CD_GH_E_SUPPLEMENTAL_FEATURES_APPROVED:"1",P6_PRIVATE_T24_CUSTODY_REVIEWER_KEY_BASE64:custody.privateWire,P6_PRIVATE_PUBLISHER_DATABASE_URL:"postgresql://phase6_private_publisher_login_fixture:ci@ep-test.neon.tech/neondb?sslmode=require",P6_PRIVATE_READER_DATABASE_URL:"postgresql://"+reader+":ci@ep-test.neon.tech/neondb?sslmode=require",P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED:"1",P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(trust)).toString("base64"),V39_P5_RELEASE_SHA256:h,P6_NONPAID_DAILY_POLICY_BASE64:policy.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:digest(policy)};
  const admitted=admitP6CurrentT24Worker(complete);
  assert.equal(admitted.lanes,4);assert.equal(admitted.calendar.windows.length,31);
+ // A candidate independently reviewed nonpaid scope must still run the real
+ // T24 startup, exact day plans, restricted roles, and witness prerequisites.
+ const reviewed=P6_PHASE5B_REVIEWED_POLICY_ANCHOR;
+ const nonpaidPolicy=Buffer.from(JSON.stringify({...JSON.parse(policy.toString("utf8")),approvedCodeSha:reviewed}));
+ const nonpaidDigest=digest(nonpaidPolicy);
+ const nonpaid={...complete,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml@refs/heads/main",
+  V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0",
+  P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
+  P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:code,P5_CD_GH_PRE_APPROVED_CODE_SHA:reviewed,P5_CD_GH_CODE_LINEAGE_VERIFIED:code+":"+reviewed,
+  P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify({...trust,reviewedCodeSha:reviewed})).toString("base64"),
+  P6_NONPAID_DAILY_POLICY_BASE64:nonpaidPolicy.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:nonpaidDigest,
+  P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-preservation.v1:"+code+":"+nonpaidDigest};
+ assert.equal(admitP6CurrentT24Worker(nonpaid).calendar.windows.length,31);
+ assert.throws(()=>requireP5CdGithubPreRelease({...nonpaid,P5_CD_GH_PRE_ROSTER_SHA256:h},{allowReviewedT24Witness:true}));
+ const local=createP6IndependentNonpaidT24SingletonEnv(nonpaid,h);
+ assert.equal(requireP5CdGithubPreRelease(local,{allowReviewedT24Witness:true}).rosterSha256,h);
+ assert.throws(()=>requireP5CdGithubPreRelease({...local},{allowReviewedT24Witness:true}));
+ for(const delta of [{P6_INDEPENDENT_NONPAID_PRE_APPROVAL:""},{P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-enroll.v1:"+code+":"+nonpaidDigest},
+  {P6_T24_CUSTODY_APPROVED:"0"},{P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"0"},{P5_CD_GH_PRE_STOP:"1"},{P5_CD_GH_T24_WITNESS_APPROVED:"0"},
+  {P5_V39_T24_WITNESS_DATABASE_URL:complete.P5_V39_PRE_DATABASE_URL}])
+  assert.throws(()=>admitP6CurrentT24Worker({...nonpaid,...delta}));
+
  const scope={protocolSha256:digest("prospective conditional protocol"),externalContentUseReviewSha256:digest("reviewed content use")};
  const conditionalPolicy=JSON.parse(policy.toString("utf8"));
  conditionalPolicy.conditionalPreFeatureReview={schema:"v39.phase5.conditional-pre-feature-review-policy.v1",approved:true,rightsSha256:h,...scope};

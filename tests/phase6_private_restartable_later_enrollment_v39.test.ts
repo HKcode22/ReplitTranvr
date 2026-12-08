@@ -183,11 +183,11 @@ describe("independent nonpaid PREPARE admission through actual role gate",()=>{
    P5_CD_GH_CODE_LINEAGE_VERIFIED:code+":"+reviewed,V39_P5_RELEASE_SHA256:h,
    P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(trust)).toString("base64"),
    P6_NONPAID_DAILY_POLICY_BASE64:policy.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:digest,
-   P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL:"v39.nonpaid-pre-enroll.v1:"+code+":"+digest,
+   P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-enroll.v1:"+code+":"+digest,
    P6_PRIVATE_LATER_ENROLL_ENTRYPOINT:"1",P6_PRIVATE_LATER_ENROLL_ENABLED:"1",P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED:"1",
    P5_CD_GH_PREPARE_PRIVATE_DAY_CONFIRM:"REGISTER_CURRENT_SIGNED_LATER_DAY_NO_PROVIDER"};
   expect(requireP5CdGithubPreparePrivateDayScope(current).gate).toMatchObject({releaseMode:"PHASE6_APPROVED",providerCalls:0});
-  for(const delta of [{P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL:""},{P5_CD_GH_PRE_STOP:"1"},
+  for(const delta of [{P6_INDEPENDENT_NONPAID_PRE_APPROVAL:""},{P5_CD_GH_PRE_STOP:"1"},
    {P5_CD_GH_CODE_LINEAGE_VERIFIED:"wrong"},{P5_V39_PREPARE_DATABASE_URL:"postgresql://neondb_owner:ci@ep-test.neon.tech/neondb"}])
    expect(()=>requireP5CdGithubPreparePrivateDayScope({...current,...delta})).toThrow();
   expect(()=>requireP5CdGithubPrepareAdmission({...current,GITHUB_EVENT_NAME:"workflow_dispatch",P5_CD_GH_PRE_ROSTER_SHA256:h})).toThrow();

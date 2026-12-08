@@ -88,7 +88,7 @@ jobs:
       P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
       P5_AUTO_SOURCE_DISPATCH_ENABLED: ${{ vars.P5_AUTO_SOURCE_DISPATCH_ENABLED }}
       P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED }}
-      P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL }}
+      P6_INDEPENDENT_NONPAID_PRE_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_APPROVAL }}
       V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
       V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
       V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
@@ -126,7 +126,7 @@ jobs:
           # Preserve the original armed/canary path. Independently reviewed
           # current enrollment checks the effective policy before DB access.
           if [[ "$P5_CD_GH_PRE_MODE" == PHASE6_APPROVED && "$V39_PHASE6_PROCESS_ARMED" != 1 ]]; then
-            if [[ "$V39_PHASE6_PROCESS_ARMED" != 0 || -z "${P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL:-}" ]] ||
+            if [[ "$V39_PHASE6_PROCESS_ARMED" != 0 || -z "${P6_INDEPENDENT_NONPAID_PRE_APPROVAL:-}" ]] ||
                ! node --input-type=module -e 'import {deriveP6ConditionalRuntimeEnvironment as derive} from "./scripts/v39_phase5b_conditional_policy_derivation_v39.mjs"; import {isP6IndependentNonpaidPreEnrollmentApproved as admitted} from "./server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs"; try { if (!admitted(derive(process.env, "scripts/v39_phase6_private_later_restartable_enrollment_v39.ts").env,"LATER")) process.exitCode=2; } catch { process.exitCode=2; }'; then
               echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2
             fi
@@ -173,7 +173,7 @@ jobs:
       P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
       P5_AUTO_SOURCE_DISPATCH_ENABLED: ${{ vars.P5_AUTO_SOURCE_DISPATCH_ENABLED }}
       P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED }}
-      P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL }}
+      P6_INDEPENDENT_NONPAID_PRE_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_APPROVAL }}
       V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
       V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
       V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
@@ -213,7 +213,7 @@ jobs:
           # Preserve the original armed/canary path. Independently reviewed
           # current enrollment checks the effective policy before DB access.
           if [[ "$P5_CD_GH_PRE_MODE" == PHASE6_APPROVED && "$V39_PHASE6_PROCESS_ARMED" != 1 ]]; then
-            if [[ "$V39_PHASE6_PROCESS_ARMED" != 0 || -z "${P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL:-}" ]] ||
+            if [[ "$V39_PHASE6_PROCESS_ARMED" != 0 || -z "${P6_INDEPENDENT_NONPAID_PRE_APPROVAL:-}" ]] ||
                ! node --input-type=module -e 'import {deriveP6ConditionalRuntimeEnvironment as derive} from "./scripts/v39_phase5b_conditional_policy_derivation_v39.mjs"; import {isP6IndependentNonpaidPreEnrollmentApproved as admitted} from "./server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs"; try { if (!admitted(derive(process.env, "scripts/v39_phase6_private_t24_restartable_enrollment_v39.mjs").env,"T24")) process.exitCode=2; } catch { process.exitCode=2; }'; then
               echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2
             fi

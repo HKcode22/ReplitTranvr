@@ -1,5 +1,6 @@
 import {p6ReviewedPolicyMatchesRuntime} from "./phase6ReviewedRuntimeCode_v39.mjs";
 import {createHash} from "node:crypto";
+import {isP6IndependentNonpaidPreExecutionApproved} from "./phase6IndependentNonpaidPreEnrollment_v39.mjs";
 import type {P5ConditionalQueueScope} from "./phase5ConditionalPreQueuePacket_v39";
 /**
  * Phase5 C+D: one explicit future GitHub-main PRE release gate.
@@ -125,8 +126,11 @@ function requireP5CdGithubPreScopeInternal(
   env.P5_CD_GH_PHASE5_CANARY_APPROVED!=="1"&&
   env.V39_PHASE5_FREEZE_SIGNED==="1"&&
   (env.V39_PHASE6_PROCESS_ARMED==="1"||
-   // The independent watchdog may REAP EXISTING LEASES ONLY while paid
-   // collection is disarmed. PRE admission still requires paid arming.
+   // Independently reviewed current no-provider PRE, not legacy checkout or
+   // paid authority. The existing authenticated roster and witness remain.
+   (current&&isP6IndependentNonpaidPreExecutionApproved(env,"LATER"))||
+   (options?.allowReviewedT24Witness===true&&isP6IndependentNonpaidPreExecutionApproved(env,"T24"))||
+   // Existing-lease recovery remains independent and never admits new PRE.
    (options?.leaseRecoveryOnly===true&&env.V39_PHASE6_PROCESS_ARMED==="0"));
  if((!canary&&!phase6)||
     env.GITHUB_ACTIONS!=="true"||
