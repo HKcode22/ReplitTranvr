@@ -463,7 +463,8 @@ export async function observeP6IndependentDispatches(report,env,readGithub){
  if(env.P6_ROLLING_CONTROLLER_ENABLED!=="1"||
     env.P6_ROLLING_DIRECT_RECOVERY_ENABLED==="1")return out;
  const now=Date.parse(report.observedAtGithubRunnerUtc);
- for(const [lane,requirements] of p6NotificationRequirements(env)){
+ const requirementsByLane=p6NotificationRequirements(env);
+ for(const [lane,requirements] of requirementsByLane){
   const c=report.controllerStates.find(x=>x.lane===lane);
   if(!c)continue;
   try{
@@ -518,6 +519,50 @@ export async function observeP6IndependentDispatches(report,env,readGithub){
    }
   }catch{out[lane]={state:"INDEPENDENT_WORKER_READ_UNAVAILABLE",runId:null};}
  }
+ // A successful exact parent sometimes precedes complete step evidence in
+ // the Actions job view. Re-read only the same successful job set once,
+ // after observing the other lanes. Never replace a failed/skipped required
+ // worker, explicit failed step, unknown parent or different job identity.
+ if(env.P6_HEARTBEAT_COLLECTION_EXPECTED==="false"&&
+    env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED==="false"&&
+    env.P6_PRIVATE_POST_PARENT_ENABLED==="false"){
+  for(const [lane,requirements] of requirementsByLane){
+   const o=out[lane];
+   if(o?.state!=="INDEPENDENT_WORKER_JOBS_OBSERVED_NOT_COLLECTION_PROOF"||
+      o.parentConclusion!=="success")continue;
+   const pausedJob=j=>lane==="SOURCE"&&Object.hasOwn(P6_PAUSABLE_SOURCE_JOBS,j.name)&&
+    env[P6_PAUSABLE_SOURCE_JOBS[j.name]]==="false"&&j.conclusion==="skipped";
+   const eligible=o.jobs.every(j=>pausedJob(j)||j.conclusion==="success"&&
+    (!Array.isArray(j.steps)||!j.steps.some(s=>s.status==="completed"&&
+     !["success","skipped"].includes(s.conclusion))));
+   const missing=requirements.filter(([name,step])=>{
+    const j=o.jobs.find(x=>x.name===name);
+    return step!==null&&j?.conclusion==="success"&&!p6RequiredStepExecuted(j,step)&&
+     (!Array.isArray(j.steps)||j.steps.filter(s=>p6ExpectedStepName(s.name,step)).length<=1)&&
+     !j.steps?.some?.(s=>p6ExpectedStepName(s.name,step)&&s.status==="completed"&&s.conclusion!=="success");
+   });
+   if(!eligible||!missing.length)continue;
+   o.stepEvidenceRecheck="SAME_RUN_STEP_EVIDENCE_UNRESOLVED";
+   try{
+    const body=await readGithub(ROOT+"/actions/runs/"+o.runId+"/jobs?filter=latest&per_page=50");
+    if(!completeFirstAttemptJobs(body,o.runId,env.GITHUB_SHA,50))continue;
+    const next=requirements.map(([name])=>body.jobs.filter(j=>j.name===name));
+    if(next.some(x=>x.length!==1))continue;
+    const jobs=next.map(x=>x[0]);
+    if(jobs.some((j,i)=>j.id!==o.jobs[i].id||j.name!==o.jobs[i].name||
+      j.conclusion!==o.jobs[i].conclusion))continue;
+    if(!requirements.every(([name,step],i)=>pausedJob(jobs[i])||
+       jobs[i].conclusion==="success"&&p6RequiredStepExecuted(jobs[i],step)))continue;
+    if(jobs.some(j=>j.steps?.some?.(s=>s.status==="completed"&&
+      !["success","skipped"].includes(s.conclusion))))continue;
+    // An earlier reported SOURCE HOLD must not disappear on a metadata retry.
+    if(o.jobs.some(j=>j.steps?.some?.(s=>["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE"].includes(s.name)&&
+      s.status==="completed"&&s.conclusion==="success")))continue;
+    o.jobs=jobs;
+    o.stepEvidenceRecheck="SAME_RUN_STEP_EVIDENCE_RECOVERED";
+   }catch{/* retain the original unresolved evidence and its alert */}
+  }
+ }
  return out;
 }
 /** Alert only on current evidence, not old schedule gaps or deliberate STOP.
@@ -530,6 +575,8 @@ const P6_REDACTED_STEP_ALIASES=Object.freeze({
 });
 const p6ExpectedStepName=(actual,expected)=>actual===expected||
  (Object.hasOwn(P6_REDACTED_STEP_ALIASES,expected)&&actual===P6_REDACTED_STEP_ALIASES[expected]);
+const p6RequiredStepExecuted=(job,step)=>step===null||
+ (Array.isArray(job?.steps)&&job.steps.filter(s=>p6ExpectedStepName(s.name,step)&&s.status==="completed"&&s.conclusion==="success").length===1);
 // Job-level GitHub admission uses these repository variables before the
 // protected environment is assigned. Only explicit false plus actual
 // skipped metadata is an intentional pause; failed/missing jobs still alert.
@@ -584,7 +631,7 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
      if(paused(lane,job,independent.runId))continue;
      const add=reason=>incidents.push({lane,reason,runId:independent.runId,job:name});
      if(!job||job.status!=="completed"||job.conclusion!=="success"||
-       step!==null&&(!Array.isArray(job.steps)||job.steps.filter(s=>p6ExpectedStepName(s.name,step)&&s.status==="completed"&&s.conclusion==="success").length!==1)){
+       !p6RequiredStepExecuted(job,step)){
       add("INDEPENDENT_WORKER_FAILED_SKIPPED_OR_UNVERIFIED");continue;
      }
      if(lane==="SOURCE"&&job.steps?.some(s=>["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE"].includes(s.name)&&s.status==="completed"&&s.conclusion==="success"))
@@ -624,7 +671,7 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
     const jobs=body.jobs.filter(j=>j.name===name);
     if(jobs.length===1&&paused(lane,jobs[0],run.id))continue;
     if(jobs.length!==1||jobs[0].status!=="completed"||jobs[0].conclusion!=="success"||
-       step!==null&&(!Array.isArray(jobs[0].steps)||jobs[0].steps.filter(s=>p6ExpectedStepName(s.name,step)&&s.status==="completed"&&s.conclusion==="success").length!==1)){
+       !p6RequiredStepExecuted(jobs[0],step)){
      add("EXPECTED_WORKER_SKIPPED_FAILED_OR_UNVERIFIED",name);continue;
     }
     if(lane==="SOURCE"&&Array.isArray(jobs[0].steps)&&jobs[0].steps.some(s=>

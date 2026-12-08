@@ -983,3 +983,56 @@ test("paid-disarmed heartbeat observes enabled PRE lanes and does not hide their
  const workflow=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
  for(const key of ["P5_CD_GH_PRE_SCHEDULE_ENABLED","P6_PRIVATE_LATER_ENROLL_ENABLED","P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED","P6_PRIVATE_T24_ENROLL_ENABLED","P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED","P6_PRIVATE_T24_EXECUTION_ENABLED","P5_CD_GH_T24_SCHEDULE_ENABLED","P5_T24_AUTO_DISPATCH_ENABLED"])assert(workflow.includes(key+": $"+ "{{ vars."+key+" }}"),key);
 });
+
+ 
+// F034/F041: Dec8 successful exact worker parents were reported unverified;
+// recover only real same-run required step evidence on a bounded re-read.
+test("paid-paused observer rechecks missing terminal step evidence once without suppressing real failures",async()=>{
+ const states=P6_EXISTING_CONTROLLER_LANES.map((l,i)=>reviewP6OneScheduledController(l,
+  [run(i+100,{conclusion:"success",created:"2026-11-13T18:00:00Z"})],T));
+ const report=summarizeP6ControllerHeartbeat(states,T),lane=states.find(x=>x.lane==="PRE_RECOVERY");
+ const paused={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"false",P6_ROLLING_CONTROLLER_ENABLED:"1",
+  P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",
+  P6_PRIVATE_POST_PARENT_ENABLED:"false"};
+ const row={...run(990,{event:"workflow_dispatch",conclusion:"success",created:"2026-11-14T01:59:00Z"}),
+  path:".github/workflows/"+lane.workflow,run_attempt:1};
+ const worker={id:9901,run_id:990,head_sha:ID,run_attempt:1,name:"reviewed-existing-queue-watchdog",
+  status:"completed",conclusion:"success",steps:[{name:"Set up job",status:"completed",conclusion:"success"}]};
+ const full={...worker,steps:[...worker.steps,{name:"Bounded existing V0087 reaper, UNKNOWN quarantines never replay",status:"completed",conclusion:"success"}]};
+ async function probe({initial=worker,after=full,parent=row,e=paused}={}){
+  let reads=0;
+  const obs=await observeP6IndependentDispatches(report,e,async url=>{
+   if(url.includes("/runs/990/jobs")){
+    reads++;if(reads>2)throw Error("unbounded read");
+    const j=reads===1?initial:after;
+    if(!j)throw Error("unavailable");
+    return {total_count:1,jobs:[j]};
+   }
+   return {workflow_runs:url.includes(lane.workflow)?[parent]:[]};
+  });
+  const notes=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:obs},e,
+   async()=>{throw Error("no native fallback evidence");});
+  return {reads,obs:obs.PRE_RECOVERY,notes};
+ }
+ const good=await probe();assert.equal(good.reads,2);
+ assert.equal(good.obs.stepEvidenceRecheck,"SAME_RUN_STEP_EVIDENCE_RECOVERED");
+ assert(!good.notes.incidents.some(i=>i.lane==="PRE_RECOVERY"));
+ assert.equal(good.notes.flightCollectionVerified,false);
+ assert.equal(good.notes.providerCalls,0);assert.equal(good.notes.databaseWrites,0);
+ const unchanged=await probe({initial:full});assert.equal(unchanged.reads,1);
+ for(const after of [null,worker,{...full,id:9902},{...full,head_sha:"c".repeat(40)},
+  {...full,run_attempt:2},{...full,conclusion:"failure"},{...full,steps:[...full.steps,full.steps[1]]}]){
+  const bad=await probe({after});assert.equal(bad.reads,2);
+  assert.equal(bad.obs.stepEvidenceRecheck,"SAME_RUN_STEP_EVIDENCE_UNRESOLVED");
+  assert(bad.notes.incidents.some(i=>i.lane==="PRE_RECOVERY"));
+ }
+ for(const options of [
+  {initial:{...worker,conclusion:"failure"}},
+  {initial:{...worker,steps:[{...full.steps[1],conclusion:"failure"}]}},
+  {parent:{...row,conclusion:"failure"}},
+  {e:{...paused,P6_PRIVATE_POST_PARENT_ENABLED:"true"}}
+ ]){
+  const bad=await probe(options);assert.equal(bad.reads,1);
+  assert(bad.notes.incidents.some(i=>i.lane==="PRE_RECOVERY"));
+ }
+});
