@@ -35,14 +35,12 @@ export function inspectP5EarlyDrawAdmission(e){
   check(e.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA===e.GITHUB_SHA,"CURRENT_RUNTIME_PIN_REQUIRED");
   check(DAY.test(e.P5_EARLY_DRAW_REQUESTED_DAY??""),"EXACT_DAY_REQUIRED");
   check(e.V39_PHASE6_PROCESS_ARMED==="0","PAID_ARM_NOT_CONFIRMED_OFF");
-  check(["","0"].includes(e.V39_PHASE6_OWNER_APPROVED??""),"GLOBAL_PAID_OWNER_APPROVAL_NOT_OFF");
   check(e.P6_NONPAID_SOURCE_SCHEDULE_ENABLED==="false"&&paidRoutesPaused(e),"BROAD_ROUTES_NOT_PAUSED");
  }else if(automaticPaused){
   // Ordinary nonpaid preparation authorizes only an original next-day draw.
   // No caller-selected day, new credentials, paid arm or maintenance bypass.
   check(e.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA===e.GITHUB_SHA,"CURRENT_RUNTIME_PIN_REQUIRED");
   check(!e.P5_EARLY_DRAW_REQUESTED_DAY&&!e.P5_EARLY_DRAW_REVIEWED_MAIN,"AUTOMATIC_CYCLE_INPUTS_MUST_BE_EMPTY");
-  check(["","0"].includes(e.V39_PHASE6_OWNER_APPROVED??""),"GLOBAL_PAID_OWNER_APPROVAL_NOT_OFF");
   check(e.P6_NONPAID_SOURCE_SCHEDULE_ENABLED==="true","NONPAID_SCHEDULE_NOT_ENABLED");
   check(paidRoutesPaused(e),"BROAD_PAID_ROUTES_NOT_PAUSED");
  }else{

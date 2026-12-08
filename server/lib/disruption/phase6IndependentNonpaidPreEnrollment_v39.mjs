@@ -33,7 +33,10 @@ function checkCommon(e,expectedWorkflow,execution,add){
  add(SHA.test(e.GITHUB_SHA??"")&&e.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA===e.GITHUB_SHA,"RUNTIME_EXECUTABLE_PIN");
  equal("P5_CD_GH_PRE_MODE","PHASE6_APPROVED");
  add(e.P5_CD_GH_PHASE5_CANARY_APPROVED!=="1","MIXED_PHASE5_CANARY");
- equal("V39_PHASE6_PROCESS_ARMED","0");equal("V39_PHASE6_OWNER_APPROVED","0");
+ // Independently commissioned no-provider PRE has its own approval.
+ // Do not import or test a historical paid-owner flag here. Paid arm and
+ // both paid parents must still be off; STOP, roles and policy still apply.
+ equal("V39_PHASE6_PROCESS_ARMED","0");
  equal("P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED","false");equal("P6_PRIVATE_POST_PARENT_ENABLED","false");
  for(const k of ["P5_AUTO_SOURCE_DISPATCH_ENABLED","P5_POST_AUTO_DISPATCH_ENABLED"])add(["","false"].includes(e[k]??""),k);
  equal("ADB_AUTO_COLLECT","0");

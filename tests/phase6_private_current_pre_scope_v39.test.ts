@@ -332,7 +332,7 @@ describe("independent nonpaid current later PRE — original authenticated conte
    delegatedDailyPacketProductionApproved:true,approvedCodeSha:reviewed,manifestSha256:hash,calendarSha256:hash,releaseSha256:hash,rightsSha256:hash}));
   const digest=createHash("sha256").update(bytes).digest("hex");
   const e={...base,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-bounded-pre-tick.yml@refs/heads/main",
-   V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0",
+   V39_PHASE6_PROCESS_ARMED:"0",
    P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
    P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:code,P5_CD_GH_PRE_APPROVED_CODE_SHA:reviewed,P5_CD_GH_CODE_LINEAGE_VERIFIED:code+":"+reviewed,
    P5_CD_GH_PRE_SCHEDULE_ENABLED:"1",P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED:"1",
