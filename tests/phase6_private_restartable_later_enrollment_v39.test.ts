@@ -141,12 +141,12 @@ describe("private enrollment existing arm refusal is actionable before dependenc
  const gates=yaml.split(marker).slice(1).map(part=>part.split("\n      - uses:")[0].split("\n").map(l=>l.replace(/^ {10}/,"")).join("\n"));
  const gateEnv={PATH:process.env.PATH??"/usr/bin:/bin",P5_CD_GH_PRE_STOP:"0",P5_CD_GH_PRE_ARMED:"1",P5_CD_GH_PREPARE_ARMED:"1",P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",GITHUB_RUN_ATTEMPT:"1",P5_CD_GH_T24_PREPARE_APPROVED:"1",P5_CD_GH_T24_WITNESS_APPROVED:"1",P5_CD_GH_PRE_MODE:"PHASE6_APPROVED"};
  const run=(gate:string,delta:Record<string,string>)=>spawnSync("bash",["-c",gate],{env:{...gateEnv,...delta},encoding:"utf8"});
- it("fails both existing Phase6 gates explicitly for a disabled, absent or invalid arm",()=>{
+ it("distinguishes a disarmed uncommissioned lane from an invalid global arm in both gates",()=>{
   expect(gates).toHaveLength(2);
   for(const gate of gates)for(const arm of ["0","","invalid"]){
    const result=run(gate,{V39_PHASE6_PROCESS_ARMED:arm});
    expect(result.status).toBe(2);
-   expect(result.stderr.trim()).toBe("HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED");
+   expect(result.stderr.trim()).toBe(arm==="0"?"HOLD_P6_PRE_ADMISSION_SCOPED_APPROVAL_MISSING":"HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED");
   }
  });
  it("preserves armed Phase6 and historical canary shell behavior and STOP precedence",()=>{
