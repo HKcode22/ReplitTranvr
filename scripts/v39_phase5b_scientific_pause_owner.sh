@@ -168,18 +168,19 @@ active_workflows=(
  ".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml"
 )
 active_page_reason(){
- local file="$1" scope="${2:-}"
- jq -sre --arg scope "$scope" '
+ local file="$1" scope="${2:-}" observed_only="${3:-0}"
+ jq -sre --arg scope "$scope" --arg observed "$observed_only" '
     if length!=1 then "JSON_DOCUMENT_COUNT" else .[0] |
     if type!="object" then "RESPONSE_OBJECT"
     elif (.total_count|type)!="number" then "COUNT_TYPE"
     elif .total_count<0 or .total_count>100 or .total_count!=(.total_count|floor) then "COUNT_BOUND"
     elif (.workflow_runs|type)!="array" then "RUNS_ARRAY"
-    elif (.workflow_runs|length)!=.total_count then "INCOMPLETE_PAGE"
+    elif $observed=="1" and (.workflow_runs|length)>=.total_count then "INCOMPLETE_PAGE"
+    elif $observed!="1" and (.workflow_runs|length)!=.total_count then "INCOMPLETE_PAGE"
     elif any(.workflow_runs[];type!="object") then "RUN_OBJECT"
     elif any(.workflow_runs[];(.id|type)!="number") then "RUN_ID"
     elif any(.workflow_runs[];.id<=0 or .id>9007199254740991 or .id!=(.id|floor)) then "RUN_ID"
-    elif ([.workflow_runs[].id]|unique|length)!=.total_count then "DUPLICATE_RUN_ID"
+    elif ([.workflow_runs[].id]|unique|length)!=(.workflow_runs|length) then "DUPLICATE_RUN_ID"
     elif any(.workflow_runs[];(.status|type)!="string") then "RUN_STATUS"
     elif any(.workflow_runs[];.status as $s | ["queued","in_progress","waiting","requested","pending","completed"]|index($s)==null) then "RUN_STATUS"
     elif any(.workflow_runs[];.head_branch!="main") then "RUN_BRANCH"
@@ -232,9 +233,23 @@ active_snapshot(){
   # Validate completeness and identity independently from that moving status.
   # Emit only fixed structural reason tokens, never raw API data or stderr.
   reason="$(active_page_reason "$TMP/runs")" || reason=INVALID_JSON
-  # Preserve the cheap fresh whole-snapshot retry for ordinary verification.
-  # If the unrelated repository index remains incomplete, use the already
-  # reviewed exact workflow scope. Mutation modes retain their original rule.
+  # A bounded incomplete repository index can persist because unrelated
+  # Actions metadata changes. After a fresh read-only retry, the normal
+  # pause may use the existing five-workflow census, but ONLY after every
+  # returned row is independently structurally validated. Retain observed
+  # rows, even if the scoped query no longer lists them. Never interpret a
+  # partial page itself as complete or extend the mutation's route scope.
+  if [[ "$MODE" == PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION &&
+        "$attempt" -ge 2 && "$reason" == INCOMPLETE_PAGE ]];then
+   reason="$(active_page_reason "$TMP/runs" "" 1)" || reason=INVALID_JSON
+   if [[ "$reason" != VALID ]];then bad="$state";break;fi
+   active_append "$state" || hold ACTIVE_METADATA_MALFORMED
+   printf 'ACTIVE_PAUSE_SCOPED_CENSUS status=%s reason=INCOMPLETE_PAGE observed_rows_retained=true\n' "$state" >&2
+   if active_recovery_scoped "$state";then continue;fi
+   bad="$state";reason=SCOPED_METADATA_INCOMPLETE;break
+  fi
+  # Preserve the existing verification/recovery census. Other mutation
+  # modes and oversized or otherwise malformed pages are not relaxed.
   if { [[ "$MODE" == VERIFY_PAUSED_RECOVERY_INVARIANTS ]] ||
        [[ "$MODE" == VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION && "$attempt" -ge 2 ]]; } &&
     { [[ "$reason" == INCOMPLETE_PAGE ]] || { [[ "$reason" == COUNT_BOUND ]] && jq -e '.total_count|type=="number" and .>100 and .==floor' "$TMP/runs" >/dev/null 2>&1; }; };then

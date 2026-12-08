@@ -519,3 +519,49 @@ test("S009/T137 dual-repository paused recovery verifies both exact prior ancest
  assert.equal(active.receipt.cutoverReadinessCertified,false);
  assert.equal(active.actual.writes.length,0);
 });
+
+/** #1059 owner pre-pause failure: three bounded INCOMPLETE_PAGE reads.
+ * Exercise real pause bytes and preserve any active observation across the
+ * scoped census. Never count a partial page itself as quiescence. */
+test("T137 F034/F041 normal pause recovers bounded incomplete index via complete scoped census",()=>{
+ const r=execute(s=>{
+  s.config.runPages={in_progress:{total_count:2,workflow_runs:[row(980,"v39-phase0-offline.yml")]}};
+ });
+ assert.equal(r.status,0,r.stderr+r.stdout);
+ assert.equal(r.receipt.drainState,"QUIESCENT");
+ assert.equal(r.actual.scopedReads,10);
+ assert.equal(r.actual.writes.length,4);
+ assert.equal(r.receipt.phase6PaidGo,false);
+ assert.match(r.stderr,/ACTIVE_PAUSE_SCOPED_CENSUS status=in_progress reason=INCOMPLETE_PAGE observed_rows_retained=true/);
+ assert.match(r.stderr,/ACTIVE_SNAPSHOT_RECHECK status=in_progress attempt=1 reason=INCOMPLETE_PAGE/);
+});
+test("T137 pause retains observed active child even if scoped index moved; finds other relevant child",()=>{
+ const observed=row(981,"phase5-one-signed-day-source-child-dispatch.yml");
+ const scoped=row(982,"phase6-nonpaid-source-day-prepare-publish.yml");
+ const r=execute(s=>{
+  s.config.runPages={in_progress:{total_count:2,workflow_runs:[observed]}};
+  s.active=[scoped];
+ });
+ assert.equal(r.status,0,r.stderr+r.stdout);
+ assert.deepEqual(r.receipt.activeBefore.map(x=>x.id),[981,982]);
+ assert.deepEqual(r.receipt.activeAfter.map(x=>x.id),[981,982]);
+ assert.equal(r.receipt.drainState,"DRAINING");
+ assert.equal(r.actual.scopedReads,10);
+ assert.equal(r.actual.writes.length,4);
+});
+test("T137 normal pause incomplete index still refuses malformed observed or scoped rows before any write",()=>{
+ const child=row(983,"phase5-one-signed-day-source-child-dispatch.yml");
+ for(const [body,fault,reason] of [
+  [{total_count:2,workflow_runs:[{...child,id:0}]},null,"ACTIVE_METADATA_MALFORMED"],
+  [{total_count:1,workflow_runs:[child,{...child,id:984}]},null,"ACTIVE_METADATA_MALFORMED"],
+  [{total_count:2,workflow_runs:[child]},"partial","ACTIVE_METADATA_MALFORMED"],
+  [{total_count:2,workflow_runs:[child]},"foreign","ACTIVE_METADATA_MALFORMED"],
+  [{total_count:2,workflow_runs:[child]},"api","ACTIVE_METADATA_UNVERIFIED"]
+ ]){
+  const r=execute(s=>{s.config.runPages={in_progress:body};if(fault)s.config.scopedFault=fault;});
+  held(r,reason);
+  assert.deepEqual(r.actual.vars,r.initial);
+  if(fault)assert.ok(r.actual.scopedReads>0);
+  else assert.equal(r.actual.scopedReads??0,0);
+ }
+});
