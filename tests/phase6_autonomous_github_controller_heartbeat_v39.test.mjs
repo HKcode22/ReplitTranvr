@@ -1095,3 +1095,51 @@ test("fresh running paid-paused SOURCE gets bounded exact terminal recheck, not 
   assert(bad.notes.incidents.some(i=>i.lane==="SOURCE"));
  }
 });
+
+
+test("F034/F041: two exact first-parent cutovers preserve the original early-draw handover deadline",async()=>{
+ const at="2026-12-08T21:49:23Z",previous="a".repeat(40),bridge="c".repeat(40);
+ const assessments=P6_EXISTING_CONTROLLER_LANES.map((l,i)=>reviewP6OneScheduledController(l,[
+  {...run(i+100,{conclusion:"success",created:"2026-12-08T10:56:56Z"}),head_sha:previous}],at));
+ const report=summarizeP6ControllerHeartbeat(assessments,at),early=assessments.find(x=>x.lane==="EARLY_DRAW");
+ const arm={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"true",P6_ROLLING_CONTROLLER_ENABLED:"1",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0"};
+ const row={...run(900,{event:"workflow_dispatch",conclusion:"success",created:"2026-12-08T20:38:33Z"}),head_sha:previous,
+  path:".github/workflows/"+early.workflow,run_attempt:1};
+ const job={id:901,run_id:900,head_sha:previous,run_attempt:1,name:"gated-exact-early-parent",status:"completed",conclusion:"success",completed_at:"2026-12-08T20:39:01Z",
+  steps:[{name:"Select max ONE genuinely due future parent under actual DB clock and existing serializable owner",status:"completed",conclusion:"success"}]};
+ const head={sha:ID,committer:{date:"2026-12-08T21:43:37Z"},parents:[{sha:bridge}]};
+ const middle={sha:bridge,committer:{date:"2026-12-08T20:59:27Z"},parents:[{sha:previous}]};
+ const reader=({rows=[row],current=head,intermediate=middle,worker=job}={})=>async url=>{
+  if(url.endsWith("/git/commits/"+ID))return current;
+  if(url.endsWith("/git/commits/"+bridge))return intermediate;
+  if(url.includes("/runs/900/jobs"))return {total_count:1,jobs:[worker]};
+  if(url.includes(early.workflow))return {workflow_runs:rows};
+  return {workflow_runs:[]};
+ };
+ const observe=(options={},r=report)=>observeP6IndependentDispatches(r,arm,reader(options));
+ const o=await observe();
+ assert.equal(o.EARLY_DRAW.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
+ assert.equal(o.EARLY_DRAW.cutoverUtc,"2026-12-08T20:59:27.000Z");
+ assert.equal(o.EARLY_DRAW.recheckByUtc,"2026-12-09T00:42:00.000Z");
+ assert.equal(o.EARLY_DRAW.currentExecutableVerified,false);
+ const n=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:o},arm,async()=>{throw Error("unexpected");});
+ assert.equal(n.handoverPending.length,1);
+ assert.equal(n.realDueDrawOrPreparationVerified,false);
+ assert.equal(n.flightCollectionVerified,false);
+ for(const options of [
+  {intermediate:{...middle,parents:[{sha:"d".repeat(40)}]}},
+  {intermediate:{...middle,committer:{date:"2026-12-08T21:44:00Z"}}},
+  {rows:[{...row,id:902,head_sha:bridge,conclusion:"failure",created_at:"2026-12-08T21:05:00Z"},row]},
+  {rows:[{...row,id:902,head_sha:bridge,conclusion:"skipped",created_at:"2026-12-08T21:05:00Z"},row]},
+  {rows:[{...row,id:902,head_sha:previous,conclusion:"failure",created_at:"2026-12-08T20:40:00Z"},row]},
+  {rows:[{...row,id:902,head_sha:ID,conclusion:"failure",created_at:"2026-12-08T21:45:00Z"},row]},
+  {worker:{...job,completed_at:"2026-12-08T21:01:00Z"}},
+  {worker:{...job,conclusion:"failure"}},
+  {intermediate:{...middle,committer:{date:"2026-12-08T20:39:30Z"}}}
+ ]){
+  const x=await observe(options);
+  assert.notEqual(x.EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
+ }
+ const late=await observe({}, {...report,observedAtGithubRunnerUtc:"2026-12-09T00:42:00Z"});
+ assert.notEqual(late.EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
+});
