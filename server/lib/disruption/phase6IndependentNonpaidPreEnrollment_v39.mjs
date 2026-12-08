@@ -5,6 +5,7 @@
  * checks are still mandatory; no authority is minted by this function.
  */
 import {createHash} from "node:crypto";
+import {policyCommit} from "../../../scripts/v39_phase5b_conditional_policy_derivation_v39.mjs";
 import {readP6StableSourceTrust} from "./phase6StoredSourceRuntimeTrust_v39.mjs";
 const workflow=name=>"HKcode22/ReplitTranvr/.github/workflows/"+name+"@refs/heads/main";
 const ENROLL=workflow("phase6-private-later-enrollment.yml");
@@ -36,14 +37,27 @@ function reviewedScope(e,expectedWorkflow,execution){
   // not a bare enable bit or a caller-selected scope.
   const digest=e.P6_NONPAID_DAILY_POLICY_SHA256,raw=e.P6_NONPAID_DAILY_POLICY_BASE64;
   if(!HASH.test(digest??"")||
-     !((e.P6_INDEPENDENT_NONPAID_PRE_APPROVAL===("v39.nonpaid-pre-preservation.v1:"+e.GITHUB_SHA+":"+digest))||
-      (!execution&&e.P6_INDEPENDENT_NONPAID_PRE_APPROVAL===("v39.nonpaid-pre-enroll.v1:"+e.GITHUB_SHA+":"+digest)))||
      typeof raw!=="string"||raw.length>46668||!/^[A-Za-z0-9+/]+={0,2}$/.test(raw))return false;
+  // The already-reviewed conditional recipe exposes a non-secret commitment
+  // to the exact successor daily digest, never that protected digest itself.
+  // This equivalent exact binding lets the authorized owner commission
+  // without recovering write-only secrets. It is NOT approval by itself:
+  // the protected scoped approval value is still mandatory, with the
+  // exact executable, effective policy, and all existing runtime checks.
+  const approval=e.P6_INDEPENDENT_NONPAID_PRE_APPROVAL,commitment=policyCommit("daily","successor",digest);
+  const exact=(scope,pin)=>approval===scope+":"+e.GITHUB_SHA+":"+pin;
+  const direct=exact("v39.nonpaid-pre-preservation.v1",digest)||
+    (!execution&&exact("v39.nonpaid-pre-enroll.v1",digest));
+  const committed=exact("v39.nonpaid-pre-preservation.commitment.v1",commitment)||
+    (!execution&&exact("v39.nonpaid-pre-enroll.commitment.v1",commitment));
+  if(!direct&&!committed)return false;
   const bytes=Buffer.from(raw,"base64");
   if(bytes.length<100||bytes.length>35000||bytes.toString("base64")!==raw||
      createHash("sha256").update(bytes).digest("hex")!==digest)return false;
   const trust=readP6StableSourceTrust(e),policy=JSON.parse(bytes.toString("utf8"));
   return policy?.schema==="v39.phase6.delegated-daily-source-review-policy.v1"&&
+    (direct||(policy.conditionalPreFeatureReview?.approved===true&&
+      policy.conditionalT24PermitReview?.approved===true&&policy.conditionalLaterPermitReview?.approved===true))&&
     policy.delegatedDailyPacketProductionApproved===true&&policy.approvedCodeSha===trust.reviewedCodeSha&&
     e.P5_CD_GH_PRE_APPROVED_CODE_SHA===trust.reviewedCodeSha&&
     ["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].every(k=>policy[k]===trust[k]);
