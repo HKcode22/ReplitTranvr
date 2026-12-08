@@ -357,17 +357,31 @@ const P6_EXPECTED_ACTIVE_JOBS=Object.freeze({
  PRE_ENROLLMENT:[["enroll-current-signed-day",null],["enroll-current-signed-t24-day",null]],
  T24:[["current-private-native-t24","Current signed T24 packets through original Stage14 and independent V0081"]]
 });
-// Paid disarm does not disable the existing rolling nonpaid worker routes.
- // Reuse exactly the same current-main job evidence for these three lanes;
- // do not require intentionally disarmed acquisition/PRE lanes to execute.
- function p6NotificationRequirements(env){
-  const all=Object.entries(P6_EXPECTED_ACTIVE_JOBS);
-  if(env.P6_HEARTBEAT_COLLECTION_EXPECTED==="true")return all;
-  if(env.P6_HEARTBEAT_COLLECTION_EXPECTED==="false"&&env.P6_ROLLING_CONTROLLER_ENABLED==="1"&&
-     env.P6_ROLLING_DIRECT_RECOVERY_ENABLED!=="1")
-   return all.filter(([lane])=>["SOURCE","PRE_RECOVERY","DAILY_PREPARE"].includes(lane));
-  return [];
- }
+// Paid disarm is not evidence that separately configured nonpaid PRE jobs
+// were skipped. Observe their actual current-main outcomes when their own
+// repository-level job/schedule predicates admit the existing relay wake.
+// These are notification requirements only: no protected arm, STOP, rights,
+// worker admission, calendar, or paid authority is altered.
+function p6NotificationRequirements(env){
+ const all=Object.entries(P6_EXPECTED_ACTIVE_JOBS);
+ if(env.P6_HEARTBEAT_COLLECTION_EXPECTED==="true")return all;
+ if(env.P6_HEARTBEAT_COLLECTION_EXPECTED!=="false"||env.P6_ROLLING_CONTROLLER_ENABLED!=="1"||
+    env.P6_ROLLING_DIRECT_RECOVERY_ENABLED==="1")return [];
+ const selected=all.filter(([lane])=>["SOURCE","PRE_RECOVERY","DAILY_PREPARE"].includes(lane));
+ if(env.P5_CD_GH_PRE_SCHEDULE_ENABLED==="1")
+  selected.push(["PRE",P6_EXPECTED_ACTIVE_JOBS.PRE]);
+ // Enrollment has two independently gated jobs in a shared workflow.
+ const enrollment=P6_EXPECTED_ACTIVE_JOBS.PRE_ENROLLMENT.filter(([job])=>{
+  const horizon=job==="enroll-current-signed-day"?"LATER":"T24";
+  return env["P6_PRIVATE_"+horizon+"_ENROLL_ENABLED"]==="1"&&
+   env["P6_PRIVATE_"+horizon+"_ENROLL_SCHEDULE_ENABLED"]==="1";
+ });
+ if(enrollment.length)selected.push(["PRE_ENROLLMENT",enrollment]);
+ if(env.P6_PRIVATE_T24_EXECUTION_ENABLED==="1"&&env.P5_CD_GH_T24_SCHEDULE_ENABLED==="1"&&
+    env.P5_T24_AUTO_DISPATCH_ENABLED!=="true")
+  selected.push(["T24",P6_EXPECTED_ACTIVE_JOBS.T24]);
+ return selected;
+}
 /** Six-slot EARLY_DRAW handover: a verified first-parent execution is
  * historical evidence only. Wait no longer than the first existing relay
  * slot after a cutover (10..40 minutes of each four-hour UTC block + two
