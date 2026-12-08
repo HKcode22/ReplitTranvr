@@ -36,7 +36,7 @@ function fixture(lane,event="schedule"){
   GITHUB_REF:"refs/heads/main",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-later-enrollment.yml@refs/heads/main",
   GITHUB_EVENT_NAME:event,GITHUB_ACTOR:"HKcode22",GITHUB_TRIGGERING_ACTOR:"HKcode22",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:head,
   P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head,P5_CD_GH_PRE_APPROVED_CODE_SHA:reviewed,
-  V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
+  V39_PHASE6_PROCESS_ARMED:"0",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
   P5_CD_GH_PRE_MODE:"PHASE6_APPROVED",P5_CD_GH_PHASE5_CANARY_APPROVED:"0",V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",
   ADB_AUTO_COLLECT:"0",P5_CD_GH_PRE_STOP:"0",P5_CD_GH_PRE_ARMED:"1",P5_CD_GH_PREPARE_ARMED:"1",P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED:"1",
   P5_CD_GH_PREPARE_CONFIRM:"REGISTER_ONE_ALREADY_BOUND_SOURCE_FLIGHT_NO_PROVIDER",
@@ -83,7 +83,7 @@ for(const [i,lane] of ["LATER","T24"].entries()){
    {P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:"invalid"},{V39_P5_RIGHTS_SHA256:"f".repeat(64)},
    {GITHUB_RUN_ATTEMPT:"2"},{GITHUB_REF:"refs/heads/other"},{GITHUB_WORKFLOW_REF:"other"},
    {GITHUB_EVENT_NAME:"pull_request"},{GITHUB_EVENT_NAME:"workflow_dispatch"},
-   {V39_PHASE6_PROCESS_ARMED:""},{V39_PHASE6_OWNER_APPROVED:"1"},
+   {V39_PHASE6_PROCESS_ARMED:""},
    {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{P6_PRIVATE_POST_PARENT_ENABLED:"true"},
    {P6_PRIVATE_POST_PARENT_ENABLED:""},{P5_AUTO_SOURCE_DISPATCH_ENABLED:"true"},
    {P5_POST_AUTO_DISPATCH_ENABLED:"true"},{P5_CD_GH_PRE_STOP:"1"},
@@ -160,7 +160,7 @@ for(const lane of ["LATER","T24"]){
     {GITHUB_RUN_ATTEMPT:"2"},{P5_CD_GH_PRE_STOP:"1"},{P6_PRIVATE_POST_PARENT_ENABLED:"true"},
     {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{P5_CD_GH_PRE_ROSTER_SHA256:rights},
     {P5_CD_GH_QUEUED_T24_EXECUTE:"1"},{P5_V39_PREPARE_DATABASE_URL:"test"},
-    {P5_CD_GH_PRIVATE_DAY:"1"},{RAPIDAPI_KEY:"test"},{V39_PHASE6_OWNER_APPROVED:"1"},
+    {P5_CD_GH_PRIVATE_DAY:"1"},{RAPIDAPI_KEY:"test"},
     {P6_NONPAID_DAILY_POLICY_SHA256:rights}])assert.equal(executeApproved({...e,...delta},lane),false,JSON.stringify(delta));
   const refused=run(gate,{...e,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:approval});
   assert.equal(refused.status,2);assert.match(refused.stderr,/HOLD_P6_PRE_ADMISSION .*SCOPED_APPROVAL_BINDING_MISMATCH/);
@@ -227,7 +227,7 @@ test("current conditional successor commitment commissions exact effective polic
    for(const delta of [{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head},{P6_PHASE5B_DERIVATION_EXECUTABLE_SHA:head},
     {P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-preservation.commitment.v2:"+predecessor},
     {P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-preservation.commitment.v2:"+baseSha},
-    {P6_INDEPENDENT_NONPAID_PRE_APPROVAL:bind("preservation")},{P5_CD_GH_PRE_STOP:"1"},{V39_PHASE6_OWNER_APPROVED:"1"},
+    {P6_INDEPENDENT_NONPAID_PRE_APPROVAL:bind("preservation")},{P5_CD_GH_PRE_STOP:"1"},
     {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{GITHUB_RUN_ATTEMPT:"2"},{DATABASE_URL:"SENSITIVE_SENTINEL"}]){
     const refused=run(gate,{...next,...delta});
     assert.equal(refused.status,2,JSON.stringify(Object.keys(delta)));
@@ -246,7 +246,7 @@ test("current conditional successor commitment commissions exact effective polic
    assert.equal(judge({...derived.env,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:bind("enroll")},lane),!executing);
    assert.equal(judge({...derived.env,P5_CD_GH_PRE_STOP:"1"},lane),false);
    assert.equal(judge({...derived.env,P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},lane),false);
-   assert.equal(judge({...derived.env,V39_PHASE6_OWNER_APPROVED:"1"},lane),false);
+   for(const v of ["0","1","","retired"])assert.equal(judge({...derived.env,V39_PHASE6_OWNER_APPROVED:v},lane),true);
    assert.equal(judge({...derived.env,P6_NONPAID_DAILY_POLICY_BASE64:base.toString("base64")},lane),false);
    assert.equal(run(gate,{...e,P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256:"a".repeat(64)}).status,2);
    assert.equal(judge({...original,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:bind("preservation",policyCommit("daily","successor",digest))},lane),false);
@@ -263,7 +263,6 @@ test("all four real shell gates identify the exact protected predicates without 
     [{P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"SECRET_SENTINEL"},"SCOPED_APPROVAL_BINDING_MISMATCH"],
     [{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"b".repeat(40)},"RUNTIME_EXECUTABLE_PIN"],
     [{GITHUB_WORKFLOW_REF:"SECRET_SENTINEL"},"GITHUB_WORKFLOW_REF"],
-    [{V39_PHASE6_OWNER_APPROVED:"SECRET_SENTINEL"},"V39_PHASE6_OWNER_APPROVED"],
     [{P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:"SECRET_SENTINEL"},"STABLE_TRUST_"],
     [{P6_NONPAID_DAILY_POLICY_SHA256:manifest},"DAILY_POLICY_BYTES_DRIFT"],
     [{P5_CD_GH_PRE_APPROVED_CODE_SHA:"b".repeat(40)},"PRE_REVIEWED_CODE"],
@@ -279,4 +278,25 @@ test("all four real shell gates identify the exact protected predicates without 
    }
   }
  }
+});
+
+test("S023/S026 removes the paid-owner flag from all four actual no-provider PRE gates",()=>{
+ for(const [i,lane] of ["LATER","T24"].entries()){
+  for(const mode of ["enroll","execute"]){
+   const e=mode==="enroll"?fixture(lane):executionFixture(lane);
+   const gate=mode==="enroll"?gates[i]:actualExecutionShell(lane);
+   assert.equal(Object.hasOwn(e,"V39_PHASE6_OWNER_APPROVED"),false);
+   for(const env of [e,...["0","1","","retired"].map(value=>({...e,V39_PHASE6_OWNER_APPROVED:value}))]){
+    assert.equal(inspect(env,lane,mode).admitted,true);
+    const x=run(gate,env);assert.equal(x.status,0,x.stderr);
+    for(const delta of [{P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{P6_PRIVATE_POST_PARENT_ENABLED:"true"},
+      {P5_AUTO_SOURCE_DISPATCH_ENABLED:"true"},{P5_POST_AUTO_DISPATCH_ENABLED:"true"},
+      {P5_CD_GH_PRE_STOP:"1"},{RAPIDAPI_KEY:"forbidden"},{P6_INDEPENDENT_NONPAID_PRE_APPROVAL:""},{GITHUB_RUN_ATTEMPT:"2"}]){
+     const y=run(gate,{...env,...delta});assert.equal(y.status,2,JSON.stringify(delta));
+    }
+   }
+  }
+ }
+ for(const path of [".github/workflows/phase6-private-later-enrollment.yml",".github/workflows/phase5-cd-github-bounded-pre-tick.yml",".github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml"])
+  assert(!readFileSync(path,"utf8").includes("secrets.V39_PHASE6_OWNER_APPROVED"));
 });

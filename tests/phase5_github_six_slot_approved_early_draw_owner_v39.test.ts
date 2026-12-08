@@ -45,7 +45,7 @@ const paused=()=>({...env(),GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"
  GITHUB_TRIGGERING_ACTOR:"HKcode22",P5_EARLY_DRAW_MANUAL_CONFIRM:P5_EARLY_DRAW_PAUSED_CONFIRM,
  V39_P5_APPROVED_CODE_SHA:"9c9cddb1aaeb04934d94af2937ee158e6d991f6c",
  P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"e".repeat(40),P5_EARLY_DRAW_REVIEWED_MAIN:"e".repeat(40),
- P5_EARLY_DRAW_REQUESTED_DAY:"1",V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0",
+ P5_EARLY_DRAW_REQUESTED_DAY:"1",V39_PHASE6_PROCESS_ARMED:"0",
  P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",
  P6_PRIVATE_POST_PARENT_ENABLED:"false",P5_AUTO_SOURCE_DISPATCH_ENABLED:"false",P5_POST_AUTO_DISPATCH_ENABLED:"false"});
 const autoPaused=()=>({...paused(),GITHUB_EVENT_NAME:"schedule",P5_EARLY_DRAW_MANUAL_CONFIRM:"",
@@ -58,7 +58,7 @@ describe("one real-time GitHub clock owner reuses existing early selector",()=>{
    expect(parseP5GitHubApprovedEarlyDrawContext(e)).toMatchObject({requestedPausedDay:null,drawAuthority:"APPROVED_NONPAID_SCHEDULE_DRAW_ONLY"});
    for(const bad of [
     {P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false"},{P6_NONPAID_SOURCE_SCHEDULE_ENABLED:""},
-    {V39_PHASE6_OWNER_APPROVED:"1"},{V39_PHASE6_PROCESS_ARMED:""},
+    {V39_PHASE6_PROCESS_ARMED:""},
     {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{P6_PRIVATE_POST_PARENT_ENABLED:"true"},
     {P5_AUTO_SOURCE_DISPATCH_ENABLED:"true"},{P5_POST_AUTO_DISPATCH_ENABLED:"true"},
     {P5_EARLY_DRAW_REQUESTED_DAY:"2"},{P5_EARLY_DRAW_REVIEWED_MAIN:"e".repeat(40)},
@@ -123,7 +123,6 @@ describe("one real-time GitHub clock owner reuses existing early selector",()=>{
    [{V39_PHASE5_FREEZE_SIGNED:"0"},"SIGNED_FREEZE_REQUIRED"],
    [{V39_PHASE5_SOURCE_RIGHTS_APPROVED:"0"},"SOURCE_RIGHTS_APPROVAL_REQUIRED"],
    [{V39_PHASE6_PROCESS_ARMED:""},"PAID_ARM_NOT_CONFIRMED_OFF"],
-   [{V39_PHASE6_OWNER_APPROVED:"1"},"GLOBAL_PAID_OWNER_APPROVAL_NOT_OFF"],
    [{V39_P5_APPROVED_CODE_SHA:"f".repeat(40)},"REVIEWED_EXECUTABLE_MISMATCH"],
    [{P6_PRIVATE_POST_PARENT_ENABLED:"true"},"BROAD_ROUTES_NOT_PAUSED"],
    [{V39_P5_MANIFEST_SHA256:"private-invalid-pin"},"FROZEN_STUDY_PINS_REQUIRED"],
@@ -149,11 +148,21 @@ describe("one real-time GitHub clock owner reuses existing early selector",()=>{
  it("S026/C009 admits exact owner manual nonpaid draw only with original signed scope and all paid routes paused",()=>{
   const p=paused();
   expect(parseP5GitHubApprovedEarlyDrawContext(p)).toMatchObject({requestedPausedDay:1,manifest:h("d")});
+  for(const e of [p,autoPaused(),{...autoPaused(),GITHUB_EVENT_NAME:"workflow_dispatch",P5_EARLY_DRAW_MANUAL_CONFIRM:P5_EARLY_DRAW_CYCLE_CONFIRM}]){
+   expect(Object.hasOwn(e,"V39_PHASE6_OWNER_APPROVED")).toBe(false);
+   for(const v of ["0","1","","retired"]){
+    const legacy={...e,V39_PHASE6_OWNER_APPROVED:v};
+    expect(planP5EarlyDrawWorkflow(legacy).active).toBe(true);
+    expect(planP5EarlyDrawWorkflow({...legacy,P6_PRIVATE_POST_PARENT_ENABLED:"true"}).active).toBe(false);
+    expect(planP5EarlyDrawWorkflow({...legacy,RAPIDAPI_KEY:"forbidden"}).active).toBe(false);
+    expect(planP5EarlyDrawWorkflow({...legacy,V39_P5_EARLY_DRAW_OWNER_APPROVED:"0"}).active).toBe(false);
+   }
+  }
   for(const bad of [
    {GITHUB_EVENT_NAME:"schedule"},{GITHUB_ACTOR:"other"},{GITHUB_TRIGGERING_ACTOR:"other"},
    {P5_EARLY_DRAW_REVIEWED_MAIN:"f".repeat(40)},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"f".repeat(40)},
    {P5_EARLY_DRAW_REQUESTED_DAY:"0"},{P5_EARLY_DRAW_REQUESTED_DAY:"01"},{P5_EARLY_DRAW_REQUESTED_DAY:"32"},
-   {V39_PHASE6_PROCESS_ARMED:"1"},{V39_PHASE6_OWNER_APPROVED:"1"},
+   {V39_PHASE6_PROCESS_ARMED:"1"},
    {P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true"},{P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},
    {P6_PRIVATE_POST_PARENT_ENABLED:"true"},{P5_AUTO_SOURCE_DISPATCH_ENABLED:"true"},{P5_POST_AUTO_DISPATCH_ENABLED:"true"},
    {V39_PHASE5_FREEZE_SIGNED:"0"},{V39_PHASE5_SOURCE_RIGHTS_APPROVED:"0"},{V39_P5_EARLY_DRAW_OWNER_APPROVED:"0"},

@@ -116,7 +116,7 @@ test("complete synthetic protected T24 startup with the actual 31 checked-in cal
  const nonpaidPolicy=Buffer.from(JSON.stringify({...JSON.parse(policy.toString("utf8")),approvedCodeSha:reviewed}));
  const nonpaidDigest=digest(nonpaidPolicy);
  const nonpaid={...complete,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml@refs/heads/main",
-  V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0",
+  V39_PHASE6_PROCESS_ARMED:"0",
   P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
   P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:code,P5_CD_GH_PRE_APPROVED_CODE_SHA:reviewed,P5_CD_GH_CODE_LINEAGE_VERIFIED:code+":"+reviewed,
   P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify({...trust,reviewedCodeSha:reviewed})).toString("base64"),

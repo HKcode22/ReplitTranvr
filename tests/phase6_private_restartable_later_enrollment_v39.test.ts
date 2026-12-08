@@ -177,7 +177,7 @@ describe("independent nonpaid PREPARE admission through actual role gate",()=>{
   const current={...env(),GITHUB_EVENT_NAME:"schedule",
    GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-later-enrollment.yml@refs/heads/main",
    P5_CD_GH_PRE_MODE:"PHASE6_APPROVED",P5_CD_GH_PHASE5_CANARY_APPROVED:"0",
-   V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE6_OWNER_APPROVED:"0",V39_PHASE6_PROCESS_ARMED:"0",
+   V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE6_PROCESS_ARMED:"0",
    P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
    P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:code,P5_CD_GH_PRE_APPROVED_CODE_SHA:reviewed,
    P5_CD_GH_CODE_LINEAGE_VERIFIED:code+":"+reviewed,V39_P5_RELEASE_SHA256:h,
