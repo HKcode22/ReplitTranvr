@@ -5,6 +5,7 @@
  */
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {isP6IndependentNonpaidPreEnrollmentApproved} from "./phase6IndependentNonpaidPreEnrollment_v39.mjs";
 const SHA=/^[a-f0-9]{64}$/;
 const h=b=>createHash("sha256").update(b).digest("hex");
 const hold=s=>{throw Error("HOLD_P6_LATER_CALENDAR_"+s);};
@@ -73,7 +74,9 @@ function loadCalendar(env,trust,read,horizonMode,executionMode){
  if(!["LATER","T24"].includes(horizonMode))hold("INVALID_CALENDAR_HORIZON");
  const selectedOffsets=horizonMode==="T24"?{"T-24h":86400000}:offsets;
  if((horizonMode==="T24"?env.P6_PRIVATE_T24_ENROLL_SCHEDULE_ENABLED:env.P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED)!=="1"||(executionMode==="LATER"?!isP6CurrentPreTrigger(env):executionMode==="T24"?!isP6CurrentT24Trigger(env):executionMode==="ENROLL"?!isP6CurrentEnrollmentDispatch(env,horizonMode):env.GITHUB_EVENT_NAME!=="schedule"||!!env.P6_PRIVATE_CURRENT_PRE_DISPATCH_CONFIRM||!!env.P6_PRIVATE_CURRENT_T24_DISPATCH_CONFIRM)||
-    env.V39_PHASE5_FREEZE_SIGNED!=="1"||env.V39_PHASE6_PROCESS_ARMED!=="1"||
+    env.V39_PHASE5_FREEZE_SIGNED!=="1"||
+    (env.V39_PHASE6_PROCESS_ARMED!=="1"&&!((executionMode===null||executionMode==="ENROLL")&&
+     isP6IndependentNonpaidPreEnrollmentApproved(env,horizonMode)))||
     (horizonMode==="T24"?env.P6_PRIVATE_T24_RUN_DAYS:env.P6_PRIVATE_LATER_RUN_DAYS)||env.P6_NONPAID_DAILY_POLICY_BASE64?.length>50000)
   hold("EXPLICIT_SCHEDULE_SCOPE_REQUIRED");
  const wire=env.P6_NONPAID_DAILY_POLICY_BASE64??"";

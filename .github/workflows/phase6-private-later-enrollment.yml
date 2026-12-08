@@ -24,6 +24,10 @@ on:
       - 'tests/phase6_stored_source_native_candidate_audit_v39.test.ts'
       - 'server/lib/disruption/phase5CdGithubPrepareRegistrationGate_v39.ts'
       - 'server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs'
+      - 'server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs'
+      - 'server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.d.mts'
+      - 'tests/phase6_independent_nonpaid_pre_enrollment_v39.test.mjs'
+      - 'scripts/v39_phase5b_conditional_policy_derivation_v39.mjs'
       - '.github/workflows/phase6-private-later-enrollment.yml'
       - 'tests/phase6_private_restartable_later_enrollment_v39.test.ts'
 permissions:
@@ -46,6 +50,7 @@ jobs:
         with:
           node-version: '20'
           cache: npm
+      - run: node --test tests/phase6_independent_nonpaid_pre_enrollment_v39.test.mjs
       - run: npm ci --include=dev --no-audit --no-fund
       - run: npx --no-install vitest run tests/phase6_private_restartable_later_enrollment_v39.test.ts tests/phase5_cd_github_prepare_source_registration_offline_v39.test.ts tests/phase6_private_later_queue_roster_v39.test.ts tests/phase6_stored_source_native_candidate_audit_v39.test.ts
   enroll-current-signed-day:
@@ -78,6 +83,12 @@ jobs:
       V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
       V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
       V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+      V39_PHASE6_OWNER_APPROVED: ${{ secrets.V39_PHASE6_OWNER_APPROVED }}
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+      P5_AUTO_SOURCE_DISPATCH_ENABLED: ${{ vars.P5_AUTO_SOURCE_DISPATCH_ENABLED }}
+      P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED }}
+      P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL }}
       V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
       V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
       V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
@@ -112,10 +123,13 @@ jobs:
           test "$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = 1 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE5_SOURCE_RIGHTS_APPROVED >&2; exit 2; }
           test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = 1 || { echo HOLD_P6_LITERAL_GATE_P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED >&2; exit 2; }
           test "$GITHUB_RUN_ATTEMPT" = 1 || { echo HOLD_P6_LITERAL_GATE_GITHUB_RUN_ATTEMPT >&2; exit 2; }
-          # Same existing PHASE6_APPROVED runtime arm requirement, diagnosed before dependencies.
-          # Keep the explicit historical manual PHASE5_CANARY path unchanged.
-          if [[ "$P5_CD_GH_PRE_MODE" == PHASE6_APPROVED ]]; then
-            test "$V39_PHASE6_PROCESS_ARMED" = 1 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2; }
+          # Preserve the original armed/canary path. Independently reviewed
+          # current enrollment checks the effective policy before DB access.
+          if [[ "$P5_CD_GH_PRE_MODE" == PHASE6_APPROVED && "$V39_PHASE6_PROCESS_ARMED" != 1 ]]; then
+            if [[ "$V39_PHASE6_PROCESS_ARMED" != 0 || -z "${P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL:-}" ]] ||
+               ! node --input-type=module -e 'import {deriveP6ConditionalRuntimeEnvironment as derive} from "./scripts/v39_phase5b_conditional_policy_derivation_v39.mjs"; import {isP6IndependentNonpaidPreEnrollmentApproved as admitted} from "./server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs"; try { if (!admitted(derive(process.env, "scripts/v39_phase6_private_later_restartable_enrollment_v39.ts").env,"LATER")) process.exitCode=2; } catch { process.exitCode=2; }'; then
+              echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2
+            fi
           fi
       - uses: actions/setup-node@v4
         with:
@@ -154,6 +168,12 @@ jobs:
       V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
       V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
       V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+      V39_PHASE6_OWNER_APPROVED: ${{ secrets.V39_PHASE6_OWNER_APPROVED }}
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+      P5_AUTO_SOURCE_DISPATCH_ENABLED: ${{ vars.P5_AUTO_SOURCE_DISPATCH_ENABLED }}
+      P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED }}
+      P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL }}
       V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
       V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
       V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
@@ -190,10 +210,13 @@ jobs:
           test "$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = 1 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE5_SOURCE_RIGHTS_APPROVED >&2; exit 2; }
           test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = 1 || { echo HOLD_P6_LITERAL_GATE_P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED >&2; exit 2; }
           test "$GITHUB_RUN_ATTEMPT" = 1 || { echo HOLD_P6_LITERAL_GATE_GITHUB_RUN_ATTEMPT >&2; exit 2; }
-          # Same existing PHASE6_APPROVED runtime arm requirement, diagnosed before dependencies.
-          # Keep the explicit historical manual PHASE5_CANARY path unchanged.
-          if [[ "$P5_CD_GH_PRE_MODE" == PHASE6_APPROVED ]]; then
-            test "$V39_PHASE6_PROCESS_ARMED" = 1 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2; }
+          # Preserve the original armed/canary path. Independently reviewed
+          # current enrollment checks the effective policy before DB access.
+          if [[ "$P5_CD_GH_PRE_MODE" == PHASE6_APPROVED && "$V39_PHASE6_PROCESS_ARMED" != 1 ]]; then
+            if [[ "$V39_PHASE6_PROCESS_ARMED" != 0 || -z "${P6_INDEPENDENT_NONPAID_PRE_ENROLL_APPROVAL:-}" ]] ||
+               ! node --input-type=module -e 'import {deriveP6ConditionalRuntimeEnvironment as derive} from "./scripts/v39_phase5b_conditional_policy_derivation_v39.mjs"; import {isP6IndependentNonpaidPreEnrollmentApproved as admitted} from "./server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs"; try { if (!admitted(derive(process.env, "scripts/v39_phase6_private_t24_restartable_enrollment_v39.mjs").env,"T24")) process.exitCode=2; } catch { process.exitCode=2; }'; then
+              echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2
+            fi
           fi
           test "$P5_CD_GH_T24_PREPARE_APPROVED" = 1 || { echo HOLD_P6_LITERAL_GATE_P5_CD_GH_T24_PREPARE_APPROVED >&2; exit 2; }
           test "$P5_CD_GH_T24_WITNESS_APPROVED" = 1 || { echo HOLD_P6_LITERAL_GATE_P5_CD_GH_T24_WITNESS_APPROVED >&2; exit 2; }
