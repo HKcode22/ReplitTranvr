@@ -227,10 +227,9 @@ jobs:
               test "$P5_CD_GH_PHASE5_CANARY_APPROVED" != 1 || { echo HOLD_P6_LITERAL_GATE_P5_CD_GH_PHASE5_CANARY_APPROVED >&2; exit 2; }
               test "$V39_PHASE5_FREEZE_SIGNED" = 1 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE5_FREEZE_SIGNED >&2; exit 2; }
               if [[ "$V39_PHASE6_PROCESS_ARMED" != 1 ]]; then
-                if [[ "$V39_PHASE6_PROCESS_ARMED" != 0 || -z "${P6_INDEPENDENT_NONPAID_PRE_APPROVAL:-}" ]] ||
-                   ! node --input-type=module -e 'import {deriveP6ConditionalRuntimeEnvironment as derive} from "./scripts/v39_phase5b_conditional_policy_derivation_v39.mjs"; import {isP6IndependentNonpaidPreExecutionApproved as admitted} from "./server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs"; try { if (!admitted(derive(process.env, "scripts/v39_phase6_private_current_later_pre_schedule_v39.ts").env,"LATER")) process.exitCode=2; } catch { process.exitCode=2; }'; then
-                  echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2
-                fi
+                test "$V39_PHASE6_PROCESS_ARMED" = 0 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2; }
+                test -n "${P6_INDEPENDENT_NONPAID_PRE_APPROVAL:-}" || { echo HOLD_P6_PRE_ADMISSION_SCOPED_APPROVAL_MISSING >&2; exit 2; }
+                node --input-type=module -e 'import {inspectP6IndependentNonpaidPrePreflight as inspect} from "./server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs"; const r=inspect(process.env,"LATER","execute"); if(!r.admitted){console.error("HOLD_P6_PRE_ADMISSION "+r.reasons.join(","));process.exitCode=2;}else console.log("INDEPENDENT_NONPAID_PRE_PREFLIGHT_ADMITTED");'
               fi
               ;;
             *)

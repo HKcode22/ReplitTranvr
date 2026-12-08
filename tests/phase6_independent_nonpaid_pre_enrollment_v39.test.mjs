@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {buildConditionalDailyBytes,policyCommit,deriveP6ConditionalRuntimeEnvironment} from "../scripts/v39_phase5b_conditional_policy_derivation_v39.mjs";
-import {isP6IndependentNonpaidPreEnrollmentApproved as admitted,isP6IndependentNonpaidPreExecutionApproved as executeApproved,createP6IndependentNonpaidT24SingletonEnv as singleton} from "../server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs";
+import {isP6IndependentNonpaidPreEnrollmentApproved as admitted,isP6IndependentNonpaidPreExecutionApproved as executeApproved,createP6IndependentNonpaidT24SingletonEnv as singleton,inspectP6IndependentNonpaidPreAdmission as inspect,inspectP6IndependentNonpaidPrePreflight as preflight} from "../server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs";
 import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR as reviewed} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
 import {loadP6LaterCalendarWindows,loadP6CurrentEnrollmentCalendarWindows,loadP6CurrentPreCalendarWindows,loadP6CurrentT24CalendarWindows,selectP6LaterCalendarDueDays} from "../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs";
 
@@ -71,7 +71,7 @@ for(const [i,lane] of ["LATER","T24"].entries()){
   assert.equal(run(gates[i],{...e,V39_PHASE6_PROCESS_ARMED:"1",P6_INDEPENDENT_NONPAID_PRE_APPROVAL:""}).status,0);
   const refusal=run(gates[i],{...e,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:""});
   assert.equal(refusal.status,2);
-  assert.equal(refusal.stderr.trim(),"HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED");
+  assert.equal(refusal.stderr.trim(),"HOLD_P6_PRE_ADMISSION_SCOPED_APPROVAL_MISSING");
   assert.equal(run(gates[i],{...e,P5_CD_GH_PRE_STOP:"1"}).status,2);
  });
  test(lane+" refuses mixed paid scope, stale review, policy drift, arbitrary day, replay, or credentials",()=>{
@@ -163,7 +163,7 @@ for(const lane of ["LATER","T24"]){
     {P5_CD_GH_PRIVATE_DAY:"1"},{RAPIDAPI_KEY:"test"},{V39_PHASE6_OWNER_APPROVED:"1"},
     {P6_NONPAID_DAILY_POLICY_SHA256:rights}])assert.equal(executeApproved({...e,...delta},lane),false,JSON.stringify(delta));
   const refused=run(gate,{...e,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:approval});
-  assert.equal(refused.status,2);assert.match(refused.stderr,/HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED/);
+  assert.equal(refused.status,2);assert.match(refused.stderr,/HOLD_P6_PRE_ADMISSION .*SCOPED_APPROVAL_BINDING_MISMATCH/);
  });
 }
 test("T24 private singleton cannot be supplied as an environment or replayed by copying",()=>{
@@ -216,6 +216,26 @@ test("current conditional successor commitment commissions exact effective polic
    assert.equal(derived.env.P6_NONPAID_DAILY_POLICY_SHA256,effectiveSha);
    assert.equal(judge(derived.env,lane),true);
    const actual=run(gate,e);assert.equal(actual.status,0,actual.stderr);
+   // One operational scope for this exact independently reviewed policy,
+   // with the separately owner-adopted executable pin still exact.
+   const scope="v39.nonpaid-pre-preservation.commitment.v2:"+successor;
+   const stable={...e,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:scope};
+   assert.equal(run(gate,stable).status,0);
+   const nextHead="c".repeat(40);
+   const next={...stable,GITHUB_SHA:nextHead,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:nextHead,P6_PHASE5B_DERIVATION_EXECUTABLE_SHA:nextHead};
+   assert.equal(run(gate,next).status,0);
+   for(const delta of [{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:head},{P6_PHASE5B_DERIVATION_EXECUTABLE_SHA:head},
+    {P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-preservation.commitment.v2:"+predecessor},
+    {P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-preservation.commitment.v2:"+baseSha},
+    {P6_INDEPENDENT_NONPAID_PRE_APPROVAL:bind("preservation")},{P5_CD_GH_PRE_STOP:"1"},{V39_PHASE6_OWNER_APPROVED:"1"},
+    {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{GITHUB_RUN_ATTEMPT:"2"},{DATABASE_URL:"SENSITIVE_SENTINEL"}]){
+    const refused=run(gate,{...next,...delta});
+    assert.equal(refused.status,2,JSON.stringify(Object.keys(delta)));
+    assert(!refused.stderr.includes("SENSITIVE_SENTINEL"));
+   }
+   assert.equal(preflight({...next,P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256:"a".repeat(64)},lane,executing?"execute":"enroll").reasons[0],"CONDITIONAL_DERIVATION_SUCCESSOR");
+   assert.equal(preflight({...next,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"SENSITIVE_SENTINEL"},lane,executing?"execute":"enroll").reasons.includes("SCOPED_APPROVAL_BINDING_MISMATCH"),true);
+   assert.equal(judge({...derived.env,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-enroll.commitment.v2:"+successor},lane),!executing);
    for(const bad of [bind("preservation",predecessor),bind("preservation",baseSha),
      bind("preservation",effectiveSha),bind("preservation","0".repeat(64)),
      bind("preservation").replace(head,"b".repeat(40)),"1",""]){
@@ -230,6 +250,33 @@ test("current conditional successor commitment commissions exact effective polic
    assert.equal(judge({...derived.env,P6_NONPAID_DAILY_POLICY_BASE64:base.toString("base64")},lane),false);
    assert.equal(run(gate,{...e,P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256:"a".repeat(64)}).status,2);
    assert.equal(judge({...original,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:bind("preservation",policyCommit("daily","successor",digest))},lane),false);
+  }
+ }
+});
+
+test("all four real shell gates identify the exact protected predicates without logging values",()=>{
+ for(const [i,lane] of ["LATER","T24"].entries()){
+  for(const mode of ["enroll","execute"]){
+   const e=mode==="enroll"?fixture(lane):executionFixture(lane);
+   const gate=mode==="enroll"?gates[i]:actualExecutionShell(lane);
+   for(const [delta,reason] of [
+    [{P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"SECRET_SENTINEL"},"SCOPED_APPROVAL_BINDING_MISMATCH"],
+    [{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"b".repeat(40)},"RUNTIME_EXECUTABLE_PIN"],
+    [{GITHUB_WORKFLOW_REF:"SECRET_SENTINEL"},"GITHUB_WORKFLOW_REF"],
+    [{V39_PHASE6_OWNER_APPROVED:"SECRET_SENTINEL"},"V39_PHASE6_OWNER_APPROVED"],
+    [{P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:"SECRET_SENTINEL"},"STABLE_TRUST_"],
+    [{P6_NONPAID_DAILY_POLICY_SHA256:manifest},"DAILY_POLICY_BYTES_DRIFT"],
+    [{P5_CD_GH_PRE_APPROVED_CODE_SHA:"b".repeat(40)},"PRE_REVIEWED_CODE"],
+    [{RAPIDAPI_KEY:"SECRET_SENTINEL"},"FORBIDDEN_RAPIDAPI_KEY"]
+   ]){
+    const r=inspect({...e,...delta},lane,mode);
+    assert.equal(r.admitted,false);
+    assert(r.reasons.some(x=>x.startsWith(reason)),JSON.stringify(r));
+    const x=run(gate,{...e,...delta});
+    assert.equal(x.status,2);
+    assert(x.stderr.includes(reason),x.stderr);
+    assert(!x.stderr.includes("SECRET_SENTINEL"));
+   }
   }
  }
 });
