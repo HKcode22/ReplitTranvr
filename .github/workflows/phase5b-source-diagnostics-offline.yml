@@ -65,6 +65,8 @@ on:
       - 'server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts'
       - 'server/lib/disruption/phase5CdGithubPreReleaseGate_v39.ts'
       - 'server/lib/disruption/phase5CdGithubPrepareRegistrationGate_v39.ts'
+      - 'server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs'
+      - 'tests/phase6_independent_nonpaid_pre_enrollment_v39.test.mjs'
       - 'server/lib/disruption/phase5AmendmentEFidsOriginalFeatureCompiler_v39.ts'
       - 'tests/phase5_amendment_e_real_fids_original_feature_compiler_v39.test.ts'
       - 'tests/phase5_conditional_bound_source_review_v39.test.ts'
