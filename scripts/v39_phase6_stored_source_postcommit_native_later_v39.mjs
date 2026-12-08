@@ -621,6 +621,35 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
   await Promise.allSettled([publisher.end(),reader.end(),pre.end()]);
  }
 }
+// Fixed-code diagnostics only. Do not print arbitrary nested errors, SQL,
+// policy bytes, private keys, URLs, query identities or database messages.
+const P7_NATIVE_READINESS_DIAGNOSTICS=new Set([
+ "HOLD_P7_PRE_POLICY_COMMISSION_NO_DIRECT_TABLE_OR_OTHER_FUNCTION_GRANTS",
+ "HOLD_P7_PRE_POLICY_COMMISSION_PRE_ROLE_SCOPE",
+ "HOLD_P7_PRE_POLICY_COMMISSION_RESTRICTED_ACTUAL_WRITER",
+ "HOLD_P7_PRE_POLICY_COMMISSION_CONTRACT_PROFILE",
+ "HOLD_P7_PRE_POLICY_COMMISSION_RESEARCH_EXPIRY",
+ "HOLD_P7_PRE_POLICY_COMMISSION_EMPTY_STRUCTURAL_PROBE",
+ "HOLD_P7_PRE_POLICY_COMMISSION_EXACT_FIELD_AND_TARGET_REVIEW",
+ "HOLD_P7_PRE_POLICY_COMMISSION_NATIVE_REFERENCE_ROUTE",
+ "HOLD_P7_PRE_POLICY_COMMISSION_NATIVE_TRANSFORM_ROUTE",
+ "HOLD_P7_PRE_POLICY_COMMISSION_CLOCK",
+ "HOLD_P7_PROTECTED_PRE_RESOLVER_MISSING_POLICY",
+ "HOLD_P7_PROTECTED_PRE_RESOLVER_POLICY_ENCODING",
+ "HOLD_P7_PROTECTED_PRE_RESOLVER_UNCOMMISSIONED_POLICY",
+ "HOLD_P7_PROTECTED_PRE_RESOLVER_TLS",
+ "HOLD_P7_PROTECTED_PRE_RESOLVER_ROLE",
+ "HOLD_P7_PROTECTED_PRE_RESOLVER_DISTINCT_TLS_READER",
+ "HOLD_P7_PRIVATE_REVIEW_TRANSPORT_PROTECTED_STUDY",
+ "HOLD_P7_PRIVATE_REVIEW_TRANSPORT_RESTRICTED_URL",
+ "HOLD_P7_PRIVATE_REVIEW_TRANSPORT_RESTRICTED_TLS",
+ "HOLD_P7_LOCAL_PRE_HANDOFF_PROTECTED_NO_PROVIDER_SCOPE",
+ "HOLD_P7_LOCAL_PRE_HANDOFF_PRIVATE_SOCKET_DIRECTORY"
+]);
+export function redactP6NativeLaterRuntimeFailure(e){
+ const s=String(e?.message??"");
+ return /^HOLD_(?:P6|P5)_[A-Z0-9_]+$/.test(s)||P7_NATIVE_READINESS_DIAGNOSTICS.has(s)?s:"HOLD_P6_NATIVE_LATER_RUNTIME_REDACTED_NO_REPLAY";
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
   const env=process.env;
@@ -657,5 +686,5 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   else if(process.argv.length===2)console.log(JSON.stringify(await runP6NativeLaterRuntime(env,port)));
   else hold("EXACT_MODE");
  }
- catch(e){const s=String(e?.message??"");console.error(/^HOLD_(?:P6|P5)_[A-Z0-9_]+$/.test(s)?s:"HOLD_P6_NATIVE_LATER_RUNTIME_REDACTED_NO_REPLAY");process.exitCode=2;}
+ catch(e){console.error(redactP6NativeLaterRuntimeFailure(e));process.exitCode=2;}
 }

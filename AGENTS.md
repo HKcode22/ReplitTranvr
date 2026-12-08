@@ -1,5 +1,9 @@
 # ReplitTranvr — standing operator/tool boundary
 
+## December 8 — SOURCE resumption and operator explanations
+Record owner-authorized existing-scope resumption and actual scientific evidence in [Phase 6B checkpoint](data-collection/phase6b/checkpoints/2026-12-08_1310_PST_SOURCE_RESUMPTION_AND_SCIENTIFIC_BASELINE.md). Explain technical terms accessibly; distinguish implemented, CI-tested, deployed, actual execution, actual preserved data, and acceptance. Report actual counts and signed UTC/Pacific slot clocks, not speculative success. Prefer existing restricted hosted readbacks and necessary owner-only shell commands, not new broad credentials or repeated approvals. Preserve genuine rights, independent review, original clock, budget, no replay, STOP, retention and exact release pins; do not interrupt an eligible collection solely to merge documentation.
+
+
 ## December 8 — owner removes redundant paid-owner dependency from nonpaid workers (S023/S026)
 The owner expressly supersedes the redundant requirement that `V39_PHASE6_OWNER_APPROVED` be off for separately commissioned current nonpaid PRE enrollment/execution and existing authorized early draw. Remove its predicate and secret injection from those routes, not replace it with another toggle or forced literal. The existing explicit scoped PRE policy approval, dedicated draw approval, exact executable, paid process disarm and paid parent isolation for disarmed lanes, no provider/general DB credentials, STOP, rights, actual signed calendar, restricted roles, clock, cutoff, custody and no-replay checks remain. This is not paid GO; do not delete applicable paid acquisition authority or retroactively relax scientific rules. Existing fixed no-provider diagnostic literals are not a live secret dependency. No policy recommissioning for compatible executable adoption.
 

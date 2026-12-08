@@ -838,7 +838,7 @@ test('T213 existing V0116 real-PG16 workflow runs on stacked review PRs, with ex
 test('T216 all F/S ID and operational-science separation from canonical source',()=>{
  const s=readFileSync(new URL('../data-collection/phase5b/SIMPLIFICATION_REGISTER.md',import.meta.url),'utf8');
  const c=buildFullFsEngineeringCensus(matrix,s),md=renderFullFsEngineeringCensusMarkdown(c);
- assert.deepEqual(c.counts,{failureFamilies:60,closed:24,notClosed:36,operationalOpen:13,scientificDeferred:23,simplificationFamilies:38});
+ assert.deepEqual(c.counts,{failureFamilies:61,closed:24,notClosed:37,operationalOpen:13,scientificDeferred:24,simplificationFamilies:38});
  assert.deepEqual(c.operationalOpenIds,['F007','F008','F011','F015','F016','F021','F023','F034','F036','F037','F041','F048','F054']);
  assert.equal(c.productionAdoptionVerified,false);assert.equal(c.scientificAcceptanceVerified,false);
  assert.equal(c.providerCalls,0);assert.equal(c.databaseReads,0);assert.equal(c.githubMutations,0);
