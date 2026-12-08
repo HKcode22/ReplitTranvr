@@ -23,6 +23,8 @@ on:
       - 'scripts/v39_phase6_private_current_t24_worker_v39.mjs'
       - 'server/lib/disruption/phase6PrivateT24QueueRouting_v39.mjs'
       - 'server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs'
+      - 'server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs'
+      - 'tests/phase6_independent_nonpaid_pre_enrollment_v39.test.mjs'
       - 'tests/phase6_private_current_t24_worker_v39.test.mjs'
       - 'scripts/v39_phase6_committed_t24_witness_custody_v39.mjs'
       - 'tests/phase6_committed_t24_witness_custody_v39.test.mjs'

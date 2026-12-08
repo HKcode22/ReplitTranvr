@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
+import {buildConditionalDailyBytes,policyCommit,deriveP6ConditionalRuntimeEnvironment} from "../scripts/v39_phase5b_conditional_policy_derivation_v39.mjs";
 import {isP6IndependentNonpaidPreEnrollmentApproved as admitted,isP6IndependentNonpaidPreExecutionApproved as executeApproved,createP6IndependentNonpaidT24SingletonEnv as singleton} from "../server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs";
 import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR as reviewed} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
 import {loadP6LaterCalendarWindows,loadP6CurrentEnrollmentCalendarWindows,loadP6CurrentPreCalendarWindows,loadP6CurrentT24CalendarWindows,selectP6LaterCalendarDueDays} from "../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs";
@@ -173,4 +174,62 @@ test("T24 private singleton cannot be supplied as an environment or replayed by 
  assert.throws(()=>singleton(local,rights),/INDEPENDENT_NONPAID_SCOPE/);
  assert.throws(()=>singleton(executionFixture("LATER"),rights),/INDEPENDENT_NONPAID_SCOPE/);
  local.P5_CD_GH_PRE_ROSTER_SHA256=manifest;assert.equal(executeApproved(local,"T24"),false);
+});
+
+/** Existing reviewed successor commitment is non-secret. No raw policy
+ * digest or bytes need leave owner-protected custody to commission.
+ * Exercise the actual derivation wrapper, all four shell gates, and the
+ * same protected runtime predicates. No provider or production data. */
+test("current conditional successor commitment commissions exact effective policy only",()=>{
+ const base=Buffer.from(JSON.stringify({...JSON.parse(policy.toString("utf8")),
+  nativeLaterReview:{selectedTConfig:{semanticsEvidenceSha256:manifest},dayAppendPolicy:{}}}));
+ const baseSha=hash(base),fp="1".repeat(64);
+ const review={schema:"v39.phase5b.prospective-conditional-commissioning-commitment-review.v1",
+  ownerDelegatedTechnicalScopeReviewed:true,protocolSha256:"2".repeat(64),externalContentUseReviewSha256:"3".repeat(64),
+  manifestSha256:manifest,rightsSha256:rights,basePolicyCommitmentSha256:"4".repeat(64),
+  firstEligibleRunDayIndex:5,effectiveUtc:"2035-01-01T00:00:00.000Z",validUntilUtc:"2035-03-01T00:00:00.000Z",
+  standaloneNoT24ProtocolSha256:null};
+ const reviewBytes=Buffer.from(JSON.stringify(review));
+ const effective=buildConditionalDailyBytes(JSON.parse(base.toString("utf8")),review,fp,baseSha);
+ const effectiveSha=hash(effective),successor=policyCommit("daily","successor",effectiveSha);
+ const predecessor=policyCommit("daily","predecessor",baseSha);
+ const recipe={schema:"v39.phase5b.conditional-derivation-recipe.v1",reviewSha256:hash(reviewBytes),
+  basePolicyCommitmentSha256:review.basePolicyCommitmentSha256,candidateCommitmentSha256:"5".repeat(64),
+  commitments:{daily:{predecessor,successor},
+   signing:{predecessor:"6".repeat(64),successor:"7".repeat(64)},transport:{predecessor:"8".repeat(64),successor:"9".repeat(64)}}};
+ const approvalBytes=Buffer.from(JSON.stringify({schema:"v39.phase5b.conditional-derivation-approval.v1",
+  reviewBase64:reviewBytes.toString("base64"),recipe,recipeSha256:hash(JSON.stringify(recipe))}));
+ const bind=(scope,pin=successor)=>"v39.nonpaid-pre-"+scope+".commitment.v1:"+head+":"+pin;
+ const rawInputs={P6_NONPAID_DAILY_POLICY_BASE64:base.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:baseSha,
+  P6_PHASE5B_DERIVATION_APPROVAL_BASE64:approvalBytes.toString("base64"),P6_PHASE5B_DERIVATION_EXECUTABLE_SHA:head,
+  P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256:fp};
+ for(const [i,lane] of ["LATER","T24"].entries()){
+  for(const executing of [false,true]){
+   const original=executing?executionFixture(lane):fixture(lane);
+   const e={...original,...rawInputs,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:bind("preservation")};
+   const target=executing?(lane==="T24"?"scripts/v39_phase6_private_current_t24_worker_v39.mjs":"scripts/v39_phase6_private_current_later_pre_schedule_v39.ts"):
+    (lane==="T24"?"scripts/v39_phase6_private_t24_restartable_enrollment_v39.mjs":"scripts/v39_phase6_private_later_restartable_enrollment_v39.ts");
+   const judge=executing?executeApproved:admitted;
+   const gate=executing?actualExecutionShell(lane):gates[i];
+   const derived=deriveP6ConditionalRuntimeEnvironment(e,target);
+   assert.equal(derived.derived,true);
+   assert.equal(derived.env.P6_NONPAID_DAILY_POLICY_SHA256,effectiveSha);
+   assert.equal(judge(derived.env,lane),true);
+   const actual=run(gate,e);assert.equal(actual.status,0,actual.stderr);
+   for(const bad of [bind("preservation",predecessor),bind("preservation",baseSha),
+     bind("preservation",effectiveSha),bind("preservation","0".repeat(64)),
+     bind("preservation").replace(head,"b".repeat(40)),"1",""]){
+    const rejected={...e,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:bad};
+    assert.equal(judge({...derived.env,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:bad},lane),false);
+    assert.equal(run(gate,rejected).status,2);
+   }
+   assert.equal(judge({...derived.env,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:bind("enroll")},lane),!executing);
+   assert.equal(judge({...derived.env,P5_CD_GH_PRE_STOP:"1"},lane),false);
+   assert.equal(judge({...derived.env,P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},lane),false);
+   assert.equal(judge({...derived.env,V39_PHASE6_OWNER_APPROVED:"1"},lane),false);
+   assert.equal(judge({...derived.env,P6_NONPAID_DAILY_POLICY_BASE64:base.toString("base64")},lane),false);
+   assert.equal(run(gate,{...e,P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256:"a".repeat(64)}).status,2);
+   assert.equal(judge({...original,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:bind("preservation",policyCommit("daily","successor",digest))},lane),false);
+  }
+ }
 });

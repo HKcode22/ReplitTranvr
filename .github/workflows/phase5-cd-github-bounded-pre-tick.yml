@@ -33,6 +33,8 @@ on:
     paths:
       - 'server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs'
       - 'server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs'
+      - 'server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs'
+      - 'tests/phase6_independent_nonpaid_pre_enrollment_v39.test.mjs'
       - 'scripts/v39_phase6_private_current_later_pre_schedule_v39.ts'
       - 'tests/phase6_private_current_pre_scope_v39.test.ts'
       - 'server/lib/disruption/phase6SameNeonEndpoint_v39.ts'
