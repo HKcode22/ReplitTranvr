@@ -4,6 +4,8 @@
 
 The project includes a live-capable application, original V3.9 aviation scientific records, evidence receipts, scripts and tests.
 
+**[Governing Documents — single current entry point](Governing%20Documents/README.md)** · [Phase 5B consolidated program](Governing%20Documents/PHASE_5B.md) · [Phase 6B governance](data-collection/phase6b/GOVERNING_DOCUMENT.md) · [Tiers](Governing%20Documents/Tiers/README.md). The older Study Hub and dated navigation below remain compatibility/history; use the new hub first.
+
 **[START HERE — V3.9 Study Hub: Plan, Log and Ledger](data-collection/STUDY_HUB.md)**. Also see the [simple guide](data-collection/START_HERE.md), [folder explanation](data-collection/FOLDER_GUIDE.md), and [advanced navigation](data-collection/README.md).
 
 ## Find a document quickly

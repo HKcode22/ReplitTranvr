@@ -1,5 +1,7 @@
 # Phase 5B / Phase 6 authority and reading order
 
+**Current single navigation hub: [Governing Documents](../../Governing%20Documents/README.md), [Phase 5B consolidated program](../../Governing%20Documents/PHASE_5B.md), and [Tiers](../../Governing%20Documents/Tiers/README.md).** This established index remains a compatibility and authority crosswalk, not a competing set of live instructions.
+
 **December 7 owner direction — Phase 5B/6B:** read the [Phase 5B flexibility decision](../phase5b/2026-12-07_PHASE6B_FLEXIBLE_COLLECTION_AND_REPAIR_DECISION.md) and [Phase 6B governing document](../phase6b/GOVERNING_DOCUMENT.md) for operational continuity, risk-based scoped live repairs, prospective successive cycles and incremental Phase 7. These supersede blanket optional-change freeze/one-cycle-only planning, not the original signed scientific/rights/budget/STOP/retention or exact protected/owner promotion authority. Implementation and separately reviewed future scope remain distinct.
 
 **Current controlling operational amendment (December 6):** read the [owner-adopted Gate 0.5 / Replit independence amendment](V3.9_DataCollectPlan_CURRENT.md#december-6-2026-pacific--owner-adopted-operational-amendment-retire-the-historical-gate-05-receiver-prerequisite) before historical gate-order instructions. It changes operational dependencies for the existing REST route, not the historical signed study, scientific acceptance or paid authorization.
