@@ -1,5 +1,7 @@
 # Phase5B scientific preservation recovery goal
 
+**Current consolidated governing program: [Phase 5B](../../Governing%20Documents/PHASE_5B.md)** — all existing S scopes, prospective scientific flexibility, no duplicate owner confirmation, and continuous scoped engineering; original detailed goals and dated evidence below remain available.
+
 ## December 7 — owner Phase 5B flexibility and Phase 6B continuous collection direction
 
 Apply the [Phase 5B flexibility decision](2026-12-07_PHASE6B_FLEXIBLE_COLLECTION_AND_REPAIR_DECISION.md) and [Phase 6B governing document](../phase6b/GOVERNING_DOCUMENT.md). Continue original eligible data collection and repair concurrently where compatible; replace the blanket optional-change freeze with risk-based scoped repair, preserving actual STOP and exact owner-controlled adoption. Plan separately reviewed prospective cycles beyond original 31 days and iterative Phase 7 before total collection ends; original signed study/20/5/6 split and missed data remain intact. Do not wait for future-cycle adoption or all F families to close before independently admitted original collection. No new scientific approval, paid GO or implementation completion follows from this direction.

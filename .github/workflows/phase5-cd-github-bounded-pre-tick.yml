@@ -161,6 +161,13 @@ jobs:
       V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
       V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
       V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+      V39_PHASE6_OWNER_APPROVED: ${{ secrets.V39_PHASE6_OWNER_APPROVED }}
+      P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
+      P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
+      P5_AUTO_SOURCE_DISPATCH_ENABLED: ${{ vars.P5_AUTO_SOURCE_DISPATCH_ENABLED }}
+      P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED }}
+      P6_INDEPENDENT_NONPAID_PRE_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_APPROVAL }}
+      P5_CD_GH_PRE_SCHEDULE_ENABLED: ${{ vars.P5_CD_GH_PRE_SCHEDULE_ENABLED }}
       V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
       P5_CD_GH_PROSPECTIVE_PRE_TIMING_ENABLED: ${{ vars.P5_CD_GH_PRE_MODE == 'PHASE6_APPROVED' && vars.P5_CD_GH_PROSPECTIVE_PRE_TIMING_ENABLED || '' }}
       P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_BASE64: ${{ vars.P5_CD_GH_PRE_MODE == 'PHASE6_APPROVED' && secrets.P5_CD_GH_PROSPECTIVE_PRE_TIMING_POLICY_BASE64 || '' }}
@@ -217,7 +224,12 @@ jobs:
             PHASE6_APPROVED)
               test "$P5_CD_GH_PHASE5_CANARY_APPROVED" != 1 || { echo HOLD_P6_LITERAL_GATE_P5_CD_GH_PHASE5_CANARY_APPROVED >&2; exit 2; }
               test "$V39_PHASE5_FREEZE_SIGNED" = 1 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE5_FREEZE_SIGNED >&2; exit 2; }
-              test "$V39_PHASE6_PROCESS_ARMED" = 1 || { echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2; }
+              if [[ "$V39_PHASE6_PROCESS_ARMED" != 1 ]]; then
+                if [[ "$V39_PHASE6_PROCESS_ARMED" != 0 || -z "${P6_INDEPENDENT_NONPAID_PRE_APPROVAL:-}" ]] ||
+                   ! node --input-type=module -e 'import {deriveP6ConditionalRuntimeEnvironment as derive} from "./scripts/v39_phase5b_conditional_policy_derivation_v39.mjs"; import {isP6IndependentNonpaidPreExecutionApproved as admitted} from "./server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs"; try { if (!admitted(derive(process.env, "scripts/v39_phase6_private_current_later_pre_schedule_v39.ts").env,"LATER")) process.exitCode=2; } catch { process.exitCode=2; }'; then
+                  echo HOLD_P6_LITERAL_GATE_V39_PHASE6_PROCESS_ARMED >&2; exit 2
+                fi
+              fi
               ;;
             *)
               echo HOLD_CD_GH_NO_EXPLICIT_VALID_PHASE5_CANARY_OR_PHASE6_MODE

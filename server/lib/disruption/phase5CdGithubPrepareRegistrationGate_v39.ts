@@ -7,6 +7,7 @@
  */
 import {readP5CdStandaloneLaterProtocol,readP5CdConditionalPreScope,type P5CdGithubPreRelease}
  from "./phase5CdGithubPreReleaseGate_v39";
+import {isP6IndependentNonpaidPreEnrollmentApproved} from "./phase6IndependentNonpaidPreEnrollment_v39.mjs";
 const SHA=/^[0-9a-f]{40}$/;
 const HASH=/^[0-9a-f]{64}$/;
 const ACK="REGISTER_ONE_ALREADY_BOUND_SOURCE_FLIGHT_NO_PROVIDER";
@@ -28,7 +29,7 @@ function requireP5CdGithubPrepareScopeInternal(
   env.V39_PHASE5_FREEZE_SIGNED!=="1";
  const phase6=env.P5_CD_GH_PRE_MODE==="PHASE6_APPROVED"&&
   env.P5_CD_GH_PHASE5_CANARY_APPROVED!=="1"&&
-  env.V39_PHASE6_PROCESS_ARMED==="1"&&
+  (env.V39_PHASE6_PROCESS_ARMED==="1"||(privateDay&&isP6IndependentNonpaidPreEnrollmentApproved(env)))&&
   env.V39_PHASE5_FREEZE_SIGNED==="1";
  if((!canary&&!phase6)||
     env.GITHUB_ACTIONS!=="true"||

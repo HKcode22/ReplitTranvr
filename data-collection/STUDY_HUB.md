@@ -2,6 +2,8 @@
 
 # V3.9 Study Hub — the three core scientific documents
 
+**Current entry point: [Governing Documents](../Governing%20Documents/README.md).** The original three core documents below remain canonical at their paths. Dated Gate3 status and older navigation below are historical, not current execution instructions.
+
 Read these **together, in order**. Their original scientific bytes, recorded SHA identities, and historical paths remain unchanged.
 
 | Order | Document | Why to read it |

@@ -1,0 +1,55 @@
+# Governing Documents
+
+**Single entry point for Travnr's scientific design, engineering implementation, legal/custody boundaries, operational simplification, continuous collection and iterative model development.** Owner-directed December 7, 2026 Pacific. This folder organizes existing authorities; it does not create another release gate or replace signed bytes. Canonical source files remain at their established paths because historic receipts, code, signatures, and exact build/test references depend on them. Do not copy them into new competing versions or physically relocate them without an actual dependency audit. The status of every original signed scope remains independently verifiable.
+
+## 1. Scientific design and controlling amendments
+
+| Document | Purpose / precedence |
+| --- | --- |
+| [V3.9 f.8 — original Data Collection Plan](../data-collection/plans/V3.9_DataCollectPlan_f.8.md) | Original frozen experiment, sampling, target, clock, evidence and STOP contract. Preserve exactly. |
+| [V3.9 CURRENT execution contract](../data-collection/plans/V3.9_DataCollectPlan_CURRENT.md) | Consolidated section crosswalk and adopted amendments, including December 6 retirement of obsolete Gate 0.5/Replit prerequisites. Dated launch paragraphs are historical. |
+| [Amendment lineage A/B/C/D1/D2/E](../data-collection/plans/AMENDMENT_LINEAGE_REGISTER_A_B_C_D1_D2_E_20261109.md) | Adoption and precedence; B restores scientific acceptance where it conflicts with A; proposals alone do not activate changes. |
+| [A — expedited collection](../data-collection/plans/V3.9_f.8_Gate5_Expedited_Collection_Amendment_A_20261102.md) / [B — restored scientific acceptance](../data-collection/plans/V3.9_f.8_Gate5_Amendment_B_20261102_Restore_Scientific_Acceptance.md) | Preserve original scope and genuine independent acceptance. |
+| [C — segmented source coverage](../data-collection/plans/V3.9_DataCollectPlan_f.8_Amendment_C_20261107_Segmented_Source_Coverage.md) | Original reviewed source geometry. |
+| [D1 — prospective schedule-revision target](../data-collection/plans/V3.9_DataCollectPlan_f.8_Amendment_D_20261107_Prospective_Schedule_Revision_Primary.md) / [D2 — four-HUB prospective sampling](../data-collection/plans/V3.9_DataCollectPlan_f.8_Amendment_D_20261108_Four_HUB_Prospective_Scope.md) | Distinct proposals; read exact adopted scope, not interchangeable with the C+D engineering architecture. |
+| [E — canonical traveler predictions](../data-collection/phase5/2026-11-11_AMENDMENT_E_CANONICAL_TRAVELER_PREDICTIONS_C_D_FREE_ADSB.md) / [paired observability and material limits](../data-collection/phase5/2026-11-15_AMENDMENT_E_PAIRED_OBSERVABILITY_AND_MATERIAL_LIMITS.md) | Adopted endpoint/feature regimes; actual physical outcomes and conditional schedule revision remain distinct. |
+| [November 22 scientific freeze adoption](../data-collection/phase5/evidence/2026-11-22_phase6_scientific_freeze_adoption.md) / [runtime binding and delegated review](../data-collection/phase5/evidence/2026-11-22_PHASE6_RUNTIME_BINDING_OWNER_DELEGATED_SCOPE_REVIEW.md) | Exact reviewed scope for original study. |
+| [November 10 calendar flexibility proposal](../data-collection/phase5/2026-11-10_CALENDAR_CONTINGENCY_SCIENTIFIC_FLEXIBILITY_PROPOSAL.md) | Design starting point for prospective successor cycles; historical proposal is not signed calendar mutation. |
+
+The [preserved November 9 E proposal](../data-collection/plans/PROPOSED_Amendment_E_20261109_PRESERVED_NOT_ADOPTED.md) is explicitly not adopted. The [older Phase 2 amendment proposal](../data-collection/phase2/V3.9_PHASE2_PLAN_AMENDMENT_PROPOSAL.md) and [V3.1–3.8 foundational history](../data-collection/plans/history/V3.1-3.8DataCollectFoundationalPlanHistory.md) are historical context, not current operative authority. An archived PDF is not automatically canonical.
+
+## 2. Implementation, C+D architecture and evidence
+
+| Document | Purpose |
+| --- | --- |
+| [V3.9 Implementation Log](../data-collection/implementation/V3.9_IMPLEMENTATION_LOG.md) | Original implementation plan/lifecycle record; engineering, execution and historical milestones. The current tree identifies this as the core implementation document, not a separate top-level implementation plan. |
+| [Phase 5B implementation log addendum](../data-collection/implementation/2026-11-27_PHASE5B_RECOVERY_LOG_ADDENDUM.md) / [implementation directory](../data-collection/implementation/README.md) | Recovery and other implementation scope, including separate Gate4 addenda. |
+| [C+D autonomous hybrid architecture ADR](../data-collection/phase5/2026-11-10_ADR_PHASE6_AUTONOMOUS_C_PLUS_D_HYBRID_DESIGN.md) / [owner implementation and architecture checkpoint](../data-collection/phase5/2026-11-11_C_PLUS_D_OWNER_TEACHING_AND_IMPLEMENTATION_CHECKPOINT.md) | Existing queue, worker, lease, actor and PostgreSQL architecture; prefer existing components rather than duplicates. |
+| [V0087 durable queue implementation](../data-collection/phase5/2026-11-11_V0087_REAL_DURABLE_FLIGHT_QUEUE_IMPLEMENTATION_AND_NEXT_STEPS.md) | Historical implementation rationale, not a fresh release instruction. |
+| [Original Run Reports and Evidence Ledger](../data-collection/evidence/ledgers/V3.9_RUN_REPORTS_AND_EVIDENCE.md) / [continuation ledger](../data-collection/evidence/ledgers/V3.9_RUN_REPORTS_AND_EVIDENCE2.md) | Actual recorded runs, failures, provenance and scientific evidence; preserve historical outcomes. |
+| [SOURCE enable approval ledger](../data-collection/evidence/ledgers/V3.9_PHASE6_SOURCE_ENABLE_APPROVALS.json) / [historical authorization index](../data-collection/authorizations/README.md) | Exact signed authority is scoped and prospective; a history entry is not current permission. |
+| [provider account and budget approval](../data-collection/phase5/evidence/2026-11-22_phase6_provider_account_and_budget_approval.md) / [bounded AeroDataBox terms/source-use review](../data-collection/phase5/evidence/2026-11-19_aerodatabox_bounded_published_terms_source_use_review.md) / [STOP approval](../data-collection/phase5/evidence/2026-11-22_phase6_published_and_github_stop_approval.md) | Applicable rights, ceilings and STOP; fresh operational state remains necessary. Older callback requirements apply only to the scope that still uses them; December 6 amendment controls ordinary REST. |
+| [owner risk acceptance and agent review](../data-collection/phase5/evidence/2026-11-22_owner_risk_acceptance_and_agent_review_adoption.md) / [AGENTS.md](../AGENTS.md) | Actual owner and engineering/operator boundaries; no fabricated independent review. |
+
+## 3. Packet A, Packet B, retention and Phase 7
+
+- [Packet A/B — second retention and Phase 7 derived-release boundary](../data-collection/phase5/2026-11-19_PHASE6_SECOND_RETENTION_PHASE7_DERIVED_RELEASE_PACKET.md) is the shared governing source. Packet A is operational source custody under actual rights and expiry, not permanent training storage. Packet B is separately approved genuinely derived, independently verified model/research data; preserve necessary approved feature/label dispositions without raw copying.
+- [Packet A/B field-parity audit](../data-collection/phase5/evidence/2026-11-20_packet_b_amendment_e_field_parity_audit_NO_GO.md) — retain its NO-GO status, scope and actual gap; do not mistake a validator for provider permission.
+- [Phase 7 ephemeral-source/model-release profile](../data-collection/phase5/2026-11-19_PHASE6_EPHEMERAL_SOURCE_AND_PHASE7_MODEL_RELEASE_PROFILE_DRAFT.md) and [continuous T6 target draft](../data-collection/phase5/2026-11-19_PHASE7_CONTINUOUS_T6_TARGET_CLEAN_CURRENT_MAIN_DRAFT.md) — reviewed design/draft boundaries as recorded, not blanket permission or proof of model performance.
+- [implemented retention matrix](../server/lib/disruption/retentionMatrix_v39.ts) and [retention matrix tests](../tests/retention_matrix_v39.test.ts) — actual executable retention classification, subordinate to applicable rights and policy; do not extend retention by changing labels.
+- [Phase 6B governing document](../data-collection/phase6b/GOVERNING_DOCUMENT.md) — incremental Phase 7 starts as usable lawful labeled data becomes available; don't wait for a fixed 62-day total, don't train on unknown or unavailable labels, don't tune on protected test.
+
+## 4. Phase 5B and Phase 6B
+
+- **[Phase 5B — consolidated governing simplification program](PHASE_5B.md)** — all 38 existing simplification scopes cross-referenced; scientific, operational, architectural, infrastructure, code, dependency, CI, database, tooling and human-operation simplification; clear retained invariants and measurement.
+- [Phase 6B — governing document](../data-collection/phase6b/GOVERNING_DOCUMENT.md) — continuous collection, scoped live repair, prospective additional cycles, incremental Phase 7.
+- [December 7 Phase 5B/6B flexibility decision](../data-collection/phase5b/2026-12-07_PHASE6B_FLEXIBLE_COLLECTION_AND_REPAIR_DECISION.md) — owner-adopted policy direction; actual protected approval, implementation and future signed scopes remain distinct.
+- [Scientific recovery goal](../data-collection/phase5b/SCIENTIFIC_RECOVERY_GOAL.md), [runbook](../data-collection/phase5b/RUNBOOK.md), [recovery map](../data-collection/plans/PHASE5B_PHASE6_RECOVERY_MAP_2026-11-27.md), [teammate guide](../data-collection/phase5b/PHASE5B_RECOVERY_EXPLAINED.md) — original detailed source material and history. New operational direction wins only on its expressly revised scope.
+
+## 5. Tier tracking and work management
+
+**[Tiers — one entry point](Tiers/README.md).** The existing F/I/T/C register and S register are the only authored status sources; the closure matrix and guides are supporting projections. All actual new failures go to their existing causal ID, exact run/job/step and code identity. New IDs only for genuinely distinct causal/implementation/test scopes. Do not use a second tracker or create duplicate labels to report the same recurrence.
+
+## 6. Current operation versus evidence and history
+
+Use [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413), [Phase 5B checkpoints](../data-collection/phase5b/checkpoints/), [Phase 6 checkpoints](../data-collection/phase6/checkpoints/) and [operations directory](../data-collection/operations/README.md) for dated live evidence and exact release instructions. A checkpoint is not an independent policy or perpetual authorization. Check the exact current revision, applicable CI and actual scope; no need to rerun successful unrelated tests, repeated commissioning or historical pilots. [Scientific reports](../data-collection/phase5b/reports/README.md), [research papers](../data-collection/research-papers/README.md) and [machine-evidence index](../data-collection/evidence/ARTIFACTS_START_HERE.md) remain separate from governing policy. Historical materials stay in their original locations and Git history, with [repository-maintenance records](../docs/repository-maintenance/START_HERE.md) and [folder guide](../data-collection/FOLDER_GUIDE.md) for navigation. Do not copy raw/private source, credentials, or signed artifacts into this folder.

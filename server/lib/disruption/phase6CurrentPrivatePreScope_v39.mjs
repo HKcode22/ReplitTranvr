@@ -1,4 +1,5 @@
 import {p6ReviewedPolicyMatchesRuntime} from "./phase6ReviewedRuntimeCode_v39.mjs";
+import {isP6IndependentNonpaidPreExecutionApproved} from "./phase6IndependentNonpaidPreEnrollment_v39.mjs";
 /** Ephemeral same-process authority for an actually authenticated private
  * current-day shard. No GitHub input or env setter can mint a roster pin.
  * The original protected study trust and current retained Ed25519 day index
@@ -19,7 +20,7 @@ export function assertP6CurrentPrivatePreMode(env){
     !isP6CurrentPreTrigger(env)||
     env.P5_CD_GH_PRE_MODE!=="PHASE6_APPROVED"||
     env.V39_PHASE5_FREEZE_SIGNED!=="1"||
-    env.V39_PHASE6_PROCESS_ARMED!=="1"||
+    (env.V39_PHASE6_PROCESS_ARMED!=="1"&&!isP6IndependentNonpaidPreExecutionApproved(env,"LATER"))||
     env.P5_CD_GH_PRE_STOP!=="0"||
     env.P5_CD_GH_PRE_ROSTER_SHA256||env.P5_CD_GH_PRE_ROSTER_PATH||
     env.P5_CD_GH_ROSTER_PATH||env.P5_CD_GH_PRIVATE_DAY||

@@ -1,5 +1,6 @@
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
 import {describe,it,expect,vi} from "vitest";
 import {requireP5CdGithubCurrentPrivatePreScope,requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import {runP5CdGithubPreTick,type P5CdVerifiedTaskPacket} from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
@@ -319,5 +320,38 @@ describe("S008/S037/C009 reuse the post-wait authenticated read for the first PR
     aggregateCountsMayExcludeUnknownCommits:held>0,providerCalls:0,phase6PaidGo:false});
    expect(result.status).toBe(held?"HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY":"BOUNDED_CURRENT_PRIVATE_LATER_PRE_COMPLETE");
   }finally{vi.restoreAllMocks();}
+ });
+});
+
+describe("independent nonpaid current later PRE — original authenticated context retained",()=>{
+ it("admits only the exact protected preservation scope and never synthesizes roster authority",async()=>{
+  const reviewed=P6_PHASE5B_REVIEWED_POLICY_ANCHOR,base=env();
+  const stable=JSON.parse(Buffer.from(base.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64!,"base64").toString("utf8"));
+  stable.reviewedCodeSha=reviewed;
+  const bytes=Buffer.from(JSON.stringify({schema:"v39.phase6.delegated-daily-source-review-policy.v1",
+   delegatedDailyPacketProductionApproved:true,approvedCodeSha:reviewed,manifestSha256:hash,calendarSha256:hash,releaseSha256:hash,rightsSha256:hash}));
+  const digest=createHash("sha256").update(bytes).digest("hex");
+  const e={...base,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-bounded-pre-tick.yml@refs/heads/main",
+   V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0",
+   P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",
+   P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:code,P5_CD_GH_PRE_APPROVED_CODE_SHA:reviewed,P5_CD_GH_CODE_LINEAGE_VERIFIED:code+":"+reviewed,
+   P5_CD_GH_PRE_SCHEDULE_ENABLED:"1",P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED:"1",
+   P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(stable)).toString("base64"),
+   P6_NONPAID_DAILY_POLICY_BASE64:bytes.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:digest,
+   P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-preservation.v1:"+code+":"+digest};
+  expect(requireP5CdGithubCurrentPrivatePreScope(e)).not.toHaveProperty("rosterSha256");
+  expect(()=>requireP5CdGithubPreRelease(e)).toThrow("NO_LIVE_AUTHENTICATED_ROSTER_CONTEXT");
+  const selector=sel(1),p=fakeRead(selector);
+  mock.read.mockResolvedValueOnce(p);
+  await withP6AuthenticatedCurrentPrivateRoster({client:{},env:e,selector,policy},async()=>{
+   expect(requireP5CdGithubPreRelease(e).rosterSha256).toBe(p.derivedCompatibilityRosterSha256);
+   expect(()=>requireP5CdGithubPreRelease({...e,P5_CD_GH_PRE_STOP:"1"})).toThrow();
+   expect(()=>requireP5CdGithubPreRelease({...e,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:""})).toThrow();
+  });
+  expect(()=>requireP5CdGithubPreRelease(e)).toThrow("NO_LIVE_AUTHENTICATED_ROSTER_CONTEXT");
+  for(const delta of [{P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-enroll.v1:"+code+":"+digest},
+    {P6_PRIVATE_POST_PARENT_ENABLED:"true"},{P5_CD_GH_PRIVATE_CURRENT_APPROVED:"0"},{P5_CD_GH_PRE_ROSTER_SHA256:hash},
+    {P5_CD_GH_CODE_LINEAGE_VERIFIED:"wrong"}])
+   expect(()=>requireP5CdGithubCurrentPrivatePreScope({...e,...delta})).toThrow();
  });
 });

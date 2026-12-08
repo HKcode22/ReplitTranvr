@@ -7,6 +7,7 @@
  * new work. Never replay an uncertain packet. */
 import pg from "pg";
 import {pathToFileURL} from "node:url";
+import {createP6IndependentNonpaidT24SingletonEnv} from "../server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs";
 import {readP6T24ProtectedQueueTrust,checkedP6T24TlsUrl,readP6T24RoutingClock} from "./v39_phase6_private_t24_restartable_enrollment_v39.mjs";
 import {loadP6CurrentT24CalendarWindows,selectP6LaterCalendarDueDays} from "../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs";
 import {readP6CurrentT24QueuePackets,projectP6T24QueuePackets} from "../server/lib/disruption/phase6PrivateT24QueueRouting_v39.mjs";
@@ -65,7 +66,9 @@ export function localP6T24SingletonEnv(env,projection){
     projection.roster?.entries?.length!==1||projection.files?.length!==1||
     projection.entry?.permit?.horizon!=="T-24h"||!projection.entry.witnessReview)
   hold("NO_EXACT_T24_SINGLETON_PROJECTION");
- const local={...env,P5_CD_GH_PRE_ROSTER_SHA256:projection.rosterSha256};
+ const local=env.V39_PHASE6_PROCESS_ARMED==="0"?
+  createP6IndependentNonpaidT24SingletonEnv(env,projection.rosterSha256):
+  {...env,P5_CD_GH_PRE_ROSTER_SHA256:projection.rosterSha256};
  const release=requireP5CdGithubPreRelease(local,{allowReviewedT24Witness:true});
  const packets=verifyP5CdFrozenRoster(projection.rosterBytes,projection.roster,projection.files,
   release,"T24_WITH_SEPARATE_WITNESS");
