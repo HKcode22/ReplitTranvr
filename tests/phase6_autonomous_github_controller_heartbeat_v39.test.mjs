@@ -1109,9 +1109,10 @@ test("F034/F041: two exact first-parent cutovers preserve the original early-dra
   steps:[{name:"Select max ONE genuinely due future parent under actual DB clock and existing serializable owner",status:"completed",conclusion:"success"}]};
  const head={sha:ID,committer:{date:"2026-12-08T21:43:37Z"},parents:[{sha:bridge}]};
  const middle={sha:bridge,committer:{date:"2026-12-08T20:59:27Z"},parents:[{sha:previous}]};
- const reader=({rows=[row],current=head,intermediate=middle,worker=job}={})=>async url=>{
+ const reader=({rows=[row],current=head,intermediate=middle,worker=job,links={}}={})=>async url=>{
   if(url.endsWith("/git/commits/"+ID))return current;
   if(url.endsWith("/git/commits/"+bridge))return intermediate;
+  if(url.includes("/git/commits/"))return links[url.split("/").at(-1)];
   if(url.includes("/runs/900/jobs"))return {total_count:1,jobs:[worker]};
   if(url.includes(early.workflow))return {workflow_runs:rows};
   return {workflow_runs:[]};
@@ -1140,6 +1141,27 @@ test("F034/F041: two exact first-parent cutovers preserve the original early-dra
   const x=await observe(options);
   assert.notEqual(x.EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
  }
+ // Adopting the monitoring repair itself must not recreate the alert.
+ const third="d".repeat(40),fourth="e".repeat(40),fifth="f".repeat(40);
+ const extended={sha:third,committer:{date:"2026-12-08T21:46:00Z"},parents:[{sha:bridge}]};
+ const three={...head,committer:{date:"2026-12-08T21:48:00Z"},parents:[{sha:third}]};
+ const threeObs=await observe({current:three,links:{[third]:extended}});
+ assert.equal(threeObs.EARLY_DRAW.recheckByUtc,o.EARLY_DRAW.recheckByUtc);
+ assert.equal(threeObs.EARLY_DRAW.cutoverUtc,o.EARLY_DRAW.cutoverUtc);
+ const four={...three,parents:[{sha:fourth}]};
+ const fourthLink={sha:fourth,committer:{date:"2026-12-08T21:47:00Z"},parents:[{sha:third}]};
+ const fourObs=await observe({current:four,links:{[third]:extended,[fourth]:fourthLink}});
+ assert.equal(fourObs.EARLY_DRAW.recheckByUtc,o.EARLY_DRAW.recheckByUtc);
+ const five={...three,parents:[{sha:fifth}]};
+ const fifthLink={sha:fifth,committer:{date:"2026-12-08T21:47:30Z"},parents:[{sha:fourth}]};
+ const overCap=await observe({current:five,links:{[third]:extended,[fourth]:fourthLink,[fifth]:fifthLink}});
+ assert.notEqual(overCap.EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
+ const newerNative=structuredClone(report);
+ const newerEarly=newerNative.controllerStates.find(x=>x.lane==="EARLY_DRAW");
+ newerEarly.mostRecentRun={...newerEarly.mostRecentRun,createdAtUtc:"2026-12-08T21:05:00Z",headSha:bridge,conclusion:"failure"};
+ assert.notEqual((await observe({},newerNative)).EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
+ const newerBridge=await observe({current:three,links:{[third]:extended},rows:[{...row,id:903,head_sha:third,conclusion:"failure",created_at:"2026-12-08T21:47:00Z"},row]});
+ assert.notEqual(newerBridge.EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
  const late=await observe({}, {...report,observedAtGithubRunnerUtc:"2026-12-09T00:42:00Z"});
  assert.notEqual(late.EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
 });

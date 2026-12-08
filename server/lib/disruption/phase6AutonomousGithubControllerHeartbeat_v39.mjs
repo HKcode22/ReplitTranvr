@@ -397,29 +397,30 @@ async function observeEarlyDrawHandover(c,history,env,readGithub,now){
   Number.isFinite(Date.parse(x.created_at))&&Date.parse(x.created_at)<=now&&
   now-Date.parse(x.created_at)<=c.expectedMaxGapMinutes*60000);
  if(!prior)return null;
- const commit=await readGithub(ROOT+"/git/commits/"+env.GITHUB_SHA);
- let cutover=Date.parse(commit?.committer?.date);
  const created=Date.parse(prior.created_at);
- if(commit?.sha!==env.GITHUB_SHA||!Array.isArray(commit.parents)||commit.parents.length<1||
-  !Number.isFinite(cutover)||created>=cutover||cutover>now)return null;
- // A second compatible deployment can occur before the first existing relay
- // slot. Verify exactly one additional first-parent link, not arbitrary
- // ancestry. Any intervening draw run (including failure or skip) prevents
- // the handover classification. Do not restart its deadline at the later
- // deployment or conceal a more recent attempt on the original executable.
- if(history.some(x=>x?.id!==prior.id&&x?.head_sha===prior.head_sha&&
-    Date.parse(x?.created_at)>created))return null;
- const firstParent=commit.parents[0]?.sha;
- if(firstParent!==prior.head_sha){
-  if(!SHA.test(firstParent??"")||firstParent===env.GITHUB_SHA||
-     history.some(x=>x?.head_sha===firstParent))return null;
-  const bridge=await readGithub(ROOT+"/git/commits/"+firstParent);
-  const firstCutover=Date.parse(bridge?.committer?.date);
-  if(bridge?.sha!==firstParent||!Array.isArray(bridge.parents)||
-     bridge.parents[0]?.sha!==prior.head_sha||!Number.isFinite(firstCutover)||
-     created>=firstCutover||firstCutover>=cutover)return null;
-  cutover=firstCutover;
+ // A newer native or independent attempt cannot be hidden by a prior
+ // successful worker. Keep the original absolute handover deadline.
+ if(Date.parse(c.mostRecentRun?.createdAtUtc??"")>created||
+    history.some(x=>x?.id!==prior.id&&x?.head_sha===prior.head_sha&&
+      Date.parse(x?.created_at)>created))return null;
+ // At most four exact first-parent links: enough for the observed two
+ // cutovers and a subsequent repair without resetting the original slot
+ // deadline. Never follow a side parent or an unbounded ancestry walk.
+ let expected=env.GITHUB_SHA,later=now+1,cutover,matched=false;
+ const seen=new Set();
+ for(let hop=0;hop<4;hop++){
+  const commit=await readGithub(ROOT+"/git/commits/"+expected);
+  const time=Date.parse(commit?.committer?.date);
+  if(commit?.sha!==expected||!Array.isArray(commit.parents)||!Number.isFinite(time)||
+     time<=created||time>now||time>=later)return null;
+  seen.add(expected);cutover=time;
+  const parent=commit.parents[0]?.sha;
+  if(parent===prior.head_sha){matched=true;break;}
+  if(hop===3||!SHA.test(parent??"")||seen.has(parent)||
+     history.some(x=>x?.head_sha===parent))return null;
+  expected=parent;later=time;
  }
+ if(!matched)return null;
  const block=4*3600000,base=Math.floor(cutover/block)*block;
  const firstSlot=base+(cutover>=base+40*60000?block:0);
  const until=Math.min(firstSlot+42*60000,created+c.expectedMaxGapMinutes*60000);
