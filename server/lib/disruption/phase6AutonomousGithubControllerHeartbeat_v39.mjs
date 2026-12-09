@@ -626,16 +626,21 @@ export async function observeP6IndependentDispatches(report,env,readGithub,{cloc
    }catch{/* retain the original unresolved evidence and its alert */}
   }
  }
- // Active collection: one shared bounded read-only recheck of the exact
- // current first-attempt pending siblings, not a wait per lane. Never
- // treat pending as success or substitute an older successful worker.
- if(env.P6_HEARTBEAT_COLLECTION_EXPECTED==="true"&&
-    env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED==="true"&&
-    env.P6_PRIVATE_POST_PARENT_ENABLED==="true"&&
+ // One shared bounded read-only recheck of exact pending siblings.
+ // The protected arm can stay enabled during maintenance; independent
+ // nonpaid workers continue even when both paid parent routes are false.
+ // Never interpret an absent/mixed paid configuration as this known mode.
+ const bothPaidEnabled=env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED==="true"&&env.P6_PRIVATE_POST_PARENT_ENABLED==="true";
+ const bothPaidPaused=env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED==="false"&&env.P6_PRIVATE_POST_PARENT_ENABLED==="false";
+ if(env.P6_HEARTBEAT_COLLECTION_EXPECTED==="true"&&(bothPaidEnabled||bothPaidPaused)&&
     typeof clock==="function"&&typeof wait==="function"){
   const start=clock(),started=start instanceof Date?start.getTime():NaN;
   if(Number.isFinite(started)&&started>=now){
    const pending=requirementsByLane.flatMap(([lane,requirements])=>{
+    // For maintenance, recheck only the already-selected independent
+    // nonpaid lanes. A SOURCE/POST pending or paused preparation is
+    // not promoted by this path, and remains explicitly reported.
+    if(bothPaidPaused&&(lane==="SOURCE"||(lane==="DAILY_PREPARE"&&env[DAILY_PREPARE_PAUSE_KEY]!=="true")))return [];
     const o=out[lane],c=report.controllerStates.find(x=>x.lane===lane);
     const created=Date.parse(o?.createdAtUtc??"");
     return o?.state==="INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF"&&c&&
@@ -883,16 +888,21 @@ export async function readP6GithubAutoControllerHeartbeat(
  // successful child or defer a separate actionable lane.
  const pendingBackup=primaryFidsExpiry.backup;
  const pendingCreated=Date.parse(pendingBackup.pendingCreatedAtUtc);
- if(activeNotifications.incidentCount===0&&primaryFidsExpiry.scheduledApplyEnabled&&
+ if(primaryFidsExpiry.scheduledApplyEnabled&&
     primaryFidsExpiry.approvalPinMatchesCurrentMain&&primaryFidsExpiry.separateApplyApprovalPresent&&
     ["NO_SCHEDULE_RUN_OBSERVED","NO_SCHEDULE_RUN_ON_CURRENT_MAIN","SCHEDULE_OBSERVATION_STALE"].includes(primaryFidsExpiry.state)&&
     pendingBackup.state==="BACKSTOP_CHILD_PENDING"&&Number.isFinite(pendingCreated)){
   const start=now(),started=start instanceof Date?start.getTime():NaN;
-  if(Number.isFinite(started)&&started>=Date.parse(observedAtUtc)&&
-     started>=pendingCreated&&started-pendingCreated<=120000){
-   await wait(60000);
+  const observed=Date.parse(observedAtUtc);
+  // A sibling recheck may already have supplied the bounded observation
+  // interval. Reuse it; do not delay retention evidence behind unrelated
+  // incident counts or wait once per lane. A stale/unknown clock still holds.
+  if(Number.isFinite(started)&&started>=observed&&started-observed<=120000&&
+     started>=pendingCreated&&pendingCreated<=observed+5000&&observed-pendingCreated<=120000){
+   const remaining=Math.max(0,60000-(started-observed));
+   if(remaining)await wait(remaining);
    const finish=now(),finished=finish instanceof Date?finish.getTime():NaN;
-   if(Number.isFinite(finished)&&finished>=started&&finished-started<=120000){
+   if(Number.isFinite(finished)&&finished>=started&&finished-started>=remaining&&finished-observed>=60000&&finished-observed<=120000){
     const recheckedAtUtc=finish.toISOString();
     const refreshed=await observeP6PrimaryBackup(env,readGithub,recheckedAtUtc,pendingBackup);
     primaryFidsExpiry.backup={...refreshed,pendingRecheck:{
