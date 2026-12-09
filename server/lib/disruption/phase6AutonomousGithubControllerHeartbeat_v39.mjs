@@ -626,6 +626,57 @@ export async function observeP6IndependentDispatches(report,env,readGithub,{cloc
    }catch{/* retain the original unresolved evidence and its alert */}
   }
  }
+ // Active collection: one shared bounded read-only recheck of the exact
+ // current first-attempt pending siblings, not a wait per lane. Never
+ // treat pending as success or substitute an older successful worker.
+ if(env.P6_HEARTBEAT_COLLECTION_EXPECTED==="true"&&
+    env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED==="true"&&
+    env.P6_PRIVATE_POST_PARENT_ENABLED==="true"&&
+    typeof clock==="function"&&typeof wait==="function"){
+  const start=clock(),started=start instanceof Date?start.getTime():NaN;
+  if(Number.isFinite(started)&&started>=now){
+   const pending=requirementsByLane.flatMap(([lane,requirements])=>{
+    const o=out[lane],c=report.controllerStates.find(x=>x.lane===lane);
+    const created=Date.parse(o?.createdAtUtc??"");
+    return o?.state==="INDEPENDENT_WORKER_RECENT_PENDING_NOT_EXECUTION_PROOF"&&c&&
+     ["queued","in_progress","waiting","requested","pending"].includes(o.pendingStatus)&&
+     Number.isFinite(created)&&started>=created&&started-created<=10*60000&&
+     started-created<=c.expectedMaxGapMinutes*60000?[{lane,requirements,c,o}]:[];
+   });
+   if(pending.length){
+    for(const {o} of pending)o.pendingRecheck="SAME_RUN_TERMINAL_EVIDENCE_UNRESOLVED";
+    try{
+     await wait(60000);
+     const finish=clock(),finished=finish instanceof Date?finish.getTime():NaN;
+     if(Number.isFinite(finished)&&finished-started>=60000&&finished-started<=120000)
+      for(const {lane,requirements,c,o} of pending){
+       try{
+        const parent=await readGithub(ROOT+"/actions/runs/"+o.runId);
+        if(parent?.id!==o.runId||parent.created_at!==o.createdAtUtc||
+           parent.head_sha!==env.GITHUB_SHA||parent.head_branch!=="main"||
+           parent.run_attempt!==1||parent.event!=="workflow_dispatch"||
+           parent.path!==".github/workflows/"+c.workflow||parent.status!=="completed")continue;
+        if(parent.conclusion!=="success"){
+         o.pendingRecheck="SAME_RUN_TERMINAL_NON_SUCCESS";continue;
+        }
+        const body=await readGithub(ROOT+"/actions/runs/"+o.runId+"/jobs?filter=latest&per_page=50");
+        if(!completeFirstAttemptJobs(body,o.runId,env.GITHUB_SHA,50)||
+           !body.jobs.every(j=>["success","skipped"].includes(j.conclusion)))continue;
+        const exact=requirements.map(([name])=>body.jobs.filter(j=>j.name===name));
+        if(exact.some(j=>j.length!==1))continue;
+        const jobs=exact.map(j=>j[0]);
+        if(!requirements.every(([,step],i)=>jobs[i].conclusion==="success"&&
+           p6RequiredStepExecuted(jobs[i],step))||jobs.some(j=>j.steps?.some?.(s=>
+           s.status==="completed"&&!["success","skipped"].includes(s.conclusion))))continue;
+        out[lane]={state:"INDEPENDENT_WORKER_JOBS_OBSERVED_NOT_COLLECTION_PROOF",
+         runId:o.runId,createdAtUtc:o.createdAtUtc,parentConclusion:"success",jobs,
+         pendingRecheck:"SAME_RUN_TERMINAL_EVIDENCE_RECOVERED"};
+       }catch{/* exact lane remains unresolved; peers remain independent */}
+      }
+    }catch{/* no terminal inference on clock/wait failure */}
+   }
+  }
+ }
  return out;
 }
 /** Alert only on current evidence, not old schedule gaps or deliberate STOP.
