@@ -1,3 +1,4 @@
+import {readP6StandaloneActivation} from "../server/lib/disruption/phase6ConditionalStandaloneTransition_v39.mjs";
 import {sameP5ConditionalLaterReviewerScope} from "../server/lib/disruption/phase5ExternalEd25519LaterShardReviewerVerify_v39.ts";
 /** Existing SOURCE child's nonpaid follow-on. No new provider request,
  * no PRE writer or queue enrollment in this process. Read confirmed
@@ -106,7 +107,7 @@ export function admitP6ConditionalLaterReviewer(env,p,t){
  const forbidden=[v.laterReviewerFingerprintSha256,t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256,proofFp];
  if(![...forbidden,fp,d.protocolSha256,d.externalContentUseReviewSha256,d.reportedScheduleSemanticsSha256].every(k=>H.test(k??""))||
   new Set([...forbidden,fp]).size!==5||!encoded||encoded.length>5500||
-  Object.keys(d).sort().join("|")!==["schema","approved","protocolSha256","externalContentUseReviewSha256","reviewerFingerprintSha256","reportedScheduleSemanticsSha256","validFromUtc","validUntilUtc","standaloneNoT24ProtocolSha256"].sort().join("|")||
+  Object.keys(d).sort().join("|")!==["schema","approved","protocolSha256","externalContentUseReviewSha256","reviewerFingerprintSha256","reportedScheduleSemanticsSha256","validFromUtc","validUntilUtc","standaloneNoT24ProtocolSha256",...(Object.hasOwn(d,"standaloneActivation")?["standaloneActivation"]:[])].sort().join("|")||
   d.schema!=="v39.phase5.conditional-later-permit-review-delegation.v1"||d.approved!==true||d.reviewerFingerprintSha256!==fp||
   f.schema!=="v39.phase5.conditional-pre-feature-review-policy.v1"||f.approved!==true||f.rightsSha256!==t.rightsSha256||
   f.protocolSha256!==d.protocolSha256||f.externalContentUseReviewSha256!==d.externalContentUseReviewSha256||
@@ -124,7 +125,8 @@ export function admitP6ConditionalLaterReviewer(env,p,t){
  if(raw.toString("base64")!==encoded||!raw.toString("utf8").startsWith("-----BEGIN PUBLIC KEY-----"))hold("CONDITIONAL_LATER_REVIEWER_KEY_DRIFT");
  try{const key=createPublicKey(raw);if(key.asymmetricKeyType!=="ed25519"||hash(key.export({type:"spki",format:"der"}))!==fp)hold("CONDITIONAL_LATER_REVIEWER_KEY_DRIFT");}
  catch{hold("CONDITIONAL_LATER_REVIEWER_KEY_DRIFT");}
- return Object.freeze({scope,fp,publicKeyPem:raw.toString("utf8"),validFromUtc:d.validFromUtc,validUntilUtc:d.validUntilUtc,day});
+ const standaloneActivation=readP6StandaloneActivation(p);
+ return Object.freeze({scope,fp,publicKeyPem:raw.toString("utf8"),validFromUtc:d.validFromUtc,validUntilUtc:d.validUntilUtc,day,...(standaloneActivation?{standaloneActivation}:{})});
 }
 /** Existing exact source audit checks retained. The extra ROLE/key
  * credentials are limited to this follow-on step, never passed to the
@@ -140,7 +142,7 @@ export function admitP6NativeLaterRuntime(env,read,mode="committed",deferT24Publ
  const policyBytes=Buffer.from(env.P6_NONPAID_DAILY_POLICY_BASE64,"base64"),p=JSON.parse(policyBytes.toString("utf8")),v=p.nativeLaterReview;
  const t=c.trust,day=v?.dayAppendPolicy,custody=v?.t24Custody;
  const conditionalLaterReviewer=admitP6ConditionalLaterReviewer(env,p,t);
- const standaloneNoT24=H.test(conditionalLaterReviewer?.scope?.independentlyApprovedStandaloneProtocolSha256??"");
+ const standaloneNoT24=H.test(conditionalLaterReviewer?.scope?.independentlyApprovedStandaloneProtocolSha256??"")&&(!conditionalLaterReviewer.standaloneActivation||c.selector?.runDayIndex>=conditionalLaterReviewer.standaloneActivation.firstRunDayIndex);
  // A separately approved standalone path does not depend on the T24 route.
  // Readiness can defer T24 admission, and the actual follow-on does so only
  // until its immutable SOURCE identifies the horizon. T24 checks still run
@@ -251,7 +253,7 @@ export function requireP6ConditionalPreflightClock(x,clock,actorOnly){
  if(tr){
   const f=x.c?.policy?.conditionalPreFeatureReview,t=x.conditionalT24Reviewer,l=x.conditionalLaterReviewer,
    standalone=l?.scope?.independentlyApprovedStandaloneProtocolSha256;
-  const standaloneReady=H.test(standalone??"")&&standalone!==f?.protocolSha256;
+  const standaloneReady=H.test(standalone??"")&&standalone!==f?.protocolSha256&&(!l?.standaloneActivation||(day>=l.standaloneActivation.firstRunDayIndex&&clock>=l.standaloneActivation.effectiveUtc));
   if(!f||f.approved!==true||(!t&&!standaloneReady)||!l||!x.conditionalAppendApproval||
      !H.test(f.protocolSha256??"")||!H.test(f.externalContentUseReviewSha256??"")||
      (t&&(t.scope?.protocolSha256!==f.protocolSha256||t.scope?.externalContentUseReviewSha256!==f.externalContentUseReviewSha256||
@@ -261,7 +263,8 @@ export function requireP6ConditionalPreflightClock(x,clock,actorOnly){
      l.day.validFromUtc!==tr.conditionalEffectiveUtc)hold("CONDITIONAL_PRESERVATION_CHAIN_NOT_READY");
  }
  const standalone=x.conditionalLaterReviewer?.scope?.independentlyApprovedStandaloneProtocolSha256;
- const standaloneReady=H.test(standalone??"")&&standalone!==x.c?.policy?.conditionalPreFeatureReview?.protocolSha256;
+ const activation=x.conditionalLaterReviewer?.standaloneActivation;
+ const standaloneReady=H.test(standalone??"")&&standalone!==x.c?.policy?.conditionalPreFeatureReview?.protocolSha256&&(!activation||(day>=activation.firstRunDayIndex&&clock>=activation.effectiveUtc));
  if(x.conditionalT24Reviewer&&!standaloneReady&&
    (clock>=x.conditionalT24Reviewer.validUntilUtc||(!actorOnly&&clock<x.conditionalT24Reviewer.validFromUtc)))hold("CONDITIONAL_T24_REVIEWER_CLOCK");
  if(x.conditionalLaterReviewer&&(clock>=x.conditionalLaterReviewer.validUntilUtc||(!actorOnly&&clock<x.conditionalLaterReviewer.validFromUtc)))hold("CONDITIONAL_LATER_REVIEWER_CLOCK");
@@ -270,7 +273,7 @@ export function requireP6ConditionalPreflightClock(x,clock,actorOnly){
 export async function preflightP6NativeLaterRuntime(env){
  const actorOnly=env.V39_P5_CHILD_CONFIRM==="ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER";
  const x=admitP6NativeLaterRuntime(env,undefined,actorOnly?"actor-preflight":"committed");
- const standaloneNoT24=H.test(x.conditionalLaterReviewer?.scope?.independentlyApprovedStandaloneProtocolSha256??"");
+ const standaloneNoT24=H.test(x.conditionalLaterReviewer?.scope?.independentlyApprovedStandaloneProtocolSha256??"")&&(!x.conditionalLaterReviewer.standaloneActivation||x.c.selector?.runDayIndex>=x.conditionalLaterReviewer.standaloneActivation.firstRunDayIndex);
  if(!standaloneNoT24&&(x.v.nativeT24ReviewApproved!==true||x.v.independentT24WitnessProtocolReviewed!==true||x.v.reviewedWitnessOnlyRole!=="phase5_fids_t24_witness_prod_20261107"))hold("T24_WITNESS_PROTOCOL_NOT_APPROVED");
  const policy=parsePhase7ProtectedPrePolicy(env),local=p7LocalPreSocketPaths(env,false);
  const underlying=new pg.Pool({connectionString:x.preUrl,max:1,connectionTimeoutMillis:8000,query_timeout:25000,application_name:"p6_pre_spend_writer_privilege_check"});

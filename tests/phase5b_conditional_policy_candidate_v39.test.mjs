@@ -472,3 +472,76 @@ test("T232 prospective metadata preserves paired defaults and carries only an ex
  assert.throws(()=>buildP6ConditionalCommitmentReviewArtifact({...args,standaloneNoT24ProtocolSha256:digest,ownerDelegatedTechnicalScopeReviewed:false}),/SCOPE/);
  assert.throws(()=>buildP6ConditionalCommitmentReviewArtifact({...args,standaloneNoT24ProtocolSha256:digest,effectiveUtc:ordinary.preparationOpensUtc}),/WINDOW/);
 });
+
+import {previewP6StandaloneSuccessorRecipe} from "../scripts/v39_phase5b_conditional_policy_candidate_v39.mjs";
+import {p6StandaloneSourceApproved,readP6StandaloneActivation} from "../server/lib/disruption/phase6ConditionalStandaloneTransition_v39.mjs";
+test("F027/S012/S029 active paired policy admits a prospective standalone successor without changing SOURCE signing or prior T24 custody",()=>{
+ const base=p6ConditionalCommitment("base",baseDigests),{baseDigests:unused,...rest}=review;
+ const prior={...rest,schema:"v39.phase5b.prospective-conditional-commissioning-commitment-review.v1",basePolicyCommitmentSha256:base};
+ const oldBytes=buf(prior),oldSha=sha(oldBytes),paired=prepare(inputs);
+ const custody={status:"P6_ACTUAL_PROTECTED_CONDITIONAL_POLICY_CUSTODY_READONLY",prospective,observedDbClockUtc:now,basePolicyCommitmentSha256:base,
+  exactThreePolicyDigestsValidated:true,exact31PlanPinsValidated:true,canonicalNativePredecessorBytes:true,nativePolicyPresent:true,baseIntervalCoversRemainingStudy:true,publicActorsVerified:true,
+  conditionalPolicyFieldState:"ABSENT",signingOrPublishingCapabilityPresent:false,actualConditionalPolicyInstalledVerified:false,actualConditionalPreCommitVerified:false,
+  providerCalls:0,databaseWrites:0,githubWrites:0,signaturesIssued:0,phase6PaidGo:false};
+ const original=previewP6ConditionalDerivationRecipe({...inputs,custody,reviewBytes:oldBytes,reviewSha256:oldSha});
+ const approval=(x,bytes)=>buf({schema:"v39.phase5b.conditional-derivation-approval.v1",reviewBase64:bytes.toString("base64"),recipe:x.recipe,recipeSha256:x.recipeSha256}).toString("base64");
+ const activeApprovalBase64=approval(original,oldBytes),firstRunDayIndex=15;
+ const first=Math.min(...JSON.parse(reviewedPlanBytes[firstRunDayIndex-1]).templates.map(t=>Date.parse(t.scheduledRequestUtc)));
+ const opens=first-720*60000;
+ const laterProspective={runDayIndex:firstRunDayIndex,firstRequestUtc:new Date(first).toISOString(),preparationOpensUtc:new Date(opens).toISOString(),genesisAbsent:true,preparedQueryCount:0};
+ const observed=new Date(opens-3600000).toISOString(),activation={firstRunDayIndex,effectiveUtc:new Date(opens-1800000).toISOString()};
+ const next={...prior,standaloneNoT24ProtocolSha256:h("standalone distinct technical protocol"),standaloneActivation:activation};
+ const reviewBytes=buf(next),reviewSha256=sha(reviewBytes);
+ const current={...custody,prospective:laterProspective,observedDbClockUtc:observed,conditionalPolicyFieldState:"ALL_FIELDS_PRESENT_NOT_COMMISSIONED_PROOF",conditionalProtocolVarMatchesPolicy:true,conditionalMetadataEnabled:true};
+ const args={...inputs,dailyBytes:paired.privatePolicyBytes.daily,signingBytes:paired.privatePolicyBytes.signing,transportBytes:paired.privatePolicyBytes.transport,
+  custody:current,activeApprovalBase64,reviewBytes,reviewSha256};
+ const result=previewP6StandaloneSuccessorRecipe(args);
+ assert.equal(result.candidatePreview.firstEligibleRunDayIndex,15);
+ assert.equal(result.candidatePreview.previousPairedPolicyPreserved,true);
+ assert.equal(result.actualConditionalPolicyInstalledVerified,false);assert.equal(result.phase6PaidGo,false);
+ assert.equal(result.recipe.commitments.signing.successor,original.recipe.commitments.signing.successor);
+ const shared={reviewBytes,recipe:result.recipe,expectedRecipeSha256:result.recipeSha256};
+ const db=deriveP6ConditionalPolicyFromReviewedRecipe({...shared,kind:"daily",baseBytes:dailyBytes,expectedBaseSha256:baseDigests.daily,laneFingerprintSha256:fp});
+ const sb=deriveP6ConditionalPolicyFromReviewedRecipe({...shared,kind:"signing",baseBytes:signingBytes,expectedBaseSha256:baseDigests.signing});
+ const tb=deriveP6ConditionalPolicyFromReviewedRecipe({...shared,kind:"transport",baseBytes:transportBytes,expectedBaseSha256:baseDigests.transport,derivedDailyBytes:db,derivedSigningBytes:sb});
+ const policy=JSON.parse(db),old=JSON.parse(paired.privatePolicyBytes.daily),tr=deriveP6NativeT24PolicyTransition(policy);
+ assert.deepEqual(sb,paired.privatePolicyBytes.signing);
+ assert.deepEqual(policy.conditionalT24PermitReview,old.conditionalT24PermitReview);
+ assert.deepEqual(policy.nativeLaterReview.dayAppendPolicy,old.nativeLaterReview.dayAppendPolicy);
+ assert.equal(readP6StandaloneActivation(policy).previousPairedDailyPolicySha256,paired.dailySha256);
+ assert.equal(tr.previousDailyPolicySha256,baseDigests.daily);
+ assert.equal(matchesP6T24RegistryPolicyDigest({expectedT24PolicySha256:sha(db),nativeT24PolicyTransition:tr},{policySha256:paired.dailySha256,runDayIndex:14},true),true);
+ assert.equal(matchesP6T24RegistryPolicyDigest({expectedT24PolicySha256:sha(db),nativeT24PolicyTransition:tr},{policySha256:paired.dailySha256,runDayIndex:15},true),false);
+ assert.equal(matchesP6T24RegistryPolicyDigest({expectedT24PolicySha256:sha(db),nativeT24PolicyTransition:tr},{policySha256:baseDigests.daily,runDayIndex:4},false),true);
+ assert.equal(p6StandaloneSourceApproved(policy,{runDayIndex:14,plannedRequestUtc:laterProspective.firstRequestUtc}),false);
+ assert.equal(p6StandaloneSourceApproved(policy,{runDayIndex:15,plannedRequestUtc:observed}),false);
+ assert.equal(p6StandaloneSourceApproved(policy,{runDayIndex:15,plannedRequestUtc:laterProspective.firstRequestUtc}),true);
+ const tampered=structuredClone(policy);tampered.frameSha256=h("drift");
+ assert.throws(()=>readP6StandaloneActivation(tampered),/STANDALONE_PROSPECTIVE_TRANSITION/);
+ for(const wrong of [{custody:{...current,prospective:{...laterProspective,genesisAbsent:false}}},{custody:{...current,prospective:{...laterProspective,preparedQueryCount:1}}},
+  {custody:{...current,observedDbClockUtc:laterProspective.preparationOpensUtc}},{dailyBytes:Buffer.concat([args.dailyBytes,Buffer.from(" ")])}]){
+  assert.throws(()=>previewP6StandaloneSuccessorRecipe({...args,...wrong}),/HOLD_P6_CONDITIONAL_POLICY_CANDIDATE_/);
+ }
+ for(const wrong of [{...next,rightsSha256:h("changed rights")},{...next,protocolSha256:h("changed core protocol")},{...next,standaloneActivation:{...activation,firstRunDayIndex:5}}]){
+  const bytes=buf(wrong);assert.throws(()=>previewP6StandaloneSuccessorRecipe({...args,reviewBytes:bytes,reviewSha256:sha(bytes)}),/STANDALONE_SUCCESSOR_SCOPE/);
+ }
+ const all={P6_NONPAID_DAILY_POLICY_BASE64:dailyBytes.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:baseDigests.daily,
+  P6_NONPAID_SIGNING_POLICY_BASE64:signingBytes.toString("base64"),P6_NONPAID_SIGNING_POLICY_SHA256:baseDigests.signing,
+  P6_NONPAID_TRANSPORT_TRUST_BASE64:transportBytes.toString("base64"),P6_NONPAID_TRANSPORT_TRUST_SHA256:baseDigests.transport,
+  P6_PHASE5B_DERIVATION_LANE_FINGERPRINT_SHA256:fp,P6_PHASE5B_DERIVATION_EXECUTABLE_SHA:"c".repeat(40),
+  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:"c".repeat(40),
+  GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"HKcode22",P6_NONPAID_SOURCE_CONFIRM:"VERIFY_FUTURE_CONDITIONAL_POLICY_CUSTODY_NO_PROVIDER",
+  P6_PHASE5B_DERIVATION_APPROVAL_BASE64:activeApprovalBase64,P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64:reviewBytes.toString("base64"),
+  P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256:reviewSha256};
+ const full="scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
+ const pv=deriveP6ConditionalRuntimeEnvironment(all,full);
+ assert.equal(pv.env.P6_PHASE5B_STANDALONE_PREVIEW_ACTIVE_APPROVAL_BASE64,activeApprovalBase64);
+ assert.equal(pv.env.P6_NONPAID_DAILY_POLICY_SHA256,paired.dailySha256);
+ const stage={...all,P6_PHASE5B_DERIVATION_STAGED_APPROVAL_BASE64:approval(result,reviewBytes),P6_PHASE5B_CONDITIONAL_INSTALL_ACTION:CA.VERIFY_STAGED,
+  P6_PHASE5B_CONDITIONAL_EXPECTED_CANDIDATE_SHA256:result.recipe.candidateCommitmentSha256,P6_PHASE5B_CONDITIONAL_REVIEW_PROTOCOL_SHA256:next.protocolSha256};
+ const staged=deriveP6ConditionalRuntimeEnvironment(stage,full);
+ assert.equal(staged.env.P6_NONPAID_DAILY_POLICY_SHA256,sha(db));assert.equal(staged.env.P6_NONPAID_TRANSPORT_TRUST_SHA256,sha(tb));
+ assert.equal(staged.env.P6_PHASE5B_DERIVATION_READBACK_MODE,"INACTIVE_RECIPE");
+ assert.equal(staged.env.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256,undefined);
+ assert.throws(()=>deriveP6ConditionalRuntimeEnvironment({...stage,P6_NONPAID_SOURCE_CONFIRM:"",GITHUB_EVENT_NAME:"schedule"},full),/DERIVATION_RUNTIME_SCOPE/);
+});

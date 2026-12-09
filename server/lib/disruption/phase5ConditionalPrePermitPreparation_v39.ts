@@ -1,3 +1,4 @@
+import {p6StandaloneSourceApproved,readP6StandaloneActivation} from "./phase6ConditionalStandaloneTransition_v39.mjs";
 import {issueP6ConditionalPreReceiptFromActualRead} from "./phase6ConditionalScheduleReceiptProducer_v39";
 import {assertP6ConditionalPreReceiptMatchesPermit} from "./phase6ConditionalScheduleReceipts_v39";
 import type {P5ConditionalScheduleWire} from "./phase5ConditionalSignedSchedulePair_v39";
@@ -448,7 +449,7 @@ export async function issueP5ConditionalLaterSignedReviewPage(
  let p:any;try{p=JSON.parse(input.policyBytes.toString("utf8"));}catch{return hold("EXACT_CONDITIONAL_LATER_DELEGATION_REQUIRED");}
  const v=p?.nativeLaterReview,d=p?.conditionalLaterPermitReview,f=p?.conditionalPreFeatureReview,cfg=v?.selectedTConfig,day=v?.conditionalLaterDayAppendPolicy,cs=day?.conditionalLaterPreScope;
  const standalone=d?.standaloneNoT24ProtocolSha256;
- const keys=["schema","approved","protocolSha256","externalContentUseReviewSha256","reviewerFingerprintSha256","reportedScheduleSemanticsSha256","validFromUtc","validUntilUtc","standaloneNoT24ProtocolSha256"];
+ const keys=["schema","approved","protocolSha256","externalContentUseReviewSha256","reviewerFingerprintSha256","reportedScheduleSemanticsSha256","validFromUtc","validUntilUtc","standaloneNoT24ProtocolSha256",...(d&&Object.hasOwn(d,"standaloneActivation")?["standaloneActivation"]:[])];
  if(p?.schema!=="v39.phase6.delegated-daily-source-review-policy.v1"||p.delegatedDailyPacketProductionApproved!==true||
    p.approvedCodeSha!==input.expectedReviewedCodeSha||p.manifestSha256!==q.manifestSha256||p.rightsSha256!==q.rightsReviewSha256||
    p.releaseSha256!==q.reviewedReleaseSha256||p.providerContractSha256!==q.providerContractSha256||
@@ -475,10 +476,12 @@ export async function issueP5ConditionalLaterSignedReviewPage(
    time(d.validUntilUtc)>Math.min(time(v.validUntilUtc),time(day.validUntilUtc))||
    time(d.validFromUtc)>time(q.plannedRequestUtc)||time(v.builderFrozenAtUtc)>time(q.plannedRequestUtc))
   return hold("EXACT_CONDITIONAL_LATER_DELEGATION_REQUIRED");
+ readP6StandaloneActivation(p);
+ const standaloneForSource=p6StandaloneSourceApproved(p,q);
  // Bind custody authority even for an absent receipt: a caller-selected
  // alternate archive key/retention window cannot certify missingness.
  const ct=v.t24Custody,actualTrust=custody?.trust,readerLogin=input.env.P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN;
- const presenceOnly=ct==null&&actualTrust===undefined&&H.test(standalone??"")&&standalone!==scope.protocolSha256&&
+ const presenceOnly=ct==null&&actualTrust===undefined&&standaloneForSource&&
   input.env.P6_CONDITIONAL_LATER_METADATA_READ_ENABLED==="1";
  if(!/^phase6_private_reader_login_[a-z0-9_]{6,50}$/.test(readerLogin??"")||
    custody?.scope?.expectedSessionLogin!==readerLogin)return hold("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
@@ -527,14 +530,14 @@ export async function issueP5ConditionalLaterSignedReviewPage(
    const w=receipts.get(flightInstanceId);
    if(!w||w.expectedReceiptSha256!==decision.receiptSha256)return hold("LATER_WITNESS_BINDING");
    tier={reviewedT24WitnessReceipt:w.receipt};extra={expectedT24ReceiptSha256:w.expectedReceiptSha256};
-  }else if(decision.status==="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"&&H.test(standalone??"")&&now>=time(member.selectedTNativeUtc)-86400000){
+  }else if(decision.status==="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"&&standaloneForSource&&now>=time(member.selectedTNativeUtc)-86400000){
    tier={reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedProtocolSha256:standalone,
     reviewedOriginalResponseSha256:scope.expectedResponseSha256,reviewedNativeTSemanticsSha256:cfg.semanticsEvidenceSha256,
     missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",independentLaterAsOfAndMissingnessReviewAttested:true}};
    extra={separatelyApprovedStandaloneProtocolSha256:standalone};
   }else{
    if(decision.status==="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"){
-    if(!H.test(standalone??""))heldCounts.missingT24WithoutStandalone++;
+    if(!standaloneForSource)heldCounts.missingT24WithoutStandalone++;
     else heldCounts.standaloneT24NotYetDue++;
    }else heldCounts.otherWitnessHold++;
    continue;
