@@ -25,7 +25,10 @@ const UTC=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 const DOMAIN="HKcode22/ReplitTranvr:PHASE6_NATIVE_LATER_PRE_SHARD_EXTERNAL_REVIEW:v1\n";
 const AUDIENCE="HKcode22/ReplitTranvr:PHASE6_LATER_PRE_REVIEW_ONLY";
 const CONDITIONAL_DOMAIN="HKcode22/ReplitTranvr:PHASE6_CONDITIONAL_LATER_PRE_SHARD_EXTERNAL_REVIEW:v1\n";
-export type P5ConditionalLaterReviewerScope=P5ConditionalQueueScope&{independentlyApprovedStandaloneProtocolSha256?:string};
+// The cryptographic wire scope must remain exactly the two reviewed hashes
+// plus the optional separately reviewed standalone digest. Queue-only local
+// activation metadata is not a signed wire field and must not widen its type.
+export type P5ConditionalLaterReviewerScope=Pick<P5ConditionalQueueScope,"protocolSha256"|"externalContentUseReviewSha256">&{independentlyApprovedStandaloneProtocolSha256?:string};
 export function sameP5ConditionalLaterReviewerScope(a:unknown,b:unknown):boolean{
  if(!a||!b||typeof a!=="object"||typeof b!=="object"||Array.isArray(a)||Array.isArray(b))return false;
  const x=a as P5ConditionalLaterReviewerScope,y=b as P5ConditionalLaterReviewerScope;
