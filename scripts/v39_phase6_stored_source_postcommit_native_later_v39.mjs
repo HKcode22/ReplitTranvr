@@ -416,7 +416,24 @@ export function planP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIn
   proposedLaterRegistryFilePath:"data-collection/phase5/frozen/later_"+hash(JSON.stringify(["conditional",scope.source.queryDigestSha256,pageIndex,shardIndex]))+".json",
   shardIndex,observedDbClockUtc:z.observedDbClockUtc,reviewValidUntilUtc:new Date(valid).toISOString(),retentionNotAfterUtc:new Date(retention).toISOString()}};
 }
-export async function runP6NativeLaterRuntime(env,phase7ProofPort){
+export function p6NativeLaterSafeFailureClass(e, stage) {
+ const stages=["SOURCE_AUDIT","PUBLISHER_CONNECT","PUBLISHER_LOCK","OPTIONAL_WEATHER","READER_CONNECT","CONDITIONAL_T24_REVIEW","CONDITIONAL_T24_ATTACH","CONDITIONAL_T24_PUBLISH","NATIVE_T24_REVIEW","NATIVE_T24_PUBLISH","CONDITIONAL_LATER_REVIEW","CONDITIONAL_LATER_ATTACH","CONDITIONAL_LATER_PUBLISH","NATIVE_LATER_EVIDENCE","NATIVE_LATER_PUBLISH"];
+ const classes={"55P03":"LOCK_UNAVAILABLE","57014":"QUERY_CANCELLED_OR_TIMEOUT","40P01":"DEADLOCK","40001":"SERIALIZATION_FAILURE","23505":"UNIQUE_CONFLICT","23503":"FOREIGN_KEY_CONFLICT","23514":"CHECK_CONSTRAINT_FAILURE","42501":"INSUFFICIENT_PRIVILEGE","42601":"SQL_SYNTAX_FAILURE","42703":"UNDEFINED_COLUMN","42P01":"UNDEFINED_TABLE","08006":"CONNECTION_FAILURE","08003":"CONNECTION_MISSING","ETIMEDOUT":"NETWORK_TIMEOUT","ECONNRESET":"CONNECTION_RESET","ECONNREFUSED":"CONNECTION_REFUSED","EPIPE":"CONNECTION_PIPE_CLOSED"};
+ const code=typeof e?.code==="string"?e.code:"";
+ return {status:"P6_NATIVE_LATER_FAILURE_CLASS_NO_REPLAY",stage:stages.includes(stage)?stage:"UNCLASSIFIED_STAGE",failureClass:Object.hasOwn(classes,code)?classes[code]:"UNKNOWN_REDACTED",retryAuthorized:false,scientificAcceptanceCertified:false};
+}
+export async function acquireP6PublisherLockBeforeWrite(acquire){
+ try{await acquire();return 1;}
+ catch(e){
+  // PostgreSQL 55P03 is an explicit unsuccessful lock acquisition.
+  // Only this SELECT, before any registry publication, may be attempted again.
+  // Do not retry connection loss, query timeout, commit uncertainty or writes.
+  if(e?.code!=="55P03")throw e;
+ }
+ await acquire();return 2;
+}
+export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass){
+ let failureStage="SOURCE_AUDIT";
  if(typeof phase7ProofPort?.readExactPermitProofs!=="function")hold("INDEPENDENT_PRE_PROOF_PORT_NOT_COMMISSIONED");
  const x=admitP6NativeLaterRuntime(env,undefined,"committed",true),t=x.c.trust,v=x.v;
  const publisher=new pg.Client({connectionString:x.publisherUrl,connectionTimeoutMillis:8000,query_timeout:35000,
@@ -456,24 +473,29 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
   const conditionalNeeded=Boolean(handoff.horizon==="T-24h"&&conditionalT24Scope&&actual.privateConditionalSourceReview?.privateFeatureDrafts.length);
   const conditionalLaterNeeded=Boolean(handoff.horizon!=="T-24h"&&x.conditionalLaterReviewer&&actual.privateConditionalSourceReview?.privateFeatureDrafts.length);
   if(!nativeNeeded&&!conditionalNeeded&&!conditionalLaterNeeded)return {...report,sourceAuditOnly:true};
+  failureStage="PUBLISHER_CONNECT";
   await publisher.connect();await publisher.query("SET ROLE phase6_private_frozen_publisher_v39");
   // Session-scoped lock on the direct connection, not a transaction-pooler
   // connection. Serialize concurrent SOURCE follow-ons per study/day,
   // keeping the original publisher's own atomic DB/revision checks.
   const lockId=hash("P6_NATIVE_LATER:"+t.manifestSha256+":"+x.c.selector.runDayIndex).slice(0,16);
+  failureStage="PUBLISHER_LOCK";
   await publisher.query("SET lock_timeout='20s'");
-  await publisher.query("SELECT pg_advisory_lock(('x'||$1)::bit(64)::bigint)",[lockId]);
+  report.publisherLockAcquisitionAttempts=await acquireP6PublisherLockBeforeWrite(()=>
+   publisher.query("SELECT pg_advisory_lock(('x'||$1)::bit(64)::bigint)",[lockId]));
   await publisher.query("RESET lock_timeout");
 
   // Reuse genuine independently archived public weather if its reader is
   // commissioned. Unavailable/rejected optional evidence is explicitly
   // classified before signing; base PRE remains independently verified.
+  failureStage="OPTIONAL_WEATHER";
   const forbidden=[v.laterReviewerFingerprintSha256,t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256];
   if(nativeNeeded&&typeof phase7ProofPort.readReviewedWeatherArtifacts==="function"){
    features=await enrichP7NativeFeatureReviewWithNoaa({env,handoff,featureReview:features,port:phase7ProofPort,forbiddenSignerFingerprints:forbidden});
    for(const k of ["weatherArtifactCount","weatherEligibleFlightCount","weatherLateFlightCount","weatherPresentFields","weatherMissingFields","weatherAmbiguousFields"])report[k]=features[k];
    report.weatherSourceStatus=features.weatherSourceStatus;
   }else report.weatherSourceStatus="INDEPENDENT_ARCHIVE_READER_NOT_COMMISSIONED";
+  failureStage="READER_CONNECT";
   await reader.connect();await reader.query("SET ROLE phase6_private_frozen_reader_v39");
   const resolveProofs=preview=>resolveP7PublicationProofs({preview,env,port:phase7ProofPort,readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString(),forbiddenSignerFingerprints:[v.laterReviewerFingerprintSha256,t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256]});
   if(handoff.horizon==="T-24h"){
@@ -497,6 +519,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
     try{
      const pages=Math.ceil(actual.privateConditionalSourceReview.privateFeatureDrafts.length/96);
      for(let i=0;i<pages;i++){
+      failureStage="CONDITIONAL_T24_REVIEW";
       const current=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});
       const ids=selectP6ConditionalT24ReviewPage(actual,current,attempted);
       if(!ids.length)break;
@@ -508,6 +531,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
       if(!reviewedIds.length||new Set(reviewedIds).size!==reviewedIds.length||
        reviewedIds.some((id,i)=>!ids.includes(id)||(i>0&&ids.indexOf(reviewedIds[i-1])>=ids.indexOf(id))))hold("CONDITIONAL_T24_REVIEW_SUBSET");
       report.conditionalHeldCount+=ids.length-reviewedIds.length;
+      failureStage="CONDITIONAL_T24_ATTACH";
       const attached=await resolveP7ConditionalPublicationPage({pool,scope,requestedFlightIds:reviewedIds,reviewWire,
        reviewAuthority:{expectedReviewerFingerprintSha256:fp,reviewerPublicKeyPem:publicKeyPem,expectedReviewedCodeSha:t.reviewedCodeSha,forbiddenSignerFingerprints:forbidden},
        env,port:phase7ProofPort,readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString(),forbiddenSignerFingerprints:forbidden});
@@ -515,6 +539,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
       const unsigned=buildP6ConditionalT24RegistryProposal({trust,current:fresh,sourceRegistryPath:handoff.privateSourceRegistryPath,
        sourceRegistrySha256:handoff.privateOriginalDossier.sourceDayRegistrySha256,packets:attached.privateAttachedPackets,sourceExpiresAtUtc:attached.privateSourceExpiresAtUtc});
       const proposal=signP6DelegatedConditionalT24Registry({trust,current:fresh,proposal:unsigned,authority:x.authority});
+      failureStage="CONDITIONAL_T24_PUBLISH";
       const committed=await publishP6T24PrivateRegistryOnce({readerClient:reader,publisherClient:publisher,trust,proposal,expectedPublisherSessionLogin:v.expectedPublisherSessionLogin});
       report.conditionalReviewedCount+=committed.packetCount;report.conditionalCommittedShardCount++;report.insertedPrivateRows+=committed.insertedPrivateRows;
      }
@@ -524,6 +549,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
    if(!nativeNeeded)return {...report,status:"ACTUAL_SOURCE_TO_CONDITIONAL_T24_REGISTRY_NO_PAID_GO"};
    const maxPages=Math.ceil(handoff.reviewEntryCount/96);
    for(let i=0;i<maxPages;i++){
+    failureStage="NATIVE_T24_REVIEW";
     const current=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});
     const args={handoff,features,authority:x.authority,current,trust};
     const preview=buildP6DelegatedT24PrivateRegistry({...args,phase7ProofScope:{phase7ProofPreviewOnly:true}});
@@ -531,6 +557,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
     if(!proposal.packetCount){
      report.heldPages+=Number(proposal.censored>0);break;
     }
+    failureStage="NATIVE_T24_PUBLISH";
     const committed=await publishP6T24PrivateRegistryOnce({readerClient:reader,publisherClient:publisher,trust,proposal,
      expectedPublisherSessionLogin:v.expectedPublisherSessionLogin});
     report.reviewedCount+=committed.packetCount;
@@ -550,6 +577,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
    try{
     const pages=Math.ceil(actual.privateConditionalSourceReview.privateFeatureDrafts.length/96);
     for(let i=0;i<pages;i++){
+     failureStage="CONDITIONAL_LATER_REVIEW";
      const current=await readCurrent(reader,t,handoff.runDayIndex),ids=selectP6ConditionalLaterPage(actual,current,attempted);
      if(!ids.length)break;
      for(const id of ids)attempted.add(id);
@@ -559,6 +587,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
      const reviewedIds=reviewWire.page.reviews.map(e=>e.flightInstanceId);
      if(!reviewedIds.length||new Set(reviewedIds).size!==reviewedIds.length||reviewedIds.some(id=>!ids.includes(id)))hold("CONDITIONAL_LATER_REVIEW_SUBSET");
      report.conditionalHeldCount+=ids.length-reviewedIds.length;
+     failureStage="CONDITIONAL_LATER_ATTACH";
      const attached=await resolveP7ConditionalPublicationPage({pool:sourcePool,scope,requestedFlightIds:reviewedIds,reviewWire,
       reviewAuthority:{expectedReviewerFingerprintSha256:authority.fp,reviewerPublicKeyPem:authority.publicKeyPem,expectedReviewedCodeSha:t.reviewedCodeSha,
        forbiddenSignerFingerprints:forbidden,...(authority.scope.independentlyApprovedStandaloneProtocolSha256?{independentlyApprovedStandaloneProtocolSha256:authority.scope.independentlyApprovedStandaloneProtocolSha256}:{})},
@@ -567,6 +596,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
      if(!planned){report.conditionalHeldCount+=reviewedIds.length;continue;}
      const signed=signP6DelegatedConditionalLaterRegistry({page:attached,sourceRegistryBytes:planned.sourceRegistryBytes,sourceRegistry:planned.sourceRegistry,
       authority:x.authority,scope:planned.scope});
+     failureStage="CONDITIONAL_LATER_PUBLISH";
      const committed=await runP6DelegatedReviewedLaterAppend({readerClient:reader,publisherClient:publisher,trust:t,plan:signed.privatePlan,wire:signed.privateWire,
       reviewerPublicKeyPem:signed.privateReviewerPublicKeyPem,reviewerPins:signed.privateReviewerPins,
       publisherScope:{privateStoragePublicationApproved:true,adbAutoCollect:"0",phase6ProcessArmed:"0",expectedPublisherSessionLogin:v.expectedPublisherSessionLogin,
@@ -584,6 +614,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
   const pages=pageP5UnsignedNativePreReviewDossier(handoff.privateOriginalDossier).filter(p=>p.entries.some(e=>selected.has(e.source.flightInstanceId)));
   const expectedSelectedTVersion=v.selectedTConfig.milestone+":"+v.selectedTConfig.version+":"+v.selectedTConfig.artifactHash;
   for(const page of pages){
+   failureStage="NATIVE_LATER_EVIDENCE";
    const d=handoff.privateOriginalDossier;
    const evidence=await readP6PendingLaterT24EvidencePage(pool,handoff,{
     independentDossierReviewPinned:true,independentT24EvidenceReadApproved:true,existingPaidDispatchApproved:false,
@@ -606,6 +637,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
    report.unresolvedT24+=signed.unresolvedT24;
    report.lateOrRetention+=signed.lateOrRetention;
    if(!signed.signatureIssued)continue;
+   failureStage="NATIVE_LATER_PUBLISH";
    const committed=await runP6DelegatedReviewedLaterAppend({
     readerClient:reader,publisherClient:publisher,trust:t,plan:signed.privatePlan,wire:signed.privateWire,
     reviewerPublicKeyPem:signed.privateReviewerPublicKeyPem,reviewerPins:signed.privateReviewerPins,
@@ -618,6 +650,11 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort){
    if(committed.automatedDelegatedDaySignatureIssued===true)report.committedShardCount++;
   }
   return report;
+ }catch(e){
+  if(typeof onFailureClass==="function"){
+   try{onFailureClass(p6NativeLaterSafeFailureClass(e,failureStage));}catch{/* diagnostics cannot replace original failure */}
+  }
+  throw e;
  }finally{
   // Disconnect releases the session lock (including uncertain COMMIT). No
   // retry of an uncertain private write, no provider replay.
@@ -687,7 +724,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     }finally{await client.end()}
    }});
   if(process.argv.length===3&&process.argv[2]==="--preflight")console.log(JSON.stringify(await preflightP6NativeLaterRuntime(env)));
-  else if(process.argv.length===2)console.log(JSON.stringify(await runP6NativeLaterRuntime(env,port)));
+  else if(process.argv.length===2)console.log(JSON.stringify(await runP6NativeLaterRuntime(env,port,summary=>console.log(JSON.stringify(summary)))));
   else hold("EXACT_MODE");
  }
  catch(e){console.error(redactP6NativeLaterRuntimeFailure(e));process.exitCode=2;}
