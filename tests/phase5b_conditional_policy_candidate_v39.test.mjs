@@ -513,6 +513,9 @@ test("F027/S012/S029 active paired policy admits a prospective standalone succes
  assert.equal(readP6StandaloneActivation(policy).previousPairedDailyPolicySha256,paired.dailySha256);
  assert.equal(tr.previousDailyPolicySha256,baseDigests.daily);
  assert.equal(matchesP6T24RegistryPolicyDigest({expectedT24PolicySha256:sha(db),nativeT24PolicyTransition:tr},{policySha256:paired.dailySha256,runDayIndex:14},true),true);
+ assert.equal(matchesP6T24RegistryPolicyDigest({expectedT24PolicySha256:sha(db),nativeT24PolicyTransition:tr},{policySha256:paired.dailySha256,runDayIndex:14},false),true);
+ assert.equal(matchesP6T24RegistryPolicyDigest({expectedT24PolicySha256:sha(db),nativeT24PolicyTransition:tr},{policySha256:paired.dailySha256,runDayIndex:15},false),false);
+ assert.equal(matchesP6T24RegistryPolicyDigest({expectedT24PolicySha256:sha(db),nativeT24PolicyTransition:tr},{policySha256:paired.dailySha256,runDayIndex:4},true),false);
  assert.equal(matchesP6T24RegistryPolicyDigest({expectedT24PolicySha256:sha(db),nativeT24PolicyTransition:tr},{policySha256:paired.dailySha256,runDayIndex:15},true),false);
  assert.equal(matchesP6T24RegistryPolicyDigest({expectedT24PolicySha256:sha(db),nativeT24PolicyTransition:tr},{policySha256:baseDigests.daily,runDayIndex:4},false),true);
  assert.equal(p6StandaloneSourceApproved(policy,{runDayIndex:14,plannedRequestUtc:laterProspective.firstRequestUtc}),false);

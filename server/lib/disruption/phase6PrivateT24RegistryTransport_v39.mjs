@@ -62,7 +62,10 @@ export function deriveP6NativeT24PolicyTransition(policy){
 export function matchesP6T24RegistryPolicyDigest(t,r,conditional){
  if(r?.policySha256===t.expectedT24PolicySha256)return true;
  const tr=t.nativeT24PolicyTransition;
- if(conditional&&H.test(tr?.previousPairedDailyPolicySha256??"")&&r?.policySha256===tr.previousPairedDailyPolicySha256&&Number.isSafeInteger(r.runDayIndex)&&r.runDayIndex>=tr.firstConditionalRunDayIndex&&r.runDayIndex<tr.firstStandaloneRunDayIndex)return true;
+ // Both native and conditional T24 registries signed under the paired recipe
+ // retain their exact authenticated predecessor on earlier days. Conditional
+ // entries still cannot predate the original conditional commissioning.
+ if(H.test(tr?.previousPairedDailyPolicySha256??"")&&r?.policySha256===tr.previousPairedDailyPolicySha256&&Number.isSafeInteger(r.runDayIndex)&&r.runDayIndex>=1&&(!conditional||r.runDayIndex>=tr.firstConditionalRunDayIndex)&&r.runDayIndex<tr.firstStandaloneRunDayIndex)return true;
  return !conditional&&Boolean(tr)&&H.test(tr.previousDailyPolicySha256??"")&&
   r?.policySha256===tr.previousDailyPolicySha256&&Number.isSafeInteger(r.runDayIndex)&&
   r.runDayIndex>=1&&r.runDayIndex<tr.firstConditionalRunDayIndex;
