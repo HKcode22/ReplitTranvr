@@ -285,3 +285,19 @@ test("T094 freshness expiry after a real ACK retains the exact undispatched deno
  assert.equal(out.providerCallsByParent,0);
  assert.equal(m.posts.length,1);
 });
+
+test("paused or otherwise refused queued SOURCE admission is a safe preflight HOLD before any I/O",async()=>{
+ const f=fixture();
+ for(const change of [{P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false"},{P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:""},{V39_PHASE6_PROCESS_ARMED:"0"},{GITHUB_RUN_ATTEMPT:"2"},{AERODATABOX_API_KEY:"forbidden"}]){
+  const env={...f.env,...change};
+  assert.throws(()=>admitP6StoredSourceDispatcher(env),/NO_EXACT_INDEPENDENT/);
+  const result=await runP6StoredSourceDispatcher(env,{
+   observe:async()=>assert.fail("no DB observation after refused release"),
+   fetchImpl:async()=>assert.fail("no GitHub network call after refused release")});
+  assert.equal(result.status,"HOLD_PRE_DISPATCH_NO_POST");
+  assert.equal(result.preDispatchHoldStage,"SOURCE_RELEASE_ADMISSION");
+  assert.equal(result.acknowledgedGithubChildCount,0);
+  assert.equal(result.providerCallsByParent,0);
+  assert.equal(result.databaseWritesByParent,0);
+ }
+});

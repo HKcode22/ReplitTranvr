@@ -122,15 +122,19 @@ function redactedQueueObservation(pl,now){
   maxLeadMinutes:CAP.maxLeadMinutes,fullSignedCalendarCoverageVerified:false};
 }
 export async function runP6StoredSourceDispatcher(env,options={}){
- admitP6StoredSourceDispatcher(env);
  const underlying=options.fetchImpl??fetch;
  const fetcher=(url,init)=>underlying(url,{...init,signal:AbortSignal.timeout(12000),redirect:"error"});
  const observe=options.observe??runP6RealPrivateSourceParentReadOnly,now=options.now??Date.now;
  const headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+env.GITHUB_TOKEN,
   "X-GitHub-Api-Version":"2022-11-28"};
  let proposals,previousIds,active,historyClock,unavailableDays=0,unavailableQueries=0;
- let stage="SOURCE_OBSERVATION",capacityEvidence={};
+ let stage="SOURCE_RELEASE_ADMISSION",capacityEvidence={};
  try{
+  // A queued parent can start after the owner pauses its effective route.
+  // A refusal here precedes every network/SQL action, including child POST.
+  // Use the existing explicit preflight-HOLD receipt, never an ambiguous ACK.
+  admitP6StoredSourceDispatcher(env);
+  stage="SOURCE_OBSERVATION";
   // Local read-only arguments only. No mutation of repository global arm.
   const pl=await observe({...env,V39_PHASE6_PROCESS_ARMED:"0",
    V39_PHASE6_OWNER_APPROVED:"0",P6_PRIVATE_SOURCE_PARENT_RO_ENABLED:"true",

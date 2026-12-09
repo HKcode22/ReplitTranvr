@@ -154,3 +154,21 @@ test("S008/S011 POST all-attempt history uses four-wide bounded reads, no dispat
  await assert.rejects(proveP6NoUncertainPostParent({total_count:13,workflow_runs:rows},100,uncertain,{}),/UNKNOWN_PREVIOUS_DISPATCH_NO_REPLAY/);
  assert.equal(active,0);assert.equal(reads,3);
 });
+
+test("paused queued POST admission and invalid plan are preflight HOLD with no external I/O",async()=>{
+ const {env,options}=fixture();
+ const forbid=async()=>assert.fail("no network or DB observation after refused release");
+ for(const change of [{P6_PRIVATE_POST_PARENT_ENABLED:"false"},{P6_PRIVATE_POST_PARENT_ENABLED:""},{V39_PHASE6_PROCESS_ARMED:"0"},{GITHUB_RUN_ATTEMPT:"2"},{AERODATABOX_API_KEY:"forbidden"}]){
+  const refused={...env,...change};
+  assert.throws(()=>admitP6StoredPostParent(refused),/NO_SEPARATE_CURRENT_POST_RELEASE/);
+  const result=await runP6StoredPostParent(refused,{readPlan:()=>assert.fail("no plan access after refused release"),observe:forbid,verify:forbid,fetchImpl:forbid});
+  assert.equal(result.status,"HOLD_POST_PREFLIGHT_NO_DISPATCH");
+  assert.equal(result.reason,"HOLD_P6_STORED_POST_PARENT_NO_SEPARATE_CURRENT_POST_RELEASE");
+  assert.equal(result.acknowledgedGithubChildCount,0);
+  assert.equal(result.providerCallsByParent,0);
+  assert.equal(result.databaseWritesByParent,0);
+ }
+ const badPlan=await runP6StoredPostParent(env,{...options,readPlan:()=>Buffer.from("mutated"),observe:forbid,verify:forbid,fetchImpl:forbid});
+ assert.equal(badPlan.status,"HOLD_POST_PREFLIGHT_NO_DISPATCH");
+ assert.equal(badPlan.acknowledgedGithubChildCount,0);
+});
