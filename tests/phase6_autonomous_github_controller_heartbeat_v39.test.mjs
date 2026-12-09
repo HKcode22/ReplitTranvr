@@ -1095,3 +1095,148 @@ test("fresh running paid-paused SOURCE gets bounded exact terminal recheck, not 
   assert(bad.notes.incidents.some(i=>i.lane==="SOURCE"));
  }
 });
+
+
+test("F034/F041: two exact first-parent cutovers preserve the original early-draw handover deadline",async()=>{
+ const at="2026-12-08T21:49:23Z",previous="a".repeat(40),bridge="c".repeat(40);
+ const assessments=P6_EXISTING_CONTROLLER_LANES.map((l,i)=>reviewP6OneScheduledController(l,[
+  {...run(i+100,{conclusion:"success",created:"2026-12-08T10:56:56Z"}),head_sha:previous}],at));
+ const report=summarizeP6ControllerHeartbeat(assessments,at),early=assessments.find(x=>x.lane==="EARLY_DRAW");
+ const arm={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"true",P6_ROLLING_CONTROLLER_ENABLED:"1",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0"};
+ const row={...run(900,{event:"workflow_dispatch",conclusion:"success",created:"2026-12-08T20:38:33Z"}),head_sha:previous,
+  path:".github/workflows/"+early.workflow,run_attempt:1};
+ const job={id:901,run_id:900,head_sha:previous,run_attempt:1,name:"gated-exact-early-parent",status:"completed",conclusion:"success",completed_at:"2026-12-08T20:39:01Z",
+  steps:[{name:"Select max ONE genuinely due future parent under actual DB clock and existing serializable owner",status:"completed",conclusion:"success"}]};
+ const head={sha:ID,committer:{date:"2026-12-08T21:43:37Z"},parents:[{sha:bridge}]};
+ const middle={sha:bridge,committer:{date:"2026-12-08T20:59:27Z"},parents:[{sha:previous}]};
+ const reader=({rows=[row],current=head,intermediate=middle,worker=job,links={}}={})=>async url=>{
+  if(url.endsWith("/git/commits/"+ID))return current;
+  if(url.endsWith("/git/commits/"+bridge))return intermediate;
+  if(url.includes("/git/commits/"))return links[url.split("/").at(-1)];
+  if(url.includes("/runs/900/jobs"))return {total_count:1,jobs:[worker]};
+  if(url.includes(early.workflow))return {workflow_runs:rows};
+  return {workflow_runs:[]};
+ };
+ const observe=(options={},r=report)=>observeP6IndependentDispatches(r,arm,reader(options));
+ const o=await observe();
+ assert.equal(o.EARLY_DRAW.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
+ assert.equal(o.EARLY_DRAW.cutoverUtc,"2026-12-08T20:59:27.000Z");
+ assert.equal(o.EARLY_DRAW.recheckByUtc,"2026-12-09T00:42:00.000Z");
+ assert.equal(o.EARLY_DRAW.currentExecutableVerified,false);
+ const n=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:o},arm,async()=>{throw Error("unexpected");});
+ assert.equal(n.handoverPending.length,1);
+ assert.equal(n.realDueDrawOrPreparationVerified,false);
+ assert.equal(n.flightCollectionVerified,false);
+ for(const options of [
+  {intermediate:{...middle,parents:[{sha:"d".repeat(40)}]}},
+  {intermediate:{...middle,committer:{date:"2026-12-08T21:44:00Z"}}},
+  {rows:[{...row,id:902,head_sha:bridge,conclusion:"failure",created_at:"2026-12-08T21:05:00Z"},row]},
+  {rows:[{...row,id:902,head_sha:bridge,conclusion:"skipped",created_at:"2026-12-08T21:05:00Z"},row]},
+  {rows:[{...row,id:902,head_sha:previous,conclusion:"failure",created_at:"2026-12-08T20:40:00Z"},row]},
+  {rows:[{...row,id:902,head_sha:ID,conclusion:"failure",created_at:"2026-12-08T21:45:00Z"},row]},
+  {worker:{...job,completed_at:"2026-12-08T21:01:00Z"}},
+  {worker:{...job,conclusion:"failure"}},
+  {intermediate:{...middle,committer:{date:"2026-12-08T20:39:30Z"}}}
+ ]){
+  const x=await observe(options);
+  assert.notEqual(x.EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
+ }
+ // Adopting the monitoring repair itself must not recreate the alert.
+ const third="d".repeat(40),fourth="e".repeat(40),fifth="f".repeat(40);
+ const extended={sha:third,committer:{date:"2026-12-08T21:46:00Z"},parents:[{sha:bridge}]};
+ const three={...head,committer:{date:"2026-12-08T21:48:00Z"},parents:[{sha:third}]};
+ const threeObs=await observe({current:three,links:{[third]:extended}});
+ assert.equal(threeObs.EARLY_DRAW.recheckByUtc,o.EARLY_DRAW.recheckByUtc);
+ assert.equal(threeObs.EARLY_DRAW.cutoverUtc,o.EARLY_DRAW.cutoverUtc);
+ const four={...three,parents:[{sha:fourth}]};
+ const fourthLink={sha:fourth,committer:{date:"2026-12-08T21:47:00Z"},parents:[{sha:third}]};
+ const fourObs=await observe({current:four,links:{[third]:extended,[fourth]:fourthLink}});
+ assert.equal(fourObs.EARLY_DRAW.recheckByUtc,o.EARLY_DRAW.recheckByUtc);
+ const five={...three,parents:[{sha:fifth}]};
+ const fifthLink={sha:fifth,committer:{date:"2026-12-08T21:47:30Z"},parents:[{sha:fourth}]};
+ const overCap=await observe({current:five,links:{[third]:extended,[fourth]:fourthLink,[fifth]:fifthLink}});
+ assert.notEqual(overCap.EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
+ const newerNative=structuredClone(report);
+ const newerEarly=newerNative.controllerStates.find(x=>x.lane==="EARLY_DRAW");
+ newerEarly.mostRecentRun={...newerEarly.mostRecentRun,createdAtUtc:"2026-12-08T21:05:00Z",headSha:bridge,conclusion:"failure"};
+ assert.notEqual((await observe({},newerNative)).EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
+ const newerBridge=await observe({current:three,links:{[third]:extended},rows:[{...row,id:903,head_sha:third,conclusion:"failure",created_at:"2026-12-08T21:47:00Z"},row]});
+ assert.notEqual(newerBridge.EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
+ const late=await observe({}, {...report,observedAtGithubRunnerUtc:"2026-12-09T00:42:00Z"});
+ assert.notEqual(late.EARLY_DRAW?.state,"PREVIOUS_MAIN_EARLY_DRAW_EXECUTED_AWAIT_CURRENT_SLOT");
+});
+
+
+test("F034/F041 active delayed sibling workers share one exact bounded recheck",async()=>{
+ const states=P6_EXISTING_CONTROLLER_LANES.map((l,i)=>reviewP6OneScheduledController(l,
+  [run(i+100,{conclusion:"success",created:"2026-11-13T18:00:00Z"})],T));
+ const report=summarizeP6ControllerHeartbeat(states,T);
+ const arm={...env(),P6_HEARTBEAT_COLLECTION_EXPECTED:"true",P6_ROLLING_CONTROLLER_ENABLED:"1",
+  P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true",
+  P6_PRIVATE_POST_PARENT_ENABLED:"true"};
+ const spec=[
+  ["SOURCE",991,[["separately-authorized-stored-source-children","Dispatch stored SOURCE exact children"],
+   ["separately-authorized-current-private-post-children","Dispatch current private POST exact children"],
+   ["separately-authorized-native-post-producer","Review and publish bounded current POST windows with independent readback"]]],
+  ["DAILY_PREPARE",992,[["protected-main-one-day-nonpaid","Prepare and publish at most one eligible independently reviewed future day"]]],
+  ["PRE_ENROLLMENT",993,[["enroll-current-signed-day",null],["enroll-current-signed-t24-day",null]]],
+  ["T24",994,[["current-private-native-t24","Current signed T24 packets through original Stage14 and independent V0081"]]]
+ ];
+ const rows=new Map(),jobsets=new Map();
+ for(const [lane,id,jobs] of spec){
+  rows.set(id,{...run(id,{event:"workflow_dispatch",created:"2026-11-14T01:58:00Z",status:lane==="T24"?"queued":"in_progress",conclusion:null}),
+   path:".github/workflows/"+states.find(x=>x.lane===lane).workflow,run_attempt:1});
+  jobsets.set(id,jobs.map(([name,step],i)=>({id:id*10+i,run_id:id,head_sha:ID,run_attempt:1,name,status:"completed",conclusion:"success",
+   steps:step===null?[]:[{name:step,status:"completed",conclusion:"success"}]})));
+ }
+ async function probe({changeRow,changeParent,changeJobs,changeEnv,badClock=false}={}){
+  let time=Date.parse(T);const waits=[],reads=[],jobReads=[],e={...arm,...changeEnv};
+  const observed=await observeP6IndependentDispatches(report,e,async url=>{
+   const exact=/\/actions\/runs\/(\d+)(?:\/jobs\?|$)/.exec(url);
+   if(exact){
+    const id=Number(exact[1]),initial=rows.get(id);
+    if(!initial)throw Error("unexpected history fallback");
+    if(url.includes("/jobs?")){jobReads.push(id);const jobs=jobsets.get(id);return changeJobs?.(id,jobs)??{total_count:jobs.length,jobs};}
+    reads.push(id);const row={...(changeRow?.(id,initial)??initial),status:"completed",conclusion:"success"};
+    return changeParent?.(id,row)??row;
+   }
+   const row=[...rows.values()].find(r=>url.includes(r.path.split("/").at(-1)));
+   return {workflow_runs:row?[changeRow?.(row.id,row)??row]:[]};
+  },{clock:()=>new Date(time),wait:async ms=>{waits.push(ms);time+=badClock?180000:ms;}});
+  const notes=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:observed},e,async()=>{throw Error("no native fallback");});
+  return {observed,notes,waits,reads,jobReads};
+ }
+ const good=await probe();
+ assert.deepEqual(good.waits,[60000]);assert.equal(good.reads.length,4);assert.equal(good.jobReads.length,4);
+ for(const [lane,id] of spec){
+  assert.equal(good.observed[lane].runId,id);
+  assert.equal(good.observed[lane].pendingRecheck,"SAME_RUN_TERMINAL_EVIDENCE_RECOVERED");
+  assert(!good.notes.incidents.some(x=>x.lane===lane));
+ }
+ assert.equal(good.notes.flightCollectionVerified,false);assert.equal(good.notes.databaseWrites,0);
+ assert.equal(good.notes.providerCalls,0);assert.equal(good.notes.dispatches,0);
+ const failed=await probe({changeParent:(id,row)=>id===991?{...row,conclusion:"failure"}:row});
+ assert(failed.notes.incidents.some(x=>x.lane==="SOURCE"&&x.reason==="INDEPENDENT_WORKER_TERMINAL_NON_SUCCESS"));
+ assert.equal(failed.observed.DAILY_PREPARE.pendingRecheck,"SAME_RUN_TERMINAL_EVIDENCE_RECOVERED");
+ for(const options of [
+  {changeParent:(id,r)=>id===991?{...r,status:"in_progress",conclusion:null}:r},
+  {changeParent:(id,r)=>id===991?{...r,head_sha:"d".repeat(40)}:r},
+  {changeParent:(id,r)=>id===991?{...r,run_attempt:2}:r},
+  {changeParent:(id,r)=>id===991?{...r,id:999}:r},
+  {changeParent:(id,r)=>id===991?{...r,created_at:"2026-11-14T01:58:01Z"}:r},
+  {changeJobs:(id,j)=>id===991?{total_count:j.length+1,jobs:j}:undefined},
+  {changeJobs:(id,j)=>id===991?{total_count:2,jobs:j.slice(1)}:undefined},
+  {changeJobs:(id,j)=>id===991?{total_count:3,jobs:[{...j[0],conclusion:"skipped"},...j.slice(1)]}:undefined},
+  {changeJobs:(id,j)=>id===991?{total_count:3,jobs:[{...j[0],steps:[]},...j.slice(1)]}:undefined},
+  {changeJobs:(id,j)=>id===991?{total_count:3,jobs:[{...j[0],id:j[1].id},...j.slice(1)]}:undefined},
+  {badClock:true}
+ ]){
+  const bad=await probe(options);assert.deepEqual(bad.waits,[60000]);assert(bad.notes.incidents.some(i=>i.lane==="SOURCE"));
+ }
+ const held=await probe({changeJobs:(id,j)=>id===991?{total_count:3,jobs:[{...j[0],steps:[...j[0].steps,{name:"Parent outcome MISSING_EVIDENCE",status:"completed",conclusion:"success"}]},...j.slice(1)]}:undefined});
+ assert(held.notes.incidents.some(x=>x.lane==="SOURCE"&&x.reason==="PARENT_REPORTED_HOLD_OR_MISSING_EVIDENCE"));
+ const aged=await probe({changeRow:(id,row)=>id===991?{...row,created_at:"2026-11-14T01:49:00Z"}:row});
+ assert(!aged.reads.includes(991));assert(aged.notes.incidents.some(i=>i.lane==="SOURCE"));
+ const wrong=await probe({changeEnv:{P6_PRIVATE_POST_PARENT_ENABLED:"false"}});
+ assert.deepEqual(wrong.waits,[]);assert(wrong.notes.incidents.some(i=>i.lane==="SOURCE"));
+});
