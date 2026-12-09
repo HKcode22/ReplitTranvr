@@ -1,3 +1,4 @@
+import {selectP5StandaloneProtocolForPermit,type P5ConditionalStandaloneApproval} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 import {assertP6ConditionalPreReceiptMatchesPermit} from "./phase6ConditionalScheduleReceipts_v39";
 /** Explicit conditional packet schemas reuse the existing C+D roster, queue,
  * Stage14 and witness. Native packet schemas must never carry this tier.
@@ -12,7 +13,7 @@ import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_
 export const P5_CONDITIONAL_T24_PACKET="v39.phase5.github-conditional-t24-pre-witness-reviewed.v1";
 export const P5_CONDITIONAL_WITNESSED_LATER_PACKET="v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1";
 export const P5_CONDITIONAL_STANDALONE_PACKET="v39.phase5.github-conditional-standalone-later-pre-asof-reviewed.v1";
-export type P5ConditionalQueueScope={protocolSha256:string;externalContentUseReviewSha256:string};
+export type P5ConditionalQueueScope={protocolSha256:string;externalContentUseReviewSha256:string;standaloneApproval?:P5ConditionalStandaloneApproval|null};
 type Gate={releaseMode:string;approvedCodeSha:string;rightsSha256:string;manifestSha256:string;conditionalPreScope?:P5ConditionalQueueScope;independentlyApprovedStandaloneProtocolSha256?:string};
 const H=/^[a-f0-9]{64}$/,C=/^[a-f0-9]{40}$/;
 const hold=(s:string):never=>{throw Error("REFUSED_P5_CONDITIONAL_QUEUE_PACKET_"+s);};
@@ -37,7 +38,7 @@ export function assertP5ConditionalQueuePermitScope(p:P5Stage14SingleFlightPrePe
  if(meta.manifestSha256!==p.manifestSha256||meta.rightsSha256!==p.expectedReviewedSourceRightsSha256||meta.permitSha256!==hashPhase7DurableCandidate(p))hold("EXACT_PROOF_PERMIT");
  // Signature/field-value verification is performed by the existing mandatory
  // Phase7 resolver before any claim or WRITE_STARTED. This is metadata only.
- preflightP5Stage14ReviewedPermitV39(p,g.independentlyApprovedStandaloneProtocolSha256);
+ preflightP5Stage14ReviewedPermitV39(p,selectP5StandaloneProtocolForPermit(p,g));
 }
 export function verifyP5ConditionalQueuePacket(packet:any,g:Gate,accepted:"LATER_ONLY"|"T24_WITH_SEPARATE_WITNESS"){
  const schema=packet?.schema,t24=schema===P5_CONDITIONAL_T24_PACKET,fallback=schema===P5_CONDITIONAL_STANDALONE_PACKET,p=packet?.prePermit as P5Stage14SingleFlightPrePermit;

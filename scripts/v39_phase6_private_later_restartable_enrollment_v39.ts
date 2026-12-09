@@ -1,3 +1,4 @@
+import {selectP5StandaloneProtocolForPermit} from "../server/lib/disruption/phase5StandaloneLaterPreWithoutT24Decision_v39";
 /**
  * Current signed day -> private exact native packets -> original V0091
  * via narrow V0100 idempotent wrapper. Separate PREPARE and reader roles.
@@ -86,8 +87,8 @@ export function selectP6PrivateEnrollmentPackets(
    if(all.has(sha)||ids.has(key)||!["T-6h","T-90m"].includes(p.horizon))
     hold("DUPLICATE_OR_WRONG_HORIZON_IN_SIGNED_DAYS");
    ids.add(key);
-   requireP5CdLaterEvidenceForEnrollment(p,ctx.policy.independentlyApprovedStandaloneProtocolSha256);
-   if(preflightP5Stage14ReviewedPermitV39(p,ctx.policy.independentlyApprovedStandaloneProtocolSha256)!==p.selectedTNativeUtc)
+   requireP5CdLaterEvidenceForEnrollment(p,selectP5StandaloneProtocolForPermit(p,ctx.policy));
+   if(preflightP5Stage14ReviewedPermitV39(p,selectP5StandaloneProtocolForPermit(p,ctx.policy))!==p.selectedTNativeUtc)
     hold("NATIVE_T_CHANGED");
    const cutoff=Date.parse(p.selectedTNativeUtc)-(p.horizon==="T-6h"?21600000:5400000);
    if(cutoff<=clock+2000){alreadyExpired++;continue;}

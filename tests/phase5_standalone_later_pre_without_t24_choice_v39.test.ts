@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {decideP5LaterPreEvidencePath} from
+import {decideP5LaterPreEvidencePath,selectP5StandaloneProtocolForPermit} from
  "../server/lib/disruption/phase5StandaloneLaterPreWithoutT24Decision_v39";
 const h=(c:string)=>c.repeat(64);
 const permit=(horizon:"T-24h"|"T-6h"|"T-90m")=>({
@@ -50,4 +50,20 @@ describe("opt-in standalone later PRE with honest missing T24",()=>{
    ...permit("T-24h"),reviewedStandaloneLaterNoT24:opt()
   },h("c"))).toThrow("NO_STANDALONE_T24_SUBSTITUTION");
  });
+});
+
+it("conditional standalone selects its exact protected prospective decision, never native pin or past day",()=>{
+ const p={...permit("T-6h"),identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",runDayIndex:15,
+  reviewedProtocolAmendmentSha256:h("a"),selectedTNativeUtc:"2026-12-11T08:00:00.000Z",reviewedStandaloneLaterNoT24:opt()};
+ const core={protocolSha256:h("a")},approval={protocolSha256:h("c"),firstRunDayIndex:15,effectiveUtc:"2026-12-09T12:00:00.000Z",validUntilUtc:"2027-01-01T00:00:00.000Z"};
+ const g={conditionalPreScope:{...core,standaloneApproval:approval},independentlyApprovedStandaloneProtocolSha256:h("d")};
+ expect(selectP5StandaloneProtocolForPermit(p,g)).toBe(h("c"));
+ expect(decideP5LaterPreEvidencePath(p,selectP5StandaloneProtocolForPermit(p,g))).toBe("STANDALONE_ASOF_LATER_MISSING_T24");
+ expect(selectP5StandaloneProtocolForPermit({...p,runDayIndex:14},g)).toBeUndefined();
+ expect(selectP5StandaloneProtocolForPermit({...p,selectedTNativeUtc:"2026-12-09T13:00:00.000Z"},g)).toBeUndefined();
+ expect(selectP5StandaloneProtocolForPermit({...p,identityEvidenceTier:"PROVIDER_NATIVE_OPERATING_LEG"},g)).toBe(h("d"));
+ expect(selectP5StandaloneProtocolForPermit(p,{conditionalPreScope:{...core,standaloneApproval:null},independentlyApprovedStandaloneProtocolSha256:h("d")})).toBeUndefined();
+ expect(selectP5StandaloneProtocolForPermit(p,{conditionalPreScope:g.conditionalPreScope})).toBe(h("c"));
+ expect(selectP5StandaloneProtocolForPermit({...p,reviewedProtocolAmendmentSha256:h("e")},g)).toBeUndefined();
+ expect(selectP5StandaloneProtocolForPermit({...p,horizon:"T-24h"},g)).toBeUndefined();
 });

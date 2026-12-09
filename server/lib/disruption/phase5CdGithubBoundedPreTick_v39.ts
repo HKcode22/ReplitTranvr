@@ -7,7 +7,7 @@
  */
 import {createHash} from "node:crypto";
 import {isP5ConditionalQueuePacketSchema,verifyP5ConditionalQueuePacket,assertP5ConditionalQueuePermitScope} from "./phase5ConditionalPreQueuePacket_v39";
-import {decideP5LaterPreEvidencePath} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
+import {decideP5LaterPreEvidencePath,selectP5StandaloneProtocolForPermit} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 import type {Pool} from "pg";
 import {
  verifyP5T24PreWitnessCrossReview,
@@ -281,7 +281,7 @@ export async function runP5CdGithubPreTick(
  // prebuilt map. Never claim a task under a disabled missing-T24 policy.
  for(const {permit} of deps.packets.values()){
   if(permit.reviewedStandaloneLaterNoT24)
-   preflightP5Stage14ReviewedPermitV39(permit,release.independentlyApprovedStandaloneProtocolSha256);
+   preflightP5Stage14ReviewedPermitV39(permit,selectP5StandaloneProtocolForPermit(permit,release));
  }
  const preservation=new Map<string,Phase7PreIntegration>();
  for(const record of deps.packets.values()){
@@ -326,7 +326,7 @@ export async function runP5CdGithubPreTick(
    // The exact original Stage14 native-T, frozen-builder, identity,
    // T24-witness and scientific-permit shape is checked BEFORE the
    // un-retriable UNKNOWN state is entered, not after it.
-   if(preflightP5Stage14ReviewedPermitV39(permit,liveRelease.independentlyApprovedStandaloneProtocolSha256)!==
+   if(preflightP5Stage14ReviewedPermitV39(permit,selectP5StandaloneProtocolForPermit(permit,liveRelease))!==
       task.selectedNativeTUtc)
     hold("ORIGINAL_STAGE14_REVIEWED_NATIVE_T_CHANGED");
   }catch{
@@ -347,7 +347,7 @@ export async function runP5CdGithubPreTick(
    const saved=await persistP5V0079SingleBoundFlightPre(
     deps.pool,permit,{
      ...(permit.reviewedStandaloneLaterNoT24?{
-      independentlyApprovedStandaloneProtocolSha256:liveRelease.independentlyApprovedStandaloneProtocolSha256}:{}),
+      independentlyApprovedStandaloneProtocolSha256:selectP5StandaloneProtocolForPermit(permit,liveRelease)}:{}),
      ...(phase7?{phase7PrePreservation:phase7}:{}),
      realV0088QueueFenceGh:{
       taskId:task.taskId,owner:task.leaseOwner,

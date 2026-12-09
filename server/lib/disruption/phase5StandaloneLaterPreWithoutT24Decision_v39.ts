@@ -24,6 +24,27 @@ export interface P5LaterPreEvidenceChoice{
  reviewedStandaloneLaterNoT24?:P5StandaloneLaterNoT24Review;
 }
 const SHA=/^[a-f0-9]{64}$/;
+export type P5ConditionalStandaloneApproval=Readonly<{protocolSha256:string;firstRunDayIndex:number;effectiveUtc:string;validUntilUtc:string}>;
+type P5StandaloneReleaseProjection={
+ independentlyApprovedStandaloneProtocolSha256?:string;
+ conditionalPreScope?:{protocolSha256:string;standaloneApproval?:P5ConditionalStandaloneApproval|null};
+};
+/** One independently reviewed conditional policy, without a duplicate legacy
+ * toggle. Native identity retains its existing separate authority. */
+export function selectP5StandaloneProtocolForPermit(p:{identityEvidenceTier?:string;runDayIndex:number;selectedTNativeUtc:string;horizon:string;reviewedProtocolAmendmentSha256?:string},g:P5StandaloneReleaseProjection):string|undefined{
+ const scope=g.conditionalPreScope,a=scope?.standaloneApproval;
+ if(p.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||a===undefined)
+  return g.independentlyApprovedStandaloneProtocolSha256;
+ if(a===null||!SHA.test(a.protocolSha256??"")||a.protocolSha256===scope?.protocolSha256||
+  p.reviewedProtocolAmendmentSha256!==scope?.protocolSha256||!Number.isSafeInteger(a.firstRunDayIndex)||
+  a.firstRunDayIndex<1||a.firstRunDayIndex>31||!Number.isSafeInteger(p.runDayIndex)||p.runDayIndex<a.firstRunDayIndex||p.runDayIndex>31||
+  !["T-6h","T-90m"].includes(p.horizon))return undefined;
+ const t=Date.parse(p.selectedTNativeUtc),from=Date.parse(a.effectiveUtc),until=Date.parse(a.validUntilUtc);
+ if(![t,from,until].every(Number.isFinite)||new Date(t).toISOString()!==p.selectedTNativeUtc||
+  new Date(from).toISOString()!==a.effectiveUtc||new Date(until).toISOString()!==a.validUntilUtc)return undefined;
+ const cutoff=t-(p.horizon==="T-6h"?21600000:5400000);
+ return cutoff>=from&&cutoff<until?a.protocolSha256:undefined;
+}
 const hold=(x:string):never=>{throw Error("REFUSED_P5_LATER_PRE_EVIDENCE_"+x);};
 export function decideP5LaterPreEvidencePath(
  p:P5LaterPreEvidenceChoice,

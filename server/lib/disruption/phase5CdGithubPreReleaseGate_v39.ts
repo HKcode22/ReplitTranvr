@@ -1,3 +1,4 @@
+import {readP6StandaloneActivation} from "./phase6ConditionalStandaloneTransition_v39.mjs";
 import {p6ReviewedPolicyMatchesRuntime} from "./phase6ReviewedRuntimeCode_v39.mjs";
 import {createHash} from "node:crypto";
 import {isP6IndependentNonpaidPreExecutionApproved} from "./phase6IndependentNonpaidPreEnrollment_v39.mjs";
@@ -52,7 +53,25 @@ export function readP5CdConditionalPreScope(env:NodeJS.ProcessEnv):P5Conditional
   f.protocolSha256!==marker||!SHA256.test(f.externalContentUseReviewSha256??"")||
   Object.keys(f).sort().join("|")!==["approved","externalContentUseReviewSha256","protocolSha256","rightsSha256","schema"].sort().join("|"))
   hold("INVALID_CONDITIONAL_POLICY_PIN");
- return Object.freeze({protocolSha256:marker,externalContentUseReviewSha256:f.externalContentUseReviewSha256});
+ const core={protocolSha256:marker,externalContentUseReviewSha256:f.externalContentUseReviewSha256};
+ const d=p.conditionalLaterPermitReview;
+ if(d===undefined)return Object.freeze(core);
+ // Paired-only conditional policy cannot borrow a native fallback pin.
+ if(d.standaloneNoT24ProtocolSha256===null)return Object.freeze({...core,standaloneApproval:null});
+ const s=p.nativeLaterReview?.conditionalLaterDayAppendPolicy?.conditionalLaterPreScope,tr=p.nativeLaterReview?.nativeT24PolicyTransition;
+ const a=readP6StandaloneActivation(p);
+ const iso=(v:unknown):v is string=>typeof v==="string"&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
+ const firstRunDayIndex=a?.firstRunDayIndex??tr?.firstConditionalRunDayIndex,effectiveUtc=a?.effectiveUtc??d.validFromUtc;
+ if(d.schema!=="v39.phase5.conditional-later-permit-review-delegation.v1"||d.approved!==true||
+  d.protocolSha256!==marker||d.externalContentUseReviewSha256!==core.externalContentUseReviewSha256||
+  !SHA256.test(d.standaloneNoT24ProtocolSha256??"")||d.standaloneNoT24ProtocolSha256===marker||
+  s?.protocolSha256!==marker||s?.externalContentUseReviewSha256!==core.externalContentUseReviewSha256||
+  s?.independentlyApprovedStandaloneProtocolSha256!==d.standaloneNoT24ProtocolSha256||
+  !Number.isSafeInteger(firstRunDayIndex)||firstRunDayIndex<1||firstRunDayIndex>31||
+  !iso(d.validFromUtc)||!iso(effectiveUtc)||!iso(d.validUntilUtc)||effectiveUtc<d.validFromUtc||effectiveUtc>=d.validUntilUtc)
+  hold("INVALID_CONDITIONAL_STANDALONE_POLICY_PIN");
+ return Object.freeze({...core,standaloneApproval:Object.freeze({protocolSha256:d.standaloneNoT24ProtocolSha256,
+  firstRunDayIndex,effectiveUtc,validUntilUtc:d.validUntilUtc})});
 }
 export interface P5CdGithubPreRelease{
  schema:"v39.phase5.cd-gh-pre-explicit-release.v1";

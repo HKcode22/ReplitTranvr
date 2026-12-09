@@ -19,12 +19,12 @@ import {verifyP5Stage24WitnessedFrozenT,
  type P5Stage24ReviewedT24Receipt} from "./phase5T24WitnessedLaterHorizonGuard_v39";
 import {selectP5EStage14BoundRouteFeatures}
  from "./phase5AmendmentEStage14BoundRouteFeatures_v39";
-import {requireP5CdGithubPreRelease,requireP5CdGithubEFeatures,readP5CdStandaloneLaterProtocol}
+import {requireP5CdGithubPreRelease,requireP5CdGithubEFeatures}
  from "./phase5CdGithubPreReleaseGate_v39";
 import {selectP5EReviewedSupplementalFeatures,
  type P5EReviewedSupplementalBundle}
  from "./phase5AmendmentESignedSupplementalFeatures_v39";
-import {decideP5LaterPreEvidencePath,
+import {decideP5LaterPreEvidencePath,selectP5StandaloneProtocolForPermit,
  type P5StandaloneLaterNoT24Review} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 import {persistPhase7BoundPreFragmentInTransaction,verifyPhase7PreFragmentReadback,checkProspectivePrePolicy,type Phase7BoundPreTransactionInput,type Phase7PreFragmentReceipt} from "./phase7PreFragmentTransaction_v39";
 // Dormant until the actual reviewed caller and sealed policy are commissioned.
@@ -598,7 +598,7 @@ export async function persistP5V0079SingleBoundFlightPre(
  // A real GH queue fence is not permission to invent the separate later
  // missing-T24 protocol at the writer boundary.
  if(options?.realV0088QueueFenceGh&&p.reviewedStandaloneLaterNoT24){
-  const approved=readP5CdStandaloneLaterProtocol(process.env);
+  const approved=release?selectP5StandaloneProtocolForPermit(p,release):undefined;
   if(!approved||approved!==options.independentlyApprovedStandaloneProtocolSha256)
    hold("GH_STANDALONE_PROTOCOL_NOT_IN_PROTECTED_RELEASE");
  }
