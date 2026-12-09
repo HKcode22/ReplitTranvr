@@ -507,6 +507,8 @@ test("F027/S012/S029 active paired policy admits a prospective standalone succes
  const policy=JSON.parse(db),old=JSON.parse(paired.privatePolicyBytes.daily),tr=deriveP6NativeT24PolicyTransition(policy);
  assert.deepEqual(sb,paired.privatePolicyBytes.signing);
  assert.deepEqual(policy.conditionalT24PermitReview,old.conditionalT24PermitReview);
+ assert.deepEqual(policy.nativeLaterReview.conditionalT24Scope,old.nativeLaterReview.conditionalT24Scope);
+ assert.equal(Object.hasOwn(policy.nativeLaterReview.conditionalT24Scope,"independentlyApprovedStandaloneProtocolSha256"),false);
  assert.deepEqual(policy.nativeLaterReview.dayAppendPolicy,old.nativeLaterReview.dayAppendPolicy);
  assert.equal(readP6StandaloneActivation(policy).previousPairedDailyPolicySha256,paired.dailySha256);
  assert.equal(tr.previousDailyPolicySha256,baseDigests.daily);

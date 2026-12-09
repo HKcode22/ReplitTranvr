@@ -44,7 +44,9 @@ export function extendP6PairedConditionalDailyPolicy(p,standalone,activation){
  const next=structuredClone(p);
  next.conditionalLaterPermitReview.standaloneNoT24ProtocolSha256=standalone;
  next.conditionalLaterPermitReview.standaloneActivation={...activation,previousPairedDailyPolicySha256:hash(p)};
- next.nativeLaterReview.conditionalLaterDayAppendPolicy.conditionalLaterPreScope.independentlyApprovedStandaloneProtocolSha256=standalone;
+ // The compiler may share the two-field scope object between T24 and later.
+ // Copy the later scope before extending it, exactly as JSON wire decoding does.
+ next.nativeLaterReview.conditionalLaterDayAppendPolicy.conditionalLaterPreScope={...s,independentlyApprovedStandaloneProtocolSha256:standalone};
  readP6StandaloneActivation(next);
  return next;
 }
