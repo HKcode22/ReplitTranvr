@@ -3,7 +3,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {mkdtempSync,rmSync,readFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {readP7LocalPreScope,callP7LocalPreRole,listenP7LocalPreRole,makeP7LocalPreRequest,openP7LocalPrivatePreHandoff,validateP7LocalPreRequest,type P7LocalPreRole,type P7LocalPreScope} from "../server/lib/disruption/phase7LocalPrivatePreHandoff_v39";
+import {readP7LocalPreScope,callP7LocalPreRole,listenP7LocalPreRole,makeP7LocalPreRequest,openP7LocalPrivatePreHandoff,validateP7LocalPreRequest,projectP7ConditionalLaterDiagnostics,type P7LocalPreRole,type P7LocalPreScope} from "../server/lib/disruption/phase7LocalPrivatePreHandoff_v39";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import type {P5Stage14SingleFlightPrePermit} from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
 import type {P7Wire} from "../server/lib/disruption/phase7PrivateSignedReviewTransport_v39";
@@ -282,4 +282,15 @@ it("standalone optional peer exclusion preserves the reviewed task and publishes
   await expect(port.publishStandaloneT6PreReviews(permits,page)).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");
   expect(events).toHaveLength(3);
  }finally{await Promise.all(servers.map(x=>x.close()));rmSync(dir,{recursive:true,force:true});}
+});
+
+// F026/F027/F042: aggregate evidence is never a new scientific admission gate.
+it("conditional later diagnostic validates denominator, rejects identifiers and unknown reasons, preserves zero-review",()=>{
+ const d={requestedCount:2,reviewedCount:0,custodyCounts:{T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED:2},heldCounts:{sourceOrTimingNotEligible:1,outsideReviewWindow:0,sourceOrPolicyExpiry:0,missingT24WithoutStandalone:1,standaloneT24NotYetDue:0,otherWitnessHold:0}};
+ expect(projectP7ConditionalLaterDiagnostics(d,2,0)).toEqual(d);
+ expect(projectP7ConditionalLaterDiagnostics({...d,flightInstanceId:"private"},2,0)).toBeNull();
+ expect(projectP7ConditionalLaterDiagnostics({...d,custodyCounts:{unknown:2}},2,0)).toBeNull();
+ expect(projectP7ConditionalLaterDiagnostics({...d,heldCounts:{...d.heldCounts,missingT24WithoutStandalone:2}},2,0)).toBeNull();
+ expect(projectP7ConditionalLaterDiagnostics(d,2,1)).toBeNull();
+ expect(projectP7ConditionalLaterDiagnostics(undefined,2,0)).toBeNull();
 });

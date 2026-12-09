@@ -12,7 +12,7 @@ import {join} from "node:path";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
 import type {P5Stage14SingleFlightPrePermit} from "./phase5V0079SingleBoundFlightPreWriter_v39";
 import type {P7Wire} from "./phase7PrivateSignedReviewTransport_v39";
-import type {P5ConditionalReviewPageWire,P5StandaloneT6FinalPage,P5StandaloneT6IndependentRow,P5StandaloneT6PublicationRow} from "./phase5ConditionalPrePermitPreparation_v39";
+import type {P5ConditionalReviewPageWire,P5StandaloneT6FinalPage,P5StandaloneT6IndependentRow,P5StandaloneT6PublicationRow,P5ConditionalLaterReviewDiagnostics} from "./phase5ConditionalPrePermitPreparation_v39";
 import type {P6StandaloneT6PreReviewWire,P6StandaloneT6IndependentReviews} from "./phase6StandaloneT6ScheduleReceipts_v39";
 import {isP7StandaloneConditionalT6} from "./phase7SignedPreFieldProof_v39";
 const H=/^[a-f0-9]{64}$/,C=/^[a-f0-9]{40}$/,GH=/^[0-9]{5,25}$/;
@@ -30,10 +30,10 @@ export type P7ConditionalLaterReviewRequest=P7ConditionalT24ReviewRequest&{horiz
 type P7StandaloneLocalRequest={page:P5StandaloneT6FinalPage;independent?:P5StandaloneT6IndependentRow[]}|{publications:P5StandaloneT6PublicationRow[]};
 type P7StandaloneLocalResponse={independent:P5StandaloneT6IndependentRow[]}|{publications:P5StandaloneT6PublicationRow[]};
 export type P7LocalPreRequest={schema:"v39.phase7.local-pre-handoff-request.v1";scope:P7LocalPreScope;op:P7LocalPreOp;permits:P5Stage14SingleFlightPrePermit[];wires:WireRow[];conditionalSourceProof?:unknown;conditionalT24Review?:P7ConditionalT24ReviewRequest;conditionalLaterReview?:P7ConditionalLaterReviewRequest;standalone?:P7StandaloneLocalRequest;requestSha256:string};
-type OK={schema:"v39.phase7.local-pre-handoff-response.v1";requestSha256:string;ok:true;wires:WireRow[];committedCount:number;conditionalReviewWire?:P5ConditionalReviewPageWire|null;conditionalLaterReviewWire?:P5ConditionalReviewPageWire|null;standalone?:P7StandaloneLocalResponse};
+type OK={schema:"v39.phase7.local-pre-handoff-response.v1";requestSha256:string;ok:true;wires:WireRow[];committedCount:number;conditionalReviewWire?:P5ConditionalReviewPageWire|null;conditionalLaterReviewWire?:P5ConditionalReviewPageWire|null;conditionalLaterReviewDiagnostics?:P5ConditionalLaterReviewDiagnostics;standalone?:P7StandaloneLocalResponse};
 type Bad={schema:"v39.phase7.local-pre-handoff-response.v1";requestSha256:string;ok:false};
 type Response=OK|Bad;
-type Payload={wires:WireRow[];committedCount:number;conditionalReviewWire?:P5ConditionalReviewPageWire|null;conditionalLaterReviewWire?:P5ConditionalReviewPageWire|null;standalone?:P7StandaloneLocalResponse};
+type Payload={wires:WireRow[];committedCount:number;conditionalReviewWire?:P5ConditionalReviewPageWire|null;conditionalLaterReviewWire?:P5ConditionalReviewPageWire|null;conditionalLaterReviewDiagnostics?:P5ConditionalLaterReviewDiagnostics;standalone?:P7StandaloneLocalResponse};
 const ops:Record<P7LocalPreRole,readonly P7LocalPreOp[]>={lane:["issue_lane","issue_conditional_t24_review","issue_conditional_later_review","issue_standalone_pre"],proof:["issue_proof","issue_standalone_independent"],publisher:["publish_lane","publish_proof","publish_standalone_pre"]};
 function scopeValid(s:P7LocalPreScope){
  if(!exact(s,["codeSha","runId","runDayIndex","queryDigestSha256","manifestSha256","rightsSha256","releaseSha256","providerContractSha256"])||
@@ -150,7 +150,7 @@ function checkStandaloneRows(rows:unknown,kind:"reviews"|"wire",allowed?:readonl
 function validateResponse(raw:unknown,q:P7LocalPreRequest):OK{
  const x=raw as Response;
  if(!x||x.schema!=="v39.phase7.local-pre-handoff-response.v1"||x.requestSha256!==q.requestSha256||x.ok!==true||
-  !exact(x,["schema","requestSha256","ok","wires","committedCount",...(q.op==="issue_conditional_t24_review"?["conditionalReviewWire"]:q.op==="issue_conditional_later_review"?["conditionalLaterReviewWire"]:q.op==="issue_standalone_independent"||q.op==="issue_standalone_pre"?["standalone"]:[])]))return hold("REMOTE_HOLD_NO_REPLAY");
+  !exact(x,["schema","requestSha256","ok","wires","committedCount",...(q.op==="issue_conditional_t24_review"?["conditionalReviewWire"]:q.op==="issue_conditional_later_review"?["conditionalLaterReviewWire",...(Object.hasOwn(x,"conditionalLaterReviewDiagnostics")?["conditionalLaterReviewDiagnostics"]:[])]:q.op==="issue_standalone_independent"||q.op==="issue_standalone_pre"?["standalone"]:[])]))return hold("REMOTE_HOLD_NO_REPLAY");
  if(q.op==="issue_standalone_independent"||q.op==="issue_standalone_pre"){
   const v=q.standalone,pre=q.op==="issue_standalone_pre",out=x.standalone;
   if(!v||!("page" in v)||x.committedCount!==0||!Array.isArray(x.wires)||x.wires.length||!out||
@@ -292,7 +292,22 @@ export function p7LocalPreSocketPaths(env:NodeJS.ProcessEnv,create:boolean){
  if(Object.values(roles).some(p=>Buffer.byteLength(p)>100))hold("SOCKET_PATH_BOUND");
  return {scope,dir,roles};
 }
-export function openP7LocalPrivatePreHandoff(input:{scope:P7LocalPreScope;paths:Record<P7LocalPreRole,string>;readStored:(p:readonly P5Stage14SingleFlightPrePermit[])=>Promise<Map<string,P7Wire>>;readConditionalInstructionProof?:(p:Readonly<P5Stage14SingleFlightPrePermit>)=>Promise<unknown>;readConditionalT24ReviewInstructionProof?:(a:P7ConditionalT24ReviewRequest["anchor"])=>Promise<unknown>;readConditionalLaterReviewInstructionProof?:(request:P7ConditionalLaterReviewRequest)=>Promise<unknown>;call?:typeof callP7LocalPreRole}){
+// Diagnostic-only projection; not an independent signature or admission decision.
+const laterCustodyReasons=["T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED","T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED","T24_NOT_YET_DUE_NO_MISSINGNESS_CLAIM","T24_EXISTS_PRIVATE_RECEIPT_UNAVAILABLE","T24_PARTIAL_OR_AMBIGUOUS_NO_REPLAY","T24_RECEIPT_OR_NATIVE_ANCHOR_MISMATCH","T24_PRIVATE_CUSTODY_INVALID_OR_EXPIRED_UNRESOLVED","T24_SIGNED_WITNESS_BINDING_UNAVAILABLE","POST_T24_WITNESS_WINDOW_ELAPSED_UNRESOLVED","LATER_REVIEW_LEAD_MISSED_CENSOR"];
+const laterHeldReasons=["sourceOrTimingNotEligible","outsideReviewWindow","sourceOrPolicyExpiry","missingT24WithoutStandalone","standaloneT24NotYetDue","otherWitnessHold"];
+export function projectP7ConditionalLaterDiagnostics(value:unknown,requested:number,reviewed:number):P5ConditionalLaterReviewDiagnostics|null{
+ if(!exact(value,["requestedCount","reviewedCount","custodyCounts","heldCounts"]))return null;
+ const d=value as P5ConditionalLaterReviewDiagnostics;
+ if(!Number.isSafeInteger(requested)||requested<1||requested>MAX_PAGE||!Number.isSafeInteger(reviewed)||reviewed<0||reviewed>requested||d.requestedCount!==requested||d.reviewedCount!==reviewed)return null;
+ const bounded=(o:unknown,allowed:string[],total:number,all:boolean)=>{
+  if(!o||typeof o!=="object"||Array.isArray(o))return false;
+  const entries=Object.entries(o);
+  return (!all||entries.length===allowed.length)&&entries.every(([k,v])=>allowed.includes(k)&&typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=requested)&&entries.reduce((n,[,v])=>n+Number(v),0)===total;
+ };
+ if(!bounded(d.custodyCounts,laterCustodyReasons,requested,false)||!bounded(d.heldCounts,laterHeldReasons,requested-reviewed,true))return null;
+ return {requestedCount:requested,reviewedCount:reviewed,custodyCounts:{...d.custodyCounts},heldCounts:{...d.heldCounts}};
+}
+export function openP7LocalPrivatePreHandoff(input:{scope:P7LocalPreScope;paths:Record<P7LocalPreRole,string>;readStored:(p:readonly P5Stage14SingleFlightPrePermit[])=>Promise<Map<string,P7Wire>>;readConditionalInstructionProof?:(p:Readonly<P5Stage14SingleFlightPrePermit>)=>Promise<unknown>;readConditionalT24ReviewInstructionProof?:(a:P7ConditionalT24ReviewRequest["anchor"])=>Promise<unknown>;readConditionalLaterReviewInstructionProof?:(request:P7ConditionalLaterReviewRequest)=>Promise<unknown>;onConditionalLaterReviewDiagnostics?:(d:P5ConditionalLaterReviewDiagnostics)=>void;call?:typeof callP7LocalPreRole}){
  const {scope,paths,readStored}=input,call=input.call??callP7LocalPreRole;
  scopeValid(scope);
  return {async readConditionalT24Review(request:P7ConditionalT24ReviewRequest){
@@ -306,7 +321,11 @@ export function openP7LocalPrivatePreHandoff(input:{scope:P7LocalPreScope;paths:
   const proof=await input.readConditionalLaterReviewInstructionProof(request);
   const q=makeP7LocalPreRequest(scope,"issue_conditional_later_review",[],[],proof,undefined,request);
   const got=await call(paths.lane,q);
-  return validateResponse(got,q).conditionalLaterReviewWire!;
+  const response=validateResponse(got,q),wire=response.conditionalLaterReviewWire!;
+  const summary=projectP7ConditionalLaterDiagnostics(response.conditionalLaterReviewDiagnostics,request.flightInstanceIds.length,wire?.page.reviews.length??0);
+  // Missing or invalid diagnostic counts must never veto a valid signed review.
+  if(summary)input.onConditionalLaterReviewDiagnostics?.(summary);
+  return wire;
  },async publishStandaloneT6PreReviews(permits:readonly P5Stage14SingleFlightPrePermit[],page:P5StandaloneT6FinalPage){
   if(!permits.some(isP7StandaloneConditionalT6))return {committedCount:0};
   if(!input.readConditionalInstructionProof)hold("CONDITIONAL_INSTRUCTION_SCOPE");

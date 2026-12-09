@@ -656,6 +656,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64||env.P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64||env.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64)hold("NATIVE_PUBLISHER_HAS_INDEPENDENT_KEY");
   const local=p7LocalPreSocketPaths(env,false),stored=openP7StoredPreProofPort(env);
   const port=openP7LocalPrivatePreHandoff({scope:local.scope,paths:local.roles,readStored:permits=>stored.readExactPermitProofs(permits),
+   onConditionalLaterReviewDiagnostics:summary=>console.log(JSON.stringify({status:"CONDITIONAL_LATER_REVIEW_AGGREGATE_DIAGNOSTICS",...summary,providerCalls:0,databaseWrites:0,scientificAcceptanceCertified:false,phase6PaidGo:false})),
    readConditionalInstructionProof:async permit=>{
     const auditEnv={...env};for(const k of ports)delete auditEnv[k];
     const c=admitP6PostcommitNativeAudit(auditEnv);

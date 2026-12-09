@@ -415,6 +415,11 @@ export async function issueP5ConditionalT24SignedReviewPage(pool:P5EReadOnlyPgPo
  * T24-only delegation can silently authorize a standalone later packet.
  * The actual custody/PRE reader is invoked here, never supplied as a
  * caller-asserted absence or witness. A fresh SOURCE reread follows it. */
+/** Aggregate outcomes only; never authorizes a permit or exports source records. */
+export type P5ConditionalLaterReviewDiagnostics={
+ requestedCount:number;reviewedCount:number;custodyCounts:Record<string,number>;
+ heldCounts:{sourceOrTimingNotEligible:number;outsideReviewWindow:number;sourceOrPolicyExpiry:number;missingT24WithoutStandalone:number;standaloneT24NotYetDue:number;otherWitnessHold:number};
+};
 export async function issueP5ConditionalLaterSignedReviewPage(
  pool:P5EReadOnlyPgPool,prePool:Parameters<typeof readP6ConditionalLaterT24EvidencePage>[1],
  scope:P5SignedConditionalFeatureReadScope,requestedFlightIds:readonly string[],
@@ -509,11 +514,14 @@ export async function issueP5ConditionalLaterSignedReviewPage(
  if(proposals.size!==actual.memberReview.privateReviewProposals.length||drafts.size!==actual.privateFeatureDrafts.length||
     receipts.size!==evidence.privateCustodyReceipts.length)return hold("AMBIGUOUS_PAGE_SOURCE");
  const reviews:P5ConditionalReviewPage["reviews"]=[];
+ const heldCounts={sourceOrTimingNotEligible:0,outsideReviewWindow:0,sourceOrPolicyExpiry:0,missingT24WithoutStandalone:0,standaloneT24NotYetDue:0,otherWitnessHold:0};
  for(const decision of evidence.privateDecisions){
   const flightInstanceId=decision.flightInstanceId,member=proposals.get(flightInstanceId),draft=drafts.get(flightInstanceId);
   // Preserve the existing runtime's three-hour review window, now checked
   // against the authenticated reference rather than the reported retime.
-  if(!member||!draft||time(member.predictionCutoffUtc)>now+10800000||time(member.predictionCutoffUtc)>=Math.min(time(d.validUntilUtc),time(actual.privateSourceExpiresAtUtc)))continue;
+  if(!member||!draft){heldCounts.sourceOrTimingNotEligible++;continue;}
+  if(time(member.predictionCutoffUtc)>now+10800000){heldCounts.outsideReviewWindow++;continue;}
+  if(time(member.predictionCutoffUtc)>=Math.min(time(d.validUntilUtc),time(actual.privateSourceExpiresAtUtc))){heldCounts.sourceOrPolicyExpiry++;continue;}
   let tier:Partial<Review>,extra:Pick<Pins,"expectedT24ReceiptSha256"|"separatelyApprovedStandaloneProtocolSha256">;
   if(decision.status==="T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED"){
    const w=receipts.get(flightInstanceId);
@@ -524,7 +532,13 @@ export async function issueP5ConditionalLaterSignedReviewPage(
     reviewedOriginalResponseSha256:scope.expectedResponseSha256,reviewedNativeTSemanticsSha256:cfg.semanticsEvidenceSha256,
     missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",independentLaterAsOfAndMissingnessReviewAttested:true}};
    extra={separatelyApprovedStandaloneProtocolSha256:standalone};
-  }else continue;
+  }else{
+   if(decision.status==="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"){
+    if(!H.test(standalone??""))heldCounts.missingT24WithoutStandalone++;
+    else heldCounts.standaloneT24NotYetDue++;
+   }else heldCounts.otherWitnessHold++;
+   continue;
+  }
   const digest=digestP5ConditionalPermitEvidence(member,draft,actual.privateSourceBoundAtUtc);
   const review:Review={schema:"v39.phase5.external-conditional-pre-permit-review.v1",reviewedCodeSha:p.approvedCodeSha,
    reviewedProtocolSha256:scope.protocolSha256,reviewedMemberEvidenceSha256:digest,reviewedAtUtc:actual.observedDbClockUtc,
@@ -538,8 +552,9 @@ export async function issueP5ConditionalLaterSignedReviewPage(
   const conditionalSchedulePreReceipt=issueP6ConditionalPreReceiptFromActualRead(input.env,input.signer,scope,actual,flightInstanceId,prepared.privatePermit);
   reviews.push({flightInstanceId,reviewArtifactBase64:b.toString("base64"),reviewArtifactSha256:sha,...extra,...(conditionalSchedulePreReceipt?{conditionalSchedulePreReceipt}:{})});
  }
+ const diagnostics:P5ConditionalLaterReviewDiagnostics={requestedCount:requestedFlightIds.length,reviewedCount:reviews.length,custodyCounts:{...evidence.counts},heldCounts};
  const summary={status:"CONDITIONAL_LATER_INDEPENDENT_REVIEW_NO_PUBLICATION",reviewedCount:reviews.length,
-  heldCount:requestedFlightIds.length-reviews.length,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+  heldCount:requestedFlightIds.length-reviews.length,diagnostics,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  if(!reviews.length)return Object.freeze(Object.defineProperty(summary,"privateWire",{value:null,enumerable:false})) as typeof summary&{readonly privateWire:P5ConditionalReviewPageWire|null};
  const page:P5ConditionalReviewPage={schema:"v39.phase5.conditional-pre-external-review-page.v1",reviewedCodeSha:p.approvedCodeSha,
   manifestSha256:q.manifestSha256,rightsSha256:q.rightsReviewSha256,protocolSha256:scope.protocolSha256,externalContentUseReviewSha256:scope.externalContentUseReviewSha256,
