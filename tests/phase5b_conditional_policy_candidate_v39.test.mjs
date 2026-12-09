@@ -454,3 +454,21 @@ test("I208/T205 manual POST and commissioning use only native predecessor inputs
  assert.match(wrapper,/deriveP6ConditionalRuntimeEnvironment\(original,targets\[mode\]\)/);
  assert.match(wrapper,/mode==="commission"\|\|mode==="publish"\|\|original\.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"/);
 });
+
+import {buildP6ConditionalCommitmentReviewArtifact} from "../scripts/v39_phase5b_conditional_review_metadata_v39.mjs";
+test("T232 prospective metadata preserves paired defaults and carries only an explicit distinct reviewed standalone digest",()=>{
+ const args={ownerDelegatedTechnicalScopeReviewed:true,protocolSha256:review.protocolSha256,
+  externalContentUseReviewSha256:review.externalContentUseReviewSha256,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,
+  basePolicyCommitmentSha256:p6ConditionalCommitment("base",baseDigests),firstEligibleRunDayIndex:5,effectiveUtc:effective,validUntilUtc:end,
+  reviewedPlanBytes,maximumPreparationLookaheadMinutes:720};
+ const ordinary=buildP6ConditionalCommitmentReviewArtifact(args);
+ assert.equal(ordinary.review.standaloneNoT24ProtocolSha256,null);
+ const digest=h("separate prospective protocol"),next=buildP6ConditionalCommitmentReviewArtifact({...args,standaloneNoT24ProtocolSha256:digest});
+ assert.deepEqual(next.review,{...ordinary.review,standaloneNoT24ProtocolSha256:digest});
+ assert.equal(next.reviewSha256,sha(Buffer.from(next.reviewBase64,"base64")));
+ assert.equal(next.independentApprovalGrantedHere,false);assert.equal(next.actualConditionalPolicyInstalledVerified,false);
+ assert.equal(next.phase6PaidGo,false);assert.equal(next.githubWrites,0);
+ for(const bad of ["",args.protocolSha256,"unreviewed",42])assert.throws(()=>buildP6ConditionalCommitmentReviewArtifact({...args,standaloneNoT24ProtocolSha256:bad}),/STANDALONE_PROTOCOL_SCOPE/);
+ assert.throws(()=>buildP6ConditionalCommitmentReviewArtifact({...args,standaloneNoT24ProtocolSha256:digest,ownerDelegatedTechnicalScopeReviewed:false}),/SCOPE/);
+ assert.throws(()=>buildP6ConditionalCommitmentReviewArtifact({...args,standaloneNoT24ProtocolSha256:digest,effectiveUtc:ordinary.preparationOpensUtc}),/WINDOW/);
+});
