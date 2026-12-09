@@ -1,5 +1,8 @@
 # ReplitTranvr — standing operator/tool boundary
 
+## December 9 — Phase 6B partial preservation and repair release history
+Follow [Phase 6B sections 8–9](data-collection/phase6b/GOVERNING_DOCUMENT.md) and the [repair release register](data-collection/phase6b/REPAIR_RELEASE_REGISTER.md). Preserve lawful eligible partial components under existing Packet A/B and source/backup expiry; missing POST or a peer horizon is not itself a reason to discard approved PRE fragments. Do not treat fragments as labeled training data. Track distinct repair batches by 6B-Rnnn and exact candidate/adopted SHA, append actual failure/test/adoption and science evidence, retain canonical F/I/T/C/S identifiers; no new gate, paid scope, calendar, rights or unattended agent. Do not pause collection merely to update documentation.
+
 ## December 8 — SOURCE resumption and operator explanations
 Record owner-authorized existing-scope resumption and actual scientific evidence in [Phase 6B checkpoint](data-collection/phase6b/checkpoints/2026-12-08_1310_PST_SOURCE_RESUMPTION_AND_SCIENTIFIC_BASELINE.md). Explain technical terms accessibly; distinguish implemented, CI-tested, deployed, actual execution, actual preserved data, and acceptance. Report actual counts and signed UTC/Pacific slot clocks, not speculative success. Prefer existing restricted hosted readbacks and necessary owner-only shell commands, not new broad credentials or repeated approvals. Preserve genuine rights, independent review, original clock, budget, no replay, STOP, retention and exact release pins; do not interrupt an eligible collection solely to merge documentation.
 

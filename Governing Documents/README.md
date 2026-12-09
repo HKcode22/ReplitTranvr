@@ -42,7 +42,8 @@ The [preserved November 9 E proposal](../data-collection/plans/PROPOSED_Amendmen
 ## 4. Phase 5B and Phase 6B
 
 - **[Phase 5B — consolidated governing simplification program](PHASE_5B.md)** — all 38 existing simplification scopes cross-referenced; scientific, operational, architectural, infrastructure, code, dependency, CI, database, tooling and human-operation simplification; clear retained invariants and measurement.
-- [Phase 6B — governing document](../data-collection/phase6b/GOVERNING_DOCUMENT.md) — continuous collection, scoped live repair, prospective additional cycles, incremental Phase 7.
+- [Phase 6B — governing document](../data-collection/phase6b/GOVERNING_DOCUMENT.md) — continuous collection, lawful partial Packet A/B preservation, scoped live repair, prospective additional cycles, incremental Phase 7.
+- [Phase 6B repair release register](../data-collection/phase6b/REPAIR_RELEASE_REGISTER.md) — append-only 6B-Rnnn release identity, actual CI/deployment and scientific evidence; not a new gate or study manifest.
 - [December 7 Phase 5B/6B flexibility decision](../data-collection/phase5b/2026-12-07_PHASE6B_FLEXIBLE_COLLECTION_AND_REPAIR_DECISION.md) — owner-adopted policy direction; actual protected approval, implementation and future signed scopes remain distinct.
 - [Scientific recovery goal](../data-collection/phase5b/SCIENTIFIC_RECOVERY_GOAL.md), [runbook](../data-collection/phase5b/RUNBOOK.md), [recovery map](../data-collection/plans/PHASE5B_PHASE6_RECOVERY_MAP_2026-11-27.md), [teammate guide](../data-collection/phase5b/PHASE5B_RECOVERY_EXPLAINED.md) — original detailed source material and history. New operational direction wins only on its expressly revised scope.
 
