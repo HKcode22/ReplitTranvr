@@ -22,7 +22,7 @@ function fixture(){
   P5_PRIMARY_FIDS_EXPIRY_APPROVAL:"APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER",P6_PRIVATE_EPOCH_EXPIRY_MODE:"APPLY_DUE_ONLY",
   P6_PRIVATE_EPOCH_EXPIRY_APPROVAL:"APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER",P7_EXPIRY_APPROVAL:"APPLY_P7_DUE_ONLY_NO_PROVIDER",
   P6_ROLLING_CONTROLLER_ENABLED:"1",P6_ROLLING_DIRECT_RECOVERY_ENABLED:"0"};
- const vars={"target/repo":target,[protectedScope]:{[keys[0]]:"true",[keys[2]]:"true",P7_EXPIRY_ENABLED:"true"},
+ const vars={"target/repo":target,[protectedScope]:{[keys[0]]:"true",[keys[1]]:"false",[keys[2]]:"true",P7_EXPIRY_ENABLED:"true"},
   "relay/repo":{P6_RELAY_APPROVED_EXECUTABLE_SHA:relay,TRAVNR_APPROVED_TARGET_MAIN_SHA:main,TRAVNR_RELAY_PRIMARY_ENABLED:"1",TRAVNR_RELAY_ROLLING_ENABLED:"1",TRAVNR_RELAY_ROLLING_ROUTE:"INDEPENDENT_WAKE"}};
  for(const name of ["travnr-target-forward","travnr-cron-audit","travnr-cron-management","travnr-cron-lease-renewal"])vars[`relay/${name}`]={};
  return {main,relay,vars,writes:[],calls:[],metadataReads:{},targetMainReads:0,runReads:0,config:{},active:[]};
@@ -564,4 +564,38 @@ test("T137 normal pause incomplete index still refuses malformed observed or sco
   if(fault)assert.ok(r.actual.scopedReads>0);
   else assert.equal(r.actual.scopedReads??0,0);
  }
+});
+
+test("queued repository snapshots: ordinary maintenance creates only missing false protected route mirrors",()=>{
+ const r=execute(s=>{
+  for(const k of keys)s.vars["target/repo"][k]="true";
+  delete s.vars[protectedScope][keys[0]];
+  delete s.vars[protectedScope][keys[2]];
+  s.vars[protectedScope][keys[1]]="true";
+  s.active=[row(990,"phase5-source-upcoming-queue-main-scheduled-readonly.yml","queued")];
+ });
+ assert.equal(r.status,0,r.stderr);
+ assert.equal(r.receipt.drainState,"DRAINING");
+ assert.equal(r.receipt.protectedJobStartPauseMirrorsVerified,true);
+ assert.equal(r.receipt.githubVariableWritesConfirmed,6);
+ assert.equal(r.receipt.alreadyAdmittedWorkMayStillExecute,true);
+ assert.equal(r.receipt.cancelledRuns,0);
+ for(const scope of ["target/repo",protectedScope])
+  for(const k of keys)assert.equal(r.actual.vars[scope][k],"false");
+ assert.deepEqual(r.actual.active.map(x=>x.id),[990]);
+ assert.deepEqual(r.receipt.activeAfter.map(x=>x.id),[990]);
+ assert.ok(r.actual.writes.every(w=>keys.includes(w.key)&&w.value==="false"));
+ const again=execute(s=>{
+  for(const scope of ["target/repo",protectedScope])for(const k of keys)s.vars[scope][k]="false";
+ });
+ assert.equal(again.status,0,again.stderr);assert.equal(again.actual.writes.length,0);
+});
+test("missing protected mirror remains a write requirement only in maintenance mutation, not legacy readback",()=>{
+ const r=execute(s=>{
+  for(const scope of ["target/repo",protectedScope])for(const k of keys)s.vars[scope][k]="false";
+  delete s.vars[protectedScope][keys[0]];
+ },"VERIFY_PAUSED_ADMISSIONS_AND_FUTURE_PUBLICATION");
+ assert.equal(r.status,0,r.stderr);
+ assert.equal(r.receipt.protectedJobStartPauseMirrorsVerified,false);
+ assert.equal(r.actual.writes.length,0);
 });
