@@ -117,6 +117,7 @@ export function sourceDbDiagnosticLabel(error){
  const known={
  HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_ORIGINAL_HTTP_NO_CONTENT_UNOBSERVED_NO_REPLAY:"SOURCE_HTTP_NO_CONTENT_UNOBSERVED",
  HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_ORIGINAL_HTTP_RESET_CONTENT_UNOBSERVED_NO_REPLAY:"SOURCE_HTTP_RESET_CONTENT_UNOBSERVED",
+ HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_ORIGINAL_HTTP_SERVER_ERROR_UNOBSERVED_NO_REPLAY:"SOURCE_HTTP_SERVER_ERROR_UNOBSERVED",
  REFUSED_PHASE5_V0079_SCOPED_DB_SOURCE_PERSISTENCE_PRIVILEGES_NOT_READY_NO_RESERVATION:"SOURCE_PERSISTENCE_NOT_READY",
  REFUSED_PHASE5_V0079_SCOPED_DB_PHYSICAL_POSTCOMMIT_READBACK_FAILED_NO_DISPATCH:"SOURCE_RESERVATION_READBACK_FAILED",
  REFUSED_PHASE5_V0079_SCOPED_DB_POSTCOMMIT_SOURCE_BINDING_UNAVAILABLE:"SOURCE_ORIGINAL_BINDING_READBACK_FAILED",
@@ -200,8 +201,18 @@ export function sourceOriginalChildNoContent(child){
 }
 export function sourceOriginalChildFailureCode(child){
  if(child?.error||child?.signal||!Number.isSafeInteger(child?.status)||child.status<=0)return "ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY";
- const outcome=noContentOutcome(readSafeSourceDiagnosticLines(child.stdout,child.stderr).map(x=>x.slice(PREFIX.length)));
- return outcome?"ORIGINAL_HTTP_"+outcome+"_UNOBSERVED_NO_REPLAY":"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY";
+ const labels=readSafeSourceDiagnosticLines(child.stdout,child.stderr).map(x=>x.slice(PREFIX.length));
+ const outcome=noContentOutcome(labels);
+ if(outcome)return "ORIGINAL_HTTP_"+outcome+"_UNOBSERVED_NO_REPLAY";
+ // Actual UV001 48443069299 reserved the original and received 5xx.
+ // Preserve only a complete consistent fixed diagnostic chain; never
+ // infer an unobserved response, retry, refund or successful binding.
+ const d=new Set(labels),http=[...d].filter(x=>HTTP_LABELS.has(x));
+ if(http.length===1&&http[0]==="HTTP_SERVER_ERROR"&&
+    ["PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED","OUTCOME_UNOBSERVED"].every(x=>d.has(x))&&
+    !["OUTCOME_TIMELY","OUTCOME_LATE","ORIGINAL_PERSIST_STARTED","ORIGINAL_PERSIST_CONFIRMED","FIDS_BODY_VALID"].some(x=>d.has(x)))
+  return "ORIGINAL_HTTP_SERVER_ERROR_UNOBSERVED_NO_REPLAY";
+ return "ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY";
 }
 
 /** A full prearm can occupy twenty of the most recent run rows. Keep the

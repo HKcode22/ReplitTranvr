@@ -62,9 +62,15 @@ async function main(){
   stage="PRIVATE_PRE_POST_AND_QUEUE_CUSTODY";
   const packets=await c.query(`SELECT run_day_index,kind,count(*)::int packets,count(*) FILTER (WHERE retention_not_after_utc>transaction_timestamp())::int within_retention FROM phase6_private.frozen_native_packet_v39 WHERE manifest_sha256=$1 AND run_day_index IN (1,2,3) GROUP BY 1,2 ORDER BY 1,2`,[m]);
   const tasks=await c.query(`SELECT t.horizon,t.state,count(*)::int tasks,count(*) FILTER (WHERE t.verified_snapshot_id IS NOT NULL)::int tasks_with_snapshot_ref,count(*) FILTER (WHERE t.state='VERIFIED_ON_TIME' AND s.id IS NOT NULL AND s.created_at<=s.prediction_cutoff_utc AND s.prediction_state='PRE_DEPARTURE')::int linked_cutoff_safe_verified,
-    count(*) FILTER (WHERE t.state='QUARANTINED'
+    count(*) FILTER (WHERE q.terminal_isolated AND t.source_expires_at_utc<=transaction_timestamp())::int quarantined_expired_isolated,
+    count(*) FILTER (WHERE q.terminal_isolated AND t.source_expires_at_utc>transaction_timestamp()
+      AND t.lease_owner IS NOT NULL AND t.lease_generation>0
+      AND t.first_write_started_at_utc<=t.prediction_cutoff_utc
+    )::int quarantined_live_source_isolated
+    FROM clean.phase5_cd_pre_task_v39 t LEFT JOIN clean.flight_snapshots s ON s.id=t.verified_snapshot_id AND s.population_query_id=t.source_population_query_id::text AND s.fids_response_hash=t.source_response_sha256 AND s.horizon=t.horizon AND s.flight_instance_id=t.flight_instance_id
+    CROSS JOIN LATERAL (SELECT (
+      t.state='QUARANTINED'
       AND t.prediction_cutoff_utc<transaction_timestamp()
-      AND t.source_expires_at_utc<=transaction_timestamp()
       AND t.lease_until_utc<=transaction_timestamp()
       AND t.first_write_started_at_utc IS NOT NULL
       AND t.first_write_started_at_utc<=t.lease_until_utc
@@ -77,8 +83,8 @@ async function main(){
           AND candidate.horizon=t.horizon
           AND candidate.prediction_state='PRE_DEPARTURE'
       )
-    )::int quarantined_expired_isolated
-    FROM clean.phase5_cd_pre_task_v39 t LEFT JOIN clean.flight_snapshots s ON s.id=t.verified_snapshot_id AND s.population_query_id=t.source_population_query_id::text AND s.fids_response_hash=t.source_response_sha256 AND s.horizon=t.horizon AND s.flight_instance_id=t.flight_instance_id WHERE t.manifest_sha256=$1 GROUP BY 1,2 ORDER BY 1,2`,[m]);
+    ) AS terminal_isolated) q
+    WHERE t.manifest_sha256=$1 GROUP BY 1,2 ORDER BY 1,2`,[m]);
   console.log(JSON.stringify({status:"P6_PRIVATE_PACKET_AND_PRE_TASK_CUSTODY_READONLY",at:g.at,packets:packets.rows,tasks:tasks.rows,packetCountIsNotFlightCount:true,trainingEligibilityCertified:false,quarantineIsolationIsNotHistoricalCommitProof:true,providerCalls:0,productionWrites:0}));
   stage="PRE_FUNNEL";
   const report=await c.query(`

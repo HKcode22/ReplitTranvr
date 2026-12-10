@@ -283,35 +283,51 @@ active_snapshot(){
 pause_scope(){
  local key="$1" scope="$2" file="$3" x
  stage="PAUSE_${key}_${scope}"
- # The complete initial (or latest post-write) scope snapshot already
- # establishes a no-op. Do not repeat it for each disabled route; final
- # independent readbacks still refuse any intervening configuration drift.
- if [[ "$scope" != repo ]] && ! present "$file" "$key";then return;fi
- x="$(value "$file" "$key")"
- [[ "$x" == true || "$x" == false ]] || hold UNEXPECTED_ROUTE_VALUE
- if [[ "$x" == false ]];then return;fi
- # A possible write retains its original fresh scoped read and main fence.
- load_vars "$R" "$scope" "$file"
- if [[ "$scope" != repo ]] && ! present "$file" "$key";then return;fi
- x="$(value "$file" "$key")"
- [[ "$x" == true || "$x" == false ]] || hold UNEXPECTED_ROUTE_VALUE
- if [[ "$x" == true ]];then
-  mains
-  attempted=$((attempted+1))
-  if [[ "$scope" == repo ]];then
-   gh variable set "$key" -R "$R" --body false >/dev/null 2>&1 || hold VARIABLE_WRITE_OUTCOME_UNKNOWN
-  else
-   gh variable set "$key" -R "$R" --env "$scope" --body false >/dev/null 2>&1 || hold VARIABLE_WRITE_OUTCOME_UNKNOWN
-  fi
-  load_vars "$R" "$scope" "$file"
-  required "$file" "$key" false
-  written=$((written+1))
+ # Repo variables can be captured at workflow queue time; protected
+ # environment variables provide a later job-start read. Actual Dec8
+ # queued SOURCE parent used stale true after the repo pause. Restore only
+ # the three existing route names as false mirrors if absent. This is
+ # maintenance containment, not a revocation of a running job's snapshot.
+ if present "$file" "$key";then
+  x="$(value "$file" "$key")"
+  [[ "$x" == true || "$x" == false ]] || hold UNEXPECTED_ROUTE_VALUE
+  if [[ "$x" == false ]];then return;fi
+ elif [[ "$scope" == repo ]];then
+  hold REQUIRED_VARIABLE_DRIFT
  fi
+ # Fresh scoped metadata and exact main fence before any possible write.
+ load_vars "$R" "$scope" "$file"
+ if present "$file" "$key";then
+  x="$(value "$file" "$key")"
+  [[ "$x" == true || "$x" == false ]] || hold UNEXPECTED_ROUTE_VALUE
+  if [[ "$x" == false ]];then return;fi
+ else
+  [[ "$scope" != repo ]] || hold REQUIRED_VARIABLE_DRIFT
+  # A new protected mirror may only be false, following the verified
+  # repository disable. No new route, no secret and no auto-resume.
+  required "$TMP/target" "$key" false
+ fi
+ mains
+ attempted=$((attempted+1))
+ if [[ "$scope" == repo ]];then
+  gh variable set "$key" -R "$R" --body false >/dev/null 2>&1 || hold VARIABLE_WRITE_OUTCOME_UNKNOWN
+ else
+  gh variable set "$key" -R "$R" --env "$scope" --body false >/dev/null 2>&1 || hold VARIABLE_WRITE_OUTCOME_UNKNOWN
+ fi
+ load_vars "$R" "$scope" "$file"
+ required "$file" "$key" false
+ written=$((written+1))
+}
+late_paused(){
+ local key
+ for key in "${keys[@]}";do required "$TMP/target-env" "$key" false;done
 }
 # S023: explicit owner-only retirement of matching, inactive environment
 # shadows. Repository route flags remain the single configuration source
 # for these routes; independent paid arm, admission, STOP and retention
-# remain untouched. This never runs as part of ordinary pause or resume.
+# remain untouched. This explicit historical cleanup never runs as part
+# of ordinary pause or resume; the next maintenance pause restores the
+# required false mirrors because queued repository snapshots can be stale.
 shadow_scope(){
  paused
  local f
@@ -379,6 +395,7 @@ elif [[ -n "$PREVIOUS_RELAY" ]];then
  shadow_scope
 else
  paused
+ if [[ "$MODE" == PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION ]];then late_paused;fi
 fi
 routes_verified=true
 paused_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -395,6 +412,7 @@ elif [[ -n "$PREVIOUS_RELAY" ]];then
  shadow_scope
 else
  paused
+ if [[ "$MODE" == PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION ]];then late_paused;fi
 fi
 routes_verified=true
 jq -n --arg mode "$MODE" --arg main "$MAIN" --arg relay "$RELAY" --arg at "$paused_at" --arg observed "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
@@ -418,6 +436,7 @@ jq -n --arg mode "$MODE" --arg main "$MAIN" --arg relay "$RELAY" --arg at "$paus
   activeSnapshotScope:"SOURCE_POST_ADMISSION_AND_FUTURE_SOURCE_PREPARATION",cutoverReadinessCertified:false,
   activeSnapshotConsistency:"SEQUENTIAL_NONATOMIC_STATUS_READS",activeSnapshotStartedAtUtc:$snapshotStarted,activeSnapshotCompletedAtUtc:$snapshotCompleted,
   snapshotOnly:true,drainCompletionGuaranteed:false,alreadyAdmittedWorkMayStillExecute:true,
+  protectedJobStartPauseMirrorsVerified:($mode=="PAUSE_NEW_PAID_ADMISSIONS_AND_FUTURE_PUBLICATION"),
   futureSignedWindowsMayBeMissed:true,automaticResume:false,githubDispatches:0,
   cancelledRuns:0,providerCalls:0,databaseWrites:0,policyBytesChanged:false,phase6PaidGo:false}
   + (if $previousRelay!="" then {allowedPreviousRelayMainSha:$previousRelay} else {} end)

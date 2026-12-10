@@ -233,12 +233,17 @@ async function verifyCandidate(env,trust,route,day){
   shard_index:String(selector.shardIndex),post_packet_sha256:selector.packetSha256,route_sha256:selector.routingIntentSha256}};
 }
 export async function runP6StoredPostParent(env,options={}){
- const trust=admitP6StoredPostParent(env),windows=loadP6PostWindows(env,trust,options.readPlan??readFileSync);
+ let trust,windows;
  const fetcher=(url,init)=>(options.fetchImpl??fetch)(url,{...init,signal:AbortSignal.timeout(12000),redirect:"error"});
  const headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+env.GITHUB_TOKEN,"X-GitHub-Api-Version":"2022-11-28"};
  const now=options.now??Date.now,accepted=[],prepared=[];
  let scan,at,choice,oldIds,examined=0,unavailablePreOrLate=0;
  try{
+ // Route and policy admission can refuse before any dispatch. Keep that
+ // refusal inside the existing no-dispatch preflight boundary; the original
+ // guard still refuses, and no read or child POST follows a failed admission.
+ trust=admitP6StoredPostParent(env);
+ windows=loadP6PostWindows(env,trust,options.readPlan??readFileSync);
  scan=await (options.observe??observe)(env,trust,windows);
  at=utc(scan.clock);
  if(Math.abs(now()-at)>120000)hold("STALE_REAL_DB_CLOCK");

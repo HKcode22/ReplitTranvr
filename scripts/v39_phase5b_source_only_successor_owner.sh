@@ -629,8 +629,10 @@ wait_all_quiet(){
 # The durable queue retains terminal history; requiring an empty table
 # would prohibit every future safe deployment after the first genuine PRE.
 # Ordinary/source-enabled releases retain the strict historical custody
-# predicate. A verified paused code-only cutover may preserve *expired*,
-# isolated QUARANTINED history without claiming a write outcome or replay.
+# predicate. A verified paused code-only cutover may preserve terminal,
+# isolated QUARANTINED history with elapsed cutoff and lease, including a
+# still-live source with independently unchanged expiry. This is not replay,
+# write-outcome proof, source use, or permission to extend source retention.
 cutover_pre_tasks_ok(){
  local j="$1" disposition="${2:-STRICT}"
  [[ "$disposition" == STRICT || "$disposition" == PAUSED_CODE_ONLY ]] || return 1
@@ -654,7 +656,11 @@ cutover_pre_tasks_ok(){
      ($disposition=="PAUSED_CODE_ONLY" and .state=="QUARANTINED" and
       .tasks_with_snapshot_ref==0 and .linked_cutoff_safe_verified==0 and
       (.quarantined_expired_isolated|type=="number" and .>=0 and .==floor) and
-      .quarantined_expired_isolated==.tasks)))
+      (if has("quarantined_live_source_isolated") then
+        (.quarantined_live_source_isolated|type=="number" and .>=0 and .==floor)
+       else true end) and
+      (.quarantined_expired_isolated +
+       (if has("quarantined_live_source_isolated") then .quarantined_live_source_isolated else 0 end))==.tasks)))
  ' <<<"$j" >/dev/null
 }
 # #980 final local wall clock is only a conservative freshness guard;
@@ -745,7 +751,7 @@ if [[ "$MODE" == VERIFY_PAUSED_CUTOVER_EVIDENCE ]];then
  observed="$(jq -ser '.[]|select(.status=="P6_SOURCE_RESERVATION_AND_STOP_READONLY")|.at' "$5")"
  fresh_paused_cutover "$(cat "$4")" "$observed" "$H" "$3" || hold PAUSE_EVIDENCE_STALE_OR_ACTIVE
  jq -sc '
-  [.[]|select(.status=="P6_PRIVATE_PACKET_AND_PRE_TASK_CUSTODY_READONLY")|.tasks[]|select(.state=="QUARANTINED")|{horizon,tasks,quarantined_expired_isolated}] |
+  [.[]|select(.status=="P6_PRIVATE_PACKET_AND_PRE_TASK_CUSTODY_READONLY")|.tasks[]|select(.state=="QUARANTINED")|{horizon,tasks,quarantined_expired_isolated,quarantined_live_source_isolated:(if has("quarantined_live_source_isolated") then .quarantined_live_source_isolated else 0 end)}] |
   {status:"PAUSED_CUTOVER_QUARANTINE_PRESERVED_NO_REPLAY",quarantinedGroups:.,scientificAcceptance:false,phase6PaidGo:false,productionWrites:0}' "$5"
  echo PAUSED_CUTOVER_EVIDENCE_VERIFIED_READONLY
  exit 0

@@ -374,3 +374,70 @@ test("F026 native SOURCE readiness reports only known P7 failure codes and redac
  for(const s of ["HOLD_P7_PRE_POLICY_COMMISSION_NO_DIRECT_TABLE_OR_OTHER_FUNCTION_GRANTS","HOLD_P7_PRE_POLICY_COMMISSION_RESTRICTED_ACTUAL_WRITER","HOLD_P7_PROTECTED_PRE_RESOLVER_DISTINCT_TLS_READER","HOLD_P7_PRIVATE_REVIEW_TRANSPORT_PROTECTED_STUDY","HOLD_P6_NATIVE_LATER_RUNTIME_NOT_APPROVED_NONPAID_RUNTIME"])assert.equal(report(Error(s)),s);
  for(const s of ["HOLD_P7_UNREVIEWED_SECRET","HOLD_P7_PRE_POLICY_COMMISSION_PRE_ROLE_SCOPE raw-private-value","postgresql://private","unexpected SQL diagnostic"])assert.equal(report(Error(s)),"HOLD_P6_NATIVE_LATER_RUNTIME_REDACTED_NO_REPLAY");
 });
+
+ 
+test("F026 publisher lock: only confirmed prewrite 55P03 may reacquire once; all uncertain operations fail closed",async()=>{
+ const {acquireP6PublisherLockBeforeWrite:acquire}=await import("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs");
+ const run=async codes=>{
+  let calls=0,attempts=null,error=null;
+  try{attempts=await acquire(async()=>{const code=codes[calls++];if(code)throw Object.assign(Error("private detail"),{code});});}
+  catch(e){error=e.code;}
+  return {calls,attempts,error};
+ };
+ assert.deepEqual(await run([]),{calls:1,attempts:1,error:null});
+ assert.deepEqual(await run(["55P03"]),{calls:2,attempts:2,error:null});
+ assert.deepEqual(await run(["55P03","55P03"]),{calls:2,attempts:null,error:"55P03"});
+ for(const code of ["57014","ECONNRESET","40001","23505","42501"])
+  assert.deepEqual(await run([code]),{calls:1,attempts:null,error:code});
+ assert.deepEqual(await run(["55P03","ECONNRESET"]),{calls:2,attempts:null,error:"ECONNRESET"});
+ const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8");
+ const body=source.slice(source.indexOf("export async function runP6NativeLaterRuntime("));
+ assert.ok(body.indexOf("report.publisherLockAcquisitionAttempts=await acquireP6PublisherLockBeforeWrite")<body.indexOf("publishP6T24PrivateRegistryOnce("));
+ assert.ok(body.indexOf("report.publisherLockAcquisitionAttempts=await acquireP6PublisherLockBeforeWrite")<body.indexOf("runP6DelegatedReviewedLaterAppend("));
+});
+
+test("F026 publication diagnostics expose only fixed stage and error classes, never exception details or retry authority",async()=>{
+ const {p6NativeLaterSafeFailureClass:classify}=await import("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs");
+ for(const [code,expected] of [["55P03","LOCK_UNAVAILABLE"],["57014","QUERY_CANCELLED_OR_TIMEOUT"],["40P01","DEADLOCK"],["40001","SERIALIZATION_FAILURE"],["42501","INSUFFICIENT_PRIVILEGE"],["ECONNRESET","CONNECTION_RESET"]]){
+  const result=classify({code,message:"PRIVATE_VALUE",stack:"PRIVATE_STACK"},"PUBLISHER_LOCK");
+  assert.equal(result.failureClass,expected);
+  assert.equal(result.stage,"PUBLISHER_LOCK");
+  assert.equal(result.retryAuthorized,false);
+  assert.equal(result.scientificAcceptanceCertified,false);
+  assert.ok(!JSON.stringify(result).includes("PRIVATE"));
+ }
+ for(const code of ["SECRET_VALUE","__proto__","constructor",null]){
+  const result=classify({code,message:"PRIVATE_VALUE"},"PRIVATE_STAGE");
+  assert.equal(result.failureClass,"UNKNOWN_REDACTED");
+  assert.equal(result.stage,"UNCLASSIFIED_STAGE");
+  assert.ok(!JSON.stringify(result).includes("PRIVATE"));
+ }
+ assert.equal(classify(null,"READER_CONNECT").failureClass,"UNKNOWN_REDACTED");
+});
+
+
+test("T239 read-only preparation occurs before acquiring the shared publication lock, but fresh custody and all publications remain serialized",()=>{
+ const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8");
+ const body=source.slice(source.indexOf("export async function runP6NativeLaterRuntime("));
+ const markers=[
+  "if(!nativeNeeded&&!conditionalNeeded&&!conditionalLaterNeeded)return {...report,sourceAuditOnly:true}",
+  'failureStage="OPTIONAL_WEATHER"',
+  "await enrichP7NativeFeatureReviewWithNoaa(",
+  'failureStage="READER_CONNECT"',
+  'await reader.connect();await reader.query("SET ROLE phase6_private_frozen_reader_v39")',
+  'failureStage="PUBLISHER_CONNECT"',
+  "await publisher.connect()",
+  "report.publisherLockAcquisitionAttempts=await acquireP6PublisherLockBeforeWrite",
+  'await publisher.query("RESET lock_timeout")'
+ ];
+ const positions=markers.map(m=>body.indexOf(m));
+ assert.ok(positions.every((p,i)=>p>=0&&(i===0||p>positions[i-1])),"all preparation must finish before the shared lock");
+ const after=positions[positions.length-1];
+ for(const m of ["await readP6T24CurrentRegistrySet(","await readCurrent(reader,t,","await phase7ProofPort.readConditionalT24Review(","await phase7ProofPort.readConditionalLaterReview(","await resolveP7ConditionalPublicationPage(","await publishP6T24PrivateRegistryOnce(","await runP6DelegatedReviewedLaterAppend("]){
+  assert.ok(body.indexOf(m)>after,m+" must remain inside the serialized publication section");
+ }
+ const prep=body.slice(positions[0],positions[5]);
+ assert.equal(prep.includes("publisher.query("),false);
+ assert.equal(prep.includes("readCurrent("),false);
+ assert.match(body,/await Promise\.allSettled\(\[publisher\.end\(\),reader\.end\(\),pre\.end\(\)\]\)/);
+});

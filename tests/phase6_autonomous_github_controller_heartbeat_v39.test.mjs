@@ -1239,4 +1239,23 @@ test("F034/F041 active delayed sibling workers share one exact bounded recheck",
  assert(!aged.reads.includes(991));assert(aged.notes.incidents.some(i=>i.lane==="SOURCE"));
  const wrong=await probe({changeEnv:{P6_PRIVATE_POST_PARENT_ENABLED:"false"}});
  assert.deepEqual(wrong.waits,[]);assert(wrong.notes.incidents.some(i=>i.lane==="SOURCE"));
+ // Actual Dec8 maintenance: arm still expected true, both paid parents
+ // disabled, nonpaid siblings remain independently observable.
+ const maintenance={P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"false",P6_PRIVATE_POST_PARENT_ENABLED:"false",P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false"};
+ const paused=await probe({changeEnv:maintenance});
+ assert.deepEqual(paused.waits,[60000]);assert.deepEqual(paused.reads,[993,994]);
+ for(const lane of ["PRE_ENROLLMENT","T24"]){
+  assert.equal(paused.observed[lane].pendingRecheck,"SAME_RUN_TERMINAL_EVIDENCE_RECOVERED");
+  assert(!paused.notes.incidents.some(i=>i.lane===lane));
+ }
+ assert(paused.notes.incidents.some(i=>i.lane==="SOURCE"));
+ assert(paused.notes.incidents.some(i=>i.lane==="DAILY_PREPARE"));
+ assert.equal(paused.notes.flightCollectionVerified,false);
+ const pausedFailed=await probe({changeEnv:maintenance,changeParent:(id,row)=>id===993?{...row,conclusion:"failure"}:row});
+ assert(pausedFailed.notes.incidents.some(i=>i.lane==="PRE_ENROLLMENT"&&i.reason==="INDEPENDENT_WORKER_TERMINAL_NON_SUCCESS"));
+ assert(!pausedFailed.notes.incidents.some(i=>i.lane==="T24"));
+ const stillPending=await probe({changeEnv:maintenance,changeParent:(id,row)=>id===994?{...row,status:"queued",conclusion:null}:row});
+ assert(stillPending.notes.incidents.some(i=>i.lane==="T24"&&i.reason==="INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED"));
+ const pausedEnabledPrep=await probe({changeEnv:{...maintenance,P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true"}});
+ assert.deepEqual(pausedEnabledPrep.reads,[992,993,994]);
 });
