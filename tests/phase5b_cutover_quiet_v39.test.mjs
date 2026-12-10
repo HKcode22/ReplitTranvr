@@ -283,6 +283,32 @@ test("T090/T217 paused code-only cutover preserves expired isolated quarantine, 
  assert.match(sourceCutover,/cutover_pre_tasks_ok "\$\(cat "\$5"\)" PAUSED_CODE_ONLY/);
 });
 
+test("C009/F026 paused code-only cutover separates terminal quarantine from unexpired source retention",()=>{
+ const at="2026-12-10T08:55:40.017Z";
+ const stop={status:"P6_SOURCE_RESERVATION_AND_STOP_READONLY",at,unresolvedStops:0,providerCalls:0,productionWrites:0};
+ const packet={status:"P6_PRIVATE_PACKET_AND_PRE_TASK_CUSTODY_READONLY",at,tasks:[],providerCalls:0,productionWrites:0};
+ const q={horizon:"T-90m",state:"QUARANTINED",tasks:6,tasks_with_snapshot_ref:0,linked_cutoff_safe_verified:0,quarantined_expired_isolated:0,quarantined_live_source_isolated:6};
+ const call=(tasks,mode="PAUSED_CODE_ONLY",s=stop)=>runSourceGuards("cutover_pre_tasks_ok '"+[s,{...packet,tasks}].map(x=>JSON.stringify(x)).join("\n")+"' "+mode+" && echo PASS");
+ assert.equal(call([q]).status,0);
+ assert.equal(call([{...q,quarantined_expired_isolated:2,quarantined_live_source_isolated:4}]).status,0);
+ assert.notEqual(call([q],"STRICT").status,0);
+ assert.notEqual(call([q],"PAUSED_CODE_ONLY",{...stop,unresolvedStops:1}).status,0);
+ for(const delta of [
+  {quarantined_live_source_isolated:undefined},{quarantined_live_source_isolated:null},
+  {quarantined_live_source_isolated:false},{quarantined_live_source_isolated:"6"},
+  {quarantined_live_source_isolated:5},{quarantined_live_source_isolated:7},
+  {quarantined_live_source_isolated:6.5},{quarantined_live_source_isolated:-1},
+  {quarantined_expired_isolated:1},{tasks_with_snapshot_ref:1},{linked_cutoff_safe_verified:1},
+  {state:"READY"},{state:"CLAIMED"},{state:"WRITE_STARTED_UNKNOWN"}
+ ])assert.notEqual(call([{...q,...delta}]).status,0);
+ const funnel=readFileSync(new URL("../scripts/v39_phase5b_owner_source_to_pre_funnel_readonly.cjs",import.meta.url),"utf8");
+ for(const condition of ["q.terminal_isolated AND t.source_expires_at_utc>transaction_timestamp()",
+ "t.lease_owner IS NOT NULL AND t.lease_generation>0",
+ "t.first_write_started_at_utc<=t.prediction_cutoff_utc",
+ "t.lease_until_utc<=transaction_timestamp()","AND NOT EXISTS ("])
+  assert.ok(funnel.includes(condition),condition);
+});
+
 test("T106 target980 requires every added exact workflow and checks all pin scopes before mutation",()=>{
  const h="a".repeat(40);
  const base=["v39-phase0-offline.yml","phase5b-source-diagnostics-offline.yml","phase5b-phase7-role-successor.yml","phase5b-runtime-successor-compatibility.yml","phase5-one-signed-future-post-v0083-main-manual.yml","phase6-source-existing-p5-child-admission-offline-no-provider.yml","phase5-source-upcoming-queue-main-scheduled-readonly.yml","phase5-public-frozen-private-flight-packet-leak-guard.yml","phase5-actual-source-native-flight-candidates-readonly-manual.yml","phase2g-yssy-p25-published-identity-readonly.yml","phase2g-yssy-p25-release-no-provider-ci.yml","phase2g-yssy-p25-release-postgres-ci.yml"];
