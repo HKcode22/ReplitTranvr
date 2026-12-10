@@ -1,6 +1,6 @@
 # Permanent owner daily read-only audit
 
-Owner requested a reusable shell command December 9, 2026. Run from the existing Replit workspace with authenticated `gh`, local `pg` dependency and existing DATABASE_URL. No Replit publication, app changes, provider request, database write, route change, secret write or new gate. Resolve current app and relay main dynamically, use reviewed immutable read-only blobs (hash verified), never execute arbitrary latest-main code. ACTIVE_BOTH is explicit expected normal posture; mismatch is reported, never repaired by this command. Database audit starts a read-only repeatable-read PostgreSQL transaction, verifies expected database/owner/TLS, uses bounded statement timeouts, prints only aggregate metadata. Preserve authentic dates; no raw payloads/credentials. The extended census requires one currently enabled nonrevoked manifest, uses existing schema and original 31-day signed scope for baseline sections, and may fail on a future schema/cycle transition. Do not force it or reuse it to assert cross-cycle/independent certification. The expanded schedule groups every prepared block for the active manifest and lists all next 48h windows (including already reserved) with California times; preparation is not actual admission. Historical metadata counts and overlapping recent windows are not unique flights or billing. Exact live Packet B screen follows existing strict live-source metadata checks; not independent acceptance, not an assertion of no other valid conditional/expired-derived data. POST marker inventory is not an actual qualified label or full settlement audit. Global fragments are not automatically active-study linked; no reconstruction of expired mappings. Extended SQL not yet production executed; fallback is the exact prior successfully executed census. If it fails, retain the stage/code and seek targeted repair, never change schema or run a provider to make an audit green.
+Owner requested a reusable shell command December 9, 2026. Run from the existing Replit workspace with authenticated `gh`, local `pg` dependency and existing DATABASE_URL. No Replit publication, app changes, provider request, database write, route change, secret write or new gate. Resolve current app and relay main dynamically, use reviewed immutable read-only blobs (hash verified), never execute arbitrary latest-main code. ACTIVE_BOTH is explicit expected normal posture; mismatch is reported, never repaired by this command. Database audit starts a read-only repeatable-read PostgreSQL transaction, verifies expected database/owner/TLS, uses bounded statement timeouts, prints only aggregate metadata. Preserve authentic dates; no raw payloads/credentials. The new rolling-five-day extension reports every calendar cohort/horizon including unprepared scopes, due SOURCE by Pacific dispatch date over the union of the last 120 hours and five local dates, exhaustive original storage buckets, task custody including unknown-write/snapshot screens, unexpired research groups and horizons by split/cohort, expired temporary mappings and stored release targets separated by physical/conditional/censoring. No unprepared denominator, expired mapping, label or model acceptance is invented. The extended census requires one currently enabled nonrevoked manifest, uses existing schema and original 31-day signed scope for baseline sections, and may fail on a future schema/cycle transition. Do not force it or reuse it to assert cross-cycle/independent certification. The expanded schedule groups every prepared block for the active manifest and lists all next 48h windows (including already reserved) with California times; preparation is not actual admission. Historical metadata counts and overlapping recent windows are not unique flights or billing. Exact live Packet B screen follows existing strict live-source metadata checks; not independent acceptance, not an assertion of no other valid conditional/expired-derived data. POST marker inventory is not an actual qualified label or full settlement audit. Global fragments are not automatically active-study linked; no reconstruction of expired mappings. The previous extended SQL completed successfully in the owner 2026-12-10 03:08:26Z census. New five-day SQL awaits actual owner execution. First fallback is the exact previous extended census, then the original known-good census. If it fails, retain the stage/code and seek targeted repair, never change schema or run a provider to make an audit green.
 
 ```bash
 (
@@ -24,10 +24,12 @@ blob() {
   test "$(git hash-object "$2")" = "$1"
 }
 blob ac306bd0e3fd8c78ffa904c46efcb7039173ce0d "$D/pins.sh"
-blob 837a9ba00723d3145362a48ec16d0d7c02de1cb3 "$D/audit.cjs"
+blob cc6d6c6a20efebeb904d61433a8fba8c3406f788 "$D/audit.cjs"
+blob 837a9ba00723d3145362a48ec16d0d7c02de1cb3 "$D/previous.cjs"
 blob 2f71ecde66472205f2894b140fead5ba847c6fb7 "$D/fallback.cjs"
 bash -n "$D/pins.sh"
 node --check "$D/audit.cjs"
+node --check "$D/previous.cjs"
 node --check "$D/fallback.cjs"
 echo "=== EXACT CURRENT PRODUCTION PINS ==="
 if (
@@ -43,7 +45,10 @@ echo "=== CURRENT STUDY DATA AND SCHEDULE ==="
 unset AERODATABOX_API_KEY RAPIDAPI_KEY AERODATABOX_WEBHOOK_SECRET
 if ! node "$D/audit.cjs"; then
   echo EXTENDED_AUDIT_HOLD_USING_PREVIOUS_READONLY_CENSUS
-  node "$D/fallback.cjs"
+  if ! node "$D/previous.cjs"; then
+    echo PRIOR_EXTENDED_AUDIT_HOLD_USING_BASELINE
+    node "$D/fallback.cjs"
+  fi
 fi
 )
 ```
