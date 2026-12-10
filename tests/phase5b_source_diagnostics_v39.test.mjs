@@ -306,3 +306,26 @@ test("T238 actual UV001 reserved HTTP server error is classified without replay 
  assert.equal(sourceOriginalExitCode({status:"SOURCE_UNOBSERVED_OR_UNPERSISTED",physicalAttemptsReserved:1,providerOriginalBound:false,actualPreCertified:false},500),3);
  assert.equal(sourceOriginalChildNoContent(child),false);
 });
+
+
+test("T240 exact reservation guard categories and observed OTHER_SQLSTATE chain remain no-replay",()=>{
+ const groups={"SOURCE_DB_RESERVATION_IDENTITY_HOLD":["P5_GET_RESERVATION_INPUT_HOLD","P5_DAILY_RELEASE_OR_CALENDAR_HASH_MISMATCH","P5_GET_RESERVATION_DIGEST_MISMATCH","P5_EARLY_FOUR_SLOT_SELECTION_MISSING_OR_CHANGED","P5_V0080_REAL_GITHUB_PREARM_REQUIRED"],"SOURCE_DB_RESERVATION_STATE_HOLD":["P5_PHYSICAL_QUERY_NOT_ACTIVE_OR_ALREADY_RESERVED","P5_QUERY_NOT_FROZEN"],"SOURCE_DB_RESERVATION_CLOCK_HOLD":["P5_ACTUAL_UTC_CHARGE_DAY_MISMATCH_HOLD","P5_UTC_MIDNIGHT_PAID_DISPATCH_BLACKOUT","P5_FIDS_GET_NOT_IN_PROSPECTIVE_WINDOW"],"SOURCE_DB_RESERVATION_BUDGET_HOLD":["P5_CYCLE_BUDGET_NOT_FROZEN","P5_UTC_CHARGE_DAY_NOT_FROZEN","P5_CYCLE_API_UNITS_EXHAUSTED","P5_DAY_API_UNITS_EXHAUSTED","P5_UTC_CHARGE_DAY_API_UNITS_EXHAUSTED","P5_V0082_MISSING_PHYSICAL_UTC_BUDGET","P5_V0082_INCOMPLETE_SEVEN_CATEGORY_UTC_BUDGET","P5_V0082_SEVEN_CATEGORY_CYCLE_CAP_HOLD","P5_V0082_PROJECT_CYCLE_REST_CAP_HOLD","P5_V0082_CATEGORY_ALREADY_EXHAUSTED"],"SOURCE_DB_RESERVATION_PARTITION_HOLD":["P5_V0082_EXACT_SOURCE_PARTITION_NOT_SIGNED","P5_V0082_PARENT_CALENDAR_UNVERIFIED","P5_V0082_PARENT_EXPOSURE_DURATION_MISMATCH","P5_V0082_PARTITION_OUTSIDE_EXPOSURE","P5_V0082_EXACT_EXPOSED_SOURCE_RANGE_OR_CATEGORY_MISMATCH","P5_V0082_UTC_SOURCE_QUERY_GRID_UNDERFUNDED_OR_UNREVIEWED","P5_V0093_SIGNED_SOURCE_QUERY_MISSING_PARTITION_OR_OVER_COST_CAP"]};
+ const prefix=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","INNER_FAILED"];
+ const child=ls=>({status:2,stdout:ls.map(sourceDiagnosticLine).join("\n"),stderr:"private details"});
+ for(const [category,msgs] of Object.entries(groups)){
+  for(const message of msgs){
+   assert.equal(sourceDbDiagnosticLabel({code:"P0001",message}),category);
+   assert.equal(sourceDbDiagnosticLabel({code:"P0001",message:message+" PRIVATE"}),"OTHER_SQLSTATE");
+   assert.equal(sourceDbDiagnosticLabel({code:"42501",message}),"DB_PERMISSION");
+  }
+  const failure=sourceOriginalChildFailureCode(child([...prefix,category]));
+  assert.equal(failure,category+"_NO_REPLAY");
+  assert.equal(sourceChildFailureDiagnostic("ORIGINAL_SUBPROCESS",{message:"HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_"+failure}).category,category);
+ }
+ assert.equal(sourceOriginalChildFailureCode(child([...prefix,"OTHER_SQLSTATE"])),"SOURCE_DB_RESERVATION_UNCLASSIFIED_SQLSTATE_NO_REPLAY");
+ for(const extra of ["HTTP_STARTED","RESERVATION_CONFIRMED","OUTCOME_UNOBSERVED","ORIGINAL_PERSIST_STARTED","HTTP_SERVER_ERROR","FIDS_BODY_VALID",Object.keys(groups)[0]]){
+  assert.equal(sourceOriginalChildFailureCode(child([...prefix,"OTHER_SQLSTATE",extra])),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+ }
+ for(const omitted of prefix)assert.equal(sourceOriginalChildFailureCode(child([...prefix.filter(x=>x!==omitted),"OTHER_SQLSTATE"])),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+ for(const fault of [{status:0},{signal:"SIGTERM"},{error:true}])assert.equal(sourceOriginalChildFailureCode({...child([...prefix,"OTHER_SQLSTATE"]),...fault}),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+});

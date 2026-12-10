@@ -1628,3 +1628,9 @@ New IDs are F061/I230/T227 and I231/T228; no earlier binary closure changed. Thi
 ## Dec8 21:41 PST — F062 queued-parent maintenance snapshot incident
 
 [Dec8 21:41 PST queued-parent checkpoint](../phase6b/checkpoints/2026-12-08_2141_PST_QUEUED_PARENT_PAUSE_SNAPSHOT_RECOVERY.md). Actual owner pause and subsequent eight SOURCE ACKs, POST refusal and heartbeat tracked. Existing narrow F040/F046 closure evidence preserved; new F062 operational family requires exact CI, coordinated adoption and actual protected pause evidence.
+
+
+## Dec9 22:28 PST — staged successor; current #1067 adoption protected
+| I243 | CODE_COMPLETE_FOCUSED_PURE_PASS / HOSTED_CI_PENDING | Preserve exact allowlisted P0001 reservation guard category and consistent failed pre-HTTP marker chain in original SOURCE diagnostics; no inferred rollback, new GET or budget/clock change. | F003, F010 |
+| T240 | FOCUSED_PURE_PASS / HOSTED_CI_PENDING | Exact P0001 message/code, unknown suffix and other-code rejection, consistent OTHER_SQLSTATE chain, incomplete/contradictory/interrupted no-replay paths. | F003, F010 | I243 | C006, C008 | tests/phase5b_source_diagnostics_v39.test.mjs |
+No new confirmed F family: 48474573177/48474570475/48474568396/48474565817, 48470991754 and 48468960797 actual signed slot reached, reservation started, OTHER_SQLSTATE, INNER_FAILED; no reservation confirmation or HTTP-start marker. Exact SQL guard unknown; no replay. Owner deployment c09 already draining, preserve exact head. ADS-B continuing source requirement C008/C009/S005 recorded in owner guide, existing coverage not proved; no live feed enabled.
