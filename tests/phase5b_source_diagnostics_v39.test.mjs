@@ -288,3 +288,21 @@ for(const fault of ["beginLost","setupLost"])test("T092/F048 "+fault+" attempts 
  const f=calendarSessionFixture({[fault]:true});await assert.rejects(readP6SignedCalendarCoverage(f.client));
  assert.equal(f.calls.filter(s=>s==="ROLLBACK").length,1);assert.equal(f.calls.some(s=>s.startsWith("SELECT")),false);
 });
+
+
+test("T238 actual UV001 reserved HTTP server error is classified without replay or original inference",()=>{
+ const labels=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","PACING_ROTATED_SLOT","SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_SERVER_ERROR","OUTCOME_UNOBSERVED"];
+ const raw=labels.map(sourceDiagnosticLine).join("\n");
+ const child={status:3,stdout:Buffer.from(raw),stderr:Buffer.from("private suppressed")};
+ const code=sourceOriginalChildFailureCode(child);
+ assert.equal(code,"ORIGINAL_HTTP_SERVER_ERROR_UNOBSERVED_NO_REPLAY");
+ assert.deepEqual(sourceChildFailureDiagnostic("ORIGINAL_SUBPROCESS",{message:"HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_"+code}),{
+  status:"P6_SOURCE_CHILD_FAILURE_DIAG_NO_PROVIDER_CONTENT",stage:"ORIGINAL_SUBPROCESS",category:"SOURCE_HTTP_SERVER_ERROR_UNOBSERVED"
+ });
+ for(const x of [{...child,signal:"SIGTERM"},{...child,error:true},{...child,status:0},{...child,status:null},
+  ...["PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED","OUTCOME_UNOBSERVED"].map(label=>({...child,stdout:labels.filter(x=>x!==label).map(sourceDiagnosticLine).join("\n")})),
+  ...["HTTP_OK","HTTP_RATE_LIMIT","OUTCOME_TIMELY","OUTCOME_LATE","ORIGINAL_PERSIST_STARTED","ORIGINAL_PERSIST_CONFIRMED","FIDS_BODY_VALID"].map(label=>({...child,stdout:raw+"\n"+sourceDiagnosticLine(label)}))])
+   assert.equal(sourceOriginalChildFailureCode(x),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+ assert.equal(sourceOriginalExitCode({status:"SOURCE_UNOBSERVED_OR_UNPERSISTED",physicalAttemptsReserved:1,providerOriginalBound:false,actualPreCertified:false},500),3);
+ assert.equal(sourceOriginalChildNoContent(child),false);
+});
