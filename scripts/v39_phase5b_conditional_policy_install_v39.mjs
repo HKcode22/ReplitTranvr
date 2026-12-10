@@ -1,3 +1,4 @@
+import {readP6StandaloneActivation} from "../server/lib/disruption/phase6ConditionalStandaloneTransition_v39.mjs";
 /** Read-only custody verification of exact reviewed policy commitments.
  * New policy preparation uses the existing tokenless derivation recipe.
  * Historical policy readback remains available; this module cannot write
@@ -57,11 +58,12 @@ export function verifyP6ConditionalSuccessorReadback({ctx,receipt,review,env}){
   review.schema!=="v39.phase5b.prospective-conditional-commissioning-commitment-review.v1"||
   review.ownerDelegatedTechnicalScopeReviewed!==true||!hasValidReviewedStandaloneScope(review)||
   review.manifestSha256!==ctx.trust.manifestSha256||review.rightsSha256!==ctx.trust.rightsSha256||
-  review.firstEligibleRunDayIndex!==receipt.prospective.runDayIndex||review.protocolSha256!==protocol||
+  (review.standaloneActivation?.firstRunDayIndex??review.firstEligibleRunDayIndex)!==receipt.prospective.runDayIndex||review.protocolSha256!==protocol||
   !tr||tr.previousDailyPolicySha256!==env.P6_PHASE5B_BASE_DAILY_SHA256||
   tr.firstConditionalRunDayIndex!==review.firstEligibleRunDayIndex||tr.conditionalEffectiveUtc!==review.effectiveUtc||
   !scope||scope.protocolSha256!==protocol||scope.externalContentUseReviewSha256!==review.externalContentUseReviewSha256||
   p.conditionalLaterPermitReview?.standaloneNoT24ProtocolSha256!==review.standaloneNoT24ProtocolSha256||
+  (review.standaloneActivation?(!readP6StandaloneActivation(p)||p.conditionalLaterPermitReview.standaloneActivation.firstRunDayIndex!==review.standaloneActivation.firstRunDayIndex||p.conditionalLaterPermitReview.standaloneActivation.effectiveUtc!==review.standaloneActivation.effectiveUtc):readP6StandaloneActivation(p)!==undefined)||
   q.conditionalServicePolicy?.firstEligibleRunDayIndex!==review.firstEligibleRunDayIndex||
   q.conditionalServicePolicy?.effectiveUtc!==review.effectiveUtc||
   [p.conditionalT24PermitReview,p.conditionalLaterPermitReview,v.conditionalLaterDayAppendPolicy].some(x=>x?.validFromUtc!==review.effectiveUtc||x?.validUntilUtc!==review.validUntilUtc)||

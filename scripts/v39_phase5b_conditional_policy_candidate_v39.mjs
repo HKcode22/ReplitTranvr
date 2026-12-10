@@ -1,4 +1,5 @@
-import {buildConditionalDailyBytes,buildConditionalSigningBytes,buildConditionalTransportBytes,policyCommit,deriveP6ConditionalPolicyFromReviewedRecipe,hasValidReviewedStandaloneScope} from "./v39_phase5b_conditional_policy_derivation_v39.mjs";
+import {extendP6PairedConditionalDailyPolicy,readP6StandaloneActivation} from "../server/lib/disruption/phase6ConditionalStandaloneTransition_v39.mjs";
+import {buildConditionalDailyBytes,buildConditionalSigningBytes,buildConditionalTransportBytes,policyCommit,deriveP6ConditionalPolicyFromReviewedRecipe,hasValidReviewedStandaloneScope,readP6ConditionalDerivationApproval,assertP6StandaloneSuccessorDecision} from "./v39_phase5b_conditional_policy_derivation_v39.mjs";
 export {deriveP6ConditionalPolicyFromReviewedRecipe};
 const kinds=["daily","signing","transport"];
 import {hasP6NativePreFeatureReview} from "../server/lib/disruption/phase6NativePreFeaturePolicy_v39.mjs";
@@ -167,4 +168,62 @@ export function previewP6ConditionalDerivationRecipe(args){
  return Object.freeze({status:"CONDITIONAL_DERIVATION_RECIPE_PREVIEW_NOT_ACTIVE",
   candidatePreview:v,recipe,recipeSha256:hash(JSON.stringify(recipe)),actualConditionalPolicyInstalledVerified:false,
   actualConditionalPreCommitVerified:false,providerCalls:0,databaseWrites:0,githubWrites:0,signaturesIssued:0,phase6PaidGo:false});
+}
+
+/** Read-only protected preview of a standalone successor to the actual active
+ * paired recipe. Keep the original native base, SOURCE signing bytes,
+ * conditional identity protocol, old witness policy and every signed day.
+ * No second activation switch, no key or secret write, no historical rescue. */
+export function previewP6StandaloneSuccessorRecipe({dailyBytes,signingBytes,transportBytes,trust,reviewBytes,reviewSha256,publicPins,custody,reviewedPlanBytes,activeApprovalBase64}){
+ const {approval:priorApproval,decision:prior}=readP6ConditionalDerivationApproval(activeApprovalBase64);
+ const decision=parse(reviewBytes,reviewSha256,16000),activation=assertP6StandaloneSuccessorDecision(prior,decision);
+ const prospective=custody?.prospective,observed=custody?.observedDbClockUtc;
+ if(custody?.status!=="P6_ACTUAL_PROTECTED_CONDITIONAL_POLICY_CUSTODY_READONLY"||
+  !["exactThreePolicyDigestsValidated","exact31PlanPinsValidated","canonicalNativePredecessorBytes","nativePolicyPresent","baseIntervalCoversRemainingStudy","publicActorsVerified","conditionalProtocolVarMatchesPolicy","conditionalMetadataEnabled"].every(k=>custody[k]===true)||
+  custody.conditionalPolicyFieldState!=="ALL_FIELDS_PRESENT_NOT_COMMISSIONED_PROOF"||
+  custody.signingOrPublishingCapabilityPresent!==false||custody.actualConditionalPreCommitVerified!==false||
+  !["providerCalls","databaseWrites","githubWrites","signaturesIssued"].every(k=>custody[k]===0)||custody.phase6PaidGo!==false||
+  !prospective||prospective.runDayIndex!==activation.firstRunDayIndex||prospective.genesisAbsent!==true||prospective.preparedQueryCount!==0||
+  !iso(observed)||!iso(prospective.preparationOpensUtc)||observed>=prospective.preparationOpensUtc||
+  activation.effectiveUtc<observed||activation.effectiveUtc>=prospective.preparationOpensUtc||
+  decision.manifestSha256!==trust?.manifestSha256||decision.rightsSha256!==trust?.rightsSha256)
+  hold("STANDALONE_SUCCESSOR_PROTECTED_FUTURE_CUSTODY");
+ if(![dailyBytes,signingBytes,transportBytes].every(Buffer.isBuffer))hold("BASE_BYTES");
+ const priorDigests={daily:hash(dailyBytes),signing:hash(signingBytes),transport:hash(transportBytes)};
+ const composite=digests=>hash(JSON.stringify({schema:"v39.phase5b.custody-candidate-commitment.v1",...digests}));
+ if(composite(priorDigests)!==priorApproval.recipe.candidateCommitmentSha256||
+  kinds.some(k=>policyCommit(k,"successor",priorDigests[k])!==priorApproval.recipe.commitments[k].successor))
+  hold("STANDALONE_SUCCESSOR_ACTIVE_RECIPE_DRIFT");
+ const p=parse(dailyBytes,priorDigests.daily,35000),q=parse(signingBytes,priorDigests.signing,20000),r=parse(transportBytes,priorDigests.transport,8000);
+ const v=p.nativeLaterReview,tr=deriveP6NativeT24PolicyTransition(p),scope=deriveP6ConditionalT24Scope(p);
+ if(!Buffer.from(JSON.stringify(p)).equals(dailyBytes)||!tr||readP6StandaloneActivation(p)||!scope||
+  tr.firstConditionalRunDayIndex!==prior.firstEligibleRunDayIndex||tr.conditionalEffectiveUtc!==prior.effectiveUtc||
+  scope.protocolSha256!==prior.protocolSha256||scope.externalContentUseReviewSha256!==prior.externalContentUseReviewSha256||
+  p.conditionalLaterPermitReview?.standaloneNoT24ProtocolSha256!==null||
+  q.conditionalServicePolicy?.protocolSha256!==prior.protocolSha256||
+  q.conditionalServicePolicy?.effectiveUtc!==prior.effectiveUtc||q.conditionalServicePolicy?.firstEligibleRunDayIndex!==prior.firstEligibleRunDayIndex||
+  r.dailyPolicySha256!==priorDigests.daily||r.signingPolicySha256!==priorDigests.signing||
+  !["manifestSha256","calendarSha256","rightsSha256","releaseSha256"].every(k=>p[k]===trust[k]&&q[k]===trust[k])||
+  ![p.conditionalT24PermitReview,p.conditionalLaterPermitReview,v.conditionalLaterDayAppendPolicy].every(x=>x?.validFromUtc===prior.effectiveUtc&&x?.validUntilUtc===prior.validUntilUtc))
+  hold("STANDALONE_SUCCESSOR_PAIRED_SCOPE_DRIFT");
+ const through=requirePlanCoverage(p,r,reviewedPlanBytes,prospective,decision);
+ const e={P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:publicPins.laneFingerprintSha256,
+  P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:publicPins.proofFingerprintSha256,
+  P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:publicPins.lanePublicKeyBase64,P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"1"};
+ if(!pin(Buffer.from(publicPins.proofPublicKeyBase64??"","base64"),publicPins.proofFingerprintSha256)||
+  !admitP6ConditionalT24Reviewer(e,p,trust)||!admitP6ConditionalLaterReviewer(e,p,trust))hold("STANDALONE_SUCCESSOR_EXISTING_ACTORS");
+ const next=extendP6PairedConditionalDailyPolicy(p,decision.standaloneNoT24ProtocolSha256,activation),daily=Buffer.from(JSON.stringify(next)),signing=signingBytes,
+  transport=buildConditionalTransportBytes(r,daily,signing);
+ if(daily.length>35000||transport.length>8000||!deriveP6NativeT24PolicyTransition(next)||
+  !admitP6ConditionalT24Reviewer(e,next,trust)||!admitP6ConditionalLaterReviewer(e,next,trust))hold("STANDALONE_SUCCESSOR_ACTUAL_ADMISSION");
+ const digests={daily:hash(daily),signing:hash(signing),transport:hash(transport)},candidate= composite(digests);
+ const recipe={schema:"v39.phase5b.conditional-derivation-recipe.v1",reviewSha256,
+  basePolicyCommitmentSha256:priorApproval.recipe.basePolicyCommitmentSha256,candidateCommitmentSha256:candidate,
+  commitments:Object.fromEntries(kinds.map(k=>[k,{predecessor:priorApproval.recipe.commitments[k].predecessor,successor:policyCommit(k,"successor",digests[k])}]))};
+ const candidatePreview=Object.freeze({status:"CONDITIONAL_POLICY_CANDIDATE_PREVIEW_NOT_INSTALLED",reviewSha256,
+  basePolicyCommitmentSha256:recipe.basePolicyCommitmentSha256,candidateCommitmentSha256:candidate,firstEligibleRunDayIndex:activation.firstRunDayIndex,
+  reviewedConditionalThroughUtc:through,nativePolicyPreserved:true,standaloneNoT24Approved:true,previousPairedPolicyPreserved:true,
+  actualConditionalPolicyInstalledVerified:false,actualConditionalPreCommitVerified:false,providerCalls:0,databaseWrites:0,githubWrites:0,signaturesIssued:0,phase6PaidGo:false});
+ return Object.freeze({status:"CONDITIONAL_DERIVATION_RECIPE_PREVIEW_NOT_ACTIVE",candidatePreview,recipe,recipeSha256:hash(JSON.stringify(recipe)),
+  actualConditionalPolicyInstalledVerified:false,actualConditionalPreCommitVerified:false,providerCalls:0,databaseWrites:0,githubWrites:0,signaturesIssued:0,phase6PaidGo:false});
 }

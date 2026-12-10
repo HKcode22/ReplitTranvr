@@ -22,13 +22,19 @@ export function decodeP6PublicPolicyCommitment(encoded){
 // explicitly by the actual reviewer, not minted by a command's defaults.
 export function buildP6ConditionalCommitmentReviewArtifact({ownerDelegatedTechnicalScopeReviewed,protocolSha256,
  externalContentUseReviewSha256,manifestSha256,rightsSha256,basePolicyCommitmentSha256,
- firstEligibleRunDayIndex,effectiveUtc,validUntilUtc,reviewedPlanBytes,maximumPreparationLookaheadMinutes}){
+ firstEligibleRunDayIndex,effectiveUtc,validUntilUtc,reviewedPlanBytes,maximumPreparationLookaheadMinutes,standaloneNoT24ProtocolSha256=null}){
  if(ownerDelegatedTechnicalScopeReviewed!==true||!Number.isSafeInteger(firstEligibleRunDayIndex)||
   firstEligibleRunDayIndex<5||firstEligibleRunDayIndex>31||
   ![protocolSha256,externalContentUseReviewSha256,manifestSha256,rightsSha256,basePolicyCommitmentSha256].every(x=>H.test(x??""))||
   !iso(effectiveUtc)||!iso(validUntilUtc)||!Array.isArray(reviewedPlanBytes)||reviewedPlanBytes.length!==31||
   !Number.isSafeInteger(maximumPreparationLookaheadMinutes)||maximumPreparationLookaheadMinutes<15||maximumPreparationLookaheadMinutes>2880)
   hold("SCOPE");
+ // Keep paired-only defaults. A distinct reviewed standalone protocol
+ // must be explicitly supplied; existing protected preview and installation
+ // remain responsible for independent and prospective admission.
+ if(standaloneNoT24ProtocolSha256!==null&&
+    (typeof standaloneNoT24ProtocolSha256!=="string"||!H.test(standaloneNoT24ProtocolSha256)||standaloneNoT24ProtocolSha256===protocolSha256))
+  hold("STANDALONE_PROTOCOL_SCOPE");
  let first=Infinity,last=-Infinity;
  for(let i=0;i<31;i++){
   const b=reviewedPlanBytes[i];
@@ -45,7 +51,7 @@ export function buildP6ConditionalCommitmentReviewArtifact({ownerDelegatedTechni
  if(effectiveUtc>=preparationOpensUtc||Date.parse(validUntilUtc)<=last)hold("WINDOW");
  const review={schema:"v39.phase5b.prospective-conditional-commissioning-commitment-review.v1",
   ownerDelegatedTechnicalScopeReviewed,protocolSha256,externalContentUseReviewSha256,manifestSha256,rightsSha256,basePolicyCommitmentSha256,
-  firstEligibleRunDayIndex,effectiveUtc,validUntilUtc,standaloneNoT24ProtocolSha256:null};
+  firstEligibleRunDayIndex,effectiveUtc,validUntilUtc,standaloneNoT24ProtocolSha256};
  const bytes=Buffer.from(JSON.stringify(review));
  return Object.freeze({status:"CONDITIONAL_COMMITMENT_REVIEW_METADATA_READY_FOR_PROTECTED_PREVIEW",
   reviewSha256:hash(bytes),reviewBase64:bytes.toString("base64"),review,firstEligibleRunDayIndex,preparationOpensUtc,

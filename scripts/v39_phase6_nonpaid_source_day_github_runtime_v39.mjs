@@ -21,7 +21,7 @@ import {runP6StoredSourceDayPublication} from "../server/lib/disruption/phase6St
 import {commitP6Day1LateFixedRegistration} from "../server/lib/disruption/phase5EarlyAdaptiveDrawOwner_v39.ts";
 import {verifyP6Day1CommittedLateScope} from "../server/lib/disruption/phase6Day1LateRegistrationScope_v39.mjs";
 import {verifyP5EarlyDrawReadonlyAcl} from "./v39_phase5_github_six_slot_early_draw_owner_v39.ts";
-import {previewP6ConditionalDerivationRecipe} from "./v39_phase5b_conditional_policy_candidate_v39.mjs";
+import {previewP6ConditionalDerivationRecipe,previewP6StandaloneSuccessorRecipe} from "./v39_phase5b_conditional_policy_candidate_v39.mjs";
 import {admitP6ConditionalInstallAction,P6_CONDITIONAL_INSTALL_ACTIONS as CA,verifyP6ConditionalSuccessorReadback} from "./v39_phase5b_conditional_policy_install_v39.mjs";
 import {encodeP6PublicPolicyCommitment} from "./v39_phase5b_conditional_review_metadata_v39.mjs";
 import {DAY8_PLAN_SHA256,DAY8_HOSTED_MANIFEST,DAY8_HOSTED_CALENDAR,requireHostedDay8PausedScope,assessDay8OriginalSourceBudget} from "./v39_phase6_day08_plan_preflight.mjs";
@@ -255,7 +255,7 @@ export function readP6ConditionalCommitmentReview(env,day,read=readFileSync){
  const decision=json(bytes,digest,16000);
  if(!decision||typeof decision!=="object"||Array.isArray(decision)||
   decision.schema!=="v39.phase5b.prospective-conditional-commissioning-commitment-review.v1"||
-  decision.firstEligibleRunDayIndex!==day)hold("CONDITIONAL_COMMITMENT_REVIEW_DAY");
+  (decision.standaloneActivation?.firstRunDayIndex??decision.firstEligibleRunDayIndex)!==day)hold("CONDITIONAL_COMMITMENT_REVIEW_DAY");
  return bytes;
 }
 export function admitP6NonpaidSourceDayGithub(env){
@@ -665,7 +665,8 @@ export async function runP6NonpaidSourceDayGithub(env){
     custody:receipt,reviewedPlanBytes:plans.map(p=>p.bytes)};
    // Both public receipts originate from the same authenticated compiler result.
    // No second policy compilation or repeated 31-plan validation.
-   const {candidatePreview,...derivation}=previewP6ConditionalDerivationRecipe(candidateArgs);
+   const activeApprovalBase64=env.P6_PHASE5B_STANDALONE_PREVIEW_ACTIVE_APPROVAL_BASE64;
+   const {candidatePreview,...derivation}=activeApprovalBase64?previewP6StandaloneSuccessorRecipe({...candidateArgs,activeApprovalBase64}):previewP6ConditionalDerivationRecipe(candidateArgs);
    return Object.freeze({...receipt,candidatePreview:{...candidatePreview,candidatePublicCommitmentLetters:encodeP6PublicPolicyCommitment(candidatePreview.candidateCommitmentSha256)},
     derivationPreview:{...derivation,publicCommitmentLetters:{
      review:encodeP6PublicPolicyCommitment(derivation.recipe.reviewSha256),

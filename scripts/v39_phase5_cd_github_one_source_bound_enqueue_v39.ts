@@ -1,3 +1,4 @@
+import {selectP5StandaloneProtocolForPermit} from "../server/lib/disruption/phase5StandaloneLaterPreWithoutT24Decision_v39";
 /**
  * ONE reviewed source → existing V0087 flight×horizon registration.
  * GH workflow_dispatch/main, no provider HTTP, no paid tokens, no new
@@ -149,7 +150,7 @@ export async function runP5CdGithubOneSourceEnrollment(
   hold("T24_ENROLLMENT_REQUIRES_SEPARATE_REVIEW");
  const permit=packets.get(frozen.packetSha256)?.permit;
  if(!permit)hold("SIGNED_SOURCE_PACKET_NOT_BOUND");
- if(preflightP5Stage14ReviewedPermitV39(permit,approved.gate.independentlyApprovedStandaloneProtocolSha256)!==
+ if(preflightP5Stage14ReviewedPermitV39(permit,selectP5StandaloneProtocolForPermit(permit,approved.gate))!==
     permit.selectedTNativeUtc)
   hold("ORIGINAL_STAGE14_FIRST_NATIVE_T_NOT_FROZEN");
  if(permit.horizon==="T-24h"){
@@ -161,7 +162,7 @@ export async function runP5CdGithubOneSourceEnrollment(
      !packets.get(frozen.packetSha256)?.witnessReview)
    hold("T24_REQUIRES_SEPARATE_V0081_WITNESS_CONTROLLER");
  }else{
-  requireP5CdLaterEvidenceForEnrollment(permit,approved.gate.independentlyApprovedStandaloneProtocolSha256);
+  requireP5CdLaterEvidenceForEnrollment(permit,selectP5StandaloneProtocolForPermit(permit,approved.gate));
   if(permit.horizon!=="T-6h"&&permit.horizon!=="T-90m")
    hold("T24_OR_STANDALONE_PROTOCOL_UNAPPROVED");
  }

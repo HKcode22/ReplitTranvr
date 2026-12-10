@@ -2,7 +2,7 @@ import {describe,it,expect,vi} from "vitest";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {p5CdPreRoutingWindowMs,p5CdProspectivePreTimingReviewPreimageV1,P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,type P5CdProspectivePreTimingReviewV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
 import {
- requireP5CdGithubPreRelease,requireP5CdGithubEFeatures
+ requireP5CdGithubPreRelease,requireP5CdGithubEFeatures,readP5CdConditionalPreScope
 } from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import {chooseP6BoundedNativePreSelectors} from "../server/lib/disruption/phase6PrivateLaterQueueRosterReadOnce_v39.mjs";
 import {chooseP6T24QueueRegistries} from "../server/lib/disruption/phase6PrivateT24QueueRouting_v39.mjs";
@@ -182,4 +182,24 @@ describe("Phase5 C+D real GH Stage14 and STOP/release admission",()=>{
    })).rejects.toThrow("GH_E_ROUTE_REQUIRES_EXPLICIT_REAL_CD_LEASE");
   expect(connected).toBe(0);
  });
+});
+
+it("projects standalone approval from exact protected conditional daily bytes without a second native secret",()=>{
+ const protocol="c".repeat(64),rights="b".repeat(64),content="d".repeat(64),standalone="e".repeat(64);
+ const validFromUtc="2026-11-27T00:00:00.000Z",validUntilUtc="2027-01-01T00:00:00.000Z";
+ const p={schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,
+  approvedCodeSha:sha,manifestSha256:hash,rightsSha256:rights,releaseSha256:hash,
+  conditionalPreFeatureReview:{schema:"v39.phase5.conditional-pre-feature-review-policy.v1",approved:true,rightsSha256:rights,protocolSha256:protocol,externalContentUseReviewSha256:content},
+  conditionalLaterPermitReview:{schema:"v39.phase5.conditional-later-permit-review-delegation.v1",approved:true,protocolSha256:protocol,externalContentUseReviewSha256:content,validFromUtc,validUntilUtc,standaloneNoT24ProtocolSha256:standalone as string|null},
+  nativeLaterReview:{nativeT24PolicyTransition:{firstConditionalRunDayIndex:5},conditionalLaterDayAppendPolicy:{conditionalLaterPreScope:{protocolSha256:protocol,externalContentUseReviewSha256:content,independentlyApprovedStandaloneProtocolSha256:standalone}}}};
+ const env=(x:unknown)=>{const bytes=Buffer.from(JSON.stringify(x));return {...approved(),V39_P5_RELEASE_SHA256:hash,
+  P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256:protocol,P6_NONPAID_DAILY_POLICY_BASE64:bytes.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:createHash("sha256").update(bytes).digest("hex")};};
+ const gate=requireP5CdGithubPreRelease(env(p));
+ expect(gate.independentlyApprovedStandaloneProtocolSha256).toBeUndefined();
+ expect(gate.conditionalPreScope?.standaloneApproval).toEqual({protocolSha256:standalone,firstRunDayIndex:5,effectiveUtc:validFromUtc,validUntilUtc});
+ const paired=structuredClone(p);paired.conditionalLaterPermitReview.standaloneNoT24ProtocolSha256=null;
+ expect(readP5CdConditionalPreScope(env(paired))?.standaloneApproval).toBeNull();
+ const drift=structuredClone(p);drift.nativeLaterReview.conditionalLaterDayAppendPolicy.conditionalLaterPreScope.independentlyApprovedStandaloneProtocolSha256="f".repeat(64);
+ expect(()=>readP5CdConditionalPreScope(env(drift))).toThrow("INVALID_CONDITIONAL_STANDALONE_POLICY_PIN");
+ expect(()=>readP5CdConditionalPreScope({...env(p),P6_NONPAID_DAILY_POLICY_SHA256:"0".repeat(64)})).toThrow("INVALID_CONDITIONAL_POLICY_PIN");
 });

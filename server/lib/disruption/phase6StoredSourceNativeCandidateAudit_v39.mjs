@@ -1,3 +1,4 @@
+import {p6StandaloneSourceApproved,readP6StandaloneActivation} from "./phase6ConditionalStandaloneTransition_v39.mjs";
 import {readP7ResolvedConditionalPageBinding} from "./phase7IndependentPreProofPublication_v39.mjs";
 /** Post-COMMIT, nonpaid existing V0079 source audit from the actual
  * day-index and signed query bytes. Does NOT use the due dispatch route:
@@ -831,6 +832,8 @@ export function signP6DelegatedConditionalLaterRegistry({page,sourceRegistryByte
   fail("DELEGATED_CONDITIONAL_LATER_EXACT_PAGE_OR_POLICY");
  let p;try{p=JSON.parse(authority.policyBytes.toString("utf8"));}catch{fail("DELEGATED_CONDITIONAL_LATER_POLICY");}
  const v=p.nativeLaterReview,d=p.conditionalLaterPermitReview,f=p.conditionalPreFeatureReview,day=v?.conditionalLaterDayAppendPolicy;
+ readP6StandaloneActivation(p);
+ const standaloneForSource=p6StandaloneSourceApproved(p,q);
  const conditionalPreScope={protocolSha256:b.protocolSha256,externalContentUseReviewSha256:b.externalContentUseReviewSha256,
   ...(b.standaloneProtocolSha256===undefined?{}:{independentlyApprovedStandaloneProtocolSha256:b.standaloneProtocolSha256})};
  if(p.schema!=="v39.phase6.delegated-daily-source-review-policy.v1"||p.delegatedDailyPacketProductionApproved!==true||
@@ -867,7 +870,7 @@ export function signP6DelegatedConditionalLaterRegistry({page,sourceRegistryByte
   const cutoff=Date.parse(permit?.selectedTNativeUtc)-({"T-6h":21600000,"T-90m":5400000}[q.horizon]);
   if(!permit||permit.queryDigestSha256!==q.queryDigestSha256||permit.expectedGithubSourceRunId!==q.expectedSourceGithubRunId||
      permit.expectedSourcePopulationQueryId!==b.populationQueryId||permit.expectedSourceResponseSha256!==b.responseSha256||
-     permit.horizon!==q.horizon||!Number.isFinite(cutoff)||cutoff<=now+900000||cutoff>valid)
+     permit.horizon!==q.horizon||(permit.reviewedStandaloneLaterNoT24&&!standaloneForSource)||!Number.isFinite(cutoff)||cutoff<=now+900000||cutoff>valid)
    fail("DELEGATED_CONDITIONAL_LATER_MEMBER_SCOPE_OR_LEAD");
   return {proposedFilePath:"data-collection/phase5/frozen/pre_"+completed.packetSha256+".json",
    expectedExternallyPinnedReviewArtifactSha256:packet.reviewArtifactSha256,completed};

@@ -1,3 +1,4 @@
+import {p6StandaloneSourceApproved,readP6StandaloneActivation} from "./phase6ConditionalStandaloneTransition_v39.mjs";
 import {issueP6ConditionalPreReceiptFromActualRead} from "./phase6ConditionalScheduleReceiptProducer_v39";
 import {assertP6ConditionalPreReceiptMatchesPermit} from "./phase6ConditionalScheduleReceipts_v39";
 import type {P5ConditionalScheduleWire} from "./phase5ConditionalSignedSchedulePair_v39";
@@ -415,6 +416,11 @@ export async function issueP5ConditionalT24SignedReviewPage(pool:P5EReadOnlyPgPo
  * T24-only delegation can silently authorize a standalone later packet.
  * The actual custody/PRE reader is invoked here, never supplied as a
  * caller-asserted absence or witness. A fresh SOURCE reread follows it. */
+/** Aggregate outcomes only; never authorizes a permit or exports source records. */
+export type P5ConditionalLaterReviewDiagnostics={
+ requestedCount:number;reviewedCount:number;custodyCounts:Record<string,number>;
+ heldCounts:{sourceOrTimingNotEligible:number;outsideReviewWindow:number;sourceOrPolicyExpiry:number;missingT24WithoutStandalone:number;standaloneT24NotYetDue:number;otherWitnessHold:number};
+};
 export async function issueP5ConditionalLaterSignedReviewPage(
  pool:P5EReadOnlyPgPool,prePool:Parameters<typeof readP6ConditionalLaterT24EvidencePage>[1],
  scope:P5SignedConditionalFeatureReadScope,requestedFlightIds:readonly string[],
@@ -443,7 +449,7 @@ export async function issueP5ConditionalLaterSignedReviewPage(
  let p:any;try{p=JSON.parse(input.policyBytes.toString("utf8"));}catch{return hold("EXACT_CONDITIONAL_LATER_DELEGATION_REQUIRED");}
  const v=p?.nativeLaterReview,d=p?.conditionalLaterPermitReview,f=p?.conditionalPreFeatureReview,cfg=v?.selectedTConfig,day=v?.conditionalLaterDayAppendPolicy,cs=day?.conditionalLaterPreScope;
  const standalone=d?.standaloneNoT24ProtocolSha256;
- const keys=["schema","approved","protocolSha256","externalContentUseReviewSha256","reviewerFingerprintSha256","reportedScheduleSemanticsSha256","validFromUtc","validUntilUtc","standaloneNoT24ProtocolSha256"];
+ const keys=["schema","approved","protocolSha256","externalContentUseReviewSha256","reviewerFingerprintSha256","reportedScheduleSemanticsSha256","validFromUtc","validUntilUtc","standaloneNoT24ProtocolSha256",...(d&&Object.hasOwn(d,"standaloneActivation")?["standaloneActivation"]:[])];
  if(p?.schema!=="v39.phase6.delegated-daily-source-review-policy.v1"||p.delegatedDailyPacketProductionApproved!==true||
    p.approvedCodeSha!==input.expectedReviewedCodeSha||p.manifestSha256!==q.manifestSha256||p.rightsSha256!==q.rightsReviewSha256||
    p.releaseSha256!==q.reviewedReleaseSha256||p.providerContractSha256!==q.providerContractSha256||
@@ -470,10 +476,12 @@ export async function issueP5ConditionalLaterSignedReviewPage(
    time(d.validUntilUtc)>Math.min(time(v.validUntilUtc),time(day.validUntilUtc))||
    time(d.validFromUtc)>time(q.plannedRequestUtc)||time(v.builderFrozenAtUtc)>time(q.plannedRequestUtc))
   return hold("EXACT_CONDITIONAL_LATER_DELEGATION_REQUIRED");
+ readP6StandaloneActivation(p);
+ const standaloneForSource=p6StandaloneSourceApproved(p,q);
  // Bind custody authority even for an absent receipt: a caller-selected
  // alternate archive key/retention window cannot certify missingness.
  const ct=v.t24Custody,actualTrust=custody?.trust,readerLogin=input.env.P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN;
- const presenceOnly=ct==null&&actualTrust===undefined&&H.test(standalone??"")&&standalone!==scope.protocolSha256&&
+ const presenceOnly=ct==null&&actualTrust===undefined&&standaloneForSource&&
   input.env.P6_CONDITIONAL_LATER_METADATA_READ_ENABLED==="1";
  if(!/^phase6_private_reader_login_[a-z0-9_]{6,50}$/.test(readerLogin??"")||
    custody?.scope?.expectedSessionLogin!==readerLogin)return hold("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
@@ -509,22 +517,31 @@ export async function issueP5ConditionalLaterSignedReviewPage(
  if(proposals.size!==actual.memberReview.privateReviewProposals.length||drafts.size!==actual.privateFeatureDrafts.length||
     receipts.size!==evidence.privateCustodyReceipts.length)return hold("AMBIGUOUS_PAGE_SOURCE");
  const reviews:P5ConditionalReviewPage["reviews"]=[];
+ const heldCounts={sourceOrTimingNotEligible:0,outsideReviewWindow:0,sourceOrPolicyExpiry:0,missingT24WithoutStandalone:0,standaloneT24NotYetDue:0,otherWitnessHold:0};
  for(const decision of evidence.privateDecisions){
   const flightInstanceId=decision.flightInstanceId,member=proposals.get(flightInstanceId),draft=drafts.get(flightInstanceId);
   // Preserve the existing runtime's three-hour review window, now checked
   // against the authenticated reference rather than the reported retime.
-  if(!member||!draft||time(member.predictionCutoffUtc)>now+10800000||time(member.predictionCutoffUtc)>=Math.min(time(d.validUntilUtc),time(actual.privateSourceExpiresAtUtc)))continue;
+  if(!member||!draft){heldCounts.sourceOrTimingNotEligible++;continue;}
+  if(time(member.predictionCutoffUtc)>now+10800000){heldCounts.outsideReviewWindow++;continue;}
+  if(time(member.predictionCutoffUtc)>=Math.min(time(d.validUntilUtc),time(actual.privateSourceExpiresAtUtc))){heldCounts.sourceOrPolicyExpiry++;continue;}
   let tier:Partial<Review>,extra:Pick<Pins,"expectedT24ReceiptSha256"|"separatelyApprovedStandaloneProtocolSha256">;
   if(decision.status==="T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED"){
    const w=receipts.get(flightInstanceId);
    if(!w||w.expectedReceiptSha256!==decision.receiptSha256)return hold("LATER_WITNESS_BINDING");
    tier={reviewedT24WitnessReceipt:w.receipt};extra={expectedT24ReceiptSha256:w.expectedReceiptSha256};
-  }else if(decision.status==="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"&&H.test(standalone??"")&&now>=time(member.selectedTNativeUtc)-86400000){
+  }else if(decision.status==="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"&&standaloneForSource&&now>=time(member.selectedTNativeUtc)-86400000){
    tier={reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedProtocolSha256:standalone,
     reviewedOriginalResponseSha256:scope.expectedResponseSha256,reviewedNativeTSemanticsSha256:cfg.semanticsEvidenceSha256,
     missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",independentLaterAsOfAndMissingnessReviewAttested:true}};
    extra={separatelyApprovedStandaloneProtocolSha256:standalone};
-  }else continue;
+  }else{
+   if(decision.status==="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"){
+    if(!standaloneForSource)heldCounts.missingT24WithoutStandalone++;
+    else heldCounts.standaloneT24NotYetDue++;
+   }else heldCounts.otherWitnessHold++;
+   continue;
+  }
   const digest=digestP5ConditionalPermitEvidence(member,draft,actual.privateSourceBoundAtUtc);
   const review:Review={schema:"v39.phase5.external-conditional-pre-permit-review.v1",reviewedCodeSha:p.approvedCodeSha,
    reviewedProtocolSha256:scope.protocolSha256,reviewedMemberEvidenceSha256:digest,reviewedAtUtc:actual.observedDbClockUtc,
@@ -538,8 +555,9 @@ export async function issueP5ConditionalLaterSignedReviewPage(
   const conditionalSchedulePreReceipt=issueP6ConditionalPreReceiptFromActualRead(input.env,input.signer,scope,actual,flightInstanceId,prepared.privatePermit);
   reviews.push({flightInstanceId,reviewArtifactBase64:b.toString("base64"),reviewArtifactSha256:sha,...extra,...(conditionalSchedulePreReceipt?{conditionalSchedulePreReceipt}:{})});
  }
+ const diagnostics:P5ConditionalLaterReviewDiagnostics={requestedCount:requestedFlightIds.length,reviewedCount:reviews.length,custodyCounts:{...evidence.counts},heldCounts};
  const summary={status:"CONDITIONAL_LATER_INDEPENDENT_REVIEW_NO_PUBLICATION",reviewedCount:reviews.length,
-  heldCount:requestedFlightIds.length-reviews.length,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+  heldCount:requestedFlightIds.length-reviews.length,diagnostics,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  if(!reviews.length)return Object.freeze(Object.defineProperty(summary,"privateWire",{value:null,enumerable:false})) as typeof summary&{readonly privateWire:P5ConditionalReviewPageWire|null};
  const page:P5ConditionalReviewPage={schema:"v39.phase5.conditional-pre-external-review-page.v1",reviewedCodeSha:p.approvedCodeSha,
   manifestSha256:q.manifestSha256,rightsSha256:q.rightsReviewSha256,protocolSha256:scope.protocolSha256,externalContentUseReviewSha256:scope.externalContentUseReviewSha256,

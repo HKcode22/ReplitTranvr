@@ -199,8 +199,9 @@ async function serve(role:P7LocalPreRole){
      if(e.P6_CONDITIONAL_LATER_METADATA_READ_ENABLED!=="1")hold("CONDITIONAL_LATER_RESTRICTED_READ_ROLE_NOT_COMMISSIONED");
      const x=readP7ConditionalInstructionRolePolicy(e),request=q.conditionalLaterReview!;
      const scope=verifyP6ConditionalLaterReviewInstructionProof(q.conditionalSourceProof,{...x,anchor:request.anchor,expectedHorizon:request.horizon,observedDbClockUtc:await readClock()});
-     const conditionalLaterReviewWire=await a.issueConditionalLaterReview(scope,request.flightInstanceIds,x.trust.reviewedCodeSha,[x.trust.dayReviewerFingerprintSha256,x.trust.queryReviewerFingerprintSha256]);
-     return {wires:[],committedCount:0,conditionalLaterReviewWire};
+     let conditionalLaterReviewDiagnostics:import("../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39").P5ConditionalLaterReviewDiagnostics|undefined;
+     const conditionalLaterReviewWire=await a.issueConditionalLaterReview(scope,request.flightInstanceIds,x.trust.reviewedCodeSha,[x.trust.dayReviewerFingerprintSha256,x.trust.queryReviewerFingerprintSha256],d=>{conditionalLaterReviewDiagnostics=d});
+     return {wires:[],committedCount:0,conditionalLaterReviewWire,...(conditionalLaterReviewDiagnostics?{conditionalLaterReviewDiagnostics}:{})};
     }
     if(q.op==="issue_conditional_t24_review"){
      const x=readP7ConditionalInstructionRolePolicy(e),request=q.conditionalT24Review!;

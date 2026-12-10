@@ -1,3 +1,4 @@
+import {selectP5StandaloneProtocolForPermit} from "./phase5StandaloneLaterPreWithoutT24Decision_v39.ts";
 /**
  * Private signed LATER_PRE day shard -> exact existing C+D roster.
  * READ ONLY. No independent reviewer signature is manufactured: the
@@ -107,7 +108,7 @@ export function projectP6VerifiedLaterQueueRoster({index,hydrated,selector,trust
  });
  let nearCutoffCount=0,expiredCutoffCount=0,standaloneCount=0;
  for(const {permit} of packets.values()){
-  preflightP5Stage14ReviewedPermitV39(permit,policy.independentlyApprovedStandaloneProtocolSha256);
+  preflightP5Stage14ReviewedPermitV39(permit,selectP5StandaloneProtocolForPermit(permit,policy));
   const cutoff=utc(permit.selectedTNativeUtc)-P5_CD_V0087_OFFSETS_MS[permit.horizon];
   if(cutoff>utc(later.hardLatestUtc)||cutoff<=utc(later.notBeforeUtc))
    hold("NATIVE_CUTOFF_OUTSIDE_SIGNED_SHARD_WINDOW");
