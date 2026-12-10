@@ -67,11 +67,11 @@ export function createAdsbStudyLedgerPortsV39(writer,reader){
 /** Bind the actual normalizer, fixed transport, and request ledger. The
  * separately reviewed custody port supplies authentic source/roster/rights
  * and commits scoped observations with its independent readback. */
-export async function runAdsbStudyRuntimeAreaV39({custody,ledger,fetchImpl=globalThis.fetch}={},areaId){
+export async function runAdsbStudyRuntimeAreaV39({custody,ledger,fetchImpl=globalThis.fetch,apiKey}={},areaId){
  const cp=["readAuthenticatedScope","readScopedOriginalRoster","clockUtc","verifyStillAdmitted","commitScopedCandidatesOnce","verifyScopedCommit"];
  const lp=["reserveOnce","verifyStillAdmitted","finishOnce"];
  const safe=(status,extra={})=>({status,publicGetAttempts:0,paidProviderCalls:0,preWrites:0,actualEtaCertified:false,physicalOutcomeCertified:false,...extra});
- if(!custody||!ledger||!cp.every(k=>typeof custody[k]==="function")||!lp.every(k=>typeof ledger[k]==="function")||typeof fetchImpl!=="function")return safe("ADSB_RUNTIME_NOT_COMMISSIONED");
+ if(!custody||!ledger||!cp.every(k=>typeof custody[k]==="function")||!lp.every(k=>typeof ledger[k]==="function")||typeof fetchImpl!=="function"||(apiKey!==undefined&&(typeof apiKey!=="string"||!/^[A-Za-z0-9._~+\/=-]{8,512}$/.test(apiKey))))return safe("ADSB_RUNTIME_NOT_COMMISSIONED");
  let reserved=null,attempted=false,httpStatus=null,retryHeader=null;
  const ports={
   readAuthenticatedScope:()=>custody.readAuthenticatedScope(),
@@ -89,7 +89,7 @@ export async function runAdsbStudyRuntimeAreaV39({custody,ledger,fetchImpl=globa
   async get(url,opts){
    if(attempted||!reserved||opts?.method!=="GET"||opts?.redirect!=="error"||!(opts.signal instanceof AbortSignal))err();
    const exact=exactPointUrl(url);attempted=true;
-   const response=await fetchImpl(exact,{method:"GET",redirect:"error",cache:"no-store",headers:{accept:"application/json"},signal:opts.signal});
+   const response=await fetchImpl(exact,{method:"GET",redirect:"error",cache:"no-store",headers:{accept:"application/json",...(apiKey===undefined?{}:{"x-api-key":apiKey})},signal:opts.signal});
    if(!response||!Number.isInteger(response.status)||response.status<100||response.status>599||response.redirected===true||(response.url&&response.url!==exact))err();
    httpStatus=response.status;retryHeader=response.headers?.get("retry-after")??null;
    if(httpStatus!==200&&response.body?.cancel)await response.body.cancel().catch(()=>{});

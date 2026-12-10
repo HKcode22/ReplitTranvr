@@ -43,5 +43,38 @@ test("I244/T241 conditional candidate PG16 original binding, atomic receipt, no 
   assert.equal((await a.query("SELECT count(*)::int n FROM "+s+".adsb_candidate_batch_v39")).rows[0].n,1);
   assert.equal((await commit([row])).length,0);
   const priv=(await a.query("SELECT NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) x WHERE n.nspname=$1 AND x.grantee=0 AND x.privilege_type='EXECUTE') ok",[s])).rows[0].ok;assert.equal(priv,true);
- }finally{await a.query("DROP SCHEMA IF EXISTS "+s+" CASCADE;DROP SCHEMA IF EXISTS "+c+" CASCADE").catch(()=>{});await Promise.all([a.end(),b.end()]);}
+
+  // Install the actual restricted wrapper migration after the base tests.
+  // Roles are unique to this disposable schema/test, never production grants.
+  const liveNames=["phase6_adsb_writer_v39","phase6_adsb_reader_v39","phase6_adsb_expiry_v39"];
+  const tNames=["adsb_candidate_test_writer","adsb_candidate_test_reader","adsb_candidate_test_expiry"];
+  let live=readFileSync(new URL("../migrations/staged/V0128__phase6b_adsb_scoped_live_worker_v39.sql",import.meta.url),"utf8").replaceAll("phase6_private.",s+".").replaceAll("SCHEMA phase6_private","SCHEMA "+s).replaceAll("clean.",c+".");
+  for(let i=0;i<liveNames.length;i++)live=live.replaceAll(liveNames[i],tNames[i]);
+  await a.query(live);
+  await a.query("SELECT "+s+".adsb_study_finish_v39($1,$2,$3,$4,$5,$6,$7,'HTTP_RESPONSE',NULL)",[...k,reservation.receipt_sha256]);
+  const k2=[m,review,"MID",t.slot,t.charge_day,384];
+  const reserveSql="SELECT * FROM "+s+".adsb_live_reserve_v39($1,$2,$3,$4,$5,$6)";
+  await a.query("SET ROLE "+tNames[0]);
+  assert.equal((await a.query(reserveSql,k2)).rows[0].status,"HOLD_LIVE_SCOPE_OR_EXPIRY");
+  await assert.rejects(()=>a.query("SELECT * FROM "+s+".adsb_study_request_v39"),e=>e.code==="42501");
+  await assert.rejects(()=>a.query("SELECT * FROM "+s+".adsb_study_reserve_v39($1,$2,$3,$4,$5,$6)",k2),e=>e.code==="42501");
+  await a.query("RESET ROLE");
+  await a.query("INSERT INTO "+s+".adsb_live_scope_v39(manifest_sha256,review_sha256,fids_rights_sha256,valid_from_utc,valid_until_utc,daily_max,area_ids,enabled) VALUES($1,$2,$3,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 hour',384,ARRAY['MID'],true)",[m,review,rights]);
+  await a.query("SET ROLE "+tNames[0]);assert.equal((await a.query(reserveSql,k2)).rows[0].status,"HOLD_LIVE_SCOPE_OR_EXPIRY");await a.query("RESET ROLE");
+  await a.query("SET ROLE "+tNames[2]);assert.equal((await a.query("SELECT "+s+".adsb_live_expire_v39() n")).rows[0].n,"0");await a.query("RESET ROLE");
+  await a.query("SET ROLE "+tNames[0]);const rr=(await a.query(reserveSql,k2)).rows[0];assert.equal(rr.status,"NEW_RESERVED");
+  const commitSql="SELECT * FROM "+s+".adsb_live_commit_v39($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)";
+  assert.equal((await a.query(commitSql,[...k2,rr.receipt_sha256,rights,JSON.stringify([row])])).rowCount,0);
+  const safeRow={...row,expires_at_utc:new Date(t.expiry.getTime()-31*60000).toISOString()};
+  const cr=(await a.query(commitSql,[...k2,rr.receipt_sha256,rights,JSON.stringify([safeRow])])).rows[0];assert.equal(cr.candidate_count,1);
+  await a.query("RESET ROLE");await b.query("SET ROLE "+tNames[1]);
+  assert.equal((await b.query("SELECT "+s+".adsb_live_verify_commit_v39($1,$2,$3,$4,$5,$6,$7,$8) ok",[...k2,cr.receipt_sha256,1])).rows[0].ok,true);
+  assert.equal((await b.query("SELECT "+s+".adsb_live_status_v39() v")).rows[0].v.liveCandidates,1);
+  await assert.rejects(()=>b.query("SELECT "+s+".adsb_live_expire_v39()"),e=>e.code==="42501");
+  await b.query("RESET ROLE");
+  await a.query("UPDATE "+s+".adsb_live_scope_v39 SET enabled=false");
+  await a.query("SET ROLE "+tNames[0]);assert.equal((await a.query(reserveSql,[...k2.slice(0,2),"NEW",...k2.slice(3)])).rows[0].status,"HOLD_LIVE_SCOPE_OR_EXPIRY");
+  assert.equal((await a.query("SELECT "+s+".adsb_live_finish_v39($1,$2,$3,$4,$5,$6,$7,'HTTP_RESPONSE',NULL) ok",[...k2,rr.receipt_sha256])).rows[0].ok,true);await a.query("RESET ROLE");
+
+ }finally{await a.query("RESET ROLE").catch(()=>{});await b.query("RESET ROLE").catch(()=>{});await a.query("DROP SCHEMA IF EXISTS "+s+" CASCADE;DROP SCHEMA IF EXISTS "+c+" CASCADE;DROP ROLE IF EXISTS adsb_candidate_test_writer,adsb_candidate_test_reader,adsb_candidate_test_expiry").catch(()=>{});await Promise.all([a.end(),b.end()]);}
 });

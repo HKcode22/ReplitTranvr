@@ -182,6 +182,10 @@ on:
       - 'server/lib/disruption/phase6AdsbCandidateCustody_v39.mjs'
       - 'tests/phase6b_adsb_candidate_custody_pg16_v39.mjs'
       - 'tests/phase6b_adsb_candidate_custody_v39.test.mjs'
+      - 'migrations/staged/V0128__phase6b_adsb_scoped_live_worker_v39.sql'
+      - 'scripts/v39_phase6_adsb_live_worker_v39.mjs'
+      - 'tests/phase6b_adsb_live_worker_v39.test.mjs'
+      - '.github/workflows/phase6-adsb-study-flight-collection.yml'
       - 'tests/phase6b_adsb_study_request_ledger_pg16_v39.mjs'
       - 'tests/phase6b_adsb_study_transport_v39.test.mjs'
       - 'scripts/v39_phase6b_owner_cutover_custody_readonly.cjs'
@@ -254,7 +258,7 @@ jobs:
           done
       - run: node --test tests/phase5b_production_successor_owner_v39.test.mjs tests/phase5b_budget_reconcile_owner_v39.test.mjs tests/phase6_free_account_audit_v39.test.mjs tests/phase5b_day8_retirement_owner_v39.test.mjs tests/phase5b_day8_successor_adopt_owner_v39.test.mjs tests/phase5b_day8_same_calendar_owner_v39.test.mjs
       - run: npm ci --include=dev --no-audit --no-fund
-      - run: npx --no-install tsx --test tests/phase6b_adsb_study_transport_v39.test.mjs tests/phase6b_adsb_conditional_study_roster_v39.test.mjs tests/phase6b_adsb_candidate_custody_v39.test.mjs
+      - run: npx --no-install tsx --test tests/phase6b_adsb_study_transport_v39.test.mjs tests/phase6b_adsb_conditional_study_roster_v39.test.mjs tests/phase6b_adsb_candidate_custody_v39.test.mjs tests/phase6b_adsb_live_worker_v39.test.mjs
       - name: Bounded Day5 and Day8 preparation, pilot, V0116 owner and credential separation
         run: |
           set -Eeuo pipefail

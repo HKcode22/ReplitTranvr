@@ -1,0 +1,88 @@
+name: Phase6B free ADSB.lol study-flight collection and expiry
+on:
+  schedule:
+    - cron: '5,20,35,50 * * * *'
+  workflow_dispatch:
+    inputs:
+      confirm:
+        type: choice
+        required: true
+        options:
+          - RUN_REVIEWED_ADSB_FREE_SLOT
+          - RUN_ADSB_DUE_ONLY_EXPIRY
+permissions:
+  contents: read
+concurrency:
+  group: phase6b-adsb-live-main
+  cancel-in-progress: false
+env:
+  ADB_AUTO_COLLECT: '0'
+  V39_PHASE6_PROCESS_ARMED: '0'
+  V39_PHASE6_OWNER_APPROVED: '0'
+  DATABASE_URL: ''
+  DATABASE_RUNTIME_URL: ''
+  V39_DATABASE_RUNTIME_URL: ''
+  AERODATABOX_API_KEY: ''
+  RAPIDAPI_KEY: ''
+  AERODATABOX_WEBHOOK_SECRET: ''
+  P6_PHASE5B_RUNTIME_EXECUTABLE_SHA: ${{ vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA }}
+  P6_ADSB_EXPIRY_ENABLED: ${{ vars.P6_ADSB_EXPIRY_ENABLED }}
+  P6_ADSB_COLLECT_ENABLED: ${{ vars.P6_ADSB_COLLECT_ENABLED }}
+jobs:
+  due-only-expiry:
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && github.actor == 'HKcode22' &&
+          github.triggering_actor == 'HKcode22' && vars.P6_ADSB_EXPIRY_ENABLED == 'true' &&
+          vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '20', cache: npm}
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Due-only ADSB expiry with independent readback, no provider
+        env:
+          P6_ADSB_READER_DATABASE_URL: ${{ secrets.P6_ADSB_READER_DATABASE_URL }}
+          P6_ADSB_EXPIRY_DATABASE_URL: ${{ secrets.P6_ADSB_EXPIRY_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npx --no-install tsx scripts/v39_phase6_adsb_live_worker_v39.mjs expire
+  collect-reviewed-study-slot:
+    needs: due-only-expiry
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && github.actor == 'HKcode22' &&
+          github.triggering_actor == 'HKcode22' && vars.P6_ADSB_COLLECT_ENABLED == 'true' &&
+          vars.P6_ADSB_EXPIRY_ENABLED == 'true' && vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha &&
+          (github.event_name == 'schedule' || inputs.confirm == 'RUN_REVIEWED_ADSB_FREE_SLOT') }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '20', cache: npm}
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Collect at most one request per reviewed area and current slot
+        env:
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          P6_ADSB_READER_DATABASE_URL: ${{ secrets.P6_ADSB_READER_DATABASE_URL }}
+          P6_ADSB_WRITER_DATABASE_URL: ${{ secrets.P6_ADSB_WRITER_DATABASE_URL }}
+          P6_ADSB_SCOPE_BASE64: ${{ secrets.P6_ADSB_SCOPE_BASE64 }}
+          P6_ADSB_SCOPE_SIGNATURE_BASE64: ${{ secrets.P6_ADSB_SCOPE_SIGNATURE_BASE64 }}
+          P6_ADSB_SCOPE_SHA256: ${{ vars.P6_ADSB_SCOPE_SHA256 }}
+          P6_ADSB_SCOPE_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_ADSB_SCOPE_REVIEWER_PUBLIC_KEY_BASE64 }}
+          P6_ADSB_SCOPE_REVIEWER_FINGERPRINT_SHA256: ${{ vars.P6_ADSB_SCOPE_REVIEWER_FINGERPRINT_SHA256 }}
+          P6_ADSB_LOL_API_KEY: ${{ secrets.P6_ADSB_LOL_API_KEY }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npx --no-install tsx scripts/v39_phase6_adsb_live_worker_v39.mjs collect
