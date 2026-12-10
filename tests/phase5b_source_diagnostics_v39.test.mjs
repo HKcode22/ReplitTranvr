@@ -329,3 +329,21 @@ test("T240 exact reservation guard categories and observed OTHER_SQLSTATE chain 
  for(const omitted of prefix)assert.equal(sourceOriginalChildFailureCode(child([...prefix.filter(x=>x!==omitted),"OTHER_SQLSTATE"])),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
  for(const fault of [{status:0},{signal:"SIGTERM"},{error:true}])assert.equal(sourceOriginalChildFailureCode({...child([...prefix,"OTHER_SQLSTATE"]),...fault}),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
 });
+
+
+test("T240 V0104 authority, hard-retention and STOP-lock refusals remain exact no-replay",()=>{
+ const groups={"SOURCE_DB_RESERVATION_RETENTION_HOLD":["P5_PHYSICAL_REST_PRIMARY_FIDS_HARD_DUE_OR_INVALID","P5_PHYSICAL_REST_DELETION_STOP_UNRESOLVED"],"SOURCE_DB_RESERVATION_AUTH_HOLD":["P5_PHYSICAL_REST_LIVE_AUTH_NOT_ENABLED_OR_MISMATCHED","P5_PHYSICAL_REST_GUARD_WRONG_TRIGGER"],"SOURCE_DB_RESERVATION_STOP_LOCK_BUSY":["P5_PHYSICAL_REST_DELETION_STOP_LOCK_BUSY"]};
+ const labels=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","INNER_FAILED"];
+ for(const [category,errors] of Object.entries(groups)){
+  for(const message of errors){
+   assert.equal(sourceDbDiagnosticLabel({code:"P0001",message}),category);
+   assert.equal(sourceDbDiagnosticLabel({code:"P0001",message:message+" private"}),"OTHER_SQLSTATE");
+   assert.equal(sourceDbDiagnosticLabel({code:"42501",message}),"DB_PERMISSION");
+  }
+  const raw=[...labels,category].map(sourceDiagnosticLine).join("\n");
+  const child={status:2,stdout:raw,stderr:"private"};
+  assert.equal(sourceOriginalChildFailureCode(child),category+"_NO_REPLAY");
+  assert.equal(sourceChildFailureDiagnostic("ORIGINAL_SUBPROCESS",{message:"HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_"+category+"_NO_REPLAY"}).category,category);
+  assert.equal(sourceOriginalChildFailureCode({...child,stdout:raw+"\n"+sourceDiagnosticLine("HTTP_STARTED")}),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+ }
+});
