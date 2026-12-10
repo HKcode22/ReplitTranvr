@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {requireHostedDay8PausedScope,requireHostedDay8StagedClaimScope} from "../scripts/v39_phase6_day08_plan_preflight.mjs";
-import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,readP6NonpaidCalendarSnapshot,readP6NonpaidIndexSnapshot,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM}
+import {admitP6NonpaidSourceDayGithub,loadP6ReviewedDayPlans,selectP6NonpaidSourceDay,projectP6ConditionalPolicyCustody,readP6NonpaidCalendarSnapshot,readP6NonpaidIndexSnapshot,readP6ConditionalCommitmentReview,admitP6HostedDay8Preparation,hostedDay8PreparationWindow,admitP6HostedBudgetCatalog,projectP6HostedBudgetCatalog,readP6HostedBudgetCatalog,HOSTED_BUDGET_COLUMNS,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM,HOSTED_CURRENT_LEDGER_CONFIRM}
  from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 const h=b=>createHash("sha256").update(b).digest("hex"),sha=c=>c.repeat(64),code="f".repeat(40);
 const fp=k=>h(k.export({format:"der",type:"spki"}));
@@ -587,6 +587,17 @@ test("S009 protected hosted catalog is manual main only, never uses owner, signe
   P5_V39_PREPARE_DATABASE_URL:"",P6_PRIVATE_PUBLISHER_DATABASE_URL:"",
   P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64:"",P6_NONPAID_QUERY_REVIEWER_PRIVATE_KEY_BASE64:"",
   P6_NONPAID_REGISTRY_REVIEWER_PRIVATE_KEY_BASE64:""};
+ const live={...env,GITHUB_TRIGGERING_ACTOR:"HKcode22",P6_NONPAID_SOURCE_CONFIRM:HOSTED_CURRENT_LEDGER_CONFIRM,
+  P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true",P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true",P6_PRIVATE_POST_PARENT_ENABLED:"true"};
+ for(const wake of ["workflow_dispatch","schedule"]){
+  const admitted=admitP6HostedBudgetCatalog({...live,GITHUB_EVENT_NAME:wake});
+  assert.equal(admitted.ledgerRequested,true);assert.equal(admitted.currentBudgetObservation,true);
+  assert.equal(JSON.stringify(admitted),JSON.stringify({mainSha:code}));
+ }
+ for(const change of [{GITHUB_TRIGGERING_ACTOR:"other"},{GITHUB_EVENT_NAME:"pull_request"},{GITHUB_RUN_ATTEMPT:"2"},
+  {P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false"},{P6_PRIVATE_POST_PARENT_ENABLED:""},{DATABASE_URL:"owner"},
+  {AERODATABOX_API_KEY:"paid"},{P6_PRIVATE_PUBLISHER_DATABASE_URL:"writer"},{P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64:"signer"}])
+  assert.throws(()=>admitP6HostedBudgetCatalog({...live,...change}),/HOSTED_BUDGET_CATALOG_SCOPE/);
  const ctx=admitP6HostedBudgetCatalog(env);
  assert.equal(ctx.mainSha,code);assert.equal(JSON.stringify(ctx),JSON.stringify({mainSha:code}));
  assert.equal(ctx.ledgerRequested,false);
@@ -601,6 +612,10 @@ test("S009 protected hosted catalog is manual main only, never uses owner, signe
   {P6_PHASE5B_CONDITIONAL_INSTALL_ACTION:"STAGE_EXACT_REVIEWED_CONDITIONAL_SUCCESSOR"},{P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN:"installer"}])
   assert.throws(()=>admitP6HostedBudgetCatalog({...env,...change}),/HOSTED_BUDGET_CATALOG_SCOPE/);
  const wf=readFileSync(".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml","utf8");
+ const auto=wf.split("      - name: Observe current REST reservations and UTC budget without provider")[1].split("  protected-main-day8-staged-readiness:")[0];
+ assert.ok(auto.includes("steps.source-preparation-deps.outcome"));
+ assert.ok(auto.includes("secrets.P6_PRIVATE_READER_DATABASE_URL"));
+ assert.ok(!/secrets\.(?:DATABASE_URL|AERODATABOX_API_KEY|P6_PRIVATE_PUBLISHER_DATABASE_URL)|PRIVATE_KEY_BASE64/.test(auto));
  const job=wf.split("  protected-main-budget-catalog-readonly:")[1];
  assert.ok(job.includes("environment: phase6-protected-runtime"));
  assert.ok(job.includes("github.actor == 'HKcode22'"));
