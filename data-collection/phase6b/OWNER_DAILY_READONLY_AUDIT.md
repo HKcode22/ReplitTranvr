@@ -54,3 +54,7 @@ fi
 ```
 
 Run as needed; no manual daily action is required to execute collection. Preserve aggregate audit output and UTC checkpoint in your journal, not database URLs or private payloads. For actual CI refer to #1067 / current SHA and the [release register](REPAIR_RELEASE_REGISTER.md). If the study/rights/schema changes, update the audited blob deliberately with tests rather than following an unreviewed mutable script.
+
+
+## Live schema, role and feature-level coverage
+The owner c08 production readback at 2026-12-10T03:57:20.971Z completed all added SQL sections. For all accessible live table/column metadata, actual role/membership/grants, canonical 16 operational PRE features, active Packet B field dictionary, per-field coverage, historical/label inventory and timestamps, use the [owner database and Phase 7B data guide](OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md) and its independently read-only companion. It does not replace the rolling audit or infer independent scientific parity. New companion SQL not yet production executed.
