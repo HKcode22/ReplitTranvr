@@ -172,6 +172,14 @@ on:
       - 'scripts/v39_phase5b_post_cutover_pin_readonly.sh'
       - 'scripts/v39_phase5b_source_only_successor_owner.sh'
       - 'scripts/v39_phase5b_owner_source_to_pre_funnel_readonly.cjs'
+      - 'server/lib/disruption/phase6AdsbStudyFlightCollection_v39.mjs'
+      - 'tests/phase6_adsb_study_flight_collection_v39.test.mjs'
+      - 'migrations/staged/V0126__phase6b_adsb_study_request_ledger_v39.sql'
+      - 'server/lib/disruption/phase6AdsbStudyTransport_v39.mjs'
+      - 'tests/phase6b_adsb_study_request_ledger_pg16_v39.mjs'
+      - 'tests/phase6b_adsb_study_transport_v39.test.mjs'
+      - 'scripts/v39_phase6b_owner_cutover_custody_readonly.cjs'
+      - 'tests/phase6b_owner_cutover_custody_readonly.test.cjs'
       - 'tests/phase6b_paused_quarantine_custody_pg16_v39.mjs'
       - 'scripts/v39_phase5b_scientific_pause_owner.sh'
       - 'tests/phase5b_scientific_pause_owner_v39.test.mjs'
@@ -220,6 +228,8 @@ jobs:
       - run: bash -n scripts/v39_phase5b_scientific_pause_owner.sh && node --check scripts/v39_phase5b_resume_conditional_commission_owner.mjs && node --test tests/phase5b_scientific_pause_owner_v39.test.mjs tests/phase5b_resume_conditional_commission_owner_v39.test.mjs
       - run: node --check scripts/v39_phase5b_v0115_owner_once_v39.mjs && node --test tests/phase5b_callback_worker_scope_v39.test.mjs
       - run: node --test tests/phase5b_retention_recovery_owner_v39.test.mjs
+      - run: node --check server/lib/disruption/phase6AdsbStudyFlightCollection_v39.mjs && node --test tests/phase6_adsb_study_flight_collection_v39.test.mjs
+      - run: node --check scripts/v39_phase6b_owner_cutover_custody_readonly.cjs && node --test tests/phase6b_owner_cutover_custody_readonly.test.cjs
       - run: bash -n scripts/v39_phase5b_paused_bulk_repair_985_owner.sh && node --check scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs && node --test tests/phase5b_paused_bulk_repair_owner_v39.test.mjs tests/phase5b_pre_actor_diagnostic_owner_v39.test.mjs
       - run: node --check scripts/v39_phase5b_prewindow_fence_owner.mjs && node --test tests/phase5b_prewindow_fence_owner_v39.test.mjs
       - name: Retrieve exact historical owner fixtures if shallow checkout omitted them
@@ -238,6 +248,7 @@ jobs:
           done
       - run: node --test tests/phase5b_production_successor_owner_v39.test.mjs tests/phase5b_budget_reconcile_owner_v39.test.mjs tests/phase6_free_account_audit_v39.test.mjs tests/phase5b_day8_retirement_owner_v39.test.mjs tests/phase5b_day8_successor_adopt_owner_v39.test.mjs tests/phase5b_day8_same_calendar_owner_v39.test.mjs
       - run: npm ci --include=dev --no-audit --no-fund
+      - run: npx --no-install tsx --test tests/phase6b_adsb_study_transport_v39.test.mjs
       - name: Bounded Day5 and Day8 preparation, pilot, V0116 owner and credential separation
         run: |
           set -Eeuo pipefail
@@ -307,3 +318,4 @@ jobs:
       - run: npm ci --include=dev --no-audit --no-fund
       - run: npx --no-install tsx --test tests/phase5b_conditional_query_scope_real_pg16_v39.mjs
       - run: node --test tests/phase6b_paused_quarantine_custody_pg16_v39.mjs
+      - run: node --test tests/phase6b_adsb_study_request_ledger_pg16_v39.mjs

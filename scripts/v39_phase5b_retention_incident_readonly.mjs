@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Reconcile only the known, independently cleared late-private-expiry shape.
+// Reconcile only known independently cleared primary/private retention incident shapes.
 // This GET-only review preserves the failed deadline incident. It does not
 // dispatch, retry, delete, write a database or authorize paid collection.
 import {execFileSync} from "node:child_process";
@@ -17,7 +17,12 @@ try{
  const jobs=JSON.parse(get("/actions/runs/"+runId+"/jobs?filter=latest&per_page=100"));
  const primary=selectLatePrivateExpiryPrimaryJob(run,jobs,head,Date.now());
  const receipt=verifyLatePrivateExpiryRecovery(run,jobs,get("/actions/jobs/"+primary.id+"/logs"),head,Date.now());
- console.log(JSON.stringify({status:"LATE_PRIVATE_EXPIRY_CLEANUP_RECONCILED_INCIDENT_PRESERVED",...receipt,
+ // A prior primary-only cleanup may admit a NEW due-only sweep. It cannot
+ // serve as the newly dispatched full-retention cleanup for paused adoption.
+ if(notBeforeSeconds!==undefined&&receipt.privateExpirySkippedAfterPrimaryDeadlineIncident===true)hold();
+ console.log(JSON.stringify({status:receipt.privateExpirySkippedAfterPrimaryDeadlineIncident===true?
+  "LATE_PRIMARY_EXPIRY_CLEANUP_RECONCILED_PRIVATE_NOT_EXECUTED_INCIDENT_PRESERVED":
+  "LATE_PRIVATE_EXPIRY_CLEANUP_RECONCILED_INCIDENT_PRESERVED",...receipt,
   reviewedMainSha:head,providerCalls:0,databaseWrites:0,workflowDispatches:0,phase6PaidGo:false}));
 }catch(error){
  const message=error?.message??"";
