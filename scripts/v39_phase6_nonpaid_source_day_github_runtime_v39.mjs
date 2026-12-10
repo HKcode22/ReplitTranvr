@@ -111,19 +111,28 @@ export const HOSTED_BUDGET_CATALOG_SQL=`
   AND c.relkind IN ('r','p')
  LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid AND a.attname=need.column_name AND a.attnum>0 AND NOT a.attisdropped
  ORDER BY target.role_name,need.relation,need.column_name`;
+export const HOSTED_CURRENT_LEDGER_CONFIRM="OBSERVE_CURRENT_REST_LEDGER_NO_PROVIDER";
+// Reuse the exact restricted aggregate reader during ordinary active nonpaid
+// preparation. Historical paused-only diagnostics remain separately scoped.
 export function admitP6HostedBudgetCatalog(env){
+ const current=env?.P6_NONPAID_SOURCE_CONFIRM===HOSTED_CURRENT_LEDGER_CONFIRM;
+ const currentWake=current&&env.GITHUB_ACTOR==="HKcode22"&&env.GITHUB_TRIGGERING_ACTOR==="HKcode22"&&
+  ["schedule","workflow_dispatch"].includes(env.GITHUB_EVENT_NAME)&&
+  env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED==="true"&&
+  [env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED,env.P6_PRIVATE_POST_PARENT_ENABLED].every(v=>v==="true"||v==="false");
+ const historical=!current&&env?.GITHUB_EVENT_NAME==="workflow_dispatch"&&
+  env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED==="false"&&env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED==="false"&&
+  env.P6_PRIVATE_POST_PARENT_ENABLED==="false";
  if(!env||env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
-  env.GITHUB_REF!=="refs/heads/main"||env.GITHUB_EVENT_NAME!=="workflow_dispatch"||
+  env.GITHUB_REF!=="refs/heads/main"||!(currentWake||historical)||
   env.GITHUB_ACTOR!=="HKcode22"||env.GITHUB_RUN_ATTEMPT!=="1"||
-  ![HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM].includes(env.P6_NONPAID_SOURCE_CONFIRM)||
+  ![HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM,HOSTED_CURRENT_LEDGER_CONFIRM].includes(env.P6_NONPAID_SOURCE_CONFIRM)||
   env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_T24_PRESERVATION_CONFIRM&&env.GITHUB_TRIGGERING_ACTOR!=="HKcode22"||
   !CODE.test(env.GITHUB_SHA??"")||env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==env.GITHUB_SHA||
   !p6ReviewedPolicyMatchesRuntime(env,env.P6_NONPAID_SOURCE_APPROVED_MAIN_SHA)||
   env.P6_NONPAID_SOURCE_RUNTIME_APPROVED!=="1"||env.V39_PHASE5_FREEZE_SIGNED!=="1"||
   env.V39_PHASE5_SOURCE_RIGHTS_APPROVED!=="1"||
   env.ADB_AUTO_COLLECT!=="0"||env.V39_PHASE6_PROCESS_ARMED!=="0"||env.V39_PHASE6_OWNER_APPROVED!=="0"||
-  env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED!=="false"||env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED!=="false"||
-  env.P6_PRIVATE_POST_PARENT_ENABLED!=="false"||
   [env.DATABASE_URL,env.V39_DATABASE_RUNTIME_URL,env.AERODATABOX_API_KEY,env.AERODATABOX_WEBHOOK_SECRET,env.RAPIDAPI_KEY,
    env.V39_P5_SOURCE_DATABASE_URL,env.P5_V39_PREPARE_DATABASE_URL,env.P5_V39_PRE_DATABASE_URL,
    env.P5_V39_OTHER_REST_REVIEW_DATABASE_URL,env.P5_V39_OTHER_REST_RESERVE_DATABASE_URL,
@@ -141,7 +150,8 @@ export function admitP6HostedBudgetCatalog(env){
  const reader=url(env.P6_PRIVATE_READER_DATABASE_URL,trust.expectedReaderSessionLogin);
  const ctx={mainSha:env.GITHUB_SHA};
  Object.defineProperties(ctx,{readerUrl:{value:reader.raw},readerLogin:{value:trust.expectedReaderSessionLogin},
-  ledgerRequested:{value:env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_BUDGET_LEDGER_CONFIRM},
+  ledgerRequested:{value:current||env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_BUDGET_LEDGER_CONFIRM},
+  currentBudgetObservation:{value:current},
   preservationRequested:{value:env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_T24_PRESERVATION_CONFIRM}});
  return Object.freeze(ctx);
 }
@@ -198,7 +208,7 @@ export async function readP6HostedBudgetCatalog(client,ctx,readClock=readP6DayEp
   if(end<ledgerClock||end<start||end-start>(ledger?120000:60000))hold("HOSTED_BUDGET_CATALOG_CLOCK");
   await rollback();
   const ledgerReceipt=ledger?{...ledger,readOnlyRepeatableRead:true}:null;
-  const originalSourceBudget=ledgerReceipt?.mismatchCount===0?
+  const originalSourceBudget=ledgerReceipt?.mismatchCount===0&&ctx.currentBudgetObservation!==true?
    ["T-24h","T-6h","T-90m"].map(h=>assessDay8OriginalSourceBudget(ledgerReceipt,h,new Date(end).toISOString())):null;
   return Object.freeze({schema:"v39.phase6.hosted-budget-catalog-readonly.v1",
    status:ctx.ledgerRequested===true?(ledger?
@@ -209,7 +219,7 @@ export async function readP6HostedBudgetCatalog(client,ctx,readClock=readP6DayEp
    observedDbClockUtc:new Date(end).toISOString(),actualRestrictedReaderVerified:true,
    ...projected,ledgerRequested:ctx.ledgerRequested===true,
    actualLedgerReadVerified:ledger!==null,ledgerReconciled:ledger?.mismatchCount===0,
-   ...(ledgerReceipt?{ledger:ledgerReceipt,day8OriginalSourceBudget:originalSourceBudget}:{} )});
+   ...(ledgerReceipt?{ledger:ledgerReceipt,...(ctx.currentBudgetObservation===true?{currentBudgetObservation:true,providerBillingVerified:false}:{day8OriginalSourceBudget:originalSourceBudget})}:{} )});
  }finally{if(cleanupNeeded&&!cleanupAttempted)await rollback();}
 }
 async function runP6HostedBudgetCatalog(env){
@@ -737,7 +747,7 @@ export async function runP6NonpaidSourceDayGithub(env){
  }finally{if(publisher)await publisher.end().catch(()=>{});await reader.end().catch(()=>{});await raw.end().catch(()=>{});}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const operation=[HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM].includes(process.env.P6_NONPAID_SOURCE_CONFIRM)?runP6HostedBudgetCatalog:runP6NonpaidSourceDayGithub;
+ const operation=[HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM,HOSTED_CURRENT_LEDGER_CONFIRM].includes(process.env.P6_NONPAID_SOURCE_CONFIRM)?runP6HostedBudgetCatalog:runP6NonpaidSourceDayGithub;
  operation(process.env).then(r=>{console.log(JSON.stringify(r));if(r.status?.startsWith("HOLD_"))process.exitCode=2;}).catch(e=>{
   const msg=String(e?.message??"");
   console.error(/^(HOLD_P6|REFUSED_P5)_[A-Z0-9_]+$/.test(msg)?msg:"HOLD_P6_NONPAID_SOURCE_DAY_RUNTIME_REDACTED");

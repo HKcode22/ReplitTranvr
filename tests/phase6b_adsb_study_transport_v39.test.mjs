@@ -39,3 +39,9 @@ test("SQL adapter requires independent readback and exact boolean receipt",async
  const q=await ledger.reserveOnce(k);assert.equal(q.status,"NEW_RESERVED");assert.equal(await ledger.verifyStillAdmitted(k,q.receiptSha256),true);assert.equal(await ledger.finishOnce(k,q.receiptSha256,"NO_GET",null),true);
  assert.deepEqual(calls.map(x=>x[0]),["write","read","write","read"]);assert.throws(()=>createAdsbStudyLedgerPortsV39(writer,writer));
 });
+
+test("reviewed optional key goes only to exact provider, invalid key cannot reserve",async()=>{
+ const f=fixture();const real=f.fetchImpl;let seen=0;
+ const r=await runAdsbStudyRuntimeAreaV39({...f,apiKey:"test-key-123",fetchImpl:(u,o)=>{assert.equal(o.headers["x-api-key"],"test-key-123");seen++;return real(u,{...o,headers:{accept:"application/json"}});}},"HUB");assert.equal(seen,1);assert.equal(r.candidateRowsVerified,1);assert.ok(!JSON.stringify(r).includes("test-key-123"));
+ const bad=fixture();const result=await runAdsbStudyRuntimeAreaV39({...bad,apiKey:"bad\nkey"},"HUB");assert.equal(result.publicGetAttempts,0);assert.equal(bad.calls.reserve,0);
+});

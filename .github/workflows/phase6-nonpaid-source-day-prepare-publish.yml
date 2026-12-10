@@ -208,7 +208,8 @@ jobs:
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY"
       - uses: actions/setup-node@v4
         with: {node-version: '20', cache: npm}
-      - run: npm ci --include=dev --no-audit --no-fund
+      - id: source-preparation-deps
+        run: npm ci --include=dev --no-audit --no-fund
       - name: Prepare and publish at most one eligible independently reviewed future day
         env:
           V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
@@ -257,6 +258,39 @@ jobs:
           else
             echo 'ONE_BOUNDED_NONPAID_SOURCE_DAY_RUNTIME_NO_PROVIDER_NO_PAID_GO' >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # Same existing runner/dependencies, separate read-only step and reader
+      # credential only. Never pause or dispatch SOURCE/POST to observe budget.
+      - name: Observe current REST reservations and UTC budget without provider
+        if: >-
+          ${{ !cancelled() && steps.source-preparation-deps.outcome == 'success' &&
+            github.ref == 'refs/heads/main' && github.actor == 'HKcode22' && github.triggering_actor == 'HKcode22' &&
+            vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha &&
+            vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'true' &&
+            (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' &&
+             inputs.confirm == 'PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER' && inputs.run_day_index == '' &&
+             inputs.conditional_action == '' && inputs.conditional_review_sha256 == '' && inputs.conditional_review_base64 == '' &&
+             inputs.conditional_derivation_approval_base64 == '' && inputs.conditional_candidate_commitment_sha256 == '' && inputs.conditional_protocol_sha256 == '')) }}
+        env:
+          P6_NONPAID_SOURCE_CONFIRM: OBSERVE_CURRENT_REST_LEDGER_NO_PROVIDER
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_CALENDAR_HASH: ${{ secrets.V39_P5_CALENDAR_HASH }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          # A separate process sees no step-scoped publisher or signing secret.
+          # Use the existing catalog/ACL and V0117 exact projection checks.
+          report="$(mktemp)"
+          trap 'rm -f "$report"' EXIT
+          npx --no-install tsx scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs > "$report"
+          jq -e '.status=="HOSTED_BUDGET_LEDGER_RECONCILED_NO_PAID_GO" and .actualLedgerReadVerified==true and .ledger.mismatchCount==0 and .ledger.unresolvedDatabaseStops==0 and .ledger.providerCalls==0 and .ledger.databaseWrites==0 and .ledger.providerBillingVerified==false' "$report" >/dev/null
+          jq '{status,observedDbClockUtc,ledger: (.ledger | {plannedUnits,irreversibleReservedUnits,fidsReservedUnits,otherReservedUnits,currentAndFutureDateUnreservedUpperBound,protectedFloor,cycleCeiling,mismatchCount,unresolvedDatabaseStops,providerBillingVerified,days,categories})}' "$report"
+          jq -r '.ledger | "### Current REST budget (reservations, not provider billing)\n- Observed: "+.observedAtUtc+"\n- Planned / reserved: "+(.plannedUnits|tostring)+" / "+(.irreversibleReservedUnits|tostring)+"\n- Current/future UTC envelope: "+(.currentAndFutureDateUnreservedUpperBound|tostring)+"\n- Protected floor: "+(.protectedFloor|tostring)+"\n- Mismatches / STOPs: "+(.mismatchCount|tostring)+" / "+(.unresolvedDatabaseStops|tostring)' "$report" >> "$GITHUB_STEP_SUMMARY"
 
   protected-main-day8-staged-readiness:
     # Actual existing reader/publisher sessions, separate from signing and paid jobs.

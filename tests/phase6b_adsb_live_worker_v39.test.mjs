@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {authenticateAdsbLiveScopeV39,admitAdsbProtectedWorkerV39,adsbLiveSqlPortV39,applyAdsbExpiryMarginV39} from "../scripts/v39_phase6_adsb_live_worker_v39.mjs";
+const sha=x=>x.repeat(64),hash=b=>createHash("sha256").update(b).digest("hex"),now="2026-12-10T22:35:00.000Z";
+const key=generateKeyPairSync("ed25519"),pub=key.publicKey.export({type:"spki",format:"pem"});
+const scope={schema:"v39.phase6b.adsb.live-scope.v1",manifestSha256:sha("a"),fidsRightsReviewSha256:sha("b"),conditionalProtocolSha256:sha("c"),sourceRightsReviewSha256:sha("d"),retentionReviewSha256:sha("e"),validFromUtc:"2026-12-10T22:00:00.000Z",validUntilUtc:"2026-12-11T22:00:00.000Z",dailyMax:384,areas:[{airportIcao:"WSSS",areaId:"HUB",lat:1.36,lon:103.99,radiusNm:100}],apiMode:"KEYLESS",odblAndFidsUseRightsVerified:true,liveSourceAccessVerified:true,allowConditionalServiceCandidateTracking:true};
+function envFor(s){const b=Buffer.from(JSON.stringify(s));return {V39_P5_MANIFEST_SHA256:scope.manifestSha256,V39_P5_RIGHTS_SHA256:scope.fidsRightsReviewSha256,P6_ADSB_SCOPE_BASE64:b.toString("base64"),P6_ADSB_SCOPE_SHA256:hash(b),P6_ADSB_SCOPE_SIGNATURE_BASE64:sign(null,b,key.privateKey).toString("base64"),P6_ADSB_SCOPE_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(pub).toString("base64"),P6_ADSB_SCOPE_REVIEWER_FINGERPRINT_SHA256:hash(key.publicKey.export({type:"spki",format:"der"}))};}
+test("actual signed exact scope, no missing rights, no inflated quota or unreviewed key mode",()=>{
+ const e=envFor(scope),s=authenticateAdsbLiveScopeV39(e,now);assert.equal(s.reviewSha256,e.P6_ADSB_SCOPE_SHA256);assert.equal(s.independentlyVerified,true);
+ for(const x of [{...scope,odblAndFidsUseRightsVerified:false},{...scope,dailyMax:1000},{...scope,validUntilUtc:now},{...scope,apiMode:"ADHOC"},{...scope,areas:[{...scope.areas[0],radiusNm:251}]}])assert.throws(()=>authenticateAdsbLiveScopeV39(envFor(x),now));
+ assert.throws(()=>authenticateAdsbLiveScopeV39({...e,P6_ADSB_SCOPE_SIGNATURE_BASE64:Buffer.alloc(64).toString("base64")},now));
+ assert.throws(()=>authenticateAdsbLiveScopeV39({...e,P6_ADSB_LOL_API_KEY:"test-key-123"},now));
+ const adhoc=authenticateAdsbLiveScopeV39({...envFor({...scope,apiMode:"ADHOC"}),P6_ADSB_LOL_API_KEY:"test-key-123"},now);assert.equal(adhoc.dailyMax,384);
+});
+test("protected entrypoint no owner, paid credentials or cross-lane secrets",()=>{
+ const e={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_RUN_ATTEMPT:"1",GITHUB_ACTOR:"HKcode22",GITHUB_TRIGGERING_ACTOR:"HKcode22",GITHUB_EVENT_NAME:"schedule",GITHUB_SHA:"a".repeat(40),P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"a".repeat(40),P6_ADSB_EXPIRY_ENABLED:"true",P6_ADSB_COLLECT_ENABLED:"true",ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0"};
+ admitAdsbProtectedWorkerV39(e,"collect");admitAdsbProtectedWorkerV39({...e,P6_ADSB_COLLECT_ENABLED:"false"},"expire");
+ for(const x of [{DATABASE_URL:"owner"},{AERODATABOX_API_KEY:"paid"},{P6_ADSB_EXPIRY_ENABLED:"false"},{GITHUB_RUN_ATTEMPT:"2"},{P6_ADSB_EXPIRY_DATABASE_URL:"wrong"}])assert.throws(()=>admitAdsbProtectedWorkerV39({...e,...x},"collect"));
+ assert.throws(()=>admitAdsbProtectedWorkerV39({...e,P6_ADSB_SCOPE_BASE64:"scope"},"expire"));
+ const w=readFileSync(".github/workflows/phase6-adsb-study-flight-collection.yml","utf8");assert.match(w,/needs: due-only-expiry/);assert.ok(!w.includes("secrets.AERODATABOX_API_KEY"));assert.ok(!w.includes("secrets.DATABASE_URL"));
+});
+test("exact live SQL wrapper mapping and original expiry safety margin",async()=>{
+ const p=adsbLiveSqlPortV39({query:async(s,args)=>({s,args})});assert.match((await p.query("SELECT * FROM phase6_private.adsb_study_reserve_v39($1)",["a"])).s,/adsb_live_reserve_v39/);assert.throws(()=>p.query("DELETE FROM phase6_private.adsb_conditional_candidate_v39",[]));
+ const r={observeUntilUtc:"2026-12-11T05:00:00.000Z",sourceExpiresAtUtc:"2026-12-11T01:00:00.000Z"};
+ assert.equal(applyAdsbExpiryMarginV39([r],scope,now)[0].sourceExpiresAtUtc,"2026-12-11T00:30:00.000Z");
+ assert.equal(applyAdsbExpiryMarginV39([{...r,sourceExpiresAtUtc:"2026-12-10T23:00:00.000Z"}],scope,now).length,0);
+});
