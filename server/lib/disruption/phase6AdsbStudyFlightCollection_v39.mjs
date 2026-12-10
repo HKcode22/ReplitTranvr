@@ -113,6 +113,14 @@ export function matchAdsbStudyPositionsV39(plan,normalized,receiptUtc){
  if(!Number.isFinite(receipt)||!normalized||!Array.isArray(normalized.points)||
   normalized.points.length>50000)hold();
  if(!within(receipt,Math.max(time(plan.slotStartUtc),time(plan.scopeValidFromUtc)),time(plan.slotEndUtc)))return [];
+ // Index the already-scoped targets once, rather than scanning the entire
+ // flight roster for every aircraft in a large area response. Keep the
+ // original exact identity, temporal and duplicate rejection semantics.
+ const indexed=new Map();
+ for(const r of plan.targets){
+  const k=r.icao24Hex+"|"+call(r.callsign);
+  const bucket=indexed.get(k)??[];bucket.push(r);indexed.set(k,bucket);
+ }
  const matched=new Map(),blocked=new Set();
  for(const p of normalized.points){
   if(!p||p.identity!=="UNLINKED_AIRCRAFT_CANDIDATE"||
@@ -122,7 +130,7 @@ export function matchAdsbStudyPositionsV39(plan,normalized,receiptUtc){
    time(p.receivedAtUtc)!==receipt||time(p.approximatePositionUtc)>receipt||
    receipt-time(p.approximatePositionUtc)>120000)continue;
   const observation=time(p.approximatePositionUtc);
-  const targets=plan.targets.filter(r=>r.icao24Hex===p.icao24Hex&&call(r.callsign)===call(p.callsign)&&
+  const targets=(indexed.get(p.icao24Hex+"|"+call(p.callsign))??[]).filter(r=>
    within(receipt,time(r.observeFromUtc),Math.min(time(r.observeUntilUtc),time(r.sourceExpiresAtUtc)))&&
    within(observation,Math.max(time(r.assignmentAvailableAtUtc),time(r.observeFromUtc),time(plan.scopeValidFromUtc)),
     Math.min(time(r.observeUntilUtc),time(r.sourceExpiresAtUtc))));
@@ -187,7 +195,10 @@ export async function runAdsbStudyAreaPollV39(ports,areaId){
    Object.keys(key).some(k=>reserved[k]!==key[k])||
    !Number.isSafeInteger(reserved.dayAttemptNumber)||reserved.dayAttemptNumber<1||
    reserved.dayAttemptNumber>plan.dailyMax)
-   return safe("ADSB_RESERVATION_NOT_NEW_OR_UNKNOWN_NO_REPLAY",{publicGetAttempts:0});
+   return safe("ADSB_RESERVATION_NOT_NEW_OR_UNKNOWN_NO_REPLAY",{publicGetAttempts:0,
+    // Emit only known database enums, never a returned receipt, key or error.
+    reservationDisposition:["HOLD_CLOCK_OR_KEY","HOLD_ACTIVE_MANIFEST_OR_STOP","HOLD_ALREADY_RESERVED_NO_REPLAY",
+     "HOLD_OUTSTANDING_ACK_NO_REPLAY","HOLD_SHARED_PROVIDER_BACKOFF","HOLD_PROJECT_DAILY_LIMIT","HOLD_LIVE_SCOPE_OR_EXPIRY"].includes(reserved?.status)?reserved.status:"UNKNOWN_OR_INVALID_ACK"});
   phase="BEFORE_GET";
   const slotFrom=Math.max(time(plan.slotStartUtc),time(plan.scopeValidFromUtc)),slotEnd=time(plan.slotEndUtc);
   if(!within(time(await ports.clockUtc()),slotFrom,slotEnd)||
