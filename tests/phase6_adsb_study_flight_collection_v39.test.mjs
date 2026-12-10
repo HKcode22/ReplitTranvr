@@ -53,3 +53,31 @@ test("T241 refuse unauthorized/unknown reservations; no retry on rate limit, mis
   assert.equal(x.paidProviderCalls,0);assert.equal(JSON.stringify(x).includes("private"),false);
  }
 });
+
+test("T241 cross-area identity conflicts and observation-time boundaries cannot contaminate the same study leg",()=>{
+ const wide={...scope,areas:[...scope.areas,{areaId:"SECOND",lat:2,lon:104,radiusNm:60}]};
+ const plan=(rows,s=wide)=>planAdsbStudyAreaPollV39(s,rows,"HUB",now);
+ const other={...row,areaId:"SECOND",populationQueryId:"query-other"};
+ assert.equal(plan([row,other]).targets.length,1);
+ assert.equal(plan([row,{...other,flightInstanceId:"flight-other"}]).targets.length,0);
+ assert.equal(plan([row,{...other,icao24Hex:"abc456"}]).targets.length,0);
+ assert.equal(plan([row,{...other,aircraftSwapOrConflict:true}]).targets.length,0);
+ assert.equal(plan([row,{...other,flightInstanceId:"flight-other",aircraftSwapOrConflict:true}]).targets.length,0);
+ assert.equal(plan([{...row,callsign:"  "}]).targets.length,0);
+ assert.equal(plan([{...row,callsign:" A "}]).targets.length,0);
+ const match=(rows,p=point,s=wide,receipt=now)=>matchAdsbStudyPositionsV39(plan(rows,s),{points:[p]},receipt);
+ assert.equal(match([row]).length,1);
+ assert.equal(match([{...row,assignmentAvailableAtUtc:"2026-12-10T06:34:59.000Z"}]).length,0);
+ assert.equal(match([{...row,observeFromUtc:"2026-12-10T06:34:59.000Z"}]).length,0);
+ assert.equal(match([row],point,{...wide,validFromUtc:"2026-12-10T06:34:59.000Z"}).length,0);
+ assert.equal(match([row],{...point,receivedAtUtc:"2026-12-10T06:45:00.000Z",approximatePositionUtc:"2026-12-10T06:44:55.000Z"},wide,"2026-12-10T06:45:00.000Z").length,0);
+});
+test("T241 a slow admission read or non-boolean authorization cannot cross the slot or trigger a GET",async()=>{
+ const clocks=[now,now,"2026-12-10T06:45:00.000Z"];
+ const f=fixture({clockUtc:async()=>clocks.shift()??"2026-12-10T06:45:00.000Z"});
+ const x=await runAdsbStudyAreaPollV39(f.ports,"HUB");
+ assert.equal(x.status,"ADSB_RESERVED_SLOT_ELAPSED_OR_STOP_NO_REPLAY");assert.equal(f.calls.get,0);
+ const bad=fixture({verifyStillAdmitted:async()=>"true"});
+ const y=await runAdsbStudyAreaPollV39(bad.ports,"HUB");
+ assert.equal(y.status,"ADSB_RESERVED_SLOT_ELAPSED_OR_STOP_NO_REPLAY");assert.equal(bad.calls.get,0);
+});

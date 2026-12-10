@@ -21,6 +21,8 @@ on:
       - 'tests/phase5b_maintenance_979_mock_v39.py'
       - 'data-collection/phase6/owner-recovery/20261126-979/**'
       - 'scripts/v39_phase5b_source_diagnostics_v39.mjs'
+      - 'server/lib/disruption/phase6AdsbStudyFlightCollection_v39.mjs'
+      - 'tests/phase6_adsb_study_flight_collection_v39.test.mjs'
       - 'server/lib/disruption/phase5V0079DailyPreparedQueryProposals_v39.ts'
       - 'server/lib/disruption/phase5PriorCommittedAirportWashoutReadonly_v39.ts'
       - 'server/lib/disruption/phase6AutonomousGithubControllerHeartbeat_v39.mjs'
@@ -218,6 +220,7 @@ jobs:
       - run: bash -n scripts/v39_phase5b_scientific_pause_owner.sh && node --check scripts/v39_phase5b_resume_conditional_commission_owner.mjs && node --test tests/phase5b_scientific_pause_owner_v39.test.mjs tests/phase5b_resume_conditional_commission_owner_v39.test.mjs
       - run: node --check scripts/v39_phase5b_v0115_owner_once_v39.mjs && node --test tests/phase5b_callback_worker_scope_v39.test.mjs
       - run: node --test tests/phase5b_retention_recovery_owner_v39.test.mjs
+      - run: node --check server/lib/disruption/phase6AdsbStudyFlightCollection_v39.mjs && node --test tests/phase6_adsb_study_flight_collection_v39.test.mjs
       - run: bash -n scripts/v39_phase5b_paused_bulk_repair_985_owner.sh && node --check scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs && node --test tests/phase5b_paused_bulk_repair_owner_v39.test.mjs tests/phase5b_pre_actor_diagnostic_owner_v39.test.mjs
       - run: node --check scripts/v39_phase5b_prewindow_fence_owner.mjs && node --test tests/phase5b_prewindow_fence_owner_v39.test.mjs
       - name: Retrieve exact historical owner fixtures if shallow checkout omitted them
