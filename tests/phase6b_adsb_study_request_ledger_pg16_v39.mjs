@@ -20,8 +20,8 @@ test("I244/T241 disposable PG16 shared durable ADS-B cap, no replay, unresolved 
   await a.query(migration);
   const wait=(await a.query("SELECT extract(epoch FROM clock_timestamp())::double precision n")).rows[0].n%900;
   if(wait>890)await new Promise(resolve=>setTimeout(resolve,Math.ceil((900-wait+1)*1000)));
-  const clock=(await a.query("SELECT to_timestamp(floor(extract(epoch FROM clock_timestamp())/900)*900) slot,(clock_timestamp() AT TIME ZONE 'UTC')::date::text day")).rows[0];
-  const key=(area,max=4,man=m)=>[man,review,area,clock.slot,clock.day,max];
+  const clock=(await a.query("SELECT to_timestamp(floor(extract(epoch FROM clock_timestamp())/900)*900) slot,(clock_timestamp() AT TIME ZONE 'UTC')::date::text AS charge_day")).rows[0];
+  const key=(area,max=4,man=m)=>[man,review,area,clock.slot,clock.charge_day,max];
   const reserve=async(db,k)=>(await db.query("SELECT * FROM "+s+".adsb_study_reserve_v39($1,$2,$3,$4,$5,$6)",k)).rows[0];
   const verify=async(db,k,receipt)=>(await db.query("SELECT "+s+".adsb_study_verify_reservation_v39($1,$2,$3,$4,$5,$6,$7) ok",[...k,receipt])).rows[0].ok;
   const finish=async(db,k,receipt,result,retry)=>(await db.query("SELECT "+s+".adsb_study_finish_v39($1,$2,$3,$4,$5,$6,$7,$8,$9) ok",[...k,receipt,result,retry])).rows[0].ok;
