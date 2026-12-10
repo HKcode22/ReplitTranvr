@@ -36,6 +36,17 @@ function validateScope(scope,now){
   seen.add(a.areaId);
  }
 }
+function qualifiesAssignment(scope,r){
+ // The conditional service tier has no native-provider physical identity.
+ // Preserve the established independent path unchanged; never fabricate
+ // its boolean from an observed transponder/callsign.
+ if(r.assignmentEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE")
+  return scope.allowConditionalServiceCandidateTracking===true&&
+   r.originalConditionalAssignmentBound===true&&r.independentOperatingLegAndAircraftLink===false&&
+   /^leg:g5a:[a-f0-9]{64}$/.test(r.flightInstanceId);
+ return (r.assignmentEvidenceTier===undefined||r.assignmentEvidenceTier==="INDEPENDENT_OPERATING_LEG_AIRCRAFT_LINK")&&
+  r.independentOperatingLegAndAircraftLink===true;
+}
 function rosterForScope(roster,scope,now){
  if(!Array.isArray(roster)||roster.length>20000)hold();
  // Cross-area identity is a property of the study flight, not of the poll.
@@ -49,7 +60,7 @@ function rosterForScope(roster,scope,now){
    !Number.isFinite(time(r.sourceExpiresAtUtc))||now>=time(r.sourceExpiresAtUtc))continue;
   if(r.aircraftSwapOrConflict===true)conflictingLegs.add(r.flightInstanceId);
   if(!id(r.populationQueryId)||!hash(r.originalResponseSha256)||
-   !hash(r.identityReviewSha256)||r.independentOperatingLegAndAircraftLink!==true||
+   !hash(r.identityReviewSha256)||!qualifiesAssignment(scope,r)||
    !HEX.test(r.icao24Hex??"")||!call(r.callsign))continue;
   // Even a conflicting reviewed assignment can make another leg ambiguous.
   const legs=aircraftLegs.get(r.icao24Hex)??new Set();
@@ -77,7 +88,8 @@ export function planAdsbStudyAreaPollV39(scope,roster,areaId,nowUtc){
  for(const items of grouped.values()){
   const r=items[0];
   if(conflictingLegs.has(r.flightInstanceId)||aircraftLegs.get(r.icao24Hex)?.size!==1||
-   items.some(x=>x.icao24Hex!==r.icao24Hex||call(x.callsign)!==call(r.callsign)))continue;
+   items.some(x=>x.icao24Hex!==r.icao24Hex||call(x.callsign)!==call(r.callsign)||
+    (x.assignmentEvidenceTier??"INDEPENDENT_OPERATING_LEG_AIRCRAFT_LINK")!==(r.assignmentEvidenceTier??"INDEPENDENT_OPERATING_LEG_AIRCRAFT_LINK")))continue;
   // Same verified leg can appear in multiple areas and at multiple horizons;
   // choose latest original within the requested area, never a different leg.
   const areaItems=items.filter(x=>x.areaId===areaId);
@@ -120,6 +132,10 @@ export function matchAdsbStudyPositionsV39(plan,normalized,receiptUtc){
   if(blocked.has(key))continue;
   matched.set(key,{flightInstanceId:key,populationQueryId:r.populationQueryId,
    originalResponseSha256:r.originalResponseSha256,identityReviewSha256:r.identityReviewSha256,
+   assignmentEvidenceTier:r.assignmentEvidenceTier??"INDEPENDENT_OPERATING_LEG_AIRCRAFT_LINK",
+   independentOperatingLegAndAircraftLink:r.independentOperatingLegAndAircraftLink===true,
+   conditionalServiceOnly:r.assignmentEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE",
+   actualMovementOrEtaCertified:false,
    source:"adsb.lol",license:"ODbL-1.0",availableAtUtc:receiptUtc,
    observationUtc:p.approximatePositionUtc,retentionNotAfterUtc:r.sourceExpiresAtUtc,
    position:p,independentMovementAndEtaVerificationStillRequired:true});

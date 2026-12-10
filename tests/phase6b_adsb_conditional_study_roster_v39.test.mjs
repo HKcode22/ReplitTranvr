@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39.ts";
+import {p5ConditionalStage14Id} from "../server/lib/disruption/phase5ConditionalServiceIdentity_v39.ts";
+import {compileAdsbConditionalOriginalRosterV39} from "../server/lib/disruption/phase6AdsbConditionalStudyRoster_v39.mjs";
+import {planAdsbStudyAreaPollV39,matchAdsbStudyPositionsV39} from "../server/lib/disruption/phase6AdsbStudyFlightCollection_v39.mjs";
+const h=x=>x.repeat(64),t=x=>"2026-12-10T"+x+":00.000Z",now=t("11:20"),cohort=t("08:00");
+const scope={manifestSha256:h("a"),reviewSha256:h("b"),fidsRightsReviewSha256:h("c"),conditionalProtocolSha256:h("d"),validFromUtc:t("00:00"),validUntilUtc:t("23:59"),dailyMax:384,areas:[{areaId:"HUB",airportIcao:"WSSS",lat:1.36,lon:103.99,radiusNm:60}],independentlyVerified:true,stopClear:true,odblAndFidsUseRightsVerified:true,liveSourceAccessVerified:true,allowConditionalServiceCandidateTracking:true};
+const id=p5ConditionalStage14Id({carrier:"SQ",number:"78",origin:"WSSS",destination:"YSSY"},cohort),pop="c23e4567-e89b-42d3-a456-426614174013";
+const f={number:"SQ 0078",codeshareStatus:"IsOperator",isCargo:false,callSign:"SIA78",aircraft:{modeS:"ABC123"},departure:{scheduledTime:{utc:t("11:00")}},arrival:{airport:{icao:"YSSY"},scheduledTime:{utc:t("19:00")}}};
+const member={population_query_id:pop,response_hash:h("e"),provider_content_expired_at_utc:null,population_member_id:"member-123",analytic_identity_id:id,canonical_flight_instance_id:id,scope_classification:"unknown",codeshare_resolution_status:"g5a_conditional_operator_composite_no_native_id",source_type:"fids",query_direction:"Departure",population_role:"requested_airport_primary",source_airport_icao:"WSSS",dep_airport_icao:"WSSS",arr_airport_icao:"YSSY",flight_number:"SQ78",dep_scheduled_utc:t("11:00"),available_at:t("09:02"),call_sign:"SIA78"};
+function original(rows=[f],over={}){
+ const bytes=Buffer.from(JSON.stringify({departures:rows,arrivals:[]})),bodyHash=createHash("sha256").update(bytes).digest("hex");
+ const payload=addCanonicalFidsEnvelopeHashV39({fidsRequestContract:{schema:"v39.fids-request-frame.application-intent.v1",direction:"Departure",airportIcao:"WSSS",endpointKind:"airport_local_fids",withLeg:true,withCargo:false,withPrivate:false,withCancelled:true,withCodeshared:true,withLocation:false,phase5ConditionalService:{protocolSha256:scope.conditionalProtocolSha256,cohortStartUtc:cohort}},payloadRepresentation:"RECONSTRUCTED_RESPONSE_JSON_NOT_VERBATIM_HTTP_BYTES",originalHttpWireBytesPreserved:false,originalDecodedEntityBodyPreserved:true,originalDecodedEntityBodyEvidence:{schema:"v39.fids-fetch-decoded-source-body.v1",representation:"FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE",bodySha256:bodyHash,bodyLengthBytes:bytes.length,bodyBase64:bytes.toString("base64")},departures:rows,arrivals:[],fetchedAtUtc:t("09:00")});
+ return {manifest_sha256:scope.manifestSha256,state:"ACTIVE",github_run_id:"12345",attempt_run_id:"12345",horizon:"T-90m",airport_icao:"WSSS",population_query_id:pop,response_hash:h("e"),fids_response_hash:h("e"),decoded_original_body_sha256:bodyHash,rights_review_sha256:scope.fidsRightsReviewSha256,bound_rights:scope.fidsRightsReviewSha256,normalized_members_count:1,raw_expired_at_utc:null,raw_persisted_at_utc:t("09:00"),source_available:t("09:01"),bound_at_utc:t("09:02"),source_expires_at_utc:t("23:00"),service_window_start_utc:cohort,service_window_end_utc:t("14:00"),raw_payload:payload,...over};
+}
+test("actual same conditional PRE study key, exact original transponder and no PRE prerequisite",()=>{
+ const x=compileAdsbConditionalOriginalRosterV39(scope,original(),[member],now);
+ assert.equal(x.privateRoster.length,1);assert.equal(x.privateRoster[0].flightInstanceId,id);assert.equal(x.privateRoster[0].independentOperatingLegAndAircraftLink,false);
+ assert.equal(x.privateRoster[0].assignmentEvidenceTier,"CONDITIONAL_QUERY_FILTERED_SERVICE");assert.equal(x.privateRoster[0].icao24Hex,"abc123");
+ assert.equal(JSON.stringify(x).includes("abc123"),false);assert.equal(JSON.stringify(x).includes(id),false);
+ const plan=planAdsbStudyAreaPollV39(scope,x.privateRoster,"HUB",now);assert.equal(plan.targets.length,1);
+ assert.equal(planAdsbStudyAreaPollV39({...scope,allowConditionalServiceCandidateTracking:false},x.privateRoster,"HUB",now).targets.length,0);
+ const rows=matchAdsbStudyPositionsV39(plan,{points:[{identity:"UNLINKED_AIRCRAFT_CANDIDATE",originalAeroDataBoxFlightMatched:false,runwayEventActualVerified:false,timing:"PROVIDER_NOW_MINUS_SEEN_POS_APPROXIMATE",icao24Hex:"abc123",callsign:"SIA78",receivedAtUtc:now,approximatePositionUtc:"2026-12-10T11:19:55.000Z"}]},now);
+ assert.equal(rows.length,1);assert.equal(rows[0].conditionalServiceOnly,true);assert.equal(rows[0].independentOperatingLegAndAircraftLink,false);assert.equal(rows[0].actualMovementOrEtaCertified,false);
+});
+test("no identity inflation, missing ModeS/callsign, ambiguous raw operator, exact custody and expiry",()=>{
+ const make=(rows,ms=[member],over={})=>compileAdsbConditionalOriginalRosterV39(scope,original(rows,over),ms,now);
+ assert.equal(make([{...f,aircraft:{}}]).privateRoster.length,0);
+ assert.equal(make([f],[{...member,call_sign:"WRONG"}]).privateRoster.length,0);
+ assert.equal(make([f,{...f,departure:{scheduledTime:{utc:t("15:00")}}}]).privateRoster.length,0);
+ assert.equal(make([{...f,codeshareStatus:"IsCodeshared"}]).privateRoster.length,0);
+ assert.equal(make([{...f,id:"native-id"}]).privateRoster.length,0);
+ assert.equal(make([f],[{...member,canonical_flight_instance_id:"leg:g5a:"+h("f")}]).privateRoster.length,0);
+ assert.throws(()=>make([f],[member],{source_expires_at_utc:now}));
+ assert.throws(()=>make([f],[member],{bound_rights:h("f")}));
+ assert.throws(()=>make([f],[member],{attempt_run_id:"67890"}));
+ assert.throws(()=>make([f],[]));
+ const o=original();o.raw_payload.departures[0]={...f,callSign:"CHANGED"};
+ assert.throws(()=>compileAdsbConditionalOriginalRosterV39(scope,o,[member],now));
+});
