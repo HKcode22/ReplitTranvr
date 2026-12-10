@@ -414,3 +414,30 @@ test("F026 publication diagnostics expose only fixed stage and error classes, ne
  }
  assert.equal(classify(null,"READER_CONNECT").failureClass,"UNKNOWN_REDACTED");
 });
+
+
+test("T239 read-only preparation occurs before acquiring the shared publication lock, but fresh custody and all publications remain serialized",()=>{
+ const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8");
+ const body=source.slice(source.indexOf("export async function runP6NativeLaterRuntime("));
+ const markers=[
+  "if(!nativeNeeded&&!conditionalNeeded&&!conditionalLaterNeeded)return {...report,sourceAuditOnly:true}",
+  'failureStage="OPTIONAL_WEATHER"',
+  "await enrichP7NativeFeatureReviewWithNoaa(",
+  'failureStage="READER_CONNECT"',
+  'await reader.connect();await reader.query("SET ROLE phase6_private_frozen_reader_v39")',
+  'failureStage="PUBLISHER_CONNECT"',
+  "await publisher.connect()",
+  "report.publisherLockAcquisitionAttempts=await acquireP6PublisherLockBeforeWrite",
+  'await publisher.query("RESET lock_timeout")'
+ ];
+ const positions=markers.map(m=>body.indexOf(m));
+ assert.ok(positions.every((p,i)=>p>=0&&(i===0||p>positions[i-1])),"all preparation must finish before the shared lock");
+ const after=positions[positions.length-1];
+ for(const m of ["await readP6T24CurrentRegistrySet(","await readCurrent(reader,t,","await phase7ProofPort.readConditionalT24Review(","await phase7ProofPort.readConditionalLaterReview(","await resolveP7ConditionalPublicationPage(","await publishP6T24PrivateRegistryOnce(","await runP6DelegatedReviewedLaterAppend("]){
+  assert.ok(body.indexOf(m)>after,m+" must remain inside the serialized publication section");
+ }
+ const prep=body.slice(positions[0],positions[5]);
+ assert.equal(prep.includes("publisher.query("),false);
+ assert.equal(prep.includes("readCurrent("),false);
+ assert.match(body,/await Promise\.allSettled\(\[publisher\.end\(\),reader\.end\(\),pre\.end\(\)\]\)/);
+});

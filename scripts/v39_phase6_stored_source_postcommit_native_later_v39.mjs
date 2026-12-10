@@ -473,18 +473,11 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
   const conditionalNeeded=Boolean(handoff.horizon==="T-24h"&&conditionalT24Scope&&actual.privateConditionalSourceReview?.privateFeatureDrafts.length);
   const conditionalLaterNeeded=Boolean(handoff.horizon!=="T-24h"&&x.conditionalLaterReviewer&&actual.privateConditionalSourceReview?.privateFeatureDrafts.length);
   if(!nativeNeeded&&!conditionalNeeded&&!conditionalLaterNeeded)return {...report,sourceAuditOnly:true};
-  failureStage="PUBLISHER_CONNECT";
-  await publisher.connect();await publisher.query("SET ROLE phase6_private_frozen_publisher_v39");
-  // Session-scoped lock on the direct connection, not a transaction-pooler
-  // connection. Serialize concurrent SOURCE follow-ons per study/day,
-  // keeping the original publisher's own atomic DB/revision checks.
-  const lockId=hash("P6_NATIVE_LATER:"+t.manifestSha256+":"+x.c.selector.runDayIndex).slice(0,16);
-  failureStage="PUBLISHER_LOCK";
-  await publisher.query("SET lock_timeout='20s'");
-  report.publisherLockAcquisitionAttempts=await acquireP6PublisherLockBeforeWrite(()=>
-   publisher.query("SELECT pg_advisory_lock(('x'||$1)::bit(64)::bigint)",[lockId]));
-  await publisher.query("RESET lock_timeout");
-
+  // Prepare independent read-only inputs and establish the restricted reader
+  // before taking the shared day publication lock. Optional archive reads and
+  // connection setup cannot change registry revisions or authorize a permit.
+  // All actual registry reads, independent review, revalidation and writes
+  // below still occur after the lock; no snapshot/clock is reused for commit.
   // Reuse genuine independently archived public weather if its reader is
   // commissioned. Unavailable/rejected optional evidence is explicitly
   // classified before signing; base PRE remains independently verified.
@@ -497,6 +490,18 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
   }else report.weatherSourceStatus="INDEPENDENT_ARCHIVE_READER_NOT_COMMISSIONED";
   failureStage="READER_CONNECT";
   await reader.connect();await reader.query("SET ROLE phase6_private_frozen_reader_v39");
+
+  failureStage="PUBLISHER_CONNECT";
+  await publisher.connect();await publisher.query("SET ROLE phase6_private_frozen_publisher_v39");
+  // Session-scoped lock on the direct connection, not a transaction-pooler
+  // connection. Serialize concurrent SOURCE follow-ons per study/day,
+  // keeping the original publisher's own atomic DB/revision checks.
+  const lockId=hash("P6_NATIVE_LATER:"+t.manifestSha256+":"+x.c.selector.runDayIndex).slice(0,16);
+  failureStage="PUBLISHER_LOCK";
+  await publisher.query("SET lock_timeout='20s'");
+  report.publisherLockAcquisitionAttempts=await acquireP6PublisherLockBeforeWrite(()=>
+   publisher.query("SELECT pg_advisory_lock(('x'||$1)::bit(64)::bigint)",[lockId]));
+  await publisher.query("RESET lock_timeout");
   const resolveProofs=preview=>resolveP7PublicationProofs({preview,env,port:phase7ProofPort,readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString(),forbiddenSignerFingerprints:[v.laterReviewerFingerprintSha256,t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256]});
   if(handoff.horizon==="T-24h"){
    if(v.independentT24WitnessProtocolReviewed!==true||v.reviewedWitnessOnlyRole!=="phase5_fids_t24_witness_prod_20261107")hold("T24_WITNESS_PROTOCOL_NOT_APPROVED");
