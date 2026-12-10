@@ -83,6 +83,7 @@ if(a[0]==="api"){
   done({total_count:c.badRuns?101:c.badRunsAt===s.runReads?runs.length+1:runs.length,workflow_runs:runs});
  }
 }
+if(a[0]==="run"&&a[1]==="list"){done([]);}
 if(a[0]==="variable"&&a[1]==="set"){
  const key=a[2],env=a.indexOf("--env"),scope="target/"+(env<0?"repo":a[env+1]);
  if(a[a.indexOf("-R")+1]!=="HKcode22/ReplitTranvr"||a[a.indexOf("--body")+1]!=="false"||
@@ -598,4 +599,53 @@ test("missing protected mirror remains a write requirement only in maintenance m
  assert.equal(r.status,0,r.stderr);
  assert.equal(r.receipt.protectedJobStartPauseMirrorsVerified,false);
  assert.equal(r.actual.writes.length,0);
+});
+
+ 
+// Live pin readback is deliberately read-only. Reuse the existing mock
+// authenticated metadata and run-list interface, not actual credentials.
+function livePinReadback(change=()=>{},requestedMode="ACTIVE_BOTH"){
+ const d=mkdtempSync(join(tmpdir(),"p5b-live-pin-test-"));
+ try{
+  const s=fixture();
+  for(const scope of ["target/repo",protectedScope]){
+   for(const k of keys)s.vars[scope][k]="true";
+   s.vars[scope].P6_NATIVE_POST_PRODUCER_ENABLED="1";
+  }
+  change(s);
+  const initial=structuredClone(s.vars);
+  const state=join(d,"state.json");writeFileSync(state,JSON.stringify(s));writeFileSync(join(d,"gh"),mock,{mode:0o700});
+  const p=fileURLToPath(new URL("../scripts/v39_phase5b_post_cutover_pin_readonly.sh",import.meta.url));
+  const r=spawnSync("bash",[p,main,relay,requestedMode],{encoding:"utf8",timeout:30000,env:{...process.env,PATH:d+delimiter+process.env.PATH,MOCK_GH_STATE:state}});
+  const actual=JSON.parse(readFileSync(state,"utf8"));
+  assert.deepEqual(actual.vars,initial);assert.equal(actual.writes.length,0);
+  assert.ok(actual.calls.every(a=>a[0]==="api"||(a[0]==="run"&&a[1]==="list")));
+  assert.doesNotMatch(r.stdout+r.stderr,/WITHHELD_API_SECRET_SENTINEL|UNEXPECTED_GH_OPERATION|DO_NOT_PRINT_UNEXPECTED_VALUE/);
+  return r;
+ }finally{rmSync(d,{recursive:true,force:true});}
+}
+test("ACTIVE_BOTH readback verifies both admitted routes, nonpaid preparation, native POST and exact pins without mutation",()=>{
+ const r=livePinReadback(s=>{delete s.vars[protectedScope][keys[0]];delete s.vars[protectedScope].P6_NATIVE_POST_PRODUCER_ENABLED;});
+ assert.equal(r.status,0,r.stdout+r.stderr);
+ assert.match(r.stdout,/P6_POST_CUTOVER_VARIABLE_READBACK_PASS_ACTIVE_BOTH_NO_WRITES/);
+});
+test("ACTIVE_BOTH readback refuses paused, mixed, stale or incomplete metadata without touching live routes",()=>{
+ for(const change of [
+  s=>s.vars["target/repo"][keys[0]]="false",
+  s=>s.vars[protectedScope][keys[1]]="false",
+  s=>s.vars[protectedScope][keys[2]]="DO_NOT_PRINT_UNEXPECTED_VALUE",
+  s=>delete s.vars["target/repo"].P6_NATIVE_POST_PRODUCER_ENABLED,
+  s=>s.vars["relay/travnr-cron-audit"].TRAVNR_APPROVED_TARGET_MAIN_SHA="c".repeat(40),
+  s=>s.config.incompleteScope=protectedScope]){
+   const r=livePinReadback(change);
+   assert.notEqual(r.status,0,r.stdout+r.stderr);
+   assert.doesNotMatch(r.stdout,/P6_POST_CUTOVER_VARIABLE_READBACK_PASS_ACTIVE_BOTH/);
+ }
+});
+test("legacy PAUSED and SOURCE_ONLY pin modes keep their original route expectations",()=>{
+ for(const [m,source] of [["PAUSED","false"],["SOURCE_ONLY","true"]]){
+  const r=livePinReadback(s=>{for(const scope of ["target/repo",protectedScope]){s.vars[scope][keys[0]]=source;s.vars[scope][keys[1]]="false";}},m);
+  assert.equal(r.status,0,r.stdout+r.stderr);
+  assert.match(r.stdout,new RegExp("P6_POST_CUTOVER_VARIABLE_READBACK_PASS_"+m+"_NO_WRITES"));
+ }
 });

@@ -7,7 +7,7 @@ L=HKcode22/TravnrClockRelay
 M="${1:-}"
 RELAY="${2:-}"
 MODE="${3:-}"
-[[ "$M" =~ ^[a-f0-9]{40}$ && "$RELAY" =~ ^[a-f0-9]{40}$ && ( "$MODE" == PAUSED || "$MODE" == SOURCE_ONLY ) ]] || { echo "HOLD_READBACK_EXACT_SCOPE"; exit 2; }
+[[ "$M" =~ ^[a-f0-9]{40}$ && "$RELAY" =~ ^[a-f0-9]{40}$ && ( "$MODE" == PAUSED || "$MODE" == SOURCE_ONLY || "$MODE" == ACTIVE_BOTH ) ]] || { echo "HOLD_READBACK_EXACT_SCOPE"; exit 2; }
 [[ "$(gh api user --jq .login)" == HKcode22 ]] || exit 2
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -68,11 +68,22 @@ for k in P6_PHASE5B_RUNTIME_EXECUTABLE_SHA P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_
  override protected-runtime "$TMP/target-env" "$k" "$M"
 done
 SOURCE_EXPECTED=false
-if [[ "$MODE" == SOURCE_ONLY ]];then SOURCE_EXPECTED=true;fi
+POST_EXPECTED=false
+if [[ "$MODE" == SOURCE_ONLY || "$MODE" == ACTIVE_BOTH ]];then SOURCE_EXPECTED=true;fi
+if [[ "$MODE" == ACTIVE_BOTH ]];then POST_EXPECTED=true;fi
 required target "$TMP/target" P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED "$SOURCE_EXPECTED"
 override protected-runtime "$TMP/target-env" P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED "$SOURCE_EXPECTED"
-required target "$TMP/target" P6_PRIVATE_POST_PARENT_ENABLED false
-override protected-runtime "$TMP/target-env" P6_PRIVATE_POST_PARENT_ENABLED false
+required target "$TMP/target" P6_PRIVATE_POST_PARENT_ENABLED "$POST_EXPECTED"
+override protected-runtime "$TMP/target-env" P6_PRIVATE_POST_PARENT_ENABLED "$POST_EXPECTED"
+# This explicit live readback never pauses or changes a route. It verifies
+# the existing route configuration and exact pins, not signed dispatch,
+# financial admission, quiescence or actual scientific preservation.
+if [[ "$MODE" == ACTIVE_BOTH ]];then
+ required target "$TMP/target" P6_NONPAID_SOURCE_SCHEDULE_ENABLED true
+ override protected-runtime "$TMP/target-env" P6_NONPAID_SOURCE_SCHEDULE_ENABLED true
+ required target "$TMP/target" P6_NATIVE_POST_PRODUCER_ENABLED 1
+ override protected-runtime "$TMP/target-env" P6_NATIVE_POST_PRODUCER_ENABLED 1
+fi
 # New conditional metadata transport must not be accidentally activated by
 # a code-only cutover. This is a readiness check, not policy commissioning.
 if [[ "$MODE" == SOURCE_ONLY ]];then
