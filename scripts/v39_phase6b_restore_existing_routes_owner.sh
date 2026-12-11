@@ -259,19 +259,48 @@ test "$prep_now" = true
 # Process-arm and all independent approvals are preserved, not rewritten.
 stage=BUDGET_AND_ACCOUNT
 if [[ "$source_now:$post_now" != true:true ]];then
+stage=BUDGET_LEDGER
+budget_rc=0
 (
- unset AERODATABOX_API_KEY RAPIDAPI_KEY AERODATABOX_WEBHOOK_SECRET V39_DATABASE_RUNTIME_URL
+ unset AERODATABOX_API_KEY RAPIDAPI_KEY AERODATABOX_WEBHOOK_SECRET V39_DATABASE_RUNTIME_URL P6_ADSB_LOL_API_KEY
  export ADB_AUTO_COLLECT=0 V39_PHASE6_PROCESS_ARMED=0 V39_PHASE6_OWNER_APPROVED=0
  node "$D/scripts/budget.mjs"
-) > "$D/budget.json"
+) > "$D/budget.json" || budget_rc=$?
+# Show only fixed aggregate fields even on a structured HOLD. Never dump
+# raw provider response, credentials or arbitrary stderr. The audited
+# child already emits fixed redacted diagnostic error codes on exceptions.
+if jq -e -s 'length==1 and (.[0]|type=="object" and (.status|type)=="string")' "$D/budget.json" >/dev/null 2>&1;then
+ jq '{status,observedAtUtc,plannedUnits,irreversibleReservedUnits,fidsReservedUnits,otherReservedUnits,currentAndFutureDateUnreservedUpperBound,protectedFloor,cycleCeiling,mismatchCount,unresolvedDatabaseStops}' "$D/budget.json"
+else
+ echo "HOLD_BUDGET_LEDGER_RECEIPT_UNAVAILABLE rc=$budget_rc" >&2
+ exit 2
+fi
+if ((budget_rc!=0));then
+ echo "HOLD_BUDGET_LEDGER_CHECK rc=$budget_rc" >&2
+ exit 2
+fi
+# If the ledger already establishes an actual STOP or invalid state, avoid
+# unnecessary account queries. The complete fresh paired admission below
+# remains unchanged and is required independently for each missing route.
+jq -e '.status=="REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO" and .mismatchCount==0 and .unresolvedDatabaseStops==0 and .readOnlyRepeatableRead==true and .providerCalls==0 and .databaseWrites==0 and .elapsedWindowsReusable==false and .protectedFloor==1000' "$D/budget.json" >/dev/null || { echo HOLD_BUDGET_LEDGER_OR_STOP >&2;exit 2; }
+stage=FREE_PROVIDER_ACCOUNT
+account_rc=0
 (
  unset DATABASE_URL DATABASE_RUNTIME_URL V39_DATABASE_RUNTIME_URL
- unset GH_TOKEN GITHUB_TOKEN RAPIDAPI_KEY AERODATABOX_WEBHOOK_SECRET
+ unset GH_TOKEN GITHUB_TOKEN RAPIDAPI_KEY AERODATABOX_WEBHOOK_SECRET P6_ADSB_LOL_API_KEY
  export ADB_AUTO_COLLECT=0 V39_PHASE6_PROCESS_ARMED=0 V39_PHASE6_OWNER_APPROVED=0
  node "$D/review-tools/account.mjs"
-) > "$D/account.json"
-jq '{status,observedAtUtc,plannedUnits,irreversibleReservedUnits,fidsReservedUnits,otherReservedUnits,currentAndFutureDateUnreservedUpperBound,protectedFloor,cycleCeiling,mismatchCount,unresolvedDatabaseStops}' "$D/budget.json"
-jq '{status,observedAtUtc,apiUnitsLimit,apiUnitsRemaining,alertCreditsRemaining,activeBillableSubscriptions,holdReasons,providerFreeReads,providerPaidGets,providerMutations}' "$D/account.json"
+) > "$D/account.json" || account_rc=$?
+if jq -e -s 'length==1 and (.[0]|type=="object" and (.status|type)=="string")' "$D/account.json" >/dev/null 2>&1;then
+ jq '{status,observedAtUtc,apiUnitsLimit,apiUnitsRemaining,alertCreditsRemaining,activeBillableSubscriptions,balancesStable,holdReasons,delta,providerFreeReads,providerPaidGets,providerMutations}' "$D/account.json"
+else
+ echo "HOLD_FREE_ACCOUNT_RECEIPT_UNAVAILABLE rc=$account_rc" >&2
+ exit 2
+fi
+if ((account_rc!=0));then
+ echo "HOLD_FREE_ACCOUNT_CHECK rc=$account_rc" >&2
+ exit 2
+fi
 fi
 budget_ok(){
  node --input-type=module - "$D/budget.json" "$D/account.json" <<'NODE'
