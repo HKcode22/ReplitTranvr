@@ -10,7 +10,7 @@ import {readFileSync} from "node:fs";
 import {readP6StablePostTrust} from "../server/lib/disruption/phase6StoredSourceRuntimeTrust_v39.mjs";
 import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeonEndpoint_v39.ts";
 import {readP6DayEpochRestrictedReaderClock} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
-import {readP6StoredPrivateReviewOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
+import {readP6StoredPrivateReviewOnce,readP6StoredDayEpochClaimOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {hydrateAndInspectP6DayEpochOriginalSemanticsReadOnly} from "../server/lib/disruption/phase6DayEpochOriginalSemanticHandoff_v39.mjs";
 import {readP6PrivateSourcePostOnce} from "../server/lib/disruption/phase6PrivateSourcePostReadOnce_v39.mjs";
 import {bindP6PostPrivateDayRoute,deriveP6PostOriginalLocalEnv} from "./v39_phase6_private_post_existing_v0083_child_v39.ts";
@@ -170,10 +170,14 @@ async function observe(env,trust,windows){
  await c.connect();
  try{
   await c.query("SET ROLE phase6_private_frozen_reader_v39");
-  const clock=await readClock(c,trust),days=selectP6PostDays(windows,clock),routes=[],byDay=new Map(),unavailableDayIndices=[];let unavailable=0;
+  const clock=await readClock(c,trust),days=selectP6PostDays(windows,clock),routes=[],byDay=new Map(),unavailableDayIndices=[],claimedUnavailableDayIndices=[];let unavailable=0;
   for(const d of days){
    let signed;try{signed=await readP6StoredPrivateReviewOnce({client:c,trust,scope,selector:{kind:"CURRENT_DAY",runDayIndex:d.day}});}
-   catch(e){if(e?.message==="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"){unavailable++;unavailableDayIndices.push(d.day);continue;}throw e;}
+   catch(e){if(e?.message==="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"){
+    unavailable++;unavailableDayIndices.push(d.day);
+    if(await readP6StoredDayEpochClaimOnce({client:c,trust,runDayIndex:d.day,scope}))claimedUnavailableDayIndices.push(d.day);
+    continue;
+   }throw e;}
    const handoff=await hydrateAndInspectP6DayEpochOriginalSemanticsReadOnly({client:c,pins:signed.pins,wire:signed.wire,publicKeyPem:signed.publicKeyPem,
     scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
    const z=handoff.redactedSummary,all=handoff.privateAllDuePostRoutingCandidates;
@@ -188,7 +192,7 @@ async function observe(env,trust,windows){
   const finalClock=await readClock(c,trust);
   if(utc(finalClock)<utc(clock)||utc(finalClock)-utc(clock)>120000)hold("DAY_SCAN_CLOCK_STALE");
   const filtered=routes.filter(r=>utc(r.hardLatestUtc)>utc(finalClock));
-  return {clock:finalClock,routes:filtered,unavailable,unavailableDayIndices,byDay};
+  return {clock:finalClock,routes:filtered,unavailable,unavailableDayIndices,claimedUnavailableDayIndices,byDay};
  }finally{await c.end();}
 }
 async function verifyCandidate(env,trust,route,day){
@@ -249,13 +253,15 @@ export async function runP6StoredPostParent(env,options={}){
  if(Math.abs(now()-at)>120000)hold("STALE_REAL_DB_CLOCK");
  // Operational study-day numbers only: retain missing evidence as a HOLD
  // marker rather than describing an unavailable index as verified idle.
- const unavailableDayIndices=scan.unavailableDayIndices??[];
+ const unavailableDayIndices=scan.unavailableDayIndices??[],claimedUnavailableDayIndices=scan.claimedUnavailableDayIndices??[];
  if(!Number.isSafeInteger(scan.unavailable)||scan.unavailable<0||scan.unavailable>4||
     !Array.isArray(unavailableDayIndices)||unavailableDayIndices.length!==scan.unavailable||
     new Set(unavailableDayIndices).size!==unavailableDayIndices.length||
-    unavailableDayIndices.some(n=>!selectP6PostDays(windows,scan.clock).some(d=>d.day===n)))hold("INCOMPLETE_POST_DAY_DIAGNOSTIC");
+    unavailableDayIndices.some(n=>!selectP6PostDays(windows,scan.clock).some(d=>d.day===n))||
+    !Array.isArray(claimedUnavailableDayIndices)||new Set(claimedUnavailableDayIndices).size!==claimedUnavailableDayIndices.length||
+    claimedUnavailableDayIndices.some(n=>!unavailableDayIndices.includes(n)))hold("INCOMPLETE_POST_DAY_DIAGNOSTIC");
  if(!scan.routes.length)return summary("NO_SIGNED_DUE_POST",{acknowledgedGithubChildCount:0,unavailableDays:scan.unavailable,unavailableDayIndices,
-  postDayEvidence:scan.unavailable>0?"SIGNED_DAY_NOT_PUBLISHED_OR_RETAINED":"SIGNED_DAY_SCAN_NO_DUE_ROUTES"});
+  claimedUnavailableDayIndices,postDayEvidence:claimedUnavailableDayIndices.length?"CLAIMED_SIGNED_DAY_INDEX_UNAVAILABLE_NO_REPLAY":scan.unavailable>0?"SIGNED_DAY_NOT_PUBLISHED_OR_RETAINED":"SIGNED_DAY_SCAN_NO_DUE_ROUTES"});
  const prior=await readP5CompleteCurrentParentHistory(at,fetcher,headers);
  await proveP6NoUncertainPostParent(prior,Number(env.GITHUB_RUN_ID),fetcher,headers);
  const history=await readP5CompleteGithubWorkflowHistory(historyUrl(CHILD,"workflow_dispatch",at),fetcher,headers);
@@ -303,7 +309,7 @@ export async function runP6StoredPostParent(env,options={}){
  }
  return summary("BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS",{acknowledgedGithubChildCount:accepted.length,
   acknowledgedGithubRunIds:accepted,activeChildrenBefore:choice.active,examined,unavailablePreOrLate,
-  unsubmittedDueCount:choice.pendingCount,unavailableDays:scan.unavailable,unavailableDayIndices:scan.unavailableDayIndices??[],perTickCap:4,inFlightCap:8});
+  unsubmittedDueCount:choice.pendingCount,unavailableDays:scan.unavailable,unavailableDayIndices:scan.unavailableDayIndices??[],claimedUnavailableDayIndices:scan.claimedUnavailableDayIndices??[],perTickCap:4,inFlightCap:8});
 }
 if(process.env.P6_PRIVATE_POST_PARENT_ENTRYPOINT==="1")
  runP6StoredPostParent(process.env).then(x=>{writeP6ParentOutcomeWithOptionalCustody("POST",x);console.log(JSON.stringify(x));})

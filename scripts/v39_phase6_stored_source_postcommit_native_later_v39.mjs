@@ -15,7 +15,7 @@ import {readP6PendingLaterT24EvidencePage} from "../server/lib/disruption/phase6
 import {pageP5UnsignedNativePreReviewDossier} from "../server/lib/disruption/phase5SourceBoundUnsignedPreDossier_v39.ts";
 import {signP6DelegatedNativeLaterReviewPage,signP6DelegatedConditionalLaterRegistry,readP6ConditionalSourceInstructionProof,readP6ConditionalT24ReviewInstructionProof,readP6ConditionalLaterReviewInstructionProof} from "../server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs";
 import {readP5ConditionalT24ReviewDelegation} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39.ts";
-import {resolveP7PublicationProofs,resolveP7ConditionalPublicationPage} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
+import {resolveP7PublicationProofs,resolveP7ConditionalPublicationPage,refreshP7ResolvedConditionalPageClock} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
 import {enrichP7NativeFeatureReviewWithNoaa} from "../server/lib/disruption/phase7IndependentNoaaReceipt_v39.ts";
 import {runP6DelegatedReviewedLaterAppend} from "../server/lib/disruption/phase6ReviewedLaterShardAppendRuntime_v39.ts";
 import {readP6StoredPrivateReviewOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
@@ -544,8 +544,13 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
       report.conditionalHeldCount+=attached.proofClockHeldCount;
       report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
       const fresh=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});
+      const live=refreshP7ResolvedConditionalPageClock(attached,fresh.observedDbClockUtc);
+      const late=attached.packetCount-(live?.packetCount??0);
+      report.conditionalHeldCount+=late;
+      report.conditionalFinalClockHeldCount=(report.conditionalFinalClockHeldCount??0)+late;
+      if(!live)continue;
       const unsigned=buildP6ConditionalT24RegistryProposal({trust,current:fresh,sourceRegistryPath:handoff.privateSourceRegistryPath,
-       sourceRegistrySha256:handoff.privateOriginalDossier.sourceDayRegistrySha256,packets:attached.privateAttachedPackets,sourceExpiresAtUtc:attached.privateSourceExpiresAtUtc});
+       sourceRegistrySha256:handoff.privateOriginalDossier.sourceDayRegistrySha256,packets:live.privateAttachedPackets,sourceExpiresAtUtc:live.privateSourceExpiresAtUtc});
       const proposal=signP6DelegatedConditionalT24Registry({trust,current:fresh,proposal:unsigned,authority:x.authority});
       failureStage="CONDITIONAL_T24_PUBLISH";
       const committed=await publishP6T24PrivateRegistryOnce({readerClient:reader,publisherClient:publisher,trust,proposal,expectedPublisherSessionLogin:v.expectedPublisherSessionLogin});
@@ -604,9 +609,15 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
      report.conditionalHeldCount+=attached.proofClockHeldCount;
      report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
      report.conditionalStandaloneReceiptDeferredCount=(report.conditionalStandaloneReceiptDeferredCount??0)+attached.standaloneReceiptDeferredCount;
-     const fresh=await readCurrent(reader,t,handoff.runDayIndex),planned=planP6ConditionalLaterAppendScope(handoff,scope,fresh,x,i+1,attached.privateSourceExpiresAtUtc);
-     if(!planned){report.conditionalHeldCount+=attached.packetCount;continue;}
-     const signed=signP6DelegatedConditionalLaterRegistry({page:attached,sourceRegistryBytes:planned.sourceRegistryBytes,sourceRegistry:planned.sourceRegistry,
+     const fresh=await readCurrent(reader,t,handoff.runDayIndex);
+     const live=refreshP7ResolvedConditionalPageClock(attached,fresh.index.redactedSummary.observedDbClockUtc);
+     const late=attached.packetCount-(live?.packetCount??0);
+     report.conditionalHeldCount+=late;
+     report.conditionalFinalClockHeldCount=(report.conditionalFinalClockHeldCount??0)+late;
+     if(!live)continue;
+     const planned=planP6ConditionalLaterAppendScope(handoff,scope,fresh,x,i+1,live.privateSourceExpiresAtUtc);
+     if(!planned){report.conditionalHeldCount+=live.packetCount;continue;}
+     const signed=signP6DelegatedConditionalLaterRegistry({page:live,sourceRegistryBytes:planned.sourceRegistryBytes,sourceRegistry:planned.sourceRegistry,
       authority:x.authority,scope:planned.scope});
      failureStage="CONDITIONAL_LATER_PUBLISH";
      const committed=await runP6DelegatedReviewedLaterAppend({readerClient:reader,publisherClient:publisher,trust:t,plan:signed.privatePlan,wire:signed.privateWire,

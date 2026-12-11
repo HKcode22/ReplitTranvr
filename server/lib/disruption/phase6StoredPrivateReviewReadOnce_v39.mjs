@@ -43,6 +43,27 @@ function checkRow(row,wire,now,trust){
     time(row.retention_not_after_utc)<=now)
   fail("ROW_STUDY_CLOCK_OR_EXPIRY_DRIFT");
 }
+/** The original V0097 content-free claim survives lawful index deletion.
+ * Read it only after a missing current review, under the same restricted
+ * role and read-only snapshot. A claim is NOT a retained signature or
+ * authority to reconstruct an index. Never read provider payloads here. */
+export async function readP6StoredDayEpochClaimOnce({client,trust,runDayIndex,scope}){
+ if(!client||typeof client.query!=="function"||
+    trust?.independentStudyTrustPinsApproved!==true||
+    scope?.privateStoredReviewReadOnlyApproved!==true||
+    scope?.existingPaidDispatchApproved!==false||
+    !Number.isSafeInteger(runDayIndex)||runDayIndex<1||runDayIndex>31)
+  fail("NO_INDEPENDENT_CLAIM_READ_SCOPE");
+ return withP6DayEpochReadSnapshot(client,"review",async()=>{
+  const now=await readP6DayEpochRestrictedReaderClock(client,trust.expectedReaderSessionLogin);
+  const q=await client.query("SELECT run_day_index,first_committed_at_utc FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=$1",[runDayIndex]);
+  if(q?.rowCount===0&&Array.isArray(q.rows)&&q.rows.length===0)return false;
+  if(q?.rowCount!==1||!Array.isArray(q.rows)||q.rows.length!==1||
+     q.rows[0]?.run_day_index!==runDayIndex||q.rows[0].first_committed_at_utc==null||
+     time(q.rows[0].first_committed_at_utc)>now)fail("CLAIM_CUSTODY_DRIFT");
+  return true;
+ },fail);
+}
 export async function readP6StoredPrivateReviewOnce({client,trust,selector,scope}){
  if(!client||typeof client.query!=="function"||
     scope?.privateStoredReviewReadOnlyApproved!==true||
