@@ -430,11 +430,21 @@ export function inspectP6ConditionalLaterAppendScope(handoff,scope,current,x,pag
 export function planP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIndex,sourceExpiresAtUtc){
  return inspectP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIndex,sourceExpiresAtUtc).plan;
 }
+// Only the exact fixed codes emitted by the independently reviewed proof
+// publication module are safe to expose; never stringify arbitrary errors.
+const P7_PUBLICATION_HOLDS=Object.freeze(new Set(["HOLD_P7_PRE_PROOF_PUBLICATION_DATABASE_CLOCK","HOLD_P7_PRE_PROOF_PUBLICATION_VERIFIED_PROOF_CLOCK_SCOPE","HOLD_P7_PRE_PROOF_PUBLICATION_PRIVATE_PREVIEW_OR_INDEPENDENT_PORT","HOLD_P7_PRE_PROOF_PUBLICATION_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_DUPLICATE_PERMIT","HOLD_P7_PRE_PROOF_PUBLICATION_EXACT_PROOF_SET_MISSING","HOLD_P7_PRE_PROOF_PUBLICATION_STALE_OR_LATE_PROOF","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_PROTECTED_SCOPE_OR_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_LIVE_SUBSET_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_MEMBER_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED"]));
+export function p6OriginalSourceExpiredAtReview(sourceExpiresAtUtc,observedDbClockUtc){
+ if(!iso(sourceExpiresAtUtc)||!iso(observedDbClockUtc))hold("ORIGINAL_SOURCE_EXPIRY_CLOCK");
+ return Date.parse(sourceExpiresAtUtc)<=Date.parse(observedDbClockUtc);
+}
 export function p6NativeLaterSafeFailureClass(e, stage) {
  const stages=["SOURCE_AUDIT","PUBLISHER_CONNECT","PUBLISHER_LOCK","OPTIONAL_WEATHER","READER_CONNECT","CONDITIONAL_T24_REVIEW","CONDITIONAL_T24_ATTACH","CONDITIONAL_T24_PUBLISH","NATIVE_T24_REVIEW","NATIVE_T24_PUBLISH","CONDITIONAL_LATER_REVIEW","CONDITIONAL_LATER_ATTACH","CONDITIONAL_LATER_PUBLISH","NATIVE_LATER_EVIDENCE","NATIVE_LATER_PUBLISH"];
  const classes={"55P03":"LOCK_UNAVAILABLE","57014":"QUERY_CANCELLED_OR_TIMEOUT","40P01":"DEADLOCK","40001":"SERIALIZATION_FAILURE","23505":"UNIQUE_CONFLICT","23503":"FOREIGN_KEY_CONFLICT","23514":"CHECK_CONSTRAINT_FAILURE","42501":"INSUFFICIENT_PRIVILEGE","42601":"SQL_SYNTAX_FAILURE","42703":"UNDEFINED_COLUMN","42P01":"UNDEFINED_TABLE","08006":"CONNECTION_FAILURE","08003":"CONNECTION_MISSING","ETIMEDOUT":"NETWORK_TIMEOUT","ECONNRESET":"CONNECTION_RESET","ECONNREFUSED":"CONNECTION_REFUSED","EPIPE":"CONNECTION_PIPE_CLOSED"};
  const code=typeof e?.code==="string"?e.code:"";
- return {status:"P6_NATIVE_LATER_FAILURE_CLASS_NO_REPLAY",stage:stages.includes(stage)?stage:"UNCLASSIFIED_STAGE",failureClass:Object.hasOwn(classes,code)?classes[code]:"UNKNOWN_REDACTED",retryAuthorized:false,scientificAcceptanceCertified:false};
+ const proofHold=P7_PUBLICATION_HOLDS.has(e?.message)?e.message:null;
+ return {status:"P6_NATIVE_LATER_FAILURE_CLASS_NO_REPLAY",stage:stages.includes(stage)?stage:"UNCLASSIFIED_STAGE",
+  failureClass:Object.hasOwn(classes,code)?classes[code]:proofHold?"EXACT_INDEPENDENT_PROOF_PUBLICATION_HOLD":"UNKNOWN_REDACTED",
+  ...(proofHold?{proofHoldCode:proofHold}:{}),retryAuthorized:false,scientificAcceptanceCertified:false};
 }
 export async function acquireP6PublisherLockBeforeWrite(acquire){
  try{await acquire();return 1;}
@@ -542,6 +552,14 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
       const current=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});
       const ids=selectP6ConditionalT24ReviewPage(actual,current,attempted);
       if(!ids.length)break;
+      // The original response is already beyond its immutable lawful
+      // lifetime. Do not request independent reviews for this page.
+      if(p6OriginalSourceExpiredAtReview(actual.privateConditionalSourceReview.privateSourceExpiresAtUtc,current.observedDbClockUtc)){
+       report.conditionalHeldCount+=ids.length;
+       report.conditionalAppendPreflightHeldCount=(report.conditionalAppendPreflightHeldCount??0)+ids.length;
+       report.conditionalAppendPreflightBlock="SOURCE_EXPIRED";
+       break;
+      }
       for(const id of ids)attempted.add(id);
       report.nativeReadback.conditionalRegistryPublicationAttempted=true;
       const reviewWire=await phase7ProofPort.readConditionalT24Review({anchor,flightInstanceIds:ids});
@@ -740,7 +758,7 @@ const P7_NATIVE_READINESS_DIAGNOSTICS=new Set([
 ]);
 export function redactP6NativeLaterRuntimeFailure(e){
  const s=String(e?.message??"");
- return /^HOLD_(?:P6|P5)_[A-Z0-9_]+$/.test(s)||P7_NATIVE_READINESS_DIAGNOSTICS.has(s)?s:"HOLD_P6_NATIVE_LATER_RUNTIME_REDACTED_NO_REPLAY";
+ return /^HOLD_(?:P6|P5)_[A-Z0-9_]+$/.test(s)||P7_NATIVE_READINESS_DIAGNOSTICS.has(s)||P7_PUBLICATION_HOLDS.has(s)?s:"HOLD_P6_NATIVE_LATER_RUNTIME_REDACTED_NO_REPLAY";
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{

@@ -472,3 +472,21 @@ test("F026/F033 skip statically impossible append before independent review; sti
  const p=body.indexOf("const before=inspectP6ConditionalLaterAppendScope("),r=body.indexOf("await phase7ProofPort.readConditionalLaterReview("),f=body.indexOf("const live=refreshP7ResolvedConditionalPageClock("),c=body.indexOf("const checked=inspectP6ConditionalLaterAppendScope("),w=body.indexOf("await runP6DelegatedReviewedLaterAppend(");
  assert.ok(p>=0&&p<r&&r<f&&f<c&&c<w);assert.match(body,/if\(before\.staticBlock\)[\s\S]*?break;/);
 });
+
+
+test("UV010 retains exact proof failure classes without leaking arbitrary messages; skips only expired T24 original",async()=>{
+ const {p6NativeLaterSafeFailureClass:classify,redactP6NativeLaterRuntimeFailure:redact,p6OriginalSourceExpiredAtReview:expired}=await import("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs");
+ const code="HOLD_P7_PRE_PROOF_PUBLICATION_EXACT_PROOF_SET_MISSING";
+ assert.deepEqual(classify(Error(code),"CONDITIONAL_LATER_ATTACH"),{status:"P6_NATIVE_LATER_FAILURE_CLASS_NO_REPLAY",stage:"CONDITIONAL_LATER_ATTACH",failureClass:"EXACT_INDEPENDENT_PROOF_PUBLICATION_HOLD",proofHoldCode:code,retryAuthorized:false,scientificAcceptanceCertified:false});
+ assert.equal(redact(Error(code)),code);
+ const secret="HOLD_P7_PRE_PROOF_PUBLICATION_PRIVATE_UNEXPECTED_TEXT";
+ assert.equal(classify(Error(secret),"CONDITIONAL_LATER_ATTACH").failureClass,"UNKNOWN_REDACTED");
+ assert.equal(redact(Error(secret)),"HOLD_P6_NATIVE_LATER_RUNTIME_REDACTED_NO_REPLAY");
+ assert.equal(expired("2026-12-11T11:45:00.000Z","2026-12-11T11:44:59.999Z"),false);
+ assert.equal(expired("2026-12-11T11:45:00.000Z","2026-12-11T11:45:00.000Z"),true);
+ assert.equal(expired("2026-12-11T11:45:00.000Z","2026-12-11T11:45:00.001Z"),true);
+ assert.throws(()=>expired(undefined,"2026-12-11T11:45:00.000Z"),/ORIGINAL_SOURCE_EXPIRY_CLOCK/);
+ const body=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8");
+ const i=body.indexOf("if(p6OriginalSourceExpiredAtReview(actual.privateConditionalSourceReview.privateSourceExpiresAtUtc,current.observedDbClockUtc))"),j=body.indexOf("await phase7ProofPort.readConditionalT24Review(",i);
+ assert.ok(i>=0&&j>i);assert.match(body.slice(i,j),/break;/);
+});
