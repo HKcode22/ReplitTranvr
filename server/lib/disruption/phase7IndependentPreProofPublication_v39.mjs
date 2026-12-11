@@ -6,7 +6,28 @@ import {verifyPhase7SignedPreFieldProof,isP7StandaloneConditionalT6} from "./pha
 import {prepareP5ConditionalPrePermitPageFromSignedReviews,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage} from "./phase5ConditionalPrePermitPreparation_v39.ts";
 const conditionalResolvedPages=new WeakMap();
 const hold=s=>{throw Error("HOLD_P7_PRE_PROOF_PUBLICATION_"+s);};
-export async function resolveP7PublicationProofs({preview,env,port,readClock,forbiddenSignerFingerprints=[]}){
+/** Only use after the complete exact proof set has been cryptographically
+ * authenticated. Elapsed individual evidence is missingness, not a reason to
+ * discard peers. Future issuance and malformed clocks are shared trust holds. */
+export function partitionP7VerifiedProofClock(rows,at){
+ const iso=x=>typeof x==="string"&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
+ if(!iso(at)||!Array.isArray(rows)||rows.length<1||rows.length>96)hold("DATABASE_CLOCK");
+ const now=Date.parse(at),keys=new Set(),eligibleKeys=[];
+ let expiredProofCount=0,insufficientLeadCount=0;
+ const horizons={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
+ for(const r of rows){
+  if(!/^[a-f0-9]{64}$/.test(r?.key??"")||keys.has(r.key)||!Object.hasOwn(horizons,r.horizon)||
+     ![r.selectedTNativeUtc,r.proof?.issuedAtUtc,r.proof?.validUntilUtc].every(iso))hold("VERIFIED_PROOF_CLOCK_SCOPE");
+  keys.add(r.key);
+  const from=Date.parse(r.proof.issuedAtUtc),until=Date.parse(r.proof.validUntilUtc),cutoff=Date.parse(r.selectedTNativeUtc)-horizons[r.horizon];
+  if(from>=until||until>cutoff||from>now)hold("VERIFIED_PROOF_CLOCK_SCOPE");
+  if(until<=now){expiredProofCount++;continue;}
+  if(cutoff<=now+900000){insufficientLeadCount++;continue;}
+  eligibleKeys.push(r.key);
+ }
+ return Object.freeze({eligibleKeys:Object.freeze(eligibleKeys),heldCount:expiredProofCount+insufficientLeadCount,expiredProofCount,insufficientLeadCount});
+}
+async function readP7ExactPublicationProofSet({preview,env,port,readClock,forbiddenSignerFingerprints=[]}){
  const list=preview?.privateCompletedPackets;
  if(preview?.phase7ProofPreviewOnly!==true||preview.signatureIssued===true||preview.providerCalls!==0||preview.databaseWrites!==0||
     Object.getOwnPropertyDescriptor(preview,"privateCompletedPackets")?.enumerable!==false||!Array.isArray(list)||list.length<1||list.length>96||
@@ -17,14 +38,18 @@ export async function resolveP7PublicationProofs({preview,env,port,readClock,for
  if(new Set(keys).size!==keys.length)hold("DUPLICATE_PERMIT");
  const wires=await port.readExactPermitProofs(Object.freeze(permits.map(p=>Object.freeze(structuredClone(p)))));
  if(!(wires instanceof Map)||wires.size!==keys.length||keys.some(k=>!wires.has(k)))hold("EXACT_PROOF_SET_MISSING");
- const at=await readClock(),now=Date.parse(at);
- if(!Number.isFinite(now)||new Date(now).toISOString()!==at)hold("DATABASE_CLOCK");
- for(let i=0;i<permits.length;i++){
-  const p=permits[i],proof=verifyPhase7SignedPreFieldProof(env,p,policy.reviewSha256,policy.dispositions,wires.get(keys[i]));
-  const cutoff=Date.parse(p.selectedTNativeUtc)-({"T-24h":86400000,"T-6h":21600000,"T-90m":5400000}[p.horizon]);
-  if(Date.parse(proof.issuedAtUtc)>now||Date.parse(proof.validUntilUtc)<=now||cutoff<=now+900000)hold("STALE_OR_LATE_PROOF");
- }
- return {phase7ProofRequired:true,phase7ProtectedEnv:env,phase7IndependentProofsByPermitSha256:wires};
+ // Authenticate every exact wire before allowing any temporal omission.
+ // Unknown/missing/extra/tampered evidence is never downgraded to missingness.
+ const verified=permits.map((p,i)=>({key:keys[i],horizon:p.horizon,selectedTNativeUtc:p.selectedTNativeUtc,
+  proof:verifyPhase7SignedPreFieldProof(env,p,policy.reviewSha256,policy.dispositions,wires.get(keys[i]))}));
+ const at=await readClock(),partition=partitionP7VerifiedProofClock(verified,at);
+ return {wires,keys,partition};
+}
+export async function resolveP7PublicationProofs(args){
+ const {wires,partition}=await readP7ExactPublicationProofSet(args);
+ // Existing native callers retain their exact complete-page contract.
+ if(partition.heldCount)hold("STALE_OR_LATE_PROOF");
+ return {phase7ProofRequired:true,phase7ProtectedEnv:args.env,phase7IndependentProofsByPermitSha256:wires};
 }
 
 /** Actual conditional review ingress -> original independent proof port ->
@@ -46,22 +71,36 @@ export async function resolveP7ConditionalPublicationPage({pool,scope,requestedF
   ...new Set([...reviewAuthority.forbiddenSignerFingerprints,...forbiddenSignerFingerprints,proofFp])]};
  const prepared=await prepareP5ConditionalPrePermitPageFromSignedReviews(pool,scope,requestedFlightIds,reviewWire,authority);
  const preview=buildP5ConditionalPreProofPage(prepared.privatePrepared);
- const proofs=await resolveP7PublicationProofs({preview,env:protectedEnv,port,readClock,
+ const exact=await readP7ExactPublicationProofSet({preview,env:protectedEnv,port,readClock,
   forbiddenSignerFingerprints:[...forbiddenSignerFingerprints,authority.expectedReviewerFingerprintSha256]});
- const done=completeP5ConditionalPreProofPage(preview,protectedEnv,policy.reviewSha256,policy.dispositions,proofs.phase7IndependentProofsByPermitSha256);
+ const {partition}=exact;
+ if(!partition.eligibleKeys.length)return null; // every authentic member elapsed; no registry or retry
+ const live=new Set(partition.eligibleKeys);
+ const livePrepared=prepared.privatePrepared.filter((_,i)=>live.has(exact.keys[i]));
+ if(livePrepared.length!==live.size)hold("CONDITIONAL_LIVE_SUBSET_DRIFT");
+ const livePreview=partition.heldCount?buildP5ConditionalPreProofPage(livePrepared):preview;
+ const liveWires=new Map(partition.eligibleKeys.map(k=>[k,exact.wires.get(k)]));
+ const done=completeP5ConditionalPreProofPage(livePreview,protectedEnv,policy.reviewSha256,policy.dispositions,liveWires);
+ let standaloneReceiptDeferredCount=0;
  // Only an explicitly commissioned, stable standalone receipt policy
  // enables the optional paired outcome. Preserve base PRE when absent.
  if(scope.source.horizon==="T-6h"&&done.privateAttachedPackets.some(x=>isP7StandaloneConditionalT6(x.packet.prePermit))&&
     (protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64||protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256)){
-  if(protectedEnv.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64||
-     !protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256||typeof port.publishStandaloneT6PreReviews!=="function")hold("STANDALONE_RECEIPT_PORT_NOT_COMMISSIONED");
-  const packets=done.privateAttachedPackets,permits=packets.map(x=>x.packet.prePermit);
-  await port.publishStandaloneT6PreReviews(permits,{reviewWire,tasks:packets.map(x=>{
-   const permitSha256=hashPhase7DurableCandidate(x.packet.prePermit);
-   return {permitSha256,taskPacketSha256:x.packetSha256,fieldProof:proofs.phase7IndependentProofsByPermitSha256.get(permitSha256)};
-  })});
+  // Do not rewrite the authenticated original signed review page to make a
+  // smaller optional outcome request. PRE's complete exact subset is valid
+  // independently; the optional standalone outcome receipt remains missing.
+  if(partition.heldCount||protectedEnv.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64||
+     !protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256||typeof port.publishStandaloneT6PreReviews!=="function"){
+   standaloneReceiptDeferredCount=done.privateAttachedPackets.filter(x=>isP7StandaloneConditionalT6(x.packet.prePermit)).length;
+  }else{
+   const packets=done.privateAttachedPackets,permits=packets.map(x=>x.packet.prePermit);
+   await port.publishStandaloneT6PreReviews(permits,{reviewWire,tasks:packets.map(x=>{
+    const permitSha256=hashPhase7DurableCandidate(x.packet.prePermit);
+    return {permitSha256,taskPacketSha256:x.packetSha256,fieldProof:liveWires.get(permitSha256)};
+   })});
+  }
  }
- const result=Object.freeze(Object.defineProperties({...done},{privateAttachedPackets:{value:done.privateAttachedPackets,enumerable:false},privateSourceExpiresAtUtc:{value:prepared.privateSourceExpiresAtUtc,enumerable:false}}));
+ const result=Object.freeze(Object.defineProperties({...done,proofClockHeldCount:partition.heldCount,expiredProofCount:partition.expiredProofCount,insufficientProofLeadCount:partition.insufficientLeadCount,standaloneReceiptDeferredCount},{privateAttachedPackets:{value:done.privateAttachedPackets,enumerable:false},privateSourceExpiresAtUtc:{value:prepared.privateSourceExpiresAtUtc,enumerable:false}}));
  conditionalResolvedPages.set(result,Object.freeze({reviewerFingerprintSha256:authority.expectedReviewerFingerprintSha256,
   proofReviewerFingerprintSha256:proofFp,reviewedCodeSha:authority.expectedReviewedCodeSha,
   source:structuredClone(scope.source),protocolSha256:scope.protocolSha256,externalContentUseReviewSha256:scope.externalContentUseReviewSha256,
