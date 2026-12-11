@@ -24,3 +24,37 @@ test("C009 recovery uses exact CI scope, not old PR-specific workflow totals",()
  }
  const text=readFileSync(script,"utf8");assert.ok(!text.includes("==1067"));assert.ok(!text.includes("==1070"));assert.ok(text.includes("completeObservedCiPassed==true"));
 });
+
+test("C009 S009 structured budget/account holds are visible and retain nonzero status",()=>{
+ const d=mkdtempSync(join(tmpdir(),"restore-hold-"));
+ try{
+  const body=readFileSync(script,"utf8");
+  const start=body.indexOf("stage=BUDGET_AND_ACCOUNT\n"),end=body.indexOf("\nbudget_ok(){",start);
+  assert.ok(start>=0&&end>start);
+  const block=body.slice(start,end);
+  const good={status:"REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO",mismatchCount:0,unresolvedDatabaseStops:0,readOnlyRepeatableRead:true,providerCalls:0,databaseWrites:0,elapsedWindowsReusable:false,protectedFloor:1000};
+  const account={status:"FREE_ACCOUNT_PREARM_STABLE_ZERO_ACTIVE_SUBSCRIPTIONS_NO_PAID_PROVIDER",holdReasons:[],balancesStable:true,providerFreeReads:3,providerPaidGets:0,providerMutations:0};
+  writeFileSync(join(d,"good.json"),JSON.stringify(good));
+  writeFileSync(join(d,"mismatch.json"),JSON.stringify({...good,status:"REST_LEDGER_RECONCILIATION_HOLD",mismatchCount:1}));
+  writeFileSync(join(d,"stop.json"),JSON.stringify({...good,unresolvedDatabaseStops:1}));
+  writeFileSync(join(d,"account_good.json"),JSON.stringify(account));
+  writeFileSync(join(d,"account_hold.json"),JSON.stringify({...account,status:"FREE_ACCOUNT_PREARM_HOLD",balancesStable:false,holdReasons:["API_UNITS_CHANGED"]}));
+  const pre='set -Eeuo pipefail\nD="$1"; mode="$2"; source_now=false;post_now=false\n'+
+   'node(){ case "$1" in */budget.mjs) case "$mode" in mismatch) cat "$D/mismatch.json";return 2;;stop) cat "$D/stop.json";;missing_budget) return 2;;*) cat "$D/good.json";;esac;;'+
+   '*/account.mjs) echo ACCOUNT_CALLED >&2;case "$mode" in account_hold) cat "$D/account_hold.json";return 2;;missing_account) return 2;;*) cat "$D/account_good.json";;esac;;*) return 99;;esac; }\n';
+  for(const [mode,rc,receipt,diagnostic,called] of [
+   ["mismatch",2,"REST_LEDGER_RECONCILIATION_HOLD","HOLD_BUDGET_LEDGER_CHECK",false],
+   ["stop",2,"unresolvedDatabaseStops","HOLD_BUDGET_LEDGER_OR_STOP",false],
+   ["missing_budget",2,"","HOLD_BUDGET_LEDGER_RECEIPT_UNAVAILABLE",false],
+   ["account_hold",2,"API_UNITS_CHANGED","HOLD_FREE_ACCOUNT_CHECK",true],
+   ["missing_account",2,"REST_LEDGER_RECONCILED_NOT_BILLING_OR_PAID_GO","HOLD_FREE_ACCOUNT_RECEIPT_UNAVAILABLE",true],
+   ["ok",0,"FREE_ACCOUNT_PREARM_STABLE_ZERO_ACTIVE_SUBSCRIPTIONS_NO_PAID_PROVIDER","",true]]){
+   const v=spawnSync("bash",["-c",pre+block+"\necho AFTER_CHECKS","fixture",d,mode],{encoding:"utf8",timeout:10000});
+   assert.equal(v.status,rc,v.stderr+v.stdout);
+   if(receipt)assert.ok(v.stdout.includes(receipt));
+   if(diagnostic)assert.ok(v.stderr.includes(diagnostic));
+   assert.equal(v.stderr.includes("ACCOUNT_CALLED"),called);
+   assert.equal(v.stdout.includes("AFTER_CHECKS"),rc===0);
+  }
+ }finally{rmSync(d,{recursive:true,force:true});}
+});

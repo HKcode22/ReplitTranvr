@@ -105,14 +105,39 @@ export function prepareP5ConditionalFidsServiceRecoveryV39(payload:unknown,s:Sco
  }
  const freq=new Map<string,number>();
  for(const {candidate} of provisional)freq.set(candidate.serviceKey,(freq.get(candidate.serviceKey)??0)+1);
+ // Aggregate diagnostic only. Use the same authenticated forecast reference,
+ // source clocks and unambiguous conditional ID screen as admission. These
+ // are NOT matched Stage14 members or scientific permits; a shorter lead
+ // here cannot authorize anything. Identity inventories have no timing.
+ const initialTimingScreen=identityOnly?null:{
+  currentLeadSeconds:s.minimumReviewLeadSeconds,screenedCount:0,
+  boundAfterCutoff:0,cutoffAtOrAfterExpiry:0,stalenessExceeded:0,cutoffElapsed:0,
+  leadOnlyHoldCount:0,eligibleAtCurrentLead:0,eligibleAt900:0,eligibleAt600:0,eligibleAt300:0
+ };
  const candidates:Candidate[]=[];
  for(const {candidate,providerId,routeKey,timely} of provisional){
   if(freq.get(candidate.serviceKey)!==1||rawPositiveServiceFrequency.get(routeKey)!==1){counts.ambiguousComposite++;continue;}
   if(providerId!==null&&rawIdFrequency.get(providerId)!==1){counts.ambiguousProviderId++;continue;}
+  if(initialTimingScreen&&candidate.stage14ConditionalFlightInstanceId!==null){
+   const d=initialTimingScreen,cutoff=iso(candidate.ownCutoffUtc),lead=cutoff-now;
+   d.screenedCount++;
+   // Exclusive fixed-clock reasons are never counted as recoverable by a
+   // lower review lead. Preserve the original timely predicate unchanged.
+   if(available>cutoff)d.boundAfterCutoff++;
+   else if(cutoff>=expires)d.cutoffAtOrAfterExpiry++;
+   else if(cutoff-originalAvailable>s.maximumStalenessSeconds*1000)d.stalenessExceeded++;
+   else if(lead<=0)d.cutoffElapsed++;
+   else{
+    if(timely)d.eligibleAtCurrentLead++;else d.leadOnlyHoldCount++;
+    if(lead>900000)d.eligibleAt900++;
+    if(lead>600000)d.eligibleAt600++;
+    if(lead>300000)d.eligibleAt300++;
+   }
+  }
   if(!timely){counts.lateOrStale++;continue;}
    candidates.push(Object.freeze(candidate));if(identityOnly)counts.identityReviewCandidates++;else counts.conditionalCandidates++;
  }
-  const report={status:identityOnly?"CONDITIONAL_SERVICE_IDENTITY_INVENTORY_NOT_PRE_ELIGIBLE":"CONDITIONAL_SERVICE_CANDIDATES_FOR_SEPARATE_REVIEW_ONLY",predictionTimingReviewed:!identityOnly,observedDepartures:p.departures.length,counts,
+  const report={status:identityOnly?"CONDITIONAL_SERVICE_IDENTITY_INVENTORY_NOT_PRE_ELIGIBLE":"CONDITIONAL_SERVICE_CANDIDATES_FOR_SEPARATE_REVIEW_ONLY",predictionTimingReviewed:!identityOnly,observedDepartures:p.departures.length,counts,initialTimingScreen,
   providerNativeOperatingLegCertified:false,actualGateOutCertified:false,trainingOrPrePublicationAuthorized:false,
   crossOriginalLinkageCertified:false,providerCalls:0,databaseWrites:0};
  return Object.freeze(Object.defineProperty(report,"privateCandidates",{value:Object.freeze(candidates),enumerable:false})) as typeof report&{readonly privateCandidates:readonly Candidate[]};
