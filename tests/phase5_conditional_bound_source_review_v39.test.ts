@@ -475,7 +475,14 @@ describe("source-bound conditional service preparation",()=>{
   expect(shared.privateAttachedPackets[0].packet.prePermit).toEqual(built.privatePermit);
   expect(shared.packetCount).toBe(1);expect(portCalls).toBe(1);
   expect(JSON.stringify(shared)).not.toMatch(/SQ78|privateAttachedPackets|payloadBase64/);
-  await expect(resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t("05:45")})).rejects.toThrow("STALE_OR_LATE_PROOF");
+  // UV007: an authenticated page whose entire membership is now too late
+  // returns no publishable page. Missing/invalid proof still fails closed,
+  // even when the clock would independently reject that member.
+  expect(await resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t("05:45")})).toBeNull();
+  await expect(resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t("05:45"),
+   port:{readExactPermitProofs:async()=>new Map()}})).rejects.toThrow("EXACT_PROOF_SET_MISSING");
+  await expect(resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t("05:45"),
+   port:{readExactPermitProofs:async(permits:readonly P5Stage14SingleFlightPrePermit[])=>new Map(permits.map(p=>[hashPhase7DurableCandidate(p),{...sharedWire(p),signatureBase64:Buffer.alloc(64).toString("base64")}]))}})).rejects.toThrow(/SIGNATURE/);
   await expect(resolveP7ConditionalPublicationPage({...sharedArgs,port:{readExactPermitProofs:async()=>new Map()}})).rejects.toThrow("EXACT_PROOF_SET_MISSING");
   const aliasDb=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
   await expect(resolveP7ConditionalPublicationPage({...sharedArgs,pool:aliasDb.pool,
