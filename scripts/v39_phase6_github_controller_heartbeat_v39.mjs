@@ -92,7 +92,9 @@ export function formatP6ControllerHeartbeatHuman(heartbeat){
 /** A notice remains in the report even when it is not a terminal failure. */
 export function p6ActionableHeartbeatIncidents(report){
  return report.activeNotifications.incidents.filter(i=>
-  !(i.lane==="PRIMARY_FIDS_EXPIRY"&&report.primaryFidsExpiry?.backup?.executedStepVerified&&
+  !(i.lane==="PRIMARY_FIDS_EXPIRY"&&
+    ["NO_SCHEDULE_RUN_OBSERVED","NO_SCHEDULE_RUN_ON_CURRENT_MAIN","SCHEDULE_OBSERVATION_STALE"].includes(i.reason)&&
+    report.primaryFidsExpiry?.backup?.executedStepVerified&&
     report.primaryFidsExpiry?.backup?.state==="BACKSTOP_CHILD_STEP_RECENT_NOT_DELETION_PROOF")&&
   !(i.lane==="DAILY_PREPARE"&&i.reason==="INDEPENDENT_NONPAID_PREPARATION_ACTIVE_RECHECK_REQUIRED"));
 }
