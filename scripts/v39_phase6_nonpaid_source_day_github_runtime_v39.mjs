@@ -1,3 +1,4 @@
+import {readP6StandaloneActivation,p6StandaloneSourceApproved} from "../server/lib/disruption/phase6ConditionalStandaloneTransition_v39.mjs";
 import {hasP6NativePreFeatureReview} from "../server/lib/disruption/phase6NativePreFeaturePolicy_v39.mjs";
 import {p6ReviewedPolicyMatchesRuntime} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
 /**
@@ -652,7 +653,24 @@ export async function runP6NonpaidSourceDayGithub(env){
    const receipt=projectP6ConditionalPolicyCustody(ctx,plans,c.calendar,i.rows,count.clock,count.count,env);
    const reviewSha256=env.P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256;
    const action=admitP6ConditionalInstallAction(env,ctx.mode);
-   if(!reviewBytes){if(action!==CA.PREVIEW)hold("EXACT_CONDITIONAL_REVIEW_REQUIRED");return receipt;}
+   if(!reviewBytes){
+    if(action!==CA.PREVIEW)hold("EXACT_CONDITIONAL_REVIEW_REQUIRED");
+    if(env.P6_PHASE5B_DERIVATION_READBACK_MODE!=="ACTIVE_RECIPE_CUSTODY_ONLY")return receipt;
+    // Current read-only inspection of already authenticated derived bytes.
+    // This is not a fresh installation or independent scientific acceptance.
+    if(receipt.conditionalPolicyFieldState!=="ALL_FIELDS_PRESENT_NOT_COMMISSIONED_PROOF"||
+     !receipt.conditionalProtocolVarMatchesPolicy||!receipt.publicActorsVerified||
+     !receipt.baseIntervalCoversRemainingStudy)hold("ACTIVE_DERIVED_CUSTODY_DRIFT");
+    const activation=readP6StandaloneActivation(ctx.p),q={runDayIndex:receipt.prospective.runDayIndex,plannedRequestUtc:receipt.prospective.firstRequestUtc};
+    const later=ctx.p.conditionalLaterPermitReview;
+    const standaloneConfigured=SHA.test(later?.standaloneNoT24ProtocolSha256??"");
+    return Object.freeze({...receipt,status:"P6_ACTUAL_ACTIVE_RECIPE_CUSTODY_INSPECTION_NO_PROVIDER",
+     activeDerivedPolicyBytesVerified:true,standaloneConfigured,
+     standaloneFirstRunDayIndex:activation?.firstRunDayIndex??null,
+     standaloneEffectiveUtc:activation?.effectiveUtc??null,
+     standaloneApprovedForNextUnsignedDay:p6StandaloneSourceApproved(ctx.p,q),
+     actualConditionalPolicyInstalledVerified:false,actualConditionalPreCommitVerified:false});
+   }
    const review=JSON.parse(reviewBytes.toString("utf8"));
    if(action===CA.VERIFY_STAGED||action===CA.VERIFY_ACTIVE){
     const verified=verifyP6ConditionalSuccessorReadback({ctx,receipt,review,env});
