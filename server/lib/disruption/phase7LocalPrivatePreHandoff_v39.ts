@@ -296,7 +296,8 @@ export function p7LocalPreSocketPaths(env:NodeJS.ProcessEnv,create:boolean){
 const laterCustodyReasons=["T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED","T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED","T24_NOT_YET_DUE_NO_MISSINGNESS_CLAIM","T24_EXISTS_PRIVATE_RECEIPT_UNAVAILABLE","T24_PARTIAL_OR_AMBIGUOUS_NO_REPLAY","T24_RECEIPT_OR_NATIVE_ANCHOR_MISMATCH","T24_PRIVATE_CUSTODY_INVALID_OR_EXPIRED_UNRESOLVED","T24_SIGNED_WITNESS_BINDING_UNAVAILABLE","POST_T24_WITNESS_WINDOW_ELAPSED_UNRESOLVED","LATER_REVIEW_LEAD_MISSED_CENSOR"];
 const laterHeldReasons=["sourceOrTimingNotEligible","outsideReviewWindow","sourceOrPolicyExpiry","missingT24WithoutStandalone","standaloneT24NotYetDue","otherWitnessHold"];
 export function projectP7ConditionalLaterDiagnostics(value:unknown,requested:number,reviewed:number):P5ConditionalLaterReviewDiagnostics|null{
- if(!exact(value,["requestedCount","reviewedCount","custodyCounts","heldCounts"]))return null;
+ const screenPresent=!!value&&typeof value==="object"&&Object.hasOwn(value,"sourceTimingScreen");
+ if(!exact(value,["requestedCount","reviewedCount","custodyCounts","heldCounts",...(screenPresent?["sourceTimingScreen"]:[])]))return null;
  const d=value as P5ConditionalLaterReviewDiagnostics;
  if(!Number.isSafeInteger(requested)||requested<1||requested>MAX_PAGE||!Number.isSafeInteger(reviewed)||reviewed<0||reviewed>requested||d.requestedCount!==requested||d.reviewedCount!==reviewed)return null;
  const bounded=(o:unknown,allowed:string[],total:number,all:boolean)=>{
@@ -305,7 +306,21 @@ export function projectP7ConditionalLaterDiagnostics(value:unknown,requested:num
   return (!all||entries.length===allowed.length)&&entries.every(([k,v])=>allowed.includes(k)&&typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=requested)&&entries.reduce((n,[,v])=>n+Number(v),0)===total;
  };
  if(!bounded(d.custodyCounts,laterCustodyReasons,requested,false)||!bounded(d.heldCounts,laterHeldReasons,requested-reviewed,true))return null;
- return {requestedCount:requested,reviewedCount:reviewed,custodyCounts:{...d.custodyCounts},heldCounts:{...d.heldCounts}};
+ const screen=d.sourceTimingScreen;
+ if(screenPresent){
+  const fields=["screenedCount","boundAfterCutoff","cutoffAtOrAfterExpiry","stalenessExceeded","cutoffElapsed",
+   "leadOnlyHoldCount","eligibleAtCurrentLead","eligibleAt900","eligibleAt600","eligibleAt300"] as const;
+  if(!screen||!exact(screen,["currentLeadSeconds",...fields])||
+   !Number.isSafeInteger(screen.currentLeadSeconds)||screen.currentLeadSeconds<900||screen.currentLeadSeconds>3600||
+   !fields.every(k=>Number.isSafeInteger(screen[k])&&screen[k]>=0&&screen[k]<=2500))return null;
+  const fixed=screen.boundAfterCutoff+screen.cutoffAtOrAfterExpiry+screen.stalenessExceeded+screen.cutoffElapsed;
+  if(fixed+screen.leadOnlyHoldCount+screen.eligibleAtCurrentLead!==screen.screenedCount||
+   screen.eligibleAtCurrentLead>screen.eligibleAt900||(screen.currentLeadSeconds===900&&screen.eligibleAtCurrentLead!==screen.eligibleAt900)||
+   screen.eligibleAt900>screen.eligibleAt600||screen.eligibleAt600>screen.eligibleAt300||
+   screen.eligibleAt300>screen.screenedCount-fixed)return null;
+ }
+ return {requestedCount:requested,reviewedCount:reviewed,custodyCounts:{...d.custodyCounts},heldCounts:{...d.heldCounts},
+  ...(screenPresent&&screen?{sourceTimingScreen:{...screen}}:{})};
 }
 export function openP7LocalPrivatePreHandoff(input:{scope:P7LocalPreScope;paths:Record<P7LocalPreRole,string>;readStored:(p:readonly P5Stage14SingleFlightPrePermit[])=>Promise<Map<string,P7Wire>>;readConditionalInstructionProof?:(p:Readonly<P5Stage14SingleFlightPrePermit>)=>Promise<unknown>;readConditionalT24ReviewInstructionProof?:(a:P7ConditionalT24ReviewRequest["anchor"])=>Promise<unknown>;readConditionalLaterReviewInstructionProof?:(request:P7ConditionalLaterReviewRequest)=>Promise<unknown>;onConditionalLaterReviewDiagnostics?:(d:P5ConditionalLaterReviewDiagnostics)=>void;call?:typeof callP7LocalPreRole}){
  const {scope,paths,readStored}=input,call=input.call??callP7LocalPreRole;

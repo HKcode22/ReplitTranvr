@@ -98,3 +98,20 @@ it("F031: conditional schedule requires explicit UTC; equivalent provider precis
  expect(prepare(original([change("2035-11-25T12:00:00")]),scope).counts.missingServiceFields).toBe(1);
  expect(prepare(original([change("2035-02-30T12:00:00Z")]),scope).counts.missingServiceFields).toBe(1);
 });
+
+it("F033: distinguish fixed source-clock holds from lead-only loss without admitting a shorter lead",()=>{
+ const rows=["11:01","11:02","11:12","11:18","12:00","12:03"].map((at,i)=>({...flight(),number:"SQ "+(100+i),departure:{scheduledTime:{utc:stamp(at)}}}));
+ const x=original(rows) as any,{canonicalEnvelopeSha256,canonicalEnvelopeHashSchema,...bare}=x;
+ const marked=addCanonicalFidsEnvelopeHashV39({...bare,fidsRequestContract:{...bare.fidsRequestContract,phase5ConditionalService:{protocolSha256:scope.protocolSha256,cohortStartUtc:scope.frozenStudyStartUtc}}});
+ const r=prepare(marked,scope);
+ expect(r.initialTimingScreen).toEqual({currentLeadSeconds:900,screenedCount:6,boundAfterCutoff:1,cutoffAtOrAfterExpiry:0,stalenessExceeded:1,cutoffElapsed:1,leadOnlyHoldCount:2,eligibleAtCurrentLead:1,eligibleAt900:1,eligibleAt600:2,eligibleAt300:3});
+ expect(r.counts.conditionalCandidates).toBe(1);
+ expect(r.counts.lateOrStale).toBe(5);
+ expect(r.trainingOrPrePublicationAuthorized).toBe(false);
+ expect(prepare(marked,scope,{mode:"IDENTITY_ONLY"}).initialTimingScreen).toBeNull();
+ const earlierExpiry=prepare(marked,{...scope,sourceExpiresUtc:stamp("06:00")});
+ expect(earlierExpiry.initialTimingScreen?.cutoffAtOrAfterExpiry).toBe(2);
+ expect(earlierExpiry.initialTimingScreen?.eligibleAtCurrentLead).toBe(0);
+ expect(earlierExpiry.initialTimingScreen?.eligibleAt300).toBe(2);
+ expect(JSON.stringify(r.initialTimingScreen)).not.toMatch(/SQ |YSSY|leg:g5a|sourceQueryId/);
+});

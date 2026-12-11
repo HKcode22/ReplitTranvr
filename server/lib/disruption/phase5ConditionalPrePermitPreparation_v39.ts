@@ -419,6 +419,9 @@ export async function issueP5ConditionalT24SignedReviewPage(pool:P5EReadOnlyPgPo
 /** Aggregate outcomes only; never authorizes a permit or exports source records. */
 export type P5ConditionalLaterReviewDiagnostics={
  requestedCount:number;reviewedCount:number;custodyCounts:Record<string,number>;
+ /** Whole-original initial timing screen, NOT the requested page denominator.
+  * Repeated pages may report the same original; never sum as unique flights. */
+ sourceTimingScreen?:NonNullable<Bound["report"]["initialTimingScreen"]>;
  heldCounts:{sourceOrTimingNotEligible:number;outsideReviewWindow:number;sourceOrPolicyExpiry:number;missingT24WithoutStandalone:number;standaloneT24NotYetDue:number;otherWitnessHold:number};
 };
 export async function issueP5ConditionalLaterSignedReviewPage(
@@ -555,7 +558,8 @@ export async function issueP5ConditionalLaterSignedReviewPage(
   const conditionalSchedulePreReceipt=issueP6ConditionalPreReceiptFromActualRead(input.env,input.signer,scope,actual,flightInstanceId,prepared.privatePermit);
   reviews.push({flightInstanceId,reviewArtifactBase64:b.toString("base64"),reviewArtifactSha256:sha,...extra,...(conditionalSchedulePreReceipt?{conditionalSchedulePreReceipt}:{})});
  }
- const diagnostics:P5ConditionalLaterReviewDiagnostics={requestedCount:requestedFlightIds.length,reviewedCount:reviews.length,custodyCounts:{...evidence.counts},heldCounts};
+ const diagnostics:P5ConditionalLaterReviewDiagnostics={requestedCount:requestedFlightIds.length,reviewedCount:reviews.length,custodyCounts:{...evidence.counts},heldCounts,
+  ...(actual.report.initialTimingScreen?{sourceTimingScreen:actual.report.initialTimingScreen}:{})};
  const summary={status:"CONDITIONAL_LATER_INDEPENDENT_REVIEW_NO_PUBLICATION",reviewedCount:reviews.length,
   heldCount:requestedFlightIds.length-reviews.length,diagnostics,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  if(!reviews.length)return Object.freeze(Object.defineProperty(summary,"privateWire",{value:null,enumerable:false})) as typeof summary&{readonly privateWire:P5ConditionalReviewPageWire|null};

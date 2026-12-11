@@ -288,6 +288,12 @@ it("standalone optional peer exclusion preserves the reviewed task and publishes
 it("conditional later diagnostic validates denominator, rejects identifiers and unknown reasons, preserves zero-review",()=>{
  const d={requestedCount:2,reviewedCount:0,custodyCounts:{T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED:2},heldCounts:{sourceOrTimingNotEligible:1,outsideReviewWindow:0,sourceOrPolicyExpiry:0,missingT24WithoutStandalone:1,standaloneT24NotYetDue:0,otherWitnessHold:0}};
  expect(projectP7ConditionalLaterDiagnostics(d,2,0)).toEqual(d);
+ const screen={currentLeadSeconds:900,screenedCount:6,boundAfterCutoff:1,cutoffAtOrAfterExpiry:0,stalenessExceeded:1,cutoffElapsed:1,leadOnlyHoldCount:2,eligibleAtCurrentLead:1,eligibleAt900:1,eligibleAt600:2,eligibleAt300:3};
+ // The source-level denominator can be larger than the requested page;
+ // do not silently present a timing sensitivity count as a reviewed count.
+ expect(projectP7ConditionalLaterDiagnostics({...d,sourceTimingScreen:screen},2,0)).toEqual({...d,sourceTimingScreen:screen});
+ for(const invalid of [{...screen,eligibleAt300:4},{...screen,eligibleAt900:0},{...screen,screenedCount:7},{...screen,currentLeadSeconds:300},{...screen,flightInstanceId:"private"},{...screen,leadOnlyHoldCount:-1}])
+  expect(projectP7ConditionalLaterDiagnostics({...d,sourceTimingScreen:invalid},2,0)).toBeNull();
  expect(projectP7ConditionalLaterDiagnostics({...d,flightInstanceId:"private"},2,0)).toBeNull();
  expect(projectP7ConditionalLaterDiagnostics({...d,custodyCounts:{unknown:2}},2,0)).toBeNull();
  expect(projectP7ConditionalLaterDiagnostics({...d,heldCounts:{...d.heldCounts,missingT24WithoutStandalone:2}},2,0)).toBeNull();
