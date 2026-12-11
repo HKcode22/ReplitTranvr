@@ -81,3 +81,23 @@ test("T241 a slow admission read or non-boolean authorization cannot cross the s
  const y=await runAdsbStudyAreaPollV39(bad.ports,"HUB");
  assert.equal(y.status,"ADSB_RESERVED_SLOT_ELAPSED_OR_STOP_NO_REPLAY");assert.equal(bad.calls.get,0);
 });
+
+
+test("T241 large area matching uses one target index and preserves strict ambiguous/duplicate rejection",()=>{
+ const targets=Array.from({length:4000},(_,i)=>({...row,flightInstanceId:"flight-"+String(i).padStart(5,"0"),populationQueryId:"query-"+String(i).padStart(5,"0"),icao24Hex:i.toString(16).padStart(6,"0"),callsign:"F"+String(i).padStart(4,"0")}));
+ const plan=planAdsbStudyAreaPollV39(scope,targets,"HUB",now);
+ assert.equal(plan.targets.length,4000);
+ const points=targets.map(t=>({...point,icao24Hex:t.icao24Hex,callsign:t.callsign}));
+ const v=matchAdsbStudyPositionsV39(plan,{points:[...points,points[2],{...points[3],callsign:"WRONG"}]},now);
+ assert.equal(v.length,3999);assert.ok(!v.some(x=>x.flightInstanceId===targets[2].flightInstanceId));
+ const ambiguous={...plan,targets:[targets[0],{...targets[0],flightInstanceId:"other-leg"}]};
+ assert.equal(matchAdsbStudyPositionsV39(ambiguous,{points:[points[0]]},now).length,0);
+});
+test("T241 disclose only known reservation dispositions, no replay",async()=>{
+ for(const status of ["HOLD_ALREADY_RESERVED_NO_REPLAY","HOLD_SHARED_PROVIDER_BACKOFF","HOLD_OUTSTANDING_ACK_NO_REPLAY","HOLD_PROJECT_DAILY_LIMIT","PRIVATE_SECRET_TEXT"]){
+  const f=fixture({reserveOnce:async()=>({status})}),r=await runAdsbStudyAreaPollV39(f.ports,"HUB");
+  assert.equal(r.status,"ADSB_RESERVATION_NOT_NEW_OR_UNKNOWN_NO_REPLAY");
+  assert.equal(r.reservationDisposition,status==="PRIVATE_SECRET_TEXT"?"UNKNOWN_OR_INVALID_ACK":status);
+  assert.equal(f.calls.get,0);assert.equal(f.calls.commit,0);
+ }
+});

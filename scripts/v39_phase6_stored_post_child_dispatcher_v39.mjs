@@ -170,10 +170,10 @@ async function observe(env,trust,windows){
  await c.connect();
  try{
   await c.query("SET ROLE phase6_private_frozen_reader_v39");
-  const clock=await readClock(c,trust),days=selectP6PostDays(windows,clock),routes=[],byDay=new Map();let unavailable=0;
+  const clock=await readClock(c,trust),days=selectP6PostDays(windows,clock),routes=[],byDay=new Map(),unavailableDayIndices=[];let unavailable=0;
   for(const d of days){
    let signed;try{signed=await readP6StoredPrivateReviewOnce({client:c,trust,scope,selector:{kind:"CURRENT_DAY",runDayIndex:d.day}});}
-   catch(e){if(e?.message==="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"){unavailable++;continue;}throw e;}
+   catch(e){if(e?.message==="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"){unavailable++;unavailableDayIndices.push(d.day);continue;}throw e;}
    const handoff=await hydrateAndInspectP6DayEpochOriginalSemanticsReadOnly({client:c,pins:signed.pins,wire:signed.wire,publicKeyPem:signed.publicKeyPem,
     scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
    const z=handoff.redactedSummary,all=handoff.privateAllDuePostRoutingCandidates;
@@ -188,7 +188,7 @@ async function observe(env,trust,windows){
   const finalClock=await readClock(c,trust);
   if(utc(finalClock)<utc(clock)||utc(finalClock)-utc(clock)>120000)hold("DAY_SCAN_CLOCK_STALE");
   const filtered=routes.filter(r=>utc(r.hardLatestUtc)>utc(finalClock));
-  return {clock:finalClock,routes:filtered,unavailable,byDay};
+  return {clock:finalClock,routes:filtered,unavailable,unavailableDayIndices,byDay};
  }finally{await c.end();}
 }
 async function verifyCandidate(env,trust,route,day){
@@ -247,7 +247,15 @@ export async function runP6StoredPostParent(env,options={}){
  scan=await (options.observe??observe)(env,trust,windows);
  at=utc(scan.clock);
  if(Math.abs(now()-at)>120000)hold("STALE_REAL_DB_CLOCK");
- if(!scan.routes.length)return summary("NO_SIGNED_DUE_POST",{acknowledgedGithubChildCount:0,unavailableDays:scan.unavailable});
+ // Operational study-day numbers only: retain missing evidence as a HOLD
+ // marker rather than describing an unavailable index as verified idle.
+ const unavailableDayIndices=scan.unavailableDayIndices??[];
+ if(!Number.isSafeInteger(scan.unavailable)||scan.unavailable<0||scan.unavailable>4||
+    !Array.isArray(unavailableDayIndices)||unavailableDayIndices.length!==scan.unavailable||
+    new Set(unavailableDayIndices).size!==unavailableDayIndices.length||
+    unavailableDayIndices.some(n=>!selectP6PostDays(windows,scan.clock).some(d=>d.day===n)))hold("INCOMPLETE_POST_DAY_DIAGNOSTIC");
+ if(!scan.routes.length)return summary("NO_SIGNED_DUE_POST",{acknowledgedGithubChildCount:0,unavailableDays:scan.unavailable,unavailableDayIndices,
+  postDayEvidence:scan.unavailable>0?"SIGNED_DAY_NOT_PUBLISHED_OR_RETAINED":"SIGNED_DAY_SCAN_NO_DUE_ROUTES"});
  const prior=await readP5CompleteCurrentParentHistory(at,fetcher,headers);
  await proveP6NoUncertainPostParent(prior,Number(env.GITHUB_RUN_ID),fetcher,headers);
  const history=await readP5CompleteGithubWorkflowHistory(historyUrl(CHILD,"workflow_dispatch",at),fetcher,headers);
@@ -295,7 +303,7 @@ export async function runP6StoredPostParent(env,options={}){
  }
  return summary("BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS",{acknowledgedGithubChildCount:accepted.length,
   acknowledgedGithubRunIds:accepted,activeChildrenBefore:choice.active,examined,unavailablePreOrLate,
-  unsubmittedDueCount:choice.pendingCount,unavailableDays:scan.unavailable,perTickCap:4,inFlightCap:8});
+  unsubmittedDueCount:choice.pendingCount,unavailableDays:scan.unavailable,unavailableDayIndices:scan.unavailableDayIndices??[],perTickCap:4,inFlightCap:8});
 }
 if(process.env.P6_PRIVATE_POST_PARENT_ENTRYPOINT==="1")
  runP6StoredPostParent(process.env).then(x=>{writeP6ParentOutcomeWithOptionalCustody("POST",x);console.log(JSON.stringify(x));})

@@ -521,6 +521,7 @@ test("new independent wake: a red mixed SOURCE/POST parent reports only the actu
  assert.equal(obs.PRE.state,"INDEPENDENT_WORKER_READ_UNAVAILABLE");
  const x=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:obs},arm,async()=>{throw Error("unexpected read")});
  assert.deepEqual(x.incidents.filter(i=>i.lane==="SOURCE").map(i=>i.job),["separately-authorized-native-post-producer"]);
+ assert.equal(x.incidents.find(i=>i.job==="separately-authorized-native-post-producer").affectedRoute,"POST");
  assert(x.incidents.some(i=>i.lane==="PRE"));
  assert.equal(report.controllerStates.find(x=>x.lane==="SOURCE").state,"SCHEDULE_OBSERVATION_STALE");
  assert.equal(x.flightCollectionVerified,false);

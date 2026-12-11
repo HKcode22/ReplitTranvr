@@ -38,7 +38,9 @@ export function authenticateAdsbLiveScopeV39(env,nowUtc){
   new Set(s.areas.map(a=>a?.areaId)).size!==s.areas.length||
   !s.areas.every(a=>a&&Object.keys(a).sort().join("|")==="airportIcao|areaId|lat|lon|radiusNm"&&/^[A-Z]{4}$/.test(a.airportIcao)&&/^[A-Z0-9_-]{1,32}$/.test(a.areaId)&&Number.isFinite(a.lat)&&Math.abs(a.lat)<=90&&Number.isFinite(a.lon)&&Math.abs(a.lon)<=180&&Number.isFinite(a.radiusNm)&&a.radiusNm>0&&a.radiusNm<=250))hold();
  const apiKey=env.P6_ADSB_LOL_API_KEY??"";
- if(s.apiMode==="KEYLESS"?apiKey!=="":typeof apiKey!=="string"||! /^[A-Za-z0-9._~+\/=-]{8,512}$/.test(apiKey))hold();
+ // Installing a future adhoc key must not break an already reviewed keyless
+ // scope. The transport only receives the key when that scope says ADHOC.
+ if(s.apiMode==="ADHOC"&&(typeof apiKey!=="string"||! /^[A-Za-z0-9._~+\/=-]{8,512}$/.test(apiKey)))hold();
  return Object.freeze({...s,reviewSha256:hash(b),independentlyVerified:true,stopClear:true});
 }
 export function admitAdsbProtectedWorkerV39(env,mode){
@@ -103,6 +105,19 @@ export function applyAdsbExpiryMarginV39(roster,scope,nowUtc){
   return [{...r,observeUntilUtc:new Date(deadline).toISOString(),sourceExpiresAtUtc:new Date(expires).toISOString()}];
  });
 }
+// Separate a known duplicate slot from shared provider quota/backoff and
+// genuinely uncertain acknowledgement. Never retry an area in its slot.
+export function classifyAdsbAreaResultV39(r){
+ if(!r||typeof r.status!=="string")return "HOLD";
+ if(r.status==="ADSB_RESERVATION_NOT_NEW_OR_UNKNOWN_NO_REPLAY"){
+  if(r.reservationDisposition==="HOLD_ALREADY_RESERVED_NO_REPLAY")return "CONTINUE";
+  if(["HOLD_SHARED_PROVIDER_BACKOFF","HOLD_PROJECT_DAILY_LIMIT"].includes(r.reservationDisposition))return "STOP_NORMAL";
+  return "HOLD";
+ }
+ if(r.sharedBackoffCommitted===true)return "STOP_NORMAL";
+ if(["ADSB_NO_LINKED_STUDY_TARGETS","ADSB_NO_UNAMBIGUOUS_MATCH_NO_REPLAY","ADSB_CANDIDATE_COMMIT_READBACK_VERIFIED"].includes(r.status))return "CONTINUE";
+ return "HOLD";
+}
 export async function runAdsbProtectedWorkerV39(env,mode){
  admitAdsbProtectedWorkerV39(env,mode);
  let reader,writer,expiry,source;
@@ -137,7 +152,7 @@ export async function runAdsbProtectedWorkerV39(env,mode){
     verifyStillAdmitted:async k=>await admitted(reader.c,s,k.areaId)};
    const result=await runAdsbStudyRuntimeAreaV39({custody,ledger,apiKey:s.apiMode==="ADHOC"?env.P6_ADSB_LOL_API_KEY:undefined},area.areaId);
    results.push({areaId:area.areaId,...result});
-   if(result.sharedBackoffCommitted||/UNKNOWN|RATE_LIMIT|_HOLD_NO_REPLAY/.test(result.status))break;
+   if(classifyAdsbAreaResultV39(result)!=="CONTINUE")break;
   }
   const final=await status(reader.c);
   return {status:"ADSB_STUDY_TICK_OBSERVED",rosterCounts:actual.counts,eligibleRowsAfterMargin:roster.length,
@@ -149,6 +164,6 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
   if(process.argv.length!==3)hold();
   const r=await runAdsbProtectedWorkerV39(process.env,process.argv[2]);console.log(JSON.stringify(r));
-  if(r.status==="ADSB_STUDY_TICK_OBSERVED"&&r.results.some(x=>/UNKNOWN|_HOLD|NOT_AUTHORIZED|HTTP_UNAVAILABLE|RATE_LIMIT|EXPIRED_OR_STOP/.test(x.status)))process.exitCode=2;
+  if(r.status==="ADSB_STUDY_TICK_OBSERVED"&&r.results.some(x=>classifyAdsbAreaResultV39(x)==="HOLD"))process.exitCode=2;
  }catch{console.error("ADSB_PROTECTED_WORKER_HOLD_NO_AUTO_REPLAY");process.exitCode=2;}
 }

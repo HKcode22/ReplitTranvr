@@ -722,6 +722,8 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
  const expected=env.P6_HEARTBEAT_COLLECTION_EXPECTED;
  if(![undefined,"","false","true"].includes(expected))fail("INVALID_NOTIFICATION_EXPECTATION");
  const incidents=[],intentionalPauses=[],handoverPending=[];
+ // SOURCE is the shared workflow lane; identify its actual failing route.
+ const affectedRoute=(lane,job)=>lane==="SOURCE"?job==="separately-authorized-current-private-post-children"||job==="separately-authorized-native-post-producer"?"POST":job==="separately-authorized-stored-source-children"?"SOURCE":"SHARED_SOURCE_POST_PARENT":lane;
  const paused=(lane,job,runId)=>{
   if(lane==="DAILY_PREPARE"&&dailyPreparePaused(env,job,runId)){
    intentionalPauses.push({lane,job:job.name,runId,reason:"EXPLICIT_DAILY_PREPARATION_PAUSE_NOT_EXECUTION"});
@@ -748,7 +750,7 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
     for(const [name,step] of requirements){
      const job=independent.jobs.find(x=>x.name===name);
      if(paused(lane,job,independent.runId))continue;
-     const add=reason=>incidents.push({lane,reason,runId:independent.runId,job:name});
+     const add=reason=>incidents.push({lane,affectedRoute:affectedRoute(lane,name),reason,runId:independent.runId,job:name});
      if(!job||job.status!=="completed"||job.conclusion!=="success"||
        !p6RequiredStepExecuted(job,step)){
       add("INDEPENDENT_WORKER_FAILED_SKIPPED_OR_UNVERIFIED");continue;
@@ -772,7 +774,7 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
     continue;
    }
    const run=c.mostRecentRun;
-   const add=(reason,job=null)=>incidents.push({lane,reason,runId:run?.id??null,job});
+   const add=(reason,job=null)=>incidents.push({lane,affectedRoute:affectedRoute(lane,job),reason,runId:run?.id??null,job});
    if(!run||c.historicalCadence.latestAgeExceedsExpected){add("SCHEDULE_MISSING_OR_STALE");continue;}
    if(run.headSha!==env.GITHUB_SHA){add("CURRENT_MAIN_EXECUTION_NOT_OBSERVED");continue;}
    if(run.status!=="completed")continue;

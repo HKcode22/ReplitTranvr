@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {authenticateAdsbLiveScopeV39,admitAdsbProtectedWorkerV39,adsbLiveSqlPortV39,applyAdsbExpiryMarginV39} from "../scripts/v39_phase6_adsb_live_worker_v39.mjs";
+import {authenticateAdsbLiveScopeV39,admitAdsbProtectedWorkerV39,adsbLiveSqlPortV39,applyAdsbExpiryMarginV39,classifyAdsbAreaResultV39} from "../scripts/v39_phase6_adsb_live_worker_v39.mjs";
 const sha=x=>x.repeat(64),hash=b=>createHash("sha256").update(b).digest("hex"),now="2026-12-10T22:35:00.000Z";
 const key=generateKeyPairSync("ed25519"),pub=key.publicKey.export({type:"spki",format:"pem"});
 const scope={schema:"v39.phase6b.adsb.live-scope.v1",manifestSha256:sha("a"),fidsRightsReviewSha256:sha("b"),conditionalProtocolSha256:sha("c"),sourceRightsReviewSha256:sha("d"),retentionReviewSha256:sha("e"),validFromUtc:"2026-12-10T22:00:00.000Z",validUntilUtc:"2026-12-11T22:00:00.000Z",dailyMax:384,areas:[{airportIcao:"WSSS",areaId:"HUB",lat:1.36,lon:103.99,radiusNm:100}],apiMode:"KEYLESS",odblAndFidsUseRightsVerified:true,liveSourceAccessVerified:true,allowConditionalServiceCandidateTracking:true};
@@ -11,7 +11,7 @@ test("actual signed exact scope, no missing rights, no inflated quota or unrevie
  const e=envFor(scope),s=authenticateAdsbLiveScopeV39(e,now);assert.equal(s.reviewSha256,e.P6_ADSB_SCOPE_SHA256);assert.equal(s.independentlyVerified,true);
  for(const x of [{...scope,odblAndFidsUseRightsVerified:false},{...scope,dailyMax:1000},{...scope,validUntilUtc:now},{...scope,apiMode:"ADHOC"},{...scope,areas:[{...scope.areas[0],radiusNm:251}]}])assert.throws(()=>authenticateAdsbLiveScopeV39(envFor(x),now));
  assert.throws(()=>authenticateAdsbLiveScopeV39({...e,P6_ADSB_SCOPE_SIGNATURE_BASE64:Buffer.alloc(64).toString("base64")},now));
- assert.throws(()=>authenticateAdsbLiveScopeV39({...e,P6_ADSB_LOL_API_KEY:"test-key-123"},now));
+ assert.equal(authenticateAdsbLiveScopeV39({...e,P6_ADSB_LOL_API_KEY:"test-key-123"},now).apiMode,"KEYLESS");
  const adhoc=authenticateAdsbLiveScopeV39({...envFor({...scope,apiMode:"ADHOC"}),P6_ADSB_LOL_API_KEY:"test-key-123"},now);assert.equal(adhoc.dailyMax,384);
 });
 test("protected entrypoint no owner, paid credentials or cross-lane secrets",()=>{
@@ -26,4 +26,15 @@ test("exact live SQL wrapper mapping and original expiry safety margin",async()=
  const r={observeUntilUtc:"2026-12-11T05:00:00.000Z",sourceExpiresAtUtc:"2026-12-11T01:00:00.000Z"};
  assert.equal(applyAdsbExpiryMarginV39([r],scope,now)[0].sourceExpiresAtUtc,"2026-12-11T00:30:00.000Z");
  assert.equal(applyAdsbExpiryMarginV39([{...r,sourceExpiresAtUtc:"2026-12-10T23:00:00.000Z"}],scope,now).length,0);
+});
+
+
+test("T241 known duplicate area does not starve next area; quota/backoff is normal, ambiguous ACK still holds",()=>{
+ const q="ADSB_RESERVATION_NOT_NEW_OR_UNKNOWN_NO_REPLAY";
+ assert.equal(classifyAdsbAreaResultV39({status:q,reservationDisposition:"HOLD_ALREADY_RESERVED_NO_REPLAY"}),"CONTINUE");
+ for(const reservationDisposition of ["HOLD_SHARED_PROVIDER_BACKOFF","HOLD_PROJECT_DAILY_LIMIT"])assert.equal(classifyAdsbAreaResultV39({status:q,reservationDisposition}),"STOP_NORMAL");
+ for(const reservationDisposition of ["HOLD_OUTSTANDING_ACK_NO_REPLAY","UNKNOWN_OR_INVALID_ACK","HOLD_LIVE_SCOPE_OR_EXPIRY","HOLD_CLOCK_OR_KEY"])assert.equal(classifyAdsbAreaResultV39({status:q,reservationDisposition}),"HOLD");
+ assert.equal(classifyAdsbAreaResultV39({status:"ADSB_RATE_LIMIT_NO_REPLAY",sharedBackoffCommitted:true}),"STOP_NORMAL");
+ assert.equal(classifyAdsbAreaResultV39({status:"ADSB_REQUEST_LEDGER_FINISH_UNKNOWN_NO_REPLAY"}),"HOLD");
+ assert.equal(classifyAdsbAreaResultV39({status:"ADSB_NO_LINKED_STUDY_TARGETS"}),"CONTINUE");
 });

@@ -449,10 +449,10 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
  if(at<utc(p.validFromUtc)||at>=utc(p.validUntilUtc)||!Array.isArray(runDayIndices)||runDayIndices.length>4||
     new Set(runDayIndices).size!==runDayIndices.length||runDayIndices.some(x=>!Number.isSafeInteger(x)||x<1||x>31))
   hold("POST_SCHEDULER_DAY_SCOPE");
- const hints=[],indexed=[];let missingDays=0;
+ const hints=[],indexed=[],missingDayIndices=[];let missingDays=0;
  for(const n of runDayIndices){
   let x;try{x=await current(readerClient,trust,n);}
-  catch(e){if(e?.message==="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"){missingDays++;continue;}throw e;}
+  catch(e){if(e?.message==="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"){missingDays++;missingDayIndices.push(n);continue;}throw e;}
   const h=checkCurrent(x,trust,n),digests=new Set();
   for(const e of h.entries){
    const b=x.index.getFrozen(e.filePath);
@@ -479,7 +479,7 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
   }
  }
  const out=chooseP6NativePostWindowHints(hints,indexed,p,clock);
- return Object.freeze(Object.defineProperty({...out,missingDays},"privateWindows",{value:out.privateWindows}));
+ return Object.freeze(Object.defineProperty({...out,missingDays,missingDayIndices:Object.freeze(missingDayIndices)},"privateWindows",{value:out.privateWindows}));
 }
 
 // Existing authenticated signed-day and immutable request census reused by
