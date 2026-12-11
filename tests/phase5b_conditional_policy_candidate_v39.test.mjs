@@ -300,6 +300,21 @@ test("T145 tokenless protected consumers derive only their existing policy, stag
  const activeEnv={...all,P6_PHASE5B_DERIVATION_APPROVAL_BASE64:approval,P6_PHASE5B_CONDITIONAL_INSTALL_ACTION:"VERIFY_ACTIVE_CONDITIONAL_SUCCESSOR"};
  assert.equal(deriveP6ConditionalRuntimeEnvironment(activeEnv,full).env.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256,decision.protocolSha256);
  assert.equal(deriveP6ConditionalRuntimeEnvironment(activeEnv,full).env.P6_PHASE5B_DERIVATION_READBACK_MODE,"ACTIVE_RECIPE");
+ // An owner read-only current custody inspection does not replay the initial
+ // commissioning day or invent a new successor review.
+ const inspect={...activeEnv,P6_PHASE5B_CONDITIONAL_INSTALL_ACTION:"",
+  P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64:"",P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256:"",
+  P6_PHASE5B_CONDITIONAL_EXPECTED_CANDIDATE_SHA256:"",P6_PHASE5B_CONDITIONAL_REVIEW_PROTOCOL_SHA256:""};
+ const observed=deriveP6ConditionalRuntimeEnvironment(inspect,full);
+ assert.equal(observed.env.P6_PHASE5B_DERIVATION_READBACK_MODE,"ACTIVE_RECIPE_CUSTODY_ONLY");
+ assert.equal(observed.env.P6_NONPAID_DAILY_POLICY_SHA256,candidate.dailySha256);
+ assert.equal(observed.env.P6_NONPAID_SIGNING_POLICY_SHA256,candidate.signingSha256);
+ assert.equal(observed.env.P6_NONPAID_TRANSPORT_TRUST_SHA256,candidate.transportSha256);
+ assert.equal(observed.env.P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64,"");
+ for(const patch of [{GITHUB_ACTOR:"other"},{GITHUB_EVENT_NAME:"schedule"},{P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN:"no"},
+  {P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256:reviewSha256},{P6_PHASE5B_CONDITIONAL_EXPECTED_CANDIDATE_SHA256:x.recipe.candidateCommitmentSha256},
+  {P6_PHASE5B_CONDITIONAL_REVIEW_PROTOCOL_SHA256:decision.protocolSha256},{P6_PHASE5B_DERIVATION_EXECUTABLE_SHA:"d".repeat(40)}])
+  assert.throws(()=>deriveP6ConditionalRuntimeEnvironment({...inspect,...patch},full),/HOLD_P6_CONDITIONAL_POLICY_CANDIDATE_/);
  const hosted={...all,GITHUB_EVENT_NAME:"schedule",P6_NONPAID_SOURCE_CONFIRM:"",
   P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA:all.GITHUB_SHA,P6_PHASE5B_DERIVATION_APPROVAL_BASE64:approval};
  const hostedResult=deriveP6ConditionalRuntimeEnvironment(hosted,full);
