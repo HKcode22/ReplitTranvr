@@ -69,7 +69,7 @@ test("feature readback is not called without approved purpose; mismatched privat
 });
 
 
-import {admitP6NativeLaterRuntime,planP6NativeLaterAppendScope,p6NativeLaterReadbackDiagnostics,selectP6ConditionalT24ReviewPage,admitP6ConditionalT24Reviewer,selectP6ConditionalLaterPage,planP6ConditionalLaterAppendScope,admitP6ConditionalLaterReviewer,p6PreflightConditionalReadiness,requireP6ConditionalPreflightClock} from "../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs";
+import {admitP6NativeLaterRuntime,planP6NativeLaterAppendScope,p6NativeLaterReadbackDiagnostics,selectP6ConditionalT24ReviewPage,admitP6ConditionalT24Reviewer,selectP6ConditionalLaterPage,planP6ConditionalLaterAppendScope,inspectP6ConditionalLaterAppendScope,admitP6ConditionalLaterReviewer,p6PreflightConditionalReadiness,requireP6ConditionalPreflightClock} from "../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs";
 function runtimeFixture(){
  const dayKey=generateKeyPairSync("ed25519"),queryKey=generateKeyPairSync("ed25519"),laterKey=generateKeyPairSync("ed25519"),custodyKey=generateKeyPairSync("ed25519");
  const fp=k=>sha(k.publicKey.export({type:"spki",format:"der"})),pem=k=>k.publicKey.export({type:"spki",format:"pem"}).toString(),
@@ -282,6 +282,13 @@ test("T069 conditional later uses separate day policy and exact current member d
  const planned=planP6ConditionalLaterAppendScope(handoff,scope,current,{...x,conditionalLaterReviewer:reviewer},1,"2026-11-22T09:00:00.000Z");
  assert.equal(planned.scope.shardIndex,4);assert.equal(planned.scope.retentionNotAfterUtc,"2026-11-22T09:00:00.000Z");
  assert.equal(planP6ConditionalLaterAppendScope(handoff,scope,current,{...x,conditionalLaterReviewer:reviewer},1,"2026-11-22T06:00:00.000Z"),null);
+ const inspect=expiry=>inspectP6ConditionalLaterAppendScope(handoff,scope,current,{...x,conditionalLaterReviewer:reviewer},1,expiry);
+ assert.deepEqual(inspect("2026-11-22T06:00:00.000Z"),{staticBlock:"FIXED_EXISTING_ROUTE_WINDOW_CONFLICT",currentBlock:"FIXED_EXISTING_ROUTE_WINDOW_CONFLICT",plan:null});
+ assert.equal(inspect(clock).staticBlock,"SOURCE_EXPIRED");
+ assert.equal(inspect("2026-11-22T09:00:00.000Z").staticBlock,null);
+ assert.equal(inspect("2026-11-22T09:00:00.000Z").plan.scope.shardIndex,4);
+ const shortRolling=inspectP6ConditionalLaterAppendScope(handoff,scope,current,{...x,v:{...x.v,maximumPrivateRetentionHours:1},conditionalLaterReviewer:reviewer},1,"2026-11-22T09:00:00.000Z");
+ assert.deepEqual(shortRolling,{staticBlock:null,currentBlock:"ROLLING_RETENTION_WINDOW_CONFLICT",plan:null});
  assert.throws(()=>planP6ConditionalLaterAppendScope({...handoff,privateSourceRegistryBytes:Buffer.from("changed")},scope,current,{...x,conditionalLaterReviewer:reviewer},1,"2026-11-22T09:00:00.000Z"),/SOURCE_REGISTRY_DRIFT/);
 });
 
@@ -457,4 +464,11 @@ test("F026 conditional authenticated proof page retains still-live peers after p
  assert.throws(()=>partitionP7VerifiedProofClock([live,{...expired,proof:{...expired.proof,issuedAtUtc:"2026-12-11T06:01:00.000Z",validUntilUtc:"2026-12-11T06:05:00.000Z"}}],at),/VERIFIED_PROOF_CLOCK_SCOPE/);
  assert.throws(()=>partitionP7VerifiedProofClock([{...live,proof:{...live.proof,validUntilUtc:"2026-12-11T06:31:00.000Z"}}],at),/VERIFIED_PROOF_CLOCK_SCOPE/);
  assert.throws(()=>partitionP7VerifiedProofClock([live],"not a clock"),/DATABASE_CLOCK/);
+});
+
+test("F026/F033 skip statically impossible append before independent review; still use fresh proof and scope before publication",()=>{
+ const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8");
+ const body=source.slice(source.indexOf("if(conditionalLaterNeeded){"),source.indexOf("if(!nativeNeeded)return {...report,status:\"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO\"}"));
+ const p=body.indexOf("const before=inspectP6ConditionalLaterAppendScope("),r=body.indexOf("await phase7ProofPort.readConditionalLaterReview("),f=body.indexOf("const live=refreshP7ResolvedConditionalPageClock("),c=body.indexOf("const checked=inspectP6ConditionalLaterAppendScope("),w=body.indexOf("await runP6DelegatedReviewedLaterAppend(");
+ assert.ok(p>=0&&p<r&&r<f&&f<c&&c<w);assert.match(body,/if\(before\.staticBlock\)[\s\S]*?break;/);
 });
