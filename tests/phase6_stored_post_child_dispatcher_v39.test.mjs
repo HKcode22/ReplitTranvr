@@ -172,3 +172,20 @@ test("paused queued POST admission and invalid plan are preflight HOLD with no e
  assert.equal(badPlan.status,"HOLD_POST_PREFLIGHT_NO_DISPATCH");
  assert.equal(badPlan.acknowledgedGithubChildCount,0);
 });
+
+test("F042 missing signed POST day is distinguishable from verified idle; no new dispatch",async()=>{
+ const {env,posts,options}=fixture(),w=loadP6PostWindows(env,admitP6StoredPostParent(env),options.readPlan);
+ const day=selectP6PostDays(w,clock)[0].day;
+ const base={clock,routes:[],byDay:new Map()};
+ const idle=await runP6StoredPostParent(env,{...options,observe:async()=>({...base,unavailable:0,unavailableDayIndices:[]})});
+ assert.equal(idle.postDayEvidence,"SIGNED_DAY_SCAN_NO_DUE_ROUTES");
+ const absent=await runP6StoredPostParent(env,{...options,observe:async()=>({...base,unavailable:1,unavailableDayIndices:[day]})});
+ assert.equal(absent.postDayEvidence,"SIGNED_DAY_NOT_PUBLISHED_OR_RETAINED");
+ assert.deepEqual(absent.unavailableDayIndices,[day]);
+ assert.equal(absent.acknowledgedGithubChildCount,0);
+ for(const bad of [{unavailable:1,unavailableDayIndices:[]},{unavailable:2,unavailableDayIndices:[day,day]},{unavailable:1,unavailableDayIndices:[999]}]){
+  const r=await runP6StoredPostParent(env,{...options,observe:async()=>({...base,...bad})});
+  assert.equal(r.status,"HOLD_POST_PREFLIGHT_NO_DISPATCH");
+ }
+ assert.equal(posts.length,0);
+});
