@@ -103,6 +103,11 @@ export function compileAdsbConditionalOriginalRosterV39(scope,original,members,n
 const META_SQL="SELECT q.query_digest,b.population_query_id::text FROM clean.phase5_fids_allowed_query_v39 q JOIN clean.phase5_fids_physical_attempt_v39 a USING(manifest_sha256,query_digest) JOIN clean.phase5_fids_original_binding_v39 b ON b.manifest_sha256=q.manifest_sha256 AND b.query_digest=q.query_digest AND b.reservation_sha256=a.reservation_sha256 JOIN clean.fids_query_response r ON r.population_query_id=b.population_query_id AND r.response_hash=b.response_hash WHERE q.manifest_sha256=$1 AND q.rights_review_sha256=$2 AND b.rights_review_sha256=$2 AND q.airport_icao=ANY($3::text[]) AND q.state='ACTIVE' AND q.github_run_id=a.github_run_id AND r.raw_expired_at_utc IS NULL AND r.raw_payload IS NOT NULL AND b.source_expires_at_utc>clock_timestamp() AND r.raw_persisted_at_utc>clock_timestamp()-interval '24 hours' AND r.raw_payload#>>'{fidsRequestContract,phase5ConditionalService,protocolSha256}'=$4 ORDER BY b.bound_at_utc,b.population_query_id LIMIT 193";
 const ORIGINAL_SQL="SELECT q.manifest_sha256,q.state,q.horizon,q.airport_icao,q.github_run_id::text,a.github_run_id::text attempt_run_id,q.rights_review_sha256,q.service_window_start_utc,q.service_window_end_utc,b.population_query_id::text,b.response_hash,b.decoded_original_body_sha256,b.rights_review_sha256 bound_rights,b.source_expires_at_utc,b.normalized_members_count,b.bound_at_utc,r.available_at source_available,r.response_hash fids_response_hash,r.raw_expired_at_utc,r.raw_persisted_at_utc,r.raw_payload FROM clean.phase5_fids_allowed_query_v39 q JOIN clean.phase5_fids_physical_attempt_v39 a USING(manifest_sha256,query_digest) JOIN clean.phase5_fids_original_binding_v39 b ON b.manifest_sha256=q.manifest_sha256 AND b.query_digest=q.query_digest AND b.reservation_sha256=a.reservation_sha256 JOIN clean.fids_query_response r ON r.population_query_id=b.population_query_id AND r.response_hash=b.response_hash WHERE q.manifest_sha256=$1 AND q.query_digest=$2 AND b.population_query_id=$3::uuid AND q.state='ACTIVE' AND q.rights_review_sha256=$4 AND b.rights_review_sha256=$4 AND r.raw_expired_at_utc IS NULL AND r.raw_payload IS NOT NULL AND b.source_expires_at_utc>clock_timestamp() AND r.raw_persisted_at_utc>clock_timestamp()-interval '24 hours' LIMIT 2";
 const MEMBER_SQL="SELECT population_query_id::text,analytic_identity_id,canonical_flight_instance_id,source_airport_icao,dep_airport_icao,arr_airport_icao,population_role,scope_classification,codeshare_resolution_status,source_type,response_hash,provider_content_expired_at_utc,available_at,dep_scheduled_utc,population_member_id,flight_number,query_direction,call_sign FROM clean.flight_population WHERE population_query_id=$1::uuid ORDER BY analytic_identity_id,available_at,id LIMIT 2501";
+// Keep each original's bounded member read inside the same read-only snapshot
+// and materialize both results before reading the database clock. This
+// reduces three round trips per original to one without changing its
+// identity/rights/expiry checks or fetching a bulk unbounded payload set.
+const COMBINED_ORIGINAL_SQL="WITH original AS MATERIALIZED ("+ORIGINAL_SQL+"), combined AS MATERIALIZED (SELECT o.*, (SELECT coalesce(jsonb_agg(m),'[]'::jsonb) FROM ("+MEMBER_SQL.replace("$1::uuid","$3::uuid")+") m) members FROM original o) SELECT combined.*,clock_timestamp() read_at FROM combined";
 /** Real scoped read adapter; accepts the existing Stage28 source-role pool.
  * SQL is fixed, parameters bound; no default credentials/owner login. */
 export async function readAdsbConditionalStudyRosterV39(pool,scope){
@@ -118,14 +123,11 @@ export async function readAdsbConditionalStudyRosterV39(pool,scope){
   if(!Array.isArray(ids)||ids.length>192||new Set(ids.map(x=>x.population_query_id)).size!==ids.length)deny();
   const all=[],counts={liveOriginals:ids.length,expiredDuringRead:0,conditionalMatches:0,missingAssignment:0,targetRows:0};
   for(const x of ids){
-   const o=(await c.query(ORIGINAL_SQL,[scope.manifestSha256,x.query_digest,x.population_query_id,scope.fidsRightsReviewSha256])).rows;
+   const o=(await c.query(COMBINED_ORIGINAL_SQL,[scope.manifestSha256,x.query_digest,x.population_query_id,scope.fidsRightsReviewSha256])).rows;
    if(o.length===0){counts.expiredDuringRead++;continue;}
-   if(o.length!==1)deny();
-   const m=(await c.query(MEMBER_SQL,[x.population_query_id])).rows;
-   const z=(await c.query("SELECT clock_timestamp() at")).rows;
-   if(z.length!==1||time(z[0].at)<time(g[0].at))deny();
-   if(time(z[0].at)>=time(o[0].source_expires_at_utc)||time(z[0].at)-time(o[0].raw_persisted_at_utc)>=86400000){counts.expiredDuringRead++;continue;}
-   const v=compileAdsbConditionalOriginalRosterV39(scope,o[0],m,iso(time(z[0].at)));
+   if(o.length!==1||!Array.isArray(o[0].members)||!Number.isFinite(time(o[0].read_at))||time(o[0].read_at)<time(g[0].at))deny();
+   if(time(o[0].read_at)>=time(o[0].source_expires_at_utc)||time(o[0].read_at)-time(o[0].raw_persisted_at_utc)>=86400000){counts.expiredDuringRead++;continue;}
+   const v=compileAdsbConditionalOriginalRosterV39(scope,o[0],o[0].members,iso(time(o[0].read_at)));
    counts.conditionalMatches+=v.counts.positiveUnambiguousConditionalMatches;
    counts.missingAssignment+=v.counts.missingAircraftAssignment;
    all.push(...v.privateRoster);

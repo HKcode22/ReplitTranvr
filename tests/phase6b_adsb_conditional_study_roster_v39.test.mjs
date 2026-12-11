@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39.ts";
 import {p5ConditionalStage14Id} from "../server/lib/disruption/phase5ConditionalServiceIdentity_v39.ts";
-import {compileAdsbConditionalOriginalRosterV39} from "../server/lib/disruption/phase6AdsbConditionalStudyRoster_v39.mjs";
+import {compileAdsbConditionalOriginalRosterV39,readAdsbConditionalStudyRosterV39} from "../server/lib/disruption/phase6AdsbConditionalStudyRoster_v39.mjs";
 import {planAdsbStudyAreaPollV39,matchAdsbStudyPositionsV39} from "../server/lib/disruption/phase6AdsbStudyFlightCollection_v39.mjs";
 const h=x=>x.repeat(64),t=x=>"2026-12-10T"+x+":00.000Z",now=t("11:20"),cohort=t("08:00");
 const scope={manifestSha256:h("a"),reviewSha256:h("b"),fidsRightsReviewSha256:h("c"),conditionalProtocolSha256:h("d"),validFromUtc:t("00:00"),validUntilUtc:t("23:59"),dailyMax:384,areas:[{areaId:"HUB",airportIcao:"WSSS",lat:1.36,lon:103.99,radiusNm:60}],independentlyVerified:true,stopClear:true,odblAndFidsUseRightsVerified:true,liveSourceAccessVerified:true,allowConditionalServiceCandidateTracking:true};
@@ -39,4 +39,36 @@ test("no identity inflation, missing ModeS/callsign, ambiguous raw operator, exa
  assert.throws(()=>make([f],[]));
  const o=original();o.raw_payload.departures[0]={...f,callSign:"CHANGED"};
  assert.throws(()=>compileAdsbConditionalOriginalRosterV39(scope,o,[member],now));
+});
+
+test("I244 one bounded original/member read, real DB clock and read-only disposal",async()=>{
+ const queries=[],scopeIdentity={login:"phase5_p5_source_login_20261108",actor:"phase5_fids_source_prod_20261107",db:"neondb",version:160006,ro:"on",primary:true,at:now};
+ function fake(over={}){
+  let released=0;
+  const c={async query(sql,args){
+   queries.push([sql,args]);
+   if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return {rows:[]};
+   if(sql.startsWith("SELECT session_user"))return {rows:[scopeIdentity]};
+   if(sql.startsWith("SELECT q.query_digest"))return {rows:[{query_digest:h("f"),population_query_id:pop}]};
+   if(sql.startsWith("WITH original AS MATERIALIZED")){
+    assert.match(sql,/combined AS MATERIALIZED/);
+    assert.match(sql,/clock_timestamp\(\) read_at FROM combined/);
+    assert.match(sql,/WHERE population_query_id=\$3::uuid ORDER BY analytic_identity_id,available_at,id LIMIT 2501/);
+    assert.deepEqual(args,[scope.manifestSha256,h("f"),pop,scope.fidsRightsReviewSha256]);
+    return {rows:[{...original(),members:[member],read_at:now,...over}]};
+   }
+   if(sql==="SELECT clock_timestamp() at")return {rows:[{at:now}]};
+   throw Error("unexpected SQL");
+  },release(destroy){assert.equal(destroy,true);released++;}};
+  return {pool:{connect:async()=>c},released:()=>released};
+ }
+ const good=fake(),r=await readAdsbConditionalStudyRosterV39(good.pool,scope);
+ assert.equal(r.privateRoster.length,1);assert.equal(good.released(),1);
+ assert.equal(queries.filter(([s])=>s.startsWith("WITH original AS MATERIALIZED")).length,1);
+ assert.equal(queries.filter(([s])=>s==="SELECT clock_timestamp() at").length,1);
+ const expired=fake({source_expires_at_utc:now}),x=await readAdsbConditionalStudyRosterV39(expired.pool,scope);
+ assert.equal(x.counts.expiredDuringRead,1);assert.equal(x.privateRoster.length,0);
+ for(const invalid of [{members:null},{read_at:"invalid"},{read_at:t("11:19")},{members:[]},{bound_rights:h("f")}]) {
+  const bad=fake(invalid);await assert.rejects(readAdsbConditionalStudyRosterV39(bad.pool,scope));assert.equal(bad.released(),1);
+ }
 });
