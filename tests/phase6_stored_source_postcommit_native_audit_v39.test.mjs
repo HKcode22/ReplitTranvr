@@ -490,3 +490,18 @@ test("UV010 retains exact proof failure classes without leaking arbitrary messag
  const i=body.indexOf("if(p6OriginalSourceExpiredAtReview(actual.privateConditionalSourceReview.privateSourceExpiresAtUtc,current.observedDbClockUtc))"),j=body.indexOf("await phase7ProofPort.readConditionalT24Review(",i);
  assert.ok(i>=0&&j>i);assert.match(body.slice(i,j),/break;/);
 });
+
+
+test("UV010 F033 exposes only the existing conditional timing screen, not native sensitivity or eligibility authority",async()=>{
+ const {summarizeP6ConditionalInitialTiming:summary}=await import("../server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs");
+ const screen={currentLeadSeconds:900,screenedCount:6,boundAfterCutoff:1,cutoffAtOrAfterExpiry:0,stalenessExceeded:1,cutoffElapsed:1,leadOnlyHoldCount:2,eligibleAtCurrentLead:1,eligibleAt900:1,eligibleAt600:2,eligibleAt300:3};
+ assert.deepEqual(summary({...screen,privateIdentity:"SECRET"}),{...screen,measurement:"INITIAL_CONDITIONAL_TIMING_SCREEN_NOT_MATCHED_OR_AUTHORIZED",policyChanged:false});
+ assert.equal(summary(null),null);assert.equal(summary(undefined),null);
+ assert.equal(summary({...screen,screenedCount:5}),null);
+ assert.equal(summary({...screen,eligibleAt600:4}),null);
+ assert.equal(summary({...screen,eligibleAt300:4}),null);
+ assert.equal(summary({...screen,boundAfterCutoff:"1"}),null);
+ assert.equal(summary({...screen,currentLeadSeconds:0}),null);
+ const src=readWorkflowFile(new URL("../server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs",import.meta.url),"utf8");
+ assert.match(src,/initialTimingScreen:summarizeP6ConditionalInitialTiming\(conditionalReview\.report\.initialTimingScreen\)/);
+});
