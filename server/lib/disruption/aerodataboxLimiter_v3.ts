@@ -796,26 +796,37 @@ export async function fetchFidsAirport(
       // The reservation must NEVER be refunded (ambiguous provider dispatch).
       if (opts?.signal?.aborted) return null;
       let resp: Response;
+      // The same original attempt owns both headers and body. Abort discarded
+      // response streams immediately; never wait for a peer to finish sending
+      // rejected data or for a stream cancellation acknowledgement.
+      const bodyStop = new AbortController();
       try {
         const deadline = AbortSignal.timeout(15_000);
         resp = await fetchImpl(url, {
           headers: headers(),
-          signal: opts?.signal ? AbortSignal.any([opts.signal, deadline]) : deadline,
+          signal: AbortSignal.any(opts?.signal ? [opts.signal, deadline, bodyStop.signal] : [deadline, bodyStop.signal]),
           // A single JavaScript fetch can otherwise follow a redirect and
           // make an unreserved second HTTP request (including to another host).
           // Preserve legacy behavior; V0079/V0083 one-GET lanes never follow.
           ...(opts?.onePhysicalAttemptOnly===true?{redirect:"manual" as const}:{}),
         });
       } catch (error) {
+        bodyStop.abort();
         if (attempt === maxAttempts) throw error;
         await sleepImpl(RATE_LIMIT_BACKOFF_MS * attempt);
         continue;
       }
+      const discardBody = () => {
+        bodyStop.abort();
+        // In-process fixtures may not implement fetch abort propagation.
+        // Initiate cancellation too, but never await a stalled cancel promise.
+        try { void resp.body?.cancel().catch(()=>undefined); } catch { /* already closed/locked */ }
+      };
       if (opts?.onePhysicalAttemptOnly===true &&
           [301,302,303,307,308].includes(resp.status)) {
         // A redirect is an unobserved result, not a valid empty population.
         // Never inspect or log Location, never follow it, never retry.
-        await resp.body?.cancel().catch(()=>undefined);
+        discardBody();
         return null;
       }
       // HTTP 204 is a documented successful no-content response. No body
@@ -827,7 +838,7 @@ export async function fetchFidsAirport(
       // A partial or unexpected 2xx is not a complete observed population.
       if (opts?.onePhysicalAttemptOnly===true && resp.ok &&
           resp.status!==200 && resp.status!==205) {
-        await resp.body?.cancel().catch(()=>undefined);
+        discardBody();
         return null;
       }
       if (resp.ok) {
@@ -839,7 +850,7 @@ export async function fetchFidsAirport(
         const reportedLength = resp.headers.get("content-length");
         if (reportedLength !== null &&
             (!/^\d+$/.test(reportedLength) || Number(reportedLength) > maximumBytes))
-          { diag("BODY_TOO_LARGE"); throw new Error("FIDS_DECODED_BODY_SIZE_HOLD"); }
+          { discardBody(); diag("BODY_TOO_LARGE"); throw new Error("FIDS_DECODED_BODY_SIZE_HOLD"); }
         // Stream the response with a hard *incremental* decoded-byte limit;
         // arrayBuffer() followed by a size check would be unbounded if the
         // provider omitted Content-Length or transparently compressed data.
@@ -853,12 +864,14 @@ export async function fetchFidsAirport(
             if (part.done) break;
             byteCount += part.value.byteLength;
             if (byteCount > maximumBytes) {
-              await reader.cancel().catch(() => undefined);
+              bodyStop.abort();
+              try { void reader.cancel().catch(() => undefined); } catch { /* already closed */ }
               diag("BODY_TOO_LARGE"); throw new Error("FIDS_DECODED_BODY_SIZE_HOLD");
             }
             chunks.push(Buffer.from(part.value));
           }
         } catch (error) {
+          bodyStop.abort();
           if (!(error instanceof Error && error.message === "FIDS_DECODED_BODY_SIZE_HOLD")) diag("BODY_READ_FAILED");
           throw error;
         } finally {
@@ -892,6 +905,9 @@ export async function fetchFidsAirport(
         });
         return result;
       }
+      // A rejected HTTP response is not source content. Release its transport
+      // before returning or entering the already-authorized legacy backoff.
+      discardBody();
       const retryable = resp.status === 429 || [500, 502, 503, 504].includes(resp.status);
       if (!retryable || attempt === maxAttempts) return null;
       const rawRetryAfter = resp.headers.get("retry-after");
