@@ -441,3 +441,20 @@ test("T239 read-only preparation occurs before acquiring the shared publication 
  assert.equal(prep.includes("readCurrent("),false);
  assert.match(body,/await Promise\.allSettled\(\[publisher\.end\(\),reader\.end\(\),pre\.end\(\)\]\)/);
 });
+
+import {partitionP7VerifiedProofClock} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
+test("F026 conditional authenticated proof page retains still-live peers after per-member expiry or review lead loss",()=>{
+ const at="2026-12-11T06:00:00.000Z";
+ const row=(key,t,until)=>({key:key.repeat(64),horizon:"T-6h",selectedTNativeUtc:t,proof:{issuedAtUtc:"2026-12-11T05:50:00.000Z",validUntilUtc:until}});
+ const live=row("a","2026-12-11T12:30:00.000Z","2026-12-11T06:25:00.000Z");
+ const expired=row("b","2026-12-11T12:30:00.000Z",at);
+ const lead=row("c","2026-12-11T12:15:00.000Z","2026-12-11T06:10:00.000Z");
+ const got=partitionP7VerifiedProofClock([expired,live,lead],at);
+ assert.deepEqual(got,{eligibleKeys:[live.key],heldCount:2,expiredProofCount:1,insufficientLeadCount:1});
+ assert.deepEqual(partitionP7VerifiedProofClock([expired,lead],at).eligibleKeys,[]);
+ assert.deepEqual(partitionP7VerifiedProofClock([live],at).eligibleKeys,[live.key]);
+ assert.throws(()=>partitionP7VerifiedProofClock([live,live],at),/VERIFIED_PROOF_CLOCK_SCOPE/);
+ assert.throws(()=>partitionP7VerifiedProofClock([live,{...expired,proof:{...expired.proof,issuedAtUtc:"2026-12-11T06:01:00.000Z",validUntilUtc:"2026-12-11T06:05:00.000Z"}}],at),/VERIFIED_PROOF_CLOCK_SCOPE/);
+ assert.throws(()=>partitionP7VerifiedProofClock([{...live,proof:{...live.proof,validUntilUtc:"2026-12-11T06:31:00.000Z"}}],at),/VERIFIED_PROOF_CLOCK_SCOPE/);
+ assert.throws(()=>partitionP7VerifiedProofClock([live],"not a clock"),/DATABASE_CLOCK/);
+});

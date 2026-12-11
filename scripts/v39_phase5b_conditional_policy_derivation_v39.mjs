@@ -145,6 +145,13 @@ export function deriveP6ConditionalRuntimeEnvironment(env,target){
   return {env:out,maskValues:[],derived:false};
  }
  const activePreview=Boolean(active&&!staged&&custody&&(!env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION||env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION==="PREVIEW")&&env.P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64);
+ // A current custody inspection may authenticate the existing active recipe
+ // without repeating the historical commissioning input or staging a successor.
+ // Empty input is inspection only; partial or conflicting input remains a hold.
+ const activeCustodyOnly=Boolean(active&&!staged&&custody&&
+  (!env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION||env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION==="PREVIEW")&&
+  !env.P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64&&!env.P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256&&
+  !env.P6_PHASE5B_CONDITIONAL_EXPECTED_CANDIDATE_SHA256&&!env.P6_PHASE5B_CONDITIONAL_REVIEW_PROTOCOL_SHA256);
  const successorStage=Boolean(active&&staged&&custody&&env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION===STAGED);
  const selectedActive=Boolean(active&&!staged);
  if(active&&staged&&!successorStage||legacy||
@@ -152,7 +159,7 @@ export function deriveP6ConditionalRuntimeEnvironment(env,target){
     env.GITHUB_RUN_ATTEMPT!=="1"||!C.test(env.GITHUB_SHA??"")||env.GITHUB_SHA!==env.P6_PHASE5B_DERIVATION_EXECUTABLE_SHA)
   hold("DERIVATION_RUNTIME_SCOPE");
  if(staged&&(!custody||env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION!==STAGED)||
-    active&&custody&&env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION!==ACTIVE&&!activePreview&&!successorStage||
+    active&&custody&&env.P6_PHASE5B_CONDITIONAL_INSTALL_ACTION!==ACTIVE&&!activePreview&&!activeCustodyOnly&&!successorStage||
     custody&&(env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_ACTOR!=="HKcode22")||
     env.P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN)
   hold("DERIVATION_RUNTIME_ACTION");
@@ -168,7 +175,7 @@ export function deriveP6ConditionalRuntimeEnvironment(env,target){
   if(kinds.some(k=>prior.recipe.commitments[k].predecessor!==a.recipe.commitments[k].predecessor)||
    prior.recipe.commitments.signing.successor!==a.recipe.commitments.signing.successor)hold("STANDALONE_SUCCESSOR_PREDECESSOR");
  }
- if(custody&&!activePreview&&(env.P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64!==a.reviewBase64||
+ if(custody&&!activePreview&&!activeCustodyOnly&&(env.P6_CONDITIONAL_COMMITMENT_REVIEW_BASE64!==a.reviewBase64||
     env.P6_CONDITIONAL_COMMITMENT_REVIEW_SHA256!==a.recipe?.reviewSha256||
     env.P6_PHASE5B_CONDITIONAL_EXPECTED_CANDIDATE_SHA256!==a.recipe?.candidateCommitmentSha256||
     env.P6_PHASE5B_CONDITIONAL_REVIEW_PROTOCOL_SHA256!==d.protocolSha256))
@@ -202,7 +209,7 @@ export function deriveP6ConditionalRuntimeEnvironment(env,target){
   const b64=next[k].toString("base64"),digest=hash(next[k]);
   digests[k]=digest;out[prefix+"_BASE64"]=b64;out[prefix+"_SHA256"]=digest;maskValues.push(b64,digest);
  }
- if(custody)out.P6_PHASE5B_DERIVATION_READBACK_MODE=selectedActive?"ACTIVE_RECIPE":"INACTIVE_RECIPE";
+ if(custody)out.P6_PHASE5B_DERIVATION_READBACK_MODE=activeCustodyOnly?"ACTIVE_RECIPE_CUSTODY_ONLY":selectedActive?"ACTIVE_RECIPE":"INACTIVE_RECIPE";
  if(target===FULL){
   const composite=(side,digests)=>hash(JSON.stringify({schema:"v39.phase5b.custody-"+side+"-commitment.v1",...digests}));
   if(composite("base",base)!==a.recipe.basePolicyCommitmentSha256||

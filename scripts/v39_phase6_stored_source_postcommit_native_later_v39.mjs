@@ -540,6 +540,9 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
       const attached=await resolveP7ConditionalPublicationPage({pool,scope,requestedFlightIds:reviewedIds,reviewWire,
        reviewAuthority:{expectedReviewerFingerprintSha256:fp,reviewerPublicKeyPem:publicKeyPem,expectedReviewedCodeSha:t.reviewedCodeSha,forbiddenSignerFingerprints:forbidden},
        env,port:phase7ProofPort,readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString(),forbiddenSignerFingerprints:forbidden});
+      if(attached===null){report.conditionalHeldCount+=reviewedIds.length;continue;}
+      report.conditionalHeldCount+=attached.proofClockHeldCount;
+      report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
       const fresh=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});
       const unsigned=buildP6ConditionalT24RegistryProposal({trust,current:fresh,sourceRegistryPath:handoff.privateSourceRegistryPath,
        sourceRegistrySha256:handoff.privateOriginalDossier.sourceDayRegistrySha256,packets:attached.privateAttachedPackets,sourceExpiresAtUtc:attached.privateSourceExpiresAtUtc});
@@ -597,8 +600,12 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
       reviewAuthority:{expectedReviewerFingerprintSha256:authority.fp,reviewerPublicKeyPem:authority.publicKeyPem,expectedReviewedCodeSha:t.reviewedCodeSha,
        forbiddenSignerFingerprints:forbidden,...(authority.scope.independentlyApprovedStandaloneProtocolSha256?{independentlyApprovedStandaloneProtocolSha256:authority.scope.independentlyApprovedStandaloneProtocolSha256}:{})},
       env,port:phase7ProofPort,readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString(),forbiddenSignerFingerprints:forbidden});
+     if(attached===null){report.conditionalHeldCount+=reviewedIds.length;continue;}
+     report.conditionalHeldCount+=attached.proofClockHeldCount;
+     report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
+     report.conditionalStandaloneReceiptDeferredCount=(report.conditionalStandaloneReceiptDeferredCount??0)+attached.standaloneReceiptDeferredCount;
      const fresh=await readCurrent(reader,t,handoff.runDayIndex),planned=planP6ConditionalLaterAppendScope(handoff,scope,fresh,x,i+1,attached.privateSourceExpiresAtUtc);
-     if(!planned){report.conditionalHeldCount+=reviewedIds.length;continue;}
+     if(!planned){report.conditionalHeldCount+=attached.packetCount;continue;}
      const signed=signP6DelegatedConditionalLaterRegistry({page:attached,sourceRegistryBytes:planned.sourceRegistryBytes,sourceRegistry:planned.sourceRegistry,
       authority:x.authority,scope:planned.scope});
      failureStage="CONDITIONAL_LATER_PUBLISH";

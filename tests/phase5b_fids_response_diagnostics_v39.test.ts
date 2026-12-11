@@ -132,3 +132,49 @@ it("T111 incomplete streaming response cannot bind a partial JSON body",async()=
  expect(await fetchFidsAirport("WSSS","2026-11-25T00:00","2026-11-25T02:00",{direction:"Departure",strictDepartureList:true,onePhysicalAttemptOnly:true,budgetOwner:{reserve},fetchImpl,onResponseDiagnostic:x=>seen.push(x)})).toBeNull();
  expect(seen).toEqual(["BODY_READ_FAILED"]);expect(reserve).toHaveBeenCalledTimes(1);expect(fetchImpl).toHaveBeenCalledTimes(1);
 });
+
+// Follow-on F017/F026: rejected bodies must not keep a paid child alive or
+// block the existing nonpaid preservation step on stream cancellation.
+it("rejected one-GET response bodies are aborted and cancellation cannot delay completion",async()=>{
+ for(const [status,length] of [[302,null],[429,null],[503,null],[206,null],[200,"4194305"]] as const){
+  const reserve=vi.fn(async()=> "a".repeat(64)),sleepImpl=vi.fn(async()=>undefined);
+  const cancel=vi.fn(()=>new Promise<void>(()=>{}));
+  let signal:AbortSignal|null|undefined;
+  const fetchImpl=vi.fn(async(_input:RequestInfo|URL,init?:RequestInit)=>{
+   signal=init?.signal;
+   const headers:Record<string,string>={};
+   if(length!==null)headers["content-length"]=length;
+   if(status===302)headers.Location="https://invalid.example/never-follow";
+   return new Response(new ReadableStream<Uint8Array>({cancel}),{status,headers});
+  });
+  expect(await fetchFidsAirport("WSSS","2026-11-25T00:00","2026-11-25T02:00",{
+   direction:"Departure",strictDepartureList:true,onePhysicalAttemptOnly:true,budgetOwner:{reserve},fetchImpl,sleepImpl
+  })).toBeNull();
+  expect(signal?.aborted).toBe(true);expect(cancel).toHaveBeenCalledTimes(1);
+  expect(reserve).toHaveBeenCalledTimes(1);expect(fetchImpl).toHaveBeenCalledTimes(1);expect(sleepImpl).not.toHaveBeenCalled();
+ }
+},2000);
+it("oversize incremental response aborts without awaiting its cancellation; no partial body becomes an original",async()=>{
+ const reserve=vi.fn(async()=> "a".repeat(64)),seen:string[]=[];
+ const cancel=vi.fn(()=>new Promise<void>(()=>{}));
+ let signal:AbortSignal|null|undefined;
+ const fetchImpl=vi.fn(async(_input:RequestInfo|URL,init?:RequestInit)=>{
+  signal=init?.signal;
+  return new Response(new ReadableStream<Uint8Array>({start(c){c.enqueue(new Uint8Array(4194305));},cancel}),{status:200});
+ });
+ expect(await fetchFidsAirport("WSSS","2026-11-25T00:00","2026-11-25T02:00",{
+  direction:"Departure",strictDepartureList:true,onePhysicalAttemptOnly:true,budgetOwner:{reserve},fetchImpl,onResponseDiagnostic:x=>seen.push(x)
+ })).toBeNull();
+ expect(seen).toEqual(["BODY_TOO_LARGE"]);expect(signal?.aborted).toBe(true);
+ expect(cancel).toHaveBeenCalledTimes(1);expect(reserve).toHaveBeenCalledTimes(1);expect(fetchImpl).toHaveBeenCalledTimes(1);
+},2000);
+it("complete valid SOURCE response retains original bytes and never aborts before body consumption",async()=>{
+ let signal:AbortSignal|null|undefined;
+ const reserve=vi.fn(async()=> "a".repeat(64)),fetchImpl=vi.fn(async(_input:RequestInfo|URL,init?:RequestInit)=>{
+  signal=init?.signal;return new Response('{"departures":[]}',{status:200});
+ });
+ expect((await fetchFidsAirport("WSSS","2026-11-25T00:00","2026-11-25T02:00",{
+  direction:"Departure",strictDepartureList:true,onePhysicalAttemptOnly:true,budgetOwner:{reserve},fetchImpl
+ }))?.departures).toEqual([]);
+ expect(signal?.aborted).toBe(false);expect(reserve).toHaveBeenCalledTimes(1);expect(fetchImpl).toHaveBeenCalledTimes(1);
+});
