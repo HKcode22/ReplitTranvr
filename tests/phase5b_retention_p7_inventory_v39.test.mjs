@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {project,projectNearExpiryRows,readInventory,readNativeShapeInventory,projectStudyPreservationRows} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
+import {project,projectNearExpiryRows,readInventory,readNativeShapeInventory,projectStudyPreservationRows,projectPrivateRetentionBoundaries,readPrivateRetentionBoundaryInventory,PRIVATE_RETENTION_BOUNDARY_SQL} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
 const row={"run_day_index":2,"horizon":"T-6h","bindings":44,"timely_bindings":44,"live_payloads":0,"expired_metadata_only":44,"other_custody":0,"historical_members":500,"linked_pre_rows":0,"cutoff_safe_pre_rows":0},b={"rows":0,"unexpired":0,"links":0,"policies":1},at="2026-11-27T08:41:46.236Z";
 test("T114 expired original metadata remains an acquisition, not a retained PRE",()=>{
  const x=project([row],[],b,at);
@@ -119,4 +119,36 @@ test("S008/S011 T114 both metadata audits share bounded timeout and exact manife
   assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
   assert.equal(calls.length,5,"stop before scientific or private packet queries");
  }
+});
+
+const emptyBoundaryRows=()=>["PACKETS","INDEX_REVISIONS","INDEX_HEADS"].flatMap(lane=>["ACTIVE_STUDY","OTHER_MANIFEST"].map(scope=>({lane,scope,rows:0,due:0,next5:0,next15:0,next30:0,next60:0,later:0,earliest_boundary:null})));
+test("F015 private deadline forecast has disjoint bins, counts only and no deletion authority",()=>{
+ const rows=emptyBoundaryRows();
+ rows[0]={...rows[0],rows:4,due:1,next5:1,next15:1,later:1,earliest_boundary:new Date(at)};
+ rows[2]={...rows[2],rows:2,next15:1,next30:1,earliest_boundary:new Date(Date.parse(at)+900000)};
+ rows[4]={...rows[4],rows:1,next30:1,earliest_boundary:new Date(Date.parse(at)+900001)};
+ const q=projectPrivateRetentionBoundaries(rows,at);
+ assert.equal(q.cells[0].due,1);assert.equal(q.cells[0].rows,4);assert.equal(q.cells[4].next30,1);
+ assert.equal(q.earlyDeletionAuthorized,false);assert.equal(q.dependencySafetyCertified,false);
+ assert.equal(q.hardContentDeadlineClassificationCertified,false);assert.equal(q.databaseWrites,0);
+ assert.equal(q.headsSubsetOfRevisions,true);
+ for(const change of [r=>r.pop(),r=>r[1]=r[0],r=>r[0].rows++,r=>r[0].due=-1,r=>r[0].earliest_boundary=new Date(Date.parse(at)+1),r=>r[4].next30=2,r=>{r[4].rows=2;r[4].next30=2},r=>r[1].earliest_boundary=at]){
+  const copy=structuredClone(rows);change(copy);assert.throws(()=>projectPrivateRetentionBoundaries(copy,at),/PRIVATE_RETENTION_BOUNDARY_COUNTS/);
+ }
+});
+test("F015 deadline forecast reuses owner-only read snapshot and emits no content/identity or writes",async()=>{
+ const calls=[];const manifest="a".repeat(64);
+ const c={async query(sql,args){calls.push({sql,args});
+  if(sql.startsWith("SELECT current_database"))return {rows:[{db:true,owner:true,login:true,primary:true,ro:true,at:new Date(at)}]};
+  if(sql.startsWith("SELECT manifest_sha256"))return {rows:[{manifest_sha256:manifest}]};
+  if(sql===PRIVATE_RETENTION_BOUNDARY_SQL){assert.deepEqual(args,[manifest]);return {rows:emptyBoundaryRows()};}
+  return {rows:[]};
+ }};
+ const q=await readPrivateRetentionBoundaryInventory(c);assert.equal(q.cells.length,6);
+ assert.equal(calls[0].sql,"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+ assert.equal(calls.at(-1).sql,"ROLLBACK");
+ assert.equal(JSON.stringify(q).includes(manifest),false);
+ assert.doesNotMatch(PRIVATE_RETENTION_BOUNDARY_SQL,/payload_bytes|review_wire_bytes|logical_path|\b(DELETE|INSERT|UPDATE|ALTER|GRANT)\b/i);
+ const lost={query:async(sql,args)=>{if(sql==="ROLLBACK")throw Error("fixture lost rollback");return c.query(sql,args);}};
+ await assert.rejects(()=>readPrivateRetentionBoundaryInventory(lost),/lost rollback/);
 });
