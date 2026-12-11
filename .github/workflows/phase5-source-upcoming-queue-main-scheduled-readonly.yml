@@ -1108,6 +1108,9 @@ jobs:
       - name: Parent outcome ACKNOWLEDGED_NOT_PAID_RECEIPT
         if: ${{ steps.parent_tick_outcome.outputs.parent_disposition == 'ACKNOWLEDGED_NOT_PAID_RECEIPT' }}
         run: echo 'ACKNOWLEDGED_NOT_PAID_RECEIPT'
+      - name: Parent partial MISSING_EVIDENCE
+        if: ${{ steps.parent_tick_outcome.outputs.parent_partial_missing_evidence == 'true' }}
+        run: echo 'PARTIAL_MISSING_EVIDENCE'
 
   separately-authorized-current-private-post-children:
     environment: phase6-protected-runtime
@@ -1220,6 +1223,9 @@ jobs:
       - name: Parent outcome ACKNOWLEDGED_NOT_PAID_RECEIPT
         if: ${{ steps.parent_tick_outcome.outputs.parent_disposition == 'ACKNOWLEDGED_NOT_PAID_RECEIPT' }}
         run: echo 'ACKNOWLEDGED_NOT_PAID_RECEIPT'
+      - name: Parent partial MISSING_EVIDENCE
+        if: ${{ steps.parent_tick_outcome.outputs.parent_partial_missing_evidence == 'true' }}
+        run: echo 'PARTIAL_MISSING_EVIDENCE'
 
   separately-authorized-native-post-producer:
     environment: phase6-protected-runtime

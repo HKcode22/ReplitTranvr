@@ -522,6 +522,13 @@ test("new independent wake: a red mixed SOURCE/POST parent reports only the actu
  const x=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:obs},arm,async()=>{throw Error("unexpected read")});
  assert.deepEqual(x.incidents.filter(i=>i.lane==="SOURCE").map(i=>i.job),["separately-authorized-native-post-producer"]);
  assert.equal(x.incidents.find(i=>i.job==="separately-authorized-native-post-producer").affectedRoute,"POST");
+ // One valid sibling ACK must not hide the missing signed-day warning.
+ const partial=structuredClone(obs);
+ const post=partial.SOURCE.jobs.find(j=>j.name==="separately-authorized-current-private-post-children");
+ post.steps.push({name:"Parent outcome ACKNOWLEDGED_NOT_PAID_RECEIPT",status:"completed",conclusion:"success"},
+  {name:"Parent partial MISSING_EVIDENCE",status:"completed",conclusion:"success"});
+ const mixed=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:partial},arm,async()=>{throw Error("unexpected read")});
+ assert(mixed.incidents.some(i=>i.job===post.name&&i.affectedRoute==="POST"&&i.reason==="PARENT_REPORTED_HOLD_OR_MISSING_EVIDENCE"));
  assert(x.incidents.some(i=>i.lane==="PRE"));
  assert.equal(report.controllerStates.find(x=>x.lane==="SOURCE").state,"SCHEDULE_OBSERVATION_STALE");
  assert.equal(x.flightCollectionVerified,false);

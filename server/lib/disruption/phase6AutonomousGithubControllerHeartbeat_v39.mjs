@@ -619,7 +619,7 @@ export async function observeP6IndependentDispatches(report,env,readGithub,{cloc
     if(jobs.some(j=>j.steps?.some?.(s=>s.status==="completed"&&
       !["success","skipped"].includes(s.conclusion))))continue;
     // An earlier reported SOURCE HOLD must not disappear on a metadata retry.
-    if(o.jobs.some(j=>j.steps?.some?.(s=>["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE"].includes(s.name)&&
+    if(o.jobs.some(j=>j.steps?.some?.(s=>["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE","Parent partial MISSING_EVIDENCE"].includes(s.name)&&
       s.status==="completed"&&s.conclusion==="success")))continue;
     o.jobs=jobs;
     o.stepEvidenceRecheck="SAME_RUN_STEP_EVIDENCE_RECOVERED";
@@ -755,7 +755,7 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
        !p6RequiredStepExecuted(job,step)){
       add("INDEPENDENT_WORKER_FAILED_SKIPPED_OR_UNVERIFIED");continue;
      }
-     if(lane==="SOURCE"&&job.steps?.some(s=>["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE"].includes(s.name)&&s.status==="completed"&&s.conclusion==="success"))
+     if(lane==="SOURCE"&&job.steps?.some(s=>["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE","Parent partial MISSING_EVIDENCE"].includes(s.name)&&s.status==="completed"&&s.conclusion==="success"))
       add("PARENT_REPORTED_HOLD_OR_MISSING_EVIDENCE");
     }
     continue;
@@ -796,7 +796,7 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
      add("EXPECTED_WORKER_SKIPPED_FAILED_OR_UNVERIFIED",name);continue;
     }
     if(lane==="SOURCE"&&Array.isArray(jobs[0].steps)&&jobs[0].steps.some(s=>
-      ["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE"].includes(s.name)&&s.status==="completed"&&s.conclusion==="success"))
+      ["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE","Parent partial MISSING_EVIDENCE"].includes(s.name)&&s.status==="completed"&&s.conclusion==="success"))
       add("PARENT_REPORTED_HOLD_OR_MISSING_EVIDENCE",name);
    }
   }
