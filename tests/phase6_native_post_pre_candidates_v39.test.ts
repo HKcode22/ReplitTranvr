@@ -348,7 +348,7 @@ describe("bounded actual PRE metadata scheduler",()=>{
   const r=await executeP6PostProducerTick(scan,async()=>{calls++;return {status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST",providerCalls:0,phase6PaidGo:false};});
   expect(r).toMatchObject({attemptedQueries:1,verified:0,noEligible:1,sourceLifetimeInsufficient:2,phase6PaidGo:false});
   expect(calls).toBe(1);
-  expect(()=>chooseP6NativePostWindowHints([expire(1,"T-6h","unknown")],[],policy,at)).toThrow("NONCANONICAL_UTC");
+  expect(()=>chooseP6NativePostWindowHints([expire(1,"T-6h","unknown")],[],policy,at)).toThrow("INVALID_UTC");
  });
  it("unknown writer error aborts tick with no automatic retry, STOP gate requires approval before DB",async()=>{
   const scan=chooseP6NativePostWindowHints([hint(1),hint(2,"T-90m")],[],policy,at);let calls=0;

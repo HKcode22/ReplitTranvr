@@ -422,6 +422,7 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock){
   if(!h||!H.test(h.queryDigestSha256??"")||!["T-24h","T-6h","T-90m"].includes(h.horizon)||
      !/^[A-Z]{4}$/.test(h.airportIcao??"")||!Number.isSafeInteger(h.committedPreHintCount)||h.committedPreHintCount<1||
      utc(h.fromUtc)>=utc(h.toUtc))hold("INVALID_POST_HINT");
+  const sourceExpiry=utc(h.latestBoundSourceExpiryUtc);
   const k=key(h);
   if(used.has(k)){already++;continue;}
   const start=utc(h.toUtc)+policy.followupAfterPartitionEndSeconds*1000,end=start+policy.dispatchWindowSeconds*1000;
@@ -433,7 +434,7 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock){
   // The MAX across the exact same-query PRE hint join is only an upper bound:
   // if even it fails, no member can pass. Passing this test is NOT eligibility.
   // No original/source/index lifetime is extended, and peers remain available.
-  if(utc(h.latestBoundSourceExpiryUtc)<=end){sourceLifetimeInsufficient++;continue;}
+  if(sourceExpiry<=end){sourceLifetimeInsufficient++;continue;}
   const g=groups.get(k)??{k,start,end,hints:[]};g.hints.push(h);groups.set(k,g);
  }
  const priority={"T-90m":0,"T-6h":1,"T-24h":2},tick=Math.floor(now/600000);
