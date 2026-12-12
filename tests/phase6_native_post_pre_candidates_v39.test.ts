@@ -419,22 +419,44 @@ describe("bounded actual PRE metadata scheduler",()=>{
  it("reads one bounded real-role-shaped metadata query, rejects unlisted digests, never writes",async()=>{
   const f=fixture(),queryDigests=[h("1")],calls:string[]=[];
   const row={query_digest:queryDigests[0],horizon:"T-24h",airport_icao:"WSSS",service_window_start_utc:"2027-02-10T11:00:00.000Z",
-   service_window_end_utc:"2027-02-10T12:00:00.000Z",n:4,latest_bound_source_expiry:"2027-02-10T15:00:00.000Z"};
+   service_window_end_utc:"2027-02-10T12:00:00.000Z",n:4,conditional_t6_n:0,latest_bound_source_expiry:"2027-02-10T15:00:00.000Z"};
   const pool={connect:async()=>({query:async(sql:string,args:any[])=>{
    calls.push(sql);
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",
     db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
-   if(sql.startsWith("SELECT q.query_digest")){expect(sql).toContain("s.flight_instance_id NOT LIKE 'leg:g5a:%'");expect(sql).toContain("max(b.source_expires_at_utc) AS latest_bound_source_expiry");expect(args).toContain(queryDigests);return {rowCount:1,rows:[row]};}
+   if(sql.startsWith("SELECT q.query_digest")){expect(sql).toContain("s.flight_instance_id NOT LIKE 'leg:g5a:%'");expect(sql).toContain("max(b.source_expires_at_utc) FILTER (WHERE s.flight_instance_id NOT LIKE 'leg:g5a:%') AS latest_bound_source_expiry");expect(sql).toContain("AS conditional_t6_n");expect(args).toContain(queryDigests);return {rowCount:1,rows:[row]};}
    return {rowCount:0,rows:[]};},release:()=>calls.push("RELEASE")})};
   const args={sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")};
   const result=await readP6PostSourceQueryHints(args);
-  expect(result).toMatchObject({hintCount:1,providerCalls:0,databaseWrites:0});
+  expect(result).toMatchObject({hintCount:1,conditionalT6QueryHintCount:0,conditionalT6SnapshotHintCount:0,providerCalls:0,databaseWrites:0});
   expect(result.privateHints[0].latestBoundSourceExpiryUtc).toBe(row.latest_bound_source_expiry);
   expect(JSON.stringify(result)).not.toContain(row.latest_bound_source_expiry);
   expect(calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
   expect(calls.filter(s=>s.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
   row.query_digest=h("2");
   await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
+ });
+ it("F042: report retained conditional T6 metadata in the same read without native admission or lifetime borrowing",async()=>{
+  const f=fixture(),queryDigests=[h("1"),h("2")],calls:string[]=[];
+  const base={horizon:"T-6h",airport_icao:"WSSS",service_window_start_utc:"2027-02-10T11:00:00.000Z",service_window_end_utc:"2027-02-10T12:00:00.000Z"};
+  const rows:any[]=[{...base,query_digest:queryDigests[0],n:0,conditional_t6_n:7,latest_bound_source_expiry:null},
+   {...base,query_digest:queryDigests[1],n:2,conditional_t6_n:3,latest_bound_source_expiry:"2027-02-10T12:40:00.000Z"}];
+  const pool={connect:async()=>({query:async(sql:string)=>{
+   calls.push(sql);
+   if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
+   if(sql.startsWith("SELECT q.query_digest"))return {rowCount:rows.length,rows};
+   return {rowCount:0,rows:[]};},release:()=>{}})};
+  const args={sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")};
+  const got=await readP6PostSourceQueryHints(args);
+  expect(got).toMatchObject({hintCount:1,conditionalT6QueryHintCount:2,conditionalT6SnapshotHintCount:10,providerCalls:0,databaseWrites:0,phase6PaidGo:false});
+  expect(got.privateHints).toHaveLength(1);expect(got.privateHints[0]).toMatchObject({queryDigestSha256:queryDigests[1],committedPreHintCount:2,latestBoundSourceExpiryUtc:rows[1].latest_bound_source_expiry});
+  expect(JSON.stringify(got)).not.toContain(queryDigests[0]);expect(JSON.stringify(got)).not.toContain("WSSS");
+  expect(calls.filter(s=>s.startsWith("SELECT q.query_digest"))).toHaveLength(1);expect(calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+  const scan=chooseP6NativePostWindowHints(got.privateHints.map((x:any)=>({...x,signedDayPostUpperBoundUtc:"2027-02-10T15:00:00.000Z",signedDayExistingHardLatestUtc:"2027-02-10T12:00:00.000Z"})),[],policy,at);
+  expect(scan.dueWindowCount).toBe(0);expect(scan.sourceLifetimeInsufficient).toBe(1);
+  rows[0].horizon="T-90m";await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
+  rows[0].horizon="T-6h";rows[0].latest_bound_source_expiry="2027-02-10T15:00:00.000Z";await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
+  rows[0].latest_bound_source_expiry=null;delete rows[0].conditional_t6_n;await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
  });
  it("T103/F048 native metadata hint reader shares exactly one cleanup on success, lost BEGIN, failed read and lost ROLLBACK",async()=>{
   for(const failAt of ["none","BEGIN","SET LOCAL","SELECT q.query_digest"])for(const rollbackFails of [false,true]){
