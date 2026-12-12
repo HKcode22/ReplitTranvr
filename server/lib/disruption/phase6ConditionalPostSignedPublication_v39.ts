@@ -45,17 +45,42 @@ function exactPreEntry(current:any,query:string,packetSha:string){
  }
  if(matches.length!==1)hold("EXACT_SIGNED_PRE_ENTRY");return matches[0];
 }
-async function readExactPre(client:any,trust:any,found:any,expectedSha:string){
+type ExactPreRead={status:"RETAINED";bytes:Buffer;expiresAtUtc:string;observedDbClockUtc:string}|
+ {status:"EXPIRED_NO_USE";expiresAtUtc:string;observedDbClockUtc:string};
+// The same restricted snapshot and exact signed entry are mandatory. A
+// positively expired row is missing evidence, not a successful PRE read.
+// Do not transfer expired payload bytes merely to discover their expiry.
+export async function readP6ConditionalPostExactPre(client:any,trust:any,found:any,expectedSha:string):Promise<ExactPreRead>{
  return withP6DayEpochReadSnapshot(client,"packet",async()=>{
   const before=await readP6DayEpochRestrictedReaderClock(client,trust.expectedReaderSessionLogin);
-  const q=await client.query("SELECT kind,run_day_index,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,retention_not_after_utc,committed_at_utc,payload_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[found.f.filePath]);
+  const q=await client.query("WITH read_clock AS MATERIALIZED (SELECT clock_timestamp() AS at) "+
+   "SELECT p.kind,p.run_day_index,p.content_sha256,p.reviewed_code_sha,p.manifest_sha256,p.rights_sha256,p.retention_not_after_utc,p.committed_at_utc,"+
+   "read_clock.at AS packet_read_at,(p.retention_not_after_utc>read_clock.at) AS payload_read_allowed,"+
+   "CASE WHEN p.retention_not_after_utc>read_clock.at THEN p.payload_bytes ELSE NULL END AS payload_bytes "+
+   "FROM phase6_private.frozen_native_packet_v39 p CROSS JOIN read_clock WHERE p.logical_path=$1",[found.f.filePath]);
   const row=q.rows[0],clock=await readP6DayEpochRestrictedReaderClock(client,trust.expectedReaderSessionLogin);
-  if(q.rowCount!==1||row.kind!=="LATER_PRE_PACKET"||row.run_day_index!==found.entry.runDayIndex||row.content_sha256!==expectedSha||
+  const dbTime=(v:unknown)=>v instanceof Date?v.getTime():NaN;
+  const readAt=dbTime(row?.packet_read_at),expiry=dbTime(row?.retention_not_after_utc),committed=dbTime(row?.committed_at_utc);
+  if(q.rowCount!==1||q.rows.length!==1||row.kind!=="LATER_PRE_PACKET"||row.run_day_index!==found.entry.runDayIndex||row.content_sha256!==expectedSha||
    row.reviewed_code_sha!==trust.reviewedCodeSha||row.manifest_sha256!==trust.manifestSha256||row.rights_sha256!==trust.rightsSha256||
-   !Buffer.isBuffer(row.payload_bytes)||row.payload_bytes.length>70000||sha(row.payload_bytes)!==expectedSha||
-   !(row.retention_not_after_utc instanceof Date)||row.retention_not_after_utc.getTime()<=at(clock)||!(row.committed_at_utc instanceof Date)||row.committed_at_utc.getTime()>at(before)||
-   at(clock)<at(before)||at(clock)-at(before)>120000)hold("ACTUAL_RETAINED_PRE_PACKET");
-  return {bytes:row.payload_bytes as Buffer,expiresAtUtc:row.retention_not_after_utc.toISOString(),observedDbClockUtc:clock};
+   ![readAt,expiry,committed].every(Number.isFinite)||committed>at(before)||committed>=expiry||
+   readAt<at(before)||readAt>at(clock)||at(clock)-at(before)>120000||typeof row.payload_read_allowed!=="boolean")
+   return hold("ACTUAL_RETAINED_PRE_PACKET");
+  const common={expiresAtUtc:row.retention_not_after_utc.toISOString() as string,observedDbClockUtc:clock as string};
+  if(row.payload_read_allowed===false){
+   if(row.payload_bytes!==null||readAt<expiry)return hold("EXPIRED_PRE_METADATA_DRIFT");
+   return {status:"EXPIRED_NO_USE" as const,...common};
+  }
+  // SQL uses exact PostgreSQL time. JS millisecond precision can make
+  // equality conservative: at a crossed boundary discard, never use bytes.
+  if(readAt>expiry||!Buffer.isBuffer(row.payload_bytes)||row.payload_bytes.length>70000)
+   return hold("ACTUAL_RETAINED_PRE_PACKET");
+  if(at(clock)>=expiry){
+   row.payload_bytes.fill(0);
+   return {status:"EXPIRED_NO_USE" as const,...common};
+  }
+  if(sha(row.payload_bytes)!==expectedSha)return hold("ACTUAL_RETAINED_PRE_PACKET");
+  return {status:"RETAINED" as const,bytes:row.payload_bytes as Buffer,...common};
  },hold);
 }
 export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:any;page:any;current:any;authority:any;trust:any;githubRunId:string;prePacketExpiresAtUtc:string;
@@ -164,8 +189,8 @@ async function recoverP6ConditionalPostAppend(input:ConditionalPublicationInput,
  // Use the exact original receipt and task bytes, never the current
  // candidate ranking. Both routes reuse the actual restricted PRE reader.
  let actual:any;
- const found=exactPreEntry(current,sourceQuerySha256,binding.prePacketSha256),pre=await readExactPre(readerClient,trust,found,binding.prePacketSha256);
- if(at(pre.expiresAtUtc)<at(review.retentionNotAfterUtc))hold("EXISTING_QUERY_POST_PRE_RETENTION");
+ const found=exactPreEntry(current,sourceQuerySha256,binding.prePacketSha256),pre=await readP6ConditionalPostExactPre(readerClient,trust,found,binding.prePacketSha256);
+ if(pre.status!=="RETAINED"||at(pre.expiresAtUtc)<at(review.retentionNotAfterUtc))return hold("EXISTING_QUERY_POST_PRE_RETENTION");
  if(standalone){
   const b=readP6StandaloneT6PostBinding(packet,c,now,input.githubRunId);
   if(!pre.bytes.equals(b.prePacketBytes))hold("EXISTING_QUERY_POST_PRE_BYTES");
@@ -305,9 +330,14 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
    }else await r.preflight();
    current??=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
    if(current.index.redactedSummary.indexSha256!==page.privateIndexSha256)hold("CURRENT_DAY_CHANGED_BEFORE_REVIEW");
-   const found=exactPreEntry(current,sourceQuerySha256,selected.expectedPacketSha256),pre=await readExactPre(readerClient,trust,found,selected.expectedPacketSha256);
+   const found=exactPreEntry(current,sourceQuerySha256,selected.expectedPacketSha256),pre=await readP6ConditionalPostExactPre(readerClient,trust,found,selected.expectedPacketSha256);
    const readAt=at(pre.observedDbClockUtc),w=conditionalPostWindow(selected.expectedSelectedTNativeUtc,c.policy.requestPolicy);
    if(readAt<observed||readAt-observed>120000)hold("CANDIDATE_PACKET_READ_CLOCK");
+   if(pre.status==="EXPIRED_NO_USE"){
+    if(input.prePacketSha256)return hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+    remaining=remaining.filter((p:any)=>p.expectedPacketSha256!==selected.expectedPacketSha256);
+    continue;
+   }
    // The source audit is not the lifetime of this exact private Stage14
    // packet. A still-retained packet can expire before W plus the mandatory
    // margin. Do not let that verified, impossible anchor consume the query
