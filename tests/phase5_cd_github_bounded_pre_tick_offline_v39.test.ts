@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
+import * as stage14 from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
 import {classifyP6CurrentPreTaskFailure} from "../server/lib/disruption/phase6CurrentPreFailureDiagnostic_v39.mjs";
 import {
  verifyP5CdFrozenRoster,bindP5CdTaskToFrozenPermit,
@@ -270,17 +271,22 @@ describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
     return{rows:[{ok:true}]};
    throw Error("UNEXPECTED_SQL");
   }};
-  let connections=0;
-  const got=await runP5CdGithubPreTick(env(),{
-   db,pool:{connect:async()=>{connections++;throw Object.assign(new Error("synthetic-private-identity"),{code:"55P03"});}} as any,
-   packets:f.packetSet
-  },{owner:"ci-gh-worker-12",limit:1});
-  expect(got.results[0]).toMatchObject({result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:"STAGE14:DB_LOCK_UNAVAILABLE"});
-  expect(got.status).toBe("HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY");
-  expect(connections).toBe(1);
-  expect(JSON.stringify(got)).not.toContain("synthetic-private-identity");
-  expect(got.verified).toBe(0);
-  expect(seen).toHaveLength(3);
+  // Inject the failure at the existing writer boundary; do not change
+  // global protected process flags to manufacture a production admission.
+  const failed=vi.spyOn(stage14,"persistP5V0079SingleBoundFlightPre").mockRejectedValueOnce(
+   Object.assign(new Error("synthetic-private-identity"),{code:"55P03"}));
+  try{
+   const got=await runP5CdGithubPreTick(env(),{
+    db,pool:{connect:async()=>{throw Error("MUST_NOT_CONNECT")}} as any,
+    packets:f.packetSet
+   },{owner:"ci-gh-worker-12",limit:1});
+   expect(got.results[0]).toMatchObject({result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:"STAGE14:DB_LOCK_UNAVAILABLE"});
+   expect(got.status).toBe("HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY");
+   expect(failed).toHaveBeenCalledTimes(1);
+   expect(JSON.stringify(got)).not.toContain("synthetic-private-identity");
+   expect(got.verified).toBe(0);
+   expect(seen).toHaveLength(3);
+  }finally{failed.mockRestore();}
  });
 });
 
