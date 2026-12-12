@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readP6StoredDayEpochClaimOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
-import {chooseP6PostRoutes,selectP6PostDays,proveP6NoUncertainPostParent,admitP6StoredPostParent,runP6StoredPostParent,loadP6PostWindows} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
+import {chooseP6PostRoutes,selectP6PostDays,proveP6NoUncertainPostParent,admitP6StoredPostParent,runP6StoredPostParent,loadP6PostWindows,classifyP6StoredPostParentPacketTier} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
 const clock="2026-11-22T00:00:00.000Z";
 const digest=i=>i.toString(16).padStart(64,"0");
 const route=i=>({lane:"POST",runDayIndex:1,shardIndex:i,signedFrozenSha256:digest(i),notBeforeUtc:clock,hardLatestUtc:"2026-11-22T00:20:00.000Z"});
@@ -219,4 +219,21 @@ test("F042-20261211-01 restricted durable claim read is metadata only and not re
  await assert.rejects(run([{run_day_index:14,first_committed_at_utc:null}]),/CLAIM_CUSTODY_DRIFT/);
  await assert.rejects(run([{run_day_index:14,first_committed_at_utc:clock},{run_day_index:14,first_committed_at_utc:clock}]),/CLAIM_CUSTODY_DRIFT/);
  await assert.rejects(run([],{index_insert:true}),/NOT_RESTRICTED/);
+});
+
+test("F042: authenticated conditional and standalone tiers are not native automatic dispatch authority",async()=>{
+ const schema="v39.phase5.github-future-post-reviewed-release.v1";
+ assert.equal(classifyP6StoredPostParentPacketTier({schema,nativePostSourceBinding:{}}),"NATIVE");
+ assert.equal(classifyP6StoredPostParentPacketTier({schema,conditionalPostSourceBinding:{}}),"CONDITIONAL_MANUAL_ONLY");
+ assert.equal(classifyP6StoredPostParentPacketTier({schema,standaloneT6PostSourceBinding:{}}),"CONDITIONAL_MANUAL_ONLY");
+ assert.throws(()=>classifyP6StoredPostParentPacketTier({schema,nativePostSourceBinding:{},standaloneT6PostSourceBinding:{}}),/TIER_COLLISION/);
+ assert.throws(()=>classifyP6StoredPostParentPacketTier({schema,conditionalPostSourceBinding:{},standaloneT6PostSourceBinding:{}}),/TIER_COLLISION/);
+ assert.throws(()=>classifyP6StoredPostParentPacketTier({}),/TIER_DRIFT/);
+ const {env,posts,options}=fixture();
+ const result=await runP6StoredPostParent(env,{...options,verify:async(e,t,r,d)=>r.shardIndex===5?"CONDITIONAL_MANUAL_ONLY":options.verify(e,t,r,d)});
+ assert.equal(result.conditionalManualOnlyCount,1);assert.equal(result.unavailablePreOrLate,0);
+ assert.equal(result.acknowledgedGithubChildCount,4);assert.deepEqual(posts.map(p=>p.inputs.shard_index),["6","7","8","9"]);
+ const all=fixture();
+ const no=await runP6StoredPostParent(all.env,{...all.options,verify:async()=>"CONDITIONAL_MANUAL_ONLY"});
+ assert.equal(no.conditionalManualOnlyCount,5);assert.equal(no.acknowledgedGithubChildCount,0);assert.equal(all.posts.length,0);
 });

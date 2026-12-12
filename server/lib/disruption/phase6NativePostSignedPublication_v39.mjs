@@ -417,12 +417,12 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock){
     !Number.isSafeInteger(policy?.followupAfterPartitionEndSeconds)||!Number.isSafeInteger(policy?.dispatchWindowSeconds))
   hold("POST_HINT_SELECTION_BOUND");
  const now=utc(clock),key=x=>[x.airportIcao,x.fromUtc,x.toUtc].join("|"),used=new Set(indexed.map(key)),groups=new Map();
- let late=0,notYet=0,already=0,crossUtc=0,sourceLifetimeInsufficient=0;
+ let late=0,notYet=0,already=0,crossUtc=0,sourceLifetimeInsufficient=0,signedDayLifetimeInsufficient=0;
  for(const h of hints){
   if(!h||!H.test(h.queryDigestSha256??"")||!["T-24h","T-6h","T-90m"].includes(h.horizon)||
      !/^[A-Z]{4}$/.test(h.airportIcao??"")||!Number.isSafeInteger(h.committedPreHintCount)||h.committedPreHintCount<1||
      utc(h.fromUtc)>=utc(h.toUtc))hold("INVALID_POST_HINT");
-  const sourceExpiry=utc(h.latestBoundSourceExpiryUtc);
+  const sourceExpiry=utc(h.latestBoundSourceExpiryUtc),dayUpper=utc(h.signedDayPostUpperBoundUtc),existingLatest=utc(h.signedDayExistingHardLatestUtc);
   const k=key(h);
   if(used.has(k)){already++;continue;}
   const start=utc(h.toUtc)+policy.followupAfterPartitionEndSeconds*1000,end=start+policy.dispatchWindowSeconds*1000;
@@ -435,6 +435,11 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock){
   // if even it fails, no member can pass. Passing this test is NOT eligibility.
   // No original/source/index lifetime is extended, and peers remain available.
   if(sourceExpiry<=end){sourceLifetimeInsufficient++;continue;}
+  // Same necessary conditions as the exact packet builder: the immutable
+  // day review and all already signed route windows must fit its successor.
+  // Exclude provably impossible candidates before the bounded per-tick cap.
+  const upper=Math.min(sourceExpiry,dayUpper);
+  if(end>=upper||existingLatest>upper){signedDayLifetimeInsufficient++;continue;}
   const g=groups.get(k)??{k,start,end,hints:[]};g.hints.push(h);groups.set(k,g);
  }
  const priority={"T-90m":0,"T-6h":1,"T-24h":2},tick=Math.floor(now/600000);
@@ -449,7 +454,7 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock){
   return {...g,hints:[hs[0],...rotated.slice(0,2)]};
  });
  return Object.freeze(Object.defineProperty({status:"BOUNDED_POST_WINDOW_HINT_SELECTION",dueWindowCount:ordered.length,
-  deferredWindowCount:Math.max(0,ordered.length-4),late,notYet,already,crossUtc,sourceLifetimeInsufficient,providerCalls:0,phase6PaidGo:false},
+  deferredWindowCount:Math.max(0,ordered.length-4),late,notYet,already,crossUtc,sourceLifetimeInsufficient,signedDayLifetimeInsufficient,providerCalls:0,phase6PaidGo:false},
   "privateWindows",{value:Object.freeze(privateWindows.slice(0,4))}));
 }
 export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trust,authority,runDayIndices,clock}){
@@ -461,7 +466,9 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
  for(const n of runDayIndices){
   let x;try{x=await current(readerClient,trust,n);}
   catch(e){if(e?.message==="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"){missingDays++;missingDayIndices.push(n);continue;}throw e;}
-  const h=checkCurrent(x,trust,n),digests=new Set();
+  const h=checkCurrent(x,trust,n),digests=new Set(),review=x.day.wire.review;
+  const signedDayPostUpperBoundUtc=iso(Math.min(utc(review.retentionNotAfterUtc),utc(review.validUntilUtc),utc(p.validUntilUtc)));
+  const signedDayExistingHardLatestUtc=iso(Math.max(...h.entries.map(e=>utc(e.hardLatestUtc))));
   for(const e of h.entries){
    const b=x.index.getFrozen(e.filePath);
    if(!Buffer.isBuffer(b)||hash(b)!==e.fileSha256)hold("SCHEDULER_INDEX_BYTES_DRIFT");
@@ -483,7 +490,10 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
    const read=await readP6PostSourceQueryHints({sourcePool,trust,runDayIndex:n,queryDigests:[...digests],frameSha256:p.reviewedFrameSha256});
    if(utc(read.observedDbClockUtc)<at||utc(read.observedDbClockUtc)-at>120000)
     hold("POST_SCHEDULER_SCAN_CLOCK_DRIFT");
-   hints.push(...read.privateHints);
+   // These bounds come from the SAME authenticated current index, not from
+   // a new caller-supplied lifetime or relaxed policy. Final publication
+   // still rereads the current index, original and exact anchor.
+   hints.push(...read.privateHints.map(hint=>({...hint,signedDayPostUpperBoundUtc,signedDayExistingHardLatestUtc})));
   }
  }
  const out=chooseP6NativePostWindowHints(hints,indexed,p,clock);

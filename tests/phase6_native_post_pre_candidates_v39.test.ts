@@ -323,7 +323,8 @@ describe("T24-only native POST selection",()=>{
 describe("bounded actual PRE metadata scheduler",()=>{
  const at="2027-02-10T11:30:00.000Z",policy={followupAfterPartitionEndSeconds:1800,dispatchWindowSeconds:1200};
  const hint=(i:number,horizon="T-6h",icao="WSSS")=>({queryDigestSha256:h(String(i)),horizon,airportIcao:icao,runDayIndex:1,
-  fromUtc:"2027-02-10T11:00:00.000Z",toUtc:"2027-02-10T12:00:00.000Z",committedPreHintCount:10,latestBoundSourceExpiryUtc:"2027-02-10T15:00:00.000Z"});
+  fromUtc:"2027-02-10T11:00:00.000Z",toUtc:"2027-02-10T12:00:00.000Z",committedPreHintCount:10,latestBoundSourceExpiryUtc:"2027-02-10T15:00:00.000Z",
+  signedDayPostUpperBoundUtc:"2027-02-10T15:00:00.000Z",signedDayExistingHardLatestUtc:"2027-02-10T12:00:00.000Z"});
  it("one physical window with actual fallback from recent PRE horizons and an earlier T24",async()=>{
   const scan=chooseP6NativePostWindowHints([hint(1,"T-24h"),hint(2,"T-6h"),hint(3,"T-90m")],[],policy,at);
   expect(scan.dueWindowCount).toBe(1);expect(scan.privateWindows[0].hints[0].horizon).toBe("T-90m");
@@ -349,6 +350,23 @@ describe("bounded actual PRE metadata scheduler",()=>{
   expect(r).toMatchObject({attemptedQueries:1,verified:0,noEligible:1,sourceLifetimeInsufficient:2,phase6PaidGo:false});
   expect(calls).toBe(1);
   expect(()=>chooseP6NativePostWindowHints([expire(1,"T-6h","unknown")],[],policy,at)).toThrow("INVALID_UTC");
+ });
+ it("F042: signed-day expiry or existing-route conflicts cannot consume the bounded native planning slots",async()=>{
+  const impossible={...hint(1,"T-90m"),signedDayPostUpperBoundUtc:"2027-02-10T12:50:00.000Z"};
+  const conflicts={...hint(2,"T-6h"),signedDayExistingHardLatestUtc:"2027-02-10T15:00:00.001Z"};
+  const viable={...hint(3,"T-24h"),signedDayPostUpperBoundUtc:"2027-02-10T12:50:00.001Z",
+   signedDayExistingHardLatestUtc:"2027-02-10T12:50:00.001Z"};
+  const scan=chooseP6NativePostWindowHints([impossible,conflicts,viable],[],policy,at);
+  expect(scan.signedDayLifetimeInsufficient).toBe(2);expect(scan.dueWindowCount).toBe(1);
+  expect(scan.privateWindows[0].hints.map((x:any)=>x.queryDigestSha256)).toEqual([viable.queryDigestSha256]);
+  expect(JSON.stringify(scan)).not.toContain(viable.signedDayPostUpperBoundUtc);
+  const no=chooseP6NativePostWindowHints([impossible,conflicts],[],policy,at);
+  expect(no.dueWindowCount).toBe(0);expect(no.signedDayLifetimeInsufficient).toBe(2);
+  let calls=0;const out=await executeP6PostProducerTick(scan,async()=>{calls++;return {status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST",providerCalls:0,phase6PaidGo:false};});
+  expect(calls).toBe(1);expect(out.signedDayLifetimeInsufficient).toBe(2);expect(out.verified).toBe(0);
+  for(const k of ["signedDayPostUpperBoundUtc","signedDayExistingHardLatestUtc"]) {
+   expect(()=>chooseP6NativePostWindowHints([{...viable,[k]:undefined}],[],policy,at)).toThrow("INVALID_UTC");
+  }
  });
  it("unknown writer error aborts tick with no automatic retry, STOP gate requires approval before DB",async()=>{
   const scan=chooseP6NativePostWindowHints([hint(1),hint(2,"T-90m")],[],policy,at);let calls=0;

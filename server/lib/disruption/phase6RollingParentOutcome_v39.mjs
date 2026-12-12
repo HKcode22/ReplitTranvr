@@ -19,15 +19,21 @@ const rules={
   ack:["BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS"],cap:4
  }
 };
+function hasMissingEvidence(lane,r){
+ const manual=r?.conditionalManualOnlyCount??0;
+ if(!Number.isSafeInteger(manual)||manual<0||manual>12||lane!=="POST"&&manual!==0)hold();
+ return (r.unavailableSelectedDayCount??0)>0||(r.unavailableDays??0)>0||manual>0;
+}
 export function classifyP6ParentOutcome(lane,r){
  const p=rules[lane],n=r?.acknowledgedGithubChildCount;
  if(!p||r?.providerCallsByParent!==0||r?.databaseWritesByParent!==0||
     r?.paidGetsCertifiedByParent!==0||r?.independentPaidChildAdmissionStillRequired!==true||
     !Number.isSafeInteger(n)||n<0||n>p.cap)hold();
+ const missing=hasMissingEvidence(lane,r);
  if(p.hold.includes(r.status)||p.missing.includes(r.status)||p.idle.includes(r.status)){
   if(n!==0)hold();
   if(p.hold.includes(r.status))return "SAFE_PREFLIGHT_HOLD";
-  if(p.missing.includes(r.status)||(r.unavailableSelectedDayCount??0)>0||(r.unavailableDays??0)>0)
+  if(p.missing.includes(r.status)||missing)
    return "MISSING_EVIDENCE";
   return "NO_DUE_WORK";
  }
@@ -36,7 +42,7 @@ export function classifyP6ParentOutcome(lane,r){
     new Set(r.acknowledgedGithubRunIds).size!==n||
     r.acknowledgedGithubRunIds.some(x=>!Number.isSafeInteger(x)||x<1))hold();
  if(n>0)return "ACKNOWLEDGED_NOT_PAID_RECEIPT";
- if((r.unavailableSelectedDayCount??0)>0||(r.unavailableDays??0)>0)return "MISSING_EVIDENCE";
+ if(missing)return "MISSING_EVIDENCE";
  return "NO_NEW_ACK";
 }
 export function writeP6ParentOutcome(lane,r,env=process.env,append=appendFileSync){
@@ -46,7 +52,7 @@ export function writeP6ParentOutcome(lane,r,env=process.env,append=appendFileSyn
   // Preserve the single primary outcome and exact child-ACK custody.
   // A positive ACK must not conceal missing evidence for another day.
   const partialMissing=disposition==="ACKNOWLEDGED_NOT_PAID_RECEIPT"&&
-   ((r.unavailableSelectedDayCount??0)>0||(r.unavailableDays??0)>0);
+   hasMissingEvidence(lane,r);
   append(env.GITHUB_OUTPUT,"parent_disposition="+disposition+"\n"+
    (partialMissing?"parent_partial_missing_evidence=true\n":""),"utf8");
  }

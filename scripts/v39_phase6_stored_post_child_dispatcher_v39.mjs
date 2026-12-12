@@ -195,6 +195,16 @@ async function observe(env,trust,windows){
   return {clock:finalClock,routes:filtered,unavailable,unavailableDayIndices,claimedUnavailableDayIndices,byDay};
  }finally{await c.end();}
 }
+// Conditional receipts have a different actual PRE contract and the
+// current reviewed request policy explicitly forbids automatic parent use.
+// Classify only after the exact signed packet has been authenticated. Never
+// send a conditional or standalone packet through the native verifier.
+export function classifyP6StoredPostParentPacketTier(packet){
+ if(!packet||packet.schema!=="v39.phase5.github-future-post-reviewed-release.v1")hold("POST_PACKET_TIER_DRIFT");
+ const native=packet.nativePostSourceBinding!==undefined,witnessed=packet.conditionalPostSourceBinding!==undefined,standalone=packet.standaloneT6PostSourceBinding!==undefined;
+ if(Number(native)+Number(witnessed)+Number(standalone)>1)hold("POST_PACKET_TIER_COLLISION");
+ return witnessed||standalone?"CONDITIONAL_MANUAL_ONLY":"NATIVE";
+}
 async function verifyCandidate(env,trust,route,day){
  const c=new pg.Client({connectionString:env.P6_PRIVATE_READER_DATABASE_URL,connectionTimeoutMillis:8000,query_timeout:25000});
  const z=day.handoff.redactedSummary;
@@ -224,6 +234,7 @@ async function verifyCandidate(env,trust,route,day){
   categoryBudgetSha256:env.V39_P5_POST_CATEGORY_BUDGET_SHA256,providerContractSha256:env.V39_P5_POST_PROVIDER_CONTRACT_SHA256,
   requestSha256:local.V39_P5_POST_REVIEWED_REQUEST_SHA256,requestContextSha256:local.V39_P5_POST_CONTEXT_SHA256,
   frameSha256:env.V39_P5_FRAME_HASH,providerPriceSha256:env.V39_P5_POST_PRICE_SHA256});
+ if(classifyP6StoredPostParentPacketTier(packet)==="CONDITIONAL_MANUAL_ONLY")return "CONDITIONAL_MANUAL_ONLY";
  let actual;
  try{actual=await readActualValidPreAndClock(env.V39_P5_SOURCE_DATABASE_URL,p,bound.sourceDigests);}
  catch(e){if(["REFUSED_P5_FUTURE_POST_V0083_NO_VALID_NATIVE_T_SOURCE_PRE_FOR_THIS_POST",
@@ -241,7 +252,7 @@ export async function runP6StoredPostParent(env,options={}){
  const fetcher=(url,init)=>(options.fetchImpl??fetch)(url,{...init,signal:AbortSignal.timeout(12000),redirect:"error"});
  const headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+env.GITHUB_TOKEN,"X-GitHub-Api-Version":"2022-11-28"};
  const now=options.now??Date.now,accepted=[],prepared=[];
- let scan,at,choice,oldIds,examined=0,unavailablePreOrLate=0;
+ let scan,at,choice,oldIds,examined=0,unavailablePreOrLate=0,conditionalManualOnlyCount=0;
  try{
  // Route and policy admission can refuse before any dispatch. Keep that
  // refusal inside the existing no-dispatch preflight boundary; the original
@@ -274,6 +285,7 @@ export async function runP6StoredPostParent(env,options={}){
   examined++;
   const p=await (options.verify??verifyCandidate)(env,trust,r,scan.byDay.get(r.runDayIndex));
   if(p===null){unavailablePreOrLate++;continue;}
+  if(p==="CONDITIONAL_MANUAL_ONLY"){conditionalManualOnlyCount++;continue;}
   if(p.inputs.post_packet_sha256!==r.signedFrozenSha256||Math.abs(now()-utc(p.clock))>120000||
      p.inputs.frozen_future_post_packet!=="PRIVATE_STORED"||p.inputs.private_transport!=="stored-current"||
      p.inputs.private_confirm!=="ONE_CURRENT_PRIVATE_POST_ORIGINAL_V0083_MAX_TWO_UNITS"||
@@ -308,7 +320,7 @@ export async function runP6StoredPostParent(env,options={}){
   accepted.push(id);
  }
  return summary("BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS",{acknowledgedGithubChildCount:accepted.length,
-  acknowledgedGithubRunIds:accepted,activeChildrenBefore:choice.active,examined,unavailablePreOrLate,
+  acknowledgedGithubRunIds:accepted,activeChildrenBefore:choice.active,examined,unavailablePreOrLate,conditionalManualOnlyCount,
   unsubmittedDueCount:choice.pendingCount,unavailableDays:scan.unavailable,unavailableDayIndices:scan.unavailableDayIndices??[],claimedUnavailableDayIndices:scan.claimedUnavailableDayIndices??[],perTickCap:4,inFlightCap:8});
 }
 if(process.env.P6_PRIVATE_POST_PARENT_ENTRYPOINT==="1")
