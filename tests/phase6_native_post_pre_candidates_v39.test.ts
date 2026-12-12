@@ -323,7 +323,7 @@ describe("T24-only native POST selection",()=>{
 describe("bounded actual PRE metadata scheduler",()=>{
  const at="2027-02-10T11:30:00.000Z",policy={followupAfterPartitionEndSeconds:1800,dispatchWindowSeconds:1200};
  const hint=(i:number,horizon="T-6h",icao="WSSS")=>({queryDigestSha256:h(String(i)),horizon,airportIcao:icao,runDayIndex:1,
-  fromUtc:"2027-02-10T11:00:00.000Z",toUtc:"2027-02-10T12:00:00.000Z",committedPreHintCount:10});
+  fromUtc:"2027-02-10T11:00:00.000Z",toUtc:"2027-02-10T12:00:00.000Z",committedPreHintCount:10,latestBoundSourceExpiryUtc:"2027-02-10T15:00:00.000Z"});
  it("one physical window with actual fallback from recent PRE horizons and an earlier T24",async()=>{
   const scan=chooseP6NativePostWindowHints([hint(1,"T-24h"),hint(2,"T-6h"),hint(3,"T-90m")],[],policy,at);
   expect(scan.dueWindowCount).toBe(1);expect(scan.privateWindows[0].hints[0].horizon).toBe("T-90m");
@@ -332,6 +332,23 @@ describe("bounded actual PRE metadata scheduler",()=>{
   expect(result).toMatchObject({attemptedWindows:1,attemptedQueries:2,verified:1,recovered:1,providerCalls:0,phase6PaidGo:false});
   expect(chooseP6NativePostWindowHints([hint(1)], [hint(3)],policy,at).dueWindowCount).toBe(0);
   expect(JSON.stringify(scan)).not.toContain("WSSS");
+ });
+ it("F042: skip impossible original lifetimes without dropping viable peers or certifying POST",async()=>{
+  const expire=(i:number,horizon:string,latestBoundSourceExpiryUtc:string)=>({...hint(i,horizon),latestBoundSourceExpiryUtc});
+  const scan=chooseP6NativePostWindowHints([
+   expire(1,"T-90m","2027-02-10T12:50:00.000Z"),
+   expire(2,"T-6h","2027-02-10T12:49:59.999Z"),
+   expire(3,"T-24h","2027-02-10T12:50:00.001Z")],[],policy,at);
+  expect(scan.sourceLifetimeInsufficient).toBe(2);
+  expect(scan.dueWindowCount).toBe(1);
+  expect(scan.privateWindows[0].hints.map((x:any)=>x.queryDigestSha256)).toEqual([h("3")]);
+  const no=chooseP6NativePostWindowHints([expire(1,"T-6h","2027-02-10T12:50:00.000Z")],[],policy,at);
+  expect(no.dueWindowCount).toBe(0);expect(no.sourceLifetimeInsufficient).toBe(1);
+  let calls=0;
+  const r=await executeP6PostProducerTick(scan,async()=>{calls++;return {status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST",providerCalls:0,phase6PaidGo:false};});
+  expect(r).toMatchObject({attemptedQueries:1,verified:0,noEligible:1,sourceLifetimeInsufficient:2,phase6PaidGo:false});
+  expect(calls).toBe(1);
+  expect(()=>chooseP6NativePostWindowHints([expire(1,"T-6h","unknown")],[],policy,at)).toThrow("INVALID_UTC");
  });
  it("unknown writer error aborts tick with no automatic retry, STOP gate requires approval before DB",async()=>{
   const scan=chooseP6NativePostWindowHints([hint(1),hint(2,"T-90m")],[],policy,at);let calls=0;
@@ -342,15 +359,18 @@ describe("bounded actual PRE metadata scheduler",()=>{
  it("reads one bounded real-role-shaped metadata query, rejects unlisted digests, never writes",async()=>{
   const f=fixture(),queryDigests=[h("1")],calls:string[]=[];
   const row={query_digest:queryDigests[0],horizon:"T-24h",airport_icao:"WSSS",service_window_start_utc:"2027-02-10T11:00:00.000Z",
-   service_window_end_utc:"2027-02-10T12:00:00.000Z",n:4};
+   service_window_end_utc:"2027-02-10T12:00:00.000Z",n:4,latest_bound_source_expiry:"2027-02-10T15:00:00.000Z"};
   const pool={connect:async()=>({query:async(sql:string,args:any[])=>{
    calls.push(sql);
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",
     db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
-   if(sql.startsWith("SELECT q.query_digest")){expect(sql).toContain("s.flight_instance_id NOT LIKE 'leg:g5a:%'");expect(args).toContain(queryDigests);return {rowCount:1,rows:[row]};}
+   if(sql.startsWith("SELECT q.query_digest")){expect(sql).toContain("s.flight_instance_id NOT LIKE 'leg:g5a:%'");expect(sql).toContain("max(b.source_expires_at_utc) AS latest_bound_source_expiry");expect(args).toContain(queryDigests);return {rowCount:1,rows:[row]};}
    return {rowCount:0,rows:[]};},release:()=>calls.push("RELEASE")})};
   const args={sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")};
-  expect(await readP6PostSourceQueryHints(args)).toMatchObject({hintCount:1,providerCalls:0,databaseWrites:0});
+  const result=await readP6PostSourceQueryHints(args);
+  expect(result).toMatchObject({hintCount:1,providerCalls:0,databaseWrites:0});
+  expect(result.privateHints[0].latestBoundSourceExpiryUtc).toBe(row.latest_bound_source_expiry);
+  expect(JSON.stringify(result)).not.toContain(row.latest_bound_source_expiry);
   expect(calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
   expect(calls.filter(s=>s.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
   row.query_digest=h("2");

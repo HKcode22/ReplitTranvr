@@ -72,7 +72,7 @@ async function stop(writer,reader,m,r,profile){
  }catch{hold("STOP_UNVERIFIED_NO_REPLAY");}
  hold("STOP_RECORDED_NO_REPLAY");
 }
-async function one(writer,reader,m,limit,profile,assertConnectionHealthy){
+async function one(writer,reader,m,limit,profile,assertConnectionHealthy,priorObservedAtUtc){
  const c=await writer.connect();let r,attempted=false,ack=false,poison=false;
  try{
   await c.query("BEGIN");
@@ -80,6 +80,9 @@ async function one(writer,reader,m,limit,profile,assertConnectionHealthy){
   await c.query("SET LOCAL lock_timeout='3000ms'");
   assertConnectionHealthy();
   r=sweepReceipt((await c.query("SELECT "+F+"sweep_v39($1,$2) v",[m,limit])).rows[0]?.v,limit,profile);
+  // Same primary database: a sweep cannot precede the status observation
+  // that caused it. Refuse before COMMIT; the bounded transaction rolls back.
+  if(Date.parse(r.observedAtUtc)<Date.parse(priorObservedAtUtc))hold("SWEEP_CLOCK_REGRESSED");
   assertConnectionHealthy();
   attempted=true;await c.query("COMMIT");ack=true;
  }catch(e){
@@ -114,8 +117,12 @@ export async function runP6PrivateEpochExpiryCore({writer,reader,manifest,apply=
  const receipts=[];let current=before,deadlineDueObservedAtReadback=false;
  for(let i=0;i<maxBatches&&(current.duePackets||current.dueIndexes);i++){
   assertConnectionHealthy();
-  const r=await one(writer,reader,manifest,limit,privateDeadlineProfile,assertConnectionHealthy);receipts.push(r);
-  current=await status(reader,manifest,privateDeadlineProfile);
+  const r=await one(writer,reader,manifest,limit,privateDeadlineProfile,assertConnectionHealthy,current.observedAtUtc);receipts.push(r);
+  const next=await status(reader,manifest,privateDeadlineProfile);
+  // A successful receipt plus an older readback is not a fresh zero-due
+  // census. The committed batch is not replayed. Stop this invocation.
+  if(Date.parse(next.observedAtUtc)<Date.parse(r.observedAtUtc))hold("POST_SWEEP_READBACK_CLOCK_REGRESSED_NO_REPLAY");
+  current=next;
   // Another authorized cleanup can remove a hard-due row between our
   // readback and the next sweep. Preserve the actual earlier observation
   // even when the final census is zero and no sweep reports that row.

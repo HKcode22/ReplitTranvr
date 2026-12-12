@@ -382,7 +382,7 @@ export async function readP6PostSourceQueryHints({sourcePool,trust,runDayIndex,q
   const timestamp=x=>{const d=new Date(x instanceof Date?x.getTime():String(x));if(!Number.isFinite(d.getTime()))hold("POST_HINT_CLOCK");return d.toISOString();};
   const clock=timestamp(id.now);
   const result=await conn.query("SELECT q.query_digest,q.horizon,q.airport_icao,q.service_window_start_utc,q.service_window_end_utc,"+
-   "count(DISTINCT s.id)::int AS n FROM clean.phase5_fids_allowed_query_v39 q "+
+   "count(DISTINCT s.id)::int AS n,max(b.source_expires_at_utc) AS latest_bound_source_expiry FROM clean.phase5_fids_allowed_query_v39 q "+
    "JOIN clean.phase5_fids_original_binding_v39 b ON b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256 "+
    "JOIN clean.flight_snapshots s ON s.population_query_id=b.population_query_id::text AND s.fids_response_hash=b.response_hash "+
    "WHERE q.manifest_sha256=$1 AND q.run_day_index=$2 AND q.query_digest=ANY($3::text[]) AND s.frame_hash=$4 "+
@@ -395,12 +395,13 @@ export async function readP6PostSourceQueryHints({sourcePool,trust,runDayIndex,q
     hold("POST_HINT_ROW_BOUND");
   const seen=new Set(),allowed=new Set(queryDigests),hints=[];
   for(const x of result.rows){
-   const n=Number(x.n),from=timestamp(x.service_window_start_utc),to=timestamp(x.service_window_end_utc);
+   const n=Number(x.n),from=timestamp(x.service_window_start_utc),to=timestamp(x.service_window_end_utc),
+    latestBoundSourceExpiryUtc=timestamp(x.latest_bound_source_expiry);
    if(!allowed.has(x.query_digest)||seen.has(x.query_digest)||!["T-24h","T-6h","T-90m"].includes(x.horizon)||
-      !/^[A-Z]{4}$/.test(x.airport_icao??"")||!Number.isSafeInteger(n)||n<1||utc(from)>=utc(to)||utc(to)-utc(from)>21600000)
+      !/^[A-Z]{4}$/.test(x.airport_icao??"")||!Number.isSafeInteger(n)||n<1||utc(from)>=utc(to)||utc(to)-utc(from)>21600000||utc(latestBoundSourceExpiryUtc)<=utc(clock))
     hold("POST_HINT_OUTSIDE_SIGNED_DAY");
    seen.add(x.query_digest);hints.push({runDayIndex,queryDigestSha256:x.query_digest,horizon:x.horizon,airportIcao:x.airport_icao,
-    fromUtc:from,toUtc:to,committedPreHintCount:n});
+    fromUtc:from,toUtc:to,committedPreHintCount:n,latestBoundSourceExpiryUtc});
   }
   return Object.freeze(Object.defineProperty({status:"ACTUAL_POST_QUERY_HINTS_NOT_ADMISSION",runDayIndex,observedDbClockUtc:clock,
    hintCount:hints.length,providerCalls:0,databaseWrites:0,phase6PaidGo:false},"privateHints",{value:Object.freeze(hints)}));
@@ -416,17 +417,24 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock){
     !Number.isSafeInteger(policy?.followupAfterPartitionEndSeconds)||!Number.isSafeInteger(policy?.dispatchWindowSeconds))
   hold("POST_HINT_SELECTION_BOUND");
  const now=utc(clock),key=x=>[x.airportIcao,x.fromUtc,x.toUtc].join("|"),used=new Set(indexed.map(key)),groups=new Map();
- let late=0,notYet=0,already=0,crossUtc=0;
+ let late=0,notYet=0,already=0,crossUtc=0,sourceLifetimeInsufficient=0;
  for(const h of hints){
   if(!h||!H.test(h.queryDigestSha256??"")||!["T-24h","T-6h","T-90m"].includes(h.horizon)||
      !/^[A-Z]{4}$/.test(h.airportIcao??"")||!Number.isSafeInteger(h.committedPreHintCount)||h.committedPreHintCount<1||
      utc(h.fromUtc)>=utc(h.toUtc))hold("INVALID_POST_HINT");
+  const sourceExpiry=utc(h.latestBoundSourceExpiryUtc);
   const k=key(h);
   if(used.has(k)){already++;continue;}
   const start=utc(h.toUtc)+policy.followupAfterPartitionEndSeconds*1000,end=start+policy.dispatchWindowSeconds*1000;
   if(iso(start).slice(0,10)!==iso(end).slice(0,10)){crossUtc++;continue;}
   if(start<=now+120000){late++;continue;}
   if(start>now+10800000){notYet++;continue;}
+  // The existing full native anchor audit requires an actual bound original
+  // whose expiry is strictly later than the original dispatch hard-latest.
+  // The MAX across the exact same-query PRE hint join is only an upper bound:
+  // if even it fails, no member can pass. Passing this test is NOT eligibility.
+  // No original/source/index lifetime is extended, and peers remain available.
+  if(sourceExpiry<=end){sourceLifetimeInsufficient++;continue;}
   const g=groups.get(k)??{k,start,end,hints:[]};g.hints.push(h);groups.set(k,g);
  }
  const priority={"T-90m":0,"T-6h":1,"T-24h":2},tick=Math.floor(now/600000);
@@ -441,7 +449,7 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock){
   return {...g,hints:[hs[0],...rotated.slice(0,2)]};
  });
  return Object.freeze(Object.defineProperty({status:"BOUNDED_POST_WINDOW_HINT_SELECTION",dueWindowCount:ordered.length,
-  deferredWindowCount:Math.max(0,ordered.length-4),late,notYet,already,crossUtc,providerCalls:0,phase6PaidGo:false},
+  deferredWindowCount:Math.max(0,ordered.length-4),late,notYet,already,crossUtc,sourceLifetimeInsufficient,providerCalls:0,phase6PaidGo:false},
   "privateWindows",{value:Object.freeze(privateWindows.slice(0,4))}));
 }
 export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trust,authority,runDayIndices,clock}){

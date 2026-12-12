@@ -52,3 +52,36 @@ it("F015: independently observed hard-due readback remains a deadline incident a
   expect(reads).toBe(3);expect(commits).toBe(2);
  }
 });
+
+it("F015: backward sweep clock rolls back before commit; backward readback stops after one committed batch",async()=>{
+ const at="2026-12-12T01:00:01.000Z",early="2026-12-12T01:00:00.999Z",late="2026-12-12T01:00:02.000Z";
+ const baseline={...counts,schema:"v39.phase6.private-epoch-expiry-status.v2",observedAtUtc:at,deletionStopUnresolved:false,providerCalls:0,databaseWrites:0,backupOrPitrVerified:false,phase6PaidGo:false,dueOperationalMetadataPackets:0};
+ for(const mode of ["before_commit","after_commit","ordered"]){
+  const batch={schema:"v39.phase6.private-epoch-expiry-sweep.v1",status:"PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF",
+   runId:"P6-PRIVATE-SWEEP-00000000-0000-0000-0000-000000000001",observedAtUtc:mode==="before_commit"?early:late,
+   packets:1,indexRevisions:0,earlierIndexRevisionsRetired:0,claimsPreserved:0,remainingDuePackets:0,remainingExpiredHeads:0,
+   hardDueAtSweep:1,providerCalls:0,backupOrPitrVerified:false,phase6PaidGo:false};
+  const statuses=[{...baseline,duePackets:1},{...baseline,observedAtUtc:mode==="after_commit"?at:late}];
+  let commits=0,rollbacks=0,sweeps=0,receipts=0,reads=0;
+  const writer={connect:async()=>({release:()=>{},query:async(sql:string)=>{
+   if(sql.includes("sweep_v39")){sweeps++;return {rows:[{v:batch}]};}
+   if(sql==="COMMIT")commits++;
+   if(sql==="ROLLBACK")rollbacks++;
+   return {rows:[]};
+  }})};
+  const reader={connect:async()=>({release:()=>{},query:async(sql:string)=>{
+   if(sql.includes("status_v39")){reads++;return {rows:[{v:statuses.shift()}]};}
+   if(sql.includes("receipt_v39")){receipts++;return {rows:[{v:{...batch,schema:"v39.phase6.private-epoch-expiry-receipt.v1",databaseWrites:0,committedAggregateReceiptFound:true}}]};}
+   return {rows:[]};
+  }})};
+  const result=runP6PrivateEpochExpiryCore({writer,reader,manifest:"a".repeat(64),apply:true,privateDeadlineProfile:profile});
+  if(mode==="before_commit")await expect(result).rejects.toThrow("SWEEP_CLOCK_REGRESSED");
+  else if(mode==="after_commit")await expect(result).rejects.toThrow("POST_SWEEP_READBACK_CLOCK_REGRESSED_NO_REPLAY");
+  else expect(await result).toMatchObject({status:"PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED",deadlineDueObservedAtInitialRead:true,deadlineDueObservedDuringSweep:true});
+  expect(sweeps).toBe(1);
+  expect(commits).toBe(mode==="before_commit"?0:1);
+  expect(rollbacks).toBe(mode==="before_commit"?1:0);
+  expect(receipts).toBe(commits);
+  expect(reads).toBe(mode==="before_commit"?1:2);
+ }
+});
