@@ -23,6 +23,7 @@ import {
 import {
  persistP5V0079SingleBoundFlightPre,
  preflightP5Stage14ReviewedPermitV39,
+ P5Stage14ConfirmedPrecommitSerializationAbort,P5Stage14ConfirmedCommitSerializationAbort,
  type P5Stage14SingleFlightPrePermit,
  type P5Stage14SingleFlightPreResult,type Phase7PreIntegration,requirePhase7GhPreIntegration
 } from "./phase5V0079SingleBoundFlightPreWriter_v39";
@@ -206,6 +207,9 @@ export interface P5CdTickRecord{
         "WRITE_STARTED_UNKNOWN_NO_AUTORETRY"|"CLAIMED_NOT_STARTED";
  /** Fixed, redacted diagnostic only. Not a commit receipt or retry permission. */
  failureCategory?:string;
+ /** True only for an actual writer-issued confirmed rollback. Queue custody
+  * remains UNKNOWN; this does not grant retry or acknowledge the task. */
+ confirmedStage14SerializationAbort?:true;
 }
 export interface P5CdTickReport{
  schema:"v39.phase5.cd-gh-bounded-pre-tick.v1";
@@ -378,8 +382,10 @@ export async function runP5CdGithubPreTick(
    if(!ack)hold("POSTCOMMIT_QUEUE_ACK_UNCERTAIN");
    results.push({taskId:task.taskId,result:"VERIFIED_ON_TIME"});
   }catch(e){
+   const confirmedAbort=failureStage==="STAGE14"&&(e instanceof P5Stage14ConfirmedPrecommitSerializationAbort||e instanceof P5Stage14ConfirmedCommitSerializationAbort);
    results.push({taskId:task.taskId,
-    result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:classifyP6CurrentPreTaskFailure(failureStage,e)});
+    result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:classifyP6CurrentPreTaskFailure(failureStage,e),
+    ...(confirmedAbort?{confirmedStage14SerializationAbort:true as const}:{})});
   }
  }
  return{
