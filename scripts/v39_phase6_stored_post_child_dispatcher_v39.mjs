@@ -149,13 +149,19 @@ export function chooseP6PostRoutes(routes,history,clock){
  }
  for(const r of routes){
   if(!r||r.lane!=="POST"||!SHA.test(r.signedFrozenSha256??"")||
-     seen.has(r.signedFrozenSha256)||utc(r.notBeforeUtc)>at||utc(r.hardLatestUtc)<=at)
+     seen.has(r.signedFrozenSha256)||utc(r.notBeforeUtc)>at||utc(r.hardLatestUtc)<=at||
+     !["NATIVE","CONDITIONAL_MANUAL_ONLY"].includes(r.automaticParentTier))
    hold("DUPLICATE_OR_DRIFTED_DUE_ROUTE");
   seen.add(r.signedFrozenSha256);
  }
- const pending=routes.filter(r=>!sub.has(r.signedFrozenSha256)&&utc(r.hardLatestUtc)>at+120000)
+ const dueUnsubmitted=routes.filter(r=>!sub.has(r.signedFrozenSha256)&&utc(r.hardLatestUtc)>at+120000);
+ // Manual-only routes must not occupy the first twelve candidate slots on
+ // every tick. Keep their missing authority visible, but let native peers
+ // use their existing bounded capacity. Already submitted routes stay out.
+ const pending=dueUnsubmitted.filter(r=>r.automaticParentTier==="NATIVE")
   .sort((a,b)=>a.hardLatestUtc.localeCompare(b.hardLatestUtc)||a.runDayIndex-b.runDayIndex||a.shardIndex-b.shardIndex);
- return {active,capacity:Math.max(0,Math.min(4,8-active)),pending:pending.slice(0,12),pendingCount:pending.length};
+ return {active,capacity:Math.max(0,Math.min(4,8-active)),pending:pending.slice(0,12),pendingCount:dueUnsubmitted.length,
+  conditionalManualOnlyCount:dueUnsubmitted.length-pending.length};
 }
 const scope={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
 const summary=(status,more={})=>({schema:"v39.phase6.stored-post-dispatch-parent.v1",status,...more,
@@ -185,7 +191,15 @@ async function observe(env,trust,windows){
       Object.getOwnPropertyDescriptor(handoff,"privateAllDuePostRoutingCandidates")?.enumerable!==false||
       all.length!==z.lanes.find(x=>x.lane==="POST")?.due)hold("INCOMPLETE_AUTHENTICATED_DUE_ROUTES");
    byDay.set(d.day,{signed,handoff});
-   for(const r of all){if(utc(r.notBeforeUtc)<d.start||utc(r.hardLatestUtc)>d.end)hold("OUTSIDE_APPROVED_OUTCOME_TAIL");routes.push(r);}
+   for(const r of all){
+    if(utc(r.notBeforeUtc)<d.start||utc(r.hardLatestUtc)>d.end)hold("OUTSIDE_APPROVED_OUTCOME_TAIL");
+    // Already authenticated signed day semantic handoff; verify its exact
+    // in-memory POST bytes again before routing classification. No extra
+    // restricted transaction, source data, signing or new authority.
+    const raw=handoff.getFrozen(r.signedFrozenPath);
+    if(!Buffer.isBuffer(raw)||hash(raw)!==r.signedFrozenSha256)hold("POST_TIER_PACKET_BYTES_DRIFT");
+    routes.push({...r,automaticParentTier:classifyP6StoredPostParentPacketTier(JSON.parse(raw.toString("utf8")))});
+   }
   }
   // At a newer actual DB clock discard expired candidates. Those which became
   // due while reading other days are handled at the next tick, not fabricated.
@@ -277,6 +291,7 @@ export async function runP6StoredPostParent(env,options={}){
  await proveP6NoUncertainPostParent(prior,Number(env.GITHUB_RUN_ID),fetcher,headers);
  const history=await readP5CompleteGithubWorkflowHistory(historyUrl(CHILD,"workflow_dispatch",at),fetcher,headers);
  choice=chooseP6PostRoutes(scan.routes,history,scan.clock);
+ conditionalManualOnlyCount=choice.conditionalManualOnlyCount;
  oldIds=new Set(history.workflow_runs.map(x=>x.id));
  // All candidate verification before first dispatch. No parent ambiguity for
  // ordinary failed preflight. A later dispatch ambiguity remains a hard HOLD.
@@ -285,7 +300,9 @@ export async function runP6StoredPostParent(env,options={}){
   examined++;
   const p=await (options.verify??verifyCandidate)(env,trust,r,scan.byDay.get(r.runDayIndex));
   if(p===null){unavailablePreOrLate++;continue;}
-  if(p==="CONDITIONAL_MANUAL_ONLY"){conditionalManualOnlyCount++;continue;}
+  // A reauthenticated packet cannot legitimately change tier at a fixed
+  // content hash. Treat any inconsistency as preflight HOLD, not fallback.
+  if(p==="CONDITIONAL_MANUAL_ONLY")hold("POST_CANDIDATE_TIER_DRIFT");
   if(p.inputs.post_packet_sha256!==r.signedFrozenSha256||Math.abs(now()-utc(p.clock))>120000||
      p.inputs.frozen_future_post_packet!=="PRIVATE_STORED"||p.inputs.private_transport!=="stored-current"||
      p.inputs.private_confirm!=="ONE_CURRENT_PRIVATE_POST_ORIGINAL_V0083_MAX_TWO_UNITS"||

@@ -61,5 +61,5 @@ test("F042 manual-only conditional route is missing authorization, not verified 
  const writes=[],env={GITHUB_ACTIONS:"true",GITHUB_OUTPUT:"/tmp/mock-ci-output"};
  assert.equal(writeP6ParentOutcome("POST",{...r,acknowledgedGithubChildCount:1,acknowledgedGithubRunIds:[12345]},env,(...args)=>writes.push(args)),"ACKNOWLEDGED_NOT_PAID_RECEIPT");
  assert.equal(writes[0][1],"parent_disposition=ACKNOWLEDGED_NOT_PAID_RECEIPT\nparent_partial_missing_evidence=true\n");
- for(const count of [-1,1.5,13,"1"])assert.throws(()=>classifyP6ParentOutcome("POST",{...r,conditionalManualOnlyCount:count}),/HOLD/);
+ for(const count of [-1,1.5,4097,"1"])assert.throws(()=>classifyP6ParentOutcome("POST",{...r,conditionalManualOnlyCount:count}),/HOLD/);
 });

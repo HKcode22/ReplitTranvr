@@ -21,7 +21,7 @@ const rules={
 };
 function hasMissingEvidence(lane,r){
  const manual=r?.conditionalManualOnlyCount??0;
- if(!Number.isSafeInteger(manual)||manual<0||manual>12||lane!=="POST"&&manual!==0)hold();
+ if(!Number.isSafeInteger(manual)||manual<0||manual>4096||lane!=="POST"&&manual!==0)hold();
  return (r.unavailableSelectedDayCount??0)>0||(r.unavailableDays??0)>0||manual>0;
 }
 export function classifyP6ParentOutcome(lane,r){

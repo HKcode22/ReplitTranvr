@@ -5,7 +5,7 @@ import {readP6StoredDayEpochClaimOnce} from "../server/lib/disruption/phase6Stor
 import {chooseP6PostRoutes,selectP6PostDays,proveP6NoUncertainPostParent,admitP6StoredPostParent,runP6StoredPostParent,loadP6PostWindows,classifyP6StoredPostParentPacketTier} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
 const clock="2026-11-22T00:00:00.000Z";
 const digest=i=>i.toString(16).padStart(64,"0");
-const route=i=>({lane:"POST",runDayIndex:1,shardIndex:i,signedFrozenSha256:digest(i),notBeforeUtc:clock,hardLatestUtc:"2026-11-22T00:20:00.000Z"});
+const route=i=>({lane:"POST",automaticParentTier:"NATIVE",runDayIndex:1,shardIndex:i,signedFrozenSha256:digest(i),notBeforeUtc:clock,hardLatestUtc:"2026-11-22T00:20:00.000Z"});
 const run=(i,status="completed")=>({id:i,display_title:"P5 POST "+digest(i),status,conclusion:status==="completed"?"success":null,created_at:clock});
 test("skip previously submitted first four and use next due routes; preserve global cap",()=>{
  const history={total_count:6,workflow_runs:[run(1),run(2),run(3),run(4),run(10,"in_progress"),run(11,"queued")]};
@@ -230,10 +230,20 @@ test("F042: authenticated conditional and standalone tiers are not native automa
  assert.throws(()=>classifyP6StoredPostParentPacketTier({schema,conditionalPostSourceBinding:{},standaloneT6PostSourceBinding:{}}),/TIER_COLLISION/);
  assert.throws(()=>classifyP6StoredPostParentPacketTier({}),/TIER_DRIFT/);
  const {env,posts,options}=fixture();
- const result=await runP6StoredPostParent(env,{...options,verify:async(e,t,r,d)=>r.shardIndex===5?"CONDITIONAL_MANUAL_ONLY":options.verify(e,t,r,d)});
+ const original=await options.observe();
+ const result=await runP6StoredPostParent(env,{...options,observe:async()=>({...original,routes:original.routes.map(r=>r.shardIndex===5?{...r,automaticParentTier:"CONDITIONAL_MANUAL_ONLY"}:r)})});
  assert.equal(result.conditionalManualOnlyCount,1);assert.equal(result.unavailablePreOrLate,0);
  assert.equal(result.acknowledgedGithubChildCount,4);assert.deepEqual(posts.map(p=>p.inputs.shard_index),["6","7","8","9"]);
  const all=fixture();
- const no=await runP6StoredPostParent(all.env,{...all.options,verify:async()=>"CONDITIONAL_MANUAL_ONLY"});
+ const allObserved=await all.options.observe();
+ const no=await runP6StoredPostParent(all.env,{...all.options,observe:async()=>({...allObserved,routes:allObserved.routes.map(r=>({...r,automaticParentTier:"CONDITIONAL_MANUAL_ONLY"}))}),verify:async()=>assert.fail("manual-only must not enter native verifier")});
  assert.equal(no.conditionalManualOnlyCount,5);assert.equal(no.acknowledgedGithubChildCount,0);assert.equal(all.posts.length,0);
+});
+
+test("F042: more than twelve manual-only routes cannot starve later native siblings",()=>{
+ const routes=[...Array.from({length:15},(_,i)=>({...route(i+1),automaticParentTier:"CONDITIONAL_MANUAL_ONLY"})),route(16),route(17)];
+ const choice=chooseP6PostRoutes(routes,{total_count:1,workflow_runs:[run(1)]},clock);
+ assert.deepEqual(choice.pending.map(r=>r.shardIndex),[16,17]);
+ assert.equal(choice.pendingCount,16);assert.equal(choice.conditionalManualOnlyCount,14);
+ assert.throws(()=>chooseP6PostRoutes([{...route(1),automaticParentTier:undefined}],{total_count:0,workflow_runs:[]},clock),/DRIFTED/);
 });
