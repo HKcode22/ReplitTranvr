@@ -24,9 +24,9 @@ import {readP5CdConditionalPreScope} from "../server/lib/disruption/phase5CdGith
 import type {P5Stage14SingleFlightPrePermit} from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
 import {prepareP5BoundConditionalServiceReview as prepare,readP5BoundConditionalServiceReview as read,readP5SignedConditionalServiceReview as readSigned,matchP5ConditionalStage14Members as match} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
 const h=(c:string)=>c.repeat(64),t=(s:string)=>"2035-11-25T"+s+":00.000Z";
-function fixture(){
+function fixture(additionalDepartures:Record<string,unknown>[]=[]) {
  const manifest=createHash("sha256").update("synthetic manifest").digest("hex"),rights=createHash("sha256").update("synthetic rights review").digest("hex");
- const departures=[{number:"SQ78",codeshareStatus:"IsOperator",isCargo:false,airline:{icao:"SIA"},status:"Scheduled",departure:{scheduledTime:{utc:t("12:00")},revisedTime:{utc:t("12:15")}},arrival:{airport:{icao:"YSSY"},scheduledTime:{utc:t("20:00")}}}];
+ const departures=[{number:"SQ78",codeshareStatus:"IsOperator",isCargo:false,airline:{icao:"SIA"},status:"Scheduled",departure:{scheduledTime:{utc:t("12:00")},revisedTime:{utc:t("12:15")}},arrival:{airport:{icao:"YSSY"},scheduledTime:{utc:t("20:00")}}},...additionalDepartures];
  const bytes=Buffer.from(JSON.stringify({departures,arrivals:[]}));
  const body=createHash("sha256").update(bytes).digest("hex");
  const id="c23e4567-e89b-42d3-a456-426614174013";
@@ -69,6 +69,49 @@ describe("source-bound conditional service preparation",()=>{
   expect(match(scope,prepare(scope,[o],[r],t("05:04")),[m],1,t("05:04")).stage14MatchedMembershipCount).toBe(0);
   expect(()=>match(scope,report,[m],2,t("05:04"))).toThrow(/MEMBER_COUNT/);
   expect(()=>match(scope,report,[{...m,response_hash:h("9")}],1,t("05:04"))).toThrow(/MEMBER_CUSTODY/);
+ });
+ it("F026/F033 final feature clock cannot promote a member rejected at the authenticated member read",async()=>{
+  const {scope,o,r}=fixture([{number:"SQ79",codeshareStatus:"IsOperator",isCargo:false,airline:{icao:"SIA"},status:"Scheduled",
+   departure:{scheduledTime:{utc:t("12:00")},revisedTime:{utc:t("12:15")}},arrival:{airport:{icao:"YSSY"},scheduledTime:{utc:t("20:00")}}}]);
+  const {expectedDecodedBodySha256,...rest}=scope;
+  const input={...rest,expectedServiceWindowStartUtc:t("11:00"),expectedServiceWindowEndUtc:t("15:00"),externalContentUseReviewSha256:h("8")};
+  const raw=r.raw_payload as any;
+  const {canonicalEnvelopeHashSchema,canonicalEnvelopeSha256,...bare}=raw;
+  const marked=addCanonicalFidsEnvelopeHashV39({...bare,fidsRequestContract:{...bare.fidsRequestContract,phase5ConditionalService:{protocolSha256:scope.protocolSha256,cohortStartUtc:scope.frozenStudyStartUtc}}});
+  const candidates=prepare(scope,[o],[{...r,raw_payload:marked}],t("05:04")).privateCandidates;
+  expect(candidates).toHaveLength(2);
+  const members=candidates.map((c,i)=>({population_query_id:scope.expectedPopulationQueryId,response_hash:scope.expectedResponseSha256,
+   provider_content_expired_at_utc:null,population_member_id:"member-"+i,analytic_identity_id:c.stage14ConditionalFlightInstanceId,
+   canonical_flight_instance_id:c.stage14ConditionalFlightInstanceId,source_airport_icao:"WSSS",dep_airport_icao:"WSSS",
+   arr_airport_icao:"YSSY",flight_number:c.operatorFlightNumber,scope_classification:"unknown",
+   codeshare_resolution_status:"g5a_conditional_operator_composite_no_native_id",source_type:"fids",
+   population_role:"requested_airport_primary",query_direction:"Departure",dep_scheduled_utc:t("12:00"),
+   available_at:c.operatorFlightNumber==="SQ78"?t("05:02"):t("05:05")}));
+  const first=candidates.find(c=>c.operatorFlightNumber==="SQ78")!.stage14ConditionalFlightInstanceId;
+  const second=candidates.find(c=>c.operatorFlightNumber==="SQ79")!.stage14ConditionalFlightInstanceId;
+  const clocks=[t("05:04"),t("05:04"),t("05:04"),t("05:06")],queries:string[]=[];
+  let clockIndex=0;
+  const pool={connect:async()=>({release(){},query:async(sql:string)=>{
+   queries.push(sql);
+   if(sql.startsWith("SELECT session_user"))return {rows:[{login:"phase5_p5_source_login_20261108",actor:"phase5_fids_source_prod_20261107",db:"neondb",version:160010,ro:"on",primary:true}]};
+   if(sql.includes("FROM clean.phase5_fids_allowed_query_v39"))return {rows:[{...o,normalized_members_count:members.length,conditional_source_protocol_sha256:scope.protocolSha256,decoded_original_body_sha256:expectedDecodedBodySha256}]};
+   if(sql.includes("SELECT r.raw_payload"))return {rows:[{...r,raw_payload:marked}]};
+   if(sql.includes("FROM clean.flight_population"))return {rows:members};
+   if(sql.startsWith("SELECT clock_timestamp()"))return {rows:[{at:clocks[clockIndex++]}]};
+   return {rows:[]};
+  }})};
+  const actual=await readSigned(pool,input);
+  expect(actual.observedDbClockUtc).toBe(t("05:06"));
+  expect(actual.report.counts.conditionalCandidates).toBe(2);
+  expect(actual.memberReview).toMatchObject({stage14MatchedMembershipCount:1,missingOrAmbiguous:1,actualPreIssued:false});
+  expect(actual.memberReview.privateReviewProposals.map(p=>p.flightInstanceId)).toEqual([first]);
+  expect(actual.memberReview.privateReviewProposals[0].observedDbClockUtc).toBe(t("05:06"));
+  expect(actual.privateFeatureDrafts.map(p=>p.flightInstanceId)).toEqual([first]);
+  expect(actual.privateFeatureDrafts.some(p=>p.flightInstanceId===second)).toBe(false);
+  expect(actual.conditionalFeatureReview).toMatchObject({featureDraftCount:1,lateDraftCount:0,actualPreIssued:false});
+  expect(JSON.stringify(actual)).not.toContain(first);
+  expect(queries.filter(q=>q.includes("FROM clean.flight_population"))).toHaveLength(1);
+  expect(queries.at(-1)).toBe("COMMIT");
  });
  it("rejects wrong response, body, rights, day, request scope, and late binding",()=>{
   const {scope,o,r}=fixture();
