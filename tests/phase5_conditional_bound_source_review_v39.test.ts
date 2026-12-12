@@ -13,7 +13,7 @@ import {describe,it,expect} from "vitest";
 import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
 import {readP7ExactConditionalSelectedFeaturesPage,readP7ReviewedTierSelectedFeaturesPage,requireP7ActualSourceReadback} from "../server/lib/disruption/phase7IndependentPreSourceReader_v39";
 import {verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
-import {issueP5StandaloneT6IndependentReviews,issueP5StandaloneT6FinalPreReviews,digestP5ConditionalPermitEvidence,prepareP5ConditionalPrePermitForIndependentSigning,prepareP5ConditionalPrePermitPageForIndependentSigning,buildP5ConditionalPrePacketPreview,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,attachP5ConditionalPreFieldProof,prepareP5ConditionalPrePermitPageFromSignedReviews,p5ConditionalReviewPagePreimage,issueP5ConditionalT24SignedReviewPage,issueP5ConditionalLaterSignedReviewPage,type P5ConditionalReviewPage} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39";
+import {issueP5StandaloneT6IndependentReviews,issueP5StandaloneT6FinalPreReviews,p5StandaloneT6SourceLifetimeAllowsPair,digestP5ConditionalPermitEvidence,prepareP5ConditionalPrePermitForIndependentSigning,prepareP5ConditionalPrePermitPageForIndependentSigning,buildP5ConditionalPrePacketPreview,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,attachP5ConditionalPreFieldProof,prepareP5ConditionalPrePermitPageFromSignedReviews,p5ConditionalReviewPagePreimage,issueP5ConditionalT24SignedReviewPage,issueP5ConditionalLaterSignedReviewPage,type P5ConditionalReviewPage} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39";
 import {generateKeyPairSync,sign} from "node:crypto";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {digestP5LaterShardPrivatePacketFileManifest,signedP5ExternalLaterReviewBytes,verifyP5ExternalEd25519ReviewOfLaterShard,type P5Ed25519ExternalLaterShardReview,type P5Ed25519ReviewWireEnvelope} from "../server/lib/disruption/phase5ExternalEd25519LaterShardReviewerVerify_v39";
@@ -474,6 +474,15 @@ describe("source-bound conditional service preparation",()=>{
   const shared=await resolveP7ConditionalPublicationPage(sharedArgs);
   expect(shared.privateAttachedPackets[0].packet.prePermit).toEqual(built.privatePermit);
   expect(shared.packetCount).toBe(1);expect(portCalls).toBe(1);
+  // An uncommissioned optional POST receipt is missingness, not a PRE gate.
+  expect(shared.standaloneReceiptAcknowledgedCount).toBe(0);
+  expect(shared.standaloneReceiptDeferredCount).toBe(1);
+  const selectedAt=built.privatePermit.selectedTNativeUtc;
+  const boundary=Date.parse(selectedAt)+7200000;
+  expect(p5StandaloneT6SourceLifetimeAllowsPair(new Date(boundary-1).toISOString(),selectedAt)).toBe(false);
+  expect(p5StandaloneT6SourceLifetimeAllowsPair(new Date(boundary).toISOString(),selectedAt)).toBe(false);
+  expect(p5StandaloneT6SourceLifetimeAllowsPair(new Date(boundary+1).toISOString(),selectedAt)).toBe(true);
+  expect(()=>p5StandaloneT6SourceLifetimeAllowsPair("invalid",selectedAt)).toThrow("CLOCK");
   // F026: a fresh head read must not make the already verified page stale
   // silently, nor create another independent proof request or change bytes.
   const stillValid=refreshP7ResolvedConditionalPageClock(shared,t("05:06"));
@@ -565,9 +574,20 @@ describe("source-bound conditional service preparation",()=>{
       return {committedCount:signed.length};
      }}});
    expect(calls).toBe(1);expect(issuedCount).toBe(missingness==="ABSENT"?1:0);
+   expect(resolved.standaloneReceiptAcknowledgedCount).toBe(issuedCount);
+   expect(resolved.standaloneReceiptDeferredCount).toBe(1-issuedCount);
    expect(resolved.privateAttachedPackets[0].packetSha256).toBe(finalPacket.packetSha256);
    expect(resolved.privateAttachedPackets[0].packetBytes).toEqual(finalPacket.packetBytes);
    expect(JSON.stringify(resolved)).not.toContain(finalProof.payloadBase64);
+  }
+  // A malformed optional write acknowledgement is not a known omission.
+  // Fail closed without generating another permit or retrying the write.
+  for(const bad of [undefined,{committedCount:-1},{committedCount:2},{committedCount:0.5},{committedCount:"1"}]){
+   let optionalCalls=0;
+   await expect(resolveP7ConditionalPublicationPage({...sharedArgs,pool:freshSource(),env:stableEnv,
+    port:{readExactPermitProofs:async()=>new Map([[proofKey,finalProof]]),
+     publishStandaloneT6PreReviews:async()=>{optionalCalls++;return bad;}}})).rejects.toThrow("STANDALONE_RECEIPT_ACK_SCOPE");
+   expect(optionalCalls).toBe(1);
   }
   const packet=attachedPage.privateAttachedPackets[0];
   expect(packet.packetSha256).toBe(hd(packet.packetBytes));

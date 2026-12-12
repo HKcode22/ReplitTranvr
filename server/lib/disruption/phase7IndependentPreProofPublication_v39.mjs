@@ -3,7 +3,7 @@
 import {parsePhase7ProtectedPrePolicy} from "./phase7ProtectedPreResolver_v39.ts";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39.ts";
 import {verifyPhase7SignedPreFieldProof,isP7StandaloneConditionalT6} from "./phase7SignedPreFieldProof_v39.ts";
-import {prepareP5ConditionalPrePermitPageFromSignedReviews,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,assertP5ProofAttachedConditionalPacket} from "./phase5ConditionalPrePermitPreparation_v39.ts";
+import {prepareP5ConditionalPrePermitPageFromSignedReviews,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,assertP5ProofAttachedConditionalPacket,p5StandaloneT6SourceLifetimeAllowsPair} from "./phase5ConditionalPrePermitPreparation_v39.ts";
 const conditionalResolvedPages=new WeakMap();
 const conditionalResolvedClocks=new WeakMap();
 const hold=s=>{throw Error("HOLD_P7_PRE_PROOF_PUBLICATION_"+s);};
@@ -82,26 +82,32 @@ export async function resolveP7ConditionalPublicationPage({pool,scope,requestedF
  const livePreview=partition.heldCount?buildP5ConditionalPreProofPage(livePrepared):preview;
  const liveWires=new Map(partition.eligibleKeys.map(k=>[k,exact.wires.get(k)]));
  const done=completeP5ConditionalPreProofPage(livePreview,protectedEnv,policy.reviewSha256,policy.dispositions,liveWires);
- let standaloneReceiptDeferredCount=0;
- // Only an explicitly commissioned, stable standalone receipt policy
- // enables the optional paired outcome. Preserve base PRE when absent.
- if(scope.source.horizon==="T-6h"&&done.privateAttachedPackets.some(x=>isP7StandaloneConditionalT6(x.packet.prePermit))&&
-    (protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64||protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256)){
-  // Do not rewrite the authenticated original signed review page to make a
-  // smaller optional outcome request. PRE's complete exact subset is valid
-  // independently; the optional standalone outcome receipt remains missing.
-  if(partition.heldCount||protectedEnv.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64||
-     !protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256||typeof port.publishStandaloneT6PreReviews!=="function"){
-   standaloneReceiptDeferredCount=done.privateAttachedPackets.filter(x=>isP7StandaloneConditionalT6(x.packet.prePermit)).length;
-  }else{
-   const packets=done.privateAttachedPackets,permits=packets.map(x=>x.packet.prePermit);
-   await port.publishStandaloneT6PreReviews(permits,{reviewWire,tasks:packets.map(x=>{
-    const permitSha256=hashPhase7DurableCandidate(x.packet.prePermit);
-    return {permitSha256,taskPacketSha256:x.packetSha256,fieldProof:liveWires.get(permitSha256)};
-   })});
-  }
+ // Count only the already authenticated live PRE page. These are receipt
+ // acknowledgements at proof resolution, NOT committed Stage14 tasks,
+ // paired labels or a qualified Phase7 release.
+ const standalone=scope.source.horizon==="T-6h"?done.privateAttachedPackets.filter(x=>isP7StandaloneConditionalT6(x.packet.prePermit)):[];
+ const lifetimePossible=standalone.filter(x=>p5StandaloneT6SourceLifetimeAllowsPair(prepared.privateSourceExpiresAtUtc,x.packet.prePermit.selectedTNativeUtc)).length;
+ let standaloneReceiptAcknowledgedCount=0;
+ // Skip the separate optional issuer path if none can possibly satisfy its
+ // existing immutable source lifetime. Do not shorten or rewrite a signed
+ // review page to request a subset; the independent issuer handles peers.
+ // No optional outcome approval is inferred from the base PRE proof.
+ if(lifetimePossible>0&&!partition.heldCount&&protectedEnv.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"&&
+    protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64&&protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256&&
+    typeof port.publishStandaloneT6PreReviews==="function"){
+  const packets=done.privateAttachedPackets,permits=packets.map(x=>x.packet.prePermit);
+  const ack=await port.publishStandaloneT6PreReviews(permits,{reviewWire,tasks:packets.map(x=>{
+   const permitSha256=hashPhase7DurableCandidate(x.packet.prePermit);
+   return {permitSha256,taskPacketSha256:x.packetSha256,fieldProof:liveWires.get(permitSha256)};
+  })});
+  // A known zero or partial count is missing optional evidence. An unknown
+  // or malformed acknowledgement still holds; never retry an uncertain write.
+  if(!Number.isSafeInteger(ack?.committedCount)||ack.committedCount<0||ack.committedCount>lifetimePossible)
+   hold("STANDALONE_RECEIPT_ACK_SCOPE");
+  standaloneReceiptAcknowledgedCount=ack.committedCount;
  }
- const result=Object.freeze(Object.defineProperties({...done,proofClockHeldCount:partition.heldCount,expiredProofCount:partition.expiredProofCount,insufficientProofLeadCount:partition.insufficientLeadCount,standaloneReceiptDeferredCount},{privateAttachedPackets:{value:done.privateAttachedPackets,enumerable:false},privateSourceExpiresAtUtc:{value:prepared.privateSourceExpiresAtUtc,enumerable:false}}));
+ const standaloneReceiptDeferredCount=standalone.length-standaloneReceiptAcknowledgedCount;
+ const result=Object.freeze(Object.defineProperties({...done,proofClockHeldCount:partition.heldCount,expiredProofCount:partition.expiredProofCount,insufficientProofLeadCount:partition.insufficientLeadCount,standaloneReceiptAcknowledgedCount,standaloneReceiptDeferredCount},{privateAttachedPackets:{value:done.privateAttachedPackets,enumerable:false},privateSourceExpiresAtUtc:{value:prepared.privateSourceExpiresAtUtc,enumerable:false}}));
  conditionalResolvedPages.set(result,Object.freeze({reviewerFingerprintSha256:authority.expectedReviewerFingerprintSha256,
   proofReviewerFingerprintSha256:proofFp,reviewedCodeSha:authority.expectedReviewedCodeSha,
   source:structuredClone(scope.source),protocolSha256:scope.protocolSha256,externalContentUseReviewSha256:scope.externalContentUseReviewSha256,

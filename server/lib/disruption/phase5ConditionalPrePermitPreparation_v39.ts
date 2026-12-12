@@ -581,6 +581,14 @@ export type P5StandaloneT6FinalPage={reviewWire:P5ConditionalReviewPageWire;task
 export type P5StandaloneT6IndependentRow={taskPacketSha256:string;reviews:P6StandaloneT6IndependentReviews};
 export type P5StandaloneT6PublicationRow={taskPacketSha256:string;wire:P6StandaloneT6PreReviewWire};
 
+/** Necessary immutable source lifetime for the optional paired schedule
+ * outcome, not an admission or proof of a future POST. Shared by the
+ * already-authenticated PRE resolver and the independent final issuer.
+ * Exact boundary remains excluded; do not extend or retime the original. */
+export function p5StandaloneT6SourceLifetimeAllowsPair(sourceExpiresAtUtc:string,selectedTNativeUtc:string){
+ return time(sourceExpiresAtUtc)>time(selectedTNativeUtc)+7200000;
+}
+
 async function readP5StandaloneT6FinalReviewPage(pool:P5EReadOnlyPgPool,scope:P5SignedConditionalFeatureReadScope,
  request:P5StandaloneT6FinalPage,authority:P5ConditionalReviewPagePins,env:NodeJS.ProcessEnv,trust:P6StandaloneT6ScheduleReceiptTrust){
  const policy=readP6StandaloneT6SchedulePolicy(trust.policyBytes,trust.expectedPolicySha256),q=scope.source,p7=parsePhase7ProtectedPrePolicy(env);
@@ -613,7 +621,7 @@ async function readP5StandaloneT6FinalReviewPage(pool:P5EReadOnlyPgPool,scope:P5
   // This is optional paired-outcome eligibility, not a new base PRE gate.
   if(p.runDayIndex<policy.firstRunDayIndex||p.runDayIndex>policy.lastRunDayIndex||
      time(q.plannedRequestUtc)<time(policy.pairPolicy.effectiveUtc)||now>=time(policy.pairPolicy.expiresUtc)||
-     expiry<=first+7200000||time(policy.pairPolicy.expiresUtc)<=first+7200000)return [];
+     !p5StandaloneT6SourceLifetimeAllowsPair(actual.privateSourceExpiresAtUtc,p.selectedTNativeUtc)||time(policy.pairPolicy.expiresUtc)<=first+7200000)return [];
   if(available>now||expiry>available+23*3600000||now+900000>=first-21600000)return hold("STANDALONE_FINAL_CLOCK");
   const observation:P5ConditionalScheduleObservation={schema:"v39.phase5.conditional-schedule-receipt.v1",lane:"PRE",manifestSha256:q.manifestSha256,
    protocolSha256:scope.protocolSha256,rightsSha256:q.rightsReviewSha256,runDayIndex:q.runDayIndex,serviceKey:p.flightInstanceId,
