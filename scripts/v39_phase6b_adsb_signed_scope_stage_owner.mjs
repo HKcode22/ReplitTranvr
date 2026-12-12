@@ -1,0 +1,96 @@
+// C008/I244/T241: owner-only transaction core for an EXISTING independently
+// approved signed ADS-B scope. No CLI, key generation, GitHub settings,
+// role/grant changes, provider calls, activation, or automatic retries.
+// The future owner wrapper must supply the approved scope/key pins and
+// two direct verify-full connections to the same existing Neon endpoint.
+// This is staged engineering, not a new review or collection authority.
+import {authenticateAdsbLiveScopeV39} from "./v39_phase6_adsb_live_worker_v39.mjs";
+const hold=x=>{throw Error("HOLD_ADSB_DISABLED_SCOPE_STAGE_"+x);};
+const one=r=>r?.rows?.length===1?r.rows[0]:hold("READBACK_SHAPE");
+const iso=v=>{const d=v instanceof Date?v:new Date(v);if(v==null||!Number.isFinite(d.getTime()))hold("CLOCK");return d.toISOString();};
+const scopeColumns="manifest_sha256,review_sha256,fids_rights_sha256,valid_from_utc,valid_until_utc,daily_max,area_ids,enabled";
+const readSql="SELECT "+scopeColumns+" FROM phase6_private.adsb_live_scope_v39";
+const insertSql="INSERT INTO phase6_private.adsb_live_scope_v39("+scopeColumns+") VALUES($1,$2,$3,$4,$5,$6,$7,false) RETURNING "+scopeColumns;
+const identitySql="SELECT current_database()='neondb' AND current_user='neondb_owner' AND current_user=session_user AS exact, NOT pg_is_in_recovery() AS primary,current_setting('server_version_num')::int AS version,current_setting('transaction_read_only')='on' AS readonly, pg_backend_pid() AS pid, EXISTS(SELECT 1 FROM pg_stat_ssl WHERE pid=pg_backend_pid() AND ssl) AS tls, clock_timestamp() AS observed";
+function endpoint(c){
+ const p=c?.connectionParameters;
+ if(!p||p.database!=="neondb"||p.user!=="neondb_owner"||typeof p.host!=="string"||!p.host.endsWith(".neon.tech")||p.host.includes("-pooler.")||p.port!==5432)hold("OWNER_ENDPOINT");
+ return p.host;
+}
+async function identity(c,readonly){
+ const x=one(await c.query(identitySql));
+ if(x.exact!==true||x.primary!==true||x.tls!==true||x.readonly!==readonly||!Number.isSafeInteger(x.version)||x.version<160000||x.version>=170000||!Number.isSafeInteger(x.pid)||x.pid<=0)hold("OWNER_IDENTITY");
+ return {...x,clock:iso(x.observed)};
+}
+export function buildAdsbDisabledScopeRowV39(env,observedAtUtc){
+ // The manifest, rights, scope digest and reviewer fingerprint inputs must
+ // be supplied from the existing independently approved pins. Signature
+ // verification alone does not certify organizational independence.
+ if(!env||!["","false",undefined].includes(env.P6_ADSB_COLLECT_ENABLED))hold("COLLECTOR_NOT_DISABLED");
+ let s;
+ try{s=authenticateAdsbLiveScopeV39(env,observedAtUtc);}catch{hold("SIGNED_SCOPE");}
+ return Object.freeze({manifest_sha256:s.manifestSha256,review_sha256:s.reviewSha256,
+  fids_rights_sha256:s.fidsRightsReviewSha256,valid_from_utc:s.validFromUtc,valid_until_utc:s.validUntilUtc,
+  daily_max:s.dailyMax,area_ids:Object.freeze(s.areas.map(a=>a.areaId)),enabled:false});
+}
+function exactRow(r,w){
+ if(!r||r.enabled!==false||r.manifest_sha256!==w.manifest_sha256||r.review_sha256!==w.review_sha256||r.fids_rights_sha256!==w.fids_rights_sha256||
+  iso(r.valid_from_utc)!==w.valid_from_utc||iso(r.valid_until_utc)!==w.valid_until_utc||r.daily_max!==w.daily_max||
+  !Array.isArray(r.area_ids)||JSON.stringify(r.area_ids)!==JSON.stringify(w.area_ids))hold("ROW_MISMATCH");
+}
+async function snapshot(c,row){
+ const r=one(await c.query("SELECT count(*) FILTER(WHERE enabled AND revoked_at_utc IS NULL)::int active_count,count(*) FILTER(WHERE enabled AND revoked_at_utc IS NULL AND manifest_sha256=$1)::int matching_count,(SELECT count(*)::int FROM clean.adb_incident_stop WHERE NOT resolved) stops,(SELECT count(*)::int FROM phase6_private.adsb_study_request_v39 WHERE result='RESERVED') outstanding FROM clean.adb_phase6_authorization",[row.manifest_sha256]));
+ if(r.active_count!==1||r.matching_count!==1||r.stops!==0||r.outstanding!==0)hold("AUTHORITY_STOP_OR_OUTSTANDING");
+ const existing=await c.query(readSql);
+ if(!Array.isArray(existing.rows)||existing.rows.length!==0)hold("EXISTING_SCOPE_NO_OVERWRITE");
+}
+async function begin(c,readonly){
+ await c.query("BEGIN ISOLATION LEVEL SERIALIZABLE "+(readonly?"READ ONLY":"READ WRITE"));
+ await c.query("SET LOCAL statement_timeout='12000ms'");
+ await c.query("SET LOCAL lock_timeout='2000ms'");
+}
+async function readOnly(c,read){
+ try{await begin(c,true);return await read();}
+ finally{try{await c.query("ROLLBACK");}catch{hold("READONLY_ROLLBACK_UNKNOWN");}}
+}
+/** Scope staging only. Default is a read-only preflight. Even apply=true
+ * writes at most one disabled row. Never retries a failed/unknown COMMIT.
+ * The caller must close both sessions on return or exception. The owner
+ * wrapper, genuine review bundle, and real PG16 installer test are still
+ * required before any production use. */
+export async function stageAdsbDisabledScopeOnceV39({owner,readback,env,apply=false}={}){
+ if(!owner||!readback||owner===readback||typeof apply!=="boolean"||endpoint(owner)!==endpoint(readback))hold("DISTINCT_OWNER_SESSIONS");
+ const peer=await readOnly(readback,()=>identity(readback,true));
+ let begun=false,commitAttempted=false,ack=false,w,clock;
+ try{
+  await owner.query("BEGIN ISOLATION LEVEL SERIALIZABLE "+(apply?"READ WRITE":"READ ONLY"));begun=true;
+  await owner.query("SET LOCAL statement_timeout='12000ms'");
+  await owner.query("SET LOCAL lock_timeout='2000ms'");
+  if(apply){
+   // Existing V0126/V0128 reservation lock, no competing new reservation.
+   if(one(await owner.query("SELECT pg_try_advisory_xact_lock(613926,1) AS ok")).ok!==true)hold("ACTIVE_RESERVATION_LOCK");
+   await owner.query("LOCK TABLE phase6_private.adsb_live_scope_v39 IN SHARE ROW EXCLUSIVE MODE NOWAIT");
+  }
+  const actor=await identity(owner,!apply);
+  if(actor.pid===peer.pid)hold("DISTINCT_OWNER_SESSIONS");
+  clock=actor.clock;
+  w=buildAdsbDisabledScopeRowV39(env,clock);
+  await snapshot(owner,w);
+  if(!apply)return {status:"ADSB_DISABLED_SCOPE_PREFLIGHT_NO_WRITES",observedAtUtc:clock,areas:w.area_ids.length,dailyMax:w.daily_max,providerCalls:0,databaseWrites:0,collectorEnabled:false};
+  exactRow(one(await owner.query(insertSql,[w.manifest_sha256,w.review_sha256,w.fids_rights_sha256,w.valid_from_utc,w.valid_until_utc,w.daily_max,w.area_ids])),w);
+  commitAttempted=true;
+  try{await owner.query("COMMIT");ack=true;}catch{/* outcome unknown; separate readback only */}
+ }finally{
+  if(begun&&!commitAttempted){try{await owner.query("ROLLBACK");}catch{hold("OWNER_ROLLBACK_UNKNOWN");}}
+ }
+ try{
+  await readOnly(readback,async()=>{
+   const after=await identity(readback,true);
+   if(after.pid!==peer.pid||Date.parse(after.clock)<Date.parse(clock))hold("READBACK_SESSION_OR_CLOCK");
+   exactRow(one(await readback.query(readSql)),w);
+  });
+ }catch{hold("COMMIT_OR_READBACK_UNKNOWN_NO_REPLAY");}
+ return {status:ack?"ADSB_DISABLED_SCOPE_STAGED_READBACK_VERIFIED":"ADSB_DISABLED_SCOPE_COMMIT_ACK_UNKNOWN_EXACT_READBACK_VERIFIED",
+  observedAtUtc:clock,areas:w.area_ids.length,dailyMax:w.daily_max,commitAck:ack,separateSessionReadbackVerified:true,
+  providerCalls:0,disabledScopeRowVerified:true,collectorEnabled:false,activationAuthorized:false};
+}

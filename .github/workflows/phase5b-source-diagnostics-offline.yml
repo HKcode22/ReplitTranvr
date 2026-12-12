@@ -186,6 +186,7 @@ on:
       - 'tests/phase6b_adsb_candidate_custody_v39.test.mjs'
       - 'migrations/staged/V0128__phase6b_adsb_scoped_live_worker_v39.sql'
       - 'scripts/v39_phase6_adsb_live_worker_v39.mjs'
+      - 'scripts/v39_phase6b_adsb_signed_scope_stage_owner.mjs'
       - 'tests/phase6b_adsb_live_worker_v39.test.mjs'
       - 'scripts/v39_phase6b_restore_existing_routes_owner.sh'
       - 'tests/phase6b_restore_existing_routes_owner_v39.test.mjs'

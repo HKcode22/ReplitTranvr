@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {authenticateAdsbLiveScopeV39,admitAdsbProtectedWorkerV39,adsbLiveSqlPortV39,applyAdsbExpiryMarginV39,classifyAdsbAreaResultV39,verifyAdsbExpiryReadbackV39,verifyAdsbActorFunctionsV39} from "../scripts/v39_phase6_adsb_live_worker_v39.mjs";
+import {buildAdsbDisabledScopeRowV39,stageAdsbDisabledScopeOnceV39} from "../scripts/v39_phase6b_adsb_signed_scope_stage_owner.mjs";
 const sha=x=>x.repeat(64),hash=b=>createHash("sha256").update(b).digest("hex"),now="2026-12-10T22:35:00.000Z";
 const key=generateKeyPairSync("ed25519"),pub=key.publicKey.export({type:"spki",format:"pem"});
 const scope={schema:"v39.phase6b.adsb.live-scope.v1",manifestSha256:sha("a"),fidsRightsReviewSha256:sha("b"),conditionalProtocolSha256:sha("c"),sourceRightsReviewSha256:sha("d"),retentionReviewSha256:sha("e"),validFromUtc:"2026-12-10T22:00:00.000Z",validUntilUtc:"2026-12-11T22:00:00.000Z",dailyMax:384,areas:[{airportIcao:"WSSS",areaId:"HUB",lat:1.36,lon:103.99,radiusNm:100}],apiMode:"KEYLESS",odblAndFidsUseRightsVerified:true,liveSourceAccessVerified:true,allowConditionalServiceCandidateTracking:true};
@@ -74,4 +75,58 @@ test("T241 writer and reader preflight checks exact nine ACLs without executing 
   for(const patch of [r=>r.pop(),r=>r[0].present=false,r=>r[0].readonly=false,r=>r[0].executable=!r[0].executable,r=>r[0].name=r[1].name])
    await assert.rejects(verifyAdsbActorFunctionsV39(client(patch),actor),/ADSB_PROTECTED_WORKER_HOLD/);
  }
+});
+
+test("C008 owner scope projection accepts only authentic pinned scope and always disabled",()=>{
+ const e=envFor(scope),row=buildAdsbDisabledScopeRowV39(e,now);
+ assert.equal(row.enabled,false);assert.equal(row.review_sha256,e.P6_ADSB_SCOPE_SHA256);
+ assert.deepEqual(row.area_ids,["HUB"]);assert.equal(row.daily_max,384);
+ for(const patch of [{P6_ADSB_COLLECT_ENABLED:"true"},{P6_ADSB_SCOPE_SIGNATURE_BASE64:"bad"},{V39_P5_RIGHTS_SHA256:sha("0")},{P6_ADSB_SCOPE_REVIEWER_FINGERPRINT_SHA256:sha("0")}])
+  assert.throws(()=>buildAdsbDisabledScopeRowV39({...e,...patch},now),/HOLD_ADSB_DISABLED_SCOPE_STAGE_/);
+});
+test("C008 staged scope core is read-only by default; disabled insert once, exact separate readback, no retry",async()=>{
+ const env=envFor(scope),row=buildAdsbDisabledScopeRowV39(env,now);
+ function fixture(mode="ok"){
+  let persisted=null,inserted=null,readonly=false;
+  const calls={inserts:0,commits:0,rollbacks:0,readbacks:0};
+  const cp={database:"neondb",user:"neondb_owner",host:"ep-fixture.us-west-2.aws.neon.tech",port:5432};
+  const reply=x=>({rows:[x]});
+  const id=(pid,ro)=>({exact:true,primary:true,version:160000,readonly:ro,pid,tls:true,observed:now});
+  const owner={connectionParameters:cp,query:async(sql,args)=>{
+   if(sql.startsWith("BEGIN")){readonly=sql.endsWith("READ ONLY");return {rows:[]};}
+   if(sql.startsWith("SET LOCAL")||sql.startsWith("LOCK TABLE"))return {rows:[]};
+   if(sql.includes("pg_try_advisory"))return reply({ok:mode!=="lock"});
+   if(sql.startsWith("SELECT current_database"))return reply({...id(mode==="samepid"?2:1,readonly),tls:mode!=="tls"});
+   if(sql.includes("active_count"))return reply({active_count:1,matching_count:mode==="manifest"?0:1,stops:mode==="stop"?1:0,outstanding:mode==="outstanding"?1:0});
+   if(sql.startsWith("SELECT manifest_sha256"))return {rows:mode==="existing"?[row]:[]};
+   if(sql.startsWith("INSERT INTO")){
+    calls.inserts++;assert.match(sql,/VALUES\(\$1,\$2,\$3,\$4,\$5,\$6,\$7,false\)/);
+    assert.deepEqual(args,[row.manifest_sha256,row.review_sha256,row.fids_rights_sha256,row.valid_from_utc,row.valid_until_utc,row.daily_max,row.area_ids]);
+    inserted={...row};return reply(mode==="return_drift"?{...row,enabled:true}:inserted);
+   }
+   if(sql==="COMMIT"){calls.commits++;if(mode!=="lost")persisted=inserted;if(["ack_unknown","lost"].includes(mode))throw Error("uncertain");return {rows:[]};}
+   if(sql==="ROLLBACK"){calls.rollbacks++;inserted=null;return {rows:[]};}
+   throw Error("unexpected owner SQL");
+  }};
+  const readback={connectionParameters:{...cp},query:async(sql)=>{
+   if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return {rows:[]};
+   if(sql.startsWith("SELECT current_database"))return reply(id(2,true));
+   if(sql.startsWith("SELECT manifest_sha256")){calls.readbacks++;return {rows:persisted?[mode==="readback_drift"?{...persisted,enabled:true}:persisted]:[]};}
+   throw Error("unexpected readback SQL");
+  }};
+  return {owner,readback,env,calls};
+ }
+ for(const mode of ["verify","ok","ack_unknown","lost","readback_drift","return_drift","existing","manifest","stop","outstanding","lock","samepid","tls"]){
+  const x=fixture(mode),arg={owner:x.owner,readback:x.readback,env:x.env,apply:mode!=="verify"};
+  if(mode==="verify")assert.equal((await stageAdsbDisabledScopeOnceV39({...arg,apply:undefined})).databaseWrites,0);
+  else if(["ok","ack_unknown"].includes(mode)){
+   const r=await stageAdsbDisabledScopeOnceV39(arg);assert.equal(r.disabledScopeRowVerified,true);assert.equal(r.collectorEnabled,false);assert.equal(r.activationAuthorized,false);assert.equal(r.commitAck,mode==="ok");
+  }else await assert.rejects(stageAdsbDisabledScopeOnceV39(arg),/HOLD_ADSB_DISABLED_SCOPE_STAGE_/);
+  const committed=["ok","ack_unknown","lost","readback_drift"].includes(mode);
+  assert.equal(x.calls.inserts,committed||mode==="return_drift"?1:0);
+  assert.equal(x.calls.commits,committed?1:0);assert.equal(x.calls.readbacks,committed?1:0);
+  if(mode==="return_drift")assert.equal(x.calls.rollbacks,1);
+ }
+ const x=fixture();await assert.rejects(stageAdsbDisabledScopeOnceV39({owner:x.owner,readback:x.owner,env,apply:true}),/DISTINCT_OWNER_SESSIONS/);
+ assert.equal(x.calls.inserts,0);
 });
