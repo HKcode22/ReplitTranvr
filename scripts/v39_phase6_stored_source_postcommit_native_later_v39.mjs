@@ -432,7 +432,7 @@ export function planP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIn
 }
 // Only the exact fixed codes emitted by the independently reviewed proof
 // publication module are safe to expose; never stringify arbitrary errors.
-const P7_PUBLICATION_HOLDS=Object.freeze(new Set(["HOLD_P7_PRE_PROOF_PUBLICATION_DATABASE_CLOCK","HOLD_P7_PRE_PROOF_PUBLICATION_VERIFIED_PROOF_CLOCK_SCOPE","HOLD_P7_PRE_PROOF_PUBLICATION_PRIVATE_PREVIEW_OR_INDEPENDENT_PORT","HOLD_P7_PRE_PROOF_PUBLICATION_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_DUPLICATE_PERMIT","HOLD_P7_PRE_PROOF_PUBLICATION_EXACT_PROOF_SET_MISSING","HOLD_P7_PRE_PROOF_PUBLICATION_STALE_OR_LATE_PROOF","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_PROTECTED_SCOPE_OR_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_LIVE_SUBSET_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_MEMBER_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED"]));
+const P7_PUBLICATION_HOLDS=Object.freeze(new Set(["HOLD_P7_PRE_PROOF_PUBLICATION_DATABASE_CLOCK","HOLD_P7_PRE_PROOF_PUBLICATION_VERIFIED_PROOF_CLOCK_SCOPE","HOLD_P7_PRE_PROOF_PUBLICATION_PRIVATE_PREVIEW_OR_INDEPENDENT_PORT","HOLD_P7_PRE_PROOF_PUBLICATION_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_DUPLICATE_PERMIT","HOLD_P7_PRE_PROOF_PUBLICATION_EXACT_PROOF_SET_MISSING","HOLD_P7_PRE_PROOF_PUBLICATION_STALE_OR_LATE_PROOF","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_PROTECTED_SCOPE_OR_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_LIVE_SUBSET_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_MEMBER_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED","HOLD_P7_PRE_PROOF_PUBLICATION_STANDALONE_RECEIPT_ACK_SCOPE"]));
 export function p6OriginalSourceExpiredAtReview(sourceExpiresAtUtc,observedDbClockUtc){
  if(!iso(sourceExpiresAtUtc)||!iso(observedDbClockUtc))hold("ORIGINAL_SOURCE_EXPIRY_CLOCK");
  return Date.parse(sourceExpiresAtUtc)<=Date.parse(observedDbClockUtc);
@@ -650,6 +650,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
      if(attached===null){report.conditionalHeldCount+=reviewedIds.length;continue;}
      report.conditionalHeldCount+=attached.proofClockHeldCount;
      report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
+     report.conditionalStandaloneReceiptAcknowledgedCount=(report.conditionalStandaloneReceiptAcknowledgedCount??0)+attached.standaloneReceiptAcknowledgedCount;
      report.conditionalStandaloneReceiptDeferredCount=(report.conditionalStandaloneReceiptDeferredCount??0)+attached.standaloneReceiptDeferredCount;
      const fresh=await readCurrent(reader,t,handoff.runDayIndex);
      const live=refreshP7ResolvedConditionalPageClock(attached,fresh.index.redactedSummary.observedDbClockUtc);

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {authenticateAdsbLiveScopeV39,admitAdsbProtectedWorkerV39,adsbLiveSqlPortV39,applyAdsbExpiryMarginV39,classifyAdsbAreaResultV39} from "../scripts/v39_phase6_adsb_live_worker_v39.mjs";
+import {authenticateAdsbLiveScopeV39,admitAdsbProtectedWorkerV39,adsbLiveSqlPortV39,applyAdsbExpiryMarginV39,classifyAdsbAreaResultV39,verifyAdsbExpiryReadbackV39} from "../scripts/v39_phase6_adsb_live_worker_v39.mjs";
 const sha=x=>x.repeat(64),hash=b=>createHash("sha256").update(b).digest("hex"),now="2026-12-10T22:35:00.000Z";
 const key=generateKeyPairSync("ed25519"),pub=key.publicKey.export({type:"spki",format:"pem"});
 const scope={schema:"v39.phase6b.adsb.live-scope.v1",manifestSha256:sha("a"),fidsRightsReviewSha256:sha("b"),conditionalProtocolSha256:sha("c"),sourceRightsReviewSha256:sha("d"),retentionReviewSha256:sha("e"),validFromUtc:"2026-12-10T22:00:00.000Z",validUntilUtc:"2026-12-11T22:00:00.000Z",dailyMax:384,areas:[{airportIcao:"WSSS",areaId:"HUB",lat:1.36,lon:103.99,radiusNm:100}],apiMode:"KEYLESS",odblAndFidsUseRightsVerified:true,liveSourceAccessVerified:true,allowConditionalServiceCandidateTracking:true};
@@ -37,4 +37,18 @@ test("T241 known duplicate area does not starve next area; quota/backoff is norm
  assert.equal(classifyAdsbAreaResultV39({status:"ADSB_RATE_LIMIT_NO_REPLAY",sharedBackoffCommitted:true}),"STOP_NORMAL");
  assert.equal(classifyAdsbAreaResultV39({status:"ADSB_REQUEST_LEDGER_FINISH_UNKNOWN_NO_REPLAY"}),"HOLD");
  assert.equal(classifyAdsbAreaResultV39({status:"ADSB_NO_LINKED_STUDY_TARGETS"}),"CONTINUE");
+});
+
+test("T241 expiry readback requires an actual finite ordered PostgreSQL receipt clock",()=>{
+ const before={observedAtUtc:"2026-12-10T22:34:59.123456+00:00",dueCandidates:2};
+ const start="2026-12-10T22:35:00.000Z";
+ const after={observedAtUtc:"2026-12-10T22:35:01.234567+00:00",lastExpiryUtc:"2026-12-10T22:35:00.123456+00:00",dueCandidates:0,lastDeletedCandidates:2};
+ assert.equal(verifyAdsbExpiryReadbackV39(before,start,"2",after),2);
+ assert.equal(verifyAdsbExpiryReadbackV39({...before,dueCandidates:0},start,0,{...after,lastDeletedCandidates:0}),0);
+ for(const patch of [{lastExpiryUtc:null},{lastExpiryUtc:"invalid"},{lastExpiryUtc:"2026-12-10T22:35:00"},{observedAtUtc:null},{observedAtUtc:"invalid"},{lastExpiryUtc:"2026-12-10T22:34:59.999Z"},{lastExpiryUtc:"2026-12-10T22:35:02.000Z"},{dueCandidates:1},{lastDeletedCandidates:3}]){
+  assert.throws(()=>verifyAdsbExpiryReadbackV39(before,start,2,{...after,...patch}),/ADSB_PROTECTED_WORKER_HOLD/);
+ }
+ for(const deleted of [null,true,-1,"-1","2.0","9007199254740992",Infinity,2.5])assert.throws(()=>verifyAdsbExpiryReadbackV39(before,start,deleted,after),/ADSB_PROTECTED_WORKER_HOLD/);
+ for(const prior of [{observedAtUtc:null},{observedAtUtc:"2026-12-10T22:35:02.000Z"},{dueCandidates:-1},{dueCandidates:null}])assert.throws(()=>verifyAdsbExpiryReadbackV39({...before,...prior},start,2,after),/ADSB_PROTECTED_WORKER_HOLD/);
+ assert.throws(()=>verifyAdsbExpiryReadbackV39(before,"invalid",2,after),/ADSB_PROTECTED_WORKER_HOLD/);
 });
