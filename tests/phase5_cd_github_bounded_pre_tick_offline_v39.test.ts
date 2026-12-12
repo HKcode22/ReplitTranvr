@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
 import {describe,it,expect} from "vitest";
+import {classifyP6CurrentPreTaskFailure} from "../server/lib/disruption/phase6CurrentPreFailureDiagnostic_v39.mjs";
 import {
  verifyP5CdFrozenRoster,bindP5CdTaskToFrozenPermit,
  runP5CdGithubPreTick,resolveP5CdPhase7Pre,type P5CdFrozenRoster
@@ -109,6 +110,16 @@ function env():NodeJS.ProcessEnv{
  };
 }
 describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
+ it("F026: fixed task failure categories never expose exception text or imply replay",()=>{
+  const marker="synthetic-private-identity-and-connection-string";
+  const error=Object.assign(new Error(marker),{code:"55P03"});
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",error)).toBe("STAGE14:DB_LOCK_UNAVAILABLE");
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",new Error("REFUSED_P5_STAGE14_PRE_PRE_COMMIT_MARGIN_NOT_PROTECTED"))).toBe("STAGE14:COMMIT_MARGIN_EXHAUSTED");
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",Object.assign(new Error(marker),{code:"P5_STAGE14_PRECOMMIT_40001_ABORT_CONFIRMED"}))).toBe("STAGE14:PRECOMMIT_SERIALIZATION_ABORT_REPORTED");
+  expect(classifyP6CurrentPreTaskFailure("QUEUE_ACK",error)).toBe("QUEUE_ACK:DB_LOCK_UNAVAILABLE");
+  expect(classifyP6CurrentPreTaskFailure(marker,new Error(marker))).toBe("UNKNOWN_TASK_STAGE:UNCLASSIFIED_REDACTED");
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",new Error("REFUSED_P5_STAGE14_PRE_PRE_COMMIT_MARGIN_NOT_PROTECTED:"+marker))).toBe("STAGE14:UNCLASSIFIED_REDACTED");
+ });
  it("pins exact existing T6 packet bytes and all immutable queue source identifiers",()=>{
   const f=fixture();
   expect(f.packetSet.size).toBe(1);
@@ -231,6 +242,43 @@ describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
    packets:f.packetSet
   },{owner:"ci-gh-worker-12",limit:1});
   expect(got.results[0].result).toBe("CLAIMED_NOT_STARTED");
+  expect(got.verified).toBe(0);
+  expect(seen).toHaveLength(3);
+ });
+ it("F026: post-marker Stage14 failure records fixed category and never acknowledges or replays",async()=>{
+  const f=fixture();
+  const seen:string[]=[];
+  const db={query:async(sql:string)=>{
+   seen.push(sql);
+   if(sql.includes("phase5_cd_reap_once_v39"))return{rows:[]};
+   if(sql.includes("phase5_cd_claim_signed_roster_v39"))return{rows:[{
+     task_id:f.task.taskId,manifest_sha256:f.task.manifestSha256,
+     flight_instance_id:f.task.flightInstanceId,
+     horizon:f.task.horizon,
+     selected_native_t_utc:new Date(f.task.selectedNativeTUtc),
+     prediction_cutoff_utc:new Date(f.task.predictionCutoffUtc),
+     packet_sha256:f.task.packetSha256,
+     source_population_query_id:f.task.sourcePopulationQueryId,
+     source_response_sha256:f.task.sourceResponseSha256,
+     reviewed_source_rights_sha256:f.task.reviewedSourceRightsSha256,
+     source_expires_at_utc:new Date(f.task.sourceExpiresAtUtc),
+     state:"CLAIMED",lease_owner:f.task.leaseOwner,
+     lease_generation:f.task.leaseGeneration,
+     lease_until_utc:new Date(f.task.leaseUntilUtc)
+    }]};
+   if(sql.includes("phase5_cd_mark_write_started_v39"))
+    return{rows:[{ok:true}]};
+   throw Error("UNEXPECTED_SQL");
+  }};
+  let connections=0;
+  const got=await runP5CdGithubPreTick(env(),{
+   db,pool:{connect:async()=>{connections++;throw Object.assign(new Error("synthetic-private-identity"),{code:"55P03"});}} as any,
+   packets:f.packetSet
+  },{owner:"ci-gh-worker-12",limit:1});
+  expect(got.results[0]).toMatchObject({result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:"STAGE14:DB_LOCK_UNAVAILABLE"});
+  expect(got.status).toBe("HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY");
+  expect(connections).toBe(1);
+  expect(JSON.stringify(got)).not.toContain("synthetic-private-identity");
   expect(got.verified).toBe(0);
   expect(seen).toHaveLength(3);
  });

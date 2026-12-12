@@ -95,6 +95,7 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
   idleTimeoutMillis:2000,statement_timeout:15000,application_name:"phase6_bounded_current_later_pre"});
  let stopped=false;
  const confirmed=planned.rosters.map(()=>({claimed:0,verified:0,ticks:0}));
+ const failureCounts:Record<string,number>=Object.create(null);
  const pre=makeP5Stage28DedicatedRolePool(base,{group:"pre",reviewedDedicatedLogin:"phase5_p30_pre_login_20261107",
   forbiddenApplicationLogin:"phase5_runtime_application_login"});
  try{
@@ -140,6 +141,12 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
       // Preserve confirmed prior tick counts if a later DB read or peer
       // STOP causes this lane's microburst to reject.
       confirmed[i].claimed+=z.claimed;confirmed[i].verified+=z.verified;confirmed[i].ticks++;
+      // Preserve bounded category counts even when a later tick rejects.
+      // Categories originate from the local fixed classifier; no raw IDs.
+      for(const task of z.results)if(task.result==="WRITE_STARTED_UNKNOWN_NO_AUTORETRY"){
+       const key=task.failureCategory??"UNKNOWN_TASK_STAGE:UNCLASSIFIED_REDACTED";
+       failureCounts[key]=(failureCounts[key]??0)+1;
+      }
       if(z.status==="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY")stopped=true;
       return z;
      });
@@ -154,6 +161,7 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
   }
   return {status:held?"HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY":"BOUNDED_CURRENT_PRIVATE_LATER_PRE_COMPLETE",
    lanes:planned.rosters.length,claimed,verified,held,skipped,incompleteLanes,
+   failureCategoryCounts:failureCounts,
    // A resolved HOLD report may contain WRITE_STARTED_UNKNOWN or a reaped
    // quarantine, not just a rejected lane. Count only verified evidence and
    // keep this uncertainty explicit, as in the current T24 worker.

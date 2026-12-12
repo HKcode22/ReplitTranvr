@@ -6,6 +6,7 @@
  * and provenance/rights roster before touching the queue.
  */
 import {createHash} from "node:crypto";
+import {classifyP6CurrentPreTaskFailure} from "./phase6CurrentPreFailureDiagnostic_v39.mjs";
 import {isP5ConditionalQueuePacketSchema,verifyP5ConditionalQueuePacket,assertP5ConditionalQueuePermitScope} from "./phase5ConditionalPreQueuePacket_v39";
 import {decideP5LaterPreEvidencePath,selectP5StandaloneProtocolForPermit} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 import type {Pool} from "pg";
@@ -203,6 +204,8 @@ export interface P5CdTickRecord{
  taskId:string;
  result:"VERIFIED_ON_TIME"|"REJECTED_UNSIGNED_TASK_NO_WRITE"|
         "WRITE_STARTED_UNKNOWN_NO_AUTORETRY"|"CLAIMED_NOT_STARTED";
+ /** Fixed, redacted diagnostic only. Not a commit receipt or retry permission. */
+ failureCategory?:string;
 }
 export interface P5CdTickReport{
  schema:"v39.phase5.cd-gh-bounded-pre-tick.v1";
@@ -343,6 +346,7 @@ export async function runP5CdGithubPreTick(
   // Any exception after this point is UNKNOWN and must quarantine via
   // existing V0087 watchdog. No automatic replay, even if it looks like
   // a serialization abort, until an independent reconciliation proves it.
+  let failureStage="STAGE14";
   try{
    const saved=await persistP5V0079SingleBoundFlightPre(
     deps.pool,permit,{
@@ -356,16 +360,19 @@ export async function runP5CdGithubPreTick(
      ...(env.P5_CD_GH_E_ROUTE_FEATURES_APPROVED==="1"
        ?{amendmentENativeRouteBoundGh:true as const}:{})
     });
+   failureStage="P7_READBACK";
    if(phase7&&saved.phase7DerivedPreFragmentIndependentlyVerified!==true)
     hold("P7_DURABLE_PRE_READBACK_NOT_VERIFIED_NO_ACK");
+   failureStage="INDEPENDENT_SNAPSHOT_READBACK";
    const receipt=await independentPostCommitReadback(deps.db,task,saved);
+   failureStage="QUEUE_ACK";
    const ack=await acknowledgeP5CdStage14PostCommitV39(
     deps.db,task,saved.committedSnapshotId,receipt);
    if(!ack)hold("POSTCOMMIT_QUEUE_ACK_UNCERTAIN");
    results.push({taskId:task.taskId,result:"VERIFIED_ON_TIME"});
-  }catch{
+  }catch(e){
    results.push({taskId:task.taskId,
-    result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY"});
+    result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:classifyP6CurrentPreTaskFailure(failureStage,e)});
   }
  }
  return{
