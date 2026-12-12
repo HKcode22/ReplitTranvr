@@ -95,6 +95,32 @@ test("preflight failure does not issue any dispatch or create a perpetual ambigu
  assert.equal(r.status,"HOLD_POST_PREFLIGHT_NO_DISPATCH");assert.equal(posts.length,0);
  assert.ok(!JSON.stringify(r).includes("private SQL text"));
 });
+test("F042: a fresh read-only backstop recovers a transient failure and isolates an exhausted peer without replaying a paid child",async()=>{
+ const {env,posts,options}=fixture(),calls=new Map();
+ const r=await runP6StoredPostParent(env,{...options,verify:async(e,t,route,day)=>{
+  const k=route.shardIndex,n=(calls.get(k)??0)+1;calls.set(k,n);
+  if(k===6&&n===1||k===7)throw Object.assign(Error("private transient detail"),{code:k===6?"40001":"55P03"});
+  return options.verify(e,t,route,day);
+ }});
+ assert.equal(r.candidateReadRetries,2);assert.equal(r.candidateReadUnavailable,1);
+ assert.equal(r.acknowledgedGithubChildCount,3);assert.deepEqual(posts.map(p=>p.inputs.shard_index),["6","8","9"]);
+ assert.equal(calls.get(6),2);assert.equal(calls.get(7),2);assert.equal(r.providerCallsByParent,0);
+ assert(!JSON.stringify(r).includes("private transient detail"));
+});
+test("F042: a nontransient read failure after a valid peer prevents the entire dispatch batch",async()=>{
+ const {env,posts,options}=fixture();
+ const r=await runP6StoredPostParent(env,{...options,verify:async(e,t,route,day)=>{
+  if(route.shardIndex===7)throw Object.assign(Error("private role drift"),{code:"42501"});
+  return options.verify(e,t,route,day);
+ }});
+ assert.equal(r.status,"HOLD_POST_PREFLIGHT_NO_DISPATCH");assert.equal(posts.length,0);
+});
+test("F042: bounded backstop stops after four extra reads and reports missing evidence when all due candidates fail",async()=>{
+ const {env,posts,options}=fixture();let calls=0;
+ const r=await runP6StoredPostParent(env,{...options,verify:async()=>{calls++;throw Object.assign(Error("transient read"),{code:"08006"});}});
+ assert.equal(calls,9);assert.equal(r.candidateReadRetries,4);assert.equal(r.candidateReadUnavailable,5);
+ assert.equal(r.acknowledgedGithubChildCount,0);assert.equal(posts.length,0);
+});
 test("uncertain dispatch acknowledgement fails, no second POST or automatic replay",async()=>{
  const {env,options}=fixture();let sent=0;
  await assert.rejects(runP6StoredPostParent(env,{...options,fetchImpl:async(url,init)=>{

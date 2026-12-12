@@ -266,7 +266,14 @@ export async function runP6StoredPostParent(env,options={}){
  const fetcher=(url,init)=>(options.fetchImpl??fetch)(url,{...init,signal:AbortSignal.timeout(12000),redirect:"error"});
  const headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+env.GITHUB_TOKEN,"X-GitHub-Api-Version":"2022-11-28"};
  const now=options.now??Date.now,accepted=[],prepared=[];
- let scan,at,choice,oldIds,examined=0,unavailablePreOrLate=0,conditionalManualOnlyCount=0;
+ let scan,at,choice,oldIds,examined=0,unavailablePreOrLate=0,conditionalManualOnlyCount=0,
+  candidateReadRetries=0,candidateReadUnavailable=0;
+ // Only explicitly identified transient failures of the isolated READ-ONLY
+ // candidate check. Each invocation creates its own restricted connection(s).
+ // Never retry a signature, actor, policy, cutoff, ambiguous commit, STOP,
+ // or GitHub dispatch error; no provider call is made by this parent.
+ const transientCandidateRead=e=>e instanceof Error&&["40001","55P03","08006"].includes(e.code);
+ const verify=options.verify??verifyCandidate;
  try{
  // Route and policy admission can refuse before any dispatch. Keep that
  // refusal inside the existing no-dispatch preflight boundary; the original
@@ -298,7 +305,23 @@ export async function runP6StoredPostParent(env,options={}){
  for(const r of choice.pending){
   if(prepared.length>=choice.capacity||Math.abs(now()-at)>120000)break;
   examined++;
-  const p=await (options.verify??verifyCandidate)(env,trust,r,scan.byDay.get(r.runDayIndex));
+  let p;
+  try{p=await verify(env,trust,r,scan.byDay.get(r.runDayIndex));}
+  catch(e){
+   if(!transientCandidateRead(e))throw e;
+   // One fresh read-only verification per affected candidate, at most
+   // four additional reads in the whole tick, within the existing clock
+   // budget. Exhaustion is missing evidence, not a successful empty PRE.
+   if(candidateReadRetries>=4||Math.abs(now()-at)>120000){
+    candidateReadUnavailable++;continue;
+   }
+   candidateReadRetries++;
+   try{p=await verify(env,trust,r,scan.byDay.get(r.runDayIndex));}
+   catch(second){
+    if(!transientCandidateRead(second))throw second;
+    candidateReadUnavailable++;continue;
+   }
+  }
   if(p===null){unavailablePreOrLate++;continue;}
   // A reauthenticated packet cannot legitimately change tier at a fixed
   // content hash. Treat any inconsistency as preflight HOLD, not fallback.
@@ -338,6 +361,7 @@ export async function runP6StoredPostParent(env,options={}){
  }
  return summary("BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS",{acknowledgedGithubChildCount:accepted.length,
   acknowledgedGithubRunIds:accepted,activeChildrenBefore:choice.active,examined,unavailablePreOrLate,conditionalManualOnlyCount,
+  candidateReadRetries,candidateReadUnavailable,
   unsubmittedDueCount:choice.pendingCount,unavailableDays:scan.unavailable,unavailableDayIndices:scan.unavailableDayIndices??[],claimedUnavailableDayIndices:scan.claimedUnavailableDayIndices??[],perTickCap:4,inFlightCap:8});
 }
 if(process.env.P6_PRIVATE_POST_PARENT_ENTRYPOINT==="1")

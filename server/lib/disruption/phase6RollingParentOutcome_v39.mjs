@@ -22,7 +22,11 @@ const rules={
 function hasMissingEvidence(lane,r){
  const manual=r?.conditionalManualOnlyCount??0;
  if(!Number.isSafeInteger(manual)||manual<0||manual>4096||lane!=="POST"&&manual!==0)hold();
- return (r.unavailableSelectedDayCount??0)>0||(r.unavailableDays??0)>0||manual>0;
+ const readUnavailable=r?.candidateReadUnavailable??0,retries=r?.candidateReadRetries??0;
+ if(!Number.isSafeInteger(readUnavailable)||readUnavailable<0||readUnavailable>12||
+    !Number.isSafeInteger(retries)||retries<0||retries>4||
+    lane!=="POST"&&(readUnavailable!==0||retries!==0))hold();
+ return (r.unavailableSelectedDayCount??0)>0||(r.unavailableDays??0)>0||manual>0||readUnavailable>0;
 }
 export function classifyP6ParentOutcome(lane,r){
  const p=rules[lane],n=r?.acknowledgedGithubChildCount;
