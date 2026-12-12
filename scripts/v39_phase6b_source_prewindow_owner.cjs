@@ -6,7 +6,8 @@ const hold=()=>{throw Error("HOLD_P6_SOURCE_PREWINDOW_READONLY");};
 const HORIZONS=["T-24h","T-6h","T-90m"],n=x=>Number.isSafeInteger(x)&&x>=0;
 const instant=x=>{if(x===null)return null;const t=x instanceof Date?x.getTime():typeof x==="string"?Date.parse(x):NaN;if(!Number.isFinite(t))hold();return new Date(t).toISOString();};
 const fields=["prepared","prearmed","reserved","bound","reserved_without_binding","stopped_unreserved","elapsed_unreserved","open_unreserved","future_unreserved","parent_lead_screen","unreserved_units","prearm_mismatch"];
-function summarize(day,at,rows,custody,budgets,stops){
+const preservationFields=["bound_queries","queries_with_pre","queries_with_cutoff_safe_created_pre","source_linked_pre_rows","cutoff_safe_created_pre_rows","verified_task_linked_cutoff_safe_pre_rows"];
+function summarize(day,at,rows,custody,budgets,stops,preservation=[]){
  if(!Number.isSafeInteger(day)||day<1||day>31||!Array.isArray(rows)||rows.length>3||!n(stops)||!custody||!Array.isArray(budgets))hold();
  const now=instant(at);if(now===null)hold();
  if(!["claims","revisions","live_revisions","foreign_revisions","source_registries","live_source_registries","foreign_source_registries"].every(k=>n(custody[k]))||
@@ -25,6 +26,18 @@ function summarize(day,at,rows,custody,budgets,stops){
   if(!first||!last||first>last||((next===null)!==(nextLatest===null))||((r.future_unreserved+r.open_unreserved===0)!==(next===null)))hold();
   return {horizon:r.horizon,...Object.fromEntries(fields.map(k=>[k,r[k]])),first_planned_utc:first,last_planned_utc:last,next_planned_utc:next,next_hard_latest_utc:nextLatest};
  });
+ if(!Array.isArray(preservation)||preservation.length>3)hold();
+ const preservationByHorizon=new Map();
+ for(const p of preservation){
+  const g=groups.find(x=>x.horizon===p.horizon);
+  if(!g||preservationByHorizon.has(p.horizon)||!preservationFields.every(k=>n(p[k]))||p.bound_queries!==g.bound||p.bound_queries===0||
+    p.queries_with_pre>p.bound_queries||p.queries_with_cutoff_safe_created_pre>p.queries_with_pre||p.queries_with_pre>p.source_linked_pre_rows||
+    p.queries_with_cutoff_safe_created_pre>p.cutoff_safe_created_pre_rows||p.cutoff_safe_created_pre_rows>p.source_linked_pre_rows||
+    p.verified_task_linked_cutoff_safe_pre_rows>p.cutoff_safe_created_pre_rows||
+    (p.queries_with_pre===0)!==(p.source_linked_pre_rows===0)||(p.queries_with_cutoff_safe_created_pre===0)!==(p.cutoff_safe_created_pre_rows===0))hold();
+  preservationByHorizon.set(p.horizon,Object.fromEntries(preservationFields.map(k=>[k,p[k]])));
+ }
+ for(const g of groups)if(g.bound>0&&!preservationByHorizon.has(g.horizon))hold();
  const budgetDates=new Set();
  const ledger=budgets.map(x=>{
   if(typeof x.charge_day_utc!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(x.charge_day_utc)||budgetDates.has(x.charge_day_utc)||!["future_units","open_units"].every(k=>n(x[k])))hold();
@@ -38,6 +51,8 @@ function summarize(day,at,rows,custody,budgets,stops){
  return {status:"P6_SOURCE_PREWINDOW_METADATA_READONLY",observedAtUtc:now,runDayIndex:day,horizons:HORIZONS.map(h=>groups.find(x=>x.horizon===h)??{horizon:h,prepared:null,disposition:"NO_PREPARED_ROWS_OBSERVED"}),
   signedCustody:{...Object.fromEntries(["claims","revisions","live_revisions","foreign_revisions","source_registries","live_source_registries","foreign_source_registries"].map(k=>[k,custody[k]])),headDeadlineUtc:headDeadline,earliestLiveRegistryDeadlineUtc:instant(custody.earliest_live_registry_deadline_utc),
    claimedMissingHead:custody.claims===1&&custody.revisions===0},
+  preservation:HORIZONS.map(h=>{const g=groups.find(x=>x.horizon===h);return {horizon:h,...(preservationByHorizon.get(h)??(g?.bound===0?Object.fromEntries(preservationFields.map(k=>[k,0])):{disposition:"NO_PREPARED_ROWS_OBSERVED"}))};}),
+  preservationLimits:{createdAtIsNotCommitProof:true,verifiedTaskLinkIsNotIndependentWitnessProof:true,trainingEligibilityCertified:false},
   physicalUtcBudgets:ledger,unresolvedStops:stops,providerCalls:0,databaseWrites:0,
   parentLeadScreenOnly:true,signedBytesOrReviewVerified:false,childAdmissionOrPaidExecutionCertified:false};
 }
@@ -69,6 +84,32 @@ const CUSTODY=`SELECT
  (SELECT count(*)::int FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$2 AND kind='SOURCE_DAY_REGISTRY' AND manifest_sha256=$1 AND retention_not_after_utc>transaction_timestamp()) live_source_registries,
  (SELECT count(*)::int FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$2 AND kind='SOURCE_DAY_REGISTRY' AND manifest_sha256<>$1) foreign_source_registries,
  (SELECT min(retention_not_after_utc) FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$2 AND kind='SOURCE_DAY_REGISTRY' AND manifest_sha256=$1 AND retention_not_after_utc>transaction_timestamp()) earliest_live_registry_deadline_utc`;
+// Current-day source-linked metadata only; no raw rows or identities leave
+// the query. Lateral per-binding counts and EXISTS prevent task fan-out.
+const PRESERVATION=`WITH bound AS (
+ SELECT q.horizon,b.population_query_id,b.response_hash
+ FROM clean.phase5_fids_allowed_query_v39 q
+ JOIN clean.phase5_fids_original_binding_v39 b USING(manifest_sha256,query_digest)
+ WHERE q.manifest_sha256=$1 AND q.run_day_index=$2
+)
+SELECT b.horizon,count(*)::int bound_queries,
+ count(*) FILTER(WHERE p.pre_rows>0)::int queries_with_pre,
+ count(*) FILTER(WHERE p.safe_rows>0)::int queries_with_cutoff_safe_created_pre,
+ sum(p.pre_rows)::int source_linked_pre_rows,sum(p.safe_rows)::int cutoff_safe_created_pre_rows,
+ sum(p.verified_rows)::int verified_task_linked_cutoff_safe_pre_rows
+ FROM bound b CROSS JOIN LATERAL (
+ SELECT count(*)::int pre_rows,
+ count(*) FILTER(WHERE s.created_at<=s.prediction_cutoff_utc)::int safe_rows,
+ count(*) FILTER(WHERE s.created_at<=s.prediction_cutoff_utc AND EXISTS(
+  SELECT 1 FROM clean.phase5_cd_pre_task_v39 t
+  WHERE t.manifest_sha256=$1 AND t.horizon=b.horizon AND t.state='VERIFIED_ON_TIME'
+  AND t.verified_snapshot_id=s.id AND t.source_population_query_id::text=b.population_query_id::text
+  AND t.source_response_sha256=b.response_hash AND t.flight_instance_id=s.flight_instance_id
+  AND t.verified_receipt_sha256 IS NOT NULL
+ ))::int verified_rows
+ FROM clean.flight_snapshots s WHERE s.population_query_id=b.population_query_id::text
+ AND s.fids_response_hash=b.response_hash AND s.horizon=b.horizon AND s.prediction_state='PRE_DEPARTURE'
+ ) p GROUP BY b.horizon`;
 const BUDGET=`WITH due AS (
  SELECT q.planned_charge_utc_date,coalesce(sum(q.api_units_per_attempt) FILTER(WHERE q.planned_dispatch_utc>transaction_timestamp()),0)::int future_units,
  coalesce(sum(q.api_units_per_attempt) FILTER(WHERE q.planned_dispatch_utc<=transaction_timestamp()),0)::int open_units
@@ -88,7 +129,8 @@ async function read(c,day){
   const args=[auth[0].manifest_sha256,day];
   const rows=(await c.query(QUERY,args)).rows,custody=(await c.query(CUSTODY,args)).rows[0],budgets=(await c.query(BUDGET,args)).rows;
   const stops=(await c.query("SELECT count(*)::int n FROM clean.adb_incident_stop WHERE NOT resolved")).rows[0].n;
-  return summarize(day,a.at,rows,custody,budgets,stops);
+  const preservation=(await c.query(PRESERVATION,args)).rows;
+  return summarize(day,a.at,rows,custody,budgets,stops,preservation);
  }finally{await c.query("ROLLBACK");}
 }
 module.exports={summarize,read};

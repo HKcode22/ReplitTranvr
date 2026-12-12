@@ -30,3 +30,31 @@ test('real audit process reads escape-bearing gh logs privately and retains no-p
   }
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('historical audit is read-only, bounded by exact ancestor, UTC interval and immutable main',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'p5b-historical-audit-'));
+ const main='a'.repeat(40),old='b'.repeat(40),path='.github/workflows/phase5-one-signed-day-source-child-dispatch.yml';
+ const run={id:123,head_sha:old,event:'workflow_dispatch',head_branch:'main',run_attempt:1,status:'completed',conclusion:'success',created_at:'2026-12-11T13:00:00Z',workflow_id:7,path};
+ const job={id:456,name:'exact-private-source-existing-one-get-child',run_id:123,head_sha:old,run_attempt:1,status:'completed',conclusion:'success',steps:[
+  {name:'Admission for real actor preflight ONLY (no paid capability)',conclusion:'skipped'},
+  {name:'Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child',conclusion:'success',started_at:'2026-12-11T13:00:00Z',completed_at:'2026-12-11T13:01:00Z'}]};
+ const log=['PREARM_COMMITTED','RESERVATION_CONFIRMED','HTTP_STARTED','HTTP_NO_CONTENT','FIDS_BODY_UNAVAILABLE','OUTCOME_UNOBSERVED'].map(x=>'2026-12-11T13:00:30Z P6_SOURCE_DIAG '+x).join('\n');
+ const mock=`#!${process.execPath}
+const a=process.argv.slice(2),p=a.find(x=>x.startsWith('repos/'));const out=x=>console.log(JSON.stringify(x));
+ if(a.includes('user'))console.log('HKcode22');
+ else if(p.endsWith('/git/ref/heads/main'))out({object:{sha:${JSON.stringify(main)}}});
+ else if(p.includes('/compare/'))out({status:process.env.P5B_TEST_MODE==='diverged'?'diverged':'ahead',behind_by:0,ahead_by:2,base_commit:{sha:${JSON.stringify(old)}},merge_base_commit:{sha:${JSON.stringify(old)}}});
+ else if(p.includes('/actions/jobs/')){if(!a.includes('--allow-escape-sequences'))process.exit(1);process.stdout.write(${JSON.stringify(log)});}
+ else if(p.includes('/actions/runs/123/jobs'))out({total_count:1,jobs:[${JSON.stringify(job)}]});
+ else if(p.includes('/runs?')){const q=new URLSearchParams(p.split('?')[1]);if(q.get('head_sha')!==${JSON.stringify(old)}||q.get('created')!=='2026-12-11T12:00:00Z..2026-12-11T16:00:00Z')process.exit(1);out({total_count:1,workflow_runs:[{...${JSON.stringify(run)},...(process.env.P5B_TEST_MODE==='out-of-range'?{created_at:'2026-12-11T17:00:00Z'}:{})}]});}
+ else out({id:7,path:${JSON.stringify(path)}});
+`;
+ try{
+  writeFileSync(join(dir,'gh'),mock,{mode:0o700});
+  const invoke=(mode,from='2026-12-11T12:00:00Z',to='2026-12-11T16:00:00Z')=>spawnSync(process.execPath,[resolve('scripts/v39_phase5b_paid_child_audit_owner.mjs'),main,old,from,to],{encoding:'utf8',env:{...process.env,PATH:dir+':'+process.env.PATH,P5B_TEST_MODE:mode},timeout:10000});
+  const ok=invoke('ok');assert.equal(ok.status,0,ok.stderr);const x=JSON.parse(ok.stdout);
+  assert.equal(x.head,old);assert.equal(x.currentMainSha,main);assert.equal(x.counts.HTTP_NO_CONTENT_UNOBSERVED_NO_ORIGINAL_PROOF,1);
+  assert.equal(x.providerCalls,0);assert.equal(x.databaseWrites,0);assert.equal(x.actualPreCommitVerified,false);
+  for(const r of [invoke('diverged'),invoke('out-of-range'),invoke('ok','2026-12-11T12:00:00Z','2026-12-13T16:00:00Z'),invoke('ok','2026-02-30T12:00:00Z')]){assert.equal(r.status,2);assert.equal(r.stdout,'');}
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

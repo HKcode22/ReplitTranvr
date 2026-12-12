@@ -19,6 +19,7 @@ test("owner census reads fixed aggregate scopes in one read-only transaction and
   sql.push(q);if(q.startsWith("BEGIN")||q.startsWith("SET LOCAL")||q==="ROLLBACK")return {rows:[]};
   if(q.includes("current_database()"))return {rows:[{db:true,owner:true,login:true,primary:true,ro:true,version:160000,at}]};
   if(q.startsWith("SELECT manifest_sha256"))return {rows:[{manifest_sha256:"a".repeat(64)}]};
+  if(q.startsWith("WITH bound AS")){assert.deepEqual(args,["a".repeat(64),16]);assert.match(q,/EXISTS\(/);return {rows:[]};}
   if(q.includes("q.horizon")){assert.deepEqual(args,["a".repeat(64),16]);return {rows:[row]};}
   if(q.includes("signed_run_day_epoch_claim"))return {rows:[custody]};
   if(q.startsWith("WITH due"))return {rows:[budget]};
@@ -27,4 +28,15 @@ test("owner census reads fixed aggregate scopes in one read-only transaction and
  }};
  const r=await read(c,16);assert.equal(r.databaseWrites,0);assert.match(sql[0],/READ ONLY$/);assert.equal(sql.at(-1),"ROLLBACK");
  assert.ok(sql.every(q=>!/(INSERT INTO|UPDATE |DELETE FROM|payload_bytes)/.test(q)));
+});
+
+test("bound-query PRE metadata cannot be confused with paid bindings or independent witness proof",()=>{
+ const bound={...row,prearmed:32,reserved:32,bound:16,reserved_without_binding:16,future_unreserved:32,unreserved_units:64};
+ const p={horizon:"T-6h",bound_queries:16,queries_with_pre:3,queries_with_cutoff_safe_created_pre:2,source_linked_pre_rows:9,cutoff_safe_created_pre_rows:6,verified_task_linked_cutoff_safe_pre_rows:5};
+ const ledger=[{...budget,future_units:64}];
+ const r=summarize(16,at,[bound],custody,ledger,0,[p]);
+ assert.deepEqual(r.preservation[1],p);assert.equal(r.preservationLimits.createdAtIsNotCommitProof,true);
+ assert.equal(r.preservationLimits.verifiedTaskLinkIsNotIndependentWitnessProof,true);
+ assert.equal(r.preservationLimits.trainingEligibilityCertified,false);
+ for(const bad of [[],[p,p],[{...p,bound_queries:15}],[{...p,verified_task_linked_cutoff_safe_pre_rows:7}],[{...p,queries_with_pre:0}],[{...p,queries_with_cutoff_safe_created_pre:4}]])assert.throws(()=>summarize(16,at,[bound],custody,ledger,0,bad));
 });
