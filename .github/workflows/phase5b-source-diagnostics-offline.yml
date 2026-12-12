@@ -187,6 +187,8 @@ on:
       - 'migrations/staged/V0128__phase6b_adsb_scoped_live_worker_v39.sql'
       - 'scripts/v39_phase6_adsb_live_worker_v39.mjs'
       - 'scripts/v39_phase6b_adsb_signed_scope_stage_owner.mjs'
+      - 'scripts/v39_phase6b_source_prewindow_owner.cjs'
+      - 'tests/phase6b_source_prewindow_owner_v39.test.cjs'
       - 'tests/phase6b_adsb_live_worker_v39.test.mjs'
       - 'scripts/v39_phase6b_restore_existing_routes_owner.sh'
       - 'tests/phase6b_restore_existing_routes_owner_v39.test.mjs'
@@ -248,7 +250,7 @@ jobs:
       - run: node --check scripts/v39_phase5b_v0115_owner_once_v39.mjs && node --test tests/phase5b_callback_worker_scope_v39.test.mjs
       - run: node --test tests/phase5b_retention_recovery_owner_v39.test.mjs
       - run: node --check server/lib/disruption/phase6AdsbStudyFlightCollection_v39.mjs && node --test tests/phase6_adsb_study_flight_collection_v39.test.mjs
-      - run: node --test tests/phase6b_restore_existing_routes_owner_v39.test.mjs tests/phase6b_adsb_uv005_failed_commit_recovery_v39.test.cjs
+      - run: node --test tests/phase6b_restore_existing_routes_owner_v39.test.mjs tests/phase6b_adsb_uv005_failed_commit_recovery_v39.test.cjs tests/phase6b_source_prewindow_owner_v39.test.cjs
       - run: node --check scripts/v39_phase6b_owner_cutover_custody_readonly.cjs && node --test tests/phase6b_owner_cutover_custody_readonly.test.cjs
       - run: bash -n scripts/v39_phase5b_paused_bulk_repair_985_owner.sh && node --check scripts/v39_phase5b_pre_actor_diagnostic_owner.mjs && node --test tests/phase5b_paused_bulk_repair_owner_v39.test.mjs tests/phase5b_pre_actor_diagnostic_owner_v39.test.mjs
       - run: node --check scripts/v39_phase5b_prewindow_fence_owner.mjs && node --test tests/phase5b_prewindow_fence_owner_v39.test.mjs
