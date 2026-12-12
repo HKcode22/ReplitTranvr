@@ -128,7 +128,21 @@ export async function runP6PrivateEpochExpiryCore({writer,reader,manifest,apply=
   // even when the final census is zero and no sweep reports that row.
   deadlineDueObservedAtReadback||=privateExpiryDeadlineEvidence(current,privateDeadlineProfile).deadlineDueObservedAtInitialRead;
   if(current.deletionStopUnresolved)hold("DELETION_STOP_AFTER_SWEEP");
-  if(r.packets+r.indexRevisions===0)break;
+  if(r.packets+r.indexRevisions===0){
+   // A different admitted sweep can clear the original due set before
+   // this locked transaction observes it. The subsequent fresh status
+   // may then observe new due rows. Do not strand these until another
+   // scheduler wake if the acknowledged zero-work transaction actually
+   // saw an empty local due set, and the DB clock strictly advanced.
+   // This is a fresh due-only batch within the original four-batch bound,
+   // never a retry of unknown COMMIT or a foreign/blocked deletion.
+   const freshLocalDue=current.duePackets+current.dueIndexes>0;
+   const cleanZero=r.commitAck===true&&r.independentAggregateReceiptVerified===false&&
+    r.remainingDuePackets===0&&r.remainingExpiredHeads===0&&
+    (privateDeadlineProfile!==P6_PRIVATE_METADATA_PROFILE||r.hardDueAtSweep===0);
+   if(!freshLocalDue||!cleanZero||Date.parse(current.observedAtUtc)<=Date.parse(r.observedAtUtc)||
+      current.foreignDuePackets+current.foreignDueIndexes>0)break;
+  }
  }
  const due=current.duePackets+current.dueIndexes+current.foreignDuePackets+current.foreignDueIndexes;
  return {...base,status:due?"PRIVATE_EXPIRY_BACKLOG_REMAINS":"PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED",
