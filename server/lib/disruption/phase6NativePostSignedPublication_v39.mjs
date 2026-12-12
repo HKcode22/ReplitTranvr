@@ -299,7 +299,8 @@ export async function runP6NativePostPublication({readerClient,publisherClient,s
    trust,existingRequestSha256s:existing});
   cursor=page.privateNextCursor;
   if(proposal.status==="ONE_UNSIGNED_NATIVE_POST_PHYSICAL_REQUEST")break;
-  if(!["NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST","BOUND_PRE_EXPIRES_BEFORE_POST_DISPATCH_WINDOW"].includes(proposal.status)||!cursor)
+  if(!["NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST","BOUND_PRE_EXPIRES_BEFORE_POST_DISPATCH_WINDOW",
+       "POST_RETENTION_OR_EXISTING_ROUTE_WINDOW_CONFLICT"].includes(proposal.status)||!cursor)
    return noGo(proposal.status);
  }
  if(proposal?.status!=="ONE_UNSIGNED_NATIVE_POST_PHYSICAL_REQUEST")return noGo("POST_CANDIDATE_PAGE_BOUND_DEFERRED");

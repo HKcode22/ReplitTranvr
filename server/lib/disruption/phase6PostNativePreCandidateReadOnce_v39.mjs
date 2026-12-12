@@ -244,6 +244,7 @@ export function proposeP6NativePostPhysicalWindow({page,policyBytes,expectedPoli
     !Number.isSafeInteger(policy.followupAfterPartitionEndSeconds)||policy.followupAfterPartitionEndSeconds<0||
     !Number.isSafeInteger(policy.dispatchWindowSeconds)||policy.dispatchWindowSeconds<1||policy.dispatchWindowSeconds>1800||
     policy.followupAfterPartitionEndSeconds+policy.dispatchWindowSeconds>48*3600||
+    !Number.isSafeInteger(policy.maximumPrivateRetentionHours)||policy.maximumPrivateRetentionHours<1||policy.maximumPrivateRetentionHours>168||
     policy.expectedApiUnitsPerGet!==2)hold("PHYSICAL_WINDOW_POLICY_DRIFT");
  const q=JSON.parse(page.privateSourceQueryBytes.toString("utf8")),p=q.plan,a=p?.acquisition;
  if(q.queryDigestSha256!==s.queryDigestSha256||q.manifestSha256!==s.manifestSha256||
@@ -293,8 +294,21 @@ export function proposeP6NativePostPhysicalWindow({page,policyBytes,expectedPoli
  if(!eligible.length)return Object.freeze({...base,status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST"});
  const surviving=eligible.filter(x=>x.expires>utc(end));
  if(!surviving.length)return Object.freeze({...base,status:"BOUND_PRE_EXPIRES_BEFORE_POST_DISPATCH_WINDOW"});
- surviving.sort((x,y)=>x.c.flightInstanceId<y.c.flightInstanceId?-1:x.c.flightInstanceId>y.c.flightInstanceId?1:0);
- const {c,pre,expires}=surviving[0];
+ // An anchor may survive its own outcome but not support the immutable
+ // existing peer routes. Use the exact signed day/query bounds already
+ // authenticated by the candidate reader, not the maximum hint across
+ // unrelated originals. This is only a necessary-condition screen.
+ const sharedUpper=Math.min(utc(page.privateSourceQueryRetentionNotAfterUtc),
+  utc(page.privateDayIndexRetentionNotAfterUtc),utc(page.privateDayIndexValidUntilUtc),
+  utc(policy.validUntilUtc),now+policy.maximumPrivateRetentionHours*3600000);
+ const existingLatest=utc(page.privateDayIndexExistingHardLatestUtc);
+ const viable=surviving.filter(x=>Math.min(sharedUpper,x.expires)>utc(end)&&Math.min(sharedUpper,x.expires)>=existingLatest);
+ if(!viable.length)return Object.freeze({...base,status:"POST_RETENTION_OR_EXISTING_ROUTE_WINDOW_CONFLICT"});
+ // Prefer the greatest actual lawful remaining anchor life; use the
+ // existing stable identity ordering only for ties. Request identity is
+ // unchanged, and the authoritative fresh builder/anchor checks remain.
+ viable.sort((x,y)=>y.expires-x.expires||(x.c.flightInstanceId<y.c.flightInstanceId?-1:x.c.flightInstanceId>y.c.flightInstanceId?1:0));
+ const {c,pre,expires}=viable[0];
  const context={schema:"v39.phase6.unsigned-native-post-request-evidence.v1",requestSha256,policySha256:expectedPolicySha256,
   sourceRegistrySha256:page.privateSourceRegistrySha256,sourceQueryDigestSha256:s.queryDigestSha256,
   sourceIndexSha256:page.privateIndexSha256,observedDbClockUtc:page.observedDbClockUtc,anchorPre:pre,

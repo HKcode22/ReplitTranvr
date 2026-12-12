@@ -171,11 +171,14 @@ describe("prospective native POST physical request drafts",()=>{
    privateSourceScope:sourceScope,privateSourceQueryBytes:Buffer.from(JSON.stringify(q)),privateSourceRegistrySha256:H("3"),
    privateSourceRegistryPath:"data-collection/phase5/frozen/source_synthetic_registry.json",privateIndexSha256:H("4"),
    privateReviewedFrameSha256:H("5"),privateCandidates:[candidate],
+   privateSourceQueryRetentionNotAfterUtc:"2027-02-12T00:00:00.000Z",privateDayIndexRetentionNotAfterUtc:"2027-02-12T00:00:00.000Z",
+   privateDayIndexValidUntilUtc:"2027-02-12T00:00:00.000Z",privateDayIndexExistingHardLatestUtc:"2027-02-10T05:00:00.000Z",
    privateDecisions:[{flightInstanceId:id,status:"VALID_ACTUAL_PRE_FOR_POST_REVIEW",pre,boundPreRetentionNotAfterUtc:"2027-02-10T15:00:00.000Z"}]};
   const policy={schema:"v39.phase6.native-post-physical-window-policy.v1",independentPostRequestGeometryApproved:true,
    manifestSha256:f.trust.manifestSha256,releaseSha256:f.trust.releaseSha256,rightsSha256:f.trust.rightsSha256,reviewedCodeSha:f.trust.reviewedCodeSha,
    reviewedCategoryBudgetSha256:H("6"),reviewedProviderPriceSha256:H("7"),reviewedFrameSha256:H("5"),reviewedProviderContractSha256:H("f"),
-   followupAfterPartitionEndSeconds:1800,dispatchWindowSeconds:1200,expectedApiUnitsPerGet:2};
+   followupAfterPartitionEndSeconds:1800,dispatchWindowSeconds:1200,expectedApiUnitsPerGet:2,
+   maximumPrivateRetentionHours:72,validUntilUtc:"2027-02-17T00:00:00.000Z"};
   const policyBytes=Buffer.from(JSON.stringify(policy));
   return {page,policy,trust:f.trust,policyBytes,expectedPolicySha256:h(policyBytes)};
  }
@@ -198,6 +201,32 @@ describe("prospective native POST physical request drafts",()=>{
  it("no draft if original PRE expiry cannot cover the prospective actual POST window",()=>{
   const f=draftFixture();f.page.privateDecisions[0].boundPreRetentionNotAfterUtc="2027-02-10T12:45:00.000Z";
   expect(proposeP6NativePostPhysicalWindow(f)).toMatchObject({status:"BOUND_PRE_EXPIRES_BEFORE_POST_DISPATCH_WINDOW",phase6PaidGo:false});
+ });
+ it("F042: a viable later anchor survives a preferred peer that cannot support existing signed routes",()=>{
+  const f=draftFixture(),first=f.page.privateCandidates[0],decision=f.page.privateDecisions[0];
+  const second={...first,flightInstanceId:"zz_synthetic_peer"};
+  f.page.privateCandidates=[first,second];f.page.pageCandidateCount=2;f.page.eligibleCount=2;
+  f.page.privateDecisions=[{...decision,boundPreRetentionNotAfterUtc:"2027-02-10T13:00:00.000Z"},
+   {...decision,flightInstanceId:second.flightInstanceId,pre:{...decision.pre,flightInstanceId:second.flightInstanceId},
+    boundPreRetentionNotAfterUtc:"2027-02-10T15:00:00.000Z"}];
+  f.page.privateDayIndexExistingHardLatestUtc="2027-02-10T15:00:00.000Z";
+  const chosen=proposeP6NativePostPhysicalWindow(f);
+  expect(chosen.status).toBe("ONE_UNSIGNED_NATIVE_POST_PHYSICAL_REQUEST");
+  expect(chosen.privateReviewedDraft.flightInstanceId).toBe(second.flightInstanceId);
+  expect(chosen.requestSha256).toBe(proposeP6NativePostPhysicalWindow(draftFixture()).requestSha256);
+  f.page.privateDayIndexExistingHardLatestUtc="2027-02-10T15:00:00.001Z";
+  expect(proposeP6NativePostPhysicalWindow(f).status).toBe("POST_RETENTION_OR_EXISTING_ROUTE_WINDOW_CONFLICT");
+  expect(JSON.stringify(chosen)).not.toContain(second.flightInstanceId);
+ });
+ it("F042: native draft requires the exact query/day lifetime and never relaxes a strict outcome boundary",()=>{
+  for(const field of ["privateSourceQueryRetentionNotAfterUtc","privateDayIndexRetentionNotAfterUtc","privateDayIndexValidUntilUtc"]){
+   const f=draftFixture();
+   f.page[field]="2027-02-10T12:50:00.000Z";
+   expect(proposeP6NativePostPhysicalWindow(f).status).toBe("POST_RETENTION_OR_EXISTING_ROUTE_WINDOW_CONFLICT");
+   delete f.page[field];expect(()=>proposeP6NativePostPhysicalWindow(f)).toThrow();
+  }
+  const f=draftFixture();delete f.page.privateDayIndexExistingHardLatestUtc;
+  expect(()=>proposeP6NativePostPhysicalWindow(f)).toThrow();
  });
  it("no draft for late windows, no actual PRE or altered protected frame/policy",()=>{
   const f=draftFixture();f.page.observedDbClockUtc="2027-02-10T12:30:00.000Z";
