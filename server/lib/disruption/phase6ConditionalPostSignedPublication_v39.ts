@@ -313,7 +313,7 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
    // margin. Do not let that verified, impossible anchor consume the query
    // opportunity when another already eligible peer can satisfy it.
    const exactExpiry=Math.min(sharedExpiry,at(pre.expiresAtUtc),
-    at(eligible.get(selected.flightInstanceId).sourceExpiresAtUtc),
+    at((eligible.get(selected.flightInstanceId) as any).sourceExpiresAtUtc),
     ...(standalone?[at(JSON.parse(buildStandalone!.trust.policyBytes.toString("utf8")).pairPolicy.expiresUtc)]:[]));
    if(exactExpiry<=w.W+120000||exactExpiry<existingLatest||!conditionalPostWindowStillProspective(w,readAt)){
     if(input.prePacketSha256)hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");

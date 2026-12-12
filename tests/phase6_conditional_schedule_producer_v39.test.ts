@@ -441,7 +441,7 @@ describe("authenticated zero-eligible publication",()=>{
   const {standalone,witnessed}=mixed(x);
   (standalone as any).expectedT24ReceiptSha256=sha("earlier witness");
   publication.clock="2035-11-25T05:07:00.000Z";
-  const at=publication.clock,firstExpiry=new Date("2035-11-25T14:02:00.000Z");
+  const firstExpiry=new Date("2035-11-25T14:02:00.000Z");
   x.input.trust={reviewedCodeSha:"a".repeat(40),manifestSha256:sha("manifest"),rightsSha256:sha("rights")};
   const firstRow={kind:"LATER_PRE_PACKET",run_day_index:5,content_sha256:standalone.expectedPacketSha256,
    reviewed_code_sha:x.input.trust.reviewedCodeSha,manifest_sha256:x.input.trust.manifestSha256,rights_sha256:x.input.trust.rightsSha256,
