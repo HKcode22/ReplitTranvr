@@ -391,7 +391,7 @@ describe("authenticated zero-eligible publication",()=>{
   publication.page.observedDbClockUtc="2035-11-25T13:43:00.000Z";
   publication.current.index.redactedSummary.observedDbClockUtc="2035-11-25T13:43:01.000Z";
   x.reader.query.mockImplementation(async(sql:string,args?:string[])=>{
-   if(sql.startsWith("SELECT kind,run_day_index")){expect(args).toEqual(["witnessed.json"]);throw Error("SYNTHETIC_LATER_PROSPECTIVE_PEER");}
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED")){expect(args).toEqual(["witnessed.json"]);throw Error("SYNTHETIC_LATER_PROSPECTIVE_PEER");}
    return {rowCount:0,rows:[]};
   });
   publication.clock="2035-11-25T13:43:01.000Z";
@@ -437,18 +437,20 @@ describe("authenticated zero-eligible publication",()=>{
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
   expect(x.publisher.query).not.toHaveBeenCalled();expect(review).toHaveBeenCalledTimes(1);
  }finally{publication.active=false}});
- it("F042: exact retained PRE lifetime excludes an impossible witnessed anchor without blocking a viable peer",async()=>{const x=f();try{
+ it.each(["short lifetime","expired"])("F042: exact PRE %s excludes an impossible witnessed anchor without blocking a viable peer",async mode=>{const x=f();try{
   const {standalone,witnessed}=mixed(x);
   (standalone as any).expectedT24ReceiptSha256=sha("earlier witness");
   publication.clock="2035-11-25T05:07:00.000Z";
-  const firstExpiry=new Date("2035-11-25T14:02:00.000Z");
+  const firstExpiry=new Date(mode==="expired"?"2035-11-25T05:07:00.000Z":"2035-11-25T14:02:00.000Z");
   x.input.trust={reviewedCodeSha:"a".repeat(40),manifestSha256:sha("manifest"),rightsSha256:sha("rights")};
   const firstRow={kind:"LATER_PRE_PACKET",run_day_index:5,content_sha256:standalone.expectedPacketSha256,
    reviewed_code_sha:x.input.trust.reviewedCodeSha,manifest_sha256:x.input.trust.manifestSha256,rights_sha256:x.input.trust.rightsSha256,
-   payload_bytes:Buffer.from("standalone PRE"),retention_not_after_utc:firstExpiry,committed_at_utc:new Date("2035-11-25T05:05:00.000Z")};
+   payload_bytes:mode==="expired"?null:Buffer.from("standalone PRE"),retention_not_after_utc:firstExpiry,committed_at_utc:new Date("2035-11-25T05:05:00.000Z"),
+   packet_read_at:new Date(publication.clock!),payload_read_allowed:mode!=="expired"};
   const readPaths:string[]=[];
   x.reader.query.mockImplementation(async(sql:string,args?:string[])=>{
-   if(sql.startsWith("SELECT kind,run_day_index")){
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED")){
+    expect(sql).toContain("CASE WHEN p.retention_not_after_utc>read_clock.at THEN p.payload_bytes ELSE NULL END");
     readPaths.push(args![0]);
     if(args![0]==="witnessed.json")throw Error("SYNTHETIC_VIABLE_EXACT_PACKET_PEER");
     return {rowCount:1,rows:[firstRow]};
@@ -506,7 +508,7 @@ describe("authenticated zero-eligible publication",()=>{
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("synthetic setup acknowledgement lost");
   expect(x.reader.query.mock.calls.filter(([sql])=>String(sql).startsWith("SET LOCAL")).map(([sql])=>sql)).toEqual(["SET LOCAL statement_timeout='12000ms'"]);
   expect(x.reader.query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(1);
-  expect(x.reader.query.mock.calls.some(([sql])=>String(sql).includes("SELECT kind,run_day_index"))).toBe(false);
+  expect(x.reader.query.mock.calls.some(([sql])=>String(sql).includes("WITH read_clock AS MATERIALIZED"))).toBe(false);
   expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false}});
  function signedStandalone(x:ReturnType<typeof f>){
@@ -525,7 +527,7 @@ describe("authenticated zero-eligible publication",()=>{
   publication.current.index.privateParsedIndex.entries=[{lane:"LATER_PRE",runDayIndex:o.runDayIndex,filePath:"registry.json",fileSha256:sha(registry)}];
   publication.current.index.getFrozen=vi.fn(()=>registry);
   x.reader.query.mockImplementation(async(sql:string,params?:string[])=>{
-   if(sql.startsWith("SELECT kind,run_day_index")){
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED")){
     expect(params).toEqual(["reviewed.json"]);throw Error("SYNTHETIC_REVIEWED_TASK_READ_BOUNDARY");
    }
    return {rowCount:0,rows:[]};
@@ -612,8 +614,8 @@ describe("authenticated zero-eligible publication",()=>{
   publication.page=null; // recovery must not even read the candidate page
   x.reader.query.mockImplementation(async(sql:string)=>{
    if(sql.startsWith("SELECT content_sha256"))return {rowCount:1,rows:[{content_sha256:review.contentSha256}]};
-   if(sql.startsWith("SELECT kind,run_day_index"))return {rowCount:1,rows:[{kind:"LATER_PRE_PACKET",run_day_index:o.runDayIndex,content_sha256:v.stage14TaskPacketSha256,
-    reviewed_code_sha:v.p.reviewedCodeSha,manifest_sha256:o.manifestSha256,rights_sha256:o.rightsSha256,retention_not_after_utc:new Date(expiry),committed_at_utc:new Date("2035-11-25T05:45:00.000Z"),payload_bytes:v.prePacketBytes}]};
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED"))return {rowCount:1,rows:[{kind:"LATER_PRE_PACKET",run_day_index:o.runDayIndex,content_sha256:v.stage14TaskPacketSha256,
+    reviewed_code_sha:v.p.reviewedCodeSha,manifest_sha256:o.manifestSha256,rights_sha256:o.rightsSha256,retention_not_after_utc:new Date(expiry),committed_at_utc:new Date("2035-11-25T05:45:00.000Z"),packet_read_at:new Date(now),payload_read_allowed:true,payload_bytes:v.prePacketBytes}]};
    return {rowCount:0,rows:[]};
   });
   return {retained,after,hit,signed,v};

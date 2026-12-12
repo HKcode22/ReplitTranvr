@@ -6,6 +6,7 @@
  * and provenance/rights roster before touching the queue.
  */
 import {createHash} from "node:crypto";
+import {classifyP6CurrentPreTaskFailure} from "./phase6CurrentPreFailureDiagnostic_v39.mjs";
 import {isP5ConditionalQueuePacketSchema,verifyP5ConditionalQueuePacket,assertP5ConditionalQueuePermitScope} from "./phase5ConditionalPreQueuePacket_v39";
 import {decideP5LaterPreEvidencePath,selectP5StandaloneProtocolForPermit} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 import type {Pool} from "pg";
@@ -22,6 +23,7 @@ import {
 import {
  persistP5V0079SingleBoundFlightPre,
  preflightP5Stage14ReviewedPermitV39,
+ P5Stage14ConfirmedPrecommitSerializationAbort,P5Stage14ConfirmedCommitSerializationAbort,
  type P5Stage14SingleFlightPrePermit,
  type P5Stage14SingleFlightPreResult,type Phase7PreIntegration,requirePhase7GhPreIntegration
 } from "./phase5V0079SingleBoundFlightPreWriter_v39";
@@ -203,6 +205,11 @@ export interface P5CdTickRecord{
  taskId:string;
  result:"VERIFIED_ON_TIME"|"REJECTED_UNSIGNED_TASK_NO_WRITE"|
         "WRITE_STARTED_UNKNOWN_NO_AUTORETRY"|"CLAIMED_NOT_STARTED";
+ /** Fixed, redacted diagnostic only. Not a commit receipt or retry permission. */
+ failureCategory?:string;
+ /** True only for an actual writer-issued confirmed rollback. Queue custody
+  * remains UNKNOWN; this does not grant retry or acknowledge the task. */
+ confirmedStage14SerializationAbort?:true;
 }
 export interface P5CdTickReport{
  schema:"v39.phase5.cd-gh-bounded-pre-tick.v1";
@@ -312,11 +319,15 @@ export async function runP5CdGithubPreTick(
   const liveRelease=requireP5CdGithubPreRelease(env);
   let permit:P5Stage14SingleFlightPrePermit;
   let phase7:Phase7PreIntegration|undefined;
+  let preflightStage="PACKET_BINDING";
   try{
    permit=bindP5CdTaskToFrozenPermit(task,deps.packets);
+   preflightStage="CONDITIONAL_SCOPE";
    assertP5ConditionalQueuePermitScope(permit,liveRelease,deps.packets.get(task.packetSha256)?.phase7FieldProof);
+   preflightStage="P7_POLICY";
    if(liveRelease.releaseMode==="PHASE6_APPROVED")
     phase7=requirePhase7GhPreIntegration(env,permit,preservation.get(task.packetSha256));
+   preflightStage="SUPPLEMENTAL_FEATURE_ADMISSION";
    // A source packet with extra features must not be marked WRITE_STARTED
    // when the independently reviewed feature-release is still disabled.
    if(permit.reviewedSupplementalFeatureBundle&&
@@ -326,23 +337,27 @@ export async function runP5CdGithubPreTick(
    // The exact original Stage14 native-T, frozen-builder, identity,
    // T24-witness and scientific-permit shape is checked BEFORE the
    // un-retriable UNKNOWN state is entered, not after it.
+   preflightStage="STAGE14_PERMIT_PREFLIGHT";
    if(preflightP5Stage14ReviewedPermitV39(permit,selectP5StandaloneProtocolForPermit(permit,liveRelease))!==
       task.selectedNativeTUtc)
     hold("ORIGINAL_STAGE14_REVIEWED_NATIVE_T_CHANGED");
-  }catch{
+  }catch(e){
    // Nothing in Stage14 executed; CLAIMED lease expires. Never invent
    // source packet, source rights, native T or an automatic replacement.
-   results.push({taskId:task.taskId,result:"REJECTED_UNSIGNED_TASK_NO_WRITE"});
+   results.push({taskId:task.taskId,result:"REJECTED_UNSIGNED_TASK_NO_WRITE",
+    failureCategory:classifyP6CurrentPreTaskFailure(preflightStage,e)});
    continue;
   }
   const started=await markP5CdStage14WriteStartedV39(deps.db,task);
   if(!started){
-   results.push({taskId:task.taskId,result:"CLAIMED_NOT_STARTED"});
+   results.push({taskId:task.taskId,result:"CLAIMED_NOT_STARTED",
+    failureCategory:"QUEUE_MARK:NOT_ACKNOWLEDGED"});
    continue;
   }
   // Any exception after this point is UNKNOWN and must quarantine via
   // existing V0087 watchdog. No automatic replay, even if it looks like
   // a serialization abort, until an independent reconciliation proves it.
+  let failureStage="STAGE14";
   try{
    const saved=await persistP5V0079SingleBoundFlightPre(
     deps.pool,permit,{
@@ -356,16 +371,21 @@ export async function runP5CdGithubPreTick(
      ...(env.P5_CD_GH_E_ROUTE_FEATURES_APPROVED==="1"
        ?{amendmentENativeRouteBoundGh:true as const}:{})
     });
+   failureStage="P7_READBACK";
    if(phase7&&saved.phase7DerivedPreFragmentIndependentlyVerified!==true)
     hold("P7_DURABLE_PRE_READBACK_NOT_VERIFIED_NO_ACK");
+   failureStage="INDEPENDENT_SNAPSHOT_READBACK";
    const receipt=await independentPostCommitReadback(deps.db,task,saved);
+   failureStage="QUEUE_ACK";
    const ack=await acknowledgeP5CdStage14PostCommitV39(
     deps.db,task,saved.committedSnapshotId,receipt);
    if(!ack)hold("POSTCOMMIT_QUEUE_ACK_UNCERTAIN");
    results.push({taskId:task.taskId,result:"VERIFIED_ON_TIME"});
-  }catch{
+  }catch(e){
+   const confirmedAbort=failureStage==="STAGE14"&&(e instanceof P5Stage14ConfirmedPrecommitSerializationAbort||e instanceof P5Stage14ConfirmedCommitSerializationAbort);
    results.push({taskId:task.taskId,
-    result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY"});
+    result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:classifyP6CurrentPreTaskFailure(failureStage,e),
+    ...(confirmedAbort?{confirmedStage14SerializationAbort:true as const}:{})});
   }
  }
  return{
