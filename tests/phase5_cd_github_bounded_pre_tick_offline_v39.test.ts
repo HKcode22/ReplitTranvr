@@ -118,6 +118,9 @@ describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
   expect(classifyP6CurrentPreTaskFailure("STAGE14",new Error("REFUSED_P5_STAGE14_PRE_PRE_COMMIT_MARGIN_NOT_PROTECTED"))).toBe("STAGE14:COMMIT_MARGIN_EXHAUSTED");
   expect(classifyP6CurrentPreTaskFailure("STAGE14",Object.assign(new Error(marker),{code:"P5_STAGE14_PRECOMMIT_40001_ABORT_CONFIRMED"}))).toBe("STAGE14:PRECOMMIT_SERIALIZATION_ABORT_REPORTED");
   expect(classifyP6CurrentPreTaskFailure("QUEUE_ACK",error)).toBe("QUEUE_ACK:DB_LOCK_UNAVAILABLE");
+  expect(classifyP6CurrentPreTaskFailure("QUEUE_ACK",Error("REFUSED_P5_CD_GH_TICK_POSTCOMMIT_QUEUE_ACK_UNCERTAIN"))).toBe("QUEUE_ACK:NOT_ACKNOWLEDGED");
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",Error("REFUSED_P5_STAGE14_PRE_V0088_REAL_QUEUE_SAME_TX_PROOF_NOT_VERIFIED"))).toBe("STAGE14:LEASE_SOURCE_OR_CUTOFF_FENCE");
+  expect(classifyP6CurrentPreTaskFailure("SUPPLEMENTAL_FEATURE_ADMISSION",Error("REFUSED_P5_CD_GH_TICK_SUPPLEMENTAL_FEATURES_NOT_APPROVED_BEFORE_QUEUE_WRITE_START"))).toBe("SUPPLEMENTAL_FEATURE_ADMISSION:REVIEWED_FEATURE_RELEASE_NOT_ENABLED");
   expect(classifyP6CurrentPreTaskFailure(marker,new Error(marker))).toBe("UNKNOWN_TASK_STAGE:UNCLASSIFIED_REDACTED");
   expect(classifyP6CurrentPreTaskFailure("STAGE14",new Error("REFUSED_P5_STAGE14_PRE_PRE_COMMIT_MARGIN_NOT_PROTECTED:"+marker))).toBe("STAGE14:UNCLASSIFIED_REDACTED");
  });
@@ -242,11 +245,11 @@ describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
    db,pool:{connect:async()=>{throw Error("MUST_NOT_CONNECT")}} as any,
    packets:f.packetSet
   },{owner:"ci-gh-worker-12",limit:1});
-  expect(got.results[0].result).toBe("CLAIMED_NOT_STARTED");
+  expect(got.results[0]).toMatchObject({result:"CLAIMED_NOT_STARTED",failureCategory:"QUEUE_MARK:NOT_ACKNOWLEDGED"});
   expect(got.verified).toBe(0);
   expect(seen).toHaveLength(3);
  });
- it("F026: post-marker Stage14 failure records fixed category and never acknowledges or replays",async()=>{
+ it.each(["before","after"] as const)("F026: %s-marker Stage14 failure is categorized and never acknowledges or replays",async(boundary)=>{
   const f=fixture();
   const seen:string[]=[];
   const db={query:async(sql:string)=>{
@@ -273,19 +276,22 @@ describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
   }};
   // Inject the failure at the existing writer boundary; do not change
   // global protected process flags to manufacture a production admission.
-  const failed=vi.spyOn(stage14,"persistP5V0079SingleBoundFlightPre").mockRejectedValueOnce(
-   Object.assign(new Error("synthetic-private-identity"),{code:"55P03"}));
+  const error=Object.assign(new Error("synthetic-private-identity"),{code:"55P03"});
+  const failed=boundary==="before"?vi.spyOn(stage14,"preflightP5Stage14ReviewedPermitV39").mockImplementationOnce(()=>{throw error;}):
+   vi.spyOn(stage14,"persistP5V0079SingleBoundFlightPre").mockRejectedValueOnce(error);
   try{
    const got=await runP5CdGithubPreTick(env(),{
     db,pool:{connect:async()=>{throw Error("MUST_NOT_CONNECT")}} as any,
     packets:f.packetSet
    },{owner:"ci-gh-worker-12",limit:1});
-   expect(got.results[0]).toMatchObject({result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:"STAGE14:DB_LOCK_UNAVAILABLE"});
+   expect(got.results[0]).toMatchObject(boundary==="before"?
+    {result:"REJECTED_UNSIGNED_TASK_NO_WRITE",failureCategory:"STAGE14_PERMIT_PREFLIGHT:DB_LOCK_UNAVAILABLE"}:
+    {result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:"STAGE14:DB_LOCK_UNAVAILABLE"});
    expect(got.status).toBe("HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY");
    expect(failed).toHaveBeenCalledTimes(1);
    expect(JSON.stringify(got)).not.toContain("synthetic-private-identity");
    expect(got.verified).toBe(0);
-   expect(seen).toHaveLength(3);
+   expect(seen).toHaveLength(boundary==="before"?2:3);
   }finally{failed.mockRestore();}
  });
 });

@@ -315,11 +315,15 @@ export async function runP5CdGithubPreTick(
   const liveRelease=requireP5CdGithubPreRelease(env);
   let permit:P5Stage14SingleFlightPrePermit;
   let phase7:Phase7PreIntegration|undefined;
+  let preflightStage="PACKET_BINDING";
   try{
    permit=bindP5CdTaskToFrozenPermit(task,deps.packets);
+   preflightStage="CONDITIONAL_SCOPE";
    assertP5ConditionalQueuePermitScope(permit,liveRelease,deps.packets.get(task.packetSha256)?.phase7FieldProof);
+   preflightStage="P7_POLICY";
    if(liveRelease.releaseMode==="PHASE6_APPROVED")
     phase7=requirePhase7GhPreIntegration(env,permit,preservation.get(task.packetSha256));
+   preflightStage="SUPPLEMENTAL_FEATURE_ADMISSION";
    // A source packet with extra features must not be marked WRITE_STARTED
    // when the independently reviewed feature-release is still disabled.
    if(permit.reviewedSupplementalFeatureBundle&&
@@ -329,18 +333,21 @@ export async function runP5CdGithubPreTick(
    // The exact original Stage14 native-T, frozen-builder, identity,
    // T24-witness and scientific-permit shape is checked BEFORE the
    // un-retriable UNKNOWN state is entered, not after it.
+   preflightStage="STAGE14_PERMIT_PREFLIGHT";
    if(preflightP5Stage14ReviewedPermitV39(permit,selectP5StandaloneProtocolForPermit(permit,liveRelease))!==
       task.selectedNativeTUtc)
     hold("ORIGINAL_STAGE14_REVIEWED_NATIVE_T_CHANGED");
-  }catch{
+  }catch(e){
    // Nothing in Stage14 executed; CLAIMED lease expires. Never invent
    // source packet, source rights, native T or an automatic replacement.
-   results.push({taskId:task.taskId,result:"REJECTED_UNSIGNED_TASK_NO_WRITE"});
+   results.push({taskId:task.taskId,result:"REJECTED_UNSIGNED_TASK_NO_WRITE",
+    failureCategory:classifyP6CurrentPreTaskFailure(preflightStage,e)});
    continue;
   }
   const started=await markP5CdStage14WriteStartedV39(deps.db,task);
   if(!started){
-   results.push({taskId:task.taskId,result:"CLAIMED_NOT_STARTED"});
+   results.push({taskId:task.taskId,result:"CLAIMED_NOT_STARTED",
+    failureCategory:"QUEUE_MARK:NOT_ACKNOWLEDGED"});
    continue;
   }
   // Any exception after this point is UNKNOWN and must quarantine via

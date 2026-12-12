@@ -143,7 +143,7 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
       confirmed[i].claimed+=z.claimed;confirmed[i].verified+=z.verified;confirmed[i].ticks++;
       // Preserve bounded category counts even when a later tick rejects.
       // Categories originate from the local fixed classifier; no raw IDs.
-      for(const task of z.results)if(task.result==="WRITE_STARTED_UNKNOWN_NO_AUTORETRY"){
+      for(const task of z.results)if(task.result!=="VERIFIED_ON_TIME"){
        const key=task.failureCategory??"UNKNOWN_TASK_STAGE:UNCLASSIFIED_REDACTED";
        failureCounts[key]=(failureCounts[key]??0)+1;
       }
