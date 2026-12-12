@@ -44,7 +44,7 @@ export function authenticateAdsbLiveScopeV39(env,nowUtc){
  return Object.freeze({...s,reviewSha256:hash(b),independentlyVerified:true,stopClear:true});
 }
 export function admitAdsbProtectedWorkerV39(env,mode){
- if(!["collect","expire"].includes(mode)||env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
+ if(!["collect","expire","verify-actors"].includes(mode)||env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
   env.GITHUB_REF!=="refs/heads/main"||env.GITHUB_RUN_ATTEMPT!=="1"||env.GITHUB_ACTOR!=="HKcode22"||env.GITHUB_TRIGGERING_ACTOR!=="HKcode22"||
   !["schedule","workflow_dispatch"].includes(env.GITHUB_EVENT_NAME)||!CODE.test(env.GITHUB_SHA??"")||
   env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA!==env.GITHUB_SHA||env.P6_ADSB_EXPIRY_ENABLED!=="true"||
@@ -52,6 +52,13 @@ export function admitAdsbProtectedWorkerV39(env,mode){
   [env.DATABASE_URL,env.DATABASE_RUNTIME_URL,env.V39_DATABASE_RUNTIME_URL,env.AERODATABOX_API_KEY,env.RAPIDAPI_KEY,env.AERODATABOX_WEBHOOK_SECRET].some(Boolean))hold();
  if(mode==="collect"){
   if(env.P6_ADSB_COLLECT_ENABLED!=="true"||env.P6_ADSB_EXPIRY_DATABASE_URL)hold();
+ }else if(mode==="verify-actors"){
+  // Explicit manual metadata-only commissioning, never collection or expiry.
+  if(env.GITHUB_EVENT_NAME!=="workflow_dispatch"||!["","false",undefined].includes(env.P6_ADSB_COLLECT_ENABLED)||
+     !env.P6_ADSB_WRITER_DATABASE_URL||!env.P6_ADSB_READER_DATABASE_URL||
+     [env.P6_ADSB_EXPIRY_DATABASE_URL,env.V39_P5_SOURCE_DATABASE_URL,env.V39_P5_MANIFEST_SHA256,env.V39_P5_RIGHTS_SHA256,
+      env.P6_ADSB_LOL_API_KEY,env.P6_ADSB_SCOPE_BASE64,env.P6_ADSB_SCOPE_SIGNATURE_BASE64,env.P6_ADSB_SCOPE_REVIEWER_PUBLIC_KEY_BASE64,
+      env.P6_ADSB_SCOPE_SHA256,env.P6_ADSB_SCOPE_REVIEWER_FINGERPRINT_SHA256].some(Boolean))hold();
  }else if([env.P6_ADSB_WRITER_DATABASE_URL,env.V39_P5_SOURCE_DATABASE_URL,env.P6_ADSB_LOL_API_KEY,env.P6_ADSB_SCOPE_BASE64,env.P6_ADSB_SCOPE_SIGNATURE_BASE64].some(Boolean))hold();
 }
 function checkedUrl(raw,expected,anchor){
@@ -62,9 +69,9 @@ function checkedUrl(raw,expected,anchor){
   (u.searchParams.has("channel_binding")&&(u.searchParams.getAll("channel_binding").length!==1||u.searchParams.get("channel_binding")!=="require")))hold();
  u.searchParams.set("sslmode","verify-full");return u;
 }
-async function connectActor(raw,role,anchor){
+async function connectActor(raw,role,anchor,readOnly=false){
  const url=checkedUrl(raw,login(role),anchor);
- const c=new pg.Client({connectionString:url.toString(),connectionTimeoutMillis:8000,query_timeout:25000});
+ const c=new pg.Client({connectionString:url.toString(),connectionTimeoutMillis:8000,query_timeout:25000,...(readOnly?{options:"-c default_transaction_read_only=on"}:{})});
  try{
   await c.connect();
   const a=one(await c.query("SELECT current_database()='neondb' db,current_user=session_user AND session_user=$1 exact,NOT pg_is_in_recovery() primary,current_setting('server_version_num')::int version,rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication AND NOT rolbypassrls AND NOT rolinherit restricted,(SELECT count(*)::int FROM pg_auth_members m WHERE m.member=r.oid) memberships,EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles g ON g.oid=m.roleid WHERE m.member=r.oid AND g.rolname=$2 AND NOT g.rolcanlogin AND NOT g.rolsuper AND NOT g.rolcreaterole AND NOT g.rolbypassrls AND NOT m.admin_option AND NOT m.inherit_option AND m.set_option) member FROM pg_roles r WHERE r.rolname=session_user",[login(role),role]));
@@ -75,6 +82,26 @@ async function connectActor(raw,role,anchor){
   if(!v.exact||!v.isolated||!v.no_direct_tables)hold();
   return {c,url};
  }catch(e){await c.end().catch(()=>{});throw e;}
+}
+// Exact reviewed V0128 function capability set, not a synthetic scope or
+// an execution test of a mutation. Query catalog privileges only.
+const adsbActorFunctionGroups=Object.freeze({
+ writer:Object.freeze(["adsb_live_reserve_v39(text,text,text,timestamptz,date,integer)","adsb_live_finish_v39(text,text,text,timestamptz,date,integer,text,text,timestamptz)","adsb_live_commit_v39(text,text,text,timestamptz,date,integer,text,text,jsonb)"]),
+ reader:Object.freeze(["adsb_live_admitted_v39(text,text,text,integer,text)","adsb_live_verify_reservation_v39(text,text,text,timestamptz,date,integer,text)","adsb_live_verify_finished_v39(text,text,text,timestamptz,date,integer,text,text,timestamptz)","adsb_live_verify_commit_v39(text,text,text,timestamptz,date,integer,text,integer)","adsb_live_status_v39()"]),
+ expiry:Object.freeze(["adsb_live_expire_v39()"])
+});
+export async function verifyAdsbActorFunctionsV39(c,actor){
+ if(!["writer","reader"].includes(actor))hold();
+ const all=Object.values(adsbActorFunctionGroups).flat().map(n=>"phase6_private."+n),
+  allowed=new Set(adsbActorFunctionGroups[actor].map(n=>"phase6_private."+n));
+ const rows=(await c.query(`SELECT q.name,p.oid IS NOT NULL AS present,
+  coalesce(has_function_privilege(current_user,p.oid,'EXECUTE'),false) AS executable,
+  current_setting('transaction_read_only')='on' AS readonly
+  FROM unnest($1::text[]) AS q(name)
+  LEFT JOIN pg_proc p ON p.oid=to_regprocedure(q.name)`,[all])).rows;
+ if(!Array.isArray(rows)||rows.length!==all.length||new Set(rows.map(x=>x?.name)).size!==all.length||
+    rows.some(x=>!all.includes(x?.name)||x.present!==true||x.readonly!==true||x.executable!==allowed.has(x.name)))hold();
+ return allowed.size;
 }
 // Adapt the already tested fixed SQL calls to the exact live definer
 // wrappers. Any unknown statement is rejected, not passed through.
@@ -135,7 +162,15 @@ export async function runAdsbProtectedWorkerV39(env,mode){
  admitAdsbProtectedWorkerV39(env,mode);
  let reader,writer,expiry,source;
  try{
-  reader=await connectActor(env.P6_ADSB_READER_DATABASE_URL,groups[1]);
+  reader=await connectActor(env.P6_ADSB_READER_DATABASE_URL,groups[1],undefined,mode==="verify-actors");
+  if(mode==="verify-actors"){
+   writer=await connectActor(env.P6_ADSB_WRITER_DATABASE_URL,groups[0],reader.url,true);
+   const readerFunctions=await verifyAdsbActorFunctionsV39(reader.c,"reader");
+   const writerFunctions=await verifyAdsbActorFunctionsV39(writer.c,"writer");
+   return {status:"ADSB_RESTRICTED_WRITER_READER_METADATA_VERIFIED",observedAtUtc:await clock(reader.c),
+    readerFunctions,writerFunctions,actualRestrictedLoginAuthenticationVerified:true,exactListedFunctionAclVerified:true,
+    actualWriteVerified:false,actualScopeSignatureVerified:false,providerCalls:0,databaseWrites:0};
+  }
   if(mode==="expire"){
    expiry=await connectActor(env.P6_ADSB_EXPIRY_DATABASE_URL,groups[2],reader.url);
    const before=await status(reader.c);

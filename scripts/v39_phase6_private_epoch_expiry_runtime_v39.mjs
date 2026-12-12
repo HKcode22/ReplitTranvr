@@ -111,15 +111,19 @@ export async function runP6PrivateEpochExpiryCore({writer,reader,manifest,apply=
   providerCalls:0,backupOrPitrVerified:false,completeRetentionDeploymentVerified:false,phase6PaidGo:false};
  if(!apply)return {...base,status:"PRIVATE_EXPIRY_VERIFY_ONLY_NO_WRITES",databaseWrites:0};
  if(before.deletionStopUnresolved)hold("DELETION_STOP");
- const receipts=[];let current=before;
+ const receipts=[];let current=before,deadlineDueObservedAtReadback=false;
  for(let i=0;i<maxBatches&&(current.duePackets||current.dueIndexes);i++){
   assertConnectionHealthy();
   const r=await one(writer,reader,manifest,limit,privateDeadlineProfile,assertConnectionHealthy);receipts.push(r);
   current=await status(reader,manifest,privateDeadlineProfile);
+  // Another authorized cleanup can remove a hard-due row between our
+  // readback and the next sweep. Preserve the actual earlier observation
+  // even when the final census is zero and no sweep reports that row.
+  deadlineDueObservedAtReadback||=privateExpiryDeadlineEvidence(current,privateDeadlineProfile).deadlineDueObservedAtInitialRead;
   if(current.deletionStopUnresolved)hold("DELETION_STOP_AFTER_SWEEP");
   if(r.packets+r.indexRevisions===0)break;
  }
  const due=current.duePackets+current.dueIndexes+current.foreignDuePackets+current.foreignDueIndexes;
  return {...base,status:due?"PRIVATE_EXPIRY_BACKLOG_REMAINS":"PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED",
-  after:current,receipts,...(privateDeadlineProfile===P6_PRIVATE_METADATA_PROFILE?{deadlineDueObservedDuringSweep:receipts.some(r=>r.hardDueAtSweep>0)}:{}),databaseWritesPossible:receipts.some(r=>r.packets+r.indexRevisions>0)};
+  after:current,receipts,deadlineDueObservedAtReadback,...(privateDeadlineProfile===P6_PRIVATE_METADATA_PROFILE?{deadlineDueObservedDuringSweep:receipts.some(r=>r.hardDueAtSweep>0)}:{}),databaseWritesPossible:receipts.some(r=>r.packets+r.indexRevisions>0)};
 }
