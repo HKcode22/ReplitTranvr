@@ -246,15 +246,23 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
  // review. Screen both signed index bounds before preferring a witnessed
  // peer; otherwise a later impossible peer can mask an earlier viable one.
  // The final fresh review and every existing retention check remain mandatory.
- const observed=at(page.observedDbClockUtc),sharedExpiry=Math.min(at(page.privateSourceQueryRetentionNotAfterUtc),
-  at(page.privateDayIndexRetentionNotAfterUtc),at(page.privateDayIndexValidUntilUtc),at(c.policy.pairPolicy.expiresUtc));
+ const observed=at(page.observedDbClockUtc),existingLatest=at(page.privateDayIndexExistingHardLatestUtc);
+ if(!Number.isSafeInteger(n.maximumPrivateRetentionHours)||n.maximumPrivateRetentionHours<1||n.maximumPrivateRetentionHours>168)
+  hold("PROSPECTIVE_NATIVE_RETENTION_POLICY");
+ // The fresh builder must preserve every already signed route window.
+ // Screen the same immutable maximum existing hard-latest before picking
+ // the preferred tier. Using the planning clock for the rolling maximum
+ // is conservative; the actual builder still uses its own fresh clock.
+ const sharedExpiry=Math.min(at(page.privateSourceQueryRetentionNotAfterUtc),
+  at(page.privateDayIndexRetentionNotAfterUtc),at(page.privateDayIndexValidUntilUtc),at(c.policy.pairPolicy.expiresUtc),
+  observed+n.maximumPrivateRetentionHours*3600000);
  const candidates=retainedCandidates.filter((p:any)=>{
   const d=eligible.get(p.flightInstanceId) as any,w=conditionalPostWindow(p.expectedSelectedTNativeUtc,c.policy.requestPolicy);
   if(d.expectedSignedPacketSha256!==p.expectedPacketSha256||
      d.selectedScheduledDepartureUtc!==p.expectedSelectedTNativeUtc||at(d.assessmentWatermarkUtc)!==w.W)
    hold("PROSPECTIVE_CANDIDATE_CLOCK_OR_TASK_DRIFT");
   const expires=Math.min(sharedExpiry,at(d.sourceExpiresAtUtc));
-  return conditionalPostWindowStillProspective(w,observed)&&expires>w.W+120000;
+  return conditionalPostWindowStillProspective(w,observed)&&expires>w.W+120000&&expires>=existingLatest;
  });
  if(!candidates.length)hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
  // Preserve witnessed preference when its custody is approved. Without that

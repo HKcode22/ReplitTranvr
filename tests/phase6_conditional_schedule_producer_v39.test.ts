@@ -343,9 +343,9 @@ describe("existing conditional POST IPC branch",()=>{
 });
 
 describe("authenticated zero-eligible publication",()=>{
- function f(){publication.active=true;publication.clock=null;publication.native.mockReset().mockReturnValue({reviewedFrameSha256:sha("frame"),maximumPopulationStalenessSeconds:3600,reviewedProviderContractSha256:sha("contract")});
+ function f(){publication.active=true;publication.clock=null;publication.native.mockReset().mockReturnValue({reviewedFrameSha256:sha("frame"),maximumPopulationStalenessSeconds:3600,reviewedProviderContractSha256:sha("contract"),maximumPrivateRetentionHours:48});
   const now="2035-11-25T05:07:00.000Z",indexSha=sha("current signed day"),query=sha("original T6 query");
-  publication.page={status:"ACTUAL_CONDITIONAL_T6_POST_PRE_CANDIDATE_PAGE_NO_GO",remainingAfterPageCount:0,eligibleCount:0,totalCandidateCount:0,pageCandidateCount:0,privateCandidates:[],privateDecisions:[],privateIndexSha256:indexSha,privateDayIndexRetentionNotAfterUtc:"2035-11-25T23:00:00.000Z",privateDayIndexValidUntilUtc:"2035-11-25T23:00:00.000Z",observedDbClockUtc:"2035-11-25T05:06:00.000Z",privateSourceScope:{horizon:"T-6h",expectedServiceWindowEndUtc:"2035-11-25T11:00:00.000Z"}};
+  publication.page={status:"ACTUAL_CONDITIONAL_T6_POST_PRE_CANDIDATE_PAGE_NO_GO",remainingAfterPageCount:0,eligibleCount:0,totalCandidateCount:0,pageCandidateCount:0,privateCandidates:[],privateDecisions:[],privateIndexSha256:indexSha,privateDayIndexRetentionNotAfterUtc:"2035-11-25T23:00:00.000Z",privateDayIndexValidUntilUtc:"2035-11-25T23:00:00.000Z",privateDayIndexExistingHardLatestUtc:"2035-11-25T05:00:00.000Z",observedDbClockUtc:"2035-11-25T05:06:00.000Z",privateSourceScope:{horizon:"T-6h",expectedServiceWindowEndUtc:"2035-11-25T11:00:00.000Z"}};
   publication.current={index:{redactedSummary:{indexSha256:indexSha,observedDbClockUtc:now},privateParsedIndex:{revision:9}}};publication.read.mockReset().mockResolvedValue(publication.current);
   const reader={query:vi.fn().mockResolvedValue({rowCount:0,rows:[]})},publisher={query:vi.fn()},resources={compiled:{witnessedT24CustodyApproved:true,policy:{firstRunDayIndex:5,lastRunDayIndex:31,pairPolicy:{expiresUtc:"2035-11-25T23:00:00.000Z"},requestPolicy:{prearmLeadSeconds:900,dispatchLeadSeconds:300,dispatchWindowSeconds:240}},policyCommitmentSha256:sha("commitment"),dailyPolicy:{conditionalPreFeatureReview:{protocolSha256:sha("protocol"),externalContentUseReviewSha256:sha("review")}}},preflight:vi.fn().mockResolvedValue("2035-11-25T05:06:30.000Z"),preflightStandalone:vi.fn().mockResolvedValue("2035-11-25T05:06:30.000Z")};
   return {input:{resources,readerClient:reader,publisherClient:publisher,trust:{},authority:{},runDayIndex:5,sourceQuerySha256:query,githubRunId:"1234567890"} as any,reader,publisher,resources};
@@ -425,6 +425,22 @@ describe("authenticated zero-eligible publication",()=>{
   publication.page[field]="2035-11-25T14:02:00.000Z";delete x.input.prePacketSha256;
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
   expect(review).toHaveBeenCalledTimes(1);expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
+ it("F042: a preferred witnessed candidate cannot shorten custody of already signed peer routes",async()=>{const x=f();try{
+  const {standalone,witnessed}=mixed(x);
+  publication.page.privateDayIndexExistingHardLatestUtc="2035-11-25T16:00:00.000Z";
+  publication.page.privateDecisions=[planningDecision(standalone,"2035-11-25T16:00:00.000Z"),planningDecision(witnessed,"2035-11-25T15:59:59.999Z")];
+  const review=vi.fn(()=>undefined);x.input.readStandaloneReview=review;
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("STANDALONE_T6_SIGNED_PRE_REVIEW_REQUIRED");
+  expect(review).toHaveBeenCalledWith([standalone.expectedPacketSha256]);expect(x.resources.preflight).not.toHaveBeenCalled();
+  x.input.prePacketSha256=witnessed.expectedPacketSha256;
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+  expect(x.publisher.query).not.toHaveBeenCalled();expect(review).toHaveBeenCalledTimes(1);
+ }finally{publication.active=false}});
+ it("F042: conditional planning refuses absent authenticated existing-route maximum",async()=>{const x=f();try{
+  mixed(x);delete publication.page.privateDayIndexExistingHardLatestUtc;
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow();
+  expect(x.resources.preflight).not.toHaveBeenCalled();expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false}});
  it("F042: missing authenticated day bound is a HOLD, not a permissive fallback",async()=>{const x=f();try{
   mixed(x);delete publication.page.privateDayIndexValidUntilUtc;

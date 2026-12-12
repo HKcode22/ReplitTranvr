@@ -204,6 +204,7 @@ async function readP6ActualPostPreCandidatePage({readerClient,sourcePool,trust,s
   // Keep its immutable clock limits private, tied to privateIndexSha256.
   privateDayIndexRetentionNotAfterUtc:{value:day.wire.review.retentionNotAfterUtc,enumerable:false},
   privateDayIndexValidUntilUtc:{value:day.wire.review.validUntilUtc,enumerable:false},
+  privateDayIndexExistingHardLatestUtc:{value:new Date(Math.max(...index.privateParsedIndex.entries.map(e=>utc(e.hardLatestUtc)))).toISOString(),enumerable:false},
   privateSourceQueryBytes:{value:Buffer.from(receipt.privateBytes),enumerable:false},
   privateSourceRegistryPath:{value:selected.entry.filePath,enumerable:false},
   privateSourceRegistrySha256:{value:selected.entry.fileSha256,enumerable:false},
