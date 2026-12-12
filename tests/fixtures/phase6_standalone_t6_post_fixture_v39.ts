@@ -94,6 +94,7 @@ export function phase6StandaloneT6PostFixture(standaloneReview:Record<string,unk
    row:{population_query_id:committedPost.populationQueryId,response_hash:committedPost.responseSha256,available_at:stamp("13:55"),fids_retrieval_utc:stamp("13:54")}},
   fragment={groupId,contractSha256:hash(contract),profileSha256:hash(profile),packetSha256:originalPacketSha256,packet},
   group={fragments:[fragment],observedAtUtc:audit.observedDbClockUtc,conditionalTaskProof:{packetSha256:stage14TaskPacketSha256,postCommitReceiptSha256:H("Stage14 commit")}};
- return {preReview,prePacketBytes,sourceScope,trust,contract,profile,committedPost,postSigner:postSigner.privateKey,stage14TaskPacketSha256,originalPacketSha256,
+ return {preReview,prePacketBytes,sourceScope,trust,contract,profile,committedPost,postSigner:postSigner.privateKey,
+  preFixtureSigner:preSigner.privateKey,independentFixtureSigner:reviewer.privateKey,stage14TaskPacketSha256,originalPacketSha256,
   serviceKey,audit,anchor,anchorClockUtc:stamp("14:00"),sourceBodyPostSha,scheduledPost,group,p,original};
 }

@@ -85,3 +85,47 @@ it("F015: backward sweep clock rolls back before commit; backward readback stops
   expect(reads).toBe(mode==="before_commit"?1:2);
  }
 });
+
+describe("F015: fresh due work after acknowledged empty private sweep",()=>{
+ it.each(["fresh","same_clock","remaining_work","foreign_due","limit","unknown_ack"])("only continues the genuinely fresh safe local due set: %s",async mode=>{
+  const first="2026-12-12T01:00:00.000Z",swept="2026-12-12T01:00:01.000Z",later="2026-12-12T01:00:02.000Z",finished="2026-12-12T01:00:03.000Z";
+  const status={...counts,schema:"v39.phase6.private-epoch-expiry-status.v2",observedAtUtc:first,deletionStopUnresolved:false,providerCalls:0,databaseWrites:0,backupOrPitrVerified:false,phase6PaidGo:false,dueOperationalMetadataPackets:0};
+  const states=[{...status,duePackets:1,dueOperationalMetadataPackets:1},
+   {...status,observedAtUtc:mode==="same_clock"?swept:later,duePackets:1,foreignDuePackets:mode==="foreign_due"?1:0},
+   {...status,observedAtUtc:finished}];
+  const base={schema:"v39.phase6.private-epoch-expiry-sweep.v1",status:"PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF",runId:"P6-PRIVATE-SWEEP-00000000-0000-0000-0000-000000000001",observedAtUtc:swept,
+   packets:0,indexRevisions:0,earlierIndexRevisionsRetired:0,claimsPreserved:0,remainingDuePackets:mode==="remaining_work"?1:0,remainingExpiredHeads:0,hardDueAtSweep:0,providerCalls:0,backupOrPitrVerified:false,phase6PaidGo:false};
+  const positive={...base,runId:"P6-PRIVATE-SWEEP-00000000-0000-0000-0000-000000000002",observedAtUtc:later,packets:1,remainingDuePackets:0,hardDueAtSweep:1};
+  const batches=[base,positive];let reads=0,sweeps=0,commits=0,receiptReads=0,stopWrites=0;
+  const reader={connect:async()=>({release:()=>{},query:async(sql:string,args?:string[])=>{
+   if(sql.includes("status_v39")){
+    reads++;
+    if(mode==="unknown_ack"&&stopWrites)return {rows:[{v:{...status,observedAtUtc:later,deletionStopUnresolved:true}}]};
+    return {rows:[{v:states.shift()}]};
+   }
+   if(sql.includes("receipt_v39")){
+    receiptReads++;const r=[base,positive].find(x=>x.runId===args?.[1]);if(!r)throw Error("unknown receipt");
+    return {rows:[{v:{...r,schema:"v39.phase6.private-epoch-expiry-receipt.v1",databaseWrites:0,committedAggregateReceiptFound:r.packets>0}}]};
+   }
+   return {rows:[]};
+  }})};
+  const writer={connect:async()=>({release:()=>{},query:async(sql:string)=>{
+   if(sql.includes("sweep_v39")){sweeps++;return {rows:[{v:batches.shift()}]};}
+   if(sql==="COMMIT"){commits++;if(mode==="unknown_ack")throw Error("synthetic lost ACK");}
+   if(sql.includes("stop_v39")){stopWrites++;return {rows:[{v:true}]};}
+   return {rows:[]};
+  }})};
+  const result=runP6PrivateEpochExpiryCore({writer,reader,manifest:"a".repeat(64),apply:true,privateDeadlineProfile:profile,maxBatches:mode==="limit"?1:4});
+  if(mode==="unknown_ack"){
+   await expect(result).rejects.toThrow("STOP_RECORDED_NO_REPLAY");
+   expect(stopWrites).toBe(1);expect(sweeps).toBe(1);expect(commits).toBe(1);expect(receiptReads).toBe(0);
+  }else{
+   const report=await result,continued=mode==="fresh";
+   expect(report.status).toBe(continued?"PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED":"PRIVATE_EXPIRY_BACKLOG_REMAINS");
+   expect(report.deadlineDueObservedAtReadback).toBe(true);
+   expect(report.deadlineDueObservedDuringSweep).toBe(continued);
+   expect(sweeps).toBe(continued?2:1);expect(commits).toBe(sweeps);expect(receiptReads).toBe(sweeps);
+   expect(reads).toBe(continued?3:2);expect(stopWrites).toBe(0);
+  }
+ });
+});

@@ -18,7 +18,7 @@ import {readP5SignedConditionalServiceReview,type P5SignedConditionalFeatureRead
 import {digestP5ConditionalPermitEvidence,p5ConditionalReviewPagePreimage,type P5ConditionalReviewPage,issueP5StandaloneT6IndependentReviews,issueP5StandaloneT6FinalPreReviews} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39";
 import {verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 import {publishP7PrivateSignedReviewOnce,readP7AvailableStandaloneT6Reviews,readP7StandaloneT6CustodyTrust,standaloneT6PreReviewSelector} from "../server/lib/disruption/phase7PrivateSignedReviewTransport_v39";
-import {resolveP7ConditionalPublicationPage} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
+import {resolveP7ConditionalPublicationPage,refreshP7ResolvedConditionalPageClock,publishP7StandaloneReceiptsAfterRegistry} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
 import {parseP7ReferenceLinkPolicy,signP7ActualPreLaneReceipt} from "../server/lib/disruption/phase7ExactPreLaneEvidenceAuthority_v39";
 import {createPhase7IndependentPreProofPort} from "../server/lib/disruption/phase7IndependentPreProofIssuer_v39";
 import {readP7RestrictedSourceClock,reconcileP7ActualSourceLaneReceipt} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
@@ -1592,6 +1592,25 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
         expect((await readP7AvailableStandaloneT6Reviews(reader,trust,[selector])).get(row.taskPacketSha256)).toEqual(row.wire);
         publishedTask=row.taskPacketSha256;return {committedCount:1};
        }},readClock:()=>readP7RestrictedSourceClock(restricted)});
+      // UV017 intentionally defers optional receipt publication until after
+      // base PRE registry readback. This disposable-PG fixture tests the
+      // actual restricted signed-receipt write/readback; the registry append
+      // transport is represented ONLY here by a synthetic boundary receipt.
+      // Never use this fixture as evidence of a real registry append.
+      expect(attached).not.toBeNull();
+      expect(attached!.packetCount).toBe(1);
+      expect(attached!.standaloneReceiptAcknowledgedCount).toBe(0);
+      expect(attached!.standaloneReceiptDeferredCount).toBe(1);
+      expect(publicationCalls).toBe(0);
+      const live=refreshP7ResolvedConditionalPageClock(attached!,await readP7RestrictedSourceClock(restricted));
+      expect(live).not.toBeNull();
+      const fixtureAppend={status:"REVIEWED_LATER_SHARD_AND_SIGNED_DAY_APPEND_ACTUAL_READBACK_NO_GO",automatedDelegatedDaySignatureIssued:true,
+       runDayIndex:scope.source.runDayIndex,verifiedPacketCount:1,indexSha256:sha("CI synthetic registry-append boundary"),providerCalls:0,phase6PaidGo:false};
+      await expect(publishP7StandaloneReceiptsAfterRegistry(live!,{...fixtureAppend,verifiedPacketCount:0})).rejects.toThrow("STANDALONE_BASE_REGISTRY_READBACK_REQUIRED");
+      expect(publicationCalls).toBe(0);
+      expect(await publishP7StandaloneReceiptsAfterRegistry(live!,fixtureAppend)).toEqual({committedCount:1,deferredCount:0});
+      await expect(publishP7StandaloneReceiptsAfterRegistry(attached!,fixtureAppend)).rejects.toThrow("STANDALONE_RECEIPT_ALREADY_ATTEMPTED_NO_REPLAY");
+      expect(publicationCalls).toBe(1);
      }finally{reader.release(true);}
     }finally{publisher.release(true);}
    }finally{await Promise.all([pubPool.end(),readPool.end()]);}

@@ -214,6 +214,29 @@ export function assertP6ConditionalCommittedRecoveryScope(e:NodeJS.ProcessEnv,sc
   scope.packet.githubRunId!==e.P6_PHASE7_ORIGINAL_POST_RUN_ID||scope.packet.githubRunId===e.GITHUB_RUN_ID||
   [e.AERODATABOX_API_KEY,e.RAPIDAPI_KEY,e.P5_V39_OTHER_REST_RESERVE_DATABASE_URL,e.P5_V39_OTHER_REST_REVIEW_DATABASE_URL].some(Boolean))hold("RECOVERY_NO_PAID_SCOPE");
 }
+/** Shared actual PRE verification for conditional POST routes. Only the
+ * existing restricted readers are used; no writer, reservation, provider
+ * credential, signing key or automatic dispatch approval is returned.
+ * A future parent must independently admit its own reviewed automatic
+ * scope and exact packet/route before using this scientific check.
+ */
+export async function readP6AuthenticatedConditionalPostPre(
+ r:Pick<ReturnType<typeof openP6ConditionalPostReadResources>,"compiled"|"source"|"withPre"|"readStandalonePre">,
+ packet:any,p:any,prearm=false){
+ const witnessed=packet?.conditionalPostSourceBinding!==undefined,standalone=packet?.standaloneT6PostSourceBinding!==undefined;
+ if(witnessed===standalone||packet?.nativePostSourceBinding!==undefined)hold("EXACT_CONDITIONAL_PACKET_TIER");
+ const at=await readP7RestrictedSourceClock(r.source),b:any=standalone?readP6StandaloneT6PostBinding(packet,r.compiled,at,p.githubRunId):readP6ConditionalPostBinding(packet,r.compiled.trust,at,p.githubRunId);
+ if(hash(b.packet)!==hash(p))hold("EXACT_SIGNED_PACKET");
+ const actual=standalone?await r.readStandalonePre({trust:b.trust,preReview:b.preReview,prePacketBytes:b.prePacketBytes,page:b.page}):
+  await r.withPre(b.prePacketBytes,readP6ActualConditionalPreGroup),now=Date.parse(actual.observedDbClockUtc);
+ const requestPolicy=standalone?r.compiled.policy.requestPolicy:b.policy.requestPolicy,
+  lower=prearm?Date.parse(b.assessmentWatermarkUtc)-requestPolicy.prearmLeadSeconds*1000:Date.parse(p.postDispatchEarliestUtc),
+  latest=Date.parse(p.postDispatchHardLatestUtc);
+ if(![now,lower,latest].every(Number.isFinite)||now<Date.parse(at)||now<lower||now>=latest)hold("SIGNED_DISPATCH_CLOCK");
+ const horizons=new Set(actual.privateFragments.map(f=>f.packet.rows[0].horizon));
+ if(!horizons.size||[...horizons].some(h=>!["T-24h","T-6h","T-90m"].includes(h)))hold("EXACT_PRE_HORIZONS");
+ return {observedDbClockUtc:actual.observedDbClockUtc,observedValidHorizonCount:horizons.size,missingPreHorizons:["T-24h","T-6h","T-90m"].filter(h=>!horizons.has(h as any))};
+}
 export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packet:any,transport:P6ConditionalPostReviewTransport){
  if(Object.entries(e).some(([k,v])=>v&&/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k)))hold("CONSUMER_SIGNER_FORBIDDEN");
  const witnessed=packet?.conditionalPostSourceBinding!==undefined,standalone=packet?.standaloneT6PostSourceBinding!==undefined;
@@ -223,16 +246,9 @@ export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packe
  const close=async()=>{await Promise.allSettled([r.close(),writer.end(),reader.end()])};
  let exactPacketHash:string|null=null,finished=false;
  const readActualPre=async(p:any,prearm=false)=>{
-  const at=await readP7RestrictedSourceClock(r.source),b:any=standalone?readP6StandaloneT6PostBinding(packet,r.compiled,at,p.githubRunId):readP6ConditionalPostBinding(packet,r.compiled.trust,at,p.githubRunId);
-  if(hash(b.packet)!==hash(p))hold("EXACT_SIGNED_PACKET");
-  const actual=standalone?await r.readStandalonePre({trust:b.trust,preReview:b.preReview,prePacketBytes:b.prePacketBytes,page:b.page}):
-   await r.withPre(b.prePacketBytes,readP6ActualConditionalPreGroup),now=Date.parse(actual.observedDbClockUtc);
-  const requestPolicy=standalone?r.compiled.policy.requestPolicy:b.policy.requestPolicy,
-   lower=prearm?Date.parse(b.assessmentWatermarkUtc)-requestPolicy.prearmLeadSeconds*1000:Date.parse(p.postDispatchEarliestUtc);
-  if(now<lower||now>=Date.parse(p.postDispatchHardLatestUtc))hold("SIGNED_DISPATCH_CLOCK");
-  const horizons=new Set(actual.privateFragments.map(f=>f.packet.rows[0].horizon));
+  const result=await readP6AuthenticatedConditionalPostPre(r,packet,p,prearm);
   exactPacketHash=hash(p);
-  return {observedDbClockUtc:actual.observedDbClockUtc,observedValidHorizonCount:horizons.size,missingPreHorizons:["T-24h","T-6h","T-90m"].filter(h=>!horizons.has(h as any))};
+  return result;
  };
  const consumer:Phase7ConditionalPostConsumer={outcomeTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",policySha256:r.compiled.policySha256,
   async preflight(p){await (standalone?r.preflightStandalone():r.preflight());await preflightP7ConditionalBundleStore(writer,reader,r.compiled.policy.researchExpiryUtc);await transport.preflight();await readActualPre(p,true)},readActualPre,

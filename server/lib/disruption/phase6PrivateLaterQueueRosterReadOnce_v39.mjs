@@ -149,6 +149,12 @@ export async function readP6PrivateLaterQueueRoster({client,trust,selector,polic
  const index=await hydrateP6DayEpochFullRegistriesReadOnly({client,pins:review.pins,wire:review.wire,
   publicKeyPem:review.publicKeyPem,scope:{privateDayRegistryReadOnlyApproved:true,
    existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
+ return hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review,index});
+}
+// Private to this module: neither a caller-supplied index nor a projection
+// is a capability. The two callers below obtained the actual restricted
+// signed review and full current-day index in this same invocation.
+async function hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review,index}){
  const {later,source}=selectP6PrivateLaterQueueShard(index,selector,trust,policy);
  const hydrated=await hydrateP5PrivateLaterPreFromPg16ReadOnly(client,{
   registryFilePath:later.filePath,expectedRegistrySha256:later.fileSha256,
@@ -320,6 +326,7 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
   hold("INVALID_BOUNDED_STUDY_DAY_SELECTION");
  const scope={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
  const selectors=[],unavailable=[],nativeCandidates=[];
+ const authenticatedDays=new Map();
  let due=0,missed=0,notYetDue=0,latestClock=null;
  for(const day of runDayIndices){
   let review;
@@ -330,6 +337,9 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
    if(e?.message!=="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED")throw e;
    unavailable.push(day);continue;
   }
+  // Local monotonic time controls reuse only, never scientific eligibility.
+  // Capture before the real read so a slow read also consumes cache age.
+  const readStartedAt=performance.now();
   const index=await hydrateP6DayEpochFullRegistriesReadOnly({client,pins:review.pins,
    wire:review.wire,publicKeyPem:review.publicKeyPem,
    scope:{privateDayRegistryReadOnlyApproved:true,
@@ -338,6 +348,7 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
      utc(index.redactedSummary.observedDbClockUtc)>=utc(review.wire.review.validUntilUtc)||
      utc(index.redactedSummary.observedDbClockUtc)>=utc(review.wire.review.retentionNotAfterUtc))
    hold("CURRENT_DAY_OR_REVIEW_EXPIRY_DRIFT");
+  authenticatedDays.set(day,{review,index,readStartedAt});
   const plan=selectP6DueLaterQueueSelectors(index,trust,policy);
   due+=plan.due;missed+=plan.missed;notYetDue+=plan.notYetDue;
   selectors.push(...plan.privateAllDueSelectors);
@@ -348,10 +359,53 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
   chooseP6BoundedNativePreSelectors(nativeCandidates,latestClock,policy.prospectiveTimingPolicy,trust.manifestSha256):
   chooseP6BoundedLaterEnrollmentSelectors(selectors,latestClock);
  const rosters=[];
- // Reauthenticate exact current revision and all native permit bytes.
- // Serial reads avoid overlapping transactions on the restricted client.
- for(const selector of chosen)
-  rosters.push(await readP6PrivateLaterQueueRoster({client,trust,selector,policy}));
+ // Preserve the existing per-shard current-head observation BEFORE
+ // hydration, rather than adding a new post-hydration whole-batch gate.
+ // Reauthenticate the small actual signed current review; unchanged
+ // identity reuses verified bytes, a genuine append refreshes them.
+ // Each selected shard independently reads its exact live SOURCE,
+ // registry and packet bytes, role and fresh database clock.
+ for(const planned of chosen){
+  const day=authenticatedDays.get(planned.runDayIndex);
+  if(!day)hold("MISSING_AUTHENTICATED_PLANNING_DAY");
+  const prior=day.review,previous=day.index,summary=previous.redactedSummary;
+  const fresh=await readP6StoredPrivateReviewOnce({client,trust,scope,
+   selector:{kind:"CURRENT_DAY",runDayIndex:planned.runDayIndex}});
+  const rev=fresh.pins.expectedIndexRevision,sha=fresh.pins.expectedIndexSha256;
+  const advanced=rev>summary.indexRevision;
+  if(fresh.pins.expectedRunDayIndex!==planned.runDayIndex||
+     !Number.isSafeInteger(rev)||rev<summary.indexRevision||rev>1024||!SHA.test(sha??"")||
+     (advanced?sha===summary.indexSha256:sha!==summary.indexSha256)||
+     fresh.publicKeyPem!==prior.publicKeyPem||
+     (!advanced&&(fresh.pins.expectedExternalReviewEvidenceSha256!==prior.pins.expectedExternalReviewEvidenceSha256||
+      JSON.stringify(fresh.wire)!==JSON.stringify(prior.wire))))
+   hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+  const age=performance.now()-day.readStartedAt;
+  // Same-revision fast path remains one full registry read. A newer signed
+  // head may append an unrelated shard while we plan. Reuse the existing
+  // current/prior verifier, then require the entire original prefix to be
+  // unchanged. Never replace the selected registry or admit a new shard.
+  if(advanced||!Number.isFinite(age)||age<0||age>=30000){
+   day.readStartedAt=performance.now();
+   const next=await hydrateP6DayEpochFullRegistriesReadOnly({client,pins:fresh.pins,
+    wire:fresh.wire,publicKeyPem:fresh.publicKeyPem,
+    scope:{privateDayRegistryReadOnlyApproved:true,
+     existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
+   const before=previous.privateParsedIndex,after=next.privateParsedIndex,z=next.redactedSummary;
+   if(z.runDayIndex!==planned.runDayIndex||z.indexRevision!==rev||z.indexSha256!==sha||
+      utc(z.observedDbClockUtc)<utc(summary.observedDbClockUtc)||
+      (advanced&&(!Array.isArray(after?.entries)||after.entries.length<=before.entries.length||
+       before.entries.some((e,i)=>JSON.stringify(e)!==JSON.stringify(after.entries[i]))||
+       (rev===summary.indexRevision+1&&after.previousIndexSha256!==summary.indexSha256))))
+    hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+   day.index=next;
+  }
+  day.review=fresh;
+  const selector={...planned,indexRevision:rev,indexSha256:sha};
+  rosters.push(await hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review:fresh,index:day.index}));
+ }
+ // Fresh full independent claim-time authentication is unchanged. No
+ // caller-supplied cache, overlapping transaction, write or claim here.
  const out={status:"CURRENT_SIGNED_LATER_QUEUE_ROSTERS_READONLY_NO_GO",
   requestedDayCount:runDayIndices.length,unavailableDayCount:unavailable.length,selectionPurpose,
   due,missed,notYetDue,hydratedShardCount:rosters.length,deferredDueShardCount:due-rosters.length,

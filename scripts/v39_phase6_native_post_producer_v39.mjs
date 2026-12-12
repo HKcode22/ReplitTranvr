@@ -96,7 +96,7 @@ export async function executeP6PostProducerTick(scan,runOne,monotonic=()=>perfor
   if(!ended)noEligible++;
  }
  return {status:"BOUNDED_NATIVE_POST_PRODUCER_TICK_COMPLETE_NO_GO",attemptedWindows,attemptedQueries,verified,recovered,already,noEligible,
-  deferred:deferred+scan.deferredWindowCount,missingDays:scan.missingDays,missingDayIndices:scan.missingDayIndices??[],sourceLifetimeInsufficient:scan.sourceLifetimeInsufficient,providerCalls:0,paidReservations:0,phase6PaidGo:false};
+  deferred:deferred+scan.deferredWindowCount,missingDays:scan.missingDays,missingDayIndices:scan.missingDayIndices??[],sourceLifetimeInsufficient:scan.sourceLifetimeInsufficient,signedDayLifetimeInsufficient:scan.signedDayLifetimeInsufficient,providerCalls:0,paidReservations:0,phase6PaidGo:false};
 }
 export async function runP6NativePostProducer(env,{emitDiagnostic=()=>{}}={}){
  let stage="ADMISSION",c;
@@ -116,7 +116,7 @@ export async function runP6NativePostProducer(env,{emitDiagnostic=()=>{}}={}){
   stage="SOURCE_HINT_SCAN";
   const scan=await scanP6CurrentPostWindowHints({readerClient:reader,sourcePool,trust:c.trust,authority:c.authority,runDayIndices:days,clock});
   if(!scan.privateWindows.length)return {status:"NO_PROSPECTIVE_NATIVE_POST_WINDOW",missingDays:scan.missingDays,missingDayIndices:scan.missingDayIndices,
-   late:scan.late,notYet:scan.notYet,alreadyIndexedHints:scan.already,crossUtc:scan.crossUtc,sourceLifetimeInsufficient:scan.sourceLifetimeInsufficient,providerCalls:0,phase6PaidGo:false};
+   late:scan.late,notYet:scan.notYet,alreadyIndexedHints:scan.already,crossUtc:scan.crossUtc,sourceLifetimeInsufficient:scan.sourceLifetimeInsufficient,signedDayLifetimeInsufficient:scan.signedDayLifetimeInsufficient,providerCalls:0,phase6PaidGo:false};
   stage="PUBLISHER_CONNECT";
   await publisher.connect();await publisher.query("SET ROLE phase6_private_frozen_publisher_v39");
   stage="PUBLICATION";

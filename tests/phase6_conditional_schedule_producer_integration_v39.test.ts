@@ -30,6 +30,7 @@ import {readP7RestrictedSourceClock} from "../server/lib/disruption/phase7ExactS
 import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 import {readP6ConditionalPostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
+import {readP6AuthenticatedConditionalPostPre} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 
 const sha=(x:string|Buffer)=>createHash("sha256").update(x).digest("hex"),H=(x:string)=>sha("synthetic-integration:"+x);
@@ -229,6 +230,25 @@ async function publicationFixture(){
 }
 
 describe("conditional production APIs, synthetic PG wire and real signatures across independent roles",()=>{
+ it("F042: shares the actual witnessed PRE reader between an exact signed POST route and prospective planning",async()=>{
+  const x=await publicationFixture(),signed=buildP6ConditionalPostPacket(x.args),packet=JSON.parse(signed.privatePacketBytes.toString());
+  const f=x.f,run=x.args.githubRunId,p=readP6ConditionalPostBinding(packet,f.trust,"2035-11-25T06:02:01.000Z",run).packet;
+  const r:any={compiled:{policy:f.policy,trust:f.trust},source:f.sourcePool,
+   withPre:async(bytes:Buffer,fn:any)=>fn({...f.input,prePacketBytes:bytes}),
+   readStandalonePre:async()=>{throw Error("wrong scientific tier")}};
+  f.state.now=t("13:50");
+  const got=await readP6AuthenticatedConditionalPostPre(r,packet,p,true);
+  expect(got.observedValidHorizonCount).toBeGreaterThan(0);
+  expect(got.observedValidHorizonCount+got.missingPreHorizons.length).toBe(3);
+  expect(JSON.stringify(got)).not.toContain(f.flight);
+  await expect(readP6AuthenticatedConditionalPostPre(r,packet,p,false)).rejects.toThrow("SIGNED_DISPATCH_CLOCK");
+  await expect(readP6AuthenticatedConditionalPostPre(r,packet,{...p,requestSha256:H("tampered")},true)).rejects.toThrow("EXACT_SIGNED_PACKET");
+  f.state.now=t("13:56");
+  expect((await readP6AuthenticatedConditionalPostPre(r,packet,p,false)).observedValidHorizonCount).toBe(got.observedValidHorizonCount);
+  f.state.now=t("13:59");
+  await expect(readP6AuthenticatedConditionalPostPre(r,packet,p,false)).rejects.toThrow("SIGNED_DISPATCH_CLOCK");
+  expect(f.state.insertAttempts).toBe(0);
+ });
  it("signs a prospective conditional POST packet and appends its original prearm route before W without a provider call",async()=>{
   const f=await publicationFixture(),packet=buildP6ConditionalPostPacket(f.args),raw=JSON.parse(packet.privatePacketBytes.toString());
   expect(packet).toMatchObject({status:"CONDITIONAL_POST_PACKET_AWAIT_PUBLICATION_NO_GO",providerCalls:0,phase6PaidGo:false});

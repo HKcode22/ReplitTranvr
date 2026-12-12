@@ -8,7 +8,7 @@ import {runP6PrivateEpochExpiryCore,P6_PRIVATE_METADATA_PROFILE} from "../script
 import {p7ReviewPath,p7RecoveryFencePath,verifyP7StoredWire,publishP7PrivateSignedReviewOnce,publishP7PreEvidenceBatchOnce,readP7PrivateSignedReviews,readP7AvailableStandaloneT6Reviews,readP7StandaloneT6CustodyTrust,standaloneT6PreReviewSelector,verifyP7StandaloneT6StoredWire,type P7ReviewSelector} from "../server/lib/disruption/phase7PrivateSignedReviewTransport_v39";
 import {readStandaloneReview} from "../scripts/v39_phase6_conditional_post_producer_v39";
 import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
-import {privateP6StandaloneT6PreReviewEnvelope} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
+import {privateP6StandaloneT6PreReviewEnvelope,issueP6StandaloneT6PreReceipt,signP6StandaloneT6SourceFreezeReview,signP6StandaloneT6MissingT24Review} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {readP6PrivateDeadlinePressure,P6_PRIVATE_DEADLINE_PRESSURE_SQL} from "../server/lib/disruption/phase6PrivateDeadlinePressure_v39";
 const h=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -93,6 +93,68 @@ it("S012/T224 binds three genuine fixture signatures to an existing hard-expirin
  expect(()=>readP7StandaloneT6CustodyTrust({...t.env,P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:h("foreign key")})).toThrow("STANDALONE_REVIEWER_PIN");
  expect(readP7StandaloneT6CustodyTrust({})).toBeUndefined();
  expect(f.preReview.privatePreReceipt.stage14TaskPacketSha256).toBe(s.scopeSha256);
+});
+// The keys and exact wires below are generated fixture evidence only.
+it("F042/S012: a standalone review expiring during the final batch clock cannot veto a still-live independently signed peer",async()=>{
+ const st=standaloneFixture(),first=st.f.preReview.privatePreReceipt,old=st.f.preReview.privateIndependentReviews;
+ const laterT="2035-11-25T12:01:00.000Z";
+ const peer={...first,stage14TaskPacketSha256:h("second synthetic standalone task"),
+  observation:{...first.observation,serviceKey:"leg:g5a:"+h("second synthetic service"),operatorFlightNumber:"SQ79",
+   scheduledDepartureUtc:laterT,firstScheduledDepartureUtc:laterT}};
+ const freeze={...old.sourceFreeze,stage14TaskPacketSha256:peer.stage14TaskPacketSha256};
+ const missing={...old.missingT24,stage14TaskPacketSha256:peer.stage14TaskPacketSha256};
+ const peerReview=issueP6StandaloneT6PreReceipt(st.f.trust,peer,{
+  sourceFreezeWire:signP6StandaloneT6SourceFreezeReview(st.f.trust,freeze,st.f.independentFixtureSigner,freeze.reviewedAtUtc),
+  missingT24Wire:signP6StandaloneT6MissingT24Review(st.f.trust,missing,st.f.independentFixtureSigner,missing.reviewedAtUtc)
+ },st.f.preFixtureSigner,peer.observation.reviewedAtUtc);
+ const peerWire=privateP6StandaloneT6PreReviewEnvelope(peerReview);
+ const s2=standaloneT6PreReviewSelector(st.s.runDayIndex,peer.stage14TaskPacketSha256);
+ const start="2035-11-25T13:59:59.000Z",end="2035-11-25T14:00:00.000Z";
+ const row=(s:typeof st.s,w:typeof st.wire)=>{
+  const verified=verifyP7StandaloneT6StoredWire(st.t,s,w,start);
+  return {logical_path:verified.path,kind:verified.storageKind,run_day_index:s.runDayIndex,shard_index:1,
+   reviewed_code_sha:st.t.env.V39_P5_APPROVED_CODE_SHA,manifest_sha256:st.t.env.V39_P5_MANIFEST_SHA256,rights_sha256:st.t.env.V39_P5_RIGHTS_SHA256,
+   content_sha256:verified.contentSha256,external_review_sha256:verified.externalReviewSha256,
+   externally_reviewed_at_utc:new Date(verified.reviewedAtUtc),retention_not_after_utc:new Date(verified.validUntilUtc),
+   committed_at_utc:new Date("2035-11-25T05:41:00.000Z"),payload_bytes:verified.bytes,review_wire_bytes:null};
+ };
+ const rows=[row(st.s,st.wire),row(s2,peerWire)];
+ const mock=(data=rows,last=end)=>{
+  const calls:string[]=[];let clocks=0;
+  const db={query:async(sql:string,args?:any[])=>{
+   calls.push(sql);
+   if(sql.startsWith("SELECT current_database()"))return {rowCount:1,rows:[{db:"neondb",version:160010,ro:"on",replica:false,actor:"phase6_private_frozen_reader_v39",login:readerLogin,
+    db_now:new Date(clocks++===0?start:last),index_select:true,index_insert:false,index_update:false,index_delete:false,
+    packet_select:true,packet_insert:false,packet_update:false,packet_delete:false,login_enabled:true,login_superuser:false,
+    login_createrole:false,login_bypassrls:false,group_login:false,group_superuser:false,group_bypassrls:false}]};
+   if(sql.includes("FROM pg_constraint"))return {rowCount:1,rows:[{n:1}]};
+   if(sql.startsWith("SELECT logical_path,")){
+    expect(args?.[1]).toBe(start);
+    const selected=data.filter(x=>args?.[0].includes(x.logical_path));
+    return {rowCount:selected.length,rows:selected};
+   }
+   if(sql==="BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"||sql.startsWith("SET LOCAL ")||sql==="ROLLBACK")return {rowCount:null,rows:[]};
+   throw Error("UNEXPECTED_FIXTURE_QUERY");
+  }};
+  return {db,calls};
+ };
+ const both=mock(rows,start);
+ expect([...(await readP7AvailableStandaloneT6Reviews(both.db,st.t,[st.s,s2])).keys()]).toEqual([st.s.scopeSha256,s2.scopeSha256]);
+ const elapsed=mock();
+ expect([...(await readP7AvailableStandaloneT6Reviews(elapsed.db,st.t,[st.s,s2])).entries()]).toEqual([[s2.scopeSha256,peerWire]]);
+ expect(elapsed.calls.filter(x=>x.startsWith("SELECT logical_path,"))).toHaveLength(1);
+ expect(elapsed.calls.at(-1)).toBe("ROLLBACK");
+ const absent=mock([rows[0]]);
+ expect((await readP7AvailableStandaloneT6Reviews(absent.db,st.t,[st.s,s2])).size).toBe(0);
+ const bad=mock([{...rows[0],retention_not_after_utc:new Date("2035-11-25T14:02:00.000Z")},rows[1]]);
+ await expect(readP7AvailableStandaloneT6Reviews(bad.db,st.t,[st.s,s2])).rejects.toThrow("EXACT_DURABLE_WIRE");
+ expect(bad.calls.at(-1)).toBe("ROLLBACK");
+ const corrupt=JSON.parse(JSON.stringify(st.wire));
+ corrupt.preWire.signatureBase64=Buffer.alloc(64).toString("base64");
+ const malformed=mock([{...rows[0],payload_bytes:Buffer.from(JSON.stringify(corrupt))},rows[1]]);
+ await expect(readP7AvailableStandaloneT6Reviews(malformed.db,st.t,[st.s,s2])).rejects.toThrow("SIGNATURE");
+ const backward=mock(rows,"2035-11-25T13:59:58.000Z");
+ await expect(readP7AvailableStandaloneT6Reviews(backward.db,st.t,[st.s,s2])).rejects.toThrow("REVIEW_SNAPSHOT_CLOCK");
 });
 const url="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable";
 const active=process.env.P6_POST_OUTCOME_DISPOSABLE_PG16==="1"?describe:describe.skip;
