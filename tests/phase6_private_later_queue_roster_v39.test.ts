@@ -305,6 +305,54 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
    expect(x.hydrate).not.toHaveBeenCalled();
   }finally{x.restore();}
  });
+ function appended(x:ReturnType<typeof seams>){
+  const old=x.f.index,prev=old.privateParsedIndex,entry=prev.entries[1];
+  const later=JSON.parse(old.getFrozen(entry.filePath).toString("utf8"));
+  const addedPath="data-collection/phase5/frozen/later_ci_roster_appended.json";
+  const addedRegistry=Buffer.from(JSON.stringify({...later,shardIndex:2,entries:[
+   {...later.entries[0],filePath:"data-collection/phase5/frozen/ci_v39_cd_existing_t6_peer.json",
+    expectedFlightInstanceId:"leg:ci:cd:t6:002",expectedPacketSha256:sha("7")}]}));
+  const next={...prev,revision:2,previousIndexSha256:old.redactedSummary.indexSha256,
+   entries:[...prev.entries,{...entry,shardIndex:2,filePath:addedPath,fileSha256:hash(addedRegistry)}]};
+  const raw=Buffer.from(JSON.stringify(next)),digest=hash(raw);
+  const index={...old,privateParsedIndex:next,privateCurrentIndexBytes:raw,privatePreviousIndexBytes:old.privateCurrentIndexBytes,
+   redactedSummary:{...old.redactedSummary,indexRevision:2,indexSha256:digest},
+   getFrozen:(p:string)=>p===addedPath?addedRegistry:old.getFrozen(p)};
+  const receipt={...x.receipt,pins:{...x.receipt.pins,expectedIndexRevision:2,expectedIndexSha256:digest}};
+  return {index,receipt,digest};
+ }
+ it.each(["PRE_EXECUTION","ENROLLMENT"])("F026: %s keeps an unchanged selected shard under a freshly authenticated appended head",async selectionPurpose=>{
+  const x=seams(),a=appended(x);
+  try{
+   x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce(a.receipt as any);
+   x.full.mockResolvedValueOnce(x.f.index as any).mockResolvedValueOnce(a.index as any);
+   const out=await readP6CurrentLaterQueueRosters({...x.args,selectionPurpose});
+   expect(out.hydratedShardCount).toBe(1);
+   expect(out.privateRosters[0]).toMatchObject({revision:2,signedIndexSha256:a.digest,shard:1,
+    signedLaterRegistrySha256:x.f.selector.laterRegistrySha256,
+    derivedCompatibilityRosterSha256:projectP6VerifiedLaterQueueRoster(x.f).derivedCompatibilityRosterSha256});
+   expect(x.review).toHaveBeenCalledTimes(2);expect(x.full).toHaveBeenCalledTimes(2);expect(x.hydrate).toHaveBeenCalledTimes(1);
+   expect(out.databaseWrites).toBe(0);expect(out.queueClaims).toBe(0);
+  }finally{x.restore();}
+ });
+ it("F026: a newer head must retain the complete previous signed prefix and nonregressing clock",async()=>{
+  const x=seams(),a=appended(x);
+  try{
+   const changed={...a.index.privateParsedIndex,entries:a.index.privateParsedIndex.entries.map((e,i)=>
+    i===1?{...e,reviewEvidenceSha256:sha("8")}:e)};
+   const changedRaw=Buffer.from(JSON.stringify(changed)),changedSha=hash(changedRaw);
+   const changedIndex={...a.index,privateParsedIndex:changed,privateCurrentIndexBytes:changedRaw,
+    redactedSummary:{...a.index.redactedSummary,indexSha256:changedSha}};
+   x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce({...a.receipt,pins:{...a.receipt.pins,expectedIndexSha256:changedSha}} as any);
+   x.full.mockResolvedValueOnce(x.f.index as any).mockResolvedValueOnce(changedIndex as any);
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+   x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce(a.receipt as any);
+   x.full.mockResolvedValueOnce(x.f.index as any).mockResolvedValueOnce({...a.index,
+    redactedSummary:{...a.index.redactedSummary,observedDbClockUtc:"2035-11-25T05:57:59.999Z"}} as any);
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+   expect(x.hydrate).not.toHaveBeenCalled();
+  }finally{x.restore();}
+ });
  it("falls back to a full fresh current-day read on a slow planning batch, not a new stale-cache hold",async()=>{
   const x=seams();
   // Make only the first real planning hydration consume cache age.

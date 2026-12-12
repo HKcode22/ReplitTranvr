@@ -362,35 +362,46 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
  // Preserve the existing per-shard current-head observation BEFORE
  // hydration, rather than adding a new post-hydration whole-batch gate.
  // Reauthenticate the small actual signed current review; unchanged
- // identity lets us reuse the already verified full registry bytes.
+ // identity reuses verified bytes, a genuine append refreshes them.
  // Each selected shard independently reads its exact live SOURCE,
  // registry and packet bytes, role and fresh database clock.
- for(const selector of chosen){
-  const day=authenticatedDays.get(selector.runDayIndex);
+ for(const planned of chosen){
+  const day=authenticatedDays.get(planned.runDayIndex);
   if(!day)hold("MISSING_AUTHENTICATED_PLANNING_DAY");
-  const prior=day.review;
+  const prior=day.review,previous=day.index,summary=previous.redactedSummary;
   const fresh=await readP6StoredPrivateReviewOnce({client,trust,scope,
-   selector:{kind:"CURRENT_DAY",runDayIndex:selector.runDayIndex}});
-  if(fresh.pins.expectedRunDayIndex!==selector.runDayIndex||
-     fresh.pins.expectedIndexRevision!==selector.indexRevision||
-     fresh.pins.expectedIndexSha256!==selector.indexSha256||
-     fresh.pins.expectedExternalReviewEvidenceSha256!==prior.pins.expectedExternalReviewEvidenceSha256||
+   selector:{kind:"CURRENT_DAY",runDayIndex:planned.runDayIndex}});
+  const rev=fresh.pins.expectedIndexRevision,sha=fresh.pins.expectedIndexSha256;
+  const advanced=rev>summary.indexRevision;
+  if(fresh.pins.expectedRunDayIndex!==planned.runDayIndex||
+     !Number.isSafeInteger(rev)||rev<summary.indexRevision||rev>1024||!SHA.test(sha??"")||
+     (advanced?sha===summary.indexSha256:sha!==summary.indexSha256)||
      fresh.publicKeyPem!==prior.publicKeyPem||
-     JSON.stringify(fresh.wire)!==JSON.stringify(prior.wire))
+     (!advanced&&(fresh.pins.expectedExternalReviewEvidenceSha256!==prior.pins.expectedExternalReviewEvidenceSha256||
+      JSON.stringify(fresh.wire)!==JSON.stringify(prior.wire))))
    hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
   const age=performance.now()-day.readStartedAt;
-  // Do not turn a slow planning batch into a new stale-cache failure.
-  // Refresh with the original full current-index reader when reuse
-  // could consume appreciable slack in the existing 120s DB clock
-  // check. This is an optimization fallback, not a new timing gate.
-  if(!Number.isFinite(age)||age<0||age>=30000){
+  // Same-revision fast path remains one full registry read. A newer signed
+  // head may append an unrelated shard while we plan. Reuse the existing
+  // current/prior verifier, then require the entire original prefix to be
+  // unchanged. Never replace the selected registry or admit a new shard.
+  if(advanced||!Number.isFinite(age)||age<0||age>=30000){
    day.readStartedAt=performance.now();
-   day.index=await hydrateP6DayEpochFullRegistriesReadOnly({client,pins:fresh.pins,
+   const next=await hydrateP6DayEpochFullRegistriesReadOnly({client,pins:fresh.pins,
     wire:fresh.wire,publicKeyPem:fresh.publicKeyPem,
     scope:{privateDayRegistryReadOnlyApproved:true,
      existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
+   const before=previous.privateParsedIndex,after=next.privateParsedIndex,z=next.redactedSummary;
+   if(z.runDayIndex!==planned.runDayIndex||z.indexRevision!==rev||z.indexSha256!==sha||
+      utc(z.observedDbClockUtc)<utc(summary.observedDbClockUtc)||
+      (advanced&&(!Array.isArray(after?.entries)||after.entries.length<=before.entries.length||
+       before.entries.some((e,i)=>JSON.stringify(e)!==JSON.stringify(after.entries[i]))||
+       (rev===summary.indexRevision+1&&after.previousIndexSha256!==summary.indexSha256))))
+    hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+   day.index=next;
   }
   day.review=fresh;
+  const selector={...planned,indexRevision:rev,indexSha256:sha};
   rosters.push(await hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review:fresh,index:day.index}));
  }
  // Fresh full independent claim-time authentication is unchanged. No
