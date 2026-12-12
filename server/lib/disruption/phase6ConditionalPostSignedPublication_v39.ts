@@ -242,7 +242,12 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
  // eligibility, and the fresh exact packet/identity/rights/clock builder
  // below still runs unchanged. Explicit owner-selected tasks never fall
  // through to another task, and missing/malformed evidence remains a HOLD.
- const observed=at(page.observedDbClockUtc),sharedExpiry=Math.min(at(page.privateSourceQueryRetentionNotAfterUtc),at(c.policy.pairPolicy.expiresUtc));
+ // The final packet builder cannot extend the current authenticated day
+ // review. Screen both signed index bounds before preferring a witnessed
+ // peer; otherwise a later impossible peer can mask an earlier viable one.
+ // The final fresh review and every existing retention check remain mandatory.
+ const observed=at(page.observedDbClockUtc),sharedExpiry=Math.min(at(page.privateSourceQueryRetentionNotAfterUtc),
+  at(page.privateDayIndexRetentionNotAfterUtc),at(page.privateDayIndexValidUntilUtc),at(c.policy.pairPolicy.expiresUtc));
  const candidates=retainedCandidates.filter((p:any)=>{
   const d=eligible.get(p.flightInstanceId) as any,w=conditionalPostWindow(p.expectedSelectedTNativeUtc,c.policy.requestPolicy);
   if(d.expectedSignedPacketSha256!==p.expectedPacketSha256||

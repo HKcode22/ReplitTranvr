@@ -200,6 +200,10 @@ async function readP6ActualPostPreCandidatePage({readerClient,sourcePool,trust,s
   privateSourceScope:{value:sourceScope,enumerable:false},
   privateReviewedFrameSha256:{value:policy.reviewedFrameSha256,enumerable:false},
   privateSourceQueryRetentionNotAfterUtc:{value:signed.wire.review.retentionNotAfterUtc,enumerable:false},
+  // The same authenticated day review also bounds any prospective POST append.
+  // Keep its immutable clock limits private, tied to privateIndexSha256.
+  privateDayIndexRetentionNotAfterUtc:{value:day.wire.review.retentionNotAfterUtc,enumerable:false},
+  privateDayIndexValidUntilUtc:{value:day.wire.review.validUntilUtc,enumerable:false},
   privateSourceQueryBytes:{value:Buffer.from(receipt.privateBytes),enumerable:false},
   privateSourceRegistryPath:{value:selected.entry.filePath,enumerable:false},
   privateSourceRegistrySha256:{value:selected.entry.fileSha256,enumerable:false},
