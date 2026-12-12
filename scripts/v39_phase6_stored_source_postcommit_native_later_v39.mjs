@@ -15,7 +15,7 @@ import {readP6PendingLaterT24EvidencePage} from "../server/lib/disruption/phase6
 import {pageP5UnsignedNativePreReviewDossier} from "../server/lib/disruption/phase5SourceBoundUnsignedPreDossier_v39.ts";
 import {signP6DelegatedNativeLaterReviewPage,signP6DelegatedConditionalLaterRegistry,readP6ConditionalSourceInstructionProof,readP6ConditionalT24ReviewInstructionProof,readP6ConditionalLaterReviewInstructionProof} from "../server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs";
 import {readP5ConditionalT24ReviewDelegation} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39.ts";
-import {resolveP7PublicationProofs,resolveP7ConditionalPublicationPage,refreshP7ResolvedConditionalPageClock} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
+import {resolveP7PublicationProofs,resolveP7ConditionalPublicationPage,refreshP7ResolvedConditionalPageClock,publishP7StandaloneReceiptsAfterRegistry} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
 import {enrichP7NativeFeatureReviewWithNoaa} from "../server/lib/disruption/phase7IndependentNoaaReceipt_v39.ts";
 import {runP6DelegatedReviewedLaterAppend} from "../server/lib/disruption/phase6ReviewedLaterShardAppendRuntime_v39.ts";
 import {readP6StoredPrivateReviewOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
@@ -432,13 +432,13 @@ export function planP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIn
 }
 // Only the exact fixed codes emitted by the independently reviewed proof
 // publication module are safe to expose; never stringify arbitrary errors.
-const P7_PUBLICATION_HOLDS=Object.freeze(new Set(["HOLD_P7_PRE_PROOF_PUBLICATION_DATABASE_CLOCK","HOLD_P7_PRE_PROOF_PUBLICATION_VERIFIED_PROOF_CLOCK_SCOPE","HOLD_P7_PRE_PROOF_PUBLICATION_PRIVATE_PREVIEW_OR_INDEPENDENT_PORT","HOLD_P7_PRE_PROOF_PUBLICATION_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_DUPLICATE_PERMIT","HOLD_P7_PRE_PROOF_PUBLICATION_EXACT_PROOF_SET_MISSING","HOLD_P7_PRE_PROOF_PUBLICATION_STALE_OR_LATE_PROOF","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_PROTECTED_SCOPE_OR_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_LIVE_SUBSET_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_MEMBER_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED","HOLD_P7_PRE_PROOF_PUBLICATION_STANDALONE_RECEIPT_ACK_SCOPE"]));
+const P7_PUBLICATION_HOLDS=Object.freeze(new Set(["HOLD_P7_PRE_PROOF_PUBLICATION_DATABASE_CLOCK","HOLD_P7_PRE_PROOF_PUBLICATION_VERIFIED_PROOF_CLOCK_SCOPE","HOLD_P7_PRE_PROOF_PUBLICATION_PRIVATE_PREVIEW_OR_INDEPENDENT_PORT","HOLD_P7_PRE_PROOF_PUBLICATION_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_DUPLICATE_PERMIT","HOLD_P7_PRE_PROOF_PUBLICATION_EXACT_PROOF_SET_MISSING","HOLD_P7_PRE_PROOF_PUBLICATION_STALE_OR_LATE_PROOF","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_PROTECTED_SCOPE_OR_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_LIVE_SUBSET_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_MEMBER_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED","HOLD_P7_PRE_PROOF_PUBLICATION_STANDALONE_RECEIPT_ACK_SCOPE","HOLD_P7_PRE_PROOF_PUBLICATION_STANDALONE_BASE_REGISTRY_READBACK_REQUIRED","HOLD_P7_PRE_PROOF_PUBLICATION_STANDALONE_RECEIPT_ALREADY_ATTEMPTED_NO_REPLAY"]));
 export function p6OriginalSourceExpiredAtReview(sourceExpiresAtUtc,observedDbClockUtc){
  if(!iso(sourceExpiresAtUtc)||!iso(observedDbClockUtc))hold("ORIGINAL_SOURCE_EXPIRY_CLOCK");
  return Date.parse(sourceExpiresAtUtc)<=Date.parse(observedDbClockUtc);
 }
 export function p6NativeLaterSafeFailureClass(e, stage) {
- const stages=["SOURCE_AUDIT","PUBLISHER_CONNECT","PUBLISHER_LOCK","OPTIONAL_WEATHER","READER_CONNECT","CONDITIONAL_T24_REVIEW","CONDITIONAL_T24_ATTACH","CONDITIONAL_T24_PUBLISH","NATIVE_T24_REVIEW","NATIVE_T24_PUBLISH","CONDITIONAL_LATER_REVIEW","CONDITIONAL_LATER_ATTACH","CONDITIONAL_LATER_PUBLISH","NATIVE_LATER_EVIDENCE","NATIVE_LATER_PUBLISH"];
+ const stages=["SOURCE_AUDIT","PUBLISHER_CONNECT","PUBLISHER_LOCK","OPTIONAL_WEATHER","READER_CONNECT","CONDITIONAL_T24_REVIEW","CONDITIONAL_T24_ATTACH","CONDITIONAL_T24_PUBLISH","NATIVE_T24_REVIEW","NATIVE_T24_PUBLISH","CONDITIONAL_LATER_REVIEW","CONDITIONAL_LATER_ATTACH","CONDITIONAL_LATER_PUBLISH","CONDITIONAL_LATER_OPTIONAL_RECEIPT","NATIVE_LATER_EVIDENCE","NATIVE_LATER_PUBLISH"];
  const classes={"55P03":"LOCK_UNAVAILABLE","57014":"QUERY_CANCELLED_OR_TIMEOUT","40P01":"DEADLOCK","40001":"SERIALIZATION_FAILURE","23505":"UNIQUE_CONFLICT","23503":"FOREIGN_KEY_CONFLICT","23514":"CHECK_CONSTRAINT_FAILURE","42501":"INSUFFICIENT_PRIVILEGE","42601":"SQL_SYNTAX_FAILURE","42703":"UNDEFINED_COLUMN","42P01":"UNDEFINED_TABLE","08006":"CONNECTION_FAILURE","08003":"CONNECTION_MISSING","ETIMEDOUT":"NETWORK_TIMEOUT","ECONNRESET":"CONNECTION_RESET","ECONNREFUSED":"CONNECTION_REFUSED","EPIPE":"CONNECTION_PIPE_CLOSED"};
  const code=typeof e?.code==="string"?e.code:"";
  const proofHold=P7_PUBLICATION_HOLDS.has(e?.message)?e.message:null;
@@ -674,7 +674,24 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
        expectedSourceReviewEvidenceSha256:planned.scope.expectedSourceReviewEvidenceSha256,approvedRetentionNotAfterUtc:planned.scope.retentionNotAfterUtc},
       scope:{independentReviewedLaterAppendApproved:true,existingPaidDispatchApproved:false,expectedLaterReviewerFingerprintSha256:v.laterReviewerFingerprintSha256,mode:"PUBLISH_ONCE"}},x.conditionalAppendApproval);
      report.conditionalReviewedCount+=signed.reviewedCount;report.insertedPrivateRows+=committed.insertedPrivateRows??0;
-     if(committed.automatedDelegatedDaySignatureIssued===true)report.conditionalCommittedShardCount++;
+     if(committed.automatedDelegatedDaySignatureIssued===true){
+      report.conditionalCommittedShardCount++;
+      // Base PRE is already committed and independently read back. Optional
+      // paired receipt uncertainty cannot erase it. No replay of either write.
+      failureStage="CONDITIONAL_LATER_OPTIONAL_RECEIPT";
+      try{
+       const optional=await publishP7StandaloneReceiptsAfterRegistry(live,committed);
+       report.conditionalStandaloneReceiptAcknowledgedCount+=optional.committedCount;
+       report.conditionalStandaloneReceiptDeferredCount-=optional.committedCount;
+      }catch(e){
+       if(typeof onFailureClass==="function"){
+        try{onFailureClass({status:"P6_CONDITIONAL_BASE_PRE_REGISTRY_COMMITTED_OPTIONAL_RECEIPT_HOLD_NO_REPLAY",
+         verifiedPacketCount:committed.verifiedPacketCount,committedShardCount:report.conditionalCommittedShardCount,
+         providerCalls:0,actualPreExecutionCertified:false,trainingEligibilityCertified:false,retryAuthorized:false});}catch{}
+       }
+       throw e;
+      }
+     }
     }
    }finally{await raw.end();}
    report.nativeReadback.conditionalPublicationStatus=report.conditionalCommittedShardCount?"CONDITIONAL_LATER_REGISTRY_COMMITTED_AND_READBACK":"NO_STILL_LIVE_REVIEWED_CONDITIONAL_LATER";

@@ -59,7 +59,13 @@ test("I244/T241 conditional candidate PG16 original binding, atomic receipt, no 
   await assert.rejects(()=>a.query("SELECT * FROM "+s+".adsb_study_request_v39"),e=>e.code==="42501");
   await assert.rejects(()=>a.query("SELECT * FROM "+s+".adsb_study_reserve_v39($1,$2,$3,$4,$5,$6)",k2),e=>e.code==="42501");
   await a.query("RESET ROLE");
-  await a.query("INSERT INTO "+s+".adsb_live_scope_v39(manifest_sha256,review_sha256,fids_rights_sha256,valid_from_utc,valid_until_utc,daily_max,area_ids,enabled) VALUES($1,$2,$3,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 hour',384,ARRAY['MID'],true)",[m,review,rights]);
+  await a.query("INSERT INTO "+s+".adsb_live_scope_v39(manifest_sha256,review_sha256,fids_rights_sha256,valid_from_utc,valid_until_utc,daily_max,area_ids,enabled) VALUES($1,$2,$3,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 hour',384,ARRAY['MID'],false)",[m,review,rights]);
+  // A staged disabled scope remains inert even with fresh expiry.
+  await a.query("SET ROLE "+tNames[2]);assert.equal((await a.query("SELECT "+s+".adsb_live_expire_v39() n")).rows[0].n,"0");await a.query("RESET ROLE");
+  await a.query("SET ROLE "+tNames[0]);assert.equal((await a.query(reserveSql,k2)).rows[0].status,"HOLD_LIVE_SCOPE_OR_EXPIRY");await a.query("RESET ROLE");
+  // Explicit fixture-only activation. The owner staging core cannot enable.
+  await a.query("DELETE FROM "+s+".adsb_live_expiry_receipt_v39");
+  await a.query("UPDATE "+s+".adsb_live_scope_v39 SET enabled=true");
   await a.query("SET ROLE "+tNames[0]);assert.equal((await a.query(reserveSql,k2)).rows[0].status,"HOLD_LIVE_SCOPE_OR_EXPIRY");await a.query("RESET ROLE");
   await a.query("SET ROLE "+tNames[2]);assert.equal((await a.query("SELECT "+s+".adsb_live_expire_v39() n")).rows[0].n,"0");await a.query("RESET ROLE");
   await a.query("SET ROLE "+tNames[0]);const rr=(await a.query(reserveSql,k2)).rows[0];assert.equal(rr.status,"NEW_RESERVED");

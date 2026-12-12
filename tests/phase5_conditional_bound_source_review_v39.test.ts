@@ -4,7 +4,7 @@ import {signP6DelegatedConditionalLaterRegistry} from "../server/lib/disruption/
 import {readP6ConditionalLaterT24EvidencePage} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {deriveP6ConditionalT24Scope,verifyP6T24PrivateRegistry,p6T24RegistryReviewPreimage} from "../server/lib/disruption/phase6PrivateT24RegistryTransport_v39.mjs";
 import {projectP6T24QueuePackets} from "../server/lib/disruption/phase6PrivateT24QueueRouting_v39.mjs";
-import {resolveP7ConditionalPublicationPage,refreshP7ResolvedConditionalPageClock,readP7ResolvedConditionalPageBinding} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
+import {resolveP7ConditionalPublicationPage,refreshP7ResolvedConditionalPageClock,readP7ResolvedConditionalPageBinding,publishP7StandaloneReceiptsAfterRegistry} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
 import type {Phase7CanonicalFieldDisposition} from "../server/lib/disruption/phase7CanonicalFieldParity_v39";
 import {verifyP5SignedLaterPreDayRegistry,type P5SignedLaterPreDayRegistry,type P5SignedLaterPreDayRegistryPins} from "../server/lib/disruption/phase5SignedLaterPreDayRegistry_v39";
 import type {P5SignedSourceBatchRegistry} from "../server/lib/disruption/phase5SignedPerDaySourceBatchReadonly_v39";
@@ -556,6 +556,8 @@ describe("source-bound conditional service preparation",()=>{
   // handoff, rather than separately invoking the two issuers only. The
   // SQL ports here remain deterministic fixtures; the signatures, permit,
   // final packet and roster bytes use the actual implementation.
+  const baseCommitted={status:"REVIEWED_LATER_SHARD_AND_SIGNED_DAY_APPEND_ACTUAL_READBACK_NO_GO",automatedDelegatedDaySignatureIssued:true,
+   runDayIndex:p.runDayIndex,verifiedPacketCount:1,indexSha256:h("d"),providerCalls:0,phase6PaidGo:false};
   for(const missingness of ["ABSENT","UNRESOLVED"] as const){
    let calls=0,issuedCount=-1;
    const resolved=await resolveP7ConditionalPublicationPage({...sharedArgs,pool:freshSource(),env:stableEnv,
@@ -573,9 +575,18 @@ describe("source-bound conditional service preparation",()=>{
       for(const row of signed)expect(verifyP6StandaloneT6PreAndIndependentReviews(standaloneTrust,row.wire,t("05:04")).privatePreReceipt.stage14TaskPacketSha256).toBe(finalPacket.packetSha256);
       return {committedCount:signed.length};
      }}});
+   expect(calls).toBe(0);expect(issuedCount).toBe(-1);
+   expect(resolved.standaloneReceiptAcknowledgedCount).toBe(0);
+   expect(resolved.standaloneReceiptDeferredCount).toBe(1);
+   await expect(publishP7StandaloneReceiptsAfterRegistry(resolved,{...baseCommitted,verifiedPacketCount:0})).rejects.toThrow("STANDALONE_BASE_REGISTRY_READBACK_REQUIRED");
+   expect(calls).toBe(0);
+   const live=refreshP7ResolvedConditionalPageClock(resolved,t("05:05"));
+   expect(live).not.toBeNull();
+   const optional=await publishP7StandaloneReceiptsAfterRegistry(live,baseCommitted);
    expect(calls).toBe(1);expect(issuedCount).toBe(missingness==="ABSENT"?1:0);
-   expect(resolved.standaloneReceiptAcknowledgedCount).toBe(issuedCount);
-   expect(resolved.standaloneReceiptDeferredCount).toBe(1-issuedCount);
+   expect(optional).toEqual({committedCount:issuedCount,deferredCount:1-issuedCount});
+   await expect(publishP7StandaloneReceiptsAfterRegistry(resolved,baseCommitted)).rejects.toThrow("STANDALONE_RECEIPT_ALREADY_ATTEMPTED_NO_REPLAY");
+   expect(calls).toBe(1);
    expect(resolved.privateAttachedPackets[0].packetSha256).toBe(finalPacket.packetSha256);
    expect(resolved.privateAttachedPackets[0].packetBytes).toEqual(finalPacket.packetBytes);
    expect(JSON.stringify(resolved)).not.toContain(finalProof.payloadBase64);
@@ -584,9 +595,14 @@ describe("source-bound conditional service preparation",()=>{
   // Fail closed without generating another permit or retrying the write.
   for(const bad of [undefined,{committedCount:-1},{committedCount:2},{committedCount:0.5},{committedCount:"1"}]){
    let optionalCalls=0;
-   await expect(resolveP7ConditionalPublicationPage({...sharedArgs,pool:freshSource(),env:stableEnv,
+   const base=await resolveP7ConditionalPublicationPage({...sharedArgs,pool:freshSource(),env:stableEnv,
     port:{readExactPermitProofs:async()=>new Map([[proofKey,finalProof]]),
-     publishStandaloneT6PreReviews:async()=>{optionalCalls++;return bad;}}})).rejects.toThrow("STANDALONE_RECEIPT_ACK_SCOPE");
+     publishStandaloneT6PreReviews:async()=>{optionalCalls++;return bad;}}});
+   expect(optionalCalls).toBe(0);
+   expect(base.privateAttachedPackets[0].packetSha256).toBe(finalPacket.packetSha256);
+   await expect(publishP7StandaloneReceiptsAfterRegistry(base,baseCommitted)).rejects.toThrow("STANDALONE_RECEIPT_ACK_SCOPE");
+   expect(optionalCalls).toBe(1);
+   await expect(publishP7StandaloneReceiptsAfterRegistry(base,baseCommitted)).rejects.toThrow("STANDALONE_RECEIPT_ALREADY_ATTEMPTED_NO_REPLAY");
    expect(optionalCalls).toBe(1);
   }
   const packet=attachedPage.privateAttachedPackets[0];
