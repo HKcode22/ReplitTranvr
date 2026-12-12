@@ -139,6 +139,21 @@ function selectP6PostPreCandidatePage({index,selector,trust,sourceScope,t24Curre
   ...(conditional?{nativeCandidatesExcludedFromConditionalCount:by.size}:{conditionalCandidatesExcludedFromNativeCount:conditionalSeen.size}),
   providerCalls:0,databaseWrites:0,phase6PaidGo:false},page);
 }
+/** Existing immutable POST request census from an already authenticated day.
+ * Shared with the publisher; no database read, approval, or new cache. */
+export function inspectP6IndexedPostRequests(x,requestSha){
+ const entries=x.index.privateParsedIndex.entries,ids=new Set();let hit=null;
+ for(const e of entries.filter(e=>e.lane==="POST")){
+  const b=x.index.getFrozen(e.filePath);
+  if(!Buffer.isBuffer(b)||hash(b)!==e.fileSha256)throw Error("HOLD_P6_NATIVE_POST_PUBLISH_POST_INDEX_BYTES_DRIFT");
+  const p=JSON.parse(b.toString("utf8")),d=p?.reviewed?.requestSha256;
+  if(p.schema!=="v39.phase5.github-future-post-reviewed-release.v1"||!H.test(d??"")||ids.has(d))
+    throw Error("HOLD_P6_NATIVE_POST_PUBLISH_EXISTING_POST_REQUEST_IDENTITY_DRIFT");
+  ids.add(d);if(d===requestSha)hit=e;
+ }
+ return {ids,hit};
+}
+
 /** Actual restricted clients, current independently signed day + source query,
  * original native source partition validator, then actual V0083 DB read.
  * The cursor and all flight/native/permit material stay private. */
@@ -209,6 +224,9 @@ async function readP6ActualPostPreCandidatePage({readerClient,sourcePool,trust,s
   privateSourceRegistryPath:{value:selected.entry.filePath,enumerable:false},
   privateSourceRegistrySha256:{value:selected.entry.fileSha256,enumerable:false},
   privateIndexSha256:{value:exact.indexSha256,enumerable:false},
+  // Native planning consumes the exact same signed registry census, rather
+  // than fetching and authenticating the full day once before this read.
+  ...(conditional?{}:{privateIndexedPostRequestSha256s:{value:Object.freeze([...inspectP6IndexedPostRequests({index},null).ids]),enumerable:false}}),
   privateNextCursor:{value:page.remainingAfterPageCount?page.privateCandidates.at(-1).flightInstanceId:null,enumerable:false}
  }));
 }

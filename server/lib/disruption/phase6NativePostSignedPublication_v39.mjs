@@ -4,7 +4,7 @@
  * Do not call this producer in a paid child. The original V0083 gates remain.
  */
 import {createHash,createPublicKey,sign} from "node:crypto";
-import {readP6ActualNativePostPreCandidatePage,proposeP6NativePostPhysicalWindow} from "./phase6PostNativePreCandidateReadOnce_v39.mjs";
+import {readP6ActualNativePostPreCandidatePage,proposeP6NativePostPhysicalWindow,inspectP6IndexedPostRequests as indexedPost} from "./phase6PostNativePreCandidateReadOnce_v39.mjs";
 import {readP6StoredPrivateReviewOnce} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {hydrateP6DayEpochFullRegistriesReadOnly} from "./phase6DayEpochFullRegistryReadOnce_v39.mjs";
 import {inspectP6DayEpochExistingShardSemanticsNoGo} from "./phase6DayEpochOriginalSemanticHandoff_v39.mjs";
@@ -60,18 +60,6 @@ async function current(client,trust,runDayIndex){
  const index=await hydrateP6DayEpochFullRegistriesReadOnly({client,pins:day.pins,wire:day.wire,publicKeyPem:day.publicKeyPem,
   scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
  inspectP6DayEpochExistingShardSemanticsNoGo(index);return {day,index};
-}
-function indexedPost(x,requestSha){
- const entries=x.index.privateParsedIndex.entries,ids=new Set();let hit=null;
- for(const e of entries.filter(e=>e.lane==="POST")){
-  const b=x.index.getFrozen(e.filePath);
-  if(!Buffer.isBuffer(b)||hash(b)!==e.fileSha256)hold("POST_INDEX_BYTES_DRIFT");
-  const p=JSON.parse(b.toString("utf8")),d=p?.reviewed?.requestSha256;
-  if(p.schema!=="v39.phase5.github-future-post-reviewed-release.v1"||!H.test(d??"")||ids.has(d))
-    hold("EXISTING_POST_REQUEST_IDENTITY_DRIFT");
-  ids.add(d);if(d===requestSha)hit=e;
- }
- return {ids,hit};
 }
 function checkCurrent(x,t,runDayIndex){
  const z=x?.index?.redactedSummary,h=x?.index?.privateParsedIndex,b=x?.index?.privateCurrentIndexBytes;
@@ -285,7 +273,9 @@ export async function runP6NativePostPublication({readerClient,publisherClient,s
     !/^[0-9]{5,25}$/.test(githubRunId??"")||!["T-24h","T-6h","T-90m"].includes(selector?.horizon))
   hold("NO_DISTINCT_RESTRICTED_RUNTIME");
  const p=verifyP6NativePostDelegation(trust,authority);
- const x=await current(readerClient,trust,selector.runDayIndex),existing=[...indexedPost(x,null).ids];
+ // The actual candidate reader already authenticates the full current day.
+ // Use its exact census for planning only. The fresh publication and
+ // recovery readbacks below are unchanged.
  let cursor=null,proposal,page;
  for(let i=0;i<4;i++){
   page=await readP6ActualNativePostPreCandidatePage({readerClient,sourcePool,trust,selector,t24Trust,
@@ -296,7 +286,7 @@ export async function runP6NativePostPublication({readerClient,publisherClient,s
   if(page.privateSourceScope.airportIcao!==selector.airportIcao||page.privateSourceScope.expectedServiceWindowStartUtc!==selector.fromUtc||
      page.privateSourceScope.expectedServiceWindowEndUtc!==selector.toUtc)hold("SOURCE_HINT_AND_SIGNED_WINDOW_DRIFT");
   proposal=proposeP6NativePostPhysicalWindow({page,policyBytes:authority.policyBytes,expectedPolicySha256:authority.expectedPolicySha256,
-   trust,existingRequestSha256s:existing});
+   trust,existingRequestSha256s:page.privateIndexedPostRequestSha256s});
   cursor=page.privateNextCursor;
   if(proposal.status==="ONE_UNSIGNED_NATIVE_POST_PHYSICAL_REQUEST")break;
   if(!["NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST","BOUND_PRE_EXPIRES_BEFORE_POST_DISPATCH_WINDOW",

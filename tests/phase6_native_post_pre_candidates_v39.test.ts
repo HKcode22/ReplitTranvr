@@ -149,7 +149,7 @@ describe("native POST candidate pages require exact signed SOURCE and later PRE 
 });
 
 
-import {buildP6DelegatedNativePostPacket,buildP6PostDayAppend,chooseP6NativePostWindowHints,readP6PostSourceQueryHints}
+import {buildP6DelegatedNativePostPacket,buildP6PostDayAppend,chooseP6NativePostWindowHints,readP6PostSourceQueryHints,inspectP6IndexedPostRequests}
  from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 import {executeP6PostProducerTick,admitP6NativePostProducer,isP6NativePostProducerTrigger} from "../scripts/v39_phase6_native_post_producer_v39.mjs";
 describe("prospective native POST physical request drafts",()=>{
@@ -296,6 +296,19 @@ describe("prospective native POST physical request drafts",()=>{
   const again=buildP6PostDayAppend({...args,currentDay:f.current(next.privateIndexBytes,"2027-02-10T11:30:45.000Z",next.privateWire,b.privatePacketBytes)});
   expect(again.status).toBe("POST_PHYSICAL_REQUEST_ALREADY_INDEXED_NO_REPLAY");
   expect(()=>buildP6PostDayAppend({...args,receipt:{...receipt,privateBytes:b.privatePacketBytes}})).toThrow("NO_INDEPENDENT_POST_PACKET_READBACK");
+ });
+ it("S008/S038: shared indexed POST census excludes existing requests and rejects drift without another reader",()=>{
+  const f=signedFixture(),b=buildP6DelegatedNativePostPacket(f.args),raw=b.privatePacketBytes,review=b.privateWire.review;
+  expect(inspectP6IndexedPostRequests(f.args.currentDay,b.requestSha256).hit).toBeNull();
+  const e={lane:"POST",filePath:review.logicalPath,fileSha256:h(raw)};
+  const parsed=JSON.parse(f.raw.toString("utf8"));parsed.entries.push(e);
+  const current=f.current(Buffer.from(JSON.stringify(parsed)),undefined,undefined,raw);
+  const census=inspectP6IndexedPostRequests(current,b.requestSha256);
+  expect([...census.ids]).toEqual([b.requestSha256]);expect(census.hit).toEqual(e);
+  expect(()=>inspectP6IndexedPostRequests(f.current(Buffer.from(JSON.stringify({...parsed,entries:[...parsed.entries,e]})),undefined,undefined,raw),b.requestSha256))
+   .toThrow("EXISTING_POST_REQUEST_IDENTITY_DRIFT");
+  expect(()=>inspectP6IndexedPostRequests(f.current(Buffer.from(JSON.stringify(parsed)),undefined,undefined,Buffer.from("wrong bytes")),b.requestSha256))
+   .toThrow("POST_INDEX_BYTES_DRIFT");
  });
  it("refuses unapproved keys and insufficient retention before any publication",()=>{
   const f=signedFixture();

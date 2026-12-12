@@ -191,8 +191,7 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
  const c=await pool.connect();let beginAttempted=false,closed=false,commitAttempted=false,discard=false;
  try{
   beginAttempted=true;await c.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  await c.query("SET LOCAL statement_timeout='15s'");
-  await c.query("SET LOCAL lock_timeout='2000ms'");
+  await c.query("SET LOCAL statement_timeout='15s'; SET LOCAL lock_timeout='2000ms'");
   const g=(await c.query("SELECT session_user::text AS login,current_user::text AS actor,current_database() AS db,current_setting('server_version_num')::integer AS version,current_setting('transaction_read_only') AS ro,NOT pg_is_in_recovery() AS primary")).rows;
   // The commissioned Stage28 pool authenticates the dedicated login, then
   // SET ROLEs to the existing restricted SOURCE group, not to the login.

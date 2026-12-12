@@ -101,6 +101,7 @@ describe("source-bound conditional service preparation",()=>{
   expect(result.report.counts.conditionalCandidates).toBe(1);
   expect(result.memberReview.stage14MatchedMembershipCount).toBe(0);
   expect(ok.queries.at(-1)).toBe("COMMIT");
+  expect(ok.queries.filter(sql=>sql.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='15s'; SET LOCAL lock_timeout='2000ms'"]);
   for(const bad of [{actor:good.login},{actor:"phase5_fids_pre_writer_prod_20261107"},{db:"wrong"},{version:150000},{version:170000},{version:NaN},{primary:false},{ro:"off"}]){
    const rejected=make({...good,...bad});
    await expect(read(rejected.pool,scope)).rejects.toThrow(/ROLE/);
