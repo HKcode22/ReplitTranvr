@@ -347,7 +347,7 @@ describe("authenticated zero-eligible publication",()=>{
   const now="2035-11-25T05:07:00.000Z",indexSha=sha("current signed day"),query=sha("original T6 query");
   publication.page={status:"ACTUAL_CONDITIONAL_T6_POST_PRE_CANDIDATE_PAGE_NO_GO",remainingAfterPageCount:0,eligibleCount:0,totalCandidateCount:0,pageCandidateCount:0,privateCandidates:[],privateDecisions:[],privateIndexSha256:indexSha,observedDbClockUtc:"2035-11-25T05:06:00.000Z",privateSourceScope:{horizon:"T-6h",expectedServiceWindowEndUtc:"2035-11-25T11:00:00.000Z"}};
   publication.current={index:{redactedSummary:{indexSha256:indexSha,observedDbClockUtc:now},privateParsedIndex:{revision:9}}};publication.read.mockReset().mockResolvedValue(publication.current);
-  const reader={query:vi.fn().mockResolvedValue({rowCount:0,rows:[]})},publisher={query:vi.fn()},resources={compiled:{witnessedT24CustodyApproved:true,policy:{firstRunDayIndex:5,lastRunDayIndex:31},policyCommitmentSha256:sha("commitment"),dailyPolicy:{conditionalPreFeatureReview:{protocolSha256:sha("protocol"),externalContentUseReviewSha256:sha("review")}}},preflight:vi.fn().mockResolvedValue("2035-11-25T05:06:30.000Z"),preflightStandalone:vi.fn().mockResolvedValue("2035-11-25T05:06:30.000Z")};
+  const reader={query:vi.fn().mockResolvedValue({rowCount:0,rows:[]})},publisher={query:vi.fn()},resources={compiled:{witnessedT24CustodyApproved:true,policy:{firstRunDayIndex:5,lastRunDayIndex:31,pairPolicy:{expiresUtc:"2035-11-25T23:00:00.000Z"},requestPolicy:{prearmLeadSeconds:900,dispatchLeadSeconds:300,dispatchWindowSeconds:240}},policyCommitmentSha256:sha("commitment"),dailyPolicy:{conditionalPreFeatureReview:{protocolSha256:sha("protocol"),externalContentUseReviewSha256:sha("review")}}},preflight:vi.fn().mockResolvedValue("2035-11-25T05:06:30.000Z"),preflightStandalone:vi.fn().mockResolvedValue("2035-11-25T05:06:30.000Z")};
   return {input:{resources,readerClient:reader,publisherClient:publisher,trust:{},authority:{},runDayIndex:5,sourceQuerySha256:query,githubRunId:"1234567890"} as any,reader,publisher,resources};
  }
  it("returns actual empty eligible set only after complete fresh same-index readback and performs zero writes",async()=>{const x=f();try{
@@ -355,11 +355,15 @@ describe("authenticated zero-eligible publication",()=>{
   const r=await publishP6OneConditionalPost(x.input);expect(optional).not.toHaveBeenCalled();expect(r).toMatchObject({status:"CONDITIONAL_POST_PUBLICATION_CENSORED_NO_ELIGIBLE_GROUP",indexRevision:9,signedCandidateCount:0,actualEligibleCount:0,postPacketsIssued:0,providerCalls:0,paidReservations:0,phase6PaidGo:false});
   expect(r).not.toHaveProperty("postPacketSha256");expect(x.resources.preflight).not.toHaveBeenCalled();expect(x.resources.preflightStandalone).toHaveBeenCalledTimes(1);expect(publication.read).toHaveBeenCalledTimes(1);expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false}});
+ function planningDecision(p:{flightInstanceId:string;expectedSelectedTNativeUtc:string;expectedPacketSha256:string},expires="2035-11-25T23:00:00.000Z"){
+  return {flightInstanceId:p.flightInstanceId,status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW",expectedSignedPacketSha256:p.expectedPacketSha256,
+   selectedScheduledDepartureUtc:p.expectedSelectedTNativeUtc,assessmentWatermarkUtc:new Date(Date.parse(p.expectedSelectedTNativeUtc)+7200000).toISOString(),sourceExpiresAtUtc:expires};
+ }
  function mixed(x:ReturnType<typeof f>){
   const standalone={flightInstanceId:"leg:g5a:"+sha("standalone"),expectedSelectedTNativeUtc:"2035-11-25T12:00:00.000Z",expectedPacketSha256:sha("standalone PRE")};
   const witnessed={flightInstanceId:"leg:g5a:"+sha("witnessed"),expectedSelectedTNativeUtc:"2035-11-25T12:30:00.000Z",expectedPacketSha256:sha("witnessed PRE"),expectedT24ReceiptSha256:sha("T24 witness")};
   const candidates=[standalone,witnessed];
-  Object.assign(publication.page,{eligibleCount:2,totalCandidateCount:2,pageCandidateCount:2,privateCandidates:candidates,privateDecisions:candidates.map(p=>({flightInstanceId:p.flightInstanceId,status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW"}))});
+  Object.assign(publication.page,{eligibleCount:2,totalCandidateCount:2,pageCandidateCount:2,privateCandidates:candidates,privateSourceQueryRetentionNotAfterUtc:"2035-11-25T23:00:00.000Z",privateDecisions:candidates.map(p=>planningDecision(p))});
   // Stop at the retained packet read after actual task selection and signed
   // registry lookup. Both tiers are independently present in this registry.
   const registry=Buffer.from(JSON.stringify({entries:[
@@ -377,6 +381,33 @@ describe("authenticated zero-eligible publication",()=>{
   mixed(x);const optional=vi.fn(()=>{throw Error("UNUSED_STANDALONE_REVIEW")});x.input.readStandaloneReview=optional;
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_RETAINED_READ_BOUNDARY");expect(optional).not.toHaveBeenCalled();
   expect(publication.current.index.getFrozen).toHaveBeenCalledTimes(1);
+  expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false}});
+ it("F042: an earlier still-retained witnessed peer cannot block a later prospective witnessed service",async()=>{const x=f();try{
+  const {standalone,witnessed}=mixed(x);
+  // Make both peers witnessed. Earlier W=14:00, prearm=13:45,
+  // publication needs >120s lead; at 13:43 it is already impossible.
+  (standalone as any).expectedT24ReceiptSha256=sha("earlier witness");
+  publication.page.observedDbClockUtc="2035-11-25T13:43:00.000Z";
+  publication.current.index.redactedSummary.observedDbClockUtc="2035-11-25T13:43:01.000Z";
+  x.reader.query.mockImplementation(async(sql:string,args?:string[])=>{
+   if(sql.startsWith("SELECT kind,run_day_index")){expect(args).toEqual(["witnessed.json"]);throw Error("SYNTHETIC_LATER_PROSPECTIVE_PEER");}
+   return {rowCount:0,rows:[]};
+  });
+  publication.clock="2035-11-25T13:43:01.000Z";
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_LATER_PROSPECTIVE_PEER");
+  expect(x.resources.preflight).toHaveBeenCalledTimes(1);expect(x.publisher.query).not.toHaveBeenCalled();
+  x.input.prePacketSha256=standalone.expectedPacketSha256;
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+  expect(x.resources.preflight).toHaveBeenCalledTimes(1);expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false;publication.clock=null}});
+ it("F042: fixed source expiry and review clocks must support W plus the original margin; invalid lineage is not ordinary missingness",async()=>{const x=f();try{
+  const {standalone,witnessed}=mixed(x);
+  publication.page.privateDecisions=[planningDecision(standalone,"2035-11-25T14:02:00.000Z"),planningDecision(witnessed,"2035-11-25T14:32:00.000Z")];
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+  expect(x.resources.preflight).not.toHaveBeenCalled();expect(publication.read).not.toHaveBeenCalled();
+  publication.page.privateDecisions=[planningDecision(standalone),{...planningDecision(witnessed),expectedSignedPacketSha256:sha("wrong task")}];
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("PROSPECTIVE_CANDIDATE_CLOCK_OR_TASK_DRIFT");
   expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false}});
  it("T224/F048 packet snapshot returns exact bytes only after acknowledged cleanup",async()=>{
@@ -422,7 +453,7 @@ describe("authenticated zero-eligible publication",()=>{
   const reviewed={flightInstanceId:o.serviceKey,expectedPacketSha256:f.stage14TaskPacketSha256,expectedSelectedTNativeUtc:o.firstScheduledDepartureUtc};
   const witnessed={flightInstanceId:"leg:g5a:"+sha("witnessed"),expectedPacketSha256:sha("witnessed task"),expectedSelectedTNativeUtc:"2035-11-25T12:30:00.000Z",expectedT24ReceiptSha256:sha("witness")};
   const candidates=[peer,reviewed,witnessed];
-  Object.assign(publication.page,{eligibleCount:3,totalCandidateCount:3,pageCandidateCount:3,privateCandidates:candidates,privateDecisions:candidates.map(p=>({flightInstanceId:p.flightInstanceId,status:"ACTUAL_RETAINED_CONDITIONAL_T6_FOR_POST_REVIEW"}))});
+  Object.assign(publication.page,{eligibleCount:3,totalCandidateCount:3,pageCandidateCount:3,privateCandidates:candidates,privateSourceQueryRetentionNotAfterUtc:"2035-11-25T23:00:00.000Z",privateDecisions:candidates.map(p=>planningDecision(p))});
   const registry=Buffer.from(JSON.stringify({entries:candidates.map((v,i)=>({expectedQueryDigestSha256:x.input.sourceQuerySha256,expectedHorizon:"T-6h",expectedPacketSha256:v.expectedPacketSha256,filePath:["peer.json","reviewed.json","witnessed.json"][i]}))}));
   publication.current.index.privateParsedIndex.entries=[{lane:"LATER_PRE",runDayIndex:o.runDayIndex,filePath:"registry.json",fileSha256:sha(registry)}];
   publication.current.index.getFrozen=vi.fn(()=>registry);
