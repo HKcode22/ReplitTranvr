@@ -149,6 +149,12 @@ export async function readP6PrivateLaterQueueRoster({client,trust,selector,polic
  const index=await hydrateP6DayEpochFullRegistriesReadOnly({client,pins:review.pins,wire:review.wire,
   publicKeyPem:review.publicKeyPem,scope:{privateDayRegistryReadOnlyApproved:true,
    existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
+ return hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review,index});
+}
+// Private to this module: neither a caller-supplied index nor a projection
+// is a capability. The two callers below obtained the actual restricted
+// signed review and full current-day index in this same invocation.
+async function hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review,index}){
  const {later,source}=selectP6PrivateLaterQueueShard(index,selector,trust,policy);
  const hydrated=await hydrateP5PrivateLaterPreFromPg16ReadOnly(client,{
   registryFilePath:later.filePath,expectedRegistrySha256:later.fileSha256,
@@ -320,6 +326,7 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
   hold("INVALID_BOUNDED_STUDY_DAY_SELECTION");
  const scope={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
  const selectors=[],unavailable=[],nativeCandidates=[];
+ const authenticatedDays=new Map();
  let due=0,missed=0,notYetDue=0,latestClock=null;
  for(const day of runDayIndices){
   let review;
@@ -338,6 +345,7 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
      utc(index.redactedSummary.observedDbClockUtc)>=utc(review.wire.review.validUntilUtc)||
      utc(index.redactedSummary.observedDbClockUtc)>=utc(review.wire.review.retentionNotAfterUtc))
    hold("CURRENT_DAY_OR_REVIEW_EXPIRY_DRIFT");
+  authenticatedDays.set(day,{review,index});
   const plan=selectP6DueLaterQueueSelectors(index,trust,policy);
   due+=plan.due;missed+=plan.missed;notYetDue+=plan.notYetDue;
   selectors.push(...plan.privateAllDueSelectors);
@@ -347,11 +355,37 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
  const chosen=latestClock===null?[]:selectionPurpose==="PRE_EXECUTION"?
   chooseP6BoundedNativePreSelectors(nativeCandidates,latestClock,policy.prospectiveTimingPolicy,trust.manifestSha256):
   chooseP6BoundedLaterEnrollmentSelectors(selectors,latestClock);
- const rosters=[];
- // Reauthenticate exact current revision and all native permit bytes.
- // Serial reads avoid overlapping transactions on the restricted client.
- for(const selector of chosen)
-  rosters.push(await readP6PrivateLaterQueueRoster({client,trust,selector,policy}));
+ const rosters=[],selectedDays=new Set();
+ // Planning already authenticated the complete current day, including
+ // its registry bytes and cross-shard semantics. Reuse that exact
+ // in-process observation rather than fetching the full day for every
+ // selected shard. Each shard still independently reads its exact live
+ // SOURCE/registry/packet bytes, role and fresh clock. No transaction
+ // overlaps, no caller-supplied cache, no write or claim authority.
+ for(const selector of chosen){
+  const day=authenticatedDays.get(selector.runDayIndex);
+  if(!day)hold("MISSING_AUTHENTICATED_PLANNING_DAY");
+  const {review,index}=day;
+  rosters.push(await hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review,index}));
+  selectedDays.add(selector.runDayIndex);
+ }
+ // A head can advance or expire while shards hydrate. Reauthenticate the
+ // small actual signed current review after the last selected shard for
+ // that day, not its entire registry payload again. Refuse changed
+ // revision/digest/evidence/wire; the next ordinary wake replans.
+ // The execution/enrollment claim paths retain their fresh independent
+ // reads and full authentication before any write, as before.
+ for(const day of selectedDays){
+  const prior=authenticatedDays.get(day).review;
+  const fresh=await readP6StoredPrivateReviewOnce({client,trust,scope,selector:{kind:"CURRENT_DAY",runDayIndex:day}});
+  if(fresh.pins.expectedRunDayIndex!==day||
+     fresh.pins.expectedIndexRevision!==prior.pins.expectedIndexRevision||
+     fresh.pins.expectedIndexSha256!==prior.pins.expectedIndexSha256||
+     fresh.pins.expectedExternalReviewEvidenceSha256!==prior.pins.expectedExternalReviewEvidenceSha256||
+     fresh.publicKeyPem!==prior.publicKeyPem||
+     JSON.stringify(fresh.wire)!==JSON.stringify(prior.wire))
+   hold("CURRENT_PLANNING_DAY_CHANGED_DURING_SHARD_HYDRATION");
+ }
  const out={status:"CURRENT_SIGNED_LATER_QUEUE_ROSTERS_READONLY_NO_GO",
   requestedDayCount:runDayIndices.length,unavailableDayCount:unavailable.length,selectionPurpose,
   due,missed,notYetDue,hydratedShardCount:rosters.length,deferredDueShardCount:due-rosters.length,
