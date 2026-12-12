@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
+import {readP6StoredDayEpochClaimOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {chooseP6PostRoutes,selectP6PostDays,proveP6NoUncertainPostParent,admitP6StoredPostParent,runP6StoredPostParent,loadP6PostWindows} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
 const clock="2026-11-22T00:00:00.000Z";
 const digest=i=>i.toString(16).padStart(64,"0");
@@ -182,10 +183,40 @@ test("F042 missing signed POST day is distinguishable from verified idle; no new
  const absent=await runP6StoredPostParent(env,{...options,observe:async()=>({...base,unavailable:1,unavailableDayIndices:[day]})});
  assert.equal(absent.postDayEvidence,"SIGNED_DAY_NOT_PUBLISHED_OR_RETAINED");
  assert.deepEqual(absent.unavailableDayIndices,[day]);
+ const claimed=await runP6StoredPostParent(env,{...options,observe:async()=>({...base,unavailable:1,unavailableDayIndices:[day],claimedUnavailableDayIndices:[day]})});
+ assert.equal(claimed.postDayEvidence,"CLAIMED_SIGNED_DAY_INDEX_UNAVAILABLE_NO_REPLAY");
+ assert.deepEqual(claimed.claimedUnavailableDayIndices,[day]);
+ assert.equal(claimed.acknowledgedGithubChildCount,0);
  assert.equal(absent.acknowledgedGithubChildCount,0);
- for(const bad of [{unavailable:1,unavailableDayIndices:[]},{unavailable:2,unavailableDayIndices:[day,day]},{unavailable:1,unavailableDayIndices:[999]}]){
+ for(const bad of [{unavailable:1,unavailableDayIndices:[]},{unavailable:2,unavailableDayIndices:[day,day]},{unavailable:1,unavailableDayIndices:[999]},{unavailable:1,unavailableDayIndices:[day],claimedUnavailableDayIndices:[999]},{unavailable:1,unavailableDayIndices:[day],claimedUnavailableDayIndices:[day,day]}]){
   const r=await runP6StoredPostParent(env,{...options,observe:async()=>({...base,...bad})});
   assert.equal(r.status,"HOLD_POST_PREFLIGHT_NO_DISPATCH");
  }
  assert.equal(posts.length,0);
+});
+
+test("F042-20261211-01 restricted durable claim read is metadata only and not replay permission",async()=>{
+ const login="phase6_private_reader_login_ci_post",identity={db:"neondb",version:160004,ro:"on",replica:false,
+  actor:"phase6_private_frozen_reader_v39",login,db_now:new Date(clock),index_select:true,index_insert:false,index_update:false,index_delete:false,
+  packet_select:true,packet_insert:false,packet_update:false,packet_delete:false,login_enabled:true,login_superuser:false,login_createrole:false,
+  login_bypassrls:false,group_login:false,group_superuser:false,group_bypassrls:false};
+ const run=async(rows,override={})=>{
+  const queries=[],client={query:async(sql,values)=>{
+   queries.push(sql);
+   if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return {};
+   if(sql.includes("pg_catalog.pg_roles"))return {rowCount:1,rows:[{...identity,...override}]};
+   assert.equal(sql,"SELECT run_day_index,first_committed_at_utc FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=$1");
+   assert.deepEqual(values,[14]);return {rowCount:rows.length,rows};
+  }};
+  try{return await readP6StoredDayEpochClaimOnce({client,trust:{independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:login},
+   runDayIndex:14,scope:{privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false}});}
+  finally{assert.equal(queries.at(-1),"ROLLBACK");assert(!queries.some(q=>/payload_bytes|review_wire_bytes|INSERT INTO|DELETE FROM/.test(q)));}
+ };
+ assert.equal(await run([]),false);
+ assert.equal(await run([{run_day_index:14,first_committed_at_utc:clock}]),true);
+ await assert.rejects(run([{run_day_index:15,first_committed_at_utc:clock}]),/CLAIM_CUSTODY_DRIFT/);
+ await assert.rejects(run([{run_day_index:14,first_committed_at_utc:"2030-01-01T00:00:00.000Z"}]),/CLAIM_CUSTODY_DRIFT/);
+ await assert.rejects(run([{run_day_index:14,first_committed_at_utc:null}]),/CLAIM_CUSTODY_DRIFT/);
+ await assert.rejects(run([{run_day_index:14,first_committed_at_utc:clock},{run_day_index:14,first_committed_at_utc:clock}]),/CLAIM_CUSTODY_DRIFT/);
+ await assert.rejects(run([],{index_insert:true}),/NOT_RESTRICTED/);
 });

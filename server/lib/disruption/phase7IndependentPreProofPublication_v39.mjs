@@ -3,8 +3,9 @@
 import {parsePhase7ProtectedPrePolicy} from "./phase7ProtectedPreResolver_v39.ts";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39.ts";
 import {verifyPhase7SignedPreFieldProof,isP7StandaloneConditionalT6} from "./phase7SignedPreFieldProof_v39.ts";
-import {prepareP5ConditionalPrePermitPageFromSignedReviews,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage} from "./phase5ConditionalPrePermitPreparation_v39.ts";
+import {prepareP5ConditionalPrePermitPageFromSignedReviews,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,assertP5ProofAttachedConditionalPacket} from "./phase5ConditionalPrePermitPreparation_v39.ts";
 const conditionalResolvedPages=new WeakMap();
+const conditionalResolvedClocks=new WeakMap();
 const hold=s=>{throw Error("HOLD_P7_PRE_PROOF_PUBLICATION_"+s);};
 /** Only use after the complete exact proof set has been cryptographically
  * authenticated. Elapsed individual evidence is missingness, not a reason to
@@ -43,7 +44,7 @@ async function readP7ExactPublicationProofSet({preview,env,port,readClock,forbid
  const verified=permits.map((p,i)=>({key:keys[i],horizon:p.horizon,selectedTNativeUtc:p.selectedTNativeUtc,
   proof:verifyPhase7SignedPreFieldProof(env,p,policy.reviewSha256,policy.dispositions,wires.get(keys[i]))}));
  const at=await readClock(),partition=partitionP7VerifiedProofClock(verified,at);
- return {wires,keys,partition};
+ return {wires,keys,partition,verified,at};
 }
 export async function resolveP7PublicationProofs(args){
  const {wires,partition}=await readP7ExactPublicationProofSet(args);
@@ -107,7 +108,47 @@ export async function resolveP7ConditionalPublicationPage({pool,scope,requestedF
   populationQueryId:scope.expectedPopulationQueryId,responseSha256:scope.expectedResponseSha256,
   sourceExpiresAtUtc:prepared.privateSourceExpiresAtUtc,observedDbClockUtc:undefined,
   ...(authority.independentlyApprovedStandaloneProtocolSha256===undefined?{}:{standaloneProtocolSha256:authority.independentlyApprovedStandaloneProtocolSha256})}));
+ // Preserve only authenticated clock metadata for members actually returned.
+ // Never retain a path to reintroduce omitted evidence.
+ conditionalResolvedClocks.set(result,Object.freeze({at:exact.at,rows:Object.freeze(exact.verified.filter(r=>live.has(r.key)).map(r=>Object.freeze({
+  key:r.key,horizon:r.horizon,selectedTNativeUtc:r.selectedTNativeUtc,
+  proof:Object.freeze({issuedAtUtc:r.proof.issuedAtUtc,validUntilUtc:r.proof.validUntilUtc})})))}));
  return result;
+}
+
+/** Recheck the SAME already-authenticated page at the fresh database clock
+ * immediately before registry signing. No new proof request or publication,
+ * no resurrection of omitted peers, no changed permit or signed bytes.
+ * A shared trust failure still holds the whole page. */
+export function refreshP7ResolvedConditionalPageClock(page,at){
+ const binding=conditionalResolvedPages.get(page),clocks=conditionalResolvedClocks.get(page);
+ const iso=x=>typeof x==="string"&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
+ if(!binding||!clocks||page.privateSourceExpiresAtUtc!==binding.sourceExpiresAtUtc||
+    !iso(at)||!iso(clocks.at)||Date.parse(at)<Date.parse(clocks.at)||
+    !Array.isArray(page.privateAttachedPackets)||page.packetCount!==page.privateAttachedPackets.length||
+    page.packetCount!==clocks.rows.length)hold("FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
+ // Even an elapsed member must match the original attached bytes and permit.
+ // The proof metadata was verified before entering this private provenance map.
+ for(let i=0;i<clocks.rows.length;i++){
+  const x=page.privateAttachedPackets[i],r=clocks.rows[i];
+  assertP5ProofAttachedConditionalPacket(x);
+  if(hashPhase7DurableCandidate(x.packet.prePermit)!==r.key||
+     x.packet.prePermit.horizon!==r.horizon||x.packet.prePermit.selectedTNativeUtc!==r.selectedTNativeUtc)
+   hold("FRESH_RESOLVED_CONDITIONAL_MEMBER_DRIFT");
+ }
+ if(Date.parse(at)>=Date.parse(binding.sourceExpiresAtUtc))return null;
+ const partition=partitionP7VerifiedProofClock(clocks.rows,at);
+ if(!partition.eligibleKeys.length)return null;
+ const live=new Set(partition.eligibleKeys),packets=Object.freeze(page.privateAttachedPackets.filter((_,i)=>live.has(clocks.rows[i].key)));
+ if(packets.length!==live.size)hold("FRESH_RESOLVED_CONDITIONAL_MEMBER_DRIFT");
+ const next=Object.freeze(Object.defineProperties({...page,packetCount:packets.length,
+  proofClockHeldCount:page.proofClockHeldCount+partition.heldCount,
+  expiredProofCount:page.expiredProofCount+partition.expiredProofCount,
+  insufficientProofLeadCount:page.insufficientProofLeadCount+partition.insufficientLeadCount},
+  {privateAttachedPackets:{value:packets,enumerable:false},privateSourceExpiresAtUtc:{value:binding.sourceExpiresAtUtc,enumerable:false}}));
+ conditionalResolvedPages.set(next,binding);
+ conditionalResolvedClocks.set(next,Object.freeze({at,rows:Object.freeze(clocks.rows.filter(r=>live.has(r.key)))}));
+ return next;
 }
 
 /** Module-local provenance for the exact proof-resolved page, not a caller declaration. */

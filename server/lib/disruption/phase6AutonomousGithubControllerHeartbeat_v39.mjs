@@ -105,9 +105,22 @@ async function observeP6PrimaryBackup(env,readGithub,observedAtUtc,expectedPendi
   const step=Array.isArray(job?.steps)?job.steps.filter(s=>s.name===PRIMARY_STEP&&s.status==="completed"&&s.conclusion==="success"):[];
   if(!job||job.conclusion!=="success"||step.length!==1)
    return {...base,state:"BACKSTOP_CHILD_STEP_UNVERIFIED"};
-  const completed=Date.parse(job.completed_at);
+  let completed=Date.parse(job.completed_at);
   if(!Number.isFinite(completed)||completed<when||completed>now+5000)
    return {...base,state:"BACKSTOP_CHILD_TIME_UNVERIFIED"};
+  // A full child is not a primary-only receipt. Require the independently
+  // bounded research/link expiry step as well, on the same exact attempt.
+  if(child.display_title==="P5 FULL RETENTION BACKSTOP CHILD"){
+   const research=exactNamedJob(j,child.id,env.GITHUB_SHA,10,"phase7-expiry");
+   const researchSteps=Array.isArray(research?.steps)?research.steps.filter(s=>s?.name==="Bounded derived research and temporary link due-only expiry"):[];
+   if(j.jobs.length!==2||research?.conclusion!=="success"||researchSteps.length!==1||
+      researchSteps[0].status!=="completed"||researchSteps[0].conclusion!=="success")
+    return {...base,state:"BACKSTOP_CHILD_STEP_UNVERIFIED"};
+   const researchCompleted=Date.parse(research.completed_at);
+   if(!Number.isFinite(researchCompleted)||researchCompleted<when||researchCompleted>now+5000)
+    return {...base,state:"BACKSTOP_CHILD_TIME_UNVERIFIED"};
+   completed=Math.min(completed,researchCompleted);
+  }
   return {...base,jobId:job.id,executedStepVerified:true,
    state:now-completed>60*60000?"BACKSTOP_CHILD_STEP_STALE":"BACKSTOP_CHILD_STEP_RECENT_NOT_DELETION_PROOF"};
  }catch{return {...off,state:"BACKSTOP_EVIDENCE_UNAVAILABLE"};}
@@ -619,7 +632,7 @@ export async function observeP6IndependentDispatches(report,env,readGithub,{cloc
     if(jobs.some(j=>j.steps?.some?.(s=>s.status==="completed"&&
       !["success","skipped"].includes(s.conclusion))))continue;
     // An earlier reported SOURCE HOLD must not disappear on a metadata retry.
-    if(o.jobs.some(j=>j.steps?.some?.(s=>["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE"].includes(s.name)&&
+    if(o.jobs.some(j=>j.steps?.some?.(s=>["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE","Parent partial MISSING_EVIDENCE"].includes(s.name)&&
       s.status==="completed"&&s.conclusion==="success")))continue;
     o.jobs=jobs;
     o.stepEvidenceRecheck="SAME_RUN_STEP_EVIDENCE_RECOVERED";
@@ -755,7 +768,7 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
        !p6RequiredStepExecuted(job,step)){
       add("INDEPENDENT_WORKER_FAILED_SKIPPED_OR_UNVERIFIED");continue;
      }
-     if(lane==="SOURCE"&&job.steps?.some(s=>["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE"].includes(s.name)&&s.status==="completed"&&s.conclusion==="success"))
+     if(lane==="SOURCE"&&job.steps?.some(s=>["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE","Parent partial MISSING_EVIDENCE"].includes(s.name)&&s.status==="completed"&&s.conclusion==="success"))
       add("PARENT_REPORTED_HOLD_OR_MISSING_EVIDENCE");
     }
     continue;
@@ -796,7 +809,7 @@ export async function reviewP6ActiveStandaloneNotifications(report,env,readGithu
      add("EXPECTED_WORKER_SKIPPED_FAILED_OR_UNVERIFIED",name);continue;
     }
     if(lane==="SOURCE"&&Array.isArray(jobs[0].steps)&&jobs[0].steps.some(s=>
-      ["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE"].includes(s.name)&&s.status==="completed"&&s.conclusion==="success"))
+      ["Parent outcome SAFE_PREFLIGHT_HOLD","Parent outcome MISSING_EVIDENCE","Parent partial MISSING_EVIDENCE"].includes(s.name)&&s.status==="completed"&&s.conclusion==="success"))
       add("PARENT_REPORTED_HOLD_OR_MISSING_EVIDENCE",name);
    }
   }
@@ -917,6 +930,12 @@ export async function readP6GithubAutoControllerHeartbeat(
  const currentExpiryIncident=primaryFidsExpiry.scheduledApplyEnabled&&
   !["SCHEDULE_EXECUTED_EXPIRY_STEP_NOT_DELETION_PROOF","SCHEDULE_EXECUTION_PENDING"].includes(primaryFidsExpiry.state);
  if(currentExpiryIncident){activeNotifications.incidents.push({lane:"PRIMARY_FIDS_EXPIRY",reason:primaryFidsExpiry.state,runId:primaryFidsExpiry.scheduleObservation.mostRecentRun?.id??null,job:"primary-fids-expiry",backupState:primaryFidsExpiry.backup.state,backupRunId:primaryFidsExpiry.backup.runId});activeNotifications.incidentCount++;}
+ // A recent native execution cannot clear a separate terminal backup fault.
+ if(!currentExpiryIncident&&env.P5_PRIMARY_FIDS_BACKSTOP_ENABLED==="true"&&
+    ["BACKSTOP_CHILD_NOT_SUCCESSFUL","BACKSTOP_CHILD_STEP_UNVERIFIED","BACKSTOP_CHILD_TIME_UNVERIFIED","BACKSTOP_CHILD_STEP_STALE"].includes(primaryFidsExpiry.backup.state)){
+  activeNotifications.incidents.push({lane:"PRIMARY_FIDS_BACKSTOP",reason:primaryFidsExpiry.backup.state,runId:primaryFidsExpiry.backup.runId,job:"primary-fids-expiry"});
+  activeNotifications.incidentCount++;
+ }
  // Historical native schedule gaps are evidence, not a current collection
  // incident when the observed paid parents, hosted pilot and rolling route
  // are explicitly paused. An absent arm or route is never treated as paused.

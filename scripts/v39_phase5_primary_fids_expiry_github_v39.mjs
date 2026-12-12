@@ -350,6 +350,39 @@ export async function runP5PrimaryExpiry({writer,reader,apply=false,verify=verif
  return {...base,status:current.eligibleOriginals===0?"PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED":"PRIMARY_FIDS_ELIGIBLE_BACKLOG_REMAINS",
   before,after:current,receipts,deadlineEvidenceHold,databaseWritesPossible:receipts.some(x=>x.originalsCleared>0)};
 }
+/** A historical deadline miss is not itself an unresolved deletion STOP.
+ * A separately authorized, fresh private due-only sweep can follow ONLY a
+ * fully acknowledged, independently reconciled primary cleanup with a clean
+ * final status. Do not convert the historical failure into success. */
+export function classifyP5PrimaryExpiryContinuation(result){
+ const before=checkStatus(result?.before);
+ const verifyOnly=result.status==="PRIMARY_FIDS_VERIFY_ONLY_NO_WRITES";
+ const after=verifyOnly?before:checkStatus(result.after);
+ const liveHold=before.deletionStopUnresolved||bad(before)>0||
+  after.deletionStopUnresolved||bad(after)>0||
+  (!verifyOnly&&(result.status!=="PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED"||
+   after.eligibleOriginals!==0||after.hardDueOriginals!==0||
+   Date.parse(after.observedAtUtc)<Date.parse(before.observedAtUtc)));
+ const historicalDeadlineHold=before.hardDueOriginals>0||result.deadlineEvidenceHold===true;
+ const primaryHold=Boolean(liveHold||historicalDeadlineHold);
+ const receipts=result.receipts;
+ const verifiedCleanup=!verifyOnly&&historicalDeadlineHold&&!liveHold&&
+  result.distinctDbActorsVerified===true&&result.providerCalls===0&&
+  result.phase6PaidGo===false&&result.databaseWritesPossible===true&&
+  Array.isArray(receipts)&&receipts.length>=1&&receipts.length<=MAX_BATCHES&&
+  new Set(receipts.map(x=>x?.runId)).size===receipts.length&&
+  receipts.every(x=>RUN.test(x?.runId??"")&&x.commitAck===true&&x.independentReadback===true&&
+   n(x.originalsCleared)&&x.originalsCleared>0&&x.originalsCleared<=BATCH&&
+   n(x.populationCleared)&&x.tombstones===x.originalsCleared+x.populationCleared&&
+   n(x.remainingEligibleAtCutoff)&&n(x.remainingHardDueAtCutoff)&&
+   x.remainingHardDueAtCutoff<=x.remainingEligibleAtCutoff&&
+   Number.isFinite(Date.parse(x.readbackObservedAtUtc))&&
+   Date.parse(x.readbackObservedAtUtc)>=Date.parse(before.observedAtUtc)&&
+   Date.parse(x.readbackObservedAtUtc)<=Date.parse(after.observedAtUtc)&&
+   typeof x.deadlineEvidenceHold==="boolean");
+ return {primaryHold,allowPrivate:!primaryHold||verifiedCleanup,
+  historicalDeadlineHoldRetained:primaryHold&&verifiedCleanup};
+}
 async function main(){
  const a=admitP5PrimaryExpiryGithub(process.env);
  const config={max:1,connectionTimeoutMillis:8000,query_timeout:30000};
@@ -363,15 +396,15 @@ async function main(){
   const result=await runP5PrimaryExpiry({writer,reader,apply:a.apply,verifyOptions,assertConnectionHealthy});
   console.log(JSON.stringify({...result,reviewedMainSha:a.sha,primaryDeadlineProfile:a.primaryDeadlineProfile}));
   assertConnectionHealthy();
-  const primaryHold=result.status==="PRIMARY_FIDS_ELIGIBLE_BACKLOG_REMAINS"||
-    result.before.deletionStopUnresolved||bad(result.before)||result.before.hardDueOriginals>0||result.deadlineEvidenceHold===true;
-  if(primaryHold)process.exitCode=2;
-  // Primary cleanup executes first. A private failure cannot undo its
-  // acknowledged commit or convert its independent receipt into a failure.
-  // Never start private mutation after a primary HOLD or during VERIFY.
+  const disposition=classifyP5PrimaryExpiryContinuation(result);
+  if(disposition.primaryHold)process.exitCode=2;
+  // Unknown outcome, live STOP or backlog still blocks private mutation.
+  // A positively reconciled past deadline miss is recorded as failure while
+  // the independently authorized private due-only scope proceeds once.
   if(extension.enabled){
-   if(primaryHold){console.log(JSON.stringify({status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",providerCalls:0,phase6PaidGo:false}));}
+   if(!disposition.allowPrivate){console.log(JSON.stringify({status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",providerCalls:0,phase6PaidGo:false}));}
    else{
+    if(disposition.historicalDeadlineHoldRetained)console.log(JSON.stringify({status:"PRIMARY_DEADLINE_INCIDENT_RETAINED_PRIVATE_FRESH_DUE_ONLY_ALLOWED",providerCalls:0,phase6PaidGo:false}));
     const p=await runP6PrivateEpochExpiryCore({writer,reader,manifest:extension.manifest,apply:extension.apply,privateDeadlineProfile:extension.privateDeadlineProfile??"V0105",assertConnectionHealthy});
     console.log(JSON.stringify({...p,reviewedMainSha:a.sha}));
     assertConnectionHealthy();

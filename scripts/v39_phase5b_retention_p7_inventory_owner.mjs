@@ -222,6 +222,84 @@ async function withInventorySnapshot(c,read){
  }finally{if(beginAttempted&&!rollbackAttempted)await c.query("ROLLBACK");}
 }
 
+/** Count-only private signed-retention boundary forecast, not an expiry
+ * authorizer. The boundary includes operational metadata; no assumption
+ * that each row is a hard provider-content deadline. No packet bytes,
+ * signed-index bytes, logical paths, manifest digests or identities leave
+ * the database. Reuse the existing restricted owner snapshot.
+ */
+export const PRIVATE_RETENTION_BOUNDARY_SQL=`
+ WITH
+ deadlines AS MATERIALIZED (
+  SELECT 'PACKETS' AS lane,
+   CASE WHEN manifest_sha256=$1 THEN 'ACTIVE_STUDY' ELSE 'OTHER_MANIFEST' END AS scope,
+   retention_not_after_utc AS deadline
+  FROM phase6_private.frozen_native_packet_v39
+  UNION ALL
+  SELECT 'INDEX_REVISIONS',
+   CASE WHEN manifest_sha256=$1 THEN 'ACTIVE_STUDY' ELSE 'OTHER_MANIFEST' END,
+   retention_not_after_utc
+  FROM phase6_private.signed_run_day_index_revision_v39
+  UNION ALL
+  SELECT 'INDEX_HEADS',
+   CASE WHEN manifest_sha256=$1 THEN 'ACTIVE_STUDY' ELSE 'OTHER_MANIFEST' END,
+   retention_not_after_utc
+  FROM (
+   SELECT DISTINCT ON (manifest_sha256,run_day_index)
+    manifest_sha256,run_day_index,retention_not_after_utc
+   FROM phase6_private.signed_run_day_index_revision_v39
+   ORDER BY manifest_sha256,run_day_index,revision DESC
+  ) h
+ ), groups AS (
+  SELECT lane,scope FROM (VALUES ('PACKETS'),('INDEX_REVISIONS'),('INDEX_HEADS')) l(lane)
+  CROSS JOIN (VALUES ('ACTIVE_STUDY'),('OTHER_MANIFEST')) s(scope)
+ ), clock AS (SELECT transaction_timestamp() AS at)
+ SELECT g.lane,g.scope,count(d.deadline)::int AS rows,
+  count(*) FILTER(WHERE d.deadline<=c.at)::int AS due,
+  count(*) FILTER(WHERE d.deadline>c.at AND d.deadline<=c.at+interval '5 minutes')::int AS next5,
+  count(*) FILTER(WHERE d.deadline>c.at+interval '5 minutes' AND d.deadline<=c.at+interval '15 minutes')::int AS next15,
+  count(*) FILTER(WHERE d.deadline>c.at+interval '15 minutes' AND d.deadline<=c.at+interval '30 minutes')::int AS next30,
+  count(*) FILTER(WHERE d.deadline>c.at+interval '30 minutes' AND d.deadline<=c.at+interval '60 minutes')::int AS next60,
+  count(*) FILTER(WHERE d.deadline>c.at+interval '60 minutes')::int AS later,
+  min(d.deadline) AS earliest_boundary
+ FROM groups g CROSS JOIN clock c
+ LEFT JOIN deadlines d ON d.lane=g.lane AND d.scope=g.scope
+ GROUP BY g.lane,g.scope ORDER BY g.lane,g.scope`;
+export function projectPrivateRetentionBoundaries(rows,observedAtUtc){
+ const at=safeIso(observedAtUtc),lanes=["PACKETS","INDEX_REVISIONS","INDEX_HEADS"],scopes=["ACTIVE_STUDY","OTHER_MANIFEST"];
+ const fields=["due","next5","next15","next30","next60","later"],limits=[0,300000,900000,1800000,3600000,Infinity];
+ const fail=()=>{throw Error("HOLD_P5B_PRIVATE_RETENTION_BOUNDARY_COUNTS");};
+ const n=x=>Number.isSafeInteger(x)&&x>=0;
+ if(!at||!Array.isArray(rows)||rows.length!==6)fail();
+ const seen=new Set(),cells=[];
+ for(const x of rows){
+  if(!x||!lanes.includes(x.lane)||!scopes.includes(x.scope))fail();
+  const k=x.lane+"/"+x.scope;
+  if(seen.has(k)||!n(x.rows)||!fields.every(f=>n(x[f]))||fields.reduce((a,f)=>a+x[f],0)!==x.rows)fail();
+  seen.add(k);
+  const earliest=x.earliest_boundary===null?null:safeIso(x.earliest_boundary);
+  if(x.rows===0?x.earliest_boundary!==null:!earliest)fail();
+  if(earliest){
+   const d=Date.parse(earliest)-Date.parse(at),bucket=limits.findIndex(z=>d<=z);
+   if(bucket<0||x[fields[bucket]]===0||fields.slice(0,bucket).some(f=>x[f]!==0))fail();
+  }
+  cells.push({lane:x.lane,scope:x.scope,rows:x.rows,...Object.fromEntries(fields.map(f=>[f,x[f]])),earliestSignedBoundaryUtc:earliest});
+ }
+ for(const scope of scopes){
+  const head=cells.find(x=>x.scope===scope&&x.lane==="INDEX_HEADS"),rev=cells.find(x=>x.scope===scope&&x.lane==="INDEX_REVISIONS");
+  if(head.rows>rev.rows||fields.some(f=>head[f]>rev[f]))fail();
+ }
+ return {status:"P5B_PRIVATE_SIGNED_RETENTION_BOUNDARIES_READONLY",observedAtUtc:at,cells,
+  binsDisjoint:true,headsSubsetOfRevisions:true,includesOperationalMetadata:true,
+  hardContentDeadlineClassificationCertified:false,earlyDeletionAuthorized:false,
+  dependencySafetyCertified:false,retentionDeadlineGuaranteed:false,providerCalls:0,databaseWrites:0};
+}
+export async function readPrivateRetentionBoundaryInventory(c){
+ return withInventorySnapshot(c,async({manifest,observedAtUtc})=>{
+  const q=await c.query(PRIVATE_RETENTION_BOUNDARY_SQL,[manifest]);
+  return projectPrivateRetentionBoundaries(q.rows,observedAtUtc);
+ });
+}
 export async function readInventory(c){
  return withInventorySnapshot(c,async({manifest,observedAtUtc})=>{
   const rows=(await c.query(`
@@ -477,10 +555,11 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  let c;
  try{
   const arg=process.argv[2],match=typeof arg==="string"?/^--native-shape-day=([1-9]|[12][0-9]|3[01])$/.exec(arg):null;
-  if((process.argv.length!==2&&!(process.argv.length===3&&match))||!process.env.DATABASE_URL||process.env.NODE_TLS_REJECT_UNAUTHORIZED==="0")throw Error("OWNER_CONTEXT");
+  const privateBoundaries=arg==="--private-retention-boundaries";
+  if((process.argv.length!==2&&!(process.argv.length===3&&(match||privateBoundaries)))||!process.env.DATABASE_URL||process.env.NODE_TLS_REJECT_UNAUTHORIZED==="0")throw Error("OWNER_CONTEXT");
   const {Client}=createRequire(resolve(process.cwd(),"package.json"))("pg");
   c=new Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:8000});
-  await c.connect();const result=match?await readNativeShapeInventory(c,Number(match[1])):await readInventory(c);await c.end();c=null;console.log(JSON.stringify(result));
+  await c.connect();const result=privateBoundaries?await readPrivateRetentionBoundaryInventory(c):match?await readNativeShapeInventory(c,Number(match[1])):await readInventory(c);await c.end();c=null;console.log(JSON.stringify(result));
  }catch(e){console.error(JSON.stringify({status:"P5B_RETENTION_AND_P7_STORAGE_METADATA_HOLD",sqlstate:/^[0-9A-Z]{5}$/.test(e?.code??"")?e.code:null,providerCalls:0,databaseWrites:0}));process.exitCode=2;}
  finally{if(c)await c.end().catch(()=>{});}
 }

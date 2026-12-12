@@ -43,7 +43,12 @@ export function writeP6ParentOutcome(lane,r,env=process.env,append=appendFileSyn
  const disposition=classifyP6ParentOutcome(lane,r);
  if(env.GITHUB_ACTIONS==="true"){
   if(typeof env.GITHUB_OUTPUT!=="string"||!env.GITHUB_OUTPUT.startsWith("/")||env.GITHUB_OUTPUT.includes("\n"))hold();
-  append(env.GITHUB_OUTPUT,"parent_disposition="+disposition+"\n","utf8");
+  // Preserve the single primary outcome and exact child-ACK custody.
+  // A positive ACK must not conceal missing evidence for another day.
+  const partialMissing=disposition==="ACKNOWLEDGED_NOT_PAID_RECEIPT"&&
+   ((r.unavailableSelectedDayCount??0)>0||(r.unavailableDays??0)>0);
+  append(env.GITHUB_OUTPUT,"parent_disposition="+disposition+"\n"+
+   (partialMissing?"parent_partial_missing_evidence=true\n":""),"utf8");
  }
  return disposition;
 }

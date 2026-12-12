@@ -11,7 +11,7 @@ import {recoverP6ReviewedPreparedSourceDayFromCommittedPackets,signP6InitialSour
  from "./phase6ReviewedPreparedSourceShardSigner_v39.ts";
 import {publishP6StoredSourceShardOnce} from "./phase6StoredSourceShardPublication_v39.mjs";
 import {publishP6DayEpochIndexRevisionOnce} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
-import {readP6StoredPrivateReviewOnce} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
+import {readP6StoredPrivateReviewOnce,readP6StoredDayEpochClaimOnce} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {hydrateAndInspectP6DayEpochOriginalSemanticsReadOnly} from "./phase6DayEpochOriginalSemanticHandoff_v39.mjs";
 import {sameP5TypedSourceBudgetBinding} from "./phase5TypedSourceBudgetBinding_v39.mjs";
 const SHA=/^[a-f0-9]{64}$/;
@@ -70,6 +70,12 @@ export async function runP6StoredSourceDayPublication({
  }catch(e){
   if(e?.message!=="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED")throw e;
  }
+ // An absent/expired head is not a never-published day. The immutable
+ // V0097 claim is checked BEFORE signer recovery or any packet publication.
+ // A concurrent new genesis still meets the existing unique DB claim fence.
+ if(await readP6StoredDayEpochClaimOnce({client:readerClient,trust:sourceTrust,runDayIndex:day,
+  scope:{privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false}}))
+  hold("CLAIMED_DAY_INDEX_UNAVAILABLE_NO_REGENESIS");
  const daily=await readP6DailyPrepareReviewOnce({client:readerClient,trust:dailyTrust,
   scope:{privateDailyReviewTransportApproved:true,existingPaidDispatchApproved:false,
    adbAutoCollect:"0",phase6ProcessArmed:"0",expectedSessionLogin:scope.expectedReaderSessionLogin}});

@@ -41,3 +41,16 @@ test("native schedules keep parent outcome markers without optional controller a
  assert.equal(marks.length,1);
  assert.throws(()=>writeP6ParentOutcomeWithOptionalCustody("SOURCE",r,{...env,P6_PARENT_CHILD_CUSTODY_REQUIRED:"1"},{write:()=>assert.fail("not controller"),append:()=>{}}),/HOLD/);
 });
+
+test("mixed positive ACK and missing-day evidence retain primary custody and independent warning",()=>{
+ const env={GITHUB_ACTIONS:"true",GITHUB_OUTPUT:"/tmp/mock-ci-output"};
+ for(const [lane,status,missing] of [
+  ["SOURCE","BOUNDED_STORED_SOURCE_CHILD_DISPATCH_ACKS_NOT_PAID_RECEIPTS",{unavailableSelectedDayCount:1}],
+  ["POST","BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS",{unavailableDays:1}]]){
+  const r={...base,status,acknowledgedGithubChildCount:1,acknowledgedGithubRunIds:[12345],...missing};
+  const writes=[];
+  assert.equal(writeP6ParentOutcome(lane,r,env,(...a)=>writes.push(a)),"ACKNOWLEDGED_NOT_PAID_RECEIPT");
+  assert.equal(writes[0][1],"parent_disposition=ACKNOWLEDGED_NOT_PAID_RECEIPT\nparent_partial_missing_evidence=true\n");
+  assert.equal(classifyP6ParentOutcome(lane,r),"ACKNOWLEDGED_NOT_PAID_RECEIPT");
+ }
+});

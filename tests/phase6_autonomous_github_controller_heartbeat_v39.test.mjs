@@ -301,14 +301,15 @@ test("native primary schedule warning remains while exact current-main backup ch
  const job={id:701,run_id:700,head_sha:ID,run_attempt:1,name:"primary-fids-expiry",
   status:"completed",conclusion:"success",completed_at:"2026-11-14T01:56:00Z",
   steps:[{name:"Verify exact main and execute only bounded primary FIDS expiry",status:"completed",conclusion:"success"}]};
- async function check(candidate=child,jobs=[job],total=jobs.length){
+ async function check(candidate=child,jobs=[job],total=jobs.length,nativeHead="c".repeat(40)){
   return readP6GithubAutoControllerHeartbeat(e,{now:()=>new Date(T),fetcher:async(url,opts)=>{
    assert.equal(opts.method,"GET");
    if(url.includes("/actions/runs/700/jobs?"))return {ok:true,json:async()=>({total_count:total,jobs})};
+   if(url.includes("/actions/runs/600/jobs?"))return {ok:true,json:async()=>({total_count:1,jobs:[{...job,id:601,run_id:600}]})};
    if(url.includes("phase5-primary-fids-expiry-no-provider.yml")&&url.includes("event=workflow_dispatch"))
     return {ok:true,json:async()=>({total_count:1,workflow_runs:[candidate]})};
    if(url.includes("phase5-primary-fids-expiry-no-provider.yml"))
-    return {ok:true,json:async()=>({total_count:1,workflow_runs:[{...run(600,{conclusion:"success"}),head_sha:"c".repeat(40)}]})};
+    return {ok:true,json:async()=>({total_count:1,workflow_runs:[{...run(600,{conclusion:"success"}),head_sha:nativeHead,run_attempt:1}]})};
    return {ok:true,json:async()=>({total_count:1,workflow_runs:[run(1)]})};
   }});
  }
@@ -325,11 +326,17 @@ test("native primary schedule warning remains while exact current-main backup ch
  assert.equal(skipped.primaryFidsExpiry.backup.state,"BACKSTOP_CHILD_NOT_SUCCESSFUL");
  assert.equal(skipped.primaryFidsExpiry.backup.executedStepVerified,false);
  const fullChild={...child,display_title:"P5 FULL RETENTION BACKSTOP CHILD"};
- const other={...job,id:702,name:"phase7-expiry"};
+ const other={...job,id:702,name:"phase7-expiry",steps:[{name:"Bounded derived research and temporary link due-only expiry",status:"completed",conclusion:"success"}]};
  const fullBackstop=await check(fullChild,[job,other]);
  assert.equal(fullBackstop.primaryFidsExpiry.backup.state,"BACKSTOP_CHILD_STEP_RECENT_NOT_DELETION_PROOF");
  assert.equal(fullBackstop.primaryFidsExpiry.backup.executedStepVerified,true);
- for(const [jobs,total] of [[[job],2],[[job,{...other,id:job.id}],2],[[job,{...other,head_sha:"c".repeat(40)}],2],[[job,{...other,run_attempt:2}],2],[[job,{...other,name:job.name}],2],[[job,{...other,status:"in_progress",conclusion:null}],2]]){
+ const invalidClock=await check(fullChild,[job,{...other,completed_at:"invalid"}]);
+ assert.equal(invalidClock.primaryFidsExpiry.backup.state,"BACKSTOP_CHILD_TIME_UNVERIFIED");
+ assert.equal(invalidClock.primaryFidsExpiry.backup.executedStepVerified,false);
+ const nativeHealthy=await check(fullChild,[job,{...other,steps:[]}],2,ID);
+ assert.equal(nativeHealthy.primaryFidsExpiry.state,"SCHEDULE_EXECUTED_EXPIRY_STEP_NOT_DELETION_PROOF");
+ assert.ok(p6ActionableHeartbeatIncidents(nativeHealthy).some(i=>i.lane==="PRIMARY_FIDS_BACKSTOP"&&i.reason==="BACKSTOP_CHILD_STEP_UNVERIFIED"));
+ for(const [jobs,total] of [[[job],2],[[job,{...other,id:job.id}],2],[[job,{...other,head_sha:"c".repeat(40)}],2],[[job,{...other,run_attempt:2}],2],[[job,{...other,name:job.name}],2],[[job,{...other,status:"in_progress",conclusion:null}],2],[[job,{...other,conclusion:"skipped"}],2],[[job,{...other,steps:[]}],2],[[job,{...other,steps:job.steps}],2],[[job,{...other,steps:[{...other.steps[0],conclusion:"skipped"}]}],2],[[job,{...other,steps:[...other.steps,...other.steps]}],2]]){
   const bad=await check(fullChild,jobs,total);assert.equal(bad.primaryFidsExpiry.backup.state,"BACKSTOP_CHILD_STEP_UNVERIFIED");
   assert.equal(bad.primaryFidsExpiry.backup.executedStepVerified,false);assert.equal(bad.primaryFidsExpiry.backup.actualRetentionReceiptVerified,false);
  }
@@ -344,7 +351,7 @@ test("fresh pending retention child gets one bounded exact terminal recheck; unk
  const job={id:801,run_id:800,head_sha:ID,run_attempt:1,name:"primary-fids-expiry",
   status:"completed",conclusion:"success",completed_at:"2026-11-14T02:00:35Z",
   steps:[{name:"Verify exact main and execute only bounded primary FIDS expiry",status:"completed",conclusion:"success"}]};
- const phase7={...job,id:802,name:"phase7-expiry"};
+ const phase7={...job,id:802,name:"phase7-expiry",steps:[{name:"Bounded derived research and temporary link due-only expiry",status:"completed",conclusion:"success"}]};
  async function check({initial=child,refreshed=complete,jobs=[job,phase7],patch={},badClock=false}={}){
   let clock=Date.parse(T),historyReads=0,jobReads=0;const waits=[];
   const report=await readP6GithubAutoControllerHeartbeat({...enabled,...patch},{
@@ -522,6 +529,13 @@ test("new independent wake: a red mixed SOURCE/POST parent reports only the actu
  const x=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:obs},arm,async()=>{throw Error("unexpected read")});
  assert.deepEqual(x.incidents.filter(i=>i.lane==="SOURCE").map(i=>i.job),["separately-authorized-native-post-producer"]);
  assert.equal(x.incidents.find(i=>i.job==="separately-authorized-native-post-producer").affectedRoute,"POST");
+ // One valid sibling ACK must not hide the missing signed-day warning.
+ const partial=structuredClone(obs);
+ const post=partial.SOURCE.jobs.find(j=>j.name==="separately-authorized-current-private-post-children");
+ post.steps.push({name:"Parent outcome ACKNOWLEDGED_NOT_PAID_RECEIPT",status:"completed",conclusion:"success"},
+  {name:"Parent partial MISSING_EVIDENCE",status:"completed",conclusion:"success"});
+ const mixed=await reviewP6ActiveStandaloneNotifications({...report,independentDispatchObservations:partial},arm,async()=>{throw Error("unexpected read")});
+ assert(mixed.incidents.some(i=>i.job===post.name&&i.affectedRoute==="POST"&&i.reason==="PARENT_REPORTED_HOLD_OR_MISSING_EVIDENCE"));
  assert(x.incidents.some(i=>i.lane==="PRE"));
  assert.equal(report.controllerStates.find(x=>x.lane==="SOURCE").state,"SCHEDULE_OBSERVATION_STALE");
  assert.equal(x.flightCollectionVerified,false);
@@ -1259,4 +1273,17 @@ test("F034/F041 active delayed sibling workers share one exact bounded recheck",
  assert(stillPending.notes.incidents.some(i=>i.lane==="T24"&&i.reason==="INDEPENDENT_WORKER_PENDING_RECHECK_REQUIRED"));
  const pausedEnabledPrep=await probe({changeEnv:{...maintenance,P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"true"}});
  assert.deepEqual(pausedEnabledPrep.reads,[992,993,994]);
+});
+
+// Regression: fresh fallback evidence can explain schedule absence, not waive
+// authority, real failed executions, or an independent science incident.
+test("retention fallback never masks actual native execution or authority failures",()=>{
+ const covered=["NO_SCHEDULE_RUN_OBSERVED","NO_SCHEDULE_RUN_ON_CURRENT_MAIN","SCHEDULE_OBSERVATION_STALE"];
+ const actionable=["SCHEDULE_APPROVED_MAIN_DRIFT","SCHEDULE_APPLY_APPROVAL_MISSING","SCHEDULE_EXECUTION_NOT_SUCCESSFUL_FIRST_ATTEMPT","SCHEDULE_JOB_EVIDENCE_UNAVAILABLE","SCHEDULE_SUCCESS_WITHOUT_EXECUTED_EXPIRY_STEP"];
+ const incidents=[...covered,...actionable].map(reason=>({lane:"PRIMARY_FIDS_EXPIRY",reason}));
+ incidents.push({lane:"SOURCE",reason:"PARENT_REPORTED_HOLD_OR_MISSING_EVIDENCE"});
+ const report={primaryFidsExpiry:{backup:{executedStepVerified:true,state:"BACKSTOP_CHILD_STEP_RECENT_NOT_DELETION_PROOF"}},activeNotifications:{incidents}};
+ assert.deepEqual(p6ActionableHeartbeatIncidents(report).map(i=>i.reason),[...actionable,"PARENT_REPORTED_HOLD_OR_MISSING_EVIDENCE"]);
+ report.primaryFidsExpiry.backup.executedStepVerified=false;
+ assert.equal(p6ActionableHeartbeatIncidents(report).length,incidents.length);
 });

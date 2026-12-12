@@ -363,6 +363,20 @@ export async function readP6ConditionalProofScopeFromStoredSource({readerClient,
  return deriveP6ConditionalProofReadScope(receipt,selected,selector,trust,policy,permit);
 }
 
+/** Count-only initial conditional timing sensitivity. Never treat a
+ * hypothetical lower lead as a matched member or permission to publish.
+ * Keep the initial clock population separate from the later live review. */
+export function summarizeP6ConditionalInitialTiming(screen){
+ if(screen===null||screen===undefined)return null;
+ const fields=["currentLeadSeconds","screenedCount","boundAfterCutoff","cutoffAtOrAfterExpiry","stalenessExceeded","cutoffElapsed","leadOnlyHoldCount","eligibleAtCurrentLead","eligibleAt900","eligibleAt600","eligibleAt300"];
+ if(fields.some(k=>!Number.isSafeInteger(screen[k])||screen[k]<0||screen[k]>3600))return null;
+ const out=Object.fromEntries(fields.map(k=>[k,screen[k]]));
+ if(out.currentLeadSeconds<120||out.screenedCount>2500||
+  out.boundAfterCutoff+out.cutoffAtOrAfterExpiry+out.stalenessExceeded+out.cutoffElapsed+out.leadOnlyHoldCount+out.eligibleAtCurrentLead!==out.screenedCount||
+  out.eligibleAt900>out.eligibleAt600||out.eligibleAt600>out.eligibleAt300||
+  out.eligibleAt300>out.leadOnlyHoldCount+out.eligibleAtCurrentLead)return null;
+ return Object.freeze({...out,measurement:"INITIAL_CONDITIONAL_TIMING_SCREEN_NOT_MATCHED_OR_AUTHORIZED",policyChanged:false});
+}
 export async function auditP6StoredCommittedNativeSource({readerClient,sourcePool,trust,selector,policy}){
  if(!checkSelector(selector)||trust?.independentStudyTrustPinsApproved!==true||
     policy?.independentNativeCandidateReadOnlyApproved!==true||
@@ -402,7 +416,8 @@ export async function auditP6StoredCommittedNativeSource({readerClient,sourcePoo
   sourceTimingDiagnostics:audit.sourceTimingDiagnostics,
   ...(audit.retainedCrossOriginalIdentityReview?{retainedCrossOriginalIdentityReview:audit.retainedCrossOriginalIdentityReview}:{}),
   ...(conditionalReview?{conditionalSourceReview:{status:conditionalReview.report.status,predictionTimingReviewed:conditionalReview.report.predictionTimingReviewed,
-    counts:conditionalReview.report.counts,stage14MatchedMembershipCount:conditionalReview.memberReview.stage14MatchedMembershipCount,
+    counts:conditionalReview.report.counts,initialTimingScreen:summarizeP6ConditionalInitialTiming(conditionalReview.report.initialTimingScreen),
+    stage14MatchedMembershipCount:conditionalReview.memberReview.stage14MatchedMembershipCount,
     observedDbClockUtc:conditionalReview.observedDbClockUtc,featureReview:conditionalReview.conditionalFeatureReview,actualPreIssued:false,providerCalls:0,databaseWrites:0}}:{}),
   actualDbClockUtc:audit.actualDbClockUtc,providerCalls:0,databaseWrites:0,signedPrePacketsIssued:0,phase6PaidGo:false};
  Object.defineProperties(out,{privateConditionalSourceReview:{value:conditionalReview,enumerable:false},privateConditionalSourceScope:{value:conditionalScope,enumerable:false},privateAuditBytes:{value:Buffer.from(JSON.stringify(audit)),enumerable:false},

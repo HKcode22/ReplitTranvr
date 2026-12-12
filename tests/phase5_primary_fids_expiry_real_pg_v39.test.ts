@@ -5,7 +5,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {EventEmitter} from "node:events";
 import {readFileSync} from "node:fs";
 import {sha256} from "../server/lib/disruption/retentionExpiry_v39";
-import {runP5PrimaryExpiry,admitP5PrimaryExpiryGithub,P5_PRIMARY_APPLY,trackPrimaryExpiryConnectionFaults} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
+import {runP5PrimaryExpiry,admitP5PrimaryExpiryGithub,P5_PRIMARY_APPLY,trackPrimaryExpiryConnectionFaults,classifyP5PrimaryExpiryContinuation} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
 const URL="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable";
 const SQL="migrations/staged/V0103__phase5_bounded_primary_fids_expiry_inert_v39.sql";
 const F="clean.phase5_primary_fids_expiry_";
@@ -234,4 +234,16 @@ it("production admission remains disabled unless separate exact-main approval an
  const backup={...base,P5_PRIMARY_FIDS_EXPIRY_APPROVAL:P5_PRIMARY_APPLY,P5_PRIMARY_FIDS_EXPIRY_ENABLED:"true",P5_PRIMARY_FIDS_BACKSTOP_REQUEST:"1",P5_PRIMARY_FIDS_BACKSTOP_ENABLED:"true",P6_PRIVATE_EPOCH_EXPIRY_MODE:"COMMISSION_VERIFY_ONLY"};
  expect(()=>admitP5PrimaryExpiryGithub(backup)).toThrow("SCOPED_TLS_CONNECTION_REQUIRED");
  for(const patch of [{P6_PRIVATE_EPOCH_EXPIRY_MODE:"APPLY_DUE_ONLY"},{P5_PRIMARY_FIDS_BACKSTOP_ENABLED:"false"},{GITHUB_EVENT_NAME:"schedule"},{P5_PRIMARY_FIDS_EXPIRY_MODE:"VERIFY_ONLY"},{P6_PRIVATE_EPOCH_EXPIRY_MANIFEST_SHA256:"b".repeat(64)}])expect(()=>admitP5PrimaryExpiryGithub({...backup,...patch})).toThrow("BACKSTOP_PRIMARY_ONLY_SCOPE");
+});
+
+
+it("F015 primary historical deadline failure stays red while only independently acknowledged clean primary completion admits the distinct private expiry",()=>{
+ const before={schema:"v39.phase5.primary-fids-expiry-status.v1",observedAtUtc:"2026-12-10T07:31:32.106Z",liveOriginals:87,eligibleOriginals:52,hardDueOriginals:52,eligibleNextHour:0,hardDueNextHour:0,unboundLiveOriginals:0,markedExpiredPayloadPresent:0,unlinkedUnexpiredPopulation:0,unexpiredPopulationWithoutLiveOriginal:0,deletionStopUnresolved:false,providerCalls:0,databaseWrites:0,backupOrPitrVerified:false,completeRetentionDeploymentVerified:false,phase6PaidGo:false};
+ const after={...before,observedAtUtc:"2026-12-10T07:31:34.500Z",liveOriginals:35,eligibleOriginals:0,hardDueOriginals:0};
+ const receipt={runId:"P5-PRIMARY-FIDS-SWEEP-00000000-0000-4000-8000-000000000001",originalsCleared:26,populationCleared:100,tombstones:126,remainingEligibleAtCutoff:26,remainingHardDueAtCutoff:26,commitAck:true,independentReadback:true,readbackObservedAtUtc:"2026-12-10T07:31:33.500Z",deadlineEvidenceHold:true};
+ const r={status:"PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED",before,after,receipts:[receipt,{...receipt,runId:"P5-PRIMARY-FIDS-SWEEP-00000000-0000-4000-8000-000000000002",remainingEligibleAtCutoff:0,remainingHardDueAtCutoff:0,readbackObservedAtUtc:after.observedAtUtc}],deadlineEvidenceHold:true,distinctDbActorsVerified:true,providerCalls:0,phase6PaidGo:false,databaseWritesPossible:true};
+ expect(classifyP5PrimaryExpiryContinuation(r)).toEqual({primaryHold:true,allowPrivate:true,historicalDeadlineHoldRetained:true});
+ for(const x of [{...r,after:{...after,deletionStopUnresolved:true}},{...r,before:{...before,deletionStopUnresolved:true}},{...r,after:{...after,eligibleOriginals:1,hardDueOriginals:1}},{...r,status:"PRIMARY_FIDS_ELIGIBLE_BACKLOG_REMAINS"},{...r,after:{...after,markedExpiredPayloadPresent:1}},{...r,after:{...after,observedAtUtc:"2026-12-10T07:30:00.000Z"}},{...r,receipts:[]},{...r,receipts:[{...receipt,commitAck:false}]},{...r,receipts:[{...receipt,independentReadback:false}]},{...r,receipts:[receipt,receipt]},{...r,distinctDbActorsVerified:false}])expect(classifyP5PrimaryExpiryContinuation(x)).toEqual({primaryHold:true,allowPrivate:false,historicalDeadlineHoldRetained:false});
+ const clean={...after};
+ expect(classifyP5PrimaryExpiryContinuation({...r,before:clean,after:clean,deadlineEvidenceHold:false,receipts:[]})).toEqual({primaryHold:false,allowPrivate:true,historicalDeadlineHoldRetained:false});
 });

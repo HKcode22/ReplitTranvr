@@ -15,7 +15,7 @@ import {readP6PendingLaterT24EvidencePage} from "../server/lib/disruption/phase6
 import {pageP5UnsignedNativePreReviewDossier} from "../server/lib/disruption/phase5SourceBoundUnsignedPreDossier_v39.ts";
 import {signP6DelegatedNativeLaterReviewPage,signP6DelegatedConditionalLaterRegistry,readP6ConditionalSourceInstructionProof,readP6ConditionalT24ReviewInstructionProof,readP6ConditionalLaterReviewInstructionProof} from "../server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs";
 import {readP5ConditionalT24ReviewDelegation} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39.ts";
-import {resolveP7PublicationProofs,resolveP7ConditionalPublicationPage} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
+import {resolveP7PublicationProofs,resolveP7ConditionalPublicationPage,refreshP7ResolvedConditionalPageClock} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
 import {enrichP7NativeFeatureReviewWithNoaa} from "../server/lib/disruption/phase7IndependentNoaaReceipt_v39.ts";
 import {runP6DelegatedReviewedLaterAppend} from "../server/lib/disruption/phase6ReviewedLaterShardAppendRuntime_v39.ts";
 import {readP6StoredPrivateReviewOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
@@ -393,7 +393,7 @@ export function selectP6ConditionalLaterPage(actual,current,attempted=new Set())
  if([...drafts].some(id=>!seen.has(id)))hold("CONDITIONAL_LATER_PAGE_SCOPE");
  return ids.sort((a,b)=>a.cutoff-b.cutoff||a.id.localeCompare(b.id)).slice(0,96).map(x=>x.id);
 }
-export function planP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIndex,sourceExpiresAtUtc){
+export function inspectP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIndex,sourceExpiresAtUtc){
  const d=handoff?.privateOriginalDossier,z=current?.index?.redactedSummary,h=current?.index?.privateParsedIndex,wire=current?.day?.wire?.review,
   v=x.v,policy=x.conditionalLaterReviewer,now=Date.parse(z?.observedDbClockUtc);
  if(!d||!scope||!policy||!["T-6h","T-90m"].includes(scope.source.horizon)||d.horizon!==scope.source.horizon||
@@ -407,20 +407,44 @@ export function planP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIn
  const raw=current.index.getFrozen(src[0].filePath);
  if(!Buffer.isBuffer(raw)||hash(raw)!==src[0].fileSha256||!Buffer.isBuffer(handoff.privateSourceRegistryBytes)||!raw.equals(handoff.privateSourceRegistryBytes))
   hold("CONDITIONAL_LATER_SOURCE_REGISTRY_DRIFT");
- const retention=Math.min(...[wire.retentionNotAfterUtc,sourceExpiresAtUtc,policy.validUntilUtc,v.validUntilUtc,policy.day.validUntilUtc].map(Date.parse),now+v.maximumPrivateRetentionHours*3600000),
-  valid=Math.min(retention,Date.parse(wire.validUntilUtc));
+ // Fixed legal/source/day bounds cannot improve simply by waiting. Identify
+ // them before expensive independent review while the day lock is held.
+ // The rolling maximum-retention cap may improve, so it is not an early stop.
+ const fixedRetention=Math.min(...[wire.retentionNotAfterUtc,sourceExpiresAtUtc,policy.validUntilUtc,v.validUntilUtc,policy.day.validUntilUtc].map(Date.parse)),
+  fixedValid=Math.min(fixedRetention,Date.parse(wire.validUntilUtc)),
+  retention=Math.min(fixedRetention,now+v.maximumPrivateRetentionHours*3600000),valid=Math.min(retention,Date.parse(wire.validUntilUtc));
+ if(!Number.isFinite(fixedValid)||!Number.isFinite(valid)||h.entries.some(e=>!iso(e.hardLatestUtc)))hold("CONDITIONAL_APPEND_CLOCK_SCOPE");
  const shardIndex=1+Math.max(0,...h.entries.filter(e=>e.lane==="LATER_PRE").map(e=>e.shardIndex));
- if(valid<=now||h.entries.some(e=>Date.parse(e.hardLatestUtc)>valid)||h.revision>=policy.day.maximumIndexRevision||shardIndex>1024||h.entries.length>=1024)return null;
- return {sourceRegistryBytes:raw,sourceRegistry:JSON.parse(raw.toString("utf8")),scope:{
+ const staticBlock=Date.parse(sourceExpiresAtUtc)<=now?"SOURCE_EXPIRED":
+  fixedValid<=now?"DAY_OR_POLICY_EXPIRED":
+  h.entries.some(e=>Date.parse(e.hardLatestUtc)>fixedValid)?"FIXED_EXISTING_ROUTE_WINDOW_CONFLICT":
+  h.revision>=policy.day.maximumIndexRevision||shardIndex>1024||h.entries.length>=1024?"DAY_INDEX_CAPACITY":null;
+ if(staticBlock)return {staticBlock,currentBlock:staticBlock,plan:null};
+ if(valid<=now||h.entries.some(e=>Date.parse(e.hardLatestUtc)>valid))
+  return {staticBlock:null,currentBlock:"ROLLING_RETENTION_WINDOW_CONFLICT",plan:null};
+ return {staticBlock:null,currentBlock:null,plan:{sourceRegistryBytes:raw,sourceRegistry:JSON.parse(raw.toString("utf8")),scope:{
   expectedSourceRegistrySha256:src[0].fileSha256,sourceRegistryFilePath:src[0].filePath,expectedSourceReviewEvidenceSha256:src[0].reviewEvidenceSha256,
   proposedLaterRegistryFilePath:"data-collection/phase5/frozen/later_"+hash(JSON.stringify(["conditional",scope.source.queryDigestSha256,pageIndex,shardIndex]))+".json",
-  shardIndex,observedDbClockUtc:z.observedDbClockUtc,reviewValidUntilUtc:new Date(valid).toISOString(),retentionNotAfterUtc:new Date(retention).toISOString()}};
+  shardIndex,observedDbClockUtc:z.observedDbClockUtc,reviewValidUntilUtc:new Date(valid).toISOString(),retentionNotAfterUtc:new Date(retention).toISOString()}}};
+}
+export function planP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIndex,sourceExpiresAtUtc){
+ return inspectP6ConditionalLaterAppendScope(handoff,scope,current,x,pageIndex,sourceExpiresAtUtc).plan;
+}
+// Only the exact fixed codes emitted by the independently reviewed proof
+// publication module are safe to expose; never stringify arbitrary errors.
+const P7_PUBLICATION_HOLDS=Object.freeze(new Set(["HOLD_P7_PRE_PROOF_PUBLICATION_DATABASE_CLOCK","HOLD_P7_PRE_PROOF_PUBLICATION_VERIFIED_PROOF_CLOCK_SCOPE","HOLD_P7_PRE_PROOF_PUBLICATION_PRIVATE_PREVIEW_OR_INDEPENDENT_PORT","HOLD_P7_PRE_PROOF_PUBLICATION_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_DUPLICATE_PERMIT","HOLD_P7_PRE_PROOF_PUBLICATION_EXACT_PROOF_SET_MISSING","HOLD_P7_PRE_PROOF_PUBLICATION_STALE_OR_LATE_PROOF","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_PROTECTED_SCOPE_OR_SIGNER_ALIAS","HOLD_P7_PRE_PROOF_PUBLICATION_CONDITIONAL_LIVE_SUBSET_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED","HOLD_P7_PRE_PROOF_PUBLICATION_FRESH_RESOLVED_CONDITIONAL_MEMBER_DRIFT","HOLD_P7_PRE_PROOF_PUBLICATION_ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED"]));
+export function p6OriginalSourceExpiredAtReview(sourceExpiresAtUtc,observedDbClockUtc){
+ if(!iso(sourceExpiresAtUtc)||!iso(observedDbClockUtc))hold("ORIGINAL_SOURCE_EXPIRY_CLOCK");
+ return Date.parse(sourceExpiresAtUtc)<=Date.parse(observedDbClockUtc);
 }
 export function p6NativeLaterSafeFailureClass(e, stage) {
  const stages=["SOURCE_AUDIT","PUBLISHER_CONNECT","PUBLISHER_LOCK","OPTIONAL_WEATHER","READER_CONNECT","CONDITIONAL_T24_REVIEW","CONDITIONAL_T24_ATTACH","CONDITIONAL_T24_PUBLISH","NATIVE_T24_REVIEW","NATIVE_T24_PUBLISH","CONDITIONAL_LATER_REVIEW","CONDITIONAL_LATER_ATTACH","CONDITIONAL_LATER_PUBLISH","NATIVE_LATER_EVIDENCE","NATIVE_LATER_PUBLISH"];
  const classes={"55P03":"LOCK_UNAVAILABLE","57014":"QUERY_CANCELLED_OR_TIMEOUT","40P01":"DEADLOCK","40001":"SERIALIZATION_FAILURE","23505":"UNIQUE_CONFLICT","23503":"FOREIGN_KEY_CONFLICT","23514":"CHECK_CONSTRAINT_FAILURE","42501":"INSUFFICIENT_PRIVILEGE","42601":"SQL_SYNTAX_FAILURE","42703":"UNDEFINED_COLUMN","42P01":"UNDEFINED_TABLE","08006":"CONNECTION_FAILURE","08003":"CONNECTION_MISSING","ETIMEDOUT":"NETWORK_TIMEOUT","ECONNRESET":"CONNECTION_RESET","ECONNREFUSED":"CONNECTION_REFUSED","EPIPE":"CONNECTION_PIPE_CLOSED"};
  const code=typeof e?.code==="string"?e.code:"";
- return {status:"P6_NATIVE_LATER_FAILURE_CLASS_NO_REPLAY",stage:stages.includes(stage)?stage:"UNCLASSIFIED_STAGE",failureClass:Object.hasOwn(classes,code)?classes[code]:"UNKNOWN_REDACTED",retryAuthorized:false,scientificAcceptanceCertified:false};
+ const proofHold=P7_PUBLICATION_HOLDS.has(e?.message)?e.message:null;
+ return {status:"P6_NATIVE_LATER_FAILURE_CLASS_NO_REPLAY",stage:stages.includes(stage)?stage:"UNCLASSIFIED_STAGE",
+  failureClass:Object.hasOwn(classes,code)?classes[code]:proofHold?"EXACT_INDEPENDENT_PROOF_PUBLICATION_HOLD":"UNKNOWN_REDACTED",
+  ...(proofHold?{proofHoldCode:proofHold}:{}),retryAuthorized:false,scientificAcceptanceCertified:false};
 }
 export async function acquireP6PublisherLockBeforeWrite(acquire){
  try{await acquire();return 1;}
@@ -528,6 +552,14 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
       const current=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});
       const ids=selectP6ConditionalT24ReviewPage(actual,current,attempted);
       if(!ids.length)break;
+      // The original response is already beyond its immutable lawful
+      // lifetime. Do not request independent reviews for this page.
+      if(p6OriginalSourceExpiredAtReview(actual.privateConditionalSourceReview.privateSourceExpiresAtUtc,current.observedDbClockUtc)){
+       report.conditionalHeldCount+=ids.length;
+       report.conditionalAppendPreflightHeldCount=(report.conditionalAppendPreflightHeldCount??0)+ids.length;
+       report.conditionalAppendPreflightBlock="SOURCE_EXPIRED";
+       break;
+      }
       for(const id of ids)attempted.add(id);
       report.nativeReadback.conditionalRegistryPublicationAttempted=true;
       const reviewWire=await phase7ProofPort.readConditionalT24Review({anchor,flightInstanceIds:ids});
@@ -544,8 +576,13 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
       report.conditionalHeldCount+=attached.proofClockHeldCount;
       report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
       const fresh=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});
+      const live=refreshP7ResolvedConditionalPageClock(attached,fresh.observedDbClockUtc);
+      const late=attached.packetCount-(live?.packetCount??0);
+      report.conditionalHeldCount+=late;
+      report.conditionalFinalClockHeldCount=(report.conditionalFinalClockHeldCount??0)+late;
+      if(!live)continue;
       const unsigned=buildP6ConditionalT24RegistryProposal({trust,current:fresh,sourceRegistryPath:handoff.privateSourceRegistryPath,
-       sourceRegistrySha256:handoff.privateOriginalDossier.sourceDayRegistrySha256,packets:attached.privateAttachedPackets,sourceExpiresAtUtc:attached.privateSourceExpiresAtUtc});
+       sourceRegistrySha256:handoff.privateOriginalDossier.sourceDayRegistrySha256,packets:live.privateAttachedPackets,sourceExpiresAtUtc:live.privateSourceExpiresAtUtc});
       const proposal=signP6DelegatedConditionalT24Registry({trust,current:fresh,proposal:unsigned,authority:x.authority});
       failureStage="CONDITIONAL_T24_PUBLISH";
       const committed=await publishP6T24PrivateRegistryOnce({readerClient:reader,publisherClient:publisher,trust,proposal,expectedPublisherSessionLogin:v.expectedPublisherSessionLogin});
@@ -588,6 +625,16 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
      failureStage="CONDITIONAL_LATER_REVIEW";
      const current=await readCurrent(reader,t,handoff.runDayIndex),ids=selectP6ConditionalLaterPage(actual,current,attempted);
      if(!ids.length)break;
+     // No review/proof requests for an exact page that cannot be appended
+     // under the immutable original source expiry and current signed head.
+     // Do not skip for the rolling retention cap; verify that again later.
+     const before=inspectP6ConditionalLaterAppendScope(handoff,scope,current,x,i+1,actual.privateConditionalSourceReview.privateSourceExpiresAtUtc);
+     if(before.staticBlock){
+      report.conditionalAppendPreflightHeldCount=(report.conditionalAppendPreflightHeldCount??0)+ids.length;
+      report.conditionalHeldCount+=ids.length;
+      report.conditionalAppendPreflightBlock=before.staticBlock;
+      break; // unattempted later pages are not counted as reviewed or missed
+     }
      for(const id of ids)attempted.add(id);
      report.nativeReadback.conditionalRegistryPublicationAttempted=true;
      const reviewWire=await phase7ProofPort.readConditionalLaterReview({anchor,flightInstanceIds:ids,horizon:handoff.horizon});
@@ -604,9 +651,20 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
      report.conditionalHeldCount+=attached.proofClockHeldCount;
      report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
      report.conditionalStandaloneReceiptDeferredCount=(report.conditionalStandaloneReceiptDeferredCount??0)+attached.standaloneReceiptDeferredCount;
-     const fresh=await readCurrent(reader,t,handoff.runDayIndex),planned=planP6ConditionalLaterAppendScope(handoff,scope,fresh,x,i+1,attached.privateSourceExpiresAtUtc);
-     if(!planned){report.conditionalHeldCount+=attached.packetCount;continue;}
-     const signed=signP6DelegatedConditionalLaterRegistry({page:attached,sourceRegistryBytes:planned.sourceRegistryBytes,sourceRegistry:planned.sourceRegistry,
+     const fresh=await readCurrent(reader,t,handoff.runDayIndex);
+     const live=refreshP7ResolvedConditionalPageClock(attached,fresh.index.redactedSummary.observedDbClockUtc);
+     const late=attached.packetCount-(live?.packetCount??0);
+     report.conditionalHeldCount+=late;
+     report.conditionalFinalClockHeldCount=(report.conditionalFinalClockHeldCount??0)+late;
+     if(!live)continue;
+     const checked=inspectP6ConditionalLaterAppendScope(handoff,scope,fresh,x,i+1,live.privateSourceExpiresAtUtc),planned=checked.plan;
+     if(!planned){
+      report.conditionalHeldCount+=live.packetCount;
+      report.conditionalAppendFinalHeldCount=(report.conditionalAppendFinalHeldCount??0)+live.packetCount;
+      report.conditionalAppendFinalBlock=checked.currentBlock;
+      continue;
+     }
+     const signed=signP6DelegatedConditionalLaterRegistry({page:live,sourceRegistryBytes:planned.sourceRegistryBytes,sourceRegistry:planned.sourceRegistry,
       authority:x.authority,scope:planned.scope});
      failureStage="CONDITIONAL_LATER_PUBLISH";
      const committed=await runP6DelegatedReviewedLaterAppend({readerClient:reader,publisherClient:publisher,trust:t,plan:signed.privatePlan,wire:signed.privateWire,
@@ -700,7 +758,7 @@ const P7_NATIVE_READINESS_DIAGNOSTICS=new Set([
 ]);
 export function redactP6NativeLaterRuntimeFailure(e){
  const s=String(e?.message??"");
- return /^HOLD_(?:P6|P5)_[A-Z0-9_]+$/.test(s)||P7_NATIVE_READINESS_DIAGNOSTICS.has(s)?s:"HOLD_P6_NATIVE_LATER_RUNTIME_REDACTED_NO_REPLAY";
+ return /^HOLD_(?:P6|P5)_[A-Z0-9_]+$/.test(s)||P7_NATIVE_READINESS_DIAGNOSTICS.has(s)||P7_PUBLICATION_HOLDS.has(s)?s:"HOLD_P6_NATIVE_LATER_RUNTIME_REDACTED_NO_REPLAY";
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{

@@ -4,7 +4,7 @@ import {signP6DelegatedConditionalLaterRegistry} from "../server/lib/disruption/
 import {readP6ConditionalLaterT24EvidencePage} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {deriveP6ConditionalT24Scope,verifyP6T24PrivateRegistry,p6T24RegistryReviewPreimage} from "../server/lib/disruption/phase6PrivateT24RegistryTransport_v39.mjs";
 import {projectP6T24QueuePackets} from "../server/lib/disruption/phase6PrivateT24QueueRouting_v39.mjs";
-import {resolveP7ConditionalPublicationPage} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
+import {resolveP7ConditionalPublicationPage,refreshP7ResolvedConditionalPageClock,readP7ResolvedConditionalPageBinding} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
 import type {Phase7CanonicalFieldDisposition} from "../server/lib/disruption/phase7CanonicalFieldParity_v39";
 import {verifyP5SignedLaterPreDayRegistry,type P5SignedLaterPreDayRegistry,type P5SignedLaterPreDayRegistryPins} from "../server/lib/disruption/phase5SignedLaterPreDayRegistry_v39";
 import type {P5SignedSourceBatchRegistry} from "../server/lib/disruption/phase5SignedPerDaySourceBatchReadonly_v39";
@@ -474,6 +474,17 @@ describe("source-bound conditional service preparation",()=>{
   const shared=await resolveP7ConditionalPublicationPage(sharedArgs);
   expect(shared.privateAttachedPackets[0].packet.prePermit).toEqual(built.privatePermit);
   expect(shared.packetCount).toBe(1);expect(portCalls).toBe(1);
+  // F026: a fresh head read must not make the already verified page stale
+  // silently, nor create another independent proof request or change bytes.
+  const stillValid=refreshP7ResolvedConditionalPageClock(shared,t("05:06"));
+  expect(stillValid?.packetCount).toBe(1);
+  expect(stillValid?.privateAttachedPackets[0]).toBe(shared.privateAttachedPackets[0]);
+  expect(readP7ResolvedConditionalPageBinding(stillValid)).toEqual(readP7ResolvedConditionalPageBinding(shared));
+  expect(JSON.stringify(stillValid)).not.toMatch(/SQ78|privateAttachedPackets|payloadBase64/);
+  expect(refreshP7ResolvedConditionalPageClock(stillValid,t("05:45"))).toBeNull();
+  expect(()=>refreshP7ResolvedConditionalPageClock(stillValid,t("05:05"))).toThrow("FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
+  expect(()=>refreshP7ResolvedConditionalPageClock({...shared},t("05:06"))).toThrow("FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
+  expect(portCalls).toBe(1);
   expect(JSON.stringify(shared)).not.toMatch(/SQ78|privateAttachedPackets|payloadBase64/);
   // UV007: an authenticated page whose entire membership is now too late
   // returns no publishable page. Missing/invalid proof still fails closed,
