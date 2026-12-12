@@ -6,6 +6,7 @@ import {verifyPhase7SignedPreFieldProof,isP7StandaloneConditionalT6} from "./pha
 import {prepareP5ConditionalPrePermitPageFromSignedReviews,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,assertP5ProofAttachedConditionalPacket,p5StandaloneT6SourceLifetimeAllowsPair} from "./phase5ConditionalPrePermitPreparation_v39.ts";
 const conditionalResolvedPages=new WeakMap();
 const conditionalResolvedClocks=new WeakMap();
+const conditionalOptionalReceiptPlans=new WeakMap();
 const hold=s=>{throw Error("HOLD_P7_PRE_PROOF_PUBLICATION_"+s);};
 /** Only use after the complete exact proof set has been cryptographically
  * authenticated. Elapsed individual evidence is missingness, not a reason to
@@ -87,27 +88,22 @@ export async function resolveP7ConditionalPublicationPage({pool,scope,requestedF
  // paired labels or a qualified Phase7 release.
  const standalone=scope.source.horizon==="T-6h"?done.privateAttachedPackets.filter(x=>isP7StandaloneConditionalT6(x.packet.prePermit)):[];
  const lifetimePossible=standalone.filter(x=>p5StandaloneT6SourceLifetimeAllowsPair(prepared.privateSourceExpiresAtUtc,x.packet.prePermit.selectedTNativeUtc)).length;
- let standaloneReceiptAcknowledgedCount=0;
- // Skip the separate optional issuer path if none can possibly satisfy its
- // existing immutable source lifetime. Do not shorten or rewrite a signed
- // review page to request a subset; the independent issuer handles peers.
- // No optional outcome approval is inferred from the base PRE proof.
+ // Optional paired-outcome receipt work must not delay or veto the
+ // independently proof-attached base PRE registry. Keep its exact full-page
+ // plan private and inert until the real registry append returns readback.
+ // Partial temporal subsets remain PRE-eligible but are not a new optional
+ // issuer page; never rewrite the independent signed review.
+ const result=Object.freeze(Object.defineProperties({...done,proofClockHeldCount:partition.heldCount,expiredProofCount:partition.expiredProofCount,insufficientProofLeadCount:partition.insufficientLeadCount,standaloneReceiptAcknowledgedCount:0,standaloneReceiptDeferredCount:standalone.length},{privateAttachedPackets:{value:done.privateAttachedPackets,enumerable:false},privateSourceExpiresAtUtc:{value:prepared.privateSourceExpiresAtUtc,enumerable:false}}));
  if(lifetimePossible>0&&!partition.heldCount&&protectedEnv.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"&&
     protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64&&protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256&&
     typeof port.publishStandaloneT6PreReviews==="function"){
-  const packets=done.privateAttachedPackets,permits=packets.map(x=>x.packet.prePermit);
-  const ack=await port.publishStandaloneT6PreReviews(permits,{reviewWire,tasks:packets.map(x=>{
-   const permitSha256=hashPhase7DurableCandidate(x.packet.prePermit);
-   return {permitSha256,taskPacketSha256:x.packetSha256,fieldProof:liveWires.get(permitSha256)};
-  })});
-  // A known zero or partial count is missing optional evidence. An unknown
-  // or malformed acknowledgement still holds; never retry an uncertain write.
-  if(!Number.isSafeInteger(ack?.committedCount)||ack.committedCount<0||ack.committedCount>lifetimePossible)
-   hold("STANDALONE_RECEIPT_ACK_SCOPE");
-  standaloneReceiptAcknowledgedCount=ack.committedCount;
+  const packets=done.privateAttachedPackets;
+  conditionalOptionalReceiptPlans.set(result,{attempted:false,lifetimePossible,port,
+   permits:Object.freeze(packets.map(x=>x.packet.prePermit)),page:{reviewWire:structuredClone(reviewWire),tasks:packets.map(x=>{
+    const permitSha256=hashPhase7DurableCandidate(x.packet.prePermit);
+    return {permitSha256,taskPacketSha256:x.packetSha256,fieldProof:structuredClone(liveWires.get(permitSha256))};
+   })}});
  }
- const standaloneReceiptDeferredCount=standalone.length-standaloneReceiptAcknowledgedCount;
- const result=Object.freeze(Object.defineProperties({...done,proofClockHeldCount:partition.heldCount,expiredProofCount:partition.expiredProofCount,insufficientProofLeadCount:partition.insufficientLeadCount,standaloneReceiptAcknowledgedCount,standaloneReceiptDeferredCount},{privateAttachedPackets:{value:done.privateAttachedPackets,enumerable:false},privateSourceExpiresAtUtc:{value:prepared.privateSourceExpiresAtUtc,enumerable:false}}));
  conditionalResolvedPages.set(result,Object.freeze({reviewerFingerprintSha256:authority.expectedReviewerFingerprintSha256,
   proofReviewerFingerprintSha256:proofFp,reviewedCodeSha:authority.expectedReviewedCodeSha,
   source:structuredClone(scope.source),protocolSha256:scope.protocolSha256,externalContentUseReviewSha256:scope.externalContentUseReviewSha256,
@@ -154,7 +150,40 @@ export function refreshP7ResolvedConditionalPageClock(page,at){
   {privateAttachedPackets:{value:packets,enumerable:false},privateSourceExpiresAtUtc:{value:binding.sourceExpiresAtUtc,enumerable:false}}));
  conditionalResolvedPages.set(next,binding);
  conditionalResolvedClocks.set(next,Object.freeze({at,rows:Object.freeze(clocks.rows.filter(r=>live.has(r.key)))}));
+ // Only an unchanged, complete authenticated page may carry the optional
+ // issuer plan. Share its once-only latch across refreshed aliases.
+ const optional=conditionalOptionalReceiptPlans.get(page);
+ if(optional&&!partition.heldCount)conditionalOptionalReceiptPlans.set(next,optional);
  return next;
+}
+
+/** Invoked only AFTER the existing actual independently read-back signed
+ * LATER_PRE registry append. The optional issuer still authenticates its own
+ * exact signed review, proofs and fresh original. A bad/unknown ACK is a
+ * terminal HOLD, not an invitation to retry either the receipt or base PRE.
+ * This is an operational ordering check, not new scientific authority. */
+export async function publishP7StandaloneReceiptsAfterRegistry(page,committed){
+ const binding=conditionalResolvedPages.get(page),clocks=conditionalResolvedClocks.get(page);
+ if(!binding||!clocks||!Array.isArray(page.privateAttachedPackets)||page.packetCount!==page.privateAttachedPackets.length||
+    page.packetCount!==clocks.rows.length)hold("ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
+ const plan=conditionalOptionalReceiptPlans.get(page);
+ const deferred=page.privateAttachedPackets.filter(x=>isP7StandaloneConditionalT6(x.packet.prePermit)).length;
+ if(!plan)return {committedCount:0,deferredCount:deferred};
+ if(committed?.status!=="REVIEWED_LATER_SHARD_AND_SIGNED_DAY_APPEND_ACTUAL_READBACK_NO_GO"||
+    committed.automatedDelegatedDaySignatureIssued!==true||committed.runDayIndex!==binding.source.runDayIndex||
+    committed.verifiedPacketCount!==page.packetCount||!/^[a-f0-9]{64}$/.test(committed.indexSha256??"")||
+    committed.providerCalls!==0||committed.phase6PaidGo!==false)hold("STANDALONE_BASE_REGISTRY_READBACK_REQUIRED");
+ if(plan.attempted)hold("STANDALONE_RECEIPT_ALREADY_ATTEMPTED_NO_REPLAY");
+ for(let i=0;i<page.packetCount;i++){
+  const x=page.privateAttachedPackets[i];assertP5ProofAttachedConditionalPacket(x);
+  if(hashPhase7DurableCandidate(x.packet.prePermit)!==plan.page.tasks[i]?.permitSha256||
+     x.packetSha256!==plan.page.tasks[i]?.taskPacketSha256)hold("STANDALONE_BASE_REGISTRY_READBACK_REQUIRED");
+ }
+ plan.attempted=true;
+ const ack=await plan.port.publishStandaloneT6PreReviews(plan.permits,plan.page);
+ if(!Number.isSafeInteger(ack?.committedCount)||ack.committedCount<0||ack.committedCount>plan.lifetimePossible)
+  hold("STANDALONE_RECEIPT_ACK_SCOPE");
+ return {committedCount:ack.committedCount,deferredCount:deferred-ack.committedCount};
 }
 
 /** Module-local provenance for the exact proof-resolved page, not a caller declaration. */

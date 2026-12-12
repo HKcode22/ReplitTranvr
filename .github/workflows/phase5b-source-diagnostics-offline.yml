@@ -70,6 +70,7 @@ on:
       - 'server/lib/disruption/phase5AmendmentEFidsOriginalFeatureCompiler_v39.ts'
       - 'tests/phase5_amendment_e_real_fids_original_feature_compiler_v39.test.ts'
       - 'tests/phase5_conditional_bound_source_review_v39.test.ts'
+      - 'server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs'
       - 'tests/phase5b_conditional_frozen_t_retime_v39.test.ts'
       - 'server/lib/disruption/phase5ConditionalSignedSchedulePair_v39.ts'
       - 'tests/phase5_conditional_signed_schedule_pair_v39.test.ts'

@@ -505,3 +505,12 @@ test("UV010 F033 exposes only the existing conditional timing screen, not native
  const src=readWorkflowFile(new URL("../server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs",import.meta.url),"utf8");
  assert.match(src,/initialTimingScreen:summarizeP6ConditionalInitialTiming\(conditionalReview\.report\.initialTimingScreen\)/);
 });
+
+
+test("F026/F042 optional standalone receipt executes only after actual base append readback",()=>{
+ const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8");
+ const body=source.slice(source.indexOf("if(conditionalLaterNeeded){"),source.indexOf("if(!nativeNeeded)return {...report,status:\"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO\"}"));
+ const append=body.indexOf("await runP6DelegatedReviewedLaterAppend("),readback=body.indexOf("if(committed.automatedDelegatedDaySignatureIssued===true)"),optional=body.indexOf("await publishP7StandaloneReceiptsAfterRegistry(");
+ assert.ok(append>=0&&append<readback&&readback<optional);
+ assert.match(body.slice(optional),/P6_CONDITIONAL_BASE_PRE_REGISTRY_COMMITTED_OPTIONAL_RECEIPT_HOLD_NO_REPLAY/);
+});
