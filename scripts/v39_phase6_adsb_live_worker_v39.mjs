@@ -95,6 +95,19 @@ export function adsbLiveSqlPortV39(client){
 }
 const clock=async c=>new Date(one(await c.query("SELECT clock_timestamp() at")).at).toISOString();
 const status=async c=>one(await c.query("SELECT phase6_private.adsb_live_status_v39() v")).v;
+// PostgreSQL jsonb_build_object emits timestamptz text with an explicit
+// offset. Accept that representation, but never a missing, malformed,
+// ambiguous local or nonfinite receipt clock.
+const receiptClock=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(v)?Date.parse(v):NaN;
+export function verifyAdsbExpiryReadbackV39(before,startedUtc,deleted,after){
+ const start=receiptClock(startedUtc),previous=receiptClock(before?.observedAtUtc),
+  observed=receiptClock(after?.observedAtUtc),last=receiptClock(after?.lastExpiryUtc);
+ const count=typeof deleted==="number"?deleted:typeof deleted==="string"&&/^\d+$/.test(deleted)?Number(deleted):NaN;
+ if(![start,previous,observed,last].every(Number.isFinite)||previous>start||last<start||last>observed||
+    !Number.isSafeInteger(count)||count<0||!Number.isSafeInteger(before?.dueCandidates)||before.dueCandidates<0||
+    after?.dueCandidates!==0||after.lastDeletedCandidates!==count)hold();
+ return count;
+}
 const admitted=async(c,s,area)=>one(await c.query("SELECT phase6_private.adsb_live_admitted_v39($1,$2,$3,$4,$5) ok",[s.manifestSha256,s.reviewSha256,area,s.dailyMax,s.fidsRightsReviewSha256])).ok===true;
 export function applyAdsbExpiryMarginV39(roster,scope,nowUtc){
  const now=instant(nowUtc);if(!Number.isFinite(now)||!Array.isArray(roster))hold();
@@ -126,12 +139,11 @@ export async function runAdsbProtectedWorkerV39(env,mode){
   if(mode==="expire"){
    expiry=await connectActor(env.P6_ADSB_EXPIRY_DATABASE_URL,groups[2],reader.url);
    const before=await status(reader.c);
-   const started=Date.parse(await clock(reader.c));
+   const started=await clock(reader.c);
    const deleted=one(await expiry.c.query("SELECT phase6_private.adsb_live_expire_v39() n")).n;
    const after=await status(reader.c);
-   if(!/^\d+$/.test(String(deleted))||after.dueCandidates!==0||after.lastDeletedCandidates!==Number(deleted)||
-    Date.parse(after.lastExpiryUtc)<started||Date.parse(after.lastExpiryUtc)>Date.parse(after.observedAtUtc))hold();
-   return {status:"ADSB_DUE_ONLY_EXPIRY_READBACK_VERIFIED",deleted:Number(deleted),beforeDue:before.dueCandidates,after,providerCalls:0};
+   const verifiedDeleted=verifyAdsbExpiryReadbackV39(before,started,deleted,after);
+   return {status:"ADSB_DUE_ONLY_EXPIRY_READBACK_VERIFIED",deleted:verifiedDeleted,beforeDue:before.dueCandidates,after,providerCalls:0};
   }
   const s=authenticateAdsbLiveScopeV39(env,await clock(reader.c));
   // Refuse network before any durable reservation unless the exact scope is
