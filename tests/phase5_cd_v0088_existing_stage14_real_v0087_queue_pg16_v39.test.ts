@@ -716,7 +716,10 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    // F033: execute the real writer and its actual database statements.
    // At the adapter only, report a backwards clock at each precommit
    // boundary. Neither a PRE nor its atomic Packet B may survive.
-   for(const boundary of [1,2]){
+   const finalFenceSql="WITH checked AS MATERIALIZED (SELECT clean.phase5_cd_admit_stage14_pre_v39(";
+   // Boundary 3 injects an elapsed cutoff at the final fence readback,
+   // after the actual restricted DB function has successfully executed.
+   for(const boundary of [1,2,3]){
     let firstClock:number|undefined,reads=0,rollbackCount=0;
     const fault={connect:async()=>{
      const client=await writer.connect();
@@ -724,9 +727,9 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
       if(k==="query")return async(sql:string,...args:unknown[])=>{
        const got=await Reflect.apply(target.query,target,[sql,...args]);
        if(sql.startsWith("SELECT current_database() AS db"))firstClock=got.rows[0].at.getTime();
-       if(sql==="SELECT clock_timestamp() AS at"&&++reads===boundary){
+       if((sql==="SELECT clock_timestamp() AS at"||sql.startsWith(finalFenceSql))&&++reads===(boundary===3?2:boundary)){
         if(firstClock===undefined)throw Error("CI_INITIAL_CLOCK_MISSING");
-        got.rows[0].at=new Date(firstClock-1);
+        got.rows[0].at=boundary===3?new Date(t.prediction_cutoff_utc):new Date(firstClock-1);
        }
        if(sql==="ROLLBACK")rollbackCount++;
        return got;
@@ -736,17 +739,32 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
     }};
     await expect(persistP5V0079SingleBoundFlightPre(fault,extendedPermit,{
      realV0088QueueFenceCi:claimInfo,amendmentENativeRouteBoundCi:true,...(p7?{phase7PrePreservation:p7}:{})
-    })).rejects.toThrow("PRE_WRITE_CLOCK_REGRESSION");
+    })).rejects.toThrow(boundary===3?"MISSED_OWN_FLIGHT_PRE_CUTOFF_NO_BACKFILL":"PRE_WRITE_CLOCK_REGRESSION");
     expect(rollbackCount).toBe(1);
     expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots")).rows[0].n).toBe(0);
     if(p7)expect((await admin.query("SELECT count(*)::int n FROM phase7_private.pre_fragment_v39")).rows[0].n).toBe(0);
    }
    console.log("F033_REAL_STAGE14_BACKWARD_CLOCK_ATOMIC_ROLLBACK_PASS");
-   saved=await persistP5V0079SingleBoundFlightPre(writer,extendedPermit,{
+   const writerQueries:string[]=[];
+   const observedWriter={connect:async()=>{
+    const client=await writer.connect();
+    return new Proxy(client,{get(target,k){
+     if(k==="query")return async(sql:string,...args:unknown[])=>{
+      writerQueries.push(sql);
+      return Reflect.apply(target.query,target,[sql,...args]);
+     };
+     const v=Reflect.get(target,k);return typeof v==="function"?v.bind(target):v;
+    }});
+   }};
+   saved=await persistP5V0079SingleBoundFlightPre(observedWriter,extendedPermit,{
     realV0088QueueFenceCi:claimInfo,
     amendmentENativeRouteBoundCi:true,
     ...(p7?{phase7PrePreservation:p7}:{})
    });
+   expect(writerQueries.filter(q=>q.startsWith("SELECT clean.phase5_cd_admit_stage14_pre_v39("))).toHaveLength(1);
+   expect(writerQueries.filter(q=>q.startsWith(finalFenceSql))).toHaveLength(1);
+   expect(writerQueries[writerQueries.indexOf("COMMIT")-1]).toMatch(/^WITH checked AS MATERIALIZED \(SELECT clean\.phase5_cd_admit_stage14_pre_v39\(/);
+   console.log("F033_S037_REAL_STAGE14_FINAL_FENCE_CLOCK_ONE_ROUNDTRIP_PASS");
   }finally{delete process.env.V39_P5_E_SUPPLEMENT_CI;}
   expect(saved.preSnapshotsInserted).toBe(1);
   expect(saved.postCommitDatabaseReadbackVerified).toBe(true);

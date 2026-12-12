@@ -237,11 +237,15 @@ function assertP5CdV0088CiFence(f:P5CdV0088RealQueueCiFence|undefined){
 }
 async function assertP5CdV0088RealSameTx(
  c:PoolClient,p:P5Stage14SingleFlightPrePermit,
- f:P5CdV0088RealQueueCiFence,cutoff:Date){
- const result=await c.query(
-  "SELECT clean.phase5_cd_admit_stage14_pre_v39("+
+ f:P5CdV0088RealQueueCiFence,cutoff:Date,readClockAfterFence=false){
+ const admission="SELECT clean.phase5_cd_admit_stage14_pre_v39("+
   "$1::bigint,$2,$3::bigint,$4,$5,$6,$7,"+
-  "$8::timestamptz,$9::timestamptz,$10,$11,$12) AS ok",
+  "$8::timestamptz,$9::timestamptz,$10,$11,$12) AS ok";
+ // Materialize the existing volatile admission function before evaluating
+ // the outer clock. Do not weaken the lease, cutoff or identity predicate.
+ const result=await c.query(readClockAfterFence?
+  "WITH checked AS MATERIALIZED ("+admission+") SELECT ok,clock_timestamp() AS at FROM checked":
+  admission,
   [f.taskId,f.owner,f.generation,f.packetSha256,
    p.manifestSha256,p.flightInstanceId,p.horizon,
    p.selectedTNativeUtc,cutoff.toISOString(),
@@ -249,6 +253,7 @@ async function assertP5CdV0088RealSameTx(
    p.expectedReviewedSourceRightsSha256]);
  if(result.rowCount!==1||result.rows[0]?.ok!==true)
   hold("V0088_REAL_QUEUE_SAME_TX_PROOF_NOT_VERIFIED");
+ return readClockAfterFence?dbTime(result.rows[0].at,"DB_BEFORE_COMMIT"):undefined;
 }
 
 /** The ACTUAL LIVE V0087/V0088 admission. Not a new writer or queue.
@@ -802,19 +807,21 @@ export async function persistP5V0079SingleBoundFlightPre(
    const inserted=await persistPreSnapshot(c,built.snapshot);
    if(inserted!==1)hold("PRE_ALREADY_COMMITTED_OR_INSERT_FAILED");
   }
-  const immediatelyBeforeCommit=dbTime((await c.query(
-    "SELECT clock_timestamp() AS at")).rows[0]?.at,"DB_BEFORE_COMMIT");
+  // The actual V0088 fence remains in the same serializable transaction.
+  // Recheck the existing locked task and observe its clock AFTER the
+  // recheck, in one SQL round trip rather than timing before another call.
+  const finalFence=options?.realV0088QueueFenceCi??options?.realV0088QueueFenceGh;
+  if(finalFence&&options?.disposableCdQueueFence)
+   await assertP5CdSameTxGuard(c,p,options.disposableCdQueueFence,cutoff);
+  const immediatelyBeforeCommit=finalFence?
+   dbTime(await assertP5CdV0088RealSameTx(c,p,finalFence,cutoff,true),"DB_BEFORE_COMMIT"):
+   dbTime((await c.query("SELECT clock_timestamp() AS at")).rows[0]?.at,"DB_BEFORE_COMMIT");
   checkWriteClock(immediatelyBeforeCommit);
   if(immediatelyBeforeCommit.getTime()+COMMIT_MARGIN_MS>cutoff.getTime())
    hold("PRE_COMMIT_MARGIN_NOT_PROTECTED");
-  // Lease must STILL be live immediately before committing the snapshot.
-  // The earlier FOR UPDATE lock remains held; reclaimer cannot race us.
-  if(options?.disposableCdQueueFence)
+  // Preserve the historical disposable-only proof path unchanged.
+  if(!finalFence&&options?.disposableCdQueueFence)
    await assertP5CdSameTxGuard(c,p,options.disposableCdQueueFence,cutoff);
-  if(options?.realV0088QueueFenceCi)
-   await assertP5CdV0088RealSameTx(c,p,options.realV0088QueueFenceCi,cutoff);
-  if(options?.realV0088QueueFenceGh)
-   await assertP5CdV0088RealSameTx(c,p,options.realV0088QueueFenceGh,cutoff);
   commitAttempted=true;
   await c.query("COMMIT");commitAcknowledged=true;
   // Before-COMMIT clock is NOT durable-commit evidence. Confirm the
