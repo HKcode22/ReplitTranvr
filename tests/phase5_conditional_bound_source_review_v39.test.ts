@@ -113,6 +113,64 @@ describe("source-bound conditional service preparation",()=>{
   expect(queries.filter(q=>q.includes("FROM clean.flight_population"))).toHaveLength(1);
   expect(queries.at(-1)).toBe("COMMIT");
  });
+ it("F026/F033/S038 exact page compiles only selected feature drafts, retaining full original custody and clock screens",async()=>{
+  const {scope,o,r}=fixture([{number:"SQ79",codeshareStatus:"IsOperator",isCargo:false,airline:{icao:"SIA"},status:"Scheduled",
+   departure:{scheduledTime:{utc:t("12:00")},revisedTime:{utc:t("12:15")}},arrival:{airport:{icao:"YSSY"},scheduledTime:{utc:t("20:00")}}}]);
+  const {expectedDecodedBodySha256,...rest}=scope;
+  const input={...rest,expectedServiceWindowStartUtc:t("11:00"),expectedServiceWindowEndUtc:t("15:00"),externalContentUseReviewSha256:h("8")};
+  const raw=r.raw_payload as any;
+  const {canonicalEnvelopeHashSchema,canonicalEnvelopeSha256,...bare}=raw;
+  const marked=addCanonicalFidsEnvelopeHashV39({...bare,fidsRequestContract:{...bare.fidsRequestContract,phase5ConditionalService:{protocolSha256:scope.protocolSha256,cohortStartUtc:scope.frozenStudyStartUtc}}});
+  const candidates=prepare(scope,[o],[{...r,raw_payload:marked}],t("05:04")).privateCandidates;
+  expect(candidates).toHaveLength(2);
+  const members=candidates.map((c,i)=>({population_query_id:scope.expectedPopulationQueryId,response_hash:scope.expectedResponseSha256,
+   provider_content_expired_at_utc:null,population_member_id:"page-member-"+i,analytic_identity_id:c.stage14ConditionalFlightInstanceId,
+   canonical_flight_instance_id:c.stage14ConditionalFlightInstanceId,source_airport_icao:"WSSS",dep_airport_icao:"WSSS",
+   arr_airport_icao:"YSSY",flight_number:c.operatorFlightNumber,scope_classification:"unknown",
+   codeshare_resolution_status:"g5a_conditional_operator_composite_no_native_id",source_type:"fids",
+   population_role:"requested_airport_primary",query_direction:"Departure",dep_scheduled_utc:t("12:00"),available_at:t("05:02")}));
+  const first=candidates[0].stage14ConditionalFlightInstanceId!,second=candidates[1].stage14ConditionalFlightInstanceId!;
+  function makePool(final=t("05:04"),corrupt=false){
+   let clocks=0,connects=0;const calls:string[]=[];
+   const pool={connect:async()=>{connects++;return {release(){},query:async(sql:string)=>{
+    calls.push(sql);
+    if(sql.startsWith("SELECT session_user"))return {rows:[{login:"phase5_p5_source_login_20261108",actor:"phase5_fids_source_prod_20261107",db:"neondb",version:160010,ro:"on",primary:true}]};
+    if(sql.includes("FROM clean.phase5_fids_allowed_query_v39"))return {rows:[{...o,normalized_members_count:members.length,conditional_source_protocol_sha256:scope.protocolSha256,decoded_original_body_sha256:expectedDecodedBodySha256}]};
+    if(sql.includes("SELECT r.raw_payload"))return {rows:[{...r,raw_payload:marked}]};
+    if(sql.includes("FROM clean.flight_population"))return {rows:corrupt?[members[0],{...members[1],response_hash:h("9")}]:members};
+    if(sql.startsWith("SELECT clock_timestamp()"))return {rows:[{at:clocks++===3?final:t("05:04")}]};
+    return {rows:[]};
+   }}}};
+   return {pool,calls,connects:()=>connects};
+  }
+  const full=await readSigned(makePool().pool,input);
+  expect(full.privateFeatureDrafts).toHaveLength(2);
+  const f=makePool(),page=await readSigned(f.pool,input,undefined,[first]);
+  expect(page.report.counts).toEqual(full.report.counts);
+  expect(page.memberReview.stage14MatchedMembershipCount).toBe(2);
+  expect(page.memberReview.privateReviewProposals.map(p=>p.flightInstanceId)).toEqual(full.memberReview.privateReviewProposals.map(p=>p.flightInstanceId));
+  expect(page.privateFeatureDrafts).toEqual(full.privateFeatureDrafts.filter(d=>d.flightInstanceId===first));
+  expect(page.conditionalFeatureReview).toMatchObject({featureCompilationScope:"EXACT_REQUESTED_PAGE_FULL_ORIGINAL_SCREEN",requestedFeatureCount:1,compiledBeforeFinalClockCount:1,featureDraftCount:1,lateDraftCount:0,actualPreIssued:false});
+  expect(JSON.stringify(page)).not.toContain(first);expect(JSON.stringify(page)).not.toContain(second);
+  expect(f.calls.filter(sql=>sql.includes("SELECT r.raw_payload"))).toHaveLength(1);
+  expect(f.calls.filter(sql=>sql.includes("FROM clean.flight_population"))).toHaveLength(1);
+  expect(f.calls.at(-1)).toBe("COMMIT");
+  const missing=await readSigned(makePool().pool,input,undefined,["leg:g5a:"+h("0")]);
+  expect(missing.privateFeatureDrafts).toHaveLength(0);
+  expect(missing.memberReview.stage14MatchedMembershipCount).toBe(2);
+  const late=await readSigned(makePool(t("05:45")).pool,input,undefined,[first]);
+  expect(late.privateFeatureDrafts).toHaveLength(0);
+  expect(late.conditionalFeatureReview).toMatchObject({compiledBeforeFinalClockCount:1,lateDraftCount:1});
+  expect(late.memberReview.stage14MatchedMembershipCount).toBe(0);
+  for(const invalid of [[],[first,first],["bad"],Array.from({length:97},()=>first),new Array(1)]){
+   const x=makePool();
+   await expect(readSigned(x.pool,input,undefined,invalid)).rejects.toThrow("EXACT_FEATURE_PAGE_SCOPE");
+   expect(x.connects()).toBe(0);
+  }
+  const corrupted=makePool(t("05:04"),true);
+  await expect(readSigned(corrupted.pool,input,undefined,[first])).rejects.toThrow("MEMBER_CUSTODY");
+  expect(corrupted.calls.at(-1)).toBe("ROLLBACK");
+ });
  it("rejects wrong response, body, rights, day, request scope, and late binding",()=>{
   const {scope,o,r}=fixture();
   expect(()=>prepare(scope,[{...o,original_response_hash:h("9")}],[r],t("05:04"))).toThrow(/ORIGINAL_BINDING/);

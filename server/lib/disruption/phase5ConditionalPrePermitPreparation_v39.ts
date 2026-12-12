@@ -153,7 +153,7 @@ export async function prepareP5ConditionalPrePermitPageForIndependentSigning(poo
   return hold("EXACT_PAGE_SCOPE");
  const parsed=inputs.map(x=>parseIndependentReview(scope,x.flightInstanceId,x.reviewBytes,x.pins));
   const receipts=parsed.flatMap(r=>r.reviewedT24WitnessReceipt?[r.reviewedT24WitnessReceipt]:[]);
-  const read=await readP5SignedConditionalServiceReview(pool,scope,receipts.length?receipts:undefined);
+  const read=await readP5SignedConditionalServiceReview(pool,scope,receipts.length?receipts:undefined,inputs.map(x=>x.flightInstanceId));
  const proposals=new Map(read.memberReview.privateReviewProposals.map(p=>[p.flightInstanceId,p]));
  const drafts=new Map(read.privateFeatureDrafts.map(d=>[d.flightInstanceId,d]));
  if(proposals.size!==read.memberReview.privateReviewProposals.length||drafts.size!==read.privateFeatureDrafts.length)
@@ -376,7 +376,7 @@ export async function issueP5ConditionalT24SignedReviewPage(pool:P5EReadOnlyPgPo
    hash(createPublicKey(input.signer).export({format:"der",type:"spki"}))!==input.expectedReviewerFingerprintSha256)
   return hold("INDEPENDENT_T24_ISSUER_KEY");}catch{return hold("INDEPENDENT_T24_ISSUER_KEY");}
  const v=readP5ConditionalT24ReviewDelegation(input.policyBytes,input.expectedPolicySha256,scope,input.expectedReviewedCodeSha,input.expectedReviewerFingerprintSha256);
- const actual=await readP5SignedConditionalServiceReview(pool,scope),now=time(actual.observedDbClockUtc);
+ const actual=await readP5SignedConditionalServiceReview(pool,scope,undefined,requestedFlightIds),now=time(actual.observedDbClockUtc);
  if(now<time(v.delegation.validFromUtc)||now>=time(v.delegation.validUntilUtc))return hold("CONDITIONAL_T24_DELEGATION_CLOCK");
  const proposals=new Map(actual.memberReview.privateReviewProposals.map(p=>[p.flightInstanceId,p])),
   drafts=new Map(actual.privateFeatureDrafts.map(d=>[d.flightInstanceId,d]));
@@ -512,7 +512,7 @@ export async function issueP5ConditionalLaterSignedReviewPage(
  const frozenReceipts=evidence.privateCustodyReceipts.filter(r=>witnessedIds.has(r.receipt.flightInstanceId)).map(r=>r.receipt);
  // Re-read the authentic current original and member clocks after actual
  // witness authentication, now applying all timing to the frozen reference.
- const actual=await readP5SignedConditionalServiceReview(pool,scope,frozenReceipts.length?frozenReceipts:undefined),now=time(actual.observedDbClockUtc);
+ const actual=await readP5SignedConditionalServiceReview(pool,scope,frozenReceipts.length?frozenReceipts:undefined,requestedFlightIds),now=time(actual.observedDbClockUtc);
  if(now<time(evidence.observedDbClockUtc)||now<time(d.validFromUtc)||now>=time(d.validUntilUtc))return hold("CONDITIONAL_LATER_DELEGATION_CLOCK");
  const proposals=new Map(actual.memberReview.privateReviewProposals.map(x=>[x.flightInstanceId,x])),
   drafts=new Map(actual.privateFeatureDrafts.map(x=>[x.flightInstanceId,x])),

@@ -139,9 +139,20 @@ export async function readP5BoundConditionalServiceReview(pool:P5EReadOnlyPgPool
 /** Runtime-only entry: the caller has verified signed SOURCE packet bytes and
  * an actual committed-query audit. Derive decoded-body digest from the exact
  * existing immutable binding, not from the body to be verified. */
-export async function readP5SignedConditionalServiceReview(pool:P5EReadOnlyPgPool,s:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string},reviewedT24Receipts?:readonly P5Stage24ReviewedT24Receipt[]){
+export async function readP5SignedConditionalServiceReview(pool:P5EReadOnlyPgPool,s:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string},reviewedT24Receipts?:readonly P5Stage24ReviewedT24Receipt[],requestedFeatureFlightIds?:readonly string[]){
  if(!s.expectedServiceWindowStartUtc||!s.expectedServiceWindowEndUtc||ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc))hold("SIGNED_SOURCE_WINDOW_REQUIRED");
- return readBound(pool,s,true,undefined,reviewedT24Receipts===undefined?undefined:{mode:"REVIEWED_T24_REFERENCES",receipts:reviewedT24Receipts});
+ // Bounded exact page compilation only. All original/member/ambiguity,
+ // policy, source clocks and reference checks still cover the original.
+ // A caller-selected flight ID never grants eligibility or signing authority.
+ let featureIds:ReadonlySet<string>|undefined;
+ if(requestedFeatureFlightIds!==undefined){
+  if(!Array.isArray(requestedFeatureFlightIds)||requestedFeatureFlightIds.length<1||requestedFeatureFlightIds.length>96||
+   !SHA.test(s.externalContentUseReviewSha256??"")||
+   [...requestedFeatureFlightIds].some(id=>typeof id!=="string"||!/^leg:g5a:[a-f0-9]{64}$/.test(id))||
+   new Set(requestedFeatureFlightIds).size!==requestedFeatureFlightIds.length)hold("EXACT_FEATURE_PAGE_SCOPE");
+  featureIds=new Set(requestedFeatureFlightIds);
+ }
+ return readBound(pool,s,true,undefined,reviewedT24Receipts===undefined?undefined:{mode:"REVIEWED_T24_REFERENCES",receipts:reviewedT24Receipts},featureIds);
 }
 /** Bounded unsigned discovery only. A changed current schedule cannot erase
  * the service before actual original T24 custody/witness lookup. Source
@@ -186,7 +197,7 @@ export async function readP5ExactConditionalPermitPage(pool:P5EReadOnlyPgPool,s:
  return readBound(pool,s,true,permits,receipts.length?{mode:"REVIEWED_T24_REFERENCES",receipts}:undefined);
 }
 async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedDecodedBodySha256?:string},signed:boolean,
- permits?:readonly P5Stage14SingleFlightPrePermit[],timing?:P5ConditionalRecoveryTiming){
+ permits?:readonly P5Stage14SingleFlightPrePermit[],timing?:P5ConditionalRecoveryTiming,requestedFeatureIds?:ReadonlySet<string>){
  if(input.externalContentUseReviewSha256!==undefined&&(!signed||!SHA.test(input.externalContentUseReviewSha256)))hold("CONDITIONAL_FEATURE_REVIEW_SCOPE");
  const c=await pool.connect();let beginAttempted=false,closed=false,commitAttempted=false,discard=false;
  try{
@@ -245,7 +256,7 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   if(s.externalContentUseReviewSha256){
    const p=originals[0].raw_payload as Record<string,any>;
    const byId=new Map(finalReport.privateCandidates.map(x=>[x.stage14ConditionalFlightInstanceId,x]));
-   const selectedIds=permits?new Set(permits.map(x=>x.flightInstanceId)):null;
+   const selectedIds=permits?new Set(permits.map(x=>x.flightInstanceId)):requestedFeatureIds??null;
    for(const m of memberReview.privateReviewProposals){
     if(selectedIds&&!selectedIds.has(m.flightInstanceId))continue;
     const candidate=byId.get(m.flightInstanceId);
@@ -305,6 +316,7 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
     conditionalFeatureReview:{status:!finalReport.predictionTimingReviewed?"CONDITIONAL_IDENTITY_FEATURE_DRAFTS_NOT_PRE_ELIGIBLE":s.externalContentUseReviewSha256?"CONDITIONAL_FEATURE_DRAFTS_NOT_SIGNED":"NO_CONDITIONAL_FEATURE_USE_SCOPE",
      predictionTimingReviewed:finalReport.predictionTimingReviewed,
     featureDraftCount:liveDrafts.length,lateDraftCount:featureDrafts.length-liveDrafts.length,
+    ...(requestedFeatureIds?{featureCompilationScope:"EXACT_REQUESTED_PAGE_FULL_ORIGINAL_SCREEN" as const,requestedFeatureCount:requestedFeatureIds.size,compiledBeforeFinalClockCount:featureDrafts.length}:{}),
     evidencedFidsFields:liveDrafts.reduce((n,x)=>n+x.compiled.evidencedFidsFields,0),
     missingFidsFields:liveDrafts.reduce((n,x)=>n+x.compiled.missingFidsFields.length,0),actualPreIssued:false,providerCalls:0,databaseWrites:0}};
   const result=Object.freeze(Object.defineProperties(out,{privateFeatureDrafts:{value:Object.freeze(liveDrafts),enumerable:false},
