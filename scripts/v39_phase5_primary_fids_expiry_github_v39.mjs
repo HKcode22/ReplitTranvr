@@ -409,7 +409,7 @@ async function main(){
     console.log(JSON.stringify({...p,reviewedMainSha:a.sha}));
     assertConnectionHealthy();
     if(p.status==="PRIVATE_EXPIRY_BACKLOG_REMAINS"||p.before.deletionStopUnresolved||
-       (p.deadlineDueObservedAtInitialRead||p.deadlineDueObservedDuringSweep===true))process.exitCode=2;
+       (p.deadlineDueObservedAtInitialRead||p.deadlineDueObservedAtReadback===true||p.deadlineDueObservedDuringSweep===true))process.exitCode=2;
    }
   }
  }finally{await Promise.all([writer.end().catch(()=>{}),reader.end().catch(()=>{})]);}

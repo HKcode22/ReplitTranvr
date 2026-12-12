@@ -10,6 +10,7 @@ on:
         options:
           - RUN_REVIEWED_ADSB_FREE_SLOT
           - RUN_ADSB_DUE_ONLY_EXPIRY
+          - VERIFY_ADSB_RESTRICTED_ACTORS_ONLY
 permissions:
   contents: read
 concurrency:
@@ -33,7 +34,8 @@ jobs:
     if: >-
       ${{ github.ref == 'refs/heads/main' && github.actor == 'HKcode22' &&
           github.triggering_actor == 'HKcode22' && vars.P6_ADSB_EXPIRY_ENABLED == 'true' &&
-          vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha }}
+          vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha &&
+          (github.event_name == 'schedule' || inputs.confirm != 'VERIFY_ADSB_RESTRICTED_ACTORS_ONLY') }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -86,3 +88,27 @@ jobs:
           set +x
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           npx --no-install tsx scripts/v39_phase6_adsb_live_worker_v39.mjs collect
+  verify-restricted-actors:
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' && inputs.confirm == 'VERIFY_ADSB_RESTRICTED_ACTORS_ONLY' &&
+          github.ref == 'refs/heads/main' && github.actor == 'HKcode22' && github.triggering_actor == 'HKcode22' &&
+          vars.P6_ADSB_COLLECT_ENABLED != 'true' && vars.P6_ADSB_EXPIRY_ENABLED == 'true' &&
+          vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '20', cache: npm}
+      - run: npm ci --include=dev --no-audit --no-fund
+      - name: Authenticate restricted ADSB writer and reader metadata only
+        env:
+          P6_ADSB_READER_DATABASE_URL: ${{ secrets.P6_ADSB_READER_DATABASE_URL }}
+          P6_ADSB_WRITER_DATABASE_URL: ${{ secrets.P6_ADSB_WRITER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npx --no-install tsx scripts/v39_phase6_adsb_live_worker_v39.mjs verify-actors

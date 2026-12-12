@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {authenticateAdsbLiveScopeV39,admitAdsbProtectedWorkerV39,adsbLiveSqlPortV39,applyAdsbExpiryMarginV39,classifyAdsbAreaResultV39,verifyAdsbExpiryReadbackV39} from "../scripts/v39_phase6_adsb_live_worker_v39.mjs";
+import {authenticateAdsbLiveScopeV39,admitAdsbProtectedWorkerV39,adsbLiveSqlPortV39,applyAdsbExpiryMarginV39,classifyAdsbAreaResultV39,verifyAdsbExpiryReadbackV39,verifyAdsbActorFunctionsV39} from "../scripts/v39_phase6_adsb_live_worker_v39.mjs";
 const sha=x=>x.repeat(64),hash=b=>createHash("sha256").update(b).digest("hex"),now="2026-12-10T22:35:00.000Z";
 const key=generateKeyPairSync("ed25519"),pub=key.publicKey.export({type:"spki",format:"pem"});
 const scope={schema:"v39.phase6b.adsb.live-scope.v1",manifestSha256:sha("a"),fidsRightsReviewSha256:sha("b"),conditionalProtocolSha256:sha("c"),sourceRightsReviewSha256:sha("d"),retentionReviewSha256:sha("e"),validFromUtc:"2026-12-10T22:00:00.000Z",validUntilUtc:"2026-12-11T22:00:00.000Z",dailyMax:384,areas:[{airportIcao:"WSSS",areaId:"HUB",lat:1.36,lon:103.99,radiusNm:100}],apiMode:"KEYLESS",odblAndFidsUseRightsVerified:true,liveSourceAccessVerified:true,allowConditionalServiceCandidateTracking:true};
@@ -19,6 +19,10 @@ test("protected entrypoint no owner, paid credentials or cross-lane secrets",()=
  admitAdsbProtectedWorkerV39(e,"collect");admitAdsbProtectedWorkerV39({...e,P6_ADSB_COLLECT_ENABLED:"false"},"expire");
  for(const x of [{DATABASE_URL:"owner"},{AERODATABOX_API_KEY:"paid"},{P6_ADSB_EXPIRY_ENABLED:"false"},{GITHUB_RUN_ATTEMPT:"2"},{P6_ADSB_EXPIRY_DATABASE_URL:"wrong"}])assert.throws(()=>admitAdsbProtectedWorkerV39({...e,...x},"collect"));
  assert.throws(()=>admitAdsbProtectedWorkerV39({...e,P6_ADSB_SCOPE_BASE64:"scope"},"expire"));
+ const actorEnv={...e,GITHUB_EVENT_NAME:"workflow_dispatch",P6_ADSB_COLLECT_ENABLED:"",P6_ADSB_WRITER_DATABASE_URL:"writer",P6_ADSB_READER_DATABASE_URL:"reader"};
+ admitAdsbProtectedWorkerV39(actorEnv,"verify-actors");
+ for(const patch of [{GITHUB_EVENT_NAME:"schedule"},{P6_ADSB_COLLECT_ENABLED:"true"},{P6_ADSB_COLLECT_ENABLED:"unexpected"},{P6_ADSB_WRITER_DATABASE_URL:""},{P6_ADSB_READER_DATABASE_URL:""},{P6_ADSB_EXPIRY_DATABASE_URL:"expiry"},{V39_P5_SOURCE_DATABASE_URL:"source"},{P6_ADSB_SCOPE_SHA256:"digest"},{P6_ADSB_LOL_API_KEY:"key"},{AERODATABOX_API_KEY:"paid"}])
+  assert.throws(()=>admitAdsbProtectedWorkerV39({...actorEnv,...patch},"verify-actors"));
  const w=readFileSync(".github/workflows/phase6-adsb-study-flight-collection.yml","utf8");assert.match(w,/needs: due-only-expiry/);assert.ok(!w.includes("secrets.AERODATABOX_API_KEY"));assert.ok(!w.includes("secrets.DATABASE_URL"));
 });
 test("exact live SQL wrapper mapping and original expiry safety margin",async()=>{
@@ -51,4 +55,23 @@ test("T241 expiry readback requires an actual finite ordered PostgreSQL receipt 
  for(const deleted of [null,true,-1,"-1","2.0","9007199254740992",Infinity,2.5])assert.throws(()=>verifyAdsbExpiryReadbackV39(before,start,deleted,after),/ADSB_PROTECTED_WORKER_HOLD/);
  for(const prior of [{observedAtUtc:null},{observedAtUtc:"2026-12-10T22:35:02.000Z"},{dueCandidates:-1},{dueCandidates:null}])assert.throws(()=>verifyAdsbExpiryReadbackV39({...before,...prior},start,2,after),/ADSB_PROTECTED_WORKER_HOLD/);
  assert.throws(()=>verifyAdsbExpiryReadbackV39(before,"invalid",2,after),/ADSB_PROTECTED_WORKER_HOLD/);
+});
+
+test("T241 writer and reader preflight checks exact nine ACLs without executing any data mutation",async()=>{
+ for(const actor of ["writer","reader"]){
+  const writerNames=/^phase6_private\.adsb_live_(reserve|finish|commit)_v39\(/;
+  const readerNames=/^phase6_private\.adsb_live_(admitted|verify_reservation|verify_finished|verify_commit|status)_v39\(/;
+  const client=patch=>({query:async(sql,[names])=>{
+   assert.match(sql,/current_setting\('transaction_read_only'\)/);
+   assert.match(sql,/LEFT JOIN pg_proc/);
+   assert.equal(names.length,9);
+   assert.equal(new Set(names).size,9);
+   const rows=names.map(name=>({name,present:true,readonly:true,executable:(actor==="writer"?writerNames:readerNames).test(name)}));
+   if(patch)patch(rows);
+   return {rows};
+  }});
+  assert.equal(await verifyAdsbActorFunctionsV39(client(),actor),actor==="writer"?3:5);
+  for(const patch of [r=>r.pop(),r=>r[0].present=false,r=>r[0].readonly=false,r=>r[0].executable=!r[0].executable,r=>r[0].name=r[1].name])
+   await assert.rejects(verifyAdsbActorFunctionsV39(client(patch),actor),/ADSB_PROTECTED_WORKER_HOLD/);
+ }
 });
