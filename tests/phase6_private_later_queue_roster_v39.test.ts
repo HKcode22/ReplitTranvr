@@ -278,7 +278,7 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
   const args={client,trust:f.trust,policy:f.policy,runDayIndices:[1],selectionPurpose:"PRE_EXECUTION"};
   return {f,receipt,review,full,hydrate,args,restore:()=>{review.mockRestore();full.mockRestore();hydrate.mockRestore();}};
  }
- it("reads the full signed day once, independently hydrates the exact shard and rechecks the live head after hydration",async()=>{
+ it("reads the full signed day once, rechecks the live head and independently hydrates the exact shard",async()=>{
   const x=seams();
   try{
    const out=await readP6CurrentLaterQueueRosters(x.args);
@@ -289,30 +289,45 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
    expect(x.hydrate).toHaveBeenCalledTimes(1);
    expect(x.review).toHaveBeenCalledTimes(2);
    expect(x.review.mock.calls.every(([arg])=>arg.selector.kind==="CURRENT_DAY")).toBe(true);
-   expect(x.review.mock.invocationCallOrder[1]).toBeGreaterThan(x.hydrate.mock.invocationCallOrder[0]);
+   expect(x.review.mock.invocationCallOrder[1]).toBeLessThan(x.hydrate.mock.invocationCallOrder[0]);
   }finally{x.restore();}
  });
- it("refuses a changed or expired head after shard hydration, and never emits the stale roster",async()=>{
+ it("refuses a changed or expired head before shard hydration, and never emits the stale roster",async()=>{
   const x=seams();
   try{
    x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce({...x.receipt,pins:{...x.receipt.pins,expectedIndexRevision:2}} as any);
-   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_PLANNING_DAY_CHANGED_DURING_SHARD_HYDRATION");
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
    x.review.mockResolvedValueOnce(x.receipt as any).mockRejectedValueOnce(Error("HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"));
    await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
    x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce({...x.receipt,wire:{...x.receipt.wire,review:{...x.receipt.wire.review,validUntilUtc:"2035-11-25T06:59:00.000Z"}}} as any);
-   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_PLANNING_DAY_CHANGED_DURING_SHARD_HYDRATION");
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
    expect(x.full).toHaveBeenCalledTimes(3);
+   expect(x.hydrate).not.toHaveBeenCalled();
   }finally{x.restore();}
+ });
+ it("falls back to a full fresh current-day read on a slow planning batch, not a new stale-cache hold",async()=>{
+  const x=seams();
+  // Make only the first real planning hydration consume cache age.
+  // The fallback invokes the same original full reader again.
+  const mono=vi.spyOn(performance,"now").mockReturnValue(0);
+  x.full.mockImplementationOnce(async()=>{mono.mockReturnValue(30000);return x.f.index as any;});
+  try{
+   const out=await readP6CurrentLaterQueueRosters(x.args);
+   expect(out.hydratedShardCount).toBe(1);
+   expect(x.full).toHaveBeenCalledTimes(2);
+   expect(x.review).toHaveBeenCalledTimes(2);
+   expect(x.hydrate).toHaveBeenCalledTimes(1);
+  }finally{mono.mockRestore();x.restore();}
  });
  it("does not reuse a previous hydration when the independently checked packet clock or bytes fail",async()=>{
   const x=seams();
   try{
    x.hydrate.mockResolvedValueOnce({...x.f.hydrated,observedDbClockUtc:"2035-11-25T06:00:00.000Z"} as any);
    await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("SHARD_CLOCK_EXPIRED_OR_DRIFTED");
-   expect(x.review).toHaveBeenCalledTimes(1);
+   expect(x.review).toHaveBeenCalledTimes(2);
    x.f.hydrated.verified.entries[0].bytes=Buffer.from("changed");
    await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("PACKET_BYTES_OUTSIDE_SIGNED_REGISTRY");
-   expect(x.review).toHaveBeenCalledTimes(2);
+   expect(x.review).toHaveBeenCalledTimes(4);
   }finally{x.restore();}
  });
 });
