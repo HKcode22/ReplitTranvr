@@ -437,6 +437,36 @@ describe("authenticated zero-eligible publication",()=>{
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
   expect(x.publisher.query).not.toHaveBeenCalled();expect(review).toHaveBeenCalledTimes(1);
  }finally{publication.active=false}});
+ it("F042: exact retained PRE lifetime excludes an impossible witnessed anchor without blocking a viable peer",async()=>{const x=f();try{
+  const {standalone,witnessed}=mixed(x);
+  (standalone as any).expectedT24ReceiptSha256=sha("earlier witness");
+  publication.clock="2035-11-25T05:07:00.000Z";
+  const at=publication.clock,firstExpiry=new Date("2035-11-25T14:02:00.000Z");
+  x.input.trust={reviewedCodeSha:"a".repeat(40),manifestSha256:sha("manifest"),rightsSha256:sha("rights")};
+  const firstRow={kind:"LATER_PRE_PACKET",run_day_index:5,content_sha256:standalone.expectedPacketSha256,
+   reviewed_code_sha:x.input.trust.reviewedCodeSha,manifest_sha256:x.input.trust.manifestSha256,rights_sha256:x.input.trust.rightsSha256,
+   payload_bytes:Buffer.from("standalone PRE"),retention_not_after_utc:firstExpiry,committed_at_utc:new Date("2035-11-25T05:05:00.000Z")};
+  const readPaths:string[]=[];
+  x.reader.query.mockImplementation(async(sql:string,args?:string[])=>{
+   if(sql.startsWith("SELECT kind,run_day_index")){
+    readPaths.push(args![0]);
+    if(args![0]==="witnessed.json")throw Error("SYNTHETIC_VIABLE_EXACT_PACKET_PEER");
+    return {rowCount:1,rows:[firstRow]};
+   }
+   return {rowCount:0,rows:[]};
+  });
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_VIABLE_EXACT_PACKET_PEER");
+  expect(readPaths).toEqual(["standalone.json","witnessed.json"]);expect(publication.read).toHaveBeenCalledTimes(1);
+  expect(x.publisher.query).not.toHaveBeenCalled();
+  expect(x.reader.query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(2);
+  x.input.prePacketSha256=standalone.expectedPacketSha256;readPaths.length=0;
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+  expect(readPaths).toEqual(["standalone.json"]);expect(x.publisher.query).not.toHaveBeenCalled();
+  delete x.input.prePacketSha256;readPaths.length=0;
+  firstRow.content_sha256=sha("wrong custody");
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("ACTUAL_RETAINED_PRE_PACKET");
+  expect(readPaths).toEqual(["standalone.json"]);expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false;publication.clock=null}});
  it("F042: conditional planning refuses absent authenticated existing-route maximum",async()=>{const x=f();try{
   mixed(x);delete publication.page.privateDayIndexExistingHardLatestUtc;
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow();

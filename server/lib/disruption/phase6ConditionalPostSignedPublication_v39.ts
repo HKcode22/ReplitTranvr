@@ -55,7 +55,7 @@ async function readExactPre(client:any,trust:any,found:any,expectedSha:string){
    !Buffer.isBuffer(row.payload_bytes)||row.payload_bytes.length>70000||sha(row.payload_bytes)!==expectedSha||
    !(row.retention_not_after_utc instanceof Date)||row.retention_not_after_utc.getTime()<=at(clock)||!(row.committed_at_utc instanceof Date)||row.committed_at_utc.getTime()>at(before)||
    at(clock)<at(before)||at(clock)-at(before)>120000)hold("ACTUAL_RETAINED_PRE_PACKET");
-  return {bytes:row.payload_bytes as Buffer,expiresAtUtc:row.retention_not_after_utc.toISOString()};
+  return {bytes:row.payload_bytes as Buffer,expiresAtUtc:row.retention_not_after_utc.toISOString(),observedDbClockUtc:clock};
  },hold);
 }
 export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:any;page:any;current:any;authority:any;trust:any;githubRunId:string;prePacketExpiresAtUtc:string;
@@ -270,34 +270,61 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
  // review, not for admission: its actual signed missingness is still required.
  // Never replace an explicitly selected task or turn missing custody into a
  // witnessed success. Select first, then run only the applicable preflight.
- let selected=input.prePacketSha256?candidates[0]:
-  candidates.find((p:any)=>(p.expectedT24ReceiptSha256!==undefined)===c.witnessedT24CustodyApproved)??candidates[0];
- const standalone=selected.expectedT24ReceiptSha256===undefined;
- let buildStandalone:StandaloneReviewMaterial|undefined,preReview:P6StandaloneT6PreReviewResult|undefined;
- if(standalone){
-  // Load optional custody only for the selected standalone route. An unused
-  // standalone configuration cannot veto a witnessed peer or an empty page.
-  const taskDigests=candidates.filter((p:any)=>p.expectedT24ReceiptSha256===undefined).map((p:any)=>p.expectedPacketSha256 as string);
-  if(taskDigests.some((d:string)=>!H.test(d))||new Set(taskDigests).size!==taskDigests.length)hold("STANDALONE_CANDIDATE_TASK_SCOPE");
-  buildStandalone=await input.readStandaloneReview?.(taskDigests);
-  if(!buildStandalone)hold("STANDALONE_T6_SIGNED_PRE_REVIEW_REQUIRED");
-  const b=buildStandalone!,reviewClock=await r.preflightStandalone();
-  preReview=verifyP6StandaloneT6PreAndIndependentReviews(b.trust,b.preReviewWire,reviewClock);
-  const policy=JSON.parse(b.trust.policyBytes.toString("utf8")),reviewed=preReview.privatePreReceipt,o=reviewed.observation;
-  if(policy.reviewedCodeSha!==c.policy.reviewedCodeSha||policy.standaloneNoT24ProtocolSha256!==c.dailyPolicy.conditionalLaterPermitReview?.standaloneNoT24ProtocolSha256||
-   policy.contractSha256!==hash(c.prePolicy.contract)||policy.profileSha256!==hash(c.prePolicy.profile)||
-   b.independentReviewerPublicKeyPem!==b.trust.independentReviewerPublicKeyPem||b.independentReviewerPublicKeyPem.length>3000)hold("STANDALONE_T6_POLICY_OR_REVIEWER_SCOPE");
-  // The signed review identifies one exact task. Never let an earlier
-  // unrelated standalone peer steal its selection; an explicit selector
-  // stays exact, because candidates above are already filtered by it.
-  const matches=candidates.filter((v:any)=>v.expectedT24ReceiptSha256===undefined&&v.expectedPacketSha256===reviewed.stage14TaskPacketSha256&&
-   v.flightInstanceId===o.serviceKey&&v.expectedSelectedTNativeUtc===o.firstScheduledDepartureUtc);
-  if(o.runDayIndex!==runDayIndex||matches.length!==1)hold("STANDALONE_T6_REVIEW_NOT_IN_SELECTED_SCOPE");
-  selected=matches[0];
- }else await r.preflight();
- const current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
- if(current.index.redactedSummary.indexSha256!==page.privateIndexSha256)hold("CURRENT_DAY_CHANGED_BEFORE_REVIEW");
- const found=exactPreEntry(current,sourceQuerySha256,selected.expectedPacketSha256),pre=await readExactPre(readerClient,trust,found,selected.expectedPacketSha256);
+ // One authenticated day snapshot, reused for alternative exact read-only
+ // candidates. Only a positively verified immutable lifetime/clock conflict
+ // permits another peer. Missing/corrupt custody, uncertain readback and
+ // explicit selection remain hard holds; no provider or writer is reached.
+ let current:any;
+ let remaining=candidates;
+ const chooseRetained=async()=>{
+  while(remaining.length){
+   let selected=input.prePacketSha256?remaining[0]:
+    remaining.find((p:any)=>(p.expectedT24ReceiptSha256!==undefined)===c.witnessedT24CustodyApproved)??remaining[0];
+   const standalone=selected.expectedT24ReceiptSha256===undefined;
+   let buildStandalone:StandaloneReviewMaterial|undefined,preReview:P6StandaloneT6PreReviewResult|undefined;
+   if(standalone){
+    // Load optional custody only for the selected standalone route. An unused
+    // standalone configuration cannot veto a witnessed peer or an empty page.
+    const taskDigests=remaining.filter((p:any)=>p.expectedT24ReceiptSha256===undefined).map((p:any)=>p.expectedPacketSha256 as string);
+    if(taskDigests.some((d:string)=>!H.test(d))||new Set(taskDigests).size!==taskDigests.length)hold("STANDALONE_CANDIDATE_TASK_SCOPE");
+    buildStandalone=await input.readStandaloneReview?.(taskDigests);
+    if(!buildStandalone)hold("STANDALONE_T6_SIGNED_PRE_REVIEW_REQUIRED");
+    const b=buildStandalone!,reviewClock=await r.preflightStandalone();
+    preReview=verifyP6StandaloneT6PreAndIndependentReviews(b.trust,b.preReviewWire,reviewClock);
+    const policy=JSON.parse(b.trust.policyBytes.toString("utf8")),reviewed=preReview.privatePreReceipt,o=reviewed.observation;
+    if(policy.reviewedCodeSha!==c.policy.reviewedCodeSha||policy.standaloneNoT24ProtocolSha256!==c.dailyPolicy.conditionalLaterPermitReview?.standaloneNoT24ProtocolSha256||
+     policy.contractSha256!==hash(c.prePolicy.contract)||policy.profileSha256!==hash(c.prePolicy.profile)||
+     b.independentReviewerPublicKeyPem!==b.trust.independentReviewerPublicKeyPem||b.independentReviewerPublicKeyPem.length>3000)hold("STANDALONE_T6_POLICY_OR_REVIEWER_SCOPE");
+    // The signed review identifies one exact task. Never let an earlier
+    // unrelated standalone peer steal its selection; an explicit selector
+    // stays exact, because candidates above are already filtered by it.
+    const matches=remaining.filter((v:any)=>v.expectedT24ReceiptSha256===undefined&&v.expectedPacketSha256===reviewed.stage14TaskPacketSha256&&
+     v.flightInstanceId===o.serviceKey&&v.expectedSelectedTNativeUtc===o.firstScheduledDepartureUtc);
+    if(o.runDayIndex!==runDayIndex||matches.length!==1)hold("STANDALONE_T6_REVIEW_NOT_IN_SELECTED_SCOPE");
+    selected=matches[0];
+   }else await r.preflight();
+   current??=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
+   if(current.index.redactedSummary.indexSha256!==page.privateIndexSha256)hold("CURRENT_DAY_CHANGED_BEFORE_REVIEW");
+   const found=exactPreEntry(current,sourceQuerySha256,selected.expectedPacketSha256),pre=await readExactPre(readerClient,trust,found,selected.expectedPacketSha256);
+   const readAt=at(pre.observedDbClockUtc),w=conditionalPostWindow(selected.expectedSelectedTNativeUtc,c.policy.requestPolicy);
+   if(readAt<observed||readAt-observed>120000)hold("CANDIDATE_PACKET_READ_CLOCK");
+   // The source audit is not the lifetime of this exact private Stage14
+   // packet. A still-retained packet can expire before W plus the mandatory
+   // margin. Do not let that verified, impossible anchor consume the query
+   // opportunity when another already eligible peer can satisfy it.
+   const exactExpiry=Math.min(sharedExpiry,at(pre.expiresAtUtc),
+    at(eligible.get(selected.flightInstanceId).sourceExpiresAtUtc),
+    ...(standalone?[at(JSON.parse(buildStandalone!.trust.policyBytes.toString("utf8")).pairPolicy.expiresUtc)]:[]));
+   if(exactExpiry<=w.W+120000||exactExpiry<existingLatest||!conditionalPostWindowStillProspective(w,readAt)){
+    if(input.prePacketSha256)hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+    remaining=remaining.filter((p:any)=>p.expectedPacketSha256!==selected.expectedPacketSha256);
+    continue;
+   }
+   return {standalone,buildStandalone,preReview,pre};
+  }
+  return hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+ };
+ const {standalone,buildStandalone,preReview,pre}=await chooseRetained();
  // The actual scoped PRE reader independently checks the current live
  // source/commit clock and the same signed task and original before use.
  const actual=standalone?await r.readStandalonePre({trust:buildStandalone!.trust,preReview:preReview!,prePacketBytes:pre.bytes,page}):
