@@ -39,10 +39,12 @@ test("C009 S009 structured budget/account holds are visible and retain nonzero s
   writeFileSync(join(d,"stop.json"),JSON.stringify({...good,unresolvedDatabaseStops:1}));
   writeFileSync(join(d,"account_good.json"),JSON.stringify(account));
   writeFileSync(join(d,"account_hold.json"),JSON.stringify({...account,status:"FREE_ACCOUNT_PREARM_HOLD",balancesStable:false,holdReasons:["API_UNITS_CHANGED"]}));
-  const pre='set -Eeuo pipefail\nD="$1"; mode="$2"; source_now=false;post_now=false\n'+
+  const pre='set -Eeuo pipefail\nD="$1"; mode="$2"; source_now=false;post_now=false;prep_now=true\n'+
+   'read_paused_paid_child_queues(){ echo CHILD_CENSUS_CALLED >&2; case "$mode" in active_child) echo HOLD_PREVIOUSLY_ADMITTED_PAID_CHILD >&2;return 2;; esac; };main_ok(){ :; };read_routes(){ :; };\n'+
    'node(){ case "$1" in */budget.mjs) case "$mode" in mismatch) cat "$D/mismatch.json";return 2;;stop) cat "$D/stop.json";;missing_budget) return 2;;*) cat "$D/good.json";;esac;;'+
    '*/account.mjs) echo ACCOUNT_CALLED >&2;case "$mode" in account_hold) cat "$D/account_hold.json";return 2;;missing_account) return 2;;*) cat "$D/account_good.json";;esac;;*) return 99;;esac; }\n';
   for(const [mode,rc,receipt,diagnostic,called] of [
+   ["active_child",2,"","HOLD_PREVIOUSLY_ADMITTED_PAID_CHILD",false],
    ["mismatch",2,"REST_LEDGER_RECONCILIATION_HOLD","HOLD_BUDGET_LEDGER_CHECK",false],
    ["stop",2,"unresolvedDatabaseStops","HOLD_BUDGET_LEDGER_OR_STOP",false],
    ["missing_budget",2,"","HOLD_BUDGET_LEDGER_RECEIPT_UNAVAILABLE",false],
@@ -57,4 +59,16 @@ test("C009 S009 structured budget/account holds are visible and retain nonzero s
    assert.equal(v.stdout.includes("AFTER_CHECKS"),rc===0);
   }
  }finally{rmSync(d,{recursive:true,force:true});}
+});
+
+test("paused paid child census distinguishes incomplete history from known active work; no mutations",()=>{
+ const body=readFileSync(script,"utf8"),start=body.indexOf("read_paused_paid_child_queues(){\n"),end=body.indexOf("\n# Fresh account and ledger",start);
+ assert.ok(start>=0&&end>start);
+ const fn=body.slice(start,end);
+ const pre='set -Eeuo pipefail\nR=HKcode22/ReplitTranvr;mode="$1"\ngh(){ [[ "$1" == api && "$#" == 2 ]] || return 99; case "$mode:$2" in fail:*status=queued*) return 2;; missing:*status=queued*) echo \'{"total_count":1}\';; short:*status=queued*) echo \'{"total_count":1,"workflow_runs":[]}\';; active:*status=queued*) echo \'{"total_count":1,"workflow_runs":[{"id":1}]}\';; malformed:*status=queued*) echo \'{"total_count":-1,"workflow_runs":[]}\';; *) echo \'{"total_count":0,"workflow_runs":[]}\';; esac; }\n';
+ for(const [mode,rc,marker] of [["ok",0,"VERIFIED_PAID_CHILD_QUEUES_EMPTY_SNAPSHOT"],["active",2,"HOLD_PREVIOUSLY_ADMITTED_PAID_CHILD"],["short",2,"INCOMPLETE_PAGE"],["missing",2,"METADATA"],["malformed",2,"METADATA"],["fail",2,"READ_FAILED"]]){
+  const r=spawnSync("bash",["-c",pre+fn+"\nread_paused_paid_child_queues","fixture",mode],{encoding:"utf8",timeout:10000});
+  assert.equal(r.status,rc,r.stderr+r.stdout);assert.match(r.stdout+r.stderr,new RegExp(marker));
+  if(rc)assert.ok(!r.stdout.includes("VERIFIED_PAID_CHILD_QUEUES_EMPTY_SNAPSHOT"));
+ }
 });

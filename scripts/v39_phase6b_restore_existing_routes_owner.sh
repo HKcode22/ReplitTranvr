@@ -255,10 +255,47 @@ stage=RESTORE_NONPAID
 if [[ "$prep_now" == false ]];then restore_switch P6_NONPAID_SOURCE_SCHEDULE_ENABLED;fi
 read_routes
 test "$prep_now" = true
+# Both paused admission switches alone do not prove that previously admitted
+# paid children finished. Use the same two child workflow/status scopes as
+# the existing coordinated cutover. A complete zero-row census is sufficient;
+# do not cancel, replay, wait indefinitely, or drain a route already restored.
+read_paused_paid_child_queues(){
+ local w s raw total rows
+ for w in phase5-one-signed-day-source-child-dispatch.yml phase5-one-signed-future-post-v0083-main-manual.yml;do
+  for s in queued in_progress waiting requested pending;do
+   raw="$(gh api "repos/$R/actions/workflows/$w/runs?branch=main&status=$s&per_page=100")" || {
+    printf 'HOLD_PAID_CHILD_QUEUE_UNVERIFIED workflow=%s state=%s reason=READ_FAILED\n' "$w" "$s" >&2
+    return 2
+   }
+   if ! jq -e '(.total_count|type)=="number" and .total_count>=0 and .total_count==(.total_count|floor) and (.workflow_runs|type)=="array" and (.workflow_runs|length)<=100 and (.workflow_runs|length)<=.total_count' <<<"$raw" >/dev/null 2>&1;then
+    printf 'HOLD_PAID_CHILD_QUEUE_UNVERIFIED workflow=%s state=%s reason=METADATA\n' "$w" "$s" >&2
+    return 2
+   fi
+   total="$(jq -r .total_count <<<"$raw")"
+   rows="$(jq -r '.workflow_runs|length' <<<"$raw")"
+   if [[ "$total" != "$rows" ]];then
+    printf 'HOLD_PAID_CHILD_QUEUE_UNVERIFIED workflow=%s state=%s reason=INCOMPLETE_PAGE total=%s rows=%s\n' "$w" "$s" "$total" "$rows" >&2
+    return 2
+   fi
+   if [[ "$total" != 0 ]];then
+    printf 'HOLD_PREVIOUSLY_ADMITTED_PAID_CHILD workflow=%s state=%s count=%s\n' "$w" "$s" "$total" >&2
+    return 2
+   fi
+  done
+ done
+ echo VERIFIED_PAID_CHILD_QUEUES_EMPTY_SNAPSHOT
+}
 # Fresh account and ledger after actual merge, due-only retention and drain.
 # Process-arm and all independent approvals are preserved, not rewritten.
 stage=BUDGET_AND_ACCOUNT
 if [[ "$source_now:$post_now" != true:true ]];then
+if [[ "$source_now:$post_now" == false:false ]];then
+ stage=PAUSED_PAID_CHILD_CENSUS
+ read_paused_paid_child_queues
+ main_ok
+ read_routes
+ test "$source_now:$post_now:$prep_now" = false:false:true
+fi
 stage=BUDGET_LEDGER
 budget_rc=0
 (
@@ -292,7 +329,7 @@ account_rc=0
  node "$D/review-tools/account.mjs"
 ) > "$D/account.json" || account_rc=$?
 if jq -e -s 'length==1 and (.[0]|type=="object" and (.status|type)=="string")' "$D/account.json" >/dev/null 2>&1;then
- jq '{status,observedAtUtc,apiUnitsLimit,apiUnitsRemaining,alertCreditsRemaining,activeBillableSubscriptions,balancesStable,holdReasons,delta,providerFreeReads,providerPaidGets,providerMutations}' "$D/account.json"
+ jq '{status,observedAtUtc,apiUnitsLimit,apiUnitsRemaining,alertCreditsRemaining,activeBillableSubscriptions,balancesStable,holdReasons,delta,providerFreeReads,providerPaidGets,providerMutations,attribution,elapsedMs,before:(.before|if type=="object" then {observedAtUtc,apiUnitsLimit,apiUnitsRemaining,requestsRemaining,alertCreditsRemaining} else null end),after:(.after|if type=="object" then {observedAtUtc,apiUnitsLimit,apiUnitsRemaining,requestsRemaining,alertCreditsRemaining} else null end)}' "$D/account.json"
 else
  echo "HOLD_FREE_ACCOUNT_RECEIPT_UNAVAILABLE rc=$account_rc" >&2
  exit 2
