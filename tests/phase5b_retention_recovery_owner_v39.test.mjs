@@ -717,3 +717,30 @@ test("F015/T147 cumulative expiry buckets reject impossible counts and uncertain
   assert.throws(()=>verifyLatePrivateExpiryRecovery(f.run,f.jobs,log,f.run.head_sha,uv007ExpiryNow),/HOLD_FULL_RETENTION_RECOVERY_/);
  }
 });
+
+test("F015 current readback flag is accepted without erasing deadline evidence or weakening receipt checks",()=>{
+ const f=structuredClone(observed);
+ f.private.deadlineDueObservedAtReadback=false;
+ const verify=()=>verifyLatePrivateExpiryRecovery(f.run,f.jobs,log(f),head,Date.now());
+ assert.equal(verify().deadlineIncidentPreserved,true);
+ f.private.deadlineDueObservedAtReadback=true;assert.equal(verify().retentionDeadlineGuaranteed,false);
+ f.private.deadlineDueObservedAtReadback="false";assert.throws(verify,/HOLD_FULL_RETENTION_RECOVERY_/);
+ f.private.deadlineDueObservedAtReadback=false;f.private.unreviewedField=true;assert.throws(verify,/HOLD_FULL_RETENTION_RECOVERY_/);
+});
+test("F015 current acknowledged late primary continuation and exact private zero-work census are reconciled, never reclassified green",()=>{
+ const f=dec10RecoveryFixtures.find(x=>x.run.id===48496274187);
+ const lines=f.log.split("\n"),primary=JSON.parse(lines[0].slice(lines[0].indexOf(" {")+1)),stamp=lines[1].split(" ")[0];
+ const marker={status:"PRIMARY_DEADLINE_INCIDENT_RETAINED_PRIVATE_FRESH_DUE_ONLY_ALLOWED",providerCalls:0,phase6PaidGo:false};
+ const zero={observedAtUtc:stamp,duePackets:0,dueIndexes:0,expiredHeads:0,foreignDuePackets:0,foreignDueIndexes:0,claims:10,dueOperationalMetadataPackets:0,deletionStopUnresolved:false};
+ const p={...structuredClone(observed.private),reviewedMainSha:f.run.head_sha,before:zero,after:{...zero},
+  dueOperationalMetadataPackets:0,deadlineDueObservedAtInitialRead:false,deadlineDueObservedDuringSweep:false,deadlineDueObservedAtReadback:false,receipts:[],databaseWritesPossible:false};
+ const wire=()=>[lines[0],stamp+" "+JSON.stringify(marker),stamp+" "+JSON.stringify(p),lines[2]].join("\n");
+ const verify=()=>verifyLatePrivateExpiryRecovery(f.run,f.jobs,wire(),f.run.head_sha,Date.parse("2026-12-10T08:25:00.000Z"));
+ assert.equal(primary.deadlineEvidenceHold,true);
+ const out=verify();assert.equal(out.cleanupReadbackVerified,true);assert.equal(out.deadlineIncidentPreserved,true);assert.equal(out.retentionDeadlineGuaranteed,false);
+ assert.equal(out.privateExpirySkippedAfterPrimaryDeadlineIncident,undefined);
+ p.after.duePackets=1;assert.throws(verify,/HOLD_FULL_RETENTION_RECOVERY_/);p.after.duePackets=0;
+ marker.providerCalls=1;assert.throws(verify,/HOLD_FULL_RETENTION_RECOVERY_/);marker.providerCalls=0;
+ p.deadlineDueObservedAtReadback=true;assert.throws(verify,/HOLD_FULL_RETENTION_RECOVERY_/);p.deadlineDueObservedAtReadback=false;
+ p.databaseWritesPossible=true;assert.throws(verify,/HOLD_FULL_RETENTION_RECOVERY_/);
+});

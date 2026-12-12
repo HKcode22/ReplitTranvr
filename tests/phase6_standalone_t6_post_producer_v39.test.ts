@@ -21,7 +21,7 @@ vi.mock("../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39",async
 import {issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,verifyP6StandaloneT6ActualPostEnvelope,
  requireP6StandaloneT6ActualPostIssue,readP6ActualStandaloneT6PreGroup} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {bindP6StandaloneT6PlanningSourceScope,verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
-import {issueP6StandaloneT6PostRoleReview,receiveP6StandaloneT6PostReview} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {issueP6StandaloneT6PostRoleReview,receiveP6StandaloneT6PostReview,readP6AuthenticatedConditionalPostPre} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
@@ -173,6 +173,21 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   expect(settled).toMatchObject({status:"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",databaseWrites:1,insertAttempts:1,independentlyReadBack:true,
    conditionalObserved:1,physicalObserved:0,providerCalls:0});
   expect(insertCount).toBe(1);expect(stored.bundle_sha256).toMatch(/^[a-f0-9]{64}$/);expect(stored.payload_bytes).toBeInstanceOf(Buffer);
+  // Separate synthetic prospective observation of the same signed route;
+  // exercise the shared verifier using the real standalone PRE reader.
+  // This fixture-only clock is NOT a production replay or later approval.
+  const checkClock=stamp("13:50");
+  mocks.readClock.mockResolvedValue(checkClock);
+  mocks.readAnchor.mockResolvedValue({anchor:f.anchor,observedDbClockUtc:checkClock});
+  mocks.readGroup.mockResolvedValue({...f.group,observedAtUtc:checkClock});
+  const readonlyResources:any={compiled,source:sourcePool,withPre:async()=>{throw Error("wrong scientific tier")},
+   readStandalonePre:async(b:any)=>readP6ActualStandaloneT6PreGroup({...preInput,trust:b.trust,preReview:b.preReview,
+    prePacketBytes:b.prePacketBytes,sourceScope:bindP6StandaloneT6PlanningSourceScope(compiled,b.page,b.trust,b.preReview),
+    sourcePool,scopedReader,scopedReaderRole:"phase7_post_scoped_prod20261120"})};
+  const pre=await readP6AuthenticatedConditionalPostPre(readonlyResources,packet,binding.packet,true);
+  expect(pre).toEqual({observedDbClockUtc:checkClock,observedValidHorizonCount:1,missingPreHorizons:["T-24h","T-90m"]});
+  await expect(readP6AuthenticatedConditionalPostPre(readonlyResources,packet,binding.packet,false)).rejects.toThrow("SIGNED_DISPATCH_CLOCK");
+  expect(insertCount).toBe(1);
  });
  it("uses the actual post-review receiver clock, never the earlier watermark clock",async()=>{
   const f=fixture(),sourcePool={connect:vi.fn()},scopedReader={connect:vi.fn()},

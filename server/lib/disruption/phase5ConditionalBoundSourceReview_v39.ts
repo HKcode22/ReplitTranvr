@@ -191,8 +191,7 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
  const c=await pool.connect();let beginAttempted=false,closed=false,commitAttempted=false,discard=false;
  try{
   beginAttempted=true;await c.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  await c.query("SET LOCAL statement_timeout='15s'");
-  await c.query("SET LOCAL lock_timeout='2000ms'");
+  await c.query("SET LOCAL statement_timeout='15s'; SET LOCAL lock_timeout='2000ms'");
   const g=(await c.query("SELECT session_user::text AS login,current_user::text AS actor,current_database() AS db,current_setting('server_version_num')::integer AS version,current_setting('transaction_read_only') AS ro,NOT pg_is_in_recovery() AS primary")).rows;
   // The commissioned Stage28 pool authenticates the dedicated login, then
   // SET ROLEs to the existing restricted SOURCE group, not to the login.
@@ -266,8 +265,20 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   // match remains valid; time can only remove candidates, never add any.
   const endClock=stamp(end[0].at),endMs=ms(endClock);
   const liveReport=retainLiveConditionalCandidates(finalReport,endMs,s.minimumReviewLeadSeconds);
-  const liveMemberReview=endClock===stamp(fresh[0].at)?memberReview:
-   matchP5ConditionalStage14Members(s,liveReport,members,Number(o.normalized_members_count),endClock,stamp(o.source_available));
+  let liveMemberReview=memberReview;
+  if(endClock!==stamp(fresh[0].at)){
+   // All custody, identity and availability checks already succeeded at
+   // the earlier member clock in this same immutable snapshot. Advancing
+   // the clock may remove an expiring proposal, never admit a member
+   // rejected earlier (which has no independently matched feature draft).
+   const liveProposals=memberReview.privateReviewProposals
+    .filter(m=>!liveReport.predictionTimingReviewed||ms(m.predictionCutoffUtc)-endMs>s.minimumReviewLeadSeconds*1000)
+    .map(m=>Object.freeze({...m,observedDbClockUtc:endClock}));
+   liveMemberReview=Object.freeze(Object.defineProperty({...memberReview,
+    stage14MatchedMembershipCount:liveProposals.length,
+    missingOrAmbiguous:liveReport.privateCandidates.length-liveProposals.length},
+    "privateReviewProposals",{value:Object.freeze(liveProposals),enumerable:false})) as typeof memberReview;
+  }
   const liveIds=new Set(liveMemberReview.privateReviewProposals.map(m=>m.flightInstanceId));
   const liveDrafts=featureDrafts.filter(x=>liveIds.has(x.flightInstanceId));
   let privatePermitReadbacks:readonly P5ConditionalPermitReadback[]|null=null;

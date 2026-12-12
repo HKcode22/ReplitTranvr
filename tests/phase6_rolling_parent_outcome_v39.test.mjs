@@ -54,3 +54,21 @@ test("mixed positive ACK and missing-day evidence retain primary custody and ind
   assert.equal(classifyP6ParentOutcome(lane,r),"ACKNOWLEDGED_NOT_PAID_RECEIPT");
  }
 });
+
+test("F042 manual-only conditional route is missing authorization, not verified idle or a paid ACK",()=>{
+ const r={...base,status:"BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS",acknowledgedGithubRunIds:[],conditionalManualOnlyCount:1};
+ assert.equal(classifyP6ParentOutcome("POST",r),"MISSING_EVIDENCE");
+ const writes=[],env={GITHUB_ACTIONS:"true",GITHUB_OUTPUT:"/tmp/mock-ci-output"};
+ assert.equal(writeP6ParentOutcome("POST",{...r,acknowledgedGithubChildCount:1,acknowledgedGithubRunIds:[12345]},env,(...args)=>writes.push(args)),"ACKNOWLEDGED_NOT_PAID_RECEIPT");
+ assert.equal(writes[0][1],"parent_disposition=ACKNOWLEDGED_NOT_PAID_RECEIPT\nparent_partial_missing_evidence=true\n");
+ for(const count of [-1,1.5,4097,"1"])assert.throws(()=>classifyP6ParentOutcome("POST",{...r,conditionalManualOnlyCount:count}),/HOLD/);
+});
+
+test("F042 exhausted restricted POST candidate read is missing evidence; partial ACK keeps its warning",()=>{
+ const r={...base,status:"BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS",acknowledgedGithubRunIds:[],candidateReadRetries:1,candidateReadUnavailable:1};
+ assert.equal(classifyP6ParentOutcome("POST",r),"MISSING_EVIDENCE");
+ const writes=[],env={GITHUB_ACTIONS:"true",GITHUB_OUTPUT:"/tmp/mock-ci-output"};
+ assert.equal(writeP6ParentOutcome("POST",{...r,acknowledgedGithubChildCount:1,acknowledgedGithubRunIds:[12345]},env,(...args)=>writes.push(args)),"ACKNOWLEDGED_NOT_PAID_RECEIPT");
+ assert.equal(writes[0][1],"parent_disposition=ACKNOWLEDGED_NOT_PAID_RECEIPT\nparent_partial_missing_evidence=true\n");
+ for(const patch of [{candidateReadRetries:5},{candidateReadUnavailable:13},{candidateReadUnavailable:-1},{candidateReadRetries:"1"}])assert.throws(()=>classifyP6ParentOutcome("POST",{...r,...patch}),/HOLD/);
+});

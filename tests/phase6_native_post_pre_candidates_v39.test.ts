@@ -149,7 +149,7 @@ describe("native POST candidate pages require exact signed SOURCE and later PRE 
 });
 
 
-import {buildP6DelegatedNativePostPacket,buildP6PostDayAppend,chooseP6NativePostWindowHints,readP6PostSourceQueryHints}
+import {buildP6DelegatedNativePostPacket,buildP6PostDayAppend,chooseP6NativePostWindowHints,readP6PostSourceQueryHints,inspectP6IndexedPostRequests}
  from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 import {executeP6PostProducerTick,admitP6NativePostProducer,isP6NativePostProducerTrigger} from "../scripts/v39_phase6_native_post_producer_v39.mjs";
 describe("prospective native POST physical request drafts",()=>{
@@ -171,11 +171,14 @@ describe("prospective native POST physical request drafts",()=>{
    privateSourceScope:sourceScope,privateSourceQueryBytes:Buffer.from(JSON.stringify(q)),privateSourceRegistrySha256:H("3"),
    privateSourceRegistryPath:"data-collection/phase5/frozen/source_synthetic_registry.json",privateIndexSha256:H("4"),
    privateReviewedFrameSha256:H("5"),privateCandidates:[candidate],
+   privateSourceQueryRetentionNotAfterUtc:"2027-02-12T00:00:00.000Z",privateDayIndexRetentionNotAfterUtc:"2027-02-12T00:00:00.000Z",
+   privateDayIndexValidUntilUtc:"2027-02-12T00:00:00.000Z",privateDayIndexExistingHardLatestUtc:"2027-02-10T05:00:00.000Z",
    privateDecisions:[{flightInstanceId:id,status:"VALID_ACTUAL_PRE_FOR_POST_REVIEW",pre,boundPreRetentionNotAfterUtc:"2027-02-10T15:00:00.000Z"}]};
   const policy={schema:"v39.phase6.native-post-physical-window-policy.v1",independentPostRequestGeometryApproved:true,
    manifestSha256:f.trust.manifestSha256,releaseSha256:f.trust.releaseSha256,rightsSha256:f.trust.rightsSha256,reviewedCodeSha:f.trust.reviewedCodeSha,
    reviewedCategoryBudgetSha256:H("6"),reviewedProviderPriceSha256:H("7"),reviewedFrameSha256:H("5"),reviewedProviderContractSha256:H("f"),
-   followupAfterPartitionEndSeconds:1800,dispatchWindowSeconds:1200,expectedApiUnitsPerGet:2};
+   followupAfterPartitionEndSeconds:1800,dispatchWindowSeconds:1200,expectedApiUnitsPerGet:2,
+   maximumPrivateRetentionHours:72,validUntilUtc:"2027-02-17T00:00:00.000Z"};
   const policyBytes=Buffer.from(JSON.stringify(policy));
   return {page,policy,trust:f.trust,policyBytes,expectedPolicySha256:h(policyBytes)};
  }
@@ -198,6 +201,32 @@ describe("prospective native POST physical request drafts",()=>{
  it("no draft if original PRE expiry cannot cover the prospective actual POST window",()=>{
   const f=draftFixture();f.page.privateDecisions[0].boundPreRetentionNotAfterUtc="2027-02-10T12:45:00.000Z";
   expect(proposeP6NativePostPhysicalWindow(f)).toMatchObject({status:"BOUND_PRE_EXPIRES_BEFORE_POST_DISPATCH_WINDOW",phase6PaidGo:false});
+ });
+ it("F042: a viable later anchor survives a preferred peer that cannot support existing signed routes",()=>{
+  const f=draftFixture(),first=f.page.privateCandidates[0],decision=f.page.privateDecisions[0];
+  const second={...first,flightInstanceId:"zz_synthetic_peer"};
+  f.page.privateCandidates=[first,second];f.page.pageCandidateCount=2;f.page.eligibleCount=2;
+  f.page.privateDecisions=[{...decision,boundPreRetentionNotAfterUtc:"2027-02-10T13:00:00.000Z"},
+   {...decision,flightInstanceId:second.flightInstanceId,pre:{...decision.pre,flightInstanceId:second.flightInstanceId},
+    boundPreRetentionNotAfterUtc:"2027-02-10T15:00:00.000Z"}];
+  f.page.privateDayIndexExistingHardLatestUtc="2027-02-10T15:00:00.000Z";
+  const chosen=proposeP6NativePostPhysicalWindow(f);
+  expect(chosen.status).toBe("ONE_UNSIGNED_NATIVE_POST_PHYSICAL_REQUEST");
+  expect(chosen.privateReviewedDraft.flightInstanceId).toBe(second.flightInstanceId);
+  expect(chosen.requestSha256).toBe(proposeP6NativePostPhysicalWindow(draftFixture()).requestSha256);
+  f.page.privateDayIndexExistingHardLatestUtc="2027-02-10T15:00:00.001Z";
+  expect(proposeP6NativePostPhysicalWindow(f).status).toBe("POST_RETENTION_OR_EXISTING_ROUTE_WINDOW_CONFLICT");
+  expect(JSON.stringify(chosen)).not.toContain(second.flightInstanceId);
+ });
+ it("F042: native draft requires the exact query/day lifetime and never relaxes a strict outcome boundary",()=>{
+  for(const field of ["privateSourceQueryRetentionNotAfterUtc","privateDayIndexRetentionNotAfterUtc","privateDayIndexValidUntilUtc"]){
+   const f=draftFixture();
+   f.page[field]="2027-02-10T12:50:00.000Z";
+   expect(proposeP6NativePostPhysicalWindow(f).status).toBe("POST_RETENTION_OR_EXISTING_ROUTE_WINDOW_CONFLICT");
+   delete f.page[field];expect(()=>proposeP6NativePostPhysicalWindow(f)).toThrow();
+  }
+  const f=draftFixture();delete f.page.privateDayIndexExistingHardLatestUtc;
+  expect(()=>proposeP6NativePostPhysicalWindow(f)).toThrow();
  });
  it("no draft for late windows, no actual PRE or altered protected frame/policy",()=>{
   const f=draftFixture();f.page.observedDbClockUtc="2027-02-10T12:30:00.000Z";
@@ -268,6 +297,19 @@ describe("prospective native POST physical request drafts",()=>{
   expect(again.status).toBe("POST_PHYSICAL_REQUEST_ALREADY_INDEXED_NO_REPLAY");
   expect(()=>buildP6PostDayAppend({...args,receipt:{...receipt,privateBytes:b.privatePacketBytes}})).toThrow("NO_INDEPENDENT_POST_PACKET_READBACK");
  });
+ it("S008/S038: shared indexed POST census excludes existing requests and rejects drift without another reader",()=>{
+  const f=signedFixture(),b=buildP6DelegatedNativePostPacket(f.args),raw=b.privatePacketBytes,review=b.privateWire.review;
+  expect(inspectP6IndexedPostRequests(f.args.currentDay,b.requestSha256).hit).toBeNull();
+  const e={lane:"POST",filePath:review.logicalPath,fileSha256:h(raw)};
+  const parsed=JSON.parse(f.raw.toString("utf8"));parsed.entries.push(e);
+  const current=f.current(Buffer.from(JSON.stringify(parsed)),undefined,undefined,raw);
+  const census=inspectP6IndexedPostRequests(current,b.requestSha256);
+  expect([...census.ids]).toEqual([b.requestSha256]);expect(census.hit).toEqual(e);
+  expect(()=>inspectP6IndexedPostRequests(f.current(Buffer.from(JSON.stringify({...parsed,entries:[...parsed.entries,e]})),undefined,undefined,raw),b.requestSha256))
+   .toThrow("EXISTING_POST_REQUEST_IDENTITY_DRIFT");
+  expect(()=>inspectP6IndexedPostRequests(f.current(Buffer.from(JSON.stringify(parsed)),undefined,undefined,Buffer.from("wrong bytes")),b.requestSha256))
+   .toThrow("POST_INDEX_BYTES_DRIFT");
+ });
  it("refuses unapproved keys and insufficient retention before any publication",()=>{
   const f=signedFixture();
   expect(()=>buildP6DelegatedNativePostPacket({...f.args,authority:{...f.args.authority,postReviewerKey:f.day.privateKey}})).toThrow("DELEGATION_RIGHTS_BUDGET_KEY_OR_SCOPE_DRIFT");
@@ -323,7 +365,8 @@ describe("T24-only native POST selection",()=>{
 describe("bounded actual PRE metadata scheduler",()=>{
  const at="2027-02-10T11:30:00.000Z",policy={followupAfterPartitionEndSeconds:1800,dispatchWindowSeconds:1200};
  const hint=(i:number,horizon="T-6h",icao="WSSS")=>({queryDigestSha256:h(String(i)),horizon,airportIcao:icao,runDayIndex:1,
-  fromUtc:"2027-02-10T11:00:00.000Z",toUtc:"2027-02-10T12:00:00.000Z",committedPreHintCount:10,latestBoundSourceExpiryUtc:"2027-02-10T15:00:00.000Z"});
+  fromUtc:"2027-02-10T11:00:00.000Z",toUtc:"2027-02-10T12:00:00.000Z",committedPreHintCount:10,latestBoundSourceExpiryUtc:"2027-02-10T15:00:00.000Z",
+  signedDayPostUpperBoundUtc:"2027-02-10T15:00:00.000Z",signedDayExistingHardLatestUtc:"2027-02-10T12:00:00.000Z"});
  it("one physical window with actual fallback from recent PRE horizons and an earlier T24",async()=>{
   const scan=chooseP6NativePostWindowHints([hint(1,"T-24h"),hint(2,"T-6h"),hint(3,"T-90m")],[],policy,at);
   expect(scan.dueWindowCount).toBe(1);expect(scan.privateWindows[0].hints[0].horizon).toBe("T-90m");
@@ -349,6 +392,23 @@ describe("bounded actual PRE metadata scheduler",()=>{
   expect(r).toMatchObject({attemptedQueries:1,verified:0,noEligible:1,sourceLifetimeInsufficient:2,phase6PaidGo:false});
   expect(calls).toBe(1);
   expect(()=>chooseP6NativePostWindowHints([expire(1,"T-6h","unknown")],[],policy,at)).toThrow("INVALID_UTC");
+ });
+ it("F042: signed-day expiry or existing-route conflicts cannot consume the bounded native planning slots",async()=>{
+  const impossible={...hint(1,"T-90m"),signedDayPostUpperBoundUtc:"2027-02-10T12:50:00.000Z"};
+  const conflicts={...hint(2,"T-6h"),signedDayExistingHardLatestUtc:"2027-02-10T15:00:00.001Z"};
+  const viable={...hint(3,"T-24h"),signedDayPostUpperBoundUtc:"2027-02-10T12:50:00.001Z",
+   signedDayExistingHardLatestUtc:"2027-02-10T12:50:00.001Z"};
+  const scan=chooseP6NativePostWindowHints([impossible,conflicts,viable],[],policy,at);
+  expect(scan.signedDayLifetimeInsufficient).toBe(2);expect(scan.dueWindowCount).toBe(1);
+  expect(scan.privateWindows[0].hints.map((x:any)=>x.queryDigestSha256)).toEqual([viable.queryDigestSha256]);
+  expect(JSON.stringify(scan)).not.toContain(viable.signedDayPostUpperBoundUtc);
+  const no=chooseP6NativePostWindowHints([impossible,conflicts],[],policy,at);
+  expect(no.dueWindowCount).toBe(0);expect(no.signedDayLifetimeInsufficient).toBe(2);
+  let calls=0;const out=await executeP6PostProducerTick(scan,async()=>{calls++;return {status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST",providerCalls:0,phase6PaidGo:false};});
+  expect(calls).toBe(1);expect(out.signedDayLifetimeInsufficient).toBe(2);expect(out.verified).toBe(0);
+  for(const k of ["signedDayPostUpperBoundUtc","signedDayExistingHardLatestUtc"]) {
+   expect(()=>chooseP6NativePostWindowHints([{...viable,[k]:undefined}],[],policy,at)).toThrow("INVALID_UTC");
+  }
  });
  it("unknown writer error aborts tick with no automatic retry, STOP gate requires approval before DB",async()=>{
   const scan=chooseP6NativePostWindowHints([hint(1),hint(2,"T-90m")],[],policy,at);let calls=0;

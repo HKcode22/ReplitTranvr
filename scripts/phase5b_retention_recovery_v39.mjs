@@ -71,7 +71,7 @@ function readStepRecords(log,step){
    exitAt=at;
   }
  }
- if(records.length!==2||exitAt===null||records.some(x=>x.at>exitAt)||records[0].at>records[1].at)
+ if(![2,3].includes(records.length)||exitAt===null||records.some(x=>x.at>exitAt)||records.some((x,i)=>i>0&&x.at<records[i-1].at))
   fail("RECEIPT_SET");
  return records;
 }
@@ -154,12 +154,17 @@ function verifyPrimaryHoldSkip(record){
   fail("PRIVATE_SKIP_RECEIPT");
 }
 
-function verifyPrivateCleanup(record,expectedSha,primaryObserved){
+function verifyPrivateCleanup(record,expectedSha,primaryObserved,primaryLate=false){
  const r=record.receipt,b=r?.before,a=r?.after;
- if(!exactKeys(r,["before","dueOperationalMetadataPackets","deadlineDueObservedAtInitialRead","providerCalls","backupOrPitrVerified","completeRetentionDeploymentVerified","phase6PaidGo","status","after","receipts","deadlineDueObservedDuringSweep","databaseWritesPossible","reviewedMainSha"])||
+ // Older exact-main receipts did not emit the readback flag. Current
+ // runtime does; do not mistake its new exact shape for unknown custody.
+ const fields=["before","dueOperationalMetadataPackets","deadlineDueObservedAtInitialRead","providerCalls","backupOrPitrVerified","completeRetentionDeploymentVerified","phase6PaidGo","status","after","receipts","deadlineDueObservedDuringSweep","databaseWritesPossible","reviewedMainSha"];
+ const hasReadback=Object.hasOwn(r??{},"deadlineDueObservedAtReadback");
+ if(hasReadback)fields.push("deadlineDueObservedAtReadback");
+ if(!exactKeys(r,fields)||(hasReadback&&typeof r.deadlineDueObservedAtReadback!=="boolean")||
     r.status!=="PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED"||r.reviewedMainSha!==expectedSha||
     r.providerCalls!==0||r.backupOrPitrVerified!==false||r.completeRetentionDeploymentVerified!==false||r.phase6PaidGo!==false||
-    r.databaseWritesPossible!==true||!Array.isArray(r.receipts)||r.receipts.length<1||r.receipts.length>4||
+    typeof r.databaseWritesPossible!=="boolean"||!Array.isArray(r.receipts)||r.receipts.length>4||
     [a,b].some(x=>!exactKeys(x,PRIVATE_STATUS)||PRIVATE_COUNTS.some(k=>!n(x[k]))||!n(x.claims)||x.claims>31||
      !n(x.dueOperationalMetadataPackets)||x.dueOperationalMetadataPackets>x.duePackets||
      x.expiredHeads>x.claims||x.expiredHeads>x.dueIndexes||x.deletionStopUnresolved!==false||
@@ -172,6 +177,16 @@ function verifyPrivateCleanup(record,expectedSha,primaryObserved){
  const initialHard=b.duePackets-b.dueOperationalMetadataPackets+b.dueIndexes;
  if(r.deadlineDueObservedAtInitialRead!==(initialHard>0)||
     typeof r.deadlineDueObservedDuringSweep!=="boolean")fail("DEADLINE_EVIDENCE");
+ // A positively reconciled late PRIMARY may be followed by an exact
+ // private zero-due census. This does not clear the primary incident.
+ if(r.receipts.length===0){
+  if(!primaryLate||r.databaseWritesPossible!==false||PRIVATE_COUNTS.some(k=>b[k]!==0)||
+     b.dueOperationalMetadataPackets!==0||r.deadlineDueObservedAtInitialRead!==false||
+     r.deadlineDueObservedDuringSweep!==false||r.deadlineDueObservedAtReadback===true||
+     PRIVATE_STATUS.some(k=>b[k]!==a[k]))fail("PRIVATE_NO_WORK_RECEIPT");
+  return;
+ }
+ if(r.databaseWritesPossible!==true)fail("PRIVATE_MUTATION_RECEIPT");
  const batchKeys=["runId","observedAtUtc","packets","indexRevisions","earlierIndexRevisionsRetired","claimsPreserved","remainingDuePackets","remainingExpiredHeads","hardDueAtSweep","commitAck","independentAggregateReceiptVerified"];
  const unique=new Set();let packets=0,indexes=0,early=0,previous=time(b.observedAtUtc),remaining=b.duePackets;
  for(const x of r.receipts){
@@ -187,7 +202,7 @@ function verifyPrivateCleanup(record,expectedSha,primaryObserved){
   previous=at;remaining=x.remainingDuePackets;
  }
  const hardDuring=r.receipts.some(x=>x.hardDueAtSweep>0),last=r.receipts.at(-1);
- if(r.deadlineDueObservedDuringSweep!==hardDuring||!(initialHard>0||hardDuring)||
+ if(r.deadlineDueObservedDuringSweep!==hardDuring||!(primaryLate||initialHard>0||hardDuring||r.deadlineDueObservedAtReadback===true)||
     r.receipts[0].hardDueAtSweep<initialHard)fail("DEADLINE_EVIDENCE");
  if(packets<b.duePackets||indexes-early<b.dueIndexes||last.remainingDuePackets!==0||last.remainingExpiredHeads!==0)
   fail("CLEANUP_ACCOUNTING");
@@ -201,13 +216,22 @@ export function verifyLatePrivateExpiryRecovery(run,jobs,log,expectedSha,now){
  const checked=Array.isArray(first?.receipts)&&first.receipts.length>0?
   verifyPrimaryCompletedWork(records[0],expectedSha,start):
   {observed:verifyPrimaryNoWork(records[0],expectedSha,start),late:false};
- if(checked.late){
-  // Primary cleanup was acknowledged but the private extension did not run.
-  // Allow only a fresh existing due-only sweep, not replay of the failed run.
-  verifyPrimaryHoldSkip(records[1]);
+ let skipped=false;
+ if(records.length===3){
+  // Current runtime emits this exact marker only after verified primary
+  // cleanup with a retained historical deadline HOLD and before a fresh,
+  // separately authorized private sweep. All receipt checks still apply.
+  const marker=records[1].receipt;
+  if(!checked.late||!exactKeys(marker,["status","providerCalls","phase6PaidGo"])||
+     marker.status!=="PRIMARY_DEADLINE_INCIDENT_RETAINED_PRIVATE_FRESH_DUE_ONLY_ALLOWED"||
+     marker.providerCalls!==0||marker.phase6PaidGo!==false)fail("PRIVATE_CONTINUATION_MARKER");
+  verifyPrivateCleanup(records[2],expectedSha,Math.max(checked.observed,records[1].at),true);
+ }else if(checked.late){
+  // Historical runtime stopped after the primary deadline incident.
+  verifyPrimaryHoldSkip(records[1]);skipped=true;
  }else verifyPrivateCleanup(records[1],expectedSha,checked.observed);
  return {priorRunId:run.id,primaryJobId:primary.id,phase7JobId:research.id,
   completedAtUtc:new Date(Math.min(time(primary.completed_at),time(research.completed_at))).toISOString(),
   cleanupReadbackVerified:true,deadlineIncidentPreserved:true,retentionDeadlineGuaranteed:false,
-  ...(checked.late?{privateExpirySkippedAfterPrimaryDeadlineIncident:true,fullRetentionCleanupVerified:false}:{})};
+  ...(skipped?{privateExpirySkippedAfterPrimaryDeadlineIncident:true,fullRetentionCleanupVerified:false}:{})};
 }

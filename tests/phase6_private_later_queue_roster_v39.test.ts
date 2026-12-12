@@ -264,3 +264,118 @@ it("S037 refuses to continue to another day when missing-day cleanup is unacknow
  await expect(readP6CurrentLaterQueueRosters(args)).rejects.toThrow("READ_SESSION_UNUSABLE_AFTER_ROLLBACK");
  expect(calls).toHaveLength(n);
 });
+
+describe("F033/S024 current planning reuses exact authenticated day registry bytes",()=>{
+ function seams(){
+  const f=fixture(),client={query:async()=>{throw Error("unexpected synthetic direct query");}};
+  const pins={expectedRunDayIndex:1,expectedIndexRevision:1,expectedIndexSha256:f.selector.indexSha256,
+   expectedExternalReviewEvidenceSha256:sha("e")};
+  const wire={review:{validUntilUtc:"2035-11-25T07:00:00.000Z",retentionNotAfterUtc:"2035-11-25T07:00:00.000Z"}};
+  const receipt={pins,wire,publicKeyPem:"fixture"};
+  const review=vi.spyOn(storedReview,"readP6StoredPrivateReviewOnce").mockResolvedValue(receipt as any);
+  const full=vi.spyOn(fullRegistry,"hydrateP6DayEpochFullRegistriesReadOnly").mockResolvedValue(f.index as any);
+  const hydrate=vi.spyOn(packetHydrator,"hydrateP5PrivateLaterPreFromPg16ReadOnly").mockResolvedValue(f.hydrated as any);
+  const args={client,trust:f.trust,policy:f.policy,runDayIndices:[1],selectionPurpose:"PRE_EXECUTION"};
+  return {f,receipt,review,full,hydrate,args,restore:()=>{review.mockRestore();full.mockRestore();hydrate.mockRestore();}};
+ }
+ it("reads the full signed day once, rechecks the live head and independently hydrates the exact shard",async()=>{
+  const x=seams();
+  try{
+   const out=await readP6CurrentLaterQueueRosters(x.args);
+   expect(out.hydratedShardCount).toBe(1);
+   expect(out.privateRosters[0].derivedCompatibilityRosterSha256).toBe(projectP6VerifiedLaterQueueRoster(x.f).derivedCompatibilityRosterSha256);
+   expect(out.databaseWrites).toBe(0);expect(out.queueClaims).toBe(0);
+   expect(x.full).toHaveBeenCalledTimes(1);
+   expect(x.hydrate).toHaveBeenCalledTimes(1);
+   expect(x.review).toHaveBeenCalledTimes(2);
+   expect(x.review.mock.calls.every(([arg])=>arg.selector.kind==="CURRENT_DAY")).toBe(true);
+   expect(x.review.mock.invocationCallOrder[1]).toBeLessThan(x.hydrate.mock.invocationCallOrder[0]);
+  }finally{x.restore();}
+ });
+ it("refuses a changed or expired head before shard hydration, and never emits the stale roster",async()=>{
+  const x=seams();
+  try{
+   x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce({...x.receipt,pins:{...x.receipt.pins,expectedIndexRevision:2}} as any);
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+   x.review.mockResolvedValueOnce(x.receipt as any).mockRejectedValueOnce(Error("HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"));
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
+   x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce({...x.receipt,wire:{...x.receipt.wire,review:{...x.receipt.wire.review,validUntilUtc:"2035-11-25T06:59:00.000Z"}}} as any);
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+   expect(x.full).toHaveBeenCalledTimes(3);
+   expect(x.hydrate).not.toHaveBeenCalled();
+  }finally{x.restore();}
+ });
+ function appended(x:ReturnType<typeof seams>){
+  const old=x.f.index,prev=old.privateParsedIndex,entry=prev.entries[1];
+  const later=JSON.parse(old.getFrozen(entry.filePath).toString("utf8"));
+  const addedPath="data-collection/phase5/frozen/later_ci_roster_appended.json";
+  const addedRegistry=Buffer.from(JSON.stringify({...later,shardIndex:2,entries:[
+   {...later.entries[0],filePath:"data-collection/phase5/frozen/ci_v39_cd_existing_t6_peer.json",
+    expectedFlightInstanceId:"leg:ci:cd:t6:002",expectedPacketSha256:sha("7")}]}));
+  const next={...prev,revision:2,previousIndexSha256:old.redactedSummary.indexSha256,
+   entries:[...prev.entries,{...entry,shardIndex:2,filePath:addedPath,fileSha256:hash(addedRegistry)}]};
+  const raw=Buffer.from(JSON.stringify(next)),digest=hash(raw);
+  const index={...old,privateParsedIndex:next,privateCurrentIndexBytes:raw,privatePreviousIndexBytes:old.privateCurrentIndexBytes,
+   redactedSummary:{...old.redactedSummary,indexRevision:2,indexSha256:digest},
+   getFrozen:(p:string)=>p===addedPath?addedRegistry:old.getFrozen(p)};
+  const receipt={...x.receipt,pins:{...x.receipt.pins,expectedIndexRevision:2,expectedIndexSha256:digest}};
+  return {index,receipt,digest};
+ }
+ it.each(["PRE_EXECUTION","ENROLLMENT"])("F026: %s keeps an unchanged selected shard under a freshly authenticated appended head",async selectionPurpose=>{
+  const x=seams(),a=appended(x);
+  try{
+   x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce(a.receipt as any);
+   x.full.mockResolvedValueOnce(x.f.index as any).mockResolvedValueOnce(a.index as any);
+   const out=await readP6CurrentLaterQueueRosters({...x.args,selectionPurpose});
+   expect(out.hydratedShardCount).toBe(1);
+   expect(out.privateRosters[0]).toMatchObject({revision:2,signedIndexSha256:a.digest,shard:1,
+    signedLaterRegistrySha256:x.f.selector.laterRegistrySha256,
+    derivedCompatibilityRosterSha256:projectP6VerifiedLaterQueueRoster(x.f).derivedCompatibilityRosterSha256});
+   expect(x.review).toHaveBeenCalledTimes(2);expect(x.full).toHaveBeenCalledTimes(2);expect(x.hydrate).toHaveBeenCalledTimes(1);
+   expect(out.databaseWrites).toBe(0);expect(out.queueClaims).toBe(0);
+  }finally{x.restore();}
+ });
+ it("F026: a newer head must retain the complete previous signed prefix and nonregressing clock",async()=>{
+  const x=seams(),a=appended(x);
+  try{
+   const changed={...a.index.privateParsedIndex,entries:a.index.privateParsedIndex.entries.map((e,i)=>
+    i===1?{...e,reviewEvidenceSha256:sha("8")}:e)};
+   const changedRaw=Buffer.from(JSON.stringify(changed)),changedSha=hash(changedRaw);
+   const changedIndex={...a.index,privateParsedIndex:changed,privateCurrentIndexBytes:changedRaw,
+    redactedSummary:{...a.index.redactedSummary,indexSha256:changedSha}};
+   x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce({...a.receipt,pins:{...a.receipt.pins,expectedIndexSha256:changedSha}} as any);
+   x.full.mockResolvedValueOnce(x.f.index as any).mockResolvedValueOnce(changedIndex as any);
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+   x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce(a.receipt as any);
+   x.full.mockResolvedValueOnce(x.f.index as any).mockResolvedValueOnce({...a.index,
+    redactedSummary:{...a.index.redactedSummary,observedDbClockUtc:"2035-11-25T05:57:59.999Z"}} as any);
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+   expect(x.hydrate).not.toHaveBeenCalled();
+  }finally{x.restore();}
+ });
+ it("falls back to a full fresh current-day read on a slow planning batch, not a new stale-cache hold",async()=>{
+  const x=seams();
+  // Make only the first real planning hydration consume cache age.
+  // The fallback invokes the same original full reader again.
+  const mono=vi.spyOn(performance,"now").mockReturnValue(0);
+  x.full.mockImplementationOnce(async()=>{mono.mockReturnValue(30000);return x.f.index as any;});
+  try{
+   const out=await readP6CurrentLaterQueueRosters(x.args);
+   expect(out.hydratedShardCount).toBe(1);
+   expect(x.full).toHaveBeenCalledTimes(2);
+   expect(x.review).toHaveBeenCalledTimes(2);
+   expect(x.hydrate).toHaveBeenCalledTimes(1);
+  }finally{mono.mockRestore();x.restore();}
+ });
+ it("does not reuse a previous hydration when the independently checked packet clock or bytes fail",async()=>{
+  const x=seams();
+  try{
+   x.hydrate.mockResolvedValueOnce({...x.f.hydrated,observedDbClockUtc:"2035-11-25T06:00:00.000Z"} as any);
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("SHARD_CLOCK_EXPIRED_OR_DRIFTED");
+   expect(x.review).toHaveBeenCalledTimes(2);
+   x.f.hydrated.verified.entries[0].bytes=Buffer.from("changed");
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("PACKET_BYTES_OUTSIDE_SIGNED_REGISTRY");
+   expect(x.review).toHaveBeenCalledTimes(4);
+  }finally{x.restore();}
+ });
+});

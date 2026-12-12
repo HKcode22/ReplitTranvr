@@ -139,6 +139,21 @@ function selectP6PostPreCandidatePage({index,selector,trust,sourceScope,t24Curre
   ...(conditional?{nativeCandidatesExcludedFromConditionalCount:by.size}:{conditionalCandidatesExcludedFromNativeCount:conditionalSeen.size}),
   providerCalls:0,databaseWrites:0,phase6PaidGo:false},page);
 }
+/** Existing immutable POST request census from an already authenticated day.
+ * Shared with the publisher; no database read, approval, or new cache. */
+export function inspectP6IndexedPostRequests(x,requestSha){
+ const entries=x.index.privateParsedIndex.entries,ids=new Set();let hit=null;
+ for(const e of entries.filter(e=>e.lane==="POST")){
+  const b=x.index.getFrozen(e.filePath);
+  if(!Buffer.isBuffer(b)||hash(b)!==e.fileSha256)throw Error("HOLD_P6_NATIVE_POST_PUBLISH_POST_INDEX_BYTES_DRIFT");
+  const p=JSON.parse(b.toString("utf8")),d=p?.reviewed?.requestSha256;
+  if(p.schema!=="v39.phase5.github-future-post-reviewed-release.v1"||!H.test(d??"")||ids.has(d))
+    throw Error("HOLD_P6_NATIVE_POST_PUBLISH_EXISTING_POST_REQUEST_IDENTITY_DRIFT");
+  ids.add(d);if(d===requestSha)hit=e;
+ }
+ return {ids,hit};
+}
+
 /** Actual restricted clients, current independently signed day + source query,
  * original native source partition validator, then actual V0083 DB read.
  * The cursor and all flight/native/permit material stay private. */
@@ -200,10 +215,18 @@ async function readP6ActualPostPreCandidatePage({readerClient,sourcePool,trust,s
   privateSourceScope:{value:sourceScope,enumerable:false},
   privateReviewedFrameSha256:{value:policy.reviewedFrameSha256,enumerable:false},
   privateSourceQueryRetentionNotAfterUtc:{value:signed.wire.review.retentionNotAfterUtc,enumerable:false},
+  // The same authenticated day review also bounds any prospective POST append.
+  // Keep its immutable clock limits private, tied to privateIndexSha256.
+  privateDayIndexRetentionNotAfterUtc:{value:day.wire.review.retentionNotAfterUtc,enumerable:false},
+  privateDayIndexValidUntilUtc:{value:day.wire.review.validUntilUtc,enumerable:false},
+  privateDayIndexExistingHardLatestUtc:{value:new Date(Math.max(...index.privateParsedIndex.entries.map(e=>utc(e.hardLatestUtc)))).toISOString(),enumerable:false},
   privateSourceQueryBytes:{value:Buffer.from(receipt.privateBytes),enumerable:false},
   privateSourceRegistryPath:{value:selected.entry.filePath,enumerable:false},
   privateSourceRegistrySha256:{value:selected.entry.fileSha256,enumerable:false},
   privateIndexSha256:{value:exact.indexSha256,enumerable:false},
+  // Native planning consumes the exact same signed registry census, rather
+  // than fetching and authenticating the full day once before this read.
+  ...(conditional?{}:{privateIndexedPostRequestSha256s:{value:Object.freeze([...inspectP6IndexedPostRequests({index},null).ids]),enumerable:false}}),
   privateNextCursor:{value:page.remainingAfterPageCount?page.privateCandidates.at(-1).flightInstanceId:null,enumerable:false}
  }));
 }
@@ -239,6 +262,7 @@ export function proposeP6NativePostPhysicalWindow({page,policyBytes,expectedPoli
     !Number.isSafeInteger(policy.followupAfterPartitionEndSeconds)||policy.followupAfterPartitionEndSeconds<0||
     !Number.isSafeInteger(policy.dispatchWindowSeconds)||policy.dispatchWindowSeconds<1||policy.dispatchWindowSeconds>1800||
     policy.followupAfterPartitionEndSeconds+policy.dispatchWindowSeconds>48*3600||
+    !Number.isSafeInteger(policy.maximumPrivateRetentionHours)||policy.maximumPrivateRetentionHours<1||policy.maximumPrivateRetentionHours>168||
     policy.expectedApiUnitsPerGet!==2)hold("PHYSICAL_WINDOW_POLICY_DRIFT");
  const q=JSON.parse(page.privateSourceQueryBytes.toString("utf8")),p=q.plan,a=p?.acquisition;
  if(q.queryDigestSha256!==s.queryDigestSha256||q.manifestSha256!==s.manifestSha256||
@@ -288,8 +312,21 @@ export function proposeP6NativePostPhysicalWindow({page,policyBytes,expectedPoli
  if(!eligible.length)return Object.freeze({...base,status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST"});
  const surviving=eligible.filter(x=>x.expires>utc(end));
  if(!surviving.length)return Object.freeze({...base,status:"BOUND_PRE_EXPIRES_BEFORE_POST_DISPATCH_WINDOW"});
- surviving.sort((x,y)=>x.c.flightInstanceId<y.c.flightInstanceId?-1:x.c.flightInstanceId>y.c.flightInstanceId?1:0);
- const {c,pre,expires}=surviving[0];
+ // An anchor may survive its own outcome but not support the immutable
+ // existing peer routes. Use the exact signed day/query bounds already
+ // authenticated by the candidate reader, not the maximum hint across
+ // unrelated originals. This is only a necessary-condition screen.
+ const sharedUpper=Math.min(utc(page.privateSourceQueryRetentionNotAfterUtc),
+  utc(page.privateDayIndexRetentionNotAfterUtc),utc(page.privateDayIndexValidUntilUtc),
+  utc(policy.validUntilUtc),now+policy.maximumPrivateRetentionHours*3600000);
+ const existingLatest=utc(page.privateDayIndexExistingHardLatestUtc);
+ const viable=surviving.filter(x=>Math.min(sharedUpper,x.expires)>utc(end)&&Math.min(sharedUpper,x.expires)>=existingLatest);
+ if(!viable.length)return Object.freeze({...base,status:"POST_RETENTION_OR_EXISTING_ROUTE_WINDOW_CONFLICT"});
+ // Prefer the greatest actual lawful remaining anchor life; use the
+ // existing stable identity ordering only for ties. Request identity is
+ // unchanged, and the authoritative fresh builder/anchor checks remain.
+ viable.sort((x,y)=>y.expires-x.expires||(x.c.flightInstanceId<y.c.flightInstanceId?-1:x.c.flightInstanceId>y.c.flightInstanceId?1:0));
+ const {c,pre,expires}=viable[0];
  const context={schema:"v39.phase6.unsigned-native-post-request-evidence.v1",requestSha256,policySha256:expectedPolicySha256,
   sourceRegistrySha256:page.privateSourceRegistrySha256,sourceQueryDigestSha256:s.queryDigestSha256,
   sourceIndexSha256:page.privateIndexSha256,observedDbClockUtc:page.observedDbClockUtc,anchorPre:pre,

@@ -212,11 +212,15 @@ async function readInTx(c:DB,t:P7ReviewTrust,selectors:readonly P7StoredSelector
  if(!Array.isArray(z.rows)||z.rowCount!==z.rows.length||z.rows.length>selectors.length||
   z.rows.some((v:any)=>!paths.includes(v.logical_path))||new Set(z.rows.map((v:any)=>v.logical_path)).size!==z.rows.length)hold("EXACT_REVIEW_ROW_COUNT");
  if(!availableStandalone&&z.rowCount!==selectors.length)hold("MISSING_EXACT_REVIEW_NO_FALLBACK");
- const results=new Map<string,P7StoredWire>();
+ // The full row census above already proves uniqueness and scope.
+ // Reuse that authenticated lookup rather than rescan the entire page for
+ // each selector. Retain only the signed expiry authenticated below.
+ const byPath=new Map<string,any>(z.rows.map((v:any)=>[v.logical_path,v]));
+ const results=new Map<string,{wire:P7StoredWire;validUntilUtc:string}>();
  for(let i=0;i<selectors.length;i++){
-  const hits=z.rows.filter((v:any)=>v.logical_path===paths[i]),v=hits[0],s=selectors[i];
-  if(availableStandalone&&hits.length===0)continue;
-  if(hits.length!==1||v.kind!==(s.kind==="POST_RECOVERY"?"PHASE7_RECOVERY_RECEIPT":"PHASE7_SIGNED_REVIEW")||v.run_day_index!==s.runDayIndex||v.shard_index!==1||
+  const v=byPath.get(paths[i]),s=selectors[i];
+  if(availableStandalone&&!v)continue;
+  if(!v||v.kind!==(s.kind==="POST_RECOVERY"?"PHASE7_RECOVERY_RECEIPT":"PHASE7_SIGNED_REVIEW")||v.run_day_index!==s.runDayIndex||v.shard_index!==1||
      v.reviewed_code_sha!==(e.V39_P5_APPROVED_CODE_SHA||e.V39_P5_POST_APPROVED_CODE_SHA)||v.manifest_sha256!==e.V39_P5_MANIFEST_SHA256||v.rights_sha256!==e.V39_P5_RIGHTS_SHA256||
      v.review_wire_bytes!==null)hold("ROW_SCOPE");
   if(availableStandalone&&at(iso(v.retention_not_after_utc))<=at(clock)){
@@ -238,7 +242,7 @@ async function readInTx(c:DB,t:P7ReviewTrust,selectors:readonly P7StoredSelector
     v2.external_review_sha256!==f.contentSha256||iso(v2.externally_reviewed_at_utc)!==w.reviewedAtUtc||iso(v2.retention_not_after_utc)!==f.until||
     at(iso(v2.committed_at_utc))<at(w.reviewedAtUtc)||at(iso(v2.committed_at_utc))>at(clock)||at(clock)>=at(f.until))hold("RECOVERY_FENCE_DRIFT");
   }
-  results.set(s.scopeSha256,w.wire);
+  results.set(s.scopeSha256,{wire:w.wire,validUntilUtc:w.validUntilUtc});
  }
  if(!availableStandalone&&results.size!==selectors.length)hold("DUPLICATE_SCOPE");
  return results;
@@ -250,10 +254,21 @@ async function readStoredReviews(c:DB,t:P7ReviewTrust,selectors:readonly P7Store
  return withP6DayEpochReadSnapshot(c,"review",async()=>{
   const now=await readP6DayEpochRestrictedReaderClock(c,t.expectedReaderSessionLogin);
   await checkInstalled(c);
-  const wires=await readInTx(c,t,selectors,now,availableStandalone);
+  const verified=await readInTx(c,t,selectors,now,availableStandalone);
   const end=await readP6DayEpochRestrictedReaderClock(c,t.expectedReaderSessionLogin);
   if(at(end)<at(now)||at(end)-at(now)>120000)hold("REVIEW_SNAPSHOT_CLOCK");
-  for(const s of selectors){const w=wires.get(s.scopeSha256);if(w!==undefined||!availableStandalone)verifyStoredReview(t,s,w,end);}
+  const wires=new Map<string,P7StoredWire>();
+  for(const s of selectors){
+   const row=verified.get(s.scopeSha256);
+   // Only the availability reader may omit a review. Initial verification
+   // authenticated its signatures, exact task and DB-row expiry; the same
+   // read-only snapshot cannot change those bytes. An elapsed signed clock
+   // is local to that task, not a failure of another still-live review.
+   // Never catch a signature, role, scope or other verification failure.
+   if(availableStandalone&&(!row||at(end)>=at(row.validUntilUtc)))continue;
+   const w=verifyStoredReview(t,s,row?.wire,end);
+   wires.set(s.scopeSha256,w.wire);
+  }
   return wires;
  },hold);
 }
