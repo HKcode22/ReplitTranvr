@@ -136,31 +136,31 @@ export function matchP5ConditionalStage14Members(
 export async function readP5BoundConditionalServiceReview(pool:P5EReadOnlyPgPool,s:ReviewScope){
  return readBound(pool,s,false);
 }
+/** Bounded exact feature-page compilation only. Both identity inventory
+ * and signed review retain whole-original integrity, member/ambiguity,
+ * source clock and reference screens. A selected ID grants no authority. */
+function exactRequestedFeatureIds(s:Pick<ReviewScope,"externalContentUseReviewSha256">,ids?:readonly string[]):ReadonlySet<string>|undefined{
+ if(ids===undefined)return undefined;
+ if(!Array.isArray(ids)||ids.length<1||ids.length>96||
+  !SHA.test(s.externalContentUseReviewSha256??"")||
+  [...ids].some(id=>typeof id!=="string"||!/^leg:g5a:[a-f0-9]{64}$/.test(id))||
+  new Set(ids).size!==ids.length)hold("EXACT_FEATURE_PAGE_SCOPE");
+ return new Set(ids);
+}
 /** Runtime-only entry: the caller has verified signed SOURCE packet bytes and
  * an actual committed-query audit. Derive decoded-body digest from the exact
  * existing immutable binding, not from the body to be verified. */
 export async function readP5SignedConditionalServiceReview(pool:P5EReadOnlyPgPool,s:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string},reviewedT24Receipts?:readonly P5Stage24ReviewedT24Receipt[],requestedFeatureFlightIds?:readonly string[]){
  if(!s.expectedServiceWindowStartUtc||!s.expectedServiceWindowEndUtc||ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc))hold("SIGNED_SOURCE_WINDOW_REQUIRED");
- // Bounded exact page compilation only. All original/member/ambiguity,
- // policy, source clocks and reference checks still cover the original.
- // A caller-selected flight ID never grants eligibility or signing authority.
- let featureIds:ReadonlySet<string>|undefined;
- if(requestedFeatureFlightIds!==undefined){
-  if(!Array.isArray(requestedFeatureFlightIds)||requestedFeatureFlightIds.length<1||requestedFeatureFlightIds.length>96||
-   !SHA.test(s.externalContentUseReviewSha256??"")||
-   [...requestedFeatureFlightIds].some(id=>typeof id!=="string"||!/^leg:g5a:[a-f0-9]{64}$/.test(id))||
-   new Set(requestedFeatureFlightIds).size!==requestedFeatureFlightIds.length)hold("EXACT_FEATURE_PAGE_SCOPE");
-  featureIds=new Set(requestedFeatureFlightIds);
- }
- return readBound(pool,s,true,undefined,reviewedT24Receipts===undefined?undefined:{mode:"REVIEWED_T24_REFERENCES",receipts:reviewedT24Receipts},featureIds);
+ return readBound(pool,s,true,undefined,reviewedT24Receipts===undefined?undefined:{mode:"REVIEWED_T24_REFERENCES",receipts:reviewedT24Receipts},exactRequestedFeatureIds(s,requestedFeatureFlightIds));
 }
 /** Bounded unsigned discovery only. A changed current schedule cannot erase
  * the service before actual original T24 custody/witness lookup. Source
  * integrity, original signed frame, identity and retention remain required;
  * no cutoff/staleness eligibility or PRE permit follows from this result. */
-export async function readP5ConditionalLaterIdentityInventory(pool:P5EReadOnlyPgPool,s:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string}){
+export async function readP5ConditionalLaterIdentityInventory(pool:P5EReadOnlyPgPool,s:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string},requestedFeatureFlightIds?:readonly string[]){
  if(!["T-6h","T-90m"].includes(s?.source?.horizon)||!s.expectedServiceWindowStartUtc||!s.expectedServiceWindowEndUtc||ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc))hold("LATER_IDENTITY_INVENTORY_SCOPE");
- return readBound(pool,s,true,undefined,{mode:"IDENTITY_ONLY"});
+ return readBound(pool,s,true,undefined,{mode:"IDENTITY_ONLY"},exactRequestedFeatureIds(s,requestedFeatureFlightIds));
 }
 export type P5SignedConditionalFeatureReadScope=Omit<ReviewScope,"expectedDecodedBodySha256"|"externalContentUseReviewSha256">&{
  expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string;externalContentUseReviewSha256:string;

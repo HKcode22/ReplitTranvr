@@ -22,7 +22,7 @@ import {verifyP5ConditionalQueuePacket} from "../server/lib/disruption/phase5Con
 import {verifyP5CdFrozenRoster,type P5CdFrozenRoster} from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
 import {readP5CdConditionalPreScope} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import type {P5Stage14SingleFlightPrePermit} from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
-import {prepareP5BoundConditionalServiceReview as prepare,readP5BoundConditionalServiceReview as read,readP5SignedConditionalServiceReview as readSigned,matchP5ConditionalStage14Members as match} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
+import {prepareP5BoundConditionalServiceReview as prepare,readP5BoundConditionalServiceReview as read,readP5SignedConditionalServiceReview as readSigned,readP5ConditionalLaterIdentityInventory as readInventory,matchP5ConditionalStage14Members as match} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
 const h=(c:string)=>c.repeat(64),t=(s:string)=>"2035-11-25T"+s+":00.000Z";
 function fixture(additionalDepartures:Record<string,unknown>[]=[]) {
  const manifest=createHash("sha256").update("synthetic manifest").digest("hex"),rights=createHash("sha256").update("synthetic rights review").digest("hex");
@@ -170,6 +170,25 @@ describe("source-bound conditional service preparation",()=>{
   const corrupted=makePool(t("05:04"),true);
   await expect(readSigned(corrupted.pool,input,undefined,[first])).rejects.toThrow("MEMBER_CUSTODY");
   expect(corrupted.calls.at(-1)).toBe("ROLLBACK");
+  // Later witness discovery also uses the exact page without turning an
+  // unsigned identity inventory into a timing or scientific review.
+  const inventoryFull=await readInventory(makePool().pool,input);
+  const inventoryDb=makePool(),inventory=await readInventory(inventoryDb.pool,input,[second]);
+  expect(inventory.report.predictionTimingReviewed).toBe(false);
+  expect(inventory.report.initialTimingScreen).toBeNull();
+  expect(inventory.memberReview.privateReviewProposals).toEqual(inventoryFull.memberReview.privateReviewProposals);
+  expect(inventory.memberReview.privateReviewProposals.every(x=>x.forecastReferenceEvidence==="PENDING_T24_REVIEW")).toBe(true);
+  expect(inventory.privateFeatureDrafts).toEqual(inventoryFull.privateFeatureDrafts.filter(d=>d.flightInstanceId===second));
+  expect(inventory.conditionalFeatureReview).toMatchObject({predictionTimingReviewed:false,requestedFeatureCount:1,compiledBeforeFinalClockCount:1,featureDraftCount:1,actualPreIssued:false});
+  expect(inventoryDb.calls.filter(sql=>sql.includes("SELECT r.raw_payload"))).toHaveLength(1);
+  expect(inventoryDb.calls.filter(sql=>sql.includes("FROM clean.flight_population"))).toHaveLength(1);
+  expect(JSON.stringify(inventory)).not.toContain(second);
+  const invalidInventory=makePool();
+  await expect(readInventory(invalidInventory.pool,input,[second,second])).rejects.toThrow("EXACT_FEATURE_PAGE_SCOPE");
+  expect(invalidInventory.connects()).toBe(0);
+  const corruptInventory=makePool(t("05:04"),true);
+  await expect(readInventory(corruptInventory.pool,input,[first])).rejects.toThrow("MEMBER_CUSTODY");
+  expect(corruptInventory.calls.at(-1)).toBe("ROLLBACK");
  });
  it("rejects wrong response, body, rights, day, request scope, and late binding",()=>{
   const {scope,o,r}=fixture();
@@ -310,7 +329,9 @@ describe("source-bound conditional service preparation",()=>{
     if(sql.includes("clock_timestamp()"))return {rowCount:1,rows:[{db:"neondb",actor:"phase6_private_frozen_reader_v39",login:"phase6_private_reader_login_ci_later",ro:"on",replica:false,version:160010,db_now:t("05:04"),index_select:true,index_insert:false,index_update:false,index_delete:false,packet_select:true,packet_insert:false,packet_update:false,packet_delete:false,login_enabled:true,login_superuser:false,login_createrole:false,login_bypassrls:false,group_login:false,group_superuser:false,group_bypassrls:false}]};
     return {rowCount:0,rows:[]};
    }}};
-  const preRead=(partial=false)=>({connect:async()=>({release(){},query:async(sql:string)=>{
+  const preRead=(partial=false,calls:string[]=[],failSettings=false)=>({connect:async()=>({release(){},query:async(sql:string)=>{
+   calls.push(sql);
+   if(failSettings&&sql.startsWith("SET LOCAL"))throw Error("synthetic witness setup acknowledgement lost");
    if(sql.includes("current_database()"))return {rowCount:1,rows:[{db:"neondb",actor:"phase5_fids_pre_writer_prod_20261107",login:"phase5_p30_pre_login_20261107",ro:"on",replica:false,version:160010,now:t("05:04")}]};
    if(sql.includes("SELECT flight_instance_id,id::text")&&partial)return {rowCount:1,rows:[{flight_instance_id:id,snapshot_id:"1"}]};
    return {rowCount:0,rows:[]};
@@ -321,7 +342,13 @@ describe("source-bound conditional service preparation",()=>{
   // Exact scope rejection must occur before any custody or PRE read.
   await expect(readP6ConditionalLaterT24EvidencePage(actual.pool,preRead(),proofScope,[id,id],laterScope,custody)).rejects.toThrow(/CONDITIONAL_EXACT_SCOPE/);
   await expect(readP6ConditionalLaterT24EvidencePage(actual.pool,preRead(),proofScope,[id],{...laterScope,expectedProtocolSha256:h("9")},custody)).rejects.toThrow(/CONDITIONAL_EXACT_SCOPE/);
-  const absent=await readP6ConditionalLaterT24EvidencePage(actual.pool,preRead(),proofScope,[id],laterScope,custody);
+  const witnessCalls:string[]=[];
+  const absent=await readP6ConditionalLaterT24EvidencePage(actual.pool,preRead(false,witnessCalls),proofScope,[id],laterScope,custody);
+  expect(witnessCalls.filter(sql=>sql.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='10000ms'; SET LOCAL lock_timeout='2000ms'"]);
+  expect(witnessCalls.filter(sql=>sql==="ROLLBACK")).toHaveLength(1);
+  const failedSetup:string[]=[];
+  await expect(readP6ConditionalLaterT24EvidencePage(actual.pool,preRead(false,failedSetup,true),proofScope,[id],laterScope,custody)).rejects.toThrow("synthetic witness setup acknowledgement lost");
+  expect(failedSetup).toEqual(["BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY","SET LOCAL statement_timeout='10000ms'; SET LOCAL lock_timeout='2000ms'","ROLLBACK"]);
   expect(absent.privateDecisions[0].status).toBe("T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED");
   expect(absent.standaloneLaterAuthorized).toBe(false);
   expect(absent.privateCustodyAbsentCount).toBe(1);

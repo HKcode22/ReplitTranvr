@@ -150,8 +150,9 @@ async function readP6ExactSelectedLaterT24Evidence(pool:Pick<Pool,"connect">,sel
   // The server can start a transaction before the BEGIN acknowledgement
   // is lost. Reconcile on this exact session before returning it to a pool.
   begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  await c.query("SET LOCAL statement_timeout='10000ms'");
-  await c.query("SET LOCAL lock_timeout='2000ms'");
+  // Both fixed transaction-local settings in one existing-style PG query.
+  // Failure retains the same-session rollback and discard handling below.
+  await c.query("SET LOCAL statement_timeout='10000ms'; SET LOCAL lock_timeout='2000ms'");
   let now:number;
   if(conditionalMetadataReaderLogin!==undefined){
    if(ids.some(id=>!/^leg:g5a:[a-f0-9]{64}$/.test(id)))return hold("CONDITIONAL_METADATA_IDENTITY_SCOPE");
@@ -357,7 +358,9 @@ export async function readP6ConditionalLaterT24EvidencePage(
     t.manifestSha256!==q.manifestSha256||t.rightsSha256!==q.rightsReviewSha256||t.releaseSha256!==q.reviewedReleaseSha256||
     t.expectedFrameSha256!==scope.expectedFrameSha256||t.expectedConfigSha256!==scope.expectedConfigSha256||t.expectedSelectedTVersion!==scope.expectedSelectedTVersion)))
   return hold("CONDITIONAL_EXACT_SCOPE");
- const actual=await readP5ConditionalLaterIdentityInventory(sourcePool,sourceScope);
+ // Only this exact page consumes feature drafts; the reader still checks
+ // every original member for custody, identity ambiguity and source clocks.
+ const actual=await readP5ConditionalLaterIdentityInventory(sourcePool,sourceScope,requestedFlightInstanceIds);
  const members=new Map(actual.memberReview.privateReviewProposals.map(p=>[p.flightInstanceId,p]));
  const drafts=new Set(actual.privateFeatureDrafts.map(p=>p.flightInstanceId));
  if(actual.report.predictionTimingReviewed!==false||members.size!==actual.memberReview.privateReviewProposals.length||drafts.size!==actual.privateFeatureDrafts.length||
