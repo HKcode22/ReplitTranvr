@@ -105,25 +105,39 @@ type Queryer={query:(sql:string,args?:unknown[])=>Promise<{rows:any[];rowCount?:
 export async function executeP6PrivateEnrollmentBatch(db:Queryer,packets:ReturnType<typeof selectP6PrivateEnrollmentPackets>["packets"]){
  if(packets.length>384)hold("UNBOUNDED_BATCH");
  const start=performance.now();let added=0,existing=0,expired=0,processed=0,lastClock=-Infinity;
- async function readClock(){
-  const r=await db.query("SELECT clock_timestamp() AS now");
-  const raw=r.rows[0]?.now,now=raw instanceof Date?raw.getTime():typeof raw==="string"?Date.parse(raw):NaN;
-  if(r.rows.length!==1||!Number.isFinite(now))hold("MISSING_DATABASE_CLOCK");
+ function observeClock(raw:unknown){
+  const now=raw instanceof Date?raw.getTime():typeof raw==="string"?Date.parse(raw):NaN;
+  if(!Number.isFinite(now))hold("MISSING_DATABASE_CLOCK");
   if(now<lastClock)hold("DATABASE_CLOCK_REGRESSED");
   lastClock=now;return now;
+ }
+ async function readClock(){
+  const r=await db.query("SELECT clock_timestamp() AS now");
+  if(r.rows.length!==1)hold("MISSING_DATABASE_CLOCK");
+  return observeClock(r.rows[0]?.now);
  }
  for(const {entry,cutoff} of packets){
   // A clean time bound is an ordinary deferred suffix, not an ambiguous
   // commit. Unknown SQL results still throw and halt immediately.
   if(performance.now()-start>=120000)break;
   processed++;
-  const now=await readClock();
-  if(now+2000>=cutoff){expired++;continue;}
-  // One autocommit SQL function call; unknown ACK stops immediately.
-  // A later exact restart is safe because V0100 checks every stored binding.
+  if(!Number.isSafeInteger(cutoff)||!Number.isFinite(new Date(cutoff).getTime()))hold("MISSING_EXACT_CUTOFF");
+  // The clock gate and existing V0100/V0114 ENSURE execute in one
+  // autocommit statement. PostgreSQL CASE must not evaluate the volatile
+  // registration subquery for a regressed clock or elapsed margin. No
+  // direct queue access, SQL function change or new privilege. Preserve
+  // the exact original registration and its own in-transaction cutoff.
+  // Keep bigint task IDs textual inside JSON to avoid JS rounding.
   const registration=makeP5CdReviewedSourceRegistrationCall(entry.permit,entry.packetSha256,"ENSURE");
+  const previous="$"+(registration.args.length+1)+"::timestamptz";
+  const deadline="$"+(registration.args.length+2)+"::timestamptz";
+  const sql="WITH enrollment_clock AS MATERIALIZED (SELECT clock_timestamp() AS now) "+
+   "SELECT now,CASE WHEN ("+previous+" IS NULL OR now >= "+previous+") "+
+   "AND now < "+deadline+" - interval '2 seconds' THEN "+
+   "(SELECT jsonb_agg(jsonb_build_object('task_id',r.task_id::text,'newly_registered',r.newly_registered)) FROM ("+
+   registration.sql+") r) ELSE NULL END AS registration FROM enrollment_clock";
   let q:Awaited<ReturnType<Queryer["query"]>>;
-  try{q=await db.query(registration.sql,registration.args);}
+  try{q=await db.query(sql,[...registration.args,Number.isFinite(lastClock)?new Date(lastClock).toISOString():null,new Date(cutoff).toISOString()]);}
   catch(e){
    // V0091 and the witnessed V0114 registration overload raise this
    // exact server exception before inserting a new task. This statement
@@ -137,9 +151,16 @@ export async function executeP6PrivateEnrollmentBatch(db:Queryer,packets:ReturnT
    if(after+2000<cutoff)throw e;
    expired++;continue;
   }
-  const x=q.rows[0];
-  if(q.rowCount!==1||!x||!/^\d{1,19}$/.test(String(x.task_id))||
-     String(x.task_id)==="0"||typeof x.newly_registered!=="boolean")
+  if(q.rowCount!==1||q.rows.length!==1||!q.rows[0])hold("UNKNOWN_REGISTRATION_ACK_STOP_EXACT_RESTART_ONLY");
+  const row=q.rows[0],now=observeClock(row.now);
+  if(now+2000>=cutoff){
+   if(row.registration!==null)hold("UNKNOWN_REGISTRATION_ACK_STOP_EXACT_RESTART_ONLY");
+   expired++;continue;
+  }
+  const x=row.registration?.[0];
+  if(!Array.isArray(row.registration)||row.registration.length!==1||!x||
+     typeof x.task_id!=="string"||!/^\d{1,19}$/.test(x.task_id)||x.task_id==="0"||
+     typeof x.newly_registered!=="boolean")
    hold("UNKNOWN_REGISTRATION_ACK_STOP_EXACT_RESTART_ONLY");
   if(x.newly_registered)added++;else existing++;
  }

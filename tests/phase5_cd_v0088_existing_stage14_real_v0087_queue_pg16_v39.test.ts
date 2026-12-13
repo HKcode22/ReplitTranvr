@@ -1087,6 +1087,12 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    }
    expect((await executeP6PrivateEnrollmentBatch(c,[{entry,cutoff:ownCutoff}])).newlyRegistered).toBe(1);
    expect((await executeP6PrivateEnrollmentBatch(c,[{entry,cutoff:ownCutoff}])).alreadyRegistered).toBe(1);
+   // The exact existing task would reject this wrong packet if ENSURE were
+   // evaluated. Prove the MATERIALIZED clock + CASE short-circuit with the
+   // actual restricted PG16 role and both original function overloads.
+   const realClock=(await c.query("SELECT clock_timestamp() AS now")).rows[0].now as Date;
+   expect(await executeP6PrivateEnrollmentBatch(c,[{entry:{...entry,packetSha256:sha("must not execute expired gate")},cutoff:realClock.getTime()}]))
+    .toEqual({newlyRegistered:0,alreadyRegistered:0,expiredBeforeEnrollment:1,timeBoundDeferred:0});
    if(witnessed){
     const exact=makeP5CdReviewedSourceRegistrationCall(p,packetSha,"ENSURE");
     await expect(c.query(exact.sql,[...args,JSON.stringify({...witness!,receiptSha256:sha("invalid replay receipt")})])).rejects.toThrow("P5B_V0114_REVIEWED_RECEIPT_DIGEST");
