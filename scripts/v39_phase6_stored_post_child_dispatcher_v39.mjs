@@ -272,9 +272,9 @@ export async function runP6StoredPostParent(env,options={}){
  let trust,windows;
  const fetcher=(url,init)=>(options.fetchImpl??fetch)(url,{...init,signal:AbortSignal.timeout(12000),redirect:"error"});
  const headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+env.GITHUB_TOKEN,"X-GitHub-Api-Version":"2022-11-28"};
- const now=options.now??Date.now,accepted=[],prepared=[];
- let scan,at,latestVerifiedAt,choice,oldIds,examined=0,unavailablePreOrLate=0,conditionalManualOnlyCount=0,
-  candidateReadRetries=0,candidateReadUnavailable=0;
+ const now=options.now??Date.now,monotonic=options.monotonic??(()=>performance.now()),accepted=[],prepared=[];
+ let scan,at,latestVerifiedAt,latestVerifiedMonotonic,choice,oldIds,examined=0,unavailablePreOrLate=0,conditionalManualOnlyCount=0,
+  candidateReadRetries=0,candidateReadUnavailable=0,dispatchMarginDeferredCount=0,dispatchClockDeferredCount=0;
  // Only explicitly identified transient failures of the isolated READ-ONLY
  // candidate check. Each invocation creates its own restricted connection(s).
  // Never retry a signature, actor, policy, cutoff, ambiguous commit, STOP,
@@ -288,7 +288,8 @@ export async function runP6StoredPostParent(env,options={}){
  trust=admitP6StoredPostParent(env);
  windows=loadP6PostWindows(env,trust,options.readPlan??readFileSync);
  scan=await (options.observe??observe)(env,trust,windows);
- at=utc(scan.clock);latestVerifiedAt=at;
+ at=utc(scan.clock);latestVerifiedAt=at;latestVerifiedMonotonic=monotonic();
+ if(!Number.isFinite(latestVerifiedMonotonic))hold("CANDIDATE_CLOCK_OR_ID_DRIFT");
  if(Math.abs(now()-at)>120000)hold("STALE_REAL_DB_CLOCK");
  // Operational study-day numbers only: retain missing evidence as a HOLD
  // marker rather than describing an unavailable index as verified idle.
@@ -338,7 +339,9 @@ export async function runP6StoredPostParent(env,options={}){
   // authenticated nonregressing database clock, not runner-time inference.
   const verifiedAt=utc(p.clock);
   if(verifiedAt<latestVerifiedAt||Math.abs(now()-verifiedAt)>120000)hold("CANDIDATE_CLOCK_OR_ID_DRIFT");
-  latestVerifiedAt=verifiedAt;
+  const sampled=monotonic();
+  if(!Number.isFinite(sampled)||sampled<latestVerifiedMonotonic)hold("CANDIDATE_CLOCK_OR_ID_DRIFT");
+  latestVerifiedAt=verifiedAt;latestVerifiedMonotonic=sampled;
   for(let i=prepared.length-1;i>=0;i--){
    if(utc(prepared[i].hardLatestUtc)<=latestVerifiedAt+120000){prepared.splice(i,1);unavailablePreOrLate++;}
   }
@@ -369,8 +372,18 @@ export async function runP6StoredPostParent(env,options={}){
   return summary("HOLD_POST_PREFLIGHT_NO_DISPATCH",{
    acknowledgedGithubChildCount:0,reason:/^HOLD_P6_STORED_POST_PARENT_[A-Z0-9_]+$/.test(m)?m:"REDACTED_PREFLIGHT_FAILURE"});
  }
- for(const p of prepared){
-  if(Math.abs(now()-at)>120000)break;
+ // Each earlier HTTP ACK can consume a later candidate's existing
+ // two-minute dispatch margin. Elapsed monotonic time may ONLY withhold
+ // a prepared route; it is not an authenticated database clock and cannot
+ // create a new due route or renew any signed window. Keep exact ACKs.
+ for(let i=0;i<prepared.length;i++){
+  const p=prepared[i],elapsed=monotonic()-latestVerifiedMonotonic,wall=now();
+  if(!Number.isFinite(elapsed)||elapsed<0||!Number.isFinite(wall)||Math.abs(wall-at)>120000||elapsed>120000){
+   dispatchClockDeferredCount=prepared.length-i;break;
+  }
+  if(utc(p.hardLatestUtc)<=latestVerifiedAt+elapsed+120000){
+   dispatchMarginDeferredCount++;continue;
+  }
   const res=await fetcher(ROOT+"/actions/workflows/"+CHILD+"/dispatches",{method:"POST",
    headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({ref:"main",inputs:p.inputs,return_run_details:true})});
   if(res.status!==200)hold("UNKNOWN_DISPATCH_POST_NO_REPLAY");
@@ -382,7 +395,7 @@ export async function runP6StoredPostParent(env,options={}){
  }
  return summary("BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS",{acknowledgedGithubChildCount:accepted.length,
   acknowledgedGithubRunIds:accepted,activeChildrenBefore:choice.active,examined,unavailablePreOrLate,conditionalManualOnlyCount,
-  candidateReadRetries,candidateReadUnavailable,
+  candidateReadRetries,candidateReadUnavailable,dispatchMarginDeferredCount,dispatchClockDeferredCount,
   unsubmittedDueCount:choice.pendingCount,unavailableDays:scan.unavailable,unavailableDayIndices:scan.unavailableDayIndices??[],claimedUnavailableDayIndices:scan.claimedUnavailableDayIndices??[],perTickCap:4,inFlightCap:8});
 }
 if(process.env.P6_PRIVATE_POST_PARENT_ENTRYPOINT==="1")

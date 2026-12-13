@@ -313,3 +313,26 @@ test("F042: more than twelve manual-only routes cannot starve later native sibli
  assert.equal(choice.pendingCount,16);assert.equal(choice.conditionalManualOnlyCount,14);
  assert.throws(()=>chooseP6PostRoutes([{...route(1),automaticParentTier:undefined}],{total_count:0,workflow_runs:[]},clock),/DRIFTED/);
 });
+
+test("F042 W069/H069: actual POST ACK consumes a peer's existing dispatch margin without suppressing later eligible peers",async()=>{
+ const {env,posts,options}=fixture(),s=await options.observe();
+ s.routes=s.routes.map(r=>r.shardIndex===6||r.shardIndex===7?{...r,hardLatestUtc:new Date(Date.parse(clock)+(r.shardIndex===6?122000:123000)).toISOString()}:r);
+ let elapsed=0;
+ const out=await runP6StoredPostParent(env,{...options,observe:async()=>s,monotonic:()=>elapsed,
+  fetchImpl:async(url,init)=>{const result=await options.fetchImpl(url,init);if(init.method==="POST"&&posts.length===1)elapsed=3000;return result;}});
+ assert.equal(out.status,"BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS");
+ assert.deepEqual(posts.map(p=>p.inputs.shard_index),["6","8","9"]);
+ assert.equal(out.dispatchMarginDeferredCount,1);assert.equal(out.dispatchClockDeferredCount,0);
+ assert.deepEqual(out.acknowledgedGithubRunIds,[100001,100002,100003]);
+ assert.equal(out.paidGetsCertifiedByParent,0);
+});
+test("F042 W069/H069: stale or regressing elapsed clock after first ACK withholds all remaining POSTs, retaining exact ACK",async()=>{
+ for(const next of [120001,-1,NaN]){
+  const {env,posts,options}=fixture();let elapsed=0;
+  const out=await runP6StoredPostParent(env,{...options,monotonic:()=>elapsed,
+   fetchImpl:async(url,init)=>{const result=await options.fetchImpl(url,init);if(init.method==="POST"&&posts.length===1)elapsed=next;return result;}});
+  assert.equal(posts.length,1);assert.equal(out.dispatchClockDeferredCount,3);
+  assert.deepEqual(out.acknowledgedGithubRunIds,[100001]);
+  assert.equal(out.paidGetsCertifiedByParent,0);
+ }
+});
