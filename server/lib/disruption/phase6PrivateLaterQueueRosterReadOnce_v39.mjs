@@ -289,7 +289,7 @@ export function chooseP6BoundedLaterEnrollmentSelectors(selectors,observedDbCloc
 /** Exclude only shards whose authenticated original individual cutoffs have
  * all reached the existing enrollment fence. A shard's outer window may
  * remain open much longer than its final actual flight. Preserve the
- * existing fair bounded selection among the still-prospective shards.
+ * existing four-shard bound, with EDF on each earliest live member.
  * This is read-only routing, not registration or new scientific authority. */
 export function chooseP6BoundedProspectiveEnrollmentSelectors(candidates,observedDbClockUtc){
  const now=utc(observedDbClockUtc);
@@ -302,9 +302,29 @@ export function chooseP6BoundedProspectiveEnrollmentSelectors(candidates,observe
      x.cutoffs.some(c=>!Number.isSafeInteger(c)||c>utc(s.hardLatestUtc)))
    hold("INVALID_OR_DUPLICATE_ENROLLMENT_SELECTION");
   seen.add(key);
-  if(x.cutoffs.some(c=>c>now+P5_CD_PRE_COMMIT_MARGIN_MS))live.push(s);
+  const remaining=x.cutoffs.filter(c=>c>now+P5_CD_PRE_COMMIT_MARGIN_MS);
+  if(remaining.length)live.push({selector:s,first:Math.min(...remaining)});
  }
- return chooseP6BoundedLaterEnrollmentSelectors(live,observedDbClockUtc);
+ // A shard's outer signed window can extend far beyond its earliest
+ // eligible flight. Ordering by that outer window can consume all four
+ // slots on later flights and permanently miss a genuinely urgent peer.
+ // Keep EDF on actual authenticated individual cutoffs, and retain the
+ // clock-based fairness only for equally urgent shards. The original
+ // selectors, signatures, bounds and downstream fresh read are unchanged.
+ const compare=(a,b)=>a.first-b.first||compareP6LaterSelectors(a.selector,b.selector);
+ live.sort(compare);
+ const picked=[];
+ for(let i=0;i<live.length&&picked.length<4;){
+  let j=i+1;while(j<live.length&&live[j].first===live[i].first)j++;
+  const group=live.slice(i,j),remaining=4-picked.length;
+  if(group.length<=remaining)picked.push(...group);
+  else{
+   const offset=Math.floor(now/600000)%group.length;
+   for(let k=0;k<remaining;k++)picked.push(group[(offset+k)%group.length]);
+  }
+  i=j;
+ }
+ return picked.sort(compare).map(x=>x.selector);
 }
 /** Urgent PRE differs from restartable enrollment. Match the verified
  * horizon-specific claim window + original 8-min lookahead; expired or far-future members cannot monopolize

@@ -49,6 +49,30 @@ describe("F026: current enrollment selects live native members instead of exhaus
   expect(picked).toEqual([mixed.selector,...future.slice(0,3).map(x=>x.selector)]);
   expect(chooseP6BoundedProspectiveEnrollmentSelectors([boundary],clock)).toEqual([]);
  });
+ it("W064/H064 F026 T250: urgent actual cutoffs outrank less urgent shards with earlier outer deadlines",()=>{
+  const peers=[1,2,3,4].map(i=>candidate(i,[now-1000,now+120000+i*1000],now+180000+i*1000));
+  const urgent=candidate(5,[now-2000,now+3001,now+1800000],now+3600000);
+  const expected=[urgent.selector,...peers.slice(0,3).map(x=>x.selector)];
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([...peers,urgent],clock)).toEqual(expected);
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([urgent,...peers.slice().reverse()],clock)).toEqual(expected);
+  // Exact cutoff elapsed at the original 2-second commit margin: do
+  // not widen the window or keep routing the old urgent member.
+  const fresh=new Date(now+1001).toISOString();
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([...peers,urgent],fresh)).toEqual(peers.map(x=>x.selector));
+  // Returned selector is the original object, not a rewritten window.
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([...peers,urgent],clock)[0]).toBe(urgent.selector);
+ });
+ it("W064/H064: fair rotation applies only to identical earliest live cutoffs",()=>{
+  const urgent=candidate(1,[now+4000],now+3600000);
+  const tied=[2,3,4,5,6].map(i=>candidate(i,[now+900000],now+3600000));
+  const picked=chooseP6BoundedProspectiveEnrollmentSelectors([urgent,...tied],clock);
+  const later=chooseP6BoundedProspectiveEnrollmentSelectors([urgent,...tied],new Date(now+600000).toISOString());
+  expect(picked[0]).toBe(urgent.selector);
+  expect(picked).toHaveLength(4);
+  expect(later).toHaveLength(4);
+  expect(later).not.toContain(urgent.selector);
+  expect(new Set([...picked,...later]).size).toBeGreaterThan(4);
+ });
  it("does not hide duplicate exhausted candidates or malformed original cutoffs",()=>{
   const stale=candidate(1,[now]);
   expect(()=>chooseP6BoundedProspectiveEnrollmentSelectors([stale,stale],clock)).toThrow("INVALID_OR_DUPLICATE_ENROLLMENT_SELECTION");
