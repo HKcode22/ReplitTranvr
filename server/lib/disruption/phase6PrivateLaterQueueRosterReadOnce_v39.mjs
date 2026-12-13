@@ -378,6 +378,7 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
   chooseP6BoundedNativePreSelectors(nativeCandidates,latestClock,policy.prospectiveTimingPolicy,trust.manifestSha256):
   chooseP6BoundedProspectiveEnrollmentSelectors(nativeCandidates,latestClock);
  const rosters=[];
+ let elapsedBeforeHydration=0,lastPlanningClock=latestClock===null?null:utc(latestClock);
  // Preserve the existing per-shard current-head observation BEFORE
  // hydration, rather than adding a new post-hydration whole-batch gate.
  // Reauthenticate the small actual signed current review; unchanged
@@ -399,6 +400,11 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
      (!advanced&&(fresh.pins.expectedExternalReviewEvidenceSha256!==prior.pins.expectedExternalReviewEvidenceSha256||
       JSON.stringify(fresh.wire)!==JSON.stringify(prior.wire))))
    hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+  const freshAt=utc(fresh.privateObservedDbClockUtc);
+  if(freshAt<utc(summary.observedDbClockUtc)||freshAt<lastPlanningClock||
+     freshAt>=utc(fresh.wire.review.validUntilUtc)||freshAt>=utc(fresh.wire.review.retentionNotAfterUtc))
+   hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+  lastPlanningClock=freshAt;
   const age=performance.now()-day.readStartedAt;
   // Same-revision fast path remains one full registry read. A newer signed
   // head may append an unrelated shard while we plan. Reuse the existing
@@ -412,22 +418,40 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
      existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
    const before=previous.privateParsedIndex,after=next.privateParsedIndex,z=next.redactedSummary;
    if(z.runDayIndex!==planned.runDayIndex||z.indexRevision!==rev||z.indexSha256!==sha||
-      utc(z.observedDbClockUtc)<utc(summary.observedDbClockUtc)||
+      utc(z.observedDbClockUtc)<lastPlanningClock||
       (advanced&&(!Array.isArray(after?.entries)||after.entries.length<=before.entries.length||
        before.entries.some((e,i)=>JSON.stringify(e)!==JSON.stringify(after.entries[i]))||
        (rev===summary.indexRevision+1&&after.previousIndexSha256!==summary.indexSha256))))
     hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
    day.index=next;
+   lastPlanningClock=utc(z.observedDbClockUtc);
   }
   day.review=fresh;
+  // This is the same previously authenticated original shard, not newly
+  // selected work. Only a fresh, successfully verified current-day clock
+  // plus ALL immutable original cutoffs crossing the existing commit
+  // margin can prove that no member is worth another packet hydration.
+  // Full-prefix, signature, rights, index and clock failures remain holds.
+  const original=nativeCandidates.find(x=>x.selector.runDayIndex===planned.runDayIndex&&
+   x.selector.shardIndex===planned.shardIndex&&x.selector.laterRegistrySha256===planned.laterRegistrySha256);
+  if(!original)hold("MISSING_AUTHENTICATED_PLANNING_DAY");
+  if(original.cutoffs.every(c=>c<=lastPlanningClock+P5_CD_PRE_COMMIT_MARGIN_MS)){
+   elapsedBeforeHydration++;
+   continue;
+  }
   const selector={...planned,indexRevision:rev,indexSha256:sha};
-  rosters.push(await hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review:fresh,index:day.index}));
+  const roster=await hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review:fresh,index:day.index});
+  const hydratedAt=utc(roster.observedDbClockUtc);
+  if(hydratedAt<lastPlanningClock)hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+  lastPlanningClock=hydratedAt;
+  rosters.push(roster);
  }
  // Fresh full independent claim-time authentication is unchanged. No
  // caller-supplied cache, overlapping transaction, write or claim here.
  const out={status:"CURRENT_SIGNED_LATER_QUEUE_ROSTERS_READONLY_NO_GO",
   requestedDayCount:runDayIndices.length,unavailableDayCount:unavailable.length,selectionPurpose,
-  due,missed,notYetDue,hydratedShardCount:rosters.length,deferredDueShardCount:due-rosters.length,
+  due,missed,notYetDue,hydratedShardCount:rosters.length,elapsedBeforeHydration,
+  deferredDueShardCount:due-rosters.length-elapsedBeforeHydration,
   providerCalls:0,databaseWrites:0,queueClaims:0,tasksEnqueued:0,phase6PaidGo:false};
  Object.defineProperty(out,"privateRosters",{value:Object.freeze(rosters),enumerable:false});
  return Object.freeze(out);

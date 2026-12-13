@@ -271,7 +271,7 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
   const pins={expectedRunDayIndex:1,expectedIndexRevision:1,expectedIndexSha256:f.selector.indexSha256,
    expectedExternalReviewEvidenceSha256:sha("e")};
   const wire={review:{validUntilUtc:"2035-11-25T07:00:00.000Z",retentionNotAfterUtc:"2035-11-25T07:00:00.000Z"}};
-  const receipt={pins,wire,publicKeyPem:"fixture"};
+  const receipt={pins,wire,publicKeyPem:"fixture",privateObservedDbClockUtc:f.index.redactedSummary.observedDbClockUtc};
   const review=vi.spyOn(storedReview,"readP6StoredPrivateReviewOnce").mockResolvedValue(receipt as any);
   const full=vi.spyOn(fullRegistry,"hydrateP6DayEpochFullRegistriesReadOnly").mockResolvedValue(f.index as any);
   const hydrate=vi.spyOn(packetHydrator,"hydrateP5PrivateLaterPreFromPg16ReadOnly").mockResolvedValue(f.hydrated as any);
@@ -366,6 +366,29 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
    expect(x.review).toHaveBeenCalledTimes(2);
    expect(x.hydrate).toHaveBeenCalledTimes(1);
   }finally{mono.mockRestore();x.restore();}
+ });
+ it.each(["PRE_EXECUTION","ENROLLMENT"])("F026/F033 W064/H064 W065/H065 W076/H076: %s avoids hydrating a fully elapsed exact shard at fresh signed-head clock",async selectionPurpose=>{
+  const x=seams();
+  try{
+   const boundary="2035-11-25T05:59:58.000Z";
+   x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce({...x.receipt,privateObservedDbClockUtc:boundary} as any);
+   const out=await readP6CurrentLaterQueueRosters({...x.args,selectionPurpose});
+   expect(out).toMatchObject({hydratedShardCount:0,elapsedBeforeHydration:1,deferredDueShardCount:0,databaseWrites:0,queueClaims:0});
+   expect(out.privateRosters).toHaveLength(0);
+   expect(x.hydrate).not.toHaveBeenCalled();
+   expect(x.full).toHaveBeenCalledTimes(1);
+  }finally{x.restore();}
+ });
+ it.each(["missing","regressed","expired-review","changed-wire"])("F026: expired-shard optimization cannot conceal %s fresh review evidence",async mode=>{
+  const x=seams();
+  try{
+   const next={...x.receipt,privateObservedDbClockUtc:mode==="missing"?undefined:mode==="regressed"?"2035-11-25T05:57:59.999Z":
+     mode==="expired-review"?"2035-11-25T07:00:00.000Z":"2035-11-25T05:59:58.000Z",
+     ...(mode==="changed-wire"?{wire:{...x.receipt.wire,review:{...x.receipt.wire.review,validUntilUtc:"2035-11-25T06:59:00.000Z"}}}:{})};
+   x.review.mockResolvedValueOnce(x.receipt as any).mockResolvedValueOnce(next as any);
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow(/INVALID_CLOCK|CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION/);
+   expect(x.hydrate).not.toHaveBeenCalled();
+  }finally{x.restore();}
  });
  it("does not reuse a previous hydration when the independently checked packet clock or bytes fail",async()=>{
   const x=seams();

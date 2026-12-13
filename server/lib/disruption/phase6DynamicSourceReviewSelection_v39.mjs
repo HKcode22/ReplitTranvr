@@ -59,7 +59,7 @@ function live(external,now){
     external.retentionNotAfterMs<=now)
   hold("SIGNED_REVIEW_NOT_LIVE_AT_DB_CLOCK");
 }
-function result(kind,pins,wire,publicKeyPem){
+function result(kind,pins,wire,publicKeyPem,observedDbClockUtc){
  const out={status:"EXACT_DYNAMIC_SIGNED_REVIEW_SELECTED_NO_GO",kind,
   providerCalls:0,databaseWrites:0,githubDispatches:0,paidPhase6Go:false,
   protectedTransportAndActualRestrictedReadStillRequired:true};
@@ -67,7 +67,9 @@ function result(kind,pins,wire,publicKeyPem){
   pins:{value:Object.freeze(pins),enumerable:false},
   wire:{value:Object.freeze({review:Object.freeze({...wire.review}),
    signatureBase64:wire.signatureBase64}),enumerable:false},
-  publicKeyPem:{value:publicKeyPem,enumerable:false}
+  publicKeyPem:{value:publicKeyPem,enumerable:false},
+  // Internal verified read clock only; do not change public receipt shape.
+  ...(observedDbClockUtc===undefined?{}:{privateObservedDbClockUtc:{value:observedDbClockUtc,enumerable:false}})
  });
  return Object.freeze(out);
 }
@@ -107,7 +109,7 @@ export function resolveP6DynamicDayReview({trust,selector,wires,observedDbClockU
   wire,pins,publicKeyPem:trust.dayReviewerPublicKeyPem
  });
  live(external,now);
- return result("DAY_INDEX",pins,wire,trust.dayReviewerPublicKeyPem);
+ return result("DAY_INDEX",pins,wire,trust.dayReviewerPublicKeyPem,observedDbClockUtc);
 }
 /**
  * Selector combines one authenticated registry entry (exact path/content
