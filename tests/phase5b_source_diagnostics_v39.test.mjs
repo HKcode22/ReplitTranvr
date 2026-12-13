@@ -347,3 +347,43 @@ test("T240 V0104 authority, hard-retention and STOP-lock refusals remain exact n
   assert.equal(sourceOriginalChildFailureCode({...child,stdout:raw+"\n"+sourceDiagnosticLine("HTTP_STARTED")}),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
  }
 });
+
+
+test("F003/F010/F017 W063/H063 T097/T101/T240: SOURCE causal boundary fault matrix, not external blame or replay",()=>{
+ const run={id:123,head_sha:"a".repeat(40),event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"failure"};
+ const paid={name:"Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"failure",started_at:"2026-12-12T11:44:00Z",completed_at:"2026-12-12T11:46:00Z"};
+ const actor={name:"Admission for real actor preflight ONLY (no paid capability)",conclusion:"skipped"};
+ const pre={name:"Review and publish later PRE using existing private registry (NONPAID, separately approved)",conclusion:"failure"};
+ const job={name:"exact-private-source-existing-one-get-child",run_id:123,head_sha:run.head_sha,run_attempt:1,status:"completed",conclusion:"failure",steps:[actor,paid,pre]};
+ const log=(...labels)=>labels.map(x=>"2026-12-12T11:45:37.4451007Z P6_SOURCE_DIAG "+x).join("\n");
+ const observed=(labels,stage,reason,evidence)=>{
+  const x=classifyP6PaidChildReceipt(run,[job],log(...labels));
+  assert.deepEqual(x.causalEvidence,{stage,reason,evidence,rootCauseEstablished:false,replayAuthorized:false});
+  assert.equal(x.independentDbReadbackVerified,false);assert.equal(x.actualPreCommitVerified,false);
+ };
+ const reserve=["PREARM_COMMITTED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED"];
+ observed(["INNER_ADMITTED","SOURCE_LOCAL_GEOMETRY_HOLD"],"SOURCE_LOCAL_FRAME","SIGNED_LOCAL_GEOMETRY_REFUSED","OBSERVED_INTERNAL_REFUSAL");
+ observed(["INNER_ADMITTED","SOURCE_LOCAL_GEOMETRY_HOLD","SOURCE_LOCAL_GEOMETRY_VERIFIED"],"UNKNOWN","CONTRADICTORY_GEOMETRY_MARKERS","UNRESOLVED");
+ for(const hold of ["IDENTITY","STATE","CLOCK","BUDGET","PARTITION","RETENTION","AUTH","STOP_LOCK_BUSY"]){
+  const category="SOURCE_DB_RESERVATION_"+(hold==="STOP_LOCK_BUSY"?hold:hold+"_HOLD");
+  observed(["PREARM_COMMITTED","RESERVATION_STARTED",category],"SOURCE_RESERVATION",category,"OBSERVED_INTERNAL_REFUSAL");
+ }
+ observed([...reserve,"HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"],"PROVIDER_RESPONSE","HTTP_NO_CONTENT_UNOBSERVED_NO_ORIGINAL_PROOF","OBSERVED_RESPONSE_CAUSE_UNRESOLVED");
+ for(const reason of ["HTTP_TRANSPORT_TIMEOUT","HTTP_TRANSPORT_DNS","HTTP_TRANSPORT_TLS","HTTP_TRANSPORT_SOCKET"])
+  observed([...reserve,reason],"HTTP_TRANSPORT",reason+"_NO_ORIGINAL_PROOF","OBSERVED_TRANSPORT_CATEGORY_CAUSE_UNRESOLVED");
+ for(const reason of ["FIDS_BODY_INVALID_JSON","FIDS_BODY_EMPTY","FIDS_BODY_TOO_LARGE","FIDS_DEPARTURES_MISSING","FIDS_ARRIVALS_MISSING"])
+  observed([...reserve,"HTTP_OK",reason],"SOURCE_RESPONSE_DECODE",reason,"OBSERVED_BODY_DIAGNOSTIC");
+ for(const reason of ["SOURCE_NORMALIZATION_INCOMPLETE","SOURCE_ORIGINAL_BINDING_READBACK_FAILED","SOURCE_FROZEN_QUERY_CHANGED","SOURCE_PERSISTENCE_NOT_READY"])
+  observed([...reserve,"HTTP_OK","FIDS_BODY_VALID","ORIGINAL_PERSIST_STARTED",reason],"SOURCE_PERSISTENCE",reason,"OBSERVED_INTERNAL_REFUSAL");
+ observed([...reserve,"HTTP_OK"],"SOURCE_PERSISTENCE","HTTP_OK_BINDING_NOT_PROVED","UNRESOLVED");
+ observed([...reserve,"HTTP_OK","ORIGINAL_PERSIST_CONFIRMED","OUTCOME_TIMELY"],"PRE_FOLLOWON","ORIGINAL_REPORTED_PRE_STEP_FAILED","OBSERVED_STEP_NOT_ROOT_CAUSE");
+ observed([...reserve,"HTTP_OK","HTTP_NO_CONTENT"],"UNKNOWN","CONTRADICTORY_MARKERS","UNRESOLVED");
+ const marker="private_payload_or_token",missing=classifyP6PaidChildReceipt(run,[job],log(marker));
+ assert.equal(missing.causalEvidence.evidence,"UNRESOLVED");assert(!JSON.stringify(missing).includes(marker));
+ const child=labels=>({status:1,stdout:labels.map(sourceDiagnosticLine).join("\n"),stderr:""});
+ const geometry=["INNER_ADMITTED","SOURCE_LOCAL_GEOMETRY_HOLD","INNER_FAILED"];
+ assert.equal(sourceOriginalChildFailureCode(child(geometry)),"SOURCE_LOCAL_GEOMETRY_HOLD_NO_REPLAY");
+ assert.equal(sourceChildFailureDiagnostic("ORIGINAL_SUBPROCESS",{message:"HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_SOURCE_LOCAL_GEOMETRY_HOLD_NO_REPLAY"}).category,"SOURCE_LOCAL_GEOMETRY_HOLD");
+ for(const extra of ["SOURCE_LOCAL_GEOMETRY_VERIFIED","PREARM_COMMITTED","RESERVATION_STARTED","HTTP_STARTED","HTTP_OK","OUTCOME_UNOBSERVED","ORIGINAL_PERSIST_STARTED"])
+  assert.equal(sourceOriginalChildFailureCode(child([...geometry,extra])),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+});

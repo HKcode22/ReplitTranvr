@@ -161,6 +161,7 @@ export function sourceDbDiagnosticLabel(error){
  HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_SOURCE_DB_RESERVATION_AUTH_HOLD_NO_REPLAY:"SOURCE_DB_RESERVATION_AUTH_HOLD",
  HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_SOURCE_DB_RESERVATION_STOP_LOCK_BUSY_NO_REPLAY:"SOURCE_DB_RESERVATION_STOP_LOCK_BUSY",
  HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_SOURCE_DB_RESERVATION_UNCLASSIFIED_SQLSTATE_NO_REPLAY:"SOURCE_DB_RESERVATION_UNCLASSIFIED_SQLSTATE",
+ HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_SOURCE_LOCAL_GEOMETRY_HOLD_NO_REPLAY:"SOURCE_LOCAL_GEOMETRY_HOLD",
  HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_ORIGINAL_HTTP_NO_CONTENT_UNOBSERVED_NO_REPLAY:"SOURCE_HTTP_NO_CONTENT_UNOBSERVED",
  HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_ORIGINAL_HTTP_RESET_CONTENT_UNOBSERVED_NO_REPLAY:"SOURCE_HTTP_RESET_CONTENT_UNOBSERVED",
  HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_ORIGINAL_HTTP_SERVER_ERROR_UNOBSERVED_NO_REPLAY:"SOURCE_HTTP_SERVER_ERROR_UNOBSERVED",
@@ -250,6 +251,9 @@ export function sourceOriginalChildFailureCode(child){
  const labels=readSafeSourceDiagnosticLines(child.stdout,child.stderr).map(x=>x.slice(PREFIX.length));
  const outcome=noContentOutcome(labels);
  if(outcome)return "ORIGINAL_HTTP_"+outcome+"_UNOBSERVED_NO_REPLAY";
+ if(labels.includes("INNER_ADMITTED")&&labels.includes("SOURCE_LOCAL_GEOMETRY_HOLD")&&
+    !labels.some(x=>["SOURCE_LOCAL_GEOMETRY_VERIFIED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED"].includes(x)||HTTP_LABELS.has(x)||x.startsWith("FIDS_BODY_")||x.startsWith("FIDS_DEPARTURES_")||x.startsWith("FIDS_ARRIVALS_")||x.startsWith("ORIGINAL_PERSIST_")||x.startsWith("OUTCOME_")))
+  return "SOURCE_LOCAL_GEOMETRY_HOLD_NO_REPLAY";
  // Do not infer rollback, charge, or new retry authority from failed
  // reservation telemetry. Require an internally consistent pre-HTTP chain.
  const reservationLabels=labels.filter(x=>RESERVATION_HOLD_LABELS.has(x)||x==="OTHER_SQLSTATE");
@@ -285,12 +289,47 @@ export function selectP6PaidChildAuditRuns(page,limit=64){
   terminalSelected:selected.length,terminalOmitted:terminal.length-selected.length,allMatchingMetadataInspected:page.total_count===rows.length};
 }
 
+/** Fixed causal boundary from the existing receipt only. An HTTP status
+ * does not prove why the provider returned it. No retry or commit authority. */
+function sourceCausalEvidence(status,d,followOnPre){
+ const has=x=>d.includes(x);
+ const result=(stage,reason,evidence)=>Object.freeze({stage,reason,evidence,rootCauseEstablished:false,replayAuthorized:false});
+ if(status==="CONTRADICTORY_DIAGNOSTICS_REVIEW")return result("UNKNOWN","CONTRADICTORY_MARKERS","UNRESOLVED");
+ if(has("SOURCE_LOCAL_GEOMETRY_HOLD")&&d.some(x=>["SOURCE_LOCAL_GEOMETRY_VERIFIED","DUE_QUEUE_BOUND","PREARM_COMMITTED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED"].includes(x)||HTTP_LABELS.has(x)||x.startsWith("ORIGINAL_PERSIST_")||x.startsWith("OUTCOME_")))
+  return result("UNKNOWN","CONTRADICTORY_GEOMETRY_MARKERS","UNRESOLVED");
+ if(["TIMELY_ORIGINAL_REPORTED_BY_CHILD","LATE_ORIGINAL_REPORTED_BY_CHILD","ORIGINAL_PERSIST_REPORTED_TIMING_UNVERIFIED"].includes(status)){
+  if(followOnPre==="STEP_FAILED_OR_INTERRUPTED")return result("PRE_FOLLOWON","ORIGINAL_REPORTED_PRE_STEP_FAILED","OBSERVED_STEP_NOT_ROOT_CAUSE");
+  return result("SOURCE_PERSISTENCE",status,"OBSERVED_MARKERS_NOT_INDEPENDENT_COMMIT");
+ }
+ if(["NONPAID_ACTOR_PREFLIGHT_NO_COLLECTION","PAID_STEP_SKIPPED_NO_COLLECTION_PROOF"].includes(status))
+  return result("CHILD_ADMISSION",status,"OBSERVED_STEP_NOT_ROOT_CAUSE");
+ if(!d.length)return result("UNKNOWN",status,"UNRESOLVED");
+ if(has("INNER_ADMITTED")&&has("SOURCE_LOCAL_GEOMETRY_HOLD"))
+  return result("SOURCE_LOCAL_FRAME","SIGNED_LOCAL_GEOMETRY_REFUSED","OBSERVED_INTERNAL_REFUSAL");
+ const holds=d.filter(x=>RESERVATION_HOLD_LABELS.has(x));
+ if(holds.length===1&&has("RESERVATION_STARTED")&&!has("RESERVATION_CONFIRMED")&&!has("HTTP_STARTED")&&!d.some(x=>HTTP_LABELS.has(x)))
+  return result("SOURCE_RESERVATION",holds[0],"OBSERVED_INTERNAL_REFUSAL");
+ if(status.startsWith("HTTP_TRANSPORT_"))return result("HTTP_TRANSPORT",status,"OBSERVED_TRANSPORT_CATEGORY_CAUSE_UNRESOLVED");
+ if(has("HTTP_OK")){
+  const body=d.filter(x=>x.startsWith("FIDS_BODY_")||x.startsWith("FIDS_DEPARTURES_")||x.startsWith("FIDS_ARRIVALS_"));
+  if(body.length===1&&body[0]!=="FIDS_BODY_VALID"&&!has("ORIGINAL_PERSIST_STARTED"))
+   return result("SOURCE_RESPONSE_DECODE",body[0],"OBSERVED_BODY_DIAGNOSTIC");
+  if(body.length>1)return result("UNKNOWN","CONTRADICTORY_BODY_MARKERS","UNRESOLVED");
+  const persist=d.filter(x=>["SOURCE_NORMALIZATION_INCOMPLETE","SOURCE_ORIGINAL_BINDING_READBACK_FAILED","SOURCE_FROZEN_QUERY_CHANGED","SOURCE_PERSISTENCE_NOT_READY"].includes(x));
+  if(persist.length===1)return result("SOURCE_PERSISTENCE",persist[0],"OBSERVED_INTERNAL_REFUSAL");
+  return result("SOURCE_PERSISTENCE","HTTP_OK_BINDING_NOT_PROVED","UNRESOLVED");
+ }
+ if(d.some(x=>HTTP_LABELS.has(x)))return result("PROVIDER_RESPONSE",status,"OBSERVED_RESPONSE_CAUSE_UNRESOLVED");
+ if(has("RESERVATION_CONFIRMED"))return result("AFTER_RESERVATION","NO_ORIGINAL_PROOF","UNRESOLVED");
+ return result("UNKNOWN",status,"UNRESOLVED");
+}
 /** One exact private child, not parent ACK, billing or PRE. An overall red
  * job may still have committed a timely original before follow-on failure. */
 export function classifyP6PaidChildReceipt(run,jobs,log){
  let followOnPre="NOT_ASSESSED";
  const out=(status,diagnostics=[])=>Object.freeze({runId:Number.isSafeInteger(run?.id)&&run.id>0?run.id:null,status,
-  diagnostics,followOnPre,providerBillingVerified:false,independentDbReadbackVerified:false,actualPreCommitVerified:false,trainingEligibilityCertified:false});
+  diagnostics,followOnPre,causalEvidence:sourceCausalEvidence(status,diagnostics,followOnPre),
+  providerBillingVerified:false,independentDbReadbackVerified:false,actualPreCommitVerified:false,trainingEligibilityCertified:false});
  if(!Number.isSafeInteger(run?.id)||run.id<=0||!/^[a-f0-9]{40}$/.test(run.head_sha??"")||run.event!=="workflow_dispatch"||run.head_branch!=="main"||
   run.run_attempt!==1||!Array.isArray(jobs))return out("RUN_IDENTITY_UNVERIFIED");
  if(run.status!=="completed")return out("RUN_NOT_TERMINAL");

@@ -1287,3 +1287,20 @@ test("retention fallback never masks actual native execution or authority failur
  report.primaryFidsExpiry.backup.executedStepVerified=false;
  assert.equal(p6ActionableHeartbeatIncidents(report).length,incidents.length);
 });
+
+
+test("F010/F034/F041/C009 W074/H074 T052: expected collection suppression vs unknown pause, no resume",()=>{
+ for(const source of ["false","true",undefined])for(const post of ["false","true",undefined])for(const expected of ["false","true",undefined]){
+  const x=summarizeP6PaidRouteConfiguration({...env(),P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:source,P6_PRIVATE_POST_PARENT_ENABLED:post,P6_HEARTBEAT_COLLECTION_EXPECTED:expected});
+  const paused=Number(source==="false")+Number(post==="false");
+  const status=paused?(expected==="true"?"EXPECTED_COLLECTION_SUPPRESSED_BY_CONFIGURATION":"PAUSE_CONFIGURATION_OBSERVED_EXPECTATION_NOT_TRUE"):source===undefined||post===undefined?"CONFIGURATION_UNKNOWN":"NO_EXPLICIT_CONFIG_PAUSE_OBSERVED";
+  assert.deepEqual(x.collectionInterruption,{status,pausedParentCount:paused,configurationObservationOnly:true,changeActorOrReasonKnown:false,continuousHistoricalPauseProven:false,automaticResumeAuthorized:false});
+  for(const [i,key] of ["P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED","P6_PRIVATE_POST_PARENT_ENABLED"].entries()){
+   const value=[source,post][i];assert.equal(x.routes[i].configurationVariable,key);
+   assert.equal(x.routes[i].dispatchSuppressedByConfiguration,value==="false"?true:value==="true"?false:null);
+  }
+  assert.equal(x.collectionVerified,false);
+ }
+ const x=summarizeP6PaidRouteConfiguration({...env(),P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"secret-unrecognized-value",P6_PRIVATE_POST_PARENT_ENABLED:"true",P6_HEARTBEAT_COLLECTION_EXPECTED:"true"});
+ assert.equal(x.collectionInterruption.status,"CONFIGURATION_UNKNOWN");assert(!JSON.stringify(x).includes("secret-unrecognized-value"));
+});
