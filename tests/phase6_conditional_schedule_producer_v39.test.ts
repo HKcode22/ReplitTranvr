@@ -493,6 +493,45 @@ describe("authenticated zero-eligible publication",()=>{
   expect(readPaths).toEqual([]);expect(index.getFrozen).toHaveBeenCalledTimes(2);
   expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false;publication.clock=null}});
+ it.each(["later viable peer","regressed second clock"])("F042/F033 W068/H068 W076/H076: re-screens peers at completed exact read clock (%s)",async mode=>{const x=f();try{
+  const {standalone,witnessed}=mixed(x);
+  (standalone as any).expectedT24ReceiptSha256=sha("first witness");
+  const elapsed={flightInstanceId:"leg:g5a:"+sha("elapsed peer"),expectedPacketSha256:sha("elapsed peer PRE"),expectedSelectedTNativeUtc:"2035-11-25T12:00:00.500Z",expectedT24ReceiptSha256:sha("elapsed witness")};
+  const candidates=[standalone,elapsed,witnessed],paths=["standalone.json","elapsed.json","witnessed.json"];
+  Object.assign(publication.page,{eligibleCount:3,totalCandidateCount:3,pageCandidateCount:3,privateCandidates:candidates,privateDecisions:candidates.map(p=>planningDecision(p)),observedDbClockUtc:"2035-11-25T13:42:59.000Z"});
+  publication.current.index.redactedSummary.observedDbClockUtc="2035-11-25T13:42:59.000Z";
+  const registry=Buffer.from(JSON.stringify({entries:candidates.map((p,i)=>({expectedQueryDigestSha256:x.input.sourceQuerySha256,expectedHorizon:"T-6h",expectedPacketSha256:p.expectedPacketSha256,filePath:paths[i]}))}));
+  publication.current.index.privateParsedIndex.entries[0].fileSha256=sha(registry);
+  publication.current.index.getFrozen=vi.fn(()=>registry);
+  x.input.trust={reviewedCodeSha:"a".repeat(40),manifestSha256:sha("manifest"),rightsSha256:sha("rights")};
+  const readAt="2035-11-25T13:43:01.000Z";publication.clock=readAt;
+  const reads:string[]=[],first=Buffer.from("standalone PRE");
+  x.reader.query.mockImplementation(async(sql:string,args?:string[])=>{
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED")){
+    reads.push(args![0]);
+    if(args![0]==="elapsed.json")throw Error("ELAPSED_PEER_MUST_NOT_BE_READ");
+    if(args![0]==="witnessed.json"&&mode==="later viable peer")throw Error("SYNTHETIC_LATER_LIVE_PEER");
+    const isFirst=args![0]==="standalone.json",clock=isFirst?readAt:"2035-11-25T13:43:00.000Z";
+    if(!isFirst)publication.clock=clock;
+    return {rowCount:1,rows:[{kind:"LATER_PRE_PACKET",run_day_index:5,content_sha256:isFirst?standalone.expectedPacketSha256:witnessed.expectedPacketSha256,
+     reviewed_code_sha:x.input.trust.reviewedCodeSha,manifest_sha256:x.input.trust.manifestSha256,rights_sha256:x.input.trust.rightsSha256,
+     payload_bytes:isFirst?first:Buffer.from("witnessed PRE"),retention_not_after_utc:new Date("2035-11-25T23:00:00.000Z"),
+     committed_at_utc:new Date("2035-11-25T05:05:00.000Z"),packet_read_at:new Date(clock),payload_read_allowed:true}]};
+   }
+   return {rowCount:0,rows:[]};
+  });
+  // A regression across the packet read itself must remain a hard HOLD.
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow(mode==="later viable peer"?"SYNTHETIC_LATER_LIVE_PEER":"ACTUAL_RETAINED_PRE_PACKET");
+  expect(reads).toEqual(["standalone.json","witnessed.json"]);expect(first.every(b=>b===0)).toBe(true);
+  expect(x.resources.preflight).toHaveBeenCalledTimes(2);expect(x.publisher.query).not.toHaveBeenCalled();
+  if(mode==="later viable peer"){
+   reads.length=0;publication.clock=readAt;x.input.prePacketSha256=standalone.expectedPacketSha256;
+   // The previous buffer was intentionally cleared; return fresh exact bytes.
+   first.write("standalone PRE");
+   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+   expect(reads).toEqual(["standalone.json"]);expect(x.publisher.query).not.toHaveBeenCalled();
+  }
+ }finally{publication.active=false;publication.clock=null}});
  it("F042: conditional planning refuses absent authenticated existing-route maximum",async()=>{const x=f();try{
   mixed(x);delete publication.page.privateDayIndexExistingHardLatestUtc;
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow();

@@ -312,8 +312,14 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
  // explicit selection remain hard holds; no provider or writer is reached.
  let current:any,readExactPreEntry:ReturnType<typeof exactPreEntryReader>|undefined;
  let remaining=candidates;
+ // A completed exact packet read supplies a newer authenticated clock.
+ // Re-screen unattempted peers before opening another restricted read.
+ // This changes no signed window, retention bound or selection authority.
+ let latestReadAt=observed;
  const chooseRetained=async()=>{
   while(remaining.length){
+   remaining=remaining.filter((p:any)=>conditionalPostWindowStillProspective(conditionalPostWindow(p.expectedSelectedTNativeUtc,c.policy.requestPolicy),latestReadAt));
+   if(!remaining.length)break;
    let selected=input.prePacketSha256?remaining[0]:
     remaining.find((p:any)=>(p.expectedT24ReceiptSha256!==undefined)===c.witnessedT24CustodyApproved)??remaining[0];
    const standalone=selected.expectedT24ReceiptSha256===undefined;
@@ -344,7 +350,8 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
    readExactPreEntry??=exactPreEntryReader(current,sourceQuerySha256);
    const found=readExactPreEntry(selected.expectedPacketSha256),pre=await readP6ConditionalPostExactPre(readerClient,trust,found,selected.expectedPacketSha256);
    const readAt=at(pre.observedDbClockUtc),w=conditionalPostWindow(selected.expectedSelectedTNativeUtc,c.policy.requestPolicy);
-   if(readAt<observed||readAt-observed>120000)hold("CANDIDATE_PACKET_READ_CLOCK");
+   if(readAt<latestReadAt||readAt-observed>120000)hold("CANDIDATE_PACKET_READ_CLOCK");
+   latestReadAt=readAt;
    if(pre.status==="EXPIRED_NO_USE"){
     if(input.prePacketSha256)return hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
     remaining=remaining.filter((p:any)=>p.expectedPacketSha256!==selected.expectedPacketSha256);
@@ -358,6 +365,7 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
     at((eligible.get(selected.flightInstanceId) as any).sourceExpiresAtUtc),
     ...(standalone?[at(JSON.parse(buildStandalone!.trust.policyBytes.toString("utf8")).pairPolicy.expiresUtc)]:[]));
    if(exactExpiry<=w.W+120000||exactExpiry<existingLatest||!conditionalPostWindowStillProspective(w,readAt)){
+    pre.bytes.fill(0);
     if(input.prePacketSha256)hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
     remaining=remaining.filter((p:any)=>p.expectedPacketSha256!==selected.expectedPacketSha256);
     continue;
