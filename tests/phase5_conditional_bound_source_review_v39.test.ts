@@ -11,7 +11,7 @@ import type {P5SignedSourceBatchRegistry} from "../server/lib/disruption/phase5S
 import {createHash} from "node:crypto";
 import {describe,it,expect} from "vitest";
 import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
-import {readP7ExactConditionalSelectedFeaturesPage,readP7ReviewedTierSelectedFeaturesPage,requireP7ActualSourceReadback} from "../server/lib/disruption/phase7IndependentPreSourceReader_v39";
+import {readP7ExactConditionalSelectedFeaturesPage,readP7ReviewedTierSelectedFeaturesPage,requireP7ActualSourceReadback,readP7ActualConditionalReviewLeadSeconds} from "../server/lib/disruption/phase7IndependentPreSourceReader_v39";
 import {verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 import {issueP5StandaloneT6IndependentReviews,issueP5StandaloneT6FinalPreReviews,p5StandaloneT6SourceLifetimeAllowsPair,digestP5ConditionalPermitEvidence,prepareP5ConditionalPrePermitForIndependentSigning,prepareP5ConditionalPrePermitPageForIndependentSigning,buildP5ConditionalPrePacketPreview,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,attachP5ConditionalPreFieldProof,prepareP5ConditionalPrePermitPageFromSignedReviews,p5ConditionalReviewPagePreimage,issueP5ConditionalT24SignedReviewPage,issueP5ConditionalLaterSignedReviewPage,type P5ConditionalReviewPage} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39";
 import {generateKeyPairSync,sign} from "node:crypto";
@@ -1127,6 +1127,11 @@ describe("source-bound conditional service preparation",()=>{
   const selected=await readP7ExactConditionalSelectedFeaturesPage(proofRead.pool,[p],proofScope);
   expect(selected).toHaveLength(1);
   expect(()=>requireP7ActualSourceReadback(selected[0])).not.toThrow();
+  expect(readP7ActualConditionalReviewLeadSeconds(selected[0])).toBe(900);
+  expect(()=>readP7ActualConditionalReviewLeadSeconds({...selected[0]})).toThrow("ACTUAL_SOURCE_READBACK_REQUIRED");
+  const strict=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
+  const strictSelected=await readP7ExactConditionalSelectedFeaturesPage(strict.pool,[p],{...proofScope,minimumReviewLeadSeconds:1200});
+  expect(readP7ActualConditionalReviewLeadSeconds(strictSelected[0])).toBe(1200);
   expect(selected[0].privateSelectedFeatures.filter(x=>x.value!==null&&x.value!==undefined).map(x=>x.featureName))
    .toEqual(expect.arrayContaining(["origin_icao","destination_icao","operating_carrier","scheduled_arrival_utc","provider_revised_departure_utc","reported_pre_departure_status"]));
   expect(JSON.stringify(selected)).not.toMatch(/SIA|SQ78|Scheduled|privateSelectedFeatures/);

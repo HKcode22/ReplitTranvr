@@ -13,7 +13,7 @@ import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS} from "./phase5Stage28D
 import {P5_E_V0079_SOURCE_READONLY_LOGIN_V39,type P5EReadOnlyPgPool} from "./phase5AmendmentEOriginalFidsReadonlyCompiler_v39";
 import {parsePhase7ProtectedPrePolicy} from "./phase7ProtectedPreResolver_v39";
 import {createPhase7IndependentPreProofPort,type Phase7AuthenticatedLaneReceipt} from "./phase7IndependentPreProofIssuer_v39";
-import {readP7ExactSelectedFeatures,readP7ReviewedTierSelectedFeatures,readP7ReviewedTierSelectedFeaturesPage,requireP7ActualSourceReadback,type P7ConditionalProofScopePort} from "./phase7IndependentPreSourceReader_v39";
+import {readP7ExactSelectedFeatures,readP7ReviewedTierSelectedFeatures,readP7ReviewedTierSelectedFeaturesPage,requireP7ActualSourceReadback,readP7ActualConditionalReviewLeadSeconds,type P7ConditionalProofScopePort} from "./phase7IndependentPreSourceReader_v39";
 import {verifyP7NoaaExactPreLaneEvidence,type P7SignedPublicNoaaArtifact} from "./phase7IndependentNoaaReceipt_v39";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
 import type {P5Stage14SingleFlightPrePermit} from "./phase5V0079SingleBoundFlightPreWriter_v39";
@@ -142,7 +142,9 @@ export function reconcileP7ActualSourceLaneReceipt(input:{env:NodeJS.ProcessEnv;
   }
   if(receipt.fields.filter(x=>weatherNames.has(x.field)).length!==v.privateWeatherFields.length)hold("WEATHER_DENOMINATOR");
  }else if(receipt.fields.some(x=>weatherNames.has(x.field)))hold("FALSE_WEATHER_PRESENCE");
- return {selectedFeatures:s.privateSelectedFeatures,wire:a.wire};
+ const lead=readP7ActualConditionalReviewLeadSeconds(s);
+ if((p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE")!==(lead!==undefined))hold("ACTUAL_CONDITIONAL_REVIEW_LEAD_SCOPE");
+ return {selectedFeatures:s.privateSelectedFeatures,wire:a.wire,...(lead===undefined?{}:{minimumReviewLeadSeconds:lead})};
 }
 export function openP7ExactSourcePreProofProducer(env:NodeJS.ProcessEnv,proofSigningKey:KeyObject,archive:P7IndependentLaneArchivePort,conditionalScope?:P7ConditionalProofScopePort){
  const a=admitP7ExactSourcePreProducer(env);

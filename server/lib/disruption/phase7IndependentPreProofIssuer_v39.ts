@@ -11,6 +11,7 @@ import type {P5Stage14SingleFlightPrePermit} from "./phase5V0079SingleBoundFligh
 import type {Phase7CanonicalFieldDisposition} from "./phase7CanonicalFieldParity_v39";
 import {isP7StandaloneConditionalT6,phase7SelectedFeatureDigest,verifyPhase7SignedPreFieldProof,type Phase7SignedPreFieldProofWire,type Phase7VerifiedPreFieldProof} from "./phase7SignedPreFieldProof_v39";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
+import {P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS} from "./phase5ConditionalFidsServiceRecovery_v39";
 import {preparePhase7BoundPreFragment,type Phase7BoundPreFragmentInput} from "./phase7PreFragmentTransaction_v39";
 const H=/^[a-f0-9]{64}$/;
 const digest=(x:unknown):x is string=>typeof x==="string"&&H.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
@@ -39,14 +40,15 @@ export interface Phase7AuthenticatedLaneReceipt{
  * protected, separately signed evidence. A mere asserted set of fields is
  * not a receipt; an empty receipt for present fields is not accepted.
  * This port must be commissioned against the actual lawful lane archive. */
+type LaneEvidence={selectedFeatures:readonly PreFeatureInput[];wire:unknown;
+ /** Independently reauthenticated actual SOURCE read scope, in memory
+  * only. Does not amend a signed wire or activate a new timing policy. */
+ minimumReviewLeadSeconds?:number};
 export interface Phase7IndependentPreLaneReader{
- readExactLaneEvidence(permit:Readonly<P5Stage14SingleFlightPrePermit>):Promise<{
-  selectedFeatures:readonly PreFeatureInput[];
-  wire:unknown;
- }>;
+ readExactLaneEvidence(permit:Readonly<P5Stage14SingleFlightPrePermit>):Promise<LaneEvidence>;
  /** Optional bounded independent exact page: one immutable source read and
   * one signed lane receipt page, never a caller-provided source cache. */
- readExactLaneEvidencePage?(permits:readonly P5Stage14SingleFlightPrePermit[]):Promise<ReadonlyMap<string,{selectedFeatures:readonly PreFeatureInput[];wire:unknown}>>;
+ readExactLaneEvidencePage?(permits:readonly P5Stage14SingleFlightPrePermit[]):Promise<ReadonlyMap<string,LaneEvidence>>;
  readDatabaseClockUtc():Promise<string>;
 }
 type Settings={
@@ -92,7 +94,7 @@ export function createPhase7IndependentPreProofPort(d:Settings){
   proofFp!==env.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256||
   [...d.forbiddenSignerFingerprints].some(x=>x===fp||x===proofFp))hold("DISTINCT_PINNED_ISSUERS");
  const byField=new Map(dispositions.map(x=>[x.field,x]));
- async function one(p:Readonly<P5Stage14SingleFlightPrePermit>,prepared?:{selectedFeatures:readonly PreFeatureInput[];wire:unknown},pageClock?:string):Promise<Phase7SignedPreFieldProofWire>{
+ async function one(p:Readonly<P5Stage14SingleFlightPrePermit>,prepared?:LaneEvidence,pageClock?:string):Promise<Phase7SignedPreFieldProofWire>{
   const permitSha=hashPhase7DurableCandidate(p);
   if(!digest(permitSha)||p.manifestSha256!==env.V39_P5_MANIFEST_SHA256||p.expectedReviewedSourceRightsSha256!==env.V39_P5_RIGHTS_SHA256||
     !Object.hasOwn(horizonMs,p.horizon))hold("PERMIT_SCOPE");
@@ -109,7 +111,11 @@ export function createPhase7IndependentPreProofPort(d:Settings){
    x.rightsSha256!==p.expectedReviewedSourceRightsSha256||x.policySha256!==policySha256||x.permitSha256!==permitSha||
    !Array.isArray(x.fields)||x.fields.length>16||new Set(x.fields.map(f=>f.field)).size!==x.fields.length)hold("EXACT_LANE_RECEIPT");
   const at=pageClock??await reader.readDatabaseClockUtc(),now=clock(at),reviewed=clock(x.reviewedAtUtc),expiry=clock(x.sourceExpiresAtUtc),until=clock(x.validUntilUtc);
-  if(reviewed>now||now>=until||cutoff<=now+900000||cutoff>until||until>expiry||cutoff-now>86400000||
+  const conditional=p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE";
+  const floor=conditional?P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS:900;
+  const lead=result.minimumReviewLeadSeconds??floor;
+  if(!Number.isSafeInteger(lead)||lead<floor||lead>3600||(!conditional&&lead!==floor))hold("EXACT_REVIEW_LEAD_SCOPE");
+  if(reviewed>now||now>=until||cutoff<=now+lead*1000||cutoff>until||until>expiry||cutoff-now>86400000||
     until-reviewed>86400000)hold("PROSPECTIVE_LANE_CLOCK");
   const present=result.selectedFeatures.filter(f=>{
    const disp=byField.get(f.featureName as P5EPreField);

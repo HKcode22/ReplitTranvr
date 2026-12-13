@@ -123,6 +123,24 @@ describe("independent source-lane receipt into exact PRE proof",()=>{
     eligibleKeys:[keys[1]],heldCount:1,expiredProofCount:0,insufficientLeadCount:1});
   }
  });
+ it("F033/S024 W076/H076 T253: exact conditional evidence lead reaches proof signing without a native fallback",async()=>{
+  const x=setup(),p={...x.f.p,identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE" as const};
+  const receipt={...x.receipt,permitSha256:hashPhase7DurableCandidate(p)};
+  const at="2027-01-02T05:41:40.000Z"; // 1100 seconds before the unchanged cutoff
+  const port=(lead:number)=>createPhase7IndependentPreProofPort({...x.args,reader:{
+   async readExactLaneEvidence(){return {...await x.reader(receipt).readExactLaneEvidence(),minimumReviewLeadSeconds:lead};},
+   readDatabaseClockUtc:async()=>at
+  }});
+  expect((await port(900).readExactPermitProofs([p])).size).toBe(1);
+  await expect(port(1200).readExactPermitProofs([p])).rejects.toThrow("PROSPECTIVE_LANE_CLOCK");
+  for(const lead of [299,300,600,899,900.5,3601,NaN])
+   await expect(port(lead).readExactPermitProofs([p])).rejects.toThrow("EXACT_REVIEW_LEAD_SCOPE");
+  const native=createPhase7IndependentPreProofPort({...x.args,reader:{
+   async readExactLaneEvidence(){return {...await x.reader().readExactLaneEvidence(),minimumReviewLeadSeconds:1200};},
+   readDatabaseClockUtc:async()=>at
+  }});
+  await expect(native.readExactPermitProofs([x.f.p])).rejects.toThrow("EXACT_REVIEW_LEAD_SCOPE");
+ });
  it("does not sign for an omitted present field, wrong issuer, changed value, late source or training use of reference-only data",async()=>{
   const x=setup();
   const fail=(reader:ReturnType<typeof x.reader>)=>createPhase7IndependentPreProofPort({...x.args,reader}).readExactPermitProofs([x.f.p]);
