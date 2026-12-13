@@ -433,3 +433,24 @@ test("W067/H067 F015/T240: separate V0104 retention guard causes and never hide 
   }
  }
 });
+
+
+import {readP6PreFollowOnPublication} from "../scripts/v39_phase5b_source_diagnostics_v39.mjs";
+test("W064/H064 W065/H065 T240: green follow-on with zero shards is distinguishable from positive or masked counts",()=>{
+ const step={conclusion:"success",started_at:"2026-12-12T05:45:26Z",completed_at:"2026-12-12T05:45:46Z"};
+ // Reduced aggregate schema from actual 48930043989; no private values.
+ const raw='{"status":"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO","runDayIndex":***6,"horizon":"T-6h","committedShardCount":0,"insertedPrivateRows":0,"providerCalls":0,"phase6PaidGo":false,"nativeReadback":{"conditionalMatchedMembershipCount":***9,"conditionalPublicationStatus":"NO_STILL_LIVE_REVIEWED_CONDITIONAL_LATER","masked":"T***4"},"conditionalReviewedCount":0,"conditionalCommittedShardCount":0,"conditionalHeldCount":***9}';
+ const line=(v=raw,at="2026-12-12T05:45:46.7089695Z")=>at+" "+v;
+ const read=(v=raw)=>readP6PreFollowOnPublication(line(v),step);
+ assert.deepEqual(read(),{status:"PRE_REGISTRY_SHARDS_REPORTED_ZERO",nativeShards:0,conditionalShards:0,insertedPrivateRows:0,actualPreCommitVerified:false});
+ assert.deepEqual(read(raw.replace('"conditionalCommittedShardCount":0','"conditionalCommittedShardCount":2').replace('"insertedPrivateRows":0','"insertedPrivateRows":4')),{status:"PRE_REGISTRY_SHARDS_REPORTED_POSITIVE_NOT_PRE_COMMIT",nativeShards:0,conditionalShards:2,insertedPrivateRows:4,actualPreCommitVerified:false});
+ assert.deepEqual(read(raw.replace('"conditionalCommittedShardCount":0','"conditionalCommittedShardCount":***')),{status:"PRE_REGISTRY_COUNTS_UNVERIFIED",nativeShards:0,conditionalShards:null,insertedPrivateRows:0,actualPreCommitVerified:false});
+ for(const v of [raw.replace('"conditionalCommittedShardCount":0','"conditionalCommittedShardCount":-1'),raw.replace('"insertedPrivateRows":0','"insertedPrivateRows":3'),raw.replace('"providerCalls":0','"providerCalls":***'),raw.replace('"phase6PaidGo":false','"phase6PaidGo":true'),raw.replace('"committedShardCount":0','"committedShardCount":1,"committedShardCount":0'),raw.replace('ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO','UNKNOWN_STATUS')])
+  assert.equal(read(v).status,"PRE_REPORT_UNAVAILABLE_OR_AMBIGUOUS");
+ assert.equal(readP6PreFollowOnPublication(line()+"\n"+line(),step).status,"PRE_REPORT_UNAVAILABLE_OR_AMBIGUOUS");
+ assert.equal(readP6PreFollowOnPublication(line(raw,"2026-12-12T05:45:25.999Z"),step).status,"PRE_REPORT_UNAVAILABLE_OR_AMBIGUOUS");
+ assert.equal(readP6PreFollowOnPublication(line(),{...step,conclusion:"failure"}).status,"PRE_STEP_FAILED_OR_INTERRUPTED_NO_COMMIT_PROOF");
+ assert.equal(readP6PreFollowOnPublication(line(),{...step,conclusion:"skipped"}).status,"PRE_STEP_SKIPPED");
+ assert.equal(readP6PreFollowOnPublication(line(),{...step,started_at:null}).status,"PRE_REPORT_UNAVAILABLE_OR_AMBIGUOUS");
+ assert(!JSON.stringify(read()).includes("T***4"));
+});

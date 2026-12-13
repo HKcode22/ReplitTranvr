@@ -244,6 +244,57 @@ export const isP6PaidSourceStep=x=>x?.name===EXACT_PAID_STEP||x?.name===MASKED_P
 const ACTOR_ONLY_STEP="Admission for real actor preflight ONLY (no paid capability)";
 const PRE_FOLLOWON_STEP="Review and publish later PRE using existing private registry (NONPAID, separately approved)";
 const JOB_FAILURES=new Set(["failure","cancelled","timed_out"]);
+// The existing PRE follow-on reports registry publication, not Stage14
+// execution. Read only fixed aggregate fields in its exact step window.
+// GitHub sometimes masks a numeric token (e.g. ***9). Replace the entire
+// masked scalar with null, never infer the concealed number. Quoted strings
+// remain untouched; unknown report schemas are not interpreted.
+const PRE_REPORT_STATUSES=new Set([
+ "ACTUAL_SOURCE_TO_LATER_REVIEW_RUNTIME_NO_PAID_GO",
+ "ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO",
+ "ACTUAL_SOURCE_TO_NATIVE_T24_REGISTRY_NO_PAID_GO",
+ "ACTUAL_SOURCE_TO_CONDITIONAL_T24_REGISTRY_NO_PAID_GO",
+ "ACTUAL_SOURCE_TO_NATIVE_T***4_REGISTRY_NO_PAID_GO",
+ "ACTUAL_SOURCE_TO_CONDITIONAL_T***4_REGISTRY_NO_PAID_GO"
+]);
+function prePublication(status,nativeShards=null,conditionalShards=null,insertedPrivateRows=null){
+ return Object.freeze({status,nativeShards,conditionalShards,insertedPrivateRows,actualPreCommitVerified:false});
+}
+export function readP6PreFollowOnPublication(log,step){
+ if(step?.conclusion==="skipped")return prePublication("PRE_STEP_SKIPPED");
+ if(JOB_FAILURES.has(step?.conclusion))return prePublication("PRE_STEP_FAILED_OR_INTERRUPTED_NO_COMMIT_PROOF");
+ const unknown=()=>prePublication("PRE_REPORT_UNAVAILABLE_OR_AMBIGUOUS");
+ const win=stepLogWindow(step);
+ if(step?.conclusion!=="success"||!win||typeof log!=="string"||log.length>10*1024*1024)return unknown();
+ const records=[];
+ for(const line of log.split(/\r?\n/)){
+  const m=/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z) (\{"status":"([^"]+)".*\})$/.exec(line);
+  if(!m||!PRE_REPORT_STATUSES.has(m[3]))continue;
+  const at=Date.parse(m[1]);if(!Number.isFinite(at)||at<win.start||at>=win.endExclusive)continue;
+  if(m[2].length>512*1024||records.length!==0)return unknown();
+  const raw=m[2];
+  // Reject ambiguous duplicate count keys, including nested occurrences.
+  for(const k of ["committedShardCount","conditionalCommittedShardCount","insertedPrivateRows"])
+   if((raw.match(new RegExp('"'+k+'"\\s*:',"g"))??[]).length>1)return unknown();
+  try{
+   const clean=raw.replace(/"(?:[^"\\]|\\.)*"|-?[0-9*]+(?:\.[0-9*]+)?(?:[eE][+-]?[0-9*]+)?/g,
+    token=>token.startsWith('"')||!token.includes("***")?token:"null");
+   const row=JSON.parse(clean);
+   if(!row||row.status!==m[3]||row.providerCalls!==0||row.phase6PaidGo!==false)return unknown();
+   records.push(row);
+  }catch{return unknown();}
+ }
+ if(records.length!==1)return unknown();
+ const row=records[0],keys=["committedShardCount","conditionalCommittedShardCount","insertedPrivateRows"];
+ const counts=keys.map(k=>row[k]===undefined||row[k]===null?null:row[k]);
+ if(counts.some(x=>x!==null&&(!Number.isSafeInteger(x)||x<0)))return unknown();
+ const [native,conditional,rows]=counts;
+ if(native===0&&conditional===0&&rows>0)return unknown();
+ if(native>0||conditional>0)return prePublication("PRE_REGISTRY_SHARDS_REPORTED_POSITIVE_NOT_PRE_COMMIT",...counts);
+ if(native===0&&conditional===0)return prePublication("PRE_REGISTRY_SHARDS_REPORTED_ZERO",...counts);
+ return prePublication("PRE_REGISTRY_COUNTS_UNVERIFIED",...counts);
+}
+
 function stepLogWindow(step){
  const clock=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(x)?Date.parse(x):NaN;
  const start=clock(step.started_at),end=clock(step.completed_at);
@@ -369,9 +420,9 @@ function sourceCausalEvidence(status,d,followOnPre){
 /** One exact private child, not parent ACK, billing or PRE. An overall red
  * job may still have committed a timely original before follow-on failure. */
 export function classifyP6PaidChildReceipt(run,jobs,log){
- let followOnPre="NOT_ASSESSED";
+ let followOnPre="NOT_ASSESSED",followOnPublication=prePublication("PRE_STEP_NOT_ASSESSED");
  const out=(status,diagnostics=[])=>Object.freeze({runId:Number.isSafeInteger(run?.id)&&run.id>0?run.id:null,status,
-  diagnostics,followOnPre,causalEvidence:sourceCausalEvidence(status,diagnostics,followOnPre),
+  diagnostics,followOnPre,followOnPublication,causalEvidence:sourceCausalEvidence(status,diagnostics,followOnPre),
   providerBillingVerified:false,independentDbReadbackVerified:false,actualPreCommitVerified:false,trainingEligibilityCertified:false});
  if(!Number.isSafeInteger(run?.id)||run.id<=0||!/^[a-f0-9]{40}$/.test(run.head_sha??"")||run.event!=="workflow_dispatch"||run.head_branch!=="main"||
   run.run_attempt!==1||!Array.isArray(jobs))return out("RUN_IDENTITY_UNVERIFIED");
@@ -391,6 +442,7 @@ export function classifyP6PaidChildReceipt(run,jobs,log){
   if(pre[0].conclusion==="success")followOnPre="STEP_SUCCEEDED_NOT_COMMIT_PROOF";
   else if(JOB_FAILURES.has(pre[0].conclusion))followOnPre="STEP_FAILED_OR_INTERRUPTED";
   else if(pre[0].conclusion==="skipped")followOnPre="STEP_SKIPPED";
+  followOnPublication=readP6PreFollowOnPublication(log,pre[0]);
  }
  const d=paidStepDiagnostics(log,paid[0]),has=x=>d.includes(x),http=d.filter(x=>HTTP_LABELS.has(x)),outcomes=d.filter(x=>["OUTCOME_TIMELY","OUTCOME_LATE","OUTCOME_UNOBSERVED"].includes(x));
  if(!d.length)return out("PAID_STEP_LOG_UNAVAILABLE_OR_NO_DIAGNOSTIC");
