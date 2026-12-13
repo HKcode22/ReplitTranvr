@@ -329,8 +329,9 @@ describe("source-bound conditional service preparation",()=>{
     if(sql.includes("clock_timestamp()"))return {rowCount:1,rows:[{db:"neondb",actor:"phase6_private_frozen_reader_v39",login:"phase6_private_reader_login_ci_later",ro:"on",replica:false,version:160010,db_now:t("05:04"),index_select:true,index_insert:false,index_update:false,index_delete:false,packet_select:true,packet_insert:false,packet_update:false,packet_delete:false,login_enabled:true,login_superuser:false,login_createrole:false,login_bypassrls:false,group_login:false,group_superuser:false,group_bypassrls:false}]};
     return {rowCount:0,rows:[]};
    }}};
-  const preRead=(partial=false,calls:string[]=[],failSettings=false)=>({connect:async()=>({release(){},query:async(sql:string)=>{
+  const preRead=(partial=false,calls:string[]=[],failSettings=false)=>({connect:async()=>({release(){},query:async(sql:string,args?:unknown[])=>{
    calls.push(sql);
+   if(sql.includes("ANY($1::text[])"))expect(args?.[0]).toEqual([id]);
    if(failSettings&&sql.startsWith("SET LOCAL"))throw Error("synthetic witness setup acknowledgement lost");
    if(sql.includes("current_database()"))return {rowCount:1,rows:[{db:"neondb",actor:"phase5_fids_pre_writer_prod_20261107",login:"phase5_p30_pre_login_20261107",ro:"on",replica:false,version:160010,now:t("05:04")}]};
    if(sql.includes("SELECT flight_instance_id,id::text")&&partial)return {rowCount:1,rows:[{flight_instance_id:id,snapshot_id:"1"}]};
@@ -356,6 +357,22 @@ describe("source-bound conditional service preparation",()=>{
   const partial=await readP6ConditionalLaterT24EvidencePage(actual.pool,preRead(true),proofScope,[id],laterScope,custody);
   expect(partial.privateDecisions[0].status).toBe("T24_PARTIAL_OR_AMBIGUOUS_NO_REPLAY");
   expect(partial.standaloneLaterAuthorized).toBe(false);
+  // F026/S012: one unmatched SOURCE peer is neither a T24 absence
+  // nor a reason to withhold the actual matched member.
+  const unmatched="leg:g5a:"+h("0");
+  expect(unmatched).not.toBe(id);
+  const mixed=await readP6ConditionalLaterT24EvidencePage(actual.pool,preRead(),proofScope,[unmatched,id],laterScope,custody);
+  expect(mixed).toMatchObject({candidateCount:2,counts:{CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED:1,T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED:1},privateCustodyAbsentCount:1,standaloneLaterAuthorized:false,providerCalls:0,databaseWrites:0});
+  expect(mixed.privateDecisions).toEqual([
+   {flightInstanceId:unmatched,horizon:"T-6h",status:"CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED",receiptSha256:null},
+   {flightInstanceId:id,horizon:"T-6h",status:"T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED",receiptSha256:null}]);
+  expect(mixed.privateCustodyReceipts).toHaveLength(0);
+  expect(JSON.stringify(mixed)).not.toContain(unmatched);
+  const noneCalls:string[]=[];
+  await expect(readP6ConditionalLaterT24EvidencePage(actual.pool,preRead(false,noneCalls),proofScope,[unmatched],laterScope,custody)).rejects.toThrow("CONDITIONAL_CURRENT_MEMBER_REQUIRED");
+  expect(noneCalls).toHaveLength(0);
+  const badMembers=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[{...m,response_hash:h("0")}]);
+  await expect(readP6ConditionalLaterT24EvidencePage(badMembers.pool,preRead(),proofScope,[unmatched,id],laterScope,custody)).rejects.toThrow("MEMBER_CUSTODY");
 
   // T061: actual restricted source/custody/PRE reads drive independent
   // later review. Explicit separate delegation; absent is not partial.
@@ -380,9 +397,9 @@ describe("source-bound conditional service preparation",()=>{
      manifestSha256:scope.source.manifestSha256,rightsSha256:scope.source.rightsReviewSha256,releaseSha256:scope.source.reviewedReleaseSha256,
      laterReviewerFingerprintSha256:h("c"),dayReviewerFingerprintSha256:h("d"),queryReviewerFingerprintSha256:h("f"),validFromUtc:t("00:00"),validUntilUtc:t("23:00"),
      conditionalLaterPreScope:{...conditionalScope,independentlyApprovedStandaloneProtocolSha256:h("b")}}}};
-  const issueLater=(policy:unknown,partial=false,actualCustody:Parameters<typeof issueP5ConditionalLaterSignedReviewPage>[4]=exactCustody,sourcePool=actual.pool,metadataPool=preRead(partial),metadataEnabled=false)=>{
+  const issueLater=(policy:unknown,partial=false,actualCustody:Parameters<typeof issueP5ConditionalLaterSignedReviewPage>[4]=exactCustody,sourcePool=actual.pool,metadataPool=preRead(partial),metadataEnabled=false,requested=[id])=>{
    const bytes=Buffer.from(JSON.stringify(policy)),sha=laterHash(bytes);
-   return issueP5ConditionalLaterSignedReviewPage(sourcePool,metadataPool,proofScope,[id],actualCustody,{policyBytes:bytes,expectedPolicySha256:sha,
+   return issueP5ConditionalLaterSignedReviewPage(sourcePool,metadataPool,proofScope,requested,actualCustody,{policyBytes:bytes,expectedPolicySha256:sha,
     expectedReviewedCodeSha:laterCode,expectedReviewerFingerprintSha256:laterFp,forbiddenSignerFingerprints:[h("c"),h("d"),h("f")],signer:laterKeys.privateKey,
     env:{P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED:"1",P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:laterFp,P6_NONPAID_DAILY_POLICY_SHA256:sha,
      V39_P5_MANIFEST_SHA256:scope.source.manifestSha256,V39_P5_RIGHTS_SHA256:scope.source.rightsReviewSha256,
@@ -391,6 +408,12 @@ describe("source-bound conditional service preparation",()=>{
   const issued=await issueLater(laterPolicy);
   expect(issued).toMatchObject({reviewedCount:1,heldCount:0,providerCalls:0,databaseWrites:0});
   expect(JSON.stringify(issued)).not.toContain(id);
+  const mixedIssued=await issueLater(laterPolicy,false,exactCustody,actual.pool,preRead(),false,[unmatched,id]);
+  expect(mixedIssued).toMatchObject({reviewedCount:1,heldCount:1,diagnostics:{requestedCount:2,reviewedCount:1,
+   custodyCounts:{CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED:1,T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED:1},
+   heldCounts:{sourceOrTimingNotEligible:1,missingT24WithoutStandalone:0,otherWitnessHold:0}}});
+  expect(mixedIssued.privateWire?.page.reviews.map(r=>r.flightInstanceId)).toEqual([id]);
+  expect(JSON.stringify(mixedIssued)).not.toContain(unmatched);
   const verified=await prepareP5ConditionalPrePermitPageFromSignedReviews(actual.pool,proofScope,[id],issued.privateWire!,{
    expectedReviewerFingerprintSha256:laterFp,reviewerPublicKeyPem:laterKeys.publicKey.export({format:"pem",type:"spki"}).toString(),
    expectedReviewedCodeSha:laterCode,forbiddenSignerFingerprints:[h("c")],independentlyApprovedStandaloneProtocolSha256:h("b")});

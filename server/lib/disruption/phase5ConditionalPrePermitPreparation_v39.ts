@@ -512,7 +512,10 @@ export async function issueP5ConditionalLaterSignedReviewPage(
  const frozenReceipts=evidence.privateCustodyReceipts.filter(r=>witnessedIds.has(r.receipt.flightInstanceId)).map(r=>r.receipt);
  // Re-read the authentic current original and member clocks after actual
  // witness authentication, now applying all timing to the frozen reference.
- const actual=await readP5SignedConditionalServiceReview(pool,scope,frozenReceipts.length?frozenReceipts:undefined,requestedFlightIds),now=time(actual.observedDbClockUtc);
+ // Do not resurrect a member omitted by the authenticated identity inventory
+ // during this invocation; it has no actual witness/absence decision.
+ const matchedIds=evidence.privateDecisions.filter(x=>x.status!=="CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED").map(x=>x.flightInstanceId);
+ const actual=await readP5SignedConditionalServiceReview(pool,scope,frozenReceipts.length?frozenReceipts:undefined,matchedIds),now=time(actual.observedDbClockUtc);
  if(now<time(evidence.observedDbClockUtc)||now<time(d.validFromUtc)||now>=time(d.validUntilUtc))return hold("CONDITIONAL_LATER_DELEGATION_CLOCK");
  const proposals=new Map(actual.memberReview.privateReviewProposals.map(x=>[x.flightInstanceId,x])),
   drafts=new Map(actual.privateFeatureDrafts.map(x=>[x.flightInstanceId,x])),
@@ -525,7 +528,7 @@ export async function issueP5ConditionalLaterSignedReviewPage(
   const flightInstanceId=decision.flightInstanceId,member=proposals.get(flightInstanceId),draft=drafts.get(flightInstanceId);
   // Preserve the existing runtime's three-hour review window, now checked
   // against the authenticated reference rather than the reported retime.
-  if(!member||!draft){heldCounts.sourceOrTimingNotEligible++;continue;}
+  if(decision.status==="CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED"||!member||!draft){heldCounts.sourceOrTimingNotEligible++;continue;}
   if(time(member.predictionCutoffUtc)>now+10800000){heldCounts.outsideReviewWindow++;continue;}
   if(time(member.predictionCutoffUtc)>=Math.min(time(d.validUntilUtc),time(actual.privateSourceExpiresAtUtc))){heldCounts.sourceOrPolicyExpiry++;continue;}
   let tier:Partial<Review>,extra:Pick<Pins,"expectedT24ReceiptSha256"|"separatelyApprovedStandaloneProtocolSha256">;
