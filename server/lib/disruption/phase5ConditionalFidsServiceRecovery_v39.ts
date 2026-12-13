@@ -7,6 +7,10 @@ import {verifyStoredDecodedFidsBodyV39} from "./phase4Gate5DecodedFidsReadback_v
 import {verifyCanonicalFidsEnvelopeV39} from "./fidsEnvelopeCanonical_v39";
 import {inspectP5ConditionalRoute,p5ConditionalPositiveOperator,p5ConditionalPositiveServiceCounts,p5ConditionalProviderIdAbsent,p5ConditionalServiceRouteKey,p5ConditionalStage14Id,p5ExplicitProviderUtcInstant} from "./phase5ConditionalServiceIdentity_v39";
 import {digestP5Stage24ReviewedReceipt,type P5Stage24ReviewedT24Receipt} from "./phase5T24WitnessedLaterHorizonGuard_v39";
+// Current reviewed CONDITIONAL PRE publication/review minimum only.
+// Not the native execution window, POST lead or a 300s policy activation.
+// Offline sensitivity continues to accept other tested thresholds.
+export const P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS=900;
 const sha=(s:string)=>createHash("sha256").update(s).digest("hex");
 const hash=/^[a-f0-9]{64}$/;
 const iso=(x:unknown):number=>typeof x==="string"&&Number.isFinite(Date.parse(x))?Date.parse(x):NaN;

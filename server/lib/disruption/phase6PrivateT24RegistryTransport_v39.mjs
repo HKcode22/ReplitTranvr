@@ -14,6 +14,7 @@ import {preflightP5Stage14ReviewedPermitV39} from "./phase5V0079SingleBoundFligh
 import {completeP6PostcommitReviewedPreBatch} from "./phase6StoredSourceNativeCandidateAudit_v39.mjs";
 import {sameP5ConditionalLaterReviewerScope} from "./phase5ExternalEd25519LaterShardReviewerVerify_v39.ts";
 import {assertP5ProofAttachedConditionalPacket} from "./phase5ConditionalPrePermitPreparation_v39.ts";
+import {P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS} from "./phase5ConditionalFidsServiceRecovery_v39.ts";
 const TABLE="phase6_private.frozen_native_packet_v39";
 const H=/^[a-f0-9]{64}$/,CODE=/^[a-f0-9]{40}$/;
 const REG=/^data-collection\/phase5\/frozen\/t24r_[A-Za-z0-9_-]{8,100}\.json$/;
@@ -409,7 +410,7 @@ export function buildP6ConditionalT24RegistryProposal({trust:t,current,sourceReg
   assertP5ProofAttachedConditionalPacket(x);
   const p=x.packet.prePermit,cutoff=utc(p.selectedTNativeUtc)-86400000;
   if(p.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||p.horizon!=="T-24h"||
-    p.runDayIndex!==current.runDayIndex||cutoff<=now+900000||cutoff>=until||cutoff>now+10800000||
+    p.runDayIndex!==current.runDayIndex||cutoff<=now+P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS*1000||cutoff>=until||cutoff>now+10800000||
     current.privateExistingFlightIds.has(p.flightInstanceId)||ids.has(p.flightInstanceId)||digests.has(x.packetSha256))
    hold("CONDITIONAL_T24_DUPLICATE_OR_WINDOW");
   const filePath="data-collection/phase5/frozen/t24p_"+x.packetSha256+".json";

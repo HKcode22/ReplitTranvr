@@ -3,7 +3,7 @@
  * The caller must supply independently authenticated prospective policy/scope;
  * this reader does not authenticate a signature merely from a digest.
  */
-import {prepareP5ConditionalFidsServiceRecoveryV39,type P5ConditionalRecoveryTiming} from "./phase5ConditionalFidsServiceRecovery_v39";
+import {prepareP5ConditionalFidsServiceRecoveryV39,P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,type P5ConditionalRecoveryTiming} from "./phase5ConditionalFidsServiceRecovery_v39";
 import type {P5Stage24ReviewedT24Receipt} from "./phase5T24WitnessedLaterHorizonGuard_v39";
 import {buildP5EAlreadyMatchedMovementSupplement} from "./phase5AmendmentEFidsOriginalFeatureCompiler_v39";
 import {P5_STAGE28_GROUPS} from "./phase5Stage28DedicatedRolePool_v39";
@@ -186,7 +186,8 @@ export async function readP5ExactConditionalPermitPage(pool:P5EReadOnlyPgPool,s:
  const q=s?.source;
  if(!q||s.ownerProspectiveSeparateTierApproved!==true||!SHA.test(s.externalContentUseReviewSha256??"")||
    !s.expectedServiceWindowStartUtc||!s.expectedServiceWindowEndUtc||
-   ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc)||s.minimumReviewLeadSeconds<900||
+   ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc)||
+   !Number.isSafeInteger(s.minimumReviewLeadSeconds)||s.minimumReviewLeadSeconds<P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS||s.minimumReviewLeadSeconds>3600||
    !Array.isArray(permits)||permits.length<1||permits.length>96)hold("EXACT_CONDITIONAL_PERMIT_PAGE_SCOPE");
  const ids=new Set<string>();
  for(const p of permits){

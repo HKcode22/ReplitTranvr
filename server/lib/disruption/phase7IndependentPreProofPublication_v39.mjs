@@ -3,6 +3,7 @@
 import {parsePhase7ProtectedPrePolicy} from "./phase7ProtectedPreResolver_v39.ts";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39.ts";
 import {verifyPhase7SignedPreFieldProof,isP7StandaloneConditionalT6} from "./phase7SignedPreFieldProof_v39.ts";
+import {P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS} from "./phase5ConditionalFidsServiceRecovery_v39.ts";
 import {prepareP5ConditionalPrePermitPageFromSignedReviews,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,assertP5ProofAttachedConditionalPacket,p5StandaloneT6SourceLifetimeAllowsPair} from "./phase5ConditionalPrePermitPreparation_v39.ts";
 const conditionalResolvedPages=new WeakMap();
 const conditionalResolvedClocks=new WeakMap();
@@ -10,13 +11,14 @@ const conditionalOptionalReceiptPlans=new WeakMap();
 const hold=s=>{throw Error("HOLD_P7_PRE_PROOF_PUBLICATION_"+s);};
 const iso=x=>typeof x==="string"&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
 const horizons={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
-const proofLeadMs=900000; // existing reviewed proof boundary, not a new timing policy
+const nativeProofLeadSeconds=900; // distinct existing native proof boundary
 /** Only use after the complete exact proof set has been cryptographically
  * authenticated. Elapsed individual evidence is missingness, not a reason to
  * discard peers. Future issuance and malformed clocks are shared trust holds. */
-export function partitionP7VerifiedProofClock(rows,at){
+export function partitionP7VerifiedProofClock(rows,at,minimumLeadSeconds=nativeProofLeadSeconds){
  if(!iso(at)||!Array.isArray(rows)||rows.length<1||rows.length>96)hold("DATABASE_CLOCK");
- const now=Date.parse(at),keys=new Set(),eligibleKeys=[];
+ if(!Number.isSafeInteger(minimumLeadSeconds)||minimumLeadSeconds<1||minimumLeadSeconds>3600)hold("VERIFIED_PROOF_CLOCK_SCOPE");
+ const now=Date.parse(at),proofLeadMs=minimumLeadSeconds*1000,keys=new Set(),eligibleKeys=[];
  let expiredProofCount=0,insufficientLeadCount=0;
  for(const r of rows){
   if(!/^[a-f0-9]{64}$/.test(r?.key??"")||keys.has(r.key)||!Object.hasOwn(horizons,r.horizon)||
@@ -30,7 +32,7 @@ export function partitionP7VerifiedProofClock(rows,at){
  }
  return Object.freeze({eligibleKeys:Object.freeze(eligibleKeys),heldCount:expiredProofCount+insufficientLeadCount,expiredProofCount,insufficientLeadCount});
 }
-async function readP7ExactPublicationProofSet({preview,env,port,readClock,notBeforeUtc,forbiddenSignerFingerprints=[]}){
+async function readP7ExactPublicationProofSet({preview,env,port,readClock,notBeforeUtc,minimumLeadSeconds=nativeProofLeadSeconds,forbiddenSignerFingerprints=[]}){
  const list=preview?.privateCompletedPackets;
  if(preview?.phase7ProofPreviewOnly!==true||preview.signatureIssued===true||preview.providerCalls!==0||preview.databaseWrites!==0||
     Object.getOwnPropertyDescriptor(preview,"privateCompletedPackets")?.enumerable!==false||!Array.isArray(list)||list.length<1||list.length>96||
@@ -47,11 +49,11 @@ async function readP7ExactPublicationProofSet({preview,env,port,readClock,notBef
   proof:verifyPhase7SignedPreFieldProof(env,p,policy.reviewSha256,policy.dispositions,wires.get(keys[i]))}));
  const at=await readClock();
  if(notBeforeUtc!==undefined&&(!iso(at)||!iso(notBeforeUtc)||Date.parse(at)<Date.parse(notBeforeUtc)))hold("PROOF_CLOCK_REGRESSION");
- const partition=partitionP7VerifiedProofClock(verified,at);
+ const partition=partitionP7VerifiedProofClock(verified,at,minimumLeadSeconds);
  return {wires,keys,partition,verified,at};
 }
 export async function resolveP7PublicationProofs(args){
- const {wires,partition}=await readP7ExactPublicationProofSet(args);
+ const {wires,partition}=await readP7ExactPublicationProofSet({...args,minimumLeadSeconds:nativeProofLeadSeconds});
  // Existing native callers retain their exact complete-page contract.
  if(partition.heldCount)hold("STALE_OR_LATE_PROOF");
  return {phase7ProofRequired:true,phase7ProtectedEnv:args.env,phase7IndependentProofsByPermitSha256:wires};
@@ -62,6 +64,11 @@ export async function resolveP7PublicationProofs(args){
  * authenticated SOURCE and owner policy. No signer or publication authority. */
 export async function resolveP7ConditionalPublicationPage({pool,scope,requestedFlightIds,reviewWire,reviewAuthority,env,port,readClock,forbiddenSignerFingerprints=[]}){
  const protectedEnv=Object.freeze({...env});
+ // Preserve the current reviewed floor. A stricter independently
+ // selected scope must not silently fall back to the native 900s during
+ // proof completion or the final fresh clock. 300s is not activated here.
+ if(!Number.isSafeInteger(scope?.minimumReviewLeadSeconds)||scope.minimumReviewLeadSeconds<1||scope.minimumReviewLeadSeconds>3600)hold("PRE_PROOF_CLOCK_SCOPE");
+ const minimumLeadSeconds=Math.max(P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,scope.minimumReviewLeadSeconds);
  const policy=parsePhase7ProtectedPrePolicy(protectedEnv);
  const proofFp=protectedEnv.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256;
  if(!/^[a-f0-9]{64}$/.test(proofFp??"")||!reviewAuthority||
@@ -87,8 +94,7 @@ export async function resolveP7ConditionalPublicationPage({pool,scope,requestedF
     !iso(prepared.privateSourceExpiresAtUtc))hold("PRE_PROOF_CLOCK_SCOPE");
  const now=Date.parse(beforeProofAt);
  if(now>=Date.parse(prepared.privateSourceExpiresAtUtc))return null;
- const lead=Math.max(proofLeadMs,scope.minimumReviewLeadSeconds*1000);
- if(!Number.isFinite(lead))hold("PRE_PROOF_CLOCK_SCOPE");
+ const lead=minimumLeadSeconds*1000;
  const proofPrepared=prepared.privatePrepared.filter(x=>{
   const p=x.privatePermit;
   if(!Object.hasOwn(horizons,p.horizon)||!iso(p.selectedTNativeUtc))hold("PRE_PROOF_CLOCK_SCOPE");
@@ -97,7 +103,7 @@ export async function resolveP7ConditionalPublicationPage({pool,scope,requestedF
  const reviewClockHeldCount=prepared.reviewClockHeldCount+prepared.preparedCount-proofPrepared.length;
  if(!proofPrepared.length)return null;
  const preview=buildP5ConditionalPreProofPage(proofPrepared);
- const exact=await readP7ExactPublicationProofSet({preview,env:protectedEnv,port,readClock,notBeforeUtc:beforeProofAt,
+ const exact=await readP7ExactPublicationProofSet({preview,env:protectedEnv,port,readClock,notBeforeUtc:beforeProofAt,minimumLeadSeconds,
   forbiddenSignerFingerprints:[...forbiddenSignerFingerprints,authority.expectedReviewerFingerprintSha256]});
  const {partition}=exact;
  if(!partition.eligibleKeys.length)return null; // every authentic member elapsed; no registry or retry
@@ -137,7 +143,7 @@ export async function resolveP7ConditionalPublicationPage({pool,scope,requestedF
   ...(authority.independentlyApprovedStandaloneProtocolSha256===undefined?{}:{standaloneProtocolSha256:authority.independentlyApprovedStandaloneProtocolSha256})}));
  // Preserve only authenticated clock metadata for members actually returned.
  // Never retain a path to reintroduce omitted evidence.
- conditionalResolvedClocks.set(result,Object.freeze({at:exact.at,rows:Object.freeze(exact.verified.filter(r=>live.has(r.key)).map(r=>Object.freeze({
+ conditionalResolvedClocks.set(result,Object.freeze({at:exact.at,minimumLeadSeconds,rows:Object.freeze(exact.verified.filter(r=>live.has(r.key)).map(r=>Object.freeze({
   key:r.key,horizon:r.horizon,selectedTNativeUtc:r.selectedTNativeUtc,
   proof:Object.freeze({issuedAtUtc:r.proof.issuedAtUtc,validUntilUtc:r.proof.validUntilUtc})})))}));
  return result;
@@ -163,7 +169,7 @@ export function refreshP7ResolvedConditionalPageClock(page,at){
    hold("FRESH_RESOLVED_CONDITIONAL_MEMBER_DRIFT");
  }
  if(Date.parse(at)>=Date.parse(binding.sourceExpiresAtUtc))return null;
- const partition=partitionP7VerifiedProofClock(clocks.rows,at);
+ const partition=partitionP7VerifiedProofClock(clocks.rows,at,clocks.minimumLeadSeconds);
  if(!partition.eligibleKeys.length)return null;
  const live=new Set(partition.eligibleKeys),packets=Object.freeze(page.privateAttachedPackets.filter((_,i)=>live.has(clocks.rows[i].key)));
  if(packets.length!==live.size)hold("FRESH_RESOLVED_CONDITIONAL_MEMBER_DRIFT");
@@ -173,7 +179,7 @@ export function refreshP7ResolvedConditionalPageClock(page,at){
   insufficientProofLeadCount:page.insufficientProofLeadCount+partition.insufficientLeadCount},
   {privateAttachedPackets:{value:packets,enumerable:false},privateSourceExpiresAtUtc:{value:binding.sourceExpiresAtUtc,enumerable:false}}));
  conditionalResolvedPages.set(next,binding);
- conditionalResolvedClocks.set(next,Object.freeze({at,rows:Object.freeze(clocks.rows.filter(r=>live.has(r.key)))}));
+ conditionalResolvedClocks.set(next,Object.freeze({at,minimumLeadSeconds:clocks.minimumLeadSeconds,rows:Object.freeze(clocks.rows.filter(r=>live.has(r.key)))}));
  // Share the original once-only latch. At publication project the exact
  // still-live committed subset, never resurrect any removed task.
  const optional=conditionalOptionalReceiptPlans.get(page);

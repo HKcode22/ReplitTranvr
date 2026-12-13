@@ -15,6 +15,7 @@ import {verifyP5F8ExactSourcePartition} from "./phase5ScopedFidsSourceBridge_v39
 import {auditP5RealSourceToNativeFlightCandidatesReadonly}
  from "../../../scripts/v39_phase5_actual_source_native_flight_candidate_readonly_owner_v39.ts";
 import {readP5SignedConditionalServiceReview,readP5ConditionalLaterIdentityInventory} from "./phase5ConditionalBoundSourceReview_v39.ts";
+import {P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS} from "./phase5ConditionalFidsServiceRecovery_v39.ts";
 import {digestP5ActualSourceCandidateAudit} from "./phase5ActualSourceNativeFlightCandidateAudit_v39.ts";
 import {buildP5UnsignedNativePreReviewDossier,digestP5UnsignedNativePreDossier} from "./phase5SourceBoundUnsignedPreDossier_v39.ts";
 import {completeP5NativeLaterPrePacketForIndependentSigning,completeP5NativeT24PrePacketForIndependentSigning} from "./phase5IndependentLaterPrePacketCompletion_v39.ts";
@@ -150,7 +151,7 @@ function bindP6ConditionalProofScope(q,trust,policy,permit){
   fail("EXACT_CONDITIONAL_PROOF_SCOPE");
  return Object.freeze({source:Object.freeze({...q,expectedSourceGithubRunId:permit.expectedGithubSourceRunId}),
   protocolSha256:m.protocolSha256,ownerProspectiveSeparateTierApproved:true,
-  frozenStudyStartUtc:m.cohortStartUtc,policyEffectiveUtc:m.effectiveUtc,minimumReviewLeadSeconds:900,
+  frozenStudyStartUtc:m.cohortStartUtc,policyEffectiveUtc:m.effectiveUtc,minimumReviewLeadSeconds:P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,
   expectedPopulationQueryId:permit.expectedSourcePopulationQueryId,expectedResponseSha256:permit.expectedSourceResponseSha256,
   expectedLocalFrom:m.localFrom,expectedLocalTo:m.localTo,expectedServiceWindowStartUtc:q.expectedServiceWindowStartUtc,
   expectedServiceWindowEndUtc:q.expectedServiceWindowEndUtc,externalContentUseReviewSha256:f.externalContentUseReviewSha256});
@@ -241,7 +242,7 @@ function verifyConditionalReviewInstructionProof(proof,x,allowedHorizons){
   fail(allowedHorizons.length===1?"EXACT_CONDITIONAL_T24_REVIEW_INSTRUCTION_SCOPE":"EXACT_CONDITIONAL_LATER_REVIEW_INSTRUCTION_SCOPE");
  return Object.freeze({source:Object.freeze({...q,expectedSourceGithubRunId:a.sourceGithubRunId}),
   protocolSha256:m.protocolSha256,ownerProspectiveSeparateTierApproved:true,frozenStudyStartUtc:m.cohortStartUtc,
-  policyEffectiveUtc:m.effectiveUtc,minimumReviewLeadSeconds:900,expectedPopulationQueryId:a.populationQueryId,
+  policyEffectiveUtc:m.effectiveUtc,minimumReviewLeadSeconds:P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,expectedPopulationQueryId:a.populationQueryId,
   expectedResponseSha256:a.responseSha256,expectedLocalFrom:m.localFrom,expectedLocalTo:m.localTo,
   expectedServiceWindowStartUtc:q.expectedServiceWindowStartUtc,expectedServiceWindowEndUtc:q.expectedServiceWindowEndUtc,
   externalContentUseReviewSha256:f.externalContentUseReviewSha256});
@@ -403,7 +404,7 @@ export async function auditP6StoredCommittedNativeSource({readerClient,sourcePoo
   source:{...auditedScope,expectedSourceGithubRunId:audit.sourceGithubRunId},
   protocolSha256:conditional.protocolSha256,ownerProspectiveSeparateTierApproved:true,
   frozenStudyStartUtc:conditional.cohortStartUtc,policyEffectiveUtc:conditional.effectiveUtc,
-  minimumReviewLeadSeconds:900,expectedPopulationQueryId:audit.sourcePopulationQueryId,
+  minimumReviewLeadSeconds:P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,expectedPopulationQueryId:audit.sourcePopulationQueryId,
   expectedResponseSha256:audit.sourceResponseSha256,expectedLocalFrom:conditional.localFrom,
   expectedLocalTo:conditional.localTo,expectedServiceWindowStartUtc:auditedScope.expectedServiceWindowStartUtc,
   expectedServiceWindowEndUtc:auditedScope.expectedServiceWindowEndUtc,
@@ -885,7 +886,7 @@ export function signP6DelegatedConditionalLaterRegistry({page,sourceRegistryByte
   const cutoff=Date.parse(permit?.selectedTNativeUtc)-({"T-6h":21600000,"T-90m":5400000}[q.horizon]);
   if(!permit||permit.queryDigestSha256!==q.queryDigestSha256||permit.expectedGithubSourceRunId!==q.expectedSourceGithubRunId||
      permit.expectedSourcePopulationQueryId!==b.populationQueryId||permit.expectedSourceResponseSha256!==b.responseSha256||
-     permit.horizon!==q.horizon||(permit.reviewedStandaloneLaterNoT24&&!standaloneForSource)||!Number.isFinite(cutoff)||cutoff<=now+900000||cutoff>valid)
+     permit.horizon!==q.horizon||(permit.reviewedStandaloneLaterNoT24&&!standaloneForSource)||!Number.isFinite(cutoff)||cutoff<=now+P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS*1000||cutoff>valid)
    fail("DELEGATED_CONDITIONAL_LATER_MEMBER_SCOPE_OR_LEAD");
   return {proposedFilePath:"data-collection/phase5/frozen/pre_"+completed.packetSha256+".json",
    expectedExternallyPinnedReviewArtifactSha256:packet.reviewArtifactSha256,completed};

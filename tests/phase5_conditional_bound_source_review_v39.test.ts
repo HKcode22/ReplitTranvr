@@ -4,7 +4,7 @@ import {signP6DelegatedConditionalLaterRegistry} from "../server/lib/disruption/
 import {readP6ConditionalLaterT24EvidencePage} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {deriveP6ConditionalT24Scope,verifyP6T24PrivateRegistry,p6T24RegistryReviewPreimage} from "../server/lib/disruption/phase6PrivateT24RegistryTransport_v39.mjs";
 import {projectP6T24QueuePackets} from "../server/lib/disruption/phase6PrivateT24QueueRouting_v39.mjs";
-import {resolveP7ConditionalPublicationPage,refreshP7ResolvedConditionalPageClock,readP7ResolvedConditionalPageBinding,publishP7StandaloneReceiptsAfterRegistry} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
+import {resolveP7ConditionalPublicationPage,refreshP7ResolvedConditionalPageClock,readP7ResolvedConditionalPageBinding,publishP7StandaloneReceiptsAfterRegistry,partitionP7VerifiedProofClock} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
 import type {Phase7CanonicalFieldDisposition} from "../server/lib/disruption/phase7CanonicalFieldParity_v39";
 import {verifyP5SignedLaterPreDayRegistry,type P5SignedLaterPreDayRegistry,type P5SignedLaterPreDayRegistryPins} from "../server/lib/disruption/phase5SignedLaterPreDayRegistry_v39";
 import type {P5SignedSourceBatchRegistry} from "../server/lib/disruption/phase5SignedPerDaySourceBatchReadonly_v39";
@@ -1099,7 +1099,7 @@ describe("source-bound conditional service preparation",()=>{
   // W076/T253: an offline 300s sensitivity result is not a complete
   // signed feature/proof route. Expose the existing 900s floor and test
   // its exact refusal before touching the database.
-  for(const minimumReviewLeadSeconds of [299,300,600,899]){
+  for(const minimumReviewLeadSeconds of [299,300,600,899,900.5,3601,NaN,Infinity]){
    const refused=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
    await expect(readP7ExactConditionalSelectedFeaturesPage(refused.pool,[p],{...proofScope,minimumReviewLeadSeconds})).rejects.toThrow(/EXACT_CONDITIONAL_PERMIT_PAGE_SCOPE/);
    expect(refused.queries).toHaveLength(0);
@@ -1206,4 +1206,21 @@ it("T048 independent conditional T24 issuer reads one genuine marked original, s
  await expect(issueP5ConditionalT24SignedReviewPage(deny.pool,proofScope,[id],{...input,policyBytes:bad,expectedPolicySha256:hash(bad),env:{...input.env,P6_NONPAID_DAILY_POLICY_SHA256:hash(bad)}})).rejects.toThrow("EXACT_CONDITIONAL_T24_DELEGATION_REQUIRED");
  await expect(issueP5ConditionalT24SignedReviewPage(deny.pool,proofScope,[id],{...input,forbiddenSignerFingerprints:[fp]})).rejects.toThrow("INDEPENDENT_T24_ISSUER_SCOPE");
  expect(deny.queries).toHaveLength(0);
+});
+
+
+it("W076/H076 F033/S024/T253: verified proof partition retains stricter lead at exact boundary without changing native default",()=>{
+ const at=t("05:00");
+ const rows=[["a",t("11:16")],["b",t("11:20")],["c",t("11:21")]].map(([key,selectedTNativeUtc])=>({
+  key:key.repeat(64),horizon:"T-6h",selectedTNativeUtc,proof:{issuedAtUtc:t("04:59"),validUntilUtc:t("05:15")}
+ }));
+ expect(partitionP7VerifiedProofClock(rows,at).eligibleKeys).toEqual(rows.map(x=>x.key));
+ const strict=partitionP7VerifiedProofClock(rows,at,1200);
+ expect(strict.eligibleKeys).toEqual([rows[2].key]);expect(strict.insufficientLeadCount).toBe(2);
+ expect(partitionP7VerifiedProofClock(rows,t("05:01"),1200).eligibleKeys).toEqual([]);
+ for(const invalid of [0,-1,900.1,3601,NaN,Infinity])
+  expect(()=>partitionP7VerifiedProofClock(rows,at,invalid)).toThrow(/VERIFIED_PROOF_CLOCK_SCOPE/);
+ // The mathematical helper can compare 300 offline, not authorize it.
+ expect(partitionP7VerifiedProofClock(rows,at,300).eligibleKeys).toHaveLength(3);
+ expect(()=>partitionP7VerifiedProofClock([...rows,rows[0]],at,1200)).toThrow(/VERIFIED_PROOF_CLOCK_SCOPE/);
 });
