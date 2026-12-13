@@ -175,7 +175,7 @@ export async function runP6NativePostProducer(env,{emitDiagnostic=()=>{}}={}){
    const plan=chooseP6ConditionalPostPlanningHints(scan.privateConditionalHints,conditionalResources.compiled.policy,scan.privateObservedDbClockUtc);
    conditional=await executeP6ConditionalPostProducerTick(plan,h=>publishP6OneConditionalPost({
     resources:conditionalResources,readerClient:reader,publisherClient:publisher,trust:c.trust,authority:c.authority,
-    runDayIndex:h.runDayIndex,sourceQuerySha256:h.queryDigestSha256,githubRunId:env.GITHUB_RUN_ID,
+    runDayIndex:h.runDayIndex,sourceQuerySha256:h.queryDigestSha256,githubRunId:env.GITHUB_RUN_ID,automaticPlanning:true,
     readStandaloneReview:ids=>readStandaloneReview(local,reader,h.runDayIndex,ids)}),e=>e instanceof P6ConditionalPostPlanningUnavailable);
   }
   const result=await executeP6PostProducerTick(scan,h=>runP6NativePostPublication({readerClient:reader,publisherClient:publisher,sourcePool,

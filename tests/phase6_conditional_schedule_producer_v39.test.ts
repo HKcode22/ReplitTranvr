@@ -700,7 +700,7 @@ describe("authenticated zero-eligible publication",()=>{
   });
   return {retained,after,hit,signed,v,page,actual,current,source,later,sourceBytes};
  }
- it.each(["live peer","explicit selector","index drift","clock regression","actual read failure","capacity"])("F042/F033 W068/H068 W076/H076: authenticated final PRE review window loss is local only (%s)",async mode=>{const x=f();try{
+ it.each(["unapproved witness","explicit selector","index drift","clock regression","actual read failure","capacity"])("F042/F033 W068/H068 W076/H076: authenticated final PRE review window loss is local only (%s)",async mode=>{const x=f();try{
   const a=orphan(x),v=a.v;
   publication.recovery=false;
   const early="2035-11-25T13:27:59.000Z",late="2035-11-25T13:28:00.000Z";
@@ -744,10 +744,12 @@ describe("authenticated zero-eligible publication",()=>{
    return {rowCount:0,rows:[]};
   });
   if(mode==="explicit selector")x.input.prePacketSha256=first.expectedPacketSha256;
-  const expected={"live peer":"SYNTHETIC_LIVE_PEER_READ","explicit selector":"PROSPECTIVE_PREARM_OR_CAPACITY","index drift":"ACTUAL_PRE_AND_PHYSICAL_SOURCE_SCOPE",
+  const expected={"unapproved witness":"NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW","explicit selector":"PROSPECTIVE_PREARM_OR_CAPACITY","index drift":"ACTUAL_PRE_AND_PHYSICAL_SOURCE_SCOPE",
    "clock regression":"CANDIDATE_PACKET_READ_CLOCK","actual read failure":"SYNTHETIC_ACTUAL_READ_FAILURE","capacity":"PROSPECTIVE_PREARM_OR_CAPACITY"}[mode];
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow(expected);
-  expect(paths).toEqual(mode==="live peer"?["original-pre.json","live-peer.json"]:["original-pre.json"]);
+  // The fixture's compiled policy is standalone-only. A later witnessed
+  // member is not an authorized fallback, even after a genuine clock loss.
+  expect(paths).toEqual(["original-pre.json"]);
   expect(readActual).toHaveBeenCalledTimes(1);expect(raw.every(b=>b===0)).toBe(true);
   expect(x.publisher.query).not.toHaveBeenCalled();expect(publication.publishIndex).not.toHaveBeenCalled();
  }finally{publication.recovery=false;publication.active=false;publication.clock=null}});
@@ -763,6 +765,30 @@ describe("authenticated zero-eligible publication",()=>{
   expect(x.input.readStandaloneReview).not.toHaveBeenCalled();
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("EXISTING_QUERY_POST_ALREADY_INDEXED_NO_REPLAY");
   expect(publication.publishIndex).toHaveBeenCalledTimes(1);expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.recovery=false;publication.active=false;publication.clock=null}});
+ it.each(["indexed","elapsed","registry conflict","selector conflict","unknown read"])("F042 W068/H068 W069/H069: automatic exact orphan disposition %s preserves no replay",async mode=>{const x=f();try{
+  const a=orphan(x);
+  x.input.automaticPlanning=true;
+  if(mode==="indexed"||mode==="registry conflict"){
+   const hit=mode==="registry conflict"?{...a.hit,sourceRegistrySha256:sha("wrong registry")}:a.hit;
+   publication.read.mockResolvedValue({...a.after,index:{...a.after.index,privateParsedIndex:{...a.after.index.privateParsedIndex,entries:[a.source,a.later,hit]}}});
+  }
+  if(mode==="elapsed")publication.read.mockResolvedValue({...a.current,index:{...a.current.index,redactedSummary:{...a.current.index.redactedSummary,observedDbClockUtc:"2035-11-25T13:28:00.000Z"}}});
+  if(mode==="selector conflict")x.input.prePacketSha256=a.v.stage14TaskPacketSha256;
+  if(mode==="unknown read")publication.read.mockRejectedValue(Error("UNKNOWN_READ_ACK"));
+  const err=await publishP6OneConditionalPost(x.input).catch(e=>e);
+  if(mode==="indexed"||mode==="elapsed"){
+   expect(err).toBeInstanceOf(P6ConditionalPostPlanningUnavailable);
+   expect(err.message).toContain(mode==="indexed"?"EXISTING_QUERY_POST_ALREADY_INDEXED_NO_REPLAY":"EXISTING_QUERY_POST_PREARM_ELAPSED_NO_REPLAY");
+  }else{
+   expect(err).toBeInstanceOf(Error);expect(err).not.toBeInstanceOf(P6ConditionalPostPlanningUnavailable);
+   expect(err.message).toContain(mode==="registry conflict"?"EXISTING_PHYSICAL_REQUEST_CONFLICT_NO_REPLAY":mode==="selector conflict"?"EXPLICIT_QUERY_SCOPE":"UNKNOWN_READ_ACK");
+  }
+  expect(x.reader.query.mock.calls.filter(([sql])=>sql.startsWith("WITH read_clock AS MATERIALIZED"))).toHaveLength(0);
+  expect(x.resources.preflightStandalone).not.toHaveBeenCalled();
+  expect(x.resources.preflight).not.toHaveBeenCalled();
+  expect(x.input.readStandaloneReview).not.toHaveBeenCalled();
+  expect(x.publisher.query).not.toHaveBeenCalled();expect(publication.publishIndex).not.toHaveBeenCalled();
  }finally{publication.recovery=false;publication.active=false;publication.clock=null}});
  it.each(["wrong PRE","expired","lost append","changed retained PRE"])("F023/F042 original conditional recovery refuses %s without new packet",async mode=>{const x=f();try{
   const a=orphan(x);

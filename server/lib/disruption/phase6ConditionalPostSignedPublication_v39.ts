@@ -183,6 +183,8 @@ export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:a
   {privatePacketBytes:{value:packetBytes},privateWire:{value:wire},privatePins:{value:pins},privateSource:{value:src[0]}})) as any;
 }
 type ConditionalPublicationInput={resources:Resources;readerClient:any;publisherClient:any;trust:any;authority:any;runDayIndex:number;sourceQuerySha256:string;prePacketSha256?:string;githubRunId:string;
+ // This is a scheduler-local disposition, never an authorization flag.
+ automaticPlanning?:true;
  readStandaloneReview?:(orderedTaskDigests:readonly string[])=>StandaloneReviewMaterial|undefined|Promise<StandaloneReviewMaterial|undefined>};
 /** Recover only the independently signed original packet. A failed append
  * must not force a new candidate, a new signature or another packet INSERT.
@@ -199,8 +201,9 @@ async function recoverP6ConditionalPostAppend(input:ConditionalPublicationInput,
  const current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex),head=assertP6CurrentPostPublicationDay(current,trust,runDayIndex),
   now=current.index.redactedSummary.observedDbClockUtc,hit=inspectP6IndexedPostRequests(current,d.requestSha256).hit;
  if(hit){
-  if(hit.filePath!==path||hit.fileSha256!==expectedSha)hold("EXISTING_PHYSICAL_REQUEST_CONFLICT_NO_REPLAY");
-  hold("EXISTING_QUERY_POST_ALREADY_INDEXED_NO_REPLAY");
+  if(hit.filePath!==path||hit.fileSha256!==expectedSha||hit.runDayIndex!==runDayIndex||
+     hit.shardIndex!==review.shardIndex)hold("EXISTING_PHYSICAL_REQUEST_CONFLICT_NO_REPLAY");
+  if(input.automaticPlanning!==true)hold("EXISTING_QUERY_POST_ALREADY_INDEXED_NO_REPLAY");
  }
  const standalone=packet.standaloneT6PostSourceBinding!==undefined,witnessed=packet.conditionalPostSourceBinding!==undefined;
  if(standalone===witnessed||packet.nativePostSourceBinding!==undefined)hold("EXISTING_QUERY_POST_TIER");
@@ -213,20 +216,39 @@ async function recoverP6ConditionalPostAppend(input:ConditionalPublicationInput,
  if(!Buffer.isBuffer(registry)||sha(registry)!==src[0].fileSha256||
   !JSON.parse(registry.toString("utf8")).entries.some((e:any)=>e.expectedQueryDigestSha256===sourceQuerySha256))
   hold("EXISTING_QUERY_POST_SOURCE_QUERY");
- // Use the exact original receipt and task bytes, never the current
- // candidate ranking. Both routes reuse the actual restricted PRE reader.
+ // Authenticate the original signed binding and exact registry first.
+ // A positively established no-replay result does not need a new actual
+ // PRE read or a writer. Uncertain evidence remains a hard hold.
+ const found=exactPreEntryReader(current,sourceQuerySha256)(binding.prePacketSha256);
+ const standaloneBinding=standalone?readP6StandaloneT6PostBinding(packet,c,now,input.githubRunId):null;
+ const witnessedBinding=witnessed?readP6ConditionalPostBinding(packet,c.trust,now,input.githubRunId):null;
+ const embedded=standaloneBinding?.prePacketBytes??witnessedBinding!.prePacketBytes;
+ let pre:ExactPreRead|undefined;
+ try{
+ if(input.automaticPlanning===true){
+  if(hit){
+   if(hit.sourceRegistryFilePath!==src[0].filePath||hit.sourceRegistrySha256!==src[0].fileSha256)
+    hold("EXISTING_PHYSICAL_REQUEST_CONFLICT_NO_REPLAY");
+   throw new P6ConditionalPostPlanningUnavailable("EXISTING_QUERY_POST_ALREADY_INDEXED_NO_REPLAY");
+  }
+  const w=conditionalPostWindow(d.expectedSelectedTNativeUtc,c.policy.requestPolicy);
+  if(at(binding.assessmentWatermarkUtc)!==w.W||at(d.postDispatchEarliestUtc)!==w.start||
+     at(d.postDispatchHardLatestUtc)!==w.end)hold("EXISTING_QUERY_POST_WINDOW_DRIFT");
+  if(at(now)+120000>=w.prearm)
+   throw new P6ConditionalPostPlanningUnavailable("EXISTING_QUERY_POST_PREARM_ELAPSED_NO_REPLAY");
+ }
  let actual:any;
- const found=exactPreEntryReader(current,sourceQuerySha256)(binding.prePacketSha256),pre=await readP6ConditionalPostExactPre(readerClient,trust,found,binding.prePacketSha256);
+ pre=await readP6ConditionalPostExactPre(readerClient,trust,found,binding.prePacketSha256);
  if(pre.status!=="RETAINED"||at(pre.expiresAtUtc)<at(review.retentionNotAfterUtc))return hold("EXISTING_QUERY_POST_PRE_RETENTION");
- if(standalone){
-  const b=readP6StandaloneT6PostBinding(packet,c,now,input.githubRunId);
+ if(standaloneBinding){
+  const b=standaloneBinding;
   if(!pre.bytes.equals(b.prePacketBytes))hold("EXISTING_QUERY_POST_PRE_BYTES");
   await r.preflightStandalone();
   actual=await r.readStandalonePre({trust:b.trust,preReview:b.preReview,prePacketBytes:pre.bytes,page:b.page});
   if(actual.status!=="ACTUAL_STANDALONE_T6_PRE_GROUP_VERIFIED_NO_PAID_GO"||actual.privateTaskPacketSha256!==binding.prePacketSha256||
    hash(actual.privatePre)!==hash(b.preReview.privatePreReceipt))hold("EXISTING_QUERY_POST_STANDALONE_PRE_DRIFT");
  }else{
-  const b=readP6ConditionalPostBinding(packet,c.trust,now,input.githubRunId);
+  const b=witnessedBinding!;
   if(!pre.bytes.equals(b.prePacketBytes))hold("EXISTING_QUERY_POST_PRE_BYTES");
   await r.preflight();
   actual=await r.withPre(pre.bytes,readP6ActualConditionalPreGroup);requireP6ActualConditionalPreGroup(actual);
@@ -239,13 +261,19 @@ async function recoverP6ConditionalPostAppend(input:ConditionalPublicationInput,
  // Refresh the independent receipt after actual PRE revalidation. The
  // common append code still enforces the original W, prearm and expiry.
  const fresh=await readP6PrivateSourcePostOnce(readerClient,stored.pins,stored.wire,stored.publicKeyPem);
- return appendP6ConditionalPost(input,n,b,fresh,path);
+ return await appendP6ConditionalPost(input,n,b,fresh,path);
+ }finally{
+  embedded.fill(0);
+  if(pre?.status==="RETAINED")pre.bytes.fill(0);
+ }
 }
 /** One explicit selected SOURCE query. A retained existing packet is never
  * replaced, and no uncertainty causes a second INSERT or a new group. */
 export async function publishP6OneConditionalPost(input:ConditionalPublicationInput){
  const {resources:r,readerClient,publisherClient,trust,authority,runDayIndex,sourceQuerySha256}=input,c=r.compiled;
- if(readerClient===publisherClient||!H.test(sourceQuerySha256)||runDayIndex<c.policy.firstRunDayIndex||runDayIndex>c.policy.lastRunDayIndex||input.prePacketSha256&&!H.test(input.prePacketSha256))hold("EXPLICIT_QUERY_SCOPE");
+ if(readerClient===publisherClient||!H.test(sourceQuerySha256)||runDayIndex<c.policy.firstRunDayIndex||runDayIndex>c.policy.lastRunDayIndex||
+   input.prePacketSha256&&!H.test(input.prePacketSha256)||
+   input.automaticPlanning!==undefined&&(input.automaticPlanning!==true||input.prePacketSha256!==undefined))hold("EXPLICIT_QUERY_SCOPE");
  const n=verifyP6NativePostDelegation(trust,authority),path=conditionalPostLogicalPath(sourceQuerySha256);
  // The candidate page verifies its own restricted SOURCE and private-reader
  // scope. Select the route before requiring its route-specific preflight.
