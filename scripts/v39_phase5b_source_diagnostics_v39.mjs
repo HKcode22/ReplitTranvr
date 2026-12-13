@@ -390,6 +390,11 @@ export function classifyP6PaidChildReceipt(run,jobs,log){
  }
  const d=paidStepDiagnostics(log,paid[0]),has=x=>d.includes(x),http=d.filter(x=>HTTP_LABELS.has(x)),outcomes=d.filter(x=>["OUTCOME_TIMELY","OUTCOME_LATE","OUTCOME_UNOBSERVED"].includes(x));
  if(!d.length)return out("PAID_STEP_LOG_UNAVAILABLE_OR_NO_DIAGNOSTIC");
+ const reservationHolds=d.filter(x=>RESERVATION_HOLD_LABELS.has(x));
+ const downstream=has("RESERVATION_CONFIRMED")||has("HTTP_STARTED")||http.length>0||
+  d.some(x=>x.startsWith("ORIGINAL_PERSIST_")||x.startsWith("OUTCOME_")||x.startsWith("FIDS_BODY_")||x.startsWith("FIDS_DEPARTURES_")||x.startsWith("FIDS_ARRIVALS_"));
+ if(reservationHolds.length>1||reservationHolds.length===1&&downstream)
+  return out("CONTRADICTORY_DIAGNOSTICS_REVIEW",d);
  if(http.length>1||outcomes.length>1||
   has("ORIGINAL_PERSIST_CONFIRMED")&&(!has("HTTP_OK")||!has("RESERVATION_CONFIRMED")||has("OUTCOME_UNOBSERVED"))||
   (has("OUTCOME_TIMELY")||has("OUTCOME_LATE"))&&!has("ORIGINAL_PERSIST_CONFIRMED"))return out("CONTRADICTORY_DIAGNOSTICS_REVIEW",d);
@@ -409,5 +414,7 @@ export function classifyP6PaidChildReceipt(run,jobs,log){
  if(has("HTTP_OK"))return out("HTTP_OK_NO_ORIGINAL_PROOF",d);
  if(http.length===1)return out("HTTP_NON_SUCCESS_NO_ORIGINAL_PROOF",d);
  if(has("RESERVATION_CONFIRMED"))return out("RESERVATION_NO_ORIGINAL_PROOF",d);
+ if(reservationHolds.length===1&&has("RESERVATION_STARTED"))
+  return out(reservationHolds[0]+"_NO_ORIGINAL_PROOF",d);
  return out("ADMISSION_OR_TRANSPORT_UNVERIFIED_NO_ORIGINAL_PROOF",d);
 }

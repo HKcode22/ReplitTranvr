@@ -398,3 +398,23 @@ test("F003/F010/F017 W063/H063 T097/T101/T240: SOURCE causal boundary fault matr
  for(const extra of ["SOURCE_LOCAL_GEOMETRY_VERIFIED","PREARM_COMMITTED","RESERVATION_STARTED","HTTP_STARTED","HTTP_OK","OUTCOME_UNOBSERVED","ORIGINAL_PERSIST_STARTED"])
   assert.equal(sourceOriginalChildFailureCode(child([...geometry,extra])),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
 });
+
+
+test("W063/H063 W067/H067 T240: actual UV019 SOURCE retention refusal has a distinct terminal status and never implies provider failure",()=>{
+ const run={id:49091355467,head_sha:"2b0bfc93f010cb2ce7165c924be7af9688204b4d",event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"failure"};
+ const paid={name:"Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"failure",started_at:"2026-12-13T09:13:27Z",completed_at:"2026-12-13T10:30:38Z"};
+ const actor={name:"Admission for real actor preflight ONLY (no paid capability)",conclusion:"skipped"};
+ const pre={name:"Review and publish later PRE using existing private registry (NONPAID, separately approved)",conclusion:"skipped"};
+ const job={name:"exact-private-source-existing-one-get-child",run_id:run.id,head_sha:run.head_sha,run_attempt:1,status:"completed",conclusion:"failure",steps:[actor,paid,pre]};
+ const markers=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","PACING_ROTATED_SLOT","SIGNED_SLOT_REACHED","RESERVATION_STARTED","SOURCE_DB_RESERVATION_RETENTION_HOLD","INNER_FAILED"];
+ const receipt=labels=>classifyP6PaidChildReceipt(run,[job],labels.map((label,i)=>"2026-12-13T10:30:37."+String(100+i).padStart(3,"0")+"Z P6_SOURCE_DIAG "+label).join("\n"));
+ const r=receipt(markers);
+ assert.equal(r.status,"SOURCE_DB_RESERVATION_RETENTION_HOLD_NO_ORIGINAL_PROOF");
+ assert.equal(r.followOnPre,"STEP_SKIPPED");
+ assert.deepEqual(r.causalEvidence,{stage:"SOURCE_RESERVATION",reason:"SOURCE_DB_RESERVATION_RETENTION_HOLD",evidence:"OBSERVED_INTERNAL_REFUSAL",rootCauseEstablished:false,replayAuthorized:false});
+ assert.equal(r.providerBillingVerified,false);assert.equal(r.actualPreCommitVerified,false);
+ for(const extra of ["RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_NO_CONTENT","HTTP_TRANSPORT_TIMEOUT","FIDS_BODY_VALID","ORIGINAL_PERSIST_STARTED","OUTCOME_UNOBSERVED","SOURCE_DB_RESERVATION_AUTH_HOLD"]){
+  const x=receipt([...markers,extra]);assert.equal(x.status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");assert.equal(x.causalEvidence.evidence,"UNRESOLVED");assert.equal(x.causalEvidence.replayAuthorized,false);
+ }
+ assert.equal(receipt(markers.filter(x=>x!=="RESERVATION_STARTED")).status,"ADMISSION_OR_TRANSPORT_UNVERIFIED_NO_ORIGINAL_PROOF");
+});

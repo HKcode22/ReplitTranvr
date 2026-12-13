@@ -170,7 +170,7 @@ test("same-child later PRE reports count-only funnel and lead sensitivity even w
 
 test("T050 selects still-live unindexed conditional T24 independently of native count",()=>{
  const ids=[0,1,2,3].map(i=>"leg:g5a:"+String(i+1).repeat(64)),now="2035-11-25T05:00:00.000Z";
- const actual={privateConditionalSourceScope:{source:{horizon:"T-24h",runDayIndex:2}},privateConditionalSourceReview:{
+ const actual={privateConditionalSourceScope:{minimumReviewLeadSeconds:900,source:{horizon:"T-24h",runDayIndex:2}},privateConditionalSourceReview:{
   privateFeatureDrafts:ids.map(flightInstanceId=>({flightInstanceId})),memberReview:{privateReviewProposals:ids.map((flightInstanceId,i)=>({flightInstanceId,predictionCutoffUtc:["2035-11-25T05:25:00.000Z","2035-11-25T05:15:00.000Z","2035-11-25T05:30:00.000Z","2035-11-25T08:01:00.000Z"][i]}))}}};
  const current={status:"CURRENT_PRIVATE_T24_REGISTRY_SET_NO_GO",runDayIndex:2,observedDbClockUtc:now,privateExistingFlightIds:new Set([ids[2]])};
  assert.deepEqual(selectP6ConditionalT24ReviewPage(actual,current),[ids[0]]);
@@ -269,7 +269,7 @@ test("T069 conditional later uses separate day policy and exact current member d
  const ids=[1,2,3,4,5].map(i=>"leg:g5a:"+String(i).repeat(64)),clock="2026-11-22T05:00:00.000Z",
   sourcePath="data-collection/phase5/frozen/source_ci_original.json",raw=Buffer.from(JSON.stringify({entries:[{expectedQueryDigestSha256:hash}]})),
   reg=Buffer.from(JSON.stringify({entries:[{expectedFlightInstanceId:ids[1],expectedHorizon:"T-6h"},{expectedFlightInstanceId:ids[0],expectedHorizon:"T-90m"}]}));
- const scope={source:{horizon:"T-6h",runDayIndex:1,manifestSha256:hash,queryDigestSha256:hash}},actual={privateConditionalSourceScope:scope,
+ const scope={minimumReviewLeadSeconds:900,source:{horizon:"T-6h",runDayIndex:1,manifestSha256:hash,queryDigestSha256:hash}},actual={privateConditionalSourceScope:scope,
   privateConditionalSourceReview:{privateFeatureDrafts:ids.map(flightInstanceId=>({flightInstanceId})),
   memberReview:{privateReviewProposals:ids.map((flightInstanceId,i)=>({flightInstanceId,predictionCutoffUtc:["2026-11-22T05:25:00.000Z","2026-11-22T05:30:00.000Z","2026-11-22T05:15:00.000Z","2026-11-22T08:01:00.000Z","2026-11-22T05:40:00.000Z"][i]}))}}};
  const source={lane:"SOURCE",fileSha256:sha(raw),filePath:sourcePath,reviewEvidenceSha256:hash,hardLatestUtc:"2026-11-22T06:00:00.000Z",shardIndex:1};
@@ -513,4 +513,25 @@ test("F026/F042 optional standalone receipt executes only after actual base appe
  const append=body.indexOf("await runP6DelegatedReviewedLaterAppend("),readback=body.indexOf("if(committed.automatedDelegatedDaySignatureIssued===true)"),optional=body.indexOf("await publishP7StandaloneReceiptsAfterRegistry(");
  assert.ok(append>=0&&append<readback&&readback<optional);
  assert.match(body.slice(optional),/P6_CONDITIONAL_BASE_PRE_REGISTRY_COMMITTED_OPTIONAL_RECEIPT_HOLD_NO_REPLAY/);
+});
+
+
+test("W076/H076 T253: both actual PRE page selectors honor the admitted lead at millisecond boundaries and preserve live peers",()=>{
+ const clock="2035-11-25T05:00:00.000Z",at=Date.parse(clock),offsets=[899999,900000,900001,1199999,1200000,1200001,1800000];
+ const ids=offsets.map((_,i)=>"leg:g5a:"+String(i+1).repeat(64));
+ for(const horizon of ["T-24h","T-6h","T-90m"]){
+  const current=horizon==="T-24h"?{status:"CURRENT_PRIVATE_T24_REGISTRY_SET_NO_GO",runDayIndex:2,observedDbClockUtc:clock,privateExistingFlightIds:new Set()}:
+   {index:{redactedSummary:{runDayIndex:2,observedDbClockUtc:clock},privateParsedIndex:{runDayIndex:2,manifestSha256:hash,entries:[]}}};
+  const select=horizon==="T-24h"?selectP6ConditionalT24ReviewPage:selectP6ConditionalLaterPage;
+  const actual=minimumReviewLeadSeconds=>({privateConditionalSourceScope:{minimumReviewLeadSeconds,source:{horizon,runDayIndex:2,manifestSha256:hash}},privateConditionalSourceReview:{privateFeatureDrafts:ids.map(flightInstanceId=>({flightInstanceId})),memberReview:{privateReviewProposals:ids.map((flightInstanceId,i)=>({flightInstanceId,predictionCutoffUtc:new Date(at+offsets[i]).toISOString()}))}}});
+  assert.deepEqual(select(actual(900),current),ids.slice(2));
+  assert.deepEqual(select(actual(1200),current),ids.slice(5));
+  assert.deepEqual(select(actual(1200),current,new Set([ids[5]])),[ids[6]]);
+  for(const lead of [undefined,299,300,600,899,900.5,3601,NaN])assert.throws(()=>select(actual(lead),current),/CONDITIONAL_(T24|LATER)_PAGE_SCOPE/);
+  if(horizon!=="T-24h"){
+   const inventory=actual(1200);inventory.privateConditionalSourceReview.report={status:"CONDITIONAL_SERVICE_IDENTITY_INVENTORY_NOT_PRE_ELIGIBLE",predictionTimingReviewed:false};
+   for(const m of inventory.privateConditionalSourceReview.memberReview.privateReviewProposals)m.forecastReferenceEvidence="PENDING_T24_REVIEW";
+   assert.deepEqual(select(inventory,current),ids);
+  }
+ }
 });

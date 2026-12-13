@@ -335,6 +335,13 @@ export function p6NativeLaterReadbackDiagnostics(actual,handoff,features,t24Appr
   conditionalPublicationStatus:conditionalStatus,conditionalRegistryPublicationAttempted:false,
   sourceAuditOnlyReason:reason,policyChanged:false};
 }
+// Use the actual admitted source scope, not a second hardcoded lead. The
+// current floor remains binding; the proposed 300s policy is not authorized.
+function conditionalPageReviewLeadMs(scope,error){
+ const lead=scope?.minimumReviewLeadSeconds;
+ if(!Number.isSafeInteger(lead)||lead<P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS||lead>3600)hold(error);
+ return lead*1000;
+}
 /** Select only still-live actual conditional draft members, separately from
  * native candidates. Never regenerate a previously issued member page. */
 export function selectP6ConditionalT24ReviewPage(actual,current,attempted=new Set()){
@@ -343,6 +350,7 @@ export function selectP6ConditionalT24ReviewPage(actual,current,attempted=new Se
   !Number.isFinite(now)||current?.status!=="CURRENT_PRIVATE_T24_REGISTRY_SET_NO_GO"||
   !(current.privateExistingFlightIds instanceof Set)||!(attempted instanceof Set)||!Array.isArray(review?.privateFeatureDrafts)||
   !Array.isArray(review?.memberReview?.privateReviewProposals))hold("CONDITIONAL_T24_PAGE_SCOPE");
+ const leadMs=conditionalPageReviewLeadMs(scope,"CONDITIONAL_T24_PAGE_SCOPE");
  const drafts=new Set(review.privateFeatureDrafts.map(d=>d.flightInstanceId)),seen=new Set();
  if(drafts.size!==review.privateFeatureDrafts.length)hold("CONDITIONAL_T24_PAGE_SCOPE");
  const ids=[];
@@ -350,7 +358,7 @@ export function selectP6ConditionalT24ReviewPage(actual,current,attempted=new Se
   if(seen.has(m.flightInstanceId)||!/^leg:g5a:[a-f0-9]{64}$/.test(m.flightInstanceId)||!iso(m.predictionCutoffUtc))hold("CONDITIONAL_T24_PAGE_SCOPE");
   seen.add(m.flightInstanceId);
   const cutoff=Date.parse(m.predictionCutoffUtc);
-  if(drafts.has(m.flightInstanceId)&&!attempted.has(m.flightInstanceId)&&!current.privateExistingFlightIds.has(m.flightInstanceId)&&cutoff>now+P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS*1000&&cutoff<=now+10800000)
+  if(drafts.has(m.flightInstanceId)&&!attempted.has(m.flightInstanceId)&&!current.privateExistingFlightIds.has(m.flightInstanceId)&&cutoff>now+leadMs&&cutoff<=now+10800000)
    ids.push({id:m.flightInstanceId,cutoff});
  }
  if([...drafts].some(id=>!seen.has(id)))hold("CONDITIONAL_T24_PAGE_SCOPE");
@@ -368,6 +376,7 @@ export function selectP6ConditionalLaterPage(actual,current,attempted=new Set())
     h?.runDayIndex!==scope.source.runDayIndex||z?.runDayIndex!==h.runDayIndex||h.manifestSha256!==scope.source.manifestSha256||
     !Array.isArray(h.entries)||!(attempted instanceof Set)||!Array.isArray(review?.privateFeatureDrafts)||
      !Array.isArray(review?.memberReview?.privateReviewProposals))hold("CONDITIONAL_LATER_PAGE_SCOPE");
+  const leadMs=conditionalPageReviewLeadMs(scope,"CONDITIONAL_LATER_PAGE_SCOPE");
   const inventory=review.report?.status==="CONDITIONAL_SERVICE_IDENTITY_INVENTORY_NOT_PRE_ELIGIBLE"&&review.report.predictionTimingReviewed===false;
  const used=new Set(),drafts=new Set(review.privateFeatureDrafts.map(d=>d.flightInstanceId)),seen=new Set();
  if(drafts.size!==review.privateFeatureDrafts.length)hold("CONDITIONAL_LATER_PAGE_SCOPE");
@@ -388,7 +397,7 @@ export function selectP6ConditionalLaterPage(actual,current,attempted=new Set())
   if(seen.has(id)||!/^leg:g5a:[a-f0-9]{64}$/.test(id)||!iso(m.predictionCutoffUtc))hold("CONDITIONAL_LATER_PAGE_SCOPE");
   seen.add(id);
    if(inventory&&m.forecastReferenceEvidence!=="PENDING_T24_REVIEW")hold("CONDITIONAL_LATER_PAGE_SCOPE");
-   if(drafts.has(id)&&!attempted.has(id)&&!used.has(id+"|"+scope.source.horizon)&&(inventory||cutoff>now+P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS*1000&&cutoff<=now+10800000))
+   if(drafts.has(id)&&!attempted.has(id)&&!used.has(id+"|"+scope.source.horizon)&&(inventory||cutoff>now+leadMs&&cutoff<=now+10800000))
    ids.push({id,cutoff});
  }
  if([...drafts].some(id=>!seen.has(id)))hold("CONDITIONAL_LATER_PAGE_SCOPE");

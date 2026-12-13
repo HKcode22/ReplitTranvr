@@ -47,12 +47,17 @@ try{
   receipts.push(classifyP6PaidChildReceipt(run,jobs,log));
  }
  if(main()!==currentMainSha)fail();
- const counts={};for(const x of receipts)counts[x.status]=(counts[x.status]??0)+1;
+ const counts={},causalBoundaryCounts={};
+ for(const x of receipts){
+  counts[x.status]=(counts[x.status]??0)+1;
+  const key=x.causalEvidence.stage+":"+x.causalEvidence.reason;
+  causalBoundaryCounts[key]=(causalBoundaryCounts[key]??0)+1;
+ }
  console.log(JSON.stringify({status:historical?"EXACT_HISTORICAL_PAID_CHILD_AUDIT_NOT_BILLING_OR_PRE_PROOF":"EXACT_MAIN_PAID_CHILD_AUDIT_NOT_BILLING_OR_PRE_PROOF",head,currentMainSha,
   historicalCreatedIntervalUtc:historical?[process.argv[4],process.argv[5]]:null,observedAtUtc:new Date().toISOString(),
   matchingWorkflowRuns:q.total_count,inspectedRuns:receipts.length,allMatchingRunMetadataInspected:sample.allMatchingMetadataInspected,
   metadataRows:sample.metadataRows,activeMetadataRows:sample.activeMetadataRows,terminalMetadataRows:sample.terminalMetadataRows,
   terminalSelected:sample.terminalSelected,terminalOmitted:sample.terminalOmitted,
   allMatchingTerminalRunsSelected:sample.allMatchingMetadataInspected&&sample.terminalOmitted===0,
-  counts,receipts,providerCalls:0,workflowDispatches:0,databaseReads:0,databaseWrites:0,providerBillingVerified:false,actualPreCommitVerified:false}));
+  counts,causalBoundaryCounts,receipts,providerCalls:0,workflowDispatches:0,databaseReads:0,databaseWrites:0,providerBillingVerified:false,actualPreCommitVerified:false}));
 }catch{console.error("HOLD_P6_PAID_CHILD_AUDIT_METADATA_UNVERIFIED_NO_REPLAY");process.exitCode=2;}
