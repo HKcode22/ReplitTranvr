@@ -48,12 +48,26 @@ function summarize(day,at,rows,custody,budgets,stops,preservation=[]){
  });
  const total=groups.reduce((s,x)=>s+x.unreserved_units,0);
  if(ledger.reduce((s,x)=>s+x.future_units+x.open_units,0)!==total)hold();
+ // Ordinary maintenance must account for the existing 90-minute SOURCE
+ // prearm lookahead, not only the acquisition minute. This is advisory
+ // evidence from the same read-only snapshot, not a STOP bypass or a
+ // release/adoption authorization (other days/lanes may still be active).
+ const open=groups.reduce((s,x)=>s+x.open_unreserved,0);
+ const elapsed=groups.reduce((s,x)=>s+x.elapsed_unreserved,0);
+ const next=groups.map(x=>x.next_planned_utc).filter(x=>x!==null).sort()[0]??null;
+ const withinLookahead=next!==null&&Date.parse(next)-Date.parse(now)<=90*60000;
+ const maintenanceRisk={status:open>0||withinLookahead?"ORIGINAL_SOURCE_WINDOW_AT_RISK_AVOID_ORDINARY_PAUSE":
+  groups.length!==HORIZONS.length?"INCOMPLETE_DAY_SCOPE_NO_SAFE_PAUSE_INFERENCE":
+  "NO_IMMINENT_SOURCE_IN_THIS_DAY_NOT_PAUSE_AUTHORITY",
+  openUnreserved:open,elapsedUnreserved:elapsed,nextOriginalPlannedUtc:next,
+  lookaheadMinutes:90,withinLookahead,otherDayOrLaneClearanceVerified:false,
+  automaticPauseOrResumeAuthorized:false};
  return {status:"P6_SOURCE_PREWINDOW_METADATA_READONLY",observedAtUtc:now,runDayIndex:day,horizons:HORIZONS.map(h=>groups.find(x=>x.horizon===h)??{horizon:h,prepared:null,disposition:"NO_PREPARED_ROWS_OBSERVED"}),
   signedCustody:{...Object.fromEntries(["claims","revisions","live_revisions","foreign_revisions","source_registries","live_source_registries","foreign_source_registries"].map(k=>[k,custody[k]])),headDeadlineUtc:headDeadline,earliestLiveRegistryDeadlineUtc:instant(custody.earliest_live_registry_deadline_utc),
    claimedMissingHead:custody.claims===1&&custody.revisions===0},
   preservation:HORIZONS.map(h=>{const g=groups.find(x=>x.horizon===h);return {horizon:h,...(preservationByHorizon.get(h)??(g?.bound===0?Object.fromEntries(preservationFields.map(k=>[k,0])):{disposition:"NO_PREPARED_ROWS_OBSERVED"}))};}),
   preservationLimits:{createdAtIsNotCommitProof:true,verifiedTaskLinkIsNotIndependentWitnessProof:true,trainingEligibilityCertified:false},
-  physicalUtcBudgets:ledger,unresolvedStops:stops,providerCalls:0,databaseWrites:0,
+  physicalUtcBudgets:ledger,maintenanceRisk,unresolvedStops:stops,providerCalls:0,databaseWrites:0,
   parentLeadScreenOnly:true,signedBytesOrReviewVerified:false,childAdmissionOrPaidExecutionCertified:false};
 }
 const QUERY=`

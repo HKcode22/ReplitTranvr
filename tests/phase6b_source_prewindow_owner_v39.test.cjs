@@ -40,3 +40,25 @@ test("bound-query PRE metadata cannot be confused with paid bindings or independ
  assert.equal(r.preservationLimits.trainingEligibilityCertified,false);
  for(const bad of [[],[p,p],[{...p,bound_queries:15}],[{...p,verified_task_linked_cutoff_safe_pre_rows:7}],[{...p,queries_with_pre:0}],[{...p,queries_with_cutoff_safe_created_pre:4}]])assert.throws(()=>summarize(16,at,[bound],custody,ledger,0,bad));
 });
+
+
+test("W074/F010/C009 D17 original T24 prearm lookahead and elapsed maintenance regression",()=>{
+ const first="2026-12-12T15:45:00.000Z",last="2026-12-12T19:30:00.000Z";
+ const original={...row,horizon:"T-24h",first_planned_utc:first,last_planned_utc:last,next_planned_utc:first,next_hard_latest_utc:"2026-12-12T15:46:00.000Z"};
+ for(const [at,risk] of [["2026-12-12T14:14:59.999Z",false],["2026-12-12T14:15:00.000Z",true],["2026-12-12T15:44:59.999Z",true]]){
+  const r=summarize(17,at,[original],custody,[budget],0);
+  assert.equal(r.maintenanceRisk.withinLookahead,risk);
+  assert.equal(r.maintenanceRisk.status,risk?"ORIGINAL_SOURCE_WINDOW_AT_RISK_AVOID_ORDINARY_PAUSE":"INCOMPLETE_DAY_SCOPE_NO_SAFE_PAUSE_INFERENCE");
+  assert.equal(r.maintenanceRisk.automaticPauseOrResumeAuthorized,false);
+ }
+ const opened={...original,future_unreserved:60,open_unreserved:4,parent_lead_screen:60};
+ const live=summarize(17,first,[opened],custody,[{...budget,future_units:120,open_units:8}],0);
+ assert.equal(live.maintenanceRisk.openUnreserved,4);
+ assert.equal(live.maintenanceRisk.status,"ORIGINAL_SOURCE_WINDOW_AT_RISK_AVOID_ORDINARY_PAUSE");
+ const elapsed={...original,future_unreserved:0,elapsed_unreserved:64,unreserved_units:0,next_planned_utc:null,next_hard_latest_utc:null};
+ const after=summarize(17,"2026-12-12T20:00:00.000Z",[elapsed],custody,[],0);
+ assert.equal(after.maintenanceRisk.elapsedUnreserved,64);
+ assert.equal(after.maintenanceRisk.status,"INCOMPLETE_DAY_SCOPE_NO_SAFE_PAUSE_INFERENCE");
+ assert.equal(after.maintenanceRisk.otherDayOrLaneClearanceVerified,false);
+ assert.equal(after.providerCalls,0);assert.equal(after.databaseWrites,0);
+});
