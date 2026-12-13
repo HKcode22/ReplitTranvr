@@ -126,7 +126,7 @@ describe("bounded original registration exact restart",()=>{
   }},[pkt,pkt,pkt])).rejects.toThrow("DATABASE_CLOCK_REGRESSED");
   expect(calls).toBe(2);
  });
- it.each([null,[],ack("0",true),[{task_id:1,newly_registered:true}],ack("1",true).concat(ack("2",false)),[{task_id:"1",newly_registered:"true"}]])("stops on malformed or unknown ACK, never continuing: %j",async registration=>{
+ it.each([null,[],ack("0",true),[{task_id:1,newly_registered:true}],ack("1",true).concat(ack("2",false)),[{task_id:"1",newly_registered:"true"}]].map(registration=>({registration})))("stops on malformed or unknown ACK, never continuing: $registration",async ({registration})=>{
   let calls=0;
   await expect(executeP6PrivateEnrollmentBatch({query:async()=>{
    calls++;return result(now,registration);
