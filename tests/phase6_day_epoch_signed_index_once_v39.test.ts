@@ -5,6 +5,7 @@ import {
  p6DayEpochReviewPreimage,verifyP6DayEpochExternalReview,
  validateP6DayEpochIndexBytes,
  P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,verifyP6AdvanceEpochRetirementPlan,
+ prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,
  publishP6DayEpochIndexRevisionOnce,readP6DayEpochIndexCurrentPriorOnce
 } from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 
@@ -385,6 +386,47 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
   const lateClosure="2026-11-14T04:55:00.000Z";
   expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,retirementWire:signed({...review,accessNotAfterUtc:lateClosure}),observedDbClockUtc:lateClosure})).toThrow(/RETIREMENT_CLOCK_OR_MARGIN/);
   expect(verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc:"2026-11-14T04:50:00.000Z"}).cleanupMarginMissedAtObservation).toBe(false);
+ });
+ it("F015 W067/H067: verify full chain prospectively, then recheck exact metadata without accessing closed index bytes",()=>{
+  const {args,review,signed}=retirement();
+  const before="2026-11-14T03:31:00.000Z";
+  expect(prepareP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc:before})).toMatchObject({
+   status:"PROSPECTIVE_EPOCH_RETIREMENT_PLAN_PREPARED_NO_DELETE",accessClosureReached:false,
+   fullIndexByteChainVerifiedHere:true,actualLockedDependencyClosureVerifiedHere:false,physicalDeletionAuthorizedHere:false,databaseWrites:0});
+  expect(()=>prepareP6AdvanceEpochRetirementPlan(args)).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
+  expect(()=>prepareP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc:"2026-11-14T03:29:59.999Z"})).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
+  const revisions=args.revisions.map(({wire,pins,publicKeyPem})=>{
+   const v=wire.review;
+   return {wire,pins,publicKeyPem,row:{run_day_index:v.runDayIndex,revision:v.indexRevision,previous_index_sha256:v.previousIndexSha256,
+    content_sha256:v.indexSha256,reviewed_code_sha:v.reviewedCodeSha,manifest_sha256:v.manifestSha256,calendar_sha256:v.calendarSha256,
+    release_sha256:v.releaseSha256,rights_sha256:v.rightsSha256,external_review_sha256:v.externalReviewEvidenceSha256,
+    externally_reviewed_at_utc:new Date(v.reviewedAtUtc),retention_not_after_utc:new Date(v.retentionNotAfterUtc),
+    committed_at_utc:new Date(clock),review_wire_sha256:h(Buffer.from(JSON.stringify(wire),"utf8"))}};
+  });
+  const metadata={...args,revisions};
+  expect(verifyP6AdvanceEpochRetirementMetadata(metadata)).toMatchObject({
+   status:"CLOSED_EPOCH_METADATA_RECHECK_NO_DELETE",accessClosureReached:true,fullIndexByteChainVerifiedHere:false,
+   detachedReviewMetadataVerifiedHere:true,actualLockedDependencyClosureVerifiedHere:false,independentLockedDependencyRecheckRequired:true,
+   physicalDeletionAuthorizedHere:false,databaseWrites:0});
+  expect(verifyP6AdvanceEpochRetirementMetadata({...metadata,observedDbClockUtc:"2026-11-14T04:50:00.001Z"})).toMatchObject({
+   status:"CLOSED_EPOCH_URGENT_METADATA_RECHECK_NO_DELETE",cleanupMarginMissedAtObservation:true,physicalDeletionAuthorizedHere:false});
+  for(const observedDbClockUtc of [before,expire])expect(()=>verifyP6AdvanceEpochRetirementMetadata({...metadata,observedDbClockUtc})).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
+  const rowPatch=(patch:Record<string,unknown>)=>[revisions[0],{...revisions[1],row:{...revisions[1].row,...patch}}];
+  for(const bad of [
+   {...metadata,revisions:revisions.slice(1)},
+   {...metadata,revisions:[...revisions].reverse()},
+   {...metadata,revisions:[revisions[0],{...revisions[1],indexBytes:Buffer.from("forbidden closed content")}]},
+   {...metadata,revisions:rowPatch({payload_bytes:Buffer.from("forbidden closed content")})},
+   {...metadata,revisions:rowPatch({content_sha256:repeat("0")})},
+   {...metadata,revisions:rowPatch({previous_index_sha256:repeat("0")})},
+   {...metadata,revisions:rowPatch({manifest_sha256:repeat("0")})},
+   {...metadata,revisions:rowPatch({review_wire_sha256:repeat("0")})},
+   {...metadata,revisions:rowPatch({committed_at_utc:new Date(valid)})},
+   {...metadata,revisions:rowPatch({retention_not_after_utc:new Date("2026-11-14T06:00:00.000Z")})},
+   {...metadata,retirementWire:{...args.retirementWire,signatureBase64:Buffer.alloc(64).toString("base64")}},
+   {...metadata,retirementPins:{...args.retirementPins,expectedDependencyClosureEvidenceSha256:repeat("0")}},
+   {...metadata,retirementWire:signed({...review,accessNotAfterUtc:"2026-11-14T03:45:00.000Z"})}
+  ])expect(()=>verifyP6AdvanceEpochRetirementMetadata(bad)).toThrow("HOLD_P6_DAY_EPOCH_INDEX_");
  });
  it("refuses altered evidence, wrong signature, live review, missing ancestor and forged inventory",()=>{
   const {args,review,signed}=retirement();
