@@ -221,6 +221,43 @@ describe("source-bound conditional service preparation",()=>{
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45")).pool,input,ids,wire(invalidPage),authority,mode)).rejects.toThrow("MEMBER_REVIEW_OR_PROSPECTIVE_CLOCK");
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),false,t("05:45")).pool,input,ids,wire(invalidPage),authority,mode)).rejects.toThrow("MEMBER_REVIEW_OR_PROSPECTIVE_CLOCK");
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),true).pool,input,ids,wire(),authority,mode)).rejects.toThrow("MEMBER_CUSTODY");
+
+  // The actual independent proof ingress receives only the still-live
+  // member after a fresh clock between signed permit reassembly and roles.
+  // Both original signed review artifacts were authenticated first.
+  const proofSigner=generateKeyPairSync("ed25519");
+  const contract={sourceToReleaseMappingExpiryHours:24,researchExpiryUtc:"2036-01-01T00:00:00.000Z"},
+   profile={mappingExpiryHours:24},dispositions:Phase7CanonicalFieldDisposition[]=[];
+  const review={schema:"v39.phase7.prospective-pre-preservation-review.v1",manifestSha256:scope.source.manifestSha256,
+   rightsSha256:scope.source.rightsReviewSha256,contractSha256:hashPhase7DurableCandidate(contract),profileSha256:hashPhase7DurableCandidate(profile),
+   dispositionsSha256:hashPhase7DurableCandidate(dispositions),mappingHours:24,researchExpiryUtc:contract.researchExpiryUtc,
+   approvedForPreDurableStorage:true,boundedSameLegLinkApproved:true};
+  const reviewSha=hashPhase7DurableCandidate(review);
+  const proofEnv={V39_P5_MANIFEST_SHA256:scope.source.manifestSha256,V39_P5_RIGHTS_SHA256:scope.source.rightsReviewSha256,
+   P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:reviewSha,
+   P6_PHASE7_PRE_POLICY_BASE64:Buffer.from(JSON.stringify({contract,profile,dispositions,review,reviewSha256:reviewSha})).toString("base64"),
+   P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:hash(proofSigner.publicKey.export({type:"spki",format:"der"})),
+   P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(proofSigner.publicKey.export({type:"spki",format:"pem"})).toString("base64")};
+  const requestedProofs:string[][]=[];
+  const proofPort={readExactPermitProofs:async(ps:readonly P5Stage14SingleFlightPrePermit[])=>{
+   requestedProofs.push(ps.map(p=>p.flightInstanceId));
+   return new Map(ps.map(p=>{
+    const key=hashPhase7DurableCandidate(p);
+    const raw=Buffer.from(JSON.stringify({schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:p.manifestSha256,
+     rightsSha256:p.expectedReviewedSourceRightsSha256,policySha256:reviewSha,permitSha256:key,issuedAtUtc:t("05:45"),
+     validUntilUtc:new Date(Date.parse(p.selectedTNativeUtc)-21600000).toISOString(),fields:[]}));
+    return [key,{payloadBase64:raw.toString("base64"),signatureBase64:sign(null,raw,proofSigner.privateKey).toString("base64")}] as const;
+   }));
+  }};
+  const proofArgs={pool:makePool().pool,scope:input,requestedFlightIds:ids,reviewWire:wire(),reviewAuthority:authority,env:proofEnv,port:proofPort};
+  const resolved=await resolveP7ConditionalPublicationPage({...proofArgs,readClock:async()=>t("05:45")});
+  expect(resolved).toMatchObject({packetCount:1,reviewClockHeldCount:1,proofClockHeldCount:0});
+  expect(resolved.privateAttachedPackets.map((x:any)=>x.packet.prePermit.flightInstanceId)).toEqual([second]);
+  expect(requestedProofs).toEqual([[second]]);
+  expect(await resolveP7ConditionalPublicationPage({...proofArgs,pool:makePool().pool,readClock:async()=>t("05:47")})).toBeNull();
+  expect(requestedProofs).toEqual([[second]]);
+  await expect(resolveP7ConditionalPublicationPage({...proofArgs,pool:makePool().pool,reviewWire:wire(invalidPage),readClock:async()=>t("05:47")})).rejects.toThrow("MEMBER_REVIEW_OR_PROSPECTIVE_CLOCK");
+  expect(requestedProofs).toEqual([[second]]);
   const unknown="leg:g5a:"+h("0"),unknownPage={...signedPage,reviews:[{...artifacts[0],flightInstanceId:unknown},artifacts[1]]};
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45")).pool,input,[unknown,second],wire(unknownPage),authority,mode)).rejects.toThrow("CURRENT_ELIGIBLE_MEMBER_REQUIRED");
   for(const invalid of [[],[first,first],["bad"],Array.from({length:97},()=>first),new Array(1)]){
@@ -708,18 +745,26 @@ describe("source-bound conditional service preparation",()=>{
   expect(()=>refreshP7ResolvedConditionalPageClock({...shared},t("05:06"))).toThrow("FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
   expect(portCalls).toBe(1);
   expect(JSON.stringify(shared)).not.toMatch(/SQ78|privateAttachedPackets|payloadBase64/);
-  // UV007: an authenticated page whose entire membership is now too late
-  // returns no publishable page. Missing/invalid proof still fails closed,
-  // even when the clock would independently reject that member.
+  // An authenticated permit already too late BEFORE the independent
+  // role is not requested at all. Once requested, missing/invalid proof
+  // still fails closed even if its later completion clock is too late.
+  const beforeEarlyOmission=portCalls;
   expect(await resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t("05:45")})).toBeNull();
+  expect(portCalls).toBe(beforeEarlyOmission);
+  await expect(resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t("05:03")})).rejects.toThrow("PRE_PROOF_CLOCK_SCOPE");
+  expect(portCalls).toBe(beforeEarlyOmission);
   const beforeElapsedPortCalls=portCalls;
   const elapsedDb=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m],[t("05:04"),t("05:04"),t("05:04"),t("05:45")]);
   expect(await resolveP7ConditionalPublicationPage({...sharedArgs,pool:elapsedDb.pool})).toBeNull();
   expect(portCalls).toBe(beforeElapsedPortCalls);
-  await expect(resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t("05:45"),
+  const crossing=()=>{let n=0;return async()=>t(n++===0?"05:05":"05:45");};
+  expect(await resolveP7ConditionalPublicationPage({...sharedArgs,readClock:crossing()})).toBeNull();
+  await expect(resolveP7ConditionalPublicationPage({...sharedArgs,readClock:crossing(),
    port:{readExactPermitProofs:async()=>new Map()}})).rejects.toThrow("EXACT_PROOF_SET_MISSING");
-  await expect(resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t("05:45"),
+  await expect(resolveP7ConditionalPublicationPage({...sharedArgs,readClock:crossing(),
    port:{readExactPermitProofs:async(permits:readonly P5Stage14SingleFlightPrePermit[])=>new Map(permits.map(p=>[hashPhase7DurableCandidate(p),{...sharedWire(p),signatureBase64:Buffer.alloc(64).toString("base64")}]))}})).rejects.toThrow(/SIGNATURE/);
+  let clockReads=0;
+  await expect(resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t(clockReads++===0?"05:06":"05:05")})).rejects.toThrow("PROOF_CLOCK_REGRESSION");
   await expect(resolveP7ConditionalPublicationPage({...sharedArgs,port:{readExactPermitProofs:async()=>new Map()}})).rejects.toThrow("EXACT_PROOF_SET_MISSING");
   const aliasDb=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
   await expect(resolveP7ConditionalPublicationPage({...sharedArgs,pool:aliasDb.pool,
