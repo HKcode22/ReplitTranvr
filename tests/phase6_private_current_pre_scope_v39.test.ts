@@ -323,6 +323,55 @@ describe("S008/S037/C009 reuse the post-wait authenticated read for the first PR
  });
 });
 
+describe("F026/F033: bounded pre-claim wait exhaustion is local, not an unknown write",()=>{
+ it.each([false,true])("actual two-roster runner, malformed exhaustion=%s",async malformed=>{
+  const lineage=await import("../server/lib/disruption/phase5CdGithubCodeLineage_v39");
+  const calendar=await import("../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs");
+  const readerClock=await import("../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs");
+  const tickModule=await import("../server/lib/disruption/phase5CdGithubBoundedPreTick_v39");
+  const waiter=await import("../server/lib/disruption/phase5CdGithubDbClockLookahead_v39");
+  const {runP6CurrentPrivateLaterPre}=await import("../scripts/v39_phase6_private_current_later_pre_schedule_v39");
+  const e={...env(),GITHUB_RUN_ID:"12345",P5_CD_GH_BURST_TICKS:"1",P5_CD_GH_BURST_APPROVED:"1"};
+  const rosters=[1,2].map(i=>({...fakeRead(sel(i)),privateEntries:[{
+   bytes:Buffer.from(JSON.stringify({prePermit:{flightInstanceId:"ci-original-"+i,horizon:"T-6h"}}))}]}));
+  const ticks:string[]=[];
+  mock.planned.mockResolvedValue({selectionPurpose:"PRE_EXECUTION",providerCalls:0,databaseWrites:0,
+   phase6PaidGo:false,privateRosters:rosters,hydratedShardCount:2,deferredDueShardCount:0});
+  mock.read.mockImplementation(async({selector})=>rosters[selector.shardIndex-1]);
+  try{
+   vi.spyOn(lineage,"verifyP5CdGithubFrozenCodeLineage").mockReturnValue({head:code,reviewedCodeCommit:code,frozenDataMayChange:true});
+   vi.spyOn(calendar,"loadP6CurrentPreCalendarWindows").mockReturnValue([] as any);
+   vi.spyOn(calendar,"selectP6LaterCalendarDueDays").mockReturnValue({dayIndices:[1],deferredDays:0} as any);
+   vi.spyOn(readerClock,"readP6DayEpochRestrictedReaderClock").mockResolvedValue("2030-01-01T00:00:00.000Z");
+   vi.spyOn(tickModule,"verifyP5CdFrozenRoster").mockImplementation(raw=>new Map([[raw.toString(),{} as any]]));
+   vi.spyOn(waiter,"waitP5CdGithubSignedDueWindow").mockImplementation(async(_e,_db,packets)=>{
+    if(packets.has(rosters[0].privateRosterBytes.toString()))
+     return {schema:"v39.phase5.gh-cd-dbclock-lookahead-no-provider.v1",status:"MAX_REVIEWED_LOOKAHEAD_EXHAUSTED",
+      dbClockPolls:97,waitedMs:480000,paidProviderCalls:0,tasksClaimedByWaiter:malformed?1:0,
+      tasksEnqueuedByWaiter:0,noDeadlineAccuracyGuaranteed:true} as any;
+    // Make the disjoint second lane arrive after the first lane's
+    // exhausted return has been processed by the real runner.
+    await new Promise(resolve=>setTimeout(resolve,0));
+    return {status:"DUE_WINDOW"} as any;
+   });
+   vi.spyOn(tickModule,"runP5CdGithubPreTick").mockImplementation(async(_e,ports)=>{
+    ticks.push([...ports.packets.keys()][0]);
+    return {schema:"v39.phase5.cd-gh-bounded-pre-tick.v1",status:"COMPLETED_WITH_PROSPECTIVE_EVIDENCE_OR_RECORDED_MISSINGNESS",
+     claimed:1,verified:1,reaped:[],results:[{taskId:"2",result:"VERIFIED_ON_TIME"}],providerCalls:0,paidProviderCalls:0,
+     tasksEnqueued:0,independentScientificFreezeGranted:false,phase6PaidGoGrantedByTick:false};
+   });
+   const r=await runP6CurrentPrivateLaterPre(e,async()=>{throw Error("UNEXPECTED_PROVIDER_OR_WRITER");});
+   if(malformed){
+    expect(ticks).toEqual([]);
+    expect(r).toMatchObject({status:"HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY",claimed:0,verified:0,held:1,lookaheadDeferredLanes:0,aggregateCountsMayExcludeUnknownCommits:true});
+   }else{
+    expect(ticks).toEqual([rosters[1].privateRosterBytes.toString()]);
+    expect(r).toMatchObject({status:"BOUNDED_CURRENT_PRIVATE_LATER_PRE_COMPLETE",claimed:1,verified:1,held:0,skipped:1,lookaheadDeferredLanes:1,aggregateCountsMayExcludeUnknownCommits:false});
+   }
+  }finally{vi.restoreAllMocks();}
+ });
+});
+
 describe("independent nonpaid current later PRE — original authenticated context retained",()=>{
  it("admits only the exact protected preservation scope and never synthesizes roster authority",async()=>{
   const reviewed=P6_PHASE5B_REVIEWED_POLICY_ANCHOR,base=env();

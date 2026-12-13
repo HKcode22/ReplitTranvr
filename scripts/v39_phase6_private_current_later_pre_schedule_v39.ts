@@ -93,7 +93,7 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
  observeStage("WORKER_POOL_SETUP");
  const base=new Pool({connectionString:env.P5_V39_PRE_DATABASE_URL,max:8,connectionTimeoutMillis:8000,
   idleTimeoutMillis:2000,statement_timeout:15000,application_name:"phase6_bounded_current_later_pre"});
- let stopped=false,isolatedAbortLanes=0;
+ let stopped=false,isolatedAbortLanes=0,lookaheadDeferredLanes=0;
  const confirmed=planned.rosters.map(()=>({claimed:0,verified:0,ticks:0}));
  const failureCounts:Record<string,number>=Object.create(null);
  const pre=makeP5Stage28DedicatedRolePool(base,{group:"pre",reviewedDedicatedLogin:"phase5_p30_pre_login_20261107",
@@ -117,7 +117,17 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
     // wall clock. Scope expires after lookahead and is freshly re-read.
     const early=await authenticated(x=>waitP5CdGithubSignedDueWindow(env,pre,verifiedPackets(x,env),undefined,
      ctx.policy.prospectiveTimingPolicy?{prospectiveTimingPolicy:ctx.policy.prospectiveTimingPolicy}:{}));
-    if(early.status==="MAX_REVIEWED_LOOKAHEAD_EXHAUSTED")hold("LOOKAHEAD_EXHAUSTED");
+    if(early.status==="MAX_REVIEWED_LOOKAHEAD_EXHAUSTED"){
+     // This exact bounded waiter has not claimed, enqueued or started a
+     // write. Exhaustion is local scheduling deferral, not unknown commit
+     // or shared authority failure. Other disjoint, admitted lanes keep
+     // their original independent clock and fresh roster checks.
+     if(early.schema!=="v39.phase5.gh-cd-dbclock-lookahead-no-provider.v1"||
+        early.paidProviderCalls!==0||early.tasksClaimedByWaiter!==0||early.tasksEnqueuedByWaiter!==0||
+        early.noDeadlineAccuracyGuaranteed!==true)hold("LOOKAHEAD_EXHAUSTED");
+     lookaheadDeferredLanes++;
+     return {claimed:0,verified:0,hold:false,skipped:true};
+    }
     if(early.status!=="DUE_WINDOW"||stopped)return {claimed:0,verified:0,hold:false,skipped:true};
     return await authenticated(async x=>{
      if(x.derivedCompatibilityRosterSha256!==p.derivedCompatibilityRosterSha256)hold("ROSTER_CHANGED_BEFORE_CLAIM");
@@ -171,7 +181,7 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
   }
   return {status:held?"HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY":"BOUNDED_CURRENT_PRIVATE_LATER_PRE_COMPLETE",
    lanes:planned.rosters.length,claimed,verified,held,skipped,incompleteLanes,
-   failureCategoryCounts:failureCounts,isolatedAbortLanes,
+   failureCategoryCounts:failureCounts,isolatedAbortLanes,lookaheadDeferredLanes,
    // A resolved HOLD report may contain WRITE_STARTED_UNKNOWN or a reaped
    // quarantine, not just a rejected lane. Count only verified evidence and
    // keep this uncertainty explicit, as in the current T24 worker.
