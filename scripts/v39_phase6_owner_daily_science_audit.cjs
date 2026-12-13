@@ -181,6 +181,33 @@ async function main(){
     FROM clean.phase5_other_rest_physical_reservation_v39 WHERE manifest_sha256=$1
     GROUP BY 1 ORDER BY 1`,[m]);
   console.log(JSON.stringify({status:"P6_ALL_OTHER_REST_RESERVATIONS_READONLY",at:g.at,rows:other.rows,reservationNotBillingProof:true,providerCalls:0,databaseWrites:0}));
+  stage="OTHER_REST_REVIEWED_WINDOWS";
+  // Review records, not reservations or a provider invocation. Keep the
+  // five frozen categories separate and show absent review as absent,
+  // never as zero expected paid demand. Historical attempts stay immutable.
+  const otherWindows=await c.query(`
+    WITH categories(rest_category) AS (VALUES
+      ('FIDS_RETRY_UNIT_BUDGET'),('VALIDATION_UNIT_BUDGET'),
+      ('OUTCOME_REST_UNIT_BUDGET'),('HISTORY_BOOTSTRAP_UNIT_BUDGET'),
+      ('DIAGNOSTIC_UNIT_BUDGET')
+    ), reviewed AS (
+      SELECT q.rest_category,q.earliest_dispatch_utc,q.hard_latest_dispatch_utc,
+        r.request_sha256 IS NOT NULL AS reserved
+      FROM clean.phase5_other_rest_reviewed_call_v39 q
+      LEFT JOIN clean.phase5_other_rest_physical_reservation_v39 r
+        ON r.request_sha256=q.request_sha256
+      WHERE q.manifest_sha256=$1
+    )
+    SELECT c.rest_category,count(x.rest_category)::int reviewed_calls,
+      count(*) FILTER(WHERE x.reserved)::int reserved_calls,
+      count(*) FILTER(WHERE NOT x.reserved AND x.hard_latest_dispatch_utc<transaction_timestamp())::int elapsed_unreserved,
+      count(*) FILTER(WHERE NOT x.reserved AND x.earliest_dispatch_utc<=transaction_timestamp() AND x.hard_latest_dispatch_utc>=transaction_timestamp())::int currently_open_unreserved,
+      count(*) FILTER(WHERE NOT x.reserved AND x.earliest_dispatch_utc>transaction_timestamp())::int future_unreserved,
+      min(x.earliest_dispatch_utc) FILTER(WHERE NOT x.reserved AND x.earliest_dispatch_utc>transaction_timestamp()) AS next_future_reviewed_dispatch_utc,
+      min(x.hard_latest_dispatch_utc) FILTER(WHERE NOT x.reserved AND x.earliest_dispatch_utc<=transaction_timestamp() AND x.hard_latest_dispatch_utc>=transaction_timestamp()) AS earliest_current_reviewed_deadline_utc
+    FROM categories c LEFT JOIN reviewed x USING(rest_category)
+    GROUP BY c.rest_category ORDER BY c.rest_category`,[m]);
+  console.log(JSON.stringify({status:"P6_OTHER_REST_REVIEWED_WINDOWS_READONLY",at:g.at,rows:otherWindows.rows,reviewedWindowNotSignedDispatchAdmission:true,absentReviewNotZeroExpectedDemand:true,reservationNotBillingProof:true,providerCalls:0,databaseWrites:0}));
   stage="STUDY_POST_RESERVATIONS_AND_MARKERS";
   const post=await c.query(`
     SELECT count(*)::int outcome_reservations,COALESCE(sum(a.approved_api_units),0)::bigint reserved_units,
