@@ -71,7 +71,9 @@ export async function resolveP7ConditionalPublicationPage({pool,scope,requestedF
     typeof port?.readExactPermitProofs!=="function"||typeof readClock!=="function")hold("CONDITIONAL_PROTECTED_SCOPE_OR_SIGNER_ALIAS");
  const authority={...reviewAuthority,forbiddenSignerFingerprints:[
   ...new Set([...reviewAuthority.forbiddenSignerFingerprints,...forbiddenSignerFingerprints,proofFp])]};
- const prepared=await prepareP5ConditionalPrePermitPageFromSignedReviews(pool,scope,requestedFlightIds,reviewWire,authority);
+ const prepared=await prepareP5ConditionalPrePermitPageFromSignedReviews(pool,scope,requestedFlightIds,reviewWire,authority,"CENSOR_AUTHENTIC_ELAPSED_PEERS");
+ if(prepared.preparedCount+prepared.reviewClockHeldCount!==requestedFlightIds.length)hold("CONDITIONAL_LIVE_SUBSET_DRIFT");
+ if(!prepared.preparedCount)return null; // no proof request for an entirely elapsed authenticated page
  const preview=buildP5ConditionalPreProofPage(prepared.privatePrepared);
  const exact=await readP7ExactPublicationProofSet({preview,env:protectedEnv,port,readClock,
   forbiddenSignerFingerprints:[...forbiddenSignerFingerprints,authority.expectedReviewerFingerprintSha256]});
@@ -93,8 +95,8 @@ export async function resolveP7ConditionalPublicationPage({pool,scope,requestedF
  // plan private and inert until the real registry append returns readback.
  // Partial temporal subsets remain PRE-eligible but are not a new optional
  // issuer page; never rewrite the independent signed review.
- const result=Object.freeze(Object.defineProperties({...done,proofClockHeldCount:partition.heldCount,expiredProofCount:partition.expiredProofCount,insufficientProofLeadCount:partition.insufficientLeadCount,standaloneReceiptAcknowledgedCount:0,standaloneReceiptDeferredCount:standalone.length},{privateAttachedPackets:{value:done.privateAttachedPackets,enumerable:false},privateSourceExpiresAtUtc:{value:prepared.privateSourceExpiresAtUtc,enumerable:false}}));
- if(lifetimePossible>0&&!partition.heldCount&&protectedEnv.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"&&
+ const result=Object.freeze(Object.defineProperties({...done,reviewClockHeldCount:prepared.reviewClockHeldCount,proofClockHeldCount:partition.heldCount,expiredProofCount:partition.expiredProofCount,insufficientProofLeadCount:partition.insufficientLeadCount,standaloneReceiptAcknowledgedCount:0,standaloneReceiptDeferredCount:standalone.length},{privateAttachedPackets:{value:done.privateAttachedPackets,enumerable:false},privateSourceExpiresAtUtc:{value:prepared.privateSourceExpiresAtUtc,enumerable:false}}));
+ if(lifetimePossible>0&&!prepared.reviewClockHeldCount&&!partition.heldCount&&protectedEnv.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"&&
     protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64&&protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256&&
     typeof port.publishStandaloneT6PreReviews==="function"){
   const packets=done.privateAttachedPackets;

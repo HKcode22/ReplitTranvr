@@ -292,6 +292,21 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   }
   const liveIds=new Set(liveMemberReview.privateReviewProposals.map(m=>m.flightInstanceId));
   const liveDrafts=featureDrafts.filter(x=>liveIds.has(x.flightInstanceId));
+  // Retain only requested, previously authenticated matches lost at the
+  // actual final feature clock. Not live candidates, permits or a way to
+  // reconstruct a member that was already missing at the earlier read.
+  const elapsedFeaturePairs=[];
+  if(requestedFeatureIds&&featureDrafts.length!==liveDrafts.length){
+   const earlier=new Map(memberReview.privateReviewProposals.map(m=>[m.flightInstanceId,m]));
+   for(const draft of featureDrafts){
+    if(liveIds.has(draft.flightInstanceId))continue;
+    const proposal=earlier.get(draft.flightInstanceId);
+    if(!proposal||!finalReport.predictionTimingReviewed||
+       ms(proposal.predictionCutoffUtc)-ms(proposal.observedDbClockUtc)<=s.minimumReviewLeadSeconds*1000||
+       ms(proposal.predictionCutoffUtc)-endMs>s.minimumReviewLeadSeconds*1000)hold("CONDITIONAL_FEATURE_MATCH_DRIFT");
+    elapsedFeaturePairs.push(Object.freeze({proposal,draft}));
+   }
+  }
   let privatePermitReadbacks:readonly P5ConditionalPermitReadback[]|null=null;
   if(permits){
    const byDraft=new Map(liveDrafts.map(x=>[x.flightInstanceId,x]));
@@ -320,9 +335,10 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
     evidencedFidsFields:liveDrafts.reduce((n,x)=>n+x.compiled.evidencedFidsFields,0),
     missingFidsFields:liveDrafts.reduce((n,x)=>n+x.compiled.missingFidsFields.length,0),actualPreIssued:false,providerCalls:0,databaseWrites:0}};
   const result=Object.freeze(Object.defineProperties(out,{privateFeatureDrafts:{value:Object.freeze(liveDrafts),enumerable:false},
+   privateElapsedFeaturePairs:{value:Object.freeze(elapsedFeaturePairs),enumerable:false},
    privatePermitReadbacks:{value:privatePermitReadbacks,enumerable:false},
    privateSourceExpiresAtUtc:{value:stamp(o.source_expires_at_utc),enumerable:false},privateOriginalSourceAvailableAtUtc:{value:stamp(o.source_available),enumerable:false},privateSourceBoundAtUtc:{value:stamp(o.bound_at_utc),enumerable:false}})) as typeof out&{
-   readonly privateFeatureDrafts:readonly (typeof featureDrafts)[number][];readonly privatePermitReadbacks:readonly P5ConditionalPermitReadback[]|null;
+   readonly privateFeatureDrafts:readonly (typeof featureDrafts)[number][];readonly privateElapsedFeaturePairs:readonly (typeof elapsedFeaturePairs)[number][];readonly privatePermitReadbacks:readonly P5ConditionalPermitReadback[]|null;
    readonly privateSourceBoundAtUtc:string;readonly privateSourceExpiresAtUtc:string;readonly privateOriginalSourceAvailableAtUtc:string};
   authenticConditionalReads.add(result);return result;
  }finally{

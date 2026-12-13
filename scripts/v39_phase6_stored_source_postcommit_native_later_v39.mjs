@@ -573,7 +573,8 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
        reviewAuthority:{expectedReviewerFingerprintSha256:fp,reviewerPublicKeyPem:publicKeyPem,expectedReviewedCodeSha:t.reviewedCodeSha,forbiddenSignerFingerprints:forbidden},
        env,port:phase7ProofPort,readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString(),forbiddenSignerFingerprints:forbidden});
       if(attached===null){report.conditionalHeldCount+=reviewedIds.length;continue;}
-      report.conditionalHeldCount+=attached.proofClockHeldCount;
+      report.conditionalHeldCount+=attached.reviewClockHeldCount+attached.proofClockHeldCount;
+     report.conditionalReviewClockHeldCount=(report.conditionalReviewClockHeldCount??0)+attached.reviewClockHeldCount;
       report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
       const fresh=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});
       const live=refreshP7ResolvedConditionalPageClock(attached,fresh.observedDbClockUtc);
@@ -648,7 +649,8 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
        forbiddenSignerFingerprints:forbidden,...(authority.scope.independentlyApprovedStandaloneProtocolSha256?{independentlyApprovedStandaloneProtocolSha256:authority.scope.independentlyApprovedStandaloneProtocolSha256}:{})},
       env,port:phase7ProofPort,readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString(),forbiddenSignerFingerprints:forbidden});
      if(attached===null){report.conditionalHeldCount+=reviewedIds.length;continue;}
-     report.conditionalHeldCount+=attached.proofClockHeldCount;
+     report.conditionalHeldCount+=attached.reviewClockHeldCount+attached.proofClockHeldCount;
+     report.conditionalReviewClockHeldCount=(report.conditionalReviewClockHeldCount??0)+attached.reviewClockHeldCount;
      report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
      report.conditionalStandaloneReceiptAcknowledgedCount=(report.conditionalStandaloneReceiptAcknowledgedCount??0)+attached.standaloneReceiptAcknowledgedCount;
      report.conditionalStandaloneReceiptDeferredCount=(report.conditionalStandaloneReceiptDeferredCount??0)+attached.standaloneReceiptDeferredCount;

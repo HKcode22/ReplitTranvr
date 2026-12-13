@@ -115,7 +115,7 @@ describe("source-bound conditional service preparation",()=>{
  });
  it("F026/F033/S038 exact page compiles only selected feature drafts, retaining full original custody and clock screens",async()=>{
   const {scope,o,r}=fixture([{number:"SQ79",codeshareStatus:"IsOperator",isCargo:false,airline:{icao:"SIA"},status:"Scheduled",
-   departure:{scheduledTime:{utc:t("12:00")},revisedTime:{utc:t("12:15")}},arrival:{airport:{icao:"YSSY"},scheduledTime:{utc:t("20:00")}}}]);
+   departure:{scheduledTime:{utc:t("12:02")},revisedTime:{utc:t("12:15")}},arrival:{airport:{icao:"YSSY"},scheduledTime:{utc:t("20:02")}}}]);
   const {expectedDecodedBodySha256,...rest}=scope;
   const input={...rest,expectedServiceWindowStartUtc:t("11:00"),expectedServiceWindowEndUtc:t("15:00"),externalContentUseReviewSha256:h("8")};
   const raw=r.raw_payload as any;
@@ -128,7 +128,7 @@ describe("source-bound conditional service preparation",()=>{
    canonical_flight_instance_id:c.stage14ConditionalFlightInstanceId,source_airport_icao:"WSSS",dep_airport_icao:"WSSS",
    arr_airport_icao:"YSSY",flight_number:c.operatorFlightNumber,scope_classification:"unknown",
    codeshare_resolution_status:"g5a_conditional_operator_composite_no_native_id",source_type:"fids",
-   population_role:"requested_airport_primary",query_direction:"Departure",dep_scheduled_utc:t("12:00"),available_at:t("05:02")}));
+   population_role:"requested_airport_primary",query_direction:"Departure",dep_scheduled_utc:c.selectedReportedDepartureUtc,available_at:t("05:02")}));
   const first=candidates[0].stage14ConditionalFlightInstanceId!,second=candidates[1].stage14ConditionalFlightInstanceId!;
   function makePool(final=t("05:04"),corrupt=false){
    let clocks=0,connects=0;const calls:string[]=[];
@@ -161,7 +161,48 @@ describe("source-bound conditional service preparation",()=>{
   const late=await readSigned(makePool(t("05:45")).pool,input,undefined,[first]);
   expect(late.privateFeatureDrafts).toHaveLength(0);
   expect(late.conditionalFeatureReview).toMatchObject({compiledBeforeFinalClockCount:1,lateDraftCount:1});
-  expect(late.memberReview.stage14MatchedMembershipCount).toBe(0);
+  expect(late.memberReview.stage14MatchedMembershipCount).toBe(1);
+  expect(late.privateElapsedFeaturePairs.map(x=>x.proposal.flightInstanceId)).toEqual([first]);
+  expect(JSON.stringify(late)).not.toContain(first);
+  // Independently signed synthetic page: the first member loses its lead
+  // during final feature work, the second remains eligible.
+  const keys=generateKeyPairSync("ed25519"),hash=(b:Buffer|string)=>createHash("sha256").update(b).digest("hex"),code="a".repeat(40);
+  const authority={expectedReviewerFingerprintSha256:hash(keys.publicKey.export({type:"spki",format:"der"})),reviewerPublicKeyPem:keys.publicKey.export({type:"spki",format:"pem"}).toString(),expectedReviewedCodeSha:code,forbiddenSignerFingerprints:[h("c")],independentlyApprovedStandaloneProtocolSha256:h("b")};
+  const artifacts=full.memberReview.privateReviewProposals.map(p=>{
+   const d=full.privateFeatureDrafts.find(x=>x.flightInstanceId===p.flightInstanceId)!;
+   const review={schema:"v39.phase5.external-conditional-pre-permit-review.v1",reviewedCodeSha:code,reviewedProtocolSha256:scope.protocolSha256,
+    reviewedMemberEvidenceSha256:digestP5ConditionalPermitEvidence(p,d,full.privateSourceBoundAtUtc),reviewedAtUtc:t("05:04"),
+    reviewedFrameSha256:h("4"),reviewedConfigSha256:h("5"),reviewedConditionalServiceEvidenceSha256:h("6"),reviewedReportedScheduleEvidenceSha256:h("7"),
+    reviewedRunAndRetentionEvidenceSha256:h("8"),frozenBuilderSha256:h("9"),builderFrozenAtUtc:t("04:00"),
+    selectedTConfig:{milestone:"departure.scheduledTime.utc",version:"v1",artifactHash:h("a"),verifiedProviderNativeSchedule:true,semanticsEvidenceSha256:h("7")},
+    reviewedConditionalScheduleSourceAndUse:true,nativeOperatingLegCertified:false,
+    reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedProtocolSha256:h("b"),reviewedOriginalResponseSha256:scope.expectedResponseSha256,
+     reviewedNativeTSemanticsSha256:h("7"),missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",independentLaterAsOfAndMissingnessReviewAttested:true}};
+   const b=Buffer.from(JSON.stringify(review));
+   return {flightInstanceId:p.flightInstanceId,reviewArtifactBase64:b.toString("base64"),reviewArtifactSha256:hash(b),separatelyApprovedStandaloneProtocolSha256:h("b")};
+  });
+  const signedPage:P5ConditionalReviewPage={schema:"v39.phase5.conditional-pre-external-review-page.v1",reviewedCodeSha:code,manifestSha256:scope.source.manifestSha256,
+   rightsSha256:scope.source.rightsReviewSha256,protocolSha256:scope.protocolSha256,externalContentUseReviewSha256:h("8"),queryDigestSha256:scope.source.queryDigestSha256,
+   populationQueryId:scope.expectedPopulationQueryId,responseSha256:scope.expectedResponseSha256,runDayIndex:scope.source.runDayIndex,horizon:scope.source.horizon,sourceGithubRunId:scope.source.expectedSourceGithubRunId,reviews:artifacts};
+  const wire=(page=signedPage)=>({page,signatureBase64:sign(null,p5ConditionalReviewPagePreimage(page),keys.privateKey).toString("base64")});
+  const mode="CENSOR_AUTHENTIC_ELAPSED_PEERS" as const,ids=[first,second];
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45")).pool,input,ids,wire(),authority)).rejects.toThrow("CURRENT_ELIGIBLE_MEMBER_REQUIRED");
+  const mixedDb=makePool(t("05:45"));
+  const mixed=await prepareP5ConditionalPrePermitPageFromSignedReviews(mixedDb.pool,input,ids,wire(),authority,mode);
+  expect(mixed).toMatchObject({preparedCount:1,reviewClockHeldCount:1,signedPrePacketsIssued:0,databaseWrites:0,providerCalls:0});
+  expect(mixed.privatePrepared.map(p=>p.privatePermit.flightInstanceId)).toEqual([second]);
+  expect(JSON.stringify(mixed)).not.toContain(first);
+  expect(mixedDb.calls.filter(x=>x.includes("SELECT r.raw_payload"))).toHaveLength(1);
+  const allLate=await prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:47")).pool,input,ids,wire(),authority,mode);
+  expect(allLate.preparedCount).toBe(0);expect(allLate.reviewClockHeldCount).toBe(2);
+  // Even a correctly signed but incorrect elapsed review must still hold.
+  const badReview=JSON.parse(Buffer.from(artifacts[0].reviewArtifactBase64,"base64").toString("utf8"));
+  const badBytes=Buffer.from(JSON.stringify({...badReview,reviewedMemberEvidenceSha256:h("0")}));
+  const invalidPage={...signedPage,reviews:[{...artifacts[0],reviewArtifactBase64:badBytes.toString("base64"),reviewArtifactSha256:hash(badBytes)},artifacts[1]]};
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45")).pool,input,ids,wire(invalidPage),authority,mode)).rejects.toThrow("MEMBER_REVIEW_OR_PROSPECTIVE_CLOCK");
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),true).pool,input,ids,wire(),authority,mode)).rejects.toThrow("MEMBER_CUSTODY");
+  const unknown="leg:g5a:"+h("0"),unknownPage={...signedPage,reviews:[{...artifacts[0],flightInstanceId:unknown},artifacts[1]]};
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45")).pool,input,[unknown,second],wire(unknownPage),authority,mode)).rejects.toThrow("CURRENT_ELIGIBLE_MEMBER_REQUIRED");
   for(const invalid of [[],[first,first],["bad"],Array.from({length:97},()=>first),new Array(1)]){
    const x=makePool();
    await expect(readSigned(x.pool,input,undefined,invalid)).rejects.toThrow("EXACT_FEATURE_PAGE_SCOPE");
@@ -651,6 +692,10 @@ describe("source-bound conditional service preparation",()=>{
   // returns no publishable page. Missing/invalid proof still fails closed,
   // even when the clock would independently reject that member.
   expect(await resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t("05:45")})).toBeNull();
+  const beforeElapsedPortCalls=portCalls;
+  const elapsedDb=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m],[t("05:04"),t("05:04"),t("05:04"),t("05:45")]);
+  expect(await resolveP7ConditionalPublicationPage({...sharedArgs,pool:elapsedDb.pool})).toBeNull();
+  expect(portCalls).toBe(beforeElapsedPortCalls);
   await expect(resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t("05:45"),
    port:{readExactPermitProofs:async()=>new Map()}})).rejects.toThrow("EXACT_PROOF_SET_MISSING");
   await expect(resolveP7ConditionalPublicationPage({...sharedArgs,readClock:async()=>t("05:45"),

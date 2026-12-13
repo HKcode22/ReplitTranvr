@@ -75,10 +75,11 @@ function parseIndependentReview(scope:P5SignedConditionalFeatureReadScope,flight
  time(r.reviewedAtUtc);time(r.builderFrozenAtUtc);
  return r;
 }
-function constructFromBound(scope:P5SignedConditionalFeatureReadScope,read:Bound,p:Proposal|undefined,d:Draft|undefined,r:Review,pins:Pins){
+function constructFromBound(scope:P5SignedConditionalFeatureReadScope,read:Bound,p:Proposal|undefined,d:Draft|undefined,r:Review,pins:Pins,validationClockUtc=read.observedDbClockUtc){
  const at=time(r.reviewedAtUtc),frozen=time(r.builderFrozenAtUtc),q=scope.source;
   if(!p||!d||read.conditionalFeatureReview.actualPreIssued!==false||read.report.predictionTimingReviewed!==true||p.forecastReferenceEvidence==="PENDING_T24_REVIEW")return hold("CURRENT_ELIGIBLE_MEMBER_REQUIRED");
- const cutoff=time(p.predictionCutoffUtc),now=time(read.observedDbClockUtc);
+ const cutoff=time(p.predictionCutoffUtc),now=time(validationClockUtc);
+ if(now>time(read.observedDbClockUtc))return hold("MEMBER_REVIEW_OR_PROSPECTIVE_CLOCK");
  if(digestP5ConditionalPermitEvidence(p,d,read.privateSourceBoundAtUtc)!==r.reviewedMemberEvidenceSha256||
   at<time(read.privateSourceBoundAtUtc)||at<time(p.sourceMemberAvailableUtc)||at>now||frozen>at||
   cutoff-now<=scope.minimumReviewLeadSeconds*1000||p.horizon!==q.horizon||p.manifestSha256!==q.manifestSha256)
@@ -149,6 +150,9 @@ function constructFromBound(scope:P5SignedConditionalFeatureReadScope,read:Bound
  * A failed member rejects this page before any signing/publication; callers
  * must preserve honest censoring and may not synthesize replacement permits. */
 export async function prepareP5ConditionalPrePermitPageForIndependentSigning(pool:P5EReadOnlyPgPool,scope:P5SignedConditionalFeatureReadScope,inputs:readonly ReviewInput[]){
+ return prepareConditionalPermitPage(pool,scope,inputs,false);
+}
+async function prepareConditionalPermitPage(pool:P5EReadOnlyPgPool,scope:P5SignedConditionalFeatureReadScope,inputs:readonly ReviewInput[],censorElapsedPeers:boolean){
  if(!Array.isArray(inputs)||inputs.length<1||inputs.length>96||new Set(inputs.map(x=>x?.flightInstanceId)).size!==inputs.length)
   return hold("EXACT_PAGE_SCOPE");
  const parsed=inputs.map(x=>parseIndependentReview(scope,x.flightInstanceId,x.reviewBytes,x.pins));
@@ -158,12 +162,26 @@ export async function prepareP5ConditionalPrePermitPageForIndependentSigning(poo
  const drafts=new Map(read.privateFeatureDrafts.map(d=>[d.flightInstanceId,d]));
  if(proposals.size!==read.memberReview.privateReviewProposals.length||drafts.size!==read.privateFeatureDrafts.length)
   return hold("AMBIGUOUS_PAGE_SOURCE");
- const prepared=inputs.map((x,i)=>{
-  const result=constructFromBound(scope,read,proposals.get(x.flightInstanceId),drafts.get(x.flightInstanceId),parsed[i],x.pins);
+ const elapsed=new Map(read.privateElapsedFeaturePairs.map(x=>[x.proposal.flightInstanceId,x]));
+ if(elapsed.size!==read.privateElapsedFeaturePairs.length)return hold("AMBIGUOUS_PAGE_SOURCE");
+ const prepared:ReturnType<typeof constructFromBound>[]=[];
+ let reviewClockHeldCount=0;
+ for(const [i,x] of inputs.entries()){
+  let member=proposals.get(x.flightInstanceId),draft=drafts.get(x.flightInstanceId);
+  // Only the authenticated signed-page publication caller can censor an
+  // exact member proven to have crossed the lead boundary during this
+  // same actual read. Validate its full signed artifact, evidence digest,
+  // tier, optional receipt and Stage14 preflight at the real earlier
+  // matched-member observation; immediately discard the unsigned result.
+  // Never pass that old clock or permit to the independent proof port.
+  const lost=censorElapsedPeers&&!member&&!draft?elapsed.get(x.flightInstanceId):undefined;
+  if(lost){member=lost.proposal;draft=lost.draft;}
+  const result=constructFromBound(scope,read,member,draft,parsed[i],x.pins,lost?.proposal.observedDbClockUtc);
   if(x.conditionalSchedulePreReceipt){assertP6ConditionalPreReceiptMatchesPermit(x.conditionalSchedulePreReceipt,result.privatePermit);preparedBindings.get(result)!.conditionalSchedulePreReceipt=Object.freeze({...x.conditionalSchedulePreReceipt});}
-  return result;
- });
- const summary={status:"CONDITIONAL_STAGE14_PERMIT_PAGE_PREPARED_NOT_SIGNED",preparedCount:prepared.length,originalBodyReadCount:1,
+  if(lost){reviewClockHeldCount++;continue;}
+  prepared.push(result);
+ }
+ const summary={status:"CONDITIONAL_STAGE14_PERMIT_PAGE_PREPARED_NOT_SIGNED",preparedCount:prepared.length,reviewClockHeldCount,originalBodyReadCount:1,
   identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",nativeOperatingLegCertified:false,physicalGateOutCertified:false,
   signedPrePacketsIssued:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  return Object.freeze(Object.defineProperties(summary,{privatePrepared:{value:Object.freeze(prepared),enumerable:false},privateSourceExpiresAtUtc:{value:read.privateSourceExpiresAtUtc,enumerable:false},privateBound:{value:read,enumerable:false}})) as typeof summary&{
@@ -263,7 +281,8 @@ export function p5ConditionalReviewPagePreimage(page:P5ConditionalReviewPage){
  return Buffer.concat([Buffer.from("HKcode22/ReplitTranvr:PHASE6_CONDITIONAL_PRE_EXTERNAL_PERMIT_REVIEW_PAGE:v1\n","utf8"),Buffer.from(JSON.stringify(page),"utf8")]);
 }
 export async function prepareP5ConditionalPrePermitPageFromSignedReviews(pool:P5EReadOnlyPgPool,scope:P5SignedConditionalFeatureReadScope,
- requestedFlightIds:readonly string[],wire:P5ConditionalReviewPageWire,authority:P5ConditionalReviewPagePins){
+ requestedFlightIds:readonly string[],wire:P5ConditionalReviewPageWire,authority:P5ConditionalReviewPagePins,mode?:"CENSOR_AUTHENTIC_ELAPSED_PEERS"){
+ if(mode!==undefined&&mode!=="CENSOR_AUTHENTIC_ELAPSED_PEERS")return hold("EXACT_SIGNED_REVIEW_PAGE_SCOPE");
  const p=wire?.page,q=scope?.source;
  if(!q||!authority||!H.test(authority.expectedReviewerFingerprintSha256??"")||!C.test(authority.expectedReviewedCodeSha??"")||
   !Array.isArray(authority.forbiddenSignerFingerprints)||authority.forbiddenSignerFingerprints.some(k=>!H.test(k)||k===authority.expectedReviewerFingerprintSha256)||
@@ -310,7 +329,7 @@ export async function prepareP5ConditionalPrePermitPageFromSignedReviews(pool:P5
  // No SQL before exact signed authority and complete unique review set.
  // Existing fresh restricted original read revalidates every member, clock,
  // feature bundle, witness or standalone protocol and Stage14 preflight.
- return prepareP5ConditionalPrePermitPageForIndependentSigning(pool,scope,inputs);
+ return prepareConditionalPermitPage(pool,scope,inputs,mode==="CENSOR_AUTHENTIC_ELAPSED_PEERS");
 }
 
 /** Independent restricted SOURCE lane, not the registry publisher. An
