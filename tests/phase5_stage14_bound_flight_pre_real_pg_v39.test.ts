@@ -15,7 +15,7 @@ import {claimP5CdQueuedT24RosterTask} from "../server/lib/disruption/phase5CdGit
 import {verifyP5Stage24WitnessedFrozenT,digestP5Stage24ReviewedReceipt} from "../server/lib/disruption/phase5T24WitnessedLaterHorizonGuard_v39";
 import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS}
  from "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39";
-import {persistP5V0079SingleBoundFlightPre,
+import {persistP5V0079SingleBoundFlightPre,P5Stage14ConfirmedIdentityLockAbort,
  type P5Stage14SingleFlightPrePermit}
  from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
 import {persistP5T24SeparateTransactionWitness,
@@ -305,6 +305,18 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
   if(rawWriter)await rawWriter.end();
   if(admin)await admin.end();
  });
+ (QUEUED_T24?it.skip:it)("F026 real PG16 exact identity lock refusal rolls back before any PRE write",async()=>{
+  const blocker=await admin.connect();
+  try{
+   await blocker.query("BEGIN");
+   await blocker.query("SELECT pg_advisory_xact_lock(hashtext('p5-one-flight-pre'),hashtext($1))",[permit.flightInstanceId+"|"+permit.horizon]);
+   const before=(await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots")).rows[0].n;
+   await expect(persistP5V0079SingleBoundFlightPre(writer,permit)).rejects.toBeInstanceOf(P5Stage14ConfirmedIdentityLockAbort);
+   expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots")).rows[0].n).toBe(before);
+  }finally{try{await blocker.query("ROLLBACK");}finally{blocker.release();}}
+  // Original following test uses the actual role and same permit to prove
+  // no leaked transaction or lock; this fixture is not a production replay.
+ },15000);
  it("commits one source-bound T24 PRE and, where commissioned, its independent second-transaction witness",async()=>{
   if(STAGE17){
    const reviewedWitness:P5IndependentT24WitnessReview={

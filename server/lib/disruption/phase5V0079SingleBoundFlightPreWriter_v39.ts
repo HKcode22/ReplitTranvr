@@ -81,6 +81,14 @@ export class P5Stage14ConfirmedCommitSerializationAbort extends Error{
  constructor(){super("P5_STAGE14_COMMIT_40001_ROLLBACK_ACKNOWLEDGED");}
 }
 
+/** Only the exact per-flight/horizon advisory-lock statement timed out,
+ * before any Stage14 write and with ROLLBACK acknowledged. Never a retry
+ * authorization or proof of another writer's outcome. */
+export class P5Stage14ConfirmedIdentityLockAbort extends Error{
+ readonly code="P5_STAGE14_IDENTITY_LOCK_55P03_ABORT_CONFIRMED";
+ constructor(){super("P5_STAGE14_IDENTITY_LOCK_ROLLBACK_ACKNOWLEDGED");}
+}
+
 export type P5Stage14IdentityTier=
  "PROVIDER_NATIVE_OPERATING_LEG"|"CONDITIONAL_QUERY_FILTERED_SERVICE";
 const hold=(s:string):never=>{throw Error("REFUSED_P5_STAGE14_PRE_"+s);};
@@ -626,7 +634,7 @@ export async function persistP5V0079SingleBoundFlightPre(
  const cutoff=new Date(native.getTime()-PRE_HORIZON_OFFSET_MIN[p.horizon]*60_000);
  if(!pool||typeof pool.connect!=="function")hold("NO_RESTRICTED_PRE_WRITER");
  const c:PoolClient=await pool.connect();
- let beginAttempted=false,commitAttempted=false,commitAcknowledged=false,discard=false;
+ let beginAttempted=false,commitAttempted=false,commitAcknowledged=false,discard=false,identityLockRefused=false;
  let preserved:Phase7PreFragmentReceipt|undefined;
  try{
   beginAttempted=true;
@@ -672,8 +680,15 @@ export async function persistP5V0079SingleBoundFlightPre(
   // One flight/horizon can have multiple overlapping FIDS observations.
   // Serialize the PRE identity, never turn a second observation into a
   // duplicate or an accidental revised-T PRE.
-  await c.query("SELECT pg_advisory_xact_lock(hashtext('p5-one-flight-pre'),"+
-   "hashtext($1))",[p.flightInstanceId+"|"+p.horizon]);
+  try{
+   await c.query("SELECT pg_advisory_xact_lock(hashtext('p5-one-flight-pre'),"+
+    "hashtext($1))",[p.flightInstanceId+"|"+p.horizon]);
+  }catch(e){
+   // Only this exact per-identity lock, not a shared table/role/source
+   // lock or generic cancellation, can be a local contention outcome.
+   identityLockRefused=(e as {code?:unknown})?.code==="55P03";
+   throw e;
+  }
   // C+D proof: take and keep the exact task-row fence lock in this SAME
   // SERIALIZABLE transaction before any PRE source read / INSERT.
   // Claim/reclaim UPDATE must wait; stale generation cannot write.
@@ -895,6 +910,7 @@ export async function persistP5V0079SingleBoundFlightPre(
     if((e as {code?:unknown})?.code==="40001")hold("SERIALIZATION_ROLLBACK_UNACKNOWLEDGED_QUARANTINE");
     hold("PRE_ROLLBACK_UNACKNOWLEDGED_QUARANTINE");
    }
+   if(identityLockRefused&&(e as {code?:unknown})?.code==="55P03")throw new P5Stage14ConfirmedIdentityLockAbort();
    if((e as {code?:unknown})?.code==="40001")throw new P5Stage14ConfirmedPrecommitSerializationAbort();
   }
   if(commitAttempted){

@@ -23,7 +23,7 @@ import {
 import {
  persistP5V0079SingleBoundFlightPre,
  preflightP5Stage14ReviewedPermitV39,
- P5Stage14ConfirmedPrecommitSerializationAbort,P5Stage14ConfirmedCommitSerializationAbort,
+ P5Stage14ConfirmedPrecommitSerializationAbort,P5Stage14ConfirmedCommitSerializationAbort,P5Stage14ConfirmedIdentityLockAbort,
  type P5Stage14SingleFlightPrePermit,
  type P5Stage14SingleFlightPreResult,type Phase7PreIntegration,requirePhase7GhPreIntegration
 } from "./phase5V0079SingleBoundFlightPreWriter_v39";
@@ -210,6 +210,8 @@ export interface P5CdTickRecord{
  /** True only for an actual writer-issued confirmed rollback. Queue custody
   * remains UNKNOWN; this does not grant retry or acknowledge the task. */
  confirmedStage14SerializationAbort?:true;
+ /** The exact per-flight lock failed before writes and the writer confirmed rollback. */
+ confirmedStage14IdentityLockAbort?:true;
 }
 export interface P5CdTickReport{
  schema:"v39.phase5.cd-gh-bounded-pre-tick.v1";
@@ -383,9 +385,11 @@ export async function runP5CdGithubPreTick(
    results.push({taskId:task.taskId,result:"VERIFIED_ON_TIME"});
   }catch(e){
    const confirmedAbort=failureStage==="STAGE14"&&(e instanceof P5Stage14ConfirmedPrecommitSerializationAbort||e instanceof P5Stage14ConfirmedCommitSerializationAbort);
+   const confirmedIdentityLock=failureStage==="STAGE14"&&e instanceof P5Stage14ConfirmedIdentityLockAbort;
    results.push({taskId:task.taskId,
     result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:classifyP6CurrentPreTaskFailure(failureStage,e),
-    ...(confirmedAbort?{confirmedStage14SerializationAbort:true as const}:{})});
+    ...(confirmedAbort?{confirmedStage14SerializationAbort:true as const}:{}),
+    ...(confirmedIdentityLock?{confirmedStage14IdentityLockAbort:true as const}:{})});
   }
  }
  return{

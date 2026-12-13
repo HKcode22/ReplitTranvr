@@ -30,7 +30,8 @@ export function classifyP6CurrentPreTaskFailure(stage,error){
  const code=error&&typeof error==="object"?error.code:undefined;
  const msg=error instanceof Error?error.message:undefined;
  const confirmed=code==="P5_STAGE14_PRECOMMIT_40001_ABORT_CONFIRMED"?"PRECOMMIT_SERIALIZATION_ABORT_REPORTED":
-  code==="P5_STAGE14_COMMIT_40001_ABORT_CONFIRMED"?"COMMIT_SERIALIZATION_ABORT_REPORTED":undefined;
+  code==="P5_STAGE14_COMMIT_40001_ABORT_CONFIRMED"?"COMMIT_SERIALIZATION_ABORT_REPORTED":
+  code==="P5_STAGE14_IDENTITY_LOCK_55P03_ABORT_CONFIRMED"?"IDENTITY_LOCK_ABORT_REPORTED":undefined;
  const fallback=classifyP6CurrentPreFailure("SIGNED_WORKER_EXECUTION",error).category;
  const stage14=safe==="STAGE14"||safe==="STAGE14_PERMIT_PREFLIGHT";
  const category=stage14?((safe==="STAGE14"?confirmed:undefined)??STAGE14_HOLDS.get(msg)??fallback):
@@ -56,9 +57,11 @@ export function canContinueIndependentLaterPreLanes(report){
  for(const row of report.results){
   if(!row||typeof row.taskId!=="string"||!/^\d{1,24}$/.test(row.taskId)||seen.has(row.taskId))return false;
   seen.add(row.taskId);
-  if(row.result==="VERIFIED_ON_TIME"&&row.confirmedStage14SerializationAbort===undefined){verified++;continue;}
-  if(row.result==="WRITE_STARTED_UNKNOWN_NO_AUTORETRY"&&row.confirmedStage14SerializationAbort===true&&
+  if(row.result==="VERIFIED_ON_TIME"&&row.confirmedStage14SerializationAbort===undefined&&row.confirmedStage14IdentityLockAbort===undefined){verified++;continue;}
+  if(row.result==="WRITE_STARTED_UNKNOWN_NO_AUTORETRY"&&row.confirmedStage14SerializationAbort===true&&row.confirmedStage14IdentityLockAbort===undefined&&
      ["STAGE14:PRECOMMIT_SERIALIZATION_ABORT_REPORTED","STAGE14:COMMIT_SERIALIZATION_ABORT_REPORTED"].includes(row.failureCategory)){isolated++;continue;}
+  if(row.result==="WRITE_STARTED_UNKNOWN_NO_AUTORETRY"&&row.confirmedStage14IdentityLockAbort===true&&row.confirmedStage14SerializationAbort===undefined&&
+     row.failureCategory==="STAGE14:IDENTITY_LOCK_ABORT_REPORTED"){isolated++;continue;}
   return false;
  }
  return isolated>0&&verified===report.verified;
