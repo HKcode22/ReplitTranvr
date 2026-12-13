@@ -62,13 +62,18 @@ type ExactPreRead={status:"RETAINED";bytes:Buffer;expiresAtUtc:string;observedDb
 // positively expired row is missing evidence, not a successful PRE read.
 // Do not transfer expired payload bytes merely to discover their expiry.
 export async function readP6ConditionalPostExactPre(client:any,trust:any,found:any,expectedSha:string):Promise<ExactPreRead>{
- return withP6DayEpochReadSnapshot(client,"packet",async()=>{
+ // No received packet is usable until the read-only transaction cleanup
+ // is acknowledged. Clear rejected bytes, including uncertain rollback.
+ let received:Buffer[]=[],accepted:Buffer|undefined;
+ try{
+ const result:ExactPreRead=await withP6DayEpochReadSnapshot(client,"packet",async()=>{
   const before=await readP6DayEpochRestrictedReaderClock(client,trust.expectedReaderSessionLogin);
   const q=await client.query("WITH read_clock AS MATERIALIZED (SELECT clock_timestamp() AS at) "+
    "SELECT p.kind,p.run_day_index,p.content_sha256,p.reviewed_code_sha,p.manifest_sha256,p.rights_sha256,p.retention_not_after_utc,p.committed_at_utc,"+
    "read_clock.at AS packet_read_at,(p.retention_not_after_utc>read_clock.at) AS payload_read_allowed,"+
    "CASE WHEN p.retention_not_after_utc>read_clock.at THEN p.payload_bytes ELSE NULL END AS payload_bytes "+
    "FROM phase6_private.frozen_native_packet_v39 p CROSS JOIN read_clock WHERE p.logical_path=$1",[found.f.filePath]);
+  received=q.rows.map((row:any)=>row?.payload_bytes).filter((v:unknown):v is Buffer=>Buffer.isBuffer(v));
   const row=q.rows[0],clock=await readP6DayEpochRestrictedReaderClock(client,trust.expectedReaderSessionLogin);
   const dbTime=(v:unknown)=>v instanceof Date?v.getTime():NaN;
   const readAt=dbTime(row?.packet_read_at),expiry=dbTime(row?.retention_not_after_utc),committed=dbTime(row?.committed_at_utc);
@@ -86,13 +91,13 @@ export async function readP6ConditionalPostExactPre(client:any,trust:any,found:a
   // equality conservative: at a crossed boundary discard, never use bytes.
   if(readAt>expiry||!Buffer.isBuffer(row.payload_bytes)||row.payload_bytes.length>70000)
    return hold("ACTUAL_RETAINED_PRE_PACKET");
-  if(at(clock)>=expiry){
-   row.payload_bytes.fill(0);
-   return {status:"EXPIRED_NO_USE" as const,...common};
-  }
+  if(at(clock)>=expiry)return {status:"EXPIRED_NO_USE" as const,...common};
   if(sha(row.payload_bytes)!==expectedSha)return hold("ACTUAL_RETAINED_PRE_PACKET");
   return {status:"RETAINED" as const,bytes:row.payload_bytes as Buffer,...common};
  },hold);
+ if(result.status==="RETAINED")accepted=result.bytes;
+ return result;
+ }finally{for(const bytes of received)if(bytes!==accepted)bytes.fill(0);}
 }
 export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:any;page:any;current:any;authority:any;trust:any;githubRunId:string;prePacketExpiresAtUtc:string;
  standalone?:{trust:P6StandaloneT6ScheduleReceiptTrust;preReviewWire:P6StandaloneT6PreReviewWire;prePacketBytes:Buffer;independentReviewerPublicKeyPem:string}}){

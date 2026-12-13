@@ -459,7 +459,9 @@ describe("authenticated zero-eligible publication",()=>{
     expect(sql).toContain("CASE WHEN p.retention_not_after_utc>read_clock.at THEN p.payload_bytes ELSE NULL END");
     readPaths.push(args![0]);
     if(args![0]==="witnessed.json")throw Error("SYNTHETIC_VIABLE_EXACT_PACKET_PEER");
-    return {rowCount:1,rows:[firstRow]};
+    // PostgreSQL returns fresh payload bytes on each independent SELECT.
+    // A previous rejected read may have cleared its own returned buffer.
+    return {rowCount:1,rows:[{...firstRow,payload_bytes:firstRow.payload_bytes===null?null:Buffer.from(firstRow.payload_bytes)}]};
    }
    return {rowCount:0,rows:[]};
   });

@@ -46,20 +46,21 @@ describe("F042/F015 exact conditional POST PRE packet read",()=>{
  function packetRead(delta:Record<string,unknown>={},mode=""){
   const row={kind:"LATER_PRE_PACKET",run_day_index:5,content_sha256:digest,reviewed_code_sha:trust.reviewedCodeSha,manifest_sha256:trust.manifestSha256,rights_sha256:trust.rightsSha256,
    retention_not_after_utc:new Date(stamp("12:00")),committed_at_utc:new Date(stamp("10:00")),packet_read_at:new Date(during),payload_read_allowed:true,payload_bytes:Buffer.from(payload),...delta};
-  let clocks=0;const calls:string[]=[];
+  let clocks=0;const calls:string[]=[],duplicateBytes=Buffer.from(payload);
   const client={query:async(sql:string,args?:unknown[])=>{
    calls.push(sql);
+   if(sql.startsWith("SELECT current_database()")&&mode==="final-clock"&&clocks>0)throw Error("synthetic final clock failure");
    if(sql.startsWith("SELECT current_database()"))return {rowCount:1,rows:[{db:"neondb",version:160016,ro:"on",replica:false,actor:"phase6_private_frozen_reader_v39",login,
     db_now:new Date(clocks++?after:before),index_select:true,index_insert:false,index_update:false,index_delete:false,packet_select:true,packet_insert:false,packet_update:false,packet_delete:false,
     login_enabled:true,login_superuser:false,login_createrole:false,login_bypassrls:false,group_login:false,group_superuser:false,group_bypassrls:false}]};
    if(sql.startsWith("WITH read_clock")){
     expect(args).toEqual([found.f.filePath]);expect(sql).toContain("CASE WHEN p.retention_not_after_utc>read_clock.at THEN p.payload_bytes ELSE NULL END");
-    return mode==="missing"?{rowCount:0,rows:[]}:{rowCount:1,rows:[row]};
+    return mode==="missing"?{rowCount:0,rows:[]}:mode==="duplicate"?{rowCount:2,rows:[row,{...row,payload_bytes:duplicateBytes}]}:{rowCount:1,rows:[row]};
    }
    if(sql==="ROLLBACK"&&mode==="rollback")throw Error("synthetic lost rollback");
    return {rowCount:0,rows:[]};
   }};
-  return {client,row,calls};
+  return {client,row,calls,duplicateBytes};
  }
  it("returns only exact unexpired bytes from the existing read-only snapshot",async()=>{
   const f=packetRead(),z=await readP6ConditionalPostExactPre(f.client,trust,found,digest);
@@ -84,11 +85,14 @@ describe("F042/F015 exact conditional POST PRE packet read",()=>{
    [{rights_sha256:H("foreign")},""],[{payload_bytes:Buffer.from("different")},""],
    [{retention_not_after_utc:new Date(during),payload_read_allowed:false},""],
    [{payload_read_allowed:false,payload_bytes:null},""],[{packet_read_at:new Date(stamp("10:59"))},""],
-   [{},"missing"],[{},"rollback"]
+   [{},"missing"],[{},"rollback"],[{},"final-clock"],[{},"duplicate"]
   ] as const){
    const f=packetRead(delta,mode);
    await expect(readP6ConditionalPostExactPre(f.client,trust,found,digest)).rejects.toThrow();
    expect(f.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+   if(mode!=="missing"&&Buffer.isBuffer(f.row.payload_bytes))
+    expect(f.row.payload_bytes).toEqual(Buffer.alloc(f.row.payload_bytes.length));
+   if(mode==="duplicate")expect(f.duplicateBytes).toEqual(Buffer.alloc(payload.length));
   }
  });
 });
