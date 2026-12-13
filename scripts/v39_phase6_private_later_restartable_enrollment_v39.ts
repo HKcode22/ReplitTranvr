@@ -104,20 +104,39 @@ export function selectP6PrivateEnrollmentPackets(
 type Queryer={query:(sql:string,args?:unknown[])=>Promise<{rows:any[];rowCount?:number|null}>};
 export async function executeP6PrivateEnrollmentBatch(db:Queryer,packets:ReturnType<typeof selectP6PrivateEnrollmentPackets>["packets"]){
  if(packets.length>384)hold("UNBOUNDED_BATCH");
- const start=performance.now();let added=0,existing=0,expired=0,processed=0;
+ const start=performance.now();let added=0,existing=0,expired=0,processed=0,lastClock=-Infinity;
+ async function readClock(){
+  const r=await db.query("SELECT clock_timestamp() AS now");
+  const raw=r.rows[0]?.now,now=raw instanceof Date?raw.getTime():typeof raw==="string"?Date.parse(raw):NaN;
+  if(r.rows.length!==1||!Number.isFinite(now))hold("MISSING_DATABASE_CLOCK");
+  if(now<lastClock)hold("DATABASE_CLOCK_REGRESSED");
+  lastClock=now;return now;
+ }
  for(const {entry,cutoff} of packets){
   // A clean time bound is an ordinary deferred suffix, not an ambiguous
   // commit. Unknown SQL results still throw and halt immediately.
   if(performance.now()-start>=120000)break;
   processed++;
-  const r=await db.query("SELECT clock_timestamp() AS now");
-  const now=new Date(r.rows[0]?.now).getTime();
-  if(r.rows.length!==1||!Number.isFinite(now))hold("MISSING_DATABASE_CLOCK");
+  const now=await readClock();
   if(now+2000>=cutoff){expired++;continue;}
   // One autocommit SQL function call; unknown ACK stops immediately.
   // A later exact restart is safe because V0100 checks every stored binding.
   const registration=makeP5CdReviewedSourceRegistrationCall(entry.permit,entry.packetSha256,"ENSURE");
-  const q=await db.query(registration.sql,registration.args);
+  let q:Awaited<ReturnType<Queryer["query"]>>;
+  try{q=await db.query(registration.sql,registration.args);}
+  catch(e){
+   // V0091 and the witnessed V0114 registration overload raise this
+   // exact server exception before inserting a new task. This statement
+   // is an autocommit call; a server-rejected statement is not an unknown
+   // COMMIT. Confirm the elapsed original cutoff on the same restricted
+   // connection. Never resend the rejected registration, and never
+   // classify a transport error or an arbitrary SQL failure as expiry.
+   if(!(e instanceof Error)||!("code" in e)||e.code!=="P0001"||
+      e.message!=="P5_CD_V0091_RETROSPECTIVE_CUTOFF")throw e;
+   const after=await readClock();
+   if(after+2000<cutoff)throw e;
+   expired++;continue;
+  }
   const x=q.rows[0];
   if(q.rowCount!==1||!x||!/^\d{1,19}$/.test(String(x.task_id))||
      String(x.task_id)==="0"||typeof x.newly_registered!=="boolean")

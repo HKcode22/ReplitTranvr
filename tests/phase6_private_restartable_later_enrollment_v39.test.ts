@@ -50,6 +50,42 @@ describe("bounded original registration exact restart",()=>{
   }},Array.from({length:97},()=>pkt));
   expect(calls).toBe(97);expect(out.newlyRegistered).toBe(1);expect(out.alreadyRegistered).toBe(96);
  });
+
+ it.each(["elapsed","contradictory","regressed","transport","other-sqlstate","identity-conflict","invalid-clock"])("F026: exact server cutoff refusal is local only with fresh confirmation: %s",async mode=>{
+  let reads=0,writes=0;
+  const cutoff=now+4000;
+  const later={...pkt,entry:{...pkt.entry,permit:{...pkt.entry.permit,flightInstanceId:"leg:ci:2"}},cutoff:now+3600000};
+  const result=executeP6PrivateEnrollmentBatch({query:async(sql)=>{
+   if(sql.startsWith("SELECT clock")){
+    reads++;
+    return {rows:[{now:reads===1?new Date(now):
+     mode==="invalid-clock"?null:mode==="regressed"?new Date(now-1):
+     mode==="contradictory"?new Date(now+1000):new Date(now+3000)}]};
+   }
+   writes++;
+   if(writes===1)throw Object.assign(Error(mode==="identity-conflict"?
+    "P6_V0100_EXISTING_TASK_IDENTITY_OR_PACKET_CONFLICT":"P5_CD_V0091_RETROSPECTIVE_CUTOFF"),{
+     code:mode==="transport"?"ECONNRESET":mode==="other-sqlstate"?"40001":"P0001"});
+   return {rows:[{task_id:"2",newly_registered:true}],rowCount:1};
+  }},[{...pkt,cutoff},later]);
+  if(mode==="elapsed"){
+   await expect(result).resolves.toEqual({newlyRegistered:1,alreadyRegistered:0,expiredBeforeEnrollment:1,timeBoundDeferred:0});
+   expect([writes,reads]).toEqual([2,3]);
+  }else{
+   await expect(result).rejects.toThrow(mode==="regressed"?"DATABASE_CLOCK_REGRESSED":mode==="invalid-clock"?"MISSING_DATABASE_CLOCK":
+    mode==="identity-conflict"?"EXISTING_TASK_IDENTITY_OR_PACKET_CONFLICT":"RETROSPECTIVE_CUTOFF");
+   expect(writes).toBe(1);
+   expect(reads).toBe(["transport","other-sqlstate","identity-conflict"].includes(mode)?1:2);
+  }
+ });
+ it("F026: a regressing enrollment clock cannot admit a second task",async()=>{
+  let reads=0,writes=0;
+  await expect(executeP6PrivateEnrollmentBatch({query:async(sql)=>{
+   if(sql.startsWith("SELECT clock"))return {rows:[{now:new Date(now-(reads++))}]};
+   writes++;return {rows:[{task_id:"1",newly_registered:true}],rowCount:1};
+  }},[pkt,pkt])).rejects.toThrow("DATABASE_CLOCK_REGRESSED");
+  expect(writes).toBe(1);
+ });
  it("stops entire batch immediately on unknown ACK rather than blindly continuing",async()=>{
   let writes=0;
   await expect(executeP6PrivateEnrollmentBatch({query:async(sql)=>{
