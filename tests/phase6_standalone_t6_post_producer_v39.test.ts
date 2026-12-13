@@ -22,7 +22,7 @@ import {issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,v
  requireP6StandaloneT6ActualPostIssue,readP6ActualStandaloneT6PreGroup} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {bindP6StandaloneT6PlanningSourceScope,verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {issueP6StandaloneT6PostRoleReview,receiveP6StandaloneT6PostReview,readP6AuthenticatedConditionalPostPre} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
-import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
+import {settleP7StandaloneT6ConditionalSchedule,prepareP7StandaloneT6ConditionalBundle,validateP7StandaloneT6ConditionalBundle} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
 import {buildP6ConditionalPostPacket,readP6ConditionalPostExactPre} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 import {readP6StandaloneT6PostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
@@ -209,6 +209,14 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   const verified=await verifyP6StandaloneT6ActualPostEnvelope({...f,committedPost:committed,envelope,nowUtc:stamp("14:01"),sourcePool,scopedReader,
    scopedReaderRole:"phase7_post_scoped_prod20261120"});
   requireP6StandaloneT6ActualPostIssue(verified);
+  const prepared=prepareP7StandaloneT6ConditionalBundle({trust:f.trust,result:verified.privatePair,
+   contract:f.contract,fragment:verified.privateFragment,preAnchor:verified.privateAnchor,fragments:[verified.privateFragment]});
+  const target=prepared.bundle.conditional.rows[0],originalTarget=target.value;
+  expect(Object.isFrozen(target)).toBe(true);
+  expect(Reflect.set(target,"value",originalTarget===0?1:0)).toBe(false);
+  expect(target.value).toBe(originalTarget);
+  expect(validateP7StandaloneT6ConditionalBundle(f.contract,prepared.bundle)).toMatchObject({
+   bytes:prepared.bytes,bundleSha256:prepared.bundleSha256,packetId:prepared.packetId,rowCount:1,researchExpiryUtc:prepared.researchExpiryUtc});
   let stored:any=null,pending:any=null,insertCount=0;
   const writer={connect:async()=>({query:async(sql:string,args:unknown[]=[]):Promise<any>=>{
    if(sql.startsWith("INSERT INTO phase7_private.derived_release_bundle_v39")){insertCount++;const [packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes]=args;
@@ -226,7 +234,8 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
    bundleWriter:writer,bundleReader:reader});
   expect(settled).toMatchObject({status:"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",databaseWrites:1,insertAttempts:1,independentlyReadBack:true,
    conditionalObserved:1,physicalObserved:0,providerCalls:0});
-  expect(insertCount).toBe(1);expect(stored.bundle_sha256).toMatch(/^[a-f0-9]{64}$/);expect(stored.payload_bytes).toBeInstanceOf(Buffer);
+  expect(insertCount).toBe(1);expect(stored.bundle_sha256).toBe(prepared.bundleSha256);
+  expect(stored.payload_bytes).toEqual(Buffer.from(prepared.bytes));
   // Separate synthetic prospective observation of the same signed route;
   // exercise the shared verifier using the real standalone PRE reader.
   // This fixture-only clock is NOT a production replay or later approval.
