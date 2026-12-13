@@ -4,6 +4,7 @@ import {
  P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EPOCH_REVIEW_AUDIENCE,
  p6DayEpochReviewPreimage,verifyP6DayEpochExternalReview,
  validateP6DayEpochIndexBytes,
+ P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,verifyP6AdvanceEpochRetirementPlan,
  publishP6DayEpochIndexRevisionOnce,readP6DayEpochIndexCurrentPriorOnce
 } from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 
@@ -334,5 +335,56 @@ describe("Signed day-epoch private reader and publisher — no provider/GO",()=>
    })).rejects.toThrow(/NO_APPROVED_DAY_EPOCH/);
   }
   expect(db.calls).toHaveLength(0);
+ });
+});
+
+describe("I254/T251 staged advance index retirement — independent clocks, exact sealed epoch",()=>{
+ function retirement(){
+  const a=fixture(1,1),b=fixture(1,2);
+  const revisions=[a,b].map(f=>({wire:f.wire,pins:f.pins,publicKeyPem:pem,indexBytes:f.bytes}));
+  const independent=generateKeyPairSync("ed25519");
+  const retirementPublicKeyPem=independent.publicKey.export({format:"pem",type:"spki"}).toString();
+  const review={schema:P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,manifestSha256:manifest,calendarSha256:calendar,
+   rightsSha256:rights,releaseSha256:release,runDayIndex:1,headRevision:2,headSha256:b.review.indexSha256,
+   epochInventorySha256:p6AdvanceEpochInventorySha256(revisions),dependencyClosureEvidenceSha256:repeat("9"),
+   reviewerPublicKeyFingerprintSha256:h(independent.publicKey.export({format:"der",type:"spki"})),
+   reviewedAtUtc:"2026-11-14T03:30:00.000Z",accessNotAfterUtc:valid,physicalNotAfterUtc:expire,minimumCleanupMarginSeconds:600};
+  const signed=(r:typeof review)=>({review:r,signatureBase64:sign(null,p6AdvanceEpochRetirementPreimage(r),independent.privateKey).toString("base64")});
+  const retirementPins={independentProspectiveRetirementReviewApproved:true,expectedManifestSha256:manifest,
+   expectedCalendarSha256:calendar,expectedRightsSha256:rights,expectedReleaseSha256:release,
+   expectedRunDayIndex:1,expectedHeadSha256:review.headSha256,expectedEpochInventorySha256:review.epochInventorySha256,
+   expectedDependencyClosureEvidenceSha256:review.dependencyClosureEvidenceSha256,
+   expectedReviewerPublicKeyFingerprintSha256:review.reviewerPublicKeyFingerprintSha256,expectedMinimumCleanupMarginSeconds:600};
+  const args={revisions,retirementWire:signed(review),retirementPublicKeyPem,retirementPins,observedDbClockUtc:valid};
+  return {args,review,signed};
+ }
+ it("recognizes separately signed access closure before the immutable maximum, but grants no deletion",()=>{
+  const {args}=retirement();
+  expect(verifyP6AdvanceEpochRetirementPlan(args)).toMatchObject({
+   status:"CLOSED_EPOCH_ADVANCE_PLAN_VERIFIED_NO_DELETE",indexRevisions:2,
+   accessNotAfterUtc:valid,physicalNotAfterUtc:expire,remainingPhysicalMarginSeconds:3600,
+   independentLockedDependencyRecheckRequired:true,physicalDeletionAuthorizedHere:false,databaseWrites:0,providerCalls:0});
+  expect(verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc:"2026-11-14T04:50:00.000Z"}).remainingPhysicalMarginSeconds).toBe(600);
+ });
+ it("refuses early access closure, insufficient margin, hard-due or retrospective review",()=>{
+  const {args,review,signed}=retirement();
+  for(const observedDbClockUtc of ["2026-11-14T03:59:59.999Z","2026-11-14T04:50:00.001Z",expire])
+   expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc})).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
+  expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,retirementWire:signed({...review,reviewedAtUtc:valid})})).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
+  // Route validity alone does not grant new physical removal permission.
+  expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,retirementPins:{...args.retirementPins,independentProspectiveRetirementReviewApproved:false}})).toThrow("RETIREMENT_UNAPPROVED_OR_WRONG_SCOPE");
+ });
+ it("refuses altered evidence, wrong signature, live review, missing ancestor and forged inventory",()=>{
+  const {args,review,signed}=retirement();
+  const invalid=[
+   {...args,retirementWire:{...args.retirementWire,signatureBase64:Buffer.alloc(64).toString("base64")}},
+   {...args,retirementPins:{...args.retirementPins,expectedDependencyClosureEvidenceSha256:repeat("0")}},
+   {...args,revisions:args.revisions.slice(1)},
+   {...args,revisions:[...args.revisions].reverse()},
+   {...args,revisions:[args.revisions[0],{...args.revisions[1],indexBytes:Buffer.from("tampered")}]},
+   {...args,retirementWire:signed({...review,accessNotAfterUtc:"2026-11-14T03:45:00.000Z"}),observedDbClockUtc:"2026-11-14T03:45:00.000Z"},
+   {...args,retirementWire:signed({...review,physicalNotAfterUtc:"2026-11-14T06:00:00.000Z"})}
+  ];
+  for(const bad of invalid)expect(()=>verifyP6AdvanceEpochRetirementPlan(bad)).toThrow("HOLD_P6_DAY_EPOCH_INDEX_");
  });
 });
