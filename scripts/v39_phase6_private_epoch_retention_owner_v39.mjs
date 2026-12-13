@@ -29,17 +29,17 @@ async function identity(c){
 // fence, not metadata supplied by the plan caller. No DELETE/COMMIT, new
 // privilege, provider or CLI entrypoint. Actual live dependency closure
 // and the restricted mutation/readback integration remain separate.
-const uncertainAdvanceReviewClients=new WeakSet();
+const uncertainExpiryClients=new WeakSet();
 // A PostgreSQL connection has one transaction state. Concurrent reviews on
 // the same client must not queue a second BEGIN or roll back a peer's locks.
-const activeAdvanceReviewClients=new WeakSet();
+const activeExpiryClients=new WeakSet();
 const exactlyOne=(out,reason)=>{
  if(out?.rowCount!==1||!Array.isArray(out.rows)||out.rows.length!==1)hold(reason);
  return out.rows[0];
 };
 export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
- if(!c||typeof c.query!=="function"||uncertainAdvanceReviewClients.has(c))hold("ADVANCE_REVIEW_SESSION_UNAVAILABLE");
- if(activeAdvanceReviewClients.has(c))hold("ADVANCE_REVIEW_SESSION_BUSY");
+ if(!c||typeof c.query!=="function"||uncertainExpiryClients.has(c))hold("ADVANCE_REVIEW_SESSION_UNAVAILABLE");
+ if(activeExpiryClients.has(c))hold("ADVANCE_REVIEW_SESSION_BUSY");
  const review=args?.retirementWire?.review,pins=args?.retirementPins,revisions=args?.revisions;
  if(pins?.independentProspectiveRetirementReviewApproved!==true||
     !Number.isInteger(review?.runDayIndex)||review.runDayIndex<1||review.runDayIndex>31||
@@ -50,7 +50,7 @@ export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
     revisions.some(x=>!x||Object.keys(x).sort().join("|")!=="pins|publicKeyPem|wire"))
   hold("ADVANCE_REVIEW_EXACT_SCOPE");
  let begun=false,rolledBack=false,result;
- activeAdvanceReviewClients.add(c);
+ activeExpiryClients.add(c);
  try{
   // Even a lost BEGIN acknowledgement requires one rollback attempt.
   begun=true;await c.query("BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE");
@@ -93,9 +93,9 @@ export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
   try{
    if(begun){
     try{await c.query("ROLLBACK");rolledBack=true;}
-    catch{uncertainAdvanceReviewClients.add(c);hold("ADVANCE_ROLLBACK_UNACKNOWLEDGED");}
+    catch{uncertainExpiryClients.add(c);hold("ADVANCE_ROLLBACK_UNACKNOWLEDGED");}
    }
-  }finally{activeAdvanceReviewClients.delete(c);}
+  }finally{activeExpiryClients.delete(c);}
  }
  if(!rolledBack||!result)hold("ADVANCE_REVIEW_UNVERIFIED");
  // Locks were released: this observation cannot authorize a later write.
@@ -124,10 +124,20 @@ async function scope(c,cutoff){
  return {cutoff,scopeSha256:fingerprint,expiredPackets:packets.length,closedDays:closing.length,indexRevisions:remove.length,earlierLiveIndexRevisionsRetired:early,claimsPreserved:claims.length};
 }
 export async function reviewPrivateExpiry(c,{cutoff,expectedScopeSha256,apply=false,approval}={}){
+ if(!c||typeof c.query!=="function"||uncertainExpiryClients.has(c))hold("EXPIRY_SESSION_UNAVAILABLE");
+ if(activeExpiryClients.has(c))hold("EXPIRY_SESSION_BUSY");
+ if(apply&&(approval!==APPROVAL||!cutoff||!/^[a-f0-9]{64}$/.test(expectedScopeSha256??"")))hold("EXPLICIT_SCOPE_APPROVAL");
+ activeExpiryClients.add(c);
  let tx=false;
+ const rollback=async()=>{
+  // One rollback attempt per transaction, including an uncertain BEGIN.
+  // Never allow another review to reuse a client after a lost rollback ACK.
+  tx=false;
+  try{await c.query("ROLLBACK");}
+  catch{uncertainExpiryClients.add(c);hold("EXPIRY_ROLLBACK_UNACKNOWLEDGED");}
+ };
  try{
-  if(apply&&(approval!==APPROVAL||!cutoff||!/^[a-f0-9]{64}$/.test(expectedScopeSha256??"")))hold("EXPLICIT_SCOPE_APPROVAL");
-  await c.query(apply?"BEGIN":"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");tx=true;
+  tx=true;await c.query(apply?"BEGIN":"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='20000ms'");
   await c.query("SET LOCAL lock_timeout='3000ms'");
   if(apply)await c.query("LOCK TABLE "+P+", "+I+", "+C+" IN SHARE ROW EXCLUSIVE MODE");
@@ -144,10 +154,14 @@ export async function reviewPrivateExpiry(c,{cutoff,expectedScopeSha256,apply=fa
    if(i.rowCount!==plan.indexRevisions||p.rowCount!==plan.expiredPackets)hold("DELETE_COUNT_DRIFT");
    const after=await scope(c,at);
    if(after.indexRevisions!==0||after.expiredPackets!==0||after.claimsPreserved!==plan.claimsPreserved)hold("TRANSACTION_READBACK_DRIFT");
-   try{await c.query("COMMIT");tx=false;}catch{hold("COMMIT_UNKNOWN_NO_RETRY");}
-  }else{await c.query("ROLLBACK");tx=false;}
+   try{await c.query("COMMIT");tx=false;}
+   catch{uncertainExpiryClients.add(c);hold("COMMIT_UNKNOWN_NO_RETRY");}
+  }else await rollback();
   return {status:apply?"PRIVATE_EXPIRY_COMMITTED_PRIMARY_ONLY_NO_GO":"PRIVATE_EXPIRY_REVIEW_ONLY_NO_GO",...plan,applied:apply,providerCalls:0,claimDeletes:0,backupOrPitrCertified:false,phase6PaidGo:false};
- }finally{if(tx)await c.query("ROLLBACK").catch(()=>{});}
+ }finally{
+  try{if(tx)await rollback();}
+  finally{activeExpiryClients.delete(c);}
+ }
 }
 async function main(){
  const e=process.env,mode=process.argv[2]??"inventory";

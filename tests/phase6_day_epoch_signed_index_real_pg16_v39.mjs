@@ -652,6 +652,7 @@ try{
    // touching the first transaction's locks or issuing a second BEGIN.
    const pendingReview=reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request);
    await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request),/ADVANCE_REVIEW_SESSION_BUSY/);
+   await assert.rejects(reviewPrivateExpiry(dbOwner),/EXPIRY_SESSION_BUSY/);
    const result=await pendingReview;
    assert.equal(result.lockedExactMetadataReadVerified,true);
    assert.equal(result.transactionRolledBack,true);
@@ -659,6 +660,10 @@ try{
    assert.equal(result.physicalDeletionAuthorizedHere,false);
    assert.equal(result.databaseWrites,0);
    assert.equal(result.cleanupMarginMissedAtObservation,false);
+   assert.deepEqual(await counts(),before);
+   const pendingLegacy=reviewPrivateExpiry(dbOwner);
+   await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request),/ADVANCE_REVIEW_SESSION_BUSY/);
+   assert.equal((await pendingLegacy).applied,false);
    assert.deepEqual(await counts(),before);
    await w.query("BEGIN");
    try{

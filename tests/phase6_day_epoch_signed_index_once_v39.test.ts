@@ -1,6 +1,6 @@
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {describe,it,expect} from "vitest";
-import {reviewP6ClosedEpochMetadataUnderExpiryFence} from "../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs";
+import {reviewPrivateExpiry,reviewP6ClosedEpochMetadataUnderExpiryFence,APPROVAL as expiryApproval} from "../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs";
 import {
  P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EPOCH_REVIEW_AUDIENCE,
  p6DayEpochReviewPreimage,verifyP6DayEpochExternalReview,
@@ -447,6 +447,7 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
    const c={query:async(sql:string,params?:any[])=>{
     calls.push(sql);
     if(sql==="ROLLBACK"&&mode==="lostRollback")throw Error("lost rollback");
+    if(sql==="COMMIT"&&mode==="lostCommit")throw Error("lost commit");
     if(sql.startsWith("BEGIN")&&mode==="lostBegin")throw Error("lost begin");
     if(sql.includes("current_database() db"))return rows([{db:"neondb",actor:"neondb_owner",login:"neondb_owner",ver:160000,replica:false,rolsuper:false,now:new Date(valid)}]);
     if(sql.includes("FROM pg_class"))return rows([{n:3}]);
@@ -497,6 +498,7 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
   const pending=reviewP6ClosedEpochMetadataUnderExpiryFence(concurrent.c,request);
   try{
    await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(concurrent.c,request)).rejects.toThrow("ADVANCE_REVIEW_SESSION_BUSY");
+   await expect(reviewPrivateExpiry(concurrent.c)).rejects.toThrow("EXPIRY_SESSION_BUSY");
    expect(concurrent.calls).toHaveLength(1);
    expect(concurrent.calls[0]).toMatch(/^BEGIN/);
   }finally{releaseBegin();}
@@ -504,6 +506,45 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
   expect(concurrent.calls.filter(x=>x==="ROLLBACK")).toHaveLength(1);
   expect(await reviewP6ClosedEpochMetadataUnderExpiryFence(concurrent.c,request)).toMatchObject({transactionRolledBack:true,locksReleased:true});
   expect(concurrent.calls.filter(x=>x==="ROLLBACK")).toHaveLength(2);
+  // The original due-only review and the prospective metadata review now
+  // share one client reservation in both directions, not just one method.
+  const legacy=db(),legacyQuery=legacy.c.query;
+  let releaseLegacy!:()=>void;
+  const legacyGate=new Promise<void>(resolve=>{releaseLegacy=resolve;});
+  legacy.c.query=async(sql:string,params?:any[])=>{
+   const result=await legacyQuery(sql,params);
+   if(sql.startsWith("BEGIN"))await legacyGate;
+   return result;
+  };
+  const pendingLegacy=reviewPrivateExpiry(legacy.c);
+  try{
+   await expect(reviewPrivateExpiry(legacy.c)).rejects.toThrow("EXPIRY_SESSION_BUSY");
+   await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(legacy.c,request)).rejects.toThrow("ADVANCE_REVIEW_SESSION_BUSY");
+   expect(legacy.calls).toHaveLength(1);
+  }finally{releaseLegacy();}
+  expect(await pendingLegacy).toMatchObject({applied:false});
+  expect((await reviewP6ClosedEpochMetadataUnderExpiryFence(legacy.c,request)).locksReleased).toBe(true);
+  for(const mode of ["lostBegin","lostRollback"]){
+   const d=db(mode);
+   await expect(reviewPrivateExpiry(d.c)).rejects.toThrow(mode==="lostBegin"?"lost begin":"EXPIRY_ROLLBACK_UNACKNOWLEDGED");
+   expect(d.calls.filter(x=>x==="ROLLBACK")).toHaveLength(1);
+   if(mode==="lostRollback"){
+    const n=d.calls.length;
+    await expect(reviewPrivateExpiry(d.c)).rejects.toThrow("EXPIRY_SESSION_UNAVAILABLE");
+    await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(d.c,request)).rejects.toThrow("ADVANCE_REVIEW_SESSION_UNAVAILABLE");
+    expect(d.calls).toHaveLength(n);
+   }
+  }
+  // A lost COMMIT ACK remains unknown even if a subsequent cleanup ROLLBACK
+  // is acknowledged. Neither existing owner path can reuse that client.
+  const uncertain=db("lostCommit"),plan=await reviewPrivateExpiry(uncertain.c);
+  await expect(reviewPrivateExpiry(uncertain.c,{apply:true,cutoff:plan.cutoff,expectedScopeSha256:plan.scopeSha256,approval:expiryApproval})).rejects.toThrow("COMMIT_UNKNOWN_NO_RETRY");
+  expect(uncertain.calls.filter(x=>x==="COMMIT")).toHaveLength(1);
+  expect(uncertain.calls.filter(x=>x==="ROLLBACK")).toHaveLength(2);
+  const after=uncertain.calls.length;
+  await expect(reviewPrivateExpiry(uncertain.c)).rejects.toThrow("EXPIRY_SESSION_UNAVAILABLE");
+  await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(uncertain.c,request)).rejects.toThrow("ADVANCE_REVIEW_SESSION_UNAVAILABLE");
+  expect(uncertain.calls).toHaveLength(after);
   const injected=db();await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(injected.c,{...request,revisions:args.revisions})).rejects.toThrow("ADVANCE_REVIEW_EXACT_SCOPE");
   expect(injected.calls).toHaveLength(0);
  });
