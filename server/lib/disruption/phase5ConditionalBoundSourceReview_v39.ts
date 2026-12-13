@@ -249,15 +249,39 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   // advance can only remove candidates, including at the exact lead edge.
   const finalReport=retainLiveConditionalCandidates(originalReport,ms(fresh[0].at),s.minimumReviewLeadSeconds);
   const memberReview=matchP5ConditionalStage14Members(s,finalReport,members,Number(o.normalized_members_count),stamp(fresh[0].at),stamp(o.source_available));
+  // A requested member may cross its lead edge during the membership query,
+  // before the later feature-clock partition. Only inspect such members in
+  // the same immutable snapshot, using the original-read clock to prove
+  // that their stored availability and lead could support the already
+  // signed review. This is omission evidence, never a live proposal.
+  const earlierElapsedProposals: (typeof memberReview.privateReviewProposals)[number][]=[];
+  const earlierElapsedIds=new Set<string>();
+  const originalReadClock=stamp(z[0].at);
+  if(requestedFeatureIds&&originalReport.predictionTimingReviewed&&originalReport!==finalReport){
+   const elapsedCandidates=originalReport.privateCandidates.filter(x=>
+    x.stage14ConditionalFlightInstanceId!==null&&requestedFeatureIds.has(x.stage14ConditionalFlightInstanceId)&&
+    ms(x.ownCutoffUtc)-ms(fresh[0].at)<=s.minimumReviewLeadSeconds*1000);
+   if(elapsedCandidates.length){
+    const elapsedReport=Object.freeze(Object.defineProperty({...originalReport},"privateCandidates",
+     {value:Object.freeze(elapsedCandidates),enumerable:false})) as typeof originalReport;
+    const earlier=matchP5ConditionalStage14Members(s,elapsedReport,members,Number(o.normalized_members_count),originalReadClock,stamp(o.source_available));
+    for(const m of earlier.privateReviewProposals){
+     earlierElapsedIds.add(m.flightInstanceId);
+     // Report the actual member observation, not the earlier validation
+     // bound. No permit can be emitted from this private omitted subset.
+     earlierElapsedProposals.push(Object.freeze({...m,observedDbClockUtc:stamp(fresh[0].at)}));
+    }
+   }
+  }
   // F027/C002: reuse the existing feature dictionary, but only from the
   // actual decoded original index independently matched to its stored G5A
   // member. No native claim, new field, network request, or permanent copy.
   const featureDrafts=[];
   if(s.externalContentUseReviewSha256){
    const p=originals[0].raw_payload as Record<string,any>;
-   const byId=new Map(finalReport.privateCandidates.map(x=>[x.stage14ConditionalFlightInstanceId,x]));
+   const byId=new Map(originalReport.privateCandidates.map(x=>[x.stage14ConditionalFlightInstanceId,x]));
    const selectedIds=permits?new Set(permits.map(x=>x.flightInstanceId)):requestedFeatureIds??null;
-   for(const m of memberReview.privateReviewProposals){
+   for(const m of [...memberReview.privateReviewProposals,...earlierElapsedProposals]){
     if(selectedIds&&!selectedIds.has(m.flightInstanceId))continue;
     const candidate=byId.get(m.flightInstanceId);
     if(!candidate||!Number.isSafeInteger(candidate.sourceIndex)||candidate.sourceIndex<0||candidate.sourceIndex>=p.departures.length)return hold("CONDITIONAL_FEATURE_MATCH_DRIFT");
@@ -292,20 +316,23 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   }
   const liveIds=new Set(liveMemberReview.privateReviewProposals.map(m=>m.flightInstanceId));
   const liveDrafts=featureDrafts.filter(x=>liveIds.has(x.flightInstanceId));
-  // Retain only requested, previously authenticated matches lost at the
-  // actual final feature clock. Not live candidates, permits or a way to
-  // reconstruct a member that was already missing at the earlier read.
+  // Retain only requested matches lost at a proven lead edge within this
+  // actual read. Earlier member-query losses must also prove availability
+  // at the original-read clock in the same snapshot. Neither subset is a
+  // live candidate or a way to reconstruct missing or corrupt membership.
   const elapsedFeaturePairs=[];
   if(requestedFeatureIds&&featureDrafts.length!==liveDrafts.length){
-   const earlier=new Map(memberReview.privateReviewProposals.map(m=>[m.flightInstanceId,m]));
+   const earlier=new Map([...memberReview.privateReviewProposals,...earlierElapsedProposals].map(m=>[m.flightInstanceId,m]));
    for(const draft of featureDrafts){
     if(liveIds.has(draft.flightInstanceId))continue;
     const proposal=earlier.get(draft.flightInstanceId);
     if(!proposal)return hold("CONDITIONAL_FEATURE_MATCH_DRIFT");
+    const validationClockUtc=earlierElapsedIds.has(draft.flightInstanceId)?originalReadClock:proposal.observedDbClockUtc;
     if(!finalReport.predictionTimingReviewed||
-       ms(proposal.predictionCutoffUtc)-ms(proposal.observedDbClockUtc)<=s.minimumReviewLeadSeconds*1000||
+       ms(validationClockUtc)>ms(proposal.observedDbClockUtc)||
+       ms(proposal.predictionCutoffUtc)-ms(validationClockUtc)<=s.minimumReviewLeadSeconds*1000||
        ms(proposal.predictionCutoffUtc)-endMs>s.minimumReviewLeadSeconds*1000)return hold("CONDITIONAL_FEATURE_MATCH_DRIFT");
-    elapsedFeaturePairs.push(Object.freeze({proposal,draft}));
+    elapsedFeaturePairs.push(Object.freeze({proposal,draft,validationClockUtc}));
    }
   }
   let privatePermitReadbacks:readonly P5ConditionalPermitReadback[]|null=null;

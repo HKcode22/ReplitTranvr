@@ -171,12 +171,13 @@ async function prepareConditionalPermitPage(pool:P5EReadOnlyPgPool,scope:P5Signe
   // Only the authenticated signed-page publication caller can censor an
   // exact member proven to have crossed the lead boundary during this
   // same actual read. Validate its full signed artifact, evidence digest,
-  // tier, optional receipt and Stage14 preflight at the real earlier
-  // matched-member observation; immediately discard the unsigned result.
-  // Never pass that old clock or permit to the independent proof port.
+  // tier, optional receipt and Stage14 preflight against the earlier
+  // actual read clock and verified immutable availability; immediately
+  // discard the unsigned result. Never pass that clock or permit to the
+  // independent proof port.
   const lost=censorElapsedPeers&&!member&&!draft?elapsed.get(x.flightInstanceId):undefined;
   if(lost){member=lost.proposal;draft=lost.draft;}
-  const result=constructFromBound(scope,read,member,draft,parsed[i],x.pins,lost?.proposal.observedDbClockUtc);
+  const result=constructFromBound(scope,read,member,draft,parsed[i],x.pins,lost?.validationClockUtc);
   if(x.conditionalSchedulePreReceipt){assertP6ConditionalPreReceiptMatchesPermit(x.conditionalSchedulePreReceipt,result.privatePermit);preparedBindings.get(result)!.conditionalSchedulePreReceipt=Object.freeze({...x.conditionalSchedulePreReceipt});}
   if(lost){reviewClockHeldCount++;continue;}
   prepared.push(result);

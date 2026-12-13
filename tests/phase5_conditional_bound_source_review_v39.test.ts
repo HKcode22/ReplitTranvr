@@ -130,15 +130,15 @@ describe("source-bound conditional service preparation",()=>{
    codeshare_resolution_status:"g5a_conditional_operator_composite_no_native_id",source_type:"fids",
    population_role:"requested_airport_primary",query_direction:"Departure",dep_scheduled_utc:c.selectedReportedDepartureUtc,available_at:t("05:02")}));
   const first=candidates[0].stage14ConditionalFlightInstanceId!,second=candidates[1].stage14ConditionalFlightInstanceId!;
-  function makePool(final=t("05:04"),corrupt=false){
+  function makePool(final=t("05:04"),corrupt=false,memberClock=t("05:04"),firstAvailable?:string){
    let clocks=0,connects=0;const calls:string[]=[];
    const pool={connect:async()=>{connects++;return {release(){},query:async(sql:string)=>{
     calls.push(sql);
     if(sql.startsWith("SELECT session_user"))return {rows:[{login:"phase5_p5_source_login_20261108",actor:"phase5_fids_source_prod_20261107",db:"neondb",version:160010,ro:"on",primary:true}]};
     if(sql.includes("FROM clean.phase5_fids_allowed_query_v39"))return {rows:[{...o,normalized_members_count:members.length,conditional_source_protocol_sha256:scope.protocolSha256,decoded_original_body_sha256:expectedDecodedBodySha256}]};
     if(sql.includes("SELECT r.raw_payload"))return {rows:[{...r,raw_payload:marked}]};
-    if(sql.includes("FROM clean.flight_population"))return {rows:corrupt?[members[0],{...members[1],response_hash:h("9")}]:members};
-    if(sql.startsWith("SELECT clock_timestamp()"))return {rows:[{at:clocks++===3?final:t("05:04")}]};
+    if(sql.includes("FROM clean.flight_population"))return {rows:corrupt?[members[0],{...members[1],response_hash:h("9")}]:firstAvailable?[{...members[0],available_at:firstAvailable},members[1]]:members};
+    if(sql.startsWith("SELECT clock_timestamp()")){const i=clocks++;return {rows:[{at:i===3?final:i===2?memberClock:t("05:04")}]};}
     return {rows:[]};
    }}}};
    return {pool,calls,connects:()=>connects};
@@ -195,11 +195,31 @@ describe("source-bound conditional service preparation",()=>{
   expect(mixedDb.calls.filter(x=>x.includes("SELECT r.raw_payload"))).toHaveLength(1);
   const allLate=await prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:47")).pool,input,ids,wire(),authority,mode);
   expect(allLate.preparedCount).toBe(0);expect(allLate.reviewClockHeldCount).toBe(2);
+  // The same peer can lose its lead earlier, during the actual membership
+  // query. Preserve the live peer without inventing an earlier observation.
+  const earlyDb=makePool(t("05:45"),false,t("05:45"));
+  const early=await readSigned(earlyDb.pool,input,undefined,ids);
+  expect(early.privateFeatureDrafts.map(x=>x.flightInstanceId)).toEqual([second]);
+  expect(early.privateElapsedFeaturePairs).toHaveLength(1);
+  expect(early.privateElapsedFeaturePairs[0]).toMatchObject({validationClockUtc:t("05:04"),
+   proposal:{flightInstanceId:first,observedDbClockUtc:t("05:45")}});
+  expect(JSON.stringify(early)).not.toContain(first);
+  expect(earlyDb.calls.filter(x=>x.includes("FROM clean.flight_population"))).toHaveLength(1);
+  const earlyMixed=await prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),false,t("05:45")).pool,input,ids,wire(),authority,mode);
+  expect(earlyMixed).toMatchObject({preparedCount:1,reviewClockHeldCount:1,signedPrePacketsIssued:0});
+  expect(earlyMixed.privatePrepared.map(p=>p.privatePermit.flightInstanceId)).toEqual([second]);
+  const earlyAll=await prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:47"),false,t("05:47")).pool,input,ids,wire(),authority,mode);
+  expect(earlyAll).toMatchObject({preparedCount:0,reviewClockHeldCount:2});
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),false,t("05:45")).pool,input,ids,wire(),authority)).rejects.toThrow("CURRENT_ELIGIBLE_MEMBER_REQUIRED");
+  // Later availability cannot be retrospectively used as earlier evidence.
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),false,t("05:45"),t("05:44")).pool,input,ids,wire(),authority,mode)).rejects.toThrow("CURRENT_ELIGIBLE_MEMBER_REQUIRED");
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),true,t("05:45")).pool,input,ids,wire(),authority,mode)).rejects.toThrow("MEMBER_CUSTODY");
   // Even a correctly signed but incorrect elapsed review must still hold.
   const badReview=JSON.parse(Buffer.from(artifacts[0].reviewArtifactBase64,"base64").toString("utf8"));
   const badBytes=Buffer.from(JSON.stringify({...badReview,reviewedMemberEvidenceSha256:h("0")}));
   const invalidPage={...signedPage,reviews:[{...artifacts[0],reviewArtifactBase64:badBytes.toString("base64"),reviewArtifactSha256:hash(badBytes)},artifacts[1]]};
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45")).pool,input,ids,wire(invalidPage),authority,mode)).rejects.toThrow("MEMBER_REVIEW_OR_PROSPECTIVE_CLOCK");
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),false,t("05:45")).pool,input,ids,wire(invalidPage),authority,mode)).rejects.toThrow("MEMBER_REVIEW_OR_PROSPECTIVE_CLOCK");
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),true).pool,input,ids,wire(),authority,mode)).rejects.toThrow("MEMBER_CUSTODY");
   const unknown="leg:g5a:"+h("0"),unknownPage={...signedPage,reviews:[{...artifacts[0],flightInstanceId:unknown},artifacts[1]]};
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45")).pool,input,[unknown,second],wire(unknownPage),authority,mode)).rejects.toThrow("CURRENT_ELIGIBLE_MEMBER_REQUIRED");
