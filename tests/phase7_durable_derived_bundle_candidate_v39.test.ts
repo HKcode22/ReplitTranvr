@@ -86,12 +86,12 @@ describe.skipIf(db!=="postgresql://postgres:postgres@127.0.0.1:5432/neondb?sslmo
 // F048/S008: deterministic local fault ports, not production DB evidence.
 describe("durable bundle transaction cleanup and round trips",()=>{
  const actors={writerRole:"phase7_test_writer",readerRole:"phase7_test_reader"};
- function port(role:string,ro:boolean,rows:unknown[]=[],faults:string[]=[]){
+ function port(role:string,ro:boolean,rows:unknown[]=[],faults:string[]=[],onQuery?:(key:string,args:unknown[])=>void){
   const queries:string[]=[],released:(boolean|Error|undefined)[]=[];
   const actor={actor:role,login:role,ro:ro?"on":"off",db:"neondb",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:ro,can_read_any:ro,can_write:!ro,can_write_any:!ro,can_update:false,can_reference:false,can_mutate:false,db_clock:now};
-  const pool={connect:async()=>({query:async(sql:string)=>{
+  const pool={connect:async()=>({query:async(sql:string,...args:unknown[])=>{
    const key=sql.startsWith("BEGIN")?"BEGIN":sql.startsWith("SET LOCAL")?"SET":sql.startsWith("SELECT clock_timestamp()")?"ACTOR":sql.startsWith("SELECT bundle_sha256")?"READ":sql.startsWith("INSERT")?"INSERT":sql;
-   queries.push(key);if(faults.includes(key))throw Error("synthetic "+key);
+   queries.push(key);onQuery?.(key,args);if(faults.includes(key))throw Error("synthetic "+key);
    return {rows:key==="ACTOR"?[actor]:key==="READ"?rows:[],rowCount:key==="INSERT"?1:0};
   },release:(err?:boolean|Error)=>released.push(err)})} as unknown as Pool;
   return {pool,queries,released};
@@ -118,6 +118,35 @@ describe("durable bundle transaction cleanup and round trips",()=>{
    await expect(preflightPhase7DurableBundleActors(w.pool,r.pool,contract,actors)).rejects.toThrow(failRollback?/rollback-unacknowledged/:/synthetic BEGIN/);
    expect(w.queries).toEqual(["BEGIN","ROLLBACK"]);expect(w.released).toEqual([failRollback]);expect(r.queries).toEqual([]);
   }
+ });
+
+ it("Phase 7B: first validated snapshot supplies the exact bytes throughout absent-read and one insert",async()=>{
+  const {bundle,approval}=fixture(),v=validateDurableDerivedBundle(contract,bundle,approval,now);
+  // Caller changes the original approval after the first validation. The
+  // already validated immutable snapshot, not a different approval, remains
+  // the only candidate for this invocation and its independent readback.
+  const rows:unknown[]=[],inserted:unknown[][]=[];
+  const r=port(actors.readerRole,true,rows,[],key=>{
+   if(key==="READ"&&rows.length===0)approval.sourceParityReviewSha256=sha("different caller-owned approval");
+  });
+  const w=port(actors.writerRole,false,[],[],(key,args)=>{
+   if(key!=="INSERT")return;
+   const values=args[0] as unknown[];inserted.push(values);
+   const [packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes]=values;
+   expect(packet_id).toBe(v.packetId);
+   expect(approval_sha256).toBe(v.approvalSha256);
+   expect(payload_bytes).toEqual(Buffer.from(v.bytes));
+   rows.push({bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes});
+  });
+  const result=await persistOrReconcileReviewedPhase7Bundle(w.pool,r.pool,contract,bundle,approval,actors,now);
+  expect(result).toMatchObject({status:"DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK",bundleSha256:v.bundleSha256});
+  expect(inserted).toHaveLength(1);
+  expect(r.queries.filter(x=>x==="READ")).toHaveLength(2);
+  expect(w.queries.filter(x=>x==="INSERT")).toHaveLength(1);
+  // Fresh invocation cannot use the previous approval snapshot.
+  const w2=port(actors.writerRole,false);
+  await expect(persistOrReconcileReviewedPhase7Bundle(w2.pool,r.pool,contract,bundle,approval,actors,now)).rejects.toThrow(/independent-exact-readback/);
+  expect(w2.queries).toEqual([]);
  });
  it("write rejects lost rollback and never rolls back or repeats an ambiguous COMMIT",async()=>{
   const {bundle,approval,rows}=exact();
