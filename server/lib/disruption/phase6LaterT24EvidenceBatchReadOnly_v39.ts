@@ -7,7 +7,7 @@ import type {P5WitnessedFrozenReference} from "./phase5ProspectiveProviderSchedu
  * A missing separately archived Stage17 receipt is NOT missing T24.
  */
 import type {Pool} from "pg";
-import {readP5ConditionalLaterIdentityInventory,type P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
+import {readP5ConditionalLaterCustodyIdentityPage,type P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
 import type {P5EReadOnlyPgPool} from "./phase5AmendmentEOriginalFidsReadonlyCompiler_v39";
 import {P5_STAGE28_GROUPS} from "./phase5Stage28DedicatedRolePool_v39";
 import {P5_STAGE24_REVIEWED_WITNESSED_T24_SQL} from "./phase5V0079SingleBoundFlightPreWriter_v39";
@@ -359,16 +359,17 @@ export async function readP6ConditionalLaterT24EvidencePage(
     t.manifestSha256!==q.manifestSha256||t.rightsSha256!==q.rightsReviewSha256||t.releaseSha256!==q.reviewedReleaseSha256||
     t.expectedFrameSha256!==scope.expectedFrameSha256||t.expectedConfigSha256!==scope.expectedConfigSha256||t.expectedSelectedTVersion!==scope.expectedSelectedTVersion)))
   return hold("CONDITIONAL_EXACT_SCOPE");
- // Only this exact page consumes feature drafts; the reader still checks
- // every original member for custody, identity ambiguity and source clocks.
- const actual=await readP5ConditionalLaterIdentityInventory(sourcePool,sourceScope,requestedFlightInstanceIds);
+ // Authenticate the exact identity inventory, without building feature
+ // supplements that the independent timing/permit read must rebuild anyway.
+ // Every original member remains checked for custody, ambiguity and clocks.
+ const actual=await readP5ConditionalLaterCustodyIdentityPage(sourcePool,sourceScope,requestedFlightInstanceIds);
  const members=new Map(actual.memberReview.privateReviewProposals.map(p=>[p.flightInstanceId,p]));
- const drafts=new Set(actual.privateFeatureDrafts.map(p=>p.flightInstanceId));
- if(actual.report.predictionTimingReviewed!==false||members.size!==actual.memberReview.privateReviewProposals.length||drafts.size!==actual.privateFeatureDrafts.length||
-    requestedFlightInstanceIds.some(id=>members.has(id)!==drafts.has(id)))return hold("CONDITIONAL_CURRENT_MEMBER_REQUIRED");
+ if(actual.report.predictionTimingReviewed!==false||members.size!==actual.memberReview.privateReviewProposals.length||
+    actual.privateFeatureDrafts.length!==0||actual.conditionalFeatureReview.status!=="CONDITIONAL_CUSTODY_IDENTITY_ONLY_NO_FEATURE_DRAFTS")
+   return hold("CONDITIONAL_CURRENT_MEMBER_REQUIRED");
  // A fresh authenticated full-original inventory may no longer match an
  // individual requested ID. Never infer T24 absence for it, and never let
- // it veto independently matched peers. A proposal/draft disagreement,
+ // it veto independently matched peers. A malformed or ambiguous identity,
  // shared custody failure or malformed matched member still holds.
  const matchedIds=requestedFlightInstanceIds.filter(id=>members.has(id));
  if(!matchedIds.length){
