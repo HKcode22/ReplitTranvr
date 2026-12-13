@@ -7,7 +7,7 @@ import type {P6PostCommittedScope,P6PostPreservationAnchor} from "./phase6Actual
 import type {Phase7DerivedReleaseContract} from "./phase6DerivedTrainingReleaseContract_v39";
 import type {Phase7ReviewedTransformationProfile} from "./phase7ReviewedSourceTransformation_v39";
 import type {Phase7StoredPreFragment} from "./phase7FinalGroupAssembly_v39";
-import {readPhase7PostScopedGroup,preflightPhase7PostScopedReader} from "./phase7PostScopedGroup_v39";
+import {readPhase7PostScopedGroupIfLive,preflightPhase7PostScopedReader} from "./phase7PostScopedGroup_v39";
 import {verifyPhase7SignedPostSettlement,readPhase7PostReviewerPublicKey} from "./phase7SignedPostReview_v39";
 import {hashPhase7DurableCandidate,persistOrReconcileReviewedPhase7Bundle,preflightPhase7DurableBundleActors} from "./phase7DurableDerivedBundleCandidate_v39";
 import {phase7AuditedPreservationGroups,type Phase7PostConsumer} from "./phase7PostPreservationBridge_v39";
@@ -63,22 +63,27 @@ export function createPhase7SignedPostConsumer(d:Deps):Phase7PostConsumer{
     readRestrictedClock:()=>preflightPhase7PostScopedReader(d.scopedReader,d.scopedReaderRole,d.contract)});
 
    const seenGroups=new Set<string>();
-   // Validate all reviews before any write. This avoids a missing review in
-   // the middle silently turning a partial group denominator into success.
+   // Validate all available reviews before any write. Only a positively
+   // observed local source expiry in the exact restricted reader is held
+   // independently; unknown reads, missing reviews, identity or signature
+   // conflicts still prevent settlement. Partial counts never certify success.
+   let heldGroupCount=0;
    const pending:{verified:ReturnType<typeof verifyPhase7SignedPostSettlement>;anchor:P6PostPreservationAnchor;wire:unknown;fragmentsSha256:string}[]=[];
    for(const live of byLeg.values()){
     if(live.length>3||new Set(live.map(x=>x.horizon)).size!==live.length||
      live.some(x=>x.selectedNativeTUtc!==live[0].selectedNativeTUtc))hold("LIVE_HORIZON_CONFLICT");
     // Latest-expiring live anchor, deterministic tie-breaker.
     const anchor=[...live].sort((x,y)=>Date.parse(y.sourceExpiresAtUtc)-Date.parse(x.sourceExpiresAtUtc)||x.horizon.localeCompare(y.horizon))[0];
-    const group=await readPhase7PostScopedGroup(d.scopedReader,d.scopedReaderRole,d.contract,d.profile,anchor);
+    const group=await readPhase7PostScopedGroupIfLive(d.scopedReader,d.scopedReaderRole,d.contract,d.profile,anchor);
+    if(group===null){heldGroupCount++;continue;}
     const id=group.fragments[0].groupId;
     if(seenGroups.has(id)||live.some(h=>!group.fragments.some(f=>f.packet.rows[0].horizon===h.horizon)))hold("GROUP_REUSED_OR_MISSING_LIVE_PRE");
     seenGroups.add(id);
     const wire=await d.transport.readExactReview({committed:c,anchor,fragments:group.fragments,observedDbClockUtc:group.observedAtUtc});
     // Fresh SQL clock/anchor after external review wait; no stale
     // source proof or changed group may pass.
-    const fresh=await readPhase7PostScopedGroup(d.scopedReader,d.scopedReaderRole,d.contract,d.profile,anchor);
+    const fresh=await readPhase7PostScopedGroupIfLive(d.scopedReader,d.scopedReaderRole,d.contract,d.profile,anchor);
+    if(fresh===null){heldGroupCount++;continue;}
     if(hashPhase7DurableCandidate(fresh.fragments)!==hashPhase7DurableCandidate(group.fragments))hold("GROUP_CHANGED_DURING_REVIEW");
     const v=verifyPhase7SignedPostSettlement({env:d.env,wire,committed:c,anchor,fragments:fresh.fragments,contract:d.contract,profile:d.profile,observedDbClockUtc:fresh.observedAtUtc});
     for(const h of live){
@@ -92,7 +97,8 @@ export function createPhase7SignedPostConsumer(d:Deps):Phase7PostConsumer{
    for(const item of pending){
     // The earlier validation may precede many other group reviews. Check
     // the real source/contract clock AGAIN before each write/reconciliation.
-    const fresh=await readPhase7PostScopedGroup(d.scopedReader,d.scopedReaderRole,d.contract,d.profile,item.anchor);
+    const fresh=await readPhase7PostScopedGroupIfLive(d.scopedReader,d.scopedReaderRole,d.contract,d.profile,item.anchor);
+    if(fresh===null){heldGroupCount++;continue;}
     if(hashPhase7DurableCandidate(fresh.fragments)!==item.fragmentsSha256)hold("GROUP_CHANGED_BEFORE_SETTLEMENT");
     const v=verifyPhase7SignedPostSettlement({env:d.env,wire:item.wire,committed:c,anchor:item.anchor,fragments:fresh.fragments,contract:d.contract,profile:d.profile,observedDbClockUtc:fresh.observedAtUtc});
     if(v.reviewSha256!==item.verified.reviewSha256||hashPhase7DurableCandidate(v.bundle)!==hashPhase7DurableCandidate(item.verified.bundle))hold("EXACT_REVIEW_CHANGED");
@@ -100,7 +106,10 @@ export function createPhase7SignedPostConsumer(d:Deps):Phase7PostConsumer{
     if(!["DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK","DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY"].includes(r.status))hold("UNKNOWN_GROUP_COMMIT_NO_REPLAY");
     verifiedGroupCount++;
    }
-   return {independentlyReadBack:true,sourceMappingPersisted:false,providerCalls:0,verifiedGroupCount,heldGroupCount:0,excludedAmbiguousGroupCount:excluded.size,accountedRetainedFlightCount:byLeg.size+excluded.size};
+   if(verifiedGroupCount+heldGroupCount!==byLeg.size)hold("GROUP_DENOMINATOR");
+   // The existing bridge still rejects any held count as incomplete. The
+   // independently committed peers survive that truthful non-success result.
+   return {independentlyReadBack:true,sourceMappingPersisted:false,providerCalls:0,verifiedGroupCount,heldGroupCount,excludedAmbiguousGroupCount:excluded.size,accountedRetainedFlightCount:byLeg.size+excluded.size};
   }
  };
 }

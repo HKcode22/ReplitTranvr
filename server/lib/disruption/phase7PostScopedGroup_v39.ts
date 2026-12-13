@@ -63,6 +63,17 @@ export async function preflightPhase7ConditionalT6ScopedReader(reader:Pick<Pool,
 export async function readPhase7PostScopedGroup(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,a:P6PostPreservationAnchor):Promise<{fragments:Phase7StoredPreFragment[];observedAtUtc:string}>{
  return readScopedGroup(reader,expectedRole,contract,profile,a);
 }
+/** Native POST only: an authenticated local source expiry is a held group,
+ * not a complete outcome, and never permits another provider call. Other
+ * failures (including an unacknowledged rollback) are still fatal. */
+export async function readPhase7PostScopedGroupIfLive(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,a:P6PostPreservationAnchor){
+ try{return await readPhase7PostScopedGroup(reader,expectedRole,contract,profile,a);}
+ catch(e){
+  if(e instanceof ScopedSourceExpired&&e.observedAt instanceof Date&&Number.isFinite(e.observedAt.getTime())&&
+     e.observedAt.getTime()>=Date.parse(a.sourceExpiresAtUtc)&&e.observedAt.getTime()<Date.parse(contract.researchExpiryUtc))return null;
+  throw e;
+ }
+}
 /** Conditional schedule-revision lane only; no native physical inference. */
 type ConditionalTaskProof={readonly packetSha256:string;readonly postCommitReceiptSha256:string};
 export type P7ConditionalGroupWatermarkMode="PLANNING_BEFORE_W"|"SETTLEMENT_AFTER_FROZEN_W";
@@ -91,7 +102,11 @@ function assertScopedAnchor(expectedRole:string,contract:Phase7DerivedReleaseCon
 async function readScopedGroup(reader:Pick<Pool,"connect">,expectedRole:string,contract:Phase7DerivedReleaseContract,profile:Phase7ReviewedTransformationProfile,a:P6PostPreservationAnchor,conditional?:ConditionalGroupScope):Promise<ScopedGroup>{
  assertScopedAnchor(expectedRole,contract,a);
  return withScopedRead(reader,async c=>{
-  const x=await assertPhase7PostScopedActor(c,expectedRole,Math.min(Date.parse(a.sourceExpiresAtUtc),Date.parse(contract.researchExpiryUtc)),conditional===undefined?fn:conditionalFn);
+  const x=await assertPhase7PostScopedActor(c,expectedRole,conditional===undefined?Date.parse(contract.researchExpiryUtc):
+   Math.min(Date.parse(a.sourceExpiresAtUtc),Date.parse(contract.researchExpiryUtc)),conditional===undefined?fn:conditionalFn);
+  // The existing exact actor/contract check must pass first. Do not even
+  // invoke the scoped source function after the authenticated deadline.
+  if(conditional===undefined&&x.at.getTime()>=Date.parse(a.sourceExpiresAtUtc))throw new ScopedSourceExpired(x.at);
   return readScopedGroupInTransaction(c,contract,profile,a,x.at,conditional);
  });
 }

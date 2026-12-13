@@ -1,6 +1,12 @@
 import {describe,it,expect,vi} from "vitest";
-import {readPhase7PostScopedGroup,P7_POST_SCOPED_GROUP_SQL,finalizeReviewedPhase7PostGroup,preflightPhase7PostScopedReader,preflightPhase7ConditionalT6ScopedReader,readPhase7ConditionalT6ScopedGroupPage,P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
+import {readPhase7PostScopedGroup,readPhase7PostScopedGroupIfLive,P7_POST_SCOPED_GROUP_SQL,finalizeReviewedPhase7PostGroup,preflightPhase7PostScopedReader,preflightPhase7ConditionalT6ScopedReader,readPhase7ConditionalT6ScopedGroupPage,P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {createHash,randomUUID} from "node:crypto";
+import * as scopedModule from "../server/lib/disruption/phase7PostScopedGroup_v39";
+import * as reviewModule from "../server/lib/disruption/phase7SignedPostReview_v39";
+import * as recoveryModule from "../server/lib/disruption/phase7CommittedPostRecovery_v39";
+import * as durableModule from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
+import {createPhase7SignedPostConsumer} from "../server/lib/disruption/phase7SignedPostConsumer_v39";
+import {consumeCommittedPhase7Post} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
 import {serializePhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
@@ -156,4 +162,60 @@ it("never isolates a shared research expiry or backwards clock as a missing peer
   expect(f.query.mock.calls.filter(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL)).toHaveLength(1);
   expect(f.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
  }
+});
+
+describe("F042 Phase7 native POST — independently elapsed groups cannot erase live peers",()=>{
+ it("recognizes only a positively authenticated local expiry and acknowledged cleanup",async()=>{
+  const local=fake({at:new Date(anchor.sourceExpiresAtUtc)});
+  await expect(readPhase7PostScopedGroupIfLive(local.pool,role,contract,profile,anchor as any)).resolves.toBeNull();
+  expect(local.query.mock.calls.some(([sql])=>sql===P7_POST_SCOPED_GROUP_SQL)).toBe(false);
+  expect(local.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
+  const during=fake(),impl=during.query.getMockImplementation()!;
+  during.query.mockImplementation(async(sql:string,...args:any[])=>sql.startsWith("SELECT clock_timestamp")?{rows:[{at:new Date(anchor.sourceExpiresAtUtc)}]}:impl(sql,...args));
+  await expect(readPhase7PostScopedGroupIfLive(during.pool,role,contract,profile,anchor as any)).resolves.toBeNull();
+  const live=fake();
+  await expect(readPhase7PostScopedGroupIfLive(live.pool,role,contract,profile,anchor as any)).resolves.toMatchObject({fragments:expect.any(Array)});
+  for(const f of [fake({can_direct:true}),fake({at:new Date(contract.researchExpiryUtc)}),fake({},true)]){
+   await expect(readPhase7PostScopedGroupIfLive(f.pool,role,contract,profile,anchor as any)).rejects.toThrow();
+  }
+  const lost=fake({at:new Date(anchor.sourceExpiresAtUtc)}),original=lost.query.getMockImplementation()!;
+  lost.query.mockImplementation(async(sql:string,...args:any[])=>{if(sql==="ROLLBACK")throw Error("lost ACK");return original(sql,...args);});
+  await expect(readPhase7PostScopedGroupIfLive(lost.pool,role,contract,profile,anchor as any)).rejects.toThrow("ROLLBACK_UNACKNOWLEDGED");
+  expect(lost.release).toHaveBeenCalledWith(true);
+ });
+ it.each(["initial","after-review","before-write","shared","all-live"] as const)("actual consumer: %s preserves only eligible independently verified groups",async mode=>{
+  const a1={...anchor,flightInstanceId:"leg:fixture-a",selectedNativeTUtc:"2027-02-02T18:00:00.000Z",snapshotId:"1"};
+  const a2={...a1,flightInstanceId:"leg:fixture-b",snapshotId:"2"};
+  const scope={packet:{requestSha256:h("request"),manifestSha256:anchor.manifestSha256,reviewedSourceRightsSha256:anchor.rightsSha256,runDayIndex:1,airportIcao:anchor.airportIcao,reviewedFrameSha256:anchor.frameSha256}} as any;
+  const audit=Object.defineProperties({uniqueRetainedPreFlights:2},{privatePreservationAnchors:{value:[a1,a2]},privateAmbiguousPreservationFlightIds:{value:[]},privateDecisions:{value:[]}}) as any;
+  const counts=new Map<string,number>(),groups=new Map([["1",randomUUID()],["2",randomUUID()]]);
+  const env={P6_PHASE7_POST_PRESERVATION_POLICY_SHA256:h("policy"),P6_PHASE7_POST_CONTRACT_SHA256:hashPhase7DurableCandidate(contract),P6_PHASE7_POST_PROFILE_SHA256:hashPhase7DurableCandidate(profile),V39_P5_MANIFEST_SHA256:anchor.manifestSha256,V39_P5_RIGHTS_SHA256:anchor.rightsSha256};
+  const transport={preflight:vi.fn().mockResolvedValue({providerCalls:0,writeAuthority:false,independentReviewerAvailable:true,recoveryReceiptCustodyAvailable:true}),readExactReview:vi.fn().mockResolvedValue({fixture:true}),readOrRecordExactRecoveryReceipt:vi.fn(),readExactRecoveryReceipt:vi.fn()};
+  const deps={env,contract,profile,scopedReader:{},bundleWriter:{},bundleReader:{},scopedReaderRole:"phase7_scoped_reader_fixture",bundleWriterRole:"phase7_bundle_writer_fixture",bundleReaderRole:"phase7_bundle_reader_fixture",transport} as any;
+  vi.spyOn(reviewModule,"readPhase7PostReviewerPublicKey").mockReturnValue({} as any);
+  vi.spyOn(scopedModule,"preflightPhase7PostScopedReader").mockResolvedValue("2027-02-02T12:00:00.000Z");
+  vi.spyOn(durableModule,"preflightPhase7DurableBundleActors").mockResolvedValue(undefined as any);
+  vi.spyOn(recoveryModule,"requirePhase7RecoveryReceiptBeforeSettlement").mockResolvedValue(undefined as any);
+  vi.spyOn(scopedModule,"readPhase7PostScopedGroupIfLive").mockImplementation(async(_r,_role,_c,_p,a)=>{
+   const n=(counts.get(a.snapshotId)??0)+1;counts.set(a.snapshotId,n);
+   if(a.snapshotId==="1"){
+    if(mode==="shared")throw Error("SHARED_READER_FAILURE");
+    if((mode==="initial"&&n===1)||(mode==="after-review"&&n===2)||(mode==="before-write"&&n===3))return null;
+   }
+   return {fragments:[{groupId:groups.get(a.snapshotId),packet:{rows:[{horizon:"T-6h"}]}}],observedAtUtc:"2027-02-02T12:00:00.000Z"} as any;
+  });
+  vi.spyOn(reviewModule,"verifyPhase7SignedPostSettlement").mockImplementation(i=>({scope:{evidence:{}},reviewSha256:h(i.anchor.snapshotId),bundle:{fixtureGroup:i.anchor.snapshotId},approval:{fixture:true}} as any));
+  const persist=vi.spyOn(durableModule,"persistOrReconcileReviewedPhase7Bundle").mockResolvedValue({status:"DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK"} as any);
+  try{
+   const c=createPhase7SignedPostConsumer(deps);await c.preflight(scope.packet);
+   if(mode==="shared"){await expect(consumeCommittedPhase7Post(c,scope,audit)).rejects.toThrow("SHARED_READER_FAILURE");expect(persist).not.toHaveBeenCalled();}
+   else if(mode==="all-live"){await expect(consumeCommittedPhase7Post(c,scope,audit)).resolves.toMatchObject({verifiedGroupCount:2,accountedRetainedFlightCount:2});expect(persist).toHaveBeenCalledTimes(2);}
+   else{
+    // The strict bridge must still refuse complete acceptance. It may not
+    // convert the held peer to an ambiguity or retry the original POST.
+    await expect(consumeCommittedPhase7Post(c,scope,audit)).rejects.toThrow("INCOMPLETE_DURABLE_READBACK_NO_REPLAY");
+    expect(persist).toHaveBeenCalledTimes(1);expect(persist.mock.calls[0][3]).toEqual({fixtureGroup:"2"});
+   }
+  }finally{vi.restoreAllMocks();}
+ });
 });
