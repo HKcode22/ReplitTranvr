@@ -1096,6 +1096,14 @@ describe("source-bound conditional service preparation",()=>{
   await expect(preparePermit(review,{},[t("05:04"),t("05:04"),t("05:04"),t("05:45")])).rejects.toThrow(/CURRENT_ELIGIBLE_MEMBER_REQUIRED/);
   await expect(preparePermit(review,{separatelyApprovedStandaloneProtocolSha256:h("c")})).rejects.toThrow(/MISSING_SIGNED_INDEPENDENT_STANDALONE_REVIEW/);
   const proofRead=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
+  // W076/T253: an offline 300s sensitivity result is not a complete
+  // signed feature/proof route. Expose the existing 900s floor and test
+  // its exact refusal before touching the database.
+  for(const minimumReviewLeadSeconds of [299,300,600,899]){
+   const refused=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
+   await expect(readP7ExactConditionalSelectedFeaturesPage(refused.pool,[p],{...proofScope,minimumReviewLeadSeconds})).rejects.toThrow(/EXACT_CONDITIONAL_PERMIT_PAGE_SCOPE/);
+   expect(refused.queries).toHaveLength(0);
+  }
   const selected=await readP7ExactConditionalSelectedFeaturesPage(proofRead.pool,[p],proofScope);
   expect(selected).toHaveLength(1);
   expect(()=>requireP7ActualSourceReadback(selected[0])).not.toThrow();

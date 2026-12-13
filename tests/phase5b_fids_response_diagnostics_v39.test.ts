@@ -24,7 +24,7 @@ describe("SOURCE response diagnostics preserve strict one-GET semantics",()=>{
  });
 });
 
-import {requireP5ExactSourceLocalGeometry} from "../server/lib/disruption/phase5V0079DailyPreparedQueryProposals_v39";
+import {requireP5ExactSourceLocalGeometry,previewP5RelativeSourceGeometry} from "../server/lib/disruption/phase5V0079DailyPreparedQueryProposals_v39";
 it("T097 exact local signed SOURCE geometry for four incident airports, DST and midnight",()=>{
  const acquisition={serviceWindowStartUtc:"2026-11-27T08:00:00.000Z",serviceWindowEndUtc:"2026-11-27T10:00:00.000Z"};
  for(const [ianaTimezone,localFrom,localTo] of [
@@ -226,5 +226,28 @@ describe("W063 D16/D17 SOURCE local geometry and alternative filters",()=>{
    expect(await fetchFidsAirport("WSSS","2026-12-12T20:00","2026-12-13T00:00",{direction:"Departure",withCodeshared,withCancelled,strictDepartureList:true,onePhysicalAttemptOnly:true,budgetOwner:{reserve},fetchImpl:fetchImpl as typeof fetch})).toBeNull();
    expect(reserve).toHaveBeenCalledTimes(1);expect(fetchImpl).toHaveBeenCalledTimes(1);
   }
+ });
+});
+
+
+describe("F003/F010 W063/H063 T097: relative endpoint prospective comparison, not a second GET",()=>{
+ const base={airportIcao:"WSSS",ianaTimezone:"Asia/Singapore",assumedProviderClockUtc:"2026-12-11T11:45:00.000Z",maximumClockErrorSeconds:30,
+  acquisition:{serviceWindowStartUtc:"2026-12-12T12:00:00.000Z",serviceWindowEndUtc:"2026-12-12T16:00:00.000Z"}};
+ it.each([["2026-12-11T11:45:00.000Z",1455],["2026-12-12T05:45:00.000Z",375],["2026-12-12T10:15:00.000Z",105],["2026-12-12T12:15:00.000Z",-15]] as const)("nominal horizon offset %s", (assumedProviderClockUtc,offsetMinutes)=>{
+  for(const ianaTimezone of ["Asia/Singapore","Asia/Kolkata","Pacific/Auckland","America/New_York","Australia/Sydney"]){
+   const x=previewP5RelativeSourceGeometry({...base,ianaTimezone,assumedProviderClockUtc});
+   expect(x.nominalParameters).toEqual({path:"/flights/airports/icao/WSSS",offsetMinutes,durationMinutes:240,direction:"Departure",withLeg:true,withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false});
+   expect(x).toMatchObject({actualProviderClockVerified:false,exactUtcWindowCertified:false,liveRequestAuthorized:false,providerCalls:0,maximumClockErrorSeconds:30});
+  }
+ });
+ it("does not treat rounding, DST drift, excessive window or invalid scope as equivalent",()=>{
+  const bad=[{...base,assumedProviderClockUtc:"2026-12-11T11:45:15.000Z"},
+   {...base,ianaTimezone:"America/New_York",assumedProviderClockUtc:"2026-11-01T04:30:00.000Z",acquisition:{serviceWindowStartUtc:"2026-11-01T05:30:00.000Z",serviceWindowEndUtc:"2026-11-01T07:30:00.000Z"}},
+   {...base,ianaTimezone:"America/New_York",assumedProviderClockUtc:"2026-03-08T06:00:00.000Z",acquisition:{serviceWindowStartUtc:"2026-03-08T06:30:00.000Z",serviceWindowEndUtc:"2026-03-08T08:30:00.000Z"}},
+   {...base,acquisition:{...base.acquisition,serviceWindowEndUtc:"2026-12-12T16:01:00.000Z"}}];
+  for(const p of bad)expect(previewP5RelativeSourceGeometry(p)).toMatchObject({nominalParameters:null,exactUtcWindowCertified:false,liveRequestAuthorized:false,providerCalls:0});
+  for(const p of [{...base,airportIcao:"WSS"},{...base,maximumClockErrorSeconds:-1},{...base,maximumClockErrorSeconds:NaN},{...base,ianaTimezone:"Not/AZone"},{...base,acquisition:{...base.acquisition,serviceWindowEndUtc:base.acquisition.serviceWindowStartUtc}}])
+   expect(()=>previewP5RelativeSourceGeometry(p)).toThrow();
+  expect(previewP5RelativeSourceGeometry({...base,maximumClockErrorSeconds:0}).exactUtcWindowCertified).toBe(false);
  });
 });
