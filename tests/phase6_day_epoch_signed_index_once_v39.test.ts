@@ -366,13 +366,25 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
    independentLockedDependencyRecheckRequired:true,physicalDeletionAuthorizedHere:false,databaseWrites:0,providerCalls:0});
   expect(verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc:"2026-11-14T04:50:00.000Z"}).remainingPhysicalMarginSeconds).toBe(600);
  });
- it("refuses early access closure, insufficient margin, hard-due or retrospective review",()=>{
+ it("refuses early access closure, insufficient planned margin, hard-due or retrospective review",()=>{
   const {args,review,signed}=retirement();
-  for(const observedDbClockUtc of ["2026-11-14T03:59:59.999Z","2026-11-14T04:50:00.001Z",expire])
+  for(const observedDbClockUtc of ["2026-11-14T03:59:59.999Z",expire])
    expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc})).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
   expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,retirementWire:signed({...review,reviewedAtUtc:valid})})).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
   // Route validity alone does not grant new physical removal permission.
   expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,retirementPins:{...args.retirementPins,independentProspectiveRetirementReviewApproved:false}})).toThrow("RETIREMENT_UNAPPROVED_OR_WRONG_SCOPE");
+ });
+ it("F015/T251 delayed wake remains urgent before hard maximum, never deletion authority",()=>{
+  const {args,review,signed}=retirement();
+  for(const observedDbClockUtc of ["2026-11-14T04:50:00.001Z","2026-11-14T04:59:59.999Z"]){
+   expect(verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc})).toMatchObject({
+    status:"CLOSED_EPOCH_URGENT_PLAN_VERIFIED_NO_DELETE",cleanupMarginMissedAtObservation:true,
+    physicalDeletionAuthorizedHere:false,independentLockedDependencyRecheckRequired:true,databaseWrites:0});
+   expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc,retirementWire:{...args.retirementWire,signatureBase64:Buffer.alloc(64).toString("base64")}})).toThrow(/RETIREMENT_SIGNATURE/);
+  }
+  const lateClosure="2026-11-14T04:55:00.000Z";
+  expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,retirementWire:signed({...review,accessNotAfterUtc:lateClosure}),observedDbClockUtc:lateClosure})).toThrow(/RETIREMENT_CLOCK_OR_MARGIN/);
+  expect(verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc:"2026-11-14T04:50:00.000Z"}).cleanupMarginMissedAtObservation).toBe(false);
  });
  it("refuses altered evidence, wrong signature, live review, missing ancestor and forged inventory",()=>{
   const {args,review,signed}=retirement();

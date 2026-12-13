@@ -53,8 +53,12 @@ export function requireP5ExactSourceLocalGeometry(p:{
  localFrom:string;localTo:string;ianaTimezone:string;
  acquisition:{serviceWindowStartUtc:string;serviceWindowEndUtc:string};
 }):void{
- const a=p.acquisition;
- if(stamp(a.serviceWindowStartUtc)>=stamp(a.serviceWindowEndUtc)||
+ const a=p.acquisition,start=stamp(a.serviceWindowStartUtc),end=stamp(a.serviceWindowEndUtc);
+ // The provider's local endpoint represents whole minutes without an
+ // offset. Never silently round a signed UTC endpoint or issue an empty/
+ // reversed wall-time range across a fall-back transition.
+ if(start>=end||start%60000!==0||end%60000!==0||
+    p.localFrom>=p.localTo||
     p.localFrom!==local(a.serviceWindowStartUtc,p.ianaTimezone)||
     p.localTo!==local(a.serviceWindowEndUtc,p.ianaTimezone))
   refuse("SIGNED_SOURCE_LOCAL_GEOMETRY_DRIFT");
@@ -221,6 +225,9 @@ function planStage8(p:AnyStage8Input,late?:P6Day1LateScope):Stage8DayProposalRes
    if(hardLatest<=planned||hardLatest>cutoff-120_000||
       stamp(a.serviceWindowStartUtc)>=stamp(a.serviceWindowEndUtc))
      refuse("INFEASIBLE_LATEST_DISPATCH_FOR_PRE_CUTOFF_SOURCE");
+   const localFrom=local(a.serviceWindowStartUtc,f.ianaTimezone),localTo=local(a.serviceWindowEndUtc,f.ianaTimezone);
+   if(stamp(a.serviceWindowStartUtc)%60000!==0||stamp(a.serviceWindowEndUtc)%60000!==0||localFrom>=localTo)
+     refuse("SIGNED_SOURCE_LOCAL_GEOMETRY_DRIFT");
    const rowWithoutDigest={
       manifest_sha256:p.manifestSha256,run_day_index:a.runDayIndex,
       query_key:a.queryKey,slot_id:a.slot,horizon:a.horizon,
@@ -231,8 +238,8 @@ function planStage8(p:AnyStage8Input,late?:P6Day1LateScope):Stage8DayProposalRes
       github_run_id:"00000" as const,
       service_window_start_utc:a.serviceWindowStartUtc,
       service_window_end_utc:a.serviceWindowEndUtc,
-      from_local:local(a.serviceWindowStartUtc,f.ianaTimezone),
-      to_local:local(a.serviceWindowEndUtc,f.ianaTimezone),
+      from_local:localFrom,
+      to_local:localTo,
       airport_iana_timezone:f.ianaTimezone,
       provider_api_version:f.providerApiVersion,
       fids_protocol_version:f.fidsProtocolVersion,

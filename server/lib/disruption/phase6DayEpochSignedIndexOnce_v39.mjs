@@ -606,8 +606,12 @@ export function verifyP6AdvanceEpochRetirementPlan({revisions,retirementWire,ret
  if(!Number.isSafeInteger(margin)||margin<1||margin>86400||
     margin!==retirementPins.expectedMinimumCleanupMarginSeconds||
     reviewed>now||reviewed>=access||access>=hard||
-    hard-access<margin*1000||now<access||now>=hard||hard-now<margin*1000)
+    hard-access<margin*1000||now<access||now>=hard)
   err("RETIREMENT_CLOCK_OR_MARGIN");
+ // The planned minimum margin must have been present at access closure.
+ // An unexpectedly delayed wake before the immutable maximum is urgent,
+ // not an excuse to stop planning lawful cleanup. Retain explicit margin
+ // miss evidence; this verifier still cannot authorize any deletion.
  const signature=retirementWire.signatureBase64;
  try{
   const key=createPublicKey(retirementPublicKeyPem);
@@ -635,7 +639,9 @@ export function verifyP6AdvanceEpochRetirementPlan({revisions,retirementWire,ret
  }
  if(priorSha!==r.headSha256||earliest!==hard||retirementInventory(revisions)!==r.epochInventorySha256)
   err("RETIREMENT_INVENTORY_OR_MAXIMUM_DRIFT");
- return Object.freeze({status:"CLOSED_EPOCH_ADVANCE_PLAN_VERIFIED_NO_DELETE",
+ const marginMissed=hard-now<margin*1000;
+ return Object.freeze({status:marginMissed?"CLOSED_EPOCH_URGENT_PLAN_VERIFIED_NO_DELETE":"CLOSED_EPOCH_ADVANCE_PLAN_VERIFIED_NO_DELETE",
+  cleanupMarginMissedAtObservation:marginMissed,
   runDayIndex:r.runDayIndex,indexRevisions:revisions.length,
   observedDbClockUtc,accessNotAfterUtc:r.accessNotAfterUtc,physicalNotAfterUtc:r.physicalNotAfterUtc,
   minimumCleanupMarginSeconds:margin,remainingPhysicalMarginSeconds:Math.floor((hard-now)/1000),

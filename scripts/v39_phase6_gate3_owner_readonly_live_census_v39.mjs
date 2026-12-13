@@ -57,13 +57,22 @@ function scienceRange(first,last){
 const sourceFunnelSql=`
 WITH q AS (
  SELECT q.run_day_index,q.horizon,q.slot_id,q.planned_dispatch_utc,q.hard_latest_dispatch_utc,q.state,q.github_run_id,
+ CASE WHEN tz.name IS NULL THEN false ELSE
+  q.from_local=to_char(q.service_window_start_utc AT TIME ZONE tz.name,'YYYY-MM-DD"T"HH24:MI')
+  AND q.to_local=to_char(q.service_window_end_utc AT TIME ZONE tz.name,'YYYY-MM-DD"T"HH24:MI')
+  AND q.from_local<q.to_local AND date_trunc('minute',q.service_window_start_utc)=q.service_window_start_utc
+  AND date_trunc('minute',q.service_window_end_utc)=q.service_window_end_utc END geometry_matches,
+ tz.name IS NULL unknown_zone,
  EXISTS(SELECT 1 FROM clean.phase5_fids_github_prearm_v39 g WHERE g.query_digest=q.query_digest AND g.manifest_sha256=q.manifest_sha256) prearmed,
  EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.query_digest=q.query_digest AND a.manifest_sha256=q.manifest_sha256) reserved,
  EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b WHERE b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256) bound
  FROM clean.phase5_fids_allowed_query_v39 q
+ LEFT JOIN (SELECT DISTINCT name FROM pg_timezone_names) tz ON tz.name=q.airport_iana_timezone
  WHERE q.manifest_sha256=$1 AND q.run_day_index BETWEEN $2 AND $3
 )
 SELECT run_day_index,horizon,slot_id,count(*)::int registered,
+ count(*) FILTER(WHERE NOT geometry_matches)::int geometry_mismatches,
+ count(*) FILTER(WHERE unknown_zone)::int unknown_timezones,
  count(*) FILTER(WHERE prearmed)::int prearmed,
  count(*) FILTER(WHERE reserved)::int reserved,
  count(*) FILTER(WHERE bound)::int bound,
@@ -119,15 +128,17 @@ export function projectG3ScienceFunnel(sourceRows,taskRows,first,last){
   fail("SCIENCE_GROUP_BOUND");
  const sourceSeen=new Set(),taskSeen=new Set();
  const source=sourceRows.map(r=>{
-  const group=scienceGroup(r,first,last,sourceSeen),counts=[r.registered,r.prearmed,r.reserved,r.bound,r.elapsed_unreserved,r.upcoming_unarmed_90m];
+  const group=scienceGroup(r,first,last,sourceSeen),counts=[r.registered,r.prearmed,r.reserved,r.bound,r.elapsed_unreserved,r.upcoming_unarmed_90m,r.geometry_mismatches,r.unknown_timezones];
   const plannedFirst=date(r.planned_first),plannedLast=date(r.planned_last),next=r.next_unreserved===null?null:date(r.next_unreserved);
   if(!counts.every(safeCount)||r.registered<1||r.prearmed>r.registered||r.reserved>r.registered||
      r.bound>r.reserved||r.elapsed_unreserved+r.reserved>r.registered||
+     r.geometry_mismatches>r.registered||r.unknown_timezones>r.geometry_mismatches||
      r.upcoming_unarmed_90m+r.elapsed_unreserved+r.reserved>r.registered||
      !plannedFirst||!plannedLast||plannedFirst>plannedLast||
      (r.next_unreserved!==null&&(!next||next<plannedFirst||next>plannedLast)))
    fail("SCIENCE_SOURCE_COUNTS");
   return {...group,registered:r.registered,prearmed:r.prearmed,reserved:r.reserved,bound:r.bound,
+   signedLocalGeometryMismatches:r.geometry_mismatches,unknownPostgresTimezone:r.unknown_timezones,
    elapsedUnreserved:r.elapsed_unreserved,upcomingUnarmed90m:r.upcoming_unarmed_90m,
    plannedFirstUtc:plannedFirst,plannedLastUtc:plannedLast,nextUnreservedUtc:next};
  });
@@ -156,7 +167,7 @@ export function projectG3ScienceFunnel(sourceRows,taskRows,first,last){
    return {...x,boundQueriesWithPreTasks:withTasks,boundQueriesWithoutPreTasks:x.bound-withTasks,
     boundQueriesWithVerifiedExactSnapshot:taskGroup?.boundQueriesWithVerifiedExactSnapshot??0};
   }),tasks,
-  sourceQueryCountsNotFlightCounts:true,taskCountsLimitedToExactRetainedSourceBindings:true,
+  sourceQueryCountsNotFlightCounts:true,localGeometryOnlyNotProviderCoverageProof:true,taskCountsLimitedToExactRetainedSourceBindings:true,
   cutoffSafeCreatedAtNotIndependentCommitEvidence:true,quarantineReconciliationAuthorized:false};
 }
 export async function readG3ScienceFunnel(c,manifest,first,last,observedAt,observeStage=()=>{}){
