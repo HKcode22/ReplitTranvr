@@ -121,6 +121,46 @@ test("F042: bounded backstop stops after four extra reads and reports missing ev
  assert.equal(calls,9);assert.equal(r.candidateReadRetries,4);assert.equal(r.candidateReadUnavailable,5);
  assert.equal(r.acknowledgedGithubChildCount,0);assert.equal(posts.length,0);
 });
+
+test("F042: a later authenticated database clock omits an elapsed prepared peer and preserves viable siblings",async()=>{
+ const {env,posts,options}=fixture(),s=await options.observe(),later=new Date(Date.parse(clock)+3000).toISOString();
+ // Route 6 initially has exactly 122s remaining, so it is admitted to
+ // candidate review. Route 7's fresh observation proves its margin elapsed.
+ s.routes=s.routes.map(r=>r.shardIndex===6?{...r,hardLatestUtc:new Date(Date.parse(clock)+122000).toISOString()}:r);
+ const r=await runP6StoredPostParent(env,{...options,observe:async()=>s,verify:async(e,t,route,day)=>{
+  const p=await options.verify(e,t,route,day);
+  return p&&{...p,clock:route.shardIndex>=7?later:clock};
+ }});
+ assert.equal(r.status,"BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS");
+ assert.equal(r.unavailablePreOrLate,2); // missing PRE 5 plus elapsed 6
+ assert.deepEqual(posts.map(p=>p.inputs.shard_index),["7","8","9"]);
+ assert.equal(r.acknowledgedGithubChildCount,3);
+});
+test("F042: exact elapsed peer is isolated only with a fresh sufficient DB clock; stale or contradictory markers HOLD",async()=>{
+ for(const mode of ["exact","contradictory","regressed","extra-key"]){
+  const {env,posts,options}=fixture(),s=await options.observe(),later=new Date(Date.parse(clock)+3000).toISOString();
+  s.routes=s.routes.map(r=>r.shardIndex===6?{...r,hardLatestUtc:new Date(Date.parse(clock)+122000).toISOString()}:r);
+  const r=await runP6StoredPostParent(env,{...options,observe:async()=>s,verify:async(e,t,route,day)=>{
+   if(route.shardIndex===6)return {status:"EXACT_ROUTE_TOO_LATE",
+    clock:mode==="contradictory"?clock:mode==="regressed"?new Date(Date.parse(clock)-1).toISOString():later,
+    ...(mode==="extra-key"?{unexpected:true}:{})};
+   const p=await options.verify(e,t,route,day);return p&&{...p,clock:later};
+  }});
+  if(mode==="exact"){
+   assert.equal(r.status,"BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS");
+   assert.deepEqual(posts.map(p=>p.inputs.shard_index),["7","8","9"]);
+   assert.equal(r.unavailablePreOrLate,2);
+  }else{assert.equal(r.status,"HOLD_POST_PREFLIGHT_NO_DISPATCH");assert.equal(posts.length,0);}
+ }
+});
+test("F042: backward exact candidate clock is not a fresh eligible peer",async()=>{
+ const {env,posts,options}=fixture(),later=new Date(Date.parse(clock)+3000).toISOString();
+ const r=await runP6StoredPostParent(env,{...options,verify:async(e,t,route,day)=>{
+  const p=await options.verify(e,t,route,day);
+  return p&&{...p,clock:route.shardIndex===6?later:clock};
+ }});
+ assert.equal(r.status,"HOLD_POST_PREFLIGHT_NO_DISPATCH");assert.equal(posts.length,0);
+});
 test("uncertain dispatch acknowledgement fails, no second POST or automatic replay",async()=>{
  const {env,options}=fixture();let sent=0;
  await assert.rejects(runP6StoredPostParent(env,{...options,fetchImpl:async(url,init)=>{
