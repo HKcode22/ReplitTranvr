@@ -332,8 +332,11 @@ describe("F026/F033: bounded pre-claim wait exhaustion is local, not an unknown 
   const waiter=await import("../server/lib/disruption/phase5CdGithubDbClockLookahead_v39");
   const {runP6CurrentPrivateLaterPre}=await import("../scripts/v39_phase6_private_current_later_pre_schedule_v39");
   const e={...env(),GITHUB_RUN_ID:"12345",P5_CD_GH_BURST_TICKS:"1",P5_CD_GH_BURST_APPROVED:"1"};
-  const rosters=[1,2].map(i=>({...fakeRead(sel(i)),privateEntries:[{
-   bytes:Buffer.from(JSON.stringify({prePermit:{flightInstanceId:"ci-original-"+i,horizon:"T-6h"}}))}]}));
+  const rosters=[1,2].map(i=>{
+   const bytes=Buffer.from(JSON.stringify({syntheticRoster:i}));
+   return {...fakeRead(sel(i)),privateRosterBytes:bytes,derivedCompatibilityRosterSha256:createHash("sha256").update(bytes).digest("hex"),
+    privateEntries:[{bytes:Buffer.from(JSON.stringify({prePermit:{flightInstanceId:"ci-original-"+i,horizon:"T-6h"}}))}]};
+  });
   const ticks:string[]=[];
   mock.planned.mockResolvedValue({selectionPurpose:"PRE_EXECUTION",providerCalls:0,databaseWrites:0,
    phase6PaidGo:false,privateRosters:rosters,hydratedShardCount:2,deferredDueShardCount:0});
