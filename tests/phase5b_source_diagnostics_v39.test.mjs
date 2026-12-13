@@ -343,7 +343,7 @@ test("T240 exact reservation guard categories and observed OTHER_SQLSTATE chain 
 
 
 test("T240 V0104 authority, hard-retention and STOP-lock refusals remain exact no-replay",()=>{
- const groups={"SOURCE_DB_RESERVATION_RETENTION_HOLD":["P5_PHYSICAL_REST_PRIMARY_FIDS_HARD_DUE_OR_INVALID","P5_PHYSICAL_REST_DELETION_STOP_UNRESOLVED"],"SOURCE_DB_RESERVATION_AUTH_HOLD":["P5_PHYSICAL_REST_LIVE_AUTH_NOT_ENABLED_OR_MISMATCHED","P5_PHYSICAL_REST_GUARD_WRONG_TRIGGER"],"SOURCE_DB_RESERVATION_STOP_LOCK_BUSY":["P5_PHYSICAL_REST_DELETION_STOP_LOCK_BUSY"]};
+ const groups={"SOURCE_DB_RESERVATION_PRIMARY_FIDS_HARD_DUE_OR_INVALID":["P5_PHYSICAL_REST_PRIMARY_FIDS_HARD_DUE_OR_INVALID"],"SOURCE_DB_RESERVATION_DELETION_STOP_UNRESOLVED":["P5_PHYSICAL_REST_DELETION_STOP_UNRESOLVED"],"SOURCE_DB_RESERVATION_AUTH_HOLD":["P5_PHYSICAL_REST_LIVE_AUTH_NOT_ENABLED_OR_MISMATCHED","P5_PHYSICAL_REST_GUARD_WRONG_TRIGGER"],"SOURCE_DB_RESERVATION_STOP_LOCK_BUSY":["P5_PHYSICAL_REST_DELETION_STOP_LOCK_BUSY"]};
  const labels=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","INNER_FAILED"];
  for(const [category,errors] of Object.entries(groups)){
   for(const message of errors){
@@ -417,4 +417,19 @@ test("W063/H063 W067/H067 T240: actual UV019 SOURCE retention refusal has a dist
   const x=receipt([...markers,extra]);assert.equal(x.status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");assert.equal(x.causalEvidence.evidence,"UNRESOLVED");assert.equal(x.causalEvidence.replayAuthorized,false);
  }
  assert.equal(receipt(markers.filter(x=>x!=="RESERVATION_STARTED")).status,"ADMISSION_OR_TRANSPORT_UNVERIFIED_NO_ORIGINAL_PROOF");
+});
+
+
+test("W067/H067 F015/T240: separate V0104 retention guard causes and never hide either behind a downstream HTTP result",()=>{
+ const prefix=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED"];
+ const child=(labels,status=3)=>({status,stdout:labels.map(sourceDiagnosticLine).join("\n"),stderr:"private"});
+ for(const label of ["SOURCE_DB_RESERVATION_RETENTION_HOLD","SOURCE_DB_RESERVATION_PRIMARY_FIDS_HARD_DUE_OR_INVALID","SOURCE_DB_RESERVATION_DELETION_STOP_UNRESOLVED"]){
+  assert.equal(sourceOriginalChildFailureCode(child([...prefix,label,"INNER_FAILED"])),label+"_NO_REPLAY");
+  assert.equal(sourceChildFailureDiagnostic("ORIGINAL_SUBPROCESS",{message:"HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_"+label+"_NO_REPLAY"}).category,label);
+  for(const http of ["HTTP_NO_CONTENT","HTTP_RESET_CONTENT","HTTP_SERVER_ERROR"]){
+   const contradictory=[...prefix,label,"RESERVATION_CONFIRMED","HTTP_STARTED",http,...(http==="HTTP_SERVER_ERROR"?[]:["FIDS_BODY_UNAVAILABLE"]),"OUTCOME_UNOBSERVED"];
+   assert.equal(sourceOriginalChildFailureCode(child(contradictory)),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+   assert.equal(sourceOriginalChildNoContent(child(contradictory,0)),false);
+  }
+ }
 });

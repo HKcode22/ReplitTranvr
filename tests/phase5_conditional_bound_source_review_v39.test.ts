@@ -1249,3 +1249,18 @@ it("W076/H076 F033/S024/T253: verified proof partition retains stricter lead at 
  expect(partitionP7VerifiedProofClock(rows,at,300).eligibleKeys).toHaveLength(3);
  expect(()=>partitionP7VerifiedProofClock([...rows,rows[0]],at,1200)).toThrow(/VERIFIED_PROOF_CLOCK_SCOPE/);
 });
+
+
+it("W076/H076 T253: compare 300/600/900 second proof boundaries for every horizon without commissioning a policy",()=>{
+ const at=t("05:00"),now=Date.parse(at);
+ const horizons={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
+ for(const [horizon,offset] of Object.entries(horizons)){
+  for(const lead of [300,600,900]){
+   const rows=[-1,0,1].map((delta,i)=>({key:String(i+1).repeat(64),horizon,selectedTNativeUtc:new Date(now+offset+lead*1000+delta).toISOString(),proof:{issuedAtUtc:new Date(now-1000).toISOString(),validUntilUtc:new Date(now+1000).toISOString()}}));
+   const result=partitionP7VerifiedProofClock(rows,at,lead);
+   expect(result.eligibleKeys).toEqual([rows[2].key]);
+   expect(result.insufficientLeadCount).toBe(2);
+   expect(result.expiredProofCount).toBe(0);
+  }
+ }
+});
