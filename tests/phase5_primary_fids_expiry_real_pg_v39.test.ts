@@ -5,7 +5,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {EventEmitter} from "node:events";
 import {readFileSync} from "node:fs";
 import {sha256} from "../server/lib/disruption/retentionExpiry_v39";
-import {runP5PrimaryExpiry,admitP5PrimaryExpiryGithub,P5_PRIMARY_APPLY,P5_PRIMARY_MARGIN_PROFILE,trackPrimaryExpiryConnectionFaults,classifyP5PrimaryExpiryContinuation} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
+import {runP5PrimaryExpiry,admitP5PrimaryExpiryGithub,P5_PRIMARY_APPLY,P5_PRIMARY_MARGIN_PROFILE,trackPrimaryExpiryConnectionFaults,classifyP5PrimaryExpiryContinuation,retentionRuntimeDiagnostic} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
 const URL="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable";
 const SQL="migrations/staged/V0103__phase5_bounded_primary_fids_expiry_inert_v39.sql";
 const F="clean.phase5_primary_fids_expiry_";
@@ -312,4 +312,20 @@ describe("F015: primary retention fresh clock and acknowledged zero-work continu
   // attributed to our own receipts; the existing strict recovery classifier stays.
   expect(classifyP5PrimaryExpiryContinuation(report)).toMatchObject({primaryHold:true,allowPrivate:false});
  });
+});
+
+
+it("F015/F034/F041 W067/H067 I254/T251 I258/T255: exact retention refusal and SQL failure fault matrix",()=>{
+ const rows=[["PRIVATE_EXPIRY",["P6_PRIVATE_EXPIRY_MANIFEST_MISMATCH","P6_PRIVATE_EXPIRY_INVALID_SCOPE","P6_PRIVATE_EXPIRY_STOP_LOCK_BUSY","P6_PRIVATE_EXPIRY_ALREADY_ACTIVE","P6_PRIVATE_EXPIRY_DELETION_STOP","P6_PRIVATE_EXPIRY_CHAIN_DRIFT","P6_PRIVATE_EXPIRY_LIVE_HEAD_WITH_EXPIRED_ANCESTOR","P6_PRIVATE_EXPIRY_INDEX_COUNT","P6_PRIVATE_EXPIRY_FENCE_OR_LIMIT","P6_PRIVATE_EXPIRY_INVALID_RECEIPT","P6_PRIVATE_EXPIRY_RECEIPT_SCOPE_DRIFT","P6_PRIVATE_EXPIRY_HARD_COUNT"]],["PRIMARY_EXPIRY",["P5_PRIMARY_FIDS_SWEEP_SCOPE_INVALID","P5_PRIMARY_FIDS_SWEEP_ALREADY_ACTIVE","P5_PRIMARY_FIDS_SWEEP_DELETION_STOP","P5_PRIMARY_FIDS_SWEEP_POPULATION_SCOPE_DRIFT","P5_PRIMARY_FIDS_SWEEP_PARENT_NOT_CLEARED","P5_PRIMARY_FIDS_SWEEP_CHILD_NOT_CLEARED","P5_PRIMARY_FIDS_SWEEP_TOMBSTONE_DRIFT"]]] as const;
+ for(const [stage,codes] of rows)for(const code of codes){
+  const e=Object.assign(new Error(code),{code:"P0001"});
+  expect(retentionRuntimeDiagnostic(stage,e)).toEqual({stage,category:code,commitOutcomeInferred:false,replayAuthorized:false});
+  expect(retentionRuntimeDiagnostic("ADMISSION",e).category).toBe("UNCLASSIFIED_REDACTED");
+  expect(retentionRuntimeDiagnostic(stage,Object.assign(new Error(code+":private"),{code:"P0001"})).category).toBe("UNCLASSIFIED_REDACTED");
+  expect(retentionRuntimeDiagnostic(stage,new Error(code)).category).toBe("UNCLASSIFIED_REDACTED");
+ }
+ for(const [code,category] of [["55P03","DB_LOCK_UNAVAILABLE"],["57014","DB_QUERY_CANCELLED_OR_TIMEOUT"],["40001","DB_SERIALIZATION_CONFLICT"],["40P01","DB_DEADLOCK"],["42501","DB_PERMISSION_DENIED"],["08006","DB_CONNECTION_FAILURE"],["ECONNRESET","TRANSPORT_FAILURE"]])
+  for(const stage of ["ADMISSION","PRIMARY_EXPIRY","PRIMARY_READBACK","PRIVATE_EXPIRY","PRIVATE_READBACK"])
+   expect(retentionRuntimeDiagnostic(stage,Object.assign(new Error("private-secret"),{code}))).toEqual({stage,category,commitOutcomeInferred:false,replayAuthorized:false});
+ expect(retentionRuntimeDiagnostic("private-stage",new Error("private-secret"))).toEqual({stage:"UNKNOWN_STAGE",category:"UNCLASSIFIED_REDACTED",commitOutcomeInferred:false,replayAuthorized:false});
 });

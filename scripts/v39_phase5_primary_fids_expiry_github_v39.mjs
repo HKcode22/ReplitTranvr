@@ -395,7 +395,47 @@ export function classifyP5PrimaryExpiryContinuation(result){
  return {primaryHold,allowPrivate:!primaryHold||verifiedCleanup,
   historicalDeadlineHoldRetained:primaryHold&&verifiedCleanup};
 }
-async function main(){
+// Fixed diagnostics for actual V0103/V0105/V0107/V0108 refusal codes.
+ // This never changes receipt schemas, DB state, deletion eligibility or replay.
+const RETENTION_STAGES=new Set(["ADMISSION","PRIMARY_EXPIRY","PRIMARY_READBACK","PRIVATE_EXPIRY","PRIVATE_READBACK"]);
+const RETENTION_DB_HOLDS=new Set([
+ "P6_PRIVATE_EXPIRY_MANIFEST_MISMATCH",
+ "P6_PRIVATE_EXPIRY_INVALID_SCOPE",
+ "P6_PRIVATE_EXPIRY_STOP_LOCK_BUSY",
+ "P6_PRIVATE_EXPIRY_ALREADY_ACTIVE",
+ "P6_PRIVATE_EXPIRY_DELETION_STOP",
+ "P6_PRIVATE_EXPIRY_CHAIN_DRIFT",
+ "P6_PRIVATE_EXPIRY_LIVE_HEAD_WITH_EXPIRED_ANCESTOR",
+ "P6_PRIVATE_EXPIRY_INDEX_COUNT",
+ "P6_PRIVATE_EXPIRY_FENCE_OR_LIMIT",
+ "P6_PRIVATE_EXPIRY_INVALID_RECEIPT",
+ "P6_PRIVATE_EXPIRY_RECEIPT_SCOPE_DRIFT",
+ "P6_PRIVATE_EXPIRY_HARD_COUNT",
+ "P5_PRIMARY_FIDS_SWEEP_SCOPE_INVALID",
+ "P5_PRIMARY_FIDS_SWEEP_ALREADY_ACTIVE",
+ "P5_PRIMARY_FIDS_SWEEP_DELETION_STOP",
+ "P5_PRIMARY_FIDS_SWEEP_POPULATION_SCOPE_DRIFT",
+ "P5_PRIMARY_FIDS_SWEEP_PARENT_NOT_CLEARED",
+ "P5_PRIMARY_FIDS_SWEEP_CHILD_NOT_CLEARED",
+ "P5_PRIMARY_FIDS_SWEEP_TOMBSTONE_DRIFT"
+]);
+export function retentionRuntimeDiagnostic(stage,error){
+ const safeStage=RETENTION_STAGES.has(stage)?stage:"UNKNOWN_STAGE";
+ const code=error&&typeof error==="object"?error.code:undefined;
+ const message=error instanceof Error?error.message:undefined;
+ const matchingHold=code==="P0001"&&RETENTION_DB_HOLDS.has(message)&&
+  ((safeStage==="PRIMARY_EXPIRY"&&message.startsWith("P5_PRIMARY_FIDS_SWEEP_"))||
+   (safeStage==="PRIVATE_EXPIRY"&&message.startsWith("P6_PRIVATE_EXPIRY_")));
+ const category=matchingHold?message:
+  code==="55P03"?"DB_LOCK_UNAVAILABLE":code==="57014"?"DB_QUERY_CANCELLED_OR_TIMEOUT":
+  code==="40001"?"DB_SERIALIZATION_CONFLICT":code==="40P01"?"DB_DEADLOCK":
+  code==="42501"?"DB_PERMISSION_DENIED":typeof code==="string"&&/^08[A-Z0-9]{3}$/.test(code)?"DB_CONNECTION_FAILURE":
+  ["ETIMEDOUT","ECONNRESET","ECONNREFUSED","EPIPE"].includes(code)?"TRANSPORT_FAILURE":
+  "UNCLASSIFIED_REDACTED";
+ return {stage:safeStage,category,commitOutcomeInferred:false,replayAuthorized:false};
+}
+async function main(onStage=()=>{}){
+ onStage("ADMISSION");
  const a=admitP5PrimaryExpiryGithub(process.env);
  const config={max:1,connectionTimeoutMillis:8000,query_timeout:30000};
  const writer=new pg.Pool({...config,connectionString:a.writerUrl,application_name:"p5_fids_expiry_writer"});
@@ -405,7 +445,9 @@ async function main(){
   const extension=a.privateExpiry;
   const actorOptions={primaryDeadlineProfile:a.primaryDeadlineProfile,privateDeadlineProfile:extension.privateDeadlineProfile??"V0105",...(extension.enabled?{privateExpiry:true}:extension.commission?{privateCommission:true}:{})};
   const verifyOptions={writer:actorOptions,reader:{...actorOptions}};
+  onStage("PRIMARY_EXPIRY");
   const result=await runP5PrimaryExpiry({writer,reader,apply:a.apply,verifyOptions,assertConnectionHealthy});
+  onStage("PRIMARY_READBACK");
   console.log(JSON.stringify({...result,reviewedMainSha:a.sha,primaryDeadlineProfile:a.primaryDeadlineProfile}));
   assertConnectionHealthy();
   const disposition=classifyP5PrimaryExpiryContinuation(result);
@@ -417,7 +459,9 @@ async function main(){
    if(!disposition.allowPrivate){console.log(JSON.stringify({status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",providerCalls:0,phase6PaidGo:false}));}
    else{
     if(disposition.historicalDeadlineHoldRetained)console.log(JSON.stringify({status:"PRIMARY_DEADLINE_INCIDENT_RETAINED_PRIVATE_FRESH_DUE_ONLY_ALLOWED",providerCalls:0,phase6PaidGo:false}));
+    onStage("PRIVATE_EXPIRY");
     const p=await runP6PrivateEpochExpiryCore({writer,reader,manifest:extension.manifest,apply:extension.apply,privateDeadlineProfile:extension.privateDeadlineProfile??"V0105",assertConnectionHealthy});
+    onStage("PRIVATE_READBACK");
     console.log(JSON.stringify({...p,reviewedMainSha:a.sha}));
     assertConnectionHealthy();
     if(p.status==="PRIVATE_EXPIRY_BACKLOG_REMAINS"||p.before.deletionStopUnresolved||
@@ -426,9 +470,13 @@ async function main(){
   }
  }finally{await Promise.all([writer.end().catch(()=>{}),reader.end().catch(()=>{})]);}
 }
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
- await main().catch(e=>{
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ let stage="ADMISSION";
+ await main(next=>{stage=next;}).catch(e=>{
+  const d=retentionRuntimeDiagnostic(stage,e);
+  console.error("P6_RETENTION_DIAG "+d.stage+" "+d.category+" NO_REPLAY");
   const m=String(e?.message??"");
   console.error(/^HOLD_(?:P5_PRIMARY_FIDS_EXPIRY|P6_PRIVATE_EXPIRY_RUNTIME)_[A-Z0-9_]+$/.test(m)?m:"HOLD_P5_PRIMARY_FIDS_EXPIRY_REDACTED_NO_REPLAY");
   process.exitCode=2;
  });
+}
