@@ -101,3 +101,45 @@ test("T241 disclose only known reservation dispositions, no replay",async()=>{
   assert.equal(f.calls.get,0);assert.equal(f.calls.commit,0);
  }
 });
+
+test("C008/I244/T241: one positively expired match cannot discard live peer; shared or uncertain state still holds",async()=>{
+ const late="2026-12-10T06:35:01.000Z";
+ for(const mode of ["partial","all","slot","stop","wrong-count","readback-unknown"]){
+  const first={...row,sourceExpiresAtUtc:late},second={...row,flightInstanceId:"flight-456",
+   populationQueryId:"query-456",icao24Hex:"abc456",callsign:"SIA456",
+   sourceExpiresAtUtc:mode==="all"?late:row.sourceExpiresAtUtc};
+  const points=[point,{...point,icao24Hex:second.icao24Hex,callsign:second.callsign}];
+  let clocks=0,checks=0;
+  const submitted=[],verified=[];
+  const f=fixture({readScopedOriginalRoster:async()=>[first,second],
+   normalizeExistingGate05:async()=>({points}),
+   clockUtc:async()=>++clocks<6?now:mode==="slot"?"2026-12-10T06:45:00.000Z":late,
+   verifyStillAdmitted:async()=>++checks===1||mode!=="stop",
+   commitScopedCandidatesOnce:async(k,s,rows)=>{
+    submitted.push(rows);assert.equal(rows.length,1);
+    assert.equal(rows[0].flightInstanceId,second.flightInstanceId);
+    assert.equal(rows[0].retentionNotAfterUtc,second.sourceExpiresAtUtc);
+    assert.equal(rows[0].availableAtUtc,now);
+    return {receiptSha256:sha("f"),count:mode==="wrong-count"?2:1};
+   },
+   verifyScopedCommit:async(k,s,count)=>{verified.push(count);return mode!=="readback-unknown";}});
+  const out=await runAdsbStudyAreaPollV39(f.ports,"HUB");
+  assert.equal(f.calls.reserve,1);assert.equal(f.calls.get,1);
+  assert.equal(out.publicGetAttempts,1);assert.equal(out.paidProviderCalls,0);
+  assert.equal(out.matched,2);
+  if(mode==="partial"){
+   assert.equal(out.status,"ADSB_CANDIDATE_COMMIT_READBACK_VERIFIED");
+   assert.equal(out.expiredBeforeCommit,1);assert.equal(out.candidateRowsVerified,1);
+   assert.equal(submitted.length,1);assert.deepEqual(verified,[1]);
+  }else if(mode==="wrong-count"||mode==="readback-unknown"){
+   assert.equal(out.status,mode==="wrong-count"?"ADSB_COMMIT_UNKNOWN_NO_REPLAY":"ADSB_COMMIT_READBACK_UNKNOWN_NO_REPLAY");
+   assert.equal(out.expiredBeforeCommit,1);assert.equal(out.candidateRowsVerified,undefined);
+   assert.equal(submitted.length,1);assert.deepEqual(verified,mode==="wrong-count"?[]:[1]);
+  }else{
+   assert.equal(out.status,"ADSB_MATCH_EXPIRED_OR_STOP_NO_REPLAY");
+   assert.equal(submitted.length,0);assert.deepEqual(verified,[]);
+   if(mode==="all")assert.equal(out.expiredBeforeCommit,2);
+  }
+  assert.ok(!JSON.stringify(out).includes(second.icao24Hex));
+ }
+});

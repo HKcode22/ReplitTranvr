@@ -232,15 +232,22 @@ export async function runAdsbStudyAreaPollV39(ports,areaId){
    (await ports.verifyStillAdmitted(key,reserved.receiptSha256))!==true)
    return safe("ADSB_MATCH_EXPIRED_OR_STOP_NO_REPLAY",{publicGetAttempts:1,matched:rows.length});
   const at=time(await ports.clockUtc());
-  if(!within(at,time(receipt),slotEnd)||rows.some(r=>at>=time(r.retentionNotAfterUtc)))
+  if(!within(at,time(receipt),slotEnd)||rows.some(r=>!Number.isFinite(time(r.retentionNotAfterUtc))))
    return safe("ADSB_MATCH_EXPIRED_OR_STOP_NO_REPLAY",{publicGetAttempts:1,matched:rows.length});
-  const committed=await ports.commitScopedCandidatesOnce(key,reserved.receiptSha256,rows);
-  if(!committed||!hash(committed.receiptSha256)||committed.count!==rows.length)
-   return safe("ADSB_COMMIT_UNKNOWN_NO_REPLAY",{publicGetAttempts:1,matched:rows.length});
+  // A positively elapsed per-candidate deadline must not discard a
+  // still-live peer. Keep the original clocks/rights, shared admission,
+  // single reservation and one scoped commit. SQL still independently
+  // enforces every submitted row's identity, source and expiry.
+  const live=rows.filter(r=>at<time(r.retentionNotAfterUtc));
+  const counts={matched:rows.length,expiredBeforeCommit:rows.length-live.length};
+  if(!live.length)return safe("ADSB_MATCH_EXPIRED_OR_STOP_NO_REPLAY",{publicGetAttempts:1,...counts});
+  const committed=await ports.commitScopedCandidatesOnce(key,reserved.receiptSha256,live);
+  if(!committed||!hash(committed.receiptSha256)||committed.count!==live.length)
+   return safe("ADSB_COMMIT_UNKNOWN_NO_REPLAY",{publicGetAttempts:1,...counts});
   phase="READBACK";
-  const verified=await ports.verifyScopedCommit(key,committed.receiptSha256,rows.length);
-  if(verified!==true)return safe("ADSB_COMMIT_READBACK_UNKNOWN_NO_REPLAY",{publicGetAttempts:1,matched:rows.length});
-  return safe("ADSB_CANDIDATE_COMMIT_READBACK_VERIFIED",{publicGetAttempts:1,matched:rows.length,
-   candidateRowsVerified:rows.length,independentMovementAndEtaVerificationStillRequired:true});
+  const verified=await ports.verifyScopedCommit(key,committed.receiptSha256,live.length);
+  if(verified!==true)return safe("ADSB_COMMIT_READBACK_UNKNOWN_NO_REPLAY",{publicGetAttempts:1,...counts});
+  return safe("ADSB_CANDIDATE_COMMIT_READBACK_VERIFIED",{publicGetAttempts:1,...counts,
+   candidateRowsVerified:live.length,independentMovementAndEtaVerificationStillRequired:true});
  }catch{return safe("ADSB_"+phase+"_HOLD_NO_REPLAY",{publicGetAttempts:requests});}
 }

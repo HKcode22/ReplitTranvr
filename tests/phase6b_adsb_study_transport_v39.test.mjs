@@ -45,3 +45,24 @@ test("reviewed optional key goes only to exact provider, invalid key cannot rese
  const r=await runAdsbStudyRuntimeAreaV39({...f,apiKey:"test-key-123",fetchImpl:(u,o)=>{assert.equal(o.headers["x-api-key"],"test-key-123");seen++;return real(u,{...o,headers:{accept:"application/json"}});}},"HUB");assert.equal(seen,1);assert.equal(r.candidateRowsVerified,1);assert.ok(!JSON.stringify(r).includes("test-key-123"));
  const bad=fixture();const result=await runAdsbStudyRuntimeAreaV39({...bad,apiKey:"bad\nkey"},"HUB");assert.equal(result.publicGetAttempts,0);assert.equal(bad.calls.reserve,0);
 });
+
+test("C008/I244: actual normalizer and ledger retain one live peer from a two-match area response",async()=>{
+ const late="2026-12-10T06:35:01.000Z";
+ const peer={...row,flightInstanceId:"flight-456",populationQueryId:"query-456",
+  icao24Hex:"abc456",callsign:"OTHER",sourceExpiresAtUtc:late};
+ let clocks=0;
+ const verified=[];
+ const f=fixture(200,{custody:{
+  readScopedOriginalRoster:async()=>[row,peer],
+  clockUtc:async()=>++clocks<6?now:late,
+  verifyScopedCommit:async(k,receipt,count)=>{verified.push(count);return true;}
+ }});
+ const r=await runAdsbStudyRuntimeAreaV39(f,"HUB");
+ assert.equal(r.status,"ADSB_CANDIDATE_COMMIT_READBACK_VERIFIED");
+ assert.equal(r.matched,2);assert.equal(r.expiredBeforeCommit,1);
+ assert.equal(r.candidateRowsVerified,1);assert.deepEqual(verified,[1]);
+ assert.equal(r.requestLedgerReadbackVerified,true);
+ assert.equal(f.calls.reserve,1);assert.equal(f.calls.get,1);assert.equal(f.calls.commit,1);
+ assert.deepEqual(f.calls.finish,[{status:"HTTP_RESPONSE",retry:null}]);
+ assert.equal(r.actualEtaCertified,false);assert.equal(r.physicalOutcomeCertified,false);
+});
