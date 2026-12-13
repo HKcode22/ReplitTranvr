@@ -514,6 +514,47 @@ it("retains eligible base T6 review without optional paired POST authority when 
  expect(page.privateDecisions[0]).toMatchObject({status:"CONDITIONAL_T6_UNAVAILABLE_OR_AMBIGUOUS",reason:"T6_CLOCK_RETENTION_OR_WATERMARK"});
 });
 
+it("F026/F042 W064/H064 W068/H068: optional witnessed pairing date/lifetime cannot discard independently valid base PRE",async()=>{
+ const f=await fixture();
+ expect(f.actual.memberReview.stage14MatchedMembershipCount).toBe(1);
+ const environment=(policy:P6ConditionalSchedulePolicy)=>{
+  const b=Buffer.from(JSON.stringify(policy));
+  return {...f.env,P6_CONDITIONAL_POST_POLICY_BASE64:b.toString("base64"),P6_CONDITIONAL_POST_POLICY_SHA256:sha(b)};
+ };
+ const cases:P6ConditionalSchedulePolicy[]=[
+  {...f.policy,firstRunDayIndex:3},
+  {...f.policy,lastRunDayIndex:1},
+  {...f.policy,pairPolicy:{...f.policy.pairPolicy,effectiveUtc:t("05:01")}},
+  {...f.policy,pairPolicy:{...f.policy.pairPolicy,expiresUtc:t("05:03")}},
+  {...f.policy,pairPolicy:{...f.policy.pairPolicy,expiresUtc:t("13:59")}},
+  {...f.policy,pairPolicy:{...f.policy.pairPolicy,expiresUtc:t("14:00")}}
+ ];
+ for(const [i,policy] of cases.entries()){
+  const env=environment(policy);
+  expect(issueP6ConditionalPreReceiptFromActualRead(env,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toBeUndefined();
+  expect(()=>issueP6ConditionalPreReceiptFromActualRead(env,f.postKeys.privateKey,f.scope,f.actual,f.flight,f.permit)).toThrow("SIGNER_PIN");
+  expect(()=>issueP6ConditionalPreReceiptFromActualRead(env,f.keys.privateKey,f.scope,f.actual,f.flight,{...f.permit,expectedSourceResponseSha256:H("wrong original")})).toThrow("PRE_PERMIT_DRIFT");
+  // The strict signer still refuses the four policies outside actual
+  // PRE day/time. Only the optional no-wire branch is permissive.
+  if(i<4){
+   const strict=JSON.parse(Buffer.from(f.wire.bodyBase64,"base64").toString("utf8"));
+   strict.policySha256=env.P6_CONDITIONAL_POST_POLICY_SHA256;
+   expect(()=>signP6ProspectiveConditionalPreReceipt(policy,strict.policySha256,strict,f.keys.privateKey,f.actual.observedDbClockUtc)).toThrow("POLICY_OBSERVATION_SCOPE");
+  }
+ }
+ const wrongProtocol=environment({...f.policy,firstRunDayIndex:3,pairPolicy:{...f.policy.pairPolicy,protocolSha256:H("wrong protocol")}});
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(wrongProtocol,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toThrow("POLICY_OBSERVATION_SCOPE");
+ const corrupt=environment({...f.policy,firstRunDayIndex:4,lastRunDayIndex:3});
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(corrupt,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toThrow("EXACT_SEPARATE_POLICY");
+ // One millisecond beyond W only proves the necessary policy lifetime;
+ // it does not promise any future POST or settlement.
+ const boundary=environment({...f.policy,pairPolicy:{...f.policy.pairPolicy,expiresUtc:"2035-11-25T14:00:00.001Z"}});
+ const wire=issueP6ConditionalPreReceiptFromActualRead(boundary,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit);
+ expect(wire).toBeDefined();
+ expect(verifyP6ProspectiveConditionalPreReceipt({...f.trust,policyBytes:Buffer.from(boundary.P6_CONDITIONAL_POST_POLICY_BASE64,"base64"),expectedPolicySha256:boundary.P6_CONDITIONAL_POST_POLICY_SHA256},wire!,f.actual.observedDbClockUtc).receipt.observation.serviceKey).toBe(f.flight);
+ expect(f.state.insertAttempts).toBe(0);
+});
+
 it("T224 standalone source evidence uses actual conditional T6 SQL and genuine ID-less POST matching, not native or T24 reads",async()=>{
  const f=await fixture();
  const pre=verifyP6ProspectiveConditionalPreReceipt(f.trust,f.wire,t("05:04")).receipt;

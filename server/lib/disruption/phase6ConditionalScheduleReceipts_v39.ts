@@ -124,28 +124,41 @@ function assertPrePermit(x:P6ConditionalPreReceipt,p:P5Stage14SingleFlightPrePer
   o.t24WitnessReceiptSha256!==p.reviewedT24WitnessReceipt.receiptSha256||s.queryDigestSha256!==p.queryDigestSha256||s.frameSha256!==p.reviewedFrameSha256||s.configSha256!==p.reviewedConfigSha256||
   s.selectedTVersion!==p.selectedTConfig.milestone+":"+p.selectedTConfig.version+":"+p.selectedTConfig.artifactHash||s.releaseSha256!==p.expectedReviewedReleaseSha256||s.providerContractSha256!==p.expectedProviderContractSha256||s.slot!==p.slot)hold("PRE_PERMIT_DRIFT");
 }
-function policyObservation(p:P6ConditionalSchedulePolicy,x:P5ConditionalScheduleObservation,now:string){
- const q=p.pairPolicy;
- if(x.manifestSha256!==q.manifestSha256||x.rightsSha256!==q.rightsSha256||x.protocolSha256!==q.protocolSha256||x.runDayIndex<p.firstRunDayIndex||x.runDayIndex>p.lastRunDayIndex||
-  at(q.effectiveUtc)>at(x.sourcePlannedUtc)||at(now)>=at(q.expiresUtc)||at(now)>=at(x.sourceExpiresUtc)||at(now)<at(x.reviewedAtUtc))hold("POLICY_OBSERVATION_SCOPE");
+function policyObservation(p:P6ConditionalSchedulePolicy,x:P5ConditionalScheduleObservation,now:string,optionalPair=false){
+ const q=p.pairPolicy,n=at(now);
+ // Identity, original custody and the actual review clock remain binding
+ // even for a PRE whose optional pair will not be issued.
+ if(x.manifestSha256!==q.manifestSha256||x.rightsSha256!==q.rightsSha256||x.protocolSha256!==q.protocolSha256||
+  n>=at(x.sourceExpiresUtc)||n<at(x.reviewedAtUtc))hold("POLICY_OBSERVATION_SCOPE");
+ const applies=x.runDayIndex>=p.firstRunDayIndex&&x.runDayIndex<=p.lastRunDayIndex&&
+  at(q.effectiveUtc)<=at(x.sourcePlannedUtc)&&n<at(q.expiresUtc);
+ if(!applies&&!optionalPair)hold("POLICY_OBSERVATION_SCOPE");
+ return applies;
 }
 /** Called only by the independent PRE lane after its actual SOURCE read. */
-function checkPreSigning(p:P6ConditionalSchedulePolicy,policySha256:string,x:P6ConditionalPreReceipt,actualDbClockUtc:string){
- policyObservation(p,x.observation,actualDbClockUtc);
+function checkPreSigning(p:P6ConditionalSchedulePolicy,policySha256:string,x:P6ConditionalPreReceipt,actualDbClockUtc:string,optionalPair=false){
+ const applies=policyObservation(p,x.observation,actualDbClockUtc,optionalPair);
  if(x.policySha256!==policySha256||x.observation.reviewedAtUtc!==actualDbClockUtc)hold("ORIGINAL_PRE_REVIEW_CLOCK");
+ return applies;
 }
 export function signP6ProspectiveConditionalPreReceipt(p:P6ConditionalSchedulePolicy,policySha256:string,x:P6ConditionalPreReceipt,signer:KeyObject,actualDbClockUtc:string){
  preShape(x);checkPreSigning(p,policySha256,x,actualDbClockUtc);
  return signed(x,signer,preDomain,p.pairPolicy.preSignerSpkiSha256);
 }
 /** Only the optional PRE pair issuer uses this branch. Do not suppress
- * invalid review metadata, identity, policy or signer errors. An absent
- * wire carries no POST authority and is not an observed negative label. */
+ * invalid review metadata, identity, malformed policy or signer errors.
+ * A known non-applicable optional date/lifetime is not a failed base PRE.
+ * An absent wire carries no POST authority or observed negative label. */
 export function signP6ProspectiveConditionalPreReceiptIfRetained(p:P6ConditionalSchedulePolicy,policySha256:string,x:P6ConditionalPreReceipt,signer:KeyObject,actualDbClockUtc:string,permit:P5Stage14SingleFlightPrePermit){
  const retainedForPair=preShape(x,true);
- checkPreSigning(p,policySha256,x,actualDbClockUtc);
+ const applies=checkPreSigning(p,policySha256,x,actualDbClockUtc,true);
  assertPrePermit(x,permit);
- if(!retainedForPair){assertSigner(signer,p.pairPolicy.preSignerSpkiSha256);return undefined;}
+ // Base PRE is independently admitted by the existing caller. The optional
+ // paired outcome cannot exist when its reviewed date range excludes this
+ // original, or its policy expires at/before the immutable T+2h watermark.
+ // Return no wire, never a renewed policy, synthetic label or paid authority.
+ const policyCoversWatermark=at(p.pairPolicy.expiresUtc)>at(x.observation.firstScheduledDepartureUtc)+7200000;
+ if(!retainedForPair||!applies||!policyCoversWatermark){assertSigner(signer,p.pairPolicy.preSignerSpkiSha256);return undefined;}
  return signed(x,signer,preDomain,p.pairPolicy.preSignerSpkiSha256);
 }
 export function verifyP6ProspectiveConditionalPreReceipt(t:P6ConditionalScheduleReceiptTrust,w:P5ConditionalScheduleWire,now:string){
