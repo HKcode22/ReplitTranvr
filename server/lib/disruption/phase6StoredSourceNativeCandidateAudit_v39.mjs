@@ -266,13 +266,14 @@ async function readConditionalInstructionProof({readerClient,trust,selector,poli
     permit.runDayIndex!==selector.runDayIndex||permit.queryDigestSha256!==selector.queryDigestSha256))||
     (anchor&&(permit!==undefined||anchor.sourceGithubRunId!==expectedSourceRunId)))
   fail("NO_EXPLICIT_CONDITIONAL_PROOF_SCOPE");
- await selectP6CurrentCommittedSourceSelector({readerClient,trust,selector});
+ // The continuity check already retrieved and authenticated the exact
+ // original day as well as the current revision. Reuse those original
+ // bytes within this invocation instead of fetching the same full day
+ // again. The fresh restricted query receipt and independent proof
+ // signature, original retention/validity and DB-clock checks remain.
+ const snapshots=await readP6CurrentCommittedSourceSnapshots({readerClient,trust,selector});
+ const {review,index}=snapshots.original;
  const scope={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
- const review=await readP6StoredPrivateReviewOnce({client:readerClient,trust,scope,
-  selector:{kind:"EXACT_DAY",runDayIndex:selector.runDayIndex,indexRevision:selector.indexRevision,indexSha256:selector.indexSha256}});
- const index=await hydrateP6DayEpochFullRegistriesReadOnly({client:readerClient,pins:review.pins,wire:review.wire,
-  publicKeyPem:review.publicKeyPem,scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,
-   requireCurrentRevisionForPlanning:false}});
  const selected=selectP6CommittedNativeSourceQuery(index,selector,trust);
  const signed=await readP6StoredPrivateReviewOnce({client:readerClient,trust,scope,
   selector:{kind:"SOURCE_QUERY",runDayIndex:selector.runDayIndex,shardIndex:selected.entry.shardIndex,
@@ -318,7 +319,7 @@ export function assertP6SameCommittedSourceAcrossRevisions(previous,latest,selec
  * publication, ambiguous commit, expiry, role or integrity error. The
  * immutable original child selector is the anchor on every attempt. */
 const STALE_CURRENT="HOLD_P6_DAY_EPOCH_FULL_REGISTRY_STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING";
-export async function readP6CurrentCommittedSourceSnapshot({readerClient,trust,selector},
+async function readP6CurrentCommittedSourceSnapshots({readerClient,trust,selector},
  ports={read:readP6StoredPrivateReviewOnce,hydrate:hydrateP6DayEpochFullRegistriesReadOnly}){
  if(!checkSelector(selector)||trust?.independentStudyTrustPinsApproved!==true)fail("UNAUTHENTICATED_EXACT_DAY_REGISTRY");
  const scope={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
@@ -340,9 +341,15 @@ export async function readP6CurrentCommittedSourceSnapshot({readerClient,trust,s
    continue;
   }
   const selected=assertP6SameCommittedSourceAcrossRevisions(previous,latest,selector,now,trust);
-  return Object.freeze({selector:Object.freeze(now),index:latest,selected});
+  return {original:{review:original,index:previous},
+   current:Object.freeze({selector:Object.freeze(now),index:latest,selected})};
  }
  fail("CURRENT_SOURCE_SNAPSHOT_UNAVAILABLE");
+}
+// Keep the original public return contract; the old private review bytes
+// stay local to the proof builder that actually needs them.
+export async function readP6CurrentCommittedSourceSnapshot(input,ports){
+ return (await readP6CurrentCommittedSourceSnapshots(input,ports)).current;
 }
 export async function selectP6CurrentCommittedSourceSelector(input){
  return (await readP6CurrentCommittedSourceSnapshot(input)).selector;

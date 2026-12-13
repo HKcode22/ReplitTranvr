@@ -1,6 +1,9 @@
 import {createHash,generateKeyPairSync,createPublicKey,sign} from "node:crypto";
-import {describe,it,expect} from "vitest";
-import {selectP6CommittedNativeSourceQuery,deriveP6CommittedNativeQueryScope,deriveP6ConditionalProofReadScope,readP6ConditionalProofScopeFromStoredSource,assertP6SameCommittedSourceAcrossRevisions,readP6CurrentCommittedSourceSnapshot,verifyP6ConditionalSourceInstructionProof,verifyP6ConditionalT24ReviewInstructionProof,verifyP6ConditionalLaterReviewInstructionProof,auditP6StoredCommittedNativeSource,selectP6PendingNativeLaterReview,readP6PendingNativeLaterReview,buildP6PostcommitUnsignedPreReview,completeP6PostcommitReviewedPreBatch,signP6DelegatedNativeLaterReviewPage}
+import {describe,it,expect,vi} from "vitest";
+import * as storedSourceReview from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
+import * as fullSourceRegistry from "../server/lib/disruption/phase6DayEpochFullRegistryReadOnce_v39.mjs";
+import * as sourceQueryPacket from "../server/lib/disruption/phase6PrivateSourcePostReadOnce_v39.mjs";
+import {selectP6CommittedNativeSourceQuery,deriveP6CommittedNativeQueryScope,deriveP6ConditionalProofReadScope,readP6ConditionalProofScopeFromStoredSource,assertP6SameCommittedSourceAcrossRevisions,readP6CurrentCommittedSourceSnapshot,readP6ConditionalLaterReviewInstructionProof,verifyP6ConditionalSourceInstructionProof,verifyP6ConditionalT24ReviewInstructionProof,verifyP6ConditionalLaterReviewInstructionProof,auditP6StoredCommittedNativeSource,selectP6PendingNativeLaterReview,readP6PendingNativeLaterReview,buildP6PostcommitUnsignedPreReview,completeP6PostcommitReviewedPreBatch,signP6DelegatedNativeLaterReviewPage}
  from "../server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs";
 const h=(b:Buffer|string)=>createHash("sha256").update(b).digest("hex"),H=(c:string)=>c.repeat(64);
 function fixture(){
@@ -516,6 +519,35 @@ describe("T033 exact signed SOURCE instruction transport (no raw or reader crede
   expect(()=>verifyP6ConditionalLaterReviewInstructionProof(proof,{...input,expectedHorizon:"T-24h"})).toThrow("EXACT_CONDITIONAL_LATER_REVIEW_INSTRUCTION_SCOPE");
   expect(()=>verifyP6ConditionalT24ReviewInstructionProof(proof,input)).toThrow("EXACT_CONDITIONAL_T24_REVIEW_INSTRUCTION_SCOPE");
   expect(()=>verifyP6ConditionalLaterReviewInstructionProof(proof,{...input,anchor:{...anchor,sourceGithubRunId:"999999"}})).toThrow("EXACT_CONDITIONAL_LATER_REVIEW_INSTRUCTION_SCOPE");
+ });
+ it("F026/S008: actual instruction builder reuses the exact authenticated original read, with fresh query proof",async()=>{
+  const {proof,args}=setup(),raw=Buffer.from(proof.indexBase64,"base64"),parsed=JSON.parse(raw.toString("utf8"));
+  const reg=Buffer.from(proof.sourceRegistries[0].bytesBase64,"base64");
+  const index:any={redactedSummary:{...fixture().index.redactedSummary,indexSha256:args.selector.indexSha256}};
+  Object.defineProperties(index,{privateParsedIndex:{value:parsed},privateCurrentIndexBytes:{value:raw},
+   getFrozen:{value:(p:string)=>{expect(p).toBe(proof.sourceRegistries[0].path);return reg;}}});
+  const reads:string[]=[];
+  const read=vi.spyOn(storedSourceReview,"readP6StoredPrivateReviewOnce").mockImplementation(async (input:any)=>{
+   reads.push(input.selector.kind);
+   if(input.selector.kind==="SOURCE_QUERY"){
+    expect(input.selector.contentSha256).toBe(proof.queryWire.review.contentSha256);
+    return {pins:{},wire:proof.queryWire,publicKeyPem:args.trust.queryReviewerPublicKeyPem} as any;
+   }
+   return {pins:{expectedIndexRevision:args.selector.indexRevision,expectedIndexSha256:args.selector.indexSha256},
+    wire:proof.dayWire,publicKeyPem:args.trust.dayReviewerPublicKeyPem} as any;
+  });
+  const hydrate=vi.spyOn(fullSourceRegistry,"hydrateP6DayEpochFullRegistriesReadOnly").mockResolvedValue(index);
+  const packet=vi.spyOn(sourceQueryPacket,"readP6PrivateSourcePostOnce").mockResolvedValue({privateBytes:Buffer.from(proof.queryBase64,"base64"),
+   redactedSummary:{observedDatabaseClockUtc:args.observedDbClockUtc}} as any);
+  try{
+   const anchor={sourceGithubRunId:args.expectedSourceRunId,populationQueryId:args.permit.expectedSourcePopulationQueryId,responseSha256:args.permit.expectedSourceResponseSha256};
+   const result=await readP6ConditionalLaterReviewInstructionProof({readerClient:{},trust:args.trust,selector:args.selector,policy:args.policy,
+    anchor,expectedSourceRunId:args.expectedSourceRunId,expectedLaterHorizon:"T-6h"});
+   expect(result.privateProof).toEqual(proof);
+   expect(reads).toEqual(["EXACT_DAY","CURRENT_DAY","SOURCE_QUERY"]);
+   expect(hydrate).toHaveBeenCalledTimes(2);expect(packet).toHaveBeenCalledTimes(1);
+   expect(JSON.stringify(result)).not.toContain("queryBase64");
+  }finally{read.mockRestore();hydrate.mockRestore();packet.mockRestore();}
  });
  it("refuses byte drift, omitted registry, bad signatures, wrong run and expired review",()=>{
   const {proof,args}=setup(),run=(v:any=proof,a:any=args)=>verifyP6ConditionalSourceInstructionProof(v,a);
