@@ -18,7 +18,8 @@ import {
  claimP5CdSignedRosterDueTasksV39,claimP5CdProspectiveSignedRosterDueTasksV39,
  markP5CdStage14WriteStartedV39,
  acknowledgeP5CdStage14PostCommitV39,reapP5CdExpiredLeasesOnceV39,P5_CD_V0087_OFFSETS_MS,
- type P5CdClaimedTask,type P5CdTaskExecutor
+ P5_CD_PRE_COMMIT_MARGIN_MS,p5CdPreRoutingWindowMs,
+ type P5CdClaimedTask,type P5CdTaskExecutor,type P5CdProspectivePreTimingPolicyV1
 } from "./phase5CdDurableQueueClient_v39";
 import {
  persistP5V0079SingleBoundFlightPre,
@@ -175,9 +176,42 @@ export function bindP5CdTaskToFrozenPermit(
   hold("QUEUE_CUTOFF_OR_NATIVE_T_CHANGED");
  return p;
 }
-/** Resolver is run for each exact authenticated packet, before reaping or
- * claiming work. A commissioning caller must supply a genuine independent
- * evidence resolver; the worker never synthesizes separate field proofs. */
+/** Narrow the already authenticated current roster using its fresh real DB
+ * read clock and the existing routing envelope, not a second admission
+ * policy. No new candidate can be introduced. SQL still owns READY, due,
+ * lease, expiry and exact packet admission; this is only a proof-work
+ * projection. Keep the original complete signed roster for every reread. */
+export function projectP5CdCurrentLaterRoutingPackets(
+ packets:ReadonlyMap<string,P5CdVerifiedTaskPacket>,observedDbClockUtc:string,
+ manifestSha256:string,timing?:P5CdProspectivePreTimingPolicyV1
+){
+ const canonical=(s:string)=>{
+  const n=Date.parse(s);
+  if(!Number.isFinite(n)||new Date(n).toISOString()!==s)hold("CURRENT_ROSTER_ROUTING_CLOCK_INVALID");
+  return n;
+ };
+ if(!(packets instanceof Map)||packets.size<1||packets.size>96||!SHA256.test(manifestSha256))
+  hold("CURRENT_ROSTER_ROUTING_SCOPE_INVALID");
+ const now=canonical(observedDbClockUtc),selected=new Map<string,P5CdVerifiedTaskPacket>();
+ let elapsed=0,deferred=0;
+ for(const [key,x] of packets){
+  const p=x?.permit;
+  if(!SHA256.test(key)||key!==x?.packetSha256||!p||p.manifestSha256!==manifestSha256||
+     !["T-6h","T-90m"].includes(p.horizon))hold("CURRENT_ROSTER_ROUTING_SCOPE_INVALID");
+  const left=canonical(p.selectedTNativeUtc)-P5_CD_V0087_OFFSETS_MS[p.horizon]-now;
+  // Always check a supplied profile, including when every row has elapsed.
+  const route=p5CdPreRoutingWindowMs(p.horizon,manifestSha256,timing);
+  if(left<=P5_CD_PRE_COMMIT_MARGIN_MS)elapsed++;
+  else if(left>route)deferred++;
+  else selected.set(key,x);
+ }
+ return {selected,summary:Object.freeze({rosterPackets:packets.size,
+  routedPackets:selected.size,elapsedPackets:elapsed,deferredPackets:deferred})};
+}
+/** Resolver is run for each exact selected authenticated packet before
+ * claiming it. Legacy callers retain full-roster verification; the
+ * current scheduled route excludes only positively elapsed or distant
+ * packets from this bounded pass. No synthesized independent proof. */
 export type P5CdPhase7PreResolver=(packet:Readonly<P5CdVerifiedTaskPacket>)=>Promise<{
  packetSha256:string;integration:Phase7PreIntegration;
 }>;
@@ -200,6 +234,10 @@ export interface P5CdTickDeps{
  pool:Pick<Pool,"connect">;
  packets:Map<string,P5CdVerifiedTaskPacket>;
  phase7PreResolver?:P5CdPhase7PreResolver;
+ /** Actual post-wait, post-hydration private roster observation. Only the
+  * existing current scheduled caller supplies it; never used for a write
+  * clock or to widen the authenticated roster or SQL due window. */
+ currentRosterObservedDbClockUtc?:string;
 }
 export interface P5CdTickRecord{
  taskId:string;
@@ -220,6 +258,7 @@ export interface P5CdTickReport{
  claimed:number;verified:number;
  reaped:Array<{taskId:string;state:string}>;
  results:P5CdTickRecord[];
+ currentRoutingProjection?:{rosterPackets:number;routedPackets:number;elapsedPackets:number;deferredPackets:number};
  providerCalls:0;paidProviderCalls:0;
  tasksEnqueued:0;
  independentScientificFreezeGranted:false;
@@ -292,8 +331,20 @@ export async function runP5CdGithubPreTick(
   if(permit.reviewedStandaloneLaterNoT24)
    preflightP5Stage14ReviewedPermitV39(permit,selectP5StandaloneProtocolForPermit(permit,release));
  }
+ const timing=release.prospectiveTimingPolicy;
+ if(timing&&[...deps.packets.values()].some(x=>x.permit.manifestSha256!==timing.manifestSha256))
+  hold("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
+ // Keep the common independent resolver requirement even for a positively
+ // empty projection. No current roster clock is accepted in other modes.
+ if(release.releaseMode==="PHASE6_APPROVED"&&typeof deps.phase7PreResolver!=="function")
+  hold("PHASE6_P7_PRESERVATION_RESOLVER_REQUIRED_BEFORE_QUEUE");
+ if(deps.currentRosterObservedDbClockUtc!==undefined&&env.P5_CD_GH_PRIVATE_LATER_MODE!=="PRIVATE_CURRENT_SCHEDULE")
+  hold("CURRENT_ROSTER_ROUTING_SCOPE_INVALID");
+ const projection=deps.currentRosterObservedDbClockUtc===undefined?undefined:
+  projectP5CdCurrentLaterRoutingPackets(deps.packets,deps.currentRosterObservedDbClockUtc,release.manifestSha256,timing);
+ const claimPackets=projection?.selected??deps.packets;
  const preservation=new Map<string,Phase7PreIntegration>();
- for(const record of deps.packets.values()){
+ for(const record of claimPackets.values()){
   const policy=await resolveP5CdPhase7Pre(env,release,record,deps.phase7PreResolver);
   if(policy)preservation.set(record.packetSha256,policy);
  }
@@ -304,15 +355,12 @@ export async function runP5CdGithubPreTick(
  // Explicit legacy/canary invocations retain their original recovery path.
  const reap=env.P5_CD_GH_PRIVATE_LATER_MODE==="PRIVATE_CURRENT_SCHEDULE"?
   []:await reapP5CdExpiredLeasesOnceV39(deps.db,64);
- const timing=release.prospectiveTimingPolicy;
- if(timing&&[...deps.packets.values()].some(x=>x.permit.manifestSha256!==timing.manifestSha256))
-  hold("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
- const tasks=timing?
+ const tasks=claimPackets.size===0?[]:timing?
   await claimP5CdProspectiveSignedRosterDueTasksV39(
-   deps.db,opts.owner,[...deps.packets.keys()],
+   deps.db,opts.owner,[...claimPackets.keys()],
    ["T-6h","T-90m"],timing,limit,seconds):
   await claimP5CdSignedRosterDueTasksV39(
-   deps.db,opts.owner,[...deps.packets.keys()],
+   deps.db,opts.owner,[...claimPackets.keys()],
    ["T-6h","T-90m"],limit,seconds);
  const results:P5CdTickRecord[]=[];
  for(const task of tasks){
@@ -323,7 +371,7 @@ export async function runP5CdGithubPreTick(
   let phase7:Phase7PreIntegration|undefined;
   let preflightStage="PACKET_BINDING";
   try{
-   permit=bindP5CdTaskToFrozenPermit(task,deps.packets);
+   permit=bindP5CdTaskToFrozenPermit(task,claimPackets);
    preflightStage="CONDITIONAL_SCOPE";
    assertP5ConditionalQueuePermitScope(permit,liveRelease,deps.packets.get(task.packetSha256)?.phase7FieldProof);
    preflightStage="P7_POLICY";
@@ -401,7 +449,8 @@ export async function runP5CdGithubPreTick(
   claimed:tasks.length,
   verified:results.filter(x=>x.result==="VERIFIED_ON_TIME").length,
   reaped:reap.map(x=>({taskId:x.taskId,state:x.state})),
-  results,providerCalls:0,paidProviderCalls:0,tasksEnqueued:0,
+  results,...(projection?{currentRoutingProjection:projection.summary}:{}),
+  providerCalls:0,paidProviderCalls:0,tasksEnqueued:0,
   independentScientificFreezeGranted:false,phase6PaidGoGrantedByTick:false
  };
 }
