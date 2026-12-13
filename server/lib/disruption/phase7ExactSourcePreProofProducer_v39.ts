@@ -7,6 +7,7 @@ import {p6ReviewedPolicyMatchesRuntime} from "./phase6ReviewedRuntimeCode_v39.mj
  */
 import {createHash,createPublicKey,type KeyObject} from "node:crypto";
 import {Pool} from "pg";
+import {performance} from "node:perf_hooks";
 import {sameP6NeonDatabaseEndpoint} from "./phase6SameNeonEndpoint_v39";
 import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS} from "./phase5Stage28DedicatedRolePool_v39";
 import {P5_E_V0079_SOURCE_READONLY_LOGIN_V39,type P5EReadOnlyPgPool} from "./phase5AmendmentEOriginalFidsReadonlyCompiler_v39";
@@ -90,17 +91,22 @@ export async function readP7RestrictedSourceClock(pool:P5EReadOnlyPgPool){
  * snapshot. Both callers retain their own existing signed bounds. */
 export async function waitP7RestrictedSourceClockUntil(pool:P5EReadOnlyPgPool,
  bounds:{targetUtc:string;hardLatestUtc?:string;maxAheadMs:number;maxElapsedMs:number},onBound:()=>never,
- {now=Date.now,sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))}={}){
+ {now=()=>performance.now(),sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))}={}){
+ // The database remains the authority for every prospective UTC bound.
+ // Use monotonic runner elapsed time only to bound operational waiting.
  const started=now(),target=Date.parse(bounds.targetUtc),latest=bounds.hardLatestUtc===undefined?Infinity:Date.parse(bounds.hardLatestUtc);
- if(!Number.isFinite(target)||Number.isNaN(latest)||target>=latest||!Number.isSafeInteger(bounds.maxAheadMs)||bounds.maxAheadMs<0||
+ if(!Number.isFinite(started)||!Number.isFinite(target)||Number.isNaN(latest)||target>=latest||!Number.isSafeInteger(bounds.maxAheadMs)||bounds.maxAheadMs<0||
     !Number.isSafeInteger(bounds.maxElapsedMs)||bounds.maxElapsedMs<0)onBound();
  return withP7RestrictedSourceClock(pool,async read=>{
-  let prior=-Infinity;
+  let prior=-Infinity,priorElapsed=started;
   for(;;){
-   const clock=await read(),n=Date.parse(clock);
-   if(n<prior||target-n>bounds.maxAheadMs||now()-started>bounds.maxElapsedMs||n>=latest)onBound();
-   prior=n;if(n>=target)return clock;
-   await sleep(Math.min(5000,target-n));
+   const clock=await read(),n=Date.parse(clock),elapsedAt=now();
+   if(!Number.isFinite(elapsedAt)||elapsedAt<priorElapsed||n<prior||target-n>bounds.maxAheadMs||elapsedAt-started>bounds.maxElapsedMs||n>=latest)onBound();
+   prior=n;priorElapsed=elapsedAt;
+   if(n>=target)return clock;
+   const remaining=bounds.maxElapsedMs-(elapsedAt-started);
+   if(remaining<=0)onBound();
+   await sleep(Math.min(5000,target-n,remaining));
   }
  });
 }

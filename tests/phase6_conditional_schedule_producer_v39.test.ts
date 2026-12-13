@@ -253,14 +253,16 @@ describe("actual-source cleanup acknowledgement",()=>{
   expect(queries.filter(q=>q==="ROLLBACK")).toHaveLength(1);expect(release).toHaveBeenCalledExactlyOnceWith(["lost-cleanup","lost-both"].includes(mode));
  });
 
- it.each(["prearm","settlement","at-target","too-early","hard-latest","backward","wall-time","role-drift","invalid-clock","lost-begin","lost-rollback","sleep-error","invalid-scope"])("T211 bounded source clock %s retains one session and short independent transactions",async mode=>{
+ it.each(["prearm","settlement","at-target","too-early","hard-latest","backward","wall-time","runner-backward","runner-invalid","zero-wait","zero-wait-at-target","role-drift","invalid-clock","lost-begin","lost-rollback","sleep-error","invalid-scope"])("T211 bounded source clock %s retains one session and short independent transactions",async mode=>{
   const base=Date.parse("2035-11-25T13:55:00.000Z"),iso=(n:number)=>new Date(n).toISOString();
   const bounds:{targetUtc:string;hardLatestUtc?:string;maxAheadMs:number;maxElapsedMs:number}={targetUtc:iso(base+10000),
    maxAheadMs:600000,maxElapsedMs:660000,...(mode==="settlement"?{maxAheadMs:300000,maxElapsedMs:360000}:{hardLatestUtc:iso(base+15000)})};
   if(mode==="invalid-scope")bounds.targetUtc="bad";
   if(mode==="too-early"){bounds.targetUtc=iso(base+600001);bounds.hardLatestUtc=iso(base+700000);}
   if(mode==="wall-time")bounds.maxElapsedMs=1;
+  if(mode==="zero-wait"||mode==="zero-wait-at-target")bounds.maxElapsedMs=0;
   let connects=0,poll=0,wall=0,txn=false,rollbacks=0;
+  const sleeps:number[]=[];
   const queries:string[]=[],release=vi.fn(),pool={connect:async()=>{connects++;return {release,query:async(q:string)=>{
    queries.push(q);
    if(q.startsWith("BEGIN")){expect(txn).toBe(false);txn=true;if(mode==="lost-begin"&&poll===1)throw Error("LOST_BEGIN");return {rows:[]};}
@@ -268,19 +270,23 @@ describe("actual-source cleanup acknowledgement",()=>{
    expect(txn).toBe(true);
    if(q.startsWith("SET LOCAL"))return {rows:[]};
    expect(q).toMatch(/^SELECT current_user/);
-   const n=mode==="at-target"?base+10000:mode==="hard-latest"?base+15000:mode==="backward"&&poll===1?base-1:base+5000*poll;poll++;
+   const n=mode==="at-target"||mode==="zero-wait-at-target"?base+10000:mode==="hard-latest"?base+15000:mode==="backward"&&poll===1?base-1:base+5000*poll;poll++;
    return {rows:[{actor:mode==="role-drift"&&poll===2?"wrong":"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",ver:160011,replica:false,at:new Date(mode==="invalid-clock"?NaN:n)}]};
   }}}};
-  const operation=waitP7RestrictedSourceClockUntil(pool,bounds,()=>{throw Error("BOUND")},{now:()=>wall,sleep:async ms=>{
+  const operation=waitP7RestrictedSourceClockUntil(pool,bounds,()=>{throw Error("BOUND")},{now:()=>mode==="runner-backward"&&poll>=2?-1:mode==="runner-invalid"&&poll>=2?NaN:wall,sleep:async ms=>{
    expect(txn).toBe(false);expect(ms).toBeGreaterThan(0);expect(ms).toBeLessThanOrEqual(5000);
+   sleeps.push(ms);
    if(mode==="sleep-error")throw Error("SLEEP");wall+=ms;
   }});
-  const errors:Record<string,string>={"too-early":"BOUND","hard-latest":"BOUND","backward":"BOUND","wall-time":"BOUND","role-drift":"RESTRICTED_REAL_CLOCK","invalid-clock":"RESTRICTED_REAL_CLOCK","lost-begin":"LOST_BEGIN","lost-rollback":"CLEANUP_UNACKNOWLEDGED","sleep-error":"SLEEP","invalid-scope":"BOUND"};
+  const errors:Record<string,string>={"too-early":"BOUND","hard-latest":"BOUND","backward":"BOUND","wall-time":"BOUND","runner-backward":"BOUND","runner-invalid":"BOUND","zero-wait":"BOUND","role-drift":"RESTRICTED_REAL_CLOCK","invalid-clock":"RESTRICTED_REAL_CLOCK","lost-begin":"LOST_BEGIN","lost-rollback":"CLEANUP_UNACKNOWLEDGED","sleep-error":"SLEEP","invalid-scope":"BOUND"};
   if(errors[mode])await expect(operation).rejects.toThrow(errors[mode]);else await expect(operation).resolves.toBe(iso(base+10000));
   expect(connects).toBe(mode==="invalid-scope"?0:1);
   if(mode==="invalid-scope")expect(release).not.toHaveBeenCalled();else expect(release).toHaveBeenCalledExactlyOnceWith(mode==="lost-rollback");
   expect(txn).toBe(false);expect(rollbacks).toBe(queries.filter(q=>q.startsWith("BEGIN")).length);
   if(["prearm","settlement"].includes(mode)){expect(poll).toBe(3);expect(queries).toHaveLength(12);}
+  if(mode==="wall-time")expect(sleeps).toEqual([1]);
+  if(mode==="zero-wait"||mode==="zero-wait-at-target")expect(sleeps).toEqual([]);
+  if(mode==="runner-backward"||mode==="runner-invalid"){expect(poll).toBe(2);expect(sleeps).toEqual([5000]);}
  });
  it("prospective PRE source review never returns a brand after lost BEGIN plus rollback acknowledgement",async()=>{
   const q:string[]=[],release=vi.fn(),pool={connect:async()=>({release,query:async(s:string)=>{q.push(s);throw Error("synthetic transaction acknowledgement lost")}})};
