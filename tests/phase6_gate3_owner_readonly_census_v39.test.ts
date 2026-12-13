@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
-import {projectG3ReadOnlyCounts,projectG3ScienceFunnel,readG3ScienceFunnel} from "../scripts/v39_phase6_gate3_owner_readonly_live_census_v39.mjs";
+import {projectG3ReadOnlyCounts,projectG3ScienceFunnel,readG3ScienceFunnel,projectG3ReadOnlyFailure} from "../scripts/v39_phase6_gate3_owner_readonly_live_census_v39.mjs";
 const at=new Date("2026-11-22T09:45:00.000Z");
 describe("Gate3 owner-only live read-only no-provider private census",()=>{
  it("aggregates bounded metadata, never source values, flight identities or raw packets",()=>{
@@ -61,7 +61,18 @@ describe("F026/F003 owner science funnel only aggregate exact binding and task c
   expect(calls.map(c=>c.args)).toEqual([[m,16,18,now],[m,16,18]]);
   expect(calls[1].sql).toContain("f.created_at<t.prediction_cutoff_utc");
   expect(calls[1].sql).toContain("f.fids_response_hash=t.source_response_sha256");
+  expect(calls[1].sql).toContain("f.population_query_id=b.population_query_id::text");
   expect(calls[1].sql).not.toContain("payload_bytes");
   expect(calls.every(x=>x.sql.trimStart().startsWith("WITH q AS"))).toBe(true);
+ });
+ it("reports fixed failing stage and SQLSTATE but never credentials or exception text",async()=>{
+  const secret="never-output-sensitive-connection";
+  const e=Object.assign(Error(secret),{code:"42883"});
+  expect(projectG3ReadOnlyFailure("TASK_FUNNEL",e)).toEqual({status:"HOLD_P6_GATE3_READONLY",stage:"TASK_FUNNEL",code:"42883",providerCalls:0,databaseWrites:0});
+  expect(JSON.stringify(projectG3ReadOnlyFailure(secret,{code:secret}))).not.toContain(secret);
+  const stages:string[]=[];
+  const c={query:async()=>{if(stages.at(-1)==="TASK_FUNNEL")throw e;return {rows:[source]};}};
+  await expect(readG3ScienceFunnel(c,"a".repeat(64),16,18,"2026-12-13T08:00:00.000Z",x=>stages.push(x))).rejects.toBe(e);
+  expect(stages).toEqual(["SOURCE_FUNNEL","TASK_FUNNEL"]);
  });
 });

@@ -8,6 +8,7 @@ import {assertP6ConditionalT24MetadataReader,P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6
  * No real provider call or production migration/retention authority.
  */
 import {beforeAll,afterAll,describe,it,expect} from "vitest";
+import {readG3ScienceFunnel} from "../scripts/v39_phase6_gate3_owner_readonly_live_census_v39.mjs";
 import {Pool} from "pg";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {readP5CdProspectivePreTimingPolicyV1,p5CdProspectivePreTimingReviewPreimageV1,P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,type P5CdProspectivePreTimingPolicyV1,type P5CdProspectivePreTimingReviewV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
@@ -392,6 +393,18 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
     }finally{witnessActor.release();}
     console.log("F033_S024_REAL_PG16_PROSPECTIVE_T24_STAGE14_STAGE17_STAGE24_ACK_PASS");
     console.log("P5_REAL_V0087_QUEUED_T24_STAGE14_V0081_WITNESS_ACK_PASS");
+    // Actual production census SQL against B0062 text snapshot identity,
+    // UUID original binding, genuine V0080/87 rows and committed Stage14.
+    const census=await admin.connect();
+    try{
+     await census.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+     const at=(await census.query("SELECT clock_timestamp() AS at")).rows[0].at;
+     const report=await readG3ScienceFunnel(census,manifest,1,1,at);
+     expect(report.source).toEqual([expect.objectContaining({runDayIndex:1,horizon:"T-24h",slot:"HUB",registered:1,prearmed:1,reserved:1,bound:1})]);
+     expect(report.tasks).toEqual([expect.objectContaining({runDayIndex:1,horizon:"T-24h",slot:"HUB",tasks:1,verified:1,verifiedExactSnapshot:1,quarantined:0})]);
+     expect(report.cutoffSafeCreatedAtNotIndependentCommitEvidence).toBe(true);
+    }finally{try{await census.query("ROLLBACK");}finally{census.release();}}
+    console.log("F026_OWNER_CENSUS_REAL_PG16_EXACT_TYPED_JOIN_PASS");
    }
    chainedT24SnapshotId=chain.committedSnapshotId;
    expect(chain.preCommittedAndReadBackBeforeCutoff).toBe(true);
