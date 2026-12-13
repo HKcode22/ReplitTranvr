@@ -365,7 +365,10 @@ export async function runP5PrimaryExpiry({writer,reader,apply=false,verify=verif
 /** A historical deadline miss is not itself an unresolved deletion STOP.
  * A separately authorized, fresh private due-only sweep can follow ONLY a
  * fully acknowledged, independently reconciled primary cleanup with a clean
- * final status. Do not convert the historical failure into success. */
+ * final status. A separately accounted exhaustion of the full bounded
+ * primary batch budget may also permit independent due-only private cleanup;
+ * the remaining primary backlog and overall failure are retained. Unknown
+ * outcome, shared STOP, scope/clock drift and incomplete accounting still hold. */
 export function classifyP5PrimaryExpiryContinuation(result){
  const before=checkStatus(result?.before);
  const verifyOnly=result.status==="PRIMARY_FIDS_VERIFY_ONLY_NO_WRITES";
@@ -381,9 +384,10 @@ export function classifyP5PrimaryExpiryContinuation(result){
  // Match independent recovery accounting before admitting the distinct
  // private scope. A zero batch is not deletion evidence: accept it only
  // after the original eligible inventory was independently accounted for.
- function reconciled(){
+ function reconciled(boundedBacklog=false){
   if(!Array.isArray(receipts)||receipts.length<1||receipts.length>MAX_BATCHES||
-     before.unboundLiveOriginals!==0||after.unboundLiveOriginals!==0)return false;
+     before.unboundLiveOriginals!==0||after.unboundLiveOriginals!==0||
+     (boundedBacklog&&receipts.length!==MAX_BATCHES))return false;
   const seen=new Set();let cleared=0,remaining=before.eligibleOriginals,
    previous=Date.parse(before.observedAtUtc),priorEmpty=false,late=before.hardDueOriginals>0;
   const final=Date.parse(after.observedAtUtc);
@@ -397,6 +401,11 @@ export function classifyP5PrimaryExpiryContinuation(result){
       remaining>x.originalsCleared+x.remainingEligibleAtCutoff||
       !Number.isFinite(at)||at<previous||at>final||typeof x.deadlineEvidenceHold!=="boolean"||
       (x.remainingHardDueAtCutoff>0&&x.deadlineEvidenceHold!==true))return false;
+   // For the narrower backlog case require every full-size batch and
+   // exact conservation at each step. No empty/partial batch, inferred
+   // concurrent retirement or unexplained new due work can expand scope.
+   if(boundedBacklog&&(x.originalsCleared!==BATCH||
+      remaining!==x.originalsCleared+x.remainingEligibleAtCutoff))return false;
    const empty=x.originalsCleared===0;
    if(empty){
     if(cleared===0||cleared<before.eligibleOriginals||remaining!==0||priorEmpty||at<=previous||
@@ -407,15 +416,28 @@ export function classifyP5PrimaryExpiryContinuation(result){
    seen.add(x.runId);cleared+=x.originalsCleared;remaining=x.remainingEligibleAtCutoff;
    previous=at;priorEmpty=empty;late||=x.deadlineEvidenceHold;
   }
-  return cleared>0&&cleared>=before.eligibleOriginals&&before.liveOriginals-cleared===after.liveOriginals&&
-   remaining===0&&receipts.at(-1).remainingHardDueAtCutoff===0&&previous===final&&
+  const consistent=cleared>0&&before.liveOriginals-cleared===after.liveOriginals&&previous===final&&
    result.deadlineEvidenceHold===late;
+  if(boundedBacklog)return consistent&&remaining>0&&remaining===after.eligibleOriginals&&
+   cleared+remaining===before.eligibleOriginals&&
+   receipts.at(-1).remainingHardDueAtCutoff===after.hardDueOriginals;
+  return consistent&&cleared>=before.eligibleOriginals&&remaining===0&&
+   receipts.at(-1).remainingHardDueAtCutoff===0;
  }
- const verifiedCleanup=!verifyOnly&&historicalDeadlineHold&&!liveHold&&
-  result.distinctDbActorsVerified===true&&result.providerCalls===0&&
-  result.phase6PaidGo===false&&result.databaseWritesPossible===true&&reconciled();
- return {primaryHold,allowPrivate:!primaryHold||verifiedCleanup,
-  historicalDeadlineHoldRetained:primaryHold&&verifiedCleanup};
+ const exactActors=result.distinctDbActorsVerified===true&&result.providerCalls===0&&
+  result.phase6PaidGo===false&&result.databaseWritesPossible===true;
+ const verifiedCleanup=!verifyOnly&&historicalDeadlineHold&&!liveHold&&exactActors&&reconciled();
+ // A positively reconciled cap exhaustion is distinct from an uncertain
+ // or shared STOP. The private sweep still acquires its original shared
+ // deletion fence, checks active manifest and STOP, and independently
+ // verifies its own due-only receipts. No paid route becomes eligible.
+ const verifiedBoundedBacklog=!verifyOnly&&result.status==="PRIMARY_FIDS_ELIGIBLE_BACKLOG_REMAINS"&&
+  !before.deletionStopUnresolved&&!after.deletionStopUnresolved&&!bad(before)&&!bad(after)&&
+  Date.parse(after.observedAtUtc)>=Date.parse(before.observedAtUtc)&&after.eligibleOriginals>0&&
+  exactActors&&reconciled(true);
+ return {primaryHold,allowPrivate:!primaryHold||verifiedCleanup||verifiedBoundedBacklog,
+  historicalDeadlineHoldRetained:primaryHold&&verifiedCleanup,
+  ...(verifiedBoundedBacklog?{primaryBacklogRetained:true}:{})};
 }
 // Fixed diagnostics for actual V0103/V0105/V0107/V0108 refusal codes.
  // This never changes receipt schemas, DB state, deletion eligibility or replay.
@@ -474,13 +496,15 @@ async function main(onStage=()=>{}){
   assertConnectionHealthy();
   const disposition=classifyP5PrimaryExpiryContinuation(result);
   if(disposition.primaryHold)process.exitCode=2;
-  // Unknown outcome, live STOP or backlog still blocks private mutation.
-  // A positively reconciled past deadline miss is recorded as failure while
-  // the independently authorized private due-only scope proceeds once.
+  // Unknown outcome, live STOP or unaccounted backlog still blocks private
+  // mutation. A positively reconciled deadline miss or full bounded-batch
+  // exhaustion stays an overall failure while the distinct admitted private
+  // due-only scope proceeds once. No subsequent paid admission is inferred.
   if(extension.enabled){
    if(!disposition.allowPrivate){console.log(JSON.stringify({status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",providerCalls:0,phase6PaidGo:false}));}
    else{
     if(disposition.historicalDeadlineHoldRetained)console.log(JSON.stringify({status:"PRIMARY_DEADLINE_INCIDENT_RETAINED_PRIVATE_FRESH_DUE_ONLY_ALLOWED",providerCalls:0,phase6PaidGo:false}));
+    if(disposition.primaryBacklogRetained)console.log(JSON.stringify({status:"PRIMARY_BOUNDED_BACKLOG_RETAINED_PRIVATE_FRESH_DUE_ONLY_ALLOWED",providerCalls:0,phase6PaidGo:false}));
     onStage("PRIVATE_EXPIRY");
     const p=await runP6PrivateEpochExpiryCore({writer,reader,manifest:extension.manifest,apply:extension.apply,privateDeadlineProfile:extension.privateDeadlineProfile??"V0105",assertConnectionHealthy});
     onStage("PRIVATE_READBACK");

@@ -342,3 +342,33 @@ it("F015 W067/H067 T251/T255: forty hard-due primary rows require full acknowled
  expect(classifyP5PrimaryExpiryContinuation({...r,receipts:[a,b],after:{...after,observedAtUtc:b.readbackObservedAtUtc}})).toEqual(accepted);
  for(const changed of [{...r,receipts:[a,empty]},{...r,receipts:[empty,a,b]},{...r,receipts:[a,b,{...empty,commitAck:false}]},{...r,receipts:[a,b,{...empty,independentReadback:false}]},{...r,receipts:[a,b,{...empty,remainingEligibleAtCutoff:1}]},{...r,receipts:[a,b,{...empty,readbackObservedAtUtc:b.readbackObservedAtUtc}]},{...r,receipts:[a,b,{...empty,deadlineEvidenceHold:true}]},{...r,after:{...after,liveOriginals:3}},{...r,after:{...after,deletionStopUnresolved:true}}])expect(classifyP5PrimaryExpiryContinuation(changed)).toEqual(refused);
 });
+
+it("F015 W067/H067 T251: fully accounted eight-batch exhaustion cannot strand independent private due work",()=>{
+ const clock=(s:number)=>new Date(Date.parse("2026-12-13T11:01:00.000Z")+s*1000).toISOString();
+ const before={schema:"v39.phase5.primary-fids-expiry-status.v1",observedAtUtc:clock(0),liveOriginals:304,eligibleOriginals:300,hardDueOriginals:300,eligibleNextHour:4,hardDueNextHour:0,unboundLiveOriginals:0,markedExpiredPayloadPresent:0,unlinkedUnexpiredPopulation:0,unexpiredPopulationWithoutLiveOriginal:0,deletionStopUnresolved:false,providerCalls:0,databaseWrites:0,backupOrPitrVerified:false,completeRetentionDeploymentVerified:false,phase6PaidGo:false};
+ const after={...before,observedAtUtc:clock(8),liveOriginals:48,eligibleOriginals:44,hardDueOriginals:44};
+ const receipts=Array.from({length:8},(_,i)=>({runId:"P5-PRIMARY-FIDS-SWEEP-00000000-0000-4000-8000-00000000000"+(i+1),originalsCleared:32,populationCleared:32,tombstones:64,remainingEligibleAtCutoff:300-32*(i+1),remainingHardDueAtCutoff:300-32*(i+1),earliestClearedHardDeadlineUtc:clock(0),commitAck:true,independentReadback:true,readbackObservedAtUtc:clock(i+1),deadlineEvidenceHold:true}));
+ const result={status:"PRIMARY_FIDS_ELIGIBLE_BACKLOG_REMAINS",before,after,receipts,deadlineEvidenceHold:true,distinctDbActorsVerified:true,providerCalls:0,phase6PaidGo:false,databaseWritesPossible:true};
+ expect(classifyP5PrimaryExpiryContinuation(result)).toEqual({primaryHold:true,allowPrivate:true,historicalDeadlineHoldRetained:false,primaryBacklogRetained:true});
+ const refused={primaryHold:true,allowPrivate:false,historicalDeadlineHoldRetained:false};
+ const patchReceipt=(p:Partial<typeof receipts[number]>)=>[...receipts.slice(0,7),{...receipts[7],...p}];
+ for(const changed of [
+  {...result,receipts:receipts.slice(0,7)},
+  {...result,receipts:patchReceipt({commitAck:false})},
+  {...result,receipts:patchReceipt({independentReadback:false})},
+  {...result,receipts:patchReceipt({originalsCleared:31,tombstones:63})},
+  {...result,receipts:patchReceipt({remainingEligibleAtCutoff:43,remainingHardDueAtCutoff:43})},
+  {...result,receipts:patchReceipt({runId:receipts[6].runId})},
+  {...result,receipts:patchReceipt({readbackObservedAtUtc:clock(6)})},
+  {...result,after:{...after,liveOriginals:49}},
+  {...result,after:{...after,eligibleOriginals:45}},
+  {...result,after:{...after,hardDueOriginals:43}},
+  {...result,after:{...after,deletionStopUnresolved:true}},
+  {...result,before:{...before,deletionStopUnresolved:true}},
+  {...result,after:{...after,markedExpiredPayloadPresent:1}},
+  {...result,after:{...after,unboundLiveOriginals:1}},
+  {...result,distinctDbActorsVerified:false},
+  {...result,databaseWritesPossible:false},
+  {...result,deadlineEvidenceHold:false}
+ ])expect(classifyP5PrimaryExpiryContinuation(changed)).toEqual(refused);
+});
