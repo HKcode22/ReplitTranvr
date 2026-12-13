@@ -149,9 +149,9 @@ describe("native POST candidate pages require exact signed SOURCE and later PRE 
 });
 
 
-import {buildP6DelegatedNativePostPacket,buildP6PostDayAppend,chooseP6NativePostWindowHints,readP6PostSourceQueryHints,inspectP6IndexedPostRequests}
+import {buildP6DelegatedNativePostPacket,buildP6PostDayAppend,chooseP6NativePostWindowHints,readP6PostSourceQueryHints,inspectP6IndexedPostRequests,chooseP6ConditionalPostPlanningHints}
  from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
-import {executeP6PostProducerTick,admitP6NativePostProducer,isP6NativePostProducerTrigger} from "../scripts/v39_phase6_native_post_producer_v39.mjs";
+import {executeP6PostProducerTick,admitP6NativePostProducer,isP6NativePostProducerTrigger,admitP6ConditionalPostAutoPublication,executeP6ConditionalPostProducerTick} from "../scripts/v39_phase6_native_post_producer_v39.mjs";
 describe("prospective native POST physical request drafts",()=>{
  function draftFixture(horizon="T-6h",id="flight_synthetic_anchor"){
   const f=fixture(),q=JSON.parse(f.receipt.privateBytes.toString("utf8"));
@@ -444,7 +444,7 @@ describe("bounded actual PRE metadata scheduler",()=>{
  it("reads one bounded real-role-shaped metadata query, rejects unlisted digests, never writes",async()=>{
   const f=fixture(),queryDigests=[h("1")],calls:string[]=[];
   const row={query_digest:queryDigests[0],horizon:"T-24h",airport_icao:"WSSS",service_window_start_utc:"2027-02-10T11:00:00.000Z",
-   service_window_end_utc:"2027-02-10T12:00:00.000Z",n:4,conditional_t6_n:0,latest_bound_source_expiry:"2027-02-10T15:00:00.000Z"};
+   service_window_end_utc:"2027-02-10T12:00:00.000Z",n:4,conditional_t6_n:0,conditional_t6_source_expiry:null,latest_bound_source_expiry:"2027-02-10T15:00:00.000Z"};
   const pool={connect:async()=>({query:async(sql:string,args:any[])=>{
    calls.push(sql);
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",
@@ -464,8 +464,8 @@ describe("bounded actual PRE metadata scheduler",()=>{
  it("F042: report retained conditional T6 metadata in the same read without native admission or lifetime borrowing",async()=>{
   const f=fixture(),queryDigests=[h("1"),h("2")],calls:string[]=[];
   const base={horizon:"T-6h",airport_icao:"WSSS",service_window_start_utc:"2027-02-10T11:00:00.000Z",service_window_end_utc:"2027-02-10T12:00:00.000Z"};
-  const rows:any[]=[{...base,query_digest:queryDigests[0],n:0,conditional_t6_n:7,latest_bound_source_expiry:null},
-   {...base,query_digest:queryDigests[1],n:2,conditional_t6_n:3,latest_bound_source_expiry:"2027-02-10T12:40:00.000Z"}];
+  const rows:any[]=[{...base,query_digest:queryDigests[0],n:0,conditional_t6_n:7,conditional_t6_source_expiry:"2027-02-10T15:00:00.000Z",latest_bound_source_expiry:null},
+   {...base,query_digest:queryDigests[1],n:2,conditional_t6_n:3,conditional_t6_source_expiry:"2027-02-10T12:40:00.000Z",latest_bound_source_expiry:"2027-02-10T12:40:00.000Z"}];
   const pool={connect:async()=>({query:async(sql:string)=>{
    calls.push(sql);
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
@@ -475,6 +475,9 @@ describe("bounded actual PRE metadata scheduler",()=>{
   const got=await readP6PostSourceQueryHints(args);
   expect(got).toMatchObject({hintCount:1,conditionalT6QueryHintCount:2,conditionalT6SnapshotHintCount:10,providerCalls:0,databaseWrites:0,phase6PaidGo:false});
   expect(got.privateHints).toHaveLength(1);expect(got.privateHints[0]).toMatchObject({queryDigestSha256:queryDigests[1],committedPreHintCount:2,latestBoundSourceExpiryUtc:rows[1].latest_bound_source_expiry});
+  expect(got.privateConditionalHints).toHaveLength(2);
+  expect(got.privateConditionalHints[0]).toMatchObject({queryDigestSha256:queryDigests[0],horizon:"T-6h",committedPreHintCount:7,latestBoundSourceExpiryUtc:rows[0].conditional_t6_source_expiry});
+  expect(Object.getOwnPropertyDescriptor(got,"privateConditionalHints")?.enumerable).toBe(false);
   expect(JSON.stringify(got)).not.toContain(queryDigests[0]);expect(JSON.stringify(got)).not.toContain("WSSS");
   expect(calls.filter(s=>s.startsWith("SELECT q.query_digest"))).toHaveLength(1);expect(calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
   const scan=chooseP6NativePostWindowHints(got.privateHints.map((x:any)=>({...x,signedDayPostUpperBoundUtc:"2027-02-10T15:00:00.000Z",signedDayExistingHardLatestUtc:"2027-02-10T12:00:00.000Z"})),[],policy,at);
@@ -482,6 +485,37 @@ describe("bounded actual PRE metadata scheduler",()=>{
   rows[0].horizon="T-90m";await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
   rows[0].horizon="T-6h";rows[0].latest_bound_source_expiry="2027-02-10T15:00:00.000Z";await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
   rows[0].latest_bound_source_expiry=null;delete rows[0].conditional_t6_n;await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
+ });
+ it("F042 W069: conditional scheduler uses T+2h, excludes impossible lifetimes and preserves separate nonpaid scope",async()=>{
+  const p={schema:"v39.phase6.conditional-schedule-production-policy.v1",firstRunDayIndex:5,lastRunDayIndex:31,
+   pairPolicy:{effectiveUtc:"2027-02-09T00:00:00.000Z",expiresUtc:"2027-02-12T00:00:00.000Z"},
+   requestPolicy:{automaticPostParentApproved:false,prearmLeadSeconds:900,dispatchLeadSeconds:300,dispatchWindowSeconds:240}};
+  const a={...hint(1),runDayIndex:5};
+  const plan=chooseP6ConditionalPostPlanningHints([a,{...a,queryDigestSha256:h("2"),latestBoundSourceExpiryUtc:"2027-02-10T13:02:00.000Z"},
+   {...a,queryDigestSha256:h("3")},{...a,queryDigestSha256:h("4"),runDayIndex:4}],p,at);
+  expect(plan).toMatchObject({eligibleHintCount:2,elapsedOrLifetime:1,outsideScope:1,providerCalls:0,paidReservations:0,phase6PaidGo:false});
+  expect(JSON.stringify(plan)).not.toContain(a.queryDigestSha256);
+  const unavailable=new Error("PREWRITE_LOCAL_HOLD");let calls=0;
+  const result=await executeP6ConditionalPostProducerTick(plan,async()=>{
+   if(++calls===1)throw unavailable;
+   return {status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",providerCalls:0,paidReservations:0,phase6PaidGo:false};
+  },(e:any)=>e===unavailable);
+  expect(result).toMatchObject({attempted:2,unavailable:1,verified:1,providerCalls:0,paidReservations:0,phase6PaidGo:false});
+  calls=0;
+  await expect(executeP6ConditionalPostProducerTick(plan,async()=>{calls++;throw Error("UNKNOWN_COMMIT");},(e:any)=>e===unavailable)).rejects.toThrow("UNKNOWN_COMMIT");
+  expect(calls).toBe(1);
+  expect(()=>chooseP6ConditionalPostPlanningHints([a],{...p,requestPolicy:{...p.requestPolicy,automaticPostParentApproved:true}},at)).toThrow("CONDITIONAL_HINT_POLICY");
+  expect(admitP6ConditionalPostAutoPublication({})).toBe(false);
+  expect(admitP6ConditionalPostAutoPublication({P6_CONDITIONAL_POST_AUTO_PUBLICATION_APPROVED:"0"})).toBe(false);
+  const env={P6_CONDITIONAL_POST_AUTO_PUBLICATION_APPROVED:"1",P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",
+   P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:h("commitment"),GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
+   GITHUB_REF:"refs/heads/main",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml@refs/heads/main",
+   GITHUB_RUN_ATTEMPT:"1",GITHUB_EVENT_NAME:"schedule",GITHUB_SHA:"b".repeat(40),P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"b".repeat(40),
+   ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",P5_POST_AUTO_DISPATCH_ENABLED:"false"};
+  expect(admitP6ConditionalPostAutoPublication(env)).toBe(true);
+  for(const drift of [{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0"},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"a".repeat(40)},
+   {AERODATABOX_API_KEY:"forbidden"},{P5_POST_AUTO_DISPATCH_ENABLED:"true"},{GITHUB_WORKFLOW_REF:"wrong"}])
+   expect(()=>admitP6ConditionalPostAutoPublication({...env,...drift})).toThrow("CONDITIONAL_AUTO_NONPAID_SCOPE");
  });
  it("T103/F048 native metadata hint reader shares exactly one cleanup on success, lost BEGIN, failed read and lost ROLLBACK",async()=>{
   for(const failAt of ["none","BEGIN","SET LOCAL","SELECT q.query_digest"])for(const rollbackFails of [false,true]){

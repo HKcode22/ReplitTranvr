@@ -40,6 +40,11 @@ class P6ConditionalPostCandidateWindowElapsed extends Error{
  constructor(){super("HOLD_P6_CONDITIONAL_POST_PUBLICATION_PROSPECTIVE_PREARM_OR_CAPACITY");}
 }
 
+/** Local prepublication unavailability only. Manual callers retain the
+ * exact HOLD text; the bounded scheduler may continue an independent peer. */
+export class P6ConditionalPostPlanningUnavailable extends Error{
+ constructor(reason:string){super("HOLD_P6_CONDITIONAL_POST_PUBLICATION_"+reason);}
+}
 export const conditionalPostLogicalPath=(querySha256:string)=>{if(!H.test(querySha256))return hold("QUERY_DIGEST");return "data-collection/phase5/frozen/post_conditional_"+querySha256+".json"};
 /** One authenticated day snapshot and one registry scan for this query.
  * Duplicate exact selectors remain ambiguous, not first-match fallbacks.
@@ -139,7 +144,7 @@ export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:a
  }:{schema:"v39.phase6.prospective-conditional-one-group-request-evidence.v1",policySha256:c.policySha256,
   prePacketSha256:sha(prePacketBytes),anchorSha256:hash(anchor),fragmentsSha256:hash(fragments),witnessSha256:hash(actual.privateWitness),sourceIndexSha256:page.privateIndexSha256,requestSha256});
  const reviewed={...draft,requestSha256,reviewedRequestContextSha256};verifyP5FuturePostReviewedFrame({...reviewed,githubRunId});
- if(inspectP6IndexedPostRequests(current,requestSha256).hit)hold("PHYSICAL_REQUEST_ALREADY_INDEXED_NO_REPLAY");
+ if(inspectP6IndexedPostRequests(current,requestSha256).hit)throw new P6ConditionalPostPlanningUnavailable("PHYSICAL_REQUEST_ALREADY_INDEXED_NO_REPLAY");
  let packet:any;
  if(standalone){
   const parsedPolicy=JSON.parse(standalone.trust.policyBytes.toString("utf8"));
@@ -272,7 +277,7 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
   // Without a queue grant, the bounded reader may certify an empty final
   // eligible set only after the last possible original T6 cutoff.
   if(page.privateSourceScope.horizon!=="T-6h"||at(final)<at(page.privateSourceScope.expectedServiceWindowEndUtc)-21600000)
-   hold("ORIGINAL_PRE_WINDOW_STILL_OPEN");
+   throw new P6ConditionalPostPlanningUnavailable("ORIGINAL_PRE_WINDOW_STILL_OPEN");
   return {status:"CONDITIONAL_POST_PUBLICATION_CENSORED_NO_ELIGIBLE_GROUP",observedAtUtc:final,policyCommitmentSha256:c.policyCommitmentSha256,
    sourceQuerySha256,runDayIndex,indexRevision:index.revision,indexSha256:page.privateIndexSha256,signedCandidateCount:page.pageCandidateCount,
    actualEligibleCount:0,postPacketsIssued:0,providerCalls:0,paidReservations:0,phase6PaidGo:false};
@@ -311,7 +316,7 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
   const expires=Math.min(sharedExpiry,at(d.sourceExpiresAtUtc));
   return conditionalPostWindowStillProspective(w,observed)&&expires>w.W+120000&&expires>=existingLatest;
  });
- if(!candidates.length)hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+ if(!candidates.length)throw new P6ConditionalPostPlanningUnavailable("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
  // Preserve witnessed preference when its custody is approved. Without that
  // approval a retained standalone candidate is independently eligible for
  // review, not for admission: its actual signed missingness is still required.
@@ -341,7 +346,7 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
     const taskDigests=remaining.filter((p:any)=>p.expectedT24ReceiptSha256===undefined).map((p:any)=>p.expectedPacketSha256 as string);
     if(taskDigests.some((d:string)=>!H.test(d))||new Set(taskDigests).size!==taskDigests.length)hold("STANDALONE_CANDIDATE_TASK_SCOPE");
     buildStandalone=await input.readStandaloneReview?.(taskDigests);
-    if(!buildStandalone)hold("STANDALONE_T6_SIGNED_PRE_REVIEW_REQUIRED");
+    if(!buildStandalone)throw new P6ConditionalPostPlanningUnavailable("STANDALONE_T6_SIGNED_PRE_REVIEW_REQUIRED");
     const b=buildStandalone!,reviewClock=await r.preflightStandalone();
     preReview=verifyP6StandaloneT6PreAndIndependentReviews(b.trust,b.preReviewWire,reviewClock);
     const policy=JSON.parse(b.trust.policyBytes.toString("utf8")),reviewed=preReview.privatePreReceipt,o=reviewed.observation;
@@ -403,7 +408,7 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
     }
    }finally{if(pre.status==="RETAINED")pre.bytes.fill(0);}
   }
-  return hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+  throw new P6ConditionalPostPlanningUnavailable("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
  };
  const b=await chooseSigned(),review=b.privateWire.review;
  await publishP6PrivateSourcePostOnce({client:publisherClient,pins:b.privatePins,wire:b.privateWire,reviewerPublicKeyPem:trust.postReviewerPublicKeyPem,packetBytes:b.privatePacketBytes,

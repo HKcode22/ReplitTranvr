@@ -375,7 +375,8 @@ export async function readP6PostSourceQueryHints({sourcePool,trust,runDayIndex,q
   const result=await conn.query("SELECT q.query_digest,q.horizon,q.airport_icao,q.service_window_start_utc,q.service_window_end_utc,"+
    "count(DISTINCT s.id) FILTER (WHERE s.flight_instance_id NOT LIKE 'leg:g5a:%')::int AS n,"+
    "max(b.source_expires_at_utc) FILTER (WHERE s.flight_instance_id NOT LIKE 'leg:g5a:%') AS latest_bound_source_expiry,"+
-   "count(DISTINCT s.id) FILTER (WHERE s.flight_instance_id LIKE 'leg:g5a:%' AND q.horizon='T-6h')::int AS conditional_t6_n FROM clean.phase5_fids_allowed_query_v39 q "+
+   "count(DISTINCT s.id) FILTER (WHERE s.flight_instance_id LIKE 'leg:g5a:%' AND q.horizon='T-6h')::int AS conditional_t6_n,"+
+   "max(b.source_expires_at_utc) FILTER (WHERE s.flight_instance_id LIKE 'leg:g5a:%' AND q.horizon='T-6h') AS conditional_t6_source_expiry FROM clean.phase5_fids_allowed_query_v39 q "+
    "JOIN clean.phase5_fids_original_binding_v39 b ON b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256 "+
    "JOIN clean.flight_snapshots s ON s.population_query_id=b.population_query_id::text AND s.fids_response_hash=b.response_hash "+
    "WHERE q.manifest_sha256=$1 AND q.run_day_index=$2 AND q.query_digest=ANY($3::text[]) AND s.frame_hash=$4 "+
@@ -386,26 +387,33 @@ export async function readP6PostSourceQueryHints({sourcePool,trust,runDayIndex,q
    [trust.manifestSha256,runDayIndex,queryDigests,frameSha256,clock]);
   if(!Array.isArray(result.rows)||result.rowCount!==result.rows.length||result.rows.length>queryDigests.length)
     hold("POST_HINT_ROW_BOUND");
-  const seen=new Set(),allowed=new Set(queryDigests),hints=[];
+  const seen=new Set(),allowed=new Set(queryDigests),hints=[],conditionalHints=[];
   let conditionalT6QueryHintCount=0,conditionalT6SnapshotHintCount=0;
   for(const x of result.rows){
    const n=x.n,conditional=x.conditional_t6_n,from=timestamp(x.service_window_start_utc),to=timestamp(x.service_window_end_utc);
    if(!allowed.has(x.query_digest)||seen.has(x.query_digest)||!["T-24h","T-6h","T-90m"].includes(x.horizon)||
       !/^[A-Z]{4}$/.test(x.airport_icao??"")||!Number.isSafeInteger(n)||n<0||!Number.isSafeInteger(conditional)||conditional<0||
       (conditional>0&&x.horizon!=="T-6h")||(n===0&&conditional===0)||utc(from)>=utc(to)||utc(to)-utc(from)>21600000||
-      (n===0&&x.latest_bound_source_expiry!==null))hold("POST_HINT_OUTSIDE_SIGNED_DAY");
+      (n===0&&x.latest_bound_source_expiry!==null)||(conditional===0&&x.conditional_t6_source_expiry!==null))hold("POST_HINT_OUTSIDE_SIGNED_DAY");
    seen.add(x.query_digest);
-   if(conditional>0){conditionalT6QueryHintCount++;conditionalT6SnapshotHintCount+=conditional;}
-   // Conditional metadata is diagnostic only. Never expose it as a native
-   // dispatch hint or let its lifetime extend a native anchor's lifetime.
+   if(conditional>0){
+    const sourceExpiry=timestamp(x.conditional_t6_source_expiry);
+    if(utc(sourceExpiry)<=utc(clock))hold("POST_HINT_OUTSIDE_SIGNED_DAY");
+    conditionalT6QueryHintCount++;conditionalT6SnapshotHintCount+=conditional;
+    conditionalHints.push(Object.freeze({runDayIndex,queryDigestSha256:x.query_digest,horizon:"T-6h",fromUtc:from,toUtc:to,
+     committedPreHintCount:conditional,latestBoundSourceExpiryUtc:sourceExpiry}));
+   }
+   // Conditional hints stay private and separate from native dispatch.
+   // A hint is not a permit and never extends a native anchor's lifetime.
    if(n===0)continue;
    const latestBoundSourceExpiryUtc=timestamp(x.latest_bound_source_expiry);
    if(utc(latestBoundSourceExpiryUtc)<=utc(clock))hold("POST_HINT_OUTSIDE_SIGNED_DAY");
    hints.push({runDayIndex,queryDigestSha256:x.query_digest,horizon:x.horizon,airportIcao:x.airport_icao,
     fromUtc:from,toUtc:to,committedPreHintCount:n,latestBoundSourceExpiryUtc});
   }
-  return Object.freeze(Object.defineProperty({status:"ACTUAL_POST_QUERY_HINTS_NOT_ADMISSION",runDayIndex,observedDbClockUtc:clock,
-   hintCount:hints.length,conditionalT6QueryHintCount,conditionalT6SnapshotHintCount,providerCalls:0,databaseWrites:0,phase6PaidGo:false},"privateHints",{value:Object.freeze(hints)}));
+  return Object.freeze(Object.defineProperties(Object.defineProperty({status:"ACTUAL_POST_QUERY_HINTS_NOT_ADMISSION",runDayIndex,observedDbClockUtc:clock,
+   hintCount:hints.length,conditionalT6QueryHintCount,conditionalT6SnapshotHintCount,providerCalls:0,databaseWrites:0,phase6PaidGo:false},
+   "privateHints",{value:Object.freeze(hints)}),{privateConditionalHints:{value:Object.freeze(conditionalHints)}}));
  });
 }
 /** Plan one airport+service-window at a time. Use actual DB time and
@@ -463,12 +471,48 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock,latestV
   deferredWindowCount:Math.max(0,ordered.length-4),late,notYet,already,crossUtc,sourceLifetimeInsufficient,signedDayLifetimeInsufficient,providerCalls:0,phase6PaidGo:false},
   "privateWindows",{value:Object.freeze(privateWindows.slice(0,4))}));
 }
+/** Separate metadata-only conditional planning. W is the existing T+2h,
+ * not native partition-end geometry. No hint authorizes a POST or a paid
+ * parent; the exact independently reviewed publisher must reread everything. */
+export function chooseP6ConditionalPostPlanningHints(hints,policy,clock){
+ if(!Array.isArray(hints)||hints.length>1536||policy?.schema!=="v39.phase6.conditional-schedule-production-policy.v1"||
+  policy.requestPolicy?.automaticPostParentApproved!==false||policy.requestPolicy?.prearmLeadSeconds!==900||
+  policy.requestPolicy?.dispatchLeadSeconds!==300||policy.requestPolicy?.dispatchWindowSeconds!==240||
+  !Number.isSafeInteger(policy.firstRunDayIndex)||!Number.isSafeInteger(policy.lastRunDayIndex)||policy.firstRunDayIndex<1||
+  policy.lastRunDayIndex>31||policy.firstRunDayIndex>policy.lastRunDayIndex)hold("CONDITIONAL_HINT_POLICY");
+ const now=utc(clock),effective=utc(policy.pairPolicy.effectiveUtc),expires=utc(policy.pairPolicy.expiresUtc);
+ if(effective>=expires)hold("CONDITIONAL_HINT_POLICY");
+ const seen=new Set(),eligible=[];let outsideScope=0,elapsedOrLifetime=0,notYet=0;
+ for(const h of hints){
+  if(!h||!H.test(h.queryDigestSha256??"")||seen.has(h.queryDigestSha256)||h.horizon!=="T-6h"||
+   !Number.isSafeInteger(h.runDayIndex)||h.runDayIndex<1||h.runDayIndex>31||
+   !Number.isSafeInteger(h.committedPreHintCount)||h.committedPreHintCount<1)hold("CONDITIONAL_HINT_SCOPE");
+  seen.add(h.queryDigestSha256);
+  const from=utc(h.fromUtc),to=utc(h.toUtc),upper=Math.min(utc(h.latestBoundSourceExpiryUtc),utc(h.signedDayPostUpperBoundUtc),expires),
+   existingLatest=utc(h.signedDayExistingHardLatestUtc);
+  if(from>=to||to-from>21600000)hold("CONDITIONAL_HINT_SCOPE");
+  if(h.runDayIndex<policy.firstRunDayIndex||h.runDayIndex>policy.lastRunDayIndex||now<effective||now>=expires){outsideScope++;continue;}
+  // Only reject when no T in the signed partition can still fit the
+  // original prearm and lawful retention bounds. Actual T may still fail.
+  const firstW=Math.max(from+7200000,now+900000+120001),lastW=Math.min(to-1+7200000,upper-120001);
+  if(firstW>lastW||upper<existingLatest){elapsedOrLifetime++;continue;}
+  if(firstW-900000>now+10800000){notYet++;continue;}
+  eligible.push({hint:h,lastW});
+ }
+ eligible.sort((a,b)=>a.lastW-b.lastW||a.hint.queryDigestSha256.localeCompare(b.hint.queryDigestSha256));
+ // At most three exact queries per tick; rotate fallback so a held peer
+ // cannot monopolize the only prospective candidate.
+ const rest=eligible.slice(1),offset=rest.length?Math.floor(now/600000)%rest.length:0;
+ const ordered=eligible.length?[eligible[0],...rest.slice(offset),...rest.slice(0,offset)].slice(0,3):[];
+ return Object.freeze(Object.defineProperty({status:"CONDITIONAL_POST_METADATA_PLANNING_NO_GO",eligibleHintCount:eligible.length,
+  outsideScope,elapsedOrLifetime,notYet,providerCalls:0,paidReservations:0,phase6PaidGo:false},"privateSelected",{value:Object.freeze(ordered.map(x=>x.hint))}));
+}
 export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trust,authority,runDayIndices,clock}){
  const p=verifyP6NativePostDelegation(trust,authority),at=utc(clock);
  if(at<utc(p.validFromUtc)||at>=utc(p.validUntilUtc)||!Array.isArray(runDayIndices)||runDayIndices.length>4||
     new Set(runDayIndices).size!==runDayIndices.length||runDayIndices.some(x=>!Number.isSafeInteger(x)||x<1||x>31))
   hold("POST_SCHEDULER_DAY_SCOPE");
- const hints=[],indexed=[],missingDayIndices=[];let missingDays=0,conditionalT6QueryHintCount=0,conditionalT6SnapshotHintCount=0,latestVerifiedAt=at;
+ const hints=[],indexed=[],conditionalHints=[],indexedConditionalQueries=new Set(),missingDayIndices=[];let missingDays=0,conditionalT6QueryHintCount=0,conditionalT6SnapshotHintCount=0,latestVerifiedAt=at;
  for(const n of runDayIndices){
   let x;try{x=await current(readerClient,trust,n);}
   catch(e){if(e?.message==="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"){missingDays++;missingDayIndices.push(n);continue;}throw e;}
@@ -490,6 +534,8 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
     const d=JSON.parse(b.toString("utf8")).reviewed;
     if(!d||!H.test(d.requestSha256??""))hold("SCHEDULER_POST_REGISTRY_DRIFT");
     indexed.push({airportIcao:d.airportIcao,fromUtc:d.plannedSourceFromUtc,toUtc:d.plannedSourceToUtc});
+    const conditionalPath=/^data-collection\/phase5\/frozen\/post_conditional_([a-f0-9]{64})\.json$/.exec(e.filePath);
+    if(conditionalPath)indexedConditionalQueries.add(conditionalPath[1]);
    }
   }
   if(digests.size){
@@ -502,12 +548,15 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
    // a new caller-supplied lifetime or relaxed policy. Final publication
    // still rereads the current index, original and exact anchor.
    hints.push(...read.privateHints.map(hint=>({...hint,signedDayPostUpperBoundUtc,signedDayExistingHardLatestUtc})));
+   conditionalHints.push(...read.privateConditionalHints.map(hint=>({...hint,signedDayPostUpperBoundUtc,signedDayExistingHardLatestUtc})));
    conditionalT6QueryHintCount+=read.conditionalT6QueryHintCount;
    conditionalT6SnapshotHintCount+=read.conditionalT6SnapshotHintCount;
   }
  }
  const out=chooseP6NativePostWindowHints(hints,indexed,p,clock,iso(latestVerifiedAt));
- return Object.freeze(Object.defineProperty({...out,missingDays,missingDayIndices:Object.freeze(missingDayIndices),conditionalT6QueryHintCount,conditionalT6SnapshotHintCount},"privateWindows",{value:out.privateWindows}));
+ return Object.freeze(Object.defineProperties({...out,missingDays,missingDayIndices:Object.freeze(missingDayIndices),conditionalT6QueryHintCount,conditionalT6SnapshotHintCount},{
+  privateWindows:{value:out.privateWindows},privateConditionalHints:{value:Object.freeze(conditionalHints.filter(h=>!indexedConditionalQueries.has(h.queryDigestSha256)))},
+  privateObservedDbClockUtc:{value:iso(latestVerifiedAt)}}));
 }
 
 // Existing authenticated signed-day and immutable request census reused by
