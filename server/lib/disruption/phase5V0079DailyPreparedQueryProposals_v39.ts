@@ -52,16 +52,17 @@ function local(utc:string,zone:string):string{
 export function requireP5ExactSourceLocalGeometry(p:{
  localFrom:string;localTo:string;ianaTimezone:string;
  acquisition:{serviceWindowStartUtc:string;serviceWindowEndUtc:string};
-}):void{
+}):{minuteAligned:boolean}{
  const a=p.acquisition,start=stamp(a.serviceWindowStartUtc),end=stamp(a.serviceWindowEndUtc);
- // The provider's local endpoint represents whole minutes without an
- // offset. Never silently round a signed UTC endpoint or issue an empty/
- // reversed wall-time range across a fall-back transition.
- if(start>=end||start%60000!==0||end%60000!==0||
-    p.localFrom>=p.localTo||
+ // The local endpoint is minute-granular. Keep existing signed UTC
+ // cutoffs and minute projection (including sub-minute legacy frames);
+ // expose precision loss as evidence, not another admission restriction.
+ // An empty/reversed wall-clock range is not a usable local request.
+ if(start>=end||p.localFrom>=p.localTo||
     p.localFrom!==local(a.serviceWindowStartUtc,p.ianaTimezone)||
     p.localTo!==local(a.serviceWindowEndUtc,p.ianaTimezone))
   refuse("SIGNED_SOURCE_LOCAL_GEOMETRY_DRIFT");
+ return {minuteAligned:start%60000===0&&end%60000===0};
 }
 
 export interface Stage8UtcChargeBudget {
@@ -226,7 +227,7 @@ function planStage8(p:AnyStage8Input,late?:P6Day1LateScope):Stage8DayProposalRes
       stamp(a.serviceWindowStartUtc)>=stamp(a.serviceWindowEndUtc))
      refuse("INFEASIBLE_LATEST_DISPATCH_FOR_PRE_CUTOFF_SOURCE");
    const localFrom=local(a.serviceWindowStartUtc,f.ianaTimezone),localTo=local(a.serviceWindowEndUtc,f.ianaTimezone);
-   if(stamp(a.serviceWindowStartUtc)%60000!==0||stamp(a.serviceWindowEndUtc)%60000!==0||localFrom>=localTo)
+   if(localFrom>=localTo)
      refuse("SIGNED_SOURCE_LOCAL_GEOMETRY_DRIFT");
    const rowWithoutDigest={
       manifest_sha256:p.manifestSha256,run_day_index:a.runDayIndex,

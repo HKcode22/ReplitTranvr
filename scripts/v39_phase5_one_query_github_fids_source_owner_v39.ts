@@ -49,9 +49,11 @@ async function main():Promise<void>{
   ...input.plan,
   day:{...input.plan.day,scheduledStartUtc:new Date(raw)},
  };
- try{requireP5ExactSourceLocalGeometry(plan);}
- catch(e){diagnostic("SOURCE_LOCAL_GEOMETRY_HOLD");throw e;}
- diagnostic("SOURCE_LOCAL_GEOMETRY_VERIFIED");
+ try{
+  const geometry=requireP5ExactSourceLocalGeometry(plan);
+  diagnostic("SOURCE_LOCAL_GEOMETRY_VERIFIED");
+  if(!geometry.minuteAligned)diagnostic("SOURCE_LOCAL_GEOMETRY_SUBMINUTE");
+ }catch(e){diagnostic("SOURCE_LOCAL_GEOMETRY_HOLD");throw e;}
  // Actual source worker must be its own dedicated NOINHERIT login,
  // with SET-only membership in the previously reviewed NOLOGIN SOURCE group.
  // Raw PG pools are not admissible for paid V0079 custodial writes.

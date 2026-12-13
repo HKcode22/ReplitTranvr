@@ -205,9 +205,10 @@ describe("W063 D16/D17 SOURCE local geometry and alternative filters",()=>{
    if(scenario.empty)expect(outcome?.departures).toEqual([]);else expect(outcome).toBeNull();
   }
  });
- it("rejects subminute truncation and reversed or equal local wall range at fall-back before any paid attempt",()=>{
+ it("reports subminute projection and rejects reversed or equal local wall ranges at fall-back",()=>{
   const check=(start:string,end:string,localFrom:string,localTo:string)=>()=>requireP5ExactSourceLocalGeometry({acquisition:{serviceWindowStartUtc:start,serviceWindowEndUtc:end},ianaTimezone:"America/New_York",localFrom,localTo});
-  expect(check("2026-12-12T12:00:01.000Z","2026-12-12T16:00:00.000Z","2026-12-12T07:00","2026-12-12T11:00")).toThrow(/GEOMETRY_DRIFT/);
+  expect(check("2026-12-12T12:00:01.000Z","2026-12-12T16:00:00.000Z","2026-12-12T07:00","2026-12-12T11:00")()).toEqual({minuteAligned:false});
+  expect(check("2026-12-12T12:00:00.000Z","2026-12-12T16:00:00.000Z","2026-12-12T07:00","2026-12-12T11:00")()).toEqual({minuteAligned:true});
   expect(check("2026-11-01T05:30:00.000Z","2026-11-01T06:30:00.000Z","2026-11-01T01:30","2026-11-01T01:30")).toThrow(/GEOMETRY_DRIFT/);
   expect(check("2026-11-01T05:45:00.000Z","2026-11-01T06:15:00.000Z","2026-11-01T01:45","2026-11-01T01:15")).toThrow(/GEOMETRY_DRIFT/);
   // A forward transition with unambiguous endpoints is not rejected merely
