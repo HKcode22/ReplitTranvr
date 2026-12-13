@@ -182,7 +182,16 @@ export async function readP5ConditionalLaterCustodyIdentityPage(pool:P5EReadOnly
     ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc)||!Array.isArray(requestedFlightIds))hold("LATER_IDENTITY_INVENTORY_SCOPE");
  const requested=exactRequestedFeatureIds(s,requestedFlightIds);
  if(!requested)hold("EXACT_FEATURE_PAGE_SCOPE");
- return readBound(pool,s,true,undefined,{mode:"IDENTITY_ONLY"},requested,true);
+ return readBound(pool,s,true,undefined,{mode:"IDENTITY_ONLY"},requested,"CUSTODY_PAGE");
+}
+/** Initial later-PRE planning needs the authenticated normalized member
+ * identities only. The independent actual T24/standalone review will
+ * reconstruct exact feature inputs after establishing its reference clock.
+ * No signed review, movement draft, or permit can come from this inventory. */
+export async function readP5ConditionalLaterPlanningInventory(pool:P5EReadOnlyPgPool,s:P5SignedConditionalFeatureReadScope){
+ if(!["T-6h","T-90m"].includes(s?.source?.horizon)||!s.expectedServiceWindowStartUtc||!s.expectedServiceWindowEndUtc||
+    ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc)||!SHA.test(s.externalContentUseReviewSha256??""))hold("LATER_IDENTITY_INVENTORY_SCOPE");
+ return readBound(pool,s,true,undefined,{mode:"IDENTITY_ONLY"},undefined,"PLANNING_INVENTORY");
 }
 export type P5SignedConditionalFeatureReadScope=Omit<ReviewScope,"expectedDecodedBodySha256"|"externalContentUseReviewSha256">&{
  expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string;externalContentUseReviewSha256:string;
@@ -220,8 +229,10 @@ export async function readP5ExactConditionalPermitPage(pool:P5EReadOnlyPgPool,s:
  return readBound(pool,s,true,permits,receipts.length?{mode:"REVIEWED_T24_REFERENCES",receipts}:undefined);
 }
 async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedDecodedBodySha256?:string},signed:boolean,
- permits?:readonly P5Stage14SingleFlightPrePermit[],timing?:P5ConditionalRecoveryTiming,requestedFeatureIds?:ReadonlySet<string>,custodyIdentityOnly=false){
- if(custodyIdentityOnly&&(!signed||timing?.mode!=="IDENTITY_ONLY"||!requestedFeatureIds||permits!==undefined))hold("LATER_IDENTITY_INVENTORY_SCOPE");
+ permits?:readonly P5Stage14SingleFlightPrePermit[],timing?:P5ConditionalRecoveryTiming,requestedFeatureIds?:ReadonlySet<string>,identityOnly?:"CUSTODY_PAGE"|"PLANNING_INVENTORY"){
+ const custodyIdentityOnly=identityOnly==="CUSTODY_PAGE",planningIdentityOnly=identityOnly==="PLANNING_INVENTORY";
+ if(identityOnly&&(!signed||timing?.mode!=="IDENTITY_ONLY"||permits!==undefined||
+  (custodyIdentityOnly&&!requestedFeatureIds)||(planningIdentityOnly&&(requestedFeatureIds!==undefined||!SHA.test(input.externalContentUseReviewSha256??"")))))hold("LATER_IDENTITY_INVENTORY_SCOPE");
  if(input.externalContentUseReviewSha256!==undefined&&(!signed||!SHA.test(input.externalContentUseReviewSha256)))hold("CONDITIONAL_FEATURE_REVIEW_SCOPE");
  const c=await pool.connect();let beginAttempted=false,closed=false,commitAttempted=false,discard=false;
  try{
@@ -302,7 +313,7 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   // actual decoded original index independently matched to its stored G5A
   // member. No native claim, new field, network request, or permanent copy.
   const featureDrafts=[];
-  if(s.externalContentUseReviewSha256&&!custodyIdentityOnly){
+  if(s.externalContentUseReviewSha256&&!identityOnly){
    const p=originals[0].raw_payload as Record<string,any>;
    const byId=new Map(originalReport.privateCandidates.map(x=>[x.stage14ConditionalFlightInstanceId,x]));
    const selectedIds=permits?new Set(permits.map(x=>x.flightInstanceId)):requestedFeatureIds??null;
@@ -381,9 +392,10 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   }
   commitAttempted=true;await c.query("COMMIT");closed=true;
   const out={report:liveReport,memberReview:liveMemberReview,observedDbClockUtc:endClock,
-    conditionalFeatureReview:{status:custodyIdentityOnly?"CONDITIONAL_CUSTODY_IDENTITY_ONLY_NO_FEATURE_DRAFTS":!finalReport.predictionTimingReviewed?"CONDITIONAL_IDENTITY_FEATURE_DRAFTS_NOT_PRE_ELIGIBLE":s.externalContentUseReviewSha256?"CONDITIONAL_FEATURE_DRAFTS_NOT_SIGNED":"NO_CONDITIONAL_FEATURE_USE_SCOPE",
+    conditionalFeatureReview:{status:planningIdentityOnly?"CONDITIONAL_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS":custodyIdentityOnly?"CONDITIONAL_CUSTODY_IDENTITY_ONLY_NO_FEATURE_DRAFTS":!finalReport.predictionTimingReviewed?"CONDITIONAL_IDENTITY_FEATURE_DRAFTS_NOT_PRE_ELIGIBLE":s.externalContentUseReviewSha256?"CONDITIONAL_FEATURE_DRAFTS_NOT_SIGNED":"NO_CONDITIONAL_FEATURE_USE_SCOPE",
      predictionTimingReviewed:finalReport.predictionTimingReviewed,
     featureDraftCount:liveDrafts.length,lateDraftCount:featureDrafts.length-liveDrafts.length,
+    ...(planningIdentityOnly?{planningIdentityCount:liveMemberReview.privateReviewProposals.length,featureCompilationScope:"PLANNING_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN" as const}:{}),
     ...(requestedFeatureIds?{featureCompilationScope:custodyIdentityOnly?"CUSTODY_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN" as const:"EXACT_REQUESTED_PAGE_FULL_ORIGINAL_SCREEN" as const,requestedFeatureCount:requestedFeatureIds.size,compiledBeforeFinalClockCount:featureDrafts.length}:{}),
     evidencedFidsFields:liveDrafts.reduce((n,x)=>n+x.compiled.evidencedFidsFields,0),
     missingFidsFields:liveDrafts.reduce((n,x)=>n+x.compiled.missingFidsFields.length,0),actualPreIssued:false,providerCalls:0,databaseWrites:0}};

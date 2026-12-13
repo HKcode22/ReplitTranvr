@@ -320,7 +320,8 @@ export function p6NativeLaterReadbackDiagnostics(actual,handoff,features,t24Appr
  const conditional=actual?.conditionalSourceReview;
  const conditionalMembers=count(conditional?.stage14MatchedMembershipCount);
  const conditionalDrafts=count(conditional?.featureReview?.featureDraftCount);
- const conditionalStatus=conditionalDrafts===null?"NOT_MEASURED":conditionalDrafts>0?
+ const planningCount=conditional?.featureReview?.status==="CONDITIONAL_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS"?count(conditional.featureReview.planningIdentityCount):null;
+ const conditionalStatus=planningCount!==null?(planningCount>0?"CONDITIONAL_IDENTITIES_AWAIT_AUTHENTIC_T24_TIMING_REVIEW":"NO_CONDITIONAL_PLANNING_IDENTITIES"):conditionalDrafts===null?"NOT_MEASURED":conditionalDrafts>0?
   conditional?.predictionTimingReviewed===false?"CONDITIONAL_IDENTITY_DRAFTS_AWAIT_AUTHENTIC_T24_TIMING_REVIEW":
   "CONDITIONAL_DRAFTS_AWAIT_INDEPENDENT_PERMIT_REVIEW_AND_REGISTRY":"NO_CONDITIONAL_FEATURE_DRAFTS";
  const reason=review===0?(observed===0?"NO_OBSERVED_MEMBERS":native===0?"NO_ELIGIBLE_NATIVE_CANDIDATES":"NO_PENDING_REVIEW_ENTRIES"):
@@ -332,6 +333,7 @@ export function p6NativeLaterReadbackDiagnostics(actual,handoff,features,t24Appr
   unsupportedNativeIdentityCount:count(features?.unsupportedNativeIdentityCount),
   classifications:counts,pendingLaterReview:pending,timingSensitivityOnly:sensitivity,
   conditionalMatchedMembershipCount:conditionalMembers,conditionalFeatureDraftCount:conditionalDrafts,
+  conditionalPlanningIdentityCount:planningCount,
   conditionalPublicationStatus:conditionalStatus,conditionalRegistryPublicationAttempted:false,
   sourceAuditOnlyReason:reason,policyChanged:false};
 }
@@ -369,6 +371,21 @@ export function selectP6ConditionalT24ReviewPage(actual,current,attempted=new Se
  * cannot supply later eligibility; the independent issuer authenticates
  * the original witness and reruns source timing before any signed review.
  * Attempted/held members are never replayed in this child. */
+function conditionalLaterPlanningIds(review){
+ if(!review)return [];
+ if(review.conditionalFeatureReview?.status!=="CONDITIONAL_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS")
+  return review.privateFeatureDrafts?.map(d=>d.flightInstanceId)??[];
+ const proposals=review.memberReview?.privateReviewProposals,f=review.conditionalFeatureReview;
+ if(review.report?.status!=="CONDITIONAL_SERVICE_IDENTITY_INVENTORY_NOT_PRE_ELIGIBLE"||
+  review.report.predictionTimingReviewed!==false||f.predictionTimingReviewed!==false||
+  f.actualPreIssued!==false||f.providerCalls!==0||f.databaseWrites!==0||
+  f.featureCompilationScope!=="PLANNING_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN"||
+  !Array.isArray(review.privateFeatureDrafts)||review.privateFeatureDrafts.length!==0||f.featureDraftCount!==0||
+  !Array.isArray(proposals)||proposals.length!==f.planningIdentityCount||
+  proposals.length!==review.memberReview.stage14MatchedMembershipCount||
+  proposals.some(m=>m.forecastReferenceEvidence!=="PENDING_T24_REVIEW"))hold("CONDITIONAL_LATER_PAGE_SCOPE");
+ return proposals.map(m=>m.flightInstanceId);
+}
 export function selectP6ConditionalLaterPage(actual,current,attempted=new Set()){
  const scope=actual?.privateConditionalSourceScope,review=actual?.privateConditionalSourceReview,
   h=current?.index?.privateParsedIndex,z=current?.index?.redactedSummary,now=Date.parse(z?.observedDbClockUtc);
@@ -378,8 +395,8 @@ export function selectP6ConditionalLaterPage(actual,current,attempted=new Set())
      !Array.isArray(review?.memberReview?.privateReviewProposals))hold("CONDITIONAL_LATER_PAGE_SCOPE");
   const leadMs=conditionalPageReviewLeadMs(scope,"CONDITIONAL_LATER_PAGE_SCOPE");
   const inventory=review.report?.status==="CONDITIONAL_SERVICE_IDENTITY_INVENTORY_NOT_PRE_ELIGIBLE"&&review.report.predictionTimingReviewed===false;
- const used=new Set(),drafts=new Set(review.privateFeatureDrafts.map(d=>d.flightInstanceId)),seen=new Set();
- if(drafts.size!==review.privateFeatureDrafts.length)hold("CONDITIONAL_LATER_PAGE_SCOPE");
+ const planningIds=conditionalLaterPlanningIds(review),used=new Set(),drafts=new Set(planningIds),seen=new Set();
+ if(drafts.size!==planningIds.length)hold("CONDITIONAL_LATER_PAGE_SCOPE");
  for(const entry of h.entries.filter(e=>e.lane==="LATER_PRE")){
   const bytes=current.index.getFrozen(entry.filePath);
   if(!Buffer.isBuffer(bytes)||hash(bytes)!==entry.fileSha256)hold("CONDITIONAL_LATER_CURRENT_REGISTRY_DRIFT");
@@ -537,7 +554,8 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
    "HELD_T24_CUSTODY_NOT_READY_STANDALONE_PATH_REMAINS_ELIGIBLE":"HELD_T24_CUSTODY_NOT_CONFIGURED_STANDALONE_PATH_REMAINS_ELIGIBLE";
   const conditionalT24Scope=x.conditionalT24Reviewer?.scope;
   const conditionalNeeded=Boolean(handoff.horizon==="T-24h"&&conditionalT24Scope&&actual.privateConditionalSourceReview?.privateFeatureDrafts.length);
-  const conditionalLaterNeeded=Boolean(handoff.horizon!=="T-24h"&&x.conditionalLaterReviewer&&actual.privateConditionalSourceReview?.privateFeatureDrafts.length);
+  const conditionalLaterCount=handoff.horizon!=="T-24h"?conditionalLaterPlanningIds(actual.privateConditionalSourceReview).length:0;
+  const conditionalLaterNeeded=Boolean(handoff.horizon!=="T-24h"&&x.conditionalLaterReviewer&&conditionalLaterCount);
   if(!nativeNeeded&&!conditionalNeeded&&!conditionalLaterNeeded)return {...report,sourceAuditOnly:true};
   // Prepare independent read-only inputs and establish the restricted reader
   // before taking the shared day publication lock. Optional archive reads and
@@ -677,7 +695,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
    report.conditionalReviewedCount=0;report.conditionalCommittedShardCount=0;report.conditionalHeldCount=0;
    report.conditionalStandaloneReceiptAcknowledgedCount=0;report.conditionalStandaloneReceiptDeferredCount=0;
    try{
-    const pages=Math.ceil(actual.privateConditionalSourceReview.privateFeatureDrafts.length/96);
+    const pages=Math.ceil(conditionalLaterCount/96);
     for(let i=0;i<pages;i++){
      failureStage="CONDITIONAL_LATER_REVIEW";
      const current=await readCurrent(reader,t,handoff.runDayIndex),ids=selectP6ConditionalLaterPage(actual,current,attempted);

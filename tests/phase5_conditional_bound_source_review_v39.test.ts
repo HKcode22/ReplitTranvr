@@ -22,7 +22,7 @@ import {verifyP5ConditionalQueuePacket} from "../server/lib/disruption/phase5Con
 import {verifyP5CdFrozenRoster,type P5CdFrozenRoster} from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
 import {readP5CdConditionalPreScope} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import type {P5Stage14SingleFlightPrePermit} from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
-import {prepareP5BoundConditionalServiceReview as prepare,readP5BoundConditionalServiceReview as read,readP5SignedConditionalServiceReview as readSigned,readP5ConditionalLaterIdentityInventory as readInventory,readP5ConditionalLaterCustodyIdentityPage as readCustodyInventory,matchP5ConditionalStage14Members as match} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
+import {prepareP5BoundConditionalServiceReview as prepare,readP5BoundConditionalServiceReview as read,readP5SignedConditionalServiceReview as readSigned,readP5ConditionalLaterIdentityInventory as readInventory,readP5ConditionalLaterCustodyIdentityPage as readCustodyInventory,readP5ConditionalLaterPlanningInventory as readPlanningInventory,matchP5ConditionalStage14Members as match} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
 const h=(c:string)=>c.repeat(64),t=(s:string)=>"2035-11-25T"+s+":00.000Z";
 function fixture(additionalDepartures:Record<string,unknown>[]=[]) {
  const manifest=createHash("sha256").update("synthetic manifest").digest("hex"),rights=createHash("sha256").update("synthetic rights review").digest("hex");
@@ -334,6 +334,25 @@ describe("source-bound conditional service preparation",()=>{
   expect(inventoryDb.calls.filter(sql=>sql.startsWith("SELECT clock_timestamp()"))).toHaveLength(4);
   expect(custodyDb.calls.at(-1)).toBe("COMMIT");
   expect(JSON.stringify(custodyPage)).not.toContain(second);
+  // Initial later SOURCE planning also avoids building all movement drafts
+  // before the original T24/standalone timing reference is authenticated.
+  const planningDb=makePool(),planning=await readPlanningInventory(planningDb.pool,input);
+  expect(planning.report.predictionTimingReviewed).toBe(false);
+  expect(planning.memberReview.privateReviewProposals).toEqual(inventoryFull.memberReview.privateReviewProposals);
+  expect(planning.privateFeatureDrafts).toHaveLength(0);
+  expect(planning.privatePermitReadbacks).toBeNull();
+  expect(planning.conditionalFeatureReview).toMatchObject({status:"CONDITIONAL_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS",predictionTimingReviewed:false,planningIdentityCount:inventoryFull.memberReview.privateReviewProposals.length,featureCompilationScope:"PLANNING_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN",featureDraftCount:0,actualPreIssued:false});
+  expect(planningDb.calls.filter(sql=>sql.startsWith("SELECT clock_timestamp()"))).toHaveLength(3);
+  expect(planningDb.calls.filter(sql=>sql.includes("SELECT r.raw_payload"))).toHaveLength(1);
+  expect(planningDb.calls.filter(sql=>sql.includes("FROM clean.flight_population"))).toHaveLength(1);
+  expect(planningDb.calls.at(-1)).toBe("COMMIT");
+  expect(JSON.stringify(planning)).not.toContain(second);
+  const invalidPlanning=makePool();
+  await expect(readPlanningInventory(invalidPlanning.pool,{...input,externalContentUseReviewSha256:"bad"})).rejects.toThrow("LATER_IDENTITY_INVENTORY_SCOPE");
+  expect(invalidPlanning.connects()).toBe(0);
+  const corruptPlanning=makePool(t("05:04"),true);
+  await expect(readPlanningInventory(corruptPlanning.pool,input)).rejects.toThrow("MEMBER_CUSTODY");
+  expect(corruptPlanning.calls.at(-1)).toBe("ROLLBACK");
   const corruptCustody=makePool(t("05:04"),true);
   await expect(readCustodyInventory(corruptCustody.pool,input,[first])).rejects.toThrow("MEMBER_CUSTODY");
   expect(corruptCustody.calls.at(-1)).toBe("ROLLBACK");

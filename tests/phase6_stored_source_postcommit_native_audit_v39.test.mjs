@@ -278,6 +278,24 @@ test("T069 conditional later uses separate day policy and exact current member d
   index:{redactedSummary:{runDayIndex:1,observedDbClockUtc:clock},privateParsedIndex:{runDayIndex:1,manifestSha256:hash,revision:2,entries:[source,later]},
    getFrozen:path=>path===sourcePath?raw:reg}};
  assert.deepEqual(selectP6ConditionalLaterPage(actual,current,new Set([ids[4]])),[ids[0]]);
+ // Actual identity inventory intentionally carries no feature drafts.
+ // Original T24 timing must still be independently reviewed; the changed
+ // reported schedule must not screen out these prospective identities.
+ const planningReview={report:{status:"CONDITIONAL_SERVICE_IDENTITY_INVENTORY_NOT_PRE_ELIGIBLE",predictionTimingReviewed:false},
+  privateFeatureDrafts:[],memberReview:{stage14MatchedMembershipCount:ids.length,
+   privateReviewProposals:actual.privateConditionalSourceReview.memberReview.privateReviewProposals.map(m=>({...m,forecastReferenceEvidence:"PENDING_T24_REVIEW"}))},
+  conditionalFeatureReview:{status:"CONDITIONAL_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS",predictionTimingReviewed:false,actualPreIssued:false,
+   providerCalls:0,databaseWrites:0,featureCompilationScope:"PLANNING_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN",featureDraftCount:0,planningIdentityCount:ids.length}};
+ const planning={...actual,privateConditionalSourceReview:planningReview};
+ assert.deepEqual(selectP6ConditionalLaterPage(planning,current,new Set([ids[4]])),[ids[2],ids[0],ids[3]]);
+ for(const altered of [{...planningReview,privateFeatureDrafts:[{flightInstanceId:ids[0]}]},
+  {...planningReview,conditionalFeatureReview:{...planningReview.conditionalFeatureReview,planningIdentityCount:1}},
+  {...planningReview,report:{...planningReview.report,predictionTimingReviewed:true}},
+  {...planningReview,conditionalFeatureReview:{...planningReview.conditionalFeatureReview,actualPreIssued:true}}])
+  assert.throws(()=>selectP6ConditionalLaterPage({...planning,privateConditionalSourceReview:altered},current),/CONDITIONAL_LATER_PAGE_SCOPE/);
+ const diag=p6NativeLaterReadbackDiagnostics({conditionalSourceReview:{featureReview:planningReview.conditionalFeatureReview,predictionTimingReviewed:false}},{reviewEntryCount:0},null,true);
+ assert.equal(diag.conditionalPlanningIdentityCount,ids.length);
+ assert.equal(diag.conditionalPublicationStatus,"CONDITIONAL_IDENTITIES_AWAIT_AUTHENTIC_T24_TIMING_REVIEW");
  const handoff={privateOriginalDossier:{runDayIndex:1,horizon:"T-6h",manifestSha256:hash,sourceDayRegistrySha256:sha(raw),entries:[]},privateSourceRegistryPath:sourcePath,privateSourceRegistryBytes:raw};
  const planned=planP6ConditionalLaterAppendScope(handoff,scope,current,{...x,conditionalLaterReviewer:reviewer},1,"2026-11-22T09:00:00.000Z");
  assert.equal(planned.scope.shardIndex,4);assert.equal(planned.scope.retentionNotAfterUtc,"2026-11-22T09:00:00.000Z");
