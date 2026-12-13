@@ -413,11 +413,16 @@ export async function readP6PostSourceQueryHints({sourcePool,trust,runDayIndex,q
  * Within each window prefer more recent horizons and rotate refreshes
  * across ticks so a missing/expired candidate cannot block valid others.
  */
-export function chooseP6NativePostWindowHints(hints,indexed,policy,clock){
+export function chooseP6NativePostWindowHints(hints,indexed,policy,clock,latestVerifiedClock=clock){
  if(!Array.isArray(hints)||hints.length>1536||!Array.isArray(indexed)||indexed.length>4096||
     !Number.isSafeInteger(policy?.followupAfterPartitionEndSeconds)||!Number.isSafeInteger(policy?.dispatchWindowSeconds))
   hold("POST_HINT_SELECTION_BOUND");
- const now=utc(clock),key=x=>[x.airportIcao,x.fromUtc,x.toUtc].join("|"),used=new Set(indexed.map(key)),groups=new Map();
+ // Reuse the newest already-verified SOURCE metadata clock rather
+ // than spend a scarce planning slot using the tick's older start time.
+ // The existing 120-second scan bound is unchanged; no extra DB read.
+ const initial=utc(clock),now=utc(latestVerifiedClock);
+ if(now<initial||now-initial>120000)hold("POST_SCHEDULER_SCAN_CLOCK_DRIFT");
+ const key=x=>[x.airportIcao,x.fromUtc,x.toUtc].join("|"),used=new Set(indexed.map(key)),groups=new Map();
  let late=0,notYet=0,already=0,crossUtc=0,sourceLifetimeInsufficient=0,signedDayLifetimeInsufficient=0;
  for(const h of hints){
   if(!h||!H.test(h.queryDigestSha256??"")||!["T-24h","T-6h","T-90m"].includes(h.horizon)||
@@ -463,7 +468,7 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
  if(at<utc(p.validFromUtc)||at>=utc(p.validUntilUtc)||!Array.isArray(runDayIndices)||runDayIndices.length>4||
     new Set(runDayIndices).size!==runDayIndices.length||runDayIndices.some(x=>!Number.isSafeInteger(x)||x<1||x>31))
   hold("POST_SCHEDULER_DAY_SCOPE");
- const hints=[],indexed=[],missingDayIndices=[];let missingDays=0,conditionalT6QueryHintCount=0,conditionalT6SnapshotHintCount=0;
+ const hints=[],indexed=[],missingDayIndices=[];let missingDays=0,conditionalT6QueryHintCount=0,conditionalT6SnapshotHintCount=0,latestVerifiedAt=at;
  for(const n of runDayIndices){
   let x;try{x=await current(readerClient,trust,n);}
   catch(e){if(e?.message==="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"){missingDays++;missingDayIndices.push(n);continue;}throw e;}
@@ -489,8 +494,10 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
   }
   if(digests.size){
    const read=await readP6PostSourceQueryHints({sourcePool,trust,runDayIndex:n,queryDigests:[...digests],frameSha256:p.reviewedFrameSha256});
-   if(utc(read.observedDbClockUtc)<at||utc(read.observedDbClockUtc)-at>120000)
+   const sourceAt=utc(read.observedDbClockUtc);
+   if(sourceAt<at||sourceAt-at>120000)
     hold("POST_SCHEDULER_SCAN_CLOCK_DRIFT");
+   latestVerifiedAt=Math.max(latestVerifiedAt,sourceAt);
    // These bounds come from the SAME authenticated current index, not from
    // a new caller-supplied lifetime or relaxed policy. Final publication
    // still rereads the current index, original and exact anchor.
@@ -499,7 +506,7 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
    conditionalT6SnapshotHintCount+=read.conditionalT6SnapshotHintCount;
   }
  }
- const out=chooseP6NativePostWindowHints(hints,indexed,p,clock);
+ const out=chooseP6NativePostWindowHints(hints,indexed,p,clock,iso(latestVerifiedAt));
  return Object.freeze(Object.defineProperty({...out,missingDays,missingDayIndices:Object.freeze(missingDayIndices),conditionalT6QueryHintCount,conditionalT6SnapshotHintCount},"privateWindows",{value:out.privateWindows}));
 }
 

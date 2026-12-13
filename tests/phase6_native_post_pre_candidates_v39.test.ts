@@ -410,6 +410,31 @@ describe("bounded actual PRE metadata scheduler",()=>{
    expect(()=>chooseP6NativePostWindowHints([{...viable,[k]:undefined}],[],policy,at)).toThrow("INVALID_UTC");
   }
  });
+ it("F042/F033 W068/H068 W076/H076 T252/T253: a fresh verified scan clock frees bounded slots from elapsed peers",async()=>{
+  // Four earlier windows were just eligible at tick start; at the
+  // subsequent authenticated source read, they reach the exact existing
+  // two-minute prepublication margin. The fifth still-live window must
+  // reach the real bounded tick instead of being deferred by stale hints.
+  const initial="2027-02-10T12:27:59.999Z",fresh="2027-02-10T12:28:00.000Z";
+  const early=["WSSS","YSSY","KJFK","KSFO"].map((airport,i)=>hint(i+1,"T-6h",airport));
+  const viable={...hint(5,"T-6h","KLAX"),toUtc:"2027-02-10T12:15:00.000Z"};
+  const hints=[...early,viable],old=chooseP6NativePostWindowHints(hints,[],policy,initial);
+  expect(old.dueWindowCount).toBe(5);expect(old.deferredWindowCount).toBe(1);
+  expect(old.privateWindows.flatMap((x:any)=>x.hints).some((x:any)=>x.queryDigestSha256===viable.queryDigestSha256)).toBe(false);
+  const scan=chooseP6NativePostWindowHints(hints,[],policy,initial,fresh);
+  expect(scan).toMatchObject({dueWindowCount:1,deferredWindowCount:0,late:4,providerCalls:0,phase6PaidGo:false});
+  const attempted:string[]=[];
+  const result=await executeP6PostProducerTick(scan,async(h:any)=>{
+   attempted.push(h.queryDigestSha256);
+   return {status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST",providerCalls:0,phase6PaidGo:false};
+  });
+  expect(attempted).toEqual([viable.queryDigestSha256]);
+  expect(result).toMatchObject({attemptedQueries:1,noEligible:1,verified:0,providerCalls:0,phase6PaidGo:false});
+  // No clock widening or stale/forged time may grant a planning slot.
+  for(const invalid of ["2027-02-10T12:27:59.998Z","2027-02-10T12:30:00.000Z","invalid"])
+   expect(()=>chooseP6NativePostWindowHints(hints,[],policy,initial,invalid)).toThrow(/CLOCK_DRIFT|INVALID_UTC/);
+  expect(chooseP6NativePostWindowHints(hints,[],policy,initial,"2027-02-10T12:29:59.999Z").late).toBe(4);
+ });
  it("unknown writer error aborts tick with no automatic retry, STOP gate requires approval before DB",async()=>{
   const scan=chooseP6NativePostWindowHints([hint(1),hint(2,"T-90m")],[],policy,at);let calls=0;
   await expect(executeP6PostProducerTick(scan,async()=>{calls++;throw Error("UNKNOWN_COMMIT");})).rejects.toThrow("UNKNOWN_COMMIT");
