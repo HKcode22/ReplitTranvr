@@ -136,9 +136,10 @@ test("C008/I244/T241: one positively expired match cannot discard live peer; sha
    assert.equal(out.expiredBeforeCommit,1);assert.equal(out.candidateRowsVerified,undefined);
    assert.equal(submitted.length,1);assert.deepEqual(verified,mode==="wrong-count"?[]:[1]);
   }else{
-   assert.equal(out.status,"ADSB_MATCH_EXPIRED_OR_STOP_NO_REPLAY");
+   assert.equal(out.status,mode==="all"?"ADSB_ALL_MATCHES_ELAPSED_NO_COMMIT_NO_REPLAY":"ADSB_MATCH_EXPIRED_OR_STOP_NO_REPLAY");
    assert.equal(submitted.length,0);assert.deepEqual(verified,[]);
-   if(mode==="all")assert.equal(out.expiredBeforeCommit,2);
+   if(mode==="all"){assert.equal(out.expiredBeforeCommit,2);assert.equal(out.candidateRowsVerified,undefined);}
+   else assert.equal(out.expiredBeforeCommit,undefined);
   }
   assert.ok(!JSON.stringify(out).includes(second.icao24Hex));
  }
