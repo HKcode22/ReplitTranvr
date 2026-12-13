@@ -125,6 +125,7 @@ describe("Phase5 original SOURCE parent: signed day epoch and actual DB due meta
   const r=reviewP6PrivateDaySourceDueParentNoDispatch(f.input());
   expect(r.redactedSummary.candidateCount).toBe(4);
   expect(r.redactedSummary.eligibleDueUnsubmitted).toBe(5);
+  expect(r.redactedSummary.eligibleDueDayCount).toBe(2);
   expect(r.redactedSummary.deferredDueCount).toBe(1);
   const selected=(r as any).privateChildProposals as Array<{
    queryDigestSha256:string
@@ -159,6 +160,7 @@ describe("Phase5 original SOURCE parent: signed day epoch and actual DB due meta
   const x=reviewP6PrivateDaySourceDueParentNoDispatch(f.input());
   expect(x.redactedSummary.signedQueriesNotVisibleInBoundedQueueWindow).toBe(1);
   expect(x.redactedSummary.candidateCount).toBe(3);
+  expect(x.redactedSummary.eligibleDueDayCount).toBe(2);
   expect(x.redactedSummary.phase6PaidGo).toBe(false);
  });
  it("does not dispatch and counts missed/censored and future/prearmed source",()=>{
@@ -169,6 +171,17 @@ describe("Phase5 original SOURCE parent: signed day epoch and actual DB due meta
   expect(x.redactedSummary.missedOrStoppedCensored).toBe(1);
   expect(x.redactedSummary.notYetDueOrPrearmed).toBe(1);
   expect(x.redactedSummary.candidateCount).toBe(2);
+ });
+ it("counts only genuinely eligible unsubmitted days, before selection",()=>{
+  const f=fixture();f.history.total_count=0;f.history.workflow_runs=[];
+  // One eligible signed day remains; a reviewed day with only elapsed
+  // or previously submitted queries is not capacity evidence.
+  for(const row of f.sourceObserver.candidates.filter(x=>x.runDayIndex===2))
+   row.status="MISSED_DISPATCH_CUTOFF_NO_BACKFILL";
+  const r=reviewP6PrivateDaySourceDueParentNoDispatch({...f.input(),storedCapacityProfile:true});
+  expect(r.redactedSummary.studyDayCount).toBe(2);
+  expect(r.redactedSummary.eligibleDueDayCount).toBe(1);
+  expect(r.redactedSummary.eligibleDueUnsubmitted).toBe(3);
  });
  it("fails closed on incomplete GH run history including an already failed original request",()=>{
   const f=fixture();

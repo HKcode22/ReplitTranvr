@@ -169,18 +169,31 @@ export async function runP6StoredSourceDispatcher(env,options={}){
    if(digests.has(p.query_digest))fail("DUPLICATE_PROPOSAL");
    digests.add(p.query_digest);
   }
-  // Only the exact sealed input proposals, already validated above, can
-  // establish a two-day overlap. Missing/unavailable day evidence, a loose
-  // environment flag, or historical active count cannot expand capacity.
+  // Use the existing authenticated observer's full eligible denominator,
+  // not merely the deadline-first eight selected proposals. The complete
+  // signed day/queue/history validation already happened before slicing.
+  // Missing counters can never enlarge the older exact proposal-day scope.
   const proposalDays=new Set(proposals.map(p=>p.run_day_index));
   if(proposalDays.size>2)fail("MORE_THAN_TWO_SIGNED_DUE_DAYS");
-  if(proposalDays.size===2)inFlightCap=CAP.overlapInFlightCap;
+  let eligibleDays=proposalDays.size;
+  if(pl.eligibleDueDayCount!==undefined){
+   const d=pl.eligibleDueDayCount,total=pl.eligibleDueUnsubmitted,deferred=pl.deferredDueCount,reviewed=pl.studyDayCount;
+   if(!Number.isSafeInteger(d)||d<proposalDays.size||d>2||
+      !Number.isSafeInteger(reviewed)||reviewed<d||reviewed>2||reviewed+unavailableDays>2||
+      !Number.isSafeInteger(total)||total<d||total>700||
+      !Number.isSafeInteger(deferred)||deferred<d-proposalDays.size||
+      total!==proposals.length+deferred||
+      (total===0)!==(d===0)|| (d===0)!==(proposals.length===0))
+    fail("SIGNED_DUE_DAY_DENOMINATOR_DRIFT");
+   eligibleDays=d;
+  }
+  if(eligibleDays===2)inFlightCap=CAP.overlapInFlightCap;
   historyClock=Date.parse(pl.observedSourceDatabaseClockUtc);
   if(!Number.isFinite(historyClock)||Math.abs(now()-historyClock)>120000)fail("OBSERVED_DB_CLOCK_STALE");
   // Counts are observational metadata; do not turn omitted old-fixture
   // counters into zero or treat a submitted child as successful collection.
   const count=k=>Number.isSafeInteger(pl[k])&&pl[k]>=0&&pl[k]<=700?pl[k]:null;
-  const observationEvidence={eligibleDueUnsubmitted:count("eligibleDueUnsubmitted"),alreadySubmittedGitHubChildren:count("alreadySubmittedGitHubChildren"),
+  const observationEvidence={eligibleDueUnsubmitted:count("eligibleDueUnsubmitted"),eligibleDueDayCount:eligibleDays,alreadySubmittedGitHubChildren:count("alreadySubmittedGitHubChildren"),
    deferredDueCount:count("deferredDueCount"),missedOrStoppedCensored:count("missedOrStoppedCensored")};
   if(!proposals.length)return summary("NO_SIGNED_DUE_CHILD_NO_DISPATCH",{
    acknowledgedGithubChildCount:0,unavailableSelectedDayCount:unavailableDays,

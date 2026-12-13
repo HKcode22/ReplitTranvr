@@ -293,6 +293,10 @@ export function reviewP6PrivateDaySourceDueParentNoDispatch({
   missedOrStoppedCensored:missedOrStopped,
   notYetDueOrPrearmed:notYetDue,
   eligibleDueUnsubmitted:activeDue,
+  // Count only exact signed, due, unsubmitted candidates, BEFORE the
+  // eight-child slice. The selected prefix can contain only one day
+  // despite a genuinely live second-day queue behind it.
+  eligibleDueDayCount:new Set(dueCandidates.map(x=>x.runDayIndex)).size,
   candidateCount:candidates.length,
   deferredDueCount:deferredDue,
   originalChildStillMustVerifyIndividualSignedPacket:true,

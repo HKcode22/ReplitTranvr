@@ -168,6 +168,24 @@ test("T057 W063/H063: two authenticated proposal days can use bounded overlap ca
  assert.equal(held.status,"HOLD_PRE_DISPATCH_NO_POST");assert.equal(invalid.posts.length,0);assert.equal(invalid.calls.length,0);
 });
 
+test("W063/H063 T057: deadline-first single-day prefix retains authenticated deferred second-day capacity",async()=>{
+ const f=fixture();
+ const inputs=[...f.inputs,...f.inputs.map((p,i)=>({...p,query_digest:H(String(i+1))}))];
+ const full={studyDayCount:2,eligibleDueDayCount:2,eligibleDueUnsubmitted:12,deferredDueCount:4};
+ const plan=fields=>Object.defineProperty({...f.planned,candidateCount:8,...fields},"privateStoredChildInputProposals",{value:inputs});
+ const active=Array.from({length:32},(_,i)=>f.run(100+i,"in_progress","P5 SOURCE "+H("9")));
+ const m=f.mock({children:active}),out=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan(full),fetchImpl:m.fetchImpl});
+ assert.equal(out.inFlightCap,48);assert.equal(out.acknowledgedGithubChildCount,8);assert.equal(out.eligibleDueDayCount,2);
+ const ordinary=f.mock({children:active});
+ const single=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan({...full,eligibleDueDayCount:1}),fetchImpl:ordinary.fetchImpl});
+ assert.equal(single.inFlightCap,24);assert.equal(ordinary.posts.length,0);
+ for(const patch of [{studyDayCount:1},{eligibleDueDayCount:3},{eligibleDueUnsubmitted:8},{deferredDueCount:0},{unavailableSelectedDayCount:1},{eligibleDueDayCount:0}]){
+  const mock=f.mock({children:active});
+  const held=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan({...full,...patch}),fetchImpl:mock.fetchImpl});
+  assert.equal(held.status,"HOLD_PRE_DISPATCH_NO_POST");assert.equal(mock.posts.length,0);assert.equal(mock.calls.length,0);
+ }
+});
+
 test("exact explicit SOURCE parent route preserves both trigger histories and original release gates",async()=>{
  const f=fixture(),manual={...f.env,GITHUB_EVENT_NAME:"workflow_dispatch",P6_CURRENT_PARENT_DISPATCH_CONFIRM:"RUN_CURRENT_SIGNED_SOURCE_PARENT"};
  assert.doesNotThrow(()=>admitP6StoredSourceDispatcher(manual));
