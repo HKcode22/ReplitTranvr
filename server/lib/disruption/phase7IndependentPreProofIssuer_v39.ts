@@ -161,7 +161,18 @@ export function createPhase7IndependentPreProofPort(d:Settings){
     const at=await reader.readDatabaseClockUtc();
     for(let i=0;i<permits.length;i++)wires.set(keys[i],await one(permits[i],prepared.get(keys[i])!,at));
     const end=clock(await reader.readDatabaseClockUtc());
-    if(end<clock(at)||permits.some(p=>clock(p.selectedTNativeUtc)-horizonMs[p.horizon]<=end+900000))hold("PAGE_COMPLETION_CLOCK");
+    // Every wire was issued against the genuine shared page clock above
+    // with the existing strict lead and exact lane evidence. Conditional
+    // publication independently authenticates the complete wire set and
+    // censors elapsed lead at its own fresh database clock before signing
+    // any PRE registry. Do not discard live siblings merely because a
+    // proof already issued prospectively lost lead during completion.
+    // All returned wires must still be live; native exact-page completion
+    // retains the original strict lead contract. No late proof issuance,
+    // changed cutoff, partial wire set, or extended private retention.
+    const conditional=permits.every(p=>p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE");
+    const completionLead=conditional?0:900000;
+    if(end<clock(at)||permits.some(p=>clock(p.selectedTNativeUtc)-horizonMs[p.horizon]<=end+completionLead))hold("PAGE_COMPLETION_CLOCK");
    }else{
     // Legacy single evidence reader remains available for exact individual
     // use; autonomous production supplies the independent page port.
