@@ -329,3 +329,16 @@ it("F015/F034/F041 W067/H067 I254/T251 I258/T255: exact retention refusal and SQ
    expect(retentionRuntimeDiagnostic(stage,Object.assign(new Error("private-secret"),{code}))).toEqual({stage,category,commitOutcomeInferred:false,replayAuthorized:false});
  expect(retentionRuntimeDiagnostic("private-stage",new Error("private-secret"))).toEqual({stage:"UNKNOWN_STAGE",category:"UNCLASSIFIED_REDACTED",commitOutcomeInferred:false,replayAuthorized:false});
 });
+
+
+it("F015 W067/H067 T251/T255: forty hard-due primary rows require full acknowledged accounting before independent private continuation",()=>{
+ const before={schema:"v39.phase5.primary-fids-expiry-status.v1",observedAtUtc:"2026-12-13T11:01:25.000Z",liveOriginals:44,eligibleOriginals:40,hardDueOriginals:40,eligibleNextHour:4,hardDueNextHour:0,unboundLiveOriginals:0,markedExpiredPayloadPresent:0,unlinkedUnexpiredPopulation:0,unexpiredPopulationWithoutLiveOriginal:0,deletionStopUnresolved:false,providerCalls:0,databaseWrites:0,backupOrPitrVerified:false,completeRetentionDeploymentVerified:false,phase6PaidGo:false};
+ const after={...before,observedAtUtc:"2026-12-13T11:01:28.000Z",liveOriginals:4,eligibleOriginals:0,hardDueOriginals:0};
+ const batch=(i:number,count:number,remaining:number)=>({runId:"P5-PRIMARY-FIDS-SWEEP-00000000-0000-4000-8000-00000000000"+i,originalsCleared:count,populationCleared:count,tombstones:count*2,remainingEligibleAtCutoff:remaining,remainingHardDueAtCutoff:remaining,earliestClearedHardDeadlineUtc:count?"2026-12-13T11:00:00.000Z":null,commitAck:true,independentReadback:true,readbackObservedAtUtc:"2026-12-13T11:01:2"+(5+i)+".000Z",deadlineEvidenceHold:count>0});
+ const a=batch(1,32,8),b=batch(2,8,0),empty=batch(3,0,0),r={status:"PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED",before,after,receipts:[a,b,empty],deadlineEvidenceHold:true,distinctDbActorsVerified:true,providerCalls:0,phase6PaidGo:false,databaseWritesPossible:true};
+ const accepted={primaryHold:true,allowPrivate:true,historicalDeadlineHoldRetained:true};
+ const refused={primaryHold:true,allowPrivate:false,historicalDeadlineHoldRetained:false};
+ expect(classifyP5PrimaryExpiryContinuation(r)).toEqual(accepted);
+ expect(classifyP5PrimaryExpiryContinuation({...r,receipts:[a,b],after:{...after,observedAtUtc:b.readbackObservedAtUtc}})).toEqual(accepted);
+ for(const changed of [{...r,receipts:[a,empty]},{...r,receipts:[empty,a,b]},{...r,receipts:[a,b,{...empty,commitAck:false}]},{...r,receipts:[a,b,{...empty,independentReadback:false}]},{...r,receipts:[a,b,{...empty,remainingEligibleAtCutoff:1}]},{...r,receipts:[a,b,{...empty,readbackObservedAtUtc:b.readbackObservedAtUtc}]},{...r,receipts:[a,b,{...empty,deadlineEvidenceHold:true}]},{...r,after:{...after,liveOriginals:3}},{...r,after:{...after,deletionStopUnresolved:true}}])expect(classifyP5PrimaryExpiryContinuation(changed)).toEqual(refused);
+});

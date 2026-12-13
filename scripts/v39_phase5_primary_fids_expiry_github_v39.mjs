@@ -378,20 +378,42 @@ export function classifyP5PrimaryExpiryContinuation(result){
  const historicalDeadlineHold=before.hardDueOriginals>0||result.deadlineEvidenceHold===true;
  const primaryHold=Boolean(liveHold||historicalDeadlineHold);
  const receipts=result.receipts;
+ // Match independent recovery accounting before admitting the distinct
+ // private scope. A zero batch is not deletion evidence: accept it only
+ // after the original eligible inventory was independently accounted for.
+ function reconciled(){
+  if(!Array.isArray(receipts)||receipts.length<1||receipts.length>MAX_BATCHES||
+     before.unboundLiveOriginals!==0||after.unboundLiveOriginals!==0)return false;
+  const seen=new Set();let cleared=0,remaining=before.eligibleOriginals,
+   previous=Date.parse(before.observedAtUtc),priorEmpty=false,late=before.hardDueOriginals>0;
+  const final=Date.parse(after.observedAtUtc);
+  for(const x of receipts){
+   const at=Date.parse(x?.readbackObservedAtUtc);
+   if(!RUN.test(x?.runId??"")||seen.has(x.runId)||x.commitAck!==true||x.independentReadback!==true||
+      !n(x.originalsCleared)||x.originalsCleared>BATCH||!n(x.populationCleared)||
+      x.tombstones!==x.originalsCleared+x.populationCleared||
+      !n(x.remainingEligibleAtCutoff)||!n(x.remainingHardDueAtCutoff)||
+      x.remainingHardDueAtCutoff>x.remainingEligibleAtCutoff||
+      remaining>x.originalsCleared+x.remainingEligibleAtCutoff||
+      !Number.isFinite(at)||at<previous||at>final||typeof x.deadlineEvidenceHold!=="boolean"||
+      (x.remainingHardDueAtCutoff>0&&x.deadlineEvidenceHold!==true))return false;
+   const empty=x.originalsCleared===0;
+   if(empty){
+    if(cleared===0||cleared<before.eligibleOriginals||remaining!==0||priorEmpty||at<=previous||
+       x.populationCleared!==0||x.tombstones!==0||x.remainingEligibleAtCutoff!==0||
+       x.remainingHardDueAtCutoff!==0||x.earliestClearedHardDeadlineUtc!==null||
+       (x===receipts.at(-1)&&x.deadlineEvidenceHold))return false;
+   }else if(priorEmpty&&at<=previous)return false;
+   seen.add(x.runId);cleared+=x.originalsCleared;remaining=x.remainingEligibleAtCutoff;
+   previous=at;priorEmpty=empty;late||=x.deadlineEvidenceHold;
+  }
+  return cleared>0&&cleared>=before.eligibleOriginals&&before.liveOriginals-cleared===after.liveOriginals&&
+   remaining===0&&receipts.at(-1).remainingHardDueAtCutoff===0&&previous===final&&
+   result.deadlineEvidenceHold===late;
+ }
  const verifiedCleanup=!verifyOnly&&historicalDeadlineHold&&!liveHold&&
   result.distinctDbActorsVerified===true&&result.providerCalls===0&&
-  result.phase6PaidGo===false&&result.databaseWritesPossible===true&&
-  Array.isArray(receipts)&&receipts.length>=1&&receipts.length<=MAX_BATCHES&&
-  new Set(receipts.map(x=>x?.runId)).size===receipts.length&&
-  receipts.every(x=>RUN.test(x?.runId??"")&&x.commitAck===true&&x.independentReadback===true&&
-   n(x.originalsCleared)&&x.originalsCleared>0&&x.originalsCleared<=BATCH&&
-   n(x.populationCleared)&&x.tombstones===x.originalsCleared+x.populationCleared&&
-   n(x.remainingEligibleAtCutoff)&&n(x.remainingHardDueAtCutoff)&&
-   x.remainingHardDueAtCutoff<=x.remainingEligibleAtCutoff&&
-   Number.isFinite(Date.parse(x.readbackObservedAtUtc))&&
-   Date.parse(x.readbackObservedAtUtc)>=Date.parse(before.observedAtUtc)&&
-   Date.parse(x.readbackObservedAtUtc)<=Date.parse(after.observedAtUtc)&&
-   typeof x.deadlineEvidenceHold==="boolean");
+  result.phase6PaidGo===false&&result.databaseWritesPossible===true&&reconciled();
  return {primaryHold,allowPrivate:!primaryHold||verifiedCleanup,
   historicalDeadlineHoldRetained:primaryHold&&verifiedCleanup};
 }
