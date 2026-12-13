@@ -544,8 +544,9 @@ describe("T033 exact signed SOURCE instruction transport (no raw or reader crede
    const result=await readP6ConditionalLaterReviewInstructionProof({readerClient:{},trust:args.trust,selector:args.selector,policy:args.policy,
     anchor,expectedSourceRunId:args.expectedSourceRunId,expectedLaterHorizon:"T-6h"});
    expect(result.privateProof).toEqual(proof);
-   expect(reads).toEqual(["EXACT_DAY","CURRENT_DAY","SOURCE_QUERY"]);
-   expect(hydrate).toHaveBeenCalledTimes(2);expect(packet).toHaveBeenCalledTimes(1);
+   expect(reads).toEqual(["CURRENT_DAY","SOURCE_QUERY"]);
+   expect(hydrate).toHaveBeenCalledTimes(1);expect(packet).toHaveBeenCalledTimes(1);
+   expect(hydrate.mock.calls[0][0].scope.requireCurrentRevisionForPlanning).toBe(true);
    expect(JSON.stringify(result)).not.toContain("queryBase64");
   }finally{read.mockRestore();hydrate.mockRestore();packet.mockRestore();}
  });
@@ -576,10 +577,10 @@ describe("T037 concurrent append while authenticating current SOURCE snapshot",(
   };
   const second=make(2),third=make(3),changed=make(3,true);
   const state={originalReads:0,currentReads:0,planningHydrations:0};
-  const run=(errors:string[],last=third)=>readP6CurrentCommittedSourceSnapshot({readerClient:{},trust:f.trust,selector:f.selector},{
+  const run=(errors:string[],last=third,first=second)=>readP6CurrentCommittedSourceSnapshot({readerClient:{},trust:f.trust,selector:f.selector},{
    read:async (arg:any)=>{
     const isOriginal=arg.selector.kind==="EXACT_DAY";
-    const value=isOriginal?{index:f.index,selector:f.selector}:++state.currentReads===1?second:last;
+    const value=isOriginal?{index:f.index,selector:f.selector}:++state.currentReads===1?first:last;
     if(isOriginal){state.originalReads++;expect(arg.selector.indexSha256).toBe(f.selector.indexSha256)}
     return {pins:{expectedIndexRevision:value.selector.indexRevision,expectedIndexSha256:value.selector.indexSha256},wire:value.index};
    },
@@ -595,6 +596,14 @@ describe("T037 concurrent append while authenticating current SOURCE snapshot",(
   expect(r.selector).toEqual(x.third.selector);
   expect(r.selected.q.expectedPacketSha256).toBe(h(x.f.receipt.privateBytes));
   expect(x.state).toEqual({originalReads:1,currentReads:2,planningHydrations:2});
+ });
+ it("F026/S008: unchanged current revision needs no duplicate historical read; a real append race restores exact historical verification",async()=>{
+  const same=setup(),first={index:same.f.index,selector:same.f.selector};
+  expect((await same.run([],first,first)).selector).toEqual(same.f.selector);
+  expect(same.state).toEqual({originalReads:0,currentReads:1,planningHydrations:1});
+  const race=setup(),original={index:race.f.index,selector:race.f.selector};
+  expect((await race.run([stale],race.third,original)).selector).toEqual(race.third.selector);
+  expect(race.state).toEqual({originalReads:1,currentReads:2,planningHydrations:2});
  });
  it("never retries integrity or expired-source errors; three stale reads are the strict bound",async()=>{
   for(const e of ["HOLD_P6_DAY_EPOCH_FULL_REGISTRY_REGISTRY_SHA_DAY_KIND_RIGHTS_OR_RETENTION_DRIFT","HOLD_P6_DAY_EPOCH_FULL_REGISTRY_DAY_INDEX_EXPIRED_BETWEEN_READS"]){

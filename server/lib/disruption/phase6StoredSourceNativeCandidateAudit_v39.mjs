@@ -326,22 +326,30 @@ async function readP6CurrentCommittedSourceSnapshots({readerClient,trust,selecto
  const load=(review,requireCurrentRevisionForPlanning)=>ports.hydrate({
   client:readerClient,pins:review.pins,wire:review.wire,publicKeyPem:review.publicKeyPem,
   scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning}});
- const original=await ports.read({client:readerClient,trust,scope,
-  selector:{kind:"EXACT_DAY",runDayIndex:selector.runDayIndex,indexRevision:selector.indexRevision,indexSha256:selector.indexSha256}});
- const previous=await load(original,false);
+ // When the actual current signed head is exactly the original selector,
+ // one current-required authenticated hydration is both observations.
+ // Only an advanced revision needs a separate historical anchor.
+ let original,previous;
  for(let attempt=1;attempt<=3;attempt++){
   const current=await ports.read({client:readerClient,trust,scope,
    selector:{kind:"CURRENT_DAY",runDayIndex:selector.runDayIndex}});
   const now={...selector,indexRevision:current.pins.expectedIndexRevision,indexSha256:current.pins.expectedIndexSha256};
   if(!checkSelector(now)||now.indexRevision<selector.indexRevision||
      (now.indexRevision===selector.indexRevision&&now.indexSha256!==selector.indexSha256))fail("REVISION_ROLLBACK");
+  const same=now.indexRevision===selector.indexRevision;
+  if(!same&&!original){
+   original=await ports.read({client:readerClient,trust,scope,
+    selector:{kind:"EXACT_DAY",runDayIndex:selector.runDayIndex,indexRevision:selector.indexRevision,indexSha256:selector.indexSha256}});
+   previous=await load(original,false);
+  }
   let latest;
   try{latest=await load(current,true);}catch(e){
    if(e?.message!==STALE_CURRENT||attempt===3)throw e;
    continue;
   }
-  const selected=assertP6SameCommittedSourceAcrossRevisions(previous,latest,selector,now,trust);
-  return {original:{review:original,index:previous},
+  const selected=same?selectP6CommittedNativeSourceQuery(latest,selector,trust):
+   assertP6SameCommittedSourceAcrossRevisions(previous,latest,selector,now,trust);
+  return {original:{review:same?current:original,index:same?latest:previous},
    current:Object.freeze({selector:Object.freeze(now),index:latest,selected})};
  }
  fail("CURRENT_SOURCE_SNAPSHOT_UNAVAILABLE");

@@ -4,7 +4,11 @@ const {join}=require("node:path");
 const {Client}=createRequire(join(process.cwd(),"package.json"))("pg");
 async function main(){
  if(!process.env.DATABASE_URL||process.env.NODE_TLS_REJECT_UNAUTHORIZED==="0")throw Error("DB_OR_TLS");
- const url=new URL(process.env.DATABASE_URL);url.searchParams.set("sslmode","verify-full");
+ const url=new URL(process.env.DATABASE_URL);
+ if(!["postgres:","postgresql:"].includes(url.protocol)||!url.hostname.endsWith(".neon.tech")||
+   url.pathname!=="/neondb"||decodeURIComponent(url.username)!=="neondb_owner"||url.hash||
+   (url.port!==""&&url.port!=="5432")||[...url.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k)))throw Error("DB_SCOPE");
+ url.searchParams.set("sslmode","verify-full");
  const c=new Client({connectionString:url.toString(),connectionTimeoutMillis:8000,query_timeout:35000});
  let stage="DB_IDENTITY";
  try{
@@ -81,6 +85,69 @@ async function main(){
     WHERE q.manifest_sha256=$1
     GROUP BY 1,2 ORDER BY 1,2`,[m]);
   console.log(JSON.stringify({status:"P6_RECENT_DATABASE_ADDITIONS_READONLY",at:g.at,rows:recent.rows,creationTimeIsNotIndependentCommitProof:true,windowsOverlapNotAdditive:true,providerCalls:0,databaseWrites:0}));
+  stage="SOURCE_TO_PRE_FUNNEL_AND_LATENCY";
+  // One prepared query per input row; aggregate PRE tasks BEFORE joining
+  // them back to the query denominator. No individual identities or raw
+  // provider content leave the database. Counts are not scientific approval.
+  const funnel=await c.query(`
+   WITH x AS MATERIALIZED (
+    SELECT q.query_digest,q.run_day_index,q.horizon,q.slot_id,q.airport_icao,q.planned_dispatch_utc,q.hard_latest_dispatch_utc,
+     a.committed_at_utc reserved_at,b.population_query_id,b.response_hash,b.bound_at_utc,b.normalized_members_count,
+     b.source_expires_at_utc
+    FROM clean.phase5_fids_allowed_query_v39 q
+    LEFT JOIN clean.phase5_fids_physical_attempt_v39 a USING(manifest_sha256,query_digest)
+    LEFT JOIN clean.phase5_fids_original_binding_v39 b USING(manifest_sha256,query_digest)
+    WHERE q.manifest_sha256=$1 AND q.planned_dispatch_utc>=transaction_timestamp()-interval '120 hours'
+     AND q.planned_dispatch_utc<=transaction_timestamp()
+   ), task_counts AS (
+    SELECT x.query_digest,count(t.task_id)::int tasks,
+     count(t.task_id) FILTER(WHERE t.state='MISSED')::int missed,
+     count(t.task_id) FILTER(WHERE t.state='QUARANTINED')::int quarantined,
+     count(t.task_id) FILTER(WHERE t.state IN ('READY','CLAIMED','WRITE_STARTED_UNKNOWN') AND t.prediction_cutoff_utc<=transaction_timestamp())::int elapsed_unsettled,
+     count(t.task_id) FILTER(WHERE t.state='VERIFIED_ON_TIME' AND s.id IS NOT NULL AND s.created_at<s.prediction_cutoff_utc AND s.prediction_state='PRE_DEPARTURE')::int verified_cutoff_safe,
+     min(extract(epoch FROM (t.prediction_cutoff_utc-t.created_at_utc)))::int min_enrollment_margin_seconds,
+     (min(extract(epoch FROM (s.prediction_cutoff_utc-s.created_at))) FILTER(WHERE t.state='VERIFIED_ON_TIME' AND s.id IS NOT NULL))::int min_verified_creation_margin_seconds
+    FROM x JOIN clean.phase5_cd_pre_task_v39 t ON t.manifest_sha256=$1
+      AND t.horizon=x.horizon AND t.source_population_query_id=x.population_query_id::text AND t.source_response_sha256=x.response_hash
+    LEFT JOIN clean.flight_snapshots s ON s.id=t.verified_snapshot_id AND s.horizon=t.horizon
+      AND s.flight_instance_id=t.flight_instance_id AND s.population_query_id=x.population_query_id::text AND s.fids_response_hash=x.response_hash
+    GROUP BY x.query_digest
+   )
+   SELECT (x.planned_dispatch_utc AT TIME ZONE 'America/Los_Angeles')::date dispatch_date_pacific,
+    x.run_day_index,x.horizon,x.slot_id,x.airport_icao,count(*)::int prepared_due,
+    count(*) FILTER(WHERE x.reserved_at IS NOT NULL)::int reserved,
+    count(*) FILTER(WHERE x.bound_at_utc IS NOT NULL)::int bound,
+    count(*) FILTER(WHERE x.reserved_at IS NULL AND x.hard_latest_dispatch_utc<transaction_timestamp())::int elapsed_unreserved,
+    count(*) FILTER(WHERE x.reserved_at IS NULL AND x.hard_latest_dispatch_utc>=transaction_timestamp())::int open_unreserved,
+    count(*) FILTER(WHERE x.reserved_at IS NOT NULL AND x.bound_at_utc IS NULL)::int reserved_without_binding,
+    count(*) FILTER(WHERE x.reserved_at IS NULL AND x.bound_at_utc IS NOT NULL)::int anomalous_binding_without_reservation,
+    count(*) FILTER(WHERE x.bound_at_utc IS NOT NULL AND x.normalized_members_count=0)::int bound_empty_population,
+    count(*) FILTER(WHERE x.bound_at_utc IS NOT NULL AND x.normalized_members_count>0 AND coalesce(t.tasks,0)=0)::int nonempty_originals_without_tasks,
+    count(*) FILTER(WHERE x.bound_at_utc IS NOT NULL AND coalesce(t.verified_cutoff_safe,0)>0)::int originals_with_verified_pre,
+    coalesce(sum(x.normalized_members_count),0)::bigint original_member_observations,
+    coalesce(sum(t.tasks),0)::bigint registered_tasks,coalesce(sum(t.missed),0)::bigint missed_tasks,
+    coalesce(sum(t.quarantined),0)::bigint quarantined_tasks,coalesce(sum(t.elapsed_unsettled),0)::bigint elapsed_unsettled_tasks,
+    coalesce(sum(t.verified_cutoff_safe),0)::bigint verified_cutoff_safe,
+    round((percentile_cont(0.5) WITHIN GROUP(ORDER BY extract(epoch FROM (x.reserved_at-x.planned_dispatch_utc))) FILTER(WHERE x.reserved_at IS NOT NULL))::numeric,1) median_reservation_offset_seconds,
+    round((percentile_cont(0.95) WITHIN GROUP(ORDER BY extract(epoch FROM (x.bound_at_utc-x.reserved_at))) FILTER(WHERE x.reserved_at IS NOT NULL AND x.bound_at_utc IS NOT NULL))::numeric,1) p95_reservation_to_binding_seconds,
+    min(t.min_enrollment_margin_seconds) min_enrollment_margin_seconds,min(t.min_verified_creation_margin_seconds) min_verified_creation_margin_seconds
+   FROM x LEFT JOIN task_counts t USING(query_digest)
+   GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5`,[m]);
+  console.log(JSON.stringify({status:"P6_SOURCE_TO_PRE_FUNNEL_AND_LATENCY_READONLY",at:g.at,windowHours:120,rows:funnel.rows,
+   memberObservationsNotDistinctFlights:true,missingTasksNotProofOfEligibleFlights:true,reservationsNotHttpOrBillingProof:true,creationTimeNotIndependentCommitProof:true,
+   providerCalls:0,databaseWrites:0}));
+  stage="PRIVATE_RETENTION_DEADLINE_PRESSURE";
+  const pressure=await c.query(`
+   SELECT kind,count(*)::int rows,
+    count(*) FILTER(WHERE retention_not_after_utc<=transaction_timestamp())::int due_now,
+    count(*) FILTER(WHERE retention_not_after_utc>transaction_timestamp() AND retention_not_after_utc<=transaction_timestamp()+interval '15 minutes')::int due_next_15m,
+    count(*) FILTER(WHERE retention_not_after_utc>transaction_timestamp()+interval '15 minutes' AND retention_not_after_utc<=transaction_timestamp()+interval '1 hour')::int due_15_to_60m,
+    min(retention_not_after_utc) earliest_deadline_utc
+   FROM phase6_private.frozen_native_packet_v39 WHERE manifest_sha256=$1 GROUP BY kind ORDER BY kind`,[m]);
+  const expiry=(await c.query("SELECT clean.phase5_primary_fids_expiry_status_v39() primary_status,clean.phase6_private_epoch_expiry_status_v39($1) private_status",[m])).rows[0];
+  console.log(JSON.stringify({status:"P6_RETENTION_DEADLINE_PRESSURE_READONLY",at:g.at,rows:pressure.rows,
+   primary:expiry.primary_status,private:expiry.private_status,
+   duePacketCountIsNotHardDeadlineClassification:true,zeroDueDoesNotProveHistoricalCompliance:true,providerCalls:0,databaseWrites:0}));
   stage="NEXT_PREPARED_WINDOWS";
   const next=await c.query(`
     SELECT q.run_day_index,q.horizon,q.planned_dispatch_utc,
