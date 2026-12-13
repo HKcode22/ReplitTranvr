@@ -468,7 +468,7 @@ test("F026 conditional authenticated proof page retains still-live peers after p
 
 test("F026/F033 skip statically impossible append before independent review; still use fresh proof and scope before publication",()=>{
  const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8");
- const body=source.slice(source.indexOf("if(conditionalLaterNeeded){"),source.indexOf("if(!nativeNeeded)return {...report,status:\"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO\"}"));
+ const body=source.slice(source.indexOf("if(conditionalLaterNeeded){"),source.indexOf("if(!nativeNeeded){await finishLater()"));
  const p=body.indexOf("const before=inspectP6ConditionalLaterAppendScope("),r=body.indexOf("await phase7ProofPort.readConditionalLaterReview("),f=body.indexOf("const live=refreshP7ResolvedConditionalPageClock("),c=body.indexOf("const checked=inspectP6ConditionalLaterAppendScope("),w=body.indexOf("await runP6DelegatedReviewedLaterAppend(");
  assert.ok(p>=0&&p<r&&r<f&&f<c&&c<w);assert.match(body,/if\(before\.staticBlock\)[\s\S]*?break;/);
 });
@@ -507,12 +507,19 @@ test("UV010 F033 exposes only the existing conditional timing screen, not native
 });
 
 
-test("F026/F042 optional standalone receipt executes only after actual base append readback",()=>{
+test("F026/F042 optional standalone receipt is deferred until every base append, and outside the publisher lock",()=>{
  const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8");
- const body=source.slice(source.indexOf("if(conditionalLaterNeeded){"),source.indexOf("if(!nativeNeeded)return {...report,status:\"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO\"}"));
- const append=body.indexOf("await runP6DelegatedReviewedLaterAppend("),readback=body.indexOf("if(committed.automatedDelegatedDaySignatureIssued===true)"),optional=body.indexOf("await publishP7StandaloneReceiptsAfterRegistry(");
- assert.ok(append>=0&&append<readback&&readback<optional);
- assert.match(body.slice(optional),/P6_CONDITIONAL_BASE_PRE_REGISTRY_COMMITTED_OPTIONAL_RECEIPT_HOLD_NO_REPLAY/);
+ const body=source.slice(source.indexOf("if(conditionalLaterNeeded){"),source.indexOf("if(!nativeNeeded){await finishLater()"));
+ const append=body.indexOf("await runP6DelegatedReviewedLaterAppend("),readback=body.indexOf("if(committed.automatedDelegatedDaySignatureIssued===true)"),queue=body.indexOf("pendingStandalone.push({page:live,committed})");
+ assert.ok(append>=0&&append<readback&&readback<queue);
+ assert.equal(body.includes("await publishP7StandaloneReceiptsAfterRegistry("),false);
+ const finish=source.slice(source.indexOf("const finishLater=async()=>"),source.indexOf("if(conditionalLaterNeeded){"));
+ assert.match(finish,/pg_advisory_unlock/);assert.match(finish,/PUBLISHER_LOCK_RELEASE_UNVERIFIED/);
+ const native=source.slice(source.indexOf("if(!nativeNeeded){await finishLater()"));
+ assert.ok(native.lastIndexOf("await finishLater();")>native.lastIndexOf("await runP6DelegatedReviewedLaterAppend("));
+ const drain=source.slice(source.indexOf("export async function runP6DeferredStandaloneReceiptQueue("),source.indexOf("export async function runP6NativeLaterRuntime("));
+ assert.ok(drain.indexOf("await release()")<drain.indexOf("await publish("));
+ assert.match(drain,/P6_CONDITIONAL_BASE_PRE_REGISTRY_COMMITTED_OPTIONAL_RECEIPT_HOLD_NO_REPLAY/);
 });
 
 
@@ -533,5 +540,34 @@ test("W076/H076 T253: both actual PRE page selectors honor the admitted lead at 
    for(const m of inventory.privateConditionalSourceReview.memberReview.privateReviewProposals)m.forecastReferenceEvidence="PENDING_T24_REVIEW";
    assert.deepEqual(select(inventory,current),ids);
   }
+ }
+});
+
+
+import {runP6DeferredStandaloneReceiptQueue} from "../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs";
+test("W065/H065 W068/H068 T252/T253: deferred optional receipts cannot block base pages, replay, or use expired original custody",async()=>{
+ const page=(n,expires="2026-12-13T11:15:00.000Z")=>({packetCount:n,standaloneReceiptDeferredCount:n,privateSourceExpiresAtUtc:expires});
+ const entry=(n,expires)=>({page:page(n,expires),committed:{verifiedPacketCount:n}});
+ const report=()=>({conditionalCommittedShardCount:3,conditionalStandaloneReceiptAcknowledgedCount:0,conditionalStandaloneReceiptDeferredCount:6});
+ const clock="2026-12-13T11:05:00.000Z";
+ const pending=[entry(2),entry(1,clock),entry(3)],r=report(),order=["base-1","base-2","base-3"];
+ const opts={report:r,release:async()=>order.push("unlock"),readClock:async()=>clock,publish:async(p,c)=>{
+  assert.equal(p.packetCount,c.verifiedPacketCount);order.push("optional-"+p.packetCount);return {committedCount:p.packetCount-1,deferredCount:1};
+ }};
+ await runP6DeferredStandaloneReceiptQueue(pending,opts);
+ assert.deepEqual(order,["base-1","base-2","base-3","unlock","optional-2","optional-3"]);
+ assert.equal(pending.length,0);assert.equal(r.conditionalStandaloneReceiptAcknowledgedCount,3);assert.equal(r.conditionalStandaloneReceiptDeferredCount,3);assert.equal(r.conditionalStandaloneReceiptExpiredBeforeAttemptCount,1);
+ await runP6DeferredStandaloneReceiptQueue(pending,opts);assert.equal(order.length,6);
+ for(const mode of ["unlock","unknown-ack","invalid-ack","invalid-clock"]){
+  const q=[entry(2),entry(1),entry(3)],r=report(),seen=[],events=[];
+  const o={report:r,release:async()=>{seen.push("unlock");if(mode==="unlock")throw Error("lost unlock");},
+   readClock:async()=>mode==="invalid-clock"?"invalid":clock,
+   publish:async()=>{seen.push("optional");if(mode==="unknown-ack")throw Error("unknown optional commit");return {committedCount:3,deferredCount:0};},
+   onFailureClass:x=>events.push(x)};
+  await assert.rejects(runP6DeferredStandaloneReceiptQueue(q,o));
+  assert.deepEqual(seen,mode==="unlock"||mode==="invalid-clock"?["unlock"]:["unlock","optional"]);
+  assert.equal(q.length,0);assert.equal(r.conditionalStandaloneReceiptAcknowledgedCount,0);assert.equal(r.conditionalStandaloneReceiptDeferredCount,6);
+  if(mode!=="unlock")assert.equal(events[0].retryAuthorized,false);
+  await runP6DeferredStandaloneReceiptQueue(q,o);assert.equal(seen.length,mode==="unlock"||mode==="invalid-clock"?1:2);
  }
 });

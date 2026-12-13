@@ -292,6 +292,8 @@ describe("source-bound conditional service preparation",()=>{
    verifiedPacketCount:1,indexSha256:h("d"),providerCalls:0,phase6PaidGo:false};
   const stillLive=refreshP7ResolvedConditionalPageClock(partial,t("05:46"));
   expect(stillLive.packetCount).toBe(1);
+  expect(stillLive.standaloneReceiptDeferredCount).toBe(1);
+  expect(stillLive.standaloneReceiptAcknowledgedCount).toBe(0);
   expect(optionalCalls).toBe(0);
   await expect(publishP7StandaloneReceiptsAfterRegistry(stillLive,committed)).resolves.toEqual({committedCount:1,deferredCount:0});
   await expect(publishP7StandaloneReceiptsAfterRegistry(partial,committed)).rejects.toThrow("STANDALONE_RECEIPT_ALREADY_ATTEMPTED_NO_REPLAY");

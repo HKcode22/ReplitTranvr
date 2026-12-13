@@ -466,6 +466,38 @@ export async function acquireP6PublisherLockBeforeWrite(acquire){
  }
  await acquire();return 2;
 }
+/** Drain only after all base PRE registry appends have finished. Optional
+ * receipt work has its own independent authority and fresh source checks.
+ * The shared publisher lock must be released before entering that lane.
+ * Consume the queue once, even if unlock or an optional ACK is uncertain. */
+export async function runP6DeferredStandaloneReceiptQueue(pending,{release,readClock,publish=publishP7StandaloneReceiptsAfterRegistry,report,onFailureClass}){
+ const work=pending.splice(0);
+ if(!work.length)return;
+ await release();
+ for(const {page,committed} of work){
+  try{
+   const count=page.standaloneReceiptDeferredCount;
+   if(!Number.isSafeInteger(count)||count<1||count>page.packetCount)hold("STANDALONE_RECEIPT_QUEUE_SCOPE");
+   if(p6OriginalSourceExpiredAtReview(page.privateSourceExpiresAtUtc,await readClock())){
+    report.conditionalStandaloneReceiptExpiredBeforeAttemptCount=(report.conditionalStandaloneReceiptExpiredBeforeAttemptCount??0)+count;
+    continue;
+   }
+   const optional=await publish(page,committed);
+   if(!Number.isSafeInteger(optional?.committedCount)||optional.committedCount<0||
+      optional.committedCount>count||optional.deferredCount!==count-optional.committedCount)
+    hold("STANDALONE_RECEIPT_QUEUE_ACK");
+   report.conditionalStandaloneReceiptAcknowledgedCount+=optional.committedCount;
+   report.conditionalStandaloneReceiptDeferredCount-=optional.committedCount;
+  }catch(e){
+   if(typeof onFailureClass==="function"){
+    try{onFailureClass({status:"P6_CONDITIONAL_BASE_PRE_REGISTRY_COMMITTED_OPTIONAL_RECEIPT_HOLD_NO_REPLAY",
+     verifiedPacketCount:committed.verifiedPacketCount,committedShardCount:report.conditionalCommittedShardCount,
+     providerCalls:0,actualPreExecutionCertified:false,trainingEligibilityCertified:false,retryAuthorized:false});}catch{}
+   }
+   throw e; // no optional retry or further optional writes after an unknown ACK
+  }
+ }
+}
 export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass){
  let failureStage="SOURCE_AUDIT";
  if(typeof phase7ProofPort?.readExactPermitProofs!=="function")hold("INDEPENDENT_PRE_PROOF_PORT_NOT_COMMISSIONED");
@@ -623,6 +655,19 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
    }
    return {...report,status:"ACTUAL_SOURCE_TO_NATIVE_T24_REGISTRY_NO_PAID_GO"};
   }
+  const pendingStandalone=[];
+  const finishLater=async()=>{
+   if(!pendingStandalone.length)return;
+   failureStage="CONDITIONAL_LATER_OPTIONAL_RECEIPT";
+   await runP6DeferredStandaloneReceiptQueue(pendingStandalone,{
+    report,onFailureClass,
+    release:async()=>{
+     const unlock=await publisher.query("SELECT pg_advisory_unlock(('x'||$1)::bit(64)::bigint) AS released",[lockId]);
+     if(unlock.rows.length!==1||unlock.rows[0].released!==true)hold("PUBLISHER_LOCK_RELEASE_UNVERIFIED");
+    },
+    readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString()
+   });
+  };
   if(conditionalLaterNeeded){
    const scope=actual.privateConditionalSourceScope,authority=x.conditionalLaterReviewer;
    if(!scope||typeof phase7ProofPort.readConditionalLaterReview!=="function"||!x.conditionalAppendApproval)hold("CONDITIONAL_LATER_ISSUER_NOT_COMMISSIONED");
@@ -630,6 +675,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
    const sourcePool=makeP5Stage28DedicatedRolePool(raw,{group:"source",reviewedDedicatedLogin:"phase5_p5_source_login_20261108",forbiddenApplicationLogin:"phase5_runtime_application_login"});
    const anchor={sourceGithubRunId:scope.source.expectedSourceGithubRunId,populationQueryId:scope.expectedPopulationQueryId,responseSha256:scope.expectedResponseSha256},attempted=new Set();
    report.conditionalReviewedCount=0;report.conditionalCommittedShardCount=0;report.conditionalHeldCount=0;
+   report.conditionalStandaloneReceiptAcknowledgedCount=0;report.conditionalStandaloneReceiptDeferredCount=0;
    try{
     const pages=Math.ceil(actual.privateConditionalSourceReview.privateFeatureDrafts.length/96);
     for(let i=0;i<pages;i++){
@@ -662,8 +708,8 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
      report.conditionalHeldCount+=attached.reviewClockHeldCount+attached.proofClockHeldCount;
      report.conditionalReviewClockHeldCount=(report.conditionalReviewClockHeldCount??0)+attached.reviewClockHeldCount;
      report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
-     report.conditionalStandaloneReceiptAcknowledgedCount=(report.conditionalStandaloneReceiptAcknowledgedCount??0)+attached.standaloneReceiptAcknowledgedCount;
-     report.conditionalStandaloneReceiptDeferredCount=(report.conditionalStandaloneReceiptDeferredCount??0)+attached.standaloneReceiptDeferredCount;
+     // Count optional receipt opportunities only for the final, actually
+     // committed live base subset, not for elapsed or unappended members.
      const fresh=await readCurrent(reader,t,handoff.runDayIndex);
      const live=refreshP7ResolvedConditionalPageClock(attached,fresh.index.redactedSummary.observedDbClockUtc);
      const late=attached.packetCount-(live?.packetCount??0);
@@ -688,27 +734,16 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
      report.conditionalReviewedCount+=signed.reviewedCount;report.insertedPrivateRows+=committed.insertedPrivateRows??0;
      if(committed.automatedDelegatedDaySignatureIssued===true){
       report.conditionalCommittedShardCount++;
-      // Base PRE is already committed and independently read back. Optional
-      // paired receipt uncertainty cannot erase it. No replay of either write.
-      failureStage="CONDITIONAL_LATER_OPTIONAL_RECEIPT";
-      try{
-       const optional=await publishP7StandaloneReceiptsAfterRegistry(live,committed);
-       report.conditionalStandaloneReceiptAcknowledgedCount+=optional.committedCount;
-       report.conditionalStandaloneReceiptDeferredCount-=optional.committedCount;
-      }catch(e){
-       if(typeof onFailureClass==="function"){
-        try{onFailureClass({status:"P6_CONDITIONAL_BASE_PRE_REGISTRY_COMMITTED_OPTIONAL_RECEIPT_HOLD_NO_REPLAY",
-         verifiedPacketCount:committed.verifiedPacketCount,committedShardCount:report.conditionalCommittedShardCount,
-         providerCalls:0,actualPreExecutionCertified:false,trainingEligibilityCertified:false,retryAuthorized:false});}catch{}
-       }
-       throw e;
-      }
+      // Keep the exact live page and its independently read-back base
+      // receipt. Finish every base page before optional work can delay it.
+      report.conditionalStandaloneReceiptDeferredCount+=live.standaloneReceiptDeferredCount;
+      if(live.standaloneReceiptDeferredCount>0)pendingStandalone.push({page:live,committed});
      }
     }
    }finally{await raw.end();}
    report.nativeReadback.conditionalPublicationStatus=report.conditionalCommittedShardCount?"CONDITIONAL_LATER_REGISTRY_COMMITTED_AND_READBACK":"NO_STILL_LIVE_REVIEWED_CONDITIONAL_LATER";
   }
-  if(!nativeNeeded)return {...report,status:"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO"};
+  if(!nativeNeeded){await finishLater();return {...report,status:"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO"};}
   const pool=makeP5Stage28DedicatedRolePool(pre,{group:"pre",reviewedDedicatedLogin:preLogin,forbiddenApplicationLogin:"phase5_runtime_application_login"});
   const selected=new Set(handoff.privateReviewEntries.map(e=>e.source.flightInstanceId));
   const pages=pageP5UnsignedNativePreReviewDossier(handoff.privateOriginalDossier).filter(p=>p.entries.some(e=>selected.has(e.source.flightInstanceId)));
@@ -749,6 +784,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
    report.insertedPrivateRows+=committed.insertedPrivateRows??0;
    if(committed.automatedDelegatedDaySignatureIssued===true)report.committedShardCount++;
   }
+  await finishLater();
   return report;
  }catch(e){
   if(typeof onFailureClass==="function"){

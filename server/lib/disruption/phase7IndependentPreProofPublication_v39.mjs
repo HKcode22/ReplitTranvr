@@ -176,7 +176,9 @@ export function refreshP7ResolvedConditionalPageClock(page,at){
  const next=Object.freeze(Object.defineProperties({...page,packetCount:packets.length,
   proofClockHeldCount:page.proofClockHeldCount+partition.heldCount,
   expiredProofCount:page.expiredProofCount+partition.expiredProofCount,
-  insufficientProofLeadCount:page.insufficientProofLeadCount+partition.insufficientLeadCount},
+  insufficientProofLeadCount:page.insufficientProofLeadCount+partition.insufficientLeadCount,
+  standaloneReceiptAcknowledgedCount:0,
+  standaloneReceiptDeferredCount:binding.source.horizon==="T-6h"?packets.filter(x=>isP7StandaloneConditionalT6(x.packet.prePermit)).length:0},
   {privateAttachedPackets:{value:packets,enumerable:false},privateSourceExpiresAtUtc:{value:binding.sourceExpiresAtUtc,enumerable:false}}));
  conditionalResolvedPages.set(next,binding);
  conditionalResolvedClocks.set(next,Object.freeze({at,minimumLeadSeconds:clocks.minimumLeadSeconds,rows:Object.freeze(clocks.rows.filter(r=>live.has(r.key)))}));
