@@ -371,7 +371,25 @@ export async function readP6ConditionalLaterT24EvidencePage(
  // it veto independently matched peers. A proposal/draft disagreement,
  // shared custody failure or malformed matched member still holds.
  const matchedIds=requestedFlightInstanceIds.filter(id=>members.has(id));
- if(!matchedIds.length)return hold("CONDITIONAL_CURRENT_MEMBER_REQUIRED");
+ if(!matchedIds.length){
+  // Full-original custody and normalized membership were independently
+  // authenticated above. An empty exact match is a censored page, NOT a
+  // T24 absence or permission to sign. There is no eligible member for
+  // the separate custody/metadata readers to inspect. Return the existing
+  // decision shape so the caller can continue other pages of this SOURCE.
+  const decisions:readonly Decision[]=Object.freeze(requestedFlightInstanceIds.map(id=>Object.freeze({
+   flightInstanceId:id,horizon:q.horizon as "T-6h"|"T-90m",
+   status:"CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED" as const,receiptSha256:null})));
+  const counts:Partial<Record<P6LaterT24EvidenceStatus,number>>={CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED:decisions.length};
+  const summary={status:"ACTUAL_CONDITIONAL_T24_EVIDENCE_PAGE_FOR_SEPARATE_LATER_REVIEW_NO_GO",
+   runDayIndex:q.runDayIndex,pageIndex:1,observedDbClockUtc:actual.observedDbClockUtc,candidateCount:decisions.length,counts,
+   sourceRightsCertified:false,reviewedPacketsIssued:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false,
+   identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",expectedSourceQueryDigestSha256:q.queryDigestSha256,
+   privateCustodyVerifiedCount:0,privateCustodyAbsentCount:0,privateCustodyUnresolvedCount:0,
+   scientificReviewStillRequired:true,standaloneLaterAuthorized:false};
+  return Object.freeze(Object.defineProperties(summary,{privateDecisions:{value:decisions,enumerable:false},
+   privateCustodyReceipts:{value:Object.freeze([]),enumerable:false}})) as typeof summary&{readonly privateDecisions:readonly Decision[];readonly privateCustodyReceipts:readonly ReviewReceipt[]};
+ }
  const selected=matchedIds.map(id=>{
   const p=members.get(id)!;
    if(p.forecastReferenceEvidence!=="PENDING_T24_REVIEW"||p.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||p.reviewedProtocolAmendmentSha256!==sourceScope.protocolSha256||

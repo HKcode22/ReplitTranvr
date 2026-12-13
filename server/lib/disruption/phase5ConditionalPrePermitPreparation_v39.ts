@@ -547,6 +547,23 @@ export async function issueP5ConditionalLaterSignedReviewPage(
  // Do not resurrect a member omitted by the authenticated identity inventory
  // during this invocation; it has no actual witness/absence decision.
  const matchedIds=evidence.privateDecisions.filter(x=>x.status!=="CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED").map(x=>x.flightInstanceId);
+ if(!matchedIds.length){
+  // The exact identity inventory already authenticated the SOURCE and
+  // rejected every requested member. Never request an empty feature page,
+  // perform a second full-original read, or sign absence for these IDs.
+  const now=time(evidence.observedDbClockUtc);
+  if(now<time(d.validFromUtc)||now>=time(d.validUntilUtc))return hold("CONDITIONAL_LATER_DELEGATION_CLOCK");
+  if(evidence.privateDecisions.length!==requestedFlightIds.length||
+     evidence.counts.CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED!==requestedFlightIds.length||
+     evidence.privateCustodyReceipts.length||evidence.privateCustodyVerifiedCount||
+     evidence.privateCustodyAbsentCount||evidence.privateCustodyUnresolvedCount)return hold("AMBIGUOUS_PAGE_SOURCE");
+  const diagnostics:P5ConditionalLaterReviewDiagnostics={requestedCount:requestedFlightIds.length,reviewedCount:0,
+   custodyCounts:{...evidence.counts},heldCounts:{sourceOrTimingNotEligible:requestedFlightIds.length,outsideReviewWindow:0,
+    sourceOrPolicyExpiry:0,missingT24WithoutStandalone:0,standaloneT24NotYetDue:0,otherWitnessHold:0}};
+  const summary={status:"CONDITIONAL_LATER_INDEPENDENT_REVIEW_NO_PUBLICATION",reviewedCount:0,
+   heldCount:requestedFlightIds.length,diagnostics,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+  return Object.freeze(Object.defineProperty(summary,"privateWire",{value:null,enumerable:false})) as typeof summary&{readonly privateWire:P5ConditionalReviewPageWire|null};
+ }
  const actual=await readP5SignedConditionalServiceReview(pool,scope,frozenReceipts.length?frozenReceipts:undefined,matchedIds),now=time(actual.observedDbClockUtc);
  if(now<time(evidence.observedDbClockUtc)||now<time(d.validFromUtc)||now>=time(d.validUntilUtc))return hold("CONDITIONAL_LATER_DELEGATION_CLOCK");
  const proposals=new Map(actual.memberReview.privateReviewProposals.map(x=>[x.flightInstanceId,x])),

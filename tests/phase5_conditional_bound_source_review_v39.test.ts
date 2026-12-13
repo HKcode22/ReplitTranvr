@@ -506,9 +506,18 @@ describe("source-bound conditional service preparation",()=>{
    {flightInstanceId:id,horizon:"T-6h",status:"T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED",receiptSha256:null}]);
   expect(mixed.privateCustodyReceipts).toHaveLength(0);
   expect(JSON.stringify(mixed)).not.toContain(unmatched);
-  const noneCalls:string[]=[];
-  await expect(readP6ConditionalLaterT24EvidencePage(actual.pool,preRead(false,noneCalls),proofScope,[unmatched],laterScope,custody)).rejects.toThrow("CONDITIONAL_CURRENT_MEMBER_REQUIRED");
-  expect(noneCalls).toHaveLength(0);
+  const noneCalls:string[]=[],noneCustodyCalls:string[]=[];
+  const noMatchSource=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
+  const noMatchCustody={...custody,readerClient:{query:async(sql:string)=>{noneCustodyCalls.push(sql);throw Error("unexpected custody read for unmatched page");}}};
+  const noMatch=await readP6ConditionalLaterT24EvidencePage(noMatchSource.pool,preRead(false,noneCalls),proofScope,[unmatched],laterScope,noMatchCustody);
+  expect(noMatch).toMatchObject({candidateCount:1,counts:{CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED:1},
+   privateCustodyVerifiedCount:0,privateCustodyAbsentCount:0,privateCustodyUnresolvedCount:0,
+   standaloneLaterAuthorized:false,reviewedPacketsIssued:0,providerCalls:0,databaseWrites:0});
+  expect(noMatch.privateDecisions).toEqual([{flightInstanceId:unmatched,horizon:"T-6h",status:"CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED",receiptSha256:null}]);
+  expect(noMatch.privateCustodyReceipts).toEqual([]);
+  expect(JSON.stringify(noMatch)).not.toContain(unmatched);
+  expect(noneCalls).toHaveLength(0);expect(noneCustodyCalls).toHaveLength(0);
+  expect(noMatchSource.queries.filter(x=>x.includes("SELECT r.raw_payload"))).toHaveLength(1);
   const badMembers=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[{...m,response_hash:h("0")}]);
   await expect(readP6ConditionalLaterT24EvidencePage(badMembers.pool,preRead(),proofScope,[unmatched,id],laterScope,custody)).rejects.toThrow("MEMBER_CUSTODY");
 
@@ -552,6 +561,22 @@ describe("source-bound conditional service preparation",()=>{
    heldCounts:{sourceOrTimingNotEligible:1,missingT24WithoutStandalone:0,otherWitnessHold:0}}});
   expect(mixedIssued.privateWire?.page.reviews.map(r=>r.flightInstanceId)).toEqual([id]);
   expect(JSON.stringify(mixedIssued)).not.toContain(unmatched);
+  // An entire unmatched page must be a normal zero-review result, so the
+  // caller can continue to another exact page. No invented T24 absence.
+  const emptyIssueSource=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
+  const emptyIssueMetadata:string[]=[];
+  const emptyIssue=await issueLater(laterPolicy,false,{...exactCustody,readerClient:noMatchCustody.readerClient},
+   emptyIssueSource.pool,preRead(false,emptyIssueMetadata),false,[unmatched]);
+  expect(emptyIssue).toMatchObject({reviewedCount:0,heldCount:1,providerCalls:0,databaseWrites:0,
+   diagnostics:{requestedCount:1,reviewedCount:0,custodyCounts:{CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED:1},
+    heldCounts:{sourceOrTimingNotEligible:1,missingT24WithoutStandalone:0,otherWitnessHold:0}}});
+  expect(emptyIssue.privateWire).toBeNull();
+  expect(JSON.stringify(emptyIssue)).not.toContain(unmatched);
+  expect(emptyIssueSource.queries.filter(x=>x.includes("SELECT r.raw_payload"))).toHaveLength(1);
+  expect(emptyIssueMetadata).toHaveLength(0);expect(noneCustodyCalls).toHaveLength(0);
+  // A subsequent independently matched page still produces its real wire.
+  const nextIssue=await issueLater(laterPolicy,false,exactCustody,actual.pool,preRead(),false,[id]);
+  expect(nextIssue.privateWire?.page.reviews.map(r=>r.flightInstanceId)).toEqual([id]);
   const verified=await prepareP5ConditionalPrePermitPageFromSignedReviews(actual.pool,proofScope,[id],issued.privateWire!,{
    expectedReviewerFingerprintSha256:laterFp,reviewerPublicKeyPem:laterKeys.publicKey.export({format:"pem",type:"spki"}).toString(),
    expectedReviewedCodeSha:laterCode,forbiddenSignerFingerprints:[h("c")],independentlyApprovedStandaloneProtocolSha256:h("b")});
