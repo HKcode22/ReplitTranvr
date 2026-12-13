@@ -5,7 +5,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {EventEmitter} from "node:events";
 import {readFileSync} from "node:fs";
 import {sha256} from "../server/lib/disruption/retentionExpiry_v39";
-import {runP5PrimaryExpiry,admitP5PrimaryExpiryGithub,P5_PRIMARY_APPLY,trackPrimaryExpiryConnectionFaults,classifyP5PrimaryExpiryContinuation} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
+import {runP5PrimaryExpiry,admitP5PrimaryExpiryGithub,P5_PRIMARY_APPLY,P5_PRIMARY_MARGIN_PROFILE,trackPrimaryExpiryConnectionFaults,classifyP5PrimaryExpiryContinuation} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
 const URL="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable";
 const SQL="migrations/staged/V0103__phase5_bounded_primary_fids_expiry_inert_v39.sql";
 const F="clean.phase5_primary_fids_expiry_";
@@ -246,4 +246,70 @@ it("F015 primary historical deadline failure stays red while only independently 
  for(const x of [{...r,after:{...after,deletionStopUnresolved:true}},{...r,before:{...before,deletionStopUnresolved:true}},{...r,after:{...after,eligibleOriginals:1,hardDueOriginals:1}},{...r,status:"PRIMARY_FIDS_ELIGIBLE_BACKLOG_REMAINS"},{...r,after:{...after,markedExpiredPayloadPresent:1}},{...r,after:{...after,observedAtUtc:"2026-12-10T07:30:00.000Z"}},{...r,receipts:[]},{...r,receipts:[{...receipt,commitAck:false}]},{...r,receipts:[{...receipt,independentReadback:false}]},{...r,receipts:[receipt,receipt]},{...r,distinctDbActorsVerified:false}])expect(classifyP5PrimaryExpiryContinuation(x)).toEqual({primaryHold:true,allowPrivate:false,historicalDeadlineHoldRetained:false});
  const clean={...after};
  expect(classifyP5PrimaryExpiryContinuation({...r,before:clean,after:clean,deadlineEvidenceHold:false,receipts:[]})).toEqual({primaryHold:false,allowPrivate:true,historicalDeadlineHoldRetained:false});
+});
+
+
+describe("F015: primary retention fresh clock and acknowledged zero-work continuation",()=>{
+ it.each(["fresh","same-clock","remaining","bound","regressed-sweep","regressed-readback","invalid-sweep-clock","unknown-zero-ack"])("keeps actual clocks, due-only bounds and no replay: %s",async mode=>{
+  const first="2026-12-12T01:00:00.000Z",swept="2026-12-12T01:00:01.000Z",
+   later="2026-12-12T01:00:02.000Z",second="2026-12-12T01:00:03.000Z",final="2026-12-12T01:00:04.000Z";
+  const baseline={schema:"v39.phase5.primary-fids-expiry-status.v1",observedAtUtc:first,liveOriginals:2,
+   eligibleOriginals:1,hardDueOriginals:0,eligibleNextHour:0,hardDueNextHour:0,unboundLiveOriginals:0,
+   markedExpiredPayloadPresent:0,unlinkedUnexpiredPopulation:0,unexpiredPopulationWithoutLiveOriginal:0,
+   deletionStopUnresolved:false,providerCalls:0,databaseWrites:0,backupOrPitrVerified:false,
+   completeRetentionDeploymentVerified:false,phase6PaidGo:false};
+  const states=[baseline,{...baseline,observedAtUtc:mode==="same-clock"?swept:mode==="regressed-readback"?first:later,
+    liveOriginals:1,hardDueOriginals:1},{...baseline,observedAtUtc:final,liveOriginals:0,eligibleOriginals:0}];
+  const zero={schema:"v39.phase5.primary-fids-expiry-sweep.v1",status:"PRIMARY_FIDS_SWEEP_IN_TRANSACTION_NOT_COMMIT_PROOF",
+   runId:"P5-PRIMARY-FIDS-SWEEP-00000000-0000-4000-8000-000000000001",
+   observedAtUtc:mode==="regressed-sweep"?"2026-12-12T00:59:59.000Z":mode==="invalid-sweep-clock"?"invalid":swept,
+   originalsCleared:0,populationCleared:0,tombstones:0,remainingEligibleAtCutoff:mode==="remaining"?1:0,
+   remainingHardDueAtCutoff:0,earliestClearedHardDeadlineUtc:null,providerCalls:0,objectDeletions:0,
+   phase6PaidGo:false,completeRetentionDeploymentVerified:false,backupOrPitrVerified:false};
+  const positive={...zero,runId:"P5-PRIMARY-FIDS-SWEEP-00000000-0000-4000-8000-000000000002",
+   observedAtUtc:second,originalsCleared:1,populationCleared:1,tombstones:2,remainingEligibleAtCutoff:0,
+   earliestClearedHardDeadlineUtc:later};
+  const batches=[zero,positive];let reads=0,sweeps=0,commits=0,rollbacks=0,receiptReads=0,stopWrites=0;
+  const writer={connect:async()=>({query:async(sql:string)=>{
+   if(sql==="ROLLBACK")rollbacks++;
+   if(sql==="COMMIT"){commits++;if(mode==="unknown-zero-ack")throw Error("synthetic lost zero ACK");}
+   if(sql.includes("sweep_v39"))return {rows:[{v:batches[sweeps++]}]};
+   return {rows:[]};
+  },release:()=>{}}),query:async()=>{stopWrites++;return {rows:[{v:true}]};}};
+  const reader={connect:async()=>({query:async(sql:string,args?:string[])=>{
+   if(sql.includes("status_v39"))return {rows:[{v:stopWrites?{...baseline,deletionStopUnresolved:true}:states[reads++]}]};
+   if(sql.includes("receipt_v39")){
+    receiptReads++;
+    const b=batches.find(x=>x.runId===args?.[0])!;
+    return {rows:[{v:{schema:"v39.phase5.primary-fids-expiry-receipt.v1",runId:b.runId,
+     originalsCleared:b.originalsCleared,populationCleared:b.populationCleared,tombstones:b.tombstones,
+     nonemptyPrimaryReceiptVerified:b.tombstones>0,providerCalls:0,databaseWrites:0,phase6PaidGo:false}}]};
+   }
+   return {rows:[]};
+  },release:()=>{}})};
+  const options={writer,reader,apply:true,verify:async()=>true,maxBatches:mode==="bound"?1:8,
+   verifyOptions:{writer:{primaryDeadlineProfile:P5_PRIMARY_MARGIN_PROFILE},reader:{primaryDeadlineProfile:P5_PRIMARY_MARGIN_PROFILE}}};
+  const result=runP5PrimaryExpiry(options);
+  if(mode==="regressed-sweep"||mode==="invalid-sweep-clock"){
+   await expect(result).rejects.toThrow(mode==="regressed-sweep"?"SWEEP_CLOCK_REGRESSED":"INVALID_SWEEP_RECEIPT");
+   expect([sweeps,commits,rollbacks,receiptReads,stopWrites]).toEqual([1,0,1,0,0]);return;
+  }
+  if(mode==="regressed-readback"){
+   await expect(result).rejects.toThrow("POST_SWEEP_READBACK_CLOCK_REGRESSED_NO_REPLAY");
+   expect([sweeps,commits,receiptReads,stopWrites]).toEqual([1,1,1,0]);return;
+  }
+  if(mode==="unknown-zero-ack"){
+   await expect(result).rejects.toThrow("UNCERTAINTY_STOP_RECORDED_NO_REPLAY");
+   expect([sweeps,commits,receiptReads,stopWrites]).toEqual([1,1,0,1]);return;
+  }
+  const report=await result,continued=mode==="fresh";
+  expect(report.status).toBe(continued?"PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED":"PRIMARY_FIDS_ELIGIBLE_BACKLOG_REMAINS");
+  expect(report.deadlineEvidenceHold).toBe(true);
+  expect(report.receipts).toHaveLength(continued?2:1);
+  expect([sweeps,commits,receiptReads]).toEqual(continued?[2,2,2]:[1,1,1]);
+  expect(report.receipts?.every(x=>!Object.hasOwn(x,"sweepObservedAtUtc"))).toBe(true);
+  // A historical incident and externally cleared rows are not independently
+  // attributed to our own receipts; the existing strict recovery classifier stays.
+  expect(classifyP5PrimaryExpiryContinuation(report)).toMatchObject({primaryHold:true,allowPrivate:false});
+ });
 });

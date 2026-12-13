@@ -262,14 +262,15 @@ async function readOnly(pool,sql,args=[]){
 const status=p=>readOnly(p,"SELECT clean."+F+"status_v39() v").then(checkStatus);
 function checkSweep(v,limit,deadlineProfile){
  if(!v||v.schema!=="v39.phase5.primary-fids-expiry-sweep.v1"||v.status!=="PRIMARY_FIDS_SWEEP_IN_TRANSACTION_NOT_COMMIT_PROOF"||
-    !RUN.test(v.runId??"")||!["originalsCleared","populationCleared","tombstones","remainingEligibleAtCutoff","remainingHardDueAtCutoff"].every(k=>n(v[k]))||
+    !RUN.test(v.runId??"")||typeof v.observedAtUtc!=="string"||!Number.isFinite(Date.parse(v.observedAtUtc))||
+    !["originalsCleared","populationCleared","tombstones","remainingEligibleAtCutoff","remainingHardDueAtCutoff"].every(k=>n(v[k]))||
     v.originalsCleared>limit||v.tombstones!==v.originalsCleared+v.populationCleared||
     v.remainingHardDueAtCutoff>v.remainingEligibleAtCutoff||v.providerCalls!==0||v.objectDeletions!==0||
     v.phase6PaidGo!==false||v.completeRetentionDeploymentVerified!==false||v.backupOrPitrVerified!==false)
   HOLD("INVALID_SWEEP_RECEIPT");
  const margin=deadlineProfile===P5_PRIMARY_MARGIN_PROFILE;
  if(margin&&(v.originalsCleared===0?v.earliestClearedHardDeadlineUtc!==null:typeof v.earliestClearedHardDeadlineUtc!=="string"||!Number.isFinite(Date.parse(v.earliestClearedHardDeadlineUtc))))HOLD("MISSING_CLEARED_HARD_DEADLINE");
- return {runId:v.runId,originalsCleared:v.originalsCleared,populationCleared:v.populationCleared,tombstones:v.tombstones,remainingEligibleAtCutoff:v.remainingEligibleAtCutoff,remainingHardDueAtCutoff:v.remainingHardDueAtCutoff,...(margin?{earliestClearedHardDeadlineUtc:v.earliestClearedHardDeadlineUtc}: {})};
+ return {runId:v.runId,sweepObservedAtUtc:v.observedAtUtc,originalsCleared:v.originalsCleared,populationCleared:v.populationCleared,tombstones:v.tombstones,remainingEligibleAtCutoff:v.remainingEligibleAtCutoff,remainingHardDueAtCutoff:v.remainingHardDueAtCutoff,...(margin?{earliestClearedHardDeadlineUtc:v.earliestClearedHardDeadlineUtc}: {})};
 }
 async function verifyReceipt(reader,r){
  const v=await readOnly(reader,"SELECT clean."+F+"receipt_v39($1) v",[r.runId]);
@@ -285,7 +286,7 @@ async function uncertainStop(writer,reader,runId){
  }catch{HOLD("UNCERTAINTY_STOP_UNVERIFIED_NO_REPLAY");}
  HOLD("UNCERTAINTY_STOP_RECORDED_NO_REPLAY");
 }
-async function oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHealthy){
+async function oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHealthy,priorObservedAtUtc){
  const c=await writer.connect();let batch,attempted=false,ack=false,poison=false;
  try{
   await c.query("BEGIN");
@@ -294,6 +295,7 @@ async function oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHeal
   assertConnectionHealthy();
   const z=await c.query("SELECT clean."+F+"sweep_v39($1) v",[limit]);
   batch=checkSweep(z.rows[0]?.v,limit,deadlineProfile);
+  if(Date.parse(batch.sweepObservedAtUtc)<Date.parse(priorObservedAtUtc))HOLD("SWEEP_CLOCK_REGRESSED");
   assertConnectionHealthy();
   attempted=true;await c.query("COMMIT");ack=true;
  }catch(e){
@@ -339,13 +341,23 @@ export async function runP5PrimaryExpiry({writer,reader,apply=false,verify=verif
  const receipts=[];let current=before,deadlineEvidenceHold=before.hardDueOriginals>0;
  for(let i=0;i<maxBatches&&current.eligibleOriginals>0;i++){
   assertConnectionHealthy();
-  const r=await oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHealthy);
+  const {sweepObservedAtUtc,...r}=await oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHealthy,current.observedAtUtc);
   current=await status(reader);
+  if(Date.parse(current.observedAtUtc)<Date.parse(sweepObservedAtUtc))HOLD("POST_SWEEP_READBACK_CLOCK_REGRESSED_NO_REPLAY");
   const unproven=primaryDeadlineUnprovenAfterSweep(r,current);
   deadlineEvidenceHold=deadlineEvidenceHold||unproven;
+  // Keep the established external receipt shape for independent recovery.
   receipts.push({...r,readbackObservedAtUtc:current.observedAtUtc,deadlineEvidenceHold:unproven});
   if(bad(current)||current.deletionStopUnresolved)HOLD("PRIMARY_STATUS_AFTER_SWEEP_REVIEW_REQUIRED");
-  if(r.originalsCleared===0)break;
+  if(r.originalsCleared===0){
+   // A separate admitted cleanup can clear the original set before the
+   // sweep obtains its lock. Fresh due work can appear after that empty
+   // sweep. Use the existing batch budget only for a clean acknowledged
+   // zero and a strictly newer status, never an uncertain prior mutation.
+   const cleanZero=r.commitAck===true&&r.independentReadback===true&&
+    r.populationCleared===0&&r.tombstones===0&&r.remainingEligibleAtCutoff===0&&r.remainingHardDueAtCutoff===0;
+   if(!cleanZero||current.eligibleOriginals===0||Date.parse(current.observedAtUtc)<=Date.parse(sweepObservedAtUtc))break;
+  }
  }
  return {...base,status:current.eligibleOriginals===0?"PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED":"PRIMARY_FIDS_ELIGIBLE_BACKLOG_REMAINS",
   before,after:current,receipts,deadlineEvidenceHold,databaseWritesPossible:receipts.some(x=>x.originalsCleared>0)};
