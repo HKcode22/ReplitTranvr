@@ -54,7 +54,11 @@ test("I244 one bounded original/member read, real DB clock and read-only disposa
    queries.push([sql,args]);
    if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return {rows:[]};
    if(sql.startsWith("SELECT session_user"))return {rows:[scopeIdentity]};
-   if(sql.startsWith("SELECT q.query_digest"))return {rows:options.ids??[{query_digest:h("f"),population_query_id:pop}]};
+   if(sql.startsWith("SELECT q.query_digest")){
+    assert.ok(sql.includes("q.service_window_start_utc <= $5::timestamptz + interval '45 minutes'"));
+    assert.deepEqual(args,[scope.manifestSha256,scope.fidsRightsReviewSha256,["WSSS"],scope.conditionalProtocolSha256,now]);
+    return {rows:options.ids??[{query_digest:h("f"),population_query_id:pop}]};
+   }
    if(sql.startsWith("WITH original AS MATERIALIZED")){
     assert.match(sql,/combined AS MATERIALIZED/);
     assert.match(sql,/clock_timestamp\(\) read_at FROM combined/);
@@ -72,6 +76,10 @@ test("I244 one bounded original/member read, real DB clock and read-only disposa
  assert.equal(r.privateRoster.length,1);assert.equal(good.released(),1);
  assert.equal(queries.filter(([s])=>s.startsWith("WITH original AS MATERIALIZED")).length,1);
  assert.equal(queries.filter(([s])=>s==="SELECT clock_timestamp() at").length,1);
+ const beforeFuture=queries.filter(([q])=>q.startsWith("WITH original AS MATERIALIZED")).length;
+ const empty=fake({}, {ids:[]}),none=await readAdsbConditionalStudyRosterV39(empty.pool,scope);
+ assert.equal(none.privateRoster.length,0);assert.equal(empty.released(),1);
+ assert.equal(queries.filter(([q])=>q.startsWith("WITH original AS MATERIALIZED")).length,beforeFuture);
  const expired=fake({source_expires_at_utc:now}),x=await readAdsbConditionalStudyRosterV39(expired.pool,scope);
  assert.equal(x.counts.expiredDuringRead,1);assert.equal(x.privateRoster.length,0);
  for(const invalid of [{members:null},{read_at:"invalid"},{read_at:t("11:19")},{members:[]},{bound_rights:h("f")},{population_query_id:"c23e4567-e89b-42d3-a456-426614174014"}]) {

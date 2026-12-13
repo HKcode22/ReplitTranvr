@@ -45,6 +45,18 @@ class P6ConditionalPostCandidateWindowElapsed extends Error{
 export class P6ConditionalPostPlanningUnavailable extends Error{
  constructor(reason:string){super("HOLD_P6_CONDITIONAL_POST_PUBLICATION_"+reason);}
 }
+// Only used after a complete authenticated candidate page has established
+// zero actual eligible PRE groups. A positively still-open original window
+// cannot be certified empty, and the automatic planner need not preflight
+// an unused downstream reader or reread the same signed day to defer it.
+export function deferP6AutomaticConditionalOpenEmptyPage(automaticPlanning:unknown,page:{
+ observedDbClockUtc:unknown;privateSourceScope:{horizon:unknown;expectedServiceWindowEndUtc:unknown}
+}){
+ if(automaticPlanning!==true)return;
+ if(page.privateSourceScope.horizon!=="T-6h")hold("EMPTY_CANDIDATE_HORIZON_DRIFT");
+ if(at(page.observedDbClockUtc)<at(page.privateSourceScope.expectedServiceWindowEndUtc)-21600000)
+  throw new P6ConditionalPostPlanningUnavailable("ORIGINAL_PRE_WINDOW_STILL_OPEN");
+}
 export const conditionalPostLogicalPath=(querySha256:string)=>{if(!H.test(querySha256))return hold("QUERY_DIGEST");return "data-collection/phase5/frozen/post_conditional_"+querySha256+".json"};
 /** One authenticated day snapshot and one registry scan for this query.
  * Duplicate exact selectors remain ambiguous, not first-match fallbacks.
@@ -294,6 +306,7 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
   page.privateCandidates.length!==page.pageCandidateCount||!Number.isSafeInteger(page.pageCandidateCount)||page.pageCandidateCount<0||page.pageCandidateCount>384||
   input.prePacketSha256&&!page.privateCandidates.some((p:any)=>p.expectedPacketSha256===input.prePacketSha256))hold("COMPLETE_EXACT_CANDIDATE_SCOPE");
  if(eligible.size===0){
+  deferP6AutomaticConditionalOpenEmptyPage(input.automaticPlanning,page);
   // This is an observed empty eligible set, not a conversion of an error,
   // failed signature, missing permission or unknown commit into success.
   const clock=await r.preflightStandalone(),current=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex),index=assertP6CurrentPostPublicationDay(current,trust,runDayIndex);

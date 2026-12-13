@@ -629,3 +629,17 @@ describe("separate conditional actual T6 metadata read preserves frozen referenc
   }
  });
 });
+
+
+import {deferP6AutomaticConditionalOpenEmptyPage,P6ConditionalPostPlanningUnavailable} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
+describe("F042 automatic empty PRE page remains prospective",()=>{
+ it("defers only a positively still-open original T6 partition before unused preflight; preserves exact boundary and explicit path",()=>{
+  const page={observedDbClockUtc:"2027-02-10T05:59:59.999Z",privateSourceScope:{horizon:"T-6h",expectedServiceWindowEndUtc:"2027-02-10T12:00:00.000Z"}};
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,page)).toThrow(P6ConditionalPostPlanningUnavailable);
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(undefined,page)).not.toThrow();
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"2027-02-10T06:00:00.000Z"})).not.toThrow();
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"2027-02-10T06:00:00.001Z"})).not.toThrow();
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"invalid"})).toThrow("CLOCK");
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,privateSourceScope:{...page.privateSourceScope,horizon:"T-90m"}})).toThrow("EMPTY_CANDIDATE_HORIZON_DRIFT");
+ });
+});
