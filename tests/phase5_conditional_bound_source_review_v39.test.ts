@@ -783,6 +783,26 @@ describe("source-bound conditional service preparation",()=>{
   expect(()=>refreshP7ResolvedConditionalPageClock({...shared},t("05:06"))).toThrow("FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
   expect(portCalls).toBe(1);
   expect(JSON.stringify(shared)).not.toMatch(/SQ78|privateAttachedPackets|payloadBase64/);
+  // W076/H076/T253: exercise the actual signed review + exact proof
+  // resolver and final publication clock, not just a threshold helper.
+  // The fixture cutoff is 06:00. A 1200s scope expires at 05:40,
+  // whereas the unchanged 900s native default would still admit it.
+  let strictCalls=0;
+  const strictPort={readExactPermitProofs:async(permits:readonly P5Stage14SingleFlightPrePermit[])=>{
+   strictCalls++;return new Map(permits.map(x=>[hashPhase7DurableCandidate(x),sharedWire(x)]));
+  }};
+  const strictArgs=()=>({...sharedArgs,pool:make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]).pool,
+   scope:{...proofScope,minimumReviewLeadSeconds:1200},port:strictPort});
+  const strict=await resolveP7ConditionalPublicationPage({...strictArgs(),readClock:async()=>t("05:39")});
+  expect(strict?.packetCount).toBe(1);expect(strictCalls).toBe(1);
+  expect(refreshP7ResolvedConditionalPageClock(strict,"2035-11-25T05:39:59.999Z")?.packetCount).toBe(1);
+  expect(refreshP7ResolvedConditionalPageClock(strict,t("05:40"))).toBeNull();
+  expect(strictCalls).toBe(1);
+  let strictClock=0;
+  expect(await resolveP7ConditionalPublicationPage({...strictArgs(),readClock:async()=>strictClock++===0?t("05:39"):t("05:40")})).toBeNull();
+  expect(strictCalls).toBe(2);
+  expect(await resolveP7ConditionalPublicationPage({...strictArgs(),readClock:async()=>t("05:40")})).toBeNull();
+  expect(strictCalls).toBe(2);
   // An authenticated permit already too late BEFORE the independent
   // role is not requested at all. Once requested, missing/invalid proof
   // still fails closed even if its later completion clock is too late.
