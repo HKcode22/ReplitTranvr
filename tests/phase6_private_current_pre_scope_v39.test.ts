@@ -58,7 +58,7 @@ function fakeRead(s:ReturnType<typeof sel>){
  return {status:"VERIFIED_PRIVATE_LATER_QUEUE_ROSTER_PROJECTION_NO_GO",day:s.runDayIndex,
  revision:s.indexRevision,shard:s.shardIndex,signedIndexSha256:s.indexSha256,
  signedLaterRegistrySha256:s.laterRegistrySha256,privateRosterBytes:bytes,
- derivedCompatibilityRosterSha256:digest,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+ derivedCompatibilityRosterSha256:digest,observedDbClockUtc:"2030-01-01T00:00:00.000Z",providerCalls:0,databaseWrites:0,phase6PaidGo:false};
 }
 describe("scheduled current-day PRE scope — no real DB or provider",()=>{
  it("stable scope alone cannot authorize an original worker claim",()=>{
@@ -279,8 +279,11 @@ describe("S008/S037/C009 reuse the post-wait authenticated read for the first PR
   {ticks:2,driftAt:2,unknownAt:0,expected:["read1","wait","read2"],claimed:0,verified:0,held:1,incompleteLanes:1},
   {ticks:2,driftAt:3,unknownAt:0,expected:["read1","wait","read2","tick1","read3"],claimed:2,verified:2,held:1,incompleteLanes:1},
   {ticks:2,driftAt:0,unknownAt:1,expected:["read1","wait","read2","tick1"],claimed:2,verified:1,held:1,incompleteLanes:0},
-  {ticks:2,driftAt:0,unknownAt:2,expected:["read1","wait","read2","tick1","read3","tick2"],claimed:4,verified:3,held:1,incompleteLanes:0}
- ])("actual runner: $ticks ticks, drift at read $driftAt, unknown at tick $unknownAt",async({ticks,driftAt,unknownAt,expected,claimed,verified,held,incompleteLanes})=>{
+  {ticks:2,driftAt:0,unknownAt:2,expected:["read1","wait","read2","tick1","read3","tick2"],claimed:4,verified:3,held:1,incompleteLanes:0},
+  {ticks:2,driftAt:0,unknownAt:0,badClockAt:2,expected:["read1","wait","read2"],claimed:0,verified:0,held:1,incompleteLanes:1},
+  {ticks:2,driftAt:0,unknownAt:0,badClockAt:3,expected:["read1","wait","read2","tick1","read3"],claimed:2,verified:2,held:1,incompleteLanes:1},
+  {ticks:2,driftAt:0,unknownAt:0,regressedAt:3,expected:["read1","wait","read2","tick1","read3"],claimed:2,verified:2,held:1,incompleteLanes:1}
+ ])("actual runner: $ticks ticks, drift at read $driftAt, unknown at tick $unknownAt, bad clock $badClockAt, regressed $regressedAt",async({ticks,driftAt,unknownAt,badClockAt,regressedAt,expected,claimed,verified,held,incompleteLanes})=>{
   const lineage=await import("../server/lib/disruption/phase5CdGithubCodeLineage_v39");
   const calendar=await import("../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs");
   const readerClock=await import("../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs");
@@ -296,7 +299,8 @@ describe("S008/S037/C009 reuse the post-wait authenticated read for the first PR
    phase6PaidGo:false,privateRosters:[p],hydratedShardCount:1,deferredDueShardCount:0});
   mock.read.mockImplementation(async()=>{
    events.push("read"+(++reads));
-   return reads===driftAt?{...p,privateRosterBytes:Buffer.from("changed")}:p;
+   if(reads===driftAt)return {...p,privateRosterBytes:Buffer.from("changed")};
+   return {...p,observedDbClockUtc:reads===badClockAt?undefined:reads===regressedAt?"2029-12-31T23:59:59.000Z":new Date(Date.parse(p.observedDbClockUtc)+reads*1000).toISOString()};
   });
   try{
    vi.spyOn(lineage,"verifyP5CdGithubFrozenCodeLineage").mockReturnValue({head:code,reviewedCodeCommit:code,frozenDataMayChange:true});
@@ -307,8 +311,9 @@ describe("S008/S037/C009 reuse the post-wait authenticated read for the first PR
    vi.spyOn(waiter,"waitP5CdGithubSignedDueWindow").mockImplementation(async()=>{
     events.push("wait");return {status:"DUE_WINDOW"} as any;
    });
-   vi.spyOn(tickModule,"runP5CdGithubPreTick").mockImplementation(async()=>{
+   vi.spyOn(tickModule,"runP5CdGithubPreTick").mockImplementation(async(_env,ports)=>{
     events.push("tick"+(++claims));
+    expect(ports.currentRosterObservedDbClockUtc).toBe(new Date(Date.parse(p.observedDbClockUtc)+(claims+1)*1000).toISOString());
     const unknown=claims===unknownAt;
     return {schema:"v39.phase5.cd-gh-bounded-pre-tick.v1",status:unknown?"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY":"COMPLETED_WITH_PROSPECTIVE_EVIDENCE_OR_RECORDED_MISSINGNESS",
      claimed:2,verified:unknown?1:2,reaped:[],results:[{taskId:String(2*claims-1),result:"VERIFIED_ON_TIME"},{taskId:String(2*claims),result:unknown?"WRITE_STARTED_UNKNOWN_NO_AUTORETRY":"VERIFIED_ON_TIME"}],

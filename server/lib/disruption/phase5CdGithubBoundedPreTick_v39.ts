@@ -195,7 +195,9 @@ export function projectP5CdCurrentLaterRoutingPackets(
  const now=canonical(observedDbClockUtc),selected=new Map<string,P5CdVerifiedTaskPacket>();
  let elapsed=0,deferred=0;
  for(const [key,x] of packets){
-  const p=x?.permit;
+  // instanceof Map narrows ReadonlyMap to Map<any, any> in TypeScript.
+  // Retain the verified permit type and keep the runtime horizon check.
+  const p:P5Stage14SingleFlightPrePermit|undefined=x?.permit;
   if(!SHA256.test(key)||key!==x?.packetSha256||!p||p.manifestSha256!==manifestSha256||
      !["T-6h","T-90m"].includes(p.horizon))hold("CURRENT_ROSTER_ROUTING_SCOPE_INVALID");
   const left=canonical(p.selectedTNativeUtc)-P5_CD_V0087_OFFSETS_MS[p.horizon]-now;

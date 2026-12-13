@@ -133,7 +133,12 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
     return await authenticated(async x=>{
      if(x.derivedCompatibilityRosterSha256!==p.derivedCompatibilityRosterSha256)hold("ROSTER_CHANGED_BEFORE_CLAIM");
      const packets=verifiedPackets(x,env);
-     let routingClock=x.observedDbClockUtc;
+     const exactRoutingClock=(value:unknown)=>{
+      if(typeof value!=="string"||!Number.isFinite(Date.parse(value))||new Date(Date.parse(value)).toISOString()!==value)
+       return hold("CURRENT_ROSTER_ROUTING_CLOCK_INVALID");
+      return value;
+     };
+     let routingClock=exactRoutingClock(x.observedDbClockUtc);
      const report=await runP5CdGithubStage14Microburst(env,async()=>{
       // Other already-started lanes can finish. Only a writer-confirmed
       // rollback in a disjoint roster may avoid the shared stop; the
@@ -147,8 +152,8 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
        const fresh=await read(c=>readP6UnchangedCurrentPreRoster({client:c,env,selector:s,policy:ctx.policy,
         expectedUnchangedRosterDigest:originalDigest}));
        s=fresh.selector;
-       const nextClock=fresh.projection.observedDbClockUtc;
-       if(!Number.isFinite(Date.parse(nextClock))||Date.parse(nextClock)<Date.parse(routingClock))
+       const nextClock=exactRoutingClock(fresh.projection.observedDbClockUtc);
+       if(Date.parse(nextClock)<Date.parse(routingClock))
         hold("CURRENT_ROSTER_ROUTING_CLOCK_REGRESSION");
        routingClock=nextClock;
        if(stopped)hold("PEER_LANE_STOPPED");
