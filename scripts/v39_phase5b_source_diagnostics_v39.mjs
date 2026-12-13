@@ -385,7 +385,7 @@ export function selectP6PaidChildAuditRuns(page,limit=64){
 
 /** Fixed causal boundary from the existing receipt only. An HTTP status
  * does not prove why the provider returned it. No retry or commit authority. */
-function sourceCausalEvidence(status,d,followOnPre){
+function sourceCausalEvidence(status,d,followOnPre,followOnPublication){
  const has=x=>d.includes(x);
  const result=(stage,reason,evidence)=>Object.freeze({stage,reason,evidence,rootCauseEstablished:false,replayAuthorized:false});
  if(status==="CONTRADICTORY_DIAGNOSTICS_REVIEW")return result("UNKNOWN","CONTRADICTORY_MARKERS","UNRESOLVED");
@@ -393,6 +393,8 @@ function sourceCausalEvidence(status,d,followOnPre){
   return result("UNKNOWN","CONTRADICTORY_GEOMETRY_MARKERS","UNRESOLVED");
  if(["TIMELY_ORIGINAL_REPORTED_BY_CHILD","LATE_ORIGINAL_REPORTED_BY_CHILD","ORIGINAL_PERSIST_REPORTED_TIMING_UNVERIFIED"].includes(status)){
   if(followOnPre==="STEP_FAILED_OR_INTERRUPTED")return result("PRE_FOLLOWON","ORIGINAL_REPORTED_PRE_STEP_FAILED","OBSERVED_STEP_NOT_ROOT_CAUSE");
+  if(followOnPre==="STEP_SUCCEEDED_NOT_COMMIT_PROOF"&&followOnPublication?.status==="PRE_REGISTRY_SHARDS_REPORTED_ZERO")
+   return result("PRE_FOLLOWON","ORIGINAL_REPORTED_ZERO_PRE_REGISTRY_SHARDS","OBSERVED_REGISTRY_REPORT_NOT_PRE_COMMIT");
   return result("SOURCE_PERSISTENCE",status,"OBSERVED_MARKERS_NOT_INDEPENDENT_COMMIT");
  }
  if(["NONPAID_ACTOR_PREFLIGHT_NO_COLLECTION","PAID_STEP_SKIPPED_NO_COLLECTION_PROOF"].includes(status))
@@ -422,7 +424,7 @@ function sourceCausalEvidence(status,d,followOnPre){
 export function classifyP6PaidChildReceipt(run,jobs,log){
  let followOnPre="NOT_ASSESSED",followOnPublication=prePublication("PRE_STEP_NOT_ASSESSED");
  const out=(status,diagnostics=[])=>Object.freeze({runId:Number.isSafeInteger(run?.id)&&run.id>0?run.id:null,status,
-  diagnostics,followOnPre,followOnPublication,causalEvidence:sourceCausalEvidence(status,diagnostics,followOnPre),
+  diagnostics,followOnPre,followOnPublication,causalEvidence:sourceCausalEvidence(status,diagnostics,followOnPre,followOnPublication),
   providerBillingVerified:false,independentDbReadbackVerified:false,actualPreCommitVerified:false,trainingEligibilityCertified:false});
  if(!Number.isSafeInteger(run?.id)||run.id<=0||!/^[a-f0-9]{40}$/.test(run.head_sha??"")||run.event!=="workflow_dispatch"||run.head_branch!=="main"||
   run.run_attempt!==1||!Array.isArray(jobs))return out("RUN_IDENTITY_UNVERIFIED");

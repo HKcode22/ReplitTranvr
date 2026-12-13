@@ -454,3 +454,35 @@ test("W064/H064 W065/H065 T240: green follow-on with zero shards is distinguisha
  assert.equal(readP6PreFollowOnPublication(line(),{...step,started_at:null}).status,"PRE_REPORT_UNAVAILABLE_OR_AMBIGUOUS");
  assert(!JSON.stringify(read()).includes("T***4"));
 });
+
+
+test("D17 W063/H063 W064/H064 W065/H065 T240: actual no-content and green zero-registry receipts remain distinct",()=>{
+ const head="2b0bfc93f010cb2ce7165c924be7af9688204b4d";
+ const prefix=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED"];
+ const cases=[
+  [49097255621,151027011797,"2026-12-13T11:45:41.437Z",false],
+  [49097253824,151027007095,"2026-12-13T11:45:58.582Z",false],
+  [49097252327,151027002132,"2026-12-13T11:45:02.141Z",true],
+  [49097250692,151026997345,"2026-12-13T11:45:21.288Z",true]
+ ];
+ for(const [id,jobId,at,bound] of cases){
+  const run={id,head_sha:head,event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"success"};
+  // Reduced marker fixtures; synthetic step envelopes are not historical metadata.
+  const paid={name:"Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"success",started_at:"2026-12-13T10:30:59Z",completed_at:"2026-12-13T11:45:59Z"};
+  const actor={name:"Admission for real actor preflight ONLY (no paid capability)",conclusion:"skipped"};
+  const pre={name:"Review and publish later PRE using existing private registry (NONPAID, separately approved)",conclusion:bound?"success":"skipped",started_at:"2026-12-13T11:46:00Z",completed_at:"2026-12-13T11:46:01Z"};
+  const job={id:jobId,name:"exact-private-source-existing-one-get-child",run_id:id,head_sha:head,run_attempt:1,status:"completed",conclusion:"success",steps:[actor,paid,pre]};
+  const markers=[...prefix,...(bound?["HTTP_OK","FIDS_BODY_VALID","ORIGINAL_PERSIST_STARTED","ORIGINAL_PERSIST_CONFIRMED","OUTCOME_TIMELY"]:["HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"])];
+  const summary='{"status":"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO","committedShardCount":0,"insertedPrivateRows":0,"providerCalls":0,"phase6PaidGo":false,"conditionalReviewedCount":0,"conditionalCommittedShardCount":0,"conditionalHeldCount":***}';
+  const log=markers.map(m=>at+" P6_SOURCE_DIAG "+m).join("\n")+(bound?"\n2026-12-13T11:46:00.100Z "+summary:"");
+  const out=classifyP6PaidChildReceipt(run,[job],log);
+  assert.equal(out.status,bound?"TIMELY_ORIGINAL_REPORTED_BY_CHILD":"HTTP_NO_CONTENT_UNOBSERVED_NO_ORIGINAL_PROOF");
+  assert.equal(out.causalEvidence.stage,bound?"PRE_FOLLOWON":"PROVIDER_RESPONSE");
+  assert.equal(out.causalEvidence.reason,bound?"ORIGINAL_REPORTED_ZERO_PRE_REGISTRY_SHARDS":"HTTP_NO_CONTENT_UNOBSERVED_NO_ORIGINAL_PROOF");
+  assert.equal(out.followOnPublication.status,bound?"PRE_REGISTRY_SHARDS_REPORTED_ZERO":"PRE_STEP_SKIPPED");
+  assert.equal(out.causalEvidence.rootCauseEstablished,false);
+  assert.equal(out.causalEvidence.replayAuthorized,false);
+  assert.equal(out.providerBillingVerified,false);
+  assert.equal(out.actualPreCommitVerified,false);
+ }
+});
