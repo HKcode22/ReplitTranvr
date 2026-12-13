@@ -14,7 +14,7 @@ import {inspectP6DayEpochExistingShardSemanticsNoGo} from "./phase6DayEpochOrigi
 import {verifyP5F8ExactSourcePartition} from "./phase5ScopedFidsSourceBridge_v39.ts";
 import {auditP5RealSourceToNativeFlightCandidatesReadonly}
  from "../../../scripts/v39_phase5_actual_source_native_flight_candidate_readonly_owner_v39.ts";
-import {readP5SignedConditionalServiceReview,readP5ConditionalLaterIdentityInventory,readP5ConditionalLaterPlanningInventory} from "./phase5ConditionalBoundSourceReview_v39.ts";
+import {readP5SignedConditionalServiceReview,readP5ConditionalLaterIdentityInventory,readP5ConditionalLaterPlanningInventory,readP5ConditionalT24PlanningInventory} from "./phase5ConditionalBoundSourceReview_v39.ts";
 import {P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS} from "./phase5ConditionalFidsServiceRecovery_v39.ts";
 import {digestP5ActualSourceCandidateAudit} from "./phase5ActualSourceNativeFlightCandidateAudit_v39.ts";
 import {buildP5UnsignedNativePreReviewDossier,digestP5UnsignedNativePreDossier} from "./phase5SourceBoundUnsignedPreDossier_v39.ts";
@@ -424,10 +424,13 @@ export async function auditP6StoredCommittedNativeSource({readerClient,sourcePoo
   expectedLocalTo:conditional.localTo,expectedServiceWindowStartUtc:auditedScope.expectedServiceWindowStartUtc,
   expectedServiceWindowEndUtc:auditedScope.expectedServiceWindowEndUtc,
   ...(featurePolicy?{externalContentUseReviewSha256:featurePolicy.externalContentUseReviewSha256}:{})}):null;
- // Later discovery consumes identity only; actual feature compilation is
- // performed once the independent T24/standalone timing reference is known.
+ // Both discovery lanes need identities, not preliminary feature drafts.
+ // T24 retains its actual current-source timing screen; later planning
+ // awaits the independent T24/standalone reference. The independent issuer
+ // still rereads the exact original and reconstructs the selected features.
  // Preserve the legacy no-feature-policy observation without admission.
- const conditionalReview=conditionalScope?await (auditedScope.horizon==="T-24h"?readP5SignedConditionalServiceReview:
+ const conditionalReview=conditionalScope?await (auditedScope.horizon==="T-24h"?
+  (featurePolicy?readP5ConditionalT24PlanningInventory:readP5SignedConditionalServiceReview):
   featurePolicy?readP5ConditionalLaterPlanningInventory:readP5ConditionalLaterIdentityInventory)(sourcePool,conditionalScope):null;
  const out={status:"ACTUAL_COMMITTED_SOURCE_CANDIDATES_AWAIT_INDEPENDENT_PRE_REVIEW",
   runDayIndex:selector.runDayIndex,horizon:auditedScope.horizon,

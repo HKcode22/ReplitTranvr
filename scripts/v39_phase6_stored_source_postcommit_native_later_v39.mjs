@@ -320,8 +320,9 @@ export function p6NativeLaterReadbackDiagnostics(actual,handoff,features,t24Appr
  const conditional=actual?.conditionalSourceReview;
  const conditionalMembers=count(conditional?.stage14MatchedMembershipCount);
  const conditionalDrafts=count(conditional?.featureReview?.featureDraftCount);
- const planningCount=conditional?.featureReview?.status==="CONDITIONAL_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS"?count(conditional.featureReview.planningIdentityCount):null;
- const conditionalStatus=planningCount!==null?(planningCount>0?"CONDITIONAL_IDENTITIES_AWAIT_AUTHENTIC_T24_TIMING_REVIEW":"NO_CONDITIONAL_PLANNING_IDENTITIES"):conditionalDrafts===null?"NOT_MEASURED":conditionalDrafts>0?
+ const timedT24Planning=conditional?.featureReview?.status==="CONDITIONAL_T24_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS";
+ const planningCount=(timedT24Planning||conditional?.featureReview?.status==="CONDITIONAL_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS")?count(conditional.featureReview.planningIdentityCount):null;
+ const conditionalStatus=planningCount!==null?(planningCount>0?(timedT24Planning?"CONDITIONAL_T24_IDENTITIES_AWAIT_INDEPENDENT_PERMIT_REVIEW":"CONDITIONAL_IDENTITIES_AWAIT_AUTHENTIC_T24_TIMING_REVIEW"):"NO_CONDITIONAL_PLANNING_IDENTITIES"):conditionalDrafts===null?"NOT_MEASURED":conditionalDrafts>0?
   conditional?.predictionTimingReviewed===false?"CONDITIONAL_IDENTITY_DRAFTS_AWAIT_AUTHENTIC_T24_TIMING_REVIEW":
   "CONDITIONAL_DRAFTS_AWAIT_INDEPENDENT_PERMIT_REVIEW_AND_REGISTRY":"NO_CONDITIONAL_FEATURE_DRAFTS";
  const reason=review===0?(observed===0?"NO_OBSERVED_MEMBERS":native===0?"NO_ELIGIBLE_NATIVE_CANDIDATES":"NO_PENDING_REVIEW_ENTRIES"):
@@ -353,8 +354,8 @@ export function selectP6ConditionalT24ReviewPage(actual,current,attempted=new Se
   !(current.privateExistingFlightIds instanceof Set)||!(attempted instanceof Set)||!Array.isArray(review?.privateFeatureDrafts)||
   !Array.isArray(review?.memberReview?.privateReviewProposals))hold("CONDITIONAL_T24_PAGE_SCOPE");
  const leadMs=conditionalPageReviewLeadMs(scope,"CONDITIONAL_T24_PAGE_SCOPE");
- const drafts=new Set(review.privateFeatureDrafts.map(d=>d.flightInstanceId)),seen=new Set();
- if(drafts.size!==review.privateFeatureDrafts.length)hold("CONDITIONAL_T24_PAGE_SCOPE");
+ const planningIds=conditionalT24PlanningIds(review),drafts=new Set(planningIds),seen=new Set();
+ if(drafts.size!==planningIds.length)hold("CONDITIONAL_T24_PAGE_SCOPE");
  const ids=[];
  for(const m of review.memberReview.privateReviewProposals){
   if(seen.has(m.flightInstanceId)||!/^leg:g5a:[a-f0-9]{64}$/.test(m.flightInstanceId)||!iso(m.predictionCutoffUtc))hold("CONDITIONAL_T24_PAGE_SCOPE");
@@ -365,6 +366,24 @@ export function selectP6ConditionalT24ReviewPage(actual,current,attempted=new Se
  }
  if([...drafts].some(id=>!seen.has(id)))hold("CONDITIONAL_T24_PAGE_SCOPE");
  return ids.sort((a,b)=>a.cutoff-b.cutoff||a.id.localeCompare(b.id)).slice(0,96).map(x=>x.id);
+}
+/** A timed T24 planning inventory supplies exact matched candidate IDs,
+ * never feature drafts or independent signed approval. Keep compatibility
+ * with the legacy fully compiled audit fixture and observation path. */
+function conditionalT24PlanningIds(review){
+ if(!review)return [];
+ const f=review.conditionalFeatureReview;
+ if(f?.status!=="CONDITIONAL_T24_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS")
+  return review.privateFeatureDrafts?.map(d=>d.flightInstanceId)??[];
+ const proposals=review.memberReview?.privateReviewProposals;
+ if(review.report?.status!=="CONDITIONAL_SERVICE_CANDIDATES_FOR_SEPARATE_REVIEW_ONLY"||
+  review.report.predictionTimingReviewed!==true||f.predictionTimingReviewed!==true||f.actualPreIssued!==false||
+  f.providerCalls!==0||f.databaseWrites!==0||f.featureCompilationScope!=="PLANNING_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN"||
+  !Array.isArray(review.privateFeatureDrafts)||review.privateFeatureDrafts.length!==0||f.featureDraftCount!==0||
+  !Array.isArray(proposals)||proposals.length!==f.planningIdentityCount||
+  proposals.length!==review.memberReview.stage14MatchedMembershipCount||
+  proposals.some(m=>m.forecastReferenceEvidence!=="CURRENT_SOURCE_SCHEDULE"))hold("CONDITIONAL_T24_PAGE_SCOPE");
+ return proposals.map(m=>m.flightInstanceId);
 }
 /** Exact unsigned conditional identities are selected for actual T24
  * lookup independently of native dossiers. The current reported schedule
@@ -553,7 +572,8 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
   if(nativeCandidateNeeded&&!nativeCustodyReady)report.nativePublicationStatus=x.custody?
    "HELD_T24_CUSTODY_NOT_READY_STANDALONE_PATH_REMAINS_ELIGIBLE":"HELD_T24_CUSTODY_NOT_CONFIGURED_STANDALONE_PATH_REMAINS_ELIGIBLE";
   const conditionalT24Scope=x.conditionalT24Reviewer?.scope;
-  const conditionalNeeded=Boolean(handoff.horizon==="T-24h"&&conditionalT24Scope&&actual.privateConditionalSourceReview?.privateFeatureDrafts.length);
+  const conditionalT24Count=handoff.horizon==="T-24h"?conditionalT24PlanningIds(actual.privateConditionalSourceReview).length:0;
+ const conditionalNeeded=Boolean(handoff.horizon==="T-24h"&&conditionalT24Scope&&conditionalT24Count);
   const conditionalLaterCount=handoff.horizon!=="T-24h"?conditionalLaterPlanningIds(actual.privateConditionalSourceReview).length:0;
   const conditionalLaterNeeded=Boolean(handoff.horizon!=="T-24h"&&x.conditionalLaterReviewer&&conditionalLaterCount);
   if(!nativeNeeded&&!conditionalNeeded&&!conditionalLaterNeeded)return {...report,sourceAuditOnly:true};
@@ -606,7 +626,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
     report.conditionalReviewedCount=0;report.conditionalCommittedShardCount=0;report.conditionalHeldCount=0;
     const attempted=new Set();
     try{
-     const pages=Math.ceil(actual.privateConditionalSourceReview.privateFeatureDrafts.length/96);
+     const pages=Math.ceil(conditionalT24Count/96);
      for(let i=0;i<pages;i++){
       failureStage="CONDITIONAL_T24_REVIEW";
       const current=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});

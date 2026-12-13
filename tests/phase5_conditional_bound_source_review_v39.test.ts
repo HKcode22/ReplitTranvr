@@ -22,7 +22,7 @@ import {verifyP5ConditionalQueuePacket} from "../server/lib/disruption/phase5Con
 import {verifyP5CdFrozenRoster,type P5CdFrozenRoster} from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
 import {readP5CdConditionalPreScope} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import type {P5Stage14SingleFlightPrePermit} from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
-import {prepareP5BoundConditionalServiceReview as prepare,readP5BoundConditionalServiceReview as read,readP5SignedConditionalServiceReview as readSigned,readP5ConditionalLaterIdentityInventory as readInventory,readP5ConditionalLaterCustodyIdentityPage as readCustodyInventory,readP5ConditionalLaterPlanningInventory as readPlanningInventory,matchP5ConditionalStage14Members as match} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
+import {prepareP5BoundConditionalServiceReview as prepare,readP5BoundConditionalServiceReview as read,readP5SignedConditionalServiceReview as readSigned,readP5ConditionalLaterIdentityInventory as readInventory,readP5ConditionalLaterCustodyIdentityPage as readCustodyInventory,readP5ConditionalLaterPlanningInventory as readPlanningInventory,readP5ConditionalT24PlanningInventory as readT24PlanningInventory,matchP5ConditionalStage14Members as match} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
 const h=(c:string)=>c.repeat(64),t=(s:string)=>"2035-11-25T"+s+":00.000Z";
 function fixture(additionalDepartures:Record<string,unknown>[]=[]) {
  const manifest=createHash("sha256").update("synthetic manifest").digest("hex"),rights=createHash("sha256").update("synthetic rights review").digest("hex");
@@ -1308,6 +1308,19 @@ it("T048 independent conditional T24 issuer reads one genuine marked original, s
   expectedReviewerFingerprintSha256:fp,forbiddenSignerFingerprints:[h("c")],signer:keys.privateKey,env:{P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED:"1",
    P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:fp,P6_NONPAID_DAILY_POLICY_SHA256:sha,
    V39_P5_MANIFEST_SHA256:scope.source.manifestSha256,V39_P5_RIGHTS_SHA256:scope.source.rightsReviewSha256}};
+ const planningDb=make(),planning=await readT24PlanningInventory(planningDb.pool,proofScope);
+ const fullDb=make(),full=await readSigned(fullDb.pool,proofScope);
+ expect(planning.memberReview.privateReviewProposals.map(p=>p.flightInstanceId)).toEqual([id]);
+ expect(planning.memberReview.privateReviewProposals.map(p=>p.flightInstanceId)).toEqual(full.memberReview.privateReviewProposals.map(p=>p.flightInstanceId));
+ expect(planning.report.counts).toEqual(full.report.counts);
+ expect(planning.privateFeatureDrafts).toHaveLength(0);expect(full.privateFeatureDrafts).toHaveLength(1);
+ expect(planning.conditionalFeatureReview).toMatchObject({status:"CONDITIONAL_T24_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS",predictionTimingReviewed:true,planningIdentityCount:1,featureDraftCount:0,actualPreIssued:false});
+ expect(planningDb.queries.filter(q=>q.startsWith("SELECT clock_timestamp()"))).toHaveLength(3);
+ expect(fullDb.queries.filter(q=>q.startsWith("SELECT clock_timestamp()"))).toHaveLength(4);
+ expect(JSON.stringify(planning)).not.toContain(id);
+ const deniedPlanning=make();
+ await expect(readT24PlanningInventory(deniedPlanning.pool,{...proofScope,source:{...proofScope.source,horizon:"T-6h"},externalContentUseReviewSha256:"bad"})).rejects.toThrow("T24_PLANNING_INVENTORY_SCOPE");
+ expect(deniedPlanning.queries).toHaveLength(0);
  const missing="leg:g5a:"+hash(Buffer.from("missing-at-fresh-clock"));
  const db=make(),wire=await issueP5ConditionalT24SignedReviewPage(db.pool,proofScope,[missing,id],input);
  if(!wire)throw Error("T119 expected still-eligible T24 signed subset");

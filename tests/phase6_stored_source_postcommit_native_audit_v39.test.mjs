@@ -174,6 +174,14 @@ test("T050 selects still-live unindexed conditional T24 independently of native 
   privateFeatureDrafts:ids.map(flightInstanceId=>({flightInstanceId})),memberReview:{privateReviewProposals:ids.map((flightInstanceId,i)=>({flightInstanceId,predictionCutoffUtc:["2035-11-25T05:25:00.000Z","2035-11-25T05:15:00.000Z","2035-11-25T05:30:00.000Z","2035-11-25T08:01:00.000Z"][i]}))}}};
  const current={status:"CURRENT_PRIVATE_T24_REGISTRY_SET_NO_GO",runDayIndex:2,observedDbClockUtc:now,privateExistingFlightIds:new Set([ids[2]])};
  assert.deepEqual(selectP6ConditionalT24ReviewPage(actual,current),[ids[0]]);
+ const planningReview={...actual.privateConditionalSourceReview,privateFeatureDrafts:[],
+  report:{status:"CONDITIONAL_SERVICE_CANDIDATES_FOR_SEPARATE_REVIEW_ONLY",predictionTimingReviewed:true},
+  memberReview:{stage14MatchedMembershipCount:ids.length,privateReviewProposals:actual.privateConditionalSourceReview.memberReview.privateReviewProposals.map(p=>({...p,forecastReferenceEvidence:"CURRENT_SOURCE_SCHEDULE"}))},
+  conditionalFeatureReview:{status:"CONDITIONAL_T24_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS",predictionTimingReviewed:true,actualPreIssued:false,providerCalls:0,databaseWrites:0,featureCompilationScope:"PLANNING_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN",planningIdentityCount:ids.length,featureDraftCount:0}};
+ assert.deepEqual(selectP6ConditionalT24ReviewPage({...actual,privateConditionalSourceReview:planningReview},current),[ids[0]]);
+ assert.deepEqual(selectP6ConditionalT24ReviewPage({...actual,privateConditionalSourceReview:planningReview},current,new Set([ids[0]])),[]);
+ for(const bad of [{...planningReview,privateFeatureDrafts:[{flightInstanceId:ids[0]}]},{...planningReview,conditionalFeatureReview:{...planningReview.conditionalFeatureReview,planningIdentityCount:1}},{...planningReview,report:{...planningReview.report,predictionTimingReviewed:false}}])
+  assert.throws(()=>selectP6ConditionalT24ReviewPage({...actual,privateConditionalSourceReview:bad},current),/CONDITIONAL_T24_PAGE_SCOPE/);
  assert.deepEqual(selectP6ConditionalT24ReviewPage(actual,current,new Set([ids[0]])),[]);
  assert.throws(()=>selectP6ConditionalT24ReviewPage(actual,current,[]),/CONDITIONAL_T24_PAGE_SCOPE/);
  assert.deepEqual(selectP6ConditionalT24ReviewPage(actual,{...current,privateExistingFlightIds:new Set([ids[0],ids[2]])}),[]);
@@ -390,7 +398,8 @@ test("T015 existing native/conditional follow-on audits and returns idle before 
  assert.equal(body.slice(0,noWork).includes("await publisher.query("),false);
  assert.match(body.slice(native,noWork),/const nativeCandidateNeeded=Boolean\(handoff\.reviewEntryCount&&features\?\.matchedCount/);
  assert.match(body.slice(native,noWork),/const nativeNeeded=Boolean\(nativeCustodyReady&&nativeCandidateNeeded\)/);
- assert.match(body.slice(t24,noWork),/privateConditionalSourceReview\?\.privateFeatureDrafts\.length/);
+ assert.match(body.slice(t24,noWork),/conditionalT24Scope&&conditionalT24Count/);
+ assert.match(body.slice(native,t24),/conditionalT24PlanningIds\(actual.privateConditionalSourceReview\)/);
 });
 
 
