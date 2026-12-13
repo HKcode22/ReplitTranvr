@@ -34,6 +34,11 @@ function conditionalPostWindow(T:unknown,p:ConditionalRequestPolicy){
 function conditionalPostWindowStillProspective(w:ReturnType<typeof conditionalPostWindow>,now:number){
  return now+120000<w.prearm&&iso(w.start).slice(0,10)===iso(w.end).slice(0,10);
 }
+// A private, typed pre-signing refusal: only the authenticated builder
+// can produce it. Capacity, scope, retention and I/O errors stay hard holds.
+class P6ConditionalPostCandidateWindowElapsed extends Error{
+ constructor(){super("HOLD_P6_CONDITIONAL_POST_PUBLICATION_PROSPECTIVE_PREARM_OR_CAPACITY");}
+}
 
 export const conditionalPostLogicalPath=(querySha256:string)=>{if(!H.test(querySha256))return hold("QUERY_DIGEST");return "data-collection/phase5/frozen/post_conditional_"+querySha256+".json"};
 /** One authenticated day snapshot and one registry scan for this query.
@@ -115,7 +120,8 @@ export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:a
   acq?.icao!==o.originIcao||acq.slot!==s.slot||acq.runDayIndex!==o.runDayIndex||acq.horizon!=="T-6h"||acq.serviceWindowStartUtc!==s.serviceWindowStartUtc||acq.serviceWindowEndUtc!==s.serviceWindowEndUtc||
   n.reviewedFrameSha256!==s.frameSha256||n.reviewedProviderContractSha256!==s.providerContractSha256||!/^\d{5,25}$/.test(githubRunId))hold("ACTUAL_PRE_AND_PHYSICAL_SOURCE_SCOPE");
  const window=conditionalPostWindow(o.firstScheduledDepartureUtc,p.requestPolicy),{W,start,end}=window;
- if(!conditionalPostWindowStillProspective(window,now)||h.revision>=n.maximumIndexRevision||h.entries.length>=1024)hold("PROSPECTIVE_PREARM_OR_CAPACITY");
+ if(h.revision>=n.maximumIndexRevision||h.entries.length>=1024)hold("PROSPECTIVE_PREARM_OR_CAPACITY");
+ if(!conditionalPostWindowStillProspective(window,now))throw new P6ConditionalPostCandidateWindowElapsed();
  const standalonePairPolicy=standalone?JSON.parse(standalone.trust.policyBytes.toString("utf8")).pairPolicy:undefined;
  const retention=Math.min(at(o.sourceExpiresUtc),at(input.prePacketExpiresAtUtc),at(page.privateSourceQueryRetentionNotAfterUtc),at(current.day.wire.review.retentionNotAfterUtc),
   at(p.pairPolicy.expiresUtc),...(standalonePairPolicy?[at(standalonePairPolicy.expiresUtc)]:[]),now+n.maximumPrivateRetentionHours*3600000);
@@ -321,7 +327,7 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
  // Re-screen unattempted peers before opening another restricted read.
  // This changes no signed window, retention bound or selection authority.
  let latestReadAt=observed;
- const chooseRetained=async()=>{
+ const chooseSigned=async()=>{
   while(remaining.length){
    remaining=remaining.filter((p:any)=>conditionalPostWindowStillProspective(conditionalPostWindow(p.expectedSelectedTNativeUtc,c.policy.requestPolicy),latestReadAt));
    if(!remaining.length)break;
@@ -354,38 +360,52 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
    if(current.index.redactedSummary.indexSha256!==page.privateIndexSha256)hold("CURRENT_DAY_CHANGED_BEFORE_REVIEW");
    readExactPreEntry??=exactPreEntryReader(current,sourceQuerySha256);
    const found=readExactPreEntry(selected.expectedPacketSha256),pre=await readP6ConditionalPostExactPre(readerClient,trust,found,selected.expectedPacketSha256);
-   const readAt=at(pre.observedDbClockUtc),w=conditionalPostWindow(selected.expectedSelectedTNativeUtc,c.policy.requestPolicy);
-   if(readAt<latestReadAt||readAt-observed>120000)hold("CANDIDATE_PACKET_READ_CLOCK");
-   latestReadAt=readAt;
-   if(pre.status==="EXPIRED_NO_USE"){
-    if(input.prePacketSha256)return hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
-    remaining=remaining.filter((p:any)=>p.expectedPacketSha256!==selected.expectedPacketSha256);
-    continue;
-   }
-   // The source audit is not the lifetime of this exact private Stage14
-   // packet. A still-retained packet can expire before W plus the mandatory
-   // margin. Do not let that verified, impossible anchor consume the query
-   // opportunity when another already eligible peer can satisfy it.
-   const exactExpiry=Math.min(sharedExpiry,at(pre.expiresAtUtc),
-    at((eligible.get(selected.flightInstanceId) as any).sourceExpiresAtUtc),
-    ...(standalone?[at(JSON.parse(buildStandalone!.trust.policyBytes.toString("utf8")).pairPolicy.expiresUtc)]:[]));
-   if(exactExpiry<=w.W+120000||exactExpiry<existingLatest||!conditionalPostWindowStillProspective(w,readAt)){
-    pre.bytes.fill(0);
-    if(input.prePacketSha256)hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
-    remaining=remaining.filter((p:any)=>p.expectedPacketSha256!==selected.expectedPacketSha256);
-    continue;
-   }
-   return {standalone,buildStandalone,preReview,pre};
+   try{
+    const readAt=at(pre.observedDbClockUtc),w=conditionalPostWindow(selected.expectedSelectedTNativeUtc,c.policy.requestPolicy);
+    if(readAt<latestReadAt||readAt-observed>120000)hold("CANDIDATE_PACKET_READ_CLOCK");
+    latestReadAt=readAt;
+    if(pre.status==="EXPIRED_NO_USE"){
+     if(input.prePacketSha256)return hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+     remaining=remaining.filter((p:any)=>p.expectedPacketSha256!==selected.expectedPacketSha256);
+     continue;
+    }
+    // The source audit is not the lifetime of this exact private Stage14
+    // packet. Do not spend the only query opportunity on an impossible anchor.
+    const exactExpiry=Math.min(sharedExpiry,at(pre.expiresAtUtc),
+     at((eligible.get(selected.flightInstanceId) as any).sourceExpiresAtUtc),
+     ...(standalone?[at(JSON.parse(buildStandalone!.trust.policyBytes.toString("utf8")).pairPolicy.expiresUtc)]:[]));
+    if(exactExpiry<=w.W+120000||exactExpiry<existingLatest||!conditionalPostWindowStillProspective(w,readAt)){
+     if(input.prePacketSha256)hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+     remaining=remaining.filter((p:any)=>p.expectedPacketSha256!==selected.expectedPacketSha256);
+     continue;
+    }
+    // Reuse the existing actual evidence and final current-day read before
+    // signing. If this exact, authenticated member loses only its prospective
+    // window during those reads, try another already eligible member. There
+    // is no catch around a writer, signer, provider or uncertain read.
+    const actual=standalone?await r.readStandalonePre({trust:buildStandalone!.trust,preReview:preReview!,prePacketBytes:pre.bytes,page}):
+     await r.withPre(pre.bytes,readP6ActualConditionalPreGroup);
+    const fresh=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
+    const actualAt=at(actual.observedDbClockUtc),freshAt=at(fresh.index.redactedSummary.observedDbClockUtc);
+    if(actualAt<readAt||freshAt<actualAt)hold("CANDIDATE_PACKET_READ_CLOCK");
+    if(actual.privatePre.observation.serviceKey!==selected.flightInstanceId||
+       actual.privatePre.observation.firstScheduledDepartureUtc!==selected.expectedSelectedTNativeUtc)
+     hold("PROSPECTIVE_CANDIDATE_CLOCK_OR_TASK_DRIFT");
+    try{
+     return buildP6ConditionalPostPacket({resources:r,actual,page,current:fresh,authority,trust,
+      githubRunId:input.githubRunId,prePacketExpiresAtUtc:pre.expiresAtUtc,...(standalone?{standalone:{...buildStandalone!,prePacketBytes:pre.bytes}}: {})});
+    }catch(e){
+     if(!(e instanceof P6ConditionalPostCandidateWindowElapsed)||input.prePacketSha256)throw e;
+     // The builder already checked the current index digest, actual original
+     // scope, actual clock and capacity before issuing this local refusal.
+     latestReadAt=freshAt;current=fresh;
+     remaining=remaining.filter((p:any)=>p.expectedPacketSha256!==selected.expectedPacketSha256);
+    }
+   }finally{if(pre.status==="RETAINED")pre.bytes.fill(0);}
   }
   return hold("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
  };
- const {standalone,buildStandalone,preReview,pre}=await chooseRetained();
- // The actual scoped PRE reader independently checks the current live
- // source/commit clock and the same signed task and original before use.
- const actual=standalone?await r.readStandalonePre({trust:buildStandalone!.trust,preReview:preReview!,prePacketBytes:pre.bytes,page}):
-  await r.withPre(pre.bytes,readP6ActualConditionalPreGroup);
- const fresh=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex),b=buildP6ConditionalPostPacket({resources:r,actual,page,current:fresh,authority,trust,
-  githubRunId:input.githubRunId,prePacketExpiresAtUtc:pre.expiresAtUtc,...(standalone?{standalone:{...buildStandalone!,prePacketBytes:pre.bytes}}: {})}),review=b.privateWire.review;
+ const b=await chooseSigned(),review=b.privateWire.review;
  await publishP6PrivateSourcePostOnce({client:publisherClient,pins:b.privatePins,wire:b.privateWire,reviewerPublicKeyPem:trust.postReviewerPublicKeyPem,packetBytes:b.privatePacketBytes,
   scope:{privateStoragePublicationApproved:true,separateProviderContentRightsReviewApproved:true,existingChildOrPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",
    approvedMainCodeSha:trust.reviewedCodeSha,expectedPublisherSessionLogin:n.expectedPublisherSessionLogin,approvedRetentionNotAfterUtc:review.retentionNotAfterUtc,reviewedRightsSha256:trust.rightsSha256,

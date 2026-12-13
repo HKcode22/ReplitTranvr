@@ -683,8 +683,59 @@ describe("authenticated zero-eligible publication",()=>{
     reviewed_code_sha:v.p.reviewedCodeSha,manifest_sha256:o.manifestSha256,rights_sha256:o.rightsSha256,retention_not_after_utc:new Date(expiry),committed_at_utc:new Date("2035-11-25T05:45:00.000Z"),packet_read_at:new Date(now),payload_read_allowed:true,payload_bytes:v.prePacketBytes}]};
    return {rowCount:0,rows:[]};
   });
-  return {retained,after,hit,signed,v};
+  return {retained,after,hit,signed,v,page,actual,current,source,later,sourceBytes};
  }
+ it.each(["live peer","explicit selector","index drift","clock regression","actual read failure","capacity"])("F042/F033 W068/H068 W076/H076: authenticated final PRE review window loss is local only (%s)",async mode=>{const x=f();try{
+  const a=orphan(x),v=a.v;
+  publication.recovery=false;
+  const early="2035-11-25T13:27:59.000Z",late="2035-11-25T13:28:00.000Z";
+  // W=14:00, prearm=13:30, original margin=120s. The first exact
+  // task and actual scoped PRE read are live; final signed day crosses
+  // precisely the publication lead. The witnessed peer has later W.
+  const first=a.page.privateCandidates[0],peer={flightInstanceId:"leg:g5a:"+sha("later live witness"),expectedPacketSha256:sha("later live packet"),
+   expectedSelectedTNativeUtc:"2035-11-25T12:30:00.000Z",expectedT24ReceiptSha256:sha("later witness")};
+  const candidates=[first,peer];
+  publication.page={...a.page,remainingAfterPageCount:0,eligibleCount:2,totalCandidateCount:2,pageCandidateCount:2,
+   privateCandidates:candidates,privateDecisions:candidates.map(p=>planningDecision(p)),observedDbClockUtc:early,
+   privateDayIndexRetentionNotAfterUtc:"2035-11-25T23:00:00.000Z",privateDayIndexValidUntilUtc:"2035-11-25T23:00:00.000Z",
+   privateDayIndexExistingHardLatestUtc:"2035-11-25T06:00:00.000Z"};
+  const registry=Buffer.from(JSON.stringify({entries:candidates.map((p,i)=>({expectedQueryDigestSha256:x.input.sourceQuerySha256,
+   expectedHorizon:"T-6h",expectedPacketSha256:p.expectedPacketSha256,filePath:i?"live-peer.json":"original-pre.json"}))}));
+  const current={...a.current,index:{...a.current.index,
+   redactedSummary:{...a.current.index.redactedSummary,observedDbClockUtc:early},
+   privateParsedIndex:{revision:9,entries:[a.source,{...a.later,fileSha256:sha(registry)}]},
+   getFrozen:(p:string)=>p===a.source.filePath?a.sourceBytes:registry}};
+  const fresh={...current,index:{...current.index,redactedSummary:{...current.index.redactedSummary,observedDbClockUtc:late,
+   indexSha256:mode==="index drift"?sha("changed index"):current.index.redactedSummary.indexSha256},
+   privateParsedIndex:{...current.index.privateParsedIndex,revision:mode==="capacity"?1024:9}}};
+  publication.current=current;publication.read.mockReset().mockResolvedValueOnce(current).mockResolvedValue(fresh);
+  publication.clock=early;x.resources.preflightStandalone.mockResolvedValue(early);
+  const raw=Buffer.from(v.prePacketBytes),paths:string[]=[];
+  x.input.readStandaloneReview=vi.fn(()=>({trust:v.trust,preReviewWire:privateP6StandaloneT6PreReviewEnvelope(v.preReview),independentReviewerPublicKeyPem:v.trust.independentReviewerPublicKeyPem}));
+  const readActual=vi.fn(async()=>{
+   if(mode==="actual read failure")throw Error("SYNTHETIC_ACTUAL_READ_FAILURE");
+   publication.clock=late;
+   return {...a.actual,observedDbClockUtc:mode==="clock regression"?"2035-11-25T13:27:58.999Z":early};
+  });
+  Object.assign(x.resources,{readStandalonePre:readActual});
+  x.reader.query.mockImplementation(async(sql:string,args?:string[])=>{
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED")){
+    paths.push(args![0]);if(args![0]==="live-peer.json")throw Error("SYNTHETIC_LIVE_PEER_READ");
+    return {rowCount:1,rows:[{kind:"LATER_PRE_PACKET",run_day_index:x.input.runDayIndex,content_sha256:first.expectedPacketSha256,
+     reviewed_code_sha:x.input.trust.reviewedCodeSha,manifest_sha256:x.input.trust.manifestSha256,rights_sha256:x.input.trust.rightsSha256,
+     payload_bytes:raw,retention_not_after_utc:new Date("2035-11-25T23:00:00.000Z"),committed_at_utc:new Date("2035-11-25T05:45:00.000Z"),
+     packet_read_at:new Date(early),payload_read_allowed:true}]};
+   }
+   return {rowCount:0,rows:[]};
+  });
+  if(mode==="explicit selector")x.input.prePacketSha256=first.expectedPacketSha256;
+  const expected={"live peer":"SYNTHETIC_LIVE_PEER_READ","explicit selector":"PROSPECTIVE_PREARM_OR_CAPACITY","index drift":"ACTUAL_PRE_AND_PHYSICAL_SOURCE_SCOPE",
+   "clock regression":"CANDIDATE_PACKET_READ_CLOCK","actual read failure":"SYNTHETIC_ACTUAL_READ_FAILURE","capacity":"PROSPECTIVE_PREARM_OR_CAPACITY"}[mode];
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow(expected);
+  expect(paths).toEqual(mode==="live peer"?["original-pre.json","live-peer.json"]:["original-pre.json"]);
+  expect(readActual).toHaveBeenCalledTimes(1);expect(raw.every(b=>b===0)).toBe(true);
+  expect(x.publisher.query).not.toHaveBeenCalled();expect(publication.publishIndex).not.toHaveBeenCalled();
+ }finally{publication.recovery=false;publication.active=false;publication.clock=null}});
  it("F023/F042 recovers only the original signed conditional packet after interrupted append, never reinserts",async()=>{const x=f();try{
   const a=orphan(x);
   const result=await publishP6OneConditionalPost(x.input);
