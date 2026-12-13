@@ -202,22 +202,24 @@ export function selectP6DueLaterQueueSelectors(index,trust,policy){
  // Keep an in-memory private list for fair bounded enrollment, never
  // return it as public metadata or use it as write authority.
  const now=utc(sum.observedDbClockUtc);
- const all=signed.entries.filter(e=>e.lane==="LATER_PRE"&&
+ // Retain the exact already audited entry alongside its selector while
+ // sorting. Do not rescan the entire signed index for every due shard.
+ const dueEntries=signed.entries.filter(e=>e.lane==="LATER_PRE"&&
   utc(e.notBeforeUtc)<=now&&now<utc(e.hardLatestUtc)).map(e=>{
    const x={runDayIndex:e.runDayIndex,indexRevision:sum.indexRevision,
     indexSha256:sum.indexSha256,shardIndex:e.shardIndex,
     laterRegistrySha256:e.fileSha256,hardLatestUtc:e.hardLatestUtc};
    selectorCheck(x,trust,policy);
-   return Object.freeze(x);
- }).sort(compareP6LaterSelectors);
+   return {entry:e,selector:Object.freeze(x)};
+ }).sort((a,b)=>compareP6LaterSelectors(a.selector,b.selector));
+ const all=dueEntries.map(x=>x.selector);
  if(all.length!==lane.due||all.length>1024||
     JSON.stringify(all.slice(0,4))!==JSON.stringify(selectors))
   hold("FULL_DUE_SET_OR_ORIGINAL_EDF_DRIFT");
  // PRE claims need the earliest *individual* native cutoff, not the
  // end of a whole 96-packet shard. A long shard may contain a much more
  // urgent flight than an apparently earlier-ending short shard.
- const nativeCandidates=all.map(selector=>{
-  const e=signed.entries.find(x=>x.lane==="LATER_PRE"&&x.shardIndex===selector.shardIndex);
+ const nativeCandidates=dueEntries.map(({entry:e,selector})=>{
   const raw=index.getFrozen(e.filePath);
   if(!Buffer.isBuffer(raw)||hash(raw)!==selector.laterRegistrySha256)
    hold("NATIVE_PRE_PRIORITY_REGISTRY_SHA_DRIFT");

@@ -129,3 +129,44 @@ describe("F015: fresh due work after acknowledged empty private sweep",()=>{
   }
  });
 });
+
+describe("F015/W067/H067: uncertain private STOP checkout and readback",()=>{
+ it.each(["acknowledged","lost_ack","negative_ack","stale_readback"])("does not reuse an uncertain STOP checkout or replay a sweep: %s",async mode=>{
+  const initial="2026-12-13T01:00:00.000Z",swept="2026-12-13T01:00:01.000Z",later="2026-12-13T01:00:02.000Z";
+  const status={...counts,schema:"v39.phase6.private-epoch-expiry-status.v2",observedAtUtc:initial,deletionStopUnresolved:false,providerCalls:0,databaseWrites:0,backupOrPitrVerified:false,phase6PaidGo:false,dueOperationalMetadataPackets:0};
+  const batch={schema:"v39.phase6.private-epoch-expiry-sweep.v1",status:"PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF",
+   runId:"P6-PRIVATE-SWEEP-00000000-0000-0000-0000-000000000001",observedAtUtc:swept,
+   packets:0,indexRevisions:0,earlierIndexRevisionsRetired:0,claimsPreserved:0,remainingDuePackets:0,remainingExpiredHeads:0,
+   hardDueAtSweep:0,providerCalls:0,backupOrPitrVerified:false,phase6PaidGo:false};
+  let sweeps=0,commits=0,stops=0,reads=0,settings=0;
+  const stopReleases:(Error|undefined)[]=[];
+  const writer={connect:async()=>{
+   let stopCheckout=false;
+   return {release:(error?:Error)=>{if(stopCheckout)stopReleases.push(error);},query:async(sql:string)=>{
+    if(sql.startsWith("SET LOCAL")){settings++;expect(sql).toContain("statement_timeout");expect(sql).toContain("lock_timeout");}
+    if(sql.includes("sweep_v39")){sweeps++;return {rows:[{v:batch}]};}
+    if(sql==="COMMIT"){commits++;throw Error("synthetic lost sweep ACK");}
+    if(sql.includes("stop_v39")){
+     stops++;stopCheckout=true;
+     if(mode==="lost_ack")throw Error("synthetic lost STOP ACK");
+     return {rows:[{v:mode!=="negative_ack"}]};
+    }
+    return {rows:[]};
+   }};
+  }};
+  const reader={connect:async()=>({release:()=>{},query:async(sql:string)=>{
+   if(sql.includes("status_v39")){
+    reads++;return {rows:[{v:reads===1?{...status,duePackets:1}:
+     {...status,deletionStopUnresolved:true,observedAtUtc:mode==="stale_readback"?initial:later}}]};
+   }
+   if(sql.includes("receipt_v39"))throw Error("unexpected receipt after unknown zero-work commit");
+   return {rows:[]};
+  }})};
+  const result=runP6PrivateEpochExpiryCore({reader,writer,manifest:"a".repeat(64),apply:true,privateDeadlineProfile:profile});
+  await expect(result).rejects.toThrow(mode==="acknowledged"?"STOP_RECORDED_NO_REPLAY":"STOP_UNVERIFIED_NO_REPLAY");
+  expect([sweeps,commits,stops,settings]).toEqual([1,1,1,1]);
+  expect(stopReleases).toHaveLength(1);
+  if(mode==="lost_ack"||mode==="negative_ack"){expect(stopReleases[0]).toBeInstanceOf(Error);expect(reads).toBe(1);}
+  else {expect(stopReleases[0]).toBeUndefined();expect(reads).toBe(2);}
+ });
+});
