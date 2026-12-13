@@ -1129,8 +1129,8 @@ describe("source-bound conditional service preparation",()=>{
   expect(()=>requireP7ActualSourceReadback(selected[0])).not.toThrow();
   expect(readP7ActualConditionalReviewLeadSeconds(selected[0])).toBe(900);
   expect(()=>readP7ActualConditionalReviewLeadSeconds({...selected[0]})).toThrow("ACTUAL_SOURCE_READBACK_REQUIRED");
-  const strict=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
-  const strictSelected=await readP7ExactConditionalSelectedFeaturesPage(strict.pool,[p],{...proofScope,minimumReviewLeadSeconds:1200});
+  const strictSourceRead=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
+  const strictSelected=await readP7ExactConditionalSelectedFeaturesPage(strictSourceRead.pool,[p],{...proofScope,minimumReviewLeadSeconds:1200});
   expect(readP7ActualConditionalReviewLeadSeconds(strictSelected[0])).toBe(1200);
   expect(selected[0].privateSelectedFeatures.filter(x=>x.value!==null&&x.value!==undefined).map(x=>x.featureName))
    .toEqual(expect.arrayContaining(["origin_icao","destination_icao","operating_carrier","scheduled_arrival_utc","provider_revised_departure_utc","reported_pre_departure_status"]));
