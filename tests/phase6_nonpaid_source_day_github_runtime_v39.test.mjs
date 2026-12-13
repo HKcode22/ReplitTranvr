@@ -598,6 +598,21 @@ test("S009 protected hosted catalog is manual main only, never uses owner, signe
   {P6_NONPAID_SOURCE_SCHEDULE_ENABLED:"false"},{P6_PRIVATE_POST_PARENT_ENABLED:""},{DATABASE_URL:"owner"},
   {AERODATABOX_API_KEY:"paid"},{P6_PRIVATE_PUBLISHER_DATABASE_URL:"writer"},{P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64:"signer"}])
   assert.throws(()=>admitP6HostedBudgetCatalog({...live,...change}),/HOSTED_BUDGET_CATALOG_SCOPE/);
+ // W074/H074, S009/C009: ordinary read-only ACL and aggregate budget
+ // inspection must not require stopping any collection route.
+ for(const confirm of [HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM])
+  for(const source of ["true","false",undefined])for(const post of ["true","false",undefined])for(const preparation of ["true","false",undefined]){
+   const active={...env,P6_NONPAID_SOURCE_CONFIRM:confirm,P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:source,
+    P6_PRIVATE_POST_PARENT_ENABLED:post,P6_NONPAID_SOURCE_SCHEDULE_ENABLED:preparation};
+   const read=admitP6HostedBudgetCatalog(active);
+   assert.equal(read.ledgerRequested,confirm===HOSTED_BUDGET_LEDGER_CONFIRM);
+   assert.equal(read.preservationRequested,false);
+   assert.equal(JSON.stringify(read),JSON.stringify({mainSha:code}));
+   const historical={...active,GITHUB_TRIGGERING_ACTOR:"HKcode22",P6_NONPAID_SOURCE_CONFIRM:HOSTED_T24_PRESERVATION_CONFIRM};
+   if(source==="false"&&post==="false"&&preparation==="false")
+    assert.equal(admitP6HostedBudgetCatalog(historical).preservationRequested,true);
+   else assert.throws(()=>admitP6HostedBudgetCatalog(historical),/HOSTED_BUDGET_CATALOG_SCOPE/);
+  }
  const ctx=admitP6HostedBudgetCatalog(env);
  assert.equal(ctx.mainSha,code);assert.equal(JSON.stringify(ctx),JSON.stringify({mainSha:code}));
  assert.equal(ctx.ledgerRequested,false);
@@ -606,7 +621,6 @@ test("S009 protected hosted catalog is manual main only, never uses owner, signe
  assert.throws(()=>admitP6HostedBudgetCatalog({...env,GITHUB_TRIGGERING_ACTOR:"other",P6_NONPAID_SOURCE_CONFIRM:HOSTED_T24_PRESERVATION_CONFIRM}),/HOSTED_BUDGET_CATALOG_SCOPE/);
  for(const change of [{GITHUB_ACTOR:"other"},{GITHUB_REF:"refs/heads/draft"},{GITHUB_RUN_ATTEMPT:"2"},
   {GITHUB_EVENT_NAME:"schedule"},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:anchor},{V39_P5_CALENDAR_HASH:sha("9")},
-  {P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"true"},{P6_PRIVATE_POST_PARENT_ENABLED:""},
   {DATABASE_URL:"owner-secret"},{P6_PRIVATE_PUBLISHER_DATABASE_URL:"writer-secret"},{P6_NONPAID_DAILY_REVIEWER_PRIVATE_KEY_BASE64:"signer"},
   {AERODATABOX_API_KEY:"provider"},{P6_NONPAID_SOURCE_REQUESTED_DAY:"8"},
   {P6_PHASE5B_CONDITIONAL_INSTALL_ACTION:"STAGE_EXACT_REVIEWED_CONDITIONAL_SUCCESSOR"},{P6_PHASE5B_CONDITIONAL_INSTALL_TOKEN:"installer"}])
@@ -619,6 +633,13 @@ test("S009 protected hosted catalog is manual main only, never uses owner, signe
  const job=wf.split("  protected-main-budget-catalog-readonly:")[1];
  assert.ok(job.includes("environment: phase6-protected-runtime"));
  assert.ok(job.includes("github.actor == 'HKcode22'"));
+ const expression=job.split("    if: >-\n")[1].split("\n    permissions:")[0];
+ const historical=expression.slice(expression.indexOf("(inputs.confirm == 'VERIFY_ORIGINAL_DAY8_T24_PRESERVATION_NO_PROVIDER'"),expression.indexOf("&& inputs.run_day_index"));
+ for(const key of ["P6_NONPAID_SOURCE_SCHEDULE_ENABLED","P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED","P6_PRIVATE_POST_PARENT_ENABLED"]){
+  assert.ok(historical.includes("vars."+key+" == 'false'"));
+  assert.equal(expression.split("vars."+key).length,2);
+ }
+ assert.ok(job.includes('if [[ "$P6_NONPAID_SOURCE_CONFIRM" == VERIFY_ORIGINAL_DAY8_T24_PRESERVATION_NO_PROVIDER ]]; then'));
  assert.ok(job.includes("secrets.P6_PRIVATE_READER_DATABASE_URL"));
  assert.ok(!job.includes("secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL"));
  assert.ok(!job.includes("secrets.DATABASE_URL"));

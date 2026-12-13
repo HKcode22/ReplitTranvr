@@ -113,19 +113,24 @@ export const HOSTED_BUDGET_CATALOG_SQL=`
  LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid AND a.attname=need.column_name AND a.attnum>0 AND NOT a.attisdropped
  ORDER BY target.role_name,need.relation,need.column_name`;
 export const HOSTED_CURRENT_LEDGER_CONFIRM="OBSERVE_CURRENT_REST_LEDGER_NO_PROVIDER";
-// Reuse the exact restricted aggregate reader during ordinary active nonpaid
-// preparation. Historical paused-only diagnostics remain separately scoped.
+// Reuse the same restricted, read-only budget catalog/ledger during
+// active collection. Manual budget observations do not depend on any
+// collection route state; only the distinct historical Day8 preservation
+// diagnostic retains its original paused admission. The scheduled ledger
+// remains attached to the existing nonpaid wake (no new scheduler).
 export function admitP6HostedBudgetCatalog(env){
- const current=env?.P6_NONPAID_SOURCE_CONFIRM===HOSTED_CURRENT_LEDGER_CONFIRM;
+ const confirm=env?.P6_NONPAID_SOURCE_CONFIRM;
+ const current=confirm===HOSTED_CURRENT_LEDGER_CONFIRM;
  const currentWake=current&&env.GITHUB_ACTOR==="HKcode22"&&env.GITHUB_TRIGGERING_ACTOR==="HKcode22"&&
   ["schedule","workflow_dispatch"].includes(env.GITHUB_EVENT_NAME)&&
   env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED==="true"&&
   [env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED,env.P6_PRIVATE_POST_PARENT_ENABLED].every(v=>v==="true"||v==="false");
- const historical=!current&&env?.GITHUB_EVENT_NAME==="workflow_dispatch"&&
+ const manualBudget=[HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM].includes(confirm)&&env?.GITHUB_EVENT_NAME==="workflow_dispatch";
+ const historical=confirm===HOSTED_T24_PRESERVATION_CONFIRM&&env?.GITHUB_EVENT_NAME==="workflow_dispatch"&&
   env.P6_NONPAID_SOURCE_SCHEDULE_ENABLED==="false"&&env.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED==="false"&&
   env.P6_PRIVATE_POST_PARENT_ENABLED==="false";
  if(!env||env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
-  env.GITHUB_REF!=="refs/heads/main"||!(currentWake||historical)||
+  env.GITHUB_REF!=="refs/heads/main"||!(currentWake||manualBudget||historical)||
   env.GITHUB_ACTOR!=="HKcode22"||env.GITHUB_RUN_ATTEMPT!=="1"||
   ![HOSTED_BUDGET_CATALOG_CONFIRM,HOSTED_BUDGET_LEDGER_CONFIRM,HOSTED_T24_PRESERVATION_CONFIRM,HOSTED_CURRENT_LEDGER_CONFIRM].includes(env.P6_NONPAID_SOURCE_CONFIRM)||
   env.P6_NONPAID_SOURCE_CONFIRM===HOSTED_T24_PRESERVATION_CONFIRM&&env.GITHUB_TRIGGERING_ACTOR!=="HKcode22"||
