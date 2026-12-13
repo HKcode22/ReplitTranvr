@@ -372,6 +372,16 @@ export async function readP6ConditionalLaterT24EvidencePage(
  // shared custody failure or malformed matched member still holds.
  const matchedIds=requestedFlightInstanceIds.filter(id=>members.has(id));
  if(!matchedIds.length){
+  // Empty is not always absence. Preserve existing structural refusals
+  // for an actual requested normalized member that failed matching, or
+  // an original whose ambiguous/out-of-frame inventory cannot establish
+  // clean nonmembership. The aggregate screen is deliberately conservative
+  // when ALL requested IDs are unmatched; mixed matched peers keep the
+  // existing independent isolation rules.
+  const c=actual.report.counts;
+  if(actual.privateRequestedStoredMemberCount!==0||actual.memberReview.missingOrAmbiguous!==0||
+     c.ambiguousComposite!==0||c.ambiguousProviderId!==0||c.outsideWindow!==0||
+     c.missingServiceFields!==0||c.contraryOrigin!==0)return hold("CONDITIONAL_CURRENT_MEMBER_REQUIRED");
   // Full-original custody and normalized membership were independently
   // authenticated above. An empty exact match is a censored page, NOT a
   // T24 absence or permission to sign. There is no eligible member for

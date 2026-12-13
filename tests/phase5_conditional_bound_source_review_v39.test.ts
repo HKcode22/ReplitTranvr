@@ -518,6 +518,15 @@ describe("source-bound conditional service preparation",()=>{
   expect(JSON.stringify(noMatch)).not.toContain(unmatched);
   expect(noneCalls).toHaveLength(0);expect(noneCustodyCalls).toHaveLength(0);
   expect(noMatchSource.queries.filter(x=>x.includes("SELECT r.raw_payload"))).toHaveLength(1);
+  const verifiedInventory=await readP6ConditionalLaterT24EvidencePage(actual.pool,preRead(),proofScope,[id],laterScope,custody);
+  expect(verifiedInventory.privateDecisions[0].status).toBe("T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED");
+  // A stored requested ID with mismatching member semantics is structural,
+  // not the clean unmatched ID above. Do not access either witness port.
+  for(const drift of [{...m,canonical_flight_instance_id:unmatched},{...m,flight_number:"ZZ999"},{...m,dep_airport_icao:"ZZZZ"}]){
+   const mismatch=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[drift]);
+   await expect(readP6ConditionalLaterT24EvidencePage(mismatch.pool,preRead(false,noneCalls),proofScope,[id],laterScope,noMatchCustody)).rejects.toThrow("CONDITIONAL_CURRENT_MEMBER_REQUIRED");
+  }
+  expect(noneCalls).toHaveLength(0);expect(noneCustodyCalls).toHaveLength(0);
   const badMembers=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[{...m,response_hash:h("0")}]);
   await expect(readP6ConditionalLaterT24EvidencePage(badMembers.pool,preRead(),proofScope,[unmatched,id],laterScope,custody)).rejects.toThrow("MEMBER_CUSTODY");
 

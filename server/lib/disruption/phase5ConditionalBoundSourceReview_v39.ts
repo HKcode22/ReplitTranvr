@@ -377,9 +377,13 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
     missingFidsFields:liveDrafts.reduce((n,x)=>n+x.compiled.missingFidsFields.length,0),actualPreIssued:false,providerCalls:0,databaseWrites:0}};
   const result=Object.freeze(Object.defineProperties(out,{privateFeatureDrafts:{value:Object.freeze(liveDrafts),enumerable:false},
    privateElapsedFeaturePairs:{value:Object.freeze(elapsedFeaturePairs),enumerable:false},
+   // A requested normalized identity that exists but did not match the
+   // authenticated original is not a clean absent-from-SOURCE page.
+   privateRequestedStoredMemberCount:{value:requestedFeatureIds?[...requestedFeatureIds].filter(id=>memberIndex.has(id)).length:null,enumerable:false},
    privatePermitReadbacks:{value:privatePermitReadbacks,enumerable:false},
    privateSourceExpiresAtUtc:{value:stamp(o.source_expires_at_utc),enumerable:false},privateOriginalSourceAvailableAtUtc:{value:stamp(o.source_available),enumerable:false},privateSourceBoundAtUtc:{value:stamp(o.bound_at_utc),enumerable:false}})) as typeof out&{
    readonly privateFeatureDrafts:readonly (typeof featureDrafts)[number][];readonly privateElapsedFeaturePairs:readonly (typeof elapsedFeaturePairs)[number][];readonly privatePermitReadbacks:readonly P5ConditionalPermitReadback[]|null;
+   readonly privateRequestedStoredMemberCount:number|null;
    readonly privateSourceBoundAtUtc:string;readonly privateSourceExpiresAtUtc:string;readonly privateOriginalSourceAvailableAtUtc:string};
   authenticConditionalReads.add(result);return result;
  }finally{
