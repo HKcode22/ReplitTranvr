@@ -111,10 +111,13 @@ export function validateP7LocalPreRequest(input:unknown,s:P7LocalPreScope,role?:
       q.permits.some(p=>p.horizon!=="T-6h")||!q.permits.some(isP7StandaloneConditionalT6))return hold("STANDALONE_REQUEST_SCOPE");
    const ks=permitKeys(q.permits,s),page=v.page;
    if(!exact(page,["reviewWire","tasks"])||!page?.reviewWire||!Array.isArray(page.tasks)||page.tasks.length!==ks.length||
-      !Array.isArray(page.reviewWire.page?.reviews)||page.reviewWire.page.reviews.length!==ks.length||
+      !Array.isArray(page.reviewWire.page?.reviews)||page.reviewWire.page.reviews.length<ks.length||page.reviewWire.page.reviews.length>MAX_PAGE||
       new Set(page.tasks.map(t=>t.taskPacketSha256)).size!==ks.length||
-      page.tasks.some((t,i)=>!exact(t,["permitSha256","taskPacketSha256","fieldProof"])||t.permitSha256!==ks[i]||!sha(t.taskPacketSha256)||
-       page.reviewWire.page.reviews[i].flightInstanceId!==q.permits[i].flightInstanceId))return hold("STANDALONE_TASK_SET");
+      page.tasks.some((t,i)=>!exact(t,["permitSha256","taskPacketSha256","fieldProof"])||t.permitSha256!==ks[i]||!sha(t.taskPacketSha256)))return hold("STANDALONE_TASK_SET");
+   const originalIds=page.reviewWire.page.reviews.map(r=>r?.flightInstanceId),selectedIds=new Set(q.permits.map(p=>p.flightInstanceId));
+   const selectedOrder=originalIds.filter(id=>selectedIds.has(id));
+   if(originalIds.some(id=>!/^leg:g5a:[a-f0-9]{64}$/.test(id??""))||new Set(originalIds).size!==originalIds.length||
+      selectedOrder.length!==ks.length||selectedOrder.some((id,i)=>id!==q.permits[i].flightInstanceId))return hold("STANDALONE_TASK_SET");
    checkWires(page.tasks.map(t=>({permitSha256:t.permitSha256,wire:t.fieldProof})),ks);
    if(pre)checkStandaloneRows(v.independent,"reviews",page.tasks.filter((_,i)=>isP7StandaloneConditionalT6(q.permits[i])).map(t=>t.taskPacketSha256));
   }

@@ -115,15 +115,16 @@ export async function resolveP7ConditionalPublicationPage({pool,scope,requestedF
  // Optional paired-outcome receipt work must not delay or veto the
  // independently proof-attached base PRE registry. Keep its exact full-page
  // plan private and inert until the real registry append returns readback.
- // Partial temporal subsets remain PRE-eligible but are not a new optional
- // issuer page; never rewrite the independent signed review.
+ // The two existing optional reviewers can reauthenticate the original
+ // full signed review and reconstruct only exact preserved tasks. Never
+ // rewrite the signed review or ask for receipts for omitted tasks.
  const result=Object.freeze(Object.defineProperties({...done,reviewClockHeldCount,proofClockHeldCount:partition.heldCount,expiredProofCount:partition.expiredProofCount,insufficientProofLeadCount:partition.insufficientLeadCount,standaloneReceiptAcknowledgedCount:0,standaloneReceiptDeferredCount:standalone.length},{privateAttachedPackets:{value:done.privateAttachedPackets,enumerable:false},privateSourceExpiresAtUtc:{value:prepared.privateSourceExpiresAtUtc,enumerable:false}}));
- if(lifetimePossible>0&&!reviewClockHeldCount&&!partition.heldCount&&protectedEnv.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"&&
+ if(lifetimePossible>0&&protectedEnv.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"&&
     protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64&&protectedEnv.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256&&
     typeof port.publishStandaloneT6PreReviews==="function"){
   const packets=done.privateAttachedPackets;
-  conditionalOptionalReceiptPlans.set(result,{attempted:false,lifetimePossible,port,
-   permits:Object.freeze(packets.map(x=>x.packet.prePermit)),page:{reviewWire:structuredClone(reviewWire),tasks:packets.map(x=>{
+  conditionalOptionalReceiptPlans.set(result,{attempted:false,port,
+   page:{reviewWire:structuredClone(reviewWire),tasks:packets.map(x=>{
     const permitSha256=hashPhase7DurableCandidate(x.packet.prePermit);
     return {permitSha256,taskPacketSha256:x.packetSha256,fieldProof:structuredClone(liveWires.get(permitSha256))};
    })}});
@@ -173,10 +174,10 @@ export function refreshP7ResolvedConditionalPageClock(page,at){
   {privateAttachedPackets:{value:packets,enumerable:false},privateSourceExpiresAtUtc:{value:binding.sourceExpiresAtUtc,enumerable:false}}));
  conditionalResolvedPages.set(next,binding);
  conditionalResolvedClocks.set(next,Object.freeze({at,rows:Object.freeze(clocks.rows.filter(r=>live.has(r.key)))}));
- // Only an unchanged, complete authenticated page may carry the optional
- // issuer plan. Share its once-only latch across refreshed aliases.
+ // Share the original once-only latch. At publication project the exact
+ // still-live committed subset, never resurrect any removed task.
  const optional=conditionalOptionalReceiptPlans.get(page);
- if(optional&&!partition.heldCount)conditionalOptionalReceiptPlans.set(next,optional);
+ if(optional)conditionalOptionalReceiptPlans.set(next,optional);
  return next;
 }
 
@@ -197,14 +198,19 @@ export async function publishP7StandaloneReceiptsAfterRegistry(page,committed){
     committed.verifiedPacketCount!==page.packetCount||!/^[a-f0-9]{64}$/.test(committed.indexSha256??"")||
     committed.providerCalls!==0||committed.phase6PaidGo!==false)hold("STANDALONE_BASE_REGISTRY_READBACK_REQUIRED");
  if(plan.attempted)hold("STANDALONE_RECEIPT_ALREADY_ATTEMPTED_NO_REPLAY");
- for(let i=0;i<page.packetCount;i++){
-  const x=page.privateAttachedPackets[i];assertP5ProofAttachedConditionalPacket(x);
-  if(hashPhase7DurableCandidate(x.packet.prePermit)!==plan.page.tasks[i]?.permitSha256||
-     x.packetSha256!==plan.page.tasks[i]?.taskPacketSha256)hold("STANDALONE_BASE_REGISTRY_READBACK_REQUIRED");
+ const byPermit=new Map(plan.page.tasks.map(t=>[t.permitSha256,t])),permits=[],tasks=[];
+ if(byPermit.size!==plan.page.tasks.length)hold("STANDALONE_BASE_REGISTRY_READBACK_REQUIRED");
+ for(const x of page.privateAttachedPackets){
+  assertP5ProofAttachedConditionalPacket(x);
+  const p=x.packet.prePermit,t=byPermit.get(hashPhase7DurableCandidate(p));
+  if(!t||x.packetSha256!==t.taskPacketSha256)hold("STANDALONE_BASE_REGISTRY_READBACK_REQUIRED");
+  permits.push(p);tasks.push(t);
  }
+ const lifetimePossible=permits.filter(p=>isP7StandaloneConditionalT6(p)&&p5StandaloneT6SourceLifetimeAllowsPair(binding.sourceExpiresAtUtc,p.selectedTNativeUtc)).length;
+ if(!lifetimePossible)return {committedCount:0,deferredCount:deferred};
  plan.attempted=true;
- const ack=await plan.port.publishStandaloneT6PreReviews(plan.permits,plan.page);
- if(!Number.isSafeInteger(ack?.committedCount)||ack.committedCount<0||ack.committedCount>plan.lifetimePossible)
+ const ack=await plan.port.publishStandaloneT6PreReviews(Object.freeze(permits),{reviewWire:plan.page.reviewWire,tasks});
+ if(!Number.isSafeInteger(ack?.committedCount)||ack.committedCount<0||ack.committedCount>lifetimePossible)
   hold("STANDALONE_RECEIPT_ACK_SCOPE");
  return {committedCount:ack.committedCount,deferredCount:deferred-ack.committedCount};
 }

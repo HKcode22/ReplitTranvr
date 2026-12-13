@@ -258,6 +258,38 @@ describe("source-bound conditional service preparation",()=>{
   expect(requestedProofs).toEqual([[second]]);
   await expect(resolveP7ConditionalPublicationPage({...proofArgs,pool:makePool().pool,reviewWire:wire(invalidPage),readClock:async()=>t("05:47")})).rejects.toThrow("MEMBER_REVIEW_OR_PROSPECTIVE_CLOCK");
   expect(requestedProofs).toEqual([[second]]);
+  // Final standalone review keeps the original two-member signed wire.
+  // The ordinary exact reader must still refuse this partial selector.
+  const selectedDb=makePool(t("05:45"),false,t("05:45"));
+  const selected=await prepareP5ConditionalPrePermitPageFromSignedReviews(selectedDb.pool,input,[second],wire(),authority,"STANDALONE_FINAL_EXACT_SUBSET");
+  expect(selected.privatePrepared.map(p=>p.privatePermit.flightInstanceId)).toEqual([second]);
+  expect(selectedDb.calls.filter(x=>x.includes("FROM clean.flight_population"))).toHaveLength(1);
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool().pool,input,[second],wire(),authority)).rejects.toThrow("EXACT_SIGNED_REVIEW_PAGE_SCOPE");
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool().pool,input,[second,first],wire(),authority,"STANDALONE_FINAL_EXACT_SUBSET")).rejects.toThrow("EXACT_SIGNED_REVIEW_ARTIFACT_SET");
+  const noSig=makePool();
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(noSig.pool,input,[second],{...wire(),signatureBase64:Buffer.alloc(64).toString("base64")},authority,"STANDALONE_FINAL_EXACT_SUBSET")).rejects.toThrow("SIGNED_REVIEW_PAGE_SIGNATURE");
+  expect(noSig.connects()).toBe(0);
+  const omittedDrift={...signedPage,reviews:[{...artifacts[0],reviewArtifactSha256:h("0")},artifacts[1]]};
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool().pool,input,[second],wire(omittedDrift),authority,"STANDALONE_FINAL_EXACT_SUBSET")).rejects.toThrow("EXACT_SIGNED_REVIEW_ARTIFACT_BYTES");
+  const optionalEnv={...proofEnv,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64:"synthetic-port-only",P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256:h("d")};
+  let optionalCalls=0;
+  const partial=await resolveP7ConditionalPublicationPage({...proofArgs,pool:makePool().pool,env:optionalEnv,readClock:async()=>t("05:45"),port:{...proofPort,
+   publishStandaloneT6PreReviews:async(ps:readonly P5Stage14SingleFlightPrePermit[],taskPage:any)=>{
+    optionalCalls++;
+    expect(ps.map(p=>p.flightInstanceId)).toEqual([second]);
+    expect(taskPage.reviewWire).toEqual(wire());
+    expect(taskPage.tasks).toHaveLength(1);
+    expect(taskPage.tasks[0].permitSha256).toBe(hashPhase7DurableCandidate(ps[0]));
+    return {committedCount:1};
+   }}});
+  const committed={status:"REVIEWED_LATER_SHARD_AND_SIGNED_DAY_APPEND_ACTUAL_READBACK_NO_GO",automatedDelegatedDaySignatureIssued:true,runDayIndex:scope.source.runDayIndex,
+   verifiedPacketCount:1,indexSha256:h("d"),providerCalls:0,phase6PaidGo:false};
+  const stillLive=refreshP7ResolvedConditionalPageClock(partial,t("05:46"));
+  expect(stillLive.packetCount).toBe(1);
+  expect(optionalCalls).toBe(0);
+  await expect(publishP7StandaloneReceiptsAfterRegistry(stillLive,committed)).resolves.toEqual({committedCount:1,deferredCount:0});
+  await expect(publishP7StandaloneReceiptsAfterRegistry(partial,committed)).rejects.toThrow("STANDALONE_RECEIPT_ALREADY_ATTEMPTED_NO_REPLAY");
+  expect(optionalCalls).toBe(1);
   const unknown="leg:g5a:"+h("0"),unknownPage={...signedPage,reviews:[{...artifacts[0],flightInstanceId:unknown},artifacts[1]]};
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45")).pool,input,[unknown,second],wire(unknownPage),authority,mode)).rejects.toThrow("CURRENT_ELIGIBLE_MEMBER_REQUIRED");
   for(const invalid of [[],[first,first],["bad"],Array.from({length:97},()=>first),new Array(1)]){
@@ -806,6 +838,19 @@ describe("source-bound conditional service preparation",()=>{
   const authenticated=verifyP6StandaloneT6PreAndIndependentReviews(standaloneTrust,receipts[0].wire,t("05:04"));
   expect(authenticated.privatePreReceipt.stage14TaskPacketSha256).toBe(finalPacket.packetSha256);
   expect(authenticated.privatePreReceipt.t6OriginalPacketSha256).toBe(fragment.packetSha256);
+  // Synthetic signed original page with an omitted independent review:
+  // both production issuer implementations reconstruct only the exact
+  // preserved task, while authenticating the unchanged complete wire.
+  const originalPage=finalPage.reviewWire.page,otherId="leg:g5a:"+h("d");
+  const expandedPage={...originalPage,reviews:[{...originalPage.reviews[0],flightInstanceId:otherId},...originalPage.reviews]};
+  const expanded={...finalPage,reviewWire:{page:expandedPage,signatureBase64:sign(null,p5ConditionalReviewPagePreimage(expandedPage),permitReviewer.privateKey).toString("base64")}};
+  const subsetIndependent=await issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,expanded,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,noCustody,[id]);
+  expect(subsetIndependent).toHaveLength(1);
+  const subsetReceipts=await issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,expanded,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,subsetIndependent,[id]);
+  expect(subsetReceipts).toHaveLength(1);
+  expect(verifyP6StandaloneT6PreAndIndependentReviews(standaloneTrust,subsetReceipts[0].wire,t("05:04")).privatePreReceipt.stage14TaskPacketSha256).toBe(finalPacket.packetSha256);
+  await expect(issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,expanded,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,noCustody)).rejects.toThrow("STANDALONE_FINAL_TASK_SET");
+  await expect(issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,{...expanded,reviewWire:{...expanded.reviewWire,signatureBase64:finalPage.reviewWire.signatureBase64}},permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,subsetIndependent,[id])).rejects.toThrow("SIGNED_REVIEW_PAGE_SIGNATURE");
   await expect(issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,{...finalPage,tasks:[{...finalPage.tasks[0],taskPacketSha256:hd("different task")}]},permitAuthority,stableEnv,standaloneTrust,keys.privateKey,noCustody)).rejects.toThrow("STANDALONE_FINAL_PACKET_DRIFT");
   // An unresolved optional T24 row must not be signed as absence or erase the authenticated base PRE.
   await expect(issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,existingUnverified)).resolves.toEqual([]);
