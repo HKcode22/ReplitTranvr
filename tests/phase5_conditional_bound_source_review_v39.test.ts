@@ -270,6 +270,20 @@ describe("source-bound conditional service preparation",()=>{
   const selected=await prepareP5ConditionalPrePermitPageFromSignedReviews(selectedDb.pool,input,[second],wire(),authority,"STANDALONE_FINAL_EXACT_SUBSET");
   expect(selected.privatePrepared.map(p=>p.privatePermit.flightInstanceId)).toEqual([second]);
   expect(selectedDb.calls.filter(x=>x.includes("FROM clean.flight_population"))).toHaveLength(1);
+  // W073/H073: the exact final optional receipt selector may contain a
+  // peer which crosses its deadline during this authenticated reread.
+  // Retain the ordered commitment to that peer, not a signable permit.
+  const finalMixed=await prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),false,t("05:45")).pool,input,ids,wire(),authority,"STANDALONE_FINAL_EXACT_SUBSET");
+  const fullPrepared=await prepareP5ConditionalPrePermitPageFromSignedReviews(makePool().pool,input,ids,wire(),authority,"STANDALONE_FINAL_EXACT_SUBSET");
+  expect(finalMixed).toMatchObject({preparedCount:1,reviewClockHeldCount:1,signedPrePacketsIssued:0});
+  expect(finalMixed.privatePrepared.map(p=>p.privatePermit.flightInstanceId)).toEqual([second]);
+  expect(finalMixed.privateVerifiedPermitSha256s).toEqual(fullPrepared.privatePrepared.map(p=>hashPhase7DurableCandidate(p.privatePermit)));
+  expect(JSON.stringify(finalMixed)).not.toContain(finalMixed.privateVerifiedPermitSha256s[0]);
+  const finalAll=await prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:47"),false,t("05:47")).pool,input,ids,wire(),authority,"STANDALONE_FINAL_EXACT_SUBSET");
+  expect(finalAll).toMatchObject({preparedCount:0,reviewClockHeldCount:2});
+  expect(finalAll.privateVerifiedPermitSha256s).toEqual(finalMixed.privateVerifiedPermitSha256s);
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),false,t("05:45"),t("05:44")).pool,input,ids,wire(),authority,"STANDALONE_FINAL_EXACT_SUBSET")).rejects.toThrow("CURRENT_ELIGIBLE_MEMBER_REQUIRED");
+  await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45"),true,t("05:45")).pool,input,ids,wire(),authority,"STANDALONE_FINAL_EXACT_SUBSET")).rejects.toThrow("MEMBER_CUSTODY");
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool().pool,input,[second],wire(),authority)).rejects.toThrow("EXACT_SIGNED_REVIEW_PAGE_SCOPE");
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool().pool,input,[second,first],wire(),authority,"STANDALONE_FINAL_EXACT_SUBSET")).rejects.toThrow("EXACT_SIGNED_REVIEW_ARTIFACT_SET");
   const noSig=makePool();
@@ -955,6 +969,12 @@ describe("source-bound conditional service preparation",()=>{
   const authenticated=verifyP6StandaloneT6PreAndIndependentReviews(standaloneTrust,receipts[0].wire,t("05:04"));
   expect(authenticated.privatePreReceipt.stage14TaskPacketSha256).toBe(finalPacket.packetSha256);
   expect(authenticated.privatePreReceipt.t6OriginalPacketSha256).toBe(fragment.packetSha256);
+  // A deadline crossed during the final read produces no receipt and no
+  // fabricated absence, even after a valid independent review was issued.
+  const finalElapsed=()=>make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m],[t("05:04"),t("05:04"),t("05:04"),t("05:45")]).pool;
+  await expect(issueP5StandaloneT6FinalPreReviews(finalElapsed(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,independent)).resolves.toEqual([]);
+  await expect(issueP5StandaloneT6FinalPreReviews(finalElapsed(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,independent.map(x=>({...x,taskPacketSha256:hd("unrelated expired task")})))).rejects.toThrow("STANDALONE_INDEPENDENT_REVIEW_SET");
+  await expect(issueP5StandaloneT6FinalPreReviews(finalElapsed(),proofScope,{...finalPage,tasks:[{...finalPage.tasks[0],permitSha256:hd("wrong elapsed permit")}]},permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,independent)).rejects.toThrow("STANDALONE_FINAL_PACKET_DRIFT");
   // Synthetic signed original page with an omitted independent review:
   // both production issuer implementations reconstruct only the exact
   // preserved task, while authenticating the unchanged complete wire.

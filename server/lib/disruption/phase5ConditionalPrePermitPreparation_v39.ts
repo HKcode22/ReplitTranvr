@@ -166,6 +166,9 @@ async function prepareConditionalPermitPage(pool:P5EReadOnlyPgPool,scope:P5Signe
  const elapsed=new Map(read.privateElapsedFeaturePairs.map(x=>[x.proposal.flightInstanceId,x]));
  if(elapsed.size!==read.privateElapsedFeaturePairs.length)return hold("AMBIGUOUS_PAGE_SOURCE");
  const prepared:ReturnType<typeof constructFromBound>[]=[];
+ // Ordered exact permit commitments include authenticated elapsed peers;
+ // these are private comparison metadata, never new signable permits.
+ const verifiedPermitSha256s:string[]=[];
  let reviewClockHeldCount=0;
  for(const [i,x] of inputs.entries()){
   let member=proposals.get(x.flightInstanceId),draft=drafts.get(x.flightInstanceId);
@@ -180,14 +183,17 @@ async function prepareConditionalPermitPage(pool:P5EReadOnlyPgPool,scope:P5Signe
   if(lost){member=lost.proposal;draft=lost.draft;}
   const result=constructFromBound(scope,read,member,draft,parsed[i],x.pins,lost?.validationClockUtc);
   if(x.conditionalSchedulePreReceipt){assertP6ConditionalPreReceiptMatchesPermit(x.conditionalSchedulePreReceipt,result.privatePermit);preparedBindings.get(result)!.conditionalSchedulePreReceipt=Object.freeze({...x.conditionalSchedulePreReceipt});}
+  verifiedPermitSha256s.push(hashPhase7DurableCandidate(result.privatePermit));
   if(lost){reviewClockHeldCount++;continue;}
   prepared.push(result);
  }
  const summary={status:"CONDITIONAL_STAGE14_PERMIT_PAGE_PREPARED_NOT_SIGNED",preparedCount:prepared.length,reviewClockHeldCount,originalBodyReadCount:1,
   identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",nativeOperatingLegCertified:false,physicalGateOutCertified:false,
   signedPrePacketsIssued:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
- return Object.freeze(Object.defineProperties(summary,{privatePrepared:{value:Object.freeze(prepared),enumerable:false},privateSourceExpiresAtUtc:{value:read.privateSourceExpiresAtUtc,enumerable:false},privateBound:{value:read,enumerable:false}})) as typeof summary&{
-  readonly privatePrepared:readonly ReturnType<typeof constructFromBound>[];readonly privateSourceExpiresAtUtc:string;readonly privateBound:Bound};
+ return Object.freeze(Object.defineProperties(summary,{privatePrepared:{value:Object.freeze(prepared),enumerable:false},privateSourceExpiresAtUtc:{value:read.privateSourceExpiresAtUtc,enumerable:false},privateBound:{value:read,enumerable:false},
+  privateVerifiedPermitSha256s:{value:Object.freeze(verifiedPermitSha256s),enumerable:false}})) as typeof summary&{
+  readonly privatePrepared:readonly ReturnType<typeof constructFromBound>[];readonly privateSourceExpiresAtUtc:string;readonly privateBound:Bound;
+  readonly privateVerifiedPermitSha256s:readonly string[]};
 }
 export async function prepareP5ConditionalPrePermitForIndependentSigning(pool:P5EReadOnlyPgPool,scope:P5SignedConditionalFeatureReadScope,
  flightInstanceId:string,reviewBytes:Buffer,pins:Pins){
@@ -342,7 +348,7 @@ export async function prepareP5ConditionalPrePermitPageFromSignedReviews(pool:P5
  if(subset)for(const x of inputs)if(!wanted.has(x.flightInstanceId))parseIndependentReview(scope,x.flightInstanceId,x.reviewBytes,x.pins);
  // Existing fresh restricted original read revalidates each selected member,
  // clock, feature bundle, witness or standalone protocol and Stage14 preflight.
- return prepareConditionalPermitPage(pool,scope,selected,mode==="CENSOR_AUTHENTIC_ELAPSED_PEERS");
+ return prepareConditionalPermitPage(pool,scope,selected,mode==="CENSOR_AUTHENTIC_ELAPSED_PEERS"||subset);
 }
 
 /** Independent restricted SOURCE lane, not the registry publisher. An
@@ -671,13 +677,26 @@ async function readP5StandaloneT6FinalReviewPage(pool:P5EReadOnlyPgPool,scope:P5
     new Set(tasks.map(t=>t.permitSha256)).size!==tasks.length||new Set(tasks.map(t=>t.taskPacketSha256)).size!==tasks.length||
     tasks.some(t=>!H.test(t.permitSha256??"")||!H.test(t.taskPacketSha256??"")))return hold("STANDALONE_FINAL_TASK_SET");
  const prepared=await prepareP5ConditionalPrePermitPageFromSignedReviews(pool,scope,ids,request.reviewWire,authority,
-  selectedFlightIds!==undefined?"STANDALONE_FINAL_EXACT_SUBSET":undefined);
+  selectedFlightIds!==undefined?"STANDALONE_FINAL_EXACT_SUBSET":"CENSOR_AUTHENTIC_ELAPSED_PEERS");
+ // Every requested task still corresponds to the ordered, authenticated
+ // permit reassembly, including members positively censored within this
+ // same read. Never send their proofs or reconstructed permits to signing.
+ if(prepared.privateVerifiedPermitSha256s.length!==tasks.length||
+    prepared.privateVerifiedPermitSha256s.some((digest,i)=>digest!==tasks[i].permitSha256))
+  return hold("STANDALONE_FINAL_PACKET_DRIFT");
+ const actual=prepared.privateBound,now=time(actual.observedDbClockUtc);
+ const byPermit=new Map(tasks.map(t=>[t.permitSha256,t]));
+ const liveTasks=prepared.privatePrepared.map(p=>byPermit.get(hashPhase7DurableCandidate(p.privatePermit))!);
+ const liveTaskKeys=new Set(liveTasks.map(t=>t.taskPacketSha256));
+ const elapsedTaskPacketSha256s=new Set(tasks.filter(t=>!liveTaskKeys.has(t.taskPacketSha256)).map(t=>t.taskPacketSha256));
+ if(elapsedTaskPacketSha256s.size!==prepared.reviewClockHeldCount)return hold("STANDALONE_FINAL_PACKET_DRIFT");
+ if(!liveTasks.length)return {policy,rows:[],actual,elapsedTaskPacketSha256s};
  const preview=buildP5ConditionalPreProofPage(prepared.privatePrepared);
- const attached=completeP5ConditionalPreProofPage(preview,env,p7.reviewSha256,p7.dispositions,new Map(tasks.map(t=>[t.permitSha256,t.fieldProof])));
- const actual=prepared.privateBound,now=time(actual.observedDbClockUtc),members=new Map(actual.memberReview.privateReviewProposals.map(v=>[v.flightInstanceId,v]));
+ const attached=completeP5ConditionalPreProofPage(preview,env,p7.reviewSha256,p7.dispositions,new Map(liveTasks.map(t=>[t.permitSha256,t.fieldProof])));
+ const members=new Map(actual.memberReview.privateReviewProposals.map(v=>[v.flightInstanceId,v]));
  const drafts=new Map(actual.privateFeatureDrafts.map(v=>[v.flightInstanceId,v]));
  const rows=attached.privateAttachedPackets.flatMap((packet,i)=>{
-  const p=packet.packet.prePermit,t=tasks[i];
+  const p=packet.packet.prePermit,t=liveTasks[i];
   if(hashPhase7DurableCandidate(p)!==t.permitSha256||packet.packetSha256!==t.taskPacketSha256) return hold("STANDALONE_FINAL_PACKET_DRIFT");
   if(!isP7StandaloneConditionalT6(p))return [];
   const proof=verifyPhase7SignedPreFieldProof(env,p,p7.reviewSha256,p7.dispositions,t.fieldProof),fragment=proof.preparedFragment;
@@ -705,7 +724,7 @@ async function readP5StandaloneT6FinalReviewPage(pool:P5EReadOnlyPgPool,scope:P5
    taskPacketSha256:t.taskPacketSha256,originalFragmentSha256:fragment.packetSha256,sourceBodySha256:m.sourceBodySha256});
   return [{permit:p,taskPacketSha256:t.taskPacketSha256,t6OriginalPacketSha256:fragment.packetSha256,sourceFreezeReviewSha256,observation}];
  });
- return {policy,rows,actual};
+ return {policy,rows,actual,elapsedTaskPacketSha256s};
 }
 function missingArtifact(policySha256:string,taskPacketSha256:string,flightInstanceId:string,reviewedAtUtc:string){
  return hashPhase7DurableCandidate({schema:"v39.phase6.standalone-t6-missing-t24-evidence.v1",policySha256,taskPacketSha256,flightInstanceId,
@@ -761,11 +780,15 @@ export async function issueP5StandaloneT6IndependentReviews(pool:P5EReadOnlyPgPo
 export async function issueP5StandaloneT6FinalPreReviews(pool:P5EReadOnlyPgPool,scope:P5SignedConditionalFeatureReadScope,
  request:P5StandaloneT6FinalPage,authority:P5ConditionalReviewPagePins,env:NodeJS.ProcessEnv,trust:P6StandaloneT6ScheduleReceiptTrust,
  signer:KeyObject,independent:readonly P5StandaloneT6IndependentRow[],selectedFlightIds?:readonly string[]){
- const {policy,rows}=await readP5StandaloneT6FinalReviewPage(pool,scope,request,authority,env,trust,selectedFlightIds);
+ const {policy,rows,elapsedTaskPacketSha256s}=await readP5StandaloneT6FinalReviewPage(pool,scope,request,authority,env,trust,selectedFlightIds);
  const eligibleTasks=new Set(rows.map(x=>x.taskPacketSha256));
- if(env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED!=="1"||!Array.isArray(independent)||independent.length>rows.length||
+ // A previously requested peer can expire during this final read after
+ // the independent reviewer returned. Discard only that positively
+ // censored task's input; no signature is emitted for it. All live rows
+ // still require the existing two independently authenticated reviews.
+ if(env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED!=="1"||!Array.isArray(independent)||independent.length>rows.length+elapsedTaskPacketSha256s.size||
     new Set(independent.map(x=>x.taskPacketSha256)).size!==independent.length||
-    independent.some(x=>!eligibleTasks.has(x.taskPacketSha256)))return hold("STANDALONE_INDEPENDENT_REVIEW_SET");
+    independent.some(x=>!eligibleTasks.has(x.taskPacketSha256)&&!elapsedTaskPacketSha256s.has(x.taskPacketSha256)))return hold("STANDALONE_INDEPENDENT_REVIEW_SET");
  const byTask=new Map(independent.map(x=>[x.taskPacketSha256,x.reviews]));
  return rows.filter(x=>byTask.has(x.taskPacketSha256)).map((x):P5StandaloneT6PublicationRow=>{
   const reviews=byTask.get(x.taskPacketSha256);
