@@ -206,9 +206,17 @@ export async function runAdsbStudyAreaPollV39(ports,areaId){
    return safe("ADSB_RESERVED_SLOT_ELAPSED_OR_STOP_NO_REPLAY",{publicGetAttempts:0});
   // The admission read itself can consume the remaining slot.
   const before=time(await ports.clockUtc());
-  if(!within(before,slotFrom,slotEnd)||!plan.targets.some(r=>
-   within(before,time(r.observeFromUtc),Math.min(time(r.observeUntilUtc),time(r.sourceExpiresAtUtc)))))
+  if(!within(before,slotFrom,slotEnd))
    return safe("ADSB_RESERVED_SLOT_ELAPSED_OR_STOP_NO_REPLAY",{publicGetAttempts:0});
+  // The exact reservation has just passed independent live admission.
+  // If only its own target population has elapsed, do not treat that
+  // local scientific exclusion as a shared STOP for another area.
+  if(!plan.targets.some(r=>within(before,time(r.observeFromUtc),Math.min(time(r.observeUntilUtc),time(r.sourceExpiresAtUtc))))){
+   if(!plan.targets.every(r=>Number.isFinite(time(r.observeUntilUtc))&&Number.isFinite(time(r.sourceExpiresAtUtc))&&
+    before>=Math.min(time(r.observeUntilUtc),time(r.sourceExpiresAtUtc))))
+    return safe("ADSB_RESERVED_SLOT_ELAPSED_OR_STOP_NO_REPLAY",{publicGetAttempts:0});
+   return safe("ADSB_RESERVED_TARGETS_ELAPSED_NO_GET_NO_REPLAY",{publicGetAttempts:0});
+  }
   phase="GET";requests=1;
   const a=plan.area;
   const url="https://api.adsb.lol/v2/point/"+a.lat+"/"+a.lon+"/"+a.radiusNm;
@@ -240,7 +248,7 @@ export async function runAdsbStudyAreaPollV39(ports,areaId){
   // enforces every submitted row's identity, source and expiry.
   const live=rows.filter(r=>at<time(r.retentionNotAfterUtc));
   const counts={matched:rows.length,expiredBeforeCommit:rows.length-live.length};
-  if(!live.length)return safe("ADSB_MATCH_EXPIRED_OR_STOP_NO_REPLAY",{publicGetAttempts:1,...counts});
+  if(!live.length)return safe("ADSB_ALL_MATCHES_ELAPSED_NO_COMMIT_NO_REPLAY",{publicGetAttempts:1,...counts});
   const committed=await ports.commitScopedCandidatesOnce(key,reserved.receiptSha256,live);
   if(!committed||!hash(committed.receiptSha256)||committed.count!==live.length)
    return safe("ADSB_COMMIT_UNKNOWN_NO_REPLAY",{publicGetAttempts:1,...counts});

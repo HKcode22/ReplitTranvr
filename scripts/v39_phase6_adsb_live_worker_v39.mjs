@@ -155,6 +155,15 @@ export function classifyAdsbAreaResultV39(r){
   return "HOLD";
  }
  if(r.sharedBackoffCommitted===true)return "STOP_NORMAL";
+ // Local elapsed-target outcomes can continue to another area ONLY
+ // after the existing request ledger has independently read back the
+ // exact terminal outcome. Unknown ACK, slot, STOP, transport, source
+ // or shared admission failures are not local elapsed-target outcomes.
+ if(r.status==="ADSB_RESERVED_TARGETS_ELAPSED_NO_GET_NO_REPLAY")
+  return r.publicGetAttempts===0&&r.requestLedgerOutcome==="NO_GET"&&r.requestLedgerReadbackVerified===true&&r.sharedBackoffCommitted===false?"CONTINUE":"HOLD";
+ if(r.status==="ADSB_ALL_MATCHES_ELAPSED_NO_COMMIT_NO_REPLAY")
+  return r.publicGetAttempts===1&&r.requestLedgerOutcome==="HTTP_RESPONSE"&&r.requestLedgerReadbackVerified===true&&r.sharedBackoffCommitted===false&&
+   Number.isSafeInteger(r.matched)&&r.matched>0&&r.expiredBeforeCommit===r.matched&&r.candidateRowsVerified===undefined?"CONTINUE":"HOLD";
  if(["ADSB_NO_LINKED_STUDY_TARGETS","ADSB_NO_UNAMBIGUOUS_MATCH_NO_REPLAY","ADSB_CANDIDATE_COMMIT_READBACK_VERIFIED"].includes(r.status))return "CONTINUE";
  return "HOLD";
 }

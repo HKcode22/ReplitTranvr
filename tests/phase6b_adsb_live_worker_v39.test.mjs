@@ -130,3 +130,15 @@ test("C008 staged scope core is read-only by default; disabled insert once, exac
  const x=fixture();await assert.rejects(stageAdsbDisabledScopeOnceV39({owner:x.owner,readback:x.owner,env,apply:true}),/DISTINCT_OWNER_SESSIONS/);
  assert.equal(x.calls.inserts,0);
 });
+
+test("C008 local elapsed targets only continue after exact positive terminal ledger readback",()=>{
+ const before={status:"ADSB_RESERVED_TARGETS_ELAPSED_NO_GET_NO_REPLAY",publicGetAttempts:0,requestLedgerOutcome:"NO_GET",requestLedgerReadbackVerified:true,sharedBackoffCommitted:false};
+ const after={status:"ADSB_ALL_MATCHES_ELAPSED_NO_COMMIT_NO_REPLAY",publicGetAttempts:1,requestLedgerOutcome:"HTTP_RESPONSE",requestLedgerReadbackVerified:true,sharedBackoffCommitted:false,matched:2,expiredBeforeCommit:2};
+ for(const result of [before,after]){
+  assert.equal(classifyAdsbAreaResultV39(result),"CONTINUE");
+  for(const patch of [{requestLedgerReadbackVerified:false},{requestLedgerReadbackVerified:undefined},{requestLedgerOutcome:"TRANSPORT_UNKNOWN"},{publicGetAttempts:3},{sharedBackoffCommitted:undefined}])assert.equal(classifyAdsbAreaResultV39({...result,...patch}),"HOLD");
+ }
+ assert.equal(classifyAdsbAreaResultV39({...after,expiredBeforeCommit:1}),"HOLD");
+ assert.equal(classifyAdsbAreaResultV39({...after,candidateRowsVerified:1}),"HOLD");
+ for(const status of ["ADSB_RESERVED_SLOT_ELAPSED_OR_STOP_NO_REPLAY","ADSB_MATCH_EXPIRED_OR_STOP_NO_REPLAY","ADSB_COMMIT_UNKNOWN_NO_REPLAY"])assert.equal(classifyAdsbAreaResultV39({...before,status}),"HOLD");
+});

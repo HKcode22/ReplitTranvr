@@ -66,3 +66,29 @@ test("C008/I244: actual normalizer and ledger retain one live peer from a two-ma
  assert.deepEqual(f.calls.finish,[{status:"HTTP_RESPONSE",retry:null}]);
  assert.equal(r.actualEtaCertified,false);assert.equal(r.physicalOutcomeCertified,false);
 });
+
+// The reservation still consumes its original request slot; no replay or
+// free extra quota. Another area can independently admit its own request.
+test("C008: targets elapsed locally after positive admission, exact terminal ledger required",async()=>{
+ const late="2026-12-10T06:35:01.000Z";
+ for(const mode of ["before_get","after_get","stop","slot","unknown_finish"]){
+  let clocks=0,checks=0;
+  const target={...row,sourceExpiresAtUtc:late};
+  const f=fixture(200,{custody:{readScopedOriginalRoster:async()=>[target],
+   clockUtc:async()=>{const n=++clocks;
+    if(mode==="slot"&&n>=3)return "2026-12-10T06:45:00.000Z";
+    return n>=(mode==="after_get"?6:3)?late:now;},
+   verifyStillAdmitted:async()=>{checks++;return mode!=="stop";}
+  },ledger:{...(mode==="unknown_finish"?{finishOnce:async()=>false}:{})}});
+  const r=await runAdsbStudyRuntimeAreaV39(f,"HUB");
+  if(mode==="before_get")assert.equal(r.status,"ADSB_RESERVED_TARGETS_ELAPSED_NO_GET_NO_REPLAY");
+  if(mode==="after_get")assert.equal(r.status,"ADSB_ALL_MATCHES_ELAPSED_NO_COMMIT_NO_REPLAY");
+  if(mode==="slot"||mode==="stop")assert.equal(r.status,"ADSB_RESERVED_SLOT_ELAPSED_OR_STOP_NO_REPLAY");
+  if(mode==="unknown_finish")assert.equal(r.status,"ADSB_REQUEST_LEDGER_FINISH_UNKNOWN_NO_REPLAY");
+  assert.equal(f.calls.reserve,1);assert.equal(f.calls.commit,0);
+  assert.equal(f.calls.get,mode==="after_get"?1:0);
+  if(mode!=="unknown_finish")assert.equal(r.requestLedgerReadbackVerified,true);
+  if(mode==="before_get")assert.deepEqual(f.calls.finish,[{status:"NO_GET",retry:null}]);
+  if(mode==="after_get"){assert.equal(r.matched,1);assert.equal(r.expiredBeforeCommit,1);assert.deepEqual(f.calls.finish,[{status:"HTTP_RESPONSE",retry:null}]);}
+ }
+});
