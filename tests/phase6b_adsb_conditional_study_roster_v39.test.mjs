@@ -33,6 +33,11 @@ test("no identity inflation, missing ModeS/callsign, ambiguous raw operator, exa
  assert.equal(make([{...f,codeshareStatus:"IsCodeshared"}]).privateRoster.length,0);
  assert.equal(make([{...f,id:"native-id"}]).privateRoster.length,0);
  assert.equal(make([f],[{...member,canonical_flight_instance_id:"leg:g5a:"+h("f")}]).privateRoster.length,0);
+ // More than two stored rows with the same identity stay ambiguous; no
+ // third or later row can restore a unique candidate.
+ const repeated=[member,{...member,population_member_id:"member-124"},{...member,population_member_id:"member-125"}];
+ assert.equal(make([f],repeated,{normalized_members_count:3}).privateRoster.length,0);
+ assert.throws(()=>make([f],[member,member],{normalized_members_count:2}));
  assert.throws(()=>make([f],[member],{source_expires_at_utc:now}));
  assert.throws(()=>make([f],[member],{bound_rights:h("f")}));
  assert.throws(()=>make([f],[member],{attempt_run_id:"67890"}));
@@ -43,21 +48,22 @@ test("no identity inflation, missing ModeS/callsign, ambiguous raw operator, exa
 
 test("I244 one bounded original/member read, real DB clock and read-only disposal",async()=>{
  const queries=[],scopeIdentity={login:"phase5_p5_source_login_20261108",actor:"phase5_fids_source_prod_20261107",db:"neondb",version:160006,ro:"on",primary:true,at:now};
- function fake(over={}){
-  let released=0;
+ function fake(over={},options={}){
+  let released=0,reads=0;
   const c={async query(sql,args){
    queries.push([sql,args]);
    if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return {rows:[]};
    if(sql.startsWith("SELECT session_user"))return {rows:[scopeIdentity]};
-   if(sql.startsWith("SELECT q.query_digest"))return {rows:[{query_digest:h("f"),population_query_id:pop}]};
+   if(sql.startsWith("SELECT q.query_digest"))return {rows:options.ids??[{query_digest:h("f"),population_query_id:pop}]};
    if(sql.startsWith("WITH original AS MATERIALIZED")){
     assert.match(sql,/combined AS MATERIALIZED/);
     assert.match(sql,/clock_timestamp\(\) read_at FROM combined/);
     assert.match(sql,/WHERE population_query_id=\$3::uuid ORDER BY analytic_identity_id,available_at,id LIMIT 2501/);
-    assert.deepEqual(args,[scope.manifestSha256,h("f"),pop,scope.fidsRightsReviewSha256]);
-    return {rows:[{...original(),members:[member],read_at:now,...over}]};
+    assert.deepEqual(args,[scope.manifestSha256,(options.ids??[{query_digest:h("f")}])[reads].query_digest,(options.ids??[{population_query_id:pop}])[reads].population_query_id,scope.fidsRightsReviewSha256]);
+    const row={...original(),members:[member],read_at:now,...over,...(options.originals?.[reads]??{})};reads++;
+    return {rows:[row]};
    }
-   if(sql==="SELECT clock_timestamp() at")return {rows:[{at:now}]};
+   if(sql==="SELECT clock_timestamp() at")return {rows:[{at:options.final??now}]};
    throw Error("unexpected SQL");
   },release(destroy){assert.equal(destroy,true);released++;}};
   return {pool:{connect:async()=>c},released:()=>released};
@@ -68,7 +74,24 @@ test("I244 one bounded original/member read, real DB clock and read-only disposa
  assert.equal(queries.filter(([s])=>s==="SELECT clock_timestamp() at").length,1);
  const expired=fake({source_expires_at_utc:now}),x=await readAdsbConditionalStudyRosterV39(expired.pool,scope);
  assert.equal(x.counts.expiredDuringRead,1);assert.equal(x.privateRoster.length,0);
- for(const invalid of [{members:null},{read_at:"invalid"},{read_at:t("11:19")},{members:[]},{bound_rights:h("f")}]) {
+ for(const invalid of [{members:null},{read_at:"invalid"},{read_at:t("11:19")},{members:[]},{bound_rights:h("f")},{population_query_id:"c23e4567-e89b-42d3-a456-426614174014"}]) {
   const bad=fake(invalid);await assert.rejects(readAdsbConditionalStudyRosterV39(bad.pool,scope));assert.equal(bad.released(),1);
  }
+ const other="c23e4567-e89b-42d3-a456-426614174014";
+ const ids=[{query_digest:h("f"),population_query_id:pop},{query_digest:h("1"),population_query_id:other}];
+ const next={population_query_id:other,members:[{...member,population_query_id:other}]};
+ const goodTwo=fake({}, {ids,originals:[{read_at:t("11:21")},{...next,read_at:t("11:22")}],final:t("11:23")});
+ const two=await readAdsbConditionalStudyRosterV39(goodTwo.pool,scope);assert.equal(two.privateRoster.length,2);assert.equal(goodTwo.released(),1);
+ for(const options of [
+  {ids,originals:[{read_at:t("11:22")},{...next,read_at:t("11:21")}],final:t("11:23")},
+  {ids,originals:[{read_at:t("11:21")},{...next,read_at:t("11:22")}],final:t("11:21")},
+  {ids:[{query_digest:"bad",population_query_id:pop}]},
+  {ids:[{query_digest:h("f"),population_query_id:"bad"}]},
+  {ids:[ids[0],{...ids[1],query_digest:ids[0].query_digest}]}
+ ]){
+  const bad=fake({},options);await assert.rejects(readAdsbConditionalStudyRosterV39(bad.pool,scope));assert.equal(bad.released(),1);
+ }
+ const finalExpired=fake({source_expires_at_utc:t("11:21")},{final:t("11:21")});
+ const expiredAtFinal=await readAdsbConditionalStudyRosterV39(finalExpired.pool,scope);
+ assert.equal(expiredAtFinal.privateRoster.length,0);
 });

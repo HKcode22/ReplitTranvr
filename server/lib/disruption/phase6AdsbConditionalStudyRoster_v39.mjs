@@ -59,7 +59,10 @@ export function compileAdsbConditionalOriginalRosterV39(scope,original,members,n
   if(m.population_query_id!==original.population_query_id||m.response_hash!==original.response_hash||
    m.provider_content_expired_at_utc!==null||typeof m.population_member_id!=="string"||!m.population_member_id||memberIds.has(m.population_member_id))deny();
   memberIds.add(m.population_member_id);
-  const k=m.analytic_identity_id;by.set(k,[...(by.get(k)??[]),m]);
+  // The only acceptable identity match is unique. Avoid repeatedly copying
+  // arrays of duplicate identities from the full original; an ambiguous
+  // identity remains ambiguous for the entire immutable snapshot.
+  const k=m.analytic_identity_id;by.set(k,by.has(k)?null:m);
  }
  const frequencies=p5ConditionalPositiveServiceCounts(raw.departures,original.airport_icao);
  const roster=[],counts={rawDepartures:raw.departures.length,normalizedMembers:members.length,conditionalMembers:members.filter(m=>m.codeshare_resolution_status==="g5a_conditional_operator_composite_no_native_id").length,positiveUnambiguousConditionalMatches:0,missingAircraftAssignment:0,conflictingOrMissingMember:0,outsideObservationWindow:0,targets:0};
@@ -70,8 +73,8 @@ export function compileAdsbConditionalOriginalRosterV39(scope,original,members,n
   if(route.status!=="ok"||frequencies.get(p5ConditionalServiceRouteKey(route.route))!==1)continue;
   const dep=p5ExplicitProviderUtcInstant(f.departure?.scheduledTime?.utc);
   if(!Number.isFinite(dep)||dep<start||dep>=end)continue;
-  const k=p5ConditionalStage14Id(route.route,marker.cohortStartUtc),arr=by.get(k)??[],m=arr[0];
-  if(arr.length!==1||!m||m.canonical_flight_instance_id!==k||m.codeshare_resolution_status!=="g5a_conditional_operator_composite_no_native_id"||
+  const k=p5ConditionalStage14Id(route.route,marker.cohortStartUtc),m=by.get(k);
+  if(!m||m.canonical_flight_instance_id!==k||m.codeshare_resolution_status!=="g5a_conditional_operator_composite_no_native_id"||
    m.scope_classification!=="unknown"||m.source_type!=="fids"||m.query_direction!=="Departure"||m.population_role!=="requested_airport_primary"||
    m.source_airport_icao!==route.route.origin||m.dep_airport_icao!==route.route.origin||m.arr_airport_icao!==route.route.destination||
    m.flight_number!==route.route.carrier+route.route.number||time(m.dep_scheduled_utc)!==dep||
@@ -120,21 +123,27 @@ export async function readAdsbConditionalStudyRosterV39(pool,scope){
   if(g.length!==1||g[0].login!=="phase5_p5_source_login_20261108"||g[0].actor!=="phase5_fids_source_prod_20261107"||
    g[0].db!=="neondb"||g[0].version<160000||g[0].version>=170000||g[0].ro!=="on"||g[0].primary!==true||!scopeOk(scope,time(g[0].at)))deny();
   const ids=(await c.query(META_SQL,[scope.manifestSha256,scope.fidsRightsReviewSha256,[...new Set(scope.areas.map(a=>a.airportIcao))],scope.conditionalProtocolSha256])).rows;
-  if(!Array.isArray(ids)||ids.length>192||new Set(ids.map(x=>x.population_query_id)).size!==ids.length)deny();
+  if(!Array.isArray(ids)||ids.length>192||ids.some(x=>!hash(x?.query_digest)||!UUID.test(x?.population_query_id??""))||
+   new Set(ids.map(x=>x.population_query_id)).size!==ids.length||new Set(ids.map(x=>x.query_digest)).size!==ids.length)deny();
+  // Every subsequent observation must be monotonic on this exact
+  // restricted primary, including the final whole-roster clock.
+  let observed=time(g[0].at);
   const all=[],counts={liveOriginals:ids.length,expiredDuringRead:0,conditionalMatches:0,missingAssignment:0,targetRows:0};
   for(const x of ids){
    const o=(await c.query(COMBINED_ORIGINAL_SQL,[scope.manifestSha256,x.query_digest,x.population_query_id,scope.fidsRightsReviewSha256])).rows;
    if(o.length===0){counts.expiredDuringRead++;continue;}
-   if(o.length!==1||!Array.isArray(o[0].members)||!Number.isFinite(time(o[0].read_at))||time(o[0].read_at)<time(g[0].at))deny();
-   if(time(o[0].read_at)>=time(o[0].source_expires_at_utc)||time(o[0].read_at)-time(o[0].raw_persisted_at_utc)>=86400000){counts.expiredDuringRead++;continue;}
-   const v=compileAdsbConditionalOriginalRosterV39(scope,o[0],o[0].members,iso(time(o[0].read_at)));
+   if(o.length!==1||o[0].population_query_id!==x.population_query_id||!Array.isArray(o[0].members)||
+    !Number.isFinite(time(o[0].read_at))||time(o[0].read_at)<observed)deny();
+   observed=time(o[0].read_at);
+   if(observed>=time(o[0].source_expires_at_utc)||observed-time(o[0].raw_persisted_at_utc)>=86400000){counts.expiredDuringRead++;continue;}
+   const v=compileAdsbConditionalOriginalRosterV39(scope,o[0],o[0].members,iso(observed));
    counts.conditionalMatches+=v.counts.positiveUnambiguousConditionalMatches;
    counts.missingAssignment+=v.counts.missingAircraftAssignment;
    all.push(...v.privateRoster);
    if(all.length>20000)deny();
   }
   const z=(await c.query("SELECT clock_timestamp() at")).rows;
-  if(z.length!==1||time(z[0].at)<time(g[0].at)||!scopeOk(scope,time(z[0].at)))deny();
+  if(z.length!==1||time(z[0].at)<observed||!scopeOk(scope,time(z[0].at)))deny();
   const fresh=all.filter(x=>time(x.observeFromUtc)<=time(z[0].at)&&time(z[0].at)<Math.min(time(x.observeUntilUtc),time(x.sourceExpiresAtUtc)));
   counts.targetRows=fresh.length;
   await c.query("ROLLBACK");closed=true;
