@@ -127,7 +127,7 @@ export async function runP6StoredSourceDispatcher(env,options={}){
  const observe=options.observe??runP6RealPrivateSourceParentReadOnly,now=options.now??Date.now;
  const headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+env.GITHUB_TOKEN,
   "X-GitHub-Api-Version":"2022-11-28"};
- let proposals,previousIds,active,historyClock,unavailableDays=0,unavailableQueries=0;
+ let proposals,previousIds,active,historyClock,unavailableDays=0,unavailableQueries=0,inFlightCap=CAP.inFlightCap;
  let stage="SOURCE_RELEASE_ADMISSION",capacityEvidence={};
  try{
   // A queued parent can start after the owner pauses its effective route.
@@ -169,6 +169,12 @@ export async function runP6StoredSourceDispatcher(env,options={}){
    if(digests.has(p.query_digest))fail("DUPLICATE_PROPOSAL");
    digests.add(p.query_digest);
   }
+  // Only the exact sealed input proposals, already validated above, can
+  // establish a two-day overlap. Missing/unavailable day evidence, a loose
+  // environment flag, or historical active count cannot expand capacity.
+  const proposalDays=new Set(proposals.map(p=>p.run_day_index));
+  if(proposalDays.size>2)fail("MORE_THAN_TWO_SIGNED_DUE_DAYS");
+  if(proposalDays.size===2)inFlightCap=CAP.overlapInFlightCap;
   historyClock=Date.parse(pl.observedSourceDatabaseClockUtc);
   if(!Number.isFinite(historyClock)||Math.abs(now()-historyClock)>120000)fail("OBSERVED_DB_CLOCK_STALE");
   // Counts are observational metadata; do not turn omitted old-fixture
@@ -195,9 +201,9 @@ export async function runP6StoredSourceDispatcher(env,options={}){
    if(x.status!=="completed")active++;
   }
   const proposedCount=proposals.length,notSubmitted=proposals.filter(x=>!submitted.has(x.query_digest));
-  proposals=notSubmitted.slice(0,Math.max(0,Math.min(CAP.perTickCap,CAP.inFlightCap-active)));
+  proposals=notSubmitted.slice(0,Math.max(0,Math.min(CAP.perTickCap,inFlightCap-active)));
   capacityEvidence={...observationEvidence,proposedCount,alreadySubmittedAtFinalReadCount:proposedCount-notSubmitted.length,
-   capacityDeferredCount:notSubmitted.length-proposals.length,availableInFlightSlots:Math.max(0,CAP.inFlightCap-active),
+   capacityDeferredCount:notSubmitted.length-proposals.length,availableInFlightSlots:Math.max(0,inFlightCap-active),
    remainingDueNotDispatchedCount:notSubmitted.length-proposals.length};
   stage="FINAL_CLOCK_FRESHNESS";
   if(Math.abs(now()-historyClock)>120000)fail("PRE_DISPATCH_CLOCK_STALE");
@@ -213,7 +219,7 @@ export async function runP6StoredSourceDispatcher(env,options={}){
     activeSourceChildCountBefore:active,acknowledgedGithubChildCount:acknowledged.length,acknowledgedGithubRunIds:acknowledged,
     staleDeferredCount:proposals.length-acknowledged.length,
     remainingDueNotDispatchedCount:capacityEvidence.capacityDeferredCount+proposals.length-acknowledged.length,
-    inFlightCap:CAP.inFlightCap,perTickCap:CAP.perTickCap,maxLeadMinutes:CAP.maxLeadMinutes,
+    inFlightCap,perTickCap:CAP.perTickCap,maxLeadMinutes:CAP.maxLeadMinutes,
     unavailableSelectedDayCount:unavailableDays,unavailableSelectedDueQueryCount:unavailableQueries});
   try{
    const res=await fetcher(ROOT+"/actions/workflows/"+CHILD+"/dispatches",{
@@ -230,7 +236,7 @@ export async function runP6StoredSourceDispatcher(env,options={}){
  }
  return summary("BOUNDED_STORED_SOURCE_CHILD_DISPATCH_ACKS_NOT_PAID_RECEIPTS",{
   ...capacityEvidence,activeSourceChildCountBefore:active,acknowledgedGithubChildCount:acknowledged.length,
-  acknowledgedGithubRunIds:acknowledged,inFlightCap:CAP.inFlightCap,perTickCap:CAP.perTickCap,maxLeadMinutes:CAP.maxLeadMinutes,
+  acknowledgedGithubRunIds:acknowledged,inFlightCap,perTickCap:CAP.perTickCap,maxLeadMinutes:CAP.maxLeadMinutes,
   unavailableSelectedDayCount:unavailableDays,unavailableSelectedDueQueryCount:unavailableQueries});
 }
 if(process.env.P6_PRIVATE_STORED_SOURCE_DISPATCH_ENTRYPOINT==="1")
