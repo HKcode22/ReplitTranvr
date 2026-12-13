@@ -327,7 +327,13 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
  // permits another peer. Missing/corrupt custody, uncertain readback and
  // explicit selection remain hard holds; no provider or writer is reached.
  let current:any,readExactPreEntry:ReturnType<typeof exactPreEntryReader>|undefined;
- let remaining=candidates;
+ // A compiled standalone-only policy explicitly excludes witnessed custody.
+ // During automatic planning, that known route exclusion is local to the
+ // original query, not a failed shared preflight. Never downgrade an actual
+ // preflight failure or substitute a different explicitly selected task.
+ let remaining=!input.prePacketSha256&&c.witnessedT24CustodyApproved===false?
+  candidates.filter((p:any)=>p.expectedT24ReceiptSha256===undefined):candidates;
+ if(!remaining.length)throw new P6ConditionalPostPlanningUnavailable("WITNESSED_T24_CUSTODY_NOT_APPROVED");
  // A completed exact packet read supplies a newer authenticated clock.
  // Re-screen unattempted peers before opening another restricted read.
  // This changes no signed window, retention bound or selection authority.

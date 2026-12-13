@@ -19,7 +19,7 @@ import {postSocketPaths,openP7LocalConditionalPostTransport,listenP7PostRole,cal
 import {requirePhase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock,preflightP7ConditionalBundleStore,openP6ConditionalPostReadResources,conditionalRestrictedReaderUrl} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {withP6DayEpochReadSnapshot} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
-import {publishP6OneConditionalPost,buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
+import {publishP6OneConditionalPost,buildP6ConditionalPostPacket,P6ConditionalPostPlanningUnavailable} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
 import {p6ReviewedPolicyMatchesRuntime,P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
 import {privateP6StandaloneT6PreReviewEnvelope} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
@@ -606,6 +606,21 @@ describe("authenticated zero-eligible publication",()=>{
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_REVIEWED_TASK_READ_BOUNDARY");
   expect(x.resources.preflightStandalone).toHaveBeenCalledTimes(1);expect(x.input.readStandaloneReview).toHaveBeenCalledTimes(1);expect(x.input.readStandaloneReview).toHaveBeenCalledWith([peer.expectedPacketSha256,reviewed.expectedPacketSha256]);
   expect(x.resources.preflight).not.toHaveBeenCalled();expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false;publication.clock=null}});
+ it("F042: standalone-only automatic planning excludes unapproved witnessed custody without downgrading explicit failure",async()=>{const x=f();try{
+  const {witnessed}=mixed(x);
+  Object.assign(publication.page,{eligibleCount:1,totalCandidateCount:1,pageCandidateCount:1,privateCandidates:[witnessed],privateDecisions:[planningDecision(witnessed)]});
+  x.resources.compiled.witnessedT24CustodyApproved=false;
+  x.resources.preflight.mockRejectedValue(Error("WITNESSED_T24_CUSTODY_NOT_APPROVED"));
+  const optional=vi.fn(()=>{throw Error("UNUSED_STANDALONE_REVIEW")});x.input.readStandaloneReview=optional;
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toBeInstanceOf(P6ConditionalPostPlanningUnavailable);
+  expect(x.resources.preflight).not.toHaveBeenCalled();expect(x.resources.preflightStandalone).not.toHaveBeenCalled();
+  expect(publication.read).not.toHaveBeenCalled();expect(optional).not.toHaveBeenCalled();expect(x.publisher.query).not.toHaveBeenCalled();
+  x.input.prePacketSha256=witnessed.expectedPacketSha256;
+  const e=await publishP6OneConditionalPost(x.input).catch(e=>e);
+  expect(e).toBeInstanceOf(Error);expect(e).not.toBeInstanceOf(P6ConditionalPostPlanningUnavailable);
+  expect(e.message).toBe("WITNESSED_T24_CUSTODY_NOT_APPROVED");expect(x.resources.preflight).toHaveBeenCalledTimes(1);
+  expect(publication.read).not.toHaveBeenCalled();expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false;publication.clock=null}});
  it("S012/T224 preserves explicit standalone selection and refuses a signed review for a different peer before reading PRE",async()=>{const x=f();try{
   const {peer,reviewed}=signedStandalone(x);x.input.prePacketSha256=peer.expectedPacketSha256;
