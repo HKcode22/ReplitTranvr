@@ -5,6 +5,7 @@ import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {requireP5CdGithubPreparePrivateDayScope,requireP5CdGithubPrepareAdmission} from "../server/lib/disruption/phase5CdGithubPrepareRegistrationGate_v39";
 import {executeP6PrivateEnrollmentBatch} from "../scripts/v39_phase6_private_later_restartable_enrollment_v39";
+import {chooseP6BoundedProspectiveEnrollmentSelectors} from "../server/lib/disruption/phase6PrivateLaterQueueRosterReadOnce_v39.mjs";
 const code="a".repeat(40),h="b".repeat(64);
 const env=():NodeJS.ProcessEnv=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
@@ -26,6 +27,33 @@ describe("current signed later PREPARE role scope",()=>{
  {P5_CD_GH_PRE_ROSTER_PATH:"forbidden"},{P5_CD_GH_PRE_STOP:"1"},{GITHUB_EVENT_NAME:"schedule"},
  {RAPIDAPI_KEY:"forbidden"},{P5_V39_PRE_DATABASE_URL:"forbidden"}])("rejects mixed or unauthorized mode %j",delta=>{
   expect(()=>requireP5CdGithubPreparePrivateDayScope({...env(),...delta})).toThrow();
+ });
+});
+describe("F026: current enrollment selects live native members instead of exhausted outer shards",()=>{
+ const now=Date.parse("2035-01-01T00:00:00.000Z");
+ const clock=new Date(now).toISOString();
+ const candidate=(i:number,cutoffs:number[],end=now+3600000)=>({
+  selector:{runDayIndex:16,shardIndex:i,indexRevision:1,indexSha256:h,laterRegistrySha256:h,
+   hardLatestUtc:new Date(end).toISOString()},cutoffs
+ });
+ it("four exhausted outer-live shards cannot starve an eligible fifth shard",()=>{
+  const stale=[1,2,3,4].map(i=>candidate(i,[now-1000,now+2000],now+60000*i));
+  const live=candidate(5,[now+3000],now+3600000);
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([...stale,live],clock)).toEqual([live.selector]);
+ });
+ it("keeps mixed shards, exact fence and existing four-lane bound without widening the native cutoff",()=>{
+  const boundary=candidate(1,[now+2000]);
+  const mixed=candidate(2,[now-2000,now+2001],now+600000);
+  const future=[3,4,5,6].map(i=>candidate(i,[now+3000],now+600000*i));
+  const picked=chooseP6BoundedProspectiveEnrollmentSelectors([boundary,mixed,...future],clock);
+  expect(picked).toEqual([mixed.selector,...future.slice(0,3).map(x=>x.selector)]);
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([boundary],clock)).toEqual([]);
+ });
+ it("does not hide duplicate exhausted candidates or malformed original cutoffs",()=>{
+  const stale=candidate(1,[now]);
+  expect(()=>chooseP6BoundedProspectiveEnrollmentSelectors([stale,stale],clock)).toThrow("INVALID_OR_DUPLICATE_ENROLLMENT_SELECTION");
+  expect(()=>chooseP6BoundedProspectiveEnrollmentSelectors([candidate(2,[now+3600001])],clock)).toThrow("INVALID_OR_DUPLICATE_ENROLLMENT_SELECTION");
+  expect(()=>chooseP6BoundedProspectiveEnrollmentSelectors([candidate(3,[NaN])],clock)).toThrow("INVALID_OR_DUPLICATE_ENROLLMENT_SELECTION");
  });
 });
 describe("bounded original registration exact restart",()=>{
