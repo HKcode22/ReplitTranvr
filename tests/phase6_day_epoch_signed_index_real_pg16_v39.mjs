@@ -648,7 +648,11 @@ try{
    if(remaining>0)await dbOwner.query("SELECT pg_sleep($1::double precision)",[(remaining+50)/1000]);
    const counts=async()=> (await read.query("SELECT (SELECT count(*)::int FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1) revisions,(SELECT count(*)::int FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=$1) claims,(SELECT count(*)::int FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1) packets",[advanceDay])).rows[0];
    const before=await counts();assert.deepEqual(before,{revisions:1,claims:1,packets:1});
-   const result=await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request);
+   // Same real client: a second asynchronous review must refuse before
+   // touching the first transaction's locks or issuing a second BEGIN.
+   const pendingReview=reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request);
+   await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request),/ADVANCE_REVIEW_SESSION_BUSY/);
+   const result=await pendingReview;
    assert.equal(result.lockedExactMetadataReadVerified,true);
    assert.equal(result.transactionRolledBack,true);
    assert.equal(result.actualLockedDependencyClosureVerifiedHere,false);

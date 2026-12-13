@@ -483,6 +483,27 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
     const n=d.calls.length;await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(d.c,request)).rejects.toThrow("ADVANCE_REVIEW_SESSION_UNAVAILABLE");expect(d.calls).toHaveLength(n);
    }
   }
+  // Deliberately overlap the same client while BEGIN is unresolved. The
+  // rejected peer must issue neither a SQL command nor a rollback; the
+  // first transaction alone owns its fence until the acknowledged rollback.
+  const concurrent=db(),originalQuery=concurrent.c.query;
+  let releaseBegin!:()=>void;
+  const beginGate=new Promise<void>(resolve=>{releaseBegin=resolve;});
+  concurrent.c.query=async(sql:string,params?:any[])=>{
+   const result=await originalQuery(sql,params);
+   if(sql.startsWith("BEGIN"))await beginGate;
+   return result;
+  };
+  const pending=reviewP6ClosedEpochMetadataUnderExpiryFence(concurrent.c,request);
+  try{
+   await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(concurrent.c,request)).rejects.toThrow("ADVANCE_REVIEW_SESSION_BUSY");
+   expect(concurrent.calls).toHaveLength(1);
+   expect(concurrent.calls[0]).toMatch(/^BEGIN/);
+  }finally{releaseBegin();}
+  expect(await pending).toMatchObject({transactionRolledBack:true,locksReleased:true});
+  expect(concurrent.calls.filter(x=>x==="ROLLBACK")).toHaveLength(1);
+  expect(await reviewP6ClosedEpochMetadataUnderExpiryFence(concurrent.c,request)).toMatchObject({transactionRolledBack:true,locksReleased:true});
+  expect(concurrent.calls.filter(x=>x==="ROLLBACK")).toHaveLength(2);
   const injected=db();await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(injected.c,{...request,revisions:args.revisions})).rejects.toThrow("ADVANCE_REVIEW_EXACT_SCOPE");
   expect(injected.calls).toHaveLength(0);
  });

@@ -30,12 +30,16 @@ async function identity(c){
 // privilege, provider or CLI entrypoint. Actual live dependency closure
 // and the restricted mutation/readback integration remain separate.
 const uncertainAdvanceReviewClients=new WeakSet();
+// A PostgreSQL connection has one transaction state. Concurrent reviews on
+// the same client must not queue a second BEGIN or roll back a peer's locks.
+const activeAdvanceReviewClients=new WeakSet();
 const exactlyOne=(out,reason)=>{
  if(out?.rowCount!==1||!Array.isArray(out.rows)||out.rows.length!==1)hold(reason);
  return out.rows[0];
 };
 export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
  if(!c||typeof c.query!=="function"||uncertainAdvanceReviewClients.has(c))hold("ADVANCE_REVIEW_SESSION_UNAVAILABLE");
+ if(activeAdvanceReviewClients.has(c))hold("ADVANCE_REVIEW_SESSION_BUSY");
  const review=args?.retirementWire?.review,pins=args?.retirementPins,revisions=args?.revisions;
  if(pins?.independentProspectiveRetirementReviewApproved!==true||
     !Number.isInteger(review?.runDayIndex)||review.runDayIndex<1||review.runDayIndex>31||
@@ -46,6 +50,7 @@ export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
     revisions.some(x=>!x||Object.keys(x).sort().join("|")!=="pins|publicKeyPem|wire"))
   hold("ADVANCE_REVIEW_EXACT_SCOPE");
  let begun=false,rolledBack=false,result;
+ activeAdvanceReviewClients.add(c);
  try{
   // Even a lost BEGIN acknowledgement requires one rollback attempt.
   begun=true;await c.query("BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE");
@@ -85,10 +90,12 @@ export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
    lockedExactMetadataReadVerified:true,actualLockedDependencyClosureVerifiedHere:false,
    physicalDeletionAuthorizedHere:false,claimPreserved:true,databaseWrites:0,providerCalls:0};
  }finally{
-  if(begun){
-   try{await c.query("ROLLBACK");rolledBack=true;}
-   catch{uncertainAdvanceReviewClients.add(c);hold("ADVANCE_ROLLBACK_UNACKNOWLEDGED");}
-  }
+  try{
+   if(begun){
+    try{await c.query("ROLLBACK");rolledBack=true;}
+    catch{uncertainAdvanceReviewClients.add(c);hold("ADVANCE_ROLLBACK_UNACKNOWLEDGED");}
+   }
+  }finally{activeAdvanceReviewClients.delete(c);}
  }
  if(!rolledBack||!result)hold("ADVANCE_REVIEW_UNVERIFIED");
  // Locks were released: this observation cannot authorize a later write.
