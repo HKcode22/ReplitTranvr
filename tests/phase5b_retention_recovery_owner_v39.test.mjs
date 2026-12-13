@@ -744,3 +744,37 @@ test("F015 current acknowledged late primary continuation and exact private zero
  p.deadlineDueObservedAtReadback=true;assert.throws(verify,/HOLD_FULL_RETENTION_RECOVERY_/);p.deadlineDueObservedAtReadback=false;
  p.databaseWritesPossible=true;assert.throws(verify,/HOLD_FULL_RETENTION_RECOVERY_/);
 });
+
+
+test("F015/W067/H067 I258/T255 T147: target owner recovery accepts the same accounted modern empty sweep as relay",()=>{
+ const f=structuredClone(observed);f.private.deadlineDueObservedAtReadback=true;
+ const empty={...f.private.receipts[1],runId:"P6-PRIVATE-SWEEP-00000000-0000-4000-8000-000000000031",
+  observedAtUtc:"2026-11-28T16:34:57.680Z",packets:0,indexRevisions:0,hardDueAtSweep:0,
+  remainingDuePackets:0,remainingExpiredHeads:0,independentAggregateReceiptVerified:false};
+ const fresh={...f.private.receipts[1],runId:"P6-PRIVATE-SWEEP-00000000-0000-4000-8000-000000000032",
+  observedAtUtc:"2026-11-28T16:34:57.720Z",packets:1,hardDueAtSweep:1};
+ f.private.receipts.push(empty,fresh);
+ const verify=x=>verifyLatePrivateExpiryRecovery(x.run,x.jobs,log(x),head,Date.now());
+ assert.equal(verify(f).cleanupReadbackVerified,true);assert.equal(verify(f).retentionDeadlineGuaranteed,false);
+ const end=structuredClone(f);end.private.receipts.pop();assert.equal(verify(end).cleanupReadbackVerified,true);
+ for(const mutate of [
+  x=>delete x.private.deadlineDueObservedAtReadback,
+  x=>x.private.receipts[2].commitAck=false,
+  x=>x.private.receipts[2].independentAggregateReceiptVerified=true,
+  x=>x.private.receipts[2].remainingDuePackets=1,
+  x=>x.private.receipts[2].remainingExpiredHeads=1,
+  x=>x.private.receipts[2].hardDueAtSweep=1,
+  x=>x.private.receipts[2].observedAtUtc=x.private.receipts[1].observedAtUtc,
+  x=>x.private.receipts[3].observedAtUtc=x.private.receipts[2].observedAtUtc,
+  x=>x.private.receipts[1].remainingDuePackets=1,
+  x=>x.private.receipts[1].remainingExpiredHeads=1,
+  x=>x.private.receipts[1].packets=74,
+  x=>x.private.receipts[0].indexRevisions=0,
+  x=>x.private.receipts[2].runId=x.private.receipts[1].runId,
+  x=>x.private.receipts[3]={...x.private.receipts[2],runId:fresh.runId,observedAtUtc:fresh.observedAtUtc},
+  x=>x.private.receipts.splice(1,1),
+  x=>x.private.receipts[2].extra="unreviewed"
+ ]){
+  const bad=structuredClone(f);mutate(bad);assert.throws(()=>verify(bad),/HOLD_FULL_RETENTION_RECOVERY_/);
+ }
+});
