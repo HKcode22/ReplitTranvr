@@ -1,5 +1,7 @@
 # Phase5B / Phase6 recovery register — READ FIRST
 
+**December 12 owner extension:** [W (WHY) and H (HOW) causal learning appendix](WHY_HOW_CAUSAL_REGISTER.md) cross-references all F001–F062 and distinct UV020 causal mechanisms, existing I/T references and actual evidence. It is the single linked cause/mechanism register, not a new F count or closure projection. Keep causal evidence distinct from deployment and scientific acceptance.
+
 **Dec9 17:46 PST — UV001 T6 7/8 original receipts; UV002 c06 11/11 green; c07 prelock optimization:** retention at 01:34:59Z live Phase7 links 70 (not independently attributed to new T6); later review lead and witness holds persist; recurring heartbeat F034/F041. I242/T239 prelock setup reduction focused static regression passed; hosted/deploy pending. No new F family, no pause/replay.
 
 **Dec9 17:07–17:15 PST — live UV001, first T6 outcomes:** owner actual 69 PRE unchanged at 01:07Z; all live pins verified; actual child 48443063991 timely original reported but no later PRE, 48443069299 HTTP server error after reservation. F017 I241/T238 scoped diagnostic correction; no paid replay. [Owner daily read-only audit](../phase6b/OWNER_DAILY_READONLY_AUDIT.md); c04 11/11 green and c05/c06 successor evidence pending. No new F family.
