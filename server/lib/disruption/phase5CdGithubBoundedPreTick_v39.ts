@@ -274,14 +274,15 @@ async function independentPostCommitReadback(
  db:P5CdTaskExecutor,task:P5CdClaimedTask,
  saved:P5Stage14SingleFlightPreResult
 ):Promise<string>{
- if(saved.status!=="ONE_SOURCE_BOUND_PROSPECTIVE_PRE_SAVED_NOT_SCIENTIFIC_FREEZE"||
+ const committed=Date.parse(saved.postCommitDbClockAtUtc);
+ if(!Number.isFinite(committed)||new Date(committed).toISOString()!==saved.postCommitDbClockAtUtc||
+   saved.status!=="ONE_SOURCE_BOUND_PROSPECTIVE_PRE_SAVED_NOT_SCIENTIFIC_FREEZE"||
    saved.postCommitDatabaseReadbackVerified!==true||
    saved.preSnapshotsInserted!==1||saved.providerCalls!==0||
    saved.alertCreates!==0||
    saved.cutoffUtc!==task.predictionCutoffUtc||
    saved.boundPopulationQueryId!==task.sourcePopulationQueryId||
-   Date.parse(saved.postCommitDbClockAtUtc)>=
-     Date.parse(task.predictionCutoffUtc))
+   committed>=Date.parse(task.predictionCutoffUtc))
   hold("ORIGINAL_STAGE14_DURABLE_PRE_RESULT_NOT_ACCEPTED");
  const r=await db.query(
   "SELECT id::text,flight_instance_id,horizon,prediction_state,"+
@@ -303,6 +304,11 @@ async function independentPostCommitReadback(
    Date.parse(iso(x.created_at))>=Date.parse(task.predictionCutoffUtc))
   hold("INDEPENDENT_SNAPSHOT_IDENTITY_SOURCE_OR_CUTOFF_DRIFT");
  const observed=iso(x.independent_readback_utc);
+ // An independent procedural read may occur after the cutoff, but not
+ // before the acknowledged writer observation or the snapshot creation.
+ // Never let NaN or a regressing database clock become a verified ACK.
+ if(Date.parse(iso(x.created_at))>committed||Date.parse(observed)<committed)
+  hold("INDEPENDENT_SNAPSHOT_READBACK_CLOCK_REGRESSION");
  return createHash("sha256").update(JSON.stringify([
   "phase5-cd-v0087-v0088-postcommit-procedural-v1",
   task.taskId,task.leaseOwner,task.leaseGeneration,
