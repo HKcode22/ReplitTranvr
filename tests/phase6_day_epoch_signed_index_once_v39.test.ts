@@ -458,6 +458,8 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
     if(sql.includes("FROM clean.adb_incident_stop"))return rows([{stopped:mode==="stop"}]);
     if(sql.startsWith("LOCK TABLE")&&mode==="lockBusy")throw Error("busy");
     if(sql.startsWith("SELECT run_day_index FROM"))return rows(mode==="missingClaim"?[]:[{run_day_index:1}]);
+    // The legacy scope has a different aggregate inventory projection.
+    if(sql.startsWith("SELECT run_day_index,revision,content_sha256,retention_not_after_utc FROM"))return rows([]);
     if(sql.startsWith("SELECT run_day_index,revision,")){
      expect(params).toEqual([1]);expect(sql).not.toContain("payload_bytes");expect(sql).not.toContain("manifest_sha256=$");
      expect(sql).toContain("encode(sha256(review_wire_bytes),'hex')");
