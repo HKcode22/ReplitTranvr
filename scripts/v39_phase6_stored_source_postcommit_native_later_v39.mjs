@@ -574,7 +574,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
        env,port:phase7ProofPort,readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString(),forbiddenSignerFingerprints:forbidden});
       if(attached===null){report.conditionalHeldCount+=reviewedIds.length;continue;}
       report.conditionalHeldCount+=attached.reviewClockHeldCount+attached.proofClockHeldCount;
-     report.conditionalReviewClockHeldCount=(report.conditionalReviewClockHeldCount??0)+attached.reviewClockHeldCount;
+      report.conditionalReviewClockHeldCount=(report.conditionalReviewClockHeldCount??0)+attached.reviewClockHeldCount;
       report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
       const fresh=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});
       const live=refreshP7ResolvedConditionalPageClock(attached,fresh.observedDbClockUtc);

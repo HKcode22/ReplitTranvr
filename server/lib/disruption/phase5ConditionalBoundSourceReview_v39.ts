@@ -301,9 +301,10 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
    for(const draft of featureDrafts){
     if(liveIds.has(draft.flightInstanceId))continue;
     const proposal=earlier.get(draft.flightInstanceId);
-    if(!proposal||!finalReport.predictionTimingReviewed||
+    if(!proposal)return hold("CONDITIONAL_FEATURE_MATCH_DRIFT");
+    if(!finalReport.predictionTimingReviewed||
        ms(proposal.predictionCutoffUtc)-ms(proposal.observedDbClockUtc)<=s.minimumReviewLeadSeconds*1000||
-       ms(proposal.predictionCutoffUtc)-endMs>s.minimumReviewLeadSeconds*1000)hold("CONDITIONAL_FEATURE_MATCH_DRIFT");
+       ms(proposal.predictionCutoffUtc)-endMs>s.minimumReviewLeadSeconds*1000)return hold("CONDITIONAL_FEATURE_MATCH_DRIFT");
     elapsedFeaturePairs.push(Object.freeze({proposal,draft}));
    }
   }
