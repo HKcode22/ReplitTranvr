@@ -10,11 +10,12 @@ import {readP6NonpaidIndexSnapshot} from "../scripts/v39_phase6_nonpaid_source_d
 import {runP6PrivateEpochExpiryCore} from "../scripts/v39_phase6_private_epoch_expiry_runtime_v39.mjs";
 import {inspectP6PrivateExpiryOwner,commissionP6PrivateExpiryDb} from "../scripts/v39_phase6_private_epoch_expiry_owner_commission_v39.mjs";
 import {verifyP5PrimaryExpiryActor,runP5PrimaryExpiry,admitP6PrivateExpiryExtension,P6_PRIVATE_EXPIRY_APPLY} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
-import {reviewPrivateExpiry,APPROVAL as expiryApproval} from "../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs";
+import {reviewPrivateExpiry,reviewP6ClosedEpochMetadataUnderExpiryFence,APPROVAL as expiryApproval} from "../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs";
 import {
  P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EPOCH_REVIEW_AUDIENCE,
  p6DayEpochReviewPreimage,publishP6DayEpochIndexRevisionOnce,
- readP6DayEpochIndexCurrentPriorOnce
+ readP6DayEpochIndexCurrentPriorOnce,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,
+ p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan
 } from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 import {hydrateP6DayEpochFullRegistriesReadOnly}
  from "../server/lib/disruption/phase6DayEpochFullRegistryReadOnce_v39.mjs";
@@ -604,6 +605,74 @@ try{
   await assert.rejects(w.query("SELECT payload_bytes FROM phase6_private.frozen_native_packet_v39"),{code:"42501"});
   await assert.rejects(rr.query("SELECT value FROM clean.adb_collection_meta"),{code:"42501"});
   await assert.rejects(w.query("DELETE FROM phase6_private.signed_run_day_epoch_claim_v39"),{code:"42501"});
+  // I254/T251: exercise the new closed-epoch metadata port on the actual
+  // existing schema and primary, not a mock of PostgreSQL lock semantics.
+  // Real synthetic signed publication, prospective preparation, closed
+  // access, competing locks and independent byte/claim preservation.
+  // No early physical deletion is authorized by this regression.
+  {
+   const advanceDay=(await dbOwner.query("SELECT d FROM generate_series(5,30) d WHERE NOT EXISTS(SELECT 1 FROM phase6_private.signed_run_day_epoch_claim_v39 c WHERE c.run_day_index=d) AND NOT EXISTS(SELECT 1 FROM phase6_private.frozen_native_packet_v39 q WHERE q.run_day_index=d) ORDER BY d LIMIT 1")).rows[0]?.d;
+   assert(Number.isInteger(advanceDay));
+   const original=registry(advanceDay,1);
+   original.entry.notBeforeUtc=t(-14000);original.entry.hardLatestUtc=t(-11000);
+   await insertRegistry(original);
+   const idx=indexPacket(advanceDay,1,[original.entry],null);
+   const dbNow=async()=>new Date((await dbOwner.query("SELECT clock_timestamp() t")).rows[0].t).toISOString();
+   const start=Date.parse(await dbNow());
+   const access=new Date(start+8000).toISOString(),hard=new Date(start+1800000).toISOString();
+   idx.review.validUntilUtc=access;idx.review.retentionNotAfterUtc=hard;
+   idx.scope.approvedRetentionNotAfterUtc=hard;
+   idx.wire.signatureBase64=sign(null,p6DayEpochReviewPreimage(idx.review),key.privateKey).toString("base64");
+   await publishP6DayEpochIndexRevisionOnce({client:pub,pins:idx.pins,wire:idx.wire,publicKeyPem:pem,indexBytes:idx.bytes,scope:idx.scope});
+   const independent=generateKeyPairSync("ed25519");
+   const retirementPublicKeyPem=independent.publicKey.export({format:"pem",type:"spki"}).toString();
+   const material=[{wire:idx.wire,pins:idx.pins,publicKeyPem:pem,indexBytes:idx.bytes}];
+   const retirementReview={schema:P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,manifestSha256:manifest,calendarSha256:calendar,
+    rightsSha256:rights,releaseSha256:release,runDayIndex:advanceDay,headRevision:1,headSha256:idx.review.indexSha256,
+    epochInventorySha256:p6AdvanceEpochInventorySha256(material),dependencyClosureEvidenceSha256:six("9"),
+    reviewerPublicKeyFingerprintSha256:hash(independent.publicKey.export({format:"der",type:"spki"})),
+    reviewedAtUtc:await dbNow(),accessNotAfterUtc:access,physicalNotAfterUtc:hard,minimumCleanupMarginSeconds:600};
+   const retirementWire={review:retirementReview,signatureBase64:sign(null,p6AdvanceEpochRetirementPreimage(retirementReview),independent.privateKey).toString("base64")};
+   const retirementPins={independentProspectiveRetirementReviewApproved:true,expectedManifestSha256:manifest,expectedCalendarSha256:calendar,
+    expectedRightsSha256:rights,expectedReleaseSha256:release,expectedRunDayIndex:advanceDay,expectedHeadSha256:retirementReview.headSha256,
+    expectedEpochInventorySha256:retirementReview.epochInventorySha256,expectedDependencyClosureEvidenceSha256:retirementReview.dependencyClosureEvidenceSha256,
+    expectedReviewerPublicKeyFingerprintSha256:retirementReview.reviewerPublicKeyFingerprintSha256,expectedMinimumCleanupMarginSeconds:600};
+   const proof={retirementWire,retirementPins,retirementPublicKeyPem};
+   const prepared=prepareP6AdvanceEpochRetirementPlan({...proof,revisions:material,observedDbClockUtc:await dbNow()});
+   assert.equal(prepared.fullIndexByteChainVerifiedHere,true);assert.equal(prepared.physicalDeletionAuthorizedHere,false);
+   const request={...proof,revisions:material.map(({wire,pins,publicKeyPem})=>({wire,pins,publicKeyPem}))};
+   await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request),/RETIREMENT_CLOCK_OR_MARGIN/);
+   // Wait on the actual primary clock, not an altered process clock or an
+   // artificial supplied observedAt. Bound the sleep to this test's 8s span.
+   const remaining=Date.parse(access)-Date.parse(await dbNow());
+   if(remaining>0)await dbOwner.query("SELECT pg_sleep($1::double precision)",[(remaining+50)/1000]);
+   const counts=async()=> (await read.query("SELECT (SELECT count(*)::int FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1) revisions,(SELECT count(*)::int FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=$1) claims,(SELECT count(*)::int FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1) packets",[advanceDay])).rows[0];
+   const before=await counts();assert.deepEqual(before,{revisions:1,claims:1,packets:1});
+   const result=await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request);
+   assert.equal(result.lockedExactMetadataReadVerified,true);
+   assert.equal(result.transactionRolledBack,true);
+   assert.equal(result.actualLockedDependencyClosureVerifiedHere,false);
+   assert.equal(result.physicalDeletionAuthorizedHere,false);
+   assert.equal(result.databaseWrites,0);
+   assert.equal(result.cleanupMarginMissedAtObservation,false);
+   assert.deepEqual(await counts(),before);
+   await w.query("BEGIN");
+   try{
+    await w.query("SELECT pg_advisory_xact_lock(390015,106)");
+    await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request),/ADVANCE_EXPIRY_FENCE/);
+   }finally{await w.query("ROLLBACK");}
+   await pub.query("BEGIN");
+   try{
+    await pub.query("LOCK TABLE phase6_private.frozen_native_packet_v39 IN ROW EXCLUSIVE MODE");
+    await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request),{code:"55P03"});
+   }finally{await pub.query("ROLLBACK");}
+   const invalid={...request,retirementWire:{...retirementWire,signatureBase64:Buffer.alloc(64).toString("base64")}};
+   await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,invalid),/RETIREMENT_SIGNATURE/);
+   // Recover only the rolled-back read transaction, not any mutation.
+   assert.equal((await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request)).locksReleased,true);
+   assert.deepEqual(await counts(),before);
+   console.log("P6_I254_T251_REAL_PG16_LOCKED_METADATA_REVIEW_NO_DELETE_PASS");
+  }
   const free=(await dbOwner.query("SELECT d FROM generate_series(5,30) d WHERE NOT EXISTS(SELECT 1 FROM phase6_private.signed_run_day_epoch_claim_v39 c WHERE c.run_day_index=d) AND NOT EXISTS(SELECT 1 FROM phase6_private.frozen_native_packet_v39 q WHERE q.run_day_index=d) ORDER BY d LIMIT 1")).rows[0]?.d;
   assert(Number.isInteger(free));
   const a=registry(free,1),b=registry(free,2);
