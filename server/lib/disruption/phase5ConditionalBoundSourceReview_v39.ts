@@ -82,14 +82,12 @@ function retainLiveConditionalCandidates(report:ReturnType<typeof prepareP5Bound
 }
 /** Existing Stage14 writer accepts exactly these G5A fields. This
  * does not fabricate a signed permit or an issued PRE. */
-export function matchP5ConditionalStage14Members(
- s:ReviewScope,report:ReturnType<typeof prepareP5BoundConditionalServiceReview>,
- members:readonly Record<string,unknown>[],expectedCount:number,dbClock:string,originalSourceAvailableUtc?:string){
- const observed=ms(dbClock),originalAvailable=originalSourceAvailableUtc===undefined?null:ms(originalSourceAvailableUtc);
- const identityOnly=report.predictionTimingReviewed===false;
- if(originalAvailable!==null&&originalAvailable>observed)hold("MEMBER_SOURCE_CLOCK");
+function indexConditionalStage14Members(s:ReviewScope,members:readonly Record<string,unknown>[],expectedCount:number){
  if(!Number.isSafeInteger(expectedCount)||expectedCount<0||expectedCount>2500||members.length!==expectedCount)hold("MEMBER_COUNT");
- const by=new Map<string,Record<string,unknown>[]>(),memberIds=new Set<string>();
+ // Only a unique identity can match. Null records permanent ambiguity; do
+ // not allocate/copy arrays of repeated identities or index the same
+ // immutable membership snapshot again for an elapsed reviewed subset.
+ const by=new Map<string,Record<string,unknown>|null>(),memberIds=new Set<string>();
  for(const m of members){
   if(m.population_query_id!==s.expectedPopulationQueryId||m.response_hash!==s.expectedResponseSha256||m.provider_content_expired_at_utc!==null||
    typeof m.population_member_id!=="string"||!m.population_member_id)hold("MEMBER_CUSTODY");
@@ -97,16 +95,29 @@ export function matchP5ConditionalStage14Members(
   if(memberIds.has(memberId))hold("DUPLICATE_POPULATION_MEMBER_ID");
   memberIds.add(memberId);
   const key=String(m.analytic_identity_id??"");
-  by.set(key,[...(by.get(key)??[]),m]);
+  by.set(key,by.has(key)?null:m);
  }
+ return by;
+}
+export function matchP5ConditionalStage14Members(
+ s:ReviewScope,report:ReturnType<typeof prepareP5BoundConditionalServiceReview>,
+ members:readonly Record<string,unknown>[],expectedCount:number,dbClock:string,originalSourceAvailableUtc?:string){
+ return matchIndexedConditionalStage14Members(s,report,indexConditionalStage14Members(s,members,expectedCount),dbClock,originalSourceAvailableUtc);
+}
+function matchIndexedConditionalStage14Members(
+ s:ReviewScope,report:ReturnType<typeof prepareP5BoundConditionalServiceReview>,
+ by:ReadonlyMap<string,Record<string,unknown>|null>,dbClock:string,originalSourceAvailableUtc?:string){
+ const observed=ms(dbClock),originalAvailable=originalSourceAvailableUtc===undefined?null:ms(originalSourceAvailableUtc);
+ const identityOnly=report.predictionTimingReviewed===false;
+ if(originalAvailable!==null&&originalAvailable>observed)hold("MEMBER_SOURCE_CLOCK");
  const matched=[];
  let missingOrAmbiguous=0;
  for(const candidate of report.privateCandidates){
   const id=candidate.stage14ConditionalFlightInstanceId;
   if(id===null){missingOrAmbiguous++;continue;}
-  const rows=by.get(id)??[];
-  if(rows.length!==1){missingOrAmbiguous++;continue;}
-  const m=rows[0],scheduled=maybeMs(m.dep_scheduled_utc),available=maybeMs(m.available_at);
+  const m=by.get(id);
+  if(!m){missingOrAmbiguous++;continue;}
+  const scheduled=maybeMs(m.dep_scheduled_utc),available=maybeMs(m.available_at);
   if(m.canonical_flight_instance_id!==id||m.source_airport_icao!==s.source.airportIcao||
     m.dep_airport_icao!==s.source.airportIcao||m.arr_airport_icao!==candidate.destinationIcao||
     m.flight_number!==candidate.operatorFlightNumber||m.scope_classification!=="unknown"||
@@ -248,7 +259,8 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   // The immutable SOURCE and reference checks were performed once. Clock
   // advance can only remove candidates, including at the exact lead edge.
   const finalReport=retainLiveConditionalCandidates(originalReport,ms(fresh[0].at),s.minimumReviewLeadSeconds);
-  const memberReview=matchP5ConditionalStage14Members(s,finalReport,members,Number(o.normalized_members_count),stamp(fresh[0].at),stamp(o.source_available));
+  const memberIndex=indexConditionalStage14Members(s,members,Number(o.normalized_members_count));
+  const memberReview=matchIndexedConditionalStage14Members(s,finalReport,memberIndex,stamp(fresh[0].at),stamp(o.source_available));
   // A requested member may cross its lead edge during the membership query,
   // before the later feature-clock partition. Only inspect such members in
   // the same immutable snapshot, using the original-read clock to prove
@@ -264,7 +276,7 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
    if(elapsedCandidates.length){
     const elapsedReport=Object.freeze(Object.defineProperty({...originalReport},"privateCandidates",
      {value:Object.freeze(elapsedCandidates),enumerable:false})) as typeof originalReport;
-    const earlier=matchP5ConditionalStage14Members(s,elapsedReport,members,Number(o.normalized_members_count),originalReadClock,stamp(o.source_available));
+    const earlier=matchIndexedConditionalStage14Members(s,elapsedReport,memberIndex,originalReadClock,stamp(o.source_available));
     for(const m of earlier.privateReviewProposals){
      earlierElapsedIds.add(m.flightInstanceId);
      // Report the actual member observation, not the earlier validation

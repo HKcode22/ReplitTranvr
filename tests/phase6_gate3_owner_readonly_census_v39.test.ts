@@ -35,10 +35,15 @@ describe("F026/F003 owner science funnel only aggregate exact binding and task c
  const source={run_day_index:17,horizon:"T-6h",slot_id:"HUB",registered:16,prearmed:2,reserved:2,bound:1,
   elapsed_unreserved:4,upcoming_unarmed_90m:3,planned_first:"2026-12-13T09:45:00.000Z",planned_last:"2026-12-13T13:30:00.000Z",next_unreserved:"2026-12-13T10:30:00.000Z"};
  const task={run_day_index:17,horizon:"T-6h",slot_id:"HUB",tasks:5,verified:1,missed:1,quarantined:3,unfinished:0,
+  bound_queries_with_tasks:1,bound_queries_with_verified_exact_snapshot:1,
   verified_exact_snapshot:1,quarantined_unique_snapshot:1,quarantined_no_snapshot:1,quarantined_ambiguous_snapshot:1};
  it("projects independent denominators and no source identity",()=>{
   const r=projectG3ScienceFunnel([{...source,private:"never-return-me"}],[{...task,private:"never-return-me"}],16,18);
-  expect(r.source[0]).toMatchObject({registered:16,bound:1,elapsedUnreserved:4,upcomingUnarmed90m:3});
+  expect(r.source[0]).toMatchObject({registered:16,bound:1,elapsedUnreserved:4,upcomingUnarmed90m:3,
+   boundQueriesWithPreTasks:1,boundQueriesWithoutPreTasks:0,boundQueriesWithVerifiedExactSnapshot:1});
+  const missing=projectG3ScienceFunnel([{...source,bound:2}],[task],16,18);
+  expect(missing.source[0]).toMatchObject({bound:2,boundQueriesWithPreTasks:1,boundQueriesWithoutPreTasks:1});
+  expect(projectG3ScienceFunnel([source],[],16,18).source[0]).toMatchObject({boundQueriesWithPreTasks:0,boundQueriesWithoutPreTasks:1,boundQueriesWithVerifiedExactSnapshot:0});
   expect(r.tasks[0]).toMatchObject({tasks:5,verifiedExactSnapshot:1,quarantinedUniqueSnapshot:1,quarantinedNoSnapshot:1,quarantinedAmbiguousSnapshot:1});
   expect(r.cutoffSafeCreatedAtNotIndependentCommitEvidence).toBe(true);
   expect(r.quarantineReconciliationAuthorized).toBe(false);
@@ -47,7 +52,7 @@ describe("F026/F003 owner science funnel only aggregate exact binding and task c
  it("refuses bad group, range, overlapping or inconsistent counts",()=>{
   for(const bad of [{...source,bound:3},{...source,elapsed_unreserved:15},{...source,upcoming_unarmed_90m:11},{...source,next_unreserved:"2026-12-13T15:00:00.000Z"},{...source,slot_id:"unknown"}])
    expect(()=>projectG3ScienceFunnel([bad],[task],16,18)).toThrow();
-  for(const bad of [{...task,verified_exact_snapshot:2},{...task,quarantined_no_snapshot:2},{...task,unfinished:1},{...task,slot_id:"MID_A"}])
+  for(const bad of [{...task,verified_exact_snapshot:2},{...task,quarantined_no_snapshot:2},{...task,unfinished:1},{...task,slot_id:"MID_A"},{...task,bound_queries_with_tasks:2},{...task,bound_queries_with_verified_exact_snapshot:0},{...task,bound_queries_with_verified_exact_snapshot:2}])
    expect(()=>projectG3ScienceFunnel([source],[bad],16,18)).toThrow();
   expect(()=>projectG3ScienceFunnel([source,source],[task],16,18)).toThrow();
   expect(()=>projectG3ScienceFunnel([source],[task],1,31)).toThrow();
@@ -59,6 +64,7 @@ describe("F026/F003 owner science funnel only aggregate exact binding and task c
   const out=await readG3ScienceFunnel(c,m,16,18,now);
   expect(out.source).toHaveLength(1);expect(out.tasks).toHaveLength(1);
   expect(calls.map(c=>c.args)).toEqual([[m,16,18,now],[m,16,18]]);
+  expect(calls[1].sql).toContain("count(DISTINCT query_digest)::int bound_queries_with_tasks");
   expect(calls[1].sql).toContain("f.created_at<t.prediction_cutoff_utc");
   expect(calls[1].sql).toContain("f.fids_response_hash=t.source_response_sha256");
   expect(calls[1].sql).toContain("f.population_query_id=b.population_query_id::text");

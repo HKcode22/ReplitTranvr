@@ -76,7 +76,7 @@ SELECT run_day_index,horizon,slot_id,count(*)::int registered,
  FROM q GROUP BY run_day_index,horizon,slot_id ORDER BY run_day_index,horizon,slot_id`;
 const taskFunnelSql=`
 WITH q AS (
- SELECT q.run_day_index,q.horizon,q.slot_id,t.task_id,t.state,
+ SELECT q.run_day_index,q.horizon,q.slot_id,q.query_digest,t.task_id,t.state,
  s.exact_snapshots,s.ack_snapshot
  FROM clean.phase5_fids_allowed_query_v39 q
  JOIN clean.phase5_fids_original_binding_v39 b ON b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256
@@ -93,6 +93,8 @@ WITH q AS (
  WHERE q.manifest_sha256=$1 AND q.run_day_index BETWEEN $2 AND $3
 )
 SELECT run_day_index,horizon,slot_id,count(*)::int tasks,
+ count(DISTINCT query_digest)::int bound_queries_with_tasks,
+ count(DISTINCT query_digest) FILTER(WHERE state='VERIFIED_ON_TIME' AND exact_snapshots=1 AND ack_snapshot=1)::int bound_queries_with_verified_exact_snapshot,
  count(*) FILTER(WHERE state='VERIFIED_ON_TIME')::int verified,
  count(*) FILTER(WHERE state='MISSED')::int missed,
  count(*) FILTER(WHERE state='QUARANTINED')::int quarantined,
@@ -129,18 +131,31 @@ export function projectG3ScienceFunnel(sourceRows,taskRows,first,last){
    elapsedUnreserved:r.elapsed_unreserved,upcomingUnarmed90m:r.upcoming_unarmed_90m,
    plannedFirstUtc:plannedFirst,plannedLastUtc:plannedLast,nextUnreservedUtc:next};
  });
+ const keyOf=x=>[x.runDayIndex,x.horizon,x.slot].join("|");
+ const sourceByGroup=new Map(source.map(x=>[keyOf(x),x]));
  const tasks=taskRows.map(r=>{
-  const group=scienceGroup(r,first,last,taskSeen),counts=[r.tasks,r.verified,r.missed,r.quarantined,r.unfinished,
+  const group=scienceGroup(r,first,last,taskSeen),src=sourceByGroup.get(keyOf(group)),counts=[r.tasks,r.verified,r.missed,r.quarantined,r.unfinished,
+   r.bound_queries_with_tasks,r.bound_queries_with_verified_exact_snapshot,
    r.verified_exact_snapshot,r.quarantined_unique_snapshot,r.quarantined_no_snapshot,r.quarantined_ambiguous_snapshot];
-  if(!sourceSeen.has([r.run_day_index,r.horizon,r.slot_id].join("|"))||!counts.every(safeCount)||r.tasks<1||
+  if(!src||!counts.every(safeCount)||r.tasks<1||
+     r.bound_queries_with_tasks<1||r.bound_queries_with_tasks>src.bound||r.bound_queries_with_tasks>r.tasks||
+     r.bound_queries_with_verified_exact_snapshot>r.bound_queries_with_tasks||
+     r.bound_queries_with_verified_exact_snapshot>r.verified_exact_snapshot||
+     (r.verified_exact_snapshot>0)!==(r.bound_queries_with_verified_exact_snapshot>0)||
      r.tasks!==r.verified+r.missed+r.quarantined+r.unfinished||r.verified_exact_snapshot>r.verified||
      r.quarantined!==r.quarantined_unique_snapshot+r.quarantined_no_snapshot+r.quarantined_ambiguous_snapshot)
    fail("SCIENCE_TASK_COUNTS");
   return {...group,tasks:r.tasks,verified:r.verified,missed:r.missed,quarantined:r.quarantined,unfinished:r.unfinished,
+   boundQueriesWithPreTasks:r.bound_queries_with_tasks,boundQueriesWithVerifiedExactSnapshot:r.bound_queries_with_verified_exact_snapshot,
    verifiedExactSnapshot:r.verified_exact_snapshot,quarantinedUniqueSnapshot:r.quarantined_unique_snapshot,
    quarantinedNoSnapshot:r.quarantined_no_snapshot,quarantinedAmbiguousSnapshot:r.quarantined_ambiguous_snapshot};
  });
- return {firstRunDayIndex:first,lastRunDayIndex:last,source,tasks,
+ const tasksByGroup=new Map(tasks.map(x=>[keyOf(x),x]));
+ return {firstRunDayIndex:first,lastRunDayIndex:last,source:source.map(x=>{
+   const taskGroup=tasksByGroup.get(keyOf(x)),withTasks=taskGroup?.boundQueriesWithPreTasks??0;
+   return {...x,boundQueriesWithPreTasks:withTasks,boundQueriesWithoutPreTasks:x.bound-withTasks,
+    boundQueriesWithVerifiedExactSnapshot:taskGroup?.boundQueriesWithVerifiedExactSnapshot??0};
+  }),tasks,
   sourceQueryCountsNotFlightCounts:true,taskCountsLimitedToExactRetainedSourceBindings:true,
   cutoffSafeCreatedAtNotIndependentCommitEvidence:true,quarantineReconciliationAuthorized:false};
 }

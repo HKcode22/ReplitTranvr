@@ -64,6 +64,12 @@ describe("source-bound conditional service preparation",()=>{
   for(const patch of [{dep_scheduled_utc:null},{available_at:null},{available_at:"invalid"},{available_at:t("05:01")}])
    expect(match(scope,report,[{...m,...patch}],1,t("05:04"),t("05:02")).stage14MatchedMembershipCount).toBe(0);
   expect(()=>match(scope,report,[m,{...m,analytic_identity_id:"other"}],2,t("05:04"))).toThrow(/DUPLICATE_POPULATION_MEMBER_ID/);
+  // Repeated analytic identities remain ambiguous even with distinct
+  // stored member IDs; unrelated valid memberships must not be suppressed.
+  const collisions=Array.from({length:2499},(_,i)=>({...m,population_member_id:"collision-"+i,analytic_identity_id:"unrelated"}));
+  expect(match(scope,report,[m,...collisions],2500,t("05:04")).stage14MatchedMembershipCount).toBe(1);
+  expect(match(scope,report,[m,...collisions.map(c=>({...c,analytic_identity_id:id}))],2500,t("05:04"))).toMatchObject({stage14MatchedMembershipCount:0,missingOrAmbiguous:1});
+  expect(()=>match(scope,report,[m,...collisions.slice(0,2498),{...collisions[2498],response_hash:h("9")}],2500,t("05:04"))).toThrow(/MEMBER_CUSTODY/);
   expect(JSON.stringify(x)).not.toContain(id);
   expect(match(scope,report,[{...m,canonical_flight_instance_id:null}],1,t("05:04")).stage14MatchedMembershipCount).toBe(0);
   expect(match(scope,prepare(scope,[o],[r],t("05:04")),[m],1,t("05:04")).stage14MatchedMembershipCount).toBe(0);
