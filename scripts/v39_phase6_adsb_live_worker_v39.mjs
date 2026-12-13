@@ -20,7 +20,9 @@ function decode(v,max){
  if(typeof v!=="string"||v.length<1||v.length>max*2||!/^[A-Za-z0-9+/]+={0,2}$/.test(v))hold();
  const b=Buffer.from(v,"base64");if(b.length>max||b.toString("base64")!==v)hold();return b;
 }
-export function authenticateAdsbLiveScopeV39(env,nowUtc){
+// Signed scope verification does not need the transport credential. Only
+// the actual collecting worker must authenticate an ADHOC key.
+export function verifyAdsbLiveScopeDocumentV39(env,nowUtc){
  const b=decode(env.P6_ADSB_SCOPE_BASE64,16000),sig=decode(env.P6_ADSB_SCOPE_SIGNATURE_BASE64,64);
  const key=createPublicKey(decode(env.P6_ADSB_SCOPE_REVIEWER_PUBLIC_KEY_BASE64,4000));
  if(sig.length!==64||key.asymmetricKeyType!=="ed25519"||hash(key.export({type:"spki",format:"der"}))!==env.P6_ADSB_SCOPE_REVIEWER_FINGERPRINT_SHA256||
@@ -37,11 +39,15 @@ export function authenticateAdsbLiveScopeV39(env,nowUtc){
   !["KEYLESS","ADHOC"].includes(s.apiMode)||!Array.isArray(s.areas)||s.areas.length<1||s.areas.length>4||
   new Set(s.areas.map(a=>a?.areaId)).size!==s.areas.length||
   !s.areas.every(a=>a&&Object.keys(a).sort().join("|")==="airportIcao|areaId|lat|lon|radiusNm"&&/^[A-Z]{4}$/.test(a.airportIcao)&&/^[A-Z0-9_-]{1,32}$/.test(a.areaId)&&Number.isFinite(a.lat)&&Math.abs(a.lat)<=90&&Number.isFinite(a.lon)&&Math.abs(a.lon)<=180&&Number.isFinite(a.radiusNm)&&a.radiusNm>0&&a.radiusNm<=250))hold();
+ return Object.freeze({...s,reviewSha256:hash(b),independentlyVerified:true,stopClear:true});
+}
+export function authenticateAdsbLiveScopeV39(env,nowUtc){
+ const s=verifyAdsbLiveScopeDocumentV39(env,nowUtc);
  const apiKey=env.P6_ADSB_LOL_API_KEY??"";
  // Installing a future adhoc key must not break an already reviewed keyless
  // scope. The transport only receives the key when that scope says ADHOC.
  if(s.apiMode==="ADHOC"&&(typeof apiKey!=="string"||! /^[A-Za-z0-9._~+\/=-]{8,512}$/.test(apiKey)))hold();
- return Object.freeze({...s,reviewSha256:hash(b),independentlyVerified:true,stopClear:true});
+ return s;
 }
 export function admitAdsbProtectedWorkerV39(env,mode){
  if(!["collect","expire","verify-actors"].includes(mode)||env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
