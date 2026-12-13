@@ -9,6 +9,7 @@ import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
+import {verifyP6AdvanceEpochRetirementMetadata} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 const P="phase6_private.frozen_native_packet_v39",I="phase6_private.signed_run_day_index_revision_v39",C="phase6_private.signed_run_day_epoch_claim_v39";
 export const APPROVAL="DELETE_EXACT_REVIEWED_EXPIRED_PRIVATE_PACKETS_AND_CLOSE_EXPIRED_HEAD_INDEX_CHAINS_NO_PROVIDER";
 const hold=s=>{throw Error("HOLD_P6_PRIVATE_EXPIRY_"+s);};
@@ -22,6 +23,76 @@ async function identity(c){
  const guard=(await c.query("SELECT count(*)::int n FROM pg_constraint WHERE conrelid=$1::regclass AND conname LIKE 'p6_v0101_%' AND convalidated",[P])).rows[0];
  if(guard?.n!==4)hold("EXISTING_V0101_REQUIRED");
  return date(r.now);
+}
+// I254/T251 structural staging: recheck a separately signed closed epoch
+// against ACTUAL immutable V0097/V0098 metadata under the existing expiry
+// fence, not metadata supplied by the plan caller. No DELETE/COMMIT, new
+// privilege, provider or CLI entrypoint. Actual live dependency closure
+// and the restricted mutation/readback integration remain separate.
+const uncertainAdvanceReviewClients=new WeakSet();
+const exactlyOne=(out,reason)=>{
+ if(out?.rowCount!==1||!Array.isArray(out.rows)||out.rows.length!==1)hold(reason);
+ return out.rows[0];
+};
+export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
+ if(!c||typeof c.query!=="function"||uncertainAdvanceReviewClients.has(c))hold("ADVANCE_REVIEW_SESSION_UNAVAILABLE");
+ const review=args?.retirementWire?.review,pins=args?.retirementPins,revisions=args?.revisions;
+ if(pins?.independentProspectiveRetirementReviewApproved!==true||
+    !Number.isInteger(review?.runDayIndex)||review.runDayIndex<1||review.runDayIndex>31||
+    review.runDayIndex!==pins.expectedRunDayIndex||
+    !/^[a-f0-9]{64}$/.test(review.manifestSha256??"")||review.manifestSha256!==pins.expectedManifestSha256||
+    !Number.isInteger(review.headRevision)||review.headRevision<1||review.headRevision>1024||
+    !Array.isArray(revisions)||revisions.length!==review.headRevision||
+    revisions.some(x=>!x||Object.keys(x).sort().join("|")!=="pins|publicKeyPem|wire"))
+  hold("ADVANCE_REVIEW_EXACT_SCOPE");
+ let begun=false,rolledBack=false,result;
+ try{
+  // Even a lost BEGIN acknowledgement requires one rollback attempt.
+  begun=true;await c.query("BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE");
+  await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='3000ms'");
+  const initial=await identity(c);
+  const shared=exactlyOne(await c.query("SELECT pg_try_advisory_xact_lock_shared(390015,104) ok"),"ADVANCE_STOP_FENCE");
+  if(shared.ok!==true)hold("ADVANCE_STOP_FENCE");
+  const exclusive=exactlyOne(await c.query("SELECT pg_try_advisory_xact_lock(390015,106) ok"),"ADVANCE_EXPIRY_FENCE");
+  if(exclusive.ok!==true)hold("ADVANCE_EXPIRY_FENCE");
+  exactlyOne(await c.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization WHERE singleton_key AND manifest_sha256=$1 FOR SHARE NOWAIT",[review.manifestSha256]),"ADVANCE_MANIFEST");
+  const stop=exactlyOne(await c.query("SELECT EXISTS(SELECT 1 FROM clean.adb_incident_stop WHERE cause='deletion' AND NOT resolved) stopped"),"ADVANCE_STOP_READ");
+  if(stop.stopped!==false)hold("ADVANCE_DELETION_STOP");
+  await c.query("LOCK TABLE "+P+", "+I+", "+C+" IN SHARE ROW EXCLUSIVE MODE NOWAIT");
+  const claim=exactlyOne(await c.query("SELECT run_day_index FROM "+C+" WHERE run_day_index=$1",[review.runDayIndex]),"ADVANCE_IMMUTABLE_CLAIM");
+  if(claim.run_day_index!==review.runDayIndex)hold("ADVANCE_IMMUTABLE_CLAIM");
+  // No WHERE manifest filter: a foreign revision in this exact claimed
+  // day must be seen and refused, never hidden from the full chain check.
+  // SHA of the detached review is computed in SQL; no payload_bytes or
+  // review_wire_bytes are returned to the caller.
+  const out=await c.query("SELECT run_day_index,revision,previous_index_sha256,content_sha256,reviewed_code_sha,manifest_sha256,calendar_sha256,release_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,committed_at_utc,encode(sha256(review_wire_bytes),'hex') review_wire_sha256 FROM "+I+" WHERE run_day_index=$1 ORDER BY revision LIMIT 1025",[review.runDayIndex]);
+  if(out?.rowCount!==review.headRevision||!Array.isArray(out.rows)||out.rows.length!==review.headRevision)hold("ADVANCE_INVENTORY_DRIFT");
+  const last=exactlyOne(await c.query("SELECT clock_timestamp() now"),"ADVANCE_CLOCK");
+  const observedDbClockUtc=date(last.now);
+  if(observedDbClockUtc<initial)hold("ADVANCE_CLOCK_REGRESSED");
+  result=verifyP6AdvanceEpochRetirementMetadata({revisions:revisions.map((x,i)=>({...x,row:out.rows[i]})),
+   retirementWire:args.retirementWire,retirementPublicKeyPem:args.retirementPublicKeyPem,
+   retirementPins:pins,observedDbClockUtc});
+  // A late verification cannot become an on-time retirement authorization.
+  const end=date(exactlyOne(await c.query("SELECT clock_timestamp() now"),"ADVANCE_CLOCK").now);
+  if(end<observedDbClockUtc||end>=result.physicalNotAfterUtc)hold("ADVANCE_FINAL_CLOCK");
+  // Keep timing evidence at the final actual read, rather than claiming
+  // that an earlier snapshot still has the same remaining cleanup margin.
+  const remainingMs=Date.parse(result.physicalNotAfterUtc)-Date.parse(end);
+  const marginMissed=remainingMs<result.minimumCleanupMarginSeconds*1000;
+  result={...result,status:marginMissed?"CLOSED_EPOCH_URGENT_METADATA_RECHECK_NO_DELETE":"CLOSED_EPOCH_METADATA_RECHECK_NO_DELETE",
+   observedDbClockUtc:end,remainingPhysicalMarginSeconds:Math.floor(remainingMs/1000),cleanupMarginMissedAtObservation:marginMissed,
+   lockedExactMetadataReadVerified:true,actualLockedDependencyClosureVerifiedHere:false,
+   physicalDeletionAuthorizedHere:false,claimPreserved:true,databaseWrites:0,providerCalls:0};
+ }finally{
+  if(begun){
+   try{await c.query("ROLLBACK");rolledBack=true;}
+   catch{uncertainAdvanceReviewClients.add(c);hold("ADVANCE_ROLLBACK_UNACKNOWLEDGED");}
+  }
+ }
+ if(!rolledBack||!result)hold("ADVANCE_REVIEW_UNVERIFIED");
+ // Locks were released: this observation cannot authorize a later write.
+ return Object.freeze({...result,locksReleased:true,transactionRolledBack:true});
 }
 async function scope(c,cutoff){
  const packets=(await c.query("SELECT logical_path,run_day_index,content_sha256,retention_not_after_utc FROM "+P+" WHERE retention_not_after_utc <= $1::timestamptz ORDER BY logical_path LIMIT "+(maxPackets+1),[cutoff])).rows;
