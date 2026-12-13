@@ -465,6 +465,7 @@ describe("authenticated zero-eligible publication",()=>{
   });
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_VIABLE_EXACT_PACKET_PEER");
   expect(readPaths).toEqual(["standalone.json","witnessed.json"]);expect(publication.read).toHaveBeenCalledTimes(1);
+  expect(publication.current.index.getFrozen).toHaveBeenCalledTimes(1);
   expect(x.publisher.query).not.toHaveBeenCalled();
   expect(x.reader.query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(2);
   x.input.prePacketSha256=standalone.expectedPacketSha256;readPaths.length=0;
@@ -474,6 +475,23 @@ describe("authenticated zero-eligible publication",()=>{
   firstRow.content_sha256=sha("wrong custody");
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("ACTUAL_RETAINED_PRE_PACKET");
   expect(readPaths).toEqual(["standalone.json"]);expect(x.publisher.query).not.toHaveBeenCalled();
+  // A later candidate with ambiguous signed membership remains a HOLD,
+  // even after the earlier candidate is positively excluded.
+  firstRow.content_sha256=standalone.expectedPacketSha256;readPaths.length=0;
+  const index=publication.current.index,original=index.getFrozen.mock.results[0].value as Buffer;
+  const parsed=JSON.parse(original.toString("utf8"));
+  const duplicate=Buffer.from(JSON.stringify({entries:[...parsed.entries,parsed.entries[1]]}));
+  index.getFrozen.mockReset().mockReturnValue(duplicate);
+  index.privateParsedIndex.entries[0].fileSha256=sha(duplicate);
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("EXACT_SIGNED_PRE_ENTRY");
+  expect(readPaths).toEqual(["standalone.json"]);expect(index.getFrozen).toHaveBeenCalledTimes(1);
+  expect(x.publisher.query).not.toHaveBeenCalled();
+  // Authenticate every LATER_PRE registry, including an unrelated one.
+  readPaths.length=0;index.getFrozen.mockReset().mockReturnValueOnce(duplicate).mockReturnValueOnce(Buffer.from("tampered"));
+  index.privateParsedIndex.entries.push({lane:"LATER_PRE",runDayIndex:5,filePath:"other-registry.json",fileSha256:sha("expected unrelated registry")});
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SIGNED_PRE_REGISTRY_BYTES");
+  expect(readPaths).toEqual([]);expect(index.getFrozen).toHaveBeenCalledTimes(2);
+  expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false;publication.clock=null}});
  it("F042: conditional planning refuses absent authenticated existing-route maximum",async()=>{const x=f();try{
   mixed(x);delete publication.page.privateDayIndexExistingHardLatestUtc;

@@ -36,14 +36,25 @@ function conditionalPostWindowStillProspective(w:ReturnType<typeof conditionalPo
 }
 
 export const conditionalPostLogicalPath=(querySha256:string)=>{if(!H.test(querySha256))return hold("QUERY_DIGEST");return "data-collection/phase5/frozen/post_conditional_"+querySha256+".json"};
-function exactPreEntry(current:any,query:string,packetSha:string){
- const matches:any[]=[];
+/** One authenticated day snapshot and one registry scan for this query.
+ * Duplicate exact selectors remain ambiguous, not first-match fallbacks.
+ * No persistent cache: each selected PRE packet still gets a fresh restricted read. */
+function exactPreEntryReader(current:any,query:string){
+ const matches=new Map<string,{entry:any;f:any}|null>();
  for(const entry of current.index.privateParsedIndex.entries.filter((e:any)=>e.lane==="LATER_PRE")){
   const raw=current.index.getFrozen(entry.filePath);if(!Buffer.isBuffer(raw)||sha(raw)!==entry.fileSha256)hold("SIGNED_PRE_REGISTRY_BYTES");
   const registry=JSON.parse(raw.toString("utf8"));
-  for(const f of registry.entries??[])if(f.expectedQueryDigestSha256===query&&f.expectedHorizon==="T-6h"&&f.expectedPacketSha256===packetSha)matches.push({entry,f});
+  for(const f of registry.entries??[]){
+   if(f.expectedQueryDigestSha256!==query||f.expectedHorizon!=="T-6h"||typeof f.expectedPacketSha256!=="string")continue;
+   const key=f.expectedPacketSha256;
+   matches.set(key,matches.has(key)?null:{entry,f});
+  }
  }
- if(matches.length!==1)hold("EXACT_SIGNED_PRE_ENTRY");return matches[0];
+ return (packetSha:string)=>{
+  const found=matches.get(packetSha);
+  if(!found)return hold("EXACT_SIGNED_PRE_ENTRY");
+  return found;
+ };
 }
 type ExactPreRead={status:"RETAINED";bytes:Buffer;expiresAtUtc:string;observedDbClockUtc:string}|
  {status:"EXPIRED_NO_USE";expiresAtUtc:string;observedDbClockUtc:string};
@@ -189,7 +200,7 @@ async function recoverP6ConditionalPostAppend(input:ConditionalPublicationInput,
  // Use the exact original receipt and task bytes, never the current
  // candidate ranking. Both routes reuse the actual restricted PRE reader.
  let actual:any;
- const found=exactPreEntry(current,sourceQuerySha256,binding.prePacketSha256),pre=await readP6ConditionalPostExactPre(readerClient,trust,found,binding.prePacketSha256);
+ const found=exactPreEntryReader(current,sourceQuerySha256)(binding.prePacketSha256),pre=await readP6ConditionalPostExactPre(readerClient,trust,found,binding.prePacketSha256);
  if(pre.status!=="RETAINED"||at(pre.expiresAtUtc)<at(review.retentionNotAfterUtc))return hold("EXISTING_QUERY_POST_PRE_RETENTION");
  if(standalone){
   const b=readP6StandaloneT6PostBinding(packet,c,now,input.githubRunId);
@@ -299,7 +310,7 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
  // candidates. Only a positively verified immutable lifetime/clock conflict
  // permits another peer. Missing/corrupt custody, uncertain readback and
  // explicit selection remain hard holds; no provider or writer is reached.
- let current:any;
+ let current:any,readExactPreEntry:ReturnType<typeof exactPreEntryReader>|undefined;
  let remaining=candidates;
  const chooseRetained=async()=>{
   while(remaining.length){
@@ -330,7 +341,8 @@ export async function publishP6OneConditionalPost(input:ConditionalPublicationIn
    }else await r.preflight();
    current??=await readP6CurrentPostPublicationDay(readerClient,trust,runDayIndex);
    if(current.index.redactedSummary.indexSha256!==page.privateIndexSha256)hold("CURRENT_DAY_CHANGED_BEFORE_REVIEW");
-   const found=exactPreEntry(current,sourceQuerySha256,selected.expectedPacketSha256),pre=await readP6ConditionalPostExactPre(readerClient,trust,found,selected.expectedPacketSha256);
+   readExactPreEntry??=exactPreEntryReader(current,sourceQuerySha256);
+   const found=readExactPreEntry(selected.expectedPacketSha256),pre=await readP6ConditionalPostExactPre(readerClient,trust,found,selected.expectedPacketSha256);
    const readAt=at(pre.observedDbClockUtc),w=conditionalPostWindow(selected.expectedSelectedTNativeUtc,c.policy.requestPolicy);
    if(readAt<observed||readAt-observed>120000)hold("CANDIDATE_PACKET_READ_CLOCK");
    if(pre.status==="EXPIRED_NO_USE"){
