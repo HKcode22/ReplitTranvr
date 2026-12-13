@@ -12,8 +12,7 @@ import {admitP5GitHubOneQueryRelease,
  type P5GitHubOneQueryReleaseEnvelope}
  from "../server/lib/disruption/phase5GitHubOneQueryReleaseAdmission_v39";
 import {auditP5UpcomingSourceQueue,
- requireP5SignedOneGetInActualDueQueue,
- requireP5PaidGetBeforeHardLatest}
+ requireP5SignedOneGetInActualDueQueue}
  from "../server/lib/disruption/phase5SourceUpcomingDueQueueReadonly_v39";
 import {createP5V0079ScopedDbPorts}
  from "../server/lib/disruption/phase5V0079ScopedDbPorts_v39";
@@ -102,7 +101,7 @@ async function main():Promise<void>{
   // until the database clock reaches the signed dispatch UTC.
   const pacingTarget=p5SourcePacingTargetUtc(plan.acquisition.slot,plan.acquisition.scheduledRequestUtc,due.hardLatestDispatchUtc,plan.acquisition.earliestPlannedCutoffUtc,plan.acquisition.maxResponseAndPersistSeconds);
   diagnostic(pacingTarget===plan.acquisition.scheduledRequestUtc?"PACING_BASE_SLOT":"PACING_ROTATED_SLOT");
-  await waitForP5ScheduledPhysicalDispatch(
+  try{await waitForP5ScheduledPhysicalDispatch(
    plan.acquisition.scheduledRequestUtc,
    plan.acquisition.earliestPlannedCutoffUtc,
    plan.acquisition.maxResponseAndPersistSeconds,
@@ -110,15 +109,16 @@ async function main():Promise<void>{
     const r=await scoped.query("SELECT clock_timestamp() AS t");
     if(r.rowCount!==1)throw Error("REFUSED_P5_V0080_PREARM_DB_CLOCK_MISSING");
     return new Date(r.rows[0].t);
-   },undefined,pacingTarget,
-  );
-  // The time of admission is not the time of physical GET. A runner that
-  // reaches the signed hard deadline after waiting must not reserve or pay.
-  const postWaitClock=await scoped.query("SELECT clock_timestamp() AS t");
-  if(postWaitClock.rowCount!==1)
-   throw Error("REFUSED_P5_SOURCE_DUE_QUEUE_POST_WAIT_CLOCK_MISSING");
-  requireP5PaidGetBeforeHardLatest(
-   postWaitClock.rows[0].t,due.hardLatestDispatchUtc);
+   },undefined,pacingTarget,due.hardLatestDispatchUtc,
+  );}catch(e){
+   if(e instanceof Error&&e.message==="REFUSED_P5_V0080_PREARM_MISSED_HARD_LATEST_NO_PAID_RESERVATION_OR_REPLAY")
+    diagnostic("SOURCE_SLOT_HARD_LATEST_ELAPSED");
+   throw e;
+  }
+  // The final wait read already checked the exact hard latest. Do not
+  // open and destroy another role-checked connection solely to repeat it.
+  // The bridge still reads the database clock before reservation and
+  // V0079 independently enforces the original window atomically.
   diagnostic("SIGNED_SLOT_REACHED");
   let providerHttpStatus=0;
   const basePorts=createP5V0079ScopedDbPorts({

@@ -486,3 +486,24 @@ test("D17 W063/H063 W064/H064 W065/H065 T240: actual no-content and green zero-r
   assert.equal(out.actualPreCommitVerified,false);
  }
 });
+
+test("W063/H063 W076/H076 exact hard-latest prearm wait failure is distinct from reservation or HTTP",()=>{
+ const labels=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","PACING_ROTATED_SLOT","SOURCE_SLOT_HARD_LATEST_ELAPSED","INNER_FAILED"];
+ const log=a=>a.map(x=>"2026-12-13T12:01:00.010Z "+sourceDiagnosticLine(x)).join("\n");
+ const child=a=>({status:2,signal:null,error:null,stdout:a.map(sourceDiagnosticLine).join("\n"),stderr:""});
+ const run={id:12345,head_sha:"a".repeat(40),event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"failure"};
+ const paid={name:"Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"failure",started_at:"2026-12-13T11:00:00Z",completed_at:"2026-12-13T12:01:01Z"};
+ const job={name:"exact-private-source-existing-one-get-child",run_id:run.id,head_sha:run.head_sha,run_attempt:1,status:"completed",conclusion:"failure",steps:[{name:"Admission for real actor preflight ONLY (no paid capability)",conclusion:"skipped"},paid]};
+ const result=classifyP6PaidChildReceipt(run,[job],log(labels));
+ assert.equal(result.status,"SOURCE_SLOT_HARD_LATEST_ELAPSED_NO_ORIGINAL_PROOF");
+ assert.equal(result.causalEvidence.stage,"SOURCE_PREARM_WAIT");
+ assert.equal(result.causalEvidence.replayAuthorized,false);
+ assert.equal(sourceOriginalChildFailureCode(child(labels)),"SOURCE_SLOT_HARD_LATEST_ELAPSED_NO_REPLAY");
+ assert.equal(result.providerBillingVerified,false);
+ for(const bad of ["SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_NO_CONTENT","OUTCOME_UNOBSERVED"]){
+  assert.equal(classifyP6PaidChildReceipt(run,[job],log([...labels,bad])).status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");
+  assert.equal(sourceOriginalChildFailureCode(child([...labels,bad])),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+ }
+ assert.equal(classifyP6PaidChildReceipt(run,[job],log(labels.filter(x=>x!=="PREARM_COMMITTED"))).status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");
+ assert.equal(classifyP6PaidChildReceipt(run,[{...job,steps:[job.steps[0],{...paid,conclusion:"success"}]}],log(labels)).status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");
+});
