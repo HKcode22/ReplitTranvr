@@ -628,10 +628,27 @@ describe("source-bound conditional service preparation",()=>{
    expectedReviewerFingerprintSha256:laterFp,reviewerPublicKeyPem:laterKeys.publicKey.export({format:"pem",type:"spki"}).toString(),
    expectedReviewedCodeSha:laterCode,forbiddenSignerFingerprints:[h("c")],independentlyApprovedStandaloneProtocolSha256:h("b")});
   expect(verified.privatePrepared[0].privatePermit.reviewedStandaloneLaterNoT24?.missingT24Class).toBe("HONEST_T24_UNOBSERVED_NOT_BACKFILLED");
-  expect((await issueLater(laterPolicy,true)).privateWire).toBeNull();
+  const partialSource=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
+  const partialIssue=await issueLater(laterPolicy,true,exactCustody,partialSource.pool);
+  expect(partialIssue.privateWire).toBeNull();
+  expect(partialIssue).toMatchObject({reviewedCount:0,heldCount:1,diagnostics:{heldCounts:{otherWitnessHold:1}}});
+  // The authenticated identity/custody observation is sufficient to hold
+  // an impossible review: do not read/compile the same original again.
+  expect(partialSource.queries.filter(x=>x.includes("SELECT r.raw_payload"))).toHaveLength(1);
   const witnessedOnly={...laterPolicy,conditionalLaterPermitReview:{...laterPolicy.conditionalLaterPermitReview,standaloneNoT24ProtocolSha256:null},
    nativeLaterReview:{...laterPolicy.nativeLaterReview,conditionalLaterDayAppendPolicy:{...laterPolicy.nativeLaterReview.conditionalLaterDayAppendPolicy,conditionalLaterPreScope:conditionalScope}}};
-  expect((await issueLater(witnessedOnly)).privateWire).toBeNull();
+  const absentSource=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
+  const absentIssue=await issueLater(witnessedOnly,false,exactCustody,absentSource.pool);
+  expect(absentIssue.privateWire).toBeNull();
+  expect(absentIssue).toMatchObject({reviewedCount:0,heldCount:1,diagnostics:{heldCounts:{missingT24WithoutStandalone:1}}});
+  expect(absentSource.queries.filter(x=>x.includes("SELECT r.raw_payload"))).toHaveLength(1);
+  // An eligible standalone source still receives the second independent
+  // source read and actual signed review. An unmatched peer stays held.
+  const liveSource=make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]);
+  const liveIssue=await issueLater(laterPolicy,false,exactCustody,liveSource.pool,preRead(),false,[unmatched,id]);
+  expect(liveIssue.privateWire?.page.reviews.map(r=>r.flightInstanceId)).toEqual([id]);
+  expect(liveIssue).toMatchObject({reviewedCount:1,heldCount:1,diagnostics:{heldCounts:{sourceOrTimingNotEligible:1}}});
+  expect(liveSource.queries.filter(x=>x.includes("SELECT r.raw_payload"))).toHaveLength(2);
   // T072: witnessed-only policy; synthetic signed custody and matching
   // narrow metadata read, not a production observation or standalone GO.
   const witnessNative=t("12:00"),witnessCutoff=Date.parse(witnessNative)-86400000,

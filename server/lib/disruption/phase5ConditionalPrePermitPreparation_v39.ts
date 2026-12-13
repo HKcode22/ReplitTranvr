@@ -540,30 +540,46 @@ export async function issueP5ConditionalLaterSignedReviewPage(
   expectedFrameSha256:v.frameSha256,expectedConfigSha256:v.configSha256,expectedSelectedTVersion:cfg.milestone+":"+cfg.version+":"+cfg.artifactHash,
   ...(input.env.P6_CONDITIONAL_LATER_METADATA_READ_ENABLED==="1"?{conditionalMetadataReaderLogin:readerLogin}: {}),
   ...(presenceOnly?{standaloneNoT24ProtocolSha256:standalone}:{})},custody);
- const witnessedIds=new Set(evidence.privateDecisions.filter(d=>d.status==="T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED").map(d=>d.flightInstanceId));
+ // Custody decisions are authenticated before any second original read.
+ // Only the witnessed route or an already approved standalone absence can
+ // ever reach independent signing. Do not compile features for an absent
+ // witness under a witnessed-only policy, or for ambiguous/expired custody.
+ // This is a restriction of work, not a new route or a missingness claim.
+ const evidenceAt=time(evidence.observedDbClockUtc),requestedSet=new Set(requestedFlightIds);
+ if(evidenceAt<time(d.validFromUtc)||evidenceAt>=time(d.validUntilUtc))return hold("CONDITIONAL_LATER_DELEGATION_CLOCK");
+ if(evidence.privateDecisions.length!==requestedFlightIds.length||
+    new Set(evidence.privateDecisions.map(x=>x.flightInstanceId)).size!==requestedSet.size||
+    evidence.privateDecisions.some(x=>!requestedSet.has(x.flightInstanceId)||x.horizon!==q.horizon))
+  return hold("AMBIGUOUS_PAGE_SOURCE");
+ const heldCounts={sourceOrTimingNotEligible:0,outsideReviewWindow:0,sourceOrPolicyExpiry:0,missingT24WithoutStandalone:0,standaloneT24NotYetDue:0,otherWitnessHold:0};
+ const reviewable=evidence.privateDecisions.filter(decision=>{
+  if(decision.status==="CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED"){heldCounts.sourceOrTimingNotEligible++;return false;}
+  if(decision.status==="T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED")return true;
+  if(decision.status==="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"){
+   if(standaloneForSource)return true;
+   heldCounts.missingT24WithoutStandalone++;return false;
+  }
+  heldCounts.otherWitnessHold++;return false;
+ });
+ const witnessedIds=new Set(reviewable.filter(x=>x.status==="T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED").map(x=>x.flightInstanceId));
  const frozenReceipts=evidence.privateCustodyReceipts.filter(r=>witnessedIds.has(r.receipt.flightInstanceId)).map(r=>r.receipt);
- // Re-read the authentic current original and member clocks after actual
- // witness authentication, now applying all timing to the frozen reference.
- // Do not resurrect a member omitted by the authenticated identity inventory
- // during this invocation; it has no actual witness/absence decision.
- const matchedIds=evidence.privateDecisions.filter(x=>x.status!=="CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED").map(x=>x.flightInstanceId);
+ const matchedIds=reviewable.map(x=>x.flightInstanceId);
  if(!matchedIds.length){
-  // The exact identity inventory already authenticated the SOURCE and
-  // rejected every requested member. Never request an empty feature page,
-  // perform a second full-original read, or sign absence for these IDs.
-  const now=time(evidence.observedDbClockUtc);
-  if(now<time(d.validFromUtc)||now>=time(d.validUntilUtc))return hold("CONDITIONAL_LATER_DELEGATION_CLOCK");
-  if(evidence.privateDecisions.length!==requestedFlightIds.length||
+  // Keep the original empty-membership contradiction check. A matched but
+  // unresolved custody page may legitimately have custody records.
+  if(heldCounts.sourceOrTimingNotEligible===requestedFlightIds.length&&(
      evidence.counts.CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED!==requestedFlightIds.length||
      evidence.privateCustodyReceipts.length||evidence.privateCustodyVerifiedCount||
-     evidence.privateCustodyAbsentCount||evidence.privateCustodyUnresolvedCount)return hold("AMBIGUOUS_PAGE_SOURCE");
+     evidence.privateCustodyAbsentCount||evidence.privateCustodyUnresolvedCount))return hold("AMBIGUOUS_PAGE_SOURCE");
   const diagnostics:P5ConditionalLaterReviewDiagnostics={requestedCount:requestedFlightIds.length,reviewedCount:0,
-   custodyCounts:{...evidence.counts},heldCounts:{sourceOrTimingNotEligible:requestedFlightIds.length,outsideReviewWindow:0,
-    sourceOrPolicyExpiry:0,missingT24WithoutStandalone:0,standaloneT24NotYetDue:0,otherWitnessHold:0}};
+   custodyCounts:{...evidence.counts},heldCounts};
   const summary={status:"CONDITIONAL_LATER_INDEPENDENT_REVIEW_NO_PUBLICATION",reviewedCount:0,
    heldCount:requestedFlightIds.length,diagnostics,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
   return Object.freeze(Object.defineProperty(summary,"privateWire",{value:null,enumerable:false})) as typeof summary&{readonly privateWire:P5ConditionalReviewPageWire|null};
  }
+ // Re-read the authentic current original and member clocks only for the
+ // exact subset that can still be signed; all reference-time and proof
+ // checks below remain unchanged.
  const actual=await readP5SignedConditionalServiceReview(pool,scope,frozenReceipts.length?frozenReceipts:undefined,matchedIds),now=time(actual.observedDbClockUtc);
  if(now<time(evidence.observedDbClockUtc)||now<time(d.validFromUtc)||now>=time(d.validUntilUtc))return hold("CONDITIONAL_LATER_DELEGATION_CLOCK");
  const proposals=new Map(actual.memberReview.privateReviewProposals.map(x=>[x.flightInstanceId,x])),
@@ -572,8 +588,7 @@ export async function issueP5ConditionalLaterSignedReviewPage(
  if(proposals.size!==actual.memberReview.privateReviewProposals.length||drafts.size!==actual.privateFeatureDrafts.length||
     receipts.size!==evidence.privateCustodyReceipts.length)return hold("AMBIGUOUS_PAGE_SOURCE");
  const reviews:P5ConditionalReviewPage["reviews"]=[];
- const heldCounts={sourceOrTimingNotEligible:0,outsideReviewWindow:0,sourceOrPolicyExpiry:0,missingT24WithoutStandalone:0,standaloneT24NotYetDue:0,otherWitnessHold:0};
- for(const decision of evidence.privateDecisions){
+ for(const decision of reviewable){
   const flightInstanceId=decision.flightInstanceId,member=proposals.get(flightInstanceId),draft=drafts.get(flightInstanceId);
   // Preserve the existing runtime's three-hour review window, now checked
   // against the authenticated reference rather than the reported retime.
