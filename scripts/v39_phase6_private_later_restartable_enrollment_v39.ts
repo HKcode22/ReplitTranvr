@@ -87,8 +87,12 @@ export function selectP6PrivateEnrollmentPackets(
    if(all.has(sha)||ids.has(key)||!["T-6h","T-90m"].includes(p.horizon))
     hold("DUPLICATE_OR_WRONG_HORIZON_IN_SIGNED_DAYS");
    ids.add(key);
-   requireP5CdLaterEvidenceForEnrollment(p,selectP5StandaloneProtocolForPermit(p,ctx.policy));
-   if(preflightP5Stage14ReviewedPermitV39(p,selectP5StandaloneProtocolForPermit(p,ctx.policy))!==p.selectedTNativeUtc)
+   const protocol=selectP5StandaloneProtocolForPermit(p,ctx.policy);
+   // The standalone helper delegates to exactly this Stage14 preflight.
+   // The horizon was already checked above. Do not validate it twice.
+   // Witnessed packets still require the separate frozen witness check.
+   if(!p.reviewedStandaloneLaterNoT24)requireP5CdLaterEvidenceForEnrollment(p,protocol);
+   if(preflightP5Stage14ReviewedPermitV39(p,protocol)!==p.selectedTNativeUtc)
     hold("NATIVE_T_CHANGED");
    const cutoff=Date.parse(p.selectedTNativeUtc)-(p.horizon==="T-6h"?21600000:5400000);
    if(cutoff<=clock+2000){alreadyExpired++;continue;}
@@ -129,6 +133,12 @@ export async function executeP6PrivateEnrollmentBatch(db:Queryer,packets:ReturnT
   // the exact original registration and its own in-transaction cutoff.
   // Keep bigint task IDs textual inside JSON to avoid JS rounding.
   const registration=makeP5CdReviewedSourceRegistrationCall(entry.permit,entry.packetSha256,"ENSURE");
+  // An earlier authenticated DB observation can already establish that
+  // this immutable cutoff is outside the original enrollment margin.
+  // Still validate the exact registration identity above. No SQL or
+  // local wall clock is needed for an already ineligible packet; the next
+  // potentially eligible packet retains the monotonic DB-clock CASE gate.
+  if(Number.isFinite(lastClock)&&cutoff<=lastClock+2000){expired++;continue;}
   const previous="$"+(registration.args.length+1)+"::timestamptz";
   const deadline="$"+(registration.args.length+2)+"::timestamptz";
   const sql="WITH enrollment_clock AS MATERIALIZED (SELECT clock_timestamp() AS now) "+

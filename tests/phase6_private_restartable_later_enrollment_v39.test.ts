@@ -88,13 +88,13 @@ describe("bounded original registration exact restart",()=>{
  expectedReviewedSourceRightsSha256:h,maxPopulationStalenessSeconds:3600}},cutoff:now+3600000} as any;
  const result=(clock:number,registration:unknown)=>({rows:[{now:new Date(clock),registration}],rowCount:1});
  const ack=(id:string,newly_registered:boolean)=>[{task_id:id,newly_registered}];
- it("one clock-gated autocommit per packet, without a registration call for an elapsed margin",async()=>{
+ it("one clock-gated autocommit for a possibly live packet, without redundant SQL for a known elapsed margin",async()=>{
   const calls:Array<{sql:string;args?:unknown[]}>=[];
   const out=await executeP6PrivateEnrollmentBatch({query:async(sql,args)=>{
    calls.push({sql,args});return result(now,calls.length===1?ack("1",false):null);
   }},[pkt,{...pkt,cutoff:now+2000}]);
   expect(out).toEqual({newlyRegistered:0,alreadyRegistered:1,expiredBeforeEnrollment:1,timeBoundDeferred:0});
-  expect(calls).toHaveLength(2);
+  expect(calls).toHaveLength(1);
   for(const c of calls){
    expect(c.sql).toContain("WITH enrollment_clock AS MATERIALIZED (SELECT clock_timestamp() AS now)");
    expect(c.sql).toContain("CASE WHEN ($11::timestamptz IS NULL OR now >= $11::timestamptz)");
@@ -103,7 +103,17 @@ describe("bounded original registration exact restart",()=>{
    expect(c.sql).toContain("r.task_id::text");
   }
   expect(calls[0].args?.slice(-2)).toEqual([null,new Date(pkt.cutoff).toISOString()]);
-  expect(calls[1].args?.slice(-2)).toEqual([new Date(now).toISOString(),new Date(now+2000).toISOString()]);
+ });
+ it("F026/W064: prior authenticated DB clock censors known elapsed peers without SQL and preserves a later eligible peer",async()=>{
+  const calls:Array<{sql:string;args?:unknown[]}>=[],laterCutoff=now+3600000;
+  const result2=await executeP6PrivateEnrollmentBatch({query:async(sql,args)=>{
+   calls.push({sql,args});
+   return result(now,calls.length===1?null:ack("2",true));
+  }},[{...pkt,cutoff:now+2000},...Array.from({length:30},()=>({...pkt,cutoff:now+1999})),{...pkt,cutoff:laterCutoff}]);
+  expect(result2).toEqual({newlyRegistered:1,alreadyRegistered:0,expiredBeforeEnrollment:31,timeBoundDeferred:0});
+  expect(calls).toHaveLength(2);
+  expect(calls[0].args?.slice(-2)).toEqual([null,new Date(now+2000).toISOString()]);
+  expect(calls[1].args?.slice(-2)).toEqual([new Date(now).toISOString(),new Date(laterCutoff).toISOString()]);
  });
  it("one statement per exact packet across all four 96-member shards, preserving bigint identity",async()=>{
   let calls=0;
