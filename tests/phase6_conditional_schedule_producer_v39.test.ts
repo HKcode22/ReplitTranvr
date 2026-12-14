@@ -146,12 +146,17 @@ describe("exact protected prospective conditional compiler",()=>{
    P6_PHASE7_PRE_REFERENCE_LINK_POLICY_BASE64:b64({synthetic:true}),P6_PHASE7_PRE_REFERENCE_LINK_POLICY_SHA256:sha("link"),
    P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"1"};
   const projected=projectP7LocalRoleEnvironment(lane,"lane");
-  expect(projected.P6_CONDITIONAL_POST_POLICY_SHA256).toBe(c.policySha256);
-  expect(projected.P6_CONDITIONAL_POST_POLICY_BASE64).toBe(c.policyBytes.toString("base64"));
+  expect(projected.P6_CONDITIONAL_POST_POLICY_SHA256).toBeUndefined();
+  expect(projected.P6_CONDITIONAL_POST_POLICY_BASE64).toBeUndefined();
   expect(projected.P6_PHASE7_POST_SCOPED_DATABASE_URL).toBeUndefined();
   expect(projected.P6_PRIVATE_PUBLISHER_DATABASE_URL).toBeUndefined();
-  expect(()=>projectP7LocalRoleEnvironment({...lane,P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:sha("wrong")},"lane")).toThrow("EXACT_ACTIVATION_COMMITMENT");
-  expect(()=>projectP7LocalRoleEnvironment(change(lane,"P6_NONPAID_DAILY_POLICY",{nativeLaterReview:{}}),"lane")).toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
+  // The optional lane request must derive the same independently reviewed
+  // paired policy from the restricted projection before issuing its receipt.
+  const paired=deriveP6ConditionalPostEnvironment(projected,true);
+  expect(paired.P6_CONDITIONAL_POST_POLICY_SHA256).toBe(c.policySha256);
+  expect(paired.P6_CONDITIONAL_POST_POLICY_BASE64).toBe(c.policyBytes.toString("base64"));
+  expect(()=>deriveP6ConditionalPostEnvironment(projectP7LocalRoleEnvironment({...lane,P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:sha("wrong")},"lane"),true)).toThrow("EXACT_ACTIVATION_COMMITMENT");
+  expect(()=>deriveP6ConditionalPostEnvironment(projectP7LocalRoleEnvironment(change(lane,"P6_NONPAID_DAILY_POLICY",{nativeLaterReview:{}}),"lane"),true)).toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
   const resources=openP6ConditionalPostReadResources(active);
   try{expect(resources.compiled.witnessedT24CustodyApproved).toBe(false);
    const privateUrl=new URL(resources.privateReader.options.connectionString!);
