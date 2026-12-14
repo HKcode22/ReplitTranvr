@@ -135,7 +135,25 @@ describe("actual protected role credential projection",()=>{
   expect(start).toBeGreaterThan(-1);expect(end).toBeGreaterThan(start);
   const paired=launcher.slice(start,end);
   expect(paired).toContain("const pairedEnv=deriveP6ConditionalPostEnvironment(e,true)");
-  expect(paired).toContain("standaloneAuthority(),pairedEnv,standalone");
+  expect(paired).toContain("standaloneAuthority(standalone),pairedEnv,standalone");
+  expect(paired).toContain("readP7StandaloneT6CustodyTrust(e)");
+  const proofStart=launcher.indexOf('}else if(role==="proof"){\n   const archive=');
+  const proofRequest=launcher.indexOf('if(q.op==="issue_standalone_independent")',proofStart);
+  const baseProof=launcher.indexOf("const m=await instructionContext.run",proofRequest);
+  expect(proofStart).toBeGreaterThan(-1);expect(proofRequest).toBeGreaterThan(proofStart);expect(baseProof).toBeGreaterThan(proofRequest);
+  const startup=launcher.slice(proofStart,proofRequest);
+  expect(startup).toContain("await archive.inspect()");
+  expect(startup).toContain("await a.preflight()");
+  expect(startup).not.toContain("new Pool");
+  expect(startup).not.toContain("admitP7ConditionalLaterMetadataEndpoint");
+  const optional=launcher.slice(proofRequest,baseProof);
+  expect(optional).toContain("readP7StandaloneT6CustodyTrust(e)");
+  expect(optional).toContain("admitP7ConditionalLaterMetadataEndpoint");
+  expect(optional).toContain("issueStandaloneIndependentReviews");
+  expect(optional).toContain("finally{await metadata.end();}");
+  const witness=readFileSync("server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39.ts","utf8");
+  expect(witness).toContain("await assertP6ConditionalT24MetadataReader(c,conditionalMetadataReaderLogin)");
+  expect(witness).toContain("readP6T24WitnessCustodyBatch({client:custody.readerClient,scope:custody.scope");
   expect(()=>projectP7LocalRoleEnvironment({...lane,...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0",P5_V39_PRE_DATABASE_URL:"forbidden"},"lane")).toThrow("CROSS_ROLE_LAUNCH_CREDENTIALS");
  });
  it("does not forward other keys, tokens, or the source password to publisher",()=>{
