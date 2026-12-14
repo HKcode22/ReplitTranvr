@@ -203,6 +203,19 @@ describe("actual PRE execution prioritizes remaining native cutoffs, not shard e
    item(3,300000,[3000]),item(4,3600000,[660000])];
   expect(chooseP6BoundedNativePreSelectors(items,now).map(x=>x.shardIndex)).toEqual([3,2,4]);
  });
+ it("UV021 W064/W066 F026 T253: equal individual cutoff peers rotate across the two ordinary eligible ticks",()=>{
+  const base=Date.parse("2035-11-25T05:50:00.000Z"),iso=(x:number)=>new Date(x).toISOString();
+  const fixture=(shardIndex:number,offset=650000)=>({selector:{runDayIndex:1,shardIndex,hardLatestUtc:iso(base+800000)},cutoffs:[base+offset]});
+  const ties=Array.from({length:6},(_,i)=>fixture(i+1)),seen=new Set<number>();
+  for(const clock of [iso(base),iso(base+600000)]){
+   const got=chooseP6BoundedNativePreSelectors(ties,clock);
+   expect(got).toHaveLength(4);expect(new Set(got.map(x=>x.shardIndex)).size).toBe(4);
+   got.forEach(x=>seen.add(x.shardIndex));
+   expect(chooseP6BoundedNativePreSelectors([fixture(7,640000),...ties],clock)[0].shardIndex).toBe(7);
+  }
+  expect(seen.size).toBe(6);
+  expect(chooseP6BoundedNativePreSelectors([fixture(1,2000),fixture(2,660001)],iso(base))).toHaveLength(0);
+ });
  it("rejects duplicate shards or native cutoff outside signed end",()=>{
   const x=item(1,100000,[55000]);
   expect(()=>chooseP6BoundedNativePreSelectors([x,x],now)).toThrow("INVALID_OR_DUPLICATE");

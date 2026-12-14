@@ -352,8 +352,24 @@ export function chooseP6BoundedNativePreSelectors(candidates,observedDbClockUtc,
    c<=now+p5CdPreRoutingWindowMs(x.horizons?.[i]??"T-6h",manifestSha256,timingPolicy));
   if(eligible.length)ranked.push({selector:s,first:Math.min(...eligible)});
  }
- ranked.sort((a,b)=>a.first-b.first||compareP6LaterSelectors(a.selector,b.selector));
- return ranked.slice(0,4).map(x=>x.selector);
+ // EDF remains strict across different actual individual cutoffs.
+ // When a tie exceeds the existing four-shard capacity, move a whole
+ // available-slot block each authenticated ten-minute DB-clock tick.
+ // A one-position step may leave avoidable gaps in a short routing window.
+ const compare=(a,b)=>a.first-b.first||compareP6LaterSelectors(a.selector,b.selector);
+ ranked.sort(compare);
+ const picked=[];
+ for(let i=0;i<ranked.length&&picked.length<4;){
+  let j=i+1;while(j<ranked.length&&ranked[j].first===ranked[i].first)j++;
+  const group=ranked.slice(i,j),remaining=4-picked.length;
+  if(group.length<=remaining)picked.push(...group);
+  else{
+   const offset=(Math.floor(now/600000)*remaining)%group.length;
+   for(let k=0;k<remaining;k++)picked.push(group[(offset+k)%group.length]);
+  }
+  i=j;
+ }
+ return picked.sort(compare).map(x=>x.selector);
 }
 /** Read at most two independently selected study days and four due shards
  * per invocation. No wall-clock inference of the study day, no GH checkout,
