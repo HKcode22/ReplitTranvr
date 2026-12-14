@@ -117,14 +117,19 @@ async function start(role:P7LocalPreRole){
 /** No new database permission: each signer authenticates the same signed
  * instructions at its own restricted SOURCE clock, using only stable public
  * reviewer pins and the protected day-plan/purpose already present in the job. */
-export function readP7ConditionalInstructionRolePolicy(e:NodeJS.ProcessEnv,read=readFileSync){
- const local=readP7LocalPreScope(e),trust=readP6StableSourceTrust(e);
+function readP7PinnedDailyInstructionPolicy(e:NodeJS.ProcessEnv){
+ const raw=e.P6_NONPAID_DAILY_POLICY_BASE64??"",bytes=Buffer.from(raw,"base64");
+ if(raw.length<100||raw.length>46668||bytes.toString("base64")!==raw||
+    createHash("sha256").update(bytes).digest("hex")!==e.P6_NONPAID_DAILY_POLICY_SHA256)
+  hold("CONDITIONAL_INSTRUCTION_POLICY");
+ return JSON.parse(bytes.toString("utf8"));
+}
+function readP7ConditionalInstructionRolePolicyFromDaily(e:NodeJS.ProcessEnv,local:ReturnType<typeof readP7LocalPreScope>,d:ReturnType<typeof readP7PinnedDailyInstructionPolicy>,read:typeof readFileSync){
+ const trust=readP6StableSourceTrust(e);
  const H=/^[a-f0-9]{64}$/,sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
  const revision=Number(e.P6_PRIVATE_DAY_INDEX_REVISION),indexSha256=e.P6_PRIVATE_DAY_INDEX_SHA256??"";
- const raw=e.P6_NONPAID_DAILY_POLICY_BASE64??"",bytes=Buffer.from(raw,"base64");
- if(!/^[1-9][0-9]{0,3}$/.test(e.P6_PRIVATE_DAY_INDEX_REVISION??"")||revision>1024||!H.test(indexSha256)||
-    raw.length<100||raw.length>46668||bytes.toString("base64")!==raw||!H.test(e.P6_NONPAID_DAILY_POLICY_SHA256??"")||sha(bytes)!==e.P6_NONPAID_DAILY_POLICY_SHA256)hold("CONDITIONAL_INSTRUCTION_POLICY");
- const d=JSON.parse(bytes.toString("utf8")),f=d?.conditionalPreFeatureReview;
+ if(!/^[1-9][0-9]{0,3}$/.test(e.P6_PRIVATE_DAY_INDEX_REVISION??"")||revision>1024||!H.test(indexSha256))hold("CONDITIONAL_INSTRUCTION_POLICY");
+ const f=d?.conditionalPreFeatureReview;
  if(d?.schema!=="v39.phase6.delegated-daily-source-review-policy.v1"||d.delegatedDailyPacketProductionApproved!==true||
     !p6ReviewedPolicyMatchesRuntime(e,d.approvedCodeSha)||!["manifestSha256","calendarSha256","rightsSha256","releaseSha256"].every(k=>d[k]===(trust as Record<string,unknown>)[k])||
     d.providerContractSha256!==local.providerContractSha256||!Array.isArray(d.dayPlanSha256s)||d.dayPlanSha256s.length!==31||
@@ -140,21 +145,24 @@ export function readP7ConditionalInstructionRolePolicy(e:NodeJS.ProcessEnv,read=
  return {trust,selector:{runDayIndex:local.runDayIndex,indexRevision:revision,indexSha256,queryDigestSha256:local.queryDigestSha256},
   policy:{independentNativeCandidateReadOnlyApproved:true,existingPaidDispatchApproved:false,noProviderCredentialsInAudit:true,maximumPopulationStalenessSeconds:max,providerContractSha256:local.providerContractSha256,conditionalPreFeatureReview:f},expectedSourceRunId:local.runId};
 }
+export function readP7ConditionalInstructionRolePolicy(e:NodeJS.ProcessEnv,read=readFileSync){
+ const local=readP7LocalPreScope(e),daily=readP7PinnedDailyInstructionPolicy(e);
+ return readP7ConditionalInstructionRolePolicyFromDaily(e,local,daily,read);
+}
 /** Check the projected independent signer environment before spending, not
  * only in its post-acquisition IPC handler. Reuse the existing exact policy
  * verifier and authenticated native-predecessor transition. This is local
  * configuration readiness, NOT a signed member review or acquisition. */
 export function preflightP7PaidConditionalInstructionRole(e:NodeJS.ProcessEnv,read=readFileSync){
  const local=readP7LocalPreScope(e);
- const raw=e.P6_NONPAID_DAILY_POLICY_BASE64??"",bytes=Buffer.from(raw,"base64");
- if(raw.length<100||raw.length>46668||bytes.toString("base64")!==raw||
-    createHash("sha256").update(bytes).digest("hex")!==e.P6_NONPAID_DAILY_POLICY_SHA256)
-  hold("CONDITIONAL_INSTRUCTION_POLICY");
- const policy=JSON.parse(bytes.toString("utf8")),transition=deriveP6NativeT24PolicyTransition(policy);
+ const policy=readP7PinnedDailyInstructionPolicy(e),transition=deriveP6NativeT24PolicyTransition(policy);
  if(transition&&local.runDayIndex<transition.firstConditionalRunDayIndex)
   return "NATIVE_PREDECESSOR_INSTRUCTION_PATH";
  if(!transition&&!policy.conditionalPreFeatureReview)return "NATIVE_INSTRUCTION_PATH";
- readP7ConditionalInstructionRolePolicy(e,read);
+ // Reuse the already authenticated daily bytes and local scope only within
+ // this synchronous preflight. Later IPC requests still authenticate fresh
+ // instruction policy and SOURCE clock; no shared or persistent cache.
+ readP7ConditionalInstructionRolePolicyFromDaily(e,local,policy,read);
  return "CONDITIONAL_INSTRUCTION_POLICY_READY_NO_GO";
 }
 async function serve(role:P7LocalPreRole){
