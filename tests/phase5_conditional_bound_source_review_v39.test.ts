@@ -1143,6 +1143,13 @@ describe("source-bound conditional service preparation",()=>{
   expect(()=>issueRegistry(signingPolicy,{}, {...shared})).toThrow("ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
   expect(()=>issueRegistry(signingPolicy,{retentionNotAfterUtc:"2035-11-26T00:00:00.000Z"})).toThrow("CLOCK_OR_RETENTION");
   expect(()=>issueRegistry(signingPolicy,{observedDbClockUtc:t("05:46")})).toThrow("MEMBER_SCOPE_OR_LEAD");
+  // W076/H076: the final signer must use the already resolved proof clock
+  // and exact stricter lead, not its legacy 900s floor.
+  expect(issueRegistry(signingPolicy,{observedDbClockUtc:t("05:39")},strict)).toMatchObject({signatureIssued:true,reviewedCount:1,databaseWrites:0,providerCalls:0});
+  expect(()=>issueRegistry(signingPolicy,{observedDbClockUtc:t("05:40")},strict)).toThrow("MEMBER_SCOPE_OR_LEAD");
+  expect(()=>issueRegistry(signingPolicy,{observedDbClockUtc:t("05:38")},strict)).toThrow("FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
+  expect(()=>issueRegistry(signingPolicy,{observedDbClockUtc:t("05:04")},shared)).toThrow("FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
+  expect(strictCalls).toBe(2);
   expect(()=>issueRegistry({...signingPolicy,nativeLaterReview:{...signingPolicy.nativeLaterReview,conditionalLaterDayAppendPolicy:{...signingPolicy.nativeLaterReview.conditionalLaterDayAppendPolicy,conditionalLaterPreScope:undefined}}})).toThrow("POLICY_SCOPE");
   const {conditionalPreScope:_scope,...legacyReview}=externalReview;
   expect(()=>check({...signed,signatureBase64:wireFor(legacyReview).signatureBase64})).toThrow("EXTERNAL_REVIEW_SIGNATURE_INVALID");

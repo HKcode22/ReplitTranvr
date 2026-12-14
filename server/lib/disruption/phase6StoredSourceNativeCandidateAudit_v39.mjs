@@ -1,5 +1,5 @@
 import {p6StandaloneSourceApproved,readP6StandaloneActivation} from "./phase6ConditionalStandaloneTransition_v39.mjs";
-import {readP7ResolvedConditionalPageBinding} from "./phase7IndependentPreProofPublication_v39.mjs";
+import {readP7ResolvedConditionalPageBinding,refreshP7ResolvedConditionalPageClock} from "./phase7IndependentPreProofPublication_v39.mjs";
 /** Post-COMMIT, nonpaid existing V0079 source audit from the actual
  * day-index and signed query bytes. Does NOT use the due dispatch route:
  * a source can be audited after its HTTP window, before each own PRE cutoff.
@@ -903,6 +903,12 @@ export function signP6DelegatedConditionalLaterRegistry({page,sourceRegistryByte
  if(now<Math.max(...[d.validFromUtc,v.validFromUtc,day.validFromUtc].map(Date.parse))||
     valid<=now||valid>expiry||expiry>Math.min(...[d.validUntilUtc,v.validUntilUtc,day.validUntilUtc,b.sourceExpiresAtUtc].map(Date.parse),now+v.maximumPrivateRetentionHours*3600000))
   fail("DELEGATED_CONDITIONAL_LATER_CLOCK_OR_RETENTION");
+ // The resolved page owns the actual proof clock and independently reviewed
+ // lead. Recheck at the signing clock without another proof request. Never
+ // silently sign a subset of the caller's exact page or fall back to 900s.
+ const refreshed=refreshP7ResolvedConditionalPageClock(page,scope.observedDbClockUtc);
+ if(!refreshed||refreshed.packetCount!==page.packetCount)
+  fail("DELEGATED_CONDITIONAL_LATER_MEMBER_SCOPE_OR_LEAD");
  const files=page.privateAttachedPackets.map(completed=>{
   const packet=completed.packet,permit=packet?.prePermit;
   const cutoff=Date.parse(permit?.selectedTNativeUtc)-({"T-6h":21600000,"T-90m":5400000}[q.horizon]);
