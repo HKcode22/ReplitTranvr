@@ -7,7 +7,25 @@ permissions:
 jobs:
   regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: uv022_offline
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: uv022_disposable_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d uv022_offline"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: node --test tests/*.test.mjs
+      - name: Verify disposable PostgreSQL 16 transaction regressions
+        env:
+          PGPASSWORD: uv022_disposable_fixture_only
+        run: bash tests/pg16.sh
