@@ -18,7 +18,6 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {callP7LocalPreRole,launchP7DetachedPreRole,listenP7LocalPreRole,makeP7LocalPreRequest,p7LocalPreSocketPaths,readP7LocalPreScope,type P7LocalPreRole} from "../server/lib/disruption/phase7LocalPrivatePreHandoff_v39";
 import {openP7ActualPreLaneEvidenceAuthority,admitP7ConditionalLaterMetadataEndpoint} from "../server/lib/disruption/phase7ExactPreLaneEvidenceAuthority_v39";
 import {Pool} from "pg";
-import {assertP6ConditionalT24MetadataReader} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {readP6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 import {sameP5ConditionalLaterReviewerScope} from "../server/lib/disruption/phase5ExternalEd25519LaterShardReviewerVerify_v39";
 import {openP7ExactSourcePreProofProducer} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
@@ -170,9 +169,9 @@ async function serve(role:P7LocalPreRole){
  let clean:()=>Promise<unknown>=async()=>{};
  let handler:Parameters<typeof listenP7LocalPreRole>[0]["handler"];
  const instructionContext=new AsyncLocalStorage<unknown>();
- const standalone=e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"?readP7StandaloneT6CustodyTrust(e):undefined;
- function standaloneAuthority(){
-  if(!standalone)return hold("STANDALONE_POLICY_NOT_COMMISSIONED");
+ // Optional paired-receipt trust is authenticated only on its own request.
+ // Base proof/lane/publisher startup does not consume its policy or reader.
+ function standaloneAuthority(standalone:NonNullable<ReturnType<typeof readP7StandaloneT6CustodyTrust>>){
   const x=readP7ConditionalInstructionRolePolicy(e),p=readP6StandaloneT6SchedulePolicy(standalone.policyBytes,standalone.expectedPolicySha256);
   const daily=JSON.parse(Buffer.from(e.P6_NONPAID_DAILY_POLICY_BASE64!,"base64").toString("utf8")),d=daily.conditionalLaterPermitReview;
   if(d?.approved!==true||d.reviewerFingerprintSha256!==p.pairPolicy.preSignerSpkiSha256||
@@ -199,10 +198,12 @@ async function serve(role:P7LocalPreRole){
    handler=async q=>{
     if(q.op==="issue_standalone_pre"){
      const v=q.standalone;
-     if(!standalone||!v||!("page" in v)||!v.independent)return hold("STANDALONE_FINAL_REQUEST");
+     if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!v||!("page" in v)||!v.independent)return hold("STANDALONE_FINAL_REQUEST");
+     const standalone=readP7StandaloneT6CustodyTrust(e);
+     if(!standalone)return hold("STANDALONE_POLICY_NOT_COMMISSIONED");
      const scope=await instructionContext.run(q.conditionalSourceProof,()=>conditionalScope.readExactSignedConditionalScope(q.permits[0]));
      const pairedEnv=deriveP6ConditionalPostEnvironment(e,true);
-     const publications=await a.issueStandaloneFinalPreReviews(scope,v.page,standaloneAuthority(),pairedEnv,standalone,key(e[laneKey]),v.independent,q.permits.map(p=>p.flightInstanceId));
+     const publications=await a.issueStandaloneFinalPreReviews(scope,v.page,standaloneAuthority(standalone),pairedEnv,standalone,key(e[laneKey]),v.independent,q.permits.map(p=>p.flightInstanceId));
      return {wires:[],committedCount:0,standalone:{publications}};
     }
     if(q.op==="issue_conditional_later_review"){
@@ -226,33 +227,33 @@ async function serve(role:P7LocalPreRole){
   }else if(role==="proof"){
    const archive=openP7StoredPreLaneArchivePort(e);await archive.inspect();
    const a=openP7ExactSourcePreProofProducer(e,key(e[proofKey]),archive,conditionalScope);clean=a.close;readClock=a.preflight;await a.preflight();
-   const meta=standalone?admitP7ConditionalLaterMetadataEndpoint(e,e.V39_P5_SOURCE_DATABASE_URL!):null;
-   if(standalone&&!meta)return hold("STANDALONE_METADATA_READER_NOT_COMMISSIONED");
-   const metadata=meta?new Pool({connectionString:meta.url,max:2,connectionTimeoutMillis:8000,query_timeout:25000,
-    application_name:"p7_independent_standalone_t24_presence",options:"-c default_transaction_read_only=on"}):null;
-   if(metadata)clean=()=>Promise.allSettled([a.close(),metadata.end()]);
-   const metaConnect=async()=>{
-    if(!metadata)return hold("STANDALONE_METADATA_READER_NOT_COMMISSIONED");
-    const c=await metadata.connect();
-    try{await c.query("SET ROLE phase6_private_frozen_reader_v39");const release=c.release.bind(c);c.release=()=>release(true);return c;}
-    catch(err){c.release(true);throw err;}
-   };
-   if(meta){
-    const c=await metaConnect();try{await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-     await assertP6ConditionalT24MetadataReader(c,meta.login);
-    }finally{await c.query("ROLLBACK").catch(()=>{});c.release();}
-   }
    handler=async q=>{
     if(q.op==="issue_standalone_independent"){
      const v=q.standalone;
-     if(!standalone||!meta||!v||!("page" in v))return hold("STANDALONE_INDEPENDENT_REQUEST");
+     if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!v||!("page" in v))return hold("STANDALONE_INDEPENDENT_REQUEST");
+     const standalone=readP7StandaloneT6CustodyTrust(e);
+     if(!standalone)return hold("STANDALONE_POLICY_NOT_COMMISSIONED");
+     const meta=admitP7ConditionalLaterMetadataEndpoint(e,e.V39_P5_SOURCE_DATABASE_URL!);
+     if(!meta)return hold("STANDALONE_METADATA_READER_NOT_COMMISSIONED");
      const scope=await instructionContext.run(q.conditionalSourceProof,()=>conditionalScope.readExactSignedConditionalScope(q.permits[0]));
-     const c=await metaConnect();
+     const metadata=new Pool({connectionString:meta.url,max:2,connectionTimeoutMillis:8000,query_timeout:25000,
+      application_name:"p7_independent_standalone_t24_presence",options:"-c default_transaction_read_only=on"});
+     const metaConnect=async()=>{
+      const c=await metadata.connect();
+      try{await c.query("SET ROLE phase6_private_frozen_reader_v39");const release=c.release.bind(c);c.release=()=>release(true);return c;}
+      catch(err){c.release(true);throw err;}
+     };
      try{
-      const independent=await a.issueStandaloneIndependentReviews({connect:metaConnect},scope,v.page,standaloneAuthority(),e,standalone,key(e[proofKey]),
-       {readerClient:c,scope:{privateT24CustodyApproved:true,existingPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",expectedSessionLogin:meta.login}},q.permits.map(p=>p.flightInstanceId));
-      return {wires:[],committedCount:0,standalone:{independent}};
-     }finally{c.release();}
+      // The actual custody and selected metadata reads independently
+      // authenticate role, ACL, scope and fresh clocks before signing.
+      // A separate startup metadata transaction is not base PRE evidence.
+      const c=await metaConnect();
+      try{
+       const independent=await a.issueStandaloneIndependentReviews({connect:metaConnect},scope,v.page,standaloneAuthority(standalone),e,standalone,key(e[proofKey]),
+        {readerClient:c,scope:{privateT24CustodyApproved:true,existingPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",expectedSessionLogin:meta.login}},q.permits.map(p=>p.flightInstanceId));
+       return {wires:[],committedCount:0,standalone:{independent}};
+      }finally{c.release();}
+     }finally{await metadata.end();}
     }
     const m=await instructionContext.run(q.conditionalSourceProof,()=>a.port.readExactPermitProofs(q.permits));
     return {wires:q.permits.map(p=>{const permitSha256=hashPhase7DurableCandidate(p),wire=m.get(permitSha256);if(!wire)return hold("EXACT_PROOF_SET");return {permitSha256,wire};}),committedCount:0};
@@ -262,7 +263,8 @@ async function serve(role:P7LocalPreRole){
    handler=async q=>{
     if(q.op==="publish_standalone_pre"){
      const v=q.standalone;
-     if(!standalone||!v||!("publications" in v))return hold("STANDALONE_PUBLICATION_REQUEST");
+     if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!v||!("publications" in v))return hold("STANDALONE_PUBLICATION_REQUEST");
+     // The existing publisher validates the standalone policy and signatures.
      const result=await publishP7StandaloneT6ReviewBatchFromProtectedEnv(e,q.scope.runDayIndex,v.publications);
      return {wires:[],committedCount:result.committedCount};
     }
