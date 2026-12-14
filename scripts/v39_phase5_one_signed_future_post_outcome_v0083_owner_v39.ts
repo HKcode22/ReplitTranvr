@@ -14,7 +14,7 @@ import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 import {Pool} from "pg";
 import {readP6CommittedPostOutcomeObservability} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
-import {requirePhase7PostConsumer,consumeCommittedPhase7Post,type Phase7AnyPostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
+import {requirePhase7PostConsumer,settleCommittedPhase7PostByTier,type Phase7AnyPostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import type {P6ConditionalPostSourceBinding,P6StandaloneT6PostSourceBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {makeP5Stage28DedicatedRolePool} from
  "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39";
@@ -202,14 +202,12 @@ export async function runP5SignedFuturePost(
   // an invitation to spend again. Log aggregates (or a redacted HOLD) only.
   const committedScope={packet:p,populationQueryId:result.populationQueryId,responseSha256:result.responseHash,
    normalizedMembers:result.persistedPopulationRows,reservationSha256:attempt.reservationSha256};
-  const audited=await readP6CommittedPostOutcomeObservability(source,committedScope)
-   .then(async a=>({outcomeObservability:{...a},preservation:preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"?
-    await preservation.preserveConditionalCommitted(committedScope):await consumeCommittedPhase7Post(preservation,committedScope,a)}))
-   .catch(()=>({outcomeObservability:{status:"POST_CAPTURE_COMMITTED_OUTCOME_AUDIT_OR_PRESERVATION_HOLD_NO_REPLAY",
-    physicalGateOutLabels:0,physicalRunwayLabels:0,providerCalls:0},preservation:null}));
+  const audited=await settleCommittedPhase7PostByTier(preservation,committedScope,
+   ()=>readP6CommittedPostOutcomeObservability(source,committedScope));
   return{
    schema:"v39.phase5.github-one-future-post-result.v1" as const,
-   status:audited.preservation?"ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL" as const:
+   status:audited.preservation?(audited.fullObservabilityVerified?"ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL" as const:
+    "POST_ORIGINAL_DURABLE_CONDITIONAL_PRESERVED_PHYSICAL_OBSERVABILITY_HOLD_NO_REPLAY" as const):
     "POST_ORIGINAL_DURABLE_PHASE7_PRESERVATION_HOLD_NO_REPLAY" as const,
    manifestSha256:p.manifestSha256,requestSha256:p.requestSha256,
    flightPreReferenceCount:pre.observedValidHorizonCount,

@@ -73,3 +73,37 @@ export async function consumeCommittedPhase7Post(c:Phase7PostConsumer,s:Readonly
   verifiedGroupCount:receipt.verifiedGroupCount,excludedAmbiguousGroupCount:receipt.excludedAmbiguousGroupCount,
   accountedRetainedFlightCount:receipt.accountedRetainedFlightCount};
 }
+
+/** The conditional consumer independently verifies the already committed
+ * original, exact PRE tier, signed outcome review and durable readback.
+ * Native physical observability is a separate evidence surface, not its
+ * authorization. Preserve a genuinely verified conditional result even
+ * when native diagnostics fail; never fabricate physical evidence, hide a
+ * failed diagnostic, repeat a provider call or mark the combined run green.
+ * Native preservation remains strictly dependent on its actual native audit.
+ */
+export async function settleCommittedPhase7PostByTier(c:Phase7AnyPostConsumer,s:Readonly<P6PostCommittedScope>,
+ readAudit:()=>Promise<Phase7PostAudit>){
+ const failedAudit=()=>({status:"POST_CAPTURE_COMMITTED_OUTCOME_AUDIT_HOLD_NO_REPLAY",
+  physicalGateOutLabels:0,physicalRunwayLabels:0,providerCalls:0});
+ // Contain a synchronous diagnostic exception as well as an async rejection.
+ const diagnostic=Promise.resolve().then(readAudit);
+ if(c.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"){
+  const [audit,settled]=await Promise.allSettled([diagnostic,Promise.resolve().then(()=>c.preserveConditionalCommitted(s))]);
+  let preservation:null|Awaited<ReturnType<Phase7ConditionalPostConsumer["preserveConditionalCommitted"]>>=null;
+  if(settled.status==="fulfilled"){
+   const r=settled.value;
+   if(r?.independentlyReadBack===true&&r.sourceMappingPersisted===false&&r.providerCalls===0&&r.verifiedGroupCount===1&&r.conditionalObserved===1&&r.physicalObserved===0&&
+     typeof r.observedAtUtc==="string"&&Number.isFinite(Date.parse(r.observedAtUtc))&&new Date(r.observedAtUtc).toISOString()===r.observedAtUtc)
+    preservation={independentlyReadBack:true,sourceMappingPersisted:false,providerCalls:0,verifiedGroupCount:1,
+     conditionalObserved:1,physicalObserved:0,observedAtUtc:r.observedAtUtc};
+  }
+  return {outcomeObservability:audit.status==="fulfilled"?{...audit.value}:failedAudit(),preservation,
+   fullObservabilityVerified:audit.status==="fulfilled"};
+ }
+ let a:Phase7PostAudit;
+ try{a=await diagnostic;}catch{return {outcomeObservability:failedAudit(),preservation:null,fullObservabilityVerified:false};}
+ let preservation:null|Awaited<ReturnType<typeof consumeCommittedPhase7Post>>=null;
+ try{preservation=await consumeCommittedPhase7Post(c,s,a);}catch{/* capture already committed; no replay */}
+ return {outcomeObservability:{...a},preservation,fullObservabilityVerified:true};
+}

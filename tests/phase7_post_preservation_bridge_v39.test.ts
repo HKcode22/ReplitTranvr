@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {requirePhase7PostConsumer,consumeCommittedPhase7Post,phase7AuditedPreservationGroups,type Phase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
+import {requirePhase7PostConsumer,consumeCommittedPhase7Post,phase7AuditedPreservationGroups,settleCommittedPhase7PostByTier,type Phase7PostConsumer,type Phase7ConditionalPostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 const pin="ab".repeat(32);
 const anchor=(id:string,ambiguousIdentity=false)=>({flightInstanceId:id,ambiguousIdentity});
 const audit=(ids:string[],anchors:ReturnType<typeof anchor>[],excluded:string[])=>Object.defineProperties({uniqueRetainedPreFlights:ids.length},{privatePreservationAnchors:{value:anchors},privateDecisions:{value:[]},privateAmbiguousPreservationFlightIds:{value:excluded}}) as any;
@@ -34,5 +34,44 @@ describe("private post preservation admission",()=>{
   expect(()=>phase7AuditedPreservationGroups(audit(["a","b"],[anchor("a")],[]))).toThrow("GROUP_DENOMINATOR");
   expect(()=>phase7AuditedPreservationGroups(audit(["a"],[anchor("a")],["a"]))).toThrow("AMBIGUITY_ANCHOR_DRIFT");
   expect(()=>phase7AuditedPreservationGroups(audit(["a"],[],["a","a"]))).toThrow("AMBIGUITY_DENOMINATOR");
+ });
+});
+
+describe("UV021 W068/W075 independent conditional settlement and native diagnostic disposition",()=>{
+ const scope={packet:{}} as any;
+ const actual=()=>({independentlyReadBack:true as const,sourceMappingPersisted:false as const,providerCalls:0 as const,
+  verifiedGroupCount:1 as const,conditionalObserved:1 as const,physicalObserved:0 as const,observedAtUtc:"2035-01-01T01:00:00.000Z"});
+ const conditional=():Phase7ConditionalPostConsumer=>({outcomeTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",policySha256:pin,
+  preflight:vi.fn(),readActualPre:vi.fn(),waitForDispatch:vi.fn(),preserveConditionalCommitted:vi.fn().mockResolvedValue(actual())});
+ it("attempts the independent exact conditional settlement once even when native diagnostics reject",async()=>{
+  const c=conditional(),diagnostic=vi.fn().mockRejectedValue(Error("NATIVE_DIAGNOSTIC_UNAVAILABLE"));
+  const r=await settleCommittedPhase7PostByTier(c,scope,diagnostic);
+  expect(diagnostic).toHaveBeenCalledTimes(1);expect(c.preserveConditionalCommitted).toHaveBeenCalledExactlyOnceWith(scope);
+  expect(r.preservation).toEqual(actual());expect(r.fullObservabilityVerified).toBe(false);
+  expect(r.outcomeObservability.status).toBe("POST_CAPTURE_COMMITTED_OUTCOME_AUDIT_HOLD_NO_REPLAY");
+  expect(r.outcomeObservability).not.toHaveProperty("byHorizon");
+ });
+ it("preserves independent native diagnostics when conditional settlement rejects, never marks preservation successful",async()=>{
+  const c=conditional();vi.mocked(c.preserveConditionalCommitted).mockRejectedValue(Error("SETTLEMENT_HOLD"));
+  const a=audit([],[],[]);a.status="ACTUAL_NATIVE_DIAGNOSTIC";
+  const r=await settleCommittedPhase7PostByTier(c,scope,async()=>a);
+  expect(r.preservation).toBeNull();expect(r.fullObservabilityVerified).toBe(true);
+  expect(r.outcomeObservability.status).toBe("ACTUAL_NATIVE_DIAGNOSTIC");
+ });
+ it("rejects nonverified conditional receipts and projects only permitted receipt fields",async()=>{
+  const c=conditional(),a=audit([],[],[]);
+  for(const patch of [{independentlyReadBack:false},{sourceMappingPersisted:true},{providerCalls:1},{verifiedGroupCount:0},{conditionalObserved:0},{physicalObserved:1},{observedAtUtc:"bad"}]){
+   vi.mocked(c.preserveConditionalCommitted).mockResolvedValue({...actual(),...patch} as any);
+   expect((await settleCommittedPhase7PostByTier(c,scope,async()=>a)).preservation).toBeNull();
+  }
+  vi.mocked(c.preserveConditionalCommitted).mockResolvedValue({...actual(),privateValue:"NEVER_PUBLIC"} as any);
+  const r=await settleCommittedPhase7PostByTier(c,scope,async()=>a);
+  expect(r.preservation).toEqual(actual());expect(r.fullObservabilityVerified).toBe(true);
+  expect(JSON.stringify(r)).not.toContain("NEVER_PUBLIC");
+ });
+ it("native settlement still cannot execute without its native audit",async()=>{
+  const c:Phase7PostConsumer={policySha256:pin,preflight:vi.fn(),preserveCommitted:vi.fn()};
+  const r=await settleCommittedPhase7PostByTier(c,scope,()=>{throw Error("AUDIT_HOLD")});
+  expect(c.preserveCommitted).not.toHaveBeenCalled();expect(r.preservation).toBeNull();expect(r.fullObservabilityVerified).toBe(false);
  });
 });
