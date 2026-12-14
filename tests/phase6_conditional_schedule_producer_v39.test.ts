@@ -5,7 +5,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {compileP6ConditionalSchedulePolicy,deriveP6ConditionalPostEnvironment,conditionalPostPolicyCommitment,P6_CONDITIONAL_POST_REVIEW_PATH} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
+import {compileP6ConditionalSchedulePolicy,deriveP6ConditionalPostEnvironment,prepareP6OptionalWitnessedPostEnvironment,conditionalPostPolicyCommitment,P6_CONDITIONAL_POST_REVIEW_PATH} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
 import {hashPhase7DurableCandidate as hash} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {readP6ConditionalSchedulePolicyFromEnv} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
 import {openP6AutomaticConditionalParentAuthority,readP6AutomaticConditionalParentDisposition,p6AutomaticConditionalParentAllows} from "../server/lib/disruption/phase6ReviewedConditionalParentAuthority_v39";
@@ -1037,4 +1037,17 @@ it("F007/F011/F048 resolver admission preserves only finite nonsecret failure ca
   expect(conditionalCommissionFailure("RESOLVER_ADMISSION",Error(message))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESOLVER_ADMISSION_"+reason);
  for(const value of [Error("postgresql://secret@host/db"),Error("HOLD_P6_STORED_SOURCE_TRUST_SECRET_VALUE"),{message:"HOLD_P7_SIGNED_POST_REVIEW_PROTECTED_POLICY"}])
   expect(conditionalCommissionFailure("RESOLVER_ADMISSION",value)).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESOLVER_ADMISSION_REDACTED");
+});
+
+it("W073/S005: optional witnessed POST compilation is independently scoped, strict on success and explicitly unavailable on refusal",()=>{
+ const f=fixture(),c=compileP6ConditionalSchedulePolicy(f.env),active={...f.env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:c.policyCommitmentSha256};
+ const ready=prepareP6OptionalWitnessedPostEnvironment(active);
+ expect(ready.status).toBe("READY");
+ if(ready.status!=="READY")throw Error("expected exact compiled policy");
+ expect(readP6ConditionalSchedulePolicyFromEnv(ready.env).policySha256).toBe(c.policySha256);
+ expect(prepareP6OptionalWitnessedPostEnvironment({...active,P6_NATIVE_POST_POLICY_BASE64:""})).toEqual({status:"UNAVAILABLE",reason:"OPTIONAL_POST_CONFIGURATION_MISSING"});
+ expect(prepareP6OptionalWitnessedPostEnvironment({...active,P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:sha("wrong commitment")})).toEqual({status:"UNAVAILABLE",reason:"HOLD_P6_CONDITIONAL_POST_COMMISSION_EXACT_ACTIVATION_COMMITMENT"});
+ expect(prepareP6OptionalWitnessedPostEnvironment({...active,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0"})).toEqual({status:"UNAVAILABLE",reason:"OPTIONAL_RECEIPTS_DISABLED"});
+ expect(()=>prepareP6OptionalWitnessedPostEnvironment({...active,P6_PHASE7_PRE_POLICY_BASE64:""})).toThrow("HOLD_P7_PROTECTED_PRE_RESOLVER_MISSING_POLICY");
+ expect(active).not.toHaveProperty("P6_CONDITIONAL_POST_POLICY_SHA256");
 });

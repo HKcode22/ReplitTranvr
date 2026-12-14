@@ -101,3 +101,27 @@ export function deriveP6ConditionalPostEnvironment(e:NodeJS.ProcessEnv,allowStan
   (e.P6_CONDITIONAL_POST_POLICY_SHA256&&e.P6_CONDITIONAL_POST_POLICY_SHA256!==c.policySha256))hold("POLICY_INJECTION");
  return {...e,P6_CONDITIONAL_POST_POLICY_BASE64:c.policyBytes.toString("base64"),P6_CONDITIONAL_POST_POLICY_SHA256:c.policySha256};
 }
+
+/** Optional witnessed receipt configuration only, never base PRE admission.
+ * Call after the original independently reviewed witnessed T6 permit exists.
+ * No DB operation, signature, paid route or policy activation occurs here.
+ * Explicit optional commissioning refusal yields no paired authority.
+ * Unexpected errors and shared PRE-policy faults remain hard failures. */
+export function prepareP6OptionalWitnessedPostEnvironment(e:NodeJS.ProcessEnv):
+ {status:"READY";env:NodeJS.ProcessEnv}|{status:"UNAVAILABLE";reason:string}{
+ if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1")
+  return {status:"UNAVAILABLE",reason:"OPTIONAL_RECEIPTS_DISABLED"};
+ const optional=["P6_PHASE7_POST_PRESERVATION_POLICY_BASE64","P6_PHASE7_POST_PRESERVATION_POLICY_SHA256",
+  "P6_NATIVE_POST_POLICY_BASE64","P6_NATIVE_POST_POLICY_SHA256","V39_P5_POST_APPROVED_CODE_SHA",
+  "P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64","P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256"];
+ if(optional.some(k=>!e[k]))return {status:"UNAVAILABLE",reason:"OPTIONAL_POST_CONFIGURATION_MISSING"};
+ try{return {status:"READY",env:deriveP6ConditionalPostEnvironment(e)};}
+ catch(err){
+  const m=err instanceof Error?err.message:"";
+  // These typed-prefix holds arise only in the pure optional compiler.
+  // Never catch actual base permit, signer, source or database failures.
+  if(/^HOLD_P6_CONDITIONAL_(?:POST_COMMISSION|RECEIPT)_[A-Z0-9_]+$/.test(m))
+   return {status:"UNAVAILABLE",reason:m};
+  throw err;
+ }
+}

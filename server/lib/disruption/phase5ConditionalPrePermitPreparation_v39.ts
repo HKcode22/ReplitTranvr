@@ -1,5 +1,6 @@
 import {p6StandaloneSourceApproved,readP6StandaloneActivation} from "./phase6ConditionalStandaloneTransition_v39.mjs";
 import {issueP6ConditionalPreReceiptFromActualRead} from "./phase6ConditionalScheduleReceiptProducer_v39";
+import {prepareP6OptionalWitnessedPostEnvironment} from "./phase6ConditionalSchedulePolicyCompiler_v39";
 import {assertP6ConditionalPreReceiptMatchesPermit} from "./phase6ConditionalScheduleReceipts_v39";
 import type {P5ConditionalScheduleWire} from "./phase5ConditionalSignedSchedulePair_v39";
 import {readP6ConditionalLaterT24EvidencePage} from "./phase6LaterT24EvidenceBatchReadOnly_v39";
@@ -460,6 +461,7 @@ export type P5ConditionalLaterReviewDiagnostics={
  /** Whole-original initial timing screen, NOT the requested page denominator.
   * Repeated pages may report the same original; never sum as unique flights. */
  sourceTimingScreen?:NonNullable<Bound["report"]["initialTimingScreen"]>;
+ optionalWitnessedPostPolicy?:{status:"READY"|"UNAVAILABLE";reason?:string;receiptsIssued:number};
  heldCounts:{sourceOrTimingNotEligible:number;outsideReviewWindow:number;sourceOrPolicyExpiry:number;missingT24WithoutStandalone:number;standaloneT24NotYetDue:number;otherWitnessHold:number};
 };
 export async function issueP5ConditionalLaterSignedReviewPage(
@@ -594,6 +596,7 @@ export async function issueP5ConditionalLaterSignedReviewPage(
  if(proposals.size!==actual.memberReview.privateReviewProposals.length||drafts.size!==actual.privateFeatureDrafts.length||
     receipts.size!==evidence.privateCustodyReceipts.length)return hold("AMBIGUOUS_PAGE_SOURCE");
  const reviews:P5ConditionalReviewPage["reviews"]=[];
+ let paired:ReturnType<typeof prepareP6OptionalWitnessedPostEnvironment>|undefined,pairedReceiptCount=0;
  for(const decision of reviewable){
   const flightInstanceId=decision.flightInstanceId,member=proposals.get(flightInstanceId),draft=drafts.get(flightInstanceId);
   // Preserve the existing runtime's three-hour review window, now checked
@@ -628,11 +631,23 @@ export async function issueP5ConditionalLaterSignedReviewPage(
   const b=Buffer.from(JSON.stringify(review)),sha=hash(b);
   const prepared=constructFromBound(scope,actual,member,draft,review,{expectedReviewArtifactSha256:sha,expectedReviewedCodeSha:p.approvedCodeSha,
    expectedConditionalProtocolSha256:scope.protocolSha256,expectedExternalContentUseReviewSha256:scope.externalContentUseReviewSha256,...extra});
-  const conditionalSchedulePreReceipt=issueP6ConditionalPreReceiptFromActualRead(input.env,input.signer,scope,actual,flightInstanceId,prepared.privatePermit);
+  // The base permit has already passed exact independent review. Compile
+  // optional witnessed POST once per applicable page, not at role startup
+  // or for standalone/T90 members. No wire is issued on a commissioning
+  // refusal; the strict actual receipt signer is unchanged when available.
+  let conditionalSchedulePreReceipt:P5ConditionalScheduleWire|undefined;
+  if(q.horizon==="T-6h"&&prepared.privatePermit.reviewedT24WitnessReceipt&&input.env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"){
+   paired??=prepareP6OptionalWitnessedPostEnvironment(input.env);
+   if(paired.status==="READY"){
+    conditionalSchedulePreReceipt=issueP6ConditionalPreReceiptFromActualRead(paired.env,input.signer,scope,actual,flightInstanceId,prepared.privatePermit);
+    if(conditionalSchedulePreReceipt)pairedReceiptCount++;
+   }
+  }
   reviews.push({flightInstanceId,reviewArtifactBase64:b.toString("base64"),reviewArtifactSha256:sha,...extra,...(conditionalSchedulePreReceipt?{conditionalSchedulePreReceipt}:{})});
  }
  const diagnostics:P5ConditionalLaterReviewDiagnostics={requestedCount:requestedFlightIds.length,reviewedCount:reviews.length,custodyCounts:{...evidence.counts},heldCounts,
-  ...(actual.report.initialTimingScreen?{sourceTimingScreen:actual.report.initialTimingScreen}:{})};
+  ...(actual.report.initialTimingScreen?{sourceTimingScreen:actual.report.initialTimingScreen}:{}),
+  ...(paired?{optionalWitnessedPostPolicy:{status:paired.status,...(paired.status==="UNAVAILABLE"?{reason:paired.reason}:{}),receiptsIssued:pairedReceiptCount}}:{})};
  const summary={status:"CONDITIONAL_LATER_INDEPENDENT_REVIEW_NO_PUBLICATION",reviewedCount:reviews.length,
   heldCount:requestedFlightIds.length-reviews.length,diagnostics,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  if(!reviews.length)return Object.freeze(Object.defineProperty(summary,"privateWire",{value:null,enumerable:false})) as typeof summary&{readonly privateWire:P5ConditionalReviewPageWire|null};

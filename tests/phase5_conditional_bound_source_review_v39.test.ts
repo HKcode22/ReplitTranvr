@@ -638,13 +638,13 @@ describe("source-bound conditional service preparation",()=>{
      manifestSha256:scope.source.manifestSha256,rightsSha256:scope.source.rightsReviewSha256,releaseSha256:scope.source.reviewedReleaseSha256,
      laterReviewerFingerprintSha256:h("c"),dayReviewerFingerprintSha256:h("d"),queryReviewerFingerprintSha256:h("f"),validFromUtc:t("00:00"),validUntilUtc:t("23:00"),
      conditionalLaterPreScope:{...conditionalScope,independentlyApprovedStandaloneProtocolSha256:h("b")}}}};
-  const issueLater=(policy:unknown,partial=false,actualCustody:Parameters<typeof issueP5ConditionalLaterSignedReviewPage>[4]=exactCustody,sourcePool=actual.pool,metadataPool=preRead(partial),metadataEnabled=false,requested=[id])=>{
+  const issueLater=(policy:unknown,partial=false,actualCustody:Parameters<typeof issueP5ConditionalLaterSignedReviewPage>[4]=exactCustody,sourcePool=actual.pool,metadataPool=preRead(partial),metadataEnabled=false,requested=[id],optionalEnv:NodeJS.ProcessEnv={})=>{
    const bytes=Buffer.from(JSON.stringify(policy)),sha=laterHash(bytes);
    return issueP5ConditionalLaterSignedReviewPage(sourcePool,metadataPool,proofScope,requested,actualCustody,{policyBytes:bytes,expectedPolicySha256:sha,
     expectedReviewedCodeSha:laterCode,expectedReviewerFingerprintSha256:laterFp,forbiddenSignerFingerprints:[h("c"),h("d"),h("f")],signer:laterKeys.privateKey,
     env:{P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED:"1",P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:laterFp,P6_NONPAID_DAILY_POLICY_SHA256:sha,
      V39_P5_MANIFEST_SHA256:scope.source.manifestSha256,V39_P5_RIGHTS_SHA256:scope.source.rightsReviewSha256,
-     P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN:custody.scope.expectedSessionLogin,...(metadataEnabled?{P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"1"}:{})}});
+     P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN:custody.scope.expectedSessionLogin,...(metadataEnabled?{P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"1"}:{}),...optionalEnv}});
   };
   const issued=await issueLater(laterPolicy);
   expect(issued).toMatchObject({reviewedCount:1,heldCount:0,providerCalls:0,databaseWrites:0});
@@ -773,6 +773,14 @@ describe("source-bound conditional service preparation",()=>{
    expectedReviewerFingerprintSha256:laterFp,reviewerPublicKeyPem:laterKeys.publicKey.export({format:"pem",type:"spki"}).toString(),expectedReviewedCodeSha:laterCode,forbiddenSignerFingerprints:[h("c")]});
   expect(verifiedWitness.privatePrepared[0].privatePermit.reviewedT24WitnessReceipt).toEqual(witnessReceipt);
   expect(verifiedWitness.privatePrepared[0].privatePermit.reviewedStandaloneLaterNoT24).toBeUndefined();
+  // Enabled but uncommissioned optional POST must not veto the actual
+  // authenticated witnessed T6 base permit. No paired receipt or POST authority.
+  const noPair=await issueLater(witnessedOnly,false,signedCustody,actual.pool,narrow(),true,[id],{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"});
+  expect(noPair).toMatchObject({reviewedCount:1,heldCount:0,diagnostics:{optionalWitnessedPostPolicy:{status:"UNAVAILABLE",reason:"OPTIONAL_POST_CONFIGURATION_MISSING",receiptsIssued:0}}});
+  expect(noPair.privateWire?.page.reviews[0].conditionalSchedulePreReceipt).toBeUndefined();
+  const noPairVerified=await prepareP5ConditionalPrePermitPageFromSignedReviews(actual.pool,proofScope,[id],noPair.privateWire!,{
+   expectedReviewerFingerprintSha256:laterFp,reviewerPublicKeyPem:laterKeys.publicKey.export({format:"pem",type:"spki"}).toString(),expectedReviewedCodeSha:laterCode,forbiddenSignerFingerprints:[h("c")]});
+  expect(noPairVerified.privatePrepared[0].privatePermit.reviewedT24WitnessReceipt).toEqual(witnessReceipt);
   expect((await issueLater(witnessedOnly,false,signedCustody,actual.pool,narrow({fids_response_hash:h("0")}),true)).privateWire).toBeNull();
   await expect(issueLater(witnessedOnly,false,signedCustody,actual.pool,narrow({},false),true)).rejects.toThrow(/CONDITIONAL_METADATA_ROLE_OR_ACL/);
 
