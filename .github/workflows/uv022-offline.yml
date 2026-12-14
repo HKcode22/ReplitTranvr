@@ -1,0 +1,13 @@
+name: UV022 offline regression
+on:
+  push:
+    branches: [phase6b/uv022-clean-restart]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: node --test tests/*.test.mjs

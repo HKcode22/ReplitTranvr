@@ -1,53 +1,20 @@
-> **Source integrity:** Original historical files are preserved byte-for-byte at the linked locations. Historical receipts and runbooks are not new authorization for paid execution or deployment.
+# Travnr UV022 — clean collector restart (offline candidate)
 
-# ReplitTranvr — Aviation Data Collection & Research
+Owner-directed December 14, 2026. This branch is a standalone collector worktree, **not a whole-tree merge candidate for main**. The previous app, migrations, production workflows and evidence remain unchanged at [UV021 955bf4c7](https://github.com/HKcode22/ReplitTranvr/tree/955bf4c70d7e2ed04fb47b66a6056757b3e41a8d); the deployed UV020 and relay remain separate. No production changes are authorized by this branch. Never replace or reset the owner worktree.
 
-The project includes a live-capable application, original V3.9 aviation scientific records, evidence receipts, scripts and tests.
+## Authority and historical lessons
+Read [Governing Documents](Governing%20Documents/README.md), [Phase 5B](Governing%20Documents/PHASE_5B.md), [Phase 6B](data-collection/phase6b/GOVERNING_DOCUMENT.md), [Phase 7B](Governing%20Documents/PHASE_7B.md), and the [canonical F/I/T/C](data-collection/phase6/RECOVERY_REGISTER.md), [W/H](data-collection/phase6/WHY_HOW_CAUSAL_REGISTER.md), [S](data-collection/phase5b/SIMPLIFICATION_REGISTER.md) and [closure matrix](data-collection/phase5b/closure-matrix.json). Historical links not retained in this deliberately small tree resolve against the immutable predecessor above. No legacy executable dependency is imported; historic evidence and closure states apply only to their actual scopes. Keep existing tier IDs and original evidence, not a second tracker. No signed study restart, new calendar, raw copying, replay or split change.
 
-**[Governing Documents — single current entry point](Governing%20Documents/README.md)** · [Phase 5B consolidated program](Governing%20Documents/PHASE_5B.md) · [Phase 6B governance](data-collection/phase6b/GOVERNING_DOCUMENT.md) · [Tiers](Governing%20Documents/Tiers/README.md). The older Study Hub and dated navigation below remain compatibility/history; use the new hub first.
+## Foundation
+One offline policy module, no runtime dependency and one offline test workflow. The 300-second review margin is centralized for this prospective base-PRE candidate. The original scientific cutoff and independent scope remain required. Conditional paired POST timing is separate and not implemented. Retention is an independent lane with fresh due-only selection and explicit readback; in production it needs a restricted atomic PostgreSQL adapter. Optional scientific context is not a base-PRE dependency. Provider no-content, rate-limit, authorization, server error, and persistence outcomes remain distinct. All decisions are offline screens, not permission to issue a paid GET or write a scientific result.
 
-**[START HERE — V3.9 Study Hub: Plan, Log and Ledger](data-collection/STUDY_HUB.md)**. Also see the [simple guide](data-collection/START_HERE.md), [folder explanation](data-collection/FOLDER_GUIDE.md), and [advanced navigation](data-collection/README.md).
+Run: node --test tests/*.test.mjs (Node 20+). No credentials, provider access, or DB writes. Synthetic 55-original retention replay fixture models UV020's observed aggregate incident and is not live PG16 evidence. Never point these tests at production.
 
-## Find a document quickly
+## Remaining implementation (not certified)
+1. Reconcile current signed calendar, rights, immutable query IDs, budget and STOP with the existing production ledger; bind real restricted roles and atomic original reservation/no-replay, not booleans from caller input.
+2. Implement production-shaped PG16 schema/adapter contracts in a disposable database, including durable independent retention cadence, due-only closure, backups and uncertain ACK; preserve existing production schema and data until reviewed compatible adoption.
+3. Implement SOURCE transport and real Packet A to cutoff-safe PRE/Packet B atomic preservation with reviewed identity, all applicable field dispositions, independent proof/readback, truthful missingness and standalone policy. Add actual F026/F048 transaction contention and F003/F010 cutoff geometry regressions.
+4. Implement detached authorized POST, independently verified settlement, optional ADS-B and weather, grouped chronological split and qualified bundle. Do not relabel schedule revision as physical gate-out.
+5. Crosswalk every historical F/W/H/I/T/C/S entry to applicable functional regression and exact receipts; external limitations remain explicit. Verify actual PG16, production integration and a separately admitted bounded prospective canary before adoption. Avoid a second paid scheduler or dual-writer. Integrate reviewed collector paths into an appropriate successor without deleting unrelated product code. Retention must continue on UV020 while UV022 is offline.
 
-| You are looking for | Open |
-|---|---|
-| Scientific Plan + Implementation Log + Ledger on one page | [Open Study Hub](data-collection/STUDY_HUB.md) |
-| Why repeated phase folders or old evidence exist | [Folder Guide](data-collection/FOLDER_GUIDE.md) |
-| What the experiment predicts and how it is defined | [Binding V3.9 Plan](data-collection/plans/V3.9_DataCollectPlan_f.8.md) |
-| Offline Phase 2G rehearsal analysis (research-only) | [Analysis](data-collection/analysis/README.md) |
-| Original Phase 0 and Phase 1 scientific history | [Phase 0](data-collection/phase0/README.md) · [Phase 1](data-collection/phase1/README.md) |
-| Past pilots, errors and amendments | [58 Phase 2G dated documents](data-collection/phase2g/ALL_REPORTS.md) |
-| Machine evidence or receipts | [All 352 original artifacts](data-collection/evidence/ARTIFACTS_START_HERE.md) |
-| A specific original research file | [All 108 SEPmd records](data-collection/ALL_SEPMD_FILES.md) |
-| Archived original PDF rendition | [Original V3.9 Plan PDF (status unverified)](data-collection/plans/reference-pdfs/V3.9_DataCollectPlanCurrent.pdf) |
-| Preserved unreviewed legacy ZIP | [Historical archive custody](docs/history/unreviewed-archives/README.md) |
-| Research literature and prediction models | [Research paper extracts](data-collection/research-papers/README.md) |
-| Historic website screenshots | [Screenshots archive](docs/history/travnr-ui-screenshots/README.md) |
-| Implementation details | [Implementation Log navigation](data-collection/implementation/README.md) |
-| Phase 3 / Gate 3 engineering | [Phase 3 status](data-collection/phase3/README.md) |
-| Operator safety and runbooks | [Operations](data-collection/operations/README.md) |
-| Physical relocation compatibility and safety decisions | [Wave B path-compatibility gate](data-collection/operations/WAVE_B_COMPATIBILITY_GATE.md) |
-
-## Repository organization and source custody
-
-**Wave A:** [PR #39](https://github.com/HKcode22/ReplitTranvr/pull/39) organized navigation and moved 11 historical root files, retaining their Git identities. **Wave B:** [PR #46](https://github.com/HKcode22/ReplitTranvr/pull/46) is the separately reviewed physical relocation of all **108 original `SEPmd/` source files and 352 original `artifacts/` evidence files**. The links on this page point to the moved, byte-identical originals in the tree containing this README.
-
-Wave B **PR #46 was merged on October 15, 2026**. Live Replit deployment parity and current tests must still be checked independently on [PR #46](https://github.com/HKcode22/ReplitTranvr/pull/46) and [maintenance Issue #24](https://github.com/HKcode22/ReplitTranvr/issues/24); a copied README or an old signed authorization is not evidence that the published Replit deployment matches this code. [Complete 460-file original-to-relocated SHA manifest](docs/repository-maintenance/manifests/2026-10-15_WAVEB_ACTUAL_460_BLOB_RELOCATION.csv).
-
-[Phase 3 / Gate 3](data-collection/phase3/README.md) still requires a **separate** review of [draft PR #36](https://github.com/HKcode22/ReplitTranvr/pull/36). Do not replace the authoritative signed P25 evidence ledger with the draft's shorter historical version.
-
-## Repository map
-
-| Directory | Purpose |
-|---|---|
-| `data-collection/` | **Project home**; original Plans, AUTH, evidence and historical scientific records at relocated paths |
-| `artifacts/` when created at runtime | New **generated/temporary outputs**, not the 352 archived original blobs; output paths must remain isolated |
-| `client/`, `server/`, `shared/` | Application |
-| `scripts/`, `tests/`, `.github/workflows/` | Tests, scripts and GitHub Actions |
-| `migrations/` | Database baseline and schema migration |
-| `data-collection/research-papers/`, `client/src/assets/images/legacy-attachments/`, `docs/history/legacy-replit-attachments/` | Research reading, historic PNGs, pasted text and original ZIP |
-| `docs/history/` | Historical archive |
-| `docs/repository-maintenance/` | [Cleanup checkpoints and current status](docs/repository-maintenance/START_HERE.md) |
-
-**Safety and science:** YSSY P25 originally recorded 231 provider-billed versus 229 received; the original delivery gap and formal Gate 2 acceptance hold are not retroactively changed by repo cleanup. No deployment or paid provider call is implied by a GitHub merge. Do not use Replit AI Agent. Follow [`AGENTS.md`](AGENTS.md) and the [ACTIVE shell-only guardrail](data-collection/phase2g/operations/OPERATOR_SHELL_ONLY_GUARDRAIL.md); paid, SQL, blob and retention mutations require separate explicit authorization.
+Current state: starter domain policy and synthetic regression tests only. No live DB adapter, provider client, paid scheduler, scientific transformation, protected independent signatures, or deployment. No claim that Phase 5B/6B is complete. No paid calls or production writes.
