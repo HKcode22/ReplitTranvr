@@ -339,7 +339,9 @@ export function chooseP6BoundedProspectiveEnrollmentSelectors(candidates,observe
   const group=live.slice(i,j),remaining=4-picked.length;
   if(group.length<=remaining)picked.push(...group);
   else{
-   const offset=Math.floor(now/600000)%group.length;
+   // Rotate a whole available-capacity block, as in native PRE. A one-slot
+   // step repeatedly re-reads overlapping peers under the same short cutoff.
+   const offset=(Math.floor(now/600000)*remaining)%group.length;
    for(let k=0;k<remaining;k++)picked.push(group[(offset+k)%group.length]);
   }
   i=j;
