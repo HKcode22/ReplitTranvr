@@ -1,0 +1,7454 @@
+[
+ {
+  "input": {
+   "carrierIata": "UA",
+   "flightNumber": "UA1934",
+   "originIata": "IAH",
+   "destinationIata": "CLE",
+   "departureDate": "2026-09-26",
+   "departureHour": 15,
+   "distanceMiles": 1091.0,
+   "recentFlights": 14,
+   "recentDisrupted": 2,
+   "inbound": {
+    "status": "landed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 245.0
+   },
+   "originToday": {
+    "scheduled": 145.0,
+    "disrupted": 18.0
+   },
+   "destinationToday": {
+    "scheduled": 66.0,
+    "disrupted": 6.0
+   },
+   "originLastHour": {
+    "scheduled": 41.0,
+    "disrupted": 2.0
+   },
+   "destinationLastHour": {
+    "scheduled": 8.0,
+    "disrupted": 1.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 87.0,
+    "disrupted": 8.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 113.0,
+    "disrupted": 10.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 27.0,
+    "disrupted": 2.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 3.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.05915944844901378
+ },
+ {
+  "input": {
+   "carrierIata": "UA",
+   "flightNumber": "UA2309",
+   "originIata": "SAN",
+   "destinationIata": "SFO",
+   "departureDate": "2026-09-29",
+   "departureHour": 11,
+   "distanceMiles": 447.0,
+   "recentFlights": 28,
+   "recentDisrupted": 5,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 34.0,
+    "scheduledTurnMinutes": 62.0
+   },
+   "originToday": {
+    "scheduled": 70.0,
+    "disrupted": 8.0
+   },
+   "destinationToday": {
+    "scheduled": 90.0,
+    "disrupted": 6.0
+   },
+   "originLastHour": {
+    "scheduled": 22.0,
+    "disrupted": 2.0
+   },
+   "destinationLastHour": {
+    "scheduled": 39.0,
+    "disrupted": 2.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 8.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 34.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 15.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 39.0,
+    "disrupted": 6.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 21.0,
+    "disrupted": 4.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 34.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.3913374137538564
+ },
+ {
+  "input": {
+   "carrierIata": "UA",
+   "flightNumber": "UA1259",
+   "originIata": "IAH",
+   "destinationIata": "PHX",
+   "departureDate": "2026-09-28",
+   "departureHour": 18,
+   "distanceMiles": 1009.0,
+   "recentFlights": 24,
+   "recentDisrupted": 4,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 201.0,
+    "disrupted": 28.0
+   },
+   "destinationToday": {
+    "scheduled": 305.0,
+    "disrupted": 57.0
+   },
+   "originLastHour": {
+    "scheduled": 9.0,
+    "disrupted": 5.0
+   },
+   "destinationLastHour": {
+    "scheduled": 34.0,
+    "disrupted": 8.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 110.0,
+    "disrupted": 12.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 188.0,
+    "disrupted": 18.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 22.0,
+    "disrupted": 6.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 240.0,
+    "disrupted": 38.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 14.0,
+    "disrupted": 5.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.3488323893109813
+ },
+ {
+  "input": {
+   "carrierIata": "UA",
+   "flightNumber": "UA2343",
+   "originIata": "SFO",
+   "destinationIata": "ORD",
+   "departureDate": "2026-09-28",
+   "departureHour": 5,
+   "distanceMiles": 1846.0,
+   "recentFlights": 18,
+   "recentDisrupted": 7,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 3.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.12279355868678946
+ },
+ {
+  "input": {
+   "carrierIata": "DL",
+   "flightNumber": "DL1792",
+   "originIata": "SLC",
+   "destinationIata": "JFK",
+   "departureDate": "2026-09-05",
+   "departureHour": 10,
+   "distanceMiles": 1990.0,
+   "recentFlights": 14,
+   "recentDisrupted": 4,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 70.0
+   },
+   "originToday": {
+    "scheduled": 24.0,
+    "disrupted": 1.0
+   },
+   "destinationToday": {
+    "scheduled": 85.0,
+    "disrupted": 8.0
+   },
+   "originLastHour": {
+    "scheduled": 15.0,
+    "disrupted": 1.0
+   },
+   "destinationLastHour": {
+    "scheduled": 14.0,
+    "disrupted": 4.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 9.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 11.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 10.0,
+    "disrupted": 1.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 36.0,
+    "disrupted": 7.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 13.0,
+    "disrupted": 5.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.15503600050591765
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN3692",
+   "originIata": "PSP",
+   "destinationIata": "OAK",
+   "departureDate": "2026-09-18",
+   "departureHour": 10,
+   "distanceMiles": 418.0,
+   "recentFlights": 8,
+   "recentDisrupted": 0,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 40.0
+   },
+   "originToday": {
+    "scheduled": 9.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 23.0,
+    "disrupted": 1.0
+   },
+   "originLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 7.0,
+    "disrupted": 1.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 8.0,
+    "disrupted": 1.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 4.0,
+    "disrupted": 1.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.06058163591460552
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA677",
+   "originIata": "GEG",
+   "destinationIata": "ORD",
+   "departureDate": "2026-09-25",
+   "departureHour": 14,
+   "distanceMiles": 1498.0,
+   "recentFlights": 28,
+   "recentDisrupted": 14,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 4.0,
+    "scheduledTurnMinutes": 60.0
+   },
+   "originToday": {
+    "scheduled": 26.0,
+    "disrupted": 2.0
+   },
+   "destinationToday": {
+    "scheduled": 579.0,
+    "disrupted": 91.0
+   },
+   "originLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 78.0,
+    "disrupted": 17.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 13.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 5.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 517.0,
+    "disrupted": 46.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 59.0,
+    "disrupted": 8.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 4.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.32756506908668265
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN4758",
+   "originIata": "PIT",
+   "destinationIata": "AUS",
+   "departureDate": "2026-09-27",
+   "departureHour": 13,
+   "distanceMiles": 1210.0,
+   "recentFlights": 2,
+   "recentDisrupted": 0,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 60.0
+   },
+   "originToday": {
+    "scheduled": 58.0,
+    "disrupted": 11.0
+   },
+   "destinationToday": {
+    "scheduled": 86.0,
+    "disrupted": 12.0
+   },
+   "originLastHour": {
+    "scheduled": 6.0,
+    "disrupted": 5.0
+   },
+   "destinationLastHour": {
+    "scheduled": 7.0,
+    "disrupted": 1.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 12.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 19.0,
+    "disrupted": 6.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 7.0,
+    "disrupted": 3.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 32.0,
+    "disrupted": 3.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 13.0,
+    "disrupted": 2.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.19109874964259038
+ },
+ {
+  "input": {
+   "carrierIata": "MQ",
+   "flightNumber": "MQ3918",
+   "originIata": "GRB",
+   "destinationIata": "ORD",
+   "departureDate": "2026-09-05",
+   "departureHour": 12,
+   "distanceMiles": 173.0,
+   "recentFlights": 28,
+   "recentDisrupted": 10,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 30.0
+   },
+   "originToday": {
+    "scheduled": 6.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 296.0,
+    "disrupted": 50.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 56.0,
+    "disrupted": 11.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 247.0,
+    "disrupted": 48.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 62.0,
+    "disrupted": 7.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.3988846412587957
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA3084",
+   "originIata": "LGA",
+   "destinationIata": "CLT",
+   "departureDate": "2026-09-18",
+   "departureHour": 6,
+   "distanceMiles": 544.0,
+   "recentFlights": 12,
+   "recentDisrupted": 0,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.0927704928734646
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO5408",
+   "originIata": "SLC",
+   "destinationIata": "LAX",
+   "departureDate": "2026-09-17",
+   "departureHour": 8,
+   "distanceMiles": 590.0,
+   "recentFlights": 14,
+   "recentDisrupted": 0,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 6.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 8.0,
+    "disrupted": 1.0
+   },
+   "originLastHour": {
+    "scheduled": 4.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 3.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.0916805814938625
+ },
+ {
+  "input": {
+   "carrierIata": "F9",
+   "flightNumber": "F94036",
+   "originIata": "ATL",
+   "destinationIata": "CLE",
+   "departureDate": "2026-09-08",
+   "departureHour": 20,
+   "distanceMiles": 554.0,
+   "recentFlights": 14,
+   "recentDisrupted": 4,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 6.0,
+    "scheduledTurnMinutes": 70.0
+   },
+   "originToday": {
+    "scheduled": 570.0,
+    "disrupted": 72.0
+   },
+   "destinationToday": {
+    "scheduled": 94.0,
+    "disrupted": 9.0
+   },
+   "originLastHour": {
+    "scheduled": 32.0,
+    "disrupted": 6.0
+   },
+   "destinationLastHour": {
+    "scheduled": 8.0,
+    "disrupted": 1.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 36.0,
+    "disrupted": 12.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 574.0,
+    "disrupted": 41.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 41.0,
+    "disrupted": 2.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 60.0,
+    "disrupted": 4.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 3.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 6.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.08510470023179129
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA1629",
+   "originIata": "BOS",
+   "destinationIata": "LGA",
+   "departureDate": "2026-09-15",
+   "departureHour": 14,
+   "distanceMiles": 184.0,
+   "recentFlights": 13,
+   "recentDisrupted": 4,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 84.0
+   },
+   "originToday": {
+    "scheduled": 186.0,
+    "disrupted": 24.0
+   },
+   "destinationToday": {
+    "scheduled": 149.0,
+    "disrupted": 20.0
+   },
+   "originLastHour": {
+    "scheduled": 21.0,
+    "disrupted": 2.0
+   },
+   "destinationLastHour": {
+    "scheduled": 23.0,
+    "disrupted": 4.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 26.0,
+    "disrupted": 3.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 80.0,
+    "disrupted": 10.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 12.0,
+    "disrupted": 2.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 101.0,
+    "disrupted": 8.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 23.0,
+    "disrupted": 3.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.11221936029933184
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN3817",
+   "originIata": "MSY",
+   "destinationIata": "ATL",
+   "departureDate": "2026-09-04",
+   "departureHour": 14,
+   "distanceMiles": 425.0,
+   "recentFlights": 10,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 7.0,
+    "scheduledTurnMinutes": 40.0
+   },
+   "originToday": {
+    "scheduled": 61.0,
+    "disrupted": 30.0
+   },
+   "destinationToday": {
+    "scheduled": 374.0,
+    "disrupted": 64.0
+   },
+   "originLastHour": {
+    "scheduled": 9.0,
+    "disrupted": 3.0
+   },
+   "destinationLastHour": {
+    "scheduled": 47.0,
+    "disrupted": 13.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 27.0,
+    "disrupted": 14.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 35.0,
+    "disrupted": 7.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 6.0,
+    "disrupted": 1.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 338.0,
+    "disrupted": 36.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 46.0,
+    "disrupted": 5.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": true,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 7.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.3865561579512199
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA1146",
+   "originIata": "AUS",
+   "destinationIata": "DFW",
+   "departureDate": "2026-09-17",
+   "departureHour": 17,
+   "distanceMiles": 190.0,
+   "recentFlights": 27,
+   "recentDisrupted": 13,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 40.0
+   },
+   "originToday": {
+    "scheduled": 174.0,
+    "disrupted": 54.0
+   },
+   "destinationToday": {
+    "scheduled": 531.0,
+    "disrupted": 127.0
+   },
+   "originLastHour": {
+    "scheduled": 22.0,
+    "disrupted": 10.0
+   },
+   "destinationLastHour": {
+    "scheduled": 62.0,
+    "disrupted": 25.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 25.0,
+    "disrupted": 7.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 121.0,
+    "disrupted": 26.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 13.0,
+    "disrupted": 6.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 491.0,
+    "disrupted": 60.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 51.0,
+    "disrupted": 13.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": true,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.7178318662752924
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA1339",
+   "originIata": "FCA",
+   "destinationIata": "ORD",
+   "departureDate": "2026-09-29",
+   "departureHour": 13,
+   "distanceMiles": 1352.0,
+   "recentFlights": 28,
+   "recentDisrupted": 17,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 50.0
+   },
+   "originToday": {
+    "scheduled": 4.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 441.0,
+    "disrupted": 42.0
+   },
+   "originLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 45.0,
+    "disrupted": 5.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 391.0,
+    "disrupted": 19.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 73.0,
+    "disrupted": 4.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.12371882807755703
+ },
+ {
+  "input": {
+   "carrierIata": "DL",
+   "flightNumber": "DL675",
+   "originIata": "BOS",
+   "destinationIata": "MCI",
+   "departureDate": "2026-09-11",
+   "departureHour": 6,
+   "distanceMiles": 1256.0,
+   "recentFlights": 18,
+   "recentDisrupted": 5,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.14953990524515665
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA144",
+   "originIata": "HNL",
+   "destinationIata": "LAX",
+   "departureDate": "2026-09-12",
+   "departureHour": 20,
+   "distanceMiles": 2556.0,
+   "recentFlights": 14,
+   "recentDisrupted": 2,
+   "inbound": {
+    "status": "landed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 179.0
+   },
+   "originToday": {
+    "scheduled": 119.0,
+    "disrupted": 35.0
+   },
+   "destinationToday": {
+    "scheduled": 412.0,
+    "disrupted": 49.0
+   },
+   "originLastHour": {
+    "scheduled": 4.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 13.0,
+    "disrupted": 3.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 3.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 121.0,
+    "disrupted": 38.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 9.0,
+    "disrupted": 4.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 395.0,
+    "disrupted": 53.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 23.0,
+    "disrupted": 7.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.10916779066557267
+ },
+ {
+  "input": {
+   "carrierIata": "OH",
+   "flightNumber": "OH5550",
+   "originIata": "CLT",
+   "destinationIata": "AVL",
+   "departureDate": "2026-09-04",
+   "departureHour": 17,
+   "distanceMiles": 91.0,
+   "recentFlights": 14,
+   "recentDisrupted": 4,
+   "inbound": {
+    "status": "landed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 394.0
+   },
+   "originToday": {
+    "scheduled": 246.0,
+    "disrupted": 51.0
+   },
+   "destinationToday": {
+    "scheduled": 17.0,
+    "disrupted": 3.0
+   },
+   "originLastHour": {
+    "scheduled": 32.0,
+    "disrupted": 14.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 50.0,
+    "disrupted": 8.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 254.0,
+    "disrupted": 38.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 35.0,
+    "disrupted": 9.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 11.0,
+    "disrupted": 3.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": true,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.3652159089870409
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN3998",
+   "originIata": "BNA",
+   "destinationIata": "PHL",
+   "departureDate": "2026-09-20",
+   "departureHour": 14,
+   "distanceMiles": 675.0,
+   "recentFlights": 9,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 2.0,
+    "scheduledTurnMinutes": 45.0
+   },
+   "originToday": {
+    "scheduled": 138.0,
+    "disrupted": 24.0
+   },
+   "destinationToday": {
+    "scheduled": 153.0,
+    "disrupted": 27.0
+   },
+   "originLastHour": {
+    "scheduled": 16.0,
+    "disrupted": 2.0
+   },
+   "destinationLastHour": {
+    "scheduled": 21.0,
+    "disrupted": 6.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 70.0,
+    "disrupted": 6.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 98.0,
+    "disrupted": 13.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 20.0,
+    "disrupted": 2.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 107.0,
+    "disrupted": 9.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 16.0,
+    "disrupted": 5.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 2.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.19787824291268077
+ },
+ {
+  "input": {
+   "carrierIata": "DL",
+   "flightNumber": "DL1813",
+   "originIata": "PVD",
+   "destinationIata": "ATL",
+   "departureDate": "2026-09-18",
+   "departureHour": 8,
+   "distanceMiles": 903.0,
+   "recentFlights": 13,
+   "recentDisrupted": 0,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 8.0,
+    "disrupted": 2.0
+   },
+   "destinationToday": {
+    "scheduled": 17.0,
+    "disrupted": 3.0
+   },
+   "originLastHour": {
+    "scheduled": 8.0,
+    "disrupted": 2.0
+   },
+   "destinationLastHour": {
+    "scheduled": 15.0,
+    "disrupted": 2.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.12810054570093635
+ },
+ {
+  "input": {
+   "carrierIata": "UA",
+   "flightNumber": "UA2833",
+   "originIata": "DEN",
+   "destinationIata": "SEA",
+   "departureDate": "2026-09-27",
+   "departureHour": 14,
+   "distanceMiles": 1024.0,
+   "recentFlights": 13,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 80.0
+   },
+   "originToday": {
+    "scheduled": 367.0,
+    "disrupted": 55.0
+   },
+   "destinationToday": {
+    "scheduled": 161.0,
+    "disrupted": 30.0
+   },
+   "originLastHour": {
+    "scheduled": 97.0,
+    "disrupted": 20.0
+   },
+   "destinationLastHour": {
+    "scheduled": 35.0,
+    "disrupted": 9.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 133.0,
+    "disrupted": 21.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 320.0,
+    "disrupted": 33.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 34.0,
+    "disrupted": 5.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 120.0,
+    "disrupted": 7.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 39.0,
+    "disrupted": 3.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.1359662936099309
+ },
+ {
+  "input": {
+   "carrierIata": "UA",
+   "flightNumber": "UA1127",
+   "originIata": "BNA",
+   "destinationIata": "ORD",
+   "departureDate": "2026-09-28",
+   "departureHour": 18,
+   "distanceMiles": 409.0,
+   "recentFlights": 12,
+   "recentDisrupted": 8,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 56.0
+   },
+   "originToday": {
+    "scheduled": 232.0,
+    "disrupted": 70.0
+   },
+   "destinationToday": {
+    "scheduled": 725.0,
+    "disrupted": 123.0
+   },
+   "originLastHour": {
+    "scheduled": 22.0,
+    "disrupted": 11.0
+   },
+   "destinationLastHour": {
+    "scheduled": 69.0,
+    "disrupted": 13.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 19.0,
+    "disrupted": 2.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 196.0,
+    "disrupted": 31.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 23.0,
+    "disrupted": 5.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 661.0,
+    "disrupted": 91.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 62.0,
+    "disrupted": 8.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.21145534005570163
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO4784",
+   "originIata": "FWA",
+   "destinationIata": "ORD",
+   "departureDate": "2026-09-08",
+   "departureHour": 14,
+   "distanceMiles": 157.0,
+   "recentFlights": 14,
+   "recentDisrupted": 4,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 39.0
+   },
+   "originToday": {
+    "scheduled": 6.0,
+    "disrupted": 2.0
+   },
+   "destinationToday": {
+    "scheduled": 373.0,
+    "disrupted": 41.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 73.0,
+    "disrupted": 13.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 5.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 296.0,
+    "disrupted": 22.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 48.0,
+    "disrupted": 7.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.35092278648397335
+ },
+ {
+  "input": {
+   "carrierIata": "DL",
+   "flightNumber": "DL2754",
+   "originIata": "ATL",
+   "destinationIata": "TUL",
+   "departureDate": "2026-09-06",
+   "departureHour": 8,
+   "distanceMiles": 674.0,
+   "recentFlights": 28,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 58.0
+   },
+   "originToday": {
+    "scheduled": 3.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 3.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.030279079430917642
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN4809",
+   "originIata": "ORF",
+   "destinationIata": "MDW",
+   "departureDate": "2026-09-21",
+   "departureHour": 18,
+   "distanceMiles": 704.0,
+   "recentFlights": 30,
+   "recentDisrupted": 8,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 50.0
+   },
+   "originToday": {
+    "scheduled": 43.0,
+    "disrupted": 12.0
+   },
+   "destinationToday": {
+    "scheduled": 143.0,
+    "disrupted": 41.0
+   },
+   "originLastHour": {
+    "scheduled": 3.0,
+    "disrupted": 2.0
+   },
+   "destinationLastHour": {
+    "scheduled": 14.0,
+    "disrupted": 9.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 8.0,
+    "disrupted": 3.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 26.0,
+    "disrupted": 8.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 3.0,
+    "disrupted": 2.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 121.0,
+    "disrupted": 16.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 8.0,
+    "disrupted": 2.0
+   },
+   "originWeather": {
+    "flightCategory": "UNKNOWN",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 8.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.5923719202740624
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN673",
+   "originIata": "ORF",
+   "destinationIata": "DEN",
+   "departureDate": "2026-09-22",
+   "departureHour": 16,
+   "distanceMiles": 1553.0,
+   "recentFlights": 18,
+   "recentDisrupted": 5,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 40.0
+   },
+   "originToday": {
+    "scheduled": 34.0,
+    "disrupted": 7.0
+   },
+   "destinationToday": {
+    "scheduled": 350.0,
+    "disrupted": 56.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 70.0,
+    "disrupted": 11.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 6.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 16.0,
+    "disrupted": 5.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 320.0,
+    "disrupted": 42.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 43.0,
+    "disrupted": 3.0
+   },
+   "originWeather": {
+    "flightCategory": "UNKNOWN",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.33792264742134054
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO4305",
+   "originIata": "RHI",
+   "destinationIata": "MSP",
+   "departureDate": "2026-09-30",
+   "departureHour": 10,
+   "distanceMiles": 190.0,
+   "recentFlights": 28,
+   "recentDisrupted": 9,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 38.0
+   },
+   "originToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 52.0,
+    "disrupted": 1.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 7.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 44.0,
+    "disrupted": 2.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 25.0,
+    "disrupted": 2.0
+   },
+   "originWeather": {
+    "flightCategory": "UNKNOWN",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.20423100252761534
+ },
+ {
+  "input": {
+   "carrierIata": "UA",
+   "flightNumber": "UA1891",
+   "originIata": "MSP",
+   "destinationIata": "DEN",
+   "departureDate": "2026-09-19",
+   "departureHour": 8,
+   "distanceMiles": 680.0,
+   "recentFlights": 14,
+   "recentDisrupted": 3,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 11.0,
+    "disrupted": 3.0
+   },
+   "destinationToday": {
+    "scheduled": 6.0,
+    "disrupted": 1.0
+   },
+   "originLastHour": {
+    "scheduled": 9.0,
+    "disrupted": 2.0
+   },
+   "destinationLastHour": {
+    "scheduled": 4.0,
+    "disrupted": 1.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 3.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 7.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 7.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.25856560150630586
+ },
+ {
+  "input": {
+   "carrierIata": "YX",
+   "flightNumber": "YX4741",
+   "originIata": "ORD",
+   "destinationIata": "PWM",
+   "departureDate": "2026-09-20",
+   "departureHour": 13,
+   "distanceMiles": 900.0,
+   "recentFlights": 28,
+   "recentDisrupted": 5,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 34.0
+   },
+   "originToday": {
+    "scheduled": 362.0,
+    "disrupted": 174.0
+   },
+   "destinationToday": {
+    "scheduled": 22.0,
+    "disrupted": 6.0
+   },
+   "originLastHour": {
+    "scheduled": 81.0,
+    "disrupted": 50.0
+   },
+   "destinationLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 24.0,
+    "disrupted": 11.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 279.0,
+    "disrupted": 185.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 38.0,
+    "disrupted": 24.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 7.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.3885670339345749
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA396",
+   "originIata": "LGA",
+   "destinationIata": "ORD",
+   "departureDate": "2026-09-13",
+   "departureHour": 16,
+   "distanceMiles": 733.0,
+   "recentFlights": 14,
+   "recentDisrupted": 8,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 62.0
+   },
+   "originToday": {
+    "scheduled": 172.0,
+    "disrupted": 53.0
+   },
+   "destinationToday": {
+    "scheduled": 464.0,
+    "disrupted": 65.0
+   },
+   "originLastHour": {
+    "scheduled": 21.0,
+    "disrupted": 10.0
+   },
+   "destinationLastHour": {
+    "scheduled": 59.0,
+    "disrupted": 15.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 28.0,
+    "disrupted": 10.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 124.0,
+    "disrupted": 44.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 22.0,
+    "disrupted": 9.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 415.0,
+    "disrupted": 47.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 75.0,
+    "disrupted": 15.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.4481466768421616
+ },
+ {
+  "input": {
+   "carrierIata": "UA",
+   "flightNumber": "UA2838",
+   "originIata": "OMA",
+   "destinationIata": "DEN",
+   "departureDate": "2026-09-17",
+   "departureHour": 9,
+   "distanceMiles": 472.0,
+   "recentFlights": 14,
+   "recentDisrupted": 3,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 11.0,
+    "disrupted": 2.0
+   },
+   "destinationToday": {
+    "scheduled": 12.0,
+    "disrupted": 3.0
+   },
+   "originLastHour": {
+    "scheduled": 9.0,
+    "disrupted": 1.0
+   },
+   "destinationLastHour": {
+    "scheduled": 11.0,
+    "disrupted": 3.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 2.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.41080712362443844
+ },
+ {
+  "input": {
+   "carrierIata": "YX",
+   "flightNumber": "YX4442",
+   "originIata": "ILM",
+   "destinationIata": "ORD",
+   "departureDate": "2026-09-19",
+   "departureHour": 9,
+   "distanceMiles": 760.0,
+   "recentFlights": 17,
+   "recentDisrupted": 2,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 5.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 27.0,
+    "disrupted": 11.0
+   },
+   "originLastHour": {
+    "scheduled": 4.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 21.0,
+    "disrupted": 11.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 22.0,
+    "disrupted": 22.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 21.0,
+    "disrupted": 21.0
+   },
+   "originWeather": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.7267515417133127
+ },
+ {
+  "input": {
+   "carrierIata": "OH",
+   "flightNumber": "OH5170",
+   "originIata": "SYR",
+   "destinationIata": "DCA",
+   "departureDate": "2026-09-20",
+   "departureHour": 12,
+   "distanceMiles": 298.0,
+   "recentFlights": 28,
+   "recentDisrupted": 9,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 37.0
+   },
+   "originToday": {
+    "scheduled": 11.0,
+    "disrupted": 1.0
+   },
+   "destinationToday": {
+    "scheduled": 98.0,
+    "disrupted": 21.0
+   },
+   "originLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 13.0,
+    "disrupted": 4.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 58.0,
+    "disrupted": 6.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 29.0,
+    "disrupted": 2.0
+   },
+   "originWeather": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.240286010511687
+ },
+ {
+  "input": {
+   "carrierIata": "DL",
+   "flightNumber": "DL2370",
+   "originIata": "MEM",
+   "destinationIata": "DTW",
+   "departureDate": "2026-09-04",
+   "departureHour": 6,
+   "distanceMiles": 610.0,
+   "recentFlights": 14,
+   "recentDisrupted": 0,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": true,
+    "temporaryIfr": true
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.23400077008575898
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA2816",
+   "originIata": "DCA",
+   "destinationIata": "JAX",
+   "departureDate": "2026-09-05",
+   "departureHour": 7,
+   "distanceMiles": 634.0,
+   "recentFlights": 14,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.18525804415662162
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO4320",
+   "originIata": "SLC",
+   "destinationIata": "WYS",
+   "departureDate": "2026-09-21",
+   "departureHour": 9,
+   "distanceMiles": 273.0,
+   "recentFlights": 28,
+   "recentDisrupted": 0,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 57.0
+   },
+   "originToday": {
+    "scheduled": 20.0,
+    "disrupted": 1.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 12.0,
+    "disrupted": 1.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 5.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 10.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 10.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.037352856897457806
+ },
+ {
+  "input": {
+   "carrierIata": "DL",
+   "flightNumber": "DL2254",
+   "originIata": "BIL",
+   "destinationIata": "MSP",
+   "departureDate": "2026-09-23",
+   "departureHour": 6,
+   "distanceMiles": 748.0,
+   "recentFlights": 14,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.09360293319809158
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA1373",
+   "originIata": "FLL",
+   "destinationIata": "DFW",
+   "departureDate": "2026-09-14",
+   "departureHour": 17,
+   "distanceMiles": 1119.0,
+   "recentFlights": 27,
+   "recentDisrupted": 8,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 91.0,
+    "scheduledTurnMinutes": 53.0
+   },
+   "originToday": {
+    "scheduled": 124.0,
+    "disrupted": 17.0
+   },
+   "destinationToday": {
+    "scheduled": 468.0,
+    "disrupted": 112.0
+   },
+   "originLastHour": {
+    "scheduled": 14.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 58.0,
+    "disrupted": 22.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 14.0,
+    "disrupted": 4.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 101.0,
+    "disrupted": 15.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 14.0,
+    "disrupted": 3.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 438.0,
+    "disrupted": 47.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 57.0,
+    "disrupted": 13.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 91.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.977914020407744
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN3068",
+   "originIata": "DEN",
+   "destinationIata": "LAX",
+   "departureDate": "2026-09-18",
+   "departureHour": 19,
+   "distanceMiles": 862.0,
+   "recentFlights": 12,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "not_departed_yet",
+    "delayMinutes": 65.0,
+    "scheduledTurnMinutes": 45.0
+   },
+   "originToday": {
+    "scheduled": 647.0,
+    "disrupted": 149.0
+   },
+   "destinationToday": {
+    "scheduled": 362.0,
+    "disrupted": 78.0
+   },
+   "originLastHour": {
+    "scheduled": 36.0,
+    "disrupted": 27.0
+   },
+   "destinationLastHour": {
+    "scheduled": 24.0,
+    "disrupted": 6.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 177.0,
+    "disrupted": 74.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 658.0,
+    "disrupted": 143.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 91.0,
+    "disrupted": 62.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 282.0,
+    "disrupted": 37.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 32.0,
+    "disrupted": 6.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 26.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.9988589817627368
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN4104",
+   "originIata": "BNA",
+   "destinationIata": "JAN",
+   "departureDate": "2026-09-11",
+   "departureHour": 16,
+   "distanceMiles": 327.0,
+   "recentFlights": 23,
+   "recentDisrupted": 12,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 3.0,
+    "scheduledTurnMinutes": 45.0
+   },
+   "originToday": {
+    "scheduled": 194.0,
+    "disrupted": 52.0
+   },
+   "destinationToday": {
+    "scheduled": 12.0,
+    "disrupted": 3.0
+   },
+   "originLastHour": {
+    "scheduled": 24.0,
+    "disrupted": 11.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 107.0,
+    "disrupted": 34.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 153.0,
+    "disrupted": 32.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 17.0,
+    "disrupted": 5.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 6.0,
+    "disrupted": 3.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 1.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 3.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.5221037592058556
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA2228",
+   "originIata": "JFK",
+   "destinationIata": "MIA",
+   "departureDate": "2026-09-18",
+   "departureHour": 16,
+   "distanceMiles": 1089.0,
+   "recentFlights": 13,
+   "recentDisrupted": 5,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 60.0
+   },
+   "originToday": {
+    "scheduled": 136.0,
+    "disrupted": 11.0
+   },
+   "destinationToday": {
+    "scheduled": 105.0,
+    "disrupted": 14.0
+   },
+   "originLastHour": {
+    "scheduled": 13.0,
+    "disrupted": 1.0
+   },
+   "destinationLastHour": {
+    "scheduled": 12.0,
+    "disrupted": 3.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 27.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 68.0,
+    "disrupted": 7.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 8.0,
+    "disrupted": 2.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 108.0,
+    "disrupted": 11.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 13.0,
+    "disrupted": 2.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.18316687449377064
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN1188",
+   "originIata": "MCO",
+   "destinationIata": "FLL",
+   "departureDate": "2026-09-04",
+   "departureHour": 10,
+   "distanceMiles": 177.0,
+   "recentFlights": 32,
+   "recentDisrupted": 25,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 71.0,
+    "disrupted": 5.0
+   },
+   "destinationToday": {
+    "scheduled": 39.0,
+    "disrupted": 4.0
+   },
+   "originLastHour": {
+    "scheduled": 26.0,
+    "disrupted": 3.0
+   },
+   "destinationLastHour": {
+    "scheduled": 12.0,
+    "disrupted": 1.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 16.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 11.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 7.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 3.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 3.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.5343911829314382
+ },
+ {
+  "input": {
+   "carrierIata": "AS",
+   "flightNumber": "AS55",
+   "originIata": "SCC",
+   "destinationIata": "ANC",
+   "departureDate": "2026-09-23",
+   "departureHour": 8,
+   "distanceMiles": 626.0,
+   "recentFlights": 20,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 45.0
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 6.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": true,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": true,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.23250388390753504
+ },
+ {
+  "input": {
+   "carrierIata": "AS",
+   "flightNumber": "AS55",
+   "originIata": "SCC",
+   "destinationIata": "ANC",
+   "departureDate": "2026-09-28",
+   "departureHour": 8,
+   "distanceMiles": 626.0,
+   "recentFlights": 20,
+   "recentDisrupted": 0,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 45.0
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 7.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": true,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.09428725706179375
+ },
+ {
+  "input": {
+   "carrierIata": "AS",
+   "flightNumber": "AS52",
+   "originIata": "BRW",
+   "destinationIata": "ANC",
+   "departureDate": "2026-09-27",
+   "departureHour": 16,
+   "distanceMiles": 725.0,
+   "recentFlights": 14,
+   "recentDisrupted": 3,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 6.0,
+    "scheduledTurnMinutes": 52.0
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 33.0,
+    "disrupted": 1.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 4.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 17.0,
+    "disrupted": 3.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 4.0,
+    "disrupted": 2.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": true,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 6.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.4107056074821571
+ },
+ {
+  "input": {
+   "carrierIata": "DL",
+   "flightNumber": "DL2240",
+   "originIata": "LGA",
+   "destinationIata": "ORD",
+   "departureDate": "2026-09-27",
+   "departureHour": 11,
+   "distanceMiles": 733.0,
+   "recentFlights": 14,
+   "recentDisrupted": 5,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 38.0,
+    "scheduledTurnMinutes": 65.0
+   },
+   "originToday": {
+    "scheduled": 78.0,
+    "disrupted": 14.0
+   },
+   "destinationToday": {
+    "scheduled": 154.0,
+    "disrupted": 21.0
+   },
+   "originLastHour": {
+    "scheduled": 21.0,
+    "disrupted": 7.0
+   },
+   "destinationLastHour": {
+    "scheduled": 48.0,
+    "disrupted": 6.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 19.0,
+    "disrupted": 3.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 26.0,
+    "disrupted": 12.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 14.0,
+    "disrupted": 10.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 133.0,
+    "disrupted": 39.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 89.0,
+    "disrupted": 36.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 38.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.8735329205819246
+ },
+ {
+  "input": {
+   "carrierIata": "UA",
+   "flightNumber": "UA1995",
+   "originIata": "SFO",
+   "destinationIata": "LAS",
+   "departureDate": "2026-09-12",
+   "departureHour": 18,
+   "distanceMiles": 414.0,
+   "recentFlights": 14,
+   "recentDisrupted": 4,
+   "inbound": {
+    "status": "landed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 109.0
+   },
+   "originToday": {
+    "scheduled": 273.0,
+    "disrupted": 39.0
+   },
+   "destinationToday": {
+    "scheduled": 286.0,
+    "disrupted": 37.0
+   },
+   "originLastHour": {
+    "scheduled": 25.0,
+    "disrupted": 4.0
+   },
+   "destinationLastHour": {
+    "scheduled": 18.0,
+    "disrupted": 4.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 109.0,
+    "disrupted": 13.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 223.0,
+    "disrupted": 39.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 27.0,
+    "disrupted": 6.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 241.0,
+    "disrupted": 21.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 36.0,
+    "disrupted": 5.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.17492838109449366
+ },
+ {
+  "input": {
+   "carrierIata": "AS",
+   "flightNumber": "AS1002",
+   "originIata": "HNL",
+   "destinationIata": "ITO",
+   "departureDate": "2026-09-25",
+   "departureHour": 6,
+   "distanceMiles": 216.0,
+   "recentFlights": 12,
+   "recentDisrupted": 0,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": true
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.08787832881975419
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA1327",
+   "originIata": "PHX",
+   "destinationIata": "EWR",
+   "departureDate": "2026-09-27",
+   "departureHour": 8,
+   "distanceMiles": 2133.0,
+   "recentFlights": 18,
+   "recentDisrupted": 4,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 24.0,
+    "disrupted": 2.0
+   },
+   "destinationToday": {
+    "scheduled": 92.0,
+    "disrupted": 9.0
+   },
+   "originLastHour": {
+    "scheduled": 18.0,
+    "disrupted": 2.0
+   },
+   "destinationLastHour": {
+    "scheduled": 26.0,
+    "disrupted": 4.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 5.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 30.0,
+    "disrupted": 5.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 17.0,
+    "disrupted": 2.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.2885101410887073
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO3808",
+   "originIata": "MSO",
+   "destinationIata": "SLC",
+   "departureDate": "2026-09-04",
+   "departureHour": 18,
+   "distanceMiles": 436.0,
+   "recentFlights": 28,
+   "recentDisrupted": 7,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 40.0
+   },
+   "originToday": {
+    "scheduled": 13.0,
+    "disrupted": 1.0
+   },
+   "destinationToday": {
+    "scheduled": 215.0,
+    "disrupted": 35.0
+   },
+   "originLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 1.0
+   },
+   "destinationLastHour": {
+    "scheduled": 24.0,
+    "disrupted": 9.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 5.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 9.0,
+    "disrupted": 2.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 1.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 186.0,
+    "disrupted": 24.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 21.0,
+    "disrupted": 2.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.05592025651278181
+ },
+ {
+  "input": {
+   "carrierIata": "YX",
+   "flightNumber": "YX5725",
+   "originIata": "LGA",
+   "destinationIata": "BOS",
+   "departureDate": "2026-09-23",
+   "departureHour": 17,
+   "distanceMiles": 184.0,
+   "recentFlights": 12,
+   "recentDisrupted": 8,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 45.0
+   },
+   "originToday": {
+    "scheduled": 210.0,
+    "disrupted": 28.0
+   },
+   "destinationToday": {
+    "scheduled": 251.0,
+    "disrupted": 18.0
+   },
+   "originLastHour": {
+    "scheduled": 22.0,
+    "disrupted": 7.0
+   },
+   "destinationLastHour": {
+    "scheduled": 24.0,
+    "disrupted": 3.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 87.0,
+    "disrupted": 8.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 172.0,
+    "disrupted": 21.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 33.0,
+    "disrupted": 4.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 148.0,
+    "disrupted": 25.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 25.0,
+    "disrupted": 15.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.25742359016486116
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA1315",
+   "originIata": "PHL",
+   "destinationIata": "FLL",
+   "departureDate": "2026-09-02",
+   "departureHour": 7,
+   "distanceMiles": 993.0,
+   "recentFlights": 25,
+   "recentDisrupted": 7,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.1893122036911509
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA2601",
+   "originIata": "RDU",
+   "destinationIata": "PHX",
+   "departureDate": "2026-09-19",
+   "departureHour": 7,
+   "distanceMiles": 1891.0,
+   "recentFlights": 8,
+   "recentDisrupted": 0,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.11938659417980782
+ },
+ {
+  "input": {
+   "carrierIata": "DL",
+   "flightNumber": "DL1311",
+   "originIata": "ATL",
+   "destinationIata": "DJT",
+   "departureDate": "2026-09-12",
+   "departureHour": 8,
+   "distanceMiles": 545.0,
+   "recentFlights": 28,
+   "recentDisrupted": 2,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 6.0,
+    "disrupted": 3.0
+   },
+   "destinationToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 6.0,
+    "disrupted": 3.0
+   },
+   "destinationLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": true,
+    "temporaryIfr": true
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.44259352337125
+ },
+ {
+  "input": {
+   "carrierIata": "DL",
+   "flightNumber": "DL2646",
+   "originIata": "ORD",
+   "destinationIata": "BOS",
+   "departureDate": "2026-09-27",
+   "departureHour": 19,
+   "distanceMiles": 867.0,
+   "recentFlights": 28,
+   "recentDisrupted": 20,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 67.0,
+    "scheduledTurnMinutes": 62.0
+   },
+   "originToday": {
+    "scheduled": 773.0,
+    "disrupted": 494.0
+   },
+   "destinationToday": {
+    "scheduled": 345.0,
+    "disrupted": 173.0
+   },
+   "originLastHour": {
+    "scheduled": 53.0,
+    "disrupted": 50.0
+   },
+   "destinationLastHour": {
+    "scheduled": 27.0,
+    "disrupted": 25.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 28.0,
+    "disrupted": 17.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 731.0,
+    "disrupted": 574.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 79.0,
+    "disrupted": 78.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 236.0,
+    "disrupted": 154.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 21.0,
+    "disrupted": 19.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 67.0,
+    "cancelledEarlier": true
+   }
+  },
+  "probability": 0.9993838867850542
+ },
+ {
+  "input": {
+   "carrierIata": "AS",
+   "flightNumber": "AS580",
+   "originIata": "SFO",
+   "destinationIata": "SEA",
+   "departureDate": "2026-09-19",
+   "departureHour": 6,
+   "distanceMiles": 679.0,
+   "recentFlights": 14,
+   "recentDisrupted": 2,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 3.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.16865301664077254
+ },
+ {
+  "input": {
+   "carrierIata": "UA",
+   "flightNumber": "UA2634",
+   "originIata": "SFO",
+   "destinationIata": "BOS",
+   "departureDate": "2026-09-28",
+   "departureHour": 14,
+   "distanceMiles": 2704.0,
+   "recentFlights": 13,
+   "recentDisrupted": 8,
+   "inbound": {
+    "status": "landed",
+    "delayMinutes": 7.0,
+    "scheduledTurnMinutes": 188.0
+   },
+   "originToday": {
+    "scheduled": 186.0,
+    "disrupted": 41.0
+   },
+   "destinationToday": {
+    "scheduled": 262.0,
+    "disrupted": 110.0
+   },
+   "originLastHour": {
+    "scheduled": 22.0,
+    "disrupted": 13.0
+   },
+   "destinationLastHour": {
+    "scheduled": 23.0,
+    "disrupted": 20.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 76.0,
+    "disrupted": 13.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 144.0,
+    "disrupted": 64.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 42.0,
+    "disrupted": 26.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 161.0,
+    "disrupted": 110.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 24.0,
+    "disrupted": 22.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": true
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.8204525057298571
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN762",
+   "originIata": "VPS",
+   "destinationIata": "DAL",
+   "departureDate": "2026-09-16",
+   "departureHour": 10,
+   "distanceMiles": 630.0,
+   "recentFlights": 28,
+   "recentDisrupted": 5,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 45.0
+   },
+   "originToday": {
+    "scheduled": 7.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 22.0,
+    "disrupted": 1.0
+   },
+   "originLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 11.0,
+    "disrupted": 1.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 17.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 16.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "UNKNOWN",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.04711326028469597
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO4239",
+   "originIata": "ESC",
+   "destinationIata": "MSP",
+   "departureDate": "2026-09-03",
+   "departureHour": 11,
+   "distanceMiles": 304.0,
+   "recentFlights": 20,
+   "recentDisrupted": 2,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 35.0
+   },
+   "originToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 53.0,
+    "disrupted": 8.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 9.0,
+    "disrupted": 3.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 43.0,
+    "disrupted": 13.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 27.0,
+    "disrupted": 11.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "UNKNOWN",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.32590611128181707
+ },
+ {
+  "input": {
+   "carrierIata": "G4",
+   "flightNumber": "G4403",
+   "originIata": "VPS",
+   "destinationIata": "CVG",
+   "departureDate": "2026-09-05",
+   "departureHour": 9,
+   "distanceMiles": 600.0,
+   "recentFlights": 2,
+   "recentDisrupted": 0,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 50.0
+   },
+   "originToday": {
+    "scheduled": 4.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 30.0,
+    "disrupted": 8.0
+   },
+   "originLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 12.0,
+    "disrupted": 4.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "UNKNOWN",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.11327789671060264
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN4631",
+   "originIata": "CMH",
+   "destinationIata": "SRQ",
+   "departureDate": "2026-09-05",
+   "departureHour": 8,
+   "distanceMiles": 869.0,
+   "recentFlights": 2,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 11.0,
+    "disrupted": 11.0
+   },
+   "destinationToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 11.0,
+    "disrupted": 11.0
+   },
+   "destinationLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 3.0,
+    "disrupted": 3.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.7702946046198305
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO6072",
+   "originIata": "EAR",
+   "destinationIata": "DEN",
+   "departureDate": "2026-09-06",
+   "departureHour": 6,
+   "distanceMiles": 305.0,
+   "recentFlights": 14,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.18651434881266354
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO4926",
+   "originIata": "SWO",
+   "destinationIata": "DFW",
+   "departureDate": "2026-09-13",
+   "departureHour": 6,
+   "distanceMiles": 225.0,
+   "recentFlights": 14,
+   "recentDisrupted": 2,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.23431946001903178
+ },
+ {
+  "input": {
+   "carrierIata": "UA",
+   "flightNumber": "UA440",
+   "originIata": "AVL",
+   "destinationIata": "DEN",
+   "departureDate": "2026-09-06",
+   "departureHour": 15,
+   "distanceMiles": 1248.0,
+   "recentFlights": 14,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 17.0,
+    "scheduledTurnMinutes": 61.0
+   },
+   "originToday": {
+    "scheduled": 19.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 265.0,
+    "disrupted": 20.0
+   },
+   "originLastHour": {
+    "scheduled": 4.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 60.0,
+    "disrupted": 12.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 10.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 265.0,
+    "disrupted": 31.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 51.0,
+    "disrupted": 7.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": true,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 17.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.25570711929190976
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN177",
+   "originIata": "BUF",
+   "destinationIata": "MCO",
+   "departureDate": "2026-09-22",
+   "departureHour": 14,
+   "distanceMiles": 1011.0,
+   "recentFlights": 12,
+   "recentDisrupted": 5,
+   "inbound": {
+    "status": "landed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 125.0
+   },
+   "originToday": {
+    "scheduled": 33.0,
+    "disrupted": 5.0
+   },
+   "destinationToday": {
+    "scheduled": 145.0,
+    "disrupted": 17.0
+   },
+   "originLastHour": {
+    "scheduled": 6.0,
+    "disrupted": 1.0
+   },
+   "destinationLastHour": {
+    "scheduled": 18.0,
+    "disrupted": 3.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 7.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 15.0,
+    "disrupted": 3.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 4.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 85.0,
+    "disrupted": 12.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 16.0,
+    "disrupted": 1.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": true,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.2604497890879613
+ },
+ {
+  "input": {
+   "carrierIata": "YX",
+   "flightNumber": "YX3517",
+   "originIata": "IAD",
+   "destinationIata": "PIT",
+   "departureDate": "2026-09-13",
+   "departureHour": 17,
+   "distanceMiles": 182.0,
+   "recentFlights": 14,
+   "recentDisrupted": 4,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 94.0,
+    "disrupted": 6.0
+   },
+   "destinationToday": {
+    "scheduled": 78.0,
+    "disrupted": 19.0
+   },
+   "originLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 5.0,
+    "disrupted": 4.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 10.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 61.0,
+    "disrupted": 6.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 6.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 40.0,
+    "disrupted": 13.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 6.0,
+    "disrupted": 2.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": true,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.4386261359659511
+ },
+ {
+  "input": {
+   "carrierIata": "DL",
+   "flightNumber": "DL1679",
+   "originIata": "TPA",
+   "destinationIata": "CVG",
+   "departureDate": "2026-09-10",
+   "departureHour": 18,
+   "distanceMiles": 773.0,
+   "recentFlights": 28,
+   "recentDisrupted": 6,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 59.0
+   },
+   "originToday": {
+    "scheduled": 125.0,
+    "disrupted": 19.0
+   },
+   "destinationToday": {
+    "scheduled": 78.0,
+    "disrupted": 5.0
+   },
+   "originLastHour": {
+    "scheduled": 10.0,
+    "disrupted": 6.0
+   },
+   "destinationLastHour": {
+    "scheduled": 5.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 25.0,
+    "disrupted": 2.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 80.0,
+    "disrupted": 12.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 8.0,
+    "disrupted": 2.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 47.0,
+    "disrupted": 3.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 9.0,
+    "disrupted": 1.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": true,
+    "temporaryIfr": true
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.23023730137049664
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN1910",
+   "originIata": "TPA",
+   "destinationIata": "BWI",
+   "departureDate": "2026-09-24",
+   "departureHour": 10,
+   "distanceMiles": 842.0,
+   "recentFlights": 20,
+   "recentDisrupted": 10,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 40.0
+   },
+   "originToday": {
+    "scheduled": 42.0,
+    "disrupted": 2.0
+   },
+   "destinationToday": {
+    "scheduled": 29.0,
+    "disrupted": 5.0
+   },
+   "originLastHour": {
+    "scheduled": 24.0,
+    "disrupted": 1.0
+   },
+   "destinationLastHour": {
+    "scheduled": 10.0,
+    "disrupted": 2.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 14.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 3.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 3.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 19.0,
+    "disrupted": 1.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 16.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": true
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.10244270120412932
+ },
+ {
+  "input": {
+   "carrierIata": "AA",
+   "flightNumber": "AA2711",
+   "originIata": "JAX",
+   "destinationIata": "MIA",
+   "departureDate": "2026-09-24",
+   "departureHour": 7,
+   "distanceMiles": 335.0,
+   "recentFlights": 14,
+   "recentDisrupted": 3,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": true
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.16438605327431377
+ },
+ {
+  "input": {
+   "carrierIata": "AS",
+   "flightNumber": "AS87",
+   "originIata": "SCC",
+   "destinationIata": "ANC",
+   "departureDate": "2026-09-30",
+   "departureHour": 18,
+   "distanceMiles": 626.0,
+   "recentFlights": 8,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 56.0
+   },
+   "originToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 36.0,
+    "disrupted": 2.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 4.0,
+    "disrupted": 1.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 20.0,
+    "disrupted": 2.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": true,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": true,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.35867404404451736
+ },
+ {
+  "input": {
+   "carrierIata": "AS",
+   "flightNumber": "AS55",
+   "originIata": "SCC",
+   "destinationIata": "ANC",
+   "departureDate": "2026-09-17",
+   "departureHour": 8,
+   "distanceMiles": 626.0,
+   "recentFlights": 20,
+   "recentDisrupted": 3,
+   "inbound": {
+    "status": "departed",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 45.0
+   },
+   "originToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationToday": {
+    "scheduled": 8.0,
+    "disrupted": 1.0
+   },
+   "originLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": true,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 1,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.10442535295852533
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN4778",
+   "originIata": "BWI",
+   "destinationIata": "ALB",
+   "departureDate": "2026-09-20",
+   "departureHour": 12,
+   "distanceMiles": 288.0,
+   "recentFlights": 10,
+   "recentDisrupted": 3,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 35.0
+   },
+   "originToday": {
+    "scheduled": 73.0,
+    "disrupted": 11.0
+   },
+   "destinationToday": {
+    "scheduled": 14.0,
+    "disrupted": 3.0
+   },
+   "originLastHour": {
+    "scheduled": 11.0,
+    "disrupted": 2.0
+   },
+   "destinationLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 50.0,
+    "disrupted": 8.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 56.0,
+    "disrupted": 5.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 21.0,
+    "disrupted": 2.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": true
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.44312158999099
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN3285",
+   "originIata": "PHX",
+   "destinationIata": "TUL",
+   "departureDate": "2026-09-20",
+   "departureHour": 11,
+   "distanceMiles": 935.0,
+   "recentFlights": 20,
+   "recentDisrupted": 2,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": null
+   },
+   "originToday": {
+    "scheduled": 141.0,
+    "disrupted": 21.0
+   },
+   "destinationToday": {
+    "scheduled": 22.0,
+    "disrupted": 2.0
+   },
+   "originLastHour": {
+    "scheduled": 71.0,
+    "disrupted": 12.0
+   },
+   "destinationLastHour": {
+    "scheduled": 5.0,
+    "disrupted": 1.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 47.0,
+    "disrupted": 6.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 75.0,
+    "disrupted": 8.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 23.0,
+    "disrupted": 3.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 7.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": true,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.4852485951532596
+ },
+ {
+  "input": {
+   "carrierIata": "OH",
+   "flightNumber": "OH5496",
+   "originIata": "GSP",
+   "destinationIata": "CLT",
+   "departureDate": "2026-09-04",
+   "departureHour": 13,
+   "distanceMiles": 75.0,
+   "recentFlights": 18,
+   "recentDisrupted": 3,
+   "inbound": {
+    "status": "none_known",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 32.0
+   },
+   "originToday": {
+    "scheduled": 22.0,
+    "disrupted": 4.0
+   },
+   "destinationToday": {
+    "scheduled": 147.0,
+    "disrupted": 23.0
+   },
+   "originLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 1.0
+   },
+   "destinationLastHour": {
+    "scheduled": 51.0,
+    "disrupted": 7.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 5.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 7.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 4.0,
+    "disrupted": 1.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 140.0,
+    "disrupted": 14.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 24.0,
+    "disrupted": 2.0
+   },
+   "originWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.2406685359079049
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO5026",
+   "originIata": "ORD",
+   "destinationIata": "JST",
+   "departureDate": "2026-09-20",
+   "departureHour": 22,
+   "distanceMiles": 487.0,
+   "recentFlights": 14,
+   "recentDisrupted": 3,
+   "inbound": {
+    "status": "not_departed_yet",
+    "delayMinutes": 33.0,
+    "scheduledTurnMinutes": 60.0
+   },
+   "originToday": {
+    "scheduled": 909.0,
+    "disrupted": 470.0
+   },
+   "destinationToday": {
+    "scheduled": 2.0,
+    "disrupted": 1.0
+   },
+   "originLastHour": {
+    "scheduled": 57.0,
+    "disrupted": 37.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 184.0,
+    "disrupted": 85.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 857.0,
+    "disrupted": 459.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 61.0,
+    "disrupted": 26.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 1.0,
+    "disrupted": 1.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 30.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "LIFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 3,
+    "delayMinutes": 201.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.9789150459904294
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO5021",
+   "originIata": "ORD",
+   "destinationIata": "SUX",
+   "departureDate": "2026-09-20",
+   "departureHour": 16,
+   "distanceMiles": 436.0,
+   "recentFlights": 26,
+   "recentDisrupted": 11,
+   "inbound": {
+    "status": "not_departed_yet",
+    "delayMinutes": 3.0,
+    "scheduledTurnMinutes": 51.0
+   },
+   "originToday": {
+    "scheduled": 530.0,
+    "disrupted": 263.0
+   },
+   "destinationToday": {
+    "scheduled": 1.0,
+    "disrupted": 1.0
+   },
+   "originLastHour": {
+    "scheduled": 68.0,
+    "disrupted": 36.0
+   },
+   "destinationLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 104.0,
+    "disrupted": 51.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 477.0,
+    "disrupted": 267.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 64.0,
+    "disrupted": 25.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": true
+   },
+   "destinationForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 3,
+    "delayMinutes": 133.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.948096400883869
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO4633",
+   "originIata": "MRY",
+   "destinationIata": "SFO",
+   "departureDate": "2026-09-21",
+   "departureHour": 18,
+   "distanceMiles": 77.0,
+   "recentFlights": 14,
+   "recentDisrupted": 4,
+   "inbound": {
+    "status": "not_departed_yet",
+    "delayMinutes": 35.0,
+    "scheduledTurnMinutes": 89.0
+   },
+   "originToday": {
+    "scheduled": 13.0,
+    "disrupted": 2.0
+   },
+   "destinationToday": {
+    "scheduled": 315.0,
+    "disrupted": 114.0
+   },
+   "originLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 0.0
+   },
+   "destinationLastHour": {
+    "scheduled": 28.0,
+    "disrupted": 11.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 9.0,
+    "disrupted": 1.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 8.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 1.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 256.0,
+    "disrupted": 140.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 26.0,
+    "disrupted": 18.0
+   },
+   "originWeather": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 3,
+    "delayMinutes": 4.0,
+    "cancelledEarlier": false
+   }
+  },
+  "probability": 0.8425618960690819
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO4917",
+   "originIata": "ORD",
+   "destinationIata": "BNA",
+   "departureDate": "2026-09-19",
+   "departureHour": 8,
+   "distanceMiles": 409.0,
+   "recentFlights": 17,
+   "recentDisrupted": 6,
+   "inbound": {
+    "status": "cancelled",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 60.0
+   },
+   "originToday": {
+    "scheduled": 25.0,
+    "disrupted": 10.0
+   },
+   "destinationToday": {
+    "scheduled": 12.0,
+    "disrupted": 3.0
+   },
+   "originLastHour": {
+    "scheduled": 19.0,
+    "disrupted": 10.0
+   },
+   "destinationLastHour": {
+    "scheduled": 11.0,
+    "disrupted": 3.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 14.0,
+    "disrupted": 14.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 14.0,
+    "disrupted": 14.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": true,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": true,
+    "temporaryIfr": true
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": true
+   }
+  },
+  "probability": 0.9620310417479382
+ },
+ {
+  "input": {
+   "carrierIata": "OO",
+   "flightNumber": "OO5889",
+   "originIata": "GRR",
+   "destinationIata": "ORD",
+   "departureDate": "2026-09-17",
+   "departureHour": 18,
+   "distanceMiles": 137.0,
+   "recentFlights": 6,
+   "recentDisrupted": 1,
+   "inbound": {
+    "status": "not_departed_yet",
+    "delayMinutes": 25.0,
+    "scheduledTurnMinutes": 71.0
+   },
+   "originToday": {
+    "scheduled": 42.0,
+    "disrupted": 20.0
+   },
+   "destinationToday": {
+    "scheduled": 606.0,
+    "disrupted": 469.0
+   },
+   "originLastHour": {
+    "scheduled": 2.0,
+    "disrupted": 2.0
+   },
+   "destinationLastHour": {
+    "scheduled": 59.0,
+    "disrupted": 52.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 5.0,
+    "disrupted": 3.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 27.0,
+    "disrupted": 12.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 5.0,
+    "disrupted": 1.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 563.0,
+    "disrupted": 545.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 78.0,
+    "disrupted": 74.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 2,
+    "delayMinutes": 159.0,
+    "cancelledEarlier": true
+   }
+  },
+  "probability": 0.9727786602768773
+ },
+ {
+  "input": {
+   "carrierIata": "WN",
+   "flightNumber": "WN4951",
+   "originIata": "MDW",
+   "destinationIata": "PVD",
+   "departureDate": "2026-09-19",
+   "departureHour": 9,
+   "distanceMiles": 842.0,
+   "recentFlights": 8,
+   "recentDisrupted": 2,
+   "inbound": {
+    "status": "cancelled",
+    "delayMinutes": 0.0,
+    "scheduledTurnMinutes": 40.0
+   },
+   "originToday": {
+    "scheduled": 16.0,
+    "disrupted": 14.0
+   },
+   "destinationToday": {
+    "scheduled": 12.0,
+    "disrupted": 3.0
+   },
+   "originLastHour": {
+    "scheduled": 9.0,
+    "disrupted": 9.0
+   },
+   "destinationLastHour": {
+    "scheduled": 3.0,
+    "disrupted": 1.0
+   },
+   "carrierAtOriginToday": {
+    "scheduled": 14.0,
+    "disrupted": 12.0
+   },
+   "originArrivalsToday": {
+    "scheduled": 16.0,
+    "disrupted": 16.0
+   },
+   "originArrivalsLastHour": {
+    "scheduled": 14.0,
+    "disrupted": 14.0
+   },
+   "destinationArrivalsToday": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "destinationArrivalsLastHour": {
+    "scheduled": 0.0,
+    "disrupted": 0.0
+   },
+   "originWeather": {
+    "flightCategory": "IFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "destinationWeather": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null
+   },
+   "originForecast": {
+    "flightCategory": "MVFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "destinationForecast": {
+    "flightCategory": "VFR",
+    "hasThunderstorm": false,
+    "hasFreezing": false,
+    "windSpeedKt": 0.0,
+    "gustSpeedKt": null,
+    "temporaryThunderstorm": false,
+    "temporaryIfr": false
+   },
+   "aircraftEarlier": {
+    "legsBack": 0,
+    "delayMinutes": 0.0,
+    "cancelledEarlier": true
+   }
+  },
+  "probability": 0.8959073731556432
+ }
+]

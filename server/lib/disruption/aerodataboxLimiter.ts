@@ -13,10 +13,36 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Units used today (UTC), counted the way the repo's v2 limiter counted them:
+// 6 for a flight's recent history, 3 for any other call. Kept in memory, so a
+// restart starts the count again; flight tracking reads it to stay under its
+// daily limit.
+let usageDay = "";
+let usageUnits = 0;
+let usageCalls = 0;
+
+export function aerodataboxUnitsFor(url: string): number {
+  return /\/history\//.test(url) ? 6 : 3;
+}
+
+export function aerodataboxUsageToday(now: Date = new Date()): { day: string; calls: number; units: number } {
+  const day = now.toISOString().slice(0, 10);
+  if (day !== usageDay) { usageDay = day; usageUnits = 0; usageCalls = 0; }
+  return { day, calls: usageCalls, units: usageUnits };
+}
+
+function countCall(input: RequestInfo | URL): void {
+  aerodataboxUsageToday();
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  usageCalls += 1;
+  usageUnits += aerodataboxUnitsFor(url);
+}
+
 export function aerodataboxFetch(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response> {
+  countCall(input);
   const slot = chain.then(async () => {
     const wait = Math.max(0, lastStartedAt + MIN_INTERVAL_MS - Date.now());
     if (wait > 0) await sleep(wait);

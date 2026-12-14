@@ -390,6 +390,10 @@ app.use((req, res, next) => {
       // } catch (err: any) {
       //   console.error('Disruption monitoring engine failed to start:', err?.message || err);
       // }
+      // Flight tracking: scoring only, no emails; off unless TRAVNR_TRACKING=on.
+      import("./lib/disruption/tracker")
+        .then(({ startFlightTracking }) => startFlightTracking())
+        .catch((err: any) => console.error("Flight tracking failed to start:", err?.message || err));
       // try {
       //   startTestFlightSeeder();
       // } catch (err: any) {

@@ -1,4 +1,5 @@
 /** V3.9-f.8 weather availability/selection owner. Unknown weather stays missing. */
+import { airportIcao } from "./trainedModel/airportIcao";
 export interface WeatherSignal {
   iataCode: string;
   icaoCode: string;
@@ -27,7 +28,14 @@ const VERIFIED_IATA_ICAO: Record<string, string> = {
   DXB:"OMDB", NRT:"RJAA", HND:"RJTT", ICN:"RKSI", SIN:"WSSS", SYD:"YSSY", MEX:"MMMX", LAX:"KLAX", SFO:"KSFO",
   JFK:"KJFK", ORD:"KORD", ATL:"KATL", DFW:"KDFW", DEN:"KDEN", SEA:"KSEA",
 };
-export function iataToIcao(iata: string): string { return VERIFIED_IATA_ICAO[(iata || "").trim().toUpperCase()] ?? ""; }
+/**
+ * Verified pairs first, then the explicit table of the 361 US airports the
+ * trained disruption model was built on (no global K-prefix guess).
+ */
+export function iataToIcao(iata: string): string {
+  const code = (iata || "").trim().toUpperCase();
+  return VERIFIED_IATA_ICAO[code] ?? airportIcao(code);
+}
 
 function missingSignal(iataCode: string, retrievedAt = new Date()): WeatherSignal {
   const code = (iataCode || "").trim().toUpperCase();

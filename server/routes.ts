@@ -9758,6 +9758,37 @@ export async function registerRoutes(
         //   console.error("[agency-flights-create] initial score failed:", err?.message || err),
         // );
         //
+        // Flight tracking (TRAVNR_TRACKING=on, lib/disruption/tracker.ts) adds
+        // the flight and scores it; it sends no emails. Off, the v1 path above
+        // stays shut.
+        const tracking = await import("./lib/disruption/tracker");
+        if (tracking.trackingEnabled()) {
+          const [created] = await db
+            .insert(tMonitoredFlights)
+            .values({
+              agencyId: agency.id,
+              flightNumber: flightNumberCompact,
+              carrierIata,
+              departureDate: parsed.data.departureDate,
+              departureTime: parsed.data.departureTime || null,
+              originIata: parsed.data.originIata.toUpperCase(),
+              destinationIata: parsed.data.destinationIata.toUpperCase(),
+            })
+            .returning();
+          await db.insert(tFlightTravelers).values({
+            monitoredFlightId: created.id,
+            agencyId: agency.id,
+            travelerName: parsed.data.travelerName,
+            travelerEmail: travelerEmailNorm,
+            travelerPhone: parsed.data.travelerPhone || null,
+          });
+          // A first score so the dashboard shows one; tracking scores it again
+          // 24, 6, 2, 1 and 0.5 hours before departure.
+          tracking.trackScore(created).catch((err: any) =>
+            console.error("[agency-flights-create] first score failed:", err?.message || err),
+          );
+          return res.status(200).json({ added: true, existingFlight: false, flight: created });
+        }
         return res.status(503).json({
           error:
             "Adding monitored flights is temporarily disabled while we migrate to AeroDataBox webhooks. Existing flights remain viewable.",

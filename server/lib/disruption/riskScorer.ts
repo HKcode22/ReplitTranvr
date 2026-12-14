@@ -3,12 +3,18 @@ import { getAirportWeather, type WeatherSignal } from "./weatherSignal";
 import { getNasStatus, type NasStatusResult } from "./nasStatus";
 import { getCarrierHealth, type CarrierHealthResult } from "./carrierHealth";
 import type { HistoricalOtpResult } from "./historicalOtp";
+import { fetchAirportTaf, forecastAt, forecastRiskPoints, type ParsedTaf } from "./trainedModel/forecastSignal";
+import { localHour, localToUtc } from "./trainedModel/airportTimeZones";
+import type { AirportForecast } from "./trainedModel/trainedRiskModel";
+import { liveTrainedScore, tierCutoffs, type LiveTrainedScore } from "./trainedModel/liveTrainedScore";
 
 export interface MonitoredFlightInput {
   flightNumber: string;
   carrierIata: string;
   departureDate: string;
   departureTime?: string | null;
+  /** Optional; when given, the destination forecast is read at arrival instead of departure. */
+  arrivalTime?: string | null;
   originIata: string;
   destinationIata: string;
   historicalOtpCache?: HistoricalOtpResult | null;
@@ -18,6 +24,8 @@ export interface MonitoredFlightInput {
 export type RiskTier = "green" | "amber" | "red";
 
 export type Horizon = "short" | "medium" | "long";
+
+export type WeatherPointsSource = "forecast" | "current" | "none";
 
 export interface RiskScoreSignals {
   // Live operational (T-4h dominant)
@@ -40,6 +48,11 @@ export interface RiskScoreSignals {
   dayOfWeekRisk: number;
   connectionRisk: number;
 
+  // Where the weather points came from: the airport forecast for the flight's
+  // time, the current report (only within SHORT_HORIZON_HOURS), or none.
+  originWeatherSource?: WeatherPointsSource;
+  destinationWeatherSource?: WeatherPointsSource;
+
   // Metadata
   horizon: Horizon;
   hoursUntilDeparture: number | null;
@@ -47,6 +60,25 @@ export interface RiskScoreSignals {
   // Data coverage — used by the health report to detect fallback-only scores
   historicalOtpSampleSize: number;
   historicalOtpSource: string;
+
+  // Trained model (trainedModel/liveTrainedScore.ts). When scoreSource is
+  // "trained", score = the model's chance of disruption in percent plus the
+  // FAA ground stop / delay points (the model has no FAA history), and the
+  // tier comes from the model's cut-offs. ruleScore / ruleTier are what the
+  // hand-set points alone would have given.
+  scoreSource?: "trained" | "rules";
+  trainedProbability?: number | null;
+  trainedModelVersion?: string | null;
+  trainedHorizonHours?: number | null;
+  /** which live inputs the model got: airport boards, plane lookup, the flight before's state */
+  trainedLiveInputs?: LiveTrainedScore["live"] | null;
+  /**
+   * exactly what the model was given, so a saved score can later become a
+   * training row (ml/disruption-model/export_tracked.ts)
+   */
+  trainedInput?: LiveTrainedScore["input"] | null;
+  ruleScore?: number;
+  ruleTier?: RiskTier;
 }
 
 export interface RiskScoreResult {
@@ -102,29 +134,107 @@ function defaultCarrierHealth(carrierIata: string): CarrierHealthResult {
   };
 }
 
-function computeHoursUntilDeparture(
-  departureDate: string,
-  departureTime: string | null,
-): number | null {
+/**
+ * The instant of a flight leg. A full timestamp ("2026-12-12 14:30Z",
+ * "2026-12-12T09:30-05:00") is used as given. A bare clock time ("14:30") is
+ * local time at the airport, as schedules and agencies write it; it is read as
+ * UTC only when the airport's time zone is unknown. No time means local noon.
+ */
+function legInstant(date: string, time: string | null, airportIata: string): Date | null {
   try {
-    let dtStr = departureDate;
-    if (departureTime) {
-      if (departureTime.includes("T") || departureTime.length > 8) {
-        const d = new Date(departureTime);
-        if (!isNaN(d.getTime())) {
-          return (d.getTime() - Date.now()) / 3_600_000;
-        }
-      }
-      dtStr = `${departureDate}T${departureTime}:00Z`;
-    } else {
-      dtStr = `${departureDate}T12:00:00Z`;
+    if (time && (time.includes("T") || time.length > 8)) {
+      const d = new Date(time);
+      if (!isNaN(d.getTime())) return d;
     }
-    const d = new Date(dtStr);
-    if (isNaN(d.getTime())) return null;
-    return (d.getTime() - Date.now()) / 3_600_000;
+    const m = time ? /^(\d{1,2}):(\d{2})/.exec(time.trim()) : null;
+    const [hh, mm] = m ? [+m[1], +m[2]] : [12, 0];
+    const local = localToUtc(airportIata, departureDateOnly(date), hh, mm);
+    if (local) return local;
+    const d = new Date(`${date}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00Z`);
+    return isNaN(d.getTime()) ? null : d;
   } catch {
     return null;
   }
+}
+
+/**
+ * Hours from `nowMs` until the flight leaves (negative once it has), read the
+ * same way the score reads it; null when the date can't be read.
+ */
+export function hoursUntilDepartureAt(
+  departureDate: string,
+  departureTime: string | null,
+  originIata: string,
+  nowMs: number = Date.now(),
+): number | null {
+  const d = legInstant(departureDate, departureTime, originIata);
+  return d ? (d.getTime() - nowMs) / 3_600_000 : null;
+}
+
+function departureDateOnly(date: string): string {
+  return (date || "").slice(0, 10);
+}
+
+function computeHoursUntilDeparture(
+  departureDate: string,
+  departureTime: string | null,
+  originIata = "",
+): number | null {
+  const d = legInstant(departureDate, departureTime, originIata);
+  return d ? (d.getTime() - Date.now()) / 3_600_000 : null;
+}
+
+/**
+ * Local departure hour at the origin. A full timestamp is converted to the
+ * airport's zone (a UTC "14:30Z" is 9:30 in New York); a bare "14:30" is
+ * already local.
+ */
+function departureLocalHour(time: string | null, originIata: string): number | null {
+  if (!time) return null;
+  if (time.includes("T") || time.length > 8) {
+    const d = new Date(time);
+    const h = isNaN(d.getTime()) ? null : localHour(originIata, d);
+    if (h !== null) return h;
+  }
+  const m = time.match(/(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const hour = parseInt(m[1], 10);
+  return isNaN(hour) ? null : hour;
+}
+
+/** The moment a flight leg happens, or null when no time is known. */
+function legMoment(date: string, time: string | null | undefined, airportIata: string): Date | null {
+  return time ? legInstant(date, time, airportIata) : null;
+}
+
+/**
+ * Weather points (0-25) for one airport. The forecast for the flight's time
+ * comes first. Without one, the current report counts only close to
+ * departure: on September 2026 flights, current-report points did not help
+ * 6 hours out and cut the score's hit rate from 45% to 40% a day out.
+ */
+const SHORT_HORIZON_HOURS = 4;
+function weatherPoints(
+  taf: ParsedTaf | null,
+  at: Date | null,
+  current: WeatherSignal,
+  hoursUntilDeparture: number | null,
+): { points: number; source: WeatherPointsSource } {
+  if (taf && at && at.getTime() >= taf.issued.getTime() && taf.validTo && at.getTime() <= taf.validTo.getTime()) {
+    return { points: forecastRiskPoints(forecastAt(taf, at)), source: "forecast" };
+  }
+  if (hoursUntilDeparture !== null && hoursUntilDeparture <= SHORT_HORIZON_HOURS && current.riskContribution != null) {
+    return { points: current.riskContribution, source: "current" };
+  }
+  return { points: 0, source: "none" };
+}
+
+/** The forecast at `at`, under the same conditions as weatherPoints, for the trained model. */
+function forecastFor(taf: ParsedTaf | null, at: Date | null): AirportForecast | null {
+  if (taf && at && at.getTime() >= taf.issued.getTime() && taf.validTo && at.getTime() <= taf.validTo.getTime()) {
+    return forecastAt(taf, at);
+  }
+  return null;
 }
 
 function getHorizon(hoursUntilDeparture: number | null): Horizon {
@@ -194,27 +304,21 @@ function atcGroundDelayRaw(nas: NasStatusResult): number {
   return 5;
 }
 
-function originWeatherRaw(weather: WeatherSignal): number {
-  return Math.min(20, Math.max(0, weather.riskContribution || 0));
+function originWeatherRaw(points: number): number {
+  return Math.min(20, Math.max(0, points || 0));
 }
 
-function destinationWeatherRaw(weather: WeatherSignal): number {
-  return Math.min(
-    15,
-    Math.max(0, Math.round((weather.riskContribution || 0) * 0.7)),
-  );
+function destinationWeatherRaw(points: number): number {
+  return Math.min(15, Math.max(0, Math.round((points || 0) * 0.7)));
 }
 
 function timeOfDayRaw(
   departureTime: string | null,
   flightStatusTime: string | null,
+  originIata: string,
 ): number {
-  const timeStr = departureTime || flightStatusTime || null;
-  if (!timeStr) return 1;
-  const m = timeStr.match(/(\d{1,2}):(\d{2})/);
-  if (!m) return 1;
-  const hour = parseInt(m[1], 10);
-  if (isNaN(hour)) return 1;
+  const hour = departureLocalHour(departureTime || flightStatusTime || null, originIata);
+  if (hour === null) return 1;
   if (hour < 14) return 0;
   if (hour < 18) return 1;
   if (hour < 20) return 2;
@@ -224,12 +328,10 @@ function timeOfDayRaw(
 function connectionRiskRaw(
   _hoursUntilDeparture: number | null,
   departureTime: string | null,
+  originIata: string,
 ): number {
-  if (!departureTime) return 2;
-  const m = departureTime.match(/(\d{1,2}):(\d{2})/);
-  if (!m) return 2;
-  const hour = parseInt(m[1], 10);
-  if (isNaN(hour)) return 2;
+  const hour = departureLocalHour(departureTime, originIata);
+  if (hour === null) return 2;
   if (hour < 10) return 0;
   if (hour < 14) return 1;
   if (hour < 18) return 3;
@@ -247,6 +349,7 @@ export async function scoreFlightRisk(flight: MonitoredFlightInput): Promise<Ris
   const hoursUntilDeparture = computeHoursUntilDeparture(
     flight.departureDate,
     flight.departureTime || null,
+    flight.originIata,
   );
   const horizon = getHorizon(hoursUntilDeparture);
   const weights = HORIZON_WEIGHTS[horizon];
@@ -258,6 +361,8 @@ export async function scoreFlightRisk(flight: MonitoredFlightInput): Promise<Ris
     nasOrigin,
     nasDestination,
     carrierHealth,
+    originTaf,
+    destinationTaf,
   ] = await Promise.all([
     getFlightStatus(
       flight.flightNumber,
@@ -270,10 +375,17 @@ export async function scoreFlightRisk(flight: MonitoredFlightInput): Promise<Ris
     getNasStatus(flight.originIata, { forceRefresh: flight.forceRefreshNas }).catch(() => defaultNas()),
     getNasStatus(flight.destinationIata, { forceRefresh: flight.forceRefreshNas }).catch(() => defaultNas()),
     getCarrierHealth(flight.carrierIata).catch(() => defaultCarrierHealth(flight.carrierIata)),
+    fetchAirportTaf(flight.originIata).catch(() => null),
+    fetchAirportTaf(flight.destinationIata).catch(() => null),
   ]);
 
   const safeOriginWeather = originWeather || defaultWeather(flight.originIata);
   const safeDestWeather = destinationWeather || defaultWeather(flight.destinationIata);
+
+  const departureAt = legMoment(flight.departureDate, flight.departureTime, flight.originIata);
+  const arrivalAt = legMoment(flight.departureDate, flight.arrivalTime, flight.destinationIata) ?? departureAt;
+  const originWx = weatherPoints(originTaf, departureAt, safeOriginWeather, hoursUntilDeparture);
+  const destinationWx = weatherPoints(destinationTaf, arrivalAt, safeDestWeather, hoursUntilDeparture);
 
   // A ground stop or GDP at the destination is just as disruptive to this
   // flight as one at the origin, so collapse the two into a single
@@ -304,16 +416,17 @@ export async function scoreFlightRisk(flight: MonitoredFlightInput): Promise<Ris
     inboundAircraftDelay: inboundDelayRaw(inboundMinutes, cancelled),
     atcGroundStop: atcGroundStopRaw(nasWorst),
     atcGroundDelay: atcGroundDelayRaw(nasWorst),
-    originWeather: originWeatherRaw(safeOriginWeather),
-    destinationWeather: destinationWeatherRaw(safeDestWeather),
+    originWeather: originWeatherRaw(originWx.points),
+    destinationWeather: destinationWeatherRaw(destinationWx.points),
     carrierHealth: carrierHealth.healthScore,
     historicalOtp: historicalOtp.riskPoints,
     timeOfDayRisk: timeOfDayRaw(
       flight.departureTime || null,
       statusResult?.departureTime || null,
+      flight.originIata,
     ),
     dayOfWeekRisk: dayOfWeekRaw(flight.departureDate),
-    connectionRisk: connectionRiskRaw(hoursUntilDeparture, flight.departureTime || null),
+    connectionRisk: connectionRiskRaw(hoursUntilDeparture, flight.departureTime || null, flight.originIata),
   };
 
   const weightedSignals = {
@@ -345,13 +458,43 @@ export async function scoreFlightRisk(flight: MonitoredFlightInput): Promise<Ris
         ? "amber"
         : "green";
 
-  const finalTier: RiskTier = cancelled ? "red" : baseTier;
-  const finalScore = cancelled ? Math.max(total, 75) : total;
+  // The trained model, when it is on and its files load. Its inputs come from
+  // what was fetched above plus the live airport boards and plane lookup.
+  const trained = await liveTrainedScore({
+    flight,
+    departureHour: departureLocalHour(flight.departureTime || statusResult?.departureTime || null, flight.originIata),
+    scheduledDepartureMs: departureAt ? departureAt.getTime() : null,
+    hoursUntilDeparture,
+    status: statusResult,
+    history: flight.historicalOtpCache || null,
+    originWeather: safeOriginWeather,
+    destinationWeather: safeDestWeather,
+    originForecast: forecastFor(originTaf, departureAt),
+    destinationForecast: forecastFor(destinationTaf, arrivalAt),
+  }).catch((err) => {
+    console.warn(`[riskScorer] trained model failed, using the rule-based score: ${err?.message || err}`);
+    return null;
+  });
+
+  let score = total;
+  let tier = baseTier;
+  if (trained) {
+    const faaPoints = weightedSignals.atcGroundStop + weightedSignals.atcGroundDelay;
+    score = Math.min(100, Math.max(0, Math.round(trained.probability * 100) + faaPoints));
+    const cut = tierCutoffs(trained.horizonHours);
+    tier = score >= cut.red * 100 ? "red" : score >= cut.amber * 100 ? "amber" : "green";
+  }
+
+  const finalTier: RiskTier = cancelled ? "red" : tier;
+  const finalScore = cancelled ? Math.max(score, 75) : score;
 
   console.log(
     `[riskScorer] ${flight.flightNumber} ${flight.departureDate} horizon=${horizon} ` +
       `hours_out=${hoursUntilDeparture?.toFixed(1)} raw_total=${total} ` +
       `tier=${finalTier} cancelled=${cancelled} ` +
+      (trained
+        ? `trained=${trained.modelVersion}@${trained.horizonHours}h p=${trained.probability.toFixed(3)} live=${JSON.stringify(trained.live)} `
+        : "trained=off ") +
       `signals=${JSON.stringify(weightedSignals)}`,
   );
 
@@ -361,10 +504,20 @@ export async function scoreFlightRisk(flight: MonitoredFlightInput): Promise<Ris
     signals: {
       ...weightedSignals,
       historicalRisk: weightedSignals.historicalOtp,
+      originWeatherSource: originWx.source,
+      destinationWeatherSource: destinationWx.source,
       horizon,
       hoursUntilDeparture,
       historicalOtpSampleSize: historicalOtp.sampleSize,
       historicalOtpSource: historicalOtp.source,
+      scoreSource: trained ? "trained" : "rules",
+      trainedProbability: trained ? trained.probability : null,
+      trainedModelVersion: trained ? trained.modelVersion : null,
+      trainedHorizonHours: trained ? trained.horizonHours : null,
+      trainedLiveInputs: trained ? trained.live : null,
+      trainedInput: trained ? trained.input : null,
+      ruleScore: total,
+      ruleTier: baseTier,
     },
     flightStatus: statusResult,
     originWeather: safeOriginWeather,

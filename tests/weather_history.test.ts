@@ -44,6 +44,9 @@ describe("weather availability", () => {
     expect(iataToIcao("SIN")).toBe("WSSS");
     expect(iataToIcao(" sin ")).toBe("WSSS");
     expect(iataToIcao("XYZ")).toBe("");
+    expect(iataToIcao("BOS")).toBe("KBOS");
+    expect(iataToIcao("mqt")).toBe("KSAW");
+    expect(iataToIcao("GUM")).toBe("PGUM");
   });
   it("does not call a live API to backdate weather into an elapsed PRE cutoff", async () => {
     const spy=vi.fn();
