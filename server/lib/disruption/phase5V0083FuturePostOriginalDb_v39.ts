@@ -10,6 +10,7 @@
  */
 import {createHash} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
+import type {P6ConditionalPhysicalPostRouteProjection,P6DetachedPhysicalPostReview,P6DetachedPhysicalPostReviewPins} from "./phase6ConditionalPostRequestBinding_v39";
 import {persistFidsObservation,type FidsQueryObservation,
  type PopulationRow} from "./fidsCensus_v3";
 const H=/^[0-9a-f]{64}$/,G=/^[0-9]{5,25}$/,ICAO=/^[A-Z]{4}$/;
@@ -473,11 +474,13 @@ export async function auditP5FuturePostActualPriorPre(
  * independently signed static reviewed POST request. Review and reservation
  * MUST be different dedicated login/NOLOGIN roles. No provider GET here.
  */
-export async function prepareP5FuturePostV0083ReviewedCall(
- pool:Pick<Pool,"connect">,p:P5ReviewedFuturePostOneGet
-):Promise<{status:"ONE_REAL_GITHUB_FUTURE_POST_CALL_PREPARED_NO_GET";
- requestSha256:string;physicalReservations:0;providerCalls:0}>{
- const f=verifyP5FuturePostReviewedFrame(p);
+type P5FuturePostReviewedCallFields=Pick<P5ReviewedFuturePostOneGet,
+ "requestSha256"|"manifestSha256"|"postDispatchEarliestUtc"|"postDispatchHardLatestUtc"|"githubRunId"|
+ "reviewedSourceRightsSha256"|"reviewedProviderPriceSha256"|"reviewedRequestContextSha256"|"reviewedCategoryBudgetSha256">;
+type P5FuturePostReviewedCallResult={status:"ONE_REAL_GITHUB_FUTURE_POST_CALL_PREPARED_NO_GET";
+ requestSha256:string;physicalReservations:0;providerCalls:0};
+async function insertP5FuturePostV0083ReviewedCall(pool:Pick<Pool,"connect">,
+ readReviewedCall:(actualDbClockUtc:string)=>{p:P5FuturePostReviewedCallFields;f:ReturnType<typeof verifyP5FuturePostPhysicalGeometry>}):Promise<P5FuturePostReviewedCallResult>{
  if(!pool||typeof pool.connect!=="function")
   fail("NO_INDEPENDENT_OTHER_REST_REVIEW_POOL");
  const db=await pool.connect();let tx=false;
@@ -494,7 +497,7 @@ export async function prepareP5FuturePostV0083ReviewedCall(
      session.rows[0]?.role!=="phase5_other_rest_review_prod_20261108"||
      session.rows[0]?.ro!=="off")
    fail("OTHER_REST_REVIEW_ROLE_NOT_ISOLATED");
-  const now=Date.parse(sqlClock(session.rows[0].now));
+  const at=sqlClock(session.rows[0].now),now=Date.parse(at),{p,f}=readReviewedCall(at);
   if(now>f.end||now<f.start-90*60000)
    fail("REVIEW_NOT_IN_FUTURE_DISPATCH_ADMISSION_WINDOW");
   // REVIEW is INSERT-only; real Phase6 GO and seven REST budget are checked
@@ -527,6 +530,40 @@ export async function prepareP5FuturePostV0083ReviewedCall(
   if(tx)await db.query("ROLLBACK").catch(()=>{});
   throw e;
  }finally{db.release();}
+}
+
+export async function prepareP5FuturePostV0083ReviewedCall(
+ pool:Pick<Pool,"connect">,p:P5ReviewedFuturePostOneGet
+):Promise<P5FuturePostReviewedCallResult>{
+ const f=verifyP5FuturePostReviewedFrame(p);
+ return insertP5FuturePostV0083ReviewedCall(pool,()=>({p,f}));
+}
+
+/** Staged detached review adapter, not wired into any production workflow.
+ * Independently authenticated pins must come from the commissioned rights
+ * and reviewer authority, not the wire. Reuse the exact existing INSERT-only
+ * role and immutable physical key. No reserve, provider GET or settlement. */
+export async function prepareP5DetachedFuturePostV0083ReviewedCall(pool:Pick<Pool,"connect">,input:{
+ route:P6ConditionalPhysicalPostRouteProjection;
+ wire:{review:P6DetachedPhysicalPostReview;signatureBase64:string};
+ pins:P6DetachedPhysicalPostReviewPins;reviewerPublicKeyPem:string;githubRunId:string;
+}):Promise<P5FuturePostReviewedCallResult>{
+ if(!input||Object.keys(input).sort().join("|")!=="githubRunId|pins|reviewerPublicKeyPem|route|wire"||
+    typeof input.githubRunId!=="string"||!G.test(input.githubRunId)||typeof input.reviewerPublicKeyPem!=="string")
+  fail("DETACHED_REVIEWED_CALL_SCOPE");
+ const {route,wire,pins,reviewerPublicKeyPem,githubRunId}=structuredClone(input);
+ const {verifyP6DetachedPhysicalPostReview,p6DetachedPhysicalPostReviewPreimage}=await import("./phase6ConditionalPostRequestBinding_v39");
+ return insertP5FuturePostV0083ReviewedCall(pool,actualDbClockUtc=>{
+  verifyP6DetachedPhysicalPostReview(route,wire,pins,reviewerPublicKeyPem,actualDbClockUtc);
+  const f=verifyP5FuturePostPhysicalGeometry(route),r=wire.review;
+  const p:P5FuturePostReviewedCallFields={requestSha256:route.requestSha256,manifestSha256:route.manifestSha256,
+   postDispatchEarliestUtc:route.postDispatchEarliestUtc,postDispatchHardLatestUtc:route.postDispatchHardLatestUtc,githubRunId,
+   reviewedSourceRightsSha256:r.reviewedSourceRightsSha256,reviewedProviderPriceSha256:r.reviewedProviderPriceSha256,
+   reviewedCategoryBudgetSha256:r.reviewedCategoryBudgetSha256,
+   reviewedRequestContextSha256:sha(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",
+    requestSha256:route.requestSha256,detachedReviewSha256:createHash("sha256").update(p6DetachedPhysicalPostReviewPreimage(r)).digest("hex"),githubRunId}))};
+  return {p,f};
+ });
 }
 
 

@@ -15,7 +15,7 @@ import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGro
 import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
+import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -351,6 +351,44 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   expect(()=>p6DetachedPhysicalPostReviewPreimage({...r,prePacketBase64:"forbidden"} as any)).toThrow("DETACHED_REVIEW_SHAPE");
   expect(JSON.stringify(at(t("13:56")))).not.toMatch(/SQ78|leg:g5a:|prePacketBase64|sourceRegistryPath|requestSha256/);
   expect(f.f.state.insertAttempts).toBe(0);
+  // Actual reviewed-call transaction adapter on a synthetic INSERT-only
+  // SQL port. No reservation or real provider call; no source/PRE bytes.
+  const input={route,wire,pins,reviewerPublicKeyPem:pem,githubRunId:f.args.githubRunId};
+  const reviewDb=(clock:string,role="phase5_other_rest_review_prod_20261108")=>{
+   const calls:{sql:string;params?:unknown[]}[]=[];
+   const pool={connect:async()=>({query:async(sql:string,params?:unknown[])=>{
+    calls.push({sql,params});
+    if(sql.startsWith("SELECT current_database()"))return {rowCount:1,rows:[{db:"neondb",role,ro:"off",now:new Date(clock)}]};
+    if(sql.startsWith("INSERT INTO clean.phase5_other_rest_reviewed_call_v39"))return {rowCount:1,rows:[]};
+    if(/^(BEGIN|SET LOCAL|COMMIT|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
+    throw Error("unexpected SQL");
+   },release:()=>{calls.push({sql:"RELEASE"});}})} as unknown as Pick<Pool,"connect">;
+   return {pool,calls};
+  };
+  const admitted=reviewDb(t("13:50")),prepared=await prepareP5DetachedFuturePostV0083ReviewedCall(admitted.pool,input);
+  expect(prepared).toEqual({status:"ONE_REAL_GITHUB_FUTURE_POST_CALL_PREPARED_NO_GET",requestSha256:route.requestSha256,physicalReservations:0,providerCalls:0});
+  const inserts=admitted.calls.filter(x=>x.sql.startsWith("INSERT"));
+  expect(inserts).toHaveLength(1);
+  expect(inserts[0].params).toEqual([route.requestSha256,route.manifestSha256,"2035-11-25",t("13:55"),t("13:59"),input.githubRunId,
+   reviewed.reviewedSourceRightsSha256,reviewed.reviewedProviderPriceSha256,
+   sha(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",requestSha256:route.requestSha256,
+    detachedReviewSha256:sha(p6DetachedPhysicalPostReviewPreimage(r)),githubRunId:input.githubRunId})),reviewed.reviewedCategoryBudgetSha256]);
+  expect(admitted.calls.at(-2)?.sql).toBe("COMMIT");
+  expect(JSON.stringify(inserts)).not.toMatch(/SQ78|leg:g5a:|prePacketBase64|sourceRegistryPath/);
+  for(const scenario of [
+   {clock:t("13:50"),value:{...input,wire:{...wire,signatureBase64:Buffer.alloc(64).toString("base64")}},error:"DETACHED_REVIEW_SIGNATURE"},
+   {clock:t("13:50"),value:{...input,pins:{...pins,expectedSourceRightsSha256:H("wrong")}},error:"DETACHED_REVIEW_SCOPE"},
+   {clock:t("12:24"),value:input,error:"REVIEW_NOT_IN_FUTURE_DISPATCH_ADMISSION_WINDOW"},
+   {clock:t("14:00"),value:input,error:"DETACHED_REVIEW_CLOCK_OR_RETENTION"},
+   {clock:t("13:50"),value:input,role:"neondb_owner",error:"OTHER_REST_REVIEW_ROLE_NOT_ISOLATED"},
+   {clock:t("13:50"),value:{...input,githubRunId:"invalid"},error:"DETACHED_REVIEWED_CALL_SCOPE"},
+   {clock:t("13:50"),value:{...input,prePacketBase64:"forbidden"},error:"DETACHED_REVIEWED_CALL_SCOPE"}
+  ]){
+   const db=reviewDb(scenario.clock,scenario.role);
+   await expect(prepareP5DetachedFuturePostV0083ReviewedCall(db.pool,scenario.value)).rejects.toThrow(scenario.error);
+   expect(db.calls.some(x=>/^(INSERT|COMMIT)/.test(x.sql))).toBe(false);
+  }
+
  });
  it("publication will not trust an asserted actual group or replace insufficient original retention",async()=>{
   const f=await publicationFixture();expect(()=>buildP6ConditionalPostPacket({...f.args,actual:{...f.args.actual}})).toThrow("ACTUAL_PRE_GROUP_REQUIRED");
