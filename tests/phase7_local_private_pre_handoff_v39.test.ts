@@ -319,25 +319,28 @@ it("T119 T24 review socket accepts exact ordered subset or explicit no-review, r
 // Real socket round trip for the new final-task role transport. Wire bodies
 // are synthetic transport fixtures; genuine signatures and restricted source
 // reads are exercised separately by the existing source/PG16 suites.
-it("standalone optional peer exclusion preserves the reviewed task and publishes once through separate roles",async()=>{
+it.each(["prior subset","late subset","all elapsed","foreign task","duplicate task","unknown acknowledgement"])("standalone optional peer exclusion: %s",async mode=>{
  const dir=mkdtempSync(join(tmpdir(),"p7-standalone-")),paths={lane:join(dir,"l.sock"),proof:join(dir,"p.sock"),publisher:join(dir,"w.sock")};
- const permits=[1,2].map(n=>({...permit(n),identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",flightInstanceId:"leg:g5a:"+h("standalone-"+n),
+ const permits=[1,2,3].map(n=>({...permit(n),identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",flightInstanceId:"leg:g5a:"+h("standalone-"+n),
   reviewedStandaloneLaterNoT24:{reviewedProtocolSha256:h("standalone protocol")}} as unknown as P5Stage14SingleFlightPrePermit));
  const proof={schema:"synthetic exact source instruction"},reviewWire={page:{schema:"v39.phase5.conditional-pre-external-review-page.v1" as const,reviewedCodeSha:scope.codeSha,
   manifestSha256:scope.manifestSha256,rightsSha256:scope.rightsSha256,protocolSha256:h("protocol"),externalContentUseReviewSha256:h("content"),
   queryDigestSha256:scope.queryDigestSha256,populationQueryId:"a23e4567-e89b-42d3-a456-426614174000",responseSha256:h("response"),runDayIndex:scope.runDayIndex,
   horizon:"T-6h" as const,sourceGithubRunId:scope.runId,reviews:permits.map(x=>({flightInstanceId:x.flightInstanceId,reviewArtifactBase64:"fixture",reviewArtifactSha256:h(x.flightInstanceId)}))},
   signatureBase64:Buffer.alloc(64,1).toString("base64")};
- const tasks=wires(permits,"proof").map((x,i)=>({permitSha256:x.permitSha256,taskPacketSha256:h("final task "+i),fieldProof:x.wire})),page={reviewWire,tasks:[tasks[1]]},live=[permits[1]];
+ const tasks=wires(permits,"proof").map((x,i)=>({permitSha256:x.permitSha256,taskPacketSha256:h("final task "+i),fieldProof:x.wire}));
+ const live=mode==="prior subset"?[permits[1]]:permits.slice(1),page={reviewWire,tasks:mode==="prior subset"?[tasks[1]]:tasks.slice(1)};
  const signed={bodyBase64:Buffer.alloc(128,2).toString("base64"),signatureBase64:Buffer.alloc(64,1).toString("base64")};
- const reviews={sourceFreezeWire:signed,missingT24Wire:signed},independent=[{taskPacketSha256:tasks[1].taskPacketSha256,reviews}],publications=[{taskPacketSha256:tasks[1].taskPacketSha256,wire:{preWire:signed,independentReviews:reviews}}];
+ const reviews={sourceFreezeWire:signed,missingT24Wire:signed},independent=page.tasks.map(t=>({taskPacketSha256:t.taskPacketSha256,reviews}));
+ const row={taskPacketSha256:tasks[1].taskPacketSha256,wire:{preWire:signed,independentReviews:reviews}};
+ const publications=mode==="all elapsed"?[]:mode==="foreign task"?[{...row,taskPacketSha256:tasks[0].taskPacketSha256}]:mode==="duplicate task"?[row,row]:[row];
  const servers:Awaited<ReturnType<typeof listenP7LocalPreRole>>[]=[],events:string[]=[];
  try{
   for(const role of ["proof","lane","publisher"] as const)servers.push(await listenP7LocalPreRole({path:paths[role],role,scope,maxLifetimeMs:30000,handler:async q=>{
    events.push(q.op);
    if(role==="proof"){expect(q.standalone).toEqual({page});return {wires:[],committedCount:0,standalone:{independent}};}
    if(role==="lane"){expect(q.standalone).toEqual({page,independent});return {wires:[],committedCount:0,standalone:{publications}};}
-   expect(q.standalone).toEqual({publications});return {wires:[],committedCount:1};
+   expect(q.standalone).toEqual({publications});return {wires:[],committedCount:mode==="unknown acknowledgement"?0:publications.length};
   }}));
   const port=openP7LocalPrivatePreHandoff({scope,paths,readStored:async()=>new Map(),readConditionalInstructionProof:async()=>proof});
   const request=makeP7LocalPreRequest(scope,"issue_standalone_independent",live,[],proof,undefined,undefined,{page});
@@ -346,10 +349,14 @@ it("standalone optional peer exclusion preserves the reviewed task and publishes
   const badPage={...page,reviewWire:{...reviewWire,page:{...reviewWire.page,reviews:[reviewWire.page.reviews[0],reviewWire.page.reviews[0]]}}};
   expect(()=>makeP7LocalPreRequest(scope,"issue_standalone_independent",live,[],proof,undefined,undefined,{page:badPage})).toThrow("STANDALONE_TASK_SET");
   expect(()=>makeP7LocalPreRequest(scope,"issue_standalone_pre",live,[],proof,undefined,undefined,{page,independent:[{...independent[0],taskPacketSha256:h("foreign task")}]})).toThrow("STANDALONE_WIRE_SET");
-  expect(await port.publishStandaloneT6PreReviews(live,page)).toEqual({committedCount:1});
-  expect(events).toEqual(["issue_standalone_independent","issue_standalone_pre","publish_standalone_pre"]);
+  const rejected=mode==="foreign task"||mode==="duplicate task"||mode==="unknown acknowledgement";
+  if(rejected)await expect(port.publishStandaloneT6PreReviews(live,page)).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");
+  else expect(await port.publishStandaloneT6PreReviews(live,page)).toEqual({committedCount:publications.length});
+  const delivered=mode!=="all elapsed"&&mode!=="foreign task"&&mode!=="duplicate task";
+  const expectedEvents=["issue_standalone_independent","issue_standalone_pre",...(delivered?["publish_standalone_pre"]:[])];
+  expect(events).toEqual(expectedEvents);
   await expect(port.publishStandaloneT6PreReviews(live,page)).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");
-  expect(events).toHaveLength(3);
+  expect(events).toEqual(expectedEvents);
  }finally{await Promise.all(servers.map(x=>x.close()));rmSync(dir,{recursive:true,force:true});}
 });
 
