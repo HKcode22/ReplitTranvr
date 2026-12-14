@@ -166,7 +166,14 @@ export async function reserveP5DetachedFuturePostV0083OnePhysicalGet(
  pool:Pick<Pool,"connect">,input:P5DetachedFuturePostV0083ReviewInput
 ):Promise<P5ActualV0083PostReserved>{
  const read=await readP5DetachedFuturePostV0083ReviewedCall(input);
- return reserveP5FuturePostV0083ReviewedCall(pool,read,true);
+ const receipt=await reserveP5FuturePostV0083ReviewedCall(pool,read,true);
+ // Only a positively acknowledged reservation can enter the original
+ // custody hooks. No serializable/caller-manufactured receipt or replay.
+ const {p,f,route,routeRetentionNotAfterUtc}=read(receipt.reservedAtUtc);
+ const bound=Object.freeze(receipt);
+ detachedCustody.set(bound,Object.freeze({scope:Object.freeze({...route,...p}),
+  frame:Object.freeze({...f,reservedSha256:receipt.reservationSha256}),routeRetentionNotAfterUtc}));
+ return bound;
 }
 
 async function reserveP5FuturePostV0083ReviewedCall(
@@ -236,13 +243,42 @@ async function reserveP5FuturePostV0083ReviewedCall(
  * the signed one-shot receipt and original's reservation marker instead.
  * An independent postcommit FIDS original readback must follow. No separate V0084 schema required.
  */
+type P5PhysicalCustodyScope=P5FuturePostPhysicalGeometry&Pick<P5ReviewedFuturePostOneGet,
+ "manifestSha256"|"requestSha256"|"githubRunId"|"reviewedProviderContractSha256">;
+type P5PhysicalCustodyFrame=ReturnType<typeof verifyP5FuturePostPhysicalGeometry>&{reservedSha256:string};
+const detachedCustody=new WeakMap<P5ActualV0083PostReserved,Readonly<{scope:P5PhysicalCustodyScope;
+ frame:P5PhysicalCustodyFrame;routeRetentionNotAfterUtc:string}>>();
+function requireDetachedCustody(receipt:P5ActualV0083PostReserved){
+ const b=detachedCustody.get(receipt);
+ if(!b)throw Error("REFUSED_P5_FUTURE_POST_V0083_DETACHED_COMMITTED_RESERVATION_REQUIRED");
+ return b;
+}
 export async function verifyP5FuturePostOriginalBeforeCommit(
  db:Pick<PoolClient,"query">,p:P5ReviewedFuturePostOneGet,
  reservation:P5ActualV0083PostReserved,
  source:FidsQueryObservation,rows:PopulationRow[],
  facts:{durableAvailableAt:Date;normalizedInsertedRows:number}
 ):Promise<void>{
- const f=verifyP5FuturePostReviewedFrame(p);
+ return verifyP5PhysicalPostOriginalBeforeCommit(db,p,verifyP5FuturePostReviewedFrame(p),reservation,source,rows,facts);
+}
+/** Same existing source writer checks, using only the real detached
+ * committed reservation's exact geometry. No old PRE access or labels. */
+export async function verifyP5DetachedFuturePostOriginalBeforeCommit(
+ db:Pick<PoolClient,"query">,reservation:P5ActualV0083PostReserved,
+ source:FidsQueryObservation,rows:PopulationRow[],
+ facts:{durableAvailableAt:Date;normalizedInsertedRows:number}
+):Promise<void>{
+ const b=requireDetachedCustody(reservation);
+ if(!(facts.durableAvailableAt instanceof Date)||!Number.isFinite(facts.durableAvailableAt.getTime())||
+    facts.durableAvailableAt.getTime()>=Date.parse(b.routeRetentionNotAfterUtc))
+  fail("DETACHED_ORIGINAL_ROUTE_RETENTION");
+ return verifyP5PhysicalPostOriginalBeforeCommit(db,b.scope,b.frame,reservation,source,rows,facts);
+}
+async function verifyP5PhysicalPostOriginalBeforeCommit(
+ db:Pick<PoolClient,"query">,p:P5PhysicalCustodyScope,f:P5PhysicalCustodyFrame,
+ reservation:P5ActualV0083PostReserved,source:FidsQueryObservation,rows:PopulationRow[],
+ facts:{durableAvailableAt:Date;normalizedInsertedRows:number}
+):Promise<void>{
  const raw=source.rawPayload as Record<string,unknown>|null;
  const evidence=raw?.originalDecodedEntityBodyEvidence as
   Record<string,unknown>|undefined;
@@ -292,7 +328,21 @@ export async function verifyP5FuturePostOriginalAfterCommit(
  sourceQueryId:string,expectedResponseSha256:string,
  expectedMembers:number
 ){
- const f=verifyP5FuturePostReviewedFrame(p);
+ return verifyP5PhysicalPostOriginalAfterCommit(pool,p,verifyP5FuturePostReviewedFrame(p),reservation,sourceQueryId,expectedResponseSha256,expectedMembers);
+}
+export async function verifyP5DetachedFuturePostOriginalAfterCommit(
+ pool:Pick<Pool,"connect">,reservation:P5ActualV0083PostReserved,
+ sourceQueryId:string,expectedResponseSha256:string,expectedMembers:number
+){
+ const b=requireDetachedCustody(reservation);
+ return verifyP5PhysicalPostOriginalAfterCommit(pool,b.scope,b.frame,reservation,sourceQueryId,expectedResponseSha256,expectedMembers,b.routeRetentionNotAfterUtc);
+}
+async function verifyP5PhysicalPostOriginalAfterCommit(
+ pool:Pick<Pool,"connect">,p:P5PhysicalCustodyScope,f:P5PhysicalCustodyFrame,
+ reservation:P5ActualV0083PostReserved,
+ sourceQueryId:string,expectedResponseSha256:string,expectedMembers:number,
+ routeRetentionNotAfterUtc?:string
+){
  if(!/^[a-f0-9-]{36}$/.test(sourceQueryId)||!H.test(expectedResponseSha256)||
     !Number.isSafeInteger(expectedMembers)||expectedMembers<0||
     reservation.reservationSha256!==f.reservedSha256)
@@ -305,8 +355,9 @@ export async function verifyP5FuturePostOriginalAfterCommit(
    "(SELECT COUNT(*)::int FROM clean.flight_population fp"+
    " WHERE fp.population_query_id=q.population_query_id"+
    " AND fp.batch_id=$2) AS members"+
-   " FROM clean.fids_query_response q WHERE q.population_query_id=$1",
-   [sourceQueryId,f.reservedSha256]);
+   " FROM clean.fids_query_response q WHERE q.population_query_id=$1"+
+   (routeRetentionNotAfterUtc===undefined?"":" AND clock_timestamp() < $3::timestamptz"),
+   routeRetentionNotAfterUtc===undefined?[sourceQueryId,f.reservedSha256]:[sourceQueryId,f.reservedSha256,routeRetentionNotAfterUtc]);
   const row=q.rows[0],raw=row?.raw_payload;
   if(q.rowCount!==1||row.id!==sourceQueryId||
      row.response_hash!==expectedResponseSha256||
@@ -586,7 +637,7 @@ async function readP5DetachedFuturePostV0083ReviewedCall(input:P5DetachedFutureP
    reviewedCategoryBudgetSha256:r.reviewedCategoryBudgetSha256,
    reviewedRequestContextSha256:sha(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",
     requestSha256:route.requestSha256,detachedReviewSha256:createHash("sha256").update(p6DetachedPhysicalPostReviewPreimage(r)).digest("hex"),githubRunId}))};
-  return {p,f};
+  return {p,f,route,routeRetentionNotAfterUtc:r.routeRetentionNotAfterUtc};
  };
 }
 
