@@ -67,16 +67,26 @@ async function readLockedPrivatePacketDependencies(c,review,observedAt){
 // are returned. The V0083 outcome table has no study-day FK, so keep its
 // manifest-wide denominator explicitly unattributed; never infer day
 // closure from a zero or silently ignore a missing relation or source join.
+// Count irreversible SOURCE reservations independently of dispatch windows;
+// elapsed time or absent original binding cannot prove terminal HTTP outcome.
+// Study OUTCOME reservation counts remain unattributed, not unsettled counts.
 // This path is not scheduled, does not authorize deletion, and must not be
 // commissioned during live collection merely to obtain a report.
 async function readLockedConsumerDependencies(c,review){
  await c.query("LOCK TABLE clean.phase5_fids_allowed_query_v39, clean.phase5_fids_original_binding_v39, "+
-  "clean.phase5_cd_pre_task_v39, clean.phase5_other_rest_reviewed_call_v39 IN SHARE MODE NOWAIT");
+  "clean.phase5_fids_physical_attempt_v39, clean.phase5_cd_pre_task_v39, "+
+  "clean.phase5_other_rest_reviewed_call_v39, clean.phase5_other_rest_physical_reservation_v39 IN SHARE MODE NOWAIT");
  const row=checkedDependencyCounts(exactlyOne(await c.query(
   "WITH task_scope AS MATERIALIZED (SELECT t.state,q.run_day_index FROM clean.phase5_cd_pre_task_v39 t "+
   "LEFT JOIN clean.phase5_fids_original_binding_v39 b ON b.population_query_id::text=t.source_population_query_id AND b.manifest_sha256=t.manifest_sha256 "+
   "LEFT JOIN clean.phase5_fids_allowed_query_v39 q ON q.query_digest=b.query_digest AND q.manifest_sha256=t.manifest_sha256 "+
-  "WHERE t.manifest_sha256=$1 AND t.state IN ('READY','CLAIMED','WRITE_STARTED_UNKNOWN','QUARANTINED')) "+
+  "WHERE t.manifest_sha256=$1 AND t.state IN ('READY','CLAIMED','WRITE_STARTED_UNKNOWN','QUARANTINED')), "+
+  "source_scope AS MATERIALIZED (SELECT q.query_digest,q.last_reserved_attempt,a.reservation_sha256,a.manifest_sha256 AS attempt_manifest, "+
+  "b.population_query_id,b.manifest_sha256 AS binding_manifest,b.query_digest AS binding_query "+
+  "FROM clean.phase5_fids_allowed_query_v39 q "+
+  "LEFT JOIN clean.phase5_fids_physical_attempt_v39 a ON a.query_digest=q.query_digest "+
+  "LEFT JOIN clean.phase5_fids_original_binding_v39 b ON b.reservation_sha256=a.reservation_sha256 "+
+  "WHERE q.manifest_sha256=$1 AND q.run_day_index=$2) "+
   "SELECT (SELECT count(*)::int FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.run_day_index=$2 "+
   "AND q.state<>'STOPPED' AND q.hard_latest_dispatch_utc>$3::timestamptz) AS source_windows_after_closure, "+
   "(SELECT count(*)::int FROM task_scope WHERE run_day_index=$2 AND state<>'QUARANTINED') AS target_nonterminal_pre, "+
@@ -84,13 +94,26 @@ async function readLockedConsumerDependencies(c,review){
   "(SELECT count(*)::int FROM task_scope WHERE run_day_index=$2 AND state='QUARANTINED') AS target_quarantined_pre, "+
   "(SELECT count(*)::int FROM task_scope WHERE run_day_index IS NULL AND state='QUARANTINED') AS unattributed_quarantined_pre, "+
   "(SELECT count(*)::int FROM clean.phase5_other_rest_reviewed_call_v39 WHERE manifest_sha256=$1 "+
-  "AND rest_category='OUTCOME_REST_UNIT_BUDGET' AND hard_latest_dispatch_utc>$3::timestamptz) AS study_outcome_windows_after_closure",
+  "AND rest_category='OUTCOME_REST_UNIT_BUDGET' AND hard_latest_dispatch_utc>$3::timestamptz) AS study_outcome_windows_after_closure, "+
+  "(SELECT count(*)::int FROM source_scope WHERE reservation_sha256 IS NOT NULL) AS target_source_reservations, "+
+  "(SELECT count(*)::int FROM source_scope WHERE reservation_sha256 IS NOT NULL AND population_query_id IS NOT NULL) AS target_source_bound_reservations, "+
+  "(SELECT count(*)::int FROM source_scope WHERE reservation_sha256 IS NOT NULL AND population_query_id IS NULL) AS target_source_unbound_reservations, "+
+  "(SELECT count(*)::int FROM source_scope WHERE (last_reserved_attempt=1)<>(reservation_sha256 IS NOT NULL) "+
+  "OR (reservation_sha256 IS NOT NULL AND attempt_manifest IS DISTINCT FROM $1) "+
+  "OR (population_query_id IS NOT NULL AND (binding_manifest IS DISTINCT FROM $1 OR binding_query IS DISTINCT FROM query_digest))) AS target_source_ledger_drift, "+
+  "(SELECT count(*)::int FROM clean.phase5_other_rest_physical_reservation_v39 WHERE manifest_sha256=$1 "+
+  "AND rest_category='OUTCOME_REST_UNIT_BUDGET') AS study_outcome_reservations",
   [review.manifestSha256,review.runDayIndex,review.accessNotAfterUtc]),"ADVANCE_CONSUMER_CENSUS_INVALID"),
   ["source_windows_after_closure","target_nonterminal_pre","unattributed_nonterminal_pre","target_quarantined_pre",
-   "unattributed_quarantined_pre","study_outcome_windows_after_closure"]);
+   "unattributed_quarantined_pre","study_outcome_windows_after_closure","target_source_reservations",
+   "target_source_bound_reservations","target_source_unbound_reservations","target_source_ledger_drift","study_outcome_reservations"]);
+ if(row.target_source_ledger_drift!==0||row.target_source_bound_reservations+row.target_source_unbound_reservations!==row.target_source_reservations)
+  hold("ADVANCE_SOURCE_RESERVATION_LEDGER_DRIFT");
  return Object.freeze({sourceWindowsAfterClosure:row.source_windows_after_closure,targetNonterminalPre:row.target_nonterminal_pre,
   unattributedNonterminalPre:row.unattributed_nonterminal_pre,targetQuarantinedPre:row.target_quarantined_pre,
   unattributedQuarantinedPre:row.unattributed_quarantined_pre,studyOutcomeWindowsAfterClosure:row.study_outcome_windows_after_closure,
+  targetSourceReservations:row.target_source_reservations,targetSourceBoundReservations:row.target_source_bound_reservations,
+  targetSourceUnboundReservations:row.target_source_unbound_reservations,studyOutcomeReservations:row.study_outcome_reservations,
   postDayAttributionVerifiedHere:false,externalJobDrainVerifiedHere:false});
 }
 export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){

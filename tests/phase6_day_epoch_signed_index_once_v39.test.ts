@@ -478,7 +478,9 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
      expect(sql).toContain("LEFT JOIN clean.phase5_fids_original_binding_v39");
      expect(sql).toContain("run_day_index IS NULL");
      return rows([{source_windows_after_closure:0,target_nonterminal_pre:1,unattributed_nonterminal_pre:2,
-      target_quarantined_pre:3,unattributed_quarantined_pre:4,study_outcome_windows_after_closure:mode==="badConsumerCensus"?-1:5}]);
+      target_quarantined_pre:3,unattributed_quarantined_pre:4,study_outcome_windows_after_closure:mode==="badConsumerCensus"?-1:5,
+      target_source_reservations:4,target_source_bound_reservations:1,target_source_unbound_reservations:mode==="badReservationConservation"?2:3,
+      target_source_ledger_drift:mode==="ledgerDrift"?1:0,study_outcome_reservations:mode==="badOutcomeReservations"?-1:2}]);
     }
     if(sql==="SELECT clock_timestamp() now"){clockReads++;
      return rows([{now:new Date(mode==="late"&&clockReads===2?expire:mode==="backward"&&clockReads===2?"2026-11-14T03:59:59.999Z":mode==="urgent"&&clockReads===2?"2026-11-14T04:50:00.001Z":valid)}]);}
@@ -499,6 +501,7 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
   const dependencyReview=await reviewP6ClosedEpochMetadataUnderExpiryFence(consumers.c,{...request,includeConsumerCensus:true});
   expect(dependencyReview.databaseConsumerCensus).toEqual({sourceWindowsAfterClosure:0,targetNonterminalPre:1,
    unattributedNonterminalPre:2,targetQuarantinedPre:3,unattributedQuarantinedPre:4,studyOutcomeWindowsAfterClosure:5,
+   targetSourceReservations:4,targetSourceBoundReservations:1,targetSourceUnboundReservations:3,studyOutcomeReservations:2,
    postDayAttributionVerifiedHere:false,externalJobDrainVerifiedHere:false});
   expect(dependencyReview.actualLockedDependencyClosureVerifiedHere).toBe(false);
   expect(dependencyReview.physicalDeletionAuthorizedHere).toBe(false);
@@ -509,6 +512,13 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
   const malformedConsumer=db("badConsumerCensus");
   await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(malformedConsumer.c,{...request,includeConsumerCensus:true})).rejects.toThrow("ADVANCE_DEPENDENCY_CENSUS_INVALID");
   expect(malformedConsumer.calls.at(-1)).toBe("ROLLBACK");
+  for(const mode of ["ledgerDrift","badReservationConservation","badOutcomeReservations"]){
+   const broken=db(mode);
+   await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(broken.c,{...request,includeConsumerCensus:true}))
+    .rejects.toThrow(mode==="badOutcomeReservations"?"ADVANCE_DEPENDENCY_CENSUS_INVALID":"ADVANCE_SOURCE_RESERVATION_LEDGER_DRIFT");
+   expect(broken.calls.at(-1)).toBe("ROLLBACK");
+   expect(broken.calls.some(x=>/^DELETE |^INSERT |^UPDATE |^COMMIT$/.test(x))).toBe(false);
+  }
   for(const mode of ["sharedBusy","expiryBusy","foreignManifest","stop","lockBusy","missingClaim","extra","wrongWire","foreignRow","foreignPacket","badPacketCensus","missingPacketCensus","late","backward","lostBegin","lostRollback"]){
    const d=db(mode);await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(d.c,request)).rejects.toThrow();
    expect(d.calls.filter(x=>x==="ROLLBACK")).toHaveLength(1);

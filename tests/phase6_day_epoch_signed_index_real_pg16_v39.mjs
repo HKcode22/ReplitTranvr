@@ -692,7 +692,8 @@ try{
    ])await dbOwner.query(readFileSync("migrations/staged/"+migration,"utf8"));
    const emptyConsumers={sourceWindowsAfterClosure:0,targetNonterminalPre:0,
     unattributedNonterminalPre:0,targetQuarantinedPre:0,unattributedQuarantinedPre:0,
-    studyOutcomeWindowsAfterClosure:0,postDayAttributionVerifiedHere:false,
+    studyOutcomeWindowsAfterClosure:0,targetSourceReservations:0,targetSourceBoundReservations:0,
+    targetSourceUnboundReservations:0,studyOutcomeReservations:0,postDayAttributionVerifiedHere:false,
     externalJobDrainVerifiedHere:false};
    const censusRequest={...request,includeConsumerCensus:true};
    assert.deepEqual((await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest)).databaseConsumerCensus,emptyConsumers);
@@ -716,6 +717,14 @@ try{
     [six("b"),manifest,chargeDay,dispatch,latest,rights,six("c"),six("d"),six("6")]);
    const actual=await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest);
    assert.deepEqual(actual.databaseConsumerCensus,{...emptyConsumers,sourceWindowsAfterClosure:1,unattributedNonterminalPre:1,studyOutcomeWindowsAfterClosure:1});
+   // Disposable-only deliberately inconsistent flag: actual physical ledger
+   // is still empty. The locked review must refuse rather than certify closure.
+   await dbOwner.query("UPDATE clean.phase5_fids_allowed_query_v39 SET last_reserved_attempt=1 WHERE query_digest=$1",[six("a")]);
+   try{
+    await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest),/ADVANCE_SOURCE_RESERVATION_LEDGER_DRIFT/);
+   }finally{
+    await dbOwner.query("UPDATE clean.phase5_fids_allowed_query_v39 SET last_reserved_attempt=0 WHERE query_digest=$1",[six("a")]);
+   }
    assert.equal(actual.actualLockedDependencyClosureVerifiedHere,false);
    assert.equal(actual.physicalDeletionAuthorizedHere,false);
    assert.deepEqual(await counts(),before);
