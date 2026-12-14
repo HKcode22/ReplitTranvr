@@ -16,7 +16,8 @@
  * get their outcome saved the way the v1 resolution job saved it.
  */
 import { and, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
-import { db } from "../../db";
+import { db, pool } from "../../db";
+import type { PoolClient } from "pg";
 import { monitoredFlights, riskScoreHistory, type MonitoredFlight } from "@shared/schema";
 import { scoreFlightRisk, hoursUntilDepartureAt, type RiskScoreResult } from "./riskScorer";
 import { getHistoricalOtp, type HistoricalOtpResult } from "./historicalOtp";
@@ -31,6 +32,14 @@ const RESOLUTION_EVERY_MS = 6 * 60 * MINUTE;
 let started = false;
 let cycleRunning = false;
 let capNotedFor = "";
+let startPromise: Promise<boolean> | null = null;
+let schedulerLease: PoolClient | null = null;
+
+// Autoscale and the standalone runner can both start this module. A PostgreSQL
+// session advisory lock keeps the existing scheduler single-owner without
+// creating a table, changing schema, or granting table privileges.
+const TRACKER_LOCK_NAMESPACE = 1_415_073_850;
+const TRACKER_LOCK_ID = 39;
 
 // The flight number's recent history costs 6 units, so it is read once per
 // flight and kept for the flight's later scores (lost on restart).
@@ -271,24 +280,91 @@ export async function missingTrackingAccess(): Promise<string[]> {
   return missing;
 }
 
-/** Starts tracking when TRAVNR_TRACKING=on; does nothing otherwise. */
-export function startFlightTracking(): void {
+async function acquireTrackerLease(): Promise<PoolClient | null> {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(
+      "SELECT pg_try_advisory_lock($1::int, $2::int) AS acquired",
+      [TRACKER_LOCK_NAMESPACE, TRACKER_LOCK_ID],
+    );
+    if (result.rows[0]?.acquired === true) return client;
+    client.release();
+    return null;
+  } catch (err) {
+    client.release();
+    throw err;
+  }
+}
+
+async function releaseTrackerLease(client: PoolClient): Promise<void> {
+  try {
+    await client.query(
+      "SELECT pg_advisory_unlock($1::int, $2::int)",
+      [TRACKER_LOCK_NAMESPACE, TRACKER_LOCK_ID],
+    );
+  } finally {
+    client.release();
+  }
+}
+
+/** Runs one existing scoring/resolution cycle only while holding the singleton lease. */
+export async function runTrackingOnce(): Promise<boolean> {
+  if (!trackingEnabled()) return false;
+  const lease = await acquireTrackerLease();
+  if (!lease) return false;
+  try {
+    const missing = await missingTrackingAccess();
+    if (missing.length) {
+      throw new Error(`tracking database access missing: ${missing.join(", ")}`);
+    }
+    await runTrackingCycle();
+    await runTrackedResolution();
+    return true;
+  } finally {
+    await releaseTrackerLease(lease);
+  }
+}
+
+/** Starts the existing scheduler only when enabled and holding its DB lease. */
+export function startFlightTracking(): Promise<boolean> {
   const cfg = trackingConfig();
-  if (!cfg.enabled || started) return;
-  started = true;
-  missingTrackingAccess()
-    .then((missing) => {
-      if (missing.length === 0) return startTrackingTimers(cfg);
-      started = false;
-      console.error(
-        `[tracking] not started: the database login can't use ${missing.join(", ")}. ` +
-          "Run: npx tsx ml/disruption-model/grant_tracking_access.ts --apply (as the database owner), then restart.",
-      );
-    })
-    .catch((err) => {
-      started = false;
-      console.error("[tracking] not started: couldn't check database access:", err?.message || err);
-    });
+  if (!trackingEnabled() || started) return Promise.resolve(started);
+  if (startPromise) return startPromise;
+
+  startPromise = (async () => {
+    const lease = await acquireTrackerLease();
+    if (!lease) {
+      console.log("[tracking] scheduler already owned by another process");
+      return false;
+    }
+    try {
+      const missing = await missingTrackingAccess();
+      if (missing.length) {
+        await releaseTrackerLease(lease);
+        console.error(`[tracking] not started: database access missing ${missing.join(", ")}`);
+        return false;
+      }
+      schedulerLease = lease;
+      started = true;
+      startTrackingTimers(cfg);
+      return true;
+    } catch (err) {
+      await releaseTrackerLease(lease).catch(() => {});
+      throw err;
+    }
+  })().catch((err: any) => {
+    started = false;
+    if (schedulerLease) {
+      const lease = schedulerLease;
+      schedulerLease = null;
+      void releaseTrackerLease(lease).catch(() => {});
+    }
+    console.error("[tracking] not started:", err?.message || err);
+    return false;
+  }).finally(() => {
+    startPromise = null;
+  });
+  return startPromise;
 }
 
 function startTrackingTimers(cfg: ReturnType<typeof trackingConfig>): void {
@@ -302,5 +378,15 @@ function startTrackingTimers(cfg: ReturnType<typeof trackingConfig>): void {
 }
 
 export function trackingEnabled(): boolean {
-  return trackingConfig().enabled;
+  if (!trackingConfig().enabled) return false;
+  // The published deployment stays inert until the owner has separately
+  // reviewed and approved paid tracker activation. This protects against a
+  // pre-existing TRAVNR_TRACKING value unexpectedly starting calls on publish.
+  if (
+    process.env.V39_WORKSPACE_RUNTIME_OWNER_MODE === "replit-published-deployment" &&
+    process.env.TRAVNR_TRACKING_PUBLISHED_APPROVED !== "1"
+  ) {
+    return false;
+  }
+  return true;
 }

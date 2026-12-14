@@ -453,7 +453,12 @@ export default function AgencyDashboardPage() {
       if (data?.existingFlight) {
         toast({ title: "Traveler added to existing monitored flight" });
       } else {
-        toast({ title: "Flight added", description: "Monitoring is now active." });
+        toast({
+          title: "Flight added",
+          description: data?.trackingEnabled
+            ? "Monitoring is active."
+            : "Automated tracking is currently paused.",
+        });
       }
     },
     onError: (err: any) => {

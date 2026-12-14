@@ -18,8 +18,7 @@
 import { aerodataboxUsageToday } from "../../server/lib/disruption/aerodataboxLimiter";
 import {
   missingTrackingAccess,
-  runTrackedResolution,
-  runTrackingCycle,
+  runTrackingOnce,
   startFlightTracking,
   trackingEnabled,
 } from "../../server/lib/disruption/tracker";
@@ -40,13 +39,20 @@ async function main() {
     process.exit(1);
   }
   if (process.argv.includes("--once")) {
-    await runTrackingCycle();
-    await runTrackedResolution();
+    const acquired = await runTrackingOnce();
+    if (!acquired) {
+      console.log("Tracking cycle skipped: disabled or another process owns the scheduler lock.");
+      process.exit(0);
+    }
     const u = aerodataboxUsageToday();
     console.log(`Done: ${u.calls} AeroDataBox calls, ${u.units} units this run.`);
     process.exit(0);
   }
-  startFlightTracking();
+  const started = await startFlightTracking();
+  if (!started) {
+    console.log("Tracking scheduler not started: disabled or another process owns the scheduler lock.");
+    process.exit(0);
+  }
 }
 
 main().catch((err) => {

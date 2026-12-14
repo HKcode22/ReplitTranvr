@@ -1652,7 +1652,8 @@ async function destroyOtherSessionsForUser(
 
 export async function registerRoutes(
   httpServer: Server,
-  app: Express
+  app: Express,
+  options: { createSessionTableIfMissing?: boolean } = {},
 ): Promise<Server> {
   // Express 5 types req.params/req.query values as string | string[].
   // Helper: return the first string value for a param/query key (string coercion).
@@ -1668,7 +1669,7 @@ export async function registerRoutes(
       store: new PgSession({
         pool: pool as any,
         tableName: "sessions",
-        createTableIfMissing: true,
+        createTableIfMissing: options.createSessionTableIfMissing ?? true,
       }),
       secret: process.env.SESSION_SECRET!,
       resave: false,
@@ -9758,40 +9759,34 @@ export async function registerRoutes(
         //   console.error("[agency-flights-create] initial score failed:", err?.message || err),
         // );
         //
-        // Flight tracking (TRAVNR_TRACKING=on, lib/disruption/tracker.ts) adds
-        // the flight and scores it; it sends no emails. Off, the v1 path above
-        // stays shut.
+        // The tracker scheduler owns all scores so its existing window
+        // de-duplication and daily unit budget apply. Adding a flight itself
+        // never makes a provider request.
         const tracking = await import("./lib/disruption/tracker");
-        if (tracking.trackingEnabled()) {
-          const [created] = await db
-            .insert(tMonitoredFlights)
-            .values({
-              agencyId: agency.id,
-              flightNumber: flightNumberCompact,
-              carrierIata,
-              departureDate: parsed.data.departureDate,
-              departureTime: parsed.data.departureTime || null,
-              originIata: parsed.data.originIata.toUpperCase(),
-              destinationIata: parsed.data.destinationIata.toUpperCase(),
-            })
-            .returning();
-          await db.insert(tFlightTravelers).values({
-            monitoredFlightId: created.id,
+        const [created] = await db
+          .insert(tMonitoredFlights)
+          .values({
             agencyId: agency.id,
-            travelerName: parsed.data.travelerName,
-            travelerEmail: travelerEmailNorm,
-            travelerPhone: parsed.data.travelerPhone || null,
-          });
-          // A first score so the dashboard shows one; tracking scores it again
-          // 24, 6, 2, 1 and 0.5 hours before departure.
-          tracking.trackScore(created).catch((err: any) =>
-            console.error("[agency-flights-create] first score failed:", err?.message || err),
-          );
-          return res.status(200).json({ added: true, existingFlight: false, flight: created });
-        }
-        return res.status(503).json({
-          error:
-            "Adding monitored flights is temporarily disabled while we migrate to AeroDataBox webhooks. Existing flights remain viewable.",
+            flightNumber: flightNumberCompact,
+            carrierIata,
+            departureDate: parsed.data.departureDate,
+            departureTime: parsed.data.departureTime || null,
+            originIata: parsed.data.originIata.toUpperCase(),
+            destinationIata: parsed.data.destinationIata.toUpperCase(),
+          })
+          .returning();
+        await db.insert(tFlightTravelers).values({
+          monitoredFlightId: created.id,
+          agencyId: agency.id,
+          travelerName: parsed.data.travelerName,
+          travelerEmail: travelerEmailNorm,
+          travelerPhone: parsed.data.travelerPhone || null,
+        });
+        return res.status(200).json({
+          added: true,
+          existingFlight: false,
+          trackingEnabled: tracking.trackingEnabled(),
+          flight: created,
         });
       } catch (err: any) {
         console.error("[agency-flights-create] error:", err);

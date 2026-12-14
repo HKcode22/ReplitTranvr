@@ -4,6 +4,10 @@ import express, {
   type NextFunction,
 } from "express";
 import { createServer } from "node:http";
+import { registerRoutes } from "./routes";
+import { serveStatic } from "./static";
+import { isAgencyWebsiteRequestAllowed } from "./lib/disruption/agencyWebsiteRoutePolicy";
+import { startFlightTracking } from "./lib/disruption/tracker";
 import {P5_EXPIRY_RECEIVER_PATH,createP5ExpiryReceiverPairHandler} from "./lib/disruption/phase5ExpiryReceiverTransport_v39";
 import {loadP5ExpiryReceiverPair} from "./lib/disruption/phase5ExpirySealedHandoff_v39";
 import {subscribePrepaidStageTimingV39} from "./lib/disruption/phase2gPrepaidStageTelemetry_v39";
@@ -125,6 +129,7 @@ catch{console.error("P5_EXPIRY_RECEIVER_CONFIG_HOLD_DISABLED");}
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
+const httpServer = createServer(app);
 
 const prepaidPath =
   /^\/api\/v1\/webhooks\/aerodatabox\/[^/]+\/prepaid\/[^/]+\/?$/;
@@ -173,7 +178,8 @@ app.use((req, res, next) => {
       gate4AdditiveEnabled &&
       req.method === "POST" &&
       gate4PrebindAlertPathV39(req.path)
-    );
+    ) ||
+    isAgencyWebsiteRequestAllowed(req.method, req.path);
 
   if (!allowed) {
     res.status(404).json({ error: "Not found" });
@@ -237,6 +243,20 @@ registerWorkspaceRuntimeHealthV39(app, {
   gate4AlertIngressRegistered: gate4AdditiveEnabled,
 });
 
+// The normal application route module owns the existing agency session,
+// authentication, tenant filtering, CSRF and flight handlers. The callback
+// server's allowlist above remains the outer boundary; all unrelated routes
+// registered by that module are still rejected before reaching it.
+await registerRoutes(httpServer, app, {
+  // The adopted production baseline already contains public.sessions. Do not
+  // let this restricted runtime create or migrate database objects at boot.
+  createSessionTableIfMissing: false,
+});
+
+// Serve the existing agency SPA only after APIs and the callback health route
+// have been registered. The outer allowlist admits only its pages and assets.
+serveStatic(app);
+
 app.use((
   error: Error,
   _req: Request,
@@ -266,7 +286,13 @@ async function startCallbackOnlyV39():Promise<void>{
     const opened=await openGate4PrebindAdditiveStoreV39(gate4Config);
     gate4DurableStore=opened.store;
   }
-  createServer(app).listen(
+  // The existing tracker owns the existing schedule and daily unit budget.
+  // It remains opt-in and also requires the separate published-runtime
+  // approval gate; no provider call is made while the gate is absent.
+  void startFlightTracking().catch(() => {
+    console.error("TRACKING_STARTUP_HOLD");
+  });
+  httpServer.listen(
     { port, host: "0.0.0.0" },
     () => {
       console.log("V39_CALLBACK_ONLY_SERVER_LISTENING");
