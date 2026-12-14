@@ -45,6 +45,7 @@ jobs:
           node --test tests/phase5b_retention_recovery_owner_v39.test.mjs
           node --check scripts/v39_phase6_private_epoch_retention_owner_v39.mjs
           node --test tests/phase6_closed_epoch_retirement_v39.test.mjs
+          node --test tests/phase5b_conditional_review_timing_preview_v39.test.mjs
           echo 'UV020_STRUCTURAL_OFFLINE_TESTS_PASS' >> "$GITHUB_STEP_SUMMARY"
 
   real-restricted-postgres16-signed-day-index:
