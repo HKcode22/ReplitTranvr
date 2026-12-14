@@ -59,6 +59,7 @@ function fixture(){
  }
  const observe=async (e,opts)=>{
   assert.equal(opts.storedCapacityProfile,true);
+  assert.equal(opts.deferChildHistoryToDispatcher,true);
   assert.equal(e.V39_PHASE6_PROCESS_ARMED,"0");
   assert.equal(env.V39_PHASE6_PROCESS_ARMED,"1");
   return planned;
@@ -160,6 +161,22 @@ test("W063/F010: final duplicate census fills existing capacity from complete si
   const bad=f.mock({children});
   const held=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan(patch),fetchImpl:bad.fetchImpl});
   assert.equal(held.status,"HOLD_PRE_DISPATCH_NO_POST");assert.equal(bad.posts.length,0);
+ }
+});
+test("W063/H063 S025/S038: final complete history reconciles deferred roster and exact overlap capacity",async()=>{
+ const f=fixture(),inputs=Array.from({length:12},(_,i)=>({...f.inputs[0],run_day_index:i<8?"1":"2",query_digest:(i+16).toString(16).padStart(64,"0")}));
+ const plan=patch=>Object.defineProperty({...f.planned,candidateCount:12,studyDayCount:2,eligibleDueDayCount:2,eligibleDueSignedBeforeChildHistory:12,eligibleDueUnsubmitted:null,alreadySubmittedGitHubChildren:null,deferredDueCount:0,childHistoryDeferredToDispatcher:true,completeGHChildRunHistoryConsulted:false,...patch},"privateStoredChildInputProposals",{value:inputs});
+ const children=[...inputs.slice(8).map((p,i)=>f.run(100+i,"completed","P5 SOURCE "+p.query_digest,"success")),...Array.from({length:23},(_,i)=>f.run(200+i,"queued","P5 SOURCE "+H("9")))];
+ const m=f.mock({children});
+ const out=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan({}),fetchImpl:m.fetchImpl});
+ assert.equal(out.acknowledgedGithubChildCount,1);assert.equal(out.inFlightCap,24);assert.equal(out.eligibleDueDayCount,1);assert.equal(out.eligibleDueUnsubmitted,8);assert.equal(out.alreadySubmittedGitHubChildren,4);assert.equal(out.childHistoryReconciledAtDispatcher,true);
+ assert.equal(m.calls.filter(([method,url])=>method==="GET"&&url.includes("phase5-one-signed-day-source-child-dispatch.yml/runs")).length,1);
+ const overlap=f.mock({children:children.slice(4)});
+ const both=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan({}),fetchImpl:overlap.fetchImpl});
+ assert.equal(both.inFlightCap,48);assert.equal(both.acknowledgedGithubChildCount,8);assert.equal(both.eligibleDueDayCount,2);
+ for(const patch of [{eligibleDueSignedBeforeChildHistory:11},{eligibleDueUnsubmitted:12},{completeGHChildRunHistoryConsulted:true},{deferredDueCount:1}]){
+  const bad=f.mock();const held=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan(patch),fetchImpl:bad.fetchImpl});
+  assert.equal(held.status,"HOLD_PRE_DISPATCH_NO_POST");assert.equal(bad.calls.length,0);
  }
 });
 test("W063/H063 F003/F010/F016: exact D18/D19 signed plan overlap requires 48 prearms at 90m, not a new paid slot",()=>{

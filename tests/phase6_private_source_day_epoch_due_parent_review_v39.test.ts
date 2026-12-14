@@ -150,6 +150,15 @@ describe("Phase5 original SOURCE parent: signed day epoch and actual DB due meta
   expect((legacy as any).privateChildProposals).toHaveLength(4);
   expect(legacy.redactedSummary.deferredDueCount).toBe(9);
  });
+ it("S025/S038 W063: deferred history retains exact private roster without certifying unsubmitted work",()=>{
+  const f=fixture(4),r=reviewP6PrivateDaySourceDueParentNoDispatch({...f.input(),history:null,storedCapacityProfile:true,deferChildHistoryToDispatcher:true});
+  expect(r.redactedSummary).toMatchObject({candidateCount:13,eligibleDueSignedBeforeChildHistory:13,eligibleDueUnsubmitted:null,alreadySubmittedGitHubChildren:null,childHistoryDeferredToDispatcher:true,deferredDueCount:0,phase6PaidGo:false});
+  expect((r as any).privateChildProposals.map((p:any)=>p.queryDigestSha256)).toContain(f.secrets.q1);
+  expect(JSON.stringify(r)).not.toContain(f.secrets.q1);
+  expect(()=>reviewP6PrivateDaySourceDueParentNoDispatch({...f.input(),history:null})).toThrow("INCOMPLETE_OR_UNREVIEWED_GH_CHILD_HISTORY");
+  expect(()=>reviewP6PrivateDaySourceDueParentNoDispatch({...f.input(),history:null,deferChildHistoryToDispatcher:true})).toThrow("INVALID_DEFERRED_CHILD_HISTORY_SCOPE");
+  expect(()=>reviewP6PrivateDaySourceDueParentNoDispatch({...f.input(),storedCapacityProfile:true,deferChildHistoryToDispatcher:true})).toThrow("INVALID_DEFERRED_CHILD_HISTORY_SCOPE");
+ });
  it("stored prearm admits 90m ahead without changing the signed request clock or original cutoff",()=>{
   const f=fixture();f.history.total_count=0;f.history.workflow_runs=[];
   const early=reviewP6PrivateDaySourceDueParentNoDispatch({...f.input(),storedCapacityProfile:true});

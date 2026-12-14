@@ -98,14 +98,15 @@ export interface ReviewedPrivateSourceIntent{
 
 export function reviewP6PrivateDaySourceDueParentNoDispatch({
  days,sourceObserver,history,expectedManifestSha256,
- expectedMainSha,storedCapacityProfile=false
+ expectedMainSha,storedCapacityProfile=false,deferChildHistoryToDispatcher=false
 }:{
  days:readonly PrivateReviewedDay[];
  sourceObserver:ExistingSourceObserver;
- history:P5CompleteGithubWorkflowHistory;
+ history:P5CompleteGithubWorkflowHistory|null;
  expectedManifestSha256:string;
  expectedMainSha:string;
  storedCapacityProfile?:boolean;
+ deferChildHistoryToDispatcher?:boolean;
 }){
  if(!Array.isArray(days)||days.length<1||days.length>2||
     !SHA.test(expectedManifestSha256??"")||
@@ -122,13 +123,18 @@ export function reviewP6PrivateDaySourceDueParentNoDispatch({
     sourceObserver.candidates.length>700)
   hold("NOT_ORIGINAL_LIVE_SOURCE_METADATA_OR_UNBOUNDED_DAY_SET");
  const now=time(sourceObserver.checkedAtDatabaseUtc);
- if(!history||!Number.isSafeInteger(history.total_count)||
+ // The internal stored dispatcher performs the mandatory complete child
+ // census at final dispatch. Null is explicitly unreconciled, never an
+ // invented empty authenticated history or authorization.
+ if(deferChildHistoryToDispatcher===true){
+  if(!storedCapacityProfile||history!==null)hold("INVALID_DEFERRED_CHILD_HISTORY_SCOPE");
+ }else if(!history||!Number.isSafeInteger(history.total_count)||
     history.total_count<0||history.total_count>P5_COMPLETE_HISTORY_MAX||
     !Array.isArray(history.workflow_runs)||
     history.workflow_runs.length!==history.total_count)
   hold("INCOMPLETE_OR_UNREVIEWED_GH_CHILD_HISTORY");
  const seenGithubIds=new Set<number>(),alreadySubmitted=new Set<string>();
- for(const run of history.workflow_runs){
+ for(const run of history?.workflow_runs??[]){
   if(!run||!Number.isSafeInteger(run.id)||run.id<1||
      seenGithubIds.has(run.id)||
      !["queued","in_progress","completed","pending","waiting","requested"].includes(run.status)||
@@ -295,10 +301,11 @@ export function reviewP6PrivateDaySourceDueParentNoDispatch({
   sourceRegistryCount,
   observedActualSourceQueueQueries:queue.size,
   signedQueriesNotVisibleInBoundedQueueWindow:notInQueueWindow,
-  alreadySubmittedGitHubChildren:alreadyDispatched,
+  alreadySubmittedGitHubChildren:deferChildHistoryToDispatcher?null:alreadyDispatched,
   missedOrStoppedCensored:missedOrStopped,
   notYetDueOrPrearmed:notYetDue,
-  eligibleDueUnsubmitted:activeDue,
+  eligibleDueUnsubmitted:deferChildHistoryToDispatcher?null:activeDue,
+  ...(deferChildHistoryToDispatcher?{childHistoryDeferredToDispatcher:true,eligibleDueSignedBeforeChildHistory:activeDue}:{}),
   // Count only exact signed, due, unsubmitted candidates, BEFORE the
   // eight-child slice. The selected prefix can contain only one day
   // despite a genuinely live second-day queue behind it.

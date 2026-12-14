@@ -294,6 +294,15 @@ describe("stored parent rolling days (no external calls)",()=>{
   expect(JSON.stringify(out)).not.toContain(digest);
   expect(out.githubDispatches).toBe(0);
  });
+ it("S025/S038: internal dispatcher plans signed due inputs without preliminary history I/O",async()=>{
+  const f=stored();let reads=0;
+  const options={readSource:async()=>f.scan,readDays:async()=>({days:[f.day],unavailableDayIndices:[]}),readHistory:async()=>{reads++;throw Error("PRELIMINARY_HISTORY_MUST_NOT_RUN");}};
+  const out=await runP6RealPrivateSourceParentReadOnly(f.env,{...options,storedCapacityProfile:true,deferChildHistoryToDispatcher:true});
+  expect(reads).toBe(0);
+  expect(out).toMatchObject({candidateCount:1,eligibleDueSignedBeforeChildHistory:1,eligibleDueUnsubmitted:null,alreadySubmittedGitHubChildren:null,completeGHChildRunHistoryConsulted:false,childHistoryDeferredToDispatcher:true,githubDispatches:0});
+  expect(out.privateStoredChildInputProposals[0].query_digest).toBe(digest);
+  await expect(runP6RealPrivateSourceParentReadOnly(f.env,{...options,deferChildHistoryToDispatcher:true})).rejects.toThrow("DEFERRED_CHILD_HISTORY_REQUIRES_STORED_CAPACITY_PROFILE");
+ });
  it("one missing review defers its own day but preserves the valid other day",async()=>{
   const f=stored();
   const missing={...f.scan.candidates[0],runDayIndex:2,queryDigestSha256:H("unavailable day2")};
