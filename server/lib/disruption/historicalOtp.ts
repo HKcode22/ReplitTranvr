@@ -1,5 +1,6 @@
 import { aerodataboxFetch } from "./aerodataboxLimiter";
 import { statusName, timeMs } from "./trainedModel/aircraftDay";
+import { taxiOutMinutes } from "./trainedModel/taxiOut";
 
 export interface HistoricalOtpResult {
   flightNumber: string;
@@ -81,12 +82,19 @@ export interface HistorySummary {
   avgDelayMinutes: number;
   /** flights with no outcome yet (not departed, or no times) */
   skipped: number;
+  /** flights timed from the gate (revised time) */
+  gateTimed: number;
+  /** flights timed from takeoff, less the airport's usual taxi-out */
+  runwayTimed: number;
 }
 
 /**
  * Counts the way training does: each flight that was cancelled, or that left,
  * counts once; on time means not cancelled and left under 15 minutes late.
- * Departure delay = actual departure (revised, else runway) minus scheduled.
+ * Departure delay is measured at the gate, as in training: the revised
+ * (actual gate) time minus scheduled. When only the takeoff (runway) time is
+ * known, the origin's usual taxi-out is taken off it first; without that, a
+ * flight that left the gate on time at JFK would count as about 24 minutes late.
  */
 export function summarizeHistory(entries: any[]): HistorySummary {
   let total = 0;
@@ -94,6 +102,8 @@ export function summarizeHistory(entries: any[]): HistorySummary {
   let delaySum = 0;
   let delayCount = 0;
   let skipped = 0;
+  let gateTimed = 0;
+  let runwayTimed = 0;
   const seen = new Set<string>();
   for (const entry of entries) {
     if (!entry || typeof entry !== "object") { skipped += 1; continue; }
@@ -107,7 +117,11 @@ export function summarizeHistory(entries: any[]): HistorySummary {
       total += 1;
       continue;
     }
-    const actual = timeMs(dep.revisedTime) ?? timeMs(dep.runwayTime);
+    const gate = timeMs(dep.revisedTime);
+    const runway = timeMs(dep.runwayTime);
+    let actual: number | null = null;
+    if (gate !== null) { actual = gate; gateTimed += 1; }
+    else if (runway !== null) { actual = runway - taxiOutMinutes(dep.airport?.iata) * 60_000; runwayTimed += 1; }
     if (sched === null || actual === null) { skipped += 1; continue; }
     const delay = (actual - sched) / 60_000;
     total += 1;
@@ -119,6 +133,8 @@ export function summarizeHistory(entries: any[]): HistorySummary {
     onTime,
     avgDelayMinutes: delayCount > 0 ? Math.round(delaySum / delayCount) : 0,
     skipped,
+    gateTimed,
+    runwayTimed,
   };
 }
 
@@ -225,7 +241,9 @@ export async function getHistoricalOtp(
 
     const summary = summarizeHistory(entries);
     console.log(
-      `[historicalOtp] ${normalized} ${from} to ${to}: entries=${entries.length} with_outcome=${summary.total} no_outcome=${summary.skipped}`,
+      `[historicalOtp] ${normalized} ${from} to ${to}: entries=${entries.length} with_outcome=${summary.total} no_outcome=${summary.skipped}` +
+        ` gate_times=${summary.gateTimed} takeoff_times=${summary.runwayTimed}` +
+        ` origins=${[...new Set(entries.map((e: any) => e?.departure?.airport?.iata ?? "?"))].join(",")}`,
     );
 
     if (summary.total === 0) {

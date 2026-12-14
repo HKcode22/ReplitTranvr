@@ -63,6 +63,20 @@ describe("summarizeHistory", () => {
   });
 });
 
+describe("takeoff times", () => {
+  it("takes the airport's usual taxi-out off a takeoff time, since delay is measured at the gate", () => {
+    const jfk = leg("2026-12-01", "Arrived", null, "JFK");
+    (jfk.departure as any).runwayTime = { utc: "2026-12-01 13:30Z" }; // 30 min after scheduled, JFK taxi-out is 24
+    const late = leg("2026-12-02", "Arrived", null, "JFK");
+    (late.departure as any).runwayTime = { utc: "2026-12-02 14:00Z" }; // 60 min, so 36 at the gate
+    const s = summarizeHistory([jfk, late, leg("2026-12-03", "Arrived", 3)]);
+    expect(s.total).toBe(3);
+    expect(s.onTime).toBe(2);
+    expect(s.runwayTimed).toBe(2);
+    expect(s.gateTimed).toBe(1);
+  });
+});
+
 describe("unit counting", () => {
   it("counts a date-range history call as 6 units and a day lookup as 3", () => {
     expect(aerodataboxUnitsFor("https://aerodatabox.p.rapidapi.com/flights/number/AA100/2026-11-30/2026-12-13")).toBe(6);

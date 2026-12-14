@@ -225,6 +225,18 @@ brings back the scoring part, and only when `TRAVNR_TRACKING=on`:
   in `DATABASE_URL`. Replit's workspace and published app use separate
   databases, so run it for each one that tracks.
 
+- Replit's "Start application" workflow and the published app run the
+  callback-only server (`server/phase2gCallbackOnly.ts`), which never loads
+  `server/index.ts`, its routes or the tracker, so `TRAVNR_TRACKING=on` does
+  nothing there. `ml/disruption-model/run_tracking.ts` runs just the tracker
+  beside it (no web server, port or boot migrations):
+  `TRAVNR_TRACKING=on npx tsx ml/disruption-model/run_tracking.ts --once` for
+  one check, or without `--once` to keep going every 5 minutes. It scores
+  flights already in `monitored_flights`; adding flights through the app needs
+  the full app server, which the callback-only setup doesn't run. The
+  published build is pinned to a reviewed commit and refuses changed server
+  code, so tracking there needs a change to that setup.
+
 ### Recent history (historicalOtp.ts)
 The flight number's record over the 14 days before the flight, from
 AeroDataBox's flight history range (`/flights/number/{n}/{from}/{to}`, 6
