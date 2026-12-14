@@ -17,7 +17,7 @@ function db(mode='ok'){
  const calls=[];let receipt;
  const c={query:async(sql,params)=>{calls.push({sql,params});const rows=(r)=>({rowCount:r.length,rows:r});
  if(sql.startsWith('SELECT current_database'))return rows([{db:'neondb',actor:'neondb_owner',login:'neondb_owner',ro:'off',pid:101,locked:mode!=='noFence'}]);
- if(sql.startsWith('SELECT enabled'))return rows([{enabled:mode==='live'}]);
+ if(sql.startsWith('SELECT enabled'))return rows([{enabled:mode==='unknownAuth'?null:['live','revokedLive','multipleAuth'].includes(mode),revoked_at_utc:mode==='revokedLive'?new Date(now):null,enabled_count:mode==='multipleAuth'?2:['live','revokedLive'].includes(mode)?1:0}]);
  if(sql.startsWith('SELECT pg_backend_pid()'))return rows([{pid:101,now:new Date(now)}]);
  if(sql.includes('AS inventory_sha256'))return rows([{n:3,foreign_n:0,earliest:new Date(proof.packetPhysicalNotAfterUtc),inventory_sha256:mode==='inventoryDrift'?'0'.repeat(64):proof.packetInventorySha256}]);
  if(sql.startsWith('DELETE FROM phase6_private.signed_run_day_index'))return {rowCount:mode==='short'?1:2,rows:[]};
@@ -41,7 +41,9 @@ for(const [name,change,reason] of [
  ['stale evidence',a=>({...a,finalClosureWire:wire({...proof,reviewedAtUtc:'2035-01-01T01:07:00.000Z'})}),'CLOSURE_CLOCK']
 ])test(name,async()=>{const d=db();await assert.rejects(retireLockedClosedIndexEpoch(d.c,change(args),result),new RegExp(reason));assert.equal(deletes(d).length,0);});
 for(const [name,mode,r,reason] of [
- ['live auth','live',result,'AUTH_NOT_STOPPED'],
+ ['revoked enabled authority','revokedLive',result,'AUTHORITY_STATE_DRIFT'],
+ ['multiple enabled authorities','multipleAuth',result,'AUTHORITY_STATE_DRIFT'],
+ ['unknown authority state','unknownAuth',result,'AUTHORITY_STATE_DRIFT'],
  ['missing transaction fence','noFence',result,'FENCE_NOT_HELD'],
  ['packet inventory count drift','ok',{...result,privatePacketCensus:{...census,packetCount:1,retainedPacketCount:1}},'PACKET_CENSUS'],
  ['packet digest drift','inventoryDrift',result,'PACKET_INVENTORY_DRIFT'],
@@ -51,7 +53,25 @@ for(const [name,mode,r,reason] of [
  ['short delete','short',result,'DELETE_COUNT'],
  ['claim lost','claimLost',result,'TRANSACTION_READBACK'],
  ['deadline reached','late',result,'FINAL_CLOCK']
-])test(name,async()=>{const d=db(mode);await assert.rejects(retireLockedClosedIndexEpoch(d.c,args,r),new RegExp(reason));assert.equal(inserts(d).length,0);if(['live','ok'].includes(mode))assert.equal(deletes(d).length,0);});
+])test(name,async()=>{const d=db(mode);await assert.rejects(retireLockedClosedIndexEpoch(d.c,args,r),new RegExp(reason));assert.equal(inserts(d).length,0);if(['revokedLive','multipleAuth','unknownAuth','live','ok'].includes(mode))assert.equal(deletes(d).length,0);});
+test('W067 exact signed closed day can retire under unchanged active study authority',async()=>{
+ const d=db('live'),r=await retireLockedClosedIndexEpoch(d.c,args,result);
+ assert.equal(r.receipt.claimPreserved,true);assert.equal(r.receipt.packetDeletes,3);
+ assert.equal(deletes(d).length,2);assert.equal(inserts(d).length,1);
+ assert(d.calls.some(x=>x.sql.includes('FOR SHARE NOWAIT')&&x.params?.[0]===manifest));
+ assert(!d.calls.some(x=>/^UPDATE|^ALTER|^GRANT|^REVOKE/.test(x.sql)));
+ assert(!deletes(d).some(x=>x.sql.includes('signed_run_day_epoch_claim')));
+});
+test('W067 active authority never bypasses unresolved target or unattributed consumers',async()=>{
+ for(const field of ['sourceWindowsAfterClosure','targetNonterminalPre','unattributedNonterminalPre','targetQuarantinedPre','unattributedQuarantinedPre','studyOutcomeWindowsAfterClosure','targetSourceUnboundReservations','studyOutcomeReservations']){
+  const d=db('live');
+  await assert.rejects(retireLockedClosedIndexEpoch(d.c,args,{...result,databaseConsumerCensus:{...consumers,[field]:1}}),/CONSUMERS_REMAIN/);
+  assert.equal(deletes(d).length,0);assert.equal(inserts(d).length,0);
+ }
+ for(const a of [{...args,finalClosureWire:wire({...proof,allAffectedJobsTerminal:false})},{...args,finalClosureWire:wire({...proof,packetEarlyRetirementApproved:false})},{...args,finalClosureWire:{...args.finalClosureWire,signatureBase64:Buffer.alloc(64).toString('base64')}}]){
+  const d=db('live');await assert.rejects(retireLockedClosedIndexEpoch(d.c,a,result),/CLOSURE_/);assert.equal(deletes(d).length,0);
+ }
+});
 function readDb(receipt,{pid=202,missing=false,claim=1,late=false}={}){const calls=[];return {calls,c:{query:async(sql,params)=>{calls.push(sql);const rows=r=>({rowCount:r.length,rows:r});if(sql.startsWith('BEGIN')||sql==='COMMIT'||sql==='ROLLBACK'||sql.startsWith('SET LOCAL'))return rows([]);if(sql.startsWith('SELECT current_database'))return rows([{db:'neondb',actor:'neondb_owner',login:'neondb_owner',pid,ro:'on'}]);if(sql.startsWith('SELECT value'))return rows(missing?[]:[{value:JSON.stringify(receipt)}]);if(sql.startsWith('SELECT (SELECT count'))return rows([{revisions:0,claims:claim,packets:0}]);if(sql==='SELECT clock_timestamp() now')return rows([{now:new Date(late?plan.physicalNotAfterUtc:now)}]);throw Error(sql);}}};}
 test('separate read-only connection confirms aggregate receipt and actual closed index, not backup erasure',async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt);const actual=await readClosedIndexRetirementReceipt(r.c,w);assert.equal(actual.committedAggregateReceiptFound,true);assert.equal(actual.independentConnectionVerified,true);assert.equal(actual.backupOrPitrVerified,false);assert.equal(actual.committedBeforePhysicalDeadlineVerified,true);assert.equal(r.calls.at(-1),'COMMIT');});
 for(const [name,opts,reason] of [['same backend',{pid:101},'READER_IDENTITY'],['missing receipt',{missing:true},'RECEIPT_MISSING'],['claim gone',{claim:0},'COMMITTED_READBACK']])test(name,async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt,opts);await assert.rejects(readClosedIndexRetirementReceipt(r.c,w),new RegExp(reason));assert.equal(r.calls.at(-1),'ROLLBACK');});

@@ -68,8 +68,15 @@ export async function retireLockedClosedIndexEpoch(c,args,result){
  verifyCensus(result,plan,args?.finalClosureWire?.review?.packetCount);
  const fence=row(await c.query(locksSql,[P,I,C,...consumers]),'FENCE_NOT_HELD');
  if(fence.db!=='neondb'||fence.actor!=='neondb_owner'||fence.login!==fence.actor||fence.ro!=='off'||!Number.isSafeInteger(fence.pid)||fence.pid<=0||fence.locked!==true)HOLD('FENCE_NOT_HELD');
- const auth=row(await c.query('SELECT enabled FROM clean.adb_phase6_authorization WHERE singleton_key AND manifest_sha256=$1 FOR SHARE NOWAIT',[plan.manifestSha256]),'AUTH_NOT_STOPPED');
- if(auth.enabled!==false)HOLD('AUTH_NOT_STOPPED');
+ // The exact closed DAY, not the whole active study, is the retirement
+ // scope. The caller holds all existing consumer and private-inventory
+ // locks plus the STOP and expiry fences. verifyCensus above still refuses
+ // any target/nonattributed dependency, and the independent final closure
+ // and exact inventory are checked below before DELETE. Preserve the
+ // singleton authorization row unchanged and never reopen the day claim.
+ const auth=row(await c.query('SELECT enabled,revoked_at_utc,(SELECT count(*)::int FROM clean.adb_phase6_authorization WHERE enabled) AS enabled_count FROM clean.adb_phase6_authorization WHERE singleton_key AND manifest_sha256=$1 FOR SHARE NOWAIT',[plan.manifestSha256]),'AUTHORITY_STATE_DRIFT');
+ if(typeof auth.enabled!=='boolean'||auth.enabled_count!==Number(auth.enabled)||
+    (auth.enabled&&auth.revoked_at_utc!==null))HOLD('AUTHORITY_STATE_DRIFT');
  const clock=row(await c.query('SELECT pg_backend_pid() pid,clock_timestamp() now'),'DB_CLOCK');
  const now=instant(clock.now);
  if(clock.pid!==fence.pid||now<result.observedDbClockUtc)HOLD('DB_CLOCK');

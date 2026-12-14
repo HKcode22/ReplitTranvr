@@ -356,7 +356,7 @@ async function main(){
    }
    // Open the separate owner reader before mutation. Existing transaction
    // rechecks STOP, signed plan, exact locked inventory, final independent
-   // closure, actual clocks and disabled authorization before DELETE.
+   // closure, actual clocks and exact unchanged singleton authorization before DELETE.
    reader=new pg.Client({connectionString,connectionTimeoutMillis:8000,query_timeout:40000,application_name:"p6_private_expiry_owner_readback"});
    await reader.connect();assertMain();
    const result=await applyP6ClosedEpochRetirementUnderExpiryFence(c,reader,args);
