@@ -231,7 +231,7 @@ test("UV021 W/H and S traceability: no lost historical F/T links or orphaned cau
  for(const [id,files] of Object.entries(additionalCausalTestPaths)){
   assert.ok(files.length,id+" missing test paths");
   for(const path of files){
-   if(/^https:\/\/github\\.com\/HKcode22\/TravnrClockRelay\/blob\/[a-f0-9]{40}\/(?:isolated\/)?[A-Za-z0-9_.-]+\\.test\\.mjs$/.test(path))continue;
+   if(/^https:\/\/github\.com\/HKcode22\/TravnrClockRelay\/blob\/[a-f0-9]{40}\/(?:isolated\/)?[A-Za-z0-9_.-]+\.test\.mjs$/.test(path))continue;
    assert.ok(existsSync(new URL("../"+path,import.meta.url)),id+" missing "+path);
   }
  }
