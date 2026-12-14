@@ -257,6 +257,37 @@ describe("Phase5 V0083 paid POST DB port — real SQL paths but NEVER provider i
   expect(commands.some(x=>/FROM clean.adb_phase6_authorization/.test(x))).toBe(false);
   expect(commands.some(x=>/FROM clean.phase5_fids_seven_rest_release_v39/.test(x))).toBe(false);
  });
+ it("W068: both POST write actors quarantine uncertain transactions and never replay immutable writes",async()=>{
+  const {prepareP5FuturePostV0083ReviewedCall}=await import("../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39");
+  for(const actor of ["review","reserve"] as const){
+   for(const fault of ["BEGIN","BEGIN_ROLLBACK","WRITE","WRITE_ROLLBACK","COMMIT","NONE"]){
+    const commands:string[]=[],released:boolean[]=[];
+    const p=approved();
+    const db={query:async(sql:string)=>{
+     commands.push(sql);
+     if(sql.startsWith("BEGIN")&&fault.startsWith("BEGIN"))throw Error("BEGIN_ACK_LOST");
+     if(sql==="ROLLBACK"&&fault.endsWith("ROLLBACK"))throw Error("ROLLBACK_ACK_LOST");
+     if(sql==="COMMIT"&&fault==="COMMIT")throw Error("COMMIT_ACK_LOST");
+     if(sql.startsWith("SELECT current_database()")||sql.startsWith("SELECT current_user"))
+      return {rowCount:1,rows:[{role:actor==="review"?"phase5_other_rest_review_prod_20261108":"phase5_other_rest_reserve_prod_20261108",db:"neondb",ro:"off",now}]};
+     if(sql.startsWith("INSERT INTO clean.phase5_other_rest_reviewed_call_v39")||sql.startsWith("SELECT clean.reserve_phase5_other_rest_once_v39")){
+      if(fault.startsWith("WRITE"))throw Error("WRITE_FAILED");
+      return {rowCount:1,rows:[{reserved_at:now}]};
+     }
+     return {rowCount:0,rows:[]};
+    },release:(discard:boolean)=>released.push(discard)};
+    const pool={connect:async()=>db};
+    const call=actor==="review"?prepareP5FuturePostV0083ReviewedCall(pool as any,p):reserveP5FuturePostV0083OnePhysicalGet(pool as any,p);
+    if(fault==="NONE")await expect(call).resolves.toBeDefined();
+    else await expect(call).rejects.toThrow(fault.endsWith("ROLLBACK")?"WRITE_ROLLBACK_UNACKNOWLEDGED_NO_REPLAY":fault==="COMMIT"?"WRITE_COMMIT_UNACKNOWLEDGED_NO_REPLAY":fault==="BEGIN"?"BEGIN_ACK_LOST":"WRITE_FAILED");
+    const writes=commands.filter(s=>s.startsWith("INSERT INTO clean.phase5_other_rest_reviewed_call_v39")||s.startsWith("SELECT clean.reserve_phase5_other_rest_once_v39"));
+    expect(writes).toHaveLength(fault.startsWith("BEGIN")?0:1);
+    expect(commands.filter(s=>s==="COMMIT")).toHaveLength(fault==="COMMIT"||fault==="NONE"?1:0);
+    expect(commands.filter(s=>s==="ROLLBACK")).toHaveLength(fault==="COMMIT"||fault==="NONE"?0:1);
+    expect(released).toEqual([fault==="COMMIT"||fault.endsWith("ROLLBACK")]);
+   }
+  }
+ });
  it("checks original and all normalized members again AFTER their COMMIT",async()=>{
   const p=approved(),res=reservation(p);
   const id="11111111-2222-4333-8444-555555555555";

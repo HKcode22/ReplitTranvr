@@ -182,18 +182,39 @@ export async function reserveP5DetachedFuturePostV0083OnePhysicalGet(
  return bound;
 }
 
+/** Both existing independent POST write actors use one bounded transaction.
+ * Lost BEGIN acknowledgement still needs cleanup. Lost COMMIT is an
+ * unknown immutable write: discard the client, return no authority, never
+ * retry or attempt a fallback reservation. A failed ROLLBACK must not
+ * return an uncertain session to the pool. */
+async function withP5PostSerializableWrite<T>(pool:Pick<Pool,"connect">,run:(db:PoolClient)=>Promise<T>):Promise<T>{
+ const db=await pool.connect();
+ let discard=false,commitAttempted=false;
+ try{
+  await db.query("BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE READ WRITE");
+  await db.query("SET LOCAL statement_timeout='12000ms'");
+  await db.query("SET LOCAL lock_timeout='2000ms'");
+  const result=await run(db);
+  commitAttempted=true;
+  try{await db.query("COMMIT");}
+  catch{discard=true;return fail("WRITE_COMMIT_UNACKNOWLEDGED_NO_REPLAY");}
+  return result;
+ }catch(e){
+  if(!commitAttempted){
+   try{await db.query("ROLLBACK");}
+   catch{discard=true;return fail("WRITE_ROLLBACK_UNACKNOWLEDGED_NO_REPLAY");}
+  }
+  throw e;
+ }finally{db.release(discard);}
+}
+
 async function reserveP5FuturePostV0083ReviewedCall(
  pool:Pick<Pool,"connect">,
  readReviewedCall:(actualDbClockUtc:string)=>{p:P5FuturePostReviewedCallFields;f:ReturnType<typeof verifyP5FuturePostPhysicalGeometry>},
  detachedContextBound:boolean
 ):Promise<P5ActualV0083PostReserved>{
  if(!pool||typeof pool.connect!=="function")fail("NO_RESTRICTED_RESERVE_POOL");
- const db:PoolClient=await pool.connect();let tx=false;
- try{
-  await db.query("BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE READ WRITE");
-  tx=true;
-  await db.query("SET LOCAL statement_timeout='12000ms'");
-  await db.query("SET LOCAL lock_timeout='2000ms'");
+ return withP5PostSerializableWrite(pool,async db=>{
   const session=await db.query(
    "SELECT current_user AS role,session_user AS login,"+
    "current_database() AS db,clock_timestamp() AS now,"+
@@ -222,9 +243,8 @@ async function reserveP5FuturePostV0083ReviewedCall(
   const clock=sqlClock(reserved.rows[0].reserved_at);
   if(detachedContextBound&&(Date.parse(clock)<now||Date.parse(clock)>f.end))
    fail("DETACHED_RESERVATION_CLOCK_DRIFT");
-  await db.query("COMMIT");tx=false;
-  // Confirmed COMMIT is required before a reservation receipt is returned.
-  // Unknown COMMIT has no receipt and no retry or alternate legacy call.
+  // The shared transaction returns this receipt only after an
+  // acknowledged COMMIT. Unknown COMMIT never enters capture custody.
   return{
    schema:"v39.phase5.v0083.future-post-physical-reservation.v1",
    reservationSha256:reservedSha256,requestSha256:p.requestSha256,
@@ -236,10 +256,7 @@ async function reserveP5FuturePostV0083ReviewedCall(
    phase5ScientificFreezeGrantedByThisCode:false,
    phase6PaidGoGrantedByThisCode:false
   };
- }catch(e){
-  if(tx)await db.query("ROLLBACK").catch(()=>{});
-  throw e;
- }finally{db.release();}
+ });
 }
 
 /**
@@ -651,12 +668,7 @@ async function insertP5FuturePostV0083ReviewedCall(pool:Pick<Pool,"connect">,
  readReviewedCall:(actualDbClockUtc:string)=>{p:P5FuturePostReviewedCallFields;f:ReturnType<typeof verifyP5FuturePostPhysicalGeometry>}):Promise<P5FuturePostReviewedCallResult>{
  if(!pool||typeof pool.connect!=="function")
   fail("NO_INDEPENDENT_OTHER_REST_REVIEW_POOL");
- const db=await pool.connect();let tx=false;
- try{
-  await db.query("BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE READ WRITE");
-  tx=true;
-  await db.query("SET LOCAL statement_timeout='12000ms'");
-  await db.query("SET LOCAL lock_timeout='2000ms'");
+ return withP5PostSerializableWrite(pool,async db=>{
   const session=await db.query(
    "SELECT current_database() AS db,current_user AS role,"+
    " current_setting('transaction_read_only') AS ro,"+
@@ -686,18 +698,14 @@ async function insertP5FuturePostV0083ReviewedCall(pool:Pick<Pool,"connect">,
     p.reviewedRequestContextSha256,p.reviewedCategoryBudgetSha256]);
   if(ins.rowCount!==1)
    fail("V0083_IMMUTABLE_REVIEWED_CALL_NOT_INSERTED");
-  await db.query("COMMIT");tx=false;
   // Duplicate attempts cannot replace this immutable reviewed-call primary
-  // key. A successful COMMIT is enough for the INSERT-only REVIEW role;
+  // key. The shared transaction requires acknowledged COMMIT before returning;
   // the RESERVE function performs the next independent verification.
   return{
    status:"ONE_REAL_GITHUB_FUTURE_POST_CALL_PREPARED_NO_GET",
    requestSha256:p.requestSha256,physicalReservations:0,providerCalls:0
   };
- }catch(e){
-  if(tx)await db.query("ROLLBACK").catch(()=>{});
-  throw e;
- }finally{db.release();}
+ });
 }
 
 export async function prepareP5FuturePostV0083ReviewedCall(
