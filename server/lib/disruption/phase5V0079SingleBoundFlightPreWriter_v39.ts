@@ -635,6 +635,9 @@ export async function persistP5V0079SingleBoundFlightPre(
  if(!pool||typeof pool.connect!=="function")hold("NO_RESTRICTED_PRE_WRITER");
  const c:PoolClient=await pool.connect();
  let beginAttempted=false,commitAttempted=false,commitAcknowledged=false,discard=false,identityLockRefused=false;
+ // This diagnostic records only the actual failed boundary; it is not a
+ // transaction receipt, independent preservation proof or retry authority.
+ let postCommitBoundary:"SNAPSHOT_READBACK"|"PACKET_B_READBACK"|"RESULT_FINALIZATION"="SNAPSHOT_READBACK";
  let preserved:Phase7PreFragmentReceipt|undefined;
  try{
   beginAttempted=true;
@@ -870,7 +873,11 @@ export async function persistP5V0079SingleBoundFlightPre(
     dbTime(checked?.created_at,"POST_COMMIT_CREATED_AT").getTime()>post.getTime()||
     post.getTime()>=cutoff.getTime())
     hold("POST_COMMIT_LATE_OR_UNVERIFIED_QUARANTINE_NO_RETRY");
-  if(preserved&&preserve)await verifyPhase7PreFragmentReadback(preserve.reader,preserve.expectedReaderRole,preserved);
+  if(preserved&&preserve){
+   postCommitBoundary="PACKET_B_READBACK";
+   await verifyPhase7PreFragmentReadback(preserve.reader,preserve.expectedReaderRole,preserved);
+  }
+  postCommitBoundary="RESULT_FINALIZATION";
   const result:P5Stage14SingleFlightPreResult={
    schema:"v39.phase5.stage14.single-bound-flight-pre-writer.v1",
    status:"ONE_SOURCE_BOUND_PROSPECTIVE_PRE_SAVED_NOT_SCIENTIFIC_FREEZE",
@@ -926,7 +933,11 @@ export async function persistP5V0079SingleBoundFlightPre(
     throw new P5Stage14ConfirmedCommitSerializationAbort();
    }
    discard=true;
-   hold("POST_COMMIT_PROOF_MISSING_OR_AMBIGUOUS_QUARANTINE_NO_RETRY");
+   // Preserve the historical terminal HOLD text and existing quarantine
+   // semantics. Never emit the original driver error, SQL or identity.
+   throw Object.assign(new Error("REFUSED_P5_STAGE14_PRE_POST_COMMIT_PROOF_MISSING_OR_AMBIGUOUS_QUARANTINE_NO_RETRY"),{
+    code:commitAcknowledged?"P5_STAGE14_"+postCommitBoundary+"_UNVERIFIED":"P5_STAGE14_COMMIT_ACK_UNCERTAIN"
+   });
   }
   throw e;
  }finally{c.release(discard?true:undefined);}
