@@ -182,7 +182,7 @@ export async function executeP6ConditionalPostProducerTick(plan,publish,isUnavai
   let result;
   try{result=await publish(h);}catch(e){if(!isUnavailable(e))throw e;unavailable++;continue;}
   if(result?.providerCalls!==0||result.paidReservations!==0||result.phase6PaidGo!==false)hold("CONDITIONAL_AUTO_RETURN_SCOPE");
-  if(result.status==="CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO"){verified++;break;}
+  if(result.status==="CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO"){verified++;continue;}
   if(result.status==="CONDITIONAL_POST_PUBLICATION_CENSORED_NO_ELIGIBLE_GROUP"){unavailable++;continue;}
   hold("CONDITIONAL_AUTO_UNKNOWN_RESULT_NO_REPLAY");
  }
