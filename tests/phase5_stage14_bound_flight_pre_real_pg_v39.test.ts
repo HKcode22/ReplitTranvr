@@ -730,6 +730,15 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
   const q2=h("1"),r2=h("0"),qid2="a23e4567-e89b-42d3-a456-426614174001";
   const flight="leg:ci:300";
   const dispatch=new Date(dbNow-15*60_000);
+  const chargeDay=dispatch.toISOString().slice(0,10);
+  // A real PG16 suite can cross the UTC dispatch-date boundary between
+  // the original setup and this later-only fixture. Seed that exact date;
+  // preserve the same-day budget row when both fixtures share a date.
+  await admin.query(
+   "INSERT INTO clean.phase5_fids_utc_charge_budget_v39"+
+   "(manifest_sha256,charge_day_utc,daily_api_ceiling,daily_other_reserved_units)"+
+   " VALUES($1,$2::date,1900,100) ON CONFLICT(manifest_sha256,charge_day_utc) DO NOTHING",
+   [manifest,chargeDay]);
   await admin.query(
    "INSERT INTO clean.phase5_fids_allowed_query_v39"+
    "(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,"+
@@ -744,7 +753,7 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
    "'2027-01-01T04:00','Asia/Singapore','1.15.4','v39',"+
    "$9,$10::date,$11,$12,2,1,'ACTIVE')",
    [q2,manifest,h("4"),h("5"),rights,contract,t,end,dispatch,
-    dispatch.toISOString().slice(0,10),
+    chargeDay,
     new Date(dbNow-10*60_000),new Date(ownCutoff)]);
   if(STAGE29){
    const prearmSha=createHash("sha256").update([
@@ -763,7 +772,7 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
    "observed_selected_at_utc,charged_utc_date)"+
    " VALUES($1,$2,$3,'42363348763',$4,$5::date)",
    [r2,q2,manifest,new Date(dbNow-48*3600_000),
-    dispatch.toISOString().slice(0,10)]);
+    chargeDay]);
   await admin.query(
    "WITH t AS (SELECT clock_timestamp() AS at)"+
    " INSERT INTO clean.fids_query_response"+
