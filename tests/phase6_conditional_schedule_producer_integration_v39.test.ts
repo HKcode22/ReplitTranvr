@@ -4,7 +4,9 @@
  * independently exercise their SQL and real restricted roles.
  */
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
+import * as fidsLimiter from "../server/lib/disruption/aerodataboxLimiter_v3";
+import * as fidsCensus from "../server/lib/disruption/fidsCensus_v3";
 import type {Pool} from "pg";
 import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
 import {readP5SignedConditionalServiceReview,type P5SignedConditionalFeatureReadScope} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
@@ -15,7 +17,7 @@ import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGro
 import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,verifyP5DetachedFuturePostOriginalBeforeCommit,verifyP5DetachedFuturePostOriginalAfterCommit,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
+import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,verifyP5DetachedFuturePostOriginalBeforeCommit,verifyP5DetachedFuturePostOriginalAfterCommit,captureP5ReservedFuturePostOriginal,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -429,6 +431,52 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   expect(postDb.sqls[0].args).toEqual([popId,expectedToken,r.routeRetentionNotAfterUtc]);
   await expect(verifyP5DetachedFuturePostOriginalAfterCommit(custodyRead(true).pool,reservation,popId,response,1)).rejects.toThrow("POST_COMMIT_FIDS_ORIGINAL_OR_MEMBERS_NOT_DURABLE");
   await expect(verifyP5DetachedFuturePostOriginalAfterCommit(postDb.pool,{...reservation},popId,response,1)).rejects.toThrow("DETACHED_COMMITTED_RESERVATION_REQUIRED");
+  // Exercise the actual shared physical capture with mocked provider I/O
+  // and transaction ports. No network, real credentials, or production DB.
+  // The original PRE expired at 13:40; only independently reviewed detached
+  // geometry and the actual committed V0129 reservation reach this path.
+  const sourceClockPool=(clock:string)=>{
+   const sqls:string[]=[];
+   const pool={connect:async()=>({query:async(sql:string)=>{
+    sqls.push(sql);
+    if(sql.startsWith("SELECT current_user role"))return {rowCount:1,rows:[{role:SOURCE,login:LOGIN,db:"neondb",ro:"on",version:160006,replica:false,now:new Date(clock)}]};
+    if(sql.startsWith("SELECT q.population_query_id"))return {rowCount:1,rows:[{id:popId,response_hash:response,source_airport_icao:route.airportIcao,raw_payload:raw,members:1}]};
+    if(/^(BEGIN|SET LOCAL|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
+    throw Error("unexpected SQL");
+   },release:()=>{}})} as unknown as Pick<Pool,"connect">;
+   return {pool,sqls};
+  };
+  let getCount=0,writeCount=0;
+  const limiter=vi.spyOn(fidsLimiter,"fetchFidsAirport").mockImplementation(async(icao,from,to,opts)=>{
+   expect([icao,from,to]).toEqual([route.airportIcao,route.fromLocal,route.toLocal]);
+   expect(opts?.onePhysicalAttemptOnly).toBe(true);
+   expect(await opts!.budgetOwner!.reserve("outcome",2,1)).toBe(expectedToken);
+   getCount++;return {} as any;
+  });
+  const persistence=vi.spyOn(fidsCensus,"persistFidsObservation").mockImplementation(async(a,b,hook)=>{
+   writeCount++;await hook!(noSql,facts);return 1;
+  });
+  const census=vi.spyOn(fidsCensus,"fetchFidsPopulation").mockImplementation(async(params,deps)=>{
+   expect(params.phase5PostReservationSha256).toBe(expectedToken);
+   expect(params.phase5ConditionalService).toBeUndefined();
+   await deps!.fetchAirport!(params.airportIcao,params.fromLocal,params.toLocal,{direction:"Departure",category:"outcome",strictDepartureList:true,strictArrivalList:false});
+   expect(await deps!.persist!(q,rows)).toBe(1);
+   return {populationQueryId:popId,responseHash:response,persistedPopulationRows:1} as any;
+  });
+  try{
+   const source=sourceClockPool(t("13:57"));
+   await expect(captureP5ReservedFuturePostOriginal(source.pool,{...reservation})).rejects.toThrow("PHYSICAL_CAPTURE_COMMITTED_RESERVATION_REQUIRED_NO_REPLAY");
+   expect(getCount).toBe(0);
+   await expect(captureP5ReservedFuturePostOriginal(source.pool,reservation)).resolves.toMatchObject({populationQueryId:popId,responseHash:response,persistedPopulationRows:1});
+   expect(getCount).toBe(1);expect(writeCount).toBe(1);
+   expect(source.sqls.some(s=>s.startsWith("SELECT current_user role"))).toBe(true);
+   expect(source.sqls.some(s=>s.startsWith("SELECT q.population_query_id"))).toBe(true);
+   await expect(captureP5ReservedFuturePostOriginal(source.pool,reservation)).rejects.toThrow("PHYSICAL_CAPTURE_COMMITTED_RESERVATION_REQUIRED_NO_REPLAY");
+   const expired=await reserveP5DetachedFuturePostV0083OnePhysicalGet(reserveDb(t("13:56")).pool,input);
+   await expect(captureP5ReservedFuturePostOriginal(sourceClockPool(t("14:00")).pool,expired)).rejects.toThrow("DETACHED_DISPATCH_WINDOW_ELAPSED_NO_REPLAY");
+   await expect(captureP5ReservedFuturePostOriginal(source.pool,expired)).rejects.toThrow("PHYSICAL_CAPTURE_COMMITTED_RESERVATION_REQUIRED_NO_REPLAY");
+   expect(getCount).toBe(1);expect(writeCount).toBe(1);
+  }finally{census.mockRestore();persistence.mockRestore();limiter.mockRestore();}
   await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(reservedDb.pool,input)).rejects.toThrow("DUPLICATE_PHYSICAL_GET_NEVER_RETRY");
   for(const scenario of [
    {clock:t("13:56"),value:{...input,wire:{...wire,signatureBase64:Buffer.alloc(64).toString("base64")}},error:"DETACHED_REVIEW_SIGNATURE"},

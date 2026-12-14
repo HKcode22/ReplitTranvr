@@ -16,11 +16,6 @@ import {Pool} from "pg";
 import {readP6CommittedPostOutcomeObservability} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {requirePhase7PostConsumer,consumeCommittedPhase7Post,type Phase7AnyPostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import type {P6ConditionalPostSourceBinding,P6StandaloneT6PostSourceBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
-import {fetchFidsAirport} from
- "../server/lib/disruption/aerodataboxLimiter_v3";
-import {fetchFidsPopulation,persistFidsObservation,
- type FidsCensusParams,type PopulationRow,type FidsQueryObservation}
- from "../server/lib/disruption/fidsCensus_v3";
 import {makeP5Stage28DedicatedRolePool} from
  "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39";
 import {makeP5V0083RestDedicatedRolePool} from
@@ -28,8 +23,7 @@ import {makeP5V0083RestDedicatedRolePool} from
 import {
  auditP5FuturePostActualPriorPre,prepareP5FuturePostV0083ReviewedCall,
  reserveP5FuturePostV0083OnePhysicalGet,
- verifyP5FuturePostOriginalBeforeCommit,
- verifyP5FuturePostOriginalAfterCommit,
+ captureP5ReservedFuturePostOriginal,
  verifyP5FuturePostReviewedFrame,
  type P5ReviewedFuturePostOneGet
 } from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
@@ -173,62 +167,8 @@ export async function runP5SignedFuturePost(
   // This V0083 SERIALIZABLE commit irreversibly spends up to 2 actual API
   // units. Never retry on timeout, ambiguous return, provider 429 or CI.
   const attempt=await reserveP5FuturePostV0083OnePhysicalGet(spender,p);
-  let budgetCalls=0,committedOriginal=false;
-  let postReadback:
-    Awaited<ReturnType<typeof verifyP5FuturePostOriginalAfterCommit>>|null=null;
-  const params:FidsCensusParams={
-   airportIcao:p.airportIcao,fromLocal:p.fromLocal,toLocal:p.toLocal,
-   ianaTimezone:p.airportIanaTimezone,
-   withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,
-   direction:"Departure",
-   serviceWindowStartUtc:new Date(p.plannedSourceFromUtc),
-   serviceWindowEndUtc:new Date(p.plannedSourceToUtc),
-   cutoffUtc:new Date(p.postDispatchEarliestUtc),
-   restCategory:"outcome",
-   batchId:attempt.reservationSha256,
-   phase5PostReservationSha256:attempt.reservationSha256,
-   providerApiVersion:"V39-FUTURE-POST-REVIEWED-SOURCE-V1",
-   fidsProtocolVersion:"P5-FUTURE-POST-V0083-ONE-GET-V1",
-   openapiSha256:p.reviewedProviderContractSha256
-  };
-  const result=await fetchFidsPopulation(params,{
-   fetchAirport:async(icao,from,to,opts)=>{
-    if(icao!==p.airportIcao||from!==p.fromLocal||to!==p.toLocal||
-       opts?.direction!=="Departure"||opts?.category!=="outcome"||
-       opts?.strictDepartureList!==true||opts?.strictArrivalList!==false)
-      hold("PROVIDER_FRAME_CHANGED_FROM_APPROVED_FIDS_QUERY");
-    return fetchFidsAirport(icao,from,to,{
-     ...opts,
-     onePhysicalAttemptOnly:true,
-     budgetOwner:{
-      reserve:async(category,units,physicalAttempt)=>{
-       budgetCalls++;
-       if(budgetCalls!==1||category!=="outcome"||
-          units!==2||physicalAttempt!==1)
-        hold("SECOND_PROVIDER_GET_OR_WRONG_REST_CATEGORY_FORBIDDEN");
-       return attempt.reservationSha256;
-      }
-     }
-    });
-   },
-   persist:async(q:FidsQueryObservation,rows:PopulationRow[])=>{
-    let checked=false;
-    const n=await persistFidsObservation(q,rows,
-      async(client,facts)=>{
-       if(checked)hold("DUPLICATE_ORIGINAL_CUSTODY_HOOK");
-       checked=true;
-       await verifyP5FuturePostOriginalBeforeCommit(
-        client,p,attempt,q,rows,facts);
-      },source as unknown as Pool);
-    if(!checked||n!==rows.length)
-     hold("NO_ATOMIC_POST_ORIGINAL_AND_POPULATION_COMMIT");
-    postReadback=await verifyP5FuturePostOriginalAfterCommit(
-      source,p,attempt,q.populationQueryId,q.responseHash,n);
-    committedOriginal=true;
-    return n;
-   }
-  });
-  if(!result||!committedOriginal||!postReadback)
+  const result=await captureP5ReservedFuturePostOriginal(source,attempt);
+  if(!result)
    return{
     schema:"v39.phase5.github-one-future-post-result.v1" as const,
     status:"ONE_PAID_POST_RESERVED_OR_PROVIDER_UNOBSERVED_NO_RETRY" as const,

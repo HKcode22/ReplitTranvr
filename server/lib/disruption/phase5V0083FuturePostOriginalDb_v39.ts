@@ -11,8 +11,9 @@
 import {createHash} from "node:crypto";
 import type {Pool,PoolClient} from "pg";
 import type {P6ConditionalPhysicalPostRouteProjection,P6DetachedPhysicalPostReview,P6DetachedPhysicalPostReviewPins} from "./phase6ConditionalPostRequestBinding_v39";
-import {persistFidsObservation,type FidsQueryObservation,
+import {fetchFidsPopulation,persistFidsObservation,type FidsCensusParams,type FidsQueryObservation,
  type PopulationRow} from "./fidsCensus_v3";
+import {fetchFidsAirport} from "./aerodataboxLimiter_v3";
 const H=/^[0-9a-f]{64}$/,G=/^[0-9]{5,25}$/,ICAO=/^[A-Z]{4}$/;
 const UTC=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 const fail=(why:string):never=>{throw Error("REFUSED_P5_FUTURE_POST_V0083_"+why);};
@@ -154,8 +155,13 @@ export interface P5ActualV0083PostReserved {
 export async function reserveP5FuturePostV0083OnePhysicalGet(
  pool:Pick<Pool,"connect">,p:P5ReviewedFuturePostOneGet
 ):Promise<P5ActualV0083PostReserved>{
- const f=verifyP5FuturePostReviewedFrame(p);
- return reserveP5FuturePostV0083ReviewedCall(pool,()=>({p,f}),false);
+ // Bind the actual committed receipt to an immutable physical frame. The
+ // capture function cannot accept a caller-constructed reservation or
+ // a later mutation of the reviewed packet.
+ const scope=Object.freeze(structuredClone(p)),f=verifyP5FuturePostReviewedFrame(scope);
+ const receipt=Object.freeze(await reserveP5FuturePostV0083ReviewedCall(pool,()=>({p:scope,f}),false));
+ nativeCaptureCustody.set(receipt,Object.freeze({scope,frame:Object.freeze(f)}));
+ return receipt;
 }
 
 /** Prospective detached reservation; not connected to a live caller. The
@@ -253,6 +259,84 @@ function requireDetachedCustody(receipt:P5ActualV0083PostReserved){
  if(!b)throw Error("REFUSED_P5_FUTURE_POST_V0083_DETACHED_COMMITTED_RESERVATION_REQUIRED");
  return b;
 }
+const nativeCaptureCustody=new WeakMap<P5ActualV0083PostReserved,Readonly<{scope:P5PhysicalCustodyScope;frame:P5PhysicalCustodyFrame}>>();
+const physicalCaptureStarted=new WeakSet<P5ActualV0083PostReserved>();
+
+/** The actual existing physical POST execution path, shared by the legacy
+ * owner and an independently reviewed detached reservation. The only
+ * entry capability is this process's positively acknowledged immutable
+ * V0083/V0129 reservation; no caller-supplied route, PRE, GET, or retry.
+ * Does not admit a new route or confer authority to settle labels.
+ */
+export async function captureP5ReservedFuturePostOriginal(
+ source:Pick<Pool,"connect">,reservation:P5ActualV0083PostReserved
+){
+ const detached=detachedCustody.get(reservation),b=detached??nativeCaptureCustody.get(reservation);
+ if(!b||physicalCaptureStarted.has(reservation)||!source||typeof source.connect!=="function")
+  return fail("PHYSICAL_CAPTURE_COMMITTED_RESERVATION_REQUIRED_NO_REPLAY");
+ // Once attempted, even an unacknowledged provider or DB operation is
+ // terminal for this in-memory reservation. V0083 remains the cross-run fence.
+ physicalCaptureStarted.add(reservation);
+ const p=b.scope,f=b.frame;
+ let budgetCalls=0,committedOriginal=false,fetchStarted=false;
+ let postReadback:Awaited<ReturnType<typeof verifyP5PhysicalPostOriginalAfterCommit>>|null=null;
+ const params:FidsCensusParams={
+  airportIcao:p.airportIcao,fromLocal:p.fromLocal,toLocal:p.toLocal,
+  ianaTimezone:p.airportIanaTimezone,
+  withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,
+  direction:"Departure",
+  serviceWindowStartUtc:new Date(p.plannedSourceFromUtc),serviceWindowEndUtc:new Date(p.plannedSourceToUtc),
+  cutoffUtc:new Date(p.postDispatchEarliestUtc),restCategory:"outcome",
+  batchId:reservation.reservationSha256,phase5PostReservationSha256:reservation.reservationSha256,
+  providerApiVersion:"V39-FUTURE-POST-REVIEWED-SOURCE-V1",fidsProtocolVersion:"P5-FUTURE-POST-V0083-ONE-GET-V1",
+  openapiSha256:p.reviewedProviderContractSha256
+ };
+ const result=await fetchFidsPopulation(params,{
+  fetchAirport:async(icao,from,to,opts)=>{
+   if(fetchStarted||icao!==p.airportIcao||from!==p.fromLocal||to!==p.toLocal||
+      opts?.direction!=="Departure"||opts?.category!=="outcome"||
+      opts?.strictDepartureList!==true||opts?.strictArrivalList!==false)
+    fail("PROVIDER_FRAME_CHANGED_FROM_APPROVED_FIDS_QUERY");
+   fetchStarted=true;
+   return fetchFidsAirport(icao,from,to,{...opts,onePhysicalAttemptOnly:true,
+    budgetOwner:{reserve:async(category,units,physicalAttempt)=>{
+     if(++budgetCalls!==1||category!=="outcome"||units!==2||physicalAttempt!==1)
+      fail("SECOND_PROVIDER_GET_OR_WRONG_REST_CATEGORY_FORBIDDEN");
+     // Detached authority may lapse between SQL reservation and the actual
+     // physical GET. Recheck the actual restricted DB clock at the existing
+     // limiter's irreversible request boundary, without rereading old PRE.
+     if(detached)await readP5ActualPostPre(source,false,async c=>{
+      const x=await c.query("SELECT current_user role,session_user login,current_database() db,"+
+       "current_setting('transaction_read_only') ro,current_setting('server_version_num')::int version,"+
+       "pg_is_in_recovery() replica,clock_timestamp() now"),r=x.rows[0];
+      if(x.rowCount!==1||r?.role!=="phase5_fids_source_prod_20261107"||
+         r.login!=="phase5_p5_source_login_20261108"||r.db!=="neondb"||r.ro!=="on"||
+         Number(r.version)<160000||Number(r.version)>=170000||r.replica!==false)
+       fail("DETACHED_DISPATCH_RESTRICTED_CLOCK_REQUIRED");
+      const now=Date.parse(sqlClock(r.now));
+      if(now<Date.parse(reservation.reservedAtUtc)||now<f.start||now>f.end||
+         now>=Date.parse(detached.routeRetentionNotAfterUtc))fail("DETACHED_DISPATCH_WINDOW_ELAPSED_NO_REPLAY");
+     });
+     return reservation.reservationSha256;
+    }}});
+  },
+  persist:async(q:FidsQueryObservation,rows:PopulationRow[])=>{
+   if(!fetchStarted||budgetCalls!==1||committedOriginal)fail("ORIGINAL_CUSTODY_WITHOUT_EXACT_PHYSICAL_ATTEMPT");
+   let checked=false;
+   const n=await persistFidsObservation(q,rows,async(client,facts)=>{
+    if(checked)fail("DUPLICATE_ORIGINAL_CUSTODY_HOOK");checked=true;
+    if(detached)await verifyP5DetachedFuturePostOriginalBeforeCommit(client,reservation,q,rows,facts);
+    else await verifyP5PhysicalPostOriginalBeforeCommit(client,p,f,reservation,q,rows,facts);
+   },source as Pool);
+   if(!checked||n!==rows.length)fail("NO_ATOMIC_POST_ORIGINAL_AND_POPULATION_COMMIT");
+   postReadback=await verifyP5PhysicalPostOriginalAfterCommit(source,p,f,reservation,q.populationQueryId,q.responseHash,n,detached?.routeRetentionNotAfterUtc);
+   committedOriginal=true;return n;
+  }
+ });
+ if(!result||!committedOriginal||!postReadback)return null;
+ return result;
+}
+
 export async function verifyP5FuturePostOriginalBeforeCommit(
  db:Pick<PoolClient,"query">,p:P5ReviewedFuturePostOneGet,
  reservation:P5ActualV0083PostReserved,
