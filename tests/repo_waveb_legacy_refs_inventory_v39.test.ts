@@ -14,8 +14,11 @@ describe("Wave B original-path consumer inventory (offline)",()=>{
 // the executable tree, not from immutable Git history. Inspect the exact
 // checked-out executable/config paths for lingering literal consumers.
 it("retired V2 copies have no remaining literal executable consumers",()=>{
- const retired=["aerodataboxLimiter_v2","carrierHealth_v2","flightStatus_v2","monitor_v2","testFlightSeeder_v2","db_v2","backfill_v2","diagnostic_v2"];
+ const retired=["aerodataboxLimiter_v2","carrierHealth_v2","flightStatus_v2","monitor_v2","testFlightSeeder_v2","db_v2","backfill_v2","diagnostic_v2","apiCallTracker","v2Writer","server/db/migrations/001_create_v2_tables.sql"];
  let hits="";
  try{hits=execFileSync("git",["grep","-I","-l","-F",...retired.flatMap(x=>["-e",x]),"--","server","client","shared","scripts","tests",".github","migrations","package.json","tsconfig.json",".replit",":(exclude)tests/repo_waveb_legacy_refs_inventory_v39.test.ts"],{encoding:"utf8",timeout:30000,maxBuffer:3*1024*1024});}catch(e:any){if(e.status!==1)throw e;}
  expect(hits.trim()).toBe("");
+ // The historical root migration remains; only its disabled server copy is retired.
+ expect(execFileSync("git",["ls-files","--","server/db/migrations/001_create_v2_tables.sql","server/lib/disruption/apiCallTracker.ts","server/lib/disruption/v2Writer.ts"],{encoding:"utf8"}).trim()).toBe("");
+ expect(execFileSync("git",["ls-files","--","migrations/001_create_v2_tables.sql"],{encoding:"utf8"}).trim()).toBe("migrations/001_create_v2_tables.sql");
 },45000);
