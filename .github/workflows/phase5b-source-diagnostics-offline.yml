@@ -10,6 +10,7 @@ on:
       - 'tests/phase6_owner_release_window_audit_v39.test.mjs'
       - 'scripts/v39_phase5b_retention_p7_inventory_owner.mjs'
       - 'scripts/v39_phase5_primary_fids_expiry_github_v39.mjs'
+      - '.github/workflows/phase5-primary-fids-expiry-no-provider.yml'
       - 'tests/phase5_primary_fids_expiry_real_pg_v39.test.ts'
       - 'tests/phase5b_retention_p7_inventory_v39.test.mjs'
       - 'server/lib/disruption/phase5ConditionalPostOutcomeMatcher_v39.ts'

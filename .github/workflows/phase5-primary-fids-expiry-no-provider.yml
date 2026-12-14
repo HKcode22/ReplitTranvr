@@ -20,9 +20,6 @@ on:
         type: string
 permissions:
   contents: read
-concurrency:
-  group: p5-primary-fids-expiry-main
-  cancel-in-progress: false
 env:
   DATABASE_URL: ''
   V39_DATABASE_RUNTIME_URL: ''
@@ -34,6 +31,11 @@ env:
   V39_PHASE6_OWNER_APPROVED: '0'
 jobs:
   primary-fids-expiry:
+    # S040: primary/private retention does not wait for the research sibling.
+    # Preserve the original primary serialization group across cutover.
+    concurrency:
+      group: p5-primary-fids-expiry-main
+      cancel-in-progress: false
     if: >-
       ${{ github.ref == 'refs/heads/main' &&
           vars.P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA == github.sha &&
@@ -61,10 +63,7 @@ jobs:
                vars.P6_FULL_RETENTION_BACKSTOP_ENABLED == 'true' &&
                vars.P6_PRIVATE_EPOCH_EXPIRY_MODE == 'APPLY_DUE_ONLY' &&
                vars.P6_PRIVATE_EPOCH_EXPIRY_MANIFEST_SHA256 != '' &&
-               vars.P6_PRIVATE_EPOCH_EXPIRY_APPROVAL == 'APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER' &&
-               vars.P7_EXPIRY_APPROVED_MAIN_SHA == github.sha &&
-               vars.P7_EXPIRY_ENABLED == 'true' &&
-               vars.P7_EXPIRY_APPROVAL == 'APPLY_P7_DUE_ONLY_NO_PROVIDER')))) }}
+               vars.P6_PRIVATE_EPOCH_EXPIRY_APPROVAL == 'APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 9
     env:
@@ -107,8 +106,13 @@ jobs:
           node scripts/v39_phase5_primary_fids_expiry_github_v39.mjs
 
   phase7-expiry:
-    # Independent scope, same existing cadence. This does not inherit
-    # primary or private epoch permission; manual verify has no writer URL.
+    # Separate authorization and same existing cadence. Neither a slow
+    # primary/private job nor a primary-only verification can serialize
+    # this independently approved due-only lane. No cancellation of active
+    # cleanup; existing transaction/receipt safeguards remain authoritative.
+    concurrency:
+      group: p7-durable-research-expiry-main
+      cancel-in-progress: false
     if: >-
       ${{ github.ref == 'refs/heads/main' &&
           vars.P7_EXPIRY_APPROVED_MAIN_SHA == github.sha &&
@@ -118,17 +122,10 @@ jobs:
            (github.event_name == 'workflow_dispatch' &&
             inputs.approved_main_sha == github.sha &&
             (inputs.confirm == 'VERIFY_P7_RESEARCH_EXPIRY_ONLY_NO_WRITES' ||
-             (vars.P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA == github.sha && (inputs.confirm == 'APPLY_REVIEWED_FULL_RETENTION_BACKSTOP_NO_PROVIDER' &&
-               vars.P5_PRIMARY_FIDS_BACKSTOP_ENABLED == 'true' &&
-               vars.P5_PRIMARY_FIDS_EXPIRY_ENABLED == 'true' &&
-               vars.P5_PRIMARY_FIDS_EXPIRY_APPROVAL == 'APPLY_REVIEWED_PRIMARY_FIDS_EXPIRY_ONLY_NO_PROVIDER' &&
+             (inputs.confirm == 'APPLY_REVIEWED_FULL_RETENTION_BACKSTOP_NO_PROVIDER' &&
                vars.P6_FULL_RETENTION_BACKSTOP_ENABLED == 'true' &&
-               vars.P6_PRIVATE_EPOCH_EXPIRY_MODE == 'APPLY_DUE_ONLY' &&
-               vars.P6_PRIVATE_EPOCH_EXPIRY_MANIFEST_SHA256 != '' &&
-               vars.P6_PRIVATE_EPOCH_EXPIRY_APPROVAL == 'APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER' &&
-               vars.P7_EXPIRY_APPROVED_MAIN_SHA == github.sha &&
                vars.P7_EXPIRY_ENABLED == 'true' &&
-               vars.P7_EXPIRY_APPROVAL == 'APPLY_P7_DUE_ONLY_NO_PROVIDER'))))) }}
+               vars.P7_EXPIRY_APPROVAL == 'APPLY_P7_DUE_ONLY_NO_PROVIDER')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:

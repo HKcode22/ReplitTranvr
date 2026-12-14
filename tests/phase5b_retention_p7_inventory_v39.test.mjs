@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {project,projectNearExpiryRows,readInventory,readNativeShapeInventory,projectStudyPreservationRows,projectPrivateRetentionBoundaries,readPrivateRetentionBoundaryInventory,PRIVATE_RETENTION_BOUNDARY_SQL} from "../scripts/v39_phase5b_retention_p7_inventory_owner.mjs";
 const row={"run_day_index":2,"horizon":"T-6h","bindings":44,"timely_bindings":44,"live_payloads":0,"expired_metadata_only":44,"other_custody":0,"historical_members":500,"linked_pre_rows":0,"cutoff_safe_pre_rows":0},b={"rows":0,"unexpired":0,"links":0,"policies":1},at="2026-11-27T08:41:46.236Z";
 test("T114 expired original metadata remains an acquisition, not a retained PRE",()=>{
@@ -151,4 +152,34 @@ test("F015 deadline forecast reuses owner-only read snapshot and emits no conten
  assert.doesNotMatch(PRIVATE_RETENTION_BOUNDARY_SQL,/payload_bytes|review_wire_bytes|logical_path|\b(DELETE|INSERT|UPDATE|ALTER|GRANT)\b/i);
  const lost={query:async(sql,args)=>{if(sql==="ROLLBACK")throw Error("fixture lost rollback");return c.query(sql,args);}};
  await assert.rejects(()=>readPrivateRetentionBoundaryInventory(lost),/lost rollback/);
+});
+
+
+test("F015/W067/H067/S040: the existing retention workflow has independent primary and research admission and serialization",()=>{
+ const raw=readFileSync(new URL("../.github/workflows/phase5-primary-fids-expiry-no-provider.yml",import.meta.url),"utf8");
+ const start=raw.indexOf("\n  primary-fids-expiry:\n"),middle=raw.indexOf("\n  phase7-expiry:\n");
+ assert.ok(start>0&&middle>start);
+ const [top,primary,research]=[raw.slice(0,start),raw.slice(start,middle),raw.slice(middle)];
+ const gate=x=>x.slice(x.indexOf("    if: >-"),x.indexOf("    runs-on:"));
+ assert.doesNotMatch(top,/^concurrency:/m);
+ assert.match(primary,/    concurrency:\n      group: p5-primary-fids-expiry-main\n      cancel-in-progress: false/);
+ assert.match(research,/    concurrency:\n      group: p7-durable-research-expiry-main\n      cancel-in-progress: false/);
+ assert.doesNotMatch(primary+research,/^    needs:/m);
+ assert.doesNotMatch(gate(primary),/vars\.P7_/);
+ assert.doesNotMatch(gate(research),/vars\.P5_PRIMARY_|vars\.P6_PRIVATE_EPOCH_/);
+ for(const [job,pin,enabled,approval] of [[primary,"P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA","P5_PRIMARY_FIDS_EXPIRY_ENABLED","P5_PRIMARY_FIDS_EXPIRY_APPROVAL"],[research,"P7_EXPIRY_APPROVED_MAIN_SHA","P7_EXPIRY_ENABLED","P7_EXPIRY_APPROVAL"]]){
+  const q=gate(job);
+  assert.ok(q.includes("vars."+pin+" == github.sha"));
+  assert.ok(q.includes("inputs.approved_main_sha == github.sha"));
+  assert.ok(q.includes("vars."+enabled+" == 'true'"));
+  assert.ok(q.includes("vars."+approval+" == 'APPLY_"));
+  assert.ok(q.includes("vars.P6_FULL_RETENTION_BACKSTOP_ENABLED == 'true'"));
+  assert.ok(job.includes('test "$GITHUB_RUN_ATTEMPT" = 1'));
+  assert.ok(job.includes('test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"'));
+  // Guard against accidental parenthesis drift in the fixed workflow gate.
+  let depth=0;for(const c of q){if(c==="(")depth++;if(c===")")depth--;assert.ok(depth>=0);}
+  assert.equal(depth,0);
+ }
+ assert.ok(gate(primary).includes("vars.P6_PRIVATE_EPOCH_EXPIRY_APPROVAL == 'APPLY_REVIEWED_PRIVATE_EPOCH_EXPIRY_ONLY_NO_PROVIDER'"));
+ assert.match(top,/cron: '7,22,37,52 \* \* \* \*'/);
 });
