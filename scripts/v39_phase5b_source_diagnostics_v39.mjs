@@ -315,16 +315,26 @@ function paidStepDiagnostics(log,step){
 const JOB_NAME="exact-private-source-existing-one-get-child";
 const HTTP_LABELS=new Set([...LABELS].filter(x=>x.startsWith("HTTP_")&&x!=="HTTP_STARTED"));
 
-// The provider returned a no-body status, not an empty observed flight
-// population. Preserve the original failure/no-replay boundary.
-function noContentOutcome(labels){
+// A known response is not evidence of a provider-caused terminal gap
+// when a conflicting internal failure or persistence marker also exists.
+// Use one exact, bounded predicate for the child and owner audit.
+const responseGapConflict=x=>RESERVATION_HOLD_LABELS.has(x)||x.startsWith("DB_")||
+ ["INNER_FAILED","OTHER_SQLSTATE","UNCLASSIFIED","SOURCE_LOCAL_GEOMETRY_HOLD",
+ "SOURCE_SLOT_HARD_LATEST_ELAPSED","SOURCE_PERSISTENCE_NOT_READY","SOURCE_RESERVATION_READBACK_FAILED",
+ "SOURCE_ORIGINAL_BINDING_READBACK_FAILED","SOURCE_FROZEN_QUERY_CHANGED","SOURCE_NORMALIZATION_INCOMPLETE",
+ "OUTCOME_TIMELY","OUTCOME_LATE","ORIGINAL_PERSIST_STARTED","ORIGINAL_PERSIST_CONFIRMED"].includes(x);
+function terminalProviderGap(labels){
  const d=new Set(labels),http=[...d].filter(x=>HTTP_LABELS.has(x));
  const body=[...d].filter(x=>x.startsWith("FIDS_BODY_")||x==="FIDS_DEPARTURES_MISSING"||x==="FIDS_ARRIVALS_MISSING");
- if([...d].some(x=>RESERVATION_HOLD_LABELS.has(x))||http.length!==1||body.length!==1||body[0]!=="FIDS_BODY_UNAVAILABLE"||
-    !["HTTP_NO_CONTENT","HTTP_RESET_CONTENT"].includes(http[0])||
-    !["RESERVATION_CONFIRMED","HTTP_STARTED","OUTCOME_UNOBSERVED"].every(x=>d.has(x))||
-    ["OUTCOME_TIMELY","OUTCOME_LATE","ORIGINAL_PERSIST_STARTED","ORIGINAL_PERSIST_CONFIRMED"].some(x=>d.has(x)))return null;
- return http[0]==="HTTP_NO_CONTENT"?"NO_CONTENT":"RESET_CONTENT";
+ if([...d].some(responseGapConflict)||http.length!==1||
+    !["RESERVATION_CONFIRMED","HTTP_STARTED","OUTCOME_UNOBSERVED"].every(x=>d.has(x)))return null;
+ if(["HTTP_NO_CONTENT","HTTP_RESET_CONTENT"].includes(http[0])&&body.length===1&&body[0]==="FIDS_BODY_UNAVAILABLE")
+  return http[0].slice(5);
+ // Actual UV001 48443069299: a complete 5xx reservation/response chain.
+ // Never convert it into successful acquisition, a retry, or a refund.
+ if(http[0]==="HTTP_SERVER_ERROR"&&["PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED"].every(x=>d.has(x))&&
+    (body.length===0||body.length===1&&body[0]==="FIDS_BODY_UNAVAILABLE"))return "SERVER_ERROR";
+ return null;
 }
 /** A documented 204 is operational success, never a synthetic original.
  * Admission, reservation, custody and every other failure remain visible. */
@@ -337,7 +347,7 @@ export function sourceOriginalExitCode(outcome,httpStatus){
 export function sourceOriginalChildNoContent(child){
  if(child?.error||child?.signal||child?.status!==0)return false;
  const labels=readSafeSourceDiagnosticLines(child.stdout,child.stderr).map(x=>x.slice(PREFIX.length));
- return labels.includes("PREARM_COMMITTED")&&!labels.includes("INNER_FAILED")&&noContentOutcome(labels)==="NO_CONTENT";
+ return labels.includes("PREARM_COMMITTED")&&terminalProviderGap(labels)==="NO_CONTENT";
 }
 // A prearm that reached the exact original hard-latest boundary never
 // enters physical reservation. Only a consistent fixed chain can name it.
@@ -355,7 +365,7 @@ export function sourceOriginalChildFailureCode(child){
  if(elapsed!==null)return elapsed==="CONSISTENT"?"SOURCE_SLOT_HARD_LATEST_ELAPSED_NO_REPLAY":"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY";
  const holds=labels.filter(x=>RESERVATION_HOLD_LABELS.has(x));
  if(holds.length>1||holds.length&&labels.some(x=>x==="RESERVATION_CONFIRMED"||x==="HTTP_STARTED"||HTTP_LABELS.has(x)||x.startsWith("FIDS_BODY_")||x.startsWith("FIDS_DEPARTURES_")||x.startsWith("FIDS_ARRIVALS_")||x.startsWith("ORIGINAL_PERSIST_")||x.startsWith("OUTCOME_")||x==="SOURCE_LOCAL_GEOMETRY_HOLD"))return "ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY";
- const outcome=noContentOutcome(labels);
+ const outcome=terminalProviderGap(labels);
  if(outcome)return "ORIGINAL_HTTP_"+outcome+"_UNOBSERVED_NO_REPLAY";
  if(labels.includes("INNER_ADMITTED")&&labels.includes("SOURCE_LOCAL_GEOMETRY_HOLD")&&
     !labels.some(x=>["SOURCE_LOCAL_GEOMETRY_VERIFIED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED"].includes(x)||HTTP_LABELS.has(x)||x.startsWith("FIDS_BODY_")||x.startsWith("FIDS_DEPARTURES_")||x.startsWith("FIDS_ARRIVALS_")||x.startsWith("ORIGINAL_PERSIST_")||x.startsWith("OUTCOME_")))
@@ -366,14 +376,6 @@ export function sourceOriginalChildFailureCode(child){
  if(reservationLabels.length===1&&["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","INNER_FAILED"].every(x=>labels.includes(x))&&
     !labels.some(x=>x==="RESERVATION_CONFIRMED"||x==="HTTP_STARTED"||HTTP_LABELS.has(x)||x.startsWith("FIDS_BODY_")||x.startsWith("FIDS_ARRIVALS_")||x.startsWith("FIDS_DEPARTURES_")||x.startsWith("OUTCOME_")||x.startsWith("ORIGINAL_PERSIST_")))
   return (reservationLabels[0]==="OTHER_SQLSTATE"?"SOURCE_DB_RESERVATION_UNCLASSIFIED_SQLSTATE":reservationLabels[0])+"_NO_REPLAY";
- // Actual UV001 48443069299 reserved the original and received 5xx.
- // Preserve only a complete consistent fixed diagnostic chain; never
- // infer an unobserved response, retry, refund or successful binding.
- const d=new Set(labels),http=[...d].filter(x=>HTTP_LABELS.has(x));
- if(http.length===1&&http[0]==="HTTP_SERVER_ERROR"&&
-    ["PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED","OUTCOME_UNOBSERVED"].every(x=>d.has(x))&&
-    !["OUTCOME_TIMELY","OUTCOME_LATE","ORIGINAL_PERSIST_STARTED","ORIGINAL_PERSIST_CONFIRMED","FIDS_BODY_VALID"].some(x=>d.has(x)))
-  return "ORIGINAL_HTTP_SERVER_ERROR_UNOBSERVED_NO_REPLAY";
  return "ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY";
 }
 
@@ -477,8 +479,12 @@ export function classifyP6PaidChildReceipt(run,jobs,log){
   if(has("OUTCOME_LATE"))return out("LATE_ORIGINAL_REPORTED_BY_CHILD",d);
   return out("ORIGINAL_PERSIST_REPORTED_TIMING_UNVERIFIED",d);
  }
- const noContent=noContentOutcome(d);
- if(noContent)return out("HTTP_"+noContent+"_UNOBSERVED_NO_ORIGINAL_PROOF",d);
+ const terminalGap=terminalProviderGap(d);
+ if(terminalGap)return out("HTTP_"+terminalGap+"_UNOBSERVED_NO_ORIGINAL_PROOF",d);
+ // A response marker combined with an internal error cannot establish
+ // an exclusively provider-side failure. Preserve ambiguity explicitly.
+ if(http.length===1&&["HTTP_NO_CONTENT","HTTP_RESET_CONTENT","HTTP_SERVER_ERROR"].includes(http[0])&&d.some(responseGapConflict))
+  return out("CONTRADICTORY_DIAGNOSTICS_REVIEW",d);
  if(has("HTTP_REDIRECT_BLOCKED"))return out("HTTP_REDIRECT_BLOCKED_NO_ORIGINAL_PROOF",d);
  if(has("HTTP_PARTIAL_CONTENT"))return out("HTTP_PARTIAL_CONTENT_NO_ORIGINAL_PROOF",d);
  if(has("HTTP_UNEXPECTED_SUCCESS"))return out("HTTP_UNEXPECTED_SUCCESS_NO_ORIGINAL_PROOF",d);
@@ -486,7 +492,9 @@ export function classifyP6PaidChildReceipt(run,jobs,log){
  if(transport)return out(transport+"_NO_ORIGINAL_PROOF",d);
  if(has("HTTP_RATE_LIMIT"))return out("RATE_LIMIT_NO_ORIGINAL_PROOF",d);
  if(has("HTTP_OK"))return out("HTTP_OK_NO_ORIGINAL_PROOF",d);
- if(http.length===1)return out("HTTP_NON_SUCCESS_NO_ORIGINAL_PROOF",d);
+ // Preserve exact fixed response classes instead of collapsing auth,
+ // server, client and unexpected-status cases into one generic bucket.
+ if(http.length===1)return out(http[0]+"_NO_ORIGINAL_PROOF",d);
  if(has("RESERVATION_CONFIRMED"))return out("RESERVATION_NO_ORIGINAL_PROOF",d);
  if(reservationHolds.length===1&&has("RESERVATION_STARTED"))
   return out(reservationHolds[0]+"_NO_ORIGINAL_PROOF",d);
