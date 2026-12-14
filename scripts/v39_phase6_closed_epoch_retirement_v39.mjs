@@ -23,13 +23,16 @@ const fields=['schema','manifestSha256','runDayIndex','headRevision','headSha256
 const ATTRIBUTED_SCHEMA='v39.phase6.closed-index-final-closure.v2';
 const ATTRIBUTED_DOMAIN='HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v2\n';
 const attributionFields=['ledgerRowSha256','runDayIndex','independentDayEvidenceSha256'];
+const terminalFields=['disposition','independentTerminalEvidenceSha256','terminalConfirmedAtUtc','allPrivateConsumersClosed','noReplay'];
+const terminalDispositions=new Set(['DURABLE_OUTCOME_PRESERVED_CONSUMERS_CLOSED','TERMINAL_NO_QUALIFIED_OUTCOME_NO_REPLAY']);
 const attributed=r=>r?.schema===ATTRIBUTED_SCHEMA;
 // No inference from UTC charge dates, source packet age or request geometry.
 // The existing independent final closure signer must review the exact
 // immutable ledger row and authentic day-binding evidence for every entry.
 function verifyAttributionShape(r){
  if(!Array.isArray(r.outcomeDayAttribution)||r.outcomeDayAttribution.length>25000||
-  r.outcomeDayAttribution.some(x=>!keys(x,attributionFields)||!SHA(x.ledgerRowSha256)||!SHA(x.independentDayEvidenceSha256)||
+  r.outcomeDayAttribution.some(x=>!keys(x,Object.hasOwn(x??{},'terminalClosure')?[...attributionFields,'terminalClosure']:attributionFields)||
+    !SHA(x.ledgerRowSha256)||!SHA(x.independentDayEvidenceSha256)||
     !Number.isInteger(x.runDayIndex)||x.runDayIndex<1||x.runDayIndex>31)||
   new Set(r.outcomeDayAttribution.map(x=>x.ledgerRowSha256)).size!==r.outcomeDayAttribution.length)HOLD('OUTCOME_ATTRIBUTION_SHAPE');
 }
@@ -49,7 +52,22 @@ function verifyClosure(args,now){
   const key=createPublicKey(args.retirementPublicKeyPem),sig=Buffer.from(w.signatureBase64,'base64');
   if(key.asymmetricKeyType!=='ed25519'||h(key.export({type:'spki',format:'der'}))!==p.reviewerPublicKeyFingerprintSha256||sig.length!==64||sig.toString('base64')!==w.signatureBase64||!verify(null,Buffer.from((attributed(r)?ATTRIBUTED_DOMAIN:DOMAIN)+JSON.stringify(r)),key,sig))HOLD('CLOSURE_SIGNATURE');
  }catch{HOLD('CLOSURE_SIGNATURE');}
- if(attributed(r))verifyAttributionShape(r);
+ if(attributed(r)){
+  verifyAttributionShape(r);
+  for(const entry of r.outcomeDayAttribution){
+   if(!Object.hasOwn(entry,'terminalClosure'))continue;
+   const t=entry.terminalClosure;
+   // Confirmation is a review of genuine terminal evidence, not a new
+   // observation of expired source data. The independent signer must bind
+   // the exact immutable ledger row and independently reviewed outcome
+   // evidence. An unsuccessful outcome may be terminal without being a
+   // scientific success. No self-authorized replay or inferred settlement.
+   if(entry.runDayIndex!==p.runDayIndex||!keys(t,terminalFields)||!terminalDispositions.has(t.disposition)||
+      !SHA(t.independentTerminalEvidenceSha256)||!ISO(t.terminalConfirmedAtUtc)||
+      t.terminalConfirmedAtUtc<p.accessNotAfterUtc||t.terminalConfirmedAtUtc>r.reviewedAtUtc||
+      t.allPrivateConsumersClosed!==true||t.noReplay!==true)HOLD('OUTCOME_TERMINAL_CLOSURE_SCOPE');
+  }
+ }
  return r;
 }
 function verifyCensus(result,plan,packetCount,hasAttribution){
@@ -73,7 +91,7 @@ const outcomeLedgerSql="SELECT encode(sha256(convert_to(jsonb_build_array("+
  "c.planned_charge_day_utc::text,to_char(c.earliest_dispatch_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(c.hard_latest_dispatch_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(c.created_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),"+
  "r.reservation_sha256,r.manifest_sha256,r.rest_category,r.github_run_id,r.rights_review_sha256,r.provider_price_sha256,r.approved_api_units,r.previous_reserved_units,r.charged_utc_date::text,to_char(r.reserved_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),r.reserved_txid)::text,'UTF8')),'hex') AS ledger_row_sha256,"+
  "(r.reservation_sha256 IS NOT NULL) AS reserved,(c.hard_latest_dispatch_utc>$2::timestamptz) AS after_closure,"+
- "(c.manifest_sha256=$1 AND c.rest_category='OUTCOME_REST_UNIT_BUDGET' AND c.source_query_digest IS NULL AND (r.reservation_sha256 IS NULL OR (r.manifest_sha256=c.manifest_sha256 AND r.rest_category=c.rest_category AND r.github_run_id=c.github_run_id AND r.rights_review_sha256=c.rights_review_sha256 AND r.provider_price_sha256=c.provider_price_sha256 AND r.approved_api_units=c.api_units_per_get AND r.charged_utc_date=c.planned_charge_day_utc))) AS scope_ok "+
+ "(c.manifest_sha256=$1 AND c.rest_category='OUTCOME_REST_UNIT_BUDGET' AND c.source_query_digest IS NULL AND (r.reservation_sha256 IS NULL OR (r.manifest_sha256=c.manifest_sha256 AND r.rest_category=c.rest_category AND r.github_run_id=c.github_run_id AND r.rights_review_sha256=c.rights_review_sha256 AND r.provider_price_sha256=c.provider_price_sha256 AND r.approved_api_units=c.api_units_per_get AND r.charged_utc_date=c.planned_charge_day_utc AND r.reserved_at_utc>=c.earliest_dispatch_utc AND r.reserved_at_utc<=c.hard_latest_dispatch_utc))) AS scope_ok "+
  "FROM clean.phase5_other_rest_reviewed_call_v39 c LEFT JOIN clean.phase5_other_rest_physical_reservation_v39 r ON r.request_sha256=c.request_sha256 "+
  "WHERE (c.manifest_sha256=$1 AND c.rest_category='OUTCOME_REST_UNIT_BUDGET') OR (r.manifest_sha256=$1 AND r.rest_category='OUTCOME_REST_UNIT_BUDGET') ORDER BY ledger_row_sha256 LIMIT 25001";
 export async function readLockedP6OutcomeRetirementInventory(c,plan,census){
@@ -89,11 +107,18 @@ async function verifyLockedOutcomeAttribution(c,plan,result,final){
  const rows=await readLockedP6OutcomeRetirementInventory(c,plan,result.databaseConsumerCensus);
  const reviewed=new Map(final.outcomeDayAttribution.map(x=>[x.ledgerRowSha256,x]));
  if(reviewed.size!==rows.length||rows.some(x=>!reviewed.has(x.ledgerRowSha256)))HOLD('OUTCOME_ATTRIBUTION_INCOMPLETE');
- // This first bounded integration deliberately does NOT adjudicate
- // target-day paid reservations. They still block early retirement, as do
- // target-day open windows. Only independently attributed OTHER-day
- // reservations/windows can be isolated. Unattributed rows never pass.
- if(rows.some(x=>reviewed.get(x.ledgerRowSha256).runDayIndex===plan.runDayIndex&&(x.reserved||x.afterClosure)))HOLD('CONSUMERS_REMAIN');
+ // Other days are independent; target-day open windows remain a hard
+ // block. A target reservation can close only with an exact signed
+ // per-row terminal attestation; elapsed time alone never suffices.
+ // This attestation does not itself read external evidence or certify a
+ // physical label. The original independently trusted reviewer must do so.
+ for(const x of rows){
+  const entry=reviewed.get(x.ledgerRowSha256);
+  if(entry.runDayIndex!==plan.runDayIndex)continue;
+  if(x.afterClosure)HOLD('CONSUMERS_REMAIN');
+  if(x.reserved&&!entry.terminalClosure)HOLD('CONSUMERS_REMAIN');
+  if(!x.reserved&&Object.hasOwn(entry,'terminalClosure'))HOLD('OUTCOME_TERMINAL_CLOSURE_SCOPE');
+ }
 }
 // Canonical PostgreSQL inventory digest; only aggregate metadata leaves SQL.
 // The independent reviewer must use the exact same projection, including

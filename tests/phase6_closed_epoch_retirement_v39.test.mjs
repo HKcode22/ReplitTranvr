@@ -111,6 +111,44 @@ test('W067 a V2 proof cannot reuse a legacy signature or relax SOURCE/PRE depend
   assert.equal(deletes(d).length,0);
  }
 });
+const targetPaidRow={...closedRow,reserved:true};
+const terminalClosure={disposition:'DURABLE_OUTCOME_PRESERVED_CONSUMERS_CLOSED',independentTerminalEvidenceSha256:'8'.repeat(64),
+ terminalConfirmedAtUtc:'2035-01-01T01:05:00.000Z',allPrivateConsumersClosed:true,noReplay:true};
+const terminalResult={...attributedResult,databaseConsumerCensus:{...attributedResult.databaseConsumerCensus,studyOutcomeReservations:2}};
+const targetPaidProof={...closedProof,terminalClosure};
+const terminalWire=(entry=targetPaidProof,other=otherProof)=>wireV2({...proofV2,outcomeDayAttribution:[other,entry]});
+for(const disposition of ['DURABLE_OUTCOME_PRESERVED_CONSUMERS_CLOSED','TERMINAL_NO_QUALIFIED_OUTCOME_NO_REPLAY'])
+ test('W067 independently reviewed terminal target-day reservation: '+disposition,async()=>{
+  const d=db('live',[otherRow,targetPaidRow]);
+  const x=await retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:terminalWire({...targetPaidProof,terminalClosure:{...terminalClosure,disposition}})},terminalResult);
+  assert.equal(x.receipt.packetDeletes,3);assert.equal(deletes(d).length,2);
+  assert(!deletes(d).some(x=>x.sql.includes('phase5_other_rest')));
+  assert(!JSON.stringify(x.receipt).includes(terminalClosure.independentTerminalEvidenceSha256));
+  assert(!d.calls.some(x=>/^UPDATE|^ALTER|^GRANT|^REVOKE/.test(x.sql)));
+ });
+for(const [name,entry,other,rows,r,reason] of [
+ ['unreviewed target reservation',closedProof,otherProof,[otherRow,targetPaidRow],terminalResult,'CONSUMERS_REMAIN'],
+ ['unresolved disposition',{...targetPaidProof,terminalClosure:{...terminalClosure,disposition:'UNKNOWN'}},otherProof,[otherRow,targetPaidRow],terminalResult,'OUTCOME_TERMINAL_CLOSURE_SCOPE'],
+ ['missing evidence',{...targetPaidProof,terminalClosure:{...terminalClosure,independentTerminalEvidenceSha256:''}},otherProof,[otherRow,targetPaidRow],terminalResult,'OUTCOME_TERMINAL_CLOSURE_SCOPE'],
+ ['confirmation before access closure',{...targetPaidProof,terminalClosure:{...terminalClosure,terminalConfirmedAtUtc:'2035-01-01T00:59:59.999Z'}},otherProof,[otherRow,targetPaidRow],terminalResult,'OUTCOME_TERMINAL_CLOSURE_SCOPE'],
+ ['confirmation after signed review',{...targetPaidProof,terminalClosure:{...terminalClosure,terminalConfirmedAtUtc:'2035-01-01T01:09:30.001Z'}},otherProof,[otherRow,targetPaidRow],terminalResult,'OUTCOME_TERMINAL_CLOSURE_SCOPE'],
+ ['remaining consumers',{...targetPaidProof,terminalClosure:{...terminalClosure,allPrivateConsumersClosed:false}},otherProof,[otherRow,targetPaidRow],terminalResult,'OUTCOME_TERMINAL_CLOSURE_SCOPE'],
+ ['replay not excluded',{...targetPaidProof,terminalClosure:{...terminalClosure,noReplay:false}},otherProof,[otherRow,targetPaidRow],terminalResult,'OUTCOME_TERMINAL_CLOSURE_SCOPE'],
+ ['target window still open',targetPaidProof,otherProof,[otherRow,{...targetPaidRow,after_closure:true}],{...terminalResult,databaseConsumerCensus:{...terminalResult.databaseConsumerCensus,studyOutcomeWindowsAfterClosure:2}},'CONSUMERS_REMAIN'],
+ ['unreserved target claimed terminal',targetPaidProof,otherProof,[otherRow,closedRow],attributedResult,'OUTCOME_TERMINAL_CLOSURE_SCOPE'],
+ ['other-day terminal attestation',targetPaidProof,{...otherProof,terminalClosure},[otherRow,targetPaidRow],terminalResult,'OUTCOME_TERMINAL_CLOSURE_SCOPE'],
+ ['changed immutable ledger row',targetPaidProof,otherProof,[otherRow,{...targetPaidRow,ledger_row_sha256:'5'.repeat(64)}],terminalResult,'OUTCOME_ATTRIBUTION_INCOMPLETE']
+])test('W067 terminal refusal: '+name,async()=>{
+ const d=db('live',rows);
+ await assert.rejects(retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:terminalWire(entry,other)},r),new RegExp(reason));
+ assert.equal(deletes(d).length,0);assert.equal(inserts(d).length,0);
+});
+test('W067 cannot modify target terminal disposition after signing',async()=>{
+ const d=db('live',[otherRow,targetPaidRow]),w=terminalWire();
+ w.review={...w.review,outcomeDayAttribution:[otherProof,{...targetPaidProof,terminalClosure:{...terminalClosure,disposition:'TERMINAL_NO_QUALIFIED_OUTCOME_NO_REPLAY'}}]};
+ await assert.rejects(retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:w},terminalResult),/CLOSURE_SIGNATURE/);
+ assert.equal(deletes(d).length,0);
+});
 function readDb(receipt,{pid=202,missing=false,claim=1,late=false}={}){const calls=[];return {calls,c:{query:async(sql,params)=>{calls.push(sql);const rows=r=>({rowCount:r.length,rows:r});if(sql.startsWith('BEGIN')||sql==='COMMIT'||sql==='ROLLBACK'||sql.startsWith('SET LOCAL'))return rows([]);if(sql.startsWith('SELECT current_database'))return rows([{db:'neondb',actor:'neondb_owner',login:'neondb_owner',pid,ro:'on'}]);if(sql.startsWith('SELECT value'))return rows(missing?[]:[{value:JSON.stringify(receipt)}]);if(sql.startsWith('SELECT (SELECT count'))return rows([{revisions:0,claims:claim,packets:0}]);if(sql==='SELECT clock_timestamp() now')return rows([{now:new Date(late?plan.physicalNotAfterUtc:now)}]);throw Error(sql);}}};}
 test('separate read-only connection confirms aggregate receipt and actual closed index, not backup erasure',async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt);const actual=await readClosedIndexRetirementReceipt(r.c,w);assert.equal(actual.committedAggregateReceiptFound,true);assert.equal(actual.independentConnectionVerified,true);assert.equal(actual.backupOrPitrVerified,false);assert.equal(actual.committedBeforePhysicalDeadlineVerified,true);assert.equal(r.calls.at(-1),'COMMIT');});
 for(const [name,opts,reason] of [['same backend',{pid:101},'READER_IDENTITY'],['missing receipt',{missing:true},'RECEIPT_MISSING'],['claim gone',{claim:0},'COMMITTED_READBACK']])test(name,async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt,opts);await assert.rejects(readClosedIndexRetirementReceipt(r.c,w),new RegExp(reason));assert.equal(r.calls.at(-1),'ROLLBACK');});
