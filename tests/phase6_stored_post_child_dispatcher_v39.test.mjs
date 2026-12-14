@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
-import {readP6StoredDayEpochClaimOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
+import {readP6StoredDayEpochClaimOnce,readP6CurrentDayWithHydration} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {chooseP6PostRoutes,selectP6PostDays,proveP6NoUncertainPostParent,admitP6StoredPostParent,runP6StoredPostParent,loadP6PostWindows,classifyP6StoredPostParentPacketTier,readP6PostDayForPlanning} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
 const clock="2026-11-22T00:00:00.000Z";
 const digest=i=>i.toString(16).padStart(64,"0");
@@ -383,4 +383,27 @@ test("F042 W069/H069: stale or regressing elapsed clock after first ACK withhold
   assert.deepEqual(out.acknowledgedGithubRunIds,[100001]);
   assert.equal(out.paidGetsCertifiedByParent,0);
  }
+});
+
+// Same shared hydration path is used by production POST publisher and parent.
+// A scheduler scan may lose a current head after the initial signed read.
+// The producer still requires full independent semantic hydration; exact
+// missing/invalid/uncertain states never acquire publication authority.
+test("F042/W068/S037: shared POST planning refresh is exact, bounded and keeps missing separate",async()=>{
+ const stale=Error("HOLD_P6_DAY_EPOCH_FULL_REGISTRY_STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING");
+ const absent=Error("HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
+ const head=(n,day=19)=>({wire:{review:{runDayIndex:day,indexRevision:n}},pins:{},publicKeyPem:"fixture"});
+ const run=async(second,firstError=stale,afterError)=>{
+  let reads=0,hydrates=0;
+  const result=await readP6CurrentDayWithHydration({}, {},19,{
+   readReview:async input=>{assert.equal(input.selector.kind,"CURRENT_DAY");assert.equal(input.selector.runDayIndex,19);assert.equal(input.scope.existingPaidDispatchApproved,false);reads++;if(reads===1)return head(1);if(second instanceof Error)throw second;return second;},
+   hydrate:async input=>{assert.equal(input.scope.requireCurrentRevisionForPlanning,true);assert.equal(input.scope.existingPaidDispatchApproved,false);hydrates++;if(hydrates===1)throw firstError;if(afterError)throw afterError;return {actualHydratedRevision:input.wire.review.indexRevision};}
+  });return {result,reads,hydrates};
+ };
+ assert.deepEqual(await run(head(2)),{result:{signed:head(2),hydrated:{actualHydratedRevision:2}},reads:2,hydrates:2});
+ assert.deepEqual(await run(absent),{result:null,reads:2,hydrates:1});
+ await assert.rejects(run(head(2,18)),e=>e===stale);
+ await assert.rejects(run(head(1)),e=>e===stale);
+ await assert.rejects(run(head(2),stale,stale),e=>e===stale);
+ await assert.rejects(run(head(2),Error("HOLD_P6_DAY_EPOCH_FULL_REGISTRY_ROLLBACK_UNACKNOWLEDGED")),/ROLLBACK_UNACKNOWLEDGED/);
 });

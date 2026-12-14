@@ -10,7 +10,7 @@ import {readFileSync} from "node:fs";
 import {readP6StablePostTrust} from "../server/lib/disruption/phase6StoredSourceRuntimeTrust_v39.mjs";
 import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeonEndpoint_v39.ts";
 import {readP6DayEpochRestrictedReaderClock} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
-import {readP6StoredPrivateReviewOnce,readP6StoredDayEpochClaimOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
+import {readP6StoredPrivateReviewOnce,readP6StoredDayEpochClaimOnce,readP6CurrentDayWithHydration} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {hydrateAndInspectP6DayEpochOriginalSemanticsReadOnly} from "../server/lib/disruption/phase6DayEpochOriginalSemanticHandoff_v39.mjs";
 import {readP6PrivateSourcePostOnce} from "../server/lib/disruption/phase6PrivateSourcePostReadOnce_v39.mjs";
 import {bindP6PostPrivateDayRoute,deriveP6PostOriginalLocalEnv} from "./v39_phase6_private_post_existing_v0083_child_v39.ts";
@@ -176,41 +176,15 @@ async function readClock(c,trust){
  try{return await readP6DayEpochRestrictedReaderClock(c,trust.expectedReaderSessionLogin);}
  finally{await c.query("ROLLBACK");}
 }
-// One exact current-day read; an append or retirement can race the later
-// hydration transaction. Re-observe only that day once. Never replace an
-// invalid signature, role, clock, payload or uncertain cleanup with idle.
+// Dispatcher-specific claim proof on genuine missing evidence; common
+// authenticated planning hydration is also used by the POST publisher.
 export async function readP6PostDayForPlanning(client,trust,runDayIndex,{
  readReview=readP6StoredPrivateReviewOnce,hydrate=hydrateAndInspectP6DayEpochOriginalSemanticsReadOnly,
  readClaim=readP6StoredDayEpochClaimOnce
 }={}){
- const current=async()=>{
-  try{return await readReview({client,trust,scope,selector:{kind:"CURRENT_DAY",runDayIndex}});}
-  catch(e){
-   if(e?.message!=="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED")throw e;
-   return null;
-  }
- };
- const missing=async()=>({unavailable:true,claimed:await readClaim({client,trust,runDayIndex,scope})});
- const full=signed=>hydrate({client,pins:signed.pins,wire:signed.wire,publicKeyPem:signed.publicKeyPem,
-  scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
- let signed=await current();
- if(!signed)return missing();
- let handoff;
- try{handoff=await full(signed);}
- catch(e){
-  if(!["HOLD_P6_DAY_EPOCH_FULL_REGISTRY_STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING",
-    "HOLD_P6_DAY_EPOCH_INDEX_CURRENT_OR_PRIOR_DAY_INDEX_UNAVAILABLE"].includes(e?.message))throw e;
-  const next=await current();
-  if(!next)return missing();
-  // Same or regressed current revision is not an authenticated advance.
-  // Do not paper over a missing predecessor or a corrupt index chain.
-  if(next.wire?.review?.runDayIndex!==runDayIndex||
-     !Number.isSafeInteger(next.wire?.review?.indexRevision)||
-     next.wire.review.indexRevision<=signed.wire?.review?.indexRevision)throw e;
-  signed=next;
-  handoff=await full(signed);
- }
- return {signed,handoff};
+ const result=await readP6CurrentDayWithHydration(client,trust,runDayIndex,{readReview,hydrate});
+ if(!result)return {unavailable:true,claimed:await readClaim({client,trust,runDayIndex,scope})};
+ return {signed:result.signed,handoff:result.hydrated};
 }
 async function observe(env,trust,windows,automaticAuthority){
  const c=new pg.Client({connectionString:env.P6_PRIVATE_READER_DATABASE_URL,connectionTimeoutMillis:8000,query_timeout:25000});

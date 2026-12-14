@@ -5,7 +5,7 @@
  */
 import {createHash,createPublicKey,sign} from "node:crypto";
 import {readP6ActualNativePostPreCandidatePage,proposeP6NativePostPhysicalWindow,inspectP6IndexedPostRequests as indexedPost} from "./phase6PostNativePreCandidateReadOnce_v39.mjs";
-import {readP6StoredPrivateReviewOnce} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
+import {readP6StoredPrivateReviewOnce,readP6CurrentDayWithHydration} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {hydrateP6DayEpochFullRegistriesReadOnly} from "./phase6DayEpochFullRegistryReadOnce_v39.mjs";
 import {inspectP6DayEpochExistingShardSemanticsNoGo} from "./phase6DayEpochOriginalSemanticHandoff_v39.mjs";
 import {P6_SOURCE_POST_REVIEW_SCHEMA,P6_SOURCE_POST_REVIEW_AUDIENCE,signedP6PrivateSourcePostReviewBytes,verifyP6ExternalSourcePostReview,readP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostReadOnce_v39.mjs";
@@ -57,10 +57,12 @@ export function verifyP6NativePostDelegation(t,a){
  return Object.freeze(p);
 }
 async function current(client,trust,runDayIndex){
- const day=await readP6StoredPrivateReviewOnce({client,trust,scope:ro,selector:{kind:"CURRENT_DAY",runDayIndex}});
- const index=await hydrateP6DayEpochFullRegistriesReadOnly({client,pins:day.pins,wire:day.wire,publicKeyPem:day.publicKeyPem,
-  scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
- inspectP6DayEpochExistingShardSemanticsNoGo(index);return {day,index};
+ const result=await readP6CurrentDayWithHydration(client,trust,runDayIndex,{hydrate:async input=>{
+  const index=await hydrateP6DayEpochFullRegistriesReadOnly(input);
+  inspectP6DayEpochExistingShardSemanticsNoGo(index);return index;
+ }});
+ if(!result)throw Error("HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
+ return {day:result.signed,index:result.hydrated};
 }
 function checkCurrent(x,t,runDayIndex){
  const z=x?.index?.redactedSummary,h=x?.index?.privateParsedIndex,b=x?.index?.privateCurrentIndexBytes;
