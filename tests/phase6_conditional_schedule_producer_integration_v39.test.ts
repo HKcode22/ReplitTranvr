@@ -391,7 +391,7 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
     if(sql==="COMMIT"&&mode==="unknown")throw Error("CI_COMMIT_UNKNOWN");
     if(/^(BEGIN|SET LOCAL|COMMIT|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
     throw Error("unexpected SQL");
-   },release:()=>{calls.push({sql:"RELEASE"});}})} as unknown as Pick<Pool,"connect">;
+   },release:(discard?:boolean)=>{calls.push({sql:"RELEASE",params:[discard]});}})} as unknown as Pick<Pool,"connect">;
    return {pool,calls};
   };
   const reservedDb=reserveDb(t("13:56")),reservation=await reserveP5DetachedFuturePostV0083OnePhysicalGet(reservedDb.pool,input);
@@ -491,8 +491,12 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
    expect(db.calls.some(x=>x.sql==="COMMIT")).toBe(false);
   }
   const uncertain=reserveDb(t("13:56"),undefined,"unknown");
-  await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(uncertain.pool,input)).rejects.toThrow("CI_COMMIT_UNKNOWN");
+  await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(uncertain.pool,input)).rejects.toThrow("WRITE_COMMIT_UNACKNOWLEDGED_NO_REPLAY");
   expect(uncertain.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"))).toHaveLength(1);
+  expect(uncertain.calls.filter(x=>x.sql==="COMMIT")).toHaveLength(1);
+  expect(uncertain.calls.some(x=>x.sql==="ROLLBACK"||x.sql.startsWith("SELECT clean.reserve_phase5_other_rest_once_v39"))).toBe(false);
+  expect(uncertain.calls.at(-1)).toEqual({sql:"RELEASE",params:[true]});
+  expect(reservedDb.calls.filter(x=>x.sql==="RELEASE")[0]).toEqual({sql:"RELEASE",params:[false]});
   expect(JSON.stringify(inserts)).not.toMatch(/SQ78|leg:g5a:|prePacketBase64|sourceRegistryPath/);
   for(const scenario of [
    {clock:t("13:50"),value:{...input,wire:{...wire,signatureBase64:Buffer.alloc(64).toString("base64")}},error:"DETACHED_REVIEW_SIGNATURE"},
