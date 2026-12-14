@@ -215,6 +215,7 @@ export async function runP5SignedFuturePost(
    reservedApiUnits:2,providerOriginalCommitted:true,
    normalizedPopulationRows:result.persistedPopulationRows,
    outcomeObservability:audited.outcomeObservability,phase7Preservation:audited.preservation,
+   ...(audited.partialPreservation?{phase7PartialPreservation:audited.partialPreservation}:{}),
    actualPhysicalEventCertified:false,phase6DataCollectionComplete:false
   };
  }finally{

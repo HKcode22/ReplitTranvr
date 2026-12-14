@@ -53,7 +53,7 @@ export function phase7AuditedPreservationGroups(a:Phase7PostAudit){
  if(eligible.size+excluded.size!==a.uniqueRetainedPreFlights)hold("GROUP_DENOMINATOR");
  return {eligible,excluded};
 }
-export async function consumeCommittedPhase7Post(c:Phase7PostConsumer,s:Readonly<P6PostCommittedScope>,a:Phase7PostAudit){
+async function readCommittedPhase7PostGroupReceipt(c:Phase7PostConsumer,s:Readonly<P6PostCommittedScope>,a:Phase7PostAudit){
  if(!Array.isArray(a.privatePreservationAnchors)||!Array.isArray(a.privateDecisions)||
   Object.getOwnPropertyDescriptor(a,"privatePreservationAnchors")?.enumerable!==false||
   Object.getOwnPropertyDescriptor(a,"privateDecisions")?.enumerable!==false||
@@ -65,13 +65,20 @@ export async function consumeCommittedPhase7Post(c:Phase7PostConsumer,s:Readonly
  if(!receipt||receipt.independentlyReadBack!==true||receipt.sourceMappingPersisted!==false||receipt.providerCalls!==0||
   ![receipt.verifiedGroupCount,receipt.heldGroupCount,receipt.excludedAmbiguousGroupCount,receipt.accountedRetainedFlightCount].every(n=>Number.isSafeInteger(n)&&n>=0)||
   receipt.accountedRetainedFlightCount!==a.uniqueRetainedPreFlights||
-  receipt.excludedAmbiguousGroupCount!==groups.excluded.size||receipt.verifiedGroupCount!==groups.eligible.size||
-  receipt.verifiedGroupCount+receipt.heldGroupCount+receipt.excludedAmbiguousGroupCount!==receipt.accountedRetainedFlightCount||
-  receipt.heldGroupCount!==0)hold("INCOMPLETE_DURABLE_READBACK_NO_REPLAY");
- // Allow-list the public receipt; never trust an arbitrary object spread.
+  receipt.excludedAmbiguousGroupCount!==groups.excluded.size||
+  receipt.verifiedGroupCount+receipt.heldGroupCount!==groups.eligible.size||
+  receipt.verifiedGroupCount+receipt.heldGroupCount+receipt.excludedAmbiguousGroupCount!==receipt.accountedRetainedFlightCount)
+  hold("INCOMPLETE_DURABLE_READBACK_NO_REPLAY");
+ // Allow-list counts from the exact consumer. A held group is not
+ // ambiguity and does not invalidate an independently committed peer.
  return {independentlyReadBack:true as const,sourceMappingPersisted:false as const,providerCalls:0 as const,
-  verifiedGroupCount:receipt.verifiedGroupCount,excludedAmbiguousGroupCount:receipt.excludedAmbiguousGroupCount,
+  verifiedGroupCount:receipt.verifiedGroupCount,heldGroupCount:receipt.heldGroupCount,excludedAmbiguousGroupCount:receipt.excludedAmbiguousGroupCount,
   accountedRetainedFlightCount:receipt.accountedRetainedFlightCount};
+}
+export async function consumeCommittedPhase7Post(c:Phase7PostConsumer,s:Readonly<P6PostCommittedScope>,a:Phase7PostAudit){
+ const {heldGroupCount,...complete}=await readCommittedPhase7PostGroupReceipt(c,s,a);
+ if(heldGroupCount!==0)hold("INCOMPLETE_DURABLE_READBACK_NO_REPLAY");
+ return complete;
 }
 
 /** The conditional consumer independently verifies the already committed
@@ -99,11 +106,18 @@ export async function settleCommittedPhase7PostByTier(c:Phase7AnyPostConsumer,s:
      conditionalObserved:1,physicalObserved:0,observedAtUtc:r.observedAtUtc};
   }
   return {outcomeObservability:audit.status==="fulfilled"?{...audit.value}:failedAudit(),preservation,
-   fullObservabilityVerified:audit.status==="fulfilled"};
+   fullObservabilityVerified:audit.status==="fulfilled",partialPreservation:null};
  }
  let a:Phase7PostAudit;
- try{a=await diagnostic;}catch{return {outcomeObservability:failedAudit(),preservation:null,fullObservabilityVerified:false};}
+ try{a=await diagnostic;}catch{return {outcomeObservability:failedAudit(),preservation:null,fullObservabilityVerified:false,partialPreservation:null};}
  let preservation:null|Awaited<ReturnType<typeof consumeCommittedPhase7Post>>=null;
- try{preservation=await consumeCommittedPhase7Post(c,s,a);}catch{/* capture already committed; no replay */}
- return {outcomeObservability:{...a},preservation,fullObservabilityVerified:true};
+ let partialPreservation:null|(Awaited<ReturnType<typeof readCommittedPhase7PostGroupReceipt>>&{
+  status:"NATIVE_POST_PARTIAL_DURABLE_READBACK_NO_REPLAY";completeSettlementVerified:false})=null;
+ try{
+  const {heldGroupCount,...verified}=await readCommittedPhase7PostGroupReceipt(c,s,a);
+  if(heldGroupCount===0)preservation=verified;
+  else if(verified.verifiedGroupCount>0)partialPreservation={...verified,heldGroupCount,
+   status:"NATIVE_POST_PARTIAL_DURABLE_READBACK_NO_REPLAY",completeSettlementVerified:false};
+ }catch{/* unknown, invalid or incomplete evidence; capture already committed; no replay */}
+ return {outcomeObservability:{...a},preservation,fullObservabilityVerified:true,partialPreservation};
 }

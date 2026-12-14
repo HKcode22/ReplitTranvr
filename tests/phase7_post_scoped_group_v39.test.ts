@@ -6,7 +6,7 @@ import * as reviewModule from "../server/lib/disruption/phase7SignedPostReview_v
 import * as recoveryModule from "../server/lib/disruption/phase7CommittedPostRecovery_v39";
 import * as durableModule from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {createPhase7SignedPostConsumer} from "../server/lib/disruption/phase7SignedPostConsumer_v39";
-import {consumeCommittedPhase7Post} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
+import {consumeCommittedPhase7Post,settleCommittedPhase7PostByTier} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
 import {serializePhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
@@ -267,7 +267,11 @@ describe("F042 Phase7 native POST — independently elapsed groups cannot erase 
    else{
     // The strict bridge must still refuse complete acceptance. It may not
     // convert the held peer to an ambiguity or retry the original POST.
-    await expect(consumeCommittedPhase7Post(c,scope,audit)).rejects.toThrow("INCOMPLETE_DURABLE_READBACK_NO_REPLAY");
+    if(mode==="initial"){
+     const r=await settleCommittedPhase7PostByTier(c,scope,async()=>audit);
+     expect(r.preservation).toBeNull();
+     expect(r.partialPreservation).toMatchObject({verifiedGroupCount:1,heldGroupCount:1,accountedRetainedFlightCount:2,completeSettlementVerified:false});
+    }else await expect(consumeCommittedPhase7Post(c,scope,audit)).rejects.toThrow("INCOMPLETE_DURABLE_READBACK_NO_REPLAY");
     expect(persist).toHaveBeenCalledTimes(1);expect(persist.mock.calls[0][3]).toEqual({fixtureGroup:"2"});
    }
   }finally{vi.restoreAllMocks();}

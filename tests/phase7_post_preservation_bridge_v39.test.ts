@@ -69,6 +69,27 @@ describe("UV021 W068/W075 independent conditional settlement and native diagnost
   expect(r.preservation).toEqual(actual());expect(r.fullObservabilityVerified).toBe(true);
   expect(JSON.stringify(r)).not.toContain("NEVER_PUBLIC");
  });
+ it("W075: preserves positive native group readback counts beside a held peer, never a complete settlement",async()=>{
+  const a=audit(["a","b","c"],[anchor("a"),anchor("b"),anchor("c",true)],["c"]);
+  const c:Phase7PostConsumer={policySha256:pin,preflight:vi.fn(),preserveCommitted:vi.fn().mockResolvedValue({...receipt(1,1,1,3),privateValue:"NEVER_PUBLIC"})};
+  const r=await settleCommittedPhase7PostByTier(c,scope,async()=>a);
+  expect(c.preserveCommitted).toHaveBeenCalledExactlyOnceWith(scope,a);
+  expect(r.preservation).toBeNull();
+  expect(r.partialPreservation).toEqual({...receipt(1,1,1,3),status:"NATIVE_POST_PARTIAL_DURABLE_READBACK_NO_REPLAY",completeSettlementVerified:false});
+  expect(r.fullObservabilityVerified).toBe(true);
+  expect(JSON.stringify(r)).not.toContain("NEVER_PUBLIC");
+  for(const invalid of [receipt(0,2,1,3),receipt(1,0,1,3),receipt(1,1,0,3),receipt(2,1,1,3),{...receipt(1,1,1,3),independentlyReadBack:false}]){
+   vi.mocked(c.preserveCommitted).mockResolvedValue(invalid as any);
+   const result=await settleCommittedPhase7PostByTier(c,scope,async()=>a);
+   expect(result.preservation).toBeNull();expect(result.partialPreservation).toBeNull();
+  }
+  vi.mocked(c.preserveCommitted).mockRejectedValue(Error("UNKNOWN_COMMIT"));
+  expect((await settleCommittedPhase7PostByTier(c,scope,async()=>a)).partialPreservation).toBeNull();
+  vi.mocked(c.preserveCommitted).mockResolvedValue(receipt(2,0,1,3));
+  const complete=await settleCommittedPhase7PostByTier(c,scope,async()=>a);
+  expect(complete.preservation).toMatchObject({verifiedGroupCount:2,accountedRetainedFlightCount:3});
+  expect(complete.partialPreservation).toBeNull();
+ });
  it("native settlement still cannot execute without its native audit",async()=>{
   const c:Phase7PostConsumer={policySha256:pin,preflight:vi.fn(),preserveCommitted:vi.fn()};
   const r=await settleCommittedPhase7PostByTier(c,scope,()=>{throw Error("AUDIT_HOLD")});
