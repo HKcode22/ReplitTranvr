@@ -155,6 +155,25 @@ export async function reserveP5FuturePostV0083OnePhysicalGet(
  pool:Pick<Pool,"connect">,p:P5ReviewedFuturePostOneGet
 ):Promise<P5ActualV0083PostReserved>{
  const f=verifyP5FuturePostReviewedFrame(p);
+ return reserveP5FuturePostV0083ReviewedCall(pool,()=>({p,f}),false);
+}
+
+/** Prospective detached reservation; not connected to a live caller. The
+ * separately reviewed V0129 interface must be installed and commissioned.
+ * Both actors independently verify the same signed context. No fallback to
+ * the legacy reservation function if the detached interface is unavailable. */
+export async function reserveP5DetachedFuturePostV0083OnePhysicalGet(
+ pool:Pick<Pool,"connect">,input:P5DetachedFuturePostV0083ReviewInput
+):Promise<P5ActualV0083PostReserved>{
+ const read=await readP5DetachedFuturePostV0083ReviewedCall(input);
+ return reserveP5FuturePostV0083ReviewedCall(pool,read,true);
+}
+
+async function reserveP5FuturePostV0083ReviewedCall(
+ pool:Pick<Pool,"connect">,
+ readReviewedCall:(actualDbClockUtc:string)=>{p:P5FuturePostReviewedCallFields;f:ReturnType<typeof verifyP5FuturePostPhysicalGeometry>},
+ detachedContextBound:boolean
+):Promise<P5ActualV0083PostReserved>{
  if(!pool||typeof pool.connect!=="function")fail("NO_RESTRICTED_RESERVE_POOL");
  const db:PoolClient=await pool.connect();let tx=false;
  try{
@@ -171,28 +190,31 @@ export async function reserveP5FuturePostV0083OnePhysicalGet(
       "phase5_other_rest_reserve_prod_20261108"||
      role.db!=="neondb"||role.ro!=="off")
    fail("NOT_RESTRICTED_V0083_REST_RESERVE_ROLE");
-  const now=Date.parse(sqlClock(role.now));
+  const at=sqlClock(role.now),now=Date.parse(at),{p,f}=readReviewedCall(at);
   if(now<f.start||now>f.end)
    fail("ACTUAL_DB_CLOCK_OUTSIDE_REVIEWED_GET_WINDOW");
-  // RESERVE is EXECUTE-only; it cannot SELECT immutable reviewed-call or
-  // reservation tables. The V0083 SECURITY DEFINER function performs the
-  // actual category, rights/price, Phase6 GO, charge-day and budget checks.
-  const reserved=await db.query(
-   "SELECT clean.reserve_phase5_other_rest_once_v39("+
-   "$1,$2,$3,$4,$5,$6) AS reserved_at",
-   [p.manifestSha256,p.requestSha256,p.githubRunId,
-    p.reviewedSourceRightsSha256,p.reviewedProviderPriceSha256,
-    f.reservedSha256]);
+  const reservedSha256=p5V0083FuturePostReservationSha256({...p,expectedApiUnitsPerGet:2});
+  // The existing reservation digest, category budget, STOP, and one-shot
+  // ledger remain authoritative. The detached interface additionally binds
+  // the exact immutable reviewed-call context and original signed window.
+  const common=[p.manifestSha256,p.requestSha256,p.githubRunId,
+   p.reviewedSourceRightsSha256,p.reviewedProviderPriceSha256,reservedSha256];
+  const reserved=await db.query(detachedContextBound?
+   "SELECT clean.reserve_phase5_detached_post_once_v39($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) AS reserved_at":
+   "SELECT clean.reserve_phase5_other_rest_once_v39($1,$2,$3,$4,$5,$6) AS reserved_at",
+   detachedContextBound?[...common,p.reviewedRequestContextSha256,p.reviewedCategoryBudgetSha256,
+    p.postDispatchEarliestUtc,p.postDispatchHardLatestUtc]:common);
   if(reserved.rowCount!==1||!reserved.rows[0]?.reserved_at)
    fail("NO_DURABLE_V0083_ONE_SHOT_RESERVATION");
   const clock=sqlClock(reserved.rows[0].reserved_at);
+  if(detachedContextBound&&(Date.parse(clock)<now||Date.parse(clock)>f.end))
+   fail("DETACHED_RESERVATION_CLOCK_DRIFT");
   await db.query("COMMIT");tx=false;
-  // Confirmed COMMIT after the SECURITY DEFINER reservation result is
-  // the durable one-shot receipt. Ambiguous COMMIT => no GET, no retry.
-  // No table SELECT grants are added to the narrow REST RESERVE role.
+  // Confirmed COMMIT is required before a reservation receipt is returned.
+  // Unknown COMMIT has no receipt and no retry or alternate legacy call.
   return{
    schema:"v39.phase5.v0083.future-post-physical-reservation.v1",
-   reservationSha256:f.reservedSha256,requestSha256:p.requestSha256,
+   reservationSha256:reservedSha256,requestSha256:p.requestSha256,
    manifestSha256:p.manifestSha256,githubRunId:p.githubRunId,
    reservedAtUtc:clock,physicallyChargedUtcDate:f.chargeDateUtc,
    category:"OUTCOME_REST_UNIT_BUDGET",approvedApiUnits:2,
@@ -206,6 +228,7 @@ export async function reserveP5FuturePostV0083OnePhysicalGet(
   throw e;
  }finally{db.release();}
 }
+
 /**
  * This hook is called INSIDE persistFidsObservation's same transaction,
  * after raw source insert and all normalized population members, BEFORE
@@ -543,17 +566,18 @@ export async function prepareP5FuturePostV0083ReviewedCall(
  * Independently authenticated pins must come from the commissioned rights
  * and reviewer authority, not the wire. Reuse the exact existing INSERT-only
  * role and immutable physical key. No reserve, provider GET or settlement. */
-export async function prepareP5DetachedFuturePostV0083ReviewedCall(pool:Pick<Pool,"connect">,input:{
+type P5DetachedFuturePostV0083ReviewInput={
  route:P6ConditionalPhysicalPostRouteProjection;
  wire:{review:P6DetachedPhysicalPostReview;signatureBase64:string};
  pins:P6DetachedPhysicalPostReviewPins;reviewerPublicKeyPem:string;githubRunId:string;
-}):Promise<P5FuturePostReviewedCallResult>{
+};
+async function readP5DetachedFuturePostV0083ReviewedCall(input:P5DetachedFuturePostV0083ReviewInput){
  if(!input||Object.keys(input).sort().join("|")!=="githubRunId|pins|reviewerPublicKeyPem|route|wire"||
     typeof input.githubRunId!=="string"||!G.test(input.githubRunId)||typeof input.reviewerPublicKeyPem!=="string")
   fail("DETACHED_REVIEWED_CALL_SCOPE");
  const {route,wire,pins,reviewerPublicKeyPem,githubRunId}=structuredClone(input);
  const {verifyP6DetachedPhysicalPostReview,p6DetachedPhysicalPostReviewPreimage}=await import("./phase6ConditionalPostRequestBinding_v39");
- return insertP5FuturePostV0083ReviewedCall(pool,actualDbClockUtc=>{
+ return (actualDbClockUtc:string)=>{
   verifyP6DetachedPhysicalPostReview(route,wire,pins,reviewerPublicKeyPem,actualDbClockUtc);
   const f=verifyP5FuturePostPhysicalGeometry(route),r=wire.review;
   const p:P5FuturePostReviewedCallFields={requestSha256:route.requestSha256,manifestSha256:route.manifestSha256,
@@ -563,7 +587,11 @@ export async function prepareP5DetachedFuturePostV0083ReviewedCall(pool:Pick<Poo
    reviewedRequestContextSha256:sha(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",
     requestSha256:route.requestSha256,detachedReviewSha256:createHash("sha256").update(p6DetachedPhysicalPostReviewPreimage(r)).digest("hex"),githubRunId}))};
   return {p,f};
- });
+ };
+}
+
+export async function prepareP5DetachedFuturePostV0083ReviewedCall(pool:Pick<Pool,"connect">,input:P5DetachedFuturePostV0083ReviewInput):Promise<P5FuturePostReviewedCallResult>{
+ return insertP5FuturePostV0083ReviewedCall(pool,await readP5DetachedFuturePostV0083ReviewedCall(input));
 }
 
 
