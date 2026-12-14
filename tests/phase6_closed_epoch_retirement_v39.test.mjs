@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {retireLockedClosedIndexEpoch,readClosedIndexRetirementReceipt} from '../scripts/v39_phase6_closed_epoch_retirement_v39.mjs';
-import {parseP6ClosedEpochOwnerBundle} from '../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs';
+import {parseP6ClosedEpochOwnerBundle,admitP6PrivateExpiryOwnerMode} from '../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs';
 const keys=generateKeyPairSync('ed25519'), pem=keys.publicKey.export({type:'spki',format:'pem'}).toString();
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const manifest='a'.repeat(64), closurePlan='b'.repeat(64), head='c'.repeat(64), now='2035-01-01T01:10:00.000Z';
@@ -178,3 +178,23 @@ for(const [name,value,mode] of [
  ['missing independent packet rights',{...bundleReview,retirementPins:{independentProspectiveRetirementReviewApproved:true},finalClosureWire:wire()},'closed-apply'],
  ['no independent reviewed plan',{...bundleReview,retirementPins:{...bundleReview.retirementPins,independentProspectiveRetirementReviewApproved:false}},'closed-review']
 ])test('owner bundle refusal: '+name,()=>assert.throws(()=>parse(value,mode),/BUNDLE_SHAPE/));
+
+// S040/W067: local collection flags do not prove closed-day consumer
+// closure. Only the existing narrow signed modes may be independent of them.
+test('exact closed-day owner ingress is independent of unrelated local collection flags',()=>{
+ const base={DATABASE_URL:'postgresql://example.invalid/neondb'};
+ for(const mode of ['closed-review','closed-apply']){
+  assert.deepEqual(admitP6PrivateExpiryOwnerMode(base,mode,3),{closed:true});
+  assert.deepEqual(admitP6PrivateExpiryOwnerMode({...base,ADB_AUTO_COLLECT:'1',V39_PHASE6_PROCESS_ARMED:'1',V39_PHASE6_OWNER_APPROVED:'1'},mode,3),{closed:true});
+ }
+ for(const mode of ['inventory','apply']){
+  assert.throws(()=>admitP6PrivateExpiryOwnerMode(base,mode,3),/STOP_OWNER_ONLY/);
+  assert.deepEqual(admitP6PrivateExpiryOwnerMode({...base,ADB_AUTO_COLLECT:'0',V39_PHASE6_PROCESS_ARMED:'0',V39_PHASE6_OWNER_APPROVED:'0'},mode,3),{closed:false});
+ }
+ for(const mode of ['closed-review','closed-apply'])for(const overrides of [
+  {DATABASE_URL:''},{GITHUB_ACTIONS:'true'},{AERODATABOX_API_KEY:'dummy'},{RAPIDAPI_KEY:'dummy'},
+  {AERODATABOX_WEBHOOK_SECRET:'dummy'},{NODE_TLS_REJECT_UNAUTHORIZED:'0'}
+ ])assert.throws(()=>admitP6PrivateExpiryOwnerMode({...base,...overrides},mode,3),/STOP_OWNER_ONLY/);
+ assert.throws(()=>admitP6PrivateExpiryOwnerMode(base,'other',3),/STOP_OWNER_ONLY/);
+ assert.throws(()=>admitP6PrivateExpiryOwnerMode(base,'closed-apply',4),/STOP_OWNER_ONLY/);
+});
