@@ -258,7 +258,7 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    let verified=0,confirmed40001AbortRetries=0;
    const timings:number[]=[];
    const start=performance.now();
-   await Promise.all(Array.from({length:lanes},(_,k)=>(async()=>{
+   const outcomes=await Promise.allSettled(Array.from({length:lanes},(_,k)=>(async()=>{
     const owner="ci-lane-"+lanes+"-"+k;
     while(true){
      const claim=await claimOne(lanes,owner);
@@ -303,6 +303,9 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
      timings.push(performance.now()-started);
     }
    })()));
+   // Preserve the original failure while letting already started disposable workers finish.
+   const failed=outcomes.find((outcome):outcome is PromiseRejectedResult=>outcome.status==="rejected");
+   if(failed)throw failed.reason;
    const elapsedMs=Math.round(performance.now()-start);
    expect(verified).toBe(8);
    results.push({lanes,verified,elapsedMs,latenciesMs:timings});

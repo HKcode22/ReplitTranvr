@@ -642,8 +642,8 @@ export async function persistP5V0079SingleBoundFlightPre(
  try{
   beginAttempted=true;
   await c.query("BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE READ WRITE");
-  await c.query("SET LOCAL statement_timeout='12000ms'");
-  await c.query("SET LOCAL lock_timeout='2000ms'");
+  // Same transaction-local limits in one acknowledged SQL round trip.
+  await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
   const who=(await c.query(
    "SELECT current_database() AS db,current_user AS actor,"+
    "current_setting('transaction_read_only') AS ro,"+
