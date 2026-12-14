@@ -2,6 +2,7 @@ import {createHash} from "node:crypto";
 import {describe,it,expect,vi} from "vitest";
 import * as storedReview from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
 import * as fullRegistry from "../server/lib/disruption/phase6DayEpochFullRegistryReadOnce_v39.mjs";
+import * as semantics from "../server/lib/disruption/phase6DayEpochOriginalSemanticHandoff_v39.mjs";
 import * as packetHydrator from "../server/lib/disruption/phase5Phase6Pg16PrivateLaterPreHydrator_v39";
 import {projectP6VerifiedLaterQueueRoster,readP6PrivateLaterQueueRoster,selectP6DueLaterQueueSelectors,readP6CurrentLaterQueueRosters} from "../server/lib/disruption/phase6PrivateLaterQueueRosterReadOnce_v39.mjs";
 import {verifyP5SignedLaterPreDayRegistry} from "../server/lib/disruption/phase5SignedLaterPreDayRegistry_v39";
@@ -251,6 +252,35 @@ it("current append-safe roster refresh reads the authenticated review only once,
   await expect(readP6PrivateLaterQueueRoster(args)).rejects.toThrow("STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING");
   expect(hydrate).toHaveBeenCalledTimes(2);
  }finally{review.mockRestore();full.mockRestore();hydrate.mockRestore();}
+});
+
+it("UV021 W064/W076: one full day semantic audit per internally hydrated shard, standalone projection still checks independently",async()=>{
+ const f=fixture(),client={query:async()=>{throw Error("mocked reader seam");}};
+ const pins={expectedRunDayIndex:1,expectedIndexRevision:1,expectedIndexSha256:f.selector.indexSha256};
+ const wire={review:{validUntilUtc:"2035-11-25T07:00:00.000Z",retentionNotAfterUtc:"2035-11-25T07:00:00.000Z"}};
+ const review=vi.spyOn(storedReview,"readP6StoredPrivateReviewOnce").mockResolvedValue({pins,wire,publicKeyPem:"fixture"} as any);
+ const full=vi.spyOn(fullRegistry,"hydrateP6DayEpochFullRegistriesReadOnly").mockResolvedValue(f.index as any);
+ const hydrate=vi.spyOn(packetHydrator,"hydrateP5PrivateLaterPreFromPg16ReadOnly").mockResolvedValue(f.hydrated as any);
+ const audit=vi.spyOn(semantics,"inspectP6DayEpochExistingShardSemanticsNoGo");
+ try{
+  const args={client,trust:f.trust,selector:f.selector,policy:f.policy,refreshCurrentRevision:true};
+  const result=await readP6PrivateLaterQueueRoster(args);
+  expect(audit).toHaveBeenCalledTimes(1);
+  expect(hydrate).toHaveBeenCalledTimes(1);
+  expect(audit.mock.invocationCallOrder[0]).toBeLessThan(hydrate.mock.invocationCallOrder[0]);
+  expect(projectP6VerifiedLaterQueueRoster(f).derivedCompatibilityRosterSha256).toBe(result.derivedCompatibilityRosterSha256);
+  expect(audit).toHaveBeenCalledTimes(2);
+  // Reuse must not suppress exact packet bytes, source or fresh clock checks.
+  const corrupt={...f.hydrated,verified:{...f.hydrated.verified,entries:f.hydrated.verified.entries.map((e:any)=>({...e,bytes:Buffer.from("corrupt")}))}};
+  hydrate.mockResolvedValueOnce(corrupt as any);
+  await expect(readP6PrivateLaterQueueRoster(args)).rejects.toThrow("PACKET_BYTES_OUTSIDE_SIGNED_REGISTRY");
+  hydrate.mockResolvedValueOnce({...f.hydrated,observedDbClockUtc:"2035-11-25T06:00:00.000Z"} as any);
+  await expect(readP6PrivateLaterQueueRoster(args)).rejects.toThrow("SHARD_CLOCK_EXPIRED_OR_DRIFTED");
+  hydrate.mockResolvedValueOnce({...f.hydrated,verified:{...f.hydrated.verified,sourceDayRegistrySha256:sha("f")}} as any);
+  await expect(readP6PrivateLaterQueueRoster(args)).rejects.toThrow("WRONG_VERIFIED_PRIVATE_LATER_REGISTRY");
+  expect(audit).toHaveBeenCalledTimes(5);
+  expect(hydrate).toHaveBeenCalledTimes(4);
+ }finally{audit.mockRestore();review.mockRestore();full.mockRestore();hydrate.mockRestore();}
 });
 
 it("S037 refuses to continue to another day when missing-day cleanup is unacknowledged",async()=>{

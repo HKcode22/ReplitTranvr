@@ -67,7 +67,15 @@ export function selectP6PrivateLaterQueueShard(index,selector,trust,policy){
  return {later,source:sources[0]};
 }
 export function projectP6VerifiedLaterQueueRoster({index,hydrated,selector,trust,policy}){
- const {later,source}=selectP6PrivateLaterQueueShard(index,selector,trust,policy);
+ // Standalone callers still undergo the complete exact day semantic audit.
+ return projectAuthenticatedP6LaterQueueRoster({index,hydrated,selector,trust,policy},
+  selectP6PrivateLaterQueueShard(index,selector,trust,policy));
+}
+// Internal-only reuse of the exact selection from the same authenticated
+// day. The asynchronous packet hydrator receives scalar pins, not this
+// private index or selection. All returned registry/packet/clock checks
+// and the independent claim-time verification remain in force.
+function projectAuthenticatedP6LaterQueueRoster({index,hydrated,selector,trust,policy},{later,source}){
  const v=hydrated?.verified,z=hydrated?.redactedSummary;
  if(hydrated?.schema!=="v39.phase5.phase6-pg16-private-later-hydration.v1"||
     z?.privateReaderRoleVerified!==true||z.providerCalls!==0||z.databaseWrites!==0||
@@ -170,7 +178,7 @@ async function hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selec
  if(utc(hydrated.observedDbClockUtc)>=utc(review.wire.review.validUntilUtc)||
     utc(hydrated.observedDbClockUtc)>=utc(review.wire.review.retentionNotAfterUtc))
   hold("DAY_SIGNATURE_EXPIRED_DURING_HYDRATION");
- return projectP6VerifiedLaterQueueRoster({index,hydrated,selector,trust,policy});
+ return projectAuthenticatedP6LaterQueueRoster({index,hydrated,selector,trust,policy},{later,source});
 }
 
 /** Pure scheduling proposal only. The runtime below independently retrieves
