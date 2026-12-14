@@ -546,7 +546,7 @@ test("UV020 actual Dec14 05:45 Pacific SOURCE child: completed prearm and signed
  const run={id:49300774647,head_sha:"7c17d960b1188ae5ef48dc0cb3021007d9402016",event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"failure"};
  const job={name:"exact-private-source-existing-one-get-child",run_id:run.id,head_sha:run.head_sha,run_attempt:1,status:"completed",conclusion:"failure",steps:[
   {name:"Admission for real actor preflight ONLY (no paid capability)",conclusion:"skipped"},
-  {name:"Authenticate real private PG***6 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"failure",started_at:"2026-12-14T13:48:11Z",completed_at:"2026-12-14T15:00:38Z"},
+  {name:"Authenticate real private PG***6 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"failure",started_at:"2026-12-14T13:48:09Z",completed_at:"2026-12-14T15:00:37Z"},
   {name:"Review and publish later PRE using existing private registry (NONPAID, separately approved)",conclusion:"skipped"}]};
  const raw="2026-12-14T13:48:12.6389325Z P6_SOURCE_DIAG INNER_ADMITTED\n2026-12-14T13:48:12.6519885Z P6_SOURCE_DIAG SOURCE_LOCAL_GEOMETRY_VERIFIED\n2026-12-14T13:48:13.3494539Z P6_SOURCE_DIAG DUE_QUEUE_BOUND\n2026-12-14T13:48:14.2628871Z P6_SOURCE_DIAG PREARM_COMMITTED\n2026-12-14T13:48:14.2630840Z P6_SOURCE_DIAG PACING_ROTATED_SLOT\n2026-12-14T15:00:36.4724462Z P6_SOURCE_DIAG SIGNED_SLOT_REACHED\n2026-12-14T15:00:37.3785642Z P6_SOURCE_DIAG RESERVATION_STARTED\n2026-12-14T15:00:37.8958753Z P6_SOURCE_DIAG SOURCE_DB_RESERVATION_PRIMARY_FIDS_HARD_DUE_OR_INVALID\n2026-12-14T15:00:37.8960213Z P6_SOURCE_DIAG INNER_FAILED";
  const out=classifyP6PaidChildReceipt(run,[job],raw);
