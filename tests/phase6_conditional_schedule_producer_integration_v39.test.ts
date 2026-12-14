@@ -17,7 +17,7 @@ import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGro
 import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceiptIfRetained,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,verifyP5DetachedFuturePostOriginalBeforeCommit,verifyP5DetachedFuturePostOriginalAfterCommit,captureP5ReservedFuturePostOriginal,runP5DetachedFuturePostCapture,readP5DetachedCommittedCaptureScope,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
+import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,verifyP5DetachedFuturePostOriginalBeforeCommit,verifyP5DetachedFuturePostOriginalAfterCommit,captureP5ReservedFuturePostOriginal,runP5DetachedFuturePostCapture,readP5DetachedCommittedCaptureScope,readP5DetachedCaptureForSettlement,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -439,19 +439,28 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,{...q,fidsRetrievalUtc:new Date(t("13:54"))},rows,facts)).rejects.toThrow("RESERVED_AFTER_ORIGINAL");
   await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,q,rows,{...facts,normalizedInsertedRows:0})).rejects.toThrow("UNBOUND_OR_PARTIAL");
   await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,q,rows,{...facts,durableAvailableAt:new Date(t("15:00"))})).rejects.toThrow("DETACHED_ORIGINAL_ROUTE_RETENTION");
-  const custodyRead=(missing=false)=>{
+  const detachedMetadata=(patch:any={})=>({id:popId,response_hash:response,source_airport_icao:route.airportIcao,
+   reservation_marker:expectedToken,original_preserved:true,members:1,role:SOURCE,login:LOGIN,db:"neondb",
+   ro:"on",version:160006,replica:false,observed_at:t("13:58"),persisted_at:t("13:58"),...patch});
+  const custodyRead=(missing=false,patch:any={})=>{
    const sqls:{sql:string;args:unknown[]}[]=[];
    const pool={connect:async()=>({query:async(sql:string,args:unknown[])=>{
     sqls.push({sql,args});
-    return {rowCount:missing?0:1,rows:missing?[]:[{id:popId,response_hash:response,source_airport_icao:route.airportIcao,raw_payload:raw,members:1}]};
+    if(/^(BEGIN|SET LOCAL|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
+    return {rowCount:missing?0:1,rows:missing?[]:[detachedMetadata(patch)]};
    },release:()=>{}})} as unknown as Pick<Pool,"connect">;
    return {pool,sqls};
   };
   const postDb=custodyRead();
   await expect(verifyP5DetachedFuturePostOriginalAfterCommit(postDb.pool,reservation,popId,response,1)).resolves.toMatchObject({
    status:"FUTURE_POST_ORIGINAL_COMMITTED_NOT_ACTUAL_FLIGHT_OUTCOME",reservationSha256:expectedToken,normalizedMembers:1,actualPhysicalDepartureCertified:false,phase6ModelLabelApproved:false});
-  expect(postDb.sqls[0].sql).toContain("clock_timestamp() < $3::timestamptz");
-  expect(postDb.sqls[0].args).toEqual([popId,expectedToken,r.routeRetentionNotAfterUtc]);
+  const metadataQuery=postDb.sqls.find(x=>x.sql.startsWith("SELECT q.population_query_id"))!;
+  expect(metadataQuery.sql).toContain("clock_timestamp() < $3::timestamptz");
+  expect(metadataQuery.sql).toContain("q.raw_expired_at_utc IS NULL");
+  expect(metadataQuery.sql).not.toContain("q.source_airport_icao,q.raw_payload,");
+  expect(metadataQuery.args).toEqual([popId,expectedToken,r.routeRetentionNotAfterUtc]);
+  for(const patch of [{reservation_marker:H("wrong")},{original_preserved:false},{login:"owner"},{observed_at:r.routeRetentionNotAfterUtc}])
+   await expect(verifyP5DetachedFuturePostOriginalAfterCommit(custodyRead(false,patch).pool,reservation,popId,response,1)).rejects.toThrow("POST_COMMIT_FIDS_ORIGINAL_OR_MEMBERS_NOT_DURABLE");
   await expect(verifyP5DetachedFuturePostOriginalAfterCommit(custodyRead(true).pool,reservation,popId,response,1)).rejects.toThrow("POST_COMMIT_FIDS_ORIGINAL_OR_MEMBERS_NOT_DURABLE");
   await expect(verifyP5DetachedFuturePostOriginalAfterCommit(postDb.pool,{...reservation},popId,response,1)).rejects.toThrow("DETACHED_COMMITTED_RESERVATION_REQUIRED");
   // Exercise the actual shared physical capture with mocked provider I/O
@@ -463,7 +472,7 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
    const pool={connect:async()=>({query:async(sql:string)=>{
     sqls.push(sql);
     if(sql.startsWith("SELECT current_user role"))return {rowCount:1,rows:[{role,login:LOGIN,db:"neondb",ro:"on",version:160006,replica:false,now:new Date(clock)}]};
-    if(sql.startsWith("SELECT q.population_query_id"))return {rowCount:1,rows:[{id:popId,response_hash:response,source_airport_icao:route.airportIcao,raw_payload:raw,members:1}]};
+    if(sql.startsWith("SELECT q.population_query_id"))return {rowCount:1,rows:[detachedMetadata()]};
     if(/^(BEGIN|SET LOCAL|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
     throw Error("unexpected SQL");
    },release:()=>{}})} as unknown as Pick<Pool,"connect">;
@@ -509,6 +518,14 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
     githubRunId:input.githubRunId,reservationSha256:expectedToken,populationQueryId:popId,responseSha256:response,
     normalizedMembers:1,routeRetentionNotAfterUtc:r.routeRetentionNotAfterUtc});
    expect(()=>readP5DetachedCommittedCaptureScope({...result})).toThrow("DETACHED_COMMITTED_CAPTURE_REQUIRED");
+   const settlementReader=custodyRead(false,{observed_at:t("14:10")});
+   const settledRead=await readP5DetachedCaptureForSettlement(settlementReader.pool,result);
+   expect(settledRead).toEqual({status:"DETACHED_POST_ORIGINAL_READBACK_FOR_INDEPENDENT_SETTLEMENT",observedDbClockUtc:t("14:10"),
+    normalizedMembers:1,providerCalls:0,databaseWrites:0,originalPreRead:false,actualPhysicalEventCertified:false,settlementCertified:false});
+   expect(settlementReader.sqls.some(x=>x.sql.includes("phase5_cd_pre_task"))).toBe(false);
+   expect(JSON.stringify(settledRead)).not.toMatch(/populationQueryId|reservationSha256|responseSha256/);
+   await expect(readP5DetachedCaptureForSettlement(settlementReader.pool,{...result})).rejects.toThrow("DETACHED_COMMITTED_CAPTURE_REQUIRED");
+   await expect(readP5DetachedCaptureForSettlement(custodyRead(false,{observed_at:r.routeRetentionNotAfterUtc}).pool,result)).rejects.toThrow("POST_COMMIT_FIDS_ORIGINAL_OR_MEMBERS_NOT_DURABLE");
    expect(JSON.stringify(result)).not.toMatch(/populationQueryId|responseSha256|reservationSha256|leg:g5a:|prePacketBase64/);
    expect(review.calls.filter(x=>x.sql.startsWith("INSERT"))).toHaveLength(1);
    expect(reserve.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"))).toHaveLength(1);

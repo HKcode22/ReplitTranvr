@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import audit from "../scripts/v39_phase6_owner_daily_science_audit.cjs";
-const {readReleaseWindowExposure,readDurableStorageIntegrity,readProbeSurfaceInventory}=audit;
+const {readReleaseWindowExposure,readDurableStorageIntegrity,readProbeSurfaceInventory,readPostDayCustodyInventory}=audit;
 const manifest="a".repeat(64),start="2026-12-14T03:55:20.000Z",observed="2026-12-14T05:00:05.452Z";
 const row=(exposure,window_state,prepared,reserved,bound,extra={})=>({exposure,window_state,run_day_index:18,horizon:"T-6h",
  prepared,reserved,bound,unreserved:prepared-reserved,reserved_without_original:reserved-bound,binding_without_reservation:0,...extra});
@@ -60,4 +60,19 @@ test("probe census distinguishes absent surfaces from actual zero counts",async(
  const a=await readProbeSurfaceInventory(db,observed);
  assert.deepEqual(a.rows,[{surface:"adb_anchor_probe",rows:3},{surface:"adb_probe_budget_day",rows:0},{surface:"adb_probe_reconciliation_evidence",rows:null}]);
  assert.equal(a.probeMetadataNotDurablePredictorOrLabelProof,true);
+});
+
+test("heartbeat missing claimed index is visible separately from live or never-claimed days",async()=>{
+ const base={run_day_index:16,claim_present:true,index_revisions:0,live_index_revisions:0,latest_index_retention_utc:null,retained_packets:0,retained_post_packets:0,live_post_packets:0};
+ let n=0;
+ const c={query:async(sql,args)=>{assert.deepEqual(args,[manifest]);assert.doesNotMatch(sql,/\b(INSERT|UPDATE|DELETE|ALTER|DROP|payload_bytes|review_wire_bytes)\b/i);
+  return {rows:++n===1?[{...base,privateValue:"NEVER_PRINT"},{...base,run_day_index:17,claim_present:false},
+   {...base,run_day_index:18,index_revisions:1,live_index_revisions:1,latest_index_retention_utc:observed,retained_packets:2}]:
+   [{reviewed_calls:0,reservations:0}]} }};
+ const a=await readPostDayCustodyInventory(c,manifest,observed);
+ assert.deepEqual(a.rows.map(r=>r.custody),["CLAIM_WITHOUT_LIVE_REVISION","NO_LIVE_REVISION_OR_CLAIM","LIVE_REVISION_METADATA_PRESENT"]);
+ assert.equal(a.retirementAndHistoricalCompletionNotInferredFromClaim,true);
+ assert.equal(a.studyOutcomeLedger.reservations,0);
+ assert.doesNotMatch(JSON.stringify(a),/NEVER_PRINT/);
+ await assert.rejects(readPostDayCustodyInventory({query:async()=>({rows:[{...base,live_index_revisions:1}]})},manifest,observed),/OWNER_POST_CUSTODY_COUNTS/);
 });

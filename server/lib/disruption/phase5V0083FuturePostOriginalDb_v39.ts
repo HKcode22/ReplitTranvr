@@ -446,6 +446,41 @@ export async function verifyP5DetachedFuturePostOriginalAfterCommit(
  const b=requireDetachedCustody(reservation);
  return verifyP5PhysicalPostOriginalAfterCommit(pool,b.scope,b.frame,reservation,sourceQueryId,expectedResponseSha256,expectedMembers,b.routeRetentionNotAfterUtc);
 }
+/** Read only the exact new POST's custody markers inside PostgreSQL. Do
+ * not transport the provider payload or any retained PRE into settlement
+ * admission. This is new-original readback, not a verified outcome.
+ */
+async function readP5DetachedPostOriginalMetadata(pool:Pick<Pool,"connect">,s:Readonly<{
+ populationQueryId:string;responseSha256:string;reservationSha256:string;normalizedMembers:number;
+ airportIcao:string;routeRetentionNotAfterUtc:string;
+}>){
+ const expiry=utc(s.routeRetentionNotAfterUtc);
+ return readP5ActualPostPre(pool,false,async db=>{
+  const q=await db.query("SELECT q.population_query_id::text AS id,q.response_hash,q.source_airport_icao,"+
+   "q.raw_payload->>'phase5PostReservationSha256' AS reservation_marker,"+
+   "(q.raw_payload->'originalDecodedEntityBodyPreserved'='true'::jsonb) AS original_preserved,"+
+   "current_user AS role,session_user AS login,current_database() AS db,current_setting('transaction_read_only') AS ro,"+
+   "current_setting('server_version_num')::int AS version,pg_is_in_recovery() AS replica,clock_timestamp() AS observed_at,"+
+   "q.raw_persisted_at_utc AS persisted_at,"+
+   "(SELECT count(*)::int FROM clean.flight_population fp WHERE fp.population_query_id=q.population_query_id AND fp.batch_id=$2) AS members"+
+   " FROM clean.fids_query_response q WHERE q.population_query_id=$1 AND q.raw_expired_at_utc IS NULL"+
+   " AND q.raw_payload IS NOT NULL AND clock_timestamp() < $3::timestamptz"+
+   " AND clock_timestamp()<q.raw_persisted_at_utc+interval '24 hours'",
+   [s.populationQueryId,s.reservationSha256,expiry]);
+  const r=q.rows[0];
+  if(q.rowCount!==1||r?.id!==s.populationQueryId||r.response_hash!==s.responseSha256||
+     r.source_airport_icao!==s.airportIcao||r.reservation_marker!==s.reservationSha256||r.original_preserved!==true||
+     r.role!=="phase5_fids_source_prod_20261107"||r.login!=="phase5_p5_source_login_20261108"||
+     r.db!=="neondb"||r.ro!=="on"||r.replica!==false||!Number.isInteger(Number(r.version))||
+     Number(r.version)<160000||Number(r.version)>=170000||Number(r.members)!==s.normalizedMembers)
+   return fail("POST_COMMIT_FIDS_ORIGINAL_OR_MEMBERS_NOT_DURABLE");
+  const at=sqlClock(r.observed_at),persisted=sqlClock(r.persisted_at);
+  if(at<persisted||at>=expiry||Date.parse(at)>=Date.parse(persisted)+86400000)
+   return fail("POST_COMMIT_FIDS_ORIGINAL_OR_MEMBERS_NOT_DURABLE");
+  return at;
+ });
+}
+
 async function verifyP5PhysicalPostOriginalAfterCommit(
  pool:Pick<Pool,"connect">,p:P5PhysicalCustodyScope,f:P5PhysicalCustodyFrame,
  reservation:P5ActualV0083PostReserved,
@@ -456,6 +491,15 @@ async function verifyP5PhysicalPostOriginalAfterCommit(
     !Number.isSafeInteger(expectedMembers)||expectedMembers<0||
     reservation.reservationSha256!==f.reservedSha256)
   fail("INVALID_POST_COMMIT_ORIGINAL_REFERENCE");
+ if(routeRetentionNotAfterUtc!==undefined){
+  await readP5DetachedPostOriginalMetadata(pool,{populationQueryId:sourceQueryId,responseSha256:expectedResponseSha256,
+   reservationSha256:f.reservedSha256,normalizedMembers:expectedMembers,airportIcao:p.airportIcao,
+   routeRetentionNotAfterUtc});
+  return {schema:"v39.phase5.future-post-original-after-v0083-reservation.v1" as const,
+   status:"FUTURE_POST_ORIGINAL_COMMITTED_NOT_ACTUAL_FLIGHT_OUTCOME" as const,
+   reservationSha256:f.reservedSha256,populationQueryId:sourceQueryId,normalizedMembers:expectedMembers,
+   actualPhysicalDepartureCertified:false as const,phase6ModelLabelApproved:false as const};
+ }
  const db=await pool.connect();
  try{
   const q=await db.query(
@@ -464,9 +508,8 @@ async function verifyP5PhysicalPostOriginalAfterCommit(
    "(SELECT COUNT(*)::int FROM clean.flight_population fp"+
    " WHERE fp.population_query_id=q.population_query_id"+
    " AND fp.batch_id=$2) AS members"+
-   " FROM clean.fids_query_response q WHERE q.population_query_id=$1"+
-   (routeRetentionNotAfterUtc===undefined?"":" AND clock_timestamp() < $3::timestamptz"),
-   routeRetentionNotAfterUtc===undefined?[sourceQueryId,f.reservedSha256]:[sourceQueryId,f.reservedSha256,routeRetentionNotAfterUtc]);
+   " FROM clean.fids_query_response q WHERE q.population_query_id=$1",
+   [sourceQueryId,f.reservedSha256]);
   const row=q.rows[0],raw=row?.raw_payload;
   if(q.rowCount!==1||row.id!==sourceQueryId||
      row.response_hash!==expectedResponseSha256||
@@ -764,10 +807,27 @@ type P5DetachedCommittedCaptureScope=Readonly<{
  populationQueryId:string;responseSha256:string;normalizedMembers:number;routeRetentionNotAfterUtc:string;
 }>;
 const detachedCommittedCaptures=new WeakMap<object,P5DetachedCommittedCaptureScope>();
+// The exact airport is transient physical geometry, not a durable research
+// mapping. Keep it only within the captured capability's process.
+const detachedCaptureAirports=new WeakMap<object,string>();
 export function readP5DetachedCommittedCaptureScope(receipt:object){
  const scope=detachedCommittedCaptures.get(receipt);
  if(!scope)return fail("DETACHED_COMMITTED_CAPTURE_REQUIRED");
  return Object.freeze({...scope});
+}
+
+/** A separate read-only SOURCE connection can recheck the just-committed
+ * POST for the independent settlement role. It does not access old PRE,
+ * mint a new reservation, disclose provider bytes or establish a label.
+ * A serialized/copied receipt cannot enter this in-process adapter.
+ */
+export async function readP5DetachedCaptureForSettlement(pool:Pick<Pool,"connect">,receipt:object){
+ const s=readP5DetachedCommittedCaptureScope(receipt),airportIcao=detachedCaptureAirports.get(receipt);
+ if(!airportIcao)return fail("DETACHED_COMMITTED_CAPTURE_REQUIRED");
+ const observedDbClockUtc=await readP5DetachedPostOriginalMetadata(pool,{...s,airportIcao});
+ return Object.freeze({status:"DETACHED_POST_ORIGINAL_READBACK_FOR_INDEPENDENT_SETTLEMENT" as const,
+  observedDbClockUtc,normalizedMembers:s.normalizedMembers,providerCalls:0 as const,databaseWrites:0 as const,
+  originalPreRead:false as const,actualPhysicalEventCertified:false as const,settlementCertified:false as const});
 }
 
 /** Staged lower-level detached execution adapter for a future commissioned
@@ -807,6 +867,7 @@ export async function runP5DetachedFuturePostCapture(
   populationQueryId:original.populationQueryId,responseSha256:original.responseHash,
   normalizedMembers:original.persistedPopulationRows,routeRetentionNotAfterUtc
  }));
+ detachedCaptureAirports.set(out,exactInput.route.airportIcao);
  return out;
 }
 

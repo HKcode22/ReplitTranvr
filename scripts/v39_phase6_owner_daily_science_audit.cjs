@@ -153,6 +153,46 @@ async function readProbeSurfaceInventory(c,observedAt){
   probeMetadataNotDurablePredictorOrLabelProof:true,globalNotExactStudyAttribution:true,providerCalls:0,databaseWrites:0};
 }
 
+// Explain a genuine heartbeat POST missing-index incident using the same
+// actual database transaction. A surviving claim alone never establishes
+// retirement authorization or historical completion. No provider bytes read.
+async function readPostDayCustodyInventory(c,manifest,observedAt){
+ if(!/^[a-f0-9]{64}$/.test(manifest??"")||!Number.isFinite(new Date(observedAt).getTime()))throw Error("OWNER_POST_CUSTODY_SCOPE");
+ const day=(await c.query(`
+  WITH d AS (
+   SELECT DISTINCT run_day_index FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1
+  ), i AS (
+   SELECT run_day_index,count(*)::int revisions,count(*) FILTER(WHERE retention_not_after_utc>transaction_timestamp())::int live_revisions,
+    max(retention_not_after_utc) latest_index_retention_utc FROM phase6_private.signed_run_day_index_revision_v39
+   WHERE manifest_sha256=$1 GROUP BY 1
+  ), p AS (
+   SELECT run_day_index,count(*)::int packets,count(*) FILTER(WHERE kind='POST_PACKET')::int post_packets,
+    count(*) FILTER(WHERE kind='POST_PACKET' AND retention_not_after_utc>transaction_timestamp())::int live_post_packets
+   FROM phase6_private.frozen_native_packet_v39 WHERE manifest_sha256=$1 GROUP BY 1
+  )
+  SELECT d.run_day_index,c.first_committed_at_utc IS NOT NULL claim_present,coalesce(i.revisions,0) index_revisions,
+   coalesce(i.live_revisions,0) live_index_revisions,i.latest_index_retention_utc,coalesce(p.packets,0) retained_packets,
+   coalesce(p.post_packets,0) retained_post_packets,coalesce(p.live_post_packets,0) live_post_packets
+  FROM d LEFT JOIN phase6_private.signed_run_day_epoch_claim_v39 c USING(run_day_index)
+  LEFT JOIN i USING(run_day_index) LEFT JOIN p USING(run_day_index) ORDER BY 1`,[manifest])).rows;
+ const ledger=(await c.query(`SELECT
+  (SELECT count(*)::int FROM clean.phase5_other_rest_reviewed_call_v39 WHERE manifest_sha256=$1 AND rest_category='OUTCOME_REST_UNIT_BUDGET') reviewed_calls,
+  (SELECT count(*)::int FROM clean.phase5_other_rest_physical_reservation_v39 WHERE manifest_sha256=$1 AND rest_category='OUTCOME_REST_UNIT_BUDGET') reservations`,[manifest])).rows;
+ const count=x=>Number.isSafeInteger(x)&&x>=0;
+ const keys=["run_day_index","claim_present","index_revisions","live_index_revisions","latest_index_retention_utc","retained_packets","retained_post_packets","live_post_packets"];
+ if(new Set(day.map(x=>x.run_day_index)).size!==day.length||day.some(x=>!Number.isSafeInteger(x.run_day_index)||x.run_day_index<1||x.run_day_index>31||
+    typeof x.claim_present!=="boolean"||!keys.slice(2).filter(k=>k!=="latest_index_retention_utc").every(k=>count(x[k]))||
+    x.live_index_revisions>x.index_revisions||x.live_post_packets>x.retained_post_packets||x.retained_post_packets>x.retained_packets||
+    (x.latest_index_retention_utc!==null&&!Number.isFinite(new Date(x.latest_index_retention_utc).getTime())))||
+    ledger.length!==1||!count(ledger[0].reviewed_calls)||!count(ledger[0].reservations))throw Error("OWNER_POST_CUSTODY_COUNTS");
+ return {status:"P6_POST_DAY_CUSTODY_INVENTORY_READONLY",observedAtUtc:new Date(observedAt).toISOString(),
+  rows:day.map(x=>({...Object.fromEntries(keys.map(k=>[k,x[k]])),
+   custody:x.live_index_revisions>0?"LIVE_REVISION_METADATA_PRESENT":x.claim_present?"CLAIM_WITHOUT_LIVE_REVISION":"NO_LIVE_REVISION_OR_CLAIM"})),
+  studyOutcomeLedger:{reviewedCalls:ledger[0].reviewed_calls,reservations:ledger[0].reservations},
+  retirementAndHistoricalCompletionNotInferredFromClaim:true,indexMetadataNotSignatureOrDispatchProof:true,
+  outcomeLedgerNotDayAttributed:true,providerCalls:0,databaseWrites:0};
+}
+
 async function main(){
  const {Client}=createRequire(join(process.cwd(),"package.json"))("pg");
  if(!process.env.DATABASE_URL||process.env.NODE_TLS_REJECT_UNAUTHORIZED==="0")throw Error("DB_OR_TLS");
@@ -502,11 +542,13 @@ async function main(){
   console.log(JSON.stringify(await readDurableStorageIntegrity(c,m,g.at)));
   stage="PROBE_SURFACE_INVENTORY";
   console.log(JSON.stringify(await readProbeSurfaceInventory(c,g.at)));
+  stage="POST_DAY_CUSTODY_INVENTORY";
+  console.log(JSON.stringify(await readPostDayCustodyInventory(c,m,g.at)));
   stage="STOP";
   const stops=(await c.query("SELECT count(*)::int n FROM clean.adb_incident_stop WHERE NOT resolved")).rows[0].n;
   console.log(JSON.stringify({status:"P6_CURRENT_OWNER_SOURCE_PRE_AND_NEXT_WINDOWS_READONLY",observedAtUtc:g.at,allPreparedStudyDays:q.rows,nextPreparedUnreservedWindows:next.rows,allActiveManifestPreTasks:pre.rows,unresolvedStops:stops,preparedWindowIsNotSignedDispatchAdmission:true,reservationIsNotHttpOrBillingProof:true,verifiedTaskCountIsNotTrainingCertification:true,providerCalls:0,databaseWrites:0,paidDispatches:0},null,2));
  }catch(e){console.error(JSON.stringify({status:"HOLD_OWNER_CENSUS",stage,code:/^[0-9A-Z]{5}$/.test(e?.code??"")?e.code:"READ_OR_IDENTITY_FAILED"}));process.exitCode=2;}
  finally{await c.query("ROLLBACK").catch(()=>{});await c.end().catch(()=>{});}
 }
-module.exports={readReleaseWindowExposure,readDurableStorageIntegrity,readProbeSurfaceInventory};
+module.exports={readReleaseWindowExposure,readDurableStorageIntegrity,readProbeSurfaceInventory,readPostDayCustodyInventory};
 if(require.main===module)main().catch(()=>{console.error("HOLD_OWNER_CENSUS_SETUP");process.exitCode=2;});
