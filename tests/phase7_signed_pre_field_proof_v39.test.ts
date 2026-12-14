@@ -96,12 +96,12 @@ describe("independent source-lane receipt into exact PRE proof",()=>{
   const x=setup();
   for(const mode of ["conditional","native","mixed","initial-lead","cutoff","all-cutoffs","source-expired","regressed","bad-peer"]){
    const first={...x.f.p,...(mode==="native"?{}:{identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE" as const})};
-   const second={...x.f.p,flightInstanceId:"leg:second-synthetic",selectedTNativeUtc:"2027-01-02T12:02:00.000Z",
+   const second={...x.f.p,flightInstanceId:"leg:second-synthetic",selectedTNativeUtc:mode==="cutoff"?"2027-01-02T12:30:00.000Z":"2027-01-02T12:02:00.000Z",
     ...(mode==="native"||mode==="mixed"?{}:{identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE" as const})};
    const permits=[first,second],keys=permits.map(hashPhase7DurableCandidate);
    const signed=new Map<string,Awaited<ReturnType<ReturnType<typeof x.reader>["readExactLaneEvidence"]>>>();
    for(const [i,k] of keys.entries())signed.set(k,await x.reader({...x.receipt,permitSha256:k,
-    validUntilUtc:i===0?"2027-01-02T06:00:00.000Z":"2027-01-02T06:02:00.000Z"},
+    validUntilUtc:i===0?"2027-01-02T06:00:00.000Z":mode==="cutoff"?"2027-01-02T06:30:00.000Z":"2027-01-02T06:02:00.000Z"},
     [x.f.feature],mode==="bad-peer"&&i===0?x.f.privateKey:x.lane.privateKey).readExactLaneEvidence());
    let reads=0;
    const actual=createPhase7IndependentPreProofPort({...x.args,reader:{
@@ -124,18 +124,10 @@ describe("independent source-lane receipt into exact PRE proof",()=>{
    expect(partitionP7VerifiedProofClock(verified,fresh)).toMatchObject(mode==="conditional"?{
     eligibleKeys:[keys[1]],heldCount:1,expiredProofCount:0,insufficientLeadCount:1
    }:mode==="cutoff"?{
-    eligibleKeys:[],heldCount:2,expiredProofCount:1,insufficientLeadCount:1
+    eligibleKeys:[keys[1]],heldCount:1,expiredProofCount:1,insufficientLeadCount:0
    }:{
     eligibleKeys:[],heldCount:2,expiredProofCount:2,insufficientLeadCount:0
    });
-   // In a real heterogeneous page, a later cutoff can still be live after
-   // the first member's cutoff passes; the exact publisher retains it.
-   if(mode==="cutoff"){
-    const later={...verified[1],selectedTNativeUtc:"2027-01-02T12:30:00.000Z",
-     proof:{...verified[1].proof,validUntilUtc:"2027-01-02T06:30:00.000Z"}};
-    expect(partitionP7VerifiedProofClock([verified[0],later],fresh)).toMatchObject({
-     eligibleKeys:[keys[1]],heldCount:1,expiredProofCount:1,insufficientLeadCount:0});
-   }
   }
  });
  it("F033/S024 W076/H076 T253: exact conditional evidence lead reaches proof signing without a native fallback",async()=>{

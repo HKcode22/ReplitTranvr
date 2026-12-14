@@ -8,7 +8,7 @@ import {tmpdir} from "node:os";
 import {compileP6ConditionalSchedulePolicy,deriveP6ConditionalPostEnvironment,conditionalPostPolicyCommitment,P6_CONDITIONAL_POST_REVIEW_PATH} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
 import {hashPhase7DurableCandidate as hash} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {readP6ConditionalSchedulePolicyFromEnv} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {openP6AutomaticConditionalParentAuthority,p6AutomaticConditionalParentAllows} from "../server/lib/disruption/phase6ReviewedConditionalParentAuthority_v39";
+import {openP6AutomaticConditionalParentAuthority,readP6AutomaticConditionalParentDisposition,p6AutomaticConditionalParentAllows} from "../server/lib/disruption/phase6ReviewedConditionalParentAuthority_v39";
 import {classifyP6StoredPostParentPacketTier,chooseP6PostRoutes} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
 import {conditionalPhysicalPostRequestSha} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {readP7RestrictedSourceClock,waitP7RestrictedSourceClockUntil} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
@@ -239,6 +239,12 @@ describe("exact protected prospective conditional compiler",()=>{
   const c=compileP6ConditionalSchedulePolicy(f.env,reviewed),env={...old,P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:c.policyCommitmentSha256};
   expect(c.policySha256).not.toBe(legacy.policySha256);
   expect(()=>openP6AutomaticConditionalParentAuthority(old,reviewed)).toThrow("CONDITIONAL_AUTOMATIC_COMMITMENT");
+  // A valid separately reviewed optional scope with a stale activation pin
+  // cannot block native peers or authorize conditional peers.
+  const isolated=readP6AutomaticConditionalParentDisposition(old,reviewed);
+  expect(isolated).toEqual({authority:undefined,conditionalAutomaticScopeHold:true});
+  expect(readP6AutomaticConditionalParentDisposition(env,reviewed).conditionalAutomaticScopeHold).toBe(false);
+  expect(()=>readP6AutomaticConditionalParentDisposition({...env,V39_P5_RIGHTS_SHA256:sha("drift")},reviewed)).toThrow();
   const a=openP6AutomaticConditionalParentAuthority(env,reviewed),clock="2035-12-01T01:00:00.000Z";
   const route={lane:"POST",runDayIndex:20,shardIndex:1,notBeforeUtc:clock,hardLatestUtc:"2035-12-01T01:10:00.000Z",signedFrozenSha256:sha("exact route")};
   const packet={schema:"v39.phase5.github-future-post-reviewed-release.v1",conditionalPostSourceBinding:{}};
@@ -249,6 +255,10 @@ describe("exact protected prospective conditional compiler",()=>{
   expect(classifyP6StoredPostParentPacketTier(packet,a,{...route,notBeforeUtc:"2035-11-30T23:59:00.000Z"},clock)).toBe("CONDITIONAL_MANUAL_ONLY");
   const r={...route,automaticParentTier:classifyP6StoredPostParentPacketTier(packet,a,route,clock)};
   expect(r.automaticParentTier).toBe("WITNESSED_CONDITIONAL");
+  const native={...route,automaticParentTier:"NATIVE",shardIndex:2,signedFrozenSha256:sha("native peer")};
+  const manual={...route,automaticParentTier:classifyP6StoredPostParentPacketTier(packet,isolated.authority,route,clock)};
+  expect(manual.automaticParentTier).toBe("CONDITIONAL_MANUAL_ONLY");
+  expect(chooseP6PostRoutes([native,manual],{total_count:0,workflow_runs:[]},clock,isolated.authority).pending).toEqual([native]);
   expect(chooseP6PostRoutes([r],{total_count:0,workflow_runs:[]},clock,a).pending).toEqual([r]);
   expect(()=>chooseP6PostRoutes([r],{total_count:0,workflow_runs:[]},clock)).toThrow("DRIFTED");
   expect(chooseP6PostRoutes([r],{total_count:1,workflow_runs:[{display_title:"P5 POST "+r.signedFrozenSha256,status:"completed"}]},clock,a).pending).toEqual([]);

@@ -26,7 +26,9 @@ function hasMissingEvidence(lane,r){
  if(!Number.isSafeInteger(readUnavailable)||readUnavailable<0||readUnavailable>12||
     !Number.isSafeInteger(retries)||retries<0||retries>4||
     lane!=="POST"&&(readUnavailable!==0||retries!==0))hold();
- return (r.unavailableSelectedDayCount??0)>0||(r.unavailableDays??0)>0||manual>0||readUnavailable>0;
+ const optionalScopeHold=r?.conditionalAutomaticScopeHold??false;
+ if(typeof optionalScopeHold!=="boolean"||lane!=="POST"&&optionalScopeHold)hold();
+ return (r.unavailableSelectedDayCount??0)>0||(r.unavailableDays??0)>0||manual>0||readUnavailable>0||optionalScopeHold;
 }
 export function classifyP6ParentOutcome(lane,r){
  const p=rules[lane],n=r?.acknowledgedGithubChildCount;

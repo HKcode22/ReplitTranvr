@@ -17,7 +17,7 @@ import {bindP6PostPrivateDayRoute,deriveP6PostOriginalLocalEnv} from "./v39_phas
 import {admitP5FuturePostFrozenForReadOnly,planP5FuturePostOneChild} from "../server/lib/disruption/phase5FuturePostGithubReadonlyRelease_v39.ts";
 import {readActualValidPreAndClock} from "./v39_phase5_future_post_github_child_dispatcher_v39.ts";
 import {readP5CompleteGithubWorkflowHistory,readP5CompleteCurrentParentHistory} from "../server/lib/disruption/phase5GithubCompleteWorkflowHistory_v39.ts";
-import {openP6AutomaticConditionalParentAuthority,p6AutomaticConditionalParentAllows,verifyP6AutomaticConditionalParentPacket} from "../server/lib/disruption/phase6ReviewedConditionalParentAuthority_v39.ts";
+import {readP6AutomaticConditionalParentDisposition,p6AutomaticConditionalParentAllows,verifyP6AutomaticConditionalParentPacket} from "../server/lib/disruption/phase6ReviewedConditionalParentAuthority_v39.ts";
 const ROOT="https://api.github.com/repos/HKcode22/ReplitTranvr";
 const CHILD="phase5-one-signed-future-post-v0083-main-manual.yml";
 const JOB="separately-authorized-current-private-post-children";
@@ -284,7 +284,7 @@ async function verifyCandidate(env,trust,route,day,automaticAuthority){
  return {clock:actual.dbClockUtc,inputs};
 }
 export async function runP6StoredPostParent(env,options={}){
- let trust,windows,automaticAuthority;
+ let trust,windows,automaticAuthority,conditionalAutomaticScopeHold=false;
  const fetcher=(url,init)=>(options.fetchImpl??fetch)(url,{...init,signal:AbortSignal.timeout(12000),redirect:"error"});
  const headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+env.GITHUB_TOKEN,"X-GitHub-Api-Version":"2022-11-28"};
  const now=options.now??Date.now,monotonic=options.monotonic??(()=>performance.now()),accepted=[],prepared=[];
@@ -302,7 +302,7 @@ export async function runP6StoredPostParent(env,options={}){
  // guard still refuses, and no read or child POST follows a failed admission.
  trust=admitP6StoredPostParent(env);
  windows=loadP6PostWindows(env,trust,options.readPlan??readFileSync);
- automaticAuthority=openP6AutomaticConditionalParentAuthority(env);
+ ({authority:automaticAuthority,conditionalAutomaticScopeHold}=readP6AutomaticConditionalParentDisposition(env));
  scan=await (options.observe??observe)(env,trust,windows,automaticAuthority);
  at=utc(scan.clock);latestVerifiedAt=at;latestVerifiedMonotonic=monotonic();
  if(!Number.isFinite(latestVerifiedMonotonic))hold("CANDIDATE_CLOCK_OR_ID_DRIFT");
@@ -317,7 +317,7 @@ export async function runP6StoredPostParent(env,options={}){
     !Array.isArray(claimedUnavailableDayIndices)||new Set(claimedUnavailableDayIndices).size!==claimedUnavailableDayIndices.length||
     claimedUnavailableDayIndices.some(n=>!unavailableDayIndices.includes(n)))hold("INCOMPLETE_POST_DAY_DIAGNOSTIC");
  if(!scan.routes.length)return summary("NO_SIGNED_DUE_POST",{acknowledgedGithubChildCount:0,unavailableDays:scan.unavailable,unavailableDayIndices,
-  claimedUnavailableDayIndices,postDayEvidence:claimedUnavailableDayIndices.length?"CLAIMED_SIGNED_DAY_INDEX_UNAVAILABLE_NO_REPLAY":scan.unavailable>0?"SIGNED_DAY_NOT_PUBLISHED_OR_RETAINED":"SIGNED_DAY_SCAN_NO_DUE_ROUTES"});
+  claimedUnavailableDayIndices,conditionalAutomaticScopeHold,postDayEvidence:claimedUnavailableDayIndices.length?"CLAIMED_SIGNED_DAY_INDEX_UNAVAILABLE_NO_REPLAY":scan.unavailable>0?"SIGNED_DAY_NOT_PUBLISHED_OR_RETAINED":"SIGNED_DAY_SCAN_NO_DUE_ROUTES"});
  const prior=await readP5CompleteCurrentParentHistory(at,fetcher,headers);
  await proveP6NoUncertainPostParent(prior,Number(env.GITHUB_RUN_ID),fetcher,headers);
  const history=await readP5CompleteGithubWorkflowHistory(historyUrl(CHILD,"workflow_dispatch",at),fetcher,headers);
@@ -412,7 +412,7 @@ export async function runP6StoredPostParent(env,options={}){
  return summary("BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS",{acknowledgedGithubChildCount:accepted.length,
   acknowledgedGithubRunIds:accepted,activeChildrenBefore:choice.active,examined,unavailablePreOrLate,conditionalManualOnlyCount,
   candidateReadRetries,candidateReadUnavailable,dispatchMarginDeferredCount,dispatchClockDeferredCount,
-  unsubmittedDueCount:choice.pendingCount,unavailableDays:scan.unavailable,unavailableDayIndices:scan.unavailableDayIndices??[],claimedUnavailableDayIndices:scan.claimedUnavailableDayIndices??[],perTickCap:4,inFlightCap:8});
+  unsubmittedDueCount:choice.pendingCount,conditionalAutomaticScopeHold,unavailableDays:scan.unavailable,unavailableDayIndices:scan.unavailableDayIndices??[],claimedUnavailableDayIndices:scan.claimedUnavailableDayIndices??[],perTickCap:4,inFlightCap:8});
 }
 if(process.env.P6_PRIVATE_POST_PARENT_ENTRYPOINT==="1")
  runP6StoredPostParent(process.env).then(x=>{writeP6ParentOutcomeWithOptionalCustody("POST",x);console.log(JSON.stringify(x));})

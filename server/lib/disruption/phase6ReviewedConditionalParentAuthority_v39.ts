@@ -22,6 +22,21 @@ export function openP6AutomaticConditionalParentAuthority(env:NodeJS.ProcessEnv,
  const a=Object.freeze({status:"PROSPECTIVE_CONDITIONAL_PARENT_POLICY_VERIFIED",policySha256:c.policySha256});
  approvals.set(a,c);return a;
 }
+/** A changed optional activation commitment cannot admit a conditional
+ * child. It also must not stop independently authorized native routes.
+ * Only the two exact optional-scope refusals can be isolated: shared
+ * policy/compiler, signature, I/O and other errors still propagate.
+ * A HOLD is surfaced to the existing heartbeat, even alongside native ACKs.
+ */
+export function readP6AutomaticConditionalParentDisposition(env:NodeJS.ProcessEnv,reviewBytes?:Buffer){
+ try{
+  const authority=openP6AutomaticConditionalParentAuthority(env,reviewBytes);
+  return Object.freeze({authority,conditionalAutomaticScopeHold:false});
+ }catch(e){
+  if(!(e instanceof Error)||!["HOLD_P6_STORED_POST_PARENT_CONDITIONAL_AUTOMATIC_COMMITMENT","HOLD_P6_STORED_POST_PARENT_CONDITIONAL_AUTOMATIC_SCOPE"].includes(e.message))throw e;
+  return Object.freeze({authority:undefined,conditionalAutomaticScopeHold:true});
+ }
+}
 export function p6AutomaticConditionalParentAllows(authority:object|undefined,tier:P6AutomaticConditionalPostTier,route:any,clock:string){
  const c=authority&&approvals.get(authority),s=c&&validateP6AutomaticConditionalPostScope(c.policy);
  if(!c||!s)return false;
