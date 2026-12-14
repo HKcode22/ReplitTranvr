@@ -370,11 +370,13 @@ jobs:
           retention-days: 3
 
   protected-main-budget-catalog-readonly:
-    # Same protected environment; isolated manual catalog or explicitly requested aggregate ledger read.
-    # No owner URL, signing key, publisher, provider or dispatch permission.
+    # Same protected read-only catalog/ledger during active collection;
+    # no blanket pause. The distinct historical Day8 preservation request
+    # retains the original paused scope. No owner URL, signing key,
+    # publisher, provider or dispatch permission.
     environment: phase6-protected-runtime
     if: >-
-      ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.actor == 'HKcode22' && (inputs.confirm == 'VERIFY_EXISTING_HOSTED_BUDGET_ACL_NO_PROVIDER' || inputs.confirm == 'VERIFY_EXISTING_HOSTED_BUDGET_LEDGER_NO_PROVIDER' || (inputs.confirm == 'VERIFY_ORIGINAL_DAY8_T24_PRESERVATION_NO_PROVIDER' && github.triggering_actor == 'HKcode22')) && inputs.run_day_index == '' && inputs.conditional_action == '' && inputs.conditional_review_sha256 == '' && inputs.conditional_review_base64 == '' && inputs.conditional_derivation_approval_base64 == '' && inputs.conditional_candidate_commitment_sha256 == '' && inputs.conditional_protocol_sha256 == '' && vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' && vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' && vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false' && vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha }}
+      ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.actor == 'HKcode22' && (inputs.confirm == 'VERIFY_EXISTING_HOSTED_BUDGET_ACL_NO_PROVIDER' || inputs.confirm == 'VERIFY_EXISTING_HOSTED_BUDGET_LEDGER_NO_PROVIDER' || (inputs.confirm == 'VERIFY_ORIGINAL_DAY8_T24_PRESERVATION_NO_PROVIDER' && github.triggering_actor == 'HKcode22' && vars.P6_NONPAID_SOURCE_SCHEDULE_ENABLED == 'false' && vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED == 'false' && vars.P6_PRIVATE_POST_PARENT_ENABLED == 'false')) && inputs.run_day_index == '' && inputs.conditional_action == '' && inputs.conditional_review_sha256 == '' && inputs.conditional_review_base64 == '' && inputs.conditional_derivation_approval_base64 == '' && inputs.conditional_candidate_commitment_sha256 == '' && inputs.conditional_protocol_sha256 == '' && vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA == github.sha }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -391,16 +393,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - name: Require exact current-main pin and explicit paused scope
+      - name: Require exact current-main read-only scope (historical preservation paused only)
         run: |
           set -Eeuo pipefail
           set +x
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$GITHUB_SHA" = "$P6_PHASE5B_RUNTIME_EXECUTABLE_SHA"
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$P6_NONPAID_SOURCE_SCHEDULE_ENABLED" = false
-          test "$P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED" = false
-          test "$P6_PRIVATE_POST_PARENT_ENABLED" = false
+          if [[ "$P6_NONPAID_SOURCE_CONFIRM" == VERIFY_ORIGINAL_DAY8_T24_PRESERVATION_NO_PROVIDER ]]; then
+            test "$P6_NONPAID_SOURCE_SCHEDULE_ENABLED" = false
+            test "$P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED" = false
+            test "$P6_PRIVATE_POST_PARENT_ENABLED" = false
+          fi
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY"
       - uses: actions/setup-node@v4
         with: {node-version: '20', cache: npm}

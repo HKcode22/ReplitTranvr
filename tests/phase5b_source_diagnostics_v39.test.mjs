@@ -23,6 +23,17 @@ test("native POST error reporting reveals only fixed stages and SQL categories",
  assert.throws(()=>postDiagnostic("private-secret",{}),/UNKNOWN_POST_DIAGNOSTIC_STAGE/);
 });
 
+test("F042 conditional POST diagnostics distinguish reviewed refusal categories without raw identifiers or payloads",()=>{
+ const known=[["HOLD_P6_CONDITIONAL_POST_PRODUCER_KEY","CONDITIONAL_POST_ADMISSION"],["HOLD_P6_CONDITIONAL_POST_PRODUCER_EXISTING_DISTINCT_POST_DAY_KEYS_ONLY","CONDITIONAL_POST_ADMISSION"],["HOLD_P6_CONDITIONAL_POST_PRODUCER_EXACT_DIRECT_RESTRICTED_READERS","CONDITIONAL_POST_ADMISSION"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_EXPLICIT_QUERY_SCOPE","CONDITIONAL_POST_ADMISSION"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_COMPLETE_EXACT_CANDIDATE_SCOPE","CONDITIONAL_POST_SIGNED_SCOPE"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_COMPLETE_CANDIDATE_PAGE_REQUIRED","CONDITIONAL_POST_SIGNED_SCOPE"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_PROSPECTIVE_CANDIDATE_CLOCK_OR_TASK_DRIFT","CONDITIONAL_POST_SIGNED_SCOPE"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_ACTUAL_PRE_AND_PHYSICAL_SOURCE_SCOPE","CONDITIONAL_POST_SIGNED_SCOPE"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_CURRENT_DAY_CHANGED_BEFORE_REVIEW","CONDITIONAL_POST_SIGNED_SCOPE"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_EXACT_SIGNED_PRE_ENTRY","CONDITIONAL_POST_SIGNED_SCOPE"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_SIGNED_PRE_REGISTRY_BYTES","CONDITIONAL_POST_SIGNED_SCOPE"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW","CONDITIONAL_POST_NO_ELIGIBLE_WINDOW"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_NO_REAL_ELIGIBLE_PROSPECTIVE_T6_GROUP","CONDITIONAL_POST_NO_ELIGIBLE_WINDOW"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_ORIGINAL_PRE_WINDOW_STILL_OPEN","CONDITIONAL_POST_NO_ELIGIBLE_WINDOW"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_PROSPECTIVE_PREARM_OR_CAPACITY","CONDITIONAL_POST_NO_ELIGIBLE_WINDOW"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_UNCHANGED_LAWFUL_RETENTION","CONDITIONAL_POST_RETENTION"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_EXISTING_QUERY_POST_PRE_RETENTION","CONDITIONAL_POST_RETENTION"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_EXPIRED_PRE_METADATA_DRIFT","CONDITIONAL_POST_RETENTION"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_PROSPECTIVE_NATIVE_RETENTION_POLICY","CONDITIONAL_POST_RETENTION"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_ACTUAL_RETAINED_PRE_PACKET","CONDITIONAL_POST_PRE_CUSTODY"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_STANDALONE_T6_SIGNED_PRE_REVIEW_REQUIRED","CONDITIONAL_POST_PRE_CUSTODY"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_STANDALONE_T6_POLICY_OR_REVIEWER_SCOPE","CONDITIONAL_POST_PRE_CUSTODY"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_STANDALONE_T6_REVIEW_NOT_IN_SELECTED_SCOPE","CONDITIONAL_POST_PRE_CUSTODY"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_STANDALONE_PRE_PACKET_PAGE_PROJECTION","CONDITIONAL_POST_PRE_CUSTODY"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_CANDIDATE_PACKET_READ_CLOCK","CONDITIONAL_POST_CLOCK"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_EMPTY_CANDIDATE_FINAL_CLOCK_OR_INDEX_DRIFT","CONDITIONAL_POST_CLOCK"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_EXISTING_QUERY_POST_UNKNOWN_NO_REPLAY","CONDITIONAL_POST_NO_REPLAY"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_EXISTING_QUERY_POST_UNAVAILABLE_NO_REPLAY","CONDITIONAL_POST_NO_REPLAY"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_EXISTING_QUERY_POST_ALREADY_INDEXED_NO_REPLAY","CONDITIONAL_POST_NO_REPLAY"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_EXISTING_PHYSICAL_REQUEST_CONFLICT_NO_REPLAY","CONDITIONAL_POST_NO_REPLAY"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_PHYSICAL_REQUEST_ALREADY_INDEXED_NO_REPLAY","CONDITIONAL_POST_NO_REPLAY"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_APPEND_UNKNOWN_NO_REPLAY","CONDITIONAL_POST_NO_REPLAY"],["HOLD_P6_CONDITIONAL_POST_PUBLICATION_INDEPENDENT_FINAL_APPEND_READBACK","CONDITIONAL_POST_FINAL_READBACK"],["HOLD_P6_CONDITIONAL_POST_PRODUCER_ARTIFACT_DIRECTORY","CONDITIONAL_POST_FINAL_READBACK"]];
+ for(const [message,category] of known){
+  assert.deepEqual(postDiagnostic("CONDITIONAL_POST",new Error(message)),{status:"P6_POST_DIAG_NO_PROVIDER_CONTENT",stage:"CONDITIONAL_POST",category});
+  assert.equal(postDiagnostic("CONDITIONAL_POST",new Error(message+" secret")).category,"UNCLASSIFIED");
+ }
+ assert.equal(postDiagnostic("CONDITIONAL_POST",{code:"42501",message:"private DSN"}).category,"DB_PERMISSION");
+ assert.equal(postDiagnostic("CONDITIONAL_POST",new Error("private packet bytes")).category,"UNCLASSIFIED");
+ assert.equal(postDiagnostic("PUBLICATION",new Error(known[0][0])).category,"UNCLASSIFIED");
+});
+
 test("SOURCE post-reservation and custody diagnostics retain exact fixed causes, never raw errors",()=>{
  assert.equal(sourceDbDiagnosticLabel({message:"REFUSED_PHASE5_V0079_SCOPED_DB_PHYSICAL_POSTCOMMIT_READBACK_FAILED_NO_DISPATCH"}),"SOURCE_RESERVATION_READBACK_FAILED");
  assert.equal(sourceDbDiagnosticLabel({code:"42501",message:"secret DB username"}),"DB_PERMISSION");
@@ -332,7 +343,7 @@ test("T240 exact reservation guard categories and observed OTHER_SQLSTATE chain 
 
 
 test("T240 V0104 authority, hard-retention and STOP-lock refusals remain exact no-replay",()=>{
- const groups={"SOURCE_DB_RESERVATION_RETENTION_HOLD":["P5_PHYSICAL_REST_PRIMARY_FIDS_HARD_DUE_OR_INVALID","P5_PHYSICAL_REST_DELETION_STOP_UNRESOLVED"],"SOURCE_DB_RESERVATION_AUTH_HOLD":["P5_PHYSICAL_REST_LIVE_AUTH_NOT_ENABLED_OR_MISMATCHED","P5_PHYSICAL_REST_GUARD_WRONG_TRIGGER"],"SOURCE_DB_RESERVATION_STOP_LOCK_BUSY":["P5_PHYSICAL_REST_DELETION_STOP_LOCK_BUSY"]};
+ const groups={"SOURCE_DB_RESERVATION_PRIMARY_FIDS_HARD_DUE_OR_INVALID":["P5_PHYSICAL_REST_PRIMARY_FIDS_HARD_DUE_OR_INVALID"],"SOURCE_DB_RESERVATION_DELETION_STOP_UNRESOLVED":["P5_PHYSICAL_REST_DELETION_STOP_UNRESOLVED"],"SOURCE_DB_RESERVATION_AUTH_HOLD":["P5_PHYSICAL_REST_LIVE_AUTH_NOT_ENABLED_OR_MISMATCHED","P5_PHYSICAL_REST_GUARD_WRONG_TRIGGER"],"SOURCE_DB_RESERVATION_STOP_LOCK_BUSY":["P5_PHYSICAL_REST_DELETION_STOP_LOCK_BUSY"]};
  const labels=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","INNER_FAILED"];
  for(const [category,errors] of Object.entries(groups)){
   for(const message of errors){
@@ -346,4 +357,153 @@ test("T240 V0104 authority, hard-retention and STOP-lock refusals remain exact n
   assert.equal(sourceChildFailureDiagnostic("ORIGINAL_SUBPROCESS",{message:"HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_"+category+"_NO_REPLAY"}).category,category);
   assert.equal(sourceOriginalChildFailureCode({...child,stdout:raw+"\n"+sourceDiagnosticLine("HTTP_STARTED")}),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
  }
+});
+
+
+test("F003/F010/F017 W063/H063 T097/T101/T240: SOURCE causal boundary fault matrix, not external blame or replay",()=>{
+ const run={id:123,head_sha:"a".repeat(40),event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"failure"};
+ const paid={name:"Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"failure",started_at:"2026-12-12T11:44:00Z",completed_at:"2026-12-12T11:46:00Z"};
+ const actor={name:"Admission for real actor preflight ONLY (no paid capability)",conclusion:"skipped"};
+ const pre={name:"Review and publish later PRE using existing private registry (NONPAID, separately approved)",conclusion:"failure"};
+ const job={name:"exact-private-source-existing-one-get-child",run_id:123,head_sha:run.head_sha,run_attempt:1,status:"completed",conclusion:"failure",steps:[actor,paid,pre]};
+ const log=(...labels)=>labels.map(x=>"2026-12-12T11:45:37.4451007Z P6_SOURCE_DIAG "+x).join("\n");
+ const observed=(labels,stage,reason,evidence)=>{
+  const x=classifyP6PaidChildReceipt(run,[job],log(...labels));
+  assert.deepEqual(x.causalEvidence,{stage,reason,evidence,rootCauseEstablished:false,replayAuthorized:false});
+  assert.equal(x.independentDbReadbackVerified,false);assert.equal(x.actualPreCommitVerified,false);
+ };
+ const reserve=["PREARM_COMMITTED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED"];
+ observed(["INNER_ADMITTED","SOURCE_LOCAL_GEOMETRY_HOLD"],"SOURCE_LOCAL_FRAME","SIGNED_LOCAL_GEOMETRY_REFUSED","OBSERVED_INTERNAL_REFUSAL");
+ observed(["INNER_ADMITTED","SOURCE_LOCAL_GEOMETRY_HOLD","SOURCE_LOCAL_GEOMETRY_VERIFIED"],"UNKNOWN","CONTRADICTORY_GEOMETRY_MARKERS","UNRESOLVED");
+ for(const hold of ["IDENTITY","STATE","CLOCK","BUDGET","PARTITION","RETENTION","AUTH","STOP_LOCK_BUSY"]){
+  const category="SOURCE_DB_RESERVATION_"+(hold==="STOP_LOCK_BUSY"?hold:hold+"_HOLD");
+  observed(["PREARM_COMMITTED","RESERVATION_STARTED",category],"SOURCE_RESERVATION",category,"OBSERVED_INTERNAL_REFUSAL");
+ }
+ observed([...reserve,"HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"],"PROVIDER_RESPONSE","HTTP_NO_CONTENT_UNOBSERVED_NO_ORIGINAL_PROOF","OBSERVED_RESPONSE_CAUSE_UNRESOLVED");
+ for(const reason of ["HTTP_TRANSPORT_TIMEOUT","HTTP_TRANSPORT_DNS","HTTP_TRANSPORT_TLS","HTTP_TRANSPORT_SOCKET"])
+  observed([...reserve,reason],"HTTP_TRANSPORT",reason+"_NO_ORIGINAL_PROOF","OBSERVED_TRANSPORT_CATEGORY_CAUSE_UNRESOLVED");
+ for(const reason of ["FIDS_BODY_INVALID_JSON","FIDS_BODY_EMPTY","FIDS_BODY_TOO_LARGE","FIDS_DEPARTURES_MISSING","FIDS_ARRIVALS_MISSING"])
+  observed([...reserve,"HTTP_OK",reason],"SOURCE_RESPONSE_DECODE",reason,"OBSERVED_BODY_DIAGNOSTIC");
+ for(const reason of ["SOURCE_NORMALIZATION_INCOMPLETE","SOURCE_ORIGINAL_BINDING_READBACK_FAILED","SOURCE_FROZEN_QUERY_CHANGED","SOURCE_PERSISTENCE_NOT_READY"])
+  observed([...reserve,"HTTP_OK","FIDS_BODY_VALID","ORIGINAL_PERSIST_STARTED",reason],"SOURCE_PERSISTENCE",reason,"OBSERVED_INTERNAL_REFUSAL");
+ observed([...reserve,"HTTP_OK"],"SOURCE_PERSISTENCE","HTTP_OK_BINDING_NOT_PROVED","UNRESOLVED");
+ observed([...reserve,"HTTP_OK","ORIGINAL_PERSIST_CONFIRMED","OUTCOME_TIMELY"],"PRE_FOLLOWON","ORIGINAL_REPORTED_PRE_STEP_FAILED","OBSERVED_STEP_NOT_ROOT_CAUSE");
+ observed([...reserve,"HTTP_OK","HTTP_NO_CONTENT"],"UNKNOWN","CONTRADICTORY_MARKERS","UNRESOLVED");
+ const marker="private_payload_or_token",missing=classifyP6PaidChildReceipt(run,[job],log(marker));
+ assert.equal(missing.causalEvidence.evidence,"UNRESOLVED");assert(!JSON.stringify(missing).includes(marker));
+ const child=labels=>({status:1,stdout:labels.map(sourceDiagnosticLine).join("\n"),stderr:""});
+ const geometry=["INNER_ADMITTED","SOURCE_LOCAL_GEOMETRY_HOLD","INNER_FAILED"];
+ assert.equal(sourceOriginalChildFailureCode(child(geometry)),"SOURCE_LOCAL_GEOMETRY_HOLD_NO_REPLAY");
+ assert.equal(sourceChildFailureDiagnostic("ORIGINAL_SUBPROCESS",{message:"HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_SOURCE_LOCAL_GEOMETRY_HOLD_NO_REPLAY"}).category,"SOURCE_LOCAL_GEOMETRY_HOLD");
+ for(const extra of ["SOURCE_LOCAL_GEOMETRY_VERIFIED","PREARM_COMMITTED","RESERVATION_STARTED","HTTP_STARTED","HTTP_OK","OUTCOME_UNOBSERVED","ORIGINAL_PERSIST_STARTED"])
+  assert.equal(sourceOriginalChildFailureCode(child([...geometry,extra])),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+});
+
+
+test("W063/H063 W067/H067 T240: actual UV019 SOURCE retention refusal has a distinct terminal status and never implies provider failure",()=>{
+ const run={id:49091355467,head_sha:"2b0bfc93f010cb2ce7165c924be7af9688204b4d",event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"failure"};
+ const paid={name:"Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"failure",started_at:"2026-12-13T09:13:27Z",completed_at:"2026-12-13T10:30:38Z"};
+ const actor={name:"Admission for real actor preflight ONLY (no paid capability)",conclusion:"skipped"};
+ const pre={name:"Review and publish later PRE using existing private registry (NONPAID, separately approved)",conclusion:"skipped"};
+ const job={name:"exact-private-source-existing-one-get-child",run_id:run.id,head_sha:run.head_sha,run_attempt:1,status:"completed",conclusion:"failure",steps:[actor,paid,pre]};
+ const markers=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","PACING_ROTATED_SLOT","SIGNED_SLOT_REACHED","RESERVATION_STARTED","SOURCE_DB_RESERVATION_RETENTION_HOLD","INNER_FAILED"];
+ const receipt=labels=>classifyP6PaidChildReceipt(run,[job],labels.map((label,i)=>"2026-12-13T10:30:37."+String(100+i).padStart(3,"0")+"Z P6_SOURCE_DIAG "+label).join("\n"));
+ const r=receipt(markers);
+ assert.equal(r.status,"SOURCE_DB_RESERVATION_RETENTION_HOLD_NO_ORIGINAL_PROOF");
+ assert.equal(r.followOnPre,"STEP_SKIPPED");
+ assert.deepEqual(r.causalEvidence,{stage:"SOURCE_RESERVATION",reason:"SOURCE_DB_RESERVATION_RETENTION_HOLD",evidence:"OBSERVED_INTERNAL_REFUSAL",rootCauseEstablished:false,replayAuthorized:false});
+ assert.equal(r.providerBillingVerified,false);assert.equal(r.actualPreCommitVerified,false);
+ for(const extra of ["RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_NO_CONTENT","HTTP_TRANSPORT_TIMEOUT","FIDS_BODY_VALID","ORIGINAL_PERSIST_STARTED","OUTCOME_UNOBSERVED","SOURCE_DB_RESERVATION_AUTH_HOLD"]){
+  const x=receipt([...markers,extra]);assert.equal(x.status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");assert.equal(x.causalEvidence.evidence,"UNRESOLVED");assert.equal(x.causalEvidence.replayAuthorized,false);
+ }
+ assert.equal(receipt(markers.filter(x=>x!=="RESERVATION_STARTED")).status,"ADMISSION_OR_TRANSPORT_UNVERIFIED_NO_ORIGINAL_PROOF");
+});
+
+
+test("W067/H067 F015/T240: separate V0104 retention guard causes and never hide either behind a downstream HTTP result",()=>{
+ const prefix=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED"];
+ const child=(labels,status=3)=>({status,stdout:labels.map(sourceDiagnosticLine).join("\n"),stderr:"private"});
+ for(const label of ["SOURCE_DB_RESERVATION_RETENTION_HOLD","SOURCE_DB_RESERVATION_PRIMARY_FIDS_HARD_DUE_OR_INVALID","SOURCE_DB_RESERVATION_DELETION_STOP_UNRESOLVED"]){
+  assert.equal(sourceOriginalChildFailureCode(child([...prefix,label,"INNER_FAILED"])),label+"_NO_REPLAY");
+  assert.equal(sourceChildFailureDiagnostic("ORIGINAL_SUBPROCESS",{message:"HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_"+label+"_NO_REPLAY"}).category,label);
+  for(const http of ["HTTP_NO_CONTENT","HTTP_RESET_CONTENT","HTTP_SERVER_ERROR"]){
+   const contradictory=[...prefix,label,"RESERVATION_CONFIRMED","HTTP_STARTED",http,...(http==="HTTP_SERVER_ERROR"?[]:["FIDS_BODY_UNAVAILABLE"]),"OUTCOME_UNOBSERVED"];
+   assert.equal(sourceOriginalChildFailureCode(child(contradictory)),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+   assert.equal(sourceOriginalChildNoContent(child(contradictory,0)),false);
+  }
+ }
+});
+
+
+import {readP6PreFollowOnPublication} from "../scripts/v39_phase5b_source_diagnostics_v39.mjs";
+test("W064/H064 W065/H065 T240: green follow-on with zero shards is distinguishable from positive or masked counts",()=>{
+ const step={conclusion:"success",started_at:"2026-12-12T05:45:26Z",completed_at:"2026-12-12T05:45:46Z"};
+ // Reduced aggregate schema from actual 48930043989; no private values.
+ const raw='{"status":"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO","runDayIndex":***6,"horizon":"T-6h","committedShardCount":0,"insertedPrivateRows":0,"providerCalls":0,"phase6PaidGo":false,"nativeReadback":{"conditionalMatchedMembershipCount":***9,"conditionalPublicationStatus":"NO_STILL_LIVE_REVIEWED_CONDITIONAL_LATER","masked":"T***4"},"conditionalReviewedCount":0,"conditionalCommittedShardCount":0,"conditionalHeldCount":***9}';
+ const line=(v=raw,at="2026-12-12T05:45:46.7089695Z")=>at+" "+v;
+ const read=(v=raw)=>readP6PreFollowOnPublication(line(v),step);
+ assert.deepEqual(read(),{status:"PRE_REGISTRY_SHARDS_REPORTED_ZERO",nativeShards:0,conditionalShards:0,insertedPrivateRows:0,actualPreCommitVerified:false});
+ assert.deepEqual(read(raw.replace('"conditionalCommittedShardCount":0','"conditionalCommittedShardCount":2').replace('"insertedPrivateRows":0','"insertedPrivateRows":4')),{status:"PRE_REGISTRY_SHARDS_REPORTED_POSITIVE_NOT_PRE_COMMIT",nativeShards:0,conditionalShards:2,insertedPrivateRows:4,actualPreCommitVerified:false});
+ assert.deepEqual(read(raw.replace('"conditionalCommittedShardCount":0','"conditionalCommittedShardCount":***')),{status:"PRE_REGISTRY_COUNTS_UNVERIFIED",nativeShards:0,conditionalShards:null,insertedPrivateRows:0,actualPreCommitVerified:false});
+ for(const v of [raw.replace('"conditionalCommittedShardCount":0','"conditionalCommittedShardCount":-1'),raw.replace('"insertedPrivateRows":0','"insertedPrivateRows":3'),raw.replace('"providerCalls":0','"providerCalls":***'),raw.replace('"phase6PaidGo":false','"phase6PaidGo":true'),raw.replace('"committedShardCount":0','"committedShardCount":1,"committedShardCount":0'),raw.replace('ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO','UNKNOWN_STATUS')])
+  assert.equal(read(v).status,"PRE_REPORT_UNAVAILABLE_OR_AMBIGUOUS");
+ assert.equal(readP6PreFollowOnPublication(line()+"\n"+line(),step).status,"PRE_REPORT_UNAVAILABLE_OR_AMBIGUOUS");
+ assert.equal(readP6PreFollowOnPublication(line(raw,"2026-12-12T05:45:25.999Z"),step).status,"PRE_REPORT_UNAVAILABLE_OR_AMBIGUOUS");
+ assert.equal(readP6PreFollowOnPublication(line(),{...step,conclusion:"failure"}).status,"PRE_STEP_FAILED_OR_INTERRUPTED_NO_COMMIT_PROOF");
+ assert.equal(readP6PreFollowOnPublication(line(),{...step,conclusion:"skipped"}).status,"PRE_STEP_SKIPPED");
+ assert.equal(readP6PreFollowOnPublication(line(),{...step,started_at:null}).status,"PRE_REPORT_UNAVAILABLE_OR_AMBIGUOUS");
+ assert(!JSON.stringify(read()).includes("T***4"));
+});
+
+
+test("D17 W063/H063 W064/H064 W065/H065 T240: actual no-content and green zero-registry receipts remain distinct",()=>{
+ const head="2b0bfc93f010cb2ce7165c924be7af9688204b4d";
+ const prefix=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED"];
+ const cases=[
+  [49097255621,151027011797,"2026-12-13T11:45:41.437Z",false],
+  [49097253824,151027007095,"2026-12-13T11:45:58.582Z",false],
+  [49097252327,151027002132,"2026-12-13T11:45:02.141Z",true],
+  [49097250692,151026997345,"2026-12-13T11:45:21.288Z",true]
+ ];
+ for(const [id,jobId,at,bound] of cases){
+  const run={id,head_sha:head,event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"success"};
+  // Reduced marker fixtures; synthetic step envelopes are not historical metadata.
+  const paid={name:"Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"success",started_at:"2026-12-13T10:30:59Z",completed_at:"2026-12-13T11:45:59Z"};
+  const actor={name:"Admission for real actor preflight ONLY (no paid capability)",conclusion:"skipped"};
+  const pre={name:"Review and publish later PRE using existing private registry (NONPAID, separately approved)",conclusion:bound?"success":"skipped",started_at:"2026-12-13T11:46:00Z",completed_at:"2026-12-13T11:46:01Z"};
+  const job={id:jobId,name:"exact-private-source-existing-one-get-child",run_id:id,head_sha:head,run_attempt:1,status:"completed",conclusion:"success",steps:[actor,paid,pre]};
+  const markers=[...prefix,...(bound?["HTTP_OK","FIDS_BODY_VALID","ORIGINAL_PERSIST_STARTED","ORIGINAL_PERSIST_CONFIRMED","OUTCOME_TIMELY"]:["HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"])];
+  const summary='{"status":"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO","committedShardCount":0,"insertedPrivateRows":0,"providerCalls":0,"phase6PaidGo":false,"conditionalReviewedCount":0,"conditionalCommittedShardCount":0,"conditionalHeldCount":***}';
+  const log=markers.map(m=>at+" P6_SOURCE_DIAG "+m).join("\n")+(bound?"\n2026-12-13T11:46:00.100Z "+summary:"");
+  const out=classifyP6PaidChildReceipt(run,[job],log);
+  assert.equal(out.status,bound?"TIMELY_ORIGINAL_REPORTED_BY_CHILD":"HTTP_NO_CONTENT_UNOBSERVED_NO_ORIGINAL_PROOF");
+  assert.equal(out.causalEvidence.stage,bound?"PRE_FOLLOWON":"PROVIDER_RESPONSE");
+  assert.equal(out.causalEvidence.reason,bound?"ORIGINAL_REPORTED_ZERO_PRE_REGISTRY_SHARDS":"HTTP_NO_CONTENT_UNOBSERVED_NO_ORIGINAL_PROOF");
+  assert.equal(out.followOnPublication.status,bound?"PRE_REGISTRY_SHARDS_REPORTED_ZERO":"PRE_STEP_SKIPPED");
+  assert.equal(out.causalEvidence.rootCauseEstablished,false);
+  assert.equal(out.causalEvidence.replayAuthorized,false);
+  assert.equal(out.providerBillingVerified,false);
+  assert.equal(out.actualPreCommitVerified,false);
+ }
+});
+
+test("W063/H063 W076/H076 exact hard-latest prearm wait failure is distinct from reservation or HTTP",()=>{
+ const labels=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","PACING_ROTATED_SLOT","SOURCE_SLOT_HARD_LATEST_ELAPSED","INNER_FAILED"];
+ const log=a=>a.map(x=>"2026-12-13T12:01:00.010Z "+sourceDiagnosticLine(x)).join("\n");
+ const child=a=>({status:2,signal:null,error:null,stdout:a.map(sourceDiagnosticLine).join("\n"),stderr:""});
+ const run={id:12345,head_sha:"a".repeat(40),event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"failure"};
+ const paid={name:"Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"failure",started_at:"2026-12-13T11:00:00Z",completed_at:"2026-12-13T12:01:01Z"};
+ const job={name:"exact-private-source-existing-one-get-child",run_id:run.id,head_sha:run.head_sha,run_attempt:1,status:"completed",conclusion:"failure",steps:[{name:"Admission for real actor preflight ONLY (no paid capability)",conclusion:"skipped"},paid]};
+ const result=classifyP6PaidChildReceipt(run,[job],log(labels));
+ assert.equal(result.status,"SOURCE_SLOT_HARD_LATEST_ELAPSED_NO_ORIGINAL_PROOF");
+ assert.equal(result.causalEvidence.stage,"SOURCE_PREARM_WAIT");
+ assert.equal(result.causalEvidence.replayAuthorized,false);
+ assert.equal(sourceOriginalChildFailureCode(child(labels)),"SOURCE_SLOT_HARD_LATEST_ELAPSED_NO_REPLAY");
+ assert.equal(result.providerBillingVerified,false);
+ for(const bad of ["SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED","HTTP_NO_CONTENT","OUTCOME_UNOBSERVED"]){
+  assert.equal(classifyP6PaidChildReceipt(run,[job],log([...labels,bad])).status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");
+  assert.equal(sourceOriginalChildFailureCode(child([...labels,bad])),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+ }
+ assert.equal(classifyP6PaidChildReceipt(run,[job],log(labels.filter(x=>x!=="PREARM_COMMITTED"))).status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");
+ assert.equal(classifyP6PaidChildReceipt(run,[{...job,steps:[job.steps[0],{...paid,conclusion:"success"}]}],log(labels)).status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");
 });

@@ -127,7 +127,7 @@ export async function runP6StoredSourceDispatcher(env,options={}){
  const observe=options.observe??runP6RealPrivateSourceParentReadOnly,now=options.now??Date.now;
  const headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+env.GITHUB_TOKEN,
   "X-GitHub-Api-Version":"2022-11-28"};
- let proposals,previousIds,active,historyClock,unavailableDays=0,unavailableQueries=0;
+ let proposals,previousIds,active,historyClock,unavailableDays=0,unavailableQueries=0,inFlightCap=CAP.inFlightCap;
  let stage="SOURCE_RELEASE_ADMISSION",capacityEvidence={};
  try{
   // A queued parent can start after the owner pauses its effective route.
@@ -169,12 +169,31 @@ export async function runP6StoredSourceDispatcher(env,options={}){
    if(digests.has(p.query_digest))fail("DUPLICATE_PROPOSAL");
    digests.add(p.query_digest);
   }
+  // Use the existing authenticated observer's full eligible denominator,
+  // not merely the deadline-first eight selected proposals. The complete
+  // signed day/queue/history validation already happened before slicing.
+  // Missing counters can never enlarge the older exact proposal-day scope.
+  const proposalDays=new Set(proposals.map(p=>p.run_day_index));
+  if(proposalDays.size>2)fail("MORE_THAN_TWO_SIGNED_DUE_DAYS");
+  let eligibleDays=proposalDays.size;
+  if(pl.eligibleDueDayCount!==undefined){
+   const d=pl.eligibleDueDayCount,total=pl.eligibleDueUnsubmitted,deferred=pl.deferredDueCount,reviewed=pl.studyDayCount;
+   if(!Number.isSafeInteger(d)||d<proposalDays.size||d>2||
+      !Number.isSafeInteger(reviewed)||reviewed<d||reviewed>2||reviewed+unavailableDays>2||
+      !Number.isSafeInteger(total)||total<d||total>700||
+      !Number.isSafeInteger(deferred)||deferred<d-proposalDays.size||
+      total!==proposals.length+deferred||
+      (total===0)!==(d===0)|| (d===0)!==(proposals.length===0))
+    fail("SIGNED_DUE_DAY_DENOMINATOR_DRIFT");
+   eligibleDays=d;
+  }
+  if(eligibleDays===2)inFlightCap=CAP.overlapInFlightCap;
   historyClock=Date.parse(pl.observedSourceDatabaseClockUtc);
   if(!Number.isFinite(historyClock)||Math.abs(now()-historyClock)>120000)fail("OBSERVED_DB_CLOCK_STALE");
   // Counts are observational metadata; do not turn omitted old-fixture
   // counters into zero or treat a submitted child as successful collection.
   const count=k=>Number.isSafeInteger(pl[k])&&pl[k]>=0&&pl[k]<=700?pl[k]:null;
-  const observationEvidence={eligibleDueUnsubmitted:count("eligibleDueUnsubmitted"),alreadySubmittedGitHubChildren:count("alreadySubmittedGitHubChildren"),
+  const observationEvidence={eligibleDueUnsubmitted:count("eligibleDueUnsubmitted"),eligibleDueDayCount:eligibleDays,alreadySubmittedGitHubChildren:count("alreadySubmittedGitHubChildren"),
    deferredDueCount:count("deferredDueCount"),missedOrStoppedCensored:count("missedOrStoppedCensored")};
   if(!proposals.length)return summary("NO_SIGNED_DUE_CHILD_NO_DISPATCH",{
    acknowledgedGithubChildCount:0,unavailableSelectedDayCount:unavailableDays,
@@ -195,9 +214,9 @@ export async function runP6StoredSourceDispatcher(env,options={}){
    if(x.status!=="completed")active++;
   }
   const proposedCount=proposals.length,notSubmitted=proposals.filter(x=>!submitted.has(x.query_digest));
-  proposals=notSubmitted.slice(0,Math.max(0,Math.min(CAP.perTickCap,CAP.inFlightCap-active)));
+  proposals=notSubmitted.slice(0,Math.max(0,Math.min(CAP.perTickCap,inFlightCap-active)));
   capacityEvidence={...observationEvidence,proposedCount,alreadySubmittedAtFinalReadCount:proposedCount-notSubmitted.length,
-   capacityDeferredCount:notSubmitted.length-proposals.length,availableInFlightSlots:Math.max(0,CAP.inFlightCap-active),
+   capacityDeferredCount:notSubmitted.length-proposals.length,availableInFlightSlots:Math.max(0,inFlightCap-active),
    remainingDueNotDispatchedCount:notSubmitted.length-proposals.length};
   stage="FINAL_CLOCK_FRESHNESS";
   if(Math.abs(now()-historyClock)>120000)fail("PRE_DISPATCH_CLOCK_STALE");
@@ -213,7 +232,7 @@ export async function runP6StoredSourceDispatcher(env,options={}){
     activeSourceChildCountBefore:active,acknowledgedGithubChildCount:acknowledged.length,acknowledgedGithubRunIds:acknowledged,
     staleDeferredCount:proposals.length-acknowledged.length,
     remainingDueNotDispatchedCount:capacityEvidence.capacityDeferredCount+proposals.length-acknowledged.length,
-    inFlightCap:CAP.inFlightCap,perTickCap:CAP.perTickCap,maxLeadMinutes:CAP.maxLeadMinutes,
+    inFlightCap,perTickCap:CAP.perTickCap,maxLeadMinutes:CAP.maxLeadMinutes,
     unavailableSelectedDayCount:unavailableDays,unavailableSelectedDueQueryCount:unavailableQueries});
   try{
    const res=await fetcher(ROOT+"/actions/workflows/"+CHILD+"/dispatches",{
@@ -230,7 +249,7 @@ export async function runP6StoredSourceDispatcher(env,options={}){
  }
  return summary("BOUNDED_STORED_SOURCE_CHILD_DISPATCH_ACKS_NOT_PAID_RECEIPTS",{
   ...capacityEvidence,activeSourceChildCountBefore:active,acknowledgedGithubChildCount:acknowledged.length,
-  acknowledgedGithubRunIds:acknowledged,inFlightCap:CAP.inFlightCap,perTickCap:CAP.perTickCap,maxLeadMinutes:CAP.maxLeadMinutes,
+  acknowledgedGithubRunIds:acknowledged,inFlightCap,perTickCap:CAP.perTickCap,maxLeadMinutes:CAP.maxLeadMinutes,
   unavailableSelectedDayCount:unavailableDays,unavailableSelectedDueQueryCount:unavailableQueries});
 }
 if(process.env.P6_PRIVATE_STORED_SOURCE_DISPATCH_ENTRYPOINT==="1")

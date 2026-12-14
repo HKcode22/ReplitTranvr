@@ -545,3 +545,156 @@ export async function publishP6DayEpochIndexRevisionOnce({
   err("PRIVATE_INDEX_DB_OR_SIGNING_FAILURE_REDACTED");
  }
 }
+
+
+/**
+ * I254/T251 staged structural component. Verify a separately approved,
+ * prospective retirement plan for an entire immutable index epoch.
+ * Existing reader validity and physical maximum are NOT interchangeable.
+ * This is a planning verifier, NOT a deletion port or live DB attestation.
+ * The future locked cleanup must re-read every exact row and all actual
+ * dependencies, enforce STOP/actor/clock, and independently verify COMMIT.
+ * Packet cleanup, POST separation and activation are deliberately not here.
+ */
+export const P6_EPOCH_RETIREMENT_REVIEW_SCHEMA="v39.phase6.closed-index-epoch-retirement-review.v1";
+const RETIREMENT_DOMAIN="HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_EPOCH_RETIREMENT:v1\n";
+const retirementKeys=["schema","manifestSha256","calendarSha256","rightsSha256","releaseSha256",
+ "runDayIndex","headRevision","headSha256","epochInventorySha256","dependencyClosureEvidenceSha256",
+ "reviewerPublicKeyFingerprintSha256","reviewedAtUtc","accessNotAfterUtc","physicalNotAfterUtc",
+ "minimumCleanupMarginSeconds"];
+export function p6AdvanceEpochRetirementPreimage(review){
+ if(!keys(review,retirementKeys))err("RETIREMENT_REVIEW_SHAPE");
+ return Buffer.concat([Buffer.from(RETIREMENT_DOMAIN,"utf8"),Buffer.from(JSON.stringify(review),"utf8")]);
+}
+// Exact, ordered chain commitment. No source-bearing bytes are returned
+// or copied into a durable cleanup receipt.
+function retirementInventory(revisions){
+ return sha(Buffer.from(JSON.stringify(revisions.map(x=>({
+  revision:x.wire.review.indexRevision,indexSha256:x.wire.review.indexSha256,
+  validUntilUtc:x.wire.review.validUntilUtc,
+  retentionNotAfterUtc:x.wire.review.retentionNotAfterUtc
+ }))),"utf8"));
+}
+export function p6AdvanceEpochInventorySha256(revisions){
+ if(!Array.isArray(revisions)||revisions.length<1||revisions.length>1024)err("RETIREMENT_INVENTORY_SIZE");
+ return retirementInventory(revisions);
+}
+// The same independently signed plan is authenticated before access closure
+// and later using only immutable row/review metadata. The metadata path
+// cannot attest a content read, a DB lock, actual dependency closure or
+// deletion. Its caller must still acquire the existing deletion fence and
+// perform the actual dependency and independent post-COMMIT readbacks.
+const retirementMetadataKeys=["run_day_index","revision","previous_index_sha256","content_sha256","reviewed_code_sha",
+ "manifest_sha256","calendar_sha256","release_sha256","rights_sha256","external_review_sha256",
+ "externally_reviewed_at_utc","retention_not_after_utc","committed_at_utc","review_wire_sha256"];
+function verifyRetirementMetadataRow(x,v,signed,now){
+ const m=x.row;
+ if(Object.hasOwn(x,"indexBytes")||!keys(m,retirementMetadataKeys)||
+    m.run_day_index!==v.runDayIndex||m.revision!==v.indexRevision||
+    m.previous_index_sha256!==v.previousIndexSha256||m.content_sha256!==v.indexSha256||
+    m.reviewed_code_sha!==v.reviewedCodeSha||m.manifest_sha256!==v.manifestSha256||
+    m.calendar_sha256!==v.calendarSha256||m.release_sha256!==v.releaseSha256||m.rights_sha256!==v.rightsSha256||
+    m.external_review_sha256!==v.externalReviewEvidenceSha256||
+    clock(m.externally_reviewed_at_utc)!==signed.reviewedAtMs||
+    clock(m.retention_not_after_utc)!==signed.retentionNotAfterMs||
+    clock(m.committed_at_utc)<signed.reviewedAtMs||clock(m.committed_at_utc)>=signed.validUntilMs||
+    clock(m.committed_at_utc)>now||
+    m.review_wire_sha256!==sha(Buffer.from(JSON.stringify(x.wire),"utf8")))
+  err("RETIREMENT_EXACT_METADATA_ROW_DRIFT");
+}
+function verifyP6AdvanceEpochRetirementPlanCore({revisions,retirementWire,retirementPublicKeyPem,
+ retirementPins,observedDbClockUtc}={},mode="closed-full"){
+ const preparing=mode==="prepare",metadataOnly=mode==="closed-metadata";
+ const r=retirementWire?.review;
+ if(!retirementPins||retirementPins.independentProspectiveRetirementReviewApproved!==true||
+    !keys(retirementWire,["review","signatureBase64"])||!keys(r,retirementKeys)||
+    r.schema!==P6_EPOCH_RETIREMENT_REVIEW_SCHEMA||
+    !day(r.runDayIndex)||r.runDayIndex!==retirementPins.expectedRunDayIndex||
+    !Array.isArray(revisions)||revisions.length<1||revisions.length>1024||
+    r.headRevision!==revisions.length||
+    !["manifestSha256","calendarSha256","rightsSha256","releaseSha256","headSha256",
+      "epochInventorySha256","dependencyClosureEvidenceSha256","reviewerPublicKeyFingerprintSha256"].every(k=>SHA.test(r[k]??""))||
+    r.manifestSha256!==retirementPins.expectedManifestSha256||
+    r.calendarSha256!==retirementPins.expectedCalendarSha256||
+    r.rightsSha256!==retirementPins.expectedRightsSha256||
+    r.releaseSha256!==retirementPins.expectedReleaseSha256||
+    r.dependencyClosureEvidenceSha256!==retirementPins.expectedDependencyClosureEvidenceSha256||
+    r.reviewerPublicKeyFingerprintSha256!==retirementPins.expectedReviewerPublicKeyFingerprintSha256||
+    r.headSha256!==retirementPins.expectedHeadSha256||
+    r.epochInventorySha256!==retirementPins.expectedEpochInventorySha256)
+  err("RETIREMENT_UNAPPROVED_OR_WRONG_SCOPE");
+ const now=ts(observedDbClockUtc),reviewed=ts(r.reviewedAtUtc),access=ts(r.accessNotAfterUtc),hard=ts(r.physicalNotAfterUtc),
+  margin=r.minimumCleanupMarginSeconds;
+ // A new review cannot retroactively close access or convert an already
+ // late deletion into on-time compliance.
+ if(!Number.isSafeInteger(margin)||margin<1||margin>86400||
+    margin!==retirementPins.expectedMinimumCleanupMarginSeconds||
+    reviewed>now||reviewed>=access||access>=hard||
+    hard-access<margin*1000||now>=hard||(preparing?now>=access:now<access))
+  err("RETIREMENT_CLOCK_OR_MARGIN");
+ // The planned minimum margin must have been present at access closure.
+ // An unexpectedly delayed wake before the immutable maximum is urgent,
+ // not an excuse to stop planning lawful cleanup. Retain explicit margin
+ // miss evidence; this verifier still cannot authorize any deletion.
+ const signature=retirementWire.signatureBase64;
+ try{
+  const key=createPublicKey(retirementPublicKeyPem);
+  if(key.asymmetricKeyType!=="ed25519"||sha(key.export({type:"spki",format:"der"}))!==r.reviewerPublicKeyFingerprintSha256||
+     typeof signature!=="string"||!/^[A-Za-z0-9+/]{86}==$/.test(signature))err("RETIREMENT_SIGNATURE");
+  const sig=Buffer.from(signature,"base64");
+  if(sig.length!==64||sig.toString("base64")!==signature||!verify(null,p6AdvanceEpochRetirementPreimage(r),key,sig))
+   err("RETIREMENT_SIGNATURE");
+ }catch{err("RETIREMENT_SIGNATURE");}
+ let prior=null,priorReview=null,priorSha=null,earliest=Infinity;
+ for(const [i,x] of revisions.entries()){
+  const signed=verifyP6DayEpochExternalReview({wire:x?.wire,publicKeyPem:x?.publicKeyPem,pins:x?.pins});
+  const v=signed.review;
+  if(v.indexRevision!==i+1||v.previousIndexSha256!==priorSha||v.runDayIndex!==r.runDayIndex||
+     v.manifestSha256!==r.manifestSha256||v.calendarSha256!==r.calendarSha256||
+     v.rightsSha256!==r.rightsSha256||v.releaseSha256!==r.releaseSha256||
+     signed.reviewedAtMs>reviewed||signed.validUntilMs>access||signed.retentionNotAfterMs<=now||
+     preparing&&signed.validUntilMs<=now||
+     priorReview&&(v.reviewedCodeSha!==priorReview.review.reviewedCodeSha||
+      signed.reviewedAtMs<priorReview.reviewedAtMs||signed.retentionNotAfterMs>priorReview.retentionNotAfterMs))
+   err("RETIREMENT_CHAIN_OR_LIVE_REVIEW");
+  if(metadataOnly){
+   // This consumes exact metadata and detached signed reviews, never
+   // old index/registry payload bytes. The separately reviewed inventory
+   // commitment binds every original content hash and signed lifetime.
+   verifyRetirementMetadataRow(x,v,signed,now);
+  }else{
+   if(!Buffer.isBuffer(x.indexBytes)||sha(x.indexBytes)!==v.indexSha256)err("RETIREMENT_CHAIN_OR_LIVE_REVIEW");
+   const index=validateP6DayEpochIndexBytes(x.indexBytes,v);
+   if(prior)sameDayPrefix(index,prior);
+   if(index.entries.some(e=>ts(e.hardLatestUtc)>access))err("RETIREMENT_LIVE_INDEX_ROUTE");
+   prior=index;
+  }
+  earliest=Math.min(earliest,signed.retentionNotAfterMs);
+  priorReview=signed;priorSha=v.indexSha256;
+ }
+ if(priorSha!==r.headSha256||earliest!==hard||retirementInventory(revisions)!==r.epochInventorySha256)
+  err("RETIREMENT_INVENTORY_OR_MAXIMUM_DRIFT");
+ const marginMissed=hard-now<margin*1000;
+ return Object.freeze({status:preparing?"PROSPECTIVE_EPOCH_RETIREMENT_PLAN_PREPARED_NO_DELETE":
+  metadataOnly?(marginMissed?"CLOSED_EPOCH_URGENT_METADATA_RECHECK_NO_DELETE":"CLOSED_EPOCH_METADATA_RECHECK_NO_DELETE"):
+  marginMissed?"CLOSED_EPOCH_URGENT_PLAN_VERIFIED_NO_DELETE":"CLOSED_EPOCH_ADVANCE_PLAN_VERIFIED_NO_DELETE",
+  ...(preparing||metadataOnly?{accessClosureReached:!preparing,fullIndexByteChainVerifiedHere:!metadataOnly,
+   actualLockedDependencyClosureVerifiedHere:false,detachedReviewMetadataVerifiedHere:metadataOnly}:{}),
+  cleanupMarginMissedAtObservation:marginMissed,
+  runDayIndex:r.runDayIndex,indexRevisions:revisions.length,
+  observedDbClockUtc,accessNotAfterUtc:r.accessNotAfterUtc,physicalNotAfterUtc:r.physicalNotAfterUtc,
+  minimumCleanupMarginSeconds:margin,remainingPhysicalMarginSeconds:Math.floor((hard-now)/1000),
+  independentLockedDependencyRecheckRequired:true,physicalDeletionAuthorizedHere:false,
+  databaseWrites:0,providerCalls:0,phase6PaidGo:false});
+}
+
+/** Original full-byte verifier retained for its existing scoped callers. */
+export function verifyP6AdvanceEpochRetirementPlan(args){return verifyP6AdvanceEpochRetirementPlanCore(args);}
+/** Authenticate the prospective plan while every supplied index review is
+ * still within its own access window. This is not permission to delete. */
+export function prepareP6AdvanceEpochRetirementPlan(args){return verifyP6AdvanceEpochRetirementPlanCore(args,"prepare");}
+/** Recheck the exact signed plan against ordered immutable metadata after
+ * access closure, with no index payload read. Inputs must later be obtained
+ * under the existing locked deletion boundary; this function alone neither
+ * authenticates a DB session nor authorizes any physical mutation. */
+export function verifyP6AdvanceEpochRetirementMetadata(args){return verifyP6AdvanceEpochRetirementPlanCore(args,"closed-metadata");}

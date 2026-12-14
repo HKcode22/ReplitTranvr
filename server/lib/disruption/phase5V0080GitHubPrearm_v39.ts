@@ -71,16 +71,18 @@ export async function prearmP5V0080ActualGitHubRun(
  * Fit a balanced stagger into the actual available signed slack, reserving
  * five seconds for clock/reservation overhead. If less than three seconds per
  * interval fit, keep base dispatch. This is not a cross-worker rate limiter. */
-export function p5SourcePacingTargetUtc(slot:string,plannedUtc:string,hardLatestUtc:string,cutoffUtc:string,maxResponseAndPersistSeconds:number):string{
+export function p5SourcePacingTargetUtc(slot:string,plannedUtc:string,hardLatestUtc:string,cutoffUtc:string,maxResponseAndPersistSeconds:number,counterfactualReservationHeadroomSeconds:5|15=5):string{
  const rank=["HUB","MID_A","MID_B","REGIONAL"].indexOf(slot);
  const stamp=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
- if(rank<0||![plannedUtc,hardLatestUtc,cutoffUtc].every(x=>stamp.test(x))||
+ if((counterfactualReservationHeadroomSeconds!==5&&counterfactualReservationHeadroomSeconds!==15)||rank<0||![plannedUtc,hardLatestUtc,cutoffUtc].every(x=>stamp.test(x))||
     !Number.isSafeInteger(maxResponseAndPersistSeconds)||maxResponseAndPersistSeconds<1||maxResponseAndPersistSeconds>3600)
   hold("PACING_INVALID_SIGNED_SCOPE");
  const planned=Date.parse(plannedUtc),hard=Date.parse(hardLatestUtc),cutoff=Date.parse(cutoffUtc);
  if(![planned,hard,cutoff].every(Number.isFinite)||!(planned<hard&&hard<cutoff))hold("PACING_INVALID_WINDOW");
  const rotation=((Math.floor(planned/900000)%4)+4)%4;
- const room=Math.min(hard-planned,cutoff-planned-maxResponseAndPersistSeconds*1000)-5000;
+ // The production caller retains the reviewed default of five seconds.
+ // Fifteen seconds is an offline counterfactual, not live authorization.
+ const room=Math.min(hard-planned,cutoff-planned-maxResponseAndPersistSeconds*1000)-counterfactualReservationHeadroomSeconds*1000;
  const spacing=Math.min(20000,Math.floor(room/3000)*1000);
  const offset=spacing>=3000?((rank-rotation+4)%4)*spacing:0;
  return new Date(planned+offset).toISOString();
@@ -92,6 +94,7 @@ export async function waitForP5ScheduledPhysicalDispatch(
  readDbClock:()=>Promise<Date>,
  sleep:(ms:number)=>Promise<void>=ms=>new Promise(resolve=>setTimeout(resolve,ms)),
  notBeforeUtc?:string,
+ hardLatestUtc?:string,
 ):Promise<void>{
  const stamp=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
  if(!stamp.test(plannedUtc)||!stamp.test(cutoffUtc)||
@@ -104,6 +107,13 @@ export async function waitForP5ScheduledPhysicalDispatch(
  const target=notBeforeUtc===undefined?planned:Date.parse(notBeforeUtc);
  if(notBeforeUtc!==undefined&&(!stamp.test(notBeforeUtc)||!Number.isFinite(target)||target<planned||target-planned>60000||
     target+maxResponseAndPersistSeconds*1000>cutoff))hold("PACING_TARGET_OUTSIDE_SIGNED_WINDOW");
+ // The actual SOURCE owner supplies the exact hard-latest UTC from its
+ // independently read frozen queue. Legacy no-provider clock measurements
+ // may omit it; they do not grant any paid reservation authority.
+ const hard=hardLatestUtc===undefined?Infinity:Date.parse(hardLatestUtc);
+ if(hardLatestUtc!==undefined&&(!stamp.test(hardLatestUtc)||!Number.isFinite(hard)||
+    new Date(hard).toISOString()!==hardLatestUtc||hard<=planned||hard>=cutoff||target>=hard))
+  hold("INVALID_SIGNED_HARD_LATEST");
  const maxWaitMs=2*60*60_000;
  let lastClock=-Infinity;
  for(let poll=0;poll<=1500;poll++){
@@ -113,6 +123,9 @@ export async function waitForP5ScheduledPhysicalDispatch(
   const now=clock.getTime();
   if(now<lastClock)hold("DATABASE_CLOCK_MOVED_BACKWARD");
   lastClock=now;
+  // The same final authenticated database-clock read can both complete
+  // the wait and refuse an elapsed original. Never release at equality.
+  if(now>=hard)hold("MISSED_HARD_LATEST_NO_PAID_RESERVATION_OR_REPLAY");
   if(now>planned+15*60_000||
      now+maxResponseAndPersistSeconds*1000>cutoff)
    hold("MISSED_PROSPECTIVE_DISPATCH_OR_FLIGHT_CUTOFF");

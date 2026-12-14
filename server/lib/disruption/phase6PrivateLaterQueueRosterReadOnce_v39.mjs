@@ -202,22 +202,24 @@ export function selectP6DueLaterQueueSelectors(index,trust,policy){
  // Keep an in-memory private list for fair bounded enrollment, never
  // return it as public metadata or use it as write authority.
  const now=utc(sum.observedDbClockUtc);
- const all=signed.entries.filter(e=>e.lane==="LATER_PRE"&&
+ // Retain the exact already audited entry alongside its selector while
+ // sorting. Do not rescan the entire signed index for every due shard.
+ const dueEntries=signed.entries.filter(e=>e.lane==="LATER_PRE"&&
   utc(e.notBeforeUtc)<=now&&now<utc(e.hardLatestUtc)).map(e=>{
    const x={runDayIndex:e.runDayIndex,indexRevision:sum.indexRevision,
     indexSha256:sum.indexSha256,shardIndex:e.shardIndex,
     laterRegistrySha256:e.fileSha256,hardLatestUtc:e.hardLatestUtc};
    selectorCheck(x,trust,policy);
-   return Object.freeze(x);
- }).sort(compareP6LaterSelectors);
+   return {entry:e,selector:Object.freeze(x)};
+ }).sort((a,b)=>compareP6LaterSelectors(a.selector,b.selector));
+ const all=dueEntries.map(x=>x.selector);
  if(all.length!==lane.due||all.length>1024||
     JSON.stringify(all.slice(0,4))!==JSON.stringify(selectors))
   hold("FULL_DUE_SET_OR_ORIGINAL_EDF_DRIFT");
  // PRE claims need the earliest *individual* native cutoff, not the
  // end of a whole 96-packet shard. A long shard may contain a much more
  // urgent flight than an apparently earlier-ending short shard.
- const nativeCandidates=all.map(selector=>{
-  const e=signed.entries.find(x=>x.lane==="LATER_PRE"&&x.shardIndex===selector.shardIndex);
+ const nativeCandidates=dueEntries.map(({entry:e,selector})=>{
   const raw=index.getFrozen(e.filePath);
   if(!Buffer.isBuffer(raw)||hash(raw)!==selector.laterRegistrySha256)
    hold("NATIVE_PRE_PRIORITY_REGISTRY_SHA_DRIFT");
@@ -286,6 +288,46 @@ export function chooseP6BoundedLaterEnrollmentSelectors(selectors,observedDbCloc
  }
  return picked.sort(compareP6LaterSelectors);
 }
+/** Exclude only shards whose authenticated original individual cutoffs have
+ * all reached the existing enrollment fence. A shard's outer window may
+ * remain open much longer than its final actual flight. Preserve the
+ * existing four-shard bound, with EDF on each earliest live member.
+ * This is read-only routing, not registration or new scientific authority. */
+export function chooseP6BoundedProspectiveEnrollmentSelectors(candidates,observedDbClockUtc){
+ const now=utc(observedDbClockUtc);
+ if(!Array.isArray(candidates)||candidates.length>2048)
+  hold("UNBOUNDED_DUE_SELECTION");
+ const seen=new Set(),live=[];
+ for(const x of candidates){
+  const s=x?.selector,key=s?.runDayIndex+":"+s?.shardIndex;
+  if(!s||seen.has(key)||!Array.isArray(x.cutoffs)||x.cutoffs.length<1||x.cutoffs.length>96||
+     x.cutoffs.some(c=>!Number.isSafeInteger(c)||c>utc(s.hardLatestUtc)))
+   hold("INVALID_OR_DUPLICATE_ENROLLMENT_SELECTION");
+  seen.add(key);
+  const remaining=x.cutoffs.filter(c=>c>now+P5_CD_PRE_COMMIT_MARGIN_MS);
+  if(remaining.length)live.push({selector:s,first:Math.min(...remaining)});
+ }
+ // A shard's outer signed window can extend far beyond its earliest
+ // eligible flight. Ordering by that outer window can consume all four
+ // slots on later flights and permanently miss a genuinely urgent peer.
+ // Keep EDF on actual authenticated individual cutoffs, and retain the
+ // clock-based fairness only for equally urgent shards. The original
+ // selectors, signatures, bounds and downstream fresh read are unchanged.
+ const compare=(a,b)=>a.first-b.first||compareP6LaterSelectors(a.selector,b.selector);
+ live.sort(compare);
+ const picked=[];
+ for(let i=0;i<live.length&&picked.length<4;){
+  let j=i+1;while(j<live.length&&live[j].first===live[i].first)j++;
+  const group=live.slice(i,j),remaining=4-picked.length;
+  if(group.length<=remaining)picked.push(...group);
+  else{
+   const offset=Math.floor(now/600000)%group.length;
+   for(let k=0;k<remaining;k++)picked.push(group[(offset+k)%group.length]);
+  }
+  i=j;
+ }
+ return picked.sort(compare).map(x=>x.selector);
+}
 /** Urgent PRE differs from restartable enrollment. Match the verified
  * horizon-specific claim window + original 8-min lookahead; expired or far-future members cannot monopolize
  * four lanes. EDF on actual remaining signed per-flight cutoffs. No claim
@@ -325,7 +367,7 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
     runDayIndices.some(d=>!Number.isSafeInteger(d)||d<1||d>31))
   hold("INVALID_BOUNDED_STUDY_DAY_SELECTION");
  const scope={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
- const selectors=[],unavailable=[],nativeCandidates=[];
+ const unavailable=[],nativeCandidates=[];
  const authenticatedDays=new Map();
  let due=0,missed=0,notYetDue=0,latestClock=null;
  for(const day of runDayIndices){
@@ -351,14 +393,14 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
   authenticatedDays.set(day,{review,index,readStartedAt});
   const plan=selectP6DueLaterQueueSelectors(index,trust,policy);
   due+=plan.due;missed+=plan.missed;notYetDue+=plan.notYetDue;
-  selectors.push(...plan.privateAllDueSelectors);
   nativeCandidates.push(...plan.privateNativePreCandidates);
   if(latestClock===null||utc(index.redactedSummary.observedDbClockUtc)>utc(latestClock))latestClock=index.redactedSummary.observedDbClockUtc;
  }
  const chosen=latestClock===null?[]:selectionPurpose==="PRE_EXECUTION"?
   chooseP6BoundedNativePreSelectors(nativeCandidates,latestClock,policy.prospectiveTimingPolicy,trust.manifestSha256):
-  chooseP6BoundedLaterEnrollmentSelectors(selectors,latestClock);
+  chooseP6BoundedProspectiveEnrollmentSelectors(nativeCandidates,latestClock);
  const rosters=[];
+ let elapsedBeforeHydration=0,lastPlanningClock=latestClock===null?null:utc(latestClock);
  // Preserve the existing per-shard current-head observation BEFORE
  // hydration, rather than adding a new post-hydration whole-batch gate.
  // Reauthenticate the small actual signed current review; unchanged
@@ -380,6 +422,11 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
      (!advanced&&(fresh.pins.expectedExternalReviewEvidenceSha256!==prior.pins.expectedExternalReviewEvidenceSha256||
       JSON.stringify(fresh.wire)!==JSON.stringify(prior.wire))))
    hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+  const freshAt=utc(fresh.privateObservedDbClockUtc);
+  if(freshAt<utc(summary.observedDbClockUtc)||freshAt<lastPlanningClock||
+     freshAt>=utc(fresh.wire.review.validUntilUtc)||freshAt>=utc(fresh.wire.review.retentionNotAfterUtc))
+   hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+  lastPlanningClock=freshAt;
   const age=performance.now()-day.readStartedAt;
   // Same-revision fast path remains one full registry read. A newer signed
   // head may append an unrelated shard while we plan. Reuse the existing
@@ -393,22 +440,40 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
      existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
    const before=previous.privateParsedIndex,after=next.privateParsedIndex,z=next.redactedSummary;
    if(z.runDayIndex!==planned.runDayIndex||z.indexRevision!==rev||z.indexSha256!==sha||
-      utc(z.observedDbClockUtc)<utc(summary.observedDbClockUtc)||
+      utc(z.observedDbClockUtc)<lastPlanningClock||
       (advanced&&(!Array.isArray(after?.entries)||after.entries.length<=before.entries.length||
        before.entries.some((e,i)=>JSON.stringify(e)!==JSON.stringify(after.entries[i]))||
        (rev===summary.indexRevision+1&&after.previousIndexSha256!==summary.indexSha256))))
     hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
    day.index=next;
+   lastPlanningClock=utc(z.observedDbClockUtc);
   }
   day.review=fresh;
+  // This is the same previously authenticated original shard, not newly
+  // selected work. Only a fresh, successfully verified current-day clock
+  // plus ALL immutable original cutoffs crossing the existing commit
+  // margin can prove that no member is worth another packet hydration.
+  // Full-prefix, signature, rights, index and clock failures remain holds.
+  const original=nativeCandidates.find(x=>x.selector.runDayIndex===planned.runDayIndex&&
+   x.selector.shardIndex===planned.shardIndex&&x.selector.laterRegistrySha256===planned.laterRegistrySha256);
+  if(!original)hold("MISSING_AUTHENTICATED_PLANNING_DAY");
+  if(original.cutoffs.every(c=>c<=lastPlanningClock+P5_CD_PRE_COMMIT_MARGIN_MS)){
+   elapsedBeforeHydration++;
+   continue;
+  }
   const selector={...planned,indexRevision:rev,indexSha256:sha};
-  rosters.push(await hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review:fresh,index:day.index}));
+  const roster=await hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review:fresh,index:day.index});
+  const hydratedAt=utc(roster.observedDbClockUtc);
+  if(hydratedAt<lastPlanningClock)hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+  lastPlanningClock=hydratedAt;
+  rosters.push(roster);
  }
  // Fresh full independent claim-time authentication is unchanged. No
  // caller-supplied cache, overlapping transaction, write or claim here.
  const out={status:"CURRENT_SIGNED_LATER_QUEUE_ROSTERS_READONLY_NO_GO",
   requestedDayCount:runDayIndices.length,unavailableDayCount:unavailable.length,selectionPurpose,
-  due,missed,notYetDue,hydratedShardCount:rosters.length,deferredDueShardCount:due-rosters.length,
+  due,missed,notYetDue,hydratedShardCount:rosters.length,elapsedBeforeHydration,
+  deferredDueShardCount:due-rosters.length-elapsedBeforeHydration,
   providerCalls:0,databaseWrites:0,queueClaims:0,tasksEnqueued:0,phase6PaidGo:false};
  Object.defineProperty(out,"privateRosters",{value:Object.freeze(rosters),enumerable:false});
  return Object.freeze(out);

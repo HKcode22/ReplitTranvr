@@ -14,6 +14,7 @@ import {preflightP5Stage14ReviewedPermitV39} from "./phase5V0079SingleBoundFligh
 import {completeP6PostcommitReviewedPreBatch} from "./phase6StoredSourceNativeCandidateAudit_v39.mjs";
 import {sameP5ConditionalLaterReviewerScope} from "./phase5ExternalEd25519LaterShardReviewerVerify_v39.ts";
 import {assertP5ProofAttachedConditionalPacket} from "./phase5ConditionalPrePermitPreparation_v39.ts";
+import {P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS} from "./phase5ConditionalFidsServiceRecovery_v39.ts";
 const TABLE="phase6_private.frozen_native_packet_v39";
 const H=/^[a-f0-9]{64}$/,CODE=/^[a-f0-9]{40}$/;
 const REG=/^data-collection\/phase5\/frozen\/t24r_[A-Za-z0-9_-]{8,100}\.json$/;
@@ -22,6 +23,8 @@ const SRC=/^data-collection\/phase5\/frozen\/source_[A-Za-z0-9_.-]{8,125}\.json$
 const ID=/^leg:[a-zA-Z0-9:|._-]{5,196}$/;
 const schema="v39.phase6.native-t24-private-registry.v1",reviewSchema="v39.phase6.native-t24-registry-ed25519.v1";
 const AUD="HKcode22/ReplitTranvr:PHASE6_T24_NATIVE_PRE_REGISTRY_ONLY";
+const nativeReviewLeadMs=900000;
+const t24ReviewLeadMs=conditional=>conditional?P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS*1000:nativeReviewLeadMs;
 const conditionalSchema="v39.phase6.conditional-t24-private-registry.v1",
  conditionalReviewSchema="v39.phase6.conditional-t24-registry-ed25519.v1",
  conditionalAudience="HKcode22/ReplitTranvr:PHASE6_T24_CONDITIONAL_PRE_REGISTRY_ONLY";
@@ -161,7 +164,7 @@ export function verifyP6T24PrivateRegistry({trust:t,index,registryBytes,wire,obs
      !PACK.test(e.filePath??"")||!H.test(e.packetSha256??"")||!ID.test(e.flightInstanceId??"")||
      (conditional?!conditionalId(e.flightInstanceId):e.flightInstanceId.startsWith("leg:g5a:"))||
      !source.has(e.queryDigestSha256)||seen.has(e.flightInstanceId)||paths.has(e.filePath)||digests.has(e.packetSha256)||
-     utc(e.selectedTNativeUtc)-utc(e.cutoffUtc)!==86400000||utc(e.cutoffUtc)<=reviewAt+900000||utc(e.cutoffUtc)>=valid)
+     utc(e.selectedTNativeUtc)-utc(e.cutoffUtc)!==86400000||utc(e.cutoffUtc)<=reviewAt+t24ReviewLeadMs(conditional)||utc(e.cutoffUtc)>=valid)
    hold("CROSS_SOURCE_DUPLICATE_OR_UNSAFE_T24_ENTRY");
   seen.add(e.flightInstanceId);paths.add(e.filePath);digests.add(e.packetSha256);
  }
@@ -271,7 +274,7 @@ export function buildP6DelegatedT24PrivateRegistry({handoff,features,authority,c
  for(const e of remaining){
   const s=e.source,compiled=by.get(s.flightInstanceId),bundle=compiled?.bundle,cutoff=utc(s.ownPreCutoffUtc);
   if(reviewItems.length>=96){deferredCount++;continue;}
-  if(cutoff<=when+900000||cutoff>=until||cutoff>when+10800000||!bundle||
+  if(cutoff<=when+nativeReviewLeadMs||cutoff>=until||cutoff>when+10800000||!bundle||
      compiled.sourceBodyAndCanonicalEnvelopeIntegrityVerified!==true||compiled.sameOriginalNativeOperatingLegBoundOnly!==true||
      compiled.physicalGateOutCertified!==false||compiled.sourceRightsIndependentlyCertifiedByThisFunction!==false||
      bundle.flightInstanceId!==s.flightInstanceId||bundle.originalResponseSha256!==s.expectedSourceResponseSha256||
@@ -319,6 +322,15 @@ export function buildP6DelegatedT24PrivateRegistry({handoff,features,authority,c
   packetCount:files.length,censored,deferredCount,registrySha256,providerCalls:0,phase6PaidGo:false},
   {privateRegistryBytes:{value:registryBytes,enumerable:false},privateWire:{value:wire,enumerable:false},privateFiles:{value:files,enumerable:false}}));
 }
+/** Pure precommit timing check; original signed cutoffs and tier lead
+ * remain unchanged. The last DB clock must not precede the clock at
+ * which the exact signed registry was admitted. No write authority. */
+export function verifyP6T24PrecommitClock(entries,initialUtc,finalUtc,conditional){
+ const start=utc(initialUtc),end=utc(finalUtc);
+ if(typeof conditional!=="boolean"||!Array.isArray(entries)||entries.length<1||entries.length>96||
+    end<start||entries.some(e=>utc(e.cutoffUtc)<=end+t24ReviewLeadMs(conditional)))
+  hold("T24_WINDOW_MISSED_BEFORE_COMMIT");
+}
 /** Registry-last atomic publish. Recheck current SOURCE and all active
  * T24 registries under restricted reader and publisher; no blindly
  * retried write. The original V0091 queue still owns registration. */
@@ -338,7 +350,8 @@ export async function publishP6T24PrivateRegistryOnce({readerClient,publisherCli
   if(utc(now)<utc(current.observedDbClockUtc)||utc(now)-utc(current.observedDbClockUtc)>120000)hold("T24_PUBLISHER_CLOCK_DRIFT");
   const v=verifyP6T24PrivateRegistry({trust:t,index:current.privateIndex,registryBytes:regBytes,wire,observedDbClockUtc:now,files});
   const list=await activeRows(publisherClient,t,current.privateIndex,r.runDayIndex,now);
-  if(list.next!==r.shardIndex||v.reg.entries.some(e=>list.seen.has(e.flightInstanceId)||utc(e.cutoffUtc)<=utc(now)+900000))
+  const conditional=r.schema===conditionalReviewSchema;
+  if(list.next!==r.shardIndex||v.reg.entries.some(e=>list.seen.has(e.flightInstanceId)||utc(e.cutoffUtc)<=utc(now)+t24ReviewLeadMs(conditional)))
    hold("T24_DUPLICATE_OR_WINDOW_CHANGED_NO_REPLAY");
   const wb=bytes(wire);if(wb.length>4096)hold("T24_REGISTRY_WIRE_OVERSIZE");
   const write=async(kind,path,digest,payload,reviewBytes)=>{
@@ -349,7 +362,8 @@ export async function publishP6T24PrivateRegistryOnce({readerClient,publisherCli
   for(const f of files)await write("T24_PRE_PACKET",f.filePath,f.packetSha256,f.bytes,null);
   await write("T24_PRE_DAY_REGISTRY",r.logicalPath,r.registrySha256,regBytes,wb);
   const end=await publisherClient.query("SELECT clock_timestamp() AS now");
-  if(end.rowCount!==1||v.reg.entries.some(e=>utc(e.cutoffUtc)<=utc(dbAt(end.rows[0].now))+900000))hold("T24_WINDOW_MISSED_BEFORE_COMMIT");
+  if(end.rowCount!==1)hold("T24_WINDOW_MISSED_BEFORE_COMMIT");
+  verifyP6T24PrecommitClock(v.reg.entries,now,dbAt(end.rows[0].now),conditional);
   attempt=true;await publisherClient.query("COMMIT");tx=false;
   const got=await readP6T24PrivateRegistryPackets({client:readerClient,trust:t,runDayIndex:r.runDayIndex,registrySha256:r.registrySha256});
   if(got.packetCount!==files.length)hold("T24_POSTCOMMIT_REGISTRY_UNKNOWN_NO_REPLAY");
@@ -409,7 +423,7 @@ export function buildP6ConditionalT24RegistryProposal({trust:t,current,sourceReg
   assertP5ProofAttachedConditionalPacket(x);
   const p=x.packet.prePermit,cutoff=utc(p.selectedTNativeUtc)-86400000;
   if(p.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||p.horizon!=="T-24h"||
-    p.runDayIndex!==current.runDayIndex||cutoff<=now+900000||cutoff>=until||cutoff>now+10800000||
+    p.runDayIndex!==current.runDayIndex||cutoff<=now+P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS*1000||cutoff>=until||cutoff>now+10800000||
     current.privateExistingFlightIds.has(p.flightInstanceId)||ids.has(p.flightInstanceId)||digests.has(x.packetSha256))
    hold("CONDITIONAL_T24_DUPLICATE_OR_WINDOW");
   const filePath="data-collection/phase5/frozen/t24p_"+x.packetSha256+".json";

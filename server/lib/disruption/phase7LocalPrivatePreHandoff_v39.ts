@@ -111,10 +111,13 @@ export function validateP7LocalPreRequest(input:unknown,s:P7LocalPreScope,role?:
       q.permits.some(p=>p.horizon!=="T-6h")||!q.permits.some(isP7StandaloneConditionalT6))return hold("STANDALONE_REQUEST_SCOPE");
    const ks=permitKeys(q.permits,s),page=v.page;
    if(!exact(page,["reviewWire","tasks"])||!page?.reviewWire||!Array.isArray(page.tasks)||page.tasks.length!==ks.length||
-      !Array.isArray(page.reviewWire.page?.reviews)||page.reviewWire.page.reviews.length!==ks.length||
+      !Array.isArray(page.reviewWire.page?.reviews)||page.reviewWire.page.reviews.length<ks.length||page.reviewWire.page.reviews.length>MAX_PAGE||
       new Set(page.tasks.map(t=>t.taskPacketSha256)).size!==ks.length||
-      page.tasks.some((t,i)=>!exact(t,["permitSha256","taskPacketSha256","fieldProof"])||t.permitSha256!==ks[i]||!sha(t.taskPacketSha256)||
-       page.reviewWire.page.reviews[i].flightInstanceId!==q.permits[i].flightInstanceId))return hold("STANDALONE_TASK_SET");
+      page.tasks.some((t,i)=>!exact(t,["permitSha256","taskPacketSha256","fieldProof"])||t.permitSha256!==ks[i]||!sha(t.taskPacketSha256)))return hold("STANDALONE_TASK_SET");
+   const originalIds=page.reviewWire.page.reviews.map(r=>r?.flightInstanceId),selectedIds=new Set(q.permits.map(p=>p.flightInstanceId));
+   const selectedOrder=originalIds.filter(id=>selectedIds.has(id));
+   if(originalIds.some(id=>!/^leg:g5a:[a-f0-9]{64}$/.test(id??""))||new Set(originalIds).size!==originalIds.length||
+      selectedOrder.length!==ks.length||selectedOrder.some((id,i)=>id!==q.permits[i].flightInstanceId))return hold("STANDALONE_TASK_SET");
    checkWires(page.tasks.map(t=>({permitSha256:t.permitSha256,wire:t.fieldProof})),ks);
    if(pre)checkStandaloneRows(v.independent,"reviews",page.tasks.filter((_,i)=>isP7StandaloneConditionalT6(q.permits[i])).map(t=>t.taskPacketSha256));
   }
@@ -293,7 +296,7 @@ export function p7LocalPreSocketPaths(env:NodeJS.ProcessEnv,create:boolean){
  return {scope,dir,roles};
 }
 // Diagnostic-only projection; not an independent signature or admission decision.
-const laterCustodyReasons=["T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED","T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED","T24_NOT_YET_DUE_NO_MISSINGNESS_CLAIM","T24_EXISTS_PRIVATE_RECEIPT_UNAVAILABLE","T24_PARTIAL_OR_AMBIGUOUS_NO_REPLAY","T24_RECEIPT_OR_NATIVE_ANCHOR_MISMATCH","T24_PRIVATE_CUSTODY_INVALID_OR_EXPIRED_UNRESOLVED","T24_SIGNED_WITNESS_BINDING_UNAVAILABLE","POST_T24_WITNESS_WINDOW_ELAPSED_UNRESOLVED","LATER_REVIEW_LEAD_MISSED_CENSOR"];
+const laterCustodyReasons=["T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED","T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED","T24_NOT_YET_DUE_NO_MISSINGNESS_CLAIM","T24_EXISTS_PRIVATE_RECEIPT_UNAVAILABLE","T24_PARTIAL_OR_AMBIGUOUS_NO_REPLAY","T24_RECEIPT_OR_NATIVE_ANCHOR_MISMATCH","T24_PRIVATE_CUSTODY_INVALID_OR_EXPIRED_UNRESOLVED","T24_SIGNED_WITNESS_BINDING_UNAVAILABLE","POST_T24_WITNESS_WINDOW_ELAPSED_UNRESOLVED","LATER_REVIEW_LEAD_MISSED_CENSOR","CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED"];
 const laterHeldReasons=["sourceOrTimingNotEligible","outsideReviewWindow","sourceOrPolicyExpiry","missingT24WithoutStandalone","standaloneT24NotYetDue","otherWitnessHold"];
 export function projectP7ConditionalLaterDiagnostics(value:unknown,requested:number,reviewed:number):P5ConditionalLaterReviewDiagnostics|null{
  const screenPresent=!!value&&typeof value==="object"&&Object.hasOwn(value,"sourceTimingScreen");

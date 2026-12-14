@@ -362,7 +362,10 @@ export async function claimP5CdProspectiveSignedRosterDueTasksV39(
   [packetShas,horizons,owner,policy.manifestSha256,policy.protocolSha256,
    policy.policySha256,policy.reviewSha256,policy.reviewerFingerprintSha256,
    limit,leaseSeconds]));
- return validateSignedClaimRows(rows,owner,packetShas,horizons,limit,"PROSPECTIVE_SIGNED_CLAIM");
+ const tasks=validateSignedClaimRows(rows,owner,packetShas,horizons,limit,"PROSPECTIVE_SIGNED_CLAIM");
+ if(tasks.some(t=>t.manifestSha256!==policy.manifestSha256))
+  reject("PROSPECTIVE_SIGNED_CLAIM_MANIFEST_DRIFT");
+ return tasks;
 }
 function validateSignedClaimRows(rows:any[],owner:string,packetShas:string[],horizons:P5CdHorizon[],limit:number,label:string):P5CdClaimedTask[]{
  if(rows.length>limit)reject(label+"_OVER_RETURNED");

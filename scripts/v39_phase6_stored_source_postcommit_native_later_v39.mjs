@@ -15,6 +15,7 @@ import {readP6PendingLaterT24EvidencePage} from "../server/lib/disruption/phase6
 import {pageP5UnsignedNativePreReviewDossier} from "../server/lib/disruption/phase5SourceBoundUnsignedPreDossier_v39.ts";
 import {signP6DelegatedNativeLaterReviewPage,signP6DelegatedConditionalLaterRegistry,readP6ConditionalSourceInstructionProof,readP6ConditionalT24ReviewInstructionProof,readP6ConditionalLaterReviewInstructionProof} from "../server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs";
 import {readP5ConditionalT24ReviewDelegation} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39.ts";
+import {P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS} from "../server/lib/disruption/phase5ConditionalFidsServiceRecovery_v39.ts";
 import {resolveP7PublicationProofs,resolveP7ConditionalPublicationPage,refreshP7ResolvedConditionalPageClock,publishP7StandaloneReceiptsAfterRegistry} from "../server/lib/disruption/phase7IndependentPreProofPublication_v39.mjs";
 import {enrichP7NativeFeatureReviewWithNoaa} from "../server/lib/disruption/phase7IndependentNoaaReceipt_v39.ts";
 import {runP6DelegatedReviewedLaterAppend} from "../server/lib/disruption/phase6ReviewedLaterShardAppendRuntime_v39.ts";
@@ -319,7 +320,9 @@ export function p6NativeLaterReadbackDiagnostics(actual,handoff,features,t24Appr
  const conditional=actual?.conditionalSourceReview;
  const conditionalMembers=count(conditional?.stage14MatchedMembershipCount);
  const conditionalDrafts=count(conditional?.featureReview?.featureDraftCount);
- const conditionalStatus=conditionalDrafts===null?"NOT_MEASURED":conditionalDrafts>0?
+ const timedT24Planning=conditional?.featureReview?.status==="CONDITIONAL_T24_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS";
+ const planningCount=(timedT24Planning||conditional?.featureReview?.status==="CONDITIONAL_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS")?count(conditional.featureReview.planningIdentityCount):null;
+ const conditionalStatus=planningCount!==null?(planningCount>0?(timedT24Planning?"CONDITIONAL_T24_IDENTITIES_AWAIT_INDEPENDENT_PERMIT_REVIEW":"CONDITIONAL_IDENTITIES_AWAIT_AUTHENTIC_T24_TIMING_REVIEW"):"NO_CONDITIONAL_PLANNING_IDENTITIES"):conditionalDrafts===null?"NOT_MEASURED":conditionalDrafts>0?
   conditional?.predictionTimingReviewed===false?"CONDITIONAL_IDENTITY_DRAFTS_AWAIT_AUTHENTIC_T24_TIMING_REVIEW":
   "CONDITIONAL_DRAFTS_AWAIT_INDEPENDENT_PERMIT_REVIEW_AND_REGISTRY":"NO_CONDITIONAL_FEATURE_DRAFTS";
  const reason=review===0?(observed===0?"NO_OBSERVED_MEMBERS":native===0?"NO_ELIGIBLE_NATIVE_CANDIDATES":"NO_PENDING_REVIEW_ENTRIES"):
@@ -331,8 +334,16 @@ export function p6NativeLaterReadbackDiagnostics(actual,handoff,features,t24Appr
   unsupportedNativeIdentityCount:count(features?.unsupportedNativeIdentityCount),
   classifications:counts,pendingLaterReview:pending,timingSensitivityOnly:sensitivity,
   conditionalMatchedMembershipCount:conditionalMembers,conditionalFeatureDraftCount:conditionalDrafts,
+  conditionalPlanningIdentityCount:planningCount,
   conditionalPublicationStatus:conditionalStatus,conditionalRegistryPublicationAttempted:false,
   sourceAuditOnlyReason:reason,policyChanged:false};
+}
+// Use the actual admitted source scope, not a second hardcoded lead. The
+// current floor remains binding; the proposed 300s policy is not authorized.
+function conditionalPageReviewLeadMs(scope,error){
+ const lead=scope?.minimumReviewLeadSeconds;
+ if(!Number.isSafeInteger(lead)||lead<P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS||lead>3600)hold(error);
+ return lead*1000;
 }
 /** Select only still-live actual conditional draft members, separately from
  * native candidates. Never regenerate a previously issued member page. */
@@ -342,24 +353,58 @@ export function selectP6ConditionalT24ReviewPage(actual,current,attempted=new Se
   !Number.isFinite(now)||current?.status!=="CURRENT_PRIVATE_T24_REGISTRY_SET_NO_GO"||
   !(current.privateExistingFlightIds instanceof Set)||!(attempted instanceof Set)||!Array.isArray(review?.privateFeatureDrafts)||
   !Array.isArray(review?.memberReview?.privateReviewProposals))hold("CONDITIONAL_T24_PAGE_SCOPE");
- const drafts=new Set(review.privateFeatureDrafts.map(d=>d.flightInstanceId)),seen=new Set();
- if(drafts.size!==review.privateFeatureDrafts.length)hold("CONDITIONAL_T24_PAGE_SCOPE");
+ const leadMs=conditionalPageReviewLeadMs(scope,"CONDITIONAL_T24_PAGE_SCOPE");
+ const planningIds=conditionalT24PlanningIds(review),drafts=new Set(planningIds),seen=new Set();
+ if(drafts.size!==planningIds.length)hold("CONDITIONAL_T24_PAGE_SCOPE");
  const ids=[];
  for(const m of review.memberReview.privateReviewProposals){
   if(seen.has(m.flightInstanceId)||!/^leg:g5a:[a-f0-9]{64}$/.test(m.flightInstanceId)||!iso(m.predictionCutoffUtc))hold("CONDITIONAL_T24_PAGE_SCOPE");
   seen.add(m.flightInstanceId);
   const cutoff=Date.parse(m.predictionCutoffUtc);
-  if(drafts.has(m.flightInstanceId)&&!attempted.has(m.flightInstanceId)&&!current.privateExistingFlightIds.has(m.flightInstanceId)&&cutoff>now+900000&&cutoff<=now+10800000)
+  if(drafts.has(m.flightInstanceId)&&!attempted.has(m.flightInstanceId)&&!current.privateExistingFlightIds.has(m.flightInstanceId)&&cutoff>now+leadMs&&cutoff<=now+10800000)
    ids.push({id:m.flightInstanceId,cutoff});
  }
  if([...drafts].some(id=>!seen.has(id)))hold("CONDITIONAL_T24_PAGE_SCOPE");
  return ids.sort((a,b)=>a.cutoff-b.cutoff||a.id.localeCompare(b.id)).slice(0,96).map(x=>x.id);
+}
+/** A timed T24 planning inventory supplies exact matched candidate IDs,
+ * never feature drafts or independent signed approval. Keep compatibility
+ * with the legacy fully compiled audit fixture and observation path. */
+function conditionalT24PlanningIds(review){
+ if(!review)return [];
+ const f=review.conditionalFeatureReview;
+ if(f?.status!=="CONDITIONAL_T24_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS")
+  return review.privateFeatureDrafts?.map(d=>d.flightInstanceId)??[];
+ const proposals=review.memberReview?.privateReviewProposals;
+ if(review.report?.status!=="CONDITIONAL_SERVICE_CANDIDATES_FOR_SEPARATE_REVIEW_ONLY"||
+  review.report.predictionTimingReviewed!==true||f.predictionTimingReviewed!==true||f.actualPreIssued!==false||
+  f.providerCalls!==0||f.databaseWrites!==0||f.featureCompilationScope!=="PLANNING_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN"||
+  !Array.isArray(review.privateFeatureDrafts)||review.privateFeatureDrafts.length!==0||f.featureDraftCount!==0||
+  !Array.isArray(proposals)||proposals.length!==f.planningIdentityCount||
+  proposals.length!==review.memberReview.stage14MatchedMembershipCount||
+  proposals.some(m=>m.forecastReferenceEvidence!=="CURRENT_SOURCE_SCHEDULE"))hold("CONDITIONAL_T24_PAGE_SCOPE");
+ return proposals.map(m=>m.flightInstanceId);
 }
 /** Exact unsigned conditional identities are selected for actual T24
  * lookup independently of native dossiers. The current reported schedule
  * cannot supply later eligibility; the independent issuer authenticates
  * the original witness and reruns source timing before any signed review.
  * Attempted/held members are never replayed in this child. */
+function conditionalLaterPlanningIds(review){
+ if(!review)return [];
+ if(review.conditionalFeatureReview?.status!=="CONDITIONAL_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS")
+  return review.privateFeatureDrafts?.map(d=>d.flightInstanceId)??[];
+ const proposals=review.memberReview?.privateReviewProposals,f=review.conditionalFeatureReview;
+ if(review.report?.status!=="CONDITIONAL_SERVICE_IDENTITY_INVENTORY_NOT_PRE_ELIGIBLE"||
+  review.report.predictionTimingReviewed!==false||f.predictionTimingReviewed!==false||
+  f.actualPreIssued!==false||f.providerCalls!==0||f.databaseWrites!==0||
+  f.featureCompilationScope!=="PLANNING_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN"||
+  !Array.isArray(review.privateFeatureDrafts)||review.privateFeatureDrafts.length!==0||f.featureDraftCount!==0||
+  !Array.isArray(proposals)||proposals.length!==f.planningIdentityCount||
+  proposals.length!==review.memberReview.stage14MatchedMembershipCount||
+  proposals.some(m=>m.forecastReferenceEvidence!=="PENDING_T24_REVIEW"))hold("CONDITIONAL_LATER_PAGE_SCOPE");
+ return proposals.map(m=>m.flightInstanceId);
+}
 export function selectP6ConditionalLaterPage(actual,current,attempted=new Set()){
  const scope=actual?.privateConditionalSourceScope,review=actual?.privateConditionalSourceReview,
   h=current?.index?.privateParsedIndex,z=current?.index?.redactedSummary,now=Date.parse(z?.observedDbClockUtc);
@@ -367,9 +412,10 @@ export function selectP6ConditionalLaterPage(actual,current,attempted=new Set())
     h?.runDayIndex!==scope.source.runDayIndex||z?.runDayIndex!==h.runDayIndex||h.manifestSha256!==scope.source.manifestSha256||
     !Array.isArray(h.entries)||!(attempted instanceof Set)||!Array.isArray(review?.privateFeatureDrafts)||
      !Array.isArray(review?.memberReview?.privateReviewProposals))hold("CONDITIONAL_LATER_PAGE_SCOPE");
+  const leadMs=conditionalPageReviewLeadMs(scope,"CONDITIONAL_LATER_PAGE_SCOPE");
   const inventory=review.report?.status==="CONDITIONAL_SERVICE_IDENTITY_INVENTORY_NOT_PRE_ELIGIBLE"&&review.report.predictionTimingReviewed===false;
- const used=new Set(),drafts=new Set(review.privateFeatureDrafts.map(d=>d.flightInstanceId)),seen=new Set();
- if(drafts.size!==review.privateFeatureDrafts.length)hold("CONDITIONAL_LATER_PAGE_SCOPE");
+ const planningIds=conditionalLaterPlanningIds(review),used=new Set(),drafts=new Set(planningIds),seen=new Set();
+ if(drafts.size!==planningIds.length)hold("CONDITIONAL_LATER_PAGE_SCOPE");
  for(const entry of h.entries.filter(e=>e.lane==="LATER_PRE")){
   const bytes=current.index.getFrozen(entry.filePath);
   if(!Buffer.isBuffer(bytes)||hash(bytes)!==entry.fileSha256)hold("CONDITIONAL_LATER_CURRENT_REGISTRY_DRIFT");
@@ -387,7 +433,7 @@ export function selectP6ConditionalLaterPage(actual,current,attempted=new Set())
   if(seen.has(id)||!/^leg:g5a:[a-f0-9]{64}$/.test(id)||!iso(m.predictionCutoffUtc))hold("CONDITIONAL_LATER_PAGE_SCOPE");
   seen.add(id);
    if(inventory&&m.forecastReferenceEvidence!=="PENDING_T24_REVIEW")hold("CONDITIONAL_LATER_PAGE_SCOPE");
-   if(drafts.has(id)&&!attempted.has(id)&&!used.has(id+"|"+scope.source.horizon)&&(inventory||cutoff>now+900000&&cutoff<=now+10800000))
+   if(drafts.has(id)&&!attempted.has(id)&&!used.has(id+"|"+scope.source.horizon)&&(inventory||cutoff>now+leadMs&&cutoff<=now+10800000))
    ids.push({id,cutoff});
  }
  if([...drafts].some(id=>!seen.has(id)))hold("CONDITIONAL_LATER_PAGE_SCOPE");
@@ -456,6 +502,38 @@ export async function acquireP6PublisherLockBeforeWrite(acquire){
  }
  await acquire();return 2;
 }
+/** Drain only after all base PRE registry appends have finished. Optional
+ * receipt work has its own independent authority and fresh source checks.
+ * The shared publisher lock must be released before entering that lane.
+ * Consume the queue once, even if unlock or an optional ACK is uncertain. */
+export async function runP6DeferredStandaloneReceiptQueue(pending,{release,readClock,publish=publishP7StandaloneReceiptsAfterRegistry,report,onFailureClass}){
+ const work=pending.splice(0);
+ if(!work.length)return;
+ await release();
+ for(const {page,committed} of work){
+  try{
+   const count=page.standaloneReceiptDeferredCount;
+   if(!Number.isSafeInteger(count)||count<1||count>page.packetCount)hold("STANDALONE_RECEIPT_QUEUE_SCOPE");
+   if(p6OriginalSourceExpiredAtReview(page.privateSourceExpiresAtUtc,await readClock())){
+    report.conditionalStandaloneReceiptExpiredBeforeAttemptCount=(report.conditionalStandaloneReceiptExpiredBeforeAttemptCount??0)+count;
+    continue;
+   }
+   const optional=await publish(page,committed);
+   if(!Number.isSafeInteger(optional?.committedCount)||optional.committedCount<0||
+      optional.committedCount>count||optional.deferredCount!==count-optional.committedCount)
+    hold("STANDALONE_RECEIPT_QUEUE_ACK");
+   report.conditionalStandaloneReceiptAcknowledgedCount+=optional.committedCount;
+   report.conditionalStandaloneReceiptDeferredCount-=optional.committedCount;
+  }catch(e){
+   if(typeof onFailureClass==="function"){
+    try{onFailureClass({status:"P6_CONDITIONAL_BASE_PRE_REGISTRY_COMMITTED_OPTIONAL_RECEIPT_HOLD_NO_REPLAY",
+     verifiedPacketCount:committed.verifiedPacketCount,committedShardCount:report.conditionalCommittedShardCount,
+     providerCalls:0,actualPreExecutionCertified:false,trainingEligibilityCertified:false,retryAuthorized:false});}catch{}
+   }
+   throw e; // no optional retry or further optional writes after an unknown ACK
+  }
+ }
+}
 export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass){
  let failureStage="SOURCE_AUDIT";
  if(typeof phase7ProofPort?.readExactPermitProofs!=="function")hold("INDEPENDENT_PRE_PROOF_PORT_NOT_COMMISSIONED");
@@ -494,8 +572,10 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
   if(nativeCandidateNeeded&&!nativeCustodyReady)report.nativePublicationStatus=x.custody?
    "HELD_T24_CUSTODY_NOT_READY_STANDALONE_PATH_REMAINS_ELIGIBLE":"HELD_T24_CUSTODY_NOT_CONFIGURED_STANDALONE_PATH_REMAINS_ELIGIBLE";
   const conditionalT24Scope=x.conditionalT24Reviewer?.scope;
-  const conditionalNeeded=Boolean(handoff.horizon==="T-24h"&&conditionalT24Scope&&actual.privateConditionalSourceReview?.privateFeatureDrafts.length);
-  const conditionalLaterNeeded=Boolean(handoff.horizon!=="T-24h"&&x.conditionalLaterReviewer&&actual.privateConditionalSourceReview?.privateFeatureDrafts.length);
+  const conditionalT24Count=handoff.horizon==="T-24h"?conditionalT24PlanningIds(actual.privateConditionalSourceReview).length:0;
+ const conditionalNeeded=Boolean(handoff.horizon==="T-24h"&&conditionalT24Scope&&conditionalT24Count);
+  const conditionalLaterCount=handoff.horizon!=="T-24h"?conditionalLaterPlanningIds(actual.privateConditionalSourceReview).length:0;
+  const conditionalLaterNeeded=Boolean(handoff.horizon!=="T-24h"&&x.conditionalLaterReviewer&&conditionalLaterCount);
   if(!nativeNeeded&&!conditionalNeeded&&!conditionalLaterNeeded)return {...report,sourceAuditOnly:true};
   // Prepare independent read-only inputs and establish the restricted reader
   // before taking the shared day publication lock. Optional archive reads and
@@ -546,7 +626,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
     report.conditionalReviewedCount=0;report.conditionalCommittedShardCount=0;report.conditionalHeldCount=0;
     const attempted=new Set();
     try{
-     const pages=Math.ceil(actual.privateConditionalSourceReview.privateFeatureDrafts.length/96);
+     const pages=Math.ceil(conditionalT24Count/96);
      for(let i=0;i<pages;i++){
       failureStage="CONDITIONAL_T24_REVIEW";
       const current=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});
@@ -573,7 +653,8 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
        reviewAuthority:{expectedReviewerFingerprintSha256:fp,reviewerPublicKeyPem:publicKeyPem,expectedReviewedCodeSha:t.reviewedCodeSha,forbiddenSignerFingerprints:forbidden},
        env,port:phase7ProofPort,readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString(),forbiddenSignerFingerprints:forbidden});
       if(attached===null){report.conditionalHeldCount+=reviewedIds.length;continue;}
-      report.conditionalHeldCount+=attached.proofClockHeldCount;
+      report.conditionalHeldCount+=attached.reviewClockHeldCount+attached.proofClockHeldCount;
+      report.conditionalReviewClockHeldCount=(report.conditionalReviewClockHeldCount??0)+attached.reviewClockHeldCount;
       report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
       const fresh=await readP6T24CurrentRegistrySet({client:reader,trust,runDayIndex:handoff.runDayIndex});
       const live=refreshP7ResolvedConditionalPageClock(attached,fresh.observedDbClockUtc);
@@ -612,6 +693,19 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
    }
    return {...report,status:"ACTUAL_SOURCE_TO_NATIVE_T24_REGISTRY_NO_PAID_GO"};
   }
+  const pendingStandalone=[];
+  const finishLater=async()=>{
+   if(!pendingStandalone.length)return;
+   failureStage="CONDITIONAL_LATER_OPTIONAL_RECEIPT";
+   await runP6DeferredStandaloneReceiptQueue(pendingStandalone,{
+    report,onFailureClass,
+    release:async()=>{
+     const unlock=await publisher.query("SELECT pg_advisory_unlock(('x'||$1)::bit(64)::bigint) AS released",[lockId]);
+     if(unlock.rows.length!==1||unlock.rows[0].released!==true)hold("PUBLISHER_LOCK_RELEASE_UNVERIFIED");
+    },
+    readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString()
+   });
+  };
   if(conditionalLaterNeeded){
    const scope=actual.privateConditionalSourceScope,authority=x.conditionalLaterReviewer;
    if(!scope||typeof phase7ProofPort.readConditionalLaterReview!=="function"||!x.conditionalAppendApproval)hold("CONDITIONAL_LATER_ISSUER_NOT_COMMISSIONED");
@@ -619,8 +713,9 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
    const sourcePool=makeP5Stage28DedicatedRolePool(raw,{group:"source",reviewedDedicatedLogin:"phase5_p5_source_login_20261108",forbiddenApplicationLogin:"phase5_runtime_application_login"});
    const anchor={sourceGithubRunId:scope.source.expectedSourceGithubRunId,populationQueryId:scope.expectedPopulationQueryId,responseSha256:scope.expectedResponseSha256},attempted=new Set();
    report.conditionalReviewedCount=0;report.conditionalCommittedShardCount=0;report.conditionalHeldCount=0;
+   report.conditionalStandaloneReceiptAcknowledgedCount=0;report.conditionalStandaloneReceiptDeferredCount=0;
    try{
-    const pages=Math.ceil(actual.privateConditionalSourceReview.privateFeatureDrafts.length/96);
+    const pages=Math.ceil(conditionalLaterCount/96);
     for(let i=0;i<pages;i++){
      failureStage="CONDITIONAL_LATER_REVIEW";
      const current=await readCurrent(reader,t,handoff.runDayIndex),ids=selectP6ConditionalLaterPage(actual,current,attempted);
@@ -648,10 +743,11 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
        forbiddenSignerFingerprints:forbidden,...(authority.scope.independentlyApprovedStandaloneProtocolSha256?{independentlyApprovedStandaloneProtocolSha256:authority.scope.independentlyApprovedStandaloneProtocolSha256}:{})},
       env,port:phase7ProofPort,readClock:async()=>new Date((await reader.query("SELECT clock_timestamp() AS at")).rows[0].at).toISOString(),forbiddenSignerFingerprints:forbidden});
      if(attached===null){report.conditionalHeldCount+=reviewedIds.length;continue;}
-     report.conditionalHeldCount+=attached.proofClockHeldCount;
+     report.conditionalHeldCount+=attached.reviewClockHeldCount+attached.proofClockHeldCount;
+     report.conditionalReviewClockHeldCount=(report.conditionalReviewClockHeldCount??0)+attached.reviewClockHeldCount;
      report.conditionalProofClockHeldCount=(report.conditionalProofClockHeldCount??0)+attached.proofClockHeldCount;
-     report.conditionalStandaloneReceiptAcknowledgedCount=(report.conditionalStandaloneReceiptAcknowledgedCount??0)+attached.standaloneReceiptAcknowledgedCount;
-     report.conditionalStandaloneReceiptDeferredCount=(report.conditionalStandaloneReceiptDeferredCount??0)+attached.standaloneReceiptDeferredCount;
+     // Count optional receipt opportunities only for the final, actually
+     // committed live base subset, not for elapsed or unappended members.
      const fresh=await readCurrent(reader,t,handoff.runDayIndex);
      const live=refreshP7ResolvedConditionalPageClock(attached,fresh.index.redactedSummary.observedDbClockUtc);
      const late=attached.packetCount-(live?.packetCount??0);
@@ -676,27 +772,16 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
      report.conditionalReviewedCount+=signed.reviewedCount;report.insertedPrivateRows+=committed.insertedPrivateRows??0;
      if(committed.automatedDelegatedDaySignatureIssued===true){
       report.conditionalCommittedShardCount++;
-      // Base PRE is already committed and independently read back. Optional
-      // paired receipt uncertainty cannot erase it. No replay of either write.
-      failureStage="CONDITIONAL_LATER_OPTIONAL_RECEIPT";
-      try{
-       const optional=await publishP7StandaloneReceiptsAfterRegistry(live,committed);
-       report.conditionalStandaloneReceiptAcknowledgedCount+=optional.committedCount;
-       report.conditionalStandaloneReceiptDeferredCount-=optional.committedCount;
-      }catch(e){
-       if(typeof onFailureClass==="function"){
-        try{onFailureClass({status:"P6_CONDITIONAL_BASE_PRE_REGISTRY_COMMITTED_OPTIONAL_RECEIPT_HOLD_NO_REPLAY",
-         verifiedPacketCount:committed.verifiedPacketCount,committedShardCount:report.conditionalCommittedShardCount,
-         providerCalls:0,actualPreExecutionCertified:false,trainingEligibilityCertified:false,retryAuthorized:false});}catch{}
-       }
-       throw e;
-      }
+      // Keep the exact live page and its independently read-back base
+      // receipt. Finish every base page before optional work can delay it.
+      report.conditionalStandaloneReceiptDeferredCount+=live.standaloneReceiptDeferredCount;
+      if(live.standaloneReceiptDeferredCount>0)pendingStandalone.push({page:live,committed});
      }
     }
    }finally{await raw.end();}
    report.nativeReadback.conditionalPublicationStatus=report.conditionalCommittedShardCount?"CONDITIONAL_LATER_REGISTRY_COMMITTED_AND_READBACK":"NO_STILL_LIVE_REVIEWED_CONDITIONAL_LATER";
   }
-  if(!nativeNeeded)return {...report,status:"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO"};
+  if(!nativeNeeded){await finishLater();return {...report,status:"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO"};}
   const pool=makeP5Stage28DedicatedRolePool(pre,{group:"pre",reviewedDedicatedLogin:preLogin,forbiddenApplicationLogin:"phase5_runtime_application_login"});
   const selected=new Set(handoff.privateReviewEntries.map(e=>e.source.flightInstanceId));
   const pages=pageP5UnsignedNativePreReviewDossier(handoff.privateOriginalDossier).filter(p=>p.entries.some(e=>selected.has(e.source.flightInstanceId)));
@@ -737,6 +822,7 @@ export async function runP6NativeLaterRuntime(env,phase7ProofPort,onFailureClass
    report.insertedPrivateRows+=committed.insertedPrivateRows??0;
    if(committed.automatedDelegatedDaySignatureIssued===true)report.committedShardCount++;
   }
+  await finishLater();
   return report;
  }catch(e){
   if(typeof onFailureClass==="function"){

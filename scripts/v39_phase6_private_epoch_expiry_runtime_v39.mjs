@@ -63,26 +63,38 @@ async function independentReceipt(reader,m,r,profile){
 }
 async function stop(writer,reader,m,r,profile){
  try{
-  const c=await writer.connect();
+  const c=await writer.connect();let acknowledged=false;
   try{
    const z=await c.query("SELECT "+F+"stop_v39($1) v",[r.runId]);
    if(z.rows.length!==1||z.rows[0].v!==true)hold("STOP_NOT_ACKNOWLEDGED");
-  }finally{c.release();}
-  if((await status(reader,m,profile)).deletionStopUnresolved!==true)hold("STOP_NOT_READ_BACK");
+   acknowledged=true;
+  }finally{
+   // An unknown autocommit STOP outcome must never return the checkout
+   // to the writer pool or cause a second STOP/sweep attempt.
+   c.release(acknowledged?undefined:Error("PRIVATE_STOP_CONNECTION_OUTCOME_UNKNOWN"));
+  }
+  const readback=await status(reader,m,profile);
+  if(readback.deletionStopUnresolved!==true||
+     Date.parse(readback.observedAtUtc)<Date.parse(r.observedAtUtc))hold("STOP_NOT_READ_BACK");
  }catch{hold("STOP_UNVERIFIED_NO_REPLAY");}
  hold("STOP_RECORDED_NO_REPLAY");
 }
-async function one(writer,reader,m,limit,profile,assertConnectionHealthy,priorObservedAtUtc){
+async function one(writer,reader,m,limit,profile,assertConnectionHealthy,priorStatus,seenRunIds){
  const c=await writer.connect();let r,attempted=false,ack=false,poison=false;
  try{
   await c.query("BEGIN");
-  await c.query("SET LOCAL statement_timeout='20000ms'");
-  await c.query("SET LOCAL lock_timeout='3000ms'");
+  await c.query("SET LOCAL statement_timeout='20000ms'; SET LOCAL lock_timeout='3000ms'");
   assertConnectionHealthy();
-  r=sweepReceipt((await c.query("SELECT "+F+"sweep_v39($1,$2) v",[m,limit])).rows[0]?.v,limit,profile);
-  // Same primary database: a sweep cannot precede the status observation
-  // that caused it. Refuse before COMMIT; the bounded transaction rolls back.
-  if(Date.parse(r.observedAtUtc)<Date.parse(priorObservedAtUtc))hold("SWEEP_CLOCK_REGRESSED");
+  const result=await c.query("SELECT "+F+"sweep_v39($1,$2) v",[m,limit]);
+  if(!Array.isArray(result?.rows)||result.rows.length!==1)hold("SWEEP_RESULT_NOT_UNIQUE");
+  r=sweepReceipt(result.rows[0]?.v,limit,profile);
+  // The immutable day claims may grow through legitimate new publication,
+  // but cannot disappear. The same aggregate sweep ID cannot certify two
+  // transactions in this invocation. Refuse inconsistent observations
+  // before COMMIT, without imposing a freeze on another lawful day.
+  if(Date.parse(r.observedAtUtc)<Date.parse(priorStatus.observedAtUtc))hold("SWEEP_CLOCK_REGRESSED");
+  if(r.claimsPreserved<priorStatus.claims)hold("SWEEP_IMMUTABLE_CLAIMS_REGRESSED");
+  if(seenRunIds.has(r.runId))hold("SWEEP_DUPLICATE_RUN_ID");
   assertConnectionHealthy();
   attempted=true;await c.query("COMMIT");ack=true;
  }catch(e){
@@ -114,14 +126,19 @@ export async function runP6PrivateEpochExpiryCore({writer,reader,manifest,apply=
   providerCalls:0,backupOrPitrVerified:false,completeRetentionDeploymentVerified:false,phase6PaidGo:false};
  if(!apply)return {...base,status:"PRIVATE_EXPIRY_VERIFY_ONLY_NO_WRITES",databaseWrites:0};
  if(before.deletionStopUnresolved)hold("DELETION_STOP");
- const receipts=[];let current=before,deadlineDueObservedAtReadback=false;
+ const receipts=[],seenRunIds=new Set();let current=before,deadlineDueObservedAtReadback=false;
  for(let i=0;i<maxBatches&&(current.duePackets||current.dueIndexes);i++){
   assertConnectionHealthy();
-  const r=await one(writer,reader,manifest,limit,privateDeadlineProfile,assertConnectionHealthy,current.observedAtUtc);receipts.push(r);
+  const r=await one(writer,reader,manifest,limit,privateDeadlineProfile,assertConnectionHealthy,current,seenRunIds);
+  receipts.push(r);seenRunIds.add(r.runId);
   const next=await status(reader,manifest,privateDeadlineProfile);
   // A successful receipt plus an older readback is not a fresh zero-due
   // census. The committed batch is not replayed. Stop this invocation.
   if(Date.parse(next.observedAtUtc)<Date.parse(r.observedAtUtc))hold("POST_SWEEP_READBACK_CLOCK_REGRESSED_NO_REPLAY");
+  // An independently acknowledged deletion receipt is not proof that the
+  // immutable epoch fence still exists at a later read. Never turn a lower
+  // claim count into a green zero-due report or replay a committed batch.
+  if(next.claims<r.claimsPreserved)hold("POST_SWEEP_IMMUTABLE_CLAIMS_REGRESSED_NO_REPLAY");
   current=next;
   // Another authorized cleanup can remove a hard-due row between our
   // readback and the next sweep. Preserve the actual earlier observation

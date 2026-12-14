@@ -6,6 +6,7 @@
  * and provenance/rights roster before touching the queue.
  */
 import {createHash} from "node:crypto";
+import {classifyP6CurrentPreTaskFailure} from "./phase6CurrentPreFailureDiagnostic_v39.mjs";
 import {isP5ConditionalQueuePacketSchema,verifyP5ConditionalQueuePacket,assertP5ConditionalQueuePermitScope} from "./phase5ConditionalPreQueuePacket_v39";
 import {decideP5LaterPreEvidencePath,selectP5StandaloneProtocolForPermit} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
 import type {Pool} from "pg";
@@ -17,11 +18,13 @@ import {
  claimP5CdSignedRosterDueTasksV39,claimP5CdProspectiveSignedRosterDueTasksV39,
  markP5CdStage14WriteStartedV39,
  acknowledgeP5CdStage14PostCommitV39,reapP5CdExpiredLeasesOnceV39,P5_CD_V0087_OFFSETS_MS,
- type P5CdClaimedTask,type P5CdTaskExecutor
+ P5_CD_PRE_COMMIT_MARGIN_MS,p5CdPreRoutingWindowMs,
+ type P5CdClaimedTask,type P5CdTaskExecutor,type P5CdProspectivePreTimingPolicyV1
 } from "./phase5CdDurableQueueClient_v39";
 import {
  persistP5V0079SingleBoundFlightPre,
  preflightP5Stage14ReviewedPermitV39,
+ P5Stage14ConfirmedPrecommitSerializationAbort,P5Stage14ConfirmedCommitSerializationAbort,P5Stage14ConfirmedIdentityLockAbort,
  type P5Stage14SingleFlightPrePermit,
  type P5Stage14SingleFlightPreResult,type Phase7PreIntegration,requirePhase7GhPreIntegration
 } from "./phase5V0079SingleBoundFlightPreWriter_v39";
@@ -173,9 +176,44 @@ export function bindP5CdTaskToFrozenPermit(
   hold("QUEUE_CUTOFF_OR_NATIVE_T_CHANGED");
  return p;
 }
-/** Resolver is run for each exact authenticated packet, before reaping or
- * claiming work. A commissioning caller must supply a genuine independent
- * evidence resolver; the worker never synthesizes separate field proofs. */
+/** Narrow the already authenticated current roster using its fresh real DB
+ * read clock and the existing routing envelope, not a second admission
+ * policy. No new candidate can be introduced. SQL still owns READY, due,
+ * lease, expiry and exact packet admission; this is only a proof-work
+ * projection. Keep the original complete signed roster for every reread. */
+export function projectP5CdCurrentLaterRoutingPackets(
+ packets:ReadonlyMap<string,P5CdVerifiedTaskPacket>,observedDbClockUtc:string,
+ manifestSha256:string,timing?:P5CdProspectivePreTimingPolicyV1
+){
+ const canonical=(s:string)=>{
+  const n=Date.parse(s);
+  if(!Number.isFinite(n)||new Date(n).toISOString()!==s)hold("CURRENT_ROSTER_ROUTING_CLOCK_INVALID");
+  return n;
+ };
+ if(!(packets instanceof Map)||packets.size<1||packets.size>96||!SHA256.test(manifestSha256))
+  hold("CURRENT_ROSTER_ROUTING_SCOPE_INVALID");
+ const now=canonical(observedDbClockUtc),selected=new Map<string,P5CdVerifiedTaskPacket>();
+ let elapsed=0,deferred=0;
+ for(const [key,x] of packets){
+  // instanceof Map narrows ReadonlyMap to Map<any, any> in TypeScript.
+  // Retain the verified permit type and keep the runtime horizon check.
+  const p:P5Stage14SingleFlightPrePermit|undefined=x?.permit;
+  if(!SHA256.test(key)||key!==x?.packetSha256||!p||p.manifestSha256!==manifestSha256||
+     !["T-6h","T-90m"].includes(p.horizon))hold("CURRENT_ROSTER_ROUTING_SCOPE_INVALID");
+  const left=canonical(p.selectedTNativeUtc)-P5_CD_V0087_OFFSETS_MS[p.horizon]-now;
+  // Always check a supplied profile, including when every row has elapsed.
+  const route=p5CdPreRoutingWindowMs(p.horizon,manifestSha256,timing);
+  if(left<=P5_CD_PRE_COMMIT_MARGIN_MS)elapsed++;
+  else if(left>route)deferred++;
+  else selected.set(key,x);
+ }
+ return {selected,summary:Object.freeze({rosterPackets:packets.size,
+  routedPackets:selected.size,elapsedPackets:elapsed,deferredPackets:deferred})};
+}
+/** Resolver is run for each exact selected authenticated packet before
+ * claiming it. Legacy callers retain full-roster verification; the
+ * current scheduled route excludes only positively elapsed or distant
+ * packets from this bounded pass. No synthesized independent proof. */
 export type P5CdPhase7PreResolver=(packet:Readonly<P5CdVerifiedTaskPacket>)=>Promise<{
  packetSha256:string;integration:Phase7PreIntegration;
 }>;
@@ -198,11 +236,22 @@ export interface P5CdTickDeps{
  pool:Pick<Pool,"connect">;
  packets:Map<string,P5CdVerifiedTaskPacket>;
  phase7PreResolver?:P5CdPhase7PreResolver;
+ /** Actual post-wait, post-hydration private roster observation. Only the
+  * existing current scheduled caller supplies it; never used for a write
+  * clock or to widen the authenticated roster or SQL due window. */
+ currentRosterObservedDbClockUtc?:string;
 }
 export interface P5CdTickRecord{
  taskId:string;
  result:"VERIFIED_ON_TIME"|"REJECTED_UNSIGNED_TASK_NO_WRITE"|
         "WRITE_STARTED_UNKNOWN_NO_AUTORETRY"|"CLAIMED_NOT_STARTED";
+ /** Fixed, redacted diagnostic only. Not a commit receipt or retry permission. */
+ failureCategory?:string;
+ /** True only for an actual writer-issued confirmed rollback. Queue custody
+  * remains UNKNOWN; this does not grant retry or acknowledge the task. */
+ confirmedStage14SerializationAbort?:true;
+ /** The exact per-flight lock failed before writes and the writer confirmed rollback. */
+ confirmedStage14IdentityLockAbort?:true;
 }
 export interface P5CdTickReport{
  schema:"v39.phase5.cd-gh-bounded-pre-tick.v1";
@@ -211,6 +260,7 @@ export interface P5CdTickReport{
  claimed:number;verified:number;
  reaped:Array<{taskId:string;state:string}>;
  results:P5CdTickRecord[];
+ currentRoutingProjection?:{rosterPackets:number;routedPackets:number;elapsedPackets:number;deferredPackets:number};
  providerCalls:0;paidProviderCalls:0;
  tasksEnqueued:0;
  independentScientificFreezeGranted:false;
@@ -224,14 +274,15 @@ async function independentPostCommitReadback(
  db:P5CdTaskExecutor,task:P5CdClaimedTask,
  saved:P5Stage14SingleFlightPreResult
 ):Promise<string>{
- if(saved.status!=="ONE_SOURCE_BOUND_PROSPECTIVE_PRE_SAVED_NOT_SCIENTIFIC_FREEZE"||
+ const committed=Date.parse(saved.postCommitDbClockAtUtc);
+ if(!Number.isFinite(committed)||new Date(committed).toISOString()!==saved.postCommitDbClockAtUtc||
+   saved.status!=="ONE_SOURCE_BOUND_PROSPECTIVE_PRE_SAVED_NOT_SCIENTIFIC_FREEZE"||
    saved.postCommitDatabaseReadbackVerified!==true||
    saved.preSnapshotsInserted!==1||saved.providerCalls!==0||
    saved.alertCreates!==0||
    saved.cutoffUtc!==task.predictionCutoffUtc||
    saved.boundPopulationQueryId!==task.sourcePopulationQueryId||
-   Date.parse(saved.postCommitDbClockAtUtc)>=
-     Date.parse(task.predictionCutoffUtc))
+   committed>=Date.parse(task.predictionCutoffUtc))
   hold("ORIGINAL_STAGE14_DURABLE_PRE_RESULT_NOT_ACCEPTED");
  const r=await db.query(
   "SELECT id::text,flight_instance_id,horizon,prediction_state,"+
@@ -253,6 +304,11 @@ async function independentPostCommitReadback(
    Date.parse(iso(x.created_at))>=Date.parse(task.predictionCutoffUtc))
   hold("INDEPENDENT_SNAPSHOT_IDENTITY_SOURCE_OR_CUTOFF_DRIFT");
  const observed=iso(x.independent_readback_utc);
+ // An independent procedural read may occur after the cutoff, but not
+ // before the acknowledged writer observation or the snapshot creation.
+ // Never let NaN or a regressing database clock become a verified ACK.
+ if(Date.parse(iso(x.created_at))>committed||Date.parse(observed)<committed)
+  hold("INDEPENDENT_SNAPSHOT_READBACK_CLOCK_REGRESSION");
  return createHash("sha256").update(JSON.stringify([
   "phase5-cd-v0087-v0088-postcommit-procedural-v1",
   task.taskId,task.leaseOwner,task.leaseGeneration,
@@ -283,8 +339,20 @@ export async function runP5CdGithubPreTick(
   if(permit.reviewedStandaloneLaterNoT24)
    preflightP5Stage14ReviewedPermitV39(permit,selectP5StandaloneProtocolForPermit(permit,release));
  }
+ const timing=release.prospectiveTimingPolicy;
+ if(timing&&[...deps.packets.values()].some(x=>x.permit.manifestSha256!==timing.manifestSha256))
+  hold("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
+ // Keep the common independent resolver requirement even for a positively
+ // empty projection. No current roster clock is accepted in other modes.
+ if(release.releaseMode==="PHASE6_APPROVED"&&typeof deps.phase7PreResolver!=="function")
+  hold("PHASE6_P7_PRESERVATION_RESOLVER_REQUIRED_BEFORE_QUEUE");
+ if(deps.currentRosterObservedDbClockUtc!==undefined&&env.P5_CD_GH_PRIVATE_LATER_MODE!=="PRIVATE_CURRENT_SCHEDULE")
+  hold("CURRENT_ROSTER_ROUTING_SCOPE_INVALID");
+ const projection=deps.currentRosterObservedDbClockUtc===undefined?undefined:
+  projectP5CdCurrentLaterRoutingPackets(deps.packets,deps.currentRosterObservedDbClockUtc,release.manifestSha256,timing);
+ const claimPackets=projection?.selected??deps.packets;
  const preservation=new Map<string,Phase7PreIntegration>();
- for(const record of deps.packets.values()){
+ for(const record of claimPackets.values()){
   const policy=await resolveP5CdPhase7Pre(env,release,record,deps.phase7PreResolver);
   if(policy)preservation.set(record.packetSha256,policy);
  }
@@ -295,15 +363,12 @@ export async function runP5CdGithubPreTick(
  // Explicit legacy/canary invocations retain their original recovery path.
  const reap=env.P5_CD_GH_PRIVATE_LATER_MODE==="PRIVATE_CURRENT_SCHEDULE"?
   []:await reapP5CdExpiredLeasesOnceV39(deps.db,64);
- const timing=release.prospectiveTimingPolicy;
- if(timing&&[...deps.packets.values()].some(x=>x.permit.manifestSha256!==timing.manifestSha256))
-  hold("PROSPECTIVE_TIMING_PACKET_MANIFEST_MISMATCH");
- const tasks=timing?
+ const tasks=claimPackets.size===0?[]:timing?
   await claimP5CdProspectiveSignedRosterDueTasksV39(
-   deps.db,opts.owner,[...deps.packets.keys()],
+   deps.db,opts.owner,[...claimPackets.keys()],
    ["T-6h","T-90m"],timing,limit,seconds):
   await claimP5CdSignedRosterDueTasksV39(
-   deps.db,opts.owner,[...deps.packets.keys()],
+   deps.db,opts.owner,[...claimPackets.keys()],
    ["T-6h","T-90m"],limit,seconds);
  const results:P5CdTickRecord[]=[];
  for(const task of tasks){
@@ -312,11 +377,15 @@ export async function runP5CdGithubPreTick(
   const liveRelease=requireP5CdGithubPreRelease(env);
   let permit:P5Stage14SingleFlightPrePermit;
   let phase7:Phase7PreIntegration|undefined;
+  let preflightStage="PACKET_BINDING";
   try{
-   permit=bindP5CdTaskToFrozenPermit(task,deps.packets);
+   permit=bindP5CdTaskToFrozenPermit(task,claimPackets);
+   preflightStage="CONDITIONAL_SCOPE";
    assertP5ConditionalQueuePermitScope(permit,liveRelease,deps.packets.get(task.packetSha256)?.phase7FieldProof);
+   preflightStage="P7_POLICY";
    if(liveRelease.releaseMode==="PHASE6_APPROVED")
     phase7=requirePhase7GhPreIntegration(env,permit,preservation.get(task.packetSha256));
+   preflightStage="SUPPLEMENTAL_FEATURE_ADMISSION";
    // A source packet with extra features must not be marked WRITE_STARTED
    // when the independently reviewed feature-release is still disabled.
    if(permit.reviewedSupplementalFeatureBundle&&
@@ -326,23 +395,27 @@ export async function runP5CdGithubPreTick(
    // The exact original Stage14 native-T, frozen-builder, identity,
    // T24-witness and scientific-permit shape is checked BEFORE the
    // un-retriable UNKNOWN state is entered, not after it.
+   preflightStage="STAGE14_PERMIT_PREFLIGHT";
    if(preflightP5Stage14ReviewedPermitV39(permit,selectP5StandaloneProtocolForPermit(permit,liveRelease))!==
       task.selectedNativeTUtc)
     hold("ORIGINAL_STAGE14_REVIEWED_NATIVE_T_CHANGED");
-  }catch{
+  }catch(e){
    // Nothing in Stage14 executed; CLAIMED lease expires. Never invent
    // source packet, source rights, native T or an automatic replacement.
-   results.push({taskId:task.taskId,result:"REJECTED_UNSIGNED_TASK_NO_WRITE"});
+   results.push({taskId:task.taskId,result:"REJECTED_UNSIGNED_TASK_NO_WRITE",
+    failureCategory:classifyP6CurrentPreTaskFailure(preflightStage,e)});
    continue;
   }
   const started=await markP5CdStage14WriteStartedV39(deps.db,task);
   if(!started){
-   results.push({taskId:task.taskId,result:"CLAIMED_NOT_STARTED"});
+   results.push({taskId:task.taskId,result:"CLAIMED_NOT_STARTED",
+    failureCategory:"QUEUE_MARK:NOT_ACKNOWLEDGED"});
    continue;
   }
   // Any exception after this point is UNKNOWN and must quarantine via
   // existing V0087 watchdog. No automatic replay, even if it looks like
   // a serialization abort, until an independent reconciliation proves it.
+  let failureStage="STAGE14";
   try{
    const saved=await persistP5V0079SingleBoundFlightPre(
     deps.pool,permit,{
@@ -356,16 +429,23 @@ export async function runP5CdGithubPreTick(
      ...(env.P5_CD_GH_E_ROUTE_FEATURES_APPROVED==="1"
        ?{amendmentENativeRouteBoundGh:true as const}:{})
     });
+   failureStage="P7_READBACK";
    if(phase7&&saved.phase7DerivedPreFragmentIndependentlyVerified!==true)
     hold("P7_DURABLE_PRE_READBACK_NOT_VERIFIED_NO_ACK");
+   failureStage="INDEPENDENT_SNAPSHOT_READBACK";
    const receipt=await independentPostCommitReadback(deps.db,task,saved);
+   failureStage="QUEUE_ACK";
    const ack=await acknowledgeP5CdStage14PostCommitV39(
     deps.db,task,saved.committedSnapshotId,receipt);
    if(!ack)hold("POSTCOMMIT_QUEUE_ACK_UNCERTAIN");
    results.push({taskId:task.taskId,result:"VERIFIED_ON_TIME"});
-  }catch{
+  }catch(e){
+   const confirmedAbort=failureStage==="STAGE14"&&(e instanceof P5Stage14ConfirmedPrecommitSerializationAbort||e instanceof P5Stage14ConfirmedCommitSerializationAbort);
+   const confirmedIdentityLock=failureStage==="STAGE14"&&e instanceof P5Stage14ConfirmedIdentityLockAbort;
    results.push({taskId:task.taskId,
-    result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY"});
+    result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:classifyP6CurrentPreTaskFailure(failureStage,e),
+    ...(confirmedAbort?{confirmedStage14SerializationAbort:true as const}:{}),
+    ...(confirmedIdentityLock?{confirmedStage14IdentityLockAbort:true as const}:{})});
   }
  }
  return{
@@ -377,7 +457,8 @@ export async function runP5CdGithubPreTick(
   claimed:tasks.length,
   verified:results.filter(x=>x.result==="VERIFIED_ON_TIME").length,
   reaped:reap.map(x=>({taskId:x.taskId,state:x.state})),
-  results,providerCalls:0,paidProviderCalls:0,tasksEnqueued:0,
+  results,...(projection?{currentRoutingProjection:projection.summary}:{}),
+  providerCalls:0,paidProviderCalls:0,tasksEnqueued:0,
   independentScientificFreezeGranted:false,phase6PaidGoGrantedByTick:false
  };
 }

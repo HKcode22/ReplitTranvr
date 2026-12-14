@@ -58,7 +58,7 @@ function fakeRead(s:ReturnType<typeof sel>){
  return {status:"VERIFIED_PRIVATE_LATER_QUEUE_ROSTER_PROJECTION_NO_GO",day:s.runDayIndex,
  revision:s.indexRevision,shard:s.shardIndex,signedIndexSha256:s.indexSha256,
  signedLaterRegistrySha256:s.laterRegistrySha256,privateRosterBytes:bytes,
- derivedCompatibilityRosterSha256:digest,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+ derivedCompatibilityRosterSha256:digest,observedDbClockUtc:"2030-01-01T00:00:00.000Z",providerCalls:0,databaseWrites:0,phase6PaidGo:false};
 }
 describe("scheduled current-day PRE scope — no real DB or provider",()=>{
  it("stable scope alone cannot authorize an original worker claim",()=>{
@@ -279,8 +279,11 @@ describe("S008/S037/C009 reuse the post-wait authenticated read for the first PR
   {ticks:2,driftAt:2,unknownAt:0,expected:["read1","wait","read2"],claimed:0,verified:0,held:1,incompleteLanes:1},
   {ticks:2,driftAt:3,unknownAt:0,expected:["read1","wait","read2","tick1","read3"],claimed:2,verified:2,held:1,incompleteLanes:1},
   {ticks:2,driftAt:0,unknownAt:1,expected:["read1","wait","read2","tick1"],claimed:2,verified:1,held:1,incompleteLanes:0},
-  {ticks:2,driftAt:0,unknownAt:2,expected:["read1","wait","read2","tick1","read3","tick2"],claimed:4,verified:3,held:1,incompleteLanes:0}
- ])("actual runner: $ticks ticks, drift at read $driftAt, unknown at tick $unknownAt",async({ticks,driftAt,unknownAt,expected,claimed,verified,held,incompleteLanes})=>{
+  {ticks:2,driftAt:0,unknownAt:2,expected:["read1","wait","read2","tick1","read3","tick2"],claimed:4,verified:3,held:1,incompleteLanes:0},
+  {ticks:2,driftAt:0,unknownAt:0,badClockAt:2,expected:["read1","wait","read2"],claimed:0,verified:0,held:1,incompleteLanes:1},
+  {ticks:2,driftAt:0,unknownAt:0,badClockAt:3,expected:["read1","wait","read2","tick1","read3"],claimed:2,verified:2,held:1,incompleteLanes:1},
+  {ticks:2,driftAt:0,unknownAt:0,regressedAt:3,expected:["read1","wait","read2","tick1","read3"],claimed:2,verified:2,held:1,incompleteLanes:1}
+ ])("actual runner: $ticks ticks, drift at read $driftAt, unknown at tick $unknownAt, bad clock $badClockAt, regressed $regressedAt",async({ticks,driftAt,unknownAt,badClockAt,regressedAt,expected,claimed,verified,held,incompleteLanes})=>{
   const lineage=await import("../server/lib/disruption/phase5CdGithubCodeLineage_v39");
   const calendar=await import("../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs");
   const readerClock=await import("../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs");
@@ -296,7 +299,8 @@ describe("S008/S037/C009 reuse the post-wait authenticated read for the first PR
    phase6PaidGo:false,privateRosters:[p],hydratedShardCount:1,deferredDueShardCount:0});
   mock.read.mockImplementation(async()=>{
    events.push("read"+(++reads));
-   return reads===driftAt?{...p,privateRosterBytes:Buffer.from("changed")}:p;
+   if(reads===driftAt)return {...p,privateRosterBytes:Buffer.from("changed")};
+   return {...p,observedDbClockUtc:reads===badClockAt?undefined:reads===regressedAt?"2029-12-31T23:59:59.000Z":new Date(Date.parse(p.observedDbClockUtc)+reads*1000).toISOString()};
   });
   try{
    vi.spyOn(lineage,"verifyP5CdGithubFrozenCodeLineage").mockReturnValue({head:code,reviewedCodeCommit:code,frozenDataMayChange:true});
@@ -307,8 +311,9 @@ describe("S008/S037/C009 reuse the post-wait authenticated read for the first PR
    vi.spyOn(waiter,"waitP5CdGithubSignedDueWindow").mockImplementation(async()=>{
     events.push("wait");return {status:"DUE_WINDOW"} as any;
    });
-   vi.spyOn(tickModule,"runP5CdGithubPreTick").mockImplementation(async()=>{
+   vi.spyOn(tickModule,"runP5CdGithubPreTick").mockImplementation(async(_env,ports)=>{
     events.push("tick"+(++claims));
+    expect(ports.currentRosterObservedDbClockUtc).toBe(new Date(Date.parse(p.observedDbClockUtc)+(claims+1)*1000).toISOString());
     const unknown=claims===unknownAt;
     return {schema:"v39.phase5.cd-gh-bounded-pre-tick.v1",status:unknown?"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY":"COMPLETED_WITH_PROSPECTIVE_EVIDENCE_OR_RECORDED_MISSINGNESS",
      claimed:2,verified:unknown?1:2,reaped:[],results:[{taskId:String(2*claims-1),result:"VERIFIED_ON_TIME"},{taskId:String(2*claims),result:unknown?"WRITE_STARTED_UNKNOWN_NO_AUTORETRY":"VERIFIED_ON_TIME"}],
@@ -319,6 +324,58 @@ describe("S008/S037/C009 reuse the post-wait authenticated read for the first PR
    expect(result).toMatchObject({claimed,verified,held,incompleteLanes,
     aggregateCountsMayExcludeUnknownCommits:held>0,providerCalls:0,phase6PaidGo:false});
    expect(result.status).toBe(held?"HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY":"BOUNDED_CURRENT_PRIVATE_LATER_PRE_COMPLETE");
+  }finally{vi.restoreAllMocks();}
+ });
+});
+
+describe("F026/F033: bounded pre-claim wait exhaustion is local, not an unknown write",()=>{
+ it.each([false,true])("actual two-roster runner, malformed exhaustion=%s",async malformed=>{
+  const lineage=await import("../server/lib/disruption/phase5CdGithubCodeLineage_v39");
+  const calendar=await import("../server/lib/disruption/phase6LaterCalendarDueDays_v39.mjs");
+  const readerClock=await import("../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs");
+  const tickModule=await import("../server/lib/disruption/phase5CdGithubBoundedPreTick_v39");
+  const waiter=await import("../server/lib/disruption/phase5CdGithubDbClockLookahead_v39");
+  const {runP6CurrentPrivateLaterPre}=await import("../scripts/v39_phase6_private_current_later_pre_schedule_v39");
+  const e={...env(),GITHUB_RUN_ID:"12345",P5_CD_GH_BURST_TICKS:"1",P5_CD_GH_BURST_APPROVED:"1"};
+  const rosters=[1,2].map(i=>{
+   const bytes=Buffer.from(JSON.stringify({syntheticRoster:i}));
+   return {...fakeRead(sel(i)),privateRosterBytes:bytes,derivedCompatibilityRosterSha256:createHash("sha256").update(bytes).digest("hex"),
+    privateEntries:[{bytes:Buffer.from(JSON.stringify({prePermit:{flightInstanceId:"ci-original-"+i,horizon:"T-6h"}}))}]};
+  });
+  const ticks:string[]=[];
+  mock.planned.mockResolvedValue({selectionPurpose:"PRE_EXECUTION",providerCalls:0,databaseWrites:0,
+   phase6PaidGo:false,privateRosters:rosters,hydratedShardCount:2,deferredDueShardCount:0});
+  mock.read.mockImplementation(async({selector})=>rosters[selector.shardIndex-1]);
+  try{
+   vi.spyOn(lineage,"verifyP5CdGithubFrozenCodeLineage").mockReturnValue({head:code,reviewedCodeCommit:code,frozenDataMayChange:true});
+   vi.spyOn(calendar,"loadP6CurrentPreCalendarWindows").mockReturnValue([] as any);
+   vi.spyOn(calendar,"selectP6LaterCalendarDueDays").mockReturnValue({dayIndices:[1],deferredDays:0} as any);
+   vi.spyOn(readerClock,"readP6DayEpochRestrictedReaderClock").mockResolvedValue("2030-01-01T00:00:00.000Z");
+   vi.spyOn(tickModule,"verifyP5CdFrozenRoster").mockImplementation(raw=>new Map([[raw.toString(),{} as any]]));
+   vi.spyOn(waiter,"waitP5CdGithubSignedDueWindow").mockImplementation(async(_e,_db,packets)=>{
+    if(packets.has(rosters[0].privateRosterBytes.toString()))
+     return {schema:"v39.phase5.gh-cd-dbclock-lookahead-no-provider.v1",status:"MAX_REVIEWED_LOOKAHEAD_EXHAUSTED",
+      dbClockPolls:97,waitedMs:480000,paidProviderCalls:0,tasksClaimedByWaiter:malformed?1:0,
+      tasksEnqueuedByWaiter:0,noDeadlineAccuracyGuaranteed:true} as any;
+    // Make the disjoint second lane arrive after the first lane's
+    // exhausted return has been processed by the real runner.
+    await new Promise(resolve=>setTimeout(resolve,0));
+    return {status:"DUE_WINDOW"} as any;
+   });
+   vi.spyOn(tickModule,"runP5CdGithubPreTick").mockImplementation(async(_e,ports)=>{
+    ticks.push([...ports.packets.keys()][0]);
+    return {schema:"v39.phase5.cd-gh-bounded-pre-tick.v1",status:"COMPLETED_WITH_PROSPECTIVE_EVIDENCE_OR_RECORDED_MISSINGNESS",
+     claimed:1,verified:1,reaped:[],results:[{taskId:"2",result:"VERIFIED_ON_TIME"}],providerCalls:0,paidProviderCalls:0,
+     tasksEnqueued:0,independentScientificFreezeGranted:false,phase6PaidGoGrantedByTick:false};
+   });
+   const r=await runP6CurrentPrivateLaterPre(e,async()=>{throw Error("UNEXPECTED_PROVIDER_OR_WRITER");});
+   if(malformed){
+    expect(ticks).toEqual([]);
+    expect(r).toMatchObject({status:"HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY",claimed:0,verified:0,held:1,lookaheadDeferredLanes:0,aggregateCountsMayExcludeUnknownCommits:true});
+   }else{
+    expect(ticks).toEqual([rosters[1].privateRosterBytes.toString()]);
+    expect(r).toMatchObject({status:"BOUNDED_CURRENT_PRIVATE_LATER_PRE_COMPLETE",claimed:1,verified:1,held:0,skipped:1,lookaheadDeferredLanes:1,aggregateCountsMayExcludeUnknownCommits:false});
+   }
   }finally{vi.restoreAllMocks();}
  });
 });
@@ -353,5 +410,82 @@ describe("independent nonpaid current later PRE — original authenticated conte
     {P6_PRIVATE_POST_PARENT_ENABLED:"true"},{P5_CD_GH_PRIVATE_CURRENT_APPROVED:"0"},{P5_CD_GH_PRE_ROSTER_SHA256:hash},
     {P5_CD_GH_CODE_LINEAGE_VERIFIED:"wrong"}])
    expect(()=>requireP5CdGithubCurrentPrivatePreScope({...e,...delta})).toThrow();
+ });
+});
+
+
+// W064/H064 W065/H065 W072/H072 W076/H076: exercise the actual
+// scheduled-scope tick, exact claim adapter, mark/Stage14 orchestration,
+// independent snapshot readback and ACK together. Only the authenticated
+// roster transport, restricted SQL response and writer/proof I/O are
+// synthetic. No production source, real database commit or science claim.
+describe("UV020 incident regression: mixed live, expired and distant PRE peers",()=>{
+ it.each(["verified","missing-derived","wrong-original","unknown-ack","late-commit","invalid-commit-clock","regressed-readback","created-after-commit","excluded-claim","no-live"] as const)("actual current PRE path: %s",async mode=>{
+  const e=env(),at="2030-01-01T00:00:00.000Z",qid="c23e4567-e89b-42d3-a456-426614174013",owner="ci-current-later-1";
+  const cut="2030-01-01T00:02:00.000Z",native="2030-01-01T06:02:00.000Z";
+  const mk=(key:string,horizon:string,selected:string):P5CdVerifiedTaskPacket=>({
+   packetSha256:key.repeat(64),permit:{manifestSha256:hash,identityEvidenceTier:"PROVIDER_NATIVE_OPERATING_LEG",
+    flightInstanceId:"leg:ci:uv020:"+key,horizon,selectedTNativeUtc:selected,expectedSourcePopulationQueryId:qid,
+    expectedSourceResponseSha256:"d".repeat(64),expectedReviewedSourceRightsSha256:hash} as any});
+  const expired=mk("1","T-90m","2030-01-01T01:30:02.000Z"),live=mk("2","T-6h",native),future=mk("3","T-90m","2030-01-01T01:45:00.000Z");
+  const roster=new Map([expired,...(mode==="no-live"?[]:[live]),future].map(p=>[p.packetSha256,p]));
+  const integration={} as ReturnType<typeof stage14.requirePhase7GhPreIntegration>;
+  const proofRequests:string[]=[],events:string[]=[];
+  mock.read.mockImplementation(async({selector})=>fakeRead(selector));
+  const proof=vi.spyOn(stage14,"requirePhase7GhPreIntegration").mockReturnValue(integration);
+  const preflight=vi.spyOn(stage14,"preflightP5Stage14ReviewedPermitV39").mockReturnValue(native);
+  const writer=vi.spyOn(stage14,"persistP5V0079SingleBoundFlightPre").mockImplementation(async()=>{
+   events.push("writer");
+   return {status:"ONE_SOURCE_BOUND_PROSPECTIVE_PRE_SAVED_NOT_SCIENTIFIC_FREEZE",preSnapshotsInserted:1,providerCalls:0,alertCreates:0,
+    postCommitDatabaseReadbackVerified:true,phase7DerivedPreFragmentIndependentlyVerified:mode==="missing-derived"?undefined:true,
+    cutoffUtc:cut,boundPopulationQueryId:qid,committedSnapshotId:"42",
+    postCommitDbClockAtUtc:mode==="late-commit"?cut:mode==="invalid-commit-clock"?"invalid":"2030-01-01T00:01:00.000Z"} as any;
+  });
+  const row={task_id:"12",manifest_sha256:hash,flight_instance_id:live.permit.flightInstanceId,horizon:"T-6h",
+   selected_native_t_utc:native,prediction_cutoff_utc:cut,packet_sha256:mode==="excluded-claim"?expired.packetSha256:live.packetSha256,
+   source_population_query_id:qid,source_response_sha256:live.permit.expectedSourceResponseSha256,reviewed_source_rights_sha256:hash,
+   source_expires_at_utc:"2030-01-01T20:00:00.000Z",state:"CLAIMED",lease_owner:owner,lease_generation:"1",lease_until_utc:cut};
+  const query=vi.fn(async(sql:string,args?:unknown[])=>{
+   if(sql.includes("phase5_cd_claim_signed_roster_v39")){
+    events.push("claim");expect(args).toEqual([[live.packetSha256],["T-6h","T-90m"],owner,2,120]);return {rows:[row]};
+   }
+   if(sql.includes("phase5_cd_mark_write_started_v39")){events.push("start");return {rows:[{ok:true}]};}
+   if(sql.includes("FROM clean.flight_snapshots")){
+    events.push("readback");expect(args).toEqual(["42"]);
+    return {rows:[{id:"42",flight_instance_id:live.permit.flightInstanceId,horizon:"T-6h",prediction_state:"PRE_DEPARTURE",
+     selected_t_milestone_utc:native,prediction_cutoff_utc:cut,population_query_id:mode==="wrong-original"?"wrong":qid,
+     fids_response_hash:live.permit.expectedSourceResponseSha256,
+     created_at:mode==="created-after-commit"?"2030-01-01T00:01:01.000Z":"2030-01-01T00:00:59.000Z",
+     independent_readback_utc:mode==="regressed-readback"?"2030-01-01T00:00:58.000Z":"2030-01-01T00:03:00.000Z"}]};
+   }
+   if(sql.includes("phase5_cd_ack_verified_v39")){
+    events.push("ack");expect(args?.slice(0,4)).toEqual(["12",owner,"1","42"]);
+    expect(args?.[4]).toMatch(/^[a-f0-9]{64}$/);
+    return {rows:mode==="unknown-ack"?[]:[{ok:true}]};
+   }
+   throw Error("UNEXPECTED_GLOBAL_REAPER_OR_WRITE");
+  });
+  try{
+   const run=()=>withP6AuthenticatedCurrentPrivateRoster({client:{},env:e,selector:sel(1),policy},async()=>runP5CdGithubPreTick(e,{
+    db:{query},pool:{connect:async()=>{throw Error("NO_REAL_DATABASE")}} as any,packets:roster,currentRosterObservedDbClockUtc:at,
+    phase7PreResolver:async p=>{proofRequests.push(p.packetSha256);return {packetSha256:p.packetSha256,integration};}
+   },{owner}));
+   if(mode==="excluded-claim"){
+    await expect(run()).rejects.toThrow("SIGNED_DB_CLAIM_CONTAINS_UNREVIEWED_FLIGHT_OR_HORIZON");
+    expect(events).toEqual(["claim"]);expect(writer).not.toHaveBeenCalled();
+   }else{
+    const result=await run();
+    expect(result.currentRoutingProjection).toEqual({rosterPackets:roster.size,routedPackets:mode==="no-live"?0:1,elapsedPackets:1,deferredPackets:1});
+    expect(result.providerCalls).toBe(0);
+    expect(result.verified).toBe(mode==="verified"?1:0);
+    if(mode==="no-live"){expect(events).toEqual([]);expect(writer).not.toHaveBeenCalled();}
+    else if(mode==="verified"||mode==="unknown-ack")expect(events).toEqual(["claim","start","writer","readback","ack"]);
+    else if(["wrong-original","regressed-readback","created-after-commit"].includes(mode))expect(events).toEqual(["claim","start","writer","readback"]);
+    else expect(events).toEqual(["claim","start","writer"]);
+    if(mode!=="verified"&&mode!=="no-live")expect(result.results[0].result).toBe("WRITE_STARTED_UNKNOWN_NO_AUTORETRY");
+   }
+   expect(proofRequests).toEqual(mode==="no-live"?[]:[live.packetSha256]);
+   expect(roster.size).toBe(mode==="no-live"?2:3); // unchanged signed roster
+  }finally{writer.mockRestore();preflight.mockRestore();proof.mockRestore();}
  });
 });

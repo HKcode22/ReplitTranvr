@@ -22,7 +22,7 @@ import type {P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBound
 import {makeP5Stage28DedicatedRolePool} from "./phase5Stage28DedicatedRolePool_v39";
 import {P5_E_V0079_SOURCE_READONLY_LOGIN_V39} from "./phase5AmendmentEOriginalFidsReadonlyCompiler_v39";
 import {admitP7ExactSourcePreProducer,readP7RestrictedSourceClock} from "./phase7ExactSourcePreProofProducer_v39";
-import {readP7ExactSelectedFeatures,readP7ReviewedTierSelectedFeatures,readP7ReviewedTierSelectedFeaturesPage,requireP7ActualSourceReadback,type P7ConditionalProofScopePort} from "./phase7IndependentPreSourceReader_v39";
+import {readP7ExactSelectedFeatures,readP7ReviewedTierSelectedFeatures,readP7ReviewedTierSelectedFeaturesPage,requireP7ActualSourceReadback,readP7ActualConditionalReviewLeadSeconds,type P7ConditionalProofScopePort} from "./phase7IndependentPreSourceReader_v39";
 import {verifyP7NoaaExactPreLaneEvidence,readP7WeatherOnlyForPresentPermit,type P7SignedPublicNoaaArtifact} from "./phase7IndependentNoaaReceipt_v39";
 import {admitPurposeBoundReferenceIdentifier} from "./phase7PurposeBoundReferenceIdentifier_v39";
 import {assertP7IndependentLaneReceiptMetadata,type Phase7AuthenticatedLaneReceipt} from "./phase7IndependentPreProofIssuer_v39";
@@ -85,7 +85,10 @@ export function signP7ActualPreLaneReceipt(config:AuthorityConfig,p:Readonly<P5S
   actual.permitSha256!==hashPhase7DurableCandidate(p)||p.manifestSha256!==env.V39_P5_MANIFEST_SHA256||p.expectedReviewedSourceRightsSha256!==env.V39_P5_RIGHTS_SHA256||
   !digest(env.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256)||!Object.hasOwn(offset,p.horizon)||!Array.isArray(weatherArtifacts)||weatherArtifacts.length>128)hold("DISTINCT_ACTUAL_AUTHORITY");
  const reviewed=clock(actual.observedDbClockUtc),cutoff=clock(p.selectedTNativeUtc)-offset[p.horizon],expiry=clock(actual.sourceExpiresAtUtc);
- if(reviewed<clock(ref.validFromUtc)||cutoff>clock(ref.validUntilUtc)||cutoff<=reviewed+900000||cutoff>expiry||cutoff-reviewed>86400000)hold("LIVE_REFERENCE_AND_SOURCE_WINDOW");
+ const conditional=p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE",lead=readP7ActualConditionalReviewLeadSeconds(actual);
+ if(conditional!==(lead!==undefined))return hold("ACTUAL_CONDITIONAL_REVIEW_LEAD_SCOPE");
+ const leadMs=conditional?lead!*1000:900000;
+ if(reviewed<clock(ref.validFromUtc)||cutoff>clock(ref.validUntilUtc)||cutoff<=reviewed+leadMs||cutoff>expiry||cutoff-reviewed>86400000)hold("LIVE_REFERENCE_AND_SOURCE_WINDOW");
  // Revalidate the exact protected reference decision, not a caller-constructed
  // lookalike. It permits a real link to the existing durable original only.
  if(hashPhase7DurableCandidate(ref)!==hashPhase7DurableCandidate(parseP7ReferenceLinkPolicy(env,config.termsReviewSha256,dispositions)))hold("REFERENCE_REVIEW_DRIFT");

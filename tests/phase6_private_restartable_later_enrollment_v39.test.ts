@@ -5,6 +5,7 @@ import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {requireP5CdGithubPreparePrivateDayScope,requireP5CdGithubPrepareAdmission} from "../server/lib/disruption/phase5CdGithubPrepareRegistrationGate_v39";
 import {executeP6PrivateEnrollmentBatch} from "../scripts/v39_phase6_private_later_restartable_enrollment_v39";
+import {chooseP6BoundedProspectiveEnrollmentSelectors} from "../server/lib/disruption/phase6PrivateLaterQueueRosterReadOnce_v39.mjs";
 const code="a".repeat(40),h="b".repeat(64);
 const env=():NodeJS.ProcessEnv=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
@@ -28,35 +29,150 @@ describe("current signed later PREPARE role scope",()=>{
   expect(()=>requireP5CdGithubPreparePrivateDayScope({...env(),...delta})).toThrow();
  });
 });
+describe("F026: current enrollment selects live native members instead of exhausted outer shards",()=>{
+ const now=Date.parse("2035-01-01T00:00:00.000Z");
+ const clock=new Date(now).toISOString();
+ const candidate=(i:number,cutoffs:number[],end=now+3600000)=>({
+  selector:{runDayIndex:16,shardIndex:i,indexRevision:1,indexSha256:h,laterRegistrySha256:h,
+   hardLatestUtc:new Date(end).toISOString()},cutoffs
+ });
+ it("four exhausted outer-live shards cannot starve an eligible fifth shard",()=>{
+  const stale=[1,2,3,4].map(i=>candidate(i,[now-1000,now+2000],now+60000*i));
+  const live=candidate(5,[now+3000],now+3600000);
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([...stale,live],clock)).toEqual([live.selector]);
+ });
+ it("keeps mixed shards, exact fence and existing four-lane bound without widening the native cutoff",()=>{
+  const boundary=candidate(1,[now+2000]);
+  const mixed=candidate(2,[now-2000,now+2001],now+600000);
+  const future=[3,4,5,6].map(i=>candidate(i,[now+3000],now+600000*i));
+  const picked=chooseP6BoundedProspectiveEnrollmentSelectors([boundary,mixed,...future],clock);
+  expect(picked).toEqual([mixed.selector,...future.slice(0,3).map(x=>x.selector)]);
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([boundary],clock)).toEqual([]);
+ });
+ it("W064/H064 F026 T250: urgent actual cutoffs outrank less urgent shards with earlier outer deadlines",()=>{
+  const peers=[1,2,3,4].map(i=>candidate(i,[now-1000,now+120000+i*1000],now+180000+i*1000));
+  const urgent=candidate(5,[now-2000,now+3001,now+1800000],now+3600000);
+  const expected=[urgent.selector,...peers.slice(0,3).map(x=>x.selector)];
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([...peers,urgent],clock)).toEqual(expected);
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([urgent,...peers.slice().reverse()],clock)).toEqual(expected);
+  // Exact cutoff elapsed at the original 2-second commit margin: do
+  // not widen the window or keep routing the old urgent member.
+  const fresh=new Date(now+1001).toISOString();
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([...peers,urgent],fresh)).toEqual(peers.map(x=>x.selector));
+  // Returned selector is the original object, not a rewritten window.
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([...peers,urgent],clock)[0]).toBe(urgent.selector);
+ });
+ it("W064/H064: fair rotation applies only to identical earliest live cutoffs",()=>{
+  const urgent=candidate(1,[now+4000],now+3600000);
+  const tied=[2,3,4,5,6].map(i=>candidate(i,[now+900000],now+3600000));
+  const picked=chooseP6BoundedProspectiveEnrollmentSelectors([urgent,...tied],clock);
+  const later=chooseP6BoundedProspectiveEnrollmentSelectors([urgent,...tied],new Date(now+600000).toISOString());
+  expect(picked[0]).toBe(urgent.selector);
+  expect(picked).toHaveLength(4);
+  expect(later).toHaveLength(4);
+  expect(later).not.toContain(urgent.selector);
+  expect(new Set([...picked,...later]).size).toBeGreaterThan(4);
+ });
+ it("does not hide duplicate exhausted candidates or malformed original cutoffs",()=>{
+  const stale=candidate(1,[now]);
+  expect(()=>chooseP6BoundedProspectiveEnrollmentSelectors([stale,stale],clock)).toThrow("INVALID_OR_DUPLICATE_ENROLLMENT_SELECTION");
+  expect(()=>chooseP6BoundedProspectiveEnrollmentSelectors([candidate(2,[now+3600001])],clock)).toThrow("INVALID_OR_DUPLICATE_ENROLLMENT_SELECTION");
+  expect(()=>chooseP6BoundedProspectiveEnrollmentSelectors([candidate(3,[NaN])],clock)).toThrow("INVALID_OR_DUPLICATE_ENROLLMENT_SELECTION");
+ });
+});
 describe("bounded original registration exact restart",()=>{
  const now=Date.parse("2035-01-01T00:00:00.000Z");
  const pkt={entry:{packetSha256:h,permit:{manifestSha256:h,queryDigestSha256:h,
  flightInstanceId:"leg:ci:1",horizon:"T-6h",selectedTNativeUtc:"2035-01-01T07:00:00.000Z",
  expectedSourcePopulationQueryId:"c23e4567-e89b-42d3-a456-426614174013",expectedSourceResponseSha256:h,
  expectedReviewedSourceRightsSha256:h,maxPopulationStalenessSeconds:3600}},cutoff:now+3600000} as any;
- it("reports exact existing ACK and expired cutoff without second SQL write",async()=>{
-  let calls=0;
-  const result=await executeP6PrivateEnrollmentBatch({query:async(sql)=>{
-   if(sql.startsWith("SELECT clock"))return {rows:[{now:new Date(now)}]};
-   calls++;return {rows:[{task_id:"1",newly_registered:false}],rowCount:1};
-  }},[pkt,{...pkt,cutoff:now}]);
-  expect(result).toEqual({newlyRegistered:0,alreadyRegistered:1,expiredBeforeEnrollment:1,timeBoundDeferred:0});expect(calls).toBe(1);
+ const result=(clock:number,registration:unknown)=>({rows:[{now:new Date(clock),registration}],rowCount:1});
+ const ack=(id:string,newly_registered:boolean)=>[{task_id:id,newly_registered}];
+ it("one clock-gated autocommit for a possibly live packet, without redundant SQL for a known elapsed margin",async()=>{
+  const calls:Array<{sql:string;args?:unknown[]}>=[];
+  const out=await executeP6PrivateEnrollmentBatch({query:async(sql,args)=>{
+   calls.push({sql,args});return result(now,calls.length===1?ack("1",false):null);
+  }},[pkt,{...pkt,cutoff:now+2000}]);
+  expect(out).toEqual({newlyRegistered:0,alreadyRegistered:1,expiredBeforeEnrollment:1,timeBoundDeferred:0});
+  expect(calls).toHaveLength(1);
+  for(const c of calls){
+   expect(c.sql).toContain("WITH enrollment_clock AS MATERIALIZED (SELECT clock_timestamp() AS now)");
+   expect(c.sql).toContain("CASE WHEN ($11::timestamptz IS NULL OR now >= $11::timestamptz)");
+   expect(c.sql).toContain("now < $12::timestamptz - interval '2 seconds'");
+   expect(c.sql).toContain("SELECT * FROM clean.phase5_cd_ensure_exact_source_flight_v39(");
+   expect(c.sql).toContain("r.task_id::text");
+  }
+  expect(calls[0].args?.slice(-2)).toEqual([null,new Date(pkt.cutoff).toISOString()]);
  });
- it("can reach the second 96-member shard without truncating exact replays",async()=>{
+ it("F026/W064: prior authenticated DB clock censors known elapsed peers without SQL and preserves a later eligible peer",async()=>{
+  const calls:Array<{sql:string;args?:unknown[]}>=[],laterCutoff=now+3600000;
+  const result2=await executeP6PrivateEnrollmentBatch({query:async(sql,args)=>{
+   calls.push({sql,args});
+   return result(now,calls.length===1?null:ack("2",true));
+  }},[{...pkt,cutoff:now+2000},...Array.from({length:30},()=>({...pkt,cutoff:now+1999})),{...pkt,cutoff:laterCutoff}]);
+  expect(result2).toEqual({newlyRegistered:1,alreadyRegistered:0,expiredBeforeEnrollment:31,timeBoundDeferred:0});
+  expect(calls).toHaveLength(2);
+  expect(calls[0].args?.slice(-2)).toEqual([null,new Date(now+2000).toISOString()]);
+  expect(calls[1].args?.slice(-2)).toEqual([new Date(now).toISOString(),new Date(laterCutoff).toISOString()]);
+ });
+ it("one statement per exact packet across all four 96-member shards, preserving bigint identity",async()=>{
   let calls=0;
   const out=await executeP6PrivateEnrollmentBatch({query:async(sql)=>{
-   if(sql.startsWith("SELECT clock"))return {rows:[{now:new Date(now)}]};
-   calls++;return {rows:[{task_id:String(calls),newly_registered:calls>96}],rowCount:1};
-  }},Array.from({length:97},()=>pkt));
-  expect(calls).toBe(97);expect(out.newlyRegistered).toBe(1);expect(out.alreadyRegistered).toBe(96);
+   expect(sql.startsWith("WITH enrollment_clock")).toBe(true);
+   calls++;return result(now,ack(calls===384?"9223372036854775807":String(calls),calls>96));
+  }},Array.from({length:384},()=>pkt));
+  expect(calls).toBe(384);expect(out.newlyRegistered).toBe(288);expect(out.alreadyRegistered).toBe(96);
  });
- it("stops entire batch immediately on unknown ACK rather than blindly continuing",async()=>{
-  let writes=0;
-  await expect(executeP6PrivateEnrollmentBatch({query:async(sql)=>{
-   if(sql.startsWith("SELECT clock"))return {rows:[{now:new Date(now)}]};
-   writes++;return {rows:[],rowCount:0};
+ it.each(["elapsed","contradictory","regressed","transport","other-sqlstate","identity-conflict","invalid-clock"])("F026: exact server cutoff refusal is local only with fresh confirmation: %s",async mode=>{
+  let reads=0,writes=0;
+  const cutoff=now+4000;
+  const later={...pkt,entry:{...pkt.entry,permit:{...pkt.entry.permit,flightInstanceId:"leg:ci:2"}},cutoff:now+3600000};
+  const out=executeP6PrivateEnrollmentBatch({query:async(sql)=>{
+   if(sql.startsWith("SELECT clock")){
+    reads++;
+    return {rows:[{now:mode==="invalid-clock"?null:mode==="regressed"?new Date(now-1):
+      mode==="contradictory"?new Date(now+1000):new Date(now+3000)}]};
+   }
+   writes++;
+   if(writes===1)return result(now,ack("1",false));
+   if(writes===2)throw Object.assign(Error(mode==="identity-conflict"?
+    "P6_V0100_EXISTING_TASK_IDENTITY_OR_PACKET_CONFLICT":"P5_CD_V0091_RETROSPECTIVE_CUTOFF"),{
+     code:mode==="transport"?"ECONNRESET":mode==="other-sqlstate"?"40001":"P0001"});
+   return result(now+3000,ack("2",true));
+  }},[pkt,{...pkt,cutoff},later]);
+  if(mode==="elapsed"){
+   await expect(out).resolves.toEqual({newlyRegistered:1,alreadyRegistered:1,expiredBeforeEnrollment:1,timeBoundDeferred:0});
+   expect([writes,reads]).toEqual([3,1]);
+  }else{
+   await expect(out).rejects.toThrow(mode==="regressed"?"DATABASE_CLOCK_REGRESSED":mode==="invalid-clock"?"MISSING_DATABASE_CLOCK":
+    mode==="identity-conflict"?"EXISTING_TASK_IDENTITY_OR_PACKET_CONFLICT":"RETROSPECTIVE_CUTOFF");
+   expect(writes).toBe(2);
+   expect(reads).toBe(["transport","other-sqlstate","identity-conflict"].includes(mode)?0:1);
+  }
+ });
+ it("F026: a regressing clock cannot admit a second task",async()=>{
+  let calls=0;
+  await expect(executeP6PrivateEnrollmentBatch({query:async(sql,args)=>{
+   expect(sql).toContain("now >= $11::timestamptz");
+   calls++;
+   if(calls===2)expect(args?.at(-2)).toBe(new Date(now).toISOString());
+   return result(calls===1?now:now-1,calls===1?ack("1",true):null);
+  }},[pkt,pkt,pkt])).rejects.toThrow("DATABASE_CLOCK_REGRESSED");
+  expect(calls).toBe(2);
+ });
+ it.each([null,[],ack("0",true),[{task_id:1,newly_registered:true}],ack("1",true).concat(ack("2",false)),[{task_id:"1",newly_registered:"true"}]].map(registration=>({registration})))("stops on malformed or unknown ACK, never continuing: $registration",async ({registration})=>{
+  let calls=0;
+  await expect(executeP6PrivateEnrollmentBatch({query:async()=>{
+   calls++;return result(now,registration);
   }},[pkt,pkt])).rejects.toThrow("UNKNOWN_REGISTRATION_ACK");
-  expect(writes).toBe(1);
+  expect(calls).toBe(1);
+ });
+ it("refuses unexpected registration ACK at the elapsed boundary",async()=>{
+  let calls=0;
+  await expect(executeP6PrivateEnrollmentBatch({query:async()=>{
+   calls++;return result(now,ack("1",true));
+  }},[{...pkt,cutoff:now+2000},pkt])).rejects.toThrow("UNKNOWN_REGISTRATION_ACK");
+  expect(calls).toBe(1);
  });
 });
 

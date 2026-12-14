@@ -1,9 +1,12 @@
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {describe,it,expect} from "vitest";
+import {reviewPrivateExpiry,reviewP6ClosedEpochMetadataUnderExpiryFence,APPROVAL as expiryApproval} from "../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs";
 import {
  P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EPOCH_REVIEW_AUDIENCE,
  p6DayEpochReviewPreimage,verifyP6DayEpochExternalReview,
  validateP6DayEpochIndexBytes,
+ P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,verifyP6AdvanceEpochRetirementPlan,
+ prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,
  publishP6DayEpochIndexRevisionOnce,readP6DayEpochIndexCurrentPriorOnce
 } from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 
@@ -334,5 +337,271 @@ describe("Signed day-epoch private reader and publisher — no provider/GO",()=>
    })).rejects.toThrow(/NO_APPROVED_DAY_EPOCH/);
   }
   expect(db.calls).toHaveLength(0);
+ });
+});
+
+describe("I254/T251 staged advance index retirement — independent clocks, exact sealed epoch",()=>{
+ function retirement(){
+  const a=fixture(1,1),b=fixture(1,2);
+  const revisions=[a,b].map(f=>({wire:f.wire,pins:f.pins,publicKeyPem:pem,indexBytes:f.bytes}));
+  const independent=generateKeyPairSync("ed25519");
+  const retirementPublicKeyPem=independent.publicKey.export({format:"pem",type:"spki"}).toString();
+  const review={schema:P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,manifestSha256:manifest,calendarSha256:calendar,
+   rightsSha256:rights,releaseSha256:release,runDayIndex:1,headRevision:2,headSha256:b.review.indexSha256,
+   epochInventorySha256:p6AdvanceEpochInventorySha256(revisions),dependencyClosureEvidenceSha256:repeat("9"),
+   reviewerPublicKeyFingerprintSha256:h(independent.publicKey.export({format:"der",type:"spki"})),
+   reviewedAtUtc:"2026-11-14T03:30:00.000Z",accessNotAfterUtc:valid,physicalNotAfterUtc:expire,minimumCleanupMarginSeconds:600};
+  const signed=(r:typeof review)=>({review:r,signatureBase64:sign(null,p6AdvanceEpochRetirementPreimage(r),independent.privateKey).toString("base64")});
+  const retirementPins={independentProspectiveRetirementReviewApproved:true,expectedManifestSha256:manifest,
+   expectedCalendarSha256:calendar,expectedRightsSha256:rights,expectedReleaseSha256:release,
+   expectedRunDayIndex:1,expectedHeadSha256:review.headSha256,expectedEpochInventorySha256:review.epochInventorySha256,
+   expectedDependencyClosureEvidenceSha256:review.dependencyClosureEvidenceSha256,
+   expectedReviewerPublicKeyFingerprintSha256:review.reviewerPublicKeyFingerprintSha256,expectedMinimumCleanupMarginSeconds:600};
+  const args={revisions,retirementWire:signed(review),retirementPublicKeyPem,retirementPins,observedDbClockUtc:valid};
+  return {args,review,signed};
+ }
+ it("recognizes separately signed access closure before the immutable maximum, but grants no deletion",()=>{
+  const {args}=retirement();
+  expect(verifyP6AdvanceEpochRetirementPlan(args)).toMatchObject({
+   status:"CLOSED_EPOCH_ADVANCE_PLAN_VERIFIED_NO_DELETE",indexRevisions:2,
+   accessNotAfterUtc:valid,physicalNotAfterUtc:expire,remainingPhysicalMarginSeconds:3600,
+   independentLockedDependencyRecheckRequired:true,physicalDeletionAuthorizedHere:false,databaseWrites:0,providerCalls:0});
+  expect(verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc:"2026-11-14T04:50:00.000Z"}).remainingPhysicalMarginSeconds).toBe(600);
+ });
+ it("refuses early access closure, insufficient planned margin, hard-due or retrospective review",()=>{
+  const {args,review,signed}=retirement();
+  for(const observedDbClockUtc of ["2026-11-14T03:59:59.999Z",expire])
+   expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc})).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
+  expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,retirementWire:signed({...review,reviewedAtUtc:valid})})).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
+  // Route validity alone does not grant new physical removal permission.
+  expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,retirementPins:{...args.retirementPins,independentProspectiveRetirementReviewApproved:false}})).toThrow("RETIREMENT_UNAPPROVED_OR_WRONG_SCOPE");
+ });
+ it("F015/T251 delayed wake remains urgent before hard maximum, never deletion authority",()=>{
+  const {args,review,signed}=retirement();
+  for(const observedDbClockUtc of ["2026-11-14T04:50:00.001Z","2026-11-14T04:59:59.999Z"]){
+   expect(verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc})).toMatchObject({
+    status:"CLOSED_EPOCH_URGENT_PLAN_VERIFIED_NO_DELETE",cleanupMarginMissedAtObservation:true,
+    physicalDeletionAuthorizedHere:false,independentLockedDependencyRecheckRequired:true,databaseWrites:0});
+   expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc,retirementWire:{...args.retirementWire,signatureBase64:Buffer.alloc(64).toString("base64")}})).toThrow(/RETIREMENT_SIGNATURE/);
+  }
+  const lateClosure="2026-11-14T04:55:00.000Z";
+  expect(()=>verifyP6AdvanceEpochRetirementPlan({...args,retirementWire:signed({...review,accessNotAfterUtc:lateClosure}),observedDbClockUtc:lateClosure})).toThrow(/RETIREMENT_CLOCK_OR_MARGIN/);
+  expect(verifyP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc:"2026-11-14T04:50:00.000Z"}).cleanupMarginMissedAtObservation).toBe(false);
+ });
+ it("F015 W067/H067: verify full chain prospectively, then recheck exact metadata without accessing closed index bytes",()=>{
+  const {args,review,signed}=retirement();
+  const before="2026-11-14T03:31:00.000Z";
+  expect(prepareP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc:before})).toMatchObject({
+   status:"PROSPECTIVE_EPOCH_RETIREMENT_PLAN_PREPARED_NO_DELETE",accessClosureReached:false,
+   fullIndexByteChainVerifiedHere:true,actualLockedDependencyClosureVerifiedHere:false,physicalDeletionAuthorizedHere:false,databaseWrites:0});
+  expect(()=>prepareP6AdvanceEpochRetirementPlan(args)).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
+  expect(()=>prepareP6AdvanceEpochRetirementPlan({...args,observedDbClockUtc:"2026-11-14T03:29:59.999Z"})).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
+  const revisions=args.revisions.map(({wire,pins,publicKeyPem})=>{
+   const v=wire.review;
+   return {wire,pins,publicKeyPem,row:{run_day_index:v.runDayIndex,revision:v.indexRevision,previous_index_sha256:v.previousIndexSha256,
+    content_sha256:v.indexSha256,reviewed_code_sha:v.reviewedCodeSha,manifest_sha256:v.manifestSha256,calendar_sha256:v.calendarSha256,
+    release_sha256:v.releaseSha256,rights_sha256:v.rightsSha256,external_review_sha256:v.externalReviewEvidenceSha256,
+    externally_reviewed_at_utc:new Date(v.reviewedAtUtc),retention_not_after_utc:new Date(v.retentionNotAfterUtc),
+    committed_at_utc:new Date(clock),review_wire_sha256:h(Buffer.from(JSON.stringify(wire),"utf8"))}};
+  });
+  const metadata={...args,revisions};
+  expect(verifyP6AdvanceEpochRetirementMetadata(metadata)).toMatchObject({
+   status:"CLOSED_EPOCH_METADATA_RECHECK_NO_DELETE",accessClosureReached:true,fullIndexByteChainVerifiedHere:false,
+   detachedReviewMetadataVerifiedHere:true,actualLockedDependencyClosureVerifiedHere:false,independentLockedDependencyRecheckRequired:true,
+   physicalDeletionAuthorizedHere:false,databaseWrites:0});
+  expect(verifyP6AdvanceEpochRetirementMetadata({...metadata,observedDbClockUtc:"2026-11-14T04:50:00.001Z"})).toMatchObject({
+   status:"CLOSED_EPOCH_URGENT_METADATA_RECHECK_NO_DELETE",cleanupMarginMissedAtObservation:true,physicalDeletionAuthorizedHere:false});
+  for(const observedDbClockUtc of [before,expire])expect(()=>verifyP6AdvanceEpochRetirementMetadata({...metadata,observedDbClockUtc})).toThrow("RETIREMENT_CLOCK_OR_MARGIN");
+  const rowPatch=(patch:Record<string,unknown>)=>[revisions[0],{...revisions[1],row:{...revisions[1].row,...patch}}];
+  for(const bad of [
+   {...metadata,revisions:revisions.slice(1)},
+   {...metadata,revisions:[...revisions].reverse()},
+   {...metadata,revisions:[revisions[0],{...revisions[1],indexBytes:Buffer.from("forbidden closed content")}]},
+   {...metadata,revisions:rowPatch({payload_bytes:Buffer.from("forbidden closed content")})},
+   {...metadata,revisions:rowPatch({content_sha256:repeat("0")})},
+   {...metadata,revisions:rowPatch({previous_index_sha256:repeat("0")})},
+   {...metadata,revisions:rowPatch({manifest_sha256:repeat("0")})},
+   {...metadata,revisions:rowPatch({review_wire_sha256:repeat("0")})},
+   {...metadata,revisions:rowPatch({committed_at_utc:new Date(valid)})},
+   {...metadata,revisions:rowPatch({retention_not_after_utc:new Date("2026-11-14T06:00:00.000Z")})},
+   {...metadata,retirementWire:{...args.retirementWire,signatureBase64:Buffer.alloc(64).toString("base64")}},
+   {...metadata,retirementPins:{...args.retirementPins,expectedDependencyClosureEvidenceSha256:repeat("0")}},
+   {...metadata,retirementWire:signed({...review,accessNotAfterUtc:"2026-11-14T03:45:00.000Z"})}
+  ])expect(()=>verifyP6AdvanceEpochRetirementMetadata(bad)).toThrow("HOLD_P6_DAY_EPOCH_INDEX_");
+ });
+ it("I254/T251 actual locked metadata port uses existing expiry fences, exact full-day rows, fresh clock, rollback only",async()=>{
+  const {args}=retirement();
+  const metadata=args.revisions.map(({wire})=>{
+   const v=wire.review;
+   return {run_day_index:v.runDayIndex,revision:v.indexRevision,previous_index_sha256:v.previousIndexSha256,
+    content_sha256:v.indexSha256,reviewed_code_sha:v.reviewedCodeSha,manifest_sha256:v.manifestSha256,calendar_sha256:v.calendarSha256,
+    release_sha256:v.releaseSha256,rights_sha256:v.rightsSha256,external_review_sha256:v.externalReviewEvidenceSha256,
+    externally_reviewed_at_utc:new Date(v.reviewedAtUtc),retention_not_after_utc:new Date(v.retentionNotAfterUtc),
+    committed_at_utc:new Date(clock),review_wire_sha256:h(Buffer.from(JSON.stringify(wire),"utf8"))};
+  });
+  const request={...args,revisions:args.revisions.map(({wire,pins,publicKeyPem})=>({wire,pins,publicKeyPem}))};
+  delete (request as any).observedDbClockUtc;
+  function db(mode="ok"){
+   const calls:string[]=[];let clockReads=0;
+   const rows=(r:any[])=>({rowCount:r.length,rows:r});
+   const c={query:async(sql:string,params?:any[])=>{
+    calls.push(sql);
+    if(sql==="ROLLBACK"&&mode==="lostRollback")throw Error("lost rollback");
+    if(sql==="COMMIT"&&mode==="lostCommit")throw Error("lost commit");
+    if(sql.startsWith("BEGIN")&&mode==="lostBegin")throw Error("lost begin");
+    if(sql.includes("current_database() db"))return rows([{db:"neondb",actor:"neondb_owner",login:"neondb_owner",ver:160000,replica:false,rolsuper:false,now:new Date(valid)}]);
+    if(sql.includes("FROM pg_class"))return rows([{n:3}]);
+    if(sql.includes("FROM pg_constraint"))return rows([{n:4}]);
+    if(sql.includes("pg_try_advisory_xact_lock_shared"))return rows([{ok:mode!=="sharedBusy"}]);
+    if(sql.includes("pg_try_advisory_xact_lock("))return rows([{ok:mode!=="expiryBusy"}]);
+    if(sql.includes("FROM clean.adb_phase6_authorization")){expect(params).toEqual([manifest]);return rows(mode==="foreignManifest"?[]:[{manifest_sha256:manifest}]);}
+    if(sql.includes("FROM clean.adb_incident_stop"))return rows([{stopped:mode==="stop"}]);
+    if(sql.startsWith("LOCK TABLE")&&mode==="lockBusy")throw Error("busy");
+    if(sql.startsWith("SELECT run_day_index FROM"))return rows(mode==="missingClaim"?[]:[{run_day_index:1}]);
+    // The legacy scope has a different aggregate inventory projection.
+    if(sql.startsWith("SELECT run_day_index,revision,content_sha256,retention_not_after_utc FROM"))return rows([]);
+    if(sql.startsWith("SELECT run_day_index,revision,")){
+     expect(params).toEqual([1]);expect(sql).not.toContain("payload_bytes");expect(sql).not.toContain("manifest_sha256=$");
+     expect(sql).toContain("encode(sha256(review_wire_bytes),'hex')");
+     return rows(mode==="extra"?[...metadata,metadata[1]]:mode==="wrongWire"?[metadata[0],{...metadata[1],review_wire_sha256:repeat("0")}]:mode==="foreignRow"?[metadata[0],{...metadata[1],manifest_sha256:repeat("0")}]:metadata);
+    }
+    if(sql.includes("AS private_packets")){
+     expect(params).toEqual([1,manifest,valid]);
+     expect(sql).not.toMatch(/payload_bytes|review_wire_bytes|logical_path/);
+     expect(sql).toContain("WHERE run_day_index=$1");
+     return rows(mode==="missingPacketCensus"?[]:[{private_packets:2,foreign_packets:mode==="foreignPacket"?1:0,
+      due_packets:mode==="badPacketCensus"?2:1,retained_packets:1}]);
+    }
+    if(sql.startsWith("WITH task_scope AS MATERIALIZED")){
+     expect(params).toEqual([manifest,1,valid]);
+     expect(sql).not.toMatch(/payload_bytes|SELECT t.flight_instance_id/);
+     expect(sql).toContain("LEFT JOIN clean.phase5_fids_original_binding_v39");
+     expect(sql).toContain("run_day_index IS NULL");
+     return rows([{source_windows_after_closure:0,target_nonterminal_pre:1,unattributed_nonterminal_pre:2,
+      target_quarantined_pre:3,unattributed_quarantined_pre:4,study_outcome_windows_after_closure:mode==="badConsumerCensus"?-1:5,
+      target_source_reservations:4,target_source_bound_reservations:1,target_source_unbound_reservations:mode==="badReservationConservation"?2:3,
+      target_source_ledger_drift:mode==="ledgerDrift"?1:0,study_outcome_reservations:mode==="badOutcomeReservations"?-1:2}]);
+    }
+    if(sql==="SELECT clock_timestamp() now"){clockReads++;
+     return rows([{now:new Date(mode==="late"&&clockReads===2?expire:mode==="backward"&&clockReads===2?"2026-11-14T03:59:59.999Z":mode==="urgent"&&clockReads===2?"2026-11-14T04:50:00.001Z":valid)}]);}
+    return rows([]);
+   }};
+   return {c,calls};
+  }
+  for(const mode of ["ok","urgent"]){
+   const d=db(mode),v=await reviewP6ClosedEpochMetadataUnderExpiryFence(d.c,request);
+   expect(v).toMatchObject({lockedExactMetadataReadVerified:true,claimPreserved:true,locksReleased:true,transactionRolledBack:true,
+    actualLockedDependencyClosureVerifiedHere:false,physicalDeletionAuthorizedHere:false,databaseWrites:0,cleanupMarginMissedAtObservation:mode==="urgent"});
+   expect(v.privatePacketCensus).toEqual({packetCount:2,duePacketCount:1,retainedPacketCount:1,foreignPacketCount:0});
+   expect(v.databaseConsumerCensus).toBeNull();
+   expect(d.calls.at(-1)).toBe("ROLLBACK");expect(d.calls.filter(x=>x.startsWith("SELECT run_day_index,revision,"))).toHaveLength(1);
+   expect(d.calls.some(x=>/^DELETE |^INSERT |^UPDATE |^COMMIT$/.test(x))).toBe(false);
+  }
+  const consumers=db();
+  const dependencyReview=await reviewP6ClosedEpochMetadataUnderExpiryFence(consumers.c,{...request,includeConsumerCensus:true});
+  expect(dependencyReview.databaseConsumerCensus).toEqual({sourceWindowsAfterClosure:0,targetNonterminalPre:1,
+   unattributedNonterminalPre:2,targetQuarantinedPre:3,unattributedQuarantinedPre:4,studyOutcomeWindowsAfterClosure:5,
+   targetSourceReservations:4,targetSourceBoundReservations:1,targetSourceUnboundReservations:3,studyOutcomeReservations:2,
+   postDayAttributionVerifiedHere:false,externalJobDrainVerifiedHere:false});
+  expect(dependencyReview.actualLockedDependencyClosureVerifiedHere).toBe(false);
+  expect(dependencyReview.physicalDeletionAuthorizedHere).toBe(false);
+  const consumerLock=consumers.calls.findIndex(x=>x.startsWith("LOCK TABLE clean.phase5_fids_allowed_query"));
+  expect(consumerLock).toBeGreaterThan(consumers.calls.findIndex(x=>x.startsWith("LOCK TABLE phase6_private.")));
+  expect(consumers.calls.findIndex(x=>x.startsWith("WITH task_scope AS MATERIALIZED"))).toBeGreaterThan(consumerLock);
+  expect(consumers.calls.at(-1)).toBe("ROLLBACK");
+  const malformedConsumer=db("badConsumerCensus");
+  await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(malformedConsumer.c,{...request,includeConsumerCensus:true})).rejects.toThrow("ADVANCE_DEPENDENCY_CENSUS_INVALID");
+  expect(malformedConsumer.calls.at(-1)).toBe("ROLLBACK");
+  for(const mode of ["ledgerDrift","badReservationConservation","badOutcomeReservations"]){
+   const broken=db(mode);
+   await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(broken.c,{...request,includeConsumerCensus:true}))
+    .rejects.toThrow(mode==="badOutcomeReservations"?"ADVANCE_DEPENDENCY_CENSUS_INVALID":"ADVANCE_SOURCE_RESERVATION_LEDGER_DRIFT");
+   expect(broken.calls.at(-1)).toBe("ROLLBACK");
+   expect(broken.calls.some(x=>/^DELETE |^INSERT |^UPDATE |^COMMIT$/.test(x))).toBe(false);
+  }
+  for(const mode of ["sharedBusy","expiryBusy","foreignManifest","stop","lockBusy","missingClaim","extra","wrongWire","foreignRow","foreignPacket","badPacketCensus","missingPacketCensus","late","backward","lostBegin","lostRollback"]){
+   const d=db(mode);await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(d.c,request)).rejects.toThrow();
+   expect(d.calls.filter(x=>x==="ROLLBACK")).toHaveLength(1);
+   expect(d.calls.some(x=>/^DELETE |^INSERT |^UPDATE |^COMMIT$/.test(x))).toBe(false);
+   if(mode==="lostRollback"){
+    const n=d.calls.length;await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(d.c,request)).rejects.toThrow("ADVANCE_REVIEW_SESSION_UNAVAILABLE");expect(d.calls).toHaveLength(n);
+   }
+  }
+  // Deliberately overlap the same client while BEGIN is unresolved. The
+  // rejected peer must issue neither a SQL command nor a rollback; the
+  // first transaction alone owns its fence until the acknowledged rollback.
+  const concurrent=db(),originalQuery=concurrent.c.query;
+  let releaseBegin!:()=>void;
+  const beginGate=new Promise<void>(resolve=>{releaseBegin=resolve;});
+  concurrent.c.query=async(sql:string,params?:any[])=>{
+   const result=await originalQuery(sql,params);
+   if(sql.startsWith("BEGIN"))await beginGate;
+   return result;
+  };
+  const pending=reviewP6ClosedEpochMetadataUnderExpiryFence(concurrent.c,request);
+  try{
+   await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(concurrent.c,request)).rejects.toThrow("ADVANCE_REVIEW_SESSION_BUSY");
+   await expect(reviewPrivateExpiry(concurrent.c)).rejects.toThrow("EXPIRY_SESSION_BUSY");
+   expect(concurrent.calls).toHaveLength(1);
+   expect(concurrent.calls[0]).toMatch(/^BEGIN/);
+  }finally{releaseBegin();}
+  expect(await pending).toMatchObject({transactionRolledBack:true,locksReleased:true});
+  expect(concurrent.calls.filter(x=>x==="ROLLBACK")).toHaveLength(1);
+  expect(await reviewP6ClosedEpochMetadataUnderExpiryFence(concurrent.c,request)).toMatchObject({transactionRolledBack:true,locksReleased:true});
+  expect(concurrent.calls.filter(x=>x==="ROLLBACK")).toHaveLength(2);
+  // The original due-only review and the prospective metadata review now
+  // share one client reservation in both directions, not just one method.
+  const legacy=db(),legacyQuery=legacy.c.query;
+  let releaseLegacy!:()=>void;
+  const legacyGate=new Promise<void>(resolve=>{releaseLegacy=resolve;});
+  legacy.c.query=async(sql:string,params?:any[])=>{
+   const result=await legacyQuery(sql,params);
+   if(sql.startsWith("BEGIN"))await legacyGate;
+   return result;
+  };
+  const pendingLegacy=reviewPrivateExpiry(legacy.c);
+  try{
+   await expect(reviewPrivateExpiry(legacy.c)).rejects.toThrow("EXPIRY_SESSION_BUSY");
+   await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(legacy.c,request)).rejects.toThrow("ADVANCE_REVIEW_SESSION_BUSY");
+   expect(legacy.calls).toHaveLength(1);
+  }finally{releaseLegacy();}
+  expect(await pendingLegacy).toMatchObject({applied:false});
+  expect((await reviewP6ClosedEpochMetadataUnderExpiryFence(legacy.c,request)).locksReleased).toBe(true);
+  for(const mode of ["lostBegin","lostRollback"]){
+   const d=db(mode);
+   await expect(reviewPrivateExpiry(d.c)).rejects.toThrow(mode==="lostBegin"?"lost begin":"EXPIRY_ROLLBACK_UNACKNOWLEDGED");
+   expect(d.calls.filter(x=>x==="ROLLBACK")).toHaveLength(1);
+   if(mode==="lostRollback"){
+    const n=d.calls.length;
+    await expect(reviewPrivateExpiry(d.c)).rejects.toThrow("EXPIRY_SESSION_UNAVAILABLE");
+    await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(d.c,request)).rejects.toThrow("ADVANCE_REVIEW_SESSION_UNAVAILABLE");
+    expect(d.calls).toHaveLength(n);
+   }
+  }
+  // A lost COMMIT ACK remains unknown even if a subsequent cleanup ROLLBACK
+  // is acknowledged. Neither existing owner path can reuse that client.
+  const uncertain=db("lostCommit"),plan=await reviewPrivateExpiry(uncertain.c);
+  await expect(reviewPrivateExpiry(uncertain.c,{apply:true,cutoff:plan.cutoff,expectedScopeSha256:plan.scopeSha256,approval:expiryApproval})).rejects.toThrow("COMMIT_UNKNOWN_NO_RETRY");
+  expect(uncertain.calls.filter(x=>x==="COMMIT")).toHaveLength(1);
+  expect(uncertain.calls.filter(x=>x==="ROLLBACK")).toHaveLength(2);
+  const after=uncertain.calls.length;
+  await expect(reviewPrivateExpiry(uncertain.c)).rejects.toThrow("EXPIRY_SESSION_UNAVAILABLE");
+  await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(uncertain.c,request)).rejects.toThrow("ADVANCE_REVIEW_SESSION_UNAVAILABLE");
+  expect(uncertain.calls).toHaveLength(after);
+  const injected=db();await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(injected.c,{...request,revisions:args.revisions})).rejects.toThrow("ADVANCE_REVIEW_EXACT_SCOPE");
+  expect(injected.calls).toHaveLength(0);
+ });
+ it("refuses altered evidence, wrong signature, live review, missing ancestor and forged inventory",()=>{
+  const {args,review,signed}=retirement();
+  const invalid=[
+   {...args,retirementWire:{...args.retirementWire,signatureBase64:Buffer.alloc(64).toString("base64")}},
+   {...args,retirementPins:{...args.retirementPins,expectedDependencyClosureEvidenceSha256:repeat("0")}},
+   {...args,revisions:args.revisions.slice(1)},
+   {...args,revisions:[...args.revisions].reverse()},
+   {...args,revisions:[args.revisions[0],{...args.revisions[1],indexBytes:Buffer.from("tampered")}]},
+   {...args,retirementWire:signed({...review,accessNotAfterUtc:"2026-11-14T03:45:00.000Z"}),observedDbClockUtc:"2026-11-14T03:45:00.000Z"},
+   {...args,retirementWire:signed({...review,physicalNotAfterUtc:"2026-11-14T06:00:00.000Z"})}
+  ];
+  for(const bad of invalid)expect(()=>verifyP6AdvanceEpochRetirementPlan(bad)).toThrow("HOLD_P6_DAY_EPOCH_INDEX_");
  });
 });

@@ -1,5 +1,5 @@
 import {p6StandaloneSourceApproved,readP6StandaloneActivation} from "./phase6ConditionalStandaloneTransition_v39.mjs";
-import {readP7ResolvedConditionalPageBinding} from "./phase7IndependentPreProofPublication_v39.mjs";
+import {readP7ResolvedConditionalPageBinding,refreshP7ResolvedConditionalPageClock} from "./phase7IndependentPreProofPublication_v39.mjs";
 /** Post-COMMIT, nonpaid existing V0079 source audit from the actual
  * day-index and signed query bytes. Does NOT use the due dispatch route:
  * a source can be audited after its HTTP window, before each own PRE cutoff.
@@ -14,7 +14,8 @@ import {inspectP6DayEpochExistingShardSemanticsNoGo} from "./phase6DayEpochOrigi
 import {verifyP5F8ExactSourcePartition} from "./phase5ScopedFidsSourceBridge_v39.ts";
 import {auditP5RealSourceToNativeFlightCandidatesReadonly}
  from "../../../scripts/v39_phase5_actual_source_native_flight_candidate_readonly_owner_v39.ts";
-import {readP5SignedConditionalServiceReview,readP5ConditionalLaterIdentityInventory} from "./phase5ConditionalBoundSourceReview_v39.ts";
+import {readP5SignedConditionalServiceReview,readP5ConditionalLaterIdentityInventory,readP5ConditionalLaterPlanningInventory,readP5ConditionalT24PlanningInventory} from "./phase5ConditionalBoundSourceReview_v39.ts";
+import {P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS} from "./phase5ConditionalFidsServiceRecovery_v39.ts";
 import {digestP5ActualSourceCandidateAudit} from "./phase5ActualSourceNativeFlightCandidateAudit_v39.ts";
 import {buildP5UnsignedNativePreReviewDossier,digestP5UnsignedNativePreDossier} from "./phase5SourceBoundUnsignedPreDossier_v39.ts";
 import {completeP5NativeLaterPrePacketForIndependentSigning,completeP5NativeT24PrePacketForIndependentSigning} from "./phase5IndependentLaterPrePacketCompletion_v39.ts";
@@ -150,7 +151,7 @@ function bindP6ConditionalProofScope(q,trust,policy,permit){
   fail("EXACT_CONDITIONAL_PROOF_SCOPE");
  return Object.freeze({source:Object.freeze({...q,expectedSourceGithubRunId:permit.expectedGithubSourceRunId}),
   protocolSha256:m.protocolSha256,ownerProspectiveSeparateTierApproved:true,
-  frozenStudyStartUtc:m.cohortStartUtc,policyEffectiveUtc:m.effectiveUtc,minimumReviewLeadSeconds:900,
+  frozenStudyStartUtc:m.cohortStartUtc,policyEffectiveUtc:m.effectiveUtc,minimumReviewLeadSeconds:P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,
   expectedPopulationQueryId:permit.expectedSourcePopulationQueryId,expectedResponseSha256:permit.expectedSourceResponseSha256,
   expectedLocalFrom:m.localFrom,expectedLocalTo:m.localTo,expectedServiceWindowStartUtc:q.expectedServiceWindowStartUtc,
   expectedServiceWindowEndUtc:q.expectedServiceWindowEndUtc,externalContentUseReviewSha256:f.externalContentUseReviewSha256});
@@ -241,7 +242,7 @@ function verifyConditionalReviewInstructionProof(proof,x,allowedHorizons){
   fail(allowedHorizons.length===1?"EXACT_CONDITIONAL_T24_REVIEW_INSTRUCTION_SCOPE":"EXACT_CONDITIONAL_LATER_REVIEW_INSTRUCTION_SCOPE");
  return Object.freeze({source:Object.freeze({...q,expectedSourceGithubRunId:a.sourceGithubRunId}),
   protocolSha256:m.protocolSha256,ownerProspectiveSeparateTierApproved:true,frozenStudyStartUtc:m.cohortStartUtc,
-  policyEffectiveUtc:m.effectiveUtc,minimumReviewLeadSeconds:900,expectedPopulationQueryId:a.populationQueryId,
+  policyEffectiveUtc:m.effectiveUtc,minimumReviewLeadSeconds:P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,expectedPopulationQueryId:a.populationQueryId,
   expectedResponseSha256:a.responseSha256,expectedLocalFrom:m.localFrom,expectedLocalTo:m.localTo,
   expectedServiceWindowStartUtc:q.expectedServiceWindowStartUtc,expectedServiceWindowEndUtc:q.expectedServiceWindowEndUtc,
   externalContentUseReviewSha256:f.externalContentUseReviewSha256});
@@ -265,13 +266,14 @@ async function readConditionalInstructionProof({readerClient,trust,selector,poli
     permit.runDayIndex!==selector.runDayIndex||permit.queryDigestSha256!==selector.queryDigestSha256))||
     (anchor&&(permit!==undefined||anchor.sourceGithubRunId!==expectedSourceRunId)))
   fail("NO_EXPLICIT_CONDITIONAL_PROOF_SCOPE");
- await selectP6CurrentCommittedSourceSelector({readerClient,trust,selector});
+ // The continuity check already retrieved and authenticated the exact
+ // original day as well as the current revision. Reuse those original
+ // bytes within this invocation instead of fetching the same full day
+ // again. The fresh restricted query receipt and independent proof
+ // signature, original retention/validity and DB-clock checks remain.
+ const snapshots=await readP6CurrentCommittedSourceSnapshots({readerClient,trust,selector});
+ const {review,index}=snapshots.original;
  const scope={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
- const review=await readP6StoredPrivateReviewOnce({client:readerClient,trust,scope,
-  selector:{kind:"EXACT_DAY",runDayIndex:selector.runDayIndex,indexRevision:selector.indexRevision,indexSha256:selector.indexSha256}});
- const index=await hydrateP6DayEpochFullRegistriesReadOnly({client:readerClient,pins:review.pins,wire:review.wire,
-  publicKeyPem:review.publicKeyPem,scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,
-   requireCurrentRevisionForPlanning:false}});
  const selected=selectP6CommittedNativeSourceQuery(index,selector,trust);
  const signed=await readP6StoredPrivateReviewOnce({client:readerClient,trust,scope,
   selector:{kind:"SOURCE_QUERY",runDayIndex:selector.runDayIndex,shardIndex:selected.entry.shardIndex,
@@ -317,31 +319,45 @@ export function assertP6SameCommittedSourceAcrossRevisions(previous,latest,selec
  * publication, ambiguous commit, expiry, role or integrity error. The
  * immutable original child selector is the anchor on every attempt. */
 const STALE_CURRENT="HOLD_P6_DAY_EPOCH_FULL_REGISTRY_STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING";
-export async function readP6CurrentCommittedSourceSnapshot({readerClient,trust,selector},
+async function readP6CurrentCommittedSourceSnapshots({readerClient,trust,selector},
  ports={read:readP6StoredPrivateReviewOnce,hydrate:hydrateP6DayEpochFullRegistriesReadOnly}){
  if(!checkSelector(selector)||trust?.independentStudyTrustPinsApproved!==true)fail("UNAUTHENTICATED_EXACT_DAY_REGISTRY");
  const scope={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
  const load=(review,requireCurrentRevisionForPlanning)=>ports.hydrate({
   client:readerClient,pins:review.pins,wire:review.wire,publicKeyPem:review.publicKeyPem,
   scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning}});
- const original=await ports.read({client:readerClient,trust,scope,
-  selector:{kind:"EXACT_DAY",runDayIndex:selector.runDayIndex,indexRevision:selector.indexRevision,indexSha256:selector.indexSha256}});
- const previous=await load(original,false);
+ // When the actual current signed head is exactly the original selector,
+ // one current-required authenticated hydration is both observations.
+ // Only an advanced revision needs a separate historical anchor.
+ let original,previous;
  for(let attempt=1;attempt<=3;attempt++){
   const current=await ports.read({client:readerClient,trust,scope,
    selector:{kind:"CURRENT_DAY",runDayIndex:selector.runDayIndex}});
   const now={...selector,indexRevision:current.pins.expectedIndexRevision,indexSha256:current.pins.expectedIndexSha256};
   if(!checkSelector(now)||now.indexRevision<selector.indexRevision||
      (now.indexRevision===selector.indexRevision&&now.indexSha256!==selector.indexSha256))fail("REVISION_ROLLBACK");
+  const same=now.indexRevision===selector.indexRevision;
+  if(!same&&!original){
+   original=await ports.read({client:readerClient,trust,scope,
+    selector:{kind:"EXACT_DAY",runDayIndex:selector.runDayIndex,indexRevision:selector.indexRevision,indexSha256:selector.indexSha256}});
+   previous=await load(original,false);
+  }
   let latest;
   try{latest=await load(current,true);}catch(e){
    if(e?.message!==STALE_CURRENT||attempt===3)throw e;
    continue;
   }
-  const selected=assertP6SameCommittedSourceAcrossRevisions(previous,latest,selector,now,trust);
-  return Object.freeze({selector:Object.freeze(now),index:latest,selected});
+  const selected=same?selectP6CommittedNativeSourceQuery(latest,selector,trust):
+   assertP6SameCommittedSourceAcrossRevisions(previous,latest,selector,now,trust);
+  return {original:{review:same?current:original,index:same?latest:previous},
+   current:Object.freeze({selector:Object.freeze(now),index:latest,selected})};
  }
  fail("CURRENT_SOURCE_SNAPSHOT_UNAVAILABLE");
+}
+// Keep the original public return contract; the old private review bytes
+// stay local to the proof builder that actually needs them.
+export async function readP6CurrentCommittedSourceSnapshot(input,ports){
+ return (await readP6CurrentCommittedSourceSnapshots(input,ports)).current;
 }
 export async function selectP6CurrentCommittedSourceSelector(input){
  return (await readP6CurrentCommittedSourceSnapshot(input)).selector;
@@ -403,12 +419,19 @@ export async function auditP6StoredCommittedNativeSource({readerClient,sourcePoo
   source:{...auditedScope,expectedSourceGithubRunId:audit.sourceGithubRunId},
   protocolSha256:conditional.protocolSha256,ownerProspectiveSeparateTierApproved:true,
   frozenStudyStartUtc:conditional.cohortStartUtc,policyEffectiveUtc:conditional.effectiveUtc,
-  minimumReviewLeadSeconds:900,expectedPopulationQueryId:audit.sourcePopulationQueryId,
+  minimumReviewLeadSeconds:P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,expectedPopulationQueryId:audit.sourcePopulationQueryId,
   expectedResponseSha256:audit.sourceResponseSha256,expectedLocalFrom:conditional.localFrom,
   expectedLocalTo:conditional.localTo,expectedServiceWindowStartUtc:auditedScope.expectedServiceWindowStartUtc,
   expectedServiceWindowEndUtc:auditedScope.expectedServiceWindowEndUtc,
   ...(featurePolicy?{externalContentUseReviewSha256:featurePolicy.externalContentUseReviewSha256}:{})}):null;
- const conditionalReview=conditionalScope?await (auditedScope.horizon==="T-24h"?readP5SignedConditionalServiceReview:readP5ConditionalLaterIdentityInventory)(sourcePool,conditionalScope):null;
+ // Both discovery lanes need identities, not preliminary feature drafts.
+ // T24 retains its actual current-source timing screen; later planning
+ // awaits the independent T24/standalone reference. The independent issuer
+ // still rereads the exact original and reconstructs the selected features.
+ // Preserve the legacy no-feature-policy observation without admission.
+ const conditionalReview=conditionalScope?await (auditedScope.horizon==="T-24h"?
+  (featurePolicy?readP5ConditionalT24PlanningInventory:readP5SignedConditionalServiceReview):
+  featurePolicy?readP5ConditionalLaterPlanningInventory:readP5ConditionalLaterIdentityInventory)(sourcePool,conditionalScope):null;
  const out={status:"ACTUAL_COMMITTED_SOURCE_CANDIDATES_AWAIT_INDEPENDENT_PRE_REVIEW",
   runDayIndex:selector.runDayIndex,horizon:auditedScope.horizon,
   candidateAuditSha256:digestP5ActualSourceCandidateAudit(audit),observedMemberCount:audit.observedMemberCount,
@@ -880,12 +903,18 @@ export function signP6DelegatedConditionalLaterRegistry({page,sourceRegistryByte
  if(now<Math.max(...[d.validFromUtc,v.validFromUtc,day.validFromUtc].map(Date.parse))||
     valid<=now||valid>expiry||expiry>Math.min(...[d.validUntilUtc,v.validUntilUtc,day.validUntilUtc,b.sourceExpiresAtUtc].map(Date.parse),now+v.maximumPrivateRetentionHours*3600000))
   fail("DELEGATED_CONDITIONAL_LATER_CLOCK_OR_RETENTION");
+ // The resolved page owns the actual proof clock and independently reviewed
+ // lead. Recheck at the signing clock without another proof request. Never
+ // silently sign a subset of the caller's exact page or fall back to 900s.
+ const refreshed=refreshP7ResolvedConditionalPageClock(page,scope.observedDbClockUtc);
+ if(!refreshed||refreshed.packetCount!==page.packetCount)
+  fail("DELEGATED_CONDITIONAL_LATER_MEMBER_SCOPE_OR_LEAD");
  const files=page.privateAttachedPackets.map(completed=>{
   const packet=completed.packet,permit=packet?.prePermit;
   const cutoff=Date.parse(permit?.selectedTNativeUtc)-({"T-6h":21600000,"T-90m":5400000}[q.horizon]);
   if(!permit||permit.queryDigestSha256!==q.queryDigestSha256||permit.expectedGithubSourceRunId!==q.expectedSourceGithubRunId||
      permit.expectedSourcePopulationQueryId!==b.populationQueryId||permit.expectedSourceResponseSha256!==b.responseSha256||
-     permit.horizon!==q.horizon||(permit.reviewedStandaloneLaterNoT24&&!standaloneForSource)||!Number.isFinite(cutoff)||cutoff<=now+900000||cutoff>valid)
+     permit.horizon!==q.horizon||(permit.reviewedStandaloneLaterNoT24&&!standaloneForSource)||!Number.isFinite(cutoff)||cutoff<=now+P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS*1000||cutoff>valid)
    fail("DELEGATED_CONDITIONAL_LATER_MEMBER_SCOPE_OR_LEAD");
   return {proposedFilePath:"data-collection/phase5/frozen/pre_"+completed.packetSha256+".json",
    expectedExternallyPinnedReviewArtifactSha256:packet.reviewArtifactSha256,completed};

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {createHash,generateKeyPairSync} from "node:crypto";
+import {verifyP6T24PrecommitClock} from "../server/lib/disruption/phase6PrivateT24RegistryTransport_v39.mjs";
 import {readFileSync} from "node:fs";
 import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
 import {createP6IndependentNonpaidT24SingletonEnv} from "../server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs";
@@ -162,4 +163,18 @@ test("I208/T205 current T24 jobs keep native protocol input and tokenless refusa
  for(const line of recipe)assert(line.includes("vars.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64"));
  assert.match(workflow,/node scripts\/v39_phase5b_conditional_derived_exec_v39\.mjs npx --no-install tsx scripts\/v39_phase5_cd_github_one_queued_t24_witness_v39\.ts/);
  assert.match(workflow,/node scripts\/v39_phase5b_conditional_derived_exec_v39\.mjs npx --no-install tsx scripts\/v39_phase6_private_current_t24_worker_v39\.mjs/);
+});
+
+// F033/S024 W076/H076 T253: exact native and conditional T24 registry
+// publication must never commit against a regressing actual database clock.
+test("T24 final registry clock retains exact tier lead and rejects clock regression",()=>{
+ const at="2030-01-01T00:00:00.000Z",entries=[{cutoffUtc:"2030-01-01T00:15:01.000Z"}];
+ for(const conditional of [false,true]){
+  assert.doesNotThrow(()=>verifyP6T24PrecommitClock(entries,at,at,conditional));
+  assert.doesNotThrow(()=>verifyP6T24PrecommitClock(entries,at,"2030-01-01T00:00:00.999Z",conditional));
+  for(const end of ["2029-12-31T23:59:59.999Z","2030-01-01T00:00:01.000Z","2030-01-01T00:15:01.000Z"])
+   assert.throws(()=>verifyP6T24PrecommitClock(entries,at,end,conditional),/T24_WINDOW_MISSED_BEFORE_COMMIT/);
+  assert.throws(()=>verifyP6T24PrecommitClock([],at,at,conditional),/T24_WINDOW_MISSED_BEFORE_COMMIT/);
+  assert.throws(()=>verifyP6T24PrecommitClock([...entries,{cutoffUtc:"2030-01-01T00:15:00.000Z"}],at,at,conditional),/T24_WINDOW_MISSED_BEFORE_COMMIT/);
+ }
 });

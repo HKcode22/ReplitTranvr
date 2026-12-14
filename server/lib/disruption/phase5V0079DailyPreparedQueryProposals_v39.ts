@@ -52,12 +52,46 @@ function local(utc:string,zone:string):string{
 export function requireP5ExactSourceLocalGeometry(p:{
  localFrom:string;localTo:string;ianaTimezone:string;
  acquisition:{serviceWindowStartUtc:string;serviceWindowEndUtc:string};
-}):void{
- const a=p.acquisition;
- if(stamp(a.serviceWindowStartUtc)>=stamp(a.serviceWindowEndUtc)||
+}):{minuteAligned:boolean}{
+ const a=p.acquisition,start=stamp(a.serviceWindowStartUtc),end=stamp(a.serviceWindowEndUtc);
+ // The local endpoint is minute-granular. Keep existing signed UTC
+ // cutoffs and minute projection (including sub-minute legacy frames);
+ // expose precision loss as evidence, not another admission restriction.
+ // An empty/reversed wall-clock range is not a usable local request.
+ if(start>=end||p.localFrom>=p.localTo||
     p.localFrom!==local(a.serviceWindowStartUtc,p.ianaTimezone)||
     p.localTo!==local(a.serviceWindowEndUtc,p.ianaTimezone))
   refuse("SIGNED_SOURCE_LOCAL_GEOMETRY_DRIFT");
+ return {minuteAligned:start%60000===0&&end%60000===0};
+}
+
+/** W063 offline comparison of the documented provider-local-now endpoint.
+ * The actual provider clock and DST arithmetic are unverified. No change
+ * to signed originals, no wider request, no dispatch/retry permission. */
+export function previewP5RelativeSourceGeometry(p:{
+ airportIcao:string;ianaTimezone:string;assumedProviderClockUtc:string;
+ maximumClockErrorSeconds:number;
+ acquisition:{serviceWindowStartUtc:string;serviceWindowEndUtc:string};
+}){
+ const a=p.acquisition,start=stamp(a.serviceWindowStartUtc),end=stamp(a.serviceWindowEndUtc),clock=stamp(p.assumedProviderClockUtc);
+ if(!/^[A-Z]{4}$/.test(p.airportIcao)||start>=end||
+    !Number.isSafeInteger(p.maximumClockErrorSeconds)||p.maximumClockErrorSeconds<0||p.maximumClockErrorSeconds>3600)
+  refuse("RELATIVE_SOURCE_PREVIEW_SCOPE");
+ const wall=(utc:string)=>Date.parse(local(utc,p.ianaTimezone)+":00.000Z");
+ const wallStart=wall(a.serviceWindowStartUtc),wallEnd=wall(a.serviceWindowEndUtc),wallClock=wall(p.assumedProviderClockUtc);
+ const offset=(start-clock)/60000,duration=(end-start)/60000,
+  wallOffset=(wallStart-wallClock)/60000,wallDuration=(wallEnd-wallStart)/60000;
+ const minuteAligned=[start,end,clock].every(x=>x%60000===0);
+ const sameGeometry=offset===wallOffset&&duration===wallDuration;
+ // Existing study comparison only: never widen the four-hour frame.
+ const nominal=minuteAligned&&sameGeometry&&duration>=1&&duration<=240;
+ return Object.freeze({status:nominal?"RELATIVE_NOMINAL_PARAMETERS_PREVIEW_ONLY":"RELATIVE_GEOMETRY_NOT_EQUIVALENT_PREVIEW_ONLY",
+  elapsedOffsetMinutes:offset,elapsedDurationMinutes:duration,wallOffsetMinutes:wallOffset,wallDurationMinutes:wallDuration,
+  minuteAligned,sameGeometry,maximumClockErrorSeconds:p.maximumClockErrorSeconds,
+  nominalParameters:nominal?Object.freeze({path:"/flights/airports/icao/"+p.airportIcao,
+   offsetMinutes:offset,durationMinutes:duration,direction:"Departure",withLeg:true,withCancelled:true,
+   withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false}):null,
+  actualProviderClockVerified:false,exactUtcWindowCertified:false,liveRequestAuthorized:false,providerCalls:0});
 }
 
 export interface Stage8UtcChargeBudget {
@@ -221,6 +255,9 @@ function planStage8(p:AnyStage8Input,late?:P6Day1LateScope):Stage8DayProposalRes
    if(hardLatest<=planned||hardLatest>cutoff-120_000||
       stamp(a.serviceWindowStartUtc)>=stamp(a.serviceWindowEndUtc))
      refuse("INFEASIBLE_LATEST_DISPATCH_FOR_PRE_CUTOFF_SOURCE");
+   const localFrom=local(a.serviceWindowStartUtc,f.ianaTimezone),localTo=local(a.serviceWindowEndUtc,f.ianaTimezone);
+   if(localFrom>=localTo)
+     refuse("SIGNED_SOURCE_LOCAL_GEOMETRY_DRIFT");
    const rowWithoutDigest={
       manifest_sha256:p.manifestSha256,run_day_index:a.runDayIndex,
       query_key:a.queryKey,slot_id:a.slot,horizon:a.horizon,
@@ -231,8 +268,8 @@ function planStage8(p:AnyStage8Input,late?:P6Day1LateScope):Stage8DayProposalRes
       github_run_id:"00000" as const,
       service_window_start_utc:a.serviceWindowStartUtc,
       service_window_end_utc:a.serviceWindowEndUtc,
-      from_local:local(a.serviceWindowStartUtc,f.ianaTimezone),
-      to_local:local(a.serviceWindowEndUtc,f.ianaTimezone),
+      from_local:localFrom,
+      to_local:localTo,
       airport_iana_timezone:f.ianaTimezone,
       provider_api_version:f.providerApiVersion,
       fids_protocol_version:f.fidsProtocolVersion,

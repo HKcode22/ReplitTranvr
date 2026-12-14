@@ -5,7 +5,7 @@ const {createRequire}=require("node:module"),{resolve}=require("node:path");
 const hold=()=>{throw Error("HOLD_P6_SOURCE_PREWINDOW_READONLY");};
 const HORIZONS=["T-24h","T-6h","T-90m"],n=x=>Number.isSafeInteger(x)&&x>=0;
 const instant=x=>{if(x===null)return null;const t=x instanceof Date?x.getTime():typeof x==="string"?Date.parse(x):NaN;if(!Number.isFinite(t))hold();return new Date(t).toISOString();};
-const fields=["prepared","prearmed","reserved","bound","reserved_without_binding","stopped_unreserved","elapsed_unreserved","open_unreserved","future_unreserved","parent_lead_screen","unreserved_units","prearm_mismatch"];
+const fields=["prepared","prearmed","reserved","bound","reserved_without_binding","stopped_unreserved","elapsed_unreserved","open_unreserved","future_unreserved","parent_lead_screen","unreserved_units","prearm_mismatch","elapsed_prearmed_unreserved","elapsed_never_prearmed_unreserved","future_prearmed_unreserved"];
 const preservationFields=["bound_queries","queries_with_pre","queries_with_cutoff_safe_created_pre","source_linked_pre_rows","cutoff_safe_created_pre_rows","verified_task_linked_cutoff_safe_pre_rows"];
 function summarize(day,at,rows,custody,budgets,stops,preservation=[]){
  if(!Number.isSafeInteger(day)||day<1||day>31||!Array.isArray(rows)||rows.length>3||!n(stops)||!custody||!Array.isArray(budgets))hold();
@@ -20,7 +20,12 @@ function summarize(day,at,rows,custody,budgets,stops,preservation=[]){
   if(!HORIZONS.includes(r.horizon)||seen.has(r.horizon)||!fields.every(k=>n(r[k]))||
      r.prearmed>r.prepared||r.reserved>r.prepared||r.bound>r.reserved||r.reserved_without_binding!==r.reserved-r.bound||
      r.prepared!==r.reserved+r.stopped_unreserved+r.elapsed_unreserved+r.open_unreserved+r.future_unreserved||
-     r.parent_lead_screen>r.future_unreserved||r.prearm_mismatch>r.prearmed||r.unreserved_units!==2*(r.open_unreserved+r.future_unreserved))hold();
+     r.parent_lead_screen>r.future_unreserved||r.prearm_mismatch>r.prearmed||r.unreserved_units!==2*(r.open_unreserved+r.future_unreserved)||
+     r.elapsed_prearmed_unreserved+r.elapsed_never_prearmed_unreserved!==r.elapsed_unreserved||
+     r.future_prearmed_unreserved>r.future_unreserved||
+     r.parent_lead_screen+r.future_prearmed_unreserved>r.future_unreserved||
+     r.elapsed_prearmed_unreserved+r.future_prearmed_unreserved>r.prearmed||
+     r.prearmed-r.elapsed_prearmed_unreserved-r.future_prearmed_unreserved>r.reserved+r.stopped_unreserved+r.open_unreserved)hold();
   seen.add(r.horizon);
   const first=instant(r.first_planned_utc),last=instant(r.last_planned_utc),next=instant(r.next_planned_utc),nextLatest=instant(r.next_hard_latest_utc);
   if(!first||!last||first>last||((next===null)!==(nextLatest===null))||((r.future_unreserved+r.open_unreserved===0)!==(next===null)))hold();
@@ -48,19 +53,37 @@ function summarize(day,at,rows,custody,budgets,stops,preservation=[]){
  });
  const total=groups.reduce((s,x)=>s+x.unreserved_units,0);
  if(ledger.reduce((s,x)=>s+x.future_units+x.open_units,0)!==total)hold();
+ // Ordinary maintenance must account for the existing 90-minute SOURCE
+ // prearm lookahead, not only the acquisition minute. This is advisory
+ // evidence from the same read-only snapshot, not a STOP bypass or a
+ // release/adoption authorization (other days/lanes may still be active).
+ const open=groups.reduce((s,x)=>s+x.open_unreserved,0);
+ const elapsed=groups.reduce((s,x)=>s+x.elapsed_unreserved,0);
+ const next=groups.map(x=>x.next_planned_utc).filter(x=>x!==null).sort()[0]??null;
+ const withinLookahead=next!==null&&Date.parse(next)-Date.parse(now)<=90*60000;
+ const maintenanceRisk={status:open>0||withinLookahead?"ORIGINAL_SOURCE_WINDOW_AT_RISK_AVOID_ORDINARY_PAUSE":
+  groups.length!==HORIZONS.length?"INCOMPLETE_DAY_SCOPE_NO_SAFE_PAUSE_INFERENCE":
+  "NO_IMMINENT_SOURCE_IN_THIS_DAY_NOT_PAUSE_AUTHORITY",
+  openUnreserved:open,elapsedUnreserved:elapsed,nextOriginalPlannedUtc:next,
+  lookaheadMinutes:90,withinLookahead,otherDayOrLaneClearanceVerified:false,
+  automaticPauseOrResumeAuthorized:false};
  return {status:"P6_SOURCE_PREWINDOW_METADATA_READONLY",observedAtUtc:now,runDayIndex:day,horizons:HORIZONS.map(h=>groups.find(x=>x.horizon===h)??{horizon:h,prepared:null,disposition:"NO_PREPARED_ROWS_OBSERVED"}),
   signedCustody:{...Object.fromEntries(["claims","revisions","live_revisions","foreign_revisions","source_registries","live_source_registries","foreign_source_registries"].map(k=>[k,custody[k]])),headDeadlineUtc:headDeadline,earliestLiveRegistryDeadlineUtc:instant(custody.earliest_live_registry_deadline_utc),
    claimedMissingHead:custody.claims===1&&custody.revisions===0},
   preservation:HORIZONS.map(h=>{const g=groups.find(x=>x.horizon===h);return {horizon:h,...(preservationByHorizon.get(h)??(g?.bound===0?Object.fromEntries(preservationFields.map(k=>[k,0])):{disposition:"NO_PREPARED_ROWS_OBSERVED"}))};}),
   preservationLimits:{createdAtIsNotCommitProof:true,verifiedTaskLinkIsNotIndependentWitnessProof:true,trainingEligibilityCertified:false},
-  physicalUtcBudgets:ledger,unresolvedStops:stops,providerCalls:0,databaseWrites:0,
-  parentLeadScreenOnly:true,signedBytesOrReviewVerified:false,childAdmissionOrPaidExecutionCertified:false};
+  physicalUtcBudgets:ledger,maintenanceRisk,unresolvedStops:stops,providerCalls:0,databaseWrites:0,
+  parentLeadScreenOnly:true,signedBytesOrReviewVerified:false,childAdmissionOrPaidExecutionCertified:false,
+  elapsedPrearmedNotProofOfHttpOrSpecificFailure:true,missingPrearmNotProofOfSchedulerCause:true};
 }
 const QUERY=`
 SELECT q.horizon,count(*)::int prepared,count(g.prearm_sha256)::int prearmed,count(a.reservation_sha256)::int reserved,count(b.population_query_id)::int bound,
  count(*) FILTER(WHERE a.reservation_sha256 IS NOT NULL AND b.population_query_id IS NULL)::int reserved_without_binding,
  count(*) FILTER(WHERE a.reservation_sha256 IS NULL AND q.state='STOPPED')::int stopped_unreserved,
  count(*) FILTER(WHERE a.reservation_sha256 IS NULL AND q.state<>'STOPPED' AND q.hard_latest_dispatch_utc<transaction_timestamp())::int elapsed_unreserved,
+ count(*) FILTER(WHERE a.reservation_sha256 IS NULL AND q.state<>'STOPPED' AND q.hard_latest_dispatch_utc<transaction_timestamp() AND g.prearm_sha256 IS NOT NULL)::int elapsed_prearmed_unreserved,
+ count(*) FILTER(WHERE a.reservation_sha256 IS NULL AND q.state<>'STOPPED' AND q.hard_latest_dispatch_utc<transaction_timestamp() AND g.prearm_sha256 IS NULL)::int elapsed_never_prearmed_unreserved,
+ count(*) FILTER(WHERE a.reservation_sha256 IS NULL AND q.state<>'STOPPED' AND q.planned_dispatch_utc>transaction_timestamp() AND g.prearm_sha256 IS NOT NULL)::int future_prearmed_unreserved,
  count(*) FILTER(WHERE a.reservation_sha256 IS NULL AND q.state<>'STOPPED' AND q.planned_dispatch_utc<=transaction_timestamp() AND q.hard_latest_dispatch_utc>=transaction_timestamp())::int open_unreserved,
  count(*) FILTER(WHERE a.reservation_sha256 IS NULL AND q.state<>'STOPPED' AND q.planned_dispatch_utc>transaction_timestamp())::int future_unreserved,
  count(*) FILTER(WHERE a.reservation_sha256 IS NULL AND b.population_query_id IS NULL AND g.prearm_sha256 IS NULL AND q.state='PREPARED' AND q.github_run_id='00000' AND q.planned_dispatch_utc BETWEEN transaction_timestamp()+interval '15 minutes' AND transaction_timestamp()+interval '90 minutes')::int parent_lead_screen,

@@ -723,13 +723,19 @@ export function summarizeP6PaidRouteConfiguration(env){
  const expected=env.P6_HEARTBEAT_COLLECTION_EXPECTED;
  const routes=Object.entries(P6_PAUSABLE_SOURCE_JOBS).map(([job,key])=>{
   const raw=env[key],configuration=raw==="false"?"EXPLICITLY_PAUSED":raw==="true"?"ENABLED_NOT_COLLECTION_PROOF":"UNKNOWN_NOT_COLLECTION_PROOF";
-  return {job,configuration,collectionVerified:false};
+  return {job,configuration,configurationVariable:key,
+   dispatchSuppressedByConfiguration:raw==="false"?true:raw==="true"?false:null,collectionVerified:false};
  });
  const status=routes.every(x=>x.configuration==="EXPLICITLY_PAUSED")?"BOTH_PAID_PARENTS_EXPLICITLY_PAUSED":
   routes.some(x=>x.configuration==="UNKNOWN_NOT_COLLECTION_PROOF")?"PAID_PARENT_CONFIGURATION_INCOMPLETE":
   routes.some(x=>x.configuration==="EXPLICITLY_PAUSED")?"ONE_PAID_PARENT_EXPLICITLY_PAUSED":
   expected!=="true"?"PAID_PARENTS_ENABLED_ARM_NOT_CONFIRMED":"PAID_PARENTS_ENABLED_COLLECTION_NOT_PROVED";
- return {status,collectionExpected:expected==="true",armExpectationKnown:expected==="true"||expected==="false",routes,collectionVerified:false};
+ const paused=routes.filter(x=>x.dispatchSuppressedByConfiguration===true).length;
+ const interruption=paused>0?(expected==="true"?"EXPECTED_COLLECTION_SUPPRESSED_BY_CONFIGURATION":"PAUSE_CONFIGURATION_OBSERVED_EXPECTATION_NOT_TRUE"):
+  routes.some(x=>x.dispatchSuppressedByConfiguration===null)?"CONFIGURATION_UNKNOWN":"NO_EXPLICIT_CONFIG_PAUSE_OBSERVED";
+ return {status,collectionExpected:expected==="true",armExpectationKnown:expected==="true"||expected==="false",routes,collectionVerified:false,
+  collectionInterruption:{status:interruption,pausedParentCount:paused,
+   configurationObservationOnly:true,changeActorOrReasonKnown:false,continuousHistoricalPauseProven:false,automaticResumeAuthorized:false}};
 }
 export async function reviewP6ActiveStandaloneNotifications(report,env,readGithub){
  const expected=env.P6_HEARTBEAT_COLLECTION_EXPECTED;

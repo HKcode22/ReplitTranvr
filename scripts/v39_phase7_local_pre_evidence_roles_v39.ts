@@ -192,7 +192,7 @@ async function serve(role:P7LocalPreRole){
      const v=q.standalone;
      if(!standalone||!v||!("page" in v)||!v.independent)return hold("STANDALONE_FINAL_REQUEST");
      const scope=await instructionContext.run(q.conditionalSourceProof,()=>conditionalScope.readExactSignedConditionalScope(q.permits[0]));
-     const publications=await a.issueStandaloneFinalPreReviews(scope,v.page,standaloneAuthority(),e,standalone,key(e[laneKey]),v.independent);
+     const publications=await a.issueStandaloneFinalPreReviews(scope,v.page,standaloneAuthority(),e,standalone,key(e[laneKey]),v.independent,q.permits.map(p=>p.flightInstanceId));
      return {wires:[],committedCount:0,standalone:{publications}};
     }
     if(q.op==="issue_conditional_later_review"){
@@ -240,7 +240,7 @@ async function serve(role:P7LocalPreRole){
      const c=await metaConnect();
      try{
       const independent=await a.issueStandaloneIndependentReviews({connect:metaConnect},scope,v.page,standaloneAuthority(),e,standalone,key(e[proofKey]),
-       {readerClient:c,scope:{privateT24CustodyApproved:true,existingPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",expectedSessionLogin:meta.login}});
+       {readerClient:c,scope:{privateT24CustodyApproved:true,existingPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",expectedSessionLogin:meta.login}},q.permits.map(p=>p.flightInstanceId));
       return {wires:[],committedCount:0,standalone:{independent}};
      }finally{c.release();}
     }

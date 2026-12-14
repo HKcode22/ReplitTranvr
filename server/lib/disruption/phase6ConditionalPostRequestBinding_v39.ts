@@ -1,8 +1,8 @@
 /** Exact private POST packet binding for one prospectively selected D1
  * group. It shares V0083 physical request identity and its no-replay ledger.
  * Conditional timing is never inferred from the native partition policy. */
-import {createHash,createPublicKey} from "node:crypto";
-import {verifyP5FuturePostReviewedFrame,type P5ReviewedFuturePostOneGet} from "./phase5V0083FuturePostOriginalDb_v39";
+import {createHash,createPublicKey,verify} from "node:crypto";
+import {verifyP5FuturePostReviewedFrame,verifyP5FuturePostPhysicalGeometry,type P5FuturePostPhysicalGeometry,type P5ReviewedFuturePostOneGet} from "./phase5V0083FuturePostOriginalDb_v39";
 import {assertP6ConditionalPreReceiptMatchesPermit,verifyP6ProspectiveConditionalPreReceipt,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust} from "./phase6ConditionalScheduleReceipts_v39";
 import {verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6PreReviewWire,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
 import {hashPhase7DurableCandidate as hash} from "./phase7DurableDerivedBundleCandidate_v39";
@@ -25,6 +25,122 @@ export function conditionalPhysicalPostRequestSha(p:Pick<P5ReviewedFuturePostOne
   providerContractSha256:p.reviewedProviderContractSha256,direction:"Departure",airportIcao:p.airportIcao,
   plannedSourceFromUtc:p.plannedSourceFromUtc,plannedSourceToUtc:p.plannedSourceToUtc,fromLocal:p.fromLocal,toLocal:p.toLocal,airportIanaTimezone:p.airportIanaTimezone,
   postDispatchEarliestUtc:p.postDispatchEarliestUtc,postDispatchHardLatestUtc:p.postDispatchHardLatestUtc}));
+}
+// I255/T252 prospective separation: the exact same physical no-replay
+// key can be projected without copying the PRE packet, receipt, member
+// identity, selected T, registry path or original source data. Request
+// geometry itself may be source-derived; this is NOT a retention-rights
+// determination, signed detached authorization or live reservation input.
+export type P6ConditionalPhysicalPostRouteProjection=P5FuturePostPhysicalGeometry&{
+ schema:"v39.phase6.conditional-physical-post-route-projection.v1";
+ manifestSha256:string;reviewedProviderContractSha256:string;requestSha256:string;
+};
+const physicalProjectionKeys=["schema","manifestSha256","reviewedProviderContractSha256","requestSha256",
+ "airportIcao","plannedSourceFromUtc","plannedSourceToUtc","fromLocal","toLocal","airportIanaTimezone",
+ "postDispatchEarliestUtc","postDispatchHardLatestUtc"];
+export function verifyP6ConditionalPhysicalPostRouteProjection(p:P6ConditionalPhysicalPostRouteProjection){
+ if(!p||Object.keys(p).sort().join("|")!==physicalProjectionKeys.slice().sort().join("|")||
+    p.schema!=="v39.phase6.conditional-physical-post-route-projection.v1"||
+    ![p.manifestSha256,p.reviewedProviderContractSha256,p.requestSha256].every(x=>typeof x==="string"&&H.test(x)))
+  return hold("PHYSICAL_ROUTE_PROJECTION_SCOPE");
+ const g=verifyP5FuturePostPhysicalGeometry(p);
+ if(conditionalPhysicalPostRequestSha(p)!==p.requestSha256)return hold("PHYSICAL_ROUTE_REQUEST_IDENTITY");
+ return Object.freeze({physicalGeometryVerified:true,physicalRequestIdentityVerified:true,
+  chargeDateUtc:g.chargeDateUtc,providerCalls:0,retentionRightsCertifiedHere:false,
+  detachedAuthorizationVerified:false,admissionAuthorized:false,phase6PaidGo:false});
+}
+export function projectP6ConditionalPhysicalPostRoute(p:P5ReviewedFuturePostOneGet):Readonly<P6ConditionalPhysicalPostRouteProjection>{
+ // The original producer must still pass the full science/rights frame
+ // shape and actual authenticated PRE route before producing this draft.
+ verifyP5FuturePostReviewedFrame(p);
+ const out:P6ConditionalPhysicalPostRouteProjection={schema:"v39.phase6.conditional-physical-post-route-projection.v1",
+  manifestSha256:p.manifestSha256,reviewedProviderContractSha256:p.reviewedProviderContractSha256,requestSha256:p.requestSha256,
+  airportIcao:p.airportIcao,plannedSourceFromUtc:p.plannedSourceFromUtc,plannedSourceToUtc:p.plannedSourceToUtc,
+  fromLocal:p.fromLocal,toLocal:p.toLocal,airportIanaTimezone:p.airportIanaTimezone,
+  postDispatchEarliestUtc:p.postDispatchEarliestUtc,postDispatchHardLatestUtc:p.postDispatchHardLatestUtc};
+ verifyP6ConditionalPhysicalPostRouteProjection(out);
+ return Object.freeze(out);
+}
+/** Prospective I255/T252 review format. This is a detached route review,
+ * NOT a signed release packet, a V0083 admission, a new production gate or
+ * permission to preserve source-derived geometry. The expected pins must
+ * come from the separately reviewed policy/rights authority, never from
+ * the wire itself. The existing full custody path remains unchanged.
+ */
+export type P6DetachedPhysicalPostReview={
+ schema:"v39.phase6.detached-physical-post-review.v1";
+ manifestSha256:string;reviewedCodeSha:string;requestSha256:string;
+ conditionalPolicySha256:string;reviewedSourceRightsSha256:string;
+ reviewedProviderPriceSha256:string;reviewedCategoryBudgetSha256:string;
+ detachedGeometryRightsReviewSha256:string;independentEligibilityReviewSha256:string;
+ reviewerFingerprintSha256:string;reviewedAtUtc:string;sourceAccessNotAfterUtc:string;
+ validUntilUtc:string;routeRetentionNotAfterUtc:string;
+};
+export type P6DetachedPhysicalPostReviewPins={
+ independentDetachedGeometryReviewApproved:true;
+ expectedManifestSha256:string;expectedReviewedCodeSha:string;expectedConditionalPolicySha256:string;
+ expectedSourceRightsSha256:string;expectedProviderPriceSha256:string;expectedCategoryBudgetSha256:string;
+ expectedDetachedGeometryRightsReviewSha256:string;expectedIndependentEligibilityReviewSha256:string;
+ expectedReviewerFingerprintSha256:string;expectedSourceAccessNotAfterUtc:string;
+ policyValidFromUtc:string;policyValidUntilUtc:string;maximumRouteRetentionNotAfterUtc:string;
+};
+const detachedKeys=["schema","manifestSha256","reviewedCodeSha","requestSha256","conditionalPolicySha256",
+ "reviewedSourceRightsSha256","reviewedProviderPriceSha256","reviewedCategoryBudgetSha256",
+ "detachedGeometryRightsReviewSha256","independentEligibilityReviewSha256","reviewerFingerprintSha256",
+ "reviewedAtUtc","sourceAccessNotAfterUtc","validUntilUtc","routeRetentionNotAfterUtc"] as const;
+const detachedDomain="HKcode22/ReplitTranvr:DETACHED_PHYSICAL_POST_REVIEW:v1\n";
+function exactDetachedObject(x:unknown,k:readonly string[]){
+ return !!x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join("|")===[...k].sort().join("|");
+}
+export function p6DetachedPhysicalPostReviewPreimage(r:P6DetachedPhysicalPostReview){
+ if(!exactDetachedObject(r,detachedKeys))return hold("DETACHED_REVIEW_SHAPE");
+ // Fixed field order: the same signed review survives ordinary JSON IPC.
+ return Buffer.from(detachedDomain+JSON.stringify(detachedKeys.map(k=>r[k])),"utf8");
+}
+export function verifyP6DetachedPhysicalPostReview(
+ route:P6ConditionalPhysicalPostRouteProjection,
+ wire:{review:P6DetachedPhysicalPostReview;signatureBase64:string},
+ pins:P6DetachedPhysicalPostReviewPins,reviewerPublicKeyPem:string,observedAtUtc:string){
+ const geometry=verifyP6ConditionalPhysicalPostRouteProjection(route),r=wire?.review;
+ if(!pins||pins.independentDetachedGeometryReviewApproved!==true||
+    !exactDetachedObject(wire,["review","signatureBase64"])||!exactDetachedObject(r,detachedKeys)||
+    r.schema!=="v39.phase6.detached-physical-post-review.v1"||
+    ![r.manifestSha256,r.requestSha256,r.conditionalPolicySha256,r.reviewedSourceRightsSha256,
+      r.reviewedProviderPriceSha256,r.reviewedCategoryBudgetSha256,r.detachedGeometryRightsReviewSha256,
+      r.independentEligibilityReviewSha256,r.reviewerFingerprintSha256].every(x=>typeof x==="string"&&H.test(x))||
+    typeof r.reviewedCodeSha!=="string"||!/^[a-f0-9]{40}$/.test(r.reviewedCodeSha)||
+    r.manifestSha256!==route.manifestSha256||r.manifestSha256!==pins.expectedManifestSha256||
+    r.requestSha256!==route.requestSha256||r.reviewedCodeSha!==pins.expectedReviewedCodeSha||
+    r.conditionalPolicySha256!==pins.expectedConditionalPolicySha256||r.reviewedSourceRightsSha256!==pins.expectedSourceRightsSha256||
+    r.reviewedProviderPriceSha256!==pins.expectedProviderPriceSha256||r.reviewedCategoryBudgetSha256!==pins.expectedCategoryBudgetSha256||
+    r.detachedGeometryRightsReviewSha256!==pins.expectedDetachedGeometryRightsReviewSha256||
+    r.independentEligibilityReviewSha256!==pins.expectedIndependentEligibilityReviewSha256||
+    r.reviewerFingerprintSha256!==pins.expectedReviewerFingerprintSha256||
+    r.sourceAccessNotAfterUtc!==pins.expectedSourceAccessNotAfterUtc)hold("DETACHED_REVIEW_SCOPE");
+ const now=at(observedAtUtc),reviewed=at(r.reviewedAtUtc),sourceEnd=at(r.sourceAccessNotAfterUtc),
+  valid=at(r.validUntilUtc),retention=at(r.routeRetentionNotAfterUtc),
+  effective=at(pins.policyValidFromUtc),policyEnd=at(pins.policyValidUntilUtc),
+  maximum=at(pins.maximumRouteRetentionNotAfterUtc),start=at(route.postDispatchEarliestUtc),end=at(route.postDispatchHardLatestUtc);
+ // The independent review must have occurred while the original evidence
+ // was still accessible and BEFORE the physical dispatch. The separate
+ // right must cover the complete unchanged dispatch window; no extension
+ // of the original evidence or of the independently pinned policy maximum.
+ if(effective>=policyEnd||reviewed<effective||reviewed>now||reviewed>=sourceEnd||
+    reviewed>=start||now> end||now>=valid||end>=valid||valid>policyEnd||
+    valid>retention||retention>maximum)hold("DETACHED_REVIEW_CLOCK_OR_RETENTION");
+ try{
+  const key=createPublicKey(reviewerPublicKeyPem),sig=Buffer.from(wire.signatureBase64,"base64");
+  if(key.asymmetricKeyType!=="ed25519"||sha(key.export({format:"der",type:"spki"}))!==pins.expectedReviewerFingerprintSha256||
+     typeof wire.signatureBase64!=="string"||sig.length!==64||sig.toString("base64")!==wire.signatureBase64||
+     !verify(null,p6DetachedPhysicalPostReviewPreimage(r),key,sig))hold("DETACHED_REVIEW_SIGNATURE");
+ }catch{return hold("DETACHED_REVIEW_SIGNATURE")}
+ // Return redacted proof disposition only. No original bytes or identity,
+ // no live clock attestation, no reservation key minting, no paid authority.
+ return Object.freeze({status:"DETACHED_PHYSICAL_POST_REVIEW_VERIFIED_NO_GO",
+  chargeDateUtc:geometry.chargeDateUtc,detachedAuthorizationVerified:true,
+  originalAccessWindowClosed:now>=sourceEnd,withinSignedDispatchWindow:now>=start&&now<=end,
+  originalRetentionExtended:false,actualDatabaseClockVerifiedHere:false,
+  productionRightsCommissionedHere:false,admissionAuthorized:false,providerCalls:0,databaseWrites:0,phase6PaidGo:false});
 }
 export function readP6ConditionalPostBinding(packet:any,trust:P6ConditionalScheduleReceiptTrust,now:string,runId:string){
  const b=packet?.conditionalPostSourceBinding as P6ConditionalPostSourceBinding;

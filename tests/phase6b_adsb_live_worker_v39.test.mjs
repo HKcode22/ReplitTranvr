@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {authenticateAdsbLiveScopeV39,admitAdsbProtectedWorkerV39,adsbLiveSqlPortV39,applyAdsbExpiryMarginV39,classifyAdsbAreaResultV39,verifyAdsbExpiryReadbackV39,verifyAdsbActorFunctionsV39} from "../scripts/v39_phase6_adsb_live_worker_v39.mjs";
-import {buildAdsbDisabledScopeRowV39,stageAdsbDisabledScopeOnceV39} from "../scripts/v39_phase6b_adsb_signed_scope_stage_owner.mjs";
+import {buildAdsbDisabledScopeRowV39,stageAdsbDisabledScopeOnceV39,checkedAdsbOwnerStageUrlV39} from "../scripts/v39_phase6b_adsb_signed_scope_stage_owner.mjs";
 const sha=x=>x.repeat(64),hash=b=>createHash("sha256").update(b).digest("hex"),now="2026-12-10T22:35:00.000Z";
 const key=generateKeyPairSync("ed25519"),pub=key.publicKey.export({type:"spki",format:"pem"});
 const scope={schema:"v39.phase6b.adsb.live-scope.v1",manifestSha256:sha("a"),fidsRightsReviewSha256:sha("b"),conditionalProtocolSha256:sha("c"),sourceRightsReviewSha256:sha("d"),retentionReviewSha256:sha("e"),validFromUtc:"2026-12-10T22:00:00.000Z",validUntilUtc:"2026-12-11T22:00:00.000Z",dailyMax:384,areas:[{airportIcao:"WSSS",areaId:"HUB",lat:1.36,lon:103.99,radiusNm:100}],apiMode:"KEYLESS",odblAndFidsUseRightsVerified:true,liveSourceAccessVerified:true,allowConditionalServiceCandidateTracking:true};
@@ -93,7 +93,7 @@ test("C008 staged scope core is read-only by default; disabled insert once, exac
   const reply=x=>({rows:[x]});
   const id=(pid,ro)=>({exact:true,primary:true,version:160000,readonly:ro,pid,tls:true,observed:now});
   const owner={connectionParameters:cp,query:async(sql,args)=>{
-   if(sql.startsWith("BEGIN")){readonly=sql.endsWith("READ ONLY");return {rows:[]};}
+   if(sql.startsWith("BEGIN")){readonly=sql.endsWith("READ ONLY");if(mode==="lost_begin")throw Error("HOLD_ADSB_DISABLED_SCOPE_STAGE_SYNTHETIC_BEGIN_ACK");return {rows:[]};}
    if(sql.startsWith("SET LOCAL")||sql.startsWith("LOCK TABLE"))return {rows:[]};
    if(sql.includes("pg_try_advisory"))return reply({ok:mode!=="lock"});
    if(sql.startsWith("SELECT current_database"))return reply({...id(mode==="samepid"?2:1,readonly),tls:mode!=="tls"});
@@ -116,7 +116,7 @@ test("C008 staged scope core is read-only by default; disabled insert once, exac
   }};
   return {owner,readback,env,calls};
  }
- for(const mode of ["verify","ok","ack_unknown","lost","readback_drift","return_drift","existing","manifest","stop","outstanding","lock","samepid","tls"]){
+ for(const mode of ["verify","ok","ack_unknown","lost","readback_drift","return_drift","existing","manifest","stop","outstanding","lock","samepid","tls","lost_begin"]){
   const x=fixture(mode),arg={owner:x.owner,readback:x.readback,env:x.env,apply:mode!=="verify"};
   if(mode==="verify")assert.equal((await stageAdsbDisabledScopeOnceV39({...arg,apply:undefined})).databaseWrites,0);
   else if(["ok","ack_unknown"].includes(mode)){
@@ -125,8 +125,36 @@ test("C008 staged scope core is read-only by default; disabled insert once, exac
   const committed=["ok","ack_unknown","lost","readback_drift"].includes(mode);
   assert.equal(x.calls.inserts,committed||mode==="return_drift"?1:0);
   assert.equal(x.calls.commits,committed?1:0);assert.equal(x.calls.readbacks,committed?1:0);
-  if(mode==="return_drift")assert.equal(x.calls.rollbacks,1);
+  if(mode==="return_drift"||mode==="lost_begin")assert.equal(x.calls.rollbacks,1);
  }
  const x=fixture();await assert.rejects(stageAdsbDisabledScopeOnceV39({owner:x.owner,readback:x.owner,env,apply:true}),/DISTINCT_OWNER_SESSIONS/);
  assert.equal(x.calls.inserts,0);
+});
+
+test("C008 local elapsed targets only continue after exact positive terminal ledger readback",()=>{
+ const before={status:"ADSB_RESERVED_TARGETS_ELAPSED_NO_GET_NO_REPLAY",publicGetAttempts:0,requestLedgerOutcome:"NO_GET",requestLedgerReadbackVerified:true,sharedBackoffCommitted:false};
+ const after={status:"ADSB_ALL_MATCHES_ELAPSED_NO_COMMIT_NO_REPLAY",publicGetAttempts:1,requestLedgerOutcome:"HTTP_RESPONSE",requestLedgerReadbackVerified:true,sharedBackoffCommitted:false,matched:2,expiredBeforeCommit:2};
+ for(const result of [before,after]){
+  assert.equal(classifyAdsbAreaResultV39(result),"CONTINUE");
+  for(const patch of [{requestLedgerReadbackVerified:false},{requestLedgerReadbackVerified:undefined},{requestLedgerOutcome:"TRANSPORT_UNKNOWN"},{publicGetAttempts:3},{sharedBackoffCommitted:undefined}])assert.equal(classifyAdsbAreaResultV39({...result,...patch}),"HOLD");
+ }
+ assert.equal(classifyAdsbAreaResultV39({...after,expiredBeforeCommit:1}),"HOLD");
+ assert.equal(classifyAdsbAreaResultV39({...after,candidateRowsVerified:1}),"HOLD");
+ for(const status of ["ADSB_RESERVED_SLOT_ELAPSED_OR_STOP_NO_REPLAY","ADSB_MATCH_EXPIRED_OR_STOP_NO_REPLAY","ADSB_COMMIT_UNKNOWN_NO_REPLAY"])assert.equal(classifyAdsbAreaResultV39({...before,status}),"HOLD");
+});
+
+test("C008/S023 disabled scope verifies approved ADHOC document without transport key, while collecting still requires it",()=>{
+ const e=envFor({...scope,apiMode:"ADHOC"});
+ assert.equal(buildAdsbDisabledScopeRowV39(e,now).enabled,false);
+ assert.throws(()=>authenticateAdsbLiveScopeV39(e,now));
+ assert.throws(()=>buildAdsbDisabledScopeRowV39({...e,P6_ADSB_SCOPE_SIGNATURE_BASE64:"bad"},now));
+ assert.throws(()=>buildAdsbDisabledScopeRowV39({...e,P6_ADSB_COLLECT_ENABLED:"true"},now));
+ assert.equal(authenticateAdsbLiveScopeV39({...e,P6_ADSB_LOL_API_KEY:"fixture-key-123"},now).apiMode,"ADHOC");
+});
+test("C008 owner stage URL pins direct verified TLS and rejects other endpoint, role or connection options",()=>{
+ const host="ep-fixture.us-west-2.aws.neon.tech",base="postgresql://neondb_owner:fixture@";
+ assert.equal(checkedAdsbOwnerStageUrlV39(base+host+"/neondb?sslmode=require").searchParams.get("sslmode"),"verify-full");
+ assert.equal(checkedAdsbOwnerStageUrlV39(base+host.replace("ep-fixture","ep-fixture-pooler")+"/neondb?sslmode=verify-full&channel_binding=require").hostname,host);
+ for(const x of [base+host+"/neondb?sslmode=disable",base+host+"/other?sslmode=require",base+host+"/neondb?sslmode=require&options=x",base+host+"/neondb?sslmode=require&sslmode=require",base+"example.com/neondb?sslmode=require",base.replace("neondb_owner","other")+host+"/neondb?sslmode=require",base+host+"/neondb?sslmode=require#fragment"])
+  assert.throws(()=>checkedAdsbOwnerStageUrlV39(x),/HOLD_ADSB_DISABLED_SCOPE_STAGE_/);
 });

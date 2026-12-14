@@ -19,6 +19,8 @@ const enabled=process.env.V39_P5_V0083_NONFIDS_REAL_PG16==="1";
 const suite=enabled?describe:describe.skip;
 const liveGuard=process.env.V39_P5_PHYSICAL_REST_GUARD_DISPOSABLE_PG16==="1";
 const guardSql="migrations/staged/V0104__phase5_physical_rest_live_authority_retention_guard_v39.sql";
+const detachedContext=process.env.V39_P5_DETACHED_CONTEXT_DISPOSABLE_PG16==="1";
+const detachedSql="migrations/staged/V0129__phase5_detached_post_context_reservation_v39.sql";
 
 const SHA=(c:string)=>c.repeat(64);
 const sha=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -68,6 +70,7 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    throw Error("REFUSED_NOT_DISPOSABLE_V0083_NONFIDS_CI");
   admin=new Pool({connectionString:URL,max:3});
   if(liveGuard)await admin.query(readFileSync(guardSql,"utf8"));
+  if(detachedContext){if(!liveGuard)throw Error("V0129_NEEDS_V0104");await admin.query(readFileSync(detachedSql,"utf8"));}
   const window=await readPhase5UtcFixtureWindow(async()=>new Date((await admin.query("SELECT clock_timestamp() at")).rows[0].at).getTime()),now=window.now;
   dayUtc=window.dayUtc;
   dispatch=new Date(window.earliest).toISOString();
@@ -296,6 +299,40 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
   )).rows[0];
   expect(role.current_role).toBe(group);expect(role.login).toBe(login);
   expect((await read()).attempts).toBe(0);
+ });
+ (detachedContext?it:it.skip)("V0129 binds immutable reviewed context and same two-unit V0083 token without granting live permissions",async()=>{
+  const c=await admin.connect(),name="clean.reserve_phase5_detached_post_once_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz)";
+  const req=requestDigest("OUTCOME_REST_UNIT_BUDGET","detached"),context=sha("synthetic-detached-reviewed-context"),before=await read();
+  const base=[manifest,req,run,rights,price,token(req,2),context,categoryReview,dispatch,latest];
+  const reserveDetached=(args:unknown[])=>c.query("SELECT clean.reserve_phase5_detached_post_once_v39($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) result",args);
+  try{
+   await c.query("BEGIN");
+   const acl=await c.query("SELECT has_function_privilege($1,$2,'EXECUTE') group_exec,has_function_privilege($3,$2,'EXECUTE') login_exec",[group,name,login]);
+   expect(acl.rows[0]).toEqual({group_exec:false,login_exec:false});
+   await c.query("GRANT EXECUTE ON FUNCTION "+name+" TO "+group);
+   await c.query("INSERT INTO clean.phase5_other_rest_reviewed_call_v39(request_sha256,manifest_sha256,rest_category,planned_charge_day_utc,earliest_dispatch_utc,hard_latest_dispatch_utc,github_run_id,rights_review_sha256,provider_price_sha256,reviewed_request_context_sha256,reviewed_category_budget_sha256,api_units_per_get) VALUES($1,$2,'OUTCOME_REST_UNIT_BUDGET',$3,$4,$5,$6,$7,$8,$9,$10,2)",[req,manifest,dayUtc,dispatch,latest,run,rights,price,context,categoryReview]);
+   await c.query("SET LOCAL ROLE "+group);
+   const reject=async(args:unknown[],message:string)=>{
+    await c.query("SAVEPOINT ci_refusal");
+    try{await expect(reserveDetached(args)).rejects.toThrow(message);}
+    finally{await c.query("ROLLBACK TO SAVEPOINT ci_refusal");await c.query("RELEASE SAVEPOINT ci_refusal");}
+   };
+   for(const [index,value] of [[6,SHA("0")],[7,SHA("0")],[8,new Date(Date.parse(dispatch)+1000).toISOString()],[3,SHA("0")],[4,SHA("0")]] as const){
+    const changed=[...base];changed[index]=value;
+    await reject(changed,"P5_DETACHED_POST_REVIEWED_CALL_CONTEXT_MISMATCH");
+   }
+   const nonOutcome=reqs.get("VALIDATION_UNIT_BUDGET")!;
+   await reject([manifest,nonOutcome,run,rights,price,token(nonOutcome,4),SHA("4"),categoryReview,dispatch,latest],"P5_DETACHED_POST_REVIEWED_CALL_CONTEXT_MISMATCH");
+   const r=await reserveDetached(base);expect(r.rows[0].result).toBeInstanceOf(Date);
+   await reject(base,"DUPLICATE_PHYSICAL_GET_NEVER_RETRY");
+   await c.query("RESET ROLE");
+   const res=await c.query("SELECT approved_api_units,request_sha256,reservation_sha256 FROM clean.phase5_other_rest_physical_reservation_v39 WHERE request_sha256=$1",[req]);
+   expect(res.rows).toEqual([{approved_api_units:2,request_sha256:req,reservation_sha256:token(req,2)}]);
+   const used=await c.query("SELECT physically_reserved_units n FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE manifest_sha256=$1 AND category='OUTCOME_REST_UNIT_BUDGET'",[manifest]);
+   expect(used.rows[0].n).toBe(2);
+  }finally{await c.query("ROLLBACK").catch(()=>{});c.release();}
+  expect(await read()).toEqual(before);
+  const after=await admin.query("SELECT has_function_privilege($1,$2,'EXECUTE') x",[group,name]);expect(after.rows[0].x).toBe(false);
  });
  it("rejects changed price, rights, signed reservation or synthetic unknown GET",async()=>{
   const q=reqs.get("VALIDATION_UNIT_BUDGET")!;

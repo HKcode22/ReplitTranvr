@@ -45,3 +45,50 @@ test("reviewed optional key goes only to exact provider, invalid key cannot rese
  const r=await runAdsbStudyRuntimeAreaV39({...f,apiKey:"test-key-123",fetchImpl:(u,o)=>{assert.equal(o.headers["x-api-key"],"test-key-123");seen++;return real(u,{...o,headers:{accept:"application/json"}});}},"HUB");assert.equal(seen,1);assert.equal(r.candidateRowsVerified,1);assert.ok(!JSON.stringify(r).includes("test-key-123"));
  const bad=fixture();const result=await runAdsbStudyRuntimeAreaV39({...bad,apiKey:"bad\nkey"},"HUB");assert.equal(result.publicGetAttempts,0);assert.equal(bad.calls.reserve,0);
 });
+
+test("C008/I244: actual normalizer and ledger retain one live peer from a two-match area response",async()=>{
+ const late="2026-12-10T06:35:01.000Z";
+ const peer={...row,flightInstanceId:"flight-456",populationQueryId:"query-456",
+  icao24Hex:"abc456",callsign:"OTHER",sourceExpiresAtUtc:late};
+ let clocks=0;
+ const verified=[];
+ const f=fixture(200,{custody:{
+  readScopedOriginalRoster:async()=>[row,peer],
+  clockUtc:async()=>++clocks<6?now:late,
+  verifyScopedCommit:async(k,receipt,count)=>{verified.push(count);return true;}
+ }});
+ const r=await runAdsbStudyRuntimeAreaV39(f,"HUB");
+ assert.equal(r.status,"ADSB_CANDIDATE_COMMIT_READBACK_VERIFIED");
+ assert.equal(r.matched,2);assert.equal(r.expiredBeforeCommit,1);
+ assert.equal(r.candidateRowsVerified,1);assert.deepEqual(verified,[1]);
+ assert.equal(r.requestLedgerReadbackVerified,true);
+ assert.equal(f.calls.reserve,1);assert.equal(f.calls.get,1);assert.equal(f.calls.commit,1);
+ assert.deepEqual(f.calls.finish,[{status:"HTTP_RESPONSE",retry:null}]);
+ assert.equal(r.actualEtaCertified,false);assert.equal(r.physicalOutcomeCertified,false);
+});
+
+// The reservation still consumes its original request slot; no replay or
+// free extra quota. Another area can independently admit its own request.
+test("C008: targets elapsed locally after positive admission, exact terminal ledger required",async()=>{
+ const late="2026-12-10T06:35:01.000Z";
+ for(const mode of ["before_get","after_get","stop","slot","unknown_finish"]){
+  let clocks=0,checks=0;
+  const target={...row,sourceExpiresAtUtc:late};
+  const f=fixture(200,{custody:{readScopedOriginalRoster:async()=>[target],
+   clockUtc:async()=>{const n=++clocks;
+    if(mode==="slot"&&n>=3)return "2026-12-10T06:45:00.000Z";
+    return n>=(mode==="after_get"?6:3)?late:now;},
+   verifyStillAdmitted:async()=>{checks++;return mode!=="stop";}
+  },ledger:{...(mode==="unknown_finish"?{finishOnce:async()=>false}:{})}});
+  const r=await runAdsbStudyRuntimeAreaV39(f,"HUB");
+  if(mode==="before_get")assert.equal(r.status,"ADSB_RESERVED_TARGETS_ELAPSED_NO_GET_NO_REPLAY");
+  if(mode==="after_get")assert.equal(r.status,"ADSB_ALL_MATCHES_ELAPSED_NO_COMMIT_NO_REPLAY");
+  if(mode==="slot"||mode==="stop")assert.equal(r.status,"ADSB_RESERVED_SLOT_ELAPSED_OR_STOP_NO_REPLAY");
+  if(mode==="unknown_finish")assert.equal(r.status,"ADSB_REQUEST_LEDGER_FINISH_UNKNOWN_NO_REPLAY");
+  assert.equal(f.calls.reserve,1);assert.equal(f.calls.commit,0);
+  assert.equal(f.calls.get,mode==="after_get"?1:0);
+  if(mode!=="unknown_finish")assert.equal(r.requestLedgerReadbackVerified,true);
+  if(mode==="before_get")assert.deepEqual(f.calls.finish,[{status:"NO_GET",retry:null}]);
+  if(mode==="after_get"){assert.equal(r.matched,1);assert.equal(r.expiredBeforeCommit,1);assert.deepEqual(f.calls.finish,[{status:"HTTP_RESPONSE",retry:null}]);}
+ }
+});

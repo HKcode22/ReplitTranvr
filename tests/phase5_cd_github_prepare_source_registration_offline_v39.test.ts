@@ -181,11 +181,14 @@ describe("Phase5 C+D one GH-only PREPARE FIDS original → V0091 queue admission
    }
    const cutoff=Date.parse(selected)-(horizon==="T-6h"?21600000:5400000),calls:{sql:string;args:unknown[]|undefined}[]=[];
    const got=await executeP6PrivateEnrollmentBatch({query:async(sql,args)=>{
-    if(sql.startsWith("SELECT clock"))return {rows:[{now:new Date("2035-11-25T05:55:00.000Z")}],rowCount:1};
-    calls.push({sql,args});return {rows:[{task_id:"42",newly_registered:true}],rowCount:1};
+    calls.push({sql,args});return {rows:[{now:new Date("2035-11-25T05:55:00.000Z"),registration:[{task_id:"42",newly_registered:true}]}],rowCount:1};
    }},[{entry:{packetSha256:hash,permit:p} as any,cutoff}]);
    expect(got.newlyRegistered).toBe(1);expect(calls).toHaveLength(1);
-   expect(calls[0]).toEqual({sql:makeP5CdReviewedSourceRegistrationCall(p,hash,"ENSURE").sql,args:makeP5CdReviewedSourceRegistrationCall(p,hash,"ENSURE").args});
+   const exact=makeP5CdReviewedSourceRegistrationCall(p,hash,"ENSURE");
+   expect(calls[0].sql).toContain("FROM ("+exact.sql+") r");
+   expect(calls[0].sql).toContain("CASE WHEN ($12::timestamptz IS NULL OR now >= $12::timestamptz)");
+   expect(calls[0].sql).toContain("now < $13::timestamptz - interval '2 seconds'");
+   expect(calls[0].args).toEqual([...exact.args,null,new Date(cutoff).toISOString()]);
   }
  });
  it("keeps T24 source registration SHA distinct from concurrent T6/T90 roster",()=>{

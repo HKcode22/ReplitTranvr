@@ -8,6 +8,8 @@ on:
       - 'migrations/staged/V0083__phase5_nonfids_five_category_physical_rest_reservation_v39.sql'
       - 'tests/phase5_v0083_five_other_rest_atomic_pg16_v39.test.ts'
       - 'migrations/staged/V0104__phase5_physical_rest_live_authority_retention_guard_v39.sql'
+      - 'migrations/staged/V0129__phase5_detached_post_context_reservation_v39.sql'
+      - 'server/lib/disruption/phase5V0083FuturePostOriginalDb_v39.ts'
       - '.github/workflows/phase5-v0083-five-rest-category-atomic-pg16-no-provider.yml'
       - 'server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs'
       - 'scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs'
@@ -31,6 +33,7 @@ env:
   V39_P5_SOURCE_OWNER_APPROVED: '0'
   V39_P5_V0083_NONFIDS_REAL_PG16: '1'
   V39_P5_PHYSICAL_REST_GUARD_DISPOSABLE_PG16: '1'
+  V39_P5_DETACHED_CONTEXT_DISPOSABLE_PG16: '1'
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable'
   V39_DATABASE_RUNTIME_URL: 'postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable'
 jobs:

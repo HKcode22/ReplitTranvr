@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths:
       - 'scripts/v39_phase6_private_epoch_retention_owner_v39.mjs'
+      - 'scripts/v39_phase6_closed_epoch_retirement_v39.mjs'
+      - 'tests/phase6_closed_epoch_retirement_v39.test.mjs'
+      - 'scripts/v39_phase5b_conditional_review_timing_preview_v39.mjs'
+      - 'tests/phase5b_conditional_review_timing_preview_v39.test.mjs'
+      - 'tests/phase6_conditional_schedule_producer_integration_v39.test.ts'
       - 'migrations/staged/V0101__phase6_private_t24_packet_and_witness_transport_inert_v39.sql'
       - 'scripts/v39_phase6_v0101_owner_schema_once_v39.mjs'
       - 'server/lib/disruption/phase6PrivateT24WitnessReceiptTransport_v39.mjs'
@@ -51,13 +56,13 @@ env:
 jobs:
   signed-day-epoch-offline:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Real Ed25519 signature and no-provider simulated PG index transaction
@@ -73,6 +78,9 @@ jobs:
           node --check server/lib/disruption/phase6DayEpochFullRegistryReadOnce_v39.mjs
           node --check server/lib/disruption/phase6DayEpochOriginalSemanticHandoff_v39.mjs
           npx --no-install vitest run tests/phase6_day_epoch_signed_index_once_v39.test.ts tests/phase6_day_epoch_original_semantic_handoff_v39.test.ts
+          npx --no-install vitest run tests/phase6_conditional_schedule_producer_v39.test.ts tests/phase6_conditional_schedule_producer_integration_v39.test.ts tests/phase6_standalone_t6_post_producer_v39.test.ts tests/phase5_conditional_bound_source_review_v39.test.ts
+          node --check scripts/v39_phase6_private_epoch_retention_owner_v39.mjs
+          node --test tests/phase5b_retention_recovery_owner_v39.test.mjs tests/phase6_closed_epoch_retirement_v39.test.mjs tests/phase5b_conditional_review_timing_preview_v39.test.mjs
           echo 'P6_DAY_EPOCH_ED25519_SHA_PG_ACL_OFFLINE_NO_PAID_GO_PASS' >> "$GITHUB_STEP_SUMMARY"
 
   real-restricted-postgres16-signed-day-index:

@@ -19,7 +19,7 @@ import {postSocketPaths,openP7LocalConditionalPostTransport,listenP7PostRole,cal
 import {requirePhase7PostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import {assertP6ConditionalCommittedRecoveryScope,assertP6ConditionalReadinessClock,preflightP7ConditionalBundleStore,openP6ConditionalPostReadResources,conditionalRestrictedReaderUrl} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {withP6DayEpochReadSnapshot} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
-import {publishP6OneConditionalPost,buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
+import {publishP6OneConditionalPost,buildP6ConditionalPostPacket,P6ConditionalPostPlanningUnavailable} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {phase6StandaloneT6PostFixture} from "./fixtures/phase6_standalone_t6_post_fixture_v39";
 import {p6ReviewedPolicyMatchesRuntime,P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6ReviewedRuntimeCode_v39.mjs";
 import {privateP6StandaloneT6PreReviewEnvelope} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
@@ -253,14 +253,16 @@ describe("actual-source cleanup acknowledgement",()=>{
   expect(queries.filter(q=>q==="ROLLBACK")).toHaveLength(1);expect(release).toHaveBeenCalledExactlyOnceWith(["lost-cleanup","lost-both"].includes(mode));
  });
 
- it.each(["prearm","settlement","at-target","too-early","hard-latest","backward","wall-time","role-drift","invalid-clock","lost-begin","lost-rollback","sleep-error","invalid-scope"])("T211 bounded source clock %s retains one session and short independent transactions",async mode=>{
+ it.each(["prearm","settlement","at-target","too-early","hard-latest","backward","wall-time","runner-backward","runner-invalid","zero-wait","zero-wait-at-target","role-drift","invalid-clock","lost-begin","lost-rollback","sleep-error","invalid-scope"])("T211 bounded source clock %s retains one session and short independent transactions",async mode=>{
   const base=Date.parse("2035-11-25T13:55:00.000Z"),iso=(n:number)=>new Date(n).toISOString();
   const bounds:{targetUtc:string;hardLatestUtc?:string;maxAheadMs:number;maxElapsedMs:number}={targetUtc:iso(base+10000),
    maxAheadMs:600000,maxElapsedMs:660000,...(mode==="settlement"?{maxAheadMs:300000,maxElapsedMs:360000}:{hardLatestUtc:iso(base+15000)})};
   if(mode==="invalid-scope")bounds.targetUtc="bad";
   if(mode==="too-early"){bounds.targetUtc=iso(base+600001);bounds.hardLatestUtc=iso(base+700000);}
   if(mode==="wall-time")bounds.maxElapsedMs=1;
+  if(mode==="zero-wait"||mode==="zero-wait-at-target")bounds.maxElapsedMs=0;
   let connects=0,poll=0,wall=0,txn=false,rollbacks=0;
+  const sleeps:number[]=[];
   const queries:string[]=[],release=vi.fn(),pool={connect:async()=>{connects++;return {release,query:async(q:string)=>{
    queries.push(q);
    if(q.startsWith("BEGIN")){expect(txn).toBe(false);txn=true;if(mode==="lost-begin"&&poll===1)throw Error("LOST_BEGIN");return {rows:[]};}
@@ -268,19 +270,23 @@ describe("actual-source cleanup acknowledgement",()=>{
    expect(txn).toBe(true);
    if(q.startsWith("SET LOCAL"))return {rows:[]};
    expect(q).toMatch(/^SELECT current_user/);
-   const n=mode==="at-target"?base+10000:mode==="hard-latest"?base+15000:mode==="backward"&&poll===1?base-1:base+5000*poll;poll++;
+   const n=mode==="at-target"||mode==="zero-wait-at-target"?base+10000:mode==="hard-latest"?base+15000:mode==="backward"&&poll===1?base-1:base+5000*poll;poll++;
    return {rows:[{actor:mode==="role-drift"&&poll===2?"wrong":"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",ver:160011,replica:false,at:new Date(mode==="invalid-clock"?NaN:n)}]};
   }}}};
-  const operation=waitP7RestrictedSourceClockUntil(pool,bounds,()=>{throw Error("BOUND")},{now:()=>wall,sleep:async ms=>{
+  const operation=waitP7RestrictedSourceClockUntil(pool,bounds,()=>{throw Error("BOUND")},{now:()=>mode==="runner-backward"&&poll>=2?-1:mode==="runner-invalid"&&poll>=2?NaN:wall,sleep:async ms=>{
    expect(txn).toBe(false);expect(ms).toBeGreaterThan(0);expect(ms).toBeLessThanOrEqual(5000);
+   sleeps.push(ms);
    if(mode==="sleep-error")throw Error("SLEEP");wall+=ms;
   }});
-  const errors:Record<string,string>={"too-early":"BOUND","hard-latest":"BOUND","backward":"BOUND","wall-time":"BOUND","role-drift":"RESTRICTED_REAL_CLOCK","invalid-clock":"RESTRICTED_REAL_CLOCK","lost-begin":"LOST_BEGIN","lost-rollback":"CLEANUP_UNACKNOWLEDGED","sleep-error":"SLEEP","invalid-scope":"BOUND"};
+  const errors:Record<string,string>={"too-early":"BOUND","hard-latest":"BOUND","backward":"BOUND","wall-time":"BOUND","runner-backward":"BOUND","runner-invalid":"BOUND","zero-wait":"BOUND","role-drift":"RESTRICTED_REAL_CLOCK","invalid-clock":"RESTRICTED_REAL_CLOCK","lost-begin":"LOST_BEGIN","lost-rollback":"CLEANUP_UNACKNOWLEDGED","sleep-error":"SLEEP","invalid-scope":"BOUND"};
   if(errors[mode])await expect(operation).rejects.toThrow(errors[mode]);else await expect(operation).resolves.toBe(iso(base+10000));
   expect(connects).toBe(mode==="invalid-scope"?0:1);
   if(mode==="invalid-scope")expect(release).not.toHaveBeenCalled();else expect(release).toHaveBeenCalledExactlyOnceWith(mode==="lost-rollback");
   expect(txn).toBe(false);expect(rollbacks).toBe(queries.filter(q=>q.startsWith("BEGIN")).length);
   if(["prearm","settlement"].includes(mode)){expect(poll).toBe(3);expect(queries).toHaveLength(12);}
+  if(mode==="wall-time")expect(sleeps).toEqual([1]);
+  if(mode==="zero-wait"||mode==="zero-wait-at-target")expect(sleeps).toEqual([]);
+  if(mode==="runner-backward"||mode==="runner-invalid"){expect(poll).toBe(2);expect(sleeps).toEqual([5000]);}
  });
  it("prospective PRE source review never returns a brand after lost BEGIN plus rollback acknowledgement",async()=>{
   const q:string[]=[],release=vi.fn(),pool={connect:async()=>({release,query:async(s:string)=>{q.push(s);throw Error("synthetic transaction acknowledgement lost")}})};
@@ -391,7 +397,7 @@ describe("authenticated zero-eligible publication",()=>{
   publication.page.observedDbClockUtc="2035-11-25T13:43:00.000Z";
   publication.current.index.redactedSummary.observedDbClockUtc="2035-11-25T13:43:01.000Z";
   x.reader.query.mockImplementation(async(sql:string,args?:string[])=>{
-   if(sql.startsWith("SELECT kind,run_day_index")){expect(args).toEqual(["witnessed.json"]);throw Error("SYNTHETIC_LATER_PROSPECTIVE_PEER");}
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED")){expect(args).toEqual(["witnessed.json"]);throw Error("SYNTHETIC_LATER_PROSPECTIVE_PEER");}
    return {rowCount:0,rows:[]};
   });
   publication.clock="2035-11-25T13:43:01.000Z";
@@ -437,26 +443,31 @@ describe("authenticated zero-eligible publication",()=>{
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
   expect(x.publisher.query).not.toHaveBeenCalled();expect(review).toHaveBeenCalledTimes(1);
  }finally{publication.active=false}});
- it("F042: exact retained PRE lifetime excludes an impossible witnessed anchor without blocking a viable peer",async()=>{const x=f();try{
+ it.each(["short lifetime","expired"])("F042: exact PRE %s excludes an impossible witnessed anchor without blocking a viable peer",async mode=>{const x=f();try{
   const {standalone,witnessed}=mixed(x);
   (standalone as any).expectedT24ReceiptSha256=sha("earlier witness");
   publication.clock="2035-11-25T05:07:00.000Z";
-  const firstExpiry=new Date("2035-11-25T14:02:00.000Z");
+  const firstExpiry=new Date(mode==="expired"?"2035-11-25T05:07:00.000Z":"2035-11-25T14:02:00.000Z");
   x.input.trust={reviewedCodeSha:"a".repeat(40),manifestSha256:sha("manifest"),rightsSha256:sha("rights")};
   const firstRow={kind:"LATER_PRE_PACKET",run_day_index:5,content_sha256:standalone.expectedPacketSha256,
    reviewed_code_sha:x.input.trust.reviewedCodeSha,manifest_sha256:x.input.trust.manifestSha256,rights_sha256:x.input.trust.rightsSha256,
-   payload_bytes:Buffer.from("standalone PRE"),retention_not_after_utc:firstExpiry,committed_at_utc:new Date("2035-11-25T05:05:00.000Z")};
+   payload_bytes:mode==="expired"?null:Buffer.from("standalone PRE"),retention_not_after_utc:firstExpiry,committed_at_utc:new Date("2035-11-25T05:05:00.000Z"),
+   packet_read_at:new Date(publication.clock!),payload_read_allowed:mode!=="expired"};
   const readPaths:string[]=[];
   x.reader.query.mockImplementation(async(sql:string,args?:string[])=>{
-   if(sql.startsWith("SELECT kind,run_day_index")){
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED")){
+    expect(sql).toContain("CASE WHEN p.retention_not_after_utc>read_clock.at THEN p.payload_bytes ELSE NULL END");
     readPaths.push(args![0]);
     if(args![0]==="witnessed.json")throw Error("SYNTHETIC_VIABLE_EXACT_PACKET_PEER");
-    return {rowCount:1,rows:[firstRow]};
+    // PostgreSQL returns fresh payload bytes on each independent SELECT.
+    // A previous rejected read may have cleared its own returned buffer.
+    return {rowCount:1,rows:[{...firstRow,payload_bytes:firstRow.payload_bytes===null?null:Buffer.from(firstRow.payload_bytes)}]};
    }
    return {rowCount:0,rows:[]};
   });
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_VIABLE_EXACT_PACKET_PEER");
   expect(readPaths).toEqual(["standalone.json","witnessed.json"]);expect(publication.read).toHaveBeenCalledTimes(1);
+  expect(publication.current.index.getFrozen).toHaveBeenCalledTimes(1);
   expect(x.publisher.query).not.toHaveBeenCalled();
   expect(x.reader.query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(2);
   x.input.prePacketSha256=standalone.expectedPacketSha256;readPaths.length=0;
@@ -466,6 +477,62 @@ describe("authenticated zero-eligible publication",()=>{
   firstRow.content_sha256=sha("wrong custody");
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("ACTUAL_RETAINED_PRE_PACKET");
   expect(readPaths).toEqual(["standalone.json"]);expect(x.publisher.query).not.toHaveBeenCalled();
+  // A later candidate with ambiguous signed membership remains a HOLD,
+  // even after the earlier candidate is positively excluded.
+  firstRow.content_sha256=standalone.expectedPacketSha256;readPaths.length=0;
+  const index=publication.current.index,original=index.getFrozen.mock.results[0].value as Buffer;
+  const parsed=JSON.parse(original.toString("utf8"));
+  const duplicate=Buffer.from(JSON.stringify({entries:[...parsed.entries,parsed.entries[1]]}));
+  index.getFrozen.mockReset().mockReturnValue(duplicate);
+  index.privateParsedIndex.entries[0].fileSha256=sha(duplicate);
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("EXACT_SIGNED_PRE_ENTRY");
+  expect(readPaths).toEqual(["standalone.json"]);expect(index.getFrozen).toHaveBeenCalledTimes(1);
+  expect(x.publisher.query).not.toHaveBeenCalled();
+  // Authenticate every LATER_PRE registry, including an unrelated one.
+  readPaths.length=0;index.getFrozen.mockReset().mockReturnValueOnce(duplicate).mockReturnValueOnce(Buffer.from("tampered"));
+  index.privateParsedIndex.entries.push({lane:"LATER_PRE",runDayIndex:5,filePath:"other-registry.json",fileSha256:sha("expected unrelated registry")});
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SIGNED_PRE_REGISTRY_BYTES");
+  expect(readPaths).toEqual([]);expect(index.getFrozen).toHaveBeenCalledTimes(2);
+  expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false;publication.clock=null}});
+ it.each(["later viable peer","regressed second clock"])("F042/F033 W068/H068 W076/H076: re-screens peers at completed exact read clock (%s)",async mode=>{const x=f();try{
+  const {standalone,witnessed}=mixed(x);
+  (standalone as any).expectedT24ReceiptSha256=sha("first witness");
+  const elapsed={flightInstanceId:"leg:g5a:"+sha("elapsed peer"),expectedPacketSha256:sha("elapsed peer PRE"),expectedSelectedTNativeUtc:"2035-11-25T12:00:00.500Z",expectedT24ReceiptSha256:sha("elapsed witness")};
+  const candidates=[standalone,elapsed,witnessed],paths=["standalone.json","elapsed.json","witnessed.json"];
+  Object.assign(publication.page,{eligibleCount:3,totalCandidateCount:3,pageCandidateCount:3,privateCandidates:candidates,privateDecisions:candidates.map(p=>planningDecision(p)),observedDbClockUtc:"2035-11-25T13:42:59.000Z"});
+  publication.current.index.redactedSummary.observedDbClockUtc="2035-11-25T13:42:59.000Z";
+  const registry=Buffer.from(JSON.stringify({entries:candidates.map((p,i)=>({expectedQueryDigestSha256:x.input.sourceQuerySha256,expectedHorizon:"T-6h",expectedPacketSha256:p.expectedPacketSha256,filePath:paths[i]}))}));
+  publication.current.index.privateParsedIndex.entries[0].fileSha256=sha(registry);
+  publication.current.index.getFrozen=vi.fn(()=>registry);
+  x.input.trust={reviewedCodeSha:"a".repeat(40),manifestSha256:sha("manifest"),rightsSha256:sha("rights")};
+  const readAt="2035-11-25T13:43:01.000Z";publication.clock=readAt;
+  const reads:string[]=[],first=Buffer.from("standalone PRE");
+  x.reader.query.mockImplementation(async(sql:string,args?:string[])=>{
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED")){
+    reads.push(args![0]);
+    if(args![0]==="elapsed.json")throw Error("ELAPSED_PEER_MUST_NOT_BE_READ");
+    if(args![0]==="witnessed.json"&&mode==="later viable peer")throw Error("SYNTHETIC_LATER_LIVE_PEER");
+    const isFirst=args![0]==="standalone.json",clock=isFirst?readAt:"2035-11-25T13:43:00.000Z";
+    if(!isFirst)publication.clock=clock;
+    return {rowCount:1,rows:[{kind:"LATER_PRE_PACKET",run_day_index:5,content_sha256:isFirst?standalone.expectedPacketSha256:witnessed.expectedPacketSha256,
+     reviewed_code_sha:x.input.trust.reviewedCodeSha,manifest_sha256:x.input.trust.manifestSha256,rights_sha256:x.input.trust.rightsSha256,
+     payload_bytes:isFirst?first:Buffer.from("witnessed PRE"),retention_not_after_utc:new Date("2035-11-25T23:00:00.000Z"),
+     committed_at_utc:new Date("2035-11-25T05:05:00.000Z"),packet_read_at:new Date(clock),payload_read_allowed:true}]};
+   }
+   return {rowCount:0,rows:[]};
+  });
+  // A regression across the packet read itself must remain a hard HOLD.
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow(mode==="later viable peer"?"SYNTHETIC_LATER_LIVE_PEER":"ACTUAL_RETAINED_PRE_PACKET");
+  expect(reads).toEqual(["standalone.json","witnessed.json"]);expect(first.every(b=>b===0)).toBe(true);
+  expect(x.resources.preflight).toHaveBeenCalledTimes(2);expect(x.publisher.query).not.toHaveBeenCalled();
+  if(mode==="later viable peer"){
+   reads.length=0;publication.clock=readAt;x.input.prePacketSha256=standalone.expectedPacketSha256;
+   // The previous buffer was intentionally cleared; return fresh exact bytes.
+   first.write("standalone PRE");
+   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW");
+   expect(reads).toEqual(["standalone.json"]);expect(x.publisher.query).not.toHaveBeenCalled();
+  }
  }finally{publication.active=false;publication.clock=null}});
  it("F042: conditional planning refuses absent authenticated existing-route maximum",async()=>{const x=f();try{
   mixed(x);delete publication.page.privateDayIndexExistingHardLatestUtc;
@@ -506,7 +573,7 @@ describe("authenticated zero-eligible publication",()=>{
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("synthetic setup acknowledgement lost");
   expect(x.reader.query.mock.calls.filter(([sql])=>String(sql).startsWith("SET LOCAL")).map(([sql])=>sql)).toEqual(["SET LOCAL statement_timeout='12000ms'"]);
   expect(x.reader.query.mock.calls.filter(([sql])=>sql==="ROLLBACK")).toHaveLength(1);
-  expect(x.reader.query.mock.calls.some(([sql])=>String(sql).includes("SELECT kind,run_day_index"))).toBe(false);
+  expect(x.reader.query.mock.calls.some(([sql])=>String(sql).includes("WITH read_clock AS MATERIALIZED"))).toBe(false);
   expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false}});
  function signedStandalone(x:ReturnType<typeof f>){
@@ -525,7 +592,7 @@ describe("authenticated zero-eligible publication",()=>{
   publication.current.index.privateParsedIndex.entries=[{lane:"LATER_PRE",runDayIndex:o.runDayIndex,filePath:"registry.json",fileSha256:sha(registry)}];
   publication.current.index.getFrozen=vi.fn(()=>registry);
   x.reader.query.mockImplementation(async(sql:string,params?:string[])=>{
-   if(sql.startsWith("SELECT kind,run_day_index")){
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED")){
     expect(params).toEqual(["reviewed.json"]);throw Error("SYNTHETIC_REVIEWED_TASK_READ_BOUNDARY");
    }
    return {rowCount:0,rows:[]};
@@ -539,6 +606,21 @@ describe("authenticated zero-eligible publication",()=>{
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("SYNTHETIC_REVIEWED_TASK_READ_BOUNDARY");
   expect(x.resources.preflightStandalone).toHaveBeenCalledTimes(1);expect(x.input.readStandaloneReview).toHaveBeenCalledTimes(1);expect(x.input.readStandaloneReview).toHaveBeenCalledWith([peer.expectedPacketSha256,reviewed.expectedPacketSha256]);
   expect(x.resources.preflight).not.toHaveBeenCalled();expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.active=false;publication.clock=null}});
+ it("F042: standalone-only automatic planning excludes unapproved witnessed custody without downgrading explicit failure",async()=>{const x=f();try{
+  const {witnessed}=mixed(x);
+  Object.assign(publication.page,{eligibleCount:1,totalCandidateCount:1,pageCandidateCount:1,privateCandidates:[witnessed],privateDecisions:[planningDecision(witnessed)]});
+  x.resources.compiled.witnessedT24CustodyApproved=false;
+  x.resources.preflight.mockRejectedValue(Error("WITNESSED_T24_CUSTODY_NOT_APPROVED"));
+  const optional=vi.fn(()=>{throw Error("UNUSED_STANDALONE_REVIEW")});x.input.readStandaloneReview=optional;
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toBeInstanceOf(P6ConditionalPostPlanningUnavailable);
+  expect(x.resources.preflight).not.toHaveBeenCalled();expect(x.resources.preflightStandalone).not.toHaveBeenCalled();
+  expect(publication.read).not.toHaveBeenCalled();expect(optional).not.toHaveBeenCalled();expect(x.publisher.query).not.toHaveBeenCalled();
+  x.input.prePacketSha256=witnessed.expectedPacketSha256;
+  const e=await publishP6OneConditionalPost(x.input).catch(e=>e);
+  expect(e).toBeInstanceOf(Error);expect(e).not.toBeInstanceOf(P6ConditionalPostPlanningUnavailable);
+  expect(e.message).toBe("WITNESSED_T24_CUSTODY_NOT_APPROVED");expect(x.resources.preflight).toHaveBeenCalledTimes(1);
+  expect(publication.read).not.toHaveBeenCalled();expect(x.publisher.query).not.toHaveBeenCalled();
  }finally{publication.active=false;publication.clock=null}});
  it("S012/T224 preserves explicit standalone selection and refuses a signed review for a different peer before reading PRE",async()=>{const x=f();try{
   const {peer,reviewed}=signedStandalone(x);x.input.prePacketSha256=peer.expectedPacketSha256;
@@ -612,12 +694,65 @@ describe("authenticated zero-eligible publication",()=>{
   publication.page=null; // recovery must not even read the candidate page
   x.reader.query.mockImplementation(async(sql:string)=>{
    if(sql.startsWith("SELECT content_sha256"))return {rowCount:1,rows:[{content_sha256:review.contentSha256}]};
-   if(sql.startsWith("SELECT kind,run_day_index"))return {rowCount:1,rows:[{kind:"LATER_PRE_PACKET",run_day_index:o.runDayIndex,content_sha256:v.stage14TaskPacketSha256,
-    reviewed_code_sha:v.p.reviewedCodeSha,manifest_sha256:o.manifestSha256,rights_sha256:o.rightsSha256,retention_not_after_utc:new Date(expiry),committed_at_utc:new Date("2035-11-25T05:45:00.000Z"),payload_bytes:v.prePacketBytes}]};
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED"))return {rowCount:1,rows:[{kind:"LATER_PRE_PACKET",run_day_index:o.runDayIndex,content_sha256:v.stage14TaskPacketSha256,
+    reviewed_code_sha:v.p.reviewedCodeSha,manifest_sha256:o.manifestSha256,rights_sha256:o.rightsSha256,retention_not_after_utc:new Date(expiry),committed_at_utc:new Date("2035-11-25T05:45:00.000Z"),packet_read_at:new Date(now),payload_read_allowed:true,payload_bytes:v.prePacketBytes}]};
    return {rowCount:0,rows:[]};
   });
-  return {retained,after,hit,signed,v};
+  return {retained,after,hit,signed,v,page,actual,current,source,later,sourceBytes};
  }
+ it.each(["unapproved witness","explicit selector","index drift","clock regression","actual read failure","capacity"])("F042/F033 W068/H068 W076/H076: authenticated final PRE review window loss is local only (%s)",async mode=>{const x=f();try{
+  const a=orphan(x),v=a.v;
+  publication.recovery=false;
+  const early="2035-11-25T13:27:59.000Z",late="2035-11-25T13:28:00.000Z";
+  // W=14:00, prearm=13:30, original margin=120s. The first exact
+  // task and actual scoped PRE read are live; final signed day crosses
+  // precisely the publication lead. The witnessed peer has later W.
+  const first=a.page.privateCandidates[0],peer={flightInstanceId:"leg:g5a:"+sha("later live witness"),expectedPacketSha256:sha("later live packet"),
+   expectedSelectedTNativeUtc:"2035-11-25T12:30:00.000Z",expectedT24ReceiptSha256:sha("later witness")};
+  const candidates=[first,peer];
+  publication.page={...a.page,remainingAfterPageCount:0,eligibleCount:2,totalCandidateCount:2,pageCandidateCount:2,
+   privateCandidates:candidates,privateDecisions:candidates.map(p=>planningDecision(p)),observedDbClockUtc:early,
+   privateDayIndexRetentionNotAfterUtc:"2035-11-25T23:00:00.000Z",privateDayIndexValidUntilUtc:"2035-11-25T23:00:00.000Z",
+   privateDayIndexExistingHardLatestUtc:"2035-11-25T06:00:00.000Z"};
+  const registry=Buffer.from(JSON.stringify({entries:candidates.map((p,i)=>({expectedQueryDigestSha256:x.input.sourceQuerySha256,
+   expectedHorizon:"T-6h",expectedPacketSha256:p.expectedPacketSha256,filePath:i?"live-peer.json":"original-pre.json"}))}));
+  const current={...a.current,index:{...a.current.index,
+   redactedSummary:{...a.current.index.redactedSummary,observedDbClockUtc:early},
+   privateParsedIndex:{revision:9,entries:[a.source,{...a.later,fileSha256:sha(registry)}]},
+   getFrozen:(p:string)=>p===a.source.filePath?a.sourceBytes:registry}};
+  const fresh={...current,index:{...current.index,redactedSummary:{...current.index.redactedSummary,observedDbClockUtc:late,
+   indexSha256:mode==="index drift"?sha("changed index"):current.index.redactedSummary.indexSha256},
+   privateParsedIndex:{...current.index.privateParsedIndex,revision:mode==="capacity"?1024:9}}};
+  publication.current=current;publication.read.mockReset().mockResolvedValueOnce(current).mockResolvedValue(fresh);
+  publication.clock=early;x.resources.preflightStandalone.mockResolvedValue(early);
+  const raw=Buffer.from(v.prePacketBytes),paths:string[]=[];
+  x.input.readStandaloneReview=vi.fn(()=>({trust:v.trust,preReviewWire:privateP6StandaloneT6PreReviewEnvelope(v.preReview),independentReviewerPublicKeyPem:v.trust.independentReviewerPublicKeyPem}));
+  const readActual=vi.fn(async()=>{
+   if(mode==="actual read failure")throw Error("SYNTHETIC_ACTUAL_READ_FAILURE");
+   publication.clock=late;
+   return {...a.actual,observedDbClockUtc:mode==="clock regression"?"2035-11-25T13:27:58.999Z":early};
+  });
+  Object.assign(x.resources,{readStandalonePre:readActual});
+  x.reader.query.mockImplementation(async(sql:string,args?:string[])=>{
+   if(sql.startsWith("WITH read_clock AS MATERIALIZED")){
+    paths.push(args![0]);if(args![0]==="live-peer.json")throw Error("SYNTHETIC_LIVE_PEER_READ");
+    return {rowCount:1,rows:[{kind:"LATER_PRE_PACKET",run_day_index:x.input.runDayIndex,content_sha256:first.expectedPacketSha256,
+     reviewed_code_sha:x.input.trust.reviewedCodeSha,manifest_sha256:x.input.trust.manifestSha256,rights_sha256:x.input.trust.rightsSha256,
+     payload_bytes:raw,retention_not_after_utc:new Date("2035-11-25T23:00:00.000Z"),committed_at_utc:new Date("2035-11-25T05:45:00.000Z"),
+     packet_read_at:new Date(early),payload_read_allowed:true}]};
+   }
+   return {rowCount:0,rows:[]};
+  });
+  if(mode==="explicit selector")x.input.prePacketSha256=first.expectedPacketSha256;
+  const expected={"unapproved witness":"NO_PROSPECTIVE_CONDITIONAL_T6_POST_WINDOW","explicit selector":"PROSPECTIVE_PREARM_OR_CAPACITY","index drift":"ACTUAL_PRE_AND_PHYSICAL_SOURCE_SCOPE",
+   "clock regression":"CANDIDATE_PACKET_READ_CLOCK","actual read failure":"SYNTHETIC_ACTUAL_READ_FAILURE","capacity":"PROSPECTIVE_PREARM_OR_CAPACITY"}[mode];
+  await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow(expected);
+  // The fixture's compiled policy is standalone-only. A later witnessed
+  // member is not an authorized fallback, even after a genuine clock loss.
+  expect(paths).toEqual(["original-pre.json"]);
+  expect(readActual).toHaveBeenCalledTimes(1);expect(raw.every(b=>b===0)).toBe(true);
+  expect(x.publisher.query).not.toHaveBeenCalled();expect(publication.publishIndex).not.toHaveBeenCalled();
+ }finally{publication.recovery=false;publication.active=false;publication.clock=null}});
  it("F023/F042 recovers only the original signed conditional packet after interrupted append, never reinserts",async()=>{const x=f();try{
   const a=orphan(x);
   const result=await publishP6OneConditionalPost(x.input);
@@ -630,6 +765,30 @@ describe("authenticated zero-eligible publication",()=>{
   expect(x.input.readStandaloneReview).not.toHaveBeenCalled();
   await expect(publishP6OneConditionalPost(x.input)).rejects.toThrow("EXISTING_QUERY_POST_ALREADY_INDEXED_NO_REPLAY");
   expect(publication.publishIndex).toHaveBeenCalledTimes(1);expect(x.publisher.query).not.toHaveBeenCalled();
+ }finally{publication.recovery=false;publication.active=false;publication.clock=null}});
+ it.each(["indexed","elapsed","registry conflict","selector conflict","unknown read"])("F042 W068/H068 W069/H069: automatic exact orphan disposition %s preserves no replay",async mode=>{const x=f();try{
+  const a=orphan(x);
+  x.input.automaticPlanning=true;
+  if(mode==="indexed"||mode==="registry conflict"){
+   const hit=mode==="registry conflict"?{...a.hit,sourceRegistrySha256:sha("wrong registry")}:a.hit;
+   publication.read.mockResolvedValue({...a.after,index:{...a.after.index,privateParsedIndex:{...a.after.index.privateParsedIndex,entries:[a.source,a.later,hit]}}});
+  }
+  if(mode==="elapsed")publication.read.mockResolvedValue({...a.current,index:{...a.current.index,redactedSummary:{...a.current.index.redactedSummary,observedDbClockUtc:"2035-11-25T13:28:00.000Z"}}});
+  if(mode==="selector conflict")x.input.prePacketSha256=a.v.stage14TaskPacketSha256;
+  if(mode==="unknown read")publication.read.mockRejectedValue(Error("UNKNOWN_READ_ACK"));
+  const err=await publishP6OneConditionalPost(x.input).catch(e=>e);
+  if(mode==="indexed"||mode==="elapsed"){
+   expect(err).toBeInstanceOf(P6ConditionalPostPlanningUnavailable);
+   expect(err.message).toContain(mode==="indexed"?"EXISTING_QUERY_POST_ALREADY_INDEXED_NO_REPLAY":"EXISTING_QUERY_POST_PREARM_ELAPSED_NO_REPLAY");
+  }else{
+   expect(err).toBeInstanceOf(Error);expect(err).not.toBeInstanceOf(P6ConditionalPostPlanningUnavailable);
+   expect(err.message).toContain(mode==="registry conflict"?"EXISTING_PHYSICAL_REQUEST_CONFLICT_NO_REPLAY":mode==="selector conflict"?"EXPLICIT_QUERY_SCOPE":"UNKNOWN_READ_ACK");
+  }
+  expect(x.reader.query.mock.calls.filter(([sql])=>sql.startsWith("WITH read_clock AS MATERIALIZED"))).toHaveLength(0);
+  expect(x.resources.preflightStandalone).not.toHaveBeenCalled();
+  expect(x.resources.preflight).not.toHaveBeenCalled();
+  expect(x.input.readStandaloneReview).not.toHaveBeenCalled();
+  expect(x.publisher.query).not.toHaveBeenCalled();expect(publication.publishIndex).not.toHaveBeenCalled();
  }finally{publication.recovery=false;publication.active=false;publication.clock=null}});
  it.each(["wrong PRE","expired","lost append","changed retained PRE"])("F023/F042 original conditional recovery refuses %s without new packet",async mode=>{const x=f();try{
   const a=orphan(x);

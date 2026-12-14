@@ -3,7 +3,7 @@
  * The caller must supply independently authenticated prospective policy/scope;
  * this reader does not authenticate a signature merely from a digest.
  */
-import {prepareP5ConditionalFidsServiceRecoveryV39,type P5ConditionalRecoveryTiming} from "./phase5ConditionalFidsServiceRecovery_v39";
+import {prepareP5ConditionalFidsServiceRecoveryV39,P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,type P5ConditionalRecoveryTiming} from "./phase5ConditionalFidsServiceRecovery_v39";
 import type {P5Stage24ReviewedT24Receipt} from "./phase5T24WitnessedLaterHorizonGuard_v39";
 import {buildP5EAlreadyMatchedMovementSupplement} from "./phase5AmendmentEFidsOriginalFeatureCompiler_v39";
 import {P5_STAGE28_GROUPS} from "./phase5Stage28DedicatedRolePool_v39";
@@ -82,14 +82,12 @@ function retainLiveConditionalCandidates(report:ReturnType<typeof prepareP5Bound
 }
 /** Existing Stage14 writer accepts exactly these G5A fields. This
  * does not fabricate a signed permit or an issued PRE. */
-export function matchP5ConditionalStage14Members(
- s:ReviewScope,report:ReturnType<typeof prepareP5BoundConditionalServiceReview>,
- members:readonly Record<string,unknown>[],expectedCount:number,dbClock:string,originalSourceAvailableUtc?:string){
- const observed=ms(dbClock),originalAvailable=originalSourceAvailableUtc===undefined?null:ms(originalSourceAvailableUtc);
- const identityOnly=report.predictionTimingReviewed===false;
- if(originalAvailable!==null&&originalAvailable>observed)hold("MEMBER_SOURCE_CLOCK");
+function indexConditionalStage14Members(s:ReviewScope,members:readonly Record<string,unknown>[],expectedCount:number){
  if(!Number.isSafeInteger(expectedCount)||expectedCount<0||expectedCount>2500||members.length!==expectedCount)hold("MEMBER_COUNT");
- const by=new Map<string,Record<string,unknown>[]>(),memberIds=new Set<string>();
+ // Only a unique identity can match. Null records permanent ambiguity; do
+ // not allocate/copy arrays of repeated identities or index the same
+ // immutable membership snapshot again for an elapsed reviewed subset.
+ const by=new Map<string,Record<string,unknown>|null>(),memberIds=new Set<string>();
  for(const m of members){
   if(m.population_query_id!==s.expectedPopulationQueryId||m.response_hash!==s.expectedResponseSha256||m.provider_content_expired_at_utc!==null||
    typeof m.population_member_id!=="string"||!m.population_member_id)hold("MEMBER_CUSTODY");
@@ -97,16 +95,29 @@ export function matchP5ConditionalStage14Members(
   if(memberIds.has(memberId))hold("DUPLICATE_POPULATION_MEMBER_ID");
   memberIds.add(memberId);
   const key=String(m.analytic_identity_id??"");
-  by.set(key,[...(by.get(key)??[]),m]);
+  by.set(key,by.has(key)?null:m);
  }
+ return by;
+}
+export function matchP5ConditionalStage14Members(
+ s:ReviewScope,report:ReturnType<typeof prepareP5BoundConditionalServiceReview>,
+ members:readonly Record<string,unknown>[],expectedCount:number,dbClock:string,originalSourceAvailableUtc?:string){
+ return matchIndexedConditionalStage14Members(s,report,indexConditionalStage14Members(s,members,expectedCount),dbClock,originalSourceAvailableUtc);
+}
+function matchIndexedConditionalStage14Members(
+ s:ReviewScope,report:ReturnType<typeof prepareP5BoundConditionalServiceReview>,
+ by:ReadonlyMap<string,Record<string,unknown>|null>,dbClock:string,originalSourceAvailableUtc?:string){
+ const observed=ms(dbClock),originalAvailable=originalSourceAvailableUtc===undefined?null:ms(originalSourceAvailableUtc);
+ const identityOnly=report.predictionTimingReviewed===false;
+ if(originalAvailable!==null&&originalAvailable>observed)hold("MEMBER_SOURCE_CLOCK");
  const matched=[];
  let missingOrAmbiguous=0;
  for(const candidate of report.privateCandidates){
   const id=candidate.stage14ConditionalFlightInstanceId;
   if(id===null){missingOrAmbiguous++;continue;}
-  const rows=by.get(id)??[];
-  if(rows.length!==1){missingOrAmbiguous++;continue;}
-  const m=rows[0],scheduled=maybeMs(m.dep_scheduled_utc),available=maybeMs(m.available_at);
+  const m=by.get(id);
+  if(!m){missingOrAmbiguous++;continue;}
+  const scheduled=maybeMs(m.dep_scheduled_utc),available=maybeMs(m.available_at);
   if(m.canonical_flight_instance_id!==id||m.source_airport_icao!==s.source.airportIcao||
     m.dep_airport_icao!==s.source.airportIcao||m.arr_airport_icao!==candidate.destinationIcao||
     m.flight_number!==candidate.operatorFlightNumber||m.scope_classification!=="unknown"||
@@ -136,20 +147,59 @@ export function matchP5ConditionalStage14Members(
 export async function readP5BoundConditionalServiceReview(pool:P5EReadOnlyPgPool,s:ReviewScope){
  return readBound(pool,s,false);
 }
+/** Bounded exact feature-page compilation only. Both identity inventory
+ * and signed review retain whole-original integrity, member/ambiguity,
+ * source clock and reference screens. A selected ID grants no authority. */
+function exactRequestedFeatureIds(s:Pick<ReviewScope,"externalContentUseReviewSha256">,ids?:readonly string[]):ReadonlySet<string>|undefined{
+ if(ids===undefined)return undefined;
+ if(!Array.isArray(ids)||ids.length<1||ids.length>96||
+  !SHA.test(s.externalContentUseReviewSha256??"")||
+  [...ids].some(id=>typeof id!=="string"||!/^leg:g5a:[a-f0-9]{64}$/.test(id))||
+  new Set(ids).size!==ids.length)hold("EXACT_FEATURE_PAGE_SCOPE");
+ return new Set(ids);
+}
 /** Runtime-only entry: the caller has verified signed SOURCE packet bytes and
  * an actual committed-query audit. Derive decoded-body digest from the exact
  * existing immutable binding, not from the body to be verified. */
-export async function readP5SignedConditionalServiceReview(pool:P5EReadOnlyPgPool,s:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string},reviewedT24Receipts?:readonly P5Stage24ReviewedT24Receipt[]){
+export async function readP5SignedConditionalServiceReview(pool:P5EReadOnlyPgPool,s:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string},reviewedT24Receipts?:readonly P5Stage24ReviewedT24Receipt[],requestedFeatureFlightIds?:readonly string[]){
  if(!s.expectedServiceWindowStartUtc||!s.expectedServiceWindowEndUtc||ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc))hold("SIGNED_SOURCE_WINDOW_REQUIRED");
- return readBound(pool,s,true,undefined,reviewedT24Receipts===undefined?undefined:{mode:"REVIEWED_T24_REFERENCES",receipts:reviewedT24Receipts});
+ return readBound(pool,s,true,undefined,reviewedT24Receipts===undefined?undefined:{mode:"REVIEWED_T24_REFERENCES",receipts:reviewedT24Receipts},exactRequestedFeatureIds(s,requestedFeatureFlightIds));
 }
 /** Bounded unsigned discovery only. A changed current schedule cannot erase
  * the service before actual original T24 custody/witness lookup. Source
  * integrity, original signed frame, identity and retention remain required;
  * no cutoff/staleness eligibility or PRE permit follows from this result. */
-export async function readP5ConditionalLaterIdentityInventory(pool:P5EReadOnlyPgPool,s:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string}){
+export async function readP5ConditionalLaterIdentityInventory(pool:P5EReadOnlyPgPool,s:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string},requestedFeatureFlightIds?:readonly string[]){
  if(!["T-6h","T-90m"].includes(s?.source?.horizon)||!s.expectedServiceWindowStartUtc||!s.expectedServiceWindowEndUtc||ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc))hold("LATER_IDENTITY_INVENTORY_SCOPE");
- return readBound(pool,s,true,undefined,{mode:"IDENTITY_ONLY"});
+ return readBound(pool,s,true,undefined,{mode:"IDENTITY_ONLY"},exactRequestedFeatureIds(s,requestedFeatureFlightIds));
+}
+/** Custody lookup needs exact independently matched identities, not movement
+ * supplements. Keep the full original, clock, role, normalized membership
+ * and ambiguity checks; leave feature extraction to the later authenticated
+ * timing/permit read. This result cannot supply a feature draft or permit. */
+export async function readP5ConditionalLaterCustodyIdentityPage(pool:P5EReadOnlyPgPool,s:P5SignedConditionalFeatureReadScope,requestedFlightIds:readonly string[]){
+ if(!["T-6h","T-90m"].includes(s?.source?.horizon)||!s.expectedServiceWindowStartUtc||!s.expectedServiceWindowEndUtc||
+    ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc)||!Array.isArray(requestedFlightIds))hold("LATER_IDENTITY_INVENTORY_SCOPE");
+ const requested=exactRequestedFeatureIds(s,requestedFlightIds);
+ if(!requested)hold("EXACT_FEATURE_PAGE_SCOPE");
+ return readBound(pool,s,true,undefined,{mode:"IDENTITY_ONLY"},requested,"CUSTODY_PAGE");
+}
+/** Initial later-PRE planning needs the authenticated normalized member
+ * identities only. The independent actual T24/standalone review will
+ * reconstruct exact feature inputs after establishing its reference clock.
+ * No signed review, movement draft, or permit can come from this inventory. */
+export async function readP5ConditionalLaterPlanningInventory(pool:P5EReadOnlyPgPool,s:P5SignedConditionalFeatureReadScope){
+ if(!["T-6h","T-90m"].includes(s?.source?.horizon)||!s.expectedServiceWindowStartUtc||!s.expectedServiceWindowEndUtc||
+    ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc)||!SHA.test(s.externalContentUseReviewSha256??""))hold("LATER_IDENTITY_INVENTORY_SCOPE");
+ return readBound(pool,s,true,undefined,{mode:"IDENTITY_ONLY"},undefined,"PLANNING_INVENTORY");
+}
+/** T24 discovery uses the same authenticated, timed original/member screen
+ * as a full review, without compiling preliminary movement features.
+ * Actual signed review still reconstructs every selected feature. */
+export async function readP5ConditionalT24PlanningInventory(pool:P5EReadOnlyPgPool,s:P5SignedConditionalFeatureReadScope){
+ if(s?.source?.horizon!=="T-24h"||!s.expectedServiceWindowStartUtc||!s.expectedServiceWindowEndUtc||
+    ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc)||!SHA.test(s.externalContentUseReviewSha256??""))hold("T24_PLANNING_INVENTORY_SCOPE");
+ return readBound(pool,s,true,undefined,undefined,undefined,"T24_PLANNING_INVENTORY");
 }
 export type P5SignedConditionalFeatureReadScope=Omit<ReviewScope,"expectedDecodedBodySha256"|"externalContentUseReviewSha256">&{
  expectedServiceWindowStartUtc:string;expectedServiceWindowEndUtc:string;externalContentUseReviewSha256:string;
@@ -164,7 +214,8 @@ export async function readP5ExactConditionalPermitPage(pool:P5EReadOnlyPgPool,s:
  const q=s?.source;
  if(!q||s.ownerProspectiveSeparateTierApproved!==true||!SHA.test(s.externalContentUseReviewSha256??"")||
    !s.expectedServiceWindowStartUtc||!s.expectedServiceWindowEndUtc||
-   ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc)||s.minimumReviewLeadSeconds<900||
+   ms(s.expectedServiceWindowStartUtc)>=ms(s.expectedServiceWindowEndUtc)||
+   !Number.isSafeInteger(s.minimumReviewLeadSeconds)||s.minimumReviewLeadSeconds<P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS||s.minimumReviewLeadSeconds>3600||
    !Array.isArray(permits)||permits.length<1||permits.length>96)hold("EXACT_CONDITIONAL_PERMIT_PAGE_SCOPE");
  const ids=new Set<string>();
  for(const p of permits){
@@ -186,7 +237,13 @@ export async function readP5ExactConditionalPermitPage(pool:P5EReadOnlyPgPool,s:
  return readBound(pool,s,true,permits,receipts.length?{mode:"REVIEWED_T24_REFERENCES",receipts}:undefined);
 }
 async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expectedDecodedBodySha256">&{expectedDecodedBodySha256?:string},signed:boolean,
- permits?:readonly P5Stage14SingleFlightPrePermit[],timing?:P5ConditionalRecoveryTiming){
+ permits?:readonly P5Stage14SingleFlightPrePermit[],timing?:P5ConditionalRecoveryTiming,requestedFeatureIds?:ReadonlySet<string>,identityOnly?:"CUSTODY_PAGE"|"PLANNING_INVENTORY"|"T24_PLANNING_INVENTORY"){
+ const custodyIdentityOnly=identityOnly==="CUSTODY_PAGE",planningIdentityOnly=identityOnly==="PLANNING_INVENTORY",
+  t24PlanningOnly=identityOnly==="T24_PLANNING_INVENTORY";
+ if(identityOnly&&(!signed||permits!==undefined||
+  (t24PlanningOnly?(input.source.horizon!=="T-24h"||timing!==undefined||requestedFeatureIds!==undefined||!SHA.test(input.externalContentUseReviewSha256??"")):
+   (timing?.mode!=="IDENTITY_ONLY"||(custodyIdentityOnly&&!requestedFeatureIds)||
+    (planningIdentityOnly&&(requestedFeatureIds!==undefined||!SHA.test(input.externalContentUseReviewSha256??"")))))))hold(t24PlanningOnly?"T24_PLANNING_INVENTORY_SCOPE":"LATER_IDENTITY_INVENTORY_SCOPE");
  if(input.externalContentUseReviewSha256!==undefined&&(!signed||!SHA.test(input.externalContentUseReviewSha256)))hold("CONDITIONAL_FEATURE_REVIEW_SCOPE");
  const c=await pool.connect();let beginAttempted=false,closed=false,commitAttempted=false,discard=false;
  try{
@@ -237,16 +294,41 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   // The immutable SOURCE and reference checks were performed once. Clock
   // advance can only remove candidates, including at the exact lead edge.
   const finalReport=retainLiveConditionalCandidates(originalReport,ms(fresh[0].at),s.minimumReviewLeadSeconds);
-  const memberReview=matchP5ConditionalStage14Members(s,finalReport,members,Number(o.normalized_members_count),stamp(fresh[0].at),stamp(o.source_available));
+  const memberIndex=indexConditionalStage14Members(s,members,Number(o.normalized_members_count));
+  const memberReview=matchIndexedConditionalStage14Members(s,finalReport,memberIndex,stamp(fresh[0].at),stamp(o.source_available));
+  // A requested member may cross its lead edge during the membership query,
+  // before the later feature-clock partition. Only inspect such members in
+  // the same immutable snapshot, using the original-read clock to prove
+  // that their stored availability and lead could support the already
+  // signed review. This is omission evidence, never a live proposal.
+  const earlierElapsedProposals: (typeof memberReview.privateReviewProposals)[number][]=[];
+  const earlierElapsedIds=new Set<string>();
+  const originalReadClock=stamp(z[0].at);
+  if(requestedFeatureIds&&originalReport.predictionTimingReviewed&&originalReport!==finalReport){
+   const elapsedCandidates=originalReport.privateCandidates.filter(x=>
+    x.stage14ConditionalFlightInstanceId!==null&&requestedFeatureIds.has(x.stage14ConditionalFlightInstanceId)&&
+    ms(x.ownCutoffUtc)-ms(fresh[0].at)<=s.minimumReviewLeadSeconds*1000);
+   if(elapsedCandidates.length){
+    const elapsedReport=Object.freeze(Object.defineProperty({...originalReport},"privateCandidates",
+     {value:Object.freeze(elapsedCandidates),enumerable:false})) as typeof originalReport;
+    const earlier=matchIndexedConditionalStage14Members(s,elapsedReport,memberIndex,originalReadClock,stamp(o.source_available));
+    for(const m of earlier.privateReviewProposals){
+     earlierElapsedIds.add(m.flightInstanceId);
+     // Report the actual member observation, not the earlier validation
+     // bound. No permit can be emitted from this private omitted subset.
+     earlierElapsedProposals.push(Object.freeze({...m,observedDbClockUtc:stamp(fresh[0].at)}));
+    }
+   }
+  }
   // F027/C002: reuse the existing feature dictionary, but only from the
   // actual decoded original index independently matched to its stored G5A
   // member. No native claim, new field, network request, or permanent copy.
   const featureDrafts=[];
-  if(s.externalContentUseReviewSha256){
+  if(s.externalContentUseReviewSha256&&!identityOnly){
    const p=originals[0].raw_payload as Record<string,any>;
-   const byId=new Map(finalReport.privateCandidates.map(x=>[x.stage14ConditionalFlightInstanceId,x]));
-   const selectedIds=permits?new Set(permits.map(x=>x.flightInstanceId)):null;
-   for(const m of memberReview.privateReviewProposals){
+   const byId=new Map(originalReport.privateCandidates.map(x=>[x.stage14ConditionalFlightInstanceId,x]));
+   const selectedIds=permits?new Set(permits.map(x=>x.flightInstanceId)):requestedFeatureIds??null;
+   for(const m of [...memberReview.privateReviewProposals,...earlierElapsedProposals]){
     if(selectedIds&&!selectedIds.has(m.flightInstanceId))continue;
     const candidate=byId.get(m.flightInstanceId);
     if(!candidate||!Number.isSafeInteger(candidate.sourceIndex)||candidate.sourceIndex<0||candidate.sourceIndex>=p.departures.length)return hold("CONDITIONAL_FEATURE_MATCH_DRIFT");
@@ -281,6 +363,25 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   }
   const liveIds=new Set(liveMemberReview.privateReviewProposals.map(m=>m.flightInstanceId));
   const liveDrafts=featureDrafts.filter(x=>liveIds.has(x.flightInstanceId));
+  // Retain only requested matches lost at a proven lead edge within this
+  // actual read. Earlier member-query losses must also prove availability
+  // at the original-read clock in the same snapshot. Neither subset is a
+  // live candidate or a way to reconstruct missing or corrupt membership.
+  const elapsedFeaturePairs=[];
+  if(requestedFeatureIds&&featureDrafts.length!==liveDrafts.length){
+   const earlier=new Map([...memberReview.privateReviewProposals,...earlierElapsedProposals].map(m=>[m.flightInstanceId,m]));
+   for(const draft of featureDrafts){
+    if(liveIds.has(draft.flightInstanceId))continue;
+    const proposal=earlier.get(draft.flightInstanceId);
+    if(!proposal)return hold("CONDITIONAL_FEATURE_MATCH_DRIFT");
+    const validationClockUtc=earlierElapsedIds.has(draft.flightInstanceId)?originalReadClock:proposal.observedDbClockUtc;
+    if(!finalReport.predictionTimingReviewed||
+       ms(validationClockUtc)>ms(proposal.observedDbClockUtc)||
+       ms(proposal.predictionCutoffUtc)-ms(validationClockUtc)<=s.minimumReviewLeadSeconds*1000||
+       ms(proposal.predictionCutoffUtc)-endMs>s.minimumReviewLeadSeconds*1000)return hold("CONDITIONAL_FEATURE_MATCH_DRIFT");
+    elapsedFeaturePairs.push(Object.freeze({proposal,draft,validationClockUtc}));
+   }
+  }
   let privatePermitReadbacks:readonly P5ConditionalPermitReadback[]|null=null;
   if(permits){
    const byDraft=new Map(liveDrafts.map(x=>[x.flightInstanceId,x]));
@@ -302,15 +403,22 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
   }
   commitAttempted=true;await c.query("COMMIT");closed=true;
   const out={report:liveReport,memberReview:liveMemberReview,observedDbClockUtc:endClock,
-    conditionalFeatureReview:{status:!finalReport.predictionTimingReviewed?"CONDITIONAL_IDENTITY_FEATURE_DRAFTS_NOT_PRE_ELIGIBLE":s.externalContentUseReviewSha256?"CONDITIONAL_FEATURE_DRAFTS_NOT_SIGNED":"NO_CONDITIONAL_FEATURE_USE_SCOPE",
+    conditionalFeatureReview:{status:t24PlanningOnly?"CONDITIONAL_T24_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS":planningIdentityOnly?"CONDITIONAL_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS":custodyIdentityOnly?"CONDITIONAL_CUSTODY_IDENTITY_ONLY_NO_FEATURE_DRAFTS":!finalReport.predictionTimingReviewed?"CONDITIONAL_IDENTITY_FEATURE_DRAFTS_NOT_PRE_ELIGIBLE":s.externalContentUseReviewSha256?"CONDITIONAL_FEATURE_DRAFTS_NOT_SIGNED":"NO_CONDITIONAL_FEATURE_USE_SCOPE",
      predictionTimingReviewed:finalReport.predictionTimingReviewed,
     featureDraftCount:liveDrafts.length,lateDraftCount:featureDrafts.length-liveDrafts.length,
+    ...((planningIdentityOnly||t24PlanningOnly)?{planningIdentityCount:liveMemberReview.privateReviewProposals.length,featureCompilationScope:"PLANNING_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN" as const}:{}),
+    ...(requestedFeatureIds?{featureCompilationScope:custodyIdentityOnly?"CUSTODY_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN" as const:"EXACT_REQUESTED_PAGE_FULL_ORIGINAL_SCREEN" as const,requestedFeatureCount:requestedFeatureIds.size,compiledBeforeFinalClockCount:featureDrafts.length}:{}),
     evidencedFidsFields:liveDrafts.reduce((n,x)=>n+x.compiled.evidencedFidsFields,0),
     missingFidsFields:liveDrafts.reduce((n,x)=>n+x.compiled.missingFidsFields.length,0),actualPreIssued:false,providerCalls:0,databaseWrites:0}};
   const result=Object.freeze(Object.defineProperties(out,{privateFeatureDrafts:{value:Object.freeze(liveDrafts),enumerable:false},
+   privateElapsedFeaturePairs:{value:Object.freeze(elapsedFeaturePairs),enumerable:false},
+   // A requested normalized identity that exists but did not match the
+   // authenticated original is not a clean absent-from-SOURCE page.
+   privateRequestedStoredMemberCount:{value:requestedFeatureIds?[...requestedFeatureIds].filter(id=>memberIndex.has(id)).length:null,enumerable:false},
    privatePermitReadbacks:{value:privatePermitReadbacks,enumerable:false},
    privateSourceExpiresAtUtc:{value:stamp(o.source_expires_at_utc),enumerable:false},privateOriginalSourceAvailableAtUtc:{value:stamp(o.source_available),enumerable:false},privateSourceBoundAtUtc:{value:stamp(o.bound_at_utc),enumerable:false}})) as typeof out&{
-   readonly privateFeatureDrafts:readonly (typeof featureDrafts)[number][];readonly privatePermitReadbacks:readonly P5ConditionalPermitReadback[]|null;
+   readonly privateFeatureDrafts:readonly (typeof featureDrafts)[number][];readonly privateElapsedFeaturePairs:readonly (typeof elapsedFeaturePairs)[number][];readonly privatePermitReadbacks:readonly P5ConditionalPermitReadback[]|null;
+   readonly privateRequestedStoredMemberCount:number|null;
    readonly privateSourceBoundAtUtc:string;readonly privateSourceExpiresAtUtc:string;readonly privateOriginalSourceAvailableAtUtc:string};
   authenticConditionalReads.add(result);return result;
  }finally{

@@ -157,47 +157,60 @@ export function createP5V0079ScopedDbPorts(ctx:P5V0079SourceDbContext):P5SourceP
       arg.attemptNumber!==1||arg.units!==2)
     refuse("WRONG_PHYSICAL_QUERY_INTENT");
    if(committed.size!==0)refuse("SAME_WORKER_DOUBLE_RESERVATION");
-   await readQuery(ctx);
-   // A paid reservation is irreversible. Check the actual serial/default and
-   // restricted persistence privileges before spending; no owner query,
-   // sequence advance, mutation, or provider request is involved.
-   const ready=await pool.query(`SELECT
-     has_table_privilege(current_user,'clean.fids_query_response','INSERT') raw_insert,
-     has_table_privilege(current_user,'clean.flight_population','INSERT') population_insert,
-     has_table_privilege(current_user,'clean.phase5_fids_original_binding_v39','INSERT') binding_insert,
-     CASE WHEN a.attidentity<>'' OR d.adbin IS NULL THEN true
-       WHEN pg_get_expr(d.adbin,d.adrelid) LIKE 'nextval(%'
-       THEN COALESCE(has_sequence_privilege(current_user,pg_get_serial_sequence('clean.flight_population','id'),'USAGE'),false)
-         OR COALESCE(has_sequence_privilege(current_user,pg_get_serial_sequence('clean.flight_population','id'),'UPDATE'),false)
-       ELSE true END AS population_default_usable,
-     EXISTS(SELECT 1 FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class x ON x.oid=i.indexrelid
-       WHERE i.indrelid='clean.flight_population'::regclass AND x.relname='flight_population_observation_key'
-         AND i.indisunique AND i.indisvalid AND i.indpred IS NULL) AS observation_key_ready,
-     (has_table_privilege(current_user,'clean.population_research_membership','INSERT') AND
-      has_column_privilege(current_user,'clean.population_research_membership','population_member_id','SELECT')
-      OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger tr JOIN pg_catalog.pg_proc fn ON fn.oid=tr.tgfoid
-        WHERE tr.tgrelid='clean.flight_population'::regclass AND tr.tgname='trg_flight_population_research_membership'
-        AND tr.tgenabled IN ('O','A') AND fn.oid='clean.ensure_population_research_membership()'::regprocedure
-        AND fn.prosecdef AND 'search_path=pg_catalog, pg_temp'=ANY(fn.proconfig)
-        AND NOT has_function_privilege(current_user,fn.oid,'EXECUTE'))) AS membership_trigger_ready
-     FROM pg_catalog.pg_attribute a LEFT JOIN pg_catalog.pg_attrdef d
-       ON d.adrelid=a.attrelid AND d.adnum=a.attnum
-     WHERE a.attrelid='clean.flight_population'::regclass AND a.attname='id' AND NOT a.attisdropped`);
-   const writable=ready.rows[0];
-   if(ready.rowCount!==1||writable?.raw_insert!==true||writable.population_insert!==true||
-      writable.binding_insert!==true||writable.population_default_usable!==true||writable.observation_key_ready!==true||writable.membership_trigger_ready!==true)
-    refuse("SOURCE_PERSISTENCE_PRIVILEGES_NOT_READY_NO_RESERVATION");
+   // Reuse one dedicated, already role-checked session for the three
+   // pre-reservation operations. Keep each statement in autocommit; never
+   // hold a transaction or a connection across a provider GET. The actual
+   // V0079 reservation function still rechecks the signed window, authority,
+   // STOP, budget and retention atomically. Destroy/release the session
+   // before the independent postcommit readback.
    const expected=hash([
      ctx.manifestSha256,ctx.exactQueryDigest,ctx.githubRunId,"1"
    ].join("|"));
-   // This SELECT mutates the *restricted* DB through a locked stored function.
-   // pg's standalone query transaction must return/COMMIT before HTTP GET.
-   const r=await pool.query(
-    "SELECT clean.reserve_phase5_fids_physical_get_v39($1,$2,$3,$4,$5,$6) AS committed_at",
-    [ctx.manifestSha256,ctx.exactQueryDigest,ctx.githubRunId,
-     plan.expectedEarlyDrawSha256,plan.reviewedProviderRightsSha256,expected],
-   );
-   if(r.rowCount!==1||!r.rows[0].committed_at)refuse("PHYSICAL_COMMIT_NOT_CONFIRMED");
+   const reservationClient=await pool.connect();
+   let committedAt:string;
+   try{
+    await readQuery(ctx,reservationClient);
+    // A paid reservation is irreversible. Check the actual serial/default and
+    // restricted persistence privileges before spending; no owner query,
+    // sequence advance, mutation, or provider request is involved.
+    const ready=await reservationClient.query(`SELECT
+      has_table_privilege(current_user,'clean.fids_query_response','INSERT') raw_insert,
+      has_table_privilege(current_user,'clean.flight_population','INSERT') population_insert,
+      has_table_privilege(current_user,'clean.phase5_fids_original_binding_v39','INSERT') binding_insert,
+      CASE WHEN a.attidentity<>'' OR d.adbin IS NULL THEN true
+        WHEN pg_get_expr(d.adbin,d.adrelid) LIKE 'nextval(%'
+        THEN COALESCE(has_sequence_privilege(current_user,pg_get_serial_sequence('clean.flight_population','id'),'USAGE'),false)
+          OR COALESCE(has_sequence_privilege(current_user,pg_get_serial_sequence('clean.flight_population','id'),'UPDATE'),false)
+        ELSE true END AS population_default_usable,
+      EXISTS(SELECT 1 FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class x ON x.oid=i.indexrelid
+        WHERE i.indrelid='clean.flight_population'::regclass AND x.relname='flight_population_observation_key'
+          AND i.indisunique AND i.indisvalid AND i.indpred IS NULL) AS observation_key_ready,
+      (has_table_privilege(current_user,'clean.population_research_membership','INSERT') AND
+       has_column_privilege(current_user,'clean.population_research_membership','population_member_id','SELECT')
+       OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger tr JOIN pg_catalog.pg_proc fn ON fn.oid=tr.tgfoid
+         WHERE tr.tgrelid='clean.flight_population'::regclass AND tr.tgname='trg_flight_population_research_membership'
+         AND tr.tgenabled IN ('O','A') AND fn.oid='clean.ensure_population_research_membership()'::regprocedure
+         AND fn.prosecdef AND 'search_path=pg_catalog, pg_temp'=ANY(fn.proconfig)
+         AND NOT has_function_privilege(current_user,fn.oid,'EXECUTE'))) AS membership_trigger_ready
+      FROM pg_catalog.pg_attribute a LEFT JOIN pg_catalog.pg_attrdef d
+        ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+      WHERE a.attrelid='clean.flight_population'::regclass AND a.attname='id' AND NOT a.attisdropped`);
+    const writable=ready.rows[0];
+    if(ready.rowCount!==1||writable?.raw_insert!==true||writable.population_insert!==true||
+       writable.binding_insert!==true||writable.population_default_usable!==true||writable.observation_key_ready!==true||writable.membership_trigger_ready!==true)
+     refuse("SOURCE_PERSISTENCE_PRIVILEGES_NOT_READY_NO_RESERVATION");
+    // This SELECT mutates the *restricted* DB through a locked stored function.
+    // pg's standalone query transaction must return/COMMIT before HTTP GET.
+    const r=await reservationClient.query(
+     "SELECT clean.reserve_phase5_fids_physical_get_v39($1,$2,$3,$4,$5,$6) AS committed_at",
+     [ctx.manifestSha256,ctx.exactQueryDigest,ctx.githubRunId,
+      plan.expectedEarlyDrawSha256,plan.reviewedProviderRightsSha256,expected],
+    );
+    if(r.rowCount!==1||!r.rows[0].committed_at)refuse("PHYSICAL_COMMIT_NOT_CONFIRMED");
+    committedAt=asUtc(r.rows[0].committed_at);
+   }finally{
+    reservationClient.release();
+   }
    const a=await pool.query([
     "SELECT reservation_sha256,query_digest,manifest_sha256,github_run_id,",
     "physical_attempt_number,charged_reserved_units,committed_at_utc",
@@ -210,7 +223,7 @@ export function createP5V0079ScopedDbPorts(ctx:P5V0079SourceDbContext):P5SourceP
       a.rows[0].github_run_id!==ctx.githubRunId||
       Number(a.rows[0].physical_attempt_number)!==1||
       Number(a.rows[0].charged_reserved_units)!==2||
-      asUtc(a.rows[0].committed_at_utc)!==asUtc(r.rows[0].committed_at))
+      asUtc(a.rows[0].committed_at_utc)!==committedAt)
     refuse("PHYSICAL_POSTCOMMIT_READBACK_FAILED_NO_DISPATCH");
    committed.add(expected);
    return {

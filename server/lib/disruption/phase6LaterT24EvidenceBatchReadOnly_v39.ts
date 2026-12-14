@@ -7,7 +7,7 @@ import type {P5WitnessedFrozenReference} from "./phase5ProspectiveProviderSchedu
  * A missing separately archived Stage17 receipt is NOT missing T24.
  */
 import type {Pool} from "pg";
-import {readP5ConditionalLaterIdentityInventory,type P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
+import {readP5ConditionalLaterCustodyIdentityPage,type P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
 import type {P5EReadOnlyPgPool} from "./phase5AmendmentEOriginalFidsReadonlyCompiler_v39";
 import {P5_STAGE28_GROUPS} from "./phase5Stage28DedicatedRolePool_v39";
 import {P5_STAGE24_REVIEWED_WITNESSED_T24_SQL} from "./phase5V0079SingleBoundFlightPreWriter_v39";
@@ -34,7 +34,8 @@ export type P6LaterT24EvidenceStatus=
  "T24_PRIVATE_CUSTODY_INVALID_OR_EXPIRED_UNRESOLVED"|
  "T24_SIGNED_WITNESS_BINDING_UNAVAILABLE"|
  "POST_T24_WITNESS_WINDOW_ELAPSED_UNRESOLVED"|
- "LATER_REVIEW_LEAD_MISSED_CENSOR";
+ "LATER_REVIEW_LEAD_MISSED_CENSOR"|
+ "CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED";
 type ReviewReceipt={expectedReceiptSha256:string;receipt:P5Stage24ReviewedT24Receipt};
 export interface P6LaterT24EvidenceReadScope{
  independentDossierReviewPinned:true;
@@ -150,8 +151,9 @@ async function readP6ExactSelectedLaterT24Evidence(pool:Pick<Pool,"connect">,sel
   // The server can start a transaction before the BEGIN acknowledgement
   // is lost. Reconcile on this exact session before returning it to a pool.
   begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  await c.query("SET LOCAL statement_timeout='10000ms'");
-  await c.query("SET LOCAL lock_timeout='2000ms'");
+  // Both fixed transaction-local settings in one existing-style PG query.
+  // Failure retains the same-session rollback and discard handling below.
+  await c.query("SET LOCAL statement_timeout='10000ms'; SET LOCAL lock_timeout='2000ms'");
   let now:number;
   if(conditionalMetadataReaderLogin!==undefined){
    if(ids.some(id=>!/^leg:g5a:[a-f0-9]{64}$/.test(id)))return hold("CONDITIONAL_METADATA_IDENTITY_SCOPE");
@@ -357,12 +359,49 @@ export async function readP6ConditionalLaterT24EvidencePage(
     t.manifestSha256!==q.manifestSha256||t.rightsSha256!==q.rightsReviewSha256||t.releaseSha256!==q.reviewedReleaseSha256||
     t.expectedFrameSha256!==scope.expectedFrameSha256||t.expectedConfigSha256!==scope.expectedConfigSha256||t.expectedSelectedTVersion!==scope.expectedSelectedTVersion)))
   return hold("CONDITIONAL_EXACT_SCOPE");
- const actual=await readP5ConditionalLaterIdentityInventory(sourcePool,sourceScope);
+ // Authenticate the exact identity inventory, without building feature
+ // supplements that the independent timing/permit read must rebuild anyway.
+ // Every original member remains checked for custody, ambiguity and clocks.
+ const actual=await readP5ConditionalLaterCustodyIdentityPage(sourcePool,sourceScope,requestedFlightInstanceIds);
  const members=new Map(actual.memberReview.privateReviewProposals.map(p=>[p.flightInstanceId,p]));
- const drafts=new Set(actual.privateFeatureDrafts.map(p=>p.flightInstanceId));
- if(actual.report.predictionTimingReviewed!==false||members.size!==actual.memberReview.privateReviewProposals.length||drafts.size!==actual.privateFeatureDrafts.length||
-    requestedFlightInstanceIds.some(id=>!members.has(id)||!drafts.has(id)))return hold("CONDITIONAL_CURRENT_MEMBER_REQUIRED");
- const selected=requestedFlightInstanceIds.map(id=>{
+ if(actual.report.predictionTimingReviewed!==false||members.size!==actual.memberReview.privateReviewProposals.length||
+    actual.privateFeatureDrafts.length!==0||actual.conditionalFeatureReview.status!=="CONDITIONAL_CUSTODY_IDENTITY_ONLY_NO_FEATURE_DRAFTS")
+   return hold("CONDITIONAL_CURRENT_MEMBER_REQUIRED");
+ // A fresh authenticated full-original inventory may no longer match an
+ // individual requested ID. Never infer T24 absence for it, and never let
+ // it veto independently matched peers. A malformed or ambiguous identity,
+ // shared custody failure or malformed matched member still holds.
+ const matchedIds=requestedFlightInstanceIds.filter(id=>members.has(id));
+ if(!matchedIds.length){
+  // Empty is not always absence. Preserve existing structural refusals
+  // for an actual requested normalized member that failed matching, or
+  // an original whose ambiguous/out-of-frame inventory cannot establish
+  // clean nonmembership. The aggregate screen is deliberately conservative
+  // when ALL requested IDs are unmatched; mixed matched peers keep the
+  // existing independent isolation rules.
+  const c=actual.report.counts;
+  if(actual.privateRequestedStoredMemberCount!==0||actual.memberReview.missingOrAmbiguous!==0||
+     c.ambiguousComposite!==0||c.ambiguousProviderId!==0||c.outsideWindow!==0||
+     c.missingServiceFields!==0||c.contraryOrigin!==0)return hold("CONDITIONAL_CURRENT_MEMBER_REQUIRED");
+  // Full-original custody and normalized membership were independently
+  // authenticated above. An empty exact match is a censored page, NOT a
+  // T24 absence or permission to sign. There is no eligible member for
+  // the separate custody/metadata readers to inspect. Return the existing
+  // decision shape so the caller can continue other pages of this SOURCE.
+  const decisions:readonly Decision[]=Object.freeze(requestedFlightInstanceIds.map(id=>Object.freeze({
+   flightInstanceId:id,horizon:q.horizon as "T-6h"|"T-90m",
+   status:"CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED" as const,receiptSha256:null})));
+  const counts:Partial<Record<P6LaterT24EvidenceStatus,number>>={CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED:decisions.length};
+  const summary={status:"ACTUAL_CONDITIONAL_T24_EVIDENCE_PAGE_FOR_SEPARATE_LATER_REVIEW_NO_GO",
+   runDayIndex:q.runDayIndex,pageIndex:1,observedDbClockUtc:actual.observedDbClockUtc,candidateCount:decisions.length,counts,
+   sourceRightsCertified:false,reviewedPacketsIssued:0,providerCalls:0,databaseWrites:0,phase6PaidGo:false,
+   identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",expectedSourceQueryDigestSha256:q.queryDigestSha256,
+   privateCustodyVerifiedCount:0,privateCustodyAbsentCount:0,privateCustodyUnresolvedCount:0,
+   scientificReviewStillRequired:true,standaloneLaterAuthorized:false};
+  return Object.freeze(Object.defineProperties(summary,{privateDecisions:{value:decisions,enumerable:false},
+   privateCustodyReceipts:{value:Object.freeze([]),enumerable:false}})) as typeof summary&{readonly privateDecisions:readonly Decision[];readonly privateCustodyReceipts:readonly ReviewReceipt[]};
+ }
+ const selected=matchedIds.map(id=>{
   const p=members.get(id)!;
    if(p.forecastReferenceEvidence!=="PENDING_T24_REVIEW"||p.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||p.reviewedProtocolAmendmentSha256!==sourceScope.protocolSha256||
      p.manifestSha256!==q.manifestSha256||p.horizon!==q.horizon||
@@ -371,8 +410,8 @@ export async function readP6ConditionalLaterT24EvidencePage(
   return {source:{flightInstanceId:id,selectedTNativeUtc:p.selectedTNativeUtc,ownPreCutoffUtc:p.predictionCutoffUtc,horizon:p.horizon}};
  });
  const got=await readP6T24WitnessCustodyBatch({client:custody.readerClient,scope:custody.scope,...(presenceOnly?
-  {presenceScopes:requestedFlightInstanceIds.map(flightInstanceId=>({manifestSha256:q.manifestSha256,runDayIndex:q.runDayIndex,flightInstanceId}))}:
-  {trusts:requestedFlightInstanceIds.map(flightInstanceId=>({...t!,flightInstanceId}))})});
+  {presenceScopes:matchedIds.map(flightInstanceId=>({manifestSha256:q.manifestSha256,runDayIndex:q.runDayIndex,flightInstanceId}))}:
+  {trusts:matchedIds.map(flightInstanceId=>({...t!,flightInstanceId}))})});
  if(utc(got.observedDbClockUtc)<utc(actual.observedDbClockUtc))return hold("CONDITIONAL_CUSTODY_CLOCK_REGRESSION");
  const byReceipt=new Map<string,ReviewReceipt>(),unresolved:string[]=[];
  for(const x of got.privateDecisions){
@@ -385,11 +424,18 @@ export async function readP6ConditionalLaterT24EvidencePage(
    {startUtc:sourceScope.expectedServiceWindowStartUtc,endUtc:sourceScope.expectedServiceWindowEndUtc});
  if(utc(evidence.observedDbClockUtc)<utc(got.observedDbClockUtc))return hold("CONDITIONAL_CUSTODY_TO_PRE_CLOCK_REGRESSION");
  const {expectedDossierSha256:unused,...redacted}=evidence;
- const summary={...redacted,status:"ACTUAL_CONDITIONAL_T24_EVIDENCE_PAGE_FOR_SEPARATE_LATER_REVIEW_NO_GO",
+ const byDecision=new Map(evidence.privateDecisions.map(d=>[d.flightInstanceId,d]));
+ if(byDecision.size!==matchedIds.length||matchedIds.some(id=>!byDecision.has(id)))return hold("CONDITIONAL_CURRENT_MEMBER_REQUIRED");
+ const decisions:readonly Decision[]=Object.freeze(requestedFlightInstanceIds.map(id=>byDecision.get(id)??Object.freeze({
+  flightInstanceId:id,horizon:q.horizon as "T-6h"|"T-90m",status:"CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED" as const,receiptSha256:null})));
+ const counts={...evidence.counts};
+ const omitted=requestedFlightInstanceIds.length-matchedIds.length;
+ if(omitted)counts.CONDITIONAL_CURRENT_SOURCE_MEMBER_NOT_MATCHED=omitted;
+ const summary={...redacted,candidateCount:decisions.length,counts,status:"ACTUAL_CONDITIONAL_T24_EVIDENCE_PAGE_FOR_SEPARATE_LATER_REVIEW_NO_GO",
   identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",expectedSourceQueryDigestSha256:q.queryDigestSha256,
   privateCustodyVerifiedCount:got.verifiedCount,privateCustodyAbsentCount:got.absentCount,
   privateCustodyUnresolvedCount:got.unresolvedCount,scientificReviewStillRequired:true,standaloneLaterAuthorized:false};
- return Object.freeze(Object.defineProperties(summary,{privateDecisions:{value:evidence.privateDecisions,enumerable:false},
+ return Object.freeze(Object.defineProperties(summary,{privateDecisions:{value:decisions,enumerable:false},
   privateCustodyReceipts:{value:Object.freeze([...byReceipt.values()]),enumerable:false}})) as typeof summary&{readonly privateDecisions:readonly Decision[];readonly privateCustodyReceipts:readonly ReviewReceipt[]};
 }
 

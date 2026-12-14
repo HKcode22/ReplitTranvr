@@ -8,6 +8,7 @@ import {assertP6ConditionalT24MetadataReader,P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6
  * No real provider call or production migration/retention authority.
  */
 import {beforeAll,afterAll,describe,it,expect} from "vitest";
+import {readG3ScienceFunnel} from "../scripts/v39_phase6_gate3_owner_readonly_live_census_v39.mjs";
 import {Pool} from "pg";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {readP5CdProspectivePreTimingPolicyV1,p5CdProspectivePreTimingReviewPreimageV1,P5_CD_PROSPECTIVE_TIMING_REVIEW_SCHEMA,P5_CD_PROSPECTIVE_TIMING_REVIEW_AUDIENCE,type P5CdProspectivePreTimingPolicyV1,type P5CdProspectivePreTimingReviewV1} from "../server/lib/disruption/phase5CdDurableQueueClient_v39";
@@ -15,7 +16,7 @@ import {claimP5CdQueuedT24RosterTask} from "../server/lib/disruption/phase5CdGit
 import {verifyP5Stage24WitnessedFrozenT,digestP5Stage24ReviewedReceipt} from "../server/lib/disruption/phase5T24WitnessedLaterHorizonGuard_v39";
 import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS}
  from "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39";
-import {persistP5V0079SingleBoundFlightPre,
+import {persistP5V0079SingleBoundFlightPre,P5Stage14ConfirmedIdentityLockAbort,
  type P5Stage14SingleFlightPrePermit}
  from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
 import {persistP5T24SeparateTransactionWitness,
@@ -305,6 +306,18 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
   if(rawWriter)await rawWriter.end();
   if(admin)await admin.end();
  });
+ (QUEUED_T24?it.skip:it)("F026 real PG16 exact identity lock refusal rolls back before any PRE write",async()=>{
+  const blocker=await admin.connect();
+  try{
+   await blocker.query("BEGIN");
+   await blocker.query("SELECT pg_advisory_xact_lock(hashtext('p5-one-flight-pre'),hashtext($1))",[permit.flightInstanceId+"|"+permit.horizon]);
+   const before=(await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots")).rows[0].n;
+   await expect(persistP5V0079SingleBoundFlightPre(writer,permit)).rejects.toBeInstanceOf(P5Stage14ConfirmedIdentityLockAbort);
+   expect((await admin.query("SELECT count(*)::int n FROM clean.flight_snapshots")).rows[0].n).toBe(before);
+  }finally{try{await blocker.query("ROLLBACK");}finally{blocker.release();}}
+  // Original following test uses the actual role and same permit to prove
+  // no leaked transaction or lock; this fixture is not a production replay.
+ },15000);
  it("commits one source-bound T24 PRE and, where commissioned, its independent second-transaction witness",async()=>{
   if(STAGE17){
    const reviewedWitness:P5IndependentT24WitnessReview={
@@ -380,6 +393,18 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
     }finally{witnessActor.release();}
     console.log("F033_S024_REAL_PG16_PROSPECTIVE_T24_STAGE14_STAGE17_STAGE24_ACK_PASS");
     console.log("P5_REAL_V0087_QUEUED_T24_STAGE14_V0081_WITNESS_ACK_PASS");
+    // Actual production census SQL against B0062 text snapshot identity,
+    // UUID original binding, genuine V0080/87 rows and committed Stage14.
+    const census=await admin.connect();
+    try{
+     await census.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+     const at=(await census.query("SELECT clock_timestamp() AS at")).rows[0].at;
+     const report=await readG3ScienceFunnel(census,manifest,1,1,at);
+     expect(report.source).toEqual([expect.objectContaining({runDayIndex:1,horizon:"T-24h",slot:"HUB",registered:1,prearmed:1,reserved:1,bound:1})]);
+     expect(report.tasks).toEqual([expect.objectContaining({runDayIndex:1,horizon:"T-24h",slot:"HUB",tasks:1,verified:1,verifiedExactSnapshot:1,quarantined:0})]);
+     expect(report.cutoffSafeCreatedAtNotIndependentCommitEvidence).toBe(true);
+    }finally{try{await census.query("ROLLBACK");}finally{census.release();}}
+    console.log("F026_OWNER_CENSUS_REAL_PG16_EXACT_TYPED_JOIN_PASS");
    }
    chainedT24SnapshotId=chain.committedSnapshotId;
    expect(chain.preCommittedAndReadBackBeforeCutoff).toBe(true);
@@ -705,6 +730,15 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
   const q2=h("1"),r2=h("0"),qid2="a23e4567-e89b-42d3-a456-426614174001";
   const flight="leg:ci:300";
   const dispatch=new Date(dbNow-15*60_000);
+  const chargeDay=dispatch.toISOString().slice(0,10);
+  // A real PG16 suite can cross the UTC dispatch-date boundary between
+  // the original setup and this later-only fixture. Seed that exact date;
+  // preserve the same-day budget row when both fixtures share a date.
+  await admin.query(
+   "INSERT INTO clean.phase5_fids_utc_charge_budget_v39"+
+   "(manifest_sha256,charge_day_utc,daily_api_ceiling,daily_other_reserved_units)"+
+   " VALUES($1,$2::date,1900,100) ON CONFLICT(manifest_sha256,charge_day_utc) DO NOTHING",
+   [manifest,chargeDay]);
   await admin.query(
    "INSERT INTO clean.phase5_fids_allowed_query_v39"+
    "(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,"+
@@ -719,7 +753,7 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
    "'2027-01-01T04:00','Asia/Singapore','1.15.4','v39',"+
    "$9,$10::date,$11,$12,2,1,'ACTIVE')",
    [q2,manifest,h("4"),h("5"),rights,contract,t,end,dispatch,
-    dispatch.toISOString().slice(0,10),
+    chargeDay,
     new Date(dbNow-10*60_000),new Date(ownCutoff)]);
   if(STAGE29){
    const prearmSha=createHash("sha256").update([
@@ -738,7 +772,7 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
    "observed_selected_at_utc,charged_utc_date)"+
    " VALUES($1,$2,$3,'42363348763',$4,$5::date)",
    [r2,q2,manifest,new Date(dbNow-48*3600_000),
-    dispatch.toISOString().slice(0,10)]);
+    chargeDay]);
   await admin.query(
    "WITH t AS (SELECT clock_timestamp() AS at)"+
    " INSERT INTO clean.fids_query_response"+

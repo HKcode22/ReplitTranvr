@@ -226,7 +226,7 @@ async function verifyCandidate(env,trust,route,day){
   shardIndex:route.shardIndex,packetSha256:route.signedFrozenSha256,routingIntentSha256:route.routingIntentSha256};
  const ctx={selector,trust,dynamic:true};
  const bound=bindP6PostPrivateDayRoute(day.handoff,ctx);
- let raw,packet;
+ let raw,packet,packetObservedAtUtc;
  await c.connect();
  try{
   await c.query("SET ROLE phase6_private_frozen_reader_v39");
@@ -237,10 +237,10 @@ async function verifyCandidate(env,trust,route,day){
   if(s.kind!=="POST_PACKET"||s.verifiedEd25519Review!==true||s.contentSha256!==selector.packetSha256||
      s.runDayIndex!==selector.runDayIndex||s.shardIndex!==selector.shardIndex||s.providerCalls!==0||s.databaseWrites!==0||
      !Buffer.isBuffer(receipt.privateBytes)||!receipt.privateBytes.equals(bound.post)||receipt.privateLogicalPath!==route.signedFrozenPath||
-     now<utc(bound.observedDbClockUtc)||now>=utc(route.hardLatestUtc)||
+     now<utc(bound.observedDbClockUtc)||
      now>=utc(day.signed.wire.review.validUntilUtc)||now>=utc(day.signed.wire.review.retentionNotAfterUtc))
    hold("POST_REVIEW_OR_SIGNED_WINDOW_DRIFT");
-  raw=receipt.privateBytes;packet=JSON.parse(raw.toString("utf8"));
+  raw=receipt.privateBytes;packet=JSON.parse(raw.toString("utf8"));packetObservedAtUtc=s.observedDatabaseClockUtc;
  }finally{await c.end();}
  const local=deriveP6PostOriginalLocalEnv(env,ctx,raw,packet);
  const p=admitP5FuturePostFrozenForReadOnly(raw,packet,{frozenPacketPath:route.signedFrozenPath,expectedPacketSha256:selector.packetSha256,
@@ -249,13 +249,20 @@ async function verifyCandidate(env,trust,route,day){
   requestSha256:local.V39_P5_POST_REVIEWED_REQUEST_SHA256,requestContextSha256:local.V39_P5_POST_CONTEXT_SHA256,
   frameSha256:env.V39_P5_FRAME_HASH,providerPriceSha256:env.V39_P5_POST_PRICE_SHA256});
  if(classifyP6StoredPostParentPacketTier(packet)==="CONDITIONAL_MANUAL_ONLY")return "CONDITIONAL_MANUAL_ONLY";
+ // Only after the complete exact signed route, retained day and admitted
+ // packet checks above can a positively elapsed route be omitted. Its fresh
+ // DB clock is useful to the other already authenticated candidates.
+ if(utc(packetObservedAtUtc)>=utc(route.hardLatestUtc)-120000)
+  return {status:"EXACT_ROUTE_TOO_LATE",clock:packetObservedAtUtc};
  let actual;
  try{actual=await readActualValidPreAndClock(env.V39_P5_SOURCE_DATABASE_URL,p,bound.sourceDigests);}
  catch(e){if(["REFUSED_P5_FUTURE_POST_V0083_NO_VALID_NATIVE_T_SOURCE_PRE_FOR_THIS_POST",
   "REFUSED_P5_FUTURE_POST_V0083_NO_VALID_PRE_FROM_EXACT_SIGNED_SOURCE_REGISTRY"].includes(e?.message))return null;throw e;}
+ if(utc(actual.dbClockUtc)<utc(packetObservedAtUtc))hold("CANDIDATE_READ_CLOCK_REGRESSION");
+ if(utc(actual.dbClockUtc)>=utc(route.hardLatestUtc)-120000)return {status:"EXACT_ROUTE_TOO_LATE",clock:actual.dbClockUtc};
  if((actual.pre.boundSourceRegistryValidHorizonCount??0)<1)return null;
  const decision=planP5FuturePostOneChild(p,actual.pre,actual.dbClockUtc,null,route.signedFrozenPath);
- if(decision.status!=="POST_DUE_REQUIRES_GITHUB_HISTORY_CHECK"||utc(actual.dbClockUtc)>=utc(route.hardLatestUtc)-120000)return null;
+ if(decision.status!=="POST_DUE_REQUIRES_GITHUB_HISTORY_CHECK")return null;
  return {clock:actual.dbClockUtc,inputs:{frozen_future_post_packet:"PRIVATE_STORED",private_transport:"stored-current",
   private_confirm:"ONE_CURRENT_PRIVATE_POST_ORIGINAL_V0083_MAX_TWO_UNITS",confirm:"ONE_SIGNED_FUTURE_POST_V0083_MAX_2_UNITS_NO_RETRY",
   run_day:String(selector.runDayIndex),index_revision:String(selector.indexRevision),index_sha256:selector.indexSha256,
@@ -265,9 +272,9 @@ export async function runP6StoredPostParent(env,options={}){
  let trust,windows;
  const fetcher=(url,init)=>(options.fetchImpl??fetch)(url,{...init,signal:AbortSignal.timeout(12000),redirect:"error"});
  const headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+env.GITHUB_TOKEN,"X-GitHub-Api-Version":"2022-11-28"};
- const now=options.now??Date.now,accepted=[],prepared=[];
- let scan,at,choice,oldIds,examined=0,unavailablePreOrLate=0,conditionalManualOnlyCount=0,
-  candidateReadRetries=0,candidateReadUnavailable=0;
+ const now=options.now??Date.now,monotonic=options.monotonic??(()=>performance.now()),accepted=[],prepared=[];
+ let scan,at,latestVerifiedAt,latestVerifiedMonotonic,choice,oldIds,examined=0,unavailablePreOrLate=0,conditionalManualOnlyCount=0,
+  candidateReadRetries=0,candidateReadUnavailable=0,dispatchMarginDeferredCount=0,dispatchClockDeferredCount=0;
  // Only explicitly identified transient failures of the isolated READ-ONLY
  // candidate check. Each invocation creates its own restricted connection(s).
  // Never retry a signature, actor, policy, cutoff, ambiguous commit, STOP,
@@ -281,7 +288,8 @@ export async function runP6StoredPostParent(env,options={}){
  trust=admitP6StoredPostParent(env);
  windows=loadP6PostWindows(env,trust,options.readPlan??readFileSync);
  scan=await (options.observe??observe)(env,trust,windows);
- at=utc(scan.clock);
+ at=utc(scan.clock);latestVerifiedAt=at;latestVerifiedMonotonic=monotonic();
+ if(!Number.isFinite(latestVerifiedMonotonic))hold("CANDIDATE_CLOCK_OR_ID_DRIFT");
  if(Math.abs(now()-at)>120000)hold("STALE_REAL_DB_CLOCK");
  // Operational study-day numbers only: retain missing evidence as a HOLD
  // marker rather than describing an unavailable index as verified idle.
@@ -326,7 +334,22 @@ export async function runP6StoredPostParent(env,options={}){
   // A reauthenticated packet cannot legitimately change tier at a fixed
   // content hash. Treat any inconsistency as preflight HOLD, not fallback.
   if(p==="CONDITIONAL_MANUAL_ONLY")hold("POST_CANDIDATE_TIER_DRIFT");
-  if(p.inputs.post_packet_sha256!==r.signedFrozenSha256||Math.abs(now()-utc(p.clock))>120000||
+  // Later exact candidate observations may consume an earlier prepared
+  // peer's existing two-minute dispatch margin. Prune only on a positively
+  // authenticated nonregressing database clock, not runner-time inference.
+  const verifiedAt=utc(p.clock);
+  if(verifiedAt<latestVerifiedAt||Math.abs(now()-verifiedAt)>120000)hold("CANDIDATE_CLOCK_OR_ID_DRIFT");
+  const sampled=monotonic();
+  if(!Number.isFinite(sampled)||sampled<latestVerifiedMonotonic)hold("CANDIDATE_CLOCK_OR_ID_DRIFT");
+  latestVerifiedAt=verifiedAt;latestVerifiedMonotonic=sampled;
+  for(let i=prepared.length-1;i>=0;i--){
+   if(utc(prepared[i].hardLatestUtc)<=latestVerifiedAt+120000){prepared.splice(i,1);unavailablePreOrLate++;}
+  }
+  if(p.status==="EXACT_ROUTE_TOO_LATE"){
+   if(Object.keys(p).sort().join("|")!=="clock|status"||verifiedAt<utc(r.hardLatestUtc)-120000)hold("CANDIDATE_CLOCK_OR_ID_DRIFT");
+   unavailablePreOrLate++;continue;
+  }
+  if(p.inputs.post_packet_sha256!==r.signedFrozenSha256||
      p.inputs.frozen_future_post_packet!=="PRIVATE_STORED"||p.inputs.private_transport!=="stored-current"||
      p.inputs.private_confirm!=="ONE_CURRENT_PRIVATE_POST_ORIGINAL_V0083_MAX_TWO_UNITS"||
      p.inputs.confirm!=="ONE_SIGNED_FUTURE_POST_V0083_MAX_2_UNITS_NO_RETRY"||
@@ -337,7 +360,8 @@ export async function runP6StoredPostParent(env,options={}){
      Object.keys(p.inputs).sort().join("|")!==["frozen_future_post_packet","private_transport","private_confirm","confirm",
       "run_day","index_revision","index_sha256","shard_index","post_packet_sha256","route_sha256"].sort().join("|"))
    hold("CANDIDATE_CLOCK_OR_ID_DRIFT");
-  prepared.push(p);
+  if(utc(r.hardLatestUtc)<=latestVerifiedAt+120000){unavailablePreOrLate++;continue;}
+  prepared.push({...p,hardLatestUtc:r.hardLatestUtc});
  }
 
  }catch(e){
@@ -348,8 +372,18 @@ export async function runP6StoredPostParent(env,options={}){
   return summary("HOLD_POST_PREFLIGHT_NO_DISPATCH",{
    acknowledgedGithubChildCount:0,reason:/^HOLD_P6_STORED_POST_PARENT_[A-Z0-9_]+$/.test(m)?m:"REDACTED_PREFLIGHT_FAILURE"});
  }
- for(const p of prepared){
-  if(Math.abs(now()-at)>120000)break;
+ // Each earlier HTTP ACK can consume a later candidate's existing
+ // two-minute dispatch margin. Elapsed monotonic time may ONLY withhold
+ // a prepared route; it is not an authenticated database clock and cannot
+ // create a new due route or renew any signed window. Keep exact ACKs.
+ for(let i=0;i<prepared.length;i++){
+  const p=prepared[i],elapsed=monotonic()-latestVerifiedMonotonic,wall=now();
+  if(!Number.isFinite(elapsed)||elapsed<0||!Number.isFinite(wall)||Math.abs(wall-at)>120000||elapsed>120000){
+   dispatchClockDeferredCount=prepared.length-i;break;
+  }
+  if(utc(p.hardLatestUtc)<=latestVerifiedAt+elapsed+120000){
+   dispatchMarginDeferredCount++;continue;
+  }
   const res=await fetcher(ROOT+"/actions/workflows/"+CHILD+"/dispatches",{method:"POST",
    headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({ref:"main",inputs:p.inputs,return_run_details:true})});
   if(res.status!==200)hold("UNKNOWN_DISPATCH_POST_NO_REPLAY");
@@ -361,7 +395,7 @@ export async function runP6StoredPostParent(env,options={}){
  }
  return summary("BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS",{acknowledgedGithubChildCount:accepted.length,
   acknowledgedGithubRunIds:accepted,activeChildrenBefore:choice.active,examined,unavailablePreOrLate,conditionalManualOnlyCount,
-  candidateReadRetries,candidateReadUnavailable,
+  candidateReadRetries,candidateReadUnavailable,dispatchMarginDeferredCount,dispatchClockDeferredCount,
   unsubmittedDueCount:choice.pendingCount,unavailableDays:scan.unavailable,unavailableDayIndices:scan.unavailableDayIndices??[],claimedUnavailableDayIndices:scan.claimedUnavailableDayIndices??[],perTickCap:4,inFlightCap:8});
 }
 if(process.env.P6_PRIVATE_POST_PARENT_ENTRYPOINT==="1")

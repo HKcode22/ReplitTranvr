@@ -174,12 +174,14 @@ export function prepareP7StandaloneT6ConditionalBundle(input:{trust:P6Standalone
    sourceFreezeReviewSha256:pre.sourceFreezeReviewSha256,missingT24ReviewSha256:pre.missingT24ReviewSha256,sourceMappingPersisted:false as const,approvedForUse:true as const}),
   conditional:Object.freeze({schema:"v39.phase7.conditional-schedule-target.v1",policySha256:input.trust.expectedPolicySha256,derivedPacketSha256:packetSha256,
    targetName:"provider_schedule_revision_abs_ge_15_min",primaryHorizon:"T-6h",assessment:"FIRST_T_PLUS_2H",physicalGateOutCertified:false,
-   rows:Object.freeze([{releaseRowId:prepared.releaseRowId,value:outcome,censoring:"observed" as const}])})});
+   rows:Object.freeze([Object.freeze({releaseRowId:prepared.releaseRowId,value:outcome,censoring:"observed" as const})])})});
  Object.freeze(prepared.featureBuckets);Object.freeze(prepared.labelBuckets);Object.freeze(prepared.missingness);Object.freeze(prepared);Object.freeze(packet.rows);
- const bytes=serializePhase7DurableCandidate(bundle);
- if(Buffer.byteLength(bytes)>196608)hold("BOUNDED_DERIVED_BYTES");
- return Object.freeze({status:"P7_STANDALONE_T6_SIGNED_CONDITIONAL_BUNDLE_PREPARED_NOT_STORED" as const,bundle,bytes,bundleSha256:sha(bytes),packetId:packet.packetId,
-  rowCount:packet.rows.length,researchExpiryUtc:p.researchExpiryUtc,providerCalls:0 as const,databaseWrites:0 as const,
+ // Finish the existing full bundle validator before returning the exact
+ // immutable prepared bytes. The settlement caller need not reconstruct
+ // those bytes or revalidate the same bundle a second time.
+ const validated=validateP7StandaloneT6ConditionalBundle(input.contract,bundle);
+ return Object.freeze({status:"P7_STANDALONE_T6_SIGNED_CONDITIONAL_BUNDLE_PREPARED_NOT_STORED" as const,bundle,...validated,
+  providerCalls:0 as const,databaseWrites:0 as const,
   sourceMappingPersisted:false as const,trainingPublicationAuthorized:false as const,physicalGateOutCertified:false as const});
 }
 
@@ -319,13 +321,13 @@ export async function settleP7StandaloneT6ConditionalSchedule(input:{trust:P6Sta
   at(actual.observedDbClockUtc)-at(post.observation.reviewedAtUtc)>120000)
   hold("STANDALONE_ACTUAL_POST_READBACK_DRIFT");
  const candidate=prepareP7StandaloneT6ConditionalBundle({trust:input.trust,result:issuedPair,contract:input.contract,fragment:t6[0],preAnchor:issued.privateAnchor,fragments:t6});
- const validated=validateP7StandaloneT6ConditionalBundle(input.contract,candidate.bundle),approvalSha256=hash({
+ const {bytes,bundleSha256,packetId,rowCount,researchExpiryUtc}=candidate,approvalSha256=hash({
   schema:"v39.phase7.standalone-t6-conditional-settlement-approval.v1",policySha256:input.trust.expectedPolicySha256,
   stage14TaskPacketSha256:taskSha,t6OriginalPacketSha256:pre.t6OriginalPacketSha256,
   preReviewSha256:standaloneT6ReceiptSha256(issuedPair.privatePreWire),postReviewSha256:standaloneT6ReceiptSha256(issuedPair.privatePostWire),
   preCommitReceiptSha256:issuedPair.privateCommit.receiptSha256,committedPostScopeSha256:post.committedPostScopeSha256,
-  bundleSha256:validated.bundleSha256});
- const v={...validated,approvalSha256};
+  bundleSha256});
+ const v={bytes,bundleSha256,packetId,rowCount,researchExpiryUtc,approvalSha256};
  const expiry=new Date(Math.min(at(pre.observation.sourceExpiresUtc),at(post.observation.sourceExpiresUtc),at(policy.pairPolicy.expiresUtc),
   at(post.observation.reviewedAtUtc)+120000,at(post.observation.sourceAvailableUtc)+600000,at(policy.researchExpiryUtc))).toISOString();
  const {reused,...receipt}=await persistConditionalSettlement(input.bundleWriter,input.bundleReader,v,expiry,actual.observedDbClockUtc,"HOLD_P7_STANDALONE_T6_SETTLEMENT_ROLLBACK_UNACKNOWLEDGED");

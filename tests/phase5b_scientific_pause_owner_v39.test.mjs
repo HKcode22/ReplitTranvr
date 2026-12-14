@@ -130,6 +130,12 @@ test("T137 actual helper pauses only the three routes and existing shadows; acti
  assert.equal(r.status,0,r.stdout+r.stderr);assert.equal(r.receipt.drainState,"DRAINING");
  assert.deepEqual(r.receipt.activeAfter.map(x=>x.id),[101,102]);assert.equal(r.actual.writes.length,4);
  assert.equal(r.receipt.githubVariableWritesConfirmed,4);assert.equal(r.receipt.cancelledRuns,0);
+ const diag=r.stderr.split("\n").filter(x=>x.startsWith("P6_ROUTE_PAUSE_DIAG "));
+ assert.equal(diag.filter(x=>x.includes("state=CONFIRMED_FALSE_AFTER_WRITE")).length,4);
+ for(const line of diag){
+  assert.match(line,/variable=P6_(?:PRIVATE_SOURCE_STORED_DISPATCH_ENABLED|PRIVATE_POST_PARENT_ENABLED|NONPAID_SOURCE_SCHEDULE_ENABLED) scope=(?:repo|phase6-protected-runtime) state=(?:CONFIRMED_FALSE_AFTER_WRITE|ALREADY_FALSE_NOT_CHANGE_ACTOR_PROOF) observedAtUtc=\S+/);
+  assert.match(line,/automaticResume=false$/);
+ }
  assert.equal(r.receipt.status,"NEW_PAID_ADMISSIONS_AND_FUTURE_SOURCE_PUBLICATION_PAUSED");
  assert.equal(r.receipt.publicationPauseScope,"FUTURE_SOURCE_DAY_PREPARATION_ONLY");
  assert.equal(r.receipt.nativePostPublisher,"UNCHANGED_BY_THIS_HELPER");

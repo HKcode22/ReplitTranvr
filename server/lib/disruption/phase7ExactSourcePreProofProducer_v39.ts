@@ -7,12 +7,13 @@ import {p6ReviewedPolicyMatchesRuntime} from "./phase6ReviewedRuntimeCode_v39.mj
  */
 import {createHash,createPublicKey,type KeyObject} from "node:crypto";
 import {Pool} from "pg";
+import {performance} from "node:perf_hooks";
 import {sameP6NeonDatabaseEndpoint} from "./phase6SameNeonEndpoint_v39";
 import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS} from "./phase5Stage28DedicatedRolePool_v39";
 import {P5_E_V0079_SOURCE_READONLY_LOGIN_V39,type P5EReadOnlyPgPool} from "./phase5AmendmentEOriginalFidsReadonlyCompiler_v39";
 import {parsePhase7ProtectedPrePolicy} from "./phase7ProtectedPreResolver_v39";
 import {createPhase7IndependentPreProofPort,type Phase7AuthenticatedLaneReceipt} from "./phase7IndependentPreProofIssuer_v39";
-import {readP7ExactSelectedFeatures,readP7ReviewedTierSelectedFeatures,readP7ReviewedTierSelectedFeaturesPage,requireP7ActualSourceReadback,type P7ConditionalProofScopePort} from "./phase7IndependentPreSourceReader_v39";
+import {readP7ExactSelectedFeatures,readP7ReviewedTierSelectedFeatures,readP7ReviewedTierSelectedFeaturesPage,requireP7ActualSourceReadback,readP7ActualConditionalReviewLeadSeconds,type P7ConditionalProofScopePort} from "./phase7IndependentPreSourceReader_v39";
 import {verifyP7NoaaExactPreLaneEvidence,type P7SignedPublicNoaaArtifact} from "./phase7IndependentNoaaReceipt_v39";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
 import type {P5Stage14SingleFlightPrePermit} from "./phase5V0079SingleBoundFlightPreWriter_v39";
@@ -90,17 +91,22 @@ export async function readP7RestrictedSourceClock(pool:P5EReadOnlyPgPool){
  * snapshot. Both callers retain their own existing signed bounds. */
 export async function waitP7RestrictedSourceClockUntil(pool:P5EReadOnlyPgPool,
  bounds:{targetUtc:string;hardLatestUtc?:string;maxAheadMs:number;maxElapsedMs:number},onBound:()=>never,
- {now=Date.now,sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))}={}){
+ {now=()=>performance.now(),sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))}={}){
+ // The database remains the authority for every prospective UTC bound.
+ // Use monotonic runner elapsed time only to bound operational waiting.
  const started=now(),target=Date.parse(bounds.targetUtc),latest=bounds.hardLatestUtc===undefined?Infinity:Date.parse(bounds.hardLatestUtc);
- if(!Number.isFinite(target)||Number.isNaN(latest)||target>=latest||!Number.isSafeInteger(bounds.maxAheadMs)||bounds.maxAheadMs<0||
+ if(!Number.isFinite(started)||!Number.isFinite(target)||Number.isNaN(latest)||target>=latest||!Number.isSafeInteger(bounds.maxAheadMs)||bounds.maxAheadMs<0||
     !Number.isSafeInteger(bounds.maxElapsedMs)||bounds.maxElapsedMs<0)onBound();
  return withP7RestrictedSourceClock(pool,async read=>{
-  let prior=-Infinity;
+  let prior=-Infinity,priorElapsed=started;
   for(;;){
-   const clock=await read(),n=Date.parse(clock);
-   if(n<prior||target-n>bounds.maxAheadMs||now()-started>bounds.maxElapsedMs||n>=latest)onBound();
-   prior=n;if(n>=target)return clock;
-   await sleep(Math.min(5000,target-n));
+   const clock=await read(),n=Date.parse(clock),elapsedAt=now();
+   if(!Number.isFinite(elapsedAt)||elapsedAt<priorElapsed||n<prior||target-n>bounds.maxAheadMs||elapsedAt-started>bounds.maxElapsedMs||n>=latest)onBound();
+   prior=n;priorElapsed=elapsedAt;
+   if(n>=target)return clock;
+   const remaining=bounds.maxElapsedMs-(elapsedAt-started);
+   if(remaining<=0)onBound();
+   await sleep(Math.min(5000,target-n,remaining));
   }
  });
 }
@@ -136,7 +142,9 @@ export function reconcileP7ActualSourceLaneReceipt(input:{env:NodeJS.ProcessEnv;
   }
   if(receipt.fields.filter(x=>weatherNames.has(x.field)).length!==v.privateWeatherFields.length)hold("WEATHER_DENOMINATOR");
  }else if(receipt.fields.some(x=>weatherNames.has(x.field)))hold("FALSE_WEATHER_PRESENCE");
- return {selectedFeatures:s.privateSelectedFeatures,wire:a.wire};
+ const lead=readP7ActualConditionalReviewLeadSeconds(s);
+ if((p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE")!==(lead!==undefined))hold("ACTUAL_CONDITIONAL_REVIEW_LEAD_SCOPE");
+ return {selectedFeatures:s.privateSelectedFeatures,wire:a.wire,...(lead===undefined?{}:{minimumReviewLeadSeconds:lead})};
 }
 export function openP7ExactSourcePreProofProducer(env:NodeJS.ProcessEnv,proofSigningKey:KeyObject,archive:P7IndependentLaneArchivePort,conditionalScope?:P7ConditionalProofScopePort){
  const a=admitP7ExactSourcePreProducer(env);

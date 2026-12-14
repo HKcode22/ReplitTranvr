@@ -1,6 +1,9 @@
 import {createHash,generateKeyPairSync,createPublicKey,sign} from "node:crypto";
-import {describe,it,expect} from "vitest";
-import {selectP6CommittedNativeSourceQuery,deriveP6CommittedNativeQueryScope,deriveP6ConditionalProofReadScope,readP6ConditionalProofScopeFromStoredSource,assertP6SameCommittedSourceAcrossRevisions,readP6CurrentCommittedSourceSnapshot,verifyP6ConditionalSourceInstructionProof,verifyP6ConditionalT24ReviewInstructionProof,verifyP6ConditionalLaterReviewInstructionProof,auditP6StoredCommittedNativeSource,selectP6PendingNativeLaterReview,readP6PendingNativeLaterReview,buildP6PostcommitUnsignedPreReview,completeP6PostcommitReviewedPreBatch,signP6DelegatedNativeLaterReviewPage}
+import {describe,it,expect,vi} from "vitest";
+import * as storedSourceReview from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
+import * as fullSourceRegistry from "../server/lib/disruption/phase6DayEpochFullRegistryReadOnce_v39.mjs";
+import * as sourceQueryPacket from "../server/lib/disruption/phase6PrivateSourcePostReadOnce_v39.mjs";
+import {selectP6CommittedNativeSourceQuery,deriveP6CommittedNativeQueryScope,deriveP6ConditionalProofReadScope,readP6ConditionalProofScopeFromStoredSource,assertP6SameCommittedSourceAcrossRevisions,readP6CurrentCommittedSourceSnapshot,readP6ConditionalLaterReviewInstructionProof,verifyP6ConditionalSourceInstructionProof,verifyP6ConditionalT24ReviewInstructionProof,verifyP6ConditionalLaterReviewInstructionProof,auditP6StoredCommittedNativeSource,selectP6PendingNativeLaterReview,readP6PendingNativeLaterReview,buildP6PostcommitUnsignedPreReview,completeP6PostcommitReviewedPreBatch,signP6DelegatedNativeLaterReviewPage}
  from "../server/lib/disruption/phase6StoredSourceNativeCandidateAudit_v39.mjs";
 const h=(b:Buffer|string)=>createHash("sha256").update(b).digest("hex"),H=(c:string)=>c.repeat(64);
 function fixture(){
@@ -517,6 +520,36 @@ describe("T033 exact signed SOURCE instruction transport (no raw or reader crede
   expect(()=>verifyP6ConditionalT24ReviewInstructionProof(proof,input)).toThrow("EXACT_CONDITIONAL_T24_REVIEW_INSTRUCTION_SCOPE");
   expect(()=>verifyP6ConditionalLaterReviewInstructionProof(proof,{...input,anchor:{...anchor,sourceGithubRunId:"999999"}})).toThrow("EXACT_CONDITIONAL_LATER_REVIEW_INSTRUCTION_SCOPE");
  });
+ it("F026/S008: actual instruction builder reuses the exact authenticated original read, with fresh query proof",async()=>{
+  const {proof,args}=setup(),raw=Buffer.from(proof.indexBase64,"base64"),parsed=JSON.parse(raw.toString("utf8"));
+  const reg=Buffer.from(proof.sourceRegistries[0].bytesBase64,"base64");
+  const index:any={redactedSummary:{...fixture().index.redactedSummary,indexSha256:args.selector.indexSha256}};
+  Object.defineProperties(index,{privateParsedIndex:{value:parsed},privateCurrentIndexBytes:{value:raw},
+   getFrozen:{value:(p:string)=>{expect(p).toBe(proof.sourceRegistries[0].path);return reg;}}});
+  const reads:string[]=[];
+  const read=vi.spyOn(storedSourceReview,"readP6StoredPrivateReviewOnce").mockImplementation(async (input:any)=>{
+   reads.push(input.selector.kind);
+   if(input.selector.kind==="SOURCE_QUERY"){
+    expect(input.selector.contentSha256).toBe(proof.queryWire.review.contentSha256);
+    return {pins:{},wire:proof.queryWire,publicKeyPem:args.trust.queryReviewerPublicKeyPem} as any;
+   }
+   return {pins:{expectedIndexRevision:args.selector.indexRevision,expectedIndexSha256:args.selector.indexSha256},
+    wire:proof.dayWire,publicKeyPem:args.trust.dayReviewerPublicKeyPem} as any;
+  });
+  const hydrate=vi.spyOn(fullSourceRegistry,"hydrateP6DayEpochFullRegistriesReadOnly").mockResolvedValue(index);
+  const packet=vi.spyOn(sourceQueryPacket,"readP6PrivateSourcePostOnce").mockResolvedValue({privateBytes:Buffer.from(proof.queryBase64,"base64"),
+   redactedSummary:{observedDatabaseClockUtc:args.observedDbClockUtc}} as any);
+  try{
+   const anchor={sourceGithubRunId:args.expectedSourceRunId,populationQueryId:args.permit.expectedSourcePopulationQueryId,responseSha256:args.permit.expectedSourceResponseSha256};
+   const result=await readP6ConditionalLaterReviewInstructionProof({readerClient:{},trust:args.trust,selector:args.selector,policy:args.policy,
+    anchor,expectedSourceRunId:args.expectedSourceRunId,expectedLaterHorizon:"T-6h"});
+   expect(result.privateProof).toEqual(proof);
+   expect(reads).toEqual(["CURRENT_DAY","SOURCE_QUERY"]);
+   expect(hydrate).toHaveBeenCalledTimes(1);expect(packet).toHaveBeenCalledTimes(1);
+   expect(hydrate.mock.calls[0][0].scope.requireCurrentRevisionForPlanning).toBe(true);
+   expect(JSON.stringify(result)).not.toContain("queryBase64");
+  }finally{read.mockRestore();hydrate.mockRestore();packet.mockRestore();}
+ });
  it("refuses byte drift, omitted registry, bad signatures, wrong run and expired review",()=>{
   const {proof,args}=setup(),run=(v:any=proof,a:any=args)=>verifyP6ConditionalSourceInstructionProof(v,a);
   expect(()=>run({...proof,queryBase64:Buffer.from("tampered").toString("base64")})).toThrow("CONDITIONAL_INSTRUCTION_QUERY_HASH");
@@ -544,10 +577,10 @@ describe("T037 concurrent append while authenticating current SOURCE snapshot",(
   };
   const second=make(2),third=make(3),changed=make(3,true);
   const state={originalReads:0,currentReads:0,planningHydrations:0};
-  const run=(errors:string[],last=third)=>readP6CurrentCommittedSourceSnapshot({readerClient:{},trust:f.trust,selector:f.selector},{
+  const run=(errors:string[],last=third,first=second)=>readP6CurrentCommittedSourceSnapshot({readerClient:{},trust:f.trust,selector:f.selector},{
    read:async (arg:any)=>{
     const isOriginal=arg.selector.kind==="EXACT_DAY";
-    const value=isOriginal?{index:f.index,selector:f.selector}:++state.currentReads===1?second:last;
+    const value=isOriginal?{index:f.index,selector:f.selector}:++state.currentReads===1?first:last;
     if(isOriginal){state.originalReads++;expect(arg.selector.indexSha256).toBe(f.selector.indexSha256)}
     return {pins:{expectedIndexRevision:value.selector.indexRevision,expectedIndexSha256:value.selector.indexSha256},wire:value.index};
    },
@@ -563,6 +596,14 @@ describe("T037 concurrent append while authenticating current SOURCE snapshot",(
   expect(r.selector).toEqual(x.third.selector);
   expect(r.selected.q.expectedPacketSha256).toBe(h(x.f.receipt.privateBytes));
   expect(x.state).toEqual({originalReads:1,currentReads:2,planningHydrations:2});
+ });
+ it("F026/S008: unchanged current revision needs no duplicate historical read; a real append race restores exact historical verification",async()=>{
+  const same=setup(),first={index:same.f.index,selector:same.f.selector};
+  expect((await same.run([],first,first)).selector).toEqual(same.f.selector);
+  expect(same.state).toEqual({originalReads:0,currentReads:1,planningHydrations:1});
+  const race=setup(),original={index:race.f.index,selector:race.f.selector};
+  expect((await race.run([stale],race.third,original)).selector).toEqual(race.third.selector);
+  expect(race.state).toEqual({originalReads:1,currentReads:2,planningHydrations:2});
  });
  it("never retries integrity or expired-source errors; three stale reads are the strict bound",async()=>{
   for(const e of ["HOLD_P6_DAY_EPOCH_FULL_REGISTRY_REGISTRY_SHA_DAY_KIND_RIGHTS_OR_RETENTION_DRIFT","HOLD_P6_DAY_EPOCH_FULL_REGISTRY_DAY_INDEX_EXPIRED_BETWEEN_READS"]){

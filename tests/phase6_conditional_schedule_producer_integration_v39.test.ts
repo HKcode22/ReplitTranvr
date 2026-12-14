@@ -4,7 +4,9 @@
  * independently exercise their SQL and real restricted roles.
  */
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
+import * as fidsLimiter from "../server/lib/disruption/aerodataboxLimiter_v3";
+import * as fidsCensus from "../server/lib/disruption/fidsCensus_v3";
 import type {Pool} from "pg";
 import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
 import {readP5SignedConditionalServiceReview,type P5SignedConditionalFeatureReadScope} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
@@ -15,7 +17,7 @@ import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGro
 import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
+import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,verifyP5DetachedFuturePostOriginalBeforeCommit,verifyP5DetachedFuturePostOriginalAfterCommit,captureP5ReservedFuturePostOriginal,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -29,7 +31,7 @@ import {P7_NO_VERIFIED_LABEL} from "../server/lib/disruption/phase7FinalGroupAss
 import {readP7RestrictedSourceClock} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
 import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
-import {readP6ConditionalPostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
+import {verifyP6ConditionalPhysicalPostRouteProjection,conditionalPhysicalPostRequestSha,projectP6ConditionalPhysicalPostRoute,readP6ConditionalPostBinding,verifyP6DetachedPhysicalPostReview,p6DetachedPhysicalPostReviewPreimage,type P6DetachedPhysicalPostReview,type P6DetachedPhysicalPostReviewPins} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {readP6AuthenticatedConditionalPostPre} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 
@@ -256,6 +258,21 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   expect(raw.reviewed).toMatchObject({postDispatchEarliestUtc:t("13:55"),postDispatchHardLatestUtc:t("13:59"),expectedApiUnitsPerGet:2});
   const binding=readP6ConditionalPostBinding(raw,f.f.trust,"2035-11-25T06:02:01.000Z",f.args.githubRunId);
   expect(binding.prePacketBytes.equals(f.f.prePacketBytes)).toBe(true);expect(binding.assessmentWatermarkUtc).toBe(t("14:00"));
+  // I255/T252: the actual existing producer creates a content-minimized
+  // geometry projection without changing the signed private payload or
+  // physical request digest. Geometry can be rechecked without PRE bytes.
+  const route=packet.privatePhysicalRouteProjection;
+  expect(route).toEqual(projectP6ConditionalPhysicalPostRoute(binding.packet));
+  expect(route.requestSha256).toBe(binding.packet.requestSha256);
+  expect(JSON.stringify(route)).not.toMatch(/SQ78|leg:g5a:|prePacketBase64|flightInstanceId|expectedSelectedTNativeUtc|sourceRegistryPath/);
+  expect(verifyP6ConditionalPhysicalPostRouteProjection(JSON.parse(JSON.stringify(route)))).toMatchObject({
+   physicalGeometryVerified:true,physicalRequestIdentityVerified:true,retentionRightsCertifiedHere:false,
+   detachedAuthorizationVerified:false,admissionAuthorized:false,phase6PaidGo:false});
+  expect(()=>verifyP6ConditionalPhysicalPostRouteProjection({...route,requestSha256:H("wrong route")})).toThrow("PHYSICAL_ROUTE_REQUEST_IDENTITY");
+  expect(()=>verifyP6ConditionalPhysicalPostRouteProjection({...route,airportIcao:"YSSY"})).toThrow("PHYSICAL_ROUTE_REQUEST_IDENTITY");
+  expect(()=>verifyP6ConditionalPhysicalPostRouteProjection({...route,postDispatchHardLatestUtc:t("14:30")})).toThrow("POST_SOURCE_WINDOW_NOT_PROSPECTIVE_OR_BOUNDED");
+  expect(()=>verifyP6ConditionalPhysicalPostRouteProjection({...route,prePacketBase64:"forbidden"})).toThrow("PHYSICAL_ROUTE_PROJECTION_SCOPE");
+  expect(()=>projectP6ConditionalPhysicalPostRoute({...binding.packet,expectedSelectedTNativeUtc:t("16:00")})).toThrow("POST_SOURCE_WINDOW_NOT_PROSPECTIVE_OR_BOUNDED");
   expect(packet.privateWire.review.retentionNotAfterUtc).toBe(t("23:00"));expect(JSON.stringify(packet)).not.toMatch(/SQ78|leg:g5a:|prePacketBase64/);
   const appended=f.append(packet),next=JSON.parse(appended.privateIndexBytes.toString());
   expect(appended.status).toBe("DELEGATED_POST_DAY_APPEND_AWAIT_PUBLICATION_NO_GO");expect(next.revision).toBe(3);expect(next.previousIndexSha256).toBe(sha(f.raw));
@@ -272,6 +289,225 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   f.f.replacePost([f.f.movement(t("12:30"))]);
   const issued=privateP6ConditionalPostReviewEnvelope(await f.f.issue());
   expect(await f.f.settle(JSON.parse(JSON.stringify(issued)))).toMatchObject({retainedRows:2,conditionalObserved:1,physicalObserved:0,providerCalls:0,databaseWrites:1,independentlyReadBack:true});
+ });
+ it("rejects rehashed but inconsistent local/UTC physical POST geometry",async()=>{
+  const f=await publicationFixture(),route=buildP6ConditionalPostPacket(f.args).privatePhysicalRouteProjection;
+  expect(verifyP5FuturePostPhysicalGeometry(route).chargeDateUtc).toBe("2035-11-25");
+  for(const patch of [
+   {fromLocal:"2035-11-25T18:59"},{toLocal:"2035-11-25T23:01"},
+   {fromLocal:"2035-11-26T19:00"},{airportIanaTimezone:"Invalid/Airport"},
+   {airportIanaTimezone:"America/Los_Angeles"},{fromLocal:"2035-11-25T29:00"}
+  ]){
+   const modified={...route,...patch},rehash={...modified,requestSha256:conditionalPhysicalPostRequestSha(modified)};
+   expect(()=>verifyP6ConditionalPhysicalPostRouteProjection(rehash)).toThrow("POST_SOURCE_LOCAL_UTC_DRIFT");
+  }
+  const pacific={...route,airportIcao:"KLAX",airportIanaTimezone:"America/Los_Angeles",
+   plannedSourceFromUtc:"2026-03-08T09:00:00.000Z",plannedSourceToUtc:"2026-03-08T11:00:00.000Z",
+   fromLocal:"2026-03-08T01:00",toLocal:"2026-03-08T04:00",
+   postDispatchEarliestUtc:"2026-03-08T11:05:00.000Z",postDispatchHardLatestUtc:"2026-03-08T11:09:00.000Z"};
+  expect(verifyP5FuturePostPhysicalGeometry(pacific).chargeDateUtc).toBe("2026-03-08");
+  expect(()=>verifyP5FuturePostPhysicalGeometry({...pacific,toLocal:"2026-03-08T02:00"})).toThrow("POST_SOURCE_LOCAL_UTC_DRIFT");
+  const midnight={...route,plannedSourceFromUtc:"2035-11-25T16:00:00.000Z",plannedSourceToUtc:"2035-11-25T17:00:00.000Z",
+   fromLocal:"2035-11-26T00:00",toLocal:"2035-11-26T01:00",
+   postDispatchEarliestUtc:"2035-11-25T18:00:00.000Z",postDispatchHardLatestUtc:"2035-11-25T18:04:00.000Z"};
+  expect(verifyP5FuturePostPhysicalGeometry(midnight).chargeDateUtc).toBe("2035-11-25");
+  expect(f.f.state.insertAttempts).toBe(0);
+ });
+ it("verifies a separately signed physical POST lifetime after original access closes without accepting a replay or paid authority",async()=>{
+  const f=await publicationFixture(),packet=buildP6ConditionalPostPacket(f.args),route=packet.privatePhysicalRouteProjection,
+   reviewed=JSON.parse(packet.privatePacketBytes.toString()).reviewed,independent=generateKeyPairSync("ed25519");
+  const pem=independent.publicKey.export({format:"pem",type:"spki"}).toString(),fp=sha(independent.publicKey.export({format:"der",type:"spki"}));
+  // Counterfactual local fixture: independent geometry rights and eligibility
+  // review pins are synthetic. No assertion of an actual provider license,
+  // independently commissioned production rights, or an expired PRE read.
+  const pins:P6DetachedPhysicalPostReviewPins={independentDetachedGeometryReviewApproved:true,
+   expectedManifestSha256:route.manifestSha256,expectedReviewedCodeSha:CODE,expectedConditionalPolicySha256:f.f.trust.expectedPolicySha256,
+   expectedSourceRightsSha256:reviewed.reviewedSourceRightsSha256,expectedProviderPriceSha256:reviewed.reviewedProviderPriceSha256,
+   expectedCategoryBudgetSha256:reviewed.reviewedCategoryBudgetSha256,expectedDetachedGeometryRightsReviewSha256:H("detached-rights"),
+   expectedIndependentEligibilityReviewSha256:H("independent-route-eligibility"),expectedReviewerFingerprintSha256:fp,
+   expectedSourceAccessNotAfterUtc:t("13:40"),policyValidFromUtc:t("05:00"),policyValidUntilUtc:t("15:00"),maximumRouteRetentionNotAfterUtc:t("15:30")};
+  const r:P6DetachedPhysicalPostReview={schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:route.manifestSha256,
+   reviewedCodeSha:CODE,requestSha256:route.requestSha256,conditionalPolicySha256:pins.expectedConditionalPolicySha256,
+   reviewedSourceRightsSha256:pins.expectedSourceRightsSha256,reviewedProviderPriceSha256:pins.expectedProviderPriceSha256,
+   reviewedCategoryBudgetSha256:pins.expectedCategoryBudgetSha256,detachedGeometryRightsReviewSha256:pins.expectedDetachedGeometryRightsReviewSha256,
+   independentEligibilityReviewSha256:pins.expectedIndependentEligibilityReviewSha256,reviewerFingerprintSha256:fp,
+   reviewedAtUtc:t("06:03"),sourceAccessNotAfterUtc:pins.expectedSourceAccessNotAfterUtc,validUntilUtc:t("14:05"),routeRetentionNotAfterUtc:t("15:00")};
+  const signed=(review:P6DetachedPhysicalPostReview)=>({review,signatureBase64:sign(null,p6DetachedPhysicalPostReviewPreimage(review),independent.privateKey).toString("base64")});
+  const wire=signed(r),at=(clock:string)=>verifyP6DetachedPhysicalPostReview(JSON.parse(JSON.stringify(route)),JSON.parse(JSON.stringify(wire)),pins,pem,clock);
+  expect(at(t("13:39"))).toMatchObject({detachedAuthorizationVerified:true,originalAccessWindowClosed:false,withinSignedDispatchWindow:false});
+  expect(at(t("13:40"))).toMatchObject({originalAccessWindowClosed:true,withinSignedDispatchWindow:false});
+  expect(at(t("13:55"))).toMatchObject({originalAccessWindowClosed:true,withinSignedDispatchWindow:true,originalRetentionExtended:false,
+   actualDatabaseClockVerifiedHere:false,productionRightsCommissionedHere:false,admissionAuthorized:false,phase6PaidGo:false});
+  expect(at(t("13:59")).withinSignedDispatchWindow).toBe(true);
+  expect(()=>at("2035-11-25T13:59:00.001Z")).toThrow("DETACHED_REVIEW_CLOCK_OR_RETENTION");
+  expect(()=>at(t("06:02"))).toThrow("DETACHED_REVIEW_CLOCK_OR_RETENTION");
+  for(const modified of [
+   {...r,validUntilUtc:t("13:59")},{...r,reviewedAtUtc:t("13:40")},
+   {...r,routeRetentionNotAfterUtc:t("15:31")},{...r,validUntilUtc:t("15:01"),routeRetentionNotAfterUtc:t("15:30")}
+  ])expect(()=>verifyP6DetachedPhysicalPostReview(route,signed(modified),pins,pem,t("13:56"))).toThrow("DETACHED_REVIEW_CLOCK_OR_RETENTION");
+  expect(()=>verifyP6DetachedPhysicalPostReview(route,signed({...r,requestSha256:H("different-route")}),pins,pem,t("13:56"))).toThrow("DETACHED_REVIEW_SCOPE");
+  expect(()=>verifyP6DetachedPhysicalPostReview(route,wire,{...pins,expectedDetachedGeometryRightsReviewSha256:H("wrong-rights")},pem,t("13:56"))).toThrow("DETACHED_REVIEW_SCOPE");
+  expect(()=>verifyP6DetachedPhysicalPostReview(route,wire,{...pins,expectedSourceAccessNotAfterUtc:t("13:41")},pem,t("13:56"))).toThrow("DETACHED_REVIEW_SCOPE");
+  expect(()=>verifyP6DetachedPhysicalPostReview(route,{...wire,review:{...r,routeRetentionNotAfterUtc:t("15:01")}},pins,pem,t("13:56"))).toThrow("DETACHED_REVIEW_SIGNATURE");
+  expect(()=>verifyP6DetachedPhysicalPostReview(route,wire,pins,generateKeyPairSync("ed25519").publicKey.export({format:"pem",type:"spki"}).toString(),t("13:56"))).toThrow("DETACHED_REVIEW_SIGNATURE");
+  expect(()=>p6DetachedPhysicalPostReviewPreimage({...r,prePacketBase64:"forbidden"} as any)).toThrow("DETACHED_REVIEW_SHAPE");
+  expect(JSON.stringify(at(t("13:56")))).not.toMatch(/SQ78|leg:g5a:|prePacketBase64|sourceRegistryPath|requestSha256/);
+  expect(f.f.state.insertAttempts).toBe(0);
+  // Actual reviewed-call transaction adapter on a synthetic INSERT-only
+  // SQL port. No reservation or real provider call; no source/PRE bytes.
+  const input={route,wire,pins,reviewerPublicKeyPem:pem,githubRunId:f.args.githubRunId};
+  const reviewDb=(clock:string,role="phase5_other_rest_review_prod_20261108")=>{
+   const calls:{sql:string;params?:unknown[]}[]=[];
+   const pool={connect:async()=>({query:async(sql:string,params?:unknown[])=>{
+    calls.push({sql,params});
+    if(sql.startsWith("SELECT current_database()"))return {rowCount:1,rows:[{db:"neondb",role,ro:"off",now:new Date(clock)}]};
+    if(sql.startsWith("INSERT INTO clean.phase5_other_rest_reviewed_call_v39"))return {rowCount:1,rows:[]};
+    if(/^(BEGIN|SET LOCAL|COMMIT|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
+    throw Error("unexpected SQL");
+   },release:()=>{calls.push({sql:"RELEASE"});}})} as unknown as Pick<Pool,"connect">;
+   return {pool,calls};
+  };
+  const admitted=reviewDb(t("13:50")),prepared=await prepareP5DetachedFuturePostV0083ReviewedCall(admitted.pool,input);
+  expect(prepared).toEqual({status:"ONE_REAL_GITHUB_FUTURE_POST_CALL_PREPARED_NO_GET",requestSha256:route.requestSha256,physicalReservations:0,providerCalls:0});
+  const inserts=admitted.calls.filter(x=>x.sql.startsWith("INSERT"));
+  expect(inserts).toHaveLength(1);
+  expect(inserts[0].params).toEqual([route.requestSha256,route.manifestSha256,"2035-11-25",t("13:55"),t("13:59"),input.githubRunId,
+   reviewed.reviewedSourceRightsSha256,reviewed.reviewedProviderPriceSha256,
+   sha(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",requestSha256:route.requestSha256,
+    detachedReviewSha256:sha(p6DetachedPhysicalPostReviewPreimage(r)),githubRunId:input.githubRunId})),reviewed.reviewedCategoryBudgetSha256]);
+  expect(admitted.calls.at(-2)?.sql).toBe("COMMIT");
+  // Both actors reconstruct the same exact signed reviewed-call context
+  // from the authenticated wire at the actual DB clock.
+  const reserveDb=(clock:string,role="phase5_other_rest_reserve_prod_20261108",mode="ok")=>{
+   const calls:{sql:string;params?:unknown[]}[]=[];let reserved=false;
+   const pool={connect:async()=>({query:async(sql:string,params?:unknown[])=>{
+    calls.push({sql,params});
+    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{db:"neondb",role,ro:"off",now:new Date(clock)}]};
+    if(sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39")){
+     if(mode==="context")throw Error("P5_DETACHED_POST_REVIEWED_CALL_CONTEXT_MISMATCH");
+     if(reserved)throw Error("P5_V0083_DUPLICATE_PHYSICAL_GET_NEVER_RETRY");
+     reserved=true;return {rowCount:1,rows:[{reserved_at:new Date(clock)}]};
+    }
+    if(sql==="COMMIT"&&mode==="unknown")throw Error("CI_COMMIT_UNKNOWN");
+    if(/^(BEGIN|SET LOCAL|COMMIT|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
+    throw Error("unexpected SQL");
+   },release:()=>{calls.push({sql:"RELEASE"});}})} as unknown as Pick<Pool,"connect">;
+   return {pool,calls};
+  };
+  const reservedDb=reserveDb(t("13:56")),reservation=await reserveP5DetachedFuturePostV0083OnePhysicalGet(reservedDb.pool,input);
+  const expectedToken=sha([route.manifestSha256,route.requestSha256,input.githubRunId,"2",reviewed.reviewedSourceRightsSha256,reviewed.reviewedProviderPriceSha256].join("|"));
+  expect(reservation).toMatchObject({reservationSha256:expectedToken,physicalPaidAttemptReserved:true,providerResponseSucceeded:false,providerOriginalCommitted:false,phase6PaidGoGrantedByThisCode:false});
+  const calls=reservedDb.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"));
+  expect(calls).toHaveLength(1);expect(calls[0].params).toEqual([route.manifestSha256,route.requestSha256,input.githubRunId,reviewed.reviewedSourceRightsSha256,reviewed.reviewedProviderPriceSha256,expectedToken,inserts[0].params?.[8],reviewed.reviewedCategoryBudgetSha256,t("13:55"),t("13:59")]);
+  // Existing raw custody contract is now reachable from the actual
+  // committed detached reservation, with no PRE bytes or synthetic flight.
+  const popId="12345678-1234-1234-1234-123456789abc",response=H("detached-new-response");
+  const raw={phase5PostReservationSha256:expectedToken,phase5PostPurpose:"FUTURE_POST_SOURCE_OBSERVATION_NOT_AN_ACTUAL_PHYSICAL_LABEL",
+   originalDecodedEntityBodyPreserved:true,originalDecodedEntityBodyEvidence:{bodySha256:H("detached-post-body"),representation:"FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE"}};
+  const q={rawPayload:raw,sourceAirportIcao:route.airportIcao,queryDirection:"Departure",serviceWindowStartUtc:new Date(route.plannedSourceFromUtc),
+   serviceWindowEndUtc:new Date(route.plannedSourceToUtc),fromLocal:route.fromLocal,toLocal:route.toLocal,airportIanaTimezone:route.airportIanaTimezone,
+   openapiSha256:route.reviewedProviderContractSha256,populationQueryId:popId,responseHash:response,fidsRetrievalUtc:new Date(t("13:57"))} as any;
+  const rows=[{batchId:expectedToken,populationQueryId:popId,responseHash:response}] as any;
+  const facts={durableAvailableAt:new Date(t("13:58")),normalizedInsertedRows:1};
+  const noSql={query:async()=>{throw Error("unexpected SQL")}} as any;
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,q,rows,facts)).resolves.toBeUndefined();
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,{...reservation},q,rows,facts)).rejects.toThrow("DETACHED_COMMITTED_RESERVATION_REQUIRED");
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,{...q,fromLocal:"2035-11-25T00:00"},rows,facts)).rejects.toThrow("UNBOUND_OR_PARTIAL");
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,{...q,fidsRetrievalUtc:new Date(t("13:54"))},rows,facts)).rejects.toThrow("RESERVED_AFTER_ORIGINAL");
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,q,rows,{...facts,normalizedInsertedRows:0})).rejects.toThrow("UNBOUND_OR_PARTIAL");
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,q,rows,{...facts,durableAvailableAt:new Date(t("15:00"))})).rejects.toThrow("DETACHED_ORIGINAL_ROUTE_RETENTION");
+  const custodyRead=(missing=false)=>{
+   const sqls:{sql:string;args:unknown[]}[]=[];
+   const pool={connect:async()=>({query:async(sql:string,args:unknown[])=>{
+    sqls.push({sql,args});
+    return {rowCount:missing?0:1,rows:missing?[]:[{id:popId,response_hash:response,source_airport_icao:route.airportIcao,raw_payload:raw,members:1}]};
+   },release:()=>{}})} as unknown as Pick<Pool,"connect">;
+   return {pool,sqls};
+  };
+  const postDb=custodyRead();
+  await expect(verifyP5DetachedFuturePostOriginalAfterCommit(postDb.pool,reservation,popId,response,1)).resolves.toMatchObject({
+   status:"FUTURE_POST_ORIGINAL_COMMITTED_NOT_ACTUAL_FLIGHT_OUTCOME",reservationSha256:expectedToken,normalizedMembers:1,actualPhysicalDepartureCertified:false,phase6ModelLabelApproved:false});
+  expect(postDb.sqls[0].sql).toContain("clock_timestamp() < $3::timestamptz");
+  expect(postDb.sqls[0].args).toEqual([popId,expectedToken,r.routeRetentionNotAfterUtc]);
+  await expect(verifyP5DetachedFuturePostOriginalAfterCommit(custodyRead(true).pool,reservation,popId,response,1)).rejects.toThrow("POST_COMMIT_FIDS_ORIGINAL_OR_MEMBERS_NOT_DURABLE");
+  await expect(verifyP5DetachedFuturePostOriginalAfterCommit(postDb.pool,{...reservation},popId,response,1)).rejects.toThrow("DETACHED_COMMITTED_RESERVATION_REQUIRED");
+  // Exercise the actual shared physical capture with mocked provider I/O
+  // and transaction ports. No network, real credentials, or production DB.
+  // The original PRE expired at 13:40; only independently reviewed detached
+  // geometry and the actual committed V0129 reservation reach this path.
+  const sourceClockPool=(clock:string)=>{
+   const sqls:string[]=[];
+   const pool={connect:async()=>({query:async(sql:string)=>{
+    sqls.push(sql);
+    if(sql.startsWith("SELECT current_user role"))return {rowCount:1,rows:[{role:SOURCE,login:LOGIN,db:"neondb",ro:"on",version:160006,replica:false,now:new Date(clock)}]};
+    if(sql.startsWith("SELECT q.population_query_id"))return {rowCount:1,rows:[{id:popId,response_hash:response,source_airport_icao:route.airportIcao,raw_payload:raw,members:1}]};
+    if(/^(BEGIN|SET LOCAL|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
+    throw Error("unexpected SQL");
+   },release:()=>{}})} as unknown as Pick<Pool,"connect">;
+   return {pool,sqls};
+  };
+  let getCount=0,writeCount=0;
+  const limiter=vi.spyOn(fidsLimiter,"fetchFidsAirport").mockImplementation(async(icao,from,to,opts)=>{
+   expect([icao,from,to]).toEqual([route.airportIcao,route.fromLocal,route.toLocal]);
+   expect(opts?.onePhysicalAttemptOnly).toBe(true);
+   expect(await opts!.budgetOwner!.reserve("outcome",2,1)).toBe(expectedToken);
+   getCount++;return {} as any;
+  });
+  const persistence=vi.spyOn(fidsCensus,"persistFidsObservation").mockImplementation(async(a,b,hook)=>{
+   writeCount++;await hook!(noSql,facts);return 1;
+  });
+  const census=vi.spyOn(fidsCensus,"fetchFidsPopulation").mockImplementation(async(params,deps)=>{
+   expect(params.phase5PostReservationSha256).toBe(expectedToken);
+   expect(params.phase5ConditionalService).toBeUndefined();
+   await deps!.fetchAirport!(params.airportIcao,params.fromLocal,params.toLocal,{direction:"Departure",category:"outcome",strictDepartureList:true,strictArrivalList:false});
+   expect(await deps!.persist!(q,rows)).toBe(1);
+   return {populationQueryId:popId,responseHash:response,persistedPopulationRows:1} as any;
+  });
+  try{
+   const source=sourceClockPool(t("13:57"));
+   await expect(captureP5ReservedFuturePostOriginal(source.pool,{...reservation})).rejects.toThrow("PHYSICAL_CAPTURE_COMMITTED_RESERVATION_REQUIRED_NO_REPLAY");
+   expect(getCount).toBe(0);
+   await expect(captureP5ReservedFuturePostOriginal(source.pool,reservation)).resolves.toMatchObject({populationQueryId:popId,responseHash:response,persistedPopulationRows:1});
+   expect(getCount).toBe(1);expect(writeCount).toBe(1);
+   expect(source.sqls.some(s=>s.startsWith("SELECT current_user role"))).toBe(true);
+   expect(source.sqls.some(s=>s.startsWith("SELECT q.population_query_id"))).toBe(true);
+   await expect(captureP5ReservedFuturePostOriginal(source.pool,reservation)).rejects.toThrow("PHYSICAL_CAPTURE_COMMITTED_RESERVATION_REQUIRED_NO_REPLAY");
+   const expired=await reserveP5DetachedFuturePostV0083OnePhysicalGet(reserveDb(t("13:56")).pool,input);
+   await expect(captureP5ReservedFuturePostOriginal(sourceClockPool(t("14:00")).pool,expired)).rejects.toThrow("DETACHED_DISPATCH_WINDOW_ELAPSED_NO_REPLAY");
+   await expect(captureP5ReservedFuturePostOriginal(source.pool,expired)).rejects.toThrow("PHYSICAL_CAPTURE_COMMITTED_RESERVATION_REQUIRED_NO_REPLAY");
+   expect(getCount).toBe(1);expect(writeCount).toBe(1);
+  }finally{census.mockRestore();persistence.mockRestore();limiter.mockRestore();}
+  await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(reservedDb.pool,input)).rejects.toThrow("DUPLICATE_PHYSICAL_GET_NEVER_RETRY");
+  for(const scenario of [
+   {clock:t("13:56"),value:{...input,wire:{...wire,signatureBase64:Buffer.alloc(64).toString("base64")}},error:"DETACHED_REVIEW_SIGNATURE"},
+   {clock:t("13:56"),value:{...input,pins:{...pins,expectedSourceRightsSha256:H("wrong")}},error:"DETACHED_REVIEW_SCOPE"},
+   {clock:t("13:54"),value:input,error:"ACTUAL_DB_CLOCK_OUTSIDE_REVIEWED_GET_WINDOW"},
+   {clock:t("14:00"),value:input,error:"DETACHED_REVIEW_CLOCK_OR_RETENTION"},
+   {clock:t("13:56"),value:input,role:"neondb_owner",error:"NOT_RESTRICTED_V0083_REST_RESERVE_ROLE"},
+   {clock:t("13:56"),value:input,mode:"context",error:"CONTEXT_MISMATCH"}
+  ]){
+   const db=reserveDb(scenario.clock,scenario.role,scenario.mode);
+   await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(db.pool,scenario.value)).rejects.toThrow(scenario.error);
+   expect(db.calls.some(x=>x.sql==="COMMIT")).toBe(false);
+  }
+  const uncertain=reserveDb(t("13:56"),undefined,"unknown");
+  await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(uncertain.pool,input)).rejects.toThrow("CI_COMMIT_UNKNOWN");
+  expect(uncertain.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"))).toHaveLength(1);
+  expect(JSON.stringify(inserts)).not.toMatch(/SQ78|leg:g5a:|prePacketBase64|sourceRegistryPath/);
+  for(const scenario of [
+   {clock:t("13:50"),value:{...input,wire:{...wire,signatureBase64:Buffer.alloc(64).toString("base64")}},error:"DETACHED_REVIEW_SIGNATURE"},
+   {clock:t("13:50"),value:{...input,pins:{...pins,expectedSourceRightsSha256:H("wrong")}},error:"DETACHED_REVIEW_SCOPE"},
+   {clock:t("12:24"),value:input,error:"REVIEW_NOT_IN_FUTURE_DISPATCH_ADMISSION_WINDOW"},
+   {clock:t("14:00"),value:input,error:"DETACHED_REVIEW_CLOCK_OR_RETENTION"},
+   {clock:t("13:50"),value:input,role:"neondb_owner",error:"OTHER_REST_REVIEW_ROLE_NOT_ISOLATED"},
+   {clock:t("13:50"),value:{...input,githubRunId:"invalid"},error:"DETACHED_REVIEWED_CALL_SCOPE"},
+   {clock:t("13:50"),value:{...input,prePacketBase64:"forbidden"},error:"DETACHED_REVIEWED_CALL_SCOPE"}
+  ]){
+   const db=reviewDb(scenario.clock,scenario.role);
+   await expect(prepareP5DetachedFuturePostV0083ReviewedCall(db.pool,scenario.value)).rejects.toThrow(scenario.error);
+   expect(db.calls.some(x=>/^(INSERT|COMMIT)/.test(x.sql))).toBe(false);
+  }
+
  });
  it("publication will not trust an asserted actual group or replace insufficient original retention",async()=>{
   const f=await publicationFixture();expect(()=>buildP6ConditionalPostPacket({...f.args,actual:{...f.args.actual}})).toThrow("ACTUAL_PRE_GROUP_REQUIRED");
@@ -512,6 +748,47 @@ it("retains eligible base T6 review without optional paired POST authority when 
   cohortStartUtc:f.scope.frozenStudyStartUtc,candidates:[{flightInstanceId:f.flight,expectedSelectedTNativeUtc:f.permit.selectedTNativeUtc,expectedPacketSha256:sha(f.prePacketBytes),boundSourceQueryDigests:[f.permit.queryDigestSha256]}]});
  expect(page).toMatchObject({candidateCount:1,eligibleCount:0,unavailableCount:1,providerCalls:0,databaseWrites:0});
  expect(page.privateDecisions[0]).toMatchObject({status:"CONDITIONAL_T6_UNAVAILABLE_OR_AMBIGUOUS",reason:"T6_CLOCK_RETENTION_OR_WATERMARK"});
+});
+
+it("F026/F042 W064/H064 W068/H068: optional witnessed pairing date/lifetime cannot discard independently valid base PRE",async()=>{
+ const f=await fixture();
+ expect(f.actual.memberReview.stage14MatchedMembershipCount).toBe(1);
+ const environment=(policy:P6ConditionalSchedulePolicy)=>{
+  const b=Buffer.from(JSON.stringify(policy));
+  return {...f.env,P6_CONDITIONAL_POST_POLICY_BASE64:b.toString("base64"),P6_CONDITIONAL_POST_POLICY_SHA256:sha(b)};
+ };
+ const cases:P6ConditionalSchedulePolicy[]=[
+  {...f.policy,firstRunDayIndex:3},
+  {...f.policy,lastRunDayIndex:1},
+  {...f.policy,pairPolicy:{...f.policy.pairPolicy,effectiveUtc:t("05:01")}},
+  {...f.policy,pairPolicy:{...f.policy.pairPolicy,expiresUtc:t("05:03")}},
+  {...f.policy,pairPolicy:{...f.policy.pairPolicy,expiresUtc:t("13:59")}},
+  {...f.policy,pairPolicy:{...f.policy.pairPolicy,expiresUtc:t("14:00")}}
+ ];
+ for(const [i,policy] of cases.entries()){
+  const env=environment(policy);
+  expect(issueP6ConditionalPreReceiptFromActualRead(env,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toBeUndefined();
+  expect(()=>issueP6ConditionalPreReceiptFromActualRead(env,f.postKeys.privateKey,f.scope,f.actual,f.flight,f.permit)).toThrow("SIGNER_PIN");
+  expect(()=>issueP6ConditionalPreReceiptFromActualRead(env,f.keys.privateKey,f.scope,f.actual,f.flight,{...f.permit,expectedSourceResponseSha256:H("wrong original")})).toThrow("PRE_PERMIT_DRIFT");
+  // The strict signer still refuses the four policies outside actual
+  // PRE day/time. Only the optional no-wire branch is permissive.
+  if(i<4){
+   const strict=JSON.parse(Buffer.from(f.wire.bodyBase64,"base64").toString("utf8"));
+   strict.policySha256=env.P6_CONDITIONAL_POST_POLICY_SHA256;
+   expect(()=>signP6ProspectiveConditionalPreReceipt(policy,strict.policySha256,strict,f.keys.privateKey,f.actual.observedDbClockUtc)).toThrow("POLICY_OBSERVATION_SCOPE");
+  }
+ }
+ const wrongProtocol=environment({...f.policy,firstRunDayIndex:3,pairPolicy:{...f.policy.pairPolicy,protocolSha256:H("wrong protocol")}});
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(wrongProtocol,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toThrow("POLICY_OBSERVATION_SCOPE");
+ const corrupt=environment({...f.policy,firstRunDayIndex:4,lastRunDayIndex:3});
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(corrupt,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toThrow("EXACT_SEPARATE_POLICY");
+ // One millisecond beyond W only proves the necessary policy lifetime;
+ // it does not promise any future POST or settlement.
+ const boundary=environment({...f.policy,pairPolicy:{...f.policy.pairPolicy,expiresUtc:"2035-11-25T14:00:00.001Z"}});
+ const wire=issueP6ConditionalPreReceiptFromActualRead(boundary,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit);
+ expect(wire).toBeDefined();
+ expect(verifyP6ProspectiveConditionalPreReceipt({...f.trust,policyBytes:Buffer.from(boundary.P6_CONDITIONAL_POST_POLICY_BASE64,"base64"),expectedPolicySha256:boundary.P6_CONDITIONAL_POST_POLICY_SHA256},wire!,f.actual.observedDbClockUtc).receipt.observation.serviceKey).toBe(f.flight);
+ expect(f.state.insertAttempts).toBe(0);
 });
 
 it("T224 standalone source evidence uses actual conditional T6 SQL and genuine ID-less POST matching, not native or T24 reads",async()=>{

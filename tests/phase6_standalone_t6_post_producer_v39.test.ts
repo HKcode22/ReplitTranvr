@@ -22,8 +22,8 @@ import {issueP6StandaloneT6PostReceipt,privateP6StandaloneT6ActualPostEnvelope,v
  requireP6StandaloneT6ActualPostIssue,readP6ActualStandaloneT6PreGroup} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {bindP6StandaloneT6PlanningSourceScope,verifyP6StandaloneT6PostEnvelopeAgainstReviewedPage} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {issueP6StandaloneT6PostRoleReview,receiveP6StandaloneT6PostReview,readP6AuthenticatedConditionalPostPre} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
-import {settleP7StandaloneT6ConditionalSchedule} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
-import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
+import {settleP7StandaloneT6ConditionalSchedule,prepareP7StandaloneT6ConditionalBundle,validateP7StandaloneT6ConditionalBundle} from "../server/lib/disruption/phase7ConditionalScheduleSettlement_v39";
+import {buildP6ConditionalPostPacket,readP6ConditionalPostExactPre} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 import {readP6StandaloneT6PostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {callP7PostRole,listenP7PostRole} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
@@ -38,6 +38,64 @@ function fixture(standaloneReview:Record<string,unknown>={}){
 }
 
 beforeEach(()=>{mocks.readActual.mockReset();mocks.readAnchor.mockReset();mocks.matchActual.mockReset();mocks.readGroup.mockReset();mocks.assertStorage.mockReset();mocks.readClock.mockReset();});
+describe("F042/F015 exact conditional POST PRE packet read",()=>{
+ const before=stamp("11:00"),during="2035-11-25T11:00:01.000Z",after="2035-11-25T11:00:02.000Z";
+ const login="phase6_private_reader_login_ci_post",payload=Buffer.from("synthetic packet"),digest=sha(payload);
+ const trust={expectedReaderSessionLogin:login,reviewedCodeSha:"a".repeat(40),manifestSha256:H("manifest"),rightsSha256:H("rights")};
+ const found={entry:{runDayIndex:5},f:{filePath:"data-collection/phase5/frozen/synthetic_pre.json"}};
+ function packetRead(delta:Record<string,unknown>={},mode=""){
+  const row={kind:"LATER_PRE_PACKET",run_day_index:5,content_sha256:digest,reviewed_code_sha:trust.reviewedCodeSha,manifest_sha256:trust.manifestSha256,rights_sha256:trust.rightsSha256,
+   retention_not_after_utc:new Date(stamp("12:00")),committed_at_utc:new Date(stamp("10:00")),packet_read_at:new Date(during),payload_read_allowed:true,payload_bytes:Buffer.from(payload),...delta};
+  let clocks=0;const calls:string[]=[],duplicateBytes=Buffer.from(payload);
+  const client={query:async(sql:string,args?:unknown[])=>{
+   calls.push(sql);
+   if(sql.startsWith("SELECT current_database()")&&mode==="final-clock"&&clocks>0)throw Error("synthetic final clock failure");
+   if(sql.startsWith("SELECT current_database()"))return {rowCount:1,rows:[{db:"neondb",version:160016,ro:"on",replica:false,actor:"phase6_private_frozen_reader_v39",login,
+    db_now:new Date(clocks++?after:before),index_select:true,index_insert:false,index_update:false,index_delete:false,packet_select:true,packet_insert:false,packet_update:false,packet_delete:false,
+    login_enabled:true,login_superuser:false,login_createrole:false,login_bypassrls:false,group_login:false,group_superuser:false,group_bypassrls:false}]};
+   if(sql.startsWith("WITH read_clock")){
+    expect(args).toEqual([found.f.filePath]);expect(sql).toContain("CASE WHEN p.retention_not_after_utc>read_clock.at THEN p.payload_bytes ELSE NULL END");
+    return mode==="missing"?{rowCount:0,rows:[]}:mode==="duplicate"?{rowCount:2,rows:[row,{...row,payload_bytes:duplicateBytes}]}:{rowCount:1,rows:[row]};
+   }
+   if(sql==="ROLLBACK"&&mode==="rollback")throw Error("synthetic lost rollback");
+   return {rowCount:0,rows:[]};
+  }};
+  return {client,row,calls,duplicateBytes};
+ }
+ it("returns only exact unexpired bytes from the existing read-only snapshot",async()=>{
+  const f=packetRead(),z=await readP6ConditionalPostExactPre(f.client,trust,found,digest);
+  expect(z).toMatchObject({status:"RETAINED",bytes:payload,observedDbClockUtc:after});
+  expect(f.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+  expect(f.calls.filter(s=>s.startsWith("WITH read_clock"))).toHaveLength(1);
+ });
+ it("recognizes exact expired metadata with SQL withholding all packet bytes",async()=>{
+  const f=packetRead({retention_not_after_utc:new Date(during),payload_read_allowed:false,payload_bytes:null});
+  const z=await readP6ConditionalPostExactPre(f.client,trust,found,digest);
+  expect(z).toEqual({status:"EXPIRED_NO_USE",expiresAtUtc:during,observedDbClockUtc:after});
+  expect(f.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+ });
+ it("discards bytes when the retention boundary passes during the read",async()=>{
+  const f=packetRead({retention_not_after_utc:new Date(after)});
+  const z=await readP6ConditionalPostExactPre(f.client,trust,found,digest);
+  expect(z).toMatchObject({status:"EXPIRED_NO_USE"});expect("bytes" in z).toBe(false);
+  expect(f.row.payload_bytes).toEqual(Buffer.alloc(payload.length));
+ });
+ it("does not substitute missing, corrupt, mismatched or uncertain evidence for known expiry",async()=>{
+  for(const [delta,mode] of [
+   [{rights_sha256:H("foreign")},""],[{payload_bytes:Buffer.from("different")},""],
+   [{retention_not_after_utc:new Date(during),payload_read_allowed:false},""],
+   [{payload_read_allowed:false,payload_bytes:null},""],[{packet_read_at:new Date(stamp("10:59"))},""],
+   [{},"missing"],[{},"rollback"],[{},"final-clock"],[{},"duplicate"]
+  ] as const){
+   const f=packetRead(delta,mode);
+   await expect(readP6ConditionalPostExactPre(f.client,trust,found,digest)).rejects.toThrow();
+   expect(f.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+   if(mode!=="missing"&&Buffer.isBuffer(f.row.payload_bytes))
+    expect(f.row.payload_bytes).toEqual(Buffer.alloc(f.row.payload_bytes.length));
+   if(mode==="duplicate")expect(f.duplicateBytes).toEqual(Buffer.alloc(payload.length));
+  }
+ });
+});
 describe("S012 source-bound standalone T6 POST producer",()=>{
  it("binds the independent Stage14 task digest separately from the T6 fragment and signs only the actual matched schedule",async()=>{
   const f=fixture(),issued=await issueP6StandaloneT6PostReceipt({...f,sourcePool:{connect:vi.fn()},scopedReader:{connect:vi.fn()},scopedReaderRole:"phase7_post_scoped_prod20261120"});
@@ -155,6 +213,14 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   const verified=await verifyP6StandaloneT6ActualPostEnvelope({...f,committedPost:committed,envelope,nowUtc:stamp("14:01"),sourcePool,scopedReader,
    scopedReaderRole:"phase7_post_scoped_prod20261120"});
   requireP6StandaloneT6ActualPostIssue(verified);
+  const prepared=prepareP7StandaloneT6ConditionalBundle({trust:f.trust,result:verified.privatePair,
+   contract:f.contract,fragment:verified.privateFragment,preAnchor:verified.privateAnchor,fragments:[verified.privateFragment]});
+  const target=prepared.bundle.conditional.rows[0],originalTarget=target.value;
+  expect(Object.isFrozen(target)).toBe(true);
+  expect(Reflect.set(target,"value",originalTarget===0?1:0)).toBe(false);
+  expect(target.value).toBe(originalTarget);
+  expect(validateP7StandaloneT6ConditionalBundle(f.contract,prepared.bundle)).toMatchObject({
+   bytes:prepared.bytes,bundleSha256:prepared.bundleSha256,packetId:prepared.packetId,rowCount:1,researchExpiryUtc:prepared.researchExpiryUtc});
   let stored:any=null,pending:any=null,insertCount=0;
   const writer={connect:async()=>({query:async(sql:string,args:unknown[]=[]):Promise<any>=>{
    if(sql.startsWith("INSERT INTO phase7_private.derived_release_bundle_v39")){insertCount++;const [packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes]=args;
@@ -172,7 +238,8 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
    bundleWriter:writer,bundleReader:reader});
   expect(settled).toMatchObject({status:"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",databaseWrites:1,insertAttempts:1,independentlyReadBack:true,
    conditionalObserved:1,physicalObserved:0,providerCalls:0});
-  expect(insertCount).toBe(1);expect(stored.bundle_sha256).toMatch(/^[a-f0-9]{64}$/);expect(stored.payload_bytes).toBeInstanceOf(Buffer);
+  expect(insertCount).toBe(1);expect(stored.bundle_sha256).toBe(prepared.bundleSha256);
+  expect(stored.payload_bytes).toEqual(Buffer.from(prepared.bytes));
   // Separate synthetic prospective observation of the same signed route;
   // exercise the shared verifier using the real standalone PRE reader.
   // This fixture-only clock is NOT a production replay or later approval.

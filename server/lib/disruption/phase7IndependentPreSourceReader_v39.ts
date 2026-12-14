@@ -7,6 +7,7 @@
 import {compileP5EOneBoundOriginalReadonly,compileP5EBoundOriginalBatchReadonly,type P5EReadOnlyPgPool} from "./phase5AmendmentEOriginalFidsReadonlyCompiler_v39";
 import {selectP5EStage14BoundRouteFeatures} from "./phase5AmendmentEStage14BoundRouteFeatures_v39";
 import {readP5ExactConditionalPermitPage,type P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
+import {P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS} from "./phase5ConditionalFidsServiceRecovery_v39";
 import {selectP5EReviewedSupplementalFeatures,type P5EReviewedSupplementalBundle} from "./phase5AmendmentESignedSupplementalFeatures_v39";
 import {phase7SelectedFeatureDigest} from "./phase7SignedPreFieldProof_v39";
 import {hashPhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
@@ -48,7 +49,15 @@ export function recomputeP7ExactSelectedFeatures(p:Readonly<P5Stage14SingleFligh
   privateWeatherScope:{value:Object.freeze({flightInstanceId:p.flightInstanceId,originIcao:p.airportIcao,destinationIcao:destination,memberAvailableAtUtc:available,observedDbClockUtc:read.observedDbClockUtc}),enumerable:false}})) as typeof out&{readonly privateSelectedFeatures:readonly PreFeatureInput[];readonly privateWeatherScope:Readonly<{flightInstanceId:string;originIcao:string;destinationIcao:string|null;memberAvailableAtUtc:string;observedDbClockUtc:string}>};
 }
 const actualSourceReadbacks=new WeakSet<object>();
+const conditionalReadbackLead=new WeakMap<object,number>();
 export function requireP7ActualSourceReadback(x:object){if(!actualSourceReadbacks.has(x))hold("ACTUAL_SOURCE_READBACK_REQUIRED");}
+/** Preserve the exact lead of the actual conditional read, not a claim
+ * carried by a permit or a caller-supplied serialized receipt. Native
+ * readbacks have no conditional lead. Existing reviewed floor is intact. */
+export function readP7ActualConditionalReviewLeadSeconds(x:object){
+ requireP7ActualSourceReadback(x);
+ return conditionalReadbackLead.get(x);
+}
 export async function readP7ExactSelectedFeatures(pool:P5EReadOnlyPgPool,p:Readonly<P5Stage14SingleFlightPrePermit>,externalContentUseReviewSha256:string){
  if(!p||!Object.hasOwn(offset,p.horizon)||!H.test(externalContentUseReviewSha256))hold("PERMIT");
  const cutoff=new Date(clock(p.selectedTNativeUtc)-offset[p.horizon]).toISOString();
@@ -103,7 +112,9 @@ export async function readP7ExactConditionalSelectedFeaturesPage(pool:P5EReadOnl
   const p=permits[i];
   if(v.flightInstanceId!==p.flightInstanceId)return hold("EXACT_CONDITIONAL_PAGE_ORDER");
   const x=recomputeP7ExactSelectedFeatures(p,v.bundle,v,scope.externalContentUseReviewSha256);
-  actualSourceReadbacks.add(x);return x;
+  if(!Number.isSafeInteger(scope.minimumReviewLeadSeconds)||scope.minimumReviewLeadSeconds<P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS||
+     scope.minimumReviewLeadSeconds>3600)hold("CONDITIONAL_REVIEW_LEAD_SCOPE");
+  actualSourceReadbacks.add(x);conditionalReadbackLead.set(x,scope.minimumReviewLeadSeconds);return x;
  }));
 }
 

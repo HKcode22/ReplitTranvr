@@ -170,10 +170,18 @@ test("same-child later PRE reports count-only funnel and lead sensitivity even w
 
 test("T050 selects still-live unindexed conditional T24 independently of native count",()=>{
  const ids=[0,1,2,3].map(i=>"leg:g5a:"+String(i+1).repeat(64)),now="2035-11-25T05:00:00.000Z";
- const actual={privateConditionalSourceScope:{source:{horizon:"T-24h",runDayIndex:2}},privateConditionalSourceReview:{
+ const actual={privateConditionalSourceScope:{minimumReviewLeadSeconds:900,source:{horizon:"T-24h",runDayIndex:2}},privateConditionalSourceReview:{
   privateFeatureDrafts:ids.map(flightInstanceId=>({flightInstanceId})),memberReview:{privateReviewProposals:ids.map((flightInstanceId,i)=>({flightInstanceId,predictionCutoffUtc:["2035-11-25T05:25:00.000Z","2035-11-25T05:15:00.000Z","2035-11-25T05:30:00.000Z","2035-11-25T08:01:00.000Z"][i]}))}}};
  const current={status:"CURRENT_PRIVATE_T24_REGISTRY_SET_NO_GO",runDayIndex:2,observedDbClockUtc:now,privateExistingFlightIds:new Set([ids[2]])};
  assert.deepEqual(selectP6ConditionalT24ReviewPage(actual,current),[ids[0]]);
+ const planningReview={...actual.privateConditionalSourceReview,privateFeatureDrafts:[],
+  report:{status:"CONDITIONAL_SERVICE_CANDIDATES_FOR_SEPARATE_REVIEW_ONLY",predictionTimingReviewed:true},
+  memberReview:{stage14MatchedMembershipCount:ids.length,privateReviewProposals:actual.privateConditionalSourceReview.memberReview.privateReviewProposals.map(p=>({...p,forecastReferenceEvidence:"CURRENT_SOURCE_SCHEDULE"}))},
+  conditionalFeatureReview:{status:"CONDITIONAL_T24_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS",predictionTimingReviewed:true,actualPreIssued:false,providerCalls:0,databaseWrites:0,featureCompilationScope:"PLANNING_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN",planningIdentityCount:ids.length,featureDraftCount:0}};
+ assert.deepEqual(selectP6ConditionalT24ReviewPage({...actual,privateConditionalSourceReview:planningReview},current),[ids[0]]);
+ assert.deepEqual(selectP6ConditionalT24ReviewPage({...actual,privateConditionalSourceReview:planningReview},current,new Set([ids[0]])),[]);
+ for(const bad of [{...planningReview,privateFeatureDrafts:[{flightInstanceId:ids[0]}]},{...planningReview,conditionalFeatureReview:{...planningReview.conditionalFeatureReview,planningIdentityCount:1}},{...planningReview,report:{...planningReview.report,predictionTimingReviewed:false}}])
+  assert.throws(()=>selectP6ConditionalT24ReviewPage({...actual,privateConditionalSourceReview:bad},current),/CONDITIONAL_T24_PAGE_SCOPE/);
  assert.deepEqual(selectP6ConditionalT24ReviewPage(actual,current,new Set([ids[0]])),[]);
  assert.throws(()=>selectP6ConditionalT24ReviewPage(actual,current,[]),/CONDITIONAL_T24_PAGE_SCOPE/);
  assert.deepEqual(selectP6ConditionalT24ReviewPage(actual,{...current,privateExistingFlightIds:new Set([ids[0],ids[2]])}),[]);
@@ -269,7 +277,7 @@ test("T069 conditional later uses separate day policy and exact current member d
  const ids=[1,2,3,4,5].map(i=>"leg:g5a:"+String(i).repeat(64)),clock="2026-11-22T05:00:00.000Z",
   sourcePath="data-collection/phase5/frozen/source_ci_original.json",raw=Buffer.from(JSON.stringify({entries:[{expectedQueryDigestSha256:hash}]})),
   reg=Buffer.from(JSON.stringify({entries:[{expectedFlightInstanceId:ids[1],expectedHorizon:"T-6h"},{expectedFlightInstanceId:ids[0],expectedHorizon:"T-90m"}]}));
- const scope={source:{horizon:"T-6h",runDayIndex:1,manifestSha256:hash,queryDigestSha256:hash}},actual={privateConditionalSourceScope:scope,
+ const scope={minimumReviewLeadSeconds:900,source:{horizon:"T-6h",runDayIndex:1,manifestSha256:hash,queryDigestSha256:hash}},actual={privateConditionalSourceScope:scope,
   privateConditionalSourceReview:{privateFeatureDrafts:ids.map(flightInstanceId=>({flightInstanceId})),
   memberReview:{privateReviewProposals:ids.map((flightInstanceId,i)=>({flightInstanceId,predictionCutoffUtc:["2026-11-22T05:25:00.000Z","2026-11-22T05:30:00.000Z","2026-11-22T05:15:00.000Z","2026-11-22T08:01:00.000Z","2026-11-22T05:40:00.000Z"][i]}))}}};
  const source={lane:"SOURCE",fileSha256:sha(raw),filePath:sourcePath,reviewEvidenceSha256:hash,hardLatestUtc:"2026-11-22T06:00:00.000Z",shardIndex:1};
@@ -278,6 +286,24 @@ test("T069 conditional later uses separate day policy and exact current member d
   index:{redactedSummary:{runDayIndex:1,observedDbClockUtc:clock},privateParsedIndex:{runDayIndex:1,manifestSha256:hash,revision:2,entries:[source,later]},
    getFrozen:path=>path===sourcePath?raw:reg}};
  assert.deepEqual(selectP6ConditionalLaterPage(actual,current,new Set([ids[4]])),[ids[0]]);
+ // Actual identity inventory intentionally carries no feature drafts.
+ // Original T24 timing must still be independently reviewed; the changed
+ // reported schedule must not screen out these prospective identities.
+ const planningReview={report:{status:"CONDITIONAL_SERVICE_IDENTITY_INVENTORY_NOT_PRE_ELIGIBLE",predictionTimingReviewed:false},
+  privateFeatureDrafts:[],memberReview:{stage14MatchedMembershipCount:ids.length,
+   privateReviewProposals:actual.privateConditionalSourceReview.memberReview.privateReviewProposals.map(m=>({...m,forecastReferenceEvidence:"PENDING_T24_REVIEW"}))},
+  conditionalFeatureReview:{status:"CONDITIONAL_PLANNING_IDENTITIES_NO_FEATURE_DRAFTS",predictionTimingReviewed:false,actualPreIssued:false,
+   providerCalls:0,databaseWrites:0,featureCompilationScope:"PLANNING_IDENTITY_ONLY_FULL_ORIGINAL_SCREEN",featureDraftCount:0,planningIdentityCount:ids.length}};
+ const planning={...actual,privateConditionalSourceReview:planningReview};
+ assert.deepEqual(selectP6ConditionalLaterPage(planning,current,new Set([ids[4]])),[ids[2],ids[0],ids[3]]);
+ for(const altered of [{...planningReview,privateFeatureDrafts:[{flightInstanceId:ids[0]}]},
+  {...planningReview,conditionalFeatureReview:{...planningReview.conditionalFeatureReview,planningIdentityCount:1}},
+  {...planningReview,report:{...planningReview.report,predictionTimingReviewed:true}},
+  {...planningReview,conditionalFeatureReview:{...planningReview.conditionalFeatureReview,actualPreIssued:true}}])
+  assert.throws(()=>selectP6ConditionalLaterPage({...planning,privateConditionalSourceReview:altered},current),/CONDITIONAL_LATER_PAGE_SCOPE/);
+ const diag=p6NativeLaterReadbackDiagnostics({conditionalSourceReview:{featureReview:planningReview.conditionalFeatureReview,predictionTimingReviewed:false}},{reviewEntryCount:0},null,true);
+ assert.equal(diag.conditionalPlanningIdentityCount,ids.length);
+ assert.equal(diag.conditionalPublicationStatus,"CONDITIONAL_IDENTITIES_AWAIT_AUTHENTIC_T24_TIMING_REVIEW");
  const handoff={privateOriginalDossier:{runDayIndex:1,horizon:"T-6h",manifestSha256:hash,sourceDayRegistrySha256:sha(raw),entries:[]},privateSourceRegistryPath:sourcePath,privateSourceRegistryBytes:raw};
  const planned=planP6ConditionalLaterAppendScope(handoff,scope,current,{...x,conditionalLaterReviewer:reviewer},1,"2026-11-22T09:00:00.000Z");
  assert.equal(planned.scope.shardIndex,4);assert.equal(planned.scope.retentionNotAfterUtc,"2026-11-22T09:00:00.000Z");
@@ -372,7 +398,8 @@ test("T015 existing native/conditional follow-on audits and returns idle before 
  assert.equal(body.slice(0,noWork).includes("await publisher.query("),false);
  assert.match(body.slice(native,noWork),/const nativeCandidateNeeded=Boolean\(handoff\.reviewEntryCount&&features\?\.matchedCount/);
  assert.match(body.slice(native,noWork),/const nativeNeeded=Boolean\(nativeCustodyReady&&nativeCandidateNeeded\)/);
- assert.match(body.slice(t24,noWork),/privateConditionalSourceReview\?\.privateFeatureDrafts\.length/);
+ assert.match(body.slice(t24,noWork),/conditionalT24Scope&&conditionalT24Count/);
+ assert.match(body.slice(native,t24),/conditionalT24PlanningIds\(actual.privateConditionalSourceReview\)/);
 });
 
 
@@ -468,7 +495,7 @@ test("F026 conditional authenticated proof page retains still-live peers after p
 
 test("F026/F033 skip statically impossible append before independent review; still use fresh proof and scope before publication",()=>{
  const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8");
- const body=source.slice(source.indexOf("if(conditionalLaterNeeded){"),source.indexOf("if(!nativeNeeded)return {...report,status:\"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO\"}"));
+ const body=source.slice(source.indexOf("if(conditionalLaterNeeded){"),source.indexOf("if(!nativeNeeded){await finishLater()"));
  const p=body.indexOf("const before=inspectP6ConditionalLaterAppendScope("),r=body.indexOf("await phase7ProofPort.readConditionalLaterReview("),f=body.indexOf("const live=refreshP7ResolvedConditionalPageClock("),c=body.indexOf("const checked=inspectP6ConditionalLaterAppendScope("),w=body.indexOf("await runP6DelegatedReviewedLaterAppend(");
  assert.ok(p>=0&&p<r&&r<f&&f<c&&c<w);assert.match(body,/if\(before\.staticBlock\)[\s\S]*?break;/);
 });
@@ -507,10 +534,67 @@ test("UV010 F033 exposes only the existing conditional timing screen, not native
 });
 
 
-test("F026/F042 optional standalone receipt executes only after actual base append readback",()=>{
+test("F026/F042 optional standalone receipt is deferred until every base append, and outside the publisher lock",()=>{
  const source=readWorkflowFile(new URL("../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs",import.meta.url),"utf8");
- const body=source.slice(source.indexOf("if(conditionalLaterNeeded){"),source.indexOf("if(!nativeNeeded)return {...report,status:\"ACTUAL_SOURCE_TO_CONDITIONAL_LATER_REGISTRY_NO_PAID_GO\"}"));
- const append=body.indexOf("await runP6DelegatedReviewedLaterAppend("),readback=body.indexOf("if(committed.automatedDelegatedDaySignatureIssued===true)"),optional=body.indexOf("await publishP7StandaloneReceiptsAfterRegistry(");
- assert.ok(append>=0&&append<readback&&readback<optional);
- assert.match(body.slice(optional),/P6_CONDITIONAL_BASE_PRE_REGISTRY_COMMITTED_OPTIONAL_RECEIPT_HOLD_NO_REPLAY/);
+ const body=source.slice(source.indexOf("if(conditionalLaterNeeded){"),source.indexOf("if(!nativeNeeded){await finishLater()"));
+ const append=body.indexOf("await runP6DelegatedReviewedLaterAppend("),readback=body.indexOf("if(committed.automatedDelegatedDaySignatureIssued===true)"),queue=body.indexOf("pendingStandalone.push({page:live,committed})");
+ assert.ok(append>=0&&append<readback&&readback<queue);
+ assert.equal(body.includes("await publishP7StandaloneReceiptsAfterRegistry("),false);
+ const finish=source.slice(source.indexOf("const finishLater=async()=>"),source.indexOf("if(conditionalLaterNeeded){"));
+ assert.match(finish,/pg_advisory_unlock/);assert.match(finish,/PUBLISHER_LOCK_RELEASE_UNVERIFIED/);
+ const native=source.slice(source.indexOf("if(!nativeNeeded){await finishLater()"));
+ assert.ok(native.lastIndexOf("await finishLater();")>native.lastIndexOf("await runP6DelegatedReviewedLaterAppend("));
+ const drain=source.slice(source.indexOf("export async function runP6DeferredStandaloneReceiptQueue("),source.indexOf("export async function runP6NativeLaterRuntime("));
+ assert.ok(drain.indexOf("await release()")<drain.indexOf("await publish("));
+ assert.match(drain,/P6_CONDITIONAL_BASE_PRE_REGISTRY_COMMITTED_OPTIONAL_RECEIPT_HOLD_NO_REPLAY/);
+});
+
+
+test("W076/H076 T253: both actual PRE page selectors honor the admitted lead at millisecond boundaries and preserve live peers",()=>{
+ const clock="2035-11-25T05:00:00.000Z",at=Date.parse(clock),offsets=[899999,900000,900001,1199999,1200000,1200001,1800000];
+ const ids=offsets.map((_,i)=>"leg:g5a:"+String(i+1).repeat(64));
+ for(const horizon of ["T-24h","T-6h","T-90m"]){
+  const current=horizon==="T-24h"?{status:"CURRENT_PRIVATE_T24_REGISTRY_SET_NO_GO",runDayIndex:2,observedDbClockUtc:clock,privateExistingFlightIds:new Set()}:
+   {index:{redactedSummary:{runDayIndex:2,observedDbClockUtc:clock},privateParsedIndex:{runDayIndex:2,manifestSha256:hash,entries:[]}}};
+  const select=horizon==="T-24h"?selectP6ConditionalT24ReviewPage:selectP6ConditionalLaterPage;
+  const actual=minimumReviewLeadSeconds=>({privateConditionalSourceScope:{minimumReviewLeadSeconds,source:{horizon,runDayIndex:2,manifestSha256:hash}},privateConditionalSourceReview:{privateFeatureDrafts:ids.map(flightInstanceId=>({flightInstanceId})),memberReview:{privateReviewProposals:ids.map((flightInstanceId,i)=>({flightInstanceId,predictionCutoffUtc:new Date(at+offsets[i]).toISOString()}))}}});
+  assert.deepEqual(select(actual(900),current),ids.slice(2));
+  assert.deepEqual(select(actual(1200),current),ids.slice(5));
+  assert.deepEqual(select(actual(1200),current,new Set([ids[5]])),[ids[6]]);
+  for(const lead of [undefined,299,300,600,899,900.5,3601,NaN])assert.throws(()=>select(actual(lead),current),/CONDITIONAL_(T24|LATER)_PAGE_SCOPE/);
+  if(horizon!=="T-24h"){
+   const inventory=actual(1200);inventory.privateConditionalSourceReview.report={status:"CONDITIONAL_SERVICE_IDENTITY_INVENTORY_NOT_PRE_ELIGIBLE",predictionTimingReviewed:false};
+   for(const m of inventory.privateConditionalSourceReview.memberReview.privateReviewProposals)m.forecastReferenceEvidence="PENDING_T24_REVIEW";
+   assert.deepEqual(select(inventory,current),ids);
+  }
+ }
+});
+
+
+import {runP6DeferredStandaloneReceiptQueue} from "../scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs";
+test("W065/H065 W068/H068 T252/T253: deferred optional receipts cannot block base pages, replay, or use expired original custody",async()=>{
+ const page=(n,expires="2026-12-13T11:15:00.000Z")=>({packetCount:n,standaloneReceiptDeferredCount:n,privateSourceExpiresAtUtc:expires});
+ const entry=(n,expires)=>({page:page(n,expires),committed:{verifiedPacketCount:n}});
+ const report=()=>({conditionalCommittedShardCount:3,conditionalStandaloneReceiptAcknowledgedCount:0,conditionalStandaloneReceiptDeferredCount:6});
+ const clock="2026-12-13T11:05:00.000Z";
+ const pending=[entry(2),entry(1,clock),entry(3)],r=report(),order=["base-1","base-2","base-3"];
+ const opts={report:r,release:async()=>order.push("unlock"),readClock:async()=>clock,publish:async(p,c)=>{
+  assert.equal(p.packetCount,c.verifiedPacketCount);order.push("optional-"+p.packetCount);return {committedCount:p.packetCount-1,deferredCount:1};
+ }};
+ await runP6DeferredStandaloneReceiptQueue(pending,opts);
+ assert.deepEqual(order,["base-1","base-2","base-3","unlock","optional-2","optional-3"]);
+ assert.equal(pending.length,0);assert.equal(r.conditionalStandaloneReceiptAcknowledgedCount,3);assert.equal(r.conditionalStandaloneReceiptDeferredCount,3);assert.equal(r.conditionalStandaloneReceiptExpiredBeforeAttemptCount,1);
+ await runP6DeferredStandaloneReceiptQueue(pending,opts);assert.equal(order.length,6);
+ for(const mode of ["unlock","unknown-ack","invalid-ack","invalid-clock"]){
+  const q=[entry(2),entry(1),entry(3)],r=report(),seen=[],events=[];
+  const o={report:r,release:async()=>{seen.push("unlock");if(mode==="unlock")throw Error("lost unlock");},
+   readClock:async()=>mode==="invalid-clock"?"invalid":clock,
+   publish:async()=>{seen.push("optional");if(mode==="unknown-ack")throw Error("unknown optional commit");return {committedCount:3,deferredCount:0};},
+   onFailureClass:x=>events.push(x)};
+  await assert.rejects(runP6DeferredStandaloneReceiptQueue(q,o));
+  assert.deepEqual(seen,mode==="unlock"||mode==="invalid-clock"?["unlock"]:["unlock","optional"]);
+  assert.equal(q.length,0);assert.equal(r.conditionalStandaloneReceiptAcknowledgedCount,0);assert.equal(r.conditionalStandaloneReceiptDeferredCount,6);
+  if(mode!=="unlock")assert.equal(events[0].retryAuthorized,false);
+  await runP6DeferredStandaloneReceiptQueue(q,o);assert.equal(seen.length,mode==="unlock"||mode==="invalid-clock"?1:2);
+ }
 });

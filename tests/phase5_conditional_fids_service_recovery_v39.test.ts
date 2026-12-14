@@ -115,3 +115,24 @@ it("F033: distinguish fixed source-clock holds from lead-only loss without admit
  expect(earlierExpiry.initialTimingScreen?.eligibleAt300).toBe(2);
  expect(JSON.stringify(r.initialTimingScreen)).not.toMatch(/SQ |YSSY|leg:g5a|sourceQueryId/);
 });
+
+
+it("W076/T253 prospective 900/600/300 offline comparison retains immutable cutoffs, stale and late exclusions",()=>{
+ const rows=["11:01","11:02","11:08","11:09","11:13","11:14","11:18","11:19","12:30"].map((at,i)=>({...flight(),number:"SQ "+(200+i),departure:{scheduledTime:{utc:stamp(at)}}}));
+ const x=original(rows) as any,{canonicalEnvelopeSha256,canonicalEnvelopeHashSchema,...bare}=x;
+ const marked=addCanonicalFidsEnvelopeHashV39({...bare,fidsRequestContract:{...bare.fidsRequestContract,phase5ConditionalService:{protocolSha256:scope.protocolSha256,cohortStartUtc:scope.frozenStudyStartUtc}}});
+ // 05:03 clock: 05:08 is exactly 300s, 05:13 exactly 600s,
+ // 05:18 exactly 900s. Last member stale, first two late/elapsed.
+ for(const [lead,expected] of [[900,1],[600,3],[300,5]]){
+  const r=prepare(marked,{...scope,minimumReviewLeadSeconds:lead});
+  expect(r.counts.conditionalCandidates).toBe(expected);
+  expect(r.initialTimingScreen).toMatchObject({eligibleAt900:1,eligibleAt600:3,eligibleAt300:5,eligibleAtCurrentLead:expected,boundAfterCutoff:1,cutoffElapsed:1,stalenessExceeded:1});
+  expect(r.trainingOrPrePublicationAuthorized).toBe(false);
+  expect(r.privateCandidates.every(c=>Date.parse(c.ownCutoffUtc)-Date.parse(scope.dbObservedUtc)>lead*1000)).toBe(true);
+ }
+ for(const lag of [0,1,60,120,300,600,900]){
+  const observed=new Date(Date.parse(scope.dbObservedUtc)+lag*1000).toISOString();
+  const counts=[900,600,300].map(minimumReviewLeadSeconds=>prepare(marked,{...scope,dbObservedUtc:observed,minimumReviewLeadSeconds}).counts.conditionalCandidates);
+  expect(counts[0]).toBeLessThanOrEqual(counts[1]);expect(counts[1]).toBeLessThanOrEqual(counts[2]);
+ }
+});

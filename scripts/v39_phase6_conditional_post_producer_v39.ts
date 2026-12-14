@@ -4,6 +4,7 @@ import {createPrivateKey} from "node:crypto";
 import {Client} from "pg";
 import {writeFileSync,lstatSync} from "node:fs";
 import {join} from "node:path";
+import {postDiagnostic} from "./v39_phase5b_source_diagnostics_v39.mjs";
 import {admitConditionalCommission} from "./v39_phase5b_conditional_post_commission_v39";
 import {readP6StablePostTrust} from "../server/lib/disruption/phase6StoredSourceRuntimeTrust_v39.mjs";
 import {checkedP6T24TlsUrl} from "./v39_phase6_private_t24_restartable_enrollment_v39.mjs";
@@ -53,4 +54,4 @@ export async function runP6ConditionalPostProducer(e:NodeJS.ProcessEnv){
   return {status:result.status,providerCalls:0,paidReservations:0,phase6PaidGo:false};
  }finally{await Promise.allSettled([r.close(),reader.end(),publisher.end()])}
 }
-if(process.argv[1]?.endsWith("v39_phase6_conditional_post_producer_v39.ts"))runP6ConditionalPostProducer(process.env).then(x=>console.log(JSON.stringify(x))).catch(()=>{console.error("HOLD_P6_CONDITIONAL_POST_PRODUCER_REDACTED_NO_REPLAY");process.exitCode=2});
+if(process.argv[1]?.endsWith("v39_phase6_conditional_post_producer_v39.ts"))runP6ConditionalPostProducer(process.env).then(x=>console.log(JSON.stringify(x))).catch(error=>{console.error(JSON.stringify(postDiagnostic("CONDITIONAL_POST",error)));console.error("HOLD_P6_CONDITIONAL_POST_PRODUCER_REDACTED_NO_REPLAY");process.exitCode=2});

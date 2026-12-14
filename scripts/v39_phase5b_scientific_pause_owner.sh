@@ -280,6 +280,13 @@ active_snapshot(){
  done
  hold ACTIVE_METADATA_MALFORMED
 }
+pause_observation(){
+ # Existing stdout receipt remains exactly compatible. Only allowlisted
+ # route/scope and actual readback; no raw config, credentials or actor claim.
+ local at
+ at="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" || at=UNKNOWN
+ printf 'P6_ROUTE_PAUSE_DIAG mode=%s variable=%s scope=%s state=%s observedAtUtc=%s targetMain=%s relayMain=%s automaticResume=false\n' "$MODE" "$1" "$2" "$3" "$at" "$MAIN" "$RELAY" >&2 || true
+}
 pause_scope(){
  local key="$1" scope="$2" file="$3" x
  stage="PAUSE_${key}_${scope}"
@@ -291,7 +298,7 @@ pause_scope(){
  if present "$file" "$key";then
   x="$(value "$file" "$key")"
   [[ "$x" == true || "$x" == false ]] || hold UNEXPECTED_ROUTE_VALUE
-  if [[ "$x" == false ]];then return;fi
+  if [[ "$x" == false ]];then pause_observation "$key" "$scope" ALREADY_FALSE_NOT_CHANGE_ACTOR_PROOF;return;fi
  elif [[ "$scope" == repo ]];then
   hold REQUIRED_VARIABLE_DRIFT
  fi
@@ -300,7 +307,7 @@ pause_scope(){
  if present "$file" "$key";then
   x="$(value "$file" "$key")"
   [[ "$x" == true || "$x" == false ]] || hold UNEXPECTED_ROUTE_VALUE
-  if [[ "$x" == false ]];then return;fi
+  if [[ "$x" == false ]];then pause_observation "$key" "$scope" ALREADY_FALSE_NOT_CHANGE_ACTOR_PROOF;return;fi
  else
   [[ "$scope" != repo ]] || hold REQUIRED_VARIABLE_DRIFT
   # A new protected mirror may only be false, following the verified
@@ -317,6 +324,7 @@ pause_scope(){
  load_vars "$R" "$scope" "$file"
  required "$file" "$key" false
  written=$((written+1))
+ pause_observation "$key" "$scope" CONFIRMED_FALSE_AFTER_WRITE
 }
 late_paused(){
  local key

@@ -87,8 +87,12 @@ export function selectP6PrivateEnrollmentPackets(
    if(all.has(sha)||ids.has(key)||!["T-6h","T-90m"].includes(p.horizon))
     hold("DUPLICATE_OR_WRONG_HORIZON_IN_SIGNED_DAYS");
    ids.add(key);
-   requireP5CdLaterEvidenceForEnrollment(p,selectP5StandaloneProtocolForPermit(p,ctx.policy));
-   if(preflightP5Stage14ReviewedPermitV39(p,selectP5StandaloneProtocolForPermit(p,ctx.policy))!==p.selectedTNativeUtc)
+   const protocol=selectP5StandaloneProtocolForPermit(p,ctx.policy);
+   // The standalone helper delegates to exactly this Stage14 preflight.
+   // The horizon was already checked above. Do not validate it twice.
+   // Witnessed packets still require the separate frozen witness check.
+   if(!p.reviewedStandaloneLaterNoT24)requireP5CdLaterEvidenceForEnrollment(p,protocol);
+   if(preflightP5Stage14ReviewedPermitV39(p,protocol)!==p.selectedTNativeUtc)
     hold("NATIVE_T_CHANGED");
    const cutoff=Date.parse(p.selectedTNativeUtc)-(p.horizon==="T-6h"?21600000:5400000);
    if(cutoff<=clock+2000){alreadyExpired++;continue;}
@@ -104,23 +108,69 @@ export function selectP6PrivateEnrollmentPackets(
 type Queryer={query:(sql:string,args?:unknown[])=>Promise<{rows:any[];rowCount?:number|null}>};
 export async function executeP6PrivateEnrollmentBatch(db:Queryer,packets:ReturnType<typeof selectP6PrivateEnrollmentPackets>["packets"]){
  if(packets.length>384)hold("UNBOUNDED_BATCH");
- const start=performance.now();let added=0,existing=0,expired=0,processed=0;
+ const start=performance.now();let added=0,existing=0,expired=0,processed=0,lastClock=-Infinity;
+ function observeClock(raw:unknown){
+  const now=raw instanceof Date?raw.getTime():typeof raw==="string"?Date.parse(raw):NaN;
+  if(!Number.isFinite(now))hold("MISSING_DATABASE_CLOCK");
+  if(now<lastClock)hold("DATABASE_CLOCK_REGRESSED");
+  lastClock=now;return now;
+ }
+ async function readClock(){
+  const r=await db.query("SELECT clock_timestamp() AS now");
+  if(r.rows.length!==1)hold("MISSING_DATABASE_CLOCK");
+  return observeClock(r.rows[0]?.now);
+ }
  for(const {entry,cutoff} of packets){
   // A clean time bound is an ordinary deferred suffix, not an ambiguous
   // commit. Unknown SQL results still throw and halt immediately.
   if(performance.now()-start>=120000)break;
   processed++;
-  const r=await db.query("SELECT clock_timestamp() AS now");
-  const now=new Date(r.rows[0]?.now).getTime();
-  if(r.rows.length!==1||!Number.isFinite(now))hold("MISSING_DATABASE_CLOCK");
-  if(now+2000>=cutoff){expired++;continue;}
-  // One autocommit SQL function call; unknown ACK stops immediately.
-  // A later exact restart is safe because V0100 checks every stored binding.
+  if(!Number.isSafeInteger(cutoff)||!Number.isFinite(new Date(cutoff).getTime()))hold("MISSING_EXACT_CUTOFF");
+  // The clock gate and existing V0100/V0114 ENSURE execute in one
+  // autocommit statement. PostgreSQL CASE must not evaluate the volatile
+  // registration subquery for a regressed clock or elapsed margin. No
+  // direct queue access, SQL function change or new privilege. Preserve
+  // the exact original registration and its own in-transaction cutoff.
+  // Keep bigint task IDs textual inside JSON to avoid JS rounding.
   const registration=makeP5CdReviewedSourceRegistrationCall(entry.permit,entry.packetSha256,"ENSURE");
-  const q=await db.query(registration.sql,registration.args);
-  const x=q.rows[0];
-  if(q.rowCount!==1||!x||!/^\d{1,19}$/.test(String(x.task_id))||
-     String(x.task_id)==="0"||typeof x.newly_registered!=="boolean")
+  // An earlier authenticated DB observation can already establish that
+  // this immutable cutoff is outside the original enrollment margin.
+  // Still validate the exact registration identity above. No SQL or
+  // local wall clock is needed for an already ineligible packet; the next
+  // potentially eligible packet retains the monotonic DB-clock CASE gate.
+  if(Number.isFinite(lastClock)&&cutoff<=lastClock+2000){expired++;continue;}
+  const previous="$"+(registration.args.length+1)+"::timestamptz";
+  const deadline="$"+(registration.args.length+2)+"::timestamptz";
+  const sql="WITH enrollment_clock AS MATERIALIZED (SELECT clock_timestamp() AS now) "+
+   "SELECT now,CASE WHEN ("+previous+" IS NULL OR now >= "+previous+") "+
+   "AND now < "+deadline+" - interval '2 seconds' THEN "+
+   "(SELECT jsonb_agg(jsonb_build_object('task_id',r.task_id::text,'newly_registered',r.newly_registered)) FROM ("+
+   registration.sql+") r) ELSE NULL END AS registration FROM enrollment_clock";
+  let q:Awaited<ReturnType<Queryer["query"]>>;
+  try{q=await db.query(sql,[...registration.args,Number.isFinite(lastClock)?new Date(lastClock).toISOString():null,new Date(cutoff).toISOString()]);}
+  catch(e){
+   // V0091 and the witnessed V0114 registration overload raise this
+   // exact server exception before inserting a new task. This statement
+   // is an autocommit call; a server-rejected statement is not an unknown
+   // COMMIT. Confirm the elapsed original cutoff on the same restricted
+   // connection. Never resend the rejected registration, and never
+   // classify a transport error or an arbitrary SQL failure as expiry.
+   if(!(e instanceof Error)||!("code" in e)||e.code!=="P0001"||
+      e.message!=="P5_CD_V0091_RETROSPECTIVE_CUTOFF")throw e;
+   const after=await readClock();
+   if(after+2000<cutoff)throw e;
+   expired++;continue;
+  }
+  if(q.rowCount!==1||q.rows.length!==1||!q.rows[0])hold("UNKNOWN_REGISTRATION_ACK_STOP_EXACT_RESTART_ONLY");
+  const row=q.rows[0],now=observeClock(row.now);
+  if(now+2000>=cutoff){
+   if(row.registration!==null)hold("UNKNOWN_REGISTRATION_ACK_STOP_EXACT_RESTART_ONLY");
+   expired++;continue;
+  }
+  const x=row.registration?.[0];
+  if(!Array.isArray(row.registration)||row.registration.length!==1||!x||
+     typeof x.task_id!=="string"||!/^\d{1,19}$/.test(x.task_id)||x.task_id==="0"||
+     typeof x.newly_registered!=="boolean")
    hold("UNKNOWN_REGISTRATION_ACK_STOP_EXACT_RESTART_ONLY");
   if(x.newly_registered)added++;else existing++;
  }

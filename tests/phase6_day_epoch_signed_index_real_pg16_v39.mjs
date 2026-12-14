@@ -10,11 +10,12 @@ import {readP6NonpaidIndexSnapshot} from "../scripts/v39_phase6_nonpaid_source_d
 import {runP6PrivateEpochExpiryCore} from "../scripts/v39_phase6_private_epoch_expiry_runtime_v39.mjs";
 import {inspectP6PrivateExpiryOwner,commissionP6PrivateExpiryDb} from "../scripts/v39_phase6_private_epoch_expiry_owner_commission_v39.mjs";
 import {verifyP5PrimaryExpiryActor,runP5PrimaryExpiry,admitP6PrivateExpiryExtension,P6_PRIVATE_EXPIRY_APPLY} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
-import {reviewPrivateExpiry,APPROVAL as expiryApproval} from "../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs";
+import {reviewPrivateExpiry,reviewP6ClosedEpochMetadataUnderExpiryFence,applyP6ClosedEpochRetirementUnderExpiryFence,APPROVAL as expiryApproval} from "../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs";
 import {
  P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EPOCH_REVIEW_AUDIENCE,
  p6DayEpochReviewPreimage,publishP6DayEpochIndexRevisionOnce,
- readP6DayEpochIndexCurrentPriorOnce
+ readP6DayEpochIndexCurrentPriorOnce,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,
+ p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan
 } from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
 import {hydrateP6DayEpochFullRegistriesReadOnly}
  from "../server/lib/disruption/phase6DayEpochFullRegistryReadOnce_v39.mjs";
@@ -604,6 +605,191 @@ try{
   await assert.rejects(w.query("SELECT payload_bytes FROM phase6_private.frozen_native_packet_v39"),{code:"42501"});
   await assert.rejects(rr.query("SELECT value FROM clean.adb_collection_meta"),{code:"42501"});
   await assert.rejects(w.query("DELETE FROM phase6_private.signed_run_day_epoch_claim_v39"),{code:"42501"});
+  // I254/T251: exercise the new closed-epoch metadata port on the actual
+  // existing schema and primary, not a mock of PostgreSQL lock semantics.
+  // Real synthetic signed publication, prospective preparation, closed
+  // access, competing locks and independent byte/claim preservation.
+  // No early physical deletion is authorized by this regression.
+  {
+   const advanceDay=(await dbOwner.query("SELECT d FROM generate_series(5,30) d WHERE NOT EXISTS(SELECT 1 FROM phase6_private.signed_run_day_epoch_claim_v39 c WHERE c.run_day_index=d) AND NOT EXISTS(SELECT 1 FROM phase6_private.frozen_native_packet_v39 q WHERE q.run_day_index=d) ORDER BY d LIMIT 1")).rows[0]?.d;
+   assert(Number.isInteger(advanceDay));
+   const original=registry(advanceDay,1);
+   original.entry.notBeforeUtc=t(-14000);original.entry.hardLatestUtc=t(-11000);
+   await insertRegistry(original);
+   const idx=indexPacket(advanceDay,1,[original.entry],null);
+   const dbNow=async()=>new Date((await dbOwner.query("SELECT clock_timestamp() t")).rows[0].t).toISOString();
+   const start=Date.parse(await dbNow());
+   const access=new Date(start+8000).toISOString(),hard=new Date(start+1800000).toISOString();
+   idx.review.validUntilUtc=access;idx.review.retentionNotAfterUtc=hard;
+   idx.scope.approvedRetentionNotAfterUtc=hard;
+   idx.wire.signatureBase64=sign(null,p6DayEpochReviewPreimage(idx.review),key.privateKey).toString("base64");
+   await publishP6DayEpochIndexRevisionOnce({client:pub,pins:idx.pins,wire:idx.wire,publicKeyPem:pem,indexBytes:idx.bytes,scope:idx.scope});
+   const independent=generateKeyPairSync("ed25519");
+   const retirementPublicKeyPem=independent.publicKey.export({format:"pem",type:"spki"}).toString();
+   const material=[{wire:idx.wire,pins:idx.pins,publicKeyPem:pem,indexBytes:idx.bytes}];
+   const retirementReview={schema:P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,manifestSha256:manifest,calendarSha256:calendar,
+    rightsSha256:rights,releaseSha256:release,runDayIndex:advanceDay,headRevision:1,headSha256:idx.review.indexSha256,
+    epochInventorySha256:p6AdvanceEpochInventorySha256(material),dependencyClosureEvidenceSha256:six("9"),
+    reviewerPublicKeyFingerprintSha256:hash(independent.publicKey.export({format:"der",type:"spki"})),
+    reviewedAtUtc:await dbNow(),accessNotAfterUtc:access,physicalNotAfterUtc:hard,minimumCleanupMarginSeconds:600};
+   const retirementWire={review:retirementReview,signatureBase64:sign(null,p6AdvanceEpochRetirementPreimage(retirementReview),independent.privateKey).toString("base64")};
+   const retirementPins={independentProspectiveRetirementReviewApproved:true,expectedManifestSha256:manifest,expectedCalendarSha256:calendar,
+    expectedRightsSha256:rights,expectedReleaseSha256:release,expectedRunDayIndex:advanceDay,expectedHeadSha256:retirementReview.headSha256,
+    expectedEpochInventorySha256:retirementReview.epochInventorySha256,expectedDependencyClosureEvidenceSha256:retirementReview.dependencyClosureEvidenceSha256,
+    expectedReviewerPublicKeyFingerprintSha256:retirementReview.reviewerPublicKeyFingerprintSha256,expectedMinimumCleanupMarginSeconds:600};
+   const proof={retirementWire,retirementPins,retirementPublicKeyPem};
+   const prepared=prepareP6AdvanceEpochRetirementPlan({...proof,revisions:material,observedDbClockUtc:await dbNow()});
+   assert.equal(prepared.fullIndexByteChainVerifiedHere,true);assert.equal(prepared.physicalDeletionAuthorizedHere,false);
+   const request={...proof,revisions:material.map(({wire,pins,publicKeyPem})=>({wire,pins,publicKeyPem}))};
+   await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request),/RETIREMENT_CLOCK_OR_MARGIN/);
+   // Wait on the actual primary clock, not an altered process clock or an
+   // artificial supplied observedAt. Bound the sleep to this test's 8s span.
+   const remaining=Date.parse(access)-Date.parse(await dbNow());
+   if(remaining>0)await dbOwner.query("SELECT pg_sleep($1::double precision)",[(remaining+50)/1000]);
+   const counts=async()=> (await read.query("SELECT (SELECT count(*)::int FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1) revisions,(SELECT count(*)::int FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=$1) claims,(SELECT count(*)::int FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1) packets",[advanceDay])).rows[0];
+   const before=await counts();assert.deepEqual(before,{revisions:1,claims:1,packets:1});
+   // Same real client: a second asynchronous review must refuse before
+   // touching the first transaction's locks or issuing a second BEGIN.
+   const pendingReview=reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request);
+   await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request),/ADVANCE_REVIEW_SESSION_BUSY/);
+   await assert.rejects(reviewPrivateExpiry(dbOwner),/EXPIRY_SESSION_BUSY/);
+   const result=await pendingReview;
+   assert.equal(result.lockedExactMetadataReadVerified,true);
+   assert.equal(result.transactionRolledBack,true);
+   assert.deepEqual(result.privatePacketCensus,{packetCount:1,duePacketCount:0,retainedPacketCount:1,foreignPacketCount:0});
+   assert.equal(result.databaseConsumerCensus,null);
+   assert.equal(result.actualLockedDependencyClosureVerifiedHere,false);
+   assert.equal(result.physicalDeletionAuthorizedHere,false);
+   assert.equal(result.databaseWrites,0);
+   assert.equal(result.cleanupMarginMissedAtObservation,false);
+   assert.deepEqual(await counts(),before);
+   const pendingLegacy=reviewPrivateExpiry(dbOwner);
+   await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request),/ADVANCE_REVIEW_SESSION_BUSY/);
+   assert.equal((await pendingLegacy).applied,false);
+   assert.deepEqual(await counts(),before);
+   await w.query("BEGIN");
+   try{
+    await w.query("SELECT pg_advisory_xact_lock(390015,106)");
+    await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request),/ADVANCE_EXPIRY_FENCE/);
+   }finally{await w.query("ROLLBACK");}
+   await pub.query("BEGIN");
+   try{
+    await pub.query("LOCK TABLE phase6_private.frozen_native_packet_v39 IN ROW EXCLUSIVE MODE");
+    await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request),{code:"55P03"});
+   }finally{await pub.query("ROLLBACK");}
+   const invalid={...request,retirementWire:{...retirementWire,signatureBase64:Buffer.alloc(64).toString("base64")}};
+   await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,invalid),/RETIREMENT_SIGNATURE/);
+   // Recover only the rolled-back read transaction, not any mutation.
+   assert.equal((await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request)).locksReleased,true);
+   assert.deepEqual(await counts(),before);
+   // Exercise the optional dependency census against actual V0079/V0083/
+   // V0087 relations, not a SQL mock. All migrations and fixtures below
+   // are local disposable test data; none grants a production actor.
+   for(const migration of [
+    "V0082__phase5_seven_rest_categories_exposed_partition_hold_v39.sql",
+    "V0083__phase5_nonfids_five_category_physical_rest_reservation_v39.sql",
+    "V0087__phase5_cd_durable_per_flight_horizon_queue_v39.sql"
+   ])await dbOwner.query(readFileSync("migrations/staged/"+migration,"utf8"));
+   const emptyConsumers={sourceWindowsAfterClosure:0,targetNonterminalPre:0,
+    unattributedNonterminalPre:0,targetQuarantinedPre:0,unattributedQuarantinedPre:0,
+    studyOutcomeWindowsAfterClosure:0,targetSourceReservations:0,targetSourceBoundReservations:0,
+    targetSourceUnboundReservations:0,studyOutcomeReservations:0,postDayAttributionVerifiedHere:false,
+    externalJobDrainVerifiedHere:false};
+   const censusRequest={...request,includeConsumerCensus:true};
+   assert.deepEqual((await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest)).databaseConsumerCensus,emptyConsumers);
+   // A distinct disposable epoch with genuine signed index and retained
+   // registry. Both can retire together ONLY with independently reviewed
+   // exact packet scope, no outstanding consumers and stopped authority.
+   const closedDay=(await dbOwner.query("SELECT d FROM generate_series(5,30) d WHERE NOT EXISTS(SELECT 1 FROM phase6_private.signed_run_day_epoch_claim_v39 c WHERE c.run_day_index=d) AND NOT EXISTS(SELECT 1 FROM phase6_private.frozen_native_packet_v39 q WHERE q.run_day_index=d) ORDER BY d LIMIT 1")).rows[0].d;
+   const closedRegistry=registry(closedDay,1);
+   closedRegistry.entry.notBeforeUtc=t(-14000);closedRegistry.entry.hardLatestUtc=t(-11000);
+   await insertRegistry(closedRegistry);
+   const closedIndex=indexPacket(closedDay,1,[closedRegistry.entry],null);
+   const closedStart=Date.parse(await dbNow());
+   const closedAccess=new Date(closedStart+8000).toISOString(),closedHard=new Date(closedStart+1800000).toISOString();
+   closedIndex.review.validUntilUtc=closedAccess;closedIndex.review.retentionNotAfterUtc=closedHard;
+   closedIndex.scope.approvedRetentionNotAfterUtc=closedHard;
+   closedIndex.wire.signatureBase64=sign(null,p6DayEpochReviewPreimage(closedIndex.review),key.privateKey).toString("base64");
+   await publishP6DayEpochIndexRevisionOnce({client:pub,pins:closedIndex.pins,wire:closedIndex.wire,publicKeyPem:pem,indexBytes:closedIndex.bytes,scope:closedIndex.scope});
+   const closedMaterial=[{wire:closedIndex.wire,pins:closedIndex.pins,publicKeyPem:pem,indexBytes:closedIndex.bytes}];
+   const closedReview={...retirementReview,runDayIndex:closedDay,headSha256:closedIndex.review.indexSha256,
+    epochInventorySha256:p6AdvanceEpochInventorySha256(closedMaterial),reviewedAtUtc:await dbNow(),accessNotAfterUtc:closedAccess,physicalNotAfterUtc:closedHard};
+   const closedProof={retirementWire:{review:closedReview,signatureBase64:sign(null,p6AdvanceEpochRetirementPreimage(closedReview),independent.privateKey).toString("base64")},
+    retirementPublicKeyPem,retirementPins:{...retirementPins,expectedRunDayIndex:closedDay,expectedHeadSha256:closedReview.headSha256,
+     expectedEpochInventorySha256:closedReview.epochInventorySha256,expectedPacketRightsReviewSha256:six("8")}};
+   assert.equal(prepareP6AdvanceEpochRetirementPlan({...closedProof,revisions:closedMaterial,observedDbClockUtc:await dbNow()}).fullIndexByteChainVerifiedHere,true);
+   const left=Date.parse(closedAccess)-Date.parse(await dbNow());if(left>0)await dbOwner.query("SELECT pg_sleep($1::double precision)",[(left+50)/1000]);
+   const inv=(await dbOwner.query("SELECT count(*)::int n,min(retention_not_after_utc) earliest,encode(sha256(convert_to(COALESCE(jsonb_agg(jsonb_build_array(logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,external_review_sha256,to_char(externally_reviewed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(committed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US')) ORDER BY logical_path COLLATE \"C\"),'[]'::jsonb)::text,'UTF8')),'hex') digest FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[closedDay])).rows[0];
+   assert.equal(inv.n,1);
+   const finalReview={schema:"v39.phase6.closed-index-final-closure.v1",manifestSha256:manifest,runDayIndex:closedDay,headRevision:1,
+    headSha256:closedReview.headSha256,dependencyClosureEvidenceSha256:closedReview.dependencyClosureEvidenceSha256,reviewedAtUtc:await dbNow(),
+    externalDrainEvidenceSha256:six("7"),allAffectedJobsTerminal:true,allConsumersClosed:true,packetInventorySha256:inv.digest,packetCount:1,
+    packetAccessNotAfterUtc:closedAccess,packetPhysicalNotAfterUtc:new Date(inv.earliest).toISOString(),packetRightsReviewSha256:six("8"),
+    packetEarlyRetirementApproved:true,operationId:"P6-ADVANCE-12345678-1234-1234-1234-123456789abc"};
+   const signedFinal=x=>({review:x,signatureBase64:sign(null,Buffer.from("HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v1\n"+JSON.stringify(x)),independent.privateKey).toString("base64")});
+   const closedRequest={...closedProof,revisions:closedMaterial.map(({wire,pins,publicKeyPem})=>({wire,pins,publicKeyPem})),finalClosureWire:signedFinal(finalReview)};
+   const closedCounts=async()=> (await read.query("SELECT (SELECT count(*)::int FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1) revisions,(SELECT count(*)::int FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=$1) claims,(SELECT count(*)::int FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1) packets",[closedDay])).rows[0];
+   const independentReceiptReader=new pg.Client({connectionString:owner,options:"-c default_transaction_read_only=on"});
+   await independentReceiptReader.connect();
+   try{
+    assert.deepEqual(await closedCounts(),{revisions:1,claims:1,packets:1});
+    await assert.rejects(applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,{...closedRequest,finalClosureWire:signedFinal({...finalReview,packetInventorySha256:six("0")})}),/PACKET_INVENTORY_DRIFT/);
+    assert.deepEqual(await closedCounts(),{revisions:1,claims:1,packets:1});
+    const retired=await applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,closedRequest);
+    assert.equal(retired.committedAggregateReceiptFound,true);assert.equal(retired.independentConnectionVerified,true);
+    assert.equal(retired.commitAcknowledged,true);assert.equal(retired.committedBeforePhysicalDeadlineVerified,true);
+    assert.equal(retired.independentRestrictedActorVerified,false);assert.equal(retired.packetDeletes,1);assert.equal(retired.indexRevisions,1);
+    assert.equal(retired.backupOrPitrVerified,false);assert.deepEqual(await closedCounts(),{revisions:0,claims:1,packets:0});
+    await assert.rejects(applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,closedRequest),/ADVANCE_INVENTORY_DRIFT/);
+    assert.deepEqual(await closedCounts(),{revisions:0,claims:1,packets:0});
+   }finally{await independentReceiptReader.end();}
+   console.log("P6_I254_T251_DISPOSABLE_PG16_COUPLED_ADVANCE_RETIREMENT_COMMITTED_RECEIPT_PASS");
+
+   // A genuine V0087 READY task without a matching original is unresolved,
+   // not proof that this day has drained. Its prospective times obey the
+   // real immutable registration trigger.
+   await dbOwner.query(
+    "INSERT INTO clean.phase5_cd_pre_task_v39 (manifest_sha256,flight_instance_id,horizon,selected_native_t_utc,prediction_cutoff_utc,packet_sha256,source_population_query_id,source_response_sha256,reviewed_source_rights_sha256,source_expires_at_utc) "+
+    "VALUES($1,'ci-retirement-unattributed','T-6h',$2::timestamptz+interval '6 hours',$2::timestamptz,$3,'ci-unknown-source',$4,$5,$2::timestamptz+interval '1 hour')",
+    [manifest,new Date(Date.parse(access)+600000).toISOString(),six("2"),six("3"),rights]);
+   // UTC charge day is derived from the synthetic future dispatch date,
+   // rather than the day of the test runner (including around midnight).
+   const chargeDay=new Date(Date.parse(access)+86400000).toISOString().slice(0,10);
+   await dbOwner.query("INSERT INTO clean.phase5_fids_cycle_budget_v39(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,protected_api_floor_units) VALUES($1,1000,100,0)",[manifest]);
+   await dbOwner.query("INSERT INTO clean.phase5_fids_seven_rest_release_v39(manifest_sha256,reviewed_source_request_grid_sha256,reviewed_provider_range_sha256,verified_provider_max_range_minutes,reviewed_category_budget_sha256) VALUES($1,$2,$3,360,$4)",[manifest,six("4"),six("5"),six("6")]);
+   await dbOwner.query("INSERT INTO clean.phase5_fids_day_budget_v39(manifest_sha256,run_day_index,budget_day_utc,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units) VALUES($1,$2,$3::date,$4,$5,$6,$7,100,0)",[manifest,advanceDay,chargeDay,calendar,release,six("7"),six("8")]);
+   const dispatch=chargeDay+"T01:00:00.000Z",latest=chargeDay+"T01:02:00.000Z",cutoff=chargeDay+"T01:05:00.000Z";
+   await dbOwner.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc) VALUES($1,$2,$3,'ci-retirement-source','HUB','T-6h','TEST',$4,$5,$6,$7,'123456789',$8::timestamptz,$8::timestamptz+interval '12 hours','07:00','13:00','UTC','ci','ci',$9::timestamptz,$10::date,$11::timestamptz,$12::timestamptz)",
+    [six("a"),manifest,advanceDay,six("8"),release,rights,six("9"),dispatch,dispatch,chargeDay,latest,cutoff]);
+   await dbOwner.query("INSERT INTO clean.phase5_other_rest_reviewed_call_v39(request_sha256,manifest_sha256,rest_category,planned_charge_day_utc,earliest_dispatch_utc,hard_latest_dispatch_utc,github_run_id,rights_review_sha256,provider_price_sha256,reviewed_request_context_sha256,reviewed_category_budget_sha256,api_units_per_get) VALUES($1,$2,'OUTCOME_REST_UNIT_BUDGET',$3::date,$4::timestamptz,$5::timestamptz,'123456789',$6,$7,$8,$9,2)",
+    [six("b"),manifest,chargeDay,dispatch,latest,rights,six("c"),six("d"),six("6")]);
+   const actual=await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest);
+   assert.deepEqual(actual.databaseConsumerCensus,{...emptyConsumers,sourceWindowsAfterClosure:1,unattributedNonterminalPre:1,studyOutcomeWindowsAfterClosure:1});
+   // Disposable-only deliberately inconsistent flag: actual physical ledger
+   // is still empty. The locked review must refuse rather than certify closure.
+   await dbOwner.query("UPDATE clean.phase5_fids_allowed_query_v39 SET last_reserved_attempt=1 WHERE query_digest=$1",[six("a")]);
+   try{
+    await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest),/ADVANCE_SOURCE_RESERVATION_LEDGER_DRIFT/);
+   }finally{
+    await dbOwner.query("UPDATE clean.phase5_fids_allowed_query_v39 SET last_reserved_attempt=0 WHERE query_digest=$1",[six("a")]);
+   }
+   assert.equal(actual.actualLockedDependencyClosureVerifiedHere,false);
+   assert.equal(actual.physicalDeletionAuthorizedHere,false);
+   assert.deepEqual(await counts(),before);
+   // The existing SHARE NOWAIT census must hold immediately when an actual
+   // queue writer owns a conflicting table lock, and release its own locks.
+   const blocker=new pg.Client({connectionString:owner});
+   await blocker.connect();
+   try{
+    await blocker.query("BEGIN");
+    await blocker.query("LOCK TABLE clean.phase5_cd_pre_task_v39 IN ROW EXCLUSIVE MODE");
+    await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest),{code:"55P03"});
+   }finally{await blocker.query("ROLLBACK");await blocker.end();}
+   assert.deepEqual((await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest)).databaseConsumerCensus,actual.databaseConsumerCensus);
+   assert.deepEqual(await counts(),before);
+   console.log("P6_I254_T251_REAL_PG16_CROSS_LANE_DEPENDENCY_CENSUS_NO_DELETE_PASS");
+   console.log("P6_I254_T251_REAL_PG16_LOCKED_METADATA_REVIEW_NO_DELETE_PASS");
+  }
   const free=(await dbOwner.query("SELECT d FROM generate_series(5,30) d WHERE NOT EXISTS(SELECT 1 FROM phase6_private.signed_run_day_epoch_claim_v39 c WHERE c.run_day_index=d) AND NOT EXISTS(SELECT 1 FROM phase6_private.frozen_native_packet_v39 q WHERE q.run_day_index=d) ORDER BY d LIMIT 1")).rows[0]?.d;
   assert(Number.isInteger(free));
   const a=registry(free,1),b=registry(free,2);

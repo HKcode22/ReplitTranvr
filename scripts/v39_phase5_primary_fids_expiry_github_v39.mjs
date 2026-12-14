@@ -262,14 +262,15 @@ async function readOnly(pool,sql,args=[]){
 const status=p=>readOnly(p,"SELECT clean."+F+"status_v39() v").then(checkStatus);
 function checkSweep(v,limit,deadlineProfile){
  if(!v||v.schema!=="v39.phase5.primary-fids-expiry-sweep.v1"||v.status!=="PRIMARY_FIDS_SWEEP_IN_TRANSACTION_NOT_COMMIT_PROOF"||
-    !RUN.test(v.runId??"")||!["originalsCleared","populationCleared","tombstones","remainingEligibleAtCutoff","remainingHardDueAtCutoff"].every(k=>n(v[k]))||
+    !RUN.test(v.runId??"")||typeof v.observedAtUtc!=="string"||!Number.isFinite(Date.parse(v.observedAtUtc))||
+    !["originalsCleared","populationCleared","tombstones","remainingEligibleAtCutoff","remainingHardDueAtCutoff"].every(k=>n(v[k]))||
     v.originalsCleared>limit||v.tombstones!==v.originalsCleared+v.populationCleared||
     v.remainingHardDueAtCutoff>v.remainingEligibleAtCutoff||v.providerCalls!==0||v.objectDeletions!==0||
     v.phase6PaidGo!==false||v.completeRetentionDeploymentVerified!==false||v.backupOrPitrVerified!==false)
   HOLD("INVALID_SWEEP_RECEIPT");
  const margin=deadlineProfile===P5_PRIMARY_MARGIN_PROFILE;
  if(margin&&(v.originalsCleared===0?v.earliestClearedHardDeadlineUtc!==null:typeof v.earliestClearedHardDeadlineUtc!=="string"||!Number.isFinite(Date.parse(v.earliestClearedHardDeadlineUtc))))HOLD("MISSING_CLEARED_HARD_DEADLINE");
- return {runId:v.runId,originalsCleared:v.originalsCleared,populationCleared:v.populationCleared,tombstones:v.tombstones,remainingEligibleAtCutoff:v.remainingEligibleAtCutoff,remainingHardDueAtCutoff:v.remainingHardDueAtCutoff,...(margin?{earliestClearedHardDeadlineUtc:v.earliestClearedHardDeadlineUtc}: {})};
+ return {runId:v.runId,sweepObservedAtUtc:v.observedAtUtc,originalsCleared:v.originalsCleared,populationCleared:v.populationCleared,tombstones:v.tombstones,remainingEligibleAtCutoff:v.remainingEligibleAtCutoff,remainingHardDueAtCutoff:v.remainingHardDueAtCutoff,...(margin?{earliestClearedHardDeadlineUtc:v.earliestClearedHardDeadlineUtc}: {})};
 }
 async function verifyReceipt(reader,r){
  const v=await readOnly(reader,"SELECT clean."+F+"receipt_v39($1) v",[r.runId]);
@@ -285,7 +286,7 @@ async function uncertainStop(writer,reader,runId){
  }catch{HOLD("UNCERTAINTY_STOP_UNVERIFIED_NO_REPLAY");}
  HOLD("UNCERTAINTY_STOP_RECORDED_NO_REPLAY");
 }
-async function oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHealthy){
+async function oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHealthy,priorObservedAtUtc){
  const c=await writer.connect();let batch,attempted=false,ack=false,poison=false;
  try{
   await c.query("BEGIN");
@@ -294,6 +295,7 @@ async function oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHeal
   assertConnectionHealthy();
   const z=await c.query("SELECT clean."+F+"sweep_v39($1) v",[limit]);
   batch=checkSweep(z.rows[0]?.v,limit,deadlineProfile);
+  if(Date.parse(batch.sweepObservedAtUtc)<Date.parse(priorObservedAtUtc))HOLD("SWEEP_CLOCK_REGRESSED");
   assertConnectionHealthy();
   attempted=true;await c.query("COMMIT");ack=true;
  }catch(e){
@@ -339,13 +341,23 @@ export async function runP5PrimaryExpiry({writer,reader,apply=false,verify=verif
  const receipts=[];let current=before,deadlineEvidenceHold=before.hardDueOriginals>0;
  for(let i=0;i<maxBatches&&current.eligibleOriginals>0;i++){
   assertConnectionHealthy();
-  const r=await oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHealthy);
+  const {sweepObservedAtUtc,...r}=await oneSweep(writer,reader,limit,deadlineProfile,assertConnectionHealthy,current.observedAtUtc);
   current=await status(reader);
+  if(Date.parse(current.observedAtUtc)<Date.parse(sweepObservedAtUtc))HOLD("POST_SWEEP_READBACK_CLOCK_REGRESSED_NO_REPLAY");
   const unproven=primaryDeadlineUnprovenAfterSweep(r,current);
   deadlineEvidenceHold=deadlineEvidenceHold||unproven;
+  // Keep the established external receipt shape for independent recovery.
   receipts.push({...r,readbackObservedAtUtc:current.observedAtUtc,deadlineEvidenceHold:unproven});
   if(bad(current)||current.deletionStopUnresolved)HOLD("PRIMARY_STATUS_AFTER_SWEEP_REVIEW_REQUIRED");
-  if(r.originalsCleared===0)break;
+  if(r.originalsCleared===0){
+   // A separate admitted cleanup can clear the original set before the
+   // sweep obtains its lock. Fresh due work can appear after that empty
+   // sweep. Use the existing batch budget only for a clean acknowledged
+   // zero and a strictly newer status, never an uncertain prior mutation.
+   const cleanZero=r.commitAck===true&&r.independentReadback===true&&
+    r.populationCleared===0&&r.tombstones===0&&r.remainingEligibleAtCutoff===0&&r.remainingHardDueAtCutoff===0;
+   if(!cleanZero||current.eligibleOriginals===0||Date.parse(current.observedAtUtc)<=Date.parse(sweepObservedAtUtc))break;
+  }
  }
  return {...base,status:current.eligibleOriginals===0?"PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED":"PRIMARY_FIDS_ELIGIBLE_BACKLOG_REMAINS",
   before,after:current,receipts,deadlineEvidenceHold,databaseWritesPossible:receipts.some(x=>x.originalsCleared>0)};
@@ -353,7 +365,10 @@ export async function runP5PrimaryExpiry({writer,reader,apply=false,verify=verif
 /** A historical deadline miss is not itself an unresolved deletion STOP.
  * A separately authorized, fresh private due-only sweep can follow ONLY a
  * fully acknowledged, independently reconciled primary cleanup with a clean
- * final status. Do not convert the historical failure into success. */
+ * final status. A separately accounted exhaustion of the full bounded
+ * primary batch budget may also permit independent due-only private cleanup;
+ * the remaining primary backlog and overall failure are retained. Unknown
+ * outcome, shared STOP, scope/clock drift and incomplete accounting still hold. */
 export function classifyP5PrimaryExpiryContinuation(result){
  const before=checkStatus(result?.before);
  const verifyOnly=result.status==="PRIMARY_FIDS_VERIFY_ONLY_NO_WRITES";
@@ -366,24 +381,105 @@ export function classifyP5PrimaryExpiryContinuation(result){
  const historicalDeadlineHold=before.hardDueOriginals>0||result.deadlineEvidenceHold===true;
  const primaryHold=Boolean(liveHold||historicalDeadlineHold);
  const receipts=result.receipts;
- const verifiedCleanup=!verifyOnly&&historicalDeadlineHold&&!liveHold&&
-  result.distinctDbActorsVerified===true&&result.providerCalls===0&&
-  result.phase6PaidGo===false&&result.databaseWritesPossible===true&&
-  Array.isArray(receipts)&&receipts.length>=1&&receipts.length<=MAX_BATCHES&&
-  new Set(receipts.map(x=>x?.runId)).size===receipts.length&&
-  receipts.every(x=>RUN.test(x?.runId??"")&&x.commitAck===true&&x.independentReadback===true&&
-   n(x.originalsCleared)&&x.originalsCleared>0&&x.originalsCleared<=BATCH&&
-   n(x.populationCleared)&&x.tombstones===x.originalsCleared+x.populationCleared&&
-   n(x.remainingEligibleAtCutoff)&&n(x.remainingHardDueAtCutoff)&&
-   x.remainingHardDueAtCutoff<=x.remainingEligibleAtCutoff&&
-   Number.isFinite(Date.parse(x.readbackObservedAtUtc))&&
-   Date.parse(x.readbackObservedAtUtc)>=Date.parse(before.observedAtUtc)&&
-   Date.parse(x.readbackObservedAtUtc)<=Date.parse(after.observedAtUtc)&&
-   typeof x.deadlineEvidenceHold==="boolean");
- return {primaryHold,allowPrivate:!primaryHold||verifiedCleanup,
-  historicalDeadlineHoldRetained:primaryHold&&verifiedCleanup};
+ // Match independent recovery accounting before admitting the distinct
+ // private scope. A zero batch is not deletion evidence: accept it only
+ // after the original eligible inventory was independently accounted for.
+ function reconciled(boundedBacklog=false){
+  if(!Array.isArray(receipts)||receipts.length<1||receipts.length>MAX_BATCHES||
+     before.unboundLiveOriginals!==0||after.unboundLiveOriginals!==0||
+     (boundedBacklog&&receipts.length!==MAX_BATCHES))return false;
+  const seen=new Set();let cleared=0,remaining=before.eligibleOriginals,
+   previous=Date.parse(before.observedAtUtc),priorEmpty=false,late=before.hardDueOriginals>0;
+  const final=Date.parse(after.observedAtUtc);
+  for(const x of receipts){
+   const at=Date.parse(x?.readbackObservedAtUtc);
+   if(!RUN.test(x?.runId??"")||seen.has(x.runId)||x.commitAck!==true||x.independentReadback!==true||
+      !n(x.originalsCleared)||x.originalsCleared>BATCH||!n(x.populationCleared)||
+      x.tombstones!==x.originalsCleared+x.populationCleared||
+      !n(x.remainingEligibleAtCutoff)||!n(x.remainingHardDueAtCutoff)||
+      x.remainingHardDueAtCutoff>x.remainingEligibleAtCutoff||
+      remaining>x.originalsCleared+x.remainingEligibleAtCutoff||
+      !Number.isFinite(at)||at<previous||at>final||typeof x.deadlineEvidenceHold!=="boolean"||
+      (x.remainingHardDueAtCutoff>0&&x.deadlineEvidenceHold!==true))return false;
+   // For the narrower backlog case require every full-size batch and
+   // exact conservation at each step. No empty/partial batch, inferred
+   // concurrent retirement or unexplained new due work can expand scope.
+   if(boundedBacklog&&(x.originalsCleared!==BATCH||
+      remaining!==x.originalsCleared+x.remainingEligibleAtCutoff))return false;
+   const empty=x.originalsCleared===0;
+   if(empty){
+    if(cleared===0||cleared<before.eligibleOriginals||remaining!==0||priorEmpty||at<=previous||
+       x.populationCleared!==0||x.tombstones!==0||x.remainingEligibleAtCutoff!==0||
+       x.remainingHardDueAtCutoff!==0||x.earliestClearedHardDeadlineUtc!==null||
+       (x===receipts.at(-1)&&x.deadlineEvidenceHold))return false;
+   }else if(priorEmpty&&at<=previous)return false;
+   seen.add(x.runId);cleared+=x.originalsCleared;remaining=x.remainingEligibleAtCutoff;
+   previous=at;priorEmpty=empty;late||=x.deadlineEvidenceHold;
+  }
+  const consistent=cleared>0&&before.liveOriginals-cleared===after.liveOriginals&&previous===final&&
+   result.deadlineEvidenceHold===late;
+  if(boundedBacklog)return consistent&&remaining>0&&remaining===after.eligibleOriginals&&
+   cleared+remaining===before.eligibleOriginals&&
+   receipts.at(-1).remainingHardDueAtCutoff===after.hardDueOriginals;
+  return consistent&&cleared>=before.eligibleOriginals&&remaining===0&&
+   receipts.at(-1).remainingHardDueAtCutoff===0;
+ }
+ const exactActors=result.distinctDbActorsVerified===true&&result.providerCalls===0&&
+  result.phase6PaidGo===false&&result.databaseWritesPossible===true;
+ const verifiedCleanup=!verifyOnly&&historicalDeadlineHold&&!liveHold&&exactActors&&reconciled();
+ // A positively reconciled cap exhaustion is distinct from an uncertain
+ // or shared STOP. The private sweep still acquires its original shared
+ // deletion fence, checks active manifest and STOP, and independently
+ // verifies its own due-only receipts. No paid route becomes eligible.
+ const verifiedBoundedBacklog=!verifyOnly&&result.status==="PRIMARY_FIDS_ELIGIBLE_BACKLOG_REMAINS"&&
+  !before.deletionStopUnresolved&&!after.deletionStopUnresolved&&!bad(before)&&!bad(after)&&
+  Date.parse(after.observedAtUtc)>=Date.parse(before.observedAtUtc)&&after.eligibleOriginals>0&&
+  exactActors&&reconciled(true);
+ return {primaryHold,allowPrivate:!primaryHold||verifiedCleanup||verifiedBoundedBacklog,
+  historicalDeadlineHoldRetained:primaryHold&&verifiedCleanup,
+  ...(verifiedBoundedBacklog?{primaryBacklogRetained:true}:{})};
 }
-async function main(){
+// Fixed diagnostics for actual V0103/V0105/V0107/V0108 refusal codes.
+ // This never changes receipt schemas, DB state, deletion eligibility or replay.
+const RETENTION_STAGES=new Set(["ADMISSION","PRIMARY_EXPIRY","PRIMARY_READBACK","PRIVATE_EXPIRY","PRIVATE_READBACK"]);
+const RETENTION_DB_HOLDS=new Set([
+ "P6_PRIVATE_EXPIRY_MANIFEST_MISMATCH",
+ "P6_PRIVATE_EXPIRY_INVALID_SCOPE",
+ "P6_PRIVATE_EXPIRY_STOP_LOCK_BUSY",
+ "P6_PRIVATE_EXPIRY_ALREADY_ACTIVE",
+ "P6_PRIVATE_EXPIRY_DELETION_STOP",
+ "P6_PRIVATE_EXPIRY_CHAIN_DRIFT",
+ "P6_PRIVATE_EXPIRY_LIVE_HEAD_WITH_EXPIRED_ANCESTOR",
+ "P6_PRIVATE_EXPIRY_INDEX_COUNT",
+ "P6_PRIVATE_EXPIRY_FENCE_OR_LIMIT",
+ "P6_PRIVATE_EXPIRY_INVALID_RECEIPT",
+ "P6_PRIVATE_EXPIRY_RECEIPT_SCOPE_DRIFT",
+ "P6_PRIVATE_EXPIRY_HARD_COUNT",
+ "P5_PRIMARY_FIDS_SWEEP_SCOPE_INVALID",
+ "P5_PRIMARY_FIDS_SWEEP_ALREADY_ACTIVE",
+ "P5_PRIMARY_FIDS_SWEEP_DELETION_STOP",
+ "P5_PRIMARY_FIDS_SWEEP_POPULATION_SCOPE_DRIFT",
+ "P5_PRIMARY_FIDS_SWEEP_PARENT_NOT_CLEARED",
+ "P5_PRIMARY_FIDS_SWEEP_CHILD_NOT_CLEARED",
+ "P5_PRIMARY_FIDS_SWEEP_TOMBSTONE_DRIFT"
+]);
+export function retentionRuntimeDiagnostic(stage,error){
+ const safeStage=RETENTION_STAGES.has(stage)?stage:"UNKNOWN_STAGE";
+ const code=error&&typeof error==="object"?error.code:undefined;
+ const message=error instanceof Error?error.message:undefined;
+ const matchingHold=code==="P0001"&&RETENTION_DB_HOLDS.has(message)&&
+  ((safeStage==="PRIMARY_EXPIRY"&&message.startsWith("P5_PRIMARY_FIDS_SWEEP_"))||
+   (safeStage==="PRIVATE_EXPIRY"&&message.startsWith("P6_PRIVATE_EXPIRY_")));
+ const category=matchingHold?message:
+  code==="55P03"?"DB_LOCK_UNAVAILABLE":code==="57014"?"DB_QUERY_CANCELLED_OR_TIMEOUT":
+  code==="40001"?"DB_SERIALIZATION_CONFLICT":code==="40P01"?"DB_DEADLOCK":
+  code==="42501"?"DB_PERMISSION_DENIED":typeof code==="string"&&/^08[A-Z0-9]{3}$/.test(code)?"DB_CONNECTION_FAILURE":
+  ["ETIMEDOUT","ECONNRESET","ECONNREFUSED","EPIPE"].includes(code)?"TRANSPORT_FAILURE":
+  "UNCLASSIFIED_REDACTED";
+ return {stage:safeStage,category,commitOutcomeInferred:false,replayAuthorized:false};
+}
+async function main(onStage=()=>{}){
+ onStage("ADMISSION");
  const a=admitP5PrimaryExpiryGithub(process.env);
  const config={max:1,connectionTimeoutMillis:8000,query_timeout:30000};
  const writer=new pg.Pool({...config,connectionString:a.writerUrl,application_name:"p5_fids_expiry_writer"});
@@ -393,19 +489,25 @@ async function main(){
   const extension=a.privateExpiry;
   const actorOptions={primaryDeadlineProfile:a.primaryDeadlineProfile,privateDeadlineProfile:extension.privateDeadlineProfile??"V0105",...(extension.enabled?{privateExpiry:true}:extension.commission?{privateCommission:true}:{})};
   const verifyOptions={writer:actorOptions,reader:{...actorOptions}};
+  onStage("PRIMARY_EXPIRY");
   const result=await runP5PrimaryExpiry({writer,reader,apply:a.apply,verifyOptions,assertConnectionHealthy});
+  onStage("PRIMARY_READBACK");
   console.log(JSON.stringify({...result,reviewedMainSha:a.sha,primaryDeadlineProfile:a.primaryDeadlineProfile}));
   assertConnectionHealthy();
   const disposition=classifyP5PrimaryExpiryContinuation(result);
   if(disposition.primaryHold)process.exitCode=2;
-  // Unknown outcome, live STOP or backlog still blocks private mutation.
-  // A positively reconciled past deadline miss is recorded as failure while
-  // the independently authorized private due-only scope proceeds once.
+  // Unknown outcome, live STOP or unaccounted backlog still blocks private
+  // mutation. A positively reconciled deadline miss or full bounded-batch
+  // exhaustion stays an overall failure while the distinct admitted private
+  // due-only scope proceeds once. No subsequent paid admission is inferred.
   if(extension.enabled){
    if(!disposition.allowPrivate){console.log(JSON.stringify({status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",providerCalls:0,phase6PaidGo:false}));}
    else{
     if(disposition.historicalDeadlineHoldRetained)console.log(JSON.stringify({status:"PRIMARY_DEADLINE_INCIDENT_RETAINED_PRIVATE_FRESH_DUE_ONLY_ALLOWED",providerCalls:0,phase6PaidGo:false}));
+    if(disposition.primaryBacklogRetained)console.log(JSON.stringify({status:"PRIMARY_BOUNDED_BACKLOG_RETAINED_PRIVATE_FRESH_DUE_ONLY_ALLOWED",providerCalls:0,phase6PaidGo:false}));
+    onStage("PRIVATE_EXPIRY");
     const p=await runP6PrivateEpochExpiryCore({writer,reader,manifest:extension.manifest,apply:extension.apply,privateDeadlineProfile:extension.privateDeadlineProfile??"V0105",assertConnectionHealthy});
+    onStage("PRIVATE_READBACK");
     console.log(JSON.stringify({...p,reviewedMainSha:a.sha}));
     assertConnectionHealthy();
     if(p.status==="PRIVATE_EXPIRY_BACKLOG_REMAINS"||p.before.deletionStopUnresolved||
@@ -414,9 +516,13 @@ async function main(){
   }
  }finally{await Promise.all([writer.end().catch(()=>{}),reader.end().catch(()=>{})]);}
 }
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
- await main().catch(e=>{
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ let stage="ADMISSION";
+ await main(next=>{stage=next;}).catch(e=>{
+  const d=retentionRuntimeDiagnostic(stage,e);
+  console.error("P6_RETENTION_DIAG "+d.stage+" "+d.category+" NO_REPLAY");
   const m=String(e?.message??"");
   console.error(/^HOLD_(?:P5_PRIMARY_FIDS_EXPIRY|P6_PRIVATE_EXPIRY_RUNTIME)_[A-Z0-9_]+$/.test(m)?m:"HOLD_P5_PRIMARY_FIDS_EXPIRY_REDACTED_NO_REPLAY");
   process.exitCode=2;
  });
+}

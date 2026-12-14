@@ -124,19 +124,29 @@ function verifyPrimaryCompletedWork(record,expectedSha,start){
     time(b.observedAtUtc)<start||time(a.observedAtUtc)<time(b.observedAtUtc)||time(a.observedAtUtc)>record.at)
   fail("PRIMARY_WORK_RECEIPT");
  const keys=["runId","originalsCleared","populationCleared","tombstones","remainingEligibleAtCutoff","remainingHardDueAtCutoff","earliestClearedHardDeadlineUtc","commitAck","independentReadback","readbackObservedAtUtc","deadlineEvidenceHold"];
- const seen=new Set();let previous=time(b.observedAtUtc),remaining=b.eligibleOriginals,cleared=0,late=b.hardDueOriginals>0;
+ const seen=new Set();let previous=time(b.observedAtUtc),remaining=b.eligibleOriginals,cleared=0,late=b.hardDueOriginals>0,priorEmpty=false;
  for(const x of r.receipts){
   const at=time(x?.readbackObservedAtUtc),deadline=time(x?.earliestClearedHardDeadlineUtc);
   if(!exactKeys(x,keys)||!/^P5-PRIMARY-FIDS-SWEEP-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x.runId??"")||seen.has(x.runId)||
-     !Number.isFinite(at)||at<previous||at>time(a.observedAtUtc)||!Number.isFinite(deadline)||
-     !n(x.originalsCleared)||x.originalsCleared<1||x.originalsCleared>32||!n(x.populationCleared)||!n(x.tombstones)||
+     !Number.isFinite(at)||at<previous||at>time(a.observedAtUtc)||
+     !n(x.originalsCleared)||x.originalsCleared>32||!n(x.populationCleared)||!n(x.tombstones)||
      x.tombstones!==x.originalsCleared+x.populationCleared||!n(x.remainingEligibleAtCutoff)||!n(x.remainingHardDueAtCutoff)||
      x.remainingHardDueAtCutoff>x.remainingEligibleAtCutoff||
      remaining>x.originalsCleared+x.remainingEligibleAtCutoff||
      x.commitAck!==true||x.independentReadback!==true||typeof x.deadlineEvidenceHold!=="boolean"||
-     ((x.remainingHardDueAtCutoff>0||at>=deadline)&&x.deadlineEvidenceHold!==true))
+     (x.remainingHardDueAtCutoff>0&&x.deadlineEvidenceHold!==true))
    fail("PRIMARY_BATCH_RECEIPT");
-  seen.add(x.runId);cleared+=x.originalsCleared;remaining=x.remainingEligibleAtCutoff;previous=at;
+  const empty=x.originalsCleared===0;
+  // An acknowledged empty sweep has no tombstones. It can only follow
+  // complete positive accounting, never substitute for a missing deletion.
+  if(empty){
+   if(cleared===0||cleared<b.eligibleOriginals||remaining!==0||priorEmpty||at<=previous||
+      x.populationCleared!==0||x.tombstones!==0||x.remainingEligibleAtCutoff!==0||
+      x.remainingHardDueAtCutoff!==0||x.earliestClearedHardDeadlineUtc!==null||
+      (x===r.receipts.at(-1)&&x.deadlineEvidenceHold))fail("PRIMARY_EMPTY_BATCH_UNACCOUNTED");
+  }else if(!Number.isFinite(deadline)||(at>=deadline&&x.deadlineEvidenceHold!==true)||priorEmpty&&at<=previous)
+   fail("PRIMARY_BATCH_RECEIPT");
+  seen.add(x.runId);cleared+=x.originalsCleared;remaining=x.remainingEligibleAtCutoff;previous=at;priorEmpty=empty;
   late=late||x.deadlineEvidenceHold;
  }
  const last=r.receipts.at(-1);
@@ -188,21 +198,37 @@ function verifyPrivateCleanup(record,expectedSha,primaryObserved,primaryLate=fal
  }
  if(r.databaseWritesPossible!==true)fail("PRIVATE_MUTATION_RECEIPT");
  const batchKeys=["runId","observedAtUtc","packets","indexRevisions","earlierIndexRevisionsRetired","claimsPreserved","remainingDuePackets","remainingExpiredHeads","hardDueAtSweep","commitAck","independentAggregateReceiptVerified"];
- const unique=new Set();let packets=0,indexes=0,early=0,previous=time(b.observedAtUtc),remaining=b.duePackets;
+ const unique=new Set();let packets=0,indexes=0,early=0,positiveBatches=0,previous=time(b.observedAtUtc),remaining=b.duePackets,remainingHeads=b.expiredHeads,previousEmpty=false;
  for(const x of r.receipts){
   const at=time(x?.observedAtUtc);
   if(!exactKeys(x,batchKeys)||!/^P6-PRIVATE-SWEEP-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x.runId??"")||unique.has(x.runId)||
      !Number.isFinite(at)||at<previous||at>time(a.observedAtUtc)||
-     !n(x.packets)||x.packets>128||!n(x.indexRevisions)||x.indexRevisions>1024||x.packets+x.indexRevisions===0||
+     !n(x.packets)||x.packets>128||!n(x.indexRevisions)||x.indexRevisions>1024||
      !n(x.earlierIndexRevisionsRetired)||x.earlierIndexRevisionsRetired>x.indexRevisions||x.claimsPreserved!==b.claims||
      !n(x.remainingDuePackets)||!n(x.remainingExpiredHeads)||x.remainingExpiredHeads>b.claims||!n(x.hardDueAtSweep)||
-     x.commitAck!==true||x.independentAggregateReceiptVerified!==true||
-     remaining>x.packets+x.remainingDuePackets)fail("BATCH_RECEIPT");
+     x.commitAck!==true||remaining>x.packets+x.remainingDuePackets)fail("BATCH_RECEIPT");
+  const empty=x.packets+x.indexRevisions===0;
+  if(empty){
+   // UV019 bounded continuation can observe an acknowledged empty sweep
+   // after another worker clears a fresh due set. It has NO independent
+   // deletion receipt and cannot explain any unaccounted initial work.
+   // Only allow it after positive independently verified batches already
+   // account for the entire original due inventory and remaining counts.
+   if(!hasReadback||positiveBatches===0||previousEmpty||at<=previous||
+      packets<b.duePackets||indexes-early<b.dueIndexes||remaining!==0||remainingHeads!==0||
+      x.remainingDuePackets!==0||x.remainingExpiredHeads!==0||x.hardDueAtSweep!==0||
+      x.independentAggregateReceiptVerified!==false)fail("EMPTY_BATCH_UNACCOUNTED_OR_UNVERIFIED");
+  }else{
+   if(x.independentAggregateReceiptVerified!==true||previousEmpty&&at<=previous)fail("BATCH_RECEIPT");
+   positiveBatches++;
+  }
   unique.add(x.runId);packets+=x.packets;indexes+=x.indexRevisions;early+=x.earlierIndexRevisionsRetired;
-  previous=at;remaining=x.remainingDuePackets;
+  previous=at;remaining=x.remainingDuePackets;remainingHeads=x.remainingExpiredHeads;previousEmpty=empty;
  }
  const hardDuring=r.receipts.some(x=>x.hardDueAtSweep>0),last=r.receipts.at(-1);
- if(r.deadlineDueObservedDuringSweep!==hardDuring||!(primaryLate||initialHard>0||hardDuring||r.deadlineDueObservedAtReadback===true)||
+ if(r.deadlineDueObservedDuringSweep!==hardDuring||
+    (!primaryLate&&!(initialHard>0||hardDuring||r.deadlineDueObservedAtReadback===true))||
+    (r.deadlineDueObservedAtReadback===true&&positiveBatches<2)||
     r.receipts[0].hardDueAtSweep<initialHard)fail("DEADLINE_EVIDENCE");
  if(packets<b.duePackets||indexes-early<b.dueIndexes||last.remainingDuePackets!==0||last.remainingExpiredHeads!==0)
   fail("CLEANUP_ACCOUNTING");

@@ -59,6 +59,10 @@ test("reuse independent real signatures across day1/day31, revisions and two que
   assert.equal(out.pins.expectedRunDayIndex,w.review.runDayIndex);
   assert.equal(out.pins.expectedIndexRevision,w.review.indexRevision);
   assert.equal(out.paidPhase6Go,false);
+  assert.equal(out.privateObservedDbClockUtc,clock);
+  assert.equal(Object.getOwnPropertyDescriptor(out,"privateObservedDbClockUtc").enumerable,false);
+  assert.equal(Object.getOwnPropertyDescriptor(out,"privateObservedDbClockUtc").writable,false);
+  assert.equal(JSON.stringify(out).includes(clock),false);
   assert.equal(JSON.stringify(out).includes(w.signatureBase64),false);
  }
  for(const w of [x,y,z]){

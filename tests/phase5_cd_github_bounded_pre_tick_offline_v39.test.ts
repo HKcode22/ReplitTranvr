@@ -1,5 +1,7 @@
 import {createHash} from "node:crypto";
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
+import * as stage14 from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
+import {classifyP6CurrentPreTaskFailure,canContinueIndependentLaterPreLanes} from "../server/lib/disruption/phase6CurrentPreFailureDiagnostic_v39.mjs";
 import {
  verifyP5CdFrozenRoster,bindP5CdTaskToFrozenPermit,
  runP5CdGithubPreTick,resolveP5CdPhase7Pre,type P5CdFrozenRoster
@@ -109,6 +111,40 @@ function env():NodeJS.ProcessEnv{
  };
 }
 describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
+ it("F026: fixed task failure categories never expose exception text or imply replay",()=>{
+  const marker="synthetic-private-identity-and-connection-string";
+  const error=Object.assign(new Error(marker),{code:"55P03"});
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",error)).toBe("STAGE14:DB_LOCK_UNAVAILABLE");
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",new Error("REFUSED_P5_STAGE14_PRE_PRE_COMMIT_MARGIN_NOT_PROTECTED"))).toBe("STAGE14:COMMIT_MARGIN_EXHAUSTED");
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",Object.assign(new Error(marker),{code:"P5_STAGE14_PRECOMMIT_40001_ABORT_CONFIRMED"}))).toBe("STAGE14:PRECOMMIT_SERIALIZATION_ABORT_REPORTED");
+  expect(classifyP6CurrentPreTaskFailure("QUEUE_ACK",error)).toBe("QUEUE_ACK:DB_LOCK_UNAVAILABLE");
+  expect(classifyP6CurrentPreTaskFailure("QUEUE_ACK",Error("REFUSED_P5_CD_GH_TICK_POSTCOMMIT_QUEUE_ACK_UNCERTAIN"))).toBe("QUEUE_ACK:NOT_ACKNOWLEDGED");
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",Error("REFUSED_P5_STAGE14_PRE_V0088_REAL_QUEUE_SAME_TX_PROOF_NOT_VERIFIED"))).toBe("STAGE14:LEASE_SOURCE_OR_CUTOFF_FENCE");
+  expect(classifyP6CurrentPreTaskFailure("SUPPLEMENTAL_FEATURE_ADMISSION",Error("REFUSED_P5_CD_GH_TICK_SUPPLEMENTAL_FEATURES_NOT_APPROVED_BEFORE_QUEUE_WRITE_START"))).toBe("SUPPLEMENTAL_FEATURE_ADMISSION:REVIEWED_FEATURE_RELEASE_NOT_ENABLED");
+  expect(classifyP6CurrentPreTaskFailure(marker,new Error(marker))).toBe("UNKNOWN_TASK_STAGE:UNCLASSIFIED_REDACTED");
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",new Error("REFUSED_P5_STAGE14_PRE_PRE_COMMIT_MARGIN_NOT_PROTECTED:"+marker))).toBe("STAGE14:UNCLASSIFIED_REDACTED");
+ });
+ it("F026: only confirmed local Stage14 rollback can leave independent rosters running",()=>{
+  const fail={taskId:"1",result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:"STAGE14:PRECOMMIT_SERIALIZATION_ABORT_REPORTED",confirmedStage14SerializationAbort:true};
+  const ok={taskId:"2",result:"VERIFIED_ON_TIME"};
+  const report={schema:"v39.phase5.cd-gh-bounded-pre-tick.v1",status:"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY",claimed:2,verified:1,results:[fail,ok],reaped:[],providerCalls:0,paidProviderCalls:0,tasksEnqueued:0,independentScientificFreezeGranted:false,phase6PaidGoGrantedByTick:false};
+  expect(canContinueIndependentLaterPreLanes(report)).toBe(true);
+  const lock={taskId:"1",result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:"STAGE14:IDENTITY_LOCK_ABORT_REPORTED",confirmedStage14IdentityLockAbort:true};
+  expect(canContinueIndependentLaterPreLanes({...report,results:[lock,ok]})).toBe(true);
+  for(const row of [{...lock,confirmedStage14IdentityLockAbort:undefined},{...lock,failureCategory:"STAGE14:DB_LOCK_UNAVAILABLE"},
+   {...lock,confirmedStage14SerializationAbort:true},{...lock,failureCategory:"QUEUE_ACK:DB_LOCK_UNAVAILABLE"}])
+   expect(canContinueIndependentLaterPreLanes({...report,results:[row,ok]})).toBe(false);
+  expect(canContinueIndependentLaterPreLanes({...report,results:[{...fail,failureCategory:"STAGE14:COMMIT_SERIALIZATION_ABORT_REPORTED"},ok]})).toBe(true);
+  for(const changed of [
+   {...report,results:[{...fail,confirmedStage14SerializationAbort:undefined},ok]},
+   {...report,results:[{...fail,failureCategory:"STAGE14:DB_LOCK_UNAVAILABLE"},ok]},
+   {...report,results:[{...fail,failureCategory:"QUEUE_ACK:NOT_ACKNOWLEDGED"},ok]},
+   {...report,results:[fail,{...ok,taskId:"1"}]},
+   {...report,results:[fail,{...ok,result:"REJECTED_UNSIGNED_TASK_NO_WRITE"}]},
+   {...report,verified:0},{...report,reaped:[{taskId:"3",state:"QUARANTINED"}]},
+   {...report,providerCalls:1},{...report,claimed:3},{...report,results:[]}
+  ])expect(canContinueIndependentLaterPreLanes(changed)).toBe(false);
+ });
  it("pins exact existing T6 packet bytes and all immutable queue source identifiers",()=>{
   const f=fixture();
   expect(f.packetSet.size).toBe(1);
@@ -230,9 +266,61 @@ describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
    db,pool:{connect:async()=>{throw Error("MUST_NOT_CONNECT")}} as any,
    packets:f.packetSet
   },{owner:"ci-gh-worker-12",limit:1});
-  expect(got.results[0].result).toBe("CLAIMED_NOT_STARTED");
+  expect(got.results[0]).toMatchObject({result:"CLAIMED_NOT_STARTED",failureCategory:"QUEUE_MARK:NOT_ACKNOWLEDGED"});
   expect(got.verified).toBe(0);
   expect(seen).toHaveLength(3);
+ });
+ it.each(["before","after","confirmed-abort","code-only","identity-lock","identity-code-only"] as const)("F026: %s Stage14 failure is categorized and never acknowledges or replays",async(boundary)=>{
+  const f=fixture();
+  const seen:string[]=[];
+  const db={query:async(sql:string)=>{
+   seen.push(sql);
+   if(sql.includes("phase5_cd_reap_once_v39"))return{rows:[]};
+   if(sql.includes("phase5_cd_claim_signed_roster_v39"))return{rows:[{
+     task_id:f.task.taskId,manifest_sha256:f.task.manifestSha256,
+     flight_instance_id:f.task.flightInstanceId,
+     horizon:f.task.horizon,
+     selected_native_t_utc:new Date(f.task.selectedNativeTUtc),
+     prediction_cutoff_utc:new Date(f.task.predictionCutoffUtc),
+     packet_sha256:f.task.packetSha256,
+     source_population_query_id:f.task.sourcePopulationQueryId,
+     source_response_sha256:f.task.sourceResponseSha256,
+     reviewed_source_rights_sha256:f.task.reviewedSourceRightsSha256,
+     source_expires_at_utc:new Date(f.task.sourceExpiresAtUtc),
+     state:"CLAIMED",lease_owner:f.task.leaseOwner,
+     lease_generation:f.task.leaseGeneration,
+     lease_until_utc:new Date(f.task.leaseUntilUtc)
+    }]};
+   if(sql.includes("phase5_cd_mark_write_started_v39"))
+    return{rows:[{ok:true}]};
+   throw Error("UNEXPECTED_SQL");
+  }};
+  // Inject the failure at the existing writer boundary; do not change
+  // global protected process flags to manufacture a production admission.
+  const error=boundary==="confirmed-abort"?new stage14.P5Stage14ConfirmedPrecommitSerializationAbort():
+   boundary==="identity-lock"?new stage14.P5Stage14ConfirmedIdentityLockAbort():
+   Object.assign(new Error("synthetic-private-identity"),{code:boundary==="code-only"?"P5_STAGE14_PRECOMMIT_40001_ABORT_CONFIRMED":
+    boundary==="identity-code-only"?"P5_STAGE14_IDENTITY_LOCK_55P03_ABORT_CONFIRMED":"55P03"});
+  const failed=boundary==="before"?vi.spyOn(stage14,"preflightP5Stage14ReviewedPermitV39").mockImplementationOnce(()=>{throw error;}):
+   vi.spyOn(stage14,"persistP5V0079SingleBoundFlightPre").mockRejectedValueOnce(error);
+  try{
+   const got=await runP5CdGithubPreTick(env(),{
+    db,pool:{connect:async()=>{throw Error("MUST_NOT_CONNECT")}} as any,
+    packets:f.packetSet
+   },{owner:"ci-gh-worker-12",limit:1});
+   expect(got.results[0]).toMatchObject(boundary==="before"?
+    {result:"REJECTED_UNSIGNED_TASK_NO_WRITE",failureCategory:"STAGE14_PERMIT_PREFLIGHT:DB_LOCK_UNAVAILABLE"}:
+    {result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:boundary==="after"?"STAGE14:DB_LOCK_UNAVAILABLE":
+     boundary==="identity-lock"||boundary==="identity-code-only"?"STAGE14:IDENTITY_LOCK_ABORT_REPORTED":"STAGE14:PRECOMMIT_SERIALIZATION_ABORT_REPORTED"});
+   expect(got.results[0].confirmedStage14SerializationAbort).toBe(boundary==="confirmed-abort"?true:undefined);
+   expect(got.results[0].confirmedStage14IdentityLockAbort).toBe(boundary==="identity-lock"?true:undefined);
+   expect(canContinueIndependentLaterPreLanes(got)).toBe(boundary==="confirmed-abort"||boundary==="identity-lock");
+   expect(got.status).toBe("HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY");
+   expect(failed).toHaveBeenCalledTimes(1);
+   expect(JSON.stringify(got)).not.toContain("synthetic-private-identity");
+   expect(got.verified).toBe(0);
+   expect(seen).toHaveLength(boundary==="before"?2:3);
+  }finally{failed.mockRestore();}
  });
 });
 
@@ -277,4 +365,74 @@ describe("explicit missing-T24 later queue policy",()=>{
   expect(report.paidProviderCalls).toBe(0);
   expect(count).toBe(2);
  });
+});
+
+
+it("F026/F027/F048/F033 W064/W065 H064/H065: exact PRE stage fault matrix, never a replay grant",()=>{
+ const scenarios=[
+ [
+  "PACKET_BINDING",
+  "CLAIMED_TASK_MISSING_IN_SIGNED_ROSTER",
+  "CLAIMED_TASK_NOT_IN_SIGNED_ROSTER"
+ ],
+ [
+  "PACKET_BINDING",
+  "QUEUE_TASK_AND_FROZEN_PERMIT_IDENTITY_MISMATCH",
+  "QUEUE_PERMIT_IDENTITY_MISMATCH"
+ ],
+ [
+  "PACKET_BINDING",
+  "QUEUE_CUTOFF_OR_NATIVE_T_CHANGED",
+  "QUEUE_CUTOFF_OR_NATIVE_T_DRIFT"
+ ],
+ [
+  "P7_POLICY",
+  "PHASE5_CANARY_CANNOT_USE_PHASE6_PRESERVATION_RESOLVER",
+  "PRESERVATION_RESOLVER_WRONG_MODE"
+ ],
+ [
+  "P7_POLICY",
+  "PHASE6_P7_PRESERVATION_RESOLVER_REQUIRED_BEFORE_QUEUE",
+  "PRESERVATION_RESOLVER_MISSING"
+ ],
+ [
+  "P7_POLICY",
+  "P7_PRESERVATION_PROOF_WRONG_EXACT_PACKET",
+  "PRESERVATION_PROOF_PACKET_MISMATCH"
+ ],
+ [
+  "STAGE14_PERMIT_PREFLIGHT",
+  "ORIGINAL_STAGE14_REVIEWED_NATIVE_T_CHANGED",
+  "REVIEWED_NATIVE_T_DRIFT"
+ ],
+ [
+  "INDEPENDENT_SNAPSHOT_READBACK",
+  "ORIGINAL_STAGE14_DURABLE_PRE_RESULT_NOT_ACCEPTED",
+  "STAGE14_RESULT_NOT_ACCEPTED"
+ ],
+ [
+  "INDEPENDENT_SNAPSHOT_READBACK",
+  "INDEPENDENT_SNAPSHOT_READBACK_NOT_UNIQUE",
+  "SNAPSHOT_READBACK_NOT_UNIQUE"
+ ],
+ [
+  "INDEPENDENT_SNAPSHOT_READBACK",
+  "INDEPENDENT_SNAPSHOT_IDENTITY_SOURCE_OR_CUTOFF_DRIFT",
+  "SNAPSHOT_IDENTITY_SOURCE_OR_CUTOFF_DRIFT"
+ ],
+ [
+  "INDEPENDENT_SNAPSHOT_READBACK",
+  "POSTCOMMIT_DB_TIMESTAMP_MISSING",
+  "POSTCOMMIT_DB_TIMESTAMP_MISSING"
+ ]
+];
+ for(const [stage,reason,category] of scenarios){
+  const exact="REFUSED_P5_CD_GH_TICK_"+reason;
+  expect(classifyP6CurrentPreTaskFailure(stage,new Error(exact))).toBe(stage+":"+category);
+  expect(classifyP6CurrentPreTaskFailure(stage,new Error(exact+":synthetic-private"))).toBe(stage+":UNCLASSIFIED_REDACTED");
+  expect(classifyP6CurrentPreTaskFailure("QUEUE_ACK",new Error(exact))).toBe("QUEUE_ACK:UNCLASSIFIED_REDACTED");
+ }
+ for(const [code,category] of [["57014","DB_QUERY_CANCELLED_OR_TIMEOUT"],["55P03","DB_LOCK_UNAVAILABLE"],["40001","DB_SERIALIZATION_CONFLICT"],["40P01","DB_DEADLOCK"],["42501","DB_PERMISSION_DENIED"],["08006","DB_CONNECTION_FAILURE"]])
+  for(const stage of ["PACKET_BINDING","CONDITIONAL_SCOPE","STAGE14","P7_READBACK","INDEPENDENT_SNAPSHOT_READBACK","QUEUE_ACK"])
+   expect(classifyP6CurrentPreTaskFailure(stage,Object.assign(new Error("private"),{code}))).toBe(stage+":"+category);
 });

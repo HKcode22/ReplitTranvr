@@ -1,0 +1,113 @@
+/** Staged W067: exact coupled packet/index retirement after independently
+ * reviewed closure, using the existing owner transaction/fence. No CLI,
+ * grant, new scheduler, provider access or live commissioning.
+ * The caller must have authenticated the full signed retirement plan and
+ * actual locked metadata. A final signature attests reviewed external
+ * drain; this module does not itself inspect external workflow history.
+ */
+import {createHash,createPublicKey,verify} from 'node:crypto';
+const P='phase6_private.frozen_native_packet_v39',I='phase6_private.signed_run_day_index_revision_v39',C='phase6_private.signed_run_day_epoch_claim_v39';
+const consumers=['clean.phase5_fids_allowed_query_v39','clean.phase5_fids_original_binding_v39','clean.phase5_fids_physical_attempt_v39','clean.phase5_cd_pre_task_v39','clean.phase5_other_rest_reviewed_call_v39','clean.phase5_other_rest_physical_reservation_v39'];
+const HOLD=x=>{throw Error('HOLD_P6_PRIVATE_ADVANCE_'+x);};
+const SHA=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+const RUN=x=>typeof x==='string'&&/^P6-ADVANCE-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
+const N=x=>Number.isSafeInteger(x)&&x>=0;
+const keys=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('|')===k.slice().sort().join('|');
+const ISO=x=>typeof x==='string'&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
+const instant=x=>{const d=new Date(x);if(!Number.isFinite(d.getTime()))HOLD('DB_CLOCK');return d.toISOString();};
+const row=(x,reason)=>{if(x?.rowCount!==1||!Array.isArray(x.rows)||x.rows.length!==1)HOLD(reason);return x.rows[0];};
+const h=x=>createHash('sha256').update(x).digest('hex');
+const prefix='phase6_advance_epoch_retirement:';
+const DOMAIN='HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v1\n';
+const fields=['schema','manifestSha256','runDayIndex','headRevision','headSha256','dependencyClosureEvidenceSha256','reviewedAtUtc','externalDrainEvidenceSha256','allAffectedJobsTerminal','allConsumersClosed','packetInventorySha256','packetCount','packetAccessNotAfterUtc','packetPhysicalNotAfterUtc','packetRightsReviewSha256','packetEarlyRetirementApproved','operationId'];
+function verifyClosure(args,now){
+ const p=args?.retirementWire?.review,w=args?.finalClosureWire,r=w?.review;
+ if(!p||!keys(w,['review','signatureBase64'])||!keys(r,fields)||r.schema!=='v39.phase6.closed-index-final-closure.v1'||
+ !['manifestSha256','headSha256','dependencyClosureEvidenceSha256','externalDrainEvidenceSha256','packetInventorySha256','packetRightsReviewSha256'].every(k=>SHA(r[k]))||
+ !['manifestSha256','runDayIndex','headRevision','headSha256','dependencyClosureEvidenceSha256'].every(k=>r[k]===p[k])||
+ !Number.isInteger(r.runDayIndex)||r.runDayIndex<1||r.runDayIndex>31||!Number.isInteger(r.headRevision)||r.headRevision<1||r.headRevision>1024||
+ !RUN(r.operationId)||r.allAffectedJobsTerminal!==true||r.allConsumersClosed!==true||r.packetEarlyRetirementApproved!==true||
+ !Number.isInteger(r.packetCount)||r.packetCount<1||r.packetCount>25000||r.packetRightsReviewSha256!==args.retirementPins?.expectedPacketRightsReviewSha256)HOLD('CLOSURE_SCOPE');
+ if(![now,r.reviewedAtUtc,p.accessNotAfterUtc,p.physicalNotAfterUtc,r.packetAccessNotAfterUtc,r.packetPhysicalNotAfterUtc].every(ISO)||
+ r.reviewedAtUtc<p.accessNotAfterUtc||r.reviewedAtUtc<r.packetAccessNotAfterUtc||r.reviewedAtUtc>now||now>=p.physicalNotAfterUtc||now>=r.packetPhysicalNotAfterUtc||
+ r.packetAccessNotAfterUtc>=r.packetPhysicalNotAfterUtc||Date.parse(now)-Date.parse(r.reviewedAtUtc)>120000)HOLD('CLOSURE_CLOCK');
+ try{
+  const key=createPublicKey(args.retirementPublicKeyPem),sig=Buffer.from(w.signatureBase64,'base64');
+  if(key.asymmetricKeyType!=='ed25519'||h(key.export({type:'spki',format:'der'}))!==p.reviewerPublicKeyFingerprintSha256||sig.length!==64||sig.toString('base64')!==w.signatureBase64||!verify(null,Buffer.from(DOMAIN+JSON.stringify(r)),key,sig))HOLD('CLOSURE_SIGNATURE');
+ }catch{HOLD('CLOSURE_SIGNATURE');}
+ return r;
+}
+function verifyCensus(result,plan,packetCount){
+ if(result?.lockedExactMetadataReadVerified!==true||result.physicalDeletionAuthorizedHere!==false||result.claimPreserved!==true||result.runDayIndex!==plan?.runDayIndex||result.indexRevisions!==plan.headRevision||result.physicalNotAfterUtc!==plan.physicalNotAfterUtc||!ISO(result.observedDbClockUtc))HOLD('LOCKED_REVIEW_REQUIRED');
+ const p=result.privatePacketCensus;
+ if(!keys(p,['packetCount','duePacketCount','retainedPacketCount','foreignPacketCount'])||p.packetCount!==packetCount||p.retainedPacketCount!==packetCount||p.duePacketCount!==0||p.foreignPacketCount!==0)HOLD('PACKET_CENSUS');
+ const c=result.databaseConsumerCensus;
+ const zero=['sourceWindowsAfterClosure','targetNonterminalPre','unattributedNonterminalPre','targetQuarantinedPre','unattributedQuarantinedPre','studyOutcomeWindowsAfterClosure','targetSourceUnboundReservations','studyOutcomeReservations'];
+ // Deliberately bounded to a fully closed scope with no OUTCOME reservations
+ // anywhere on this manifest until genuine day attribution exists.
+ if(!c||zero.some(k=>c[k]!==0)||!N(c.targetSourceReservations)||c.targetSourceBoundReservations!==c.targetSourceReservations)HOLD('CONSUMERS_REMAIN');
+}
+// Canonical PostgreSQL inventory digest; only aggregate metadata leaves SQL.
+// The independent reviewer must use the exact same projection, including
+// every packet's immutable rights, content hash and original lifetime.
+const inventorySql="SELECT count(*)::int n,count(*) FILTER (WHERE manifest_sha256<>$2)::int foreign_n,min(retention_not_after_utc) earliest,"+
+ "encode(sha256(convert_to(COALESCE(jsonb_agg(jsonb_build_array(logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,external_review_sha256,"+
+ "to_char(externally_reviewed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(committed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US')) ORDER BY logical_path COLLATE \"C\"),'[]'::jsonb)::text,'UTF8')),'hex') AS inventory_sha256 FROM "+P+" WHERE run_day_index=$1";
+const countsSql='SELECT (SELECT count(*)::int FROM '+I+' WHERE run_day_index=$1) revisions,(SELECT count(*)::int FROM '+C+' WHERE run_day_index=$1) claims,(SELECT count(*)::int FROM '+P+' WHERE run_day_index=$1) packets';
+function closedCounts(v,reason){if(!keys(v,['revisions','claims','packets'])||v.revisions!==0||v.claims!==1||v.packets!==0)HOLD(reason);}
+const locksSql="SELECT current_database() db,current_user actor,session_user login,current_setting('transaction_read_only') ro,pg_backend_pid() pid,"+
+ "(SELECT count(DISTINCT relation)=3 FROM pg_locks WHERE pid=pg_backend_pid() AND granted AND mode='ShareRowExclusiveLock' AND relation=ANY(ARRAY[to_regclass($1),to_regclass($2),to_regclass($3)])) AND "+
+ "(SELECT count(DISTINCT relation)=6 FROM pg_locks WHERE pid=pg_backend_pid() AND granted AND mode='ShareLock' AND relation=ANY(ARRAY[to_regclass($4),to_regclass($5),to_regclass($6),to_regclass($7),to_regclass($8),to_regclass($9)])) AND "+
+ "EXISTS(SELECT 1 FROM pg_locks WHERE pid=pg_backend_pid() AND granted AND locktype='advisory' AND classid=390015 AND objid=104 AND objsubid=2 AND mode='ShareLock') AND "+
+ "EXISTS(SELECT 1 FROM pg_locks WHERE pid=pg_backend_pid() AND granted AND locktype='advisory' AND classid=390015 AND objid=106 AND objsubid=2 AND mode='ExclusiveLock') AS locked";
+/** In-transaction operation; the existing owner orchestrator owns rollback,
+ * COMMIT acknowledgement and uncertain-client quarantine. No receipt is
+ * evidence of a commit until a distinct read-only session reads it back. */
+export async function retireLockedClosedIndexEpoch(c,args,result){
+ const plan=args?.retirementWire?.review;
+ verifyCensus(result,plan,args?.finalClosureWire?.review?.packetCount);
+ const fence=row(await c.query(locksSql,[P,I,C,...consumers]),'FENCE_NOT_HELD');
+ if(fence.db!=='neondb'||fence.actor!=='neondb_owner'||fence.login!==fence.actor||fence.ro!=='off'||!Number.isSafeInteger(fence.pid)||fence.pid<=0||fence.locked!==true)HOLD('FENCE_NOT_HELD');
+ const auth=row(await c.query('SELECT enabled FROM clean.adb_phase6_authorization WHERE singleton_key AND manifest_sha256=$1 FOR SHARE NOWAIT',[plan.manifestSha256]),'AUTH_NOT_STOPPED');
+ if(auth.enabled!==false)HOLD('AUTH_NOT_STOPPED');
+ const clock=row(await c.query('SELECT pg_backend_pid() pid,clock_timestamp() now'),'DB_CLOCK');
+ const now=instant(clock.now);
+ if(clock.pid!==fence.pid||now<result.observedDbClockUtc)HOLD('DB_CLOCK');
+ const final=verifyClosure(args,now);
+ const inventory=row(await c.query(inventorySql,[plan.runDayIndex,plan.manifestSha256]),'PACKET_INVENTORY_DRIFT');
+ if(inventory.n!==final.packetCount||inventory.foreign_n!==0||inventory.inventory_sha256!==final.packetInventorySha256||instant(inventory.earliest)!==final.packetPhysicalNotAfterUtc)HOLD('PACKET_INVENTORY_DRIFT');
+ const physicalMax=plan.physicalNotAfterUtc<final.packetPhysicalNotAfterUtc?plan.physicalNotAfterUtc:final.packetPhysicalNotAfterUtc;
+ const deleted=await c.query('DELETE FROM '+I+' WHERE run_day_index=$1 AND manifest_sha256=$2',[plan.runDayIndex,plan.manifestSha256]);
+ if(deleted.rowCount!==plan.headRevision)HOLD('DELETE_COUNT');
+ const packets=await c.query('DELETE FROM '+P+' WHERE run_day_index=$1 AND manifest_sha256=$2',[plan.runDayIndex,plan.manifestSha256]);
+ if(packets.rowCount!==final.packetCount)HOLD('DELETE_COUNT');
+ closedCounts(row(await c.query(countsSql,[plan.runDayIndex]),'TRANSACTION_READBACK'),'TRANSACTION_READBACK');
+ const at=instant(row(await c.query('SELECT clock_timestamp() now'),'FINAL_CLOCK').now);
+ if(at<now||at>=physicalMax||Date.parse(at)-Date.parse(final.reviewedAtUtc)>120000)HOLD('FINAL_CLOCK');
+ const receipt={schema:'v39.phase6.closed-index-retirement-aggregate.v1',runId:final.operationId,manifestSha256:plan.manifestSha256,runDayIndex:plan.runDayIndex,indexRevisions:plan.headRevision,observedAtUtc:at,physicalNotAfterUtc:physicalMax,claimPreserved:true,packetDeletes:final.packetCount,providerCalls:0,backupOrPitrVerified:false,phase6PaidGo:false};
+ const ins=await c.query('INSERT INTO clean.adb_collection_meta(key,value) VALUES($1,$2)',[prefix+receipt.runId,JSON.stringify(receipt)]);
+ if(ins.rowCount!==1)HOLD('RECEIPT_INSERT');
+ const end=instant(row(await c.query('SELECT clock_timestamp() now'),'FINAL_CLOCK').now);
+ if(end<at||end>=physicalMax||Date.parse(end)-Date.parse(final.reviewedAtUtc)>120000)HOLD('FINAL_CLOCK');
+ return {receipt,writerBackendPid:fence.pid};
+}
+/** Separate DB connection, not an assertion of a distinct restricted actor.
+ * Existing owner credentials only. No source bytes or identity exported. */
+export async function readClosedIndexRetirementReceipt(reader,expected){
+ const r=expected?.receipt,pid=expected?.writerBackendPid;
+ if(!r||!RUN(r.runId)||!SHA(r.manifestSha256)||!Number.isInteger(r.runDayIndex)||r.runDayIndex<1||r.runDayIndex>31||!Number.isInteger(pid)||pid<=0||r.schema!=='v39.phase6.closed-index-retirement-aggregate.v1')HOLD('RECEIPT_SCOPE');
+ let begun=false;
+ try{
+  begun=true;await reader.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  await reader.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='3000ms'");
+  const id=row(await reader.query("SELECT current_database() db,current_user actor,session_user login,pg_backend_pid() pid,current_setting('transaction_read_only') ro"),'READER_IDENTITY');
+  if(id.db!=='neondb'||id.actor!=='neondb_owner'||id.login!==id.actor||id.ro!=='on'||!Number.isInteger(id.pid)||id.pid<=0||id.pid===pid)HOLD('READER_IDENTITY');
+  const found=row(await reader.query('SELECT value FROM clean.adb_collection_meta WHERE key=$1',[prefix+r.runId]),'RECEIPT_MISSING');
+  if(found.value!==JSON.stringify(r))HOLD('RECEIPT_SCOPE');
+  closedCounts(row(await reader.query(countsSql,[r.runDayIndex]),'COMMITTED_READBACK'),'COMMITTED_READBACK');
+  const readbackObservedDbClockUtc=instant(row(await reader.query('SELECT clock_timestamp() now'),'READER_CLOCK').now);
+  if(!ISO(r.observedAtUtc)||!ISO(r.physicalNotAfterUtc)||readbackObservedDbClockUtc<r.observedAtUtc)HOLD('READER_CLOCK');
+  await reader.query('COMMIT');begun=false;
+  return {...r,status:'CLOSED_INDEX_RETIREMENT_COMMITTED_SEPARATE_CONNECTION',committedAggregateReceiptFound:true,independentConnectionVerified:true,independentRestrictedActorVerified:false,readbackObservedDbClockUtc,committedBeforePhysicalDeadlineVerified:readbackObservedDbClockUtc<r.physicalNotAfterUtc};
+ }finally{if(begun)await reader.query('ROLLBACK');}
+}

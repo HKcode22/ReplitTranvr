@@ -81,6 +81,14 @@ export class P5Stage14ConfirmedCommitSerializationAbort extends Error{
  constructor(){super("P5_STAGE14_COMMIT_40001_ROLLBACK_ACKNOWLEDGED");}
 }
 
+/** Only the exact per-flight/horizon advisory-lock statement timed out,
+ * before any Stage14 write and with ROLLBACK acknowledged. Never a retry
+ * authorization or proof of another writer's outcome. */
+export class P5Stage14ConfirmedIdentityLockAbort extends Error{
+ readonly code="P5_STAGE14_IDENTITY_LOCK_55P03_ABORT_CONFIRMED";
+ constructor(){super("P5_STAGE14_IDENTITY_LOCK_ROLLBACK_ACKNOWLEDGED");}
+}
+
 export type P5Stage14IdentityTier=
  "PROVIDER_NATIVE_OPERATING_LEG"|"CONDITIONAL_QUERY_FILTERED_SERVICE";
 const hold=(s:string):never=>{throw Error("REFUSED_P5_STAGE14_PRE_"+s);};
@@ -237,11 +245,15 @@ function assertP5CdV0088CiFence(f:P5CdV0088RealQueueCiFence|undefined){
 }
 async function assertP5CdV0088RealSameTx(
  c:PoolClient,p:P5Stage14SingleFlightPrePermit,
- f:P5CdV0088RealQueueCiFence,cutoff:Date){
- const result=await c.query(
-  "SELECT clean.phase5_cd_admit_stage14_pre_v39("+
+ f:P5CdV0088RealQueueCiFence,cutoff:Date,readClockAfterFence=false){
+ const admission="SELECT clean.phase5_cd_admit_stage14_pre_v39("+
   "$1::bigint,$2,$3::bigint,$4,$5,$6,$7,"+
-  "$8::timestamptz,$9::timestamptz,$10,$11,$12) AS ok",
+  "$8::timestamptz,$9::timestamptz,$10,$11,$12) AS ok";
+ // Materialize the existing volatile admission function before evaluating
+ // the outer clock. Do not weaken the lease, cutoff or identity predicate.
+ const result=await c.query(readClockAfterFence?
+  "WITH checked AS MATERIALIZED ("+admission+") SELECT ok,clock_timestamp() AS at FROM checked":
+  admission,
   [f.taskId,f.owner,f.generation,f.packetSha256,
    p.manifestSha256,p.flightInstanceId,p.horizon,
    p.selectedTNativeUtc,cutoff.toISOString(),
@@ -249,6 +261,7 @@ async function assertP5CdV0088RealSameTx(
    p.expectedReviewedSourceRightsSha256]);
  if(result.rowCount!==1||result.rows[0]?.ok!==true)
   hold("V0088_REAL_QUEUE_SAME_TX_PROOF_NOT_VERIFIED");
+ return readClockAfterFence?dbTime(result.rows[0].at,"DB_BEFORE_COMMIT"):undefined;
 }
 
 /** The ACTUAL LIVE V0087/V0088 admission. Not a new writer or queue.
@@ -621,7 +634,7 @@ export async function persistP5V0079SingleBoundFlightPre(
  const cutoff=new Date(native.getTime()-PRE_HORIZON_OFFSET_MIN[p.horizon]*60_000);
  if(!pool||typeof pool.connect!=="function")hold("NO_RESTRICTED_PRE_WRITER");
  const c:PoolClient=await pool.connect();
- let beginAttempted=false,commitAttempted=false,commitAcknowledged=false,discard=false;
+ let beginAttempted=false,commitAttempted=false,commitAcknowledged=false,discard=false,identityLockRefused=false;
  let preserved:Phase7PreFragmentReceipt|undefined;
  try{
   beginAttempted=true;
@@ -667,8 +680,15 @@ export async function persistP5V0079SingleBoundFlightPre(
   // One flight/horizon can have multiple overlapping FIDS observations.
   // Serialize the PRE identity, never turn a second observation into a
   // duplicate or an accidental revised-T PRE.
-  await c.query("SELECT pg_advisory_xact_lock(hashtext('p5-one-flight-pre'),"+
-   "hashtext($1))",[p.flightInstanceId+"|"+p.horizon]);
+  try{
+   await c.query("SELECT pg_advisory_xact_lock(hashtext('p5-one-flight-pre'),"+
+    "hashtext($1))",[p.flightInstanceId+"|"+p.horizon]);
+  }catch(e){
+   // Only this exact per-identity lock, not a shared table/role/source
+   // lock or generic cancellation, can be a local contention outcome.
+   identityLockRefused=(e as {code?:unknown})?.code==="55P03";
+   throw e;
+  }
   // C+D proof: take and keep the exact task-row fence lock in this SAME
   // SERIALIZABLE transaction before any PRE source read / INSERT.
   // Claim/reclaim UPDATE must wait; stale generation cannot write.
@@ -802,19 +822,21 @@ export async function persistP5V0079SingleBoundFlightPre(
    const inserted=await persistPreSnapshot(c,built.snapshot);
    if(inserted!==1)hold("PRE_ALREADY_COMMITTED_OR_INSERT_FAILED");
   }
-  const immediatelyBeforeCommit=dbTime((await c.query(
-    "SELECT clock_timestamp() AS at")).rows[0]?.at,"DB_BEFORE_COMMIT");
+  // The actual V0088 fence remains in the same serializable transaction.
+  // Recheck the existing locked task and observe its clock AFTER the
+  // recheck, in one SQL round trip rather than timing before another call.
+  const finalFence=options?.realV0088QueueFenceCi??options?.realV0088QueueFenceGh;
+  if(finalFence&&options?.disposableCdQueueFence)
+   await assertP5CdSameTxGuard(c,p,options.disposableCdQueueFence,cutoff);
+  const immediatelyBeforeCommit=finalFence?
+   dbTime(await assertP5CdV0088RealSameTx(c,p,finalFence,cutoff,true),"DB_BEFORE_COMMIT"):
+   dbTime((await c.query("SELECT clock_timestamp() AS at")).rows[0]?.at,"DB_BEFORE_COMMIT");
   checkWriteClock(immediatelyBeforeCommit);
   if(immediatelyBeforeCommit.getTime()+COMMIT_MARGIN_MS>cutoff.getTime())
    hold("PRE_COMMIT_MARGIN_NOT_PROTECTED");
-  // Lease must STILL be live immediately before committing the snapshot.
-  // The earlier FOR UPDATE lock remains held; reclaimer cannot race us.
-  if(options?.disposableCdQueueFence)
+  // Preserve the historical disposable-only proof path unchanged.
+  if(!finalFence&&options?.disposableCdQueueFence)
    await assertP5CdSameTxGuard(c,p,options.disposableCdQueueFence,cutoff);
-  if(options?.realV0088QueueFenceCi)
-   await assertP5CdV0088RealSameTx(c,p,options.realV0088QueueFenceCi,cutoff);
-  if(options?.realV0088QueueFenceGh)
-   await assertP5CdV0088RealSameTx(c,p,options.realV0088QueueFenceGh,cutoff);
   commitAttempted=true;
   await c.query("COMMIT");commitAcknowledged=true;
   // Before-COMMIT clock is NOT durable-commit evidence. Confirm the
@@ -888,6 +910,7 @@ export async function persistP5V0079SingleBoundFlightPre(
     if((e as {code?:unknown})?.code==="40001")hold("SERIALIZATION_ROLLBACK_UNACKNOWLEDGED_QUARANTINE");
     hold("PRE_ROLLBACK_UNACKNOWLEDGED_QUARANTINE");
    }
+   if(identityLockRefused&&(e as {code?:unknown})?.code==="55P03")throw new P5Stage14ConfirmedIdentityLockAbort();
    if((e as {code?:unknown})?.code==="40001")throw new P5Stage14ConfirmedPrecommitSerializationAbort();
   }
   if(commitAttempted){

@@ -140,6 +140,52 @@ test("unavailable selected days are disclosed without posting any unsigned query
  assert.equal((await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>planned,fetchImpl:near.fetchImpl})).acknowledgedGithubChildCount,1);
  });
 
+test("W063/H063 F003/F010/F016: exact D18/D19 signed plan overlap requires 48 prearms at 90m, not a new paid slot",()=>{
+ const plans=[18,19].map(d=>JSON.parse(readFileSync("data-collection/phase5/planning/phase6-source-day-"+d+".json","utf8")));
+ const times=plans.flatMap(p=>p.templates.map(q=>Date.parse(q.scheduledRequestUtc)));
+ const bySlot=new Map();for(const t of times)bySlot.set(t,(bySlot.get(t)??0)+1);
+ const peak=Math.max(...times.map(t=>times.filter(x=>x>t&&x<=t+90*60000).length));
+ assert.equal(peak,48);assert.equal(Math.max(...bySlot.values()),8);
+ assert.equal(bySlot.get(Date.parse("2026-12-14T18:15:00.000Z")),8);
+ assert.equal(bySlot.get(Date.parse("2026-12-14T21:30:00.000Z")),8);
+});
+test("T057 W063/H063: two authenticated proposal days can use bounded overlap capacity, single-day and invalid scope cannot",async()=>{
+ const f=fixture(),extra=f.inputs.map((p,i)=>({...p,run_day_index:"2",query_digest:H(String(i+1))})),inputs=[...f.inputs,...extra];
+ const plan=xs=>Object.defineProperty({...f.planned,candidateCount:xs.length},"privateStoredChildInputProposals",{value:xs});
+ for(const [active,expected] of [[24,8],[40,8],[47,1],[48,0],[49,0]]){
+  const m=f.mock({children:Array.from({length:active},(_,i)=>f.run(100+i,"in_progress","P5 SOURCE "+H("9")))});
+  const out=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan(inputs),fetchImpl:m.fetchImpl});
+  assert.equal(out.acknowledgedGithubChildCount,expected);
+  assert.equal(out.inFlightCap,48);assert.equal(out.perTickCap,8);
+  assert.equal(out.capacityDeferredCount,8-expected);assert.equal(m.posts.length,expected);
+  assert.equal(out.paidGetsCertifiedByParent,0);
+ }
+ const single=f.mock({children:Array.from({length:24},(_,i)=>f.run(100+i,"in_progress","P5 SOURCE "+H("9")))});
+ const ordinary=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan(f.inputs),fetchImpl:single.fetchImpl});
+ assert.equal(ordinary.inFlightCap,24);assert.equal(ordinary.acknowledgedGithubChildCount,0);
+ const invalid=f.mock(),three=[...inputs.slice(0,7),{...inputs[7],run_day_index:"3"}];
+ const held=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan(three),fetchImpl:invalid.fetchImpl});
+ assert.equal(held.status,"HOLD_PRE_DISPATCH_NO_POST");assert.equal(invalid.posts.length,0);assert.equal(invalid.calls.length,0);
+});
+
+test("W063/H063 T057: deadline-first single-day prefix retains authenticated deferred second-day capacity",async()=>{
+ const f=fixture();
+ const inputs=[...f.inputs,...f.inputs.map((p,i)=>({...p,query_digest:H(String(i+1))}))];
+ const full={studyDayCount:2,eligibleDueDayCount:2,eligibleDueUnsubmitted:12,deferredDueCount:4};
+ const plan=fields=>Object.defineProperty({...f.planned,candidateCount:8,...fields},"privateStoredChildInputProposals",{value:inputs});
+ const active=Array.from({length:32},(_,i)=>f.run(100+i,"in_progress","P5 SOURCE "+H("9")));
+ const m=f.mock({children:active}),out=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan(full),fetchImpl:m.fetchImpl});
+ assert.equal(out.inFlightCap,48);assert.equal(out.acknowledgedGithubChildCount,8);assert.equal(out.eligibleDueDayCount,2);
+ const ordinary=f.mock({children:active});
+ const single=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan({...full,eligibleDueDayCount:1}),fetchImpl:ordinary.fetchImpl});
+ assert.equal(single.inFlightCap,24);assert.equal(ordinary.posts.length,0);
+ for(const patch of [{studyDayCount:1},{eligibleDueDayCount:3},{eligibleDueUnsubmitted:8},{deferredDueCount:0},{unavailableSelectedDayCount:1},{eligibleDueDayCount:0}]){
+  const mock=f.mock({children:active});
+  const held=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan({...full,...patch}),fetchImpl:mock.fetchImpl});
+  assert.equal(held.status,"HOLD_PRE_DISPATCH_NO_POST");assert.equal(mock.posts.length,0);assert.equal(mock.calls.length,0);
+ }
+});
+
 test("exact explicit SOURCE parent route preserves both trigger histories and original release gates",async()=>{
  const f=fixture(),manual={...f.env,GITHUB_EVENT_NAME:"workflow_dispatch",P6_CURRENT_PARENT_DISPATCH_CONFIRM:"RUN_CURRENT_SIGNED_SOURCE_PARENT"};
  assert.doesNotThrow(()=>admitP6StoredSourceDispatcher(manual));

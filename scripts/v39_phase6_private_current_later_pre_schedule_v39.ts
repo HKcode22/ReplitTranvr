@@ -16,7 +16,7 @@ import {waitP5CdGithubSignedDueWindow} from "../server/lib/disruption/phase5CdGi
 import {runP5CdGithubStage14Microburst} from "../server/lib/disruption/phase5CdGithubBoundedStage14Microburst_v39";
 import {makeP5Stage28DedicatedRolePool} from "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39";
 
-import {classifyP6CurrentPreFailure} from "../server/lib/disruption/phase6CurrentPreFailureDiagnostic_v39.mjs";
+import {classifyP6CurrentPreFailure,canContinueIndependentLaterPreLanes} from "../server/lib/disruption/phase6CurrentPreFailureDiagnostic_v39.mjs";
 import {openPhase7ProtectedPreResolver} from "../server/lib/disruption/phase7ProtectedPreResolver_v39";
 const hold=(s:string):never=>{throw Error("REFUSED_P5_CD_GH_CURRENT_PRE_"+s);};
 export function admitP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv){
@@ -93,8 +93,10 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
  observeStage("WORKER_POOL_SETUP");
  const base=new Pool({connectionString:env.P5_V39_PRE_DATABASE_URL,max:8,connectionTimeoutMillis:8000,
   idleTimeoutMillis:2000,statement_timeout:15000,application_name:"phase6_bounded_current_later_pre"});
- let stopped=false;
+ let stopped=false,isolatedAbortLanes=0,lookaheadDeferredLanes=0;
+ const proofRoutingPacketObservations={rosterPackets:0,routedPackets:0,elapsedPackets:0,deferredPackets:0};
  const confirmed=planned.rosters.map(()=>({claimed:0,verified:0,ticks:0}));
+ const failureCounts:Record<string,number>=Object.create(null);
  const pre=makeP5Stage28DedicatedRolePool(base,{group:"pre",reviewedDedicatedLogin:"phase5_p30_pre_login_20261107",
   forbiddenApplicationLogin:"phase5_runtime_application_login"});
  try{
@@ -116,14 +118,31 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
     // wall clock. Scope expires after lookahead and is freshly re-read.
     const early=await authenticated(x=>waitP5CdGithubSignedDueWindow(env,pre,verifiedPackets(x,env),undefined,
      ctx.policy.prospectiveTimingPolicy?{prospectiveTimingPolicy:ctx.policy.prospectiveTimingPolicy}:{}));
-    if(early.status==="MAX_REVIEWED_LOOKAHEAD_EXHAUSTED")hold("LOOKAHEAD_EXHAUSTED");
+    if(early.status==="MAX_REVIEWED_LOOKAHEAD_EXHAUSTED"){
+     // This exact bounded waiter has not claimed, enqueued or started a
+     // write. Exhaustion is local scheduling deferral, not unknown commit
+     // or shared authority failure. Other disjoint, admitted lanes keep
+     // their original independent clock and fresh roster checks.
+     if(early.schema!=="v39.phase5.gh-cd-dbclock-lookahead-no-provider.v1"||
+        early.paidProviderCalls!==0||early.tasksClaimedByWaiter!==0||early.tasksEnqueuedByWaiter!==0||
+        early.noDeadlineAccuracyGuaranteed!==true)hold("LOOKAHEAD_EXHAUSTED");
+     lookaheadDeferredLanes++;
+     return {claimed:0,verified:0,hold:false,skipped:true};
+    }
     if(early.status!=="DUE_WINDOW"||stopped)return {claimed:0,verified:0,hold:false,skipped:true};
     return await authenticated(async x=>{
      if(x.derivedCompatibilityRosterSha256!==p.derivedCompatibilityRosterSha256)hold("ROSTER_CHANGED_BEFORE_CLAIM");
      const packets=verifiedPackets(x,env);
+     const exactRoutingClock=(value:unknown)=>{
+      if(typeof value!=="string"||!Number.isFinite(Date.parse(value))||new Date(Date.parse(value)).toISOString()!==value)
+       return hold("CURRENT_ROSTER_ROUTING_CLOCK_INVALID");
+      return value;
+     };
+     let routingClock=exactRoutingClock(x.observedDbClockUtc);
      const report=await runP5CdGithubStage14Microburst(env,async()=>{
-      // Other already-started lanes can finish; do not start another tick
-      // after any lane observes an uncertain result.
+      // Other already-started lanes can finish. Only a writer-confirmed
+      // rollback in a disjoint roster may avoid the shared stop; the
+      // failing lane itself still stops in the existing microburst.
       if(stopped)hold("PEER_LANE_STOPPED");
       // The enclosing authenticated read is already the fresh post-wait
       // read for the first tick; its reader is closed before this callback.
@@ -133,19 +152,43 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
        const fresh=await read(c=>readP6UnchangedCurrentPreRoster({client:c,env,selector:s,policy:ctx.policy,
         expectedUnchangedRosterDigest:originalDigest}));
        s=fresh.selector;
+       const nextClock=exactRoutingClock(fresh.projection.observedDbClockUtc);
+       if(Date.parse(nextClock)<Date.parse(routingClock))
+        hold("CURRENT_ROSTER_ROUTING_CLOCK_REGRESSION");
+       routingClock=nextClock;
        if(stopped)hold("PEER_LANE_STOPPED");
       }
-      const z=await runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver},{
+      const z=await runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver,
+       currentRosterObservedDbClockUtc:routingClock},{
        owner:"cd-gh-"+env.GITHUB_RUN_ID+"-lane"+(i+1),limit:2,leaseSeconds:120});
       // Preserve confirmed prior tick counts if a later DB read or peer
       // STOP causes this lane's microburst to reject.
       confirmed[i].claimed+=z.claimed;confirmed[i].verified+=z.verified;confirmed[i].ticks++;
-      if(z.status==="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY")stopped=true;
+      // These are repeated per-tick packet observations, not distinct
+      // flights or actual claims. Deferred packets stay in the signed roster.
+      if(z.currentRoutingProjection)for(const k of ["rosterPackets","routedPackets","elapsedPackets","deferredPackets"] as const)
+       proofRoutingPacketObservations[k]+=z.currentRoutingProjection[k];
+      // Preserve bounded category counts even when a later tick rejects.
+      // Categories originate from the local fixed classifier; no raw IDs.
+      for(const task of z.results)if(task.result!=="VERIFIED_ON_TIME"){
+       const key=task.failureCategory??"UNKNOWN_TASK_STAGE:UNCLASSIFIED_REDACTED";
+       failureCounts[key]=(failureCounts[key]??0)+1;
+      }
+      if(z.status==="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY"){
+       if(canContinueIndependentLaterPreLanes(z))isolatedAbortLanes++;
+       else stopped=true;
+      }
       return z;
      });
      return {claimed:report.claimed,verified:report.verified,hold:report.status==="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY",skipped:false};
     });
-   }catch(e){stopped=true;throw e;}
+   }catch(e){
+    stopped=true;
+    const diagnostic=classifyP6CurrentPreFailure("SIGNED_WORKER_EXECUTION",e);
+    const key="LANE_EXECUTION:"+diagnostic.category;
+    failureCounts[key]=(failureCounts[key]??0)+1;
+    throw e;
+   }
   }));
   let claimed=0,verified=0,held=0,skipped=0,incompleteLanes=0;
   for(const [i,r] of result.entries()){
@@ -154,6 +197,7 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
   }
   return {status:held?"HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY":"BOUNDED_CURRENT_PRIVATE_LATER_PRE_COMPLETE",
    lanes:planned.rosters.length,claimed,verified,held,skipped,incompleteLanes,
+   failureCategoryCounts:failureCounts,isolatedAbortLanes,lookaheadDeferredLanes,proofRoutingPacketObservations,
    // A resolved HOLD report may contain WRITE_STARTED_UNKNOWN or a reaped
    // quarantine, not just a rejected lane. Count only verified evidence and
    // keep this uncertainty explicit, as in the current T24 worker.

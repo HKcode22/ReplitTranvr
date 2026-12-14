@@ -31,8 +31,10 @@ const PRIVATE_CONFIRM="ONE_PRIVATE_SOURCE_ORIGINAL_P5_CHILD_SAME_JOB_ONE_GET";
 const LIMIT=4;
 // Exact first-seed capacity candidate; original individual paid gates unchanged.
 // Prearm earlier within the existing 105-minute due queue and 120-minute wait.
-// Do not change paid request time, per-tick budget, or in-flight cap.
-export const P6_STORED_SOURCE_CAPACITY=Object.freeze({perTickCap:8,inFlightCap:24,maxLeadMinutes:90});
+// Keep 24 in flight for one signed day. A separately authenticated two-day
+// overlap can require 48 original children for the SAME 90m lookahead.
+// This is an operational concurrency ceiling, not a paid budget or window.
+export const P6_STORED_SOURCE_CAPACITY=Object.freeze({perTickCap:8,inFlightCap:24,overlapInFlightCap:48,maxLeadMinutes:90});
 const hold=(x:string):never=>{
  throw Error("HOLD_P6_PRIVATE_SOURCE_PARENT_"+x);
 };
@@ -291,6 +293,10 @@ export function reviewP6PrivateDaySourceDueParentNoDispatch({
   missedOrStoppedCensored:missedOrStopped,
   notYetDueOrPrearmed:notYetDue,
   eligibleDueUnsubmitted:activeDue,
+  // Count only exact signed, due, unsubmitted candidates, BEFORE the
+  // eight-child slice. The selected prefix can contain only one day
+  // despite a genuinely live second-day queue behind it.
+  eligibleDueDayCount:new Set(dueCandidates.map(x=>x.runDayIndex)).size,
   candidateCount:candidates.length,
   deferredDueCount:deferredDue,
   originalChildStillMustVerifyIndividualSignedPacket:true,

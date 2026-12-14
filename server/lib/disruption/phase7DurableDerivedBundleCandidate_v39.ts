@@ -136,7 +136,12 @@ async function independentReadback(reader:Pool,v:Verified,a:Actor,allowAbsent=fa
  * or of upstream source observations. */
 export async function writeReviewedPhase7DurableBundle(writer:Pool,reader:Pool,contract:Phase7DerivedReleaseContract,bundle:Phase7DurableDerivedBundle,approval:Phase7DurableBundleApproval,a:Actor,now:Date){
  roles(a);need(writer!==reader,"distinct-connections");
- const v=validateDurableDerivedBundle(contract,bundle,approval,now);
+ return writeVerifiedPhase7DurableBundle(writer,reader,validateDurableDerivedBundle(contract,bundle,approval,now),a);
+}
+/** Internal only: the verified snapshot is the exact immutable string and
+ * primitive commitments returned by this invocation's validator. Never
+ * re-read caller-owned objects after the awaited independent existence read. */
+async function writeVerifiedPhase7DurableBundle(writer:Pool,reader:Pool,v:Verified,a:Actor){
  const c=await writer.connect();let commitAttempted=false,commitAck=false,discard=false;
  try{
   await c.query("BEGIN");await c.query("SET LOCAL statement_timeout=\u002760000ms\u0027");await assertPhase7DerivedStorageActor(c,a.writerRole,false,v.researchExpiryUtc);
@@ -167,7 +172,7 @@ export async function persistOrReconcileReviewedPhase7Bundle(writer:Pool,reader:
  const existing=await independentReadback(reader,v,a,true);
  const reconciled=()=>({status:"DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY" as const,packetId:v.packetId,bundleSha256:v.bundleSha256,rowCount:v.rowCount,databaseWrites:0,providerCalls:0,sourceMappingPersisted:false,phase6PaidGo:false});
  if(existing==="EXACT")return reconciled();
- try{return await writeReviewedPhase7DurableBundle(writer,reader,contract,bundle,approval,a,now);}
+ try{return await writeVerifiedPhase7DurableBundle(writer,reader,v,a);}
  catch(e){
   // One read-only reconciliation after conflict/unknown commit. If absent,
   // mismatched, expired or unreadable, retain the original HOLD; no retry.

@@ -179,7 +179,39 @@ run("Phase5 real V0079 source adapter + fake HTTP, disposable B0062 PG16 only",(
    .rows[0].n).toBe(0);
  });
  it("commits physical reservation before one fake HTTP; binds original in real PG transaction",async()=>{
-  const result=await runP5ScopedFidsSource(plan,make());
+  // Exercise the real SQL, not mocked commit acknowledgements. Track
+  // logical checkouts to prove query identity, persistence readiness and
+  // reservation share one session, released before the separate pool read.
+  const operations:string[]=[];
+  let session=0;
+  const classify=(sql:string)=>sql.includes("reserve_phase5_fids_physical_get_v39(")?"reserve":
+   sql.includes("AS population_default_usable")?"readiness":
+   sql.includes("FROM clean.phase5_fids_physical_attempt_v39")?"reservation-readback":
+   sql.includes("FROM clean.phase5_fids_allowed_query_v39 q")?"identity":
+   sql==="BEGIN"?"begin":"other";
+  const tracked={
+   query:async(sql:string,args?:unknown[])=>{
+    operations.push("pool:"+classify(sql));return pool.query(sql,args);
+   },
+   connect:async()=>{
+    const client=await pool.connect(),id=++session;
+    return {
+     query:async(sql:string,args?:unknown[])=>{
+      operations.push(id+":"+classify(sql));return client.query(sql,args);
+     },
+     release:()=>{operations.push(id+":release");client.release();}
+    };
+   }
+  } as unknown as Pool;
+  const result=await runP5ScopedFidsSource(plan,make(plan,query,tracked));
+  expect(operations.filter(x=>x.endsWith(":reserve"))).toHaveLength(1);
+  const reserveIndex=operations.findIndex(x=>x.endsWith(":reserve"));
+  const id=operations[reserveIndex].split(":")[0];
+  expect(id).not.toBe("pool");
+  expect(operations.slice(reserveIndex-2,reserveIndex+3)).toEqual([
+   id+":identity",id+":readiness",id+":reserve",id+":release","pool:reservation-readback"
+  ]);
+  expect(operations).not.toContain(id+":begin");
   expect(result.status).toBe("SOURCE_ORIGINAL_BOUND_TIMELY_NOT_FLIGHT_PRE");
   expect(result.actualPreCertified).toBe(false);
   expect(result.providerOriginalBound).toBe(true);

@@ -12,7 +12,7 @@ import {
 } from "../server/lib/disruption/phase5CdGithubDbClockLookahead_v39";
 import {requireP5CdGithubPreRelease,createP5CdGithubPreReleasePoller} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import {claimP5CdQueuedT24RosterTask} from "../server/lib/disruption/phase5CdGithubQueuedT24Witness_v39";
-import type {P5CdVerifiedTaskPacket}
+import {projectP5CdCurrentLaterRoutingPackets,type P5CdVerifiedTaskPacket}
  from "../server/lib/disruption/phase5CdGithubBoundedPreTick_v39";
 const native="2035-11-25T12:00:00.000Z";
 const hash="b".repeat(64);
@@ -436,4 +436,43 @@ describe("S024 I204/T201 prospective geometry preview, no admission",()=>{
    .rejects.toThrow("PROSPECTIVE_TIMING_PROFILE_NOT_INSTALLED_OR_MISMATCHED");
   expect(calls).toBe(1);
  });
+});
+
+it("F026/F033 W064/H064 W076/H076: current PRE proof projection preserves full signed roster and exact timing",()=>{
+ const m=prospectiveManifestSha256,now="2035-11-25T05:57:00.000Z",at=Date.parse(now);
+ const offsets=P5_CD_V0087_OFFSETS_MS,ids=["1","2","3","4","5","6","7"].map(x=>x.repeat(64));
+ const rows:[string,"T-6h"|"T-90m",number][]=[
+  [ids[0],"T-6h",2000],[ids[1],"T-6h",2001],[ids[2],"T-6h",660000],
+  [ids[3],"T-6h",660001],[ids[4],"T-90m",780000],
+  [ids[5],"T-90m",780001],[ids[6],"T-6h",1380001]
+ ];
+ const roster=new Map<string,P5CdVerifiedTaskPacket>(rows.map(([key,horizon,left])=>[key,{
+  packetSha256:key,permit:{manifestSha256:m,horizon,selectedTNativeUtc:new Date(at+left+offsets[horizon]).toISOString()} as P5CdVerifiedTaskPacket["permit"]
+ }]));
+ const legacy=projectP5CdCurrentLaterRoutingPackets(roster,now,m);
+ expect([...legacy.selected.keys()]).toEqual([ids[1],ids[2]]);
+ expect(legacy.summary).toEqual({rosterPackets:7,routedPackets:2,elapsedPackets:1,deferredPackets:4});
+ const {policy}=prospectivePolicy();
+ const wider=projectP5CdCurrentLaterRoutingPackets(roster,now,m,policy);
+ expect([...wider.selected.keys()]).toEqual([ids[1],ids[2],ids[3],ids[4]]);
+ expect(wider.summary).toEqual({rosterPackets:7,routedPackets:4,elapsedPackets:1,deferredPackets:2});
+ expect(wider.selected.get(ids[3])).toBe(roster.get(ids[3]));
+ expect(roster.size).toBe(7);
+ expect(projectP5CdCurrentLaterRoutingPackets(roster,new Date(at+1380001).toISOString(),m,policy).selected.size).toBe(0);
+ expect(()=>projectP5CdCurrentLaterRoutingPackets(roster,now,m,{...policy})).toThrow("INVALID_PROSPECTIVE_TIMING_BINDING");
+ expect(()=>projectP5CdCurrentLaterRoutingPackets(roster,now,"f".repeat(64))).toThrow("CURRENT_ROSTER_ROUTING_SCOPE_INVALID");
+ expect(()=>projectP5CdCurrentLaterRoutingPackets(roster,"2035-11-25T05:57:00Z",m)).toThrow("CURRENT_ROSTER_ROUTING_CLOCK_INVALID");
+ const changed=new Map(roster);changed.set(ids[6],{...roster.get(ids[6])!,permit:{...roster.get(ids[6])!.permit,horizon:"T-24h"}});
+ expect(()=>projectP5CdCurrentLaterRoutingPackets(changed,now,m,policy)).toThrow("CURRENT_ROSTER_ROUTING_SCOPE_INVALID");
+});
+
+it("S024 T253: prospective claim refuses a wrong manifest even with an exact requested packet SHA",async()=>{
+ const {policy}=prospectivePolicy(),owner="cd-prospect-01";
+ const row={task_id:"23",manifest_sha256:policy.manifestSha256,flight_instance_id:"leg:ci:durable:001",horizon:"T-6h",
+ selected_native_t_utc:new Date(native),prediction_cutoff_utc:new Date("2035-11-25T06:00:00.000Z"),packet_sha256:hash,
+ source_population_query_id:"c23e4567-e89b-42d3-a456-426614174013",source_response_sha256:"c".repeat(64),
+ reviewed_source_rights_sha256:"d".repeat(64),source_expires_at_utc:new Date("2035-11-26T12:00:00.000Z"),
+ state:"CLAIMED",lease_owner:owner,lease_generation:"3",lease_until_utc:new Date("2035-11-25T05:59:00.000Z")};
+ expect(await claimP5CdProspectiveSignedRosterDueTasksV39({query:async()=>({rows:[row]})},owner,[hash],["T-6h"],policy,1,60)).toMatchObject([{manifestSha256:policy.manifestSha256,packetSha256:hash}]);
+ await expect(claimP5CdProspectiveSignedRosterDueTasksV39({query:async()=>({rows:[{...row,manifest_sha256:"f".repeat(64)}]})},owner,[hash],["T-6h"],policy,1,60)).rejects.toThrow("PROSPECTIVE_SIGNED_CLAIM_MANIFEST_DRIFT");
 });
