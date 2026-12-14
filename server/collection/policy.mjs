@@ -1,15 +1,39 @@
 // UV022 clean-room offline domain policy. No provider, database, signing, or activation authority.
-export const REVIEW_LEAD_SECONDS=300;
+import {createHash} from "node:crypto";
+const horizons=Object.freeze(["T-24h","T-6h","T-90m"]);
+const sha=/^[a-f0-9]{64}$/;
+const exact=(x,keys)=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join("|")===keys.slice().sort().join("|");
+const verifiedProfiles=new WeakSet();
+// The expected hash must come from independently authenticated prospective
+// study configuration, never from the same untrusted input as the bytes.
+// This verifies immutable policy binding, not a new independent approval.
+export function loadTimingPolicy(bytes,expectedSha256){
+ if(!Buffer.isBuffer(bytes)||!sha.test(expectedSha256??"")||createHash("sha256").update(bytes).digest("hex")!==expectedSha256)throw Error("TIMING_POLICY_PIN_MISMATCH");
+ const p=JSON.parse(bytes.toString("utf8"));
+ if(!exact(p,["manifestSha256","effectiveMs","validUntilMs","reviewLeadSecondsByHorizon"])||!sha.test(p.manifestSha256??"")||
+    !exact(p.reviewLeadSecondsByHorizon,horizons)||!horizons.every(h=>Number.isSafeInteger(p.reviewLeadSecondsByHorizon[h])&&p.reviewLeadSecondsByHorizon[h]>=0&&Number.isSafeInteger(p.reviewLeadSecondsByHorizon[h]*1000))||
+    clock(p.effectiveMs)>=clock(p.validUntilMs))throw Error("INVALID_TIMING_POLICY");
+ const profile=Object.freeze({...p,reviewLeadSecondsByHorizon:Object.freeze({...p.reviewLeadSecondsByHorizon}),sha256:expectedSha256});
+ verifiedProfiles.add(profile);return profile;
+}
+function timingLeadMs(x,p,now){
+ if(!verifiedProfiles.has(p)||x.timingPolicySha256!==p.sha256||x.manifestSha256!==p.manifestSha256)return null;
+ const planned=clock(x.plannedRequestMs);
+ if(planned<p.effectiveMs||planned>=p.validUntilMs||planned>now||now>=p.validUntilMs)return null;
+ return p.reviewLeadSecondsByHorizon[x.horizon]*1000;
+}
 function clock(x){if(!Number.isSafeInteger(x)||x<0)throw Error("INVALID_CLOCK");return x}
 
-export function assessPre(x){
+export function assessPre(x,profile){
  const now=clock(x.nowMs),cutoff=clock(x.cutoffMs),available=clock(x.sourceAvailableMs),expiry=clock(x.sourceExpiryMs);
  if(!["T-24h","T-6h","T-90m"].includes(x.horizon))throw Error("INVALID_HORIZON");
  if(x.identityVerified!==true||x.rightsReviewed!==true||x.prospectiveScopeVerified!==true)return "HOLD_EVIDENCE_OR_SCOPE";
  if(available>now||available>cutoff)return "SOURCE_NOT_AS_OF";
  if(now>=expiry||cutoff>=expiry)return "SOURCE_EXPIRY";
  if(now>=cutoff)return "CUTOFF_ELAPSED";
- if(cutoff-now<=REVIEW_LEAD_SECONDS*1000)return "REVIEW_LEAD_MISSED";
+ const leadMs=timingLeadMs(x,profile,now);
+ if(leadMs===null)return "HOLD_TIMING_POLICY_SCOPE";
+ if(cutoff-now<=leadMs)return "REVIEW_LEAD_MISSED";
  if(x.horizon!=="T-24h"){
   if(x.t24Evidence==="VERIFIED_WITNESS")return "PAIRED_PRE_CANDIDATE";
   if(x.t24Evidence==="VERIFIED_ABSENT"&&x.standaloneScopeReviewed===true)return "STANDALONE_PRE_CANDIDATE";
@@ -19,7 +43,7 @@ export function assessPre(x){
 }
 
 export function classifySource(x){
- if(x.reserved!==true)return "NOT_RESERVED";
+ if(x.reserved!==true)return x.originalBound===true?"CONTRADICTORY_ORIGINAL_EVIDENCE":"NOT_RESERVED";
  if(x.persistenceUncertain===true)return "PERSISTENCE_UNCERTAIN_NO_REPLAY";
  if(x.originalBound===true)return x.httpStatus===200&&x.originalVerified===true?"ORIGINAL_BOUND":"CONTRADICTORY_ORIGINAL_EVIDENCE";
  if(x.httpStatus===204)return "PROVIDER_NO_CONTENT";

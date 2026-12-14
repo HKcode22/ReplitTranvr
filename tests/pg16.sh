@@ -8,7 +8,7 @@ P=(psql -X -h 127.0.0.1 -p 5432 -U postgres -d uv022_offline -v ON_ERROR_STOP=1 
 q() { "${P[@]}" -c "$1"; }
 expect() { local actual; actual="$(q "$1")"; if [[ "$actual" != "$2" ]]; then printf 'Expected %s, got %s\n' "$2" "$actual" >&2; exit 1; fi; }
 expect "select current_database()||':'||(current_setting('server_version_num')::int/10000)" "uv022_offline:16"
-"${P[@]}" -f db/schema.sql
+"${P[@]}" -f migrations/disposable/uv022_schema.sql
 "${P[@]}" <<'SQL'
 INSERT INTO uv022_test.study VALUES ('incident',false,false,1004,1000),('independent',true,false,1002,1000),('concurrency',false,false,1002,1000),('rollback',false,false,1002,1000);
 INSERT INTO uv022_test.opportunity VALUES
