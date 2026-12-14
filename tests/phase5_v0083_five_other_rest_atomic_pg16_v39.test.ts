@@ -432,7 +432,7 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    await admin.query("DROP FUNCTION clean.ci_v0083_fail_after_charge()");
   }
  });
- (liveGuard?it:it.skip)("V0104 existing restricted OTHER REST worker stops for deletion incident and hard-overdue original",async()=>{
+ (liveGuard?it:it.skip)("F015/W067/H067 UV020 actual 55 hard-due count: V0104 holds through partial cleanup and releases only after due-only independent readback",async()=>{
   const before=await read();
   const acl=(await runner!.query("SELECT has_function_privilege(current_user,'clean.phase5_physical_rest_live_guard_v39()','EXECUTE') exec,has_table_privilege(current_user,'clean.adb_incident_stop','SELECT') incident_read,has_table_privilege(current_user,'clean.fids_query_response','SELECT') raw_read")).rows[0];
   expect(acl).toEqual({exec:false,incident_read:false,raw_read:false});
@@ -440,22 +440,53 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
   await expect(reserve("OUTCOME_REST_UNIT_BUDGET",3)).rejects.toThrow("P5_PHYSICAL_REST_DELETION_STOP_UNRESOLVED");
   expect(await read()).toEqual(before);
   await admin.query("UPDATE clean.adb_incident_stop SET resolved=true WHERE id=$1",[stop]);
-  const id=randomUUID();
-  await admin.query(`WITH a AS (SELECT clock_timestamp()-interval '25 hours' t)
+  // Dec14 UV020 database census: 55 hard-overdue live payloads globally
+  // blocked physical admission. Use the real V0104 trigger + V0103 sweeper,
+  // not just a mock diagnostic. All rows and requests below are synthetic.
+  const ids=Array.from({length:55},()=>randomUUID()),fresh=randomUUID();
+  await admin.query(`WITH a AS (
+    SELECT x.id,clock_timestamp()-CASE WHEN x.id=$2::uuid THEN interval '2 hours'
+     ELSE interval '25 hours'+x.ordinality*interval '1 minute' END t
+    FROM unnest($1::uuid[]) WITH ORDINALITY x(id,ordinality))
     INSERT INTO clean.fids_query_response(population_query_id,source_airport_icao,
      query_direction,service_window_start_utc,service_window_end_utc,from_local,to_local,
      airport_iana_timezone,fids_retrieval_utc,raw_persisted_at_utc,available_at,
      response_hash,raw_payload,provider_api_version,fids_protocol_version,openapi_sha256)
-    SELECT $1,'WSSS','Departure',a.t+interval '30 hours',a.t+interval '34 hours',
-      '2026-11-09T22:00','2026-11-10T02:00','Asia/Singapore',a.t,a.t,a.t,
-      $2,'{"synthetic":true}'::jsonb,'ci','ci',$3 FROM a`,[id,SHA("a"),provider]);
+    SELECT a.id,'WSSS','Departure',a.t+interval '30 hours',a.t+interval '34 hours',
+      to_char((a.t+interval '30 hours') AT TIME ZONE 'Asia/Singapore','YYYY-MM-DD"T"HH24:MI'),
+      to_char((a.t+interval '34 hours') AT TIME ZONE 'Asia/Singapore','YYYY-MM-DD"T"HH24:MI'),
+      'Asia/Singapore',a.t,a.t,a.t,
+      encode(sha256(convert_to(a.id::text,'UTF8')),'hex'),'{"synthetic":true}'::jsonb,'ci','ci',$3 FROM a`,[[...ids,fresh],fresh,provider]);
+  const status=async()=> (await admin.query("SELECT clean.phase5_primary_fids_expiry_status_v39() r")).rows[0].r;
+  expect(await status()).toMatchObject({hardDueOriginals:55,eligibleOriginals:55});
+  // Each refusal rolls back every ledger/budget change. A partial cleanup
+  // is not full clearance and cannot bypass the remaining global hold.
   await expect(reserve("OUTCOME_REST_UNIT_BUDGET",3)).rejects.toThrow("P5_PHYSICAL_REST_PRIMARY_FIDS_HARD_DUE_OR_INVALID");
   expect(await read()).toEqual(before);
-  const sweep=(await admin.query("SELECT clean.phase5_primary_fids_expiry_sweep_v39(1) r")).rows[0].r;
-  expect(sweep.originalsCleared).toBe(1);
-  const cleaned=(await admin.query("SELECT raw_payload IS NULL AND raw_expired_at_utc IS NOT NULL done FROM clean.fids_query_response WHERE population_query_id=$1",[id])).rows[0].done;
-  expect(cleaned).toBe(true);
+  const first=(await admin.query("SELECT clean.phase5_primary_fids_expiry_sweep_v39(32) r")).rows[0].r;
+  expect(first).toMatchObject({originalsCleared:32,remainingHardDueAtCutoff:23,providerCalls:0});
+  expect(await status()).toMatchObject({hardDueOriginals:23,eligibleOriginals:23});
+  await expect(reserve("OUTCOME_REST_UNIT_BUDGET",3)).rejects.toThrow("P5_PHYSICAL_REST_PRIMARY_FIDS_HARD_DUE_OR_INVALID");
   expect(await read()).toEqual(before);
+  const second=(await admin.query("SELECT clean.phase5_primary_fids_expiry_sweep_v39(32) r")).rows[0].r;
+  expect(second).toMatchObject({originalsCleared:23,remainingHardDueAtCutoff:0,providerCalls:0});
+  expect(await status()).toMatchObject({hardDueOriginals:0,eligibleOriginals:0});
+  // Read back committed receipts on a separately checked-out transaction.
+  const readback=await admin.connect();
+  try{
+   await readback.query("BEGIN READ ONLY");
+   for(const batch of [first,second]){
+    const receipt=(await readback.query("SELECT clean.phase5_primary_fids_expiry_receipt_v39($1) r",[batch.runId])).rows[0].r;
+    expect(receipt).toMatchObject({originalsCleared:batch.originalsCleared,nonemptyPrimaryReceiptVerified:true,databaseWrites:0});
+   }
+   const actual=(await readback.query("SELECT count(*)::int n FROM clean.fids_query_response WHERE population_query_id=ANY($1::uuid[]) AND raw_payload IS NULL AND raw_expired_at_utc IS NOT NULL",[ids])).rows[0].n;
+   expect(actual).toBe(55);
+   expect((await readback.query("SELECT raw_payload IS NOT NULL live FROM clean.fids_query_response WHERE population_query_id=$1",[fresh])).rows[0].live).toBe(true);
+  }finally{await readback.query("ROLLBACK");readback.release();}
+  expect(await read()).toEqual(before);
+  // The following pre-existing positive real reservation test must still
+  // succeed for all four categories with unchanged signed budget/roles.
+
  });
  it("atomically reserves the four non-retry REST categories independently",async()=>{
   for(const [cat,cost] of specs.filter(([c])=>
