@@ -892,6 +892,7 @@ describe("source-bound conditional service preparation",()=>{
   expect(stillValid?.packetCount).toBe(1);
   expect(stillValid?.privateAttachedPackets[0]).toBe(shared.privateAttachedPackets[0]);
   expect(readP7ResolvedConditionalPageBinding(stillValid)).toEqual(readP7ResolvedConditionalPageBinding(shared));
+  expect(readP7ResolvedConditionalPageBinding(stillValid).minimumReviewLeadSeconds).toBe(900);
   expect(JSON.stringify(stillValid)).not.toMatch(/SQ78|privateAttachedPackets|payloadBase64/);
   expect(refreshP7ResolvedConditionalPageClock(stillValid,t("05:45"))).toBeNull();
   expect(()=>refreshP7ResolvedConditionalPageClock(stillValid,t("05:05"))).toThrow("FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
@@ -910,7 +911,14 @@ describe("source-bound conditional service preparation",()=>{
    scope:{...proofScope,minimumReviewLeadSeconds:1200},port:strictPort});
   const strict=await resolveP7ConditionalPublicationPage({...strictArgs(),readClock:async()=>t("05:39")});
   expect(strict?.packetCount).toBe(1);expect(strictCalls).toBe(1);
-  expect(refreshP7ResolvedConditionalPageClock(strict,"2035-11-25T05:39:59.999Z")?.packetCount).toBe(1);
+  const binding=readP7ResolvedConditionalPageBinding(strict);
+  expect(binding.minimumReviewLeadSeconds).toBe(1200);
+  binding.minimumReviewLeadSeconds=300; // a returned copy cannot alter private provenance
+  expect(readP7ResolvedConditionalPageBinding(strict).minimumReviewLeadSeconds).toBe(1200);
+  const freshStrict=refreshP7ResolvedConditionalPageClock(strict,"2035-11-25T05:39:59.999Z");
+  expect(freshStrict?.packetCount).toBe(1);
+  expect(readP7ResolvedConditionalPageBinding(freshStrict).minimumReviewLeadSeconds).toBe(1200);
+  expect(()=>readP7ResolvedConditionalPageBinding({...strict,minimumReviewLeadSeconds:300})).toThrow("ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
   expect(refreshP7ResolvedConditionalPageClock(strict,t("05:40"))).toBeNull();
   expect(strictCalls).toBe(1);
   let strictClock=0;

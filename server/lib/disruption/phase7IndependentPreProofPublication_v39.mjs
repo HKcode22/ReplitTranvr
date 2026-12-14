@@ -225,7 +225,9 @@ export async function publishP7StandaloneReceiptsAfterRegistry(page,committed){
 
 /** Module-local provenance for the exact proof-resolved page, not a caller declaration. */
 export function readP7ResolvedConditionalPageBinding(page){
- const binding=conditionalResolvedPages.get(page);
- if(!binding||page.privateSourceExpiresAtUtc!==binding.sourceExpiresAtUtc)hold("ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
- return structuredClone(binding);
+ const binding=conditionalResolvedPages.get(page),clocks=conditionalResolvedClocks.get(page);
+ if(!binding||!clocks||page.privateSourceExpiresAtUtc!==binding.sourceExpiresAtUtc)hold("ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
+ // Expose the exact existing authenticated proof-page lead to the final
+ // delegated signer. No duplicate policy constant or caller-set override.
+ return structuredClone({...binding,minimumReviewLeadSeconds:clocks.minimumLeadSeconds});
 }
