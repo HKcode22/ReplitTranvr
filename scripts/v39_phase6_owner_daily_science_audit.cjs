@@ -53,6 +53,60 @@ async function readReleaseWindowExposure(c,manifest,observedAt,start){
   reservationNotHttpOrBillingProof:true,scientificOutcomeEligibilityNotEstablishedBySchedule:true,providerCalls:0,databaseWrites:0};
 }
 
+// W063/H063 F003/F010, F015/W067/S040: one exact current exposure census.
+// Prearm is an immutable separate ledger, not a physical reservation or GET.
+// A global V0104 guard observation is current evidence only, not proof of
+// which row caused a historical refusal. Never return raw payload or IDs.
+async function readSourceWindowAttribution(c,manifest,observedAt,start){
+ const iso=x=>typeof x==="string"&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
+ const at=new Date(observedAt).toISOString();
+ if(!iso(start)||start>at||!/^[a-f0-9]{64}$/.test(manifest??""))throw Error("OWNER_SOURCE_ATTRIBUTION_BOUNDARY");
+ const w=(await c.query(`
+ WITH q AS (
+  SELECT q.run_day_index,q.horizon,q.airport_icao,q.slot_id,q.planned_dispatch_utc,q.hard_latest_dispatch_utc,
+    CASE WHEN q.hard_latest_dispatch_utc<transaction_timestamp() THEN 'ELAPSED'
+         WHEN q.planned_dispatch_utc>transaction_timestamp() THEN 'FUTURE' ELSE 'OPEN' END window_state,
+    EXISTS(SELECT 1 FROM clean.phase5_fids_github_prearm_v39 g WHERE g.manifest_sha256=q.manifest_sha256 AND g.query_digest=q.query_digest) prearmed,
+    EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 p WHERE p.manifest_sha256=q.manifest_sha256 AND p.query_digest=q.query_digest) reserved,
+    EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b WHERE b.manifest_sha256=q.manifest_sha256 AND b.query_digest=q.query_digest) bound
+  FROM clean.phase5_fids_allowed_query_v39 q
+  WHERE q.manifest_sha256=$1 AND q.planned_dispatch_utc>=$2::timestamptz
+ )
+ SELECT run_day_index,horizon,airport_icao,slot_id,planned_dispatch_utc,hard_latest_dispatch_utc,window_state,
+   count(*)::int prepared,
+   count(*) FILTER(WHERE NOT prearmed AND NOT reserved AND NOT bound)::int never_prearmed,
+   count(*) FILTER(WHERE prearmed AND NOT reserved AND NOT bound)::int prearmed_without_reservation,
+   count(*) FILTER(WHERE prearmed AND reserved AND NOT bound)::int reserved_without_original,
+   count(*) FILTER(WHERE prearmed AND reserved AND bound)::int bound_original,
+   count(*) FILTER(WHERE (reserved AND NOT prearmed) OR (bound AND NOT reserved))::int inconsistent_chain
+ FROM q GROUP BY 1,2,3,4,5,6,7 ORDER BY 5,1,2,3,4`,[manifest,start])).rows;
+ const r=(await c.query(`
+ SELECT count(*) FILTER (WHERE raw_payload IS NOT NULL AND raw_persisted_at_utc<=transaction_timestamp()-interval '24 hours')::int hard_due_live_payloads,
+ count(*) FILTER (WHERE raw_payload IS NOT NULL AND raw_expired_at_utc IS NOT NULL)::int invalid_expired_live_payloads,
+ count(*) FILTER (WHERE raw_payload IS NOT NULL AND (raw_expired_at_utc IS NOT NULL OR raw_persisted_at_utc<=transaction_timestamp()-interval '24 hours'))::int v0104_blocking_rows,
+ (SELECT count(*)::int FROM clean.adb_incident_stop WHERE cause='deletion' AND NOT resolved) unresolved_deletion_stops
+ FROM clean.fids_query_response`)).rows;
+ const fields=["prepared","never_prearmed","prearmed_without_reservation","reserved_without_original","bound_original","inconsistent_chain"];
+ const counts=Object.fromEntries(["ELAPSED","OPEN","FUTURE"].map(state=>[state,Object.fromEntries(fields.map(k=>[k,0]))]));
+ const rows=w.map(x=>{
+  const plan=new Date(x.planned_dispatch_utc).toISOString(),end=new Date(x.hard_latest_dispatch_utc).toISOString();
+  if(!Number.isSafeInteger(x.run_day_index)||x.run_day_index<1||x.run_day_index>31||!["T-24h","T-6h","T-90m"].includes(x.horizon)||
+     !/^[A-Z]{4}$/.test(x.airport_icao??"")||!["HUB","MID_A","MID_B","REGIONAL"].includes(x.slot_id)||
+     plan<start||end<plan||!Object.hasOwn(counts,x.window_state)||x.window_state!==(end<at?"ELAPSED":plan>at?"FUTURE":"OPEN")||
+     !fields.every(k=>Number.isSafeInteger(x[k])&&x[k]>=0)||x.prepared!==fields.slice(1).reduce((s,k)=>s+x[k],0))
+   throw Error("OWNER_SOURCE_ATTRIBUTION_COUNTS");
+  for(const k of fields)counts[x.window_state][k]+=x[k];
+  return {run_day_index:x.run_day_index,horizon:x.horizon,airport_icao:x.airport_icao,slot_id:x.slot_id,planned_dispatch_utc:plan,hard_latest_dispatch_utc:end,window_state:x.window_state,...Object.fromEntries(fields.map(k=>[k,x[k]]))};
+ });
+ const keys=["hard_due_live_payloads","invalid_expired_live_payloads","v0104_blocking_rows","unresolved_deletion_stops"];
+ if(r.length!==1||!keys.every(k=>Number.isSafeInteger(r[0][k])&&r[0][k]>=0)||
+    r[0].v0104_blocking_rows<Math.max(r[0].hard_due_live_payloads,r[0].invalid_expired_live_payloads)||
+    r[0].v0104_blocking_rows>r[0].hard_due_live_payloads+r[0].invalid_expired_live_payloads)throw Error("OWNER_SOURCE_RETENTION_GUARD_COUNTS");
+ return {status:"P6_SOURCE_WINDOW_ATTRIBUTION_AND_CURRENT_RETENTION_GUARD_READONLY",observedAtUtc:at,observationStartUtc:start,counts,rows,
+  currentGlobalV0104Guard:Object.fromEntries(keys.map(k=>[k,r[0][k]])),currentGuardNotHistoricalCausation:true,prearmNotReservation:true,
+  reservationNotProviderHttpOrBillingProof:true,preparedNotSignedDispatchAdmission:true,providerCalls:0,databaseWrites:0};
+}
+
 // Read ONLY unexpired derived bytes in the database engine, never return a
 // packet, group identifier, source mapping, flight record or provider payload.
 // Storage integrity is necessary evidence, not independent scientific or
@@ -215,6 +269,8 @@ async function main(){
   if(process.env.P6_OWNER_RELEASE_OBSERVATION_START_UTC!==undefined){
    stage="RELEASE_WINDOW_EXPOSURE";
    console.log(JSON.stringify(await readReleaseWindowExposure(c,m,g.at,process.env.P6_OWNER_RELEASE_OBSERVATION_START_UTC)));
+   stage="SOURCE_WINDOW_ATTRIBUTION_AND_RETENTION_GUARD";
+   console.log(JSON.stringify(await readSourceWindowAttribution(c,m,g.at,process.env.P6_OWNER_RELEASE_OBSERVATION_START_UTC)));
   }
   stage="SOURCE_COUNTS";
   const q=await c.query(`
@@ -550,5 +606,5 @@ async function main(){
  }catch(e){console.error(JSON.stringify({status:"HOLD_OWNER_CENSUS",stage,code:/^[0-9A-Z]{5}$/.test(e?.code??"")?e.code:"READ_OR_IDENTITY_FAILED"}));process.exitCode=2;}
  finally{await c.query("ROLLBACK").catch(()=>{});await c.end().catch(()=>{});}
 }
-module.exports={readReleaseWindowExposure,readDurableStorageIntegrity,readProbeSurfaceInventory,readPostDayCustodyInventory};
+module.exports={readReleaseWindowExposure,readSourceWindowAttribution,readDurableStorageIntegrity,readProbeSurfaceInventory,readPostDayCustodyInventory};
 if(require.main===module)main().catch(()=>{console.error("HOLD_OWNER_CENSUS_SETUP");process.exitCode=2;});

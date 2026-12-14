@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import audit from "../scripts/v39_phase6_owner_daily_science_audit.cjs";
-const {readReleaseWindowExposure,readDurableStorageIntegrity,readProbeSurfaceInventory,readPostDayCustodyInventory}=audit;
+const {readReleaseWindowExposure,readSourceWindowAttribution,readDurableStorageIntegrity,readProbeSurfaceInventory,readPostDayCustodyInventory}=audit;
 const manifest="a".repeat(64),start="2026-12-14T03:55:20.000Z",observed="2026-12-14T05:00:05.452Z";
 const row=(exposure,window_state,prepared,reserved,bound,extra={})=>({exposure,window_state,run_day_index:18,horizon:"T-6h",
  prepared,reserved,bound,unreserved:prepared-reserved,reserved_without_original:reserved-bound,binding_without_reservation:0,...extra});
@@ -75,4 +75,27 @@ test("heartbeat missing claimed index is visible separately from live or never-c
  assert.equal(a.studyOutcomeLedger.reservations,0);
  assert.doesNotMatch(JSON.stringify(a),/NEVER_PRINT/);
  await assert.rejects(readPostDayCustodyInventory({query:async()=>({rows:[{...base,live_index_revisions:1}]})},manifest,observed),/OWNER_POST_CUSTODY_COUNTS/);
+});
+
+
+test("UV020 F003/F010/F015 W063/W067: prearmed but unreserved is distinct from provider-response failure; exact airport and signed slot",async()=>{
+ const x={run_day_index:18,horizon:"T-6h",airport_icao:"KSFO",slot_id:"HUB",planned_dispatch_utc:"2026-12-14T04:00:00.000Z",hard_latest_dispatch_utc:"2026-12-14T04:01:00.000Z",window_state:"ELAPSED",prepared:8,never_prearmed:0,prearmed_without_reservation:8,reserved_without_original:0,bound_original:0,inconsistent_chain:0,privateValue:"DO_NOT_EXPORT"};
+ const guard={hard_due_live_payloads:10,invalid_expired_live_payloads:0,v0104_blocking_rows:10,unresolved_deletion_stops:0,privateValue:"DO_NOT_EXPORT"};
+ let n=0;
+ const db=(row=x,g=guard)=>({query:async(sql,args)=>{
+  assert.doesNotMatch(sql,/\\b(INSERT|UPDATE|DELETE|ALTER|DROP)\\b/i);
+  if(++n%2===1){assert.deepEqual(args,[manifest,start]);assert.match(sql,/phase5_fids_github_prearm_v39/);assert.match(sql,/airport_icao/);assert.match(sql,/planned_dispatch_utc>=\\$2/);return {rows:[row]};}
+  assert.match(sql,/raw_persisted_at_utc<=transaction_timestamp\\(\\)-interval '24 hours'/);return {rows:[g]};
+ }});
+ const q=await readSourceWindowAttribution(db(),manifest,observed,start);
+ assert.equal(q.counts.ELAPSED.prearmed_without_reservation,8);
+ assert.equal(q.counts.ELAPSED.reserved_without_original,0);
+ assert.equal(q.currentGlobalV0104Guard.v0104_blocking_rows,10);
+ assert.equal(q.currentGuardNotHistoricalCausation,true);
+ assert.equal(q.reservationNotProviderHttpOrBillingProof,true);
+ assert.equal(q.rows[0].airport_icao,"KSFO");
+ assert.doesNotMatch(JSON.stringify(q),/DO_NOT_EXPORT/);
+ n=0;await assert.rejects(readSourceWindowAttribution(db({...x,never_prearmed:1}),manifest,observed,start),/OWNER_SOURCE_ATTRIBUTION_COUNTS/);
+ n=0;await assert.rejects(readSourceWindowAttribution(db(x,{...guard,v0104_blocking_rows:9}),manifest,observed,start),/OWNER_SOURCE_RETENTION_GUARD_COUNTS/);
+ await assert.rejects(readSourceWindowAttribution({query:()=>{throw Error("UNEXPECTED_DB_QUERY")}},manifest,observed,"2026-12-14"),/OWNER_SOURCE_ATTRIBUTION_BOUNDARY/);
 });
