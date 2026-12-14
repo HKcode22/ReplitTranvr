@@ -20,7 +20,6 @@ import type {Phase7PrivateOutcomeReviewTransport} from "../server/lib/disruption
 import {openP7LocalPostTransport,openP7LocalConditionalPostTransport} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
 import {openP7ProtectedConditionalPostConsumer} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {conditionalPostLogicalPath} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
-import {readActualValidPreAndClock} from "./v39_phase5_future_post_github_child_dispatcher_v39";
 const SHA=/^[a-f0-9]{64}$/;
 const hash=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
 const hold=(s:string):never=>{throw Error("HOLD_P6_PRIVATE_POST_CHILD_"+s);};
@@ -234,15 +233,12 @@ async function runP6AuthenticatedOriginal(env:NodeJS.ProcessEnv,ctx:ReturnType<t
  if(preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"){
   if(!conditionalPacket)hold("CONDITIONAL_SIGNED_PACKET_REQUIRED");
   await preservation.waitForDispatch(p);
- }else{
-  if(conditionalPacket)hold("CONDITIONAL_CANNOT_USE_NATIVE_CONSUMER");
-  const actual=await readActualValidPreAndClock(env.V39_P5_SOURCE_DATABASE_URL!,p,bound.sourceDigests),clock=Date.parse(actual.dbClockUtc);
-  if(!Number.isFinite(clock)||clock<Date.parse(bound.route.notBeforeUtc)||clock>=Date.parse(bound.route.hardLatestUtc)||(actual.pre.boundSourceRegistryValidHorizonCount??0)<1)
-   hold("ORIGINAL_SAME_FLIGHT_PRE_OUTSIDE_SIGNED_SOURCE_OR_TIME");
- }
- // Existing child rechecks same bound SOURCE PRE, original V0083 review
- // and irreversible exact budget reservation, one GET and atomic custody.
- return runP5SignedFuturePost(local,raw,packet,bound.route.signedFrozenPath,bound.sourceDigests,phase7Consumer);
+ }else if(conditionalPacket)hold("CONDITIONAL_CANNOT_USE_NATIVE_CONSUMER");
+ // Pass the authenticated native route window into the existing original
+ // worker. Its single actual PRE read occurs after consumer preflight and
+ // immediately before REVIEW/RESERVE. No separate earlier connection/read.
+ const nativeWindow=conditionalPacket?undefined:Object.freeze({notBeforeUtc:bound.route.notBeforeUtc,hardLatestUtc:bound.route.hardLatestUtc});
+ return runP5SignedFuturePost(local,raw,packet,bound.route.signedFrozenPath,bound.sourceDigests,phase7Consumer,nativeWindow);
 }
 /** A commissioned caller supplies the independent wire transport, not a
  * caller-created approval. Owns the three restricted pool lifetimes. */

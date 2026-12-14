@@ -303,7 +303,15 @@ describe("one authenticated stored POST handoff per existing entrypoint",()=>{
   }
   const body=source.slice(inner,wrapped);
   expect(body).not.toContain("readP6ExactPrivatePostOriginal(");
-  for(const check of ["requirePhase7PostConsumer(","deriveP6PostOriginalLocalEnv(","admitP5SignedFuturePostGitHub(","preservation.waitForDispatch(","readActualValidPreAndClock(","runP5SignedFuturePost("])expect(body).toContain(check);
+  for(const check of ["requirePhase7PostConsumer(","deriveP6PostOriginalLocalEnv(","admitP5SignedFuturePostGitHub(","preservation.waitForDispatch(","nativeWindow=","runP5SignedFuturePost("])expect(body).toContain(check);
+  expect(body).not.toContain("readActualValidPreAndClock(");
+  expect(body).toContain("bound.sourceDigests,phase7Consumer,nativeWindow");
+  const worker=readFileSync("scripts/v39_phase5_one_signed_future_post_outcome_v0083_owner_v39.ts","utf8");
+  const run=worker.slice(worker.indexOf("export async function runP5SignedFuturePost("));
+  expect(run.match(/await readP5FuturePostActualPriorPreAndClock\(/g)).toHaveLength(1);
+  expect(run.indexOf("await preservation.preflight(")).toBeLessThan(run.indexOf("await readP5FuturePostActualPriorPreAndClock("));
+  expect(run.indexOf("await readP5FuturePostActualPriorPreAndClock(")).toBeLessThan(run.indexOf("await prepareP5FuturePostV0083ReviewedCall("));
+  expect(run).toContain("clock>=Date.parse(storedNativeWindow.hardLatestUtc)");
   expect(source).not.toContain("export async function runP6AuthenticatedOriginal(");
   expect(source.slice(wrapped,end)).toContain("finally{await opened.close();}");
  });

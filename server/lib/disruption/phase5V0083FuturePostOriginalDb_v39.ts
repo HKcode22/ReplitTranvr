@@ -593,10 +593,10 @@ export async function readP5ActualPostPre<T>(pool:Pick<Pool,"connect">,lockBound
   finally{c.release(discard);}
  }
 }
-export async function auditP5FuturePostActualPriorPre(
+export async function readP5FuturePostActualPriorPreAndClock(
  pool:Pick<Pool,"connect">,p:P5ReviewedFuturePostOneGet,
  boundSourceQueryDigests?:readonly string[]
-):Promise<P5FuturePostActualPreReadback>{
+):Promise<{pre:P5FuturePostActualPreReadback;dbClockUtc:string}>{
  verifyP5FuturePostReviewedFrame(p);
  if(boundSourceQueryDigests!==undefined&&(!Array.isArray(boundSourceQueryDigests)||
     boundSourceQueryDigests.length<1||boundSourceQueryDigests.length>96||
@@ -617,13 +617,23 @@ export async function auditP5FuturePostActualPriorPre(
    fail("POST_PRE_NOT_IN_ACTUAL_RESTRICTED_SOURCE_SESSION");
   const x=await db.query(P5_FUTURE_POST_ACTUAL_PRE_SQL,
    [p.manifestSha256,p.runDayIndex,p.airportIcao,p.flightInstanceId,p.reviewedFrameSha256]);
-  const now=Date.parse(sqlClock(who.rows[0].now));
-  // Do not use a source merely because its expiry marker has not yet been
-  // written. The historical cutoff proof stays intact, but current lawful
-  // source availability is needed before this paid request can proceed.
+  const initial=Date.parse(sqlClock(who.rows[0].now));
+  // Use the completed clock in this SAME restricted read-only transaction.
+  // A retained source at query entry may have expired before the result.
+  const completed=await db.query("SELECT clock_timestamp() AS now");
+  if(completed.rowCount!==1)fail("POST_PRE_CLOCK_READ");
+  const dbClockUtc=sqlClock(completed.rows[0]?.now),now=Date.parse(dbClockUtc);
+  if(now<initial||now-initial>120000)fail("POST_PRE_CLOCK_DRIFT");
+  if(!Array.isArray(x.rows)||x.rowCount!==x.rows.length)fail("POST_PRE_READ_SHAPE");
   const retained=x.rows.filter(row=>Date.parse(sqlClock(row.source_expires_at_utc))>now);
-  return classifyP5PostPreRows(p,retained,bound);
+  return {pre:classifyP5PostPreRows(p,retained,bound),dbClockUtc};
  });
+}
+export async function auditP5FuturePostActualPriorPre(
+ pool:Pick<Pool,"connect">,p:P5ReviewedFuturePostOneGet,
+ boundSourceQueryDigests?:readonly string[]
+):Promise<P5FuturePostActualPreReadback>{
+ return (await readP5FuturePostActualPriorPreAndClock(pool,p,boundSourceQueryDigests)).pre;
 }
 
 

@@ -2,7 +2,7 @@ import {describe,it,expect,vi} from "vitest";
 import {createHash} from "node:crypto";
 import {
  p5V0083FuturePostReservationSha256,
- verifyP5FuturePostReviewedFrame,auditP5FuturePostActualPriorPre,auditP5FuturePostActualPriorPreBatch,P5_FUTURE_POST_ACTUAL_PRE_BATCH_SQL,
+ verifyP5FuturePostReviewedFrame,auditP5FuturePostActualPriorPre,readP5FuturePostActualPriorPreAndClock,auditP5FuturePostActualPriorPreBatch,P5_FUTURE_POST_ACTUAL_PRE_BATCH_SQL,
  reserveP5FuturePostV0083OnePhysicalGet,
  verifyP5FuturePostOriginalBeforeCommit,
  verifyP5FuturePostOriginalAfterCommit,
@@ -319,7 +319,7 @@ describe("V0083 onePhysicalAttemptOnly: no hidden FIDS transport retry after one
 });
 
 describe("stored signed SOURCE registry provenance for POST PRE audit",()=>{
- function fake(q1=sh("1"),q2=sh("2"),fault="" ){
+ function fake(q1=sh("1"),q2=sh("2"),fault="",completedAt="2027-02-02T11:00:01.000Z" ){
   const p=approved(),rows=[
    {snapshot_id:"101",horizon:"T-24h",query_digest:q1,prediction_cutoff_utc:stamp("2027-02-01T10:00:00.000Z"),
     created_at:stamp("2027-02-01T09:59:00.000Z"),original_available_at:stamp("2027-02-01T09:58:00.000Z")},
@@ -334,6 +334,7 @@ describe("stored signed SOURCE registry provenance for POST PRE audit",()=>{
    if(fault.includes("ROLLBACK")&&sql==="ROLLBACK")throw Error("ROLLBACK_ACK_LOST");
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:stamp("2027-02-02T11:00:00.000Z")}]};
    if(sql.includes("FROM clean.flight_snapshots"))return {rowCount:rows.length,rows};
+   if(sql==="SELECT clock_timestamp() AS now")return fault==="CLOCK_MISSING"?{rowCount:0,rows:[]}:{rowCount:1,rows:[{now:stamp(completedAt)}]};
    return{rowCount:0,rows:[]};
   },release:(discard:boolean)=>released.push(discard)})};
   return{pool,p,rows,sqls,released};
@@ -346,6 +347,25 @@ describe("stored signed SOURCE registry provenance for POST PRE audit",()=>{
   expect(x.providerCalls).toBe(0);
   expect(f.sqls.some(s=>s.includes("q.query_digest"))).toBe(true);
   expect(f.sqls).toContain("ROLLBACK");
+ });
+ it("W068 uses the completed clock on the same restricted snapshot and rejects a newly expired bound anchor",async()=>{
+  const f=fake(),x=await readP5FuturePostActualPriorPreAndClock(f.pool as any,f.p,[sh("1")]);
+  expect(x.dbClockUtc).toBe("2027-02-02T11:00:01.000Z");
+  expect(x.pre.observedValidHorizonCount).toBe(2);
+  expect(f.sqls.filter(s=>s.startsWith("BEGIN"))).toHaveLength(1);
+  expect(f.sqls.filter(s=>s.includes("FROM clean.flight_snapshots"))).toHaveLength(1);
+  expect(f.sqls.filter(s=>s==="SELECT clock_timestamp() AS now")).toHaveLength(1);
+  expect(f.sqls.at(-1)).toBe("ROLLBACK");
+  f.rows[0].source_expires_at_utc=stamp("2027-02-02T11:00:00.500Z");
+  await expect(readP5FuturePostActualPriorPreAndClock(f.pool as any,f.p,[sh("1")])).rejects.toThrow("NO_VALID_PRE_FROM_EXACT_SIGNED_SOURCE_REGISTRY");
+  expect((await readP5FuturePostActualPriorPreAndClock(f.pool as any,f.p,[sh("2")])).pre.observedValidHorizons).toEqual(["T-6h"]);
+  for(const at of ["2027-02-02T10:59:59.999Z","2027-02-02T11:02:00.001Z"]){
+   const g=fake(sh("1"),sh("2"),"",at);
+   await expect(readP5FuturePostActualPriorPreAndClock(g.pool as any,g.p,[sh("1")])).rejects.toThrow("POST_PRE_CLOCK_DRIFT");
+   expect(g.sqls.at(-1)).toBe("ROLLBACK");
+  }
+  const missing=fake(sh("1"),sh("2"),"CLOCK_MISSING");
+  await expect(readP5FuturePostActualPriorPreAndClock(missing.pool as any,missing.p,[sh("1")])).rejects.toThrow("POST_PRE_CLOCK_READ");
  });
  it("single PRE read uses one cleanup, rejects lost BEGIN and destroys uncertain rollback",async()=>{
   for(const fault of ["BEGIN","ROLLBACK","BEGIN_ROLLBACK"]){
