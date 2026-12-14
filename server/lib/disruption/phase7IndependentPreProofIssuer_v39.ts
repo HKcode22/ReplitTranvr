@@ -94,7 +94,7 @@ export function createPhase7IndependentPreProofPort(d:Settings){
   proofFp!==env.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256||
   [...d.forbiddenSignerFingerprints].some(x=>x===fp||x===proofFp))hold("DISTINCT_PINNED_ISSUERS");
  const byField=new Map(dispositions.map(x=>[x.field,x]));
- async function one(p:Readonly<P5Stage14SingleFlightPrePermit>,prepared?:LaneEvidence,pageClock?:string):Promise<Phase7SignedPreFieldProofWire>{
+ async function one(p:Readonly<P5Stage14SingleFlightPrePermit>,prepared?:LaneEvidence,pageClock?:string):Promise<{wire:Phase7SignedPreFieldProofWire;sourceExpiresAtMs:number}>{
   const permitSha=hashPhase7DurableCandidate(p);
   if(!digest(permitSha)||p.manifestSha256!==env.V39_P5_MANIFEST_SHA256||p.expectedReviewedSourceRightsSha256!==env.V39_P5_RIGHTS_SHA256||
     !Object.hasOwn(horizonMs,p.horizon))hold("PERMIT_SCOPE");
@@ -153,7 +153,7 @@ export function createPhase7IndependentPreProofPort(d:Settings){
   }
   const rawProof=Buffer.from(JSON.stringify(proof)),wire={payloadBase64:rawProof.toString("base64"),signatureBase64:sign(null,rawProof,signer).toString("base64")};
   verifyPhase7SignedPreFieldProof(env,p,policySha256,dispositions,wire);
-  return Object.freeze(wire);
+  return Object.freeze({wire:Object.freeze(wire),sourceExpiresAtMs:expiry});
  }
  return Object.freeze({
   async readExactPermitProofs(permits:readonly P5Stage14SingleFlightPrePermit[]){
@@ -165,24 +165,30 @@ export function createPhase7IndependentPreProofPort(d:Settings){
     const prepared=await reader.readExactLaneEvidencePage(Object.freeze(permits.map(p=>Object.freeze(structuredClone(p)))));
     if(!(prepared instanceof Map)||prepared.size!==keys.length||keys.some(k=>!prepared.has(k)))hold("EXACT_INDEPENDENT_LANE_PAGE");
     const at=await reader.readDatabaseClockUtc();
-    for(let i=0;i<permits.length;i++)wires.set(keys[i],await one(permits[i],prepared.get(keys[i])!,at));
+    let earliestSourceExpiry=Infinity;
+    for(let i=0;i<permits.length;i++){
+     const issued=await one(permits[i],prepared.get(keys[i])!,at);
+     earliestSourceExpiry=Math.min(earliestSourceExpiry,issued.sourceExpiresAtMs);
+     wires.set(keys[i],issued.wire);
+    }
     const end=clock(await reader.readDatabaseClockUtc());
-    // Every wire was issued against the genuine shared page clock above
-    // with the existing strict lead and exact lane evidence. Conditional
-    // publication independently authenticates the complete wire set and
-    // censors elapsed lead at its own fresh database clock before signing
-    // any PRE registry. Do not discard live siblings merely because a
-    // proof already issued prospectively lost lead during completion.
-    // All returned wires must still be live; native exact-page completion
-    // retains the original strict lead contract. No late proof issuance,
-    // changed cutoff, partial wire set, or extended private retention.
+    // Every wire was signed prospectively against the genuine issuance
+    // clock and complete independent evidence above. For a conditional
+    // page, the existing publisher MUST authenticate the full exact set,
+    // then partition expired/insufficient-lead members at its newer DB
+    // clock. An already signed proof with an elapsed prediction cutoff
+    // is inert; it cannot issue a task. Do not veto live peers solely
+    // because this cutoff elapsed during proof completion.
+    // Never return any private wire past the earliest authenticated source
+    // expiry. Native/mixed pages keep their complete 900s contract.
     const conditional=permits.every(p=>p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE");
-    const completionLead=conditional?0:900000;
-    if(end<clock(at)||permits.some(p=>clock(p.selectedTNativeUtc)-horizonMs[p.horizon]<=end+completionLead))hold("PAGE_COMPLETION_CLOCK");
+    if(end<clock(at)||end>=earliestSourceExpiry||
+      (!conditional&&permits.some(p=>clock(p.selectedTNativeUtc)-horizonMs[p.horizon]<=end+900000)))
+     hold("PAGE_COMPLETION_CLOCK");
    }else{
     // Legacy single evidence reader remains available for exact individual
     // use; autonomous production supplies the independent page port.
-    for(let i=0;i<permits.length;i++)wires.set(keys[i],await one(permits[i]));
+    for(let i=0;i<permits.length;i++)wires.set(keys[i],(await one(permits[i])).wire);
    }
    return wires;
   }
