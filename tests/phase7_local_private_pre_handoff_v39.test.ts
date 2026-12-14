@@ -111,6 +111,21 @@ describe("actual protected role credential projection",()=>{
   const pub=projectP7LocalRoleEnvironment({...publisher,...pins},"publisher",endpoint.toString());
   expect(pub.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64).toBeUndefined();expect(pub.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256).toBeUndefined();
  });
+ it("UV021 W073: base roles ignore disabled optional receipt configuration without granting POST authority",()=>{
+  const stale={P6_CONDITIONAL_POST_POLICY_BASE64:"malformed",P6_CONDITIONAL_POST_POLICY_SHA256:h("stale"),
+   P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:h("stale commitment"),
+   P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64:"malformed",P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256:h("stale standalone")};
+  for(const [role,e] of [["lane",lane],["proof",proof],["publisher",publisher]] as const){
+   for(const enabled of [undefined,"0","false"]){
+    const projected=projectP7LocalRoleEnvironment({...e,...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:enabled},role,role==="publisher"?endpoint.toString():undefined);
+    for(const name of Object.keys(stale))expect(projected[name]).toBeUndefined();
+    expect(projected.P6_CONDITIONAL_POST_RECEIPTS_APPROVED).not.toBe("1");
+    expect(readP7LocalPreScope(projected).codeSha).toBe(scope.codeSha);
+   }
+  }
+  expect(()=>projectP7LocalRoleEnvironment({...lane,...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"},"lane")).toThrow();
+  expect(()=>projectP7LocalRoleEnvironment({...lane,...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0",P5_V39_PRE_DATABASE_URL:"forbidden"},"lane")).toThrow("CROSS_ROLE_LAUNCH_CREDENTIALS");
+ });
  it("does not forward other keys, tokens, or the source password to publisher",()=>{
   const l=projectP7LocalRoleEnvironment(lane,"lane"),p=projectP7LocalRoleEnvironment(proof,"proof"),w=projectP7LocalRoleEnvironment(publisher,"publisher",endpoint.toString());
   expect(l.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64).toBe("synthetic-lane-key");expect(l.P6_PRIVATE_READER_DATABASE_URL).toBeUndefined();

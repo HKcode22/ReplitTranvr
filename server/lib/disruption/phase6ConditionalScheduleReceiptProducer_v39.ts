@@ -26,11 +26,11 @@ type ActualPre=Awaited<ReturnType<typeof readP5SignedConditionalServiceReview>>;
  * but not the optional paired outcome leaves ordinary eligible PRE intact. */
 export function issueP6ConditionalPreReceiptFromActualRead(env:NodeJS.ProcessEnv,signer:KeyObject,scope:P5SignedConditionalFeatureReadScope,
  actual:ActualPre,flightInstanceId:string,permit:P5Stage14SingleFlightPrePermit):P5ConditionalScheduleWire|undefined{
- if(env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"){
-  if(env.P6_CONDITIONAL_POST_POLICY_BASE64||env.P6_CONDITIONAL_POST_POLICY_SHA256)hold("PARTIAL_COMMISSIONING");
-  return undefined;
- }
- if(scope.source.horizon!=="T-6h"||!permit.reviewedT24WitnessReceipt)return undefined;
+ // A disabled or inapplicable optional pair has no receipt or POST
+ // authority. Its stale configuration cannot veto an independently
+ // admitted base observation. Enabled applicable pairs remain strict.
+ if(scope.source.horizon!=="T-6h"||!permit.reviewedT24WitnessReceipt||
+    env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1")return undefined;
  requireP5ActualConditionalSourceReview(actual);
  const baseReviewLeadSeconds=readP5ActualConditionalReviewLeadSeconds(actual);
  if(baseReviewLeadSeconds!==scope.minimumReviewLeadSeconds)hold("ACTUAL_PRE_REVIEW_LEAD_DRIFT");

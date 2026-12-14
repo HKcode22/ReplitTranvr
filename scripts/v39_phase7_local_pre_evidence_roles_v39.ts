@@ -36,7 +36,7 @@ const common=["PATH","HOME","TMPDIR","RUNNER_TEMP","RUNNER_TRACKING_ID","GITHUB_
  "P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256","P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64",
  "P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64",
  "P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256","P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64",
- "P6_CONDITIONAL_POST_RECEIPTS_APPROVED","P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64","P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256",
+ "P6_CONDITIONAL_POST_RECEIPTS_APPROVED",
  "P6_PHASE7_PRE_PROOF_ISSUER_APPROVED","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED"];
 const conditionalPost=[...P6_CONDITIONAL_POST_COMPILER_ENV,...P6_CONDITIONAL_POST_PUBLIC_ENV,"P6_CONDITIONAL_POST_POLICY_BASE64","P6_CONDITIONAL_POST_POLICY_SHA256"];
 const daily=["P6_NONPAID_DAILY_POLICY_BASE64","P6_NONPAID_DAILY_POLICY_SHA256"];
@@ -67,14 +67,14 @@ export function projectP7LocalRoleEnvironment(e:NodeJS.ProcessEnv,role:P7LocalPr
  if(!roles.includes(role)||!e.RUNNER_TRACKING_ID||
   [e.P5_V39_PRE_DATABASE_URL,e.P5_V39_PREPARE_DATABASE_URL,e.P5_V39_T24_WITNESS_DATABASE_URL,e.P5_V39_OTHER_REST_RESERVE_DATABASE_URL,e.P5_V39_OTHER_REST_REVIEW_DATABASE_URL,e.P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL,e.P6_PRIVATE_DAY_REVIEWER_KEY_BASE64,e.P6_PRIVATE_LATER_REVIEWER_KEY_BASE64,e.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64].some(Boolean)||
   (role!=="lane"&&!!e[laneKey])||(role!=="proof"&&!!e[proofKey])||(role!=="publisher"&&!!e.P6_PRIVATE_PUBLISHER_DATABASE_URL)||(role==="lane"&&!!e.P6_PRIVATE_READER_DATABASE_URL&&!metadata))hold("CROSS_ROLE_LAUNCH_CREDENTIALS");
- // The existing compiler independently validates the separately approved
- // standalone protocol and the unchanged activation commitment. Do not
- // require a witnessed T24 delegation just to launch the PRE lane role.
- // Witnessed receipt issuance still has its own strict witness predicate.
- if(role==="lane")e=deriveP6ConditionalPostEnvironment(e,true);
+ // Base PRE does not compile a disabled optional outcome policy.
+ // Never forward dormant receipt policy bytes/pins to a base-only role.
+ // Enabled receipt production retains the exact compiler and commitment.
+ const optionalPost=e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1";
+ if(role==="lane"&&optionalPost)e=deriveP6ConditionalPostEnvironment(e,true);
  const out:NodeJS.ProcessEnv={};
  const laneMetadata=metadata?["P6_CONDITIONAL_LATER_METADATA_READ_ENABLED","P6_PRIVATE_READER_DATABASE_URL","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED","P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN"]:[];
- for(const name of [...common,...roleOnly[role],...laneMetadata,...(role==="lane"?conditionalPost:[]),...(role==="proof"?["P6_CONDITIONAL_LATER_METADATA_READ_ENABLED"]:[]),...(role==="publisher"?[]:instructionPins)])if(e[name]!==undefined)out[name]=e[name];
+ for(const name of [...common,...roleOnly[role],...laneMetadata,...(role==="lane"&&optionalPost?conditionalPost:[]),...(optionalPost?["P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64","P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256"]:[]),...(role==="proof"?["P6_CONDITIONAL_LATER_METADATA_READ_ENABLED"]:[]),...(role==="publisher"?[]:instructionPins)])if(e[name]!==undefined)out[name]=e[name];
  if(role==="publisher"){
   // The publisher never receives a live SOURCE password, even in its
   // launch step. Endpoint-only pointer was made by the lane step after
@@ -163,8 +163,7 @@ async function serve(role:P7LocalPreRole){
  let clean:()=>Promise<unknown>=async()=>{};
  let handler:Parameters<typeof listenP7LocalPreRole>[0]["handler"];
  const instructionContext=new AsyncLocalStorage<unknown>();
- const standalone=readP7StandaloneT6CustodyTrust(e);
- if(standalone&&e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1")hold("STANDALONE_UNAPPROVED_SCOPE");
+ const standalone=e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"?readP7StandaloneT6CustodyTrust(e):undefined;
  function standaloneAuthority(){
   if(!standalone)return hold("STANDALONE_POLICY_NOT_COMMISSIONED");
   const x=readP7ConditionalInstructionRolePolicy(e),p=readP6StandaloneT6SchedulePolicy(standalone.policyBytes,standalone.expectedPolicySha256);

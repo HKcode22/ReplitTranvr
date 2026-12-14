@@ -828,6 +828,21 @@ it("retains eligible base T6 review without optional paired POST authority when 
  expect(page.privateDecisions[0]).toMatchObject({status:"CONDITIONAL_T6_UNAVAILABLE_OR_AMBIGUOUS",reason:"T6_CLOCK_RETENTION_OR_WATERMARK"});
 });
 
+it("UV021 W073: disabled or inapplicable optional POST configuration cannot veto base PRE",async()=>{
+ const f=await fixture(),stale={...f.env,P6_CONDITIONAL_POST_POLICY_BASE64:"stale",P6_CONDITIONAL_POST_POLICY_SHA256:H("stale")};
+ for(const enabled of [undefined,"0","false"]){
+  expect(issueP6ConditionalPreReceiptFromActualRead({...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:enabled},f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toBeUndefined();
+ }
+ // Non-witnessed base PRE has no witnessed optional pair even when
+ // that separate feature is enabled but its config is malformed.
+ expect(issueP6ConditionalPreReceiptFromActualRead(stale,f.keys.privateKey,f.scope,f.actual,f.flight,{...f.permit,reviewedT24WitnessReceipt:undefined})).toBeUndefined();
+ // An applicable enabled pair still fails closed; valid configuration
+ // still issues the genuine independently signed wire.
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(stale,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toThrow();
+ expect(issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toEqual(f.wire);
+ expect(f.state.insertAttempts).toBe(0);
+});
+
 it("F026/F042 W064/H064 W068/H068: optional witnessed pairing date/lifetime cannot discard independently valid base PRE",async()=>{
  const f=await fixture();
  expect(f.actual.memberReview.stage14MatchedMembershipCount).toBe(1);
