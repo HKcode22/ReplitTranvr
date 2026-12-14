@@ -200,3 +200,26 @@ test("S004/S009 current SOURCE and POST pre-install gates share runtime policy i
   }
  }
 });
+
+
+test("independent relay grouped wake does not inherit an unconsumed rolling artifact requirement",()=>{
+ const j=jobs(source),group="RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE",independent="INDEPENDENT_WAKE_NO_ROLLING_CONSUMER";
+ assert.match(source,/parent_child_custody:\n[\s\S]*?default: REQUIRED_IF_ROLLING_ENABLED\n[\s\S]*?- INDEPENDENT_WAKE_NO_ROLLING_CONSUMER/);
+ for(const [name,lane] of [["separately-authorized-stored-source-children","SOURCE"],["separately-authorized-current-private-post-children","POST"]]){
+  const text=j[name],expression=text.match(/P6_PARENT_CHILD_CUSTODY_REQUIRED: (.+)/)?.[1];
+  assert(expression?.startsWith("${{")&&expression.endsWith("}}"));
+  const project=(event,confirm,custody,enabled="1")=>runInNewContext(expression.slice(3,-2).trim(),{
+   github:{event_name:event},vars:{P6_ROLLING_CONTROLLER_ENABLED:enabled},inputs:{confirm,parent_child_custody:custody}
+  },{timeout:1000});
+  // Omission preserves all old rolling callers and their strict custody.
+  for(const mode of [undefined,"","REQUIRED_IF_ROLLING_ENABLED","UNRECOGNIZED"])assert.equal(project("workflow_dispatch",group,mode),"1");
+  assert.equal(project("workflow_dispatch",group,independent),"0");
+  assert.equal(project("schedule","",independent),"0");
+  assert.equal(project("workflow_dispatch","RUN_CURRENT_SIGNED_"+lane+"_PARENT",undefined),"0");
+  assert.equal(project("workflow_dispatch",group,undefined,"0"),"0");
+  const admission=text.split("\n").find(x=>x.startsWith("    if:"));
+  assert(!admission.includes("parent_child_custody")); // no route admission change
+  assert.match(text,new RegExp("Preserve exact "+lane+" child ACK custody \\(no provider content\\)[\\s\\S]*?if: .*P6_PARENT_CHILD_CUSTODY_REQUIRED == '1'[\\s\\S]*?uses: actions/upload-artifact@v4[\\s\\S]*?if-no-files-found: error"));
+  assert(!text.includes("continue-on-error: true")); // no masking mandatory failure
+ }
+});

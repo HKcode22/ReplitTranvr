@@ -11,6 +11,14 @@ on:
         description: 'Exact read-only confirmation or RUN_CURRENT_SIGNED_SOURCE_PARENT / RUN_CURRENT_SIGNED_POST_PARENT / PUBLISH_CURRENT_SIGNED_POST_WINDOWS_NO_PROVIDER / RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE (separate release required)'
         required: true
         type: string
+      parent_child_custody:
+        description: 'Operational ACK artifact routing only; no paid, scientific, or replay authority. Existing rolling controller keeps its default.'
+        required: false
+        type: choice
+        default: REQUIRED_IF_ROLLING_ENABLED
+        options:
+          - REQUIRED_IF_ROLLING_ENABLED
+          - INDEPENDENT_WAKE_NO_ROLLING_CONSUMER
   pull_request:
     branches: [main]
     paths:
@@ -1019,7 +1027,7 @@ jobs:
       V39_P5_SOURCE_BATCH_REGISTRY_SHA256: ''
       P6_PRIVATE_STORED_SOURCE_DISPATCH_ENTRYPOINT: '1'
       P6_CURRENT_PARENT_DISPATCH_CONFIRM: ${{ github.event_name == 'workflow_dispatch' && 'RUN_CURRENT_SIGNED_SOURCE_PARENT' || '' }}
-      P6_PARENT_CHILD_CUSTODY_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm == 'RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE' && vars.P6_ROLLING_CONTROLLER_ENABLED == '1' && '1' || '0' }}
+      P6_PARENT_CHILD_CUSTODY_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm == 'RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE' && vars.P6_ROLLING_CONTROLLER_ENABLED == '1' && inputs.parent_child_custody != 'INDEPENDENT_WAKE_NO_ROLLING_CONSUMER' && '1' || '0' }}
       P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED: ${{ vars.P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED }}
       P6_PRIVATE_SOURCE_REVIEW_MODE: ${{ vars.P6_PRIVATE_SOURCE_REVIEW_MODE }}
       P5_AUTO_SOURCE_DISPATCH_ENABLED: ${{ vars.P5_AUTO_SOURCE_DISPATCH_ENABLED }}
@@ -1133,7 +1141,7 @@ jobs:
       P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
       P6_PRIVATE_POST_PARENT_ENTRYPOINT: '1'
       P6_CURRENT_PARENT_DISPATCH_CONFIRM: ${{ github.event_name == 'workflow_dispatch' && 'RUN_CURRENT_SIGNED_POST_PARENT' || '' }}
-      P6_PARENT_CHILD_CUSTODY_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm == 'RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE' && vars.P6_ROLLING_CONTROLLER_ENABLED == '1' && '1' || '0' }}
+      P6_PARENT_CHILD_CUSTODY_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm == 'RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE' && vars.P6_ROLLING_CONTROLLER_ENABLED == '1' && inputs.parent_child_custody != 'INDEPENDENT_WAKE_NO_ROLLING_CONSUMER' && '1' || '0' }}
       P6_PRIVATE_POST_PARENT_ENABLED: ${{ vars.P6_PRIVATE_POST_PARENT_ENABLED }}
       P5_POST_AUTO_DISPATCH_ENABLED: ${{ vars.P5_POST_AUTO_DISPATCH_ENABLED }}
       GITHUB_TOKEN: ${{ github.token }}
