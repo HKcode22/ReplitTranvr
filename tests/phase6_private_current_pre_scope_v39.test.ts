@@ -420,8 +420,7 @@ describe("independent nonpaid current later PRE — original authenticated conte
 // roster transport, restricted SQL response and writer/proof I/O are
 // synthetic. No production source, real database commit or science claim.
 describe("UV020 incident regression: mixed live, expired and distant PRE peers",()=>{
- it.each(["verified","missing-derived","wrong-original","unknown-ack","late-commit","invalid-commit-clock","regressed-readback","created-after-commit","excluded-claim","no-live"] as const)
- ("actual current PRE path: %s",async mode=>{
+ it.each(["verified","missing-derived","wrong-original","unknown-ack","late-commit","invalid-commit-clock","regressed-readback","created-after-commit","excluded-claim","no-live"] as const)("actual current PRE path: %s",async mode=>{
   const e=env(),at="2030-01-01T00:00:00.000Z",qid="c23e4567-e89b-42d3-a456-426614174013",owner="ci-current-later-1";
   const cut="2030-01-01T00:02:00.000Z",native="2030-01-01T06:02:00.000Z";
   const mk=(key:string,horizon:string,selected:string):P5CdVerifiedTaskPacket=>({
