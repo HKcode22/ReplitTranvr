@@ -682,6 +682,55 @@ try{
    // Recover only the rolled-back read transaction, not any mutation.
    assert.equal((await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,request)).locksReleased,true);
    assert.deepEqual(await counts(),before);
+   // Exercise the optional dependency census against actual V0079/V0083/
+   // V0087 relations, not a SQL mock. All migrations and fixtures below
+   // are local disposable test data; none grants a production actor.
+   for(const migration of [
+    "V0082__phase5_seven_rest_categories_exposed_partition_hold_v39.sql",
+    "V0083__phase5_nonfids_five_category_physical_rest_reservation_v39.sql",
+    "V0087__phase5_cd_durable_per_flight_horizon_queue_v39.sql"
+   ])await dbOwner.query(readFileSync("migrations/staged/"+migration,"utf8"));
+   const emptyConsumers={sourceWindowsAfterClosure:0,targetNonterminalPre:0,
+    unattributedNonterminalPre:0,targetQuarantinedPre:0,unattributedQuarantinedPre:0,
+    studyOutcomeWindowsAfterClosure:0,postDayAttributionVerifiedHere:false,
+    externalJobDrainVerifiedHere:false};
+   const censusRequest={...request,includeConsumerCensus:true};
+   assert.deepEqual((await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest)).databaseConsumerCensus,emptyConsumers);
+   // A genuine V0087 READY task without a matching original is unresolved,
+   // not proof that this day has drained. Its prospective times obey the
+   // real immutable registration trigger.
+   await dbOwner.query(
+    "INSERT INTO clean.phase5_cd_pre_task_v39 (manifest_sha256,flight_instance_id,horizon,selected_native_t_utc,prediction_cutoff_utc,packet_sha256,source_population_query_id,source_response_sha256,reviewed_source_rights_sha256,source_expires_at_utc) "+
+    "VALUES($1,'ci-retirement-unattributed','T-6h',$2::timestamptz+interval '6 hours',$2::timestamptz,$3,'ci-unknown-source',$4,$5,$2::timestamptz+interval '1 hour')",
+    [manifest,new Date(Date.parse(access)+600000).toISOString(),six("2"),six("3"),rights]);
+   // UTC charge day is derived from the synthetic future dispatch date,
+   // rather than the day of the test runner (including around midnight).
+   const chargeDay=new Date(Date.parse(access)+86400000).toISOString().slice(0,10);
+   await dbOwner.query("INSERT INTO clean.phase5_fids_cycle_budget_v39(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,protected_api_floor_units) VALUES($1,1000,100,0)",[manifest]);
+   await dbOwner.query("INSERT INTO clean.phase5_fids_seven_rest_release_v39(manifest_sha256,reviewed_source_request_grid_sha256,reviewed_provider_range_sha256,verified_provider_max_range_minutes,reviewed_category_budget_sha256) VALUES($1,$2,$3,360,$4)",[manifest,six("4"),six("5"),six("6")]);
+   await dbOwner.query("INSERT INTO clean.phase5_fids_day_budget_v39(manifest_sha256,run_day_index,budget_day_utc,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units) VALUES($1,$2,$3::date,$4,$5,$6,$7,100,0)",[manifest,advanceDay,chargeDay,calendar,release,six("7"),six("8")]);
+   const dispatch=chargeDay+"T01:00:00.000Z",latest=chargeDay+"T01:02:00.000Z",cutoff=chargeDay+"T01:05:00.000Z";
+   await dbOwner.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc) VALUES($1,$2,$3,'ci-retirement-source','HUB','T-6h','TEST',$4,$5,$6,$7,'123456789',$8::timestamptz,$8::timestamptz+interval '12 hours','07:00','13:00','UTC','ci','ci',$9::timestamptz,$10::date,$11::timestamptz,$12::timestamptz)",
+    [six("a"),manifest,advanceDay,six("8"),release,rights,six("9"),dispatch,dispatch,chargeDay,latest,cutoff]);
+   await dbOwner.query("INSERT INTO clean.phase5_other_rest_reviewed_call_v39(request_sha256,manifest_sha256,rest_category,planned_charge_day_utc,earliest_dispatch_utc,hard_latest_dispatch_utc,github_run_id,rights_review_sha256,provider_price_sha256,reviewed_request_context_sha256,reviewed_category_budget_sha256,api_units_per_get) VALUES($1,$2,'OUTCOME_REST_UNIT_BUDGET',$3::date,$4::timestamptz,$5::timestamptz,'123456789',$6,$7,$8,$9,2)",
+    [six("b"),manifest,chargeDay,dispatch,latest,rights,six("c"),six("d"),six("6")]);
+   const actual=await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest);
+   assert.deepEqual(actual.databaseConsumerCensus,{...emptyConsumers,sourceWindowsAfterClosure:1,unattributedNonterminalPre:1,studyOutcomeWindowsAfterClosure:1});
+   assert.equal(actual.actualLockedDependencyClosureVerifiedHere,false);
+   assert.equal(actual.physicalDeletionAuthorizedHere,false);
+   assert.deepEqual(await counts(),before);
+   // The existing SHARE NOWAIT census must hold immediately when an actual
+   // queue writer owns a conflicting table lock, and release its own locks.
+   const blocker=new pg.Client({connectionString:owner});
+   await blocker.connect();
+   try{
+    await blocker.query("BEGIN");
+    await blocker.query("LOCK TABLE clean.phase5_cd_pre_task_v39 IN ROW EXCLUSIVE MODE");
+    await assert.rejects(reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest),{code:"55P03"});
+   }finally{await blocker.query("ROLLBACK");await blocker.end();}
+   assert.deepEqual((await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest)).databaseConsumerCensus,actual.databaseConsumerCensus);
+   assert.deepEqual(await counts(),before);
+   console.log("P6_I254_T251_REAL_PG16_CROSS_LANE_DEPENDENCY_CENSUS_NO_DELETE_PASS");
    console.log("P6_I254_T251_REAL_PG16_LOCKED_METADATA_REVIEW_NO_DELETE_PASS");
   }
   const free=(await dbOwner.query("SELECT d FROM generate_series(5,30) d WHERE NOT EXISTS(SELECT 1 FROM phase6_private.signed_run_day_epoch_claim_v39 c WHERE c.run_day_index=d) AND NOT EXISTS(SELECT 1 FROM phase6_private.frozen_native_packet_v39 q WHERE q.run_day_index=d) ORDER BY d LIMIT 1")).rows[0]?.d;
