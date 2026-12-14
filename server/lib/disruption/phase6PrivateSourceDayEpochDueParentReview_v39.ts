@@ -163,7 +163,8 @@ export function reviewP6PrivateDaySourceDueParentNoDispatch({
  const seenSourceQueries=new Set<string>();
  const dueCandidates:ReviewedPrivateSourceIntent[]=[];
  let sourceRegistryCount=0,notInQueueWindow=0,alreadyDispatched=0,
-     deferredDue=0,missedOrStopped=0,notYetDue=0,activeDue=0;
+     deferredDue=0,missedOrStopped=0,notYetDue=0,activeDue=0,
+     elapsedSourceRoutesCensored=0,futureSourceRoutesCensored=0;
  for(const day of days){
   const s=day?.redactedSummary;
   if(!s||s.schema!==
@@ -185,6 +186,7 @@ export function reviewP6PrivateDaySourceDueParentNoDispatch({
      Math.abs(time(s.observedRealPgClockUtc)-now)>120000)
    hold("NOT_ONE_VERIFIED_SIGNED_DAY_OR_FRESH_DB_CLOCK");
   usedDays.add(s.runDayIndex);
+  const reviewedAt=time(s.observedRealPgClockUtc);
   const sources=day.privateRoutingCandidates.filter(x=>x.lane==="SOURCE");
   if(sources.length>4)hold("UNBOUNDED_SIGNED_SOURCE_SHARDS");
   for(const route of sources){
@@ -199,10 +201,18 @@ export function reviewP6PrivateDaySourceDueParentNoDispatch({
       route.boundSourceRegistrySha256!==null||
       route.newPaidDispatchAuthorizedHere!==false||
       route.privateBytesOnlyFromRestrictedReader!==true||
-      route.independentlyAuthenticatedGHHistoryRequired!==true||
-      now<time(route.notBeforeUtc)||
-      now>=time(route.hardLatestUtc))
+      route.independentlyAuthenticatedGHHistoryRequired!==true)
     hold("NOT_UNIQUE_GENUINELY_DUE_SIGNED_SOURCE_ROUTE");
+   const routeStart=time(route.notBeforeUtc),routeEnd=time(route.hardLatestUtc);
+   // The signed route was selected at its authenticated registry clock.
+   // A separate queue observation can straddle a route boundary within
+   // the existing 120s freshness bound. That is local ineligibility, not
+   // corruption of every other independently signed SOURCE route.
+   if(routeStart>=routeEnd||reviewedAt<routeStart||reviewedAt>=routeEnd)
+    hold("NOT_UNIQUE_GENUINELY_DUE_SIGNED_SOURCE_ROUTE");
+   const elapsed=now>=routeEnd,future=now<routeStart;
+   if(elapsed)elapsedSourceRoutesCensored++;
+   if(future)futureSourceRoutesCensored++;
    usedRegistries.add(route.signedFrozenPath);
    let raw:Buffer=Buffer.alloc(0);
    try{raw=day.getFrozen(route.signedFrozenPath);}
@@ -230,10 +240,13 @@ export function reviewP6PrivateDaySourceDueParentNoDispatch({
      hold("DUPLICATE_SIGNED_SOURCE_QUERY_OR_PACKET_PATH");
     seenFiles.add(entry.filePath);
     seenSourceQueries.add(entry.expectedQueryDigestSha256);
+    // Preserve exact registry bytes, duplicate detection and cross-day
+    // identity checks, but never admit a route outside either DB clock.
     const row=queue.get(entry.expectedQueryDigestSha256);
     if(!row){notInQueueWindow++;continue;}
     if(row.runDayIndex!==s.runDayIndex)
      hold("SIGNED_DAY_VERSUS_REAL_SOURCE_QUEUE_DRIFT");
+    if(elapsed||future){if(elapsed)missedOrStopped++;else notYetDue++;continue;}
     if(row.status==="MISSED_DISPATCH_CUTOFF_NO_BACKFILL"||
        row.status==="TOO_LATE_FOR_SAFE_SCHEDULED_DISPATCH"||
        row.status==="ALREADY_STOPPED_NO_DISPATCH"){
@@ -299,6 +312,7 @@ export function reviewP6PrivateDaySourceDueParentNoDispatch({
   reviewedMainSha:expectedMainSha,
   studyDayCount:usedDays.size,
   sourceRegistryCount,
+  elapsedSourceRoutesCensored,futureSourceRoutesCensored,
   observedActualSourceQueueQueries:queue.size,
   signedQueriesNotVisibleInBoundedQueueWindow:notInQueueWindow,
   alreadySubmittedGitHubChildren:deferChildHistoryToDispatcher?null:alreadyDispatched,

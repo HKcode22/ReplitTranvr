@@ -219,6 +219,28 @@ describe("Phase5 original SOURCE parent: signed day epoch and actual DB due meta
   expect(()=>reviewP6PrivateDaySourceDueParentNoDispatch(f.input())).
    toThrow(/INVALID_PREVIOUS_SOURCE_CHILD_ID/);
  });
+ it("W063/W070/W074: route expires between authenticated day and queue clocks without losing live peer SOURCE work",()=>{
+  const f=fixture();
+  f.days[0].d.redactedSummary.observedRealPgClockUtc="2026-11-14T05:59:30.000Z";
+  f.days[0].route.hardLatestUtc=now;
+  const r=reviewP6PrivateDaySourceDueParentNoDispatch({...f.input(),storedCapacityProfile:true});
+  expect(r.redactedSummary).toMatchObject({elapsedSourceRoutesCensored:1,futureSourceRoutesCensored:0,candidateCount:2,eligibleDueDayCount:1,phase6PaidGo:false,githubDispatches:0});
+  expect((r as any).privateChildProposals.map((p:any)=>p.queryDigestSha256).sort()).toEqual([f.secrets.q4,f.secrets.q5].sort());
+  // An alleged signed route already elapsed at its own reader clock
+  // is not ordinary peer censoring.
+  f.days[0].d.redactedSummary.observedRealPgClockUtc=now;
+  expect(()=>reviewP6PrivateDaySourceDueParentNoDispatch(f.input())).toThrow("NOT_UNIQUE_GENUINELY_DUE_SIGNED_SOURCE_ROUTE");
+ });
+ it("W063/W070: a route not yet due at the queue clock cannot admit or obstruct a live peer",()=>{
+  const f=fixture();
+  f.days[0].d.redactedSummary.observedRealPgClockUtc="2026-11-14T06:00:30.000Z";
+  f.days[0].route.notBeforeUtc="2026-11-14T06:00:15.000Z";
+  const r=reviewP6PrivateDaySourceDueParentNoDispatch({...f.input(),storedCapacityProfile:true});
+  expect(r.redactedSummary).toMatchObject({elapsedSourceRoutesCensored:0,futureSourceRoutesCensored:1,candidateCount:2,eligibleDueDayCount:1,phase6PaidGo:false});
+  expect((r as any).privateChildProposals.every((p:any)=>p.runDayIndex===2)).toBe(true);
+  f.days[0].registry.fill(84);
+  expect(()=>reviewP6PrivateDaySourceDueParentNoDispatch(f.input())).toThrow("UNSIGNED_OR_CHANGED_PRIVATE_SOURCE_REGISTRY_BYTES");
+ });
  it("rejects cross-day signed route and duplicate query digest across day registries",()=>{
   const f=fixture();
   f.days[1].route.runDayIndex=1;
