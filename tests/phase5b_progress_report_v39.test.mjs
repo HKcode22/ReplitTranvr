@@ -840,8 +840,9 @@ test('T216 all F/S ID and operational-science separation from canonical source',
  const c=buildFullFsEngineeringCensus(matrix,s),md=renderFullFsEngineeringCensusMarkdown(c);
  // F062 is the evidenced queued-maintenance snapshot incident. Keep the
  // explicitly reviewed census and risk partition, including the new open F.
- assert.deepEqual(c.counts,{failureFamilies:62,closed:24,notClosed:38,operationalOpen:14,scientificDeferred:24,simplificationFamilies:38});
+ assert.deepEqual(c.counts,{failureFamilies:62,closed:24,notClosed:38,operationalOpen:14,scientificDeferred:24,simplificationFamilies:40});
  assert.deepEqual(c.operationalOpenIds,['F007','F008','F011','F015','F016','F021','F023','F034','F036','F037','F041','F048','F054','F062']);
+ for(const id of ['S039','S040'])assert.match(c.simplifications.find(x=>x.id===id).recordedStatus,/^ENG_OPEN/);
  assert.equal(c.productionAdoptionVerified,false);assert.equal(c.scientificAcceptanceVerified,false);
  assert.equal(c.providerCalls,0);assert.equal(c.databaseReads,0);assert.equal(c.githubMutations,0);
  for(const f of c.failures)assert.ok(md.includes('| '+f.id+' |'),f.id);
@@ -851,10 +852,10 @@ test('T216 all F/S ID and operational-science separation from canonical source',
 test('T216 missing/duplicate/drifted S and invented F closure refuse',()=>{
  const s=readFileSync(new URL('../data-collection/phase5b/SIMPLIFICATION_REGISTER.md',import.meta.url),'utf8');
  const row=s.split('\n').find(x=>/^\|\s*S019\s*\|/.test(x));assert.ok(row);
- const last=s.split('\n').find(x=>/^\|\s*S038\s*\|/.test(x));assert.ok(last);
- const end='<!-- S_SERIES_LAST_ID=S038 -->';
+ const last=s.split('\n').find(x=>/^\|\s*S040\s*\|/.test(x));assert.ok(last);
+ const end='<!-- S_SERIES_LAST_ID=S040 -->';
  for(const changed of [s.replace(last+'\n',''),s.replace(end+'\n',''),s.replace(end,end+'\n'+end),
-  s.replace(end,'<!-- S_SERIES_LAST_ID=S037 -->'),s.slice(0,s.indexOf(last)),
+  s.replace(end,'<!-- S_SERIES_LAST_ID=S039 -->'),s.slice(0,s.indexOf(last)),
   s.replace(row+'\n',''),s.replace(row,row+'\n'+row),
   s.replace(row,row.replace('| S019 |','| S020 |')),
   s.replace(row,row.replace(/ENG_CLOSED/,'NOT_A_STATUS'))])
