@@ -214,5 +214,12 @@ export function openP7ActualPreLaneEvidenceAuthority(env:NodeJS.ProcessEnv,signe
   const actual=await readP7ReviewedTierSelectedFeaturesPage(pool,permits,a.externalContentUseReviewSha256,conditionalScope);
   const config={env,signer,termsReviewSha256:a.policy.profile.termsReviewSha256,dispositions:a.policy.dispositions,referencePolicy};
   return permits.map((p,i)=>signP7ActualPreLaneReceipt(config,p,actual[i],weather[i]));
- },preflight:async()=>{const at=await readP7RestrictedSourceClock(pool);await metadataPreflight();return at;},close:()=>Promise.allSettled([underlying.end(),...(metadata?[metadata.end()]:[])])};
+ },
+ // Keep the full role/metadata readiness check at startup. Instruction
+ // verification needs a fresh restricted SOURCE clock, not a second
+ // unrelated metadata transaction. Actual later-witness reads independently
+ // authenticate their own metadata actor, custody, clock and exact members.
+ readSourceClock:()=>readP7RestrictedSourceClock(pool),
+ preflight:async()=>{const at=await readP7RestrictedSourceClock(pool);await metadataPreflight();return at;},
+ close:()=>Promise.allSettled([underlying.end(),...(metadata?[metadata.end()]:[])])};
 }

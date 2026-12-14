@@ -233,6 +233,27 @@ it("T064 separate later review socket accepts exact subset or explicit no-review
  }finally{await server.close();rmSync(dir,{recursive:true,force:true});}
 });
 
+it("UV021 W064/W076: lane request clock does not repeat unrelated metadata readiness; actual custody and startup checks remain",()=>{
+ const authority=readFileSync("server/lib/disruption/phase7ExactPreLaneEvidenceAuthority_v39.ts","utf8");
+ const launcher=readFileSync("scripts/v39_phase7_local_pre_evidence_roles_v39.ts","utf8");
+ const witness=readFileSync("server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39.ts","utf8");
+ const transport=readFileSync("server/lib/disruption/phase6PrivateT24WitnessReceiptTransport_v39.mjs","utf8");
+ const lane=launcher.slice(launcher.indexOf("if(role===\"lane\"){\n   const a=openP7ActualPreLaneEvidenceAuthority"),launcher.indexOf("}else if(role===\"proof\"){\n   const archive="));
+ expect(lane).toContain("readClock=a.readSourceClock;await a.preflight();");
+ expect(lane).not.toContain("readClock=a.preflight");
+ expect(lane).toContain("observedDbClockUtc:await readClock()");
+ expect(lane).toContain("a.issueConditionalLaterReview(");
+ expect(lane).toContain("a.issueConditionalT24Review(");
+ expect(authority).toContain("readSourceClock:()=>readP7RestrictedSourceClock(pool)");
+ expect(authority).toContain("preflight:async()=>{const at=await readP7RestrictedSourceClock(pool);await metadataPreflight();return at;}");
+ expect(authority).toContain("await assertP6ConditionalT24MetadataReader(c,meta.login)");
+ expect(authority).toContain("const result=await issueP5ConditionalLaterSignedReviewPage(pool,{connect:metaConnect},scope,ids,");
+ expect(witness).toContain("now=utc(await assertP6ConditionalT24MetadataReader(c,conditionalMetadataReaderLogin));");
+ expect(witness).toContain("readP6T24WitnessCustodyBatch({client:custody.readerClient,scope:custody.scope");
+ const batch=transport.slice(transport.indexOf("export async function readP6T24WitnessCustodyBatch"));
+ expect(batch).toContain("await readP6DayEpochRestrictedReaderClock(client,scope.expectedSessionLogin)");
+});
+
 it("T083 SOURCE local actor cleanup requires successful dependency installation, retains paid admission interlock",()=>{
  const y=readFileSync(".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","utf8");
  const s=y.slice(y.indexOf("  exact-private-source-existing-one-get-child:"));

@@ -185,7 +185,10 @@ async function serve(role:P7LocalPreRole){
  }};
  try{
   if(role==="lane"){
-   const a=openP7ActualPreLaneEvidenceAuthority(e,key(e[laneKey]),undefined,conditionalScope);clean=a.close;readClock=a.preflight;await a.preflight();
+   const a=openP7ActualPreLaneEvidenceAuthority(e,key(e[laneKey]),undefined,conditionalScope);clean=a.close;
+   // The SOURCE instruction clock is independent of optional T24 metadata
+   // readiness. Startup still verifies both roles before paid collection.
+   readClock=a.readSourceClock;await a.preflight();
    handler=async q=>{
     if(q.op==="issue_standalone_pre"){
      const v=q.standalone;
