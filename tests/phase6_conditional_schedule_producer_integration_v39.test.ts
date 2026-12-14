@@ -15,7 +15,7 @@ import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGro
 import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
+import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,verifyP5DetachedFuturePostOriginalBeforeCommit,verifyP5DetachedFuturePostOriginalAfterCommit,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -397,6 +397,38 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   expect(reservation).toMatchObject({reservationSha256:expectedToken,physicalPaidAttemptReserved:true,providerResponseSucceeded:false,providerOriginalCommitted:false,phase6PaidGoGrantedByThisCode:false});
   const calls=reservedDb.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"));
   expect(calls).toHaveLength(1);expect(calls[0].params).toEqual([route.manifestSha256,route.requestSha256,input.githubRunId,reviewed.reviewedSourceRightsSha256,reviewed.reviewedProviderPriceSha256,expectedToken,inserts[0].params?.[8],reviewed.reviewedCategoryBudgetSha256,t("13:55"),t("13:59")]);
+  // Existing raw custody contract is now reachable from the actual
+  // committed detached reservation, with no PRE bytes or synthetic flight.
+  const popId="12345678-1234-1234-1234-123456789abc",response=H("detached-new-response");
+  const raw={phase5PostReservationSha256:expectedToken,phase5PostPurpose:"FUTURE_POST_SOURCE_OBSERVATION_NOT_AN_ACTUAL_PHYSICAL_LABEL",
+   originalDecodedEntityBodyPreserved:true,originalDecodedEntityBodyEvidence:{bodySha256:H("detached-post-body"),representation:"FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE"}};
+  const q={rawPayload:raw,sourceAirportIcao:route.airportIcao,queryDirection:"Departure",serviceWindowStartUtc:new Date(route.plannedSourceFromUtc),
+   serviceWindowEndUtc:new Date(route.plannedSourceToUtc),fromLocal:route.fromLocal,toLocal:route.toLocal,airportIanaTimezone:route.airportIanaTimezone,
+   openapiSha256:route.reviewedProviderContractSha256,populationQueryId:popId,responseHash:response,fidsRetrievalUtc:new Date(t("13:57"))} as any;
+  const rows=[{batchId:expectedToken,populationQueryId:popId,responseHash:response}] as any;
+  const facts={durableAvailableAt:new Date(t("13:58")),normalizedInsertedRows:1};
+  const noSql={query:async()=>{throw Error("unexpected SQL")}} as any;
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,q,rows,facts)).resolves.toBeUndefined();
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,{...reservation},q,rows,facts)).rejects.toThrow("DETACHED_COMMITTED_RESERVATION_REQUIRED");
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,{...q,fromLocal:"2035-11-25T00:00"},rows,facts)).rejects.toThrow("UNBOUND_OR_PARTIAL");
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,{...q,fidsRetrievalUtc:new Date(t("13:54"))},rows,facts)).rejects.toThrow("RESERVED_AFTER_ORIGINAL");
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,q,rows,{...facts,normalizedInsertedRows:0})).rejects.toThrow("UNBOUND_OR_PARTIAL");
+  await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,q,rows,{...facts,durableAvailableAt:new Date(t("15:00"))})).rejects.toThrow("DETACHED_ORIGINAL_ROUTE_RETENTION");
+  const custodyRead=(missing=false)=>{
+   const sqls:{sql:string;args:unknown[]}[]=[];
+   const pool={connect:async()=>({query:async(sql:string,args:unknown[])=>{
+    sqls.push({sql,args});
+    return {rowCount:missing?0:1,rows:missing?[]:[{id:popId,response_hash:response,source_airport_icao:route.airportIcao,raw_payload:raw,members:1}]};
+   },release:()=>{}})} as unknown as Pick<Pool,"connect">;
+   return {pool,sqls};
+  };
+  const postDb=custodyRead();
+  await expect(verifyP5DetachedFuturePostOriginalAfterCommit(postDb.pool,reservation,popId,response,1)).resolves.toMatchObject({
+   status:"FUTURE_POST_ORIGINAL_COMMITTED_NOT_ACTUAL_FLIGHT_OUTCOME",reservationSha256:expectedToken,normalizedMembers:1,actualPhysicalDepartureCertified:false,phase6ModelLabelApproved:false});
+  expect(postDb.sqls[0].sql).toContain("clock_timestamp() < $3::timestamptz");
+  expect(postDb.sqls[0].args).toEqual([popId,expectedToken,r.routeRetentionNotAfterUtc]);
+  await expect(verifyP5DetachedFuturePostOriginalAfterCommit(custodyRead(true).pool,reservation,popId,response,1)).rejects.toThrow("POST_COMMIT_FIDS_ORIGINAL_OR_MEMBERS_NOT_DURABLE");
+  await expect(verifyP5DetachedFuturePostOriginalAfterCommit(postDb.pool,{...reservation},popId,response,1)).rejects.toThrow("DETACHED_COMMITTED_RESERVATION_REQUIRED");
   await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(reservedDb.pool,input)).rejects.toThrow("DUPLICATE_PHYSICAL_GET_NEVER_RETRY");
   for(const scenario of [
    {clock:t("13:56"),value:{...input,wire:{...wire,signatureBase64:Buffer.alloc(64).toString("base64")}},error:"DETACHED_REVIEW_SIGNATURE"},
