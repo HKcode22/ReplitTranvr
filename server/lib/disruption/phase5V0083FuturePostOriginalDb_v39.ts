@@ -279,6 +279,21 @@ function requireDetachedCustody(receipt:P5ActualV0083PostReserved){
 const nativeCaptureCustody=new WeakMap<P5ActualV0083PostReserved,Readonly<{scope:P5PhysicalCustodyScope;frame:P5PhysicalCustodyFrame}>>();
 const physicalCaptureStarted=new WeakSet<P5ActualV0083PostReserved>();
 
+// Same restricted SOURCE clock before staging and at the irreversible
+// provider boundary; no original PRE or member lookup.
+async function readP5DetachedSourceClock(source:Pick<Pool,"connect">){
+ return readP5ActualPostPre(source,false,async c=>{
+  const x=await c.query("SELECT current_user role,session_user login,current_database() db,"+
+   "current_setting('transaction_read_only') ro,current_setting('server_version_num')::int version,"+
+   "pg_is_in_recovery() replica,clock_timestamp() now"),r=x.rows[0];
+  if(x.rowCount!==1||r?.role!=="phase5_fids_source_prod_20261107"||
+     r.login!=="phase5_p5_source_login_20261108"||r.db!=="neondb"||r.ro!=="on"||
+     !Number.isInteger(Number(r.version))||Number(r.version)<160000||Number(r.version)>=170000||r.replica!==false)
+   fail("DETACHED_DISPATCH_RESTRICTED_CLOCK_REQUIRED");
+  return sqlClock(r.now);
+ });
+}
+
 /** The actual existing physical POST execution path, shared by the legacy
  * owner and an independently reviewed detached reservation. The only
  * entry capability is this process's positively acknowledged immutable
@@ -322,18 +337,11 @@ export async function captureP5ReservedFuturePostOriginal(
      // Detached authority may lapse between SQL reservation and the actual
      // physical GET. Recheck the actual restricted DB clock at the existing
      // limiter's irreversible request boundary, without rereading old PRE.
-     if(detached)await readP5ActualPostPre(source,false,async c=>{
-      const x=await c.query("SELECT current_user role,session_user login,current_database() db,"+
-       "current_setting('transaction_read_only') ro,current_setting('server_version_num')::int version,"+
-       "pg_is_in_recovery() replica,clock_timestamp() now"),r=x.rows[0];
-      if(x.rowCount!==1||r?.role!=="phase5_fids_source_prod_20261107"||
-         r.login!=="phase5_p5_source_login_20261108"||r.db!=="neondb"||r.ro!=="on"||
-         Number(r.version)<160000||Number(r.version)>=170000||r.replica!==false)
-       fail("DETACHED_DISPATCH_RESTRICTED_CLOCK_REQUIRED");
-      const now=Date.parse(sqlClock(r.now));
+     if(detached){
+      const now=Date.parse(await readP5DetachedSourceClock(source));
       if(now<Date.parse(reservation.reservedAtUtc)||now<f.start||now>f.end||
          now>=Date.parse(detached.routeRetentionNotAfterUtc))fail("DETACHED_DISPATCH_WINDOW_ELAPSED_NO_REPLAY");
-     });
+     }
      return reservation.reservationSha256;
     }}});
   },
@@ -747,6 +755,60 @@ export async function prepareP5DetachedFuturePostV0083ReviewedCall(pool:Pick<Poo
  return insertP5FuturePostV0083ReviewedCall(pool,await readP5DetachedFuturePostV0083ReviewedCall(input));
 }
 
+
+/** Exact original reference for a subsequent independently authenticated
+ * settlement role. In-process provenance is NOT a signature, settlement
+ * approval, or permission to retain or read after the existing deadline. */
+type P5DetachedCommittedCaptureScope=Readonly<{
+ manifestSha256:string;requestSha256:string;githubRunId:string;reservationSha256:string;
+ populationQueryId:string;responseSha256:string;normalizedMembers:number;routeRetentionNotAfterUtc:string;
+}>;
+const detachedCommittedCaptures=new WeakMap<object,P5DetachedCommittedCaptureScope>();
+export function readP5DetachedCommittedCaptureScope(receipt:object){
+ const scope=detachedCommittedCaptures.get(receipt);
+ if(!scope)return fail("DETACHED_COMMITTED_CAPTURE_REQUIRED");
+ return Object.freeze({...scope});
+}
+
+/** Staged lower-level detached execution adapter for a future commissioned
+ * protected child. Caller must supply externally authenticated review pins
+ * and the three dedicated ports. No scheduler, new paid authority, fallback
+ * or caller-supplied GET. The existing V0083 ledger remains the replay fence. */
+export async function runP5DetachedFuturePostCapture(
+ ports:Readonly<{reviewer:Pick<Pool,"connect">;spender:Pick<Pool,"connect">;source:Pick<Pool,"connect">}>,
+ input:P5DetachedFuturePostV0083ReviewInput
+){
+ if(!ports||[ports.reviewer,ports.spender,ports.source].some(p=>!p||typeof p.connect!=="function")||
+    new Set([ports.reviewer,ports.spender,ports.source]).size!==3)
+  return fail("DETACHED_DISTINCT_ROLE_PORTS_REQUIRED");
+ const {reviewer,spender,source}=ports,exactInput=structuredClone(input);
+ const read=await readP5DetachedFuturePostV0083ReviewedCall(exactInput);
+ const before=await readP5DetachedSourceClock(source),{f}=read(before);
+ if(Date.parse(before)<f.start||Date.parse(before)>f.end)
+  return fail("ACTUAL_DB_CLOCK_OUTSIDE_REVIEWED_GET_WINDOW");
+ await insertP5FuturePostV0083ReviewedCall(reviewer,read);
+ const reservation=await reserveP5DetachedFuturePostV0083OnePhysicalGet(spender,exactInput);
+ const original=await captureP5ReservedFuturePostOriginal(source,reservation);
+ if(!original)return Object.freeze({
+  status:"DETACHED_POST_RESERVED_OR_PROVIDER_UNOBSERVED_NO_REPLAY" as const,
+  reservedApiUnits:2 as const,providerOriginalCommitted:false as const,
+  actualPhysicalEventCertified:false as const,phase6DataCollectionComplete:false as const
+ });
+ const out=Object.freeze({
+  status:"DETACHED_POST_ORIGINAL_COMMITTED_SETTLEMENT_REQUIRED_NO_REPLAY" as const,
+  reservedApiUnits:2 as const,providerOriginalCommitted:true as const,
+  normalizedMembers:original.persistedPopulationRows,
+  actualPhysicalEventCertified:false as const,phase6DataCollectionComplete:false as const
+ });
+ const {routeRetentionNotAfterUtc}=requireDetachedCustody(reservation);
+ detachedCommittedCaptures.set(out,Object.freeze({
+  manifestSha256:reservation.manifestSha256,requestSha256:reservation.requestSha256,
+  githubRunId:reservation.githubRunId,reservationSha256:reservation.reservationSha256,
+  populationQueryId:original.populationQueryId,responseSha256:original.responseHash,
+  normalizedMembers:original.persistedPopulationRows,routeRetentionNotAfterUtc
+ }));
+ return out;
+}
 
 export interface P5PostPreBatchScope{
  manifestSha256:string;runDayIndex:number;airportIcao:string;reviewedFrameSha256:string;

@@ -17,7 +17,7 @@ import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGro
 import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceiptIfRetained,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,verifyP5DetachedFuturePostOriginalBeforeCommit,verifyP5DetachedFuturePostOriginalAfterCommit,captureP5ReservedFuturePostOriginal,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
+import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,verifyP5DetachedFuturePostOriginalBeforeCommit,verifyP5DetachedFuturePostOriginalAfterCommit,captureP5ReservedFuturePostOriginal,runP5DetachedFuturePostCapture,readP5DetachedCommittedCaptureScope,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -435,11 +435,11 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   // and transaction ports. No network, real credentials, or production DB.
   // The original PRE expired at 13:40; only independently reviewed detached
   // geometry and the actual committed V0129 reservation reach this path.
-  const sourceClockPool=(clock:string)=>{
+  const sourceClockPool=(clock:string,role=SOURCE as string)=>{
    const sqls:string[]=[];
    const pool={connect:async()=>({query:async(sql:string)=>{
     sqls.push(sql);
-    if(sql.startsWith("SELECT current_user role"))return {rowCount:1,rows:[{role:SOURCE,login:LOGIN,db:"neondb",ro:"on",version:160006,replica:false,now:new Date(clock)}]};
+    if(sql.startsWith("SELECT current_user role"))return {rowCount:1,rows:[{role,login:LOGIN,db:"neondb",ro:"on",version:160006,replica:false,now:new Date(clock)}]};
     if(sql.startsWith("SELECT q.population_query_id"))return {rowCount:1,rows:[{id:popId,response_hash:response,source_airport_icao:route.airportIcao,raw_payload:raw,members:1}]};
     if(/^(BEGIN|SET LOCAL|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
     throw Error("unexpected SQL");
@@ -476,6 +476,40 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
    await expect(captureP5ReservedFuturePostOriginal(sourceClockPool(t("14:00")).pool,expired)).rejects.toThrow("DETACHED_DISPATCH_WINDOW_ELAPSED_NO_REPLAY");
    await expect(captureP5ReservedFuturePostOriginal(source.pool,expired)).rejects.toThrow("PHYSICAL_CAPTURE_COMMITTED_RESERVATION_REQUIRED_NO_REPLAY");
    expect(getCount).toBe(1);expect(writeCount).toBe(1);
+   // Fresh isolated synthetic ledger; real adapters over fake SQL ports,
+   // mocked provider and persistence. No old PRE reads or new credentials.
+   const review=reviewDb(t("13:56")),reserve=reserveDb(t("13:56")),live=sourceClockPool(t("13:57"));
+   const result=await runP5DetachedFuturePostCapture({reviewer:review.pool,spender:reserve.pool,source:live.pool},input);
+   expect(result).toEqual({status:"DETACHED_POST_ORIGINAL_COMMITTED_SETTLEMENT_REQUIRED_NO_REPLAY",
+    reservedApiUnits:2,providerOriginalCommitted:true,normalizedMembers:1,actualPhysicalEventCertified:false,phase6DataCollectionComplete:false});
+   expect(readP5DetachedCommittedCaptureScope(result)).toEqual({manifestSha256:route.manifestSha256,requestSha256:route.requestSha256,
+    githubRunId:input.githubRunId,reservationSha256:expectedToken,populationQueryId:popId,responseSha256:response,
+    normalizedMembers:1,routeRetentionNotAfterUtc:r.routeRetentionNotAfterUtc});
+   expect(()=>readP5DetachedCommittedCaptureScope({...result})).toThrow("DETACHED_COMMITTED_CAPTURE_REQUIRED");
+   expect(JSON.stringify(result)).not.toMatch(/populationQueryId|responseSha256|reservationSha256|leg:g5a:|prePacketBase64/);
+   expect(review.calls.filter(x=>x.sql.startsWith("INSERT"))).toHaveLength(1);
+   expect(reserve.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"))).toHaveLength(1);
+   expect(live.sqls.filter(x=>x.startsWith("SELECT current_user role"))).toHaveLength(2);
+   expect(live.sqls.some(x=>/flight_snapshots|pre_fragment|source_registry/i.test(x))).toBe(false);
+   expect(getCount).toBe(2);expect(writeCount).toBe(2);
+   for(const scenario of [
+    {source:sourceClockPool(t("13:57"),"neondb_owner"),value:input,error:"DETACHED_DISPATCH_RESTRICTED_CLOCK_REQUIRED"},
+    {source:sourceClockPool(t("13:54")),value:input,error:"ACTUAL_DB_CLOCK_OUTSIDE_REVIEWED_GET_WINDOW"},
+    {source:sourceClockPool(t("14:00")),value:input,error:"DETACHED_REVIEW_CLOCK_OR_RETENTION"},
+    {source:sourceClockPool(t("13:57")),value:{...input,wire:{...wire,signatureBase64:Buffer.alloc(64).toString("base64")}},error:"DETACHED_REVIEW_SIGNATURE"}
+   ]){
+    const untouchedReview=reviewDb(t("13:56")),untouchedReserve=reserveDb(t("13:56"));
+    await expect(runP5DetachedFuturePostCapture({reviewer:untouchedReview.pool,spender:untouchedReserve.pool,source:scenario.source.pool},scenario.value)).rejects.toThrow(scenario.error);
+    expect(untouchedReview.calls).toHaveLength(0);expect(untouchedReserve.calls).toHaveLength(0);
+   }
+   const failedReview=reviewDb(t("13:56"),"neondb_owner"),untouchedReserve=reserveDb(t("13:56"));
+   await expect(runP5DetachedFuturePostCapture({reviewer:failedReview.pool,spender:untouchedReserve.pool,source:live.pool},input)).rejects.toThrow("OTHER_REST_REVIEW_ROLE_NOT_ISOLATED");
+   expect(untouchedReserve.calls).toHaveLength(0);
+   const lostReserve=reserveDb(t("13:56"),undefined,"unknown");
+   await expect(runP5DetachedFuturePostCapture({reviewer:reviewDb(t("13:56")).pool,spender:lostReserve.pool,source:live.pool},input)).rejects.toThrow("WRITE_COMMIT_UNACKNOWLEDGED_NO_REPLAY");
+   expect(lostReserve.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"))).toHaveLength(1);
+   expect(lostReserve.calls.some(x=>x.sql.startsWith("SELECT clean.reserve_phase5_other_rest_once_v39"))).toBe(false);
+   expect(getCount).toBe(2);expect(writeCount).toBe(2);
   }finally{census.mockRestore();persistence.mockRestore();limiter.mockRestore();}
   await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(reservedDb.pool,input)).rejects.toThrow("DUPLICATE_PHYSICAL_GET_NEVER_RETRY");
   for(const scenario of [
