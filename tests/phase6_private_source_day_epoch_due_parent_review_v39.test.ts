@@ -141,12 +141,13 @@ describe("Phase5 original SOURCE parent: signed day epoch and actual DB due meta
   expect(r.redactedSummary.candidateCount).toBe(13);
   expect(r.redactedSummary.eligibleDueUnsubmitted).toBe(13);
   expect(r.redactedSummary.deferredDueCount).toBe(0);
-  expect(r.privateChildProposals).toHaveLength(13);
-  expect(new Set(r.privateChildProposals.map(x=>x.queryDigestSha256)).size).toBe(13);
+  const roster=(r as any).privateChildProposals as Array<{queryDigestSha256:string}>;
+  expect(roster).toHaveLength(13);
+  expect(new Set(roster.map(x=>x.queryDigestSha256)).size).toBe(13);
   expect(JSON.stringify(r)).not.toContain(f.secrets.q1);
   expect(r.redactedSummary.githubDispatches).toBe(0);
   const legacy=reviewP6PrivateDaySourceDueParentNoDispatch(f.input());
-  expect(legacy.privateChildProposals).toHaveLength(4);
+  expect((legacy as any).privateChildProposals).toHaveLength(4);
   expect(legacy.redactedSummary.deferredDueCount).toBe(9);
  });
  it("stored prearm admits 90m ahead without changing the signed request clock or original cutoff",()=>{
