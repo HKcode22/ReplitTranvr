@@ -5,6 +5,7 @@ import {
  classifyP5RetentionReadOnlyCounts,
  assertP5RetentionSentinelGate,
  readP5RetentionMetadataReadOnly,
+ RETENTION_READER_REQUIRED_COLUMNS,RETENTION_READER_DENIED_COLUMNS,
  formatP5RetentionSentinelSummary
 } from "../scripts/v39_phase5_retention_metadata_private_readonly_sentinel_v39.mjs";
 
@@ -96,6 +97,38 @@ test("scheduled runner STOP unless dedicated role, exact main and no paid/owner 
  ]){
   assert.throws(()=>assertP5RetentionSentinelGate({...allowed,...mutation}),
    /UNAPPROVED_MAIN_OR_PRIVILEGED_SECRET_SCOPE/);
+ }
+});
+test("F015/W067: actual aggregate statement clock and exactly one acknowledged reader cleanup",async t=>{
+ const role="p5_retention_test_reader",start="2035-01-01T01:00:00.000Z",end="2035-01-01T01:00:02.000Z";
+ const identity={db:"neondb",actor:role,login_actor:role,readonly:"on",replica:false,pg_version:160000,db_now:new Date(start),schema_usage:true};
+ const permissions=[...RETENTION_READER_REQUIRED_COLUMNS.map(column_name=>({column_name,allowed:true})),...RETENTION_READER_DENIED_COLUMNS.map(column_name=>({column_name,allowed:false}))];
+ let mode="normal",calls=[],ends=0;
+ t.mock.method(pg.Client.prototype,"connect",async()=>{});
+ t.mock.method(pg.Client.prototype,"end",async()=>{ends++;});
+ t.mock.method(pg.Client.prototype,"query",async(sql,...args)=>{
+  calls.push(sql);
+  if(sql.startsWith("BEGIN")&&mode==="lost-begin")throw Error("SYNTHETIC_BEGIN_ACK");
+  if(sql==="ROLLBACK"&&(mode==="lost-rollback"||mode==="failed-read-cleanup"))throw Error("SYNTHETIC_ROLLBACK_ACK");
+  if(sql.startsWith("SELECT current_database()"))return {rows:[identity]};
+  if(sql.startsWith("SELECT a.attname"))return {rows:permissions};
+  if(sql.startsWith("SELECT statement_timestamp()")){
+   assert.equal(args.length,0);assert.match(sql,/expires_at_utc <= statement_timestamp\(\)/);
+   if(mode==="failed-read-cleanup")throw Error("SYNTHETIC_READ_FAILURE");
+   return {rowCount:1,rows:[{...base({total_refs:839,unverified_refs:1,expired_unverified:1}),db_now:mode==="regressed"?new Date(Date.parse(start)-1000):mode==="missing"?null:new Date(end)}]};
+  }
+  return {rows:[]};
+ });
+ const invoke=()=>readP5RetentionMetadataReadOnly({url:"postgresql://invalid-fixture",expectedRole:role});
+ for(mode of ["normal","regressed","missing","lost-begin","lost-rollback","failed-read-cleanup"]){
+  calls=[];ends=0;
+  if(mode==="normal"){
+   const r=await invoke();
+   assert.equal(r.dbTimeUtc,end);assert.equal(r.status,"OVERDUE_REFERENCES_HOLD");
+   assert.equal(calls.filter(x=>x.startsWith("SET LOCAL")).length,1);
+  }else await assert.rejects(invoke(),mode==="lost-begin"?/SYNTHETIC_BEGIN_ACK/:mode==="regressed"||mode==="missing"?/AGGREGATE_CLOCK_REGRESSED/:/READONLY_ROLLBACK_UNACKNOWLEDGED/);
+  assert.equal(calls.filter(x=>x==="ROLLBACK").length,1);
+  assert.equal(ends,1);
  }
 });
 test("real disposable PG16: restricted SELECT-only actor, overdue -> clear -> TTL anomaly",{
