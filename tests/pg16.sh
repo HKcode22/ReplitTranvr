@@ -65,3 +65,20 @@ q "begin; select uv022_test.reserve_source('rollback','q'); rollback;" >/dev/nul
 expect "select count(*) from uv022_test.reservation where study_id='rollback'" 0
 expect "select remaining_units from uv022_test.study where id='rollback'" 1002
 echo 'UV022_PG16_RETENTION_RESERVATION_REGRESSIONS_PASS_NO_PROVIDER'
+
+# F026/F048: real database commit binds a synthetic original identity and
+# registers eligible candidates atomically. Rollback leaves neither half.
+expect "select uv022_test.bind_and_enqueue('incident','q2','unreserved',12,array['m1'])" NO_COMMITTED_RESERVATION
+expect "select uv022_test.bind_and_enqueue('incident','q1','original1',12,array(select 'member-'||g from generate_series(1,8) g))" BOUND_AND_ENQUEUED_TEST_ONLY
+expect "select member_count||':'||eligible_count from uv022_test.source_binding where study_id='incident' and opportunity_id='q1'" 12:8
+expect "select count(*) from uv022_test.pre_candidate where study_id='incident' and opportunity_id='q1'" 8
+expect "select uv022_test.bind_and_enqueue('incident','q1','original2',12,array['m1'])" HOLD_NO_REPLAY
+expect "select uv022_test.reserve_source('rollback','q')" RESERVED_TEST_ONLY
+q "begin; select uv022_test.bind_and_enqueue('rollback','q','rollback-original',2,array['m1','m2']); rollback;" >/dev/null
+expect "select count(*) from uv022_test.source_binding where study_id='rollback'" 0
+expect "select count(*) from uv022_test.pre_candidate where study_id='rollback'" 0
+if q "select uv022_test.bind_and_enqueue('rollback','q','invalid',2,array['m1','m1'])" >/dev/null 2>&1; then echo 'Duplicate candidate accepted' >&2; exit 1; fi
+expect "select count(*) from uv022_test.source_binding where study_id='rollback'" 0
+expect "select uv022_test.bind_and_enqueue('rollback','q','valid',2,array['m1','m2'])" BOUND_AND_ENQUEUED_TEST_ONLY
+expect "select count(*) from uv022_test.pre_candidate where study_id='rollback'" 2
+echo 'UV022_PG16_ATOMIC_SOURCE_ENROLLMENT_PASS_NO_PROVIDER'

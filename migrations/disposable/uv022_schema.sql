@@ -97,3 +97,38 @@ BEGIN
  VALUES(p_study,p_lane,n,at_clock) RETURNING uv022_test.retirement_receipt.receipt_id INTO rid;
  RETURN QUERY SELECT rid,n;
 END $$;
+
+-- F026: a SOURCE binding and its eligible PRE candidate work are one atomic
+-- mutation. Fixture IDs/counts are synthetic; not a scientific transformation
+-- or full raw-body store.
+CREATE TABLE uv022_test.source_binding (
+ study_id text NOT NULL,
+ opportunity_id text NOT NULL,
+ original_id text NOT NULL,
+ member_count integer NOT NULL CHECK(member_count>=0),
+ eligible_count integer NOT NULL CHECK(eligible_count>=0 AND eligible_count<=member_count),
+ PRIMARY KEY(study_id,opportunity_id),
+ UNIQUE(study_id,original_id),
+ FOREIGN KEY(study_id,opportunity_id) REFERENCES uv022_test.reservation(study_id,opportunity_id)
+);
+CREATE TABLE uv022_test.pre_candidate (
+ study_id text NOT NULL,
+ opportunity_id text NOT NULL,
+ member_key text NOT NULL,
+ PRIMARY KEY(study_id,opportunity_id,member_key),
+ FOREIGN KEY(study_id,opportunity_id) REFERENCES uv022_test.source_binding(study_id,opportunity_id)
+);
+CREATE FUNCTION uv022_test.bind_and_enqueue(p_study text,p_opportunity text,p_original text,p_members integer,p_eligible text[]) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE n integer;
+BEGIN
+ PERFORM 1 FROM uv022_test.reservation WHERE study_id=p_study AND opportunity_id=p_opportunity FOR UPDATE;
+ IF NOT FOUND THEN RETURN 'NO_COMMITTED_RESERVATION'; END IF;
+ IF EXISTS(SELECT 1 FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_opportunity) THEN RETURN 'HOLD_NO_REPLAY'; END IF;
+ IF p_members IS NULL OR p_members<0 OR p_eligible IS NULL OR p_original IS NULL OR p_original='' THEN RAISE EXCEPTION 'INVALID_FIXTURE_MEMBERS'; END IF;
+ n:=cardinality(p_eligible);
+ IF n>p_members OR EXISTS(SELECT 1 FROM unnest(p_eligible) AS m(k) WHERE k IS NULL OR k='') OR (SELECT count(DISTINCT k) FROM unnest(p_eligible) AS m(k))<>n THEN RAISE EXCEPTION 'INVALID_FIXTURE_MEMBERS'; END IF;
+ INSERT INTO uv022_test.source_binding VALUES(p_study,p_opportunity,p_original,p_members,n);
+ INSERT INTO uv022_test.pre_candidate SELECT p_study,p_opportunity,k FROM unnest(p_eligible) AS m(k);
+ RETURN 'BOUND_AND_ENQUEUED_TEST_ONLY';
+END $$;

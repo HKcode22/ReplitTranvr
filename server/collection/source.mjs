@@ -1,0 +1,45 @@
+// UV022 SOURCE orchestration contract, exercised only with offline adapters.
+// Production ports must bind existing protected roles, actual signed scope,
+// database clock, rights, STOP and the irreversible reservation ledger.
+// No automatic retry, provider credentials, scheduler or independent signer.
+import {classifySource} from "./policy.mjs";
+const validId=x=>typeof x==="string"&&x.length>0&&x.length<=256;
+const safeCount=x=>Number.isSafeInteger(x)&&x>=0;
+const refusals=new Set(["HOLD_SCOPE_OR_STOP","HOLD_OVERDUE_RETENTION","HOLD_NO_REPLAY","OUTSIDE_ORIGINAL_WINDOW","HOLD_BUDGET"]);
+const sameClaim=(x,c)=>x?.opportunityId===c.opportunityId&&x?.attemptId===c.attemptId;
+const validCounts=x=>safeCount(x?.memberCount)&&safeCount(x?.eligibleCount)&&safeCount(x?.enqueuedCount)&&x.eligibleCount<=x.memberCount&&x.enqueuedCount===x.eligibleCount;
+export async function collectOriginalOnce(opportunityId,port){
+ if(!validId(opportunityId))throw Error("INVALID_OPPORTUNITY");
+ let claim;
+ try{claim=await port.reserveOriginalOnce(opportunityId)}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false}}
+ if(claim?.opportunityId!==opportunityId)return {status:"RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false};
+ if(refusals.has(claim.status))return {status:claim.status,originalVerified:false};
+ if(claim.status!=="RESERVED_COMMITTED"||!validId(claim.attemptId))return {status:"RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false};
+ // The transport must independently enforce the final dispatch clock and
+ // original one-use claim. If it throws, there is no second request.
+ claim=Object.freeze({...claim});
+ let response;
+ try{response=await port.requestOriginalOnce(claim)}catch{return {status:"REQUEST_UNCERTAIN_NO_REPLAY",originalVerified:false}}
+ if(!sameClaim(response,claim))return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
+ const status=response.httpStatus;
+ if(status!==200){
+  const classification=classifySource({reserved:true,httpStatus:status});
+  if(!Number.isInteger(status)||status<100||status>599)return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
+  try{
+   const ack=await port.recordOutcomeOnce(claim,{httpStatus:status,classification});
+   if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||ack.classification!==classification)return {status:"OUTCOME_ACK_UNKNOWN_NO_REPLAY",originalVerified:false,classification};
+  }catch{return {status:"OUTCOME_ACK_UNKNOWN_NO_REPLAY",originalVerified:false,classification}}
+  return {status:classification,originalVerified:false};
+ }
+ if(!Buffer.isBuffer(response.body)||!response.body.length)return {status:"MALFORMED_ORIGINAL_NO_REPLAY",originalVerified:false};
+ // One atomic commit of the exact original and its eligible PRE candidate
+ // work. A queue descriptor is not a verified PRE or a scientific fragment.
+ let ack;
+ try{ack=await port.bindOriginalAndEnqueueOnce(claim,response.body)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
+ if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||!validId(ack.originalId)||!validCounts(ack))return {status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false};
+ let read;
+ try{read=await port.readIndependentOriginalAndEnrollment(claim)}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
+ if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||read.originalId!==ack.originalId||!validCounts(read)||["memberCount","eligibleCount","enqueuedCount"].some(k=>read[k]!==ack[k]))
+  return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
+ return {status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:read.memberCount,eligibleCount:read.eligibleCount,enqueuedCount:read.enqueuedCount,scientificPreVerified:false};
+}
