@@ -423,7 +423,7 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
    expect(x.full).toHaveBeenCalledTimes(1);
   }finally{x.restore();}
  });
- it.each(["ENROLLMENT","PRE_EXECUTION"])("F026 W064/H064 T-tier: elapsed first shard does not abort a still-live authenticated peer (%s)",async selectionPurpose=>{
+ it.each([["ENROLLMENT",false],["PRE_EXECUTION",false],["ENROLLMENT",true],["PRE_EXECUTION",true]] as const)("F026 W064/H064: elapsed first shard does not abort a live peer (%s, during hydration=%s)",async (selectionPurpose,during)=>{
   const x=seams();
   try{
    const old=x.f.index,prior=old.privateParsedIndex,source=prior.entries[0],later=prior.entries[1];
@@ -448,14 +448,35 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
    const verified=verifyP5SignedLaterPreDayRegistry(peerRaw,peerRegistry,sourceRaw,sourceRegistry,{
     registryFilePath:peerRegistryPath,expectedRegistrySha256:hash(peerRaw),expectedSourceDayRegistrySha256:hash(sourceRaw),
     expectedManifestSha256:manifest,expectedApprovedMainSha:code,expectedRunDayIndex:1,expectedReleaseSha256:release,expectedRightsSha256:rights},()=>peerBytes);
-   x.review.mockResolvedValueOnce(receipt as any).mockResolvedValue({...receipt,privateObservedDbClockUtc:boundary} as any);
+   x.review.mockResolvedValueOnce(receipt as any);
+   if(during){
+    x.review.mockResolvedValueOnce(receipt as any);
+    x.hydrate.mockResolvedValueOnce({...x.f.hydrated,observedDbClockUtc:boundary} as any);
+   }
+   x.review.mockResolvedValue({...receipt,privateObservedDbClockUtc:boundary} as any);
    x.full.mockResolvedValue(index as any);
    x.hydrate.mockResolvedValue({...x.f.hydrated,verified,observedDbClockUtc:boundary} as any);
    const out=await readP6CurrentLaterQueueRosters({...x.args,selectionPurpose});
-   expect(out).toMatchObject({hydratedShardCount:1,elapsedBeforeHydration:1,deferredDueShardCount:0});
+   expect(out).toMatchObject({hydratedShardCount:1,elapsedBeforeHydration:during?0:1,elapsedDuringHydration:during?1:0,deferredDueShardCount:0});
    expect(out.privateRosters[0].shard).toBe(2);
-   expect(x.hydrate).toHaveBeenCalledTimes(1);
-   expect(x.hydrate.mock.calls[0][1].registryFilePath).toBe(peerRegistryPath);
+   expect(x.hydrate).toHaveBeenCalledTimes(during?2:1);
+   expect(x.hydrate.mock.calls.at(-1)![1].registryFilePath).toBe(peerRegistryPath);
+  }finally{x.restore();}
+ });
+ it("fully authenticated local expiry at the shard end is accounted for, not routed",async()=>{
+  const x=seams();
+  try{
+   x.hydrate.mockResolvedValueOnce({...x.f.hydrated,observedDbClockUtc:"2035-11-25T06:00:00.000Z"} as any);
+   const out=await readP6CurrentLaterQueueRosters(x.args);
+   expect(out).toMatchObject({hydratedShardCount:0,elapsedBeforeHydration:0,elapsedDuringHydration:1,deferredDueShardCount:0});
+   expect(out.privateRosters).toHaveLength(0);
+   // A corrupt packet or unknown rollback cannot use the same local
+   // expiry disposition, even at the exact elapsed boundary.
+   const corrupt={...x.f.hydrated,verified:{...x.f.hydrated.verified,entries:[{...x.f.hydrated.verified.entries[0],bytes:Buffer.from("bad")}]},observedDbClockUtc:"2035-11-25T06:00:00.000Z"};
+   x.hydrate.mockResolvedValueOnce(corrupt as any);
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("PACKET_BYTES_OUTSIDE_SIGNED_REGISTRY");
+   x.hydrate.mockRejectedValueOnce(Error("READONLY_ROLLBACK_UNACKNOWLEDGED"));
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("READONLY_ROLLBACK_UNACKNOWLEDGED");
   }finally{x.restore();}
  });
  it.each(["missing","regressed","expired-review","changed-wire"])("F026: expired-shard optimization cannot conceal %s fresh review evidence",async mode=>{
@@ -472,7 +493,7 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
  it("does not reuse a previous hydration when the independently checked packet clock or bytes fail",async()=>{
   const x=seams();
   try{
-   x.hydrate.mockResolvedValueOnce({...x.f.hydrated,observedDbClockUtc:"2035-11-25T06:00:00.000Z"} as any);
+   x.hydrate.mockResolvedValueOnce({...x.f.hydrated,observedDbClockUtc:"2035-11-25T06:00:00.001Z"} as any);
    await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("SHARD_CLOCK_EXPIRED_OR_DRIFTED");
    expect(x.review).toHaveBeenCalledTimes(2);
    x.f.hydrated.verified.entries[0].bytes=Buffer.from("changed");

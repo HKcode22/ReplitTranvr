@@ -80,7 +80,7 @@ export function projectP6VerifiedLaterQueueRoster({index,hydrated,selector,trust
 // day. The asynchronous packet hydrator receives scalar pins, not this
 // private index or selection. All returned registry/packet/clock checks
 // and the independent claim-time verification remain in force.
-function projectAuthenticatedP6LaterQueueRoster({index,hydrated,selector,trust,policy},{later,source}){
+function projectAuthenticatedP6LaterQueueRoster({index,hydrated,selector,trust,policy},{later,source},allowElapsedForBatch=false){
  const v=hydrated?.verified,z=hydrated?.redactedSummary;
  if(hydrated?.schema!=="v39.phase5.phase6-pg16-private-later-hydration.v1"||
     z?.privateReaderRoleVerified!==true||z.providerCalls!==0||z.databaseWrites!==0||
@@ -92,7 +92,7 @@ function projectAuthenticatedP6LaterQueueRoster({index,hydrated,selector,trust,p
     v.entries.length<1||v.entries.length>96)
   hold("WRONG_VERIFIED_PRIVATE_LATER_REGISTRY");
  const now=utc(hydrated.observedDbClockUtc),before=utc(index.redactedSummary.observedDbClockUtc);
- if(now<before||now-before>120000||now>=utc(later.hardLatestUtc))
+ if(now<before||now-before>120000||(!allowElapsedForBatch&&now>=utc(later.hardLatestUtc)))
   hold("SHARD_CLOCK_EXPIRED_OR_DRIFTED");
  // Rebind the exact hydrated packet bytes to the registry authenticated by
  // the upstream day signature; do not trust a caller-supplied queue roster.
@@ -129,6 +129,11 @@ function projectAuthenticatedP6LaterQueueRoster({index,hydrated,selector,trust,p
   else if(cutoff<=now+p5CdPreRoutingWindowMs(permit.horizon,trust.manifestSha256,policy.prospectiveTimingPolicy))nearCutoffCount++;
   if(permit.reviewedStandaloneLaterNoT24)standaloneCount++;
  }
+ // The internal batch may account for a fully elapsed, still lawfully
+ // retained and completely authenticated shard. It must not be returned
+ // as an actionable roster. All registry/permit checks above still run.
+ if(now>=utc(later.hardLatestUtc)&&expiredCutoffCount!==packets.size)
+  hold("SHARD_CLOCK_EXPIRED_OR_DRIFTED");
  const out={status:"VERIFIED_PRIVATE_LATER_QUEUE_ROSTER_PROJECTION_NO_GO",
   day:selector.runDayIndex,revision:selector.indexRevision,shard:selector.shardIndex,
   signedIndexSha256:selector.indexSha256,signedLaterRegistrySha256:later.fileSha256,
@@ -167,7 +172,7 @@ export async function readP6PrivateLaterQueueRoster({client,trust,selector,polic
 // Private to this module: neither a caller-supplied index nor a projection
 // is a capability. The two callers below obtained the actual restricted
 // signed review and full current-day index in this same invocation.
-async function hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review,index},semanticAuditComplete=false){
+async function hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review,index},semanticAuditComplete=false,allowElapsedForBatch=false){
  const {later,source}=selectP6PrivateLaterQueueShardInternal(index,selector,trust,policy,semanticAuditComplete);
  const hydrated=await hydrateP5PrivateLaterPreFromPg16ReadOnly(client,{
   registryFilePath:later.filePath,expectedRegistrySha256:later.fileSha256,
@@ -183,7 +188,7 @@ async function hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selec
  if(utc(hydrated.observedDbClockUtc)>=utc(review.wire.review.validUntilUtc)||
     utc(hydrated.observedDbClockUtc)>=utc(review.wire.review.retentionNotAfterUtc))
   hold("DAY_SIGNATURE_EXPIRED_DURING_HYDRATION");
- return projectAuthenticatedP6LaterQueueRoster({index,hydrated,selector,trust,policy},{later,source});
+ return projectAuthenticatedP6LaterQueueRoster({index,hydrated,selector,trust,policy},{later,source},allowElapsedForBatch);
 }
 
 /** Pure scheduling proposal only. The runtime below independently retrieves
@@ -429,7 +434,7 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
   chooseP6BoundedNativePreSelectors(nativeCandidates,latestClock,policy.prospectiveTimingPolicy,trust.manifestSha256):
   chooseP6BoundedProspectiveEnrollmentSelectors(nativeCandidates,latestClock);
  const rosters=[];
- let elapsedBeforeHydration=0,lastPlanningClock=latestClock===null?null:utc(latestClock);
+ let elapsedBeforeHydration=0,elapsedDuringHydration=0,lastPlanningClock=latestClock===null?null:utc(latestClock);
  // Preserve the existing per-shard current-head observation BEFORE
  // hydration, rather than adding a new post-hydration whole-batch gate.
  // Reauthenticate the small actual signed current review; unchanged
@@ -497,18 +502,22 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
   // Initial selectP6DueLaterQueueSelectors, or the full refresh above,
   // has already audited this exact private index. Each shard still gets
   // a fresh signed-head check, exact scope and independent live hydration.
-  const roster=await hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review:fresh,index:day.index},true);
+  const roster=await hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review:fresh,index:day.index},true,true);
   const hydratedAt=utc(roster.observedDbClockUtc);
   if(hydratedAt<lastPlanningClock)hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
   lastPlanningClock=hydratedAt;
+  // A positive complete read can establish local expiry during hydration.
+  // Do not discard other authenticated shards. Never interpret a thrown
+  // custody/SQL/clock/signature/cleanup error as ordinary elapsed work.
+  if(roster.expiredCutoffCount===roster.packetCount){elapsedDuringHydration++;continue;}
   rosters.push(roster);
  }
  // Fresh full independent claim-time authentication is unchanged. No
  // caller-supplied cache, overlapping transaction, write or claim here.
  const out={status:"CURRENT_SIGNED_LATER_QUEUE_ROSTERS_READONLY_NO_GO",
   requestedDayCount:runDayIndices.length,unavailableDayCount:unavailable.length,selectionPurpose,
-  due,missed,notYetDue,hydratedShardCount:rosters.length,elapsedBeforeHydration,
-  deferredDueShardCount:due-rosters.length-elapsedBeforeHydration,
+  due,missed,notYetDue,hydratedShardCount:rosters.length,elapsedBeforeHydration,elapsedDuringHydration,
+  deferredDueShardCount:due-rosters.length-elapsedBeforeHydration-elapsedDuringHydration,
   providerCalls:0,databaseWrites:0,queueClaims:0,tasksEnqueued:0,phase6PaidGo:false};
  Object.defineProperty(out,"privateRosters",{value:Object.freeze(rosters),enumerable:false});
  return Object.freeze(out);
