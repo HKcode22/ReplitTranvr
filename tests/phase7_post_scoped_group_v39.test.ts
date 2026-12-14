@@ -100,6 +100,33 @@ it("one restricted conditional page preserves peers around acknowledged STRICT n
  expect(f.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
  expect(f.release).toHaveBeenCalledOnce();
 });
+it("W068: a no-row recovery refreshes the clock before attempting the next source read",async()=>{
+ const f=conditionalPageFixture(),implementation=f.query.getMockImplementation()!;
+ f.ids[2].anchor={...f.ids[2].anchor,sourceExpiresAtUtc:"2027-02-02T12:00:02.000Z"};
+ let checks=0;
+ f.query.mockImplementation(async(sql:string,...args:any[])=>{
+  if(sql.startsWith("SELECT clock_timestamp"))return {rows:[{at:new Date(f.actor.at.getTime()+1000*(++checks))}]};
+  return implementation(sql,...args);
+ });
+ const v=await readPhase7ConditionalT6ScopedGroupPage(f.pool,role,contract,profile,h("protocol"),f.ids);
+ expect(v.results.map(x=>x?.conditionalTaskProof.packetSha256??null)).toEqual([f.ids[0].expectedSignedPacketSha256,null,null]);
+ expect(v.observedAtUtc).toBe("2027-02-02T12:00:03.000Z");
+ expect(f.query.mock.calls.filter(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL).map(([,args])=>args[1])).toEqual(["1","2"]);
+ expect(f.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
+});
+it("W068: no-row recovery refuses regression, missing clock, shared expiry or exceeded page budget before another peer",async()=>{
+ for(const recovered of [undefined,new Date("2027-02-02T11:59:59Z"),new Date("2027-02-02T12:02:00.001Z"),new Date(contract.researchExpiryUtc)]){
+  const f=conditionalPageFixture(),implementation=f.query.getMockImplementation()!;
+  let checks=0;
+  f.query.mockImplementation(async(sql:string,...args:any[])=>{
+   if(sql.startsWith("SELECT clock_timestamp"))return {rows:[{at:++checks===1?f.actor.at:recovered}]};
+   return implementation(sql,...args);
+  });
+  await expect(readPhase7ConditionalT6ScopedGroupPage(f.pool,role,contract,profile,h("protocol"),f.ids)).rejects.toThrow("CONDITIONAL_PAGE_CLOCK");
+  expect(f.query.mock.calls.filter(([sql])=>sql===P7_POST_CONDITIONAL_T6_GROUP_SQL)).toHaveLength(2);
+  expect(f.query.mock.calls.at(-1)?.[0]).toBe("ROLLBACK");
+ }
+});
 it("conditional page never disguises shared or uncertain cleanup errors as absent peers",async()=>{
  for(const f of [conditionalPageFixture("42501"),conditionalPageFixture("P0002",true)]){
   await expect(readPhase7ConditionalT6ScopedGroupPage(f.pool,role,contract,profile,h("protocol"),f.ids)).rejects.toThrow();

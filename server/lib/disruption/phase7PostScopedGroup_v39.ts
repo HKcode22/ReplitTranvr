@@ -173,6 +173,13 @@ export async function readPhase7ConditionalT6ScopedGroupPage(reader:Pick<Pool,"c
     if((e as {code?:string})?.code!=="P0002")throw e;
     try{await c.query("ROLLBACK TO SAVEPOINT scoped_conditional_peer");}
     catch{return hold("PEER_ROLLBACK_UNACKNOWLEDGED");}
+    // A STRICT no-row result still consumed time. Refresh the restricted
+    // clock before reading the next peer, including after rollback recovery.
+    // Do not carry a stale lifetime or page budget across a missing group.
+    const recovered=(await c.query("SELECT clock_timestamp() AS at")).rows[0]?.at;
+    if(!(recovered instanceof Date)||!Number.isFinite(recovered.getTime())||recovered<last||
+       recovered.getTime()-x.at.getTime()>120000||recovered.getTime()>=Date.parse(contract.researchExpiryUtc))hold("CONDITIONAL_PAGE_CLOCK");
+    last=recovered;
     results.push(null);
     continue;
    }
