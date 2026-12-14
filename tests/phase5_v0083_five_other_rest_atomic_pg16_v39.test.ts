@@ -12,6 +12,7 @@ import {afterAll,beforeAll,describe,it,test,expect} from "vitest";
 import {readP5BRestBudget,readP5BRestBudgetInSnapshot,readP5BHostedBudgetProjectionInSnapshot,HOSTED_BUDGET_PROJECTION_PATH,HOSTED_BUDGET_PROJECTION_READ_SQL} from "../scripts/v39_phase5b_budget_reconcile_owner.mjs";
 import {HOSTED_BUDGET_CATALOG_SQL,HOSTED_BUDGET_ROLES,HOSTED_BUDGET_COLUMNS,projectP6HostedBudgetCatalog} from "../scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs";
 import {readP6RestLedgerAccounting} from "../server/lib/disruption/phase6RollingRestSettlementReadback_v39.mjs";
+import {readLockedP6OutcomeRetirementInventory} from "../scripts/v39_phase6_closed_epoch_retirement_v39.mjs";
 import {buildP5PrelaunchSlotBudgetEnvelope} from "../server/lib/disruption/phase5PrelaunchUnknownAirportSlotBudgetEnvelope_v39.mjs";
 
 const URL="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable";
@@ -342,6 +343,19 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    expect(acl.rows[0]).toEqual({group_exec:false,login_exec:false});
    await c.query("GRANT EXECUTE ON FUNCTION "+name+" TO "+group);
    await c.query("INSERT INTO clean.phase5_other_rest_reviewed_call_v39(request_sha256,manifest_sha256,rest_category,planned_charge_day_utc,earliest_dispatch_utc,hard_latest_dispatch_utc,github_run_id,rights_review_sha256,provider_price_sha256,reviewed_request_context_sha256,reviewed_category_budget_sha256,api_units_per_get) VALUES($1,$2,'OUTCOME_REST_UNIT_BUDGET',$3,$4,$5,$6,$7,$8,$9,$10,2)",[req,manifest,dayUtc,dispatch,latest,run,rights,price,context,categoryReview]);
+   // W067: exact actual PG16 ledger fingerprints, no provider or live DB.
+   // The existing closure path obtains these under its consumer-table locks.
+   const closurePlan={manifestSha256:manifest,accessNotAfterUtc:dispatch};
+   const readCensus=async()=>{
+    const counts=(await c.query("SELECT (SELECT count(*)::int FROM clean.phase5_other_rest_reviewed_call_v39 WHERE manifest_sha256=$1 AND rest_category='OUTCOME_REST_UNIT_BUDGET' AND hard_latest_dispatch_utc>$2::timestamptz) AS windows,(SELECT count(*)::int FROM clean.phase5_other_rest_physical_reservation_v39 WHERE manifest_sha256=$1 AND rest_category='OUTCOME_REST_UNIT_BUDGET') AS reservations",[manifest,dispatch])).rows[0];
+    return {studyOutcomeWindowsAfterClosure:counts.windows,studyOutcomeReservations:counts.reservations};
+   };
+   const initialCensus=await readCensus(),initialLedger=await readLockedP6OutcomeRetirementInventory(c,closurePlan,initialCensus);
+   expect(initialLedger.every((x:any)=>!x.reserved&&x.afterClosure)).toBe(true);
+   expect(initialLedger.length).toBeGreaterThanOrEqual(1);
+   await c.query("SET LOCAL TIME ZONE 'Pacific/Auckland'");
+   expect(await readLockedP6OutcomeRetirementInventory(c,closurePlan,initialCensus)).toEqual(initialLedger);
+   await c.query("SET LOCAL TIME ZONE 'UTC'");
    await c.query("SET LOCAL ROLE "+group);
    const reject=async(args:unknown[],message:string)=>{
     await c.query("SAVEPOINT ci_refusal");
@@ -359,6 +373,13 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    await c.query("RESET ROLE");
    const res=await c.query("SELECT approved_api_units,request_sha256,reservation_sha256 FROM clean.phase5_other_rest_physical_reservation_v39 WHERE request_sha256=$1",[req]);
    expect(res.rows).toEqual([{approved_api_units:2,request_sha256:req,reservation_sha256:token(req,2)}]);
+   const actualCensus=await readCensus(),actualLedger=await readLockedP6OutcomeRetirementInventory(c,closurePlan,actualCensus);
+   expect(actualCensus.studyOutcomeReservations).toBe(initialCensus.studyOutcomeReservations+1);
+   expect(actualLedger.length).toBe(initialLedger.length);
+   expect(actualLedger.filter((x:any)=>x.reserved)).toHaveLength(1);
+   expect(actualLedger.filter((x:any)=>!initialLedger.some((y:any)=>y.ledgerRowSha256===x.ledgerRowSha256))).toHaveLength(1);
+   expect(initialLedger.filter((x:any)=>!actualLedger.some((y:any)=>y.ledgerRowSha256===x.ledgerRowSha256))).toHaveLength(1);
+   await expect(readLockedP6OutcomeRetirementInventory(c,closurePlan,initialCensus)).rejects.toThrow("OUTCOME_LEDGER_DRIFT");
    const used=await c.query("SELECT physically_reserved_units n FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE manifest_sha256=$1 AND category='OUTCOME_REST_UNIT_BUDGET'",[manifest]);
    expect(used.rows[0].n).toBe(2);
   }finally{await c.query("ROLLBACK").catch(()=>{});c.release();}
