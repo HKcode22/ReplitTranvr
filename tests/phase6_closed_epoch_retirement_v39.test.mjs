@@ -13,12 +13,13 @@ const census={packetCount:3,duePacketCount:0,retainedPacketCount:3,foreignPacket
 const consumers={sourceWindowsAfterClosure:0,targetNonterminalPre:0,unattributedNonterminalPre:0,targetQuarantinedPre:0,unattributedQuarantinedPre:0,studyOutcomeWindowsAfterClosure:0,targetSourceReservations:3,targetSourceBoundReservations:3,targetSourceUnboundReservations:0,studyOutcomeReservations:0,postDayAttributionVerifiedHere:false,externalJobDrainVerifiedHere:false};
 const result={lockedExactMetadataReadVerified:true,physicalDeletionAuthorizedHere:false,claimPreserved:true,runDayIndex:5,indexRevisions:2,observedDbClockUtc:now,physicalNotAfterUtc:plan.physicalNotAfterUtc,privatePacketCensus:census,databaseConsumerCensus:consumers};
 const args={retirementWire:{review:plan},retirementPublicKeyPem:pem,retirementPins:{expectedPacketRightsReviewSha256:'9'.repeat(64)},finalClosureWire:wire()};
-function db(mode='ok'){
+function db(mode='ok',outcomeRows=[]){
  const calls=[];let receipt;
  const c={query:async(sql,params)=>{calls.push({sql,params});const rows=(r)=>({rowCount:r.length,rows:r});
  if(sql.startsWith('SELECT current_database'))return rows([{db:'neondb',actor:'neondb_owner',login:'neondb_owner',ro:'off',pid:101,locked:mode!=='noFence'}]);
  if(sql.startsWith('SELECT enabled'))return rows([{enabled:mode==='unknownAuth'?null:['live','revokedLive','multipleAuth'].includes(mode),revoked_at_utc:mode==='revokedLive'?new Date(now):null,enabled_count:mode==='multipleAuth'?2:['live','revokedLive'].includes(mode)?1:0}]);
  if(sql.startsWith('SELECT pg_backend_pid()'))return rows([{pid:101,now:new Date(now)}]);
+ if(sql.includes('AS ledger_row_sha256'))return rows(outcomeRows);
  if(sql.includes('AS inventory_sha256'))return rows([{n:3,foreign_n:0,earliest:new Date(proof.packetPhysicalNotAfterUtc),inventory_sha256:mode==='inventoryDrift'?'0'.repeat(64):proof.packetInventorySha256}]);
  if(sql.startsWith('DELETE FROM phase6_private.signed_run_day_index'))return {rowCount:mode==='short'?1:2,rows:[]};
  if(sql.startsWith('DELETE FROM phase6_private.frozen_native_packet'))return {rowCount:mode==='shortPacket'?2:3,rows:[]};
@@ -70,6 +71,44 @@ test('W067 active authority never bypasses unresolved target or unattributed con
  }
  for(const a of [{...args,finalClosureWire:wire({...proof,allAffectedJobsTerminal:false})},{...args,finalClosureWire:wire({...proof,packetEarlyRetirementApproved:false})},{...args,finalClosureWire:{...args.finalClosureWire,signatureBase64:Buffer.alloc(64).toString('base64')}}]){
   const d=db('live');await assert.rejects(retireLockedClosedIndexEpoch(d.c,a,result),/CLOSURE_/);assert.equal(deletes(d).length,0);
+ }
+});
+const proofV2={...proof,schema:'v39.phase6.closed-index-final-closure.v2'};
+const wireV2=p=>({review:p,signatureBase64:sign(null,Buffer.from('HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v2\n'+JSON.stringify(p)),keys.privateKey).toString('base64')});
+const otherRow={ledger_row_sha256:'1'.repeat(64),reserved:true,after_closure:true,scope_ok:true};
+const closedRow={ledger_row_sha256:'2'.repeat(64),reserved:false,after_closure:false,scope_ok:true};
+const otherProof={ledgerRowSha256:otherRow.ledger_row_sha256,runDayIndex:6,independentDayEvidenceSha256:'3'.repeat(64)};
+const closedProof={ledgerRowSha256:closedRow.ledger_row_sha256,runDayIndex:5,independentDayEvidenceSha256:'4'.repeat(64)};
+const attributedResult={...result,databaseConsumerCensus:{...consumers,studyOutcomeReservations:1,studyOutcomeWindowsAfterClosure:1}};
+test('W067 isolates only independently attributed other-day ledger rows under the exact existing closure fence',async()=>{
+ const d=db('live',[otherRow,closedRow]);
+ const x=await retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:wireV2({...proofV2,outcomeDayAttribution:[otherProof,closedProof]})},attributedResult);
+ assert.equal(x.receipt.packetDeletes,3);assert.equal(deletes(d).length,2);
+ const read=d.calls.find(x=>x.sql.includes('AS ledger_row_sha256'));
+ assert.deepEqual(read.params,[manifest,plan.accessNotAfterUtc]);
+ assert.match(read.sql,/LEFT JOIN clean.phase5_other_rest_physical_reservation_v39/);
+ assert(!deletes(d).some(x=>x.sql.includes('phase5_other_rest')));
+ assert(!JSON.stringify(x.receipt).includes(otherRow.ledger_row_sha256));
+});
+for(const [name,rows,proofs,reason] of [
+ ['missing independent attribution',[otherRow,closedRow],[otherProof],'OUTCOME_ATTRIBUTION_INCOMPLETE'],
+ ['new reservation changed row digest',[{...otherRow,ledger_row_sha256:'5'.repeat(64)},closedRow],[otherProof,closedProof],'OUTCOME_ATTRIBUTION_INCOMPLETE'],
+ ['target-day paid reservation',[otherRow,closedRow],[{...otherProof,runDayIndex:5},closedProof],'CONSUMERS_REMAIN'],
+ ['duplicate row proof',[otherRow,closedRow],[otherProof,otherProof],'OUTCOME_ATTRIBUTION_SHAPE'],
+ ['invalid evidence hash',[otherRow,closedRow],[{...otherProof,independentDayEvidenceSha256:''},closedProof],'OUTCOME_ATTRIBUTION_SHAPE'],
+ ['inconsistent ledger scope',[{...otherRow,scope_ok:false},closedRow],[otherProof,closedProof],'OUTCOME_LEDGER_DRIFT'],
+ ['inconsistent locked census',[{...otherRow,reserved:false},closedRow],[otherProof,closedProof],'OUTCOME_LEDGER_DRIFT']
+])test('W067 refuses '+name,async()=>{
+ const d=db('live',rows);
+ await assert.rejects(retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:wireV2({...proofV2,outcomeDayAttribution:proofs})},attributedResult),new RegExp(reason));
+ assert.equal(deletes(d).length,0);assert.equal(inserts(d).length,0);
+});
+test('W067 a V2 proof cannot reuse a legacy signature or relax SOURCE/PRE dependencies',async()=>{
+ const p={...proofV2,outcomeDayAttribution:[otherProof,closedProof]};
+ for(const [w,r,err] of [[wire(p),attributedResult,'CLOSURE_SIGNATURE'],[wireV2(p),{...attributedResult,databaseConsumerCensus:{...attributedResult.databaseConsumerCensus,targetNonterminalPre:1}},'CONSUMERS_REMAIN']]){
+  const d=db('live',[otherRow,closedRow]);
+  await assert.rejects(retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:w},r),new RegExp(err));
+  assert.equal(deletes(d).length,0);
  }
 });
 function readDb(receipt,{pid=202,missing=false,claim=1,late=false}={}){const calls=[];return {calls,c:{query:async(sql,params)=>{calls.push(sql);const rows=r=>({rowCount:r.length,rows:r});if(sql.startsWith('BEGIN')||sql==='COMMIT'||sql==='ROLLBACK'||sql.startsWith('SET LOCAL'))return rows([]);if(sql.startsWith('SELECT current_database'))return rows([{db:'neondb',actor:'neondb_owner',login:'neondb_owner',pid,ro:'on'}]);if(sql.startsWith('SELECT value'))return rows(missing?[]:[{value:JSON.stringify(receipt)}]);if(sql.startsWith('SELECT (SELECT count'))return rows([{revisions:0,claims:claim,packets:0}]);if(sql==='SELECT clock_timestamp() now')return rows([{now:new Date(late?plan.physicalNotAfterUtc:now)}]);throw Error(sql);}}};}

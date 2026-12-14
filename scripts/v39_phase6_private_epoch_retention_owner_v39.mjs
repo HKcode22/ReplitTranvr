@@ -11,7 +11,7 @@ import {execFileSync} from "node:child_process";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {verifyP6AdvanceEpochRetirementMetadata} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
-import {retireLockedClosedIndexEpoch,readClosedIndexRetirementReceipt} from "./v39_phase6_closed_epoch_retirement_v39.mjs";
+import {retireLockedClosedIndexEpoch,readClosedIndexRetirementReceipt,readLockedP6OutcomeRetirementInventory} from "./v39_phase6_closed_epoch_retirement_v39.mjs";
 const P="phase6_private.frozen_native_packet_v39",I="phase6_private.signed_run_day_index_revision_v39",C="phase6_private.signed_run_day_epoch_claim_v39";
 export const APPROVAL="DELETE_EXACT_REVIEWED_EXPIRED_PRIVATE_PACKETS_AND_CLOSE_EXPIRED_HEAD_INDEX_CHAINS_NO_PROVIDER";
 const hold=s=>{throw Error("HOLD_P6_PRIVATE_EXPIRY_"+s);};
@@ -123,6 +123,8 @@ async function closedEpochUnderExpiryFence(c,args,apply=false){
  if(activeExpiryClients.has(c))hold("ADVANCE_REVIEW_SESSION_BUSY");
  const review=args?.retirementWire?.review,pins=args?.retirementPins,revisions=args?.revisions;
  if((args?.includeConsumerCensus!==undefined&&typeof args.includeConsumerCensus!=="boolean")||
+    (args?.includeOutcomeAttributionInventory!==undefined&&typeof args.includeOutcomeAttributionInventory!=="boolean")||
+    (args?.includeOutcomeAttributionInventory===true&&(apply||args?.includeConsumerCensus!==true))||
     pins?.independentProspectiveRetirementReviewApproved!==true||
     !Number.isInteger(review?.runDayIndex)||review.runDayIndex<1||review.runDayIndex>31||
     review.runDayIndex!==pins.expectedRunDayIndex||
@@ -162,6 +164,8 @@ async function closedEpochUnderExpiryFence(c,args,apply=false){
    retirementPins:pins,observedDbClockUtc});
   const privatePacketCensus=await readLockedPrivatePacketDependencies(c,review,observedDbClockUtc);
   const databaseConsumerCensus=args.includeConsumerCensus===true?await readLockedConsumerDependencies(c,review):null;
+  const outcomeAttributionInventory=args.includeOutcomeAttributionInventory===true?
+   await readLockedP6OutcomeRetirementInventory(c,review,databaseConsumerCensus):undefined;
   // A late verification cannot become an on-time retirement authorization.
   const end=date(exactlyOne(await c.query("SELECT clock_timestamp() now"),"ADVANCE_CLOCK").now);
   if(end<observedDbClockUtc||end>=result.physicalNotAfterUtc)hold("ADVANCE_FINAL_CLOCK");
@@ -173,6 +177,7 @@ async function closedEpochUnderExpiryFence(c,args,apply=false){
    observedDbClockUtc:end,remainingPhysicalMarginSeconds:Math.floor(remainingMs/1000),cleanupMarginMissedAtObservation:marginMissed,
    lockedExactMetadataReadVerified:true,privatePacketCensus,
    privatePacketCensusAtUtc:observedDbClockUtc,databaseConsumerCensus,
+   ...(outcomeAttributionInventory===undefined?{}:{outcomeAttributionInventory,independentOutcomeDayAttributionStillRequired:true}),
    actualLockedDependencyClosureVerifiedHere:false,
    physicalDeletionAuthorizedHere:false,claimPreserved:true,databaseWrites:0,providerCalls:0};
   if(apply){
@@ -351,7 +356,7 @@ async function main(){
   if(closed){
    if(mode==="closed-review"){
     assertMain();
-    console.log(JSON.stringify(await reviewP6ClosedEpochMetadataUnderExpiryFence(c,{...args,includeConsumerCensus:true})));
+    console.log(JSON.stringify(await reviewP6ClosedEpochMetadataUnderExpiryFence(c,{...args,includeConsumerCensus:true,includeOutcomeAttributionInventory:true})));
     return;
    }
    // Open the separate owner reader before mutation. Existing transaction

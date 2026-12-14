@@ -20,9 +20,23 @@ const h=x=>createHash('sha256').update(x).digest('hex');
 const prefix='phase6_advance_epoch_retirement:';
 const DOMAIN='HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v1\n';
 const fields=['schema','manifestSha256','runDayIndex','headRevision','headSha256','dependencyClosureEvidenceSha256','reviewedAtUtc','externalDrainEvidenceSha256','allAffectedJobsTerminal','allConsumersClosed','packetInventorySha256','packetCount','packetAccessNotAfterUtc','packetPhysicalNotAfterUtc','packetRightsReviewSha256','packetEarlyRetirementApproved','operationId'];
+const ATTRIBUTED_SCHEMA='v39.phase6.closed-index-final-closure.v2';
+const ATTRIBUTED_DOMAIN='HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v2\n';
+const attributionFields=['ledgerRowSha256','runDayIndex','independentDayEvidenceSha256'];
+const attributed=r=>r?.schema===ATTRIBUTED_SCHEMA;
+// No inference from UTC charge dates, source packet age or request geometry.
+// The existing independent final closure signer must review the exact
+// immutable ledger row and authentic day-binding evidence for every entry.
+function verifyAttributionShape(r){
+ if(!Array.isArray(r.outcomeDayAttribution)||r.outcomeDayAttribution.length>25000||
+  r.outcomeDayAttribution.some(x=>!keys(x,attributionFields)||!SHA(x.ledgerRowSha256)||!SHA(x.independentDayEvidenceSha256)||
+    !Number.isInteger(x.runDayIndex)||x.runDayIndex<1||x.runDayIndex>31)||
+  new Set(r.outcomeDayAttribution.map(x=>x.ledgerRowSha256)).size!==r.outcomeDayAttribution.length)HOLD('OUTCOME_ATTRIBUTION_SHAPE');
+}
 function verifyClosure(args,now){
  const p=args?.retirementWire?.review,w=args?.finalClosureWire,r=w?.review;
- if(!p||!keys(w,['review','signatureBase64'])||!keys(r,fields)||r.schema!=='v39.phase6.closed-index-final-closure.v1'||
+ if(!p||!keys(w,['review','signatureBase64'])||!keys(r,attributed(r)?[...fields,'outcomeDayAttribution']:fields)||
+ (!attributed(r)&&r.schema!=='v39.phase6.closed-index-final-closure.v1')||
  !['manifestSha256','headSha256','dependencyClosureEvidenceSha256','externalDrainEvidenceSha256','packetInventorySha256','packetRightsReviewSha256'].every(k=>SHA(r[k]))||
  !['manifestSha256','runDayIndex','headRevision','headSha256','dependencyClosureEvidenceSha256'].every(k=>r[k]===p[k])||
  !Number.isInteger(r.runDayIndex)||r.runDayIndex<1||r.runDayIndex>31||!Number.isInteger(r.headRevision)||r.headRevision<1||r.headRevision>1024||
@@ -33,19 +47,53 @@ function verifyClosure(args,now){
  r.packetAccessNotAfterUtc>=r.packetPhysicalNotAfterUtc||Date.parse(now)-Date.parse(r.reviewedAtUtc)>120000)HOLD('CLOSURE_CLOCK');
  try{
   const key=createPublicKey(args.retirementPublicKeyPem),sig=Buffer.from(w.signatureBase64,'base64');
-  if(key.asymmetricKeyType!=='ed25519'||h(key.export({type:'spki',format:'der'}))!==p.reviewerPublicKeyFingerprintSha256||sig.length!==64||sig.toString('base64')!==w.signatureBase64||!verify(null,Buffer.from(DOMAIN+JSON.stringify(r)),key,sig))HOLD('CLOSURE_SIGNATURE');
+  if(key.asymmetricKeyType!=='ed25519'||h(key.export({type:'spki',format:'der'}))!==p.reviewerPublicKeyFingerprintSha256||sig.length!==64||sig.toString('base64')!==w.signatureBase64||!verify(null,Buffer.from((attributed(r)?ATTRIBUTED_DOMAIN:DOMAIN)+JSON.stringify(r)),key,sig))HOLD('CLOSURE_SIGNATURE');
  }catch{HOLD('CLOSURE_SIGNATURE');}
+ if(attributed(r))verifyAttributionShape(r);
  return r;
 }
-function verifyCensus(result,plan,packetCount){
+function verifyCensus(result,plan,packetCount,hasAttribution){
  if(result?.lockedExactMetadataReadVerified!==true||result.physicalDeletionAuthorizedHere!==false||result.claimPreserved!==true||result.runDayIndex!==plan?.runDayIndex||result.indexRevisions!==plan.headRevision||result.physicalNotAfterUtc!==plan.physicalNotAfterUtc||!ISO(result.observedDbClockUtc))HOLD('LOCKED_REVIEW_REQUIRED');
  const p=result.privatePacketCensus;
  if(!keys(p,['packetCount','duePacketCount','retainedPacketCount','foreignPacketCount'])||p.packetCount!==packetCount||p.retainedPacketCount!==packetCount||p.duePacketCount!==0||p.foreignPacketCount!==0)HOLD('PACKET_CENSUS');
  const c=result.databaseConsumerCensus;
- const zero=['sourceWindowsAfterClosure','targetNonterminalPre','unattributedNonterminalPre','targetQuarantinedPre','unattributedQuarantinedPre','studyOutcomeWindowsAfterClosure','targetSourceUnboundReservations','studyOutcomeReservations'];
- // Deliberately bounded to a fully closed scope with no OUTCOME reservations
- // anywhere on this manifest until genuine day attribution exists.
- if(!c||zero.some(k=>c[k]!==0)||!N(c.targetSourceReservations)||c.targetSourceBoundReservations!==c.targetSourceReservations)HOLD('CONSUMERS_REMAIN');
+ const zero=['sourceWindowsAfterClosure','targetNonterminalPre','unattributedNonterminalPre','targetQuarantinedPre','unattributedQuarantinedPre','targetSourceUnboundReservations'];
+ if(!hasAttribution)zero.push('studyOutcomeWindowsAfterClosure','studyOutcomeReservations');
+ // V2 merely defers OUTCOME classification to an exact signed ledger
+ // reconciliation under the same locks. It never relaxes the other counts.
+ if(!c||zero.some(k=>c[k]!==0)||!N(c.studyOutcomeWindowsAfterClosure)||!N(c.studyOutcomeReservations)||
+   !N(c.targetSourceReservations)||c.targetSourceBoundReservations!==c.targetSourceReservations)HOLD('CONSUMERS_REMAIN');
+}
+// Row fingerprint binds the immutable call AND its reservation, if any.
+// The signed attribution cannot be reused after a new reservation or call.
+// No source bytes, request identity or flight linkage returned by SQL.
+// Use UTC to make timestamps independent of the session timezone.
+const outcomeLedgerSql="SELECT encode(sha256(convert_to(jsonb_build_array("+
+ "c.request_sha256,c.manifest_sha256,c.rest_category,c.source_query_digest,c.github_run_id,c.rights_review_sha256,c.provider_price_sha256,c.reviewed_request_context_sha256,c.reviewed_category_budget_sha256,c.api_units_per_get,"+
+ "c.planned_charge_day_utc::text,to_char(c.earliest_dispatch_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(c.hard_latest_dispatch_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(c.created_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),"+
+ "r.reservation_sha256,r.manifest_sha256,r.rest_category,r.github_run_id,r.rights_review_sha256,r.provider_price_sha256,r.approved_api_units,r.previous_reserved_units,r.charged_utc_date::text,to_char(r.reserved_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),r.reserved_txid)::text,'UTF8')),'hex') AS ledger_row_sha256,"+
+ "(r.reservation_sha256 IS NOT NULL) AS reserved,(c.hard_latest_dispatch_utc>$2::timestamptz) AS after_closure,"+
+ "(c.manifest_sha256=$1 AND c.rest_category='OUTCOME_REST_UNIT_BUDGET' AND c.source_query_digest IS NULL AND (r.reservation_sha256 IS NULL OR (r.manifest_sha256=c.manifest_sha256 AND r.rest_category=c.rest_category AND r.github_run_id=c.github_run_id AND r.rights_review_sha256=c.rights_review_sha256 AND r.provider_price_sha256=c.provider_price_sha256 AND r.approved_api_units=c.api_units_per_get AND r.charged_utc_date=c.planned_charge_day_utc))) AS scope_ok "+
+ "FROM clean.phase5_other_rest_reviewed_call_v39 c LEFT JOIN clean.phase5_other_rest_physical_reservation_v39 r ON r.request_sha256=c.request_sha256 "+
+ "WHERE (c.manifest_sha256=$1 AND c.rest_category='OUTCOME_REST_UNIT_BUDGET') OR (r.manifest_sha256=$1 AND r.rest_category='OUTCOME_REST_UNIT_BUDGET') ORDER BY ledger_row_sha256 LIMIT 25001";
+export async function readLockedP6OutcomeRetirementInventory(c,plan,census){
+ const q=await c.query(outcomeLedgerSql,[plan.manifestSha256,plan.accessNotAfterUtc]);
+ if(!Array.isArray(q.rows)||q.rowCount!==q.rows.length||q.rows.length>25000||
+    q.rows.some(x=>!keys(x,['ledger_row_sha256','reserved','after_closure','scope_ok'])||!SHA(x.ledger_row_sha256)||typeof x.reserved!=='boolean'||typeof x.after_closure!=='boolean'||x.scope_ok!==true)||
+    new Set(q.rows.map(x=>x.ledger_row_sha256)).size!==q.rows.length||
+    q.rows.filter(x=>x.reserved).length!==census.studyOutcomeReservations||
+    q.rows.filter(x=>x.after_closure).length!==census.studyOutcomeWindowsAfterClosure)HOLD('OUTCOME_LEDGER_DRIFT');
+ return q.rows.map(x=>Object.freeze({ledgerRowSha256:x.ledger_row_sha256,reserved:x.reserved,afterClosure:x.after_closure}));
+}
+async function verifyLockedOutcomeAttribution(c,plan,result,final){
+ const rows=await readLockedP6OutcomeRetirementInventory(c,plan,result.databaseConsumerCensus);
+ const reviewed=new Map(final.outcomeDayAttribution.map(x=>[x.ledgerRowSha256,x]));
+ if(reviewed.size!==rows.length||rows.some(x=>!reviewed.has(x.ledgerRowSha256)))HOLD('OUTCOME_ATTRIBUTION_INCOMPLETE');
+ // This first bounded integration deliberately does NOT adjudicate
+ // target-day paid reservations. They still block early retirement, as do
+ // target-day open windows. Only independently attributed OTHER-day
+ // reservations/windows can be isolated. Unattributed rows never pass.
+ if(rows.some(x=>reviewed.get(x.ledgerRowSha256).runDayIndex===plan.runDayIndex&&(x.reserved||x.afterClosure)))HOLD('CONSUMERS_REMAIN');
 }
 // Canonical PostgreSQL inventory digest; only aggregate metadata leaves SQL.
 // The independent reviewer must use the exact same projection, including
@@ -65,7 +113,7 @@ const locksSql="SELECT current_database() db,current_user actor,session_user log
  * evidence of a commit until a distinct read-only session reads it back. */
 export async function retireLockedClosedIndexEpoch(c,args,result){
  const plan=args?.retirementWire?.review;
- verifyCensus(result,plan,args?.finalClosureWire?.review?.packetCount);
+ verifyCensus(result,plan,args?.finalClosureWire?.review?.packetCount,attributed(args?.finalClosureWire?.review));
  const fence=row(await c.query(locksSql,[P,I,C,...consumers]),'FENCE_NOT_HELD');
  if(fence.db!=='neondb'||fence.actor!=='neondb_owner'||fence.login!==fence.actor||fence.ro!=='off'||!Number.isSafeInteger(fence.pid)||fence.pid<=0||fence.locked!==true)HOLD('FENCE_NOT_HELD');
  // The exact closed DAY, not the whole active study, is the retirement
@@ -81,6 +129,7 @@ export async function retireLockedClosedIndexEpoch(c,args,result){
  const now=instant(clock.now);
  if(clock.pid!==fence.pid||now<result.observedDbClockUtc)HOLD('DB_CLOCK');
  const final=verifyClosure(args,now);
+ if(attributed(final))await verifyLockedOutcomeAttribution(c,plan,result,final);
  const inventory=row(await c.query(inventorySql,[plan.runDayIndex,plan.manifestSha256]),'PACKET_INVENTORY_DRIFT');
  if(inventory.n!==final.packetCount||inventory.foreign_n!==0||inventory.inventory_sha256!==final.packetInventorySha256||instant(inventory.earliest)!==final.packetPhysicalNotAfterUtc)HOLD('PACKET_INVENTORY_DRIFT');
  const physicalMax=plan.physicalNotAfterUtc<final.packetPhysicalNotAfterUtc?plan.physicalNotAfterUtc:final.packetPhysicalNotAfterUtc;
