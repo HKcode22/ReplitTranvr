@@ -885,7 +885,14 @@ describe("source-bound conditional service preparation",()=>{
    expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(edge).toISOString(),selectedAt,lead)).toBe(false);
    expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(edge+1).toISOString(),selectedAt,lead)).toBe(false);
   }
-  for(const bad of [300,600,899,900.1,3601,NaN])expect(()=>p5StandaloneT6ReviewLeadAllowsPair(t("05:04"),selectedAt,bad)).toThrow("STANDALONE_FINAL_REVIEW_LEAD");
+  // An exact future 300s base profile cannot lower the legacy paired
+  // receipt floor. The helper is only an optional eligibility predicate.
+  const legacyPairEdge=Date.parse(selectedAt)-21600000-900000;
+  expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(legacyPairEdge-1).toISOString(),selectedAt,300)).toBe(true);
+  expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(legacyPairEdge).toISOString(),selectedAt,300)).toBe(false);
+  expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(legacyPairEdge+1).toISOString(),selectedAt,300)).toBe(false);
+  expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(legacyPairEdge+599999).toISOString(),selectedAt,300)).toBe(false);
+  for(const bad of [0,299,301,600,899,900.1,3601,NaN])expect(()=>p5StandaloneT6ReviewLeadAllowsPair(t("05:04"),selectedAt,bad)).toThrow("STANDALONE_FINAL_REVIEW_LEAD");
   // F026: a fresh head read must not make the already verified page stale
   // silently, nor create another independent proof request or change bytes.
   const stillValid=refreshP7ResolvedConditionalPageClock(shared,t("05:06"));
