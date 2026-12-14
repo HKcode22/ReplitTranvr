@@ -1,8 +1,60 @@
 "use strict";
 const {createRequire}=require("node:module");
 const {join}=require("node:path");
-const {Client}=createRequire(join(process.cwd(),"package.json"))("pg");
+
+// Optional owner-supplied observation boundary, not an executable provenance
+// claim. Read the same active-manifest, per-query prepared metadata at one
+// transaction clock; do not reclassify earlier losses as a new release's.
+async function readReleaseWindowExposure(c,manifest,observedAt,start){
+ if(typeof start!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/.test(start)||
+    !Number.isFinite(Date.parse(start))||new Date(start).toISOString()!==start||
+    !Number.isFinite(new Date(observedAt).getTime())||Date.parse(start)>new Date(observedAt).getTime()||
+    !/^[a-f0-9]{64}$/.test(manifest??""))throw Error("OWNER_RELEASE_OBSERVATION_BOUNDARY");
+ const result=await c.query(`
+  WITH x AS (
+   SELECT q.run_day_index,q.horizon,q.planned_dispatch_utc,q.hard_latest_dispatch_utc,
+    CASE WHEN q.hard_latest_dispatch_utc<$2::timestamptz THEN 'BEFORE_BOUNDARY'
+         WHEN q.planned_dispatch_utc>=$2::timestamptz THEN 'ON_OR_AFTER_BOUNDARY'
+         ELSE 'CROSSES_BOUNDARY' END exposure,
+    CASE WHEN q.hard_latest_dispatch_utc<transaction_timestamp() THEN 'ELAPSED'
+         WHEN q.planned_dispatch_utc>transaction_timestamp() THEN 'FUTURE'
+         ELSE 'OPEN' END window_state,
+    EXISTS(SELECT 1 FROM clean.phase5_fids_physical_attempt_v39 a WHERE a.manifest_sha256=q.manifest_sha256 AND a.query_digest=q.query_digest) reserved,
+    EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b WHERE b.manifest_sha256=q.manifest_sha256 AND b.query_digest=q.query_digest) bound
+   FROM clean.phase5_fids_allowed_query_v39 q
+   WHERE q.manifest_sha256=$1 AND q.run_day_index BETWEEN 1 AND 31
+  )
+  SELECT exposure,window_state,run_day_index,horizon,count(*)::int prepared,
+   count(*) FILTER(WHERE reserved)::int reserved,
+   count(*) FILTER(WHERE bound)::int bound,
+   count(*) FILTER(WHERE NOT reserved)::int unreserved,
+   count(*) FILTER(WHERE reserved AND NOT bound)::int reserved_without_original,
+   count(*) FILTER(WHERE bound AND NOT reserved)::int binding_without_reservation
+  FROM x GROUP BY 1,2,3,4 ORDER BY 1,2,3,4`,[manifest,start]);
+ const counts={beforeBoundary:0,crossingBoundary:0,afterBoundaryElapsed:0,afterBoundaryOpen:0,afterBoundaryFuture:0,
+  afterBoundaryElapsedUnreserved:0,afterBoundaryElapsedBound:0};
+ for(const row of result.rows){
+  if(!["BEFORE_BOUNDARY","CROSSES_BOUNDARY","ON_OR_AFTER_BOUNDARY"].includes(row.exposure)||
+     !["ELAPSED","OPEN","FUTURE"].includes(row.window_state)||
+     !["prepared","reserved","bound","unreserved","reserved_without_original","binding_without_reservation"].every(k=>Number.isSafeInteger(row[k])&&row[k]>=0)||
+     row.reserved+row.unreserved!==row.prepared||row.reserved-row.reserved_without_original+row.binding_without_reservation!==row.bound)
+   throw Error("OWNER_RELEASE_EXPOSURE_COUNTS");
+  if(row.exposure==="BEFORE_BOUNDARY")counts.beforeBoundary+=row.prepared;
+  else if(row.exposure==="CROSSES_BOUNDARY")counts.crossingBoundary+=row.prepared;
+  else if(row.window_state==="ELAPSED"){
+   counts.afterBoundaryElapsed+=row.prepared;counts.afterBoundaryElapsedUnreserved+=row.unreserved;counts.afterBoundaryElapsedBound+=row.bound;
+  }else if(row.window_state==="OPEN")counts.afterBoundaryOpen+=row.prepared;
+  else counts.afterBoundaryFuture+=row.prepared;
+ }
+ return {status:"P6_OWNER_RELEASE_WINDOW_EXPOSURE_READONLY",observedAtUtc:new Date(observedAt).toISOString(),observationStartUtc:start,
+  exposureStatus:counts.afterBoundaryElapsed+counts.afterBoundaryOpen===0?"NO_POST_BOUNDARY_PREPARED_WINDOW_DUE":"POST_BOUNDARY_PREPARED_WINDOWS_DUE",
+  counts,rows:result.rows,ownerBoundaryNotVerifiedExecutableProvenance:true,preparedNotSignedAdmission:true,
+  elapsedUnreservedNotAutomaticallyEngineeringFailure:true,futureUnreservedNotFailure:true,
+  reservationNotHttpOrBillingProof:true,scientificOutcomeEligibilityNotEstablishedBySchedule:true,providerCalls:0,databaseWrites:0};
+}
+
 async function main(){
+ const {Client}=createRequire(join(process.cwd(),"package.json"))("pg");
  if(!process.env.DATABASE_URL||process.env.NODE_TLS_REJECT_UNAUTHORIZED==="0")throw Error("DB_OR_TLS");
  const url=new URL(process.env.DATABASE_URL);
  if(!["postgres:","postgresql:"].includes(url.protocol)||!url.hostname.endsWith(".neon.tech")||
@@ -20,6 +72,10 @@ async function main(){
   const a=await c.query("SELECT DISTINCT manifest_sha256 FROM clean.adb_phase6_authorization WHERE enabled AND revoked_at_utc IS NULL");
   if(a.rowCount!==1||!/^[a-f0-9]{64}$/.test(a.rows[0].manifest_sha256))throw Error("ACTIVE_MANIFEST");
   const m=a.rows[0].manifest_sha256;
+  if(process.env.P6_OWNER_RELEASE_OBSERVATION_START_UTC!==undefined){
+   stage="RELEASE_WINDOW_EXPOSURE";
+   console.log(JSON.stringify(await readReleaseWindowExposure(c,m,g.at,process.env.P6_OWNER_RELEASE_OBSERVATION_START_UTC)));
+  }
   stage="SOURCE_COUNTS";
   const q=await c.query(`
    WITH x AS (
@@ -348,4 +404,5 @@ async function main(){
  }catch(e){console.error(JSON.stringify({status:"HOLD_OWNER_CENSUS",stage,code:/^[0-9A-Z]{5}$/.test(e?.code??"")?e.code:"READ_OR_IDENTITY_FAILED"}));process.exitCode=2;}
  finally{await c.query("ROLLBACK").catch(()=>{});await c.end().catch(()=>{});}
 }
-main().catch(()=>{console.error("HOLD_OWNER_CENSUS_SETUP");process.exitCode=2;});
+module.exports={readReleaseWindowExposure};
+if(require.main===module)main().catch(()=>{console.error("HOLD_OWNER_CENSUS_SETUP");process.exitCode=2;});

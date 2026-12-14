@@ -4,6 +4,8 @@ on:
     paths:
       - 'data-collection/phase6/RECOVERY_REGISTER.md'
       - 'data-collection/phase5b/closure-matrix.json'
+      - 'scripts/v39_phase6_owner_daily_science_audit.cjs'
+      - 'tests/phase6_owner_release_window_audit_v39.test.mjs'
       - 'scripts/v39_phase5b_retention_p7_inventory_owner.mjs'
       - 'scripts/v39_phase5_primary_fids_expiry_github_v39.mjs'
       - 'tests/phase5_primary_fids_expiry_real_pg_v39.test.ts'
@@ -283,6 +285,8 @@ jobs:
           node --check scripts/v39_phase5b_v0116_owner_once_v39.mjs
           node --check scripts/v39_phase5b_owner_scoped_exec_v39.mjs
           node --check scripts/v39_phase5b_production_completion_986_owner.mjs
+          node --check scripts/v39_phase6_owner_daily_science_audit.cjs
+          node --test tests/phase6_owner_release_window_audit_v39.test.mjs
           node --check scripts/v39_phase5b_day8_owner_adoption_audit.mjs
           node --check scripts/v39_phase5b_conditional_post_commission_owner.mjs
           node --check scripts/v39_phase5b_paused_production_audit_owner.mjs
