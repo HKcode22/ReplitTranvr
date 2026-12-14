@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readP6StoredDayEpochClaimOnce} from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
-import {chooseP6PostRoutes,selectP6PostDays,proveP6NoUncertainPostParent,admitP6StoredPostParent,runP6StoredPostParent,loadP6PostWindows,classifyP6StoredPostParentPacketTier} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
+import {chooseP6PostRoutes,selectP6PostDays,proveP6NoUncertainPostParent,admitP6StoredPostParent,runP6StoredPostParent,loadP6PostWindows,classifyP6StoredPostParentPacketTier,readP6PostDayForPlanning} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
 const clock="2026-11-22T00:00:00.000Z";
 const digest=i=>i.toString(16).padStart(64,"0");
 const route=i=>({lane:"POST",automaticParentTier:"NATIVE",runDayIndex:1,shardIndex:i,signedFrozenSha256:digest(i),notBeforeUtc:clock,hardLatestUtc:"2026-11-22T00:20:00.000Z"});
@@ -265,6 +265,50 @@ test("F042 missing signed POST day is distinguishable from verified idle; no new
  assert.equal(posts.length,0);
 });
 
+test("F042/W068/W069: an authenticated current-day append race gets one exact fresh read; retirement remains missing",async()=>{
+ const client={},trust={},head=n=>({pins:{},wire:{review:{runDayIndex:16,indexRevision:n}},publicKeyPem:"fixture"});
+ const stale=Error("HOLD_P6_DAY_EPOCH_FULL_REGISTRY_STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING");
+ const absent=Error("HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
+ const oldMissing=Error("HOLD_P6_DAY_EPOCH_INDEX_CURRENT_OR_PRIOR_DAY_INDEX_UNAVAILABLE");
+ const testRead=async(next,firstError=stale,secondError=null)=>{
+  let reads=0,hydrations=0,claims=0;
+  const result=await readP6PostDayForPlanning(client,trust,16,{
+   readReview:async x=>{assert.deepEqual(x.selector,{kind:"CURRENT_DAY",runDayIndex:16});reads++;if(reads===1)return head(3);if(next instanceof Error)throw next;return next;},
+   hydrate:async x=>{assert.equal(x.scope.requireCurrentRevisionForPlanning,true);hydrations++;if(hydrations===1)throw firstError;if(secondError)throw secondError;return {revision:x.wire.review.indexRevision};},
+   readClaim:async x=>{assert.equal(x.runDayIndex,16);claims++;return true;}
+  });
+  return {result,reads,hydrations,claims};
+ };
+ const advanced=await testRead(head(4));assert.deepEqual(advanced,{result:{signed:head(4),handoff:{revision:4}},reads:2,hydrations:2,claims:0});
+ const retired=await testRead(absent,oldMissing);assert.deepEqual(retired,{result:{unavailable:true,claimed:true},reads:2,hydrations:1,claims:1});
+ await assert.rejects(testRead(head(3),oldMissing),/CURRENT_OR_PRIOR_DAY_INDEX_UNAVAILABLE/);
+ await assert.rejects(testRead(head(2)),/STALE_OR_MISSING_DAY_REVISION/);
+ await assert.rejects(testRead(head(4),stale,stale),/STALE_OR_MISSING_DAY_REVISION/);
+ for(const reason of ["HOLD_P6_DAY_EPOCH_INDEX_CURRENT_DAY_INDEX_REVIEW_ROW_DRIFT",
+  "HOLD_P6_DAY_EPOCH_FULL_REGISTRY_REGISTRY_SHA_DAY_KIND_RIGHTS_OR_RETENTION_DRIFT",
+  "HOLD_P6_DAY_EPOCH_FULL_REGISTRY_ROLLBACK_UNACKNOWLEDGED",
+  "HOLD_P6_DAY_EPOCH_FULL_REGISTRY_DAY_INDEX_EXPIRED_BETWEEN_READS"])
+  await assert.rejects(testRead(head(4),Error(reason)),e=>e.message===reason);
+});
+test("F042/W068: real claimed-unavailable-day incident shape does not obstruct independent signed peers across tail rollover",async()=>{
+ const {env,posts,options}=fixture(),w=loadP6PostWindows(env,admitP6StoredPostParent(env),options.readPlan);
+ const at=w.days[0].end,finish=new Date(at).toISOString(),start=new Date(at-1000).toISOString();
+ const peer={...route(9),runDayIndex:3,routingIntentSha256:digest(209),notBeforeUtc:start,hardLatestUtc:new Date(at+20*60000).toISOString()};
+ const scan={clock:finish,scanStartedAtUtc:start,routes:[peer],byDay:new Map(),unavailable:1,unavailableDayIndices:[1],claimedUnavailableDayIndices:[1]};
+ const check=async(_e,_t,r)=>({clock:finish,inputs:{...(await options.verify(_e,_t,r)).inputs,run_day:"3"}});
+ const observed=await runP6StoredPostParent(env,{...options,now:()=>at,observe:async()=>scan,verify:check});
+ assert.equal(observed.status,"BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS");
+ assert.equal(observed.acknowledgedGithubChildCount,1);assert.deepEqual(observed.claimedUnavailableDayIndices,[1]);
+ assert.equal(posts.length,1);assert.equal(posts[0].inputs.run_day,"3");
+ // The earlier unavailable day remains missing; this is not recovered science.
+ assert.equal(observed.unavailableDays,1);
+ const before=posts.length;
+ for(const patch of [{scanStartedAtUtc:new Date(at+1).toISOString()},{scanStartedAtUtc:new Date(at-120001).toISOString()},{unavailableDayIndices:[31],claimedUnavailableDayIndices:[31]}]){
+  const held=await runP6StoredPostParent(env,{...options,now:()=>at,observe:async()=>({...scan,...patch}),verify:check});
+  assert.equal(held.status,"HOLD_POST_PREFLIGHT_NO_DISPATCH");
+ }
+ assert.equal(posts.length,before);
+});
 test("F042-20261211-01 restricted durable claim read is metadata only and not replay permission",async()=>{
  const login="phase6_private_reader_login_ci_post",identity={db:"neondb",version:160004,ro:"on",replica:false,
   actor:"phase6_private_frozen_reader_v39",login,db_now:new Date(clock),index_select:true,index_insert:false,index_update:false,index_delete:false,

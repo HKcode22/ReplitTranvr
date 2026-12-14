@@ -176,6 +176,42 @@ async function readClock(c,trust){
  try{return await readP6DayEpochRestrictedReaderClock(c,trust.expectedReaderSessionLogin);}
  finally{await c.query("ROLLBACK");}
 }
+// One exact current-day read; an append or retirement can race the later
+// hydration transaction. Re-observe only that day once. Never replace an
+// invalid signature, role, clock, payload or uncertain cleanup with idle.
+export async function readP6PostDayForPlanning(client,trust,runDayIndex,{
+ readReview=readP6StoredPrivateReviewOnce,hydrate=hydrateAndInspectP6DayEpochOriginalSemanticsReadOnly,
+ readClaim=readP6StoredDayEpochClaimOnce
+}={}){
+ const current=async()=>{
+  try{return await readReview({client,trust,scope,selector:{kind:"CURRENT_DAY",runDayIndex}});}
+  catch(e){
+   if(e?.message!=="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED")throw e;
+   return null;
+  }
+ };
+ const missing=async()=>({unavailable:true,claimed:await readClaim({client,trust,runDayIndex,scope})});
+ const full=signed=>hydrate({client,pins:signed.pins,wire:signed.wire,publicKeyPem:signed.publicKeyPem,
+  scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
+ let signed=await current();
+ if(!signed)return missing();
+ let handoff;
+ try{handoff=await full(signed);}
+ catch(e){
+  if(!["HOLD_P6_DAY_EPOCH_FULL_REGISTRY_STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING",
+    "HOLD_P6_DAY_EPOCH_INDEX_CURRENT_OR_PRIOR_DAY_INDEX_UNAVAILABLE"].includes(e?.message))throw e;
+  const next=await current();
+  if(!next)return missing();
+  // Same or regressed current revision is not an authenticated advance.
+  // Do not paper over a missing predecessor or a corrupt index chain.
+  if(next.wire?.review?.runDayIndex!==runDayIndex||
+     !Number.isSafeInteger(next.wire?.review?.indexRevision)||
+     next.wire.review.indexRevision<=signed.wire?.review?.indexRevision)throw e;
+  signed=next;
+  handoff=await full(signed);
+ }
+ return {signed,handoff};
+}
 async function observe(env,trust,windows,automaticAuthority){
  const c=new pg.Client({connectionString:env.P6_PRIVATE_READER_DATABASE_URL,connectionTimeoutMillis:8000,query_timeout:25000});
  await c.connect();
@@ -183,14 +219,13 @@ async function observe(env,trust,windows,automaticAuthority){
   await c.query("SET ROLE phase6_private_frozen_reader_v39");
   const clock=await readClock(c,trust),days=selectP6PostDays(windows,clock),routes=[],byDay=new Map(),unavailableDayIndices=[],claimedUnavailableDayIndices=[];let unavailable=0;
   for(const d of days){
-   let signed;try{signed=await readP6StoredPrivateReviewOnce({client:c,trust,scope,selector:{kind:"CURRENT_DAY",runDayIndex:d.day}});}
-   catch(e){if(e?.message==="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED"){
+   const day=await readP6PostDayForPlanning(c,trust,d.day);
+   if(day.unavailable===true){
     unavailable++;unavailableDayIndices.push(d.day);
-    if(await readP6StoredDayEpochClaimOnce({client:c,trust,runDayIndex:d.day,scope}))claimedUnavailableDayIndices.push(d.day);
+    if(day.claimed===true)claimedUnavailableDayIndices.push(d.day);
     continue;
-   }throw e;}
-   const handoff=await hydrateAndInspectP6DayEpochOriginalSemanticsReadOnly({client:c,pins:signed.pins,wire:signed.wire,publicKeyPem:signed.publicKeyPem,
-    scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
+   }
+   const {signed,handoff}=day;
    const z=handoff.redactedSummary,all=handoff.privateAllDuePostRoutingCandidates;
    if(z?.runDayIndex!==d.day||!Array.isArray(all)||all.length>1024||
       Object.getOwnPropertyDescriptor(handoff,"privateAllDuePostRoutingCandidates")?.enumerable!==false||
@@ -211,7 +246,7 @@ async function observe(env,trust,windows,automaticAuthority){
   const finalClock=await readClock(c,trust);
   if(utc(finalClock)<utc(clock)||utc(finalClock)-utc(clock)>120000)hold("DAY_SCAN_CLOCK_STALE");
   const filtered=routes.filter(r=>utc(r.hardLatestUtc)>utc(finalClock));
-  return {clock:finalClock,routes:filtered,unavailable,unavailableDayIndices,claimedUnavailableDayIndices,byDay};
+  return {clock:finalClock,scanStartedAtUtc:clock,routes:filtered,unavailable,unavailableDayIndices,claimedUnavailableDayIndices,byDay};
  }finally{await c.end();}
 }
 // Conditional receipts have a different actual PRE contract and the
@@ -313,10 +348,16 @@ export async function runP6StoredPostParent(env,options={}){
  // Operational study-day numbers only: retain missing evidence as a HOLD
  // marker rather than describing an unavailable index as verified idle.
  const unavailableDayIndices=scan.unavailableDayIndices??[],claimedUnavailableDayIndices=scan.claimedUnavailableDayIndices??[];
+ // Unavailable days were observed at the START of the bounded scan.
+ // A 48h tail can end during the scan. Keep the genuine missing evidence
+ // but do not let its elapsed calendar window suppress still-live peers.
+ const scanStart=scan.scanStartedAtUtc??scan.clock,startAt=utc(scanStart);
+ if(startAt>at||at-startAt>120000)hold("DAY_SCAN_CLOCK_STALE");
+ const selectedAtStart=new Set(selectP6PostDays(windows,scanStart).map(d=>d.day));
  if(!Number.isSafeInteger(scan.unavailable)||scan.unavailable<0||scan.unavailable>4||
     !Array.isArray(unavailableDayIndices)||unavailableDayIndices.length!==scan.unavailable||
     new Set(unavailableDayIndices).size!==unavailableDayIndices.length||
-    unavailableDayIndices.some(n=>!selectP6PostDays(windows,scan.clock).some(d=>d.day===n))||
+    unavailableDayIndices.some(n=>!selectedAtStart.has(n))||
     !Array.isArray(claimedUnavailableDayIndices)||new Set(claimedUnavailableDayIndices).size!==claimedUnavailableDayIndices.length||
     claimedUnavailableDayIndices.some(n=>!unavailableDayIndices.includes(n)))hold("INCOMPLETE_POST_DAY_DIAGNOSTIC");
  if(!scan.routes.length)return summary("NO_SIGNED_DUE_POST",{acknowledgedGithubChildCount:0,unavailableDays:scan.unavailable,unavailableDayIndices,
