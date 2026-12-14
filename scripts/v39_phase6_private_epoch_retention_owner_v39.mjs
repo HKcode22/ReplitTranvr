@@ -10,6 +10,7 @@ import {execFileSync} from "node:child_process";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {verifyP6AdvanceEpochRetirementMetadata} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
+import {retireLockedClosedIndexEpoch,readClosedIndexRetirementReceipt} from "./v39_phase6_closed_epoch_retirement_v39.mjs";
 const P="phase6_private.frozen_native_packet_v39",I="phase6_private.signed_run_day_index_revision_v39",C="phase6_private.signed_run_day_epoch_claim_v39";
 export const APPROVAL="DELETE_EXACT_REVIEWED_EXPIRED_PRIVATE_PACKETS_AND_CLOSE_EXPIRED_HEAD_INDEX_CHAINS_NO_PROVIDER";
 const hold=s=>{throw Error("HOLD_P6_PRIVATE_EXPIRY_"+s);};
@@ -116,7 +117,7 @@ async function readLockedConsumerDependencies(c,review){
   targetSourceUnboundReservations:row.target_source_unbound_reservations,studyOutcomeReservations:row.study_outcome_reservations,
   postDayAttributionVerifiedHere:false,externalJobDrainVerifiedHere:false});
 }
-export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
+async function closedEpochUnderExpiryFence(c,args,apply=false){
  if(!c||typeof c.query!=="function"||uncertainExpiryClients.has(c))hold("ADVANCE_REVIEW_SESSION_UNAVAILABLE");
  if(activeExpiryClients.has(c))hold("ADVANCE_REVIEW_SESSION_BUSY");
  const review=args?.retirementWire?.review,pins=args?.retirementPins,revisions=args?.revisions;
@@ -129,7 +130,7 @@ export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
     !Array.isArray(revisions)||revisions.length!==review.headRevision||
     revisions.some(x=>!x||Object.keys(x).sort().join("|")!=="pins|publicKeyPem|wire"))
   hold("ADVANCE_REVIEW_EXACT_SCOPE");
- let begun=false,rolledBack=false,result;
+ let begun=false,rolledBack=false,result,pending;
  activeExpiryClients.add(c);
  try{
   // Even a lost BEGIN acknowledgement requires one rollback attempt.
@@ -173,6 +174,14 @@ export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
    privatePacketCensusAtUtc:observedDbClockUtc,databaseConsumerCensus,
    actualLockedDependencyClosureVerifiedHere:false,
    physicalDeletionAuthorizedHere:false,claimPreserved:true,databaseWrites:0,providerCalls:0};
+  if(apply){
+   // Reuse this exact locked transaction; a prior rolled-back review
+   // cannot authorize mutation. No CLI or scheduled caller enables it.
+   pending=await retireLockedClosedIndexEpoch(c,args,result);
+   begun=false;
+   try{await c.query("COMMIT");pending={...pending,commitAcknowledged:true};}
+   catch{uncertainExpiryClients.add(c);pending={...pending,commitAcknowledged:false};}
+  }
  }finally{
   try{
    if(begun){
@@ -181,9 +190,31 @@ export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
    }
   }finally{activeExpiryClients.delete(c);}
  }
+ if(apply){if(!pending)hold("ADVANCE_COMMIT_UNVERIFIED_NO_RETRY");return pending;}
  if(!rolledBack||!result)hold("ADVANCE_REVIEW_UNVERIFIED");
  // Locks were released: this observation cannot authorize a later write.
  return Object.freeze({...result,locksReleased:true,transactionRolledBack:true});
+}
+export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
+ return closedEpochUnderExpiryFence(c,args);
+}
+/** Staged exact coupled retirement. Caller supplies independently reviewed
+ * prospective plan and final signed closure; writer and idle read-only
+ * owner sessions are distinct. Never retry an uncertain commit or readback.
+ * No existing CLI, scheduler, or restricted live actor calls this method.
+ */
+export async function applyP6ClosedEpochRetirementUnderExpiryFence(writer,reader,args){
+ if(!reader||typeof reader.query!=="function"||writer===reader||
+    uncertainExpiryClients.has(reader)||activeExpiryClients.has(reader)||!args?.finalClosureWire)
+  hold("ADVANCE_INDEPENDENT_READBACK_REQUIRED");
+ activeExpiryClients.add(reader);
+ try{
+  const pending=await closedEpochUnderExpiryFence(writer,{...args,includeConsumerCensus:true},true);
+  try{
+   const actual=await readClosedIndexRetirementReceipt(reader,pending);
+   return {...actual,commitAcknowledged:pending.commitAcknowledged};
+  }catch{uncertainExpiryClients.add(reader);hold("ADVANCE_COMMIT_OR_READBACK_UNVERIFIED_NO_RETRY");}
+ }finally{activeExpiryClients.delete(reader);}
 }
 async function scope(c,cutoff){
  const packets=(await c.query("SELECT logical_path,run_day_index,content_sha256,retention_not_after_utc FROM "+P+" WHERE retention_not_after_utc <= $1::timestamptz ORDER BY logical_path LIMIT "+(maxPackets+1),[cutoff])).rows;

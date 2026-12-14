@@ -10,7 +10,7 @@ import {readP6NonpaidIndexSnapshot} from "../scripts/v39_phase6_nonpaid_source_d
 import {runP6PrivateEpochExpiryCore} from "../scripts/v39_phase6_private_epoch_expiry_runtime_v39.mjs";
 import {inspectP6PrivateExpiryOwner,commissionP6PrivateExpiryDb} from "../scripts/v39_phase6_private_epoch_expiry_owner_commission_v39.mjs";
 import {verifyP5PrimaryExpiryActor,runP5PrimaryExpiry,admitP6PrivateExpiryExtension,P6_PRIVATE_EXPIRY_APPLY} from "../scripts/v39_phase5_primary_fids_expiry_github_v39.mjs";
-import {reviewPrivateExpiry,reviewP6ClosedEpochMetadataUnderExpiryFence,APPROVAL as expiryApproval} from "../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs";
+import {reviewPrivateExpiry,reviewP6ClosedEpochMetadataUnderExpiryFence,applyP6ClosedEpochRetirementUnderExpiryFence,APPROVAL as expiryApproval} from "../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs";
 import {
  P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EPOCH_REVIEW_AUDIENCE,
  p6DayEpochReviewPreimage,publishP6DayEpochIndexRevisionOnce,
@@ -697,6 +697,54 @@ try{
     externalJobDrainVerifiedHere:false};
    const censusRequest={...request,includeConsumerCensus:true};
    assert.deepEqual((await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,censusRequest)).databaseConsumerCensus,emptyConsumers);
+   // A distinct disposable epoch with genuine signed index and retained
+   // registry. Both can retire together ONLY with independently reviewed
+   // exact packet scope, no outstanding consumers and stopped authority.
+   const closedDay=(await dbOwner.query("SELECT d FROM generate_series(5,30) d WHERE NOT EXISTS(SELECT 1 FROM phase6_private.signed_run_day_epoch_claim_v39 c WHERE c.run_day_index=d) AND NOT EXISTS(SELECT 1 FROM phase6_private.frozen_native_packet_v39 q WHERE q.run_day_index=d) ORDER BY d LIMIT 1")).rows[0].d;
+   const closedRegistry=registry(closedDay,1);
+   closedRegistry.entry.notBeforeUtc=t(-14000);closedRegistry.entry.hardLatestUtc=t(-11000);
+   await insertRegistry(closedRegistry);
+   const closedIndex=indexPacket(closedDay,1,[closedRegistry.entry],null);
+   const closedStart=Date.parse(await dbNow());
+   const closedAccess=new Date(closedStart+8000).toISOString(),closedHard=new Date(closedStart+1800000).toISOString();
+   closedIndex.review.validUntilUtc=closedAccess;closedIndex.review.retentionNotAfterUtc=closedHard;
+   closedIndex.scope.approvedRetentionNotAfterUtc=closedHard;
+   closedIndex.wire.signatureBase64=sign(null,p6DayEpochReviewPreimage(closedIndex.review),key.privateKey).toString("base64");
+   await publishP6DayEpochIndexRevisionOnce({client:pub,pins:closedIndex.pins,wire:closedIndex.wire,publicKeyPem:pem,indexBytes:closedIndex.bytes,scope:closedIndex.scope});
+   const closedMaterial=[{wire:closedIndex.wire,pins:closedIndex.pins,publicKeyPem:pem,indexBytes:closedIndex.bytes}];
+   const closedReview={...retirementReview,runDayIndex:closedDay,headSha256:closedIndex.review.indexSha256,
+    epochInventorySha256:p6AdvanceEpochInventorySha256(closedMaterial),reviewedAtUtc:await dbNow(),accessNotAfterUtc:closedAccess,physicalNotAfterUtc:closedHard};
+   const closedProof={retirementWire:{review:closedReview,signatureBase64:sign(null,p6AdvanceEpochRetirementPreimage(closedReview),independent.privateKey).toString("base64")},
+    retirementPublicKeyPem,retirementPins:{...retirementPins,expectedRunDayIndex:closedDay,expectedHeadSha256:closedReview.headSha256,
+     expectedEpochInventorySha256:closedReview.epochInventorySha256,expectedPacketRightsReviewSha256:six("8")}};
+   assert.equal(prepareP6AdvanceEpochRetirementPlan({...closedProof,revisions:closedMaterial,observedDbClockUtc:await dbNow()}).fullIndexByteChainVerifiedHere,true);
+   const left=Date.parse(closedAccess)-Date.parse(await dbNow());if(left>0)await dbOwner.query("SELECT pg_sleep($1::double precision)",[(left+50)/1000]);
+   const inv=(await dbOwner.query("SELECT count(*)::int n,min(retention_not_after_utc) earliest,encode(sha256(convert_to(COALESCE(jsonb_agg(jsonb_build_array(logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,external_review_sha256,to_char(externally_reviewed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(committed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US')) ORDER BY logical_path COLLATE \"C\"),'[]'::jsonb)::text,'UTF8')),'hex') digest FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[closedDay])).rows[0];
+   assert.equal(inv.n,1);
+   const finalReview={schema:"v39.phase6.closed-index-final-closure.v1",manifestSha256:manifest,runDayIndex:closedDay,headRevision:1,
+    headSha256:closedReview.headSha256,dependencyClosureEvidenceSha256:closedReview.dependencyClosureEvidenceSha256,reviewedAtUtc:await dbNow(),
+    externalDrainEvidenceSha256:six("7"),allAffectedJobsTerminal:true,allConsumersClosed:true,packetInventorySha256:inv.digest,packetCount:1,
+    packetAccessNotAfterUtc:closedAccess,packetPhysicalNotAfterUtc:new Date(inv.earliest).toISOString(),packetRightsReviewSha256:six("8"),
+    packetEarlyRetirementApproved:true,operationId:"P6-ADVANCE-12345678-1234-1234-1234-123456789abc"};
+   const signedFinal=x=>({review:x,signatureBase64:sign(null,Buffer.from("HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v1\n"+JSON.stringify(x)),independent.privateKey).toString("base64")});
+   const closedRequest={...closedProof,revisions:closedMaterial.map(({wire,pins,publicKeyPem})=>({wire,pins,publicKeyPem})),finalClosureWire:signedFinal(finalReview)};
+   const closedCounts=async()=> (await read.query("SELECT (SELECT count(*)::int FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1) revisions,(SELECT count(*)::int FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=$1) claims,(SELECT count(*)::int FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1) packets",[closedDay])).rows[0];
+   const independentReceiptReader=new pg.Client({connectionString:owner,options:"-c default_transaction_read_only=on"});
+   await independentReceiptReader.connect();
+   try{
+    assert.deepEqual(await closedCounts(),{revisions:1,claims:1,packets:1});
+    await assert.rejects(applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,{...closedRequest,finalClosureWire:signedFinal({...finalReview,packetInventorySha256:six("0")})}),/PACKET_INVENTORY_DRIFT/);
+    assert.deepEqual(await closedCounts(),{revisions:1,claims:1,packets:1});
+    const retired=await applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,closedRequest);
+    assert.equal(retired.committedAggregateReceiptFound,true);assert.equal(retired.independentConnectionVerified,true);
+    assert.equal(retired.commitAcknowledged,true);assert.equal(retired.committedBeforePhysicalDeadlineVerified,true);
+    assert.equal(retired.independentRestrictedActorVerified,false);assert.equal(retired.packetDeletes,1);assert.equal(retired.indexRevisions,1);
+    assert.equal(retired.backupOrPitrVerified,false);assert.deepEqual(await closedCounts(),{revisions:0,claims:1,packets:0});
+    await assert.rejects(applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,closedRequest),/ADVANCE_INVENTORY_DRIFT/);
+    assert.deepEqual(await closedCounts(),{revisions:0,claims:1,packets:0});
+   }finally{await independentReceiptReader.end();}
+   console.log("P6_I254_T251_DISPOSABLE_PG16_COUPLED_ADVANCE_RETIREMENT_COMMITTED_RECEIPT_PASS");
+
    // A genuine V0087 READY task without a matching original is unresolved,
    // not proof that this day has drained. Its prospective times obey the
    // real immutable registration trigger.
