@@ -15,7 +15,7 @@ import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGro
 import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
+import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -374,6 +374,45 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
    sha(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",requestSha256:route.requestSha256,
     detachedReviewSha256:sha(p6DetachedPhysicalPostReviewPreimage(r)),githubRunId:input.githubRunId})),reviewed.reviewedCategoryBudgetSha256]);
   expect(admitted.calls.at(-2)?.sql).toBe("COMMIT");
+  // Both actors reconstruct the same exact signed reviewed-call context
+  // from the authenticated wire at the actual DB clock.
+  const reserveDb=(clock:string,role="phase5_other_rest_reserve_prod_20261108",mode="ok")=>{
+   const calls:{sql:string;params?:unknown[]}[]=[];let reserved=false;
+   const pool={connect:async()=>({query:async(sql:string,params?:unknown[])=>{
+    calls.push({sql,params});
+    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{db:"neondb",role,ro:"off",now:new Date(clock)}]};
+    if(sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39")){
+     if(mode==="context")throw Error("P5_DETACHED_POST_REVIEWED_CALL_CONTEXT_MISMATCH");
+     if(reserved)throw Error("P5_V0083_DUPLICATE_PHYSICAL_GET_NEVER_RETRY");
+     reserved=true;return {rowCount:1,rows:[{reserved_at:new Date(clock)}]};
+    }
+    if(sql==="COMMIT"&&mode==="unknown")throw Error("CI_COMMIT_UNKNOWN");
+    if(/^(BEGIN|SET LOCAL|COMMIT|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
+    throw Error("unexpected SQL");
+   },release:()=>{calls.push({sql:"RELEASE"});}})} as unknown as Pick<Pool,"connect">;
+   return {pool,calls};
+  };
+  const reservedDb=reserveDb(t("13:56")),reservation=await reserveP5DetachedFuturePostV0083OnePhysicalGet(reservedDb.pool,input);
+  const expectedToken=sha([route.manifestSha256,route.requestSha256,input.githubRunId,"2",reviewed.reviewedSourceRightsSha256,reviewed.reviewedProviderPriceSha256].join("|"));
+  expect(reservation).toMatchObject({reservationSha256:expectedToken,physicalPaidAttemptReserved:true,providerResponseSucceeded:false,providerOriginalCommitted:false,phase6PaidGoGrantedByThisCode:false});
+  const calls=reservedDb.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"));
+  expect(calls).toHaveLength(1);expect(calls[0].params).toEqual([route.manifestSha256,route.requestSha256,input.githubRunId,reviewed.reviewedSourceRightsSha256,reviewed.reviewedProviderPriceSha256,expectedToken,inserts[0].params?.[8],reviewed.reviewedCategoryBudgetSha256,t("13:55"),t("13:59")]);
+  await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(reservedDb.pool,input)).rejects.toThrow("DUPLICATE_PHYSICAL_GET_NEVER_RETRY");
+  for(const scenario of [
+   {clock:t("13:56"),value:{...input,wire:{...wire,signatureBase64:Buffer.alloc(64).toString("base64")}},error:"DETACHED_REVIEW_SIGNATURE"},
+   {clock:t("13:56"),value:{...input,pins:{...pins,expectedSourceRightsSha256:H("wrong")}},error:"DETACHED_REVIEW_SCOPE"},
+   {clock:t("13:54"),value:input,error:"ACTUAL_DB_CLOCK_OUTSIDE_REVIEWED_GET_WINDOW"},
+   {clock:t("14:00"),value:input,error:"DETACHED_REVIEW_CLOCK_OR_RETENTION"},
+   {clock:t("13:56"),value:input,role:"neondb_owner",error:"NOT_RESTRICTED_V0083_REST_RESERVE_ROLE"},
+   {clock:t("13:56"),value:input,mode:"context",error:"CONTEXT_MISMATCH"}
+  ]){
+   const db=reserveDb(scenario.clock,scenario.role,scenario.mode);
+   await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(db.pool,scenario.value)).rejects.toThrow(scenario.error);
+   expect(db.calls.some(x=>x.sql==="COMMIT")).toBe(false);
+  }
+  const uncertain=reserveDb(t("13:56"),undefined,"unknown");
+  await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(uncertain.pool,input)).rejects.toThrow("CI_COMMIT_UNKNOWN");
+  expect(uncertain.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"))).toHaveLength(1);
   expect(JSON.stringify(inserts)).not.toMatch(/SQ78|leg:g5a:|prePacketBase64|sourceRegistryPath/);
   for(const scenario of [
    {clock:t("13:50"),value:{...input,wire:{...wire,signatureBase64:Buffer.alloc(64).toString("base64")}},error:"DETACHED_REVIEW_SIGNATURE"},
