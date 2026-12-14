@@ -16,7 +16,7 @@ import {claimP5CdQueuedT24RosterTask} from "../server/lib/disruption/phase5CdGit
 import {verifyP5Stage24WitnessedFrozenT,digestP5Stage24ReviewedReceipt} from "../server/lib/disruption/phase5T24WitnessedLaterHorizonGuard_v39";
 import {makeP5Stage28DedicatedRolePool,P5_STAGE28_GROUPS}
  from "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39";
-import {persistP5V0079SingleBoundFlightPre,P5Stage14ConfirmedIdentityLockAbort,
+import {persistP5V0079SingleBoundFlightPre,P5Stage14ConfirmedIdentityLockAbort,P5_STAGE14_STANDALONE_T24_ABSENCE_SQL,P5_STAGE24_REVIEWED_WITNESSED_T24_SQL,
  type P5Stage14SingleFlightPrePermit}
  from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
 import {persistP5T24SeparateTransactionWitness,
@@ -862,9 +862,28 @@ active("Phase5 Stage14 one physical original flight PRE, disposable real PG16",(
   await expect(persistP5V0079SingleBoundFlightPre(writer,signed,{
     ...fence,independentlyApprovedStandaloneProtocolSha256:h("f")
    })).rejects.toThrow("MISSING_SIGNED_INDEPENDENT_STANDALONE_REVIEW");
-  const result=await persistP5V0079SingleBoundFlightPre(writer,signed,{
+  // The combined absence probe must preserve both old predicates under
+  // actual PG16, including an existing T24/witness and an absent identity.
+  for(const id of [flight,permit.flightInstanceId,"leg:ci:never-observed"]){
+   const oldT24=await admin.query("SELECT id FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon='T-24h' LIMIT 2",[id]);
+   const oldWitness=await admin.query(P5_STAGE24_REVIEWED_WITNESSED_T24_SQL,[id]);
+   const combined=await admin.query(P5_STAGE14_STANDALONE_T24_ABSENCE_SQL,[id]);
+   expect(combined.rows).toEqual([{has_t24:oldT24.rows.length>0,has_witness:oldWitness.rows.length>0}]);
+  }
+  const statements:string[]=[];
+  const trackedWriter={async connect(){
+   const c=await writer.connect(),query=c.query.bind(c);
+   const tracked=Object.create(c);
+   tracked.query=(sql:any,...args:any[])=>{if(typeof sql==="string")statements.push(sql);return (query as any)(sql,...args);};
+   tracked.release=c.release.bind(c);
+   return tracked;
+  }};
+  const result=await persistP5V0079SingleBoundFlightPre(trackedWriter,signed,{
     ...fence,independentlyApprovedStandaloneProtocolSha256:protocol
    });
+  expect(statements.filter(x=>x===P5_STAGE14_STANDALONE_T24_ABSENCE_SQL)).toHaveLength(1);
+  expect(statements).not.toContain(P5_STAGE24_REVIEWED_WITNESSED_T24_SQL);
+  expect(statements.some(x=>x.startsWith("SELECT id FROM clean.flight_snapshots WHERE flight_instance_id=$1")&&x.includes("horizon='T-24h'"))).toBe(false);
   expect(result.horizon).toBe("T-6h");
   expect(result.laterPreEvidenceTier).toBe(
     "STANDALONE_ASOF_LATER_MISSING_T24");
