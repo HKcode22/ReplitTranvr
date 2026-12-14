@@ -156,10 +156,10 @@ export async function executeP6PostProducerTick(scan,runOne,monotonic=()=>perfor
 }
 /** Separate STOP-default approval for AUTOMATIC NONPAID publication only.
  * The reviewed conditional policy still forbids automatic paid dispatch. */
-export function admitP6ConditionalPostAutoPublication(env){
+export function admitP6ConditionalPostAutoPublication(env,{allowUnavailable=false}={}){
  const flag=env.P6_CONDITIONAL_POST_AUTO_PUBLICATION_APPROVED??"";
  if(flag===""||flag==="0")return false;
- if(flag!=="1"||env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!H.test(env.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256??"")||
+ if(flag!=="1"||
     env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||env.GITHUB_REF!=="refs/heads/main"||
     env.GITHUB_WORKFLOW_REF!=="HKcode22/ReplitTranvr/.github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml@refs/heads/main"||
     env.GITHUB_RUN_ATTEMPT!=="1"||!isP6NativePostProducerTrigger(env)||
@@ -167,6 +167,14 @@ export function admitP6ConditionalPostAutoPublication(env){
     env.ADB_AUTO_COLLECT!=="0"||env.V39_PHASE6_PROCESS_ARMED!=="0"||env.P5_POST_AUTO_DISPATCH_ENABLED==="true"||
     [env.AERODATABOX_API_KEY,env.RAPIDAPI_KEY,env.DATABASE_URL,env.P5_V39_OTHER_REST_RESERVE_DATABASE_URL,env.GITHUB_TOKEN].some(Boolean))
   hold("CONDITIONAL_AUTO_NONPAID_SCOPE");
+ const receipts=env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED??"",commitment=env.P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256??"";
+ // A missing optional commissioning prerequisite is not a shared native
+ // producer failure. Malformed nonempty values and all common runtime,
+ // credential, paid-arm and dispatch checks still refuse the tick.
+ if(receipts!=="1"||!H.test(commitment)){
+  if(allowUnavailable===true&&["","0","1"].includes(receipts)&&(commitment===""||H.test(commitment)))return false;
+  hold("CONDITIONAL_AUTO_NONPAID_SCOPE");
+ }
  return true;
 }
 /** Continue only a typed, positively classified PRE-write candidate hold.
@@ -190,7 +198,7 @@ export async function executeP6ConditionalPostProducerTick(plan,publish,isUnavai
 }
 export async function runP6NativePostProducer(env,{emitDiagnostic=()=>{}}={}){
  let stage="ADMISSION",c,automatic;
- try{c=admitP6NativePostProducer(env);automatic=admitP6ConditionalPostAutoPublication(env);}
+ try{c=admitP6NativePostProducer(env);automatic=admitP6ConditionalPostAutoPublication(env,{allowUnavailable:true});}
  catch(e){emitDiagnostic(postDiagnostic(stage,e));throw e;}
  const reader=new pg.Client({connectionString:env.P6_PRIVATE_READER_DATABASE_URL,connectionTimeoutMillis:8000,query_timeout:25000}),
   publisher=new pg.Client({connectionString:env.P6_PRIVATE_PUBLISHER_DATABASE_URL,connectionTimeoutMillis:8000,query_timeout:35000}),
@@ -203,7 +211,8 @@ export async function runP6NativePostProducer(env,{emitDiagnostic=()=>{}}={}){
   const clock=await readP6T24RoutingClock(reader,c.trust);
   const planningDays=selectP6ProspectivePostPublicationDays(c.calendar,clock,verifyP6NativePostDelegation(c.trust,c.authority),automatic);
   const days=planningDays.selectedDayIndices,dayDiagnostic={elapsedProspectivePublicationDayIndices:planningDays.elapsedProspectivePublicationDayIndices,
-   historicalCustodyNotProved:true,parentOutcomeTailUnchanged:true};
+   historicalCustodyNotProved:true,parentOutcomeTailUnchanged:true,
+   conditionalAutoPublicationStatus:automatic?"ADMITTED":env.P6_CONDITIONAL_POST_AUTO_PUBLICATION_APPROVED==="1"?"OPTIONAL_COMMISSIONING_UNAVAILABLE":"DISABLED"};
   if(!days.length)return {status:"NO_CURRENT_POST_OUTCOME_DAYS",...dayDiagnostic,providerCalls:0,phase6PaidGo:false};
   const sourcePool=makeP5Stage28DedicatedRolePool(raw,{group:"source",reviewedDedicatedLogin:"phase5_p5_source_login_20261108",
    forbiddenApplicationLogin:"phase5_runtime_application_login"});

@@ -647,6 +647,14 @@ describe("bounded actual PRE metadata scheduler",()=>{
    GITHUB_RUN_ATTEMPT:"1",GITHUB_EVENT_NAME:"schedule",GITHUB_SHA:"b".repeat(40),P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"b".repeat(40),
    ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",P5_POST_AUTO_DISPATCH_ENABLED:"false"};
   expect(admitP6ConditionalPostAutoPublication(env)).toBe(true);
+  // S005/S019: native producer may decline missing optional conditional
+  // commissioning, never invalid shared authority or malformed configuration.
+  for(const drift of [{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0"},{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:""},{P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:""}]){
+   expect(admitP6ConditionalPostAutoPublication({...env,...drift},{allowUnavailable:true})).toBe(false);
+   expect(()=>admitP6ConditionalPostAutoPublication({...env,...drift})).toThrow("CONDITIONAL_AUTO_NONPAID_SCOPE");
+  }
+  for(const drift of [{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"invalid"},{P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:"malformed"},{AERODATABOX_API_KEY:"forbidden"},{GITHUB_WORKFLOW_REF:"wrong"},{V39_PHASE6_PROCESS_ARMED:"1"}])
+   expect(()=>admitP6ConditionalPostAutoPublication({...env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0",...drift},{allowUnavailable:true})).toThrow("CONDITIONAL_AUTO_NONPAID_SCOPE");
   for(const drift of [{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0"},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"a".repeat(40)},
    {AERODATABOX_API_KEY:"forbidden"},{P5_POST_AUTO_DISPATCH_ENABLED:"true"},{GITHUB_WORKFLOW_REF:"wrong"}])
    expect(()=>admitP6ConditionalPostAutoPublication({...env,...drift})).toThrow("CONDITIONAL_AUTO_NONPAID_SCOPE");
