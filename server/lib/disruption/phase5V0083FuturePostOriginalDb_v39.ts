@@ -75,6 +75,27 @@ export function p5V0083FuturePostReservationSha256(
   String(p.expectedApiUnitsPerGet),p.reviewedSourceRightsSha256,
   p.reviewedProviderPriceSha256].join("|"));
 }
+// Physical partition/window geometry does not require the private PRE
+// permit, flight identity or selected schedule. Reuse this exact check in
+// the original fully reviewed path and the prospective detached projection.
+// It is a geometry check only, never V0083 admission or a rights decision.
+export type P5FuturePostPhysicalGeometry=Pick<P5ReviewedFuturePostOneGet,
+ "airportIcao"|"plannedSourceFromUtc"|"plannedSourceToUtc"|"fromLocal"|"toLocal"|
+ "airportIanaTimezone"|"postDispatchEarliestUtc"|"postDispatchHardLatestUtc">;
+export function verifyP5FuturePostPhysicalGeometry(p:P5FuturePostPhysicalGeometry){
+ if(!p||!ICAO.test(p.airportIcao??"")||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(p.fromLocal??"")||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(p.toLocal??"")||
+    typeof p.airportIanaTimezone!=="string"||
+    p.airportIanaTimezone.length<3||p.airportIanaTimezone.length>60)
+  fail("MISSING_REVIEWED_POST_SOURCE_QUERY");
+ const from=Date.parse(utc(p.plannedSourceFromUtc)),to=Date.parse(utc(p.plannedSourceToUtc));
+ const start=Date.parse(utc(p.postDispatchEarliestUtc)),end=Date.parse(utc(p.postDispatchHardLatestUtc));
+ if(from>=to||to-from>6*3600000||start>end||end-start>30*60000||
+    p.postDispatchEarliestUtc.slice(0,10)!==p.postDispatchHardLatestUtc.slice(0,10))
+  fail("POST_SOURCE_WINDOW_NOT_PROSPECTIVE_OR_BOUNDED");
+ return {chargeDateUtc:p.postDispatchEarliestUtc.slice(0,10),from,to,start,end};
+}
 export function verifyP5FuturePostReviewedFrame(p:P5ReviewedFuturePostOneGet){
  if(!p||p.schema!=="v39.phase5.future-post-reviewed-outcome-one-get.v1"||
     ![p.manifestSha256,p.requestSha256,p.reviewedSourceRightsSha256,
@@ -86,29 +107,15 @@ export function verifyP5FuturePostReviewedFrame(p:P5ReviewedFuturePostOneGet){
     !Number.isInteger(p.runDayIndex)||p.runDayIndex<1||
     p.runDayIndex>31||
     !["HUB","MID_A","MID_B","REGIONAL"].includes(p.slot)||
-    !ICAO.test(p.airportIcao??"")||
     typeof p.flightInstanceId!=="string"||
     !/^[a-zA-Z0-9_.:|-]{5,200}$/.test(p.flightInstanceId)||
-    !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(p.fromLocal??"")||
-    !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(p.toLocal??"")||
-    typeof p.airportIanaTimezone!=="string"||
-    p.airportIanaTimezone.length<3||p.airportIanaTimezone.length>60||
     p.expectedApiUnitsPerGet!==2||
     p.independentFuturePostRequestAndRightsReview!==true)
   fail("MISSING_REVIEWED_POST_SOURCE_QUERY");
+ const {chargeDateUtc,from,to,start,end}=verifyP5FuturePostPhysicalGeometry(p);
  const t=Date.parse(utc(p.expectedSelectedTNativeUtc));
- const from=Date.parse(utc(p.plannedSourceFromUtc)),
- to=Date.parse(utc(p.plannedSourceToUtc));
- const start=Date.parse(utc(p.postDispatchEarliestUtc)),
- end=Date.parse(utc(p.postDispatchHardLatestUtc));
- if(from>=to||to-from>6*3600000||t<from||t>=to||
-    start<t||start>end||end-start>30*60000||
-    p.postDispatchEarliestUtc.slice(0,10)!==
-      p.postDispatchHardLatestUtc.slice(0,10))
-  fail("POST_SOURCE_WINDOW_NOT_PROSPECTIVE_OR_BOUNDED");
- return {reservedSha256:p5V0083FuturePostReservationSha256(p),
-  chargeDateUtc:p.postDispatchEarliestUtc.slice(0,10),
-  t,from,to,start,end};
+ if(t<from||t>=to||start<t)fail("POST_SOURCE_WINDOW_NOT_PROSPECTIVE_OR_BOUNDED");
+ return {reservedSha256:p5V0083FuturePostReservationSha256(p),chargeDateUtc,t,from,to,start,end};
 }
 export interface P5ActualV0083PostReserved {
  schema:"v39.phase5.v0083.future-post-physical-reservation.v1";

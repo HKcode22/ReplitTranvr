@@ -11,7 +11,7 @@ import {publishP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostPublisher
 import {readP6ActualConditionalPreGroup,requireP6ActualConditionalPreGroup} from "./phase6ConditionalScheduleReceiptProducer_v39";
 import {readP6ActualStandaloneT6PreGroup} from "./phase6StandaloneT6PostReceiptProducer_v39";
 import {verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6PreReviewWire,type P6StandaloneT6PreReviewResult,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
-import {conditionalPhysicalPostRequestSha,readP6ConditionalPostBinding,readP6StandaloneT6PostBinding,type P6ConditionalPostSourceBinding,type P6StandaloneT6PostSourceBinding} from "./phase6ConditionalPostRequestBinding_v39";
+import {conditionalPhysicalPostRequestSha,projectP6ConditionalPhysicalPostRoute,readP6ConditionalPostBinding,readP6StandaloneT6PostBinding,type P6ConditionalPostSourceBinding,type P6StandaloneT6PostSourceBinding} from "./phase6ConditionalPostRequestBinding_v39";
 import {conditionalScheduleClock} from "./phase6ConditionalScheduleReceipts_v39";
 import {verifyP5FuturePostReviewedFrame,type P5ReviewedFuturePostOneGet} from "./phase5V0083FuturePostOriginalDb_v39";
 import {hashPhase7DurableCandidate as hash} from "./phase7DurableDerivedBundleCandidate_v39";
@@ -155,7 +155,11 @@ export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:a
   sourceIndexSha256:page.privateIndexSha256,requestSha256
  }:{schema:"v39.phase6.prospective-conditional-one-group-request-evidence.v1",policySha256:c.policySha256,
   prePacketSha256:sha(prePacketBytes),anchorSha256:hash(anchor),fragmentsSha256:hash(fragments),witnessSha256:hash(actual.privateWitness),sourceIndexSha256:page.privateIndexSha256,requestSha256});
- const reviewed={...draft,requestSha256,reviewedRequestContextSha256};verifyP5FuturePostReviewedFrame({...reviewed,githubRunId});
+ const reviewed={...draft,requestSha256,reviewedRequestContextSha256};
+ // Structural draft only: the existing private packet and signature
+ // remain the sole runtime transport. Do not store this projection past
+ // existing custody or mistake its geometry for a detached review.
+ const physicalRouteProjection=projectP6ConditionalPhysicalPostRoute({...reviewed,githubRunId});
  if(inspectP6IndexedPostRequests(current,requestSha256).hit)throw new P6ConditionalPostPlanningUnavailable("PHYSICAL_REQUEST_ALREADY_INDEXED_NO_REPLAY");
  let packet:any;
  if(standalone){
@@ -192,7 +196,8 @@ export function buildP6ConditionalPostPacket(input:{resources:Resources;actual:a
   expectedRightsSha256:t.rightsSha256,expectedExternalReviewEvidenceSha256:evidence,expectedReviewerPublicKeyFingerprintSha256:t.postReviewerFingerprintSha256,expectedRunDayIndex:o.runDayIndex,expectedShardIndex:shardIndex};
  const wire={review,signatureBase64:sign(null,signedP6PrivateSourcePostReviewBytes(review),a.postReviewerKey).toString("base64")};verifyP6ExternalSourcePostReview(wire,t.postReviewerPublicKeyPem,pins);
  return Object.freeze(Object.defineProperties({status:"CONDITIONAL_POST_PACKET_AWAIT_PUBLICATION_NO_GO",providerCalls:0,phase6PaidGo:false},
-  {privatePacketBytes:{value:packetBytes},privateWire:{value:wire},privatePins:{value:pins},privateSource:{value:src[0]}})) as any;
+  {privatePacketBytes:{value:packetBytes},privateWire:{value:wire},privatePins:{value:pins},privateSource:{value:src[0]},
+   privatePhysicalRouteProjection:{value:physicalRouteProjection}})) as any;
 }
 type ConditionalPublicationInput={resources:Resources;readerClient:any;publisherClient:any;trust:any;authority:any;runDayIndex:number;sourceQuerySha256:string;prePacketSha256?:string;githubRunId:string;
  // This is a scheduler-local disposition, never an authorization flag.

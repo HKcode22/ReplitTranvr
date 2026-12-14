@@ -29,7 +29,7 @@ import {P7_NO_VERIFIED_LABEL} from "../server/lib/disruption/phase7FinalGroupAss
 import {readP7RestrictedSourceClock} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
 import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
-import {readP6ConditionalPostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
+import {verifyP6ConditionalPhysicalPostRouteProjection,projectP6ConditionalPhysicalPostRoute,readP6ConditionalPostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {readP6AuthenticatedConditionalPostPre} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 
@@ -256,6 +256,21 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   expect(raw.reviewed).toMatchObject({postDispatchEarliestUtc:t("13:55"),postDispatchHardLatestUtc:t("13:59"),expectedApiUnitsPerGet:2});
   const binding=readP6ConditionalPostBinding(raw,f.f.trust,"2035-11-25T06:02:01.000Z",f.args.githubRunId);
   expect(binding.prePacketBytes.equals(f.f.prePacketBytes)).toBe(true);expect(binding.assessmentWatermarkUtc).toBe(t("14:00"));
+  // I255/T252: the actual existing producer creates a content-minimized
+  // geometry projection without changing the signed private payload or
+  // physical request digest. Geometry can be rechecked without PRE bytes.
+  const route=packet.privatePhysicalRouteProjection;
+  expect(route).toEqual(projectP6ConditionalPhysicalPostRoute(binding.packet));
+  expect(route.requestSha256).toBe(binding.packet.requestSha256);
+  expect(JSON.stringify(route)).not.toMatch(/SQ78|leg:g5a:|prePacketBase64|flightInstanceId|expectedSelectedTNativeUtc|sourceRegistryPath/);
+  expect(verifyP6ConditionalPhysicalPostRouteProjection(JSON.parse(JSON.stringify(route)))).toMatchObject({
+   physicalGeometryVerified:true,physicalRequestIdentityVerified:true,retentionRightsCertifiedHere:false,
+   detachedAuthorizationVerified:false,admissionAuthorized:false,phase6PaidGo:false});
+  expect(()=>verifyP6ConditionalPhysicalPostRouteProjection({...route,requestSha256:H("wrong route")})).toThrow("PHYSICAL_ROUTE_REQUEST_IDENTITY");
+  expect(()=>verifyP6ConditionalPhysicalPostRouteProjection({...route,airportIcao:"YSSY"})).toThrow("PHYSICAL_ROUTE_REQUEST_IDENTITY");
+  expect(()=>verifyP6ConditionalPhysicalPostRouteProjection({...route,postDispatchHardLatestUtc:t("14:30")})).toThrow("POST_SOURCE_WINDOW_NOT_PROSPECTIVE_OR_BOUNDED");
+  expect(()=>verifyP6ConditionalPhysicalPostRouteProjection({...route,prePacketBase64:"forbidden"})).toThrow("PHYSICAL_ROUTE_PROJECTION_SCOPE");
+  expect(()=>projectP6ConditionalPhysicalPostRoute({...binding.packet,expectedSelectedTNativeUtc:t("16:00")})).toThrow("POST_SOURCE_WINDOW_NOT_PROSPECTIVE_OR_BOUNDED");
   expect(packet.privateWire.review.retentionNotAfterUtc).toBe(t("23:00"));expect(JSON.stringify(packet)).not.toMatch(/SQ78|leg:g5a:|prePacketBase64/);
   const appended=f.append(packet),next=JSON.parse(appended.privateIndexBytes.toString());
   expect(appended.status).toBe("DELEGATED_POST_DAY_APPEND_AWAIT_PUBLICATION_NO_GO");expect(next.revision).toBe(3);expect(next.previousIndexSha256).toBe(sha(f.raw));

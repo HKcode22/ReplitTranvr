@@ -2,7 +2,7 @@
  * group. It shares V0083 physical request identity and its no-replay ledger.
  * Conditional timing is never inferred from the native partition policy. */
 import {createHash,createPublicKey} from "node:crypto";
-import {verifyP5FuturePostReviewedFrame,type P5ReviewedFuturePostOneGet} from "./phase5V0083FuturePostOriginalDb_v39";
+import {verifyP5FuturePostReviewedFrame,verifyP5FuturePostPhysicalGeometry,type P5FuturePostPhysicalGeometry,type P5ReviewedFuturePostOneGet} from "./phase5V0083FuturePostOriginalDb_v39";
 import {assertP6ConditionalPreReceiptMatchesPermit,verifyP6ProspectiveConditionalPreReceipt,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust} from "./phase6ConditionalScheduleReceipts_v39";
 import {verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6PreReviewWire,type P6StandaloneT6ScheduleReceiptTrust} from "./phase6StandaloneT6ScheduleReceipts_v39";
 import {hashPhase7DurableCandidate as hash} from "./phase7DurableDerivedBundleCandidate_v39";
@@ -25,6 +25,41 @@ export function conditionalPhysicalPostRequestSha(p:Pick<P5ReviewedFuturePostOne
   providerContractSha256:p.reviewedProviderContractSha256,direction:"Departure",airportIcao:p.airportIcao,
   plannedSourceFromUtc:p.plannedSourceFromUtc,plannedSourceToUtc:p.plannedSourceToUtc,fromLocal:p.fromLocal,toLocal:p.toLocal,airportIanaTimezone:p.airportIanaTimezone,
   postDispatchEarliestUtc:p.postDispatchEarliestUtc,postDispatchHardLatestUtc:p.postDispatchHardLatestUtc}));
+}
+// I255/T252 prospective separation: the exact same physical no-replay
+// key can be projected without copying the PRE packet, receipt, member
+// identity, selected T, registry path or original source data. Request
+// geometry itself may be source-derived; this is NOT a retention-rights
+// determination, signed detached authorization or live reservation input.
+export type P6ConditionalPhysicalPostRouteProjection=P5FuturePostPhysicalGeometry&{
+ schema:"v39.phase6.conditional-physical-post-route-projection.v1";
+ manifestSha256:string;reviewedProviderContractSha256:string;requestSha256:string;
+};
+const physicalProjectionKeys=["schema","manifestSha256","reviewedProviderContractSha256","requestSha256",
+ "airportIcao","plannedSourceFromUtc","plannedSourceToUtc","fromLocal","toLocal","airportIanaTimezone",
+ "postDispatchEarliestUtc","postDispatchHardLatestUtc"];
+export function verifyP6ConditionalPhysicalPostRouteProjection(p:P6ConditionalPhysicalPostRouteProjection){
+ if(!p||Object.keys(p).sort().join("|")!==physicalProjectionKeys.slice().sort().join("|")||
+    p.schema!=="v39.phase6.conditional-physical-post-route-projection.v1"||
+    ![p.manifestSha256,p.reviewedProviderContractSha256,p.requestSha256].every(x=>typeof x==="string"&&H.test(x)))
+  return hold("PHYSICAL_ROUTE_PROJECTION_SCOPE");
+ const g=verifyP5FuturePostPhysicalGeometry(p);
+ if(conditionalPhysicalPostRequestSha(p)!==p.requestSha256)return hold("PHYSICAL_ROUTE_REQUEST_IDENTITY");
+ return Object.freeze({physicalGeometryVerified:true,physicalRequestIdentityVerified:true,
+  chargeDateUtc:g.chargeDateUtc,providerCalls:0,retentionRightsCertifiedHere:false,
+  detachedAuthorizationVerified:false,admissionAuthorized:false,phase6PaidGo:false});
+}
+export function projectP6ConditionalPhysicalPostRoute(p:P5ReviewedFuturePostOneGet):Readonly<P6ConditionalPhysicalPostRouteProjection>{
+ // The original producer must still pass the full science/rights frame
+ // shape and actual authenticated PRE route before producing this draft.
+ verifyP5FuturePostReviewedFrame(p);
+ const out:P6ConditionalPhysicalPostRouteProjection={schema:"v39.phase6.conditional-physical-post-route-projection.v1",
+  manifestSha256:p.manifestSha256,reviewedProviderContractSha256:p.reviewedProviderContractSha256,requestSha256:p.requestSha256,
+  airportIcao:p.airportIcao,plannedSourceFromUtc:p.plannedSourceFromUtc,plannedSourceToUtc:p.plannedSourceToUtc,
+  fromLocal:p.fromLocal,toLocal:p.toLocal,airportIanaTimezone:p.airportIanaTimezone,
+  postDispatchEarliestUtc:p.postDispatchEarliestUtc,postDispatchHardLatestUtc:p.postDispatchHardLatestUtc};
+ verifyP6ConditionalPhysicalPostRouteProjection(out);
+ return Object.freeze(out);
 }
 export function readP6ConditionalPostBinding(packet:any,trust:P6ConditionalScheduleReceiptTrust,now:string,runId:string){
  const b=packet?.conditionalPostSourceBinding as P6ConditionalPostSourceBinding;
