@@ -62,6 +62,37 @@ export function admitP6NativePostProducer(env,read){
   hold("POST_POLICY_DOES_NOT_COVER_STUDY_OUTCOME_TAIL");
  return {trust,t24Trust,authority,calendar};
 }
+/** Publication alone has a narrower prospective horizon than the existing
+ * 48h paid-parent review tail. The calendar was authenticated by
+ * loadP6PostWindows and the exact native delegation by the existing
+ * admission function. No signed route is removed, no expired bytes read,
+ * and no claim of lawful closure, historical completeness or idle parent
+ * follows from this metadata-only necessary-condition screen.
+ */
+export function selectP6ProspectivePostPublicationDays(calendar,clock,nativePolicy,conditionalPublicationAdmitted){
+ const now=Date.parse(clock),followup=nativePolicy?.followupAfterPartitionEndSeconds,
+  dispatch=nativePolicy?.dispatchWindowSeconds;
+ if(!Number.isFinite(now)||new Date(now).toISOString()!==clock||
+    !Number.isSafeInteger(followup)||followup<0||!Number.isSafeInteger(dispatch)||dispatch<1||dispatch>1800||
+    followup+dispatch>172800||typeof conditionalPublicationAdmitted!=="boolean")hold("PROSPECTIVE_DAY_GEOMETRY");
+ const days=selectP6PostDays(calendar,clock),selected=[],elapsed=[];
+ for(const d of days){
+  // loadP6PostWindows defines end as the latest authenticated service
+  // partition end PLUS the reviewed 48h parent tail. Native producer
+  // requires start>clock+120s. Conditional W is T+2h, with T strictly
+  // inside the original service partition; prearm needs W>clock+1020s.
+  const serviceEnd=d.end-172800000;
+  if(!Number.isSafeInteger(serviceEnd)||serviceEnd<=d.start||serviceEnd>d.start+21600000)
+   hold("PROSPECTIVE_DAY_GEOMETRY");
+  const possibleNative=serviceEnd+followup*1000>now+120000;
+  const possibleConditional=conditionalPublicationAdmitted&&serviceEnd-1+7200000>=now+1020001;
+  if(possibleNative||possibleConditional)selected.push(d.day);else elapsed.push(d.day);
+ }
+ return Object.freeze({selectedDayIndices:Object.freeze(selected),
+  elapsedProspectivePublicationDayIndices:Object.freeze(elapsed),
+  historicalCustodyNotProved:true,parentOutcomeTailUnchanged:true});
+}
+
 /** One producer per scheduler tick. Never retry an uncertain writer. A
  * later tick begins with fresh actual readback and can recover an existing
  * signed packet, not reinsert it. Ordinary absent evidence stays local. */
@@ -147,8 +178,11 @@ export async function runP6NativePostProducer(env,{emitDiagnostic=()=>{}}={}){
   stage="READER_CONNECT";
   await reader.connect();await reader.query("SET ROLE phase6_private_frozen_reader_v39");
   stage="CLOCK_AND_DAY_SELECTION";
-  const clock=await readP6T24RoutingClock(reader,c.trust),days=selectP6PostDays(c.calendar,clock).map(d=>d.day);
-  if(!days.length)return {status:"NO_CURRENT_POST_OUTCOME_DAYS",providerCalls:0,phase6PaidGo:false};
+  const clock=await readP6T24RoutingClock(reader,c.trust);
+  const planningDays=selectP6ProspectivePostPublicationDays(c.calendar,clock,verifyP6NativePostDelegation(c.trust,c.authority),automatic);
+  const days=planningDays.selectedDayIndices,dayDiagnostic={elapsedProspectivePublicationDayIndices:planningDays.elapsedProspectivePublicationDayIndices,
+   historicalCustodyNotProved:true,parentOutcomeTailUnchanged:true};
+  if(!days.length)return {status:"NO_CURRENT_POST_OUTCOME_DAYS",...dayDiagnostic,providerCalls:0,phase6PaidGo:false};
   const sourcePool=makeP5Stage28DedicatedRolePool(raw,{group:"source",reviewedDedicatedLogin:"phase5_p5_source_login_20261108",
    forbiddenApplicationLogin:"phase5_runtime_application_login"});
   stage="SOURCE_HINT_SCAN";
@@ -157,7 +191,7 @@ export async function runP6NativePostProducer(env,{emitDiagnostic=()=>{}}={}){
    // population or a disabled nonpaid conditional producer. Never report
    // a metadata hint as authorization or a scientifically valid label.
    const planning={nativeQueryHintCount:scan.nativeQueryHintCount,conditionalUnindexedQueryHintCount:scan.conditionalUnindexedQueryHintCount,
-    conditionalNonpaidPublicationAdmitted:automatic,conditionalAutomaticPaidDispatchAuthorized:false};
+    conditionalNonpaidPublicationAdmitted:automatic,conditionalAutomaticPaidDispatchAuthorized:false,...dayDiagnostic};
    if(!scan.privateWindows.length&&(!automatic||!scan.privateConditionalHints.length))return {status:"NO_PROSPECTIVE_NATIVE_POST_WINDOW",...planning,missingDays:scan.missingDays,missingDayIndices:scan.missingDayIndices,
    late:scan.late,notYet:scan.notYet,alreadyIndexedHints:scan.already,crossUtc:scan.crossUtc,sourceLifetimeInsufficient:scan.sourceLifetimeInsufficient,signedDayLifetimeInsufficient:scan.signedDayLifetimeInsufficient,
    conditionalT6QueryHintCount:scan.conditionalT6QueryHintCount,conditionalT6SnapshotHintCount:scan.conditionalT6SnapshotHintCount,

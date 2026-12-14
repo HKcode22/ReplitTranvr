@@ -151,7 +151,25 @@ describe("native POST candidate pages require exact signed SOURCE and later PRE 
 
 import {buildP6DelegatedNativePostPacket,buildP6PostDayAppend,chooseP6NativePostWindowHints,readP6PostSourceQueryHints,inspectP6IndexedPostRequests,chooseP6ConditionalPostPlanningHints}
  from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
-import {executeP6PostProducerTick,admitP6NativePostProducer,isP6NativePostProducerTrigger,admitP6ConditionalPostAutoPublication,executeP6ConditionalPostProducerTick} from "../scripts/v39_phase6_native_post_producer_v39.mjs";
+import {executeP6PostProducerTick,admitP6NativePostProducer,isP6NativePostProducerTrigger,admitP6ConditionalPostAutoPublication,executeP6ConditionalPostProducerTick,selectP6ProspectivePostPublicationDays} from "../scripts/v39_phase6_native_post_producer_v39.mjs";
+import {selectP6PostDays} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
+it("W068/W069: prospective producer does not scan an elapsed day merely because the 48h parent tail remains open",()=>{
+ const clock="2026-12-14T06:31:42.434Z",at=Date.parse(clock),tail=172800000;
+ const day=(n:number,start:string)=>({day:n,start:Date.parse(start),end:Date.parse(start)+14400000+tail});
+ const windows={from:at-5*86400000,until:at+5*86400000,days:[day(16,"2026-12-12T12:00:00.000Z"),day(17,"2026-12-14T04:00:00.000Z")]};
+ const policy={followupAfterPartitionEndSeconds:0,dispatchWindowSeconds:240};
+ expect(selectP6PostDays(windows,clock).map(d=>d.day)).toEqual([16,17]);
+ expect(selectP6ProspectivePostPublicationDays(windows,clock,policy,true)).toEqual({selectedDayIndices:[17],
+  elapsedProspectivePublicationDayIndices:[16],historicalCustodyNotProved:true,parentOutcomeTailUnchanged:true});
+ // Long independently reviewed native followup still requires its older
+ // day. Never reduce the original parent routing tail or use guessed policy.
+ expect(selectP6ProspectivePostPublicationDays(windows,clock,{...policy,followupAfterPartitionEndSeconds:47*3600},true).selectedDayIndices).toEqual([16,17]);
+ const boundary={from:at-5*86400000,until:at+5*86400000,days:[{day:16,start:at-14400000+120000,end:at+120000+tail}]};
+ expect(selectP6ProspectivePostPublicationDays(boundary,clock,policy,false).selectedDayIndices).toEqual([]);
+ expect(selectP6ProspectivePostPublicationDays(boundary,clock,policy,true).selectedDayIndices).toEqual([16]);
+ expect(selectP6ProspectivePostPublicationDays({...boundary,days:[{...boundary.days[0],end:boundary.days[0].end+1}]},clock,policy,false).selectedDayIndices).toEqual([16]);
+ expect(()=>selectP6ProspectivePostPublicationDays(windows,clock,{...policy,followupAfterPartitionEndSeconds:-1},true)).toThrow("PROSPECTIVE_DAY_GEOMETRY");
+});
 describe("prospective native POST physical request drafts",()=>{
  function draftFixture(horizon="T-6h",id="flight_synthetic_anchor"){
   const f=fixture(),q=JSON.parse(f.receipt.privateBytes.toString("utf8"));
