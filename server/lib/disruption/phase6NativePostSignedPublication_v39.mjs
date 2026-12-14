@@ -387,8 +387,14 @@ export async function readP6PostSourceQueryHints({sourcePool,trust,runDayIndex,q
    [trust.manifestSha256,runDayIndex,queryDigests,frameSha256,clock]);
   if(!Array.isArray(result.rows)||result.rowCount!==result.rows.length||result.rows.length>queryDigests.length)
     hold("POST_HINT_ROW_BOUND");
+  // Match both exact PRE readers: a snapshot timestamp is not proof
+  // that the original remains retained when the bounded query finishes.
+  const completed=await conn.query("SELECT clock_timestamp() AS now");
+  if(completed.rowCount!==1)hold("POST_HINT_COMPLETED_CLOCK");
+  const completedClock=timestamp(completed.rows[0]?.now),completedMs=utc(completedClock);
+  if(completedMs<utc(clock)||completedMs-utc(clock)>120000)hold("POST_HINT_CLOCK_DRIFT");
   const seen=new Set(),allowed=new Set(queryDigests),hints=[],conditionalHints=[];
-  let conditionalT6QueryHintCount=0,conditionalT6SnapshotHintCount=0;
+  let conditionalT6QueryHintCount=0,conditionalT6SnapshotHintCount=0,expiredNativeHintCount=0,expiredConditionalHintCount=0;
   for(const x of result.rows){
    const n=x.n,conditional=x.conditional_t6_n,from=timestamp(x.service_window_start_utc),to=timestamp(x.service_window_end_utc);
    if(!allowed.has(x.query_digest)||seen.has(x.query_digest)||!["T-24h","T-6h","T-90m"].includes(x.horizon)||
@@ -399,20 +405,24 @@ export async function readP6PostSourceQueryHints({sourcePool,trust,runDayIndex,q
    if(conditional>0){
     const sourceExpiry=timestamp(x.conditional_t6_source_expiry);
     if(utc(sourceExpiry)<=utc(clock))hold("POST_HINT_OUTSIDE_SIGNED_DAY");
-    conditionalT6QueryHintCount++;conditionalT6SnapshotHintCount+=conditional;
-    conditionalHints.push(Object.freeze({runDayIndex,queryDigestSha256:x.query_digest,horizon:"T-6h",fromUtc:from,toUtc:to,
-     committedPreHintCount:conditional,latestBoundSourceExpiryUtc:sourceExpiry}));
+    if(utc(sourceExpiry)<=completedMs)expiredConditionalHintCount++;
+    else{
+     conditionalT6QueryHintCount++;conditionalT6SnapshotHintCount+=conditional;
+     conditionalHints.push(Object.freeze({runDayIndex,queryDigestSha256:x.query_digest,horizon:"T-6h",fromUtc:from,toUtc:to,
+      committedPreHintCount:conditional,latestBoundSourceExpiryUtc:sourceExpiry}));
+    }
    }
    // Conditional hints stay private and separate from native dispatch.
    // A hint is not a permit and never extends a native anchor's lifetime.
    if(n===0)continue;
    const latestBoundSourceExpiryUtc=timestamp(x.latest_bound_source_expiry);
    if(utc(latestBoundSourceExpiryUtc)<=utc(clock))hold("POST_HINT_OUTSIDE_SIGNED_DAY");
+   if(utc(latestBoundSourceExpiryUtc)<=completedMs){expiredNativeHintCount++;continue;}
    hints.push({runDayIndex,queryDigestSha256:x.query_digest,horizon:x.horizon,airportIcao:x.airport_icao,
     fromUtc:from,toUtc:to,committedPreHintCount:n,latestBoundSourceExpiryUtc});
   }
-  return Object.freeze(Object.defineProperties(Object.defineProperty({status:"ACTUAL_POST_QUERY_HINTS_NOT_ADMISSION",runDayIndex,observedDbClockUtc:clock,
-   hintCount:hints.length,conditionalT6QueryHintCount,conditionalT6SnapshotHintCount,providerCalls:0,databaseWrites:0,phase6PaidGo:false},
+  return Object.freeze(Object.defineProperties(Object.defineProperty({status:"ACTUAL_POST_QUERY_HINTS_NOT_ADMISSION",runDayIndex,observedDbClockUtc:clock,completedDbClockUtc:completedClock,
+   hintCount:hints.length,conditionalT6QueryHintCount,conditionalT6SnapshotHintCount,expiredNativeHintCount,expiredConditionalHintCount,providerCalls:0,databaseWrites:0,phase6PaidGo:false},
    "privateHints",{value:Object.freeze(hints)}),{privateConditionalHints:{value:Object.freeze(conditionalHints)}}));
  });
 }
@@ -554,7 +564,7 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
   }
   if(digests.size){
    const read=await readP6PostSourceQueryHints({sourcePool,trust,runDayIndex:n,queryDigests:[...digests],frameSha256:p.reviewedFrameSha256});
-   const sourceAt=utc(read.observedDbClockUtc);
+   const sourceAt=utc(read.completedDbClockUtc);
    if(sourceAt<at||sourceAt-at>120000)
     hold("POST_SCHEDULER_SCAN_CLOCK_DRIFT");
    latestVerifiedAt=Math.max(latestVerifiedAt,sourceAt);

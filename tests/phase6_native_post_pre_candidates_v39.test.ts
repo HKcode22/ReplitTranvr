@@ -471,6 +471,7 @@ describe("bounded actual PRE metadata scheduler",()=>{
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",
     db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
    if(sql.startsWith("SELECT q.query_digest")){expect(sql).toContain("s.flight_instance_id NOT LIKE 'leg:g5a:%'");expect(sql).toContain("max(b.source_expires_at_utc) FILTER (WHERE s.flight_instance_id NOT LIKE 'leg:g5a:%') AS latest_bound_source_expiry");expect(sql).toContain("AS conditional_t6_n");expect(args).toContain(queryDigests);return {rowCount:1,rows:[row]};}
+   if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:at}]};
    return {rowCount:0,rows:[]};},release:()=>calls.push("RELEASE")})};
   const args={sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")};
   const result=await readP6PostSourceQueryHints(args);
@@ -491,6 +492,7 @@ describe("bounded actual PRE metadata scheduler",()=>{
    calls.push(sql);
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
    if(sql.startsWith("SELECT q.query_digest"))return {rowCount:rows.length,rows};
+   if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:at}]};
    return {rowCount:0,rows:[]};},release:()=>{}})};
   const args={sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")};
   const got=await readP6PostSourceQueryHints(args);
@@ -506,6 +508,30 @@ describe("bounded actual PRE metadata scheduler",()=>{
   rows[0].horizon="T-90m";await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
   rows[0].horizon="T-6h";rows[0].latest_bound_source_expiry="2027-02-10T15:00:00.000Z";await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
   rows[0].latest_bound_source_expiry=null;delete rows[0].conditional_t6_n;await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
+ });
+ it("W068: retain live native and conditional hints separately at the completed database clock",async()=>{
+  const f=fixture(),queryDigests=[h("1"),h("2")],calls:string[]=[];
+  const start=new Date(Date.parse(at)).toISOString(),end=new Date(Date.parse(at)+10000).toISOString(),live=new Date(Date.parse(end)+1).toISOString();
+  const base={horizon:"T-6h",airport_icao:"WSSS",service_window_start_utc:"2027-02-10T11:00:00.000Z",service_window_end_utc:"2027-02-10T12:00:00.000Z",n:2,conditional_t6_n:3};
+  const rows=[{...base,query_digest:queryDigests[0],latest_bound_source_expiry:end,conditional_t6_source_expiry:live},
+   {...base,query_digest:queryDigests[1],latest_bound_source_expiry:live,conditional_t6_source_expiry:end}];
+  let finalClock=end;
+  const pool={connect:async()=>({query:async(sql:string)=>{
+   calls.push(sql);
+   if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:start}]};
+   if(sql.startsWith("SELECT q.query_digest"))return {rowCount:rows.length,rows};
+   if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:finalClock}]};
+   return {rowCount:0,rows:[]};},release:()=>{}})};
+  const args={sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")};
+  const got=await readP6PostSourceQueryHints(args);
+  expect(got).toMatchObject({observedDbClockUtc:start,completedDbClockUtc:end,hintCount:1,conditionalT6QueryHintCount:1,conditionalT6SnapshotHintCount:3,expiredNativeHintCount:1,expiredConditionalHintCount:1});
+  expect(got.privateHints[0].queryDigestSha256).toBe(queryDigests[1]);
+  expect(got.privateConditionalHints[0].queryDigestSha256).toBe(queryDigests[0]);
+  expect(calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+  for(const t of [Date.parse(start)-1,Date.parse(start)+120001]){
+   finalClock=new Date(t).toISOString();
+   await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_CLOCK_DRIFT");
+  }
  });
  it("F042 W069: conditional scheduler uses T+2h, excludes impossible lifetimes and preserves separate nonpaid scope",async()=>{
   const p={schema:"v39.phase6.conditional-schedule-production-policy.v1",firstRunDayIndex:5,lastRunDayIndex:31,
@@ -547,6 +573,7 @@ describe("bounded actual PRE metadata scheduler",()=>{
     if(failAt!=="none"&&sql.startsWith(failAt))throw Error("ORIGINAL_HINT_READ_ERROR");
     if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",
      db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
+    if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:at}]};
     return {rowCount:0,rows:[]};
    },release:(discard:boolean)=>released.push(discard)})};
    const result=readP6PostSourceQueryHints({sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")});
