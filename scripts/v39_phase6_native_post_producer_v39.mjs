@@ -75,19 +75,35 @@ export function selectP6ProspectivePostPublicationDays(calendar,clock,nativePoli
  if(!Number.isFinite(now)||new Date(now).toISOString()!==clock||
     !Number.isSafeInteger(followup)||followup<0||!Number.isSafeInteger(dispatch)||dispatch<1||dispatch>1800||
     followup+dispatch>172800||typeof conditionalPublicationAdmitted!=="boolean")hold("PROSPECTIVE_DAY_GEOMETRY");
- const days=selectP6PostDays(calendar,clock),selected=[],elapsed=[];
- for(const d of days){
+ const parentDays=selectP6PostDays(calendar,clock),selected=[],elapsed=[];
+ // The producer previously inherited the paid parent's lower bound
+ // (service start). For conditional T+2h, the already existing three-hour
+ // publication lookahead begins 75 minutes before the earliest service.
+ // Consider only prospective authenticated calendar days whose exact
+ // earliest possible publication fits that SAME horizon. No paid parent
+ // routing, dispatch window, task admission or retention change.
+ const active=new Set(parentDays.map(d=>d.day)),lookahead=10800000;
+ for(const d of calendar.days){
+  if(!active.has(d.day)&&d.start<=now)continue;
   // loadP6PostWindows defines end as the latest authenticated service
   // partition end PLUS the reviewed 48h parent tail. Native producer
   // requires start>clock+120s. Conditional W is T+2h, with T strictly
   // inside the original service partition; prearm needs W>clock+1020s.
   const serviceEnd=d.end-172800000;
-  if(!Number.isSafeInteger(serviceEnd)||serviceEnd<=d.start||serviceEnd>d.start+21600000)
+  if(!Number.isSafeInteger(d.start)||!Number.isSafeInteger(serviceEnd)||serviceEnd<=d.start||serviceEnd>d.start+21600000||
+     !Number.isSafeInteger(d.firstPartitionEnd)||d.firstPartitionEnd<=d.start||d.firstPartitionEnd>serviceEnd)
    hold("PROSPECTIVE_DAY_GEOMETRY");
   const possibleNative=serviceEnd+followup*1000>now+120000;
   const possibleConditional=conditionalPublicationAdmitted&&serviceEnd-1+7200000>=now+1020001;
-  if(possibleNative||possibleConditional)selected.push(d.day);else elapsed.push(d.day);
+  if(active.has(d.day)){
+   if(possibleNative||possibleConditional)selected.push(d.day);else elapsed.push(d.day);
+  }else{
+   const nativeLookahead=possibleNative&&d.firstPartitionEnd+followup*1000<=now+lookahead;
+   const conditionalLookahead=possibleConditional&&d.start+7200000-900000<=now+lookahead;
+   if(nativeLookahead||conditionalLookahead)selected.push(d.day);
+  }
  }
+ if(selected.length>4)hold("MORE_THAN_FOUR_PROSPECTIVE_PUBLICATION_DAYS");
  return Object.freeze({selectedDayIndices:Object.freeze(selected),
   elapsedProspectivePublicationDayIndices:Object.freeze(elapsed),
   historicalCustodyNotProved:true,parentOutcomeTailUnchanged:true});

@@ -98,7 +98,10 @@ export function loadP6PostWindows(env,trust,read=readFileSync){
   const start=utc(plan.expectedServiceStartUtc),pairs=plan.templates.map(t=>[utc(t.serviceWindowStartUtc),utc(t.serviceWindowEndUtc)]);
   if(pairs.some(([a,z])=>a<start||z<=a||z>start+6*H)||Math.min(...pairs.map(x=>x[0]))!==start)
    hold("EXPOSURE_WINDOW_DRIFT");
-  return {day:x.runDayIndex,start,end:Math.max(...pairs.map(x=>x[1]))+48*H};
+  // The nonpaid publisher uses the earliest exact partition end to avoid
+  // waiting for the paid parent's service-day entry boundary. The paid
+  // parent retains its original start and complete 48-hour outcome tail.
+  return {day:x.runDayIndex,start,firstPartitionEnd:Math.min(...pairs.map(x=>x[1])),end:Math.max(...pairs.map(x=>x[1]))+48*H};
  });
  if(days.some((x,i)=>i>0&&x.start<=days[i-1].start)||days.some(x=>x.start<from||x.end>until))
   hold("STUDY_POLICY_MUST_COVER_ALL_OUTCOME_WINDOWS");

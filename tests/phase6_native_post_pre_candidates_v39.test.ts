@@ -155,7 +155,7 @@ import {executeP6PostProducerTick,admitP6NativePostProducer,isP6NativePostProduc
 import {selectP6PostDays} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
 it("W068/W069: prospective producer does not scan an elapsed day merely because the 48h parent tail remains open",()=>{
  const clock="2026-12-14T06:31:42.434Z",at=Date.parse(clock),tail=172800000;
- const day=(n:number,start:string)=>({day:n,start:Date.parse(start),end:Date.parse(start)+14400000+tail});
+ const day=(n:number,start:string)=>({day:n,start:Date.parse(start),firstPartitionEnd:Date.parse(start)+14400000,end:Date.parse(start)+14400000+tail});
  const windows={from:at-5*86400000,until:at+5*86400000,days:[day(16,"2026-12-12T12:00:00.000Z"),day(17,"2026-12-14T04:00:00.000Z")]};
  const policy={followupAfterPartitionEndSeconds:0,dispatchWindowSeconds:240};
  expect(selectP6PostDays(windows,clock).map(d=>d.day)).toEqual([16,17]);
@@ -164,11 +164,32 @@ it("W068/W069: prospective producer does not scan an elapsed day merely because 
  // Long independently reviewed native followup still requires its older
  // day. Never reduce the original parent routing tail or use guessed policy.
  expect(selectP6ProspectivePostPublicationDays(windows,clock,{...policy,followupAfterPartitionEndSeconds:47*3600},true).selectedDayIndices).toEqual([16,17]);
- const boundary={from:at-5*86400000,until:at+5*86400000,days:[{day:16,start:at-14400000+120000,end:at+120000+tail}]};
+ const boundary={from:at-5*86400000,until:at+5*86400000,days:[{day:16,start:at-14400000+120000,firstPartitionEnd:at+120000,end:at+120000+tail}]};
  expect(selectP6ProspectivePostPublicationDays(boundary,clock,policy,false).selectedDayIndices).toEqual([]);
  expect(selectP6ProspectivePostPublicationDays(boundary,clock,policy,true).selectedDayIndices).toEqual([16]);
  expect(selectP6ProspectivePostPublicationDays({...boundary,days:[{...boundary.days[0],end:boundary.days[0].end+1}]},clock,policy,false).selectedDayIndices).toEqual([16]);
  expect(()=>selectP6ProspectivePostPublicationDays(windows,clock,{...policy,followupAfterPartitionEndSeconds:-1},true)).toThrow("PROSPECTIVE_DAY_GEOMETRY");
+});
+it("W068/W069: conditional publication uses the existing lookahead before the paid parent service-day boundary",()=>{
+ const start=Date.parse("2026-12-14T20:00:00.000Z"),end=start+4*3600000,tail=48*3600000;
+ // Exact D18/D19 service geometry from the unchanged reviewed day plans.
+ const days=[{day:18,start,firstPartitionEnd:end,end:end+tail},
+  {day:19,start:end,firstPartitionEnd:end+4*3600000,end:end+4*3600000+tail}];
+ const calendar={from:start-86400000,until:end+4*3600000+tail+1,days};
+ const p={followupAfterPartitionEndSeconds:0,dispatchWindowSeconds:240};
+ const boundary=start-75*60000;
+ const before=new Date(boundary-1).toISOString(),at=new Date(boundary).toISOString();
+ expect(selectP6ProspectivePostPublicationDays(calendar,before,p,true).selectedDayIndices).toEqual([]);
+ expect(selectP6ProspectivePostPublicationDays(calendar,at,p,false).selectedDayIndices).toEqual([]);
+ expect(selectP6ProspectivePostPublicationDays(calendar,at,p,true).selectedDayIndices).toEqual([18]);
+ expect(selectP6PostDays(calendar,at)).toEqual([]);
+ // Actual native partition end is four hours after service start; the
+ // native lookahead does not prematurely request a candidate scan.
+ expect(selectP6ProspectivePostPublicationDays(calendar,new Date(start-1).toISOString(),p,false).selectedDayIndices).toEqual([]);
+ const overlap=new Date(end-75*60000).toISOString();
+ expect(selectP6ProspectivePostPublicationDays(calendar,overlap,p,true).selectedDayIndices).toEqual([18,19]);
+ expect(selectP6PostDays(calendar,overlap).map(d=>d.day)).toEqual([18]);
+ expect(()=>selectP6ProspectivePostPublicationDays({...calendar,days:[{...days[0],firstPartitionEnd:days[0].start}]},at,p,true)).toThrow("PROSPECTIVE_DAY_GEOMETRY");
 });
 describe("prospective native POST physical request drafts",()=>{
  function draftFixture(horizon="T-6h",id="flight_synthetic_anchor"){
