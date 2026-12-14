@@ -314,6 +314,13 @@ describe("one authenticated stored POST handoff per existing entrypoint",()=>{
   expect(run).toContain("clock>=Date.parse(storedNativeWindow.hardLatestUtc)");
   expect(source).not.toContain("export async function runP6AuthenticatedOriginal(");
   expect(source.slice(wrapped,end)).toContain("finally{await opened.close();}");
+  // S005/S039/W068: native signed-review mailbox admission is not a
+  // prerequisite of the independently commissioned conditional consumer.
+  const entry=source.slice(wrapped,end);
+  expect(entry.indexOf("await readP6ExactPrivatePostOriginal(")).toBeLessThan(entry.indexOf("openP7LocalPostTransport(stableEnv)"));
+  expect(entry).toContain("openP7ProtectedConditionalPostConsumer(stableEnv,original.packet,openP7LocalConditionalPostTransport(stableEnv)):openPhase7ProtectedPostConsumer(stableEnv,transport??openP7LocalPostTransport(stableEnv))");
+  expect(source).toContain("runP6PrivatePostWithIndependentTransport(process.env)");
+  expect(source).not.toContain("openP7LocalPostTransport(process.env)");
  });
 });
 

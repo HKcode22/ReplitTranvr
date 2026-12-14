@@ -240,13 +240,14 @@ async function runP6AuthenticatedOriginal(env:NodeJS.ProcessEnv,ctx:ReturnType<t
  const nativeWindow=conditionalPacket?undefined:Object.freeze({notBeforeUtc:bound.route.notBeforeUtc,hardLatestUtc:bound.route.hardLatestUtc});
  return runP5SignedFuturePost(local,raw,packet,bound.route.signedFrozenPath,bound.sourceDigests,phase7Consumer,nativeWindow);
 }
-/** A commissioned caller supplies the independent wire transport, not a
- * caller-created approval. Owns the three restricted pool lifetimes. */
-export async function runP6PrivatePostWithIndependentTransport(env:NodeJS.ProcessEnv,transport:Phase7PrivateOutcomeReviewTransport){
+/** The exact authenticated packet chooses its preservation tier before
+ * opening that tier's independent transport. A caller-supplied native
+ * transport is still allowed, never a caller-created approval. */
+export async function runP6PrivatePostWithIndependentTransport(env:NodeJS.ProcessEnv,transport?:Phase7PrivateOutcomeReviewTransport){
  const stableEnv=Object.freeze({...env});
  const context=admitP6PrivatePostChildTransport(stableEnv),original=await readP6ExactPrivatePostOriginal(context,!context.dynamic);
  const opened=(original.packet.conditionalPostSourceBinding||original.packet.standaloneT6PostSourceBinding)?
-  openP7ProtectedConditionalPostConsumer(stableEnv,original.packet,openP7LocalConditionalPostTransport(stableEnv)):openPhase7ProtectedPostConsumer(stableEnv,transport);
+  openP7ProtectedConditionalPostConsumer(stableEnv,original.packet,openP7LocalConditionalPostTransport(stableEnv)):openPhase7ProtectedPostConsumer(stableEnv,transport??openP7LocalPostTransport(stableEnv));
  try{return await runP6AuthenticatedOriginal(stableEnv,context,original,opened.consumer);}
  finally{await opened.close();}
 }
@@ -301,7 +302,7 @@ export function p6ConditionalPreservedPhysicalHoldReceipt(x:any,env:NodeJS.Proce
   physicalObservabilityStatus:"HOLD",combinedExecutionSuccessful:false};
 }
 if(process.env.P6_PRIVATE_POST_CHILD_ENTRYPOINT==="1"){
- Promise.resolve().then(()=>runP6PrivatePostWithIndependentTransport(process.env,openP7LocalPostTransport(process.env))).then(x=>{
+ Promise.resolve().then(()=>runP6PrivatePostWithIndependentTransport(process.env)).then(x=>{
   const proof=x.phase7Preservation;
   if(x.status==="ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL"&&proof&&"conditionalObserved" in proof){
    if(!process.env.RUNNER_TEMP||proof.conditionalObserved!==1||proof.physicalObserved!==0||!x.providerOriginalCommitted||x.reservedApiUnits!==2)hold("CONDITIONAL_EXECUTION_READBACK");

@@ -73,6 +73,21 @@ describe("independent source-lane receipt into exact PRE proof",()=>{
   expect(proof.fields[0].independentEvidenceSha256).not.toBe(x.receipt.fields[0].durableEvidenceSha256);
   await expect(port.readExactPermitProofs([x.f.p,x.f.p])).rejects.toThrow("DUPLICATE_PERMIT");
  });
+ it("S008/S037: reuses the authenticated receipt digest without changing any exact per-field proof commitment",async()=>{
+  const x=setup();
+  const second={...x.f.feature,featureName:"destination_icao",value:"YSSY"};
+  const disposition:Phase7CanonicalFieldDisposition={...x.f.dispositions[0],field:"destination_icao",reviewSha256:h("second rights scope")};
+  const dispositions=[...x.f.dispositions,disposition],receipt:Phase7AuthenticatedLaneReceipt={...x.receipt,fields:[...x.receipt.fields,{...x.receipt.fields[0],field:"destination_icao",fieldReviewSha256:disposition.reviewSha256,selectedFeatureSha256:phase7SelectedFeatureDigest(second),durableEvidenceSha256:h("second independent evidence")}]};
+  const lane=await x.reader(receipt,[x.f.feature,second]).readExactLaneEvidence();
+  const reader={...x.reader(),readExactLaneEvidence:async()=>lane};
+  const port=createPhase7IndependentPreProofPort({...x.args,dispositions,reader});
+  const result=await port.readExactPermitProofs([x.f.p]);
+  const proof=verifyPhase7SignedPreFieldProof(x.env,x.f.p,x.f.policy,dispositions,result.get(hashPhase7DurableCandidate(x.f.p)));
+  const receiptSha256=h2(Buffer.from(lane.wire.payloadBase64,"base64")),signatureSha256=h2(Buffer.from(lane.wire.signatureBase64,"base64"));
+  expect(proof.fields.map(f=>f.independentEvidenceSha256)).toEqual(receipt.fields.map(e=>hashPhase7DurableCandidate({receiptSha256,signatureSha256,field:e.field,evidenceSha256:e.durableEvidenceSha256})));
+  const missing=createPhase7IndependentPreProofPort({...x.args,dispositions,reader:{...reader,readExactLaneEvidence:async()=>({...lane,selectedFeatures:[second]})}});
+  await expect(missing.readExactPermitProofs([x.f.p])).rejects.toThrow("COMPLETE_SEPARATE_LANE_DENOMINATOR");
+ });
  it("issues a bounded exact page using one independent page read and two fresh completion clocks, with no per-permit SQL fallback",async()=>{
   const x=setup(),p2={...x.f.p,flightInstanceId:"leg:second-synthetic"};
   const permits=[x.f.p,p2],keys=permits.map(hashPhase7DurableCandidate);

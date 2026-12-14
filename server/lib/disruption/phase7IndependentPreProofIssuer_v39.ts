@@ -122,9 +122,10 @@ export function createPhase7IndependentPreProofPort(d:Settings){
    if(!disp)hold("UNREVIEWED_SELECTED_FIELD");
    return f.value!==null&&f.value!==undefined&&disp!.disposition!=="REVIEWED_DERIVED_BUCKET";
   });
-  if(present.length!==x.fields.length||present.some(f=>!x.fields.some(y=>y.field===f.featureName)))hold("COMPLETE_SEPARATE_LANE_DENOMINATOR");
+  const presentByField=new Map(present.map(f=>[f.featureName,f]));
+  if(presentByField.size!==x.fields.length||x.fields.some(e=>!presentByField.has(e.field)))hold("COMPLETE_SEPARATE_LANE_DENOMINATOR");
   for(const e of x.fields){
-   const f=present.find(z=>z.featureName===e.field),disp=byField.get(e.field);
+   const f=presentByField.get(e.field),disp=byField.get(e.field);
    if(!exact(e,fieldKeys)||!f||!disp||e.disposition!==disp.disposition||e.fieldReviewSha256!==disp.reviewSha256||
     !digest(e.durableEvidenceSha256)||e.selectedFeatureSha256!==phase7SelectedFeatureDigest(f)||
     (e.disposition==="INDEPENDENT_SOURCE_EXACT_LANE"?e.purpose!=="independent_research":
@@ -134,11 +135,14 @@ export function createPhase7IndependentPreProofPort(d:Settings){
   // Hash the exact signed independent receipt and its individual scope,
   // not the original provider field alone. The existing writer again
   // checks the actual selected value at its Stage14 transaction clock.
+  // Every field binds the same already authenticated receipt and signature.
+  // Hash each immutable byte string once rather than once per field.
+  const receiptSha256=sha(raw),signatureSha256=sha(sig);
   const proof:Phase7VerifiedPreFieldProof={schema:"v39.phase7.separate-pre-field-proof.v1",
    manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,policySha256,permitSha256:permitSha,
    issuedAtUtc:at,validUntilUtc:new Date(cutoff).toISOString(),fields:x.fields.map(e=>({
     field:e.field,selectedFeatureSha256:e.selectedFeatureSha256,
-    independentEvidenceSha256:hashPhase7DurableCandidate({receiptSha256:sha(raw),signatureSha256:sha(sig),field:e.field,evidenceSha256:e.durableEvidenceSha256})}))};
+    independentEvidenceSha256:hashPhase7DurableCandidate({receiptSha256,signatureSha256,field:e.field,evidenceSha256:e.durableEvidenceSha256})}))};
   if(isP7StandaloneConditionalT6(p)){
    // Exact source/field verification above has already authenticated these
    // inputs. Prepare once, before roster signing and Stage14 issuance.
