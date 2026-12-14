@@ -53,6 +53,106 @@ async function readReleaseWindowExposure(c,manifest,observedAt,start){
   reservationNotHttpOrBillingProof:true,scientificOutcomeEligibilityNotEstablishedBySchedule:true,providerCalls:0,databaseWrites:0};
 }
 
+// Read ONLY unexpired derived bytes in the database engine, never return a
+// packet, group identifier, source mapping, flight record or provider payload.
+// Storage integrity is necessary evidence, not independent scientific or
+// source-rights certification. Expired mappings are not reconstructed.
+async function readDurableStorageIntegrity(c,manifest,observedAt){
+ if(!/^[a-f0-9]{64}$/.test(manifest??"")||!Number.isFinite(new Date(observedAt).getTime()))throw Error("OWNER_DURABLE_INTEGRITY_SCOPE");
+ const fragments=(await c.query(`
+  WITH f AS MATERIALIZED (
+   SELECT x.*,convert_from(x.packet_bytes,'UTF8')::jsonb body,
+    EXISTS(SELECT 1 FROM phase7_private.pre_source_link_v39 l WHERE l.row_id=x.row_id AND l.expires_at_utc>transaction_timestamp()) live_mapping
+   FROM phase7_private.pre_fragment_v39 x WHERE x.research_expiry_utc>transaction_timestamp()
+  ), checked AS (
+   SELECT cohort_bucket,split,horizon,live_mapping,
+    encode(sha256(packet_bytes),'hex')=packet_sha256 hash_ok,
+    coalesce(body->>'schema'='v39.phase6.phase7-derived-release-packet.v1'
+      AND CASE WHEN jsonb_typeof(body->'rows')='array' THEN jsonb_array_length(body->'rows')=1 ELSE false END
+      AND body#>>'{rows,0,releaseRowId}'=row_id::text AND body#>>'{rows,0,horizon}'=horizon
+      AND body#>>'{rows,0,cohortBucket}'=cohort_bucket::text AND body#>>'{rows,0,split}'=split
+      AND body#>>'{rows,0,censoring}'='not_due',false) row_ok,
+    EXISTS(SELECT 1 FROM phase7_private.pre_preservation_policy_v39 p WHERE p.manifest_sha256=$1
+      AND p.contract_sha256=f.contract_sha256 AND p.profile_sha256=f.profile_sha256
+      AND p.research_expiry_utc=f.research_expiry_utc AND p.contract_version=f.body->>'contractVersion'
+      AND p.feature_dictionary_sha256=f.body->>'featureDictionarySha256') active_policy_metadata_match
+   FROM f
+  )
+  SELECT cohort_bucket,split,horizon,count(*)::int unexpired,
+   count(*) FILTER(WHERE hash_ok)::int digest_verified,
+   count(*) FILTER(WHERE row_ok)::int row_binding_verified,
+   count(*) FILTER(WHERE active_policy_metadata_match)::int active_policy_metadata_matched,
+   count(*) FILTER(WHERE live_mapping)::int live_mapping,
+   count(*) FILTER(WHERE NOT live_mapping)::int without_live_mapping,
+   count(*) FILTER(WHERE hash_ok AND row_ok AND active_policy_metadata_match)::int storage_verified_policy_metadata_matched
+  FROM checked GROUP BY 1,2,3 ORDER BY 1,2,3`,[manifest])).rows;
+ const bundles=(await c.query(`
+  WITH b AS MATERIALIZED (
+   SELECT x.*,convert_from(x.payload_bytes,'UTF8')::jsonb body FROM phase7_private.derived_release_bundle_v39 x
+   WHERE x.research_expiry_utc>transaction_timestamp()
+  ), checked AS (
+   SELECT CASE
+    WHEN body->>'schema'='v39.phase7.durable-derived-bundle.v1' AND body#>>'{continuous,targetName}'='gate_out_delay_minutes' THEN 'PHYSICAL_GATE_OUT'
+    WHEN body->>'schema'='v39.phase7.conditional-schedule-derived-bundle.v1' AND body#>>'{conditional,targetName}'='provider_schedule_revision_abs_ge_15_min' AND body#>>'{paired,schema}'='v39.phase7.standalone-t6-receipt-pair-association.v1' THEN 'STANDALONE_CONDITIONAL_T6'
+    WHEN body->>'schema'='v39.phase7.conditional-schedule-derived-bundle.v1' AND body#>>'{conditional,targetName}'='provider_schedule_revision_abs_ge_15_min' AND body#>>'{paired,schema}'='v39.phase7.paired-derived-association-reviewed.v1' THEN 'WITNESSED_CONDITIONAL'
+    ELSE 'UNRECOGNIZED' END bundle_kind,
+    encode(sha256(payload_bytes),'hex')=bundle_sha256 hash_ok,
+    coalesce(body#>>'{packet,packetId}'=packet_id::text
+      AND CASE WHEN jsonb_typeof(body#>'{packet,rows}')='array' THEN jsonb_array_length(body#>'{packet,rows}')=row_count ELSE false END,false) row_ok
+   FROM b
+  )
+  SELECT bundle_kind,count(*)::int unexpired,count(*) FILTER(WHERE hash_ok)::int digest_verified,
+   count(*) FILTER(WHERE row_ok)::int row_binding_verified,
+   count(*) FILTER(WHERE hash_ok AND row_ok AND bundle_kind<>'UNRECOGNIZED')::int storage_verified_recognized
+  FROM checked GROUP BY 1 ORDER BY 1`)).rows;
+ function count(x){return Number.isSafeInteger(x)&&x>=0;}
+ const unique=new Set();
+ for(const r of fragments){
+  const k=[r.cohort_bucket,r.split,r.horizon].join("|");
+  if(unique.has(k)||!Number.isSafeInteger(r.cohort_bucket)||r.cohort_bucket<0||r.cohort_bucket>4095||
+     !["train","validation","test"].includes(r.split)||!["T-24h","T-6h","T-90m"].includes(r.horizon)||
+     !["unexpired","digest_verified","row_binding_verified","active_policy_metadata_matched","live_mapping","without_live_mapping","storage_verified_policy_metadata_matched"].every(k=>count(r[k])&&r[k]<=r.unexpired)||
+     r.live_mapping+r.without_live_mapping!==r.unexpired||
+     r.storage_verified_policy_metadata_matched>Math.min(r.digest_verified,r.row_binding_verified,r.active_policy_metadata_matched))
+   throw Error("OWNER_DURABLE_INTEGRITY_COUNTS");
+  unique.add(k);
+ }
+ unique.clear();
+ for(const r of bundles){
+  if(unique.has(r.bundle_kind)||!["PHYSICAL_GATE_OUT","STANDALONE_CONDITIONAL_T6","WITNESSED_CONDITIONAL","UNRECOGNIZED"].includes(r.bundle_kind)||
+     !["unexpired","digest_verified","row_binding_verified","storage_verified_recognized"].every(k=>count(r[k])&&r[k]<=r.unexpired)||
+     r.storage_verified_recognized>Math.min(r.digest_verified,r.row_binding_verified)||
+     r.bundle_kind==="UNRECOGNIZED"&&r.storage_verified_recognized!==0)throw Error("OWNER_DURABLE_INTEGRITY_COUNTS");
+  unique.add(r.bundle_kind);
+ }
+ // Explicit allowlist even on an unexpected SQL adapter response.
+ const project=(r,keys)=>Object.fromEntries(keys.map(k=>[k,r[k]]));
+ const fkeys=["cohort_bucket","split","horizon","unexpired","digest_verified","row_binding_verified","active_policy_metadata_matched","live_mapping","without_live_mapping","storage_verified_policy_metadata_matched"];
+ const bkeys=["bundle_kind","unexpired","digest_verified","row_binding_verified","storage_verified_recognized"];
+ return {status:"P7_DURABLE_STORAGE_INTEGRITY_READONLY",observedAtUtc:new Date(observedAt).toISOString(),
+  fragments:fragments.map(r=>project(r,fkeys)),bundles:bundles.map(r=>project(r,bkeys)),
+  activePolicyMetadataMatchNotExactStudyAttribution:true,expiredMappingsNotReconstructed:true,
+  byteIntegrityNotScientificTrainingCertification:true,providerCalls:0,databaseWrites:0};
+}
+
+// Fixed catalog names only; absent surfaces are unknown, not zero.
+// Probe ledgers and evidence are not certified durable training features.
+async function readProbeSurfaceInventory(c,observedAt){
+ if(!Number.isFinite(new Date(observedAt).getTime()))throw Error("OWNER_PROBE_CLOCK");
+ const names=["adb_anchor_probe","adb_probe_budget_day","adb_probe_reconciliation_evidence"];
+ const rows=[];
+ for(const name of names){
+  const catalog=(await c.query("SELECT to_regclass($1) IS NOT NULL present",["clean."+name])).rows;
+  if(catalog.length!==1||typeof catalog[0].present!=="boolean")throw Error("OWNER_PROBE_CATALOG");
+  if(!catalog[0].present){rows.push({surface:name,rows:null});continue;}
+  const count=(await c.query("SELECT count(*)::int n FROM clean."+name)).rows;
+  if(count.length!==1||!Number.isSafeInteger(count[0].n)||count[0].n<0)throw Error("OWNER_PROBE_COUNTS");
+  rows.push({surface:name,rows:count[0].n});
+ }
+ return {status:"P6_PROBE_SURFACE_INVENTORY_READONLY",observedAtUtc:new Date(observedAt).toISOString(),rows,
+  probeMetadataNotDurablePredictorOrLabelProof:true,globalNotExactStudyAttribution:true,providerCalls:0,databaseWrites:0};
+}
+
 async function main(){
  const {Client}=createRequire(join(process.cwd(),"package.json"))("pg");
  if(!process.env.DATABASE_URL||process.env.NODE_TLS_REJECT_UNAUTHORIZED==="0")throw Error("DB_OR_TLS");
@@ -398,11 +498,15 @@ async function main(){
   {const result=await c.query("\nWITH live AS MATERIALIZED (\n SELECT packet_id,convert_from(payload_bytes,'UTF8')::jsonb body FROM phase7_private.derived_release_bundle_v39\n WHERE research_expiry_utc>transaction_timestamp()\n), targets AS (\n SELECT l.packet_id,CASE WHEN l.body->>'schema'='v39.phase7.conditional-schedule-derived-bundle.v1'\n AND l.body#>>'{conditional,targetName}'='provider_schedule_revision_abs_ge_15_min' THEN 'CONDITIONAL_SCHEDULE_REVISION'\n WHEN l.body->>'schema'='v39.phase7.durable-derived-bundle.v1' AND l.body#>>'{continuous,targetName}'='gate_out_delay_minutes'\n THEN 'PHYSICAL_GATE_OUT_DELAY' ELSE 'UNRECOGNIZED_TARGET' END target,r.value target_row,l.body\n FROM live l CROSS JOIN LATERAL jsonb_array_elements(CASE\n WHEN l.body->>'schema'='v39.phase7.conditional-schedule-derived-bundle.v1' THEN l.body#>'{conditional,rows}'\n WHEN l.body->>'schema'='v39.phase7.durable-derived-bundle.v1' THEN l.body#>'{continuous,rows}'\n ELSE '[]'::jsonb END) r\n), classified AS (\n SELECT t.packet_id,t.target,t.target_row->>'releaseRowId' release_row_id,\n CASE WHEN p.value->>'split' IN ('train','validation','test') THEN p.value->>'split' ELSE 'UNATTRIBUTED' END split,\n CASE WHEN p.value->>'horizon' IN ('T-24h','T-6h','T-90m') THEN p.value->>'horizon' ELSE 'UNATTRIBUTED' END horizon,\n CASE WHEN t.target_row->>'censoring' IN ('observed','censored','missing','not_due') THEN t.target_row->>'censoring' ELSE 'UNRECOGNIZED' END censoring,\n jsonb_typeof(t.target_row->'value')='number' numeric_value\n FROM targets t LEFT JOIN LATERAL jsonb_array_elements(t.body#>'{packet,rows}') p ON p.value->>'releaseRowId'=t.target_row->>'releaseRowId'\n)\nSELECT target,split,horizon,censoring,count(*)::int target_rows,count(DISTINCT release_row_id)::int distinct_release_rows,\n count(DISTINCT release_row_id) FILTER(WHERE target<>'UNRECOGNIZED_TARGET' AND censoring='observed' AND numeric_value)::int stored_observed_numeric_targets,\n count(DISTINCT packet_id)::int bundles\nFROM classified GROUP BY 1,2,3,4 ORDER BY 1,2,3,4");
    console.log(JSON.stringify({status:"P7_GLOBAL_LIVE_RELEASE_TARGET_INVENTORY_READONLY",at:g.at,windowStartUtc:new Date(new Date(g.at).getTime()-120*3600000).toISOString(),rows:result.rows,"source":"unexpired derived bundles only; aggregate stored target metadata","distinctReleaseRowsNotDistinctFlights":true,"globalNotExactActiveStudyAttribution":true,"storedTargetsNotIndependentAcceptanceOrModelReadiness":true,providerCalls:0,databaseWrites:0}));}
 
+  stage="DURABLE_STORAGE_INTEGRITY";
+  console.log(JSON.stringify(await readDurableStorageIntegrity(c,m,g.at)));
+  stage="PROBE_SURFACE_INVENTORY";
+  console.log(JSON.stringify(await readProbeSurfaceInventory(c,g.at)));
   stage="STOP";
   const stops=(await c.query("SELECT count(*)::int n FROM clean.adb_incident_stop WHERE NOT resolved")).rows[0].n;
   console.log(JSON.stringify({status:"P6_CURRENT_OWNER_SOURCE_PRE_AND_NEXT_WINDOWS_READONLY",observedAtUtc:g.at,allPreparedStudyDays:q.rows,nextPreparedUnreservedWindows:next.rows,allActiveManifestPreTasks:pre.rows,unresolvedStops:stops,preparedWindowIsNotSignedDispatchAdmission:true,reservationIsNotHttpOrBillingProof:true,verifiedTaskCountIsNotTrainingCertification:true,providerCalls:0,databaseWrites:0,paidDispatches:0},null,2));
  }catch(e){console.error(JSON.stringify({status:"HOLD_OWNER_CENSUS",stage,code:/^[0-9A-Z]{5}$/.test(e?.code??"")?e.code:"READ_OR_IDENTITY_FAILED"}));process.exitCode=2;}
  finally{await c.query("ROLLBACK").catch(()=>{});await c.end().catch(()=>{});}
 }
-module.exports={readReleaseWindowExposure};
+module.exports={readReleaseWindowExposure,readDurableStorageIntegrity,readProbeSurfaceInventory};
 if(require.main===module)main().catch(()=>{console.error("HOLD_OWNER_CENSUS_SETUP");process.exitCode=2;});

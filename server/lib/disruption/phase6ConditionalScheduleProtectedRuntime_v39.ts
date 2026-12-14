@@ -237,6 +237,18 @@ export async function readP6AuthenticatedConditionalPostPre(
  if(!horizons.size||[...horizons].some(h=>!["T-24h","T-6h","T-90m"].includes(h)))hold("EXACT_PRE_HORIZONS");
  return {observedDbClockUtc:actual.observedDbClockUtc,observedValidHorizonCount:horizons.size,missingPreHorizons:["T-24h","T-6h","T-90m"].filter(h=>!horizons.has(h as any))};
 }
+/** Keep actor readiness and the expensive scientific PRE read separate.
+ * The child prearms once, waits, then the existing worker rechecks readiness
+ * and performs its mandatory fresh actual dispatch PRE read before REVIEW.
+ * No prearm read is accepted as dispatch admission. */
+export async function waitForP6ConditionalPostDispatch(
+ p:Parameters<Phase7ConditionalPostConsumer["preflight"]>[0],
+ ready:Phase7ConditionalPostConsumer["preflight"],
+ readPre:(p:Parameters<Phase7ConditionalPostConsumer["readActualPre"]>[0],prearm:boolean)=>Promise<unknown>,
+ wait:(p:Parameters<Phase7ConditionalPostConsumer["preflight"]>[0])=>Promise<unknown>
+){
+ await ready(p);await readPre(p,true);await wait(p);
+}
 export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packet:any,transport:P6ConditionalPostReviewTransport){
  if(Object.entries(e).some(([k,v])=>v&&/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k)))hold("CONSUMER_SIGNER_FORBIDDEN");
  const witnessed=packet?.conditionalPostSourceBinding!==undefined,standalone=packet?.standaloneT6PostSourceBinding!==undefined;
@@ -251,11 +263,14 @@ export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packe
   return result;
  };
  const consumer:Phase7ConditionalPostConsumer={outcomeTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",policySha256:r.compiled.policySha256,
-  async preflight(p){await (standalone?r.preflightStandalone():r.preflight());await preflightP7ConditionalBundleStore(writer,reader,r.compiled.policy.researchExpiryUtc);await transport.preflight();await readActualPre(p,true)},readActualPre,
+  // Reverify role/transport readiness immediately before spend, but do
+  // not repeat the prearm scientific read: the paid worker immediately
+  // calls readActualPre(p,false) before inserting the reviewed call.
+  async preflight(_p){await (standalone?r.preflightStandalone():r.preflight());await preflightP7ConditionalBundleStore(writer,reader,r.compiled.policy.researchExpiryUtc);await transport.preflight()},readActualPre,
   async waitForDispatch(p){
-   await this.preflight(p);
-   await waitP7RestrictedSourceClockUntil(r.source,{targetUtc:p.postDispatchEarliestUtc,hardLatestUtc:p.postDispatchHardLatestUtc,
-    maxAheadMs:600000,maxElapsedMs:660000},()=>hold("ORIGINAL_PREARM_WINDOW"));
+   await waitForP6ConditionalPostDispatch(p,q=>this.preflight(q),readActualPre,q=>
+    waitP7RestrictedSourceClockUntil(r.source,{targetUtc:q.postDispatchEarliestUtc,hardLatestUtc:q.postDispatchHardLatestUtc,
+     maxAheadMs:600000,maxElapsedMs:660000},()=>hold("ORIGINAL_PREARM_WINDOW")));
   },
   async preserveConditionalCommitted(scope){
    if(finished||hash(scope.packet)!==exactPacketHash)hold("ONE_EXACT_COMMITTED_ORIGINAL_NO_REPLAY");finished=true;

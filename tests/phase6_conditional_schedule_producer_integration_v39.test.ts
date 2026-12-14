@@ -32,7 +32,7 @@ import {readP7RestrictedSourceClock} from "../server/lib/disruption/phase7ExactS
 import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 import {verifyP6ConditionalPhysicalPostRouteProjection,conditionalPhysicalPostRequestSha,projectP6ConditionalPhysicalPostRoute,readP6ConditionalPostBinding,verifyP6DetachedPhysicalPostReview,p6DetachedPhysicalPostReviewPreimage,type P6DetachedPhysicalPostReview,type P6DetachedPhysicalPostReviewPins} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
-import {readP6AuthenticatedConditionalPostPre} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {readP6AuthenticatedConditionalPostPre,waitForP6ConditionalPostDispatch} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 
 const sha=(x:string|Buffer)=>createHash("sha256").update(x).digest("hex"),H=(x:string)=>sha("synthetic-integration:"+x);
@@ -250,6 +250,29 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   f.state.now=t("13:59");
   await expect(readP6AuthenticatedConditionalPostPre(r,packet,p,false)).rejects.toThrow("SIGNED_DISPATCH_CLOCK");
   expect(f.state.insertAttempts).toBe(0);
+ });
+ it("UV021 avoids repeating the prearm PRE read while keeping the actual dispatch read mandatory",async()=>{
+  const x=await publicationFixture(),signed=buildP6ConditionalPostPacket(x.args),packet=JSON.parse(signed.privatePacketBytes.toString());
+  const f=x.f,p=readP6ConditionalPostBinding(packet,f.trust,"2035-11-25T06:02:01.000Z",x.args.githubRunId).packet;
+  const calls:string[]=[];
+  const resources:any={compiled:{policy:f.policy,trust:f.trust},source:f.sourcePool,
+   withPre:async(bytes:Buffer,fn:any)=>{calls.push("SCIENTIFIC_READ");return fn({...f.input,prePacketBytes:bytes})},
+   readStandalonePre:async()=>{throw Error("wrong scientific tier")}};
+  const ready=async(q:Readonly<P5ReviewedFuturePostOneGet>)=>{expect(q).toBe(p);calls.push("READINESS")};
+  const read=(q:Readonly<P5ReviewedFuturePostOneGet>,prearm:boolean)=>readP6AuthenticatedConditionalPostPre(resources,packet,q,prearm);
+  f.state.now=t("13:50");
+  await waitForP6ConditionalPostDispatch(p,ready,read,async q=>{expect(q).toBe(p);calls.push("WAIT");f.state.now=t("13:56")});
+  // Existing paid worker verifies readiness, then independently reads actual
+  // PRE at dispatch. The signed packet and role checks have not been relaxed.
+  await ready(p);await read(p,false);
+  expect(calls).toEqual(["READINESS","SCIENTIFIC_READ","WAIT","READINESS","SCIENTIFIC_READ"]);
+  f.state.now=t("13:59");
+  await expect(read(p,false)).rejects.toThrow("SIGNED_DISPATCH_CLOCK");
+  expect(f.state.insertAttempts).toBe(0);
+  f.state.now=t("13:50");
+  const noWait=vi.fn();
+  await expect(waitForP6ConditionalPostDispatch(p,async()=>{throw Error("READINESS_HOLD")},read,noWait)).rejects.toThrow("READINESS_HOLD");
+  expect(noWait).not.toHaveBeenCalled();
  });
  it("signs a prospective conditional POST packet and appends its original prearm route before W without a provider call",async()=>{
   const f=await publicationFixture(),packet=buildP6ConditionalPostPacket(f.args),raw=JSON.parse(packet.privatePacketBytes.toString());
