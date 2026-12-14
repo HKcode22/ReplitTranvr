@@ -46,9 +46,10 @@ export class P6ConditionalPostPlanningUnavailable extends Error{
  constructor(reason:string){super("HOLD_P6_CONDITIONAL_POST_PUBLICATION_"+reason);}
 }
 // Only used after a complete authenticated candidate page has established
-// zero actual eligible PRE groups. A positively still-open original window
-// cannot be certified empty, and the automatic planner need not preflight
-// an unused downstream reader or reread the same signed day to defer it.
+// zero actual eligible PRE groups. Automatic planning has nothing to write
+// in this query, regardless of whether the original window is open or closed.
+// Do not preflight an unused downstream reader or reread the signed day.
+// This is not a final censorship certificate; explicit review retains it.
 export function deferP6AutomaticConditionalOpenEmptyPage(automaticPlanning:unknown,page:{
  observedDbClockUtc:unknown;privateSourceScope:{horizon:unknown;expectedServiceWindowEndUtc:unknown}
 }){
@@ -56,6 +57,7 @@ export function deferP6AutomaticConditionalOpenEmptyPage(automaticPlanning:unkno
  if(page.privateSourceScope.horizon!=="T-6h")hold("EMPTY_CANDIDATE_HORIZON_DRIFT");
  if(at(page.observedDbClockUtc)<at(page.privateSourceScope.expectedServiceWindowEndUtc)-21600000)
   throw new P6ConditionalPostPlanningUnavailable("ORIGINAL_PRE_WINDOW_STILL_OPEN");
+ throw new P6ConditionalPostPlanningUnavailable("NO_ACTUAL_ELIGIBLE_CONDITIONAL_T6_GROUP");
 }
 export const conditionalPostLogicalPath=(querySha256:string)=>{if(!H.test(querySha256))return hold("QUERY_DIGEST");return "data-collection/phase5/frozen/post_conditional_"+querySha256+".json"};
 /** One authenticated day snapshot and one registry scan for this query.

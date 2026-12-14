@@ -132,3 +132,117 @@ test("projection refuses missing explicit F metadata, dropped links, and closure
  const damaged=bad(m=>{m.counts.partialOrOpen=0;m.registerCounts.implementations=0;m.binaryClosure.notClosed=0;});
  assert.deepEqual(projectRecoveryRegister(doc,damaged),{register:doc,matrix:original});
 });
+
+/** Causal traceability, not a second runtime gate or a claim of historic
+ * reproduction. Additional distinct W/H mechanisms have reviewed test
+ * entrypoints; their actual incident attribution and scientific acceptance
+ * remain in the canonical registers. */
+const additionalCausalTestPaths=Object.freeze({
+ "W063": [
+  "tests/phase5b_source_diagnostics_v39.test.mjs",
+  "tests/phase6_stored_source_child_dispatcher_v39.test.mjs"
+ ],
+ "W064": [
+  "tests/phase5_conditional_bound_source_review_v39.test.ts",
+  "tests/phase6_independent_nonpaid_pre_enrollment_v39.test.mjs"
+ ],
+ "W065": [
+  "tests/phase5_cplusd_stage14_parallel_real_pg_v39.test.ts",
+  "tests/phase5_cd_github_bounded_stage14_microburst_v39.test.ts"
+ ],
+ "W066": [
+  "tests/phase6_private_restartable_later_enrollment_v39.test.ts",
+  "tests/phase6_private_later_queue_roster_v39.test.ts"
+ ],
+ "W067": [
+  "tests/phase6_private_expiry_clock_classes_v39.test.ts",
+  "tests/phase6_closed_epoch_retirement_v39.test.mjs",
+  "tests/phase6_day_epoch_signed_index_real_pg16_v39.mjs",
+  "https://github.com/HKcode22/TravnrClockRelay/blob/fef0690827aec0a8d5fd16780dc0944e662db960/retention-recovery.test.mjs"
+ ],
+ "W068": [
+  "tests/phase6_stored_post_child_dispatcher_v39.test.mjs",
+  "tests/phase6_conditional_schedule_producer_integration_v39.test.ts",
+  "tests/phase6_day_epoch_signed_index_once_v39.test.ts"
+ ],
+ "W069": [
+  "tests/phase6_stored_post_child_dispatcher_v39.test.mjs",
+  "tests/phase6_conditional_schedule_producer_v39.test.ts"
+ ],
+ "W070": [
+  "tests/phase6_private_restartable_later_enrollment_v39.test.ts"
+ ],
+ "W071": [
+  "tests/phase5_cd_github_bounded_stage14_microburst_v39.test.ts"
+ ],
+ "W072": [
+  "tests/phase5_conditional_bound_source_review_v39.test.ts"
+ ],
+ "W073": [
+  "tests/phase5_conditional_bound_source_review_v39.test.ts",
+  "tests/phase6_standalone_t6_schedule_receipts_v39.test.ts"
+ ],
+ "W074": [
+  "tests/phase6_autonomous_github_controller_heartbeat_v39.test.mjs",
+  "tests/phase6_stored_source_child_dispatcher_v39.test.mjs"
+ ],
+ "W075": [
+  "tests/phase7_post_preservation_bridge_v39.test.ts",
+  "tests/phase7_conditional_schedule_settlement_pg16_v39.test.ts"
+ ],
+ "W076": [
+  "tests/phase5b_conditional_review_timing_preview_v39.test.mjs",
+  "tests/phase5_conditional_bound_source_review_v39.test.ts"
+ ],
+ "W077": [
+  "tests/phase6b_adsb_live_worker_v39.test.mjs",
+  "tests/phase6b_adsb_study_transport_v39.test.mjs"
+ ],
+ "W078": [
+  "tests/phase6_rolling_parent_outcome_v39.test.mjs",
+  "https://github.com/HKcode22/TravnrClockRelay/blob/fef0690827aec0a8d5fd16780dc0944e662db960/isolated/independent-wake.test.mjs"
+ ]
+});
+test("UV021 W/H and S traceability: no lost historical F/T links or orphaned causal test entrypoints",()=>{
+ const rows=parseRegister(doc);validateRegister(rows);
+ const failures=rows.filter(r=>/^F\d{3}$/.test(r[0]));
+ const components=rows.filter(r=>/^C\d{3}$/.test(r[0]));
+ const tests=new Map(rows.filter(r=>/^T\d{3}$/.test(r[0])).map(r=>[r[0],r]));
+ const causes=readFileSync(new URL("../data-collection/phase6/WHY_HOW_CAUSAL_REGISTER.md",import.meta.url),"utf8");
+ const simplifications=readFileSync(new URL("../data-collection/phase5b/SIMPLIFICATION_REGISTER.md",import.meta.url),"utf8");
+ const knownF=new Set(failures.map(r=>r[0]));
+ const historical=causes.split("\n").filter(l=>/^\| F\d{3} \| \*\*W\d{3}\*\*/.test(l));
+ assert.equal(historical.length,failures.length,"historical causal row count");
+ const seen=new Set();
+ for(const line of historical){
+  const m=/^\| (F(\d{3})) \| \*\*W(\d{3})\*\*.*?\| \*\*H(\d{3})\*\*/.exec(line);
+  assert.ok(m,"missing historical W/H pair");
+  const [,f,number,w,h]=m;assert.ok(knownF.has(f));assert.ok(!seen.has(f),"duplicate historical "+f);seen.add(f);
+  assert.equal(w,number);assert.equal(h,number);
+  const linked=[...new Set(line.match(/\bT\d{3}\b/g)??[])];
+  assert.ok(linked.length,"no historical test "+f);
+  for(const t of linked)assert.ok(tests.has(t)&&refs(tests.get(t)[3]).includes(f),f+" mismatched "+t);
+ }
+  const ids=(doc,prefix)=>[...new Set([...doc.matchAll(new RegExp("\\b"+prefix+"\\d{3}\\b","g"))].map(m=>m[0]))].sort();
+ const w=ids(causes,"W"),h=ids(causes,"H");
+ const expected=[...failures.map(r=>"W"+r[0].slice(1)),...Object.keys(additionalCausalTestPaths)].sort();
+ assert.deepEqual(w,expected,"unmapped W: update the causal test inventory, do not silently close");
+ assert.deepEqual(h,expected.map(id=>"H"+id.slice(1)),"missing or unmapped H");
+ for(const [id,files] of Object.entries(additionalCausalTestPaths)){
+  assert.ok(files.length,id+" missing test paths");
+  for(const path of files){
+   if(/^https:\/\/github\.com\/HKcode22\/TravnrClockRelay\/blob\/[a-f0-9]{40}\/(?:isolated\/)?[A-Za-z0-9_.-]+\.test\.mjs$/.test(path))continue;
+   assert.ok(existsSync(new URL("../"+path,import.meta.url)),id+" missing "+path);
+  }
+ }
+ for(const c of components)assert.ok([...tests.values()].some(t=>refs(t[5]).includes(c[0])),c[0]+" has no regression reference");
+ const sRows=simplifications.split("\n").filter(l=>/^\| S\d{3} \|/.test(l));
+ const sIds=sRows.map(l=>l.slice(2,6));
+ assert.deepEqual(sIds,Array.from({length:40},(_,i)=>"S"+String(i+1).padStart(3,"0")));
+ for(const line of sRows)for(const t of line.match(/\bT\d{3}\b/g)??[])assert.ok(tests.has(t),"unknown S regression "+t);
+ const noExplicitT=sRows.filter(l=>!/\bT\d{3}\b/.test(l)).map(l=>l.slice(2,6));
+ // Older S rows cite implementation families and specific release evidence
+ // rather than explicit T identifiers. Report that traceability gap; don't
+ // invent a behavioral pass or make absence a collection dependency.
+ console.log(JSON.stringify({status:"CAUSAL_TRACEABILITY_INVENTORY_NOT_EXECUTION_PROOF",failureFamilies:failures.length,why:w.length,how:h.length,regressionIds:tests.size,components:components.length,simplifications:sRows.length,sWithoutExplicitT:noExplicitT}));
+});

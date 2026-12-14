@@ -15,6 +15,7 @@
  * the SAME Stage14 SQL transaction, not solely in this outer test adapter.
  */
 import type {Pool} from "pg";
+import {createHash} from "node:crypto";
 import {persistP5V0079SingleBoundFlightPre,
  P5Stage14ConfirmedPrecommitSerializationAbort,
  P5Stage14ConfirmedCommitSerializationAbort,
@@ -33,20 +34,23 @@ const hold=(r:string):never=>{
 async function readOnlyNoPriorPre(
  readback:Pick<Pool,"connect">,flight:string,horizon:string
 ):Promise<boolean>{
- const c=await readback.connect();let begun=false;
+ const c=await readback.connect();let discard=false;
  try{
-  await c.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  begun=true;
-  await c.query("SET LOCAL statement_timeout='6000ms'");
-  const r=await c.query(
-   "SELECT id FROM clean.flight_snapshots WHERE "+
-   "flight_instance_id=$1 AND horizon=$2 LIMIT 2",[flight,horizon]);
-  await c.query("ROLLBACK");begun=false;
-  return r.rows.length===0;
- }catch(e){
-  if(begun)await c.query("ROLLBACK").catch(()=>{});
-  throw e;
- }finally{c.release();}
+  // A lost BEGIN acknowledgment can still leave a live transaction.
+  // Always attempt exactly one cleanup; never return actionable absence
+  // until that cleanup is acknowledged.
+  try{
+   await c.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+   await c.query("SET LOCAL statement_timeout='6000ms'");
+   const r=await c.query(
+    "SELECT id FROM clean.flight_snapshots WHERE "+
+    "flight_instance_id=$1 AND horizon=$2 LIMIT 2",[flight,horizon]);
+   return r.rows.length===0;
+  }finally{
+   try{await c.query("ROLLBACK");}
+   catch{discard=true;hold("PRIOR_PRE_READBACK_ROLLBACK_UNACKNOWLEDGED_NO_RETRY");}
+  }
+ }finally{c.release(discard);}
 }
 export async function persistP5CPlusDStage14WithConfirmedAbortRetry(
  writer:Pick<Pool,"connect">,
@@ -101,10 +105,13 @@ export async function persistP5CPlusDStage14WithConfirmedAbortRetry(
     hold("BOUNDED_CONFIRMED_40001_RETRIES_EXHAUSTED");
    // Only the known-aborted SQL transaction gets a fresh attempt.
    retries++;
-   const backoffMs=Math.min(400,20*(2**retries))+
-    ((queued.flightInstanceId.length*17+
-      queued.flightInstanceId.charCodeAt(queued.flightInstanceId.length-1)*
-      13+retries*31)%67);
+   // Spread unrelated identities over the existing bounded jitter range.
+   // The previous length/last-character formula synchronized flights with
+   // common suffixes. No increase in retry count or maximum backoff.
+   const jitter=createHash("sha256").update(JSON.stringify([
+    queued.flightInstanceId,queued.horizon,retries
+   ])).digest().readUInt32BE(0)%67;
+   const backoffMs=Math.min(400,20*(2**retries))+jitter;
    // No DB lock/session/transaction is held while waiting.
    await new Promise<void>(resolve=>setTimeout(resolve,backoffMs));
   }

@@ -1,5 +1,6 @@
 import {p6StandaloneSourceApproved,readP6StandaloneActivation} from "./phase6ConditionalStandaloneTransition_v39.mjs";
 import {issueP6ConditionalPreReceiptFromActualRead} from "./phase6ConditionalScheduleReceiptProducer_v39";
+import {prepareP6OptionalWitnessedPostEnvironment} from "./phase6ConditionalSchedulePolicyCompiler_v39";
 import {assertP6ConditionalPreReceiptMatchesPermit} from "./phase6ConditionalScheduleReceipts_v39";
 import type {P5ConditionalScheduleWire} from "./phase5ConditionalSignedSchedulePair_v39";
 import {readP6ConditionalLaterT24EvidencePage} from "./phase6LaterT24EvidenceBatchReadOnly_v39";
@@ -460,6 +461,7 @@ export type P5ConditionalLaterReviewDiagnostics={
  /** Whole-original initial timing screen, NOT the requested page denominator.
   * Repeated pages may report the same original; never sum as unique flights. */
  sourceTimingScreen?:NonNullable<Bound["report"]["initialTimingScreen"]>;
+ optionalWitnessedPostPolicy?:{status:"READY"|"UNAVAILABLE";reason?:string;receiptsIssued:number};
  heldCounts:{sourceOrTimingNotEligible:number;outsideReviewWindow:number;sourceOrPolicyExpiry:number;missingT24WithoutStandalone:number;standaloneT24NotYetDue:number;otherWitnessHold:number};
 };
 export async function issueP5ConditionalLaterSignedReviewPage(
@@ -594,6 +596,7 @@ export async function issueP5ConditionalLaterSignedReviewPage(
  if(proposals.size!==actual.memberReview.privateReviewProposals.length||drafts.size!==actual.privateFeatureDrafts.length||
     receipts.size!==evidence.privateCustodyReceipts.length)return hold("AMBIGUOUS_PAGE_SOURCE");
  const reviews:P5ConditionalReviewPage["reviews"]=[];
+ let paired:ReturnType<typeof prepareP6OptionalWitnessedPostEnvironment>|undefined,pairedReceiptCount=0;
  for(const decision of reviewable){
   const flightInstanceId=decision.flightInstanceId,member=proposals.get(flightInstanceId),draft=drafts.get(flightInstanceId);
   // Preserve the existing runtime's three-hour review window, now checked
@@ -628,11 +631,23 @@ export async function issueP5ConditionalLaterSignedReviewPage(
   const b=Buffer.from(JSON.stringify(review)),sha=hash(b);
   const prepared=constructFromBound(scope,actual,member,draft,review,{expectedReviewArtifactSha256:sha,expectedReviewedCodeSha:p.approvedCodeSha,
    expectedConditionalProtocolSha256:scope.protocolSha256,expectedExternalContentUseReviewSha256:scope.externalContentUseReviewSha256,...extra});
-  const conditionalSchedulePreReceipt=issueP6ConditionalPreReceiptFromActualRead(input.env,input.signer,scope,actual,flightInstanceId,prepared.privatePermit);
+  // The base permit has already passed exact independent review. Compile
+  // optional witnessed POST once per applicable page, not at role startup
+  // or for standalone/T90 members. No wire is issued on a commissioning
+  // refusal; the strict actual receipt signer is unchanged when available.
+  let conditionalSchedulePreReceipt:P5ConditionalScheduleWire|undefined;
+  if(q.horizon==="T-6h"&&prepared.privatePermit.reviewedT24WitnessReceipt&&input.env.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1"){
+   paired??=prepareP6OptionalWitnessedPostEnvironment(input.env);
+   if(paired.status==="READY"){
+    conditionalSchedulePreReceipt=issueP6ConditionalPreReceiptFromActualRead(paired.env,input.signer,scope,actual,flightInstanceId,prepared.privatePermit);
+    if(conditionalSchedulePreReceipt)pairedReceiptCount++;
+   }
+  }
   reviews.push({flightInstanceId,reviewArtifactBase64:b.toString("base64"),reviewArtifactSha256:sha,...extra,...(conditionalSchedulePreReceipt?{conditionalSchedulePreReceipt}:{})});
  }
  const diagnostics:P5ConditionalLaterReviewDiagnostics={requestedCount:requestedFlightIds.length,reviewedCount:reviews.length,custodyCounts:{...evidence.counts},heldCounts,
-  ...(actual.report.initialTimingScreen?{sourceTimingScreen:actual.report.initialTimingScreen}:{})};
+  ...(actual.report.initialTimingScreen?{sourceTimingScreen:actual.report.initialTimingScreen}:{}),
+  ...(paired?{optionalWitnessedPostPolicy:{status:paired.status,...(paired.status==="UNAVAILABLE"?{reason:paired.reason}:{}),receiptsIssued:pairedReceiptCount}}:{})};
  const summary={status:"CONDITIONAL_LATER_INDEPENDENT_REVIEW_NO_PUBLICATION",reviewedCount:reviews.length,
   heldCount:requestedFlightIds.length-reviews.length,diagnostics,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  if(!reviews.length)return Object.freeze(Object.defineProperty(summary,"privateWire",{value:null,enumerable:false})) as typeof summary&{readonly privateWire:P5ConditionalReviewPageWire|null};
@@ -658,14 +673,17 @@ export type P5StandaloneT6PublicationRow={taskPacketSha256:string;wire:P6Standal
  * outcome, not an admission or proof of a future POST. Shared by the
  * already-authenticated PRE resolver and the independent final issuer.
  * Exact boundary remains excluded; do not extend or retime the original. */
-// Reuse the effective, already admitted review lead at BOTH final
-// standalone stages. A stricter reviewed source scope must not silently
-// fall back to the 900s default after the independent metadata read.
+// Both final standalone stages retain the legacy paired-receipt floor.
+// The exact prospective 300s base-PRE profile may be admitted separately
+// in future; it grants no shorter paired-POST lead here. A stricter
+// reviewed scope remains stricter. This predicate does not activate a
+// timing profile, authenticate a scope, or grant POST authority.
 export function p5StandaloneT6ReviewLeadAllowsPair(observedAtUtc:string,selectedTNativeUtc:string,minimumReviewLeadSeconds:number){
  if(!Number.isSafeInteger(minimumReviewLeadSeconds)||
-    minimumReviewLeadSeconds<P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS||minimumReviewLeadSeconds>3600)
+    (minimumReviewLeadSeconds!==300&&minimumReviewLeadSeconds<P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS)||minimumReviewLeadSeconds>3600)
   return hold("STANDALONE_FINAL_REVIEW_LEAD");
- return time(observedAtUtc)+minimumReviewLeadSeconds*1000<time(selectedTNativeUtc)-21600000;
+ const pairLead=Math.max(P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,minimumReviewLeadSeconds);
+ return time(observedAtUtc)+pairLead*1000<time(selectedTNativeUtc)-21600000;
 }
 export function p5StandaloneT6SourceLifetimeAllowsPair(sourceExpiresAtUtc:string,selectedTNativeUtc:string){
  return time(sourceExpiresAtUtc)>time(selectedTNativeUtc)+7200000;
@@ -719,8 +737,14 @@ async function readP5StandaloneT6FinalReviewPage(pool:P5EReadOnlyPgPool,scope:P5
   if(p.runDayIndex<policy.firstRunDayIndex||p.runDayIndex>policy.lastRunDayIndex||
      time(q.plannedRequestUtc)<time(policy.pairPolicy.effectiveUtc)||now>=time(policy.pairPolicy.expiresUtc)||
      !p5StandaloneT6SourceLifetimeAllowsPair(actual.privateSourceExpiresAtUtc,p.selectedTNativeUtc)||time(policy.pairPolicy.expiresUtc)<=first+7200000)return [];
-  if(available>now||expiry>available+23*3600000||
-     !p5StandaloneT6ReviewLeadAllowsPair(actual.observedDbClockUtc,p.selectedTNativeUtc,scope.minimumReviewLeadSeconds))return hold("STANDALONE_FINAL_CLOCK");
+  if(available>now||expiry>available+23*3600000)return hold("STANDALONE_FINAL_CLOCK");
+  // Under an independently admitted shorter base-PRE profile, an exact
+  // packet can remain valid for PRE after its optional paired-receipt
+  // lead has elapsed. Censor only this authenticated task. The final
+  // signer may discard its earlier independent review, never sign it.
+  if(!p5StandaloneT6ReviewLeadAllowsPair(actual.observedDbClockUtc,p.selectedTNativeUtc,scope.minimumReviewLeadSeconds)){
+   elapsedTaskPacketSha256s.add(t.taskPacketSha256);return [];
+  }
   const observation:P5ConditionalScheduleObservation={schema:"v39.phase5.conditional-schedule-receipt.v1",lane:"PRE",manifestSha256:q.manifestSha256,
    protocolSha256:scope.protocolSha256,rightsSha256:q.rightsReviewSha256,runDayIndex:q.runDayIndex,serviceKey:p.flightInstanceId,
    operatorFlightNumber:m.expectedOperatorFlightNumber,originIcao:q.airportIcao,destinationIcao:m.expectedDestinationIcao,
@@ -794,8 +818,9 @@ export async function issueP5StandaloneT6FinalPreReviews(pool:P5EReadOnlyPgPool,
  const eligibleTasks=new Set(rows.map(x=>x.taskPacketSha256));
  // A previously requested peer can expire during this final read after
  // the independent reviewer returned. Discard only that positively
- // censored task's input; no signature is emitted for it. All live rows
- // still require the existing two independently authenticated reviews.
+ // censored task's input, including an authenticated base PRE which lost
+ // only its optional paired-receipt lead; no receipt is signed for it.
+ // All eligible rows still require two independently authenticated reviews.
  if(env.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED!=="1"||!Array.isArray(independent)||independent.length>rows.length+elapsedTaskPacketSha256s.size||
     new Set(independent.map(x=>x.taskPacketSha256)).size!==independent.length||
     independent.some(x=>!eligibleTasks.has(x.taskPacketSha256)&&!elapsedTaskPacketSha256s.has(x.taskPacketSha256)))return hold("STANDALONE_INDEPENDENT_REVIEW_SET");

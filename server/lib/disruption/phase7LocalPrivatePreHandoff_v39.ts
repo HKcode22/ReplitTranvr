@@ -159,7 +159,10 @@ function validateResponse(raw:unknown,q:P7LocalPreRequest):OK{
   if(!v||!("page" in v)||x.committedCount!==0||!Array.isArray(x.wires)||x.wires.length||!out||
      !exact(out,[pre?"publications":"independent"]))return hold("STANDALONE_RESPONSE_SCOPE");
   if(pre){
-   if(!("publications" in out)||!v.independent||out.publications.length!==v.independent.length)return hold("STANDALONE_RESPONSE_SCOPE");
+   // The final independent lane read can positively censor elapsed peers
+   // after the earlier review. Accept only its exact surviving subset;
+   // foreign/duplicate/malformed rows still fail and no receipt is invented.
+   if(!("publications" in out)||!v.independent)return hold("STANDALONE_RESPONSE_SCOPE");
    checkStandaloneRows(out.publications,"wire",v.independent.map(r=>r.taskPacketSha256));
   }else{
    if(!("independent" in out))return hold("STANDALONE_RESPONSE_SCOPE");
@@ -314,11 +317,12 @@ export function projectP7ConditionalLaterDiagnostics(value:unknown,requested:num
   const fields=["screenedCount","boundAfterCutoff","cutoffAtOrAfterExpiry","stalenessExceeded","cutoffElapsed",
    "leadOnlyHoldCount","eligibleAtCurrentLead","eligibleAt900","eligibleAt600","eligibleAt300"] as const;
   if(!screen||!exact(screen,["currentLeadSeconds",...fields])||
-   !Number.isSafeInteger(screen.currentLeadSeconds)||screen.currentLeadSeconds<900||screen.currentLeadSeconds>3600||
+   !Number.isSafeInteger(screen.currentLeadSeconds)||(screen.currentLeadSeconds!==300&&screen.currentLeadSeconds<900)||screen.currentLeadSeconds>3600||
    !fields.every(k=>Number.isSafeInteger(screen[k])&&screen[k]>=0&&screen[k]<=2500))return null;
   const fixed=screen.boundAfterCutoff+screen.cutoffAtOrAfterExpiry+screen.stalenessExceeded+screen.cutoffElapsed;
   if(fixed+screen.leadOnlyHoldCount+screen.eligibleAtCurrentLead!==screen.screenedCount||
-   screen.eligibleAtCurrentLead>screen.eligibleAt900||(screen.currentLeadSeconds===900&&screen.eligibleAtCurrentLead!==screen.eligibleAt900)||
+   (screen.currentLeadSeconds===300?screen.eligibleAtCurrentLead!==screen.eligibleAt300:
+     screen.eligibleAtCurrentLead>screen.eligibleAt900||(screen.currentLeadSeconds===900&&screen.eligibleAtCurrentLead!==screen.eligibleAt900))||
    screen.eligibleAt900>screen.eligibleAt600||screen.eligibleAt600>screen.eligibleAt300||
    screen.eligibleAt300>screen.screenedCount-fixed)return null;
  }
@@ -342,7 +346,8 @@ export function openP7LocalPrivatePreHandoff(input:{scope:P7LocalPreScope;paths:
   const response=validateResponse(got,q),wire=response.conditionalLaterReviewWire!;
   const summary=projectP7ConditionalLaterDiagnostics(response.conditionalLaterReviewDiagnostics,request.flightInstanceIds.length,wire?.page.reviews.length??0);
   // Missing or invalid diagnostic counts must never veto a valid signed review.
-  if(summary)input.onConditionalLaterReviewDiagnostics?.(summary);
+  // Observability must not discard a validated review or provoke a replay.
+   if(summary){try{input.onConditionalLaterReviewDiagnostics?.(summary);}catch{/* optional diagnostic sink only */}}
   return wire;
  },async publishStandaloneT6PreReviews(permits:readonly P5Stage14SingleFlightPrePermit[],page:P5StandaloneT6FinalPage){
   if(!permits.some(isP7StandaloneConditionalT6))return {committedCount:0};
@@ -355,6 +360,9 @@ export function openP7LocalPrivatePreHandoff(input:{scope:P7LocalPreScope;paths:
   const laneRequest=makeP7LocalPreRequest(scope,"issue_standalone_pre",permits,[],proof,undefined,undefined,{page,independent:independentResponse.independent});
   const laneResponse=validateResponse(await call(paths.lane,laneRequest),laneRequest).standalone;
   if(!laneResponse||!("publications" in laneResponse))return hold("STANDALONE_RESPONSE_SCOPE");
+  // A positively authenticated empty final result is not a write attempt.
+  // No empty publisher call, success claim for a receipt, or replay.
+  if(!laneResponse.publications.length)return {committedCount:0};
   const publishRequest=makeP7LocalPreRequest(scope,"publish_standalone_pre",[],[],undefined,undefined,undefined,{publications:laneResponse.publications});
   const delivered=validateResponse(await call(paths.publisher,publishRequest),publishRequest);
   return {committedCount:delivered.committedCount};

@@ -73,6 +73,17 @@ describe("F026: current enrollment selects live native members instead of exhaus
   expect(later).not.toContain(urgent.selector);
   expect(new Set([...picked,...later]).size).toBeGreaterThan(4);
  });
+ it("F026/W064/H064/T250: two timely enrollment ticks cover eight tied shards rather than revisiting three",()=>{
+  const tied=Array.from({length:8},(_,i)=>candidate(i+1,[now+900000],now+3600000));
+  const first=chooseP6BoundedProspectiveEnrollmentSelectors(tied,clock);
+  const second=chooseP6BoundedProspectiveEnrollmentSelectors(tied,new Date(now+600000).toISOString());
+  expect(first).toHaveLength(4);expect(second).toHaveLength(4);
+  expect(new Set([...first,...second])).toEqual(new Set(tied.map(x=>x.selector)));
+  expect(first.filter(x=>second.includes(x))).toHaveLength(0);
+  // Permutations do not change signed identities or scheduler selection.
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors([...tied].reverse(),clock)).toEqual(first);
+  expect(chooseP6BoundedProspectiveEnrollmentSelectors(tied,new Date(now+898000).toISOString())).toEqual([]);
+ });
  it("does not hide duplicate exhausted candidates or malformed original cutoffs",()=>{
   const stale=candidate(1,[now]);
   expect(()=>chooseP6BoundedProspectiveEnrollmentSelectors([stale,stale],clock)).toThrow("INVALID_OR_DUPLICATE_ENROLLMENT_SELECTION");

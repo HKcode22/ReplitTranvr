@@ -136,13 +136,13 @@ describe("source-bound conditional service preparation",()=>{
    codeshare_resolution_status:"g5a_conditional_operator_composite_no_native_id",source_type:"fids",
    population_role:"requested_airport_primary",query_direction:"Departure",dep_scheduled_utc:c.selectedReportedDepartureUtc,available_at:t("05:02")}));
   const first=candidates[0].stage14ConditionalFlightInstanceId!,second=candidates[1].stage14ConditionalFlightInstanceId!;
-  function makePool(final=t("05:04"),corrupt=false,memberClock=t("05:04"),firstAvailable?:string){
+  function makePool(final=t("05:04"),corrupt=false,memberClock=t("05:04"),firstAvailable?:string,sourceExpiry=t("23:00")){
    let clocks=0,connects=0;const calls:string[]=[];
    const pool={connect:async()=>{connects++;return {release(){},query:async(sql:string)=>{
     calls.push(sql);
     if(sql.startsWith("SELECT session_user"))return {rows:[{login:"phase5_p5_source_login_20261108",actor:"phase5_fids_source_prod_20261107",db:"neondb",version:160010,ro:"on",primary:true}]};
-    if(sql.includes("FROM clean.phase5_fids_allowed_query_v39"))return {rows:[{...o,normalized_members_count:members.length,conditional_source_protocol_sha256:scope.protocolSha256,decoded_original_body_sha256:expectedDecodedBodySha256}]};
-    if(sql.includes("SELECT r.raw_payload"))return {rows:[{...r,raw_payload:marked}]};
+    if(sql.includes("FROM clean.phase5_fids_allowed_query_v39"))return {rows:[{...o,source_expires_at_utc:sourceExpiry,normalized_members_count:members.length,conditional_source_protocol_sha256:scope.protocolSha256,decoded_original_body_sha256:expectedDecodedBodySha256}]};
+    if(sql.includes("SELECT r.raw_payload"))return {rows:[{...r,source_expires_at_utc:sourceExpiry,raw_payload:marked}]};
     if(sql.includes("FROM clean.flight_population"))return {rows:corrupt?[members[0],{...members[1],response_hash:h("9")}]:firstAvailable?[{...members[0],available_at:firstAvailable},members[1]]:members};
     if(sql.startsWith("SELECT clock_timestamp()")){const i=clocks++;return {rows:[{at:i===3?final:i===2?memberClock:t("05:04")}]};}
     return {rows:[]};
@@ -245,16 +245,17 @@ describe("source-bound conditional service preparation",()=>{
    P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:hash(proofSigner.publicKey.export({type:"spki",format:"der"})),
    P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(proofSigner.publicKey.export({type:"spki",format:"pem"})).toString("base64")};
   const requestedProofs:string[][]=[];
-  const proofPort={readExactPermitProofs:async(ps:readonly P5Stage14SingleFlightPrePermit[])=>{
+  const proofPortAt=(issuedAtUtc:string)=>({readExactPermitProofs:async(ps:readonly P5Stage14SingleFlightPrePermit[])=>{
    requestedProofs.push(ps.map(p=>p.flightInstanceId));
    return new Map(ps.map(p=>{
     const key=hashPhase7DurableCandidate(p);
     const raw=Buffer.from(JSON.stringify({schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:p.manifestSha256,
-     rightsSha256:p.expectedReviewedSourceRightsSha256,policySha256:reviewSha,permitSha256:key,issuedAtUtc:t("05:45"),
+     rightsSha256:p.expectedReviewedSourceRightsSha256,policySha256:reviewSha,permitSha256:key,issuedAtUtc,
      validUntilUtc:new Date(Date.parse(p.selectedTNativeUtc)-21600000).toISOString(),fields:[]}));
     return [key,{payloadBase64:raw.toString("base64"),signatureBase64:sign(null,raw,proofSigner.privateKey).toString("base64")}] as const;
    }));
-  }};
+  }});
+  const proofPort=proofPortAt(t("05:45"));
   const proofArgs={pool:makePool().pool,scope:input,requestedFlightIds:ids,reviewWire:wire(),reviewAuthority:authority,env:proofEnv,port:proofPort};
   const resolved=await resolveP7ConditionalPublicationPage({...proofArgs,readClock:async()=>t("05:45")});
   expect(resolved).toMatchObject({packetCount:1,reviewClockHeldCount:1,proofClockHeldCount:0});
@@ -312,6 +313,38 @@ describe("source-bound conditional service preparation",()=>{
   await expect(publishP7StandaloneReceiptsAfterRegistry(stillLive,committed)).resolves.toEqual({committedCount:1,deferredCount:0});
   await expect(publishP7StandaloneReceiptsAfterRegistry(partial,committed)).rejects.toThrow("STANDALONE_RECEIPT_ALREADY_ATTEMPTED_NO_REPLAY");
   expect(optionalCalls).toBe(1);
+  // Both members have valid base PRE, but the shared actual source
+  // lifetime covers the first member's paired outcome and not the second.
+  // Authenticate the exact shortened-lifetime original, keep the complete
+  // signed review and both committed base packets, then send only the
+  // applicable original task to the optional independent receipt roles.
+  const shortPool=()=>makePool(t("05:04"),false,t("05:04"),undefined,t("14:01")).pool;
+  const shortOriginal=await readSigned(shortPool(),input);
+  const shortArtifacts=shortOriginal.memberReview.privateReviewProposals.map(p=>{
+   const a=artifacts.find(x=>x.flightInstanceId===p.flightInstanceId)!;
+   const d=shortOriginal.privateFeatureDrafts.find(x=>x.flightInstanceId===p.flightInstanceId)!;
+   const b=Buffer.from(JSON.stringify({...JSON.parse(Buffer.from(a.reviewArtifactBase64,"base64").toString("utf8")),
+    reviewedMemberEvidenceSha256:digestP5ConditionalPermitEvidence(p,d,shortOriginal.privateSourceBoundAtUtc)}));
+   return {...a,reviewArtifactBase64:b.toString("base64"),reviewArtifactSha256:hash(b)};
+  });
+  const shortWire=wire({...signedPage,reviews:shortArtifacts});
+  let shortCalls=0;
+  const both=await resolveP7ConditionalPublicationPage({...proofArgs,pool:shortPool(),reviewWire:shortWire,env:optionalEnv,
+   readClock:async()=>t("05:05"),port:{...proofPortAt(t("05:05")),
+    publishStandaloneT6PreReviews:async(ps:readonly P5Stage14SingleFlightPrePermit[],taskPage:any)=>{
+     shortCalls++;
+     expect(ps.map(p=>p.flightInstanceId)).toEqual([first]);
+     expect(taskPage.reviewWire).toEqual(shortWire);
+     expect(taskPage.tasks).toHaveLength(1);
+     expect(taskPage.tasks[0].permitSha256).toBe(hashPhase7DurableCandidate(ps[0]));
+     return {committedCount:1};
+    }}});
+  expect(both).toMatchObject({packetCount:2,standaloneReceiptDeferredCount:2});
+  expect(both.privateAttachedPackets.map((x:any)=>x.packet.prePermit.flightInstanceId)).toEqual(ids);
+  expect(shortCalls).toBe(0);
+  await expect(publishP7StandaloneReceiptsAfterRegistry(both,{...committed,verifiedPacketCount:2})).resolves.toEqual({committedCount:1,deferredCount:1});
+  expect(shortCalls).toBe(1);
+  expect(both.privateAttachedPackets.map((x:any)=>x.packet.prePermit.flightInstanceId)).toEqual(ids);
   const unknown="leg:g5a:"+h("0"),unknownPage={...signedPage,reviews:[{...artifacts[0],flightInstanceId:unknown},artifacts[1]]};
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45")).pool,input,[unknown,second],wire(unknownPage),authority,mode)).rejects.toThrow("CURRENT_ELIGIBLE_MEMBER_REQUIRED");
   for(const invalid of [[],[first,first],["bad"],Array.from({length:97},()=>first),new Array(1)]){
@@ -605,13 +638,13 @@ describe("source-bound conditional service preparation",()=>{
      manifestSha256:scope.source.manifestSha256,rightsSha256:scope.source.rightsReviewSha256,releaseSha256:scope.source.reviewedReleaseSha256,
      laterReviewerFingerprintSha256:h("c"),dayReviewerFingerprintSha256:h("d"),queryReviewerFingerprintSha256:h("f"),validFromUtc:t("00:00"),validUntilUtc:t("23:00"),
      conditionalLaterPreScope:{...conditionalScope,independentlyApprovedStandaloneProtocolSha256:h("b")}}}};
-  const issueLater=(policy:unknown,partial=false,actualCustody:Parameters<typeof issueP5ConditionalLaterSignedReviewPage>[4]=exactCustody,sourcePool=actual.pool,metadataPool=preRead(partial),metadataEnabled=false,requested=[id])=>{
+  const issueLater=(policy:unknown,partial=false,actualCustody:Parameters<typeof issueP5ConditionalLaterSignedReviewPage>[4]=exactCustody,sourcePool=actual.pool,metadataPool=preRead(partial),metadataEnabled=false,requested=[id],optionalEnv:NodeJS.ProcessEnv={})=>{
    const bytes=Buffer.from(JSON.stringify(policy)),sha=laterHash(bytes);
    return issueP5ConditionalLaterSignedReviewPage(sourcePool,metadataPool,proofScope,requested,actualCustody,{policyBytes:bytes,expectedPolicySha256:sha,
     expectedReviewedCodeSha:laterCode,expectedReviewerFingerprintSha256:laterFp,forbiddenSignerFingerprints:[h("c"),h("d"),h("f")],signer:laterKeys.privateKey,
     env:{P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED:"1",P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:laterFp,P6_NONPAID_DAILY_POLICY_SHA256:sha,
      V39_P5_MANIFEST_SHA256:scope.source.manifestSha256,V39_P5_RIGHTS_SHA256:scope.source.rightsReviewSha256,
-     P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN:custody.scope.expectedSessionLogin,...(metadataEnabled?{P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"1"}:{})}});
+     P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN:custody.scope.expectedSessionLogin,...(metadataEnabled?{P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"1"}:{}),...optionalEnv}});
   };
   const issued=await issueLater(laterPolicy);
   expect(issued).toMatchObject({reviewedCount:1,heldCount:0,providerCalls:0,databaseWrites:0});
@@ -692,9 +725,9 @@ describe("source-bound conditional service preparation",()=>{
    if(sql.includes("logical_path=ANY"))return {rowCount:1,rows:[custodyRow]};
    return exactCustody.readerClient.query(sql);
   }}};
-  const narrow=(patch:Record<string,unknown>={},acl=true)=>({connect:async()=>({release(){},query:async(sql:string)=>{
+  const narrow=(patch:Record<string,unknown>={},acl=true,observedAt=t("05:04"))=>({connect:async()=>({release(){},query:async(sql:string)=>{
    if(sql.includes("current_database()"))return {rowCount:1,rows:[{db:"neondb",actor:"phase6_private_frozen_reader_v39",login:custody.scope.expectedSessionLogin,
-    ro:"on",replica:false,version:160010,now:t("05:04"),snap_read:acl,witness_read:acl,snap_write:false,witness_write:false,base_access:false,
+    ro:"on",replica:false,version:160010,now:observedAt,snap_read:acl,witness_read:acl,snap_write:false,witness_write:false,base_access:false,
     login_enabled:true,login_super:false,login_admin:false,login_bypass:false,group_login:false,group_super:false,group_bypass:false}]};
    if(sql.includes("SELECT flight_instance_id"))return {rowCount:1,rows:[{flight_instance_id:id,snapshot_id:"17"}]};
    if(sql.includes("SELECT")&&sql.includes("witness"))return {rowCount:1,rows:[{snapshot_id:"17",joined_snapshot_id:"17",flight_instance_id:id,
@@ -734,12 +767,32 @@ describe("source-bound conditional service preparation",()=>{
   await expect(issueLater(standaloneOnly,false,noCustody,actual.pool,emptyNarrow(),false)).rejects.toThrow("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
   await expect(issueLater({...witnessedOnly,nativeLaterReview:{...witnessedOnly.nativeLaterReview,t24Custody:undefined}},false,noCustody,actual.pool,emptyNarrow(),true)).rejects.toThrow("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
   await expect(issueLater({...standaloneOnly,nativeLaterReview:{...standaloneOnly.nativeLaterReview,t24Custody:{invalid:true}}},false,noCustody,actual.pool,emptyNarrow(),true)).rejects.toThrow("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
+  // W076: a stricter authenticated SOURCE margin must already apply at
+  // frozen-witness classification, before another original/feature read.
+  // Legacy 900s is unchanged. A raw caller-supplied 300 cannot activate
+  // the prospective policy, even with otherwise genuine custody.
+  const witnessScope={...laterScope,conditionalMetadataReaderLogin:custody.scope.expectedSessionLogin};
+  const defaultLead=await readP6ConditionalLaterT24EvidencePage(actual.pool,narrow({},true,t("05:40")),proofScope,[id],witnessScope,signedCustody);
+  expect(defaultLead.privateDecisions[0].status).toBe("T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED");
+  const strictLead=await readP6ConditionalLaterT24EvidencePage(actual.pool,narrow({},true,t("05:40")),{...proofScope,minimumReviewLeadSeconds:1200},[id],witnessScope,signedCustody);
+  expect(strictLead.privateDecisions[0]).toMatchObject({status:"LATER_REVIEW_LEAD_MISSED_CENSOR",receiptSha256:null});
+  const justLive=await readP6ConditionalLaterT24EvidencePage(actual.pool,narrow({},true,"2035-11-25T05:39:59.999Z"),{...proofScope,minimumReviewLeadSeconds:1200},[id],witnessScope,signedCustody);
+  expect(justLive.privateDecisions[0].status).toBe("T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED");
+  await expect(readP6ConditionalLaterT24EvidencePage(actual.pool,narrow(),{...proofScope,minimumReviewLeadSeconds:300},[id],witnessScope,signedCustody)).rejects.toThrow("CONDITIONAL_EXACT_SCOPE");
   const witnessed=await issueLater(witnessedOnly,false,signedCustody,actual.pool,narrow(),true);
   expect(witnessed).toMatchObject({reviewedCount:1,heldCount:0,providerCalls:0,databaseWrites:0});
   const verifiedWitness=await prepareP5ConditionalPrePermitPageFromSignedReviews(actual.pool,proofScope,[id],witnessed.privateWire!,{
    expectedReviewerFingerprintSha256:laterFp,reviewerPublicKeyPem:laterKeys.publicKey.export({format:"pem",type:"spki"}).toString(),expectedReviewedCodeSha:laterCode,forbiddenSignerFingerprints:[h("c")]});
   expect(verifiedWitness.privatePrepared[0].privatePermit.reviewedT24WitnessReceipt).toEqual(witnessReceipt);
   expect(verifiedWitness.privatePrepared[0].privatePermit.reviewedStandaloneLaterNoT24).toBeUndefined();
+  // Enabled but uncommissioned optional POST must not veto the actual
+  // authenticated witnessed T6 base permit. No paired receipt or POST authority.
+  const noPair=await issueLater(witnessedOnly,false,signedCustody,actual.pool,narrow(),true,[id],{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"});
+  expect(noPair).toMatchObject({reviewedCount:1,heldCount:0,diagnostics:{optionalWitnessedPostPolicy:{status:"UNAVAILABLE",reason:"OPTIONAL_POST_CONFIGURATION_MISSING",receiptsIssued:0}}});
+  expect(noPair.privateWire?.page.reviews[0].conditionalSchedulePreReceipt).toBeUndefined();
+  const noPairVerified=await prepareP5ConditionalPrePermitPageFromSignedReviews(actual.pool,proofScope,[id],noPair.privateWire!,{
+   expectedReviewerFingerprintSha256:laterFp,reviewerPublicKeyPem:laterKeys.publicKey.export({format:"pem",type:"spki"}).toString(),expectedReviewedCodeSha:laterCode,forbiddenSignerFingerprints:[h("c")]});
+  expect(noPairVerified.privatePrepared[0].privatePermit.reviewedT24WitnessReceipt).toEqual(witnessReceipt);
   expect((await issueLater(witnessedOnly,false,signedCustody,actual.pool,narrow({fids_response_hash:h("0")}),true)).privateWire).toBeNull();
   await expect(issueLater(witnessedOnly,false,signedCustody,actual.pool,narrow({},false),true)).rejects.toThrow(/CONDITIONAL_METADATA_ROLE_OR_ACL/);
 
@@ -885,13 +938,21 @@ describe("source-bound conditional service preparation",()=>{
    expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(edge).toISOString(),selectedAt,lead)).toBe(false);
    expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(edge+1).toISOString(),selectedAt,lead)).toBe(false);
   }
-  for(const bad of [300,600,899,900.1,3601,NaN])expect(()=>p5StandaloneT6ReviewLeadAllowsPair(t("05:04"),selectedAt,bad)).toThrow("STANDALONE_FINAL_REVIEW_LEAD");
+  // An exact future 300s base profile cannot lower the legacy paired
+  // receipt floor. The helper is only an optional eligibility predicate.
+  const legacyPairEdge=Date.parse(selectedAt)-21600000-900000;
+  expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(legacyPairEdge-1).toISOString(),selectedAt,300)).toBe(true);
+  expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(legacyPairEdge).toISOString(),selectedAt,300)).toBe(false);
+  expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(legacyPairEdge+1).toISOString(),selectedAt,300)).toBe(false);
+  expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(legacyPairEdge+599999).toISOString(),selectedAt,300)).toBe(false);
+  for(const bad of [0,299,301,600,899,900.1,3601,NaN])expect(()=>p5StandaloneT6ReviewLeadAllowsPair(t("05:04"),selectedAt,bad)).toThrow("STANDALONE_FINAL_REVIEW_LEAD");
   // F026: a fresh head read must not make the already verified page stale
   // silently, nor create another independent proof request or change bytes.
   const stillValid=refreshP7ResolvedConditionalPageClock(shared,t("05:06"));
   expect(stillValid?.packetCount).toBe(1);
   expect(stillValid?.privateAttachedPackets[0]).toBe(shared.privateAttachedPackets[0]);
   expect(readP7ResolvedConditionalPageBinding(stillValid)).toEqual(readP7ResolvedConditionalPageBinding(shared));
+  expect(readP7ResolvedConditionalPageBinding(stillValid).minimumReviewLeadSeconds).toBe(900);
   expect(JSON.stringify(stillValid)).not.toMatch(/SQ78|privateAttachedPackets|payloadBase64/);
   expect(refreshP7ResolvedConditionalPageClock(stillValid,t("05:45"))).toBeNull();
   expect(()=>refreshP7ResolvedConditionalPageClock(stillValid,t("05:05"))).toThrow("FRESH_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
@@ -910,7 +971,14 @@ describe("source-bound conditional service preparation",()=>{
    scope:{...proofScope,minimumReviewLeadSeconds:1200},port:strictPort});
   const strict=await resolveP7ConditionalPublicationPage({...strictArgs(),readClock:async()=>t("05:39")});
   expect(strict?.packetCount).toBe(1);expect(strictCalls).toBe(1);
-  expect(refreshP7ResolvedConditionalPageClock(strict,"2035-11-25T05:39:59.999Z")?.packetCount).toBe(1);
+  const binding=readP7ResolvedConditionalPageBinding(strict);
+  expect(binding.minimumReviewLeadSeconds).toBe(1200);
+  binding.minimumReviewLeadSeconds=300; // a returned copy cannot alter private provenance
+  expect(readP7ResolvedConditionalPageBinding(strict).minimumReviewLeadSeconds).toBe(1200);
+  const freshStrict=refreshP7ResolvedConditionalPageClock(strict,"2035-11-25T05:39:59.999Z");
+  expect(freshStrict?.packetCount).toBe(1);
+  expect(readP7ResolvedConditionalPageBinding(freshStrict).minimumReviewLeadSeconds).toBe(1200);
+  expect(()=>readP7ResolvedConditionalPageBinding({...strict,minimumReviewLeadSeconds:300})).toThrow("ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
   expect(refreshP7ResolvedConditionalPageClock(strict,t("05:40"))).toBeNull();
   expect(strictCalls).toBe(1);
   let strictClock=0;

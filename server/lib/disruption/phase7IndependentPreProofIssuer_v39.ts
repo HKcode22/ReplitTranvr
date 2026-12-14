@@ -94,7 +94,7 @@ export function createPhase7IndependentPreProofPort(d:Settings){
   proofFp!==env.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256||
   [...d.forbiddenSignerFingerprints].some(x=>x===fp||x===proofFp))hold("DISTINCT_PINNED_ISSUERS");
  const byField=new Map(dispositions.map(x=>[x.field,x]));
- async function one(p:Readonly<P5Stage14SingleFlightPrePermit>,prepared?:LaneEvidence,pageClock?:string):Promise<Phase7SignedPreFieldProofWire>{
+ async function one(p:Readonly<P5Stage14SingleFlightPrePermit>,prepared?:LaneEvidence,pageClock?:string):Promise<{wire:Phase7SignedPreFieldProofWire;sourceExpiresAtMs:number}>{
   const permitSha=hashPhase7DurableCandidate(p);
   if(!digest(permitSha)||p.manifestSha256!==env.V39_P5_MANIFEST_SHA256||p.expectedReviewedSourceRightsSha256!==env.V39_P5_RIGHTS_SHA256||
     !Object.hasOwn(horizonMs,p.horizon))hold("PERMIT_SCOPE");
@@ -122,9 +122,10 @@ export function createPhase7IndependentPreProofPort(d:Settings){
    if(!disp)hold("UNREVIEWED_SELECTED_FIELD");
    return f.value!==null&&f.value!==undefined&&disp!.disposition!=="REVIEWED_DERIVED_BUCKET";
   });
-  if(present.length!==x.fields.length||present.some(f=>!x.fields.some(y=>y.field===f.featureName)))hold("COMPLETE_SEPARATE_LANE_DENOMINATOR");
+  const presentByField=new Map(present.map(f=>[f.featureName,f]));
+  if(presentByField.size!==x.fields.length||x.fields.some(e=>!presentByField.has(e.field)))hold("COMPLETE_SEPARATE_LANE_DENOMINATOR");
   for(const e of x.fields){
-   const f=present.find(z=>z.featureName===e.field),disp=byField.get(e.field);
+   const f=presentByField.get(e.field),disp=byField.get(e.field);
    if(!exact(e,fieldKeys)||!f||!disp||e.disposition!==disp.disposition||e.fieldReviewSha256!==disp.reviewSha256||
     !digest(e.durableEvidenceSha256)||e.selectedFeatureSha256!==phase7SelectedFeatureDigest(f)||
     (e.disposition==="INDEPENDENT_SOURCE_EXACT_LANE"?e.purpose!=="independent_research":
@@ -134,11 +135,14 @@ export function createPhase7IndependentPreProofPort(d:Settings){
   // Hash the exact signed independent receipt and its individual scope,
   // not the original provider field alone. The existing writer again
   // checks the actual selected value at its Stage14 transaction clock.
+  // Every field binds the same already authenticated receipt and signature.
+  // Hash each immutable byte string once rather than once per field.
+  const receiptSha256=sha(raw),signatureSha256=sha(sig);
   const proof:Phase7VerifiedPreFieldProof={schema:"v39.phase7.separate-pre-field-proof.v1",
    manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,policySha256,permitSha256:permitSha,
    issuedAtUtc:at,validUntilUtc:new Date(cutoff).toISOString(),fields:x.fields.map(e=>({
     field:e.field,selectedFeatureSha256:e.selectedFeatureSha256,
-    independentEvidenceSha256:hashPhase7DurableCandidate({receiptSha256:sha(raw),signatureSha256:sha(sig),field:e.field,evidenceSha256:e.durableEvidenceSha256})}))};
+    independentEvidenceSha256:hashPhase7DurableCandidate({receiptSha256,signatureSha256,field:e.field,evidenceSha256:e.durableEvidenceSha256})}))};
   if(isP7StandaloneConditionalT6(p)){
    // Exact source/field verification above has already authenticated these
    // inputs. Prepare once, before roster signing and Stage14 issuance.
@@ -153,7 +157,7 @@ export function createPhase7IndependentPreProofPort(d:Settings){
   }
   const rawProof=Buffer.from(JSON.stringify(proof)),wire={payloadBase64:rawProof.toString("base64"),signatureBase64:sign(null,rawProof,signer).toString("base64")};
   verifyPhase7SignedPreFieldProof(env,p,policySha256,dispositions,wire);
-  return Object.freeze(wire);
+  return Object.freeze({wire:Object.freeze(wire),sourceExpiresAtMs:expiry});
  }
  return Object.freeze({
   async readExactPermitProofs(permits:readonly P5Stage14SingleFlightPrePermit[]){
@@ -165,24 +169,30 @@ export function createPhase7IndependentPreProofPort(d:Settings){
     const prepared=await reader.readExactLaneEvidencePage(Object.freeze(permits.map(p=>Object.freeze(structuredClone(p)))));
     if(!(prepared instanceof Map)||prepared.size!==keys.length||keys.some(k=>!prepared.has(k)))hold("EXACT_INDEPENDENT_LANE_PAGE");
     const at=await reader.readDatabaseClockUtc();
-    for(let i=0;i<permits.length;i++)wires.set(keys[i],await one(permits[i],prepared.get(keys[i])!,at));
+    let earliestSourceExpiry=Infinity;
+    for(let i=0;i<permits.length;i++){
+     const issued=await one(permits[i],prepared.get(keys[i])!,at);
+     earliestSourceExpiry=Math.min(earliestSourceExpiry,issued.sourceExpiresAtMs);
+     wires.set(keys[i],issued.wire);
+    }
     const end=clock(await reader.readDatabaseClockUtc());
-    // Every wire was issued against the genuine shared page clock above
-    // with the existing strict lead and exact lane evidence. Conditional
-    // publication independently authenticates the complete wire set and
-    // censors elapsed lead at its own fresh database clock before signing
-    // any PRE registry. Do not discard live siblings merely because a
-    // proof already issued prospectively lost lead during completion.
-    // All returned wires must still be live; native exact-page completion
-    // retains the original strict lead contract. No late proof issuance,
-    // changed cutoff, partial wire set, or extended private retention.
+    // Every wire was signed prospectively against the genuine issuance
+    // clock and complete independent evidence above. For a conditional
+    // page, the existing publisher MUST authenticate the full exact set,
+    // then partition expired/insufficient-lead members at its newer DB
+    // clock. An already signed proof with an elapsed prediction cutoff
+    // is inert; it cannot issue a task. Do not veto live peers solely
+    // because this cutoff elapsed during proof completion.
+    // Never return any private wire past the earliest authenticated source
+    // expiry. Native/mixed pages keep their complete 900s contract.
     const conditional=permits.every(p=>p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE");
-    const completionLead=conditional?0:900000;
-    if(end<clock(at)||permits.some(p=>clock(p.selectedTNativeUtc)-horizonMs[p.horizon]<=end+completionLead))hold("PAGE_COMPLETION_CLOCK");
+    if(end<clock(at)||end>=earliestSourceExpiry||
+      (!conditional&&permits.some(p=>clock(p.selectedTNativeUtc)-horizonMs[p.horizon]<=end+900000)))
+     hold("PAGE_COMPLETION_CLOCK");
    }else{
     // Legacy single evidence reader remains available for exact individual
     // use; autonomous production supplies the independent page port.
-    for(let i=0;i<permits.length;i++)wires.set(keys[i],await one(permits[i]));
+    for(let i=0;i<permits.length;i++)wires.set(keys[i],(await one(permits[i])).wire);
    }
    return wires;
   }

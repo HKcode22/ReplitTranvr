@@ -236,6 +236,8 @@ export async function runP6RealPrivateSourceParentReadOnly(
 ){
  const ctx=admitP6RealPrivateSourceParentReadOnly(env);
  const storedCapacityProfile=options.storedCapacityProfile===true;
+ const deferChildHistoryToDispatcher=options.deferChildHistoryToDispatcher===true;
+ if(deferChildHistoryToDispatcher&&!storedCapacityProfile)fail("DEFERRED_CHILD_HISTORY_REQUIRES_STORED_CAPACITY_PROFILE");
  const hostedDay8=Boolean(env.P6_PHASE5B_DAY8_HOSTED_PREPARE_MAIN_SHA);
  if(hostedDay8){
   requireHostedDay8PausedScope(env,{allowSourceReviewWake:!storedCapacityProfile});
@@ -343,12 +345,14 @@ export async function runP6RealPrivateSourceParentReadOnly(
      deferredDueDayCount:selection.deferredDueDayCount,providerCalls:0,databaseWrites:0,
      githubDispatches:0,completeGHChildRunHistoryConsulted:false,paidPhase6Go:false});
   }
-  const fullHistory=await readHistory(scan,ctx);
- const history=storedCapacityProfile?await excludeP6KnownNoPhysicalStartSubmissions(fullHistory,env,fetch,{Accept:"application/vnd.github+json",Authorization:"Bearer "+ctx.ghToken,"X-GitHub-Api-Version":"2022-11-28"},new Set(scan.candidates.filter(x=>selection?.dayIndices.includes(x.runDayIndex)&&x.status==="DUE_SOON_REVIEW_REQUIRED_NO_PAID_DISPATCH").map(x=>x.queryDigestSha256))):fullHistory;
+  // Standalone and hosted reviewers retain complete history. The stored
+  // dispatcher reconciles its own full signed roster after parent certainty.
+  const fullHistory=deferChildHistoryToDispatcher?null:await readHistory(scan,ctx);
+  const history=storedCapacityProfile&&fullHistory!==null?await excludeP6KnownNoPhysicalStartSubmissions(fullHistory,env,fetch,{Accept:"application/vnd.github+json",Authorization:"Bearer "+ctx.ghToken,"X-GitHub-Api-Version":"2022-11-28"},new Set(scan.candidates.filter(x=>selection?.dayIndices.includes(x.runDayIndex)&&x.status==="DUE_SOON_REVIEW_REQUIRED_NO_PAID_DISPATCH").map(x=>x.queryDigestSha256))):fullHistory;
   const planned=reviewP6PrivateDaySourceDueParentNoDispatch({
    days,sourceObserver:scan,history,
    expectedManifestSha256:ctx.scope.expectedManifestSha256,
-   expectedMainSha:ctx.trust?.reviewedCodeSha??ctx.mainSha,storedCapacityProfile
+   expectedMainSha:ctx.trust?.reviewedCodeSha??ctx.mainSha,storedCapacityProfile,deferChildHistoryToDispatcher
   });
   if(planned.redactedSummary.providerCalls!==0||
      planned.redactedSummary.databaseWrites!==0||
@@ -365,7 +369,7 @@ export async function runP6RealPrivateSourceParentReadOnly(
     observedSourceDatabaseClockUtc:scan.checkedAtDatabaseUtc}:{}),
    realPgQueriesReadWithOriginalSourceLogin:true,
    protectedDayEpochsReadWithSeparateReaderLogin:true,
-   completeGHChildRunHistoryConsulted:true,
+   completeGHChildRunHistoryConsulted:!deferChildHistoryToDispatcher,
    actualGithubChildDispatch:false,
    privateSourceQueryContentsNotPrinted:true,
    paidPhase6Go:false

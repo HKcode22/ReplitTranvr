@@ -111,13 +111,16 @@ export async function readP5RetentionMetadataReadOnly({url,expectedRole}){
   query_timeout:12000,
   application_name:"p5_retention_metadata_sentinel_readonly"
  });
- let active=false;
+ let beginAttempted=false,rollbackAttempted=false;
+ const rollback=async()=>{
+  rollbackAttempted=true;
+  try{await client.query("ROLLBACK");}catch{HOLD("READONLY_ROLLBACK_UNACKNOWLEDGED");}
+ };
  try{
   await client.connect();
+  beginAttempted=true;
   await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  active=true;
-  await client.query("SET LOCAL statement_timeout='9000ms'");
-  await client.query("SET LOCAL lock_timeout='1500ms'");
+  await client.query("SET LOCAL statement_timeout='9000ms'; SET LOCAL lock_timeout='1500ms'");
   const identity=(await client.query(
    "SELECT current_database() AS db,current_user AS actor,"+
    " session_user AS login_actor,"+
@@ -173,33 +176,36 @@ export async function readP5RetentionMetadataReadOnly({url,expectedRole}){
        x.allowed!==false;
      }))
     HOLD("READER_MUST_HAVE_EXACT_FIVE_COLUMN_SELECT_NO_OBJECT_IDENTITIES");
+  // The aggregate's own database statement time, not the earlier role
+  // inspection clock, classifies expiration. Every predicate shares that
+  // single clock, including an empty table. No extra clock round trip.
   const result=await client.query(
-   "SELECT count(*)::int AS total_refs,"+
+   "SELECT statement_timestamp() AS db_now,count(*)::int AS total_refs,"+
    " count(*) FILTER (WHERE deletion_verified_at_utc IS NOT NULL)::int AS verified_refs,"+
    " count(*) FILTER (WHERE deletion_verified_at_utc IS NULL)::int AS unverified_refs,"+
-   " count(*) FILTER (WHERE deletion_verified_at_utc IS NULL AND expires_at_utc <= $1)::int AS expired_unverified,"+
-   " count(*) FILTER (WHERE deletion_verified_at_utc IS NULL AND expires_at_utc <= $1::timestamptz - INTERVAL '24 hours')::int AS expired_over_24h,"+
-   " count(*) FILTER (WHERE deletion_verified_at_utc IS NULL AND expires_at_utc <= $1::timestamptz - INTERVAL '7 days')::int AS expired_over_7d,"+
-   " count(*) FILTER (WHERE deletion_verified_at_utc IS NULL AND expires_at_utc > $1 AND expires_at_utc <= $1::timestamptz + INTERVAL '24 hours')::int AS due_next_24h,"+
+   " count(*) FILTER (WHERE deletion_verified_at_utc IS NULL AND expires_at_utc <= statement_timestamp())::int AS expired_unverified,"+
+   " count(*) FILTER (WHERE deletion_verified_at_utc IS NULL AND expires_at_utc <= statement_timestamp() - INTERVAL '24 hours')::int AS expired_over_24h,"+
+   " count(*) FILTER (WHERE deletion_verified_at_utc IS NULL AND expires_at_utc <= statement_timestamp() - INTERVAL '7 days')::int AS expired_over_7d,"+
+   " count(*) FILTER (WHERE deletion_verified_at_utc IS NULL AND expires_at_utc > statement_timestamp() AND expires_at_utc <= statement_timestamp() + INTERVAL '24 hours')::int AS due_next_24h,"+
    " count(*) FILTER (WHERE NOT ("+
    " (content_class='raw_provider_content' AND storage_kind='replit_app_storage' AND retention_hours>0 AND retention_hours<=168)"+
    " OR (content_class='live_fids_cache' AND storage_kind='replit_app_storage' AND retention_hours>0 AND retention_hours<=24)))::int AS unexpected_class_or_ttl,"+
    " max(deletion_verified_at_utc) AS last_verified_deletion_utc"+
-   " FROM "+TABLE,
-   [identity.db_now]
+   " FROM "+TABLE
   );
-  if(result.rowCount!==1)HOLD("NO_UNIQUE_AGGREGATE");
+  if(result.rowCount!==1||result.rows.length!==1)HOLD("NO_UNIQUE_AGGREGATE");
+  const started=iso(identity.db_now),observed=iso(result.rows[0].db_now);
+  if(started===null||observed===null||observed<started)HOLD("AGGREGATE_CLOCK_REGRESSED");
   const summary=classifyP5RetentionReadOnlyCounts(result.rows[0]);
-  await client.query("ROLLBACK");
-  active=false;
+  await rollback();
   return Object.freeze({
    ...summary,
-   dbTimeUtc:iso(identity.db_now),
+   dbTimeUtc:observed,
    restrictedReaderVerified:true
   });
  }finally{
-  if(active)await client.query("ROLLBACK").catch(()=>{});
-  await client.end().catch(()=>{});
+  try{if(beginAttempted&&!rollbackAttempted)await rollback();}
+  finally{await client.end().catch(()=>{});}
  }
 }
 

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {classifyP6ParentOutcome} from "../server/lib/disruption/phase6RollingParentOutcome_v39.mjs";
 import {spawnSync} from "node:child_process";
 import {
  P6_AUTO_CONTROL_HEARTBEAT_V39,
@@ -1303,4 +1304,18 @@ test("F010/F034/F041/C009 W074/H074 T052: expected collection suppression vs unk
  }
  const x=summarizeP6PaidRouteConfiguration({...env(),P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED:"secret-unrecognized-value",P6_PRIVATE_POST_PARENT_ENABLED:"true",P6_HEARTBEAT_COLLECTION_EXPECTED:"true"});
  assert.equal(x.collectionInterruption.status,"CONFIGURATION_UNKNOWN");assert(!JSON.stringify(x).includes("secret-unrecognized-value"));
+});
+
+test("UV020 Dec14 run 49284519879: four SOURCE dispatch ACKs do not clear independent missing POST or stale retention",()=>{
+ // Sanitized observed outcome shape, not a new live run or four paid
+ // receipts. Synthetic child IDs retain the actual observed denominator.
+ const base={providerCallsByParent:0,databaseWritesByParent:0,paidGetsCertifiedByParent:0,independentPaidChildAdmissionStillRequired:true};
+ assert.equal(classifyP6ParentOutcome("SOURCE",{...base,status:"BOUNDED_STORED_SOURCE_CHILD_DISPATCH_ACKS_NOT_PAID_RECEIPTS",acknowledgedGithubChildCount:4,acknowledgedGithubRunIds:[101,102,103,104]}),"ACKNOWLEDGED_NOT_PAID_RECEIPT");
+ assert.equal(classifyP6ParentOutcome("POST",{...base,status:"NO_SIGNED_DUE_POST",acknowledgedGithubChildCount:0,unavailableDays:1}),"MISSING_EVIDENCE");
+ const post={lane:"SOURCE",affectedRoute:"POST",reason:"PARENT_REPORTED_HOLD_OR_MISSING_EVIDENCE"};
+ const stale={lane:"PRIMARY_FIDS_EXPIRY",reason:"SCHEDULE_OBSERVATION_STALE"};
+ const report={primaryFidsExpiry:{backup:{executedStepVerified:false,state:"BACKSTOP_CHILD_NOT_SUCCESSFUL"}},activeNotifications:{incidents:[post,stale]}};
+ assert.deepEqual(p6ActionableHeartbeatIncidents(report),[post,stale]);
+ report.primaryFidsExpiry.backup={executedStepVerified:true,state:"BACKSTOP_CHILD_STEP_RECENT_NOT_DELETION_PROOF"};
+ assert.deepEqual(p6ActionableHeartbeatIncidents(report),[post],"fresh retention evidence must not mask POST missingness");
 });

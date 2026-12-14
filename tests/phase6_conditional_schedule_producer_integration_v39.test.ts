@@ -16,8 +16,8 @@ import {P6_T24_CUSTODY_SCHEMA,p6T24WitnessCustodyPath,p6T24WitnessCustodyPreimag
 import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGroup,issueP6ConditionalPostReceipt,privateP6ConditionalPostReviewEnvelope,readP6ActualConditionalPostOriginal} from "../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39";
 import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
-import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,verifyP5DetachedFuturePostOriginalBeforeCommit,verifyP5DetachedFuturePostOriginalAfterCommit,captureP5ReservedFuturePostOriginal,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
+import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceiptIfRetained,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
+import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,verifyP5DetachedFuturePostOriginalBeforeCommit,verifyP5DetachedFuturePostOriginalAfterCommit,captureP5ReservedFuturePostOriginal,runP5DetachedFuturePostCapture,readP5DetachedCommittedCaptureScope,readP5DetachedCaptureForSettlement,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -32,7 +32,7 @@ import {readP7RestrictedSourceClock} from "../server/lib/disruption/phase7ExactS
 import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
 import {verifyP6ConditionalPhysicalPostRouteProjection,conditionalPhysicalPostRequestSha,projectP6ConditionalPhysicalPostRoute,readP6ConditionalPostBinding,verifyP6DetachedPhysicalPostReview,p6DetachedPhysicalPostReviewPreimage,type P6DetachedPhysicalPostReview,type P6DetachedPhysicalPostReviewPins} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
-import {readP6AuthenticatedConditionalPostPre} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
+import {readP6AuthenticatedConditionalPostPre,verifyP6ConditionalPostPrearm,waitForP6ConditionalPostDispatch} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 
 const sha=(x:string|Buffer)=>createHash("sha256").update(x).digest("hex"),H=(x:string)=>sha("synthetic-integration:"+x);
@@ -251,6 +251,40 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   await expect(readP6AuthenticatedConditionalPostPre(r,packet,p,false)).rejects.toThrow("SIGNED_DISPATCH_CLOCK");
   expect(f.state.insertAttempts).toBe(0);
  });
+ it("UV021 removes the prearm scientific reread while keeping signed prearm and actual dispatch PRE mandatory",async()=>{
+  const x=await publicationFixture(),signed=buildP6ConditionalPostPacket(x.args),packet=JSON.parse(signed.privatePacketBytes.toString());
+  const f=x.f,p=readP6ConditionalPostBinding(packet,f.trust,"2035-11-25T06:02:01.000Z",x.args.githubRunId).packet;
+  const calls:string[]=[];
+  const resources:any={compiled:{policy:f.policy,trust:f.trust},source:f.sourcePool,
+   withPre:async(bytes:Buffer,fn:any)=>{calls.push("SCIENTIFIC_READ");return fn({...f.input,prePacketBytes:bytes})},
+   readStandalonePre:async()=>{throw Error("wrong scientific tier")}};
+  const ready=async(q:Readonly<P5ReviewedFuturePostOneGet>)=>{expect(q).toBe(p);calls.push("READINESS")};
+  const read=(q:Readonly<P5ReviewedFuturePostOneGet>,prearm:boolean)=>readP6AuthenticatedConditionalPostPre(resources,packet,q,prearm);
+  f.state.now=t("13:50");
+  const prearm=async(q:Readonly<P5ReviewedFuturePostOneGet>)=>{calls.push("SIGNED_PREARM");await verifyP6ConditionalPostPrearm(resources,packet,q)};
+  await waitForP6ConditionalPostDispatch(p,ready,prearm,async q=>{expect(q).toBe(p);calls.push("WAIT");f.state.now=t("13:56")});
+  // Existing paid worker verifies readiness, then independently reads actual
+  // PRE at dispatch. The signed packet and role checks have not been relaxed.
+  await ready(p);await read(p,false);
+  expect(calls).toEqual(["READINESS","SIGNED_PREARM","WAIT","READINESS","SCIENTIFIC_READ"]);
+  f.state.now=t("13:59");
+  await expect(read(p,false)).rejects.toThrow("SIGNED_DISPATCH_CLOCK");
+  expect(f.state.insertAttempts).toBe(0);
+  f.state.now=t("13:50");
+  const noWait=vi.fn();
+  await expect(waitForP6ConditionalPostDispatch(p,async()=>{throw Error("READINESS_HOLD")},prearm,noWait)).rejects.toThrow("READINESS_HOLD");
+  expect(noWait).not.toHaveBeenCalled();
+  await expect(verifyP6ConditionalPostPrearm(resources,packet,{...p,requestSha256:H("tampered")})).rejects.toThrow("EXACT_SIGNED_PACKET");
+  f.state.now=t("13:44");
+  await expect(verifyP6ConditionalPostPrearm(resources,packet,p)).rejects.toThrow("SIGNED_DISPATCH_CLOCK");
+  f.state.now=t("13:59");
+  await expect(verifyP6ConditionalPostPrearm(resources,packet,p)).rejects.toThrow("SIGNED_DISPATCH_CLOCK");
+  f.state.now=t("13:50");
+  resources.withPre=async()=>{throw Error("ACTUAL_PRE_UNAVAILABLE")};
+  await waitForP6ConditionalPostDispatch(p,ready,prearm,async()=>{f.state.now=t("13:56")});
+  await expect(read(p,false)).rejects.toThrow("ACTUAL_PRE_UNAVAILABLE");
+  expect(f.state.insertAttempts).toBe(0);
+ });
  it("signs a prospective conditional POST packet and appends its original prearm route before W without a provider call",async()=>{
   const f=await publicationFixture(),packet=buildP6ConditionalPostPacket(f.args),raw=JSON.parse(packet.privatePacketBytes.toString());
   expect(packet).toMatchObject({status:"CONDITIONAL_POST_PACKET_AWAIT_PUBLICATION_NO_GO",providerCalls:0,phase6PaidGo:false});
@@ -391,7 +425,7 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
     if(sql==="COMMIT"&&mode==="unknown")throw Error("CI_COMMIT_UNKNOWN");
     if(/^(BEGIN|SET LOCAL|COMMIT|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
     throw Error("unexpected SQL");
-   },release:()=>{calls.push({sql:"RELEASE"});}})} as unknown as Pick<Pool,"connect">;
+   },release:(discard?:boolean)=>{calls.push({sql:"RELEASE",params:[discard]});}})} as unknown as Pick<Pool,"connect">;
    return {pool,calls};
   };
   const reservedDb=reserveDb(t("13:56")),reservation=await reserveP5DetachedFuturePostV0083OnePhysicalGet(reservedDb.pool,input);
@@ -416,31 +450,40 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,{...q,fidsRetrievalUtc:new Date(t("13:54"))},rows,facts)).rejects.toThrow("RESERVED_AFTER_ORIGINAL");
   await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,q,rows,{...facts,normalizedInsertedRows:0})).rejects.toThrow("UNBOUND_OR_PARTIAL");
   await expect(verifyP5DetachedFuturePostOriginalBeforeCommit(noSql,reservation,q,rows,{...facts,durableAvailableAt:new Date(t("15:00"))})).rejects.toThrow("DETACHED_ORIGINAL_ROUTE_RETENTION");
-  const custodyRead=(missing=false)=>{
+  const detachedMetadata=(patch:any={})=>({id:popId,response_hash:response,source_airport_icao:route.airportIcao,
+   reservation_marker:expectedToken,original_preserved:true,members:1,role:SOURCE,login:LOGIN,db:"neondb",
+   ro:"on",version:160006,replica:false,observed_at:t("13:58"),persisted_at:t("13:58"),...patch});
+  const custodyRead=(missing=false,patch:any={})=>{
    const sqls:{sql:string;args:unknown[]}[]=[];
    const pool={connect:async()=>({query:async(sql:string,args:unknown[])=>{
     sqls.push({sql,args});
-    return {rowCount:missing?0:1,rows:missing?[]:[{id:popId,response_hash:response,source_airport_icao:route.airportIcao,raw_payload:raw,members:1}]};
+    if(/^(BEGIN|SET LOCAL|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
+    return {rowCount:missing?0:1,rows:missing?[]:[detachedMetadata(patch)]};
    },release:()=>{}})} as unknown as Pick<Pool,"connect">;
    return {pool,sqls};
   };
   const postDb=custodyRead();
   await expect(verifyP5DetachedFuturePostOriginalAfterCommit(postDb.pool,reservation,popId,response,1)).resolves.toMatchObject({
    status:"FUTURE_POST_ORIGINAL_COMMITTED_NOT_ACTUAL_FLIGHT_OUTCOME",reservationSha256:expectedToken,normalizedMembers:1,actualPhysicalDepartureCertified:false,phase6ModelLabelApproved:false});
-  expect(postDb.sqls[0].sql).toContain("clock_timestamp() < $3::timestamptz");
-  expect(postDb.sqls[0].args).toEqual([popId,expectedToken,r.routeRetentionNotAfterUtc]);
+  const metadataQuery=postDb.sqls.find(x=>x.sql.startsWith("SELECT q.population_query_id"))!;
+  expect(metadataQuery.sql).toContain("clock_timestamp() < $3::timestamptz");
+  expect(metadataQuery.sql).toContain("q.raw_expired_at_utc IS NULL");
+  expect(metadataQuery.sql).not.toContain("q.source_airport_icao,q.raw_payload,");
+  expect(metadataQuery.args).toEqual([popId,expectedToken,r.routeRetentionNotAfterUtc]);
+  for(const patch of [{reservation_marker:H("wrong")},{original_preserved:false},{login:"owner"},{observed_at:r.routeRetentionNotAfterUtc}])
+   await expect(verifyP5DetachedFuturePostOriginalAfterCommit(custodyRead(false,patch).pool,reservation,popId,response,1)).rejects.toThrow("POST_COMMIT_FIDS_ORIGINAL_OR_MEMBERS_NOT_DURABLE");
   await expect(verifyP5DetachedFuturePostOriginalAfterCommit(custodyRead(true).pool,reservation,popId,response,1)).rejects.toThrow("POST_COMMIT_FIDS_ORIGINAL_OR_MEMBERS_NOT_DURABLE");
   await expect(verifyP5DetachedFuturePostOriginalAfterCommit(postDb.pool,{...reservation},popId,response,1)).rejects.toThrow("DETACHED_COMMITTED_RESERVATION_REQUIRED");
   // Exercise the actual shared physical capture with mocked provider I/O
   // and transaction ports. No network, real credentials, or production DB.
   // The original PRE expired at 13:40; only independently reviewed detached
   // geometry and the actual committed V0129 reservation reach this path.
-  const sourceClockPool=(clock:string)=>{
+  const sourceClockPool=(clock:string,role=SOURCE as string)=>{
    const sqls:string[]=[];
    const pool={connect:async()=>({query:async(sql:string)=>{
     sqls.push(sql);
-    if(sql.startsWith("SELECT current_user role"))return {rowCount:1,rows:[{role:SOURCE,login:LOGIN,db:"neondb",ro:"on",version:160006,replica:false,now:new Date(clock)}]};
-    if(sql.startsWith("SELECT q.population_query_id"))return {rowCount:1,rows:[{id:popId,response_hash:response,source_airport_icao:route.airportIcao,raw_payload:raw,members:1}]};
+    if(sql.startsWith("SELECT current_user role"))return {rowCount:1,rows:[{role,login:LOGIN,db:"neondb",ro:"on",version:160006,replica:false,now:new Date(clock)}]};
+    if(sql.startsWith("SELECT q.population_query_id"))return {rowCount:1,rows:[detachedMetadata()]};
     if(/^(BEGIN|SET LOCAL|ROLLBACK)/.test(sql))return {rowCount:null,rows:[]};
     throw Error("unexpected SQL");
    },release:()=>{}})} as unknown as Pick<Pool,"connect">;
@@ -476,6 +519,48 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
    await expect(captureP5ReservedFuturePostOriginal(sourceClockPool(t("14:00")).pool,expired)).rejects.toThrow("DETACHED_DISPATCH_WINDOW_ELAPSED_NO_REPLAY");
    await expect(captureP5ReservedFuturePostOriginal(source.pool,expired)).rejects.toThrow("PHYSICAL_CAPTURE_COMMITTED_RESERVATION_REQUIRED_NO_REPLAY");
    expect(getCount).toBe(1);expect(writeCount).toBe(1);
+   // Fresh isolated synthetic ledger; real adapters over fake SQL ports,
+   // mocked provider and persistence. No old PRE reads or new credentials.
+   const review=reviewDb(t("13:56")),reserve=reserveDb(t("13:56")),live=sourceClockPool(t("13:57"));
+   const result=await runP5DetachedFuturePostCapture({reviewer:review.pool,spender:reserve.pool,source:live.pool},input);
+   expect(result).toEqual({status:"DETACHED_POST_ORIGINAL_COMMITTED_SETTLEMENT_REQUIRED_NO_REPLAY",
+    reservedApiUnits:2,providerOriginalCommitted:true,normalizedMembers:1,actualPhysicalEventCertified:false,phase6DataCollectionComplete:false});
+   expect(readP5DetachedCommittedCaptureScope(result)).toEqual({manifestSha256:route.manifestSha256,requestSha256:route.requestSha256,
+    githubRunId:input.githubRunId,reservationSha256:expectedToken,populationQueryId:popId,responseSha256:response,
+    normalizedMembers:1,routeRetentionNotAfterUtc:r.routeRetentionNotAfterUtc});
+   expect(()=>readP5DetachedCommittedCaptureScope({...result})).toThrow("DETACHED_COMMITTED_CAPTURE_REQUIRED");
+   const settlementReader=custodyRead(false,{observed_at:t("14:10")});
+   const settledRead=await readP5DetachedCaptureForSettlement(settlementReader.pool,result);
+   expect(settledRead).toEqual({status:"DETACHED_POST_ORIGINAL_READBACK_FOR_INDEPENDENT_SETTLEMENT",observedDbClockUtc:t("14:10"),
+    normalizedMembers:1,providerCalls:0,databaseWrites:0,originalPreRead:false,actualPhysicalEventCertified:false,settlementCertified:false});
+   expect(settlementReader.sqls.some(x=>x.sql.includes("phase5_cd_pre_task"))).toBe(false);
+   expect(JSON.stringify(settledRead)).not.toMatch(/populationQueryId|reservationSha256|responseSha256/);
+   await expect(readP5DetachedCaptureForSettlement(settlementReader.pool,{...result})).rejects.toThrow("DETACHED_COMMITTED_CAPTURE_REQUIRED");
+   await expect(readP5DetachedCaptureForSettlement(custodyRead(false,{observed_at:r.routeRetentionNotAfterUtc}).pool,result)).rejects.toThrow("POST_COMMIT_FIDS_ORIGINAL_OR_MEMBERS_NOT_DURABLE");
+   expect(JSON.stringify(result)).not.toMatch(/populationQueryId|responseSha256|reservationSha256|leg:g5a:|prePacketBase64/);
+   expect(review.calls.filter(x=>x.sql.startsWith("INSERT"))).toHaveLength(1);
+   expect(reserve.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"))).toHaveLength(1);
+   expect(live.sqls.filter(x=>x.startsWith("SELECT current_user role"))).toHaveLength(2);
+   expect(live.sqls.some(x=>/flight_snapshots|pre_fragment|source_registry/i.test(x))).toBe(false);
+   expect(getCount).toBe(2);expect(writeCount).toBe(2);
+   for(const scenario of [
+    {source:sourceClockPool(t("13:57"),"neondb_owner"),value:input,error:"DETACHED_DISPATCH_RESTRICTED_CLOCK_REQUIRED"},
+    {source:sourceClockPool(t("13:54")),value:input,error:"ACTUAL_DB_CLOCK_OUTSIDE_REVIEWED_GET_WINDOW"},
+    {source:sourceClockPool(t("14:00")),value:input,error:"DETACHED_REVIEW_CLOCK_OR_RETENTION"},
+    {source:sourceClockPool(t("13:57")),value:{...input,wire:{...wire,signatureBase64:Buffer.alloc(64).toString("base64")}},error:"DETACHED_REVIEW_SIGNATURE"}
+   ]){
+    const untouchedReview=reviewDb(t("13:56")),untouchedReserve=reserveDb(t("13:56"));
+    await expect(runP5DetachedFuturePostCapture({reviewer:untouchedReview.pool,spender:untouchedReserve.pool,source:scenario.source.pool},scenario.value)).rejects.toThrow(scenario.error);
+    expect(untouchedReview.calls).toHaveLength(0);expect(untouchedReserve.calls).toHaveLength(0);
+   }
+   const failedReview=reviewDb(t("13:56"),"neondb_owner"),untouchedReserve=reserveDb(t("13:56"));
+   await expect(runP5DetachedFuturePostCapture({reviewer:failedReview.pool,spender:untouchedReserve.pool,source:live.pool},input)).rejects.toThrow("OTHER_REST_REVIEW_ROLE_NOT_ISOLATED");
+   expect(untouchedReserve.calls).toHaveLength(0);
+   const lostReserve=reserveDb(t("13:56"),undefined,"unknown");
+   await expect(runP5DetachedFuturePostCapture({reviewer:reviewDb(t("13:56")).pool,spender:lostReserve.pool,source:live.pool},input)).rejects.toThrow("WRITE_COMMIT_UNACKNOWLEDGED_NO_REPLAY");
+   expect(lostReserve.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"))).toHaveLength(1);
+   expect(lostReserve.calls.some(x=>x.sql.startsWith("SELECT clean.reserve_phase5_other_rest_once_v39"))).toBe(false);
+   expect(getCount).toBe(2);expect(writeCount).toBe(2);
   }finally{census.mockRestore();persistence.mockRestore();limiter.mockRestore();}
   await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(reservedDb.pool,input)).rejects.toThrow("DUPLICATE_PHYSICAL_GET_NEVER_RETRY");
   for(const scenario of [
@@ -491,8 +576,12 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
    expect(db.calls.some(x=>x.sql==="COMMIT")).toBe(false);
   }
   const uncertain=reserveDb(t("13:56"),undefined,"unknown");
-  await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(uncertain.pool,input)).rejects.toThrow("CI_COMMIT_UNKNOWN");
+  await expect(reserveP5DetachedFuturePostV0083OnePhysicalGet(uncertain.pool,input)).rejects.toThrow("WRITE_COMMIT_UNACKNOWLEDGED_NO_REPLAY");
   expect(uncertain.calls.filter(x=>x.sql.startsWith("SELECT clean.reserve_phase5_detached_post_once_v39"))).toHaveLength(1);
+  expect(uncertain.calls.filter(x=>x.sql==="COMMIT")).toHaveLength(1);
+  expect(uncertain.calls.some(x=>x.sql==="ROLLBACK"||x.sql.startsWith("SELECT clean.reserve_phase5_other_rest_once_v39"))).toBe(false);
+  expect(uncertain.calls.at(-1)).toEqual({sql:"RELEASE",params:[true]});
+  expect(reservedDb.calls.filter(x=>x.sql==="RELEASE")[0]).toEqual({sql:"RELEASE",params:[false]});
   expect(JSON.stringify(inserts)).not.toMatch(/SQ78|leg:g5a:|prePacketBase64|sourceRegistryPath/);
   for(const scenario of [
    {clock:t("13:50"),value:{...input,wire:{...wire,signatureBase64:Buffer.alloc(64).toString("base64")}},error:"DETACHED_REVIEW_SIGNATURE"},
@@ -750,6 +839,21 @@ it("retains eligible base T6 review without optional paired POST authority when 
  expect(page.privateDecisions[0]).toMatchObject({status:"CONDITIONAL_T6_UNAVAILABLE_OR_AMBIGUOUS",reason:"T6_CLOCK_RETENTION_OR_WATERMARK"});
 });
 
+it("UV021 W073: disabled or inapplicable optional POST configuration cannot veto base PRE",async()=>{
+ const f=await fixture(),stale={...f.env,P6_CONDITIONAL_POST_POLICY_BASE64:"stale",P6_CONDITIONAL_POST_POLICY_SHA256:H("stale")};
+ for(const enabled of [undefined,"0","false"]){
+  expect(issueP6ConditionalPreReceiptFromActualRead({...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:enabled},f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toBeUndefined();
+ }
+ // Non-witnessed base PRE has no witnessed optional pair even when
+ // that separate feature is enabled but its config is malformed.
+ expect(issueP6ConditionalPreReceiptFromActualRead(stale,f.keys.privateKey,f.scope,f.actual,f.flight,{...f.permit,reviewedT24WitnessReceipt:undefined})).toBeUndefined();
+ // An applicable enabled pair still fails closed; valid configuration
+ // still issues the genuine independently signed wire.
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(stale,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toThrow();
+ expect(issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,f.scope,f.actual,f.flight,f.permit)).toEqual(f.wire);
+ expect(f.state.insertAttempts).toBe(0);
+});
+
 it("F026/F042 W064/H064 W068/H068: optional witnessed pairing date/lifetime cannot discard independently valid base PRE",async()=>{
  const f=await fixture();
  expect(f.actual.memberReview.stage14MatchedMembershipCount).toBe(1);
@@ -791,6 +895,39 @@ it("F026/F042 W064/H064 W068/H068: optional witnessed pairing date/lifetime cann
  expect(f.state.insertAttempts).toBe(0);
 });
 
+it("W076: optional legacy paired receipt cannot veto a prospective shorter base review or promote it into POST authority",async()=>{
+ const f=await fixture(),scope={...f.scope,minimumReviewLeadSeconds:300};
+ // Synthetic actual SOURCE read only; no prospective policy installation
+ // or Stage14/Phase7 proof admission is implied by this test.
+ f.state.now=t("05:50");
+ const actual=await readP5SignedConditionalServiceReview(f.sourcePool,scope,[f.permit.reviewedT24WitnessReceipt!]);
+ expect(actual.memberReview.stage14MatchedMembershipCount).toBe(1);
+ expect(issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,scope,actual,f.flight,f.permit)).toBeUndefined();
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,f.scope,actual,f.flight,f.permit)).toThrow("ACTUAL_PRE_REVIEW_LEAD_DRIFT");
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.postKeys.privateKey,scope,actual,f.flight,f.permit)).toThrow("SIGNER_PIN");
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,scope,actual,f.flight,{...f.permit,expectedSourceResponseSha256:H("wrong")})).toThrow("PRE_PERMIT_DRIFT");
+ const x=JSON.parse(Buffer.from(f.wire.bodyBase64,"base64").toString("utf8"));
+ x.observation.reviewedAtUtc=actual.observedDbClockUtc;
+ expect(()=>signP6ProspectiveConditionalPreReceipt(f.policy,f.policySha256,x,f.keys.privateKey,actual.observedDbClockUtc)).toThrow("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ // The optional path also refuses a base review exactly at its own lead.
+ x.observation.reviewedAtUtc=t("05:55");
+ expect(()=>signP6ProspectiveConditionalPreReceiptIfRetained(f.policy,f.policySha256,x,f.keys.privateKey,t("05:55"),f.permit,300)).toThrow("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ expect(f.state.insertAttempts).toBe(0);
+});
+it("W076: exact legacy receipt lead remains exclusive and stricter base lead cannot be ignored",async()=>{
+ const f=await fixture(),x=JSON.parse(Buffer.from(f.wire.bodyBase64,"base64").toString("utf8"));
+ const at=(v:string,lead:number)=>{
+  x.observation.reviewedAtUtc=v;
+  return signP6ProspectiveConditionalPreReceiptIfRetained(f.policy,f.policySha256,x,f.keys.privateKey,v,f.permit,lead);
+ };
+ expect(at("2035-11-25T05:44:59.999Z",300)).toBeDefined();
+ expect(at(t("05:45"),300)).toBeUndefined();
+ expect(at("2035-11-25T05:54:59.999Z",300)).toBeUndefined();
+ expect(()=>at(t("05:55"),300)).toThrow("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ expect(()=>at(t("05:40"),1200)).toThrow("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ expect(()=>at(t("05:04"),NaN)).toThrow("PRE_REVIEW_LEAD_SCOPE");
+ expect(f.state.insertAttempts).toBe(0);
+});
 it("T224 standalone source evidence uses actual conditional T6 SQL and genuine ID-less POST matching, not native or T24 reads",async()=>{
  const f=await fixture();
  const pre=verifyP6ProspectiveConditionalPreReceipt(f.trust,f.wire,t("05:04")).receipt;

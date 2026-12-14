@@ -72,3 +72,15 @@ test("F042 exhausted restricted POST candidate read is missing evidence; partial
  assert.equal(writes[0][1],"parent_disposition=ACKNOWLEDGED_NOT_PAID_RECEIPT\nparent_partial_missing_evidence=true\n");
  for(const patch of [{candidateReadRetries:5},{candidateReadUnavailable:13},{candidateReadUnavailable:-1},{candidateReadRetries:"1"}])assert.throws(()=>classifyP6ParentOutcome("POST",{...r,...patch}),/HOLD/);
 });
+
+
+test("W069 stale optional conditional authority remains missing evidence even with native ACK",()=>{
+ const r={...base,status:"BOUNDED_POST_CHILD_ACKS_NOT_REST_RECEIPTS",acknowledgedGithubRunIds:[],conditionalAutomaticScopeHold:true};
+ assert.equal(classifyP6ParentOutcome("POST",r),"MISSING_EVIDENCE");
+ assert.equal(classifyP6ParentOutcome("POST",{...base,status:"NO_SIGNED_DUE_POST",conditionalAutomaticScopeHold:true}),"MISSING_EVIDENCE");
+ const writes=[],env={GITHUB_ACTIONS:"true",GITHUB_OUTPUT:"/tmp/mock-ci-output"};
+ assert.equal(writeP6ParentOutcome("POST",{...r,acknowledgedGithubChildCount:1,acknowledgedGithubRunIds:[12345]},env,(...a)=>writes.push(a)),"ACKNOWLEDGED_NOT_PAID_RECEIPT");
+ assert.equal(writes[0][1],"parent_disposition=ACKNOWLEDGED_NOT_PAID_RECEIPT\nparent_partial_missing_evidence=true\n");
+ assert.throws(()=>classifyP6ParentOutcome("POST",{...r,conditionalAutomaticScopeHold:"true"}),/HOLD/);
+ assert.throws(()=>classifyP6ParentOutcome("SOURCE",{...base,status:"NO_DUE_SOURCE_NO_DISPATCH",conditionalAutomaticScopeHold:true}),/HOLD/);
+});

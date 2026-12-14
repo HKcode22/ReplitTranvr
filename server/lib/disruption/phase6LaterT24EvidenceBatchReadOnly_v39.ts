@@ -8,6 +8,7 @@ import type {P5WitnessedFrozenReference} from "./phase5ProspectiveProviderSchedu
  */
 import type {Pool} from "pg";
 import {readP5ConditionalLaterCustodyIdentityPage,type P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
+import {P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS} from "./phase5ConditionalFidsServiceRecovery_v39";
 import type {P5EReadOnlyPgPool} from "./phase5AmendmentEOriginalFidsReadonlyCompiler_v39";
 import {P5_STAGE28_GROUPS} from "./phase5Stage28DedicatedRolePool_v39";
 import {P5_STAGE24_REVIEWED_WITNESSED_T24_SQL} from "./phase5V0079SingleBoundFlightPreWriter_v39";
@@ -143,8 +144,12 @@ async function readP6ExactSelectedLaterT24Evidence(pool:Pick<Pool,"connect">,sel
   scope:SelectedScope,byReceipt:ReadonlyMap<string,ReviewReceipt>,unresolved:readonly string[],conditionalMetadataReaderLogin?:string,
   // Private positional authority: never read this mode from a caller's
   // extensible native scope. Only the conditional entry passes its frame.
-  conditionalFrozenT24SourceWindow?:{startUtc:string;endUtc:string},postCommittedT6=false,postSettlement=false){
+  conditionalFrozenT24SourceWindow?:{startUtc:string;endUtc:string;minimumReviewLeadSeconds?:number},postCommittedT6=false,postSettlement=false){
  const priorClock=utc(scope.sourceObservedDbClockUtc),ids=selected.map(e=>e.source.flightInstanceId);
+ // Keep native timing and already committed POST semantics unchanged.
+ // The conditional witness screen uses the SAME validated SOURCE review
+ // margin as the subsequent timed permit read, not a second fixed 900s.
+ const reviewLeadMs=(conditionalFrozenT24SourceWindow?.minimumReviewLeadSeconds??P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS)*1000;
  if(postCommittedT6&&(!conditionalFrozenT24SourceWindow||!conditionalMetadataReaderLogin||selected.some(e=>e.source.horizon!=="T-6h")))hold("POST_WITNESS_PRIVATE_MODE");
  const c=await pool.connect();let begun=false,rollbackAttempted=false,discard=false;
  try{
@@ -219,7 +224,7 @@ async function readP6ExactSelectedLaterT24Evidence(pool:Pick<Pool,"connect">,sel
      // digest, frozen T and original PRE time instead, never move a cutoff.
      if(postCommittedT6&&(r.expectedReceiptSha256!==s.expectedT24ReceiptSha256||frozen!==native||frozenCutoff!==cutoff||
         utc(r.receipt.stage17PostCommitReadbackAtUtc)>=utc(s.preIssuedAtUtc)))hold("POST_SIGNED_WITNESS_OR_PRE_CLOCK_DRIFT");
-     if(!postCommittedT6&&now>=frozenCutoff-900000)status="LATER_REVIEW_LEAD_MISSED_CENSOR";
+     if(!postCommittedT6&&now>=frozenCutoff-reviewLeadMs)status="LATER_REVIEW_LEAD_MISSED_CENSOR";
      else{status="T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED";receiptSha256=r.expectedReceiptSha256;
       // The actual PG row has already been verified. Normalize its Date
       // values to the exact ISO transport representation before signing a
@@ -344,10 +349,11 @@ export async function readP6ConditionalLaterT24EvidencePage(
   * permit the presence-only path; it does not authorize a new PRE. */
  standaloneNoT24ProtocolSha256?:string;
  },custody:Omit<PendingStoredT24Custody,"trust">&{trust?:PendingStoredT24Custody["trust"]}){
- const q=sourceScope?.source,t=custody?.trust;
+ const q=sourceScope?.source,t=custody?.trust,lead=sourceScope?.minimumReviewLeadSeconds;
  const presenceOnly=t===undefined&&!!scope?.conditionalMetadataReaderLogin&&H.test(scope.standaloneNoT24ProtocolSha256??"")&&
   scope.standaloneNoT24ProtocolSha256!==scope.expectedProtocolSha256;
  if(!q||!scope||scope.independentConditionalLaterEvidenceReadApproved!==true||scope.existingPaidDispatchApproved!==false||
+    !Number.isSafeInteger(lead)||lead<P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS||lead>3600||
     !["T-6h","T-90m"].includes(q.horizon)||!/^([a-f0-9]{40})$/.test(scope.expectedReviewedCodeSha??"")||
     ![scope.expectedProtocolSha256,scope.expectedContentUseReviewSha256,scope.expectedFrameSha256,scope.expectedConfigSha256].every(x=>H.test(x??""))||
     sourceScope.protocolSha256!==scope.expectedProtocolSha256||sourceScope.externalContentUseReviewSha256!==scope.expectedContentUseReviewSha256||
@@ -421,7 +427,7 @@ export async function readP6ConditionalLaterT24EvidencePage(
  const evidence=await readP6ExactSelectedLaterT24Evidence(prePool,selected,{
   expectedDossierSha256:q.queryDigestSha256,expectedFrameSha256:scope.expectedFrameSha256,expectedConfigSha256:scope.expectedConfigSha256,
    expectedSelectedTVersion:scope.expectedSelectedTVersion,pageIndex:1,runDayIndex:q.runDayIndex,sourceObservedDbClockUtc:actual.observedDbClockUtc},byReceipt,unresolved,scope.conditionalMetadataReaderLogin,
-   {startUtc:sourceScope.expectedServiceWindowStartUtc,endUtc:sourceScope.expectedServiceWindowEndUtc});
+   {startUtc:sourceScope.expectedServiceWindowStartUtc,endUtc:sourceScope.expectedServiceWindowEndUtc,minimumReviewLeadSeconds:lead});
  if(utc(evidence.observedDbClockUtc)<utc(got.observedDbClockUtc))return hold("CONDITIONAL_CUSTODY_TO_PRE_CLOCK_REGRESSION");
  const {expectedDossierSha256:unused,...redacted}=evidence;
  const byDecision=new Map(evidence.privateDecisions.map(d=>[d.flightInstanceId,d]));

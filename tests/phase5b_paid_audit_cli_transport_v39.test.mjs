@@ -15,9 +15,10 @@ test('real audit process reads escape-bearing gh logs privately and retains no-p
  const mock=`#!${process.execPath}\nconst a=process.argv.slice(2),p=a.find(x=>x.startsWith('repos/'));const out=x=>console.log(JSON.stringify(x));
  if(a.includes('user'))console.log('HKcode22');
  else if(p.endsWith('/git/ref/heads/main'))out({object:{sha:${JSON.stringify(head)}}});
+ else if(p.includes('/compare/'))process.exit(1);
  else if(p.includes('/actions/jobs/')){if(!a.includes('--allow-escape-sequences')||process.env.P5B_TEST_LOG_DENIED==='1')process.exit(1);process.stdout.write(${JSON.stringify(log)});}
  else if(p.includes('/actions/runs/123/jobs'))out({total_count:1,jobs:[${JSON.stringify(job)}]});
- else if(p.includes('/runs?'))out({total_count:1,workflow_runs:[${JSON.stringify(run)}]});
+ else if(p.includes('/runs?')){const q=new URLSearchParams(p.split('?')[1]);if(process.env.P5B_TEST_CURRENT_INTERVAL==='1'&&q.get('created')!=='2026-11-27T12:00:00Z..2026-11-27T14:00:00Z')process.exit(1);out({total_count:1,workflow_runs:[${JSON.stringify(run)}]});}
  else out({id:7,path:${JSON.stringify(path)}});\n`;
  try{
   writeFileSync(join(dir,'gh'),mock,{mode:0o700});
@@ -28,6 +29,13 @@ test('real audit process reads escape-bearing gh logs privately and retains no-p
    assert.equal(x.actualPreCommitVerified,false);assert.equal(x.providerBillingVerified,false);
    assert.doesNotMatch(r.stdout,/PRIVATE_RAW_DO_NOT_PRINT|\u001b/);
   }
+  const interval=spawnSync(process.execPath,[resolve('scripts/v39_phase5b_paid_child_audit_owner.mjs'),head,head,'2026-11-27T12:00:00Z','2026-11-27T14:00:00Z'],{encoding:'utf8',env:{...process.env,PATH:dir+':'+process.env.PATH,P5B_TEST_CURRENT_INTERVAL:'1',P5B_TEST_LOG_DENIED:'0'},timeout:10000});
+  assert.equal(interval.status,0,interval.stderr);
+  const current=JSON.parse(interval.stdout);
+  assert.equal(current.status,'EXACT_MAIN_PAID_CHILD_AUDIT_NOT_BILLING_OR_PRE_PROOF');
+  assert.deepEqual(current.createdIntervalUtc,['2026-11-27T12:00:00Z','2026-11-27T14:00:00Z']);
+  assert.equal(current.historicalCreatedIntervalUtc,null);
+  assert.equal(current.allMatchingTerminalRunsSelected,true);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 

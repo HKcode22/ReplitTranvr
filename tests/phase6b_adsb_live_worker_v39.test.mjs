@@ -92,11 +92,13 @@ test("C008 staged scope core is read-only by default; disabled insert once, exac
   const cp={database:"neondb",user:"neondb_owner",host:"ep-fixture.us-west-2.aws.neon.tech",port:5432};
   const reply=x=>({rows:[x]});
   const id=(pid,ro)=>({exact:true,primary:true,version:160000,readonly:ro,pid,tls:true,observed:now});
-  const owner={connectionParameters:cp,query:async(sql,args)=>{
+  const stream=(peer=false)=>({encrypted:peer?mode!=="peer_tls":mode!=="tls",authorized:mode!=="bad_certificate",
+   getPeerCertificate:()=>({subjectaltname:"DNS:"+(mode==="wrong_hostname"?"other.neon.tech":cp.host)})});
+  const owner={connectionParameters:cp,connection:{stream:stream()},query:async(sql,args)=>{
    if(sql.startsWith("BEGIN")){readonly=sql.endsWith("READ ONLY");if(mode==="lost_begin")throw Error("HOLD_ADSB_DISABLED_SCOPE_STAGE_SYNTHETIC_BEGIN_ACK");return {rows:[]};}
    if(sql.startsWith("SET LOCAL")||sql.startsWith("LOCK TABLE"))return {rows:[]};
    if(sql.includes("pg_try_advisory"))return reply({ok:mode!=="lock"});
-   if(sql.startsWith("SELECT current_database"))return reply({...id(mode==="samepid"?2:1,readonly),tls:mode!=="tls"});
+   if(sql.startsWith("SELECT current_database"))return reply({...id(mode==="samepid"?2:1,readonly),tls:mode!=="backend_tls_false"});
    if(sql.includes("active_count"))return reply({active_count:1,matching_count:mode==="manifest"?0:1,stops:mode==="stop"?1:0,outstanding:mode==="outstanding"?1:0});
    if(sql.startsWith("SELECT manifest_sha256"))return {rows:mode==="existing"?[row]:[]};
    if(sql.startsWith("INSERT INTO")){
@@ -108,21 +110,21 @@ test("C008 staged scope core is read-only by default; disabled insert once, exac
    if(sql==="ROLLBACK"){calls.rollbacks++;inserted=null;return {rows:[]};}
    throw Error("unexpected owner SQL");
   }};
-  const readback={connectionParameters:{...cp},query:async(sql)=>{
+  const readback={connectionParameters:{...cp},connection:{stream:stream(true)},query:async(sql)=>{
    if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return {rows:[]};
-   if(sql.startsWith("SELECT current_database"))return reply(id(2,true));
+   if(sql.startsWith("SELECT current_database"))return reply({...id(2,true),tls:mode!=="backend_tls_false"});
    if(sql.startsWith("SELECT manifest_sha256")){calls.readbacks++;return {rows:persisted?[mode==="readback_drift"?{...persisted,enabled:true}:persisted]:[]};}
    throw Error("unexpected readback SQL");
   }};
   return {owner,readback,env,calls};
  }
- for(const mode of ["verify","ok","ack_unknown","lost","readback_drift","return_drift","existing","manifest","stop","outstanding","lock","samepid","tls","lost_begin"]){
+ for(const mode of ["verify","ok","backend_tls_false","ack_unknown","lost","readback_drift","return_drift","existing","manifest","stop","outstanding","lock","samepid","tls","peer_tls","bad_certificate","wrong_hostname","lost_begin"]){
   const x=fixture(mode),arg={owner:x.owner,readback:x.readback,env:x.env,apply:mode!=="verify"};
   if(mode==="verify")assert.equal((await stageAdsbDisabledScopeOnceV39({...arg,apply:undefined})).databaseWrites,0);
-  else if(["ok","ack_unknown"].includes(mode)){
-   const r=await stageAdsbDisabledScopeOnceV39(arg);assert.equal(r.disabledScopeRowVerified,true);assert.equal(r.collectorEnabled,false);assert.equal(r.activationAuthorized,false);assert.equal(r.commitAck,mode==="ok");
+  else if(["ok","backend_tls_false","ack_unknown"].includes(mode)){
+   const r=await stageAdsbDisabledScopeOnceV39(arg);assert.equal(r.disabledScopeRowVerified,true);assert.equal(r.collectorEnabled,false);assert.equal(r.activationAuthorized,false);assert.equal(r.commitAck,mode!=="ack_unknown");
   }else await assert.rejects(stageAdsbDisabledScopeOnceV39(arg),/HOLD_ADSB_DISABLED_SCOPE_STAGE_/);
-  const committed=["ok","ack_unknown","lost","readback_drift"].includes(mode);
+  const committed=["ok","backend_tls_false","ack_unknown","lost","readback_drift"].includes(mode);
   assert.equal(x.calls.inserts,committed||mode==="return_drift"?1:0);
   assert.equal(x.calls.commits,committed?1:0);assert.equal(x.calls.readbacks,committed?1:0);
   if(mode==="return_drift"||mode==="lost_begin")assert.equal(x.calls.rollbacks,1);

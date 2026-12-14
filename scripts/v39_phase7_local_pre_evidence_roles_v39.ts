@@ -18,7 +18,6 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {callP7LocalPreRole,launchP7DetachedPreRole,listenP7LocalPreRole,makeP7LocalPreRequest,p7LocalPreSocketPaths,readP7LocalPreScope,type P7LocalPreRole} from "../server/lib/disruption/phase7LocalPrivatePreHandoff_v39";
 import {openP7ActualPreLaneEvidenceAuthority,admitP7ConditionalLaterMetadataEndpoint} from "../server/lib/disruption/phase7ExactPreLaneEvidenceAuthority_v39";
 import {Pool} from "pg";
-import {assertP6ConditionalT24MetadataReader} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {readP6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
 import {sameP5ConditionalLaterReviewerScope} from "../server/lib/disruption/phase5ExternalEd25519LaterShardReviewerVerify_v39";
 import {openP7ExactSourcePreProofProducer} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
@@ -36,7 +35,7 @@ const common=["PATH","HOME","TMPDIR","RUNNER_TEMP","RUNNER_TRACKING_ID","GITHUB_
  "P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256","P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64",
  "P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64",
  "P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256","P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64",
- "P6_CONDITIONAL_POST_RECEIPTS_APPROVED","P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64","P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256",
+ "P6_CONDITIONAL_POST_RECEIPTS_APPROVED",
  "P6_PHASE7_PRE_PROOF_ISSUER_APPROVED","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_APPROVED"];
 const conditionalPost=[...P6_CONDITIONAL_POST_COMPILER_ENV,...P6_CONDITIONAL_POST_PUBLIC_ENV,"P6_CONDITIONAL_POST_POLICY_BASE64","P6_CONDITIONAL_POST_POLICY_SHA256"];
 const daily=["P6_NONPAID_DAILY_POLICY_BASE64","P6_NONPAID_DAILY_POLICY_SHA256"];
@@ -67,14 +66,13 @@ export function projectP7LocalRoleEnvironment(e:NodeJS.ProcessEnv,role:P7LocalPr
  if(!roles.includes(role)||!e.RUNNER_TRACKING_ID||
   [e.P5_V39_PRE_DATABASE_URL,e.P5_V39_PREPARE_DATABASE_URL,e.P5_V39_T24_WITNESS_DATABASE_URL,e.P5_V39_OTHER_REST_RESERVE_DATABASE_URL,e.P5_V39_OTHER_REST_REVIEW_DATABASE_URL,e.P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL,e.P6_PRIVATE_DAY_REVIEWER_KEY_BASE64,e.P6_PRIVATE_LATER_REVIEWER_KEY_BASE64,e.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64].some(Boolean)||
   (role!=="lane"&&!!e[laneKey])||(role!=="proof"&&!!e[proofKey])||(role!=="publisher"&&!!e.P6_PRIVATE_PUBLISHER_DATABASE_URL)||(role==="lane"&&!!e.P6_PRIVATE_READER_DATABASE_URL&&!metadata))hold("CROSS_ROLE_LAUNCH_CREDENTIALS");
- // The existing compiler independently validates the separately approved
- // standalone protocol and the unchanged activation commitment. Do not
- // require a witnessed T24 delegation just to launch the PRE lane role.
- // Witnessed receipt issuance still has its own strict witness predicate.
- if(role==="lane")e=deriveP6ConditionalPostEnvironment(e,true);
+ // Base PRE launch is independent of optional paired-outcome compilation.
+ // Disabled policy bytes are not forwarded. Enabled optional receipt
+ // issuance still authenticates its exact compiler commitment before signing.
+ const optionalPost=e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED==="1";
  const out:NodeJS.ProcessEnv={};
  const laneMetadata=metadata?["P6_CONDITIONAL_LATER_METADATA_READ_ENABLED","P6_PRIVATE_READER_DATABASE_URL","P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED","P6_PHASE7_PRIVATE_REVIEW_READER_LOGIN"]:[];
- for(const name of [...common,...roleOnly[role],...laneMetadata,...(role==="lane"?conditionalPost:[]),...(role==="proof"?["P6_CONDITIONAL_LATER_METADATA_READ_ENABLED"]:[]),...(role==="publisher"?[]:instructionPins)])if(e[name]!==undefined)out[name]=e[name];
+ for(const name of [...common,...roleOnly[role],...laneMetadata,...(role==="lane"&&optionalPost?conditionalPost:[]),...(optionalPost?["P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64","P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256"]:[]),...(role==="proof"?["P6_CONDITIONAL_LATER_METADATA_READ_ENABLED"]:[]),...(role==="publisher"?[]:instructionPins)])if(e[name]!==undefined)out[name]=e[name];
  if(role==="publisher"){
   // The publisher never receives a live SOURCE password, even in its
   // launch step. Endpoint-only pointer was made by the lane step after
@@ -117,14 +115,19 @@ async function start(role:P7LocalPreRole){
 /** No new database permission: each signer authenticates the same signed
  * instructions at its own restricted SOURCE clock, using only stable public
  * reviewer pins and the protected day-plan/purpose already present in the job. */
-export function readP7ConditionalInstructionRolePolicy(e:NodeJS.ProcessEnv,read=readFileSync){
- const local=readP7LocalPreScope(e),trust=readP6StableSourceTrust(e);
+function readP7PinnedDailyInstructionPolicy(e:NodeJS.ProcessEnv){
+ const raw=e.P6_NONPAID_DAILY_POLICY_BASE64??"",bytes=Buffer.from(raw,"base64");
+ if(raw.length<100||raw.length>46668||bytes.toString("base64")!==raw||
+    createHash("sha256").update(bytes).digest("hex")!==e.P6_NONPAID_DAILY_POLICY_SHA256)
+  hold("CONDITIONAL_INSTRUCTION_POLICY");
+ return JSON.parse(bytes.toString("utf8"));
+}
+function readP7ConditionalInstructionRolePolicyFromDaily(e:NodeJS.ProcessEnv,local:ReturnType<typeof readP7LocalPreScope>,d:ReturnType<typeof readP7PinnedDailyInstructionPolicy>,read:typeof readFileSync){
+ const trust=readP6StableSourceTrust(e);
  const H=/^[a-f0-9]{64}$/,sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
  const revision=Number(e.P6_PRIVATE_DAY_INDEX_REVISION),indexSha256=e.P6_PRIVATE_DAY_INDEX_SHA256??"";
- const raw=e.P6_NONPAID_DAILY_POLICY_BASE64??"",bytes=Buffer.from(raw,"base64");
- if(!/^[1-9][0-9]{0,3}$/.test(e.P6_PRIVATE_DAY_INDEX_REVISION??"")||revision>1024||!H.test(indexSha256)||
-    raw.length<100||raw.length>46668||bytes.toString("base64")!==raw||!H.test(e.P6_NONPAID_DAILY_POLICY_SHA256??"")||sha(bytes)!==e.P6_NONPAID_DAILY_POLICY_SHA256)hold("CONDITIONAL_INSTRUCTION_POLICY");
- const d=JSON.parse(bytes.toString("utf8")),f=d?.conditionalPreFeatureReview;
+ if(!/^[1-9][0-9]{0,3}$/.test(e.P6_PRIVATE_DAY_INDEX_REVISION??"")||revision>1024||!H.test(indexSha256))hold("CONDITIONAL_INSTRUCTION_POLICY");
+ const f=d?.conditionalPreFeatureReview;
  if(d?.schema!=="v39.phase6.delegated-daily-source-review-policy.v1"||d.delegatedDailyPacketProductionApproved!==true||
     !p6ReviewedPolicyMatchesRuntime(e,d.approvedCodeSha)||!["manifestSha256","calendarSha256","rightsSha256","releaseSha256"].every(k=>d[k]===(trust as Record<string,unknown>)[k])||
     d.providerContractSha256!==local.providerContractSha256||!Array.isArray(d.dayPlanSha256s)||d.dayPlanSha256s.length!==31||
@@ -140,21 +143,24 @@ export function readP7ConditionalInstructionRolePolicy(e:NodeJS.ProcessEnv,read=
  return {trust,selector:{runDayIndex:local.runDayIndex,indexRevision:revision,indexSha256,queryDigestSha256:local.queryDigestSha256},
   policy:{independentNativeCandidateReadOnlyApproved:true,existingPaidDispatchApproved:false,noProviderCredentialsInAudit:true,maximumPopulationStalenessSeconds:max,providerContractSha256:local.providerContractSha256,conditionalPreFeatureReview:f},expectedSourceRunId:local.runId};
 }
+export function readP7ConditionalInstructionRolePolicy(e:NodeJS.ProcessEnv,read=readFileSync){
+ const local=readP7LocalPreScope(e),daily=readP7PinnedDailyInstructionPolicy(e);
+ return readP7ConditionalInstructionRolePolicyFromDaily(e,local,daily,read);
+}
 /** Check the projected independent signer environment before spending, not
  * only in its post-acquisition IPC handler. Reuse the existing exact policy
  * verifier and authenticated native-predecessor transition. This is local
  * configuration readiness, NOT a signed member review or acquisition. */
 export function preflightP7PaidConditionalInstructionRole(e:NodeJS.ProcessEnv,read=readFileSync){
  const local=readP7LocalPreScope(e);
- const raw=e.P6_NONPAID_DAILY_POLICY_BASE64??"",bytes=Buffer.from(raw,"base64");
- if(raw.length<100||raw.length>46668||bytes.toString("base64")!==raw||
-    createHash("sha256").update(bytes).digest("hex")!==e.P6_NONPAID_DAILY_POLICY_SHA256)
-  hold("CONDITIONAL_INSTRUCTION_POLICY");
- const policy=JSON.parse(bytes.toString("utf8")),transition=deriveP6NativeT24PolicyTransition(policy);
+ const policy=readP7PinnedDailyInstructionPolicy(e),transition=deriveP6NativeT24PolicyTransition(policy);
  if(transition&&local.runDayIndex<transition.firstConditionalRunDayIndex)
   return "NATIVE_PREDECESSOR_INSTRUCTION_PATH";
  if(!transition&&!policy.conditionalPreFeatureReview)return "NATIVE_INSTRUCTION_PATH";
- readP7ConditionalInstructionRolePolicy(e,read);
+ // Reuse the already authenticated daily bytes and local scope only within
+ // this synchronous preflight. Later IPC requests still authenticate fresh
+ // instruction policy and SOURCE clock; no shared or persistent cache.
+ readP7ConditionalInstructionRolePolicyFromDaily(e,local,policy,read);
  return "CONDITIONAL_INSTRUCTION_POLICY_READY_NO_GO";
 }
 async function serve(role:P7LocalPreRole){
@@ -163,10 +169,9 @@ async function serve(role:P7LocalPreRole){
  let clean:()=>Promise<unknown>=async()=>{};
  let handler:Parameters<typeof listenP7LocalPreRole>[0]["handler"];
  const instructionContext=new AsyncLocalStorage<unknown>();
- const standalone=readP7StandaloneT6CustodyTrust(e);
- if(standalone&&e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1")hold("STANDALONE_UNAPPROVED_SCOPE");
- function standaloneAuthority(){
-  if(!standalone)return hold("STANDALONE_POLICY_NOT_COMMISSIONED");
+ // Optional paired-receipt trust is authenticated only on its own request.
+ // Base proof/lane/publisher startup does not consume its policy or reader.
+ function standaloneAuthority(standalone:NonNullable<ReturnType<typeof readP7StandaloneT6CustodyTrust>>){
   const x=readP7ConditionalInstructionRolePolicy(e),p=readP6StandaloneT6SchedulePolicy(standalone.policyBytes,standalone.expectedPolicySha256);
   const daily=JSON.parse(Buffer.from(e.P6_NONPAID_DAILY_POLICY_BASE64!,"base64").toString("utf8")),d=daily.conditionalLaterPermitReview;
   if(d?.approved!==true||d.reviewerFingerprintSha256!==p.pairPolicy.preSignerSpkiSha256||
@@ -186,13 +191,19 @@ async function serve(role:P7LocalPreRole){
  }};
  try{
   if(role==="lane"){
-   const a=openP7ActualPreLaneEvidenceAuthority(e,key(e[laneKey]),undefined,conditionalScope);clean=a.close;readClock=a.preflight;await a.preflight();
+   const a=openP7ActualPreLaneEvidenceAuthority(e,key(e[laneKey]),undefined,conditionalScope);clean=a.close;
+   // The SOURCE instruction clock is independent of optional T24 metadata
+   // readiness. Startup still verifies both roles before paid collection.
+   readClock=a.readSourceClock;await a.preflight();
    handler=async q=>{
     if(q.op==="issue_standalone_pre"){
      const v=q.standalone;
-     if(!standalone||!v||!("page" in v)||!v.independent)return hold("STANDALONE_FINAL_REQUEST");
+     if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!v||!("page" in v)||!v.independent)return hold("STANDALONE_FINAL_REQUEST");
+     const standalone=readP7StandaloneT6CustodyTrust(e);
+     if(!standalone)return hold("STANDALONE_POLICY_NOT_COMMISSIONED");
      const scope=await instructionContext.run(q.conditionalSourceProof,()=>conditionalScope.readExactSignedConditionalScope(q.permits[0]));
-     const publications=await a.issueStandaloneFinalPreReviews(scope,v.page,standaloneAuthority(),e,standalone,key(e[laneKey]),v.independent,q.permits.map(p=>p.flightInstanceId));
+     const pairedEnv=deriveP6ConditionalPostEnvironment(e,true);
+     const publications=await a.issueStandaloneFinalPreReviews(scope,v.page,standaloneAuthority(standalone),pairedEnv,standalone,key(e[laneKey]),v.independent,q.permits.map(p=>p.flightInstanceId));
      return {wires:[],committedCount:0,standalone:{publications}};
     }
     if(q.op==="issue_conditional_later_review"){
@@ -216,33 +227,33 @@ async function serve(role:P7LocalPreRole){
   }else if(role==="proof"){
    const archive=openP7StoredPreLaneArchivePort(e);await archive.inspect();
    const a=openP7ExactSourcePreProofProducer(e,key(e[proofKey]),archive,conditionalScope);clean=a.close;readClock=a.preflight;await a.preflight();
-   const meta=standalone?admitP7ConditionalLaterMetadataEndpoint(e,e.V39_P5_SOURCE_DATABASE_URL!):null;
-   if(standalone&&!meta)return hold("STANDALONE_METADATA_READER_NOT_COMMISSIONED");
-   const metadata=meta?new Pool({connectionString:meta.url,max:2,connectionTimeoutMillis:8000,query_timeout:25000,
-    application_name:"p7_independent_standalone_t24_presence",options:"-c default_transaction_read_only=on"}):null;
-   if(metadata)clean=()=>Promise.allSettled([a.close(),metadata.end()]);
-   const metaConnect=async()=>{
-    if(!metadata)return hold("STANDALONE_METADATA_READER_NOT_COMMISSIONED");
-    const c=await metadata.connect();
-    try{await c.query("SET ROLE phase6_private_frozen_reader_v39");const release=c.release.bind(c);c.release=()=>release(true);return c;}
-    catch(err){c.release(true);throw err;}
-   };
-   if(meta){
-    const c=await metaConnect();try{await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-     await assertP6ConditionalT24MetadataReader(c,meta.login);
-    }finally{await c.query("ROLLBACK").catch(()=>{});c.release();}
-   }
    handler=async q=>{
     if(q.op==="issue_standalone_independent"){
      const v=q.standalone;
-     if(!standalone||!meta||!v||!("page" in v))return hold("STANDALONE_INDEPENDENT_REQUEST");
+     if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!v||!("page" in v))return hold("STANDALONE_INDEPENDENT_REQUEST");
+     const standalone=readP7StandaloneT6CustodyTrust(e);
+     if(!standalone)return hold("STANDALONE_POLICY_NOT_COMMISSIONED");
+     const meta=admitP7ConditionalLaterMetadataEndpoint(e,e.V39_P5_SOURCE_DATABASE_URL!);
+     if(!meta)return hold("STANDALONE_METADATA_READER_NOT_COMMISSIONED");
      const scope=await instructionContext.run(q.conditionalSourceProof,()=>conditionalScope.readExactSignedConditionalScope(q.permits[0]));
-     const c=await metaConnect();
+     const metadata=new Pool({connectionString:meta.url,max:2,connectionTimeoutMillis:8000,query_timeout:25000,
+      application_name:"p7_independent_standalone_t24_presence",options:"-c default_transaction_read_only=on"});
+     const metaConnect=async()=>{
+      const c=await metadata.connect();
+      try{await c.query("SET ROLE phase6_private_frozen_reader_v39");const release=c.release.bind(c);c.release=()=>release(true);return c;}
+      catch(err){c.release(true);throw err;}
+     };
      try{
-      const independent=await a.issueStandaloneIndependentReviews({connect:metaConnect},scope,v.page,standaloneAuthority(),e,standalone,key(e[proofKey]),
-       {readerClient:c,scope:{privateT24CustodyApproved:true,existingPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",expectedSessionLogin:meta.login}},q.permits.map(p=>p.flightInstanceId));
-      return {wires:[],committedCount:0,standalone:{independent}};
-     }finally{c.release();}
+      // The actual custody and selected metadata reads independently
+      // authenticate role, ACL, scope and fresh clocks before signing.
+      // A separate startup metadata transaction is not base PRE evidence.
+      const c=await metaConnect();
+      try{
+       const independent=await a.issueStandaloneIndependentReviews({connect:metaConnect},scope,v.page,standaloneAuthority(standalone),e,standalone,key(e[proofKey]),
+        {readerClient:c,scope:{privateT24CustodyApproved:true,existingPaidDispatchApproved:false,adbAutoCollect:"0",phase6ProcessArmed:"0",expectedSessionLogin:meta.login}},q.permits.map(p=>p.flightInstanceId));
+       return {wires:[],committedCount:0,standalone:{independent}};
+      }finally{c.release();}
+     }finally{await metadata.end();}
     }
     const m=await instructionContext.run(q.conditionalSourceProof,()=>a.port.readExactPermitProofs(q.permits));
     return {wires:q.permits.map(p=>{const permitSha256=hashPhase7DurableCandidate(p),wire=m.get(permitSha256);if(!wire)return hold("EXACT_PROOF_SET");return {permitSha256,wire};}),committedCount:0};
@@ -252,7 +263,8 @@ async function serve(role:P7LocalPreRole){
    handler=async q=>{
     if(q.op==="publish_standalone_pre"){
      const v=q.standalone;
-     if(!standalone||!v||!("publications" in v))return hold("STANDALONE_PUBLICATION_REQUEST");
+     if(e.P6_CONDITIONAL_POST_RECEIPTS_APPROVED!=="1"||!v||!("publications" in v))return hold("STANDALONE_PUBLICATION_REQUEST");
+     // The existing publisher validates the standalone policy and signatures.
      const result=await publishP7StandaloneT6ReviewBatchFromProtectedEnv(e,q.scope.runDayIndex,v.publications);
      return {wires:[],committedCount:result.committedCount};
     }

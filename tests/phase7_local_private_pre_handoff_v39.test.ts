@@ -56,6 +56,7 @@ describe("private same-runner PRE handoff transport",()=>{
 });
 
 import {projectP7LocalRoleEnvironment,readP7ConditionalInstructionRolePolicy,preflightP7PaidConditionalInstructionRole} from "../scripts/v39_phase7_local_pre_evidence_roles_v39";
+import {deriveP6ConditionalPostEnvironment} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
 describe("actual protected role credential projection",()=>{
  const base:NodeJS.ProcessEnv={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",
   GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main",GITHUB_SHA:scope.codeSha,V39_P5_APPROVED_CODE_SHA:scope.codeSha,
@@ -110,6 +111,50 @@ describe("actual protected role credential projection",()=>{
   }
   const pub=projectP7LocalRoleEnvironment({...publisher,...pins},"publisher",endpoint.toString());
   expect(pub.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64).toBeUndefined();expect(pub.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256).toBeUndefined();
+ });
+ it("UV021 W073: base roles ignore disabled optional receipt configuration without granting POST authority",()=>{
+  const stale={P6_CONDITIONAL_POST_POLICY_BASE64:"malformed",P6_CONDITIONAL_POST_POLICY_SHA256:h("stale"),
+   P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:h("stale commitment"),
+   P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64:"malformed",P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256:h("stale standalone")};
+  for(const [role,e] of [["lane",lane],["proof",proof],["publisher",publisher]] as const){
+   for(const enabled of [undefined,"0","false"]){
+    const projected=projectP7LocalRoleEnvironment({...e,...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:enabled},role,role==="publisher"?endpoint.toString():undefined);
+    for(const name of Object.keys(stale))expect(projected[name]).toBeUndefined();
+    expect(projected.P6_CONDITIONAL_POST_RECEIPTS_APPROVED).not.toBe("1");
+    expect(readP7LocalPreScope(projected).codeSha).toBe(scope.codeSha);
+   }
+  }
+  // Optional paired policy is not a base lane projection prerequisite.
+  // The exact existing compiler must still reject it at receipt issuance.
+  const enabled=projectP7LocalRoleEnvironment({...lane,...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"},"lane");
+  expect(readP7LocalPreScope(enabled).codeSha).toBe(scope.codeSha);
+  expect(()=>deriveP6ConditionalPostEnvironment(enabled,true)).toThrow();
+  const launcher=readFileSync("scripts/v39_phase7_local_pre_evidence_roles_v39.ts","utf8");
+  const start=launcher.indexOf('if(q.op==="issue_standalone_pre")');
+  const end=launcher.indexOf('if(q.op==="issue_conditional_later_review")',start);
+  expect(start).toBeGreaterThan(-1);expect(end).toBeGreaterThan(start);
+  const paired=launcher.slice(start,end);
+  expect(paired).toContain("const pairedEnv=deriveP6ConditionalPostEnvironment(e,true)");
+  expect(paired).toContain("standaloneAuthority(standalone),pairedEnv,standalone");
+  expect(paired).toContain("readP7StandaloneT6CustodyTrust(e)");
+  const proofStart=launcher.indexOf('}else if(role==="proof"){\n   const archive=');
+  const proofRequest=launcher.indexOf('if(q.op==="issue_standalone_independent")',proofStart);
+  const baseProof=launcher.indexOf("const m=await instructionContext.run",proofRequest);
+  expect(proofStart).toBeGreaterThan(-1);expect(proofRequest).toBeGreaterThan(proofStart);expect(baseProof).toBeGreaterThan(proofRequest);
+  const startup=launcher.slice(proofStart,proofRequest);
+  expect(startup).toContain("await archive.inspect()");
+  expect(startup).toContain("await a.preflight()");
+  expect(startup).not.toContain("new Pool");
+  expect(startup).not.toContain("admitP7ConditionalLaterMetadataEndpoint");
+  const optional=launcher.slice(proofRequest,baseProof);
+  expect(optional).toContain("readP7StandaloneT6CustodyTrust(e)");
+  expect(optional).toContain("admitP7ConditionalLaterMetadataEndpoint");
+  expect(optional).toContain("issueStandaloneIndependentReviews");
+  expect(optional).toContain("finally{await metadata.end();}");
+  const witness=readFileSync("server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39.ts","utf8");
+  expect(witness).toContain("await assertP6ConditionalT24MetadataReader(c,conditionalMetadataReaderLogin)");
+  expect(witness).toContain("readP6T24WitnessCustodyBatch({client:custody.readerClient,scope:custody.scope");
+  expect(()=>projectP7LocalRoleEnvironment({...lane,...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0",P5_V39_PRE_DATABASE_URL:"forbidden"},"lane")).toThrow("CROSS_ROLE_LAUNCH_CREDENTIALS");
  });
  it("does not forward other keys, tokens, or the source password to publisher",()=>{
   const l=projectP7LocalRoleEnvironment(lane,"lane"),p=projectP7LocalRoleEnvironment(proof,"proof"),w=projectP7LocalRoleEnvironment(publisher,"publisher",endpoint.toString());
@@ -199,23 +244,46 @@ it("T064 separate later review socket accepts exact subset or explicit no-review
   manifestSha256:scope.manifestSha256,rightsSha256:scope.rightsSha256,protocolSha256:h("protocol"),externalContentUseReviewSha256:h("contents"),
   queryDigestSha256:scope.queryDigestSha256,populationQueryId:request.anchor.populationQueryId,responseSha256:request.anchor.responseSha256,
   runDayIndex:scope.runDayIndex,horizon:"T-6h",sourceGithubRunId:scope.runId,reviews:[{flightInstanceId:ids[0],reviewArtifactBase64:"fixture",reviewArtifactSha256:h("artifact")}]},signatureBase64:Buffer.alloc(64,1).toString("base64")};
- let called=0;
+ let called=0,diagnostics=0;
+ const diagnostic={requestedCount:2,reviewedCount:1,custodyCounts:{T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED:1,LATER_REVIEW_LEAD_MISSED_CENSOR:1},heldCounts:{sourceOrTimingNotEligible:1,outsideReviewWindow:0,sourceOrPolicyExpiry:0,missingT24WithoutStandalone:0,standaloneT24NotYetDue:0,otherWitnessHold:0}};
  const server=await listenP7LocalPreRole({path:paths.lane,role:"lane",scope,maxLifetimeMs:30000,handler:async q=>{
   called++;expect(q.op).toBe("issue_conditional_later_review");expect(q.conditionalSourceProof).toEqual(proof);
-  return {wires:[],committedCount:0,conditionalLaterReviewWire:called===1?review:called===2?null:called===4?undefined:{...review,page:{...review.page,horizon:"T-90m",reviews:[{...review.page.reviews[0],flightInstanceId:ids[3]}]}}};
+  return {wires:[],committedCount:0,conditionalLaterReviewWire:called===1?review:called===2?null:called===4?undefined:{...review,page:{...review.page,horizon:"T-90m",reviews:[{...review.page.reviews[0],flightInstanceId:ids[3]}]}},...(called===1?{conditionalLaterReviewDiagnostics:diagnostic}:{})};
  }});
  try{
-  const port=openP7LocalPrivatePreHandoff({scope,paths,readStored:async()=>new Map(),readConditionalLaterReviewInstructionProof:async()=>proof});
+  const port=openP7LocalPrivatePreHandoff({scope,paths,readStored:async()=>new Map(),readConditionalLaterReviewInstructionProof:async()=>proof,onConditionalLaterReviewDiagnostics:()=>{diagnostics++;throw Error("synthetic optional telemetry sink failure");}});
   const q=makeP7LocalPreRequest(scope,"issue_conditional_later_review",[],[],proof,undefined,request);
   expect(()=>validateP7LocalPreRequest(q,scope,"proof")).toThrow("ROLE_OPERATION");
   expect(()=>makeP7LocalPreRequest(scope,"issue_conditional_later_review",[],[],proof,undefined,{...request,horizon:"T-24h" as any})).toThrow("CONDITIONAL_REVIEW_REQUEST_SCOPE");
   expect(await port.readConditionalLaterReview(request)).toEqual(review);
+   expect(diagnostics).toBe(1);
   await expect(port.readConditionalLaterReview(request)).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");
   expect(await port.readConditionalLaterReview({...request,flightInstanceIds:[ids[2]]})).toBeNull();
   await expect(port.readConditionalLaterReview({...request,flightInstanceIds:[ids[3]]})).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");
   await expect(port.readConditionalLaterReview({...request,flightInstanceIds:[ids[4]]})).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");
   expect(called).toBe(4);
  }finally{await server.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+it("UV021 W064/W076: lane request clock does not repeat unrelated metadata readiness; actual custody and startup checks remain",()=>{
+ const authority=readFileSync("server/lib/disruption/phase7ExactPreLaneEvidenceAuthority_v39.ts","utf8");
+ const launcher=readFileSync("scripts/v39_phase7_local_pre_evidence_roles_v39.ts","utf8");
+ const witness=readFileSync("server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39.ts","utf8");
+ const transport=readFileSync("server/lib/disruption/phase6PrivateT24WitnessReceiptTransport_v39.mjs","utf8");
+ const lane=launcher.slice(launcher.indexOf("if(role===\"lane\"){\n   const a=openP7ActualPreLaneEvidenceAuthority"),launcher.indexOf("}else if(role===\"proof\"){\n   const archive="));
+ expect(lane).toContain("readClock=a.readSourceClock;await a.preflight();");
+ expect(lane).not.toContain("readClock=a.preflight");
+ expect(lane).toContain("observedDbClockUtc:await readClock()");
+ expect(lane).toContain("a.issueConditionalLaterReview(");
+ expect(lane).toContain("a.issueConditionalT24Review(");
+ expect(authority).toContain("readSourceClock:()=>readP7RestrictedSourceClock(pool)");
+ expect(authority).toContain("preflight:async()=>{const at=await readP7RestrictedSourceClock(pool);await metadataPreflight();return at;}");
+ expect(authority).toContain("await assertP6ConditionalT24MetadataReader(c,meta.login)");
+ expect(authority).toContain("const result=await issueP5ConditionalLaterSignedReviewPage(pool,{connect:metaConnect},scope,ids,");
+ expect(witness).toContain("now=utc(await assertP6ConditionalT24MetadataReader(c,conditionalMetadataReaderLogin));");
+ expect(witness).toContain("readP6T24WitnessCustodyBatch({client:custody.readerClient,scope:custody.scope");
+ const batch=transport.slice(transport.indexOf("export async function readP6T24WitnessCustodyBatch"));
+ expect(batch).toContain("await readP6DayEpochRestrictedReaderClock(client,scope.expectedSessionLogin)");
 });
 
 it("T083 SOURCE local actor cleanup requires successful dependency installation, retains paid admission interlock",()=>{
@@ -253,25 +321,28 @@ it("T119 T24 review socket accepts exact ordered subset or explicit no-review, r
 // Real socket round trip for the new final-task role transport. Wire bodies
 // are synthetic transport fixtures; genuine signatures and restricted source
 // reads are exercised separately by the existing source/PG16 suites.
-it("standalone optional peer exclusion preserves the reviewed task and publishes once through separate roles",async()=>{
+it.each(["prior subset","late subset","all elapsed","foreign task","duplicate task","unknown acknowledgement"])("standalone optional peer exclusion: %s",async mode=>{
  const dir=mkdtempSync(join(tmpdir(),"p7-standalone-")),paths={lane:join(dir,"l.sock"),proof:join(dir,"p.sock"),publisher:join(dir,"w.sock")};
- const permits=[1,2].map(n=>({...permit(n),identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",flightInstanceId:"leg:g5a:"+h("standalone-"+n),
+ const permits=[1,2,3].map(n=>({...permit(n),identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",flightInstanceId:"leg:g5a:"+h("standalone-"+n),
   reviewedStandaloneLaterNoT24:{reviewedProtocolSha256:h("standalone protocol")}} as unknown as P5Stage14SingleFlightPrePermit));
  const proof={schema:"synthetic exact source instruction"},reviewWire={page:{schema:"v39.phase5.conditional-pre-external-review-page.v1" as const,reviewedCodeSha:scope.codeSha,
   manifestSha256:scope.manifestSha256,rightsSha256:scope.rightsSha256,protocolSha256:h("protocol"),externalContentUseReviewSha256:h("content"),
   queryDigestSha256:scope.queryDigestSha256,populationQueryId:"a23e4567-e89b-42d3-a456-426614174000",responseSha256:h("response"),runDayIndex:scope.runDayIndex,
   horizon:"T-6h" as const,sourceGithubRunId:scope.runId,reviews:permits.map(x=>({flightInstanceId:x.flightInstanceId,reviewArtifactBase64:"fixture",reviewArtifactSha256:h(x.flightInstanceId)}))},
   signatureBase64:Buffer.alloc(64,1).toString("base64")};
- const tasks=wires(permits,"proof").map((x,i)=>({permitSha256:x.permitSha256,taskPacketSha256:h("final task "+i),fieldProof:x.wire})),page={reviewWire,tasks:[tasks[1]]},live=[permits[1]];
+ const tasks=wires(permits,"proof").map((x,i)=>({permitSha256:x.permitSha256,taskPacketSha256:h("final task "+i),fieldProof:x.wire}));
+ const live=mode==="prior subset"?[permits[1]]:permits.slice(1),page={reviewWire,tasks:mode==="prior subset"?[tasks[1]]:tasks.slice(1)};
  const signed={bodyBase64:Buffer.alloc(128,2).toString("base64"),signatureBase64:Buffer.alloc(64,1).toString("base64")};
- const reviews={sourceFreezeWire:signed,missingT24Wire:signed},independent=[{taskPacketSha256:tasks[1].taskPacketSha256,reviews}],publications=[{taskPacketSha256:tasks[1].taskPacketSha256,wire:{preWire:signed,independentReviews:reviews}}];
+ const reviews={sourceFreezeWire:signed,missingT24Wire:signed},independent=page.tasks.map(t=>({taskPacketSha256:t.taskPacketSha256,reviews}));
+ const row={taskPacketSha256:tasks[1].taskPacketSha256,wire:{preWire:signed,independentReviews:reviews}};
+ const publications=mode==="all elapsed"?[]:mode==="foreign task"?[{...row,taskPacketSha256:tasks[0].taskPacketSha256}]:mode==="duplicate task"?[row,row]:[row];
  const servers:Awaited<ReturnType<typeof listenP7LocalPreRole>>[]=[],events:string[]=[];
  try{
   for(const role of ["proof","lane","publisher"] as const)servers.push(await listenP7LocalPreRole({path:paths[role],role,scope,maxLifetimeMs:30000,handler:async q=>{
    events.push(q.op);
    if(role==="proof"){expect(q.standalone).toEqual({page});return {wires:[],committedCount:0,standalone:{independent}};}
    if(role==="lane"){expect(q.standalone).toEqual({page,independent});return {wires:[],committedCount:0,standalone:{publications}};}
-   expect(q.standalone).toEqual({publications});return {wires:[],committedCount:1};
+   expect(q.standalone).toEqual({publications});return {wires:[],committedCount:mode==="unknown acknowledgement"?0:publications.length};
   }}));
   const port=openP7LocalPrivatePreHandoff({scope,paths,readStored:async()=>new Map(),readConditionalInstructionProof:async()=>proof});
   const request=makeP7LocalPreRequest(scope,"issue_standalone_independent",live,[],proof,undefined,undefined,{page});
@@ -280,10 +351,14 @@ it("standalone optional peer exclusion preserves the reviewed task and publishes
   const badPage={...page,reviewWire:{...reviewWire,page:{...reviewWire.page,reviews:[reviewWire.page.reviews[0],reviewWire.page.reviews[0]]}}};
   expect(()=>makeP7LocalPreRequest(scope,"issue_standalone_independent",live,[],proof,undefined,undefined,{page:badPage})).toThrow("STANDALONE_TASK_SET");
   expect(()=>makeP7LocalPreRequest(scope,"issue_standalone_pre",live,[],proof,undefined,undefined,{page,independent:[{...independent[0],taskPacketSha256:h("foreign task")}]})).toThrow("STANDALONE_WIRE_SET");
-  expect(await port.publishStandaloneT6PreReviews(live,page)).toEqual({committedCount:1});
-  expect(events).toEqual(["issue_standalone_independent","issue_standalone_pre","publish_standalone_pre"]);
+  const rejected=mode==="foreign task"||mode==="duplicate task"||mode==="unknown acknowledgement";
+  if(rejected)await expect(port.publishStandaloneT6PreReviews(live,page)).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");
+  else expect(await port.publishStandaloneT6PreReviews(live,page)).toEqual({committedCount:publications.length});
+  const delivered=mode!=="all elapsed"&&mode!=="foreign task"&&mode!=="duplicate task";
+  const expectedEvents=["issue_standalone_independent","issue_standalone_pre",...(delivered?["publish_standalone_pre"]:[])];
+  expect(events).toEqual(expectedEvents);
   await expect(port.publishStandaloneT6PreReviews(live,page)).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");
-  expect(events).toHaveLength(3);
+  expect(events).toEqual(expectedEvents);
  }finally{await Promise.all(servers.map(x=>x.close()));rmSync(dir,{recursive:true,force:true});}
 });
 
@@ -302,4 +377,18 @@ it("conditional later diagnostic validates denominator, rejects identifiers and 
  expect(projectP7ConditionalLaterDiagnostics({...d,heldCounts:{...d.heldCounts,missingT24WithoutStandalone:2}},2,0)).toBeNull();
  expect(projectP7ConditionalLaterDiagnostics(d,2,1)).toBeNull();
  expect(projectP7ConditionalLaterDiagnostics(undefined,2,0)).toBeNull();
+});
+
+// UV020 49389078809: synthetic aggregate of two observed hold classes,
+// not a reconstruction of private member clocks or a production yield claim.
+it("UV021 W064/W076: preserve 8 lead holds and 3 absent-without-standalone holds; future 300s diagnostics are observational only",()=>{
+ const d={requestedCount:11,reviewedCount:0,custodyCounts:{LATER_REVIEW_LEAD_MISSED_CENSOR:8,T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED:3},heldCounts:{sourceOrTimingNotEligible:8,outsideReviewWindow:0,sourceOrPolicyExpiry:0,missingT24WithoutStandalone:3,standaloneT24NotYetDue:0,otherWitnessHold:0}};
+ expect(projectP7ConditionalLaterDiagnostics(d,11,0)).toEqual(d);
+ expect(projectP7ConditionalLaterDiagnostics(d,11,1)).toBeNull();
+ // Synthetic comparison only; no inference about actual production cutoffs.
+ const s={currentLeadSeconds:300,screenedCount:8,boundAfterCutoff:0,cutoffAtOrAfterExpiry:0,stalenessExceeded:0,cutoffElapsed:0,leadOnlyHoldCount:2,eligibleAtCurrentLead:6,eligibleAt900:0,eligibleAt600:3,eligibleAt300:6};
+ expect(projectP7ConditionalLaterDiagnostics({...d,sourceTimingScreen:s},11,0)).toEqual({...d,sourceTimingScreen:s});
+ expect(projectP7ConditionalLaterDiagnostics({...d,sourceTimingScreen:{...s,eligibleAtCurrentLead:5,leadOnlyHoldCount:3}},11,0)).toBeNull();
+ expect(projectP7ConditionalLaterDiagnostics({...d,sourceTimingScreen:{...s,currentLeadSeconds:299}},11,0)).toBeNull();
+ expect(projectP7ConditionalLaterDiagnostics({...d,sourceTimingScreen:{...s,currentLeadSeconds:600}},11,0)).toBeNull();
 });

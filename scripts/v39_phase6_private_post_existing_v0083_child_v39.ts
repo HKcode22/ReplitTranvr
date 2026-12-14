@@ -20,7 +20,6 @@ import type {Phase7PrivateOutcomeReviewTransport} from "../server/lib/disruption
 import {openP7LocalPostTransport,openP7LocalConditionalPostTransport} from "../server/lib/disruption/phase7LocalPrivatePostHandoff_v39";
 import {openP7ProtectedConditionalPostConsumer} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {conditionalPostLogicalPath} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
-import {readActualValidPreAndClock} from "./v39_phase5_future_post_github_child_dispatcher_v39";
 const SHA=/^[a-f0-9]{64}$/;
 const hash=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
 const hold=(s:string):never=>{throw Error("HOLD_P6_PRIVATE_POST_CHILD_"+s);};
@@ -234,23 +233,21 @@ async function runP6AuthenticatedOriginal(env:NodeJS.ProcessEnv,ctx:ReturnType<t
  if(preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"){
   if(!conditionalPacket)hold("CONDITIONAL_SIGNED_PACKET_REQUIRED");
   await preservation.waitForDispatch(p);
- }else{
-  if(conditionalPacket)hold("CONDITIONAL_CANNOT_USE_NATIVE_CONSUMER");
-  const actual=await readActualValidPreAndClock(env.V39_P5_SOURCE_DATABASE_URL!,p,bound.sourceDigests),clock=Date.parse(actual.dbClockUtc);
-  if(!Number.isFinite(clock)||clock<Date.parse(bound.route.notBeforeUtc)||clock>=Date.parse(bound.route.hardLatestUtc)||(actual.pre.boundSourceRegistryValidHorizonCount??0)<1)
-   hold("ORIGINAL_SAME_FLIGHT_PRE_OUTSIDE_SIGNED_SOURCE_OR_TIME");
- }
- // Existing child rechecks same bound SOURCE PRE, original V0083 review
- // and irreversible exact budget reservation, one GET and atomic custody.
- return runP5SignedFuturePost(local,raw,packet,bound.route.signedFrozenPath,bound.sourceDigests,phase7Consumer);
+ }else if(conditionalPacket)hold("CONDITIONAL_CANNOT_USE_NATIVE_CONSUMER");
+ // Pass the authenticated native route window into the existing original
+ // worker. Its single actual PRE read occurs after consumer preflight and
+ // immediately before REVIEW/RESERVE. No separate earlier connection/read.
+ const nativeWindow=conditionalPacket?undefined:Object.freeze({notBeforeUtc:bound.route.notBeforeUtc,hardLatestUtc:bound.route.hardLatestUtc});
+ return runP5SignedFuturePost(local,raw,packet,bound.route.signedFrozenPath,bound.sourceDigests,phase7Consumer,nativeWindow);
 }
-/** A commissioned caller supplies the independent wire transport, not a
- * caller-created approval. Owns the three restricted pool lifetimes. */
-export async function runP6PrivatePostWithIndependentTransport(env:NodeJS.ProcessEnv,transport:Phase7PrivateOutcomeReviewTransport){
+/** The exact authenticated packet chooses its preservation tier before
+ * opening that tier's independent transport. A caller-supplied native
+ * transport is still allowed, never a caller-created approval. */
+export async function runP6PrivatePostWithIndependentTransport(env:NodeJS.ProcessEnv,transport?:Phase7PrivateOutcomeReviewTransport){
  const stableEnv=Object.freeze({...env});
  const context=admitP6PrivatePostChildTransport(stableEnv),original=await readP6ExactPrivatePostOriginal(context,!context.dynamic);
  const opened=(original.packet.conditionalPostSourceBinding||original.packet.standaloneT6PostSourceBinding)?
-  openP7ProtectedConditionalPostConsumer(stableEnv,original.packet,openP7LocalConditionalPostTransport(stableEnv)):openPhase7ProtectedPostConsumer(stableEnv,transport);
+  openP7ProtectedConditionalPostConsumer(stableEnv,original.packet,openP7LocalConditionalPostTransport(stableEnv)):openPhase7ProtectedPostConsumer(stableEnv,transport??openP7LocalPostTransport(stableEnv));
  try{return await runP6AuthenticatedOriginal(stableEnv,context,original,opened.consumer);}
  finally{await opened.close();}
 }
@@ -278,8 +275,34 @@ export function p6ConditionalExecutionPhysicalObservability(a:any){
   preMatchScope:"RETAINED_NATIVE_OPERATING_LEG_PRE_ONLY_EXCLUDES_CONDITIONAL_PRE",retainedNativePreHorizonObservations,
   conditionalPreCoverageAssessed:false,fullStudyDenominatorCertified:false};
 }
+/** A partial receipt is not the legacy combined execution receipt. It is
+ * emitted only for an independently read-back conditional target with an
+ * explicit native diagnostic HOLD; no private identity or physical label.
+ * The original workflow must still fail and must never be replayed. */
+export function p6ConditionalPreservedPhysicalHoldReceipt(x:any,env:NodeJS.ProcessEnv){
+ const proof=x?.phase7Preservation,a=x?.outcomeObservability;
+ if(x?.status!=="POST_ORIGINAL_DURABLE_CONDITIONAL_PRESERVED_PHYSICAL_OBSERVABILITY_HOLD_NO_REPLAY"||
+  x.providerOriginalCommitted!==true||x.reservedApiUnits!==2||x.actualPhysicalEventCertified!==false||
+  proof?.independentlyReadBack!==true||proof.sourceMappingPersisted!==false||proof.providerCalls!==0||
+  proof.verifiedGroupCount!==1||proof.conditionalObserved!==1||proof.physicalObserved!==0||
+  typeof proof.observedAtUtc!=="string"||!Number.isFinite(Date.parse(proof.observedAtUtc))||
+  new Date(proof.observedAtUtc).toISOString()!==proof.observedAtUtc||
+  a?.status!=="POST_CAPTURE_COMMITTED_OUTCOME_AUDIT_HOLD_NO_REPLAY"||
+  a.physicalGateOutLabels!==0||a.physicalRunwayLabels!==0||a.providerCalls!==0||
+  env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||env.GITHUB_REF!=="refs/heads/main"||
+  env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_RUN_ATTEMPT!=="1"||
+  !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA??"")||!/^\d{5,25}$/.test(env.GITHUB_RUN_ID??"")||
+  !SHA.test(env.P6_PRIVATE_POST_PACKET_SHA??""))hold("CONDITIONAL_PARTIAL_EXECUTION_READBACK");
+ return {schema:"v39.phase5b.conditional-post-partial-execution-readback.v1",
+  status:"CONDITIONAL_POST_DURABLE_TARGET_VERIFIED_PHYSICAL_AUDIT_HOLD_NO_REPLAY",
+  repository:env.GITHUB_REPOSITORY,headSha:env.GITHUB_SHA,runId:env.GITHUB_RUN_ID,runAttempt:1,
+  observedAtUtc:proof.observedAtUtc,postPacketSha256:env.P6_PRIVATE_POST_PACKET_SHA,
+  providerOriginalCommitted:true,reservedApiUnits:2,independentlyReadBack:true,sourceMappingPersisted:false,
+  verifiedGroupCount:1,conditionalObserved:1,physicalObserved:0,actualPhysicalEventCertified:false,
+  physicalObservabilityStatus:"HOLD",combinedExecutionSuccessful:false};
+}
 if(process.env.P6_PRIVATE_POST_CHILD_ENTRYPOINT==="1"){
- Promise.resolve().then(()=>runP6PrivatePostWithIndependentTransport(process.env,openP7LocalPostTransport(process.env))).then(x=>{
+ Promise.resolve().then(()=>runP6PrivatePostWithIndependentTransport(process.env)).then(x=>{
   const proof=x.phase7Preservation;
   if(x.status==="ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL"&&proof&&"conditionalObserved" in proof){
    if(!process.env.RUNNER_TEMP||proof.conditionalObserved!==1||proof.physicalObserved!==0||!x.providerOriginalCommitted||x.reservedApiUnits!==2)hold("CONDITIONAL_EXECUTION_READBACK");
@@ -289,8 +312,12 @@ if(process.env.P6_PRIVATE_POST_CHILD_ENTRYPOINT==="1"){
     physicalFieldObservability:p6ConditionalExecutionPhysicalObservability(x.outcomeObservability)};
    writeFileSync(join(process.env.RUNNER_TEMP!,"conditional-post-execution.json"),JSON.stringify(artifact)+"\n",{flag:"wx",mode:0o600});
   }
+  if(x.status==="POST_ORIGINAL_DURABLE_CONDITIONAL_PRESERVED_PHYSICAL_OBSERVABILITY_HOLD_NO_REPLAY"){
+   if(!process.env.RUNNER_TEMP)hold("CONDITIONAL_PARTIAL_EXECUTION_RUNNER_TEMP");
+   const artifact=p6ConditionalPreservedPhysicalHoldReceipt(x,process.env);
+   writeFileSync(join(process.env.RUNNER_TEMP!,"conditional-post-partial-execution.json"),JSON.stringify(artifact)+"\n",{flag:"wx",mode:0o600});
+  }
   console.log(JSON.stringify(x));
-  if(x.status!=="ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL")process.exitCode=2;
   if(x.status!=="ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL")process.exitCode=3;
  }).catch(()=>{console.error("HOLD_P6_PRIVATE_POST_CHILD_REDACTED_NO_RETRY");process.exitCode=2;});
 }

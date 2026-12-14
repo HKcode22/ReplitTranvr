@@ -5,9 +5,11 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {mkdtempSync,readFileSync,realpathSync,rmSync,symlinkSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {compileP6ConditionalSchedulePolicy,deriveP6ConditionalPostEnvironment,conditionalPostPolicyCommitment,P6_CONDITIONAL_POST_REVIEW_PATH} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
+import {compileP6ConditionalSchedulePolicy,deriveP6ConditionalPostEnvironment,prepareP6OptionalWitnessedPostEnvironment,conditionalPostPolicyCommitment,P6_CONDITIONAL_POST_REVIEW_PATH} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
 import {hashPhase7DurableCandidate as hash} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {readP6ConditionalSchedulePolicyFromEnv} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
+import {openP6AutomaticConditionalParentAuthority,readP6AutomaticConditionalParentDisposition,p6AutomaticConditionalParentAllows} from "../server/lib/disruption/phase6ReviewedConditionalParentAuthority_v39";
+import {classifyP6StoredPostParentPacketTier,chooseP6PostRoutes} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
 import {conditionalPhysicalPostRequestSha} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {readP7RestrictedSourceClock,waitP7RestrictedSourceClockUntil} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
 import {readP5SignedConditionalServiceReview} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
@@ -144,12 +146,17 @@ describe("exact protected prospective conditional compiler",()=>{
    P6_PHASE7_PRE_REFERENCE_LINK_POLICY_BASE64:b64({synthetic:true}),P6_PHASE7_PRE_REFERENCE_LINK_POLICY_SHA256:sha("link"),
    P6_CONDITIONAL_LATER_METADATA_READ_ENABLED:"1"};
   const projected=projectP7LocalRoleEnvironment(lane,"lane");
-  expect(projected.P6_CONDITIONAL_POST_POLICY_SHA256).toBe(c.policySha256);
-  expect(projected.P6_CONDITIONAL_POST_POLICY_BASE64).toBe(c.policyBytes.toString("base64"));
+  expect(projected.P6_CONDITIONAL_POST_POLICY_SHA256).toBeUndefined();
+  expect(projected.P6_CONDITIONAL_POST_POLICY_BASE64).toBeUndefined();
   expect(projected.P6_PHASE7_POST_SCOPED_DATABASE_URL).toBeUndefined();
   expect(projected.P6_PRIVATE_PUBLISHER_DATABASE_URL).toBeUndefined();
-  expect(()=>projectP7LocalRoleEnvironment({...lane,P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:sha("wrong")},"lane")).toThrow("EXACT_ACTIVATION_COMMITMENT");
-  expect(()=>projectP7LocalRoleEnvironment(change(lane,"P6_NONPAID_DAILY_POLICY",{nativeLaterReview:{}}),"lane")).toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
+  // The optional lane request must derive the same independently reviewed
+  // paired policy from the restricted projection before issuing its receipt.
+  const paired=deriveP6ConditionalPostEnvironment(projected,true);
+  expect(paired.P6_CONDITIONAL_POST_POLICY_SHA256).toBe(c.policySha256);
+  expect(paired.P6_CONDITIONAL_POST_POLICY_BASE64).toBe(c.policyBytes.toString("base64"));
+  expect(()=>deriveP6ConditionalPostEnvironment(projectP7LocalRoleEnvironment({...lane,P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:sha("wrong")},"lane"),true)).toThrow("EXACT_ACTIVATION_COMMITMENT");
+  expect(()=>deriveP6ConditionalPostEnvironment(projectP7LocalRoleEnvironment(change(lane,"P6_NONPAID_DAILY_POLICY",{nativeLaterReview:{}}),"lane"),true)).toThrow("PROSPECTIVE_CONDITIONAL_PRE_POLICY");
   const resources=openP6ConditionalPostReadResources(active);
   try{expect(resources.compiled.witnessedT24CustodyApproved).toBe(false);
    const privateUrl=new URL(resources.privateReader.options.connectionString!);
@@ -226,6 +233,41 @@ describe("exact protected prospective conditional compiler",()=>{
  });
  it.each([{physicalGateOutApproved:true},{assessment:"REVISED_T_PLUS_2H"},{maximumApiUnitsPerRequest:4},{automaticPostParentApproved:true},{firstRunDayIndex:4},{prearmLeadSeconds:1200},{dispatchLeadSeconds:3600}])("does not accept a new scientific/budget scope %j",patch=>{
   const f=fixture();expect(()=>compileP6ConditionalSchedulePolicy(f.env,Buffer.from(JSON.stringify({...f.scope,...patch})))).toThrow("REVIEWED_SCOPE");
+ });
+ it("W069: same existing commitment admits only a prospective explicitly reviewed automatic tier",()=>{
+  const f=fixture(),legacy=compileP6ConditionalSchedulePolicy(f.env);
+  const old={...f.env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:legacy.policyCommitmentSha256};
+  expect(openP6AutomaticConditionalParentAuthority(old,Buffer.from(JSON.stringify(f.scope)))).toBeUndefined();
+  const scope={firstEligibleRunDayIndex:20,effectiveUtc:"2035-12-01T00:00:00.000Z",validUntilUtc:"2035-12-10T00:00:00.000Z",
+   approvedTiers:["WITNESSED_CONDITIONAL"],independentDispatchReviewSha256:sha("synthetic reviewed successor")};
+  const reviewed=Buffer.from(JSON.stringify({...f.scope,automaticPostParentApproved:true,automaticPostParentScope:scope}));
+  const c=compileP6ConditionalSchedulePolicy(f.env,reviewed),env={...old,P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:c.policyCommitmentSha256};
+  expect(c.policySha256).not.toBe(legacy.policySha256);
+  expect(()=>openP6AutomaticConditionalParentAuthority(old,reviewed)).toThrow("CONDITIONAL_AUTOMATIC_COMMITMENT");
+  // A valid separately reviewed optional scope with a stale activation pin
+  // cannot block native peers or authorize conditional peers.
+  const isolated=readP6AutomaticConditionalParentDisposition(old,reviewed);
+  expect(isolated).toEqual({authority:undefined,conditionalAutomaticScopeHold:true});
+  expect(readP6AutomaticConditionalParentDisposition(env,reviewed).conditionalAutomaticScopeHold).toBe(false);
+  expect(()=>readP6AutomaticConditionalParentDisposition({...env,V39_P5_RIGHTS_SHA256:sha("drift")},reviewed)).toThrow();
+  const a=openP6AutomaticConditionalParentAuthority(env,reviewed),clock="2035-12-01T01:00:00.000Z";
+  const route={lane:"POST",runDayIndex:20,shardIndex:1,notBeforeUtc:clock,hardLatestUtc:"2035-12-01T01:10:00.000Z",signedFrozenSha256:sha("exact route")};
+  const packet={schema:"v39.phase5.github-future-post-reviewed-release.v1",conditionalPostSourceBinding:{}};
+  expect(p6AutomaticConditionalParentAllows(a,"WITNESSED_CONDITIONAL",route,clock)).toBe(true);
+  expect(p6AutomaticConditionalParentAllows({...a},"WITNESSED_CONDITIONAL",route,clock)).toBe(false);
+  expect(p6AutomaticConditionalParentAllows(a,"STANDALONE_T6",route,clock)).toBe(false);
+  expect(classifyP6StoredPostParentPacketTier(packet,a,{...route,runDayIndex:19},clock)).toBe("CONDITIONAL_MANUAL_ONLY");
+  expect(classifyP6StoredPostParentPacketTier(packet,a,{...route,notBeforeUtc:"2035-11-30T23:59:00.000Z"},clock)).toBe("CONDITIONAL_MANUAL_ONLY");
+  const r={...route,automaticParentTier:classifyP6StoredPostParentPacketTier(packet,a,route,clock)};
+  expect(r.automaticParentTier).toBe("WITNESSED_CONDITIONAL");
+  const native={...route,automaticParentTier:"NATIVE",shardIndex:2,signedFrozenSha256:sha("native peer")};
+  const manual={...route,automaticParentTier:classifyP6StoredPostParentPacketTier(packet,isolated.authority,route,clock)};
+  expect(manual.automaticParentTier).toBe("CONDITIONAL_MANUAL_ONLY");
+  expect(chooseP6PostRoutes([native,manual],{total_count:0,workflow_runs:[]},clock,isolated.authority).pending).toEqual([native]);
+  expect(chooseP6PostRoutes([r],{total_count:0,workflow_runs:[]},clock,a).pending).toEqual([r]);
+  expect(()=>chooseP6PostRoutes([r],{total_count:0,workflow_runs:[]},clock)).toThrow("DRIFTED");
+  expect(chooseP6PostRoutes([r],{total_count:1,workflow_runs:[{display_title:"P5 POST "+r.signedFrozenSha256,status:"completed"}]},clock,a).pending).toEqual([]);
+  expect(()=>compileP6ConditionalSchedulePolicy(f.env,Buffer.from(JSON.stringify({...f.scope,automaticPostParentApproved:true,automaticPostParentScope:{...scope,approvedTiers:["STANDALONE_T6"]}})))).toThrow("STANDALONE_AUTOMATIC_SCOPE");
  });
  it("fixed-target wrapper preserves inactive native behavior and refuses arbitrary scripts/arguments",()=>{
   const e={fixture:"native no conditional policy"};expect(prepareP6ConditionalPostRuntime(e,["reviewer","start","reviewer"]).env).toBe(e);
@@ -995,4 +1037,41 @@ it("F007/F011/F048 resolver admission preserves only finite nonsecret failure ca
   expect(conditionalCommissionFailure("RESOLVER_ADMISSION",Error(message))).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESOLVER_ADMISSION_"+reason);
  for(const value of [Error("postgresql://secret@host/db"),Error("HOLD_P6_STORED_SOURCE_TRUST_SECRET_VALUE"),{message:"HOLD_P7_SIGNED_POST_REVIEW_PROTECTED_POLICY"}])
   expect(conditionalCommissionFailure("RESOLVER_ADMISSION",value)).toBe("HOLD_P6_CONDITIONAL_POST_COMMISSION_RESOLVER_ADMISSION_REDACTED");
+});
+
+it("W073/S005: optional witnessed POST compilation is independently scoped, strict on success and explicitly unavailable on refusal",()=>{
+ const f=fixture(),c=compileP6ConditionalSchedulePolicy(f.env),active={...f.env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:c.policyCommitmentSha256};
+ const ready=prepareP6OptionalWitnessedPostEnvironment(active);
+ expect(ready.status).toBe("READY");
+ if(ready.status!=="READY")throw Error("expected exact compiled policy");
+ expect(readP6ConditionalSchedulePolicyFromEnv(ready.env).policySha256).toBe(c.policySha256);
+ expect(prepareP6OptionalWitnessedPostEnvironment({...active,P6_NATIVE_POST_POLICY_BASE64:""})).toEqual({status:"UNAVAILABLE",reason:"OPTIONAL_POST_CONFIGURATION_MISSING"});
+ expect(prepareP6OptionalWitnessedPostEnvironment({...active,P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:sha("wrong commitment")})).toEqual({status:"UNAVAILABLE",reason:"HOLD_P6_CONDITIONAL_POST_COMMISSION_EXACT_ACTIVATION_COMMITMENT"});
+ expect(prepareP6OptionalWitnessedPostEnvironment({...active,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0"})).toEqual({status:"UNAVAILABLE",reason:"OPTIONAL_RECEIPTS_DISABLED"});
+ expect(()=>prepareP6OptionalWitnessedPostEnvironment({...active,P6_PHASE7_PRE_POLICY_BASE64:""})).toThrow("HOLD_P7_PROTECTED_PRE_RESOLVER_MISSING_POLICY");
+ expect(active).not.toHaveProperty("P6_CONDITIONAL_POST_POLICY_SHA256");
+});
+
+
+it("W073/H073 S005: malformed optional POST JSON or key cannot veto admitted base PRE, but strict POST still refuses",()=>{
+ const f=fixture(),c=compileP6ConditionalSchedulePolicy(f.env),active={...f.env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:c.policyCommitmentSha256};
+ const malformed=Buffer.from('{"bad":'+ " ".repeat(120));
+ const invalidObject=Buffer.from(" ".repeat(120)+"null");
+ for(const stem of ["P6_PHASE7_POST_PRESERVATION_POLICY","P6_NATIVE_POST_POLICY"]){
+  for(const bytes of [malformed,invalidObject]){
+   const bad={...active,[stem+"_BASE64"]:bytes.toString("base64"),[stem+"_SHA256"]:sha(bytes)};
+   expect(prepareP6OptionalWitnessedPostEnvironment(bad)).toEqual({status:"UNAVAILABLE",reason:"HOLD_P6_CONDITIONAL_POST_COMMISSION_PROTECTED_BASE_POLICY"});
+   expect(()=>deriveP6ConditionalPostEnvironment(bad)).toThrow("PROTECTED_BASE_POLICY");
+   expect(bad).not.toHaveProperty("P6_CONDITIONAL_POST_POLICY_BASE64");
+  }
+ }
+ const broken=Buffer.from("not an Ed25519 public key").toString("base64");
+ const badKey={...active,P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64:broken};
+ expect(prepareP6OptionalWitnessedPostEnvironment(badKey)).toEqual({status:"UNAVAILABLE",reason:"HOLD_P6_CONDITIONAL_POST_COMMISSION_PUBLIC_KEY"});
+ expect(()=>deriveP6ConditionalPostEnvironment(badKey)).toThrow("PUBLIC_KEY");
+ // An actual shared PRE policy/authority fault is not optional absence.
+ const badDaily={...active,P6_NONPAID_DAILY_POLICY_BASE64:malformed.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:sha(malformed)};
+ expect(()=>prepareP6OptionalWitnessedPostEnvironment(badDaily)).toThrow("HOLD_P6_CONDITIONAL_SHARED_PRE_DAILY_POLICY");
+ expect(()=>prepareP6OptionalWitnessedPostEnvironment({...active,P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:broken})).toThrow("HOLD_P6_CONDITIONAL_SHARED_PRE_PUBLIC_KEY");
+ expect(prepareP6OptionalWitnessedPostEnvironment(active).status).toBe("READY");
 });

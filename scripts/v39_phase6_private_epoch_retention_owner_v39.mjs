@@ -11,7 +11,7 @@ import {execFileSync} from "node:child_process";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {verifyP6AdvanceEpochRetirementMetadata} from "../server/lib/disruption/phase6DayEpochSignedIndexOnce_v39.mjs";
-import {retireLockedClosedIndexEpoch,readClosedIndexRetirementReceipt} from "./v39_phase6_closed_epoch_retirement_v39.mjs";
+import {retireLockedClosedIndexEpoch,readClosedIndexRetirementReceipt,readLockedP6OutcomeRetirementInventory,readLockedP6SourceTerminalInventory} from "./v39_phase6_closed_epoch_retirement_v39.mjs";
 const P="phase6_private.frozen_native_packet_v39",I="phase6_private.signed_run_day_index_revision_v39",C="phase6_private.signed_run_day_epoch_claim_v39";
 export const APPROVAL="DELETE_EXACT_REVIEWED_EXPIRED_PRIVATE_PACKETS_AND_CLOSE_EXPIRED_HEAD_INDEX_CHAINS_NO_PROVIDER";
 const hold=s=>{throw Error("HOLD_P6_PRIVATE_EXPIRY_"+s);};
@@ -73,7 +73,8 @@ async function readLockedPrivatePacketDependencies(c,review,observedAt){
 // elapsed time or absent original binding cannot prove terminal HTTP outcome.
 // Study OUTCOME reservation counts remain unattributed, not unsettled counts.
 // This path is not scheduled, does not authorize deletion, and must not be
-// commissioned during live collection merely to obtain a report.
+// invoked merely for a routine live-collection report; the closed-day
+// review is a bounded owner operation for an actual retention deadline.
 async function readLockedConsumerDependencies(c,review){
  await c.query("LOCK TABLE clean.phase5_fids_allowed_query_v39, clean.phase5_fids_original_binding_v39, "+
   "clean.phase5_fids_physical_attempt_v39, clean.phase5_cd_pre_task_v39, "+
@@ -123,6 +124,8 @@ async function closedEpochUnderExpiryFence(c,args,apply=false){
  if(activeExpiryClients.has(c))hold("ADVANCE_REVIEW_SESSION_BUSY");
  const review=args?.retirementWire?.review,pins=args?.retirementPins,revisions=args?.revisions;
  if((args?.includeConsumerCensus!==undefined&&typeof args.includeConsumerCensus!=="boolean")||
+    (args?.includeOutcomeAttributionInventory!==undefined&&typeof args.includeOutcomeAttributionInventory!=="boolean")||
+    (args?.includeOutcomeAttributionInventory===true&&(apply||args?.includeConsumerCensus!==true))||
     pins?.independentProspectiveRetirementReviewApproved!==true||
     !Number.isInteger(review?.runDayIndex)||review.runDayIndex<1||review.runDayIndex>31||
     review.runDayIndex!==pins.expectedRunDayIndex||
@@ -162,6 +165,10 @@ async function closedEpochUnderExpiryFence(c,args,apply=false){
    retirementPins:pins,observedDbClockUtc});
   const privatePacketCensus=await readLockedPrivatePacketDependencies(c,review,observedDbClockUtc);
   const databaseConsumerCensus=args.includeConsumerCensus===true?await readLockedConsumerDependencies(c,review):null;
+  const outcomeAttributionInventory=args.includeOutcomeAttributionInventory===true?
+   await readLockedP6OutcomeRetirementInventory(c,review,databaseConsumerCensus):undefined;
+  const sourceTerminalInventory=args.includeOutcomeAttributionInventory===true&&databaseConsumerCensus.targetSourceUnboundReservations>0?
+   await readLockedP6SourceTerminalInventory(c,review,databaseConsumerCensus):undefined;
   // A late verification cannot become an on-time retirement authorization.
   const end=date(exactlyOne(await c.query("SELECT clock_timestamp() now"),"ADVANCE_CLOCK").now);
   if(end<observedDbClockUtc||end>=result.physicalNotAfterUtc)hold("ADVANCE_FINAL_CLOCK");
@@ -173,11 +180,14 @@ async function closedEpochUnderExpiryFence(c,args,apply=false){
    observedDbClockUtc:end,remainingPhysicalMarginSeconds:Math.floor(remainingMs/1000),cleanupMarginMissedAtObservation:marginMissed,
    lockedExactMetadataReadVerified:true,privatePacketCensus,
    privatePacketCensusAtUtc:observedDbClockUtc,databaseConsumerCensus,
+   ...(outcomeAttributionInventory===undefined?{}:{outcomeAttributionInventory,independentOutcomeDayAttributionStillRequired:true}),
+   ...(sourceTerminalInventory===undefined?{}:{sourceTerminalInventory,independentSourceTerminalEvidenceStillRequired:true}),
    actualLockedDependencyClosureVerifiedHere:false,
    physicalDeletionAuthorizedHere:false,claimPreserved:true,databaseWrites:0,providerCalls:0};
   if(apply){
    // Reuse this exact locked transaction; a prior rolled-back review
-   // cannot authorize mutation. No CLI or scheduled caller enables it.
+   // cannot authorize mutation. Only the exact signed closed-apply owner
+   // mode can request this mutation; it is not a scheduled provider path.
    pending=await retireLockedClosedIndexEpoch(c,args,result);
    begun=false;
    try{await c.query("COMMIT");pending={...pending,commitAcknowledged:true};}
@@ -314,11 +324,25 @@ function loadP6ClosedEpochOwnerBundle(e,mode){
   return parseP6ClosedEpochOwnerBundle(bytes,e.P6_PRIVATE_ADVANCE_REVIEW_BUNDLE_SHA256,mode);
  }finally{if(fd!==undefined)closeSync(fd);}
 }
-async function main(){
- const e=process.env,mode=process.argv[2]??"inventory",closed=closedModes.has(mode);
- if(process.argv.length>3||(!["inventory","apply"].includes(mode)&&!closed)||e.GITHUB_ACTIONS==="true"||!e.DATABASE_URL||
-    e.ADB_AUTO_COLLECT!=="0"||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.V39_PHASE6_OWNER_APPROVED!=="0"||
+// The ordinary broad expiry modes retain the existing local STOP-only
+// admission. The separately signed exact closed-day modes already use
+// nonblocking database fences, target-day dependency closure, exact main
+// and endpoint pins, and independent commit readback. Their local process
+// flags are not evidence that the target day's consumers are terminal;
+// requiring unrelated SOURCE/POST to be stopped adds no such evidence.
+// No change to actual production authorization, deletion STOP, clocks,
+// owner identity or the signed closure required before any deletion.
+export function admitP6PrivateExpiryOwnerMode(e,mode,argCount){
+ const closed=closedModes.has(mode);
+ if(!Number.isInteger(argCount)||argCount<2||argCount>3||
+    (!["inventory","apply"].includes(mode)&&!closed)||e.GITHUB_ACTIONS==="true"||!e.DATABASE_URL||
+    (!closed&&(e.ADB_AUTO_COLLECT!=="0"||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.V39_PHASE6_OWNER_APPROVED!=="0"))||
     e.AERODATABOX_API_KEY||e.RAPIDAPI_KEY||e.AERODATABOX_WEBHOOK_SECRET||e.NODE_TLS_REJECT_UNAUTHORIZED==="0")hold("STOP_OWNER_ONLY");
+ return {closed};
+}
+async function main(){
+ const e=process.env,mode=process.argv[2]??"inventory";
+ const {closed}=admitP6PrivateExpiryOwnerMode(e,mode,process.argv.length);
  const u=new URL(e.DATABASE_URL);
  if(!["postgres:","postgresql:"].includes(u.protocol)||decodeURIComponent(u.username)!=="neondb_owner"||u.pathname!=="/neondb"||
     !u.password||!u.hostname.endsWith(".neon.tech")||!["require","verify-full"].includes(u.searchParams.get("sslmode")??""))hold("EXISTING_NEON_OWNER_URL_REQUIRED");
@@ -351,12 +375,12 @@ async function main(){
   if(closed){
    if(mode==="closed-review"){
     assertMain();
-    console.log(JSON.stringify(await reviewP6ClosedEpochMetadataUnderExpiryFence(c,{...args,includeConsumerCensus:true})));
+    console.log(JSON.stringify(await reviewP6ClosedEpochMetadataUnderExpiryFence(c,{...args,includeConsumerCensus:true,includeOutcomeAttributionInventory:true})));
     return;
    }
    // Open the separate owner reader before mutation. Existing transaction
    // rechecks STOP, signed plan, exact locked inventory, final independent
-   // closure, actual clocks and disabled authorization before DELETE.
+   // closure, actual clocks and exact unchanged singleton authorization before DELETE.
    reader=new pg.Client({connectionString,connectionTimeoutMillis:8000,query_timeout:40000,application_name:"p6_private_expiry_owner_readback"});
    await reader.connect();assertMain();
    const result=await applyP6ClosedEpochRetirementUnderExpiryFence(c,reader,args);

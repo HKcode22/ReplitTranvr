@@ -151,6 +151,48 @@ describe.skipIf(process.env.P5_V0094_PRIVATE_DISPOSABLE_PG_TESTS!=="1")("actual 
   expect(JSON.stringify(x.redactedSummary)).not.toContain("ci-native:flight");
   expect(x.observedDbClockUtc.endsWith("Z")).toBe(true);
  });
+ it("F026/F015 W064/W067: final PG clock, retention predicates and exact cleanup",async()=>{
+  const calls:string[]=[];
+  let completed:Date|undefined;
+  const tracked={async query(sql:string,args?:unknown[]){
+   calls.push(sql);
+   const r=await reader.query(sql,args);
+   if(sql==="SELECT clock_timestamp() AS db_now")completed=r.rows[0].db_now;
+   return r;
+  }};
+  const x=await hydrateP5PrivateLaterPreFromPg16ReadOnly(tracked,pins);
+  expect(x.observedDbClockUtc).toBe(completed!.toISOString());
+  expect(calls.filter(sql=>sql.includes("payload_bytes")&&sql.includes("retention_not_after_utc>statement_timestamp()"))).toHaveLength(2);
+  expect(calls.filter(sql=>sql==="ROLLBACK")).toHaveLength(1);
+  for(const mode of ["regressed-clock","missing-clock","expiry-crossed","begin-ack","rollback-ack","read-and-cleanup"] as const){
+   const seen:string[]=[];
+   const fault={async query(sql:string,args?:unknown[]){
+    seen.push(sql);
+    // Actual disposable transaction still begins/ends; emulate lost
+    // acknowledgements after PG has acted, not another production query.
+    if(sql==="ROLLBACK"){
+     const r=await reader.query(sql,args);
+     if(mode==="rollback-ack"||mode==="read-and-cleanup")throw Error("synthetic lost rollback ACK");
+     return r;
+    }
+    if(mode==="read-and-cleanup"&&sql.includes("payload_bytes"))throw Error("synthetic read fault");
+    const r=await reader.query(sql,args);
+    if(mode==="begin-ack"&&sql.startsWith("BEGIN TRANSACTION"))throw Error("synthetic lost begin ACK");
+    if(sql==="SELECT clock_timestamp() AS db_now"){
+     if(mode==="regressed-clock")return {rowCount:1,rows:[{db_now:new Date("2000-01-01T00:00:00Z")}]};
+     if(mode==="missing-clock")return {rowCount:1,rows:[{db_now:null}]};
+     if(mode==="expiry-crossed")return {rowCount:1,rows:[{db_now:new Date("2027-05-01T00:00:00Z")}]};
+    }
+    return r;
+   }};
+   await expect(hydrateP5PrivateLaterPreFromPg16ReadOnly(fault,pins)).rejects.toThrow(
+    mode==="regressed-clock"||mode==="missing-clock"?"INVALID_AUTHENTIC_DB_CLOCK":
+    mode==="expiry-crossed"?"LAWFUL_PROVIDER_RETENTION_EXPIRED_HOLD":
+    mode==="begin-ack"?"PRIVATE_SQL_READ_UNKNOWN_OR_WITHOUT_COMMIT_PROOF":"READONLY_ROLLBACK_UNACKNOWLEDGED");
+   expect(seen.filter(sql=>sql==="ROLLBACK")).toHaveLength(1);
+   if(mode==="begin-ack")expect(seen).toHaveLength(2);
+  }
+ });
  it("rejects a DB owner despite same access, and all reader writes",async()=>{
   await expect(hydrateP5PrivateLaterPreFromPg16ReadOnly(owner,pins))
    .rejects.toThrow("PG16_ROLE_IDENTITY_READONLY_PRIVILEGE_MATRIX_INVALID");

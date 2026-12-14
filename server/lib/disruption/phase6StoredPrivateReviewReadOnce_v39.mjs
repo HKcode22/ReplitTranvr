@@ -163,3 +163,42 @@ export async function readP6StoredPrivateReviewOnce({client,trust,selector,scope
   fail("RESTRICTED_READ_OR_SIGNATURE_HOLD_REDACTED");
  }
 }
+
+/** Shared planning read for POST producer and dispatcher. One bounded fresh
+ * read after a classified append/retirement race; no retry of writes, no
+ * alternate signer, and no classification of corrupt or unknown reads as idle.
+ * The supplied hydration callback remains responsible for actual independent
+ * signature, ACL, byte and semantic validation. Returns null only for the
+ * exact current-day absence disposition; callers retain their own claim proof.
+ */
+export async function readP6CurrentDayWithHydration(client,trust,runDayIndex,{
+ readReview=readP6StoredPrivateReviewOnce,hydrate
+}={}){
+ if(typeof hydrate!=="function")fail("CURRENT_DAY_HYDRATION_REQUIRED");
+ const scope={privateStoredReviewReadOnlyApproved:true,existingPaidDispatchApproved:false};
+ const current=async()=>{
+  try{return await readReview({client,trust,scope,selector:{kind:"CURRENT_DAY",runDayIndex}});}
+  catch(e){
+   if(e?.message!=="HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED")throw e;
+   return null;
+  }
+ };
+ const full=signed=>hydrate({client,pins:signed.pins,wire:signed.wire,publicKeyPem:signed.publicKeyPem,
+  scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
+ let signed=await current();
+ if(!signed)return null;
+ let hydrated;
+ try{hydrated=await full(signed);}
+ catch(e){
+  if(!["HOLD_P6_DAY_EPOCH_FULL_REGISTRY_STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING",
+    "HOLD_P6_DAY_EPOCH_INDEX_CURRENT_OR_PRIOR_DAY_INDEX_UNAVAILABLE"].includes(e?.message))throw e;
+  const next=await current();
+  if(!next)return null;
+  if(next.wire?.review?.runDayIndex!==runDayIndex||
+     !Number.isSafeInteger(next.wire?.review?.indexRevision)||
+     next.wire.review.indexRevision<=signed.wire?.review?.indexRevision)throw e;
+  signed=next;
+  hydrated=await full(signed);
+ }
+ return {signed,hydrated};
+}

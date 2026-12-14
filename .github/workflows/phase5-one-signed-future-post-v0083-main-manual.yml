@@ -421,6 +421,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+      # Separate partial evidence, never the combined success receipt.
+      - name: Upload independently verified conditional target with physical audit HOLD
+        if: ${{ failure() && inputs.private_transport == 'stored-current' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: conditional-post-partial-execution
+          path: ${{ runner.temp }}/conditional-post-partial-execution.json
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: Stop independent POST role processes (no replay)
         if: ${{ always() && (inputs.private_transport == 'stored' || inputs.private_transport == 'stored-current') }}
         env:

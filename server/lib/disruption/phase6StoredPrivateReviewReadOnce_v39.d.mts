@@ -11,3 +11,7 @@ export function readP6StoredDayEpochClaimOnce(input:{
  client:{query:(sql:string,values?:any[])=>Promise<any>};trust:Record<string,unknown>;runDayIndex:number;
  scope:{privateStoredReviewReadOnlyApproved:boolean;existingPaidDispatchApproved:boolean}
 }):Promise<boolean>;
+
+export function readP6CurrentDayWithHydration<T>(client:any,trust:any,runDayIndex:number,options:{
+ readReview?:typeof readP6StoredPrivateReviewOnce;hydrate:(input:any)=>Promise<T>
+}):Promise<{signed:Awaited<ReturnType<typeof readP6StoredPrivateReviewOnce>>;hydrated:T}|null>;

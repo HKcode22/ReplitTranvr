@@ -14,14 +14,14 @@ import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 import {Pool} from "pg";
 import {readP6CommittedPostOutcomeObservability} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
-import {requirePhase7PostConsumer,consumeCommittedPhase7Post,type Phase7AnyPostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
+import {requirePhase7PostConsumer,settleCommittedPhase7PostByTier,type Phase7AnyPostConsumer} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import type {P6ConditionalPostSourceBinding,P6StandaloneT6PostSourceBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {makeP5Stage28DedicatedRolePool} from
  "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39";
 import {makeP5V0083RestDedicatedRolePool} from
  "../server/lib/disruption/phase5V0083RestDedicatedRolePool_v39";
 import {
- auditP5FuturePostActualPriorPre,prepareP5FuturePostV0083ReviewedCall,
+ readP5FuturePostActualPriorPreAndClock,prepareP5FuturePostV0083ReviewedCall,
  reserveP5FuturePostV0083OnePhysicalGet,
  captureP5ReservedFuturePostOriginal,
  verifyP5FuturePostReviewedFrame,
@@ -119,12 +119,23 @@ export function admitP5SignedFuturePostGitHub(
 }
 export async function runP5SignedFuturePost(
  env:NodeJS.ProcessEnv,bytes:Buffer,packet:P5SignedFuturePostPacket,
- file:string,boundSourceQueryDigests?:readonly string[],phase7Consumer?:Phase7AnyPostConsumer
+ file:string,boundSourceQueryDigests?:readonly string[],phase7Consumer?:Phase7AnyPostConsumer,
+ storedNativeWindow?:Readonly<{notBeforeUtc:string;hardLatestUtc:string}>
 ){
  const p=admitP5SignedFuturePostGitHub(env,bytes,packet,file);
  const preservation=requirePhase7PostConsumer(env,phase7Consumer);
  const conditionalBinding=packet.conditionalPostSourceBinding!==undefined,standaloneBinding=packet.standaloneT6PostSourceBinding!==undefined;
  if(conditionalBinding&&standaloneBinding||(conditionalBinding||standaloneBinding)!==(preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"))hold("SIGNED_CONDITIONAL_CONSUMER_TIER");
+ // Stored native callers supply the authenticated routing window. Preserve
+ // the existing routing prearm, and keep the actual physical reservation
+ // window independently enforced by V0083. Never substitute one for the other.
+ if(storedNativeWindow!==undefined){
+  const n=Date.parse(storedNativeWindow.notBeforeUtc),end=Date.parse(storedNativeWindow.hardLatestUtc);
+  if(conditionalBinding||standaloneBinding||!boundSourceQueryDigests?.length||
+    !Number.isFinite(n)||!Number.isFinite(end)||
+    end!==Date.parse(p.postDispatchHardLatestUtc)||n>=end)
+   hold("STORED_NATIVE_POST_WINDOW_DRIFT");
+ }
  // Verify independent consumer scope and commissioning before any paid reservation.
  await preservation.preflight(p);
  const reservePool=new Pool({
@@ -160,7 +171,16 @@ export async function runP5SignedFuturePost(
  try{
   // All PRE checks use actual same-flight SOURCE-role PostgreSQL records.
   // No source body, flight record or protected TEST outcomes are printed.
-  const pre=preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"?await preservation.readActualPre(p):await auditP5FuturePostActualPriorPre(source,p,boundSourceQueryDigests);
+  const pre=preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"?await preservation.readActualPre(p):
+   await (async()=>{
+    const actual=await readP5FuturePostActualPriorPreAndClock(source,p,boundSourceQueryDigests);
+    if(storedNativeWindow){
+     const clock=Date.parse(actual.dbClockUtc);
+     if(!Number.isFinite(clock)||clock<Date.parse(storedNativeWindow.notBeforeUtc)||clock>=Date.parse(storedNativeWindow.hardLatestUtc)||
+        (actual.pre.boundSourceRegistryValidHorizonCount??0)<1)hold("ORIGINAL_SAME_FLIGHT_PRE_OUTSIDE_SIGNED_SOURCE_OR_TIME");
+    }
+    return actual.pre;
+   })();
   // Independent REST-review role stages exactly this signed GitHub run ID;
   // the source paid reservation comes only from a separate REST role.
   await prepareP5FuturePostV0083ReviewedCall(reviewer,p);
@@ -182,14 +202,12 @@ export async function runP5SignedFuturePost(
   // an invitation to spend again. Log aggregates (or a redacted HOLD) only.
   const committedScope={packet:p,populationQueryId:result.populationQueryId,responseSha256:result.responseHash,
    normalizedMembers:result.persistedPopulationRows,reservationSha256:attempt.reservationSha256};
-  const audited=await readP6CommittedPostOutcomeObservability(source,committedScope)
-   .then(async a=>({outcomeObservability:{...a},preservation:preservation.outcomeTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"?
-    await preservation.preserveConditionalCommitted(committedScope):await consumeCommittedPhase7Post(preservation,committedScope,a)}))
-   .catch(()=>({outcomeObservability:{status:"POST_CAPTURE_COMMITTED_OUTCOME_AUDIT_OR_PRESERVATION_HOLD_NO_REPLAY",
-    physicalGateOutLabels:0,physicalRunwayLabels:0,providerCalls:0},preservation:null}));
+  const audited=await settleCommittedPhase7PostByTier(preservation,committedScope,
+   ()=>readP6CommittedPostOutcomeObservability(source,committedScope));
   return{
    schema:"v39.phase5.github-one-future-post-result.v1" as const,
-   status:audited.preservation?"ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL" as const:
+   status:audited.preservation?(audited.fullObservabilityVerified?"ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL" as const:
+    "POST_ORIGINAL_DURABLE_CONDITIONAL_PRESERVED_PHYSICAL_OBSERVABILITY_HOLD_NO_REPLAY" as const):
     "POST_ORIGINAL_DURABLE_PHASE7_PRESERVATION_HOLD_NO_REPLAY" as const,
    manifestSha256:p.manifestSha256,requestSha256:p.requestSha256,
    flightPreReferenceCount:pre.observedValidHorizonCount,
@@ -197,6 +215,7 @@ export async function runP5SignedFuturePost(
    reservedApiUnits:2,providerOriginalCommitted:true,
    normalizedPopulationRows:result.persistedPopulationRows,
    outcomeObservability:audited.outcomeObservability,phase7Preservation:audited.preservation,
+   ...(audited.partialPreservation?{phase7PartialPreservation:audited.partialPreservation}:{}),
    actualPhysicalEventCertified:false,phase6DataCollectionComplete:false
   };
  }finally{

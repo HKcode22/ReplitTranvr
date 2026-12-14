@@ -5,7 +5,7 @@
  */
 import {createHash,createPublicKey,sign} from "node:crypto";
 import {readP6ActualNativePostPreCandidatePage,proposeP6NativePostPhysicalWindow,inspectP6IndexedPostRequests as indexedPost} from "./phase6PostNativePreCandidateReadOnce_v39.mjs";
-import {readP6StoredPrivateReviewOnce} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
+import {readP6StoredPrivateReviewOnce,readP6CurrentDayWithHydration} from "./phase6StoredPrivateReviewReadOnce_v39.mjs";
 import {hydrateP6DayEpochFullRegistriesReadOnly} from "./phase6DayEpochFullRegistryReadOnce_v39.mjs";
 import {inspectP6DayEpochExistingShardSemanticsNoGo} from "./phase6DayEpochOriginalSemanticHandoff_v39.mjs";
 import {P6_SOURCE_POST_REVIEW_SCHEMA,P6_SOURCE_POST_REVIEW_AUDIENCE,signedP6PrivateSourcePostReviewBytes,verifyP6ExternalSourcePostReview,readP6PrivateSourcePostOnce} from "./phase6PrivateSourcePostReadOnce_v39.mjs";
@@ -14,6 +14,7 @@ import {readP6DayEpochRestrictedReaderClock,P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EP
 import {admitP5FuturePostFrozenForReadOnly} from "./phase5FuturePostGithubReadonlyRelease_v39.ts";
 import {verifyP5FuturePostReviewedFrame,auditP5FuturePostActualPriorPreBatch,readP5ActualPostPre} from "./phase5V0083FuturePostOriginalDb_v39.ts";
 import {readP6ConditionalPostBinding,readP6StandaloneT6PostBinding} from "./phase6ConditionalPostRequestBinding_v39.ts";
+import {validateP6AutomaticConditionalPostScope} from "./phase6ConditionalScheduleReceipts_v39.ts";
 const H=/^[a-f0-9]{64}$/,LOGIN=/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/;
 const hold=s=>{throw Error("HOLD_P6_NATIVE_POST_PUBLISH_"+s);};
 const bytes=x=>Buffer.from(JSON.stringify(x),"utf8");
@@ -56,10 +57,12 @@ export function verifyP6NativePostDelegation(t,a){
  return Object.freeze(p);
 }
 async function current(client,trust,runDayIndex){
- const day=await readP6StoredPrivateReviewOnce({client,trust,scope:ro,selector:{kind:"CURRENT_DAY",runDayIndex}});
- const index=await hydrateP6DayEpochFullRegistriesReadOnly({client,pins:day.pins,wire:day.wire,publicKeyPem:day.publicKeyPem,
-  scope:{privateDayRegistryReadOnlyApproved:true,existingPaidDispatchApproved:false,requireCurrentRevisionForPlanning:true}});
- inspectP6DayEpochExistingShardSemanticsNoGo(index);return {day,index};
+ const result=await readP6CurrentDayWithHydration(client,trust,runDayIndex,{hydrate:async input=>{
+  const index=await hydrateP6DayEpochFullRegistriesReadOnly(input);
+  inspectP6DayEpochExistingShardSemanticsNoGo(index);return index;
+ }});
+ if(!result)throw Error("HOLD_P6_STORED_REVIEW_CURRENT_DAY_NOT_PUBLISHED_OR_RETAINED");
+ return {day:result.signed,index:result.hydrated};
 }
 function checkCurrent(x,t,runDayIndex){
  const z=x?.index?.redactedSummary,h=x?.index?.privateParsedIndex,b=x?.index?.privateCurrentIndexBytes;
@@ -387,8 +390,14 @@ export async function readP6PostSourceQueryHints({sourcePool,trust,runDayIndex,q
    [trust.manifestSha256,runDayIndex,queryDigests,frameSha256,clock]);
   if(!Array.isArray(result.rows)||result.rowCount!==result.rows.length||result.rows.length>queryDigests.length)
     hold("POST_HINT_ROW_BOUND");
+  // Match both exact PRE readers: a snapshot timestamp is not proof
+  // that the original remains retained when the bounded query finishes.
+  const completed=await conn.query("SELECT clock_timestamp() AS now");
+  if(completed.rowCount!==1)hold("POST_HINT_COMPLETED_CLOCK");
+  const completedClock=timestamp(completed.rows[0]?.now),completedMs=utc(completedClock);
+  if(completedMs<utc(clock)||completedMs-utc(clock)>120000)hold("POST_HINT_CLOCK_DRIFT");
   const seen=new Set(),allowed=new Set(queryDigests),hints=[],conditionalHints=[];
-  let conditionalT6QueryHintCount=0,conditionalT6SnapshotHintCount=0;
+  let conditionalT6QueryHintCount=0,conditionalT6SnapshotHintCount=0,expiredNativeHintCount=0,expiredConditionalHintCount=0;
   for(const x of result.rows){
    const n=x.n,conditional=x.conditional_t6_n,from=timestamp(x.service_window_start_utc),to=timestamp(x.service_window_end_utc);
    if(!allowed.has(x.query_digest)||seen.has(x.query_digest)||!["T-24h","T-6h","T-90m"].includes(x.horizon)||
@@ -399,20 +408,24 @@ export async function readP6PostSourceQueryHints({sourcePool,trust,runDayIndex,q
    if(conditional>0){
     const sourceExpiry=timestamp(x.conditional_t6_source_expiry);
     if(utc(sourceExpiry)<=utc(clock))hold("POST_HINT_OUTSIDE_SIGNED_DAY");
-    conditionalT6QueryHintCount++;conditionalT6SnapshotHintCount+=conditional;
-    conditionalHints.push(Object.freeze({runDayIndex,queryDigestSha256:x.query_digest,horizon:"T-6h",fromUtc:from,toUtc:to,
-     committedPreHintCount:conditional,latestBoundSourceExpiryUtc:sourceExpiry}));
+    if(utc(sourceExpiry)<=completedMs)expiredConditionalHintCount++;
+    else{
+     conditionalT6QueryHintCount++;conditionalT6SnapshotHintCount+=conditional;
+     conditionalHints.push(Object.freeze({runDayIndex,queryDigestSha256:x.query_digest,horizon:"T-6h",fromUtc:from,toUtc:to,
+      committedPreHintCount:conditional,latestBoundSourceExpiryUtc:sourceExpiry}));
+    }
    }
    // Conditional hints stay private and separate from native dispatch.
    // A hint is not a permit and never extends a native anchor's lifetime.
    if(n===0)continue;
    const latestBoundSourceExpiryUtc=timestamp(x.latest_bound_source_expiry);
    if(utc(latestBoundSourceExpiryUtc)<=utc(clock))hold("POST_HINT_OUTSIDE_SIGNED_DAY");
+   if(utc(latestBoundSourceExpiryUtc)<=completedMs){expiredNativeHintCount++;continue;}
    hints.push({runDayIndex,queryDigestSha256:x.query_digest,horizon:x.horizon,airportIcao:x.airport_icao,
     fromUtc:from,toUtc:to,committedPreHintCount:n,latestBoundSourceExpiryUtc});
   }
-  return Object.freeze(Object.defineProperties(Object.defineProperty({status:"ACTUAL_POST_QUERY_HINTS_NOT_ADMISSION",runDayIndex,observedDbClockUtc:clock,
-   hintCount:hints.length,conditionalT6QueryHintCount,conditionalT6SnapshotHintCount,providerCalls:0,databaseWrites:0,phase6PaidGo:false},
+  return Object.freeze(Object.defineProperties(Object.defineProperty({status:"ACTUAL_POST_QUERY_HINTS_NOT_ADMISSION",runDayIndex,observedDbClockUtc:clock,completedDbClockUtc:completedClock,
+   hintCount:hints.length,conditionalT6QueryHintCount,conditionalT6SnapshotHintCount,expiredNativeHintCount,expiredConditionalHintCount,providerCalls:0,databaseWrites:0,phase6PaidGo:false},
    "privateHints",{value:Object.freeze(hints)}),{privateConditionalHints:{value:Object.freeze(conditionalHints)}}));
  });
 }
@@ -458,7 +471,21 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock,latestV
  }
  const priority={"T-90m":0,"T-6h":1,"T-24h":2},tick=Math.floor(now/600000);
  const ordered=[...groups.values()].sort((a,b)=>a.start-b.start||a.k.localeCompare(b.k));
- const privateWindows=ordered.map(g=>{
+ // Preserve strict earlier-window priority. Only rotate peers at the
+ // same dispatch start when their tie group cannot fit the remaining
+ // bounded slots; a fixed lexical airport order otherwise starves peers.
+ const selected=[];
+ for(let i=0;i<ordered.length&&selected.length<4;){
+  let j=i+1;while(j<ordered.length&&ordered[j].start===ordered[i].start)j++;
+  const group=ordered.slice(i,j),remaining=4-selected.length;
+  if(group.length<=remaining)selected.push(...group);
+  else{
+   const offset=(tick*remaining)%group.length;
+   selected.push(...group.slice(offset).concat(group.slice(0,offset)).slice(0,remaining));
+  }
+  i=j;
+ }
+ const privateWindows=selected.map(g=>{
   const hs=g.hints.slice().sort((a,b)=>priority[a.horizon]-priority[b.horizon]||
    b.committedPreHintCount-a.committedPreHintCount||a.queryDigestSha256.localeCompare(b.queryDigestSha256));
   // Always try best available hint first; rotate fallback across *all*
@@ -469,19 +496,20 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock,latestV
  });
  return Object.freeze(Object.defineProperty({status:"BOUNDED_POST_WINDOW_HINT_SELECTION",dueWindowCount:ordered.length,
   deferredWindowCount:Math.max(0,ordered.length-4),late,notYet,already,crossUtc,sourceLifetimeInsufficient,signedDayLifetimeInsufficient,providerCalls:0,phase6PaidGo:false},
-  "privateWindows",{value:Object.freeze(privateWindows.slice(0,4))}));
+  "privateWindows",{value:Object.freeze(privateWindows)}));
 }
 /** Separate metadata-only conditional planning. W is the existing T+2h,
  * not native partition-end geometry. No hint authorizes a POST or a paid
  * parent; the exact independently reviewed publisher must reread everything. */
 export function chooseP6ConditionalPostPlanningHints(hints,policy,clock){
  if(!Array.isArray(hints)||hints.length>1536||policy?.schema!=="v39.phase6.conditional-schedule-production-policy.v1"||
-  policy.requestPolicy?.automaticPostParentApproved!==false||policy.requestPolicy?.prearmLeadSeconds!==900||
+  typeof policy.requestPolicy?.automaticPostParentApproved!=="boolean"||policy.requestPolicy?.prearmLeadSeconds!==900||
   policy.requestPolicy?.dispatchLeadSeconds!==300||policy.requestPolicy?.dispatchWindowSeconds!==240||
   !Number.isSafeInteger(policy.firstRunDayIndex)||!Number.isSafeInteger(policy.lastRunDayIndex)||policy.firstRunDayIndex<1||
   policy.lastRunDayIndex>31||policy.firstRunDayIndex>policy.lastRunDayIndex)hold("CONDITIONAL_HINT_POLICY");
  const now=utc(clock),effective=utc(policy.pairPolicy.effectiveUtc),expires=utc(policy.pairPolicy.expiresUtc);
  if(effective>=expires)hold("CONDITIONAL_HINT_POLICY");
+ try{validateP6AutomaticConditionalPostScope(policy);}catch{hold("CONDITIONAL_HINT_POLICY");}
  const seen=new Set(),eligible=[];let outsideScope=0,elapsedOrLifetime=0,notYet=0;
  for(const h of hints){
   if(!h||!H.test(h.queryDigestSha256??"")||seen.has(h.queryDigestSha256)||h.horizon!=="T-6h"||
@@ -540,7 +568,7 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
   }
   if(digests.size){
    const read=await readP6PostSourceQueryHints({sourcePool,trust,runDayIndex:n,queryDigests:[...digests],frameSha256:p.reviewedFrameSha256});
-   const sourceAt=utc(read.observedDbClockUtc);
+   const sourceAt=utc(read.completedDbClockUtc);
    if(sourceAt<at||sourceAt-at>120000)
     hold("POST_SCHEDULER_SCAN_CLOCK_DRIFT");
    latestVerifiedAt=Math.max(latestVerifiedAt,sourceAt);
@@ -554,8 +582,9 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
   }
  }
  const out=chooseP6NativePostWindowHints(hints,indexed,p,clock,iso(latestVerifiedAt));
- return Object.freeze(Object.defineProperties({...out,missingDays,missingDayIndices:Object.freeze(missingDayIndices),conditionalT6QueryHintCount,conditionalT6SnapshotHintCount},{
-  privateWindows:{value:out.privateWindows},privateConditionalHints:{value:Object.freeze(conditionalHints.filter(h=>!indexedConditionalQueries.has(h.queryDigestSha256)))},
+ const unindexedConditionalHints=conditionalHints.filter(h=>!indexedConditionalQueries.has(h.queryDigestSha256));
+ return Object.freeze(Object.defineProperties({...out,missingDays,missingDayIndices:Object.freeze(missingDayIndices),nativeQueryHintCount:hints.length,conditionalT6QueryHintCount,conditionalT6SnapshotHintCount,conditionalUnindexedQueryHintCount:unindexedConditionalHints.length},{
+  privateWindows:{value:out.privateWindows},privateConditionalHints:{value:Object.freeze(unindexedConditionalHints)},
   privateObservedDbClockUtc:{value:iso(latestVerifiedAt)}}));
 }
 

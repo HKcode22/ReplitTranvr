@@ -133,6 +133,22 @@ function deriveP6VerifiedQueryBytes(bytes,selector,trust,policy){
 export function deriveP6ConditionalProofReadScope(receipt,selected,selector,trust,policy,permit){
  return bindP6ConditionalProofScope(deriveP6CommittedNativeQueryScope(receipt,selected,selector,trust,policy),trust,policy,permit);
 }
+// Shared exact scope projection for committed SOURCE discovery, the
+// independent permit-review role and the independent proof role. Callers
+// authenticate their respective query/anchor/permit before this projection.
+// The current protected timing policy remains 900s; future policy integration
+// must resolve it here rather than diverge across the three runtime roles.
+function conditionalReadScope(q,anchor,featurePolicy){
+ const m=q.conditionalServiceScope;
+ return Object.freeze({source:Object.freeze({...q,expectedSourceGithubRunId:anchor.sourceGithubRunId}),
+  protocolSha256:m.protocolSha256,ownerProspectiveSeparateTierApproved:true,
+  frozenStudyStartUtc:m.cohortStartUtc,policyEffectiveUtc:m.effectiveUtc,
+  minimumReviewLeadSeconds:P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,
+  expectedPopulationQueryId:anchor.populationQueryId,expectedResponseSha256:anchor.responseSha256,
+  expectedLocalFrom:m.localFrom,expectedLocalTo:m.localTo,
+  expectedServiceWindowStartUtc:q.expectedServiceWindowStartUtc,expectedServiceWindowEndUtc:q.expectedServiceWindowEndUtc,
+  ...(featurePolicy?{externalContentUseReviewSha256:featurePolicy.externalContentUseReviewSha256}:{})});
+}
 function bindP6ConditionalProofScope(q,trust,policy,permit){
  const m=q.conditionalServiceScope,f=policy?.conditionalPreFeatureReview;
  if(!m||!f||f.schema!=="v39.phase5.conditional-pre-feature-review-policy.v1"||f.approved!==true||
@@ -149,12 +165,8 @@ function bindP6ConditionalProofScope(q,trust,policy,permit){
     !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(permit.expectedSourcePopulationQueryId??"")||
     permit.reviewedSupplementalFeatureBundle?.externalSourceAndContentsReviewReceiptSha256!==f.externalContentUseReviewSha256)
   fail("EXACT_CONDITIONAL_PROOF_SCOPE");
- return Object.freeze({source:Object.freeze({...q,expectedSourceGithubRunId:permit.expectedGithubSourceRunId}),
-  protocolSha256:m.protocolSha256,ownerProspectiveSeparateTierApproved:true,
-  frozenStudyStartUtc:m.cohortStartUtc,policyEffectiveUtc:m.effectiveUtc,minimumReviewLeadSeconds:P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,
-  expectedPopulationQueryId:permit.expectedSourcePopulationQueryId,expectedResponseSha256:permit.expectedSourceResponseSha256,
-  expectedLocalFrom:m.localFrom,expectedLocalTo:m.localTo,expectedServiceWindowStartUtc:q.expectedServiceWindowStartUtc,
-  expectedServiceWindowEndUtc:q.expectedServiceWindowEndUtc,externalContentUseReviewSha256:f.externalContentUseReviewSha256});
+ return conditionalReadScope(q,{sourceGithubRunId:permit.expectedGithubSourceRunId,
+  populationQueryId:permit.expectedSourcePopulationQueryId,responseSha256:permit.expectedSourceResponseSha256},f);
 }
 /** Minimal signed SOURCE instruction proof for the existing ephemeral
  * same-runner roles. No original response body or normalized flight content,
@@ -240,12 +252,7 @@ function verifyConditionalReviewInstructionProof(proof,x,allowedHorizons){
     !exact(f,["schema","approved","protocolSha256","rightsSha256","externalContentUseReviewSha256"])||
     f.protocolSha256!==m.protocolSha256||f.rightsSha256!==x.trust.rightsSha256||!SHA.test(f.externalContentUseReviewSha256??""))
   fail(allowedHorizons.length===1?"EXACT_CONDITIONAL_T24_REVIEW_INSTRUCTION_SCOPE":"EXACT_CONDITIONAL_LATER_REVIEW_INSTRUCTION_SCOPE");
- return Object.freeze({source:Object.freeze({...q,expectedSourceGithubRunId:a.sourceGithubRunId}),
-  protocolSha256:m.protocolSha256,ownerProspectiveSeparateTierApproved:true,frozenStudyStartUtc:m.cohortStartUtc,
-  policyEffectiveUtc:m.effectiveUtc,minimumReviewLeadSeconds:P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,expectedPopulationQueryId:a.populationQueryId,
-  expectedResponseSha256:a.responseSha256,expectedLocalFrom:m.localFrom,expectedLocalTo:m.localTo,
-  expectedServiceWindowStartUtc:q.expectedServiceWindowStartUtc,expectedServiceWindowEndUtc:q.expectedServiceWindowEndUtc,
-  externalContentUseReviewSha256:f.externalContentUseReviewSha256});
+ return conditionalReadScope(q,a,f);
 }
 export function verifyP6ConditionalT24ReviewInstructionProof(proof,x){return verifyConditionalReviewInstructionProof(proof,x,["T-24h"]);}
 export function verifyP6ConditionalLaterReviewInstructionProof(proof,x){
@@ -415,15 +422,9 @@ export async function auditP6StoredCommittedNativeSource({readerClient,sourcePoo
  const conditional=auditedScope.conditionalServiceScope;
  const featurePolicy=policy.conditionalPreFeatureReview;
  if(conditional&&featurePolicy&&featurePolicy.protocolSha256!==conditional.protocolSha256)fail("CONDITIONAL_FEATURE_PROTOCOL_DRIFT");
- const conditionalScope=conditional?Object.freeze({
-  source:{...auditedScope,expectedSourceGithubRunId:audit.sourceGithubRunId},
-  protocolSha256:conditional.protocolSha256,ownerProspectiveSeparateTierApproved:true,
-  frozenStudyStartUtc:conditional.cohortStartUtc,policyEffectiveUtc:conditional.effectiveUtc,
-  minimumReviewLeadSeconds:P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS,expectedPopulationQueryId:audit.sourcePopulationQueryId,
-  expectedResponseSha256:audit.sourceResponseSha256,expectedLocalFrom:conditional.localFrom,
-  expectedLocalTo:conditional.localTo,expectedServiceWindowStartUtc:auditedScope.expectedServiceWindowStartUtc,
-  expectedServiceWindowEndUtc:auditedScope.expectedServiceWindowEndUtc,
-  ...(featurePolicy?{externalContentUseReviewSha256:featurePolicy.externalContentUseReviewSha256}:{})}):null;
+ const conditionalScope=conditional?conditionalReadScope(auditedScope,{
+  sourceGithubRunId:audit.sourceGithubRunId,populationQueryId:audit.sourcePopulationQueryId,
+  responseSha256:audit.sourceResponseSha256},featurePolicy):null;
  // Both discovery lanes need identities, not preliminary feature drafts.
  // T24 retains its actual current-source timing screen; later planning
  // awaits the independent T24/standalone reference. The independent issuer
@@ -633,15 +634,17 @@ export function completeP6PostcommitReviewedPreBatch(handoff,scope,reviews){
     !Buffer.isBuffer(raw)||hash(raw)!==d.sourceDayRegistrySha256||!REG.test(path??"")||
     !Array.isArray(reviews)||reviews.length>96)
   fail("REVIEW_BATCH_SCOPE_OR_SOURCE_DRIFT");
- const byId=new Map();
+ // Index the exact authenticated dossier bytes once in this synchronous
+ // handoff, rather than repeatedly serializing the full roster per member.
+ const originalEntries=new Set(d.entries.map(x=>JSON.stringify(x))),byId=new Map();
  for(const e of entries){
   const id=e.source.flightInstanceId;
-  if(byId.has(id)||!d.entries.some(x=>JSON.stringify(x)===JSON.stringify(e)))
+  if(byId.has(id)||!originalEntries.has(JSON.stringify(e)))
    fail("REVIEW_BATCH_PENDING_ENTRY_DRIFT");
   byId.set(id,e);
  }
  const completed=[],seen=new Set();
- let late=0;
+ let late=0,proofPolicy;
  for(const item of reviews){
   if(!Buffer.isBuffer(item?.reviewBytes)||item.reviewBytes.length<100||item.reviewBytes.length>200000||
      !item.pins||hash(item.reviewBytes)!==item.pins.expectedReviewArtifactSha256||
@@ -659,12 +662,14 @@ export function completeP6PostcommitReviewedPreBatch(handoff,scope,reviews){
   // Real independent input must be attached BEFORE a registry is proposed
   // or a shard is signed. No proof = no Phase6 preservation packet.
   if(scope.phase7ProofPreviewOnly===true&&(scope.phase7ProofRequired===true||scope.phase7IndependentProofsByPermitSha256!==undefined||scope.phase7ProtectedEnv!==undefined))fail("PHASE7_MIXED_PROOF_MODE");
-   if(scope.phase7ProofRequired===true){
-   const policy=parsePhase7ProtectedPrePolicy(scope.phase7ProtectedEnv??{});
+  if(scope.phase7ProofRequired===true){
+   // Shared static policy is authenticated once; each exact permit proof
+   // is still independently validated by the existing attachment operation.
+   proofPolicy??=parsePhase7ProtectedPrePolicy(scope.phase7ProtectedEnv??{});
    const key=hashPhase7DurableCandidate(packet.packet.prePermit);
    if(!(scope.phase7IndependentProofsByPermitSha256 instanceof Map)||!scope.phase7IndependentProofsByPermitSha256.has(key))
     fail("PHASE7_ACTUAL_INDEPENDENT_FIELD_PROOF_MISSING");
-   packet=attachPhase7SignedProofBeforeRoster(packet,scope.phase7ProtectedEnv,policy.reviewSha256,policy.dispositions,scope.phase7IndependentProofsByPermitSha256.get(key));
+   packet=attachPhase7SignedProofBeforeRoster(packet,scope.phase7ProtectedEnv,proofPolicy.reviewSha256,proofPolicy.dispositions,scope.phase7IndependentProofsByPermitSha256.get(key));
   }else if(scope.phase7IndependentProofsByPermitSha256!==undefined||scope.phase7ProtectedEnv!==undefined)
    fail("PHASE7_MIXED_PROOF_MODE");
   completed.push({proposedFilePath:item.proposedFilePath,
@@ -914,7 +919,7 @@ export function signP6DelegatedConditionalLaterRegistry({page,sourceRegistryByte
   const cutoff=Date.parse(permit?.selectedTNativeUtc)-({"T-6h":21600000,"T-90m":5400000}[q.horizon]);
   if(!permit||permit.queryDigestSha256!==q.queryDigestSha256||permit.expectedGithubSourceRunId!==q.expectedSourceGithubRunId||
      permit.expectedSourcePopulationQueryId!==b.populationQueryId||permit.expectedSourceResponseSha256!==b.responseSha256||
-     permit.horizon!==q.horizon||(permit.reviewedStandaloneLaterNoT24&&!standaloneForSource)||!Number.isFinite(cutoff)||cutoff<=now+P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS*1000||cutoff>valid)
+     permit.horizon!==q.horizon||(permit.reviewedStandaloneLaterNoT24&&!standaloneForSource)||!Number.isFinite(cutoff)||cutoff<=now+b.minimumReviewLeadSeconds*1000||cutoff>valid)
    fail("DELEGATED_CONDITIONAL_LATER_MEMBER_SCOPE_OR_LEAD");
   return {proposedFilePath:"data-collection/phase5/frozen/pre_"+completed.packetSha256+".json",
    expectedExternallyPinnedReviewArtifactSha256:packet.reviewArtifactSha256,completed};

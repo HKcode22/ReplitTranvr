@@ -2,7 +2,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {readP6StablePostTrust} from "../server/lib/disruption/phase6StoredSourceRuntimeTrust_v39.mjs";
-import {admitP6PrivatePostChildTransport,bindP6PostPrivateDayRoute,deriveP6PostOriginalLocalEnv} from "../scripts/v39_phase6_private_post_existing_v0083_child_v39";
+import {admitP6PrivatePostChildTransport,bindP6PostPrivateDayRoute,deriveP6PostOriginalLocalEnv,p6ConditionalPreservedPhysicalHoldReceipt} from "../scripts/v39_phase6_private_post_existing_v0083_child_v39";
 const h="a".repeat(64),code="b".repeat(40);
 function key(){const k=generateKeyPairSync("ed25519").publicKey;return {
  pem:k.export({type:"spki",format:"pem"}).toString(),fp:createHash("sha256").update(k.export({type:"spki",format:"der"})).digest("hex")};}
@@ -303,8 +303,66 @@ describe("one authenticated stored POST handoff per existing entrypoint",()=>{
   }
   const body=source.slice(inner,wrapped);
   expect(body).not.toContain("readP6ExactPrivatePostOriginal(");
-  for(const check of ["requirePhase7PostConsumer(","deriveP6PostOriginalLocalEnv(","admitP5SignedFuturePostGitHub(","preservation.waitForDispatch(","readActualValidPreAndClock(","runP5SignedFuturePost("])expect(body).toContain(check);
+  for(const check of ["requirePhase7PostConsumer(","deriveP6PostOriginalLocalEnv(","admitP5SignedFuturePostGitHub(","preservation.waitForDispatch(","nativeWindow=","runP5SignedFuturePost("])expect(body).toContain(check);
+  expect(body).not.toContain("readActualValidPreAndClock(");
+  expect(body).toContain("bound.sourceDigests,phase7Consumer,nativeWindow");
+  const worker=readFileSync("scripts/v39_phase5_one_signed_future_post_outcome_v0083_owner_v39.ts","utf8");
+  const run=worker.slice(worker.indexOf("export async function runP5SignedFuturePost("));
+  expect(run.match(/await readP5FuturePostActualPriorPreAndClock\(/g)).toHaveLength(1);
+  expect(run.indexOf("await preservation.preflight(")).toBeLessThan(run.indexOf("await readP5FuturePostActualPriorPreAndClock("));
+  expect(run.indexOf("await readP5FuturePostActualPriorPreAndClock(")).toBeLessThan(run.indexOf("await prepareP5FuturePostV0083ReviewedCall("));
+  expect(run).toContain("clock>=Date.parse(storedNativeWindow.hardLatestUtc)");
   expect(source).not.toContain("export async function runP6AuthenticatedOriginal(");
   expect(source.slice(wrapped,end)).toContain("finally{await opened.close();}");
+  // S005/S039/W068: native signed-review mailbox admission is not a
+  // prerequisite of the independently commissioned conditional consumer.
+  const entry=source.slice(wrapped,end);
+  expect(entry.indexOf("await readP6ExactPrivatePostOriginal(")).toBeLessThan(entry.indexOf("openP7LocalPostTransport(stableEnv)"));
+  expect(entry).toContain("openP7ProtectedConditionalPostConsumer(stableEnv,original.packet,openP7LocalConditionalPostTransport(stableEnv)):openPhase7ProtectedPostConsumer(stableEnv,transport??openP7LocalPostTransport(stableEnv))");
+  expect(source).toContain("runP6PrivatePostWithIndependentTransport(process.env)");
+  expect(source).not.toContain("openP7LocalPostTransport(process.env)");
+ });
+});
+
+describe("UV021 W075 independent partial execution evidence",()=>{
+ const e={...env(),GITHUB_RUN_ID:"123456789"};
+ const x=()=>({status:"POST_ORIGINAL_DURABLE_CONDITIONAL_PRESERVED_PHYSICAL_OBSERVABILITY_HOLD_NO_REPLAY",
+  providerOriginalCommitted:true,reservedApiUnits:2,actualPhysicalEventCertified:false,
+  phase7Preservation:{independentlyReadBack:true,sourceMappingPersisted:false,providerCalls:0,verifiedGroupCount:1,
+   conditionalObserved:1,physicalObserved:0,observedAtUtc:"2035-01-01T00:00:00.000Z",privateValue:"NEVER_PUBLIC"},
+  outcomeObservability:{status:"POST_CAPTURE_COMMITTED_OUTCOME_AUDIT_HOLD_NO_REPLAY",
+   physicalGateOutLabels:0,physicalRunwayLabels:0,providerCalls:0,privateValue:"NEVER_PUBLIC"}});
+ it("projects independent conditional evidence without pretending the combined execution passed",()=>{
+  const r=p6ConditionalPreservedPhysicalHoldReceipt(x(),e);
+  expect(r).toMatchObject({schema:"v39.phase5b.conditional-post-partial-execution-readback.v1",
+   status:"CONDITIONAL_POST_DURABLE_TARGET_VERIFIED_PHYSICAL_AUDIT_HOLD_NO_REPLAY",runId:e.GITHUB_RUN_ID,
+   postPacketSha256:h,conditionalObserved:1,physicalObserved:0,physicalObservabilityStatus:"HOLD",
+   combinedExecutionSuccessful:false,actualPhysicalEventCertified:false});
+  expect(JSON.stringify(r)).not.toContain("NEVER_PUBLIC");
+  expect(r).not.toHaveProperty("physicalFieldObservability");
+ });
+ it("refuses forged/unknown readbacks, physical promotion and incorrect execution identities",()=>{
+  for(const patch of [{providerOriginalCommitted:false},{reservedApiUnits:0},{actualPhysicalEventCertified:true},
+   {status:"ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL"},{phase7Preservation:null},
+   {phase7Preservation:{...x().phase7Preservation,independentlyReadBack:false}},
+   {phase7Preservation:{...x().phase7Preservation,physicalObserved:1}},
+   {phase7Preservation:{...x().phase7Preservation,observedAtUtc:"bad"}},
+   {outcomeObservability:{...x().outcomeObservability,physicalGateOutLabels:1}}])
+   expect(()=>p6ConditionalPreservedPhysicalHoldReceipt({...x(),...patch},e)).toThrow("CONDITIONAL_PARTIAL_EXECUTION_READBACK");
+  for(const patch of [{GITHUB_RUN_ATTEMPT:"2"},{GITHUB_REF:"refs/heads/other"},{GITHUB_RUN_ID:""},{P6_PRIVATE_POST_PACKET_SHA:"bad"}])
+   expect(()=>p6ConditionalPreservedPhysicalHoldReceipt(x(),{...e,...patch})).toThrow("CONDITIONAL_PARTIAL_EXECUTION_READBACK");
+ });
+ it("uploads partial evidence only on the failed path under a distinct artifact name",()=>{
+  const w=readFileSync(".github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml","utf8");
+  const i=w.indexOf("name: Upload independently verified conditional target with physical audit HOLD");
+  const j=w.indexOf("name: Stop independent POST role processes",i);
+  expect(i).toBeGreaterThan(0);expect(j).toBeGreaterThan(i);
+  const partial=w.slice(i,j);
+  expect(partial).toContain("failure() && inputs.private_transport == 'stored-current'");
+  expect(partial).toContain("name: conditional-post-partial-execution");
+  expect(partial).toContain("conditional-post-partial-execution.json");
+  expect(w).toContain("name: conditional-post-execution\n");
+  const source=readFileSync("scripts/v39_phase6_private_post_existing_v0083_child_v39.ts","utf8");
+  expect(source).toContain('if(x.status!=="ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL")process.exitCode=3');
  });
 });

@@ -151,7 +151,46 @@ describe("native POST candidate pages require exact signed SOURCE and later PRE 
 
 import {buildP6DelegatedNativePostPacket,buildP6PostDayAppend,chooseP6NativePostWindowHints,readP6PostSourceQueryHints,inspectP6IndexedPostRequests,chooseP6ConditionalPostPlanningHints}
  from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
-import {executeP6PostProducerTick,admitP6NativePostProducer,isP6NativePostProducerTrigger,admitP6ConditionalPostAutoPublication,executeP6ConditionalPostProducerTick} from "../scripts/v39_phase6_native_post_producer_v39.mjs";
+import {executeP6PostProducerTick,admitP6NativePostProducer,isP6NativePostProducerTrigger,admitP6ConditionalPostAutoPublication,executeP6ConditionalPostProducerTick,selectP6ProspectivePostPublicationDays} from "../scripts/v39_phase6_native_post_producer_v39.mjs";
+import {selectP6PostDays} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
+it("W068/W069: prospective producer does not scan an elapsed day merely because the 48h parent tail remains open",()=>{
+ const clock="2026-12-14T06:31:42.434Z",at=Date.parse(clock),tail=172800000;
+ const day=(n:number,start:string)=>({day:n,start:Date.parse(start),firstPartitionEnd:Date.parse(start)+14400000,end:Date.parse(start)+14400000+tail});
+ const windows={from:at-5*86400000,until:at+5*86400000,days:[day(16,"2026-12-12T12:00:00.000Z"),day(17,"2026-12-14T04:00:00.000Z")]};
+ const policy={followupAfterPartitionEndSeconds:0,dispatchWindowSeconds:240};
+ expect(selectP6PostDays(windows,clock).map(d=>d.day)).toEqual([16,17]);
+ expect(selectP6ProspectivePostPublicationDays(windows,clock,policy,true)).toEqual({selectedDayIndices:[17],
+  elapsedProspectivePublicationDayIndices:[16],historicalCustodyNotProved:true,parentOutcomeTailUnchanged:true});
+ // Long independently reviewed native followup still requires its older
+ // day. Never reduce the original parent routing tail or use guessed policy.
+ expect(selectP6ProspectivePostPublicationDays(windows,clock,{...policy,followupAfterPartitionEndSeconds:47*3600},true).selectedDayIndices).toEqual([16,17]);
+ const boundary={from:at-5*86400000,until:at+5*86400000,days:[{day:16,start:at-14400000+120000,firstPartitionEnd:at+120000,end:at+120000+tail}]};
+ expect(selectP6ProspectivePostPublicationDays(boundary,clock,policy,false).selectedDayIndices).toEqual([]);
+ expect(selectP6ProspectivePostPublicationDays(boundary,clock,policy,true).selectedDayIndices).toEqual([16]);
+ expect(selectP6ProspectivePostPublicationDays({...boundary,days:[{...boundary.days[0],end:boundary.days[0].end+1}]},clock,policy,false).selectedDayIndices).toEqual([16]);
+ expect(()=>selectP6ProspectivePostPublicationDays(windows,clock,{...policy,followupAfterPartitionEndSeconds:-1},true)).toThrow("PROSPECTIVE_DAY_GEOMETRY");
+});
+it("W068/W069: conditional publication uses the existing lookahead before the paid parent service-day boundary",()=>{
+ const start=Date.parse("2026-12-14T20:00:00.000Z"),end=start+4*3600000,tail=48*3600000;
+ // Exact D18/D19 service geometry from the unchanged reviewed day plans.
+ const days=[{day:18,start,firstPartitionEnd:end,end:end+tail},
+  {day:19,start:end,firstPartitionEnd:end+4*3600000,end:end+4*3600000+tail}];
+ const calendar={from:start-86400000,until:end+4*3600000+tail+1,days};
+ const p={followupAfterPartitionEndSeconds:0,dispatchWindowSeconds:240};
+ const boundary=start-75*60000;
+ const before=new Date(boundary-1).toISOString(),at=new Date(boundary).toISOString();
+ expect(selectP6ProspectivePostPublicationDays(calendar,before,p,true).selectedDayIndices).toEqual([]);
+ expect(selectP6ProspectivePostPublicationDays(calendar,at,p,false).selectedDayIndices).toEqual([]);
+ expect(selectP6ProspectivePostPublicationDays(calendar,at,p,true).selectedDayIndices).toEqual([18]);
+ expect(selectP6PostDays(calendar,at)).toEqual([]);
+ // Actual native partition end is four hours after service start; the
+ // native lookahead does not prematurely request a candidate scan.
+ expect(selectP6ProspectivePostPublicationDays(calendar,new Date(start-1).toISOString(),p,false).selectedDayIndices).toEqual([]);
+ const overlap=new Date(end-75*60000).toISOString();
+ expect(selectP6ProspectivePostPublicationDays(calendar,overlap,p,true).selectedDayIndices).toEqual([18,19]);
+ expect(selectP6PostDays(calendar,overlap).map(d=>d.day)).toEqual([18]);
+ expect(()=>selectP6ProspectivePostPublicationDays({...calendar,days:[{...days[0],firstPartitionEnd:days[0].start}]},at,p,true)).toThrow("PROSPECTIVE_DAY_GEOMETRY");
+});
 describe("prospective native POST physical request drafts",()=>{
  function draftFixture(horizon="T-6h",id="flight_synthetic_anchor"){
   const f=fixture(),q=JSON.parse(f.receipt.privateBytes.toString("utf8"));
@@ -435,6 +474,52 @@ describe("bounded actual PRE metadata scheduler",()=>{
    expect(()=>chooseP6NativePostWindowHints(hints,[],policy,initial,invalid)).toThrow(/CLOCK_DRIFT|INVALID_UTC/);
   expect(chooseP6NativePostWindowHints(hints,[],policy,initial,"2027-02-10T12:29:59.999Z").late).toBe(4);
  });
+ it("UV021 F042 W068/H068: equal-time physical windows rotate only the capacity-constrained peer group",()=>{
+  const clocks=["2027-02-10T11:30:00.000Z","2027-02-10T11:40:00.000Z","2027-02-10T11:50:00.000Z"];
+  const ties=["WSSS","YSSY","KJFK","KSFO","KLAX","OMAA"].map((airport,i)=>hint(i+1,"T-6h",airport));
+  const seen=new Set<string>();
+  for(const clock of clocks){
+   const scan=chooseP6NativePostWindowHints(ties,[],policy,clock);
+   expect(scan).toMatchObject({dueWindowCount:6,deferredWindowCount:2,providerCalls:0,phase6PaidGo:false});
+   expect(scan.privateWindows).toHaveLength(4);
+   const selected=scan.privateWindows.map((w:any)=>w.hints[0].queryDigestSha256);
+   expect(new Set(selected).size).toBe(4);for(const key of selected)seen.add(key);
+   expect(JSON.stringify(scan)).not.toContain("WSSS");
+   const first={...hint(7,"T-6h","CYEG"),toUtc:"2027-02-10T11:55:00.000Z"};
+   const priority=chooseP6NativePostWindowHints([first,...ties],[],policy,clock);
+   expect(priority.privateWindows[0].hints[0].queryDigestSha256).toBe(first.queryDigestSha256);
+   expect(priority.privateWindows).toHaveLength(4);
+   const indexed=chooseP6NativePostWindowHints(ties,[ties[0]],policy,clock);
+   expect(indexed.privateWindows.flatMap((w:any)=>w.hints).some((h:any)=>h.queryDigestSha256===ties[0].queryDigestSha256)).toBe(false);
+  }
+  expect(seen.size).toBe(6);
+  expect(chooseP6NativePostWindowHints(ties.slice(0,4),[],policy,clocks[0]).privateWindows).toHaveLength(4);
+ });
+ it("UV021 F042: each selected window gets a first attempt before fallback can exhaust the tick",async()=>{
+  const scan=chooseP6NativePostWindowHints([hint(1,"T-6h","WSSS"),hint(2,"T-90m","WSSS"),
+   hint(3,"T-6h","YSSY"),hint(4,"T-90m","YSSY")],[],policy,at);
+  const firsts=scan.privateWindows.map((w:any)=>w.hints[0].queryDigestSha256);
+  let clock=0;const calls:string[]=[];
+  const result=await executeP6PostProducerTick(scan,async(h:any)=>{
+   calls.push(h.queryDigestSha256);clock+=100;
+   return {status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST",providerCalls:0,phase6PaidGo:false};
+  },()=>clock,200);
+  expect(calls).toEqual(firsts);
+  expect(result).toMatchObject({attemptedWindows:2,attemptedQueries:2,deferred:2,noEligible:0,verified:0});
+  const full:string[]=[];
+  const all=await executeP6PostProducerTick(scan,async(h:any)=>{
+   full.push(h.queryDigestSha256);
+   return {status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST",providerCalls:0,phase6PaidGo:false};
+  },()=>0);
+  expect(full).toEqual([...firsts,...scan.privateWindows.map((w:any)=>w.hints[1].queryDigestSha256)]);
+  expect(all).toMatchObject({attemptedWindows:2,attemptedQueries:4,deferred:0,noEligible:2});
+  let n=0;
+  await expect(executeP6PostProducerTick(scan,async()=>{
+   if(++n===2)throw Error("UNKNOWN_COMMIT");
+   return {status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST",providerCalls:0,phase6PaidGo:false};
+  },()=>0)).rejects.toThrow("UNKNOWN_COMMIT");
+  expect(n).toBe(2);
+ });
  it("unknown writer error aborts tick with no automatic retry, STOP gate requires approval before DB",async()=>{
   const scan=chooseP6NativePostWindowHints([hint(1),hint(2,"T-90m")],[],policy,at);let calls=0;
   await expect(executeP6PostProducerTick(scan,async()=>{calls++;throw Error("UNKNOWN_COMMIT");})).rejects.toThrow("UNKNOWN_COMMIT");
@@ -450,6 +535,7 @@ describe("bounded actual PRE metadata scheduler",()=>{
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",
     db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
    if(sql.startsWith("SELECT q.query_digest")){expect(sql).toContain("s.flight_instance_id NOT LIKE 'leg:g5a:%'");expect(sql).toContain("max(b.source_expires_at_utc) FILTER (WHERE s.flight_instance_id NOT LIKE 'leg:g5a:%') AS latest_bound_source_expiry");expect(sql).toContain("AS conditional_t6_n");expect(args).toContain(queryDigests);return {rowCount:1,rows:[row]};}
+   if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:at}]};
    return {rowCount:0,rows:[]};},release:()=>calls.push("RELEASE")})};
   const args={sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")};
   const result=await readP6PostSourceQueryHints(args);
@@ -470,6 +556,7 @@ describe("bounded actual PRE metadata scheduler",()=>{
    calls.push(sql);
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
    if(sql.startsWith("SELECT q.query_digest"))return {rowCount:rows.length,rows};
+   if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:at}]};
    return {rowCount:0,rows:[]};},release:()=>{}})};
   const args={sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")};
   const got=await readP6PostSourceQueryHints(args);
@@ -486,6 +573,30 @@ describe("bounded actual PRE metadata scheduler",()=>{
   rows[0].horizon="T-6h";rows[0].latest_bound_source_expiry="2027-02-10T15:00:00.000Z";await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
   rows[0].latest_bound_source_expiry=null;delete rows[0].conditional_t6_n;await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_OUTSIDE_SIGNED_DAY");
  });
+ it("W068: retain live native and conditional hints separately at the completed database clock",async()=>{
+  const f=fixture(),queryDigests=[h("1"),h("2")],calls:string[]=[];
+  const start=new Date(Date.parse(at)).toISOString(),end=new Date(Date.parse(at)+10000).toISOString(),live=new Date(Date.parse(end)+1).toISOString();
+  const base={horizon:"T-6h",airport_icao:"WSSS",service_window_start_utc:"2027-02-10T11:00:00.000Z",service_window_end_utc:"2027-02-10T12:00:00.000Z",n:2,conditional_t6_n:3};
+  const rows=[{...base,query_digest:queryDigests[0],latest_bound_source_expiry:end,conditional_t6_source_expiry:live},
+   {...base,query_digest:queryDigests[1],latest_bound_source_expiry:live,conditional_t6_source_expiry:end}];
+  let finalClock=end;
+  const pool={connect:async()=>({query:async(sql:string)=>{
+   calls.push(sql);
+   if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:start}]};
+   if(sql.startsWith("SELECT q.query_digest"))return {rowCount:rows.length,rows};
+   if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:finalClock}]};
+   return {rowCount:0,rows:[]};},release:()=>{}})};
+  const args={sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")};
+  const got=await readP6PostSourceQueryHints(args);
+  expect(got).toMatchObject({observedDbClockUtc:start,completedDbClockUtc:end,hintCount:1,conditionalT6QueryHintCount:1,conditionalT6SnapshotHintCount:3,expiredNativeHintCount:1,expiredConditionalHintCount:1});
+  expect(got.privateHints[0].queryDigestSha256).toBe(queryDigests[1]);
+  expect(got.privateConditionalHints[0].queryDigestSha256).toBe(queryDigests[0]);
+  expect(calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+  for(const t of [Date.parse(start)-1,Date.parse(start)+120001]){
+   finalClock=new Date(t).toISOString();
+   await expect(readP6PostSourceQueryHints(args)).rejects.toThrow("POST_HINT_CLOCK_DRIFT");
+  }
+ });
  it("F042 W069: conditional scheduler uses T+2h, excludes impossible lifetimes and preserves separate nonpaid scope",async()=>{
   const p={schema:"v39.phase6.conditional-schedule-production-policy.v1",firstRunDayIndex:5,lastRunDayIndex:31,
    pairPolicy:{effectiveUtc:"2027-02-09T00:00:00.000Z",expiresUtc:"2027-02-12T00:00:00.000Z"},
@@ -501,6 +612,29 @@ describe("bounded actual PRE metadata scheduler",()=>{
    return {status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",providerCalls:0,paidReservations:0,phase6PaidGo:false};
   },(e:any)=>e===unavailable);
   expect(result).toMatchObject({attempted:2,unavailable:1,verified:1,providerCalls:0,paidReservations:0,phase6PaidGo:false});
+  let emptyPeerCalls=0;
+  const emptyPeerResult=await executeP6ConditionalPostProducerTick(plan,async()=>{
+   if(++emptyPeerCalls===1)deferP6AutomaticConditionalOpenEmptyPage(true,{observedDbClockUtc:"2027-02-10T06:00:00.000Z",privateSourceScope:{horizon:"T-6h",expectedServiceWindowEndUtc:"2027-02-10T12:00:00.000Z"}});
+   return {status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",providerCalls:0,paidReservations:0,phase6PaidGo:false};
+  },(e:any)=>e instanceof P6ConditionalPostPlanningUnavailable);
+  expect(emptyPeerResult).toMatchObject({attempted:2,unavailable:1,verified:1,providerCalls:0,paidReservations:0,phase6PaidGo:false});
+  // A verified first hint must not consume the entire bounded publication
+  // tick while an independent selected peer remains eligible.
+  const peers:string[]=[];
+  const peerResult=await executeP6ConditionalPostProducerTick(plan,async(h:any)=>{
+   peers.push(h.queryDigestSha256);
+   return {status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",providerCalls:0,paidReservations:0,phase6PaidGo:false};
+  },()=>false);
+  expect(peers).toHaveLength(2);
+  expect(new Set(peers).size).toBe(2);
+  expect(peerResult).toMatchObject({attempted:2,unavailable:0,verified:2,providerCalls:0,paidReservations:0,phase6PaidGo:false});
+  calls=0;
+  await expect(executeP6ConditionalPostProducerTick(plan,async()=>{
+   if(++calls===1)return {status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",providerCalls:0,paidReservations:0,phase6PaidGo:false};
+   throw Error("UNKNOWN_SECOND_COMMIT");
+  },()=>false)).rejects.toThrow("UNKNOWN_SECOND_COMMIT");
+  expect(calls).toBe(2);
+
   calls=0;
   await expect(executeP6ConditionalPostProducerTick(plan,async()=>{calls++;throw Error("UNKNOWN_COMMIT");},(e:any)=>e===unavailable)).rejects.toThrow("UNKNOWN_COMMIT");
   expect(calls).toBe(1);
@@ -513,6 +647,14 @@ describe("bounded actual PRE metadata scheduler",()=>{
    GITHUB_RUN_ATTEMPT:"1",GITHUB_EVENT_NAME:"schedule",GITHUB_SHA:"b".repeat(40),P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"b".repeat(40),
    ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",P5_POST_AUTO_DISPATCH_ENABLED:"false"};
   expect(admitP6ConditionalPostAutoPublication(env)).toBe(true);
+  // S005/S019: native producer may decline missing optional conditional
+  // commissioning, never invalid shared authority or malformed configuration.
+  for(const drift of [{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0"},{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:""},{P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:""}]){
+   expect(admitP6ConditionalPostAutoPublication({...env,...drift},{allowUnavailable:true})).toBe(false);
+   expect(()=>admitP6ConditionalPostAutoPublication({...env,...drift})).toThrow("CONDITIONAL_AUTO_NONPAID_SCOPE");
+  }
+  for(const drift of [{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"invalid"},{P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:"malformed"},{AERODATABOX_API_KEY:"forbidden"},{GITHUB_WORKFLOW_REF:"wrong"},{V39_PHASE6_PROCESS_ARMED:"1"}])
+   expect(()=>admitP6ConditionalPostAutoPublication({...env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0",...drift},{allowUnavailable:true})).toThrow("CONDITIONAL_AUTO_NONPAID_SCOPE");
   for(const drift of [{P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0"},{P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"a".repeat(40)},
    {AERODATABOX_API_KEY:"forbidden"},{P5_POST_AUTO_DISPATCH_ENABLED:"true"},{GITHUB_WORKFLOW_REF:"wrong"}])
    expect(()=>admitP6ConditionalPostAutoPublication({...env,...drift})).toThrow("CONDITIONAL_AUTO_NONPAID_SCOPE");
@@ -526,6 +668,7 @@ describe("bounded actual PRE metadata scheduler",()=>{
     if(failAt!=="none"&&sql.startsWith(failAt))throw Error("ORIGINAL_HINT_READ_ERROR");
     if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",
      db:"neondb",ro:"on",version:160016,replica:false,now:at}]};
+    if(sql==="SELECT clock_timestamp() AS now")return {rowCount:1,rows:[{now:at}]};
     return {rowCount:0,rows:[]};
    },release:(discard:boolean)=>released.push(discard)})};
    const result=readP6PostSourceQueryHints({sourcePool:pool,trust:f.trust,runDayIndex:1,queryDigests,frameSha256:H("a")});
@@ -633,12 +776,13 @@ describe("separate conditional actual T6 metadata read preserves frozen referenc
 
 import {deferP6AutomaticConditionalOpenEmptyPage,P6ConditionalPostPlanningUnavailable} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 describe("F042 automatic empty PRE page remains prospective",()=>{
- it("defers only a positively still-open original T6 partition before unused preflight; preserves exact boundary and explicit path",()=>{
+ it("defers an empty automatic query before unused preflight at either side of the cutoff; preserves explicit path",()=>{
   const page={observedDbClockUtc:"2027-02-10T05:59:59.999Z",privateSourceScope:{horizon:"T-6h",expectedServiceWindowEndUtc:"2027-02-10T12:00:00.000Z"}};
   expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,page)).toThrow(P6ConditionalPostPlanningUnavailable);
   expect(()=>deferP6AutomaticConditionalOpenEmptyPage(undefined,page)).not.toThrow();
-  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"2027-02-10T06:00:00.000Z"})).not.toThrow();
-  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"2027-02-10T06:00:00.001Z"})).not.toThrow();
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"2027-02-10T06:00:00.000Z"})).toThrow(P6ConditionalPostPlanningUnavailable);
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(undefined,{...page,observedDbClockUtc:"2027-02-10T06:00:00.000Z"})).not.toThrow();
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"2027-02-10T06:00:00.001Z"})).toThrow("NO_ACTUAL_ELIGIBLE_CONDITIONAL_T6_GROUP");
   expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"invalid"})).toThrow("CLOCK");
   expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,privateSourceScope:{...page.privateSourceScope,horizon:"T-90m"}})).toThrow("EMPTY_CANDIDATE_HORIZON_DRIFT");
  });

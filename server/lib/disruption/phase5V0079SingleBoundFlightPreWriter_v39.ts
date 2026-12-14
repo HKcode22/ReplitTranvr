@@ -387,6 +387,11 @@ export const P5_STAGE24_REVIEWED_WITNESSED_T24_SQL=[
  " JOIN clean.flight_snapshots s ON s.id=w.snapshot_id",
  " WHERE w.flight_instance_id=$1 LIMIT 2"
 ].join(" ");
+// Existing standalone absence predicates, in one SERIALIZABLE statement.
+// Only booleans leave SQL; neither witness nor snapshot is substituted.
+export const P5_STAGE14_STANDALONE_T24_ABSENCE_SQL=
+ "SELECT EXISTS(SELECT id FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon='T-24h') AS has_t24, "+
+ "EXISTS("+P5_STAGE24_REVIEWED_WITNESSED_T24_SQL+") AS has_witness";
 function assertPermit(p:P5Stage14SingleFlightPrePermit,
  independentlyApprovedStandaloneProtocolSha256?:string):Date{
  if(!p||![p.manifestSha256,p.queryDigestSha256,
@@ -635,12 +640,15 @@ export async function persistP5V0079SingleBoundFlightPre(
  if(!pool||typeof pool.connect!=="function")hold("NO_RESTRICTED_PRE_WRITER");
  const c:PoolClient=await pool.connect();
  let beginAttempted=false,commitAttempted=false,commitAcknowledged=false,discard=false,identityLockRefused=false;
+ // This diagnostic records only the actual failed boundary; it is not a
+ // transaction receipt, independent preservation proof or retry authority.
+ let postCommitBoundary:"SNAPSHOT_READBACK"|"PACKET_B_READBACK"|"RESULT_FINALIZATION"="SNAPSHOT_READBACK";
  let preserved:Phase7PreFragmentReceipt|undefined;
  try{
   beginAttempted=true;
   await c.query("BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE READ WRITE");
-  await c.query("SET LOCAL statement_timeout='12000ms'");
-  await c.query("SET LOCAL lock_timeout='2000ms'");
+  // Same transaction-local limits in one acknowledged SQL round trip.
+  await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
   const who=(await c.query(
    "SELECT current_database() AS db,current_user AS actor,"+
    "current_setting('transaction_read_only') AS ro,"+
@@ -711,12 +719,9 @@ export async function persistP5V0079SingleBoundFlightPre(
    if(laterEvidence==="STANDALONE_ASOF_LATER_MISSING_T24"){
     // Never pretend T24 existed or downgrade an ambiguous T24 snapshot.
     // Retain the same bound-source and protected native cutoff checks.
-    const oldT24=await c.query(
-     "SELECT id FROM clean.flight_snapshots WHERE flight_instance_id=$1"+
-     " AND horizon='T-24h' LIMIT 2",[p.flightInstanceId]);
-    const oldWitness=await c.query(P5_STAGE24_REVIEWED_WITNESSED_T24_SQL,
-     [p.flightInstanceId]);
-    if(oldT24.rows.length!==0||oldWitness.rows.length!==0)
+    const absence=await c.query(P5_STAGE14_STANDALONE_T24_ABSENCE_SQL,[p.flightInstanceId]);
+    if(absence.rowCount!==1||absence.rows.length!==1||
+       absence.rows[0]?.has_t24!==false||absence.rows[0]?.has_witness!==false)
      hold("MISSING_T24_FALLBACK_BLOCKED_BY_EXISTING_T24_OR_WITNESS");
     if(!members[0].dep_scheduled_utc||
        dbTime(members[0].dep_scheduled_utc,
@@ -747,6 +752,14 @@ export async function persistP5V0079SingleBoundFlightPre(
        native.getTime())
      hold("FIRST_NATIVE_T_MUST_MATCH_QUALIFIED_SOURCE_SCHEDULE");
   }
+  // Under the same per-identity lock and exact source/witness checks,
+  // reject a duplicate before compiling features or preparing Packet B.
+  // The immutable identity, not the proposed revised cutoff, is the key.
+  const already=(await c.query(
+    "SELECT id FROM clean.flight_snapshots WHERE flight_instance_id=$1"+
+    " AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",
+    [p.flightInstanceId,p.horizon])).rows;
+  if(already.length!==0)hold("EXISTING_PRE_NEVER_OVERWRITE_OR_RETCON");
   const eRoute=(options?.amendmentENativeRouteBoundCi===true||
    options?.amendmentENativeRouteBoundGh===true)
    ? selectP5EStage14BoundRouteFeatures({
@@ -792,14 +805,6 @@ export async function persistP5V0079SingleBoundFlightPre(
   });
   if(built.status!=="snapshot")
     throw Error("REFUSED_P5_STAGE14_PRE_PRE_BUILDER_SOURCE_ELIGIBILITY_BLOCKED");
-  // Check the immutable flight/horizon, not the proposed cutoff. The
-  // legacy table conflict key includes cutoff and would otherwise admit
-  // a second PRE on a retime of the same stable identity.
-  const already=(await c.query(
-    "SELECT id FROM clean.flight_snapshots WHERE flight_instance_id=$1"+
-    " AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",
-    [p.flightInstanceId,p.horizon])).rows;
-  if(already.length!==0)hold("EXISTING_PRE_NEVER_OVERWRITE_OR_RETCON");
   const checkBeforeInsert=async()=>checkWriteClock(dbTime((await c.query("SELECT clock_timestamp() AS at"))
     .rows[0]?.at,"DB_BEFORE_INSERT"));
   let insertedSnapshotId:string|undefined;
@@ -870,7 +875,11 @@ export async function persistP5V0079SingleBoundFlightPre(
     dbTime(checked?.created_at,"POST_COMMIT_CREATED_AT").getTime()>post.getTime()||
     post.getTime()>=cutoff.getTime())
     hold("POST_COMMIT_LATE_OR_UNVERIFIED_QUARANTINE_NO_RETRY");
-  if(preserved&&preserve)await verifyPhase7PreFragmentReadback(preserve.reader,preserve.expectedReaderRole,preserved);
+  if(preserved&&preserve){
+   postCommitBoundary="PACKET_B_READBACK";
+   await verifyPhase7PreFragmentReadback(preserve.reader,preserve.expectedReaderRole,preserved);
+  }
+  postCommitBoundary="RESULT_FINALIZATION";
   const result:P5Stage14SingleFlightPreResult={
    schema:"v39.phase5.stage14.single-bound-flight-pre-writer.v1",
    status:"ONE_SOURCE_BOUND_PROSPECTIVE_PRE_SAVED_NOT_SCIENTIFIC_FREEZE",
@@ -926,7 +935,11 @@ export async function persistP5V0079SingleBoundFlightPre(
     throw new P5Stage14ConfirmedCommitSerializationAbort();
    }
    discard=true;
-   hold("POST_COMMIT_PROOF_MISSING_OR_AMBIGUOUS_QUARANTINE_NO_RETRY");
+   // Preserve the historical terminal HOLD text and existing quarantine
+   // semantics. Never emit the original driver error, SQL or identity.
+   throw Object.assign(new Error("REFUSED_P5_STAGE14_PRE_POST_COMMIT_PROOF_MISSING_OR_AMBIGUOUS_QUARANTINE_NO_RETRY"),{
+    code:commitAcknowledged?"P5_STAGE14_"+postCommitBoundary+"_UNVERIFIED":"P5_STAGE14_COMMIT_ACK_UNCERTAIN"
+   });
   }
   throw e;
  }finally{c.release(discard?true:undefined);}

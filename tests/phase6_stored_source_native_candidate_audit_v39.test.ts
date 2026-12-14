@@ -231,6 +231,22 @@ describe("existing native packet completion from selected independently reviewed
   expect(completeP6PostcommitReviewedPreBatch(f.handoff,{...f.scope,observedDbClockUtc:"2027-02-10T04:50:00.000Z"},[f.item()]))
    .toMatchObject({lateReviewedCount:1,completedPacketCount:0,laterRegistryProposed:false});
  });
+ it("S008/S037: compares exact selected dossier bytes once and rejects altered or repeated pending entries",()=>{
+  const f=completedBatchFixture(),selected=structuredClone(f.handoff.privateReviewEntries[0]);
+  const handoff=(entries:any[])=>Object.defineProperties({},{
+   ...Object.getOwnPropertyDescriptors(f.handoff),
+   reviewEntryCount:{value:entries.length,enumerable:true},
+   privateReviewEntries:{value:entries,enumerable:false}
+  });
+  const spy=vi.spyOn(JSON,"stringify");
+  try{
+   expect(completeP6PostcommitReviewedPreBatch(handoff([selected]),f.scope,[])).toMatchObject({selectedCount:1,completedPacketCount:0});
+   expect(spy.mock.calls.filter(args=>args[0]===selected)).toHaveLength(1);
+  }finally{spy.mockRestore();}
+  const altered={...selected,source:{...selected.source,ownPreCutoffUtc:"2027-02-10T05:59:00.000Z"}};
+  expect(()=>completeP6PostcommitReviewedPreBatch(handoff([altered]),f.scope,[])).toThrow("REVIEW_BATCH_PENDING_ENTRY_DRIFT");
+  expect(()=>completeP6PostcommitReviewedPreBatch(handoff([selected,selected]),f.scope,[])).toThrow("REVIEW_BATCH_PENDING_ENTRY_DRIFT");
+ });
  it("rejects review for excluded flight, duplicate review, age-policy drift, and modified SOURCE bytes",()=>{
   const f=completedBatchFixture();
   for(const bad of [{...f.review,reviewedFlightInstanceId:"flight_existing"},{...f.review,maxPopulationStalenessSeconds:7200},

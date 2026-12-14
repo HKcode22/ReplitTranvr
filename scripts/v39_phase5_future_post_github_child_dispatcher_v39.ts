@@ -11,7 +11,7 @@ import {readP5CompleteGithubWorkflowHistory}
 import {Pool} from "pg";
 import {makeP5Stage28DedicatedRolePool}
  from "../server/lib/disruption/phase5Stage28DedicatedRolePool_v39";
-import {auditP5FuturePostActualPriorPre,
+import {readP5FuturePostActualPriorPreAndClock,
  type P5ReviewedFuturePostOneGet,
  type P5FuturePostActualPreReadback}
  from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
@@ -100,14 +100,7 @@ export async function readActualValidPreAndClock(
    group:"source",reviewedDedicatedLogin:"phase5_p5_source_login_20261108",
    forbiddenApplicationLogin:"phase5_p30_prepare_login_20261107"
   });
-  const pre=await auditP5FuturePostActualPriorPre(source,p,boundSourceQueryDigests);
-  const q=await source.query("SELECT clock_timestamp() AS at");
-  if(q.rowCount!==1)hold("NO_ACTUAL_SOURCE_DB_CLOCK_FOR_POST");
-  const d=q.rows[0]?.at;
-  const instant=d instanceof Date?d:new Date(String(d));
-  if(!Number.isFinite(instant.getTime()))
-   hold("INVALID_REAL_SOURCE_DB_CLOCK_FOR_POST");
-  return{pre,dbClockUtc:instant.toISOString()};
+  return await readP5FuturePostActualPriorPreAndClock(source,p,boundSourceQueryDigests);
  }finally{await raw.end().catch(()=>{});}
 }
 function readOneSignedP5FuturePostPacket(path:string):Buffer{

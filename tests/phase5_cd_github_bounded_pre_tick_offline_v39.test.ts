@@ -124,6 +124,18 @@ describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
   expect(classifyP6CurrentPreTaskFailure(marker,new Error(marker))).toBe("UNKNOWN_TASK_STAGE:UNCLASSIFIED_REDACTED");
   expect(classifyP6CurrentPreTaskFailure("STAGE14",new Error("REFUSED_P5_STAGE14_PRE_PRE_COMMIT_MARGIN_NOT_PROTECTED:"+marker))).toBe("STAGE14:UNCLASSIFIED_REDACTED");
  });
+ it("W065: distinguish uncertain commit from acknowledged commit with unverified readback, without authorizing replay",()=>{
+  const hold="REFUSED_P5_STAGE14_PRE_POST_COMMIT_PROOF_MISSING_OR_AMBIGUOUS_QUARANTINE_NO_RETRY";
+  for(const category of ["COMMIT_ACK_UNCERTAIN","SNAPSHOT_READBACK_UNVERIFIED","PACKET_B_READBACK_UNVERIFIED","RESULT_FINALIZATION_UNVERIFIED"]){
+   const code="P5_STAGE14_"+category;
+   expect(classifyP6CurrentPreTaskFailure("STAGE14",Object.assign(new Error(hold),{code}))).toBe("STAGE14:"+category);
+   expect(classifyP6CurrentPreTaskFailure("STAGE14",Object.assign(new Error("synthetic-private-text"),{code}))).toBe("STAGE14:UNCLASSIFIED_REDACTED");
+   expect(classifyP6CurrentPreTaskFailure("QUEUE_ACK",Object.assign(new Error(hold),{code}))).toBe("QUEUE_ACK:UNCLASSIFIED_REDACTED");
+   expect(classifyP6CurrentPreTaskFailure("STAGE14_PERMIT_PREFLIGHT",Object.assign(new Error(hold),{code}))).toBe("STAGE14_PERMIT_PREFLIGHT:POST_COMMIT_PROOF_UNRESOLVED");
+  }
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",new Error(hold))).toBe("STAGE14:POST_COMMIT_PROOF_UNRESOLVED");
+  expect(classifyP6CurrentPreTaskFailure("STAGE14",Object.assign(new Error(hold),{code:"synthetic-private-code"}))).toBe("STAGE14:POST_COMMIT_PROOF_UNRESOLVED");
+ });
  it("F026: only confirmed local Stage14 rollback can leave independent rosters running",()=>{
   const fail={taskId:"1",result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:"STAGE14:PRECOMMIT_SERIALIZATION_ABORT_REPORTED",confirmedStage14SerializationAbort:true};
   const ok={taskId:"2",result:"VERIFIED_ON_TIME"};
@@ -138,6 +150,7 @@ describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
   for(const changed of [
    {...report,results:[{...fail,confirmedStage14SerializationAbort:undefined},ok]},
    {...report,results:[{...fail,failureCategory:"STAGE14:DB_LOCK_UNAVAILABLE"},ok]},
+   ...["COMMIT_ACK_UNCERTAIN","SNAPSHOT_READBACK_UNVERIFIED","PACKET_B_READBACK_UNVERIFIED","RESULT_FINALIZATION_UNVERIFIED"].map(c=>({...report,results:[{...fail,failureCategory:"STAGE14:"+c},ok]})),
    {...report,results:[{...fail,failureCategory:"QUEUE_ACK:NOT_ACKNOWLEDGED"},ok]},
    {...report,results:[fail,{...ok,taskId:"1"}]},
    {...report,results:[fail,{...ok,result:"REJECTED_UNSIGNED_TASK_NO_WRITE"}]},
@@ -270,7 +283,7 @@ describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
   expect(got.verified).toBe(0);
   expect(seen).toHaveLength(3);
  });
- it.each(["before","after","confirmed-abort","code-only","identity-lock","identity-code-only"] as const)("F026: %s Stage14 failure is categorized and never acknowledges or replays",async(boundary)=>{
+ it.each(["before","after","confirmed-abort","code-only","identity-lock","identity-code-only","COMMIT_ACK_UNCERTAIN","SNAPSHOT_READBACK_UNVERIFIED","PACKET_B_READBACK_UNVERIFIED","RESULT_FINALIZATION_UNVERIFIED"] as const)("F026: %s Stage14 failure is categorized and never acknowledges or replays",async(boundary)=>{
   const f=fixture();
   const seen:string[]=[];
   const db={query:async(sql:string)=>{
@@ -297,7 +310,9 @@ describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
   }};
   // Inject the failure at the existing writer boundary; do not change
   // global protected process flags to manufacture a production admission.
-  const error=boundary==="confirmed-abort"?new stage14.P5Stage14ConfirmedPrecommitSerializationAbort():
+  const postCommit=["COMMIT_ACK_UNCERTAIN","SNAPSHOT_READBACK_UNVERIFIED","PACKET_B_READBACK_UNVERIFIED","RESULT_FINALIZATION_UNVERIFIED"].includes(boundary);
+  const error=postCommit?Object.assign(new Error("REFUSED_P5_STAGE14_PRE_POST_COMMIT_PROOF_MISSING_OR_AMBIGUOUS_QUARANTINE_NO_RETRY"),{code:"P5_STAGE14_"+boundary}):
+   boundary==="confirmed-abort"?new stage14.P5Stage14ConfirmedPrecommitSerializationAbort():
    boundary==="identity-lock"?new stage14.P5Stage14ConfirmedIdentityLockAbort():
    Object.assign(new Error("synthetic-private-identity"),{code:boundary==="code-only"?"P5_STAGE14_PRECOMMIT_40001_ABORT_CONFIRMED":
     boundary==="identity-code-only"?"P5_STAGE14_IDENTITY_LOCK_55P03_ABORT_CONFIRMED":"55P03"});
@@ -310,7 +325,7 @@ describe("Phase5 GH bounded tick with existing signed PRE packets",()=>{
    },{owner:"ci-gh-worker-12",limit:1});
    expect(got.results[0]).toMatchObject(boundary==="before"?
     {result:"REJECTED_UNSIGNED_TASK_NO_WRITE",failureCategory:"STAGE14_PERMIT_PREFLIGHT:DB_LOCK_UNAVAILABLE"}:
-    {result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:boundary==="after"?"STAGE14:DB_LOCK_UNAVAILABLE":
+    {result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",failureCategory:postCommit?"STAGE14:"+boundary:boundary==="after"?"STAGE14:DB_LOCK_UNAVAILABLE":
      boundary==="identity-lock"||boundary==="identity-code-only"?"STAGE14:IDENTITY_LOCK_ABORT_REPORTED":"STAGE14:PRECOMMIT_SERIALIZATION_ABORT_REPORTED"});
    expect(got.results[0].confirmedStage14SerializationAbort).toBe(boundary==="confirmed-abort"?true:undefined);
    expect(got.results[0].confirmedStage14IdentityLockAbort).toBe(boundary==="identity-lock"?true:undefined);

@@ -2,7 +2,7 @@ import {describe,it,expect,vi} from "vitest";
 import {createHash} from "node:crypto";
 import {
  p5V0083FuturePostReservationSha256,
- verifyP5FuturePostReviewedFrame,auditP5FuturePostActualPriorPre,auditP5FuturePostActualPriorPreBatch,P5_FUTURE_POST_ACTUAL_PRE_BATCH_SQL,
+ verifyP5FuturePostReviewedFrame,auditP5FuturePostActualPriorPre,readP5FuturePostActualPriorPreAndClock,auditP5FuturePostActualPriorPreBatch,P5_FUTURE_POST_ACTUAL_PRE_BATCH_SQL,
  reserveP5FuturePostV0083OnePhysicalGet,
  verifyP5FuturePostOriginalBeforeCommit,
  verifyP5FuturePostOriginalAfterCommit,
@@ -257,6 +257,37 @@ describe("Phase5 V0083 paid POST DB port — real SQL paths but NEVER provider i
   expect(commands.some(x=>/FROM clean.adb_phase6_authorization/.test(x))).toBe(false);
   expect(commands.some(x=>/FROM clean.phase5_fids_seven_rest_release_v39/.test(x))).toBe(false);
  });
+ it("W068: both POST write actors quarantine uncertain transactions and never replay immutable writes",async()=>{
+  const {prepareP5FuturePostV0083ReviewedCall}=await import("../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39");
+  for(const actor of ["review","reserve"] as const){
+   for(const fault of ["BEGIN","BEGIN_ROLLBACK","WRITE","WRITE_ROLLBACK","COMMIT","NONE"]){
+    const commands:string[]=[],released:boolean[]=[];
+    const p=approved();
+    const db={query:async(sql:string)=>{
+     commands.push(sql);
+     if(sql.startsWith("BEGIN")&&fault.startsWith("BEGIN"))throw Error("BEGIN_ACK_LOST");
+     if(sql==="ROLLBACK"&&fault.endsWith("ROLLBACK"))throw Error("ROLLBACK_ACK_LOST");
+     if(sql==="COMMIT"&&fault==="COMMIT")throw Error("COMMIT_ACK_LOST");
+     if(sql.startsWith("SELECT current_database()")||sql.startsWith("SELECT current_user"))
+      return {rowCount:1,rows:[{role:actor==="review"?"phase5_other_rest_review_prod_20261108":"phase5_other_rest_reserve_prod_20261108",db:"neondb",ro:"off",now}]};
+     if(sql.startsWith("INSERT INTO clean.phase5_other_rest_reviewed_call_v39")||sql.startsWith("SELECT clean.reserve_phase5_other_rest_once_v39")){
+      if(fault.startsWith("WRITE"))throw Error("WRITE_FAILED");
+      return {rowCount:1,rows:[{reserved_at:now}]};
+     }
+     return {rowCount:0,rows:[]};
+    },release:(discard:boolean)=>released.push(discard)};
+    const pool={connect:async()=>db};
+    const call=actor==="review"?prepareP5FuturePostV0083ReviewedCall(pool as any,p):reserveP5FuturePostV0083OnePhysicalGet(pool as any,p);
+    if(fault==="NONE")await expect(call).resolves.toBeDefined();
+    else await expect(call).rejects.toThrow(fault.endsWith("ROLLBACK")?"WRITE_ROLLBACK_UNACKNOWLEDGED_NO_REPLAY":fault==="COMMIT"?"WRITE_COMMIT_UNACKNOWLEDGED_NO_REPLAY":fault==="BEGIN"?"BEGIN_ACK_LOST":"WRITE_FAILED");
+    const writes=commands.filter(s=>s.startsWith("INSERT INTO clean.phase5_other_rest_reviewed_call_v39")||s.startsWith("SELECT clean.reserve_phase5_other_rest_once_v39"));
+    expect(writes).toHaveLength(fault.startsWith("BEGIN")?0:1);
+    expect(commands.filter(s=>s==="COMMIT")).toHaveLength(fault==="COMMIT"||fault==="NONE"?1:0);
+    expect(commands.filter(s=>s==="ROLLBACK")).toHaveLength(fault==="COMMIT"||fault==="NONE"?0:1);
+    expect(released).toEqual([fault==="COMMIT"||fault.endsWith("ROLLBACK")]);
+   }
+  }
+ });
  it("checks original and all normalized members again AFTER their COMMIT",async()=>{
   const p=approved(),res=reservation(p);
   const id="11111111-2222-4333-8444-555555555555";
@@ -319,7 +350,7 @@ describe("V0083 onePhysicalAttemptOnly: no hidden FIDS transport retry after one
 });
 
 describe("stored signed SOURCE registry provenance for POST PRE audit",()=>{
- function fake(q1=sh("1"),q2=sh("2"),fault="" ){
+ function fake(q1=sh("1"),q2=sh("2"),fault="",completedAt="2027-02-02T11:00:01.000Z" ){
   const p=approved(),rows=[
    {snapshot_id:"101",horizon:"T-24h",query_digest:q1,prediction_cutoff_utc:stamp("2027-02-01T10:00:00.000Z"),
     created_at:stamp("2027-02-01T09:59:00.000Z"),original_available_at:stamp("2027-02-01T09:58:00.000Z")},
@@ -334,6 +365,7 @@ describe("stored signed SOURCE registry provenance for POST PRE audit",()=>{
    if(fault.includes("ROLLBACK")&&sql==="ROLLBACK")throw Error("ROLLBACK_ACK_LOST");
    if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{role:"phase5_fids_source_prod_20261107",login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:stamp("2027-02-02T11:00:00.000Z")}]};
    if(sql.includes("FROM clean.flight_snapshots"))return {rowCount:rows.length,rows};
+   if(sql==="SELECT clock_timestamp() AS now")return fault==="CLOCK_MISSING"?{rowCount:0,rows:[]}:{rowCount:1,rows:[{now:stamp(completedAt)}]};
    return{rowCount:0,rows:[]};
   },release:(discard:boolean)=>released.push(discard)})};
   return{pool,p,rows,sqls,released};
@@ -346,6 +378,25 @@ describe("stored signed SOURCE registry provenance for POST PRE audit",()=>{
   expect(x.providerCalls).toBe(0);
   expect(f.sqls.some(s=>s.includes("q.query_digest"))).toBe(true);
   expect(f.sqls).toContain("ROLLBACK");
+ });
+ it("W068 uses the completed clock on the same restricted snapshot and rejects a newly expired bound anchor",async()=>{
+  const f=fake(),x=await readP5FuturePostActualPriorPreAndClock(f.pool as any,f.p,[sh("1")]);
+  expect(x.dbClockUtc).toBe("2027-02-02T11:00:01.000Z");
+  expect(x.pre.observedValidHorizonCount).toBe(2);
+  expect(f.sqls.filter(s=>s.startsWith("BEGIN"))).toHaveLength(1);
+  expect(f.sqls.filter(s=>s.includes("FROM clean.flight_snapshots"))).toHaveLength(1);
+  expect(f.sqls.filter(s=>s==="SELECT clock_timestamp() AS now")).toHaveLength(1);
+  expect(f.sqls.at(-1)).toBe("ROLLBACK");
+  f.rows[0].source_expires_at_utc=stamp("2027-02-02T11:00:00.500Z");
+  await expect(readP5FuturePostActualPriorPreAndClock(f.pool as any,f.p,[sh("1")])).rejects.toThrow("NO_VALID_PRE_FROM_EXACT_SIGNED_SOURCE_REGISTRY");
+  expect((await readP5FuturePostActualPriorPreAndClock(f.pool as any,f.p,[sh("2")])).pre.observedValidHorizons).toEqual(["T-6h"]);
+  for(const at of ["2027-02-02T10:59:59.999Z","2027-02-02T11:02:00.001Z"]){
+   const g=fake(sh("1"),sh("2"),"",at);
+   await expect(readP5FuturePostActualPriorPreAndClock(g.pool as any,g.p,[sh("1")])).rejects.toThrow("POST_PRE_CLOCK_DRIFT");
+   expect(g.sqls.at(-1)).toBe("ROLLBACK");
+  }
+  const missing=fake(sh("1"),sh("2"),"CLOCK_MISSING");
+  await expect(readP5FuturePostActualPriorPreAndClock(missing.pool as any,missing.p,[sh("1")])).rejects.toThrow("POST_PRE_CLOCK_READ");
  });
  it("single PRE read uses one cleanup, rejects lost BEGIN and destroys uncertain rollback",async()=>{
   for(const fault of ["BEGIN","ROLLBACK","BEGIN_ROLLBACK"]){
@@ -397,7 +448,7 @@ describe("bounded same-source PRE batch for future POST",()=>{
  const ids=[id,"leg:test:missing","leg:test:expired","leg:test:ambiguous","leg:test:partial"];
  const scope={manifestSha256:p.manifestSha256,runDayIndex:p.runDayIndex,airportIcao:p.airportIcao,reviewedFrameSha256:p.reviewedFrameSha256,
   candidates:ids.map(flightInstanceId=>({flightInstanceId,expectedSelectedTNativeUtc:p.expectedSelectedTNativeUtc,boundSourceQueryDigests:[sh("b")]}))};
- function mock(rows:any[],role="phase5_fids_source_prod_20261107",fault=""){
+ function mock(rows:any[],role="phase5_fids_source_prod_20261107",fault="",completedClock=clock){
   const calls:string[]=[],released:boolean[]=[];const pool={connect:async()=>({query:async(sql:string,args?:unknown[])=>{
    calls.push(sql);let result:any[]=[];
    if(fault.includes("BEGIN")&&sql.startsWith("BEGIN"))throw Error("BEGIN_ACK_LOST");
@@ -405,7 +456,7 @@ describe("bounded same-source PRE batch for future POST",()=>{
    if(sql.startsWith("SELECT current_user"))result=[{role,login:"phase5_p5_source_login_20261108",db:"neondb",ro:"on",version:160016,replica:false,now:clock}];
    else if(sql===P5_FUTURE_POST_ACTUAL_PRE_BATCH_SQL){
     expect(args).toEqual([scope.manifestSha256,1,"WSSS",ids,scope.reviewedFrameSha256,31]);result=rows;
-   }else if(sql.startsWith("SELECT clock_timestamp"))result=[{now:clock}];
+   }else if(sql.startsWith("SELECT clock_timestamp"))result=[{now:completedClock}];
    return {rows:result,rowCount:result.length};},release:(discard:boolean)=>{calls.push("RELEASE");released.push(discard);}})};
   return {pool,calls,released};
  }
@@ -419,6 +470,27 @@ describe("bounded same-source PRE batch for future POST",()=>{
   expect(f.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
   expect(f.calls.filter(s=>s.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
   expect(f.released).toEqual([false]);expect(JSON.stringify(x)).not.toContain("leg:");
+ });
+ it("W068: rechecks every peer's retention at the completed DB clock, without blocking still-live peers",async()=>{
+  const completed="2027-02-02T11:00:10.000Z";
+  const f=mock([{...row(id),source_expires_at_utc:completed},
+   {...row(ids[2]),source_expires_at_utc:"2027-02-02T11:00:09.999Z"},
+   {...row(ids[4],"T-90m"),source_expires_at_utc:"2027-02-02T11:00:10.001Z"}],
+   "phase5_fids_source_prod_20261107","",completed);
+  const x=await auditP5FuturePostActualPriorPreBatch(f.pool as any,scope);
+  expect(x).toMatchObject({observedDbClockUtc:clock,completedDbClockUtc:completed,eligibleCount:1,unavailableCount:4});
+  expect(x.privateDecisions[0]).toMatchObject({status:"POST_PRE_UNAVAILABLE_OR_AMBIGUOUS"});
+  expect(x.privateDecisions[2]).toMatchObject({status:"POST_PRE_UNAVAILABLE_OR_AMBIGUOUS"});
+  expect(x.privateDecisions[4]).toMatchObject({status:"VALID_ACTUAL_PRE_FOR_POST_REVIEW",boundPreRetentionNotAfterUtc:"2027-02-02T11:00:10.001Z"});
+  expect(f.calls.filter(s=>s===P5_FUTURE_POST_ACTUAL_PRE_BATCH_SQL)).toHaveLength(1);
+  expect(f.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+ });
+ it("W068: refuses a regressed or excessively old completed observation",async()=>{
+  for(const end of ["2027-02-02T10:59:59.999Z","2027-02-02T11:02:00.001Z"]){
+   const f=mock([row(id)],"phase5_fids_source_prod_20261107","",end);
+   await expect(auditP5FuturePostActualPriorPreBatch(f.pool as any,scope)).rejects.toThrow("POST_PRE_BATCH_CLOCK_DRIFT");
+   expect(f.calls.filter(s=>s==="ROLLBACK")).toHaveLength(1);
+  }
  });
  it("batch PRE read never retries uncertain cleanup or reads after lost BEGIN",async()=>{
   for(const fault of ["BEGIN","ROLLBACK","BEGIN_ROLLBACK"]){

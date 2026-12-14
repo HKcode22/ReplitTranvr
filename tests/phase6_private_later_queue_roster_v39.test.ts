@@ -2,6 +2,7 @@ import {createHash} from "node:crypto";
 import {describe,it,expect,vi} from "vitest";
 import * as storedReview from "../server/lib/disruption/phase6StoredPrivateReviewReadOnce_v39.mjs";
 import * as fullRegistry from "../server/lib/disruption/phase6DayEpochFullRegistryReadOnce_v39.mjs";
+import * as semantics from "../server/lib/disruption/phase6DayEpochOriginalSemanticHandoff_v39.mjs";
 import * as packetHydrator from "../server/lib/disruption/phase5Phase6Pg16PrivateLaterPreHydrator_v39";
 import {projectP6VerifiedLaterQueueRoster,readP6PrivateLaterQueueRoster,selectP6DueLaterQueueSelectors,readP6CurrentLaterQueueRosters} from "../server/lib/disruption/phase6PrivateLaterQueueRosterReadOnce_v39.mjs";
 import {verifyP5SignedLaterPreDayRegistry} from "../server/lib/disruption/phase5SignedLaterPreDayRegistry_v39";
@@ -203,6 +204,19 @@ describe("actual PRE execution prioritizes remaining native cutoffs, not shard e
    item(3,300000,[3000]),item(4,3600000,[660000])];
   expect(chooseP6BoundedNativePreSelectors(items,now).map(x=>x.shardIndex)).toEqual([3,2,4]);
  });
+ it("UV021 W064/W066 F026 T253: equal individual cutoff peers rotate across the two ordinary eligible ticks",()=>{
+  const base=Date.parse("2035-11-25T05:50:00.000Z"),iso=(x:number)=>new Date(x).toISOString();
+  const fixture=(shardIndex:number,offset=650000)=>({selector:{runDayIndex:1,shardIndex,hardLatestUtc:iso(base+800000)},cutoffs:[base+offset]});
+  const ties=Array.from({length:6},(_,i)=>fixture(i+1)),seen=new Set<number>();
+  for(const clock of [iso(base),iso(base+600000)]){
+   const got=chooseP6BoundedNativePreSelectors(ties,clock);
+   expect(got).toHaveLength(4);expect(new Set(got.map(x=>x.shardIndex)).size).toBe(4);
+   got.forEach(x=>seen.add(x.shardIndex));
+   expect(chooseP6BoundedNativePreSelectors([fixture(7,640000),...ties],clock)[0].shardIndex).toBe(7);
+  }
+  expect(seen.size).toBe(6);
+  expect(chooseP6BoundedNativePreSelectors([fixture(1,2000),fixture(2,660001)],iso(base))).toHaveLength(0);
+ });
  it("rejects duplicate shards or native cutoff outside signed end",()=>{
   const x=item(1,100000,[55000]);
   expect(()=>chooseP6BoundedNativePreSelectors([x,x],now)).toThrow("INVALID_OR_DUPLICATE");
@@ -238,6 +252,35 @@ it("current append-safe roster refresh reads the authenticated review only once,
   await expect(readP6PrivateLaterQueueRoster(args)).rejects.toThrow("STALE_OR_MISSING_DAY_REVISION_FOR_PLANNING");
   expect(hydrate).toHaveBeenCalledTimes(2);
  }finally{review.mockRestore();full.mockRestore();hydrate.mockRestore();}
+});
+
+it("UV021 W064/W076: one full day semantic audit per internally hydrated shard, standalone projection still checks independently",async()=>{
+ const f=fixture(),client={query:async()=>{throw Error("mocked reader seam");}};
+ const pins={expectedRunDayIndex:1,expectedIndexRevision:1,expectedIndexSha256:f.selector.indexSha256};
+ const wire={review:{validUntilUtc:"2035-11-25T07:00:00.000Z",retentionNotAfterUtc:"2035-11-25T07:00:00.000Z"}};
+ const review=vi.spyOn(storedReview,"readP6StoredPrivateReviewOnce").mockResolvedValue({pins,wire,publicKeyPem:"fixture"} as any);
+ const full=vi.spyOn(fullRegistry,"hydrateP6DayEpochFullRegistriesReadOnly").mockResolvedValue(f.index as any);
+ const hydrate=vi.spyOn(packetHydrator,"hydrateP5PrivateLaterPreFromPg16ReadOnly").mockResolvedValue(f.hydrated as any);
+ const audit=vi.spyOn(semantics,"inspectP6DayEpochExistingShardSemanticsNoGo");
+ try{
+  const args={client,trust:f.trust,selector:f.selector,policy:f.policy,refreshCurrentRevision:true};
+  const result=await readP6PrivateLaterQueueRoster(args);
+  expect(audit).toHaveBeenCalledTimes(1);
+  expect(hydrate).toHaveBeenCalledTimes(1);
+  expect(audit.mock.invocationCallOrder[0]).toBeLessThan(hydrate.mock.invocationCallOrder[0]);
+  expect(projectP6VerifiedLaterQueueRoster(f).derivedCompatibilityRosterSha256).toBe(result.derivedCompatibilityRosterSha256);
+  expect(audit).toHaveBeenCalledTimes(2);
+  // Reuse must not suppress exact packet bytes, source or fresh clock checks.
+  const corrupt={...f.hydrated,verified:{...f.hydrated.verified,entries:f.hydrated.verified.entries.map((e:any)=>({...e,bytes:Buffer.from("corrupt")}))}};
+  hydrate.mockResolvedValueOnce(corrupt as any);
+  await expect(readP6PrivateLaterQueueRoster(args)).rejects.toThrow("PACKET_BYTES_OUTSIDE_SIGNED_REGISTRY");
+  hydrate.mockResolvedValueOnce({...f.hydrated,observedDbClockUtc:"2035-11-25T06:00:00.000Z"} as any);
+  await expect(readP6PrivateLaterQueueRoster(args)).rejects.toThrow("SHARD_CLOCK_EXPIRED_OR_DRIFTED");
+  hydrate.mockResolvedValueOnce({...f.hydrated,verified:{...f.hydrated.verified,sourceDayRegistrySha256:sha("f")}} as any);
+  await expect(readP6PrivateLaterQueueRoster(args)).rejects.toThrow("WRONG_VERIFIED_PRIVATE_LATER_REGISTRY");
+  expect(audit).toHaveBeenCalledTimes(5);
+  expect(hydrate).toHaveBeenCalledTimes(4);
+ }finally{audit.mockRestore();review.mockRestore();full.mockRestore();hydrate.mockRestore();}
 });
 
 it("S037 refuses to continue to another day when missing-day cleanup is unacknowledged",async()=>{
@@ -278,10 +321,11 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
   const args={client,trust:f.trust,policy:f.policy,runDayIndices:[1],selectionPurpose:"PRE_EXECUTION"};
   return {f,receipt,review,full,hydrate,args,restore:()=>{review.mockRestore();full.mockRestore();hydrate.mockRestore();}};
  }
- it("reads the full signed day once, rechecks the live head and independently hydrates the exact shard",async()=>{
-  const x=seams();
+ it("reads and semantically audits the full signed day once, rechecks the live head and independently hydrates the exact shard",async()=>{
+  const x=seams(),audit=vi.spyOn(semantics,"inspectP6DayEpochExistingShardSemanticsNoGo");
   try{
    const out=await readP6CurrentLaterQueueRosters(x.args);
+   expect(audit).toHaveBeenCalledTimes(1);
    expect(out.hydratedShardCount).toBe(1);
    expect(out.privateRosters[0].derivedCompatibilityRosterSha256).toBe(projectP6VerifiedLaterQueueRoster(x.f).derivedCompatibilityRosterSha256);
    expect(out.databaseWrites).toBe(0);expect(out.queueClaims).toBe(0);
@@ -290,7 +334,7 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
    expect(x.review).toHaveBeenCalledTimes(2);
    expect(x.review.mock.calls.every(([arg])=>arg.selector.kind==="CURRENT_DAY")).toBe(true);
    expect(x.review.mock.invocationCallOrder[1]).toBeLessThan(x.hydrate.mock.invocationCallOrder[0]);
-  }finally{x.restore();}
+  }finally{audit.mockRestore();x.restore();}
  });
  it("refuses a changed or expired head before shard hydration, and never emits the stale roster",async()=>{
   const x=seams();
@@ -379,7 +423,7 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
    expect(x.full).toHaveBeenCalledTimes(1);
   }finally{x.restore();}
  });
- it.each(["ENROLLMENT","PRE_EXECUTION"])("F026 W064/H064 T-tier: elapsed first shard does not abort a still-live authenticated peer (%s)",async selectionPurpose=>{
+ it.each([["ENROLLMENT",false],["PRE_EXECUTION",false],["ENROLLMENT",true],["PRE_EXECUTION",true]] as const)("F026 W064/H064: elapsed first shard does not abort a live peer (%s, during hydration=%s)",async (selectionPurpose,during)=>{
   const x=seams();
   try{
    const old=x.f.index,prior=old.privateParsedIndex,source=prior.entries[0],later=prior.entries[1];
@@ -404,14 +448,35 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
    const verified=verifyP5SignedLaterPreDayRegistry(peerRaw,peerRegistry,sourceRaw,sourceRegistry,{
     registryFilePath:peerRegistryPath,expectedRegistrySha256:hash(peerRaw),expectedSourceDayRegistrySha256:hash(sourceRaw),
     expectedManifestSha256:manifest,expectedApprovedMainSha:code,expectedRunDayIndex:1,expectedReleaseSha256:release,expectedRightsSha256:rights},()=>peerBytes);
-   x.review.mockResolvedValueOnce(receipt as any).mockResolvedValue({...receipt,privateObservedDbClockUtc:boundary} as any);
+   x.review.mockResolvedValueOnce(receipt as any);
+   if(during){
+    x.review.mockResolvedValueOnce(receipt as any);
+    x.hydrate.mockResolvedValueOnce({...x.f.hydrated,observedDbClockUtc:boundary} as any);
+   }
+   x.review.mockResolvedValue({...receipt,privateObservedDbClockUtc:boundary} as any);
    x.full.mockResolvedValue(index as any);
    x.hydrate.mockResolvedValue({...x.f.hydrated,verified,observedDbClockUtc:boundary} as any);
    const out=await readP6CurrentLaterQueueRosters({...x.args,selectionPurpose});
-   expect(out).toMatchObject({hydratedShardCount:1,elapsedBeforeHydration:1,deferredDueShardCount:0});
+   expect(out).toMatchObject({hydratedShardCount:1,elapsedBeforeHydration:during?0:1,elapsedDuringHydration:during?1:0,deferredDueShardCount:0});
    expect(out.privateRosters[0].shard).toBe(2);
-   expect(x.hydrate).toHaveBeenCalledTimes(1);
-   expect(x.hydrate.mock.calls[0][1].registryFilePath).toBe(peerRegistryPath);
+   expect(x.hydrate).toHaveBeenCalledTimes(during?2:1);
+   expect(x.hydrate.mock.calls.at(-1)![1].registryFilePath).toBe(peerRegistryPath);
+  }finally{x.restore();}
+ });
+ it("fully authenticated local expiry at the shard end is accounted for, not routed",async()=>{
+  const x=seams();
+  try{
+   x.hydrate.mockResolvedValueOnce({...x.f.hydrated,observedDbClockUtc:"2035-11-25T06:00:00.000Z"} as any);
+   const out=await readP6CurrentLaterQueueRosters(x.args);
+   expect(out).toMatchObject({hydratedShardCount:0,elapsedBeforeHydration:0,elapsedDuringHydration:1,deferredDueShardCount:0});
+   expect(out.privateRosters).toHaveLength(0);
+   // A corrupt packet or unknown rollback cannot use the same local
+   // expiry disposition, even at the exact elapsed boundary.
+   const corrupt={...x.f.hydrated,verified:{...x.f.hydrated.verified,entries:[{...x.f.hydrated.verified.entries[0],bytes:Buffer.from("bad")}]},observedDbClockUtc:"2035-11-25T06:00:00.000Z"};
+   x.hydrate.mockResolvedValueOnce(corrupt as any);
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("PACKET_BYTES_OUTSIDE_SIGNED_REGISTRY");
+   x.hydrate.mockRejectedValueOnce(Error("READONLY_ROLLBACK_UNACKNOWLEDGED"));
+   await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("READONLY_ROLLBACK_UNACKNOWLEDGED");
   }finally{x.restore();}
  });
  it.each(["missing","regressed","expired-review","changed-wire"])("F026: expired-shard optimization cannot conceal %s fresh review evidence",async mode=>{
@@ -428,7 +493,7 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
  it("does not reuse a previous hydration when the independently checked packet clock or bytes fail",async()=>{
   const x=seams();
   try{
-   x.hydrate.mockResolvedValueOnce({...x.f.hydrated,observedDbClockUtc:"2035-11-25T06:00:00.000Z"} as any);
+   x.hydrate.mockResolvedValueOnce({...x.f.hydrated,observedDbClockUtc:"2035-11-25T06:00:00.001Z"} as any);
    await expect(readP6CurrentLaterQueueRosters(x.args)).rejects.toThrow("SHARD_CLOCK_EXPIRED_OR_DRIFTED");
    expect(x.review).toHaveBeenCalledTimes(2);
    x.f.hydrated.verified.entries[0].bytes=Buffer.from("changed");

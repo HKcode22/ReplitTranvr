@@ -8,6 +8,8 @@ import {
 import {reviewP5CPlusDExistingStage14ProofOffline} from
  "../server/lib/disruption/phase5CPlusDStage14ResultBridgeOffline_v39";
 
+import {persistP5CPlusDStage14WithConfirmedAbortRetry} from "../server/lib/disruption/phase5CPlusDStage14ConfirmedAbortRetry_v39";
+
 const candidate:P5PreQueueCandidate={
  flightInstanceId:"synthetic-flight-a",
  horizon:"T-6h",
@@ -95,4 +97,27 @@ describe("Phase 5 C+D Stage14 proof bridge — OFFLINE ONLY",()=>{
    {...candidate,packetSha256:"bad"},permit,success
   )).toThrow("QUEUE_OR_PACKET_NOT_REVIEWED");
  });
+});
+
+it("F048/S037: confirmed-abort experiment never proceeds from uncertain prior-PRE readback",async()=>{
+ for(const fault of ["begin","read","existing"] as const)for(const loseRollback of [false,true]){
+  const calls:string[]=[],released:boolean[]=[];let writerConnections=0;
+  const readback={connect:async()=>({
+   query:async(sql:string)=>{
+    calls.push(sql);
+    if(sql.startsWith("BEGIN")&&fault==="begin")throw Error("CI_BEGIN_ACK_LOST");
+    if(sql.startsWith("SELECT")&&fault==="read")throw Error("CI_READ_FAILED");
+    if(sql==="ROLLBACK"&&loseRollback)throw Error("CI_ROLLBACK_ACK_LOST");
+    return {rows:sql.startsWith("SELECT")&&fault==="existing"?[{id:1}]:[]};
+   },
+   release:(discard:boolean)=>{released.push(discard);}
+  })};
+  const writer={connect:async()=>{writerConnections++;throw Error("UNEXPECTED_WRITER");}};
+  await expect(persistP5CPlusDStage14WithConfirmedAbortRetry(writer as any,readback as any,candidate,permit,async()=>true))
+   .rejects.toThrow(loseRollback?"PRIOR_PRE_READBACK_ROLLBACK_UNACKNOWLEDGED_NO_RETRY":
+    fault==="begin"?"CI_BEGIN_ACK_LOST":fault==="read"?"CI_READ_FAILED":"CANONICAL_FLIGHT_HORIZON_ALREADY_HAS_PRE_NO_RETRY");
+  expect(calls.filter(sql=>sql==="ROLLBACK")).toHaveLength(1);
+  expect(released).toEqual([loseRollback]);
+  expect(writerConnections).toBe(0);
+ }
 });

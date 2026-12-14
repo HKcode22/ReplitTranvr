@@ -100,6 +100,39 @@ test("T080 paid child evidence requires exact job/step and complete actual diagn
  assert.doesNotMatch(JSON.stringify(result),/private|postgres:\/\//);
 });
 
+test("UV021 W063/S018: classify definitive no-observation responses independently from internal failure",()=>{
+ const run={id:123,head_sha:"a".repeat(40),event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"failure"};
+ const paid={name:"Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"failure",started_at:"2026-12-12T11:44:00Z",completed_at:"2026-12-12T11:46:00Z"};
+ const job={name:"exact-private-source-existing-one-get-child",run_id:123,head_sha:run.head_sha,run_attempt:1,status:"completed",conclusion:"failure",steps:[{name:"Admission for real actor preflight ONLY (no paid capability)",conclusion:"skipped"},paid]};
+ const classify=labels=>classifyP6PaidChildReceipt(run,[job],labels.map(x=>"2026-12-12T11:45:00.000Z "+sourceDiagnosticLine(x)).join("\n"));
+ const child=(labels,status=3)=>({status,stdout:labels.map(sourceDiagnosticLine).join("\n"),stderr:""});
+ const base=["INNER_ADMITTED","DUE_QUEUE_BOUND","PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED","RESERVATION_CONFIRMED","HTTP_STARTED"];
+ const server=[...base,"HTTP_SERVER_ERROR","OUTCOME_UNOBSERVED"];
+ const empty=[...base,"HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"];
+ for(const [labels,kind] of [[server,"SERVER_ERROR"],[empty,"NO_CONTENT"]]){
+  const r=classify(labels);
+  assert.equal(r.status,"HTTP_"+kind+"_UNOBSERVED_NO_ORIGINAL_PROOF");
+  assert.equal(r.causalEvidence.stage,"PROVIDER_RESPONSE");
+  assert.equal(r.causalEvidence.rootCauseEstablished,false);
+  assert.equal(r.causalEvidence.replayAuthorized,false);
+  assert.equal(r.actualPreCommitVerified,false);
+  assert.equal(sourceOriginalChildFailureCode(child(labels)),"ORIGINAL_HTTP_"+kind+"_UNOBSERVED_NO_REPLAY");
+  for(const conflicting of ["DB_CONNECTION","DB_PERMISSION","INNER_FAILED","SOURCE_ORIGINAL_BINDING_READBACK_FAILED","SOURCE_LOCAL_GEOMETRY_HOLD","ORIGINAL_PERSIST_STARTED"]){
+   const x=[...labels,conflicting];
+   assert.equal(classify(x).status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");
+   assert.equal(sourceOriginalChildFailureCode(child(x)),"ORIGINAL_ONE_GET_CHILD_FAILED_AMBIGUOUS_NO_REPLAY");
+   assert.equal(sourceOriginalChildNoContent(child(x,0)),false);
+  }
+ }
+ assert.equal(sourceOriginalChildNoContent(child(empty,0)),true);
+ assert.equal(sourceOriginalChildNoContent(child(server,0)),false);
+ assert.equal(classify(server.filter(x=>x!=="SIGNED_SLOT_REACHED")).status,"HTTP_SERVER_ERROR_NO_ORIGINAL_PROOF");
+ for(const label of ["HTTP_AUTH_REJECTED","HTTP_OTHER_CLIENT_ERROR","HTTP_OTHER_STATUS"])
+  assert.equal(classify([...base,label,"OUTCOME_UNOBSERVED"]).status,label+"_NO_ORIGINAL_PROOF");
+ assert.equal(classify([...base,"HTTP_RATE_LIMIT","OUTCOME_UNOBSERVED"]).status,"RATE_LIMIT_NO_ORIGINAL_PROOF");
+ assert.equal(sourceOriginalExitCode({status:"SOURCE_UNOBSERVED_OR_UNPERSISTED",physicalAttemptsReserved:1,providerOriginalBound:false,actualPreCertified:false},503),3);
+});
+
 test("T081 real GitHub masked step name and second-precision interval retain timely SOURCE while independently labeling failed PRE",()=>{
  const run={id:45562205543,head_sha:"b4c6c283e506747c3d662aa61c969f57b26cd4d4",event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"failure"};
  const paid={name:"Authenticate real private PG***6 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"success",number:11,started_at:"2026-11-25T06:39:58Z",completed_at:"2026-11-25T07:00:02Z"};
@@ -506,4 +539,23 @@ test("W063/H063 W076/H076 exact hard-latest prearm wait failure is distinct from
  }
  assert.equal(classifyP6PaidChildReceipt(run,[job],log(labels.filter(x=>x!=="PREARM_COMMITTED"))).status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");
  assert.equal(classifyP6PaidChildReceipt(run,[{...job,steps:[job.steps[0],{...paid,conclusion:"success"}]}],log(labels)).status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");
+});
+
+
+test("UV020 actual Dec14 05:45 Pacific SOURCE child: completed prearm and signed slot, V0104 hard-due guard refused before HTTP",()=>{
+ const run={id:49300774647,head_sha:"7c17d960b1188ae5ef48dc0cb3021007d9402016",event:"workflow_dispatch",head_branch:"main",run_attempt:1,status:"completed",conclusion:"failure"};
+ const job={name:"exact-private-source-existing-one-get-child",run_id:run.id,head_sha:run.head_sha,run_attempt:1,status:"completed",conclusion:"failure",steps:[
+  {name:"Admission for real actor preflight ONLY (no paid capability)",conclusion:"skipped"},
+  {name:"Authenticate real private PG***6 signed index and query, then ORIGINAL one-physical-GET child",conclusion:"failure",started_at:"2026-12-14T13:48:09Z",completed_at:"2026-12-14T15:00:37Z"},
+  {name:"Review and publish later PRE using existing private registry (NONPAID, separately approved)",conclusion:"skipped"}]};
+ const raw="2026-12-14T13:48:12.6389325Z P6_SOURCE_DIAG INNER_ADMITTED\n2026-12-14T13:48:12.6519885Z P6_SOURCE_DIAG SOURCE_LOCAL_GEOMETRY_VERIFIED\n2026-12-14T13:48:13.3494539Z P6_SOURCE_DIAG DUE_QUEUE_BOUND\n2026-12-14T13:48:14.2628871Z P6_SOURCE_DIAG PREARM_COMMITTED\n2026-12-14T13:48:14.2630840Z P6_SOURCE_DIAG PACING_ROTATED_SLOT\n2026-12-14T15:00:36.4724462Z P6_SOURCE_DIAG SIGNED_SLOT_REACHED\n2026-12-14T15:00:37.3785642Z P6_SOURCE_DIAG RESERVATION_STARTED\n2026-12-14T15:00:37.8958753Z P6_SOURCE_DIAG SOURCE_DB_RESERVATION_PRIMARY_FIDS_HARD_DUE_OR_INVALID\n2026-12-14T15:00:37.8960213Z P6_SOURCE_DIAG INNER_FAILED";
+ const out=classifyP6PaidChildReceipt(run,[job],raw);
+ assert.equal(out.status,"SOURCE_DB_RESERVATION_PRIMARY_FIDS_HARD_DUE_OR_INVALID_NO_ORIGINAL_PROOF");
+ assert.equal(out.causalEvidence.evidence,"OBSERVED_INTERNAL_REFUSAL");
+ assert.equal(out.causalEvidence.replayAuthorized,false);
+ assert.equal(out.providerBillingVerified,false);
+ assert.equal(out.followOnPre,"STEP_SKIPPED");
+ for(const m of ["HTTP_STARTED","HTTP_NO_CONTENT","RESERVATION_CONFIRMED","ORIGINAL_PERSIST_STARTED"]){
+  assert.equal(classifyP6PaidChildReceipt(run,[job],raw+"\n2026-12-14T15:00:37.897Z P6_SOURCE_DIAG "+m).status,"CONTRADICTORY_DIAGNOSTICS_REVIEW");
+ }
 });

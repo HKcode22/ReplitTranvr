@@ -73,6 +73,21 @@ describe("independent source-lane receipt into exact PRE proof",()=>{
   expect(proof.fields[0].independentEvidenceSha256).not.toBe(x.receipt.fields[0].durableEvidenceSha256);
   await expect(port.readExactPermitProofs([x.f.p,x.f.p])).rejects.toThrow("DUPLICATE_PERMIT");
  });
+ it("S008/S037: reuses the authenticated receipt digest without changing any exact per-field proof commitment",async()=>{
+  const x=setup();
+  const second={...x.f.feature,featureName:"destination_icao",value:"YSSY"};
+  const disposition:Phase7CanonicalFieldDisposition={...x.f.dispositions[0],field:"destination_icao",reviewSha256:h("second rights scope")};
+  const dispositions=[...x.f.dispositions,disposition],receipt:Phase7AuthenticatedLaneReceipt={...x.receipt,fields:[...x.receipt.fields,{...x.receipt.fields[0],field:"destination_icao",fieldReviewSha256:disposition.reviewSha256,selectedFeatureSha256:phase7SelectedFeatureDigest(second),durableEvidenceSha256:h("second independent evidence")}]};
+  const lane=await x.reader(receipt,[x.f.feature,second]).readExactLaneEvidence();
+  const reader={...x.reader(),readExactLaneEvidence:async()=>lane};
+  const port=createPhase7IndependentPreProofPort({...x.args,dispositions,reader});
+  const result=await port.readExactPermitProofs([x.f.p]);
+  const proof=verifyPhase7SignedPreFieldProof(x.env,x.f.p,x.f.policy,dispositions,result.get(hashPhase7DurableCandidate(x.f.p)));
+  const receiptSha256=h2(Buffer.from(lane.wire.payloadBase64,"base64")),signatureSha256=h2(Buffer.from(lane.wire.signatureBase64,"base64"));
+  expect(proof.fields.map(f=>f.independentEvidenceSha256)).toEqual(receipt.fields.map(e=>hashPhase7DurableCandidate({receiptSha256,signatureSha256,field:e.field,evidenceSha256:e.durableEvidenceSha256})));
+  const missing=createPhase7IndependentPreProofPort({...x.args,dispositions,reader:{...reader,readExactLaneEvidence:async()=>({...lane,selectedFeatures:[second]})}});
+  await expect(missing.readExactPermitProofs([x.f.p])).rejects.toThrow("COMPLETE_SEPARATE_LANE_DENOMINATOR");
+ });
  it("issues a bounded exact page using one independent page read and two fresh completion clocks, with no per-permit SQL fallback",async()=>{
   const x=setup(),p2={...x.f.p,flightInstanceId:"leg:second-synthetic"};
   const permits=[x.f.p,p2],keys=permits.map(hashPhase7DurableCandidate);
@@ -94,23 +109,24 @@ describe("independent source-lane receipt into exact PRE proof",()=>{
  });
  it("F026: a prospectively issued conditional proof losing lead at completion cannot veto a still-live peer",async()=>{
   const x=setup();
-  for(const mode of ["conditional","native","mixed","initial-lead","cutoff","regressed","bad-peer"]){
+  for(const mode of ["conditional","native","mixed","initial-lead","cutoff","all-cutoffs","source-expired","regressed","bad-peer"]){
    const first={...x.f.p,...(mode==="native"?{}:{identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE" as const})};
-   const second={...x.f.p,flightInstanceId:"leg:second-synthetic",selectedTNativeUtc:"2027-01-02T12:02:00.000Z",
+   const second={...x.f.p,flightInstanceId:"leg:second-synthetic",selectedTNativeUtc:mode==="cutoff"?"2027-01-02T12:30:00.000Z":"2027-01-02T12:02:00.000Z",
     ...(mode==="native"||mode==="mixed"?{}:{identityEvidenceTier:"CONDITIONAL_QUERY_FILTERED_SERVICE" as const})};
    const permits=[first,second],keys=permits.map(hashPhase7DurableCandidate);
    const signed=new Map<string,Awaited<ReturnType<ReturnType<typeof x.reader>["readExactLaneEvidence"]>>>();
    for(const [i,k] of keys.entries())signed.set(k,await x.reader({...x.receipt,permitSha256:k,
-    validUntilUtc:i===0?"2027-01-02T06:00:00.000Z":"2027-01-02T06:02:00.000Z"},
+    validUntilUtc:i===0?"2027-01-02T06:00:00.000Z":mode==="cutoff"?"2027-01-02T06:30:00.000Z":"2027-01-02T06:02:00.000Z"},
     [x.f.feature],mode==="bad-peer"&&i===0?x.f.privateKey:x.lane.privateKey).readExactLaneEvidence());
    let reads=0;
    const actual=createPhase7IndependentPreProofPort({...x.args,reader:{
     async readExactLaneEvidence(){throw Error("MUST_NOT_REQUERY_SINGLE");},
     async readExactLaneEvidencePage(){return signed;},
     readDatabaseClockUtc:async()=>++reads===1?(mode==="initial-lead"?"2027-01-02T05:45:00.000Z":"2027-01-02T05:15:00.000Z"):
-     mode==="cutoff"?"2027-01-02T06:00:00.000Z":mode==="regressed"?"2027-01-02T05:14:59.000Z":"2027-01-02T05:45:00.000Z"
+     mode==="cutoff"?"2027-01-02T06:00:00.000Z":mode==="all-cutoffs"?"2027-01-02T06:02:00.000Z":
+     mode==="source-expired"?"2027-01-02T09:00:00.000Z":mode==="regressed"?"2027-01-02T05:14:59.000Z":"2027-01-02T05:45:00.000Z"
    }});
-   if(mode!=="conditional"){
+   if(!["conditional","cutoff","all-cutoffs"].includes(mode)){
     await expect(actual.readExactPermitProofs(permits)).rejects.toThrow(mode==="initial-lead"?"PROSPECTIVE_LANE_CLOCK":mode==="bad-peer"?"LANE_SIGNATURE":"PAGE_COMPLETION_CLOCK");
     continue;
    }
@@ -119,8 +135,14 @@ describe("independent source-lane receipt into exact PRE proof",()=>{
    const verified=permits.map((p,i)=>({key:keys[i],horizon:p.horizon,selectedTNativeUtc:p.selectedTNativeUtc,
     proof:verifyPhase7SignedPreFieldProof(x.env,p,x.f.policy,x.f.dispositions,wires.get(keys[i]))}));
    expect(verified.every(r=>r.proof.issuedAtUtc==="2027-01-02T05:15:00.000Z")).toBe(true);
-   expect(partitionP7VerifiedProofClock(verified,"2027-01-02T05:45:00.000Z")).toMatchObject({
-    eligibleKeys:[keys[1]],heldCount:1,expiredProofCount:0,insufficientLeadCount:1});
+   const fresh=mode==="cutoff"?"2027-01-02T06:00:00.000Z":mode==="all-cutoffs"?"2027-01-02T06:02:00.000Z":"2027-01-02T05:45:00.000Z";
+   expect(partitionP7VerifiedProofClock(verified,fresh)).toMatchObject(mode==="conditional"?{
+    eligibleKeys:[keys[1]],heldCount:1,expiredProofCount:0,insufficientLeadCount:1
+   }:mode==="cutoff"?{
+    eligibleKeys:[keys[1]],heldCount:1,expiredProofCount:1,insufficientLeadCount:0
+   }:{
+    eligibleKeys:[],heldCount:2,expiredProofCount:2,insufficientLeadCount:0
+   });
   }
  });
  it("F033/S024 W076/H076 T253: exact conditional evidence lead reaches proof signing without a native fallback",async()=>{

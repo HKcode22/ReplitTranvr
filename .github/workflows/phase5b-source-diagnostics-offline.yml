@@ -3,9 +3,14 @@ on:
   pull_request:
     paths:
       - 'data-collection/phase6/RECOVERY_REGISTER.md'
+      - 'data-collection/phase6/WHY_HOW_CAUSAL_REGISTER.md'
+      - 'data-collection/phase5b/SIMPLIFICATION_REGISTER.md'
       - 'data-collection/phase5b/closure-matrix.json'
+      - 'scripts/v39_phase6_owner_daily_science_audit.cjs'
+      - 'tests/phase6_owner_release_window_audit_v39.test.mjs'
       - 'scripts/v39_phase5b_retention_p7_inventory_owner.mjs'
       - 'scripts/v39_phase5_primary_fids_expiry_github_v39.mjs'
+      - '.github/workflows/phase5-primary-fids-expiry-no-provider.yml'
       - 'tests/phase5_primary_fids_expiry_real_pg_v39.test.ts'
       - 'tests/phase5b_retention_p7_inventory_v39.test.mjs'
       - 'server/lib/disruption/phase5ConditionalPostOutcomeMatcher_v39.ts'
@@ -89,7 +94,6 @@ on:
       - 'tests/phase5b_production_successor_owner_v39.test.mjs'
       - 'scripts/v39_phase5b_prewindow_fence_owner.mjs'
       - 'tests/phase5b_prewindow_fence_owner_v39.test.mjs'
-      - 'scripts/v39_phase5b_budget_reconcile_owner.mjs'
       - 'tests/phase5b_budget_reconcile_owner_v39.test.mjs'
       - 'review-tools/p6_launch_free_account_audit_v39.mjs'
       - 'tests/phase6_free_account_audit_v39.test.mjs'
@@ -154,7 +158,6 @@ on:
       - 'migrations/staged/V0120__phase5b_day8_post_settlement_v39.sql'
       - 'migrations/staged/V0121__phase5b_day8_owner_admission_authority_v39.sql'
       - 'tests/phase5b_hosted_day8_dispatch_v39.test.mjs'
-      - 'tests/phase5b_conditional_query_scope_real_pg16_v39.mjs'
       - 'tests/phase5b_conditional_post_pilot_owner_v39.test.mjs'
       - 'scripts/v39_phase6_conditional_post_runtime_v39.ts'
       - 'scripts/v39_phase6_conditional_post_producer_v39.ts'
@@ -219,7 +222,6 @@ on:
       - 'tests/phase6_native_post_pre_candidates_v39.test.ts'
       - 'scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs'
       - 'tests/phase6_stored_post_child_dispatcher_v39.test.mjs'
-      - 'server/lib/disruption/phase6NativePostSignedPublication_v39.mjs'
       - 'scripts/v39_phase6_native_post_producer_v39.mjs'
       - 'tests/phase6_stored_source_postcommit_native_audit_v39.test.mjs'
       - 'server/lib/disruption/aerodataboxLimiter_v3.ts'
@@ -283,6 +285,8 @@ jobs:
           node --check scripts/v39_phase5b_v0116_owner_once_v39.mjs
           node --check scripts/v39_phase5b_owner_scoped_exec_v39.mjs
           node --check scripts/v39_phase5b_production_completion_986_owner.mjs
+          node --check scripts/v39_phase6_owner_daily_science_audit.cjs
+          node --test tests/phase6_owner_release_window_audit_v39.test.mjs
           node --check scripts/v39_phase5b_day8_owner_adoption_audit.mjs
           node --check scripts/v39_phase5b_conditional_post_commission_owner.mjs
           node --check scripts/v39_phase5b_paused_production_audit_owner.mjs

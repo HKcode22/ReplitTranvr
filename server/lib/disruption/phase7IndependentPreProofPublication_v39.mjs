@@ -212,9 +212,15 @@ export async function publishP7StandaloneReceiptsAfterRegistry(page,committed){
   assertP5ProofAttachedConditionalPacket(x);
   const p=x.packet.prePermit,t=byPermit.get(hashPhase7DurableCandidate(p));
   if(!t||x.packetSha256!==t.taskPacketSha256)hold("STANDALONE_BASE_REGISTRY_READBACK_REQUIRED");
-  permits.push(p);tasks.push(t);
+  // The committed base page was authenticated above, including every
+  // inapplicable peer. Only members that can enter this optional paired
+  // outcome path need independent receipt rereview. Keep the complete
+  // signed original review wire and exact selected packet/proof bytes.
+  if(isP7StandaloneConditionalT6(p)&&p5StandaloneT6SourceLifetimeAllowsPair(binding.sourceExpiresAtUtc,p.selectedTNativeUtc)){
+   permits.push(p);tasks.push(t);
+  }
  }
- const lifetimePossible=permits.filter(p=>isP7StandaloneConditionalT6(p)&&p5StandaloneT6SourceLifetimeAllowsPair(binding.sourceExpiresAtUtc,p.selectedTNativeUtc)).length;
+ const lifetimePossible=permits.length;
  if(!lifetimePossible)return {committedCount:0,deferredCount:deferred};
  plan.attempted=true;
  const ack=await plan.port.publishStandaloneT6PreReviews(Object.freeze(permits),{reviewWire:plan.page.reviewWire,tasks});
@@ -225,7 +231,9 @@ export async function publishP7StandaloneReceiptsAfterRegistry(page,committed){
 
 /** Module-local provenance for the exact proof-resolved page, not a caller declaration. */
 export function readP7ResolvedConditionalPageBinding(page){
- const binding=conditionalResolvedPages.get(page);
- if(!binding||page.privateSourceExpiresAtUtc!==binding.sourceExpiresAtUtc)hold("ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
- return structuredClone(binding);
+ const binding=conditionalResolvedPages.get(page),clocks=conditionalResolvedClocks.get(page);
+ if(!binding||!clocks||page.privateSourceExpiresAtUtc!==binding.sourceExpiresAtUtc)hold("ACTUAL_RESOLVED_CONDITIONAL_PAGE_REQUIRED");
+ // Expose the exact existing authenticated proof-page lead to the final
+ // delegated signer. No duplicate policy constant or caller-set override.
+ return structuredClone({...binding,minimumReviewLeadSeconds:clocks.minimumLeadSeconds});
 }

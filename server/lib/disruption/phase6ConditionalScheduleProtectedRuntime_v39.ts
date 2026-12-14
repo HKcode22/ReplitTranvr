@@ -220,22 +220,44 @@ export function assertP6ConditionalCommittedRecoveryScope(e:NodeJS.ProcessEnv,sc
  * A future parent must independently admit its own reviewed automatic
  * scope and exact packet/route before using this scientific check.
  */
-export async function readP6AuthenticatedConditionalPostPre(
- r:Pick<ReturnType<typeof openP6ConditionalPostReadResources>,"compiled"|"source"|"withPre"|"readStandalonePre">,
- packet:any,p:any,prearm=false){
+type ConditionalPostBindingResources=Pick<ReturnType<typeof openP6ConditionalPostReadResources>,"compiled"|"source">;
+async function authenticateP6ConditionalPostBinding(r:ConditionalPostBindingResources,packet:any,p:any,prearm:boolean){
  const witnessed=packet?.conditionalPostSourceBinding!==undefined,standalone=packet?.standaloneT6PostSourceBinding!==undefined;
  if(witnessed===standalone||packet?.nativePostSourceBinding!==undefined)hold("EXACT_CONDITIONAL_PACKET_TIER");
  const at=await readP7RestrictedSourceClock(r.source),b:any=standalone?readP6StandaloneT6PostBinding(packet,r.compiled,at,p.githubRunId):readP6ConditionalPostBinding(packet,r.compiled.trust,at,p.githubRunId);
  if(hash(b.packet)!==hash(p))hold("EXACT_SIGNED_PACKET");
- const actual=standalone?await r.readStandalonePre({trust:b.trust,preReview:b.preReview,prePacketBytes:b.prePacketBytes,page:b.page}):
-  await r.withPre(b.prePacketBytes,readP6ActualConditionalPreGroup),now=Date.parse(actual.observedDbClockUtc);
  const requestPolicy=standalone?r.compiled.policy.requestPolicy:b.policy.requestPolicy,
   lower=prearm?Date.parse(b.assessmentWatermarkUtc)-requestPolicy.prearmLeadSeconds*1000:Date.parse(p.postDispatchEarliestUtc),
   latest=Date.parse(p.postDispatchHardLatestUtc);
- if(![now,lower,latest].every(Number.isFinite)||now<Date.parse(at)||now<lower||now>=latest)hold("SIGNED_DISPATCH_CLOCK");
+ if(![Date.parse(at),lower,latest].every(Number.isFinite)||lower>=latest||Date.parse(at)>=latest||
+    (prearm&&Date.parse(at)<lower))hold("SIGNED_DISPATCH_CLOCK");
+ return {standalone,b,at,lower,latest};
+}
+/** Prearm is scheduling, not scientific or paid admission. Authenticate
+ * the immutable binding and original window without repeating a scoped
+ * PRE/source/witness read which cannot authorize a later GET. */
+export async function verifyP6ConditionalPostPrearm(r:ConditionalPostBindingResources,packet:any,p:any){
+ await authenticateP6ConditionalPostBinding(r,packet,p,true);
+}
+export async function readP6AuthenticatedConditionalPostPre(
+ r:Pick<ReturnType<typeof openP6ConditionalPostReadResources>,"compiled"|"source"|"withPre"|"readStandalonePre">,
+ packet:any,p:any,prearm=false){
+ const {standalone,b,at,lower,latest}=await authenticateP6ConditionalPostBinding(r,packet,p,prearm);
+ const actual=standalone?await r.readStandalonePre({trust:b.trust,preReview:b.preReview,prePacketBytes:b.prePacketBytes,page:b.page}):
+  await r.withPre(b.prePacketBytes,readP6ActualConditionalPreGroup),now=Date.parse(actual.observedDbClockUtc);
+ if(!Number.isFinite(now)||now<Date.parse(at)||now<lower||now>=latest)hold("SIGNED_DISPATCH_CLOCK");
  const horizons=new Set(actual.privateFragments.map(f=>f.packet.rows[0].horizon));
  if(!horizons.size||[...horizons].some(h=>!["T-24h","T-6h","T-90m"].includes(h)))hold("EXACT_PRE_HORIZONS");
  return {observedDbClockUtc:actual.observedDbClockUtc,observedValidHorizonCount:horizons.size,missingPreHorizons:["T-24h","T-6h","T-90m"].filter(h=>!horizons.has(h as any))};
+}
+/** Prearm authenticates the binding; the paid worker performs fresh actual PRE admission. */
+export async function waitForP6ConditionalPostDispatch(
+ p:Parameters<Phase7ConditionalPostConsumer["preflight"]>[0],
+ ready:Phase7ConditionalPostConsumer["preflight"],
+ readPre:(p:Parameters<Phase7ConditionalPostConsumer["readActualPre"]>[0],prearm:boolean)=>Promise<unknown>,
+ wait:(p:Parameters<Phase7ConditionalPostConsumer["preflight"]>[0])=>Promise<unknown>
+){
+ await ready(p);await readPre(p,true);await wait(p);
 }
 export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packet:any,transport:P6ConditionalPostReviewTransport){
  if(Object.entries(e).some(([k,v])=>v&&/(?:_PRIVATE_KEY_BASE64|_REVIEWER_KEY_BASE64)$/.test(k)))hold("CONSUMER_SIGNER_FORBIDDEN");
@@ -251,11 +273,12 @@ export function openP7ProtectedConditionalPostConsumer(e:NodeJS.ProcessEnv,packe
   return result;
  };
  const consumer:Phase7ConditionalPostConsumer={outcomeTier:"CONDITIONAL_QUERY_FILTERED_SERVICE",policySha256:r.compiled.policySha256,
-  async preflight(p){await (standalone?r.preflightStandalone():r.preflight());await preflightP7ConditionalBundleStore(writer,reader,r.compiled.policy.researchExpiryUtc);await transport.preflight();await readActualPre(p,true)},readActualPre,
+  // Prearm verifies the signed window only; actual PRE remains mandatory before REVIEW.
+  async preflight(_p){await (standalone?r.preflightStandalone():r.preflight());await preflightP7ConditionalBundleStore(writer,reader,r.compiled.policy.researchExpiryUtc);await transport.preflight()},readActualPre,
   async waitForDispatch(p){
-   await this.preflight(p);
-   await waitP7RestrictedSourceClockUntil(r.source,{targetUtc:p.postDispatchEarliestUtc,hardLatestUtc:p.postDispatchHardLatestUtc,
-    maxAheadMs:600000,maxElapsedMs:660000},()=>hold("ORIGINAL_PREARM_WINDOW"));
+   await waitForP6ConditionalPostDispatch(p,q=>this.preflight(q),q=>verifyP6ConditionalPostPrearm(r,packet,q),q=>
+    waitP7RestrictedSourceClockUntil(r.source,{targetUtc:q.postDispatchEarliestUtc,hardLatestUtc:q.postDispatchHardLatestUtc,
+     maxAheadMs:600000,maxElapsedMs:660000},()=>hold("ORIGINAL_PREARM_WINDOW")));
   },
   async preserveConditionalCommitted(scope){
    if(finished||hash(scope.packet)!==exactPacketHash)hold("ONE_EXACT_COMMITTED_ORIGINAL_NO_REPLAY");finished=true;

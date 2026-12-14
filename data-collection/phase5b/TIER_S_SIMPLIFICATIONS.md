@@ -1,10 +1,10 @@
-# S tier — all 38 simplification assignments
+# S tier — all 40 simplification assignments
 
 > Teammate reading aid, December 6, 2026 Pacific. This is a navigation/explanation layer, not a second authority register, a release gate, a new approval, or a declaration that all production/scientific evidence is complete. For current status and evidence use [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413), [the canonical recovery register](../phase6/RECOVERY_REGISTER.md), [the S register](SIMPLIFICATION_REGISTER.md), and [closure matrix](closure-matrix.json). Historical statements inside the source entries are dated evidence, not present instructions.
 
 S means simplify: remove unnecessary prerequisites, consolidate equivalent paths, reduce resource usage or make a justified scientifically defensible prospective decision. It does not mean bypassing genuine scientific, identity, rights, budget, STOP or retention safeguards. The purpose is to reduce actual software and operational complexity, not to introduce another verification layer.
 
-The following table lists each existing assignment, the underlying complexity and the invariant retained. The 38 descriptions come from the permanent register; live status and exact receipts remain in [the current engineering closure ledger](SIMPLIFICATION_REGISTER.md#current-engineering-closure-ledger--controlling-permanent-by-scope). Older DEPLOY_PENDING labels are not automatically open after exact adoption.
+The following table lists each existing assignment, the underlying complexity and the invariant retained. The 40 descriptions come from the permanent register; live status and exact receipts remain in [the current engineering closure ledger](SIMPLIFICATION_REGISTER.md#current-engineering-closure-ledger--controlling-permanent-by-scope). Older DEPLOY_PENDING labels are not automatically open after exact adoption.
 
 | ID | Complexity targeted | Reduction and invariant retained |
 | --- | --- | --- |
@@ -46,6 +46,8 @@ The following table lists each existing assignment, the underlying complexity an
 | S036 | Duplicated conditional T6 PRE/POST evidence reconstruction | Shared private helper, separate modes and fresh independent reads, exact signed witness/commit and expiry |
 | S037 | Three active private readers duplicate setup and swallow uncertain rollback | Shared read lifecycle; one cleanup attempt, no false missing-day continuation or reuse after failed acknowledgement |
 | S038 | Separate count and private registry transport round trips in the same signed-day snapshot | One server-bounded response; deny incomplete/oversize payload at SQL boundary, preserve exact per-row digest/ACL/expiry and same signed snapshot |
+| S039 | Future POST and durable settlement depend on expiring PRE operational custody | Independently reviewed minimal geometry/association and durable evidence only where lawful; unchanged request identity, actual label, rights and no replay |
+| S040 | Physical retention coupled to other lanes and due-only execution at hard maximum | Independent lawful predeadline retirement, exact dependency closure, transaction acknowledgment and independent readback; no access extension, premature deletion or deadline concealment |
 
 ## Current workstream A focus
 - S026/S037/C009: existing early-draw cleanup candidate fixes unverified rollback and unknown commit; exact hosted CI and coordinated adoption remain. Do not repeat a successful draw.
@@ -55,4 +57,6 @@ The following table lists each existing assignment, the underlying complexity an
 - S015/S016/S023/S034: old callback/publish requirements retired for ordinary GitHub REST under Dec 6 amendment. Keep historical evidence; do not remove real webhook protections.
 - Remaining optional reduction work: only proven active duplicated predicates, queries, configuration, test invocations or unused dependencies. Stop when no material justified launch-critical reduction remains.
 
-No 38/38 blanket acceptance claim. The existing closure ledger is controlling and should be reconciled only where exact later receipts supersede the same historical scope.
+No 40/40 blanket acceptance claim. The existing closure ledger is controlling and should be reconciled only where exact later receipts supersede the same historical scope.
+
+Current engineering direction: [permanent causal simplification checkpoint](checkpoints/2026-12-13_PERMANENT_CAUSAL_SIMPLIFICATION_DIRECTION.md). S039/S040 are new open scopes; W067/W068/W075 and the existing F/I/T families retain their identities. Earlier scoped closure evidence is not discarded.
