@@ -215,6 +215,25 @@ brings back the scoring part, and only when `TRAVNR_TRACKING=on`:
   saved as the v1 job saved it.
 - It sends no emails and searches no alternatives; the v1 monitor and its
   traveler alerts stay off.
+- The server's database login (`DATABASE_RUNTIME_URL`, the least-privilege
+  one) was set up without `risk_score_history` and `monitored_flights`, so
+  saving scores, and carrier health, fail with "permission denied". Tracking
+  checks this when it starts and stays off with a message if anything is
+  missing. `npx tsx ml/disruption-model/grant_tracking_access.ts` shows what
+  is missing; add `--apply` to grant exactly that (read and add scores; read,
+  add and update monitored flights; add flight travelers) with the owner login
+  in `DATABASE_URL`. Replit's workspace and published app use separate
+  databases, so run it for each one that tracks.
+
+### Recent history (historicalOtp.ts)
+The flight number's record over the 14 days before the flight, from
+AeroDataBox's flight history range (`/flights/number/{n}/{from}/{to}`, 6
+units). Each flight that left or was cancelled counts once; on time means not
+cancelled and left under 15 minutes late (actual departure minus scheduled),
+the same as the model's training. For a flight more than a day away the range
+ends yesterday. If the plan refuses 14 days in one call it asks in two 7-day
+pieces from then on. (It used to call `/history/recent`, which AeroDataBox
+doesn't have, so it always fell back to 75%.)
 - AeroDataBox units are counted per day in `aerodataboxLimiter.ts` (6 for a
   flight's recent history, 3 for anything else, as the v2 limiter counted).
   Tracking stops for the day once the server's count reaches

@@ -22,7 +22,11 @@ let usageUnits = 0;
 let usageCalls = 0;
 
 export function aerodataboxUnitsFor(url: string): number {
-  return /\/history\//.test(url) ? 6 : 3;
+  // History calls are Tier 3 (6 units): the old /history/ path and the
+  // date-range path /flights/number/{n}/{from}/{to}.
+  if (/\/history\//.test(url)) return 6;
+  if (/\/flights\/number\/[^/?]+\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}/.test(url)) return 6;
+  return 3;
 }
 
 export function aerodataboxUsageToday(now: Date = new Date()): { day: string; calls: number; units: number } {

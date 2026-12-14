@@ -15,7 +15,7 @@
  * for the next day. Every 6 hours, flights that left in the last three days
  * get their outcome saved the way the v1 resolution job saved it.
  */
-import { and, eq, gte, inArray, isNull, lt, lte, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { monitoredFlights, riskScoreHistory, type MonitoredFlight } from "@shared/schema";
 import { scoreFlightRisk, hoursUntilDepartureAt, type RiskScoreResult } from "./riskScorer";
@@ -238,11 +238,60 @@ export async function runTrackedResolution(): Promise<void> {
   if (targets.length) console.log(`[tracking] outcomes saved=${resolved} of ${targets.length}`);
 }
 
+/**
+ * What tracking reads and writes with the server's database login. The
+ * least-privilege runtime login (DATABASE_RUNTIME_URL) was set up without
+ * these, so they have to be granted once by the database owner.
+ */
+export const TRACKING_TABLE_ACCESS: Array<[string, string]> = [
+  ["public.risk_score_history", "SELECT"],
+  ["public.risk_score_history", "INSERT"],
+  ["public.monitored_flights", "SELECT"],
+  ["public.monitored_flights", "INSERT"],
+  ["public.monitored_flights", "UPDATE"],
+  ["public.flight_travelers", "INSERT"],
+];
+export const TRACKING_SEQUENCE_ACCESS = [
+  "public.risk_score_history_id_seq",
+  "public.monitored_flights_id_seq",
+  "public.flight_travelers_id_seq",
+];
+
+/** Lists the rights the database login is missing ("table SELECT"), or [] when all are there. */
+export async function missingTrackingAccess(): Promise<string[]> {
+  const missing: string[] = [];
+  for (const [table, right] of TRACKING_TABLE_ACCESS) {
+    const r: any = await db.execute(sql`select has_table_privilege(${table}, ${right}) as ok`);
+    if (!(r?.rows ?? r)?.[0]?.ok) missing.push(`${table} ${right}`);
+  }
+  for (const seq of TRACKING_SEQUENCE_ACCESS) {
+    const r: any = await db.execute(sql`select has_sequence_privilege(${seq}, 'USAGE') as ok`);
+    if (!(r?.rows ?? r)?.[0]?.ok) missing.push(`${seq} USAGE`);
+  }
+  return missing;
+}
+
 /** Starts tracking when TRAVNR_TRACKING=on; does nothing otherwise. */
 export function startFlightTracking(): void {
   const cfg = trackingConfig();
   if (!cfg.enabled || started) return;
   started = true;
+  missingTrackingAccess()
+    .then((missing) => {
+      if (missing.length === 0) return startTrackingTimers(cfg);
+      started = false;
+      console.error(
+        `[tracking] not started: the database login can't use ${missing.join(", ")}. ` +
+          "Run: npx tsx ml/disruption-model/grant_tracking_access.ts --apply (as the database owner), then restart.",
+      );
+    })
+    .catch((err) => {
+      started = false;
+      console.error("[tracking] not started: couldn't check database access:", err?.message || err);
+    });
+}
+
+function startTrackingTimers(cfg: ReturnType<typeof trackingConfig>): void {
   console.log(`[tracking] on: checking every ${cfg.checkEveryMinutes} min, limit ${cfg.maxUnitsPerDay} AeroDataBox units a day, no emails`);
   const tick = () => runTrackingCycle().catch((err) => console.error("[tracking] unhandled:", err?.message || err));
   setTimeout(tick, 30_000);
