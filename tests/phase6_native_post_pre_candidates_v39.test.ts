@@ -612,6 +612,23 @@ describe("bounded actual PRE metadata scheduler",()=>{
    return {status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",providerCalls:0,paidReservations:0,phase6PaidGo:false};
   },(e:any)=>e===unavailable);
   expect(result).toMatchObject({attempted:2,unavailable:1,verified:1,providerCalls:0,paidReservations:0,phase6PaidGo:false});
+  // A verified first hint must not consume the entire bounded publication
+  // tick while an independent selected peer remains eligible.
+  const peers:string[]=[];
+  const peerResult=await executeP6ConditionalPostProducerTick(plan,async(h:any)=>{
+   peers.push(h.queryDigestSha256);
+   return {status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",providerCalls:0,paidReservations:0,phase6PaidGo:false};
+  },()=>false);
+  expect(peers).toHaveLength(2);
+  expect(new Set(peers).size).toBe(2);
+  expect(peerResult).toMatchObject({attempted:2,unavailable:0,verified:2,providerCalls:0,paidReservations:0,phase6PaidGo:false});
+  calls=0;
+  await expect(executeP6ConditionalPostProducerTick(plan,async()=>{
+   if(++calls===1)return {status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",providerCalls:0,paidReservations:0,phase6PaidGo:false};
+   throw Error("UNKNOWN_SECOND_COMMIT");
+  },()=>false)).rejects.toThrow("UNKNOWN_SECOND_COMMIT");
+  expect(calls).toBe(2);
+
   calls=0;
   await expect(executeP6ConditionalPostProducerTick(plan,async()=>{calls++;throw Error("UNKNOWN_COMMIT");},(e:any)=>e===unavailable)).rejects.toThrow("UNKNOWN_COMMIT");
   expect(calls).toBe(1);
