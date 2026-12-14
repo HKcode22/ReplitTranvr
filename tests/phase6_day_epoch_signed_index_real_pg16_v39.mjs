@@ -719,6 +719,30 @@ try{
      expectedEpochInventorySha256:closedReview.epochInventorySha256,expectedPacketRightsReviewSha256:six("8")}};
    assert.equal(prepareP6AdvanceEpochRetirementPlan({...closedProof,revisions:closedMaterial,observedDbClockUtc:await dbNow()}).fullIndexByteChainVerifiedHere,true);
    const left=Date.parse(closedAccess)-Date.parse(await dbNow());if(left>0)await dbOwner.query("SELECT pg_sleep($1::double precision)",[(left+50)/1000]);
+   // Disposable V0079 ledger fixture: one irreversibly reserved SOURCE
+   // request on the closed day, without a persisted original. No GET,
+   // provider credentials or production reservation is involved.
+   const retiredChargeDay=new Date(Date.parse(closedAccess)-2*86400000).toISOString().slice(0,10);
+   const retiredDispatch=retiredChargeDay+"T01:00:00.000Z",retiredLatest=retiredChargeDay+"T01:02:00.000Z",retiredCutoff=retiredChargeDay+"T01:05:00.000Z";
+   const retiredQuery=createHash("sha256").update("disposable-terminal-source-query").digest("hex");
+   const retiredReservation=createHash("sha256").update("disposable-terminal-source-reservation").digest("hex");
+   await dbOwner.query("INSERT INTO clean.phase5_fids_cycle_budget_v39(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,protected_api_floor_units,physically_reserved_units) VALUES($1,1000,100,0,2)",[manifest]);
+   await dbOwner.query("INSERT INTO clean.phase5_fids_day_budget_v39(manifest_sha256,run_day_index,budget_day_utc,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units,daily_source_reserved_units) VALUES($1,$2,$3::date,$4,$5,$6,$7,100,0,2)",[manifest,closedDay,retiredChargeDay,calendar,release,six("7"),six("8")]);
+   await dbOwner.query("INSERT INTO clean.phase5_fids_utc_charge_budget_v39(manifest_sha256,charge_day_utc,daily_api_ceiling,daily_other_reserved_units,physically_reserved_units) VALUES($1,$2::date,100,0,2)",[manifest,retiredChargeDay]);
+   await dbOwner.query("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,last_reserved_attempt,state) VALUES($1,$2,$3,'ci-closed-terminal-source','HUB','T-6h','TEST',$4,$5,$6,$7,'123456789',$8::timestamptz,$8::timestamptz+interval '12 hours','07:00','13:00','UTC','ci','ci',$8::timestamptz,$9::date,$10::timestamptz,$11::timestamptz,1,'ACTIVE')",
+    [retiredQuery,manifest,closedDay,six("8"),release,rights,six("9"),retiredDispatch,retiredChargeDay,retiredLatest,retiredCutoff]);
+   await dbOwner.query("INSERT INTO clean.phase5_fids_physical_attempt_v39(reservation_sha256,query_digest,manifest_sha256,github_run_id,committed_at_utc,observed_selected_at_utc,charged_utc_date) VALUES($1,$2,$3,'123456789',$4::timestamptz,$4::timestamptz,$5::date)",
+    [retiredReservation,retiredQuery,manifest,retiredDispatch,retiredChargeDay]);
+   const closedMetadataRequest={...closedProof,revisions:closedMaterial.map(({wire,pins,publicKeyPem})=>({wire,pins,publicKeyPem})),includeConsumerCensus:true,includeOutcomeAttributionInventory:true};
+   const terminalCensus=await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,closedMetadataRequest);
+   assert.equal(terminalCensus.databaseConsumerCensus.targetSourceReservations,1);
+   assert.equal(terminalCensus.databaseConsumerCensus.targetSourceBoundReservations,0);
+   assert.equal(terminalCensus.databaseConsumerCensus.targetSourceUnboundReservations,1);
+   assert.equal(terminalCensus.sourceTerminalInventory.length,1);
+   const terminalRow=terminalCensus.sourceTerminalInventory[0];
+   assert.match(terminalRow.ledgerRowSha256,/^[a-f0-9]{64}$/);
+   assert.equal(terminalRow.latestRelevantUtc,retiredLatest);
+   assert.equal((await reviewP6ClosedEpochMetadataUnderExpiryFence(dbOwner,closedMetadataRequest)).sourceTerminalInventory[0].ledgerRowSha256,terminalRow.ledgerRowSha256);
    const inv=(await dbOwner.query("SELECT count(*)::int n,min(retention_not_after_utc) earliest,encode(sha256(convert_to(COALESCE(jsonb_agg(jsonb_build_array(logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,external_review_sha256,to_char(externally_reviewed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(committed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US')) ORDER BY logical_path COLLATE \"C\"),'[]'::jsonb)::text,'UTF8')),'hex') digest FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[closedDay])).rows[0];
    assert.equal(inv.n,1);
    const finalReview={schema:"v39.phase6.closed-index-final-closure.v1",manifestSha256:manifest,runDayIndex:closedDay,headRevision:1,
@@ -727,22 +751,33 @@ try{
     packetAccessNotAfterUtc:closedAccess,packetPhysicalNotAfterUtc:new Date(inv.earliest).toISOString(),packetRightsReviewSha256:six("8"),
     packetEarlyRetirementApproved:true,operationId:"P6-ADVANCE-12345678-1234-1234-1234-123456789abc"};
    const signedFinal=x=>({review:x,signatureBase64:sign(null,Buffer.from("HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v1\n"+JSON.stringify(x)),independent.privateKey).toString("base64")});
-   const closedRequest={...closedProof,revisions:closedMaterial.map(({wire,pins,publicKeyPem})=>({wire,pins,publicKeyPem})),finalClosureWire:signedFinal(finalReview)};
+   const signedTerminal=x=>({review:x,signatureBase64:sign(null,Buffer.from("HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v2\n"+JSON.stringify(x)),independent.privateKey).toString("base64")});
+   const terminalReview={...finalReview,schema:"v39.phase6.closed-index-final-closure.v2",outcomeDayAttribution:[],
+    sourceTerminalClosure:[{ledgerRowSha256:terminalRow.ledgerRowSha256,disposition:"TERMINAL_NO_QUALIFIED_SOURCE_NO_REPLAY",
+     independentTerminalEvidenceSha256:createHash("sha256").update("disposable independent terminal evidence").digest("hex"),
+     terminalConfirmedAtUtc:finalReview.reviewedAtUtc,allPrivateConsumersClosed:true,noReplay:true}]};
+   const closedRequest={...closedProof,revisions:closedMaterial.map(({wire,pins,publicKeyPem})=>({wire,pins,publicKeyPem})),finalClosureWire:signedTerminal(terminalReview)};
    const closedCounts=async()=> (await read.query("SELECT (SELECT count(*)::int FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1) revisions,(SELECT count(*)::int FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=$1) claims,(SELECT count(*)::int FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1) packets",[closedDay])).rows[0];
    const independentReceiptReader=new pg.Client({connectionString:owner,options:"-c default_transaction_read_only=on"});
    await independentReceiptReader.connect();
    try{
     assert.deepEqual(await closedCounts(),{revisions:1,claims:1,packets:1});
-    await assert.rejects(applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,{...closedRequest,finalClosureWire:signedFinal({...finalReview,packetInventorySha256:six("0")})}),/PACKET_INVENTORY_DRIFT/);
+    await assert.rejects(applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,{...closedRequest,finalClosureWire:signedFinal(finalReview)}),/CONSUMERS_REMAIN/);
+    await assert.rejects(applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,{...closedRequest,finalClosureWire:signedTerminal({...terminalReview,sourceTerminalClosure:[{...terminalReview.sourceTerminalClosure[0],ledgerRowSha256:six("0")}]})}),/SOURCE_TERMINAL_CLOSURE_INCOMPLETE/);
+    await assert.rejects(applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,{...closedRequest,finalClosureWire:signedTerminal({...terminalReview,packetInventorySha256:six("0")})}),/PACKET_INVENTORY_DRIFT/);
     assert.deepEqual(await closedCounts(),{revisions:1,claims:1,packets:1});
     const retired=await applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,closedRequest);
     assert.equal(retired.committedAggregateReceiptFound,true);assert.equal(retired.independentConnectionVerified,true);
     assert.equal(retired.commitAcknowledged,true);assert.equal(retired.committedBeforePhysicalDeadlineVerified,true);
     assert.equal(retired.independentRestrictedActorVerified,false);assert.equal(retired.packetDeletes,1);assert.equal(retired.indexRevisions,1);
     assert.equal(retired.backupOrPitrVerified,false);assert.deepEqual(await closedCounts(),{revisions:0,claims:1,packets:0});
+    const immutable=(await dbOwner.query("SELECT (SELECT count(*)::int FROM clean.phase5_fids_physical_attempt_v39 WHERE reservation_sha256=$1) reservations,(SELECT count(*)::int FROM clean.phase5_fids_original_binding_v39 WHERE reservation_sha256=$1) originals,(SELECT last_reserved_attempt FROM clean.phase5_fids_allowed_query_v39 WHERE query_digest=$2) attempt",[retiredReservation,retiredQuery])).rows[0];
+    assert.deepEqual(immutable,{reservations:1,originals:0,attempt:1});
+    assert(!JSON.stringify(retired).includes(terminalRow.ledgerRowSha256));
     await assert.rejects(applyP6ClosedEpochRetirementUnderExpiryFence(dbOwner,independentReceiptReader,closedRequest),/ADVANCE_INVENTORY_DRIFT/);
     assert.deepEqual(await closedCounts(),{revisions:0,claims:1,packets:0});
    }finally{await independentReceiptReader.end();}
+   console.log("P6_I254_T251_W067_DISPOSABLE_PG16_TERMINAL_SOURCE_CLOSURE_AND_COMMITTED_RETIREMENT_PASS");
    console.log("P6_I254_T251_DISPOSABLE_PG16_COUPLED_ADVANCE_RETIREMENT_COMMITTED_RECEIPT_PASS");
 
    // A genuine V0087 READY task without a matching original is unresolved,
@@ -755,7 +790,7 @@ try{
    // UTC charge day is derived from the synthetic future dispatch date,
    // rather than the day of the test runner (including around midnight).
    const chargeDay=new Date(Date.parse(access)+86400000).toISOString().slice(0,10);
-   await dbOwner.query("INSERT INTO clean.phase5_fids_cycle_budget_v39(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,protected_api_floor_units) VALUES($1,1000,100,0)",[manifest]);
+   // Cycle budget already exists from the closed-day terminal SOURCE fixture.
    await dbOwner.query("INSERT INTO clean.phase5_fids_seven_rest_release_v39(manifest_sha256,reviewed_source_request_grid_sha256,reviewed_provider_range_sha256,verified_provider_max_range_minutes,reviewed_category_budget_sha256) VALUES($1,$2,$3,360,$4)",[manifest,six("4"),six("5"),six("6")]);
    await dbOwner.query("INSERT INTO clean.phase5_fids_day_budget_v39(manifest_sha256,run_day_index,budget_day_utc,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units) VALUES($1,$2,$3::date,$4,$5,$6,$7,100,0)",[manifest,advanceDay,chargeDay,calendar,release,six("7"),six("8")]);
    const dispatch=chargeDay+"T01:00:00.000Z",latest=chargeDay+"T01:02:00.000Z",cutoff=chargeDay+"T01:05:00.000Z";
