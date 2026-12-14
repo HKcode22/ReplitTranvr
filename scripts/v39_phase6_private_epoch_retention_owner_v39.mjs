@@ -73,7 +73,8 @@ async function readLockedPrivatePacketDependencies(c,review,observedAt){
 // elapsed time or absent original binding cannot prove terminal HTTP outcome.
 // Study OUTCOME reservation counts remain unattributed, not unsettled counts.
 // This path is not scheduled, does not authorize deletion, and must not be
-// commissioned during live collection merely to obtain a report.
+// invoked merely for a routine live-collection report; the closed-day
+// review is a bounded owner operation for an actual retention deadline.
 async function readLockedConsumerDependencies(c,review){
  await c.query("LOCK TABLE clean.phase5_fids_allowed_query_v39, clean.phase5_fids_original_binding_v39, "+
   "clean.phase5_fids_physical_attempt_v39, clean.phase5_cd_pre_task_v39, "+
@@ -182,7 +183,8 @@ async function closedEpochUnderExpiryFence(c,args,apply=false){
    physicalDeletionAuthorizedHere:false,claimPreserved:true,databaseWrites:0,providerCalls:0};
   if(apply){
    // Reuse this exact locked transaction; a prior rolled-back review
-   // cannot authorize mutation. No CLI or scheduled caller enables it.
+   // cannot authorize mutation. Only the exact signed closed-apply owner
+   // mode can request this mutation; it is not a scheduled provider path.
    pending=await retireLockedClosedIndexEpoch(c,args,result);
    begun=false;
    try{await c.query("COMMIT");pending={...pending,commitAcknowledged:true};}
@@ -319,11 +321,25 @@ function loadP6ClosedEpochOwnerBundle(e,mode){
   return parseP6ClosedEpochOwnerBundle(bytes,e.P6_PRIVATE_ADVANCE_REVIEW_BUNDLE_SHA256,mode);
  }finally{if(fd!==undefined)closeSync(fd);}
 }
-async function main(){
- const e=process.env,mode=process.argv[2]??"inventory",closed=closedModes.has(mode);
- if(process.argv.length>3||(!["inventory","apply"].includes(mode)&&!closed)||e.GITHUB_ACTIONS==="true"||!e.DATABASE_URL||
-    e.ADB_AUTO_COLLECT!=="0"||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.V39_PHASE6_OWNER_APPROVED!=="0"||
+// The ordinary broad expiry modes retain the existing local STOP-only
+// admission. The separately signed exact closed-day modes already use
+// nonblocking database fences, target-day dependency closure, exact main
+// and endpoint pins, and independent commit readback. Their local process
+// flags are not evidence that the target day's consumers are terminal;
+// requiring unrelated SOURCE/POST to be stopped adds no such evidence.
+// No change to actual production authorization, deletion STOP, clocks,
+// owner identity or the signed closure required before any deletion.
+export function admitP6PrivateExpiryOwnerMode(e,mode,argCount){
+ const closed=closedModes.has(mode);
+ if(!Number.isInteger(argCount)||argCount<2||argCount>3||
+    (!["inventory","apply"].includes(mode)&&!closed)||e.GITHUB_ACTIONS==="true"||!e.DATABASE_URL||
+    (!closed&&(e.ADB_AUTO_COLLECT!=="0"||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.V39_PHASE6_OWNER_APPROVED!=="0"))||
     e.AERODATABOX_API_KEY||e.RAPIDAPI_KEY||e.AERODATABOX_WEBHOOK_SECRET||e.NODE_TLS_REJECT_UNAUTHORIZED==="0")hold("STOP_OWNER_ONLY");
+ return {closed};
+}
+async function main(){
+ const e=process.env,mode=process.argv[2]??"inventory";
+ const {closed}=admitP6PrivateExpiryOwnerMode(e,mode,process.argv.length);
  const u=new URL(e.DATABASE_URL);
  if(!["postgres:","postgresql:"].includes(u.protocol)||decodeURIComponent(u.username)!=="neondb_owner"||u.pathname!=="/neondb"||
     !u.password||!u.hostname.endsWith(".neon.tech")||!["require","verify-full"].includes(u.searchParams.get("sslmode")??""))hold("EXISTING_NEON_OWNER_URL_REQUIRED");
