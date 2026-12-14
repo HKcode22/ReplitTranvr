@@ -495,6 +495,31 @@ describe("bounded actual PRE metadata scheduler",()=>{
   expect(seen.size).toBe(6);
   expect(chooseP6NativePostWindowHints(ties.slice(0,4),[],policy,clocks[0]).privateWindows).toHaveLength(4);
  });
+ it("UV021 F042: each selected window gets a first attempt before fallback can exhaust the tick",async()=>{
+  const scan=chooseP6NativePostWindowHints([hint(1,"T-6h","WSSS"),hint(2,"T-90m","WSSS"),
+   hint(3,"T-6h","YSSY"),hint(4,"T-90m","YSSY")],[],policy,at);
+  const firsts=scan.privateWindows.map((w:any)=>w.hints[0].queryDigestSha256);
+  let clock=0;const calls:string[]=[];
+  const result=await executeP6PostProducerTick(scan,async(h:any)=>{
+   calls.push(h.queryDigestSha256);clock+=100;
+   return {status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST",providerCalls:0,phase6PaidGo:false};
+  },()=>clock,200);
+  expect(calls).toEqual(firsts);
+  expect(result).toMatchObject({attemptedWindows:2,attemptedQueries:2,deferred:2,noEligible:0,verified:0});
+  const full:string[]=[];
+  const all=await executeP6PostProducerTick(scan,async(h:any)=>{
+   full.push(h.queryDigestSha256);
+   return {status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST",providerCalls:0,phase6PaidGo:false};
+  },()=>0);
+  expect(full).toEqual([...firsts,...scan.privateWindows.map((w:any)=>w.hints[1].queryDigestSha256)]);
+  expect(all).toMatchObject({attemptedWindows:2,attemptedQueries:4,deferred:0,noEligible:2});
+  let n=0;
+  await expect(executeP6PostProducerTick(scan,async()=>{
+   if(++n===2)throw Error("UNKNOWN_COMMIT");
+   return {status:"NO_ACTUAL_RETAINED_BOUND_PRE_FOR_POST",providerCalls:0,phase6PaidGo:false};
+  },()=>0)).rejects.toThrow("UNKNOWN_COMMIT");
+  expect(n).toBe(2);
+ });
  it("unknown writer error aborts tick with no automatic retry, STOP gate requires approval before DB",async()=>{
   const scan=chooseP6NativePostWindowHints([hint(1),hint(2,"T-90m")],[],policy,at);let calls=0;
   await expect(executeP6PostProducerTick(scan,async()=>{calls++;throw Error("UNKNOWN_COMMIT");})).rejects.toThrow("UNKNOWN_COMMIT");

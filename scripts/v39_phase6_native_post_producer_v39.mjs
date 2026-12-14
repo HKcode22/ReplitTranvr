@@ -123,26 +123,32 @@ export async function executeP6PostProducerTick(scan,runOne,monotonic=()=>perfor
   "POST_ANCHOR_NO_LONGER_ELIGIBLE","POST_CANDIDATE_PAGE_BOUND_DEFERRED","POST_PROSPECTIVE_WINDOW_TOO_CLOSE",
   "POST_WINDOW_NOT_PROSPECTIVE_NO_BACKFILL","POST_RETENTION_OR_EXISTING_ROUTE_WINDOW_CONFLICT",
   "POST_DAY_INDEX_CAPACITY_DEFERRED","POST_WINDOW_CROSSES_UTC_CHARGE_DAY_REVIEW_REQUIRED"]);
- for(const g of scan.privateWindows){
+ // Validate the complete bounded schedule before the first possible write.
+ // Give each selected physical window its best hint before any fallback.
+ // Preserve window order within each pass; never retry an uncertain write.
+ const windows=scan.privateWindows.map(g=>{
   if(!Array.isArray(g.hints)||g.hints.length<1||g.hints.length>3)hold("UNBOUNDED_WINDOW_HINTS");
-  if(monotonic()-started>=budgetMs){deferred++;continue;}
-  attemptedWindows++;let ended=false;
-  for(const h of g.hints){
-   if(monotonic()-started>=budgetMs){deferred++;ended=true;break;}
+  return {hints:g.hints,done:false};
+ });
+ for(let pass=0;pass<3;pass++){
+  for(const w of windows){
+   if(w.done||pass>=w.hints.length||monotonic()-started>=budgetMs)continue;
+   if(pass===0)attemptedWindows++;
    attemptedQueries++;
-   const result=await runOne(h);
+   const result=await runOne(w.hints[pass]);
    if(result?.providerCalls!==0||result.phase6PaidGo!==false)hold("PRODUCER_RETURNED_UNEXPECTED_SCOPE");
    if(result.status==="NATIVE_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO"){
-    verified++;if(result.existingPacketRecoveredWithoutReinsert)recovered++;ended=true;break;
+    verified++;if(result.existingPacketRecoveredWithoutReinsert)recovered++;w.done=true;continue;
    }
    if(["POST_PHYSICAL_REQUEST_ALREADY_INDEXED_NO_REPLAY","POST_PHYSICAL_REQUEST_EXISTS_OTHER_DAY_NO_REPLAY",
        "POST_PHYSICAL_REQUEST_ALREADY_EXPIRED_NO_REPLAY","EXISTING_POST_ANCHOR_NO_LONGER_ELIGIBLE_NO_REPLAY"].includes(result.status)){
-    already++;ended=true;break;
+    already++;w.done=true;continue;
    }
    if(!ordinary.has(result.status))hold("UNRECOGNIZED_POST_PRODUCER_RESULT_NO_REPLAY");
+   if(pass===w.hints.length-1){noEligible++;w.done=true;}
   }
-  if(!ended)noEligible++;
  }
+ deferred=windows.filter(w=>!w.done).length;
  return {status:"BOUNDED_NATIVE_POST_PRODUCER_TICK_COMPLETE_NO_GO",attemptedWindows,attemptedQueries,verified,recovered,already,noEligible,
   deferred:deferred+scan.deferredWindowCount,missingDays:scan.missingDays,missingDayIndices:scan.missingDayIndices??[],sourceLifetimeInsufficient:scan.sourceLifetimeInsufficient,signedDayLifetimeInsufficient:scan.signedDayLifetimeInsufficient,
   conditionalT6QueryHintCount:scan.conditionalT6QueryHintCount??0,conditionalT6SnapshotHintCount:scan.conditionalT6SnapshotHintCount??0,
