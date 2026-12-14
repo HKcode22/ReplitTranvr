@@ -1051,3 +1051,27 @@ it("W073/S005: optional witnessed POST compilation is independently scoped, stri
  expect(()=>prepareP6OptionalWitnessedPostEnvironment({...active,P6_PHASE7_PRE_POLICY_BASE64:""})).toThrow("HOLD_P7_PROTECTED_PRE_RESOLVER_MISSING_POLICY");
  expect(active).not.toHaveProperty("P6_CONDITIONAL_POST_POLICY_SHA256");
 });
+
+
+it("W073/H073 S005: malformed optional POST JSON or key cannot veto admitted base PRE, but strict POST still refuses",()=>{
+ const f=fixture(),c=compileP6ConditionalSchedulePolicy(f.env),active={...f.env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:c.policyCommitmentSha256};
+ const malformed=Buffer.from('{"bad":'+ " ".repeat(120));
+ const invalidObject=Buffer.from(" ".repeat(120)+"null");
+ for(const stem of ["P6_PHASE7_POST_PRESERVATION_POLICY","P6_NATIVE_POST_POLICY"]){
+  for(const bytes of [malformed,invalidObject]){
+   const bad={...active,[stem+"_BASE64"]:bytes.toString("base64"),[stem+"_SHA256"]:sha(bytes)};
+   expect(prepareP6OptionalWitnessedPostEnvironment(bad)).toEqual({status:"UNAVAILABLE",reason:"HOLD_P6_CONDITIONAL_POST_COMMISSION_PROTECTED_BASE_POLICY"});
+   expect(()=>deriveP6ConditionalPostEnvironment(bad)).toThrow("PROTECTED_BASE_POLICY");
+   expect(bad).not.toHaveProperty("P6_CONDITIONAL_POST_POLICY_BASE64");
+  }
+ }
+ const broken=Buffer.from("not an Ed25519 public key").toString("base64");
+ const badKey={...active,P6_PHASE7_POST_OUTCOME_REVIEWER_PUBLIC_KEY_BASE64:broken};
+ expect(prepareP6OptionalWitnessedPostEnvironment(badKey)).toEqual({status:"UNAVAILABLE",reason:"HOLD_P6_CONDITIONAL_POST_COMMISSION_PUBLIC_KEY"});
+ expect(()=>deriveP6ConditionalPostEnvironment(badKey)).toThrow("PUBLIC_KEY");
+ // An actual shared PRE policy/authority fault is not optional absence.
+ const badDaily={...active,P6_NONPAID_DAILY_POLICY_BASE64:malformed.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:sha(malformed)};
+ expect(()=>prepareP6OptionalWitnessedPostEnvironment(badDaily)).toThrow("HOLD_P6_CONDITIONAL_SHARED_PRE_DAILY_POLICY");
+ expect(()=>prepareP6OptionalWitnessedPostEnvironment({...active,P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:broken})).toThrow("HOLD_P6_CONDITIONAL_SHARED_PRE_PUBLIC_KEY");
+ expect(prepareP6OptionalWitnessedPostEnvironment(active).status).toBe("READY");
+});
