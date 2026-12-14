@@ -170,7 +170,7 @@ test('W067 cannot modify target terminal disposition after signing',async()=>{
 });
 // Existing final-closure reviewer can attest a real failed SOURCE
 // attempt without inventing an original or treating silence as terminal.
-const sourceRow={source_ledger_row_sha256:'a'.repeat(64),latest_relevant_utc:new Date('2035-01-01T00:59:59.000Z'),scope_ok:true};
+const sourceRow={source_ledger_row_sha256:hash('synthetic unbound SOURCE reservation fingerprint'),latest_relevant_utc:new Date('2035-01-01T00:59:59.000Z'),scope_ok:true};
 const sourceProof={ledgerRowSha256:sourceRow.source_ledger_row_sha256,disposition:'TERMINAL_NO_QUALIFIED_SOURCE_NO_REPLAY',
  independentTerminalEvidenceSha256:'b'.repeat(64),terminalConfirmedAtUtc:'2035-01-01T01:05:00.000Z',allPrivateConsumersClosed:true,noReplay:true};
 const unboundResult={...result,databaseConsumerCensus:{...consumers,targetSourceBoundReservations:2,targetSourceUnboundReservations:1}};
