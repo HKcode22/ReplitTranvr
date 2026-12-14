@@ -29,7 +29,7 @@ import {P7_NO_VERIFIED_LABEL} from "../server/lib/disruption/phase7FinalGroupAss
 import {readP7RestrictedSourceClock} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
 import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
-import {verifyP6ConditionalPhysicalPostRouteProjection,projectP6ConditionalPhysicalPostRoute,readP6ConditionalPostBinding} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
+import {verifyP6ConditionalPhysicalPostRouteProjection,projectP6ConditionalPhysicalPostRoute,readP6ConditionalPostBinding,verifyP6DetachedPhysicalPostReview,p6DetachedPhysicalPostReviewPreimage,type P6DetachedPhysicalPostReview,type P6DetachedPhysicalPostReviewPins} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {readP6AuthenticatedConditionalPostPre} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 
@@ -287,6 +287,47 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   f.f.replacePost([f.f.movement(t("12:30"))]);
   const issued=privateP6ConditionalPostReviewEnvelope(await f.f.issue());
   expect(await f.f.settle(JSON.parse(JSON.stringify(issued)))).toMatchObject({retainedRows:2,conditionalObserved:1,physicalObserved:0,providerCalls:0,databaseWrites:1,independentlyReadBack:true});
+ });
+ it("verifies a separately signed physical POST lifetime after original access closes without accepting a replay or paid authority",async()=>{
+  const f=await publicationFixture(),packet=buildP6ConditionalPostPacket(f.args),route=packet.privatePhysicalRouteProjection,
+   reviewed=JSON.parse(packet.privatePacketBytes.toString()).reviewed,independent=generateKeyPairSync("ed25519");
+  const pem=independent.publicKey.export({format:"pem",type:"spki"}).toString(),fp=sha(independent.publicKey.export({format:"der",type:"spki"}));
+  // Counterfactual local fixture: independent geometry rights and eligibility
+  // review pins are synthetic. No assertion of an actual provider license,
+  // independently commissioned production rights, or an expired PRE read.
+  const pins:P6DetachedPhysicalPostReviewPins={independentDetachedGeometryReviewApproved:true,
+   expectedManifestSha256:route.manifestSha256,expectedReviewedCodeSha:CODE,expectedConditionalPolicySha256:f.f.trust.expectedPolicySha256,
+   expectedSourceRightsSha256:reviewed.reviewedSourceRightsSha256,expectedProviderPriceSha256:reviewed.reviewedProviderPriceSha256,
+   expectedCategoryBudgetSha256:reviewed.reviewedCategoryBudgetSha256,expectedDetachedGeometryRightsReviewSha256:H("detached-rights"),
+   expectedIndependentEligibilityReviewSha256:H("independent-route-eligibility"),expectedReviewerFingerprintSha256:fp,
+   expectedSourceAccessNotAfterUtc:t("13:40"),policyValidFromUtc:t("05:00"),policyValidUntilUtc:t("15:00"),maximumRouteRetentionNotAfterUtc:t("15:30")};
+  const r:P6DetachedPhysicalPostReview={schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:route.manifestSha256,
+   reviewedCodeSha:CODE,requestSha256:route.requestSha256,conditionalPolicySha256:pins.expectedConditionalPolicySha256,
+   reviewedSourceRightsSha256:pins.expectedSourceRightsSha256,reviewedProviderPriceSha256:pins.expectedProviderPriceSha256,
+   reviewedCategoryBudgetSha256:pins.expectedCategoryBudgetSha256,detachedGeometryRightsReviewSha256:pins.expectedDetachedGeometryRightsReviewSha256,
+   independentEligibilityReviewSha256:pins.expectedIndependentEligibilityReviewSha256,reviewerFingerprintSha256:fp,
+   reviewedAtUtc:t("06:03"),sourceAccessNotAfterUtc:pins.expectedSourceAccessNotAfterUtc,validUntilUtc:t("14:05"),routeRetentionNotAfterUtc:t("15:00")};
+  const signed=(review:P6DetachedPhysicalPostReview)=>({review,signatureBase64:sign(null,p6DetachedPhysicalPostReviewPreimage(review),independent.privateKey).toString("base64")});
+  const wire=signed(r),at=(clock:string)=>verifyP6DetachedPhysicalPostReview(JSON.parse(JSON.stringify(route)),JSON.parse(JSON.stringify(wire)),pins,pem,clock);
+  expect(at(t("13:39"))).toMatchObject({detachedAuthorizationVerified:true,originalAccessWindowClosed:false,withinSignedDispatchWindow:false});
+  expect(at(t("13:40"))).toMatchObject({originalAccessWindowClosed:true,withinSignedDispatchWindow:false});
+  expect(at(t("13:55"))).toMatchObject({originalAccessWindowClosed:true,withinSignedDispatchWindow:true,originalRetentionExtended:false,
+   actualDatabaseClockVerifiedHere:false,productionRightsCommissionedHere:false,admissionAuthorized:false,phase6PaidGo:false});
+  expect(at(t("13:59")).withinSignedDispatchWindow).toBe(true);
+  expect(()=>at("2035-11-25T13:59:00.001Z")).toThrow("DETACHED_REVIEW_CLOCK_OR_RETENTION");
+  expect(()=>at(t("06:02"))).toThrow("DETACHED_REVIEW_CLOCK_OR_RETENTION");
+  for(const modified of [
+   {...r,validUntilUtc:t("13:59")},{...r,reviewedAtUtc:t("13:40")},
+   {...r,routeRetentionNotAfterUtc:t("15:31")},{...r,validUntilUtc:t("15:01"),routeRetentionNotAfterUtc:t("15:30")}
+  ])expect(()=>verifyP6DetachedPhysicalPostReview(route,signed(modified),pins,pem,t("13:56"))).toThrow("DETACHED_REVIEW_CLOCK_OR_RETENTION");
+  expect(()=>verifyP6DetachedPhysicalPostReview(route,signed({...r,requestSha256:H("different-route")}),pins,pem,t("13:56"))).toThrow("DETACHED_REVIEW_SCOPE");
+  expect(()=>verifyP6DetachedPhysicalPostReview(route,wire,{...pins,expectedDetachedGeometryRightsReviewSha256:H("wrong-rights")},pem,t("13:56"))).toThrow("DETACHED_REVIEW_SCOPE");
+  expect(()=>verifyP6DetachedPhysicalPostReview(route,wire,{...pins,expectedSourceAccessNotAfterUtc:t("13:41")},pem,t("13:56"))).toThrow("DETACHED_REVIEW_SCOPE");
+  expect(()=>verifyP6DetachedPhysicalPostReview(route,{...wire,review:{...r,routeRetentionNotAfterUtc:t("15:01")}},pins,pem,t("13:56"))).toThrow("DETACHED_REVIEW_SIGNATURE");
+  expect(()=>verifyP6DetachedPhysicalPostReview(route,wire,pins,generateKeyPairSync("ed25519").publicKey.export({format:"pem",type:"spki"}).toString(),t("13:56"))).toThrow("DETACHED_REVIEW_SIGNATURE");
+  expect(()=>p6DetachedPhysicalPostReviewPreimage({...r,prePacketBase64:"forbidden"} as any)).toThrow("DETACHED_REVIEW_SHAPE");
+  expect(JSON.stringify(at(t("13:56")))).not.toMatch(/SQ78|leg:g5a:|prePacketBase64|sourceRegistryPath|requestSha256/);
+  expect(f.f.state.insertAttempts).toBe(0);
  });
  it("publication will not trust an asserted actual group or replace insufficient original retention",async()=>{
   const f=await publicationFixture();expect(()=>buildP6ConditionalPostPacket({...f.args,actual:{...f.args.actual}})).toThrow("ACTUAL_PRE_GROUP_REQUIRED");
