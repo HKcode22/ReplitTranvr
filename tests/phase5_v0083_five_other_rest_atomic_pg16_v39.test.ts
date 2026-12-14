@@ -70,7 +70,7 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    throw Error("REFUSED_NOT_DISPOSABLE_V0083_NONFIDS_CI");
   admin=new Pool({connectionString:URL,max:3});
   if(liveGuard)await admin.query(readFileSync(guardSql,"utf8"));
-  if(detachedContext){if(!liveGuard)throw Error("V0129_NEEDS_V0104");await admin.query(readFileSync(detachedSql,"utf8"));}
+  if(detachedContext&&!liveGuard)throw Error("V0129_NEEDS_V0104");
   const window=await readPhase5UtcFixtureWindow(async()=>new Date((await admin.query("SELECT clock_timestamp() at")).rows[0].at).getTime()),now=window.now;
   dayUtc=window.dayUtc;
   dispatch=new Date(window.earliest).toISOString();
@@ -87,6 +87,37 @@ suite("V0083 5 actual REST budget categories (real disposable PG16)",()=>{
    "'[\"synthetic-v0083-no-provider\"]'::jsonb)",
    [manifest,cal,conf,"f".repeat(40),dayUtc]
   );
+  if(detachedContext){
+   const install=readFileSync(detachedSql,"utf8");
+   const name="clean.reserve_phase5_detached_post_once_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz)";
+   const c=await admin.connect();
+   const authoritySql="SELECT to_jsonb(a) AS row FROM clean.adb_phase6_authorization a ORDER BY authorization_id";
+   try{
+    const before=(await c.query(authoritySql)).rows;
+    expect(before).toHaveLength(1);expect(before[0].row.enabled).toBe(true);
+    // Test a real unexpected default EXECUTE grant. CREATE FUNCTION and
+    // PUBLIC revocation must roll back together; never repair a foreign ACL
+    // by silently changing it in a production migration.
+    await c.query("CREATE ROLE phase5_v0129_ci_unexpected_grantee NOLOGIN");
+    await c.query("ALTER DEFAULT PRIVILEGES IN SCHEMA clean GRANT EXECUTE ON FUNCTIONS TO phase5_v0129_ci_unexpected_grantee");
+    try{
+     await expect(c.query(install)).rejects.toThrow("P5_DETACHED_POST_STAGE_UNEXPECTED_EXECUTE_GRANT");
+     await c.query("ROLLBACK");
+     expect((await c.query("SELECT to_regprocedure($1)::text AS present",[name])).rows[0].present).toBeNull();
+     expect((await c.query(authoritySql)).rows).toEqual(before);
+    }finally{
+     await c.query("ROLLBACK");
+     await c.query("ALTER DEFAULT PRIVILEGES IN SCHEMA clean REVOKE EXECUTE ON FUNCTIONS FROM phase5_v0129_ci_unexpected_grantee");
+     await c.query("DROP ROLE phase5_v0129_ci_unexpected_grantee");
+    }
+    // Same real migration succeeds under the single existing active
+    // fixture authority with exact unchanged row and owner-only ACL.
+    await c.query(install);
+    expect((await c.query(authoritySql)).rows).toEqual(before);
+    const actual=await c.query("SELECT p.prosecdef AS definer,NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.privilege_type='EXECUTE' AND a.grantee<>p.proowner) AS owner_only FROM pg_proc p WHERE p.oid=to_regprocedure($1)",[name]);
+    expect(actual.rows).toEqual([{definer:true,owner_only:true}]);
+   }finally{await c.query("ROLLBACK").catch(()=>{});c.release();}
+  }
   await admin.query(
    "INSERT INTO clean.phase5_fids_cycle_budget_v39 "+
    "(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,"+
