@@ -91,7 +91,8 @@ test('W067 isolates only independently attributed other-day ledger rows under th
  assert(!JSON.stringify(x.receipt).includes(otherRow.ledger_row_sha256));
 });
 for(const [name,rows,proofs,reason] of [
- ['missing independent attribution',[otherRow,closedRow],[otherProof],'OUTCOME_ATTRIBUTION_INCOMPLETE'],
+ ['missing independent attribution of reserved/later-window row',[otherRow,closedRow],[closedProof],'OUTCOME_ATTRIBUTION_INCOMPLETE'],
+ ['signed fingerprint absent from locked inventory',[otherRow,closedRow],[otherProof,{...closedProof,ledgerRowSha256:'6'.repeat(64)}],'OUTCOME_ATTRIBUTION_INCOMPLETE'],
  ['new reservation changed row digest',[{...otherRow,ledger_row_sha256:'5'.repeat(64)},closedRow],[otherProof,closedProof],'OUTCOME_ATTRIBUTION_INCOMPLETE'],
  ['target-day paid reservation',[otherRow,closedRow],[{...otherProof,runDayIndex:5},closedProof],'CONSUMERS_REMAIN'],
  ['duplicate row proof',[otherRow,closedRow],[otherProof,otherProof],'OUTCOME_ATTRIBUTION_SHAPE'],
@@ -102,6 +103,23 @@ for(const [name,rows,proofs,reason] of [
  const d=db('live',rows);
  await assert.rejects(retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:wireV2({...proofV2,outcomeDayAttribution:proofs})},attributedResult),new RegExp(reason));
  assert.equal(deletes(d).length,0);assert.equal(inserts(d).length,0);
+});
+test('S040/W067: no individual attribution for locked unreserved calls ended by access closure',async()=>{
+ const d=db('live',[otherRow,closedRow]);
+ const x=await retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:wireV2({...proofV2,outcomeDayAttribution:[otherProof]})},attributedResult);
+ assert.equal(x.receipt.packetDeletes,3);assert.equal(deletes(d).length,2);
+ assert(!deletes(d).some(q=>q.sql.includes('phase5_other_rest')));
+ const onlyInert=db('live',[closedRow]);
+ const v=await retireLockedClosedIndexEpoch(onlyInert.c,{...args,finalClosureWire:wireV2({...proofV2,outcomeDayAttribution:[]})},result);
+ assert.equal(v.receipt.claimPreserved,true);
+ for(const [row,census] of [
+  [{...closedRow,reserved:true},{...attributedResult.databaseConsumerCensus,studyOutcomeReservations:2}],
+  [{...closedRow,after_closure:true},{...attributedResult.databaseConsumerCensus,studyOutcomeWindowsAfterClosure:2}]
+ ]){
+  const held=db('live',[otherRow,row]);
+  await assert.rejects(retireLockedClosedIndexEpoch(held.c,{...args,finalClosureWire:wireV2({...proofV2,outcomeDayAttribution:[otherProof]})},{...attributedResult,databaseConsumerCensus:census}),/OUTCOME_ATTRIBUTION_INCOMPLETE/);
+  assert.equal(deletes(held).length,0);
+ }
 });
 test('W067 a V2 proof cannot reuse a legacy signature or relax SOURCE/PRE dependencies',async()=>{
  const p={...proofV2,outcomeDayAttribution:[otherProof,closedProof]};

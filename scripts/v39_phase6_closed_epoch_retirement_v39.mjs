@@ -106,18 +106,29 @@ export async function readLockedP6OutcomeRetirementInventory(c,plan,census){
 async function verifyLockedOutcomeAttribution(c,plan,result,final){
  const rows=await readLockedP6OutcomeRetirementInventory(c,plan,result.databaseConsumerCensus);
  const reviewed=new Map(final.outcomeDayAttribution.map(x=>[x.ledgerRowSha256,x]));
- if(reviewed.size!==rows.length||rows.some(x=>!reviewed.has(x.ledgerRowSha256)))HOLD('OUTCOME_ATTRIBUTION_INCOMPLETE');
+ const locked=new Map(rows.map(x=>[x.ledgerRowSha256,x]));
+ // The complete locked census remains mandatory. Only a never-reserved
+ // call whose exact dispatch window ended no later than the target's
+ // access closure needs no day attribution: it cannot create a later
+ // authorized physical reservation. This is the same inert population
+ // allowed by the legacy zero-reservation/zero-after-closure path.
+ // Older full signed rosters remain accepted. Every supplied fingerprint
+ // must still be present, even if it describes an inert call.
+ if([...reviewed.keys()].some(k=>!locked.has(k))||
+    rows.some(x=>(x.reserved||x.afterClosure)&&!reviewed.has(x.ledgerRowSha256)))
+  HOLD('OUTCOME_ATTRIBUTION_INCOMPLETE');
  // Other days are independent; target-day open windows remain a hard
  // block. A target reservation can close only with an exact signed
  // per-row terminal attestation; elapsed time alone never suffices.
- // This attestation does not itself read external evidence or certify a
- // physical label. The original independently trusted reviewer must do so.
+ // The external drain, source/PRE consumers, locks and deadlines are
+ // unchanged. No row is removed from the immutable request ledger.
  for(const x of rows){
   const entry=reviewed.get(x.ledgerRowSha256);
+  if(!entry)continue; // locked, unreserved, ended by access closure only
+  if(!x.reserved&&Object.hasOwn(entry,'terminalClosure'))HOLD('OUTCOME_TERMINAL_CLOSURE_SCOPE');
   if(entry.runDayIndex!==plan.runDayIndex)continue;
   if(x.afterClosure)HOLD('CONSUMERS_REMAIN');
   if(x.reserved&&!entry.terminalClosure)HOLD('CONSUMERS_REMAIN');
-  if(!x.reserved&&Object.hasOwn(entry,'terminalClosure'))HOLD('OUTCOME_TERMINAL_CLOSURE_SCOPE');
  }
 }
 // Canonical PostgreSQL inventory digest; only aggregate metadata leaves SQL.
