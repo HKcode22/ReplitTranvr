@@ -465,6 +465,21 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
      expect(sql).toContain("encode(sha256(review_wire_bytes),'hex')");
      return rows(mode==="extra"?[...metadata,metadata[1]]:mode==="wrongWire"?[metadata[0],{...metadata[1],review_wire_sha256:repeat("0")}]:mode==="foreignRow"?[metadata[0],{...metadata[1],manifest_sha256:repeat("0")}]:metadata);
     }
+    if(sql.includes("AS private_packets")){
+     expect(params).toEqual([1,manifest,valid]);
+     expect(sql).not.toMatch(/payload_bytes|review_wire_bytes|logical_path/);
+     expect(sql).toContain("WHERE run_day_index=$1");
+     return rows(mode==="missingPacketCensus"?[]:[{private_packets:2,foreign_packets:mode==="foreignPacket"?1:0,
+      due_packets:mode==="badPacketCensus"?2:1,retained_packets:1}]);
+    }
+    if(sql.startsWith("WITH task_scope AS MATERIALIZED")){
+     expect(params).toEqual([manifest,1,valid]);
+     expect(sql).not.toMatch(/payload_bytes|SELECT t.flight_instance_id/);
+     expect(sql).toContain("LEFT JOIN clean.phase5_fids_original_binding_v39");
+     expect(sql).toContain("run_day_index IS NULL");
+     return rows([{source_windows_after_closure:0,target_nonterminal_pre:1,unattributed_nonterminal_pre:2,
+      target_quarantined_pre:3,unattributed_quarantined_pre:4,study_outcome_windows_after_closure:mode==="badConsumerCensus"?-1:5}]);
+    }
     if(sql==="SELECT clock_timestamp() now"){clockReads++;
      return rows([{now:new Date(mode==="late"&&clockReads===2?expire:mode==="backward"&&clockReads===2?"2026-11-14T03:59:59.999Z":mode==="urgent"&&clockReads===2?"2026-11-14T04:50:00.001Z":valid)}]);}
     return rows([]);
@@ -475,10 +490,26 @@ describe("I254/T251 staged advance index retirement — independent clocks, exac
    const d=db(mode),v=await reviewP6ClosedEpochMetadataUnderExpiryFence(d.c,request);
    expect(v).toMatchObject({lockedExactMetadataReadVerified:true,claimPreserved:true,locksReleased:true,transactionRolledBack:true,
     actualLockedDependencyClosureVerifiedHere:false,physicalDeletionAuthorizedHere:false,databaseWrites:0,cleanupMarginMissedAtObservation:mode==="urgent"});
+   expect(v.privatePacketCensus).toEqual({packetCount:2,duePacketCount:1,retainedPacketCount:1,foreignPacketCount:0});
+   expect(v.databaseConsumerCensus).toBeNull();
    expect(d.calls.at(-1)).toBe("ROLLBACK");expect(d.calls.filter(x=>x.startsWith("SELECT run_day_index,revision,"))).toHaveLength(1);
    expect(d.calls.some(x=>/^DELETE |^INSERT |^UPDATE |^COMMIT$/.test(x))).toBe(false);
   }
-  for(const mode of ["sharedBusy","expiryBusy","foreignManifest","stop","lockBusy","missingClaim","extra","wrongWire","foreignRow","late","backward","lostBegin","lostRollback"]){
+  const consumers=db();
+  const dependencyReview=await reviewP6ClosedEpochMetadataUnderExpiryFence(consumers.c,{...request,includeConsumerCensus:true});
+  expect(dependencyReview.databaseConsumerCensus).toEqual({sourceWindowsAfterClosure:0,targetNonterminalPre:1,
+   unattributedNonterminalPre:2,targetQuarantinedPre:3,unattributedQuarantinedPre:4,studyOutcomeWindowsAfterClosure:5,
+   postDayAttributionVerifiedHere:false,externalJobDrainVerifiedHere:false});
+  expect(dependencyReview.actualLockedDependencyClosureVerifiedHere).toBe(false);
+  expect(dependencyReview.physicalDeletionAuthorizedHere).toBe(false);
+  const consumerLock=consumers.calls.findIndex(x=>x.startsWith("LOCK TABLE clean.phase5_fids_allowed_query"));
+  expect(consumerLock).toBeGreaterThan(consumers.calls.findIndex(x=>x.startsWith("LOCK TABLE phase6_private.")));
+  expect(consumers.calls.findIndex(x=>x.startsWith("WITH task_scope AS MATERIALIZED"))).toBeGreaterThan(consumerLock);
+  expect(consumers.calls.at(-1)).toBe("ROLLBACK");
+  const malformedConsumer=db("badConsumerCensus");
+  await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(malformedConsumer.c,{...request,includeConsumerCensus:true})).rejects.toThrow("ADVANCE_DEPENDENCY_CENSUS_INVALID");
+  expect(malformedConsumer.calls.at(-1)).toBe("ROLLBACK");
+  for(const mode of ["sharedBusy","expiryBusy","foreignManifest","stop","lockBusy","missingClaim","extra","wrongWire","foreignRow","foreignPacket","badPacketCensus","missingPacketCensus","late","backward","lostBegin","lostRollback"]){
    const d=db(mode);await expect(reviewP6ClosedEpochMetadataUnderExpiryFence(d.c,request)).rejects.toThrow();
    expect(d.calls.filter(x=>x==="ROLLBACK")).toHaveLength(1);
    expect(d.calls.some(x=>/^DELETE |^INSERT |^UPDATE |^COMMIT$/.test(x))).toBe(false);

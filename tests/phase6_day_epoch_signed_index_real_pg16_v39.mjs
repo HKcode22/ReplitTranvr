@@ -656,6 +656,8 @@ try{
    const result=await pendingReview;
    assert.equal(result.lockedExactMetadataReadVerified,true);
    assert.equal(result.transactionRolledBack,true);
+   assert.deepEqual(result.privatePacketCensus,{packetCount:1,duePacketCount:0,retainedPacketCount:1,foreignPacketCount:0});
+   assert.equal(result.databaseConsumerCensus,null);
    assert.equal(result.actualLockedDependencyClosureVerifiedHere,false);
    assert.equal(result.physicalDeletionAuthorizedHere,false);
    assert.equal(result.databaseWrites,0);

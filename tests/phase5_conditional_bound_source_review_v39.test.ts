@@ -13,7 +13,7 @@ import {describe,it,expect} from "vitest";
 import {addCanonicalFidsEnvelopeHashV39} from "../server/lib/disruption/fidsEnvelopeCanonical_v39";
 import {readP7ExactConditionalSelectedFeaturesPage,readP7ReviewedTierSelectedFeaturesPage,requireP7ActualSourceReadback,readP7ActualConditionalReviewLeadSeconds} from "../server/lib/disruption/phase7IndependentPreSourceReader_v39";
 import {verifyP6StandaloneT6PreAndIndependentReviews,type P6StandaloneT6SchedulePolicy} from "../server/lib/disruption/phase6StandaloneT6ScheduleReceipts_v39";
-import {issueP5StandaloneT6IndependentReviews,issueP5StandaloneT6FinalPreReviews,p5StandaloneT6SourceLifetimeAllowsPair,digestP5ConditionalPermitEvidence,prepareP5ConditionalPrePermitForIndependentSigning,prepareP5ConditionalPrePermitPageForIndependentSigning,buildP5ConditionalPrePacketPreview,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,attachP5ConditionalPreFieldProof,prepareP5ConditionalPrePermitPageFromSignedReviews,p5ConditionalReviewPagePreimage,issueP5ConditionalT24SignedReviewPage,issueP5ConditionalLaterSignedReviewPage,type P5ConditionalReviewPage} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39";
+import {issueP5StandaloneT6IndependentReviews,issueP5StandaloneT6FinalPreReviews,p5StandaloneT6ReviewLeadAllowsPair,p5StandaloneT6SourceLifetimeAllowsPair,digestP5ConditionalPermitEvidence,prepareP5ConditionalPrePermitForIndependentSigning,prepareP5ConditionalPrePermitPageForIndependentSigning,buildP5ConditionalPrePacketPreview,buildP5ConditionalPreProofPage,completeP5ConditionalPreProofPage,attachP5ConditionalPreFieldProof,prepareP5ConditionalPrePermitPageFromSignedReviews,p5ConditionalReviewPagePreimage,issueP5ConditionalT24SignedReviewPage,issueP5ConditionalLaterSignedReviewPage,type P5ConditionalReviewPage} from "../server/lib/disruption/phase5ConditionalPrePermitPreparation_v39";
 import {generateKeyPairSync,sign} from "node:crypto";
 import {hashPhase7DurableCandidate} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {digestP5LaterShardPrivatePacketFileManifest,signedP5ExternalLaterReviewBytes,verifyP5ExternalEd25519ReviewOfLaterShard,type P5Ed25519ExternalLaterShardReview,type P5Ed25519ReviewWireEnvelope} from "../server/lib/disruption/phase5ExternalEd25519LaterShardReviewerVerify_v39";
@@ -713,9 +713,9 @@ describe("source-bound conditional service preparation",()=>{
   const noCustody={scope:custody.scope,readerClient:{query:async(sql:string)=>{
    queries.push(sql);return exactCustody.readerClient.query(sql);
   }}};
-  const emptyNarrow=()=>({connect:async()=>({release(){},query:async(sql:string)=>{
+  const emptyNarrow=(observedAt=t("05:04"))=>({connect:async()=>({release(){},query:async(sql:string)=>{
    if(sql.includes("current_database()"))return {rowCount:1,rows:[{db:"neondb",actor:"phase6_private_frozen_reader_v39",login:custody.scope.expectedSessionLogin,
-    ro:"on",replica:false,version:160010,now:t("05:04"),snap_read:true,witness_read:true,snap_write:false,witness_write:false,base_access:false,
+    ro:"on",replica:false,version:160010,now:observedAt,snap_read:true,witness_read:true,snap_write:false,witness_write:false,base_access:false,
     login_enabled:true,login_super:false,login_admin:false,login_bypass:false,group_login:false,group_super:false,group_bypass:false}]};
    return {rowCount:0,rows:[]};
   }})}) as any;
@@ -876,6 +876,16 @@ describe("source-bound conditional service preparation",()=>{
   expect(p5StandaloneT6SourceLifetimeAllowsPair(new Date(boundary).toISOString(),selectedAt)).toBe(false);
   expect(p5StandaloneT6SourceLifetimeAllowsPair(new Date(boundary+1).toISOString(),selectedAt)).toBe(true);
   expect(()=>p5StandaloneT6SourceLifetimeAllowsPair("invalid",selectedAt)).toThrow("CLOCK");
+  // S024/W076: conditional review lead is distinct from the execution
+  // window. Exact equality never admits a receipt; a stricter scope must
+  // remain stricter at the final independent observation.
+  for(const lead of [900,1200,3600]){
+   const cutoff=Date.parse(selectedAt)-21600000,edge=cutoff-lead*1000;
+   expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(edge-1).toISOString(),selectedAt,lead)).toBe(true);
+   expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(edge).toISOString(),selectedAt,lead)).toBe(false);
+   expect(p5StandaloneT6ReviewLeadAllowsPair(new Date(edge+1).toISOString(),selectedAt,lead)).toBe(false);
+  }
+  for(const bad of [300,600,899,900.1,3601,NaN])expect(()=>p5StandaloneT6ReviewLeadAllowsPair(t("05:04"),selectedAt,bad)).toThrow("STANDALONE_FINAL_REVIEW_LEAD");
   // F026: a fresh head read must not make the already verified page stale
   // silently, nor create another independent proof request or change bytes.
   const stillValid=refreshP7ResolvedConditionalPageClock(shared,t("05:06"));
@@ -964,6 +974,12 @@ describe("source-bound conditional service preparation",()=>{
   const freshSource=()=>make(scope.protocolSha256,expectedDecodedBodySha256,marked,[m]).pool;
   const independent=await issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,noCustody);
   expect(independent).toHaveLength(1);
+  const strictFinalScope={...proofScope,minimumReviewLeadSeconds:1200};
+  expect(await issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(),strictFinalScope,finalPage,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,noCustody)).toHaveLength(1);
+  // The independent custody/metadata read can advance beyond the exact
+  // stricter boundary, while the original and field proof were verified
+  // at the earlier SOURCE read. No independent review is issued then.
+  expect(await issueP5StandaloneT6IndependentReviews(freshSource(),emptyNarrow(t("05:40")),strictFinalScope,finalPage,permitAuthority,stableEnv,standaloneTrust,keys.privateKey,noCustody)).toEqual([]);
   const receipts=await issueP5StandaloneT6FinalPreReviews(freshSource(),proofScope,finalPage,permitAuthority,stableEnv,standaloneTrust,permitReviewer.privateKey,independent);
   expect(receipts).toHaveLength(1);
   const authenticated=verifyP6StandaloneT6PreAndIndependentReviews(standaloneTrust,receipts[0].wire,t("05:04"));

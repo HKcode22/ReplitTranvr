@@ -37,11 +37,68 @@ const exactlyOne=(out,reason)=>{
  if(out?.rowCount!==1||!Array.isArray(out.rows)||out.rows.length!==1)hold(reason);
  return out.rows[0];
 };
+// These are actual locked database observations, not attestations that
+// external workers have drained or that a retained packet is safe to delete.
+// The existing independent retirement review remains binding.
+function checkedDependencyCounts(row,names){
+ if(!row||Object.keys(row).sort().join("|")!==names.slice().sort().join("|")||
+    names.some(k=>!Number.isSafeInteger(row[k])||row[k]<0))
+  hold("ADVANCE_DEPENDENCY_CENSUS_INVALID");
+ return row;
+}
+async function readLockedPrivatePacketDependencies(c,review,observedAt){
+ const row=checkedDependencyCounts(exactlyOne(await c.query(
+  "SELECT count(*)::int AS private_packets, "+
+  "count(*) FILTER (WHERE manifest_sha256<>$2)::int AS foreign_packets, "+
+  "count(*) FILTER (WHERE retention_not_after_utc<=$3::timestamptz)::int AS due_packets, "+
+  "count(*) FILTER (WHERE retention_not_after_utc>$3::timestamptz)::int AS retained_packets "+
+  "FROM "+P+" WHERE run_day_index=$1",[review.runDayIndex,review.manifestSha256,observedAt]),
+  "ADVANCE_DEPENDENCY_CENSUS_INVALID"),
+  ["private_packets","foreign_packets","due_packets","retained_packets"]);
+ if(row.due_packets+row.retained_packets!==row.private_packets||
+    row.foreign_packets>row.private_packets)hold("ADVANCE_DEPENDENCY_CENSUS_INVALID");
+ if(row.foreign_packets!==0)hold("ADVANCE_DEPENDENCY_FOREIGN_PACKET");
+ return Object.freeze({packetCount:row.private_packets,duePacketCount:row.due_packets,
+  retainedPacketCount:row.retained_packets,foreignPacketCount:row.foreign_packets});
+}
+// Optional next structural stage of the existing owner-only review. Fixed
+// metadata columns and actual V0079/V0087/V0083 relations only. NOWAIT
+// holds rather than waiting on an active writer. No raw bodies or flight IDs
+// are returned. The V0083 outcome table has no study-day FK, so keep its
+// manifest-wide denominator explicitly unattributed; never infer day
+// closure from a zero or silently ignore a missing relation or source join.
+// This path is not scheduled, does not authorize deletion, and must not be
+// commissioned during live collection merely to obtain a report.
+async function readLockedConsumerDependencies(c,review){
+ await c.query("LOCK TABLE clean.phase5_fids_allowed_query_v39, clean.phase5_fids_original_binding_v39, "+
+  "clean.phase5_cd_pre_task_v39, clean.phase5_other_rest_reviewed_call_v39 IN SHARE MODE NOWAIT");
+ const row=checkedDependencyCounts(exactlyOne(await c.query(
+  "WITH task_scope AS MATERIALIZED (SELECT t.state,q.run_day_index FROM clean.phase5_cd_pre_task_v39 t "+
+  "LEFT JOIN clean.phase5_fids_original_binding_v39 b ON b.population_query_id::text=t.source_population_query_id AND b.manifest_sha256=t.manifest_sha256 "+
+  "LEFT JOIN clean.phase5_fids_allowed_query_v39 q ON q.query_digest=b.query_digest AND q.manifest_sha256=t.manifest_sha256 "+
+  "WHERE t.manifest_sha256=$1 AND t.state IN ('READY','CLAIMED','WRITE_STARTED_UNKNOWN','QUARANTINED')) "+
+  "SELECT (SELECT count(*)::int FROM clean.phase5_fids_allowed_query_v39 q WHERE q.manifest_sha256=$1 AND q.run_day_index=$2 "+
+  "AND q.state<>'STOPPED' AND q.hard_latest_dispatch_utc>$3::timestamptz) AS source_windows_after_closure, "+
+  "(SELECT count(*)::int FROM task_scope WHERE run_day_index=$2 AND state<>'QUARANTINED') AS target_nonterminal_pre, "+
+  "(SELECT count(*)::int FROM task_scope WHERE run_day_index IS NULL AND state<>'QUARANTINED') AS unattributed_nonterminal_pre, "+
+  "(SELECT count(*)::int FROM task_scope WHERE run_day_index=$2 AND state='QUARANTINED') AS target_quarantined_pre, "+
+  "(SELECT count(*)::int FROM task_scope WHERE run_day_index IS NULL AND state='QUARANTINED') AS unattributed_quarantined_pre, "+
+  "(SELECT count(*)::int FROM clean.phase5_other_rest_reviewed_call_v39 WHERE manifest_sha256=$1 "+
+  "AND rest_category='OUTCOME_REST_UNIT_BUDGET' AND hard_latest_dispatch_utc>$3::timestamptz) AS study_outcome_windows_after_closure",
+  [review.manifestSha256,review.runDayIndex,review.accessNotAfterUtc]),"ADVANCE_CONSUMER_CENSUS_INVALID"),
+  ["source_windows_after_closure","target_nonterminal_pre","unattributed_nonterminal_pre","target_quarantined_pre",
+   "unattributed_quarantined_pre","study_outcome_windows_after_closure"]);
+ return Object.freeze({sourceWindowsAfterClosure:row.source_windows_after_closure,targetNonterminalPre:row.target_nonterminal_pre,
+  unattributedNonterminalPre:row.unattributed_nonterminal_pre,targetQuarantinedPre:row.target_quarantined_pre,
+  unattributedQuarantinedPre:row.unattributed_quarantined_pre,studyOutcomeWindowsAfterClosure:row.study_outcome_windows_after_closure,
+  postDayAttributionVerifiedHere:false,externalJobDrainVerifiedHere:false});
+}
 export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
  if(!c||typeof c.query!=="function"||uncertainExpiryClients.has(c))hold("ADVANCE_REVIEW_SESSION_UNAVAILABLE");
  if(activeExpiryClients.has(c))hold("ADVANCE_REVIEW_SESSION_BUSY");
  const review=args?.retirementWire?.review,pins=args?.retirementPins,revisions=args?.revisions;
- if(pins?.independentProspectiveRetirementReviewApproved!==true||
+ if((args?.includeConsumerCensus!==undefined&&typeof args.includeConsumerCensus!=="boolean")||
+    pins?.independentProspectiveRetirementReviewApproved!==true||
     !Number.isInteger(review?.runDayIndex)||review.runDayIndex<1||review.runDayIndex>31||
     review.runDayIndex!==pins.expectedRunDayIndex||
     !/^[a-f0-9]{64}$/.test(review.manifestSha256??"")||review.manifestSha256!==pins.expectedManifestSha256||
@@ -78,6 +135,8 @@ export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
   result=verifyP6AdvanceEpochRetirementMetadata({revisions:revisions.map((x,i)=>({...x,row:out.rows[i]})),
    retirementWire:args.retirementWire,retirementPublicKeyPem:args.retirementPublicKeyPem,
    retirementPins:pins,observedDbClockUtc});
+  const privatePacketCensus=await readLockedPrivatePacketDependencies(c,review,observedDbClockUtc);
+  const databaseConsumerCensus=args.includeConsumerCensus===true?await readLockedConsumerDependencies(c,review):null;
   // A late verification cannot become an on-time retirement authorization.
   const end=date(exactlyOne(await c.query("SELECT clock_timestamp() now"),"ADVANCE_CLOCK").now);
   if(end<observedDbClockUtc||end>=result.physicalNotAfterUtc)hold("ADVANCE_FINAL_CLOCK");
@@ -87,7 +146,9 @@ export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
   const marginMissed=remainingMs<result.minimumCleanupMarginSeconds*1000;
   result={...result,status:marginMissed?"CLOSED_EPOCH_URGENT_METADATA_RECHECK_NO_DELETE":"CLOSED_EPOCH_METADATA_RECHECK_NO_DELETE",
    observedDbClockUtc:end,remainingPhysicalMarginSeconds:Math.floor(remainingMs/1000),cleanupMarginMissedAtObservation:marginMissed,
-   lockedExactMetadataReadVerified:true,actualLockedDependencyClosureVerifiedHere:false,
+   lockedExactMetadataReadVerified:true,privatePacketCensus,
+   privatePacketCensusAtUtc:observedDbClockUtc,databaseConsumerCensus,
+   actualLockedDependencyClosureVerifiedHere:false,
    physicalDeletionAuthorizedHere:false,claimPreserved:true,databaseWrites:0,providerCalls:0};
  }finally{
   try{

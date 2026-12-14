@@ -658,6 +658,15 @@ export type P5StandaloneT6PublicationRow={taskPacketSha256:string;wire:P6Standal
  * outcome, not an admission or proof of a future POST. Shared by the
  * already-authenticated PRE resolver and the independent final issuer.
  * Exact boundary remains excluded; do not extend or retime the original. */
+// Reuse the effective, already admitted review lead at BOTH final
+// standalone stages. A stricter reviewed source scope must not silently
+// fall back to the 900s default after the independent metadata read.
+export function p5StandaloneT6ReviewLeadAllowsPair(observedAtUtc:string,selectedTNativeUtc:string,minimumReviewLeadSeconds:number){
+ if(!Number.isSafeInteger(minimumReviewLeadSeconds)||
+    minimumReviewLeadSeconds<P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS||minimumReviewLeadSeconds>3600)
+  return hold("STANDALONE_FINAL_REVIEW_LEAD");
+ return time(observedAtUtc)+minimumReviewLeadSeconds*1000<time(selectedTNativeUtc)-21600000;
+}
 export function p5StandaloneT6SourceLifetimeAllowsPair(sourceExpiresAtUtc:string,selectedTNativeUtc:string){
  return time(sourceExpiresAtUtc)>time(selectedTNativeUtc)+7200000;
 }
@@ -710,7 +719,8 @@ async function readP5StandaloneT6FinalReviewPage(pool:P5EReadOnlyPgPool,scope:P5
   if(p.runDayIndex<policy.firstRunDayIndex||p.runDayIndex>policy.lastRunDayIndex||
      time(q.plannedRequestUtc)<time(policy.pairPolicy.effectiveUtc)||now>=time(policy.pairPolicy.expiresUtc)||
      !p5StandaloneT6SourceLifetimeAllowsPair(actual.privateSourceExpiresAtUtc,p.selectedTNativeUtc)||time(policy.pairPolicy.expiresUtc)<=first+7200000)return [];
-  if(available>now||expiry>available+23*3600000||now+P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS*1000>=first-21600000)return hold("STANDALONE_FINAL_CLOCK");
+  if(available>now||expiry>available+23*3600000||
+     !p5StandaloneT6ReviewLeadAllowsPair(actual.observedDbClockUtc,p.selectedTNativeUtc,scope.minimumReviewLeadSeconds))return hold("STANDALONE_FINAL_CLOCK");
   const observation:P5ConditionalScheduleObservation={schema:"v39.phase5.conditional-schedule-receipt.v1",lane:"PRE",manifestSha256:q.manifestSha256,
    protocolSha256:scope.protocolSha256,rightsSha256:q.rightsReviewSha256,runDayIndex:q.runDayIndex,serviceKey:p.flightInstanceId,
    operatorFlightNumber:m.expectedOperatorFlightNumber,originIcao:q.airportIcao,destinationIcao:m.expectedDestinationIcao,
@@ -761,7 +771,7 @@ export async function issueP5StandaloneT6IndependentReviews(pool:P5EReadOnlyPgPo
     rows.some(x=>!decisions.has(x.permit.flightInstanceId)||time(at)<time(x.observation.reviewedAtUtc)))
   return hold("STANDALONE_INDEPENDENT_MISSINGNESS_UNRESOLVED");
  const eligible=rows.filter(x=>decisions.get(x.permit.flightInstanceId)?.status==="T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED"&&
-    time(at)+P5_CURRENT_CONDITIONAL_REVIEW_LEAD_SECONDS*1000<time(x.observation.firstScheduledDepartureUtc)-21600000);
+    p5StandaloneT6ReviewLeadAllowsPair(at,x.observation.firstScheduledDepartureUtc,scope.minimumReviewLeadSeconds));
  if(eligible.length>evidence.privateCustodyAbsentCount)return hold("STANDALONE_INDEPENDENT_MISSINGNESS_UNRESOLVED");
  return eligible.map((x):P5StandaloneT6IndependentRow=>{
   const common={schema:"v39.phase6.standalone-t6-independent-review.v1" as const,policySha256:trust.expectedPolicySha256,
