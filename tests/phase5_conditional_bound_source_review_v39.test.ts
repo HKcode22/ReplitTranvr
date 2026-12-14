@@ -725,9 +725,9 @@ describe("source-bound conditional service preparation",()=>{
    if(sql.includes("logical_path=ANY"))return {rowCount:1,rows:[custodyRow]};
    return exactCustody.readerClient.query(sql);
   }}};
-  const narrow=(patch:Record<string,unknown>={},acl=true)=>({connect:async()=>({release(){},query:async(sql:string)=>{
+  const narrow=(patch:Record<string,unknown>={},acl=true,observedAt=t("05:04"))=>({connect:async()=>({release(){},query:async(sql:string)=>{
    if(sql.includes("current_database()"))return {rowCount:1,rows:[{db:"neondb",actor:"phase6_private_frozen_reader_v39",login:custody.scope.expectedSessionLogin,
-    ro:"on",replica:false,version:160010,now:t("05:04"),snap_read:acl,witness_read:acl,snap_write:false,witness_write:false,base_access:false,
+    ro:"on",replica:false,version:160010,now:observedAt,snap_read:acl,witness_read:acl,snap_write:false,witness_write:false,base_access:false,
     login_enabled:true,login_super:false,login_admin:false,login_bypass:false,group_login:false,group_super:false,group_bypass:false}]};
    if(sql.includes("SELECT flight_instance_id"))return {rowCount:1,rows:[{flight_instance_id:id,snapshot_id:"17"}]};
    if(sql.includes("SELECT")&&sql.includes("witness"))return {rowCount:1,rows:[{snapshot_id:"17",joined_snapshot_id:"17",flight_instance_id:id,
@@ -767,6 +767,18 @@ describe("source-bound conditional service preparation",()=>{
   await expect(issueLater(standaloneOnly,false,noCustody,actual.pool,emptyNarrow(),false)).rejects.toThrow("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
   await expect(issueLater({...witnessedOnly,nativeLaterReview:{...witnessedOnly.nativeLaterReview,t24Custody:undefined}},false,noCustody,actual.pool,emptyNarrow(),true)).rejects.toThrow("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
   await expect(issueLater({...standaloneOnly,nativeLaterReview:{...standaloneOnly.nativeLaterReview,t24Custody:{invalid:true}}},false,noCustody,actual.pool,emptyNarrow(),true)).rejects.toThrow("CONDITIONAL_LATER_CUSTODY_POLICY_DRIFT");
+  // W076: a stricter authenticated SOURCE margin must already apply at
+  // frozen-witness classification, before another original/feature read.
+  // Legacy 900s is unchanged. A raw caller-supplied 300 cannot activate
+  // the prospective policy, even with otherwise genuine custody.
+  const witnessScope={...laterScope,conditionalMetadataReaderLogin:custody.scope.expectedSessionLogin};
+  const defaultLead=await readP6ConditionalLaterT24EvidencePage(actual.pool,narrow({},true,t("05:40")),proofScope,[id],witnessScope,signedCustody);
+  expect(defaultLead.privateDecisions[0].status).toBe("T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED");
+  const strictLead=await readP6ConditionalLaterT24EvidencePage(actual.pool,narrow({},true,t("05:40")),{...proofScope,minimumReviewLeadSeconds:1200},[id],witnessScope,signedCustody);
+  expect(strictLead.privateDecisions[0]).toMatchObject({status:"LATER_REVIEW_LEAD_MISSED_CENSOR",receiptSha256:null});
+  const justLive=await readP6ConditionalLaterT24EvidencePage(actual.pool,narrow({},true,"2035-11-25T05:39:59.999Z"),{...proofScope,minimumReviewLeadSeconds:1200},[id],witnessScope,signedCustody);
+  expect(justLive.privateDecisions[0].status).toBe("T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED");
+  await expect(readP6ConditionalLaterT24EvidencePage(actual.pool,narrow(),{...proofScope,minimumReviewLeadSeconds:300},[id],witnessScope,signedCustody)).rejects.toThrow("CONDITIONAL_EXACT_SCOPE");
   const witnessed=await issueLater(witnessedOnly,false,signedCustody,actual.pool,narrow(),true);
   expect(witnessed).toMatchObject({reviewedCount:1,heldCount:0,providerCalls:0,databaseWrites:0});
   const verifiedWitness=await prepareP5ConditionalPrePermitPageFromSignedReviews(actual.pool,proofScope,[id],witnessed.privateWire!,{
