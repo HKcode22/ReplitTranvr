@@ -6,6 +6,10 @@
 // Run it from the repo root on Replit, where DATABASE_URL and
 // AERODATABOX_API_KEY are set. It never prints the key.
 //
+// To read the published app's flights from the workspace, put a login to the
+// published database in the TRACKED_DATABASE_URL secret. The export only reads:
+// its one query runs in a read-only transaction, whichever login is given.
+//
 // Reads saved scores (risk_score_history) that carry the model's exact input
 // (signals.trainedInput, saved since the model was connected), for
 // non-test agency flights that departed at least two days ago. For each such
@@ -19,8 +23,7 @@
 // "scoredAt": "...", "label": 0|1}. Only flight details: no traveler, agency
 // or booking information is read or written.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { sql } from "drizzle-orm";
-import { db, pool } from "../../server/db";
+import pg from "pg";
 import { getFlightStatus } from "../../server/lib/disruption/flightStatus";
 import { trainingOutcome, type TrainingOutcome } from "../../server/lib/disruption/trainedModel/trackedOutcome";
 
@@ -39,17 +42,34 @@ if (!out || !/^\d{4}-\d{2}-\d{2}$/.test(since)) {
 }
 
 const cutoff = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
-const res = await db.execute(sql`
-  SELECT f.id AS flight_id, f.flight_number, f.departure_date, f.origin_iata, f.destination_iata,
-         h.scored_at, h.signals -> 'trainedInput' AS input,
-         (h.signals ->> 'hoursUntilDeparture')::float AS hours
-  FROM risk_score_history h
-  JOIN monitored_flights f ON f.id = h.monitored_flight_id
-  WHERE f.is_test = false
-    AND h.signals ? 'trainedInput'
-    AND jsonb_typeof(h.signals -> 'trainedInput') = 'object'
-    AND f.departure_date >= ${since} AND f.departure_date < ${cutoff}
-  ORDER BY f.id, h.scored_at`);
+const source = process.env.TRACKED_DATABASE_URL || process.env.DATABASE_RUNTIME_URL || process.env.DATABASE_URL;
+if (!source) {
+  console.log("No database login set (TRACKED_DATABASE_URL or DATABASE_URL).");
+  process.exit(1);
+}
+console.log(`Reading tracked flights from ${process.env.TRACKED_DATABASE_URL ? "the published database (TRACKED_DATABASE_URL)" : "this workspace's database"}`);
+const pool = new pg.Pool({ connectionString: source, max: 1 });
+const client = await pool.connect();
+let res: any;
+try {
+  await client.query("BEGIN READ ONLY");
+  res = await client.query(
+    `SELECT f.id AS flight_id, f.flight_number, f.departure_date, f.origin_iata, f.destination_iata,
+            h.scored_at, h.signals -> 'trainedInput' AS input,
+            (h.signals ->> 'hoursUntilDeparture')::float AS hours
+       FROM risk_score_history h
+       JOIN monitored_flights f ON f.id = h.monitored_flight_id
+      WHERE f.is_test = false
+        AND h.signals ? 'trainedInput'
+        AND jsonb_typeof(h.signals -> 'trainedInput') = 'object'
+        AND f.departure_date >= $1 AND f.departure_date < $2
+      ORDER BY f.id, h.scored_at`,
+    [since, cutoff],
+  );
+  await client.query("COMMIT");
+} finally {
+  client.release();
+}
 const rows: any[] = (res as any).rows ?? (res as any);
 const flights = new Map<number, any>();
 for (const r of rows) if (!flights.has(r.flight_id)) flights.set(r.flight_id, r);

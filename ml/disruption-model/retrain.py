@@ -24,6 +24,11 @@ so the weather top-up takes about an hour) and needs about 12 GB of memory
 
     python3 -I ml/disruption-model/retrain.py --bts-dir BTS_DIR --wx-dir WX_DIR --work WORK_DIR
 
+Add --export-tracked to first export travnr's own tracked flights
+(export_tracked.ts, from the published app's database when the
+TRACKED_DATABASE_URL secret is set) and train on them too; if the export
+fails, the retrain goes on without them.
+
 Options: --dry-run (everything but replacing files), --skip-download (use
 what is on disk), --test-month YYYY-MM (instead of the newest published),
 --horizons 2,24 (only some windows). A run that stops part way can be started
@@ -283,6 +288,30 @@ def restore(backup_dir):
         shutil.copyfile(os.path.join(backup_dir, f), os.path.join(REPO, f.replace("__", os.sep)))
 
 
+# ---------- travnr's own tracked flights ----------
+
+def export_tracked(work: str, first_month) -> str | None:
+    """Runs export_tracked.ts into WORK/tracked.jsonl; returns the file, or None."""
+    repo = os.path.abspath(os.path.join(HERE, "..", ".."))
+    out = os.path.join(os.path.abspath(work), "tracked.jsonl")
+    since = f"{first_month[0]:04d}-{first_month[1]:02d}-01"
+    cmd = ["npx", "tsx", os.path.join("ml", "disruption-model", "export_tracked.ts"), out, "--since", since]
+    log("exporting tracked flights since", since)
+    try:
+        r = subprocess.run(cmd, cwd=repo, stdout=open(os.path.join(work, "logs", "export_tracked.log"), "w"),
+                           stderr=subprocess.STDOUT, timeout=3600)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log("tracked export failed, going on without it:", type(e).__name__)
+        return None
+    if r.returncode != 0 or not os.path.exists(out):
+        log("tracked export failed (see logs/export_tracked.log), going on without it")
+        return None
+    with open(out) as fh:
+        n = sum(1 for line in fh if line.strip())
+    log(f"tracked export: {n} scored rows with a known outcome")
+    return out if n else None
+
+
 # ---------- main ----------
 
 def main():
@@ -298,6 +327,8 @@ def main():
     ap.add_argument("--max-fit-rows", type=int, default=1_500_000)
     ap.add_argument("--pause", type=float, default=6.0, help="seconds between weather archive requests")
     ap.add_argument("--tracked", help="export_tracked.ts file of travnr's own scored flights, added to training")
+    ap.add_argument("--export-tracked", action="store_true",
+                    help="run export_tracked.ts first and use its file as --tracked")
     a = ap.parse_args()
     os.makedirs(os.path.join(a.work, "logs"), exist_ok=True)
     os.makedirs(a.bts_dir, exist_ok=True)
@@ -321,6 +352,9 @@ def main():
     window_zips = [zip_path(a.bts_dir, ym) for ym in window]
     if not a.skip_download:
         update_weather(a.wx_dir, window_zips, test, a.pause)
+
+    if a.export_tracked and not a.tracked:
+        a.tracked = export_tracked(a.work, window[0])
 
     horizons = [float(x) for x in a.horizons.split(",")]
     backup_dir = os.path.join(a.work, "backup-" + datetime.now().strftime("%Y%m%d-%H%M%S"))

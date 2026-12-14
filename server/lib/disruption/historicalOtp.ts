@@ -240,6 +240,16 @@ export async function getHistoricalOtp(
     }
 
     const summary = summarizeHistory(entries);
+    if (process.env.HISTORICAL_OTP_DEBUG === "1") {
+      // One line per flight: the times AeroDataBox gave, to check the on-time count by eye.
+      for (const e of entries) {
+        const d = e?.departure ?? {};
+        console.log(
+          `[historicalOtp] ${normalized} ${d.airport?.iata ?? "?"} status=${statusName(e?.status)}` +
+            ` scheduled=${d.scheduledTime?.utc ?? "-"} revised=${d.revisedTime?.utc ?? "-"} runway=${d.runwayTime?.utc ?? "-"}`,
+        );
+      }
+    }
     console.log(
       `[historicalOtp] ${normalized} ${from} to ${to}: entries=${entries.length} with_outcome=${summary.total} no_outcome=${summary.skipped}` +
         ` gate_times=${summary.gateTimed} takeoff_times=${summary.runwayTimed}` +

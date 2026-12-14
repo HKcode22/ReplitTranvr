@@ -237,6 +237,43 @@ brings back the scoring part, and only when `TRAVNR_TRACKING=on`:
   published build is pinned to a reviewed commit and refuses changed server
   code, so tracking there needs a change to that setup.
 
+- `ml/disruption-model/track_flight.ts` adds a flight to track from the Shell,
+  without the agency screen: `add AA1 JFK LAX 2026-12-15 09:00 --agency 1`
+  shows the row and `--apply` adds it (time is local at the origin and can be
+  left out; `--test` keeps it out of retraining); `list` shows tracked flights
+  with their last score and how many scores were saved; `remove ID --apply`
+  stops tracking one (sets it archived, keeps its scores). Flight details only.
+
+- `HISTORICAL_OTP_DEBUG=1` prints each flight the recent-history lookup used
+  (status, scheduled, revised and takeoff times), at no extra AeroDataBox cost.
+
+### Live tracking for agencies
+With `TRAVNR_TRACKING=on`, the full app (`server/index.ts`) lets agencies add
+flights again: search by flight number (one AeroDataBox call, 3 units,
+counted under the day's cap; search by route stays off), pick the flight,
+and it is scored at once and then 24, 6, 2, 1 and 0.5 hours before departure.
+Scores show on the dashboard; no traveler or agency emails are sent. The
+tracker runs on a 5-minute timer inside the server, so it needs a server that
+stays on (a Reserved VM deployment); an autoscale deployment sleeps when idle
+and the timer stops with it.
+
+A flight costs at most about 100 AeroDataBox units (a time lookup, five
+scores of up to 18 units, the flight's recent history once, the outcome
+check); flights from the same airport share airport boards. The day's cap
+is `TRAVNR_TRACKING_MAX_UNITS` (default 1,000, about 10 flights a day).
+
+To train on the published app's flights, put a login to the published
+database in the workspace's `TRACKED_DATABASE_URL` secret and add
+`--export-tracked` to the monthly retrain; the export only reads, in a
+read-only transaction, and only non-test flights.
+
+Before publishing the full app on a database, `check_live_db.ts` reads it
+(read-only) and says whether the app's start-up database step would go
+ahead or refuse, how many agency accounts and flights it holds, whether the
+research data is in it, and whether the limited login has tracking's rights:
+`CHECK_DATABASE_URL=... CHECK_RUNTIME_URL=... npx tsx ml/disruption-model/check_live_db.ts`
+(both from Secrets; it prints host and database names only).
+
 ### Recent history (historicalOtp.ts)
 The flight number's record over the 14 days before the flight, from
 AeroDataBox's flight history range (`/flights/number/{n}/{from}/{to}`, 6

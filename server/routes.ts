@@ -10280,6 +10280,41 @@ export async function registerRoutes(
           // scored.sort((a: any, b: any) => b.score - a.score);
           // const best = mapFlight(scored[0].f);
           // return res.json({ flights: best ? [best] : [], message: best ? undefined : "Could not parse flight data." });
+          // Flight tracking (TRAVNR_TRACKING=on) needs agencies to find their
+          // flight again: search by flight number only, one AeroDataBox call
+          // (3 units), counted under the tracking day's unit cap. Search by
+          // route stays off (it reads two airport boards per search).
+          const tracking = await import("./lib/disruption/tracker");
+          if (tracking.trackingEnabled()) {
+            const { trackingConfig } = await import("./lib/disruption/trackSchedule");
+            const { aerodataboxUsageToday } = await import("./lib/disruption/aerodataboxLimiter");
+            if (aerodataboxUsageToday().units + 3 > trackingConfig().maxUnitsPerDay) {
+              return res.status(503).json({ flights: [], message: "Flight search has reached today's limit. Please try again tomorrow." });
+            }
+            const fn = flightNumber.trim().toUpperCase().replace(/\s+/g, "");
+            if (!/^[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(fn)) {
+              return res.status(400).json({ flights: [], message: "Enter a flight number like AA1 or DL2045." });
+            }
+            const url = `https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(fn)}/${encodeURIComponent(date)}?withAircraftImage=false&withLocation=false`;
+            const resp = await dAdbFetch(url, { headers });
+            if (resp.status === 204 || resp.status === 404) {
+              return res.json({ flights: [], message: "Flight not found. Check the flight number and date." });
+            }
+            if (!resp.ok) {
+              console.warn(`[flightSearch] AeroDataBox HTTP ${resp.status} for ${fn}`);
+              return res.status(502).json({ flights: [], message: "Flight search failed. Please try again." });
+            }
+            const raw: any = await resp.json().catch(() => null);
+            const legs = (Array.isArray(raw) ? raw : []).map(mapFlight).filter(Boolean) as any[];
+            const seen = new Set<string>();
+            const flights = legs.filter((f) => {
+              const key = `${f.originIata}|${f.destinationIata}|${f.departureTime}`;
+              if (seen.has(key)) return false;
+              seen.add(key);
+              return true;
+            });
+            return res.json({ flights, message: flights.length ? undefined : "Flight not found. Check the flight number and date." });
+          }
           return res.status(503).json({ flights: [], message: "Flight search is temporarily disabled (AeroDataBox credit hold during webhook migration)." });
         }
 
@@ -10425,7 +10460,7 @@ export async function registerRoutes(
           //       : undefined,
           //   relaxed,
           // });
-          return res.status(503).json({ flights: [], message: "Route search is temporarily disabled (AeroDataBox credit hold during webhook migration)." });
+          return res.status(503).json({ flights: [], message: "Search by route is off for now. Please search by flight number." });
         }
 
         return res.status(400).json({ flights: [], message: "Invalid search mode." });
