@@ -781,10 +781,17 @@ export async function auditP5FuturePostActualPriorPreBatch(pool:Pick<Pool,"conne
    if(!ids.has(id))fail("POST_PRE_BATCH_CROSS_FLIGHT_ROW");
    const a=by.get(id)??[];a.push(x);by.set(id,a);
   }
+  // Match the single-child and conditional readers: evaluate eligibility
+  // using the completed restricted DB clock, not the earlier snapshot clock.
+  // A peer expiring while the batch is read does not block live peers.
+  const end=await db.query("SELECT clock_timestamp() AS now");
+  const completed=sqlClock(end.rows[0]?.now);
+  if(end.rowCount!==1||Date.parse(completed)<now||Date.parse(completed)-now>120000)fail("POST_PRE_BATCH_CLOCK_DRIFT");
+  const completedMs=Date.parse(completed);
   const decisions=scope.candidates.map(p=>{
    // No fresh use of an expired original even when the retention job has
    // not yet run. Do not infer longer rights from still-present metadata.
-   const retained=(by.get(p.flightInstanceId)??[]).filter(x=>Date.parse(sqlClock(x.source_expires_at_utc))>now);
+   const retained=(by.get(p.flightInstanceId)??[]).filter(x=>Date.parse(sqlClock(x.source_expires_at_utc))>completedMs);
    try{
     const pre=classifyP5PostPreRows({...p,manifestSha256:scope.manifestSha256,runDayIndex:scope.runDayIndex},
       retained,new Set(p.boundSourceQueryDigests));
@@ -803,9 +810,6 @@ export async function auditP5FuturePostActualPriorPreBatch(pool:Pick<Pool,"conne
     throw e;
    }
   });
-  const end=await db.query("SELECT clock_timestamp() AS now");
-  const completed=sqlClock(end.rows[0]?.now);
-  if(end.rowCount!==1||Date.parse(completed)<now||Date.parse(completed)-now>120000)fail("POST_PRE_BATCH_CLOCK_DRIFT");
   const eligible=decisions.filter(d=>d.status==="VALID_ACTUAL_PRE_FOR_POST_REVIEW").length;
   const out={status:"ACTUAL_SOURCE_BOUND_PRE_BATCH_FOR_POST_REVIEW_NO_GO",runDayIndex:scope.runDayIndex,
    observedDbClockUtc:clock,completedDbClockUtc:completed,candidateCount:decisions.length,
