@@ -136,13 +136,13 @@ describe("source-bound conditional service preparation",()=>{
    codeshare_resolution_status:"g5a_conditional_operator_composite_no_native_id",source_type:"fids",
    population_role:"requested_airport_primary",query_direction:"Departure",dep_scheduled_utc:c.selectedReportedDepartureUtc,available_at:t("05:02")}));
   const first=candidates[0].stage14ConditionalFlightInstanceId!,second=candidates[1].stage14ConditionalFlightInstanceId!;
-  function makePool(final=t("05:04"),corrupt=false,memberClock=t("05:04"),firstAvailable?:string){
+  function makePool(final=t("05:04"),corrupt=false,memberClock=t("05:04"),firstAvailable?:string,sourceExpiry=t("23:00")){
    let clocks=0,connects=0;const calls:string[]=[];
    const pool={connect:async()=>{connects++;return {release(){},query:async(sql:string)=>{
     calls.push(sql);
     if(sql.startsWith("SELECT session_user"))return {rows:[{login:"phase5_p5_source_login_20261108",actor:"phase5_fids_source_prod_20261107",db:"neondb",version:160010,ro:"on",primary:true}]};
-    if(sql.includes("FROM clean.phase5_fids_allowed_query_v39"))return {rows:[{...o,normalized_members_count:members.length,conditional_source_protocol_sha256:scope.protocolSha256,decoded_original_body_sha256:expectedDecodedBodySha256}]};
-    if(sql.includes("SELECT r.raw_payload"))return {rows:[{...r,raw_payload:marked}]};
+    if(sql.includes("FROM clean.phase5_fids_allowed_query_v39"))return {rows:[{...o,source_expires_at_utc:sourceExpiry,normalized_members_count:members.length,conditional_source_protocol_sha256:scope.protocolSha256,decoded_original_body_sha256:expectedDecodedBodySha256}]};
+    if(sql.includes("SELECT r.raw_payload"))return {rows:[{...r,source_expires_at_utc:sourceExpiry,raw_payload:marked}]};
     if(sql.includes("FROM clean.flight_population"))return {rows:corrupt?[members[0],{...members[1],response_hash:h("9")}]:firstAvailable?[{...members[0],available_at:firstAvailable},members[1]]:members};
     if(sql.startsWith("SELECT clock_timestamp()")){const i=clocks++;return {rows:[{at:i===3?final:i===2?memberClock:t("05:04")}]};}
     return {rows:[]};
@@ -245,16 +245,17 @@ describe("source-bound conditional service preparation",()=>{
    P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:hash(proofSigner.publicKey.export({type:"spki",format:"der"})),
    P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(proofSigner.publicKey.export({type:"spki",format:"pem"})).toString("base64")};
   const requestedProofs:string[][]=[];
-  const proofPort={readExactPermitProofs:async(ps:readonly P5Stage14SingleFlightPrePermit[])=>{
+  const proofPortAt=(issuedAtUtc:string)=>({readExactPermitProofs:async(ps:readonly P5Stage14SingleFlightPrePermit[])=>{
    requestedProofs.push(ps.map(p=>p.flightInstanceId));
    return new Map(ps.map(p=>{
     const key=hashPhase7DurableCandidate(p);
     const raw=Buffer.from(JSON.stringify({schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:p.manifestSha256,
-     rightsSha256:p.expectedReviewedSourceRightsSha256,policySha256:reviewSha,permitSha256:key,issuedAtUtc:t("05:45"),
+     rightsSha256:p.expectedReviewedSourceRightsSha256,policySha256:reviewSha,permitSha256:key,issuedAtUtc,
      validUntilUtc:new Date(Date.parse(p.selectedTNativeUtc)-21600000).toISOString(),fields:[]}));
     return [key,{payloadBase64:raw.toString("base64"),signatureBase64:sign(null,raw,proofSigner.privateKey).toString("base64")}] as const;
    }));
-  }};
+  }});
+  const proofPort=proofPortAt(t("05:45"));
   const proofArgs={pool:makePool().pool,scope:input,requestedFlightIds:ids,reviewWire:wire(),reviewAuthority:authority,env:proofEnv,port:proofPort};
   const resolved=await resolveP7ConditionalPublicationPage({...proofArgs,readClock:async()=>t("05:45")});
   expect(resolved).toMatchObject({packetCount:1,reviewClockHeldCount:1,proofClockHeldCount:0});
@@ -312,6 +313,38 @@ describe("source-bound conditional service preparation",()=>{
   await expect(publishP7StandaloneReceiptsAfterRegistry(stillLive,committed)).resolves.toEqual({committedCount:1,deferredCount:0});
   await expect(publishP7StandaloneReceiptsAfterRegistry(partial,committed)).rejects.toThrow("STANDALONE_RECEIPT_ALREADY_ATTEMPTED_NO_REPLAY");
   expect(optionalCalls).toBe(1);
+  // Both members have valid base PRE, but the shared actual source
+  // lifetime covers the first member's paired outcome and not the second.
+  // Authenticate the exact shortened-lifetime original, keep the complete
+  // signed review and both committed base packets, then send only the
+  // applicable original task to the optional independent receipt roles.
+  const shortPool=()=>makePool(t("05:04"),false,t("05:04"),undefined,t("14:01")).pool;
+  const shortOriginal=await readSigned(shortPool(),input);
+  const shortArtifacts=shortOriginal.memberReview.privateReviewProposals.map(p=>{
+   const a=artifacts.find(x=>x.flightInstanceId===p.flightInstanceId)!;
+   const d=shortOriginal.privateFeatureDrafts.find(x=>x.flightInstanceId===p.flightInstanceId)!;
+   const b=Buffer.from(JSON.stringify({...JSON.parse(Buffer.from(a.reviewArtifactBase64,"base64").toString("utf8")),
+    reviewedMemberEvidenceSha256:digestP5ConditionalPermitEvidence(p,d,shortOriginal.privateSourceBoundAtUtc)}));
+   return {...a,reviewArtifactBase64:b.toString("base64"),reviewArtifactSha256:hash(b)};
+  });
+  const shortWire=wire({...signedPage,reviews:shortArtifacts});
+  let shortCalls=0;
+  const both=await resolveP7ConditionalPublicationPage({...proofArgs,pool:shortPool(),reviewWire:shortWire,env:optionalEnv,
+   readClock:async()=>t("05:05"),port:{...proofPortAt(t("05:05")),
+    publishStandaloneT6PreReviews:async(ps:readonly P5Stage14SingleFlightPrePermit[],taskPage:any)=>{
+     shortCalls++;
+     expect(ps.map(p=>p.flightInstanceId)).toEqual([first]);
+     expect(taskPage.reviewWire).toEqual(shortWire);
+     expect(taskPage.tasks).toHaveLength(1);
+     expect(taskPage.tasks[0].permitSha256).toBe(hashPhase7DurableCandidate(ps[0]));
+     return {committedCount:1};
+    }}});
+  expect(both).toMatchObject({packetCount:2,standaloneReceiptDeferredCount:2});
+  expect(both.privateAttachedPackets.map((x:any)=>x.packet.prePermit.flightInstanceId)).toEqual(ids);
+  expect(shortCalls).toBe(0);
+  await expect(publishP7StandaloneReceiptsAfterRegistry(both,{...committed,verifiedPacketCount:2})).resolves.toEqual({committedCount:1,deferredCount:1});
+  expect(shortCalls).toBe(1);
+  expect(both.privateAttachedPackets.map((x:any)=>x.packet.prePermit.flightInstanceId)).toEqual(ids);
   const unknown="leg:g5a:"+h("0"),unknownPage={...signedPage,reviews:[{...artifacts[0],flightInstanceId:unknown},artifacts[1]]};
   await expect(prepareP5ConditionalPrePermitPageFromSignedReviews(makePool(t("05:45")).pool,input,[unknown,second],wire(unknownPage),authority,mode)).rejects.toThrow("CURRENT_ELIGIBLE_MEMBER_REQUIRED");
   for(const invalid of [[],[first,first],["bad"],Array.from({length:97},()=>first),new Array(1)]){
