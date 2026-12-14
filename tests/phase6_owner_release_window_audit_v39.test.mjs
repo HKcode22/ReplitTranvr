@@ -83,9 +83,9 @@ test("UV020 F003/F010/F015 W063/W067: prearmed but unreserved is distinct from p
  const guard={hard_due_live_payloads:10,invalid_expired_live_payloads:0,v0104_blocking_rows:10,unresolved_deletion_stops:0,privateValue:"DO_NOT_EXPORT"};
  let n=0;
  const db=(row=x,g=guard)=>({query:async(sql,args)=>{
-  assert.doesNotMatch(sql,/\\b(INSERT|UPDATE|DELETE|ALTER|DROP)\\b/i);
-  if(++n%2===1){assert.deepEqual(args,[manifest,start]);assert.match(sql,/phase5_fids_github_prearm_v39/);assert.match(sql,/airport_icao/);assert.match(sql,/planned_dispatch_utc>=\\$2/);return {rows:[row]};}
-  assert.match(sql,/raw_persisted_at_utc<=transaction_timestamp\\(\\)-interval '24 hours'/);return {rows:[g]};
+  assert.doesNotMatch(sql,/\b(INSERT|UPDATE|DELETE|ALTER|DROP)\b/i);
+  if(++n%2===1){assert.deepEqual(args,[manifest,start]);assert.match(sql,/phase5_fids_github_prearm_v39/);assert.match(sql,/airport_icao/);assert.match(sql,/planned_dispatch_utc>=\$2/);return {rows:[row]};}
+  assert.match(sql,/raw_persisted_at_utc<=transaction_timestamp\(\)-interval '24 hours'/);return {rows:[g]};
  }});
  const q=await readSourceWindowAttribution(db(),manifest,observed,start);
  assert.equal(q.counts.ELAPSED.prearmed_without_reservation,8);
