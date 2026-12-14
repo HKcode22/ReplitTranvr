@@ -321,10 +321,11 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
   const args={client,trust:f.trust,policy:f.policy,runDayIndices:[1],selectionPurpose:"PRE_EXECUTION"};
   return {f,receipt,review,full,hydrate,args,restore:()=>{review.mockRestore();full.mockRestore();hydrate.mockRestore();}};
  }
- it("reads the full signed day once, rechecks the live head and independently hydrates the exact shard",async()=>{
-  const x=seams();
+ it("reads and semantically audits the full signed day once, rechecks the live head and independently hydrates the exact shard",async()=>{
+  const x=seams(),audit=vi.spyOn(semantics,"inspectP6DayEpochExistingShardSemanticsNoGo");
   try{
    const out=await readP6CurrentLaterQueueRosters(x.args);
+   expect(audit).toHaveBeenCalledTimes(1);
    expect(out.hydratedShardCount).toBe(1);
    expect(out.privateRosters[0].derivedCompatibilityRosterSha256).toBe(projectP6VerifiedLaterQueueRoster(x.f).derivedCompatibilityRosterSha256);
    expect(out.databaseWrites).toBe(0);expect(out.queueClaims).toBe(0);
@@ -333,7 +334,7 @@ describe("F033/S024 current planning reuses exact authenticated day registry byt
    expect(x.review).toHaveBeenCalledTimes(2);
    expect(x.review.mock.calls.every(([arg])=>arg.selector.kind==="CURRENT_DAY")).toBe(true);
    expect(x.review.mock.invocationCallOrder[1]).toBeLessThan(x.hydrate.mock.invocationCallOrder[0]);
-  }finally{x.restore();}
+  }finally{audit.mockRestore();x.restore();}
  });
  it("refuses a changed or expired head before shard hydration, and never emits the stale roster",async()=>{
   const x=seams();

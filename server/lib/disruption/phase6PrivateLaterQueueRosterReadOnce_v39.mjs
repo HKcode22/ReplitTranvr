@@ -42,6 +42,11 @@ function selectorCheck(s,trust,policy){
   hold("NO_EXACT_INDEPENDENT_PROJECTION_SCOPE");
 }
 export function selectP6PrivateLaterQueueShard(index,selector,trust,policy){
+ return selectP6PrivateLaterQueueShardInternal(index,selector,trust,policy,false);
+}
+// Only the private current-day planner can reuse its own complete semantic
+// audit of the exact same invocation-local authenticated index.
+function selectP6PrivateLaterQueueShardInternal(index,selector,trust,policy,semanticAuditComplete){
  selectorCheck(selector,trust,policy);
  const sum=index?.redactedSummary,signed=index?.privateParsedIndex;
  if(sum?.status!=="SIGNED_DAY_EPOCH_FULL_REGISTRY_READONLY_NO_DISPATCH"||
@@ -56,7 +61,7 @@ export function selectP6PrivateLaterQueueShard(index,selector,trust,policy){
   hold("WRONG_AUTHENTICATED_DAY_STUDY");
  // Existing semantic validator checks duplicates across the entire signed day,
  // not merely the selected shard. It also validates the exact prior revision.
- inspectP6DayEpochExistingShardSemanticsNoGo(index);
+ if(!semanticAuditComplete)inspectP6DayEpochExistingShardSemanticsNoGo(index);
  const hits=signed.entries.filter(e=>e.lane==="LATER_PRE"&&e.shardIndex===selector.shardIndex);
  if(hits.length!==1||hits[0].fileSha256!==selector.laterRegistrySha256)
   hold("EXACT_LATER_SHARD_NOT_FOUND");
@@ -162,8 +167,8 @@ export async function readP6PrivateLaterQueueRoster({client,trust,selector,polic
 // Private to this module: neither a caller-supplied index nor a projection
 // is a capability. The two callers below obtained the actual restricted
 // signed review and full current-day index in this same invocation.
-async function hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review,index}){
- const {later,source}=selectP6PrivateLaterQueueShard(index,selector,trust,policy);
+async function hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review,index},semanticAuditComplete=false){
+ const {later,source}=selectP6PrivateLaterQueueShardInternal(index,selector,trust,policy,semanticAuditComplete);
  const hydrated=await hydrateP5PrivateLaterPreFromPg16ReadOnly(client,{
   registryFilePath:later.filePath,expectedRegistrySha256:later.fileSha256,
   expectedSourceRegistryPath:source.filePath,expectedSourceDayRegistrySha256:source.fileSha256,
@@ -469,6 +474,9 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
        before.entries.some((e,i)=>JSON.stringify(e)!==JSON.stringify(after.entries[i]))||
        (rev===summary.indexRevision+1&&after.previousIndexSha256!==summary.indexSha256))))
     hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
+   // A newly hydrated object, even with the same revision, needs its own
+   // complete semantic audit before it can replace the previously audited one.
+   inspectP6DayEpochExistingShardSemanticsNoGo(next);
    day.index=next;
    lastPlanningClock=utc(z.observedDbClockUtc);
   }
@@ -486,7 +494,10 @@ export async function readP6CurrentLaterQueueRosters({client,trust,policy,runDay
    continue;
   }
   const selector={...planned,indexRevision:rev,indexSha256:sha};
-  const roster=await hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review:fresh,index:day.index});
+  // Initial selectP6DueLaterQueueSelectors, or the full refresh above,
+  // has already audited this exact private index. Each shard still gets
+  // a fresh signed-head check, exact scope and independent live hydration.
+  const roster=await hydrateP6LaterQueueRosterFromAuthenticatedDay({client,trust,selector,policy,review:fresh,index:day.index},true);
   const hydratedAt=utc(roster.observedDbClockUtc);
   if(hydratedAt<lastPlanningClock)hold("CURRENT_PLANNING_DAY_CHANGED_BEFORE_SHARD_HYDRATION");
   lastPlanningClock=hydratedAt;
