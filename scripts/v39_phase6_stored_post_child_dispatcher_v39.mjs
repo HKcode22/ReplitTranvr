@@ -17,6 +17,7 @@ import {bindP6PostPrivateDayRoute,deriveP6PostOriginalLocalEnv} from "./v39_phas
 import {admitP5FuturePostFrozenForReadOnly,planP5FuturePostOneChild} from "../server/lib/disruption/phase5FuturePostGithubReadonlyRelease_v39.ts";
 import {readActualValidPreAndClock} from "./v39_phase5_future_post_github_child_dispatcher_v39.ts";
 import {readP5CompleteGithubWorkflowHistory,readP5CompleteCurrentParentHistory} from "../server/lib/disruption/phase5GithubCompleteWorkflowHistory_v39.ts";
+import {openP6AutomaticConditionalParentAuthority,p6AutomaticConditionalParentAllows,verifyP6AutomaticConditionalParentPacket} from "../server/lib/disruption/phase6ReviewedConditionalParentAuthority_v39.ts";
 const ROOT="https://api.github.com/repos/HKcode22/ReplitTranvr";
 const CHILD="phase5-one-signed-future-post-v0083-main-manual.yml";
 const JOB="separately-authorized-current-private-post-children";
@@ -137,7 +138,7 @@ export async function proveP6NoUncertainPostParent(history,current,fetcher,heade
   for(const result of results)if(result.status==="rejected")throw result.reason;
  }
 }
-export function chooseP6PostRoutes(routes,history,clock){
+export function chooseP6PostRoutes(routes,history,clock,automaticAuthority){
  const at=utc(clock),seen=new Set(),sub=new Set();let active=0;
  if(!Array.isArray(routes)||routes.length>4096||!history||history.total_count!==history.workflow_runs?.length||history.total_count>500)
   hold("INCOMPLETE_BOUNDED_HISTORY_OR_DUE_SET");
@@ -150,7 +151,8 @@ export function chooseP6PostRoutes(routes,history,clock){
  for(const r of routes){
   if(!r||r.lane!=="POST"||!SHA.test(r.signedFrozenSha256??"")||
      seen.has(r.signedFrozenSha256)||utc(r.notBeforeUtc)>at||utc(r.hardLatestUtc)<=at||
-     !["NATIVE","CONDITIONAL_MANUAL_ONLY"].includes(r.automaticParentTier))
+     (!["NATIVE","CONDITIONAL_MANUAL_ONLY"].includes(r.automaticParentTier)&&
+      !p6AutomaticConditionalParentAllows(automaticAuthority,r.automaticParentTier,r,clock)))
    hold("DUPLICATE_OR_DRIFTED_DUE_ROUTE");
   seen.add(r.signedFrozenSha256);
  }
@@ -158,7 +160,7 @@ export function chooseP6PostRoutes(routes,history,clock){
  // Manual-only routes must not occupy the first twelve candidate slots on
  // every tick. Keep their missing authority visible, but let native peers
  // use their existing bounded capacity. Already submitted routes stay out.
- const pending=dueUnsubmitted.filter(r=>r.automaticParentTier==="NATIVE")
+ const pending=dueUnsubmitted.filter(r=>r.automaticParentTier!=="CONDITIONAL_MANUAL_ONLY")
   .sort((a,b)=>a.hardLatestUtc.localeCompare(b.hardLatestUtc)||a.runDayIndex-b.runDayIndex||a.shardIndex-b.shardIndex);
  return {active,capacity:Math.max(0,Math.min(4,8-active)),pending:pending.slice(0,12),pendingCount:dueUnsubmitted.length,
   conditionalManualOnlyCount:dueUnsubmitted.length-pending.length};
@@ -171,7 +173,7 @@ async function readClock(c,trust){
  try{return await readP6DayEpochRestrictedReaderClock(c,trust.expectedReaderSessionLogin);}
  finally{await c.query("ROLLBACK");}
 }
-async function observe(env,trust,windows){
+async function observe(env,trust,windows,automaticAuthority){
  const c=new pg.Client({connectionString:env.P6_PRIVATE_READER_DATABASE_URL,connectionTimeoutMillis:8000,query_timeout:25000});
  await c.connect();
  try{
@@ -198,7 +200,7 @@ async function observe(env,trust,windows){
     // restricted transaction, source data, signing or new authority.
     const raw=handoff.getFrozen(r.signedFrozenPath);
     if(!Buffer.isBuffer(raw)||hash(raw)!==r.signedFrozenSha256)hold("POST_TIER_PACKET_BYTES_DRIFT");
-    routes.push({...r,automaticParentTier:classifyP6StoredPostParentPacketTier(JSON.parse(raw.toString("utf8")))});
+    routes.push({...r,automaticParentTier:classifyP6StoredPostParentPacketTier(JSON.parse(raw.toString("utf8")),automaticAuthority,r,clock)});
    }
   }
   // At a newer actual DB clock discard expired candidates. Those which became
@@ -213,20 +215,22 @@ async function observe(env,trust,windows){
 // current reviewed request policy explicitly forbids automatic parent use.
 // Classify only after the exact signed packet has been authenticated. Never
 // send a conditional or standalone packet through the native verifier.
-export function classifyP6StoredPostParentPacketTier(packet){
+export function classifyP6StoredPostParentPacketTier(packet,automaticAuthority,route,clock){
  if(!packet||packet.schema!=="v39.phase5.github-future-post-reviewed-release.v1")hold("POST_PACKET_TIER_DRIFT");
  const native=packet.nativePostSourceBinding!==undefined,witnessed=packet.conditionalPostSourceBinding!==undefined,standalone=packet.standaloneT6PostSourceBinding!==undefined;
  if(Number(native)+Number(witnessed)+Number(standalone)>1)hold("POST_PACKET_TIER_COLLISION");
- return witnessed||standalone?"CONDITIONAL_MANUAL_ONLY":"NATIVE";
+ if(!witnessed&&!standalone)return "NATIVE";
+ const tier=witnessed?"WITNESSED_CONDITIONAL":"STANDALONE_T6";
+ return p6AutomaticConditionalParentAllows(automaticAuthority,tier,route,clock)?tier:"CONDITIONAL_MANUAL_ONLY";
 }
-async function verifyCandidate(env,trust,route,day){
+async function verifyCandidate(env,trust,route,day,automaticAuthority){
  const c=new pg.Client({connectionString:env.P6_PRIVATE_READER_DATABASE_URL,connectionTimeoutMillis:8000,query_timeout:25000});
  const z=day.handoff.redactedSummary;
  const selector={runDayIndex:route.runDayIndex,indexRevision:z.indexRevision,indexSha256:z.externallySignedDayEpochIndexSha256,
   shardIndex:route.shardIndex,packetSha256:route.signedFrozenSha256,routingIntentSha256:route.routingIntentSha256};
  const ctx={selector,trust,dynamic:true};
  const bound=bindP6PostPrivateDayRoute(day.handoff,ctx);
- let raw,packet,packetObservedAtUtc;
+ let raw,packet,packetObservedAtUtc,packetReviewedAtUtc;
  await c.connect();
  try{
   await c.query("SET ROLE phase6_private_frozen_reader_v39");
@@ -241,6 +245,7 @@ async function verifyCandidate(env,trust,route,day){
      now>=utc(day.signed.wire.review.validUntilUtc)||now>=utc(day.signed.wire.review.retentionNotAfterUtc))
    hold("POST_REVIEW_OR_SIGNED_WINDOW_DRIFT");
   raw=receipt.privateBytes;packet=JSON.parse(raw.toString("utf8"));packetObservedAtUtc=s.observedDatabaseClockUtc;
+  packetReviewedAtUtc=review.wire.review.reviewedAtUtc;
  }finally{await c.end();}
  const local=deriveP6PostOriginalLocalEnv(env,ctx,raw,packet);
  const p=admitP5FuturePostFrozenForReadOnly(raw,packet,{frozenPacketPath:route.signedFrozenPath,expectedPacketSha256:selector.packetSha256,
@@ -248,12 +253,25 @@ async function verifyCandidate(env,trust,route,day){
   categoryBudgetSha256:env.V39_P5_POST_CATEGORY_BUDGET_SHA256,providerContractSha256:env.V39_P5_POST_PROVIDER_CONTRACT_SHA256,
   requestSha256:local.V39_P5_POST_REVIEWED_REQUEST_SHA256,requestContextSha256:local.V39_P5_POST_CONTEXT_SHA256,
   frameSha256:env.V39_P5_FRAME_HASH,providerPriceSha256:env.V39_P5_POST_PRICE_SHA256});
- if(classifyP6StoredPostParentPacketTier(packet)==="CONDITIONAL_MANUAL_ONLY")return "CONDITIONAL_MANUAL_ONLY";
+ const tier=classifyP6StoredPostParentPacketTier(packet,automaticAuthority,route,packetObservedAtUtc);
+ if(tier==="CONDITIONAL_MANUAL_ONLY")return "CONDITIONAL_MANUAL_ONLY";
+ if(tier!==route.automaticParentTier)hold("POST_CANDIDATE_TIER_DRIFT");
  // Only after the complete exact signed route, retained day and admitted
  // packet checks above can a positively elapsed route be omitted. Its fresh
  // DB clock is useful to the other already authenticated candidates.
  if(utc(packetObservedAtUtc)>=utc(route.hardLatestUtc)-120000)
   return {status:"EXACT_ROUTE_TOO_LATE",clock:packetObservedAtUtc};
+ const inputs={frozen_future_post_packet:"PRIVATE_STORED",private_transport:"stored-current",
+  private_confirm:"ONE_CURRENT_PRIVATE_POST_ORIGINAL_V0083_MAX_TWO_UNITS",confirm:"ONE_SIGNED_FUTURE_POST_V0083_MAX_2_UNITS_NO_RETRY",
+  run_day:String(selector.runDayIndex),index_revision:String(selector.indexRevision),index_sha256:selector.indexSha256,
+  shard_index:String(selector.shardIndex),post_packet_sha256:selector.packetSha256,route_sha256:selector.routingIntentSha256};
+ if(tier!=="NATIVE"){
+  // No native verifier or duplicate scientific read for a reviewed
+  // conditional route. Its exact independent receipt is verified here;
+  // actual child admission and fresh dispatch PRE remain mandatory.
+  verifyP6AutomaticConditionalParentPacket(automaticAuthority,tier,route,packet,p,packetObservedAtUtc,packetReviewedAtUtc);
+  return {clock:packetObservedAtUtc,inputs};
+ }
  let actual;
  try{actual=await readActualValidPreAndClock(env.V39_P5_SOURCE_DATABASE_URL,p,bound.sourceDigests);}
  catch(e){if(["REFUSED_P5_FUTURE_POST_V0083_NO_VALID_NATIVE_T_SOURCE_PRE_FOR_THIS_POST",
@@ -263,13 +281,10 @@ async function verifyCandidate(env,trust,route,day){
  if((actual.pre.boundSourceRegistryValidHorizonCount??0)<1)return null;
  const decision=planP5FuturePostOneChild(p,actual.pre,actual.dbClockUtc,null,route.signedFrozenPath);
  if(decision.status!=="POST_DUE_REQUIRES_GITHUB_HISTORY_CHECK")return null;
- return {clock:actual.dbClockUtc,inputs:{frozen_future_post_packet:"PRIVATE_STORED",private_transport:"stored-current",
-  private_confirm:"ONE_CURRENT_PRIVATE_POST_ORIGINAL_V0083_MAX_TWO_UNITS",confirm:"ONE_SIGNED_FUTURE_POST_V0083_MAX_2_UNITS_NO_RETRY",
-  run_day:String(selector.runDayIndex),index_revision:String(selector.indexRevision),index_sha256:selector.indexSha256,
-  shard_index:String(selector.shardIndex),post_packet_sha256:selector.packetSha256,route_sha256:selector.routingIntentSha256}};
+ return {clock:actual.dbClockUtc,inputs};
 }
 export async function runP6StoredPostParent(env,options={}){
- let trust,windows;
+ let trust,windows,automaticAuthority;
  const fetcher=(url,init)=>(options.fetchImpl??fetch)(url,{...init,signal:AbortSignal.timeout(12000),redirect:"error"});
  const headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+env.GITHUB_TOKEN,"X-GitHub-Api-Version":"2022-11-28"};
  const now=options.now??Date.now,monotonic=options.monotonic??(()=>performance.now()),accepted=[],prepared=[];
@@ -287,7 +302,8 @@ export async function runP6StoredPostParent(env,options={}){
  // guard still refuses, and no read or child POST follows a failed admission.
  trust=admitP6StoredPostParent(env);
  windows=loadP6PostWindows(env,trust,options.readPlan??readFileSync);
- scan=await (options.observe??observe)(env,trust,windows);
+ automaticAuthority=openP6AutomaticConditionalParentAuthority(env);
+ scan=await (options.observe??observe)(env,trust,windows,automaticAuthority);
  at=utc(scan.clock);latestVerifiedAt=at;latestVerifiedMonotonic=monotonic();
  if(!Number.isFinite(latestVerifiedMonotonic))hold("CANDIDATE_CLOCK_OR_ID_DRIFT");
  if(Math.abs(now()-at)>120000)hold("STALE_REAL_DB_CLOCK");
@@ -305,7 +321,7 @@ export async function runP6StoredPostParent(env,options={}){
  const prior=await readP5CompleteCurrentParentHistory(at,fetcher,headers);
  await proveP6NoUncertainPostParent(prior,Number(env.GITHUB_RUN_ID),fetcher,headers);
  const history=await readP5CompleteGithubWorkflowHistory(historyUrl(CHILD,"workflow_dispatch",at),fetcher,headers);
- choice=chooseP6PostRoutes(scan.routes,history,scan.clock);
+ choice=chooseP6PostRoutes(scan.routes,history,scan.clock,automaticAuthority);
  conditionalManualOnlyCount=choice.conditionalManualOnlyCount;
  oldIds=new Set(history.workflow_runs.map(x=>x.id));
  // All candidate verification before first dispatch. No parent ambiguity for
@@ -314,7 +330,7 @@ export async function runP6StoredPostParent(env,options={}){
   if(prepared.length>=choice.capacity||Math.abs(now()-at)>120000)break;
   examined++;
   let p;
-  try{p=await verify(env,trust,r,scan.byDay.get(r.runDayIndex));}
+  try{p=await verify(env,trust,r,scan.byDay.get(r.runDayIndex),automaticAuthority);}
   catch(e){
    if(!transientCandidateRead(e))throw e;
    // One fresh read-only verification per affected candidate, at most
@@ -324,7 +340,7 @@ export async function runP6StoredPostParent(env,options={}){
     candidateReadUnavailable++;continue;
    }
    candidateReadRetries++;
-   try{p=await verify(env,trust,r,scan.byDay.get(r.runDayIndex));}
+   try{p=await verify(env,trust,r,scan.byDay.get(r.runDayIndex),automaticAuthority);}
    catch(second){
     if(!transientCandidateRead(second))throw second;
     candidateReadUnavailable++;continue;

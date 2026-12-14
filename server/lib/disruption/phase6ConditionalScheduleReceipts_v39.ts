@@ -16,6 +16,11 @@ export const conditionalScheduleClock=(s:unknown):number=>{if(typeof s!=="string
 const at=conditionalScheduleClock;
 const sha=(b:Buffer|string)=>createHash("sha256").update(b).digest("hex");
 const fingerprint=(k:KeyObject)=>sha(k.export({format:"der",type:"spki"}));
+export type P6AutomaticConditionalPostTier="WITNESSED_CONDITIONAL"|"STANDALONE_T6";
+export type P6AutomaticConditionalPostScope={
+ firstEligibleRunDayIndex:number;effectiveUtc:string;validUntilUtc:string;
+ approvedTiers:readonly P6AutomaticConditionalPostTier[];independentDispatchReviewSha256:string;
+};
 export type P6ConditionalSchedulePolicy={
  schema:"v39.phase6.conditional-schedule-production-policy.v1";reviewedCodeSha:string;
  pairPolicy:P5ConditionalSchedulePairPolicy;prePolicySha256:string;postPolicySha256:string;contractSha256:string;profileSha256:string;
@@ -23,9 +28,30 @@ export type P6ConditionalSchedulePolicy={
  conditionalEndpointReviewSha256:string;researchExpiryUtc:string;firstRunDayIndex:number;lastRunDayIndex:number;
  approvedDerivedConditionalTarget:true;physicalGateOutApproved:false;sourceMappingPersisted:false;
  requestPolicy:{schema:"v39.phase6.conditional-post-one-group-request-policy.v1";nativeDelegationSha256:string;
-  prearmLeadSeconds:900;dispatchLeadSeconds:300;dispatchWindowSeconds:240;maximumGroupsPerRequest:1;existingV0083OutcomeReservationRequired:true;automaticPostParentApproved:false};
+  prearmLeadSeconds:900;dispatchLeadSeconds:300;dispatchWindowSeconds:240;maximumGroupsPerRequest:1;existingV0083OutcomeReservationRequired:true;automaticPostParentApproved:boolean;automaticPostParentScope?:P6AutomaticConditionalPostScope};
 };
 const policyKeys=["schema","reviewedCodeSha","pairPolicy","prePolicySha256","postPolicySha256","contractSha256","profileSha256","sourceParityReviewSha256","reconstructionReviewSha256","associationReviewSha256","conditionalEndpointReviewSha256","researchExpiryUtc","firstRunDayIndex","lastRunDayIndex","approvedDerivedConditionalTarget","physicalGateOutApproved","sourceMappingPersisted","requestPolicy"];
+/** Existing manual-only policy bytes stay identical. A bare true is not
+ * a reviewed successor. The existing protected policy commitment binds
+ * the explicit prospective scope, tier, dates and independent review.
+ * This shape check alone grants no authority to a caller. */
+export function validateP6AutomaticConditionalPostScope(p:Pick<P6ConditionalSchedulePolicy,"requestPolicy"|"pairPolicy"|"firstRunDayIndex"|"lastRunDayIndex">){
+ const r=p?.requestPolicy,s=r?.automaticPostParentScope;
+ if(r?.automaticPostParentApproved===false){
+  if(s!==undefined||Object.hasOwn(r,"automaticPostParentScope"))hold("AUTOMATIC_PARENT_SCOPE");
+  return undefined;
+ }
+ if(r?.automaticPostParentApproved!==true||!s||
+  !exact(s,["firstEligibleRunDayIndex","effectiveUtc","validUntilUtc","approvedTiers","independentDispatchReviewSha256"])||
+  !Number.isSafeInteger(s.firstEligibleRunDayIndex)||s.firstEligibleRunDayIndex<=p.firstRunDayIndex||
+  s.firstEligibleRunDayIndex>p.lastRunDayIndex||
+  at(s.effectiveUtc)<=at(p.pairPolicy.effectiveUtc)||at(s.effectiveUtc)>=at(s.validUntilUtc)||
+  at(s.validUntilUtc)>at(p.pairPolicy.expiresUtc)||!match(H,s.independentDispatchReviewSha256)||
+  !Array.isArray(s.approvedTiers)||s.approvedTiers.length<1||s.approvedTiers.length>2||
+  new Set(s.approvedTiers).size!==s.approvedTiers.length||
+  s.approvedTiers.some(x=>x!=="WITNESSED_CONDITIONAL"&&x!=="STANDALONE_T6"))hold("AUTOMATIC_PARENT_SCOPE");
+ return s;
+}
 export function readP6ConditionalSchedulePolicy(bytes:Buffer,expectedSha256:string){
  if(!Buffer.isBuffer(bytes)||bytes.length<100||bytes.length>16000||!match(H,expectedSha256)||sha(bytes)!==expectedSha256)hold("PINNED_POLICY");
  let p:P6ConditionalSchedulePolicy;try{p=JSON.parse(bytes.toString("utf8"))}catch{return hold("POLICY_JSON")}
@@ -38,10 +64,11 @@ export function readP6ConditionalSchedulePolicy(bytes:Buffer,expectedSha256:stri
   at(q.effectiveUtc)>=at(q.expiresUtc)||at(q.expiresUtc)>at(p.researchExpiryUtc)||
   !Number.isSafeInteger(p.firstRunDayIndex)||!Number.isSafeInteger(p.lastRunDayIndex)||p.firstRunDayIndex<1||p.lastRunDayIndex>31||p.firstRunDayIndex>p.lastRunDayIndex||
   p.approvedDerivedConditionalTarget!==true||p.physicalGateOutApproved!==false||p.sourceMappingPersisted!==false||
-  !exact(p.requestPolicy,["schema","nativeDelegationSha256","prearmLeadSeconds","dispatchLeadSeconds","dispatchWindowSeconds","maximumGroupsPerRequest","existingV0083OutcomeReservationRequired","automaticPostParentApproved"])||
+  !exact(p.requestPolicy,["schema","nativeDelegationSha256","prearmLeadSeconds","dispatchLeadSeconds","dispatchWindowSeconds","maximumGroupsPerRequest","existingV0083OutcomeReservationRequired","automaticPostParentApproved",...(p.requestPolicy?.automaticPostParentApproved===true?["automaticPostParentScope"]:[])])||
   p.requestPolicy.schema!=="v39.phase6.conditional-post-one-group-request-policy.v1"||!match(H,p.requestPolicy.nativeDelegationSha256)||
   p.requestPolicy.prearmLeadSeconds!==900||p.requestPolicy.dispatchLeadSeconds!==300||p.requestPolicy.dispatchWindowSeconds!==240||p.requestPolicy.maximumGroupsPerRequest!==1||
-  p.requestPolicy.existingV0083OutcomeReservationRequired!==true||p.requestPolicy.automaticPostParentApproved!==false)hold("EXACT_SEPARATE_POLICY");
+  p.requestPolicy.existingV0083OutcomeReservationRequired!==true||typeof p.requestPolicy.automaticPostParentApproved!=="boolean")hold("EXACT_SEPARATE_POLICY");
+ validateP6AutomaticConditionalPostScope(p);
  return Object.freeze(p);
 }
 export function readP6ConditionalSchedulePolicyFromEnv(env:NodeJS.ProcessEnv){

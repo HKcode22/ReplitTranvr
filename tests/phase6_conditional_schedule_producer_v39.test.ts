@@ -8,6 +8,8 @@ import {tmpdir} from "node:os";
 import {compileP6ConditionalSchedulePolicy,deriveP6ConditionalPostEnvironment,conditionalPostPolicyCommitment,P6_CONDITIONAL_POST_REVIEW_PATH} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
 import {hashPhase7DurableCandidate as hash} from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
 import {readP6ConditionalSchedulePolicyFromEnv} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
+import {openP6AutomaticConditionalParentAuthority,p6AutomaticConditionalParentAllows} from "../server/lib/disruption/phase6ReviewedConditionalParentAuthority_v39";
+import {classifyP6StoredPostParentPacketTier,chooseP6PostRoutes} from "../scripts/v39_phase6_stored_post_child_dispatcher_v39.mjs";
 import {conditionalPhysicalPostRequestSha} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {readP7RestrictedSourceClock,waitP7RestrictedSourceClockUntil} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
 import {readP5SignedConditionalServiceReview} from "../server/lib/disruption/phase5ConditionalBoundSourceReview_v39";
@@ -226,6 +228,31 @@ describe("exact protected prospective conditional compiler",()=>{
  });
  it.each([{physicalGateOutApproved:true},{assessment:"REVISED_T_PLUS_2H"},{maximumApiUnitsPerRequest:4},{automaticPostParentApproved:true},{firstRunDayIndex:4},{prearmLeadSeconds:1200},{dispatchLeadSeconds:3600}])("does not accept a new scientific/budget scope %j",patch=>{
   const f=fixture();expect(()=>compileP6ConditionalSchedulePolicy(f.env,Buffer.from(JSON.stringify({...f.scope,...patch})))).toThrow("REVIEWED_SCOPE");
+ });
+ it("W069: same existing commitment admits only a prospective explicitly reviewed automatic tier",()=>{
+  const f=fixture(),legacy=compileP6ConditionalSchedulePolicy(f.env);
+  const old={...f.env,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1",P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:legacy.policyCommitmentSha256};
+  expect(openP6AutomaticConditionalParentAuthority(old,Buffer.from(JSON.stringify(f.scope)))).toBeUndefined();
+  const scope={firstEligibleRunDayIndex:20,effectiveUtc:"2035-12-01T00:00:00.000Z",validUntilUtc:"2035-12-10T00:00:00.000Z",
+   approvedTiers:["WITNESSED_CONDITIONAL"],independentDispatchReviewSha256:sha("synthetic reviewed successor")};
+  const reviewed=Buffer.from(JSON.stringify({...f.scope,automaticPostParentApproved:true,automaticPostParentScope:scope}));
+  const c=compileP6ConditionalSchedulePolicy(f.env,reviewed),env={...old,P6_CONDITIONAL_POST_POLICY_COMMITMENT_SHA256:c.policyCommitmentSha256};
+  expect(c.policySha256).not.toBe(legacy.policySha256);
+  expect(()=>openP6AutomaticConditionalParentAuthority(old,reviewed)).toThrow("CONDITIONAL_AUTOMATIC_COMMITMENT");
+  const a=openP6AutomaticConditionalParentAuthority(env,reviewed),clock="2035-12-01T01:00:00.000Z";
+  const route={lane:"POST",runDayIndex:20,shardIndex:1,notBeforeUtc:clock,hardLatestUtc:"2035-12-01T01:10:00.000Z",signedFrozenSha256:sha("exact route")};
+  const packet={schema:"v39.phase5.github-future-post-reviewed-release.v1",conditionalPostSourceBinding:{}};
+  expect(p6AutomaticConditionalParentAllows(a,"WITNESSED_CONDITIONAL",route,clock)).toBe(true);
+  expect(p6AutomaticConditionalParentAllows({...a},"WITNESSED_CONDITIONAL",route,clock)).toBe(false);
+  expect(p6AutomaticConditionalParentAllows(a,"STANDALONE_T6",route,clock)).toBe(false);
+  expect(classifyP6StoredPostParentPacketTier(packet,a,{...route,runDayIndex:19},clock)).toBe("CONDITIONAL_MANUAL_ONLY");
+  expect(classifyP6StoredPostParentPacketTier(packet,a,{...route,notBeforeUtc:"2035-11-30T23:59:00.000Z"},clock)).toBe("CONDITIONAL_MANUAL_ONLY");
+  const r={...route,automaticParentTier:classifyP6StoredPostParentPacketTier(packet,a,route,clock)};
+  expect(r.automaticParentTier).toBe("WITNESSED_CONDITIONAL");
+  expect(chooseP6PostRoutes([r],{total_count:0,workflow_runs:[]},clock,a).pending).toEqual([r]);
+  expect(()=>chooseP6PostRoutes([r],{total_count:0,workflow_runs:[]},clock)).toThrow("DRIFTED");
+  expect(chooseP6PostRoutes([r],{total_count:1,workflow_runs:[{display_title:"P5 POST "+r.signedFrozenSha256,status:"completed"}]},clock,a).pending).toEqual([]);
+  expect(()=>compileP6ConditionalSchedulePolicy(f.env,Buffer.from(JSON.stringify({...f.scope,automaticPostParentApproved:true,automaticPostParentScope:{...scope,approvedTiers:["STANDALONE_T6"]}})))).toThrow("STANDALONE_AUTOMATIC_SCOPE");
  });
  it("fixed-target wrapper preserves inactive native behavior and refuses arbitrary scripts/arguments",()=>{
   const e={fixture:"native no conditional policy"};expect(prepareP6ConditionalPostRuntime(e,["reviewer","start","reviewer"]).env).toBe(e);

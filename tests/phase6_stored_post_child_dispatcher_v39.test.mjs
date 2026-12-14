@@ -29,6 +29,10 @@ test("uncertain prior POST parent step blocks another paid dispatch",async()=>{
  await assert.rejects(proveP6NoUncertainPostParent(history,3,reply("success"),{}),/NOT_VISIBLE/);
 });
 test("missing release never accesses provider or database",()=>assert.throws(()=>admitP6StoredPostParent({}),/NO_SEPARATE/));
+test("uncommissioned automatic conditional or standalone route cannot reach parent dispatch selection",()=>{
+ for(const tier of ["WITNESSED_CONDITIONAL","STANDALONE_T6"])
+  assert.throws(()=>chooseP6PostRoutes([{...route(1),automaticParentTier:tier}],{total_count:0,workflow_runs:[]},clock,{status:"forged"}),/DRIFTED/);
+});
 
 const sha=b=>createHash("sha256").update(b).digest("hex"),b64=x=>Buffer.from(JSON.stringify(x)).toString("base64");
 function key(){const k=generateKeyPairSync("ed25519").publicKey;return {pem:k.export({type:"spki",format:"pem"}).toString(),fp:sha(k.export({type:"spki",format:"der"}))};}

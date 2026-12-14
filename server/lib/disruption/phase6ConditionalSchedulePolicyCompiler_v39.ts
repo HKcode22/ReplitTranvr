@@ -38,7 +38,9 @@ export function compileP6ConditionalSchedulePolicy(e:NodeJS.ProcessEnv,reviewByt
   r.manifestSha256!==e.V39_P5_MANIFEST_SHA256||r.rightsSha256!==e.V39_P5_RIGHTS_SHA256||r.firstRunDayIndex!==5||r.lastRunDayIndex!==31||
   r.endpoint!=="PROVIDER_SCHEDULE_REVISION_ABS_GE_15_MIN"||r.primaryHorizon!=="T-6h"||r.assessment!=="FIRST_T_PLUS_2H"||r.prearmLeadSeconds!==900||r.dispatchLeadSeconds!==300||r.dispatchWindowSeconds!==240||
   ["originalProspectivePreReviewRequired","actualV0087CommitAndV0115GroupRequired","independentT24WitnessRequired","separateExistingPostOutcomeSignerRequired","selectedExactGroupOnly","existingV0083OutcomeReservationRequired","existingResearchExpiryRequired"].some(k=>r[k]!==true)||
-  r.maximumApiUnitsPerRequest!==2||r.automaticPostParentApproved!==false||r.physicalGateOutApproved!==false||r.sourceMappingPersisted!==false)hold("REVIEWED_SCOPE");
+  r.maximumApiUnitsPerRequest!==2||typeof r.automaticPostParentApproved!=="boolean"||
+  (r.automaticPostParentApproved===true?!r.automaticPostParentScope:Object.hasOwn(r,"automaticPostParentScope"))||
+  r.physicalGateOutApproved!==false||r.sourceMappingPersisted!==false)hold("REVIEWED_SCOPE");
  if(p.schema!=="v39.phase7.independent-post-settlement-policy.v1"||p.independentBoundedSettlementApproved!==true||p.unverifiedLabelDisposition!=="CENSOR_AFTER_REVIEWED_POST_OBSERVATION"||
   p.manifestSha256!==r.manifestSha256||p.rightsSha256!==r.rightsSha256||p.prePolicySha256!==e.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256||
   p.contractSha256!==hash(pre.contract)||p.profileSha256!==hash(pre.profile)||p.nativePostPolicySha256!==native.sha256||
@@ -74,7 +76,14 @@ export function compileP6ConditionalSchedulePolicy(e:NodeJS.ProcessEnv,reviewByt
   sourceParityReviewSha256:p.sourceParityReviewSha256,reconstructionReviewSha256:p.reconstructionReviewSha256,associationReviewSha256:p.associationReviewSha256,
   conditionalEndpointReviewSha256:sha(reviewBytes),researchExpiryUtc:pre.contract.researchExpiryUtc,firstRunDayIndex:5,lastRunDayIndex:31,
   approvedDerivedConditionalTarget:true,physicalGateOutApproved:false,sourceMappingPersisted:false,
-  requestPolicy:{schema:"v39.phase6.conditional-post-one-group-request-policy.v1",nativeDelegationSha256:native.sha256,prearmLeadSeconds:900,dispatchLeadSeconds:300,dispatchWindowSeconds:240,maximumGroupsPerRequest:1,existingV0083OutcomeReservationRequired:true,automaticPostParentApproved:false}};
+  requestPolicy:{schema:"v39.phase6.conditional-post-one-group-request-policy.v1",nativeDelegationSha256:native.sha256,prearmLeadSeconds:900,dispatchLeadSeconds:300,dispatchWindowSeconds:240,maximumGroupsPerRequest:1,existingV0083OutcomeReservationRequired:true,automaticPostParentApproved:r.automaticPostParentApproved,
+   ...(r.automaticPostParentApproved?{automaticPostParentScope:structuredClone(r.automaticPostParentScope)}:{})}};
+ // A standalone dispatch scope cannot be inferred from a witnessed-only
+ // review. Its already independently reviewed standalone protocol must exist.
+ if(policy.requestPolicy.automaticPostParentScope?.approvedTiers?.includes("STANDALONE_T6")&&
+  !H.test(delegation.standaloneNoT24ProtocolSha256??""))hold("STANDALONE_AUTOMATIC_SCOPE");
+ if(policy.requestPolicy.automaticPostParentScope?.approvedTiers?.includes("WITNESSED_CONDITIONAL")&&!witnessedT24CustodyApproved)
+  hold("WITNESSED_AUTOMATIC_SCOPE");
  const policyBytes=Buffer.from(JSON.stringify(policy)),policySha256=sha(policyBytes),policyCommitmentSha256=conditionalPostPolicyCommitment(policySha256);
  readP6ConditionalSchedulePolicy(policyBytes,policySha256);
  const trust:P6ConditionalScheduleReceiptTrust={policyBytes,expectedPolicySha256:policySha256,prePublicKeyPem,postPublicKeyPem};

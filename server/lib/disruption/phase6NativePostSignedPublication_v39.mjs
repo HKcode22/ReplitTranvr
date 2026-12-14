@@ -14,6 +14,7 @@ import {readP6DayEpochRestrictedReaderClock,P6_DAY_EPOCH_REVIEW_SCHEMA,P6_DAY_EP
 import {admitP5FuturePostFrozenForReadOnly} from "./phase5FuturePostGithubReadonlyRelease_v39.ts";
 import {verifyP5FuturePostReviewedFrame,auditP5FuturePostActualPriorPreBatch,readP5ActualPostPre} from "./phase5V0083FuturePostOriginalDb_v39.ts";
 import {readP6ConditionalPostBinding,readP6StandaloneT6PostBinding} from "./phase6ConditionalPostRequestBinding_v39.ts";
+import {validateP6AutomaticConditionalPostScope} from "./phase6ConditionalScheduleReceipts_v39.ts";
 const H=/^[a-f0-9]{64}$/,LOGIN=/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/;
 const hold=s=>{throw Error("HOLD_P6_NATIVE_POST_PUBLISH_"+s);};
 const bytes=x=>Buffer.from(JSON.stringify(x),"utf8");
@@ -500,12 +501,13 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock,latestV
  * parent; the exact independently reviewed publisher must reread everything. */
 export function chooseP6ConditionalPostPlanningHints(hints,policy,clock){
  if(!Array.isArray(hints)||hints.length>1536||policy?.schema!=="v39.phase6.conditional-schedule-production-policy.v1"||
-  policy.requestPolicy?.automaticPostParentApproved!==false||policy.requestPolicy?.prearmLeadSeconds!==900||
+  typeof policy.requestPolicy?.automaticPostParentApproved!=="boolean"||policy.requestPolicy?.prearmLeadSeconds!==900||
   policy.requestPolicy?.dispatchLeadSeconds!==300||policy.requestPolicy?.dispatchWindowSeconds!==240||
   !Number.isSafeInteger(policy.firstRunDayIndex)||!Number.isSafeInteger(policy.lastRunDayIndex)||policy.firstRunDayIndex<1||
   policy.lastRunDayIndex>31||policy.firstRunDayIndex>policy.lastRunDayIndex)hold("CONDITIONAL_HINT_POLICY");
  const now=utc(clock),effective=utc(policy.pairPolicy.effectiveUtc),expires=utc(policy.pairPolicy.expiresUtc);
  if(effective>=expires)hold("CONDITIONAL_HINT_POLICY");
+ try{validateP6AutomaticConditionalPostScope(policy);}catch{hold("CONDITIONAL_HINT_POLICY");}
  const seen=new Set(),eligible=[];let outsideScope=0,elapsedOrLifetime=0,notYet=0;
  for(const h of hints){
   if(!h||!H.test(h.queryDigestSha256??"")||seen.has(h.queryDigestSha256)||h.horizon!=="T-6h"||
