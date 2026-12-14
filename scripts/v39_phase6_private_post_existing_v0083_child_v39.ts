@@ -274,6 +274,32 @@ export function p6ConditionalExecutionPhysicalObservability(a:any){
   preMatchScope:"RETAINED_NATIVE_OPERATING_LEG_PRE_ONLY_EXCLUDES_CONDITIONAL_PRE",retainedNativePreHorizonObservations,
   conditionalPreCoverageAssessed:false,fullStudyDenominatorCertified:false};
 }
+/** A partial receipt is not the legacy combined execution receipt. It is
+ * emitted only for an independently read-back conditional target with an
+ * explicit native diagnostic HOLD; no private identity or physical label.
+ * The original workflow must still fail and must never be replayed. */
+export function p6ConditionalPreservedPhysicalHoldReceipt(x:any,env:NodeJS.ProcessEnv){
+ const proof=x?.phase7Preservation,a=x?.outcomeObservability;
+ if(x?.status!=="POST_ORIGINAL_DURABLE_CONDITIONAL_PRESERVED_PHYSICAL_OBSERVABILITY_HOLD_NO_REPLAY"||
+  x.providerOriginalCommitted!==true||x.reservedApiUnits!==2||x.actualPhysicalEventCertified!==false||
+  proof?.independentlyReadBack!==true||proof.sourceMappingPersisted!==false||proof.providerCalls!==0||
+  proof.verifiedGroupCount!==1||proof.conditionalObserved!==1||proof.physicalObserved!==0||
+  typeof proof.observedAtUtc!=="string"||!Number.isFinite(Date.parse(proof.observedAtUtc))||
+  new Date(proof.observedAtUtc).toISOString()!==proof.observedAtUtc||
+  a?.status!=="POST_CAPTURE_COMMITTED_OUTCOME_AUDIT_HOLD_NO_REPLAY"||
+  a.physicalGateOutLabels!==0||a.physicalRunwayLabels!==0||a.providerCalls!==0||
+  env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||env.GITHUB_REF!=="refs/heads/main"||
+  env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_RUN_ATTEMPT!=="1"||
+  !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA??"")||!/^\d{5,25}$/.test(env.GITHUB_RUN_ID??"")||
+  !SHA.test(env.P6_PRIVATE_POST_PACKET_SHA??""))hold("CONDITIONAL_PARTIAL_EXECUTION_READBACK");
+ return {schema:"v39.phase5b.conditional-post-partial-execution-readback.v1",
+  status:"CONDITIONAL_POST_DURABLE_TARGET_VERIFIED_PHYSICAL_AUDIT_HOLD_NO_REPLAY",
+  repository:env.GITHUB_REPOSITORY,headSha:env.GITHUB_SHA,runId:env.GITHUB_RUN_ID,runAttempt:1,
+  observedAtUtc:proof.observedAtUtc,postPacketSha256:env.P6_PRIVATE_POST_PACKET_SHA,
+  providerOriginalCommitted:true,reservedApiUnits:2,independentlyReadBack:true,sourceMappingPersisted:false,
+  verifiedGroupCount:1,conditionalObserved:1,physicalObserved:0,actualPhysicalEventCertified:false,
+  physicalObservabilityStatus:"HOLD",combinedExecutionSuccessful:false};
+}
 if(process.env.P6_PRIVATE_POST_CHILD_ENTRYPOINT==="1"){
  Promise.resolve().then(()=>runP6PrivatePostWithIndependentTransport(process.env,openP7LocalPostTransport(process.env))).then(x=>{
   const proof=x.phase7Preservation;
@@ -285,8 +311,12 @@ if(process.env.P6_PRIVATE_POST_CHILD_ENTRYPOINT==="1"){
     physicalFieldObservability:p6ConditionalExecutionPhysicalObservability(x.outcomeObservability)};
    writeFileSync(join(process.env.RUNNER_TEMP!,"conditional-post-execution.json"),JSON.stringify(artifact)+"\n",{flag:"wx",mode:0o600});
   }
+  if(x.status==="POST_ORIGINAL_DURABLE_CONDITIONAL_PRESERVED_PHYSICAL_OBSERVABILITY_HOLD_NO_REPLAY"){
+   if(!process.env.RUNNER_TEMP)hold("CONDITIONAL_PARTIAL_EXECUTION_RUNNER_TEMP");
+   const artifact=p6ConditionalPreservedPhysicalHoldReceipt(x,process.env);
+   writeFileSync(join(process.env.RUNNER_TEMP!,"conditional-post-partial-execution.json"),JSON.stringify(artifact)+"\n",{flag:"wx",mode:0o600});
+  }
   console.log(JSON.stringify(x));
-  if(x.status!=="ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL")process.exitCode=2;
   if(x.status!=="ONE_FUTURE_POST_SOURCE_ORIGINAL_DURABLE_NOT_PHYSICAL_LABEL")process.exitCode=3;
  }).catch(()=>{console.error("HOLD_P6_PRIVATE_POST_CHILD_REDACTED_NO_RETRY");process.exitCode=2;});
 }
