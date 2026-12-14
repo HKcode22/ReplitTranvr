@@ -612,6 +612,12 @@ describe("bounded actual PRE metadata scheduler",()=>{
    return {status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",providerCalls:0,paidReservations:0,phase6PaidGo:false};
   },(e:any)=>e===unavailable);
   expect(result).toMatchObject({attempted:2,unavailable:1,verified:1,providerCalls:0,paidReservations:0,phase6PaidGo:false});
+  let emptyPeerCalls=0;
+  const emptyPeerResult=await executeP6ConditionalPostProducerTick(plan,async()=>{
+   if(++emptyPeerCalls===1)deferP6AutomaticConditionalOpenEmptyPage(true,{observedDbClockUtc:"2027-02-10T06:00:00.000Z",privateSourceScope:{horizon:"T-6h",expectedServiceWindowEndUtc:"2027-02-10T12:00:00.000Z"}});
+   return {status:"CONDITIONAL_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",providerCalls:0,paidReservations:0,phase6PaidGo:false};
+  },(e:any)=>e instanceof P6ConditionalPostPlanningUnavailable);
+  expect(emptyPeerResult).toMatchObject({attempted:2,unavailable:1,verified:1,providerCalls:0,paidReservations:0,phase6PaidGo:false});
   // A verified first hint must not consume the entire bounded publication
   // tick while an independent selected peer remains eligible.
   const peers:string[]=[];
@@ -762,12 +768,13 @@ describe("separate conditional actual T6 metadata read preserves frozen referenc
 
 import {deferP6AutomaticConditionalOpenEmptyPage,P6ConditionalPostPlanningUnavailable} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 describe("F042 automatic empty PRE page remains prospective",()=>{
- it("defers only a positively still-open original T6 partition before unused preflight; preserves exact boundary and explicit path",()=>{
+ it("defers an empty automatic query before unused preflight at either side of the cutoff; preserves explicit path",()=>{
   const page={observedDbClockUtc:"2027-02-10T05:59:59.999Z",privateSourceScope:{horizon:"T-6h",expectedServiceWindowEndUtc:"2027-02-10T12:00:00.000Z"}};
   expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,page)).toThrow(P6ConditionalPostPlanningUnavailable);
   expect(()=>deferP6AutomaticConditionalOpenEmptyPage(undefined,page)).not.toThrow();
-  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"2027-02-10T06:00:00.000Z"})).not.toThrow();
-  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"2027-02-10T06:00:00.001Z"})).not.toThrow();
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"2027-02-10T06:00:00.000Z"})).toThrow(P6ConditionalPostPlanningUnavailable);
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(undefined,{...page,observedDbClockUtc:"2027-02-10T06:00:00.000Z"})).not.toThrow();
+  expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"2027-02-10T06:00:00.001Z"})).toThrow("NO_ACTUAL_ELIGIBLE_CONDITIONAL_T6_GROUP");
   expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,observedDbClockUtc:"invalid"})).toThrow("CLOCK");
   expect(()=>deferP6AutomaticConditionalOpenEmptyPage(true,{...page,privateSourceScope:{...page.privateSourceScope,horizon:"T-90m"}})).toThrow("EMPTY_CANDIDATE_HORIZON_DRIFT");
  });
