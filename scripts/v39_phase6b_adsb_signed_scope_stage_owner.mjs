@@ -6,6 +6,7 @@
 // This is staged engineering, not a new review or collection authority.
 import pg from "pg";
 import {pathToFileURL} from "node:url";
+import {checkServerIdentity} from "node:tls";
 import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeonEndpoint_v39.ts";
 import {verifyAdsbLiveScopeDocumentV39} from "./v39_phase6_adsb_live_worker_v39.mjs";
 const hold=x=>{throw Error("HOLD_ADSB_DISABLED_SCOPE_STAGE_"+x);};
@@ -20,9 +21,21 @@ function endpoint(c){
  if(!p||p.database!=="neondb"||p.user!=="neondb_owner"||typeof p.host!=="string"||!p.host.endsWith(".neon.tech")||p.host.includes("-pooler.")||p.port!==5432)hold("OWNER_ENDPOINT");
  return p.host;
 }
+// Neon terminates TLS at its authenticated client endpoint. A backend
+// pg_stat_ssl=false is not evidence of an unencrypted client connection.
+// Require the actual pg TLS socket, CA validation and endpoint hostname on
+// BOTH independent sessions. Backend TLS remains diagnostic only.
+function verifyOwnerClientTls(c){
+ const host=endpoint(c),stream=c?.connection?.stream;
+ let verified=false;
+ try{verified=stream?.encrypted===true&&stream?.authorized===true&&
+  checkServerIdentity(host,stream.getPeerCertificate())===undefined;}catch{}
+ if(!verified)hold("CLIENT_TLS_NOT_VERIFIED");
+}
 async function identity(c,readonly){
+ verifyOwnerClientTls(c);
  const x=one(await c.query(identitySql));
- if(x.exact!==true||x.primary!==true||x.tls!==true||x.readonly!==readonly||!Number.isSafeInteger(x.version)||x.version<160000||x.version>=170000||!Number.isSafeInteger(x.pid)||x.pid<=0)hold("OWNER_IDENTITY");
+ if(x.exact!==true||x.primary!==true||x.readonly!==readonly||!Number.isSafeInteger(x.version)||x.version<160000||x.version>=170000||!Number.isSafeInteger(x.pid)||x.pid<=0)hold("OWNER_IDENTITY");
  return {...x,clock:iso(x.observed)};
 }
 export function buildAdsbDisabledScopeRowV39(env,observedAtUtc){
