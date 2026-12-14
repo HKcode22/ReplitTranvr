@@ -56,6 +56,7 @@ describe("private same-runner PRE handoff transport",()=>{
 });
 
 import {projectP7LocalRoleEnvironment,readP7ConditionalInstructionRolePolicy,preflightP7PaidConditionalInstructionRole} from "../scripts/v39_phase7_local_pre_evidence_roles_v39";
+import {deriveP6ConditionalPostEnvironment} from "../server/lib/disruption/phase6ConditionalSchedulePolicyCompiler_v39";
 describe("actual protected role credential projection",()=>{
  const base:NodeJS.ProcessEnv={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",
   GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main",GITHUB_SHA:scope.codeSha,V39_P5_APPROVED_CODE_SHA:scope.codeSha,
@@ -123,7 +124,18 @@ describe("actual protected role credential projection",()=>{
     expect(readP7LocalPreScope(projected).codeSha).toBe(scope.codeSha);
    }
   }
-  expect(()=>projectP7LocalRoleEnvironment({...lane,...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"},"lane")).toThrow();
+  // Optional paired policy is not a base lane projection prerequisite.
+  // The exact existing compiler must still reject it at receipt issuance.
+  const enabled=projectP7LocalRoleEnvironment({...lane,...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"1"},"lane");
+  expect(readP7LocalPreScope(enabled).codeSha).toBe(scope.codeSha);
+  expect(()=>deriveP6ConditionalPostEnvironment(enabled,true)).toThrow();
+  const launcher=readFileSync("scripts/v39_phase7_local_pre_evidence_roles_v39.ts","utf8");
+  const start=launcher.indexOf('if(q.op==="issue_standalone_pre")');
+  const end=launcher.indexOf('if(q.op==="issue_conditional_later_review")',start);
+  expect(start).toBeGreaterThan(-1);expect(end).toBeGreaterThan(start);
+  const paired=launcher.slice(start,end);
+  expect(paired).toContain("const pairedEnv=deriveP6ConditionalPostEnvironment(e,true)");
+  expect(paired).toContain("standaloneAuthority(),pairedEnv,standalone");
   expect(()=>projectP7LocalRoleEnvironment({...lane,...stale,P6_CONDITIONAL_POST_RECEIPTS_APPROVED:"0",P5_V39_PRE_DATABASE_URL:"forbidden"},"lane")).toThrow("CROSS_ROLE_LAUNCH_CREDENTIALS");
  });
  it("does not forward other keys, tokens, or the source password to publisher",()=>{
