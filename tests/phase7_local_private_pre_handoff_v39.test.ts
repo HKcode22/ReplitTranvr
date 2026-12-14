@@ -244,17 +244,19 @@ it("T064 separate later review socket accepts exact subset or explicit no-review
   manifestSha256:scope.manifestSha256,rightsSha256:scope.rightsSha256,protocolSha256:h("protocol"),externalContentUseReviewSha256:h("contents"),
   queryDigestSha256:scope.queryDigestSha256,populationQueryId:request.anchor.populationQueryId,responseSha256:request.anchor.responseSha256,
   runDayIndex:scope.runDayIndex,horizon:"T-6h",sourceGithubRunId:scope.runId,reviews:[{flightInstanceId:ids[0],reviewArtifactBase64:"fixture",reviewArtifactSha256:h("artifact")}]},signatureBase64:Buffer.alloc(64,1).toString("base64")};
- let called=0;
+ let called=0,diagnostics=0;
+ const diagnostic={requestedCount:2,reviewedCount:1,custodyCounts:{T24_PERSISTED_AND_SEPARATE_RECEIPT_MATCH_REVIEW_REQUIRED:1,LATER_REVIEW_LEAD_MISSED_CENSOR:1},heldCounts:{sourceOrTimingNotEligible:1,outsideReviewWindow:0,sourceOrPolicyExpiry:0,missingT24WithoutStandalone:0,standaloneT24NotYetDue:0,otherWitnessHold:0}};
  const server=await listenP7LocalPreRole({path:paths.lane,role:"lane",scope,maxLifetimeMs:30000,handler:async q=>{
   called++;expect(q.op).toBe("issue_conditional_later_review");expect(q.conditionalSourceProof).toEqual(proof);
-  return {wires:[],committedCount:0,conditionalLaterReviewWire:called===1?review:called===2?null:called===4?undefined:{...review,page:{...review.page,horizon:"T-90m",reviews:[{...review.page.reviews[0],flightInstanceId:ids[3]}]}}};
+  return {wires:[],committedCount:0,conditionalLaterReviewWire:called===1?review:called===2?null:called===4?undefined:{...review,page:{...review.page,horizon:"T-90m",reviews:[{...review.page.reviews[0],flightInstanceId:ids[3]}]}},...(called===1?{conditionalLaterReviewDiagnostics:diagnostic}:{})};
  }});
  try{
-  const port=openP7LocalPrivatePreHandoff({scope,paths,readStored:async()=>new Map(),readConditionalLaterReviewInstructionProof:async()=>proof});
+  const port=openP7LocalPrivatePreHandoff({scope,paths,readStored:async()=>new Map(),readConditionalLaterReviewInstructionProof:async()=>proof,onConditionalLaterReviewDiagnostics:()=>{diagnostics++;throw Error("synthetic optional telemetry sink failure");}});
   const q=makeP7LocalPreRequest(scope,"issue_conditional_later_review",[],[],proof,undefined,request);
   expect(()=>validateP7LocalPreRequest(q,scope,"proof")).toThrow("ROLE_OPERATION");
   expect(()=>makeP7LocalPreRequest(scope,"issue_conditional_later_review",[],[],proof,undefined,{...request,horizon:"T-24h" as any})).toThrow("CONDITIONAL_REVIEW_REQUEST_SCOPE");
   expect(await port.readConditionalLaterReview(request)).toEqual(review);
+   expect(diagnostics).toBe(1);
   await expect(port.readConditionalLaterReview(request)).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");
   expect(await port.readConditionalLaterReview({...request,flightInstanceIds:[ids[2]]})).toBeNull();
   await expect(port.readConditionalLaterReview({...request,flightInstanceIds:[ids[3]]})).rejects.toThrow("REMOTE_HOLD_NO_REPLAY");
@@ -375,4 +377,18 @@ it("conditional later diagnostic validates denominator, rejects identifiers and 
  expect(projectP7ConditionalLaterDiagnostics({...d,heldCounts:{...d.heldCounts,missingT24WithoutStandalone:2}},2,0)).toBeNull();
  expect(projectP7ConditionalLaterDiagnostics(d,2,1)).toBeNull();
  expect(projectP7ConditionalLaterDiagnostics(undefined,2,0)).toBeNull();
+});
+
+// UV020 49389078809: synthetic aggregate of two observed hold classes,
+// not a reconstruction of private member clocks or a production yield claim.
+it("UV021 W064/W076: preserve 8 lead holds and 3 absent-without-standalone holds; future 300s diagnostics are observational only",()=>{
+ const d={requestedCount:11,reviewedCount:0,custodyCounts:{LATER_REVIEW_LEAD_MISSED_CENSOR:8,T24_ABSENT_AFTER_CUTOFF_SEPARATE_MISSINGNESS_REVIEW_REQUIRED:3},heldCounts:{sourceOrTimingNotEligible:8,outsideReviewWindow:0,sourceOrPolicyExpiry:0,missingT24WithoutStandalone:3,standaloneT24NotYetDue:0,otherWitnessHold:0}};
+ expect(projectP7ConditionalLaterDiagnostics(d,11,0)).toEqual(d);
+ expect(projectP7ConditionalLaterDiagnostics(d,11,1)).toBeNull();
+ // Synthetic comparison only; no inference about actual production cutoffs.
+ const s={currentLeadSeconds:300,screenedCount:8,boundAfterCutoff:0,cutoffAtOrAfterExpiry:0,stalenessExceeded:0,cutoffElapsed:0,leadOnlyHoldCount:2,eligibleAtCurrentLead:6,eligibleAt900:0,eligibleAt600:3,eligibleAt300:6};
+ expect(projectP7ConditionalLaterDiagnostics({...d,sourceTimingScreen:s},11,0)).toEqual({...d,sourceTimingScreen:s});
+ expect(projectP7ConditionalLaterDiagnostics({...d,sourceTimingScreen:{...s,eligibleAtCurrentLead:5,leadOnlyHoldCount:3}},11,0)).toBeNull();
+ expect(projectP7ConditionalLaterDiagnostics({...d,sourceTimingScreen:{...s,currentLeadSeconds:299}},11,0)).toBeNull();
+ expect(projectP7ConditionalLaterDiagnostics({...d,sourceTimingScreen:{...s,currentLeadSeconds:600}},11,0)).toBeNull();
 });

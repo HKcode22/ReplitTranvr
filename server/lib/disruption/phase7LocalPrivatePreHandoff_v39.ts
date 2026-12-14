@@ -317,11 +317,12 @@ export function projectP7ConditionalLaterDiagnostics(value:unknown,requested:num
   const fields=["screenedCount","boundAfterCutoff","cutoffAtOrAfterExpiry","stalenessExceeded","cutoffElapsed",
    "leadOnlyHoldCount","eligibleAtCurrentLead","eligibleAt900","eligibleAt600","eligibleAt300"] as const;
   if(!screen||!exact(screen,["currentLeadSeconds",...fields])||
-   !Number.isSafeInteger(screen.currentLeadSeconds)||screen.currentLeadSeconds<900||screen.currentLeadSeconds>3600||
+   !Number.isSafeInteger(screen.currentLeadSeconds)||(screen.currentLeadSeconds!==300&&screen.currentLeadSeconds<900)||screen.currentLeadSeconds>3600||
    !fields.every(k=>Number.isSafeInteger(screen[k])&&screen[k]>=0&&screen[k]<=2500))return null;
   const fixed=screen.boundAfterCutoff+screen.cutoffAtOrAfterExpiry+screen.stalenessExceeded+screen.cutoffElapsed;
   if(fixed+screen.leadOnlyHoldCount+screen.eligibleAtCurrentLead!==screen.screenedCount||
-   screen.eligibleAtCurrentLead>screen.eligibleAt900||(screen.currentLeadSeconds===900&&screen.eligibleAtCurrentLead!==screen.eligibleAt900)||
+   (screen.currentLeadSeconds===300?screen.eligibleAtCurrentLead!==screen.eligibleAt300:
+     screen.eligibleAtCurrentLead>screen.eligibleAt900||(screen.currentLeadSeconds===900&&screen.eligibleAtCurrentLead!==screen.eligibleAt900))||
    screen.eligibleAt900>screen.eligibleAt600||screen.eligibleAt600>screen.eligibleAt300||
    screen.eligibleAt300>screen.screenedCount-fixed)return null;
  }
@@ -345,7 +346,8 @@ export function openP7LocalPrivatePreHandoff(input:{scope:P7LocalPreScope;paths:
   const response=validateResponse(got,q),wire=response.conditionalLaterReviewWire!;
   const summary=projectP7ConditionalLaterDiagnostics(response.conditionalLaterReviewDiagnostics,request.flightInstanceIds.length,wire?.page.reviews.length??0);
   // Missing or invalid diagnostic counts must never veto a valid signed review.
-  if(summary)input.onConditionalLaterReviewDiagnostics?.(summary);
+  // Observability must not discard a validated review or provoke a replay.
+   if(summary){try{input.onConditionalLaterReviewDiagnostics?.(summary);}catch{/* optional diagnostic sink only */}}
   return wire;
  },async publishStandaloneT6PreReviews(permits:readonly P5Stage14SingleFlightPrePermit[],page:P5StandaloneT6FinalPage){
   if(!permits.some(isP7StandaloneConditionalT6))return {committedCount:0};
