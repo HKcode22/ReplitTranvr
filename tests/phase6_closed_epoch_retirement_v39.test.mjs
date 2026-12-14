@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash,generateKeyPairSync,sign} from 'node:crypto';
+import {retireLockedClosedIndexEpoch,readClosedIndexRetirementReceipt} from '../scripts/v39_phase6_closed_epoch_retirement_v39.mjs';
+const keys=generateKeyPairSync('ed25519'), pem=keys.publicKey.export({type:'spki',format:'pem'}).toString();
+const hash=x=>createHash('sha256').update(x).digest('hex');
+const manifest='a'.repeat(64), closurePlan='b'.repeat(64), head='c'.repeat(64), now='2035-01-01T01:10:00.000Z';
+const plan={manifestSha256:manifest,runDayIndex:5,headRevision:2,headSha256:head,dependencyClosureEvidenceSha256:closurePlan,accessNotAfterUtc:'2035-01-01T01:00:00.000Z',physicalNotAfterUtc:'2035-01-01T02:00:00.000Z',reviewerPublicKeyFingerprintSha256:hash(keys.publicKey.export({type:'spki',format:'der'}))};
+const proof={schema:'v39.phase6.closed-index-final-closure.v1',manifestSha256:manifest,runDayIndex:5,headRevision:2,headSha256:head,dependencyClosureEvidenceSha256:closurePlan,reviewedAtUtc:'2035-01-01T01:09:30.000Z',externalDrainEvidenceSha256:'d'.repeat(64),allAffectedJobsTerminal:true,allConsumersClosed:true,packetInventorySha256:'f'.repeat(64),packetCount:3,packetAccessNotAfterUtc:'2035-01-01T01:00:00.000Z',packetPhysicalNotAfterUtc:'2035-01-01T02:30:00.000Z',packetRightsReviewSha256:'9'.repeat(64),packetEarlyRetirementApproved:true,operationId:'P6-ADVANCE-12345678-1234-1234-1234-123456789abc'};
+const wire=(p=proof)=>({review:p,signatureBase64:sign(null,Buffer.from('HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v1\n'+JSON.stringify(p)),keys.privateKey).toString('base64')});
+const census={packetCount:3,duePacketCount:0,retainedPacketCount:3,foreignPacketCount:0};
+const consumers={sourceWindowsAfterClosure:0,targetNonterminalPre:0,unattributedNonterminalPre:0,targetQuarantinedPre:0,unattributedQuarantinedPre:0,studyOutcomeWindowsAfterClosure:0,targetSourceReservations:3,targetSourceBoundReservations:3,targetSourceUnboundReservations:0,studyOutcomeReservations:0,postDayAttributionVerifiedHere:false,externalJobDrainVerifiedHere:false};
+const result={lockedExactMetadataReadVerified:true,physicalDeletionAuthorizedHere:false,claimPreserved:true,runDayIndex:5,indexRevisions:2,observedDbClockUtc:now,physicalNotAfterUtc:plan.physicalNotAfterUtc,privatePacketCensus:census,databaseConsumerCensus:consumers};
+const args={retirementWire:{review:plan},retirementPublicKeyPem:pem,retirementPins:{expectedPacketRightsReviewSha256:'9'.repeat(64)},finalClosureWire:wire()};
+function db(mode='ok'){
+ const calls=[];let receipt;
+ const c={query:async(sql,params)=>{calls.push({sql,params});const rows=(r)=>({rowCount:r.length,rows:r});
+ if(sql.startsWith('SELECT current_database'))return rows([{db:'neondb',actor:'neondb_owner',login:'neondb_owner',ro:'off',pid:101,locked:mode!=='noFence'}]);
+ if(sql.startsWith('SELECT enabled'))return rows([{enabled:mode==='live'}]);
+ if(sql.startsWith('SELECT pg_backend_pid()'))return rows([{pid:101,now:new Date(now)}]);
+ if(sql.includes('AS inventory_sha256'))return rows([{n:3,foreign_n:0,earliest:new Date(proof.packetPhysicalNotAfterUtc),inventory_sha256:mode==='inventoryDrift'?'0'.repeat(64):proof.packetInventorySha256}]);
+ if(sql.startsWith('DELETE FROM phase6_private.signed_run_day_index'))return {rowCount:mode==='short'?1:2,rows:[]};
+ if(sql.startsWith('DELETE FROM phase6_private.frozen_native_packet'))return {rowCount:mode==='shortPacket'?2:3,rows:[]};
+ if(sql.startsWith('SELECT (SELECT count'))return rows([{revisions:mode==='remaining'?1:0,claims:mode==='claimLost'?0:1,packets:0}]);
+ if(sql==='SELECT clock_timestamp() now')return rows([{now:new Date(mode==='late'?plan.physicalNotAfterUtc:now)}]);
+ if(sql.startsWith('INSERT INTO')){receipt=JSON.parse(params[1]);return {rowCount:1,rows:[]};}
+ throw Error('unexpected SQL '+sql);
+ }};return {c,calls,get receipt(){return receipt}};
+}
+const deletes=d=>d.calls.filter(x=>x.sql.startsWith('DELETE'));
+const inserts=d=>d.calls.filter(x=>x.sql.startsWith('INSERT'));
+test('exact authorized closed epoch deletes index and packet rows atomically, never claims',async()=>{const d=db();const x=await retireLockedClosedIndexEpoch(d.c,args,result);assert.equal(x.writerBackendPid,101);assert.equal(x.receipt.indexRevisions,2);assert.equal(x.receipt.claimPreserved,true);assert.equal(x.receipt.packetDeletes,3);assert.equal(deletes(d).length,2);assert.match(deletes(d)[0].sql,/DELETE FROM phase6_private.signed_run_day_index_revision_v39/);assert.deepEqual(deletes(d)[0].params,[5,manifest]);assert.match(deletes(d)[1].sql,/DELETE FROM phase6_private.frozen_native_packet_v39/);assert.deepEqual(deletes(d)[1].params,[5,manifest]);assert.equal(inserts(d).length,1);assert.deepEqual(d.receipt,x.receipt);assert(!JSON.stringify(x.receipt).includes(head));});
+for(const [name,change,reason] of [
+ ['forged signature',a=>({...a,finalClosureWire:{...a.finalClosureWire,signatureBase64:Buffer.alloc(64).toString('base64')}}),'CLOSURE_SIGNATURE'],
+ ['wrong head',a=>({...a,finalClosureWire:wire({...proof,headSha256:'e'.repeat(64)})}),'CLOSURE_SCOPE'],
+ ['active job',a=>({...a,finalClosureWire:wire({...proof,allAffectedJobsTerminal:false})}),'CLOSURE_SCOPE'],
+ ['no packet permission',a=>({...a,finalClosureWire:wire({...proof,packetEarlyRetirementApproved:false})}),'CLOSURE_SCOPE'],
+ ['wrong packet rights',a=>({...a,retirementPins:{expectedPacketRightsReviewSha256:'0'.repeat(64)}}),'CLOSURE_SCOPE'],
+ ['packet access still live',a=>({...a,finalClosureWire:wire({...proof,packetAccessNotAfterUtc:'2035-01-01T01:11:00.000Z'})}),'CLOSURE_CLOCK'],
+ ['stale evidence',a=>({...a,finalClosureWire:wire({...proof,reviewedAtUtc:'2035-01-01T01:07:00.000Z'})}),'CLOSURE_CLOCK']
+])test(name,async()=>{const d=db();await assert.rejects(retireLockedClosedIndexEpoch(d.c,change(args),result),new RegExp(reason));assert.equal(deletes(d).length,0);});
+for(const [name,mode,r,reason] of [
+ ['live auth','live',result,'AUTH_NOT_STOPPED'],
+ ['missing transaction fence','noFence',result,'FENCE_NOT_HELD'],
+ ['packet inventory count drift','ok',{...result,privatePacketCensus:{...census,packetCount:1,retainedPacketCount:1}},'PACKET_CENSUS'],
+ ['packet digest drift','inventoryDrift',result,'PACKET_INVENTORY_DRIFT'],
+ ['short packet delete','shortPacket',result,'DELETE_COUNT'],
+ ['unsettled reservation','ok',{...result,databaseConsumerCensus:{...consumers,targetSourceUnboundReservations:1}},'CONSUMERS_REMAIN'],
+ ['unattributed POST','ok',{...result,databaseConsumerCensus:{...consumers,studyOutcomeReservations:1}},'CONSUMERS_REMAIN'],
+ ['short delete','short',result,'DELETE_COUNT'],
+ ['claim lost','claimLost',result,'TRANSACTION_READBACK'],
+ ['deadline reached','late',result,'FINAL_CLOCK']
+])test(name,async()=>{const d=db(mode);await assert.rejects(retireLockedClosedIndexEpoch(d.c,args,r),new RegExp(reason));assert.equal(inserts(d).length,0);if(['live','ok'].includes(mode))assert.equal(deletes(d).length,0);});
+function readDb(receipt,{pid=202,missing=false,claim=1,late=false}={}){const calls=[];return {calls,c:{query:async(sql,params)=>{calls.push(sql);const rows=r=>({rowCount:r.length,rows:r});if(sql.startsWith('BEGIN')||sql==='COMMIT'||sql==='ROLLBACK'||sql.startsWith('SET LOCAL'))return rows([]);if(sql.startsWith('SELECT current_database'))return rows([{db:'neondb',actor:'neondb_owner',login:'neondb_owner',pid,ro:'on'}]);if(sql.startsWith('SELECT value'))return rows(missing?[]:[{value:JSON.stringify(receipt)}]);if(sql.startsWith('SELECT (SELECT count'))return rows([{revisions:0,claims:claim,packets:0}]);if(sql==='SELECT clock_timestamp() now')return rows([{now:new Date(late?plan.physicalNotAfterUtc:now)}]);throw Error(sql);}}};}
+test('separate read-only connection confirms aggregate receipt and actual closed index, not backup erasure',async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt);const actual=await readClosedIndexRetirementReceipt(r.c,w);assert.equal(actual.committedAggregateReceiptFound,true);assert.equal(actual.independentConnectionVerified,true);assert.equal(actual.backupOrPitrVerified,false);assert.equal(actual.committedBeforePhysicalDeadlineVerified,true);assert.equal(r.calls.at(-1),'COMMIT');});
+for(const [name,opts,reason] of [['same backend',{pid:101},'READER_IDENTITY'],['missing receipt',{missing:true},'RECEIPT_MISSING'],['claim gone',{claim:0},'COMMITTED_READBACK']])test(name,async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt,opts);await assert.rejects(readClosedIndexRetirementReceipt(r.c,w),new RegExp(reason));assert.equal(r.calls.at(-1),'ROLLBACK');});
+test('late independent readback proves commit but does not certify predeadline completion',async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt,{late:true});const actual=await readClosedIndexRetirementReceipt(r.c,w);assert.equal(actual.committedAggregateReceiptFound,true);assert.equal(actual.committedBeforePhysicalDeadlineVerified,false);});
