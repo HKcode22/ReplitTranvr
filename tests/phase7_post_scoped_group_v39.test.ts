@@ -210,33 +210,60 @@ describe("F042 Phase7 native POST — independently elapsed groups cannot erase 
   await expect(readPhase7PostScopedGroupIfLive(lost.pool,role,contract,profile,anchor as any)).rejects.toThrow("ROLLBACK_UNACKNOWLEDGED");
   expect(lost.release).toHaveBeenCalledWith(true);
  });
- it.each(["initial","after-review","before-write","shared","all-live"] as const)("actual consumer: %s preserves only eligible independently verified groups",async mode=>{
-  const a1={...anchor,flightInstanceId:"leg:fixture-a",selectedNativeTUtc:"2027-02-02T18:00:00.000Z",snapshotId:"1"};
-  const a2={...a1,flightInstanceId:"leg:fixture-b",snapshotId:"2"};
+ it.each(["initial","before-review","after-review","shared","duplicate","changed","later-review-invalid","unknown-commit","clock-regression","all-live"] as const)("actual consumer: %s preserves only eligible independently verified groups",async mode=>{
+  const a1={...anchor,sourceExpiresAtUtc:"2027-02-02T12:01:00.000Z",flightInstanceId:"leg:fixture-a",selectedNativeTUtc:"2027-02-02T18:00:00.000Z",snapshotId:"1"};
+  const a2={...a1,sourceExpiresAtUtc:anchor.sourceExpiresAtUtc,flightInstanceId:"leg:fixture-b",snapshotId:"2"};
   const scope={packet:{requestSha256:h("request"),manifestSha256:anchor.manifestSha256,reviewedSourceRightsSha256:anchor.rightsSha256,runDayIndex:1,airportIcao:anchor.airportIcao,reviewedFrameSha256:anchor.frameSha256}} as any;
   const audit=Object.defineProperties({uniqueRetainedPreFlights:2},{privatePreservationAnchors:{value:[a1,a2]},privateAmbiguousPreservationFlightIds:{value:[]},privateDecisions:{value:[]}}) as any;
-  const counts=new Map<string,number>(),groups=new Map([["1",randomUUID()],["2",randomUUID()]]);
+  const counts=new Map<string,number>(),groups=new Map([["1",randomUUID()],["2",randomUUID()]]),events:string[]=[];
+  if(mode==="duplicate")groups.set("2",groups.get("1")!);
+  let at="2027-02-02T12:00:00.000Z",clockReads=0;
   const env={P6_PHASE7_POST_PRESERVATION_POLICY_SHA256:h("policy"),P6_PHASE7_POST_CONTRACT_SHA256:hashPhase7DurableCandidate(contract),P6_PHASE7_POST_PROFILE_SHA256:hashPhase7DurableCandidate(profile),V39_P5_MANIFEST_SHA256:anchor.manifestSha256,V39_P5_RIGHTS_SHA256:anchor.rightsSha256};
   const transport={preflight:vi.fn().mockResolvedValue({providerCalls:0,writeAuthority:false,independentReviewerAvailable:true,recoveryReceiptCustodyAvailable:true}),readExactReview:vi.fn().mockResolvedValue({fixture:true}),readOrRecordExactRecoveryReceipt:vi.fn(),readExactRecoveryReceipt:vi.fn()};
   const deps={env,contract,profile,scopedReader:{},bundleWriter:{},bundleReader:{},scopedReaderRole:"phase7_scoped_reader_fixture",bundleWriterRole:"phase7_bundle_writer_fixture",bundleReaderRole:"phase7_bundle_reader_fixture",transport} as any;
   vi.spyOn(reviewModule,"readPhase7PostReviewerPublicKey").mockReturnValue({} as any);
-  vi.spyOn(scopedModule,"preflightPhase7PostScopedReader").mockResolvedValue("2027-02-02T12:00:00.000Z");
+  vi.spyOn(scopedModule,"preflightPhase7PostScopedReader").mockImplementation(async()=>{
+   clockReads++;
+   if(clockReads===2&&mode==="before-review")at="2027-02-02T12:01:00.000Z";
+   if(clockReads===2&&mode==="clock-regression")return "2027-02-02T11:59:59.000Z";
+   return at;
+  });
   vi.spyOn(durableModule,"preflightPhase7DurableBundleActors").mockResolvedValue(undefined as any);
   vi.spyOn(recoveryModule,"requirePhase7RecoveryReceiptBeforeSettlement").mockResolvedValue(undefined as any);
   vi.spyOn(scopedModule,"readPhase7PostScopedGroupIfLive").mockImplementation(async(_r,_role,_c,_p,a)=>{
    const n=(counts.get(a.snapshotId)??0)+1;counts.set(a.snapshotId,n);
    if(a.snapshotId==="1"){
     if(mode==="shared")throw Error("SHARED_READER_FAILURE");
-    if((mode==="initial"&&n===1)||(mode==="after-review"&&n===2)||(mode==="before-write"&&n===3))return null;
+    if((mode==="initial"&&n===1)||(mode==="after-review"&&n===2))return null;
    }
-   return {fragments:[{groupId:groups.get(a.snapshotId),packet:{rows:[{horizon:"T-6h"}]}}],observedAtUtc:"2027-02-02T12:00:00.000Z"} as any;
+   return {fragments:[{groupId:mode==="changed"&&a.snapshotId==="1"&&n===2?randomUUID():groups.get(a.snapshotId),packet:{rows:[{horizon:"T-6h"}]}}],observedAtUtc:at} as any;
   });
-  vi.spyOn(reviewModule,"verifyPhase7SignedPostSettlement").mockImplementation(i=>({scope:{evidence:{}},reviewSha256:h(i.anchor.snapshotId),bundle:{fixtureGroup:i.anchor.snapshotId},approval:{fixture:true}} as any));
-  const persist=vi.spyOn(durableModule,"persistOrReconcileReviewedPhase7Bundle").mockResolvedValue({status:"DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK"} as any);
+  transport.readExactReview.mockImplementation(async (i:any)=>{events.push("review:"+i.anchor.snapshotId);return {fixture:true}});
+  vi.spyOn(reviewModule,"verifyPhase7SignedPostSettlement").mockImplementation(i=>{
+   if(mode==="later-review-invalid"&&i.anchor.snapshotId==="2")throw Error("REVIEW_SIGNATURE_HOLD");
+   return {scope:{evidence:{}},reviewSha256:h(i.anchor.snapshotId),bundle:{fixtureGroup:i.anchor.snapshotId},approval:{fixture:true}} as any;
+  });
+  const persist=vi.spyOn(durableModule,"persistOrReconcileReviewedPhase7Bundle").mockImplementation(async(_w,_r,_c,b)=>{
+   events.push("write:"+(b as any).fixtureGroup);
+   if(mode==="unknown-commit")throw Error("UNKNOWN_COMMIT");
+   return {status:"DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK"} as any;
+  });
   try{
    const c=createPhase7SignedPostConsumer(deps);await c.preflight(scope.packet);
    if(mode==="shared"){await expect(consumeCommittedPhase7Post(c,scope,audit)).rejects.toThrow("SHARED_READER_FAILURE");expect(persist).not.toHaveBeenCalled();}
-   else if(mode==="all-live"){await expect(consumeCommittedPhase7Post(c,scope,audit)).resolves.toMatchObject({verifiedGroupCount:2,accountedRetainedFlightCount:2});expect(persist).toHaveBeenCalledTimes(2);}
+   else if(mode==="all-live"){
+    await expect(consumeCommittedPhase7Post(c,scope,audit)).resolves.toMatchObject({verifiedGroupCount:2,accountedRetainedFlightCount:2});
+    expect(persist).toHaveBeenCalledTimes(2);expect([...counts.values()]).toEqual([2,2]);
+    expect(events).toEqual(["review:1","write:1","review:2","write:2"]);
+   }else if(mode==="duplicate"||mode==="changed"||mode==="clock-regression"){
+    await expect(consumeCommittedPhase7Post(c,scope,audit)).rejects.toThrow(mode==="duplicate"?"GROUP_REUSED_OR_MISSING_LIVE_PRE":mode==="changed"?"GROUP_CHANGED_DURING_REVIEW":"SETTLEMENT_CLOCK");
+    expect(persist).not.toHaveBeenCalled();
+    if(mode==="duplicate")expect(transport.readExactReview).not.toHaveBeenCalled();
+   }else if(mode==="later-review-invalid"||mode==="unknown-commit"){
+    await expect(consumeCommittedPhase7Post(c,scope,audit)).rejects.toThrow(mode==="later-review-invalid"?"REVIEW_SIGNATURE_HOLD":"UNKNOWN_COMMIT");
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(mode==="later-review-invalid"?["review:1","write:1","review:2"]:["review:1","write:1"]);
+   }
    else{
     // The strict bridge must still refuse complete acceptance. It may not
     // convert the held peer to an ambiguity or retry the original POST.
