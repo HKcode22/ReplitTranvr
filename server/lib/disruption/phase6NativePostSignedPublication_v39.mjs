@@ -458,7 +458,21 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock,latestV
  }
  const priority={"T-90m":0,"T-6h":1,"T-24h":2},tick=Math.floor(now/600000);
  const ordered=[...groups.values()].sort((a,b)=>a.start-b.start||a.k.localeCompare(b.k));
- const privateWindows=ordered.map(g=>{
+ // Preserve strict earlier-window priority. Only rotate peers at the
+ // same dispatch start when their tie group cannot fit the remaining
+ // bounded slots; a fixed lexical airport order otherwise starves peers.
+ const selected=[];
+ for(let i=0;i<ordered.length&&selected.length<4;){
+  let j=i+1;while(j<ordered.length&&ordered[j].start===ordered[i].start)j++;
+  const group=ordered.slice(i,j),remaining=4-selected.length;
+  if(group.length<=remaining)selected.push(...group);
+  else{
+   const offset=(tick*remaining)%group.length;
+   selected.push(...group.slice(offset).concat(group.slice(0,offset)).slice(0,remaining));
+  }
+  i=j;
+ }
+ const privateWindows=selected.map(g=>{
   const hs=g.hints.slice().sort((a,b)=>priority[a.horizon]-priority[b.horizon]||
    b.committedPreHintCount-a.committedPreHintCount||a.queryDigestSha256.localeCompare(b.queryDigestSha256));
   // Always try best available hint first; rotate fallback across *all*
@@ -469,7 +483,7 @@ export function chooseP6NativePostWindowHints(hints,indexed,policy,clock,latestV
  });
  return Object.freeze(Object.defineProperty({status:"BOUNDED_POST_WINDOW_HINT_SELECTION",dueWindowCount:ordered.length,
   deferredWindowCount:Math.max(0,ordered.length-4),late,notYet,already,crossUtc,sourceLifetimeInsufficient,signedDayLifetimeInsufficient,providerCalls:0,phase6PaidGo:false},
-  "privateWindows",{value:Object.freeze(privateWindows.slice(0,4))}));
+  "privateWindows",{value:Object.freeze(privateWindows)}));
 }
 /** Separate metadata-only conditional planning. W is the existing T+2h,
  * not native partition-end geometry. No hint authorizes a POST or a paid
@@ -554,8 +568,9 @@ export async function scanP6CurrentPostWindowHints({readerClient,sourcePool,trus
   }
  }
  const out=chooseP6NativePostWindowHints(hints,indexed,p,clock,iso(latestVerifiedAt));
- return Object.freeze(Object.defineProperties({...out,missingDays,missingDayIndices:Object.freeze(missingDayIndices),conditionalT6QueryHintCount,conditionalT6SnapshotHintCount},{
-  privateWindows:{value:out.privateWindows},privateConditionalHints:{value:Object.freeze(conditionalHints.filter(h=>!indexedConditionalQueries.has(h.queryDigestSha256)))},
+ const unindexedConditionalHints=conditionalHints.filter(h=>!indexedConditionalQueries.has(h.queryDigestSha256));
+ return Object.freeze(Object.defineProperties({...out,missingDays,missingDayIndices:Object.freeze(missingDayIndices),nativeQueryHintCount:hints.length,conditionalT6QueryHintCount,conditionalT6SnapshotHintCount,conditionalUnindexedQueryHintCount:unindexedConditionalHints.length},{
+  privateWindows:{value:out.privateWindows},privateConditionalHints:{value:Object.freeze(unindexedConditionalHints)},
   privateObservedDbClockUtc:{value:iso(latestVerifiedAt)}}));
 }
 

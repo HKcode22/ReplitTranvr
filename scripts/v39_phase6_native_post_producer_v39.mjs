@@ -153,7 +153,12 @@ export async function runP6NativePostProducer(env,{emitDiagnostic=()=>{}}={}){
    forbiddenApplicationLogin:"phase5_runtime_application_login"});
   stage="SOURCE_HINT_SCAN";
   const scan=await scanP6CurrentPostWindowHints({readerClient:reader,sourcePool,trust:c.trust,authority:c.authority,runDayIndices:days,clock});
-  if(!scan.privateWindows.length&&(!automatic||!scan.privateConditionalHints.length))return {status:"NO_PROSPECTIVE_NATIVE_POST_WINDOW",missingDays:scan.missingDays,missingDayIndices:scan.missingDayIndices,
+  // Counts distinguish no native evidence from a conditional-only
+   // population or a disabled nonpaid conditional producer. Never report
+   // a metadata hint as authorization or a scientifically valid label.
+   const planning={nativeQueryHintCount:scan.nativeQueryHintCount,conditionalUnindexedQueryHintCount:scan.conditionalUnindexedQueryHintCount,
+    conditionalNonpaidPublicationAdmitted:automatic,conditionalAutomaticPaidDispatchAuthorized:false};
+   if(!scan.privateWindows.length&&(!automatic||!scan.privateConditionalHints.length))return {status:"NO_PROSPECTIVE_NATIVE_POST_WINDOW",...planning,missingDays:scan.missingDays,missingDayIndices:scan.missingDayIndices,
    late:scan.late,notYet:scan.notYet,alreadyIndexedHints:scan.already,crossUtc:scan.crossUtc,sourceLifetimeInsufficient:scan.sourceLifetimeInsufficient,signedDayLifetimeInsufficient:scan.signedDayLifetimeInsufficient,
    conditionalT6QueryHintCount:scan.conditionalT6QueryHintCount,conditionalT6SnapshotHintCount:scan.conditionalT6SnapshotHintCount,
    conditionalHintsNotAutomaticAdmission:true,providerCalls:0,phase6PaidGo:false};
@@ -180,7 +185,7 @@ export async function runP6NativePostProducer(env,{emitDiagnostic=()=>{}}={}){
   }
   const result=await executeP6PostProducerTick(scan,h=>runP6NativePostPublication({readerClient:reader,publisherClient:publisher,sourcePool,
    trust:c.trust,authority:c.authority,t24Trust:c.t24Trust,selector:h,githubRunId:env.GITHUB_RUN_ID}),()=>performance.now(),Math.max(0,240000-(performance.now()-started)));
-  return conditional?{...result,conditionalPublication:conditional}:result;
+  return conditional?{...result,...planning,conditionalPublication:conditional}:{...result,...planning};
  }catch(e){emitDiagnostic(postDiagnostic(stage,e));throw e;}
  finally{await Promise.allSettled([raw.end(),reader.end(),publisher.end(),...(conditionalResources?[conditionalResources.close()]:[])]);}
 }

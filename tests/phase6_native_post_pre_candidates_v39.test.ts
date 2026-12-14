@@ -435,6 +435,27 @@ describe("bounded actual PRE metadata scheduler",()=>{
    expect(()=>chooseP6NativePostWindowHints(hints,[],policy,initial,invalid)).toThrow(/CLOCK_DRIFT|INVALID_UTC/);
   expect(chooseP6NativePostWindowHints(hints,[],policy,initial,"2027-02-10T12:29:59.999Z").late).toBe(4);
  });
+ it("UV021 F042 W068/H068: equal-time physical windows rotate only the capacity-constrained peer group",()=>{
+  const clocks=["2027-02-10T11:30:00.000Z","2027-02-10T11:40:00.000Z","2027-02-10T11:50:00.000Z"];
+  const ties=["WSSS","YSSY","KJFK","KSFO","KLAX","OMAA"].map((airport,i)=>hint(i+1,"T-6h",airport));
+  const seen=new Set<string>();
+  for(const clock of clocks){
+   const scan=chooseP6NativePostWindowHints(ties,[],policy,clock);
+   expect(scan).toMatchObject({dueWindowCount:6,deferredWindowCount:2,providerCalls:0,phase6PaidGo:false});
+   expect(scan.privateWindows).toHaveLength(4);
+   const selected=scan.privateWindows.map((w:any)=>w.hints[0].queryDigestSha256);
+   expect(new Set(selected).size).toBe(4);for(const key of selected)seen.add(key);
+   expect(JSON.stringify(scan)).not.toContain("WSSS");
+   const first={...hint(7,"T-6h","CYEG"),toUtc:"2027-02-10T11:55:00.000Z"};
+   const priority=chooseP6NativePostWindowHints([first,...ties],[],policy,clock);
+   expect(priority.privateWindows[0].hints[0].queryDigestSha256).toBe(first.queryDigestSha256);
+   expect(priority.privateWindows).toHaveLength(4);
+   const indexed=chooseP6NativePostWindowHints(ties,[ties[0]],policy,clock);
+   expect(indexed.privateWindows.flatMap((w:any)=>w.hints).some((h:any)=>h.queryDigestSha256===ties[0].queryDigestSha256)).toBe(false);
+  }
+  expect(seen.size).toBe(6);
+  expect(chooseP6NativePostWindowHints(ties.slice(0,4),[],policy,clocks[0]).privateWindows).toHaveLength(4);
+ });
  it("unknown writer error aborts tick with no automatic retry, STOP gate requires approval before DB",async()=>{
   const scan=chooseP6NativePostWindowHints([hint(1),hint(2,"T-90m")],[],policy,at);let calls=0;
   await expect(executeP6PostProducerTick(scan,async()=>{calls++;throw Error("UNKNOWN_COMMIT");})).rejects.toThrow("UNKNOWN_COMMIT");
