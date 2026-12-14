@@ -43,6 +43,7 @@ jobs:
           npx --no-install vitest run tests/phase6_day_epoch_signed_index_once_v39.test.ts tests/phase6_day_epoch_original_semantic_handoff_v39.test.ts
           npx --no-install vitest run tests/phase6_conditional_schedule_producer_v39.test.ts tests/phase6_conditional_schedule_producer_integration_v39.test.ts tests/phase6_standalone_t6_post_producer_v39.test.ts tests/phase5_conditional_bound_source_review_v39.test.ts
           node --test tests/phase5b_retention_recovery_owner_v39.test.mjs
+          node --check scripts/v39_phase6_private_epoch_retention_owner_v39.mjs
           node --test tests/phase6_closed_epoch_retirement_v39.test.mjs
           echo 'UV020_STRUCTURAL_OFFLINE_TESTS_PASS' >> "$GITHUB_STEP_SUMMARY"
 
