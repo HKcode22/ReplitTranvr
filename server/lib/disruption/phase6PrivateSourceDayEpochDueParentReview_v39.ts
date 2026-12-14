@@ -279,7 +279,13 @@ export function reviewP6PrivateDaySourceDueParentNoDispatch({
   a.plannedDispatchUtc.localeCompare(b.plannedDispatchUtc)||
   a.runDayIndex-b.runDayIndex||
   a.queryDigestSha256.localeCompare(b.queryDigestSha256));
- const candidates=dueCandidates.slice(0,storedCapacityProfile?P6_STORED_SOURCE_CAPACITY.perTickCap:LIMIT);
+ // The stored dispatcher owns the one actual per-tick selection, AFTER
+ // its fresh complete child history and active-capacity check. Keep the
+ // entire already authenticated, bounded, deadline-ordered private roster
+ // until that boundary; otherwise a newly visible duplicate in the first
+ // eight can strand another valid candidate for a whole parent cadence.
+ // The legacy review-only route keeps its existing four-proposal cap.
+ const candidates=storedCapacityProfile?dueCandidates:dueCandidates.slice(0,LIMIT);
  deferredDue=dueCandidates.length-candidates.length;
  const result={redactedSummary:Object.freeze({
   schema:P6_PRIVATE_SOURCE_PARENT_REVIEW_SCHEMA,

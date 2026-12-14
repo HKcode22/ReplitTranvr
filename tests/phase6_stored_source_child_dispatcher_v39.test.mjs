@@ -140,6 +140,28 @@ test("unavailable selected days are disclosed without posting any unsigned query
  assert.equal((await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>planned,fetchImpl:near.fetchImpl})).acknowledgedGithubChildCount,1);
  });
 
+test("W063/F010: final duplicate census fills existing capacity from complete signed due roster",async()=>{
+ const f=fixture();
+ const inputs=Array.from({length:12},(_,i)=>({...f.inputs[0],query_digest:(i+16).toString(16).padStart(64,"0")}));
+ const fields={studyDayCount:1,eligibleDueDayCount:1,eligibleDueUnsubmitted:12,deferredDueCount:0};
+ const plan=patch=>Object.defineProperty({...f.planned,candidateCount:12,...fields,...patch},"privateStoredChildInputProposals",{value:inputs});
+ const children=inputs.slice(0,4).map((x,i)=>f.run(100+i,"completed","P5 SOURCE "+x.query_digest,"success"));
+ const m=f.mock({children});
+ const out=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan({}),fetchImpl:m.fetchImpl});
+ assert.equal(out.alreadySubmittedAtFinalReadCount,4);
+ assert.equal(out.acknowledgedGithubChildCount,8);
+ assert.equal(out.capacityDeferredCount,0);
+ assert.deepEqual(m.posts.map(x=>x.inputs.query_digest),inputs.slice(4).map(x=>x.query_digest));
+ assert.equal(out.perTickCap,8);assert.equal(out.inFlightCap,24);
+ const near=f.mock({children:[...children,...Array.from({length:23},(_,i)=>f.run(200+i,"queued","P5 SOURCE "+H("9")))]});
+ const n=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan({}),fetchImpl:near.fetchImpl});
+ assert.equal(n.acknowledgedGithubChildCount,1);assert.equal(n.capacityDeferredCount,7);
+ for(const patch of [{eligibleDueUnsubmitted:13},{deferredDueCount:1},{eligibleDueDayCount:2},{eligibleDueDayCount:undefined}]){
+  const bad=f.mock({children});
+  const held=await runP6StoredSourceDispatcher(f.env,{...f.options,observe:async()=>plan(patch),fetchImpl:bad.fetchImpl});
+  assert.equal(held.status,"HOLD_PRE_DISPATCH_NO_POST");assert.equal(bad.posts.length,0);
+ }
+});
 test("W063/H063 F003/F010/F016: exact D18/D19 signed plan overlap requires 48 prearms at 90m, not a new paid slot",()=>{
  const plans=[18,19].map(d=>JSON.parse(readFileSync("data-collection/phase5/planning/phase6-source-day-"+d+".json","utf8")));
  const times=plans.flatMap(p=>p.templates.map(q=>Date.parse(q.scheduledRequestUtc)));

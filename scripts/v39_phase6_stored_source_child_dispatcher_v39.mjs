@@ -155,7 +155,7 @@ export async function runP6StoredSourceDispatcher(env,options={}){
   const desc=Object.getOwnPropertyDescriptor(pl,"privateStoredChildInputProposals");
   if(pl.status!=="SIGNED_PRIVATE_DAY_SOURCE_AND_ACTUAL_DB_DUE_REVIEW_ONLY_NO_DISPATCH"||
      pl.storedReviewMode!==true||!desc||desc.enumerable||desc.writable||
-     !Array.isArray(desc.value)||desc.value.length!==pl.candidateCount||desc.value.length>CAP.perTickCap)
+     !Array.isArray(desc.value)||desc.value.length!==pl.candidateCount||desc.value.length>700)
    fail("NOT_EXACT_STORED_DUE_OBSERVATION");
   proposals=desc.value;
   unavailableDays=pl.unavailableSelectedDayCount??0;
@@ -169,13 +169,16 @@ export async function runP6StoredSourceDispatcher(env,options={}){
    if(digests.has(p.query_digest))fail("DUPLICATE_PROPOSAL");
    digests.add(p.query_digest);
   }
-  // Use the existing authenticated observer's full eligible denominator,
-  // not merely the deadline-first eight selected proposals. The complete
-  // signed day/queue/history validation already happened before slicing.
-  // Missing counters can never enlarge the older exact proposal-day scope.
+  // The current stored observer hands off the complete bounded roster.
+  // The legacy bounded prefix remains compatible with existing diagnostics.
+  // A larger roster must have exact complete denominators: it cannot
+  // enlarge dispatch authority or hide an unreviewed deferred day.
   const proposalDays=new Set(proposals.map(p=>p.run_day_index));
   if(proposalDays.size>2)fail("MORE_THAN_TWO_SIGNED_DUE_DAYS");
   let eligibleDays=proposalDays.size;
+  if(proposals.length>CAP.perTickCap&&
+     (pl.eligibleDueDayCount!==proposalDays.size||pl.eligibleDueUnsubmitted!==proposals.length||pl.deferredDueCount!==0))
+   fail("COMPLETE_SIGNED_DUE_ROSTER_REQUIRED");
   if(pl.eligibleDueDayCount!==undefined){
    const d=pl.eligibleDueDayCount,total=pl.eligibleDueUnsubmitted,deferred=pl.deferredDueCount,reviewed=pl.studyDayCount;
    if(!Number.isSafeInteger(d)||d<proposalDays.size||d>2||

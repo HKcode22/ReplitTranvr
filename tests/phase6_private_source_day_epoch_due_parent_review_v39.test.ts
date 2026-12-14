@@ -9,17 +9,18 @@ const now="2026-11-14T06:00:00.000Z";
 const planned="2026-11-14T06:30:00.000Z";
 const latest="2026-11-14T06:45:00.000Z";
 const digest=(day:number,n:number)=>sha("signed query "+day+" "+n);
-function fixture(){
+function fixture(extraPerDay=0){
  const secrets={q1:digest(1,1),q2:digest(1,2),q3:digest(1,3),
   q4:digest(2,1),q5:digest(2,2)};
  const rows=[
   {day:1,n:1,d:secrets.q1},{day:1,n:2,d:secrets.q2},
   {day:1,n:3,d:secrets.q3},{day:2,n:1,d:secrets.q4},
-  {day:2,n:2,d:secrets.q5}
+  {day:2,n:2,d:secrets.q5},
+  ...[1,2].flatMap(day=>Array.from({length:extraPerDay},(_,i)=>({day,n:10+i,d:digest(day,10+i)})))
  ];
  const sourceObserver={
   schema:"v39.phase5.github-upcoming-source-queue-observer.v1",
-  checkedAtDatabaseUtc:now,manifestSha256:manifest,observedQueries:5,
+  checkedAtDatabaseUtc:now,manifestSha256:manifest,observedQueries:rows.length,
   providerCalls:0,databaseWrites:0,externalGithubDispatches:0,
   signedDaySourceBatch:null,signedPacketHandoff:null,
   candidates:rows.map(x=>({
@@ -132,6 +133,21 @@ describe("Phase5 original SOURCE parent: signed day epoch and actual DB due meta
   }>;
   expect(selected[0].queryDigestSha256).toBe(f.secrets.q5);
   expect(r.redactedSummary.githubDispatches).toBe(0);
+ });
+ it("W063/F010: stored review retains all due private candidates until final dispatch selection",()=>{
+  const f=fixture(4);
+  f.history.total_count=0;f.history.workflow_runs=[];
+  const r=reviewP6PrivateDaySourceDueParentNoDispatch({...f.input(),storedCapacityProfile:true});
+  expect(r.redactedSummary.candidateCount).toBe(13);
+  expect(r.redactedSummary.eligibleDueUnsubmitted).toBe(13);
+  expect(r.redactedSummary.deferredDueCount).toBe(0);
+  expect(r.privateChildProposals).toHaveLength(13);
+  expect(new Set(r.privateChildProposals.map(x=>x.queryDigestSha256)).size).toBe(13);
+  expect(JSON.stringify(r)).not.toContain(f.secrets.q1);
+  expect(r.redactedSummary.githubDispatches).toBe(0);
+  const legacy=reviewP6PrivateDaySourceDueParentNoDispatch(f.input());
+  expect(legacy.privateChildProposals).toHaveLength(4);
+  expect(legacy.redactedSummary.deferredDueCount).toBe(9);
  });
  it("stored prearm admits 90m ahead without changing the signed request clock or original cutoff",()=>{
   const f=fixture();f.history.total_count=0;f.history.workflow_runs=[];
