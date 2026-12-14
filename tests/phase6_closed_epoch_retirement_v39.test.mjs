@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {retireLockedClosedIndexEpoch,readClosedIndexRetirementReceipt} from '../scripts/v39_phase6_closed_epoch_retirement_v39.mjs';
+import {parseP6ClosedEpochOwnerBundle} from '../scripts/v39_phase6_private_epoch_retention_owner_v39.mjs';
 const keys=generateKeyPairSync('ed25519'), pem=keys.publicKey.export({type:'spki',format:'pem'}).toString();
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const manifest='a'.repeat(64), closurePlan='b'.repeat(64), head='c'.repeat(64), now='2035-01-01T01:10:00.000Z';
@@ -55,3 +56,28 @@ function readDb(receipt,{pid=202,missing=false,claim=1,late=false}={}){const cal
 test('separate read-only connection confirms aggregate receipt and actual closed index, not backup erasure',async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt);const actual=await readClosedIndexRetirementReceipt(r.c,w);assert.equal(actual.committedAggregateReceiptFound,true);assert.equal(actual.independentConnectionVerified,true);assert.equal(actual.backupOrPitrVerified,false);assert.equal(actual.committedBeforePhysicalDeadlineVerified,true);assert.equal(r.calls.at(-1),'COMMIT');});
 for(const [name,opts,reason] of [['same backend',{pid:101},'READER_IDENTITY'],['missing receipt',{missing:true},'RECEIPT_MISSING'],['claim gone',{claim:0},'COMMITTED_READBACK']])test(name,async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt,opts);await assert.rejects(readClosedIndexRetirementReceipt(r.c,w),new RegExp(reason));assert.equal(r.calls.at(-1),'ROLLBACK');});
 test('late independent readback proves commit but does not certify predeadline completion',async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt,{late:true});const actual=await readClosedIndexRetirementReceipt(r.c,w);assert.equal(actual.committedAggregateReceiptFound,true);assert.equal(actual.committedBeforePhysicalDeadlineVerified,false);});
+
+const bundleReview={revisions:[{pins:{},publicKeyPem:pem,wire:{review:{},signatureBase64:'synthetic'}},{pins:{},publicKeyPem:pem,wire:{review:{},signatureBase64:'synthetic'}}],retirementWire:{review:plan,signatureBase64:'synthetic'},retirementPublicKeyPem:pem,retirementPins:{independentProspectiveRetirementReviewApproved:true,expectedPacketRightsReviewSha256:'9'.repeat(64)}};
+const packed=x=>Buffer.from(JSON.stringify(x));
+const parse=(x,mode='closed-review')=>{const b=packed(x);return parseP6ClosedEpochOwnerBundle(b,hash(b),mode);};
+test('owner ingress preserves exact externally pinned review and final closure without granting authority',()=>{
+ assert.deepEqual(parse(bundleReview),bundleReview);
+ const apply={...bundleReview,finalClosureWire:wire()};
+ assert.deepEqual(parse(apply,'closed-apply'),apply);
+});
+test('owner ingress rejects changed or self-selected bundle digest',()=>{
+ const b=packed(bundleReview);
+ assert.throws(()=>parseP6ClosedEpochOwnerBundle(b,'0'.repeat(64),'closed-review'),/BUNDLE_DIGEST/);
+ assert.throws(()=>parseP6ClosedEpochOwnerBundle(b,undefined,'closed-review'),/BUNDLE_DIGEST/);
+ assert.throws(()=>parseP6ClosedEpochOwnerBundle(b,hash(b),'apply'),/BUNDLE_DIGEST/);
+});
+for(const [name,value,mode] of [
+ ['extra raw field',{...bundleReview,indexBytes:'raw'},'closed-review'],
+ ['revision payload',{...bundleReview,revisions:[{...bundleReview.revisions[0],indexBytes:'raw'},bundleReview.revisions[1]]},'closed-review'],
+ ['incomplete chain',{...bundleReview,revisions:bundleReview.revisions.slice(0,1)},'closed-review'],
+ ['private key',{...bundleReview,retirementPublicKeyPem:keys.privateKey.export({format:'pem',type:'pkcs8'}).toString()},'closed-review'],
+ ['no final closure',bundleReview,'closed-apply'],
+ ['final closure in review',{...bundleReview,finalClosureWire:wire()},'closed-review'],
+ ['missing independent packet rights',{...bundleReview,retirementPins:{independentProspectiveRetirementReviewApproved:true},finalClosureWire:wire()},'closed-apply'],
+ ['no independent reviewed plan',{...bundleReview,retirementPins:{...bundleReview.retirementPins,independentProspectiveRetirementReviewApproved:false}},'closed-review']
+])test('owner bundle refusal: '+name,()=>assert.throws(()=>parse(value,mode),/BUNDLE_SHAPE/));

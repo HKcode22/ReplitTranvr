@@ -6,6 +6,7 @@
  */
 import pg from "pg";
 import {createHash} from "node:crypto";
+import {openSync,closeSync,fstatSync,readFileSync,constants} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -201,7 +202,8 @@ export async function reviewP6ClosedEpochMetadataUnderExpiryFence(c,args){
 /** Staged exact coupled retirement. Caller supplies independently reviewed
  * prospective plan and final signed closure; writer and idle read-only
  * owner sessions are distinct. Never retry an uncertain commit or readback.
- * No existing CLI, scheduler, or restricted live actor calls this method.
+ * Existing owner closed-apply mode may call this method with independently
+ * reviewed exact input; no scheduled or restricted live actor is added.
  */
 export async function applyP6ClosedEpochRetirementUnderExpiryFence(writer,reader,args){
  if(!reader||typeof reader.query!=="function"||writer===reader||
@@ -278,21 +280,95 @@ export async function reviewPrivateExpiry(c,{cutoff,expectedScopeSha256,apply=fa
   finally{activeExpiryClients.delete(c);}
  }
 }
+// Metadata-only private input, not a new review issuer or an authority to
+// derive pins from a signature. The expected SHA must come from the actual
+// independently reviewed bundle before invoking the command.
+const closedModes=new Set(["closed-review","closed-apply"]);
+const bundleLimit=16*1024*1024;
+export function parseP6ClosedEpochOwnerBundle(bytes,expectedSha,mode){
+ const exact=(x,k)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join("|")===k.slice().sort().join("|");
+ if(!closedModes.has(mode)||!Buffer.isBuffer(bytes)||bytes.length<2||bytes.length>bundleLimit||
+    !/^[a-f0-9]{64}$/.test(expectedSha??"")||createHash("sha256").update(bytes).digest("hex")!==expectedSha)
+  hold("ADVANCE_OWNER_BUNDLE_DIGEST");
+ let x;try{x=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));}catch{hold("ADVANCE_OWNER_BUNDLE_SHAPE");}
+ const base=["revisions","retirementWire","retirementPublicKeyPem","retirementPins"];
+ const fields=mode==="closed-apply"?[...base,"finalClosureWire"]:base;
+ const pem=v=>typeof v==="string"&&v.length<=4096&&/^-----BEGIN PUBLIC KEY-----\r?\n[\s\S]+-----END PUBLIC KEY-----\r?\n?$/.test(v);
+ if(!exact(x,fields)||!exact(x.retirementWire,["review","signatureBase64"])||
+    !pem(x.retirementPublicKeyPem)||!x.retirementPins||x.retirementPins.independentProspectiveRetirementReviewApproved!==true||
+    !Array.isArray(x.revisions)||x.revisions.length<1||x.revisions.length>1024||
+    x.revisions.length!==x.retirementWire.review?.headRevision||
+    x.revisions.some(v=>!exact(v,["pins","publicKeyPem","wire"])||!pem(v.publicKeyPem)||!exact(v.wire,["review","signatureBase64"]))||
+    (mode==="closed-apply"&&(!exact(x.finalClosureWire,["review","signatureBase64"])||!/^[a-f0-9]{64}$/.test(x.retirementPins.expectedPacketRightsReviewSha256??""))))
+  hold("ADVANCE_OWNER_BUNDLE_SHAPE");
+ return x;
+}
+function loadP6ClosedEpochOwnerBundle(e,mode){
+ let fd;
+ try{
+  if(!e.P6_PRIVATE_ADVANCE_REVIEW_BUNDLE_FILE||typeof process.getuid!=="function")hold("ADVANCE_OWNER_PRIVATE_FILE");
+  fd=openSync(e.P6_PRIVATE_ADVANCE_REVIEW_BUNDLE_FILE,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  const st=fstatSync(fd);
+  if(!st.isFile()||st.uid!==process.getuid()||(st.mode&0o077)!==0||st.size<2||st.size>bundleLimit)hold("ADVANCE_OWNER_PRIVATE_FILE");
+  const bytes=readFileSync(fd);
+  return parseP6ClosedEpochOwnerBundle(bytes,e.P6_PRIVATE_ADVANCE_REVIEW_BUNDLE_SHA256,mode);
+ }finally{if(fd!==undefined)closeSync(fd);}
+}
 async function main(){
- const e=process.env,mode=process.argv[2]??"inventory";
- if(!["inventory","apply"].includes(mode)||e.GITHUB_ACTIONS==="true"||!e.DATABASE_URL||
+ const e=process.env,mode=process.argv[2]??"inventory",closed=closedModes.has(mode);
+ if(process.argv.length>3||(!["inventory","apply"].includes(mode)&&!closed)||e.GITHUB_ACTIONS==="true"||!e.DATABASE_URL||
     e.ADB_AUTO_COLLECT!=="0"||e.V39_PHASE6_PROCESS_ARMED!=="0"||e.V39_PHASE6_OWNER_APPROVED!=="0"||
     e.AERODATABOX_API_KEY||e.RAPIDAPI_KEY||e.AERODATABOX_WEBHOOK_SECRET||e.NODE_TLS_REJECT_UNAUTHORIZED==="0")hold("STOP_OWNER_ONLY");
  const u=new URL(e.DATABASE_URL);
  if(!["postgres:","postgresql:"].includes(u.protocol)||decodeURIComponent(u.username)!=="neondb_owner"||u.pathname!=="/neondb"||
     !u.password||!u.hostname.endsWith(".neon.tech")||!["require","verify-full"].includes(u.searchParams.get("sslmode")??""))hold("EXISTING_NEON_OWNER_URL_REQUIRED");
- const cmd=(s,a)=>execFileSync(s,a,{encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim();
+ const ghEnv={...e};for(const k of ["DATABASE_URL","DATABASE_RUNTIME_URL","V39_DATABASE_RUNTIME_URL","P6_ADSB_LOL_API_KEY"])delete ghEnv[k];
+ const cmd=(s,a)=>execFileSync(s,a,{env:ghEnv,encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:30000}).trim();
  const head=cmd("git",["rev-parse","HEAD"]);
- if(!/^[a-f0-9]{40}$/.test(head)||head!==e.P6_PRIVATE_EXPIRY_REVIEWED_MAIN||head!==cmd("gh",["api","repos/HKcode22/ReplitTranvr/git/ref/heads/main","--jq",".object.sha"]))hold("EXACT_MAIN_PIN");
- const c=new pg.Client({connectionString:e.DATABASE_URL,connectionTimeoutMillis:8000,query_timeout:40000,application_name:"p6_private_expiry_owner"});
- await c.connect();try{
+ const assertMain=()=>{
+  if(!/^[a-f0-9]{40}$/.test(head)||head!==e.P6_PRIVATE_EXPIRY_REVIEWED_MAIN||head!==cmd("git",["rev-parse","HEAD"])||
+     head!==cmd("gh",["api","repos/HKcode22/ReplitTranvr/git/ref/heads/main","--jq",".object.sha"]))hold("EXACT_MAIN_PIN");
+ };
+ assertMain();
+ let args,connectionString=e.DATABASE_URL;
+ if(closed){
+  // Same existing production endpoint and reviewed executable, not an
+  // owner-supplied arbitrary host or staged executable. No credentials in gh.
+  if(e.DATABASE_RUNTIME_URL||e.V39_DATABASE_RUNTIME_URL||e.P6_ADSB_LOL_API_KEY||u.hash||
+     [...u.searchParams.keys()].some(k=>!["sslmode","channel_binding"].includes(k))||
+     cmd("git",["status","--porcelain","--untracked-files=no"])||
+     cmd("gh",["api","user","--jq",".login"])!=="HKcode22"||
+     cmd("gh",["variable","get","P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA","-R","HKcode22/ReplitTranvr"])!==head||
+     createHash("sha256").update(u.host.toLowerCase()+u.pathname).digest("hex")!==cmd("gh",["variable","get","P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256","-R","HKcode22/ReplitTranvr"]))
+   hold("ADVANCE_OWNER_EXACT_ENDPOINT_OR_EXECUTABLE");
+  args=loadP6ClosedEpochOwnerBundle(e,mode);
+  u.searchParams.set("sslmode","verify-full");connectionString=u.toString();
+ }
+ const c=new pg.Client({connectionString,connectionTimeoutMillis:8000,query_timeout:40000,application_name:"p6_private_expiry_owner"});
+ let reader;
+ try{
+  await c.connect();
+  if(closed){
+   if(mode==="closed-review"){
+    assertMain();
+    console.log(JSON.stringify(await reviewP6ClosedEpochMetadataUnderExpiryFence(c,{...args,includeConsumerCensus:true})));
+    return;
+   }
+   // Open the separate owner reader before mutation. Existing transaction
+   // rechecks STOP, signed plan, exact locked inventory, final independent
+   // closure, actual clocks and disabled authorization before DELETE.
+   reader=new pg.Client({connectionString,connectionTimeoutMillis:8000,query_timeout:40000,application_name:"p6_private_expiry_owner_readback"});
+   await reader.connect();assertMain();
+   const result=await applyP6ClosedEpochRetirementUnderExpiryFence(c,reader,args);
+   console.log(JSON.stringify(result));
+   if(result.committedBeforePhysicalDeadlineVerified!==true)process.exitCode=2;
+   return;
+  }
   console.log(JSON.stringify(await reviewPrivateExpiry(c,mode==="apply"?{apply:true,cutoff:e.P6_PRIVATE_EXPIRY_CUTOFF,expectedScopeSha256:e.P6_PRIVATE_EXPIRY_SCOPE_SHA256,approval:e.P6_PRIVATE_EXPIRY_OWNER_APPROVAL}:{})));
- }finally{await c.end();}
+ }finally{
+  if(reader)await reader.end().catch(()=>{});
+  await c.end().catch(()=>{});
+ }
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
  main().catch(e=>{console.error(JSON.stringify({status:/^HOLD_P6_PRIVATE_EXPIRY_[A-Z0-9_]+$/.test(e?.message??"")?e.message:"HOLD_P6_PRIVATE_EXPIRY_REDACTED_NO_RETRY"}));process.exitCode=2;});
