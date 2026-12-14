@@ -634,15 +634,17 @@ export function completeP6PostcommitReviewedPreBatch(handoff,scope,reviews){
     !Buffer.isBuffer(raw)||hash(raw)!==d.sourceDayRegistrySha256||!REG.test(path??"")||
     !Array.isArray(reviews)||reviews.length>96)
   fail("REVIEW_BATCH_SCOPE_OR_SOURCE_DRIFT");
- const byId=new Map();
+ // Index the exact authenticated dossier bytes once in this synchronous
+ // handoff, rather than repeatedly serializing the full roster per member.
+ const originalEntries=new Set(d.entries.map(x=>JSON.stringify(x))),byId=new Map();
  for(const e of entries){
   const id=e.source.flightInstanceId;
-  if(byId.has(id)||!d.entries.some(x=>JSON.stringify(x)===JSON.stringify(e)))
+  if(byId.has(id)||!originalEntries.has(JSON.stringify(e)))
    fail("REVIEW_BATCH_PENDING_ENTRY_DRIFT");
   byId.set(id,e);
  }
  const completed=[],seen=new Set();
- let late=0;
+ let late=0,proofPolicy;
  for(const item of reviews){
   if(!Buffer.isBuffer(item?.reviewBytes)||item.reviewBytes.length<100||item.reviewBytes.length>200000||
      !item.pins||hash(item.reviewBytes)!==item.pins.expectedReviewArtifactSha256||
@@ -660,12 +662,14 @@ export function completeP6PostcommitReviewedPreBatch(handoff,scope,reviews){
   // Real independent input must be attached BEFORE a registry is proposed
   // or a shard is signed. No proof = no Phase6 preservation packet.
   if(scope.phase7ProofPreviewOnly===true&&(scope.phase7ProofRequired===true||scope.phase7IndependentProofsByPermitSha256!==undefined||scope.phase7ProtectedEnv!==undefined))fail("PHASE7_MIXED_PROOF_MODE");
-   if(scope.phase7ProofRequired===true){
-   const policy=parsePhase7ProtectedPrePolicy(scope.phase7ProtectedEnv??{});
+  if(scope.phase7ProofRequired===true){
+   // Shared static policy is authenticated once; each exact permit proof
+   // is still independently validated by the existing attachment operation.
+   proofPolicy??=parsePhase7ProtectedPrePolicy(scope.phase7ProtectedEnv??{});
    const key=hashPhase7DurableCandidate(packet.packet.prePermit);
    if(!(scope.phase7IndependentProofsByPermitSha256 instanceof Map)||!scope.phase7IndependentProofsByPermitSha256.has(key))
     fail("PHASE7_ACTUAL_INDEPENDENT_FIELD_PROOF_MISSING");
-   packet=attachPhase7SignedProofBeforeRoster(packet,scope.phase7ProtectedEnv,policy.reviewSha256,policy.dispositions,scope.phase7IndependentProofsByPermitSha256.get(key));
+   packet=attachPhase7SignedProofBeforeRoster(packet,scope.phase7ProtectedEnv,proofPolicy.reviewSha256,proofPolicy.dispositions,scope.phase7IndependentProofsByPermitSha256.get(key));
   }else if(scope.phase7IndependentProofsByPermitSha256!==undefined||scope.phase7ProtectedEnv!==undefined)
    fail("PHASE7_MIXED_PROOF_MODE");
   completed.push({proposedFilePath:item.proposedFilePath,
