@@ -91,7 +91,10 @@ function signed(value:P6ConditionalPreReceipt|P6ConditionalPostReceipt,k:KeyObje
  assertSigner(k,expected);
  const body=Buffer.from(JSON.stringify(value));return Object.freeze({bodyBase64:body.toString("base64"),signatureBase64:sign(null,Buffer.concat([Buffer.from(domain),body]),k).toString("base64")});
 }
-function preShape(x:P6ConditionalPreReceipt,allowShortPairRetention=false){
+// This is the unchanged legacy PAIRED receipt requirement, not the
+// independently reviewed base PRE timing profile or POST prearm lead.
+const legacyPairedPreReviewLeadSeconds=900;
+function preShape(x:P6ConditionalPreReceipt,optionalPair=false,baseReviewLeadSeconds=legacyPairedPreReviewLeadSeconds){
  if(!exact(x,["schema","policySha256","observation","sourceScope"])||x.schema!=="v39.phase6.conditional-schedule-pre-review.v2"||!match(H,x.policySha256))hold("PRE_SHAPE");
  observation(x.observation);const o=x.observation,s=x.sourceScope;
  if(o.lane!=="PRE"||o.preIssueReceiptSha256!==null||o.preIssuedUtc!==null||o.postReservationSha256!==null||
@@ -101,13 +104,17 @@ function preShape(x:P6ConditionalPreReceipt,allowShortPairRetention=false){
   at(s.serviceWindowStartUtc)>=at(s.serviceWindowEndUtc)||at(s.cohortStartUtc)>at(s.serviceWindowStartUtc)||at(s.serviceWindowEndUtc)>at(s.cohortStartUtc)+21600000||
   at(o.firstScheduledDepartureUtc)<at(s.serviceWindowStartUtc)||at(o.firstScheduledDepartureUtc)>=at(s.serviceWindowEndUtc))hold("PRE_SOURCE_SCOPE");
  const a=at(o.sourceAvailableUtc),r=at(o.reviewedAtUtc),c=at(o.firstScheduledDepartureUtc)-21600000,e=at(o.sourceExpiresUtc);
- if(at(o.sourcePlannedUtc)>a||a>r||r+900000>=c||e<=c||e>a+23*3600000)hold("PROSPECTIVE_PRE_REVIEW_CLOCK");
- // Base PRE only needs lawful source retention through its own cutoff.
- // The optional pair needs the original to remain live beyond T+2h.
- // All actual receipt consumers retain the original stricter boundary.
- const retainedForPair=e>c+28800000;
- if(!retainedForPair&&!allowShortPairRetention)hold("PROSPECTIVE_PRE_REVIEW_CLOCK");
- return retainedForPair;
+ if(!Number.isSafeInteger(baseReviewLeadSeconds)||baseReviewLeadSeconds<120||baseReviewLeadSeconds>3600||
+    (!optionalPair&&baseReviewLeadSeconds!==legacyPairedPreReviewLeadSeconds))hold("PRE_REVIEW_LEAD_SCOPE");
+ if(at(o.sourcePlannedUtc)>a||a>r||r+baseReviewLeadSeconds*1000>=c||e<=c||e>a+23*3600000)hold("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ // The independent base review may eventually use a shorter approved
+ // prospective lead. That does not authorize a legacy paired receipt.
+ // Keep the exact legacy pair timing AND retention-to-watermark checks
+ // for every emitted or consumed wire. Only the optional no-wire path
+ // may omit a pair when its additional requirements are not met.
+ const pairEligible=r+legacyPairedPreReviewLeadSeconds*1000<c&&e>c+28800000;
+ if(!pairEligible&&!optionalPair)hold("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ return pairEligible;
 }
 /** Metadata guard at the existing queue boundary. Cryptography is checked by
  * the independent review page producer and again by the POST consumer. */
@@ -147,10 +154,13 @@ export function signP6ProspectiveConditionalPreReceipt(p:P6ConditionalSchedulePo
 }
 /** Only the optional PRE pair issuer uses this branch. Do not suppress
  * invalid review metadata, identity, malformed policy or signer errors.
- * A known non-applicable optional date/lifetime is not a failed base PRE.
+ * A known non-applicable optional date/lifetime/legacy pair lead is not
+ * a failed independently admitted base PRE. The producer supplies the
+ * lead from its actual timed SOURCE read. This parameter grants no PRE
+ * admission and cannot reduce the timing requirement of a signed pair.
  * An absent wire carries no POST authority or observed negative label. */
-export function signP6ProspectiveConditionalPreReceiptIfRetained(p:P6ConditionalSchedulePolicy,policySha256:string,x:P6ConditionalPreReceipt,signer:KeyObject,actualDbClockUtc:string,permit:P5Stage14SingleFlightPrePermit){
- const retainedForPair=preShape(x,true);
+export function signP6ProspectiveConditionalPreReceiptIfRetained(p:P6ConditionalSchedulePolicy,policySha256:string,x:P6ConditionalPreReceipt,signer:KeyObject,actualDbClockUtc:string,permit:P5Stage14SingleFlightPrePermit,baseReviewLeadSeconds=legacyPairedPreReviewLeadSeconds){
+ const pairEligible=preShape(x,true,baseReviewLeadSeconds);
  const applies=checkPreSigning(p,policySha256,x,actualDbClockUtc,true);
  assertPrePermit(x,permit);
  // Base PRE is independently admitted by the existing caller. The optional
@@ -158,7 +168,7 @@ export function signP6ProspectiveConditionalPreReceiptIfRetained(p:P6Conditional
  // original, or its policy expires at/before the immutable T+2h watermark.
  // Return no wire, never a renewed policy, synthetic label or paid authority.
  const policyCoversWatermark=at(p.pairPolicy.expiresUtc)>at(x.observation.firstScheduledDepartureUtc)+7200000;
- if(!retainedForPair||!applies||!policyCoversWatermark){assertSigner(signer,p.pairPolicy.preSignerSpkiSha256);return undefined;}
+ if(!pairEligible||!applies||!policyCoversWatermark){assertSigner(signer,p.pairPolicy.preSignerSpkiSha256);return undefined;}
  return signed(x,signer,preDomain,p.pairPolicy.preSignerSpkiSha256);
 }
 export function verifyP6ProspectiveConditionalPreReceipt(t:P6ConditionalScheduleReceiptTrust,w:P5ConditionalScheduleWire,now:string){

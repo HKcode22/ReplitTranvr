@@ -4,7 +4,7 @@
 import {createHash,type KeyObject} from "node:crypto";
 import type {Pool} from "pg";
 import {withP6PooledReadSnapshot} from "./phase6DayEpochSignedIndexOnce_v39.mjs";
-import {readP5SignedConditionalServiceReview,requireP5ActualConditionalSourceReview,type P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
+import {readP5SignedConditionalServiceReview,requireP5ActualConditionalSourceReview,readP5ActualConditionalReviewLeadSeconds,type P5SignedConditionalFeatureReadScope} from "./phase5ConditionalBoundSourceReview_v39";
 import {readP6ConditionalSchedulePolicyFromEnv,readP6ConditionalSchedulePolicy,signP6ProspectiveConditionalPreReceiptIfRetained,verifyP6ProspectiveConditionalPreReceipt,assertP6ConditionalPreReceiptMatchesPermit,signP6CommittedConditionalPostReceipt,conditionalScheduleReceiptSha256,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust,type P6ConditionalPostReceipt,type P6ConditionalPreReceipt} from "./phase6ConditionalScheduleReceipts_v39";
 import type {P5ConditionalScheduleWire} from "./phase5ConditionalSignedSchedulePair_v39";
 import {auditP5ConditionalPostActualT6Batch,verifyP5FuturePostReviewedFrame} from "./phase5V0083FuturePostOriginalDb_v39";
@@ -32,6 +32,8 @@ export function issueP6ConditionalPreReceiptFromActualRead(env:NodeJS.ProcessEnv
  }
  if(scope.source.horizon!=="T-6h"||!permit.reviewedT24WitnessReceipt)return undefined;
  requireP5ActualConditionalSourceReview(actual);
+ const baseReviewLeadSeconds=readP5ActualConditionalReviewLeadSeconds(actual);
+ if(baseReviewLeadSeconds!==scope.minimumReviewLeadSeconds)hold("ACTUAL_PRE_REVIEW_LEAD_DRIFT");
  const {policy,policySha256}=readP6ConditionalSchedulePolicyFromEnv(env),m=actual.memberReview.privateReviewProposals.filter(v=>v.flightInstanceId===flightInstanceId);
  if(m.length!==1||policy.reviewedCodeSha!==env.V39_P5_APPROVED_CODE_SHA||permit.reviewedStandaloneLaterNoT24||
   env.AERODATABOX_API_KEY||env.RAPIDAPI_KEY||env.DATABASE_URL||env.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64||
@@ -48,7 +50,7 @@ export function issueP6ConditionalPreReceiptFromActualRead(env:NodeJS.ProcessEnv
   sourceScope:{queryDigestSha256:q.queryDigestSha256,frameSha256:permit.reviewedFrameSha256,configSha256:permit.reviewedConfigSha256,
    selectedTVersion:permit.selectedTConfig.milestone+":"+permit.selectedTConfig.version+":"+permit.selectedTConfig.artifactHash,
    releaseSha256:q.reviewedReleaseSha256,providerContractSha256:q.providerContractSha256,slot:q.slot as "HUB"|"MID_A"|"MID_B"|"REGIONAL",cohortStartUtc:scope.frozenStudyStartUtc,
-   serviceWindowStartUtc:scope.expectedServiceWindowStartUtc,serviceWindowEndUtc:scope.expectedServiceWindowEndUtc}},signer,actual.observedDbClockUtc,permit);
+   serviceWindowStartUtc:scope.expectedServiceWindowStartUtc,serviceWindowEndUtc:scope.expectedServiceWindowEndUtc}},signer,actual.observedDbClockUtc,permit,baseReviewLeadSeconds);
 }
 const actualPostReads=new WeakSet<object>();
 const issuedConditionalPostReceipts=new WeakSet<object>();

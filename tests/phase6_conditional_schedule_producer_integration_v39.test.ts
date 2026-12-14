@@ -16,7 +16,7 @@ import {P6_T24_CUSTODY_SCHEMA,p6T24WitnessCustodyPath,p6T24WitnessCustodyPreimag
 import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGroup,issueP6ConditionalPostReceipt,privateP6ConditionalPostReviewEnvelope,readP6ActualConditionalPostOriginal} from "../server/lib/disruption/phase6ConditionalScheduleReceiptProducer_v39";
 import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
-import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
+import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceiptIfRetained,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
 import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,prepareP5DetachedFuturePostV0083ReviewedCall,reserveP5DetachedFuturePostV0083OnePhysicalGet,verifyP5DetachedFuturePostOriginalBeforeCommit,verifyP5DetachedFuturePostOriginalAfterCommit,captureP5ReservedFuturePostOriginal,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
@@ -795,6 +795,39 @@ it("F026/F042 W064/H064 W068/H068: optional witnessed pairing date/lifetime cann
  expect(f.state.insertAttempts).toBe(0);
 });
 
+it("W076: optional legacy paired receipt cannot veto a prospective shorter base review or promote it into POST authority",async()=>{
+ const f=await fixture(),scope={...f.scope,minimumReviewLeadSeconds:300};
+ // Synthetic actual SOURCE read only; no prospective policy installation
+ // or Stage14/Phase7 proof admission is implied by this test.
+ f.state.now=t("05:50");
+ const actual=await readP5SignedConditionalServiceReview(f.sourcePool,scope,[f.permit.reviewedT24WitnessReceipt!]);
+ expect(actual.memberReview.stage14MatchedMembershipCount).toBe(1);
+ expect(issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,scope,actual,f.flight,f.permit)).toBeUndefined();
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,f.scope,actual,f.flight,f.permit)).toThrow("ACTUAL_PRE_REVIEW_LEAD_DRIFT");
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.postKeys.privateKey,scope,actual,f.flight,f.permit)).toThrow("SIGNER_PIN");
+ expect(()=>issueP6ConditionalPreReceiptFromActualRead(f.env,f.keys.privateKey,scope,actual,f.flight,{...f.permit,expectedSourceResponseSha256:H("wrong")})).toThrow("PRE_PERMIT_DRIFT");
+ const x=JSON.parse(Buffer.from(f.wire.bodyBase64,"base64").toString("utf8"));
+ x.observation.reviewedAtUtc=actual.observedDbClockUtc;
+ expect(()=>signP6ProspectiveConditionalPreReceipt(f.policy,f.policySha256,x,f.keys.privateKey,actual.observedDbClockUtc)).toThrow("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ // The optional path also refuses a base review exactly at its own lead.
+ x.observation.reviewedAtUtc=t("05:55");
+ expect(()=>signP6ProspectiveConditionalPreReceiptIfRetained(f.policy,f.policySha256,x,f.keys.privateKey,t("05:55"),f.permit,300)).toThrow("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ expect(f.state.insertAttempts).toBe(0);
+});
+it("W076: exact legacy receipt lead remains exclusive and stricter base lead cannot be ignored",async()=>{
+ const f=await fixture(),x=JSON.parse(Buffer.from(f.wire.bodyBase64,"base64").toString("utf8"));
+ const at=(v:string,lead:number)=>{
+  x.observation.reviewedAtUtc=v;
+  return signP6ProspectiveConditionalPreReceiptIfRetained(f.policy,f.policySha256,x,f.keys.privateKey,v,f.permit,lead);
+ };
+ expect(at("2035-11-25T05:44:59.999Z",300)).toBeDefined();
+ expect(at(t("05:45"),300)).toBeUndefined();
+ expect(at("2035-11-25T05:54:59.999Z",300)).toBeUndefined();
+ expect(()=>at(t("05:55"),300)).toThrow("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ expect(()=>at(t("05:40"),1200)).toThrow("PROSPECTIVE_PRE_REVIEW_CLOCK");
+ expect(()=>at(t("05:04"),NaN)).toThrow("PRE_REVIEW_LEAD_SCOPE");
+ expect(f.state.insertAttempts).toBe(0);
+});
 it("T224 standalone source evidence uses actual conditional T6 SQL and genuine ID-less POST matching, not native or T24 reads",async()=>{
  const f=await fixture();
  const pre=verifyP6ProspectiveConditionalPreReceipt(f.trust,f.wire,t("05:04")).receipt;

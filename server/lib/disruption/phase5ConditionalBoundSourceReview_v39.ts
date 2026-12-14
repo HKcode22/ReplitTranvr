@@ -20,8 +20,16 @@ type ReviewScope={
   * inferred from a SOURCE packet, native feature policy, or rights hash. */
  externalContentUseReviewSha256?:string;
 };
-const authenticConditionalReads=new WeakSet<object>();
+// Bind the review lead to the actual immutable read, not a later caller
+// argument. Identity-only inventories never confer a timed review.
+const authenticConditionalReads=new WeakMap<object,number|null>();
 export function requireP5ActualConditionalSourceReview(value:object){if(!authenticConditionalReads.has(value))throw Error("HOLD_P5_CONDITIONAL_BOUND_ACTUAL_READ_REQUIRED");}
+export function readP5ActualConditionalReviewLeadSeconds(value:object):number{
+ requireP5ActualConditionalSourceReview(value);
+ const lead=authenticConditionalReads.get(value);
+ if(typeof lead!=="number"||!Number.isSafeInteger(lead)||lead<120||lead>3600)throw Error("HOLD_P5_CONDITIONAL_BOUND_ACTUAL_TIMED_READ_REQUIRED");
+ return lead;
+}
 const SHA=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const hold=(why:string):never=>{throw Error("HOLD_P5_CONDITIONAL_BOUND_"+why);};
@@ -420,7 +428,7 @@ async function readBound(pool:P5EReadOnlyPgPool,input:Omit<ReviewScope,"expected
    readonly privateFeatureDrafts:readonly (typeof featureDrafts)[number][];readonly privateElapsedFeaturePairs:readonly (typeof elapsedFeaturePairs)[number][];readonly privatePermitReadbacks:readonly P5ConditionalPermitReadback[]|null;
    readonly privateRequestedStoredMemberCount:number|null;
    readonly privateSourceBoundAtUtc:string;readonly privateSourceExpiresAtUtc:string;readonly privateOriginalSourceAvailableAtUtc:string};
-  authenticConditionalReads.add(result);return result;
+  authenticConditionalReads.set(result,liveReport.predictionTimingReviewed?s.minimumReviewLeadSeconds:null);return result;
  }finally{
   try{if(beginAttempted&&!closed){discard=commitAttempted;try{await c.query("ROLLBACK")}catch{discard=true;hold("TRANSACTION_CLEANUP_UNACKNOWLEDGED")}}}
   finally{(c as typeof c&{release(destroy?:boolean):void}).release(discard)}
