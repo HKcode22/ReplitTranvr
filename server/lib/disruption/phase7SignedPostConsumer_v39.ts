@@ -63,45 +63,53 @@ export function createPhase7SignedPostConsumer(d:Deps):Phase7PostConsumer{
     readRestrictedClock:()=>preflightPhase7PostScopedReader(d.scopedReader,d.scopedReaderRole,d.contract)});
 
    const seenGroups=new Set<string>();
-   // Validate all available reviews before any write. Only a positively
-   // observed local source expiry in the exact restricted reader is held
-   // independently; unknown reads, missing reviews, identity or signature
-   // conflicts still prevent settlement. Partial counts never certify success.
-   let heldGroupCount=0;
-   const pending:{verified:ReturnType<typeof verifyPhase7SignedPostSettlement>;anchor:P6PostPreservationAnchor;wire:unknown;fragmentsSha256:string}[]=[];
+   // Preserve the complete disjoint-group identity check before any write.
+   // Independent group reviews and writes do not require an all-review
+   // barrier: a verified peer may be preserved before another peer's review.
+   // The immutable recovery receipt above remains the original denominator.
+   let heldGroupCount=0,latestClock=0;
+   const clock=(utc:string)=>{
+    const n=Date.parse(utc);
+    if(!Number.isFinite(n)||new Date(n).toISOString()!==utc||n<latestClock||
+       n>=Date.parse(d.contract.researchExpiryUtc))hold("SETTLEMENT_CLOCK");
+    latestClock=n;return n;
+   };
+   const pending:{anchor:P6PostPreservationAnchor;live:P6PostPreservationAnchor[];
+    group:NonNullable<Awaited<ReturnType<typeof readPhase7PostScopedGroupIfLive>>>;fragmentsSha256:string}[]=[];
    for(const live of byLeg.values()){
     if(live.length>3||new Set(live.map(x=>x.horizon)).size!==live.length||
      live.some(x=>x.selectedNativeTUtc!==live[0].selectedNativeTUtc))hold("LIVE_HORIZON_CONFLICT");
-    // Latest-expiring live anchor, deterministic tie-breaker.
     const anchor=[...live].sort((x,y)=>Date.parse(y.sourceExpiresAtUtc)-Date.parse(x.sourceExpiresAtUtc)||x.horizon.localeCompare(y.horizon))[0];
     const group=await readPhase7PostScopedGroupIfLive(d.scopedReader,d.scopedReaderRole,d.contract,d.profile,anchor);
     if(group===null){heldGroupCount++;continue;}
+    clock(group.observedAtUtc);
     const id=group.fragments[0].groupId;
     if(seenGroups.has(id)||live.some(h=>!group.fragments.some(f=>f.packet.rows[0].horizon===h.horizon)))hold("GROUP_REUSED_OR_MISSING_LIVE_PRE");
     seenGroups.add(id);
+    pending.push({anchor,live,group,fragmentsSha256:hashPhase7DurableCandidate(group.fragments)});
+   }
+   // Earliest existing lawful expiry first. No new clock window or scope.
+   pending.sort((x,y)=>Date.parse(x.anchor.sourceExpiresAtUtc)-Date.parse(y.anchor.sourceExpiresAtUtc));
+   let verifiedGroupCount=0;
+   for(const {anchor,live,group,fragmentsSha256} of pending){
+    // A fresh restricted clock/actor check, not another full group read.
+    // The initial group observation time stays truthful in the review request.
+    const before=clock(await preflightPhase7PostScopedReader(d.scopedReader,d.scopedReaderRole,d.contract));
+    if(before>=Date.parse(anchor.sourceExpiresAtUtc)){heldGroupCount++;continue;}
     const wire=await d.transport.readExactReview({committed:c,anchor,fragments:group.fragments,observedDbClockUtc:group.observedAtUtc});
-    // Fresh SQL clock/anchor after external review wait; no stale
-    // source proof or changed group may pass.
+    // One actual scoped reread after external review, immediately before
+    // this group's independently verified write. It replaces the previous
+    // two post-review full reads and avoids other groups' review latency.
     const fresh=await readPhase7PostScopedGroupIfLive(d.scopedReader,d.scopedReaderRole,d.contract,d.profile,anchor);
     if(fresh===null){heldGroupCount++;continue;}
-    if(hashPhase7DurableCandidate(fresh.fragments)!==hashPhase7DurableCandidate(group.fragments))hold("GROUP_CHANGED_DURING_REVIEW");
+    clock(fresh.observedAtUtc);
+    if(hashPhase7DurableCandidate(fresh.fragments)!==fragmentsSha256)hold("GROUP_CHANGED_DURING_REVIEW");
     const v=verifyPhase7SignedPostSettlement({env:d.env,wire,committed:c,anchor,fragments:fresh.fragments,contract:d.contract,profile:d.profile,observedDbClockUtc:fresh.observedAtUtc});
     for(const h of live){
      const e=v.scope.evidence[h.horizon];
      if(e&&(e.preIssuedAtUtc!==h.preIssuedAtUtc||e.originalSourceAvailableAtUtc!==h.originalSourceAvailableAtUtc||
        e.frozenSourceOriginalSha256!==h.sourceResponseSha256))hold("LIVE_HORIZON_EVIDENCE_DRIFT");
     }
-    pending.push({verified:v,anchor,wire,fragmentsSha256:hashPhase7DurableCandidate(fresh.fragments)});
-   }
-   let verifiedGroupCount=0;
-   for(const item of pending){
-    // The earlier validation may precede many other group reviews. Check
-    // the real source/contract clock AGAIN before each write/reconciliation.
-    const fresh=await readPhase7PostScopedGroupIfLive(d.scopedReader,d.scopedReaderRole,d.contract,d.profile,item.anchor);
-    if(fresh===null){heldGroupCount++;continue;}
-    if(hashPhase7DurableCandidate(fresh.fragments)!==item.fragmentsSha256)hold("GROUP_CHANGED_BEFORE_SETTLEMENT");
-    const v=verifyPhase7SignedPostSettlement({env:d.env,wire:item.wire,committed:c,anchor:item.anchor,fragments:fresh.fragments,contract:d.contract,profile:d.profile,observedDbClockUtc:fresh.observedAtUtc});
-    if(v.reviewSha256!==item.verified.reviewSha256||hashPhase7DurableCandidate(v.bundle)!==hashPhase7DurableCandidate(item.verified.bundle))hold("EXACT_REVIEW_CHANGED");
     const r=await persistOrReconcileReviewedPhase7Bundle(d.bundleWriter,d.bundleReader,d.contract,v.bundle,v.approval,{writerRole:d.bundleWriterRole,readerRole:d.bundleReaderRole},new Date(fresh.observedAtUtc));
     if(!["DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK","DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY"].includes(r.status))hold("UNKNOWN_GROUP_COMMIT_NO_REPLAY");
     verifiedGroupCount++;
