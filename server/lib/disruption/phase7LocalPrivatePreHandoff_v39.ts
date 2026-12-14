@@ -159,7 +159,10 @@ function validateResponse(raw:unknown,q:P7LocalPreRequest):OK{
   if(!v||!("page" in v)||x.committedCount!==0||!Array.isArray(x.wires)||x.wires.length||!out||
      !exact(out,[pre?"publications":"independent"]))return hold("STANDALONE_RESPONSE_SCOPE");
   if(pre){
-   if(!("publications" in out)||!v.independent||out.publications.length!==v.independent.length)return hold("STANDALONE_RESPONSE_SCOPE");
+   // The final independent lane read can positively censor elapsed peers
+   // after the earlier review. Accept only its exact surviving subset;
+   // foreign/duplicate/malformed rows still fail and no receipt is invented.
+   if(!("publications" in out)||!v.independent)return hold("STANDALONE_RESPONSE_SCOPE");
    checkStandaloneRows(out.publications,"wire",v.independent.map(r=>r.taskPacketSha256));
   }else{
    if(!("independent" in out))return hold("STANDALONE_RESPONSE_SCOPE");
@@ -355,6 +358,9 @@ export function openP7LocalPrivatePreHandoff(input:{scope:P7LocalPreScope;paths:
   const laneRequest=makeP7LocalPreRequest(scope,"issue_standalone_pre",permits,[],proof,undefined,undefined,{page,independent:independentResponse.independent});
   const laneResponse=validateResponse(await call(paths.lane,laneRequest),laneRequest).standalone;
   if(!laneResponse||!("publications" in laneResponse))return hold("STANDALONE_RESPONSE_SCOPE");
+  // A positively authenticated empty final result is not a write attempt.
+  // No empty publisher call, success claim for a receipt, or replay.
+  if(!laneResponse.publications.length)return {committedCount:0};
   const publishRequest=makeP7LocalPreRequest(scope,"publish_standalone_pre",[],[],undefined,undefined,undefined,{publications:laneResponse.publications});
   const delivered=validateResponse(await call(paths.publisher,publishRequest),publishRequest);
   return {committedCount:delivered.committedCount};
