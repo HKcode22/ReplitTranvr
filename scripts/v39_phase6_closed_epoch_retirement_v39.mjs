@@ -26,6 +26,10 @@ const attributionFields=['ledgerRowSha256','runDayIndex','independentDayEvidence
 const terminalFields=['disposition','independentTerminalEvidenceSha256','terminalConfirmedAtUtc','allPrivateConsumersClosed','noReplay'];
 const terminalDispositions=new Set(['DURABLE_OUTCOME_PRESERVED_CONSUMERS_CLOSED','TERMINAL_NO_QUALIFIED_OUTCOME_NO_REPLAY']);
 const attributed=r=>r?.schema===ATTRIBUTED_SCHEMA;
+// Extend the existing signed final-closure wire, not the deletion
+// authority. Older v1/v2 signatures and zero-unbound behavior remain exact.
+const hasSourceClosure=r=>attributed(r)&&Object.hasOwn(r,'sourceTerminalClosure');
+const sourceTerminalFields=['ledgerRowSha256',...terminalFields];
 // No inference from UTC charge dates, source packet age or request geometry.
 // The existing independent final closure signer must review the exact
 // immutable ledger row and authentic day-binding evidence for every entry.
@@ -38,7 +42,7 @@ function verifyAttributionShape(r){
 }
 function verifyClosure(args,now){
  const p=args?.retirementWire?.review,w=args?.finalClosureWire,r=w?.review;
- if(!p||!keys(w,['review','signatureBase64'])||!keys(r,attributed(r)?[...fields,'outcomeDayAttribution']:fields)||
+ if(!p||!keys(w,['review','signatureBase64'])||!keys(r,attributed(r)?[...fields,'outcomeDayAttribution',...(hasSourceClosure(r)?['sourceTerminalClosure']:[])]:fields)||
  (!attributed(r)&&r.schema!=='v39.phase6.closed-index-final-closure.v1')||
  !['manifestSha256','headSha256','dependencyClosureEvidenceSha256','externalDrainEvidenceSha256','packetInventorySha256','packetRightsReviewSha256'].every(k=>SHA(r[k]))||
  !['manifestSha256','runDayIndex','headRevision','headSha256','dependencyClosureEvidenceSha256'].every(k=>r[k]===p[k])||
@@ -68,19 +72,30 @@ function verifyClosure(args,now){
       t.allPrivateConsumersClosed!==true||t.noReplay!==true)HOLD('OUTCOME_TERMINAL_CLOSURE_SCOPE');
   }
  }
+ if(hasSourceClosure(r)){
+  const a=r.sourceTerminalClosure;
+  if(!Array.isArray(a)||a.length>25000||a.some(t=>!keys(t,sourceTerminalFields)||
+    !SHA(t.ledgerRowSha256)||t.disposition!=='TERMINAL_NO_QUALIFIED_SOURCE_NO_REPLAY'||
+    !SHA(t.independentTerminalEvidenceSha256)||!ISO(t.terminalConfirmedAtUtc)||
+    t.terminalConfirmedAtUtc<p.accessNotAfterUtc||t.terminalConfirmedAtUtc>r.reviewedAtUtc||
+    t.allPrivateConsumersClosed!==true||t.noReplay!==true)||
+    new Set(a.map(t=>t.ledgerRowSha256)).size!==a.length)HOLD('SOURCE_TERMINAL_CLOSURE_SCOPE');
+ }
  return r;
 }
-function verifyCensus(result,plan,packetCount,hasAttribution){
+function verifyCensus(result,plan,packetCount,hasAttribution,hasTerminalSource){
  if(result?.lockedExactMetadataReadVerified!==true||result.physicalDeletionAuthorizedHere!==false||result.claimPreserved!==true||result.runDayIndex!==plan?.runDayIndex||result.indexRevisions!==plan.headRevision||result.physicalNotAfterUtc!==plan.physicalNotAfterUtc||!ISO(result.observedDbClockUtc))HOLD('LOCKED_REVIEW_REQUIRED');
  const p=result.privatePacketCensus;
  if(!keys(p,['packetCount','duePacketCount','retainedPacketCount','foreignPacketCount'])||p.packetCount!==packetCount||p.retainedPacketCount!==packetCount||p.duePacketCount!==0||p.foreignPacketCount!==0)HOLD('PACKET_CENSUS');
  const c=result.databaseConsumerCensus;
- const zero=['sourceWindowsAfterClosure','targetNonterminalPre','unattributedNonterminalPre','targetQuarantinedPre','unattributedQuarantinedPre','targetSourceUnboundReservations'];
+ const zero=['sourceWindowsAfterClosure','targetNonterminalPre','unattributedNonterminalPre','targetQuarantinedPre','unattributedQuarantinedPre'];
+ if(!hasTerminalSource)zero.push('targetSourceUnboundReservations');
  if(!hasAttribution)zero.push('studyOutcomeWindowsAfterClosure','studyOutcomeReservations');
  // V2 merely defers OUTCOME classification to an exact signed ledger
  // reconciliation under the same locks. It never relaxes the other counts.
  if(!c||zero.some(k=>c[k]!==0)||!N(c.studyOutcomeWindowsAfterClosure)||!N(c.studyOutcomeReservations)||
-   !N(c.targetSourceReservations)||c.targetSourceBoundReservations!==c.targetSourceReservations)HOLD('CONSUMERS_REMAIN');
+   !N(c.targetSourceReservations)||!N(c.targetSourceBoundReservations)||!N(c.targetSourceUnboundReservations)||
+   c.targetSourceBoundReservations+c.targetSourceUnboundReservations!==c.targetSourceReservations)HOLD('CONSUMERS_REMAIN');
 }
 // Row fingerprint binds the immutable call AND its reservation, if any.
 // The signed attribution cannot be reused after a new reservation or call.
@@ -131,6 +146,37 @@ async function verifyLockedOutcomeAttribution(c,plan,result,final){
   if(x.reserved&&!entry.terminalClosure)HOLD('CONSUMERS_REMAIN');
  }
 }
+// Exact immutable reservation plus its authorized query. The existing
+// consumer locks fence a late original binding or a concurrent reservation.
+// Explicit UTC formatting keeps fingerprints stable between owner sessions.
+// Never infer HTTP outcome from an absent original; the independent signer
+// must attest actual terminal evidence for each exact missing binding.
+const sourceLedgerSql="SELECT encode(sha256(convert_to(jsonb_build_array("+
+ "q.query_digest,q.manifest_sha256,q.run_day_index,q.query_key,q.slot_id,q.horizon,q.airport_icao,q.early_draw_sha256,q.reviewed_release_sha256,q.rights_review_sha256,q.provider_contract_sha256,q.github_run_id,"+
+ "to_char(q.service_window_start_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(q.service_window_end_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),q.from_local,q.to_local,q.airport_iana_timezone,q.provider_api_version,q.fids_protocol_version,"+
+ "to_char(q.planned_dispatch_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),q.planned_charge_utc_date::text,to_char(q.hard_latest_dispatch_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(q.prediction_cutoff_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),q.api_units_per_attempt,q.max_physical_attempts,q.last_reserved_attempt,q.state,to_char(q.created_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),"+
+ "a.reservation_sha256,a.query_digest,a.manifest_sha256,a.github_run_id,a.physical_attempt_number,a.charged_reserved_units,to_char(a.committed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(a.observed_selected_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),a.charged_utc_date::text)::text,'UTF8')),'hex') AS source_ledger_row_sha256,"+
+ "GREATEST(q.hard_latest_dispatch_utc,a.committed_at_utc) AS latest_relevant_utc,"+
+ "(q.last_reserved_attempt=1 AND a.manifest_sha256=q.manifest_sha256 AND a.github_run_id=q.github_run_id AND a.physical_attempt_number=1 AND a.charged_reserved_units=q.api_units_per_attempt AND a.charged_utc_date=q.planned_charge_utc_date) AS scope_ok "+
+ "FROM clean.phase5_fids_allowed_query_v39 q JOIN clean.phase5_fids_physical_attempt_v39 a ON a.query_digest=q.query_digest "+
+ "WHERE q.manifest_sha256=$1 AND q.run_day_index=$2 AND NOT EXISTS(SELECT 1 FROM clean.phase5_fids_original_binding_v39 b WHERE b.reservation_sha256=a.reservation_sha256) ORDER BY source_ledger_row_sha256 LIMIT 25001";
+export async function readLockedP6SourceTerminalInventory(c,plan,census){
+ const q=await c.query(sourceLedgerSql,[plan.manifestSha256,plan.runDayIndex]);
+ if(!Array.isArray(q.rows)||q.rowCount!==q.rows.length||q.rows.length>25000||
+    q.rows.length!==census.targetSourceUnboundReservations||
+    q.rows.some(x=>!keys(x,['source_ledger_row_sha256','latest_relevant_utc','scope_ok'])||!SHA(x.source_ledger_row_sha256)||
+     !x.latest_relevant_utc||x.scope_ok!==true)||
+    new Set(q.rows.map(x=>x.source_ledger_row_sha256)).size!==q.rows.length)HOLD('SOURCE_TERMINAL_LEDGER_DRIFT');
+ return q.rows.map(x=>Object.freeze({ledgerRowSha256:x.source_ledger_row_sha256,latestRelevantUtc:instant(x.latest_relevant_utc)}));
+}
+async function verifyLockedSourceTerminalClosure(c,plan,result,final){
+ const rows=await readLockedP6SourceTerminalInventory(c,plan,result.databaseConsumerCensus);
+ const reviewed=new Map(final.sourceTerminalClosure.map(t=>[t.ledgerRowSha256,t]));
+ if(reviewed.size!==rows.length||rows.some(x=>{
+  const t=reviewed.get(x.ledgerRowSha256);
+  return !t||t.terminalConfirmedAtUtc<=x.latestRelevantUtc;
+ }))HOLD('SOURCE_TERMINAL_CLOSURE_INCOMPLETE');
+}
 // Canonical PostgreSQL inventory digest; only aggregate metadata leaves SQL.
 // The independent reviewer must use the exact same projection, including
 // every packet's immutable rights, content hash and original lifetime.
@@ -149,7 +195,8 @@ const locksSql="SELECT current_database() db,current_user actor,session_user log
  * evidence of a commit until a distinct read-only session reads it back. */
 export async function retireLockedClosedIndexEpoch(c,args,result){
  const plan=args?.retirementWire?.review;
- verifyCensus(result,plan,args?.finalClosureWire?.review?.packetCount,attributed(args?.finalClosureWire?.review));
+ const proposedClosure=args?.finalClosureWire?.review;
+ verifyCensus(result,plan,proposedClosure?.packetCount,attributed(proposedClosure),hasSourceClosure(proposedClosure));
  const fence=row(await c.query(locksSql,[P,I,C,...consumers]),'FENCE_NOT_HELD');
  if(fence.db!=='neondb'||fence.actor!=='neondb_owner'||fence.login!==fence.actor||fence.ro!=='off'||!Number.isSafeInteger(fence.pid)||fence.pid<=0||fence.locked!==true)HOLD('FENCE_NOT_HELD');
  // The exact closed DAY, not the whole active study, is the retirement
@@ -166,6 +213,7 @@ export async function retireLockedClosedIndexEpoch(c,args,result){
  if(clock.pid!==fence.pid||now<result.observedDbClockUtc)HOLD('DB_CLOCK');
  const final=verifyClosure(args,now);
  if(attributed(final))await verifyLockedOutcomeAttribution(c,plan,result,final);
+ if(hasSourceClosure(final))await verifyLockedSourceTerminalClosure(c,plan,result,final);
  const inventory=row(await c.query(inventorySql,[plan.runDayIndex,plan.manifestSha256]),'PACKET_INVENTORY_DRIFT');
  if(inventory.n!==final.packetCount||inventory.foreign_n!==0||inventory.inventory_sha256!==final.packetInventorySha256||instant(inventory.earliest)!==final.packetPhysicalNotAfterUtc)HOLD('PACKET_INVENTORY_DRIFT');
  const physicalMax=plan.physicalNotAfterUtc<final.packetPhysicalNotAfterUtc?plan.physicalNotAfterUtc:final.packetPhysicalNotAfterUtc;

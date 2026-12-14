@@ -13,12 +13,13 @@ const census={packetCount:3,duePacketCount:0,retainedPacketCount:3,foreignPacket
 const consumers={sourceWindowsAfterClosure:0,targetNonterminalPre:0,unattributedNonterminalPre:0,targetQuarantinedPre:0,unattributedQuarantinedPre:0,studyOutcomeWindowsAfterClosure:0,targetSourceReservations:3,targetSourceBoundReservations:3,targetSourceUnboundReservations:0,studyOutcomeReservations:0,postDayAttributionVerifiedHere:false,externalJobDrainVerifiedHere:false};
 const result={lockedExactMetadataReadVerified:true,physicalDeletionAuthorizedHere:false,claimPreserved:true,runDayIndex:5,indexRevisions:2,observedDbClockUtc:now,physicalNotAfterUtc:plan.physicalNotAfterUtc,privatePacketCensus:census,databaseConsumerCensus:consumers};
 const args={retirementWire:{review:plan},retirementPublicKeyPem:pem,retirementPins:{expectedPacketRightsReviewSha256:'9'.repeat(64)},finalClosureWire:wire()};
-function db(mode='ok',outcomeRows=[]){
+function db(mode='ok',outcomeRows=[],sourceRows=[]){
  const calls=[];let receipt;
  const c={query:async(sql,params)=>{calls.push({sql,params});const rows=(r)=>({rowCount:r.length,rows:r});
  if(sql.startsWith('SELECT current_database'))return rows([{db:'neondb',actor:'neondb_owner',login:'neondb_owner',ro:'off',pid:101,locked:mode!=='noFence'}]);
  if(sql.startsWith('SELECT enabled'))return rows([{enabled:mode==='unknownAuth'?null:['live','revokedLive','multipleAuth'].includes(mode),revoked_at_utc:mode==='revokedLive'?new Date(now):null,enabled_count:mode==='multipleAuth'?2:['live','revokedLive'].includes(mode)?1:0}]);
  if(sql.startsWith('SELECT pg_backend_pid()'))return rows([{pid:101,now:new Date(now)}]);
+ if(sql.includes('AS source_ledger_row_sha256'))return rows(sourceRows);
  if(sql.includes('AS ledger_row_sha256'))return rows(outcomeRows);
  if(sql.includes('AS inventory_sha256'))return rows([{n:3,foreign_n:0,earliest:new Date(proof.packetPhysicalNotAfterUtc),inventory_sha256:mode==='inventoryDrift'?'0'.repeat(64):proof.packetInventorySha256}]);
  if(sql.startsWith('DELETE FROM phase6_private.signed_run_day_index'))return {rowCount:mode==='short'?1:2,rows:[]};
@@ -165,6 +166,51 @@ test('W067 cannot modify target terminal disposition after signing',async()=>{
  const d=db('live',[otherRow,targetPaidRow]),w=terminalWire();
  w.review={...w.review,outcomeDayAttribution:[otherProof,{...targetPaidProof,terminalClosure:{...terminalClosure,disposition:'TERMINAL_NO_QUALIFIED_OUTCOME_NO_REPLAY'}}]};
  await assert.rejects(retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:w},terminalResult),/CLOSURE_SIGNATURE/);
+ assert.equal(deletes(d).length,0);
+});
+// Existing final-closure reviewer can attest a real failed SOURCE
+// attempt without inventing an original or treating silence as terminal.
+const sourceRow={source_ledger_row_sha256:'a'.repeat(64),latest_relevant_utc:new Date('2035-01-01T00:59:59.000Z'),scope_ok:true};
+const sourceProof={ledgerRowSha256:sourceRow.source_ledger_row_sha256,disposition:'TERMINAL_NO_QUALIFIED_SOURCE_NO_REPLAY',
+ independentTerminalEvidenceSha256:'b'.repeat(64),terminalConfirmedAtUtc:'2035-01-01T01:05:00.000Z',allPrivateConsumersClosed:true,noReplay:true};
+const unboundResult={...result,databaseConsumerCensus:{...consumers,targetSourceBoundReservations:2,targetSourceUnboundReservations:1}};
+const sourceWire=(a=[sourceProof])=>wireV2({...proofV2,outcomeDayAttribution:[],sourceTerminalClosure:a});
+test('S040/W067: terminal SOURCE failure can close its private custody without a fake original',async()=>{
+ const d=db('live',[],[sourceRow]);
+ const x=await retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:sourceWire()},unboundResult);
+ assert.equal(x.receipt.packetDeletes,3);assert.equal(x.receipt.claimPreserved,true);
+ const q=d.calls.find(x=>x.sql.includes('AS source_ledger_row_sha256'));
+ assert.deepEqual(q.params,[manifest,plan.runDayIndex]);
+ assert.match(q.sql,/NOT EXISTS\(SELECT 1 FROM clean\.phase5_fids_original_binding_v39/);
+ assert(!JSON.stringify(x.receipt).includes(sourceProof.ledgerRowSha256));
+ assert(!d.calls.some(x=>/^UPDATE|^ALTER|^GRANT|^REVOKE/.test(x.sql)));
+ assert(!deletes(d).some(x=>x.sql.includes('phase5_fids')));
+});
+for(const [name,review,rows,r,reason] of [
+ ['legacy closure',wireV2({...proofV2,outcomeDayAttribution:[]}),[sourceRow],unboundResult,'CONSUMERS_REMAIN'],
+ ['missing terminal evidence',sourceWire([]),[sourceRow],unboundResult,'SOURCE_TERMINAL_CLOSURE_INCOMPLETE'],
+ ['new binding or missing reservation',sourceWire(),[],unboundResult,'SOURCE_TERMINAL_LEDGER_DRIFT'],
+ ['changed row',sourceWire(),[{...sourceRow,source_ledger_row_sha256:'c'.repeat(64)}],unboundResult,'SOURCE_TERMINAL_CLOSURE_INCOMPLETE'],
+ ['scope drift',sourceWire(),[{...sourceRow,scope_ok:false}],unboundResult,'SOURCE_TERMINAL_LEDGER_DRIFT'],
+ ['unresolved reservation',sourceWire([{...sourceProof,disposition:'UNKNOWN'}]),[sourceRow],unboundResult,'SOURCE_TERMINAL_CLOSURE_SCOPE'],
+ ['no evidence',sourceWire([{...sourceProof,independentTerminalEvidenceSha256:''}]),[sourceRow],unboundResult,'SOURCE_TERMINAL_CLOSURE_SCOPE'],
+ ['confirmed before closure',sourceWire([{...sourceProof,terminalConfirmedAtUtc:'2035-01-01T00:59:59.999Z'}]),[sourceRow],unboundResult,'SOURCE_TERMINAL_CLOSURE_SCOPE'],
+ ['confirmed before actual reservation/window',sourceWire(),[{...sourceRow,latest_relevant_utc:new Date(sourceProof.terminalConfirmedAtUtc)}],unboundResult,'SOURCE_TERMINAL_CLOSURE_INCOMPLETE'],
+ ['unresolved consumer',sourceWire([{...sourceProof,allPrivateConsumersClosed:false}]),[sourceRow],unboundResult,'SOURCE_TERMINAL_CLOSURE_SCOPE'],
+ ['replay allowed',sourceWire([{...sourceProof,noReplay:false}]),[sourceRow],unboundResult,'SOURCE_TERMINAL_CLOSURE_SCOPE'],
+ ['duplicate row',sourceWire([sourceProof,sourceProof]),[sourceRow],unboundResult,'SOURCE_TERMINAL_CLOSURE_SCOPE'],
+ ['active PRE',sourceWire(),[sourceRow],{...unboundResult,databaseConsumerCensus:{...unboundResult.databaseConsumerCensus,targetNonterminalPre:1}},'CONSUMERS_REMAIN'],
+ ['open SOURCE window',sourceWire(),[sourceRow],{...unboundResult,databaseConsumerCensus:{...unboundResult.databaseConsumerCensus,sourceWindowsAfterClosure:1}},'CONSUMERS_REMAIN'],
+ ['inconsistent reservation count',sourceWire(),[sourceRow],{...unboundResult,databaseConsumerCensus:{...unboundResult.databaseConsumerCensus,targetSourceReservations:4}},'CONSUMERS_REMAIN']
+])test('S040/W067 refuses '+name,async()=>{
+ const d=db('live',[],rows);
+ await assert.rejects(retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:review},r),new RegExp(reason));
+ assert.equal(deletes(d).length,0);assert.equal(inserts(d).length,0);
+});
+test('S040/W067 signed terminal SOURCE evidence cannot be changed after signing',async()=>{
+ const d=db('live',[],[sourceRow]),w=sourceWire();
+ w.review.sourceTerminalClosure=[{...sourceProof,independentTerminalEvidenceSha256:'c'.repeat(64)}];
+ await assert.rejects(retireLockedClosedIndexEpoch(d.c,{...args,finalClosureWire:w},unboundResult),/CLOSURE_SIGNATURE/);
  assert.equal(deletes(d).length,0);
 });
 function readDb(receipt,{pid=202,missing=false,claim=1,late=false}={}){const calls=[];return {calls,c:{query:async(sql,params)=>{calls.push(sql);const rows=r=>({rowCount:r.length,rows:r});if(sql.startsWith('BEGIN')||sql==='COMMIT'||sql==='ROLLBACK'||sql.startsWith('SET LOCAL'))return rows([]);if(sql.startsWith('SELECT current_database'))return rows([{db:'neondb',actor:'neondb_owner',login:'neondb_owner',pid,ro:'on'}]);if(sql.startsWith('SELECT value'))return rows(missing?[]:[{value:JSON.stringify(receipt)}]);if(sql.startsWith('SELECT (SELECT count'))return rows([{revisions:0,claims:claim,packets:0}]);if(sql==='SELECT clock_timestamp() now')return rows([{now:new Date(late?plan.physicalNotAfterUtc:now)}]);throw Error(sql);}}};}
