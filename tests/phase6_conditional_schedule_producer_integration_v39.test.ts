@@ -15,7 +15,7 @@ import {issueP6ConditionalPreReceiptFromActualRead,readP6ActualConditionalPreGro
 import {readP6StandaloneT6ActualEvidence} from "../server/lib/disruption/phase6StandaloneT6PostReceiptProducer_v39";
 import {P6_POST_PARTITION_PRE_SQL} from "../server/lib/disruption/phase6ActualPostOutcomeObservability_v39";
 import {verifyP6ProspectiveConditionalPreReceipt,signP6ProspectiveConditionalPreReceipt,type P6ConditionalSchedulePolicy,type P6ConditionalScheduleReceiptTrust} from "../server/lib/disruption/phase6ConditionalScheduleReceipts_v39";
-import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
+import {auditP5ConditionalPostActualT6Batch,p5V0083FuturePostReservationSha256,verifyP5FuturePostPhysicalGeometry,P5_FUTURE_CONDITIONAL_POST_ACTUAL_T6_SQL,type P5ReviewedFuturePostOneGet} from "../server/lib/disruption/phase5V0083FuturePostOriginalDb_v39";
 import {P7_POST_CONDITIONAL_T6_GROUP_SQL} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {P6_CONDITIONAL_T24_SNAPSHOTS_SQL,P6_CONDITIONAL_T24_WITNESSES_SQL} from "../server/lib/disruption/phase6LaterT24EvidenceBatchReadOnly_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -29,7 +29,7 @@ import {P7_NO_VERIFIED_LABEL} from "../server/lib/disruption/phase7FinalGroupAss
 import {readP7RestrictedSourceClock} from "../server/lib/disruption/phase7ExactSourcePreProofProducer_v39";
 import {buildP6ConditionalPostPacket} from "../server/lib/disruption/phase6ConditionalPostSignedPublication_v39";
 import {buildP6PostDayAppend} from "../server/lib/disruption/phase6NativePostSignedPublication_v39.mjs";
-import {verifyP6ConditionalPhysicalPostRouteProjection,projectP6ConditionalPhysicalPostRoute,readP6ConditionalPostBinding,verifyP6DetachedPhysicalPostReview,p6DetachedPhysicalPostReviewPreimage,type P6DetachedPhysicalPostReview,type P6DetachedPhysicalPostReviewPins} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
+import {verifyP6ConditionalPhysicalPostRouteProjection,conditionalPhysicalPostRequestSha,projectP6ConditionalPhysicalPostRoute,readP6ConditionalPostBinding,verifyP6DetachedPhysicalPostReview,p6DetachedPhysicalPostReviewPreimage,type P6DetachedPhysicalPostReview,type P6DetachedPhysicalPostReviewPins} from "../server/lib/disruption/phase6ConditionalPostRequestBinding_v39";
 import {readP6AuthenticatedConditionalPostPre} from "../server/lib/disruption/phase6ConditionalScheduleProtectedRuntime_v39";
 import {projectConditionalPilotDerivedGroup} from "../scripts/v39_phase5b_conditional_post_pilot_owner.mjs";
 
@@ -287,6 +287,29 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
   f.f.replacePost([f.f.movement(t("12:30"))]);
   const issued=privateP6ConditionalPostReviewEnvelope(await f.f.issue());
   expect(await f.f.settle(JSON.parse(JSON.stringify(issued)))).toMatchObject({retainedRows:2,conditionalObserved:1,physicalObserved:0,providerCalls:0,databaseWrites:1,independentlyReadBack:true});
+ });
+ it("rejects rehashed but inconsistent local/UTC physical POST geometry",async()=>{
+  const f=await publicationFixture(),route=buildP6ConditionalPostPacket(f.args).privatePhysicalRouteProjection;
+  expect(verifyP5FuturePostPhysicalGeometry(route).chargeDateUtc).toBe("2035-11-25");
+  for(const patch of [
+   {fromLocal:"2035-11-25T18:59"},{toLocal:"2035-11-25T23:01"},
+   {fromLocal:"2035-11-26T19:00"},{airportIanaTimezone:"Invalid/Airport"},
+   {airportIanaTimezone:"America/Los_Angeles"},{fromLocal:"2035-11-25T29:00"}
+  ]){
+   const modified={...route,...patch},rehash={...modified,requestSha256:conditionalPhysicalPostRequestSha(modified)};
+   expect(()=>verifyP6ConditionalPhysicalPostRouteProjection(rehash)).toThrow("POST_SOURCE_LOCAL_UTC_DRIFT");
+  }
+  const pacific={...route,airportIcao:"KLAX",airportIanaTimezone:"America/Los_Angeles",
+   plannedSourceFromUtc:"2026-03-08T09:00:00.000Z",plannedSourceToUtc:"2026-03-08T11:00:00.000Z",
+   fromLocal:"2026-03-08T01:00",toLocal:"2026-03-08T04:00",
+   postDispatchEarliestUtc:"2026-03-08T11:05:00.000Z",postDispatchHardLatestUtc:"2026-03-08T11:09:00.000Z"};
+  expect(verifyP5FuturePostPhysicalGeometry(pacific).chargeDateUtc).toBe("2026-03-08");
+  expect(()=>verifyP5FuturePostPhysicalGeometry({...pacific,toLocal:"2026-03-08T02:00"})).toThrow("POST_SOURCE_LOCAL_UTC_DRIFT");
+  const midnight={...route,plannedSourceFromUtc:"2035-11-25T16:00:00.000Z",plannedSourceToUtc:"2035-11-25T17:00:00.000Z",
+   fromLocal:"2035-11-26T00:00",toLocal:"2035-11-26T01:00",
+   postDispatchEarliestUtc:"2035-11-25T18:00:00.000Z",postDispatchHardLatestUtc:"2035-11-25T18:04:00.000Z"};
+  expect(verifyP5FuturePostPhysicalGeometry(midnight).chargeDateUtc).toBe("2035-11-25");
+  expect(f.f.state.insertAttempts).toBe(0);
  });
  it("verifies a separately signed physical POST lifetime after original access closes without accepting a replay or paid authority",async()=>{
   const f=await publicationFixture(),packet=buildP6ConditionalPostPacket(f.args),route=packet.privatePhysicalRouteProjection,

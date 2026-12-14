@@ -94,6 +94,19 @@ export function verifyP5FuturePostPhysicalGeometry(p:P5FuturePostPhysicalGeometr
  if(from>=to||to-from>6*3600000||start>end||end-start>30*60000||
     p.postDispatchEarliestUtc.slice(0,10)!==p.postDispatchHardLatestUtc.slice(0,10))
   fail("POST_SOURCE_WINDOW_NOT_PROSPECTIVE_OR_BOUNDED");
+ // The provider uses airport-local minute strings. A well-shaped and
+ // correctly hashed route is not necessarily the same physical UTC window.
+ // Convert both signed instants independently, including an offset change.
+ let formatter:Intl.DateTimeFormat;
+ try{
+  formatter=new Intl.DateTimeFormat("en-CA",{timeZone:p.airportIanaTimezone,calendar:"iso8601",numberingSystem:"latn",
+   year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+ }catch{return fail("POST_SOURCE_LOCAL_UTC_DRIFT");}
+ const localMinute=(instant:number)=>{
+  const parts=formatter.formatToParts(instant),part=(type:Intl.DateTimeFormatPartTypes)=>parts.find(x=>x.type===type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+ };
+ if(localMinute(from)!==p.fromLocal||localMinute(to)!==p.toLocal)fail("POST_SOURCE_LOCAL_UTC_DRIFT");
  return {chargeDateUtc:p.postDispatchEarliestUtc.slice(0,10),from,to,start,end};
 }
 export function verifyP5FuturePostReviewedFrame(p:P5ReviewedFuturePostOneGet){
