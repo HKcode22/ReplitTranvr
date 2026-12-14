@@ -102,10 +102,15 @@ export async function hydrateP5PrivateLaterPreFromPg16ReadOnly(
     !Number.isSafeInteger(pins.expectedRunDayIndex)||
     pins.expectedRunDayIndex<1||pins.expectedRunDayIndex>31)
   fail("NO_EXTERNAL_SHA_ROLE_OR_PRIVATE_ONLY_ADMISSION");
- let started=false;
+ let beginAttempted=false,rollbackAttempted=false;
+ const rollback=async()=>{
+  rollbackAttempted=true;
+  try{await client.query("ROLLBACK");}catch{fail("READONLY_ROLLBACK_UNACKNOWLEDGED");}
+ };
  try{
+  beginAttempted=true;
   await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  started=true;
+  await client.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
   // Authenticating the login and pg16 effective role in the SAME
   // read-only transaction prevents a generic app/owner connection being
   // used to bypass the exact dedicated private reader privileges.
@@ -129,7 +134,7 @@ export async function hydrateP5PrivateLaterPreFromPg16ReadOnly(
   );
   const actor=rb.rows[0];
   if(rb.rowCount!==1||!actor||
-     actor.db!=="neondb"||Number(actor.server_version)<160000||
+     actor.db!=="neondb"||!Number.isInteger(Number(actor.server_version))||Number(actor.server_version)<160000||Number(actor.server_version)>=170000||
      actor.ro!=="on"||actor.actor!==NOLOGIN||
      actor.session_login!==pins.expectedPrivateSessionLogin||
      actor.login_enabled!==true||
@@ -142,14 +147,14 @@ export async function hydrateP5PrivateLaterPreFromPg16ReadOnly(
   const d=actor.db_now instanceof Date?
     actor.db_now:new Date(String(actor.db_now));
   if(!Number.isFinite(d.getTime()))fail("INVALID_AUTHENTIC_DB_CLOCK");
-  const now=d.toISOString();
+  let earliestExpiry=Infinity;
   // Registry loaded first by exactly pinned path. It cannot supply a
   // second unreviewed path to query unless it is in the signed registry.
   const registryResult=await client.query(
    "SELECT logical_path,run_day_index,shard_index,kind,"+
     "content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,"+
     "external_review_sha256,retention_not_after_utc,payload_bytes "+
-    "FROM "+TABLE+" WHERE logical_path=$1",
+    "FROM "+TABLE+" WHERE logical_path=$1 AND retention_not_after_utc>statement_timestamp()",
    [pins.registryFilePath]
   );
   if(registryResult.rowCount!==1)
@@ -186,16 +191,18 @@ export async function hydrateP5PrivateLaterPreFromPg16ReadOnly(
    "SELECT logical_path,run_day_index,shard_index,kind,"+
     "content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,"+
     "external_review_sha256,retention_not_after_utc,payload_bytes "+
-    "FROM "+TABLE+" WHERE logical_path=ANY($1::text[])",
+    "FROM "+TABLE+" WHERE logical_path=ANY($1::text[]) AND retention_not_after_utc>statement_timestamp()",
    [paths]
   );
   if(all.rowCount!==paths.length||all.rows.length!==paths.length)
    fail("PRIVATE_SOURCE_OR_PACKET_MISSING_NO_IMPLICIT_BACKFILL");
   const index=new Map<string,Buffer>();
+  const byPath=new Map(registry.entries.map(e=>[e.filePath,e]));
   const expiry=(value:unknown)=>{
    const t=value instanceof Date?value:new Date(String(value));
    if(!Number.isFinite(t.getTime())||t.getTime()<=d.getTime())
     fail("LAWFUL_PROVIDER_RETENTION_EXPIRED_HOLD");
+   earliestExpiry=Math.min(earliestExpiry,t.getTime());
   };
   const inspect=(e:Record<string,unknown>,expectKind:string,
    expectedSha:string,expectedReviewerSha:string,
@@ -227,7 +234,7 @@ export async function hydrateP5PrivateLaterPreFromPg16ReadOnly(
    const logicalPath:string=row.logical_path;
    const isSource=logicalPath===pins.expectedSourceRegistryPath;
    const e=isSource?undefined:
-     registry.entries.find(x=>x.filePath===logicalPath);
+     byPath.get(logicalPath);
    if(!isSource&&!e)
     fail("PRIVATE_FLIGHT_NOT_IN_EXTERNALLY_PINNED_DAY_REGISTRY");
    const bytes=inspect(
@@ -252,8 +259,19 @@ export async function hydrateP5PrivateLaterPreFromPg16ReadOnly(
     return bytes!;
    }
   );
+  // Use the actual end-of-read clock for eligibility, not the older role
+  // observation. No packet bytes can escape this reader if ANY member of
+  // the exact authenticated roster crossed its original retention bound.
+  const complete=await client.query("SELECT clock_timestamp() AS db_now");
+  const raw=complete.rows[0]?.db_now;
+  const completed=raw instanceof Date?raw.getTime():typeof raw==="string"?Date.parse(raw):NaN;
+  if(complete.rowCount!==1||complete.rows.length!==1||
+     !Number.isFinite(completed)||completed<d.getTime())
+   fail("INVALID_AUTHENTIC_DB_CLOCK");
+  if(completed>=earliestExpiry)fail("LAWFUL_PROVIDER_RETENTION_EXPIRED_HOLD");
+  const now=new Date(completed).toISOString();
   const due=selectP5LaterPreDueRegistryEntries(verified,now);
-  await client.query("ROLLBACK");started=false;
+  await rollback();
   return{
    schema:"v39.phase5.phase6-pg16-private-later-hydration.v1",
    verified,due,observedDbClockUtc:now,
@@ -283,6 +301,6 @@ export async function hydrateP5PrivateLaterPreFromPg16ReadOnly(
    throw e;
   return fail("PRIVATE_SQL_READ_UNKNOWN_OR_WITHOUT_COMMIT_PROOF");
  }finally{
-  if(started)await client.query("ROLLBACK").catch(()=>{});
+  if(beginAttempted&&!rollbackAttempted)await rollback();
  }
 }
