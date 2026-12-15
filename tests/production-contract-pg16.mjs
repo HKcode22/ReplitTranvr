@@ -161,7 +161,7 @@ try{
  // before later PRE/PG16 integration work can reach the historical UTC
  // 23:50 dispatch blackout. Keep the actual database clock and one-use
  // signed 60-second window; never permit an elapsed request.
- const noStart=start+120000,noEnd=noStart+60000;
+ const noStart=start+90000,noEnd=noStart+60000;
  const local4=ms=>iso(ms+4*3600000).slice(0,16);
  // SOURCE uses a different signed slot and the SAME existing reviewed
  // service geometry. A later horizon keeps its original cutoff in future.
