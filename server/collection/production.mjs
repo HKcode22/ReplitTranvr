@@ -1201,7 +1201,7 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
     else result.unverified++;
    }
    if(signal.aborted)result.status="COLLECTION_STOPPED";
-   else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&(result.unverified||result.rejected))result.status="POST_RECOVERY_PARTIAL_READBACK_NO_REPLAY";
+   else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&(result.unverified||result.rejected))result.status="POST_RECOVERY_PARTIAL_READBACK"; // read-only hold; per-route outcomes retain NO_REPLAY, never stop the whole scanner
    else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&!rows.length)result.status="NO_DUE_WORK";
    return result;
   }finally{running=false}

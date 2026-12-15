@@ -10,6 +10,8 @@ import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
+import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
+import {runLaneLoop} from "../server/collection/worker.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
 import {createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
@@ -394,6 +396,17 @@ try{
  const wrongInput={...postInput,wire:{review:wrongReview,signatureBase64:sign(null,detachedPostReviewPreimage(wrongReview),postKeys.privateKey).toString("base64")}};
  const wrongTrust={...postTrust,pins:{...postTrust.pins,expectedIndependentEligibilityReviewSha256:wrongReview.independentEligibilityReviewSha256}};
  assert.equal((await reconcileProductionDetachedPostCapture({input:wrongInput,trust:wrongTrust,sourcePool})).status,"DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY");
+ // A missing/foreign readback is local. The same real supervisor must
+ // continue scanning and recover an independently valid subsequent route.
+ const recoveryControl=new AbortController(),recoveryReports=[];let recoveryScans=0;
+ const continued=createProductionDetachedPostRecoveryLane({sourcePool,signal:recoveryControl.signal,intervalMs:100,limit:8,assertCommissioned:async()=>true,readReviewedRoutes:async()=>++recoveryScans===1?[{input:wrongInput,trust:wrongTrust}]:[{input:postInput,trust:postTrust}]});
+ const continuedResult=await runLaneLoop({...continued,signal:recoveryControl.signal,wait:async()=>{},report:v=>{recoveryReports.push(v);if(recoveryReports.length===2)recoveryControl.abort()}});
+ assert.equal(continuedResult.status,"LANE_STOPPED");assert.equal(recoveryReports.length,2);
+ assert.equal(recoveryReports[0].status,"POST_RECOVERY_PARTIAL_READBACK");assert.equal(recoveryReports[0].unverified,1);
+ assert.equal(recoveryReports[0].outcomes.DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY,1);
+ assert.equal(recoveryReports[1].recoveredCaptures,1);assert.equal(postCalls,1);
+ assert.ok(recoveryReports.every(v=>v.providerCalls===0&&v.databaseWrites===0));
+ console.log("UV022_AUTHENTIC_READONLY_POST_RECOVERY_CONTINUES_AFTER_MISSING_PEER_PASS");
  await assert.rejects(reconcileProductionDetachedPostCapture({input:{...postInput,wire:{...postInput.wire,signatureBase64:Buffer.alloc(64).toString("base64")}},trust:postTrust,sourcePool}),/DETACHED_REVIEW_SIGNATURE/);
  assert.equal(postCalls,1);assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),1);
  console.log("UV022_AUTHENTIC_DETACHED_RESTART_AFTER_DISPATCH_CLOSED_EXACT_CONTEXT_NO_PROVIDER_PASS");
@@ -466,7 +479,13 @@ try{
  const mailboxTrust={...stable,expectedPublisherSessionLogin:privateReader.publisherLogin};
  const mailboxConfig={trust:mailboxTrust,policy:reviewed,policySha256:reviewSha256,authorityPublicKeyPem,authorityFingerprintSha256,proofReviewerPublicKeyPem:pem(fieldKeys),proofReviewerFingerprintSha256,forbiddenSignerFingerprints};
  const publisherConfig={...mailboxConfig,writerPool:privateReader.publisherPool,readerPool:privateReader.pool,signal:new AbortController().signal,assertCommissioned:async()=>true};
- const publish=createProductionPreReviewPublisher(publisherConfig);
+ // Bind the actual existing publisher using only its immutable archive
+ // writer and independent reader. No proof signing key, SOURCE or paid port.
+ const {trust:publisherTrust,...publisherArchive}=mailboxConfig;
+ const publisherGets=[],publisherRoles=[];
+ const publisherPorts={get:name=>{publisherGets.push(name);if(name==="DAY_READER")return privateReader.pool;if(name==="REVIEW_PUBLISHER")return privateReader.publisherPool;throw Error("forbidden fixture role")},commission:async names=>{publisherRoles.push([...names]);return true},expectedLogin:name=>name==="DAY_READER"?stable.expectedReaderSessionLogin:name==="REVIEW_PUBLISHER"?privateReader.publisherLogin:undefined};
+ const publish=bindProtectedPreReviewRole(publisherPorts,"publisher",{trust:publisherTrust,archive:publisherArchive,assertCommissioned:async()=>true},publisherConfig.signal);
+ assert.deepEqual(publisherGets,["DAY_READER","REVIEW_PUBLISHER"]);
  const readProof=createProductionPreProofReader({...mailboxConfig,pool:privateReader.pool});
  let proofBatchConnections=0;
  const proofBatchPool={connect:async()=>{proofBatchConnections++;return privateReader.pool.connect()}};
@@ -484,6 +503,8 @@ try{
  const publishedLane=await publish(laneInput);assert.equal(publishedLane.status,"PRE_REVIEW_COMMITTED_VERIFIED");assert.equal(publishedLane.insertAttempted,true);
  const priorLane=await publish(laneInput);assert.equal(priorLane.status,"PRE_REVIEW_ALREADY_VERIFIED");assert.equal(priorLane.insertAttempted,false);
  assert.deepEqual(await readExactSignedLaneReceipt(reviewPermit),laneWire);
+ assert.ok(publisherRoles.length>0&&publisherRoles.every(x=>JSON.stringify(x)===JSON.stringify(["DAY_READER","REVIEW_PUBLISHER"])));
+ console.log("UV022_AUTHENTIC_PROTECTED_PRE_PUBLISHER_ROLE_SEPARATION_PASS");
  await assert.rejects(()=>readExactSignedLaneReceipt({...reviewPermit,flightInstanceId:"foreign-permit"}),/PRE_LANE_ARCHIVE_MISSING/);
  const issuer=createProductionPreReviewer({sourcePool,sourceReadTrust,signal:new AbortController().signal,assertCommissioned:async()=>true,policy:reviewed,policySha256:reviewSha256,timingPolicyBytes,timingPolicySha256:hash(timingPolicyBytes),authorityPublicKeyPem,authorityFingerprintSha256,proofSigningKey:fieldKeys.privateKey,proofReviewerFingerprintSha256,forbiddenSignerFingerprints,readExactSignedLaneReceipt});
  console.log("UV022_AUTHENTIC_V0106_PRE_LANE_ARCHIVE_EXACT_READBACK_NO_PROVIDER_PASS");

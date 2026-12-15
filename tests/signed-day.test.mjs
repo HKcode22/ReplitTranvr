@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
+import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
 import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 const H=x=>x.repeat(64),hash=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString();
@@ -311,4 +312,26 @@ test("F026/F027 W064/W065 S008/S019: V0101 T24 registry uses retained SOURCE pro
  const tampered=stored();tampered[0].review_wire_bytes[20]^=1;
  const held=createProductionLaterPreLanes({...conf,readerPool:fixture({head:bothHead,packets:[...laterData.packets,...tampered]}).pool});
  await held.PREPARE.tick();const other=await held.PREPARE.tick();assert.equal(other.selection.selectedDomain,"LATER");assert.deepEqual(other.selection.heldDomains,["T24"]);assert.equal(opens,0);
+});
+
+test("C009/W064: protected proof actor binds only authenticated read roles and rejects publisher or paid capability",async()=>{
+ const s=laterFixture(),calendar=calendarFixture(),f=fixture(s),signal=new AbortController().signal;
+ const authority=generateKeyPairSync("ed25519"),proof=generateKeyPairSync("ed25519"),fp=k=>hash(k.export({type:"spki",format:"der"})),pub=k=>k.export({type:"spki",format:"pem"}).toString();
+ const policy=structuredClone(packetPolicyFixture);policy.dispositions=policy.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ policy.review={...policy.review,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,dispositionsSha256:researchDigest(policy.dispositions)};
+ const archive={policy,policySha256:researchDigest(policy.review),authorityPublicKeyPem:pub(authority.publicKey),authorityFingerprintSha256:fp(authority.publicKey),proofReviewerPublicKeyPem:pub(proof.publicKey),proofReviewerFingerprintSha256:fp(proof.publicKey),forbiddenSignerFingerprints:[sourceTrust.dayReviewerFingerprintSha256,sourceTrust.queryReviewerFingerprintSha256,hash("other later signer"),hash("other POST signer")]};
+ const timingPolicyBytes=Buffer.from(JSON.stringify({manifestSha256:trust.manifestSha256,effectiveMs:T-1000000,validUntilMs:T+3600000,reviewLeadSecondsByHorizon:{"T-24h":300,"T-6h":300,"T-90m":300}}));
+ const {proofReviewerPublicKeyPem,...publicReview}=archive;
+ const review={...publicReview,timingPolicyBytes,timingPolicySha256:hash(timingPolicyBytes),sourceReadTrust:{manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256},proofSigningKey:proof.privateKey};
+ const requested=[],commissions=[],sourcePool={connect:async()=>{throw Error("uncommissioned source")}};
+ const ports={get:n=>{requested.push(n);if(n==="DAY_READER")return f.pool;if(n==="SOURCE_READ")return sourcePool;throw Error("forbidden role")},commission:async names=>{commissions.push([...names]);return true},expectedLogin:n=>n==="DAY_READER"?sourceTrust.expectedReaderSessionLogin:undefined};
+ const input={trust:sourceTrust,archive,review,scope:s.scope,calendar,limit:96,assertCommissioned:async()=>false};
+ const tick=bindProtectedPreReviewRole(ports,"proof",input,signal);
+ assert.deepEqual(requested,["DAY_READER","SOURCE_READ"]);
+ assert.equal((await tick()).status,"PRE_REVIEW_HOLD");assert.equal(f.calls.length,0);
+ assert.deepEqual(commissions,[["DAY_READER","SOURCE_READ"]]);
+ assert.throws(()=>bindProtectedPreReviewRole(ports,"proof",{...input,credential:"no"},signal),/PRE_REVIEW_ROLE_CONFIG/);
+ assert.throws(()=>bindProtectedPreReviewRole(ports,"publisher",{trust:sourceTrust,archive:{...archive,proofSigningKey:proof.privateKey},assertCommissioned:async()=>true},signal),/PRE_REVIEW_ROLE_CONFIG/);
+ assert.throws(()=>bindProtectedPreReviewRole(ports,"proof",{...input,review:{...review,writerPool:sourcePool}},signal),/PRE_REVIEW_PROOF_CONFIG/);
+ assert.throws(()=>bindProtectedPreReviewRole(ports,"proof",{...input,trust:{...sourceTrust,expectedReaderSessionLogin:"foreign"}},signal),/PRE_REVIEW_ROLE_CONFIG/);
 });

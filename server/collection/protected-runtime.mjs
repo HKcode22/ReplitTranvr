@@ -4,6 +4,7 @@
 import {createHash} from "node:crypto";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
+import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher} from "./signed-day.mjs";
 import {createProductionRetentionTick,readProductionRetentionStatus} from "./production.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
@@ -61,6 +62,43 @@ function combined(ports,aliases,original){
  need(typeof original==="function","PROTECTED_AUTHORITY_REQUIRED");
  return async(...args)=>await ports.commission(aliases)===true&&await original(...args)===true;
 }
+// Keep the proof signer and immutable publisher in their existing distinct
+// protected role processes. Neither adapter receives paid/queue/witness
+// credentials. The proof process returns signed wires to the existing
+// private handoff; the publisher authenticates them again before INSERT.
+// No signer key can be part of the publisher configuration.
+const reviewArchiveFields=["policy","policySha256","authorityPublicKeyPem","authorityFingerprintSha256","proofReviewerPublicKeyPem","proofReviewerFingerprintSha256","forbiddenSignerFingerprints"];
+const proofConfigFields=["sourceReadTrust","policy","policySha256","timingPolicyBytes","timingPolicySha256","authorityPublicKeyPem","authorityFingerprintSha256","proofSigningKey","proofReviewerFingerprintSha256","forbiddenSignerFingerprints"];
+const only=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).every(k=>keys.includes(k));
+const reviewRoleAliases=Object.freeze({proof:Object.freeze(["DAY_READER","SOURCE_READ"]),publisher:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"])});
+export function bindProtectedPreReviewRole(ports,role,input,signal){
+ need(Object.hasOwn(reviewRoleAliases,role)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function"&&typeof ports.expectedLogin==="function","PRE_REVIEW_ROLE_SCOPE");
+ const common=["trust","archive","assertCommissioned"];
+ need(only(input,role==="proof"?[...common,"scope","calendar","t24ReviewerPublicKeyPem","review","limit"]:common)&&only(input.archive,reviewArchiveFields)&&input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&typeof input.trust?.expectedReaderSessionLogin==="string","PRE_REVIEW_ROLE_CONFIG");
+ const names=reviewRoleAliases[role],assertCommissioned=combined(ports,names,input.assertCommissioned);
+ if(role==="proof"){
+  need(only(input.review,proofConfigFields),"PRE_REVIEW_PROOF_CONFIG");
+  return createStoredProductionPreReviewSweep({readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_READ"),trust:input.trust,scope:input.scope,calendar:input.calendar,t24ReviewerPublicKeyPem:input.t24ReviewerPublicKeyPem,archive:input.archive,review:input.review,limit:input.limit,assertCommissioned,signal});
+ }
+ need(typeof input.trust.expectedPublisherSessionLogin==="string"&&input.trust.expectedPublisherSessionLogin===ports.expectedLogin("REVIEW_PUBLISHER"),"PRE_REVIEW_PUBLISHER_LOGIN");
+ return createProductionPreReviewPublisher({...input.archive,trust:input.trust,readerPool:ports.get("DAY_READER"),writerPool:ports.get("REVIEW_PUBLISHER"),assertCommissioned,signal});
+}
+// Existing protected caller owns process lifetime and private IPC. A
+// role-scoped environment projection means the other configured DSNs are
+// never handed to its pool adapter. Caller must close at role shutdown.
+export async function openRoleBoundPreReviewPort({plan,env,actualCodeSha,role,input,signal}){
+ need(validated.has(plan)&&plan.reviewedCodeSha===actualCodeSha&&Object.hasOwn(reviewRoleAliases,role)&&env&&typeof env==="object","PRE_REVIEW_ROLE_PLAN");
+ const projected={};
+ for(const name of reviewRoleAliases[role]){
+  const c=plan.roles[name];need(c,"PRE_REVIEW_ROLE_NOT_CONFIGURED");projected[c.databaseUrlEnv]=env[c.databaseUrlEnv];
+ }
+ const ports=createProtectedRuntimePorts({plan,env:projected,actualCodeSha});
+ try{
+  const run=bindProtectedPreReviewRole(ports,role,input,signal);
+  return Object.freeze({run,close:ports.close});
+ }catch(e){await ports.close();throw e}
+}
+
 // Bind existing independently authenticated scientific configs to actual
 // role-separated pools. Each lane is isolated on missing configuration;
 // no booleans replace the existing owner/admission callbacks.
