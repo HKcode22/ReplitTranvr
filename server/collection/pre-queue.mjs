@@ -217,13 +217,20 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     }
    }
    const digest=hash(JSON.stringify(witness?["v39.phase5.queued-t24-independent-stage17-v0081.v1",claim.taskId,claim.packetSha256,receipt.snapshotId,claim.owner,claim.generation,witness.postPreCommitDbObservedAtUtc,witness.observedAtUtc]:["phase5-cd-v0087-v0088-postcommit-procedural-v1",claim.taskId,claim.owner,claim.generation,receipt.snapshotId,claim.packetSha256,fragment.observedAtUtc,snapshot.observedAtUtc]));
+   // Scientific PRE and Packet B already have independent on-time readback.
+   // A later queue ACK refusal or lost COMMIT cannot erase that evidence
+   // or authorize a second preservation write. Report both states.
+   const finish=(status,queueAcknowledged)=>{
+    state.finished=true;
+    const result={status,scientificPreVerified:true,t24WitnessVerified:witness!==null,queueAcknowledged,labelQualified:false,providerCalls:0};
+    Object.defineProperty(result,"privateReceipt",{value:receipt,enumerable:false});
+    if(witness)Object.defineProperty(result,"privateWitness",{value:witness,enumerable:false});
+    return Object.freeze(result);
+   };
    let ack;
-   try{ack=await tx(false,async c=>one(await c.query("SELECT clean.phase5_cd_ack_verified_v39($1::bigint,$2,$3::bigint,$4::bigint,$5) AS ok",[claim.taskId,claim.owner,claim.generation,receipt.snapshotId,digest])).ok)}catch{return hold("PRE_QUEUE_ACK_UNKNOWN_NO_REPLAY")}
-   if(ack!==true)return hold("PRE_QUEUE_ACK_UNVERIFIED_NO_REPLAY");
-   state.finished=true;const result={status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,t24WitnessVerified:witness!==null,queueAcknowledged:true,labelQualified:false,providerCalls:0};
-   Object.defineProperty(result,"privateReceipt",{value:receipt,enumerable:false});
-   if(witness)Object.defineProperty(result,"privateWitness",{value:witness,enumerable:false});
-   return Object.freeze(result);
+   try{ack=await tx(false,async c=>one(await c.query("SELECT clean.phase5_cd_ack_verified_v39($1::bigint,$2,$3::bigint,$4::bigint,$5) AS ok",[claim.taskId,claim.owner,claim.generation,receipt.snapshotId,digest])).ok)}catch{return finish("PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNKNOWN_NO_REPLAY",false)}
+   if(ack!==true)return finish("PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNVERIFIED_NO_REPLAY",false);
+   return finish("PRE_FRAGMENT_VERIFIED",true);
    }finally{state.running=false;}
   }
  });
@@ -239,9 +246,9 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    let entries;try{entries=await readReviewedEntries({limit:96,signal})}catch{return hold("PRE_SELECTION_UNAVAILABLE")}
    const selected=await queue.claim(entries,{owner,allowedHorizons,limit,leaseSeconds});
    if(!selected.claimed)return {...selected,processed:0,verified:0,outcomes:{}};
-   let verified=0,processed=0,t24WitnessVerified=0;const outcomes={};
-   for(const claim of selected.privateClaims){if(signal.aborted)break;let r;try{r=await queue.preserve(claim)}catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}processed++;if(r.scientificPreVerified===true)verified++;if(r.t24WitnessVerified===true)t24WitnessVerified++;outcomes[r.status]=(outcomes[r.status]??0)+1}
-   return {status:"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,outcomes,providerCalls:0};
+   let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0;const outcomes={};
+   for(const claim of selected.privateClaims){if(signal.aborted)break;let r;try{r=await queue.preserve(claim)}catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}processed++;if(r.scientificPreVerified===true){verified++;if(r.queueAcknowledged!==true)verifiedWithoutQueueAck++}if(r.queueAcknowledged===true)queueAcknowledged++;if(r.t24WitnessVerified===true)t24WitnessVerified++;outcomes[r.status]=(outcomes[r.status]??0)+1}
+   return {status:"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,outcomes,providerCalls:0};
   }finally{active=false}
  };
 }

@@ -414,7 +414,15 @@ try{
   const pool=new pg.Pool({...config,user:login,password,max:2});pools.push(pool);
   return {connect:async()=>{const c=await pool.connect();try{await c.query("SET ROLE "+role);return c;}catch(e){c.release(true);throw e;}}};
  }
- const prePool=scopedPool(preRole,preLogin),fragmentReader=scopedPool(p7Role,p7Login);
+ const preBase=scopedPool(preRole,preLogin),fragmentReader=scopedPool(p7Role,p7Login);
+ let ackAttempts=0;
+ // Actual DB queue ACK commits; simulate loss of the response only.
+ const prePool={connect:async()=>{const c=await preBase.connect();let ackTx=false;return {release:x=>c.release(x),query:async(sql,args)=>{
+  const z=await c.query(sql,args);
+  if(sql.startsWith("SELECT clean.phase5_cd_ack_verified_v39(")){ackTx=true;ackAttempts++}
+  if(sql==="COMMIT"&&ackTx)throw Error("synthetic queue acknowledgement lost after commit");
+  return z;
+ }}}};
  const witnessRole="phase5_fids_t24_witness_prod_20261107",witnessLogin="phase5_p30_witness_login_20261107",witnessPool=await makeRole(witnessRole,witnessLogin);
  // Exact restricted witness grants only in this disposable test database.
  await q("GRANT SELECT ON clean.flight_snapshots,clean.phase5_fids_original_binding_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_allowed_query_v39,clean.fids_query_response,clean.flight_population TO "+witnessRole);
@@ -553,13 +561,13 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE task_id=$1::bigint AND state='CLAIMED'",[conditionalClaim.taskId]),1);
  const [outcome,concurrent]=await Promise.all([queue.preserve(nativeClaim),queue.preserve(nativeClaim)]);
  assert.equal(concurrent.status,"PRE_CLAIM_ALREADY_PROCESSING");
- assert.equal(outcome.status,"PRE_FRAGMENT_VERIFIED");assert.equal(outcome.scientificPreVerified,true);assert.equal(outcome.t24WitnessVerified,true);assert.equal(outcome.queueAcknowledged,true);
+ assert.equal(outcome.status,"PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNKNOWN_NO_REPLAY");assert.equal(outcome.scientificPreVerified,true);assert.equal(outcome.t24WitnessVerified,true);assert.equal(outcome.queueAcknowledged,false);assert.equal(ackAttempts,1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_t24_postcommit_witness_v39 WHERE snapshot_id=$1::bigint",[outcome.privateReceipt.snapshotId]),1);
  assert.equal(outcome.privateWitness.snapshotId,outcome.privateReceipt.snapshotId);
  console.log("UV022_AUTHENTIC_V0081_NATIVE_T24_SEPARATE_WITNESS_AND_READBACK_PASS");
- assert.equal((await queue.preserve(nativeClaim)).status,"HOLD_NO_REPLAY");
+ assert.equal((await queue.preserve(nativeClaim)).status,"HOLD_NO_REPLAY");assert.equal(ackAttempts,1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'"),1);
- console.log("UV022_AUTHENTIC_V0092_V0088_RESTRICTED_PRE_QUEUE_WRITER_READBACK_ACK_PASS");
+ console.log("UV022_AUTHENTIC_V0092_V0088_RESTRICTED_PRE_QUEUE_COMMITTED_ACK_LOSS_PRESERVES_SCIENCE_NO_REPLAY_PASS");
  assert.equal(hash(nativeOnly[0].bytes),nativeOnly[0].packetSha256);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE packet_sha256=$1 AND state='VERIFIED_ON_TIME'",[nativeOnly[0].packetSha256]),1);
  console.log("UV022_AUTHENTIC_V0106_DETACHED_PRE_PROOF_TO_ORIGINAL_TASK_AND_PACKET_B_PASS");

@@ -925,6 +925,9 @@ async function prepareDetachedPostCall(pool,p,valid){
  });
 }
 async function readDetachedPost(pool,p,scope,expected){
+ // A response may be persisted under actual rights even after review
+ // expiry, but the existing route review does not authorize later access.
+ scope={...scope,retention:Math.min(scope.retention,scope.valid)};
  return transaction(pool,{kind:"SOURCE"},true,async(c,now)=>{
   if(now>=Math.min(scope.retention,scope.rightsEnd))return null;
   const got=await c.query("SELECT population_query_id::text AS id,response_hash,raw_payload,available_at,fids_retrieval_utc,raw_persisted_at_utc,source_airport_icao,query_direction,provider_api_version,fids_protocol_version,openapi_sha256,from_local,to_local,airport_iana_timezone,service_window_start_utc,service_window_end_utc FROM clean.fids_query_response WHERE raw_expired_at_utc IS NULL AND raw_payload IS NOT NULL AND clock_timestamp()<raw_persisted_at_utc+interval '23 hours' AND clock_timestamp()<$2::timestamptz AND raw_payload->>'phase5PostReservationSha256'=$1 LIMIT 2",[p.token,new Date(Math.min(scope.retention,scope.rightsEnd)).toISOString()]);

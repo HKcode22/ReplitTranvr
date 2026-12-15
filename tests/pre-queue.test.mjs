@@ -62,3 +62,9 @@ test("F026/W065: T24 witness review is exact and cannot substitute a later or co
  assert.throws(()=>verifyT24WitnessReview(p,{...w,reviewedConditionalProtocolSha256:H("f")}),/T24_WITNESS_PROTOCOL/);
  assert.throws(()=>verifyT24WitnessReview({...p,horizon:"T-6h"},w),/T24_WITNESS_SCOPE/);
 });
+
+test("F048/W065: verified science, witness and queue acknowledgement are separate counters",async()=>{
+ const q={claim:async()=>({claimed:2,selected:2,privateClaims:[1,2]}),preserve:async n=>n===1?{status:"PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNKNOWN_NO_REPLAY",scientificPreVerified:true,t24WitnessVerified:true,queueAcknowledged:false}:{status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,t24WitnessVerified:false,queueAcknowledged:true}};
+ const tick=createProductionPreTick({queue:q,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
+ const result=await tick();assert.equal(result.verified,2);assert.equal(result.t24WitnessVerified,1);assert.equal(result.queueAcknowledged,1);assert.equal(result.verifiedWithoutQueueAck,1);
+});
