@@ -6,9 +6,10 @@ import {createHash} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
+import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -32,6 +33,25 @@ async function makeRole(role,login=role){
  const pool=new pg.Pool({...config,user:login,password,max:2});pools.push(pool);
  return {connect:async()=>{const c=await pool.connect();try{if(login!==role)await c.query("SET ROLE "+role);return c;}catch(e){c.release(true);throw e;}}};
 }
+
+// Exact historical enrollment migrations in the same disposable database.
+// The installer is a separate synthetic non-superuser schema owner;
+// PREPARE receives function EXECUTE, never raw or task-table DML.
+async function installEnrollment(){
+ const dir=".uv022-contracts/migrations/staged";
+ const sql=v=>{const files=readdirSync(dir).filter(x=>x.startsWith(v+"__"));assert.equal(files.length,1);return readFileSync(dir+"/"+files[0],"utf8");};
+ for(const v of ["V0081","V0111","V0087","V0088"])await q(sql(v));
+ await q("CREATE ROLE phase5_fids_pre_writer_prod_20261107 NOLOGIN NOINHERIT");
+ await q("CREATE ROLE phase5_cd_ci_owner LOGIN PASSWORD '"+password+"' CREATEROLE NOINHERIT NOSUPERUSER NOCREATEDB NOBYPASSRLS");
+ await q("ALTER SCHEMA clean OWNER TO phase5_cd_ci_owner");
+ await q("ALTER TABLE clean.phase5_cd_pre_task_v39 OWNER TO phase5_cd_ci_owner");
+ await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_original_binding_v39,clean.fids_query_response,clean.flight_population,clean.flight_snapshots TO phase5_cd_ci_owner WITH GRANT OPTION");
+ await q("GRANT SELECT(snapshot_id,flight_instance_id,population_query_id,fids_response_hash,source_query_digest,rights_review_sha256,selected_t_native_utc,selected_t_version,t24_cutoff_utc,frame_hash,config_hash,post_pre_commit_db_observed_at_utc) ON clean.phase5_t24_postcommit_witness_v39 TO phase5_cd_ci_owner WITH GRANT OPTION");
+ await q("GRANT USAGE ON SEQUENCE clean.phase5_cd_pre_task_v39_task_id_seq TO phase5_cd_ci_owner WITH GRANT OPTION");
+ const owner=new pg.Client({...config,user:"phase5_cd_ci_owner",password});
+ await owner.connect();try{for(const v of ["V0091","V0100","V0112","V0114"])await owner.query(sql(v));}finally{await owner.end();}
+}
+
 function bind(p){
  p.frame={opportunityId:p.physicalRequestSha256,manifestSha256:p.manifestSha256,contractSha256:p.providerContractSha256,airportIcao:p.airportIcao,fromLocal:p.fromLocal,toLocal:p.toLocal,direction:"Departure",filters:{withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:Date.parse(p.dispatchStartUtc),dispatchEndMs:Date.parse(p.dispatchEndUtc),timeoutMs:5000,maxBodyBytes:100000,maxRows:100};
  p.frameSha256=hash(JSON.stringify(p.frame));const bytes=Buffer.from(JSON.stringify(p));return loadProductionBinding(bytes,hash(bytes));
@@ -39,7 +59,8 @@ function bind(p){
 try{
  const identity=await row("SELECT current_database() db,current_setting('server_version_num')::int ver");
  assert.equal(identity.db,"neondb");assert.equal(Math.floor(identity.ver/10000),16);
- const sourcePool=await makeRole(roleSource,loginSource),postPool=await makeRole(rolePost,loginPost),writer=await makeRole(writerRole),reader=await makeRole(readerRole);
+ const sourcePool=await makeRole(roleSource,loginSource),postPool=await makeRole(rolePost,loginPost),writer=await makeRole(writerRole),reader=await makeRole(readerRole),prepare=await makeRole("phase5_fids_prepare_prod_20261107","phase5_p30_prepare_login_20261107");
+ await installEnrollment();
  await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39 TO "+roleSource);
  await q("GRANT SELECT,INSERT ON clean.fids_query_response,clean.flight_population,clean.phase5_fids_original_binding_v39 TO "+roleSource);
  await q("GRANT USAGE ON SEQUENCE clean.flight_population_id_seq TO "+roleSource);
@@ -115,6 +136,25 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.flight_population WHERE canonical_flight_instance_id LIKE 'leg:g5a:%'"),1);
  assert.equal(await n("SELECT count(*) FROM clean.flight_population WHERE codeshare_resolution_status='phase5_duplicate_provider_record_ambiguous'"),2);
  assert.equal((await collectOriginalOnce(query,a)).status,"HOLD_NO_REPLAY");assert.equal(requests,1);
+
+// Actual installed V0091/V0100/V0112/V0114 functions, exact owner catalog
+ // body digests, two independent source-bound members (native/conditional).
+ // All packets and trust are explicit synthetic fixture values only.
+ const candidates=(await q("SELECT canonical_flight_instance_id AS flight,dep_scheduled_utc AS t FROM clean.flight_population WHERE canonical_flight_instance_id IS NOT NULL ORDER BY canonical_flight_instance_id")).rows;
+ assert.equal(candidates.length,2);
+ const trust={manifestSha256:manifest,rightsSha256:rights,approvedCodeSha:"9".repeat(40),conditionalPreScope:{protocolSha256:H("0")}};
+ const entries=candidates.map(c=>{
+  const conditional=c.flight.startsWith("leg:g5a:");
+  const packet={schema:conditional?"v39.phase5.github-conditional-t24-pre-witness-reviewed.v1":"v39.phase5.github-native-t24-pre-witness-reviewed.v1",reviewedCodeSha:trust.approvedCodeSha,...(conditional?{reviewedConditionalProtocolSha256:H("0")}:{ }),witnessReview:{syntheticFixtureOnly:true},prePermit:{manifestSha256:manifest,queryDigestSha256:query,flightInstanceId:c.flight,horizon:"T-24h",selectedTNativeUtc:c.t.toISOString(),expectedSourcePopulationQueryId:proof.originalId,expectedSourceResponseSha256:proof.responseHash,expectedReviewedSourceRightsSha256:rights,maxPopulationStalenessSeconds:86400,runDayIndex:1,independentlyReviewedNativeTEvidenceSha256:H("a"),identityEvidenceTier:conditional?"CONDITIONAL_QUERY_FILTERED_SERVICE":"PROVIDER_NATIVE_OPERATING_LEG",...(conditional?{reviewedProtocolAmendmentSha256:H("0")}:{})}};
+  const bytes=Buffer.from(JSON.stringify(packet));return {bytes,packetSha256:hash(bytes)};
+ });
+ const fixtureDigests=new Set(entries.map(e=>e.packetSha256));
+ const enrollment=()=>executeProductionEnrollmentBatch({pool:prepare,entries,scope:trust,limit:2,assertCommissioned:async()=>true,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256)});
+ const enrolled=await enrollment();assert.equal(enrolled.newlyRegistered,2);assert.equal(enrolled.scientificPreVerified,false);
+ const reconciled=await enrollment();assert.equal(reconciled.alreadyRegistered,2);assert.equal(reconciled.newlyRegistered,0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39"),2);
+ assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),0);
+
  assert.equal((await port(source,sourcePool).reserveOriginalOnce(query)).status,"HOLD_NO_REPLAY");
  const b=port(post,postPool),pc=await b.reserveOriginalOnce(pp.physicalRequestSha256);
  assert.equal(pc.status,"RESERVED_COMMITTED");assert.equal((await b.claimDispatchOnce(pc)).status,"DISPATCH_COMMITTED");

@@ -376,3 +376,117 @@ export function createProductionSourcePort({binding:p,pool,credential,assertComm
   }
  });
 }
+
+// Existing V0091/V0100/V0114 PREPARE contract. Exact installed body pins
+// verified against V0114's historical predecessor pins and the owner's
+// 2026-12-14 read-only production catalog. No new queue or role.
+const prepareRole="phase5_fids_prepare_prod_20261107",prepareLogin="phase5_p30_prepare_login_20261107";
+const registrationOwner="phase5_cd_source_registration_owner_v39";
+const registrationSig="text,text,text,text,timestamptz,text,text,text,text,integer";
+export const enrollmentFunctionPins=Object.freeze({
+ ["clean.phase5_cd_register_source_flight_v39("+registrationSig+")"]:"70ad33929da9a97d30a4f88fa0283328c15bd03160bc560ffd3c4937f3de5cd7",
+ ["clean.phase5_cd_ensure_exact_source_flight_v39("+registrationSig+")"]:"6779aba6f887a9137b6e0f1dce048048f98c1454b7f3badf4e1331b94a5e3057",
+ ["clean.phase5_cd_register_source_flight_v39("+registrationSig+",jsonb)"]:"c8482af9b8b6203ac164f91bbf3a8ca4204204544415c3d8aa01d126a0be905c",
+ ["clean.phase5_cd_ensure_exact_source_flight_v39("+registrationSig+",jsonb)"]:"feabd721857bed95a51960ebe4ac1ce058d0e1cd999f8f0e55cb8695242d68f4"
+});
+const enrollmentSchemas={
+ "v39.phase5.github-native-t24-pre-witness-reviewed.v1":{conditional:false,t24:true,standalone:false},
+ "v39.phase5.github-witnessed-later-pre-reviewed.v1":{conditional:false,t24:false,standalone:false},
+ "v39.phase5.github-standalone-later-pre-asof-reviewed.v2":{conditional:false,t24:false,standalone:true},
+ "v39.phase5.github-conditional-t24-pre-witness-reviewed.v1":{conditional:true,t24:true,standalone:false},
+ "v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1":{conditional:true,t24:false,standalone:false},
+ "v39.phase5.github-conditional-standalone-later-pre-asof-reviewed.v1":{conditional:true,t24:false,standalone:true}
+};
+const horizonOffset={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
+const receiptKeys=["schema","snapshotId","flightInstanceId","selectedTNativeUtc","frozenT24CutoffUtc","expectedSelectedTVersion","t24OriginalFidsSha256","t24SourceQueryDigestSha256","t24FrameSha256","t24ConfigSha256","witnessDbObservedAtUtc","stage17PostCommitReadbackAtUtc"];
+// Parse the exact EXISTING reviewed queue packet bytes, not a new packet
+// schema. A SHA is an identity, not authorization. authenticatePacket
+// must verify the existing independent signed day/registry/permit scope
+// (including the existing scientific proof), before any PREPARE access.
+export async function readProductionEnrollmentPacket(entry,scope,authenticatePacket){
+ if(!entry||!Buffer.isBuffer(entry.bytes)||!sha(entry.packetSha256)||digest(entry.bytes)!==entry.packetSha256||!scope||!sha(scope.manifestSha256)||!sha(scope.rightsSha256)||!(/^[a-f0-9]{40}$/.test(scope.approvedCodeSha??""))||typeof authenticatePacket!=="function")fail("ENROLLMENT_PACKET_PIN");
+ const bytes=Buffer.from(entry.bytes),pin=entry.packetSha256;
+ if(await authenticatePacket({bytes:Buffer.from(bytes),packetSha256:pin,scope:structuredClone(scope)})!==true)fail("ENROLLMENT_REVIEW_AUTHENTICATION");
+ const packet=JSON.parse(bytes.toString("utf8")),mode=enrollmentSchemas[packet?.schema],v=packet?.prePermit;
+ if(!mode||!v||packet.reviewedCodeSha!==scope.approvedCodeSha||v.manifestSha256!==scope.manifestSha256||v.expectedReviewedSourceRightsSha256!==scope.rightsSha256||![v.queryDigestSha256,v.expectedSourceResponseSha256,v.independentlyReviewedNativeTEvidenceSha256].every(sha)||!/^[-a-f0-9]{36}$/.test(v.expectedSourcePopulationQueryId??"")||!/^[-A-Za-z0-9_.:|]{5,200}$/.test(v.flightInstanceId??"")||!Object.hasOwn(horizonOffset,v.horizon)||!Number.isSafeInteger(v.maxPopulationStalenessSeconds)||v.maxPopulationStalenessSeconds<1||v.maxPopulationStalenessSeconds>86400||!Number.isSafeInteger(v.runDayIndex)||v.runDayIndex<1||v.runDayIndex>31)fail("ENROLLMENT_PACKET_SCOPE");
+ const t=utc(v.selectedTNativeUtc),cutoff=t-horizonOffset[v.horizon],conditional=v.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE";
+ if(mode.conditional!==conditional||mode.t24!==(v.horizon==="T-24h")||!conditional&&v.identityEvidenceTier!==undefined&&v.identityEvidenceTier!=="PROVIDER_NATIVE_OPERATING_LEG")fail("ENROLLMENT_IDENTITY_HORIZON");
+ if(conditional&&(!sha(scope.conditionalPreScope?.protocolSha256)||v.reviewedProtocolAmendmentSha256!==scope.conditionalPreScope.protocolSha256||packet.reviewedConditionalProtocolSha256!==scope.conditionalPreScope.protocolSha256||!/^leg:g5a:[a-f0-9]{64}$/.test(v.flightInstanceId)))fail("ENROLLMENT_CONDITIONAL_SCOPE");
+ if(!conditional&&v.flightInstanceId.startsWith("leg:g5a:"))fail("ENROLLMENT_NATIVE_SCOPE");
+ const w=v.reviewedT24WitnessReceipt,standalone=v.reviewedStandaloneLaterNoT24;
+ if(mode.t24){
+  if(!packet.witnessReview||standalone||w)fail("ENROLLMENT_T24_SCOPE");
+ }else if(mode.standalone){
+  if(w||!standalone||standalone.schema!=="v39.phase5.standalone-later-asof-no-t24.v1"||standalone.reviewedOriginalResponseSha256!==v.expectedSourceResponseSha256||standalone.reviewedNativeTSemanticsSha256!==v.independentlyReviewedNativeTEvidenceSha256||standalone.missingT24Class!=="HONEST_T24_UNOBSERVED_NOT_BACKFILLED"||standalone.independentLaterAsOfAndMissingnessReviewAttested!==true)fail("ENROLLMENT_STANDALONE_SCOPE");
+  let approved=scope.independentlyApprovedStandaloneProtocolSha256;
+  const a=scope.conditionalPreScope?.standaloneApproval;
+  if(conditional&&a!==undefined){
+   if(!a||!sha(a.protocolSha256)||a.protocolSha256===scope.conditionalPreScope.protocolSha256||!Number.isSafeInteger(a.firstRunDayIndex)||a.firstRunDayIndex<1||v.runDayIndex<a.firstRunDayIndex||cutoff<utc(a.effectiveUtc)||cutoff>=utc(a.validUntilUtc))fail("ENROLLMENT_STANDALONE_WINDOW");
+   approved=a.protocolSha256;
+  }
+  if(!sha(approved)||standalone.reviewedProtocolSha256!==approved)fail("ENROLLMENT_STANDALONE_APPROVAL");
+ }else{
+  if(standalone||!w||w.schema!=="v39.phase5.stage24.externally-reviewed-stage17-receipt.v1"||w.flightInstanceId!==v.flightInstanceId||w.selectedTNativeUtc!==v.selectedTNativeUtc||utc(w.frozenT24CutoffUtc)!==t-86400000||!receiptKeys.every(k=>typeof w[k]==="string"&&w[k].length>0)||digest(receiptKeys.map(k=>w[k]).join("|"))!==w.receiptSha256||utc(w.stage17PostCommitReadbackAtUtc)>=utc(w.frozenT24CutoffUtc))fail("ENROLLMENT_WITNESS_SCOPE");
+ }
+ const args=[v.manifestSha256,v.queryDigestSha256,v.flightInstanceId,v.horizon,v.selectedTNativeUtc,pin,v.expectedSourcePopulationQueryId,v.expectedSourceResponseSha256,v.expectedReviewedSourceRightsSha256,v.maxPopulationStalenessSeconds];
+ if(conditional&&!mode.t24&&!mode.standalone)args.push(JSON.stringify(w));
+ return Object.freeze({key:v.flightInstanceId+"|"+v.horizon,packetSha256:pin,cutoff,args:Object.freeze(args)});
+}
+async function verifyPrepareSession(c){
+ const a=one(await c.query("SELECT current_database() db,current_user role,session_user login,current_setting('server_version_num')::int ver,current_setting('transaction_read_only') ro,pg_is_in_recovery() replica,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolinherit,r.rolreplication FROM pg_roles r WHERE r.rolname=session_user"));
+ if(a.db!=="neondb"||a.role!==prepareRole||a.login!==prepareLogin||a.ver<160000||a.ver>=170000||a.ro!=="off"||a.replica!==false||[a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolinherit,a.rolreplication].some(x=>x!==false))fail("ENROLLMENT_RESTRICTED_SESSION");
+ const pins=Object.entries(enrollmentFunctionPins);
+ const z=await c.query("SELECT x.sig,encode(sha256(convert_to(p.prosrc,'UTF8')),'hex') AS body_sha256,p.prosecdef,p.proconfig,pg_get_userbyid(p.proowner) AS owner,has_function_privilege(current_user,p.oid,'EXECUTE') AS allowed,has_function_privilege($2,p.oid,'EXECUTE') AS source_allowed,EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') AS public_allowed FROM unnest($1::text[]) AS x(sig) JOIN pg_proc p ON p.oid=to_regprocedure(x.sig)",[pins.map(x=>x[0]),group.SOURCE]);
+ if(z.rowCount!==pins.length||pins.some(([sig,hash])=>{const r=z.rows.find(x=>x.sig===sig);return !r||r.body_sha256!==hash||r.prosecdef!==true||r.owner!==registrationOwner||r.allowed!==true||r.source_allowed!==false||r.public_allowed!==false||!Array.isArray(r.proconfig)||r.proconfig.length!==1||r.proconfig[0].replace(/ /g,"")!=="search_path=pg_catalog,pg_temp"}))fail("ENROLLMENT_FUNCTION_CONTRACT");
+ const grants=one(await c.query("SELECT has_table_privilege(current_user,'clean.phase5_cd_pre_task_v39','INSERT') AS task_insert,has_table_privilege(current_user,'clean.phase5_cd_pre_task_v39','UPDATE') AS task_update,has_any_column_privilege(current_user,'clean.fids_query_response','SELECT') AS raw_read,has_any_column_privilege(current_user,'clean.flight_population','SELECT') AS member_read"));
+ if(Object.values(grants).some(x=>x!==false))fail("ENROLLMENT_EXCESSIVE_PRIVILEGES");
+}
+// Fresh authenticated packets, same existing PREPARE worker, one DB
+// session, one V0100 ENSURE autocommit per member. A witnessed conditional
+// later packet alone uses V0114's 11-arg overload. Known member-local
+// rejections don't block peers. No paid flags, raw reads, or task DML.
+// Unknown acknowledgement stops this checkout; only the identical
+// authenticated packet can be reconciled by ENSURE on a later wake.
+export async function executeProductionEnrollmentBatch({pool,entries,scope,authenticatePacket,assertCommissioned,limit}){
+ if(!Array.isArray(entries)||!Number.isSafeInteger(limit)||limit<1||entries.length>limit||typeof assertCommissioned!=="function"||typeof pool?.connect!=="function")fail("ENROLLMENT_BATCH_SCOPE");
+ const trust=structuredClone(scope),byKey=new Map(),conflicts=new Set();
+ let rejected=0,duplicate=0,newlyRegistered=0,alreadyRegistered=0,expired=0,memberHeld=0,processed=0,uncertain=0;
+ for(const e of entries){
+  let x;try{x=await readProductionEnrollmentPacket(e,trust,authenticatePacket)}catch{rejected++;continue;}
+  const prior=byKey.get(x.key);
+  if(prior){if(prior.packetSha256!==x.packetSha256)conflicts.add(x.key);else duplicate++;continue;}
+  byKey.set(x.key,x);
+ }
+ const work=[...byKey.values()].filter(x=>!conflicts.has(x.key)).sort((a,b)=>a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
+ const summary=status=>({status,selected:entries.length,processed,newlyRegistered,alreadyRegistered,expired,memberHeld,rejected,duplicate,conflictingMembers:conflicts.size,uncertain,deferred:work.length-processed,scientificPreVerified:false,providerCalls:0});
+ if(!work.length)return summary("ENROLLMENT_TICK_COMPLETE");
+ if(await assertCommissioned(trust,pool)!==true)return summary("ENROLLMENT_COMMISSIONING_REQUIRED");
+ const c=await pool.connect();let last=null;
+ try{
+  await verifyPrepareSession(c);
+  for(const x of work){
+   processed++;
+   if(last!==null&&last+2000>=x.cutoff){expired++;continue;}
+   const n=x.args.length,params="$1,$2,$3,$4,$5::timestamptz,$6,$7,$8,$9,$10"+(n===11?",$11::jsonb":"");
+   const prev="$"+(n+1)+"::timestamptz",deadline="$"+(n+2)+"::timestamptz";
+   const sql="WITH enrollment_clock AS MATERIALIZED (SELECT clock_timestamp() AS now) SELECT now,CASE WHEN ("+prev+" IS NULL OR now >= "+prev+") AND now < "+deadline+" - interval '2 seconds' THEN (SELECT jsonb_agg(jsonb_build_object('task_id',r.task_id::text,'newly_registered',r.newly_registered)) FROM clean.phase5_cd_ensure_exact_source_flight_v39("+params+") r) ELSE NULL END AS registration FROM enrollment_clock";
+   let row;
+   try{row=one(await c.query(sql,[...x.args,last===null?null:new Date(last).toISOString(),new Date(x.cutoff).toISOString()]));}
+   catch(e){
+    // PostgreSQL's acknowledged raised exception rolls back this single
+    // autocommit statement. Keep only exact known member-local refusals.
+    if(e?.code==="P0001"&&["P5_CD_V0091_RETROSPECTIVE_CUTOFF","P5_CD_V0091_REAL_SOURCE_OR_FRAME_TIME_NOT_QUALIFIED","P5_CD_V0091_SOURCE_MEMBER_MISSING_OR_DUPLICATED","P5_CD_V0091_SOURCE_MEMBER_NOT_NATIVE_OPERATING_LEG","P6_V0100_EXISTING_TASK_IDENTITY_OR_PACKET_CONFLICT","P5_CD_QUEUE_NO_RETROSPECTIVE_OR_EXPIRED_SOURCE","P5_CD_QUEUE_EXISTING_PRE_IDENTITY_REFUSED"].includes(e.message)){
+     if(e.message==="P5_CD_V0091_RETROSPECTIVE_CUTOFF")expired++;else memberHeld++;continue;
+    }
+    uncertain++;break;
+   }
+   const now=dbMs(row.now);
+   if(last!==null&&now<last){uncertain++;break;}last=now;
+   if(now+2000>=x.cutoff){if(row.registration!==null){uncertain++;break;}expired++;continue;}
+   const v=row.registration?.[0];
+   if(!Array.isArray(row.registration)||row.registration.length!==1||!v||typeof v.task_id!=="string"||!(/^[1-9][0-9]{0,18}$/.test(v.task_id))||typeof v.newly_registered!=="boolean"){uncertain++;break;}
+   if(v.newly_registered)newlyRegistered++;else alreadyRegistered++;
+  }
+  return summary(uncertain?"ENROLLMENT_ACK_UNKNOWN_EXACT_RECONCILIATION_REQUIRED":"ENROLLMENT_TICK_COMPLETE");
+ }finally{c.release(true);}
+}
