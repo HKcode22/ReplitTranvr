@@ -507,6 +507,25 @@ try{
  const prospectiveTiming={manifestSha256:manifest,protocolSha256:hash("fixture prospective protocol"),policySha256:hash("fixture prospective timing"),reviewSha256:hash("fixture independent timing review"),reviewerFingerprintSha256:hash("fixture timing reviewer")};
  await q("INSERT INTO clean.phase5_cd_pre_timing_profile_v39(manifest_sha256,protocol_sha256,policy_sha256,review_sha256,reviewer_fingerprint_sha256,t24_early_window_seconds,t6_early_window_seconds,t90_early_window_seconds,commit_margin_ms) VALUES($1,$2,$3,$4,$5,900,900,300,2000)",Object.values(prospectiveTiming));
  const sourceReadTrust={manifestSha256:manifest,rightsSha256:rights,providerContractSha256:provider,conditionalProtocolSha256:H("0"),limits:signedInput.scope.limits};
+ {
+ const selectedRoles=[],candidatePort=bindProtectedPreReviewRole({get:name=>{selectedRoles.push(name);assert.equal(name,"SOURCE_READ");return sourcePool},commission:async names=>{assert.deepEqual(names,["SOURCE_READ"]);return true},expectedLogin:()=>loginSource},"candidate",{sourceReadTrust:{...sourceReadTrust,releaseSha256:release},assertCommissioned:async()=>true},new AbortController().signal);
+ const reference={queryDigestSha256:query,githubRunId:run,runDayIndex:1,earlyDrawSha256:source.earlyDrawSha256};
+ const before=await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39");
+ const result=await candidatePort({reference,limit:1});
+ assert.equal(result.status,"PRE_PERMIT_CANDIDATES_PRIVATE_NO_GO");assert.equal(result.eligible,2);assert.equal(result.selected,1);assert.equal(result.hasMore,true);assert.equal(result.permitIssued,false);assert.equal(result.scientificPreVerified,false);
+ const page=await candidatePort({reference,limit:1,afterFlightInstanceId:result.privateNextCursor});
+ assert.equal(page.selected,1);assert.equal(page.hasMore,false);
+ const two=[...result.privateCandidates,...page.privateCandidates];
+ assert.deepEqual(two.map(x=>x.candidateIdentityTier).sort(),["CONDITIONAL_QUERY_FILTERED_SERVICE","PROVIDER_NATIVE_OPERATING_LEG"]);
+ assert.ok(two.every(x=>x.expectedSourceResponseSha256===proof.responseHash&&x.expectedSourcePopulationQueryId===proof.originalId&&x.sourceExpiresAtUtc===proof.sourceExpiresAtUtc&&!Object.hasOwn(x,"externalConditionalScheduleSourceAndUseReviewed")&&!Object.hasOwn(x,"independentlyReviewedOperatingLegEvidenceSha256")));
+ assert.equal(two.find(x=>x.candidateIdentityTier==="CONDITIONAL_QUERY_FILTERED_SERVICE").flightInstanceId,expectedConditionalId);
+ assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(result)),"privateCandidates"),false);
+ await assert.rejects(candidatePort({reference:{...reference,earlyDrawSha256:hash("foreign draw")},limit:1}),/PRE_CANDIDATE_SOURCE_SCOPE/);
+ assert.equal((await candidatePort({reference,limit:1,afterFlightInstanceId:page.privateCandidates[0].flightInstanceId})).selected,0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39"),before);
+ assert.equal(requests,1);assert.deepEqual(selectedRoles,["SOURCE_READ"]);
+ console.log("UV022_AUTHENTIC_PRE_CANDIDATE_PRIVATE_PAGED_NO_PERMIT_OR_PAID_AUTHORITY_PASS");
+ }
  // New process-equivalent PRE reader: only reviewed trust, current
  // authenticated permit and existing PostgreSQL original; no SOURCE
  // worker binding, signed-day reader, credential or provider callback.

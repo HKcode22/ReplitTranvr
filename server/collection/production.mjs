@@ -469,9 +469,55 @@ async function verifyCommittedSource(c,now,p,a,expected,pre){
    if(dbMs(reservation.committed_at_utc)>dbMs(a.fids_retrieval_utc))fail("PRE_SOURCE_RESERVATION_CLOCK");
    const at=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);
    if(at<now)fail("PRE_SOURCE_CLOCK_REGRESSION");
+   if(pre.candidateSelection)return selectPermitReviewCandidates(p,pre.candidateSelection,a,rebuilt.rows,at);
    return materialFromVerifiedOriginal(p,pre,a,rebuilt.rows,body,at);
   }
   return Object.freeze({status:"VERIFIED_COMMIT",opportunityId:p.frame.opportunityId,attemptId:p.token,requestSha256:p.frame.sha256,originalId:a.id,originalSha256:a.decoded_original_body_sha256,responseHash:a.response_hash,memberCount:a.normalized_members_count,availableAtUtc:a.available_at.toISOString(),sourceExpiresAtUtc:a.source_expires_at_utc.toISOString(),enrollmentPending:true});
+}
+// W064/W076: the independent reviewer can inspect exact committed SOURCE
+// candidates BEFORE a permit exists. This is a private factual projection,
+// not identity/rights/permit review or a new signer. Only an existing
+// independently scoped reviewer may consume it; no paid binding is created.
+export async function readProductionPrePermitCandidates({pool,sourceReadTrust,reference,limit,afterFlightInstanceId=null,assertCommissioned,signal}){
+ const trust=structuredClone(sourceReadTrust),ref=structuredClone(reference),lim=trust?.limits;
+ if(typeof pool?.connect!=="function"||typeof assertCommissioned!=="function"||typeof signal?.aborted!=="boolean"||!trust||![trust.manifestSha256,trust.rightsSha256,trust.providerContractSha256,trust.releaseSha256].every(sha)||!lim||!Number.isSafeInteger(lim.timeoutMs)||lim.timeoutMs<1||lim.timeoutMs>3600000||!Number.isSafeInteger(lim.maxBodyBytes)||lim.maxBodyBytes<1||lim.maxBodyBytes>4194304||!Number.isSafeInteger(lim.maxRows)||lim.maxRows<1||lim.maxRows>10000||!Number.isSafeInteger(lim.sourceAccessSeconds)||lim.sourceAccessSeconds<1||lim.sourceAccessSeconds>82800||(trust.conditionalProtocolSha256!==undefined&&!sha(trust.conditionalProtocolSha256))||!ref||Object.keys(ref).length!==4||!sha(ref.queryDigestSha256)||!runId(ref.githubRunId)||!Number.isInteger(ref.runDayIndex)||ref.runDayIndex<1||ref.runDayIndex>31||!sha(ref.earlyDrawSha256)||!Number.isSafeInteger(limit)||limit<1||limit>96||(afterFlightInstanceId!==null&&!/^leg:(?:p5v1|g5a):[a-zA-Z0-9:|._-]{5,196}$/.test(afterFlightInstanceId)))fail("PRE_CANDIDATE_SCOPE");
+ const rightsEnd=utc(lim.rightsNotAfterUtc);
+ const empty=status=>Object.freeze({status,selected:0,eligible:0,providerCalls:0,databaseWrites:0,permitIssued:false,scientificPreVerified:false});
+ if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return empty("PRE_CANDIDATE_HOLD");
+ const result=await transaction(pool,{kind:"SOURCE"},true,async(c,now)=>{
+  if(now>=rightsEnd)return empty("PRE_CANDIDATE_CUSTODY_EXPIRED");
+  const q=await c.query(sourceQuerySql,[ref.queryDigestSha256,trust.manifestSha256]);
+  if(q.rowCount===0)return empty("PRE_CANDIDATE_ORIGINAL_UNAVAILABLE");
+  const allowed=one(q);
+  if(allowed.query_digest!==ref.queryDigestSha256||allowed.manifest_sha256!==trust.manifestSha256||allowed.github_run_id!==ref.githubRunId||allowed.run_day_index!==ref.runDayIndex||allowed.early_draw_sha256!==ref.earlyDrawSha256||allowed.reviewed_release_sha256!==trust.releaseSha256||allowed.rights_review_sha256!==trust.rightsSha256||allowed.provider_contract_sha256!==trust.providerContractSha256||!Object.hasOwn(horizonOffset,allowed.horizon))fail("PRE_CANDIDATE_SOURCE_SCOPE");
+  if(allowed.state!=="ACTIVE"||allowed.last_reserved_attempt!==1)return empty("PRE_CANDIDATE_ORIGINAL_UNAVAILABLE");
+  // No member can remain prospective after the last possible cutoff.
+  if(now>=dbMs(allowed.service_window_end_utc)-horizonOffset[allowed.horizon])return empty("PRE_CANDIDATE_WINDOW_ELAPSED");
+  const token=digest([trust.manifestSha256,ref.queryDigestSha256,ref.githubRunId,"1"].join("|")),original=await c.query(originalReadSql,[token]);
+  if(original.rowCount===0)return empty("PRE_CANDIDATE_ORIGINAL_UNAVAILABLE");
+  const a=one(original),p=historicalSourceBinding(allowed,a,trust);
+  return verifyCommittedSource(c,now,p,a,null,{allowed,candidateSelection:{limit,afterFlightInstanceId}});
+ });
+ if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return empty("PRE_CANDIDATE_HOLD");
+ return result;
+}
+function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at){
+ const expiry=dbMs(a.source_expires_at_utc),available=dbMs(a.available_at),bound=dbMs(a.bound_at_utc),offset=horizonOffset[p.horizon],iso=x=>new Date(x).toISOString();
+ const claims=new Map();
+ for(const m of rows)if(typeof m.canonical_flight_instance_id==="string"&&m.population_role==="requested_airport_primary")claims.set(m.canonical_flight_instance_id,(claims.get(m.canonical_flight_instance_id)??0)+1);
+ let excluded=0,elapsed=0;const candidates=[];
+ for(const m of rows){
+  const id=m.canonical_flight_instance_id,conditional=typeof id==="string"&&/^leg:g5a:[a-f0-9]{64}$/.test(id),native=typeof id==="string"&&id.startsWith("leg:p5v1:");
+  if((!conditional&&!native)||claims.get(id)!==1||m.analytic_identity_id!==id||m.population_role!=="requested_airport_primary"||m.dep_airport_icao!==p.airportIcao||!m.dep_scheduled_utc||
+   (conditional?(!p.sourceCustody.conditionalService||m.scope_classification!=="unknown"||m.codeshare_resolution_status!=="g5a_conditional_operator_composite_no_native_id"||!m.flight_number||!m.arr_airport_icao):(m.scope_classification!=="confirmed_core"||m.codeshare_resolution_status!=="confirmed_operating_leg"))){excluded++;continue}
+  const selected=utc(m.dep_scheduled_utc),cutoff=selected-offset;
+  if(selected<p.from||selected>=p.to||available>cutoff||bound>at||at>=Math.min(cutoff,expiry)){elapsed++;continue}
+  candidates.push(Object.freeze({manifestSha256:p.manifestSha256,queryDigestSha256:p.physicalRequestSha256,expectedSourcePopulationQueryId:a.id,expectedSourceResponseSha256:a.response_hash,runDayIndex:p.runDayIndex,slot:p.slot,horizon:p.horizon,airportIcao:p.airportIcao,flightInstanceId:id,expectedGithubSourceRunId:p.githubRunId,expectedReviewedReleaseSha256:p.reviewedReleaseSha256,expectedReviewedSourceRightsSha256:p.rightsSha256,expectedProviderContractSha256:p.providerContractSha256,expectedEarlyDrawSha256:p.earlyDrawSha256,selectedTNativeUtc:m.dep_scheduled_utc,cutoffUtc:iso(cutoff),sourceAvailableAtUtc:iso(available),sourceBoundAtUtc:iso(bound),sourceExpiresAtUtc:iso(expiry),observedAtUtc:iso(at),candidateIdentityTier:conditional?"CONDITIONAL_QUERY_FILTERED_SERVICE":"PROVIDER_NATIVE_OPERATING_LEG",...(conditional?{candidateProtocolSha256:p.sourceCustody.conditionalService.protocolSha256,candidateStableServiceKeySha256:id.slice("leg:g5a:".length),candidateOperatorFlightNumber:m.flight_number,candidateDestinationIcao:m.arr_airport_icao}:{})}));
+ }
+ candidates.sort((a,b)=>a.flightInstanceId<b.flightInstanceId?-1:a.flightInstanceId>b.flightInstanceId?1:0);
+ const remaining=candidates.filter(m=>afterFlightInstanceId===null||m.flightInstanceId>afterFlightInstanceId),page=remaining.slice(0,limit);
+ const out={status:"PRE_PERMIT_CANDIDATES_PRIVATE_NO_GO",selected:page.length,eligible:candidates.length,excluded,elapsed,hasMore:remaining.length>page.length,observedAtUtc:iso(at),providerCalls:0,databaseWrites:0,permitIssued:false,scientificPreVerified:false};
+ Object.defineProperties(out,{privateCandidates:{value:Object.freeze(page),enumerable:false},privateNextCursor:{value:out.hasMore?page.at(-1).flightInstanceId:null,enumerable:false}});return Object.freeze(out);
 }
 // Static read limits are the already reviewed SOURCE custody/transport
 // limits, shared by the protected startup. They are not inferred from raw
@@ -517,23 +563,26 @@ async function verifyCommittedSource(c,now,p,a,expected,pre){
     if(now>=actualExpiry)return null;
     k.sourceExpiresAtUtc=new Date(actualExpiry).toISOString();
    }
-   // Reconstruct the already persisted request geometry solely for
-   // normalizing this historical response. The recorded conditional
-   // geometry must use the protected approved protocol; its complete
-   // envelope/body/membership hashes are checked in the shared reader.
+   const p=historicalSourceBinding(allowed,a,trust);
+   const pre=validatePrePermit(p,v,k);
+   return verifyCommittedSource(c,now,p,a,null,{...pre,allowed,lease});
+  });
+ }
+// Historical SOURCE reconstruction is read-only and shares exact geometry,
+// custody and normalization with the actual PRE material path.
+ function historicalSourceBinding(allowed,a,trust){
+  const lim=trust.limits;
    const conditional=a.raw_payload?.fidsRequestContract?.phase5ConditionalService;
    if(conditional!==undefined&&(!conditional||!sha(trust.conditionalProtocolSha256)||conditional.protocolSha256!==trust.conditionalProtocolSha256))fail("PRE_HISTORICAL_CONDITIONAL_SCOPE");
    const iso=x=>new Date(dbMs(x)).toISOString();
-   const frame={opportunityId:v.queryDigestSha256,manifestSha256:v.manifestSha256,contractSha256:trust.providerContractSha256,airportIcao:allowed.airport_icao,fromLocal:allowed.from_local,toLocal:allowed.to_local,direction:"Departure",filters:{withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:dbMs(allowed.planned_dispatch_utc),dispatchEndMs:dbMs(allowed.hard_latest_dispatch_utc),timeoutMs:lim.timeoutMs,maxBodyBytes:lim.maxBodyBytes,maxRows:lim.maxRows};
-   const raw={kind:"SOURCE",manifestSha256:v.manifestSha256,providerContractSha256:trust.providerContractSha256,rightsSha256:trust.rightsSha256,githubRunId:v.expectedGithubSourceRunId,physicalRequestSha256:v.queryDigestSha256,airportIcao:allowed.airport_icao,fromLocal:allowed.from_local,toLocal:allowed.to_local,airportIanaTimezone:allowed.airport_iana_timezone,plannedSourceFromUtc:iso(allowed.service_window_start_utc),plannedSourceToUtc:iso(allowed.service_window_end_utc),dispatchStartUtc:iso(allowed.planned_dispatch_utc),dispatchEndUtc:iso(allowed.hard_latest_dispatch_utc),earlyDrawSha256:allowed.early_draw_sha256,reviewedReleaseSha256:allowed.reviewed_release_sha256,runDayIndex:allowed.run_day_index,slot:allowed.slot_id,horizon:allowed.horizon,queryKey:allowed.query_key,predictionCutoffUtc:iso(allowed.prediction_cutoff_utc),sourceCustody:{providerApiVersion:allowed.provider_api_version,fidsProtocolVersion:allowed.fids_protocol_version,sourceAccessSeconds:lim.sourceAccessSeconds,rightsNotAfterUtc:lim.rightsNotAfterUtc,...(conditional?{conditionalService:conditional}:{})},frame,frameSha256:digest(JSON.stringify(frame))};
+   const frame={opportunityId:allowed.query_digest,manifestSha256:allowed.manifest_sha256,contractSha256:trust.providerContractSha256,airportIcao:allowed.airport_icao,fromLocal:allowed.from_local,toLocal:allowed.to_local,direction:"Departure",filters:{withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:dbMs(allowed.planned_dispatch_utc),dispatchEndMs:dbMs(allowed.hard_latest_dispatch_utc),timeoutMs:lim.timeoutMs,maxBodyBytes:lim.maxBodyBytes,maxRows:lim.maxRows};
+   const raw={kind:"SOURCE",manifestSha256:allowed.manifest_sha256,providerContractSha256:trust.providerContractSha256,rightsSha256:trust.rightsSha256,githubRunId:allowed.github_run_id,physicalRequestSha256:allowed.query_digest,airportIcao:allowed.airport_icao,fromLocal:allowed.from_local,toLocal:allowed.to_local,airportIanaTimezone:allowed.airport_iana_timezone,plannedSourceFromUtc:iso(allowed.service_window_start_utc),plannedSourceToUtc:iso(allowed.service_window_end_utc),dispatchStartUtc:iso(allowed.planned_dispatch_utc),dispatchEndUtc:iso(allowed.hard_latest_dispatch_utc),earlyDrawSha256:allowed.early_draw_sha256,reviewedReleaseSha256:allowed.reviewed_release_sha256,runDayIndex:allowed.run_day_index,slot:allowed.slot_id,horizon:allowed.horizon,queryKey:allowed.query_key,predictionCutoffUtc:iso(allowed.prediction_cutoff_utc),sourceCustody:{providerApiVersion:allowed.provider_api_version,fidsProtocolVersion:allowed.fids_protocol_version,sourceAccessSeconds:lim.sourceAccessSeconds,rightsNotAfterUtc:lim.rightsNotAfterUtc,...(conditional?{conditionalService:conditional}:{})},frame,frameSha256:digest(JSON.stringify(frame))};
    const bytes=Buffer.from(JSON.stringify(raw));
    // This object is deliberately NOT registered in the paid binding
    // WeakSet. It never leaves this read-only transaction and cannot be
    // passed to a reservation, prearm or transport entrypoint.
-   const p=parseProductionBinding(bytes,digest(bytes),false);
-   const pre=validatePrePermit(p,v,k);
-   return verifyCommittedSource(c,now,p,a,null,{...pre,allowed,lease});
-  });
+   return parseProductionBinding(bytes,digest(bytes),false);
+
  }
  function validatePrePermit(p,v,k){
   const cfg=v.selectedTConfig;

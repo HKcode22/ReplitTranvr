@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
-import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
@@ -105,4 +105,16 @@ test("W075/S039: protected settlement supervisor binds only existing bundle acto
  assert.deepEqual(write.held,[]);assert.deepEqual(selected,["BUNDLE_READER","BUNDLE_READER","BUNDLE_WRITER"]);
  assert.equal(write.configuration.postSettlement.writer,pools.BUNDLE_WRITER);assert.equal(await write.configuration.postSettlement.liveAdmission({}),false);
  assert.deepEqual(bindProtectedCollectorInputs(ports,{postSettlement:{...base,mode:"RECONCILE_ONLY",writer:pools.BUNDLE_WRITER}}).held,["postSettlement"]);
+});
+
+test("W064/W076: protected candidate reviewer has only SOURCE_READ, no writer or caller trust override",async()=>{
+ const selected=[],pool={connect:async()=>{throw Error("must not connect")}},signal=new AbortController().signal;
+ const ports={get:n=>{selected.push(n);return pool},commission:async()=>false,expectedLogin:()=>undefined};
+ const config={sourceReadTrust:{manifestSha256:H("1"),rightsSha256:H("2"),providerContractSha256:H("3"),releaseSha256:H("4"),limits:{timeoutMs:100,maxBodyBytes:1000,maxRows:10,sourceAccessSeconds:60,rightsNotAfterUtc:"2027-01-01T00:00:00.000Z"}},assertCommissioned:async()=>true};
+ const read=bindProtectedPreReviewRole(ports,"candidate",config,signal);
+ assert.deepEqual(selected,["SOURCE_READ"]);
+ const reference={queryDigestSha256:H("5"),githubRunId:"123456",runDayIndex:1,earlyDrawSha256:H("6")};
+ await assert.rejects(read({reference,limit:1,sourceReadTrust:{}}),/PRE_CANDIDATE_ROLE_ADMISSION/);
+ assert.equal((await read({reference,limit:1})).status,"PRE_CANDIDATE_HOLD");
+ assert.throws(()=>bindProtectedPreReviewRole(ports,"candidate",{...config,proofSigningKey:{}},signal),/PRE_CANDIDATE_ROLE_CONFIG/);
 });

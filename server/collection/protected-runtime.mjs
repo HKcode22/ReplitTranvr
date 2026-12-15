@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
 import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher} from "./signed-day.mjs";
-import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture} from "./production.mjs";
+import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates} from "./production.mjs";
 import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch} from "./packet.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
@@ -71,9 +71,17 @@ function combined(ports,aliases,original){
 const reviewArchiveFields=["policy","policySha256","authorityPublicKeyPem","authorityFingerprintSha256","proofReviewerPublicKeyPem","proofReviewerFingerprintSha256","forbiddenSignerFingerprints"];
 const proofConfigFields=["sourceReadTrust","policy","policySha256","timingPolicyBytes","timingPolicySha256","authorityPublicKeyPem","authorityFingerprintSha256","proofSigningKey","proofReviewerFingerprintSha256","forbiddenSignerFingerprints","prospectiveConditionalReview"];
 const only=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).every(k=>keys.includes(k));
-const reviewRoleAliases=Object.freeze({proof:Object.freeze(["DAY_READER","SOURCE_READ"]),publisher:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"])});
+const reviewRoleAliases=Object.freeze({candidate:Object.freeze(["SOURCE_READ"]),proof:Object.freeze(["DAY_READER","SOURCE_READ"]),publisher:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"])});
 export function bindProtectedPreReviewRole(ports,role,input,signal){
  need(Object.hasOwn(reviewRoleAliases,role)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function"&&typeof ports.expectedLogin==="function","PRE_REVIEW_ROLE_SCOPE");
+ if(role==="candidate"){
+  need(only(input,["sourceReadTrust","assertCommissioned"])&&input.sourceReadTrust&&typeof input.assertCommissioned==="function","PRE_CANDIDATE_ROLE_CONFIG");
+  const pool=ports.get("SOURCE_READ"),sourceReadTrust=structuredClone(input.sourceReadTrust),assertCommissioned=combined(ports,reviewRoleAliases.candidate,input.assertCommissioned);
+  return async x=>{
+   need(only(x,["reference","limit","afterFlightInstanceId"])&&!signal.aborted,"PRE_CANDIDATE_ROLE_ADMISSION");
+   return readProductionPrePermitCandidates({...x,pool,sourceReadTrust,assertCommissioned,signal});
+  };
+ }
  const common=["trust","archive","assertCommissioned"];
  need(only(input,role==="proof"?[...common,"scope","calendar","t24ReviewerPublicKeyPem","review","limit"]:common)&&only(input.archive,reviewArchiveFields)&&input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&typeof input.trust?.expectedReaderSessionLogin==="string","PRE_REVIEW_ROLE_CONFIG");
  const names=reviewRoleAliases[role],assertCommissioned=combined(ports,names,input.assertCommissioned);
