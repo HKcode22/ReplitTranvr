@@ -51,12 +51,15 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
   // eligible. The historical signed roster function enforces READY-only.
   async claim(entries,{owner,allowedHorizons,limit,leaseSeconds}){
    need(Array.isArray(entries)&&entries.length<=96&&typeof owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(owner)&&Array.isArray(allowedHorizons)&&int(allowedHorizons.length,1,3)&&new Set(allowedHorizons).size===allowedHorizons.length&&allowedHorizons.every(h=>horizons.includes(h))&&int(limit,1,2)&&int(leaseSeconds,30,120),"CLAIM_SCOPE");
-   const valid=new Map(),keys=new Set();let rejected=0;
+   const valid=new Map(),keys=new Map(),conflicts=new Set();let rejected=0;
    for(const e of entries){let x;try{x=await readProductionEnrollmentPacket(e,trust,authenticatePacket)}catch{rejected++;continue}
-    if(!allowedHorizons.includes(x.args[3])||valid.has(x.packetSha256)||keys.has(x.key)){rejected++;continue}
-    valid.set(x.packetSha256,x);keys.add(x.key);
+    if(!allowedHorizons.includes(x.args[3])||conflicts.has(x.key)||valid.has(x.packetSha256)){rejected++;continue}
+    // Two DIFFERENT authenticated packet digests for one immutable
+    // flight/horizon are a member-local conflict, not a first-wins rule.
+    if(keys.has(x.key)){valid.delete(keys.get(x.key));keys.delete(x.key);conflicts.add(x.key);rejected+=2;continue;}
+    valid.set(x.packetSha256,x);keys.set(x.key,x.packetSha256);
    }
-   const result=(status,claims=[])=>{const o={status,selected:entries.length,rejected,claimed:claims.length,providerCalls:0,scientificPreVerified:false};Object.defineProperty(o,"privateClaims",{value:Object.freeze(claims),enumerable:false});return Object.freeze(o)};
+   const result=(status,claims=[])=>{const o={status,selected:entries.length,rejected,conflictingMembers:conflicts.size,claimed:claims.length,providerCalls:0,scientificPreVerified:false};Object.defineProperty(o,"privateClaims",{value:Object.freeze(claims),enumerable:false});return Object.freeze(o)};
    if(!valid.size)return result("NO_DUE_WORK");
    if(!await current()||await liveAdmission(null)!==true)return result("HOLD_REVIEW_SCOPE");
    let claims;
@@ -89,6 +92,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     return one(await c.query("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[claim.taskId,claim.owner,claim.generation])).ok;
    })}catch{return hold("PRE_START_UNKNOWN_NO_REPLAY")}
    if(started!==true)return hold("CLAIMED_NOT_STARTED");
+   try{if(!await current()||await liveAdmission(claim)!==true)return hold("PRE_WRITE_STARTED_SCOPE_REVOKED_NO_REPLAY");}catch{return hold("PRE_WRITE_STARTED_SCOPE_UNVERIFIED_NO_REPLAY")}
    let receipt;
    try{receipt=await tx(false,async(c,now)=>{
     if(signal.aborted||now+2000>=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc)))throw Error("PRE_WINDOW_CLOSED");
