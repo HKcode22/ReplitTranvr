@@ -2,6 +2,7 @@
 // No new signing schema, role, DDL, network provider or paid authorization.
 // One restricted repeatable-read snapshot for the current and prior index.
 import {createHash,createPublicKey,verify} from "node:crypto";
+import {isDeepStrictEqual} from "node:util";
 import {translateSignedSourceChild} from "./signed-source.mjs";
 import {runProductionSourceChild} from "./production.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -303,7 +304,7 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
    },
    async authenticatePacket({bytes,packetSha256,scope}){
     const until=allowed.get(packetSha256);
-    return !running&&Number.isSafeInteger(until)&&scope?.approvedCodeSha===stable.trust.reviewedCodeSha&&scope.manifestSha256===stable.trust.manifestSha256&&scope.rightsSha256===stable.trust.rightsSha256&&Buffer.isBuffer(bytes)&&hash(bytes)===packetSha256?{authenticated:true,validUntilMs:until}:false;
+    return !running&&Number.isSafeInteger(until)&&isDeepStrictEqual(scope,stable.scope)&&Buffer.isBuffer(bytes)&&hash(bytes)===packetSha256?{authenticated:true,validUntilMs:until}:false;
    }
   });
  }

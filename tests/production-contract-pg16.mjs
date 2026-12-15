@@ -8,14 +8,14 @@ import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionEnrollmentPacket} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -155,7 +155,34 @@ try{
  const signedSha=await putIndex(1,null,[route]);
  // A later append to the signed day cannot strand a child admitted under
  // the still-live exact predecessor. No read of the unrelated registry.
- await putIndex(2,signedSha,[route,{lane:"LATER_PRE",runDayIndex:1,shardIndex:1,filePath:"data-collection/phase5/frozen/fixture_later_registry.json",fileSha256:H("d"),publishedAtUtc:iso(now-150000),notBeforeUtc:iso(start-100000),hardLatestUtc:iso(end),reviewEvidenceSha256:H("e"),sourceRegistryFilePath:registryPath,sourceRegistrySha256:route.fileSha256}]);
+ // Real installed private storage and day-signature transport test only.
+ // These synthetic later packets are not actual scientific proof, not
+ // dispatched SOURCE or eligible PRE tasks. One absent member must not
+ // erase a positively authenticated independent peer.
+ const laterScope={approvedCodeSha:stable.reviewedCodeSha,manifestSha256:manifest,rightsSha256:rights,independentlyApprovedStandaloneProtocolSha256:H("2")};
+ const laterPath="data-collection/phase5/frozen/fixture_later_registry.json",laterEvidence=H("e");
+ const laterT=iso(now+21600000+300000);
+ const laterMembers=["3","4"].map(i=>{
+  const v={manifestSha256:manifest,expectedReviewedSourceRightsSha256:rights,expectedReviewedReleaseSha256:release,runDayIndex:1,queryDigestSha256:query,flightInstanceId:"leg:p5v1:"+H(i),horizon:"T-6h",selectedTNativeUtc:laterT,expectedSourcePopulationQueryId:"12345678-1234-4234-9234-123456789012",expectedSourceResponseSha256:H("5"),independentlyReviewedNativeTEvidenceSha256:H("6"),maxPopulationStalenessSeconds:600,identityEvidenceTier:"PROVIDER_NATIVE_OPERATING_LEG",externalNativeTPhysicalLegAndSourceUseReviewed:true};
+  v.reviewedStandaloneLaterNoT24={schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedProtocolSha256:laterScope.independentlyApprovedStandaloneProtocolSha256,reviewedOriginalResponseSha256:v.expectedSourceResponseSha256,reviewedNativeTSemanticsSha256:v.independentlyReviewedNativeTEvidenceSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",independentLaterAsOfAndMissingnessReviewAttested:true};
+  const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.github-standalone-later-pre-asof-reviewed.v2",reviewedCodeSha:stable.reviewedCodeSha,reviewArtifactSha256:H("7"),independentlyReviewedLaterWithoutT24AsOfAttested:true,prePermit:v,phase7FieldProof:{syntheticTransportOnly:true}}));
+  return {bytes,entry:{filePath:"data-collection/phase5/frozen/fixture_later_member_"+i+".json",expectedPacketSha256:hash(bytes),expectedQueryDigestSha256:query,expectedFlightInstanceId:v.flightInstanceId,expectedHorizon:v.horizon,expectedSelectedTNativeUtc:v.selectedTNativeUtc,expectedSourcePopulationQueryId:v.expectedSourcePopulationQueryId}};
+ });
+ const laterBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.signed-later-pre-day-registry.v1",manifestSha256:manifest,reviewedCodeSha:stable.reviewedCodeSha,sourceDayRegistrySha256:route.fileSha256,sourceDayRegistryFilePath:registryPath,runDayIndex:1,shardIndex:1,entries:laterMembers.map(x=>x.entry)}));
+ await insertPacket(laterMembers[0].entry.filePath,"LATER_PRE_PACKET",laterMembers[0].bytes,laterEvidence,now-190000,now-185000,null);
+ await insertPacket(laterPath,"LATER_PRE_DAY_REGISTRY",laterBytes,laterEvidence,now-180000,now-170000,null);
+ const laterRoute={lane:"LATER_PRE",runDayIndex:1,shardIndex:1,filePath:laterPath,fileSha256:hash(laterBytes),publishedAtUtc:iso(now-150000),notBeforeUtc:iso(start-100000),hardLatestUtc:iso(now+240000),reviewEvidenceSha256:laterEvidence,sourceRegistryFilePath:registryPath,sourceRegistrySha256:route.fileSha256};
+ await putIndex(2,signedSha,[route,laterRoute]);
+ const laterConfig={pool:privateReader.pool,trust:stable,runDayIndex:1,shardIndex:1,scope:laterScope};
+ const laterRead=await readProductionSignedLaterPreRoster(laterConfig);
+ assert.equal(laterRead.status,"SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO");assert.equal(laterRead.selected,1);assert.equal(laterRead.rejected,1);assert.equal(laterRead.databaseWrites,0);
+ const laterInput=createStoredProductionLaterPreInput(laterConfig),laterEntries=await laterInput.readReviewedEntries({limit:96,signal:new AbortController().signal});
+ assert.equal(laterEntries.length,1);
+ const laterParsed=await readProductionEnrollmentPacket(laterEntries[0],laterScope,laterInput.authenticatePacket);
+ assert.equal(laterParsed.reviewNotAfterMs,Date.parse(laterRoute.hardLatestUtc));
+ assert.equal(laterParsed.args[3],"T-6h");
+ assert.equal(await laterInput.authenticatePacket({...laterEntries[0],scope:{...laterScope,independentlyApprovedStandaloneProtocolSha256:H("0")}}),false);
+ console.log("UV022_AUTHENTIC_V0094_V0097_LATER_ROSTER_TRANSPORT_ONLY_NO_PROVIDER");
  const current=await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:1});assert.equal(current.revision,2);
  const routingIntentSha256=hash(JSON.stringify(["phase6-reviewed-shard-handoff-v39","SOURCE",1,1,route.filePath,route.fileSha256,null,null,route.notBeforeUtc,route.hardLatestUtc]));
  const signedInput={pool:privateReader.pool,trust:stable,runDayIndex:1,indexRevision:1,indexSha256:signedSha,routingIntentSha256,queryDigestSha256:query,scope:{providerContractSha256:provider,rangeEvidenceSha256:range,conditionalProtocolSha256:H("0"),githubRunId:run,maxRangeMinutes:240,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,sourceAccessSeconds:sp.sourceCustody.sourceAccessSeconds,rightsNotAfterUtc:sp.sourceCustody.rightsNotAfterUtc}}};

@@ -131,6 +131,7 @@ test("F026 W064/W065 S019: exact signed later registry reads one batch, excludes
  const entries=await input.readReviewedEntries(opts);assert.equal(entries.length,2);
  assert.deepEqual(await input.authenticatePacket({...entries[0],scope:s.scope}),{authenticated:true,validUntilMs:T+60000});
  assert.equal(await input.authenticatePacket({...entries[0],bytes:Buffer.from("wrong"),scope:s.scope}),false);
+ assert.equal(await input.authenticatePacket({...entries[0],scope:{...s.scope,independentlyApprovedStandaloneProtocolSha256:H("0")}}),false);
  s.packetsOnly[0].payload_bytes=Buffer.from("tampered");
  const bad=await readProductionSignedLaterPreRoster({...config,pool:fixture(s).pool});assert.equal(bad.selected,1);assert.equal(bad.rejected,1);
  const absent=await readProductionSignedLaterPreRoster({...config,pool:fixture({...s,packets:s.packets.slice(0,2)}).pool});assert.equal(absent.selected,0);assert.equal(absent.rejected,2);
