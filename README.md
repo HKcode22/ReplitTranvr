@@ -88,3 +88,6 @@ The existing restricted V0100/V0114 ENSURE batch now has a reusable PREPARE tick
 
 ### Exact stored SOURCE child reader
 `readProductionSignedSourceChild` authenticates the exact admitted signed day revision, one selected signed registry and the separately Ed25519-reviewed query in a single restricted snapshot. It translates those bytes using `translateSignedSourceChild` and returns a non-enumerable binding, not spending permission. It reads no unrelated PRE/POST payload or newer index in place of the admitted child. Actual protected runtime and authentic private-schema tests remain required. CI pending.
+
+
+The authentic PG16 contract regression now installs the pinned historical private V0094/V0095/V0097/V0098 schema in its disposable database, exercises the restricted reader with distinct synthetic Ed25519 keys and exact signed revision selection, and passes the real resulting SOURCE binding into the existing reservation/custody/enrollment/PRE test chain. No live signed packet or provider call. New cumulative CI pending.
