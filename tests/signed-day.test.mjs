@@ -199,12 +199,12 @@ test("W064/W065 S005/S019/S038: existing supervisor consumes authenticated calen
  const config={readerPool:f.pool,preparePool:forbidden(),prePool:forbidden(),sourcePool:forbidden(),fragmentReader:forbidden(),fragmentReaderLogin:"phase7_pre_reader_fixture",trust,scope:s.scope,calendar,fieldProofTrust,sourceReadTrust:{manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256},assertEnrollmentCommissioned:async()=>false,assertPreCommissioned:async()=>false,livePreAdmission:async()=>false,signal:controller.signal,prepareIntervalMs:100,preIntervalMs:100,owner:"uv022-fixture",claimLimit:2,leaseSeconds:120};
  assert.throws(()=>createProductionLaterPreLanes({...config,prePool:config.preparePool}),/LATER_LANE_SCOPE/);
  const lanes=createProductionLaterPreLanes(config),reports=[];
- const result=await runCollectorLanes({lanes,signal:controller.signal,wait:async()=>{},report:(name,r)=>{reports.push([name,r]);if(new Set(reports.map(x=>x[0])).size===2)controller.abort();}});
+ const result=await runCollectorLanes({lanes,signal:controller.signal,wait:async()=>new Promise(resolve=>setImmediate(resolve)),report:(name,r)=>{reports.push([name,r]);if(new Set(reports.map(x=>x[0])).size===2)controller.abort();}});
  assert.equal(result.PREPARE.status,"LANE_STOPPED");assert.equal(result.PRE.status,"LANE_STOPPED");
  const pre=reports.find(x=>x[0]==="PRE")[1],enroll=reports.find(x=>x[0]==="PREPARE")[1];
  // The synthetic fixture packets deliberately lack scientific permit
  // material. Transport is genuine; they must not become enrolled tasks.
  assert.equal(pre.claimed,0);assert.equal(pre.verified,0);
- assert.equal(enroll.newlyRegistered,0);assert.equal(enroll.selection.selected,2);
+ assert.equal(enroll.status,"ENROLLMENT_TICK_COMPLETE");assert.equal(enroll.newlyRegistered,0);assert.equal(enroll.selection.selected,2);
  assert.equal(writerOpens,0);assert.ok(!JSON.stringify(reports).includes(s.packetsOnly[0].content_sha256));
 });
