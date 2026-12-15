@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
+import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
 import {h,native,iso,contract,profile,setup,cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 test("canonical Packet B: actual historical format, exact signed delta, optional missingness, no copied source",()=>{
  const s=scope("T-6h"),v=buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native-15*60000),"AERODATABOX_FIDS"),evidence(s,"reported_pre_departure_status","CanceledUncertain","AERODATABOX_FIDS"),evidence(s,"origin_icao","WSSS","AERODATABOX_FIDS")]);
@@ -54,4 +54,15 @@ test("F026/S005/S014: separate evidence cannot promote absent or late optional f
  const known=evidence(s,"origin_icao","WSSS","AERODATABOX_FIDS");
  const verified=buildCanonicalPreFragment(p,s,[observed,known],{separatelyVerifiedFields:["origin_icao"]});
  assert.equal(verified.sourceMissingPromoted,0);assert.equal(verified.separatelyVerifiedFields,1);assert.equal(verified.fullParityCandidate,true);
+});
+
+test("W075: retained conditional validation rejects modified physical label, bucket, association and target",()=>{
+ const s=scope("T-6h"),fragment=stored(buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")]),randomUUID());
+ const a={policySha256:h("policy"),reviewEvidenceSha256:h("review"),preReceiptSha256:h("pre receipt"),postReceiptSha256:h("post receipt"),preCommitReceiptSha256:h("pre commit"),committedPostScopeSha256:h("post custody"),sourceFreezeReviewSha256:h("freeze"),missingT24ReviewSha256:h("missing T24"),originalPacketSha256:fragment.packetSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:1};
+ const x=buildStandaloneConditionalBundle(policy,fragment,a);
+ const v=validateCanonicalConditionalBundle(policy,x.bundle);
+ assert.equal(v.bytes,x.bytes);assert.equal(v.bundleSha256,x.bundleSha256);assert.equal(v.rowCount,1);
+ for(const modify of [b=>{b.conditional.physicalGateOutCertified=true},b=>{b.packet.rows[0].labelBuckets.delay_band=1},b=>{b.packet.rows[0].featureBuckets.dep_delta=99},b=>{b.paired.sourceMappingPersisted=true},b=>{b.conditional.rows[0].value=2}]){
+  const bad=structuredClone(x.bundle);modify(bad);assert.throws(()=>validateCanonicalConditionalBundle(policy,bad),/UV022_PACKET_B_/);
+ }
 });

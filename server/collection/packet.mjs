@@ -132,12 +132,18 @@ export function validateCanonicalPreFragment(policy,fragment){
  need(policies.has(policy)&&obj(fragment)&&uuid(fragment.groupId)&&fragment.contractSha256===policy.review.contractSha256&&fragment.profileSha256===policy.review.profileSha256&&sha(fragment.packetSha256)&&obj(fragment.packet)&&researchDigest(fragment.packet)===fragment.packetSha256,"FRAGMENT_BINDING");
  const p=fragment.packet,c=policy.contract;
  need(exact(p,["schema","packetId","contractVersion","featureDictionarySha256","rows"])&&p.schema==="v39.phase6.phase7-derived-release-packet.v1"&&uuid(p.packetId)&&p.contractVersion===c.version&&p.featureDictionarySha256===c.featureDictionarySha256&&Array.isArray(p.rows)&&p.rows.length===1,"FRAGMENT_SHAPE");
- const x=p.rows[0],keys=[...c.features,...c.labels].map(f=>f.name);
- need(exact(x,["releaseRowId","horizon","cohortBucket","split","featureBuckets","labelBuckets","missingness","qualityFlags","censoring"])&&uuid(x.releaseRowId)&&c.allowedHorizons.includes(x.horizon)&&Number.isInteger(x.cohortBucket)&&x.cohortBucket>=0&&x.cohortBucket<31&&x.split===partition(x.cohortBucket+1)&&Number.isInteger(x.qualityFlags)&&x.qualityFlags>=0&&x.qualityFlags<0x10000000&&x.censoring==="not_due"&&exact(x.featureBuckets,c.features.map(f=>f.name))&&exact(x.labelBuckets,c.labels.map(f=>f.name))&&exact(x.missingness,keys),"FRAGMENT_ROW");
+ return validateUnlabelledResearchRow(c,p.rows[0],false);
+}
+// Shared row validation for PRE fragments and final conditional bundles.
+// No source identity, actual physical label or new feature dictionary.
+function validateUnlabelledResearchRow(c,x,settled){
+ const keys=[...c.features,...c.labels].map(f=>f.name);
+ need(exact(x,["releaseRowId","horizon","cohortBucket","split","featureBuckets","labelBuckets","missingness","qualityFlags","censoring"])&&uuid(x.releaseRowId)&&c.allowedHorizons.includes(x.horizon)&&Number.isInteger(x.cohortBucket)&&x.cohortBucket>=0&&x.cohortBucket<31&&x.split===partition(x.cohortBucket+1)&&Number.isInteger(x.qualityFlags)&&x.qualityFlags>=0&&x.qualityFlags<(settled?0x20000000:0x10000000)&&(!settled||(x.qualityFlags&0x10000000)!==0)&&x.censoring===(settled?"censored":"not_due")&&exact(x.featureBuckets,c.features.map(f=>f.name))&&exact(x.labelBuckets,c.labels.map(f=>f.name))&&exact(x.missingness,keys),"FRAGMENT_ROW");
  for(const f of c.features){const v=x.featureBuckets[f.name];need((v===null||Number.isInteger(v)&&v>=0&&v<f.bucketCount)&&x.missingness[f.name]===(v===null),"FRAGMENT_BUCKET");}
  for(const f of c.labels)need(x.labelBuckets[f.name]===null&&x.missingness[f.name]===true,"FRAGMENT_LABEL_NOT_DUE");
  return freeze(structuredClone(x));
 }
+
 // Existing witnessed conditional envelope: no physical gate-out label;
 // separate standalone receipt-pair envelope is not silently substituted.
 export function buildWitnessedConditionalBundle(policy,fragments,{policySha256,associationReviewSha256,value}){
@@ -267,4 +273,100 @@ export async function readClaimedCanonicalSnapshot(c,receipt){
  const at=dbClock(r.at),created=dbClock(r.created_at);
  need(r.id===receipt.snapshotId&&r.flight_instance_id===receipt.flightInstanceId&&r.horizon===receipt.horizon&&r.prediction_state==="PRE_DEPARTURE"&&r.population_query_id===receipt.populationQueryId&&r.fids_response_hash===receipt.sourceResponseSha256&&dbIso(r.selected_t_milestone_utc)===receipt.selectedNativeTUtc&&r.selected_t_version===receipt.selectedTVersion&&dbIso(r.prediction_cutoff_utc)===receipt.cutoffUtc&&r.frame_hash===receipt.frameSha256&&r.config_hash===receipt.configSha256&&r.has_member===true&&created<=at&&at>=clock(receipt.beforeCommitAtUtc),"SNAPSHOT_READBACK_MISMATCH");
  return Object.freeze({status:"COMMITTED_SNAPSHOT_READBACK",snapshotVerified:true,onTimeReadback:at<clock(receipt.cutoffUtc)&&at<clock(receipt.sourceExpiresAtUtc),observedAtUtc:new Date(at).toISOString()});
+}
+
+
+// Validate the same retained V0116 representation for both association
+// routes. This is a mechanical check of already-reviewed derived bytes,
+// not authentication of an upstream signed PRE/POST receipt.
+export function validateCanonicalConditionalBundle(policy,b){
+ need(policies.has(policy)&&exact(b,["schema","packet","paired","conditional"])&&b.schema==="v39.phase7.conditional-schedule-derived-bundle.v1","BUNDLE_SHAPE");
+ const c=policy.contract,x=b.packet,a=b.paired,y=b.conditional;
+ need(exact(x,["schema","packetId","contractVersion","featureDictionarySha256","rows"])&&x.schema==="v39.phase6.phase7-derived-release-packet.v1"&&uuid(x.packetId)&&x.contractVersion===c.version&&x.featureDictionarySha256===c.featureDictionarySha256&&Array.isArray(x.rows)&&x.rows.length>=1&&x.rows.length<=3,"BUNDLE_PACKET");
+ const rows=x.rows.map(row=>validateUnlabelledResearchRow(c,row,true)),packetSha256=researchDigest(x),t6=rows.find(row=>row.horizon==="T-6h");
+ need(t6&&unique(rows.map(row=>row.horizon))&&unique(rows.map(row=>row.releaseRowId))&&rows.every(row=>row.cohortBucket===t6.cohortBucket&&row.split===t6.split),"BUNDLE_MEMBER_SCOPE");
+ need(obj(a)&&a.packetSha256===packetSha256&&sha(a.reviewEvidenceSha256)&&a.sourceMappingPersisted===false&&a.approvedForUse===true,"BUNDLE_ASSOCIATION");
+ if(a.schema==="v39.phase7.standalone-t6-receipt-pair-association.v1"){
+  const keys=["preReceiptSha256","postReceiptSha256","preCommitReceiptSha256","committedPostScopeSha256","sourceFreezeReviewSha256","missingT24ReviewSha256"];
+  need(rows.length===1&&exact(a,["schema","packetSha256","reviewEvidenceSha256",...keys,"sourceMappingPersisted","approvedForUse"])&&keys.every(k=>sha(a[k]))&&a.preReceiptSha256!==a.postReceiptSha256,"STANDALONE_BUNDLE_SCOPE");
+ }else{
+  need(a.schema==="v39.phase7.paired-derived-association-reviewed.v1"&&rows.length>=2&&rows.some(row=>row.horizon==="T-24h")&&exact(a,["schema","packetSha256","reviewEvidenceSha256","groups","sourceMappingPersisted","approvedForUse"])&&Array.isArray(a.groups)&&a.groups.length===1,"WITNESSED_BUNDLE_SCOPE");
+  const g=a.groups[0];
+  need(exact(g,["groupId","split","rows"])&&g.groupId===x.packetId&&g.split===t6.split&&Array.isArray(g.rows)&&g.rows.length===rows.length&&rows.every(row=>g.rows.filter(z=>exact(z,["horizon","releaseRowId"])&&z.horizon===row.horizon&&z.releaseRowId===row.releaseRowId).length===1),"BUNDLE_GROUP_DRIFT");
+ }
+ need(exact(y,["schema","policySha256","derivedPacketSha256","targetName","primaryHorizon","assessment","physicalGateOutCertified","rows"])&&y.schema==="v39.phase7.conditional-schedule-target.v1"&&sha(y.policySha256)&&y.derivedPacketSha256===packetSha256&&y.targetName==="provider_schedule_revision_abs_ge_15_min"&&y.primaryHorizon==="T-6h"&&y.assessment==="FIRST_T_PLUS_2H"&&y.physicalGateOutCertified===false&&Array.isArray(y.rows)&&y.rows.length===1&&exact(y.rows[0],["releaseRowId","value","censoring"])&&y.rows[0].releaseRowId===t6.releaseRowId&&y.rows[0].censoring==="observed"&&(y.rows[0].value===0||y.rows[0].value===1),"BUNDLE_TARGET_BINDING");
+ const bytes=canonicalResearchBytes(b);need(Buffer.byteLength(bytes)<=196608,"BUNDLE_SIZE");
+ return Object.freeze({packetId:x.packetId,bytes,bundleSha256:createHash("sha256").update(bytes).digest("hex"),rowCount:rows.length,researchExpiryUtc:c.researchExpiryUtc,value:y.rows[0].value});
+}
+// The existing restricted storage roles and actual grants are unchanged.
+// These checks do not commission a role or confer any scientific authority.
+const bundleTable="phase7_private.derived_release_bundle_v39";
+const bundleRoles={writer:"phase7_bundle_writer_prod20261120",reader:"phase7_bundle_reader_prod20261120"};
+async function bundleActor(c,readOnly,expiry){
+ const row=one(await c.query("SELECT clock_timestamp() AS at,current_user actor,session_user login,current_setting('transaction_read_only') ro,current_database() db,pg_is_in_recovery() replica,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolreplication,EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid) AS member,has_schema_privilege(current_user,'phase7_private','USAGE') AS can_use,has_schema_privilege(current_user,'phase7_private','CREATE') AS can_create,has_table_privilege(current_user,'phase7_private.derived_release_bundle_v39','SELECT') AS can_read,has_table_privilege(current_user,'phase7_private.derived_release_bundle_v39','INSERT') AS can_write,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','SELECT') AS can_read_any,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','INSERT') AS can_write_any,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','UPDATE') AS can_update,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','REFERENCES') AS can_reference,has_table_privilege(current_user,'phase7_private.derived_release_bundle_v39','DELETE,TRUNCATE,TRIGGER') AS can_mutate FROM pg_catalog.pg_roles r WHERE r.rolname=current_user"));
+ const expected=readOnly?bundleRoles.reader:bundleRoles.writer,at=dbClock(row.at);
+ need(row.actor===expected&&row.login===expected&&row.db==="neondb"&&row.ro===(readOnly?"on":"off")&&row.can_use===true&&["replica","rolsuper","rolcreaterole","rolcreatedb","rolbypassrls","rolreplication","member","can_create","can_update","can_reference","can_mutate"].every(k=>row[k]===false)&&row.can_read===readOnly&&row.can_read_any===readOnly&&row.can_write===!readOnly&&row.can_write_any===!readOnly&&at<expiry,"BUNDLE_RESTRICTED_ACTOR_OR_EXPIRY");
+ return at;
+}
+async function readExactBundle(pool,v,allowAbsent){
+ const c=await pool.connect();
+ try{
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query("SET LOCAL statement_timeout='12000ms'");
+  const expiry=clock(v.researchExpiryUtc),before=await bundleActor(c,true,expiry);
+  const q=await c.query("SELECT bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes FROM "+bundleTable+" WHERE packet_id=$1",[v.packetId]);
+  let state;
+  if(q.rowCount===0&&allowAbsent)state="ABSENT";
+  else{
+   const z=one(q);
+   need(z.bundle_sha256===v.bundleSha256&&z.approval_sha256===v.approvalSha256&&z.row_count===v.rowCount&&dbIso(z.research_expiry_utc)===v.researchExpiryUtc&&Buffer.isBuffer(z.payload_bytes)&&z.payload_bytes.equals(Buffer.from(v.bytes)),"BUNDLE_READBACK_CONFLICT");
+   state="EXACT";
+  }
+  const after=await bundleActor(c,true,expiry);need(after>=before,"BUNDLE_CLOCK_REGRESSION");
+  await c.query("ROLLBACK");
+  return {state,observedAtUtc:new Date(after).toISOString()};
+ }finally{c.release(true);}
+}
+// This is the existing protected caller's storage boundary. It receives a
+// bundle and approval digest FROM the authenticated scientific receiver.
+// It does not sign, infer rights, or accept provider rows as authority.
+// The separate read-only function is usable after temporary source expiry.
+export async function reconcileCanonicalConditionalBundle({reader,policy,bundle,approvalSha256}){
+ const v=Object.freeze({...validateCanonicalConditionalBundle(policy,bundle),approvalSha256});
+ need(sha(approvalSha256),"BUNDLE_APPROVAL_REQUIRED");
+ const read=await readExactBundle(reader,v,false);
+ return Object.freeze({status:"CONDITIONAL_BUNDLE_EXACT_READBACK_NO_REPLAY",packetId:v.packetId,bundleSha256:v.bundleSha256,rowCount:v.rowCount,value:v.value,observedAtUtc:read.observedAtUtc,databaseWrites:0,providerCalls:0,sourceMappingPersisted:false,physicalGateOutVerified:false,independentlyReadBack:true});
+}
+// Shared witnessed/standalone writer; no source link or second paid GET.
+// Caller must use reconcile-only if its durable attempt state is uncertain.
+// The DB INSERT and independent committed readback are the only mutations.
+export async function settleCanonicalConditionalBundle({writer,reader,policy,bundle,approvalSha256,reviewedAtUtc,authorityExpiresAtUtc}){
+ const v=Object.freeze({...validateCanonicalConditionalBundle(policy,bundle),approvalSha256});
+ const reviewed=clock(reviewedAtUtc),expires=Math.min(clock(authorityExpiresAtUtc),clock(v.researchExpiryUtc));
+ need(writer!==reader&&sha(approvalSha256)&&reviewed<expires,"BUNDLE_REVIEW_SCOPE");
+ const finish=(read,reused,acknowledged)=>Object.freeze({status:reused?"CONDITIONAL_BUNDLE_EXACT_READBACK_NO_REPLAY":"CONDITIONAL_BUNDLE_DURABLE_INDEPENDENT_READBACK",packetId:v.packetId,bundleSha256:v.bundleSha256,rowCount:v.rowCount,value:v.value,observedAtUtc:read.observedAtUtc,databaseWrites:acknowledged&&!reused?1:0,commitAcknowledged:acknowledged,providerCalls:0,sourceMappingPersisted:false,physicalGateOutVerified:false,independentlyReadBack:true});
+ const prior=await readExactBundle(reader,v,true);
+ const priorAt=clock(prior.observedAtUtc);
+ need(priorAt>=reviewed,"BUNDLE_CLOCK_REGRESSION");
+ if(prior.state==="EXACT")return finish(prior,true,false);
+ need(priorAt<expires,"BUNDLE_AUTHORITY_EXPIRED");
+ let commitAttempted=false,ack=false,error=null,c;
+ try{
+  c=await writer.connect();
+  await c.query("BEGIN");
+  await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
+  const at=await bundleActor(c,false,expires);
+  need(at>=priorAt,"BUNDLE_CLOCK_REGRESSION");
+  const insert=await c.query("INSERT INTO "+bundleTable+"(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[v.packetId,v.bundleSha256,v.approvalSha256,v.rowCount,v.researchExpiryUtc,Buffer.from(v.bytes)]);
+  need(insert.rowCount===1,"BUNDLE_INSERT_COUNT");
+  need(await bundleActor(c,false,expires)>=at,"BUNDLE_CLOCK_REGRESSION");
+  commitAttempted=true;await c.query("COMMIT");ack=true;
+ }catch(e){error=e;}
+ finally{if(c){try{if(!commitAttempted)await c.query("ROLLBACK");}catch(e){error=e;}finally{c.release(true);}}}
+ if(error&&!commitAttempted)throw error;
+ // A lost COMMIT acknowledgment receives a single independent exact read.
+ // No INSERT retry, fabricated count, or source/POST replay.
+ const read=await readExactBundle(reader,v,false);
+ need(clock(read.observedAtUtc)>=priorAt,"BUNDLE_CLOCK_REGRESSION");
+ return finish(read,!ack,ack);
 }
