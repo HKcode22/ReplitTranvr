@@ -87,3 +87,61 @@ export async function reconcileReviewedPreOnce(ref,port,packetId){
  if(!expected)return {status:"NO_REVIEW",verified:false};
  return verifyCommittedPre(ref,port,packetId,expected);
 }
+
+export const PRE_FEATURE_SOURCES=Object.freeze({
+ origin_icao:"AERODATABOX_FIDS",destination_icao:"AERODATABOX_FIDS",operating_carrier:"AERODATABOX_FIDS",
+ scheduled_arrival_utc:"AERODATABOX_FIDS",provider_revised_departure_utc:"AERODATABOX_FIDS",reported_pre_departure_status:"AERODATABOX_FIDS",
+ origin_metar_visibility_m:"NOAA_METAR",origin_metar_wind_kt:"NOAA_METAR",origin_taf_flight_category:"NOAA_TAF",destination_taf_flight_category:"NOAA_TAF",
+ prior_aircraft_turnaround_minutes:"REVIEWED_HISTORIC_CONTEXT",prior_aircraft_adsb_not_ground_reported:"ADSB_LOL",prior_aircraft_adsb_position_age_seconds:"ADSB_LOL",
+ prior_route_departure_delay_median_minutes:"REVIEWED_HISTORIC_CONTEXT",prior_airport_departure_delay_median_minutes:"REVIEWED_HISTORIC_CONTEXT",airport_congestion_1h:"REVIEWED_HISTORIC_CONTEXT"
+});
+
+// Amendment E as-of selection. The actual authenticated source/rights
+// caller supplies the matched original draft and reviewed supplements.
+// This is a single feature-selection path, not independent authorization.
+const offsets={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
+const timestampFields=new Set(["scheduled_arrival_utc","provider_revised_departure_utc"]);
+const fidsNames=FEATURE_NAMES.slice(0,6);
+const utcMs=x=>{const t=typeof x==="string"?Date.parse(x):NaN;return Number.isFinite(t)&&new Date(t).toISOString()===x?t:null;};
+const scalar=x=>x===null||typeof x==="string"||typeof x==="boolean"||typeof x==="number"&&Number.isFinite(x);
+export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cutoffUtc,issuedAtUtc,sourceDraft,sourceRecordId,supplemental=[]}){
+ const t=utcMs(selectedNativeTUtc),cutoff=utcMs(cutoffUtc),issued=utcMs(issuedAtUtc);
+ if(typeof memberKey!=="string"||!memberKey||!Object.hasOwn(offsets,horizon)||t===null||cutoff===null||issued===null||t-cutoff!==offsets[horizon]||issued>=cutoff||!sourceDraft||sourceDraft.memberKey!==memberKey||!["MATCHED_TEMPORARY_FIELD_DRAFT","MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT"].includes(sourceDraft.status)||!sha.test(sourceRecordId??"")||!Array.isArray(supplemental)||supplemental.length>512)throw Error("PRE_SELECTED_SOURCE_SCOPE");
+ const candidates=new Map(FEATURE_NAMES.map(name=>[name,[]])),diagnostics={};
+ for(const field of fidsNames){
+  const e=sourceDraft.temporaryFields?.[field];
+  if(e?.state!=="observed"){diagnostics[field]="NO_RECORD";continue;}
+  if(!integer(e.availableMs)||e.availableMs<0||e.availableMs>issued){diagnostics[field]="NOT_AVAILABLE_BY_ISSUE";continue;}
+  let value=e.value;
+  // Provider parser uses milliseconds; the scientific profile uses exact
+  // UTC strings for frozen-T deltas. Never treat milliseconds as minutes.
+  if(timestampFields.has(field)){
+   if(!integer(value)||value<0||value>8640000000000000){diagnostics[field]="SOURCE_VALUE_INVALID";continue;}
+   value=new Date(value).toISOString();
+  }
+  if(!scalar(value)||value===null){diagnostics[field]="SOURCE_VALUE_MISSING";continue;}
+  candidates.get(field).push({value,source:"AERODATABOX_FIDS",sourceVersion:sourceRecordId,at:e.availableMs});
+ }
+ for(const x of supplemental){
+  const field=x?.field;
+  if(!FEATURE_NAMES.includes(field)||fidsNames.includes(field))continue;
+  if(x.memberKey!==memberKey||x.source!==PRE_FEATURE_SOURCES[field]||typeof x.sourceRecordId!=="string"||x.sourceRecordId.length<5||x.sourceRecordId.length>200||!scalar(x.value)){diagnostics[field]="SOURCE_SCOPE_INVALID";continue;}
+  const at=utcMs(x.availableAtUtc),observed=x.observedAtUtc===null?null:utcMs(x.observedAtUtc);
+  if(x.rightsDisposition!=="EXTERNALLY_REVIEWED_ALLOW"){diagnostics[field]="RIGHTS_UNVERIFIED";continue;}
+  if(at===null||x.observedAtUtc!==null&&observed===null||observed!==null&&observed>at){diagnostics[field]="MISSING_OR_INVALID_TIMESTAMP";continue;}
+  if(at>issued){diagnostics[field]="NOT_AVAILABLE_BY_ISSUE";continue;}
+  candidates.get(field).push({value:x.value,source:x.source,sourceVersion:x.sourceRecordId,at});
+ }
+ const features=FEATURE_NAMES.map(featureName=>{
+  const all=candidates.get(featureName),newest=all.length?Math.max(...all.map(x=>x.at)):null;
+  const peers=all.filter(x=>x.at===newest),keys=new Set(peers.map(x=>JSON.stringify([x.value,x.source,x.sourceVersion])));
+  const selected=keys.size===1?peers[0]:null;
+  if(!selected||selected.value===null){
+   diagnostics[featureName]=keys.size>1?"AMBIGUOUS_LATEST_SOURCE":selected?"SOURCE_VALUE_MISSING":diagnostics[featureName]??"NO_RECORD";
+   return {featureName,value:null,informationAvailableAt:null,source:null,sourceVersion:null};
+  }
+  diagnostics[featureName]="OBSERVED_AS_OF";
+  return {featureName,value:selected.value,informationAvailableAt:new Date(selected.at),source:selected.source,sourceVersion:selected.sourceVersion};
+ });
+ return {features,diagnostics,sourceRightsIndependentlyVerifiedHere:false};
+}

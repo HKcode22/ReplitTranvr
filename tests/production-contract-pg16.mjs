@@ -8,6 +8,8 @@ import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
+import {draftFidsMembers} from "../server/collection/fids.mjs";
+import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 import {persistCanonicalPreInTransaction,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
@@ -184,8 +186,8 @@ try{
  if(untilDue>0){assert.ok(untilDue<=80000);await sleep(untilDue);}
  const owner="uv022-ci-stage14",tasks=(await q("SELECT * FROM clean.phase5_cd_claim_due_v39($1,2,120)",[owner])).rows;
  assert.equal(tasks.length,2);
- const snapshotWrite=async(c,t,s)=>{
-  const result=await c.query("INSERT INTO clean.flight_snapshots(flight_instance_id,prediction_state,horizon,prediction_cutoff_utc,selected_t_milestone_utc,selected_t_version,population_query_id,fids_response_hash,frame_hash,config_hash,features_json,missingness_flags,builder_version,provenance_json) VALUES($1,'PRE_DEPARTURE',$2,$3,$4,$5,$6,$7,$8,$9,'[]'::jsonb,'{}'::jsonb,'uv022-contract-fixture','{}'::jsonb) RETURNING id::text AS id",[t.flight_instance_id,t.horizon,s.cutoffUtc,s.selectedNativeTUtc,s.selectedTVersion,proof.originalId,proof.responseHash,frame,cfg]);assert.equal(result.rowCount,1);return result.rows[0].id;
+ const snapshotWrite=async(c,t,s,features)=>{
+  const result=await c.query("INSERT INTO clean.flight_snapshots(flight_instance_id,prediction_state,horizon,prediction_cutoff_utc,selected_t_milestone_utc,selected_t_version,population_query_id,fids_response_hash,frame_hash,config_hash,features_json,missingness_flags,builder_version,provenance_json) VALUES($1,'PRE_DEPARTURE',$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,'{}'::jsonb,'uv022-contract-fixture','{}'::jsonb) RETURNING id::text AS id",[t.flight_instance_id,t.horizon,s.cutoffUtc,s.selectedNativeTUtc,s.selectedTVersion,proof.originalId,proof.responseHash,frame,cfg,JSON.stringify(features.map(x=>({name:x.featureName,value:x.value})))]);assert.equal(result.rowCount,1);return result.rows[0].id;
  };
  let committed=null;
  for(const task of tasks){
@@ -198,12 +200,17 @@ try{
    assert.equal(admit.rows[0].ok,true);
    const issued=(await client.query("SELECT clock_timestamp() AS t")).rows[0].t;
    const s={manifestSha256:manifest,rightsSha256:rights,queryDigestSha256:shouldCommit?query:hash("wrong fixture source query"),sourceResponseSha256:proof.responseHash,populationQueryId:proof.originalId,flightInstanceId:task.flight_instance_id,frameSha256:frame,configSha256:cfg,selectedTVersion:"departure.scheduledTime.utc:fixture:v39",runDayIndex:1,horizon:task.horizon,selectedNativeTUtc:task.selected_native_t_utc.toISOString(),cutoffUtc:task.prediction_cutoff_utc.toISOString(),issuedAtUtc:issued.toISOString(),sourceExpiresAtUtc:proof.sourceExpiresAtUtc};
-   // Fixture-selected feature from exact original, not inferred status.
-   const status=(await client.query("SELECT raw_payload->'departures'->0->>'status' AS v FROM clean.fids_query_response WHERE population_query_id=$1::uuid",[proof.originalId])).rows[0].v;
-   assert.equal(status,"Expected");
-   const features=shouldCommit?[{featureName:"reported_pre_departure_status",value:status,source:"AERODATABOX_FIDS",sourceVersion:"fixture-v39",informationAvailableAt:new Date(proof.availableAtUtc)}]:[];
+   // Real source parser -> one as-of selector -> actual PRE/Packet B.
+   // This uses only the fixture's synthetic source/rights review.
+   const bodyReceipt={requestSha256:source.frame.sha256,bodySha256:proof.originalSha256,opportunityId:source.frame.opportunityId,manifestSha256:manifest,availableMs:Date.parse(proof.availableAtUtc),expiryMs:Date.parse(proof.sourceExpiresAtUtc),observedMs:issued.getTime()};
+   const [draft]=draftFidsMembers(body,source.frame,bodyReceipt,[{memberKey:task.flight_instance_id,identityReviewed:true,rightsReviewed:true,conditionalScopeReviewed:true,cutoffMs:Date.parse(s.cutoffUtc),originIcao:"WSSS",destinationIcao:"OMAA",flightNumber:shouldCommit?"SQ123":"SQ789",providerRecordKey:shouldCommit?"native1":null,originalSelectedDepartureMs:Date.parse(s.selectedNativeTUtc)}]);
+   const selection=selectBoundPreFeatures({memberKey:task.flight_instance_id,horizon:task.horizon,selectedNativeTUtc:s.selectedNativeTUtc,cutoffUtc:s.cutoffUtc,issuedAtUtc:s.issuedAtUtc,sourceDraft:draft,sourceRecordId:proof.responseHash});
+   if(shouldCommit)assert.equal(selection.features.find(x=>x.featureName==="reported_pre_departure_status").value,"Expected");
+   // Synthetic fixture purpose-bound field review only; actual production
+   // must supply its independently authenticated field-proof list.
+   const separate=["origin_icao","destination_icao"],features=selection.features;
    let inserted=false;
-   const persist=()=>persistCanonicalPreInTransaction(client,{policy,scope:s,features,insertSnapshot:async c=>{const id=await snapshotWrite(c,task,s);inserted=true;return id;}});
+   const persist=()=>persistCanonicalPreInTransaction(client,{policy,scope:s,features,separatelyVerifiedFields:separate,insertSnapshot:async c=>{const id=await snapshotWrite(c,task,s,features);inserted=true;return id;}});
    if(shouldCommit){receipt=await persist();assert.equal(receipt.commitVerified,false);await client.query("COMMIT");committed=receipt;}
    else {await assert.rejects(persist());assert.equal(inserted,true);await client.query("ROLLBACK");}
   }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release(true);}

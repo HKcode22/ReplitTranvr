@@ -3,7 +3,7 @@
 // authoritative for source custody. This module never writes or grants
 // rights. Only the independently reviewed derived representation leaves it.
 import {createHash,randomUUID} from "node:crypto";
-import {FEATURE_NAMES} from "./pre.mjs";
+import {FEATURE_NAMES,PRE_FEATURE_SOURCES} from "./pre.mjs";
 const fail=s=>{throw Error("UV022_PACKET_B_"+s)};
 const need=(v,s)=>{if(!v)fail(s)};
 const obj=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
@@ -15,13 +15,7 @@ const forbidden=/(flight|carrier|callsign|tail|registration|airport|icao|iata|ro
 const horizons={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
 const statusDomain=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClosed","Departed","Delayed","Approaching","Arrived","Canceled","Diverted","CanceledUncertain"];
 const identifiers=new Set(["origin_icao","destination_icao","operating_carrier"]);
-const sourceFor={
- origin_icao:"AERODATABOX_FIDS",destination_icao:"AERODATABOX_FIDS",operating_carrier:"AERODATABOX_FIDS",
- scheduled_arrival_utc:"AERODATABOX_FIDS",provider_revised_departure_utc:"AERODATABOX_FIDS",reported_pre_departure_status:"AERODATABOX_FIDS",
- origin_metar_visibility_m:"NOAA_METAR",origin_metar_wind_kt:"NOAA_METAR",origin_taf_flight_category:"NOAA_TAF",destination_taf_flight_category:"NOAA_TAF",
- prior_aircraft_turnaround_minutes:"REVIEWED_HISTORIC_CONTEXT",prior_aircraft_adsb_not_ground_reported:"ADSB_LOL",prior_aircraft_adsb_position_age_seconds:"ADSB_LOL",
- prior_route_departure_delay_median_minutes:"REVIEWED_HISTORIC_CONTEXT",prior_airport_departure_delay_median_minutes:"REVIEWED_HISTORIC_CONTEXT",airport_congestion_1h:"REVIEWED_HISTORIC_CONTEXT"
-};
+
 export function canonicalResearchBytes(x){
  if(x===null||typeof x!=="object"){const s=JSON.stringify(x);need(typeof s==="string","NON_JSON");return s;}
  if(Array.isArray(x))return "["+x.map(canonicalResearchBytes).join(",")+"]";
@@ -109,7 +103,7 @@ export function buildCanonicalPreFragment(policy,scope,features,{packetId=random
  let flags=0,observed=0,separate=0,rightsRequired=0,loss=0;
  for(const d of policy.dispositions){
   const e=byName.get(d.field),has=e?.value!==null&&e?.value!==undefined;
-  const provenance=has&&e.source===sourceFor[d.field]&&typeof e.sourceVersion==="string"&&e.sourceVersion.length>=5&&e.informationAvailableAt instanceof Date&&Number.isFinite(e.informationAvailableAt.getTime())&&e.informationAvailableAt.getTime()<=issued;
+  const provenance=has&&e.source===PRE_FEATURE_SOURCES[d.field]&&typeof e.sourceVersion==="string"&&e.sourceVersion.length>=5&&e.informationAvailableAt instanceof Date&&Number.isFinite(e.informationAvailableAt.getTime())&&e.informationAvailableAt.getTime()<=issued;
   let state=!has?"missing":!provenance?"invalid_or_not_as_of":"observed";
   let v=null;
   if(d.disposition==="REVIEWED_DERIVED_BUCKET"){
@@ -180,8 +174,13 @@ export async function persistCanonicalPreInTransaction(c,{policy,scope,features,
  if(preparedFragment)need(draft.packetSha256===preparedFragment.packetSha256,"PREPARED_FRAGMENT_DRIFT");
  const id=await insertSnapshot(c);
  need(snapshotId(id),"SNAPSHOT_INSERT");
- const s=one(await c.query("SELECT id::text AS id,flight_instance_id,horizon,prediction_state,population_query_id,fids_response_hash,selected_t_milestone_utc,selected_t_version,prediction_cutoff_utc,frame_hash,config_hash,population_member_id IS NOT NULL AS has_member FROM clean.flight_snapshots WHERE id=$1::bigint",[id]));
+ const s=one(await c.query("SELECT id::text AS id,flight_instance_id,horizon,prediction_state,population_query_id,fids_response_hash,selected_t_milestone_utc,selected_t_version,prediction_cutoff_utc,frame_hash,config_hash,features_json,population_member_id IS NOT NULL AS has_member FROM clean.flight_snapshots WHERE id=$1::bigint",[id]));
  need(s.id===id&&s.flight_instance_id===scope.flightInstanceId&&s.horizon===scope.horizon&&s.prediction_state==="PRE_DEPARTURE"&&s.population_query_id===scope.populationQueryId&&s.fids_response_hash===scope.sourceResponseSha256&&dbIso(s.selected_t_milestone_utc)===scope.selectedNativeTUtc&&s.selected_t_version===scope.selectedTVersion&&dbIso(s.prediction_cutoff_utc)===scope.cutoffUtc&&s.frame_hash===scope.frameSha256&&s.config_hash===scope.configSha256&&s.has_member===true,"SNAPSHOT_BINDING");
+ // The PRE snapshot and derived fragment must represent the same selected
+ // as-of fields. Compare the existing snapshot representation, not another
+ // feature dictionary or copy of the raw provider response.
+ const sortFields=xs=>xs.slice().sort((a,b)=>a.name.localeCompare(b.name));
+ need(Array.isArray(s.features_json)&&s.features_json.every(x=>exact(x,["name","value"]))&&canonicalResearchBytes(sortFields(s.features_json))===canonicalResearchBytes(sortFields(features.map(x=>({name:x.featureName,value:x.value??null})))),"SNAPSHOT_FEATURE_DRIFT");
  const row=draft.packet.rows[0],r=policy.review;
  const z=one(await c.query("SELECT group_id::text AS group_id,expires_at_utc FROM phase7_private.persist_bound_pre_fragment_v39($1,$2,$3::bigint,$4::uuid,$5::uuid,$6,$7,$8,$9,$10,$11,$12::timestamptz,$13::timestamptz,$14,$15::timestamptz)",[r.manifestSha256,scope.queryDigestSha256,id,randomUUID(),row.releaseRowId,r.contractSha256,r.profileSha256,r.rightsSha256,policy.reviewSha256,Buffer.from(draft.bytes),draft.packetSha256,scope.issuedAtUtc,scope.sourceExpiresAtUtc,r.mappingHours,r.researchExpiryUtc]));
  const end=dbClock(z.expires_at_utc);
