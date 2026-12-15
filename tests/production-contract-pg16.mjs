@@ -18,7 +18,7 @@ import {createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest,buildCanonicalPreFragment,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} from "./packet-fixture.mjs";
 import {createDetachedSettlementAuthority,detachedPreMemberDigest} from "../server/collection/association.mjs";
-import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector} from "../server/collection/signed-day.mjs";
+import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
 import pg from "pg";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
@@ -510,10 +510,10 @@ try{
  // Prospective synthetic independent authority, never a production approval.
  // Actual retained row and actual POST bytes came from real PG16 above.
  const preKey=generateKeyPairSync("ed25519"),postKey=generateKeyPairSync("ed25519");
- const detachedPolicy={schema:"v39.phase6.detached-conditional-association-policy.v1",manifestSha256:manifest,rightsSha256:rights,packetBReviewSha256:reviewSha256,conditionalPolicySha256:hash("synthetic conditional policy"),reviewedCodeSha:stable.reviewedCodeSha,preReviewerFingerprintSha256:fingerprint(preKey),postReviewerFingerprintSha256:fingerprint(postKey),effectiveUtc:iso(draftMember.preAvailableMs-60000),validUntilUtc:iso(now+7200000),associationRightsReviewSha256:hash("synthetic detached reference purpose"),projectionAccessNotAfterUtc:iso(now+7200000),maximumProjectionSeconds:86400,approvedDetachedConditionalAssociation:true,sourceMappingPersisted:false,physicalGateOutApproved:false};
- const policyBytes=Buffer.from(JSON.stringify(detachedPolicy)),associationTrust={policyBytes,expectedPolicySha256:hash(policyBytes),preReviewerPublicKeyPem:pem(preKey),postReviewerPublicKeyPem:pem(postKey),forbiddenSignerFingerprints:[stable.dayReviewerFingerprintSha256,stable.queryReviewerFingerprintSha256]};
+ const detachedPolicy={schema:"v39.phase6.detached-conditional-association-policy.v1",manifestSha256:manifest,rightsSha256:rights,packetBReviewSha256:reviewSha256,conditionalPolicySha256:postReview.conditionalPolicySha256,reviewedCodeSha:stable.reviewedCodeSha,preReviewerFingerprintSha256:fingerprint(preKey),postReviewerFingerprintSha256:fingerprint(postKey),effectiveUtc:iso(draftMember.preAvailableMs-60000),validUntilUtc:iso(now+7200000),associationRightsReviewSha256:hash("synthetic detached reference purpose"),projectionAccessNotAfterUtc:iso(now+7200000),maximumProjectionSeconds:86400,approvedDetachedConditionalAssociation:true,sourceMappingPersisted:false,physicalGateOutApproved:false};
+ const policyBytes=Buffer.from(JSON.stringify(detachedPolicy)),associationTrust={policyBytes,expectedPolicySha256:hash(policyBytes),preReviewerPublicKeyPem:pem(preKey),postReviewerPublicKeyPem:pem(postKey),forbiddenSignerFingerprints:[stable.dayReviewerFingerprintSha256,stable.queryReviewerFingerprintSha256,postTrust.pins.expectedReviewerFingerprintSha256]};
  const authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy:policy});
- const attestation={schema:"v39.phase6.detached-conditional-pre-association.v1",policySha256:associationTrust.expectedPolicySha256,reference:ref,memberSha256:detachedPreMemberDigest(draftMember),preCommitReceiptSha256:hash("fixture actual commit attestation"),preReceiptSha256:hash("fixture pre receipt"),sourceFreezeReviewSha256:hash("fixture source freeze"),missingT24ReviewSha256:hash("fixture missing T24"),preCommitReadbackAtUtc:iso(draftMember.preVerifiedMs),originalSourceExpiresAtUtc:iso(draftMember.preVerifiedMs+500),reviewedAtUtc:iso(draftMember.preVerifiedMs),validUntilUtc:iso(draftMember.associationExpiryMs)};
+ const attestation={schema:"v39.phase6.detached-conditional-pre-association.v1",policySha256:associationTrust.expectedPolicySha256,runDayIndex:1,reference:ref,memberSha256:detachedPreMemberDigest(draftMember),preCommitReceiptSha256:hash("fixture actual commit attestation"),preReceiptSha256:hash("fixture pre receipt"),sourceFreezeReviewSha256:hash("fixture source freeze"),missingT24ReviewSha256:hash("fixture missing T24"),preTaskVerifiedAtUtc:iso(draftMember.preVerifiedMs),originalSourceExpiresAtUtc:iso(draftMember.preVerifiedMs+500),reviewedAtUtc:iso(draftMember.preVerifiedMs),validUntilUtc:iso(draftMember.associationExpiryMs)};
  const preBytes=Buffer.from(JSON.stringify(attestation)),preWire={payloadBase64:preBytes.toString("base64"),signatureBase64:sign(null,Buffer.concat([Buffer.from("HKcode22/ReplitTranvr:DETACHED_CONDITIONAL_PRE_ASSOCIATION:v1\n"),preBytes]),preKey.privateKey).toString("base64")};
  assert.ok(Date.parse(attestation.originalSourceExpiresAtUtc)<Date.parse(joined.observedAtUtc));
  assert.throws(()=>authority.issue({evidence:{...joined},reference:ref,preWire,postSigningKey:postKey.privateKey}),/ACTUAL_DETACHED_ASSOCIATION_EVIDENCE_REQUIRED/);
@@ -524,15 +524,28 @@ try{
  assert.throws(()=>authority.issue({evidence:joined,reference:ref,preWire:{...preWire,signatureBase64:Buffer.alloc(64).toString("base64")},postSigningKey:postKey.privateKey}),/SIGNATURE/);
  const approved=authority.issue({evidence:joined,reference:ref,preWire,postSigningKey:postKey.privateKey});
  assert.equal(approved.durableCommitVerified,false);assert.equal(approved.physicalGateOutVerified,false);
- const signed=approved.privateWire,approvalRef=approved.privateReference;
+ const approvalRef=approved.privateReference;
  const archiveTrust={...stable,expectedPublisherSessionLogin:privateReader.publisherLogin};
  const archiveCfg={trust:archiveTrust,packetPolicy:policy,associationTrust,assertCommissioned:async()=>true,signal:routeSignal};
+ const publishPre=createProductionDetachedPreAttestationPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
+ const privatePre={reference:approvalRef,member:preProjection,wire:preWire};
+ await assert.rejects(()=>publishPre({...privatePre,member:{...preProjection,flightNumber:"SQ998"}}),/PRE_BINDING/);
+ assert.equal((await publishPre(privatePre)).status,"DETACHED_PRE_ATTESTATION_COMMITTED_VERIFIED");
+ assert.equal((await publishPre(privatePre)).status,"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED");
+ const sweepCfg={...archiveCfg,readerPool:privateReader.pool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,routeReferences:routeArchive.references,postSigningKey:postKey.privateKey,limit:8};
+ const reviewedBatch=await createStoredProductionDetachedSettlementSweep(sweepCfg)();
+ assert.equal(reviewedBatch.issued,1);assert.equal(reviewedBatch.providerCalls,0);assert.equal(reviewedBatch.databaseWrites,0);
+ assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(reviewedBatch)),"privateWires"),false);
+ const signed=reviewedBatch.privateWires[0].wire;
+ const actualApproval=authority.verifySettlement(approvalRef,signed,(await row("SELECT clock_timestamp() AS t")).t.getTime());
  const publishApproval=createProductionDetachedSettlementPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
  assert.equal((await publishApproval({reference:approvalRef,wire:signed})).status,"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED");
+ assert.equal((await createStoredProductionDetachedSettlementSweep(sweepCfg)()).issued,0);
+ console.log("UV022_AUTHENTIC_TEMPORARY_PRE_ATTESTATION_TO_AUTOMATIC_POST_SIGNED_REVIEW_PASS");
  const selectorConfig={...archiveCfg,pool:privateReader.pool,fragmentReader,fragmentReaderLogin:p7Login};
  const makeSelector=(authorizeAttempt=async()=>true)=>createProductionDetachedSettlementSelector({...selectorConfig,mode:"SETTLE",writerPool:privateReader.publisherPool,authorizeAttempt});
  const args={limit:8,excludePacketIds:[],signal:routeSignal},denied=makeSelector(async()=>false);
- const first=await denied(args);assert.equal(first.length,1);assert.equal(first[0].mode,"SETTLE");assert.equal(first[0].approvalSha256,approved.privateApprovalSha256);assert.equal(first[0].bundle.conditional.rows[0].value,1);
+ const first=await denied(args);assert.equal(first.length,1);assert.equal(first[0].mode,"SETTLE");assert.equal(first[0].approvalSha256,actualApproval.approvalSha256);assert.equal(first[0].bundle.conditional.rows[0].value,1);
  const archivePath=kind=>"data-collection/phase5/frozen/p7review_"+hash("HKcode22/ReplitTranvr:"+kind+":v1").slice(0,16)+hash(JSON.stringify([kind,manifest,approvalRef.runDayIndex,ref.groupId])).slice(0,48)+".json";
  const markerPath=archivePath("DETACHED_CONDITIONAL_ATTEMPT");
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
@@ -543,7 +556,7 @@ try{
  const selection=makeSelector(),settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:bw,policy,readReviewedBundles:selection,claimSelectedBundle:selection.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
  const settled=await settle.tick();assert.equal(settled.verified,1);assert.equal(settled.databaseWrites,1);
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),1);
- const actualBundle=await row("SELECT bundle_sha256,approval_sha256,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[ref.groupId]);assert.equal(actualBundle.approval_sha256,approved.privateApprovalSha256);assert.equal(actualBundle.bundle_sha256,hash(actualBundle.payload_bytes));assert.equal(JSON.parse(actualBundle.payload_bytes.toString()).conditional.rows[0].value,1);
+ const actualBundle=await row("SELECT bundle_sha256,approval_sha256,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[ref.groupId]);assert.equal(actualBundle.approval_sha256,actualApproval.approvalSha256);assert.equal(actualBundle.bundle_sha256,hash(actualBundle.payload_bytes));assert.equal(JSON.parse(actualBundle.payload_bytes.toString()).conditional.rows[0].value,1);
  const restarted=makeSelector(),restartLane=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:{connect:async()=>{throw Error("restart must not write")}},policy,readReviewedBundles:restarted,claimSelectedBundle:restarted.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
  const recoveredSettlement=await restartLane.tick();assert.equal(recoveredSettlement.verified,1);assert.equal(recoveredSettlement.reconciled,1);assert.equal(recoveredSettlement.databaseWrites,0);
  const readOnly=await createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"})(args);
@@ -552,7 +565,7 @@ try{
  await q("DELETE FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[ref.groupId]);
  console.log("UV022_AUTHENTIC_DETACHED_SIGNED_REVIEW_TO_DURABLE_BUNDLE_AND_RESTART_NO_REPLAY_PASS");
  // Remove disposable approval and marker only; preserve prior fixture counts.
- for(const kind of ["DETACHED_CONDITIONAL_SETTLEMENT","DETACHED_CONDITIONAL_ATTEMPT"]){
+ for(const kind of ["DETACHED_CONDITIONAL_SETTLEMENT","DETACHED_CONDITIONAL_ATTEMPT","DETACHED_PRE_ASSOCIATION"]){
   const path=archivePath(kind);
   await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[path]);
  }

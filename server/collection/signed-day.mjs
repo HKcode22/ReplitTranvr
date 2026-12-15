@@ -4,10 +4,10 @@
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {translateSignedSourceChild} from "./signed-source.mjs";
-import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates,planProductionSourceWake,detachedPostReviewPreimage,inspectDetachedPostReviewForCustody} from "./production.mjs";
+import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates,planProductionSourceWake,detachedPostReviewPreimage,inspectDetachedPostReviewForCustody,reconcileProductionDetachedPostCapture} from "./production.mjs";
 import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "./pre-queue.mjs";
-import {researchDigest,loadPacketBPolicy,readRetainedCanonicalPreBatch} from "./packet.mjs";
+import {researchDigest,loadPacketBPolicy,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence} from "./packet.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createProductionDetachedPreEvidenceReader} from "./pre-attestation.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
@@ -1148,7 +1148,7 @@ export function createProductionDetachedPostRouteReader(config){
  // W075/S039: reuse V0106 exact immutable temporary review transport.
  // Approved review and one-shot attempt marker are distinct paths with the
  // same signed expiry. The marker never contains raw/member identity bytes.
- const settlementKind="DETACHED_CONDITIONAL_SETTLEMENT",attemptKind="DETACHED_CONDITIONAL_ATTEMPT";
+ const settlementKind="DETACHED_CONDITIONAL_SETTLEMENT",attemptKind="DETACHED_CONDITIONAL_ATTEMPT",preAttestationKind="DETACHED_PRE_ASSOCIATION";
  // The installed V0106 path guard requires exactly 64 hex digits. Reserve
  // a domain-tagged 16-digit prefix and keep a 192-bit scoped digest suffix.
  // This candidate has not been activated. No historical path is rewritten.
@@ -1160,17 +1160,30 @@ export function createProductionDetachedPostRouteReader(config){
   const authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy}),p=authority.scope;
   need(p.manifestSha256===t.manifestSha256&&p.rightsSha256===t.rightsSha256&&p.reviewedCodeSha===t.reviewedCodeSha&&[t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_SETTLEMENT_ARCHIVE_TRUST");
   const logicalPath=(_t,kind,ref)=>{
-   need([settlementKind,attemptKind].includes(kind)&&exact(ref,["reference","runDayIndex"])&&int(ref.runDayIndex,1,31)&&typeof ref.reference?.groupId==="string"&&/^[a-f0-9-]{36}$/.test(ref.reference.groupId)&&realReviewSha(ref.reference.packetSha256),"DETACHED_SETTLEMENT_REF");
+   need([settlementKind,attemptKind,preAttestationKind].includes(kind)&&exact(ref,["reference","runDayIndex"])&&int(ref.runDayIndex,1,31)&&typeof ref.reference?.groupId==="string"&&/^[a-f0-9-]{36}$/.test(ref.reference.groupId)&&realReviewSha(ref.reference.packetSha256),"DETACHED_SETTLEMENT_REF");
    return settlementPathPrefix(kind)+hash(JSON.stringify([kind,t.manifestSha256,ref.runDayIndex,ref.reference.groupId])).slice(0,48)+".json";
   };
-  const authenticate=(_kind,ref,wire,now)=>authority.verifySettlement(ref,wire,now);
+  const authenticate=(kind,ref,wire,now)=>{
+   if(kind!==preAttestationKind)return authority.verifySettlement(ref,wire,now);
+   need(exact(wire,["member","attestation"])&&!Object.hasOwn(wire.member??{},"postFrameSha256"),"DETACHED_PRE_ARCHIVE_PROJECTION");
+   const checked=authority.verifyPre({member:wire.member,reference:ref.reference},wire.attestation,now);
+   need(checked.receipt.runDayIndex===ref.runDayIndex,"DETACHED_PRE_ARCHIVE_DAY");
+   return checked;
+  };
   return {t,logicalPath,authenticate,authority};
  }
  export function createProductionDetachedSettlementPublisher(config){
   const compiled=compileDetachedSettlementArchive(config),publish=createStoredReviewPublisher(config,compiled,"DETACHED_SETTLEMENT_REVIEW");
   return ({reference,wire})=>publish({kind:settlementKind,permit:reference,wire});
  }
- function createDetachedSettlementReviewPage(pool,compiled,signal){
+ // The publisher is not a signer. Store only the exact independently
+ // reviewed purpose-bound projection and its signature, under its signed
+ // access ceiling. Never store original PRE bytes or a permanent mapping.
+ export function createProductionDetachedPreAttestationPublisher(config){
+  const compiled=compileDetachedSettlementArchive(config),publish=createStoredReviewPublisher(config,compiled,"DETACHED_PRE_ATTESTATION");
+  return ({reference,member,wire})=>publish({kind:preAttestationKind,permit:reference,wire:{member,attestation:wire}});
+ }
+ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlementKind){
   let cursor=null;
   return async limit=>{
    const {t}=compiled,c=await pool.connect();let rollback=false;
@@ -1179,19 +1192,20 @@ export function createProductionDetachedPostRouteReader(config){
     await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
     const now=await readerClock(c,t);await checkPreReviewTransport(c);
     const sql=packetSql.replace("logical_path=$1 AND kind=$2","logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$4 AND rights_sha256=$5 AND reviewed_code_sha=$6 AND retention_not_after_utc>clock_timestamp() AND ($7::timestamptz IS NULL OR (retention_not_after_utc,logical_path)>($7::timestamptz,$8::text)) ORDER BY retention_not_after_utc,logical_path LIMIT $9");
-    const q=await c.query(sql,[settlementPathPrefix(settlementKind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??null,cursor?.path??null,limit]);
+    const q=await c.query(sql,[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??null,cursor?.path??null,limit]);
     need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=limit&&new Set(q.rows.map(x=>x.logical_path)).size===q.rows.length,"DETACHED_SETTLEMENT_PAGE_COUNT");
     const rows=[];
     for(const v of q.rows){
      try{
-      need(v.logical_path.startsWith(settlementPathPrefix(settlementKind)),"DETACHED_SETTLEMENT_PATH");
+      need(v.logical_path.startsWith(settlementPathPrefix(kind)),"DETACHED_SETTLEMENT_PATH");
       const wire=json(v.payload_bytes,100,65000);
-      need(exact(wire,["payloadBase64","signatureBase64"])&&typeof wire.payloadBase64==="string"&&wire.payloadBase64.length<=22000,"DETACHED_SETTLEMENT_WIRE");
+      const signed=kind===preAttestationKind?wire.attestation:wire;
+      need(exact(signed,["payloadBase64","signatureBase64"])&&typeof signed.payloadBase64==="string"&&signed.payloadBase64.length<=22000,"DETACHED_SETTLEMENT_WIRE");
       // Unauthenticated parsing supplies only the locator. Authentication
       // rechecks the signature, complete bytes and exact path before use.
-      const candidate=json(Buffer.from(wire.payloadBase64,"base64"),100,16000),ref={reference:candidate.reference,runDayIndex:candidate.runDayIndex};
-      need(compiled.logicalPath(t,settlementKind,ref)===v.logical_path,"DETACHED_SETTLEMENT_PATH_DRIFT");
-      rows.push({ref,...authenticateStoredReviewRow(v,compiled,settlementKind,ref,v.logical_path,now)});
+      const candidate=json(Buffer.from(signed.payloadBase64,"base64"),100,16000),ref={reference:candidate.reference,runDayIndex:candidate.runDayIndex};
+      need(compiled.logicalPath(t,kind,ref)===v.logical_path,"DETACHED_SETTLEMENT_PATH_DRIFT");
+      rows.push({ref,...authenticateStoredReviewRow(v,compiled,kind,ref,v.logical_path,now)});
      }catch{/* Invalid/expired signed peer is local; no authority inferred. */}
     }
     const final=await readerClock(c,t);need(final>=now&&final-now<=120000,"DETACHED_SETTLEMENT_PAGE_CLOCK");
@@ -1265,8 +1279,8 @@ export function createProductionDetachedPostRouteReader(config){
   const input=createStoredProductionLaterPreInput({pool:readerPool,trust,scope,calendar,selectionPurpose:"PRE_EXECUTION"});
   const proofReader=createProductionPreProofBatchReader({...archive,trust,pool:readerPool}),authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy});
   need(authority.scope.reviewedCodeSha===trust.reviewedCodeSha&&[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_PRE_SWEEP_TRUST");
-  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,fieldProofTrust:archive,authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal});
-  const issued=new Map();let running=false;
+  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal});
+  const compiled=compileDetachedSettlementArchive({trust,packetPolicy,associationTrust});let running=false;
   return async()=>{
    need(!running,"DETACHED_PRE_SWEEP_OVERLAP");running=true;
    const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[];
@@ -1278,12 +1292,13 @@ export function createProductionDetachedPostRouteReader(config){
      if(signal.aborted)break;
      try{
       const e=await read(entry);if(!e){out.unverified++;continue}
-      const prior=issued.get(entry.packetSha256);
-      if(prior){wires.push(prior);continue}
+      const ref={reference:e.privateEvidence.reference,runDayIndex:e.privateEvidence.runDayIndex};
+      const path=compiled.logicalPath(compiled.t,preAttestationKind,ref);
+      const presence=await readStoredReviewBatch(readerPool,compiled,preAttestationKind,new Map([[path,ref]]),signal,null,true);
+      if(presence[0]?.state!=="ABSENT"){if(presence[0]?.state!=="VERIFIED")out.unverified++;continue}
       const review=authority.issuePre({evidence:e,preSigningKey});
       if(review.issued!==1){out.unverified++;continue}
       const item=Object.freeze({reference:review.privateReference,member:review.privateMember,wire:review.privateWire});
-      issued.set(entry.packetSha256,item);if(issued.size>384)issued.delete(issued.keys().next().value);
       wires.push(item);out.issued++;
      }catch{out.unverified++}
     }
@@ -1291,3 +1306,59 @@ export function createProductionDetachedPostRouteReader(config){
    }finally{running=false}
   };
  }
+
+// No new scheduler or authority. One protected independent POST-review
+// tick over approved route references and live authenticated PRE projections.
+// A bounded complete route scope avoids first-match selection of ambiguities.
+// Read only after W, never dispatch a request or open expired PRE custody.
+export function createStoredProductionDetachedSettlementSweep({readerPool,sourcePool,fragmentReader,fragmentReaderLogin,trust,packetPolicy,associationTrust,routeReferences,postSigningKey,assertCommissioned,signal,limit}){
+ need([readerPool,sourcePool,fragmentReader].every(x=>typeof x?.connect==="function")&&new Set([readerPool,sourcePool,fragmentReader]).size===3&&int(limit,1,96)&&Array.isArray(routeReferences)&&int(routeReferences.length,1,96)&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","DETACHED_POST_SWEEP_SCOPE");
+ const compiled=compileDetachedSettlementArchive({trust,packetPolicy,associationTrust}),authority=compiled.authority;
+ const routePins=structuredClone(routeReferences);
+ need(routePins.every(x=>x.trust?.pins?.expectedConditionalPolicySha256===authority.scope.conditionalPolicySha256&&associationTrust.forbiddenSignerFingerprints.includes(x.trust.pins.expectedReviewerFingerprintSha256)),"DETACHED_POST_SWEEP_ROUTE_AUTHORITY");
+ const readRoutes=createProductionDetachedPostRouteReader({pool:readerPool,trust,references:routePins,mode:"RECOVER"}),scan=createDetachedSettlementReviewPage(readerPool,compiled,signal,preAttestationKind);
+ let running=false;
+ const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
+ return async()=>{
+  need(!running,"DETACHED_POST_SWEEP_OVERLAP");running=true;
+  const wires=[],out={status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false};
+  const finish=()=>Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
+  try{
+   if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
+   const page=await scan(limit);out.selected=page.rows.length;
+   if(!page.rows.length||!await admitted())return finish();
+   const due=page.rows.filter(x=>x.wire.member.firstScheduledDepartureMs+7200000<=page.observedAtMs);
+   if(!due.length)return finish();
+   const selected=new Map(due.map(x=>[compiled.logicalPath(compiled.t,settlementKind,x.ref),x.ref]));
+   const presence=await readStoredReviewBatch(readerPool,compiled,settlementKind,selected,signal,page.observedAtMs,true);
+   const absent=new Set(presence.filter(x=>x.state==="ABSENT").map(x=>x.ref.reference.groupId));
+   const routes=await readRoutes({limit:routePins.length,observedAtUtc:new Date(page.observedAtMs).toISOString(),signal});
+   const groups=new Map();
+   for(const row of due){
+    if(!absent.has(row.ref.reference.groupId))continue;
+    const m=row.wire.member,T=m.firstScheduledDepartureMs,W=T+7200000;
+    const candidates=routes.filter(r=>{const g=r.input.route;return g.airportIcao===m.originIcao&&utc(g.plannedSourceFromUtc)<=T&&T<utc(g.plannedSourceToUtc)&&utc(g.postDispatchEarliestUtc)>=T&&utc(g.postDispatchEarliestUtc)<=W;});
+    // If the configured exact authority contains an overlapping route
+    // whose archive is absent, do not pretend the surviving route is unique:
+    // require a complete authenticated configured route set for this tick.
+    if(routes.length!==routePins.length||candidates.length!==1){out.unverified++;continue}
+    const r=candidates[0];
+    let frame;try{frame=inspectDetachedPostReviewForCustody(r.input,r.trust,new Date(page.observedAtMs).toISOString()).privateFrameSha256}catch{out.unverified++;continue}
+    const k=r.input.route.requestSha256;
+    if(!groups.has(k))groups.set(k,{route:r,entries:[]});
+    groups.get(k).entries.push({row,member:{...m,postFrameSha256:frame}});
+   }
+   for(const {route,entries} of groups.values()){
+    if(!await admitted())break;
+    try{
+     const evidence=await readDetachedAssociationEvidence({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,entries:entries.map(x=>({reference:x.row.ref.reference,member:x.member})),assertCommissioned,signal,readPostDrafts:members=>reconcileProductionDetachedPostCapture({...route,sourcePool,draftMembers:members,assertCommissioned,signal})});
+     for(const x of entries){
+      if(!await admitted())break;
+      try{const review=authority.issue({evidence,reference:x.row.ref.reference,preWire:x.row.wire.attestation,postSigningKey});wires.push({reference:review.privateReference,wire:review.privateWire});out.issued++}catch{out.unverified++}
+     }
+    }catch{out.unverified+=entries.length}
+   }
+   return finish();
+  }finally{running=false}
+ };
+}

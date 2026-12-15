@@ -1017,7 +1017,7 @@ function detachedBinding(input,trust,now,readbackOnly=false){
  const contextSha256=digest(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",requestSha256:route.requestSha256,detachedReviewSha256:digest(preimage),githubRunId}));
  const raw={kind:"POST",manifestSha256:r.manifestSha256,providerContractSha256:route.reviewedProviderContractSha256,rightsSha256:r.reviewedSourceRightsSha256,githubRunId,physicalRequestSha256:route.requestSha256,airportIcao:route.airportIcao,airportIanaTimezone:route.airportIanaTimezone,plannedSourceFromUtc:route.plannedSourceFromUtc,plannedSourceToUtc:route.plannedSourceToUtc,fromLocal:route.fromLocal,toLocal:route.toLocal,dispatchStartUtc:route.postDispatchEarliestUtc,dispatchEndUtc:route.postDispatchHardLatestUtc,priceSha256:r.reviewedProviderPriceSha256,categoryBudgetSha256:r.reviewedCategoryBudgetSha256,contextSha256,frame,frameSha256:digest(JSON.stringify(frame))};
  const bytes=Buffer.from(JSON.stringify(raw)),p=parseProductionBinding(bytes,digest(bytes),!readbackOnly);
- return {p,valid,retention,rightsEnd,originalAccessWindowClosed:now>=sourceEnd};
+ return {p,valid,retention,rightsEnd,reviewedCodeSha:r.reviewedCodeSha,conditionalPolicySha256:r.conditionalPolicySha256,originalAccessWindowClosed:now>=sourceEnd};
 }
 // Public read-only validator; never returns an executable paid binding.
 export function inspectDetachedPostReview(input,trust,observedAtUtc){
@@ -1029,7 +1029,8 @@ export function inspectDetachedPostReview(input,trust,observedAtUtc){
 // No executable paid binding can escape this inspection.
 export function inspectDetachedPostReviewForCustody(input,trust,observedAtUtc){
  const now=utc(observedAtUtc),z=detachedBinding(structuredClone(input),structuredClone(trust),now,true);
- return Object.freeze({status:"DETACHED_POST_CUSTODY_REVIEW_VERIFIED_NO_GO",withinSignedDispatchWindow:inWindow(z.p,now),dispatchWindowClosed:now>=z.p.end,reviewedAtUtc:input.wire.review.reviewedAtUtc,validUntilUtc:new Date(Math.min(z.valid,z.retention,z.rightsEnd)).toISOString(),providerCalls:0,databaseWrites:0,paidGo:false});
+ const out={status:"DETACHED_POST_CUSTODY_REVIEW_VERIFIED_NO_GO",withinSignedDispatchWindow:inWindow(z.p,now),dispatchWindowClosed:now>=z.p.end,reviewedAtUtc:input.wire.review.reviewedAtUtc,validUntilUtc:new Date(Math.min(z.valid,z.retention,z.rightsEnd)).toISOString(),providerCalls:0,databaseWrites:0,paidGo:false};
+ Object.defineProperty(out,"privateFrameSha256",{value:z.p.frame.sha256,enumerable:false});return Object.freeze(out);
 }
 const postCustody=Object.freeze({providerApiVersion:"V39-FUTURE-POST-REVIEWED-SOURCE-V1",fidsProtocolVersion:"P5-FUTURE-POST-V0083-ONE-GET-V1"});
 async function prepareDetachedPostCall(pool,p,valid){
@@ -1170,10 +1171,10 @@ export async function readProductionDetachedPostCapture({sourcePool,capture}){
 // must authenticate the exact retained PRE and association before storage.
 // No raw bytes, new GET, signing, durable write or numerical physical label.
 const postDraftHold=status=>Object.freeze({status,drafted:0,providerCalls:0,databaseWrites:0,associationVerified:false,labelQualified:false,physicalGateOutVerified:false});
-function detachedPostDraftResult(read,p){
+function detachedPostDraftResult(read,p,scope){
  const drafts=read.privateDrafts;
  const out={status:"DETACHED_POST_PRIVATE_COMPARISON_DRAFTS_NO_GO",selected:drafts.length,drafted:drafts.filter(d=>d.status==="OBSERVED_CONDITIONAL_TARGET_DRAFT").length,observedAtUtc:read.observedAtUtc,providerCalls:0,databaseWrites:0,associationVerified:false,labelQualified:false,physicalGateOutVerified:false,originalPreRead:false};
- Object.defineProperties(out,{privateDrafts:{value:Object.freeze(drafts.map(d=>Object.freeze({...d,...(d.outcomeDraft?{outcomeDraft:Object.freeze(d.outcomeDraft)}:{})}))),enumerable:false},privateOriginal:{value:Object.freeze({originalId:read.originalId,originalSha256:read.originalSha256,responseSha256:read.responseSha256,availableAtUtc:read.availableAtUtc,sourceExpiresAtUtc:read.sourceExpiresAtUtc,observedAtUtc:read.observedAtUtc,requestSha256:p.physicalRequestSha256,reservationSha256:p.token,manifestSha256:p.manifestSha256,frameSha256:p.frame.sha256}),enumerable:false}});
+ Object.defineProperties(out,{privateDrafts:{value:Object.freeze(drafts.map(d=>Object.freeze({...d,...(d.outcomeDraft?{outcomeDraft:Object.freeze(d.outcomeDraft)}:{})}))),enumerable:false},privateOriginal:{value:Object.freeze({originalId:read.originalId,originalSha256:read.originalSha256,responseSha256:read.responseSha256,availableAtUtc:read.availableAtUtc,sourceExpiresAtUtc:read.sourceExpiresAtUtc,observedAtUtc:read.observedAtUtc,requestSha256:p.physicalRequestSha256,reservationSha256:p.token,manifestSha256:p.manifestSha256,rightsSha256:p.rightsSha256,reviewedCodeSha:scope.reviewedCodeSha,conditionalPolicySha256:scope.conditionalPolicySha256,frameSha256:p.frame.sha256}),enumerable:false}});
  return Object.freeze(out);
 }
 export async function readProductionDetachedPostDrafts({sourcePool,capture,members,assertCommissioned,signal}){
@@ -1184,7 +1185,7 @@ export async function readProductionDetachedPostDrafts({sourcePool,capture,membe
  const read=await readDetachedPost(sourcePool,c.p,c.scope,c.expected,stable);
  if(!read)return postDraftHold("DETACHED_POST_DRAFT_ORIGINAL_UNAVAILABLE");
  if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return postDraftHold("DETACHED_POST_DRAFT_HOLD");
- return detachedPostDraftResult(read,c.p);
+ return detachedPostDraftResult(read,c.p,c.scope);
 }
 
 // F048/W068/W075/S039: recover an already committed detached original using
@@ -1229,7 +1230,7 @@ export async function reconcileProductionDetachedPostCapture({input,trust,source
  }
  if(drafting){
   if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return postDraftHold("DETACHED_POST_DRAFT_HOLD");
-  return detachedPostDraftResult(read,p);
+  return detachedPostDraftResult(read,p,scope);
  }
  // A simultaneous contradictory non-200 receipt can never qualify a
  // recovered original. The restricted proof function excludes conflicts.
