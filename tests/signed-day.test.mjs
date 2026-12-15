@@ -4,10 +4,10 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
-import {researchDigest} from "../server/collection/packet.mjs";
+import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 const H=x=>x.repeat(64),hash=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString();
 const {publicKey,privateKey}=generateKeyPairSync("ed25519"),pem=publicKey.export({type:"spki",format:"pem"}).toString();
-const trust={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:"phase6_private_reader_login_fixture",reviewedCodeSha:"a".repeat(40),manifestSha256:H("b"),calendarSha256:H("c"),releaseSha256:H("d"),rightsSha256:H("e"),dayReviewerFingerprintSha256:hash(publicKey.export({type:"spki",format:"der"})),dayReviewerPublicKeyPem:pem};
+const trust={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:"phase6_private_reader_login_fixture",reviewedCodeSha:"a".repeat(40),manifestSha256:hash("uv022-signed-day-fixture-manifest"),calendarSha256:H("c"),releaseSha256:H("d"),rightsSha256:hash("uv022-signed-day-fixture-rights"),dayReviewerFingerprintSha256:hash(publicKey.export({type:"spki",format:"der"})),dayReviewerPublicKeyPem:pem};
 const entry=(i,lane="SOURCE")=>({lane,runDayIndex:18,shardIndex:i,filePath:"data-collection/phase5/frozen/fixture_"+i+"_registry.json",fileSha256:H("1"),publishedAtUtc:iso(T-2000),notBeforeUtc:iso(T+1000),hardLatestUtc:iso(T+60000),reviewEvidenceSha256:H("2"),sourceRegistryFilePath:lane==="SOURCE"?null:entry(1).filePath,sourceRegistrySha256:lane==="SOURCE"?null:H("1")});
 function row(revision,previous,entries,{valid=T+120000,expiry=T+3600000}={}){
  const index={schema:"v39.phase6.run-day-scoped-append-only-index.v1",runDayIndex:18,revision,previousIndexSha256:previous,manifestSha256:trust.manifestSha256,calendarSha256:trust.calendarSha256,reviewedCodeSha:trust.reviewedCodeSha,reviewedReleaseSha256:trust.releaseSha256,reviewedRightsSha256:trust.rightsSha256,entries};
@@ -193,7 +193,14 @@ test("W064/W065 S005/S019/S038: existing supervisor consumes authenticated calen
  const reviewed=structuredClone(packetPolicyFixture);
  reviewed.dispositions=reviewed.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
  reviewed.review={...reviewed.review,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,dispositionsSha256:researchDigest(reviewed.dispositions)};
- const fieldProofTrust={policy:reviewed,policySha256:researchDigest(reviewed.review),reviewerPublicKeyPem:pem,reviewerFingerprintSha256:trust.dayReviewerFingerprintSha256};
+ // Exercise the exact policy boundary before composing lanes. A repeated
+ // synthetic digest is not an acceptable study/rights pin, even in CI.
+ const invalid=structuredClone(reviewed);invalid.review.manifestSha256=H("b");
+ assert.throws(()=>loadPacketBPolicy(invalid,researchDigest(invalid.review)),/REVIEW_BINDING/);
+ const compiled=loadPacketBPolicy(reviewed,researchDigest(reviewed.review));
+ assert.equal(compiled.review.manifestSha256,trust.manifestSha256);
+ assert.equal(compiled.review.rightsSha256,trust.rightsSha256);
+ const fieldProofTrust={policy:reviewed,policySha256:compiled.reviewSha256,reviewerPublicKeyPem:pem,reviewerFingerprintSha256:trust.dayReviewerFingerprintSha256};
  let writerOpens=0;
  const forbidden=()=>({connect:async()=>{writerOpens++;throw Error("must not open writer")}});
  const config={readerPool:f.pool,preparePool:forbidden(),prePool:forbidden(),sourcePool:forbidden(),fragmentReader:forbidden(),fragmentReaderLogin:"phase7_pre_reader_fixture",trust,scope:s.scope,calendar,fieldProofTrust,sourceReadTrust:{manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256},assertEnrollmentCommissioned:async()=>false,assertPreCommissioned:async()=>false,livePreAdmission:async()=>false,signal:controller.signal,prepareIntervalMs:100,preIntervalMs:100,owner:"uv022-fixture",claimLimit:2,leaseSeconds:120};
