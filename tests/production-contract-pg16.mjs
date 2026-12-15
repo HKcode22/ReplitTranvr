@@ -411,6 +411,21 @@ try{
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(drafted)),"privateDrafts"),false);
  assert.equal((await readProductionDetachedPostDrafts({...draftConfig,members:[{...draftMember,postFrameSha256:hash("foreign frame")}]})).drafted,0);
  assert.equal((await readProductionDetachedPostDrafts({...draftConfig,members:[{...draftMember,associationExpiryMs:postFirstT}]})).drafted,0);
+ // W075: fresh restart + draft uses the same verified original read, not a third checkout.
+ const draftRestartConfig={...recoveryRoutes[0],sourcePool:countedRestartPool,draftMembers:[draftMember],assertCommissioned:async()=>true,signal:routeSignal};
+ restartCheckouts=0;
+ const directDraft=await reconcileProductionDetachedPostCapture(draftRestartConfig);
+ assert.equal(restartCheckouts,2);assert.deepEqual(directDraft.privateDrafts,drafted.privateDrafts);
+ assert.equal(directDraft.labelQualified,false);assert.equal(directDraft.databaseWrites,0);
+ assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(directDraft)),"privateDrafts"),false);
+ restartCheckouts=0;
+ assert.equal((await reconcileProductionDetachedPostCapture({...draftRestartConfig,assertCommissioned:async()=>false})).status,"DETACHED_POST_DRAFT_HOLD");assert.equal(restartCheckouts,0);
+ let checks=0;
+ assert.equal((await reconcileProductionDetachedPostCapture({...draftRestartConfig,assertCommissioned:async()=>++checks<2})).status,"DETACHED_POST_DRAFT_HOLD");assert.equal(restartCheckouts,1);
+ restartCheckouts=0;checks=0;
+ assert.equal((await reconcileProductionDetachedPostCapture({...draftRestartConfig,assertCommissioned:async()=>++checks<3})).status,"DETACHED_POST_DRAFT_HOLD");assert.equal(restartCheckouts,2);
+ const mixedDraft=await reconcileProductionDetachedPostCapture({...draftRestartConfig,draftMembers:[draftMember,{...draftMember,packetId:"12345678-1234-4234-9234-123456789abd",postFrameSha256:hash("foreign frame")}]});assert.equal(mixedDraft.drafted,1);
+ console.log("UV022_AUTHENTIC_RESTART_AND_DRAFT_TWO_CHECKOUTS_NO_QUALIFICATION_PASS");
  assert.equal(postCalls,1);
  console.log("UV022_AUTHENTIC_DETACHED_CAPTURE_TO_PRIVATE_CONDITIONAL_DRAFT_NO_QUALIFICATION_PASS");
  const independentRecovery=createProductionDetachedPostRecoveryLane({sourcePool,readReviewedRoutes:createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,mode:"RECOVER"}),assertCommissioned:async()=>true,signal:routeSignal,intervalMs:100,limit:8});

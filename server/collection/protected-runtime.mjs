@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
 import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher} from "./signed-day.mjs";
-import {createProductionRetentionTick,readProductionRetentionStatus} from "./production.mjs";
+import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture} from "./production.mjs";
 import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch} from "./packet.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
@@ -104,11 +104,20 @@ export async function openRoleBoundPreReviewPort({plan,env,actualCodeSha,role,in
 // and chooses SETTLE or RECONCILE_ONLY from its durable attempt state.
 // A readback process has no writer DSN; neither mode needs paid or source
 // credentials. No new scheduler or signature/approval schema is introduced.
-const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"])});
+const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"])});
 export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
  need(Object.hasOwn(bundleRoleAliases,mode)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function","BUNDLE_ROLE_SCOPE");
- need(only(input,mode==="SETTLE"?["policy","assertCommissioned","liveAdmission"]:["policy","assertCommissioned"])&&input.policy&&typeof input.assertCommissioned==="function"&&(mode!=="SETTLE"||typeof input.liveAdmission==="function"),"BUNDLE_ROLE_CONFIG");
+ need(only(input,mode==="READ_POST_DRAFTS"?["routeTrust","assertCommissioned"]:mode==="SETTLE"?["policy","assertCommissioned","liveAdmission"]:["policy","assertCommissioned"])&&(mode==="READ_POST_DRAFTS"?input.routeTrust&&typeof input.routeTrust==="object":input.policy)&&typeof input.assertCommissioned==="function"&&(mode!=="SETTLE"||typeof input.liveAdmission==="function"),"BUNDLE_ROLE_CONFIG");
  const names=bundleRoleAliases[mode],admit=combined(ports,names,input.assertCommissioned),policy=input.policy;
+ if(mode==="READ_POST_DRAFTS"){
+  // The protected receiver supplies existing independent route trust once.
+  // A request cannot substitute its own reviewer or acquire/write actor.
+  const sourcePool=ports.get("SOURCE_READ"),trust=structuredClone(input.routeTrust);
+  return async x=>{
+   need(only(x,["input","members"])&&x.input&&Array.isArray(x.members)&&!signal.aborted,"BUNDLE_ROLE_ADMISSION");
+   return reconcileProductionDetachedPostCapture({input:x.input,trust,sourcePool,draftMembers:x.members,assertCommissioned:admit,signal});
+  };
+ }
  if(mode==="READ_FRAGMENTS"){
   need(typeof ports.expectedLogin==="function","BUNDLE_ROLE_FRAGMENT_LOGIN");
   const reader=ports.get("FRAGMENT_READER"),expectedLogin=ports.expectedLogin("FRAGMENT_READER");

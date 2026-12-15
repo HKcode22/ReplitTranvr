@@ -80,3 +80,15 @@ test("W075/S039: retained-fragment receiver uses only the existing read role and
  await assert.rejects(read({references:[]}),/RETAINED_FRAGMENT_SCOPE/); // uncompiled policy is not authority
  assert.throws(()=>bindProtectedConditionalBundleRole(ports,"READ_FRAGMENTS",{policy:{},assertCommissioned:async()=>true,liveAdmission:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
 });
+
+
+test("W075/S039: protected POST comparison reader uses pinned route trust and only SOURCE_READ",async()=>{
+ const signal=new AbortController().signal,selected=[],pool={connect:async()=>{throw Error("must not connect")}};
+ const ports={get:n=>{selected.push(n);return pool},commission:async()=>false};
+ const read=bindProtectedConditionalBundleRole(ports,"READ_POST_DRAFTS",{routeTrust:{pins:{}},assertCommissioned:async()=>true},signal);
+ assert.deepEqual(selected,["SOURCE_READ"]);
+ await assert.rejects(read({input:{},members:[{}],trust:{}}),/BUNDLE_ROLE_ADMISSION/);
+ await assert.rejects(read({input:{},members:[]}),/DETACHED_POST_DRAFT_SCOPE/);
+ assert.equal((await read({input:{},members:[{}]})).status,"DETACHED_POST_DRAFT_HOLD");
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"READ_POST_DRAFTS",{routeTrust:{},assertCommissioned:async()=>true,liveAdmission:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
+});

@@ -49,6 +49,7 @@ test("C009: contract proof checks exact function body, security and role ACL wit
  assert.equal((await inspectRestrictedContracts(cfg)).status,"RESTRICTED_CONTRACTS_MATCH");
  assert.equal((await inspectRestrictedContracts({...cfg,functions:[{...cfg.functions[0],bodySha256:hash("other")}]})).status,"RESTRICTED_CONTRACTS_MISMATCH");
  assert.ok(calls.every(s=>/^(BEGIN|SET LOCAL|SELECT|ROLLBACK)/.test(s)));
+ assert.equal(calls.filter(s=>s==="ROLLBACK").length,2); // one per successful snapshot, not two
 });
 test("S040/C009: runtime assembly keeps independently configured primary retention despite broken paid/private config",async()=>{
  const c=new AbortController(),p={connect:async()=>{throw Error("uncommissioned must not connect")}},q={connect:p.connect};

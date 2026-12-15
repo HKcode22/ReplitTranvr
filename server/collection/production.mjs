@@ -1053,19 +1053,22 @@ export async function readProductionDetachedPostCapture({sourcePool,capture}){
 // candidate associations are NOT authority; a later independent review
 // must authenticate the exact retained PRE and association before storage.
 // No raw bytes, new GET, signing, durable write or numerical physical label.
-export async function readProductionDetachedPostDrafts({sourcePool,capture,members,assertCommissioned,signal}){
- const c=detachedCaptures.get(capture);
- if(!c||typeof sourcePool?.connect!=="function"||!Array.isArray(members)||members.length<1||members.length>96||typeof assertCommissioned!=="function"||typeof signal?.aborted!=="boolean")fail("DETACHED_POST_DRAFT_SCOPE");
- const stable=structuredClone(members);
- const hold=status=>Object.freeze({status,drafted:0,providerCalls:0,databaseWrites:0,associationVerified:false,labelQualified:false,physicalGateOutVerified:false});
- if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return hold("DETACHED_POST_DRAFT_HOLD");
- const read=await readDetachedPost(sourcePool,c.p,c.scope,c.expected,stable);
- if(!read)return hold("DETACHED_POST_DRAFT_ORIGINAL_UNAVAILABLE");
- if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return hold("DETACHED_POST_DRAFT_HOLD");
+const postDraftHold=status=>Object.freeze({status,drafted:0,providerCalls:0,databaseWrites:0,associationVerified:false,labelQualified:false,physicalGateOutVerified:false});
+function detachedPostDraftResult(read){
  const drafts=read.privateDrafts;
  const out={status:"DETACHED_POST_PRIVATE_COMPARISON_DRAFTS_NO_GO",selected:drafts.length,drafted:drafts.filter(d=>d.status==="OBSERVED_CONDITIONAL_TARGET_DRAFT").length,observedAtUtc:read.observedAtUtc,providerCalls:0,databaseWrites:0,associationVerified:false,labelQualified:false,physicalGateOutVerified:false,originalPreRead:false};
  Object.defineProperty(out,"privateDrafts",{value:Object.freeze(drafts.map(d=>Object.freeze({...d,...(d.outcomeDraft?{outcomeDraft:Object.freeze(d.outcomeDraft)}:{})}))),enumerable:false});
  return Object.freeze(out);
+}
+export async function readProductionDetachedPostDrafts({sourcePool,capture,members,assertCommissioned,signal}){
+ const c=detachedCaptures.get(capture);
+ if(!c||typeof sourcePool?.connect!=="function"||!Array.isArray(members)||members.length<1||members.length>96||typeof assertCommissioned!=="function"||typeof signal?.aborted!=="boolean")fail("DETACHED_POST_DRAFT_SCOPE");
+ const stable=structuredClone(members);
+ if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return postDraftHold("DETACHED_POST_DRAFT_HOLD");
+ const read=await readDetachedPost(sourcePool,c.p,c.scope,c.expected,stable);
+ if(!read)return postDraftHold("DETACHED_POST_DRAFT_ORIGINAL_UNAVAILABLE");
+ if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return postDraftHold("DETACHED_POST_DRAFT_HOLD");
+ return detachedPostDraftResult(read);
 }
 
 // F048/W068/W075/S039: recover an already committed detached original using
@@ -1074,12 +1077,19 @@ export async function readProductionDetachedPostDrafts({sourcePool,capture,membe
 // Read-only validation deliberately cannot produce a paid binding. Dispatch
 // expiry is not a custody expiry, but the actual signed review, rights and
 // retention limits remain binding. No new INSERT or provider request.
-export async function reconcileProductionDetachedPostCapture({input,trust,sourcePool}){
+export async function reconcileProductionDetachedPostCapture({input,trust,sourcePool,draftMembers=null,assertCommissioned,signal}){
  if(typeof sourcePool?.connect!=="function")fail("DETACHED_RESTART_SCOPE");
+ // Optional read-only draft mode: verify the same exact reservation and
+ // actual original once, rather than reopening the original after recovery.
+ // Candidate members are not independent association authority.
+ const drafting=draftMembers!==null;
+ if(drafting&&(!Array.isArray(draftMembers)||draftMembers.length<1||draftMembers.length>96||typeof assertCommissioned!=="function"||typeof signal?.aborted!=="boolean"))fail("DETACHED_POST_DRAFT_SCOPE");
+ const stableMembers=drafting?structuredClone(draftMembers):null;
  // Authenticate the signed route using the same actual restricted clock
  // and snapshot as the existing reservation proof. No separate clock
  // checkout is needed; original readback still uses its own connection.
  const stableInput=structuredClone(input),stableTrust=structuredClone(trust);
+ if(drafting&&(signal.aborted||await assertCommissioned()!==true||signal.aborted))return postDraftHold("DETACHED_POST_DRAFT_HOLD");
  const {scope,now,reserved,observedAt}=await transaction(sourcePool,{kind:"SOURCE"},true,async(c,at)=>{
   const scope=detachedBinding(stableInput,stableTrust,at,true),p=scope.p;
   if(at>=Math.min(scope.valid,scope.retention,scope.rightsEnd))fail("DETACHED_RESTART_CLOCK");
@@ -1095,10 +1105,15 @@ export async function reconcileProductionDetachedPostCapture({input,trust,source
  const bounded=Object.freeze({...scope,retention:Math.min(scope.retention,scope.valid)});
  const result=(status,extra={})=>Object.freeze({status,originalVerified:false,physicalGateOutVerified:false,labelQualified:false,providerCalls:0,databaseWrites:0,dispatchWindowClosed:now>=p.end,...extra});
  if(!reserved)return result("DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY");
- const read=await readDetachedPost(sourcePool,p,bounded,null,null,observedAt);
+ if(drafting&&(signal.aborted||await assertCommissioned()!==true||signal.aborted))return postDraftHold("DETACHED_POST_DRAFT_HOLD");
+ const read=await readDetachedPost(sourcePool,p,bounded,null,stableMembers,observedAt);
  if(!read){
   const receipt=await readProductionHttpOutcome({kind:"POST",readerPool:sourcePool,reservationSha256:p.token,requestSha256:p.physicalRequestSha256});
   return receipt?result("DETACHED_RESTART_HTTP_RECEIPT_VERIFIED_NO_REPLAY",{httpStatus:receipt.httpStatus,classification:receipt.classification,outcomeAcknowledged:true}):result("DETACHED_RESTART_CAPTURE_UNAVAILABLE_NO_REPLAY");
+ }
+ if(drafting){
+  if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return postDraftHold("DETACHED_POST_DRAFT_HOLD");
+  return detachedPostDraftResult(read);
  }
  // A simultaneous contradictory non-200 receipt can never qualify a
  // recovered original. The restricted proof function excludes conflicts.
