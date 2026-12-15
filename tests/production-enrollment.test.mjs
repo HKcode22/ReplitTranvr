@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {executeProductionEnrollmentBatch,enrollmentFunctionPins,readProductionEnrollmentPacket} from "../server/collection/production.mjs";
+import {executeProductionEnrollmentBatch,enrollmentFunctionPins,readProductionEnrollmentPacket,createProductionEnrollmentTick} from "../server/collection/production.mjs";
 const H=x=>x.repeat(64),hash=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString();
 const scope={manifestSha256:H("a"),rightsSha256:H("b"),approvedCodeSha:"c".repeat(40),conditionalPreScope:{protocolSha256:H("d"),standaloneApproval:{protocolSha256:H("e"),firstRunDayIndex:1,effectiveUtc:iso(T-86400000),validUntilUtc:iso(T+86400000)}},independentlyApprovedStandaloneProtocolSha256:H("f")};
 function entry(id="1",mode="standalone",conditional=true,changes={}){
@@ -40,4 +40,23 @@ test("F048: unknown registration acknowledgement is not success and same authent
  const d=db({fault:true}),items=[entry("1"),entry("2")],r=await run(d,items);assert.equal(r.uncertain,1);assert.equal(r.newlyRegistered,0);assert.equal(r.deferred,1);
  const attempted=items.find(e=>JSON.parse(e.bytes.toString("utf8")).prePermit.flightInstanceId===d.calls[0][2]);assert.ok(attempted);
  const again=await run(d,[attempted]);assert.equal(again.alreadyRegistered,1);assert.equal(d.ledger.size,1);
+});
+
+
+test("F026 F048 W064 W066 S019: fresh automatic PREPARE wakes reconcile exact unknown registration without starving peers",async()=>{
+ const d=db({fault:true}),items=[entry("1"),entry("2"),entry("3")];let reads=0;const signal=new AbortController().signal;
+ const tick=createProductionEnrollmentTick({pool:d.pool,scope,limit:4,signal,authenticatePacket:async()=>true,assertCommissioned:async()=>true,readReviewedEntries:async()=>{reads++;return items}});
+ const a=await tick();assert.equal(a.uncertain,1);assert.equal(a.newlyRegistered,0);assert.equal(a.deferred,2);
+ const first=d.calls[0][2];const b=await tick();assert.equal(b.uncertain,1);assert.notEqual(d.calls[1][2],first);
+ const c=await tick();assert.equal(c.uncertain,1);assert.equal(c.alreadyRegistered,1);assert.equal(d.ledger.size,3);
+ const e=await tick();assert.equal(e.uncertain,0);assert.equal(e.alreadyRegistered,2);assert.equal(e.acknowledgedInCurrentScan,1);
+ const f=await tick();assert.equal(f.processed,0);assert.equal(f.acknowledgedInCurrentScan,3);assert.equal(reads,5);assert.equal(d.calls.length,6);
+});
+test("F026 S019: unavailable selection, oversized batch and stopped PREPARE never open a writer",async()=>{
+ const d=db(),c=new AbortController();let rows=Array.from({length:3},()=>entry("1"));let unavailable=true;
+ const tick=createProductionEnrollmentTick({pool:d.pool,scope,limit:2,signal:c.signal,authenticatePacket:async()=>true,assertCommissioned:async()=>true,readReviewedEntries:async()=>{if(unavailable)throw Error("read unavailable");return rows}});
+ assert.equal((await tick()).status,"ENROLLMENT_SELECTION_UNAVAILABLE");unavailable=false;
+ assert.equal((await tick()).status,"ENROLLMENT_SELECTION_INVALID");rows=[];
+ assert.equal((await tick()).status,"NO_DUE_WORK");c.abort();assert.equal((await tick()).status,"ENROLLMENT_STOPPED");assert.equal(d.calls.length,0);
+ await assert.rejects(run(d,[],{limit:385}),/ENROLLMENT_BATCH_SCOPE/);
 });

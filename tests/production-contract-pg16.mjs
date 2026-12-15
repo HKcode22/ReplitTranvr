@@ -14,7 +14,7 @@ import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -171,9 +171,12 @@ try{
   const bytes=Buffer.from(JSON.stringify(packet));return {bytes,packetSha256:hash(bytes)};
  });
  const fixtureDigests=new Set(entries.map(e=>e.packetSha256));
- const enrollment=()=>executeProductionEnrollmentBatch({pool:prepare,entries,scope:trust,limit:2,assertCommissioned:async()=>true,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256)});
+ const enrollmentConfig={pool:prepare,scope:trust,limit:2,signal:new AbortController().signal,readReviewedEntries:async()=>entries,assertCommissioned:async()=>true,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256)};
+ const enrollment=createProductionEnrollmentTick(enrollmentConfig);
  const enrolled=await enrollment();assert.equal(enrolled.newlyRegistered,2);assert.equal(enrolled.scientificPreVerified,false);
- const reconciled=await enrollment();assert.equal(reconciled.alreadyRegistered,2);assert.equal(reconciled.newlyRegistered,0);
+ const cached=await enrollment();assert.equal(cached.acknowledgedInCurrentScan,2);assert.equal(cached.processed,0);
+ const reconciled=await createProductionEnrollmentTick(enrollmentConfig)();assert.equal(reconciled.alreadyRegistered,2);assert.equal(reconciled.newlyRegistered,0);
+ console.log("UV022_AUTHENTIC_V0100_AUTOMATIC_PREPARE_AND_RESTART_RECONCILIATION_PASS");
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39"),2);
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),0);
 

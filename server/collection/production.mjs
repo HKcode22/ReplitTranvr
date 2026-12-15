@@ -558,8 +558,10 @@ async function verifyPrepareSession(c){
 // rejections don't block peers. No paid flags, raw reads, or task DML.
 // Unknown acknowledgement stops this checkout; only the identical
 // authenticated packet can be reconciled by ENSURE on a later wake.
-export async function executeProductionEnrollmentBatch({pool,entries,scope,authenticatePacket,assertCommissioned,limit}){
- if(!Array.isArray(entries)||!Number.isSafeInteger(limit)||limit<1||entries.length>limit||typeof assertCommissioned!=="function"||typeof pool?.connect!=="function")fail("ENROLLMENT_BATCH_SCOPE");
+export function executeProductionEnrollmentBatch(config){return executeEnrollmentBatch(config,null);}
+async function executeEnrollmentBatch({pool,entries,scope,authenticatePacket,assertCommissioned,limit,signal},scan){
+ if(!Array.isArray(entries)||!Number.isSafeInteger(limit)||limit<1||limit>384||entries.length>limit||typeof assertCommissioned!=="function"||typeof pool?.connect!=="function"||signal!==undefined&&typeof signal?.aborted!=="boolean")fail("ENROLLMENT_BATCH_SCOPE");
+ const started=performance.now();
  const trust=structuredClone(scope),byKey=new Map(),conflicts=new Set();
  let rejected=0,duplicate=0,newlyRegistered=0,alreadyRegistered=0,expired=0,memberHeld=0,processed=0,uncertain=0;
  for(const e of entries){
@@ -568,14 +570,25 @@ export async function executeProductionEnrollmentBatch({pool,entries,scope,authe
   if(prior){if(prior.packetSha256!==x.packetSha256)conflicts.add(x.key);else duplicate++;continue;}
   byKey.set(x.key,x);
  }
- const work=[...byKey.values()].filter(x=>!conflicts.has(x.key)).sort((a,b)=>a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
- const summary=status=>({status,selected:entries.length,processed,newlyRegistered,alreadyRegistered,expired,memberHeld,rejected,duplicate,conflictingMembers:conflicts.size,uncertain,deferred:work.length-processed,scientificPreVerified:false,providerCalls:0});
+ const eligible=[...byKey.values()].filter(x=>!conflicts.has(x.key));
+ // Remember only positively acknowledged exact bytes in the currently
+ // authenticated selection. No persistent provider mapping or new queue.
+ // A fresh process reconciles through the installed immutable ENSURE.
+ const current=new Set(eligible.map(x=>x.packetSha256));
+ if(scan)for(const pin of scan.acknowledged)if(!current.has(pin))scan.acknowledged.delete(pin);
+ if(scan?.uncertain&&!current.has(scan.uncertain))scan.uncertain=null;
+ const work=eligible.filter(x=>!scan?.acknowledged.has(x.packetSha256)).sort((a,b)=>Number(a.packetSha256===scan?.uncertain)-Number(b.packetSha256===scan?.uncertain)||a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
+ const summary=status=>({status,selected:entries.length,processed,newlyRegistered,alreadyRegistered,expired,memberHeld,rejected,duplicate,conflictingMembers:conflicts.size,uncertain,acknowledgedInCurrentScan:eligible.length-work.length,deferred:work.length-processed,scientificPreVerified:false,providerCalls:0});
  if(!work.length)return summary("ENROLLMENT_TICK_COMPLETE");
+ if(signal?.aborted)return summary("ENROLLMENT_STOPPED");
  if(await assertCommissioned(trust,pool)!==true)return summary("ENROLLMENT_COMMISSIONING_REQUIRED");
  const c=await pool.connect();let last=null;
  try{
   await verifyPrepareSession(c);
   for(const x of work){
+   // Preserve the historical two-minute execution bound, and release the
+   // session on shutdown. A time-bound suffix is not a failed write.
+   if(signal?.aborted||performance.now()-started>=120000)break;
    processed++;
    if(last!==null&&last+2000>=x.cutoff){expired++;continue;}
    const n=x.args.length,params="$1,$2,$3,$4,$5::timestamptz,$6,$7,$8,$9,$10"+(n===11?",$11::jsonb":"");
@@ -587,17 +600,45 @@ export async function executeProductionEnrollmentBatch({pool,entries,scope,authe
     // PostgreSQL's acknowledged raised exception rolls back this single
     // autocommit statement. Keep only exact known member-local refusals.
     if(e?.code==="P0001"&&["P5_CD_V0091_RETROSPECTIVE_CUTOFF","P5_CD_V0091_REAL_SOURCE_OR_FRAME_TIME_NOT_QUALIFIED","P5_CD_V0091_SOURCE_MEMBER_MISSING_OR_DUPLICATED","P5_CD_V0091_SOURCE_MEMBER_NOT_NATIVE_OPERATING_LEG","P6_V0100_EXISTING_TASK_IDENTITY_OR_PACKET_CONFLICT","P5_CD_QUEUE_NO_RETROSPECTIVE_OR_EXPIRED_SOURCE","P5_CD_QUEUE_EXISTING_PRE_IDENTITY_REFUSED"].includes(e.message)){
-     if(e.message==="P5_CD_V0091_RETROSPECTIVE_CUTOFF")expired++;else memberHeld++;continue;
+     if(e.message==="P5_CD_V0091_RETROSPECTIVE_CUTOFF"){
+      // Verify the database clock rather than misclassify an unexpected
+      // early refusal as a genuine expired opportunity.
+      try{const at=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);if(last!==null&&at<last||at+2000<x.cutoff)fail("ENROLLMENT_EXPIRY_CLOCK");last=at;expired++;continue;}catch{}
+     }else{memberHeld++;continue;}
     }
-    uncertain++;break;
+    uncertain++;if(scan)scan.uncertain=x.packetSha256;break;
    }
-   const now=dbMs(row.now);
-   if(last!==null&&now<last){uncertain++;break;}last=now;
-   if(now+2000>=x.cutoff){if(row.registration!==null){uncertain++;break;}expired++;continue;}
+   let now;try{now=dbMs(row.now)}catch{uncertain++;if(scan)scan.uncertain=x.packetSha256;break;}
+   if(last!==null&&now<last){uncertain++;if(scan)scan.uncertain=x.packetSha256;break;}last=now;
+   if(now+2000>=x.cutoff){if(row.registration!==null){uncertain++;if(scan)scan.uncertain=x.packetSha256;break;}expired++;continue;}
    const v=row.registration?.[0];
-   if(!Array.isArray(row.registration)||row.registration.length!==1||!v||typeof v.task_id!=="string"||!(/^[1-9][0-9]{0,18}$/.test(v.task_id))||typeof v.newly_registered!=="boolean"){uncertain++;break;}
+   if(!Array.isArray(row.registration)||row.registration.length!==1||!v||typeof v.task_id!=="string"||!(/^[1-9][0-9]{0,18}$/.test(v.task_id))||typeof v.newly_registered!=="boolean"){uncertain++;if(scan)scan.uncertain=x.packetSha256;break;}
    if(v.newly_registered)newlyRegistered++;else alreadyRegistered++;
+   if(scan){scan.acknowledged.add(x.packetSha256);if(scan.uncertain===x.packetSha256)scan.uncertain=null;}
   }
-  return summary(uncertain?"ENROLLMENT_ACK_UNKNOWN_EXACT_RECONCILIATION_REQUIRED":"ENROLLMENT_TICK_COMPLETE");
+  return summary(uncertain?"ENROLLMENT_ACK_UNKNOWN_EXACT_RECONCILIATION_REQUIRED":signal?.aborted?"ENROLLMENT_STOPPED":"ENROLLMENT_TICK_COMPLETE");
  }finally{c.release(true);}
+}
+
+// Automatic PREPARE tick: one fresh authenticated current-day selection per
+// wake, using the existing reader and PREPARE ports. The protected reader
+// must return the complete selected shard set (up to four 96-entry shards),
+// not a truncated prefix. No signer, paid call or direct task-table DML.
+// V0100/V0114 ENSURE is explicitly immutable/idempotent for exact packets.
+// After an unknown ACK discard the checkout, let other authenticated peers
+// proceed on the next wake, then reconcile the same exact packet via ENSURE.
+export function createProductionEnrollmentTick({pool,readReviewedEntries,scope,authenticatePacket,assertCommissioned,limit,signal}){
+ if(typeof readReviewedEntries!=="function"||typeof authenticatePacket!=="function"||typeof assertCommissioned!=="function"||typeof pool?.connect!=="function"||!Number.isSafeInteger(limit)||limit<1||limit>384||typeof signal?.aborted!=="boolean")fail("ENROLLMENT_WORKER_SCOPE");
+ const trust=structuredClone(scope),scan={acknowledged:new Set(),uncertain:null};let running=false;
+ return async()=>{
+  if(running)fail("ENROLLMENT_WORKER_OVERLAP");
+  if(signal.aborted){scan.acknowledged.clear();scan.uncertain=null;return {status:"ENROLLMENT_STOPPED",providerCalls:0,scientificPreVerified:false};}
+  running=true;
+  try{
+   let entries;try{entries=await readReviewedEntries({limit,signal})}catch{return {status:"ENROLLMENT_SELECTION_UNAVAILABLE",providerCalls:0,scientificPreVerified:false};}
+   if(!Array.isArray(entries)||entries.length>limit){scan.acknowledged.clear();scan.uncertain=null;return {status:"ENROLLMENT_SELECTION_INVALID",providerCalls:0,scientificPreVerified:false};}
+   if(!entries.length){scan.acknowledged.clear();scan.uncertain=null;return {status:"NO_DUE_WORK",providerCalls:0,scientificPreVerified:false};}
+   return await executeEnrollmentBatch({pool,entries,scope:trust,authenticatePacket,assertCommissioned,limit,signal},scan);
+  }finally{running=false;}
+ };
 }

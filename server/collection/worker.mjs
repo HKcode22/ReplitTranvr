@@ -51,7 +51,7 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // Known blocked inventory (no progress), empty scans and all other lanes
   // retain the configured cadence; uncertain mutations already returned above.
   const progress=(result.status==="RETENTION_REMAINS"&&positive(result.removed))||(["PRE_TICK_COMPLETE","POST_TICK_COMPLETE"].includes(result.status)&&positive(result.verified));
-  const nextDelay=progress?0:intervalMs;
+  const nextDelay=progress||(result.status==="ENROLLMENT_TICK_COMPLETE"&&positive(result.newlyRegistered)&&positive(result.deferred))?0:intervalMs;
   try{await wait(nextDelay,signal)}catch{if(!signal.aborted)return {status:"LANE_WAIT_FAILED"}}
  }
  return {status:"LANE_STOPPED"};
@@ -160,7 +160,7 @@ export function runPostWorker(config){return runScientificWorker("POST",config)}
 export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,signal)=>sleep(ms,undefined,{signal})}){
  if(!lanes||typeof lanes!=="object"||Array.isArray(lanes)||!signal||typeof signal.aborted!=="boolean"||typeof report!=="function"||typeof wait!=="function")throw Error("INVALID_COLLECTOR_CONFIG");
  const names=Object.keys(lanes);
- if(!names.length||names.some(n=>!["SOURCE","PRE","POST_ACQUIRE","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"].includes(n)))throw Error("INVALID_COLLECTOR_LANES");
+ if(!names.length||names.some(n=>!["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"].includes(n)))throw Error("INVALID_COLLECTOR_LANES");
  const completed=await Promise.allSettled(names.map(name=>Promise.resolve().then(()=>{
   const cfg=lanes[name];
   return runLaneLoop({tick:cfg?.tick,intervalMs:cfg?.intervalMs,signal,wait,report:result=>report(name,result)});

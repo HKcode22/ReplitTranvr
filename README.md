@@ -76,3 +76,7 @@ The authentic V0080 prearm is now a collector adapter, not an administrator-only
 
 ### Actual one-query child composition
 `runProductionSourceChild` connects restricted V0080 prearm, DB-clock original-slot pacing, V0079 reservation and one-use FIDS byte custody. The historical 5-second pacing headroom and prospective 15-second comparison are explicit inputs; no silent default. The authentic fixture runs the child and repeats only to prove no replay. It is still a function called by a separately authenticated protected runtime, not a new scheduled or live entrypoint. CI pending; no production modification.
+
+
+### Automatic PREPARE enrollment tick
+The existing restricted V0100/V0114 ENSURE batch now has a reusable PREPARE tick in the single lane supervisor. It consumes a fresh complete selected signed-packet set, avoids repeatedly processing already acknowledged exact current-scan packets, isolates uncertain checkout from subsequent peers, and reconciles exact immutable packets after restart through the existing database contract. The protected reader and independent review remain distinct; no self-signing or direct queue writes. Authentic PG16 fixture exercises repeated and restarted automatic ticks. CI pending; no production operation.
