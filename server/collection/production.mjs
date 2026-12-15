@@ -137,6 +137,17 @@ export async function readProductionDueSourceCandidates({pool,manifestSha256,rig
   Object.defineProperty(out,"privateCandidates",{value:Object.freeze(candidates),enumerable:false});return Object.freeze(out);
  });
 }
+// Current read-only V0104 admission, before prearm/reservation/dispatch.
+// No raw read, owner-table grant, or second reservation.
+export async function readProductionSourceAdmission({pool,binding:p,signal}){
+ if(!bindings.has(p)||p.kind!=="SOURCE"||!p.sourceCustody||typeof signal?.aborted!=="boolean")fail("SOURCE_LIVE_ADMISSION_SCOPE");
+ if(signal.aborted)return false;
+ return transaction(pool,p,true,async(c,now)=>{
+  if(now>=p.end||now>=utc(p.sourceCustody.rightsNotAfterUtc)||signal.aborted)return false;
+  const q=one(await c.query("SELECT clean.read_phase5_source_live_admission_v39($1,$2,$3,$4) AS ok",[p.manifestSha256,p.rightsSha256,p.physicalRequestSha256,p.githubRunId]));
+  return q.ok===true&&!signal.aborted;
+ });
+}
 // The existing V0080 prearm is immutable and distinct from the paid
 // reservation. Never prearm a different run, or replay an unknown write.
 const prearmDigest=p=>digest(["phase5-v0080",p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.earlyDrawSha256,p.rightsSha256].join("|"));

@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
-import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,runProtectedStoredSourceChild} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
@@ -134,4 +134,16 @@ test("W075: association evidence process has exactly retained reader and POST so
  assert.deepEqual(selected,["FRAGMENT_READER","SOURCE_READ"]);
  await assert.rejects(read({input:{},entries:[],trust:{}}),/BUNDLE_ROLE_ADMISSION/);
  assert.throws(()=>bindProtectedConditionalBundleRole(ports,"READ_ASSOCIATION_EVIDENCE",{policy:{},routeTrust:{},assertCommissioned:async()=>true,liveAdmission:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
+});
+
+
+test("C009/S009: exact SOURCE limits share role-plan pin; no commissioned child opens on hold",async()=>{
+ const sourceLimits={manifestSha256:H("a"),rightsSha256:H("b"),timeoutMs:15000,maxBodyBytes:4194304,maxRows:10000,sourceAccessSeconds:82800,rightsNotAfterUtc:"2026-12-31T00:00:00.000Z",pacingHeadroomSeconds:5};
+ const bytes=Buffer.from(JSON.stringify({...JSON.parse(raw({SOURCE_WRITE:contract})),sourceLimits}));
+ assert.deepEqual(loadProtectedRolePlan(bytes,sha(bytes)).sourceLimits,sourceLimits);
+ const bad=Buffer.from(JSON.stringify({...JSON.parse(bytes),sourceLimits:{...sourceLimits,sourceAccessSeconds:82801}}));
+ assert.throws(()=>loadProtectedRolePlan(bad,sha(bad)),/SOURCE_LIMITS/);
+ let opened=0;
+ const result=await runProtectedStoredSourceChild({ports:{get(){opened++;throw Error("forbidden")},commission:async()=>false},reader:{trust:{},scope:{}},credential:"fixture-only",pacingHeadroomSeconds:5,signal:new AbortController().signal});
+ assert.equal(result.status,"HOLD_SCOPE_OR_STOP");assert.equal(opened,0);
 });

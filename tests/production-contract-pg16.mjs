@@ -10,7 +10,7 @@ import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
-import {bindProtectedPreReviewRole,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
+import {runProtectedStoredSourceChild,bindProtectedPreReviewRole,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 import {runLaneLoop} from "../server/collection/worker.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
@@ -110,7 +110,7 @@ try{
  // Inert V0130 migration, fixture-only grants. No production permissions.
  await q(readFileSync("migrations/staged/V0130__phase5_http_non200_receipt_v39.sql","utf8"));
  await q("GRANT EXECUTE ON FUNCTION clean.record_phase5_http_non200_v39(text,text,text,integer) TO "+roleSource+","+rolePost);
- await q("GRANT EXECUTE ON FUNCTION clean.read_phase5_http_non200_v39(text,text,text),clean.read_phase5_detached_reservation_proof_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz) TO "+roleSource);
+ await q("GRANT EXECUTE ON FUNCTION clean.read_phase5_http_non200_v39(text,text,text),clean.read_phase5_detached_reservation_proof_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz),clean.read_phase5_source_live_admission_v39(text,text,text,text) TO "+roleSource);
  for(const role of [roleSource,rolePost,postReviewRole])assert.equal(await n("SELECT has_any_column_privilege($1,'clean.phase5_http_non200_receipt_v39','SELECT,INSERT,UPDATE,REFERENCES')::int",[role]),0);
  const outcomeReader={connect:sourcePool.connect};
  const sourceSink=createProductionHttpOutcomeSink({kind:"SOURCE",writerPool:sourcePool,readerPool:outcomeReader,assertCommissioned:async()=>true});
@@ -327,7 +327,15 @@ try{
  const requestImpl=(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{requests++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response);};return req;};
  const child={binding:source,pool:sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,prearmAdmission:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},requestImpl,maxResponseAndPersistSeconds:120,pacingHeadroomSeconds:5,signal:new AbortController().signal};
  const {binding:unusedBinding,maxResponseAndPersistSeconds:unusedDuration,...runtime}=child;
- const result=await runStoredProductionSourceChild({reader:signedInput,runtime});
+ // Actual restricted protected child, authentic V0104/V0130 and exact
+ // stored signed route; fixture HTTP only. Revoked AUTH is not a request.
+ const rolePorts={get:n=>({SOURCE_WRITE:sourcePool,HTTP_RECEIPT_READER:outcomeReader,DAY_READER:privateReader.pool})[n],expectedLogin:n=>n==="DAY_READER"?stable.expectedReaderSessionLogin:loginSource,commission:async names=>{assert.deepEqual(names,["SOURCE_WRITE","DAY_READER","HTTP_RECEIPT_READER"]);return true}};
+ const runProtected=()=>runProtectedStoredSourceChild({ports:rolePorts,reader:signedInput,credential:runtime.credential,pacingHeadroomSeconds:5,signal:runtime.signal,requestImpl:runtime.requestImpl});
+ await q("UPDATE clean.adb_phase6_authorization SET enabled=false WHERE singleton_key");
+ const deniedLive=await runProtected();assert.equal(deniedLive.status,"HOLD_SCOPE_OR_STOP");assert.equal(requests,0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
+ await q("UPDATE clean.adb_phase6_authorization SET enabled=true WHERE singleton_key");
+ const result=await runProtected();
  assert.equal(result.status,"ORIGINAL_BOUND_ENROLLMENT_PENDING");assert.equal(result.memberCount,5);assert.equal(result.originalVerified,true);assert.equal(result.scientificPreVerified,false);
  const proof=await readProductionSourceOriginal({binding:source,pool:sourcePool});
  assert.equal(proof.originalSha256,hash(body));assert.equal(proof.memberCount,5);

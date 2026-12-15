@@ -125,6 +125,57 @@ BEGIN
  RETURN v_at;
 END $proof$;
 REVOKE ALL ON FUNCTION clean.read_phase5_detached_reservation_proof_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz) FROM PUBLIC;
+-- Read-only current admission for the replacement SOURCE child. The
+-- existing V0104 atomic guard remains authoritative at INSERT. Recheck
+-- its AUTH/deletion predicates after reservation without exposing owner
+-- tables. No raw content, extra attempt, or new actor.
+CREATE FUNCTION clean.read_phase5_source_live_admission_v39(
+ p_manifest text,p_rights text,p_query text,p_run text)
+RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path=pg_catalog,pg_temp AS $live$
+DECLARE v_at timestamptz;
+BEGIN
+ IF session_user<>'phase5_p5_source_login_20261108' OR current_setting('role')<>'phase5_fids_source_prod_20261107'
+ OR p_manifest IS NULL OR p_manifest !~ '^[0-9a-f]{64}
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+
+ OR p_rights IS NULL OR p_rights !~ '^[0-9a-f]{64}
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+
+ OR p_query IS NULL OR p_query !~ '^[0-9a-f]{64}
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+
+ OR p_run IS NULL OR p_run !~ '^[0-9]{5,25}
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+ OR p_run='00000'
+ THEN RETURN false; END IF;
+ v_at:=clock_timestamp();
+ IF NOT EXISTS(SELECT 1 FROM pg_catalog.pg_trigger t
+  WHERE t.tgrelid='clean.phase5_fids_physical_attempt_v39'::regclass
+    AND t.tgname='a00_phase5_fids_physical_rest_live_guard_v39'
+    AND t.tgfoid='clean.phase5_physical_rest_live_guard_v39()'::regprocedure
+    AND t.tgenabled IN ('O','A') AND t.tgtype=7)
+ THEN RETURN false; END IF;
+ RETURN EXISTS(SELECT 1 FROM clean.adb_phase6_authorization a
+  WHERE a.singleton_key AND a.enabled AND a.revoked_at_utc IS NULL AND a.manifest_sha256=p_manifest)
+ AND NOT EXISTS(SELECT 1 FROM clean.adb_incident_stop WHERE cause='deletion' AND NOT resolved)
+ AND NOT EXISTS(SELECT 1 FROM clean.fids_query_response r
+  WHERE r.raw_payload IS NOT NULL AND (r.raw_expired_at_utc IS NOT NULL OR r.raw_persisted_at_utc<=v_at-interval '24 hours'))
+ AND EXISTS(SELECT 1 FROM clean.phase5_fids_allowed_query_v39 q
+  WHERE q.manifest_sha256=p_manifest AND q.rights_review_sha256=p_rights
+    AND q.query_digest=p_query AND q.hard_latest_dispatch_utc>v_at
+    AND ((q.state='PREPARED' AND q.github_run_id='00000' AND q.last_reserved_attempt=0)
+      OR (q.state='ACTIVE' AND q.github_run_id=p_run AND q.last_reserved_attempt IN (0,1))));
+END $live$;
+REVOKE ALL ON FUNCTION clean.read_phase5_source_live_admission_v39(text,text,text,text) FROM PUBLIC;
 -- No runtime EXECUTE here. Disposable tests alone grant record to
 -- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
 -- verify exact function bodies/ACL/metadata rights.

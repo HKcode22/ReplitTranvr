@@ -4,9 +4,9 @@
 import {createHash} from "node:crypto";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
-import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep} from "./signed-day.mjs";
+import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
-import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep} from "./production.mjs";
+import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep,readProductionSourceAdmission,createProductionHttpOutcomeSink} from "./production.mjs";
 import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence} from "./packet.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
@@ -26,10 +26,17 @@ const deepFreeze=x=>{if(x&&typeof x==="object"){for(const v of Object.values(x))
 export function loadProtectedRolePlan(bytes,expectedSha256){
  need(Buffer.isBuffer(bytes)&&bytes.length>=100&&bytes.length<=262144&&sha(expectedSha256)&&hash(bytes)===expectedSha256,"ROLE_PLAN_PIN");
  const plan=JSON.parse(bytes);
- need(plan?.schema==="v39.uv022.protected-role-plan.v1"&&Object.keys(plan).length===3&&/^[a-f0-9]{40}$/.test(plan.reviewedCodeSha??"")&&plan.roles&&typeof plan.roles==="object"&&!Array.isArray(plan.roles)&&Object.keys(plan.roles).length>0,"ROLE_PLAN");
+ need(plan?.schema==="v39.uv022.protected-role-plan.v1"&&Object.keys(plan).every(k=>["schema","reviewedCodeSha","roles","sourceLimits"].includes(k))&&/^[a-f0-9]{40}$/.test(plan.reviewedCodeSha??"")&&plan.roles&&typeof plan.roles==="object"&&!Array.isArray(plan.roles)&&Object.keys(plan.roles).length>0,"ROLE_PLAN");
  for(const [alias,c] of Object.entries(plan.roles)){
   need(Object.hasOwn(aliases,alias)&&c?.actor===aliases[alias]&&typeof c.databaseUrlEnv==="string"&&/^[A-Z][A-Z0-9_]{5,90}$/.test(c.databaseUrlEnv)&&!["DATABASE_URL","V39_DATABASE_RUNTIME_URL","PGPASSWORD"].includes(c.databaseUrlEnv)&&sha(c.endpointSha256)&&Array.isArray(c.functions)&&Array.isArray(c.tables)&&c.functions.length+c.tables.length>0,"ROLE_ALIAS");
   need(Object.keys(c).every(k=>["actor","databaseUrlEnv","endpointSha256","expectedLogin","functions","tables","maxConnections"].includes(k)),"ROLE_PLAN_FIELDS");
+ }
+ // Optional SOURCE limits live in the existing exact role plan; no
+ // second policy file or self-issued rights. No silent default.
+ if(plan.sourceLimits!==undefined){
+  const s=plan.sourceLimits,keys=["manifestSha256","rightsSha256","timeoutMs","maxBodyBytes","maxRows","sourceAccessSeconds","rightsNotAfterUtc","pacingHeadroomSeconds"];
+  const bounded=(x,n)=>Number.isSafeInteger(x)&&x>=1&&x<=n;
+  need(s&&Object.keys(s).length===keys.length&&keys.every(k=>Object.hasOwn(s,k))&&sha(s.manifestSha256)&&sha(s.rightsSha256)&&bounded(s.timeoutMs,15000)&&bounded(s.maxBodyBytes,4194304)&&bounded(s.maxRows,10000)&&bounded(s.sourceAccessSeconds,82800)&&typeof s.rightsNotAfterUtc==="string"&&Number.isFinite(Date.parse(s.rightsNotAfterUtc))&&new Date(Date.parse(s.rightsNotAfterUtc)).toISOString()===s.rightsNotAfterUtc&&[5,15].includes(s.pacingHeadroomSeconds),"SOURCE_LIMITS");
  }
  // Plan describes one existing authoritative database, not independent
  // replacement ledgers. Credentials may be shared only by the same role.
@@ -63,6 +70,20 @@ export function createProtectedRuntimePorts({plan,env,actualCodeSha}){
 function combined(ports,aliases,original){
  need(typeof original==="function","PROTECTED_AUTHORITY_REQUIRED");
  return async(...args)=>await ports.commission(aliases)===true&&await original(...args)===true;
+}
+// Exact stored SOURCE child, after the existing protected caller's
+// admission. No arbitrary live callback or default provider authorization.
+export async function runProtectedStoredSourceChild({ports,reader,credential,pacingHeadroomSeconds,signal,requestImpl}){
+ need(ports&&typeof ports.get==="function"&&typeof ports.commission==="function"&&reader&&reader.trust&&reader.scope&&typeof signal?.aborted==="boolean"&&[5,15].includes(pacingHeadroomSeconds),"STORED_SOURCE_SCOPE");
+ const held=()=>({status:"HOLD_SCOPE_OR_STOP",originalVerified:false,scientificPreVerified:false});
+ const names=["SOURCE_WRITE","DAY_READER","HTTP_RECEIPT_READER"];
+ const commissioned=async()=>!signal.aborted&&await ports.commission(names)===true&&!signal.aborted;
+ try{if(!await commissioned())return held()}catch{return held()}
+ need(reader.trust.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER"),"STORED_SOURCE_READER_LOGIN");
+ const pool=ports.get("SOURCE_WRITE"),receiptReader=ports.get("HTTP_RECEIPT_READER"),dayReader=ports.get("DAY_READER");
+ const liveAdmission=binding=>readProductionSourceAdmission({pool,binding,signal});
+ const recordOutcomeOnce=createProductionHttpOutcomeSink({kind:"SOURCE",writerPool:pool,readerPool:receiptReader,assertCommissioned:commissioned});
+ return runStoredProductionSourceChild({reader:{...reader,pool:dayReader},runtime:{pool,credential,assertCommissioned:commissioned,prearmAdmission:liveAdmission,liveAdmission,recordOutcomeOnce,pacingHeadroomSeconds,signal,...(requestImpl===undefined?{}:{requestImpl})}});
 }
 // Keep the proof signer and immutable publisher in their existing distinct
 // protected role processes. Neither adapter receives paid/queue/witness
