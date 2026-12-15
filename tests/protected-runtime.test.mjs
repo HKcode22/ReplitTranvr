@@ -10,6 +10,9 @@ const load=roles=>{const b=raw(roles);return loadProtectedRolePlan(b,sha(b))};
 test("C009: protected role plan exact byte pin, code, endpoint and actor scope; no admin credentials",async()=>{
  const bytes=raw({SOURCE_WRITE:contract}),p=loadProtectedRolePlan(bytes,sha(bytes));
  assert.throws(()=>loadProtectedRolePlan(bytes,H("2")),/ROLE_PLAN_PIN/);
+ assert.throws(()=>{p.roles.SOURCE_WRITE.endpointSha256=H("2")},TypeError);
+ assert.throws(()=>{p.roles.SOURCE_WRITE.tables[0].insert=false},TypeError);
+ assert.equal(p.roles.SOURCE_WRITE.tables[0].insert,true);
  assert.throws(()=>load({SOURCE_WRITE:{...contract,actor:"PRE"}}),/ROLE_ALIAS/);
  assert.throws(()=>load({SOURCE_WRITE:{...contract,databaseUrlEnv:"DATABASE_URL"}}),/ROLE_ALIAS/);
  assert.throws(()=>load({SOURCE_WRITE:contract,SOURCE_READ:{...contract,endpointSha256:H("2")}}),/ROLE_ENDPOINT_DRIFT/);

@@ -17,6 +17,7 @@ const aliases=Object.freeze({
  BUNDLE_WRITER:"BUNDLE_WRITER",BUNDLE_READER:"BUNDLE_READER",REVIEW_PUBLISHER:"PRIVATE_PUBLISHER"
 });
 const validated=new WeakSet();
+const deepFreeze=x=>{if(x&&typeof x==="object"){for(const v of Object.values(x))deepFreeze(v);Object.freeze(x)}return x};
 // Only operational role/endpoint/catalog pins; all calendar, source and
 // scientific approval bytes still use their existing independent validators.
 export function loadProtectedRolePlan(bytes,expectedSha256){
@@ -32,7 +33,7 @@ export function loadProtectedRolePlan(bytes,expectedSha256){
  need(new Set(Object.values(plan.roles).map(x=>x.endpointSha256)).size===1,"ROLE_ENDPOINT_DRIFT");
  const seen=new Map();
  for(const c of Object.values(plan.roles)){need(!seen.has(c.databaseUrlEnv)||seen.get(c.databaseUrlEnv)===c.actor,"CROSS_ROLE_CREDENTIAL_ALIAS");seen.set(c.databaseUrlEnv,c.actor)}
- const stable=Object.freeze(structuredClone(plan));validated.add(stable);return stable;
+ const stable=deepFreeze(structuredClone(plan));validated.add(stable);return stable;
 }
 export function createProtectedRuntimePorts({plan,env,actualCodeSha}){
  need(validated.has(plan)&&plan.reviewedCodeSha===actualCodeSha&&env&&typeof env==="object","ROLE_PLAN_CODE");
@@ -73,7 +74,7 @@ export function bindProtectedCollectorInputs(ports,inputs){
  });
  if(inputs.pre)bind("pre",()=>{
   const x=inputs.pre,names=["DAY_READER","PREPARE","PRE_WRITER","SOURCE_READ","FRAGMENT_READER"];
-  let witness={};
+  let witness={witnessPool:undefined,assertWitnessCommissioned:undefined};
   if(x.t24ReviewerPublicKeyPem!==undefined&&ports.has("WITNESS")){
    try{witness={witnessPool:ports.get("WITNESS"),assertWitnessCommissioned:combined(ports,["WITNESS"],x.assertWitnessCommissioned)}}catch{/* T24 local hold */}
   }
@@ -122,7 +123,7 @@ export async function runAdmittedRetentionWake({admission,endpointSha256,verifyA
    }
    const ok=ext.commission?states[0]===states[1]&&["ABSENT","INERT","GRANTED"].includes(states[0]):states.every(v=>v===true);
    if(!ok||signal.aborted)return {status:"EXPIRY_COMMISSIONING_REQUIRED"};
-   if(!x.apply)return readProductionRetentionStatus({lane:x.lane,manifestSha256:x.manifestSha256,reader});
+   if(!x.apply)return await readProductionRetentionStatus({lane:x.lane,manifestSha256:x.manifestSha256,reader});
    // Already performed the actual scoped verifier, not a fabricated
    // callback. Both worker DB functions recheck their own deletion STOP.
    return await createProductionRetentionTick({...x,writer,reader,signal,assertCommissioned:async()=>ok&&!signal.aborted})();

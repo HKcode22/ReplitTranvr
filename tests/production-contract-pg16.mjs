@@ -150,6 +150,17 @@ try{
  await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,$3,'HUB','T-24h','WSSS',$4,$5,$6,$7,'00000',$8,$9,$10,$11,'Asia/Singapore','1.15.4','v39',$12,$13,$14,$15,'PREPARED')",[query,manifest,sp.queryKey,draw,release,rights,provider,sp.plannedSourceFromUtc,sp.plannedSourceToUtc,sp.fromLocal,sp.toLocal,sp.dispatchStartUtc,day(now),sp.dispatchEndUtc,sp.predictionCutoffUtc]);
  await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[query,manifest,range]);
  const registryPath="data-collection/phase5/frozen/source_day01_registry_fixture.json",packetPath="data-collection/phase5/frozen/sourceq_day01_fixture.json";
+ // Both signed SOURCE partitions must exist before ANY reservation: V0082 requires exact grid equality.
+ const noNow=now;
+ const noStart=start+180000,noEnd=noStart+60000;
+ const local4=ms=>iso(ms+4*3600000).slice(0,16);
+ // SOURCE uses a different signed slot and the SAME existing reviewed
+ // service geometry. A later horizon keeps its original cutoff in future.
+ const noQuery=hash("independent no-content source"),noCutoff=service-6*3600000;
+ const noSp={...sp,physicalRequestSha256:noQuery,queryKey:"UV022-CI-NOCONTENT",slot:"MID_A",horizon:"T-6h",airportIcao:"OMAA",airportIanaTimezone:"Asia/Dubai",fromLocal:local4(service),toLocal:local4(service+14400000),dispatchStartUtc:iso(noStart),dispatchEndUtc:iso(noEnd),predictionCutoffUtc:iso(noCutoff)};
+ delete noSp.frame;delete noSp.frameSha256;
+ await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,$3,'MID_A','T-6h','OMAA',$4,$5,$6,$7,'00000',$8,$9,$10,$11,'Asia/Dubai','1.15.4','v39',$12,$13,$14,$15,'PREPARED')",[noQuery,manifest,noSp.queryKey,draw,release,rights,provider,noSp.plannedSourceFromUtc,noSp.plannedSourceToUtc,noSp.fromLocal,noSp.toLocal,noSp.dispatchStartUtc,day(noNow),noSp.dispatchEndUtc,noSp.predictionCutoffUtc]);
+ await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[noQuery,manifest,range]);
  const packet={schema:"v39.phase5.github-source-one-query-template.v2",manifestSha256:manifest,queryDigestSha256:query,plan:{acquisition:{runDayIndex:1,slot:"HUB",horizon:"T-24h",icao:"WSSS",queryKey:sp.queryKey,apiUnitsPerAttempt:2,maxAttempts:1,providerQueryDirection:"Departure",serviceWindowStartUtc:sp.plannedSourceFromUtc,serviceWindowEndUtc:sp.plannedSourceToUtc,scheduledRequestUtc:sp.dispatchStartUtc,earliestPlannedCutoffUtc:sp.predictionCutoffUtc,plannedAirportSelectionUtc:iso(now-7200000),physicalChargeDayUtc:day(now),maxResponseAndPersistSeconds:120},day:{runDayIndex:1,scheduledStartUtc:iso(service)},sourcePartition:{schema:"v39.phase5.amendment-c.source-segment-partition.v1",reviewedProviderRangeEvidenceSha256:range,verifiedProviderMaxRangeMinutes:240,windowShape:"4h",segmentIndex:1,partitionIndex:1},expectedEarlyDrawSha256:draw,reviewedReleaseSha256:release,reviewedProviderRightsSha256:rights,openapiSha256:provider,independentlyApprovedSourceAndRetention:true,githubOnlyOwnerApproved:true,localFrom:sp.fromLocal,localTo:sp.toLocal,ianaTimezone:sp.airportIanaTimezone,providerApiVersion:sp.sourceCustody.providerApiVersion,fidsProtocolVersion:sp.sourceCustody.fidsProtocolVersion,conditionalService:{protocolSha256:H("0"),cohortStartUtc:iso(service),effectiveUtc:iso(now-86400000),reviewedConditionalServiceScope:true}}};
  const packetBytes=Buffer.from(JSON.stringify(packet)),registryBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.signed-per-day-source-batch-readonly.v1",manifestSha256:manifest,runDayIndex:1,entries:[{filePath:packetPath,expectedPacketSha256:hash(packetBytes),expectedQueryDigestSha256:query}]}));
  // Real V0094/V0095 packet rows and V0097/V0098 signed index rows,
@@ -538,16 +549,9 @@ try{
  console.log("UV022_AUTHENTIC_V0088_SAME_TRANSACTION_PRE_PACKET_B_COMMIT_ROLLBACK_READBACK_PASS");
  // Fresh distinct synthetic original, not a replay or time-compressed
  // scientific label. Exact V0079/V0080/V0082 and V0083/V0129 are real.
- const noNow=(await row("SELECT clock_timestamp() AS at")).at.getTime();
- const noStart=Math.floor(noNow/1000)*1000-1000,noEnd=noStart+60000;
- const local4=ms=>iso(ms+4*3600000).slice(0,16);
- // SOURCE uses a different signed slot and the SAME existing reviewed
- // service geometry. A later horizon keeps its original cutoff in future.
- const noQuery=hash("independent no-content source"),noCutoff=service-6*3600000;
- const noSp={...sp,physicalRequestSha256:noQuery,queryKey:"UV022-CI-NOCONTENT",slot:"MID_A",horizon:"T-6h",airportIcao:"OMAA",airportIanaTimezone:"Asia/Dubai",fromLocal:local4(service),toLocal:local4(service+14400000),dispatchStartUtc:iso(noStart),dispatchEndUtc:iso(noEnd),predictionCutoffUtc:iso(noCutoff)};
- delete noSp.frame;delete noSp.frameSha256;
- await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,$3,'MID_A','T-6h','OMAA',$4,$5,$6,$7,'00000',$8,$9,$10,$11,'Asia/Dubai','1.15.4','v39',$12,$13,$14,$15,'PREPARED')",[noQuery,manifest,noSp.queryKey,draw,release,rights,provider,noSp.plannedSourceFromUtc,noSp.plannedSourceToUtc,noSp.fromLocal,noSp.toLocal,noSp.dispatchStartUtc,day(noNow),noSp.dispatchEndUtc,noSp.predictionCutoffUtc]);
- await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[noQuery,manifest,range]);
+ // Wait for the distinct preplanned window in this disposable fixture only.
+ const noClock=(await row("SELECT clock_timestamp() AS at")).at.getTime();
+ if(noClock<noStart)await sleep(noStart-noClock+50);
  const noSource=bind(noSp);
  const noPrearm=await prearmProductionSourceOnce({binding:noSource,pool:sourcePool,assertCommissioned:async()=>true,liveAdmission:async()=>true});assert.equal(noPrearm.prearmVerified,true);
  let noCalls=0;

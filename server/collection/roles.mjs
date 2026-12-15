@@ -67,14 +67,14 @@ export async function verifyRestrictedSession(client,{actor,expectedLogin}){
  return freeze({actor,role:group,login,tlsVerified:true,pgMajor:16});
 }
 export function createRestrictedRolePool(config){
- const scope=parseRestrictedDatabaseUrl(config),pool=new pg.Pool(scope.config);
+ const stable=Object.freeze({...config}),scope=parseRestrictedDatabaseUrl(stable),pool=new pg.Pool(scope.config);
  // Pool idle error must not become an unhandled process event or leak DSNs.
  pool.on("error",()=>{});
  return freeze({
   async connect(){
    const c=await pool.connect();
    try{
-    await verifyRestrictedSession(c,config);
+    await verifyRestrictedSession(c,stable);
     // A switched or uncertain session must never be returned to a reusable
     // connection pool, even when an old caller supplies release(false).
     const release=c.release.bind(c);let released=false;
