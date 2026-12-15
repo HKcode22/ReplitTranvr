@@ -218,3 +218,45 @@ export function buildStandaloneConditionalBundle(policy,fragment,association){
  const bytes=canonicalResearchBytes(bundle);need(Buffer.byteLength(bytes)<=196608,"BUNDLE_SIZE");
  return freeze({bundle,bytes,bundleSha256:researchDigest(bundle),rowCount:1,researchExpiryUtc:policy.contract.researchExpiryUtc,receiptAuthorityVerifiedHere:false,durableCommitVerified:false});
 }
+
+
+// Existing Stage14 transaction integration. The authenticated scientific
+// caller owns the exact signed permit, source binding, selected-field
+// evidence and restricted writer connection. This function is NOT a
+// substitute for that authentication, does not claim tasks or grant access,
+// and never commits. V0088 holds its existing task fence in this transaction.
+export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,policy,features,separatelyVerifiedFields=[],preparedFragment}){
+ need(obj(claim)&&snapshotId(claim.taskId)&&typeof claim.owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(claim.owner)&&typeof claim.generation==="string"&&/^[1-9][0-9]{0,18}$/.test(claim.generation)&&sha(claim.packetSha256)&&obj(scope)&&Object.hasOwn(horizons,scope.horizon),"CLAIM_SCOPE");
+ const args=[claim.taskId,claim.owner,claim.generation,claim.packetSha256,scope.manifestSha256,scope.flightInstanceId,scope.horizon,scope.selectedNativeTUtc,scope.cutoffUtc,scope.populationQueryId,scope.sourceResponseSha256,scope.rightsSha256];
+ const fenceSql="SELECT clean.phase5_cd_admit_stage14_pre_v39($1::bigint,$2,$3::bigint,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10,$11,$12) AS ok";
+ const fence=async()=>{const r=one(await c.query("WITH admitted AS MATERIALIZED ("+fenceSql+") SELECT ok,clock_timestamp() AS at FROM admitted",args));need(r.ok===true,"CLAIM_FENCE");return dbClock(r.at);};
+ const cutoff=clock(scope.cutoffUtc),expiry=clock(scope.sourceExpiresAtUtc);
+ // Serialize the existing immutable flight/horizon identity. No second
+ // snapshot is permissible merely because a later observation retimes T.
+ await c.query("SELECT pg_advisory_xact_lock(hashtext('p5-one-flight-pre'),hashtext($1))",[scope.flightInstanceId+"|"+scope.horizon]);
+ const before=await fence();
+ need(before+2000<Math.min(cutoff,expiry),"CLAIM_DEADLINE");
+ const exists=await c.query("SELECT id FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",[scope.flightInstanceId,scope.horizon]);
+ need(exists.rowCount===0,"EXISTING_PRE_NO_OVERWRITE");
+ const receipt=await persistCanonicalPreInTransaction(c,{policy,scope,features,separatelyVerifiedFields,preparedFragment,insertSnapshot:async client=>{
+  const missingness=Object.fromEntries(features.map(x=>[x.featureName,x.value===null||x.value===undefined?"missing":null]));
+  const provenance={builderVersion:"uv022-bound-pre-v1",populationQueryId:scope.populationQueryId,fidsResponseHash:scope.sourceResponseSha256,scheduleVersion:null,frameHash:scope.frameSha256,configHash:scope.configSha256,missingnessFlags:missingness};
+  const r=one(await client.query("INSERT INTO clean.flight_snapshots(flight_instance_id,prediction_state,horizon,prediction_cutoff_utc,selected_t_milestone_utc,selected_t_version,population_query_id,fids_response_hash,schedule_version,frame_hash,config_hash,features_json,missingness_flags,builder_version,provenance_json) VALUES($1,'PRE_DEPARTURE',$2,$3,$4,$5,$6,$7,NULL,$8,$9,$10::jsonb,$11::jsonb,$12,$13::jsonb) ON CONFLICT(flight_instance_id,horizon,prediction_cutoff_utc) DO NOTHING RETURNING id::text AS id",[scope.flightInstanceId,scope.horizon,scope.cutoffUtc,scope.selectedNativeTUtc,scope.selectedTVersion,scope.populationQueryId,scope.sourceResponseSha256,scope.frameSha256,scope.configSha256,JSON.stringify(features.map(x=>({name:x.featureName,value:x.value??null}))),JSON.stringify(missingness),provenance.builderVersion,JSON.stringify(provenance)]));
+  return r.id;
+ }});
+ const after=await fence();
+ need(after>=before&&after+2000<Math.min(cutoff,expiry),"FINAL_COMMIT_MARGIN");
+ return freeze({...receipt,flightInstanceId:scope.flightInstanceId,horizon:scope.horizon,populationQueryId:scope.populationQueryId,sourceResponseSha256:scope.sourceResponseSha256,selectedNativeTUtc:scope.selectedNativeTUtc,selectedTVersion:scope.selectedTVersion,frameSha256:scope.frameSha256,configSha256:scope.configSha256,beforeCommitAtUtc:new Date(after).toISOString()});
+}
+
+// Use the existing snapshot readback actor separately from the restricted
+// Phase7 fragment reader. Neither actor needs expanded table grants.
+export async function readClaimedCanonicalSnapshot(c,receipt){
+ need(obj(receipt)&&snapshotId(receipt.snapshotId)&&typeof receipt.flightInstanceId==="string"&&Object.hasOwn(horizons,receipt.horizon),"SNAPSHOT_READBACK_SCOPE");
+ const ro=one(await c.query("SELECT current_setting('transaction_read_only') AS ro"));
+ need(ro.ro==="on","READBACK_READ_ONLY");
+ const r=one(await c.query("SELECT id::text AS id,flight_instance_id,horizon,prediction_state,population_query_id,fids_response_hash,selected_t_milestone_utc,selected_t_version,prediction_cutoff_utc,frame_hash,config_hash,population_member_id IS NOT NULL AS has_member,created_at,clock_timestamp() AS at FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",[receipt.flightInstanceId,receipt.horizon]));
+ const at=dbClock(r.at),created=dbClock(r.created_at);
+ need(r.id===receipt.snapshotId&&r.flight_instance_id===receipt.flightInstanceId&&r.horizon===receipt.horizon&&r.prediction_state==="PRE_DEPARTURE"&&r.population_query_id===receipt.populationQueryId&&r.fids_response_hash===receipt.sourceResponseSha256&&dbIso(r.selected_t_milestone_utc)===receipt.selectedNativeTUtc&&r.selected_t_version===receipt.selectedTVersion&&dbIso(r.prediction_cutoff_utc)===receipt.cutoffUtc&&r.frame_hash===receipt.frameSha256&&r.config_hash===receipt.configSha256&&r.has_member===true&&created<=at&&at>=clock(receipt.beforeCommitAtUtc),"SNAPSHOT_READBACK_MISMATCH");
+ return Object.freeze({status:"COMMITTED_SNAPSHOT_READBACK",snapshotVerified:true,onTimeReadback:at<clock(receipt.cutoffUtc)&&at<clock(receipt.sourceExpiresAtUtc),observedAtUtc:new Date(at).toISOString()});
+}

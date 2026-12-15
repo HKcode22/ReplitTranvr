@@ -10,7 +10,7 @@ import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
-import {persistCanonicalPreInTransaction,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
+import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch} from "../server/collection/production.mjs";
@@ -211,7 +211,11 @@ try{
    const separate=["origin_icao","destination_icao"],features=selection.features;
    let inserted=false;
    const persist=()=>persistCanonicalPreInTransaction(client,{policy,scope:s,features,separatelyVerifiedFields:separate,insertSnapshot:async c=>{const id=await snapshotWrite(c,task,s,features);inserted=true;return id;}});
-   if(shouldCommit){receipt=await persist();assert.equal(receipt.commitVerified,false);await client.query("COMMIT");committed=receipt;}
+   if(shouldCommit){
+    const claim={taskId:String(task.task_id),owner,generation:String(task.lease_generation),packetSha256:task.packet_sha256};
+    receipt=await writeClaimedCanonicalPreInTransaction(client,{claim,scope:s,policy,features,separatelyVerifiedFields:separate});
+    assert.equal(receipt.commitVerified,false);assert.ok(receipt.beforeCommitAtUtc);await client.query("COMMIT");committed=receipt;
+   }
    else {await assert.rejects(persist());assert.equal(inserted,true);await client.query("ROLLBACK");}
   }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release(true);}
  }
@@ -219,6 +223,7 @@ try{
  const independent=await admin.connect();
  try{
   await independent.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  const snap=await readClaimedCanonicalSnapshot(independent,committed);assert.equal(snap.snapshotVerified,true);assert.equal(snap.onTimeReadback,true);
   const read=await readCanonicalCommittedPre(independent,committed);assert.equal(read.fragmentVerified,true);assert.equal(read.onTimeReadback,true);
   await independent.query("ROLLBACK");
  }finally{independent.release(true);}
