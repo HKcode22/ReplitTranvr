@@ -3,6 +3,8 @@
 // client here. A caller must bind the already independently reviewed input
 // bytes and a real custody adapter before a live reservation is permissible.
 import {createHash,randomUUID} from "node:crypto";
+import {setTimeout as sleep} from "node:timers/promises";
+import {collectOriginalOnce} from "./source.mjs";
 import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest} from "./fids.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
@@ -434,6 +436,56 @@ export function createProductionSourcePort({binding:p,pool,credential,assertComm
    return readProductionSourceOriginal({binding:p,pool,expected});
   }
  });
+}
+
+// Preserve the adopted outcome-blind slot rotation and original hard
+// latest. 15 seconds is a prospective profile only; a protected caller
+// must explicitly supply its reviewed headroom, not activate a default.
+export function sourcePacingTargetMs(p,maxResponseAndPersistSeconds,headroomSeconds){
+ if(!bindings.has(p)||p.kind!=="SOURCE"||!Number.isSafeInteger(maxResponseAndPersistSeconds)||maxResponseAndPersistSeconds<1||maxResponseAndPersistSeconds>3600||![5,15].includes(headroomSeconds))fail("PACING_SCOPE");
+ const rank=["HUB","MID_A","MID_B","REGIONAL"].indexOf(p.slot);
+ const cutoff=utc(p.predictionCutoffUtc);
+ const room=Math.min(p.end-p.start,cutoff-p.start-maxResponseAndPersistSeconds*1000)-headroomSeconds*1000;
+ const spacing=Math.min(20000,Math.floor(room/3000)*1000);
+ const rotation=((Math.floor(p.start/900000)%4)+4)%4;
+ const target=p.start+(spacing>=3000?((rank-rotation+4)%4)*spacing:0);
+ if(target>=p.end||target+maxResponseAndPersistSeconds*1000>cutoff)fail("PACING_GEOMETRY");
+ return target;
+}
+// This is the actual one-query SOURCE child composition, not a second
+// parent/relay or another paid scheduler. The existing protected caller
+// supplies authenticated binding, commissioned role checkout, actual
+// current prearm/final admission and durable non-200 evidence writer.
+// No raw provider data or credential is returned.
+export async function runProductionSourceChild({binding:p,pool,credential,assertCommissioned,prearmAdmission,liveAdmission,recordOutcomeOnce,requestImpl,maxResponseAndPersistSeconds,pacingHeadroomSeconds,signal}){
+ if(!signal||typeof signal.aborted!=="boolean"||typeof prearmAdmission!=="function")fail("SOURCE_CHILD_SCOPE");
+ const target=sourcePacingTargetMs(p,maxResponseAndPersistSeconds,pacingHeadroomSeconds);
+ const port=createProductionSourcePort({binding:p,pool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,requestImpl});
+ const hold=status=>({status,originalVerified:false,scientificPreVerified:false});
+ if(signal.aborted)return hold("SOURCE_CHILD_STOPPED");
+ let arm;
+ try{arm=await prearmProductionSourceOnce({binding:p,pool,assertCommissioned,liveAdmission:prearmAdmission})}catch{return hold("SOURCE_PREARM_UNVERIFIED_NO_REPLAY")}
+ if(arm.prearmVerified!==true)return hold(arm.status);
+ let last=Date.parse(arm.prearmedAtUtc);
+ // Exact adopted early-prearm horizon and DB clock polling. Never keep a
+ // checked-out transaction or privileged session open while sleeping.
+ for(let poll=0;poll<=1500;poll++){
+  if(signal.aborted)return hold("SOURCE_CHILD_STOPPED");
+  let now;
+  try{now=await transaction(pool,p,true,(_c,at)=>at)}catch{return hold("SOURCE_CLOCK_UNVERIFIED_NO_REPLAY")}
+  if(!Number.isFinite(last)||now<last)return hold("SOURCE_CLOCK_UNVERIFIED_NO_REPLAY");
+  last=now;
+  if(now>=p.end||now+maxResponseAndPersistSeconds*1000>utc(p.predictionCutoffUtc))return hold("OUTSIDE_ORIGINAL_WINDOW");
+  if(now>=target){
+   if(signal.aborted)return hold("SOURCE_CHILD_STOPPED");
+   return collectOriginalOnce(p.physicalRequestSha256,port);
+  }
+  const left=target-now;
+  if(left>7200000)return hold("OUTSIDE_ORIGINAL_PREARM_WINDOW");
+  try{await sleep(left>120000?Math.min(60000,left-120000):Math.min(5000,left),undefined,{signal})}
+  catch{return hold(signal.aborted?"SOURCE_CHILD_STOPPED":"SOURCE_WAIT_UNVERIFIED_NO_REPLAY")}
+ }
+ return hold("SOURCE_CLOCK_POLL_LIMIT_NO_REPLAY");
 }
 
 // Existing V0091/V0100/V0114 PREPARE contract. Exact installed body pins

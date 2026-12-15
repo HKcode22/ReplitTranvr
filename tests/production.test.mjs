@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,runProductionSourceChild} from "../server/collection/production.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString(),H=x=>x.repeat(64);
 function fixture(kind="SOURCE",changes={}){
  const p={kind,manifestSha256:H("a"),providerContractSha256:H("b"),rightsSha256:H("c"),githubRunId:"123456",physicalRequestSha256:H("d"),airportIcao:"KSFO",fromLocal:"2026-12-15T00:00",toLocal:"2026-12-15T04:00",airportIanaTimezone:"America/Los_Angeles",plannedSourceFromUtc:"2026-12-15T08:00:00.000Z",plannedSourceToUtc:"2026-12-15T12:00:00.000Z",dispatchStartUtc:iso(T),dispatchEndUtc:iso(T+60000),earlyDrawSha256:H("e"),reviewedReleaseSha256:H("f"),runDayIndex:18,slot:"HUB",horizon:"T-6h",queryKey:"q-reviewed",predictionCutoffUtc:iso(T+300000),priceSha256:H("1"),contextSha256:H("2"),categoryBudgetSha256:H("3"),...changes};
@@ -74,4 +74,21 @@ test("F003/F010/F048 W063: actual prearm is one immutable V0080 write and fresh 
  r=await run();assert.equal(r.prearmVerified,true);assert.equal(r.writeAttempted,false);assert.equal(attempts,1);
  state="PREPARED";loseAck=true;r=await run();assert.equal(r.prearmVerified,true);assert.equal(r.commitAcknowledged,false);assert.equal(attempts,2);
  state="PREPARED";missing=true;r=await run();assert.equal(r.status,"PREARM_UNVERIFIED_NO_REPLAY");assert.equal(attempts,3);
+});
+
+
+test("W063/F003/F010 S024: source pacing preserves original slot and explicit reviewed headroom",()=>{
+ const p=fixture("SOURCE",{predictionCutoffUtc:iso(T+360000)});
+ const old=sourcePacingTargetMs(p,120,5),proposal=sourcePacingTargetMs(p,120,15);
+ assert.ok(old>=p.start&&old<=p.end-5000);assert.ok(proposal>=p.start&&proposal<=p.end-15000);
+ assert.throws(()=>sourcePacingTargetMs(p,120,undefined),/PACING_SCOPE/);
+ assert.throws(()=>sourcePacingTargetMs(p,1000,5),/PACING_GEOMETRY/);
+});
+test("W063/F003/F048: stopped or unapproved child never starts prearm, reservation or transport",async()=>{
+ const p=fixture("SOURCE",{predictionCutoffUtc:iso(T+360000),sourceCustody:{providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",sourceAccessSeconds:72000,rightsNotAfterUtc:iso(T+86400000)}}),d=db(p);
+ const cfg={binding:p,pool:d.pool,credential:"fixture-only",assertCommissioned:async()=>true,prearmAdmission:async()=>false,liveAdmission:async()=>false,recordOutcomeOnce:async()=>{throw Error("must not write")},maxResponseAndPersistSeconds:120,pacingHeadroomSeconds:5};
+ const c=new AbortController();c.abort();
+ assert.equal((await runProductionSourceChild({...cfg,signal:c.signal})).status,"SOURCE_CHILD_STOPPED");
+ assert.equal((await runProductionSourceChild({...cfg,signal:new AbortController().signal})).status,"HOLD_SCOPE_OR_STOP");
+ assert.equal(d.calls.length,0);assert.equal(d.commits(),0);
 });

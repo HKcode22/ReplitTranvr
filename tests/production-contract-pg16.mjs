@@ -14,7 +14,7 @@ import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -142,8 +142,8 @@ try{
  const body=Buffer.from(JSON.stringify({departures:[departure("native1","SQ 123",0,{...core,status:"Expected"}),departure("same","SQ 456",120000,core),departure("same","SQ 457",180000,core),departure(null,"SQ 789",0),departure("marketing","SQ 888",300000,{codeshareStatus:"IsCodeshared"}),departure("outside","SQ 999",14400000,core)]}));
  let requests=0;
  const requestImpl=(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{requests++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response);};return req;};
- const a=createProductionSourcePort({binding:source,pool:sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},requestImpl});
- const result=await collectOriginalOnce(query,a);
+ const child={binding:source,pool:sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,prearmAdmission:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},requestImpl,maxResponseAndPersistSeconds:120,pacingHeadroomSeconds:5,signal:new AbortController().signal};
+ const result=await runProductionSourceChild(child);
  assert.equal(result.status,"ORIGINAL_BOUND_ENROLLMENT_PENDING");assert.equal(result.memberCount,5);assert.equal(result.originalVerified,true);assert.equal(result.scientificPreVerified,false);
  const proof=await readProductionSourceOriginal({binding:source,pool:sourcePool});
  assert.equal(proof.originalSha256,hash(body));assert.equal(proof.memberCount,5);
@@ -157,7 +157,7 @@ try{
  const expectedConditionalId="leg:g5a:"+hash(JSON.stringify({protocol:"G5A_CONDITIONAL_IDLESS_OPERATOR_V2",frozenStudyStartUtc:iso(service),carrier:"SQ",flightNumber:"789",origin:"WSSS",destination:"OMAA"}));
  assert.equal((await row("SELECT canonical_flight_instance_id id FROM clean.flight_population WHERE flight_number='SQ789'")).id,expectedConditionalId);
  assert.equal(await n("SELECT count(*) FROM clean.flight_population WHERE codeshare_resolution_status='phase5_duplicate_provider_record_ambiguous'"),2);
- assert.equal((await collectOriginalOnce(query,a)).status,"HOLD_NO_REPLAY");assert.equal(requests,1);
+ assert.equal((await runProductionSourceChild(child)).status,"HOLD_NO_REPLAY");assert.equal(requests,1);
 
 // Actual installed V0091/V0100/V0112/V0114 functions, exact owner catalog
  // body digests, two independent source-bound members (native/conditional).

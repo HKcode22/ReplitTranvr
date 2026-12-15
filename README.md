@@ -72,3 +72,7 @@ The authentic V0080 prearm is now a collector adapter, not an administrator-only
 
 ### Existing signed SOURCE registry translation
 `server/collection/signed-source.mjs` translates the existing immutable day registry and one-query template into the exact production binding used by the SOURCE adapter. Registry/query digests, reviewed range, release, rights, provider and conditional scope must come from the protected authenticated caller; custody limits are explicit, never defaults. Authentic PG16 exercises historical-shaped fixture bytes before the real V0080 adapter. This is not the protected private signed-day reader or a standalone paid entrypoint. CI pending; no provider or live database operation.
+
+
+### Actual one-query child composition
+`runProductionSourceChild` connects restricted V0080 prearm, DB-clock original-slot pacing, V0079 reservation and one-use FIDS byte custody. The historical 5-second pacing headroom and prospective 15-second comparison are explicit inputs; no silent default. The authentic fixture runs the child and repeats only to prove no replay. It is still a function called by a separately authenticated protected runtime, not a new scheduled or live entrypoint. CI pending; no production modification.
