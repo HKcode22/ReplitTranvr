@@ -16,7 +16,7 @@ import {createProductionPreReviewer} from "../server/collection/review.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -100,6 +100,8 @@ try{
  const sourcePool=await makeRole(roleSource,loginSource),postPool=await makeRole(rolePost,loginPost),writer=await makeRole(writerRole),reader=await makeRole(readerRole),prepare=await makeRole("phase5_fids_prepare_prod_20261107","phase5_p30_prepare_login_20261107");
  await installEnrollment();
  const privateReader=await installPrivateReader();
+ const postReviewRole="phase5_other_rest_review_prod_20261108",postReviewLogin="phase5_p5_other_rest_review_login_20261110",postReviewPool=await makeRole(postReviewRole,postReviewLogin);
+ await q("GRANT INSERT ON clean.phase5_other_rest_reviewed_call_v39 TO "+postReviewRole);
  await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_github_prearm_v39 TO "+roleSource);
  await q("GRANT EXECUTE ON FUNCTION clean.prearm_phase5_fids_github_query_v39(text,text,text,text,text,text) TO "+roleSource);
  await q("GRANT SELECT,INSERT ON clean.fids_query_response,clean.flight_population,clean.phase5_fids_original_binding_v39 TO "+roleSource);
@@ -222,7 +224,19 @@ try{
  const postFrom=Math.floor((now-7200000)/60000)*60000;
  const pp={...shared,kind:"POST",plannedSourceFromUtc:iso(postFrom),plannedSourceToUtc:iso(postFrom+14400000),fromLocal:local(postFrom),toLocal:local(postFrom+14400000),priceSha256:price,contextSha256:context,categoryBudgetSha256:category};
  pp.physicalRequestSha256=existingPostRequestSha(pp);
- await q("INSERT INTO clean.phase5_other_rest_reviewed_call_v39(request_sha256,manifest_sha256,rest_category,planned_charge_day_utc,earliest_dispatch_utc,hard_latest_dispatch_utc,github_run_id,rights_review_sha256,provider_price_sha256,reviewed_request_context_sha256,reviewed_category_budget_sha256,api_units_per_get) VALUES($1,$2,'OUTCOME_REST_UNIT_BUDGET',$3,$4,$5,$6,$7,$8,$9,$10,2)",[pp.physicalRequestSha256,manifest,day(now),pp.dispatchStartUtc,pp.dispatchEndUtc,run,rights,price,context,category]);
+ const postKeys=generateKeyPairSync("ed25519"),postPolicy=hash("detached conditional policy"),geometryReview=hash("detached geometry review"),eligibilityReview=hash("independent prior eligibility");
+ const postRoute={schema:"v39.phase6.conditional-physical-post-route-projection.v1",manifestSha256:manifest,reviewedProviderContractSha256:provider,requestSha256:pp.physicalRequestSha256,airportIcao:pp.airportIcao,plannedSourceFromUtc:pp.plannedSourceFromUtc,plannedSourceToUtc:pp.plannedSourceToUtc,fromLocal:pp.fromLocal,toLocal:pp.toLocal,airportIanaTimezone:pp.airportIanaTimezone,postDispatchEarliestUtc:pp.dispatchStartUtc,postDispatchHardLatestUtc:pp.dispatchEndUtc};
+ const postReview={schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:manifest,reviewedCodeSha:stable.reviewedCodeSha,requestSha256:pp.physicalRequestSha256,conditionalPolicySha256:postPolicy,reviewedSourceRightsSha256:rights,reviewedProviderPriceSha256:price,reviewedCategoryBudgetSha256:category,detachedGeometryRightsReviewSha256:geometryReview,independentEligibilityReviewSha256:eligibilityReview,reviewerFingerprintSha256:fingerprint(postKeys),reviewedAtUtc:iso(start-120000),sourceAccessNotAfterUtc:iso(start-60000),validUntilUtc:iso(end+60000),routeRetentionNotAfterUtc:iso(end+3600000)};
+ const postInput={route:postRoute,wire:{review:postReview,signatureBase64:sign(null,detachedPostReviewPreimage(postReview),postKeys.privateKey).toString("base64")},githubRunId:run};
+ const postTrust={pins:{independentDetachedGeometryReviewApproved:true,expectedManifestSha256:manifest,expectedReviewedCodeSha:stable.reviewedCodeSha,expectedConditionalPolicySha256:postPolicy,expectedSourceRightsSha256:rights,expectedProviderPriceSha256:price,expectedCategoryBudgetSha256:category,expectedDetachedGeometryRightsReviewSha256:geometryReview,expectedIndependentEligibilityReviewSha256:eligibilityReview,expectedReviewerFingerprintSha256:fingerprint(postKeys),expectedSourceAccessNotAfterUtc:postReview.sourceAccessNotAfterUtc,policyValidFromUtc:iso(start-180000),policyValidUntilUtc:iso(end+3600000),maximumRouteRetentionNotAfterUtc:iso(end+3600000)},reviewerPublicKeyPem:pem(postKeys),providerContractSha256:provider,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,maxRangeMinutes:240,rightsNotAfterUtc:iso(now+48*3600000)}};
+ pp.contextSha256=hash(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",requestSha256:pp.physicalRequestSha256,detachedReviewSha256:hash(detachedPostReviewPreimage(postReview)),githubRunId:run}));
+ assert.equal(inspectDetachedPostReview(postInput,postTrust,iso(now)).originalAccessWindowClosed,true);
+ let postCalls=0;
+ const postBody=Buffer.from(JSON.stringify({departures:[{id:"post-native",number:"SQ999",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(postFrom+60000)}},arrival:{airport:{icao:"OMAA"}}}]}));
+ const postRuntime={input:postInput,trust:postTrust,reviewPool:postReviewPool,reservePool:postPool,sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},signal:new AbortController().signal,requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{postCalls++;const response=Readable.from([postBody]);response.statusCode=200;response.headers={};callback(response)};return req;}};
+ await assert.rejects(()=>runProductionDetachedPostChild({...postRuntime,input:{...postInput,wire:{...postInput.wire,signatureBase64:Buffer.alloc(64).toString("base64")}}}),/DETACHED_REVIEW_SIGNATURE/);
+ assert.equal(postCalls,0);
+
  const insertRaw=(count,age)=>q("INSERT INTO clean.fids_query_response(population_query_id,source_airport_icao,query_direction,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,fids_retrieval_utc,raw_persisted_at_utc,available_at,response_hash,raw_payload,provider_api_version,fids_protocol_version,openapi_sha256) SELECT gen_random_uuid(),'WSSS','Departure',$1,$2,$3,$4,'Asia/Singapore',$5,$5,$5,encode(sha256(convert_to(g::text||($5::timestamptz)::text,'UTF8')),'hex'),'{\"departures\":[]}'::jsonb,'1.15.4','v39',$6 FROM generate_series(1,$7::int) g",[sp.plannedSourceFromUtc,sp.plannedSourceToUtc,sp.fromLocal,sp.toLocal,iso(now-age),provider,count]);
  await insertRaw(55,25*3600000);await insertRaw(1,1000);
  const post=bind(pp);
@@ -230,7 +244,8 @@ try{
  // from the commissioned protected custody/authorization adapters.
  const port=(p,pool)=>createProductionReservationPort({binding:p,pool,custodyReady:async()=>true,liveAdmission:async()=>true});
  assert.equal((await port(source,sourcePool).reserveOriginalOnce(query)).status,"HOLD_OVERDUE_RETENTION");
- assert.equal((await port(post,postPool).reserveOriginalOnce(pp.physicalRequestSha256)).status,"HOLD_OVERDUE_RETENTION");
+ const heldPost=await runProductionDetachedPostChild(postRuntime);assert.equal(heldPost.status,"HOLD_OVERDUE_RETENTION");assert.equal(postCalls,0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_reviewed_call_v39 WHERE request_sha256=$1",[pp.physicalRequestSha256]),1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),0);
  assert.equal(await n("SELECT physically_reserved_units FROM clean.phase5_fids_cycle_budget_v39"),0);
@@ -299,9 +314,15 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),0);
 
  assert.equal((await port(source,sourcePool).reserveOriginalOnce(query)).status,"HOLD_NO_REPLAY");
- const b=port(post,postPool),pc=await b.reserveOriginalOnce(pp.physicalRequestSha256);
- assert.equal(pc.status,"RESERVED_COMMITTED");assert.equal((await b.claimDispatchOnce(pc)).status,"DISPATCH_COMMITTED");
- assert.equal((await port(post,postPool).reserveOriginalOnce(pp.physicalRequestSha256)).status,"HOLD_NO_REPLAY");
+ const captured=await runProductionDetachedPostChild(postRuntime);
+ assert.equal(captured.status,"DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED");assert.equal(captured.originalVerified,true);assert.equal(captured.originalPreRead,false);assert.equal(captured.memberCount,1);assert.equal(postCalls,1);
+ const newOriginal=await readProductionDetachedPostCapture({sourcePool,capture:captured});
+ assert.equal(newOriginal.privateOriginal.originalSha256,hash(postBody));assert.equal(newOriginal.settlementVerified,false);
+ assert.equal(await n("SELECT count(*) FROM clean.flight_population WHERE population_query_id=$1 AND batch_id=$2",[newOriginal.privateOriginal.originalId,newOriginal.privateOriginal.reservationSha256]),1);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_original_binding_v39 WHERE population_query_id=$1",[newOriginal.privateOriginal.originalId]),0);
+ assert.equal((await runProductionDetachedPostChild(postRuntime)).status,"HOLD_NO_REPLAY");assert.equal(postCalls,1);
+ console.log("UV022_AUTHENTIC_V0129_DETACHED_POST_AFTER_OLD_SOURCE_EXPIRY_RESTRICTED_CAPTURE_AND_READBACK_PASS");
+
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),1);
  assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39"),4);

@@ -2,11 +2,11 @@
 // No DDL, role grants, alternate charge ledger, historical replay or provider
 // client here. A caller must bind the already independently reviewed input
 // bytes and a real custody adapter before a live reservation is permissible.
-import {createHash,randomUUID} from "node:crypto";
+import {createHash,randomUUID,createPublicKey,verify} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {collectOriginalOnce} from "./source.mjs";
 import {classifySource} from "./policy.mjs";
-import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers} from "./fids.mjs";
+import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost} from "./fids.mjs";
 import {selectBoundPreFeatures} from "./pre.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
@@ -20,8 +20,8 @@ const dbMs=x=>x instanceof Date&&Number.isFinite(x.getTime())?x.getTime():fail("
 const validReviewEnd=x=>x===null||Number.isSafeInteger(x)&&x>0;
 const reviewLive=(end,at)=>end===null||at<end;
 const utcDay=x=>new Date(x).toISOString().slice(0,10);
-const group=Object.freeze({SOURCE:"phase5_fids_source_prod_20261107",POST:"phase5_other_rest_reserve_prod_20261108"});
-const login=Object.freeze({SOURCE:"phase5_p5_source_login_20261108",POST:"phase5_p5_other_rest_reserve_login_20261110"});
+const group=Object.freeze({SOURCE:"phase5_fids_source_prod_20261107",POST:"phase5_other_rest_reserve_prod_20261108",POST_REVIEW:"phase5_other_rest_review_prod_20261108"});
+const login=Object.freeze({SOURCE:"phase5_p5_source_login_20261108",POST:"phase5_p5_other_rest_reserve_login_20261110",POST_REVIEW:"phase5_p5_other_rest_review_login_20261110"});
 const bindings=new WeakSet();
 function localMinute(ms,zone){
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,calendar:"iso8601",numberingSystem:"latn",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(ms);
@@ -42,7 +42,7 @@ export function loadProductionBinding(bytes,expectedSha256){return parseProducti
 function parseProductionBinding(bytes,expectedSha256,paid){
  if(!Buffer.isBuffer(bytes)||!sha(expectedSha256)||digest(bytes)!==expectedSha256)fail("REVIEW_PIN");
  const p=JSON.parse(bytes.toString("utf8"));
- if(!p||!Object.hasOwn(group,p.kind)||![p.manifestSha256,p.providerContractSha256,p.rightsSha256,p.physicalRequestSha256,p.frameSha256].every(sha)||!runId(p.githubRunId))fail("REVIEW_SCOPE");
+ if(!p||!["SOURCE","POST"].includes(p.kind)||![p.manifestSha256,p.providerContractSha256,p.rightsSha256,p.physicalRequestSha256,p.frameSha256].every(sha)||!runId(p.githubRunId))fail("REVIEW_SCOPE");
  const frame=loadFidsFrame(Buffer.from(JSON.stringify(p.frame)),p.frameSha256);
  const start=utc(p.dispatchStartUtc),end=utc(p.dispatchEndUtc),from=utc(p.plannedSourceFromUtc),to=utc(p.plannedSourceToUtc);
  if(frame.manifestSha256!==p.manifestSha256||frame.contractSha256!==p.providerContractSha256||
@@ -101,6 +101,7 @@ const knownRefusal=e=>{
  if(["P5_PHYSICAL_REST_PRIMARY_FIDS_HARD_DUE_OR_INVALID","P5_PHYSICAL_REST_DELETION_STOP_UNRESOLVED","P5_PHYSICAL_REST_DELETION_STOP_LOCK_BUSY"].includes(s))return "HOLD_OVERDUE_RETENTION";
  if(["P5_PHYSICAL_REST_LIVE_AUTH_NOT_ENABLED_OR_MISMATCHED","P5_V0083_PHASE6_AUTH_NOT_RELEASED"].includes(s))return "HOLD_SCOPE_OR_STOP";
  if(["P5_PHYSICAL_QUERY_NOT_ACTIVE_OR_ALREADY_RESERVED","P5_V0083_DUPLICATE_PHYSICAL_GET_NEVER_RETRY"].includes(s))return "HOLD_NO_REPLAY";
+ if(s==="P5_DETACHED_POST_REVIEWED_CALL_CONTEXT_MISMATCH")return "HOLD_POST_SCOPE";
  if(["P5_CYCLE_API_UNITS_EXHAUSTED","P5_DAY_API_UNITS_EXHAUSTED","P5_UTC_CHARGE_DAY_API_UNITS_EXHAUSTED","P5_V0083_OTHER_CATEGORY_CAP_EXHAUSTED","P5_V0083_OTHER_RESERVE_PROJECT_CYCLE_FLOOR_HOLD"].includes(s))return "HOLD_BUDGET";
  if(["P5_FIDS_GET_NOT_IN_PROSPECTIVE_WINDOW","P5_ACTUAL_UTC_CHARGE_DAY_MISMATCH_HOLD","P5_UTC_MIDNIGHT_PAID_DISPATCH_BLACKOUT","P5_V0083_REAL_PHYSICAL_UTC_REQUEST_WINDOW_HOLD","P5_V0083_NO_LATE_UTC_MIDNIGHT_BILLING"].includes(s))return "OUTSIDE_ORIGINAL_WINDOW";
  return null;
@@ -399,6 +400,14 @@ const memberKeys=Object.keys(memberColumns);
 // PostgreSQL retains sub-millisecond precision; pg's JS Date round-trip
 // truncates it. Use the actual persisted parent clock directly in SQL.
 const memberInsert="INSERT INTO clean.flight_population("+memberKeys.join(",")+") SELECT "+memberKeys.map(k=>k==="available_at"?"q.available_at":"m."+k).join(",")+" FROM jsonb_to_recordset($1::jsonb) AS m("+memberKeys.map(k=>k+" "+memberColumns[k]).join(",")+") JOIN clean.fids_query_response q ON q.population_query_id=m.population_query_id";
+const postMemberInsert=memberInsert.replace("INSERT INTO clean.flight_population(","INSERT INTO clean.flight_population(batch_id,").replace(") SELECT ",") SELECT $2,");
+async function persistFidsEntity(c,p,compiled,originalId,now,m,post=false){
+ const raw=one(await c.query("WITH t AS (SELECT clock_timestamp() at) INSERT INTO clean.fids_query_response(population_query_id,source_airport_icao,query_direction,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,fids_retrieval_utc,raw_persisted_at_utc,available_at,response_hash,raw_payload,provider_api_version,fids_protocol_version,openapi_sha256) SELECT $1,$2,'Departure',$3,$4,$5,$6,$7,$8,t.at,t.at,$9,$10::jsonb,$11,$12,$13 FROM t RETURNING available_at",[originalId,p.airportIcao,p.plannedSourceFromUtc,p.plannedSourceToUtc,p.fromLocal,p.toLocal,p.airportIanaTimezone,new Date(now).toISOString(),compiled.responseHash,JSON.stringify(compiled.envelope),m.providerApiVersion,m.fidsProtocolVersion,p.providerContractSha256]));
+ const common={source_airport_icao:p.airportIcao,window_start_utc:p.plannedSourceFromUtc,window_end_utc:p.plannedSourceToUtc,cutoff_utc:post?p.dispatchStartUtc:p.predictionCutoffUtc,source_type:"fids",raw_payload_sha256:compiled.responseHash,population_query_id:originalId,query_direction:"Departure",from_local:p.fromLocal,to_local:p.toLocal,airport_iana_timezone:p.airportIanaTimezone,fids_retrieval_utc:new Date(now).toISOString(),available_at:raw.available_at.toISOString(),response_hash:compiled.responseHash,provider_api_version:m.providerApiVersion,fids_protocol_version:m.fidsProtocolVersion,openapi_sha256:p.providerContractSha256};
+ const members=compiled.rows.map(r=>({...r,...common}));
+ if(members.length&&(await c.query(post?postMemberInsert:memberInsert,post?[JSON.stringify(members),p.token]:[JSON.stringify(members)])).rowCount!==members.length)fail("SOURCE_MEMBER_INSERT_INCOMPLETE");
+ return {members,availableMs:dbMs(raw.available_at)};
+}
 async function sourceStorageReady(pool,p){
  return transaction(pool,p,true,async c=>{
   const v=one(await c.query("SELECT NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='clean.flight_population'::regclass AND conname='flight_population_key') AS modern, EXISTS(SELECT 1 FROM pg_index i JOIN pg_class x ON x.oid=i.indexrelid WHERE i.indrelid='clean.flight_population'::regclass AND x.relname='flight_population_observation_key' AND i.indisunique AND i.indisvalid AND i.indpred IS NULL AND pg_get_indexdef(i.indexrelid) LIKE '%(population_query_id, analytic_identity_id, population_role)') AS exact_index, bool_and(has_table_privilege(current_user,n,'INSERT') AND has_table_privilege(current_user,n,'SELECT')) AS custody FROM unnest(ARRAY['clean.fids_query_response','clean.flight_population','clean.phase5_fids_original_binding_v39']) n"));
@@ -599,10 +608,7 @@ export function createProductionSourcePort({binding:p,pool,credential,assertComm
      const compiled=compileFidsSource(body,p,originalId,now),m=p.sourceCustody;
      expected={originalId,originalSha256:compiled.originalSha256,memberCount:compiled.rows.length};
      const expires=new Date(Math.min(now+m.sourceAccessSeconds*1000,utc(m.rightsNotAfterUtc))).toISOString();
-     const raw=one(await c.query("WITH t AS (SELECT clock_timestamp() at) INSERT INTO clean.fids_query_response(population_query_id,source_airport_icao,query_direction,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,fids_retrieval_utc,raw_persisted_at_utc,available_at,response_hash,raw_payload,provider_api_version,fids_protocol_version,openapi_sha256) SELECT $1,$2,'Departure',$3,$4,$5,$6,$7,$8,t.at,t.at,$9,$10::jsonb,$11,$12,$13 FROM t RETURNING available_at",[originalId,p.airportIcao,p.plannedSourceFromUtc,p.plannedSourceToUtc,p.fromLocal,p.toLocal,p.airportIanaTimezone,new Date(now).toISOString(),compiled.responseHash,JSON.stringify(compiled.envelope),m.providerApiVersion,m.fidsProtocolVersion,p.providerContractSha256]));
-     const common={source_airport_icao:p.airportIcao,window_start_utc:p.plannedSourceFromUtc,window_end_utc:p.plannedSourceToUtc,cutoff_utc:p.predictionCutoffUtc,source_type:"fids",raw_payload_sha256:compiled.responseHash,population_query_id:originalId,query_direction:"Departure",from_local:p.fromLocal,to_local:p.toLocal,airport_iana_timezone:p.airportIanaTimezone,fids_retrieval_utc:new Date(now).toISOString(),available_at:raw.available_at.toISOString(),response_hash:compiled.responseHash,provider_api_version:m.providerApiVersion,fids_protocol_version:m.fidsProtocolVersion,openapi_sha256:p.providerContractSha256};
-     const members=compiled.rows.map(r=>({...r,...common}));
-     if(members.length&&(await c.query(memberInsert,[JSON.stringify(members)])).rowCount!==members.length)fail("SOURCE_MEMBER_INSERT_INCOMPLETE");
+     const {members}=await persistFidsEntity(c,p,compiled,originalId,now,m);
      one(await c.query("INSERT INTO clean.phase5_fids_original_binding_v39(population_query_id,reservation_sha256,query_digest,manifest_sha256,response_hash,decoded_original_body_sha256,rights_review_sha256,normalized_members_count,source_expires_at_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING bound_at_utc",[originalId,p.token,p.physicalRequestSha256,p.manifestSha256,compiled.responseHash,compiled.originalSha256,p.rightsSha256,members.length,expires]));
     });acknowledged=true;
    }catch{
@@ -856,4 +862,152 @@ export function createProductionEnrollmentTick({pool,readReviewedEntries,scope,a
    return await executeEnrollmentBatch({pool,entries,scope:trust,authenticatePacket,assertCommissioned,limit,signal},scan);
   }finally{running=false;}
  };
+}
+
+
+// W068/S039: exact UV021 detached geometry/review wire, unchanged V0083
+// identity and V0129 reservation. No historical PRE bytes, task or witness
+// are required to capture a new independently authorized POST original.
+const detachedKeys=["schema","manifestSha256","reviewedCodeSha","requestSha256","conditionalPolicySha256","reviewedSourceRightsSha256","reviewedProviderPriceSha256","reviewedCategoryBudgetSha256","detachedGeometryRightsReviewSha256","independentEligibilityReviewSha256","reviewerFingerprintSha256","reviewedAtUtc","sourceAccessNotAfterUtc","validUntilUtc","routeRetentionNotAfterUtc"];
+const routeKeys=["schema","manifestSha256","reviewedProviderContractSha256","requestSha256","airportIcao","plannedSourceFromUtc","plannedSourceToUtc","fromLocal","toLocal","airportIanaTimezone","postDispatchEarliestUtc","postDispatchHardLatestUtc"];
+const exactKeys=(o,keys)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
+export function detachedPostReviewPreimage(r){
+ if(!exactKeys(r,detachedKeys))fail("DETACHED_REVIEW_SHAPE");
+ return Buffer.from("HKcode22/ReplitTranvr:DETACHED_PHYSICAL_POST_REVIEW:v1\n"+JSON.stringify(detachedKeys.map(k=>r[k])));
+}
+function detachedBinding(input,trust,now){
+ const {route,wire,githubRunId}=input??{},r=wire?.review,pins=trust?.pins,lim=trust?.limits;
+ if(!exactKeys(input,["route","wire","githubRunId"])||!exactKeys(route,routeKeys)||route.schema!=="v39.phase6.conditional-physical-post-route-projection.v1"||!exactKeys(wire,["review","signatureBase64"])||!exactKeys(r,detachedKeys)||r.schema!=="v39.phase6.detached-physical-post-review.v1"||!runId(githubRunId)||pins?.independentDetachedGeometryReviewApproved!==true||!lim||!Number.isSafeInteger(now)||!sha(trust.providerContractSha256)||route.reviewedProviderContractSha256!==trust.providerContractSha256||!/^[A-Z]{4}$/.test(route.airportIcao??""))fail("DETACHED_REVIEW_SCOPE");
+ const matches={manifestSha256:"expectedManifestSha256",reviewedCodeSha:"expectedReviewedCodeSha",conditionalPolicySha256:"expectedConditionalPolicySha256",reviewedSourceRightsSha256:"expectedSourceRightsSha256",reviewedProviderPriceSha256:"expectedProviderPriceSha256",reviewedCategoryBudgetSha256:"expectedCategoryBudgetSha256",detachedGeometryRightsReviewSha256:"expectedDetachedGeometryRightsReviewSha256",independentEligibilityReviewSha256:"expectedIndependentEligibilityReviewSha256",reviewerFingerprintSha256:"expectedReviewerFingerprintSha256",sourceAccessNotAfterUtc:"expectedSourceAccessNotAfterUtc"};
+ if(!Object.entries(matches).every(([k,v])=>r[k]===pins[v])||!Object.keys(matches).filter(k=>!["reviewedCodeSha","sourceAccessNotAfterUtc"].includes(k)).every(k=>sha(r[k]))||!/^[a-f0-9]{40}$/.test(r.reviewedCodeSha??"")||route.manifestSha256!==r.manifestSha256||!sha(route.requestSha256)||route.requestSha256!==r.requestSha256)fail("DETACHED_REVIEW_PIN");
+ const start=utc(route.postDispatchEarliestUtc),end=utc(route.postDispatchHardLatestUtc),reviewed=utc(r.reviewedAtUtc),sourceEnd=utc(r.sourceAccessNotAfterUtc),valid=utc(r.validUntilUtc),retention=utc(r.routeRetentionNotAfterUtc),effective=utc(pins.policyValidFromUtc),policyEnd=utc(pins.policyValidUntilUtc),maximum=utc(pins.maximumRouteRetentionNotAfterUtc);
+ if(effective>=policyEnd||reviewed<effective||reviewed>now||reviewed>=sourceEnd||reviewed>=start||now>=end||now>=valid||end>=valid||valid>policyEnd||valid>retention||retention>maximum)fail("DETACHED_REVIEW_CLOCK");
+ const pem=trust.reviewerPublicKeyPem;
+ if(typeof pem!=="string"||pem.length>4096||!pem.startsWith("-----BEGIN PUBLIC KEY-----")||typeof wire.signatureBase64!=="string"||!/^[A-Za-z0-9+/]{86}==$/.test(wire.signatureBase64))fail("DETACHED_REVIEW_SIGNATURE");
+ const key=createPublicKey(pem),sig=Buffer.from(wire.signatureBase64,"base64"),preimage=detachedPostReviewPreimage(r);
+ if(key.asymmetricKeyType!=="ed25519"||digest(key.export({type:"spki",format:"der"}))!==r.reviewerFingerprintSha256||sig.length!==64||sig.toString("base64")!==wire.signatureBase64||!verify(null,preimage,key,sig))fail("DETACHED_REVIEW_SIGNATURE");
+ // The independently reviewed right for NEW raw POST must cover the
+ // installed primary retention contract. V0107 retires eligible POST
+ // at 23h, hard deadline 24h. Shorter new-raw grants need an actual
+ // shorter-expiry implementation; do not silently retain beyond rights.
+ const rightsEnd=utc(lim.rightsNotAfterUtc);
+ if(![lim.timeoutMs,lim.maxBodyBytes,lim.maxRows,lim.maxRangeMinutes].every(Number.isSafeInteger)||lim.timeoutMs<1||lim.timeoutMs>3600000||lim.maxBodyBytes<1||lim.maxBodyBytes>4194304||lim.maxRows<1||lim.maxRows>10000||lim.maxRangeMinutes<1||lim.maxRangeMinutes>360||utc(route.plannedSourceToUtc)-utc(route.plannedSourceFromUtc)>lim.maxRangeMinutes*60000||rightsEnd<=end+lim.timeoutMs+60000+86400000)fail("DETACHED_NEW_ORIGINAL_RIGHTS");
+ const frame={opportunityId:route.requestSha256,manifestSha256:r.manifestSha256,contractSha256:route.reviewedProviderContractSha256,airportIcao:route.airportIcao,fromLocal:route.fromLocal,toLocal:route.toLocal,direction:"Departure",filters:{withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:start,dispatchEndMs:end,timeoutMs:lim.timeoutMs,maxBodyBytes:lim.maxBodyBytes,maxRows:lim.maxRows};
+ const contextSha256=digest(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",requestSha256:route.requestSha256,detachedReviewSha256:digest(preimage),githubRunId}));
+ const raw={kind:"POST",manifestSha256:r.manifestSha256,providerContractSha256:route.reviewedProviderContractSha256,rightsSha256:r.reviewedSourceRightsSha256,githubRunId,physicalRequestSha256:route.requestSha256,airportIcao:route.airportIcao,airportIanaTimezone:route.airportIanaTimezone,plannedSourceFromUtc:route.plannedSourceFromUtc,plannedSourceToUtc:route.plannedSourceToUtc,fromLocal:route.fromLocal,toLocal:route.toLocal,dispatchStartUtc:route.postDispatchEarliestUtc,dispatchEndUtc:route.postDispatchHardLatestUtc,priceSha256:r.reviewedProviderPriceSha256,categoryBudgetSha256:r.reviewedCategoryBudgetSha256,contextSha256,frame,frameSha256:digest(JSON.stringify(frame))};
+ const bytes=Buffer.from(JSON.stringify(raw)),p=parseProductionBinding(bytes,digest(bytes),true);
+ return {p,valid,retention,rightsEnd,originalAccessWindowClosed:now>=sourceEnd};
+}
+// Public read-only validator; never returns an executable paid binding.
+export function inspectDetachedPostReview(input,trust,observedAtUtc){
+ const z=detachedBinding(structuredClone(input),structuredClone(trust),utc(observedAtUtc));
+ return Object.freeze({status:"DETACHED_PHYSICAL_POST_REVIEW_VERIFIED_NO_GO",originalAccessWindowClosed:z.originalAccessWindowClosed,withinSignedDispatchWindow:inWindow(z.p,utc(observedAtUtc)),providerCalls:0,databaseWrites:0,paidGo:false});
+}
+const postCustody=Object.freeze({providerApiVersion:"V39-FUTURE-POST-REVIEWED-SOURCE-V1",fidsProtocolVersion:"P5-FUTURE-POST-V0083-ONE-GET-V1"});
+async function prepareDetachedPostCall(pool,p,valid){
+ return transaction(pool,{kind:"POST_REVIEW"},false,async(c,now)=>{
+  if(now<p.start-5400000||now>=Math.min(p.end,valid))fail("DETACHED_REVIEW_ADMISSION_WINDOW");
+  const a=one(await c.query("SELECT has_table_privilege(current_user,'clean.phase5_other_rest_reviewed_call_v39','INSERT') ins,has_table_privilege(current_user,'clean.phase5_other_rest_reviewed_call_v39','SELECT,UPDATE,DELETE,TRUNCATE') extra,has_table_privilege(current_user,'clean.phase5_other_rest_physical_reservation_v39','INSERT') physical"));
+  if(a.ins!==true||a.extra!==false||a.physical!==false)fail("DETACHED_REVIEW_ACTOR");
+  // A known immutable prior review is harmless. No SELECT grant to the
+  // review-only actor: V0129 must independently match the exact context.
+  // No update, rewrite or second physical attempt after restart.
+  const z=await c.query("INSERT INTO clean.phase5_other_rest_reviewed_call_v39(request_sha256,manifest_sha256,rest_category,source_query_digest,planned_charge_day_utc,earliest_dispatch_utc,hard_latest_dispatch_utc,github_run_id,rights_review_sha256,provider_price_sha256,reviewed_request_context_sha256,reviewed_category_budget_sha256,api_units_per_get) VALUES($1,$2,'OUTCOME_REST_UNIT_BUDGET',NULL,$3,$4,$5,$6,$7,$8,$9,$10,2) ON CONFLICT DO NOTHING",[p.physicalRequestSha256,p.manifestSha256,utcDay(p.start),p.dispatchStartUtc,p.dispatchEndUtc,p.githubRunId,p.rightsSha256,p.priceSha256,p.contextSha256,p.categoryBudgetSha256]);
+  if(![0,1].includes(z.rowCount))fail("DETACHED_REVIEW_INSERT");
+  return z.rowCount===1;
+ });
+}
+async function readDetachedPost(pool,p,scope,expected){
+ return transaction(pool,{kind:"SOURCE"},true,async(c,now)=>{
+  if(now>=Math.min(scope.retention,scope.rightsEnd))return null;
+  const got=await c.query("SELECT population_query_id::text AS id,response_hash,raw_payload,available_at,fids_retrieval_utc,raw_persisted_at_utc,source_airport_icao,query_direction,provider_api_version,fids_protocol_version,openapi_sha256,from_local,to_local,airport_iana_timezone,service_window_start_utc,service_window_end_utc FROM clean.fids_query_response WHERE raw_expired_at_utc IS NULL AND raw_payload IS NOT NULL AND clock_timestamp()<raw_persisted_at_utc+interval '23 hours' AND raw_payload->>'phase5PostReservationSha256'=$1 LIMIT 2",[p.token]);
+  if(got.rowCount===0)return null;
+  const a=one(got),env=a.raw_payload,e=env?.originalDecodedEntityBodyEvidence,at=dbMs(a.raw_persisted_at_utc);
+  if(a.source_airport_icao!==p.airportIcao||a.query_direction!=="Departure"||a.provider_api_version!==postCustody.providerApiVersion||a.fids_protocol_version!==postCustody.fidsProtocolVersion||a.openapi_sha256!==p.providerContractSha256||a.from_local!==p.fromLocal||a.to_local!==p.toLocal||a.airport_iana_timezone!==p.airportIanaTimezone||dbMs(a.service_window_start_utc)!==p.from||dbMs(a.service_window_end_utc)!==p.to||dbMs(a.fids_retrieval_utc)<p.start||dbMs(a.fids_retrieval_utc)>at||at>dbMs(a.available_at)||dbMs(a.available_at)>now||at+86400000>scope.rightsEnd||env?.phase5PostPurpose!=="FUTURE_POST_SOURCE_OBSERVATION_NOT_AN_ACTUAL_PHYSICAL_LABEL"||env?.fidsRequestContract?.phase5PostReservationSha256!==p.token||env.originalDecodedEntityBodyPreserved!==true||env.originalHttpWireBytesPreserved!==false||e?.representation!=="FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE"||typeof e.bodyBase64!=="string"||!sha(e.bodySha256)||env.canonicalEnvelopeHashSchema!=="v39.fids-envelope-canonical-sha256.v1"||fidsEnvelopeDigest(env)!==env.canonicalEnvelopeSha256)fail("DETACHED_POST_READBACK");
+  const body=Buffer.from(e.bodyBase64,"base64");
+  if(body.length!==e.bodyLengthBytes||body.toString("base64")!==e.bodyBase64||digest(body)!==e.bodySha256)fail("DETACHED_POST_BODY");
+  const rebuilt=compileFidsPost(body,{...p,postCustody},a.id,dbMs(a.fids_retrieval_utc));
+  if(rebuilt.responseHash!==a.response_hash||rebuilt.envelope.canonicalEnvelopeSha256!==env.canonicalEnvelopeSha256)fail("DETACHED_POST_ENVELOPE");
+  const rows=await c.query("SELECT "+Object.keys(memberColumns).slice(0,16).join(",")+",batch_id,response_hash,source_type,provider_content_expired_at_utc,available_at,available_at=(SELECT available_at FROM clean.fids_query_response WHERE population_query_id=$1) AS exact_parent_clock FROM clean.flight_population WHERE population_query_id=$1",[a.id]);
+  const members=new Map(rebuilt.rows.map(x=>[x.population_role+"|"+x.analytic_identity_id,x]));
+  if(rows.rowCount!==members.size)fail("DETACHED_POST_MEMBER_COUNT");
+  for(const v of rows.rows){
+   const k=v.population_role+"|"+v.analytic_identity_id,x=members.get(k);
+   if(!x||v.batch_id!==p.token||v.response_hash!==a.response_hash||v.source_type!=="fids"||v.provider_content_expired_at_utc!==null||v.exact_parent_clock!==true)fail("DETACHED_POST_MEMBER_READBACK");
+   for(const key of Object.keys(x))if((v[key] instanceof Date?v[key].toISOString():v[key])!==x[key])fail("DETACHED_POST_MEMBER_VALUE");
+   members.delete(k);
+  }
+  if(members.size||expected&&(expected.originalId!==a.id||expected.originalSha256!==e.bodySha256||expected.responseSha256!==a.response_hash||expected.memberCount!==rows.rowCount))fail("DETACHED_POST_EXPECTED_READBACK");
+  const final=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now),expiry=Math.min(scope.retention,scope.rightsEnd,at+82800000);
+  if(final<now||final>=expiry)fail("DETACHED_POST_READBACK_CLOCK");
+  return Object.freeze({originalId:a.id,originalSha256:e.bodySha256,responseSha256:a.response_hash,memberCount:rows.rowCount,availableAtUtc:a.available_at.toISOString(),sourceExpiresAtUtc:new Date(expiry).toISOString(),observedAtUtc:new Date(final).toISOString()});
+ });
+}
+const detachedCaptures=new WeakMap();
+// Actual protected child composition. An immutable reviewed call can be
+// observed again after a KNOWN hold, but an unknown reservation or physical
+// GET never has an automatic retry. No SOURCE PRE binding or queue mutation.
+export async function runProductionDetachedPostChild({input,trust,reviewPool,reservePool,sourcePool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,signal,requestImpl}){
+ if(new Set([reviewPool,reservePool,sourcePool]).size!==3||[reviewPool,reservePool,sourcePool].some(p=>typeof p?.connect!=="function")||[assertCommissioned,liveAdmission,recordOutcomeOnce].some(f=>typeof f!=="function")||typeof signal?.aborted!=="boolean"||typeof credential!=="string"||!credential||/[\r\n]/.test(credential))fail("DETACHED_CHILD_SCOPE");
+ if(requestImpl!==undefined&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.PGPASSWORD==="uv022_disposable_fixture_only"&&!process.env.DATABASE_URL&&!process.env.AERODATABOX_API_KEY&&!process.env.RAPIDAPI_KEY))fail("DETACHED_TEST_TRANSPORT_SCOPE");
+ const out=(status,extra={})=>Object.freeze({status,originalVerified:false,physicalGateOutVerified:false,labelQualified:false,...extra});
+ const exact=structuredClone(input),pins=structuredClone(trust);
+ const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted&&await liveAdmission()===true&&!signal.aborted;
+ if(!await admitted())return out("HOLD_SCOPE_OR_STOP");
+ const now=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,at)=>at);
+ const scope=detachedBinding(exact,pins,now),p=scope.p;
+ if(!inWindow(p,now))return out("OUTSIDE_ORIGINAL_WINDOW");
+ if(!await sourceStorageReady(sourcePool,{kind:"SOURCE"})||!await admitted())return out("HOLD_SCOPE_OR_STOP");
+ try{await prepareDetachedPostCall(reviewPool,p,scope.valid)}catch{return out("POST_REVIEW_COMMIT_UNKNOWN_NO_REPLAY")}
+ const reservation=createProductionReservationPort({binding:p,pool:reservePool,custodyReady:admitted,liveAdmission:admitted,reviewNotAfterMs:scope.valid});
+ let claim;
+ try{claim=await reservation.reserveOriginalOnce(p.physicalRequestSha256)}catch{return out("RESERVATION_UNKNOWN_NO_REPLAY")}
+ if(claim.status!=="RESERVED_COMMITTED")return out(claim.status);
+ let dispatchedAt=null;
+ const transport=createFidsTransport({frame:p.frame,credential,claimDispatchOnce:async c=>{
+  const a=await reservation.claimDispatchOnce(c);
+  if(a.status!=="DISPATCH_COMMITTED")return a;
+  const at=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,v)=>v);
+  if(at<a.databaseNowMs||!inWindow(p,at)||at>=scope.valid||!await admitted())return {...a,status:"HOLD_SCOPE_OR_STOP"};
+  dispatchedAt=at;return {...a,databaseNowMs:at};
+ },...(requestImpl?{requestImpl}:{})});
+ let response;
+ try{response=await transport(claim)}catch{return out("REQUEST_UNCERTAIN_NO_REPLAY")}
+ if(response.httpStatus===undefined)return out(response.status);
+ if(response.httpStatus!==200){
+  const httpStatus=response.httpStatus,classification=classifySource({reserved:true,httpStatus});
+  try{
+   const a=await recordOutcomeOnce(claim,Object.freeze({httpStatus,classification}));
+   if(a?.status!=="COMMITTED"||a.opportunityId!==claim.opportunityId||a.attemptId!==claim.attemptId||a.requestSha256!==claim.requestSha256||a.httpStatus!==httpStatus||a.classification!==classification)throw Error("ACK");
+   return out(classification,{httpStatus,providerResponseObserved:true,outcomeAcknowledged:true});
+  }catch{return out("OUTCOME_ACK_UNKNOWN_NO_REPLAY",{httpStatus,providerResponseObserved:true,outcomeAcknowledged:false})}
+ }
+ if(!Buffer.isBuffer(response.body)||!response.body.length||dispatchedAt===null)return out("MALFORMED_ORIGINAL_NO_REPLAY");
+ let expected=null,commitAcknowledged=false;
+ try{
+  await transaction(sourcePool,{kind:"SOURCE"},false,async(c,at)=>{
+   if(at<dispatchedAt||at>=Math.min(scope.retention,scope.rightsEnd-86400000))fail("DETACHED_POST_CUSTODY_CLOCK");
+   // Do not persist a second original for the same immutable reservation.
+   const prior=await c.query("SELECT population_query_id FROM clean.fids_query_response WHERE raw_payload->>'phase5PostReservationSha256'=$1 LIMIT 2",[p.token]);
+   if(prior.rowCount!==0)fail("DETACHED_POST_EXISTING_ORIGINAL_NO_REPLAY");
+   const id=randomUUID(),compiled=compileFidsPost(response.body,{...p,postCustody},id,at);
+   expected={originalId:id,originalSha256:compiled.originalSha256,responseSha256:compiled.responseHash,memberCount:compiled.rows.length};
+   const saved=await persistFidsEntity(c,p,compiled,id,at,postCustody,true);
+   if(saved.availableMs<at||saved.availableMs+86400000>scope.rightsEnd)fail("DETACHED_NEW_ORIGINAL_RIGHTS");
+  });commitAcknowledged=true;
+ }catch{if(!expected)return out("POST_CAPTURE_UNKNOWN_NO_REPLAY")}
+ let read;
+ try{read=await readDetachedPost(sourcePool,p,scope,expected)}catch{return out("POST_ORIGINAL_READBACK_UNKNOWN_NO_REPLAY")}
+ if(!read)return out("POST_ORIGINAL_READBACK_UNKNOWN_NO_REPLAY");
+ const result=out("DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED",{originalVerified:true,memberCount:read.memberCount,commitAcknowledged,providerResponseObserved:true,originalPreRead:false});
+ detachedCaptures.set(result,{p,scope,expected});
+ return result;
+}
+// New restricted DB observation for settlement, never another GET.
+// Private identity and digests remain transient, non-enumerable.
+export async function readProductionDetachedPostCapture({sourcePool,capture}){
+ const c=detachedCaptures.get(capture);if(!c)fail("DETACHED_CAPTURE_SCOPE");
+ const read=await readDetachedPost(sourcePool,c.p,c.scope,c.expected);if(!read)return null;
+ const z={status:"DETACHED_POST_ORIGINAL_READBACK_NO_GO",memberCount:read.memberCount,observedAtUtc:read.observedAtUtc,providerCalls:0,databaseWrites:0,originalPreRead:false,settlementVerified:false};
+ Object.defineProperty(z,"privateOriginal",{value:Object.freeze({...read,requestSha256:c.p.physicalRequestSha256,reservationSha256:c.p.token,manifestSha256:c.p.manifestSha256}),enumerable:false});return Object.freeze(z);
 }

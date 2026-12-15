@@ -246,8 +246,16 @@ function scopeClass(r){
 // adapter authenticates the reviewed geometry, role, original reservation,
 // bytes, and clocks. This function confers no scientific approval.
 export function compileFidsSource(body,binding,originalId,retrievalMs){
- const p=binding,frame=p.frame,m=p.sourceCustody;
- if(!m||p.kind!=="SOURCE"||frame.direction!=="Departure"||!clock(retrievalMs)||!clock(p.from)||!clock(p.to)||p.from>=p.to||typeof originalId!=="string"||!/^[-a-f0-9]{36}$/.test(originalId)||body.length>4194304)throw Error("SOURCE_CUSTODY_FRAME");
+ if(binding.kind!=="SOURCE")throw Error("SOURCE_CUSTODY_FRAME");
+ return compileFidsEntity(body,binding,originalId,retrievalMs,false);
+}
+export function compileFidsPost(body,binding,originalId,retrievalMs){
+ if(binding.kind!=="POST"||!sha.test(binding.token??"")||binding.postCustody?.conditionalService!==undefined)throw Error("POST_CUSTODY_FRAME");
+ return compileFidsEntity(body,binding,originalId,retrievalMs,true);
+}
+function compileFidsEntity(body,binding,originalId,retrievalMs,post){
+ const p=binding,frame=p.frame,m=post?p.postCustody:p.sourceCustody;
+ if(!m||frame.direction!=="Departure"||!clock(retrievalMs)||!clock(p.from)||!clock(p.to)||p.from>=p.to||typeof originalId!=="string"||!/^[-a-f0-9]{36}$/.test(originalId)||body.length>4194304)throw Error("SOURCE_CUSTODY_FRAME");
  const raw=readFidsEntity(body,frame),departures=raw.departures,arrivals=Array.isArray(raw.arrivals)?raw.arrivals:[];
  if(departures.length+arrivals.length>10000)throw Error("SOURCE_MEMBER_BOUND");
  const originalSha256=hash(body);
@@ -255,7 +263,8 @@ export function compileFidsSource(body,binding,originalId,retrievalMs){
   fidsRequestContract:{schema:"v39.fids-request-frame.application-intent.v1",originalHttpBytesPreserved:false,sourceTransportRequestReceiptVerified:false,
    endpointKind:"airport_local_fids",airportIcao:frame.airportIcao,fromLocal:frame.fromLocal,toLocal:frame.toLocal,direction:"Departure",...frame.filters,
    providerApiVersion:m.providerApiVersion,fidsProtocolVersion:m.fidsProtocolVersion,openapiSha256:p.providerContractSha256,
-   ...(m.conditionalService?{phase5ConditionalService:m.conditionalService}:{})},
+   ...(m.conditionalService?{phase5ConditionalService:m.conditionalService}:{}),...(post?{phase5PostReservationSha256:p.token}:{})},
+  ...(post?{phase5PostReservationSha256:p.token,phase5PostPurpose:"FUTURE_POST_SOURCE_OBSERVATION_NOT_AN_ACTUAL_PHYSICAL_LABEL"}:{}),
   phase5PopulationIdentityVersion:"P5_CANONICAL_SHA256_V1",g5aProtocol:null,payloadRepresentation:"RECONSTRUCTED_RESPONSE_JSON_NOT_VERBATIM_HTTP_BYTES",
   originalDecodedEntityBodyPreserved:true,originalHttpWireBytesPreserved:false,
   originalDecodedEntityBodyEvidence:{schema:"v39.fids-fetch-decoded-source-body.v1",representation:"FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE",bodySha256:originalSha256,bodyLengthBytes:body.length,bodyBase64:body.toString("base64")},
