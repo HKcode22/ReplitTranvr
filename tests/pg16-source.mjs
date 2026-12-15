@@ -242,7 +242,7 @@ try{
  assert.equal(hits,3);
  // Advance the fixture's deletion eligibility to model the later authorized
  // geometry retirement; production clocks are never changed by the worker.
- await query("postgres","update uv022_test.temporary_original set earliest_delete_at=clock_timestamp() where study_id='http-fixture' and lane='private'");
+ await query("postgres","update uv022_test.temporary_original set earliest_delete_at=least(earliest_delete_at,clock_timestamp()) where study_id='http-fixture' and lane='private'");
  const stop2=new AbortController();
  await runRetentionWorker({port:retentionPort,lane:"primary",intervalMs:5,limit:32,maxBatches:4,signal:stop2.signal,report:()=>stop2.abort()});
  const stop3=new AbortController();
