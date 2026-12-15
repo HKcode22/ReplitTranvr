@@ -10,13 +10,13 @@ import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
-import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
+import {bindProtectedPreReviewRole,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 import {runLaneLoop} from "../server/collection/worker.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
 import {createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
-import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
-import {cfg as fixturePolicy} from "./packet-fixture.mjs";
+import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
+import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} from "./packet-fixture.mjs";
 import pg from "pg";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
@@ -489,6 +489,30 @@ try{
   return {connect:async()=>{const c=await pool.connect();try{await c.query("SET ROLE "+role);return c;}catch(e){c.release(true);throw e;}}};
  }
  const preBase=scopedPool(preRole,preLogin),fragmentReader=scopedPool(p7Role,p7Login);
+ // Fixture-only historical retained T6 row. Actual POST route, reservation,
+ // raw bytes and normalized population already exist in local PG16.
+ // Deliberately NOT a scientific same-leg association or a label.
+ {
+ const retainedScope={...packetScope("T-6h",1),manifestSha256:manifest,rightsSha256:rights};
+ const candidate=buildCanonicalPreFragment(policy,retainedScope,[packetEvidence(retainedScope,"provider_revised_departure_utc",retainedScope.selectedNativeTUtc,"AERODATABOX_FIDS")]);
+ const v=candidate.packet.rows[0];
+ const ref={rowId:v.releaseRowId,groupId:draftMember.packetId,packetSha256:candidate.packetSha256,horizon:"T-6h"};
+ await q("INSERT INTO phase7_private.pre_fragment_v39(row_id,group_id,horizon,cohort_bucket,split,contract_sha256,profile_sha256,research_expiry_utc,packet_sha256,packet_bytes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",[ref.rowId,ref.groupId,ref.horizon,v.cohortBucket,v.split,reviewed.review.contractSha256,reviewed.review.profileSha256,reviewed.contract.researchExpiryUtc,ref.packetSha256,Buffer.from(candidate.bytes)]);
+ const beforeBundles=await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39");
+ const roles=[],readEvidence=bindProtectedConditionalBundleRole({get:name=>{roles.push(name);return name==="FRAGMENT_READER"?fragmentReader:sourcePool},commission:async()=>true,expectedLogin:()=>p7Login},"READ_ASSOCIATION_EVIDENCE",{policy,routeTrust:postTrust,assertCommissioned:async()=>true},routeSignal);
+ const entry={reference:ref,member:draftMember},missingGroup="12345678-1234-4234-9234-123456789abf";
+ const joined=await readEvidence({input:postInput,entries:[entry,{reference:{...ref,groupId:missingGroup},member:{...draftMember,packetId:missingGroup}}]});
+ assert.equal(joined.evidenceReady,1);assert.equal(joined.missing,1);assert.equal(joined.labelQualified,false);assert.equal(joined.associationVerified,false);assert.equal(joined.originalPreRead,false);
+ assert.equal(joined.privateEvidence[0].fragment.packetSha256,ref.packetSha256);assert.equal(joined.privateEvidence[0].postOriginal.originalSha256,hash(postBody));assert.equal(joined.privateEvidence[0].draft.outcomeDraft.value,1);
+ assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(joined)),"privateEvidence"),false);
+ const conflict=await readEvidence({input:postInput,entries:[entry,{...entry,reference:{...ref,packetSha256:hash("fixture conflicting fragment")}}]});
+ assert.equal(conflict.evidenceReady,0);assert.equal(conflict.conflicts,1);
+ assert.equal(postCalls,1);assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);assert.deepEqual(roles,["FRAGMENT_READER","SOURCE_READ"]);
+ // Remove only the disposable synthetic fixture row before the original
+ // subsequent authentic Stage14 count assertions.
+ await q("DELETE FROM phase7_private.pre_fragment_v39 WHERE row_id=$1",[ref.rowId]);
+ console.log("UV022_AUTHENTIC_RETAINED_PRE_ACTUAL_POST_PRIVATE_EVIDENCE_NO_QUALIFICATION_PASS");
+ }
  let ackAttempts=0;
  // Actual DB queue ACK commits; simulate loss of the response only.
  const prePool={connect:async()=>{const c=await preBase.connect();let ackTx=false;return {release:x=>c.release(x),query:async(sql,args)=>{
@@ -637,6 +661,19 @@ try{
  assert.equal(presence.get(researchDigest(missingPeer)),"ABSENT");assert.equal(presence.get(researchDigest(reviewPermit)),"VERIFIED");
  console.log("UV022_AUTHENTIC_V0106_SHARED_BATCH_PROOF_READ_ONE_CONNECTION_PEER_ISOLATED_PASS");
  const restarted=await publish(proofInput);assert.equal(restarted.status,"PRE_REVIEW_ALREADY_VERIFIED");assert.equal(restarted.insertAttempted,false);
+ {
+ const batch=bindProtectedPreReviewRole(publisherPorts,"publisherBatch",{trust:publisherTrust,archive:publisherArchive,assertCommissioned:async()=>true,limit:4},publisherConfig.signal);
+ const readback=bindProtectedPreReviewRole(publisherPorts,"publisherReadback",{trust:publisherTrust,archive:publisherArchive,assertCommissioned:async()=>true,limit:4},publisherConfig.signal);
+ const before=await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'");
+ const known={mode:"RECONCILE_ONLY",...proofInput},fresh={mode:"PUBLISH",...laneInput};
+ const checked=await batch([known,fresh]);assert.equal(checked.verified,2);assert.equal(checked.reconciled,1);assert.equal(checked.insertAttempts,0);
+ const absent={...known,permit:{...reviewPermit,flightInstanceId:"unknown-fixture-member"}};
+ const unknown=await readback([absent,known]);assert.equal(unknown.verified,1);assert.equal(unknown.unverified,1);
+ const held=await batch([absent,known]);assert.equal(held.verified,1);assert.equal(held.unverified,1);
+ const attempted=await batch([{...absent,mode:"PUBLISH"}]);assert.equal(attempted.unverified,1);assert.equal(attempted.insertAttempts,0);
+ assert.equal((await readback([fresh])).rejected,1);assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),before);
+ console.log("UV022_AUTHENTIC_PRE_PUBLICATION_BATCH_EXACT_READBACK_AND_UNCERTAIN_NO_REPLAY_PASS");
+ }
  const alreadyProof=await issueReviewedPreProofBatch({...sweepConfig,reviewer:async()=>{throw Error("existing proof must not be reissued")}});assert.equal(alreadyProof.alreadyVerified,1);assert.equal(alreadyProof.issued,0);
  console.log("UV022_AUTHENTIC_AUTOMATIC_REVIEW_SWEEP_EXACT_EXISTING_PROOF_NO_REISSUE_PASS");
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),3);

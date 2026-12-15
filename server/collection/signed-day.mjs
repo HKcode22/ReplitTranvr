@@ -967,6 +967,69 @@ export function createProductionPreReviewPublisher(config){
  need(typeof writerPool?.connect==="function"&&typeof readerPool?.connect==="function"&&writerPool!==readerPool&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&config.policy!==undefined&&typeof config.proofReviewerPublicKeyPem==="string","PRE_REVIEW_PUBLISHER_SCOPE");
  return createStoredReviewPublisher(config,compilePreReviewTransport(config),"PRE_REVIEW");
 }
+// Bounded handoff from the already independent signer to the existing
+// immutable publisher. After an uncertain attempt the exact wire is
+// readback-only for this process. Across restart the existing protected
+// receiver must supply the durable disposition (no new attempt ledger).
+// Reconcile-only actor never receives a writer. No signing key or new schema.
+export function createProductionPreReviewPublicationBatch(config){
+ const {mode,writerPool,readerPool,assertCommissioned,signal,limit}=config;
+ need(["PUBLISH","RECONCILE_ONLY"].includes(mode)&&typeof readerPool?.connect==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&int(limit,1,96)&&config.policy!==undefined&&typeof config.proofReviewerPublicKeyPem==="string"&&(mode==="PUBLISH"?typeof writerPool?.connect==="function"&&writerPool!==readerPool:writerPool===undefined),"PRE_REVIEW_PUBLICATION_BATCH_SCOPE");
+ const compiled=compilePreReviewTransport(config),publish=mode==="PUBLISH"?createStoredReviewPublisher(config,compiled,"PRE_REVIEW"):null;
+ const pending=new Map();let running=false;
+ return async entries=>{
+  need(!running&&Array.isArray(entries)&&entries.length<=limit,"PRE_REVIEW_PUBLICATION_BATCH_COUNT");running=true;
+  const out={status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",selected:entries.length,processed:0,verified:0,reconciled:0,rejected:0,unverified:0,conflicts:0,providerCalls:0,insertAttempts:0,scientificPreVerified:false,outcomes:{}};
+  const outcome=k=>{out.outcomes[k]=(out.outcomes[k]??0)+1};
+  const finish=status=>Object.freeze({...out,status,outcomes:Object.freeze(out.outcomes)});
+  const admitted=async()=>{try{return !signal.aborted&&await assertCommissioned()===true&&!signal.aborted}catch{return false}};
+  try{
+   if(!await admitted())return finish("PRE_REVIEW_PUBLICATION_BATCH_HOLD");
+   const candidates=new Map(),conflicts=new Set();
+   for(const raw of entries){
+    try{
+     const e=structuredClone(raw);
+     need(exact(e,["mode","kind","permit","wire"])&&["PUBLISH","RECONCILE_ONLY"].includes(e.mode)&&(mode==="PUBLISH"||e.mode==="RECONCILE_ONLY")&&exact(e.wire,["payloadBase64","signatureBase64"])&&typeof e.wire.payloadBase64==="string"&&typeof e.wire.signatureBase64==="string"&&e.wire.payloadBase64.length<=65500&&e.wire.signatureBase64.length<=512,"PRE_REVIEW_PUBLICATION_ENTRY");
+     const path=preReviewPath(compiled.t,e.kind,e.permit),key=hash(JSON.stringify(e.wire)),known=pending.get(path);
+     if(conflicts.has(path)){out.rejected++;continue}
+     if(known!==undefined&&known!==key){conflicts.add(path);candidates.delete(path);out.rejected++;continue}
+     const prior=candidates.get(path);
+     if(prior){
+      if(prior.key!==key){candidates.delete(path);conflicts.add(path);out.rejected+=2}
+      else if(e.mode==="RECONCILE_ONLY")prior.entry=e;
+      else out.rejected++;
+      continue;
+     }
+     candidates.set(path,{entry:e,key});
+    }catch{out.rejected++}
+   }
+   out.conflicts=conflicts.size;
+   for(const [path,{entry:e,key}] of candidates){
+    if(!await admitted())return finish("PRE_REVIEW_PUBLICATION_BATCH_HOLD");
+    out.processed++;
+    const reconcile=mode==="RECONCILE_ONLY"||e.mode==="RECONCILE_ONLY"||pending.has(path);
+    try{
+     if(reconcile){
+      const observed=await readStoredPreWire(readerPool,compiled,e.kind,e.permit,true);
+      if(!await admitted())return finish("PRE_REVIEW_PUBLICATION_BATCH_HOLD");
+      if(!observed||JSON.stringify(observed)!==JSON.stringify(e.wire)){pending.set(path,key);out.unverified++;outcome("PRE_REVIEW_EXACT_READBACK_UNVERIFIED_NO_REPLAY");continue}
+      pending.delete(path);out.verified++;out.reconciled++;outcome("PRE_REVIEW_EXACT_READBACK_NO_REPLAY");continue;
+     }
+     const result=await publish({kind:e.kind,permit:e.permit,wire:e.wire});
+     if(result.insertAttempted===true)out.insertAttempts++;
+     if(result.verified===true){out.verified++;outcome(result.status);continue}
+     if(result.status!=="PRE_REVIEW_PUBLISH_HOLD")pending.set(path,key);
+     out.unverified++;outcome(result.status);
+    }catch{
+     // Cannot infer affirmative absence from a failed attempt/read.
+     // Subsequent selections for this path are exact readback only.
+     pending.set(path,key);out.unverified++;outcome("PRE_REVIEW_EXACT_READBACK_REQUIRED_NO_REPLAY");
+    }
+   }
+   return finish(signal.aborted?"PRE_REVIEW_PUBLICATION_BATCH_HOLD":out.unverified||out.rejected?"PRE_REVIEW_PUBLICATION_BATCH_PARTIAL":entries.length?"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE":"NO_DUE_WORK");
+  }finally{running=false}
+ };
+}
 function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,signal},compiled,prefix){
  need(typeof writerPool?.connect==="function"&&typeof readerPool?.connect==="function"&&writerPool!==readerPool&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","REVIEW_PUBLISHER_SCOPE");
  const {t,authenticate}=compiled;

@@ -4,7 +4,7 @@
 import {createHash} from "node:crypto";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
-import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher} from "./signed-day.mjs";
+import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch} from "./signed-day.mjs";
 import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep} from "./production.mjs";
 import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence} from "./packet.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
@@ -71,7 +71,7 @@ function combined(ports,aliases,original){
 const reviewArchiveFields=["policy","policySha256","authorityPublicKeyPem","authorityFingerprintSha256","proofReviewerPublicKeyPem","proofReviewerFingerprintSha256","forbiddenSignerFingerprints"];
 const proofConfigFields=["sourceReadTrust","policy","policySha256","timingPolicyBytes","timingPolicySha256","authorityPublicKeyPem","authorityFingerprintSha256","proofSigningKey","proofReviewerFingerprintSha256","forbiddenSignerFingerprints","prospectiveConditionalReview"];
 const only=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).every(k=>keys.includes(k));
-const reviewRoleAliases=Object.freeze({candidate:Object.freeze(["SOURCE_READ"]),candidateSweep:Object.freeze(["SOURCE_READ"]),proof:Object.freeze(["DAY_READER","SOURCE_READ"]),publisher:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"])});
+const reviewRoleAliases=Object.freeze({candidate:Object.freeze(["SOURCE_READ"]),candidateSweep:Object.freeze(["SOURCE_READ"]),proof:Object.freeze(["DAY_READER","SOURCE_READ"]),publisher:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),publisherBatch:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),publisherReadback:Object.freeze(["DAY_READER"])});
 export function bindProtectedPreReviewRole(ports,role,input,signal){
  need(Object.hasOwn(reviewRoleAliases,role)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function"&&typeof ports.expectedLogin==="function","PRE_REVIEW_ROLE_SCOPE");
  if(role==="candidateSweep"){
@@ -87,13 +87,15 @@ export function bindProtectedPreReviewRole(ports,role,input,signal){
   };
  }
  const common=["trust","archive","assertCommissioned"];
- need(only(input,role==="proof"?[...common,"scope","calendar","t24ReviewerPublicKeyPem","review","limit"]:common)&&only(input.archive,reviewArchiveFields)&&input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&typeof input.trust?.expectedReaderSessionLogin==="string","PRE_REVIEW_ROLE_CONFIG");
+ need(only(input,role==="proof"?[...common,"scope","calendar","t24ReviewerPublicKeyPem","review","limit"]:["publisherBatch","publisherReadback"].includes(role)?[...common,"limit"]:common)&&only(input.archive,reviewArchiveFields)&&input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&typeof input.trust?.expectedReaderSessionLogin==="string","PRE_REVIEW_ROLE_CONFIG");
  const names=reviewRoleAliases[role],assertCommissioned=combined(ports,names,input.assertCommissioned);
  if(role==="proof"){
   need(only(input.review,proofConfigFields),"PRE_REVIEW_PROOF_CONFIG");
   return createStoredProductionPreReviewSweep({readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_READ"),trust:input.trust,scope:input.scope,calendar:input.calendar,t24ReviewerPublicKeyPem:input.t24ReviewerPublicKeyPem,archive:input.archive,review:input.review,limit:input.limit,assertCommissioned,signal});
  }
+ if(role==="publisherReadback")return createProductionPreReviewPublicationBatch({...input.archive,trust:input.trust,readerPool:ports.get("DAY_READER"),mode:"RECONCILE_ONLY",limit:input.limit,assertCommissioned,signal});
  need(typeof input.trust.expectedPublisherSessionLogin==="string"&&input.trust.expectedPublisherSessionLogin===ports.expectedLogin("REVIEW_PUBLISHER"),"PRE_REVIEW_PUBLISHER_LOGIN");
+ if(role==="publisherBatch")return createProductionPreReviewPublicationBatch({...input.archive,trust:input.trust,readerPool:ports.get("DAY_READER"),writerPool:ports.get("REVIEW_PUBLISHER"),mode:"PUBLISH",limit:input.limit,assertCommissioned,signal});
  return createProductionPreReviewPublisher({...input.archive,trust:input.trust,readerPool:ports.get("DAY_READER"),writerPool:ports.get("REVIEW_PUBLISHER"),assertCommissioned,signal});
 }
 // Existing protected caller owns process lifetime and private IPC. A
