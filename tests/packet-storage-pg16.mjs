@@ -47,8 +47,8 @@ try{
  let fragmentCheckouts=0;
  const batchReader={connect:async()=>{fragmentCheckouts++;return retainedReader.connect()}};
  const batchCfg={reader:batchReader,expectedLogin:preReaderLogin,policy,assertCommissioned:async()=>true,signal:new AbortController().signal};
- const absent={...refs[0],rowId:randomUUID()},foreign={...refs[0],packetSha256:h("wrong retained peer")};
- const batch=await readRetainedCanonicalPreBatch({...batchCfg,references:[...refs,absent]});
+ const missingRef={...refs[0],rowId:randomUUID()},foreign={...refs[0],packetSha256:h("wrong retained peer")};
+ const batch=await readRetainedCanonicalPreBatch({...batchCfg,references:[...refs,missingRef]});
  assert.equal(fragmentCheckouts,1);assert.equal(batch.verified,refs.length);assert.equal(batch.missing,1);assert.equal(batch.status,"RETAINED_FRAGMENT_PARTIAL_READBACK");assert.deepEqual(batch.privateFragments.map(f=>f.packetSha256).sort(),fragments.map(f=>f.packetSha256).sort());
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(batch)),"privateFragments"),false);
  const conflict=await readRetainedCanonicalPreBatch({...batchCfg,references:[...refs,foreign]});

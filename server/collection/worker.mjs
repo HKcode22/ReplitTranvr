@@ -39,12 +39,19 @@ export async function retentionTick(port,lane,{limit,maxBatches}){
 // reconciliation fence is required before restarting an uncertain lane.
 export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
  if(!positive(intervalMs)||typeof tick!=="function"||typeof wait!=="function"||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_WORKER_CONFIG");
+ // Retain observed deadline evidence across this process, even if the
+ // next due-only sweep clears the inventory. It never blocks cleanup.
+ const evidence={};
+ const finish=(status,extra={})=>({status,...extra,...evidence});
  while(!signal.aborted){
   let result;
-  try{result=await tick()}catch{return {status:"LANE_FAILED_RECONCILIATION_REQUIRED"}}
+  try{result=await tick()}catch{return finish("LANE_FAILED_RECONCILIATION_REQUIRED")}
+  if(result?.deadlineEvidenceHold===true)evidence.deadlineEvidenceHold=true;
+  if(result?.predeadlineUnproven===true)evidence.predeadlineUnproven=true;
+  if(positive(result?.initialHardOverdue))evidence.initialHardOverdue=Math.max(evidence.initialHardOverdue??0,result.initialHardOverdue);
   // A reporting failure is not an admission or preservation requirement.
   try{Promise.resolve(report(result)).catch(()=>{})}catch{/* optional sink: never await or propagate */}
-  if(!result||typeof result.status!=="string"||result.status.includes("NO_REPLAY"))return {status:"LANE_HOLD_RECONCILIATION_REQUIRED",lastResult:result};
+  if(!result||typeof result.status!=="string"||result.status.includes("NO_REPLAY"))return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:result});
   if(signal.aborted)break;
   // Verified progress with remaining due retention inventory must not pay a full
   // polling delay after each bounded batch. Yield to other lanes, then drain.
@@ -53,9 +60,9 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   const progress=(result.status==="RETENTION_REMAINS"&&positive(result.removed))||(["PRE_TICK_COMPLETE","POST_TICK_COMPLETE"].includes(result.status)&&positive(result.verified));
   const cadence=positive(result.nextWakeMs)?Math.min(intervalMs,result.nextWakeMs):intervalMs;
   const nextDelay=progress||(result.status==="ENROLLMENT_TICK_COMPLETE"&&positive(result.newlyRegistered)&&positive(result.deferred))?0:cadence;
-  try{await wait(nextDelay,signal)}catch{if(!signal.aborted)return {status:"LANE_WAIT_FAILED"}}
+  try{await wait(nextDelay,signal)}catch{if(!signal.aborted)return finish("LANE_WAIT_FAILED")}
  }
- return {status:"LANE_STOPPED"};
+ return finish("LANE_STOPPED");
 }
 
 export function runRetentionWorker({port,lane,intervalMs,limit,maxBatches,signal,report}){

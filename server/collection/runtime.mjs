@@ -52,7 +52,7 @@ const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
 export function summarizeRuntimeResult(lane,result){
  need(runtimeLaneNames.includes(lane),"REPORT_LANE");
  const safe={lane,status:statusSafe(result?.status)?result.status:"UNVERIFIED_RESULT"};
- for(const k of ["selected","processed","verified","removed","batches","dueCount","hardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unacknowledgedOutcomes","rejected","deferred","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck"]){
+ for(const k of ["selected","processed","verified","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unacknowledgedOutcomes","rejected","deferred","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];
  }
  for(const k of ["deadlineEvidenceHold","predeadlineUnproven","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
@@ -74,6 +74,7 @@ export async function runProductionCollector({configuration,signal,sessionDeadli
   if(!Object.keys(plan.lanes).length)return {status:"NO_CONFIGURED_LANES",readiness:plan.readiness,releaseReady:false};
   const results=await runCollectorLanes({lanes:plan.lanes,signal:controller.signal,report:(n,v)=>report(summarizeRuntimeResult(n,v)),wait:wait??((ms,s)=>sleep(ms,undefined,{signal:s}))});
   const lanes=Object.fromEntries(Object.entries(results).map(([n,v])=>[n,summarizeRuntimeResult(n,v)]));
-  return Object.freeze({status:Object.values(lanes).some(v=>v.status!=="LANE_STOPPED")?"RUNTIME_LANE_RECONCILIATION_REQUIRED":"RUNTIME_SESSION_STOPPED",readiness:plan.readiness,lanes,releaseReady:false});
+  const terminal=Object.values(lanes),deadlineEvidenceHold=terminal.some(v=>v.deadlineEvidenceHold===true),predeadlineUnproven=terminal.some(v=>v.predeadlineUnproven===true);
+  return Object.freeze({status:terminal.some(v=>v.status!=="LANE_STOPPED")?"RUNTIME_LANE_RECONCILIATION_REQUIRED":deadlineEvidenceHold||predeadlineUnproven?"RUNTIME_SESSION_STOPPED_WITH_RETENTION_INCIDENT":"RUNTIME_SESSION_STOPPED",...(deadlineEvidenceHold?{deadlineEvidenceHold}:{}),...(predeadlineUnproven?{predeadlineUnproven}:{}),readiness:plan.readiness,lanes,releaseReady:false});
  }finally{clearTimeout(timeout);signal.removeEventListener("abort",stop)}
 }

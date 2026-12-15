@@ -160,3 +160,23 @@ test("F003/F010 S024: the existing loop honors an earlier pacing wake hint witho
  },wait:async ms=>{delays.push(ms)}});
  assert.equal(result.status,"LANE_STOPPED");assert.deepEqual(delays,[27,60000]);
 });
+
+
+test("F015/W067/S040: later clean retention wake cannot erase earlier deadline incident",async()=>{
+ const c=new AbortController(),reports=[];let calls=0;
+ const r=await runLaneLoop({signal:c.signal,intervalMs:100,wait:async()=>{},report:x=>{reports.push(x);if(calls===3)c.abort()},tick:async()=>{
+  calls++;
+  if(calls===1)return {status:"RETENTION_REMAINS",removed:32,initialHardOverdue:63,deadlineEvidenceHold:true};
+  if(calls===2)return {status:"NO_DUE_WORK",removed:31,initialHardOverdue:31,hardOverdue:0,predeadlineUnproven:true};
+  return {status:"NO_DUE_WORK",removed:0,initialHardOverdue:0,hardOverdue:0,deadlineEvidenceHold:false,predeadlineUnproven:false};
+ }});
+ assert.equal(calls,3);assert.equal(reports.at(-1).hardOverdue,0);
+ assert.deepEqual(r,{status:"LANE_STOPPED",deadlineEvidenceHold:true,predeadlineUnproven:true,initialHardOverdue:63});
+});
+test("F015/S040: uncertainty stops only its lane and preserves earlier deadline evidence",async()=>{
+ let calls=0;const r=await runLaneLoop({signal:signal(),intervalMs:100,wait:async()=>{},tick:async()=>{
+  if(++calls===1)return {status:"RETENTION_REMAINS",removed:32,initialHardOverdue:63,deadlineEvidenceHold:true};
+  return {status:"UNKNOWN_DELETE_NO_REPLAY"};
+ }});
+ assert.equal(calls,2);assert.equal(r.status,"LANE_HOLD_RECONCILIATION_REQUIRED");assert.equal(r.deadlineEvidenceHold,true);assert.equal(r.initialHardOverdue,63);
+});

@@ -27,7 +27,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check executable and operator scripts
         run: |
-          for f in server/collection/*.mjs scripts/*.mjs; do node --check "$f"; done
+          set -e
+          for f in server/collection/*.mjs scripts/*.mjs tests/*.mjs; do node --check "$f"; done
           bash -n scripts/uv022-integration-plan.sh
           node scripts/uv022-operator-audit.mjs --inventory
       - run: node --test tests/*.test.mjs
