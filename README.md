@@ -104,3 +104,6 @@ The PRE queue now verifies the original independently signed Phase7 field-proof 
 
 
 The PRE worker compiles its one protected Packet B policy and reviewer key once, verifies each exact signed proof before claiming its lease, and selects current proof windows using a fresh database clock. The per-member material callback no longer selects a policy or supplies proof names. Missing trust does not lease a task. CI pending.
+
+
+The restricted PRE queue now uses the existing SOURCE readback and real original membership to derive base material, instead of accepting a caller-built `prepare` function. It binds the already reviewed permit, exact historical SOURCE binding and actual current source custody. The protected caller still supplies a read-only lookup for the previously admitted binding and real independent roster/proof authority. No provider call, new module or database grant. Authentic positive integration and foreign-source rejection submitted for CI; no production activation.

@@ -5,7 +5,8 @@
 import {createHash,randomUUID} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {collectOriginalOnce} from "./source.mjs";
-import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest} from "./fids.mjs";
+import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers} from "./fids.mjs";
+import {selectBoundPreFeatures} from "./pre.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
 const runId=x=>typeof x==="string"&&/^[0-9]{5,25}$/.test(x)&&x!=="00000";
@@ -373,7 +374,8 @@ function sourceClaim(p,c){return c?.opportunityId===p.frame.opportunityId&&c?.at
 // Independent exact readback also supports restart reconciliation; no new
 // write or provider call. Do not read expired source content or return bytes.
 // The caller must still authenticate the real reviewed binding and role.
-export async function readProductionSourceOriginal({binding:p,pool,expected=null}){
+export function readProductionSourceOriginal(config){return readSourceOriginal(config,null);}
+async function readSourceOriginal({binding:p,pool,expected=null},pre){
  if(!bindings.has(p)||p.kind!=="SOURCE"||!p.sourceCustody)fail("SOURCE_CUSTODY_NOT_BOUND");
  return transaction(pool,p,true,async(c,now)=>{
   const q=await c.query("SELECT b.population_query_id::text AS id,b.reservation_sha256,b.query_digest,b.manifest_sha256,b.response_hash,b.decoded_original_body_sha256,b.rights_review_sha256,b.normalized_members_count,b.source_expires_at_utc,b.bound_at_utc,r.response_hash AS raw_hash,r.raw_payload,r.available_at,r.fids_retrieval_utc,r.raw_persisted_at_utc,r.source_airport_icao,r.query_direction,r.provider_api_version,r.fids_protocol_version,r.openapi_sha256,r.from_local,r.to_local,r.airport_iana_timezone,r.service_window_start_utc,r.service_window_end_utc FROM clean.phase5_fids_original_binding_v39 b JOIN clean.fids_query_response r USING(population_query_id) WHERE b.reservation_sha256=$1 AND b.source_expires_at_utc>clock_timestamp() AND r.raw_expired_at_utc IS NULL AND r.raw_payload IS NOT NULL",[p.token]);
@@ -398,9 +400,67 @@ export async function readProductionSourceOriginal({binding:p,pool,expected=null
    byId.delete(k);
   }
   if(byId.size||expected&&(expected.originalId!==a.id||expected.originalSha256!==a.decoded_original_body_sha256||expected.memberCount!==a.normalized_members_count))fail("SOURCE_EXPECTED_READBACK");
+  if(pre){
+   const allowed=one(await c.query(sourceQuerySql,[p.physicalRequestSha256,p.manifestSha256]));sourceScope(allowed,p);
+   if(allowed.state!=="ACTIVE"||allowed.last_reserved_attempt!==1)fail("PRE_SOURCE_RESERVATION_SCOPE");
+   const reservation=one(await c.query("SELECT committed_at_utc FROM clean.phase5_fids_physical_attempt_v39 WHERE reservation_sha256=$1 AND manifest_sha256=$2 AND query_digest=$3 AND github_run_id=$4",[p.token,p.manifestSha256,p.physicalRequestSha256,p.githubRunId]));
+   if(dbMs(reservation.committed_at_utc)>dbMs(a.fids_retrieval_utc))fail("PRE_SOURCE_RESERVATION_CLOCK");
+   const at=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);
+   if(at<now)fail("PRE_SOURCE_CLOCK_REGRESSION");
+   return materialFromVerifiedOriginal(p,pre,a,rebuilt.rows,body,at);
+  }
   return Object.freeze({status:"VERIFIED_COMMIT",opportunityId:p.frame.opportunityId,attemptId:p.token,requestSha256:p.frame.sha256,originalId:a.id,originalSha256:a.decoded_original_body_sha256,responseHash:a.response_hash,memberCount:a.normalized_members_count,availableAtUtc:a.available_at.toISOString(),sourceExpiresAtUtc:a.source_expires_at_utc.toISOString(),enrollmentPending:true});
  });
 }
+// PRE uses the same exact original readback rather than another raw reader.
+ // The independently authenticated permit and the original admitted SOURCE
+ // binding must both be supplied by the protected runtime. The binding is
+ // historical evidence, NOT a new dispatch authorization or a paid retry.
+ export function prepareProductionPreMaterial({binding,pool,permit,claim}){
+  if(!bindings.has(binding)||binding.kind!=="SOURCE"||!binding.sourceCustody||!permit||!claim||typeof pool?.connect!=="function")fail("PRE_MATERIAL_SCOPE");
+  const p=binding,v=structuredClone(permit),k=structuredClone(claim),cfg=v.selectedTConfig;
+  const cutoff=utc(k.cutoffUtc),native=utc(k.selectedNativeTUtc);
+  const conditional=v.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE";
+  if(!["PROVIDER_NATIVE_OPERATING_LEG","CONDITIONAL_QUERY_FILTERED_SERVICE",undefined].includes(v.identityEvidenceTier)||
+   v.manifestSha256!==p.manifestSha256||v.manifestSha256!==k.manifestSha256||v.queryDigestSha256!==p.physicalRequestSha256||v.queryDigestSha256!==k.queryDigestSha256||
+   v.expectedSourcePopulationQueryId!==k.populationQueryId||v.expectedSourceResponseSha256!==k.sourceResponseSha256||v.expectedReviewedSourceRightsSha256!==p.rightsSha256||p.rightsSha256!==k.rightsSha256||
+   v.flightInstanceId!==k.flightInstanceId||v.horizon!==p.horizon||v.horizon!==k.horizon||v.selectedTNativeUtc!==k.selectedNativeTUtc||native<p.from||native>=p.to||
+   v.runDayIndex!==p.runDayIndex||v.slot!==p.slot||v.airportIcao!==p.airportIcao||v.expectedGithubSourceRunId!==p.githubRunId||v.expectedReviewedReleaseSha256!==p.reviewedReleaseSha256||v.expectedProviderContractSha256!==p.providerContractSha256||v.expectedEarlyDrawSha256!==p.earlyDrawSha256||
+   v.expectedRestrictedPreWriterRole!=="phase5_fids_pre_writer_prod_20261107"||
+   ![v.reviewedFrameSha256,v.reviewedConfigSha256,v.independentlyReviewedOperatingLegEvidenceSha256,v.independentlyReviewedNativeTEvidenceSha256,v.independentlyReviewedRunAndRetentionEvidenceSha256,v.frozenBuilderSha256,cfg?.artifactHash].every(sha)||
+   !cfg||cfg.verifiedProviderNativeSchedule!==true||cfg.milestone!=="departure.scheduledTime.utc"||cfg.semanticsEvidenceSha256!==v.independentlyReviewedNativeTEvidenceSha256||typeof cfg.version!=="string"||!cfg.version.trim()||cfg.version.length>160||utc(v.builderFrozenAtUtc)>cutoff||
+   !Number.isSafeInteger(v.maxPopulationStalenessSeconds)||v.maxPopulationStalenessSeconds<1||v.maxPopulationStalenessSeconds>86400||
+   native-cutoff!==({"T-24h":86400000,"T-6h":21600000,"T-90m":5400000}[v.horizon]))fail("PRE_PERMIT_SOURCE_BINDING");
+  if(conditional){
+   if(v.externalNativeTPhysicalLegAndSourceUseReviewed===true||v.externalConditionalScheduleSourceAndUseReviewed!==true||!sha(v.reviewedStableServiceKeySha256)||v.flightInstanceId!=="leg:g5a:"+v.reviewedStableServiceKeySha256||!sha(v.reviewedProtocolAmendmentSha256)||p.sourceCustody.conditionalService?.protocolSha256!==v.reviewedProtocolAmendmentSha256||typeof v.expectedOperatorFlightNumber!=="string"||!/^[A-Z]{4}$/.test(v.expectedDestinationIcao??""))fail("PRE_CONDITIONAL_REVIEW");
+  }else if(v.externalNativeTPhysicalLegAndSourceUseReviewed!==true||v.externalConditionalScheduleSourceAndUseReviewed===true||[v.reviewedProtocolAmendmentSha256,v.reviewedStableServiceKeySha256,v.expectedOperatorFlightNumber,v.expectedDestinationIcao,v.requireProspectiveConditionalSourceMarker].some(x=>x!==undefined))fail("PRE_NATIVE_REVIEW");
+  return readSourceOriginal({binding,pool},{permit:v,claim:k,conditional});
+ }
+ function materialFromVerifiedOriginal(p,pre,a,rows,body,at){
+  const {permit:v,claim:k,conditional}=pre,cutoff=utc(k.cutoffUtc),expiry=dbMs(a.source_expires_at_utc),available=dbMs(a.available_at);
+  if(a.id!==k.populationQueryId||a.response_hash!==k.sourceResponseSha256||expiry!==utc(k.sourceExpiresAtUtc)||at>=Math.min(cutoff,expiry,utc(k.leaseUntilUtc))||available>cutoff||cutoff-available>v.maxPopulationStalenessSeconds*1000)fail("PRE_ORIGINAL_CUSTODY");
+  const members=rows.filter(x=>x.canonical_flight_instance_id===k.flightInstanceId&&x.analytic_identity_id===k.flightInstanceId&&x.population_role==="requested_airport_primary");
+  if(members.length!==1)fail("PRE_EXACT_MEMBER");
+  const m=members[0];
+  if(m.dep_airport_icao!==p.airportIcao||m.dep_scheduled_utc!==k.selectedNativeTUtc||
+   (conditional?(m.scope_classification!=="unknown"||m.codeshare_resolution_status!=="g5a_conditional_operator_composite_no_native_id"||m.flight_number!==v.expectedOperatorFlightNumber||m.arr_airport_icao!==v.expectedDestinationIcao):(m.scope_classification!=="confirmed_core"||m.codeshare_resolution_status!=="confirmed_operating_leg")))fail("PRE_MEMBER_IDENTITY");
+  const [draft]=draftFidsMembers(body,p.frame,{requestSha256:p.frame.sha256,bodySha256:a.decoded_original_body_sha256,opportunityId:p.frame.opportunityId,manifestSha256:p.manifestSha256,availableMs:available,expiryMs:expiry,observedMs:at},[{memberKey:k.flightInstanceId,identityReviewed:true,rightsReviewed:true,conditionalScopeReviewed:conditional,cutoffMs:cutoff,originIcao:m.dep_airport_icao,destinationIcao:m.arr_airport_icao,flightNumber:m.flight_number,providerRecordKey:conditional?null:m.provider_record_key,originalSelectedDepartureMs:utc(k.selectedNativeTUtc)}]);
+  if(draft.status!==(conditional?"MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT":"MATCHED_TEMPORARY_FIELD_DRAFT"))fail("PRE_MEMBER_DRAFT");
+  const scope={manifestSha256:k.manifestSha256,rightsSha256:k.rightsSha256,queryDigestSha256:k.queryDigestSha256,sourceResponseSha256:k.sourceResponseSha256,populationQueryId:k.populationQueryId,flightInstanceId:k.flightInstanceId,frameSha256:v.reviewedFrameSha256,configSha256:v.reviewedConfigSha256,selectedTVersion:v.selectedTConfig.milestone+":"+v.selectedTConfig.version+":"+v.selectedTConfig.artifactHash,runDayIndex:v.runDayIndex,horizon:k.horizon,selectedNativeTUtc:k.selectedNativeTUtc,cutoffUtc:k.cutoffUtc,sourceExpiresAtUtc:k.sourceExpiresAtUtc};
+  // Only temporary selected fields survive the read transaction; no raw
+  // response bytes, additional identifier ledger or optional provider call.
+  return preparedBaseMaterial(scope,draft,at,utc(k.leaseUntilUtc));
+ }
+ function preparedBaseMaterial(scope,draft,observed,lease){
+  const cutoff=utc(scope.cutoffUtc),expiry=utc(scope.sourceExpiresAtUtc);
+  return Object.freeze({buildAt(issuedAtUtc){
+   const issued=utc(issuedAtUtc);
+   if(issued<observed||issued+2000>=Math.min(cutoff,expiry,lease))fail("PRE_MATERIAL_CLOCK");
+   const selection=selectBoundPreFeatures({memberKey:scope.flightInstanceId,horizon:scope.horizon,selectedNativeTUtc:scope.selectedNativeTUtc,cutoffUtc:scope.cutoffUtc,issuedAtUtc,sourceDraft:draft,sourceRecordId:scope.sourceResponseSha256});
+   return {scope:{...scope,issuedAtUtc},features:selection.features};
+  }});
+ }
+
 // Compose the existing one-use reservation and transport with actual source
 // storage. Protected startup, authenticated review and durable non-200
 // outcome writer still must be supplied by the commissioned runtime.

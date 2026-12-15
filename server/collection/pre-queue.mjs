@@ -4,7 +4,7 @@
 // scientific material resolver. This legacy-window adapter does not enable
 // prospective V0124 or create independently reviewed source/field evidence.
 import {createHash} from "node:crypto";
-import {readProductionEnrollmentPacket} from "./production.mjs";
+import {readProductionEnrollmentPacket,prepareProductionPreMaterial} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {loadPacketBPolicy,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre} from "./packet.mjs";
 const PRE="phase5_fids_pre_writer_prod_20261107",LOGIN="phase5_p30_pre_login_20261107",P7="phase7_pre_reader_prod20261120",QOWNER="phase5_cd_queue_function_owner_v39";
@@ -42,7 +42,7 @@ function claimFromRow(r,expected,owner,now,leaseSeconds){
 function matchMaterial(claim,scope){
  need(scope&&["manifestSha256","queryDigestSha256","flightInstanceId","horizon","selectedNativeTUtc","cutoffUtc","populationQueryId","sourceResponseSha256","rightsSha256","sourceExpiresAtUtc"].every(k=>scope[k]===claim[k]),"MATERIAL_CLAIM_BINDING");
 }
-export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust}){
+export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,resolveSourceBinding}){
  need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&typeof fragmentReaderLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(fragmentReaderLogin)&&fragmentReaderLogin!==P7&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","CONFIG");
  const trust=structuredClone(scope),issued=new WeakMap();
  const authenticateProof=fieldProofTrust===undefined?null:createPreFieldProofVerifier(structuredClone(fieldProofTrust));
@@ -65,9 +65,10 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    const result=(status,claims=[])=>{const o={status,selected:entries.length,rejected,conflictingMembers:conflicts.size,claimed:claims.length,providerCalls:0,scientificPreVerified:false};Object.defineProperty(o,"privateClaims",{value:Object.freeze(claims),enumerable:false});return Object.freeze(o)};
    if(!valid.size)return result("NO_DUE_WORK");
    if(!authenticateProof||!policy)return result("PRE_REVIEW_UNAVAILABLE");
+   if(typeof sourcePool?.connect!=="function"||sourcePool===pool||sourcePool===fragmentReader||typeof resolveSourceBinding!=="function")return result("PRE_SOURCE_READER_UNAVAILABLE");
    // Validate only eligible member-local reviews; do not consume a lease
    // for an unsigned or mismatched field proof. Compile static policy once.
-   for(const [pin,x] of valid){try{x.proof=authenticateProof({permit:x.packet.prePermit,wire:x.packet.phase7FieldProof,policy});delete x.packet;}catch{valid.delete(pin);rejected++;}}
+   for(const [pin,x] of valid){try{x.proof=authenticateProof({permit:x.packet.prePermit,wire:x.packet.phase7FieldProof,policy});x.permit=x.packet.prePermit;delete x.packet;}catch{valid.delete(pin);rejected++;}}
    if(!valid.size)return result("NO_DUE_WORK");
    if(!await current()||await liveAdmission(null)!==true)return result("HOLD_REVIEW_SCOPE");
    let claims;
@@ -81,20 +82,24 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     const mapped=r.rows.map(row=>{const expected=valid.get(row.packet_sha256);need(expected&&eligible.includes(row.packet_sha256),"FOREIGN_CLAIM");return claimFromRow(row,expected,owner,now,leaseSeconds)});
     need(new Set(mapped.map(x=>x.taskId)).size===mapped.length,"DUPLICATE_CLAIM");return mapped;
    })}catch{return result("PRE_CLAIM_UNKNOWN_NO_REPLAY")}
-   for(const c of claims)issued.set(c,{started:false,finished:false,proof:valid.get(c.packetSha256).proof});
+   for(const c of claims)issued.set(c,{started:false,finished:false,proof:valid.get(c.packetSha256).proof,permit:valid.get(c.packetSha256).permit});
    return result(claims.length?"PRE_CLAIMS_COMMITTED":"NO_DUE_WORK",claims);
   },
-  // A scientific resolver is intentionally distinct from the queue actor.
-  // It must resolve authentic reviewed rights/source/feature material
-  // BEFORE returning buildAt; no fabricated input is created here.
-  async preserve(claim,prepare){
-   const state=issued.get(claim);need(state&&typeof prepare==="function","UNKNOWN_CLAIM");
+  // The queue cannot accept caller-generated scientific material. Read
+  // the original through its existing distinct restricted SOURCE role.
+  async preserve(claim){
+   const state=issued.get(claim);need(state,"UNKNOWN_CLAIM");
    if(state.started||state.finished)return hold("HOLD_NO_REPLAY");
    if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
    const proof=state.proof;
    if(proof.validUntilMs>utc(claim.sourceExpiresAtUtc))return hold("HOLD_REVIEW_SCOPE");
    let prepared;
-   try{prepared=await prepare(claim);if(!prepared||typeof prepared.buildAt!=="function")return hold("NO_REVIEW")}catch{return hold("PRE_REVIEW_UNAVAILABLE")}
+   try{
+    const binding=await resolveSourceBinding(Object.freeze({manifestSha256:claim.manifestSha256,queryDigestSha256:claim.queryDigestSha256,githubRunId:state.permit.expectedGithubSourceRunId}));
+    if(!binding)return hold("PRE_SOURCE_BINDING_UNAVAILABLE");
+    prepared=await prepareProductionPreMaterial({binding,pool:sourcePool,claim,permit:state.permit});
+    if(!prepared)return hold("PRE_ORIGINAL_UNAVAILABLE");
+   }catch{return hold("PRE_SOURCE_UNVERIFIED")}
    if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
    // Once the start call may have run, never call it or the writer again
    // for this claim. The real queue watchdog owns durable recovery.
@@ -137,8 +142,8 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
 }
 // Connect to the existing independent lane supervisor: one fresh bounded
 // roster per wake, per-member isolation, no new scheduler or database queue.
-export function createProductionPreTick({queue,readReviewedEntries,prepare,owner,allowedHorizons,limit,leaseSeconds,signal}){
- need(typeof queue?.claim==="function"&&typeof queue?.preserve==="function"&&typeof readReviewedEntries==="function"&&typeof prepare==="function"&&typeof signal?.aborted==="boolean","TICK_SCOPE");
+export function createProductionPreTick({queue,readReviewedEntries,owner,allowedHorizons,limit,leaseSeconds,signal}){
+ need(typeof queue?.claim==="function"&&typeof queue?.preserve==="function"&&typeof readReviewedEntries==="function"&&typeof signal?.aborted==="boolean","TICK_SCOPE");
  let active=false;
  return async()=>{
   if(signal.aborted)return hold("PRE_STOPPED");need(!active,"TICK_OVERLAP");active=true;
@@ -147,7 +152,7 @@ export function createProductionPreTick({queue,readReviewedEntries,prepare,owner
    const selected=await queue.claim(entries,{owner,allowedHorizons,limit,leaseSeconds});
    if(!selected.claimed)return {...selected,processed:0,verified:0,outcomes:{}};
    let verified=0,processed=0;const outcomes={};
-   for(const claim of selected.privateClaims){if(signal.aborted)break;let r;try{r=await queue.preserve(claim,prepare)}catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}processed++;if(r.scientificPreVerified===true)verified++;outcomes[r.status]=(outcomes[r.status]??0)+1}
+   for(const claim of selected.privateClaims){if(signal.aborted)break;let r;try{r=await queue.preserve(claim)}catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}processed++;if(r.scientificPreVerified===true)verified++;outcomes[r.status]=(outcomes[r.status]??0)+1}
    return {status:"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,outcomes,providerCalls:0};
   }finally{active=false}
  };
