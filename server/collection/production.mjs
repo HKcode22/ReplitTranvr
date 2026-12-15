@@ -920,7 +920,7 @@ async function prepareDetachedPostCall(pool,p,valid){
 async function readDetachedPost(pool,p,scope,expected){
  return transaction(pool,{kind:"SOURCE"},true,async(c,now)=>{
   if(now>=Math.min(scope.retention,scope.rightsEnd))return null;
-  const got=await c.query("SELECT population_query_id::text AS id,response_hash,raw_payload,available_at,fids_retrieval_utc,raw_persisted_at_utc,source_airport_icao,query_direction,provider_api_version,fids_protocol_version,openapi_sha256,from_local,to_local,airport_iana_timezone,service_window_start_utc,service_window_end_utc FROM clean.fids_query_response WHERE raw_expired_at_utc IS NULL AND raw_payload IS NOT NULL AND clock_timestamp()<raw_persisted_at_utc+interval '23 hours' AND raw_payload->>'phase5PostReservationSha256'=$1 LIMIT 2",[p.token]);
+  const got=await c.query("SELECT population_query_id::text AS id,response_hash,raw_payload,available_at,fids_retrieval_utc,raw_persisted_at_utc,source_airport_icao,query_direction,provider_api_version,fids_protocol_version,openapi_sha256,from_local,to_local,airport_iana_timezone,service_window_start_utc,service_window_end_utc FROM clean.fids_query_response WHERE raw_expired_at_utc IS NULL AND raw_payload IS NOT NULL AND clock_timestamp()<raw_persisted_at_utc+interval '23 hours' AND clock_timestamp()<$2::timestamptz AND raw_payload->>'phase5PostReservationSha256'=$1 LIMIT 2",[p.token,new Date(Math.min(scope.retention,scope.rightsEnd)).toISOString()]);
   if(got.rowCount===0)return null;
   const a=one(got),env=a.raw_payload,e=env?.originalDecodedEntityBodyEvidence,at=dbMs(a.raw_persisted_at_utc);
   if(a.source_airport_icao!==p.airportIcao||a.query_direction!=="Departure"||a.provider_api_version!==postCustody.providerApiVersion||a.fids_protocol_version!==postCustody.fidsProtocolVersion||a.openapi_sha256!==p.providerContractSha256||a.from_local!==p.fromLocal||a.to_local!==p.toLocal||a.airport_iana_timezone!==p.airportIanaTimezone||dbMs(a.service_window_start_utc)!==p.from||dbMs(a.service_window_end_utc)!==p.to||dbMs(a.fids_retrieval_utc)<p.start||dbMs(a.fids_retrieval_utc)>at||at>dbMs(a.available_at)||dbMs(a.available_at)>now||at+86400000>scope.rightsEnd||env?.phase5PostPurpose!=="FUTURE_POST_SOURCE_OBSERVATION_NOT_AN_ACTUAL_PHYSICAL_LABEL"||env?.fidsRequestContract?.phase5PostReservationSha256!==p.token||env.originalDecodedEntityBodyPreserved!==true||env.originalHttpWireBytesPreserved!==false||e?.representation!=="FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE"||typeof e.bodyBase64!=="string"||!sha(e.bodySha256)||env.canonicalEnvelopeHashSchema!=="v39.fids-envelope-canonical-sha256.v1"||fidsEnvelopeDigest(env)!==env.canonicalEnvelopeSha256)fail("DETACHED_POST_READBACK");
@@ -928,7 +928,8 @@ async function readDetachedPost(pool,p,scope,expected){
   if(body.length!==e.bodyLengthBytes||body.toString("base64")!==e.bodyBase64||digest(body)!==e.bodySha256)fail("DETACHED_POST_BODY");
   const rebuilt=compileFidsPost(body,{...p,postCustody},a.id,dbMs(a.fids_retrieval_utc));
   if(rebuilt.responseHash!==a.response_hash||rebuilt.envelope.canonicalEnvelopeSha256!==env.canonicalEnvelopeSha256)fail("DETACHED_POST_ENVELOPE");
-  const rows=await c.query("SELECT "+Object.keys(memberColumns).slice(0,16).join(",")+",batch_id,response_hash,source_type,provider_content_expired_at_utc,available_at,available_at=(SELECT available_at FROM clean.fids_query_response WHERE population_query_id=$1) AS exact_parent_clock FROM clean.flight_population WHERE population_query_id=$1",[a.id]);
+  const expiry=Math.min(scope.retention,scope.rightsEnd,at+82800000);
+  const rows=await c.query("SELECT "+Object.keys(memberColumns).slice(0,16).join(",")+",batch_id,response_hash,source_type,provider_content_expired_at_utc,available_at,available_at=(SELECT available_at FROM clean.fids_query_response WHERE population_query_id=$1) AS exact_parent_clock FROM clean.flight_population WHERE population_query_id=$1 AND clock_timestamp()<$2::timestamptz",[a.id,new Date(expiry).toISOString()]);
   const members=new Map(rebuilt.rows.map(x=>[x.population_role+"|"+x.analytic_identity_id,x]));
   if(rows.rowCount!==members.size)fail("DETACHED_POST_MEMBER_COUNT");
   for(const v of rows.rows){
@@ -938,7 +939,7 @@ async function readDetachedPost(pool,p,scope,expected){
    members.delete(k);
   }
   if(members.size||expected&&(expected.originalId!==a.id||expected.originalSha256!==e.bodySha256||expected.responseSha256!==a.response_hash||expected.memberCount!==rows.rowCount))fail("DETACHED_POST_EXPECTED_READBACK");
-  const final=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now),expiry=Math.min(scope.retention,scope.rightsEnd,at+82800000);
+  const final=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);
   if(final<now||final>=expiry)fail("DETACHED_POST_READBACK_CLOCK");
   return Object.freeze({originalId:a.id,originalSha256:e.bodySha256,responseSha256:a.response_hash,memberCount:rows.rowCount,availableAtUtc:a.available_at.toISOString(),sourceExpiresAtUtc:new Date(expiry).toISOString(),observedAtUtc:new Date(final).toISOString()});
  });
@@ -994,6 +995,10 @@ export async function runProductionDetachedPostChild({input,trust,reviewPool,res
    expected={originalId:id,originalSha256:compiled.originalSha256,responseSha256:compiled.responseHash,memberCount:compiled.rows.length};
    const saved=await persistFidsEntity(c,p,compiled,id,at,postCustody,true);
    if(saved.availableMs<at||saved.availableMs+86400000>scope.rightsEnd)fail("DETACHED_NEW_ORIGINAL_RIGHTS");
+   // Recheck the actual DB clock after the final write, not a process clock
+   // or the timestamp captured before normalization and INSERT.
+   const final=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);
+   if(final<saved.availableMs||final>=scope.retention||final>=scope.rightsEnd)fail("DETACHED_POST_CUSTODY_CLOCK");
   });commitAcknowledged=true;
  }catch{if(!expected)return out("POST_CAPTURE_UNKNOWN_NO_REPLAY")}
  let read;

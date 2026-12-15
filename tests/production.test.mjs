@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createHash} from "node:crypto";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort} from "../server/collection/production.mjs";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild} from "../server/collection/production.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString(),H=x=>x.repeat(64);
 function fixture(kind="SOURCE",changes={}){
  const p={kind,manifestSha256:H("a"),providerContractSha256:H("b"),rightsSha256:H("c"),githubRunId:"123456",physicalRequestSha256:H("d"),airportIcao:"KSFO",fromLocal:"2026-12-15T00:00",toLocal:"2026-12-15T04:00",airportIanaTimezone:"America/Los_Angeles",plannedSourceFromUtc:"2026-12-15T08:00:00.000Z",plannedSourceToUtc:"2026-12-15T12:00:00.000Z",dispatchStartUtc:iso(T),dispatchEndUtc:iso(T+60000),earlyDrawSha256:H("e"),reviewedReleaseSha256:H("f"),runDayIndex:18,slot:"HUB",horizon:"T-6h",queryKey:"q-reviewed",predictionCutoffUtc:iso(T+300000),priceSha256:H("1"),contextSha256:H("2"),categoryBudgetSha256:H("3"),...changes};
@@ -132,4 +132,39 @@ test("F003/F010/F034 W063 S019/S024: a future prearm cannot consume a ready airp
  assert.equal(fresh.nextTargetMs,null);
  const tooLate=planProductionSourceWake([{...first,reviewNotAfterMs:T+1000},ready],T+1000,15);
  assert.equal(tooLate.invalidPacing,1);assert.deepEqual(tooLate.entries,[ready]);
+});
+
+function detachedFixture(){
+ const p=fixture("POST"),keys=generateKeyPairSync("ed25519");
+ const route={schema:"v39.phase6.conditional-physical-post-route-projection.v1",manifestSha256:p.manifestSha256,reviewedProviderContractSha256:p.providerContractSha256,requestSha256:p.physicalRequestSha256,airportIcao:p.airportIcao,plannedSourceFromUtc:p.plannedSourceFromUtc,plannedSourceToUtc:p.plannedSourceToUtc,fromLocal:p.fromLocal,toLocal:p.toLocal,airportIanaTimezone:p.airportIanaTimezone,postDispatchEarliestUtc:p.dispatchStartUtc,postDispatchHardLatestUtc:p.dispatchEndUtc};
+ const review={schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:p.manifestSha256,reviewedCodeSha:"a".repeat(40),requestSha256:p.physicalRequestSha256,conditionalPolicySha256:H("4"),reviewedSourceRightsSha256:p.rightsSha256,reviewedProviderPriceSha256:p.priceSha256,reviewedCategoryBudgetSha256:p.categoryBudgetSha256,detachedGeometryRightsReviewSha256:H("5"),independentEligibilityReviewSha256:H("6"),reviewerFingerprintSha256:sha(keys.publicKey.export({type:"spki",format:"der"})),reviewedAtUtc:iso(T-120000),sourceAccessNotAfterUtc:iso(T-60000),validUntilUtc:iso(T+120000),routeRetentionNotAfterUtc:iso(T+3600000)};
+ const wireFor=r=>({review:r,signatureBase64:sign(null,detachedPostReviewPreimage(r),keys.privateKey).toString("base64")});
+ const input={route,wire:wireFor(review),githubRunId:p.githubRunId};
+ const trust={pins:{independentDetachedGeometryReviewApproved:true,expectedManifestSha256:p.manifestSha256,expectedReviewedCodeSha:review.reviewedCodeSha,expectedConditionalPolicySha256:review.conditionalPolicySha256,expectedSourceRightsSha256:p.rightsSha256,expectedProviderPriceSha256:p.priceSha256,expectedCategoryBudgetSha256:p.categoryBudgetSha256,expectedDetachedGeometryRightsReviewSha256:review.detachedGeometryRightsReviewSha256,expectedIndependentEligibilityReviewSha256:review.independentEligibilityReviewSha256,expectedReviewerFingerprintSha256:review.reviewerFingerprintSha256,expectedSourceAccessNotAfterUtc:review.sourceAccessNotAfterUtc,policyValidFromUtc:iso(T-180000),policyValidUntilUtc:iso(T+3600000),maximumRouteRetentionNotAfterUtc:iso(T+3600000)},reviewerPublicKeyPem:keys.publicKey.export({type:"spki",format:"pem"}),providerContractSha256:p.providerContractSha256,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,maxRangeMinutes:240,rightsNotAfterUtc:iso(T+48*3600000)}};
+ return {input,trust,wireFor,review};
+}
+test("W068 S039: detached POST review is exact, independently signed and bounded after prior SOURCE expiry",()=>{
+ const {input,trust,wireFor,review}=detachedFixture(),at=iso(T+1000);
+ const verified=inspectDetachedPostReview(input,trust,at);
+ assert.equal(verified.originalAccessWindowClosed,true);assert.equal(verified.withinSignedDispatchWindow,true);assert.equal(verified.paidGo,false);
+ assert.equal(inspectDetachedPostReview(input,trust,iso(T-1000)).withinSignedDispatchWindow,false);
+ assert.throws(()=>inspectDetachedPostReview(input,trust,iso(T+60000)),/DETACHED_REVIEW_CLOCK/);
+ assert.throws(()=>inspectDetachedPostReview({...input,route:{...input.route,airportIcao:"KLAX"}},trust,at),/POST_SCOPE/);
+ assert.throws(()=>inspectDetachedPostReview({...input,route:{...input.route,fromLocal:"2026-12-15T00:01"}},trust,at),/FRAME_OR_GEOMETRY_DRIFT/);
+ assert.throws(()=>inspectDetachedPostReview({...input,wire:{...input.wire,signatureBase64:Buffer.alloc(64).toString("base64")}},trust,at),/DETACHED_REVIEW_SIGNATURE/);
+ assert.throws(()=>inspectDetachedPostReview({...input,wire:wireFor({...review,reviewedAtUtc:review.sourceAccessNotAfterUtc})},trust,at),/DETACHED_REVIEW_CLOCK/);
+ assert.throws(()=>inspectDetachedPostReview({...input,wire:wireFor({...review,routeRetentionNotAfterUtc:iso(T+3600001)})},trust,at),/DETACHED_REVIEW_CLOCK/);
+ assert.throws(()=>inspectDetachedPostReview(input,{...trust,pins:{...trust.pins,expectedIndependentEligibilityReviewSha256:H("7")}},at),/DETACHED_REVIEW_PIN/);
+ assert.throws(()=>inspectDetachedPostReview(input,{...trust,limits:{...trust.limits,rightsNotAfterUtc:iso(T+23*3600000)}},at),/DETACHED_NEW_ORIGINAL_RIGHTS/);
+ assert.throws(()=>inspectDetachedPostReview(input,{...trust,pins:{...trust.pins,independentDetachedGeometryReviewApproved:false}},at),/DETACHED_REVIEW_SCOPE/);
+});
+test("W068 S039: detached POST denies uncommissioned or stopped work before DB access",async()=>{
+ const {input,trust}=detachedFixture();let connections=0;
+ const pool=()=>({connect:async()=>{connections++;throw Error("must not access DB")}});
+ const runtime={input,trust,reviewPool:pool(),reservePool:pool(),sourcePool:pool(),credential:"fixture-no-provider",assertCommissioned:async()=>false,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("must not record")},signal:new AbortController().signal};
+ assert.equal((await runProductionDetachedPostChild(runtime)).status,"HOLD_SCOPE_OR_STOP");
+ assert.equal((await runProductionDetachedPostChild({...runtime,assertCommissioned:async()=>true,liveAdmission:async()=>false})).status,"HOLD_SCOPE_OR_STOP");
+ const stop=new AbortController();stop.abort();
+ assert.equal((await runProductionDetachedPostChild({...runtime,signal:stop.signal})).status,"HOLD_SCOPE_OR_STOP");
+ assert.equal(connections,0);
 });
