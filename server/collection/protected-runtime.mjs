@@ -333,7 +333,7 @@ export async function runAdmittedRetentionWake({admission,endpointSha256,verifyA
 export function summarizeAdmittedRetentionWake(lanes){
  need(lanes&&typeof lanes==="object"&&!Array.isArray(lanes)&&Object.keys(lanes).length>0&&Object.keys(lanes).every(x=>["PRIMARY_RETENTION","PRIVATE_RETENTION"].includes(x)),"RETENTION_RESULT_SCOPE");
  const values=Object.values(lanes);
- const incident=values.some(x=>x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||x.hardOverdue>0||x.foreignHardOverdue>0||x.deletionStopUnresolved===true||x.invalid>0);
- const held=values.some(x=>!["NO_DUE_WORK","RETENTION_VERIFY_ONLY"].includes(x.status));
+ const incident=values.some(x=>x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||x.initialHardOverdue>0||x.hardOverdue>0||x.foreignHardOverdue>0||x.deletionStopUnresolved===true||x.invalid>0);
+ const held=values.some(x=>!["NO_DUE_WORK","RETENTION_VERIFY_ONLY"].includes(x.status)||(x.status==="NO_DUE_WORK"&&x.dueCount>0));
  return Object.freeze({status:held?"RETENTION_WAKE_RECONCILIATION_REQUIRED":incident?"RETENTION_WAKE_DEADLINE_EVIDENCE":"RETENTION_WAKE_COMPLETE",lanes:Object.freeze(lanes),providerCalls:0,phase6PaidGo:false});
 }

@@ -12,6 +12,13 @@ test("F015/S040: independent retention wake reports held lanes and historical de
  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:clean}).status,"RETENTION_WAKE_COMPLETE");
  const overdue={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",removed:3,deadlineEvidenceHold:true,initialHardOverdue:3};
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:overdue,PRIVATE_RETENTION:clean}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
+ // A lost per-tick incident flag must not erase actual initial hard overdue.
+ const lostFlag={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",initialHardOverdue:2,hardOverdue:0,removed:2};
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:lostFlag}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
+ // A contradictory no-due status with a positive due count cannot authorize
+ // a clean outcome; keep the original readback for operator reconciliation.
+ const inconsistent={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",dueCount:1,removed:2};
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:inconsistent}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
  const failed={lane:"PRIMARY_RETENTION",status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"};
  const r=summarizeAdmittedRetentionWake({PRIMARY_RETENTION:failed,PRIVATE_RETENTION:clean});
  assert.equal(r.status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
