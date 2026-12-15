@@ -85,6 +85,9 @@ export function bindProtectedCollectorInputs(ports,inputs){
  });
  if(inputs.pre)bind("pre",()=>{
   const x=inputs.pre,names=["DAY_READER","PRE_WRITER","SOURCE_READ","FRAGMENT_READER"];
+  // The protected runtime uses the existing actual proof archive. Inline
+  // signed proofs still work without it; unconfigured detached proof is
+  // a member-local hold, never a reason to disable unrelated PRE.
   return {...x,...witnessFor(x),readerPool:ports.get("DAY_READER"),preparePool:undefined,prePool:ports.get("PRE_WRITER"),sourcePool:ports.get("SOURCE_READ"),fragmentReader:ports.get("FRAGMENT_READER"),fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),assertPreCommissioned:combined(ports,names,x.assertPreCommissioned)};
  });
  if(inputs.post)bind("post",()=>{

@@ -333,7 +333,10 @@ try{
   // Only actual selected source reference fields need separate proof.
   const fields=[["origin_icao","WSSS"],["destination_icao",conditional?"KJFK":"OMAA"]].map(([field,value])=>({field,selectedFeatureSha256:selectedPreFeatureDigest({featureName:field,value,source:"AERODATABOX_FIDS",sourceVersion:proof.responseHash,informationAvailableAt:new Date(proof.availableAtUtc)}),independentEvidenceSha256:hash("synthetic separate evidence "+field)}));
   const payload=Buffer.from(JSON.stringify({schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:manifest,rightsSha256:rights,policySha256:reviewSha256,permitSha256:researchDigest(packet.prePermit),issuedAtUtc:proof.availableAtUtc,validUntilUtc:iso(c.t.getTime()-86400000),fields}));
-  packet.phase7FieldProof={payloadBase64:payload.toString("base64"),signatureBase64:sign(null,payload,fieldKeys.privateKey).toString("base64")};
+  // Only the negative-control conditional member has an inline proof.
+  // The genuine native fixture uses the later independently published
+  // V0106 proof; its original registered permit stays byte-identical.
+  if(conditional)packet.phase7FieldProof={payloadBase64:payload.toString("base64"),signatureBase64:sign(null,payload,fieldKeys.privateKey).toString("base64")};
   const bytes=Buffer.from(JSON.stringify(packet));return {bytes,packetSha256:hash(bytes)};
  });
  const fixtureDigests=new Set(entries.map(e=>e.packetSha256));
@@ -415,7 +418,7 @@ try{
  // New process-equivalent PRE reader: only reviewed trust, current
  // authenticated permit and existing PostgreSQL original; no SOURCE
  // worker binding, signed-day reader, credential or provider callback.
- const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned:async()=>true});
+
  // Real independent SOURCE readback before any queue claim. The reviewer
  // is not supplied a fake lease or writer credential; derive expiry from
  // the actual committed original in the restricted read transaction.
@@ -452,7 +455,13 @@ try{
  const publisherConfig={...mailboxConfig,writerPool:privateReader.publisherPool,readerPool:privateReader.pool,signal:new AbortController().signal,assertCommissioned:async()=>true};
  const publish=createProductionPreReviewPublisher(publisherConfig);
  const readProof=createProductionPreProofReader({...mailboxConfig,pool:privateReader.pool});
+ const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned:async()=>true,readExactFieldProof:readProof});
  assert.equal(await readProof(reviewPermit),null);
+ const nativeOnly=entries.filter(e=>JSON.parse(e.bytes.toString("utf8")).prePermit.flightInstanceId===reviewPermit.flightInstanceId);
+ assert.equal(nativeOnly.length,1);assert.equal(Object.hasOwn(JSON.parse(nativeOnly[0].bytes.toString("utf8")),"phase7FieldProof"),false);
+ const missingProof=await queue.claim(nativeOnly,{owner,allowedHorizons:["T-24h"],limit:1,leaseSeconds:120});
+ assert.equal(missingProof.claimed,0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='READY'"),readyBefore);
  const laneInput={kind:"PRE_LANE_RECEIPT",permit:reviewPermit,wire:laneWire};
  assert.equal((await createProductionPreReviewPublisher({...publisherConfig,assertCommissioned:async()=>false})(laneInput)).status,"PRE_REVIEW_PUBLISH_HOLD");
  const publishedLane=await publish(laneInput);assert.equal(publishedLane.status,"PRE_REVIEW_COMMITTED_VERIFIED");assert.equal(publishedLane.insertAttempted,true);
@@ -527,6 +536,9 @@ try{
  assert.equal((await queue.preserve(nativeClaim)).status,"HOLD_NO_REPLAY");
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'"),1);
  console.log("UV022_AUTHENTIC_V0092_V0088_RESTRICTED_PRE_QUEUE_WRITER_READBACK_ACK_PASS");
+ assert.equal(hash(nativeOnly[0].bytes),nativeOnly[0].packetSha256);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE packet_sha256=$1 AND state='VERIFIED_ON_TIME'",[nativeOnly[0].packetSha256]),1);
+ console.log("UV022_AUTHENTIC_V0106_DETACHED_PRE_PROOF_TO_ORIGINAL_TASK_AND_PACKET_B_PASS");
  console.log("UV022_AUTHENTIC_COMMITTED_SOURCE_TO_PRE_MATERIAL_NO_PROVIDER_PASS");
  const tasks=(await q("SELECT * FROM clean.phase5_cd_pre_task_v39 WHERE state='CLAIMED'")).rows;assert.equal(tasks.length,1);
  const snapshotWrite=async(c,t,s,features)=>{

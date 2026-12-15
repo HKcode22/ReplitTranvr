@@ -87,8 +87,9 @@ async function writeT24Witness({pool,claim,receipt,snapshot,w,reviewUntil,signal
   return Object.freeze({snapshotId:receipt.snapshotId,observedAtUtc:new Date(at).toISOString(),postPreCommitDbObservedAtUtc:new Date(stamp).toISOString()});
  });
 }
-export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned}){
+export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned,readExactFieldProof}){
  need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&typeof fragmentReaderLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(fragmentReaderLogin)&&fragmentReaderLogin!==P7&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","CONFIG");
+ need(readExactFieldProof===undefined||typeof readExactFieldProof==="function","FIELD_PROOF_READER");
  const trust=structuredClone(scope),issued=new WeakMap(),readTrust=structuredClone(sourceReadTrust);
  const authenticateProof=fieldProofTrust===undefined?null:createPreFieldProofVerifier(structuredClone(fieldProofTrust));
  const policy=authenticateProof?loadPacketBPolicy(fieldProofTrust.policy,fieldProofTrust.policySha256):null;
@@ -115,7 +116,16 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // Validate only eligible member-local reviews; do not consume a lease
    // for an unsigned or mismatched field proof. Compile static policy once.
    let t24Ready;
-   for(const [pin,x] of valid){try{x.proof=authenticateProof({permit:x.packet.prePermit,wire:x.packet.phase7FieldProof,policy});x.permit=x.packet.prePermit;
+   for(const [pin,x] of valid){try{
+    x.permit=x.packet.prePermit;
+    // The signed registry authenticates immutable permit bytes. The
+    // separately issued proof may arrive later at its exact V0106 path.
+    // Do not rewrite the packet, its digest, or the existing task.
+    // An explicitly present but invalid inline proof cannot be replaced.
+    const wire=Object.hasOwn(x.packet,"phase7FieldProof")?x.packet.phase7FieldProof:
+     typeof readExactFieldProof==="function"?await readExactFieldProof(structuredClone(x.permit)):null;
+    need(!signal.aborted&&wire!==null&&wire!==undefined,"FIELD_PROOF_UNAVAILABLE");
+    x.proof=authenticateProof({permit:x.permit,wire,policy});
     if(x.permit.horizon==="T-24h"){
      if(t24Ready===undefined){try{t24Ready=witnessReady&&await assertWitnessCommissioned()===true;}catch{t24Ready=false;}}
      need(t24Ready,"T24_WITNESS_UNCOMMISSIONED");verifyT24WitnessReview(x.permit,x.packet.witnessReview);x.witnessReview=x.packet.witnessReview;

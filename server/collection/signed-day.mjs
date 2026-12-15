@@ -645,7 +645,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
  // packets, no duplicate worker loop and no paid/provider credential.
  // Protected startup must still supply the genuine restricted pools,
  // reviewed trust, signed calendar, field policy and current admission.
- export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds,t24ReviewerPublicKeyPem,witnessPool,assertWitnessCommissioned},selected=["PREPARE","PRE"]){
+ export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds,t24ReviewerPublicKeyPem,witnessPool,assertWitnessCommissioned,fieldProofArchive},selected=["PREPARE","PRE"]){
   need(Array.isArray(selected)&&selected.length>0&&selected.length<=2&&new Set(selected).size===selected.length&&selected.every(x=>["PREPARE","PRE"].includes(x)),"LATER_LANE_SELECTION");
   const enrollment=selected.includes("PREPARE"),preservation=selected.includes("PRE");
   const pools=[readerPool,...(enrollment?[preparePool]:[]),...(preservation?[prePool,sourcePool,fragmentReader]:[])];
@@ -687,7 +687,8 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   }
   if(preservation){
    const pre=input("PRE_EXECUTION");
-   const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Review?witnessPool:undefined,assertWitnessCommissioned:t24Review?assertWitnessCommissioned:undefined});
+   const readExactFieldProof=fieldProofArchive===undefined?undefined:createProductionPreProofReader({...fieldProofArchive,pool:readerPool,trust,policy:fieldProofTrust.policy,policySha256:fieldProofTrust.policySha256,proofReviewerPublicKeyPem:fieldProofTrust.reviewerPublicKeyPem,proofReviewerFingerprintSha256:fieldProofTrust.reviewerFingerprintSha256});
+   const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Review?witnessPool:undefined,assertWitnessCommissioned:t24Review?assertWitnessCommissioned:undefined,readExactFieldProof});
    const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Review?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
    lanes.PRE=lane(preTick,preIntervalMs,pre);
   }
