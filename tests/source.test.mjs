@@ -8,7 +8,7 @@ function fixture(overrides={}){
  const port={
   reserveOriginalOnce:async()=>{events.push("reserve");return claim},
   requestOriginalOnce:async()=>{events.push("request");return {...claim,httpStatus:200,body:Buffer.from("synthetic exact original")}},
-  recordOutcomeOnce:async(c,o)=>{events.push("outcome");return {...c,status:"COMMITTED",classification:o.classification}},
+  recordOutcomeOnce:async(c,o)=>{events.push("outcome");return {...c,status:"COMMITTED",httpStatus:o.httpStatus,classification:o.classification}},
   bindOriginalAndEnqueueOnce:async()=>{events.push("atomic bind+enqueue");return {...claim,...counts,status:"COMMITTED"}},
   readIndependentOriginalAndEnrollment:async()=>{events.push("independent readback");return {...claim,...counts,status:"VERIFIED_COMMIT"}},
   ...overrides
@@ -28,7 +28,7 @@ test("F003 F010 F015: overdue retention, budget, STOP and prior claims never rea
 test("F003 F017 S018: 204, 429, auth, 5xx are accounted without pretending to preserve data",async()=>{
  for(const [httpStatus,status] of [[204,"PROVIDER_NO_CONTENT"],[429,"PROVIDER_RATE_LIMIT"],[401,"PROVIDER_AUTH_REJECTION"],[403,"PROVIDER_AUTH_REJECTION"],[503,"PROVIDER_SERVER_ERROR"]]){
   const f=fixture();f.port.requestOriginalOnce=async()=>{f.events.push("request");return {...f.claim,httpStatus}};
-  const result=await collectOriginalOnce("q1",f.port);assert.equal(result.status,status);assert.equal(result.originalVerified,false);assert.deepEqual(f.events,["reserve","request","outcome"]);
+  const result=await collectOriginalOnce("q1",f.port);assert.equal(result.status,status);assert.equal(result.httpStatus,httpStatus);assert.equal(result.providerResponseObserved,true);assert.equal(result.outcomeAcknowledged,true);assert.equal(result.originalVerified,false);assert.equal(result.scientificPreVerified,false);assert.deepEqual(f.events,["reserve","request","outcome"]);
  }
 });
 test("F026 F048: successful HTTP with zero or partial enrollment is not a verified original chain",async()=>{
@@ -51,9 +51,16 @@ test("F003/F026: genuinely empty eligible set is distinct from enrollment failur
 });
 test("F048: failed provider outcome write is not silently marked complete",async()=>{
  const f=fixture();f.port.requestOriginalOnce=async()=>({...f.claim,httpStatus:204});let writes=0;f.port.recordOutcomeOnce=async()=>{writes++;throw Error("uncertain outcome ACK")};
- assert.deepEqual(await collectOriginalOnce("q1",f.port),{status:"OUTCOME_ACK_UNKNOWN_NO_REPLAY",originalVerified:false,classification:"PROVIDER_NO_CONTENT"});assert.equal(writes,1);
+ assert.deepEqual(await collectOriginalOnce("q1",f.port),{status:"OUTCOME_ACK_UNKNOWN_NO_REPLAY",originalVerified:false,classification:"PROVIDER_NO_CONTENT",httpStatus:204,providerResponseObserved:true,scientificPreVerified:false,outcomeAcknowledged:false});assert.equal(writes,1);
 });
 
 test("F026/F048: correct counts with substituted original bytes fail independent readback",async()=>{const f=fixture();f.port.readIndependentOriginalAndEnrollment=async()=>({...f.claim,...f.counts,originalSha256:"0".repeat(64),status:"VERIFIED_COMMIT"});assert.equal((await collectOriginalOnce("q1",f.port)).status,"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY")});
 
 test("F003/F010: known final dispatch refusal is not an uncertain provider call",async()=>{const f=fixture();f.port.requestOriginalOnce=async()=>({...f.claim,status:"OUTSIDE_ORIGINAL_WINDOW"});assert.equal((await collectOriginalOnce("q1",f.port)).status,"OUTSIDE_ORIGINAL_WINDOW");assert.deepEqual(f.events,["reserve"])});
+
+test("F017/F048 S018: acknowledgement of a different HTTP code is not the observed outcome",async()=>{
+ const f=fixture();f.port.requestOriginalOnce=async()=>({...f.claim,httpStatus:401});let writes=0;
+ f.port.recordOutcomeOnce=async(c,o)=>{writes++;assert.equal(o.httpStatus,401);return {...c,status:"COMMITTED",httpStatus:403,classification:o.classification}};
+ const result=await collectOriginalOnce("q1",f.port);
+ assert.equal(result.status,"OUTCOME_ACK_UNKNOWN_NO_REPLAY");assert.equal(result.httpStatus,401);assert.equal(result.classification,"PROVIDER_AUTH_REJECTION");assert.equal(result.outcomeAcknowledged,false);assert.equal(result.originalVerified,false);assert.equal(writes,1);
+});

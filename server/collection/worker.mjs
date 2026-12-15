@@ -71,7 +71,7 @@ export async function collectionTick(port,{limit,parallelism,signal}){
  let rows;
  try{rows=await port.readDueOriginals(limit)}catch{return {status:"DUE_SELECTION_UNAVAILABLE",selected:0,processed:0,outcomes:{}}}
  if(!Array.isArray(rows)||rows.length>limit||rows.some(x=>!x||typeof x.opportunityId!=="string"||!x.opportunityId)||new Set(rows.map(x=>x.opportunityId)).size!==rows.length)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
- const outcomes={};let processed=0,uncertain=false;
+ const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,unacknowledgedOutcomes=0;
  for(let i=0;i<rows.length&&!signal.aborted&&!uncertain;i+=parallelism){
   const group=rows.slice(i,i+parallelism);
   const done=await Promise.all(group.map(async row=>{
@@ -81,11 +81,15 @@ export async function collectionTick(port,{limit,parallelism,signal}){
   for(const result of done){
    if(!result)continue;
    processed++;const key=result.status;
+   if(result.providerResponseObserved===true&&Number.isInteger(result.httpStatus)&&result.httpStatus>=100&&result.httpStatus<=599&&result.httpStatus!==200){
+    non200HttpStatusCounts[result.httpStatus]=(non200HttpStatusCounts[result.httpStatus]??0)+1;
+    if(result.outcomeAcknowledged!==true)unacknowledgedOutcomes++;
+   }
    if(typeof key!=="string")uncertain=true;
    else{outcomes[key]=(outcomes[key]??0)+1;if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;}
   }
  }
- return {status:uncertain?"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes};
+ return {status:uncertain?"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes};
 }
 export function runCollectionWorker({port,intervalMs,limit,parallelism,signal,report}){
  return runLaneLoop({tick:()=>collectionTick(port,{limit,parallelism,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});

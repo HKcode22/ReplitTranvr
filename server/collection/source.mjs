@@ -28,11 +28,15 @@ export async function collectOriginalOnce(opportunityId,port){
  if(status!==200){
   const classification=classifySource({reserved:true,httpStatus:status});
   if(!Number.isInteger(status)||status<100||status>599)return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
+  const observation={httpStatus:status,classification,providerResponseObserved:true,originalVerified:false,scientificPreVerified:false};
+  const uncertain={...observation,status:"OUTCOME_ACK_UNKNOWN_NO_REPLAY",outcomeAcknowledged:false};
   try{
    const ack=await port.recordOutcomeOnce(claim,{httpStatus:status,classification});
-   if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||ack.classification!==classification)return {status:"OUTCOME_ACK_UNKNOWN_NO_REPLAY",originalVerified:false,classification};
-  }catch{return {status:"OUTCOME_ACK_UNKNOWN_NO_REPLAY",originalVerified:false,classification}}
-  return {status:classification,originalVerified:false};
+   if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||ack.httpStatus!==status||ack.classification!==classification)return uncertain;
+  }catch{return uncertain}
+  // Acknowledged by the configured outcome sink is not independently
+  // verified durable database evidence, provider billing or a PRE.
+  return {...observation,status:classification,outcomeAcknowledged:true};
  }
  if(!Buffer.isBuffer(response.body)||!response.body.length)return {status:"MALFORMED_ORIGINAL_NO_REPLAY",originalVerified:false};
  // One atomic commit of the exact original and its eligible PRE candidate

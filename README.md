@@ -113,3 +113,6 @@ PRE material is checked against the signed proof before durable write-start and 
 
 
 The PRE material resolver reconstructs historical normalization geometry inside the existing restricted SOURCE read-only snapshot using the exact authenticated permit, committed allowed-query/original ledger and reviewed SOURCE custody limits. No prior process binding or private dispatch index is necessary. The temporary reconstructed binding is not registered for paid use and never leaves the read transaction; the existing original verification logic is shared. Protected runtime still must supply actual reviewed limits, independent signed PRE roster and proof. No new data retention or infrastructure; cumulative CI pending.
+
+
+SOURCE now retains the exact observed non-200 HTTP status separately from the outcome sink acknowledgement, and the production adapter refuses invented or repeated outcome writes. Worker summaries include numeric non-200 counts and unacknowledged outcomes, including distinct 401 and 403. No new ledger; a real protected durable outcome sink and independent readback remain required. CI pending.

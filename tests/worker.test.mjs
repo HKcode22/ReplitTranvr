@@ -9,7 +9,7 @@ function port(ids,states={}){
   forOpportunity:async({opportunityId:id})=>({
    reserveOriginalOnce:async()=>{reserved.push(id);if(states[id]==="unknown")throw Error("uncertain");return {opportunityId:id,attemptId:id,status:states[id]??"RESERVED_COMMITTED"}},
    requestOriginalOnce:async c=>{requested.push(id);return {...c,httpStatus:204}},
-   recordOutcomeOnce:async(c,o)=>({...c,status:"COMMITTED",classification:o.classification})
+   recordOutcomeOnce:async(c,o)=>({...c,status:"COMMITTED",httpStatus:o.httpStatus,classification:o.classification})
   })
  }};
 }
@@ -17,7 +17,7 @@ test("F003/F010/F034 S019: bounded due originals process valid peers even if ano
  const f=port(["expired","good","other"],{expired:"OUTSIDE_ORIGINAL_WINDOW"});
  const x=await collectionTick(f.port,{limit:3,parallelism:1,signal:signal()});
  assert.deepEqual(f.reserved,["expired","good","other"]);assert.deepEqual(f.requested,["good","other"]);
- assert.deepEqual(x,{status:"COLLECTION_TICK_COMPLETE",selected:3,processed:3,outcomes:{OUTSIDE_ORIGINAL_WINDOW:1,PROVIDER_NO_CONTENT:2}});
+ assert.deepEqual(x,{status:"COLLECTION_TICK_COMPLETE",selected:3,processed:3,outcomes:{OUTSIDE_ORIGINAL_WINDOW:1,PROVIDER_NO_CONTENT:2},non200HttpStatusCounts:{204:2},unacknowledgedOutcomes:0});
 });
 test("F048 S019: unknown reservation halts only subsequent paid groups, no replay",async()=>{
  const f=port(["unknown","peer","later"],{unknown:"unknown"});
@@ -132,4 +132,15 @@ test("F042 F048 W075 S019: unknown POST without durable row never reenters mutat
  assert.equal((await settlementTick(p,cfg,scan)).status,"NO_DUE_WORK");
  assert.equal((await settlementTick(p,cfg,scan)).verified,0);
  assert.deepEqual(writes,rows.map(x=>x.packetId));
+});
+
+test("F003/F017/F048 S018: actual HTTP status counts survive sink uncertainty and do not stop unrelated peers",async()=>{
+ const responses=[401,403,429,503,204],seen=[];
+ const port={readDueOriginals:async()=>responses.map(n=>({opportunityId:"q"+n})),forOpportunity:async row=>{
+  const claim={opportunityId:row.opportunityId,attemptId:row.opportunityId+"a",status:"RESERVED_COMMITTED"},httpStatus=Number(row.opportunityId.slice(1));
+  return {reserveOriginalOnce:async()=>claim,requestOriginalOnce:async()=>{seen.push(httpStatus);return {...claim,httpStatus}},recordOutcomeOnce:async(c,o)=>{if(httpStatus===401)throw Error("unknown receipt");return {...c,status:"COMMITTED",httpStatus:o.httpStatus,classification:o.classification}}};
+ }};
+ const r=await collectionTick(port,{limit:5,parallelism:1,signal:signal()});
+ assert.equal(r.status,"COLLECTION_TICK_COMPLETE");assert.equal(r.processed,5);assert.equal(r.unacknowledgedOutcomes,1);assert.equal(r.outcomes.OUTCOME_ACK_UNKNOWN_NO_REPLAY,1);
+ assert.deepEqual(r.non200HttpStatusCounts,{204:1,401:1,403:1,429:1,503:1});assert.deepEqual(seen,responses);
 });

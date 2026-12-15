@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,runProductionSourceChild} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,runProductionSourceChild,createProductionSourcePort} from "../server/collection/production.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString(),H=x=>x.repeat(64);
 function fixture(kind="SOURCE",changes={}){
  const p={kind,manifestSha256:H("a"),providerContractSha256:H("b"),rightsSha256:H("c"),githubRunId:"123456",physicalRequestSha256:H("d"),airportIcao:"KSFO",fromLocal:"2026-12-15T00:00",toLocal:"2026-12-15T04:00",airportIanaTimezone:"America/Los_Angeles",plannedSourceFromUtc:"2026-12-15T08:00:00.000Z",plannedSourceToUtc:"2026-12-15T12:00:00.000Z",dispatchStartUtc:iso(T),dispatchEndUtc:iso(T+60000),earlyDrawSha256:H("e"),reviewedReleaseSha256:H("f"),runDayIndex:18,slot:"HUB",horizon:"T-6h",queryKey:"q-reviewed",predictionCutoffUtc:iso(T+300000),priceSha256:H("1"),contextSha256:H("2"),categoryBudgetSha256:H("3"),...changes};
@@ -98,4 +98,13 @@ test("F003/F010/F048 S019: protected STOP and signed review expiry before irreve
  const boundary=db(p,{expiredDuringStatement:true}),b=port(p,boundary,{reviewNotAfterMs:T+10000});assert.equal((await b.reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_SCOPE_OR_STOP");assert.equal(boundary.commits(),0);
  const later=db(p),l=port(p,later,{reviewNotAfterMs:T+10000}),c=await l.reserveOriginalOnce(p.frame.opportunityId);assert.equal(c.status,"RESERVED_COMMITTED");later.setNow(T+10000);assert.equal((await l.claimDispatchOnce(c)).status,"HOLD_SCOPE_OR_STOP");assert.equal(later.commits(),1);
  let allow=true;const d=db(p),a=port(p,d,{liveAdmission:async()=>allow});const x=await a.reserveOriginalOnce(p.frame.opportunityId);assert.equal(x.status,"RESERVED_COMMITTED");allow=false;assert.equal((await a.claimDispatchOnce(x)).status,"HOLD_SCOPE_OR_STOP");assert.equal(d.commits(),1);
+});
+
+test("F017/F048 S018: production outcome sink cannot record a synthetic response before transport",async()=>{
+ const p=fixture("SOURCE",{sourceCustody:{providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",sourceAccessSeconds:72000,rightsNotAfterUtc:iso(T+86400000)}}),d=db(p);
+ let writes=0;
+ const a=createProductionSourcePort({binding:p,pool:d.pool,credential:"fixture-no-provider",assertCommissioned:async()=>false,liveAdmission:async()=>false,recordOutcomeOnce:async()=>{writes++;throw Error("must not write")}});
+ const claim={opportunityId:p.frame.opportunityId,attemptId:p.token,requestSha256:p.frame.sha256,status:"RESERVED_COMMITTED"};
+ await assert.rejects(a.recordOutcomeOnce(claim,{httpStatus:204,classification:"PROVIDER_NO_CONTENT"}),/SOURCE_OUTCOME_NOT_FROM_ONE_USE_TRANSPORT/);
+ assert.equal(writes,0);assert.equal(d.calls.length,0);
 });

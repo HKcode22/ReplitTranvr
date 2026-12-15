@@ -5,6 +5,7 @@
 import {createHash,randomUUID} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {collectOriginalOnce} from "./source.mjs";
+import {classifySource} from "./policy.mjs";
 import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers} from "./fids.mjs";
 import {selectBoundPreFeatures} from "./pre.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
@@ -513,12 +514,20 @@ export function createProductionSourcePort({binding:p,pool,credential,assertComm
  if(requestImpl!==undefined&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.PGPASSWORD==="uv022_disposable_fixture_only"&&!process.env.DATABASE_URL&&!process.env.AERODATABOX_API_KEY&&!process.env.RAPIDAPI_KEY))fail("SOURCE_TEST_TRANSPORT_SCOPE");
  const reservation=createProductionReservationPort({binding:p,pool,custodyReady:async()=>await assertCommissioned(p,pool)===true&&await sourceStorageReady(pool,p),liveAdmission,reviewNotAfterMs});
  const transport=createFidsTransport({frame:p.frame,credential,claimDispatchOnce:reservation.claimDispatchOnce,...(requestImpl?{requestImpl}:{})});
- let receivedSha=null,started=false,expected=null;
+ let receivedSha=null,receivedStatus=null,outcomeStarted=false,started=false,expected=null;
  return Object.freeze({
   reserveOriginalOnce:reservation.reserveOriginalOnce,
-  recordOutcomeOnce,
+  async recordOutcomeOnce(claim,outcome){
+   // Only the exact observed non-200 from this port's one-use transport
+   // may reach the sink. A missing/unknown acknowledgement never permits
+   // a second write or substitutes a different status (including 401/403).
+   if(!sourceClaim(p,claim)||receivedStatus===null||receivedStatus===200||outcomeStarted||started||outcome?.httpStatus!==receivedStatus||outcome.classification!==classifySource({reserved:true,httpStatus:receivedStatus}))fail("SOURCE_OUTCOME_NOT_FROM_ONE_USE_TRANSPORT");
+   outcomeStarted=true;
+   return recordOutcomeOnce(claim,Object.freeze({httpStatus:receivedStatus,classification:outcome.classification}));
+  },
   async requestOriginalOnce(claim){
    const r=await transport(claim);
+   if(Number.isInteger(r.httpStatus)&&r.httpStatus>=100&&r.httpStatus<=599)receivedStatus=r.httpStatus;
    if(r.httpStatus===200&&Buffer.isBuffer(r.body)&&r.body.length)receivedSha=digest(r.body);
    return r;
   },
