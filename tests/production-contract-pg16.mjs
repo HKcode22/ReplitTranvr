@@ -18,7 +18,7 @@ import {createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -253,7 +253,11 @@ try{
  pp.contextSha256=hash(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",requestSha256:pp.physicalRequestSha256,detachedReviewSha256:hash(detachedPostReviewPreimage(postReview)),githubRunId:run}));
  assert.equal(inspectDetachedPostReview(postInput,postTrust,iso(now)).originalAccessWindowClosed,true);
  let postCalls=0;
- const postBody=Buffer.from(JSON.stringify({departures:[{id:"post-native",number:"SQ999",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(postFrom+60000)}},arrival:{airport:{icao:"OMAA"}}}]}));
+ // Synthetic ID-less service and +15-minute schedule comparator. Its
+ // first-T+2h watermark follows the real local POST dispatch but precedes
+ // the existing later recovery check. Not actual PRE association evidence.
+ const postFirstT=postFrom+120000;
+ const postBody=Buffer.from(JSON.stringify({departures:[{number:"SQ999",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(postFirstT+900000)}},arrival:{airport:{icao:"OMAA"}}}]}));
  // Actual V0106 temporary archive, existing separate reader/publisher roles.
  const routeRef={runDayIndex:1,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
  const routeArchive={trust:{...stable,expectedPublisherSessionLogin:privateReader.publisherLogin},references:[routeRef]};
@@ -389,6 +393,22 @@ try{
  assert.equal(restart.status,"DETACHED_POST_ORIGINAL_RECOVERED_READONLY");assert.equal(restart.dispatchWindowClosed,true);
  assert.equal(restart.providerCalls,0);assert.equal(restart.databaseWrites,0);assert.equal(restart.labelQualified,false);
  assert.equal((await readProductionDetachedPostCapture({sourcePool,capture:restart})).privateOriginal.originalSha256,hash(postBody));
+ // The detached capture must feed the real provider-shaped compiler, not
+ // a fabricated outcome. These association candidates are synthetic and
+ // deliberately never independently approved or persisted.
+ const postFrameSha=hash(JSON.stringify({opportunityId:postRoute.requestSha256,manifestSha256:manifest,contractSha256:provider,airportIcao:"WSSS",fromLocal:postRoute.fromLocal,toLocal:postRoute.toLocal,direction:"Departure",filters:{withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:Date.parse(postRoute.postDispatchEarliestUtc),dispatchEndMs:Date.parse(postRoute.postDispatchHardLatestUtc),timeoutMs:postTrust.limits.timeoutMs,maxBodyBytes:postTrust.limits.maxBodyBytes,maxRows:postTrust.limits.maxRows}));
+ const draftMember={packetId:"12345678-1234-4234-9234-123456789abc",horizon:"T-6h",identityReviewed:true,rightsReviewed:true,conditionalScopeReviewed:true,latestAsOfReviewed:true,manifestSha256:manifest,postFrameSha256:postFrameSha,originIcao:"WSSS",destinationIcao:"OMAA",flightNumber:"SQ999",providerRecordKey:null,preOpportunityId:query,preOriginalSha256:proof.originalSha256,firstScheduledDepartureMs:postFirstT,asOfScheduledDepartureMs:postFirstT,preAvailableMs:postFirstT-21600000-120000,preVerifiedMs:postFirstT-21600000-1000,associationExpiryMs:now+3600000};
+ const draftConfig={sourcePool,capture:restart,members:[draftMember],assertCommissioned:async()=>true,signal:routeSignal};
+ assert.equal((await readProductionDetachedPostDrafts({...draftConfig,assertCommissioned:async()=>false})).status,"DETACHED_POST_DRAFT_HOLD");
+ await assert.rejects(()=>readProductionDetachedPostDrafts({...draftConfig,capture:{...restart}}),/DETACHED_POST_DRAFT_SCOPE/);
+ const drafted=await readProductionDetachedPostDrafts(draftConfig);
+ assert.equal(drafted.drafted,1);assert.equal(drafted.privateDrafts[0].privateDeltaMs,900000);assert.equal(drafted.privateDrafts[0].outcomeDraft.value,1);
+ assert.equal(drafted.associationVerified,false);assert.equal(drafted.labelQualified,false);assert.equal(drafted.databaseWrites,0);assert.equal(drafted.physicalGateOutVerified,false);
+ assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(drafted)),"privateDrafts"),false);
+ assert.equal((await readProductionDetachedPostDrafts({...draftConfig,members:[{...draftMember,postFrameSha256:hash("foreign frame")}]})).drafted,0);
+ assert.equal((await readProductionDetachedPostDrafts({...draftConfig,members:[{...draftMember,associationExpiryMs:postFirstT}]})).drafted,0);
+ assert.equal(postCalls,1);
+ console.log("UV022_AUTHENTIC_DETACHED_CAPTURE_TO_PRIVATE_CONDITIONAL_DRAFT_NO_QUALIFICATION_PASS");
  const independentRecovery=createProductionDetachedPostRecoveryLane({sourcePool,readReviewedRoutes:createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,mode:"RECOVER"}),assertCommissioned:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
  const recoveredTick=await independentRecovery.tick();assert.equal(recoveredTick.recoveredCaptures,1);assert.equal(recoveredTick.providerCalls,0);assert.equal(recoveredTick.databaseWrites,0);assert.equal(recoveredTick.outcomes.DETACHED_POST_ORIGINAL_RECOVERED_READONLY,1);
  assert.equal((await independentRecovery.tick()).processed,0);assert.equal(postCalls,1);

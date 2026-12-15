@@ -6,7 +6,7 @@ import {createHash,randomUUID,createPublicKey,verify} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {collectOriginalOnce} from "./source.mjs";
 import {classifySource} from "./policy.mjs";
-import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost} from "./fids.mjs";
+import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers} from "./fids.mjs";
 import {selectBoundPreFeatures} from "./pre.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
@@ -929,7 +929,7 @@ async function prepareDetachedPostCall(pool,p,valid){
   return z.rowCount===1;
  });
 }
-async function readDetachedPost(pool,p,scope,expected){
+async function readDetachedPost(pool,p,scope,expected,draftMembers=null){
  // A response may be persisted under actual rights even after review
  // expiry, but the existing route review does not authorize later access.
  scope={...scope,retention:Math.min(scope.retention,scope.valid)};
@@ -954,9 +954,23 @@ async function readDetachedPost(pool,p,scope,expected){
    members.delete(k);
   }
   if(members.size||expected&&(expected.originalId!==a.id||expected.originalSha256!==e.bodySha256||expected.responseSha256!==a.response_hash||expected.memberCount!==rows.rowCount))fail("DETACHED_POST_EXPECTED_READBACK");
-  const final=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);
+  let final=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);
   if(final<now||final>=expiry)fail("DETACHED_POST_READBACK_CLOCK");
-  return Object.freeze({originalId:a.id,originalSha256:e.bodySha256,responseSha256:a.response_hash,memberCount:rows.rowCount,availableAtUtc:a.available_at.toISOString(),sourceExpiresAtUtc:new Date(expiry).toISOString(),observedAtUtc:new Date(final).toISOString()});
+  const out={originalId:a.id,originalSha256:e.bodySha256,responseSha256:a.response_hash,memberCount:rows.rowCount,availableAtUtc:a.available_at.toISOString(),sourceExpiresAtUtc:new Date(expiry).toISOString(),observedAtUtc:new Date(final).toISOString()};
+  if(draftMembers!==null){
+   // Reuse the exact already authenticated entity and original request
+   // frame. Never return original bytes or infer an association from a
+   // flight number. These are private, UNQUALIFIED comparison drafts.
+   const receipt={requestSha256:p.frame.sha256,bodySha256:e.bodySha256,opportunityId:p.physicalRequestSha256,manifestSha256:p.manifestSha256,originalSha256:e.bodySha256,availableMs:dbMs(a.available_at),expiryMs:expiry,observedMs:final};
+   const drafts=draftConditionalPostMembers(body,p.frame,receipt,draftMembers);
+   const after=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);
+   if(after<final||after>=expiry)fail("DETACHED_POST_DRAFT_FINAL_CLOCK");
+   // A draft whose association expired while processing cannot escape.
+   const bounded=drafts.map((d,i)=>Number.isSafeInteger(draftMembers[i]?.associationExpiryMs)&&after>=draftMembers[i].associationExpiryMs?{packetId:d.packetId,status:"HOLD_POST_CLOCK_OR_CUSTODY",physicalGateOutVerified:false}:d);
+   final=after;out.observedAtUtc=new Date(final).toISOString();
+   Object.defineProperty(out,"privateDrafts",{value:Object.freeze(bounded),enumerable:false});
+  }
+  return Object.freeze(out);
  });
 }
 const detachedCaptures=new WeakMap();
@@ -1032,6 +1046,26 @@ export async function readProductionDetachedPostCapture({sourcePool,capture}){
  Object.defineProperty(z,"privateOriginal",{value:Object.freeze({...read,requestSha256:c.p.physicalRequestSha256,reservationSha256:c.p.token,manifestSha256:c.p.manifestSha256}),enumerable:false});return Object.freeze(z);
 }
 
+
+// W075/S039: actual POST bytes -> existing conditional comparison
+// compiler within the same restricted readback. The caller's temporary
+// candidate associations are NOT authority; a later independent review
+// must authenticate the exact retained PRE and association before storage.
+// No raw bytes, new GET, signing, durable write or numerical physical label.
+export async function readProductionDetachedPostDrafts({sourcePool,capture,members,assertCommissioned,signal}){
+ const c=detachedCaptures.get(capture);
+ if(!c||typeof sourcePool?.connect!=="function"||!Array.isArray(members)||members.length<1||members.length>96||typeof assertCommissioned!=="function"||typeof signal?.aborted!=="boolean")fail("DETACHED_POST_DRAFT_SCOPE");
+ const stable=structuredClone(members);
+ const hold=status=>Object.freeze({status,drafted:0,providerCalls:0,databaseWrites:0,associationVerified:false,labelQualified:false,physicalGateOutVerified:false});
+ if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return hold("DETACHED_POST_DRAFT_HOLD");
+ const read=await readDetachedPost(sourcePool,c.p,c.scope,c.expected,stable);
+ if(!read)return hold("DETACHED_POST_DRAFT_ORIGINAL_UNAVAILABLE");
+ if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return hold("DETACHED_POST_DRAFT_HOLD");
+ const drafts=read.privateDrafts;
+ const out={status:"DETACHED_POST_PRIVATE_COMPARISON_DRAFTS_NO_GO",selected:drafts.length,drafted:drafts.filter(d=>d.status==="OBSERVED_CONDITIONAL_TARGET_DRAFT").length,observedAtUtc:read.observedAtUtc,providerCalls:0,databaseWrites:0,associationVerified:false,labelQualified:false,physicalGateOutVerified:false,originalPreRead:false};
+ Object.defineProperty(out,"privateDrafts",{value:Object.freeze(drafts.map(d=>Object.freeze({...d,...(d.outcomeDraft?{outcomeDraft:Object.freeze(d.outcomeDraft)}:{})}))),enumerable:false});
+ return Object.freeze(out);
+}
 
 // F048/W068/W075/S039: recover an already committed detached original using
 // the exact independently reviewed route and the immutable existing ledger.
