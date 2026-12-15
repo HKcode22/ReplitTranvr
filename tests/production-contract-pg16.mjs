@@ -8,6 +8,8 @@ import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
+import {persistCanonicalPreInTransaction,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
+import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
@@ -74,8 +76,8 @@ try{
  // not shift the database clock or bypass it; wait only in disposable CI.
  const midnight=Date.parse(day(now)+"T00:00:00.000Z")+86400000;
  if(midnight-now<12*60000){await sleep(midnight-now+1000);now=(await row("SELECT clock_timestamp() t")).t.getTime();}
- const start=Math.floor(now/1000)*1000-1000,end=start+240000,service=Math.ceil((now+29*3600000)/60000)*60000,cutoff=service-86400000;
- const manifest=H("a"),cal=H("b"),cfg=H("c"),frame=H("d"),draw=H("e"),rights=H("f"),provider=H("1"),release=H("2"),category=H("3"),price=H("4"),grid=H("5"),range=H("6"),run="12345678910",query=H("7"),context=H("8");
+ const start=Math.floor(now/1000)*1000-1000,end=start+60000,service=Math.ceil((now+86400000+180000)/60000)*60000,cutoff=service-86400000;
+ const manifest=hash("fixture manifest"),cal=H("b"),cfg=hash("fixture config"),frame=hash("fixture frame"),draw=H("e"),rights=hash("fixture rights"),provider=H("1"),release=H("2"),category=H("3"),price=H("4"),grid=H("5"),range=H("6"),run="12345678910",query=hash("fixture query"),context=H("8");
  await q("INSERT INTO clean.adb_phase6_authorization(authorization_id,manifest_sha256,calendar_hash,config_hash,code_sha,schema_version,phase6_start_date,alert_cap_per_parent_day,unsettled_burst_margin_credits,protected_alert_floor,enabled,predecessor_evidence_ids) VALUES('UV022-CI',$1,$2,$3,$4,'v39',$5,1900,10,1000,true,'[\"synthetic-uv022\"]'::jsonb)",[manifest,cal,cfg,"9".repeat(40),day(now)]);
  await q("INSERT INTO clean.adb_phase6_calendar_day(run_day_index,budget_day_id,calendar_hash,config_hash,date_utc,utc_slot,time_class,window_shape,evaluation_partition,draw_type,slot_regions,anchor_icao,frozen_draw_seed,scheduled_start_utc,active_duration_minutes,frame_hash) VALUES(1,'P6D01',$1,$2,$3,'CI','CI','4h','CI','NEW_TEMPLATE',$4::jsonb,'WSSS','uv022-ci',$5,240,$6)",[cal,cfg,day(service),JSON.stringify({HUB:"ASIA",MID_A:"MIDDLE_EAST",MID_B:"SOUTH_AMERICA",REGIONAL:"NORTH_AMERICA"}),iso(service),frame]);
  for(const [slot,airport,region] of [["HUB","WSSS","ASIA"],["MID_A","OMAA","MIDDLE_EAST"],["MID_B","SKBO","SOUTH_AMERICA"],["REGIONAL","KGPT","NORTH_AMERICA"]]){
@@ -120,7 +122,7 @@ try{
  // ambiguous duplicates and independently scoped conditional appearances.
  const departure=(id,number,offset,extra={})=>({...(id===null?{}:{id}),number,codeshareStatus:"IsOperator",departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(service+offset)}},arrival:{airport:{icao:"OMAA"}},...extra});
  const core={isCargo:false,isPrivate:false,isCharter:false};
- const body=Buffer.from(JSON.stringify({departures:[departure("native1","SQ 123",60000,core),departure("same","SQ 456",120000,core),departure("same","SQ 457",180000,core),departure(null,"SQ 789",240000),departure("marketing","SQ 888",300000,{codeshareStatus:"IsCodeshared"}),departure("outside","SQ 999",14400000,core)]}));
+ const body=Buffer.from(JSON.stringify({departures:[departure("native1","SQ 123",0,{...core,status:"Expected"}),departure("same","SQ 456",120000,core),departure("same","SQ 457",180000,core),departure(null,"SQ 789",0),departure("marketing","SQ 888",300000,{codeshareStatus:"IsCodeshared"}),departure("outside","SQ 999",14400000,core)]}));
  let requests=0;
  const requestImpl=(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{requests++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response);};return req;};
  const a=createProductionSourcePort({binding:source,pool:sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},requestImpl});
@@ -166,5 +168,59 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),1);
  assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39"),4);
  assert.equal(await n("SELECT physically_reserved_units FROM clean.phase5_fids_cycle_budget_v39"),2);
+
+ // Actual same-transaction Stage14 + Packet B storage contract. The
+ // synthetic reviewed policy resolves every selected field disposition;
+ // this does NOT assert production rights or certify runtime actors.
+ const reviewed=structuredClone(fixturePolicy);
+ reviewed.dispositions=reviewed.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ reviewed.review={...reviewed.review,manifestSha256:manifest,rightsSha256:rights,dispositionsSha256:researchDigest(reviewed.dispositions)};
+ const reviewSha256=researchDigest(reviewed.review),policy=loadPacketBPolicy(reviewed,reviewSha256);
+ const limits=fields=>JSON.stringify(Object.fromEntries(fields.map(x=>[x.name,x.bucketCount])));
+ await q("INSERT INTO phase7_private.pre_preservation_policy_v39(manifest_sha256,contract_sha256,profile_sha256,rights_sha256,policy_review_sha256,valid_from_utc,valid_until_utc,feature_dictionary_sha256,contract_version,feature_bucket_limits,label_bucket_limits,mapping_hours,research_expiry_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13)",[manifest,reviewed.review.contractSha256,reviewed.review.profileSha256,rights,reviewSha256,iso(now-60000),iso(now+86400000),reviewed.contract.featureDictionarySha256,reviewed.contract.version,limits(reviewed.contract.features),limits(reviewed.contract.labels),reviewed.review.mappingHours,reviewed.review.researchExpiryUtc]);
+ // Wait only until the existing real V0087 due window opens in LOCAL CI.
+ // No clock modification, seeded lease, or changed database guard.
+ const untilDue=cutoff-170000-(await row("SELECT clock_timestamp() AS t")).t.getTime();
+ if(untilDue>0){assert.ok(untilDue<=80000);await sleep(untilDue);}
+ const owner="uv022-ci-stage14",tasks=(await q("SELECT * FROM clean.phase5_cd_claim_due_v39($1,2,120)",[owner])).rows;
+ assert.equal(tasks.length,2);
+ const snapshotWrite=async(c,t,s)=>{
+  const result=await c.query("INSERT INTO clean.flight_snapshots(flight_instance_id,prediction_state,horizon,prediction_cutoff_utc,selected_t_milestone_utc,selected_t_version,population_query_id,fids_response_hash,frame_hash,config_hash,features_json,missingness_flags,builder_version,provenance_json) VALUES($1,'PRE_DEPARTURE',$2,$3,$4,$5,$6,$7,$8,$9,'[]'::jsonb,'{}'::jsonb,'uv022-contract-fixture','{}'::jsonb) RETURNING id::text AS id",[t.flight_instance_id,t.horizon,s.cutoffUtc,s.selectedNativeTUtc,s.selectedTVersion,proof.originalId,proof.responseHash,frame,cfg]);assert.equal(result.rowCount,1);return result.rows[0].id;
+ };
+ let committed=null;
+ for(const task of tasks){
+  const shouldCommit=task.flight_instance_id.startsWith("leg:p5v1:");
+  assert.equal((await row("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[task.task_id,owner,task.lease_generation])).ok,true);
+  const client=await admin.connect();let receipt;
+  try{
+   await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");
+   const admit=await client.query("SELECT clean.phase5_cd_admit_stage14_pre_v39($1::bigint,$2,$3::bigint,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10,$11,$12) AS ok",[task.task_id,owner,task.lease_generation,task.packet_sha256,manifest,task.flight_instance_id,task.horizon,task.selected_native_t_utc,task.prediction_cutoff_utc,proof.originalId,proof.responseHash,rights]);
+   assert.equal(admit.rows[0].ok,true);
+   const issued=(await client.query("SELECT clock_timestamp() AS t")).rows[0].t;
+   const s={manifestSha256:manifest,rightsSha256:rights,queryDigestSha256:shouldCommit?query:hash("wrong fixture source query"),sourceResponseSha256:proof.responseHash,populationQueryId:proof.originalId,flightInstanceId:task.flight_instance_id,frameSha256:frame,configSha256:cfg,selectedTVersion:"departure.scheduledTime.utc:fixture:v39",runDayIndex:1,horizon:task.horizon,selectedNativeTUtc:task.selected_native_t_utc.toISOString(),cutoffUtc:task.prediction_cutoff_utc.toISOString(),issuedAtUtc:issued.toISOString(),sourceExpiresAtUtc:proof.sourceExpiresAtUtc};
+   // Fixture-selected feature from exact original, not inferred status.
+   const status=(await client.query("SELECT raw_payload->'departures'->0->>'status' AS v FROM clean.fids_query_response WHERE population_query_id=$1::uuid",[proof.originalId])).rows[0].v;
+   assert.equal(status,"Expected");
+   const features=shouldCommit?[{featureName:"reported_pre_departure_status",value:status,source:"AERODATABOX_FIDS",sourceVersion:"fixture-v39",informationAvailableAt:new Date(proof.availableAtUtc)}]:[];
+   let inserted=false;
+   const persist=()=>persistCanonicalPreInTransaction(client,{policy,scope:s,features,insertSnapshot:async c=>{const id=await snapshotWrite(c,task,s);inserted=true;return id;}});
+   if(shouldCommit){receipt=await persist();assert.equal(receipt.commitVerified,false);await client.query("COMMIT");committed=receipt;}
+   else {await assert.rejects(persist());assert.equal(inserted,true);await client.query("ROLLBACK");}
+  }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release(true);}
+ }
+ assert.ok(committed);
+ const independent=await admin.connect();
+ try{
+  await independent.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  const read=await readCanonicalCommittedPre(independent,committed);assert.equal(read.fragmentVerified,true);assert.equal(read.onTimeReadback,true);
+  await independent.query("ROLLBACK");
+ }finally{independent.release(true);}
+ assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),1);
+ assert.equal(await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),1);
+ assert.equal(await n("SELECT count(*) FROM phase7_private.pre_source_link_v39"),1);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_admission_receipt_v39"),1);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'"),0);
+ console.log("UV022_AUTHENTIC_V0088_SAME_TRANSACTION_PRE_PACKET_B_COMMIT_ROLLBACK_READBACK_PASS");
+
  console.log("UV022_AUTHENTIC_B0062_V0078_V0079_V0080_V0082_V0083_V0103_V0104_V0107_V0129_PG16_55_OVERDUE_RECOVERY_ONE_SOURCE_ONE_POST_EXACT_ORIGINAL_AND_MEMBERS_NO_PROVIDER");
 }finally{await Promise.all(pools.map(p=>p.end()));await admin.end();}
