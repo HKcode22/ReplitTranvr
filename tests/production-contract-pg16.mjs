@@ -10,7 +10,7 @@ import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
-import {runProtectedStoredSourceChild,bindProtectedPreReviewRole,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
+import {runProtectedStoredSourceChild,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 import {runLaneLoop} from "../server/collection/worker.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
@@ -770,6 +770,17 @@ try{
  assert.equal(presence.get(researchDigest(missingPeer)),"ABSENT");assert.equal(presence.get(researchDigest(reviewPermit)),"VERIFIED");
  console.log("UV022_AUTHENTIC_V0106_SHARED_BATCH_PROOF_READ_ONE_CONNECTION_PEER_ISOLATED_PASS");
  const restarted=await publish(proofInput);assert.equal(restarted.status,"PRE_REVIEW_ALREADY_VERIFIED");assert.equal(restarted.insertAttempted,false);
+ // The real protected supervisor handoff consumes the actual previously
+ // signed Ed25519 proof and the exact immutable V0106 committed row.
+ // A new publisher process verifies instead of inserting a duplicate.
+ const handoffPublisher=bindProtectedPreReviewRole(publisherPorts,"publisherBatch",{trust:publisherTrust,archive:publisherArchive,assertCommissioned:async()=>true,limit:4},publisherConfig.signal);
+ const protectedHandoff=createProtectedPreReviewPublicationTick({issue:async()=>sweep,publish:handoffPublisher,signal:publisherConfig.signal,limit:4});
+ const handoff=await protectedHandoff();
+ assert.equal(handoff.status,"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED");
+ assert.equal(handoff.issued,1);assert.equal(handoff.published,1);
+ assert.equal(handoff.insertAttempts,0);
+ assert.deepEqual(await readProof(reviewPermit),issued.privateProof);
+ console.log("UV022_AUTHENTIC_PROTECTED_PRE_REVIEW_TO_V0106_ED25519_COMMITTED_READBACK_NO_REPLAY_PASS");
  {
  const batch=bindProtectedPreReviewRole(publisherPorts,"publisherBatch",{trust:publisherTrust,archive:publisherArchive,assertCommissioned:async()=>true,limit:4},publisherConfig.signal);
  const readback=bindProtectedPreReviewRole(publisherPorts,"publisherReadback",{trust:publisherTrust,archive:publisherArchive,assertCommissioned:async()=>true,limit:4},publisherConfig.signal);

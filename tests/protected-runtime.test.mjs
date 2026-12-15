@@ -12,12 +12,22 @@ const load=roles=>{const b=raw(roles);return loadProtectedRolePlan(b,sha(b))};
 test("W064/S019/F048: signed proof reaches existing publisher with no private report",async()=>{
  const signal=new AbortController().signal,entries=[],wire={payloadBase64:"signed-fixture",signatureBase64:"fixture-signature"};
  const issued=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,unverified:0},"privateProofs",{value:[{kind:"PRE_PROOF",permit:{reviewed:"fixture"},wire}],enumerable:false});
- const tick=createProtectedPreReviewPublicationTick({issue:async()=>issued,publish:async x=>{entries.push(x);return {verified:1,insertAttempts:1}},signal,limit:4});
+ const tick=createProtectedPreReviewPublicationTick({issue:async()=>issued,publish:async x=>{entries.push(x);return {status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:1,insertAttempts:1}},signal,limit:4});
  const out=await tick();
  assert.equal(out.status,"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED");assert.equal(out.issued,1);assert.equal(out.published,1);
  assert.equal(out.insertAttempts,1);assert.equal(out.providerCalls,0);assert.equal(out.scientificPreVerified,false);
  assert.deepEqual(entries[0],[{mode:"PUBLISH",kind:"PRE_PROOF",permit:{reviewed:"fixture"},wire}]);
  assert.ok(!JSON.stringify(out).includes("signed-fixture"));
+});
+test("S019: a verified individual publication cannot conceal an unrelated rejected or unverified peer",async()=>{
+ const signal=new AbortController().signal;
+ const issue={status:"PRE_REVIEW_SWEEP_PARTIAL",selected:2,issued:1,unverified:1,rejected:0};
+ Object.defineProperty(issue,"privateProofs",{value:[{kind:"PRE_PROOF",permit:{},wire:{payloadBase64:"fixture",signatureBase64:"fixture"}}]});
+ const out=await createProtectedPreReviewPublicationTick({issue:async()=>issue,publish:async()=>({status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:1,insertAttempts:1,unverified:0,rejected:0}),signal,limit:4})();
+ assert.equal(out.status,"PRE_REVIEW_PUBLICATION_PARTIAL");
+ assert.equal(out.published,1);assert.equal(out.unverified,1);
+ const misleading=await createProtectedPreReviewPublicationTick({issue:async()=>({...issue,status:"PRE_REVIEW_SWEEP_COMPLETE",unverified:0}),publish:async()=>({status:"PRE_REVIEW_PUBLICATION_BATCH_HOLD",verified:1,insertAttempts:0}),signal,limit:4})();
+ assert.equal(misleading.status,"PRE_REVIEW_PUBLICATION_PARTIAL");
 });
 test("F048/S019: uncertain publisher and malformed issuer never make another attempt",async()=>{
  const signal=new AbortController().signal;let attempts=0;

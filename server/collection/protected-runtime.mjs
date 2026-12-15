@@ -231,7 +231,7 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
  let running=false;
  return async()=>{
   need(!running,"PRE_REVIEW_WAKE_OVERLAP");running=true;
-  const base={selected:0,issued:0,published:0,insertAttempts:0,unverified:0,providerCalls:0,scientificPreVerified:false};
+  const base={selected:0,issued:0,published:0,insertAttempts:0,unverified:0,rejected:0,providerCalls:0,scientificPreVerified:false};
   const finish=status=>Object.freeze({status,...base});
   try{
    if(signal.aborted)return finish("PRE_REVIEW_WAKE_STOPPED");
@@ -239,6 +239,8 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
    try{review=await issue()}catch{return finish("PRE_REVIEW_ISSUER_UNAVAILABLE")}
    if(!review||!Number.isSafeInteger(review.issued)||review.issued<0||review.issued>limit||!Number.isSafeInteger(review.selected)||review.selected<review.issued||review.selected>limit)return finish("PRE_REVIEW_ISSUER_UNVERIFIED");
    base.selected=review.selected;base.issued=review.issued;
+   base.unverified=Number.isSafeInteger(review.unverified)&&review.unverified>=0?review.unverified:0;
+   base.rejected=Number.isSafeInteger(review.rejected)&&review.rejected>=0?review.rejected:0;
    if(signal.aborted)return finish("PRE_REVIEW_WAKE_STOPPED");
    if(!review.issued)return finish(review.status==="NO_DUE_WORK"?"NO_DUE_WORK":review.status==="PRE_REVIEW_SWEEP_COMPLETE"?"PRE_REVIEW_NO_NEW_PROOFS":"PRE_REVIEW_ISSUER_HOLD");
    // Non-enumerable privateProofs cannot leak through the sanitized report.
@@ -249,8 +251,10 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
    try{published=await publish(wires.map(w=>({mode:"PUBLISH",kind:"PRE_PROOF",permit:w.permit,wire:w.wire})))}catch{return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY")}
    if(!published||!Number.isSafeInteger(published.verified)||published.verified<0||published.verified>review.issued||!Number.isSafeInteger(published.insertAttempts)||published.insertAttempts<0||published.insertAttempts>review.issued)return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY");
    base.published=published.verified;base.insertAttempts=published.insertAttempts;
-   base.unverified=review.issued-published.verified+(Number.isSafeInteger(review.unverified)?review.unverified:0);
-   return finish(signal.aborted?"PRE_REVIEW_WAKE_STOPPED":base.published===base.issued?"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED":"PRE_REVIEW_PUBLICATION_PARTIAL");
+   base.unverified+=Math.max(review.issued-published.verified,Number.isSafeInteger(published.unverified)&&published.unverified>=0?published.unverified:0);
+   base.rejected+=Number.isSafeInteger(published.rejected)&&published.rejected>=0?published.rejected:0;
+   const allVerified=published.status==="PRE_REVIEW_PUBLICATION_BATCH_COMPLETE"&&base.published===base.issued&&base.unverified===0&&base.rejected===0&&review.status==="PRE_REVIEW_SWEEP_COMPLETE";
+   return finish(signal.aborted?"PRE_REVIEW_WAKE_STOPPED":allVerified?"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED":"PRE_REVIEW_PUBLICATION_PARTIAL");
   }finally{running=false}
  };
 }
