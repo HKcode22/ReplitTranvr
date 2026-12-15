@@ -15,7 +15,7 @@ import {runLaneLoop} from "../server/collection/worker.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
 import {createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
-import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
+import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest,buildCanonicalPreFragment,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} from "./packet-fixture.mjs";
 import {createDetachedSettlementAuthority} from "../server/collection/association.mjs";
 import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector} from "../server/collection/signed-day.mjs";
@@ -526,16 +526,30 @@ try{
  const publishApproval=createProductionDetachedSettlementPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
  assert.equal((await publishApproval({reference:approvalRef,wire:signed})).status,"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED");
  const selectorConfig={...archiveCfg,pool:privateReader.pool,fragmentReader,fragmentReaderLogin:p7Login};
- const makeSelector=()=>createProductionDetachedSettlementSelector({...selectorConfig,mode:"SETTLE",writerPool:privateReader.publisherPool,authorizeAttempt:async()=>true});
- const args={limit:8,excludePacketIds:[],signal:routeSignal},first=await makeSelector()(args);
- assert.equal(first.length,1);assert.equal(first[0].mode,"SETTLE");assert.equal(first[0].approvalSha256,approved.privateApprovalSha256);assert.equal(first[0].bundle.conditional.rows[0].value,1);
- const restartSelection=await makeSelector()(args);assert.equal(restartSelection.length,1);assert.equal(restartSelection[0].mode,"RECONCILE_ONLY");
+ const makeSelector=(authorizeAttempt=async()=>true)=>createProductionDetachedSettlementSelector({...selectorConfig,mode:"SETTLE",writerPool:privateReader.publisherPool,authorizeAttempt});
+ const args={limit:8,excludePacketIds:[],signal:routeSignal},denied=makeSelector(async()=>false);
+ const first=await denied(args);assert.equal(first.length,1);assert.equal(first[0].mode,"SETTLE");assert.equal(first[0].approvalSha256,approved.privateApprovalSha256);assert.equal(first[0].bundle.conditional.rows[0].value,1);
+ const archivePath=kind=>"data-collection/phase5/frozen/p7review_"+hash("HKcode22/ReplitTranvr:"+kind+":v1").slice(0,16)+hash(JSON.stringify([kind,manifest,approvalRef.runDayIndex,ref.groupId])).slice(0,48)+".json";
+ const markerPath=archivePath("DETACHED_CONDITIONAL_ATTEMPT");
+ assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
+ assert.equal(await denied.claimOnce(first[0],routeSignal),"HOLD");
+ assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
+ const bundlePool=role=>{const p=new pg.Pool({...config,user:role,password:"uv022_bundle_fixture_only",max:1});pools.push(p);return p};
+ const bw=bundlePool("phase7_bundle_writer_prod20261120"),br=bundlePool("phase7_bundle_reader_prod20261120");
+ const selection=makeSelector(),settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:bw,policy,readReviewedBundles:selection,claimSelectedBundle:selection.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
+ const settled=await settle.tick();assert.equal(settled.verified,1);assert.equal(settled.databaseWrites,1);
+ assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),1);
+ const actualBundle=await row("SELECT bundle_sha256,approval_sha256,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[ref.groupId]);assert.equal(actualBundle.approval_sha256,approved.privateApprovalSha256);assert.equal(actualBundle.bundle_sha256,hash(actualBundle.payload_bytes));assert.equal(JSON.parse(actualBundle.payload_bytes.toString()).conditional.rows[0].value,1);
+ const restarted=makeSelector(),restartLane=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:{connect:async()=>{throw Error("restart must not write")}},policy,readReviewedBundles:restarted,claimSelectedBundle:restarted.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
+ const recoveredSettlement=await restartLane.tick();assert.equal(recoveredSettlement.verified,1);assert.equal(recoveredSettlement.reconciled,1);assert.equal(recoveredSettlement.databaseWrites,0);
  const readOnly=await createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"})(args);
- assert.deepEqual(readOnly,restartSelection);assert.equal(readOnly[0].bundle.conditional.physicalGateOutCertified,false);
- assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);
+ assert.equal(readOnly.length,1);assert.equal(readOnly[0].mode,"RECONCILE_ONLY");assert.equal(readOnly[0].bundle.conditional.physicalGateOutCertified,false);
+ assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles+1);
+ await q("DELETE FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[ref.groupId]);
+ console.log("UV022_AUTHENTIC_DETACHED_SIGNED_REVIEW_TO_DURABLE_BUNDLE_AND_RESTART_NO_REPLAY_PASS");
  // Remove disposable approval and marker only; preserve prior fixture counts.
  for(const kind of ["DETACHED_CONDITIONAL_SETTLEMENT","DETACHED_CONDITIONAL_ATTEMPT"]){
-  const path="data-collection/phase5/frozen/p7review_"+hash(JSON.stringify([kind,manifest,approvalRef.runDayIndex,ref.groupId]))+".json";
+  const path=archivePath(kind);
   await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[path]);
  }
  console.log("UV022_AUTHENTIC_DETACHED_SIGNED_ASSOCIATION_AND_AUTOMATIC_ONE_SHOT_SETTLEMENT_SELECTOR_PASS");

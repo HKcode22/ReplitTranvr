@@ -230,34 +230,6 @@ async function retainedFragmentClock(c,expectedLogin,expiry){
   need(a.db==="neondb"&&a.actor==="phase7_pre_reader_prod20261120"&&a.login===expectedLogin&&a.ro==="on"&&a.ver>=160000&&a.ver<170000&&a.can_read===true&&[a.replica,a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolreplication,a.rolinherit,a.can_mutate].every(v=>v===false)&&at<expiry,"RETAINED_FRAGMENT_ACTOR_OR_EXPIRY");
  return at;
 }
-// Metadata-only bounded selection of retained T6 fragments. This discovers
-// exact opaque review paths from the existing Packet B store; it cannot
-// select a SOURCE identity or create a same-leg association.
-export function createRetainedT6ReferenceSweep({reader,expectedLogin,policy,assertCommissioned,signal}){
- need(policies.has(policy)&&typeof reader?.connect==="function"&&typeof expectedLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(expectedLogin)&&expectedLogin!=="phase7_pre_reader_prod20261120"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","RETAINED_T6_SWEEP_SCOPE");
- let cursor=null,running=false;
- return async limit=>{
-  need(!running&&Number.isInteger(limit)&&limit>=1&&limit<=96,"RETAINED_T6_SWEEP_LIMIT");running=true;
-  try{
-   if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return {status:"RETAINED_T6_SWEEP_HOLD",references:[]};
-   const expiry=clock(policy.contract.researchExpiryUtc),c=await reader.connect();let rollback=false;
-   try{
-    await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-    await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
-    const at=await retainedFragmentClock(c,expectedLogin,expiry);
-    const q=await c.query("SELECT row_id::text AS row_id,group_id::text AS group_id,packet_sha256,horizon,cohort_bucket FROM phase7_private.pre_fragment_v39 WHERE horizon='T-6h' AND contract_sha256=$1 AND profile_sha256=$2 AND research_expiry_utc>clock_timestamp() AND ($3::uuid IS NULL OR row_id>$3::uuid) ORDER BY row_id LIMIT $4",[policy.review.contractSha256,policy.review.profileSha256,cursor,limit]);
-    need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=limit&&new Set(q.rows.map(x=>x.row_id)).size===q.rows.length,"RETAINED_T6_SWEEP_ROWS");
-    const refs=q.rows.map(x=>{const ref={rowId:x.row_id,groupId:x.group_id,packetSha256:x.packet_sha256,horizon:x.horizon};need(validRetainedReference(ref)&&Number.isInteger(x.cohort_bucket)&&x.cohort_bucket>=0&&x.cohort_bucket<31,"RETAINED_T6_SWEEP_REFERENCE");return Object.freeze({reference:Object.freeze(ref),runDayIndex:x.cohort_bucket+1})});
-    const end=dbClock(one(await c.query("SELECT clock_timestamp() AS at")).at);
-    need(end>=at&&end<expiry&&end-at<=120000,"RETAINED_T6_SWEEP_CLOCK");
-    rollback=true;await c.query("ROLLBACK");
-    if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return {status:"RETAINED_T6_SWEEP_HOLD",references:[]};
-    cursor=refs.length?refs.at(-1).reference.rowId:null;
-    return {status:refs.length?"RETAINED_T6_SWEEP_PRIVATE_NO_GO":"NO_DUE_WORK",references:Object.freeze(refs),observedAtUtc:new Date(end).toISOString()};
-   }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
-  }finally{running=false}
- };
-}
 // One bounded read of exact opaque references, no source-link read or
 // new association authority. A foreign/missing/expired peer cannot veto
 // independently valid fragments. Conflicting pins for one row hold both.
@@ -550,9 +522,9 @@ export async function settleCanonicalConditionalBundle({writer,reader,policy,bun
 // format, or approval creation. The receiver owns durable attempt state:
 // after restart, uncertain attempts MUST arrive as RECONCILE_ONLY. Local
 // fences below are only additional process-local protection, not authority.
-export function createProductionConditionalSettlementLane({mode,reader,writer,policy,readReviewedBundles,assertCommissioned,liveAdmission,signal,intervalMs,limit}){
+export function createProductionConditionalSettlementLane({mode,reader,writer,policy,readReviewedBundles,claimSelectedBundle,assertCommissioned,liveAdmission,signal,intervalMs,limit}){
  need(policies.has(policy)&&["SETTLE","RECONCILE_ONLY"].includes(mode)&&typeof reader?.connect==="function"&&typeof readReviewedBundles==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&Number.isSafeInteger(intervalMs)&&intervalMs>=1&&intervalMs<=2147483647&&Number.isSafeInteger(limit)&&limit>=1&&limit<=96,"SETTLEMENT_LANE_SCOPE");
- need(mode==="SETTLE"?writer!==reader&&typeof writer?.connect==="function"&&typeof liveAdmission==="function":writer===undefined&&liveAdmission===undefined,"SETTLEMENT_LANE_ACTORS");
+ need(mode==="SETTLE"?writer!==reader&&typeof writer?.connect==="function"&&typeof liveAdmission==="function"&&(claimSelectedBundle===undefined||typeof claimSelectedBundle==="function"):writer===undefined&&liveAdmission===undefined&&claimSelectedBundle===undefined,"SETTLEMENT_LANE_ACTORS");
  const pending=new Map(),verified=new Map(),deferred=new Set();
  let running=false;
  return Object.freeze({intervalMs,tick:async()=>{
@@ -595,8 +567,14 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
     if(signal.aborted)break;
     if(!await admitted())return finish("POST_SETTLEMENT_COMMISSIONING_HELD");
     out.processed++;
-    const readOnly=mode==="RECONCILE_ONLY"||e.mode==="RECONCILE_ONLY"||pending.has(id);
+    let readOnly=mode==="RECONCILE_ONLY"||e.mode==="RECONCILE_ONLY"||pending.has(id);
     try{
+     if(!readOnly&&claimSelectedBundle!==undefined){
+      const disposition=await claimSelectedBundle(e,signal);
+      if(disposition==="HOLD"){deferred.add(id);out.unverified++;outcome("POST_SETTLEMENT_AUTHORITY_HELD");continue}
+      need(["FRESH","RECONCILE_ONLY"].includes(disposition),"SETTLEMENT_ATTEMPT_DISPOSITION");
+      readOnly=disposition==="RECONCILE_ONLY";
+     }
      const receipt=readOnly?await reconcileCanonicalConditionalBundle({reader,policy,bundle:e.bundle,approvalSha256:e.approvalSha256}):await settleCanonicalConditionalBundle({writer,reader,policy,bundle:e.bundle,approvalSha256:e.approvalSha256,reviewedAtUtc:e.reviewedAtUtc,authorityExpiresAtUtc:e.authorityExpiresAtUtc,signal,liveAdmission:async scope=>await admitted()&&await liveAdmission(scope)===true&&!signal.aborted});
      need(receipt.independentlyReadBack===true&&receipt.packetId===id,"SETTLEMENT_READBACK");
      verified.set(id,key);pending.delete(id);deferred.delete(id);out.verified++;

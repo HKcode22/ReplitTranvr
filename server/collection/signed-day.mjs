@@ -7,7 +7,7 @@ import {translateSignedSourceChild} from "./signed-source.mjs";
 import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates,planProductionSourceWake,detachedPostReviewPreimage,inspectDetachedPostReviewForCustody} from "./production.mjs";
 import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "./pre-queue.mjs";
-import {researchDigest,loadPacketBPolicy,createRetainedT6ReferenceSweep,readRetainedCanonicalPreBatch} from "./packet.mjs";
+import {researchDigest,loadPacketBPolicy,readRetainedCanonicalPreBatch} from "./packet.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,bindConditionalReviewTiming,conditionalReviewFloorMs} from "./policy.mjs";
@@ -1148,13 +1148,19 @@ export function createProductionDetachedPostRouteReader(config){
  // Approved review and one-shot attempt marker are distinct paths with the
  // same signed expiry. The marker never contains raw/member identity bytes.
  const settlementKind="DETACHED_CONDITIONAL_SETTLEMENT",attemptKind="DETACHED_CONDITIONAL_ATTEMPT";
+ // The installed V0106 path guard requires exactly 64 hex digits. Reserve
+ // a domain-tagged 16-digit prefix and keep a 192-bit scoped digest suffix.
+ // This candidate has not been activated. No historical path is rewritten.
+ // Separate approval/attempt prefixes allow a live, indexed metadata scan,
+ // without reading unrelated signed wires or scanning all retained PRE.
+ const settlementPathPrefix=kind=>"data-collection/phase5/frozen/p7review_"+hash("HKcode22/ReplitTranvr:"+kind+":v1").slice(0,16);
  function compileDetachedSettlementArchive({trust,packetPolicy,associationTrust}){
   const t=structuredClone(trust);publicDayKey(t);
   const authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy}),p=authority.scope;
   need(p.manifestSha256===t.manifestSha256&&p.rightsSha256===t.rightsSha256&&p.reviewedCodeSha===t.reviewedCodeSha&&[t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_SETTLEMENT_ARCHIVE_TRUST");
   const logicalPath=(_t,kind,ref)=>{
    need([settlementKind,attemptKind].includes(kind)&&exact(ref,["reference","runDayIndex"])&&int(ref.runDayIndex,1,31)&&typeof ref.reference?.groupId==="string"&&/^[a-f0-9-]{36}$/.test(ref.reference.groupId)&&realReviewSha(ref.reference.packetSha256),"DETACHED_SETTLEMENT_REF");
-   return "data-collection/phase5/frozen/p7review_"+hash(JSON.stringify([kind,t.manifestSha256,ref.runDayIndex,ref.reference.groupId]))+".json";
+   return settlementPathPrefix(kind)+hash(JSON.stringify([kind,t.manifestSha256,ref.runDayIndex,ref.reference.groupId])).slice(0,48)+".json";
   };
   const authenticate=(_kind,ref,wire,now)=>authority.verifySettlement(ref,wire,now);
   return {t,logicalPath,authenticate,authority};
@@ -1163,56 +1169,89 @@ export function createProductionDetachedPostRouteReader(config){
   const compiled=compileDetachedSettlementArchive(config),publish=createStoredReviewPublisher(config,compiled,"DETACHED_SETTLEMENT_REVIEW");
   return ({reference,wire})=>publish({kind:settlementKind,permit:reference,wire});
  }
- // A fresh, independently read-back marker grants at most one write attempt.
- // A lost acknowledgement, prior marker, denied admission or restart can
- // only return readback-only. No marker is created in RECONCILE_ONLY mode.
+ function createDetachedSettlementReviewPage(pool,compiled,signal){
+  let cursor=null;
+  return async limit=>{
+   const {t}=compiled,c=await pool.connect();let rollback=false;
+   try{
+    await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
+    const now=await readerClock(c,t);await checkPreReviewTransport(c);
+    const sql=packetSql.replace("logical_path=$1 AND kind=$2","logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$4 AND rights_sha256=$5 AND reviewed_code_sha=$6 AND retention_not_after_utc>clock_timestamp() AND ($7::timestamptz IS NULL OR (retention_not_after_utc,logical_path)>($7::timestamptz,$8::text)) ORDER BY retention_not_after_utc,logical_path LIMIT $9");
+    const q=await c.query(sql,[settlementPathPrefix(settlementKind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??null,cursor?.path??null,limit]);
+    need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=limit&&new Set(q.rows.map(x=>x.logical_path)).size===q.rows.length,"DETACHED_SETTLEMENT_PAGE_COUNT");
+    const rows=[];
+    for(const v of q.rows){
+     try{
+      need(v.logical_path.startsWith(settlementPathPrefix(settlementKind)),"DETACHED_SETTLEMENT_PATH");
+      const wire=json(v.payload_bytes,100,65000);
+      need(exact(wire,["payloadBase64","signatureBase64"])&&typeof wire.payloadBase64==="string"&&wire.payloadBase64.length<=22000,"DETACHED_SETTLEMENT_WIRE");
+      // Unauthenticated parsing supplies only the locator. Authentication
+      // rechecks the signature, complete bytes and exact path before use.
+      const candidate=json(Buffer.from(wire.payloadBase64,"base64"),100,16000),ref={reference:candidate.reference,runDayIndex:candidate.runDayIndex};
+      need(compiled.logicalPath(t,settlementKind,ref)===v.logical_path,"DETACHED_SETTLEMENT_PATH_DRIFT");
+      rows.push({ref,...authenticateStoredReviewRow(v,compiled,settlementKind,ref,v.logical_path,now)});
+     }catch{/* Invalid/expired signed peer is local; no authority inferred. */}
+    }
+    const final=await readerClock(c,t);need(final>=now&&final-now<=120000,"DETACHED_SETTLEMENT_PAGE_CLOCK");
+    rollback=true;await c.query("ROLLBACK");
+    if(signal.aborted)return {rows:[],observedAtMs:final};
+    const last=q.rows.at(-1);cursor=last?{expiry:new Date(db(last.retention_not_after_utc)).toISOString(),path:last.logical_path}:null;
+    return {rows:rows.filter(v=>final<v.expiry),observedAtMs:final};
+   }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
+  };
+ }
+ // Discovery never consumes a write attempt. At the actual settlement
+ // boundary, a new acknowledged marker permits one write; an existing or
+ // unknown marker is readback-only. The same protected admission is checked
+ // again by the writer. No raw/source/paid actor is needed for settlement.
  export function createProductionDetachedSettlementSelector(config){
   const {pool,fragmentReader,fragmentReaderLogin,packetPolicy,assertCommissioned,signal,mode,writerPool,authorizeAttempt}=config;
   need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&pool!==fragmentReader&&["SETTLE","RECONCILE_ONLY"].includes(mode)&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&(mode==="SETTLE"?typeof writerPool?.connect==="function"&&writerPool!==pool&&writerPool!==fragmentReader&&typeof authorizeAttempt==="function":writerPool===undefined&&authorizeAttempt===undefined),"DETACHED_SETTLEMENT_SELECTOR_SCOPE");
-  const compiled=compileDetachedSettlementArchive(config),scan=createRetainedT6ReferenceSweep({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,assertCommissioned,signal});
+  const compiled=compileDetachedSettlementArchive(config),scan=createDetachedSettlementReviewPage(pool,compiled,signal);
   const claim=mode==="SETTLE"?createStoredReviewPublisher({writerPool,readerPool:pool,assertCommissioned,signal},compiled,"DETACHED_SETTLEMENT_ATTEMPT"):null;
-  let running=false;
-  return async({limit,excludePacketIds=[],signal:callerSignal})=>{
-   need(!running&&int(limit,1,96)&&Array.isArray(excludePacketIds)&&typeof callerSignal?.aborted==="boolean","DETACHED_SETTLEMENT_SELECTOR_INPUT");running=true;
-   const admitted=async()=>!signal.aborted&&!callerSignal.aborted&&await assertCommissioned()===true&&!signal.aborted&&!callerSignal.aborted;
+  let running=false,claiming=false;
+  const selected=new Map();
+  const admitted=async callerSignal=>!signal.aborted&&!callerSignal.aborted&&await assertCommissioned()===true&&!signal.aborted&&!callerSignal.aborted;
+  const select=async({limit,excludePacketIds=[],signal:callerSignal})=>{
+   need(!running&&!claiming&&int(limit,1,96)&&Array.isArray(excludePacketIds)&&typeof callerSignal?.aborted==="boolean","DETACHED_SETTLEMENT_SELECTOR_INPUT");running=true;selected.clear();
    try{
-    if(!await admitted())return [];
-    const page=await scan(limit);if(!page.references.length||!await admitted())return [];
-    const excluded=new Set(excludePacketIds),selected=new Map(),conflicts=new Set();
-    for(const ref of page.references){
-     if(excluded.has(ref.reference.groupId))continue;
-     const path=compiled.logicalPath(compiled.t,settlementKind,ref);
-     if(conflicts.has(path))continue;
-     if(selected.has(path)){selected.delete(path);conflicts.add(path);continue}
-     selected.set(path,ref);
-    }
-    if(!selected.size)return [];
-    const rows=await readStoredReviewBatch(pool,compiled,settlementKind,selected,signal,utc(page.observedAtUtc));
-    if(!rows.length||!await admitted())return [];
+    if(!await admitted(callerSignal))return [];
+    const page=await scan(limit),excluded=new Set(excludePacketIds),rows=page.rows.filter(v=>!excluded.has(v.ref.reference.groupId));
+    if(!rows.length||!await admitted(callerSignal))return [];
     const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
-    if(!batch.privateFragments?.length||!await admitted())return [];
-    const fragments=new Map(batch.privateFragments.map(f=>[f.packet.rows[0].releaseRowId,f])),out=[];
-    const now=utc(batch.observedAtUtc);
+    if(!batch.privateFragments?.length||!await admitted(callerSignal))return [];
+    const fragments=new Map(batch.privateFragments.map(f=>[f.packet.rows[0].releaseRowId,f])),out=[],conflicts=new Set();
+    const now=utc(batch.observedAtUtc);need(now>=page.observedAtMs,"DETACHED_SETTLEMENT_CLOCK_REGRESSION");
     for(const row of rows){
-     if(!await admitted())break;
-     let checked;
+     if(!await admitted(callerSignal))break;
      try{
       const fragment=fragments.get(row.ref.reference.rowId);if(!fragment)continue;
-      checked=compiled.authority.assemble(row.ref,row.wire,fragment,now);
-     }catch{continue}
-     // Approval and exact retained bytes were independently authenticated.
-     // Actual one-shot write authority additionally requires the existing
-     // protected live admission and a newly acknowledged immutable marker.
-     let fresh=false;
-     if(mode==="SETTLE"){
-      const admission={packetId:checked.bundle.packet.packetId,bundleSha256:researchDigest(checked.bundle),approvalSha256:checked.approvalSha256,reviewedAtUtc:checked.reviewedAtUtc,authorityExpiresAtUtc:checked.authorityExpiresAtUtc,researchExpiryUtc:packetPolicy.contract.researchExpiryUtc};
-      if(await authorizeAttempt(Object.freeze(admission))!==true||!await admitted())continue;
-      try{const marker=await claim({kind:attemptKind,permit:row.ref,wire:row.wire});fresh=marker.status==="DETACHED_SETTLEMENT_ATTEMPT_COMMITTED_VERIFIED"&&marker.insertAttempted===true&&marker.commitAcknowledged===true&&marker.verified===true}catch{/* Unknown marker: no write. */}
-     }
-     if(!await admitted())break;
-     out.push(fresh?{mode:"SETTLE",...checked}:{mode:"RECONCILE_ONLY",bundle:checked.bundle,approvalSha256:checked.approvalSha256});
+      const checked=compiled.authority.assemble(row.ref,row.wire,fragment,now),id=checked.bundle.packet.packetId;
+      if(conflicts.has(id))continue;
+      if(selected.has(id)){selected.delete(id);conflicts.add(id);continue}
+      selected.set(id,{row,checked});
+     }catch{/* Independent invalid or expired fragment is not a label. */}
     }
+    for(const {checked} of selected.values())out.push(mode==="SETTLE"?{mode:"SETTLE",...checked}:{mode:"RECONCILE_ONLY",bundle:checked.bundle,approvalSha256:checked.approvalSha256});
     return out;
    }finally{running=false}
   };
+  if(mode==="SETTLE")Object.defineProperty(select,"claimOnce",{value:async(entry,callerSignal)=>{
+   need(!running&&!claiming&&typeof callerSignal?.aborted==="boolean","DETACHED_SETTLEMENT_ATTEMPT_SCOPE");claiming=true;
+   try{
+    const id=entry?.bundle?.packet?.packetId,chosen=selected.get(id);
+    need(chosen&&entry.mode==="SETTLE"&&researchDigest(entry)===researchDigest({mode:"SETTLE",...chosen.checked}),"DETACHED_SETTLEMENT_UNSELECTED_ATTEMPT");
+    const {row,checked}=chosen;
+    if(!await admitted(callerSignal))return "HOLD";
+    const admission={packetId:id,bundleSha256:researchDigest(checked.bundle),approvalSha256:checked.approvalSha256,reviewedAtUtc:checked.reviewedAtUtc,authorityExpiresAtUtc:checked.authorityExpiresAtUtc,researchExpiryUtc:packetPolicy.contract.researchExpiryUtc};
+    if(await authorizeAttempt(Object.freeze(admission))!==true||!await admitted(callerSignal))return "HOLD";
+    selected.delete(id);
+    try{
+     const marker=await claim({kind:attemptKind,permit:row.ref,wire:row.wire});
+     return marker.status==="DETACHED_SETTLEMENT_ATTEMPT_COMMITTED_VERIFIED"&&marker.insertAttempted===true&&marker.commitAcknowledged===true&&marker.verified===true&&await admitted(callerSignal)?"FRESH":"RECONCILE_ONLY";
+    }catch{return "RECONCILE_ONLY"}
+   }finally{claiming=false}
+  }});
+  return select;
  }

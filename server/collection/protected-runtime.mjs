@@ -244,7 +244,8 @@ export function bindProtectedCollectorInputs(ports,inputs){
    const config={...x.settlementArchive,packetPolicy:x.policy,pool:ports.get("DAY_READER"),fragmentReader:ports.get("FRAGMENT_READER"),fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),assertCommissioned,mode:x.mode,...(writing?{writerPool:ports.get("REVIEW_PUBLISHER"),authorizeAttempt:liveAdmission}:{})};
    let selector,sessionSignal;
    const readReviewedBundles=args=>{if(!selector){sessionSignal=args.signal;selector=createProductionDetachedSettlementSelector({...config,signal:sessionSignal})}need(args.signal===sessionSignal,"DETACHED_SETTLEMENT_SESSION");return selector(args)};
-   return {mode:x.mode,policy:x.policy,readReviewedBundles,intervalMs:x.intervalMs,limit:x.limit,reader:ports.get("BUNDLE_READER"),assertCommissioned,...(writing?{writer:ports.get("BUNDLE_WRITER"),liveAdmission}:{})};
+   const claimSelectedBundle=(entry,signal)=>{need(selector&&signal===sessionSignal,"DETACHED_SETTLEMENT_SESSION");return selector.claimOnce(entry,signal)};
+   return {mode:x.mode,policy:x.policy,readReviewedBundles,intervalMs:x.intervalMs,limit:x.limit,reader:ports.get("BUNDLE_READER"),assertCommissioned,...(writing?{writer:ports.get("BUNDLE_WRITER"),liveAdmission,claimSelectedBundle}:{})};
   }
   const names=x.mode==="SETTLE"?bundleRoleAliases.SETTLE:bundleRoleAliases.RECONCILE_ONLY;
   need(["SETTLE","RECONCILE_ONLY"].includes(x.mode)&&only(x,x.mode==="SETTLE"?["mode","policy","readReviewedBundles","assertCommissioned","liveAdmission","intervalMs","limit"]:["mode","policy","readReviewedBundles","assertCommissioned","intervalMs","limit"])&&typeof x.readReviewedBundles==="function","SETTLEMENT_RECEIVER_CONFIG");

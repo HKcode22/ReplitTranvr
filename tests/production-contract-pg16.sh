@@ -32,5 +32,7 @@ test "$(git hash-object "$p7/p7_pre_fragment_storage_candidate_NOT_FOR_INSTALL.s
 "${D[@]}" -d neondb -f "$p7/p7_derived_release_storage_candidate_NOT_FOR_INSTALL.sql" >/dev/null
 "${D[@]}" -d neondb -f "$p7/p7_pre_fragment_storage_candidate_NOT_FOR_INSTALL.sql" >/dev/null
 "${D[@]}" -d neondb -f .uv022-contracts/migrations/staged/V0116__phase7_conditional_schedule_settlement_v39.sql >/dev/null
+# Same existing exact restricted storage actors shared by both LOCAL tests.
+"${D[@]}" -d neondb -c "CREATE ROLE phase7_bundle_writer_prod20261120 LOGIN PASSWORD 'uv022_bundle_fixture_only' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; CREATE ROLE phase7_bundle_reader_prod20261120 LOGIN PASSWORD 'uv022_bundle_fixture_only' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; GRANT USAGE ON SCHEMA phase7_private TO phase7_bundle_writer_prod20261120,phase7_bundle_reader_prod20261120; GRANT INSERT ON phase7_private.derived_release_bundle_v39 TO phase7_bundle_writer_prod20261120; GRANT SELECT ON phase7_private.derived_release_bundle_v39 TO phase7_bundle_reader_prod20261120" >/dev/null
 node tests/production-contract-pg16.mjs
 node tests/packet-storage-pg16.mjs

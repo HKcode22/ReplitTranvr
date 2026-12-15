@@ -15,9 +15,8 @@ try{
  // Existing distinct actor contract, installed only in this guarded
  // disposable fixture. No live grants or role provisioning.
  const makePool=async(role,privilege)=>{
-  await db.query("CREATE ROLE "+role+" LOGIN PASSWORD 'uv022_bundle_fixture_only' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS");
-  await db.query("GRANT USAGE ON SCHEMA phase7_private TO "+role);
-  await db.query("GRANT "+privilege+" ON phase7_private.derived_release_bundle_v39 TO "+role);
+  // Created once in the guarded local production-contract-pg16.sh.
+  const check=(await db.query("SELECT has_table_privilege($1,'phase7_private.derived_release_bundle_v39',$2) AS granted",[role,privilege])).rows[0];assert.equal(check.granted,true);
   const pool=new pg.Pool({host:"127.0.0.1",port:5432,database:"neondb",user:role,password:"uv022_bundle_fixture_only",ssl:false,max:1});pools.push(pool);return pool;
  };
  const writer=await makePool("phase7_bundle_writer_prod20261120","INSERT"),reader=await makePool("phase7_bundle_reader_prod20261120","SELECT");
