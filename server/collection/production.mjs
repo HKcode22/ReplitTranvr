@@ -282,7 +282,9 @@ const memberColumns={
  source_airport_icao:"text",window_start_utc:"timestamptz",window_end_utc:"timestamptz",cutoff_utc:"timestamptz",source_type:"text",raw_payload_sha256:"text",population_query_id:"uuid",query_direction:"text",
  from_local:"text",to_local:"text",airport_iana_timezone:"text",fids_retrieval_utc:"timestamptz",available_at:"timestamptz",response_hash:"text",provider_api_version:"text",fids_protocol_version:"text",openapi_sha256:"text"};
 const memberKeys=Object.keys(memberColumns);
-const memberInsert="INSERT INTO clean.flight_population("+memberKeys.join(",")+") SELECT "+memberKeys.join(",")+" FROM jsonb_to_recordset($1::jsonb) AS m("+memberKeys.map(k=>k+" "+memberColumns[k]).join(",")+")";
+// PostgreSQL retains sub-millisecond precision; pg's JS Date round-trip
+// truncates it. Use the actual persisted parent clock directly in SQL.
+const memberInsert="INSERT INTO clean.flight_population("+memberKeys.join(",")+") SELECT "+memberKeys.map(k=>k==="available_at"?"q.available_at":"m."+k).join(",")+" FROM jsonb_to_recordset($1::jsonb) AS m("+memberKeys.map(k=>k+" "+memberColumns[k]).join(",")+") JOIN clean.fids_query_response q ON q.population_query_id=m.population_query_id";
 async function sourceStorageReady(pool,p){
  return transaction(pool,p,true,async c=>{
   const v=one(await c.query("SELECT NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='clean.flight_population'::regclass AND conname='flight_population_key') AS modern, EXISTS(SELECT 1 FROM pg_index i JOIN pg_class x ON x.oid=i.indexrelid WHERE i.indrelid='clean.flight_population'::regclass AND x.relname='flight_population_observation_key' AND i.indisunique AND i.indisvalid AND i.indpred IS NULL AND pg_get_indexdef(i.indexrelid) LIKE '%(population_query_id, analytic_identity_id, population_role)') AS exact_index, bool_and(has_table_privilege(current_user,n,'INSERT') AND has_table_privilege(current_user,n,'SELECT')) AS custody FROM unnest(ARRAY['clean.fids_query_response','clean.flight_population','clean.phase5_fids_original_binding_v39']) n"));
@@ -313,12 +315,12 @@ export async function readProductionSourceOriginal({binding:p,pool,expected=null
   // hash authenticates the JSONB round trip, not a provider signature.
   const rebuilt=compileFidsSource(body,p,a.id,dbMs(a.fids_retrieval_utc));
   if(rebuilt.envelope.canonicalEnvelopeSha256!==env.canonicalEnvelopeSha256||rebuilt.responseHash!==a.response_hash||rebuilt.rows.length!==a.normalized_members_count)fail("SOURCE_NORMALIZATION_READBACK");
-  const rows=await c.query("SELECT "+Object.keys(memberColumns).slice(0,16).join(",")+",response_hash,source_airport_icao,source_type,provider_content_expired_at_utc,available_at FROM clean.flight_population WHERE population_query_id=$1",[a.id]);
+  const rows=await c.query("SELECT "+Object.keys(memberColumns).slice(0,16).join(",")+",response_hash,source_airport_icao,source_type,provider_content_expired_at_utc,available_at,available_at=(SELECT q.available_at FROM clean.fids_query_response q WHERE q.population_query_id=$1) AS exact_parent_clock FROM clean.flight_population WHERE population_query_id=$1",[a.id]);
   const byId=new Map(rebuilt.rows.map(x=>[x.population_role+"|"+x.analytic_identity_id,x]));
   if(rows.rowCount!==a.normalized_members_count||byId.size!==rows.rowCount)fail("SOURCE_MEMBER_COUNT_READBACK");
   for(const r of rows.rows){
    const k=r.population_role+"|"+r.analytic_identity_id,x=byId.get(k);
-   if(!x||r.response_hash!==a.response_hash||r.source_airport_icao!==p.airportIcao||r.source_type!=="fids"||r.provider_content_expired_at_utc!==null||dbMs(r.available_at)!==dbMs(a.available_at))fail("SOURCE_MEMBER_READBACK");
+   if(!x||r.response_hash!==a.response_hash||r.source_airport_icao!==p.airportIcao||r.source_type!=="fids"||r.provider_content_expired_at_utc!==null||r.exact_parent_clock!==true||dbMs(r.available_at)!==dbMs(a.available_at))fail("SOURCE_MEMBER_READBACK");
    for(const key of Object.keys(x)){const actual=r[key] instanceof Date?r[key].toISOString():r[key];if(actual!==x[key])fail("SOURCE_MEMBER_VALUE_READBACK");}
    byId.delete(k);
   }

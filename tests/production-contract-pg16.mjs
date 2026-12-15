@@ -109,6 +109,7 @@ try{
  assert.equal(proof.originalSha256,hash(body));assert.equal(proof.memberCount,5);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_original_binding_v39"),1);
  assert.equal(await n("SELECT count(*) FROM clean.population_research_membership"),5);
+ assert.equal(await n("SELECT count(*) FROM clean.flight_population m JOIN clean.fids_query_response q USING(population_query_id) WHERE m.available_at=q.available_at"),5);
  assert.equal(await n("SELECT has_table_privilege($1,'clean.population_research_membership','INSERT')::int",[roleSource]),0);
  assert.equal(await n("SELECT count(*) FROM clean.flight_population WHERE canonical_flight_instance_id LIKE 'leg:p5v1:%'"),1);
  assert.equal(await n("SELECT count(*) FROM clean.flight_population WHERE canonical_flight_instance_id LIKE 'leg:g5a:%'"),1);
