@@ -49,7 +49,7 @@ const native=(id,extra={})=>({id,number:"SQ 0078",codeshareStatus:"IsOperator",a
 const member=(id,extra={})=>({memberKey:"m-"+id,providerRecordKey:id,identityReviewed:true,rightsReviewed:true,cutoffMs:400,originIcao:"WSSS",destinationIcao:"YSSY",flightNumber:"SQ78",originalSelectedDepartureMs:selected,...extra});
 function draft(rows,members,change={},frameExtra={}){
  const f=frame(frameExtra).f,body=Buffer.from(JSON.stringify({departures:rows}));
- const receipt={requestSha256:f.sha256,bodySha256:hash(body),opportunityId:f.opportunityId,manifestSha256:f.manifestSha256,availableMs:300,expiryMs:500,...change};
+ const receipt={requestSha256:f.sha256,bodySha256:hash(body),opportunityId:f.opportunityId,manifestSha256:f.manifestSha256,availableMs:300,observedMs:310,expiryMs:500,...change};
  return draftFidsMembers(body,f,receipt,members);
 }
 test("F026/F027: exact positive native member binds temporary FIDS fields, no physical label or Packet B release",()=>{
@@ -66,6 +66,7 @@ test("F026/F027/S019: ambiguous, codeshared, late, id-less and retimed peers can
 });
 test("F026/F048: wrong original hash, missing requested array, invalid optional date and row limit",()=>{
  assert.throws(()=>draft([native("a")],[member("a")],{bodySha256:"0".repeat(64)}),/UNVERIFIED/);
+ assert.throws(()=>draft([native("a")],[member("a")],{observedMs:500}),/UNVERIFIED/);
  assert.throws(()=>draft([native("a")],[member("a")],{}, {direction:"Both"}),/INVALID_FIDS_POPULATION/);
  assert.throws(()=>draft([native("a"),native("b")],[member("a")],{}, {maxRows:1}),/INVALID_FIDS_POPULATION/);
  const [x]=draft([native("a",{arrival:{airport:{icao:"YSSY"},scheduledTime:{utc:"2026-02-30T09:20Z"}}})],[member("a")]);

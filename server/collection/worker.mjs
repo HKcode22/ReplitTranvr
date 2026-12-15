@@ -2,6 +2,7 @@
 // production connection. The restricted adapter owns atomic due-only selection.
 // Operational bounds are explicit configuration; no hidden fallback.
 import {setTimeout as sleep} from "node:timers/promises";
+import {collectOriginalOnce} from "./source.mjs";
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
 const scope=(x,lane)=>x?.lane===lane;
@@ -50,4 +51,34 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
 
 export function runRetentionWorker({port,lane,intervalMs,limit,maxBatches,signal,report}){
  return runLaneLoop({tick:()=>retentionTick(port,lane,{limit,maxBatches}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
+}
+
+// Shared bounded SOURCE/POST dispatch lane. The database orders and excludes
+// already reserved originals, and each fresh reservation remains authoritative.
+// Parallelism is explicit and must match the reviewed provider pacing policy.
+// Unknown reservation acknowledgement stops this paid lane; other retention
+// and scientific loops continue. Restart requires durable reconciliation.
+export async function collectionTick(port,{limit,parallelism,signal}){
+ if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_COLLECTION_CONFIG");
+ let rows;
+ try{rows=await port.readDueOriginals(limit)}catch{return {status:"DUE_SELECTION_UNAVAILABLE",selected:0,processed:0,outcomes:{}}}
+ if(!Array.isArray(rows)||rows.length>limit||rows.some(x=>!x||typeof x.opportunityId!=="string"||!x.opportunityId)||new Set(rows.map(x=>x.opportunityId)).size!==rows.length)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
+ const outcomes={};let processed=0,uncertain=false;
+ for(let i=0;i<rows.length&&!signal.aborted&&!uncertain;i+=parallelism){
+  const group=rows.slice(i,i+parallelism);
+  const done=await Promise.all(group.map(async row=>{
+   if(signal.aborted)return null;
+   try{return await collectOriginalOnce(row.opportunityId,await port.forOpportunity(row))}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY"}}
+  }));
+  for(const result of done){
+   if(!result)continue;
+   processed++;const key=result.status;
+   if(typeof key!=="string")uncertain=true;
+   else{outcomes[key]=(outcomes[key]??0)+1;if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;}
+  }
+ }
+ return {status:uncertain?"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes};
+}
+export function runCollectionWorker({port,intervalMs,limit,parallelism,signal,report}){
+ return runLaneLoop({tick:()=>collectionTick(port,{limit,parallelism,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
 }

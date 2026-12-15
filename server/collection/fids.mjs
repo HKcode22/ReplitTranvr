@@ -110,7 +110,7 @@ function canonicalNumber(x){
 // Invalid/ambiguous peers have their own dispositions. No fallback to a
 // flight number or another source, and no copied source values in Packet B.
 export function draftFidsMembers(body,frame,receipt,members){
- if(!frames.has(frame)||!Buffer.isBuffer(body)||!body.length||body.length>frame.maxBodyBytes||!object(receipt)||receipt.requestSha256!==frame.sha256||receipt.bodySha256!==hash(body)||receipt.opportunityId!==frame.opportunityId||receipt.manifestSha256!==frame.manifestSha256||!clock(receipt.availableMs)||!clock(receipt.expiryMs)||receipt.availableMs>=receipt.expiryMs||!Array.isArray(members))throw Error("UNVERIFIED_FIDS_ORIGINAL");
+ if(!frames.has(frame)||!Buffer.isBuffer(body)||!body.length||body.length>frame.maxBodyBytes||!object(receipt)||receipt.requestSha256!==frame.sha256||receipt.bodySha256!==hash(body)||receipt.opportunityId!==frame.opportunityId||receipt.manifestSha256!==frame.manifestSha256||!clock(receipt.availableMs)||!clock(receipt.expiryMs)||!clock(receipt.observedMs)||receipt.availableMs>receipt.observedMs||receipt.observedMs>=receipt.expiryMs||!Array.isArray(members))throw Error("UNVERIFIED_FIDS_ORIGINAL");
  if(frame.direction==="Arrival")throw Error("DEPARTURE_COMPILER_SCOPE_REQUIRED");
  let raw;try{raw=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{throw Error("INVALID_FIDS_ENTITY")}
  if(!object(raw)||!Array.isArray(raw.departures)||(frame.direction==="Both"&&!Array.isArray(raw.arrivals))||raw.departures.length>frame.maxRows||(Array.isArray(raw.arrivals)&&raw.arrivals.length>frame.maxRows))throw Error("INVALID_FIDS_POPULATION");
@@ -119,7 +119,7 @@ export function draftFidsMembers(body,frame,receipt,members){
  for(const m of members){if(typeof m?.providerRecordKey==="string"&&m.providerRecordKey)nativeClaims.set(m.providerRecordKey,(nativeClaims.get(m.providerRecordKey)??0)+1);if(typeof m?.memberKey==="string")memberClaims.set(m.memberKey,(memberClaims.get(m.memberKey)??0)+1);}
  return members.map(m=>{
   const hold=reason=>({memberKey:typeof m?.memberKey==="string"?m.memberKey:null,status:reason});
-  if(!object(m)||typeof m.memberKey!=="string"||!m.memberKey||memberClaims.get(m.memberKey)!==1||m.identityReviewed!==true||m.rightsReviewed!==true||!clock(m.cutoffMs)||receipt.availableMs>=m.cutoffMs||m.originIcao!==frame.airportIcao||!airport.test(m.destinationIcao??"")||!clock(m.originalSelectedDepartureMs))return hold("HOLD_MEMBER_SCOPE_OR_AS_OF");
+  if(!object(m)||typeof m.memberKey!=="string"||!m.memberKey||memberClaims.get(m.memberKey)!==1||m.identityReviewed!==true||m.rightsReviewed!==true||!clock(m.cutoffMs)||receipt.observedMs>=m.cutoffMs||m.originIcao!==frame.airportIcao||!airport.test(m.destinationIcao??"")||!clock(m.originalSelectedDepartureMs))return hold("HOLD_MEMBER_SCOPE_OR_AS_OF");
   if(typeof m.providerRecordKey!=="string"||!m.providerRecordKey)return hold("CONDITIONAL_IDENTITY_REVIEW_REQUIRED");
   const rows=index.get(m.providerRecordKey)??[];
   if(rows.length!==1||nativeClaims.get(m.providerRecordKey)!==1)return hold("HOLD_NATIVE_ID_AMBIGUOUS");

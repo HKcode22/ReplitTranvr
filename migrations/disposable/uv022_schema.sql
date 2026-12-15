@@ -24,6 +24,7 @@ CREATE TABLE uv022_test.opportunity (
  retention_eligible_seconds integer NOT NULL CHECK(retention_eligible_seconds>=0),
  retention_max_seconds integer NOT NULL CHECK(retention_max_seconds>retention_eligible_seconds),
  route_kind text NOT NULL DEFAULT 'SOURCE' CHECK(route_kind IN ('SOURCE','POST')),
+ request_sha256 text CHECK(request_sha256~'^[a-f0-9]{64}$'),
  PRIMARY KEY (study_id,id),
  CHECK (starts_at < ends_at)
 );
@@ -33,6 +34,7 @@ CREATE TABLE uv022_test.reservation (
  units integer NOT NULL CHECK (units > 0),
  reserved_at timestamptz NOT NULL,
  dispatched_at timestamptz,
+ request_sha256 text CHECK(request_sha256~'^[a-f0-9]{64}$'),
  PRIMARY KEY (study_id,opportunity_id),
  FOREIGN KEY (study_id,opportunity_id) REFERENCES uv022_test.opportunity(study_id,id)
 );
@@ -61,7 +63,7 @@ CREATE TABLE uv022_test.retirement_receipt (
 -- The study row provides one atomic reservation/retirement fence for this
 -- prototype. Every production inventory mutation must use a compatible fence.
 -- A prepared fixture is not real authenticated signed study authorization.
-CREATE FUNCTION uv022_test.reserve_source(p_study text,p_id text) RETURNS text
+CREATE FUNCTION uv022_test.reserve_source(p_study text,p_id text,p_request_sha256 text DEFAULT NULL) RETURNS text
 LANGUAGE plpgsql AS $$
 DECLARE s uv022_test.study%ROWTYPE; q uv022_test.opportunity%ROWTYPE; at_clock timestamptz;
 BEGIN
@@ -69,12 +71,13 @@ BEGIN
  SELECT * INTO STRICT q FROM uv022_test.opportunity WHERE study_id=p_study AND id=p_id;
  at_clock:=clock_timestamp();
  IF s.paid_stop OR NOT q.fixture_scope_verified OR NOT q.fixture_rights_reviewed THEN RETURN 'HOLD_SCOPE_OR_STOP'; END IF;
+ IF q.request_sha256 IS DISTINCT FROM p_request_sha256 THEN RETURN 'HOLD_SCOPE_OR_STOP'; END IF;
  IF EXISTS (SELECT 1 FROM uv022_test.temporary_original WHERE study_id=p_study AND hard_deadline_at<=at_clock) THEN RETURN 'HOLD_OVERDUE_RETENTION'; END IF;
  IF EXISTS (SELECT 1 FROM uv022_test.reservation WHERE study_id=p_study AND opportunity_id=p_id) THEN RETURN 'HOLD_NO_REPLAY'; END IF;
  IF at_clock<q.starts_at OR at_clock>=q.ends_at THEN RETURN 'OUTSIDE_ORIGINAL_WINDOW'; END IF;
  IF q.route_kind='POST' AND NOT uv022_test.live_post_scope(p_study,p_id,at_clock) THEN RETURN 'HOLD_POST_SCOPE'; END IF;
  IF s.remaining_units-q.units<s.protected_floor THEN RETURN 'HOLD_BUDGET'; END IF;
- INSERT INTO uv022_test.reservation(study_id,opportunity_id,units,reserved_at) VALUES (p_study,p_id,q.units,at_clock);
+ INSERT INTO uv022_test.reservation(study_id,opportunity_id,units,reserved_at,request_sha256) VALUES (p_study,p_id,q.units,at_clock,q.request_sha256);
  UPDATE uv022_test.study SET remaining_units=remaining_units-q.units WHERE id=p_study;
  RETURN 'RESERVED_TEST_ONLY';
 END $$;
@@ -108,7 +111,7 @@ BEGIN
 END $$;
 
 -- Fresh final dispatch fence. A reservation is not an HTTP request.
-CREATE FUNCTION uv022_test.claim_dispatch(p_study text,p_id text) RETURNS text
+CREATE FUNCTION uv022_test.claim_dispatch(p_study text,p_id text,p_request_sha256 text DEFAULT NULL) RETURNS text
 LANGUAGE plpgsql AS $$
 DECLARE s uv022_test.study%ROWTYPE; q uv022_test.opportunity%ROWTYPE; a uv022_test.reservation%ROWTYPE; at_clock timestamptz;
 BEGIN
@@ -118,6 +121,8 @@ BEGIN
  IF NOT FOUND THEN RETURN 'NO_COMMITTED_RESERVATION'; END IF;
  at_clock:=clock_timestamp();
  IF s.paid_stop OR NOT q.fixture_scope_verified OR NOT q.fixture_rights_reviewed THEN RETURN 'HOLD_SCOPE_OR_STOP'; END IF;
+ IF q.request_sha256 IS DISTINCT FROM p_request_sha256 THEN RETURN 'HOLD_SCOPE_OR_STOP'; END IF;
+ IF a.request_sha256 IS DISTINCT FROM q.request_sha256 THEN RETURN 'HOLD_SCOPE_OR_STOP'; END IF;
  IF a.dispatched_at IS NOT NULL THEN RETURN 'HOLD_NO_REPLAY'; END IF;
  IF EXISTS (SELECT 1 FROM uv022_test.temporary_original WHERE study_id=p_study AND hard_deadline_at<=at_clock) THEN RETURN 'HOLD_OVERDUE_RETENTION'; END IF;
  IF at_clock<q.starts_at OR at_clock>=q.ends_at THEN RETURN 'OUTSIDE_ORIGINAL_WINDOW'; END IF;
@@ -183,6 +188,7 @@ BEGIN
  IF EXISTS(SELECT 1 FROM uv022_test.source_outcome WHERE study_id=p_study AND opportunity_id=p_opportunity) THEN RETURN 'HOLD_NO_REPLAY'; END IF;
  SELECT * INTO STRICT q FROM uv022_test.opportunity WHERE study_id=p_study AND id=p_opportunity;
  at_clock:=clock_timestamp();
+ IF a.request_sha256 IS DISTINCT FROM q.request_sha256 THEN RETURN 'HOLD_SCOPE_OR_STOP'; END IF;
  hard_at:=a.dispatched_at+make_interval(secs=>q.retention_max_seconds);
  IF NOT q.fixture_rights_reviewed OR NOT q.fixture_scope_verified OR at_clock>=hard_at THEN RETURN 'HOLD_SOURCE_CUSTODY'; END IF;
  IF p_body IS NULL OR octet_length(p_body)=0 OR p_members IS NULL OR p_members<0 OR p_eligible IS NULL OR p_original IS NULL OR p_original='' THEN RAISE EXCEPTION 'INVALID_FIXTURE_MEMBERS'; END IF;
@@ -198,11 +204,11 @@ BEGIN
  RETURN 'BOUND_AND_ENQUEUED_TEST_ONLY';
 END $$;
 CREATE FUNCTION uv022_test.read_source_evidence(p_study text,p_id text)
-RETURNS TABLE(original_id text,body_sha256 text,member_count integer,eligible_count integer,enqueued_count integer)
+RETURNS TABLE(original_id text,body_sha256 text,member_count integer,eligible_count integer,enqueued_count integer,request_sha256 text)
 LANGUAGE sql STABLE AS $$
  SELECT b.original_id,encode(sha256(b.body),'hex'),b.member_count,b.eligible_count,
-   (SELECT count(*)::int FROM uv022_test.pre_candidate c WHERE c.study_id=b.study_id AND c.opportunity_id=b.opportunity_id)
- FROM uv022_test.source_binding b WHERE b.study_id=p_study AND b.opportunity_id=p_id
+   (SELECT count(*)::int FROM uv022_test.pre_candidate c WHERE c.study_id=b.study_id AND c.opportunity_id=b.opportunity_id),a.request_sha256
+ FROM uv022_test.source_binding b JOIN uv022_test.reservation a USING(study_id,opportunity_id) WHERE b.study_id=p_study AND b.opportunity_id=p_id
 $$;
 CREATE FUNCTION uv022_test.read_source_outcome(p_study text,p_id text) RETURNS integer LANGUAGE sql STABLE AS $$
  SELECT http_status FROM uv022_test.source_outcome WHERE study_id=p_study AND opportunity_id=p_id
@@ -514,6 +520,32 @@ BEGIN
 END $$;
 CREATE TRIGGER discard_pending_post_source AFTER DELETE ON uv022_test.source_binding FOR EACH ROW EXECUTE FUNCTION uv022_test.discard_pending_post_source();
 
+
+-- One fresh due-opportunity selector, shared by SOURCE/POST. This is an
+-- advisory read, not dispatch authorization; every reservation rechecks the
+-- same authoritative fences. The study clock and original ends determine
+-- order. A held/expired peer is not repeatedly selected ahead of valid work.
+CREATE FUNCTION uv022_test.read_due_originals(p_study text,p_limit integer)
+RETURNS TABLE(opportunity_id text,request_sha256 text,route_kind text)
+LANGUAGE sql STABLE AS $$
+ SELECT q.id,q.request_sha256,q.route_kind
+ FROM uv022_test.opportunity q JOIN uv022_test.study s ON s.id=q.study_id
+ WHERE q.study_id=p_study AND p_limit>0 AND NOT s.paid_stop AND q.fixture_scope_verified AND q.fixture_rights_reviewed
+ AND q.starts_at<=statement_timestamp() AND statement_timestamp()<q.ends_at
+ AND s.remaining_units-q.units>=s.protected_floor
+ AND NOT EXISTS(SELECT 1 FROM uv022_test.reservation a WHERE a.study_id=q.study_id AND a.opportunity_id=q.id)
+ AND NOT EXISTS(SELECT 1 FROM uv022_test.temporary_original t WHERE t.study_id=q.study_id AND t.hard_deadline_at<=statement_timestamp())
+ AND (q.route_kind='SOURCE' OR uv022_test.live_post_scope(q.study_id,q.id,statement_timestamp()))
+ ORDER BY q.ends_at,q.starts_at,q.id LIMIT greatest(p_limit,0)
+$$;
+-- Read the already committed dispatch time and pin. No new claim is made.
+CREATE FUNCTION uv022_test.read_dispatch_evidence(p_study text,p_id text,p_request_sha256 text)
+RETURNS TABLE(request_sha256 text,database_now_ms bigint) LANGUAGE sql STABLE AS $$
+ SELECT a.request_sha256,floor(extract(epoch FROM a.dispatched_at)*1000)::bigint
+ FROM uv022_test.reservation a WHERE a.study_id=p_study AND a.opportunity_id=p_id
+ AND a.request_sha256 IS NOT DISTINCT FROM p_request_sha256 AND a.dispatched_at IS NOT NULL
+$$;
+
 -- Disposable role architecture. Real production login creation, scoped study
 -- binding, signed rights/identity and secret provisioning remain separate.
 CREATE ROLE uv022_fixture_owner NOLOGIN;
@@ -543,7 +575,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA uv022_test FROM PUBLIC;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA uv022_test FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA uv022_test FROM PUBLIC;
 GRANT USAGE ON SCHEMA uv022_test TO uv022_fixture_source,uv022_fixture_retention,uv022_fixture_reader,uv022_fixture_review,uv022_fixture_preserve;
-GRANT EXECUTE ON FUNCTION uv022_test.reserve_source(text,text),uv022_test.claim_dispatch(text,text),uv022_test.bind_and_enqueue(text,text,text,bytea,integer,text[]),uv022_test.record_source_outcome(text,text,integer) TO uv022_fixture_source;
+GRANT EXECUTE ON FUNCTION uv022_test.reserve_source(text,text,text),uv022_test.claim_dispatch(text,text,text),uv022_test.read_due_originals(text,integer),uv022_test.read_dispatch_evidence(text,text,text),uv022_test.bind_and_enqueue(text,text,text,bytea,integer,text[]),uv022_test.record_source_outcome(text,text,integer) TO uv022_fixture_source;
 GRANT EXECUTE ON FUNCTION uv022_test.retire_due(text,text,integer) TO uv022_fixture_retention;
 GRANT EXECUTE ON FUNCTION uv022_test.read_source_evidence(text,text),uv022_test.read_source_outcome(text,text),uv022_test.read_retirement_receipt(text,text,bigint),uv022_test.read_retention_status(text,text) TO uv022_fixture_reader;
 

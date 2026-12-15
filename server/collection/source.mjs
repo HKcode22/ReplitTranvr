@@ -7,7 +7,7 @@ import {classifySource} from "./policy.mjs";
 const validId=x=>typeof x==="string"&&x.length>0&&x.length<=256;
 const safeCount=x=>Number.isSafeInteger(x)&&x>=0;
 const refusals=new Set(["HOLD_SCOPE_OR_STOP","HOLD_OVERDUE_RETENTION","HOLD_NO_REPLAY","OUTSIDE_ORIGINAL_WINDOW","HOLD_BUDGET","HOLD_POST_SCOPE"]);
-const sameClaim=(x,c)=>x?.opportunityId===c.opportunityId&&x?.attemptId===c.attemptId;
+const sameClaim=(x,c)=>x?.opportunityId===c.opportunityId&&x?.attemptId===c.attemptId&&(c.requestSha256===undefined||x?.requestSha256===c.requestSha256);
 const validCounts=x=>safeCount(x?.memberCount)&&safeCount(x?.eligibleCount)&&safeCount(x?.enqueuedCount)&&x.eligibleCount<=x.memberCount&&x.enqueuedCount===x.eligibleCount;
 export async function collectOriginalOnce(opportunityId,port){
  if(!validId(opportunityId))throw Error("INVALID_OPPORTUNITY");

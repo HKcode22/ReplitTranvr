@@ -87,6 +87,28 @@ expect "select count(*) from uv022_test.source_binding where study_id='rollback'
 expect "select uv022_test.bind_and_enqueue('rollback','q','valid',decode('6162','hex'),2,array['m1','m2'])" BOUND_AND_ENQUEUED_TEST_ONLY
 expect "select count(*) from uv022_test.pre_candidate where study_id='rollback'" 2
 echo 'UV022_PG16_ATOMIC_SOURCE_ENROLLMENT_PASS_NO_PROVIDER'
+
+# F003/F010/F034: exact request pin, fresh due selection and final dispatch.
+q "insert into uv022_test.study values('scheduler-fixture',false,false,1010,1000,64)" >/dev/null
+q "insert into uv022_test.opportunity(study_id,id,starts_at,ends_at,units,fixture_scope_verified,fixture_rights_reviewed,retention_eligible_seconds,retention_max_seconds,request_sha256) values ('scheduler-fixture','first',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '5 minutes',2,true,true,0,1800,repeat('a',64)),('scheduler-fixture','second',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '10 minutes',2,true,true,0,1800,repeat('b',64)),('scheduler-fixture','future',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours',2,true,true,0,1800,repeat('c',64)),('scheduler-fixture','expired',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',2,true,true,0,1800,repeat('d',64)),('scheduler-fixture','unapproved',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '2 minutes',2,false,true,0,1800,repeat('e',64))" >/dev/null
+expect "select string_agg(opportunity_id,',' order by opportunity_id) from uv022_test.read_due_originals('scheduler-fixture',2)" first,second
+expect "select opportunity_id from uv022_test.read_due_originals('scheduler-fixture',1)" first
+expect "select uv022_test.reserve_source('scheduler-fixture','first')" HOLD_SCOPE_OR_STOP
+expect "select uv022_test.reserve_source('scheduler-fixture','first',repeat('f',64))" HOLD_SCOPE_OR_STOP
+expect "select remaining_units from uv022_test.study where id='scheduler-fixture'" 1010
+expect "select uv022_test.reserve_source('scheduler-fixture','first',repeat('a',64))" RESERVED_TEST_ONLY
+expect "select uv022_test.claim_dispatch('scheduler-fixture','first',repeat('f',64))" HOLD_SCOPE_OR_STOP
+expect "select count(*) from uv022_test.read_dispatch_evidence('scheduler-fixture','first',repeat('a',64))" 0
+expect "select uv022_test.claim_dispatch('scheduler-fixture','first',repeat('a',64))" DISPATCH_CLAIMED_TEST_ONLY
+expect "select count(*) from uv022_test.read_dispatch_evidence('scheduler-fixture','first',repeat('a',64))" 1
+expect "select count(*) from uv022_test.read_dispatch_evidence('scheduler-fixture','first',repeat('f',64))" 0
+expect "select uv022_test.claim_dispatch('scheduler-fixture','first',repeat('a',64))" HOLD_NO_REPLAY
+expect "select opportunity_id from uv022_test.read_due_originals('scheduler-fixture',2)" second
+q "update uv022_test.study set paid_stop=true where id='scheduler-fixture'" >/dev/null
+expect "select count(*) from uv022_test.read_due_originals('scheduler-fixture',2)" 0
+expect "select remaining_units from uv022_test.study where id='scheduler-fixture'" 1008
+echo 'UV022_PG16_REQUEST_PIN_AND_DUE_SELECTION_TEST_ONLY'
+
 # Fixture-only setup for real distinct login connections and loopback HTTP.
-q "insert into uv022_test.study values('http-fixture',false,false,1006,1000,64); insert into uv022_test.opportunity values ('http-fixture','ok',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800),('http-fixture','empty',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800)" >/dev/null
+q "insert into uv022_test.study values('http-fixture',false,false,1006,1000,64); insert into uv022_test.opportunity(study_id,id,starts_at,ends_at,units,fixture_scope_verified,fixture_rights_reviewed,retention_eligible_seconds,retention_max_seconds) values ('http-fixture','ok',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800),('http-fixture','empty',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800)" >/dev/null
 node tests/pg16-source.mjs
