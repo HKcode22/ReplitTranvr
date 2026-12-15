@@ -43,7 +43,7 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   let result;
   try{result=await tick()}catch{return {status:"LANE_FAILED_RECONCILIATION_REQUIRED"}}
   // A reporting failure is not an admission or preservation requirement.
-  try{report(result)}catch{/* optional sink */}
+  try{Promise.resolve(report(result)).catch(()=>{})}catch{/* optional sink: never await or propagate */}
   if(!result||typeof result.status!=="string"||result.status.includes("NO_REPLAY"))return {status:"LANE_HOLD_RECONCILIATION_REQUIRED",lastResult:result};
   if(signal.aborted)break;
   // Verified progress with remaining due retention inventory must not pay a full
@@ -145,3 +145,19 @@ function runScientificWorker(kind,{port,intervalMs,limit,parallelism,signal,repo
 }
 export function runPreWorker(config){return runScientificWorker("PRE",config)}
 export function runPostWorker(config){return runScientificWorker("POST",config)}
+
+
+// One supervisor for independently configured and already bound lanes.
+// No new scheduler, no shared admission, and no automatic restart of an
+// uncertain lane. The protected deployment caller supplies the actual
+// authenticated adapters, timing/pacing configuration and shutdown signal.
+export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,signal)=>sleep(ms,undefined,{signal})}){
+ if(!lanes||typeof lanes!=="object"||Array.isArray(lanes)||!signal||typeof signal.aborted!=="boolean"||typeof report!=="function"||typeof wait!=="function")throw Error("INVALID_COLLECTOR_CONFIG");
+ const names=Object.keys(lanes);
+ if(!names.length||names.some(n=>!["SOURCE","PRE","POST_ACQUIRE","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"].includes(n)))throw Error("INVALID_COLLECTOR_LANES");
+ const completed=await Promise.allSettled(names.map(name=>Promise.resolve().then(()=>{
+  const cfg=lanes[name];
+  return runLaneLoop({tick:cfg?.tick,intervalMs:cfg?.intervalMs,signal,wait,report:result=>report(name,result)});
+ })));
+ return Object.fromEntries(names.map((name,i)=>[name,completed[i].status==="fulfilled"?completed[i].value:{status:"LANE_FAILED_RECONCILIATION_REQUIRED"}]));
+}

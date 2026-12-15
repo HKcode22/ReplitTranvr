@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {collectionTick,runCollectionWorker,preservationTick,newPreScan,settlementTick,runPostWorker} from "../server/collection/worker.mjs";
+import {collectionTick,runCollectionWorker,preservationTick,newPreScan,settlementTick,runPostWorker,runCollectorLanes} from "../server/collection/worker.mjs";
 const signal=()=>new AbortController().signal;
 function port(ids,states={}){
  const requested=[],reserved=[];
@@ -91,4 +91,18 @@ test("F042 S024 S039: automatic POST worker uses shared loop and excludes verifi
  const p={readDueReviewedPost:async()=>done?[]:[ref],readReviewedPost:async()=>outcome,commitReviewedPostOnce:async()=>({status:"COMMITTED"}),readIndependentPost:async()=>{done=true;return outcome}};
  const result=await runPostWorker({port:p,intervalMs:60000,limit:1,parallelism:1,signal:c.signal,report:r=>{reports.push(r.status);if(r.status==="NO_DUE_WORK")c.abort()}});
  assert.deepEqual(reports,["POST_TICK_COMPLETE","NO_DUE_WORK"]);assert.equal(result.status,"LANE_STOPPED");
+});
+
+test("S005/S019/S040: one supervisor starts independent lanes; uncertain SOURCE and rejected diagnostics do not stop retention",async()=>{
+ const c=new AbortController(),seen=[],reports=[];let sourceCalls=0,retentionCalls=0;
+ const result=await runCollectorLanes({signal:c.signal,wait:async()=>{},lanes:{
+  SOURCE:{intervalMs:1000,tick:async()=>{sourceCalls++;seen.push("source");return {status:"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"}}},
+  PRIMARY_RETENTION:{intervalMs:1000,tick:async()=>{retentionCalls++;seen.push("retention");return {status:retentionCalls===1?"RETENTION_REMAINS":"NO_DUE_WORK",removed:retentionCalls===1?32:0}}},
+  WEATHER:{intervalMs:1000,tick:async()=>{throw Error("optional source unavailable")}}
+ },report:async(name,result)=>{reports.push([name,result.status]);if(name==="PRIMARY_RETENTION"&&retentionCalls===2)c.abort();throw Error("optional diagnostic rejection")}});
+ assert.equal(sourceCalls,1);assert.equal(retentionCalls,2);
+ assert.equal(result.SOURCE.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(result.PRIMARY_RETENTION.status,"LANE_STOPPED");
+ assert.equal(result.WEATHER.status,"LANE_FAILED_RECONCILIATION_REQUIRED");
+ assert.ok(seen.includes("retention")&&reports.some(x=>x[0]==="SOURCE"));
 });
