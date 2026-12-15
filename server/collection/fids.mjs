@@ -120,9 +120,7 @@ const knownOutOfScope=row=>row?.isCargo===true||row?.isPrivate===true||row?.isGe
 function readFidsDepartures(body,frame,receipt,members){
  if(!frames.has(frame)||!Buffer.isBuffer(body)||!body.length||body.length>frame.maxBodyBytes||!object(receipt)||receipt.requestSha256!==frame.sha256||receipt.bodySha256!==hash(body)||receipt.opportunityId!==frame.opportunityId||receipt.manifestSha256!==frame.manifestSha256||!clock(receipt.availableMs)||!clock(receipt.expiryMs)||!clock(receipt.observedMs)||receipt.availableMs>receipt.observedMs||receipt.observedMs>=receipt.expiryMs||!Array.isArray(members))throw Error("UNVERIFIED_FIDS_ORIGINAL");
  if(frame.direction==="Arrival")throw Error("DEPARTURE_COMPILER_SCOPE_REQUIRED");
- let raw;try{raw=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{throw Error("INVALID_FIDS_ENTITY")}
- if(!object(raw)||!Array.isArray(raw.departures)||(frame.direction==="Both"&&!Array.isArray(raw.arrivals))||raw.departures.length>frame.maxRows||(Array.isArray(raw.arrivals)&&raw.arrivals.length>frame.maxRows))throw Error("INVALID_FIDS_POPULATION");
- return raw.departures;
+ return readFidsEntity(body,frame).departures;
 }
 const serviceKey=m=>JSON.stringify([m?.flightNumber,m?.originIcao,m?.destinationIcao]);
 function positiveServices(rows,origin){
@@ -219,4 +217,92 @@ export function draftConditionalPostMembers(body,frame,receipt,members){
    // Exact signed difference is temporary reviewer evidence, NOT durable.
    privateDeltaMs:delta,physicalGateOutVerified:false};
  });
+}
+
+// Single strict entity reader for source custody and scientific drafts.
+// A missing requested list is not an empty census. An optional opposite
+// list is not an authority for another physical request.
+function readFidsEntity(body,frame){
+ if(!frames.has(frame)||!Buffer.isBuffer(body)||!body.length||body.length>frame.maxBodyBytes)throw Error("INVALID_FIDS_ENTITY");
+ let raw;try{raw=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{throw Error("INVALID_FIDS_ENTITY")}
+ if(!object(raw)||!Array.isArray(raw.departures)||(frame.direction==="Both"&&!Array.isArray(raw.arrivals))||raw.departures.length>frame.maxRows||(Array.isArray(raw.arrivals)&&raw.arrivals.length>frame.maxRows))throw Error("INVALID_FIDS_POPULATION");
+ return raw;
+}
+const isoOrNull=t=>t===null?null:new Date(t).toISOString();
+const normalizedIcao=v=>typeof v==="string"&&/^[A-Z]{4}$/.test(v.trim().toUpperCase())?v.trim().toUpperCase():null;
+const field=v=>typeof v==="string"&&v.trim()?v:null;
+const stableJson=x=>Array.isArray(x)?x.map(stableJson):object(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stableJson(x[k])])):x;
+// Existing supplementary JSONB-stable checksum (not a provider signature).
+export function fidsEnvelopeDigest(value){
+ const v={...value};delete v.canonicalEnvelopeSha256;delete v.canonicalEnvelopeHashSchema;
+ return hash(JSON.stringify(stableJson(JSON.parse(JSON.stringify(v)))));
+}
+function scopeClass(r){
+ if(r.isCargo===true||r.isPrivate===true||r.isGeneralAviation===true)return "auxiliary";
+ if(r.isCharter===true)return "unknown";
+ return r.isCargo===false&&r.isPrivate===false&&r.isCharter===false?"confirmed_core":"unknown";
+}
+// Draft exact source envelope + normalized appearance rows. The database
+// adapter authenticates the reviewed geometry, role, original reservation,
+// bytes, and clocks. This function confers no scientific approval.
+export function compileFidsSource(body,binding,originalId,retrievalMs){
+ const p=binding,frame=p.frame,m=p.sourceCustody;
+ if(!m||p.kind!=="SOURCE"||frame.direction!=="Departure"||!clock(retrievalMs)||!clock(p.from)||!clock(p.to)||p.from>=p.to||typeof originalId!=="string"||!/^[-a-f0-9]{36}$/.test(originalId)||body.length>4194304)throw Error("SOURCE_CUSTODY_FRAME");
+ const raw=readFidsEntity(body,frame),departures=raw.departures,arrivals=Array.isArray(raw.arrivals)?raw.arrivals:[];
+ if(departures.length+arrivals.length>10000)throw Error("SOURCE_MEMBER_BOUND");
+ const originalSha256=hash(body);
+ const envelope={airport:frame.airportIcao,fromLocal:frame.fromLocal,toLocal:frame.toLocal,ianaTimezone:p.airportIanaTimezone,
+  fidsRequestContract:{schema:"v39.fids-request-frame.application-intent.v1",originalHttpBytesPreserved:false,sourceTransportRequestReceiptVerified:false,
+   endpointKind:"airport_local_fids",airportIcao:frame.airportIcao,fromLocal:frame.fromLocal,toLocal:frame.toLocal,direction:"Departure",...frame.filters,
+   providerApiVersion:m.providerApiVersion,fidsProtocolVersion:m.fidsProtocolVersion,openapiSha256:p.providerContractSha256,
+   ...(m.conditionalService?{phase5ConditionalService:m.conditionalService}:{})},
+  phase5PopulationIdentityVersion:"P5_CANONICAL_SHA256_V1",g5aProtocol:null,payloadRepresentation:"RECONSTRUCTED_RESPONSE_JSON_NOT_VERBATIM_HTTP_BYTES",
+  originalDecodedEntityBodyPreserved:true,originalHttpWireBytesPreserved:false,
+  originalDecodedEntityBodyEvidence:{schema:"v39.fids-fetch-decoded-source-body.v1",representation:"FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE",bodySha256:originalSha256,bodyLengthBytes:body.length,bodyBase64:body.toString("base64")},
+  departures,arrivals,fetchedAtUtc:new Date(retrievalMs).toISOString()};
+ envelope.canonicalEnvelopeHashSchema="v39.fids-envelope-canonical-sha256.v1";envelope.canonicalEnvelopeSha256=fidsEnvelopeDigest(envelope);
+ const responseHash=hash(JSON.stringify(envelope)),serviceIndex=positiveServices(departures,frame.airportIcao),rows=[];
+ const all=[...departures.map((r,i)=>({r,i,d:"departure"})),...arrivals.map((r,i)=>({r,i,d:"arrival"}))];
+ for(const {r,i,d} of all){
+  if(!object(r))continue;
+  const selected=explicitUtc(r[d]?.scheduledTime?.utc);
+  if(selected===null||selected<p.from||selected>=p.to||r.isCargo===true||r.isPrivate===true||r.isGeneralAviation===true)continue;
+  const number=canonicalNumber(r.number),dep=normalizedIcao(r.departure?.airport?.icao),dest=normalizedIcao(r.arrival?.airport?.icao);
+  const fromRequest=d==="departure"&&(r.departure?.airport?.icao===undefined||r.departure?.airport?.icao===null||r.departure?.airport?.icao==="");
+  const origin=dep??(fromRequest?frame.airportIcao:null),schedule=explicitUtc(r.departure?.scheduledTime?.utc),scope=scopeClass(r);
+  const providerKey=typeof r.id==="string"&&r.id.trim()?r.id.trim():"fidsrec:"+hash(JSON.stringify({direction:d,index:i,number:r.number??null,departure:r.departure??null,arrival:r.arrival??null})).slice(0,24);
+  const role=d==="departure"?"requested_airport_primary":"opposite_movement_context";
+  let canonical=null,status="ambiguous_distinct_leg";
+  const route=d==="departure"?conditionalRoute(r,frame.airportIcao):null;
+  const operator=positiveOperator(r),marketing=r.codeshareStatus==="IsCodeshared"||r.codeshareStatus===2;
+  if(number&&origin&&dest&&schedule!==null){
+   if(m.conditionalService&&route&&operator&&absentId(r.id)&&scope==="unknown"&&!knownOutOfScope(r)){
+    const [flight,o,destIcao]=JSON.parse(route.key);
+    if((serviceIndex.get(route.key)??[]).length===1){
+     canonical="leg:g5a:"+hash(JSON.stringify({protocol:"G5A_CONDITIONAL_IDLESS_OPERATOR_V2",frozenStudyStartUtc:m.conditionalService.cohortStartUtc,carrier:flight.slice(0,2),number:flight.slice(2),origin:o,destination:destIcao}));
+     status="g5a_conditional_operator_composite_no_native_id";
+    }else status="g5a_composite_duplicate_ambiguous";
+   }else if(d==="departure"&&operator&&dep===frame.airportIcao){
+    const date=new Intl.DateTimeFormat("en-CA",{timeZone:p.airportIanaTimezone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(schedule);
+    const part=k=>date.find(x=>x.type===k).value;
+    const localDate=part("year")+"-"+part("month")+"-"+part("day");
+    canonical="leg:p5v1:"+hash([number,origin,dest,localDate,isoOrNull(schedule)].join("|"));
+    status="confirmed_operating_leg";
+   }else status=marketing?"resolved_marketing":!operator?"ambiguous_codeshare":fromRequest?"context_departure_origin_unverified":"foreign_departure_origin_unverified";
+  }
+  const provisional="provisional:"+hash(JSON.stringify({originalId,responseHash,d,i,providerKey}));
+  rows.push({population_role:role,flight_number:number??field(r.number),carrier_iata:number?number.slice(0,2):null,carrier_icao:field(r.airline?.icao),call_sign:field(r.callSign),
+   dep_airport_icao:origin,dep_airport_iata:field(r.departure?.airport?.iata),arr_airport_icao:dest,arr_airport_iata:field(r.arrival?.airport?.iata),
+   dep_scheduled_utc:isoOrNull(schedule),arr_scheduled_utc:isoOrNull(explicitUtc(r.arrival?.scheduledTime?.utc)),provider_record_key:providerKey,
+   scope_classification:scope,codeshare_resolution_status:status,canonical_flight_instance_id:canonical,analytic_identity_id:canonical??provisional});
+ }
+ const identities=countsBy(rows,r=>r.population_role+"|"+r.analytic_identity_id),keys=countsBy(rows,r=>r.provider_record_key);
+ for(const [i,r] of rows.entries()){
+  const identityRepeated=identities.get(r.population_role+"|"+r.analytic_identity_id)>1,keyRepeated=keys.get(r.provider_record_key)>1;
+  if(!identityRepeated&&!keyRepeated)continue;
+  const appearance=hash(JSON.stringify({protocol:"P5_ONE_ORIGINAL_AMBIGUOUS_IDENTITY_V1",populationQueryId:originalId,responseHash,index:i,originalIdentity:r.analytic_identity_id}));
+  if(identityRepeated||keyRepeated&&r.canonical_flight_instance_id!==null){r.canonical_flight_instance_id=null;r.analytic_identity_id="provisional:"+appearance;r.codeshare_resolution_status=identityRepeated?"phase5_duplicate_identity_ambiguous":"phase5_duplicate_provider_record_ambiguous";}
+  if(keyRepeated)r.provider_record_key="fidsrec:p5amb:"+appearance;
+ }
+ return {envelope,responseHash,originalSha256,rows};
 }

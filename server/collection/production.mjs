@@ -2,8 +2,8 @@
 // No DDL, role grants, alternate charge ledger, historical replay or provider
 // client here. A caller must bind the already independently reviewed input
 // bytes and a real custody adapter before a live reservation is permissible.
-import {createHash} from "node:crypto";
-import {loadFidsFrame} from "./fids.mjs";
+import {createHash,randomUUID} from "node:crypto";
+import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest} from "./fids.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
 const runId=x=>typeof x==="string"&&/^[0-9]{5,25}$/.test(x)&&x!=="00000";
@@ -54,7 +54,19 @@ export function loadProductionBinding(bytes,expectedSha256){
   if(![p.priceSha256,p.contextSha256,p.categoryBudgetSha256].every(sha)||end-start>1800000||existingPostRequestSha(p)!==p.physicalRequestSha256)fail("POST_SCOPE");
   token=digest([p.manifestSha256,p.physicalRequestSha256,p.githubRunId,"2",p.rightsSha256,p.priceSha256].join("|"));
  }
- const out=Object.freeze({...p,frame,token,start,end,from,to});bindings.add(out);return out;
+ let sourceCustody;
+ if(p.sourceCustody!==undefined){
+  const m=p.sourceCustody;
+  if(p.kind!=="SOURCE"||!m||typeof m!=="object"||!["providerApiVersion","fidsProtocolVersion"].every(k=>typeof m[k]==="string"&&m[k].length>0&&m[k].length<=160)||!Number.isSafeInteger(m.sourceAccessSeconds)||m.sourceAccessSeconds<1||m.sourceAccessSeconds>82800||utc(m.rightsNotAfterUtc)<=end||frame.maxBodyBytes>4194304||frame.maxRows>10000)fail("SOURCE_CUSTODY_POLICY");
+  let conditionalService;
+  if(m.conditionalService!==undefined){
+   const c=m.conditionalService;
+   if(!c||!sha(c.protocolSha256)||utc(c.cohortStartUtc)%60000!==0||utc(c.cohortStartUtc)>from||to>utc(c.cohortStartUtc)+21600000)fail("CONDITIONAL_CUSTODY_SCOPE");
+   conditionalService=Object.freeze({protocolSha256:c.protocolSha256,cohortStartUtc:c.cohortStartUtc});
+  }
+  sourceCustody=Object.freeze({providerApiVersion:m.providerApiVersion,fidsProtocolVersion:m.fidsProtocolVersion,sourceAccessSeconds:m.sourceAccessSeconds,rightsNotAfterUtc:m.rightsNotAfterUtc,...(conditionalService?{conditionalService}:{})});
+ }
+ const out=Object.freeze({...p,frame,token,start,end,from,to,sourceCustody});bindings.add(out);return out;
 }
 const one=q=>q?.rowCount===1&&q.rows?.length===1?q.rows[0]:fail("EXPECTED_ONE_ROW");
 async function transaction(pool,binding,readOnly,work){
@@ -92,7 +104,7 @@ function sourceScope(row,p){
  row.rights_review_sha256!==p.rightsSha256||row.provider_contract_sha256!==p.providerContractSha256||row.from_local!==p.fromLocal||row.to_local!==p.toLocal||
  row.airport_iana_timezone!==p.airportIanaTimezone||dbMs(row.service_window_start_utc)!==p.from||dbMs(row.service_window_end_utc)!==p.to||
  dbMs(row.planned_dispatch_utc)!==p.start||dbMs(row.hard_latest_dispatch_utc)!==p.end||dbMs(row.prediction_cutoff_utc)!==utc(p.predictionCutoffUtc)||
- row.api_units_per_attempt!==2||row.max_physical_attempts!==1)fail("EXISTING_SOURCE_SCOPE_DRIFT");
+ row.api_units_per_attempt!==2||row.max_physical_attempts!==1||p.sourceCustody&&(row.provider_api_version!==p.sourceCustody.providerApiVersion||row.fids_protocol_version!==p.sourceCustody.fidsProtocolVersion))fail("EXISTING_SOURCE_SCOPE_DRIFT");
 }
 // This is the production ledger adapter, not a standalone collector.
 // custodyReady must be the actual protected custody adapter's commissioning
@@ -114,7 +126,7 @@ export function createProductionReservationPort({binding:p,pool,custodyReady,liv
     reserved=await transaction(pool,p,false,async(c,now)=>{
      if(!inWindow(p,now))return {hold:"OUTSIDE_ORIGINAL_WINDOW"};
      if(p.kind==="SOURCE"){
-      const row=one(await c.query("SELECT query_digest,manifest_sha256,github_run_id,query_key,run_day_index,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,from_local,to_local,airport_iana_timezone,service_window_start_utc,service_window_end_utc,planned_dispatch_utc,hard_latest_dispatch_utc,prediction_cutoff_utc,api_units_per_attempt,max_physical_attempts,last_reserved_attempt,state FROM clean.phase5_fids_allowed_query_v39 WHERE query_digest=$1 AND manifest_sha256=$2",[p.physicalRequestSha256,p.manifestSha256]));
+      const row=one(await c.query("SELECT query_digest,manifest_sha256,github_run_id,query_key,run_day_index,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,from_local,to_local,airport_iana_timezone,service_window_start_utc,service_window_end_utc,planned_dispatch_utc,hard_latest_dispatch_utc,prediction_cutoff_utc,api_units_per_attempt,max_physical_attempts,last_reserved_attempt,state,provider_api_version,fids_protocol_version FROM clean.phase5_fids_allowed_query_v39 WHERE query_digest=$1 AND manifest_sha256=$2",[p.physicalRequestSha256,p.manifestSha256]));
       sourceScope(row,p);
       if(row.last_reserved_attempt!==0)return {hold:"HOLD_NO_REPLAY"};
       if(row.state!=="ACTIVE")return {hold:"HOLD_SCOPE_OR_STOP"};
@@ -259,4 +271,101 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
   }
   return report(current.due===0?"NO_DUE_WORK":removed>0?"RETENTION_REMAINS":"RETENTION_HOLD");
  };
+}
+
+// V0078 is installed in the actual production catalog. One bulk INSERT
+// preserves every normalized appearance; no legacy-key workaround, silent
+// ON CONFLICT or duplicate queue. Existing triggers maintain membership.
+const memberColumns={
+ population_role:"text",flight_number:"text",carrier_iata:"text",carrier_icao:"text",call_sign:"text",dep_airport_icao:"text",dep_airport_iata:"text",arr_airport_icao:"text",arr_airport_iata:"text",
+ dep_scheduled_utc:"timestamptz",arr_scheduled_utc:"timestamptz",provider_record_key:"text",scope_classification:"text",codeshare_resolution_status:"text",canonical_flight_instance_id:"text",analytic_identity_id:"text",
+ source_airport_icao:"text",window_start_utc:"timestamptz",window_end_utc:"timestamptz",cutoff_utc:"timestamptz",source_type:"text",raw_payload_sha256:"text",population_query_id:"uuid",query_direction:"text",
+ from_local:"text",to_local:"text",airport_iana_timezone:"text",fids_retrieval_utc:"timestamptz",available_at:"timestamptz",response_hash:"text",provider_api_version:"text",fids_protocol_version:"text",openapi_sha256:"text"};
+const memberKeys=Object.keys(memberColumns);
+const memberInsert="INSERT INTO clean.flight_population("+memberKeys.join(",")+") SELECT "+memberKeys.join(",")+" FROM jsonb_to_recordset($1::jsonb) AS m("+memberKeys.map(k=>k+" "+memberColumns[k]).join(",")+")";
+async function sourceStorageReady(pool,p){
+ return transaction(pool,p,true,async c=>{
+  const v=one(await c.query("SELECT NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='clean.flight_population'::regclass AND conname='flight_population_key') AS modern, EXISTS(SELECT 1 FROM pg_index i JOIN pg_class x ON x.oid=i.indexrelid WHERE i.indrelid='clean.flight_population'::regclass AND x.relname='flight_population_observation_key' AND i.indisunique AND i.indisvalid AND i.indpred IS NULL AND pg_get_indexdef(i.indexrelid) LIKE '%(population_query_id, analytic_identity_id, population_role)') AS exact_index, bool_and(has_table_privilege(current_user,n,'INSERT') AND has_table_privilege(current_user,n,'SELECT')) AS custody FROM unnest(ARRAY['clean.fids_query_response','clean.flight_population','clean.phase5_fids_original_binding_v39']) n"));
+  return v.modern===true&&v.exact_index===true&&v.custody===true;
+ });
+}
+function sourceClaim(p,c){return c?.opportunityId===p.frame.opportunityId&&c?.attemptId===p.token&&c?.requestSha256===p.frame.sha256&&c?.status==="RESERVED_COMMITTED";}
+// Independent exact readback also supports restart reconciliation; no new
+// write or provider call. Do not read expired source content or return bytes.
+// The caller must still authenticate the real reviewed binding and role.
+export async function readProductionSourceOriginal({binding:p,pool,expected=null}){
+ if(!bindings.has(p)||p.kind!=="SOURCE"||!p.sourceCustody)fail("SOURCE_CUSTODY_NOT_BOUND");
+ return transaction(pool,p,true,async(c,now)=>{
+  const q=await c.query("SELECT b.population_query_id::text AS id,b.reservation_sha256,b.query_digest,b.manifest_sha256,b.response_hash,b.decoded_original_body_sha256,b.rights_review_sha256,b.normalized_members_count,b.source_expires_at_utc,b.bound_at_utc,r.response_hash AS raw_hash,r.raw_payload,r.available_at,r.fids_retrieval_utc,r.raw_persisted_at_utc,r.source_airport_icao,r.query_direction,r.provider_api_version,r.fids_protocol_version,r.openapi_sha256,r.from_local,r.to_local,r.airport_iana_timezone,r.service_window_start_utc,r.service_window_end_utc FROM clean.phase5_fids_original_binding_v39 b JOIN clean.fids_query_response r USING(population_query_id) WHERE b.reservation_sha256=$1 AND b.source_expires_at_utc>clock_timestamp() AND r.raw_expired_at_utc IS NULL AND r.raw_payload IS NOT NULL",[p.token]);
+  if(q.rowCount===0)return null;
+  const a=one(q),m=p.sourceCustody,env=a.raw_payload,e=env?.originalDecodedEntityBodyEvidence;
+  if(a.reservation_sha256!==p.token||a.query_digest!==p.physicalRequestSha256||a.manifest_sha256!==p.manifestSha256||a.rights_review_sha256!==p.rightsSha256||a.response_hash!==a.raw_hash||!sha(a.response_hash)||a.source_airport_icao!==p.airportIcao||a.query_direction!=="Departure"||a.provider_api_version!==m.providerApiVersion||a.fids_protocol_version!==m.fidsProtocolVersion||a.openapi_sha256!==p.providerContractSha256||a.from_local!==p.fromLocal||a.to_local!==p.toLocal||a.airport_iana_timezone!==p.airportIanaTimezone||dbMs(a.service_window_start_utc)!==p.from||dbMs(a.service_window_end_utc)!==p.to||!count(a.normalized_members_count)||dbMs(a.source_expires_at_utc)<=now||dbMs(a.source_expires_at_utc)>utc(m.rightsNotAfterUtc)||dbMs(a.source_expires_at_utc)>dbMs(a.available_at)+m.sourceAccessSeconds*1000||dbMs(a.fids_retrieval_utc)>dbMs(a.raw_persisted_at_utc)||dbMs(a.raw_persisted_at_utc)>dbMs(a.available_at)||dbMs(a.available_at)>dbMs(a.bound_at_utc)||dbMs(a.bound_at_utc)>now)fail("SOURCE_CUSTODY_READBACK");
+  if(env?.originalDecodedEntityBodyPreserved!==true||env.originalHttpWireBytesPreserved!==false||e?.representation!=="FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE"||e.bodySha256!==a.decoded_original_body_sha256||typeof e.bodyBase64!=="string"||!count(e.bodyLengthBytes)||e.bodyLengthBytes<1||e.bodyLengthBytes>4194304||env.canonicalEnvelopeHashSchema!=="v39.fids-envelope-canonical-sha256.v1"||fidsEnvelopeDigest(env)!==env.canonicalEnvelopeSha256)fail("SOURCE_ENVELOPE_READBACK");
+  const body=Buffer.from(e.bodyBase64,"base64");
+  if(body.length!==e.bodyLengthBytes||body.toString("base64")!==e.bodyBase64||digest(body)!==a.decoded_original_body_sha256)fail("SOURCE_BODY_READBACK");
+  // Recompile exact original, preserving the same identity and population.
+  // Legacy response_hash uses insertion order; the supplementary canonical
+  // hash authenticates the JSONB round trip, not a provider signature.
+  const rebuilt=compileFidsSource(body,p,a.id,dbMs(a.fids_retrieval_utc));
+  if(rebuilt.envelope.canonicalEnvelopeSha256!==env.canonicalEnvelopeSha256||rebuilt.responseHash!==a.response_hash||rebuilt.rows.length!==a.normalized_members_count)fail("SOURCE_NORMALIZATION_READBACK");
+  const rows=await c.query("SELECT "+Object.keys(memberColumns).slice(0,16).join(",")+",response_hash,source_airport_icao,source_type,provider_content_expired_at_utc,available_at FROM clean.flight_population WHERE population_query_id=$1",[a.id]);
+  const byId=new Map(rebuilt.rows.map(x=>[x.population_role+"|"+x.analytic_identity_id,x]));
+  if(rows.rowCount!==a.normalized_members_count||byId.size!==rows.rowCount)fail("SOURCE_MEMBER_COUNT_READBACK");
+  for(const r of rows.rows){
+   const k=r.population_role+"|"+r.analytic_identity_id,x=byId.get(k);
+   if(!x||r.response_hash!==a.response_hash||r.source_airport_icao!==p.airportIcao||r.source_type!=="fids"||r.provider_content_expired_at_utc!==null||dbMs(r.available_at)!==dbMs(a.available_at))fail("SOURCE_MEMBER_READBACK");
+   for(const key of Object.keys(x)){const actual=r[key] instanceof Date?r[key].toISOString():r[key];if(actual!==x[key])fail("SOURCE_MEMBER_VALUE_READBACK");}
+   byId.delete(k);
+  }
+  if(byId.size||expected&&(expected.originalId!==a.id||expected.originalSha256!==a.decoded_original_body_sha256||expected.memberCount!==a.normalized_members_count))fail("SOURCE_EXPECTED_READBACK");
+  return Object.freeze({status:"VERIFIED_COMMIT",opportunityId:p.frame.opportunityId,attemptId:p.token,requestSha256:p.frame.sha256,originalId:a.id,originalSha256:a.decoded_original_body_sha256,responseHash:a.response_hash,memberCount:a.normalized_members_count,availableAtUtc:a.available_at.toISOString(),sourceExpiresAtUtc:a.source_expires_at_utc.toISOString(),enrollmentPending:true});
+ });
+}
+// Compose the existing one-use reservation and transport with actual source
+// storage. Protected startup, authenticated review and durable non-200
+// outcome writer still must be supplied by the commissioned runtime.
+// No raw contents in status output, no standalone paid entrypoint.
+export function createProductionSourcePort({binding:p,pool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,requestImpl}){
+ if(!bindings.has(p)||p.kind!=="SOURCE"||!p.sourceCustody||typeof assertCommissioned!=="function"||typeof liveAdmission!=="function"||typeof recordOutcomeOnce!=="function")fail("SOURCE_PORT_SCOPE");
+ if(requestImpl!==undefined&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.PGPASSWORD==="uv022_disposable_fixture_only"&&!process.env.DATABASE_URL&&!process.env.AERODATABOX_API_KEY&&!process.env.RAPIDAPI_KEY))fail("SOURCE_TEST_TRANSPORT_SCOPE");
+ const reservation=createProductionReservationPort({binding:p,pool,custodyReady:async()=>await assertCommissioned(p,pool)===true&&await sourceStorageReady(pool,p),liveAdmission});
+ const transport=createFidsTransport({frame:p.frame,credential,claimDispatchOnce:reservation.claimDispatchOnce,...(requestImpl?{requestImpl}:{})});
+ let receivedSha=null,started=false,expected=null;
+ return Object.freeze({
+  reserveOriginalOnce:reservation.reserveOriginalOnce,
+  recordOutcomeOnce,
+  async requestOriginalOnce(claim){
+   const r=await transport(claim);
+   if(r.httpStatus===200&&Buffer.isBuffer(r.body)&&r.body.length)receivedSha=digest(r.body);
+   return r;
+  },
+  async bindOriginalOnce(claim,body){
+   if(!sourceClaim(p,claim)||started||!receivedSha||!Buffer.isBuffer(body)||digest(body)!==receivedSha)fail("SOURCE_BODY_NOT_FROM_ONE_USE_TRANSPORT");
+   started=true;const originalId=randomUUID();let acknowledged=false;
+   try{
+    await transaction(pool,p,false,async(c,now)=>{
+     if(now>=utc(p.sourceCustody.rightsNotAfterUtc))fail("SOURCE_RIGHTS_EXPIRED");
+     const a=one(await c.query("SELECT a.committed_at_utc,q.provider_api_version,q.fids_protocol_version FROM clean.phase5_fids_physical_attempt_v39 a JOIN clean.phase5_fids_allowed_query_v39 q USING(query_digest) WHERE a.reservation_sha256=$1 AND a.manifest_sha256=$2 AND a.query_digest=$3 AND a.github_run_id=$4",[p.token,p.manifestSha256,p.physicalRequestSha256,p.githubRunId]));
+     if(dbMs(a.committed_at_utc)>now||a.provider_api_version!==p.sourceCustody.providerApiVersion||a.fids_protocol_version!==p.sourceCustody.fidsProtocolVersion)fail("SOURCE_RESERVATION_CUSTODY");
+     const compiled=compileFidsSource(body,p,originalId,now),m=p.sourceCustody;
+     expected={originalId,originalSha256:compiled.originalSha256,memberCount:compiled.rows.length};
+     const expires=new Date(Math.min(now+m.sourceAccessSeconds*1000,utc(m.rightsNotAfterUtc))).toISOString();
+     const raw=one(await c.query("WITH t AS (SELECT clock_timestamp() at) INSERT INTO clean.fids_query_response(population_query_id,source_airport_icao,query_direction,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,fids_retrieval_utc,raw_persisted_at_utc,available_at,response_hash,raw_payload,provider_api_version,fids_protocol_version,openapi_sha256) SELECT $1,$2,'Departure',$3,$4,$5,$6,$7,$8,t.at,t.at,$9,$10::jsonb,$11,$12,$13 FROM t RETURNING available_at",[originalId,p.airportIcao,p.plannedSourceFromUtc,p.plannedSourceToUtc,p.fromLocal,p.toLocal,p.airportIanaTimezone,new Date(now).toISOString(),compiled.responseHash,JSON.stringify(compiled.envelope),m.providerApiVersion,m.fidsProtocolVersion,p.providerContractSha256]));
+     const common={source_airport_icao:p.airportIcao,window_start_utc:p.plannedSourceFromUtc,window_end_utc:p.plannedSourceToUtc,cutoff_utc:p.predictionCutoffUtc,source_type:"fids",raw_payload_sha256:compiled.responseHash,population_query_id:originalId,query_direction:"Departure",from_local:p.fromLocal,to_local:p.toLocal,airport_iana_timezone:p.airportIanaTimezone,fids_retrieval_utc:new Date(now).toISOString(),available_at:raw.available_at.toISOString(),response_hash:compiled.responseHash,provider_api_version:m.providerApiVersion,fids_protocol_version:m.fidsProtocolVersion,openapi_sha256:p.providerContractSha256};
+     const members=compiled.rows.map(r=>({...r,...common}));
+     if(members.length&&(await c.query(memberInsert,[JSON.stringify(members)])).rowCount!==members.length)fail("SOURCE_MEMBER_INSERT_INCOMPLETE");
+     one(await c.query("INSERT INTO clean.phase5_fids_original_binding_v39(population_query_id,reservation_sha256,query_digest,manifest_sha256,response_hash,decoded_original_body_sha256,rights_review_sha256,normalized_members_count,source_expires_at_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING bound_at_utc",[originalId,p.token,p.physicalRequestSha256,p.manifestSha256,compiled.responseHash,compiled.originalSha256,p.rightsSha256,members.length,expires]));
+    });acknowledged=true;
+   }catch{
+    // Independent positive readback may reconcile an uncertain COMMIT.
+    // Never reinsert, reacquire or count a missing transaction as committed.
+    if(!expected)fail("SOURCE_CAPTURE_UNKNOWN_NO_REPLAY");
+   }
+   return {...claim,...expected,status:acknowledged?"COMMITTED":"COMMIT_UNCERTAIN",enrollmentPending:true};
+  },
+  async readIndependentOriginal(claim){
+   if(!sourceClaim(p,claim)||!expected)fail("SOURCE_READBACK_SCOPE");
+   return readProductionSourceOriginal({binding:p,pool,expected});
+  }
+ });
 }
