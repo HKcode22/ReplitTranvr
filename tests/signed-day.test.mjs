@@ -211,6 +211,17 @@ test("W064/W065 S005/S019/S038: existing supervisor consumes authenticated calen
  const forbidden=()=>({connect:async()=>{writerOpens++;throw Error("must not open writer")}});
  const config={readerPool:f.pool,preparePool:forbidden(),prePool:forbidden(),sourcePool:forbidden(),fragmentReader:forbidden(),fragmentReaderLogin:"phase7_pre_reader_fixture",trust,scope:s.scope,calendar,fieldProofTrust,sourceReadTrust:{manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256},assertEnrollmentCommissioned:async()=>false,assertPreCommissioned:async()=>false,livePreAdmission:async()=>false,signal:controller.signal,prepareIntervalMs:100,preIntervalMs:100,owner:"uv022-fixture",claimLimit:2,leaseSeconds:120};
  assert.throws(()=>createProductionLaterPreLanes({...config,prePool:config.preparePool}),/LATER_LANE_SCOPE/);
+ // Construction of the enrollment worker must not depend on a configured
+ // PRE writer, independent fragment reader or field preservation policy.
+ const enrollOnly=createProductionLaterPreLanes({...config,prePool:undefined,sourcePool:undefined,fragmentReader:undefined,fieldProofTrust:undefined,sourceReadTrust:undefined},["PREPARE"]);
+ assert.deepEqual(Object.keys(enrollOnly),["PREPARE"]);
+ const enrolledOnly=await enrollOnly.PREPARE.tick();
+ assert.equal(enrolledOnly.status,"ENROLLMENT_TICK_COMPLETE");assert.equal(enrolledOnly.newlyRegistered,0);assert.equal(enrolledOnly.selection.selected,2);
+ const preOnly=createProductionLaterPreLanes({...config,preparePool:undefined,assertEnrollmentCommissioned:undefined},["PRE"]);
+ assert.deepEqual(Object.keys(preOnly),["PRE"]);
+ const preservedOnly=await preOnly.PRE.tick();
+ assert.equal(preservedOnly.claimed,0);assert.equal(preservedOnly.verified,0);
+ assert.equal(writerOpens,0);
  const lanes=createProductionLaterPreLanes(config),reports=[];
  const result=await runCollectorLanes({lanes,signal:controller.signal,wait:async()=>new Promise(resolve=>setImmediate(resolve)),report:(name,r)=>{reports.push([name,r]);if(new Set(reports.map(x=>x[0])).size===2)controller.abort();}});
  assert.equal(result.PREPARE.status,"LANE_STOPPED");assert.equal(result.PRE.status,"LANE_STOPPED");

@@ -645,10 +645,15 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
  // packets, no duplicate worker loop and no paid/provider credential.
  // Protected startup must still supply the genuine restricted pools,
  // reviewed trust, signed calendar, field policy and current admission.
- export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds,t24ReviewerPublicKeyPem,witnessPool,assertWitnessCommissioned}){
-  const pools=[readerPool,preparePool,prePool,sourcePool,fragmentReader];
-  need(pools.every(p=>typeof p?.connect==="function")&&new Set(pools).size===pools.length&&typeof signal?.aborted==="boolean"&&int(prepareIntervalMs,1,2147483647)&&int(preIntervalMs,1,2147483647)&&typeof owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(owner)&&int(claimLimit,1,2)&&int(leaseSeconds,30,120)&&typeof assertEnrollmentCommissioned==="function"&&typeof assertPreCommissioned==="function"&&typeof livePreAdmission==="function","LATER_LANE_SCOPE");
-  need(scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256&&sourceReadTrust?.manifestSha256===scope.manifestSha256&&sourceReadTrust.rightsSha256===scope.rightsSha256&&fieldProofTrust?.policy?.review?.manifestSha256===scope.manifestSha256&&fieldProofTrust.policy.review.rightsSha256===scope.rightsSha256,"LATER_LANE_TRUST");
+ export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds,t24ReviewerPublicKeyPem,witnessPool,assertWitnessCommissioned},selected=["PREPARE","PRE"]){
+  need(Array.isArray(selected)&&selected.length>0&&selected.length<=2&&new Set(selected).size===selected.length&&selected.every(x=>["PREPARE","PRE"].includes(x)),"LATER_LANE_SELECTION");
+  const enrollment=selected.includes("PREPARE"),preservation=selected.includes("PRE");
+  const pools=[readerPool,...(enrollment?[preparePool]:[]),...(preservation?[prePool,sourcePool,fragmentReader]:[])];
+  need(pools.every(p=>typeof p?.connect==="function")&&new Set(pools).size===pools.length&&typeof signal?.aborted==="boolean","LATER_LANE_SCOPE");
+  if(enrollment)need(int(prepareIntervalMs,1,2147483647)&&typeof assertEnrollmentCommissioned==="function","LATER_LANE_SCOPE");
+  if(preservation)need(int(preIntervalMs,1,2147483647)&&typeof owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(owner)&&int(claimLimit,1,2)&&int(leaseSeconds,30,120)&&typeof assertPreCommissioned==="function"&&typeof livePreAdmission==="function","LATER_LANE_SCOPE");
+  need(scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256,"LATER_LANE_TRUST");
+  if(preservation)need(sourceReadTrust?.manifestSha256===scope.manifestSha256&&sourceReadTrust.rightsSha256===scope.rightsSha256&&fieldProofTrust?.policy?.review?.manifestSha256===scope.manifestSha256&&fieldProofTrust.policy.review.rightsSha256===scope.rightsSha256,"LATER_LANE_TRUST");
   publicDayKey(trust);
   const compiled=compileLaterCalendar(calendar,trust);
   // The optional T24 reader uses exactly the SAME pinned daily policy.
@@ -669,17 +674,24 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   };
   // Separate ephemeral roster authority and selection cursors for each
   // lane. Only immutable reviewed calendar metadata is shared.
-  const enroll=input("ENROLLMENT"),pre=input("PRE_EXECUTION");
-  const prepareTick=createProductionEnrollmentTick({pool:preparePool,readReviewedEntries:enroll.readReviewedEntries,authenticatePacket:enroll.authenticatePacket,scope,assertCommissioned:assertEnrollmentCommissioned,limit:96,signal});
-  const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Review?witnessPool:undefined,assertWitnessCommissioned:t24Review?assertWitnessCommissioned:undefined});
-  const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Review?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
   const lane=(tick,intervalMs,reader)=>Object.freeze({intervalMs,tick:async()=>{
    const result=await tick();
    const selection=reader.selectionSummary();
-   // A stopped lane must not report a stale prior selection.
    return {...result,t24Configuration,selection:signal.aborted?null:selection};
   }});
-  return Object.freeze({PREPARE:lane(prepareTick,prepareIntervalMs,enroll),PRE:lane(preTick,preIntervalMs,pre)});
+  const lanes={};
+  if(enrollment){
+   const enroll=input("ENROLLMENT");
+   const prepareTick=createProductionEnrollmentTick({pool:preparePool,readReviewedEntries:enroll.readReviewedEntries,authenticatePacket:enroll.authenticatePacket,scope,assertCommissioned:assertEnrollmentCommissioned,limit:96,signal});
+   lanes.PREPARE=lane(prepareTick,prepareIntervalMs,enroll);
+  }
+  if(preservation){
+   const pre=input("PRE_EXECUTION");
+   const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Review?witnessPool:undefined,assertWitnessCommissioned:t24Review?assertWitnessCommissioned:undefined});
+   const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Review?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
+   lanes.PRE=lane(preTick,preIntervalMs,pre);
+  }
+  return Object.freeze(lanes);
  }
 
 // Backward-compatible existing entrypoint, with optional T24 support.

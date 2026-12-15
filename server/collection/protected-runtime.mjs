@@ -72,13 +72,20 @@ export function bindProtectedCollectorInputs(ports,inputs){
   const x=inputs.source,names=["SOURCE_WRITE","DAY_READER","HTTP_RECEIPT_READER"];
   return {...x,readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_WRITE"),runtime:{...x.runtime,assertCommissioned:combined(ports,names,x.runtime.assertCommissioned)},outcomeSink:{writerPool:ports.get("SOURCE_WRITE"),readerPool:ports.get("HTTP_RECEIPT_READER"),assertCommissioned:combined(ports,names,x.runtime.assertCommissioned)}};
  });
+ // Optional witness configuration is independently scoped for each lane.
+ // It cannot replace an enrollment or later-PRE actor or their authority.
+ const witnessFor=x=>{
+  const unavailable={witnessPool:undefined,assertWitnessCommissioned:undefined};
+  if(x.t24ReviewerPublicKeyPem===undefined||!ports.has("WITNESS"))return unavailable;
+  try{return {witnessPool:ports.get("WITNESS"),assertWitnessCommissioned:combined(ports,["WITNESS"],x.assertWitnessCommissioned)}}catch{return unavailable}
+ };
+ if(inputs.pre)bind("prepare",()=>{
+  const x=inputs.pre;
+  return {...x,...witnessFor(x),readerPool:ports.get("DAY_READER"),preparePool:ports.get("PREPARE"),prePool:undefined,sourcePool:undefined,fragmentReader:undefined,assertEnrollmentCommissioned:combined(ports,["DAY_READER","PREPARE"],x.assertEnrollmentCommissioned)};
+ });
  if(inputs.pre)bind("pre",()=>{
-  const x=inputs.pre,names=["DAY_READER","PREPARE","PRE_WRITER","SOURCE_READ","FRAGMENT_READER"];
-  let witness={witnessPool:undefined,assertWitnessCommissioned:undefined};
-  if(x.t24ReviewerPublicKeyPem!==undefined&&ports.has("WITNESS")){
-   try{witness={witnessPool:ports.get("WITNESS"),assertWitnessCommissioned:combined(ports,["WITNESS"],x.assertWitnessCommissioned)}}catch{/* T24 local hold */}
-  }
-  return {...x,...witness,readerPool:ports.get("DAY_READER"),preparePool:ports.get("PREPARE"),prePool:ports.get("PRE_WRITER"),sourcePool:ports.get("SOURCE_READ"),fragmentReader:ports.get("FRAGMENT_READER"),fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),assertEnrollmentCommissioned:combined(ports,["DAY_READER","PREPARE"],x.assertEnrollmentCommissioned),assertPreCommissioned:combined(ports,names.filter(n=>n!=="PREPARE"),x.assertPreCommissioned)};
+  const x=inputs.pre,names=["DAY_READER","PRE_WRITER","SOURCE_READ","FRAGMENT_READER"];
+  return {...x,...witnessFor(x),readerPool:ports.get("DAY_READER"),preparePool:undefined,prePool:ports.get("PRE_WRITER"),sourcePool:ports.get("SOURCE_READ"),fragmentReader:ports.get("FRAGMENT_READER"),fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),assertPreCommissioned:combined(ports,names,x.assertPreCommissioned)};
  });
  if(inputs.post)bind("post",()=>{
   const x=inputs.post,names=["SOURCE_WRITE","POST_REVIEW","POST_RESERVE","HTTP_RECEIPT_READER"];

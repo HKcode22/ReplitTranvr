@@ -12,7 +12,7 @@ const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","PRIMARY_RETENTION",
 // The adapter configs are the protected caller's existing reviewed inputs.
 // They are never substituted with permissive dummy callbacks. Incompatible
 // config is reported at lane scope and does not suppress other retention.
-export function assembleProductionRuntime({source,pre,post,retention,signal}){
+export function assembleProductionRuntime({source,prepare,pre,post,retention,signal}){
  need(typeof signal?.aborted==="boolean","SIGNAL");
  const lanes={},readiness=Object.fromEntries(runtimeLaneNames.map(n=>[n,"NOT_CONNECTED"]));
  const install=(names,build)=>{
@@ -26,7 +26,9 @@ export function assembleProductionRuntime({source,pre,post,retention,signal}){
   const runtime=source.outcomeSink===undefined?source.runtime:{...source.runtime,recordOutcomeOnce:createProductionHttpOutcomeSink({...source.outcomeSink,kind:"SOURCE"})};
   return {SOURCE:createProductionSourceLane({...source,runtime,signal})};
  });
- if(pre!==undefined)install(["PREPARE","PRE"],()=>createProductionPreLanes({...pre,signal}));
+ // Construction faults in either nonpaid worker must not disable its peer.
+ if(prepare!==undefined||pre!==undefined)install(["PREPARE"],()=>createProductionPreLanes({...((prepare===undefined)?pre:prepare),signal},["PREPARE"]));
+ if(pre!==undefined)install(["PRE"],()=>createProductionPreLanes({...pre,signal},["PRE"]));
  if(post!==undefined)install(["POST_ACQUIRE"],()=>{
   const recordOutcomeOnce=post.outcomeSink===undefined?post.recordOutcomeOnce:createProductionHttpOutcomeSink({...post.outcomeSink,kind:"POST"});
   return {POST_ACQUIRE:createProductionDetachedPostLane({...post,recordOutcomeOnce,signal})};

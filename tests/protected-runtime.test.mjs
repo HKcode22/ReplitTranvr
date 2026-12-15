@@ -34,3 +34,15 @@ test("C009: staged retention executable refuses clean branch without opening DB 
  assert.equal(r.status,2);assert.match(r.stderr,/UV022_PROTECTED_RETENTION_REFUSED_NO_REPLAY/);
  assert.equal(r.stdout,"");
 });
+
+test("S019/W064: protected enrollment and preservation bind independently without peer credentials",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("fixture must not connect")}});
+ const makePorts=pools=>({get:n=>{if(!pools[n])throw Error("missing role");return pools[n]},commission:async()=>true,has:n=>Boolean(pools[n]),expectedLogin:()=> "phase7_pre_reader_fixture"});
+ const inputs={pre:{assertEnrollmentCommissioned:async()=>true,assertPreCommissioned:async()=>true}};
+ const enrollment=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PREPARE:pool()}),inputs);
+ assert.deepEqual(enrollment.held,["pre"]);assert.ok(enrollment.configuration.prepare);assert.equal(enrollment.configuration.pre,undefined);
+ assert.equal(await enrollment.configuration.prepare.assertEnrollmentCommissioned(),true);
+ const preservation=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PRE_WRITER:pool(),SOURCE_READ:pool(),FRAGMENT_READER:pool()}),inputs);
+ assert.deepEqual(preservation.held,["prepare"]);assert.ok(preservation.configuration.pre);assert.equal(preservation.configuration.prepare,undefined);
+ assert.equal(await preservation.configuration.pre.assertPreCommissioned(),true);
+});
