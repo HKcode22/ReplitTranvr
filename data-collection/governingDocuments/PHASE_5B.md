@@ -342,3 +342,5 @@ W063/F003/F010/S019/S024: the automatic SOURCE selection used the same first dea
 
 
 - UV022 F003/F017/F048/S040 reporting correction: protected runtime now preserves exact non-200 aggregate counts and separates fresh observed POST/SOURCE HTTP responses from read-only recovered POST receipts. Neither a 204 nor a 5xx/429/401/403 nor a recovered receipt is scientific preservation; no new provider attempt is authorized. Retention STOP report uses the freshly verified status after recording the existing STOP, not the stale pre-STOP snapshot. Authentic PG16 POST 503 recovery and unit regression assertions added. No new tables, roles or approval gates. CI required.
+
+- UV022 CI 49526463515 passed both jobs for 75022dbc. Follow-through CI 49527232559 stopped at the executable syntax check (duplicate fixture identifier firstPage at line 252), before executing PG16. Isolate the new lane regression in a lexical block; keep every original assertion. Reverify cumulative revision rather than rerunning the invalid SHA.

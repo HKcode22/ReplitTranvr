@@ -248,6 +248,7 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_github_prearm_v39"),0);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
  console.log("UV022_AUTHENTIC_AUTOMATIC_SOURCE_SELECTION_DENIED_COMMISSION_ZERO_MUTATIONS_PASS");
+ {
  const pagedLane=createProductionSourceLane({...deniedConfig,limit:1,parallelism:1,prearmLeadSeconds:7200});
  const firstPage=await pagedLane.tick();assert.equal(firstPage.dueCandidates,1);assert.equal(firstPage.authenticated,1);assert.equal(firstPage.outcomes.HOLD_SCOPE_OR_STOP,1);
  const secondPage=await pagedLane.tick();assert.equal(secondPage.dueCandidates,1);assert.equal(secondPage.authenticated,0);
@@ -257,6 +258,7 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_github_prearm_v39"),0);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
  console.log("UV022_AUTHENTIC_AUTOMATIC_SOURCE_KNOWN_HOLD_PAGE_PROGRESS_AND_WRAP_PASS");
+ }
  const prearm=()=>prearmProductionSourceOnce({binding:source,pool:sourcePool,assertCommissioned:async()=>true,liveAdmission:async()=>true});
  const armed=await prearm();assert.equal(armed.prearmVerified,true);assert.equal(armed.writeAttempted,true);assert.equal(armed.providerCalls,0);
  const prearmed=new Date(armed.prearmedAtUtc);assert.ok(prearmed.getTime()<cutoff-240000&&prearmed.getTime()<=end-10000);
