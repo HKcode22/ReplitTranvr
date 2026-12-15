@@ -13,7 +13,7 @@ import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -65,7 +65,8 @@ try{
  assert.equal(identity.db,"neondb");assert.equal(Math.floor(identity.ver/10000),16);
  const sourcePool=await makeRole(roleSource,loginSource),postPool=await makeRole(rolePost,loginPost),writer=await makeRole(writerRole),reader=await makeRole(readerRole),prepare=await makeRole("phase5_fids_prepare_prod_20261107","phase5_p30_prepare_login_20261107");
  await installEnrollment();
- await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39 TO "+roleSource);
+ await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_github_prearm_v39 TO "+roleSource);
+ await q("GRANT EXECUTE ON FUNCTION clean.prearm_phase5_fids_github_query_v39(text,text,text,text,text,text) TO "+roleSource);
  await q("GRANT SELECT,INSERT ON clean.fids_query_response,clean.flight_population,clean.phase5_fids_original_binding_v39 TO "+roleSource);
  await q("GRANT USAGE ON SEQUENCE clean.flight_population_id_seq TO "+roleSource);
  await q("GRANT EXECUTE ON FUNCTION clean.reserve_phase5_fids_physical_get_v39(text,text,text,text,text,text) TO "+roleSource);
@@ -103,9 +104,11 @@ try{
  const sp={...shared,sourceCustody:{providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",sourceAccessSeconds:82800,rightsNotAfterUtc:iso(now+48*3600000),conditionalService:{protocolSha256:H("0"),cohortStartUtc:iso(service)}},kind:"SOURCE",physicalRequestSha256:query,queryKey:"UV022-CI-T24",runDayIndex:1,slot:"HUB",horizon:"T-24h",earlyDrawSha256:draw,reviewedReleaseSha256:release,predictionCutoffUtc:iso(cutoff),plannedSourceFromUtc:iso(service),plannedSourceToUtc:iso(service+14400000),fromLocal:local(service),toLocal:local(service+14400000)};
  await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,$3,'HUB','T-24h','WSSS',$4,$5,$6,$7,'00000',$8,$9,$10,$11,'Asia/Singapore','1.15.4','v39',$12,$13,$14,$15,'PREPARED')",[query,manifest,sp.queryKey,draw,release,rights,provider,sp.plannedSourceFromUtc,sp.plannedSourceToUtc,sp.fromLocal,sp.toLocal,sp.dispatchStartUtc,day(now),sp.dispatchEndUtc,sp.predictionCutoffUtc]);
  await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[query,manifest,range]);
- const prearm=hash(["phase5-v0080",manifest,query,run,draw,rights].join("|"));
- const prearmed=(await row("SELECT clean.prearm_phase5_fids_github_query_v39($1,$2,$3,$4,$5,$6) AS at",[manifest,query,run,draw,rights,prearm])).at;
- assert.ok(prearmed.getTime()<cutoff-240000&&prearmed.getTime()<=end-10000);
+ const source=bind(sp);
+ const prearm=()=>prearmProductionSourceOnce({binding:source,pool:sourcePool,assertCommissioned:async()=>true,liveAdmission:async()=>true});
+ const armed=await prearm();assert.equal(armed.prearmVerified,true);assert.equal(armed.writeAttempted,true);assert.equal(armed.providerCalls,0);
+ const prearmed=new Date(armed.prearmedAtUtc);assert.ok(prearmed.getTime()<cutoff-240000&&prearmed.getTime()<=end-10000);
+ const again=await prearm();assert.equal(again.prearmVerified,true);assert.equal(again.writeAttempted,false);assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_github_prearm_v39"),1);
  console.log("UV022_AUTHENTIC_V0080_PREARM_WINDOW_PASS");
  const postFrom=Math.floor((now-7200000)/60000)*60000;
  const pp={...shared,kind:"POST",plannedSourceFromUtc:iso(postFrom),plannedSourceToUtc:iso(postFrom+14400000),fromLocal:local(postFrom),toLocal:local(postFrom+14400000),priceSha256:price,contextSha256:context,categoryBudgetSha256:category};
@@ -113,7 +116,7 @@ try{
  await q("INSERT INTO clean.phase5_other_rest_reviewed_call_v39(request_sha256,manifest_sha256,rest_category,planned_charge_day_utc,earliest_dispatch_utc,hard_latest_dispatch_utc,github_run_id,rights_review_sha256,provider_price_sha256,reviewed_request_context_sha256,reviewed_category_budget_sha256,api_units_per_get) VALUES($1,$2,'OUTCOME_REST_UNIT_BUDGET',$3,$4,$5,$6,$7,$8,$9,$10,2)",[pp.physicalRequestSha256,manifest,day(now),pp.dispatchStartUtc,pp.dispatchEndUtc,run,rights,price,context,category]);
  const insertRaw=(count,age)=>q("INSERT INTO clean.fids_query_response(population_query_id,source_airport_icao,query_direction,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,fids_retrieval_utc,raw_persisted_at_utc,available_at,response_hash,raw_payload,provider_api_version,fids_protocol_version,openapi_sha256) SELECT gen_random_uuid(),'WSSS','Departure',$1,$2,$3,$4,'Asia/Singapore',$5,$5,$5,encode(sha256(convert_to(g::text||($5::timestamptz)::text,'UTF8')),'hex'),'{\"departures\":[]}'::jsonb,'1.15.4','v39',$6 FROM generate_series(1,$7::int) g",[sp.plannedSourceFromUtc,sp.plannedSourceToUtc,sp.fromLocal,sp.toLocal,iso(now-age),provider,count]);
  await insertRaw(55,25*3600000);await insertRaw(1,1000);
- const source=bind(sp),post=bind(pp);
+ const post=bind(pp);
  // Only test-fixture callbacks. Actual production readiness must come
  // from the commissioned protected custody/authorization adapters.
  const port=(p,pool)=>createProductionReservationPort({binding:p,pool,custodyReady:async()=>true,liveAdmission:async()=>true});

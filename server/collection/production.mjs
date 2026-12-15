@@ -106,6 +106,65 @@ function sourceScope(row,p){
  dbMs(row.planned_dispatch_utc)!==p.start||dbMs(row.hard_latest_dispatch_utc)!==p.end||dbMs(row.prediction_cutoff_utc)!==utc(p.predictionCutoffUtc)||
  row.api_units_per_attempt!==2||row.max_physical_attempts!==1||p.sourceCustody&&(row.provider_api_version!==p.sourceCustody.providerApiVersion||row.fids_protocol_version!==p.sourceCustody.fidsProtocolVersion))fail("EXISTING_SOURCE_SCOPE_DRIFT");
 }
+const sourceQuerySql="SELECT query_digest,manifest_sha256,github_run_id,query_key,run_day_index,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,from_local,to_local,airport_iana_timezone,service_window_start_utc,service_window_end_utc,planned_dispatch_utc,hard_latest_dispatch_utc,prediction_cutoff_utc,api_units_per_attempt,max_physical_attempts,last_reserved_attempt,state,provider_api_version,fids_protocol_version FROM clean.phase5_fids_allowed_query_v39 WHERE query_digest=$1 AND manifest_sha256=$2";
+// The existing V0080 prearm is immutable and distinct from the paid
+// reservation. Never prearm a different run, or replay an unknown write.
+const prearmDigest=p=>digest(["phase5-v0080",p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.earlyDrawSha256,p.rightsSha256].join("|"));
+async function inspectSourcePrearm(c,p,now){
+ const q=one(await c.query(sourceQuerySql,[p.physicalRequestSha256,p.manifestSha256]));
+ if(q.last_reserved_attempt!==0)return {state:"HOLD_NO_REPLAY"};
+ if(q.state==="PREPARED"&&q.github_run_id==="00000"){
+  sourceScope({...q,github_run_id:p.githubRunId},p);
+  return {state:"PREPARED",now};
+ }
+ if(q.state!=="ACTIVE"||q.github_run_id!==p.githubRunId)return {state:"HOLD_NO_REPLAY"};
+ sourceScope(q,p);
+ const a=one(await c.query("SELECT query_digest,manifest_sha256,github_run_id,early_draw_sha256,rights_review_sha256,prearm_sha256,prearmed_at_utc::text AS exact_at,prearmed_at_utc FROM clean.phase5_fids_github_prearm_v39 WHERE query_digest=$1 AND manifest_sha256=$2",[p.physicalRequestSha256,p.manifestSha256]));
+ const at=dbMs(a.prearmed_at_utc);
+ if(a.query_digest!==p.physicalRequestSha256||a.manifest_sha256!==p.manifestSha256||a.github_run_id!==p.githubRunId||a.early_draw_sha256!==p.earlyDrawSha256||a.rights_review_sha256!==p.rightsSha256||a.prearm_sha256!==prearmDigest(p)||typeof a.exact_at!=="string"||!a.exact_at||at>now||at<p.start-7200000||at>p.end-10000||at>=utc(p.predictionCutoffUtc)-240000)fail("PREARM_READBACK");
+ return {state:"BOUND",now,at,exactAt:a.exact_at};
+}
+// Use the already commissioned restricted SOURCE role, one existing
+// V0080 mutation and a fresh read-only checkout. No provider, new table,
+// grant, calendar or independently issued authority. The protected caller
+// must have authenticated the signed input and real GitHub run first.
+export async function prearmProductionSourceOnce({binding:p,pool,assertCommissioned,liveAdmission}){
+ if(!bindings.has(p)||p.kind!=="SOURCE"||typeof pool?.connect!=="function"||typeof assertCommissioned!=="function"||typeof liveAdmission!=="function")fail("PREARM_SCOPE");
+ const hold=status=>({status,providerCalls:0,prearmVerified:false});
+ const finish=(a,ack,attempted)=>({status:"SOURCE_PREARM_VERIFIED",prearmVerified:true,prearmedAtUtc:new Date(a.at).toISOString(),providerCalls:0,writeAttempted:attempted,commitAcknowledged:ack});
+ if(await assertCommissioned(p,pool)!==true||await liveAdmission(p)!==true)return hold("HOLD_SCOPE_OR_STOP");
+ const before=await transaction(pool,p,true,(c,now)=>inspectSourcePrearm(c,p,now));
+ if(before.state==="HOLD_NO_REPLAY")return hold("HOLD_NO_REPLAY");
+ if(before.state==="BOUND")return finish(before,false,false);
+ if(before.now<p.start-7200000||before.now>p.end-10000||before.now>=utc(p.predictionCutoffUtc)-240000)return hold("OUTSIDE_ORIGINAL_PREARM_WINDOW");
+ let attempted=false,ack=false,exactAt=null;
+ try{
+  const result=await transaction(pool,p,false,async(c,now)=>{
+   const current=await inspectSourcePrearm(c,p,now);
+   if(current.state!=="PREPARED")return current;
+   if(now<before.now)fail("PREARM_CLOCK_REGRESSION");
+   if(now<p.start-7200000||now>p.end-10000||now>=utc(p.predictionCutoffUtc)-240000)return {state:"OUTSIDE"};
+   attempted=true;
+   const row=one(await c.query("SELECT clean.prearm_phase5_fids_github_query_v39($1,$2,$3,$4,$5,$6)::text AS exact_at",[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.earlyDrawSha256,p.rightsSha256,prearmDigest(p)]));
+   if(typeof row.exact_at!=="string"||!row.exact_at)fail("PREARM_ACK");
+   exactAt=row.exact_at;
+   return {state:"WRITTEN"};
+  });
+  if(result.state==="HOLD_NO_REPLAY")return hold("HOLD_NO_REPLAY");
+  if(result.state==="OUTSIDE")return hold("OUTSIDE_ORIGINAL_PREARM_WINDOW");
+  if(result.state==="WRITTEN")ack=true;
+ }catch{
+  // If the SQL may have run, only exact immutable readback can resolve it.
+  // No second call to the mutation, including after a lost COMMIT.
+  if(!attempted)return hold("PREARM_UNVERIFIED_NO_REPLAY");
+ }
+ try{
+  const read=await transaction(pool,p,true,(c,now)=>inspectSourcePrearm(c,p,now));
+  if(read.state!=="BOUND"||read.now<before.now||exactAt!==null&&read.exactAt!==exactAt)return hold("PREARM_UNVERIFIED_NO_REPLAY");
+  return finish(read,ack,attempted);
+ }catch{return hold("PREARM_UNVERIFIED_NO_REPLAY")}
+}
+
 // This is the production ledger adapter, not a standalone collector.
 // custodyReady must be the actual protected custody adapter's commissioning
 // check (before spend); no exported runnable paid entrypoint is added here.
@@ -126,7 +185,7 @@ export function createProductionReservationPort({binding:p,pool,custodyReady,liv
     reserved=await transaction(pool,p,false,async(c,now)=>{
      if(!inWindow(p,now))return {hold:"OUTSIDE_ORIGINAL_WINDOW"};
      if(p.kind==="SOURCE"){
-      const row=one(await c.query("SELECT query_digest,manifest_sha256,github_run_id,query_key,run_day_index,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,from_local,to_local,airport_iana_timezone,service_window_start_utc,service_window_end_utc,planned_dispatch_utc,hard_latest_dispatch_utc,prediction_cutoff_utc,api_units_per_attempt,max_physical_attempts,last_reserved_attempt,state,provider_api_version,fids_protocol_version FROM clean.phase5_fids_allowed_query_v39 WHERE query_digest=$1 AND manifest_sha256=$2",[p.physicalRequestSha256,p.manifestSha256]));
+      const row=one(await c.query(sourceQuerySql,[p.physicalRequestSha256,p.manifestSha256]));
       sourceScope(row,p);
       if(row.last_reserved_attempt!==0)return {hold:"HOLD_NO_REPLAY"};
       if(row.state!=="ACTIVE")return {hold:"HOLD_SCOPE_OR_STOP"};
