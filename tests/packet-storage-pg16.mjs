@@ -58,6 +58,7 @@ try{
  }};
  const recovered=await settleCanonicalConditionalBundle({writer:lostAckWriter,reader,policy,bundle:standalone.bundle,approvalSha256:approval,...authority});
  assert.equal(recovered.independentlyReadBack,true);assert.equal(recovered.commitAcknowledged,false);assert.equal(insertAttempts,1);
+ assert.equal(recovered.insertAttempts,1);assert.equal(recovered.recoveredUncertainCommit,true);
  const reconciled=await reconcileCanonicalConditionalBundle({reader,policy,bundle:standalone.bundle,approvalSha256:approval});
  assert.equal(reconciled.databaseWrites,0);assert.equal(reconciled.independentlyReadBack,true);assert.equal(reconciled.rowCount,1);
 
@@ -65,5 +66,19 @@ try{
  assert.equal(solo.row_count,1);assert.equal(solo.bundle_sha256,h(solo.payload_bytes));assert.equal(solo.payload_bytes.toString(),standalone.bytes);
  assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,2);
 
- console.log("UV022_AUTHENTIC_PHASE7_PACKET_BYTES_V0116_CONDITIONAL_STORAGE_PASS_TWO_FRAGMENTS_ONE_SYNTHETIC_BUNDLE_NO_PROVIDER");
+ // A second synthetic transaction loses its connection BEFORE COMMIT is
+ // sent. No exact durable row exists, so no retry or success is allowed.
+ const absent=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association);
+ let attempted=0;
+ const unknownWriter={connect:async()=>{
+  const c=await writer.connect();return {release:x=>c.release(x),query:async(sql,params)=>{
+   if(sql==="COMMIT")throw Error("synthetic connection lost before commit");
+   if(sql.startsWith("INSERT INTO"))attempted++;
+   return c.query(sql,params);
+  }};
+ }};
+ await assert.rejects(settleCanonicalConditionalBundle({writer:unknownWriter,reader,policy,bundle:absent.bundle,approvalSha256:h("synthetic unresolved approval"),...authority}),/COMMIT_UNKNOWN_NO_REPLAY/);
+ assert.equal(attempted,1);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,2);
+ console.log("UV022_AUTHENTIC_PHASE7_PACKET_BYTES_V0116_CONDITIONAL_STORAGE_PASS_TWO_FRAGMENTS_TWO_SYNTHETIC_BUNDLES_NO_PROVIDER");
 }finally{await Promise.all(pools.map(p=>p.end()));await db.end();}
