@@ -80,7 +80,7 @@ END $$;
 -- receipts, paid arm, sibling success, PRE/POST completion or research status.
 -- A real deletion STOP or unverified dependency closure is not bypassed.
 CREATE FUNCTION uv022_test.retire_due(p_study text,p_lane text,p_limit integer)
-RETURNS TABLE(receipt_id bigint,removed integer,hard_overdue_before integer) LANGUAGE plpgsql AS $
+RETURNS TABLE(receipt_id bigint,removed integer,hard_overdue_before integer) LANGUAGE plpgsql AS $$
 DECLARE s uv022_test.study%ROWTYPE; n integer; overdue integer; rid bigint; at_clock timestamptz;
 BEGIN
  IF p_lane IS NULL OR p_lane NOT IN ('primary','private','research') OR p_limit IS NULL OR p_limit<1 THEN RAISE EXCEPTION 'INVALID_RETENTION_SCOPE'; END IF;
@@ -203,7 +203,7 @@ $$;
 CREATE FUNCTION uv022_test.read_source_outcome(p_study text,p_id text) RETURNS integer LANGUAGE sql STABLE AS $$
  SELECT http_status FROM uv022_test.source_outcome WHERE study_id=p_study AND opportunity_id=p_id
 $$;
-CREATE FUNCTION uv022_test.read_retirement_receipt(p_study text,p_lane text,p_receipt bigint) RETURNS TABLE(committed_count integer,hard_overdue_before integer) LANGUAGE sql STABLE AS $
+CREATE FUNCTION uv022_test.read_retirement_receipt(p_study text,p_lane text,p_receipt bigint) RETURNS TABLE(committed_count integer,hard_overdue_before integer) LANGUAGE sql STABLE AS $$
  SELECT r.committed_count,r.hard_overdue_before FROM uv022_test.retirement_receipt r WHERE study_id=p_study AND lane=p_lane AND receipt_id=p_receipt
 $$;
 CREATE FUNCTION uv022_test.read_retention_status(p_study text,p_lane text)
