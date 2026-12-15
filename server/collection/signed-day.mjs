@@ -612,32 +612,78 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   return makeLaterPreInput(rest,compiled,args=>readT24WithCompiledPolicy(args,policy),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO");
  }
 
- // Actual PREPARE and later PRE lane composition for the existing
+ // Share the existing bounded PREPARE/PRE wakes across the two reviewed
+ // domains. Rotate the first choice; an empty or held domain cannot veto
+ // the other. Only the currently selected input authenticates that batch.
+ function combinePreInputs(later,t24){
+  if(!t24)return later;
+  const inputs=[["LATER",later],["T24",t24]];
+  let next=0,current=null,running=false,last=null;
+  return Object.freeze({
+   async readReviewedEntries(opts){
+    need(!running,"PRE_DOMAIN_INPUT_OVERLAP");running=true;current=null;last=null;
+    const first=next;next=(next+1)%inputs.length;const held=[];let available=0;
+    try{
+     for(let i=0;i<inputs.length&&!opts.signal.aborted;i++){
+      const [domain,reader]=inputs[(first+i)%inputs.length];
+      let entries;try{entries=await reader.readReviewedEntries(opts);available++;}catch{held.push(domain);continue;}
+      if(entries.length){
+       current=reader;last=Object.freeze({...reader.selectionSummary(),selectedDomain:domain,heldDomains:Object.freeze([...held])});return entries;
+      }
+     }
+     last=Object.freeze({status:available?"NO_REVIEWED_PRE_DOMAIN_WORK":"PRE_DOMAINS_UNAVAILABLE",selectedDomain:null,heldDomains:Object.freeze([...held]),selected:0});
+     need(available>0||opts.signal.aborted,"PRE_DOMAINS_UNAVAILABLE");return [];
+    }finally{running=false;}
+   },
+   selectionSummary(){return last;},
+   async authenticatePacket(packet){return !running&&current?current.authenticatePacket(packet):false;}
+  });
+ }
+
+ // Actual PREPARE and PRE lane composition for the existing
  // independent collector supervisor. No caller-supplied list of scientific
  // packets, no duplicate worker loop and no paid/provider credential.
  // Protected startup must still supply the genuine restricted pools,
  // reviewed trust, signed calendar, field policy and current admission.
- export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds}){
+ export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds,t24ReviewerPublicKeyPem,witnessPool,assertWitnessCommissioned}){
   const pools=[readerPool,preparePool,prePool,sourcePool,fragmentReader];
   need(pools.every(p=>typeof p?.connect==="function")&&new Set(pools).size===pools.length&&typeof signal?.aborted==="boolean"&&int(prepareIntervalMs,1,2147483647)&&int(preIntervalMs,1,2147483647)&&typeof owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(owner)&&int(claimLimit,1,2)&&int(leaseSeconds,30,120)&&typeof assertEnrollmentCommissioned==="function"&&typeof assertPreCommissioned==="function"&&typeof livePreAdmission==="function","LATER_LANE_SCOPE");
   need(scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256&&sourceReadTrust?.manifestSha256===scope.manifestSha256&&sourceReadTrust.rightsSha256===scope.rightsSha256&&fieldProofTrust?.policy?.review?.manifestSha256===scope.manifestSha256&&fieldProofTrust.policy.review.rightsSha256===scope.rightsSha256,"LATER_LANE_TRUST");
   publicDayKey(trust);
   const compiled=compileLaterCalendar(calendar,trust);
-  const input=purpose=>makeLaterPreInput({pool:readerPool,trust,scope,selectionPurpose:purpose},compiled);
+  // The optional T24 reader uses exactly the SAME pinned daily policy.
+  // No new calendar, queue, independent scheduler or signing authority.
+  let t24Compiled=null,t24Review=null,t24Configuration="T24_NOT_CONFIGURED";
+  if(t24ReviewerPublicKeyPem!==undefined){
+   t24Configuration="T24_CONFIGURATION_HELD";
+   try{
+    need(typeof witnessPool?.connect==="function"&&!pools.includes(witnessPool)&&typeof assertWitnessCommissioned==="function","T24_WITNESS_ROLE_UNAVAILABLE");
+    t24Review=compileT24Policy({policyBytes:calendar.policyBytes,policySha256:calendar.policySha256,reviewerPublicKeyPem:t24ReviewerPublicKeyPem},trust);
+    t24Compiled=compileLaterCalendar(calendar,trust,{"T-24h":86400000});t24Configuration="T24_CONFIGURED";
+   }catch{t24Review=null;t24Compiled=null;}
+  }
+  const input=purpose=>{
+   const c={pool:readerPool,trust,scope,selectionPurpose:purpose};
+   const later=makeLaterPreInput(c,compiled),t24=t24Review?makeLaterPreInput(c,t24Compiled,args=>readT24WithCompiledPolicy(args,t24Review),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO"):null;
+   return combinePreInputs(later,t24);
+  };
   // Separate ephemeral roster authority and selection cursors for each
   // lane. Only immutable reviewed calendar metadata is shared.
   const enroll=input("ENROLLMENT"),pre=input("PRE_EXECUTION");
   const prepareTick=createProductionEnrollmentTick({pool:preparePool,readReviewedEntries:enroll.readReviewedEntries,authenticatePacket:enroll.authenticatePacket,scope,assertCommissioned:assertEnrollmentCommissioned,limit:96,signal});
-  const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust});
-  const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
+  const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Review?witnessPool:undefined,assertWitnessCommissioned:t24Review?assertWitnessCommissioned:undefined});
+  const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Review?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
   const lane=(tick,intervalMs,reader)=>Object.freeze({intervalMs,tick:async()=>{
    const result=await tick();
    const selection=reader.selectionSummary();
    // A stopped lane must not report a stale prior selection.
-   return {...result,selection:signal.aborted?null:selection};
+   return {...result,t24Configuration,selection:signal.aborted?null:selection};
   }});
   return Object.freeze({PREPARE:lane(prepareTick,prepareIntervalMs,enroll),PRE:lane(preTick,preIntervalMs,pre)});
  }
+
+// Backward-compatible existing entrypoint, with optional T24 support.
+export const createProductionPreLanes=createProductionLaterPreLanes;
 
 // One actual automatic SOURCE lane for the existing supervisor. The
 // schedule is the installed allowed-query table, and the signed current

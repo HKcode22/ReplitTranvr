@@ -270,4 +270,28 @@ test("F026/F027 W064/W065 S008/S019: V0101 T24 registry uses retained SOURCE pro
  const refused=await readProductionSignedT24Roster({...configInput,pool:bad.pool});assert.equal(refused.selected,0);assert.equal(refused.rejected,1);
  const drift=stored();drift[0].review_wire_bytes[20]^=1;
  const corrupt=fixture({head,packets:[s.registry,...drift]});assert.equal((await readProductionSignedT24Roster({...configInput,pool:corrupt.pool})).heldShards,1);
+ // Actual shared supervisor composition: one signed policy, two existing
+ // roster formats, and no second PRE queue or worker. Synthetic packet
+ // material is intentionally not eligible to write scientific records.
+ const cal=calendarFixture();
+ const dayPlans=cal.dayPlans.map(b=>{const d=JSON.parse(b);d.templates.push(...d.templates.map(x=>({...x,horizon:"T-24h",serviceWindowEndUtc:iso(Date.parse(x.serviceWindowEndUtc)+64800000)})));return Buffer.from(JSON.stringify(d));});
+ const bothPolicy={...p,validFromUtc:iso(T-3600000),validUntilUtc:iso(T+30000),dayPlanSha256s:dayPlans.map((b,i)=>({runDayIndex:i+1,sha256:hash(b)}))};
+ t24Policy.policyBytes=Buffer.from(JSON.stringify(bothPolicy));t24Policy.policySha256=hash(t24Policy.policyBytes);
+ const calendar={policyBytes:t24Policy.policyBytes,policySha256:t24Policy.policySha256,dayPlans};
+ const laterData=laterFixture(),laterRoute=JSON.parse(laterData.head.payload_bytes).entries[1],bothHead=row(1,null,[route,laterRoute],{valid:T+2400000,expiry:T+3600000});
+ const both=fixture({head:bothHead,packets:[...laterData.packets,...stored()]});
+ const reviewed=structuredClone(packetPolicyFixture);reviewed.dispositions=reviewed.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ reviewed.review={...reviewed.review,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,dispositionsSha256:researchDigest(reviewed.dispositions)};
+ const fieldProofTrust={policy:reviewed,policySha256:researchDigest(reviewed.review),reviewerPublicKeyPem:pem,reviewerFingerprintSha256:trust.dayReviewerFingerprintSha256};
+ let opens=0;const forbidden=()=>({connect:async()=>{opens++;throw Error("forbidden")}});
+ const conf={readerPool:both.pool,preparePool:forbidden(),prePool:forbidden(),sourcePool:forbidden(),fragmentReader:forbidden(),fragmentReaderLogin:"phase7_pre_reader_fixture",witnessPool:forbidden(),assertWitnessCommissioned:async()=>false,t24ReviewerPublicKeyPem:t24Policy.reviewerPublicKeyPem,trust:sourceTrust,scope:laterData.scope,calendar,fieldProofTrust,sourceReadTrust:{manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256},assertEnrollmentCommissioned:async()=>false,assertPreCommissioned:async()=>false,livePreAdmission:async()=>false,signal:new AbortController().signal,prepareIntervalMs:100,preIntervalMs:100,owner:"uv022-fixture",claimLimit:2,leaseSeconds:120};
+ const lanes=createProductionLaterPreLanes(conf);
+ const first=await lanes.PREPARE.tick(),second=await lanes.PREPARE.tick();
+ assert.equal(first.t24Configuration,"T24_CONFIGURED");assert.equal(first.selection.selectedDomain,"LATER");assert.equal(first.selection.selected,2);
+ assert.equal(second.selection.selectedDomain,"T24");assert.equal(second.selection.selected,1);
+ const unavailable=createProductionLaterPreLanes({...conf,witnessPool:conf.prePool});const fallback=await unavailable.PREPARE.tick();
+ assert.equal(fallback.t24Configuration,"T24_CONFIGURATION_HELD");assert.equal(fallback.selection.selected,2);assert.equal(opens,0);
+ const tampered=stored();tampered[0].review_wire_bytes[20]^=1;
+ const held=createProductionLaterPreLanes({...conf,readerPool:fixture({head:bothHead,packets:[...laterData.packets,...tampered]}).pool});
+ await held.PREPARE.tick();const other=await held.PREPARE.tick();assert.equal(other.selection.selectedDomain,"LATER");assert.deepEqual(other.selection.heldDomains,["T24"]);assert.equal(opens,0);
 });
