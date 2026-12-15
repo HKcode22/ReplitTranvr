@@ -84,3 +84,5 @@ test("S019 S040: a known blocked row cannot stop future independently eligible r
  const x=await runRetentionWorker({port,lane:"primary",intervalMs:1,limit:4,maxBatches:1,signal:c.signal,report:r=>{reports.push(r.status);if(reports.length===2)c.abort()}});
  assert.deepEqual(reports,["RETENTION_HOLD","NO_DUE_WORK"]);assert.equal(calls,2);assert.equal(x.status,"LANE_STOPPED");
 });
+
+test("F026/F033 S024 S040: earlier source expiry does not veto preservation before both real boundaries",()=>{const x=preFixture({cutoffMs:1900000,sourceExpiryMs:1400000});assert.equal(assessPre(x),"STANDALONE_PRE_CANDIDATE");assert.equal(assessPre({...x,sourceExpiryMs:1300000}),"REVIEW_LEAD_MISSED");assert.equal(assessPre({...x,sourceExpiryMs:1000000}),"SOURCE_EXPIRY")});

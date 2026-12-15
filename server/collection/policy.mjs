@@ -29,11 +29,12 @@ export function assessPre(x,profile){
  if(!["T-24h","T-6h","T-90m"].includes(x.horizon))throw Error("INVALID_HORIZON");
  if(x.identityVerified!==true||x.rightsReviewed!==true||x.prospectiveScopeVerified!==true)return "HOLD_EVIDENCE_OR_SCOPE";
  if(available>now||available>cutoff)return "SOURCE_NOT_AS_OF";
- if(now>=expiry||cutoff>=expiry)return "SOURCE_EXPIRY";
+ if(now>=expiry)return "SOURCE_EXPIRY";
  if(now>=cutoff)return "CUTOFF_ELAPSED";
  const leadMs=timingLeadMs(x,profile,now);
  if(leadMs===null)return "HOLD_TIMING_POLICY_SCOPE";
- if(cutoff-now<=leadMs)return "REVIEW_LEAD_MISSED";
+ // The earlier real boundary controls. Expiry before cutoff does not by itself veto timely preservation.
+ if(Math.min(cutoff,expiry)-now<=leadMs)return "REVIEW_LEAD_MISSED";
  if(x.horizon!=="T-24h"){
   if(x.t24Evidence==="VERIFIED_WITNESS")return "PAIRED_PRE_CANDIDATE";
   if(x.t24Evidence==="VERIFIED_ABSENT"&&x.standaloneScopeReviewed===true)return "STANDALONE_PRE_CANDIDATE";

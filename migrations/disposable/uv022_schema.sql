@@ -212,15 +212,132 @@ RETURNS TABLE(due_count integer,hard_overdue integer) LANGUAGE sql STABLE AS $$
         count(*) FILTER(WHERE hard_deadline_at<=statement_timestamp())::int
  FROM uv022_test.temporary_original WHERE study_id=p_study AND lane=p_lane
 $$;
+
+-- F026: independent review and atomic durable PRE fragment. Fixture only.
+-- Scope rows and reviewed source-to-packet link expire with the raw candidate.
+-- Durable packet has no provider IDs, source hashes or exact source timestamps.
+CREATE TABLE uv022_test.cohort_split (
+ study_id text NOT NULL REFERENCES uv022_test.study(id),
+ cohort_bucket bigint NOT NULL CHECK(cohort_bucket>=0),
+ split text NOT NULL CHECK(split IN ('train','validation','test')),
+ PRIMARY KEY(study_id,cohort_bucket),
+ UNIQUE(study_id,cohort_bucket,split)
+);
+CREATE TABLE uv022_test.pre_scope (
+ study_id text NOT NULL, opportunity_id text NOT NULL, member_key text NOT NULL,
+ cutoff_at timestamptz NOT NULL, review_lead_seconds integer NOT NULL CHECK(review_lead_seconds>=0),
+ horizon text NOT NULL CHECK(horizon IN ('T-24h','T-6h','T-90m')),
+ cohort_bucket bigint NOT NULL, split text NOT NULL,
+ dictionary_sha256 text NOT NULL CHECK(dictionary_sha256~'^[a-f0-9]{64}$'),
+ terms_sha256 text NOT NULL CHECK(terms_sha256~'^[a-f0-9]{64}$'),
+ derived_review_sha256 text NOT NULL CHECK(derived_review_sha256~'^[a-f0-9]{64}$'),
+ field_rules jsonb NOT NULL CHECK(jsonb_typeof(field_rules)='object'),
+ PRIMARY KEY(study_id,opportunity_id,member_key),
+ FOREIGN KEY(study_id,opportunity_id,member_key) REFERENCES uv022_test.pre_candidate ON DELETE CASCADE,
+ FOREIGN KEY(study_id,cohort_bucket,split) REFERENCES uv022_test.cohort_split(study_id,cohort_bucket,split)
+);
+CREATE TABLE uv022_test.packet_b (
+ packet_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ study_id text NOT NULL, cohort_bucket bigint NOT NULL, split text NOT NULL,
+ packet jsonb NOT NULL,
+ FOREIGN KEY(study_id,cohort_bucket,split) REFERENCES uv022_test.cohort_split(study_id,cohort_bucket,split)
+);
+CREATE TABLE uv022_test.pre_review (
+ study_id text NOT NULL, opportunity_id text NOT NULL, member_key text NOT NULL,
+ reviewed_at timestamptz NOT NULL, packet jsonb NOT NULL,
+ packet_id uuid UNIQUE REFERENCES uv022_test.packet_b(packet_id),
+ PRIMARY KEY(study_id,opportunity_id,member_key),
+ FOREIGN KEY(study_id,opportunity_id,member_key) REFERENCES uv022_test.pre_scope ON DELETE CASCADE
+);
+CREATE FUNCTION uv022_test.valid_pre_packet(p jsonb,s uv022_test.pre_scope) RETURNS boolean
+LANGUAGE plpgsql AS $$
+DECLARE keys text[]:=ARRAY['horizon','cohortBucket','split','dictionarySha256','termsSha256','derivedReviewSha256','qualityMask','featureValues','fieldDispositions','missingness','labelState']; names text[]; f record; d text; v jsonb;
+BEGIN
+ IF p IS NULL OR jsonb_typeof(p)<>'object' OR NOT (p ?& keys) OR p-keys<>'{}'::jsonb THEN RETURN false; END IF;
+ IF p->>'horizon' IS DISTINCT FROM s.horizon OR p->'cohortBucket' IS DISTINCT FROM to_jsonb(s.cohort_bucket) OR p->>'split' IS DISTINCT FROM s.split
+ OR p->>'dictionarySha256' IS DISTINCT FROM s.dictionary_sha256 OR p->>'termsSha256' IS DISTINCT FROM s.terms_sha256 OR p->>'derivedReviewSha256' IS DISTINCT FROM s.derived_review_sha256
+ OR p->>'labelState' IS DISTINCT FROM 'not_due' OR jsonb_typeof(p->'qualityMask')<>'number' OR (p->>'qualityMask') !~ '^[0-9]+$'
+ OR jsonb_typeof(p->'featureValues')<>'object' OR jsonb_typeof(p->'fieldDispositions')<>'object' OR jsonb_typeof(p->'missingness')<>'object' THEN RETURN false; END IF;
+ SELECT array_agg(k) INTO names FROM jsonb_object_keys(s.field_rules) AS a(k);
+ IF cardinality(names) IS DISTINCT FROM 16 OR NOT ((p->'fieldDispositions') ?& names) OR NOT ((p->'missingness') ?& names)
+ OR (p->'fieldDispositions')-names<>'{}'::jsonb OR (p->'missingness')-names<>'{}'::jsonb OR (p->'featureValues')-names<>'{}'::jsonb THEN RETURN false; END IF;
+ FOR f IN SELECT key,value FROM jsonb_each(s.field_rules) LOOP
+  d:=p->'fieldDispositions'->>f.key; v:=p->'featureValues'->f.key;
+  IF d IS NULL OR (p->'missingness'->f.key) IS DISTINCT FROM to_jsonb(d<>'observed') THEN RETURN false; END IF;
+  IF f.value->>'mode'='not_released' THEN
+   IF d<>'LONG_TERM_RIGHTS_REQUIRED' OR v IS NOT NULL THEN RETURN false; END IF;
+  ELSIF f.value->>'mode'='integer' THEN
+   IF d='observed' THEN
+    IF v IS NULL OR jsonb_typeof(v)<>'number' OR (v#>>'{}') !~ '^-?[0-9]+$' THEN RETURN false; END IF;
+    IF (v#>>'{}')::numeric<(f.value->>'min')::numeric OR (v#>>'{}')::numeric>(f.value->>'max')::numeric THEN RETURN false; END IF;
+   ELSIF d NOT IN ('missing','censored','not_due') OR v IS NOT NULL THEN RETURN false;
+   END IF;
+  ELSE RETURN false;
+  END IF;
+ END LOOP;
+ RETURN true;
+END $$;
+CREATE FUNCTION uv022_test.issue_pre_review(p_study text,p_id text,p_member text,p_digest text,p_packet jsonb) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE s uv022_test.pre_scope%ROWTYPE; b uv022_test.source_binding%ROWTYPE; expiry timestamptz; at_clock timestamptz;
+BEGIN
+ PERFORM 1 FROM uv022_test.study WHERE id=p_study FOR UPDATE;
+ SELECT * INTO s FROM uv022_test.pre_scope WHERE study_id=p_study AND opportunity_id=p_id AND member_key=p_member;
+ IF NOT FOUND THEN RETURN 'HOLD_REVIEW_SCOPE'; END IF;
+ SELECT * INTO STRICT b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_id;
+ SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE study_id=p_study AND lane=b.custody_lane AND id=b.original_id;
+ at_clock:=clock_timestamp();
+ IF b.bound_at>at_clock OR at_clock>=least(s.cutoff_at,expiry) OR at_clock+make_interval(secs=>s.review_lead_seconds)>=least(s.cutoff_at,expiry) THEN RETURN 'HOLD_CUTOFF_OR_CUSTODY'; END IF;
+ IF p_digest IS DISTINCT FROM encode(sha256(b.body),'hex') OR NOT uv022_test.valid_pre_packet(p_packet,s) THEN RETURN 'HOLD_REVIEW_SCOPE'; END IF;
+ IF EXISTS(SELECT 1 FROM uv022_test.pre_review WHERE study_id=p_study AND opportunity_id=p_id AND member_key=p_member) THEN RETURN 'HOLD_NO_REPLAY'; END IF;
+ INSERT INTO uv022_test.pre_review(study_id,opportunity_id,member_key,reviewed_at,packet) VALUES(p_study,p_id,p_member,at_clock,p_packet);
+ RETURN 'REVIEWED_TEST_ONLY';
+END $$;
+CREATE FUNCTION uv022_test.read_reviewed_pre(p_study text,p_id text,p_member text) RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT r.packet FROM uv022_test.pre_review r WHERE r.study_id=p_study AND r.opportunity_id=p_id AND r.member_key=p_member
+$$;
+CREATE FUNCTION uv022_test.commit_reviewed_pre(p_study text,p_id text,p_member text)
+RETURNS TABLE(status text,result_packet_id uuid) LANGUAGE plpgsql AS $$
+DECLARE s uv022_test.pre_scope%ROWTYPE; b uv022_test.source_binding%ROWTYPE; v uv022_test.pre_review%ROWTYPE; expiry timestamptz; rid uuid; at_clock timestamptz;
+BEGIN
+ PERFORM 1 FROM uv022_test.study WHERE id=p_study FOR UPDATE;
+ SELECT * INTO v FROM uv022_test.pre_review WHERE study_id=p_study AND opportunity_id=p_id AND member_key=p_member FOR UPDATE;
+ IF NOT FOUND THEN RETURN QUERY SELECT 'NO_REVIEW'::text,NULL::uuid; RETURN; END IF;
+ IF v.packet_id IS NOT NULL THEN RETURN QUERY SELECT 'HOLD_NO_REPLAY'::text,NULL::uuid; RETURN; END IF;
+ SELECT * INTO STRICT s FROM uv022_test.pre_scope WHERE study_id=p_study AND opportunity_id=p_id AND member_key=p_member;
+ SELECT * INTO STRICT b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_id;
+ SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE study_id=p_study AND lane=b.custody_lane AND id=b.original_id;
+ at_clock:=clock_timestamp();
+ IF v.reviewed_at>at_clock OR at_clock>=least(s.cutoff_at,expiry) THEN RETURN QUERY SELECT 'HOLD_CUTOFF_OR_CUSTODY'::text,NULL::uuid; RETURN; END IF;
+ IF NOT uv022_test.valid_pre_packet(v.packet,s) THEN RETURN QUERY SELECT 'HOLD_REVIEW_SCOPE'::text,NULL::uuid; RETURN; END IF;
+ INSERT INTO uv022_test.packet_b(study_id,cohort_bucket,split,packet) VALUES(p_study,s.cohort_bucket,s.split,v.packet) RETURNING packet_id INTO rid;
+ UPDATE uv022_test.pre_review SET packet_id=rid WHERE study_id=p_study AND opportunity_id=p_id AND member_key=p_member;
+ -- Recheck after write work, before transaction success. A late operation
+ -- rolls back rather than certifying a late fragment.
+ IF clock_timestamp()>=least(s.cutoff_at,expiry) THEN RAISE EXCEPTION 'PRE_CUTOFF_OR_CUSTODY_ELAPSED'; END IF;
+ RETURN QUERY SELECT 'COMMITTED'::text,rid;
+END $$;
+CREATE FUNCTION uv022_test.read_independent_pre(p_study text,p_id text,p_member text,p_packet uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT b.packet FROM uv022_test.pre_review r JOIN uv022_test.packet_b b ON b.packet_id=r.packet_id AND b.study_id=r.study_id
+ WHERE r.study_id=p_study AND r.opportunity_id=p_id AND r.member_key=p_member AND r.packet_id=p_packet
+$$;
+CREATE FUNCTION uv022_test.read_durable_packet(p_study text,p_packet uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT b.packet FROM uv022_test.packet_b b WHERE b.study_id=p_study AND b.packet_id=p_packet
+$$;
+
 -- Disposable role architecture. Real production login creation, scoped study
 -- binding, signed rights/identity and secret provisioning remain separate.
 CREATE ROLE uv022_fixture_owner NOLOGIN;
 CREATE ROLE uv022_fixture_source NOLOGIN;
 CREATE ROLE uv022_fixture_retention NOLOGIN;
 CREATE ROLE uv022_fixture_reader NOLOGIN;
+CREATE ROLE uv022_fixture_review NOLOGIN;
+CREATE ROLE uv022_fixture_preserve NOLOGIN;
 CREATE ROLE uv022_source_ci LOGIN PASSWORD 'uv022_source_fixture_only' IN ROLE uv022_fixture_source;
 CREATE ROLE uv022_retention_ci LOGIN PASSWORD 'uv022_retention_fixture_only' IN ROLE uv022_fixture_retention;
 CREATE ROLE uv022_reader_ci LOGIN PASSWORD 'uv022_reader_fixture_only' IN ROLE uv022_fixture_reader;
+CREATE ROLE uv022_review_ci LOGIN PASSWORD 'uv022_review_fixture_only' IN ROLE uv022_fixture_review;
+CREATE ROLE uv022_preserve_ci LOGIN PASSWORD 'uv022_preserve_fixture_only' IN ROLE uv022_fixture_preserve;
 ALTER SCHEMA uv022_test OWNER TO uv022_fixture_owner;
 DO $$ DECLARE o record;
 BEGIN
@@ -236,7 +353,11 @@ REVOKE ALL ON SCHEMA uv022_test FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA uv022_test FROM PUBLIC;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA uv022_test FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA uv022_test FROM PUBLIC;
-GRANT USAGE ON SCHEMA uv022_test TO uv022_fixture_source,uv022_fixture_retention,uv022_fixture_reader;
+GRANT USAGE ON SCHEMA uv022_test TO uv022_fixture_source,uv022_fixture_retention,uv022_fixture_reader,uv022_fixture_review,uv022_fixture_preserve;
 GRANT EXECUTE ON FUNCTION uv022_test.reserve_source(text,text),uv022_test.claim_dispatch(text,text),uv022_test.bind_and_enqueue(text,text,text,bytea,integer,text[]),uv022_test.record_source_outcome(text,text,integer) TO uv022_fixture_source;
 GRANT EXECUTE ON FUNCTION uv022_test.retire_due(text,text,integer) TO uv022_fixture_retention;
 GRANT EXECUTE ON FUNCTION uv022_test.read_source_evidence(text,text),uv022_test.read_source_outcome(text,text),uv022_test.read_retirement_receipt(text,text,bigint),uv022_test.read_retention_status(text,text) TO uv022_fixture_reader;
+
+GRANT EXECUTE ON FUNCTION uv022_test.issue_pre_review(text,text,text,text,jsonb) TO uv022_fixture_review;
+GRANT EXECUTE ON FUNCTION uv022_test.read_reviewed_pre(text,text,text),uv022_test.commit_reviewed_pre(text,text,text) TO uv022_fixture_preserve;
+GRANT EXECUTE ON FUNCTION uv022_test.read_independent_pre(text,text,text,uuid),uv022_test.read_durable_packet(text,uuid) TO uv022_fixture_reader;

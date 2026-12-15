@@ -6,16 +6,17 @@ import {promisify} from "node:util";
 import {createHash} from "node:crypto";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {runRetentionWorker} from "../server/collection/worker.mjs";
+import {FEATURE_NAMES,loadFeaturePolicy,buildPrePacket,preserveReviewedPreOnce} from "../server/collection/pre.mjs";
 const exec=promisify(execFile);
-const password={uv022_source_ci:"uv022_source_fixture_only",uv022_retention_ci:"uv022_retention_fixture_only",uv022_reader_ci:"uv022_reader_fixture_only"};
-const src="uv022_source_ci",ret="uv022_retention_ci",reader="uv022_reader_ci";
+const password={uv022_source_ci:"uv022_source_fixture_only",uv022_retention_ci:"uv022_retention_fixture_only",uv022_reader_ci:"uv022_reader_fixture_only",uv022_review_ci:"uv022_review_fixture_only",uv022_preserve_ci:"uv022_preserve_fixture_only",postgres:"uv022_disposable_fixture_only"};
+const src="uv022_source_ci",ret="uv022_retention_ci",reader="uv022_reader_ci",reviewer="uv022_review_ci",preserve="uv022_preserve_ci";
 async function query(role,sql){
  const env={PATH:process.env.PATH,PGPASSWORD:password[role],PGSSLMODE:"disable"};
  const {stdout}=await exec("psql",["-X","-h","127.0.0.1","-p","5432","-U",role,"-d","uv022_offline","-v","ON_ERROR_STOP=1","-At","-c",sql],{env});
  return stdout.trim();
 }
 const quote=x=>{if(typeof x!=="string"||!/^[a-z0-9-]+$/.test(x))throw Error("FIXTURE_ID");return "'"+x+"'"};
-for(const role of [src,ret,reader])assert.equal(await query(role,"select current_user"),role);
+for(const role of [src,ret,reader,reviewer,preserve])assert.equal(await query(role,"select current_user"),role);
 await assert.rejects(query(src,"select body from uv022_test.source_binding"));
 await assert.rejects(query(src,"select * from uv022_test.retire_due('http-fixture','primary',32)"));
 await assert.rejects(query(src,"select * from uv022_test.read_source_evidence('http-fixture','ok')"));
@@ -67,6 +68,39 @@ try{
  assert.equal((await collectOriginalOnce("empty",port())).status,"PROVIDER_NO_CONTENT");
  assert.equal(hits,2);
  await assert.rejects(query(ret,"select * from uv022_test.retire_due('http-fixture','primary',65)"));
+ // Real independent reviewer and writer, scoped to the exact original.
+ const manifest="a".repeat(64),dictionary="b".repeat(64),terms="c".repeat(64),derived="d".repeat(64);
+ const rules=Object.fromEntries(FEATURE_NAMES.map(n=>[n,{mode:"not_released"}]));
+ rules.origin_metar_wind_kt={mode:"integer",min:0,max:100};
+ const profileBytes=Buffer.from(JSON.stringify({manifestSha256:manifest,dictionarySha256:dictionary,termsSha256:terms,derivedReviewSha256:derived,fieldRules:rules}));
+ const profile=loadFeaturePolicy(profileBytes,createHash("sha256").update(profileBytes).digest("hex"));
+ const {packet}=buildPrePacket({manifestSha256:manifest,horizon:"T-6h",cohortBucket:1,split:"train",asOfMs:Date.now(),qualityMask:0},{origin_metar_wind_kt:{state:"observed",value:12,availableMs:Date.now()-1000}},profile);
+ const jsonLiteral=o=>"convert_from(decode('"+Buffer.from(JSON.stringify(o)).toString("hex")+"','hex'),'UTF8')::jsonb";
+ await query("postgres","insert into uv022_test.cohort_split values('http-fixture',1,'train'); insert into uv022_test.pre_scope select 'http-fixture','ok',m,clock_timestamp()+delta,0,'T-6h',1,'train','"+dictionary+"','"+terms+"','"+derived+"',"+jsonLiteral(rules)+" from (values ('m1',interval '10 minutes'),('m2',interval '-1 minute'),('m3',interval '10 minutes')) v(m,delta)");
+ const issue=(role,member,digest,value)=>query(role,"select uv022_test.issue_pre_review('http-fixture','ok',"+quote(member)+",'"+digest+"',"+jsonLiteral(value)+")");
+ await assert.rejects(issue(src,"m1",hash,packet));
+ await assert.rejects(issue(preserve,"m1",hash,packet));
+ await assert.rejects(query(reviewer,"select * from uv022_test.commit_reviewed_pre('http-fixture','ok','m1')"));
+ await assert.rejects(query(preserve,"select body from uv022_test.source_binding"));
+ assert.equal(await issue(reviewer,"m2",hash,packet),"HOLD_CUTOFF_OR_CUSTODY");
+ assert.equal(await issue(reviewer,"m3","0".repeat(64),packet),"HOLD_REVIEW_SCOPE");
+ assert.equal(await issue(reviewer,"m3",hash,{...packet,sourceId:"forbidden"}),"HOLD_REVIEW_SCOPE");
+ assert.equal(await issue(reviewer,"m3",hash,{...packet,featureValues:{...packet.featureValues,scheduled_arrival_utc:123}}),"HOLD_REVIEW_SCOPE");
+ assert.equal(await issue(reviewer,"m1",hash,packet),"REVIEWED_TEST_ONLY");
+ assert.equal(await issue(reviewer,"m1",hash,packet),"HOLD_NO_REPLAY");
+ const ref={studyId:"http-fixture",opportunityId:"ok",memberKey:"m1"};
+ const args=x=>[x.studyId,x.opportunityId,x.memberKey].map(quote).join(",");
+ const prePort={
+  readReviewedPre:async(x)=>{const v=await query(preserve,"select uv022_test.read_reviewed_pre("+args(x)+")");return v?JSON.parse(v):null},
+  commitReviewedPreOnce:async(x)=>{const [status,packetId]=(await query(preserve,"select * from uv022_test.commit_reviewed_pre("+args(x)+")")).split("|");return {status,packetId}},
+  readIndependentPre:async(x,id)=>{assert.match(id,/^[a-f0-9-]{36}$/);const v=await query(reader,"select uv022_test.read_independent_pre("+args(x)+",'"+id+"'::uuid)");return {status:v?"VERIFIED_COMMIT":"MISSING",packetId:id,packet:v?JSON.parse(v):null}}
+ };
+ const preserved=await preserveReviewedPreOnce(ref,prePort);assert.equal(preserved.status,"PRE_FRAGMENT_VERIFIED");assert.equal(preserved.labelQualified,false);
+ assert.equal((await preserveReviewedPreOnce(ref,prePort)).status,"HOLD_NO_REPLAY");
+ // A reviewed but uncommitted peer becomes late before actual writer execution.
+ assert.equal(await issue(reviewer,"m3",hash,packet),"REVIEWED_TEST_ONLY");
+ await query("postgres","update uv022_test.pre_scope set cutoff_at=clock_timestamp()-interval '1 second' where study_id='http-fixture' and member_key='m3'");
+ assert.equal((await preserveReviewedPreOnce({...ref,memberKey:"m3"},prePort)).status,"HOLD_CUTOFF_OR_CUSTODY");
  const retentionPort={
   retireDueOnce:async(lane,limit)=>{
    const [receiptId,count,overdue]=(await query(ret,"select * from uv022_test.retire_due('http-fixture',"+quote(lane)+","+limit+")")).split("|");
@@ -90,6 +124,14 @@ try{
  assert.equal(await query(reader,"select * from uv022_test.read_source_evidence('http-fixture','ok')"),"");
  assert.equal(await query(reader,"select * from uv022_test.read_retention_status('http-fixture','primary')"),"0|0");
  assert.equal(await query(reader,"select uv022_test.read_source_outcome('http-fixture','ok')"),"200");
+ assert.equal(await query("postgres","select count(*) from uv022_test.pre_candidate where study_id='http-fixture'"),"0");
+ assert.equal(await query("postgres","select count(*) from uv022_test.pre_review where study_id='http-fixture'"),"0");
+ assert.equal(await query("postgres","select count(*) from uv022_test.pre_scope where study_id='http-fixture'"),"0");
+ const durable=await query(reader,"select uv022_test.read_durable_packet('http-fixture','"+preserved.packetId+"'::uuid)");
+ assert.deepEqual(JSON.parse(durable),packet);
+ assert.equal(await query(reader,"select uv022_test.read_independent_pre('http-fixture','ok','m1','"+preserved.packetId+"'::uuid)"),"");
+ assert.equal((await preserveReviewedPreOnce(ref,prePort)).status,"NO_REVIEW");
+ console.log("UV022_PG16_PRE_PACKET_B_SURVIVES_RETENTION_TEST_ONLY");
  assert.equal((await collectOriginalOnce("ok",port())).status,"HOLD_NO_REPLAY");
  assert.equal((await collectOriginalOnce("empty",port())).status,"HOLD_NO_REPLAY");
  assert.equal(hits,2);
