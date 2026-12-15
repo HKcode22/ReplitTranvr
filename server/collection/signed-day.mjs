@@ -9,6 +9,7 @@ import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "./pre-queue.mjs";
 import {researchDigest,loadPacketBPolicy} from "./packet.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
+import {bindProspectiveExecutionProfile,preExecutionWindowMs} from "./policy.mjs";
 import {authenticatePreLaneReceipt,createProductionPreReviewer,issueReviewedPreProofBatch} from "./review.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
@@ -297,7 +298,7 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
   }
   const eligible=[];
   for(const item of inspected){
-   const cutoffs=item.registry.members.filter(m=>!conflicts.has(m.key)&&now+2000<Math.min(m.cutoff,signed.valid,item.registry.lm.expiry,utc(item.route.hardLatestUtc))&&(selector.selectionPurpose!=="PRE_EXECUTION"||(now>=utc(item.route.notBeforeUtc)&&m.cutoff-180000<=now))).map(m=>m.cutoff);
+   const cutoffs=item.registry.members.filter(m=>!conflicts.has(m.key)&&now+2000<Math.min(m.cutoff,signed.valid,item.registry.lm.expiry,utc(item.route.hardLatestUtc))&&(selector.selectionPurpose!=="PRE_EXECUTION"||(now>=utc(item.route.notBeforeUtc)&&m.cutoff-preExecutionWindowMs(m.entry.expectedHorizon,selector.executionProfile)<=now))).map(m=>m.cutoff);
    if(cutoffs.length)eligible.push({...item,deadline:Math.min(...cutoffs)});
   }
   eligible.sort((a,b)=>a.deadline-b.deadline||a.route.shardIndex-b.route.shardIndex);
@@ -332,7 +333,7 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
    need(!sourcePaths.has(e.filePath)&&sourceQueries.has(e.expectedQueryDigestSha256),"LATER_REGISTRY_MEMBER");
    if(selector.conflicts?.has(key)){rejected++;continue;}
    if(now+2000>=cutoff){elapsed++;continue;}
-   if(selector.selectionPurpose==="PRE_EXECUTION"&&cutoff-180000>now)continue;
+   if(selector.selectionPurpose==="PRE_EXECUTION"&&cutoff-preExecutionWindowMs(e.expectedHorizon,selector.executionProfile)>now)continue;
    wanted.set(e.filePath,{entry:e,cutoff});
   }
   const expiry=Math.min(signed.expiry,lm.expiry,sm.expiry),validUntil=signed.valid;
@@ -370,10 +371,10 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
   }
   return {candidates,elapsed,rejected,total:reg.entries.length,validUntil,expiry,hardLatest};
  }
- export async function readProductionSignedLaterPreRoster({pool,trust,runDayIndex,shardIndex,scope,selectionPurpose,afterShardIndex}){
+ export async function readProductionSignedLaterPreRoster({pool,trust,runDayIndex,shardIndex,scope,selectionPurpose,afterShardIndex,prospectiveTiming}){
   const automatic=shardIndex===undefined;
   need((automatic?["ENROLLMENT","PRE_EXECUTION"].includes(selectionPurpose)&&(afterShardIndex===undefined||int(afterShardIndex,1,100000)):int(shardIndex,1,100000))&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256,"LATER_SELECTOR_SCOPE");
-  const result=await readSignedDay({pool,trust,runDayIndex},null,{shardIndex,selectionPurpose,afterShardIndex,scope:structuredClone(scope)});
+  const result=await readSignedDay({pool,trust,runDayIndex},null,{shardIndex,selectionPurpose,afterShardIndex,scope:structuredClone(scope),executionProfile:bindProspectiveExecutionProfile(prospectiveTiming,scope)});
   if(result.status!=="SIGNED_DAY_INDEX_VERIFIED_NO_GO")return result;
   const roster=result.privateLater,at=utc(result.observedDbClockUtc);
   const ready=roster.candidates.filter(x=>at+2000<Math.min(x.cutoff,x.notAfter)).sort((a,b)=>a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
@@ -487,7 +488,7 @@ async function readT24Roster(c,t,index,signed,selector,now){
  for(const item of inspected){
   const live=item.members.filter(m=>{
    if(now+2000>=Math.min(m.cutoff,item.notAfter)){elapsed++;return false;}
-   return !conflicts.has(m.entry.flightInstanceId)&&(selector.selectionPurpose!=="PRE_EXECUTION"||m.cutoff-180000<=now);
+   return !conflicts.has(m.entry.flightInstanceId)&&(selector.selectionPurpose!=="PRE_EXECUTION"||m.cutoff-preExecutionWindowMs("T-24h",selector.executionProfile)<=now);
   });
   if(live.length&&(selector.shardIndex===undefined||item.route.shardIndex===selector.shardIndex))eligible.push({...item,live,deadline:Math.min(...live.map(m=>m.cutoff))});
  }
@@ -513,9 +514,9 @@ async function readT24Roster(c,t,index,signed,selector,now){
 export async function readProductionSignedT24Roster({t24Policy,...args}){
  return readT24WithCompiledPolicy(args,compileT24Policy(t24Policy,args.trust));
 }
-async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selectionPurpose="ENROLLMENT",shardIndex,afterShardIndex},policy){
+async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selectionPurpose="ENROLLMENT",shardIndex,afterShardIndex,prospectiveTiming},policy){
  need(["ENROLLMENT","PRE_EXECUTION"].includes(selectionPurpose)&&(shardIndex===undefined||int(shardIndex,1,100000))&&(afterShardIndex===undefined||int(afterShardIndex,1,100000))&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256,"T24_SELECTOR_SCOPE");
- const result=await readSignedDay({pool,trust,runDayIndex},null,null,null,{policy,selectionPurpose,shardIndex,afterShardIndex,scope:structuredClone(scope)});
+ const result=await readSignedDay({pool,trust,runDayIndex},null,null,null,{policy,selectionPurpose,shardIndex,afterShardIndex,scope:structuredClone(scope),executionProfile:bindProspectiveExecutionProfile(prospectiveTiming,scope)});
  if(result.status!=="SIGNED_DAY_INDEX_VERIFIED_NO_GO")return result;
  const z=result.privateT24,at=utc(result.observedDbClockUtc),ready=z.candidates.filter(x=>at+2000<Math.min(x.cutoff,x.notAfter)).sort((a,b)=>a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
  const out={status:"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO",runDayIndex,shardIndex:z.shardIndex,revision:result.revision,selected:ready.length,reviewed:z.total,rejected:z.rejected,heldShards:z.heldShards,deferredShards:z.deferredShards,conflictingMembers:z.conflictingMembers,elapsedOrExpired:z.elapsed+z.candidates.length-ready.length,observedDbClockUtc:result.observedDbClockUtc,providerCalls:0,databaseWrites:0,paidGo:false};
@@ -648,7 +649,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
  // packets, no duplicate worker loop and no paid/provider credential.
  // Protected startup must still supply the genuine restricted pools,
  // reviewed trust, signed calendar, field policy and current admission.
- export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds,t24ReviewerPublicKeyPem,witnessPool,assertWitnessCommissioned,fieldProofArchive},selected=["PREPARE","PRE"]){
+ export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds,t24ReviewerPublicKeyPem,witnessPool,assertWitnessCommissioned,fieldProofArchive,prospectiveTiming},selected=["PREPARE","PRE"]){
   need(Array.isArray(selected)&&selected.length>0&&selected.length<=2&&new Set(selected).size===selected.length&&selected.every(x=>["PREPARE","PRE"].includes(x)),"LATER_LANE_SELECTION");
   const enrollment=selected.includes("PREPARE"),preservation=selected.includes("PRE");
   const pools=[readerPool,...(enrollment?[preparePool]:[]),...(preservation?[prePool,sourcePool,fragmentReader]:[])];
@@ -675,7 +676,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   // A missing witness actor must not strand the earlier READY task.
   const t24Execution=!!t24Review&&witnessConfigured;
   const input=purpose=>{
-   const c={pool:readerPool,trust,scope,selectionPurpose:purpose};
+   const c={pool:readerPool,trust,scope,selectionPurpose:purpose,...(purpose==="PRE_EXECUTION"?{prospectiveTiming}: {})};
    const t24Enabled=!!t24Review&&(purpose==="ENROLLMENT"||t24Execution);
    const later=makeLaterPreInput(c,compiled),t24=t24Enabled?makeLaterPreInput(c,t24Compiled,args=>readT24WithCompiledPolicy(args,t24Review),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO"):null;
    return combinePreInputs(later,t24);
@@ -702,7 +703,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
      proofArchiveConfiguration="PRE_PROOF_ARCHIVE_CONFIGURED";
     }catch{proofArchiveConfiguration="PRE_PROOF_ARCHIVE_CONFIGURATION_HELD";}
    }
-   const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Execution?witnessPool:undefined,assertWitnessCommissioned:t24Execution?assertWitnessCommissioned:undefined,readFieldProofBatch});
+   const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Execution?witnessPool:undefined,assertWitnessCommissioned:t24Execution?assertWitnessCommissioned:undefined,readFieldProofBatch,prospectiveTiming});
    const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Execution?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
    lanes.PRE=lane(async()=>({...await preTick(),proofArchiveConfiguration}),preIntervalMs,pre,true);
   }

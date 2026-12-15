@@ -1,15 +1,17 @@
 // Existing V0092/V0087 queue and actual V0088 + Packet B writer.
 // No direct task DML, new queue, signing, provider, grant or timing activation.
-// The protected caller supplies the independently authenticated packet and
-// scientific material resolver. This legacy-window adapter does not enable
-// prospective V0124 or create independently reviewed source/field evidence.
+// The protected caller supplies independently authenticated packets and,
+// optionally, the existing V0124 prospective profile pins. Exact installed
+// SQL matching is required. No new approval or historic window change.
 import {createHash} from "node:crypto";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
+import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
 import {loadPacketBPolicy,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
 const PRE="phase5_fids_pre_writer_prod_20261107",LOGIN="phase5_p30_pre_login_20261107",P7="phase7_pre_reader_prod20261120",QOWNER="phase5_cd_queue_function_owner_v39";
 const WITNESS="phase5_fids_t24_witness_prod_20261107",WLOGIN="phase5_p30_witness_login_20261107",WTABLE="clean.phase5_t24_postcommit_witness_v39";
 const CLAIM="clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)",START="clean.phase5_cd_mark_write_started_v39(bigint,text,bigint)",ACK="clean.phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text)",GENERIC="clean.phase5_cd_claim_due_v39(text,integer,integer)";
+const PROSPECTIVE="clean.phase5_cd_claim_signed_roster_prospective_v39(text[],text[],text,text,text,text,text,text,integer,integer)",MATCH="clean.phase5_cd_pre_timing_profile_matches_v39(text,text,text,text,text)";
 const horizons=["T-24h","T-6h","T-90m"],sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x),id=x=>typeof x==="string"&&/^[1-9][0-9]{0,18}$/.test(x);
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const need=(x,c)=>{if(!x)throw Error("UV022_PRE_QUEUE_"+c)};
@@ -29,15 +31,16 @@ async function checkedTransaction(pool,actor,login,ro,work){
   const out=await work(c,ms(a.now));await c.query(ro?"ROLLBACK":"COMMIT");begun=false;return out;
  }finally{try{if(begun)await c.query("ROLLBACK").catch(()=>{})}finally{c.release(true)}}
 }
-async function verifyQueue(c){
- const rows=await c.query("SELECT x.sig,pg_get_userbyid(p.proowner) owner,p.prosecdef,p.proconfig,has_function_privilege(current_user,p.oid,'EXECUTE') allowed,EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') public_allowed FROM unnest($1::text[]) AS x(sig) JOIN pg_proc p ON p.oid=to_regprocedure(x.sig)",[[CLAIM,START,ACK,GENERIC]]);
- need(rows.rowCount===4&&[CLAIM,START,ACK,GENERIC].every(sig=>{const r=rows.rows.find(x=>x.sig===sig);return r&&r.owner===QOWNER&&r.prosecdef===true&&r.allowed===(sig!==GENERIC)&&r.public_allowed===false&&Array.isArray(r.proconfig)&&r.proconfig.length===1&&r.proconfig[0].replace(/ /g,"")==="search_path=pg_catalog,pg_temp"}),"FUNCTION_SCOPE");
+async function verifyQueue(c,profile){
+ const signatures=[CLAIM,START,ACK,GENERIC,...(profile?[PROSPECTIVE,MATCH]:[])];
+ const rows=await c.query("SELECT x.sig,pg_get_userbyid(p.proowner) owner,p.prosecdef,p.proconfig,has_function_privilege(current_user,p.oid,'EXECUTE') allowed,EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') public_allowed FROM unnest($1::text[]) AS x(sig) JOIN pg_proc p ON p.oid=to_regprocedure(x.sig)",[signatures]);
+ need(rows.rowCount===signatures.length&&signatures.every(sig=>{const r=rows.rows.find(x=>x.sig===sig);return r&&r.owner===QOWNER&&r.prosecdef===true&&r.allowed===(sig!==GENERIC)&&r.public_allowed===false&&Array.isArray(r.proconfig)&&r.proconfig.length===1&&r.proconfig[0].replace(/ /g,"")==="search_path=pg_catalog,pg_temp"}),"FUNCTION_SCOPE");
  const x=one(await c.query("SELECT has_any_column_privilege(current_user,'clean.phase5_cd_pre_task_v39','INSERT') task_insert,has_any_column_privilege(current_user,'clean.phase5_cd_pre_task_v39','UPDATE') task_update,has_table_privilege(current_user,'clean.phase5_cd_pre_task_v39','DELETE,TRUNCATE') task_delete,has_table_privilege(current_user,'clean.phase5_fids_physical_attempt_v39','INSERT') paid_insert"));
  need(Object.values(x).every(v=>v===false),"EXCESSIVE_QUEUE_PRIVILEGES");
 }
-function claimFromRow(r,expected,owner,now,leaseSeconds){
+function claimFromRow(r,expected,owner,now,leaseSeconds,profile){
  const a=expected.args,cutoff=iso(r.prediction_cutoff_utc),expiry=iso(r.source_expires_at_utc),until=iso(r.lease_until_utc);
- need(r.state==="CLAIMED"&&id(String(r.task_id))&&id(String(r.lease_generation))&&r.lease_owner===owner&&r.packet_sha256===expected.packetSha256&&r.manifest_sha256===a[0]&&r.flight_instance_id===a[2]&&r.horizon===a[3]&&iso(r.selected_native_t_utc)===a[4]&&utc(cutoff)===expected.cutoff&&r.source_population_query_id===a[6]&&r.source_response_sha256===a[7]&&r.reviewed_source_rights_sha256===a[8]&&now<utc(expiry)&&now+2000<utc(cutoff)&&utc(cutoff)-180000<=now&&utc(until)>now&&utc(until)<=now+leaseSeconds*1000+12000,"CLAIM_BINDING");
+ need(r.state==="CLAIMED"&&id(String(r.task_id))&&id(String(r.lease_generation))&&r.lease_owner===owner&&r.packet_sha256===expected.packetSha256&&r.manifest_sha256===a[0]&&r.flight_instance_id===a[2]&&r.horizon===a[3]&&iso(r.selected_native_t_utc)===a[4]&&utc(cutoff)===expected.cutoff&&r.source_population_query_id===a[6]&&r.source_response_sha256===a[7]&&r.reviewed_source_rights_sha256===a[8]&&now<utc(expiry)&&now+2000<utc(cutoff)&&utc(cutoff)-preExecutionWindowMs(a[3],profile)<=now&&utc(until)>now&&utc(until)<=now+leaseSeconds*1000+12000,"CLAIM_BINDING");
  return Object.freeze({taskId:String(r.task_id),owner,generation:String(r.lease_generation),packetSha256:r.packet_sha256,manifestSha256:a[0],queryDigestSha256:a[1],flightInstanceId:a[2],horizon:a[3],selectedNativeTUtc:a[4],cutoffUtc:cutoff,populationQueryId:a[6],sourceResponseSha256:a[7],rightsSha256:a[8],sourceExpiresAtUtc:expiry,leaseUntilUtc:until});
 }
 function matchMaterial(claim,scope){
@@ -56,17 +59,18 @@ async function verifyWitnessActor(c){
  const a=one(await c.query("SELECT has_table_privilege(current_user,'clean.flight_snapshots','SELECT') snapshot_read,has_table_privilege(current_user,'"+WTABLE+"','SELECT') witness_read,has_table_privilege(current_user,'"+WTABLE+"','INSERT') witness_insert,has_any_column_privilege(current_user,'"+WTABLE+"','UPDATE') witness_update,has_table_privilege(current_user,'"+WTABLE+"','DELETE,TRUNCATE') witness_delete,NOT EXISTS(SELECT 1 FROM unnest(ARRAY['clean.flight_snapshots','clean.phase5_fids_allowed_query_v39','clean.phase5_fids_physical_attempt_v39','clean.phase5_fids_original_binding_v39','clean.fids_query_response','clean.flight_population','clean.phase5_cd_pre_task_v39']) t(name) WHERE has_any_column_privilege(current_user,t.name,'INSERT,UPDATE') OR has_table_privilege(current_user,t.name,'DELETE,TRUNCATE')) no_source_or_pre_mutation"));
  need(a.snapshot_read===true&&a.witness_read===true&&a.witness_insert===true&&a.witness_update===false&&a.witness_delete===false&&a.no_source_or_pre_mutation===true,"T24_WITNESS_ROLE_PRIVILEGES");
 }
-async function writeT24Witness({pool,claim,receipt,snapshot,w,reviewUntil,signal,admit}){
+async function writeT24Witness({pool,claim,receipt,snapshot,w,reviewUntil,signal,admit,profile}){
  const deadline=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc),reviewUntil),cutoff=utc(claim.cutoffUtc),preAt=utc(snapshot.observedAtUtc);
  need(receipt.horizon==="T-24h"&&receipt.flightInstanceId===claim.flightInstanceId&&receipt.populationQueryId===claim.populationQueryId&&receipt.sourceResponseSha256===claim.sourceResponseSha256&&receipt.frameSha256===w.expectedFrameSha256&&receipt.configSha256===w.expectedConfigSha256&&receipt.selectedTVersion===w.expectedSelectedTVersion&&receipt.selectedNativeTUtc===w.selectedTNativeUtc,"T24_WITNESS_RECEIPT");
  const tx=(ro,work)=>checkedTransaction(pool,WITNESS,WLOGIN,ro,work);
- const check=at=>need(!signal.aborted&&at>=preAt&&at>=cutoff-180000&&at+2000<deadline,"T24_WITNESS_WINDOW");
+ const check=at=>need(!signal.aborted&&at>=preAt&&at>=cutoff-preExecutionWindowMs("T-24h",profile)&&at+2000<deadline,"T24_WITNESS_WINDOW");
  const committed=await tx(false,async(c,now)=>{
   await verifyWitnessActor(c);check(now);
   need(await admit()===true,"T24_WITNESS_ADMISSION");
   await c.query("SELECT pg_advisory_xact_lock(hashtext('phase5-t24-witness'),hashtext($1))",[claim.flightInstanceId]);
   const exact=await c.query("SELECT id::text AS id FROM clean.flight_snapshots WHERE id=$1::bigint AND flight_instance_id=$2 AND horizon='T-24h' AND prediction_state='PRE_DEPARTURE' AND population_query_id=$3 AND fids_response_hash=$4 AND frame_hash=$5 AND config_hash=$6 AND selected_t_milestone_utc=$7::timestamptz AND selected_t_version=$8 AND prediction_cutoff_utc=$9::timestamptz",[receipt.snapshotId,claim.flightInstanceId,claim.populationQueryId,claim.sourceResponseSha256,w.expectedFrameSha256,w.expectedConfigSha256,w.selectedTNativeUtc,w.expectedSelectedTVersion,claim.cutoffUtc]);
   need(exact.rowCount===1,"T24_WITNESS_PRE_NOT_VISIBLE");
+  if(profile){const live=one(await c.query("SELECT clean.phase5_cd_t24_witness_profile_v39($1::bigint,$2) AS pin",[receipt.snapshotId,claim.manifestSha256]));need(live.pin===[profile.policySha256,profile.reviewSha256,profile.reviewerFingerprintSha256].join(":"),"T24_WITNESS_PROSPECTIVE_PROFILE");}
   if(w.reviewedConditionalProtocolSha256!==undefined){
    const p=one(await c.query("SELECT r.raw_payload#>>'{fidsRequestContract,phase5ConditionalService,protocolSha256}' AS protocol FROM clean.fids_query_response r JOIN clean.phase5_fids_original_binding_v39 b ON b.population_query_id=r.population_query_id AND b.response_hash=r.response_hash WHERE r.population_query_id=$1::uuid AND r.response_hash=$2 AND b.query_digest=$3 AND r.raw_expired_at_utc IS NULL AND b.source_expires_at_utc>clock_timestamp() LIMIT 2",[claim.populationQueryId,claim.sourceResponseSha256,claim.queryDigestSha256]));
    need(p.protocol===w.reviewedConditionalProtocolSha256,"T24_WITNESS_SOURCE_PROTOCOL");
@@ -87,10 +91,10 @@ async function writeT24Witness({pool,claim,receipt,snapshot,w,reviewUntil,signal
   return Object.freeze({snapshotId:receipt.snapshotId,observedAtUtc:new Date(at).toISOString(),postPreCommitDbObservedAtUtc:new Date(stamp).toISOString()});
  });
 }
-export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned,readFieldProofBatch}){
+export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned,readFieldProofBatch,prospectiveTiming}){
  need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&typeof fragmentReaderLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(fragmentReaderLogin)&&fragmentReaderLogin!==P7&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","CONFIG");
  need(readFieldProofBatch===undefined||typeof readFieldProofBatch==="function","FIELD_PROOF_READER");
- const trust=structuredClone(scope),issued=new WeakMap(),readTrust=structuredClone(sourceReadTrust);
+ const trust=structuredClone(scope),issued=new WeakMap(),readTrust=structuredClone(sourceReadTrust),profile=bindProspectiveExecutionProfile(prospectiveTiming,trust);
  const authenticateProof=fieldProofTrust===undefined?null:createPreFieldProofVerifier(structuredClone(fieldProofTrust));
  const policy=authenticateProof?loadPacketBPolicy(fieldProofTrust.policy,fieldProofTrust.policySha256):null;
  const current=async()=>!signal.aborted&&await assertCommissioned()===true;
@@ -140,17 +144,22 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    }catch{valid.delete(pin);rejected++;}}
    if(!valid.size)return result("NO_DUE_WORK");
    if(!await current()||await liveAdmission(null)!==true)return result("HOLD_REVIEW_SCOPE");
-   let claims;
+   let claims,claimAttempted=false;
    try{claims=await tx(false,async(c)=>{
-    await verifyQueue(c);
+    await verifyQueue(c,profile);
+    // An absent/mismatched profile is a known pre-mutation hold. Never
+    // silently fall back to the historical window for configured scope.
+    if(profile&&one(await c.query("SELECT clean.phase5_cd_pre_timing_profile_matches_v39($1,$2,$3,$4,$5) AS ok",prospectiveExecutionProfileArgs(profile))).ok!==true)return null;
     const now=ms(one(await c.query("SELECT clock_timestamp() AS now")).now);
-    const eligible=[...valid.values()].filter(x=>now>=x.proof.validFromMs&&now+2000<Math.min(x.proof.validUntilMs,x.cutoff,x.reviewNotAfterMs??Infinity)&&x.cutoff-180000<=now).map(x=>x.packetSha256);
+    const eligible=[...valid.values()].filter(x=>now>=x.proof.validFromMs&&now+2000<Math.min(x.proof.validUntilMs,x.cutoff,x.reviewNotAfterMs??Infinity)&&x.cutoff-preExecutionWindowMs(x.args[3],profile)<=now).map(x=>x.packetSha256);
     if(!eligible.length)return [];
-    const r=await c.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,$4,$5)",[eligible,allowedHorizons,owner,limit,leaseSeconds]);
+    claimAttempted=true;
+    const r=profile?await c.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_prospective_v39($1::text[],$2::text[],$3,$4,$5,$6,$7,$8,$9,$10)",[eligible,allowedHorizons,owner,...prospectiveExecutionProfileArgs(profile),limit,leaseSeconds]):await c.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,$4,$5)",[eligible,allowedHorizons,owner,limit,leaseSeconds]);
     need(Array.isArray(r.rows)&&r.rowCount===r.rows.length&&r.rows.length<=limit,"CLAIM_COUNT");
-    const mapped=r.rows.map(row=>{const expected=valid.get(row.packet_sha256);need(expected&&eligible.includes(row.packet_sha256),"FOREIGN_CLAIM");return claimFromRow(row,expected,owner,now,leaseSeconds)});
+    const mapped=r.rows.map(row=>{const expected=valid.get(row.packet_sha256);need(expected&&eligible.includes(row.packet_sha256),"FOREIGN_CLAIM");return claimFromRow(row,expected,owner,now,leaseSeconds,profile)});
     need(new Set(mapped.map(x=>x.taskId)).size===mapped.length,"DUPLICATE_CLAIM");return mapped;
-   })}catch{return result("PRE_CLAIM_UNKNOWN_NO_REPLAY")}
+   })}catch{return result(claimAttempted?"PRE_CLAIM_UNKNOWN_NO_REPLAY":"PRE_CLAIM_PREFLIGHT_UNAVAILABLE")}
+   if(claims===null)return result("PRE_TIMING_PROFILE_HELD");
    for(const c of claims)issued.set(c,{started:false,finished:false,proof:valid.get(c.packetSha256).proof,permit:valid.get(c.packetSha256).permit,witnessReview:valid.get(c.packetSha256).witnessReview,reviewNotAfterMs:valid.get(c.packetSha256).reviewNotAfterMs});
    return result(claims.length?"PRE_CLAIMS_COMMITTED":"NO_DUE_WORK",claims);
   },
@@ -210,7 +219,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // comparator. No later-horizon PRE is gated by witness availability.
    if(claim.horizon==="T-24h"){
     try{
-     witness=await writeT24Witness({pool:witnessPool,claim,receipt,snapshot,w:state.witnessReview,reviewUntil,signal,admit:async()=>await current()&&await assertWitnessCommissioned()===true&&await liveAdmission(claim)===true});
+     witness=await writeT24Witness({pool:witnessPool,claim,receipt,snapshot,w:state.witnessReview,reviewUntil,signal,profile,admit:async()=>await current()&&await assertWitnessCommissioned()===true&&await liveAdmission(claim)===true});
     }catch{
      const partial={status:"PRE_FRAGMENT_VERIFIED_T24_WITNESS_UNKNOWN_NO_REPLAY",scientificPreVerified:true,t24WitnessVerified:false,queueAcknowledged:false,labelQualified:false,providerCalls:0};
      Object.defineProperty(partial,"privateReceipt",{value:receipt,enumerable:false});return Object.freeze(partial);

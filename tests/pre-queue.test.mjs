@@ -68,3 +68,18 @@ test("F048/W065: verified science, witness and queue acknowledgement are separat
  const tick=createProductionPreTick({queue:q,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
  const result=await tick();assert.equal(result.verified,2);assert.equal(result.t24WitnessVerified,1);assert.equal(result.queueAcknowledged,1);assert.equal(result.verifiedWithoutQueueAck,1);
 });
+
+// Metadata pins do not activate anything: exact DB match is a separate
+// precondition of the actual queue adapter. Historical/default = 180s.
+test("W076/S024: existing prospective execution profile is distinct from review lead and strictly manifest-bound",async()=>{
+ const {bindProspectiveExecutionProfile,preExecutionWindowMs}=await import("../server/collection/policy.mjs");
+ const h=x=>createHash("sha256").update(x).digest("hex"),scope={manifestSha256:h("manifest")};
+ const profile={...scope,protocolSha256:h("protocol"),policySha256:h("policy"),reviewSha256:h("review"),reviewerFingerprintSha256:h("reviewer")};
+ const p=bindProspectiveExecutionProfile(profile,scope);
+ assert.deepEqual(["T-24h","T-6h","T-90m"].map(h=>preExecutionWindowMs(h,p)),[900000,900000,300000]);
+ assert.deepEqual(["T-24h","T-6h","T-90m"].map(h=>preExecutionWindowMs(h,null)),[180000,180000,180000]);
+ assert.throws(()=>bindProspectiveExecutionProfile({...profile,manifestSha256:h("foreign")},scope),/PROSPECTIVE_EXECUTION_PROFILE_SCOPE/);
+ assert.throws(()=>bindProspectiveExecutionProfile({...profile,reviewLeadSeconds:300},scope),/PROSPECTIVE_EXECUTION_PROFILE_SCOPE/);
+ assert.throws(()=>bindProspectiveExecutionProfile(null,scope),/PROSPECTIVE_EXECUTION_PROFILE_SCOPE/);
+ profile.policySha256=h("drift");assert.notEqual(p.policySha256,profile.policySha256);
+});

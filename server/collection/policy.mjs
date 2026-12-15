@@ -73,3 +73,20 @@ export async function independentTicks(lanes){
  const results=await Promise.allSettled(names.map(name=>Promise.resolve().then(()=>lanes[name]())));
  return Object.fromEntries(names.map((name,i)=>[name,results[i].status==="fulfilled"?results[i]:{status:"rejected",reason:"LANE_FAILED_NO_AUTOMATIC_RETRY"}]));
 }
+
+// S024: the EXISTING V0123/V0124 installed profile identity, supplied by
+// the protected independently reviewed configuration. These are metadata
+// pins, not a signature or a new policy format. The PRE writer must check
+// the actual immutable catalog match before any prospective claim.
+// Review lead and execution window are deliberately different quantities.
+export function bindProspectiveExecutionProfile(p,scope){
+ if(p===undefined)return null;
+ const fields=["manifestSha256","protocolSha256","policySha256","reviewSha256","reviewerFingerprintSha256"];
+ if(!exact(p,fields)||!fields.every(k=>sha.test(p[k])&&!/^([a-f0-9])\1{63}$/.test(p[k]))||p.manifestSha256!==scope?.manifestSha256)throw Error("PROSPECTIVE_EXECUTION_PROFILE_SCOPE");
+ return Object.freeze({...p});
+}
+export function preExecutionWindowMs(horizon,profile){
+ if(!horizons.includes(horizon))throw Error("INVALID_HORIZON");
+ return profile===null||profile===undefined?180000:horizon==="T-90m"?300000:900000;
+}
+export const prospectiveExecutionProfileArgs=p=>[p.manifestSha256,p.protocolSha256,p.policySha256,p.reviewSha256,p.reviewerFingerprintSha256];

@@ -460,6 +460,11 @@ try{
  // Exact restricted witness grants only in this disposable test database.
  await q("GRANT SELECT ON clean.flight_snapshots,clean.phase5_fids_original_binding_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_allowed_query_v39,clean.fids_query_response,clean.flight_population TO "+witnessRole);
  await q("GRANT SELECT,INSERT ON clean.phase5_t24_postcommit_witness_v39 TO "+witnessRole);
+ // Install the existing staged S024 migrations ONLY in disposable CI.
+ const timingDir=".uv022-contracts/migrations/staged";
+ for(const v of ["V0123","V0124","V0125"]){const paths=readdirSync(timingDir).filter(x=>x.startsWith(v+"__"));assert.equal(paths.length,1);await q(readFileSync(timingDir+"/"+paths[0],"utf8"));}
+ const prospectiveTiming={manifestSha256:manifest,protocolSha256:hash("fixture prospective protocol"),policySha256:hash("fixture prospective timing"),reviewSha256:hash("fixture independent timing review"),reviewerFingerprintSha256:hash("fixture timing reviewer")};
+ await q("INSERT INTO clean.phase5_cd_pre_timing_profile_v39(manifest_sha256,protocol_sha256,policy_sha256,review_sha256,reviewer_fingerprint_sha256,t24_early_window_seconds,t6_early_window_seconds,t90_early_window_seconds,commit_margin_ms) VALUES($1,$2,$3,$4,$5,900,900,300,2000)",Object.values(prospectiveTiming));
  const sourceReadTrust={manifestSha256:manifest,rightsSha256:rights,providerContractSha256:provider,conditionalProtocolSha256:H("0"),limits:signedInput.scope.limits};
  // New process-equivalent PRE reader: only reviewed trust, current
  // authenticated permit and existing PostgreSQL original; no SOURCE
@@ -511,7 +516,8 @@ try{
  const proofBatchPool={connect:async()=>{proofBatchConnections++;return privateReader.pool.connect()}};
  const readProofBatch=createProductionPreProofBatchReader({...mailboxConfig,pool:proofBatchPool});
  const readProofPresence=createProductionPreProofPresenceReader({...mailboxConfig,pool:proofBatchPool});
- const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned:async()=>true,readFieldProofBatch:readProofBatch});
+ const queueConfig={pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned:async()=>true,readFieldProofBatch:readProofBatch};
+ const queue=createProductionPreQueue({...queueConfig,prospectiveTiming});
  assert.equal(await readProof(reviewPermit),null);
  const nativeOnly=entries.filter(e=>JSON.parse(e.bytes.toString("utf8")).prePermit.flightInstanceId===reviewPermit.flightInstanceId);
  assert.equal(nativeOnly.length,1);assert.equal(Object.hasOwn(JSON.parse(nativeOnly[0].bytes.toString("utf8")),"phase7FieldProof"),false);
@@ -599,7 +605,11 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),attemptBefore);
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),0);
  console.log("UV022_AUTHENTIC_INDEPENDENT_PRE_PROOF_ISSUER_NO_MUTATION_PASS");
- const roster=await queue.claim(entries,{owner,allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});
+ const claimOptions={owner,allowedHorizons:["T-24h"],limit:2,leaseSeconds:120};
+ const wrongTiming=createProductionPreQueue({...queueConfig,prospectiveTiming:{...prospectiveTiming,reviewSha256:hash("wrong timing review")}});
+ const heldTiming=await wrongTiming.claim(entries,claimOptions);assert.equal(heldTiming.status,"PRE_TIMING_PROFILE_HELD");assert.equal(heldTiming.claimed,0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='READY'"),readyBefore);
+ const roster=await queue.claim(entries,claimOptions);
  assert.equal(roster.status,"PRE_CLAIMS_COMMITTED");assert.equal(roster.claimed,2);
  const nativeClaim=roster.privateClaims.find(c=>c.flightInstanceId.startsWith("leg:p5v1:"));assert.ok(nativeClaim);
  const nativePermit=JSON.parse(entries.find(e=>e.packetSha256===nativeClaim.packetSha256).bytes.toString("utf8")).prePermit;
@@ -620,6 +630,7 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_t24_postcommit_witness_v39 WHERE snapshot_id=$1::bigint",[outcome.privateReceipt.snapshotId]),1);
  assert.equal(outcome.privateWitness.snapshotId,outcome.privateReceipt.snapshotId);
  console.log("UV022_AUTHENTIC_V0081_NATIVE_T24_SEPARATE_WITNESS_AND_READBACK_PASS");
+ console.log("UV022_AUTHENTIC_V0124_V0125_PROSPECTIVE_EXACT_PROFILE_CLAIM_STAGE14_WITNESS_PASS");
  assert.equal((await queue.preserve(nativeClaim)).status,"HOLD_NO_REPLAY");assert.equal(ackAttempts,1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'"),1);
  console.log("UV022_AUTHENTIC_V0092_V0088_RESTRICTED_PRE_QUEUE_COMMITTED_ACK_LOSS_PRESERVES_SCIENCE_NO_REPLAY_PASS");

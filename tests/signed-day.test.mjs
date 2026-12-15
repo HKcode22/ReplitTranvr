@@ -166,6 +166,10 @@ test("F026/F033 W064/W065 S019/S024: automatic current calendar and signed shard
  // PRE execution respects its actual signed route notBefore. Same
  // calendar can enroll before that execution route becomes due.
  assert.equal((await createStoredProductionLaterPreInput({...config,selectionPurpose:"PRE_EXECUTION"}).readReviewedEntries(opts)).length,0);
+ // The proposed earlier SQL window cannot override the signed route's
+ // actual notBefore fence. A profile is not authority to edit a route.
+ const prospectiveTiming={manifestSha256:config.scope.manifestSha256,protocolSha256:hash("timing protocol"),policySha256:hash("timing policy"),reviewSha256:hash("timing review"),reviewerFingerprintSha256:hash("timing reviewer")};
+ assert.equal((await createStoredProductionLaterPreInput({...config,prospectiveTiming,selectionPurpose:"PRE_EXECUTION"}).readReviewedEntries(opts)).length,0);
 });
 test("F026/F048 S019: automatic selection isolates absent registries, rotates eligible shards and holds conflicting member pins",async()=>{
  const s=laterFixture(),index=JSON.parse(s.head.payload_bytes),r2=index.entries[1];
