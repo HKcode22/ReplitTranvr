@@ -5,7 +5,7 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {createHash} from "node:crypto";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {runRetentionWorker} from "../server/collection/worker.mjs";
+import {runRetentionWorker,preservationTick,newPreScan} from "../server/collection/worker.mjs";
 import {FEATURE_NAMES,loadFeaturePolicy,buildPrePacket,preserveReviewedPreOnce} from "../server/collection/pre.mjs";
 import {settleConditionalPostOnce} from "../server/collection/post.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -197,6 +197,45 @@ try{
  assert.equal(await query("postgres","select count(*) from uv022_test.temporary_original where study_id='http-fixture'"),"0");
  assert.deepEqual(JSON.parse(await query(reader,"select uv022_test.read_conditional_bundle('http-fixture','"+preserved.packetId+"'::uuid)")),bundle);
  assert.equal((await collectOriginalOnce("post",port())).status,"HOLD_NO_REPLAY");assert.equal(hits,3);
+ // UV020 D18: observed 8 bound originals, 167 member observations, only
+ // 3 PRE tasks. This fixture preserves the aggregate geometry, NOT actual
+ // member identity/eligibility: all 167 are synthetic eligible candidates.
+ const loadStudy="enrollment-fixture", sizes=[70,70,8,8,8,1,1,1];
+ await query("postgres","insert into uv022_test.study values('enrollment-fixture',false,false,1016,1000,64); insert into uv022_test.cohort_split values('enrollment-fixture',1,'train')");
+ const digests=[];
+ for(let i=0;i<sizes.length;i++){
+  const qid="q"+i, members=Array.from({length:sizes[i]},(_,j)=>"m"+(j+1)),body=Buffer.from(JSON.stringify({fixtureMembers:members}));
+  await query("postgres","insert into uv022_test.opportunity(study_id,id,starts_at,ends_at,units,fixture_scope_verified,fixture_rights_reviewed,retention_eligible_seconds,retention_max_seconds) values('enrollment-fixture',"+quote(qid)+",clock_timestamp()-interval '1 minute',clock_timestamp()+interval '10 minutes',2,true,true,0,1800)");
+  assert.equal(await query(src,"select uv022_test.reserve_source('enrollment-fixture',"+quote(qid)+")"),"RESERVED_TEST_ONLY");
+  assert.equal(await query(src,"select uv022_test.claim_dispatch('enrollment-fixture',"+quote(qid)+")"),"DISPATCH_CLAIMED_TEST_ONLY");
+  assert.equal(await query(src,"select uv022_test.bind_and_enqueue('enrollment-fixture',"+quote(qid)+","+quote("raw-"+qid)+",decode('"+body.toString("hex")+"','hex'),"+members.length+",array["+members.map(quote).join(",")+"]::text[])"),"BOUND_AND_ENQUEUED_TEST_ONLY");
+  digests.push(createHash("sha256").update(body).digest("hex"));
+ }
+ assert.equal(await query("postgres","select count(*)||':'||sum(member_count)||':'||sum(eligible_count) from uv022_test.source_binding where study_id='enrollment-fixture'"),"8:167:167");
+ assert.equal(await query("postgres","select count(*)||':'||count(distinct opportunity_id) from uv022_test.pre_candidate where study_id='enrollment-fixture'"),"167:8");
+ // Eight independently reviewed examples, not all 167 observations.
+ await query("postgres","insert into uv022_test.pre_scope(study_id,opportunity_id,member_key,cutoff_at,review_lead_seconds,horizon,cohort_bucket,split,dictionary_sha256,terms_sha256,derived_review_sha256,field_rules) select study_id,opportunity_id,member_key,statement_timestamp()+interval '5 minutes',0,'T-6h',1,'train','"+dictionary+"','"+terms+"','"+derived+"',"+jsonLiteral(rules)+" from uv022_test.pre_candidate where study_id='enrollment-fixture' and member_key='m1'");
+ for(let i=0;i<8;i++)assert.equal(await query(reviewer,"select uv022_test.issue_pre_review('enrollment-fixture',"+quote("q"+i)+",'m1','"+digests[i]+"',"+jsonLiteral(packet)+")"),"REVIEWED_TEST_ONLY");
+ await assert.rejects(query(src,"select * from uv022_test.read_due_reviewed_pre('enrollment-fixture',4)"));
+ const pendingRef={studyId:loadStudy,opportunityId:"q0",memberKey:"m1"};
+ const lostAck=await prePort.commitReviewedPreOnce(pendingRef);
+ assert.equal(lostAck.status,"COMMITTED");assert.equal(await query(reader,"select uv022_test.read_durable_packet('enrollment-fixture','"+lostAck.packetId+"'::uuid)"),"");
+ let writerCalls=0;
+ const scheduledPre={...prePort,
+  readDueReviewedPre:async(limit,skip)=>{
+   const value=await query(preserve,"select * from uv022_test.read_due_reviewed_pre('enrollment-fixture',"+limit+","+jsonLiteral(skip)+")");
+   return value?value.split("\n").map(line=>{const [opportunityId,memberKey,packetId]=line.split("|");return {studyId:loadStudy,opportunityId,memberKey,packetId:packetId||null}}):[];
+  },
+  commitReviewedPreOnce:async(ref)=>{writerCalls++;return prePort.commitReviewedPreOnce(ref)}
+ };
+ const scan=newPreScan(),cfg={limit:4,parallelism:2,signal:new AbortController().signal};
+ assert.equal((await preservationTick(scheduledPre,cfg,scan)).verified,4);
+ assert.equal((await preservationTick(scheduledPre,cfg,scan)).verified,4);
+ assert.equal((await preservationTick(scheduledPre,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal(writerCalls,7);
+ assert.equal(await query("postgres","select count(*) from uv022_test.packet_b where study_id='enrollment-fixture' and independently_verified"),"8");
+ assert.deepEqual(JSON.parse(await query(reader,"select uv022_test.read_durable_packet('enrollment-fixture','"+lostAck.packetId+"'::uuid)")),packet);
+ console.log("UV022_PG16_8_ORIGINAL_167_MEMBER_ENROLLMENT_AND_PRE_DRAIN_TEST_ONLY");
  console.log("UV022_PG16_DETACHED_CONDITIONAL_BUNDLE_TEST_ONLY");
  console.log("UV022_PG16_RESTRICTED_HTTP_BYTE_CUSTODY_PASS_NO_PROVIDER");
 }finally{await new Promise(resolve=>server.close(resolve))}

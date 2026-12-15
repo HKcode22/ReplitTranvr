@@ -546,6 +546,25 @@ RETURNS TABLE(request_sha256 text,database_now_ms bigint) LANGUAGE sql STABLE AS
  AND a.request_sha256 IS NOT DISTINCT FROM p_request_sha256 AND a.dispatched_at IS NOT NULL
 $$;
 
+-- The same preservation lane selects already independently reviewed rows.
+-- No POST, weather, ADS-B or sibling prerequisite; no new scientific authority.
+-- Skip only transient scan keys to avoid starvation; final transaction and
+-- separate verifier recheck the actual cutoff/custody and exact packet.
+CREATE FUNCTION uv022_test.read_due_reviewed_pre(p_study text,p_limit integer,p_skip jsonb DEFAULT '[]'::jsonb)
+RETURNS TABLE(opportunity_id text,member_key text,packet_id uuid)
+LANGUAGE sql STABLE AS $$
+ SELECT v.opportunity_id,v.member_key,v.packet_id
+ FROM uv022_test.pre_review v
+ JOIN uv022_test.pre_scope s USING(study_id,opportunity_id,member_key)
+ JOIN uv022_test.source_binding b ON (b.study_id,b.opportunity_id)=(v.study_id,v.opportunity_id)
+ JOIN uv022_test.temporary_original t ON (t.study_id,t.lane,t.id)=(b.study_id,b.custody_lane,b.original_id)
+ WHERE v.study_id=p_study AND p_limit>0 AND v.verified_at IS NULL AND v.reviewed_at<=statement_timestamp()
+ AND statement_timestamp()<least(s.cutoff_at,t.hard_deadline_at)
+ AND NOT EXISTS(SELECT 1 FROM jsonb_to_recordset(p_skip) AS k("opportunityId" text,"memberKey" text)
+  WHERE (k."opportunityId",k."memberKey")=(v.opportunity_id,v.member_key))
+ ORDER BY least(s.cutoff_at,t.hard_deadline_at),v.opportunity_id,v.member_key LIMIT greatest(p_limit,0)
+$$;
+
 -- Disposable role architecture. Real production login creation, scoped study
 -- binding, signed rights/identity and secret provisioning remain separate.
 CREATE ROLE uv022_fixture_owner NOLOGIN;
@@ -580,7 +599,7 @@ GRANT EXECUTE ON FUNCTION uv022_test.retire_due(text,text,integer) TO uv022_fixt
 GRANT EXECUTE ON FUNCTION uv022_test.read_source_evidence(text,text),uv022_test.read_source_outcome(text,text),uv022_test.read_retirement_receipt(text,text,bigint),uv022_test.read_retention_status(text,text) TO uv022_fixture_reader;
 
 GRANT EXECUTE ON FUNCTION uv022_test.issue_pre_review(text,text,text,text,jsonb) TO uv022_fixture_review;
-GRANT EXECUTE ON FUNCTION uv022_test.read_reviewed_pre(text,text,text),uv022_test.commit_reviewed_pre(text,text,text) TO uv022_fixture_preserve;
+GRANT EXECUTE ON FUNCTION uv022_test.read_reviewed_pre(text,text,text),uv022_test.commit_reviewed_pre(text,text,text),uv022_test.read_due_reviewed_pre(text,integer,jsonb) TO uv022_fixture_preserve;
 GRANT EXECUTE ON FUNCTION uv022_test.read_independent_pre(text,text,text,uuid),uv022_test.read_durable_packet(text,uuid) TO uv022_fixture_reader;
 
 GRANT EXECUTE ON FUNCTION uv022_test.issue_detached_post(text,text,text,jsonb),uv022_test.issue_post_review(text,text,text) TO uv022_fixture_review;

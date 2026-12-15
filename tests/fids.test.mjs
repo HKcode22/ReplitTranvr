@@ -72,3 +72,26 @@ test("F026/F048: wrong original hash, missing requested array, invalid optional 
  const [x]=draft([native("a",{arrival:{airport:{icao:"YSSY"},scheduledTime:{utc:"2026-02-30T09:20Z"}}})],[member("a")]);
  assert.equal(x.temporaryFields.scheduled_arrival_utc.state,"missing");
 });
+
+const conditionalMember=(extra={})=>member("conditional",{providerRecordKey:null,conditionalScopeReviewed:true,...extra});
+const idless=(extra={})=>native(undefined,extra);
+test("F005 F027 F030 F031 W005 W027 W030 H005 H027 H030 I024 I026 T005 T018: unique reviewed ID-less positive operator can preserve temporary conditional evidence",()=>{
+ const row=idless({departure:{scheduledTime:{utc:"2026-10-31 00:15+00:00"},revisedTime:{utc:"2026-10-31T00:19Z"}}});
+ const [x]=draft([row],[conditionalMember()]);
+ assert.equal(x.status,"MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT");assert.equal(x.identityKind,"conditional_idless");assert.equal(x.originFromRequest,true);assert.equal(x.physicalGateOutVerified,false);
+ assert.equal(x.temporaryFields.origin_icao.value,"WSSS");assert.equal("packet" in x,false);
+ assert.equal(draft([row],[conditionalMember({conditionalScopeReviewed:false})])[0].status,"CONDITIONAL_IDENTITY_REVIEW_REQUIRED");
+});
+test("F030 W030 H030 I024 T005 T018: entire-original duplicate positive service, including other time, cannot be selected by nearest time",()=>{
+ const other=native("native-other",{departure:{airport:{icao:"WSSS"},scheduledTime:{utc:"2026-10-31T07:00Z"}}});
+ assert.equal(draft([idless(),other],[conditionalMember()])[0].status,"HOLD_CONDITIONAL_SERVICE_AMBIGUOUS");
+ assert.equal(draft([idless(),native("marketing",{codeshareStatus:"IsCodeshared"})],[conditionalMember()])[0].status,"MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT");
+ assert.equal(draft([native("native")],[conditionalMember()])[0].status,"HOLD_CONDITIONAL_NATIVE_CONFLICT");
+ assert.equal(draft([idless()],[conditionalMember(),conditionalMember({memberKey:"other"})])[0].status,"HOLD_CONDITIONAL_SERVICE_AMBIGUOUS");
+});
+test("F005 F027 F031 S019: contrary origin, missing route, retimed or invalid identity do not certify conditional matches",()=>{
+ const contrary=idless({departure:{airport:{icao:"KJFK"},scheduledTime:{utc:"2026-10-31T00:15Z"}}});
+ assert.equal(draft([contrary],[conditionalMember()])[0].status,"HOLD_CONDITIONAL_SERVICE_AMBIGUOUS");
+ assert.equal(draft([idless({departure:{airport:{icao:"WSSS"},scheduledTime:{utc:"2026-10-31T00:16Z"}}})],[conditionalMember()])[0].status,"HOLD_ORIGINAL_IDENTITY_DRIFT");
+ assert.equal(draft([idless({id:42})],[conditionalMember()])[0].status,"HOLD_CONDITIONAL_NATIVE_CONFLICT");
+});

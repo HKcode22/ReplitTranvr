@@ -3,6 +3,7 @@
 // Operational bounds are explicit configuration; no hidden fallback.
 import {setTimeout as sleep} from "node:timers/promises";
 import {collectOriginalOnce} from "./source.mjs";
+import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
 const scope=(x,lane)=>x?.lane===lane;
@@ -81,4 +82,45 @@ export async function collectionTick(port,{limit,parallelism,signal}){
 }
 export function runCollectionWorker({port,intervalMs,limit,parallelism,signal,report}){
  return runLaneLoop({tick:()=>collectionTick(port,{limit,parallelism,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
+}
+
+// One deadline-ordered PRE scan, not a new service, table or approval gate.
+// Failed candidates are deferred until the next scan, so a repeatedly failing
+// prefix cannot starve peers. Unknown writes stay held in this process until
+// an exact committed packet can be read; durable restart fencing is separate.
+const preKey=x=>JSON.stringify([x.studyId,x.opportunityId,x.memberKey]);
+const preRef=x=>x&&["studyId","opportunityId","memberKey"].every(k=>typeof x[k]==="string"&&x[k].length>0);
+export function newPreScan(){return {deferred:new Map(),unknownWrites:new Set()}}
+export async function preservationTick(port,{limit,parallelism,signal},scan=newPreScan()){
+ if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_PRE_WORKER_CONFIG");
+ const empty=status=>({status,selected:0,processed:0,verified:0,outcomes:{}});
+ if(signal.aborted)return empty("PRE_STOPPED");
+ let rows;
+ try{rows=await port.readDueReviewedPre(limit,[...scan.deferred.values()])}catch{return empty("PRE_SELECTION_UNAVAILABLE")}
+ if(!Array.isArray(rows)||rows.length>limit||rows.some(x=>!preRef(x)||(x.packetId!==null&&typeof x.packetId!=="string"))||new Set(rows.map(preKey)).size!==rows.length)return empty("PRE_SELECTION_INVALID");
+ if(!rows.length){scan.deferred.clear();return empty("NO_DUE_WORK")}
+ const outcomes={};let processed=0,verified=0;
+ for(let i=0;i<rows.length&&!signal.aborted;i+=parallelism){
+  const group=rows.slice(i,i+parallelism);
+  const results=await Promise.all(group.map(async ref=>{
+   if(signal.aborted)return null;
+   const key=preKey(ref);
+   try{
+    if(ref.packetId!==null)return await reconcileReviewedPreOnce(ref,port,ref.packetId);
+    if(scan.unknownWrites.has(key))return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+    return await preserveReviewedPreOnce(ref,port);
+   }catch{return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
+  }));
+  for(let j=0;j<results.length;j++){
+   const x=results[j],ref=group[j];if(!x)continue;
+   const key=preKey(ref);processed++;outcomes[x.status]=(outcomes[x.status]??0)+1;
+   if(x.verified===true){verified++;scan.deferred.delete(key);scan.unknownWrites.delete(key)}
+   else{scan.deferred.set(key,{opportunityId:ref.opportunityId,memberKey:ref.memberKey});if(x.status==="PRE_COMMIT_UNKNOWN_NO_REPLAY")scan.unknownWrites.add(key)}
+  }
+ }
+ return {status:signal.aborted?"PRE_STOPPED":"PRE_TICK_COMPLETE",selected:rows.length,processed,verified,outcomes};
+}
+export function runPreWorker({port,intervalMs,limit,parallelism,signal,report}){
+ const scan=newPreScan();
+ return runLaneLoop({tick:()=>preservationTick(port,{limit,parallelism,signal},scan),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
 }

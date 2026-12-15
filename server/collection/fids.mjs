@@ -106,29 +106,59 @@ function canonicalNumber(x){
  const m=typeof x==="string"?x.trim().match(/^([A-Z0-9]{2})[ \t]*([0-9]{1,4})$/i):null;
  return m?m[1].toUpperCase()+(m[2].replace(/^0+/,"")||"0"):null;
 }
+const positiveOperator=row=>row?.codeshareStatus==="IsOperator"||row?.codeshareStatus===1;
+const absentId=x=>x===undefined||x===null||(typeof x==="string"&&!x.trim());
+function conditionalRoute(row,origin){
+ const dep=row?.departure?.airport?.icao,dest=row?.arrival?.airport?.icao;
+ const normalize=x=>typeof x==="string"&&/^[A-Z]{4}$/.test(x.trim().toUpperCase())?x.trim().toUpperCase():null;
+ const fromRequest=dep===undefined||dep===null||dep==="";
+ const actualOrigin=fromRequest?origin:normalize(dep),destination=normalize(dest),flight=canonicalNumber(row?.number);
+ if(!/^[A-Z]{4}$/.test(origin)||actualOrigin!==origin||!destination||destination===origin||!flight)return null;
+ return {key:JSON.stringify([flight,origin,destination]),fromRequest};
+}
 // Draft only; provider-native ID is not independent physical identity.
-// Invalid/ambiguous peers have their own dispositions. No fallback to a
-// flight number or another source, and no copied source values in Packet B.
+// Invalid/ambiguous peers have their own dispositions. ID-less matching uses
+// a separately reviewed full route and original time, never flight number
+// alone or another source. No copied source values in Packet B.
 export function draftFidsMembers(body,frame,receipt,members){
  if(!frames.has(frame)||!Buffer.isBuffer(body)||!body.length||body.length>frame.maxBodyBytes||!object(receipt)||receipt.requestSha256!==frame.sha256||receipt.bodySha256!==hash(body)||receipt.opportunityId!==frame.opportunityId||receipt.manifestSha256!==frame.manifestSha256||!clock(receipt.availableMs)||!clock(receipt.expiryMs)||!clock(receipt.observedMs)||receipt.availableMs>receipt.observedMs||receipt.observedMs>=receipt.expiryMs||!Array.isArray(members))throw Error("UNVERIFIED_FIDS_ORIGINAL");
  if(frame.direction==="Arrival")throw Error("DEPARTURE_COMPILER_SCOPE_REQUIRED");
  let raw;try{raw=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{throw Error("INVALID_FIDS_ENTITY")}
  if(!object(raw)||!Array.isArray(raw.departures)||(frame.direction==="Both"&&!Array.isArray(raw.arrivals))||raw.departures.length>frame.maxRows||(Array.isArray(raw.arrivals)&&raw.arrivals.length>frame.maxRows))throw Error("INVALID_FIDS_POPULATION");
- const index=new Map(),nativeClaims=new Map(),memberClaims=new Map();
- for(const row of raw.departures){const id=row?.id;if(typeof id==="string"&&id){const rows=index.get(id)??[];rows.push(row);index.set(id,rows);}}
- for(const m of members){if(typeof m?.providerRecordKey==="string"&&m.providerRecordKey)nativeClaims.set(m.providerRecordKey,(nativeClaims.get(m.providerRecordKey)??0)+1);if(typeof m?.memberKey==="string")memberClaims.set(m.memberKey,(memberClaims.get(m.memberKey)??0)+1);}
+ const index=new Map(),nativeClaims=new Map(),memberClaims=new Map(),serviceIndex=new Map(),serviceClaims=new Map();
+ const serviceKey=m=>JSON.stringify([m?.flightNumber,m?.originIcao,m?.destinationIcao]);
+ for(const row of raw.departures){
+  const id=row?.id;if(typeof id==="string"&&!absentId(id)){const rows=index.get(id)??[];rows.push(row);index.set(id,rows);}
+  if(positiveOperator(row)){const route=conditionalRoute(row,frame.airportIcao);if(route){const rows=serviceIndex.get(route.key)??[];rows.push({row,route});serviceIndex.set(route.key,rows);}}
+ }
+ for(const m of members){
+  if(typeof m?.providerRecordKey==="string"&&!absentId(m.providerRecordKey))nativeClaims.set(m.providerRecordKey,(nativeClaims.get(m.providerRecordKey)??0)+1);
+  if(absentId(m?.providerRecordKey)){const key=serviceKey(m);serviceClaims.set(key,(serviceClaims.get(key)??0)+1);}
+  if(typeof m?.memberKey==="string")memberClaims.set(m.memberKey,(memberClaims.get(m.memberKey)??0)+1);
+ }
  return members.map(m=>{
   const hold=reason=>({memberKey:typeof m?.memberKey==="string"?m.memberKey:null,status:reason});
   if(!object(m)||typeof m.memberKey!=="string"||!m.memberKey||memberClaims.get(m.memberKey)!==1||m.identityReviewed!==true||m.rightsReviewed!==true||!clock(m.cutoffMs)||receipt.observedMs>=m.cutoffMs||m.originIcao!==frame.airportIcao||!airport.test(m.destinationIcao??"")||!clock(m.originalSelectedDepartureMs))return hold("HOLD_MEMBER_SCOPE_OR_AS_OF");
-  if(typeof m.providerRecordKey!=="string"||!m.providerRecordKey)return hold("CONDITIONAL_IDENTITY_REVIEW_REQUIRED");
-  const rows=index.get(m.providerRecordKey)??[];
-  if(rows.length!==1||nativeClaims.get(m.providerRecordKey)!==1)return hold("HOLD_NATIVE_ID_AMBIGUOUS");
-  const row=rows[0];
-  if(row.codeshareStatus!=="IsOperator"&&row.codeshareStatus!==1)return hold("HOLD_NOT_POSITIVE_OPERATOR");
-  const n=canonicalNumber(row.number);
-  if(n===null||n!==m.flightNumber||row.departure?.airport?.icao!==m.originIcao||row.arrival?.airport?.icao!==m.destinationIcao||explicitUtc(row.departure?.scheduledTime?.utc)!==m.originalSelectedDepartureMs)return hold("HOLD_ORIGINAL_IDENTITY_DRIFT");
+  let row,conditional=false,originFromRequest=false;
+  if(absentId(m.providerRecordKey)){
+   if(m.conditionalScopeReviewed!==true)return hold("CONDITIONAL_IDENTITY_REVIEW_REQUIRED");
+   const key=serviceKey(m),rows=serviceIndex.get(key)??[];
+   if(rows.length!==1||serviceClaims.get(key)!==1)return hold("HOLD_CONDITIONAL_SERVICE_AMBIGUOUS");
+   ({row}=rows[0]);originFromRequest=rows[0].route.fromRequest;
+   if(!absentId(row.id))return hold("HOLD_CONDITIONAL_NATIVE_CONFLICT");
+   if(explicitUtc(row.departure?.scheduledTime?.utc)!==m.originalSelectedDepartureMs)return hold("HOLD_ORIGINAL_IDENTITY_DRIFT");
+   conditional=true;
+  }else{
+   if(typeof m.providerRecordKey!=="string")return hold("HOLD_NATIVE_ID_AMBIGUOUS");
+   const rows=index.get(m.providerRecordKey)??[];
+   if(rows.length!==1||nativeClaims.get(m.providerRecordKey)!==1)return hold("HOLD_NATIVE_ID_AMBIGUOUS");
+   row=rows[0];
+   if(!positiveOperator(row))return hold("HOLD_NOT_POSITIVE_OPERATOR");
+   const n=canonicalNumber(row.number);
+   if(n===null||n!==m.flightNumber||row.departure?.airport?.icao!==m.originIcao||row.arrival?.airport?.icao!==m.destinationIcao||explicitUtc(row.departure?.scheduledTime?.utc)!==m.originalSelectedDepartureMs)return hold("HOLD_ORIGINAL_IDENTITY_DRIFT");
+  }
   const value={origin_icao:m.originIcao,destination_icao:m.destinationIcao,operating_carrier:typeof row.airline?.icao==="string"&&/^[A-Z0-9]{3}$/.test(row.airline.icao)?row.airline.icao:null,scheduled_arrival_utc:explicitUtc(row.arrival?.scheduledTime?.utc),provider_revised_departure_utc:explicitUtc(row.departure?.revisedTime?.utc),reported_pre_departure_status:typeof row.status==="string"&&row.status.trim()?row.status:null};
   const temporaryFields=Object.fromEntries(Object.entries(value).map(([k,v])=>[k,v===null?{state:"missing"}:{state:"observed",value:v,availableMs:receipt.availableMs}]));
-  return {memberKey:m.memberKey,status:"MATCHED_TEMPORARY_FIELD_DRAFT",temporaryFields,physicalGateOutVerified:false};
+  return {memberKey:m.memberKey,status:conditional?"MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT":"MATCHED_TEMPORARY_FIELD_DRAFT",temporaryFields,identityKind:conditional?"conditional_idless":"native_record",originFromRequest,physicalGateOutVerified:false};
  });
 }

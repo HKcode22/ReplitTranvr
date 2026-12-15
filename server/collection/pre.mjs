@@ -70,8 +70,20 @@ export async function preserveReviewedPreOnce(ref,port){
  try{ack=await port.commitReviewedPreOnce(ref)}catch{return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
  if(holds.has(ack?.status))return {status:ack.status,verified:false};
  if(ack?.status!=="COMMITTED"||!uuid.test(ack.packetId??""))return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+ return verifyCommittedPre(ref,port,ack.packetId,expected);
+}
+async function verifyCommittedPre(ref,port,packetId,expected){
  let read;
- try{read=await port.readIndependentPre(ref,ack.packetId)}catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false}}
- if(read?.status!=="VERIFIED_COMMIT"||read.packetId!==ack.packetId||canonical(read.packet)!==canonical(expected))return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false};
- return {status:"PRE_FRAGMENT_VERIFIED",verified:true,packetId:ack.packetId,labelQualified:false};
+ try{read=await port.readIndependentPre(ref,packetId)}catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false}}
+ if(read?.status!=="VERIFIED_COMMIT"||read.packetId!==packetId||canonical(read.packet)!==canonical(expected))return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false};
+ return {status:"PRE_FRAGMENT_VERIFIED",verified:true,packetId,labelQualified:false};
+}
+// Only for an existing exact pending packet returned by authoritative due
+// selection. No provider call, new review or second preservation write.
+export async function reconcileReviewedPreOnce(ref,port,packetId){
+ if(!uuid.test(packetId??""))return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false};
+ let expected;
+ try{expected=await port.readReviewedPre(ref)}catch{return {status:"PRE_REVIEW_UNAVAILABLE",verified:false}}
+ if(!expected)return {status:"NO_REVIEW",verified:false};
+ return verifyCommittedPre(ref,port,packetId,expected);
 }

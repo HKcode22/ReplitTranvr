@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {FEATURE_NAMES,loadFeaturePolicy,buildPrePacket,preserveReviewedPreOnce} from "../server/collection/pre.mjs";
+import {FEATURE_NAMES,loadFeaturePolicy,buildPrePacket,preserveReviewedPreOnce,reconcileReviewedPreOnce} from "../server/collection/pre.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const manifest="a".repeat(64);
 function profile(extra={}){
@@ -53,4 +53,14 @@ test("F026/F048: no review, late cutoff, uncertain write, wrong readback do not 
   let calls=0;const {port}=ports({[method]:async()=>{calls++;if(reply instanceof Error)throw reply;return reply}});
   const x=await preserveReviewedPreOnce(ref,port);assert.equal(x.status,status);assert.equal(x.verified,false);assert.equal(calls,1);
  }
+});
+
+test("F026/F048 W065 H065: committed pending PRE recovers through independent readback without a writer replay",async()=>{
+ let writes=0,reads=0;const f=ports();f.port.commitReviewedPreOnce=async()=>{writes++;throw Error("must not write")};
+ f.port.readIndependentPre=async(_,packetId)=>{reads++;return {status:"VERIFIED_COMMIT",packetId,packet:f.packet}};
+ assert.equal((await reconcileReviewedPreOnce(ref,f.port,id)).verified,true);
+ assert.equal(writes,0);assert.equal(reads,1);
+ assert.equal((await reconcileReviewedPreOnce(ref,f.port,"invalid")).verified,false);
+ f.port.readIndependentPre=async()=>({status:"MISSING",packetId:id,packet:null});
+ assert.equal((await reconcileReviewedPreOnce(ref,f.port,id)).verified,false);assert.equal(writes,0);
 });

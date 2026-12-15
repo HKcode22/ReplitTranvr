@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {collectionTick,runCollectionWorker} from "../server/collection/worker.mjs";
+import {collectionTick,runCollectionWorker,preservationTick,newPreScan} from "../server/collection/worker.mjs";
 const signal=()=>new AbortController().signal;
 function port(ids,states={}){
  const requested=[],reserved=[];
@@ -36,4 +36,36 @@ test("F003/F015 S024/S040: one reusable automatic wake loop, optional report can
  const p={readDueOriginals:async()=>{reads++;return []}};
  const x=await runCollectionWorker({port:p,intervalMs:1,limit:2,parallelism:1,signal:c.signal,report:()=>{reports++;if(reports===2)c.abort();throw Error("optional")}});
  assert.equal(x.status,"LANE_STOPPED");assert.equal(reads,2);
+});
+
+const packet={labelState:"not_due",featureValues:{}};
+const pid="12345678-1234-4234-9234-123456789abc";
+const reviewRef=i=>({studyId:"test",opportunityId:"q"+i,memberKey:"m1",packetId:null});
+test("UV020 F026 W064 W066 H064 H066 S006 S019: eight equal-deadline originals drain in two four-slot wakes",async()=>{
+ const rows=Array.from({length:8},(_,i)=>reviewRef(i)),seen=new Set(),writes=[];
+ const p={readDueReviewedPre:async limit=>rows.filter(x=>!seen.has(x.opportunityId)).slice(0,limit),
+ readReviewedPre:async()=>packet,commitReviewedPreOnce:async ref=>{writes.push(ref.opportunityId);return {status:"COMMITTED",packetId:pid}},
+ readIndependentPre:async(ref,id)=>{seen.add(ref.opportunityId);return {status:"VERIFIED_COMMIT",packetId:id,packet}}};
+ const cfg={limit:4,parallelism:4,signal:signal()},scan=newPreScan();
+ assert.equal((await preservationTick(p,cfg,scan)).verified,4);
+ assert.equal((await preservationTick(p,cfg,scan)).verified,4);
+ assert.equal((await preservationTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.deepEqual(writes,rows.map(x=>x.opportunityId));
+});
+test("F026 F048 W065 H065 S019: uncertain write does not poison peers or replay, pending exact row reconciles",async()=>{
+ const rows=[reviewRef(0),reviewRef(1),reviewRef(2)],seen=new Set(),writes=[];
+ const p={readDueReviewedPre:async(limit,skip)=>rows.filter(x=>!seen.has(x.opportunityId)&&!skip.some(y=>y.opportunityId===x.opportunityId&&y.memberKey===x.memberKey)).slice(0,limit),
+ readReviewedPre:async()=>packet,commitReviewedPreOnce:async ref=>{writes.push(ref.opportunityId);if(ref.opportunityId==="q0")throw Error("unknown ACK");return {status:"COMMITTED",packetId:pid}},
+ readIndependentPre:async(ref,id)=>{seen.add(ref.opportunityId);return {status:"VERIFIED_COMMIT",packetId:id,packet}}};
+ const cfg={limit:1,parallelism:1,signal:signal()},scan=newPreScan();
+ assert.equal((await preservationTick(p,cfg,scan)).outcomes.PRE_COMMIT_UNKNOWN_NO_REPLAY,1);
+ assert.equal((await preservationTick(p,cfg,scan)).verified,1);
+ assert.equal((await preservationTick(p,cfg,scan)).verified,1);
+ assert.equal((await preservationTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await preservationTick(p,cfg,scan)).outcomes.PRE_COMMIT_UNKNOWN_NO_REPLAY,1);
+ assert.deepEqual(writes,["q0","q1","q2"]);
+ rows[0].packetId=pid;
+ assert.equal((await preservationTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await preservationTick(p,cfg,scan)).verified,1);
+ assert.deepEqual(writes,["q0","q1","q2"]);
 });
