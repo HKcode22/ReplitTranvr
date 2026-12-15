@@ -44,8 +44,16 @@ test("S019: a verified individual publication cannot conceal an unrelated reject
   publish:noPublish,signal,limit:4
  })();
  assert.equal(genuinelyEmpty.status,"NO_DUE_WORK");
- const misleading=await createProtectedPreReviewPublicationTick({issue:async()=>({...issue,status:"PRE_REVIEW_SWEEP_COMPLETE",unverified:0}),publish:async()=>({status:"PRE_REVIEW_PUBLICATION_BATCH_HOLD",verified:1,insertAttempts:0}),signal,limit:4})();
+ // Preserve the opaque, non-enumerable wire exactly as the real issuer
+ // does. Spreading the private result deliberately strips the wire.
+ const complete=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,unverified:0,rejected:0},"privateProofs",{value:issue.privateProofs});
+ let publisherCalls=0;
+ const misleading=await createProtectedPreReviewPublicationTick({issue:async()=>complete,publish:async()=>{publisherCalls++;return {status:"PRE_REVIEW_PUBLICATION_BATCH_HOLD",verified:1,insertAttempts:0}},signal,limit:4})();
  assert.equal(misleading.status,"PRE_REVIEW_PUBLICATION_PARTIAL");
+ assert.equal(publisherCalls,1);
+ const stripped=await createProtectedPreReviewPublicationTick({issue:async()=>({...complete}),publish:async()=>{publisherCalls++;throw Error("missing wire must not reach publisher")},signal,limit:4})();
+ assert.equal(stripped.status,"PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
+ assert.equal(publisherCalls,1);
 });
 test("F048/S019: uncertain publisher and malformed issuer never make another attempt",async()=>{
  const signal=new AbortController().signal;let attempts=0;
