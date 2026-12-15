@@ -6,6 +6,7 @@ import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
 import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher} from "./signed-day.mjs";
 import {createProductionRetentionTick,readProductionRetentionStatus} from "./production.mjs";
+import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle} from "./packet.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -97,6 +98,33 @@ export async function openRoleBoundPreReviewPort({plan,env,actualCodeSha,role,in
   const run=bindProtectedPreReviewRole(ports,role,input,signal);
   return Object.freeze({run,close:ports.close});
  }catch(e){await ports.close();throw e}
+}
+
+// The existing authenticated scientific receiver owns the exact approval
+// and chooses SETTLE or RECONCILE_ONLY from its durable attempt state.
+// A readback process has no writer DSN; neither mode needs paid or source
+// credentials. No new scheduler or signature/approval schema is introduced.
+const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"])});
+export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
+ need(Object.hasOwn(bundleRoleAliases,mode)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function","BUNDLE_ROLE_SCOPE");
+ need(only(input,mode==="SETTLE"?["policy","assertCommissioned","liveAdmission"]:["policy","assertCommissioned"])&&input.policy&&typeof input.assertCommissioned==="function"&&(mode!=="SETTLE"||typeof input.liveAdmission==="function"),"BUNDLE_ROLE_CONFIG");
+ const names=bundleRoleAliases[mode],admit=combined(ports,names,input.assertCommissioned),reader=ports.get("BUNDLE_READER"),policy=input.policy;
+ if(mode==="RECONCILE_ONLY")return async x=>{
+  need(only(x,["bundle","approvalSha256"])&&!signal.aborted&&await admit()===true&&!signal.aborted,"BUNDLE_ROLE_ADMISSION");
+  return reconcileCanonicalConditionalBundle({reader,policy,...x});
+ };
+ const writer=ports.get("BUNDLE_WRITER"),authorize=combined(ports,names,input.liveAdmission);
+ return async x=>{
+  need(only(x,["bundle","approvalSha256","reviewedAtUtc","authorityExpiresAtUtc"])&&!signal.aborted&&await admit()===true&&!signal.aborted,"BUNDLE_ROLE_ADMISSION");
+  return settleCanonicalConditionalBundle({writer,reader,policy,...x,signal,liveAdmission:async scope=>await admit()===true&&await authorize(scope)===true});
+ };
+}
+export async function openRoleBoundConditionalBundlePort({plan,env,actualCodeSha,mode,input,signal}){
+ need(validated.has(plan)&&plan.reviewedCodeSha===actualCodeSha&&Object.hasOwn(bundleRoleAliases,mode)&&env&&typeof env==="object","BUNDLE_ROLE_PLAN");
+ const projected={};
+ for(const name of bundleRoleAliases[mode]){const c=plan.roles[name];need(c,"BUNDLE_ROLE_NOT_CONFIGURED");projected[c.databaseUrlEnv]=env[c.databaseUrlEnv];}
+ const ports=createProtectedRuntimePorts({plan,env:projected,actualCodeSha});
+ try{return Object.freeze({run:bindProtectedConditionalBundleRole(ports,mode,input,signal),close:ports.close})}catch(e){await ports.close();throw e}
 }
 
 // Bind existing independently authenticated scientific configs to actual

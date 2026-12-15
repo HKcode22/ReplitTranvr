@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
-import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
@@ -54,4 +54,19 @@ test("W068/W075 S039: protected read-only recovery binds without paid or settlem
  assert.deepEqual(b.held,["post"]);assert.equal(b.configuration.post,undefined);assert.equal(b.configuration.postRecovery.sourcePool,pools.SOURCE_READ);
  assert.equal(b.configuration.postRecovery.routeArchive.pool,pools.DAY_READER);assert.equal(b.configuration.postRecovery.credential,undefined);assert.equal(b.configuration.postRecovery.consumeVerifiedCapture,undefined);
  assert.equal(await b.configuration.postRecovery.assertCommissioned(),true);assert.deepEqual(calls,[["DAY_READER","SOURCE_READ"]]);
+});
+
+test("W075/S039/C009: conditional settlement and reconcile-only use separate role scopes and no default authorization",async()=>{
+ const signal=new AbortController().signal,selected=[],pool={connect:async()=>{throw Error("must not connect")}};
+ const ports={get:n=>{selected.push(n);return pool},commission:async()=>true};
+ const policy={};
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"SETTLE",{policy,assertCommissioned:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
+ assert.deepEqual(selected,[]);
+ const read=bindProtectedConditionalBundleRole(ports,"RECONCILE_ONLY",{policy,assertCommissioned:async()=>false},signal);
+ assert.deepEqual(selected,["BUNDLE_READER"]);
+ await assert.rejects(read({bundle:{},approvalSha256:H("1")}),/BUNDLE_ROLE_ADMISSION/);
+ await assert.rejects(read({bundle:{},approvalSha256:H("1"),writer:pool}),/BUNDLE_ROLE_ADMISSION/);
+ const write=bindProtectedConditionalBundleRole(ports,"SETTLE",{policy,assertCommissioned:async()=>false,liveAdmission:async()=>false},signal);
+ assert.deepEqual(selected,["BUNDLE_READER","BUNDLE_READER","BUNDLE_WRITER"]);
+ await assert.rejects(write({bundle:{},approvalSha256:H("1")}),/BUNDLE_ROLE_ADMISSION/);
 });

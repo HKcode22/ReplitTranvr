@@ -373,37 +373,52 @@ export async function reconcileCanonicalConditionalBundle({reader,policy,bundle,
 // Shared witnessed/standalone writer; no source link or second paid GET.
 // Caller must use reconcile-only if its durable attempt state is uncertain.
 // The DB INSERT and independent committed readback are the only mutations.
-export async function settleCanonicalConditionalBundle({writer,reader,policy,bundle,approvalSha256,reviewedAtUtc,authorityExpiresAtUtc}){
+export async function settleCanonicalConditionalBundle({writer,reader,policy,bundle,approvalSha256,reviewedAtUtc,authorityExpiresAtUtc,liveAdmission,signal}){
  const v=Object.freeze({...validateCanonicalConditionalBundle(policy,bundle),approvalSha256});
  const reviewed=clock(reviewedAtUtc),expires=Math.min(clock(authorityExpiresAtUtc),clock(v.researchExpiryUtc));
- need(writer!==reader&&sha(approvalSha256)&&reviewed<expires,"BUNDLE_REVIEW_SCOPE");
+ need(writer!==reader&&sha(approvalSha256)&&reviewed<expires&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","BUNDLE_REVIEW_SCOPE");
+ // This is the existing authenticated receiver admission, not a new
+ // scientific signature or a default allow. Bind its check to the exact
+ // canonical payload and approval. Expired/stopped writes are never replayed.
+ const scope=Object.freeze({packetId:v.packetId,bundleSha256:v.bundleSha256,approvalSha256,reviewedAtUtc,authorityExpiresAtUtc,researchExpiryUtc:v.researchExpiryUtc});
+ const admit=async()=>need(!signal.aborted&&await liveAdmission(scope)===true&&!signal.aborted,"BUNDLE_LIVE_ADMISSION_HELD");
  let insertAttempts=0;
- const finish=(read,reused,acknowledged)=>Object.freeze({status:reused?"CONDITIONAL_BUNDLE_EXACT_READBACK_NO_REPLAY":"CONDITIONAL_BUNDLE_DURABLE_INDEPENDENT_READBACK",packetId:v.packetId,bundleSha256:v.bundleSha256,rowCount:v.rowCount,value:v.value,observedAtUtc:read.observedAtUtc,databaseWrites:acknowledged&&!reused?1:0,insertAttempts,recoveredUncertainCommit:insertAttempts===1&&!acknowledged,commitAcknowledged:acknowledged,providerCalls:0,sourceMappingPersisted:false,physicalGateOutVerified:false,independentlyReadBack:true});
+ const finish=(read,reused,acknowledged)=>Object.freeze({status:reused?"CONDITIONAL_BUNDLE_EXACT_READBACK_NO_REPLAY":"CONDITIONAL_BUNDLE_DURABLE_INDEPENDENT_READBACK",packetId:v.packetId,bundleSha256:v.bundleSha256,rowCount:v.rowCount,value:v.value,observedAtUtc:read.observedAtUtc,databaseWrites:acknowledged&&!reused?1:0,insertAttempts,recoveredUncertainCommit:commitAttempted&&!acknowledged,recoveredConcurrentInsert:concurrentInsert,commitAcknowledged:acknowledged,providerCalls:0,sourceMappingPersisted:false,physicalGateOutVerified:false,independentlyReadBack:true});
+ let commitAttempted=false,concurrentInsert=false;
  const prior=await readExactBundle(reader,v,true);
  const priorAt=clock(prior.observedAtUtc);
  need(priorAt>=reviewed,"BUNDLE_CLOCK_REGRESSION");
  if(prior.state==="EXACT")return finish(prior,true,false);
  need(priorAt<expires,"BUNDLE_AUTHORITY_EXPIRED");
- let commitAttempted=false,ack=false,error=null,c,latestClock=priorAt;
+ await admit();
+ let ack=false,error=null,c,latestClock=priorAt,rollbackKnown=false;
  try{
   c=await writer.connect();
   await c.query("BEGIN");
   await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
   const at=await bundleActor(c,false,expires);
   need(at>=priorAt,"BUNDLE_CLOCK_REGRESSION");
+  await admit();
   insertAttempts++;
   const insert=await c.query("INSERT INTO "+bundleTable+"(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[v.packetId,v.bundleSha256,v.approvalSha256,v.rowCount,v.researchExpiryUtc,Buffer.from(v.bytes)]);
   need(insert.rowCount===1,"BUNDLE_INSERT_COUNT");
+  await admit();
   latestClock=await bundleActor(c,false,expires);
   need(latestClock>=at,"BUNDLE_CLOCK_REGRESSION");
+  need(!signal.aborted,"BUNDLE_LIVE_ADMISSION_HELD");
   commitAttempted=true;await c.query("COMMIT");ack=true;
  }catch(e){error=e;}
- finally{if(c){try{if(!commitAttempted)await c.query("ROLLBACK");}catch(e){error=e;}finally{c.release(true);}}}
- if(error&&!commitAttempted)throw error;
+ finally{if(c){try{if(!commitAttempted){await c.query("ROLLBACK");rollbackKnown=true;}}catch(e){error=e;}finally{c.release(true);}}}
+ // A concurrent exact insert is not a reason to issue another INSERT.
+ // Only a known rollback following a uniqueness error admits readback.
+ if(error&&!commitAttempted){
+  if(error.code!=="23505"||!rollbackKnown||insertAttempts!==1)throw error;
+  concurrentInsert=true;
+ }
  // A lost COMMIT acknowledgment receives a single independent exact read.
  // No INSERT retry, fabricated count, or source/POST replay.
  let read;
  try{read=await readExactBundle(reader,v,false);need(clock(read.observedAtUtc)>=latestClock,"BUNDLE_CLOCK_REGRESSION");}
- catch{fail(ack?"COMMITTED_READBACK_UNVERIFIED_NO_REPLAY":"COMMIT_UNKNOWN_NO_REPLAY");}
+ catch{fail(concurrentInsert?"BUNDLE_CONCURRENT_READBACK_CONFLICT_NO_REPLAY":ack?"COMMITTED_READBACK_UNVERIFIED_NO_REPLAY":"COMMIT_UNKNOWN_NO_REPLAY");}
  return finish(read,!ack,ack);
 }

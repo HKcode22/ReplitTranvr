@@ -22,7 +22,7 @@ try{
  };
  const writer=await makePool("phase7_bundle_writer_prod20261120","INSERT"),reader=await makePool("phase7_bundle_reader_prod20261120","SELECT");
  const reviewClock=(await db.query("SELECT clock_timestamp() AS at")).rows[0].at;
- const authority={reviewedAtUtc:reviewClock.toISOString(),authorityExpiresAtUtc:new Date(reviewClock.getTime()+60000).toISOString()};
+ const authority={reviewedAtUtc:reviewClock.toISOString(),authorityExpiresAtUtc:new Date(reviewClock.getTime()+60000).toISOString(),liveAdmission:async()=>true,signal:new AbortController().signal};
  // Fixture-only direct table insert tests shape and exact bytes. Real
  // PRE admission via persist_bound_pre_fragment_v39 remains a separate test.
  const group=randomUUID(),fragments=[];
@@ -90,5 +90,36 @@ try{
  await assert.rejects(settleCanonicalConditionalBundle({writer:unknownWriter,reader,policy,bundle:absent.bundle,approvalSha256:h("synthetic unresolved approval"),...authority}),/COMMIT_UNKNOWN_NO_REPLAY/);
  assert.equal(attempted,1);
  assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,2);
+ // Denial before opening the writer and revocation after INSERT but
+ // before COMMIT must leave the previously verified outputs unchanged.
+ const held=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association);
+ const heldApproval=h("synthetic held approval");
+ const heldInput={writer,reader,policy,bundle:held.bundle,approvalSha256:heldApproval,...authority};
+ let opened=0;
+ await assert.rejects(settleCanonicalConditionalBundle({...heldInput,writer:{connect:async()=>{opened++;throw Error("unexpected writer")}},liveAdmission:async()=>false}),/BUNDLE_LIVE_ADMISSION_HELD/);
+ assert.equal(opened,0);
+ let checks=0;
+ await assert.rejects(settleCanonicalConditionalBundle({...heldInput,liveAdmission:async x=>{
+  assert.equal(x.bundleSha256,held.bundleSha256);assert.equal(x.approvalSha256,heldApproval);
+  return ++checks<3;
+ }}),/BUNDLE_LIVE_ADMISSION_HELD/);
+ assert.equal(checks,3);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,2);
+ // Insert a racing exact row with the real restricted writer, then make
+ // the original attempt hit the unique key. It must only reconcile.
+ const race=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association),raceApproval=h("synthetic race approval");
+ let competing=0;
+ const racingWriter={connect:async()=>{
+  const c=await writer.connect();
+  try{
+   competing++;
+   await c.query("INSERT INTO phase7_private.derived_release_bundle_v39(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[race.bundle.packet.packetId,race.bundleSha256,raceApproval,race.rowCount,race.researchExpiryUtc,Buffer.from(race.bytes)]);
+   return c;
+  }catch(e){c.release(true);throw e}
+ }};
+ const raced=await settleCanonicalConditionalBundle({writer:racingWriter,reader,policy,bundle:race.bundle,approvalSha256:raceApproval,...authority});
+ assert.equal(competing,1);assert.equal(raced.insertAttempts,1);assert.equal(raced.recoveredConcurrentInsert,true);assert.equal(raced.recoveredUncertainCommit,false);assert.equal(raced.databaseWrites,0);assert.equal(raced.independentlyReadBack,true);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,3);
  console.log("UV022_AUTHENTIC_PHASE7_PACKET_BYTES_V0116_CONDITIONAL_STORAGE_PASS_TWO_FRAGMENTS_TWO_SYNTHETIC_BUNDLES_NO_PROVIDER");
+ console.log("UV022_AUTHENTIC_BUNDLE_LIVE_ADMISSION_ROLLBACK_AND_CONCURRENT_EXACT_READBACK_PASS");
 }finally{await Promise.all(pools.map(p=>p.end()));await db.end();}
