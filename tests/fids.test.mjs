@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {createServer,request as httpRequest} from "node:http";
-import {loadFidsFrame,createFidsTransport,draftFidsMembers} from "../server/collection/fids.mjs";
+import {loadFidsFrame,createFidsTransport,draftFidsMembers,draftConditionalPostMembers} from "../server/collection/fids.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 function frame(extra={}){
  const bytes=Buffer.from(JSON.stringify({opportunityId:"q1",manifestSha256:"a".repeat(64),contractSha256:"b".repeat(64),airportIcao:"WSSS",fromLocal:"2026-10-31T08:00",toLocal:"2026-10-31T12:00",direction:"Departure",filters:{withCancelled:false,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:100,dispatchEndMs:200,timeoutMs:2000,maxBodyBytes:8192,maxRows:20,...extra}));
@@ -94,4 +94,53 @@ test("F005 F027 F031 S019: contrary origin, missing route, retimed or invalid id
  assert.equal(draft([contrary],[conditionalMember()])[0].status,"HOLD_CONDITIONAL_SERVICE_AMBIGUOUS");
  assert.equal(draft([idless({departure:{airport:{icao:"WSSS"},scheduledTime:{utc:"2026-10-31T00:16Z"}}})],[conditionalMember()])[0].status,"HOLD_ORIGINAL_IDENTITY_DRIFT");
  assert.equal(draft([idless({id:42})],[conditionalMember()])[0].status,"HOLD_CONDITIONAL_NATIVE_CONFLICT");
+});
+
+
+const T=selected,W=T+7200000,C=T-21600000;
+function postFrame(extra={}){
+ return frame({opportunityId:"post",filters:{withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:T+3600000,dispatchEndMs:T+4800000,...extra}).f;
+}
+const packetId=i=>"12345678-1234-4234-9234-"+String(i).padStart(12,"0");
+function postMember(f,i,extra={}){
+ return {packetId:packetId(i),horizon:"T-6h",identityReviewed:true,rightsReviewed:true,conditionalScopeReviewed:true,latestAsOfReviewed:true,
+  manifestSha256:f.manifestSha256,postFrameSha256:f.sha256,originIcao:"WSSS",destinationIcao:"YSSY",flightNumber:"SQ"+(77+i),providerRecordKey:null,
+  preOpportunityId:"pre-"+i,preOriginalSha256:"c".repeat(64),firstScheduledDepartureMs:T,asOfScheduledDepartureMs:T,
+  preAvailableMs:C-120000,preVerifiedMs:C-1000,associationExpiryMs:W+3600000,...extra};
+}
+function postRow(i,delta,extra={}){
+ const row=idless({number:"SQ "+(77+i),departure:{airport:{icao:"WSSS"},scheduledTime:{utc:new Date(T+delta).toISOString()},revisedTime:{utc:new Date(T+7200000).toISOString()},runwayTime:{utc:new Date(T+10800000).toISOString()}},...extra});
+ return row;
+}
+function postDraft(rows,memberOverrides,receiptOverrides={},frameOverrides={}){
+ const f=postFrame(frameOverrides),body=Buffer.from(JSON.stringify({departures:rows}));
+ const members=memberOverrides.map(([i,o])=>postMember(f,i,o));
+ const receipt={requestSha256:f.sha256,bodySha256:hash(body),opportunityId:f.opportunityId,manifestSha256:f.manifestSha256,originalSha256:"d".repeat(64),availableMs:W-1000,observedMs:W,expiryMs:W+7200000,...receiptOverrides};
+ return draftConditionalPostMembers(body,f,receipt,members);
+}
+test("F029/F042 S014 S039: real FIDS schedule field, signed fractional arithmetic, both exact 15-minute boundaries, no movement proxy",()=>{
+ const deltas=[-900001,-900000,-899999,-150000,0,75000,899999,900000,900001];
+ const rows=deltas.map((d,i)=>postRow(i+1,d));
+ const result=postDraft(rows,deltas.map((_,i)=>[i+1,{}]));
+ assert.deepEqual(result.map(x=>x.privateDeltaMs),deltas);
+ assert.deepEqual(result.map(x=>x.outcomeDraft.value),[1,1,0,0,0,0,0,1,1]);
+ assert.ok(result.every(x=>x.status==="OBSERVED_CONDITIONAL_TARGET_DRAFT"&&x.physicalGateOutVerified===false&&Object.keys(x.outcomeDraft).sort().join("|")==="packetId|state|targetKind|value"));
+ const onlyMovement=postRow(1,0,{departure:{airport:{icao:"WSSS"},revisedTime:{utc:new Date(T+900000).toISOString()}}});
+ assert.equal(postDraft([onlyMovement],[[1,{}]])[0].status,"UNKNOWN_POST_SCHEDULE");
+});
+test("F029/F033 S024: real T6 cutoff and fixed T+2h watermark, no late POST, false historical replay or early assessment",()=>{
+ const row=postRow(1,0),one=[[1,{}]];
+ assert.equal(postDraft([row],one,{availableMs:W,observedMs:W})[0].status,"OBSERVED_CONDITIONAL_TARGET_DRAFT");
+ assert.equal(postDraft([row],one,{availableMs:W+1,observedMs:W+1})[0].status,"HOLD_POST_CLOCK_OR_CUSTODY");
+ assert.equal(postDraft([row],one,{availableMs:W-1000,observedMs:W-1})[0].status,"POST_ASSESSMENT_NOT_DUE");
+ for(const extra of [{preVerifiedMs:C+1},{preOriginalSha256:"d".repeat(64)},{preOpportunityId:"post"},{associationExpiryMs:W},{asOfScheduledDepartureMs:T-60000},{latestAsOfReviewed:false},{postFrameSha256:"f".repeat(64)}])assert.notEqual(postDraft([row],[[1,extra]])[0].status,"OBSERVED_CONDITIONAL_TARGET_DRAFT");
+ assert.equal(postDraft([row],[[1,{asOfScheduledDepartureMs:T-60000,frozenReferenceReviewed:true}]])[0].privateDeltaMs,60000);
+});
+test("F005/F030/F042 S006 S019: missing, ambiguous, native-conflict and explicit out-of-scope POST peers do not poison good peer",()=>{
+ const rows=[postRow(1,0),postRow(2,0),postRow(2,1000),postRow(3,0,{id:"native"}),postRow(4,0,{isCargo:true})];
+ const out=postDraft(rows,[1,2,3,4,5].map(i=>[i,{}]));
+ assert.deepEqual(out.map(x=>x.status),["OBSERVED_CONDITIONAL_TARGET_DRAFT","HOLD_POST_MEMBER_AMBIGUOUS","HOLD_POST_IDENTITY_OR_SCOPE","HOLD_POST_IDENTITY_OR_SCOPE","NO_POST_MEMBER"]);
+ assert.ok(out.slice(1).every(x=>!Object.hasOwn(x,"outcomeDraft")));
+ assert.equal(draft([idless({isPrivate:true})],[conditionalMember()])[0].status,"HOLD_CONDITIONAL_SCOPE_CONTRADICTION");
+ assert.throws(()=>postDraft([postRow(1,0)],[[1,{}]],{bodySha256:"0".repeat(64)}),/UNVERIFIED_FIDS_ORIGINAL/);
 });

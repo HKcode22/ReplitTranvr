@@ -116,20 +116,38 @@ function conditionalRoute(row,origin){
  if(!/^[A-Z]{4}$/.test(origin)||actualOrigin!==origin||!destination||destination===origin||!flight)return null;
  return {key:JSON.stringify([flight,origin,destination]),fromRequest};
 }
+const knownOutOfScope=row=>row?.isCargo===true||row?.isPrivate===true||row?.isGeneralAviation===true||row?.isCharter===true;
+function readFidsDepartures(body,frame,receipt,members){
+ if(!frames.has(frame)||!Buffer.isBuffer(body)||!body.length||body.length>frame.maxBodyBytes||!object(receipt)||receipt.requestSha256!==frame.sha256||receipt.bodySha256!==hash(body)||receipt.opportunityId!==frame.opportunityId||receipt.manifestSha256!==frame.manifestSha256||!clock(receipt.availableMs)||!clock(receipt.expiryMs)||!clock(receipt.observedMs)||receipt.availableMs>receipt.observedMs||receipt.observedMs>=receipt.expiryMs||!Array.isArray(members))throw Error("UNVERIFIED_FIDS_ORIGINAL");
+ if(frame.direction==="Arrival")throw Error("DEPARTURE_COMPILER_SCOPE_REQUIRED");
+ let raw;try{raw=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{throw Error("INVALID_FIDS_ENTITY")}
+ if(!object(raw)||!Array.isArray(raw.departures)||(frame.direction==="Both"&&!Array.isArray(raw.arrivals))||raw.departures.length>frame.maxRows||(Array.isArray(raw.arrivals)&&raw.arrivals.length>frame.maxRows))throw Error("INVALID_FIDS_POPULATION");
+ return raw.departures;
+}
+const serviceKey=m=>JSON.stringify([m?.flightNumber,m?.originIcao,m?.destinationIcao]);
+function positiveServices(rows,origin){
+ const index=new Map();
+ for(const row of rows){
+  if(!positiveOperator(row))continue;
+  const route=conditionalRoute(row,origin);if(!route)continue;
+  const peers=index.get(route.key)??[];peers.push({row,route});index.set(route.key,peers);
+ }
+ return index;
+}
+function countsBy(rows,key){
+ const out=new Map();
+ for(const row of rows){const k=key(row);out.set(k,(out.get(k)??0)+1);}
+ return out;
+}
 // Draft only; provider-native ID is not independent physical identity.
 // Invalid/ambiguous peers have their own dispositions. ID-less matching uses
 // a separately reviewed full route and original time, never flight number
 // alone or another source. No copied source values in Packet B.
 export function draftFidsMembers(body,frame,receipt,members){
- if(!frames.has(frame)||!Buffer.isBuffer(body)||!body.length||body.length>frame.maxBodyBytes||!object(receipt)||receipt.requestSha256!==frame.sha256||receipt.bodySha256!==hash(body)||receipt.opportunityId!==frame.opportunityId||receipt.manifestSha256!==frame.manifestSha256||!clock(receipt.availableMs)||!clock(receipt.expiryMs)||!clock(receipt.observedMs)||receipt.availableMs>receipt.observedMs||receipt.observedMs>=receipt.expiryMs||!Array.isArray(members))throw Error("UNVERIFIED_FIDS_ORIGINAL");
- if(frame.direction==="Arrival")throw Error("DEPARTURE_COMPILER_SCOPE_REQUIRED");
- let raw;try{raw=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));}catch{throw Error("INVALID_FIDS_ENTITY")}
- if(!object(raw)||!Array.isArray(raw.departures)||(frame.direction==="Both"&&!Array.isArray(raw.arrivals))||raw.departures.length>frame.maxRows||(Array.isArray(raw.arrivals)&&raw.arrivals.length>frame.maxRows))throw Error("INVALID_FIDS_POPULATION");
- const index=new Map(),nativeClaims=new Map(),memberClaims=new Map(),serviceIndex=new Map(),serviceClaims=new Map();
- const serviceKey=m=>JSON.stringify([m?.flightNumber,m?.originIcao,m?.destinationIcao]);
- for(const row of raw.departures){
-  const id=row?.id;if(typeof id==="string"&&!absentId(id)){const rows=index.get(id)??[];rows.push(row);index.set(id,rows);}
-  if(positiveOperator(row)){const route=conditionalRoute(row,frame.airportIcao);if(route){const rows=serviceIndex.get(route.key)??[];rows.push({row,route});serviceIndex.set(route.key,rows);}}
+ const rows=readFidsDepartures(body,frame,receipt,members);
+ const index=new Map(),nativeClaims=new Map(),memberClaims=new Map(),serviceIndex=positiveServices(rows,frame.airportIcao),serviceClaims=new Map();
+ for(const row of rows){
+  const id=row?.id;if(typeof id==="string"&&!absentId(id)){const peers=index.get(id)??[];peers.push(row);index.set(id,peers);}
  }
  for(const m of members){
   if(typeof m?.providerRecordKey==="string"&&!absentId(m.providerRecordKey))nativeClaims.set(m.providerRecordKey,(nativeClaims.get(m.providerRecordKey)??0)+1);
@@ -146,6 +164,7 @@ export function draftFidsMembers(body,frame,receipt,members){
    if(rows.length!==1||serviceClaims.get(key)!==1)return hold("HOLD_CONDITIONAL_SERVICE_AMBIGUOUS");
    ({row}=rows[0]);originFromRequest=rows[0].route.fromRequest;
    if(!absentId(row.id))return hold("HOLD_CONDITIONAL_NATIVE_CONFLICT");
+   if(knownOutOfScope(row))return hold("HOLD_CONDITIONAL_SCOPE_CONTRADICTION");
    if(explicitUtc(row.departure?.scheduledTime?.utc)!==m.originalSelectedDepartureMs)return hold("HOLD_ORIGINAL_IDENTITY_DRIFT");
    conditional=true;
   }else{
@@ -160,5 +179,44 @@ export function draftFidsMembers(body,frame,receipt,members){
   const value={origin_icao:m.originIcao,destination_icao:m.destinationIcao,operating_carrier:typeof row.airline?.icao==="string"&&/^[A-Z0-9]{3}$/.test(row.airline.icao)?row.airline.icao:null,scheduled_arrival_utc:explicitUtc(row.arrival?.scheduledTime?.utc),provider_revised_departure_utc:explicitUtc(row.departure?.revisedTime?.utc),reported_pre_departure_status:typeof row.status==="string"&&row.status.trim()?row.status:null};
   const temporaryFields=Object.fromEntries(Object.entries(value).map(([k,v])=>[k,v===null?{state:"missing"}:{state:"observed",value:v,availableMs:receipt.availableMs}]));
   return {memberKey:m.memberKey,status:conditional?"MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT":"MATCHED_TEMPORARY_FIELD_DRAFT",temporaryFields,identityKind:conditional?"conditional_idless":"native_record",originFromRequest,physicalGateOutVerified:false};
+ });
+}
+
+
+// Actual provider-shaped conditional schedule draft. One original can serve
+// many independently reviewed T6 associations; no paid call or database
+// mutation. The protected adapter must authenticate the prior PRE association,
+// source receipt, independently reviewed latest-as-of baseline and fixed scope.
+// A draft is not independent approval, release rights or a qualified bundle.
+export function draftConditionalPostMembers(body,frame,receipt,members){
+ const rows=readFidsDepartures(body,frame,receipt,members);
+ if(frame.direction!=="Departure"||frame.filters.withLeg!==true||frame.filters.withCancelled!==true||frame.filters.withCodeshared!==true||frame.filters.withCargo!==false||frame.filters.withPrivate!==false||frame.filters.withLocation!==false||!sha.test(receipt.originalSha256??"")||receipt.availableMs<frame.dispatchStartMs)throw Error("CONDITIONAL_POST_FRAME_OR_ORIGINAL_SCOPE");
+ const index=positiveServices(rows,frame.airportIcao),serviceClaims=countsBy(members,serviceKey),packetClaims=countsBy(members,m=>m?.packetId);
+ return members.map(m=>{
+  const hold=status=>({packetId:typeof m?.packetId==="string"?m.packetId:null,status,physicalGateOutVerified:false});
+  if(!object(m)||typeof m.packetId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(m.packetId)||packetClaims.get(m.packetId)!==1||
+     m.horizon!=="T-6h"||m.identityReviewed!==true||m.rightsReviewed!==true||m.conditionalScopeReviewed!==true||m.latestAsOfReviewed!==true||
+     m.manifestSha256!==frame.manifestSha256||m.postFrameSha256!==frame.sha256||m.originIcao!==frame.airportIcao||
+     !absentId(m.providerRecordKey)||typeof m.preOpportunityId!=="string"||!m.preOpportunityId||m.preOpportunityId===receipt.opportunityId||!sha.test(m.preOriginalSha256??"")||m.preOriginalSha256===receipt.originalSha256||
+     ![m.firstScheduledDepartureMs,m.asOfScheduledDepartureMs,m.preAvailableMs,m.preVerifiedMs,m.associationExpiryMs].every(clock))return hold("HOLD_POST_MEMBER_SCOPE");
+  const T=m.firstScheduledDepartureMs,C=T-21600000,W=T+7200000;
+  if(!clock(C)||!clock(W)||m.preAvailableMs>m.preVerifiedMs||m.preVerifiedMs>C||m.asOfScheduledDepartureMs!==T&&m.frozenReferenceReviewed!==true||
+     frame.dispatchStartMs<T||receipt.availableMs<=C||receipt.availableMs>W||receipt.observedMs>=m.associationExpiryMs)return hold("HOLD_POST_CLOCK_OR_CUSTODY");
+  if(receipt.observedMs<W)return hold("POST_ASSESSMENT_NOT_DUE");
+  const key=serviceKey(m),matched=index.get(key)??[];
+  if(matched.length===0)return hold("NO_POST_MEMBER");
+  if(matched.length!==1||serviceClaims.get(key)!==1)return hold("HOLD_POST_MEMBER_AMBIGUOUS");
+  const row=matched[0].row;
+  if(!absentId(row.id)||knownOutOfScope(row))return hold("HOLD_POST_IDENTITY_OR_SCOPE");
+  // The comparator is scheduledTime, NEVER revisedTime, runwayTime or
+  // physical gate-out. Keep cancellation/status a separate outcome.
+  const scheduled=explicitUtc(row.departure?.scheduledTime?.utc);
+  if(scheduled===null)return hold("UNKNOWN_POST_SCHEDULE");
+  const delta=scheduled-m.asOfScheduledDepartureMs;
+  if(!integer(delta))return hold("UNKNOWN_POST_SCHEDULE");
+  return {packetId:m.packetId,status:"OBSERVED_CONDITIONAL_TARGET_DRAFT",
+   outcomeDraft:{packetId:m.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:Math.abs(delta)>=900000?1:0},
+   // Exact signed difference is temporary reviewer evidence, NOT durable.
+   privateDeltaMs:delta,physicalGateOutVerified:false};
  });
 }

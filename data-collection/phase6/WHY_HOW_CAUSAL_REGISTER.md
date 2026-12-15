@@ -405,3 +405,8 @@ Candidate code inspection: post_scope primary key (study,opportunity) admitted o
 ### UV022 — December 14 Pacific F029/F042/F048 S014/S039 target parity
 
 Candidate implementation stored signed revision_minutes durably; canonical existing Phase 7 conditional target is observed binary provider_schedule_revision_abs_ge_15_min. Correct clean prototype to retain signed integer milliseconds only inside temporary association, derive abs(delta)>=900000 exactly, persist only 0 or 1 and reject wrong target/value at independent settlement. Fixture previously used reportedRevisedMs, now explicitly synthetic reportedScheduledMs to prevent confusion with provider movement estimates. Scope: compressed fixture, not yet actual provider or protected scientific authority. Node and PG16 target-parity regression added; actual production transform still pending. Historical failure attribution unchanged.
+
+
+### UV022 — F005/F029/F030/F033/F042 S014/S019/S024/S039 provider-shaped conditional POST
+
+Implemented one reused FIDS entity parser and positive service index. Actual provider-shaped draft uses scheduledTime, fixed first-T minus six-hour cutoff and plus two-hour watermark, distinct original identity and reviewed per-member packet binding. Unit regressions cover +/-899999/900000/900001ms, negative/fractional minutes, no movement proxy, missing/ambiguous/explicit out-of-scope peers, expired association, source mismatch and early/late assessment. Scope is draft engineering; authenticated actual protected source, baseline and independent reviewer/settlement integration remain open. No new paid calls or historical root-cause assertion.
