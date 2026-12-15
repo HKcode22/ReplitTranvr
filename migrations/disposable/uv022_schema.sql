@@ -377,7 +377,7 @@ CREATE TABLE uv022_test.post_scope (
  leg_key text NOT NULL, baseline_ms bigint NOT NULL,
  rights_review_sha256 text NOT NULL CHECK(rights_review_sha256~'^[a-f0-9]{64}$'),
  min_minutes numeric NOT NULL, max_minutes numeric NOT NULL CHECK(max_minutes>=min_minutes),
- reviewed_minutes numeric,
+ reviewed_delta_ms bigint,
  PRIMARY KEY(study_id,opportunity_id,packet_id),
  UNIQUE(study_id,opportunity_id,leg_key),
  FOREIGN KEY(study_id,opportunity_id) REFERENCES uv022_test.opportunity,
@@ -385,7 +385,7 @@ CREATE TABLE uv022_test.post_scope (
 );
 CREATE TABLE uv022_test.packet_outcome (
  packet_id uuid PRIMARY KEY REFERENCES uv022_test.packet_b(packet_id),
- revision_minutes numeric NOT NULL,
+ revision_event smallint NOT NULL CHECK(revision_event IN (0,1)),
  independently_verified boolean NOT NULL DEFAULT false
 );
 CREATE FUNCTION uv022_test.live_post_scope(p_study text,p_id text,p_clock timestamptz) RETURNS boolean LANGUAGE sql STABLE AS $$
@@ -412,7 +412,7 @@ BEGIN
  SELECT * INTO s FROM uv022_test.pre_scope WHERE study_id=p_study AND opportunity_id=p_pre AND member_key=p_member;
  IF NOT FOUND OR s.horizon<>'T-6h' OR p_plan IS NULL OR s.fixture_post_plan IS DISTINCT FROM p_plan THEN RETURN 'HOLD_POST_SCOPE'; END IF;
  IF jsonb_typeof(p_plan)<>'object' OR NOT(p_plan ?& keys) OR p_plan-keys<>'{}'::jsonb
- OR p_plan->>'target' IS DISTINCT FROM 'conditional_schedule_revision'
+ OR p_plan->>'target' IS DISTINCT FROM 'provider_schedule_revision_abs_ge_15_min'
  OR coalesce(p_plan->>'reviewSha256','') !~ '^[a-f0-9]{64}$'
  OR jsonb_typeof(p_plan->'legKey') IS DISTINCT FROM 'string' OR coalesce(p_plan->>'legKey','') !~ '^[a-z0-9-]+$'
  OR jsonb_typeof(p_plan->'opportunityId') IS DISTINCT FROM 'string'
@@ -441,16 +441,17 @@ BEGIN
  VALUES(p_study,q.id,v.packet_id,'post-'||v.packet_id::text,p_plan->>'legKey',(p_plan->>'baselineMs')::bigint,p_plan->>'reviewSha256',(p_plan->>'minMinutes')::numeric,(p_plan->>'maxMinutes')::numeric);
  RETURN 'DETACHED_REVIEWED_TEST_ONLY';
 END $$;
--- Review the exact POST bytes, not a caller-supplied label. This parser is
+-- Review the exact POST bytes, not a caller-supplied label. Exact signed
+-- milliseconds remain temporary; only the reviewed binary event survives. This parser is
 -- deliberately for synthetic fixture data; actual AeroDataBox field and leg
 -- semantics need independent review. The conditional target is never gate-out.
 CREATE FUNCTION uv022_test.issue_post_review(p_study text,p_id text,p_packet uuid,p_digest text) RETURNS text LANGUAGE plpgsql AS $$
-DECLARE d uv022_test.post_scope%ROWTYPE; b uv022_test.source_binding%ROWTYPE; p jsonb; member jsonb; matches integer; expiry timestamptz; at_clock timestamptz; minutes numeric;
+DECLARE d uv022_test.post_scope%ROWTYPE; b uv022_test.source_binding%ROWTYPE; p jsonb; member jsonb; matches integer; expiry timestamptz; at_clock timestamptz; delta_ms bigint;
 BEGIN
  PERFORM 1 FROM uv022_test.study WHERE id=p_study FOR UPDATE;
  SELECT * INTO d FROM uv022_test.post_scope WHERE study_id=p_study AND opportunity_id=p_id AND packet_id=p_packet;
  IF NOT FOUND THEN RETURN 'HOLD_POST_SCOPE'; END IF;
- IF d.reviewed_minutes IS NOT NULL THEN RETURN 'HOLD_NO_REPLAY'; END IF;
+ IF d.reviewed_delta_ms IS NOT NULL THEN RETURN 'HOLD_NO_REPLAY'; END IF;
  SELECT * INTO b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_id;
  IF NOT FOUND THEN RETURN 'NO_POST_ORIGINAL'; END IF;
  SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE (study_id,lane,id)=(p_study,b.custody_lane,b.original_id);
@@ -466,25 +467,25 @@ BEGIN
  IF matches=0 THEN RETURN 'NO_POST_MEMBER'; END IF;
  IF matches<>1 THEN RETURN 'HOLD_POST_MEMBER_AMBIGUOUS'; END IF;
  SELECT r.value INTO member FROM jsonb_array_elements(p->'fixturePostMembers') AS r(value) WHERE r.value->>'legKey'=d.leg_key;
- IF jsonb_typeof(member) IS DISTINCT FROM 'object' OR NOT(member ?& ARRAY['legKey','reportedRevisedMs','evidenceType'])
- OR member-ARRAY['legKey','reportedRevisedMs','evidenceType']<>'{}'::jsonb
+ IF jsonb_typeof(member) IS DISTINCT FROM 'object' OR NOT(member ?& ARRAY['legKey','reportedScheduledMs','evidenceType'])
+ OR member-ARRAY['legKey','reportedScheduledMs','evidenceType']<>'{}'::jsonb
  OR member->>'evidenceType' IS DISTINCT FROM 'reported_schedule_revision'
- OR jsonb_typeof(member->'reportedRevisedMs') IS DISTINCT FROM 'number' OR coalesce(member->>'reportedRevisedMs','') !~ '^[0-9]{1,13}$' THEN RETURN 'HOLD_POST_SCOPE'; END IF;
- minutes:=((member->>'reportedRevisedMs')::numeric-d.baseline_ms)/60000;
- IF minutes<d.min_minutes OR minutes>d.max_minutes THEN RETURN 'HOLD_POST_SCOPE'; END IF;
- UPDATE uv022_test.post_scope SET reviewed_minutes=minutes WHERE study_id=p_study AND opportunity_id=p_id AND packet_id=p_packet;
+ OR jsonb_typeof(member->'reportedScheduledMs') IS DISTINCT FROM 'number' OR coalesce(member->>'reportedScheduledMs','') !~ '^[0-9]{1,13}$' THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ delta_ms:=(member->>'reportedScheduledMs')::bigint-d.baseline_ms;
+ IF delta_ms::numeric<d.min_minutes*60000 OR delta_ms::numeric>d.max_minutes*60000 THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ UPDATE uv022_test.post_scope SET reviewed_delta_ms=delta_ms WHERE study_id=p_study AND opportunity_id=p_id AND packet_id=p_packet;
  RETURN 'POST_REVIEWED_TEST_ONLY';
 END $$;
 CREATE FUNCTION uv022_test.reviewed_post_value(p_study text,p_id text,p_packet uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
- SELECT jsonb_build_object('packetId',d.packet_id,'targetKind','conditional_schedule_revision','state','observed','valueMinutes',d.reviewed_minutes)
- FROM uv022_test.post_scope d WHERE d.study_id=p_study AND d.opportunity_id=p_id AND d.packet_id=p_packet AND d.reviewed_minutes IS NOT NULL
+ SELECT jsonb_build_object('packetId',d.packet_id,'targetKind','provider_schedule_revision_abs_ge_15_min','state','observed','value',(CASE WHEN abs(d.reviewed_delta_ms)>=900000 THEN 1 ELSE 0 END))
+ FROM uv022_test.post_scope d WHERE d.study_id=p_study AND d.opportunity_id=p_id AND d.packet_id=p_packet AND d.reviewed_delta_ms IS NOT NULL
 $$;
 CREATE FUNCTION uv022_test.commit_reviewed_post(p_study text,p_id text,p_packet uuid) RETURNS text LANGUAGE plpgsql AS $$
 DECLARE d uv022_test.post_scope%ROWTYPE; b uv022_test.source_binding%ROWTYPE; expiry timestamptz; at_clock timestamptz;
 BEGIN
  PERFORM 1 FROM uv022_test.study WHERE id=p_study FOR UPDATE;
  SELECT * INTO d FROM uv022_test.post_scope WHERE study_id=p_study AND opportunity_id=p_id AND packet_id=p_packet;
- IF NOT FOUND OR d.reviewed_minutes IS NULL THEN RETURN 'NO_POST_REVIEW'; END IF;
+ IF NOT FOUND OR d.reviewed_delta_ms IS NULL THEN RETURN 'NO_POST_REVIEW'; END IF;
  SELECT * INTO b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_id;
  IF NOT FOUND THEN RETURN 'HOLD_POST_SCOPE'; END IF;
  SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE (study_id,lane,id)=(p_study,b.custody_lane,b.original_id);
@@ -493,9 +494,9 @@ BEGIN
  -- This exact existing committed row is a readback candidate, not another
  -- write. A verified row is already final; a conflicting row is never accepted.
  IF EXISTS(SELECT 1 FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id AND independently_verified) THEN RETURN 'HOLD_NO_REPLAY'; END IF;
- IF EXISTS(SELECT 1 FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id AND revision_minutes=d.reviewed_minutes) THEN RETURN 'COMMITTED_PENDING_READBACK'; END IF;
+ IF EXISTS(SELECT 1 FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id AND revision_event=(CASE WHEN abs(d.reviewed_delta_ms)>=900000 THEN 1 ELSE 0 END)) THEN RETURN 'COMMITTED_PENDING_READBACK'; END IF;
  IF EXISTS(SELECT 1 FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id) THEN RETURN 'HOLD_POST_SCOPE'; END IF;
- INSERT INTO uv022_test.packet_outcome(packet_id,revision_minutes) VALUES(d.packet_id,d.reviewed_minutes);
+ INSERT INTO uv022_test.packet_outcome(packet_id,revision_event) VALUES(d.packet_id,(CASE WHEN abs(d.reviewed_delta_ms)>=900000 THEN 1 ELSE 0 END));
  IF clock_timestamp()>=expiry OR NOT uv022_test.live_post_member(p_study,p_id,p_packet,clock_timestamp()) THEN RAISE EXCEPTION 'POST_CUSTODY_ELAPSED'; END IF;
  RETURN 'COMMITTED';
 END $$;
@@ -504,11 +505,11 @@ DECLARE d uv022_test.post_scope%ROWTYPE; b uv022_test.source_binding%ROWTYPE; v 
 BEGIN
  PERFORM 1 FROM uv022_test.study WHERE id=p_study FOR UPDATE;
  SELECT * INTO d FROM uv022_test.post_scope WHERE study_id=p_study AND opportunity_id=p_id AND packet_id=p_packet;
- IF NOT FOUND OR d.reviewed_minutes IS NULL THEN RETURN NULL; END IF;
+ IF NOT FOUND OR d.reviewed_delta_ms IS NULL THEN RETURN NULL; END IF;
  SELECT * INTO b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_id;
  IF NOT FOUND THEN RETURN NULL; END IF;
  SELECT * INTO v FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id;
- IF NOT FOUND OR v.independently_verified OR v.revision_minutes IS DISTINCT FROM d.reviewed_minutes THEN RETURN NULL; END IF;
+ IF NOT FOUND OR v.independently_verified OR v.revision_event IS DISTINCT FROM (CASE WHEN abs(d.reviewed_delta_ms)>=900000 THEN 1 ELSE 0 END) THEN RETURN NULL; END IF;
  SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE (study_id,lane,id)=(p_study,b.custody_lane,b.original_id);
  at_clock:=clock_timestamp();
  IF at_clock>=expiry OR NOT uv022_test.live_post_member(p_study,p_id,p_packet,at_clock) THEN RETURN NULL; END IF;
@@ -516,7 +517,7 @@ BEGIN
  RETURN uv022_test.reviewed_post_value(p_study,p_id,p_packet);
 END $$;
 CREATE FUNCTION uv022_test.read_conditional_bundle(p_study text,p_packet uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
- SELECT jsonb_build_object('pre',b.packet,'outcome',jsonb_build_object('targetKind','conditional_schedule_revision','state','observed','valueMinutes',o.revision_minutes))
+ SELECT jsonb_build_object('pre',b.packet,'outcome',jsonb_build_object('targetKind','provider_schedule_revision_abs_ge_15_min','state','observed','value',o.revision_event))
  FROM uv022_test.packet_b b JOIN uv022_test.packet_outcome o USING(packet_id)
  WHERE b.study_id=p_study AND b.packet_id=p_packet AND b.independently_verified AND o.independently_verified
 $$;
@@ -530,7 +531,7 @@ CREATE FUNCTION uv022_test.discard_pending_post_source() RETURNS trigger LANGUAG
 BEGIN
  DELETE FROM uv022_test.packet_outcome o USING uv022_test.post_scope d
  WHERE d.study_id=OLD.study_id AND d.opportunity_id=OLD.opportunity_id AND o.packet_id=d.packet_id AND NOT o.independently_verified;
- UPDATE uv022_test.post_scope SET reviewed_minutes=NULL WHERE study_id=OLD.study_id AND opportunity_id=OLD.opportunity_id;
+ UPDATE uv022_test.post_scope SET reviewed_delta_ms=NULL WHERE study_id=OLD.study_id AND opportunity_id=OLD.opportunity_id;
  RETURN OLD;
 END $$;
 CREATE TRIGGER discard_pending_post_source AFTER DELETE ON uv022_test.source_binding FOR EACH ROW EXECUTE FUNCTION uv022_test.discard_pending_post_source();
