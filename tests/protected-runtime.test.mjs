@@ -2,11 +2,25 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
+import {isAcknowledgedSourceNoContent} from "../scripts/uv022-source-runtime.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,runProtectedStoredSourceChild,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
 const load=roles=>{const b=raw(roles);return loadProtectedRolePlan(b,sha(b))};
+test("S018/F017/F048: only independently acknowledged SOURCE 204 can suppress dependent PRE",()=>{
+ const base={status:"PROVIDER_NO_CONTENT",httpStatus:204,outcomeAcknowledged:true,originalVerified:false};
+ assert.equal(isAcknowledgedSourceNoContent(base),true);
+ for(const x of [
+  {...base,outcomeAcknowledged:false},
+  {...base,originalVerified:true},
+  {...base,httpStatus:503},
+  {...base,status:"HOLD_NO_REPLAY"},
+  {...base,status:"SOURCE_ORIGINAL_VERIFIED"},
+  {...base,httpStatus:200},
+  null
+ ])assert.equal(isAcknowledgedSourceNoContent(x),false);
+});
 test("F015/S040: independent retention wake reports held lanes and historical deadline evidence",()=>{
  const clean={lane:"PRIVATE_RETENTION",status:"NO_DUE_WORK",removed:7};
  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:clean}).status,"RETENTION_WAKE_COMPLETE");
