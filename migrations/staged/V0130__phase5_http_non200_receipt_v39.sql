@@ -81,6 +81,82 @@ BEGIN
  END IF;
 END $read$;
 REVOKE ALL ON FUNCTION clean.record_phase5_http_non200_v39(text,text,text,integer),clean.read_phase5_http_non200_v39(text,text,text) FROM PUBLIC;
+-- F048 read-only restart: prove the immutable original POST reservation
+-- AND the exact independently reviewed context without granting the source
+-- actor raw SELECT on the other REST ledger. This is not a dispatch grant.
+CREATE FUNCTION clean.read_phase5_detached_reservation_proof_v39(
+ p_manifest text,p_request text,p_run text,p_rights text,p_price text,p_token text,
+ p_context text,p_budget text,p_start timestamptz,p_end timestamptz)
+RETURNS timestamptz LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,pg_temp AS $proof$
+DECLARE v_at timestamptz;
+BEGIN
+ IF session_user<>'phase5_p5_source_login_20261108' OR current_setting('role')<>'phase5_fids_source_prod_20261107'
+ OR p_manifest IS NULL OR p_manifest !~ '^[a-f0-9]{64} Disposable tests alone grant record to
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+
+ OR p_request IS NULL OR p_request !~ '^[a-f0-9]{64} Disposable tests alone grant record to
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+
+ OR p_rights IS NULL OR p_rights !~ '^[a-f0-9]{64} Disposable tests alone grant record to
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+
+ OR p_price IS NULL OR p_price !~ '^[a-f0-9]{64} Disposable tests alone grant record to
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+
+ OR p_token IS NULL OR p_token !~ '^[a-f0-9]{64} Disposable tests alone grant record to
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+
+ OR p_context IS NULL OR p_context !~ '^[a-f0-9]{64} Disposable tests alone grant record to
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+
+ OR p_budget IS NULL OR p_budget !~ '^[a-f0-9]{64} Disposable tests alone grant record to
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+
+ OR p_run IS NULL OR p_run !~ '^[0-9]{5,25} Disposable tests alone grant record to
+-- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
+-- verify exact function bodies/ACL/metadata rights.
+COMMIT;
+ OR p_run='00000'
+ OR p_start IS NULL OR p_end IS NULL OR p_start>=p_end
+ OR (p_start AT TIME ZONE 'UTC')::date<>(p_end AT TIME ZONE 'UTC')::date
+ THEN RAISE EXCEPTION 'P5_DETACHED_RESTART_SCOPE'; END IF;
+ SELECT a.reserved_at_utc INTO v_at
+ FROM clean.phase5_other_rest_physical_reservation_v39 a
+ JOIN clean.phase5_other_rest_reviewed_call_v39 c
+ ON c.manifest_sha256=a.manifest_sha256 AND c.request_sha256=a.request_sha256
+ WHERE a.reservation_sha256=p_token AND a.manifest_sha256=p_manifest
+ AND a.request_sha256=p_request AND a.github_run_id=p_run
+ AND a.rest_category='OUTCOME_REST_UNIT_BUDGET' AND a.approved_api_units=2
+ AND a.rights_review_sha256=p_rights AND a.provider_price_sha256=p_price
+ AND a.charged_utc_date=(p_start AT TIME ZONE 'UTC')::date
+ AND a.reserved_at_utc>=p_start AND a.reserved_at_utc<p_end
+ AND c.rest_category='OUTCOME_REST_UNIT_BUDGET' AND c.source_query_digest IS NULL
+ AND c.api_units_per_get=2 AND c.github_run_id=p_run
+ AND c.rights_review_sha256=p_rights AND c.provider_price_sha256=p_price
+ AND c.reviewed_request_context_sha256=p_context
+ AND c.reviewed_category_budget_sha256=p_budget
+ AND c.earliest_dispatch_utc=p_start AND c.hard_latest_dispatch_utc=p_end
+ AND c.planned_charge_day_utc=(p_start AT TIME ZONE 'UTC')::date
+ AND NOT (EXISTS(SELECT 1 FROM clean.phase5_http_non200_receipt_v39 h WHERE h.post_reservation_sha256=p_token)
+  AND EXISTS(SELECT 1 FROM clean.fids_query_response q WHERE q.raw_payload->>'phase5PostReservationSha256'=p_token));
+ RETURN v_at;
+END $proof$;
+REVOKE ALL ON FUNCTION clean.read_phase5_detached_reservation_proof_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz) FROM PUBLIC;
 -- No runtime EXECUTE here. Disposable tests alone grant record to
 -- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
 -- verify exact function bodies/ACL/metadata rights.

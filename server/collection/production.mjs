@@ -875,13 +875,13 @@ export function detachedPostReviewPreimage(r){
  if(!exactKeys(r,detachedKeys))fail("DETACHED_REVIEW_SHAPE");
  return Buffer.from("HKcode22/ReplitTranvr:DETACHED_PHYSICAL_POST_REVIEW:v1\n"+JSON.stringify(detachedKeys.map(k=>r[k])));
 }
-function detachedBinding(input,trust,now){
+function detachedBinding(input,trust,now,readbackOnly=false){
  const {route,wire,githubRunId}=input??{},r=wire?.review,pins=trust?.pins,lim=trust?.limits;
  if(!exactKeys(input,["route","wire","githubRunId"])||!exactKeys(route,routeKeys)||route.schema!=="v39.phase6.conditional-physical-post-route-projection.v1"||!exactKeys(wire,["review","signatureBase64"])||!exactKeys(r,detachedKeys)||r.schema!=="v39.phase6.detached-physical-post-review.v1"||!runId(githubRunId)||pins?.independentDetachedGeometryReviewApproved!==true||!lim||!Number.isSafeInteger(now)||!sha(trust.providerContractSha256)||route.reviewedProviderContractSha256!==trust.providerContractSha256||!/^[A-Z]{4}$/.test(route.airportIcao??""))fail("DETACHED_REVIEW_SCOPE");
  const matches={manifestSha256:"expectedManifestSha256",reviewedCodeSha:"expectedReviewedCodeSha",conditionalPolicySha256:"expectedConditionalPolicySha256",reviewedSourceRightsSha256:"expectedSourceRightsSha256",reviewedProviderPriceSha256:"expectedProviderPriceSha256",reviewedCategoryBudgetSha256:"expectedCategoryBudgetSha256",detachedGeometryRightsReviewSha256:"expectedDetachedGeometryRightsReviewSha256",independentEligibilityReviewSha256:"expectedIndependentEligibilityReviewSha256",reviewerFingerprintSha256:"expectedReviewerFingerprintSha256",sourceAccessNotAfterUtc:"expectedSourceAccessNotAfterUtc"};
  if(!Object.entries(matches).every(([k,v])=>r[k]===pins[v])||!Object.keys(matches).filter(k=>!["reviewedCodeSha","sourceAccessNotAfterUtc"].includes(k)).every(k=>sha(r[k]))||!/^[a-f0-9]{40}$/.test(r.reviewedCodeSha??"")||route.manifestSha256!==r.manifestSha256||!sha(route.requestSha256)||route.requestSha256!==r.requestSha256)fail("DETACHED_REVIEW_PIN");
  const start=utc(route.postDispatchEarliestUtc),end=utc(route.postDispatchHardLatestUtc),reviewed=utc(r.reviewedAtUtc),sourceEnd=utc(r.sourceAccessNotAfterUtc),valid=utc(r.validUntilUtc),retention=utc(r.routeRetentionNotAfterUtc),effective=utc(pins.policyValidFromUtc),policyEnd=utc(pins.policyValidUntilUtc),maximum=utc(pins.maximumRouteRetentionNotAfterUtc);
- if(effective>=policyEnd||reviewed<effective||reviewed>now||reviewed>=sourceEnd||reviewed>=start||now>=end||now>=valid||end>=valid||valid>policyEnd||valid>retention||retention>maximum)fail("DETACHED_REVIEW_CLOCK");
+ if(effective>=policyEnd||reviewed<effective||reviewed>now||reviewed>=sourceEnd||reviewed>=start||(!readbackOnly&&now>=end)||now>=valid||end>=valid||valid>policyEnd||valid>retention||retention>maximum)fail("DETACHED_REVIEW_CLOCK");
  const pem=trust.reviewerPublicKeyPem;
  if(typeof pem!=="string"||pem.length>4096||!pem.startsWith("-----BEGIN PUBLIC KEY-----")||typeof wire.signatureBase64!=="string"||!/^[A-Za-z0-9+/]{86}==$/.test(wire.signatureBase64))fail("DETACHED_REVIEW_SIGNATURE");
  const key=createPublicKey(pem),sig=Buffer.from(wire.signatureBase64,"base64"),preimage=detachedPostReviewPreimage(r);
@@ -895,7 +895,7 @@ function detachedBinding(input,trust,now){
  const frame={opportunityId:route.requestSha256,manifestSha256:r.manifestSha256,contractSha256:route.reviewedProviderContractSha256,airportIcao:route.airportIcao,fromLocal:route.fromLocal,toLocal:route.toLocal,direction:"Departure",filters:{withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:start,dispatchEndMs:end,timeoutMs:lim.timeoutMs,maxBodyBytes:lim.maxBodyBytes,maxRows:lim.maxRows};
  const contextSha256=digest(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",requestSha256:route.requestSha256,detachedReviewSha256:digest(preimage),githubRunId}));
  const raw={kind:"POST",manifestSha256:r.manifestSha256,providerContractSha256:route.reviewedProviderContractSha256,rightsSha256:r.reviewedSourceRightsSha256,githubRunId,physicalRequestSha256:route.requestSha256,airportIcao:route.airportIcao,airportIanaTimezone:route.airportIanaTimezone,plannedSourceFromUtc:route.plannedSourceFromUtc,plannedSourceToUtc:route.plannedSourceToUtc,fromLocal:route.fromLocal,toLocal:route.toLocal,dispatchStartUtc:route.postDispatchEarliestUtc,dispatchEndUtc:route.postDispatchHardLatestUtc,priceSha256:r.reviewedProviderPriceSha256,categoryBudgetSha256:r.reviewedCategoryBudgetSha256,contextSha256,frame,frameSha256:digest(JSON.stringify(frame))};
- const bytes=Buffer.from(JSON.stringify(raw)),p=parseProductionBinding(bytes,digest(bytes),true);
+ const bytes=Buffer.from(JSON.stringify(raw)),p=parseProductionBinding(bytes,digest(bytes),!readbackOnly);
  return {p,valid,retention,rightsEnd,originalAccessWindowClosed:now>=sourceEnd};
 }
 // Public read-only validator; never returns an executable paid binding.
@@ -1018,6 +1018,41 @@ export async function readProductionDetachedPostCapture({sourcePool,capture}){
 }
 
 
+// F048/W068/W075/S039: recover an already committed detached original using
+// the exact independently reviewed route and the immutable existing ledger.
+// The prior run ID is part of the proof; never substitute a new run ID.
+// Read-only validation deliberately cannot produce a paid binding. Dispatch
+// expiry is not a custody expiry, but the actual signed review, rights and
+// retention limits remain binding. No new INSERT or provider request.
+export async function reconcileProductionDetachedPostCapture({input,trust,sourcePool}){
+ if(typeof sourcePool?.connect!=="function")fail("DETACHED_RESTART_SCOPE");
+ const now=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,at)=>at);
+ const scope=detachedBinding(structuredClone(input),structuredClone(trust),now,true),p=scope.p;
+ // This adapter has no separate authority for reading beyond validUntil.
+ // The historical policy and retention constraints still cap the read.
+ const bounded=Object.freeze({...scope,retention:Math.min(scope.retention,scope.valid)});
+ const reserved=await transaction(sourcePool,{kind:"SOURCE"},true,async(c,at)=>{
+  if(at<now||at>=Math.min(scope.valid,scope.retention,scope.rightsEnd))fail("DETACHED_RESTART_CLOCK");
+  const v=one(await c.query("SELECT clean.read_phase5_detached_reservation_proof_v39($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) AS reserved_at",[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.rightsSha256,p.priceSha256,p.token,p.contextSha256,p.categoryBudgetSha256,p.dispatchStartUtc,p.dispatchEndUtc])).reserved_at;
+  if(v===null)return false;
+  const stamp=dbMs(v);
+  if(stamp<p.start||stamp>=p.end||stamp>at)fail("DETACHED_RESTART_RESERVATION_CLOCK");
+  return true;
+ });
+ const result=(status,extra={})=>Object.freeze({status,originalVerified:false,physicalGateOutVerified:false,labelQualified:false,providerCalls:0,databaseWrites:0,dispatchWindowClosed:now>=p.end,...extra});
+ if(!reserved)return result("DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY");
+ const read=await readDetachedPost(sourcePool,p,bounded,null);
+ if(!read){
+  const receipt=await readProductionHttpOutcome({kind:"POST",readerPool:sourcePool,reservationSha256:p.token,requestSha256:p.physicalRequestSha256});
+  return receipt?result("DETACHED_RESTART_HTTP_RECEIPT_VERIFIED_NO_REPLAY",{httpStatus:receipt.httpStatus,classification:receipt.classification,outcomeAcknowledged:true}):result("DETACHED_RESTART_CAPTURE_UNAVAILABLE_NO_REPLAY");
+ }
+ // A simultaneous contradictory non-200 receipt can never qualify a
+ // recovered original. The restricted proof function excludes conflicts.
+ const recovered=result("DETACHED_POST_ORIGINAL_RECOVERED_READONLY",{originalVerified:true,memberCount:read.memberCount,originalPreRead:false,recoveredCapture:true});
+ detachedCaptures.set(recovered,{p,scope:bounded,expected:{originalId:read.originalId,originalSha256:read.originalSha256,responseSha256:read.responseSha256,memberCount:read.memberCount}});
+ return recovered;
+}
+
 // W069/S039: automatic detached acquisition uses fresh independently signed
 // route wires, the actual restricted clock and the same physical ledger.
 // The reader is the commissioned temporary-custody transport; it must not
@@ -1063,7 +1098,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
     eligible.set(id,{id,input,trust,context:z.p.contextSha256,end:z.p.end});
    }
    const due=[...eligible.values()].sort((a,b)=>a.end-b.end||a.id.localeCompare(b.id));
-   let processed=0,captured=0,uncertain=false;const outcomes={};
+   let processed=0,captured=0,recoveredCaptures=0,uncertain=false;const outcomes={};
    for(let i=0;i<due.length&&!signal.aborted&&!uncertain;i+=parallelism){
     const group=due.slice(i,i+parallelism);
     const results=await Promise.all(group.map(async e=>{
@@ -1072,6 +1107,12 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      // Every other attempted result fences this original on later wakes.
      let out;try{out=await runProductionDetachedPostChild({input:e.input,trust:e.trust,sourcePool,reviewPool,reservePool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,signal,...(requestImpl?{requestImpl}:{})})}
      catch{return {status:"POST_EXECUTION_UNKNOWN_NO_REPLAY"}}
+     if(out.status==="HOLD_NO_REPLAY"){
+      // Reuse the exact original capture/receipt if the immutable ledger
+      // and still-valid signed route permit. No paid retry on this path.
+      try{out=await reconcileProductionDetachedPostCapture({input:e.input,trust:e.trust,sourcePool})}
+      catch{return {status:"DETACHED_RESTART_READBACK_UNAVAILABLE_NO_REPLAY"}}
+     }
      if(out.originalVerified===true){
       // Existing custody remains lawful even if optional settlement handoff
       // fails. A capture is not a qualified outcome or settlement commit.
@@ -1081,7 +1122,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
     }));
     for(let k=0;k<results.length;k++){
      const out=results[k],e=group[k];if(!out)continue;
-     processed++;if(out.originalVerified===true)captured++;
+     processed++;if(out.originalVerified===true){if(out.recoveredCapture===true)recoveredCaptures++;else captured++;}
      const key=typeof out.status==="string"?out.status:"POST_EXECUTION_UNKNOWN_NO_REPLAY";
      outcomes[key]=(outcomes[key]??0)+1;
      if(!["HOLD_SCOPE_OR_STOP","HOLD_OVERDUE_RETENTION","HOLD_BUDGET"].includes(key))handled.set(e.id,e.end);
@@ -1091,7 +1132,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      if(["RESERVATION_UNKNOWN_NO_REPLAY","POST_REVIEW_COMMIT_UNKNOWN_NO_REPLAY","POST_EXECUTION_UNKNOWN_NO_REPLAY"].includes(key))uncertain=true;
     }
    }
-   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,captured,rejected,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
+   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,captured,recoveredCaptures,rejected,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
   }finally{running=false}
  }});
 }

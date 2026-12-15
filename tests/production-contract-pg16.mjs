@@ -16,7 +16,7 @@ import {createProductionPreReviewer} from "../server/collection/review.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -105,7 +105,7 @@ try{
  // Inert V0130 migration, fixture-only grants. No production permissions.
  await q(readFileSync("migrations/staged/V0130__phase5_http_non200_receipt_v39.sql","utf8"));
  await q("GRANT EXECUTE ON FUNCTION clean.record_phase5_http_non200_v39(text,text,text,integer) TO "+roleSource+","+rolePost);
- await q("GRANT EXECUTE ON FUNCTION clean.read_phase5_http_non200_v39(text,text,text) TO "+roleSource);
+ await q("GRANT EXECUTE ON FUNCTION clean.read_phase5_http_non200_v39(text,text,text),clean.read_phase5_detached_reservation_proof_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz) TO "+roleSource);
  for(const role of [roleSource,rolePost,postReviewRole])assert.equal(await n("SELECT has_any_column_privilege($1,'clean.phase5_http_non200_receipt_v39','SELECT,INSERT,UPDATE,REFERENCES')::int",[role]),0);
  const outcomeReader={connect:sourcePool.connect};
  const sourceSink=createProductionHttpOutcomeSink({kind:"SOURCE",writerPool:sourcePool,readerPool:outcomeReader,assertCommissioned:async()=>true});
@@ -245,7 +245,7 @@ try{
  pp.physicalRequestSha256=existingPostRequestSha(pp);
  const postKeys=generateKeyPairSync("ed25519"),postPolicy=hash("detached conditional policy"),geometryReview=hash("detached geometry review"),eligibilityReview=hash("independent prior eligibility");
  const postRoute={schema:"v39.phase6.conditional-physical-post-route-projection.v1",manifestSha256:manifest,reviewedProviderContractSha256:provider,requestSha256:pp.physicalRequestSha256,airportIcao:pp.airportIcao,plannedSourceFromUtc:pp.plannedSourceFromUtc,plannedSourceToUtc:pp.plannedSourceToUtc,fromLocal:pp.fromLocal,toLocal:pp.toLocal,airportIanaTimezone:pp.airportIanaTimezone,postDispatchEarliestUtc:pp.dispatchStartUtc,postDispatchHardLatestUtc:pp.dispatchEndUtc};
- const postReview={schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:manifest,reviewedCodeSha:stable.reviewedCodeSha,requestSha256:pp.physicalRequestSha256,conditionalPolicySha256:postPolicy,reviewedSourceRightsSha256:rights,reviewedProviderPriceSha256:price,reviewedCategoryBudgetSha256:category,detachedGeometryRightsReviewSha256:geometryReview,independentEligibilityReviewSha256:eligibilityReview,reviewerFingerprintSha256:fingerprint(postKeys),reviewedAtUtc:iso(start-120000),sourceAccessNotAfterUtc:iso(start-60000),validUntilUtc:iso(end+60000),routeRetentionNotAfterUtc:iso(end+3600000)};
+ const postReview={schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:manifest,reviewedCodeSha:stable.reviewedCodeSha,requestSha256:pp.physicalRequestSha256,conditionalPolicySha256:postPolicy,reviewedSourceRightsSha256:rights,reviewedProviderPriceSha256:price,reviewedCategoryBudgetSha256:category,detachedGeometryRightsReviewSha256:geometryReview,independentEligibilityReviewSha256:eligibilityReview,reviewerFingerprintSha256:fingerprint(postKeys),reviewedAtUtc:iso(start-120000),sourceAccessNotAfterUtc:iso(start-60000),validUntilUtc:iso(end+600000),routeRetentionNotAfterUtc:iso(end+3600000)};
  const postInput={route:postRoute,wire:{review:postReview,signatureBase64:sign(null,detachedPostReviewPreimage(postReview),postKeys.privateKey).toString("base64")},githubRunId:run};
  const postTrust={pins:{independentDetachedGeometryReviewApproved:true,expectedManifestSha256:manifest,expectedReviewedCodeSha:stable.reviewedCodeSha,expectedConditionalPolicySha256:postPolicy,expectedSourceRightsSha256:rights,expectedProviderPriceSha256:price,expectedCategoryBudgetSha256:category,expectedDetachedGeometryRightsReviewSha256:geometryReview,expectedIndependentEligibilityReviewSha256:eligibilityReview,expectedReviewerFingerprintSha256:fingerprint(postKeys),expectedSourceAccessNotAfterUtc:postReview.sourceAccessNotAfterUtc,policyValidFromUtc:iso(start-180000),policyValidUntilUtc:iso(end+3600000),maximumRouteRetentionNotAfterUtc:iso(end+3600000)},reviewerPublicKeyPem:pem(postKeys),providerContractSha256:provider,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,maxRangeMinutes:240,rightsNotAfterUtc:iso(now+48*3600000)}};
  pp.contextSha256=hash(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",requestSha256:pp.physicalRequestSha256,detachedReviewSha256:hash(detachedPostReviewPreimage(postReview)),githubRunId:run}));
@@ -356,6 +356,19 @@ try{
  // No clock modification, seeded lease, or changed database guard.
  const untilDue=cutoff-170000-(await row("SELECT clock_timestamp() AS t")).t.getTime();
  if(untilDue>0){assert.ok(untilDue<=210000);await sleep(untilDue);}
+ // A new worker has only the retained, independently signed route. No
+ // in-memory capture token, old PRE bytes, credential or transport.
+ const restart=await reconcileProductionDetachedPostCapture({input:postInput,trust:postTrust,sourcePool});
+ assert.equal(restart.status,"DETACHED_POST_ORIGINAL_RECOVERED_READONLY");assert.equal(restart.dispatchWindowClosed,true);
+ assert.equal(restart.providerCalls,0);assert.equal(restart.databaseWrites,0);assert.equal(restart.labelQualified,false);
+ assert.equal((await readProductionDetachedPostCapture({sourcePool,capture:restart})).privateOriginal.originalSha256,hash(postBody));
+ const wrongReview={...postReview,independentEligibilityReviewSha256:hash("different independent context")};
+ const wrongInput={...postInput,wire:{review:wrongReview,signatureBase64:sign(null,detachedPostReviewPreimage(wrongReview),postKeys.privateKey).toString("base64")}};
+ const wrongTrust={...postTrust,pins:{...postTrust.pins,expectedIndependentEligibilityReviewSha256:wrongReview.independentEligibilityReviewSha256}};
+ assert.equal((await reconcileProductionDetachedPostCapture({input:wrongInput,trust:wrongTrust,sourcePool})).status,"DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY");
+ await assert.rejects(reconcileProductionDetachedPostCapture({input:{...postInput,wire:{...postInput.wire,signatureBase64:Buffer.alloc(64).toString("base64")}},trust:postTrust,sourcePool}),/DETACHED_REVIEW_SIGNATURE/);
+ assert.equal(postCalls,1);assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),1);
+ console.log("UV022_AUTHENTIC_DETACHED_RESTART_AFTER_DISPATCH_CLOSED_EXACT_CONTEXT_NO_PROVIDER_PASS");
  const owner="uv022-ci-stage14",preRole="phase5_fids_pre_writer_prod_20261107",preLogin="phase5_p30_pre_login_20261107",p7Role="phase7_pre_reader_prod20261120",p7Login="phase7_pre_reader_uv022_fixture";
  // Local fixture grants reproduce the existing PRE and Phase7 reader roles.
  // No direct queue DML, private association link read or paid capability.
@@ -576,6 +589,10 @@ try{
  const noPost=await lane.tick();assert.equal(noPost.outcomes.PROVIDER_SERVER_ERROR,1);assert.equal(noPost.captured,0);
  assert.equal((await readProductionHttpOutcome({kind:"POST",readerPool:outcomeReader,reservationSha256:postClaim.attemptId,requestSha256:postClaim.opportunityId})).httpStatus,503);
  assert.equal((await lane.tick()).locallyHeld,1);assert.equal(noCalls,2);
+ const restartHttp=await reconcileProductionDetachedPostCapture({input:input2,trust:trust2,sourcePool});
+ assert.equal(restartHttp.status,"DETACHED_RESTART_HTTP_RECEIPT_VERIFIED_NO_REPLAY");
+ assert.equal(restartHttp.httpStatus,503);assert.equal(restartHttp.originalVerified,false);assert.equal(restartHttp.databaseWrites,0);
+ assert.equal(noCalls,2);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_http_non200_receipt_v39"),2);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),2);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),2);
