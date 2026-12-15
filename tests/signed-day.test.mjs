@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
 import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
@@ -30,6 +30,12 @@ function fixture({head,prior,claim=false,badRole=false,badAcl=false,final=T+5,ro
   if(sql.includes("signed_run_day_epoch_claim"))return res(claim?{run_day_index:18,first_committed_at_utc:new Date(T-10000)}:null);
   if(sql.includes("ORDER BY revision DESC")){assert.deepEqual(args,[18]);return res(head)}
   if(sql.includes("AND revision=$2")){if(sql.includes("AS review_wire_bytes")){assert.deepEqual(args,[18,selected?.revision]);return res(selected)}assert.deepEqual(args,[18,1]);return res(prior)}
+  if(sql.includes("FROM pg_constraint"))return res({n:1});
+  if(sql.includes("kind='T24_PRE_DAY_REGISTRY'")){
+   const rows=packets.filter(x=>x.kind==="T24_PRE_DAY_REGISTRY"&&x.run_day_index===args[0]&&x.manifest_sha256===args[1]);
+   if(sql.includes("sum(octet_length"))return res({n:rows.length,bytes:String(rows.reduce((n,x)=>n+x.payload_bytes.length+x.review_wire_bytes.length,0))});
+   return {rowCount:rows.length,rows};
+  }
   if(sql.includes("FROM phase6_private.frozen_native_packet_v39")){if(Array.isArray(args[0])){const rows=packets.filter(x=>args[0].includes(x.logical_path)&&x.kind===args[1]);return {rowCount:rows.length,rows}}return res(packets.find(x=>x.logical_path===args[0]&&x.kind===args[1]));}
   if(sql==="SELECT clock_timestamp() AS now")return res({now:new Date(final)});
   throw Error("unexpected SQL");
@@ -227,4 +233,41 @@ test("F003/F010 W063 S008/S038: current signed SOURCE batch resolves actual due 
  assert.equal(f.calls.filter(x=>x.startsWith("BEGIN")).length,1);
  assert.ok(!JSON.stringify(result).includes(candidate.queryDigestSha256));
  const wrong=await readProductionSignedSourceBatch({...c,candidates:[{...candidate,hardLatestMs:T+69999}]});assert.equal(wrong.selected,0);assert.equal(wrong.rejected,1);
+});
+
+
+test("F026/F027 W064/W065 S008/S019: V0101 T24 registry uses retained SOURCE provenance and exact distinct witness cross-review",async()=>{
+ const s=sourceFixture(),route=JSON.parse(s.selected.payload_bytes.toString()).entries[0],day=18;
+ // The source dispatch has ended; it is still lawfully retained. This is
+ // a PRE read, never permission to dispatch another SOURCE GET.
+ route.notBeforeUtc=iso(T-3000);route.hardLatestUtc=iso(T-1000);
+ const head=row(1,null,[route],{valid:T+2400000,expiry:T+3600000});
+ const later=generateKeyPairSync("ed25519"),fp=hash(later.publicKey.export({type:"spki",format:"der"})),frame=hash("frame"),config=hash("config"),contentReview=hash("native purpose review"),selectedTConfig={milestone:"departure.scheduledTime.utc",version:"fixture",artifactHash:hash("time artifact"),semanticsEvidenceSha256:hash("time semantics"),verifiedProviderNativeSchedule:true};
+ const p={schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:trust.reviewedCodeSha,manifestSha256:trust.manifestSha256,calendarSha256:trust.calendarSha256,rightsSha256:trust.rightsSha256,releaseSha256:trust.releaseSha256,frameSha256:frame,configSha256:config,nativePreFeatureReview:{approved:true,rightsSha256:trust.rightsSha256,externalContentUseReviewSha256:contentReview},nativeLaterReview:{approved:true,nativeT24ReviewApproved:true,independentT24WitnessProtocolReviewed:true,reviewedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",frameSha256:frame,configSha256:config,laterReviewerFingerprintSha256:fp,selectedTConfig,maximumPrivateRetentionHours:1,validFromUtc:iso(T-3600000),validUntilUtc:iso(T+3600000)}};
+ const policyBytes=Buffer.from(JSON.stringify(p)),t24Policy={policyBytes,policySha256:hash(policyBytes),reviewerPublicKeyPem:later.publicKey.export({type:"spki",format:"pem"}).toString()};
+ const scope={approvedCodeSha:trust.reviewedCodeSha,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256},native=iso(T+86400000+1200000),cutoff=iso(T+1200000),version=selectedTConfig.milestone+":"+selectedTConfig.version+":"+selectedTConfig.artifactHash;
+ const permit={manifestSha256:trust.manifestSha256,expectedReviewedSourceRightsSha256:trust.rightsSha256,expectedReviewedReleaseSha256:trust.releaseSha256,runDayIndex:day,horizon:"T-24h",flightInstanceId:"leg:p5v1:fixture",queryDigestSha256:s.config.queryDigestSha256,selectedTNativeUtc:native,expectedSourcePopulationQueryId:"12345678-1234-4234-9234-123456789abc",expectedSourceResponseSha256:hash("original"),reviewedFrameSha256:frame,reviewedConfigSha256:config,selectedTConfig,expectedRestrictedPreWriterRole:"phase5_fids_pre_writer_prod_20261107",externalNativeTPhysicalLegAndSourceUseReviewed:true,reviewedSupplementalFeatureBundle:{externalSourceAndContentsReviewReceiptSha256:contentReview}};
+ const witnessReview={expectedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",flightInstanceId:permit.flightInstanceId,sourcePopulationQueryId:permit.expectedSourcePopulationQueryId,expectedSourceResponseSha256:permit.expectedSourceResponseSha256,expectedSourceQueryDigestSha256:permit.queryDigestSha256,expectedFrameSha256:frame,expectedConfigSha256:config,selectedTNativeUtc:native,expectedT24CutoffUtc:cutoff,expectedSelectedTVersion:version};
+ const packet={schema:"v39.phase5.github-native-t24-pre-witness-reviewed.v1",reviewedCodeSha:trust.reviewedCodeSha,independentNativeT24AndSourceReviewAttested:true,prePermit:permit,witnessReview,phase7FieldProof:{fixture:true},reviewArtifactSha256:hash("independent packet review")};
+ function stored(changes={}){
+  const pb=Buffer.from(JSON.stringify({...packet,...changes})),filePath="data-collection/phase5/frozen/t24p_fixture_packet.json",packetSha256=hash(pb);
+  const reg={schema:"v39.phase6.native-t24-private-registry.v1",runDayIndex:day,shardIndex:2,reviewedCodeSha:trust.reviewedCodeSha,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,releaseSha256:trust.releaseSha256,sourceRegistryPath:route.filePath,sourceRegistrySha256:route.fileSha256,sourceReviewEvidenceSha256:route.reviewEvidenceSha256,entries:[{filePath,packetSha256,flightInstanceId:permit.flightInstanceId,queryDigestSha256:permit.queryDigestSha256,selectedTNativeUtc:native,cutoffUtc:cutoff}]};
+  const rb=Buffer.from(JSON.stringify(reg)),review={schema:"v39.phase6.native-t24-registry-ed25519.v1",audience:"HKcode22/ReplitTranvr:PHASE6_T24_NATIVE_PRE_REGISTRY_ONLY",logicalPath:"data-collection/phase5/frozen/t24r_fixture_registry.json",runDayIndex:day,shardIndex:2,registrySha256:hash(rb),reviewedCodeSha:trust.reviewedCodeSha,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,releaseSha256:trust.releaseSha256,policySha256:t24Policy.policySha256,reviewedAtUtc:iso(T-1000),validUntilUtc:iso(T+1800000),retentionNotAfterUtc:iso(T+1800000),reviewerFingerprintSha256:fp};
+  const wb=Buffer.from(JSON.stringify({review,signatureBase64:sign(null,Buffer.from("HKcode22/ReplitTranvr:PHASE6_T24_NATIVE_PRE_REGISTRY:v1\n"+JSON.stringify(review)),later.privateKey).toString("base64")}));
+  const meta=(logical_path,kind,payload_bytes,review_wire_bytes,committed_at_utc)=>({logical_path,kind,payload_bytes,review_wire_bytes,run_day_index:day,shard_index:2,content_sha256:hash(payload_bytes),reviewed_code_sha:trust.reviewedCodeSha,manifest_sha256:trust.manifestSha256,rights_sha256:trust.rightsSha256,external_review_sha256:hash(wb),externally_reviewed_at_utc:new Date(T-1000),retention_not_after_utc:new Date(T+1800000),committed_at_utc:new Date(committed_at_utc)});
+  return [meta(review.logicalPath,"T24_PRE_DAY_REGISTRY",rb,wb,T-100),meta(filePath,"T24_PRE_PACKET",pb,null,T-200)];
+ }
+ const configInput={trust:sourceTrust,runDayIndex:day,scope,t24Policy};
+ const f=fixture({head,packets:[s.registry,...stored()]});
+ const got=await readProductionSignedT24Roster({...configInput,pool:f.pool});
+ assert.equal(got.status,"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO");assert.equal(got.selected,1);assert.equal(got.paidGo,false);assert.equal(JSON.stringify(got).includes(permit.flightInstanceId),false);
+ assert.equal(f.calls.filter(x=>x.includes("WHERE logical_path=$1 AND kind=$2")).length,1);assert.equal(f.releases(),1);
+ const input=createStoredProductionT24PreInput({...configInput,pool:f.pool});
+ const entries=await input.readReviewedEntries({limit:96,signal:new AbortController().signal});assert.equal(entries.length,1);
+ assert.equal((await input.authenticatePacket({...entries[0],scope})).authenticated,true);
+ const early=await readProductionSignedT24Roster({...configInput,pool:f.pool,selectionPurpose:"PRE_EXECUTION"});assert.equal(early.selected,0);
+ const bad=fixture({head,packets:[s.registry,...stored({witnessReview:{...witnessReview,sourcePopulationQueryId:"foreign"}})]});
+ const refused=await readProductionSignedT24Roster({...configInput,pool:bad.pool});assert.equal(refused.selected,0);assert.equal(refused.rejected,1);
+ const drift=stored();drift[0].review_wire_bytes[20]^=1;
+ const corrupt=fixture({head,packets:[s.registry,...drift]});assert.equal((await readProductionSignedT24Roster({...configInput,pool:corrupt.pool})).heldShards,1);
 });

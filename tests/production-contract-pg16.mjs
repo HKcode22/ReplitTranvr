@@ -8,7 +8,7 @@ import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher,readProductionSignedT24Roster} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
@@ -396,6 +396,27 @@ try{
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),2);
  await assert.rejects(()=>publish({...proofInput,permit:{...reviewPermit,flightInstanceId:"foreign-permit"}}),/PRE_FIELD_PROOF_PERMIT/);
  console.log("UV022_AUTHENTIC_V0106_PRE_PROOF_PUBLICATION_RESTART_LOST_ACK_READBACK_PASS");
+ // Separate synthetic future T24 registry transport fixture. It tests
+ // the actual V0101 historical table and restricted reader; it does not
+ // represent a new acquired flight or actual scientific PRE.
+ const t24Key=generateKeyPairSync("ed25519"),t24Content=hash("fixture native content review"),t24At=(await row("SELECT clock_timestamp() t")).t.getTime(),futureCutoff=iso(t24At+1200000),futureNative=iso(t24At+1200000+86400000),t24Version=reviewPermit.selectedTConfig.milestone+":"+reviewPermit.selectedTConfig.version+":"+reviewPermit.selectedTConfig.artifactHash;
+ const t24PolicyObject={schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:stable.reviewedCodeSha,manifestSha256:manifest,calendarSha256:cal,rightsSha256:rights,releaseSha256:release,frameSha256:frame,configSha256:cfg,nativePreFeatureReview:{approved:true,rightsSha256:rights,externalContentUseReviewSha256:t24Content},nativeLaterReview:{approved:true,nativeT24ReviewApproved:true,independentT24WitnessProtocolReviewed:true,reviewedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",frameSha256:frame,configSha256:cfg,laterReviewerFingerprintSha256:fingerprint(t24Key),selectedTConfig:reviewPermit.selectedTConfig,maximumPrivateRetentionHours:1,validFromUtc:iso(t24At-60000),validUntilUtc:iso(t24At+3600000)}};
+ const t24PolicyBytes=Buffer.from(JSON.stringify(t24PolicyObject)),t24Policy={policyBytes:t24PolicyBytes,policySha256:hash(t24PolicyBytes),reviewerPublicKeyPem:pem(t24Key)};
+ // The live day index's signature has a short fixture validity; retain
+ // that exact current day pin while the separate T24 registry has its
+ // own independently signed expiry.
+ const futurePermit={...reviewPermit,flightInstanceId:"leg:p5v1:synthetic_t24_transport_only",selectedTNativeUtc:futureNative,reviewedSupplementalFeatureBundle:{externalSourceAndContentsReviewReceiptSha256:t24Content}};
+ const futureWitness={expectedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",flightInstanceId:futurePermit.flightInstanceId,sourcePopulationQueryId:futurePermit.expectedSourcePopulationQueryId,expectedSourceResponseSha256:futurePermit.expectedSourceResponseSha256,expectedSourceQueryDigestSha256:query,expectedFrameSha256:frame,expectedConfigSha256:cfg,selectedTNativeUtc:futureNative,expectedT24CutoffUtc:futureCutoff,expectedSelectedTVersion:t24Version};
+ const t24PacketBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.github-native-t24-pre-witness-reviewed.v1",reviewedCodeSha:stable.reviewedCodeSha,independentNativeT24AndSourceReviewAttested:true,prePermit:futurePermit,witnessReview:futureWitness,phase7FieldProof:{fixtureTransportOnly:true},reviewArtifactSha256:hash("synthetic t24 review artifact")}));
+ const t24PacketPath="data-collection/phase5/frozen/t24p_uv022_transport_fixture.json",t24RegistryPath="data-collection/phase5/frozen/t24r_uv022_transport_fixture.json";
+ const t24RegistryBytes=Buffer.from(JSON.stringify({schema:"v39.phase6.native-t24-private-registry.v1",runDayIndex:1,shardIndex:1,reviewedCodeSha:stable.reviewedCodeSha,manifestSha256:manifest,rightsSha256:rights,releaseSha256:release,sourceRegistryPath:registryPath,sourceRegistrySha256:hash(registryBytes),sourceReviewEvidenceSha256:registryEvidence,entries:[{filePath:t24PacketPath,packetSha256:hash(t24PacketBytes),flightInstanceId:futurePermit.flightInstanceId,queryDigestSha256:query,selectedTNativeUtc:futureNative,cutoffUtc:futureCutoff}]}));
+ const t24Review={schema:"v39.phase6.native-t24-registry-ed25519.v1",audience:"HKcode22/ReplitTranvr:PHASE6_T24_NATIVE_PRE_REGISTRY_ONLY",logicalPath:t24RegistryPath,runDayIndex:1,shardIndex:1,registrySha256:hash(t24RegistryBytes),reviewedCodeSha:stable.reviewedCodeSha,manifestSha256:manifest,rightsSha256:rights,releaseSha256:release,policySha256:t24Policy.policySha256,reviewedAtUtc:iso(t24At),validUntilUtc:iso(t24At+1800000),retentionNotAfterUtc:iso(t24At+1800000),reviewerFingerprintSha256:fingerprint(t24Key)};
+ const t24Wire=Buffer.from(JSON.stringify({review:t24Review,signatureBase64:sign(null,Buffer.from("HKcode22/ReplitTranvr:PHASE6_T24_NATIVE_PRE_REGISTRY:v1\n"+JSON.stringify(t24Review)),t24Key.privateKey).toString("base64")}));
+ const insertT24=(path,kind,bytes,w)=>q("INSERT INTO phase6_private.frozen_native_packet_v39(logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) VALUES($1,1,1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",[path,kind,hash(bytes),stable.reviewedCodeSha,manifest,rights,hash(t24Wire),iso(t24At),t24Review.retentionNotAfterUtc,bytes,w]);
+ await insertT24(t24PacketPath,"T24_PRE_PACKET",t24PacketBytes,null);await insertT24(t24RegistryPath,"T24_PRE_DAY_REGISTRY",t24RegistryBytes,t24Wire);
+ const t24Result=await readProductionSignedT24Roster({pool:privateReader.pool,trust:stable,scope:trust,runDayIndex:1,t24Policy});
+ assert.equal(t24Result.status,"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO");assert.equal(t24Result.selected,1);assert.equal(t24Result.privateEntries[0].packetSha256,hash(t24PacketBytes));assert.equal(t24Result.databaseWrites,0);
+ console.log("UV022_AUTHENTIC_V0101_T24_REGISTRY_TRANSPORT_ONLY_NO_PROVIDER_PASS");
  const issuedAt=JSON.parse(Buffer.from(issued.privateProof.payloadBase64,"base64").toString("utf8")).issuedAtUtc;
  const verifiedProof=createPreFieldProofVerifier(fieldProofTrust)({permit:reviewPermit,wire:issued.privateProof,policy});
  assert.deepEqual(verifiedProof.bindFeatures(exactReview.features,issuedAt,exactReview.scope.sourceExpiresAtUtc).separatelyVerifiedFields,separate.map(x=>x.field));
