@@ -16,7 +16,7 @@ import {createProductionPreReviewer} from "../server/collection/review.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -350,11 +350,13 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),0);
 
  assert.equal((await port(source,sourcePool).reserveOriginalOnce(query)).status,"HOLD_NO_REPLAY");
- let captured;
- const automaticPost=createProductionDetachedPostLane({...postRuntime,githubRunId:run,intervalMs:100,limit:8,parallelism:1,readReviewedRoutes:archiveRead,consumeVerifiedCapture:async x=>{captured=x}});
+ // Acquisition has no settlement dependency, even with the old PRE gone.
+ const automaticPost=createProductionDetachedPostLane({...postRuntime,githubRunId:run,intervalMs:100,limit:8,parallelism:1,readReviewedRoutes:archiveRead});
  const acquired=await automaticPost.tick();
- assert.equal(acquired.captured,1);assert.equal(acquired.processed,1);assert.ok(captured);
- assert.equal(captured.status,"DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED");assert.equal(captured.originalVerified,true);assert.equal(captured.originalPreRead,false);assert.equal(captured.memberCount,1);assert.equal(postCalls,1);
+ assert.equal(acquired.captured,1);assert.equal(acquired.processed,1);
+ assert.equal(acquired.outcomes.DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED,1);assert.equal(postCalls,1);
+ const captured=await reconcileProductionDetachedPostCapture({input:postInput,trust:postTrust,sourcePool});
+ assert.equal(captured.status,"DETACHED_POST_ORIGINAL_RECOVERED_READONLY");assert.equal(captured.originalVerified,true);assert.equal(captured.originalPreRead,false);assert.equal(captured.memberCount,1);assert.equal(postCalls,1);
  const newOriginal=await readProductionDetachedPostCapture({sourcePool,capture:captured});
  assert.equal(newOriginal.privateOriginal.originalSha256,hash(postBody));assert.equal(newOriginal.settlementVerified,false);
  assert.equal(await n("SELECT count(*) FROM clean.flight_population WHERE population_query_id=$1 AND batch_id=$2",[newOriginal.privateOriginal.originalId,newOriginal.privateOriginal.reservationSha256]),1);
@@ -385,6 +387,9 @@ try{
  assert.equal(restart.status,"DETACHED_POST_ORIGINAL_RECOVERED_READONLY");assert.equal(restart.dispatchWindowClosed,true);
  assert.equal(restart.providerCalls,0);assert.equal(restart.databaseWrites,0);assert.equal(restart.labelQualified,false);
  assert.equal((await readProductionDetachedPostCapture({sourcePool,capture:restart})).privateOriginal.originalSha256,hash(postBody));
+ const independentRecovery=createProductionDetachedPostRecoveryLane({sourcePool,readReviewedRoutes:createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,mode:"RECOVER"}),assertCommissioned:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
+ const recoveredTick=await independentRecovery.tick();assert.equal(recoveredTick.recoveredCaptures,1);assert.equal(recoveredTick.providerCalls,0);assert.equal(recoveredTick.databaseWrites,0);assert.equal(recoveredTick.outcomes.DETACHED_POST_ORIGINAL_RECOVERED_READONLY,1);
+ assert.equal((await independentRecovery.tick()).processed,0);assert.equal(postCalls,1);
  const wrongReview={...postReview,independentEligibilityReviewSha256:hash("different independent context")};
  const wrongInput={...postInput,wire:{review:wrongReview,signatureBase64:sign(null,detachedPostReviewPreimage(wrongReview),postKeys.privateKey).toString("base64")}};
  const wrongTrust={...postTrust,pins:{...postTrust.pins,expectedIndependentEligibilityReviewSha256:wrongReview.independentEligibilityReviewSha256}};

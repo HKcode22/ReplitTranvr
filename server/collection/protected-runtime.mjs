@@ -96,7 +96,14 @@ export function bindProtectedCollectorInputs(ports,inputs){
   // accept an arbitrary fallback route-reader callback if archive is absent.
   need(x.routeArchive&&typeof x.routeArchive==="object","POST_ROUTE_ARCHIVE_REQUIRED");
   names.push("DAY_READER");
-  return {...x,readReviewedRoutes:undefined,routeArchive:{...x.routeArchive,pool:ports.get("DAY_READER")},sourcePool:ports.get("SOURCE_WRITE"),reviewPool:ports.get("POST_REVIEW"),reservePool:ports.get("POST_RESERVE"),assertCommissioned:combined(ports,names,x.assertCommissioned),outcomeSink:{writerPool:ports.get("POST_RESERVE"),readerPool:ports.get("HTTP_RECEIPT_READER"),assertCommissioned:combined(ports,names,x.assertCommissioned)}};
+  return {...x,readReviewedRoutes:undefined,consumeVerifiedCapture:undefined,routeArchive:{...x.routeArchive,pool:ports.get("DAY_READER")},sourcePool:ports.get("SOURCE_WRITE"),reviewPool:ports.get("POST_REVIEW"),reservePool:ports.get("POST_RESERVE"),assertCommissioned:combined(ports,names,x.assertCommissioned),outcomeSink:{writerPool:ports.get("POST_RESERVE"),readerPool:ports.get("HTTP_RECEIPT_READER"),assertCommissioned:combined(ports,names,x.assertCommissioned)}};
+ });
+ // Existing read-only actor and archive; no paid credential or settlement
+ // writer is required. Caller must explicitly supply independent read scope.
+ if(inputs.postRecovery)bind("postRecovery",()=>{
+  const x=inputs.postRecovery,names=["DAY_READER","SOURCE_READ"];
+  need(x.routeArchive&&typeof x.routeArchive==="object","POST_ROUTE_ARCHIVE_REQUIRED");
+  return {intervalMs:x.intervalMs,limit:x.limit,routeArchive:{...x.routeArchive,pool:ports.get("DAY_READER")},sourcePool:ports.get("SOURCE_READ"),assertCommissioned:combined(ports,names,x.assertCommissioned)};
  });
  const retention={};
  for(const [key,prefix] of [["primary","PRIMARY"],["private","PRIVATE"]])if(inputs.retention?.[key]){

@@ -46,3 +46,12 @@ test("S019/W064: protected enrollment and preservation bind independently withou
  assert.deepEqual(preservation.held,["prepare"]);assert.ok(preservation.configuration.pre);assert.equal(preservation.configuration.prepare,undefined);
  assert.equal(await preservation.configuration.pre.assertPreCommissioned(),true);
 });
+
+test("W068/W075 S039: protected read-only recovery binds without paid or settlement credentials",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("fixture must not connect")}}),pools={DAY_READER:pool(),SOURCE_READ:pool()};
+ const calls=[];const ports={get:n=>{if(!pools[n])throw Error("missing role");return pools[n]},commission:async n=>{calls.push(n);return true},has:n=>Boolean(pools[n]),expectedLogin:()=>undefined};
+ const b=bindProtectedCollectorInputs(ports,{post:{},postRecovery:{routeArchive:{trust:{}},intervalMs:100,limit:8,assertCommissioned:async()=>true,credential:"not forwarded",consumeVerifiedCapture:()=>{throw Error("not forwarded")}}});
+ assert.deepEqual(b.held,["post"]);assert.equal(b.configuration.post,undefined);assert.equal(b.configuration.postRecovery.sourcePool,pools.SOURCE_READ);
+ assert.equal(b.configuration.postRecovery.routeArchive.pool,pools.DAY_READER);assert.equal(b.configuration.postRecovery.credential,undefined);assert.equal(b.configuration.postRecovery.consumeVerifiedCapture,undefined);
+ assert.equal(await b.configuration.postRecovery.assertCommissioned(),true);assert.deepEqual(calls,[["DAY_READER","SOURCE_READ"]]);
+});

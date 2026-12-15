@@ -166,7 +166,7 @@ export function runPostWorker(config){return runScientificWorker("POST",config)}
 export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,signal)=>sleep(ms,undefined,{signal})}){
  if(!lanes||typeof lanes!=="object"||Array.isArray(lanes)||!signal||typeof signal.aborted!=="boolean"||typeof report!=="function"||typeof wait!=="function")throw Error("INVALID_COLLECTOR_CONFIG");
  const names=Object.keys(lanes);
- if(!names.length||names.some(n=>!["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"].includes(n)))throw Error("INVALID_COLLECTOR_LANES");
+ if(!names.length||names.some(n=>!["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"].includes(n)))throw Error("INVALID_COLLECTOR_LANES");
  const completed=await Promise.allSettled(names.map(name=>Promise.resolve().then(()=>{
   const cfg=lanes[name];
   return runLaneLoop({tick:cfg?.tick,intervalMs:cfg?.intervalMs,signal,wait,report:result=>report(name,result)});

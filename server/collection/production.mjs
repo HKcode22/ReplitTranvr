@@ -1066,7 +1066,7 @@ export async function reconcileProductionDetachedPostCapture({input,trust,source
 // reconstruct routes from expired PRE. Do not retain raw/geometry beyond
 // this wake or introduce a second paid queue.
 export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,reviewPool,reservePool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,consumeVerifiedCapture,signal,intervalMs,limit,parallelism,githubRunId,requestImpl}){
- if([readReviewedRoutes,assertCommissioned,liveAdmission,recordOutcomeOnce,consumeVerifiedCapture].some(f=>typeof f!=="function")||new Set([sourcePool,reviewPool,reservePool]).size!==3||[sourcePool,reviewPool,reservePool].some(x=>typeof x?.connect!=="function")||typeof signal?.aborted!=="boolean"||!runId(githubRunId)||typeof credential!=="string"||!credential||!Number.isSafeInteger(intervalMs)||intervalMs<1||intervalMs>2147483647||!Number.isSafeInteger(limit)||limit<1||limit>96||!Number.isSafeInteger(parallelism)||parallelism<1||parallelism>limit)fail("DETACHED_LANE_SCOPE");
+ if([readReviewedRoutes,assertCommissioned,liveAdmission,recordOutcomeOnce].some(f=>typeof f!=="function")||(consumeVerifiedCapture!==undefined&&typeof consumeVerifiedCapture!=="function")||new Set([sourcePool,reviewPool,reservePool]).size!==3||[sourcePool,reviewPool,reservePool].some(x=>typeof x?.connect!=="function")||typeof signal?.aborted!=="boolean"||!runId(githubRunId)||typeof credential!=="string"||!credential||!Number.isSafeInteger(intervalMs)||intervalMs<1||intervalMs>2147483647||!Number.isSafeInteger(limit)||limit<1||limit>96||!Number.isSafeInteger(parallelism)||parallelism<1||parallelism>limit)fail("DETACHED_LANE_SCOPE");
  // No retained route or source content in local fence: only the original
  // physical digest while its signed dispatch window can still be live.
  const handled=new Map();let running=false;
@@ -1120,7 +1120,8 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
       try{out=await reconcileProductionDetachedPostCapture({input:e.input,trust:e.trust,sourcePool})}
       catch{return {status:"DETACHED_RESTART_READBACK_UNAVAILABLE_NO_REPLAY"}}
      }
-     if(out.originalVerified===true){
+     if(out.originalVerified===true&&consumeVerifiedCapture!==undefined){
+      // Compatibility-only handoff. Protected acquisition never waits on it.
       // Existing custody remains lawful even if optional settlement handoff
       // fails. A capture is not a qualified outcome or settlement commit.
       try{await consumeVerifiedCapture(out)}catch{return {...out,status:"POST_CAPTURE_VERIFIED_HANDOFF_UNAVAILABLE"}}
@@ -1144,6 +1145,60 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
  }});
 }
 
+
+// S039/W068/W075: independently scan the SAME temporary signed route
+// archive and existing physical reservation ledger. This is readback,
+// not a new paid lane or a scientific settlement. No provider or writer
+// port is accepted. Repeated readback after process restart is harmless;
+// a missing original/receipt is not authority to repeat a reservation.
+export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sourcePool,assertCommissioned,signal,intervalMs,limit}){
+ if(typeof readReviewedRoutes!=="function"||typeof sourcePool?.connect!=="function"||typeof assertCommissioned!=="function"||typeof signal?.aborted!=="boolean"||!Number.isSafeInteger(intervalMs)||intervalMs<1||intervalMs>2147483647||!Number.isSafeInteger(limit)||limit<1||limit>96)fail("DETACHED_RECOVERY_LANE_SCOPE");
+ const observed=new Map();let running=false;
+ return Object.freeze({intervalMs,tick:async()=>{
+  if(running)fail("DETACHED_RECOVERY_LANE_OVERLAP");running=true;
+  const empty=status=>({status,selected:0,processed:0,recoveredCaptures:0,verifiedHttpReceipts:0,pending:0,unverified:0,rejected:0,providerCalls:0,databaseWrites:0,outcomes:{}});
+  try{
+   if(signal.aborted)return empty("COLLECTION_STOPPED");
+   if(await assertCommissioned()!==true||signal.aborted)return empty("POST_RECOVERY_COMMISSIONING_REQUIRED");
+   const now=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,at)=>at);
+   for(const [id,end] of observed)if(end<=now)observed.delete(id);
+   let rows;try{rows=await readReviewedRoutes({limit,observedAtUtc:new Date(now).toISOString(),excludeRequestSha256s:[...observed.keys()],signal})}catch{return empty("POST_RECOVERY_SELECTION_UNAVAILABLE")}
+   if(!Array.isArray(rows)||rows.length>limit)return empty("POST_RECOVERY_SELECTION_INVALID");
+   const result=empty("POST_RECOVERY_TICK_COMPLETE");result.selected=rows.length;
+   // Authenticate every candidate, including its original run identity,
+   // before reading ledger or original bytes. Conflicting reviewed contexts
+   // are never resolved by first-wins. Invalid peers do not block valid ones.
+   const candidates=new Map(),conflicts=new Set();
+   for(const entry of rows){
+    try{
+     const input=structuredClone(entry.input),trust=structuredClone(entry.trust),z=detachedBinding(input,trust,now,true),id=z.p.physicalRequestSha256;
+     if(observed.has(id)){continue}
+     if(conflicts.has(id)){result.rejected++;continue}
+     if(candidates.has(id)){
+      if(candidates.get(id).context!==z.p.contextSha256){candidates.delete(id);conflicts.add(id);result.rejected+=2}else result.rejected++;
+      continue;
+     }
+     candidates.set(id,{id,input,trust,start:z.p.start,end:z.p.end,valid:Math.min(z.valid,z.retention,z.rightsEnd),context:z.p.contextSha256});
+    }catch{result.rejected++}
+   }
+   for(const e of candidates.values()){
+    if(signal.aborted)break;
+    if(now<e.start){result.pending++;continue}
+    if(await assertCommissioned()!==true||signal.aborted){result.status="POST_RECOVERY_COMMISSIONING_REQUIRED";break}
+    let out;try{out=await reconcileProductionDetachedPostCapture({input:e.input,trust:e.trust,sourcePool})}catch{out={status:"POST_RECOVERY_READBACK_UNAVAILABLE_NO_REPLAY"}}
+    result.processed++;result.outcomes[out.status]=(result.outcomes[out.status]??0)+1;
+    if(out.originalVerified===true){result.recoveredCaptures++;observed.set(e.id,e.valid)}
+    else if(out.outcomeAcknowledged===true){result.verifiedHttpReceipts++;observed.set(e.id,e.valid)}
+    else if(now<e.end&&["DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY","DETACHED_RESTART_CAPTURE_UNAVAILABLE_NO_REPLAY"].includes(out.status))result.pending++;
+    else result.unverified++;
+   }
+   if(signal.aborted)result.status="COLLECTION_STOPPED";
+   else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&(result.unverified||result.rejected))result.status="POST_RECOVERY_PARTIAL_READBACK_NO_REPLAY";
+   else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&!rows.length)result.status="NO_DUE_WORK";
+   return result;
+  }finally{running=false}
+ }});
+}
 
 // F003/F017/F048: non-content receipt, exact existing reservation and fresh
 // restricted readback. SOURCE readback uses a new connection; POST uses a

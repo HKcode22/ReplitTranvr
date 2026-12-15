@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {productionActors,parseRestrictedDatabaseUrl,verifyRestrictedSession,inspectRestrictedContracts} from "../server/collection/roles.mjs";
 import {assembleProductionRuntime,runProductionCollector,summarizeRuntimeResult} from "../server/collection/runtime.mjs";
-import {createProductionDetachedPostLane} from "../server/collection/production.mjs";
+import {createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane} from "../server/collection/production.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const host="ep-reviewed-fixture.us-east-1.aws.neon.tech",pin=hash(host+"/neondb"),login=productionActors.SOURCE.login;
 test("C009: scoped TLS URLs refuse app login, endpoint drift, disabled TLS, role confusion and injection",()=>{
@@ -65,10 +65,12 @@ test("C009: report contains aggregate status only, not private bytes, identifier
  const x=summarizeRuntimeResult("POST_ACQUIRE",{status:"POST_ACQUISITION_TICK_COMPLETE",processed:3,captured:1,secret:"fixture",privateOriginal:{id:"secret"},outcomes:{PROVIDER_NO_CONTENT:2,"secret id":1}});
  assert.deepEqual(x,{lane:"POST_ACQUIRE",status:"POST_ACQUISITION_TICK_COMPLETE",processed:3,captured:1,outcomes:{PROVIDER_NO_CONTENT:2}});
 });
-test("W069: POST automatic lane refuses missing custody callback and denied commissioning before connecting",async()=>{
+test("W069/S039: acquisition requires signed routes, not optional settlement handoff; denied commissioning before connecting",async()=>{
  const pool=()=>({connect:async()=>{throw Error("must not connect")}}),signal=new AbortController().signal;
  const config={sourcePool:pool(),reviewPool:pool(),reservePool:pool(),credential:"fixture",githubRunId:"123456",intervalMs:100,limit:2,parallelism:1,signal,readReviewedRoutes:async()=>{throw Error("must not read")},liveAdmission:async()=>false,assertCommissioned:async()=>false,recordOutcomeOnce:async()=>{},consumeVerifiedCapture:async()=>{}};
  assert.throws(()=>createProductionDetachedPostLane({...config,readReviewedRoutes:undefined}),/DETACHED_LANE_SCOPE/);
+ assert.equal((await createProductionDetachedPostLane({...config,consumeVerifiedCapture:undefined}).tick()).status,"POST_COMMISSIONING_REQUIRED");
+ assert.throws(()=>createProductionDetachedPostLane({...config,consumeVerifiedCapture:true}),/DETACHED_LANE_SCOPE/);
  assert.equal((await createProductionDetachedPostLane(config).tick()).status,"POST_COMMISSIONING_REQUIRED");
 });
 
@@ -81,4 +83,13 @@ test("F048: staged receipt/proof SQL is one transaction with intact exact digest
  assert.ok(proof.includes("p_run !~ '^[0-9]{5,25}$' OR p_run='00000'"));
  assert.ok(proof.includes("REVOKE ALL ON FUNCTION clean.read_phase5_detached_reservation_proof_v39"));
  assert.ok(!/^GRANT /m.test(sql));
+});
+
+test("W068/W075 S039: recovery has no paid or settlement prerequisite; denied commissioning precedes read",async()=>{
+ const c=new AbortController(),p={connect:async()=>{throw Error("must not connect")}};
+ const config={sourcePool:p,assertCommissioned:async()=>false,readReviewedRoutes:async()=>{throw Error("must not read")},signal:c.signal,intervalMs:100,limit:8};
+ const lane=createProductionDetachedPostRecoveryLane(config);
+ assert.equal((await lane.tick()).status,"POST_RECOVERY_COMMISSIONING_REQUIRED");
+ c.abort();assert.equal((await lane.tick()).status,"COLLECTION_STOPPED");
+ assert.throws(()=>createProductionDetachedPostRecoveryLane({...config,readReviewedRoutes:undefined}),/DETACHED_RECOVERY_LANE_SCOPE/);
 });

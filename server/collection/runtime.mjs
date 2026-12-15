@@ -3,16 +3,16 @@
 // second scheduler, does not create reviews, and has no default paid scope.
 import {setTimeout as sleep} from "node:timers/promises";
 import {createProductionSourceLane,createProductionPreLanes,createProductionDetachedPostRouteReader} from "./signed-day.mjs";
-import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionHttpOutcomeSink} from "./production.mjs";
+import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
-export const runtimeLaneNames=Object.freeze(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"]);
+export const runtimeLaneNames=Object.freeze(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"]);
 const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","PRIMARY_RETENTION","PRIVATE_RETENTION"]);
 // The adapter configs are the protected caller's existing reviewed inputs.
 // They are never substituted with permissive dummy callbacks. Incompatible
 // config is reported at lane scope and does not suppress other retention.
-export function assembleProductionRuntime({source,prepare,pre,post,retention,signal}){
+export function assembleProductionRuntime({source,prepare,pre,post,postRecovery,retention,signal}){
  need(typeof signal?.aborted==="boolean","SIGNAL");
  const lanes={},readiness=Object.fromEntries(runtimeLaneNames.map(n=>[n,"NOT_CONNECTED"]));
  const install=(names,build)=>{
@@ -34,6 +34,10 @@ export function assembleProductionRuntime({source,prepare,pre,post,retention,sig
   const readReviewedRoutes=post.routeArchive===undefined?post.readReviewedRoutes:createProductionDetachedPostRouteReader({...post.routeArchive,githubRunId:post.githubRunId,mode:"ACQUIRE"});
   return {POST_ACQUIRE:createProductionDetachedPostLane({...post,recordOutcomeOnce,readReviewedRoutes,signal})};
  });
+ if(postRecovery!==undefined)install(["POST_RECOVER"],()=>{
+  const readReviewedRoutes=createProductionDetachedPostRouteReader({...postRecovery.routeArchive,mode:"RECOVER"});
+  return {POST_RECOVER:createProductionDetachedPostRecoveryLane({...postRecovery,readReviewedRoutes,signal})};
+ });
  // Primary and private are intentionally separate here, including when
  // one has no credentials, invalid policy, or an uncommissioned role.
  for(const [key,name] of [["primary","PRIMARY_RETENTION"],["private","PRIVATE_RETENTION"]]){
@@ -48,7 +52,7 @@ const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
 export function summarizeRuntimeResult(lane,result){
  need(runtimeLaneNames.includes(lane),"REPORT_LANE");
  const safe={lane,status:statusSafe(result?.status)?result.status:"UNVERIFIED_RESULT"};
- for(const k of ["selected","processed","verified","removed","batches","dueCount","hardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unacknowledgedOutcomes","rejected","deferred","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures"]){
+ for(const k of ["selected","processed","verified","removed","batches","dueCount","hardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unacknowledgedOutcomes","rejected","deferred","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];
  }
  for(const k of ["deadlineEvidenceHold","predeadlineUnproven","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
