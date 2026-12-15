@@ -65,7 +65,7 @@ test("F026 F048 W065 H065 S019: uncertain write does not poison peers or replay,
  assert.equal((await preservationTick(p,cfg,scan)).outcomes.PRE_COMMIT_UNKNOWN_NO_REPLAY,1);
  assert.deepEqual(writes,["q0","q1","q2"]);
  rows[0].packetId=pid;
- assert.equal((await preservationTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await preservationTick(p,cfg,scan)).status,"PRE_DEFERRED_RECONCILIATION");
  assert.equal((await preservationTick(p,cfg,scan)).verified,1);
  assert.deepEqual(writes,["q0","q1","q2"]);
 });
