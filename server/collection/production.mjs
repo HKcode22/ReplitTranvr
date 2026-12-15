@@ -903,6 +903,13 @@ export function inspectDetachedPostReview(input,trust,observedAtUtc){
  const z=detachedBinding(structuredClone(input),structuredClone(trust),utc(observedAtUtc));
  return Object.freeze({status:"DETACHED_PHYSICAL_POST_REVIEW_VERIFIED_NO_GO",originalAccessWindowClosed:z.originalAccessWindowClosed,withinSignedDispatchWindow:inWindow(z.p,utc(observedAtUtc)),providerCalls:0,databaseWrites:0,paidGo:false});
 }
+// Custody validation is read-only: the original signed validity is
+// binding, but dispatch closure alone does not make the review unreadable.
+// No executable paid binding can escape this inspection.
+export function inspectDetachedPostReviewForCustody(input,trust,observedAtUtc){
+ const now=utc(observedAtUtc),z=detachedBinding(structuredClone(input),structuredClone(trust),now,true);
+ return Object.freeze({status:"DETACHED_POST_CUSTODY_REVIEW_VERIFIED_NO_GO",withinSignedDispatchWindow:inWindow(z.p,now),dispatchWindowClosed:now>=z.p.end,reviewedAtUtc:input.wire.review.reviewedAtUtc,validUntilUtc:new Date(Math.min(z.valid,z.retention,z.rightsEnd)).toISOString(),providerCalls:0,databaseWrites:0,paidGo:false});
+}
 const postCustody=Object.freeze({providerApiVersion:"V39-FUTURE-POST-REVIEWED-SOURCE-V1",fidsProtocolVersion:"P5-FUTURE-POST-V0083-ONE-GET-V1"});
 async function prepareDetachedPostCall(pool,p,valid){
  return transaction(pool,{kind:"POST_REVIEW"},false,async(c,now)=>{

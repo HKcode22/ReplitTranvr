@@ -8,7 +8,7 @@ import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher,readProductionSignedT24Roster} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
@@ -252,6 +252,20 @@ try{
  assert.equal(inspectDetachedPostReview(postInput,postTrust,iso(now)).originalAccessWindowClosed,true);
  let postCalls=0;
  const postBody=Buffer.from(JSON.stringify({departures:[{id:"post-native",number:"SQ999",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(postFrom+60000)}},arrival:{airport:{icao:"OMAA"}}}]}));
+ // Actual V0106 temporary archive, existing separate reader/publisher roles.
+ const routeRef={runDayIndex:1,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
+ const routeArchive={trust:{...stable,expectedPublisherSessionLogin:privateReader.publisherLogin},references:[routeRef]};
+ const routeSignal=new AbortController().signal;
+ const archivePub=createProductionDetachedPostRoutePublisher({...routeArchive,readerPool:privateReader.pool,writerPool:privateReader.publisherPool,assertCommissioned:async()=>true,signal:routeSignal});
+ const deniedArchive=createProductionDetachedPostRoutePublisher({...routeArchive,readerPool:privateReader.pool,writerPool:privateReader.publisherPool,assertCommissioned:async()=>false,signal:routeSignal});
+ assert.equal((await deniedArchive({reference:routeRef,input:postInput})).status,"POST_ROUTE_PUBLISH_HOLD");
+ assert.equal((await archivePub({reference:routeRef,input:postInput})).status,"POST_ROUTE_COMMITTED_VERIFIED");
+ assert.equal((await archivePub({reference:routeRef,input:postInput})).status,"POST_ROUTE_ALREADY_VERIFIED");
+ const archiveRead=createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,githubRunId:run});
+ const scan=async(reader)=>reader({limit:8,observedAtUtc:(await row("SELECT clock_timestamp() AS at")).at.toISOString(),signal:routeSignal});
+ const storedRoutes=await scan(archiveRead);assert.equal(storedRoutes.length,1);assert.deepEqual(storedRoutes[0].input,postInput);
+ assert.equal((await scan(createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,githubRunId:"987654321"}))).length,0);
+ console.log("UV022_AUTHENTIC_V0106_DETACHED_ROUTE_PUBLICATION_AND_DISCOVERY_NO_PROVIDER_PASS");
  const postRuntime={input:postInput,trust:postTrust,reviewPool:postReviewPool,reservePool:postPool,sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},signal:new AbortController().signal,requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{postCalls++;const response=Readable.from([postBody]);response.statusCode=200;response.headers={};callback(response)};return req;}};
  await assert.rejects(()=>runProductionDetachedPostChild({...postRuntime,input:{...postInput,wire:{...postInput.wire,signatureBase64:Buffer.alloc(64).toString("base64")}}}),/DETACHED_REVIEW_SIGNATURE/);
  assert.equal(postCalls,0);
@@ -333,7 +347,10 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),0);
 
  assert.equal((await port(source,sourcePool).reserveOriginalOnce(query)).status,"HOLD_NO_REPLAY");
- const captured=await runProductionDetachedPostChild(postRuntime);
+ let captured;
+ const automaticPost=createProductionDetachedPostLane({...postRuntime,githubRunId:run,intervalMs:100,limit:8,parallelism:1,readReviewedRoutes:archiveRead,consumeVerifiedCapture:async x=>{captured=x}});
+ const acquired=await automaticPost.tick();
+ assert.equal(acquired.captured,1);assert.equal(acquired.processed,1);assert.ok(captured);
  assert.equal(captured.status,"DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED");assert.equal(captured.originalVerified,true);assert.equal(captured.originalPreRead,false);assert.equal(captured.memberCount,1);assert.equal(postCalls,1);
  const newOriginal=await readProductionDetachedPostCapture({sourcePool,capture:captured});
  assert.equal(newOriginal.privateOriginal.originalSha256,hash(postBody));assert.equal(newOriginal.settlementVerified,false);
@@ -358,7 +375,10 @@ try{
  if(untilDue>0){assert.ok(untilDue<=210000);await sleep(untilDue);}
  // A new worker has only the retained, independently signed route. No
  // in-memory capture token, old PRE bytes, credential or transport.
- const restart=await reconcileProductionDetachedPostCapture({input:postInput,trust:postTrust,sourcePool});
+ const recoveryRoutes=await scan(createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,mode:"RECOVER"}));
+ assert.equal(recoveryRoutes.length,1);assert.deepEqual(recoveryRoutes[0].input,postInput);
+ assert.equal((await scan(archiveRead)).length,0);
+ const restart=await reconcileProductionDetachedPostCapture({...recoveryRoutes[0],sourcePool});
  assert.equal(restart.status,"DETACHED_POST_ORIGINAL_RECOVERED_READONLY");assert.equal(restart.dispatchWindowClosed,true);
  assert.equal(restart.providerCalls,0);assert.equal(restart.databaseWrites,0);assert.equal(restart.labelQualified,false);
  assert.equal((await readProductionDetachedPostCapture({sourcePool,capture:restart})).privateOriginal.originalSha256,hash(postBody));
@@ -452,7 +472,7 @@ try{
  assert.equal(recovered.status,"PRE_REVIEW_RECONCILED_VERIFIED");assert.equal(recovered.commitAcknowledged,false);assert.equal(inserts,1);
  assert.deepEqual(await readProof(reviewPermit),issued.privateProof);
  const restarted=await publish(proofInput);assert.equal(restarted.status,"PRE_REVIEW_ALREADY_VERIFIED");assert.equal(restarted.insertAttempted,false);
- assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),2);
+ assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),3);
  await assert.rejects(()=>publish({...proofInput,permit:{...reviewPermit,flightInstanceId:"foreign-permit"}}),/PRE_FIELD_PROOF_PERMIT/);
  console.log("UV022_AUTHENTIC_V0106_PRE_PROOF_PUBLICATION_RESTART_LOST_ACK_READBACK_PASS");
  // Separate synthetic future T24 registry transport fixture. It tests

@@ -4,7 +4,7 @@
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {translateSignedSourceChild} from "./signed-source.mjs";
-import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates,planProductionSourceWake} from "./production.mjs";
+import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates,planProductionSourceWake,detachedPostReviewPreimage,inspectDetachedPostReviewForCustody} from "./production.mjs";
 import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "./pre-queue.mjs";
 import {researchDigest,loadPacketBPolicy} from "./packet.mjs";
@@ -781,8 +781,19 @@ function compilePreReviewTransport(config){
  };
  return {t,authenticate};
 }
+function authenticateStoredReviewRow(row,compiled,kind,p,logicalPath,now){
+ const {t,authenticate}=compiled;
+ need(row.logical_path===logicalPath&&row.kind==="PHASE7_SIGNED_REVIEW"&&row.run_day_index===p.runDayIndex&&row.shard_index===1&&row.reviewed_code_sha===t.reviewedCodeSha&&row.manifest_sha256===t.manifestSha256&&row.rights_sha256===t.rightsSha256&&row.review_wire_bytes===null&&realReviewSha(row.content_sha256)&&realReviewSha(row.external_review_sha256),"PRE_LANE_ARCHIVE_ROW");
+ const reviewed=db(row.externally_reviewed_at_utc),committed=db(row.committed_at_utc),expiry=db(row.retention_not_after_utc);
+ need(reviewed<=committed&&committed<=now&&now<expiry&&expiry-reviewed<=86400000,"PRE_LANE_ARCHIVE_CLOCK");
+ const wire=json(row.payload_bytes,100,65000);
+ need(Buffer.from(JSON.stringify(wire)).equals(row.payload_bytes)&&hash(row.payload_bytes)===row.content_sha256,"PRE_LANE_ARCHIVE_BYTES");
+ const checked=authenticate(kind,p,wire,now);
+ need(checked.reviewed===reviewed&&checked.valid===expiry&&hash(checked.bytes)===row.external_review_sha256,"PRE_LANE_ARCHIVE_RECEIPT_DRIFT");
+ return {wire,expiry};
+}
 async function readStoredPreWire(pool,compiled,kind,p,allowAbsent=false){
- const {t,authenticate}=compiled,logicalPath=preReviewPath(t,kind,p);
+ const {t,authenticate}=compiled,logicalPath=(compiled.logicalPath??preReviewPath)(t,kind,p);
  const c=await pool.connect();let begun=false,rollbackAttempted=false;
  try{
   begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -797,14 +808,7 @@ async function readStoredPreWire(pool,compiled,kind,p,allowAbsent=false){
    rollbackAttempted=true;await c.query("ROLLBACK");begun=false;return null;
   }
   need(got?.rowCount===1&&got.rows?.length===1,"PRE_LANE_ARCHIVE_MISSING");
-  const row=got.rows[0];
-  need(row.logical_path===logicalPath&&row.kind==="PHASE7_SIGNED_REVIEW"&&row.run_day_index===p.runDayIndex&&row.shard_index===1&&row.reviewed_code_sha===t.reviewedCodeSha&&row.manifest_sha256===t.manifestSha256&&row.rights_sha256===t.rightsSha256&&row.review_wire_bytes===null&&realReviewSha(row.content_sha256)&&realReviewSha(row.external_review_sha256),"PRE_LANE_ARCHIVE_ROW");
-  const reviewed=db(row.externally_reviewed_at_utc),committed=db(row.committed_at_utc),expiry=db(row.retention_not_after_utc);
-  need(reviewed<=committed&&committed<=now&&now<expiry&&expiry-reviewed<=86400000,"PRE_LANE_ARCHIVE_CLOCK");
-  const wire=json(row.payload_bytes,100,65000);
-  need(Buffer.from(JSON.stringify(wire)).equals(row.payload_bytes)&&hash(row.payload_bytes)===row.content_sha256,"PRE_LANE_ARCHIVE_BYTES");
-  const checked=authenticate(kind,p,wire,now);
-  need(checked.reviewed===reviewed&&checked.valid===expiry&&hash(checked.bytes)===row.external_review_sha256,"PRE_LANE_ARCHIVE_RECEIPT_DRIFT");
+  const {wire,expiry}=authenticateStoredReviewRow(got.rows[0],compiled,kind,p,logicalPath,now);
   const end=await readerClock(c,t);
   need(end>=now&&end-now<=120000&&end<expiry,"PRE_LANE_ARCHIVE_FINAL_CLOCK");
   rollbackAttempted=true;await c.query("ROLLBACK");begun=false;
@@ -830,12 +834,16 @@ export function createProductionPreProofReader(config){
 export function createProductionPreReviewPublisher(config){
  const {writerPool,readerPool,assertCommissioned,signal}=config;
  need(typeof writerPool?.connect==="function"&&typeof readerPool?.connect==="function"&&writerPool!==readerPool&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&config.policy!==undefined&&typeof config.proofReviewerPublicKeyPem==="string","PRE_REVIEW_PUBLISHER_SCOPE");
- const compiled=compilePreReviewTransport(config),{t,authenticate}=compiled;
+ return createStoredReviewPublisher(config,compilePreReviewTransport(config),"PRE_REVIEW");
+}
+function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,signal},compiled,prefix){
+ need(typeof writerPool?.connect==="function"&&typeof readerPool?.connect==="function"&&writerPool!==readerPool&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","REVIEW_PUBLISHER_SCOPE");
+ const {t,authenticate}=compiled;
  need(/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/.test(t.expectedPublisherSessionLogin??"")&&t.expectedPublisherSessionLogin!==t.expectedReaderSessionLogin,"PRE_REVIEW_PUBLISHER_LOGIN");
  return async({kind,permit,wire})=>{
-  const p=structuredClone(permit),w=structuredClone(wire),logicalPath=preReviewPath(t,kind,p);
+  const p=structuredClone(permit),w=structuredClone(wire),logicalPath=(compiled.logicalPath??preReviewPath)(t,kind,p);
   const hold=status=>Object.freeze({status,verified:false,providerCalls:0,scientificPreVerified:false});
-  if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return hold("PRE_REVIEW_PUBLISH_HOLD");
+  if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return hold(prefix+"_PUBLISH_HOLD");
   const c=await writerPool.connect();let begun=false,insertAttempted=false,commitAttempted=false,commitAck=false,existing=false,discard=true;
   try{
    begun=true;await c.query("BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");
@@ -850,7 +858,7 @@ export function createProductionPreReviewPublisher(config){
     await c.query("ROLLBACK");begun=false;
    }else{
     if(signal.aborted||await assertCommissioned()!==true||signal.aborted){
-     await c.query("ROLLBACK");begun=false;return hold("PRE_REVIEW_PUBLISH_HOLD");
+     await c.query("ROLLBACK");begun=false;return hold(prefix+"_PUBLISH_HOLD");
     }
     insertAttempted=true;
     const z=await c.query("INSERT INTO "+PACKET+" (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) VALUES($1,'PHASE7_SIGNED_REVIEW',$2,1,$3,$4,$5,$6,$7,$8,$9,$10,NULL)",[logicalPath,p.runDayIndex,t.reviewedCodeSha,t.manifestSha256,t.rightsSha256,hash(bytes),hash(checked.bytes),new Date(checked.reviewed).toISOString(),new Date(checked.valid).toISOString(),bytes]);
@@ -867,8 +875,99 @@ export function createProductionPreReviewPublisher(config){
    // Known or unknown write: do not execute another insert in this call.
   }finally{c.release(discard)}
   let observed;
-  try{observed=await readStoredPreWire(readerPool,compiled,kind,p)}catch{return hold("PRE_REVIEW_PUBLISH_READBACK_UNKNOWN_NO_REPLAY")}
-  if(JSON.stringify(observed)!==JSON.stringify(w))return hold("PRE_REVIEW_PUBLISH_CONFLICT_NO_REPLAY");
-  return Object.freeze({status:existing?"PRE_REVIEW_ALREADY_VERIFIED":commitAck?"PRE_REVIEW_COMMITTED_VERIFIED":"PRE_REVIEW_RECONCILED_VERIFIED",verified:true,insertAttempted,commitAcknowledged:commitAck,providerCalls:0,scientificPreVerified:false});
+  try{observed=await readStoredPreWire(readerPool,compiled,kind,p)}catch{return hold(prefix+"_PUBLISH_READBACK_UNKNOWN_NO_REPLAY")}
+  if(JSON.stringify(observed)!==JSON.stringify(w))return hold(prefix+"_PUBLISH_CONFLICT_NO_REPLAY");
+  return Object.freeze({status:existing?prefix+"_ALREADY_VERIFIED":commitAck?prefix+"_COMMITTED_VERIFIED":prefix+"_RECONCILED_VERIFIED",verified:true,insertAttempted,commitAcknowledged:commitAck,providerCalls:0,scientificPreVerified:false});
+ };
+}
+
+
+// W069/S039: same existing V0106 temporary signed-review transport.
+// Store ONLY the existing detached route projection and original signed
+// review wire, never a PRE payload, raw FIDS body, credential or signing key.
+// A separately authenticated protected caller supplies the exact reviewed
+// references and trust pins. The archive never chooses its own authority.
+const detachedRouteKind="DETACHED_POST_ROUTE";
+const postRun=x=>typeof x==="string"&&/^[0-9]{5,25}$/.test(x)&&x!=="00000";
+function detachedRoutePath(t,kind,ref){
+ need(kind===detachedRouteKind&&int(ref?.runDayIndex,1,31)&&realReviewSha(ref.requestSha256)&&postRun(ref.githubRunId),"POST_ROUTE_REF");
+ return "data-collection/phase5/frozen/p7review_"+hash(JSON.stringify([kind,t.manifestSha256,ref.runDayIndex,ref.requestSha256,ref.githubRunId]))+".json";
+}
+function compileDetachedRouteArchive({trust,references}){
+ const t=structuredClone(trust);publicDayKey(t);
+ need(Array.isArray(references)&&int(references.length,1,384),"POST_ROUTE_REFS");
+ const refs=new Map(),physical=new Set();
+ for(const raw of references){
+  need(exact(raw,["runDayIndex","requestSha256","githubRunId","trust"]),"POST_ROUTE_REF_FIELDS");
+  const ref=structuredClone(raw),logicalPath=detachedRoutePath(t,detachedRouteKind,ref),pins=ref.trust?.pins;
+  need(!refs.has(logicalPath)&&!physical.has(ref.requestSha256)&&pins?.expectedManifestSha256===t.manifestSha256&&pins.expectedReviewedCodeSha===t.reviewedCodeSha&&pins.expectedSourceRightsSha256===t.rightsSha256&&pins.independentDetachedGeometryReviewApproved===true,"POST_ROUTE_REF_SCOPE");
+  // The independently pinned reviewer must not be the day/query signer.
+  need(realReviewSha(pins.expectedReviewerFingerprintSha256)&&![t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256].includes(pins.expectedReviewerFingerprintSha256),"POST_ROUTE_SIGNER_SEPARATION");
+  physical.add(ref.requestSha256);refs.set(logicalPath,ref);
+ }
+ const logicalPath=(_t,kind,ref)=>{
+  const key=detachedRoutePath(t,kind,ref);
+  need(refs.has(key),"POST_ROUTE_UNREVIEWED_REF");return key;
+ };
+ const authenticate=(kind,ref,input,now)=>{
+  const stable=refs.get(logicalPath(t,kind,ref));
+  need(input?.githubRunId===stable.githubRunId&&input?.route?.requestSha256===stable.requestSha256,"POST_ROUTE_IDENTITY");
+  const proof=inspectDetachedPostReviewForCustody(input,stable.trust,new Date(now).toISOString());
+  const reviewed=utc(proof.reviewedAtUtc),valid=utc(proof.validUntilUtc);
+  need(reviewed<=now&&now<valid&&valid-reviewed<=86400000,"POST_ROUTE_CUSTODY_CLOCK");
+  return {bytes:detachedPostReviewPreimage(input.wire.review),reviewed,valid,proof};
+ };
+ return {t,refs,logicalPath,authenticate};
+}
+export function createProductionDetachedPostRoutePublisher(config){
+ const compiled=compileDetachedRouteArchive(config),publish=createStoredReviewPublisher(config,compiled,"POST_ROUTE");
+ return ({reference,input})=>publish({kind:detachedRouteKind,permit:reference,wire:input});
+}
+// Bounded round-robin of exact reviewed reference keys, one SQL snapshot
+// per wake. Missing, invalid or expired individual route is local. The
+// private reader never opens expired payloads or enumerates other lanes.
+export function createProductionDetachedPostRouteReader(config){
+ const {pool,githubRunId,mode="ACQUIRE"}=config;
+ need(typeof pool?.connect==="function"&&["ACQUIRE","RECOVER"].includes(mode)&&(mode==="RECOVER"||postRun(githubRunId)),"POST_ROUTE_READER_SCOPE");
+ const compiled=compileDetachedRouteArchive(config),{t,refs}=compiled;
+ const list=[...refs.entries()].filter(([,ref])=>mode==="RECOVER"||ref.githubRunId===githubRunId);
+ let cursor=0,running=false;
+ return async ({limit,observedAtUtc,excludeRequestSha256s=[],signal})=>{
+  need(!running&&int(limit,1,96)&&typeof signal?.aborted==="boolean"&&Array.isArray(excludeRequestSha256s)&&excludeRequestSha256s.every(sha),"POST_ROUTE_SCAN_SCOPE");
+  if(signal.aborted||!list.length)return [];
+  const priorClock=utc(observedAtUtc),excluded=new Set(excludeRequestSha256s),selected=new Map();
+  for(let i=0;i<list.length&&selected.size<limit;i++){
+   const [key,ref]=list[cursor];cursor=(cursor+1)%list.length;
+   if(!excluded.has(ref.requestSha256))selected.set(key,ref);
+  }
+  if(!selected.size)return [];
+  running=true;let c,begun=false,rollbackAttempted=false;
+  try{
+   c=await pool.connect();
+   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");begun=true;
+   await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
+   const now=await readerClock(c,t);
+   need(now>=priorClock,"POST_ROUTE_CLOCK_REGRESSION");
+   await checkPreReviewTransport(c);
+   const query=packetSql.replace("logical_path=$1 AND kind=$2","logical_path=ANY($1::text[]) AND kind=$2 AND retention_not_after_utc>clock_timestamp()");
+   const got=await c.query(query,[[...selected.keys()],"PHASE7_SIGNED_REVIEW",65000]);
+   need(got?.rowCount===got?.rows?.length&&got.rowCount<=selected.size,"POST_ROUTE_SCAN_COUNT");
+   const found=new Set(),valid=[];
+   for(const row of got.rows){
+    need(selected.has(row.logical_path)&&!found.has(row.logical_path),"POST_ROUTE_SCAN_IDENTITY");found.add(row.logical_path);
+    const ref=selected.get(row.logical_path);
+    try{
+     const x=authenticateStoredReviewRow(row,compiled,detachedRouteKind,ref,row.logical_path,now);
+     const end=utc(x.wire.route.postDispatchHardLatestUtc);
+     if(mode==="ACQUIRE"&&now>=end)continue;
+     valid.push({input:x.wire,trust:structuredClone(ref.trust),expiry:x.expiry,end});
+    }catch{/* A bad member does not suppress independently valid peers. */}
+   }
+   const at=await readerClock(c,t);
+   need(at>=now&&at-now<=120000,"POST_ROUTE_FINAL_CLOCK");
+   rollbackAttempted=true;await c.query("ROLLBACK");begun=false;
+   if(signal.aborted)return [];
+   return valid.filter(x=>at<x.expiry&&(mode==="RECOVER"||at<x.end)).map(({input,trust})=>({input,trust}));
+  }finally{try{if(c&&begun&&!rollbackAttempted)await c.query("ROLLBACK")}finally{if(c)c.release(true);running=false}}
  };
 }

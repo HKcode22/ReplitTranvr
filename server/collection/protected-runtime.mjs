@@ -89,7 +89,11 @@ export function bindProtectedCollectorInputs(ports,inputs){
  });
  if(inputs.post)bind("post",()=>{
   const x=inputs.post,names=["SOURCE_WRITE","POST_REVIEW","POST_RESERVE","HTTP_RECEIPT_READER"];
-  return {...x,sourcePool:ports.get("SOURCE_WRITE"),reviewPool:ports.get("POST_REVIEW"),reservePool:ports.get("POST_RESERVE"),assertCommissioned:combined(ports,names,x.assertCommissioned),outcomeSink:{writerPool:ports.get("POST_RESERVE"),readerPool:ports.get("HTTP_RECEIPT_READER"),assertCommissioned:combined(ports,names,x.assertCommissioned)}};
+  // Protected production must use actual stored review transport. Do not
+  // accept an arbitrary fallback route-reader callback if archive is absent.
+  need(x.routeArchive&&typeof x.routeArchive==="object","POST_ROUTE_ARCHIVE_REQUIRED");
+  names.push("DAY_READER");
+  return {...x,readReviewedRoutes:undefined,routeArchive:{...x.routeArchive,pool:ports.get("DAY_READER")},sourcePool:ports.get("SOURCE_WRITE"),reviewPool:ports.get("POST_REVIEW"),reservePool:ports.get("POST_RESERVE"),assertCommissioned:combined(ports,names,x.assertCommissioned),outcomeSink:{writerPool:ports.get("POST_RESERVE"),readerPool:ports.get("HTTP_RECEIPT_READER"),assertCommissioned:combined(ports,names,x.assertCommissioned)}};
  });
  const retention={};
  for(const [key,prefix] of [["primary","PRIMARY"],["private","PRIVATE"]])if(inputs.retention?.[key]){

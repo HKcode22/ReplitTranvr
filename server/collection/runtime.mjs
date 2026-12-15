@@ -2,7 +2,7 @@
 // main workflow is the owner of execution/admission. This module is not a
 // second scheduler, does not create reviews, and has no default paid scope.
 import {setTimeout as sleep} from "node:timers/promises";
-import {createProductionSourceLane,createProductionPreLanes} from "./signed-day.mjs";
+import {createProductionSourceLane,createProductionPreLanes,createProductionDetachedPostRouteReader} from "./signed-day.mjs";
 import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
@@ -31,7 +31,8 @@ export function assembleProductionRuntime({source,prepare,pre,post,retention,sig
  if(pre!==undefined)install(["PRE"],()=>createProductionPreLanes({...pre,signal},["PRE"]));
  if(post!==undefined)install(["POST_ACQUIRE"],()=>{
   const recordOutcomeOnce=post.outcomeSink===undefined?post.recordOutcomeOnce:createProductionHttpOutcomeSink({...post.outcomeSink,kind:"POST"});
-  return {POST_ACQUIRE:createProductionDetachedPostLane({...post,recordOutcomeOnce,signal})};
+  const readReviewedRoutes=post.routeArchive===undefined?post.readReviewedRoutes:createProductionDetachedPostRouteReader({...post.routeArchive,githubRunId:post.githubRunId,mode:"ACQUIRE"});
+  return {POST_ACQUIRE:createProductionDetachedPostLane({...post,recordOutcomeOnce,readReviewedRoutes,signal})};
  });
  // Primary and private are intentionally separate here, including when
  // one has no credentials, invalid policy, or an uncommissioned role.
