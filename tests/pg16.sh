@@ -11,7 +11,7 @@ expect "select current_database()||':'||(current_setting('server_version_num')::
 "${P[@]}" -f migrations/disposable/uv022_schema.sql
 "${P[@]}" <<'SQL'
 INSERT INTO uv022_test.study VALUES ('incident',false,false,1004,1000,64),('independent',true,false,1002,1000,64),('concurrency',false,false,1002,1000,64),('rollback',false,false,1002,1000,64);
-INSERT INTO uv022_test.opportunity VALUES
+INSERT INTO uv022_test.opportunity(study_id,id,starts_at,ends_at,units,fixture_scope_verified,fixture_rights_reviewed,retention_eligible_seconds,retention_max_seconds) VALUES
  ('incident','q1',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,1200,1800),
  ('incident','q2',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',3,true,true,1200,1800),
  ('incident','expired',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',2,true,true,1200,1800),
@@ -19,10 +19,10 @@ INSERT INTO uv022_test.opportunity VALUES
  ('rollback','q',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,1200,1800);
 INSERT INTO uv022_test.temporary_original
  SELECT 'incident','primary','old-'||g,clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',true,true,false FROM generate_series(1,55) g;
-INSERT INTO uv022_test.temporary_original VALUES
+INSERT INTO uv022_test.temporary_original(study_id,lane,id,earliest_delete_at,hard_deadline_at,deletion_authorized,dependency_closure_verified,mutation_uncertain) VALUES
  ('incident','primary','fresh',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours',true,true,false),
  ('independent','private','predeadline',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '30 minutes',true,true,false),
- ('independent','private','uncertain',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',true,true,true,1200,1800),
+ ('independent','private','uncertain',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',true,true,true),
  ('independent','research','blocked',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',true,false,false);
 SQL
 # Real atomic reservation refuses the exact UV020 incident count.

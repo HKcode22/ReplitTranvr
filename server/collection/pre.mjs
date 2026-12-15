@@ -53,7 +53,8 @@ export function buildPrePacket(scope,evidence,profile){
 }
 // A writer cannot create its own independent review. The adapter reads a
 // preexisting authenticated review and commits it under the database's actual
-// clock. The final cutoff/expiry fence is in the atomic database transaction.
+// clock. The atomic transaction fences the write; independent observation
+// of the committed row must also precede cutoff and expiry.
 function canonical(x){
  if(x===null||typeof x!=="object")return JSON.stringify(x);
  if(Array.isArray(x))return "["+x.map(canonical).join(",")+"]";

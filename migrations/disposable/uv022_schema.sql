@@ -240,11 +240,13 @@ CREATE TABLE uv022_test.packet_b (
  packet_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  study_id text NOT NULL, cohort_bucket bigint NOT NULL, split text NOT NULL,
  packet jsonb NOT NULL,
+ independently_verified boolean NOT NULL DEFAULT false,
  FOREIGN KEY(study_id,cohort_bucket,split) REFERENCES uv022_test.cohort_split(study_id,cohort_bucket,split)
 );
 CREATE TABLE uv022_test.pre_review (
  study_id text NOT NULL, opportunity_id text NOT NULL, member_key text NOT NULL,
  reviewed_at timestamptz NOT NULL, packet jsonb NOT NULL,
+ verified_at timestamptz,
  packet_id uuid UNIQUE REFERENCES uv022_test.packet_b(packet_id),
  PRIMARY KEY(study_id,opportunity_id,member_key),
  FOREIGN KEY(study_id,opportunity_id,member_key) REFERENCES uv022_test.pre_scope ON DELETE CASCADE
@@ -317,14 +319,40 @@ BEGIN
  IF clock_timestamp()>=least(s.cutoff_at,expiry) THEN RAISE EXCEPTION 'PRE_CUTOFF_OR_CUSTODY_ELAPSED'; END IF;
  RETURN QUERY SELECT 'COMMITTED'::text,rid;
 END $$;
-CREATE FUNCTION uv022_test.read_independent_pre(p_study text,p_id text,p_member text,p_packet uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
- SELECT b.packet FROM uv022_test.pre_review r JOIN uv022_test.packet_b b ON b.packet_id=r.packet_id AND b.study_id=r.study_id
- WHERE r.study_id=p_study AND r.opportunity_id=p_id AND r.member_key=p_member AND r.packet_id=p_packet
-$$;
+-- A fresh independent observation of the already committed row establishes
+-- that the writer committed before both original boundaries. An unverified
+-- pending fragment is not a durable eligible record.
+CREATE FUNCTION uv022_test.read_independent_pre(p_study text,p_id text,p_member text,p_packet uuid) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE v uv022_test.pre_review%ROWTYPE; s uv022_test.pre_scope%ROWTYPE; b uv022_test.source_binding%ROWTYPE; expiry timestamptz; observed_at timestamptz; result jsonb;
+BEGIN
+ PERFORM 1 FROM uv022_test.study WHERE id=p_study FOR UPDATE;
+ SELECT * INTO v FROM uv022_test.pre_review WHERE study_id=p_study AND opportunity_id=p_id AND member_key=p_member AND packet_id=p_packet FOR UPDATE;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ SELECT * INTO STRICT s FROM uv022_test.pre_scope WHERE study_id=p_study AND opportunity_id=p_id AND member_key=p_member;
+ SELECT * INTO STRICT b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_id;
+ SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE study_id=p_study AND lane=b.custody_lane AND id=b.original_id;
+ SELECT p.packet INTO result FROM uv022_test.packet_b p WHERE p.study_id=p_study AND p.packet_id=p_packet;
+ observed_at:=clock_timestamp();
+ IF result IS NULL OR result IS DISTINCT FROM v.packet OR NOT uv022_test.valid_pre_packet(result,s) OR observed_at>=least(s.cutoff_at,expiry) OR observed_at<v.reviewed_at THEN RETURN NULL; END IF;
+ -- No new provider call or review. This restricted independent verifier can
+ -- only mark the exact matching committed row; it has no general table writes.
+ UPDATE uv022_test.packet_b SET independently_verified=true WHERE study_id=p_study AND packet_id=p_packet;
+ UPDATE uv022_test.pre_review SET verified_at=coalesce(verified_at,observed_at) WHERE study_id=p_study AND opportunity_id=p_id AND member_key=p_member;
+ RETURN result;
+END $$;
 CREATE FUNCTION uv022_test.read_durable_packet(p_study text,p_packet uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
- SELECT b.packet FROM uv022_test.packet_b b WHERE b.study_id=p_study AND b.packet_id=p_packet
+ SELECT b.packet FROM uv022_test.packet_b b WHERE b.study_id=p_study AND b.packet_id=p_packet AND b.independently_verified
 $$;
-
+-- The temporary mapping is deleted with the original. Pending/unverified
+-- fragments cannot silently survive as durable research inventory.
+CREATE FUNCTION uv022_test.discard_unverified_pre() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF OLD.packet_id IS NOT NULL THEN
+  DELETE FROM uv022_test.packet_b WHERE packet_id=OLD.packet_id AND NOT independently_verified;
+ END IF;
+ RETURN OLD;
+END $$;
+CREATE TRIGGER discard_unverified_pre AFTER DELETE ON uv022_test.pre_review FOR EACH ROW EXECUTE FUNCTION uv022_test.discard_unverified_pre();
 -- Disposable role architecture. Real production login creation, scoped study
 -- binding, signed rights/identity and secret provisioning remain separate.
 CREATE ROLE uv022_fixture_owner NOLOGIN;
