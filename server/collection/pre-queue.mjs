@@ -42,9 +42,9 @@ function claimFromRow(r,expected,owner,now,leaseSeconds){
 function matchMaterial(claim,scope){
  need(scope&&["manifestSha256","queryDigestSha256","flightInstanceId","horizon","selectedNativeTUtc","cutoffUtc","populationQueryId","sourceResponseSha256","rightsSha256","sourceExpiresAtUtc"].every(k=>scope[k]===claim[k]),"MATERIAL_CLAIM_BINDING");
 }
-export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,resolveSourceBinding}){
+export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust}){
  need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&typeof fragmentReaderLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(fragmentReaderLogin)&&fragmentReaderLogin!==P7&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","CONFIG");
- const trust=structuredClone(scope),issued=new WeakMap();
+ const trust=structuredClone(scope),issued=new WeakMap(),readTrust=structuredClone(sourceReadTrust);
  const authenticateProof=fieldProofTrust===undefined?null:createPreFieldProofVerifier(structuredClone(fieldProofTrust));
  const policy=authenticateProof?loadPacketBPolicy(fieldProofTrust.policy,fieldProofTrust.policySha256):null;
  const current=async()=>!signal.aborted&&await assertCommissioned()===true;
@@ -65,7 +65,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    const result=(status,claims=[])=>{const o={status,selected:entries.length,rejected,conflictingMembers:conflicts.size,claimed:claims.length,providerCalls:0,scientificPreVerified:false};Object.defineProperty(o,"privateClaims",{value:Object.freeze(claims),enumerable:false});return Object.freeze(o)};
    if(!valid.size)return result("NO_DUE_WORK");
    if(!authenticateProof||!policy)return result("PRE_REVIEW_UNAVAILABLE");
-   if(typeof sourcePool?.connect!=="function"||sourcePool===pool||sourcePool===fragmentReader||typeof resolveSourceBinding!=="function")return result("PRE_SOURCE_READER_UNAVAILABLE");
+   if(typeof sourcePool?.connect!=="function"||sourcePool===pool||sourcePool===fragmentReader||!readTrust||readTrust.manifestSha256!==trust.manifestSha256||readTrust.rightsSha256!==trust.rightsSha256)return result("PRE_SOURCE_READER_UNAVAILABLE");
    // Validate only eligible member-local reviews; do not consume a lease
    // for an unsigned or mismatched field proof. Compile static policy once.
    for(const [pin,x] of valid){try{x.proof=authenticateProof({permit:x.packet.prePermit,wire:x.packet.phase7FieldProof,policy});x.permit=x.packet.prePermit;delete x.packet;}catch{valid.delete(pin);rejected++;}}
@@ -98,9 +98,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    if(proof.validUntilMs>utc(claim.sourceExpiresAtUtc))return hold("HOLD_REVIEW_SCOPE");
    let prepared;
    try{
-    const binding=await resolveSourceBinding(Object.freeze({manifestSha256:claim.manifestSha256,queryDigestSha256:claim.queryDigestSha256,githubRunId:state.permit.expectedGithubSourceRunId}));
-    if(!binding)return hold("PRE_SOURCE_BINDING_UNAVAILABLE");
-    prepared=await prepareProductionPreMaterial({binding,pool:sourcePool,claim,permit:state.permit});
+    prepared=await prepareProductionPreMaterial({pool:sourcePool,claim,permit:state.permit,sourceReadTrust:readTrust});
     if(!prepared)return hold("PRE_ORIGINAL_UNAVAILABLE");
    }catch{return hold("PRE_SOURCE_UNVERIFIED")}
    // Verify the exact source-derived selection BEFORE durable write-start.

@@ -286,14 +286,22 @@ try{
   return {connect:async()=>{const c=await pool.connect();try{await c.query("SET ROLE "+role);return c;}catch(e){c.release(true);throw e;}}};
  }
  const prePool=scopedPool(preRole,preLogin),fragmentReader=scopedPool(p7Role,p7Login);
- const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,resolveSourceBinding:async key=>key.queryDigestSha256===query&&key.githubRunId===run?source:null});
+ const sourceReadTrust={manifestSha256:manifest,rightsSha256:rights,providerContractSha256:provider,conditionalProtocolSha256:H("0"),limits:signedInput.scope.limits};
+ // New process-equivalent PRE reader: only reviewed trust, current
+ // authenticated permit and existing PostgreSQL original; no SOURCE
+ // worker binding, signed-day reader, credential or provider callback.
+ const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,sourceReadTrust});
  const roster=await queue.claim(entries,{owner,allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});
  assert.equal(roster.status,"PRE_CLAIMS_COMMITTED");assert.equal(roster.claimed,2);
  const nativeClaim=roster.privateClaims.find(c=>c.flightInstanceId.startsWith("leg:p5v1:"));assert.ok(nativeClaim);
  const nativePermit=JSON.parse(entries.find(e=>e.packetSha256===nativeClaim.packetSha256).bytes.toString("utf8")).prePermit;
  // Reject foreign original/review before any scientific mutation.
- await assert.rejects(async()=>prepareProductionPreMaterial({binding:source,pool:sourcePool,claim:nativeClaim,permit:{...nativePermit,expectedGithubSourceRunId:"987654321"}}),/PRE_PERMIT_SOURCE_BINDING/);
- await assert.rejects(async()=>prepareProductionPreMaterial({binding:source,pool:sourcePool,claim:{...nativeClaim,populationQueryId:"11111111-1111-4111-8111-111111111111"},permit:{...nativePermit,expectedSourcePopulationQueryId:"11111111-1111-4111-8111-111111111111"}}),/PRE_ORIGINAL_CUSTODY/);
+ await assert.rejects(async()=>prepareProductionPreMaterial({pool:sourcePool,sourceReadTrust,claim:nativeClaim,permit:{...nativePermit,expectedGithubSourceRunId:"987654321"}}),/PRE_PERMIT_SOURCE_BINDING/);
+ await assert.rejects(async()=>prepareProductionPreMaterial({pool:sourcePool,sourceReadTrust,claim:{...nativeClaim,populationQueryId:"11111111-1111-4111-8111-111111111111"},permit:{...nativePermit,expectedSourcePopulationQueryId:"11111111-1111-4111-8111-111111111111"}}),/PRE_ORIGINAL_CUSTODY/);
+ await assert.rejects(async()=>prepareProductionPreMaterial({pool:sourcePool,sourceReadTrust:{...sourceReadTrust,conditionalProtocolSha256:H("1")},claim:nativeClaim,permit:nativePermit}),/PRE_HISTORICAL_CONDITIONAL_SCOPE/);
+ const prior=await prepareProductionPreMaterial({pool:sourcePool,sourceReadTrust,claim:nativeClaim,permit:nativePermit});
+ assert.equal(prior.buildAt(prior.observedAtUtc).features.find(x=>x.featureName==="reported_pre_departure_status").value,"Expected");
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),1);
  const conditionalClaim=roster.privateClaims.find(c=>c.flightInstanceId.startsWith("leg:g5a:"));assert.ok(conditionalClaim);
  assert.equal((await queue.preserve(conditionalClaim)).status,"PRE_FIELD_PROOF_MISMATCH");
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE task_id=$1::bigint AND state='CLAIMED'",[conditionalClaim.taskId]),1);

@@ -37,7 +37,8 @@ export function existingPostRequestSha(p){
 }
 // Byte pin must be supplied from an authenticated existing review, not
 // computed by the paid worker from untrusted input. No new scientific policy.
-export function loadProductionBinding(bytes,expectedSha256){
+export function loadProductionBinding(bytes,expectedSha256){return parseProductionBinding(bytes,expectedSha256,true);}
+function parseProductionBinding(bytes,expectedSha256,paid){
  if(!Buffer.isBuffer(bytes)||!sha(expectedSha256)||digest(bytes)!==expectedSha256)fail("REVIEW_PIN");
  const p=JSON.parse(bytes.toString("utf8"));
  if(!p||!Object.hasOwn(group,p.kind)||![p.manifestSha256,p.providerContractSha256,p.rightsSha256,p.physicalRequestSha256,p.frameSha256].every(sha)||!runId(p.githubRunId))fail("REVIEW_SCOPE");
@@ -71,7 +72,7 @@ export function loadProductionBinding(bytes,expectedSha256){
   }
   sourceCustody=Object.freeze({providerApiVersion:m.providerApiVersion,fidsProtocolVersion:m.fidsProtocolVersion,sourceAccessSeconds:m.sourceAccessSeconds,rightsNotAfterUtc:m.rightsNotAfterUtc,...(conditionalService?{conditionalService}:{})});
  }
- const out=Object.freeze({...p,frame,token,start,end,from,to,sourceCustody});bindings.add(out);return out;
+ const out=Object.freeze({...p,frame,token,start,end,from,to,sourceCustody});if(paid)bindings.add(out);return out;
 }
 const one=q=>q?.rowCount===1&&q.rows?.length===1?q.rows[0]:fail("EXPECTED_ONE_ROW");
 async function transaction(pool,binding,readOnly,work){
@@ -374,13 +375,18 @@ function sourceClaim(p,c){return c?.opportunityId===p.frame.opportunityId&&c?.at
 // Independent exact readback also supports restart reconciliation; no new
 // write or provider call. Do not read expired source content or return bytes.
 // The caller must still authenticate the real reviewed binding and role.
-export function readProductionSourceOriginal(config){return readSourceOriginal(config,null);}
-async function readSourceOriginal({binding:p,pool,expected=null},pre){
+const originalReadSql="SELECT b.population_query_id::text AS id,b.reservation_sha256,b.query_digest,b.manifest_sha256,b.response_hash,b.decoded_original_body_sha256,b.rights_review_sha256,b.normalized_members_count,b.source_expires_at_utc,b.bound_at_utc,r.response_hash AS raw_hash,r.raw_payload,r.available_at,r.fids_retrieval_utc,r.raw_persisted_at_utc,r.source_airport_icao,r.query_direction,r.provider_api_version,r.fids_protocol_version,r.openapi_sha256,r.from_local,r.to_local,r.airport_iana_timezone,r.service_window_start_utc,r.service_window_end_utc FROM clean.phase5_fids_original_binding_v39 b JOIN clean.fids_query_response r USING(population_query_id) WHERE b.reservation_sha256=$1 AND b.source_expires_at_utc>clock_timestamp() AND r.raw_expired_at_utc IS NULL AND r.raw_payload IS NOT NULL";
+export function readProductionSourceOriginal({binding:p,pool,expected=null}){
  if(!bindings.has(p)||p.kind!=="SOURCE"||!p.sourceCustody)fail("SOURCE_CUSTODY_NOT_BOUND");
  return transaction(pool,p,true,async(c,now)=>{
-  const q=await c.query("SELECT b.population_query_id::text AS id,b.reservation_sha256,b.query_digest,b.manifest_sha256,b.response_hash,b.decoded_original_body_sha256,b.rights_review_sha256,b.normalized_members_count,b.source_expires_at_utc,b.bound_at_utc,r.response_hash AS raw_hash,r.raw_payload,r.available_at,r.fids_retrieval_utc,r.raw_persisted_at_utc,r.source_airport_icao,r.query_direction,r.provider_api_version,r.fids_protocol_version,r.openapi_sha256,r.from_local,r.to_local,r.airport_iana_timezone,r.service_window_start_utc,r.service_window_end_utc FROM clean.phase5_fids_original_binding_v39 b JOIN clean.fids_query_response r USING(population_query_id) WHERE b.reservation_sha256=$1 AND b.source_expires_at_utc>clock_timestamp() AND r.raw_expired_at_utc IS NULL AND r.raw_payload IS NOT NULL",[p.token]);
-  if(q.rowCount===0)return null;
-  const a=one(q),m=p.sourceCustody,env=a.raw_payload,e=env?.originalDecodedEntityBodyEvidence;
+  const got=await c.query(originalReadSql,[p.token]);
+  return got.rowCount===0?null:verifyCommittedSource(c,now,p,one(got),expected,null);
+ });
+}
+// Shared exact readback: the paid child and the independent historical
+// PRE reader use the same custody/normalization checks, not two readers.
+async function verifyCommittedSource(c,now,p,a,expected,pre){
+  const m=p.sourceCustody,env=a.raw_payload,e=env?.originalDecodedEntityBodyEvidence;
   if(a.reservation_sha256!==p.token||a.query_digest!==p.physicalRequestSha256||a.manifest_sha256!==p.manifestSha256||a.rights_review_sha256!==p.rightsSha256||a.response_hash!==a.raw_hash||!sha(a.response_hash)||a.source_airport_icao!==p.airportIcao||a.query_direction!=="Departure"||a.provider_api_version!==m.providerApiVersion||a.fids_protocol_version!==m.fidsProtocolVersion||a.openapi_sha256!==p.providerContractSha256||a.from_local!==p.fromLocal||a.to_local!==p.toLocal||a.airport_iana_timezone!==p.airportIanaTimezone||dbMs(a.service_window_start_utc)!==p.from||dbMs(a.service_window_end_utc)!==p.to||!count(a.normalized_members_count)||dbMs(a.source_expires_at_utc)<=now||dbMs(a.source_expires_at_utc)>utc(m.rightsNotAfterUtc)||dbMs(a.source_expires_at_utc)>dbMs(a.available_at)+m.sourceAccessSeconds*1000||dbMs(a.fids_retrieval_utc)>dbMs(a.raw_persisted_at_utc)||dbMs(a.raw_persisted_at_utc)>dbMs(a.available_at)||dbMs(a.available_at)>dbMs(a.bound_at_utc)||dbMs(a.bound_at_utc)>now)fail("SOURCE_CUSTODY_READBACK");
   if(env?.originalDecodedEntityBodyPreserved!==true||env.originalHttpWireBytesPreserved!==false||e?.representation!=="FETCH_DECODED_RESPONSE_BODY_BYTES_NOT_HTTP_WIRE"||e.bodySha256!==a.decoded_original_body_sha256||typeof e.bodyBase64!=="string"||!count(e.bodyLengthBytes)||e.bodyLengthBytes<1||e.bodyLengthBytes>4194304||env.canonicalEnvelopeHashSchema!=="v39.fids-envelope-canonical-sha256.v1"||fidsEnvelopeDigest(env)!==env.canonicalEnvelopeSha256)fail("SOURCE_ENVELOPE_READBACK");
   const body=Buffer.from(e.bodyBase64,"base64");
@@ -401,7 +407,7 @@ async function readSourceOriginal({binding:p,pool,expected=null},pre){
   }
   if(byId.size||expected&&(expected.originalId!==a.id||expected.originalSha256!==a.decoded_original_body_sha256||expected.memberCount!==a.normalized_members_count))fail("SOURCE_EXPECTED_READBACK");
   if(pre){
-   const allowed=one(await c.query(sourceQuerySql,[p.physicalRequestSha256,p.manifestSha256]));sourceScope(allowed,p);
+   const allowed=pre.allowed;sourceScope(allowed,p);
    if(allowed.state!=="ACTIVE"||allowed.last_reserved_attempt!==1)fail("PRE_SOURCE_RESERVATION_SCOPE");
    const reservation=one(await c.query("SELECT committed_at_utc FROM clean.phase5_fids_physical_attempt_v39 WHERE reservation_sha256=$1 AND manifest_sha256=$2 AND query_digest=$3 AND github_run_id=$4",[p.token,p.manifestSha256,p.physicalRequestSha256,p.githubRunId]));
    if(dbMs(reservation.committed_at_utc)>dbMs(a.fids_retrieval_utc))fail("PRE_SOURCE_RESERVATION_CLOCK");
@@ -410,15 +416,52 @@ async function readSourceOriginal({binding:p,pool,expected=null},pre){
    return materialFromVerifiedOriginal(p,pre,a,rebuilt.rows,body,at);
   }
   return Object.freeze({status:"VERIFIED_COMMIT",opportunityId:p.frame.opportunityId,attemptId:p.token,requestSha256:p.frame.sha256,originalId:a.id,originalSha256:a.decoded_original_body_sha256,responseHash:a.response_hash,memberCount:a.normalized_members_count,availableAtUtc:a.available_at.toISOString(),sourceExpiresAtUtc:a.source_expires_at_utc.toISOString(),enrollmentPending:true});
- });
 }
-// PRE uses the same exact original readback rather than another raw reader.
- // The independently authenticated permit and the original admitted SOURCE
- // binding must both be supplied by the protected runtime. The binding is
- // historical evidence, NOT a new dispatch authorization or a paid retry.
- export function prepareProductionPreMaterial({binding,pool,permit,claim}){
-  if(!bindings.has(binding)||binding.kind!=="SOURCE"||!binding.sourceCustody||!permit||!claim||typeof pool?.connect!=="function")fail("PRE_MATERIAL_SCOPE");
-  const p=binding,v=structuredClone(permit),k=structuredClone(claim),cfg=v.selectedTConfig;
+// Static read limits are the already reviewed SOURCE custody/transport
+// limits, shared by the protected startup. They are not inferred from raw
+// provider content or given a new default. No credentials are needed.
+ export function prepareProductionPreMaterial({pool,permit,claim,sourceReadTrust}){
+  if(!permit||!claim||typeof pool?.connect!=="function")fail("PRE_MATERIAL_SCOPE");
+  const v=structuredClone(permit),k=structuredClone(claim),trust=structuredClone(sourceReadTrust),lim=trust?.limits;
+  if(!trust||!lim||![trust.manifestSha256,trust.rightsSha256,trust.providerContractSha256].every(sha)||
+   v.manifestSha256!==trust.manifestSha256||k.manifestSha256!==trust.manifestSha256||v.expectedReviewedSourceRightsSha256!==trust.rightsSha256||k.rightsSha256!==trust.rightsSha256||v.expectedProviderContractSha256!==trust.providerContractSha256||
+   !sha(v.queryDigestSha256)||v.queryDigestSha256!==k.queryDigestSha256||!runId(v.expectedGithubSourceRunId)||v.expectedSourcePopulationQueryId!==k.populationQueryId||v.expectedSourceResponseSha256!==k.sourceResponseSha256||
+   !Number.isSafeInteger(lim.timeoutMs)||lim.timeoutMs<1||lim.timeoutMs>3600000||!Number.isSafeInteger(lim.maxBodyBytes)||lim.maxBodyBytes<1||lim.maxBodyBytes>4194304||!Number.isSafeInteger(lim.maxRows)||lim.maxRows<1||lim.maxRows>10000||!Number.isSafeInteger(lim.sourceAccessSeconds)||lim.sourceAccessSeconds<1||lim.sourceAccessSeconds>82800||
+   (trust.conditionalProtocolSha256!==undefined&&!sha(trust.conditionalProtocolSha256)))fail("PRE_HISTORICAL_READ_SCOPE");
+  const rightsEnd=utc(lim.rightsNotAfterUtc),cutoff=utc(k.cutoffUtc),expiry=utc(k.sourceExpiresAtUtc),lease=utc(k.leaseUntilUtc);
+  const token=digest([v.manifestSha256,v.queryDigestSha256,v.expectedGithubSourceRunId,"1"].join("|"));
+  return transaction(pool,{kind:"SOURCE"},true,async(c,now)=>{
+   if(now>=Math.min(rightsEnd,cutoff,expiry,lease))return null;
+   // Existing frozen allowed-query row and exact prior irreversible
+   // reservation. No private day-index replay and no former run cache.
+   const got=await c.query(sourceQuerySql,[v.queryDigestSha256,v.manifestSha256]);
+   if(got.rowCount===0)return null;
+   const allowed=one(got);
+   if(allowed.state!=="ACTIVE"||allowed.last_reserved_attempt!==1||allowed.github_run_id!==v.expectedGithubSourceRunId||allowed.query_digest!==v.queryDigestSha256||allowed.manifest_sha256!==v.manifestSha256||allowed.rights_review_sha256!==trust.rightsSha256||allowed.provider_contract_sha256!==trust.providerContractSha256||allowed.early_draw_sha256!==v.expectedEarlyDrawSha256||allowed.reviewed_release_sha256!==v.expectedReviewedReleaseSha256||allowed.run_day_index!==v.runDayIndex||allowed.horizon!==v.horizon||allowed.slot_id!==v.slot||allowed.airport_icao!==v.airportIcao)fail("PRE_PERMIT_SOURCE_BINDING");
+   const original=await c.query(originalReadSql,[token]);
+   if(original.rowCount===0)return null;
+   const a=one(original);
+   if(a.id!==k.populationQueryId||a.response_hash!==k.sourceResponseSha256||a.raw_hash!==k.sourceResponseSha256||a.query_digest!==v.queryDigestSha256||a.reservation_sha256!==token||a.manifest_sha256!==v.manifestSha256||a.rights_review_sha256!==trust.rightsSha256||dbMs(a.source_expires_at_utc)!==expiry)fail("PRE_ORIGINAL_CUSTODY");
+   // Reconstruct the already persisted request geometry solely for
+   // normalizing this historical response. The recorded conditional
+   // geometry must use the protected approved protocol; its complete
+   // envelope/body/membership hashes are checked in the shared reader.
+   const conditional=a.raw_payload?.fidsRequestContract?.phase5ConditionalService;
+   if(conditional!==undefined&&(!conditional||!sha(trust.conditionalProtocolSha256)||conditional.protocolSha256!==trust.conditionalProtocolSha256))fail("PRE_HISTORICAL_CONDITIONAL_SCOPE");
+   const iso=x=>new Date(dbMs(x)).toISOString();
+   const frame={opportunityId:v.queryDigestSha256,manifestSha256:v.manifestSha256,contractSha256:trust.providerContractSha256,airportIcao:allowed.airport_icao,fromLocal:allowed.from_local,toLocal:allowed.to_local,direction:"Departure",filters:{withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:dbMs(allowed.planned_dispatch_utc),dispatchEndMs:dbMs(allowed.hard_latest_dispatch_utc),timeoutMs:lim.timeoutMs,maxBodyBytes:lim.maxBodyBytes,maxRows:lim.maxRows};
+   const raw={kind:"SOURCE",manifestSha256:v.manifestSha256,providerContractSha256:trust.providerContractSha256,rightsSha256:trust.rightsSha256,githubRunId:v.expectedGithubSourceRunId,physicalRequestSha256:v.queryDigestSha256,airportIcao:allowed.airport_icao,fromLocal:allowed.from_local,toLocal:allowed.to_local,airportIanaTimezone:allowed.airport_iana_timezone,plannedSourceFromUtc:iso(allowed.service_window_start_utc),plannedSourceToUtc:iso(allowed.service_window_end_utc),dispatchStartUtc:iso(allowed.planned_dispatch_utc),dispatchEndUtc:iso(allowed.hard_latest_dispatch_utc),earlyDrawSha256:allowed.early_draw_sha256,reviewedReleaseSha256:allowed.reviewed_release_sha256,runDayIndex:allowed.run_day_index,slot:allowed.slot_id,horizon:allowed.horizon,queryKey:allowed.query_key,predictionCutoffUtc:iso(allowed.prediction_cutoff_utc),sourceCustody:{providerApiVersion:allowed.provider_api_version,fidsProtocolVersion:allowed.fids_protocol_version,sourceAccessSeconds:lim.sourceAccessSeconds,rightsNotAfterUtc:lim.rightsNotAfterUtc,...(conditional?{conditionalService:conditional}:{})},frame,frameSha256:digest(JSON.stringify(frame))};
+   const bytes=Buffer.from(JSON.stringify(raw));
+   // This object is deliberately NOT registered in the paid binding
+   // WeakSet. It never leaves this read-only transaction and cannot be
+   // passed to a reservation, prearm or transport entrypoint.
+   const p=parseProductionBinding(bytes,digest(bytes),false);
+   const pre=validatePrePermit(p,v,k);
+   return verifyCommittedSource(c,now,p,a,null,{...pre,allowed});
+  });
+ }
+ function validatePrePermit(p,v,k){
+  const cfg=v.selectedTConfig;
   const cutoff=utc(k.cutoffUtc),native=utc(k.selectedNativeTUtc);
   const conditional=v.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE";
   if(!["PROVIDER_NATIVE_OPERATING_LEG","CONDITIONAL_QUERY_FILTERED_SERVICE",undefined].includes(v.identityEvidenceTier)||
@@ -434,7 +477,7 @@ async function readSourceOriginal({binding:p,pool,expected=null},pre){
   if(conditional){
    if(v.externalNativeTPhysicalLegAndSourceUseReviewed===true||v.externalConditionalScheduleSourceAndUseReviewed!==true||!sha(v.reviewedStableServiceKeySha256)||v.flightInstanceId!=="leg:g5a:"+v.reviewedStableServiceKeySha256||!sha(v.reviewedProtocolAmendmentSha256)||p.sourceCustody.conditionalService?.protocolSha256!==v.reviewedProtocolAmendmentSha256||typeof v.expectedOperatorFlightNumber!=="string"||!/^[A-Z]{4}$/.test(v.expectedDestinationIcao??""))fail("PRE_CONDITIONAL_REVIEW");
   }else if(v.externalNativeTPhysicalLegAndSourceUseReviewed!==true||v.externalConditionalScheduleSourceAndUseReviewed===true||[v.reviewedProtocolAmendmentSha256,v.reviewedStableServiceKeySha256,v.expectedOperatorFlightNumber,v.expectedDestinationIcao,v.requireProspectiveConditionalSourceMarker].some(x=>x!==undefined))fail("PRE_NATIVE_REVIEW");
-  return readSourceOriginal({binding,pool},{permit:v,claim:k,conditional});
+  return {permit:v,claim:k,conditional};
  }
  function materialFromVerifiedOriginal(p,pre,a,rows,body,at){
   const {permit:v,claim:k,conditional}=pre,cutoff=utc(k.cutoffUtc),expiry=dbMs(a.source_expires_at_utc),available=dbMs(a.available_at);

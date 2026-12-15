@@ -110,3 +110,6 @@ The restricted PRE queue now uses the existing SOURCE readback and real original
 
 
 PRE material is checked against the signed proof before durable write-start and again at the actual issue clock. Overlapping invocations for one in-process claim cannot enter two writes. Existing durable queue recovery remains authoritative. Authentic regression now includes a signed but mismatched conditional field and overlapping native invocations. CI pending.
+
+
+The PRE material resolver reconstructs historical normalization geometry inside the existing restricted SOURCE read-only snapshot using the exact authenticated permit, committed allowed-query/original ledger and reviewed SOURCE custody limits. No prior process binding or private dispatch index is necessary. The temporary reconstructed binding is not registered for paid use and never leaves the read transaction; the existing original verification logic is shared. Protected runtime still must supply actual reviewed limits, independent signed PRE roster and proof. No new data retention or infrastructure; cumulative CI pending.
