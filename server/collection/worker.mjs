@@ -4,7 +4,7 @@
 import {setTimeout as sleep} from "node:timers/promises";
 import {collectOriginalOnce} from "./source.mjs";
 import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
-import {settleConditionalPostOnce} from "./post.mjs";
+import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs";
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
 const scope=(x,lane)=>x?.lane===lane;
@@ -99,18 +99,20 @@ const preKey=x=>JSON.stringify([x.studyId,x.opportunityId,x.memberKey]);
 const postKey=x=>JSON.stringify([x.studyId,x.opportunityId,x.packetId]);
 const preRef=x=>x&&["studyId","opportunityId","memberKey"].every(k=>validText(x[k]))&&(x.packetId===null||validText(x.packetId));
 const postRef=x=>x&&["studyId","opportunityId"].every(k=>validText(x[k]))&&typeof x.packetId==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x.packetId);
-export function newPreScan(){return {deferred:new Map(),unknownWrites:new Set()}}
+export function newPreScan(){return {deferred:new Map(),unknownWrites:new Set(),pendingPre:new Map()}}
 const scientificSpecs={
  PRE:{key:preKey,valid:preRef,skip:x=>({opportunityId:x.opportunityId,memberKey:x.memberKey}),read:(port,limit,skip)=>port.readDueReviewedPre(limit,skip),
  run:async(ref,port,scan,key)=>{
-  if(ref.packetId!==null)return reconcileReviewedPreOnce(ref,port,ref.packetId);
+  const known=scan.pendingPre.get(key);
+  if(known&&ref.packetId!==null&&known!==ref.packetId)return {status:"PRE_READBACK_IDENTITY_CONFLICT_NO_REPLAY",verified:false};
+  if(known||ref.packetId!==null)return reconcileReviewedPreOnce(ref,port,known??ref.packetId);
   if(scan.unknownWrites.has(key))return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
   return preserveReviewedPreOnce(ref,port);
  }},
  POST:{key:postKey,valid:postRef,skip:x=>({opportunityId:x.opportunityId,packetId:x.packetId}),read:(port,limit,skip)=>port.readDueReviewedPost(limit,skip),
- // Existing locked settlement function distinguishes exact pending commit
- // from a new insert and from already verified. Never repeats a paid GET.
- run:(ref,port)=>settleConditionalPostOnce(ref,port)}
+ // An uncertain or unverified write is read-only on subsequent scans.
+ // Restart still requires the protected durable selector to supply state.
+ run:(ref,port,scan,key)=>scan.unknownWrites.has(key)?reconcileConditionalPostOnce(ref,port):settleConditionalPostOnce(ref,port)}
 };
 async function scientificTick(kind,port,{limit,parallelism,signal},scan){
  const spec=scientificSpecs[kind];
@@ -131,8 +133,12 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
   for(let j=0;j<results.length;j++){
    const x=results[j],ref=group[j];if(!x)continue;
    const key=spec.key(ref);processed++;outcomes[x.status]=(outcomes[x.status]??0)+1;
-   if(x.verified===true){verified++;scan.deferred.delete(key);scan.unknownWrites.delete(key)}
-   else{scan.deferred.set(key,spec.skip(ref));if(kind==="PRE"&&x.status==="PRE_COMMIT_UNKNOWN_NO_REPLAY")scan.unknownWrites.add(key)}
+   if(x.verified===true){verified++;scan.deferred.delete(key);scan.unknownWrites.delete(key);scan.pendingPre.delete(key)}
+   else{
+    scan.deferred.set(key,spec.skip(ref));
+    if(typeof x.status==="string"&&x.status.includes("NO_REPLAY"))scan.unknownWrites.add(key);
+    if(kind==="PRE"&&x.status==="PRE_READBACK_UNVERIFIED_NO_REPLAY"&&typeof x.packetId==="string")scan.pendingPre.set(key,x.packetId);
+   }
   }
  }
  return {status:signal.aborted?kind+"_STOPPED":kind+"_TICK_COMPLETE",selected:rows.length,processed,verified,outcomes};

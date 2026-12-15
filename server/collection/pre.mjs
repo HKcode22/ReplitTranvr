@@ -74,8 +74,8 @@ export async function preserveReviewedPreOnce(ref,port){
 }
 async function verifyCommittedPre(ref,port,packetId,expected){
  let read;
- try{read=await port.readIndependentPre(ref,packetId)}catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false}}
- if(read?.status!=="VERIFIED_COMMIT"||read.packetId!==packetId||canonical(read.packet)!==canonical(expected))return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false};
+ try{read=await port.readIndependentPre(ref,packetId)}catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId}}
+ if(read?.status!=="VERIFIED_COMMIT"||read.packetId!==packetId||canonical(read.packet)!==canonical(expected))return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};
  return {status:"PRE_FRAGMENT_VERIFIED",verified:true,packetId,labelQualified:false};
 }
 // Only for an existing exact pending packet returned by authoritative due

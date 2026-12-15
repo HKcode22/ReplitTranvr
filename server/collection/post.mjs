@@ -5,12 +5,13 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
 function exactOutcome(x){
  return x!==null&&typeof x==="object"&&Object.keys(x).sort().join("|")==="packetId|state|targetKind|value"&&uuid.test(x.packetId??"")&&x.targetKind==="provider_schedule_revision_abs_ge_15_min"&&x.state==="observed"&&(x.value===0||x.value===1);
 }
-export async function settleConditionalPostOnce(ref,port){
+async function reviewedPost(ref,port,readbackOnly){
  if(typeof ref?.studyId!=="string"||!ref.studyId||typeof ref?.opportunityId!=="string"||!ref.opportunityId||!uuid.test(ref?.packetId??""))return {status:"HOLD_POST_SCOPE",verified:false};
  let expected;
  try{expected=await port.readReviewedPost(ref)}catch{return {status:"POST_REVIEW_UNAVAILABLE",verified:false}}
  if(expected==null)return {status:"NO_POST_REVIEW",verified:false};
  if(!exactOutcome(expected)||expected.packetId!==ref.packetId)return {status:"HOLD_POST_SCOPE",verified:false};
+ if(readbackOnly)return verifyConditionalPost(ref,port,expected);
  let ack;
  try{ack=await port.commitReviewedPostOnce(ref)}catch{return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
  if(["NO_POST_REVIEW","HOLD_POST_SCOPE","HOLD_NO_REPLAY"].includes(ack?.status))return {status:ack.status,verified:false};
@@ -18,11 +19,19 @@ export async function settleConditionalPostOnce(ref,port){
  // The database returns this status without issuing a second write. A new
  // process can independently verify it while its reviewed custody is live.
  if(!["COMMITTED","COMMITTED_PENDING_READBACK"].includes(ack?.status))return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+ return verifyConditionalPost(ref,port,expected);
+}
+async function verifyConditionalPost(ref,port,expected){
  let read;
  try{read=await port.readIndependentPost(ref)}catch{return {status:"POST_READBACK_UNVERIFIED_NO_REPLAY",verified:false}}
  if(!exactOutcome(read)||Object.keys(expected).some(k=>expected[k]!==read[k]))return {status:"POST_READBACK_UNVERIFIED_NO_REPLAY",verified:false};
  return {status:"CONDITIONAL_OUTCOME_VERIFIED",verified:true,packetId:read.packetId,value:read.value,physicalGateOutVerified:false};
 }
+
+export function settleConditionalPostOnce(ref,port){return reviewedPost(ref,port,false)}
+// Reconciliation is strictly read-only, even when the previous commit never
+// reached the database. Absence is not evidence that another write is safe.
+export function reconcileConditionalPostOnce(ref,port){return reviewedPost(ref,port,true)}
 
 // Amendment E physical target. This evaluates the exact existing reviewed
 // milestone evidence contract; it is never a provider-data inference or

@@ -74,16 +74,16 @@ test("F026 F048 W065 H065 S019: uncertain write does not poison peers or replay,
 test("F042 F048 W075 S019 S039: shared POST scan defers a failed peer and reconciles one pending commit without a second insert",async()=>{
  const rows=[1,2,3].map(i=>({studyId:"test",opportunityId:"post",packetId:"12345678-1234-4234-9234-"+String(i).padStart(12,"0")}));
  const outcome=x=>({packetId:x.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1});
- const verified=new Set(),committed=new Set(),inserted=[];let fail=true;
+ const verified=new Set(),committed=new Set(),inserted=[];let fail=true,mutationCalls=0;
  const p={readDueReviewedPost:async(limit,skip)=>rows.filter(x=>!verified.has(x.packetId)&&!skip.some(y=>y.packetId===x.packetId)).slice(0,limit),
  readReviewedPost:async x=>outcome(x),
- commitReviewedPostOnce:async x=>{if(committed.has(x.packetId))return {status:"COMMITTED_PENDING_READBACK"};committed.add(x.packetId);inserted.push(x.packetId);if(x===rows[0]&&fail){fail=false;throw Error("lost ACK")};return {status:"COMMITTED"}},
+ commitReviewedPostOnce:async x=>{mutationCalls++;if(committed.has(x.packetId))return {status:"COMMITTED_PENDING_READBACK"};committed.add(x.packetId);inserted.push(x.packetId);if(x===rows[0]&&fail){fail=false;throw Error("lost ACK")};return {status:"COMMITTED"}},
  readIndependentPost:async x=>{verified.add(x.packetId);return outcome(x)}};
  const cfg={limit:1,parallelism:1,signal:signal()},scan=newPreScan();
  assert.equal((await settlementTick(p,cfg,scan)).outcomes.POST_COMMIT_UNKNOWN_NO_REPLAY,1);
  assert.equal((await settlementTick(p,cfg,scan)).verified,1);assert.equal((await settlementTick(p,cfg,scan)).verified,1);
  assert.equal((await settlementTick(p,cfg,scan)).status,"NO_DUE_WORK");
- assert.equal((await settlementTick(p,cfg,scan)).verified,1);assert.equal(verified.size,3);assert.deepEqual(inserted,rows.map(x=>x.packetId));
+ assert.equal((await settlementTick(p,cfg,scan)).verified,1);assert.equal(verified.size,3);assert.equal(mutationCalls,3);assert.deepEqual(inserted,rows.map(x=>x.packetId));
 });
 test("F042 S024 S039: automatic POST worker uses shared loop and excludes verified results",async()=>{
  const c=new AbortController(),reports=[];const ref={studyId:"test",opportunityId:"post",packetId:pid};let done=false;
@@ -105,4 +105,31 @@ test("S005/S019/S040: one supervisor starts independent lanes; uncertain SOURCE 
  assert.equal(result.PRIMARY_RETENTION.status,"LANE_STOPPED");
  assert.equal(result.WEATHER.status,"LANE_FAILED_RECONCILIATION_REQUIRED");
  assert.ok(seen.includes("retention")&&reports.some(x=>x[0]==="SOURCE"));
+});
+
+
+test("F026 F048 W065 S019: acknowledged PRE with lost readback never calls writer again even with stale due row",async()=>{
+ const row=reviewRef(0),cfg={limit:1,parallelism:1,signal:signal()},scan=newPreScan();let writes=0,reads=0;
+ const p={readDueReviewedPre:async(_limit,skip)=>skip.length?[]:[row],readReviewedPre:async()=>packet,
+  commitReviewedPreOnce:async()=>{writes++;return {status:"COMMITTED",packetId:pid}},
+  readIndependentPre:async(_,id)=>{assert.equal(id,pid);if(++reads===1)throw Error("lost readback");return {status:"VERIFIED_COMMIT",packetId:id,packet}}};
+ assert.equal((await preservationTick(p,cfg,scan)).outcomes.PRE_READBACK_UNVERIFIED_NO_REPLAY,1);
+ assert.equal((await preservationTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await preservationTick(p,cfg,scan)).verified,1);
+ assert.equal(writes,1);assert.equal(reads,2);
+});
+test("F042 F048 W075 S019: unknown POST without durable row never reenters mutation, valid peer settles",async()=>{
+ const rows=[1,2].map(i=>({studyId:"test",opportunityId:"post",packetId:"12345678-1234-4234-9234-"+String(i).padStart(12,"0")}));
+ const outcome=x=>({packetId:x.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1});
+ const writes=[],verified=new Set(),cfg={limit:1,parallelism:1,signal:signal()},scan=newPreScan();
+ const p={readDueReviewedPost:async(_limit,skip)=>rows.filter(x=>!verified.has(x.packetId)&&!skip.some(y=>y.packetId===x.packetId)).slice(0,1),readReviewedPost:async x=>outcome(x),
+  commitReviewedPostOnce:async x=>{writes.push(x.packetId);if(x===rows[0])throw Error("lost before commit");return {status:"COMMITTED"}},
+  readIndependentPost:async x=>{if(x===rows[0])return null;verified.add(x.packetId);return outcome(x)}};
+ assert.equal((await settlementTick(p,cfg,scan)).outcomes.POST_COMMIT_UNKNOWN_NO_REPLAY,1);
+ assert.equal((await settlementTick(p,cfg,scan)).verified,1);
+ assert.equal((await settlementTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await settlementTick(p,cfg,scan)).outcomes.POST_READBACK_UNVERIFIED_NO_REPLAY,1);
+ assert.equal((await settlementTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await settlementTick(p,cfg,scan)).verified,0);
+ assert.deepEqual(writes,rows.map(x=>x.packetId));
 });
