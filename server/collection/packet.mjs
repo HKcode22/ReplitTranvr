@@ -224,7 +224,7 @@ export async function readRetainedCanonicalPreFragment({reader,expectedLogin,pol
  const expiry=clock(policy.contract.researchExpiryUtc),c=await reader.connect();
  let begun=false,rollback=false;
  try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");begun=true;
+  begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
   const a=one(await c.query("SELECT current_database() AS db,current_user AS actor,session_user AS login,current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::int AS ver,pg_is_in_recovery() AS replica,clock_timestamp() AS at,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolreplication,r.rolinherit,has_table_privilege(current_user,'phase7_private.pre_fragment_v39','SELECT') AS can_read,has_any_column_privilege(current_user,'phase7_private.pre_fragment_v39','INSERT,UPDATE') OR has_table_privilege(current_user,'phase7_private.pre_fragment_v39','DELETE,TRUNCATE') AS can_mutate FROM pg_roles r WHERE r.rolname=session_user"));
   const at=dbClock(a.at);
@@ -342,7 +342,7 @@ async function bundleActor(c,readOnly,expiry){
  return at;
 }
 async function readExactBundle(pool,v,allowAbsent){
- const c=await pool.connect();
+ const c=await pool.connect();let rollbackAttempted=false;
  try{
   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'");
@@ -356,9 +356,9 @@ async function readExactBundle(pool,v,allowAbsent){
    state="EXACT";
   }
   const after=await bundleActor(c,true,expiry);need(after>=before,"BUNDLE_CLOCK_REGRESSION");
-  await c.query("ROLLBACK");
+  rollbackAttempted=true;await c.query("ROLLBACK");
   return {state,observedAtUtc:new Date(after).toISOString()};
- }finally{c.release(true);}
+ }finally{try{if(!rollbackAttempted)await c.query("ROLLBACK")}finally{c.release(true)}}
 }
 // This is the existing protected caller's storage boundary. It receives a
 // bundle and approval digest FROM the authenticated scientific receiver.

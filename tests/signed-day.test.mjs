@@ -156,6 +156,18 @@ function calendarFixture(){
  const policyBytes=Buffer.from(JSON.stringify({schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:trust.reviewedCodeSha,manifestSha256:trust.manifestSha256,calendarSha256:trust.calendarSha256,releaseSha256:trust.releaseSha256,rightsSha256:trust.rightsSha256,validFromUtc:iso(T-86400000),validUntilUtc:iso(T+30000),dayPlanSha256s:dayPlans.map((b,i)=>({runDayIndex:i+1,sha256:hash(b)}))}));
  return {policyBytes,policySha256:hash(policyBytes),dayPlans};
 }
+test("F026/F048 W064 S019: smaller review page rotates exact signed peers without widening authority or refusing whole shard",async()=>{
+ const s=laterFixture(),calendar=calendarFixture(),f=fixture(s),input=createStoredProductionLaterPreInput({pool:f.pool,trust,scope:s.scope,calendar,selectionPurpose:"ENROLLMENT"});
+ const opts={limit:1,signal:new AbortController().signal};
+ const a=await input.readReviewedEntries(opts);assert.equal(a.length,1);assert.equal(input.selectionSummary().deferredMembers,1);
+ const b=await input.readReviewedEntries(opts);assert.equal(b.length,1);assert.notEqual(a[0].packetSha256,b[0].packetSha256);
+ assert.equal(await input.authenticatePacket({...a[0],scope:s.scope}),false);
+ assert.equal((await input.authenticatePacket({...b[0],scope:s.scope})).authenticated,true);
+ assert.equal((await input.readReviewedEntries(opts))[0].packetSha256,a[0].packetSha256);
+ // Explicit diagnostic shard execution also honors the signed notBefore.
+ const early=await readProductionSignedLaterPreRoster({pool:f.pool,trust,scope:s.scope,runDayIndex:18,shardIndex:2,selectionPurpose:"PRE_EXECUTION"});
+ assert.equal(early.selected,0);
+});
 test("F026/F033 W064/W065 S019/S024: automatic current calendar and signed shard selection use DB clock and bounded authority",async()=>{
  const s=laterFixture(),calendar=calendarFixture(),f=fixture(s),config={pool:f.pool,trust,scope:s.scope,calendar,selectionPurpose:"ENROLLMENT"},opts={limit:96,signal:new AbortController().signal};
  const input=createStoredProductionLaterPreInput(config),entries=await input.readReviewedEntries(opts);

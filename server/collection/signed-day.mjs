@@ -286,8 +286,9 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
   const byPath=new Map(),routePaths=new Set(routes.map(e=>e.filePath));
   for(const r of rows.rows){need(routePaths.has(r.logical_path)&&!byPath.has(r.logical_path),"LATER_FOREIGN_ROW");byPath.set(r.logical_path,r);}
   const inspected=[],seen=new Map(),conflicts=new Set();let heldShards=0;
+  const sourceRoutes=new Map(index.entries.filter(e=>e.lane==="SOURCE").map(e=>[e.filePath,e]));
   for(const route of routes){
-   const source=index.entries.find(e=>e.lane==="SOURCE"&&e.filePath===route.sourceRegistryFilePath&&e.fileSha256===route.sourceRegistrySha256);
+   const linked=sourceRoutes.get(route.sourceRegistryFilePath),source=linked?.fileSha256===route.sourceRegistrySha256?linked:undefined;
    let registry;
    try{need(source&&sourceReg.test(source.filePath)&&laterPath(route.filePath),"LATER_SOURCE_LINK");registry=inspectLaterRegistry(byPath.get(route.filePath),t,route,source,now);}catch{heldShards++;continue;}
    for(const m of registry.members){
@@ -330,10 +331,9 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
   let elapsed=0,rejected=0;
   for(const m of registryMembers){
    const {entry:e,cutoff,key}=m;
-   need(!sourcePaths.has(e.filePath)&&sourceQueries.has(e.expectedQueryDigestSha256),"LATER_REGISTRY_MEMBER");
-   if(selector.conflicts?.has(key)){rejected++;continue;}
+   if(sourcePaths.has(e.filePath)||!sourceQueries.has(e.expectedQueryDigestSha256)||selector.conflicts?.has(key)){rejected++;continue;}
    if(now+2000>=cutoff){elapsed++;continue;}
-   if(selector.selectionPurpose==="PRE_EXECUTION"&&cutoff-preExecutionWindowMs(e.expectedHorizon,selector.executionProfile)>now)continue;
+   if(selector.selectionPurpose==="PRE_EXECUTION"&&(now<utc(route.notBeforeUtc)||cutoff-preExecutionWindowMs(e.expectedHorizon,selector.executionProfile)>now))continue;
    wanted.set(e.filePath,{entry:e,cutoff});
   }
   const expiry=Math.min(signed.expiry,lm.expiry,sm.expiry),validUntil=signed.valid;
@@ -565,7 +565,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
  function makeLaterPreInput(config,calendar,readRoster=readProductionSignedLaterPreRoster,successStatus="SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO"){
   const {pool,...plain}=config,stable=structuredClone(plain),automatic=calendar!==null;
   need(!automatic||(stable.runDayIndex===undefined&&stable.shardIndex===undefined&&["ENROLLMENT","PRE_EXECUTION"].includes(stable.selectionPurpose)),"CALENDAR_INPUT_SCOPE");
-  let allowed=new Map(),running=false,previousDay,lastSelection=null;const previousShards=new Map();
+  let allowed=new Map(),running=false,previousDay,lastSelection=null;const previousShards=new Map(),memberCursors=new Map();
   return Object.freeze({
    async readReviewedEntries({limit,signal}){
     need(int(limit,1,384)&&typeof signal?.aborted==="boolean"&&!running,"LATER_INPUT_SCOPE");
@@ -588,10 +588,21 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
      }else r=await readRoster({pool,...stable});
      // Never expose private paths or packet digests in worker reporting.
      lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,elapsedOrExpired:r.elapsedOrExpired??0});
-     need(r.status===successStatus&&r.selected<=limit,"LATER_ROSTER_UNAVAILABLE_OR_TOO_LARGE");
+     need(r.status===successStatus&&int(r.selected,0,96),"LATER_ROSTER_UNAVAILABLE_OR_TOO_LARGE");
      need(!automatic||r.selected>0||r.heldShards===0&&r.conflictingMembers===0,"LATER_ROSTER_HELD");
      if(signal.aborted)return [];
-     const entries=r.privateEntries.filter(e=>utc(r.observedDbClockUtc)+2000<Math.min(e.notAfter,calendarDeadline));
+     const live=r.privateEntries.filter(e=>utc(r.observedDbClockUtc)+2000<Math.min(e.notAfter,calendarDeadline));
+     // A smaller operational limit is a bounded page, not a veto on a
+     // valid signed shard. Rotate only within the exact hydrated roster;
+     // remember a digest cursor, never its private packet bytes.
+     const key=String(r.runDayIndex)+":"+String(r.shardIndex),prior=live.findIndex(e=>e.packetSha256===memberCursors.get(key));
+     const start=live.length>limit?(prior+1)%live.length:0;
+     const entries=live.length>limit?Array.from({length:limit},(_,i)=>live[(start+i)%live.length]):live;
+     if(entries.length&&live.length>limit){
+      memberCursors.delete(key);memberCursors.set(key,entries.at(-1).packetSha256);
+      if(memberCursors.size>128)memberCursors.delete(memberCursors.keys().next().value);
+     }else memberCursors.delete(key);
+     lastSelection=Object.freeze({...lastSelection,selected:entries.length,deferredMembers:live.length-entries.length});
      allowed=new Map(entries.map(e=>[e.packetSha256,Math.min(e.notAfter,calendarDeadline)]));
      return entries.map(({bytes,packetSha256})=>({bytes,packetSha256}));
     }finally{running=false;}
@@ -853,8 +864,8 @@ async function readStoredReviewBatch(pool,compiled,kind,selected,signal,priorClo
  if(!selected.size||signal.aborted)return [];
  const c=await pool.connect();let begun=false,rollbackAttempted=false;
  try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");begun=true;
-  await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
+  begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
   const now=await readerClock(c,t);
   need(priorClock===null||now>=priorClock,"REVIEW_BATCH_CLOCK_REGRESSION");
   await checkPreReviewTransport(c);
@@ -882,37 +893,24 @@ async function readStoredReviewBatch(pool,compiled,kind,selected,signal,priorClo
   return [...selected].map(([path,ref])=>({ref,state:byPath.has(path)?"VERIFIED":found.has(path)?"UNVERIFIED":"ABSENT"}));
  }finally{try{if(begun&&!rollbackAttempted)await c.query("ROLLBACK")}finally{c.release(true)}}
 }
-export function createProductionPreProofBatchReader(config){
- need(typeof config.pool?.connect==="function"&&config.policy!==undefined&&typeof config.proofReviewerPublicKeyPem==="string","PRE_PROOF_READER_SCOPE");
+function createPreReviewBatchReader(config,kind,presence=false){
+ need(typeof config.pool?.connect==="function"&&(kind==="PRE_LANE_RECEIPT"||config.policy!==undefined&&typeof config.proofReviewerPublicKeyPem==="string"),"PRE_PROOF_READER_SCOPE");
  const compiled=compilePreReviewTransport(config),pool=config.pool;
  return async(permits,signal)=>{
   need(Array.isArray(permits)&&permits.length<=96&&typeof signal?.aborted==="boolean","PRE_PROOF_BATCH_SCOPE");
   const paths=new Map();
   for(const permit of permits){
    const p=structuredClone(permit);
-   try{paths.set(preReviewPath(compiled.t,"PRE_PROOF",p),p)}
-   catch{/* Invalid individual scope remains local. */}
+   try{paths.set(preReviewPath(compiled.t,kind,p),p)}catch{/* invalid scope is not absent */}
   }
-  const rows=await readStoredReviewBatch(pool,compiled,"PRE_PROOF",paths,signal);
-  return new Map(rows.map(x=>[researchDigest(x.ref),Object.freeze(x.wire)]));
+  const rows=await readStoredReviewBatch(pool,compiled,kind,paths,signal,null,presence);
+  return new Map(rows.map(x=>[researchDigest(x.ref),presence?x.state:Object.freeze(x.wire)]));
  };
 }
-// Same bounded V0106 snapshot, but preserve negative evidence. A missing
-// map key or unknown archive failure is never affirmative absence.
-export function createProductionPreProofPresenceReader(config){
- need(typeof config.pool?.connect==="function"&&config.policy!==undefined&&typeof config.proofReviewerPublicKeyPem==="string","PRE_PROOF_READER_SCOPE");
- const compiled=compilePreReviewTransport(config),pool=config.pool;
- return async(permits,signal)=>{
-  need(Array.isArray(permits)&&permits.length<=96&&typeof signal?.aborted==="boolean","PRE_PROOF_BATCH_SCOPE");
-  const paths=new Map();
-  for(const permit of permits){
-   const p=structuredClone(permit);
-   try{paths.set(preReviewPath(compiled.t,"PRE_PROOF",p),p)}catch{/* invalid scope is not absent */}
-  }
-  const rows=await readStoredReviewBatch(pool,compiled,"PRE_PROOF",paths,signal,null,true);
-  return new Map(rows.map(x=>[researchDigest(x.ref),x.state]));
- };
-}
+export function createProductionPreProofBatchReader(config){return createPreReviewBatchReader(config,"PRE_PROOF");}
+export function createProductionPreLaneBatchReader(config){return createPreReviewBatchReader(config,"PRE_LANE_RECEIPT");}
+// A missing map key or unknown archive failure is never affirmative absence.
+export function createProductionPreProofPresenceReader(config){return createPreReviewBatchReader(config,"PRE_PROOF",true);}
 // W064/W065/S019: independent reviewer uses the same signed current-day
 // roster (early enrollment view, not the late execution view) and existing
 // exact proof/authority archive. No PRE writer, publisher, or paid role.
@@ -931,13 +929,24 @@ export function createStoredProductionPreReviewSweep({readerPool,sourcePool,trus
  const input=combinePreInputs(later,t24);
  const transport={...archive,pool:readerPool,trust};
  need(review.policySha256===transport.policySha256&&review.authorityFingerprintSha256===transport.authorityFingerprintSha256&&review.proofReviewerFingerprintSha256===transport.proofReviewerFingerprintSha256,"PRE_REVIEW_SWEEP_TRUST");
- const readExistingProofBatch=createProductionPreProofPresenceReader(transport);
- const reviewer=createProductionPreReviewer({...review,sourcePool,signal,assertCommissioned,readExactSignedLaneReceipt:createProductionPreLaneArchive(transport)});
- let running=false;
+ const readPresence=createProductionPreProofPresenceReader(transport),readLaneBatch=createProductionPreLaneBatchReader(transport);
+ // One presence snapshot and at most one authority snapshot per selected
+ // page. Keep the actual independent archive authentication and recheck
+ // each wire against the source reader's later real issue clock.
+ let running=false,laneWires=new Map();
+ const readExistingProofBatch=async(permits,stop)=>{
+  const presence=await readPresence(permits,stop);
+  const missing=permits.filter(p=>presence.get(researchDigest(p))==="ABSENT");
+  laneWires=missing.length&&!stop.aborted?await readLaneBatch(missing,stop):new Map();
+  return presence;
+ };
+ const reviewer=createProductionPreReviewer({...review,sourcePool,signal,assertCommissioned,readExactSignedLaneReceipt:async p=>{
+  const wire=laneWires.get(researchDigest(p));need(wire,"PRE_LANE_ARCHIVE_MISSING");return wire;
+ }});
  return async()=>{
   need(!running,"PRE_REVIEW_SWEEP_OVERLAP");running=true;
   try{return await issueReviewedPreProofBatch({input,scope,readExistingProofBatch,reviewer,assertCommissioned,signal,limit})}
-  finally{running=false}
+  finally{laneWires.clear();running=false}
  };
 }
 
