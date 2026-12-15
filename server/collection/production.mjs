@@ -150,3 +150,113 @@ export function createProductionReservationPort({binding:p,pool,custodyReady,liv
   }
  });
 }
+
+// Existing V0103/V0107 primary and V0105/V0108 private retention contracts.
+// Different units: primary originals vs private packets AND index revisions.
+// Never infer a private-index deletion from a packet count. Keep the two
+// lanes independent; do not require any paid, PRE or POST work to complete.
+const expiryRoles={writer:"phase5_primary_fids_expiry_prod20261116",reader:"phase5_retention_reader_prod20261114"};
+const expiryNames={primary:"phase5_primary_fids_expiry_",private:"phase6_private_epoch_expiry_"};
+const expiryRun={primary:/^P5-PRIMARY-FIDS-SWEEP-[a-f0-9-]{36}$/,private:/^P6-PRIVATE-SWEEP-[a-f0-9-]{36}$/};
+const count=x=>Number.isSafeInteger(x)&&x>=0;
+const observed=x=>typeof x==="string"&&Number.isFinite(Date.parse(x));
+async function expiryTransaction(pool,actor,work){
+ const c=await pool.connect();let begun=false;
+ try{
+  await c.query(actor==="reader"?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN");begun=true;
+  await c.query("SET LOCAL statement_timeout='20000ms'");
+  await c.query("SET LOCAL lock_timeout='3000ms'");
+  const a=one(await c.query("SELECT current_database() AS db,current_user AS role,session_user AS login,current_setting('server_version_num')::int AS ver,current_setting('transaction_read_only') AS ro,r.rolsuper,r.rolcreaterole,r.rolbypassrls,r.rolcreatedb FROM pg_roles r WHERE r.rolname=session_user"));
+  if(a.db!=="neondb"||a.role!==expiryRoles[actor]||a.login!==a.role||a.ver<160000||a.ver>=170000||a.ro!==(actor==="reader"?"on":"off")||[a.rolsuper,a.rolcreaterole,a.rolbypassrls,a.rolcreatedb].some(x=>x!==false))fail("EXPIRY_ACTOR");
+  const v=await work(c);
+  await c.query(actor==="reader"?"ROLLBACK":"COMMIT");begun=false;return v;
+ }finally{if(begun)await c.query("ROLLBACK").catch(()=>{});c.release(true);}
+}
+function expiryStatus(lane,v){
+ if(!v||!observed(v.observedAtUtc)||typeof v.deletionStopUnresolved!=="boolean"||v.providerCalls!==0||v.databaseWrites!==0||v.phase6PaidGo!==false)fail("EXPIRY_STATUS");
+ if(lane==="primary"){
+  if(v.schema!=="v39.phase5.primary-fids-expiry-status.v1"||!["eligibleOriginals","hardDueOriginals","markedExpiredPayloadPresent","unlinkedUnexpiredPopulation","unexpiredPopulationWithoutLiveOriginal"].every(k=>count(v[k]))||v.hardDueOriginals>v.eligibleOriginals)fail("PRIMARY_STATUS");
+  return {...v,due:v.eligibleOriginals,hard:v.hardDueOriginals,invalid:v.markedExpiredPayloadPresent+v.unlinkedUnexpiredPopulation+v.unexpiredPopulationWithoutLiveOriginal};
+ }
+ if(!["v39.phase6.private-epoch-expiry-status.v1","v39.phase6.private-epoch-expiry-status.v2"].includes(v.schema)||!["duePackets","dueIndexes","expiredHeads","foreignDuePackets","foreignDueIndexes","claims"].every(k=>count(v[k]))||v.claims>31||v.expiredHeads>v.claims||v.expiredHeads>v.dueIndexes)fail("PRIVATE_STATUS");
+ const metadata=v.schema.endsWith(".v2")?v.dueOperationalMetadataPackets:0;
+ if(!count(metadata)||metadata>v.duePackets)fail("PRIVATE_METADATA");
+ return {...v,due:v.duePackets+v.dueIndexes,hard:v.duePackets-metadata+v.dueIndexes,invalid:0,foreignHard:v.foreignDuePackets+v.foreignDueIndexes};
+}
+const primaryCounts=["originalsCleared","populationCleared","tombstones","remainingEligibleAtCutoff","remainingHardDueAtCutoff"];
+const privateCounts=["packets","indexRevisions","earlierIndexRevisionsRetired","claimsPreserved","remainingDuePackets","remainingExpiredHeads"];
+function expirySweep(lane,v,limit,prior){
+ if(!v||!expiryRun[lane].test(v.runId??"")||!observed(v.observedAtUtc)||Date.parse(v.observedAtUtc)<Date.parse(prior.observedAtUtc)||v.providerCalls!==0||v.phase6PaidGo!==false)fail("EXPIRY_SWEEP");
+ if(lane==="primary"){
+  if(v.schema!=="v39.phase5.primary-fids-expiry-sweep.v1"||v.status!=="PRIMARY_FIDS_SWEEP_IN_TRANSACTION_NOT_COMMIT_PROOF"||!primaryCounts.every(k=>count(v[k]))||v.originalsCleared>limit||v.tombstones!==v.originalsCleared+v.populationCleared||v.remainingHardDueAtCutoff>v.remainingEligibleAtCutoff)fail("PRIMARY_SWEEP");
+  // V0107 records the earliest cleared hard deadline; V0103 does not.
+  // Do not claim predeadline proof from the older status shape.
+  if(Object.hasOwn(v,"earliestClearedHardDeadlineUtc")&&(v.originalsCleared===0?v.earliestClearedHardDeadlineUtc!==null:!observed(v.earliestClearedHardDeadlineUtc)))fail("PRIMARY_DEADLINE");
+  return {...v,removed:v.originalsCleared,nonempty:v.tombstones>0};
+ }
+ if(v.schema!=="v39.phase6.private-epoch-expiry-sweep.v1"||v.status!=="PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF"||!privateCounts.every(k=>count(v[k]))||v.packets>limit||v.indexRevisions>1024||v.earlierIndexRevisionsRetired>v.indexRevisions||v.claimsPreserved<prior.claims||v.claimsPreserved>31||v.remainingExpiredHeads>v.claimsPreserved||prior.schema.endsWith(".v2")&&!count(v.hardDueAtSweep))fail("PRIVATE_SWEEP");
+ return {...v,removed:v.packets+v.indexRevisions,nonempty:v.packets+v.indexRevisions>0};
+}
+function receiptMatches(lane,b,r){
+ if(!r||r.runId!==b.runId||r.providerCalls!==0||r.databaseWrites!==0||r.phase6PaidGo!==false)return false;
+ if(lane==="primary")return r.schema==="v39.phase5.primary-fids-expiry-receipt.v1"&&["originalsCleared","populationCleared","tombstones"].every(k=>r[k]===b[k])&&r.nonemptyPrimaryReceiptVerified===b.nonempty;
+ return r.schema==="v39.phase6.private-epoch-expiry-receipt.v1"&&r.committedAggregateReceiptFound===b.nonempty&&(!b.nonempty||(r.observedAtUtc===b.observedAtUtc&&privateCounts.every(k=>r[k]===b[k])&&(!Object.hasOwn(b,"hardDueAtSweep")||r.hardDueAtSweep===b.hardDueAtSweep)));
+}
+// Instantiate only after the existing protected expiry actor/function/ACL
+// commissioning check has authenticated exact installed functions and TLS.
+// No new deletion authority; no live entrypoint is enabled by this module.
+// Each invocation checks only its own lane. No provider or paid STOP input.
+export function createProductionRetentionTick({lane,manifestSha256,writer,reader,assertCommissioned,limit,maxBatches}){
+ if(!Object.hasOwn(expiryNames,lane)||!writer||!reader||writer===reader||typeof assertCommissioned!=="function"||!count(limit)||limit<1||limit>(lane==="primary"?32:128)||!count(maxBatches)||maxBatches<1||maxBatches>(lane==="primary"?8:4)||lane==="private"&&!sha(manifestSha256))fail("EXPIRY_SCOPE");
+ const prefix="clean."+expiryNames[lane],scope=lane==="private"?[manifestSha256]:[];
+ const read=async(name,args)=>expiryTransaction(reader,"reader",async c=>one(await c.query("SELECT "+prefix+name+"_v39("+args.map((_,i)=>"$"+(i+1)).join(",")+") v",args)).v);
+ const status=async()=>expiryStatus(lane,await read("status",scope));
+ let held=false,commissioned=false;
+ return async function tick(){
+  if(held)return {status:"EXPIRY_RECONCILIATION_REQUIRED_NO_REPLAY",removed:0};
+  if(!commissioned){if(await assertCommissioned({lane,writer,reader})!==true)return {status:"EXPIRY_COMMISSIONING_REQUIRED_NO_REPLAY",removed:0};commissioned=true;}
+  let before=await status(),current=before,removed=0,batches=0,deadlineEvidenceHold=before.hard>0||Boolean(before.foreignHard),predeadlineUnproven=false;
+  const report=s=>({status:s,removed,batches,dueCount:current.due,hardOverdue:current.hard,foreignHardOverdue:current.foreignHard??0,initialHardOverdue:before.hard,deadlineEvidenceHold,predeadlineUnproven});
+  if(before.deletionStopUnresolved||before.invalid)return report("RETENTION_HOLD");
+  for(let i=0;i<maxBatches&&current.due>0;i++){
+   let batch,ack=false,commitAttempted=false;
+   try{
+    await expiryTransaction(writer,"writer",async c=>{
+     const args=[...scope,limit];
+     batch=expirySweep(lane,one(await c.query("SELECT "+prefix+"sweep_v39("+args.map((_,i)=>"$"+(i+1)).join(",")+") v",args)).v,limit,current);
+     commitAttempted=true;
+    });ack=true;
+   }catch{
+    // If even the in-transaction receipt is absent, no evidence can safely
+    // identify the mutation. Hold this lane; never reissue on this process.
+    if(!commitAttempted||!batch){held=true;return report("UNKNOWN_DELETE_NO_REPLAY");}
+   }
+   let verified=false;
+   try{verified=(ack||batch.nonempty)&&receiptMatches(lane,batch,await read("receipt",[...scope,batch.runId]));}catch{}
+   if(!verified){
+    held=true;
+    // Exact existing deletion STOP for the known sweep identity only.
+    // No STOP clearing, new incident text or second sweep.
+    let stop=false;
+    try{
+     stop=await expiryTransaction(writer,"writer",async c=>one(await c.query("SELECT "+prefix+"stop_v39($1) v",[batch.runId])).v)===true;
+     if(stop)stop=(await status()).deletionStopUnresolved===true;
+    }catch{stop=false;}
+    return report(stop?"DELETION_STOP_RECORDED_NO_REPLAY":"DELETION_STOP_UNVERIFIED_NO_REPLAY");
+   }
+   removed+=batch.removed;batches++;
+   try{current=await status();}catch{held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
+   if(Date.parse(current.observedAtUtc)<Date.parse(batch.observedAtUtc)){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
+   if(lane==="primary"){
+    deadlineEvidenceHold||=batch.remainingHardDueAtCutoff>0||current.hard>0;
+    if(batch.originalsCleared>0){
+     if(!Object.hasOwn(batch,"earliestClearedHardDeadlineUtc"))predeadlineUnproven=true;
+     else deadlineEvidenceHold||=Date.parse(current.observedAtUtc)>=Date.parse(batch.earliestClearedHardDeadlineUtc);
+    }
+   }else deadlineEvidenceHold||=current.hard>0||Boolean(current.foreignHard)||Boolean(batch.hardDueAtSweep);
+   if(current.deletionStopUnresolved||current.invalid)return report("RETENTION_HOLD");
+   if(!batch.removed)break;
+  }
+  return report(current.due===0?"NO_DUE_WORK":removed>0?"RETENTION_REMAINS":"RETENTION_HOLD");
+ };
+}
