@@ -687,10 +687,16 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   }
   if(preservation){
    const pre=input("PRE_EXECUTION");
-   const readExactFieldProof=fieldProofArchive===undefined?undefined:createProductionPreProofReader({...fieldProofArchive,pool:readerPool,trust,policy:fieldProofTrust.policy,policySha256:fieldProofTrust.policySha256,proofReviewerPublicKeyPem:fieldProofTrust.reviewerPublicKeyPem,proofReviewerFingerprintSha256:fieldProofTrust.reviewerFingerprintSha256});
-   const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Review?witnessPool:undefined,assertWitnessCommissioned:t24Review?assertWitnessCommissioned:undefined,readExactFieldProof});
+   let readFieldProofBatch,proofArchiveConfiguration="PRE_PROOF_ARCHIVE_NOT_CONFIGURED";
+   if(fieldProofArchive!==undefined){
+    try{
+     readFieldProofBatch=createProductionPreProofBatchReader({...fieldProofArchive,pool:readerPool,trust,policy:fieldProofTrust.policy,policySha256:fieldProofTrust.policySha256,proofReviewerPublicKeyPem:fieldProofTrust.reviewerPublicKeyPem,proofReviewerFingerprintSha256:fieldProofTrust.reviewerFingerprintSha256});
+     proofArchiveConfiguration="PRE_PROOF_ARCHIVE_CONFIGURED";
+    }catch{proofArchiveConfiguration="PRE_PROOF_ARCHIVE_CONFIGURATION_HELD";}
+   }
+   const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Review?witnessPool:undefined,assertWitnessCommissioned:t24Review?assertWitnessCommissioned:undefined,readFieldProofBatch});
    const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Review?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
-   lanes.PRE=lane(preTick,preIntervalMs,pre);
+   lanes.PRE=lane(async()=>({...await preTick(),proofArchiveConfiguration}),preIntervalMs,pre);
   }
   return Object.freeze(lanes);
  }
@@ -829,6 +835,52 @@ export function createProductionPreProofReader(config){
  const compiled=compilePreReviewTransport(config),pool=config.pool;
  return permit=>readStoredPreWire(pool,compiled,"PRE_PROOF",structuredClone(permit),true);
 }
+// Shared bounded exact-path snapshot for PRE proof and detached POST
+// review discovery. The installed V0106 role, schema and lifetime checks
+// are executed once per batch; each signature remains independently checked.
+async function readStoredReviewBatch(pool,compiled,kind,selected,signal,priorClock=null){
+ const {t}=compiled;
+ need(selected instanceof Map&&selected.size<=96&&typeof signal?.aborted==="boolean","REVIEW_BATCH_SCOPE");
+ if(!selected.size||signal.aborted)return [];
+ const c=await pool.connect();let begun=false,rollbackAttempted=false;
+ try{
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");begun=true;
+  await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
+  const now=await readerClock(c,t);
+  need(priorClock===null||now>=priorClock,"REVIEW_BATCH_CLOCK_REGRESSION");
+  await checkPreReviewTransport(c);
+  const query=packetSql.replace("logical_path=$1 AND kind=$2","logical_path=ANY($1::text[]) AND kind=$2 AND retention_not_after_utc>clock_timestamp()");
+  const got=await c.query(query,[[...selected.keys()],"PHASE7_SIGNED_REVIEW",65000]);
+  need(Array.isArray(got?.rows)&&got.rowCount===got.rows.length&&got.rowCount<=selected.size,"REVIEW_BATCH_COUNT");
+  const found=new Set(),valid=[];
+  for(const row of got.rows){
+   need(selected.has(row.logical_path)&&!found.has(row.logical_path),"REVIEW_BATCH_IDENTITY");found.add(row.logical_path);
+   const ref=selected.get(row.logical_path);
+   try{valid.push({ref,...authenticateStoredReviewRow(row,compiled,kind,ref,row.logical_path,now)})}
+   catch{/* Invalid or expired individual wire does not hold peers. */}
+  }
+  const at=await readerClock(c,t);
+  need(at>=now&&at-now<=120000,"REVIEW_BATCH_FINAL_CLOCK");
+  rollbackAttempted=true;await c.query("ROLLBACK");begun=false;
+  if(signal.aborted)return [];
+  return valid.filter(x=>at<x.expiry).map(x=>({...x,observedAtMs:at}));
+ }finally{try{if(begun&&!rollbackAttempted)await c.query("ROLLBACK")}finally{c.release(true)}}
+}
+export function createProductionPreProofBatchReader(config){
+ need(typeof config.pool?.connect==="function"&&config.policy!==undefined&&typeof config.proofReviewerPublicKeyPem==="string","PRE_PROOF_READER_SCOPE");
+ const compiled=compilePreReviewTransport(config),pool=config.pool;
+ return async(permits,signal)=>{
+  need(Array.isArray(permits)&&permits.length<=96&&typeof signal?.aborted==="boolean","PRE_PROOF_BATCH_SCOPE");
+  const paths=new Map();
+  for(const permit of permits){
+   const p=structuredClone(permit);
+   try{paths.set(preReviewPath(compiled.t,"PRE_PROOF",p),p)}
+   catch{/* Invalid individual scope remains local. */}
+  }
+  const rows=await readStoredReviewBatch(pool,compiled,"PRE_PROOF",paths,signal);
+  return new Map(rows.map(x=>[researchDigest(x.ref),Object.freeze(x.wire)]));
+ };
+}
 // The already-signed wire publisher holds NO signing or paid capability.
 // Use the existing distinct immutable INSERT and independent SELECT roles.
 // One insert attempt; after uncertain COMMIT use only exact readback.
@@ -942,33 +994,10 @@ export function createProductionDetachedPostRouteReader(config){
    if(!excluded.has(ref.requestSha256))selected.set(key,ref);
   }
   if(!selected.size)return [];
-  running=true;let c,begun=false,rollbackAttempted=false;
+  running=true;
   try{
-   c=await pool.connect();
-   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");begun=true;
-   await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
-   const now=await readerClock(c,t);
-   need(now>=priorClock,"POST_ROUTE_CLOCK_REGRESSION");
-   await checkPreReviewTransport(c);
-   const query=packetSql.replace("logical_path=$1 AND kind=$2","logical_path=ANY($1::text[]) AND kind=$2 AND retention_not_after_utc>clock_timestamp()");
-   const got=await c.query(query,[[...selected.keys()],"PHASE7_SIGNED_REVIEW",65000]);
-   need(got?.rowCount===got?.rows?.length&&got.rowCount<=selected.size,"POST_ROUTE_SCAN_COUNT");
-   const found=new Set(),valid=[];
-   for(const row of got.rows){
-    need(selected.has(row.logical_path)&&!found.has(row.logical_path),"POST_ROUTE_SCAN_IDENTITY");found.add(row.logical_path);
-    const ref=selected.get(row.logical_path);
-    try{
-     const x=authenticateStoredReviewRow(row,compiled,detachedRouteKind,ref,row.logical_path,now);
-     const end=utc(x.wire.route.postDispatchHardLatestUtc);
-     if(mode==="ACQUIRE"&&now>=end)continue;
-     valid.push({input:x.wire,trust:structuredClone(ref.trust),expiry:x.expiry,end});
-    }catch{/* A bad member does not suppress independently valid peers. */}
-   }
-   const at=await readerClock(c,t);
-   need(at>=now&&at-now<=120000,"POST_ROUTE_FINAL_CLOCK");
-   rollbackAttempted=true;await c.query("ROLLBACK");begun=false;
-   if(signal.aborted)return [];
-   return valid.filter(x=>at<x.expiry&&(mode==="RECOVER"||at<x.end)).map(({input,trust})=>({input,trust}));
-  }finally{try{if(c&&begun&&!rollbackAttempted)await c.query("ROLLBACK")}finally{if(c)c.release(true);running=false}}
+   const rows=await readStoredReviewBatch(pool,compiled,detachedRouteKind,selected,signal,priorClock);
+   return rows.filter(x=>mode==="RECOVER"||x.observedAtMs<utc(x.wire.route.postDispatchHardLatestUtc)).map(x=>({input:x.wire,trust:structuredClone(x.ref.trust)}));
+  }finally{running=false}
  };
 }

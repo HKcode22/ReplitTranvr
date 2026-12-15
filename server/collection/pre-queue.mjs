@@ -6,7 +6,7 @@
 import {createHash} from "node:crypto";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
-import {loadPacketBPolicy,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre} from "./packet.mjs";
+import {loadPacketBPolicy,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
 const PRE="phase5_fids_pre_writer_prod_20261107",LOGIN="phase5_p30_pre_login_20261107",P7="phase7_pre_reader_prod20261120",QOWNER="phase5_cd_queue_function_owner_v39";
 const WITNESS="phase5_fids_t24_witness_prod_20261107",WLOGIN="phase5_p30_witness_login_20261107",WTABLE="clean.phase5_t24_postcommit_witness_v39";
 const CLAIM="clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)",START="clean.phase5_cd_mark_write_started_v39(bigint,text,bigint)",ACK="clean.phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text)",GENERIC="clean.phase5_cd_claim_due_v39(text,integer,integer)";
@@ -87,9 +87,9 @@ async function writeT24Witness({pool,claim,receipt,snapshot,w,reviewUntil,signal
   return Object.freeze({snapshotId:receipt.snapshotId,observedAtUtc:new Date(at).toISOString(),postPreCommitDbObservedAtUtc:new Date(stamp).toISOString()});
  });
 }
-export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned,readExactFieldProof}){
+export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned,readFieldProofBatch}){
  need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&typeof fragmentReaderLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(fragmentReaderLogin)&&fragmentReaderLogin!==P7&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","CONFIG");
- need(readExactFieldProof===undefined||typeof readExactFieldProof==="function","FIELD_PROOF_READER");
+ need(readFieldProofBatch===undefined||typeof readFieldProofBatch==="function","FIELD_PROOF_READER");
  const trust=structuredClone(scope),issued=new WeakMap(),readTrust=structuredClone(sourceReadTrust);
  const authenticateProof=fieldProofTrust===undefined?null:createPreFieldProofVerifier(structuredClone(fieldProofTrust));
  const policy=authenticateProof?loadPacketBPolicy(fieldProofTrust.policy,fieldProofTrust.policySha256):null;
@@ -115,6 +115,13 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    if(typeof sourcePool?.connect!=="function"||sourcePool===pool||sourcePool===fragmentReader||!readTrust||readTrust.manifestSha256!==trust.manifestSha256||readTrust.rightsSha256!==trust.rightsSha256)return result("PRE_SOURCE_READER_UNAVAILABLE");
    // Validate only eligible member-local reviews; do not consume a lease
    // for an unsigned or mismatched field proof. Compile static policy once.
+   // One bounded private archive snapshot per wake, not one connection
+   // and repeated role/catalog preflight per member near the cutoff.
+   let archived=new Map();
+   const missing=[...valid.values()].filter(x=>!Object.hasOwn(x.packet,"phase7FieldProof")).map(x=>structuredClone(x.packet.prePermit));
+   if(missing.length&&typeof readFieldProofBatch==="function"&&!signal.aborted){
+    try{const got=await readFieldProofBatch(missing,signal);if(got instanceof Map)archived=got}catch{/* Inline proofs remain independently eligible. */}
+   }
    let t24Ready;
    for(const [pin,x] of valid){try{
     x.permit=x.packet.prePermit;
@@ -122,8 +129,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     // separately issued proof may arrive later at its exact V0106 path.
     // Do not rewrite the packet, its digest, or the existing task.
     // An explicitly present but invalid inline proof cannot be replaced.
-    const wire=Object.hasOwn(x.packet,"phase7FieldProof")?x.packet.phase7FieldProof:
-     typeof readExactFieldProof==="function"?await readExactFieldProof(structuredClone(x.permit)):null;
+    const wire=Object.hasOwn(x.packet,"phase7FieldProof")?x.packet.phase7FieldProof:archived.get(researchDigest(x.permit));
     need(!signal.aborted&&wire!==null&&wire!==undefined,"FIELD_PROOF_UNAVAILABLE");
     x.proof=authenticateProof({permit:x.permit,wire,policy});
     if(x.permit.horizon==="T-24h"){
