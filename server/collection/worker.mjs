@@ -57,7 +57,7 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // polling delay after each bounded batch. Yield to other lanes, then drain.
   // Known blocked inventory (no progress), empty scans and all other lanes
   // retain the configured cadence; uncertain mutations already returned above.
-  const progress=(result.status==="RETENTION_REMAINS"&&positive(result.removed))||(["PRE_TICK_COMPLETE","POST_TICK_COMPLETE"].includes(result.status)&&positive(result.verified));
+  const progress=(result.status==="RETENTION_REMAINS"&&positive(result.removed))||(["PRE_TICK_COMPLETE","POST_TICK_COMPLETE","PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED","POST_TICK_PARTIAL_RECONCILIATION_REQUIRED"].includes(result.status)&&positive(result.verified));
   const cadence=positive(result.nextWakeMs)?Math.min(intervalMs,result.nextWakeMs):intervalMs;
   const nextDelay=progress||(result.status==="ENROLLMENT_TICK_COMPLETE"&&positive(result.newlyRegistered)&&positive(result.deferred))?0:cadence;
   try{await wait(nextDelay,signal)}catch{if(!signal.aborted)return finish("LANE_WAIT_FAILED")}
@@ -163,7 +163,9 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
    }
   }
  }
- return {status:signal.aborted?kind+"_STOPPED":kind+"_TICK_COMPLETE",selected:rows.length,processed,verified,outcomes};
+ // A verified peer never certifies an unverified sibling or a full wake.
+ // Keep successful custody usable while the unresolved peer remains local.
+ return {status:signal.aborted?kind+"_STOPPED":processed!==verified?kind+"_TICK_PARTIAL_RECONCILIATION_REQUIRED":kind+"_TICK_COMPLETE",selected:rows.length,processed,verified,outcomes};
 }
 export function preservationTick(port,cfg,scan=newPreScan()){return scientificTick("PRE",port,cfg,scan)}
 export function settlementTick(port,cfg,scan=newPreScan()){return scientificTick("POST",port,cfg,scan)}

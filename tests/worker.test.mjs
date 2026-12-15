@@ -241,3 +241,27 @@ test("F003/F048: uncertain paid SOURCE transport stops later paid groups without
  assert.equal(known.status,"COLLECTION_TICK_COMPLETE");
  assert.deepEqual(called,["no-content","rate-limit","server","later"]);
 });
+
+// W065/W075/S019: partially successful scientific wakes must not be
+// reported as wholly complete; successful peers remain independently valid.
+test("W065/W075 S019: partial PRE and POST wakes retain verified peer without declaring full success",async()=>{
+ for(const kind of ["PRE","POST"]){
+  const refs=kind==="PRE"?[reviewRef(80),reviewRef(81)]:[80,81].map(i=>({studyId:"test",opportunityId:"post",packetId:"12345678-1234-4234-9234-"+String(i).padStart(12,"0")}));
+  const c={limit:2,parallelism:2,signal:signal()},scan=newPreScan();
+  const done=[];
+  const p=kind==="PRE"?{
+   readDueReviewedPre:async()=>refs,readReviewedPre:async()=>packet,
+   commitReviewedPreOnce:async ref=>ref===refs[0]?{status:"HOLD_NO_REPLAY"}:{status:"COMMITTED",packetId:pid},
+   readIndependentPre:async ref=>{done.push(ref.opportunityId);return {status:"VERIFIED_COMMIT",packetId:pid,packet}}
+  }:{
+   readDueReviewedPost:async()=>refs,
+   readReviewedPost:async x=>({packetId:x.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1}),
+   commitReviewedPostOnce:async ref=>ref===refs[0]?{status:"HOLD_NO_REPLAY"}:{status:"COMMITTED"},
+   readIndependentPost:async ref=>{done.push(ref.packetId);return {packetId:ref.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1}}
+  };
+  const r=kind==="PRE"?await preservationTick(p,c,scan):await settlementTick(p,c,scan);
+  assert.equal(r.status,kind+"_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+  assert.equal(r.selected,2);assert.equal(r.processed,2);assert.equal(r.verified,1);
+  assert.equal(done.length,1);
+ }
+});
