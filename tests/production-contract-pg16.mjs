@@ -534,7 +534,24 @@ try{
  assert.equal((await publishPre(privatePre)).status,"DETACHED_PRE_ATTESTATION_COMMITTED_VERIFIED");
  assert.equal((await publishPre(privatePre)).status,"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED");
  const sweepCfg={...archiveCfg,readerPool:privateReader.pool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,routeReferences:[...routeArchive.references,{...routeArchive.references[0],runDayIndex:2,requestSha256:hash("unavailable other-day route")}],postSigningKey:postKey.privateKey,limit:8};
- const reviewedBatch=await createStoredProductionDetachedSettlementSweep(sweepCfg)();
+ // Read-only commissioning and archive failures cannot kill the same
+ // independent protected reviewer. Retry its next ordinary wake, not a
+ // provider request or mutation. Continue with actual V0106 readback.
+ let commissioningChecks=0,reviewConnections=0;
+ const transientReader={connect:async()=>{
+  if(++reviewConnections===1)throw Error("fixture temporary archive unavailable");
+  return privateReader.pool.connect();
+ }};
+ const recoverReviewSweep=createStoredProductionDetachedSettlementSweep({...sweepCfg,readerPool:transientReader,assertCommissioned:async()=>{
+  if(++commissioningChecks===1)throw Error("fixture temporary commissioning unavailable");
+  return true;
+ }});
+ const heldReview=await recoverReviewSweep();
+ assert.equal(heldReview.status,"DETACHED_POST_SWEEP_HOLD");assert.equal(heldReview.issued,0);assert.equal(reviewConnections,0);
+ const unavailableReview=await recoverReviewSweep();
+ assert.equal(unavailableReview.status,"DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE");assert.equal(unavailableReview.issued,0);
+ assert.equal(unavailableReview.providerCalls,0);assert.equal(unavailableReview.databaseWrites,0);
+ const reviewedBatch=await recoverReviewSweep();
  assert.equal(reviewedBatch.issued,1);assert.equal(reviewedBatch.providerCalls,0);assert.equal(reviewedBatch.databaseWrites,0);
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(reviewedBatch)),"privateWires"),false);
  const signed=reviewedBatch.privateWires[0].wire;

@@ -1292,8 +1292,14 @@ export function createProductionDetachedPostRouteReader(config){
    const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[];
    const finish=()=>Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
    try{
-    if(signal.aborted||await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return finish()}
-    const entries=await input.readReviewedEntries({limit,signal});out.selected=entries.length;
+    // These are read-only preflight boundaries. A transient failure must
+    // not terminate the independent review lane or imply no due work.
+    try{if(signal.aborted||await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return finish()}}
+    catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";return finish()}
+    let entries;
+    try{entries=await input.readReviewedEntries({limit,signal})}
+    catch{out.status="DETACHED_PRE_ATTESTATION_SELECTION_UNAVAILABLE";return finish()}
+    out.selected=entries.length;
     for(const entry of entries){
      if(signal.aborted)break;
      try{
@@ -1320,25 +1326,34 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
  need(routePins.every(x=>x.trust?.pins?.expectedConditionalPolicySha256===authority.scope.conditionalPolicySha256&&associationTrust.forbiddenSignerFingerprints.includes(x.trust.pins.expectedReviewerFingerprintSha256)),"DETACHED_POST_SWEEP_ROUTE_AUTHORITY");
  const readRoutes=createProductionDetachedPostRouteReader({pool:readerPool,trust,references:routePins,mode:"RECOVER"}),scan=createDetachedSettlementReviewPage(readerPool,compiled,signal,preAttestationKind);
  let running=false;
- const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
+ const admitted=async()=>{try{return !signal.aborted&&await assertCommissioned()===true&&!signal.aborted}catch{return false}};
  return async()=>{
   need(!running,"DETACHED_POST_SWEEP_OVERLAP");running=true;
   const wires=[],out={status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false};
   const finish=()=>Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
   try{
    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
-   const page=await scan(limit);out.selected=page.rows.length;
-   if(!page.rows.length||!await admitted())return finish();
+   let page;
+   try{page=await scan(limit)}
+   catch{out.status="DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE";return finish()}
+   out.selected=page.rows.length;
+   if(!page.rows.length)return finish();
+   if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
    const due=page.rows.filter(x=>x.wire.member.firstScheduledDepartureMs+7200000<=page.observedAtMs);
    if(!due.length)return finish();
    const selected=new Map(due.map(x=>[compiled.logicalPath(compiled.t,settlementKind,x.ref),x.ref]));
-   const presence=await readStoredReviewBatch(readerPool,compiled,settlementKind,selected,signal,page.observedAtMs,true);
-   const absent=new Set(presence.filter(x=>x.state==="ABSENT").map(x=>x.ref.reference.groupId));
-   const routes=await readRoutes({limit:routePins.length,observedAtUtc:new Date(page.observedAtMs).toISOString(),signal});
+   let presence,routes;
+   try{
+    presence=await readStoredReviewBatch(readerPool,compiled,settlementKind,selected,signal,page.observedAtMs,true);
+    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
+    routes=await readRoutes({limit:routePins.length,observedAtUtc:new Date(page.observedAtMs).toISOString(),signal});
+   }catch{out.status="DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE";return finish()}
+   // Presence is tied to the exact study-day/archive path, not a bare group.
+   const absent=new Set(presence.filter(x=>x.state==="ABSENT").map(x=>compiled.logicalPath(compiled.t,settlementKind,x.ref)));
    const dayByRequest=new Map(routePins.map(x=>[x.requestSha256,x.runDayIndex]));
    const groups=new Map();
    for(const row of due){
-    if(!absent.has(row.ref.reference.groupId))continue;
+    if(!absent.has(compiled.logicalPath(compiled.t,settlementKind,row.ref)))continue;
     const m=row.wire.member,T=m.firstScheduledDepartureMs,W=T+7200000;
     const dayRoutes=routes.filter(r=>dayByRequest.get(r.input.route.requestSha256)===row.ref.runDayIndex);
     const expectedDayRoutes=routePins.filter(r=>r.runDayIndex===row.ref.runDayIndex).length;
@@ -1355,11 +1370,11 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
     groups.get(k).entries.push({row,member:{...m,postFrameSha256:frame}});
    }
    for(const {route,entries} of groups.values()){
-    if(!await admitted())break;
+    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";break}
     try{
      const evidence=await readDetachedAssociationEvidence({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,entries:entries.map(x=>({reference:x.row.ref.reference,member:x.member})),assertCommissioned,signal,readPostDrafts:members=>reconcileProductionDetachedPostCapture({...route,sourcePool,draftMembers:members,assertCommissioned,signal})});
      for(const x of entries){
-      if(!await admitted())break;
+      if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";break}
       try{const review=authority.issue({evidence,reference:x.row.ref.reference,preWire:x.row.wire.attestation,postSigningKey});wires.push({reference:review.privateReference,wire:review.privateWire});out.issued++}catch{out.unverified++}
      }
     }catch{out.unverified+=entries.length}
