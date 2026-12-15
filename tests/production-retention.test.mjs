@@ -1,8 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createProductionRetentionTick} from "../server/collection/production.mjs";
+import {createProductionRetentionTick,createProductionRetentionLanes} from "../server/collection/production.mjs";
+import {runCollectorLanes} from "../server/collection/worker.mjs";
 const stamp="2026-12-15T02:00:00.000Z",later="2026-12-15T02:00:01.000Z";
-function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false}={}){
+function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false,statusFailures=0}={}){
  let remaining=due,stopped=false,commits=0,attempts=0,reads=0;const receipts=new Map(),calls=[];
  const common={observedAtUtc:stamp,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  const one=v=>({rowCount:1,rows:[{v}]});
@@ -11,7 +12,7 @@ function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false}
  const pool=actor=>({connect:async()=>{let batch=null,stop=false;return {release:x=>assert.equal(x,true),query:async(sql,args=[])=>{
   calls.push({actor,sql,args});if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return one(null);
   if(sql.startsWith("SELECT current_database"))return {rowCount:1,rows:[{db:"neondb",role:actor==="writer"?"phase5_primary_fids_expiry_prod20261116":"phase5_retention_reader_prod20261114",login:actor==="writer"?"phase5_primary_fids_expiry_prod20261116":"phase5_retention_reader_prod20261114",ver:160016,ro:actor==="reader"?"on":"off",rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false}]};
-  if(sql.includes("status_v39")){assert.equal(actor,"reader");return one(status());}
+  if(sql.includes("status_v39")){assert.equal(actor,"reader");if(statusFailures>0){statusFailures--;throw Error("temporary read failure")}return one(status());}
   if(sql.includes("sweep_v39")){assert.equal(actor,"writer");attempts++;const n=zero?0:Math.min(remaining,args.at(-1));const runId=(lane==="primary"?"P5-PRIMARY-FIDS-SWEEP-":"P6-PRIVATE-SWEEP-")+"12345678-1234-4234-9234-"+String(attempts).padStart(12,"0");
    batch=lane==="primary"?{...common,schema:"v39.phase5.primary-fids-expiry-sweep.v1",status:"PRIMARY_FIDS_SWEEP_IN_TRANSACTION_NOT_COMMIT_PROOF",runId,originalsCleared:n,populationCleared:n*2,tombstones:n*3,remainingEligibleAtCutoff:remaining-n,remainingHardDueAtCutoff:Math.max(0,Math.min(hard,remaining)-n),earliestClearedHardDeadlineUtc:n?"2026-12-15T03:00:00.000Z":null}:
    {...common,schema:"v39.phase6.private-epoch-expiry-sweep.v1",status:"PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF",runId,packets:n,indexRevisions:0,earlierIndexRevisionsRetired:0,claimsPreserved:3,remainingDuePackets:remaining-n,remainingExpiredHeads:0,hardDueAtSweep:0};batch.observedAtUtc=commits?later:stamp;return one(batch);}
@@ -43,5 +44,28 @@ test("F015 S040: no work does not spin and uncommissioned writer is never used",
  const f=fixture("primary",{zero:true}),r=await tick("primary",f)();
  assert.equal(r.status,"RETENTION_HOLD");assert.equal(f.counts().attempts,1);
  const unready=fixture("primary"),run=createProductionRetentionTick({lane:"primary",writer:unready.writer,reader:unready.reader,assertCommissioned:async()=>false,limit:32,maxBatches:2});
- assert.equal((await run()).status,"EXPIRY_COMMISSIONING_REQUIRED_NO_REPLAY");assert.equal(unready.calls.length,0);
+ assert.equal((await run()).status,"EXPIRY_COMMISSIONING_REQUIRED");assert.equal(unready.calls.length,0);
+});
+
+test("F015/F048 W067 S040: transient pre-mutation expiry status and commission failures recover on later fresh wakes",async()=>{
+ const f=fixture("primary",{due:3,hard:0,statusFailures:1});let checks=0;
+ const run=createProductionRetentionTick({lane:"primary",writer:f.writer,reader:f.reader,limit:32,maxBatches:2,assertCommissioned:async()=>{checks++;if(checks===1)throw Error("temporary commission read");return checks>=3}});
+ assert.equal((await run()).status,"EXPIRY_COMMISSIONING_UNAVAILABLE");
+ assert.equal((await run()).status,"EXPIRY_COMMISSIONING_REQUIRED");
+ assert.equal((await run()).status,"RETENTION_STATUS_UNAVAILABLE");
+ assert.equal(f.counts().attempts,0);
+ const done=await run();assert.equal(done.status,"NO_DUE_WORK");assert.equal(done.removed,3);assert.equal(f.counts().reads,1);assert.equal(checks,3);
+});
+test("F015/F048 W067 S040: actual primary/private retention adapters run independently through existing supervisor",async()=>{
+ const primary=fixture("primary",{due:3,badReceipt:true}),priv=fixture("private",{due:4,hard:0}),controller=new AbortController();
+ const config=f=>({writer:f.writer,reader:f.reader,limit:32,maxBatches:2,assertCommissioned:async()=>true,intervalMs:100});
+ const options={primary:config(primary),private:config(priv),manifestSha256:"a".repeat(64),signal:controller.signal};
+ assert.throws(()=>createProductionRetentionLanes({...options,private:{...options.private,writer:options.primary.writer}}),/EXPIRY_LANE_SCOPE/);
+ const lanes=createProductionRetentionLanes(options),reports=[];
+ const results=await runCollectorLanes({lanes,signal:controller.signal,wait:async()=>new Promise(resolve=>setImmediate(resolve)),report:(lane,r)=>{reports.push([lane,r]);if(new Set(reports.map(x=>x[0])).size===2)controller.abort();}});
+ assert.equal(results.PRIMARY_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(results.PRIVATE_RETENTION.status,"LANE_STOPPED");
+ assert.equal(reports.find(x=>x[0]==="PRIVATE_RETENTION")[1].removed,4);
+ assert.equal(priv.counts().remaining,0);assert.equal(priv.counts().reads,1);assert.equal(primary.counts().attempts,1);assert.equal(primary.counts().stopped,true);
+ const stopped=await lanes.PRIVATE_RETENTION.tick();assert.equal(stopped.status,"RETENTION_STOPPED");assert.equal(priv.counts().attempts,1);
 });

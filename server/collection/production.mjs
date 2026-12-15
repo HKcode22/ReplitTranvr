@@ -294,19 +294,28 @@ function receiptMatches(lane,b,r){
 // commissioning check has authenticated exact installed functions and TLS.
 // No new deletion authority; no live entrypoint is enabled by this module.
 // Each invocation checks only its own lane. No provider or paid STOP input.
-export function createProductionRetentionTick({lane,manifestSha256,writer,reader,assertCommissioned,limit,maxBatches}){
- if(!Object.hasOwn(expiryNames,lane)||!writer||!reader||writer===reader||typeof assertCommissioned!=="function"||!count(limit)||limit<1||limit>(lane==="primary"?32:128)||!count(maxBatches)||maxBatches<1||maxBatches>(lane==="primary"?8:4)||lane==="private"&&!sha(manifestSha256))fail("EXPIRY_SCOPE");
+export function createProductionRetentionTick({lane,manifestSha256,writer,reader,assertCommissioned,limit,maxBatches,signal}){
+ if(!Object.hasOwn(expiryNames,lane)||!writer||!reader||writer===reader||typeof assertCommissioned!=="function"||!count(limit)||limit<1||limit>(lane==="primary"?32:128)||!count(maxBatches)||maxBatches<1||maxBatches>(lane==="primary"?8:4)||lane==="private"&&!sha(manifestSha256)||signal!==undefined&&typeof signal?.aborted!=="boolean")fail("EXPIRY_SCOPE");
  const prefix="clean."+expiryNames[lane],scope=lane==="private"?[manifestSha256]:[];
  const read=async(name,args)=>expiryTransaction(reader,"reader",async c=>one(await c.query("SELECT "+prefix+name+"_v39("+args.map((_,i)=>"$"+(i+1)).join(",")+") v",args)).v);
  const status=async()=>expiryStatus(lane,await read("status",scope));
  let held=false,commissioned=false;
  return async function tick(){
   if(held)return {status:"EXPIRY_RECONCILIATION_REQUIRED_NO_REPLAY",removed:0};
-  if(!commissioned){if(await assertCommissioned({lane,writer,reader})!==true)return {status:"EXPIRY_COMMISSIONING_REQUIRED_NO_REPLAY",removed:0};commissioned=true;}
-  let before=await status(),current=before,removed=0,batches=0,deadlineEvidenceHold=before.hard>0||Boolean(before.foreignHard),predeadlineUnproven=false;
+  if(signal?.aborted)return {status:"RETENTION_STOPPED",removed:0};
+  // A read/commissioning failure BEFORE a deletion attempt cannot be an
+  // uncertain deletion. Fresh wakes may recheck, not replay a deletion.
+  if(!commissioned){
+   try{if(await assertCommissioned({lane,writer,reader})!==true)return {status:"EXPIRY_COMMISSIONING_REQUIRED",removed:0};}catch{return {status:"EXPIRY_COMMISSIONING_UNAVAILABLE",removed:0};}
+   commissioned=true;
+  }
+  let before;
+  try{before=await status()}catch{return {status:"RETENTION_STATUS_UNAVAILABLE",removed:0};}
+  let current=before,removed=0,batches=0,deadlineEvidenceHold=before.hard>0||Boolean(before.foreignHard),predeadlineUnproven=false;
   const report=s=>({status:s,removed,batches,dueCount:current.due,hardOverdue:current.hard,foreignHardOverdue:current.foreignHard??0,initialHardOverdue:before.hard,deadlineEvidenceHold,predeadlineUnproven});
   if(before.deletionStopUnresolved||before.invalid)return report("RETENTION_HOLD");
   for(let i=0;i<maxBatches&&current.due>0;i++){
+   if(signal?.aborted)return report("RETENTION_STOPPED");
    let batch,ack=false,commitAttempted=false;
    try{
     await expiryTransaction(writer,"writer",async c=>{
@@ -347,6 +356,16 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
   }
   return report(current.due===0?"NO_DUE_WORK":removed>0?"RETENTION_REMAINS":"RETENTION_HOLD");
  };
+}
+
+// Connect existing primary/private expiry contracts to the existing
+// supervisor. Independent connection adapters, no dependency on paid
+// or scientific lanes. Research expiry is a separate contract.
+export function createProductionRetentionLanes({primary,private:privateConfig,manifestSha256,signal}){
+ const configs=[primary,privateConfig],pools=configs.flatMap(x=>[x?.writer,x?.reader]);
+ if(!sha(manifestSha256)||typeof signal?.aborted!=="boolean"||!configs.every(x=>x&&Number.isSafeInteger(x.intervalMs)&&x.intervalMs>0&&x.intervalMs<=2147483647)||!pools.every(x=>typeof x?.connect==="function")||new Set(pools).size!==4)fail("EXPIRY_LANE_SCOPE");
+ const lane=(name,cfg)=>Object.freeze({intervalMs:cfg.intervalMs,tick:createProductionRetentionTick({lane:name,manifestSha256,signal,writer:cfg.writer,reader:cfg.reader,assertCommissioned:cfg.assertCommissioned,limit:cfg.limit,maxBatches:cfg.maxBatches})});
+ return Object.freeze({PRIMARY_RETENTION:lane("primary",primary),PRIVATE_RETENTION:lane("private",privateConfig)});
 }
 
 // V0078 is installed in the actual production catalog. One bulk INSERT

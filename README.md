@@ -125,3 +125,6 @@ The scheduled later-PRE input now accepts the original independently pinned dele
 
 
 `createProductionLaterPreLanes` composes the actual automatic PREPARE and later-PRE worker functions into two descriptors for the existing `runCollectorLanes` supervisor. One static reviewed calendar is shared; selection cursors and private roster capabilities are separate, role pools must be distinct, and reported selection diagnostics are redacted. This is not a production launcher or independent review producer. Hosted verification pending.
+
+
+`createProductionRetentionLanes` connects existing primary/private expiry adapters to the independent supervisor. Pre-mutation read or commissioning failures may recover on a fresh wake; unknown deletion retains the reconciliation/STOP boundary. Research retention and protected commissioning are separate outstanding work.
