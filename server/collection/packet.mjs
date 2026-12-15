@@ -1,0 +1,158 @@
+// Canonical V3.9 Packet B construction, directly from the adopted
+// Phase7 contract/profile. The original operational Packet A remains
+// authoritative for source custody. This module never writes or grants
+// rights. Only the independently reviewed derived representation leaves it.
+import {createHash,randomUUID} from "node:crypto";
+import {FEATURE_NAMES} from "./pre.mjs";
+const fail=s=>{throw Error("UV022_PACKET_B_"+s)};
+const need=(v,s)=>{if(!v)fail(s)};
+const obj=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+const exact=(x,ks)=>obj(x)&&Object.keys(x).length===ks.length&&ks.every(k=>Object.hasOwn(x,k));
+const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
+const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x);
+const safe=/^[a-z][a-z0-9_]{2,80}$/;
+const forbidden=/(flight|carrier|callsign|tail|registration|airport|icao|iata|route|provider|adb|raw|payload|response|query|hash|timestamp|time|date|schedule|identity|origin|destination|latitude|longitude|coordinate|serial|record|instance)/i;
+const horizons={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
+const statusDomain=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClosed","Departed","Delayed","Approaching","Arrived","Canceled","Diverted","CanceledUncertain"];
+const identifiers=new Set(["origin_icao","destination_icao","operating_carrier"]);
+const sourceFor={
+ origin_icao:"AERODATABOX_FIDS",destination_icao:"AERODATABOX_FIDS",operating_carrier:"AERODATABOX_FIDS",
+ scheduled_arrival_utc:"AERODATABOX_FIDS",provider_revised_departure_utc:"AERODATABOX_FIDS",reported_pre_departure_status:"AERODATABOX_FIDS",
+ origin_metar_visibility_m:"NOAA_METAR",origin_metar_wind_kt:"NOAA_METAR",origin_taf_flight_category:"NOAA_TAF",destination_taf_flight_category:"NOAA_TAF",
+ prior_aircraft_turnaround_minutes:"REVIEWED_HISTORIC_CONTEXT",prior_aircraft_adsb_not_ground_reported:"ADSB_LOL",prior_aircraft_adsb_position_age_seconds:"ADSB_LOL",
+ prior_route_departure_delay_median_minutes:"REVIEWED_HISTORIC_CONTEXT",prior_airport_departure_delay_median_minutes:"REVIEWED_HISTORIC_CONTEXT",airport_congestion_1h:"REVIEWED_HISTORIC_CONTEXT"
+};
+export function canonicalResearchBytes(x){
+ if(x===null||typeof x!=="object"){const s=JSON.stringify(x);need(typeof s==="string","NON_JSON");return s;}
+ if(Array.isArray(x))return "["+x.map(canonicalResearchBytes).join(",")+"]";
+ return "{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+canonicalResearchBytes(x[k])).join(",")+"}";
+}
+export const researchDigest=x=>createHash("sha256").update(canonicalResearchBytes(x),"utf8").digest("hex");
+function clock(x){
+ const n=typeof x==="string"?Date.parse(x):NaN;
+ need(Number.isFinite(n)&&new Date(n).toISOString()===x,"CLOCK");
+ return n;
+}
+const unique=x=>new Set(x).size===x.length;
+function freeze(x){if(x&&typeof x==="object"){Object.values(x).forEach(freeze);Object.freeze(x);}return x;}
+const policies=new WeakSet();
+const fieldKeys=["name","bucketCount","fieldClass","transformEvidenceSha256","nonReconstructable"];
+const contractKeys=["schema","version","featureDictionarySha256","termsReviewSha256","derivedWorkReviewSha256","sourceToReleaseMappingExpiryHours","researchExpiryUtc","cohortBucketCount","features","labels","allowedHorizons"];
+const profileKeys=["schema","version","featureDictionarySha256","termsReviewSha256","derivedWorkReviewSha256","mappingExpiryHours","approvedForUse","fields"];
+const transformKeys=["sourceField","outputField","role","kind","bucketCount","boundaries","categories","transformEvidenceSha256","nonReconstructable"];
+const reviewKeys=["schema","manifestSha256","rightsSha256","contractSha256","profileSha256","dispositionsSha256","mappingHours","researchExpiryUtc","approvedForPreDurableStorage","boundedSameLegLinkApproved"];
+function checkContract(c){
+ need(exact(c,contractKeys)&&c.schema==="v39.phase6.phase7-derived-release-contract.v2"&&safe.test(c.version)&&[c.featureDictionarySha256,c.termsReviewSha256,c.derivedWorkReviewSha256].every(sha)&&Number.isInteger(c.sourceToReleaseMappingExpiryHours)&&c.sourceToReleaseMappingExpiryHours>=1&&c.sourceToReleaseMappingExpiryHours<=24&&Number.isInteger(c.cohortBucketCount)&&c.cohortBucketCount>=31&&c.cohortBucketCount<=4096&&Array.isArray(c.features)&&c.features.length>0&&Array.isArray(c.labels)&&c.labels.length>0&&Array.isArray(c.allowedHorizons)&&c.allowedHorizons.length>0&&unique(c.allowedHorizons)&&c.allowedHorizons.every(h=>Object.hasOwn(horizons,h)),"CONTRACT");
+ clock(c.researchExpiryUtc);
+ const fields=[...c.features,...c.labels];
+ need(unique(fields.map(f=>f?.name))&&fields.every(f=>exact(f,fieldKeys)&&typeof f.name==="string"&&safe.test(f.name)&&!forbidden.test(f.name)&&Number.isInteger(f.bucketCount)&&f.bucketCount>=2&&f.bucketCount<=4096&&["source_independent","approved_derived","external_supplement"].includes(f.fieldClass)&&sha(f.transformEvidenceSha256)&&f.nonReconstructable===true),"FIELD_CONTRACT");
+}
+function checkTransform(f){
+ need(exact(f,transformKeys)&&typeof f.sourceField==="string"&&/^[a-zA-Z][a-zA-Z0-9_.-]{0,160}$/.test(f.sourceField)&&f.nonReconstructable===true,"TRANSFORM");
+ if(["numeric_threshold_bucket","frozen_native_t_delta_bucket"].includes(f.kind)){
+  need(f.categories===null&&Array.isArray(f.boundaries)&&f.boundaries.length===f.bucketCount-1&&f.boundaries.every((v,i,a)=>typeof v==="number"&&Number.isFinite(v)&&(i===0||v>a[i-1])),"BOUNDARIES");
+  if(f.kind==="frozen_native_t_delta_bucket")need(f.role==="feature"&&["scheduled_arrival_utc","provider_revised_departure_utc"].includes(f.sourceField),"DELTA_SCOPE");
+ }else if(f.kind==="categorical_group_dictionary"){
+  const groups=f.categories;
+  need(f.role==="feature"&&f.sourceField==="reported_pre_departure_status"&&f.boundaries===null&&Array.isArray(groups)&&groups.length===f.bucketCount&&groups.every(g=>Array.isArray(g)&&g.length>=1&&(g.length>=2||["Canceled","CanceledUncertain"].includes(g[0]))),"STATUS_GROUP");
+  const values=groups.flat();
+  need(values.length===statusDomain.length&&unique(values)&&statusDomain.every(x=>values.includes(x))&&!groups.some(g=>g.includes("Canceled")&&g.includes("CanceledUncertain")),"STATUS_PARITY");
+ }else fail("REVERSIBLE_OR_UNKNOWN_TRANSFORM");
+}
+export function loadPacketBPolicy(input,expectedReviewSha256){
+ // expectedReviewSha256 comes from existing authenticated protected review,
+ // never an inferred hash supplied by a provider observation.
+ need(obj(input)&&sha(expectedReviewSha256),"REVIEW_PIN");
+ const {contract:c,profile:p,dispositions:d,review:r}=structuredClone(input);
+ checkContract(c);
+ need(exact(r,reviewKeys)&&r.schema==="v39.phase7.prospective-pre-preservation-review.v1"&&[r.manifestSha256,r.rightsSha256,r.contractSha256,r.profileSha256,r.dispositionsSha256].every(sha)&&r.approvedForPreDurableStorage===true&&r.boundedSameLegLinkApproved===true&&r.contractSha256===researchDigest(c)&&r.profileSha256===researchDigest(p)&&r.dispositionsSha256===researchDigest(d)&&expectedReviewSha256===researchDigest(r)&&r.mappingHours===c.sourceToReleaseMappingExpiryHours&&r.researchExpiryUtc===c.researchExpiryUtc,"REVIEW_BINDING");
+ need(exact(p,profileKeys)&&p.schema==="v39.phase7.reviewed-source-transformation.v1"&&p.approvedForUse===true&&p.featureDictionarySha256===c.featureDictionarySha256&&p.termsReviewSha256===c.termsReviewSha256&&p.derivedWorkReviewSha256===c.derivedWorkReviewSha256&&p.mappingExpiryHours===r.mappingHours&&Array.isArray(p.fields)&&p.fields.length===c.features.length+c.labels.length&&unique(p.fields.map(x=>x?.sourceField))&&unique(p.fields.map(x=>x?.outputField)),"PROFILE_BINDING");
+ need(Array.isArray(d)&&d.length===FEATURE_NAMES.length&&unique(d.map(x=>x?.field))&&d.every(x=>exact(x,["field","disposition","outputField","reviewSha256"])&&FEATURE_NAMES.includes(x.field)&&sha(x.reviewSha256)&&["REVIEWED_DERIVED_BUCKET","INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE","LONG_TERM_RIGHTS_REQUIRED"].includes(x.disposition)&&(x.disposition==="REVIEWED_DERIVED_BUCKET"?typeof x.outputField==="string":x.outputField===null)),"FIELD_INVENTORY");
+ const byField=new Map(d.map(x=>[x.field,x]));
+ for(const f of p.fields){
+  checkTransform(f);
+  const target=(f.role==="feature"?c.features:f.role==="label"?c.labels:[]).find(x=>x.name===f.outputField);
+  need(target&&target.bucketCount===f.bucketCount&&target.transformEvidenceSha256===f.transformEvidenceSha256,"EXACT_OUTPUT_BINDING");
+  if(f.role==="feature"){
+   const q=byField.get(f.sourceField);
+   need(q&&q.disposition==="REVIEWED_DERIVED_BUCKET"&&q.outputField===f.outputField&&q.reviewSha256===f.transformEvidenceSha256&&!identifiers.has(f.sourceField),"EXACT_FEATURE_BINDING");
+  }
+ }
+ need(d.filter(x=>x.disposition==="REVIEWED_DERIVED_BUCKET").length===c.features.length,"COMPLETE_PROFILE_MAPPING");
+ const policy=freeze({contract:c,profile:p,dispositions:d,review:r,reviewSha256:expectedReviewSha256});
+ policies.add(policy);return policy;
+}
+function bucket(f,value,native){
+ if(f.kind==="categorical_group_dictionary"){
+  if(typeof value!=="string")return null;
+  const i=f.categories.findIndex(g=>g.includes(value));return i<0?null:i;
+ }
+ let v=value;
+ if(f.kind==="frozen_native_t_delta_bucket"){
+  if(typeof value!=="string")return null;
+  try{v=(clock(value)-native)/60000;}catch{return null;}
+  if(f.sourceField==="scheduled_arrival_utc"&&v<=0)return null;
+ }
+ if(typeof v!=="number"||!Number.isFinite(v))return null;
+ return f.boundaries.reduce((n,b)=>n+(v>=b?1:0),0);
+}
+const partition=day=>day<=20?"train":day<=25?"validation":"test";
+// Actual historical Packet B row format. The reviewed proof supplies the
+// selected fields, their as-of time and provenance. Missing optional fields
+// cannot veto an otherwise useful fragment. No source-shaped values in bytes.
+export function buildCanonicalPreFragment(policy,scope,features,{packetId=randomUUID(),rowId=randomUUID(),separatelyVerifiedFields=[]}={}){
+ need(policies.has(policy)&&obj(scope)&&scope.manifestSha256===policy.review.manifestSha256&&scope.rightsSha256===policy.review.rightsSha256&&Object.hasOwn(horizons,scope.horizon)&&policy.contract.allowedHorizons.includes(scope.horizon)&&Number.isInteger(scope.runDayIndex)&&scope.runDayIndex>=1&&scope.runDayIndex<=31&&uuid(packetId)&&uuid(rowId)&&packetId!==rowId,"PRE_SCOPE");
+ const native=clock(scope.selectedNativeTUtc),cutoff=clock(scope.cutoffUtc),issued=clock(scope.issuedAtUtc),now=clock(scope.transformedAtUtc),expiry=clock(scope.sourceExpiresAtUtc);
+ need(native-cutoff===horizons[scope.horizon]&&issued<=now&&now<cutoff&&now<expiry&&now<clock(policy.contract.researchExpiryUtc),"AS_OF_CUSTODY");
+ need(Array.isArray(features)&&features.length<=16&&unique(features.map(f=>f?.featureName))&&features.every(f=>obj(f)&&FEATURE_NAMES.includes(f.featureName))&&Array.isArray(separatelyVerifiedFields)&&unique(separatelyVerifiedFields)&&separatelyVerifiedFields.every(x=>policy.dispositions.some(d=>d.field===x&&["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(d.disposition))),"FEATURE_SCOPE");
+ const byName=new Map(features.map(f=>[f.featureName,f])),byField=new Map(policy.profile.fields.filter(f=>f.role==="feature").map(f=>[f.sourceField,f])),diagnostics={},featureBuckets={},labelBuckets={},missingness={};
+ let flags=0,observed=0,separate=0,rightsRequired=0,loss=0;
+ for(const d of policy.dispositions){
+  const e=byName.get(d.field),has=e?.value!==null&&e?.value!==undefined;
+  const provenance=has&&e.source===sourceFor[d.field]&&typeof e.sourceVersion==="string"&&e.sourceVersion.length>=5&&e.informationAvailableAt instanceof Date&&Number.isFinite(e.informationAvailableAt.getTime())&&e.informationAvailableAt.getTime()<=issued;
+  let state=!has?"missing":!provenance?"invalid_or_not_as_of":"observed";
+  let v=null;
+  if(d.disposition==="REVIEWED_DERIVED_BUCKET"){
+   if(!has)flags|=2; // adopted transform uses HOLD_UNVERIFIED for null source
+   else if(!provenance){flags|=e.informationAvailableAt instanceof Date&&e.informationAvailableAt.getTime()>issued?32:8;loss++;}
+   else{v=bucket(byField.get(d.field),e.value,native);if(v===null){state="invalid_transform";flags|=4;loss++;}else observed++;}
+   featureBuckets[d.outputField]=v;missingness[d.outputField]=v===null;
+  }else if(d.disposition==="LONG_TERM_RIGHTS_REQUIRED"){
+   rightsRequired++;if(has){state="LONG_TERM_RIGHTS_REQUIRED";loss++;}
+   else state="missing_rights_unresolved";
+  }else if(has&&provenance&&separatelyVerifiedFields.includes(d.field)){state="separately_verified";separate++;}
+  else if(has){state="separate_evidence_missing";loss++;}
+  diagnostics[d.field]=state;
+ }
+ for(const f of policy.contract.labels){labelBuckets[f.name]=null;missingness[f.name]=true;flags|=17;}
+ const row={releaseRowId:rowId,horizon:scope.horizon,cohortBucket:scope.runDayIndex-1,split:partition(scope.runDayIndex),featureBuckets,labelBuckets,missingness,qualityFlags:flags,censoring:"not_due"};
+ const packet={schema:"v39.phase6.phase7-derived-release-packet.v1",packetId,contractVersion:policy.contract.version,featureDictionarySha256:policy.contract.featureDictionarySha256,rows:[row]};
+ const bytes=canonicalResearchBytes(packet);
+ return freeze({packet,bytes,packetSha256:researchDigest(packet),diagnostics,observedDerivedFields:observed,separatelyVerifiedFields:separate,sourcePresentNotPreserved:loss,fieldsRequiringRights:rightsRequired,fullParityCandidate:loss===0&&rightsRequired===0,hasUsefulDerivedObservation:observed>0,scientificLabelQualified:false,durableCommitVerified:false});
+}
+// Exact stored fragment validator for canonical research packet bytes; no
+// association or source truth is inferred from a hash.
+export function validateCanonicalPreFragment(policy,fragment){
+ need(policies.has(policy)&&obj(fragment)&&uuid(fragment.groupId)&&fragment.contractSha256===policy.review.contractSha256&&fragment.profileSha256===policy.review.profileSha256&&sha(fragment.packetSha256)&&obj(fragment.packet)&&researchDigest(fragment.packet)===fragment.packetSha256,"FRAGMENT_BINDING");
+ const p=fragment.packet,c=policy.contract;
+ need(exact(p,["schema","packetId","contractVersion","featureDictionarySha256","rows"])&&p.schema==="v39.phase6.phase7-derived-release-packet.v1"&&uuid(p.packetId)&&p.contractVersion===c.version&&p.featureDictionarySha256===c.featureDictionarySha256&&Array.isArray(p.rows)&&p.rows.length===1,"FRAGMENT_SHAPE");
+ const x=p.rows[0],keys=[...c.features,...c.labels].map(f=>f.name);
+ need(exact(x,["releaseRowId","horizon","cohortBucket","split","featureBuckets","labelBuckets","missingness","qualityFlags","censoring"])&&uuid(x.releaseRowId)&&c.allowedHorizons.includes(x.horizon)&&Number.isInteger(x.cohortBucket)&&x.cohortBucket>=0&&x.cohortBucket<31&&x.split===partition(x.cohortBucket+1)&&Number.isInteger(x.qualityFlags)&&x.qualityFlags>=0&&x.qualityFlags<0x10000000&&x.censoring==="not_due"&&exact(x.featureBuckets,c.features.map(f=>f.name))&&exact(x.labelBuckets,c.labels.map(f=>f.name))&&exact(x.missingness,keys),"FRAGMENT_ROW");
+ for(const f of c.features){const v=x.featureBuckets[f.name];need((v===null||Number.isInteger(v)&&v>=0&&v<f.bucketCount)&&x.missingness[f.name]===(v===null),"FRAGMENT_BUCKET");}
+ for(const f of c.labels)need(x.labelBuckets[f.name]===null&&x.missingness[f.name]===true,"FRAGMENT_LABEL_NOT_DUE");
+ return freeze(structuredClone(x));
+}
+// Existing witnessed conditional envelope: no physical gate-out label;
+// separate standalone receipt-pair envelope is not silently substituted.
+export function buildWitnessedConditionalBundle(policy,fragments,{policySha256,associationReviewSha256,value}){
+ need(policies.has(policy)&&Array.isArray(fragments)&&fragments.length>=2&&fragments.length<=3&&sha(policySha256)&&sha(associationReviewSha256)&&(value===0||value===1),"CONDITIONAL_SCOPE");
+ const group=fragments[0].groupId,rows=fragments.map(f=>{need(f.groupId===group,"CROSS_GROUP");return validateCanonicalPreFragment(policy,f);});
+ need(unique(rows.map(x=>x.horizon))&&unique(rows.map(x=>x.releaseRowId))&&rows.every(x=>x.split===rows[0].split&&x.cohortBucket===rows[0].cohortBucket)&&rows.some(x=>x.horizon==="T-24h")&&rows.some(x=>x.horizon==="T-6h"),"CONDITIONAL_ASSOCIATION");
+ const order=Object.keys(horizons),settled=rows.map(x=>({...x,censoring:"censored",qualityFlags:x.qualityFlags|0x10000000})).sort((a,b)=>order.indexOf(a.horizon)-order.indexOf(b.horizon)),t6=settled.find(x=>x.horizon==="T-6h");
+ const packet={schema:"v39.phase6.phase7-derived-release-packet.v1",packetId:group,contractVersion:policy.contract.version,featureDictionarySha256:policy.contract.featureDictionarySha256,rows:settled},packetSha256=researchDigest(packet);
+ const bundle={schema:"v39.phase7.conditional-schedule-derived-bundle.v1",packet,paired:{schema:"v39.phase7.paired-derived-association-reviewed.v1",packetSha256,reviewEvidenceSha256:associationReviewSha256,groups:[{groupId:group,split:t6.split,rows:settled.map(x=>({horizon:x.horizon,releaseRowId:x.releaseRowId}))}],sourceMappingPersisted:false,approvedForUse:true},conditional:{schema:"v39.phase7.conditional-schedule-target.v1",policySha256,derivedPacketSha256:packetSha256,targetName:"provider_schedule_revision_abs_ge_15_min",primaryHorizon:"T-6h",assessment:"FIRST_T_PLUS_2H",physicalGateOutCertified:false,rows:[{releaseRowId:t6.releaseRowId,value,censoring:"observed"}]}};
+ const bytes=canonicalResearchBytes(bundle);need(Buffer.byteLength(bytes)<=196608,"BUNDLE_SIZE");
+ // Draft: association/target still require the existing authenticated POST
+ // receipt and durable independent storage readback.
+ return freeze({bundle,bytes,bundleSha256:researchDigest(bundle),rowCount:settled.length,researchExpiryUtc:policy.contract.researchExpiryUtc,durableCommitVerified:false});
+}
