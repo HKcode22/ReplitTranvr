@@ -13,7 +13,10 @@ export async function settleConditionalPostOnce(ref,port){
  let ack;
  try{ack=await port.commitReviewedPostOnce(ref)}catch{return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
  if(["NO_POST_REVIEW","HOLD_POST_SCOPE","HOLD_NO_REPLAY"].includes(ack?.status))return {status:ack.status,verified:false};
- if(ack?.status!=="COMMITTED")return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+ // A durable exact pending outcome may survive a lost commit acknowledgement.
+ // The database returns this status without issuing a second write. A new
+ // process can independently verify it while its reviewed custody is live.
+ if(!["COMMITTED","COMMITTED_PENDING_READBACK"].includes(ack?.status))return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
  let read;
  try{read=await port.readIndependentPost(ref)}catch{return {status:"POST_READBACK_UNVERIFIED_NO_REPLAY",verified:false}}
  if(!exactOutcome(read)||Object.keys(expected).some(k=>expected[k]!==read[k]))return {status:"POST_READBACK_UNVERIFIED_NO_REPLAY",verified:false};

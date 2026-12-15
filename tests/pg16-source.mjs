@@ -196,7 +196,14 @@ try{
   commitReviewedPostOnce:async()=>({status:await query(preserve,"select uv022_test.commit_reviewed_post('http-fixture','post')")}),
   readIndependentPost:async()=>{const s=await query(reader,"select uv022_test.verify_reviewed_post('http-fixture','post')");return s?JSON.parse(s):null}
  };
+ // Model a real committed writer transaction whose response was lost. A
+ // fresh process must discover the exact pending outcome without a new row.
+ assert.equal((await postPort.commitReviewedPostOnce()).status,"COMMITTED");
+ assert.equal(await query(reader,"select uv022_test.read_conditional_bundle('http-fixture','"+preserved.packetId+"'::uuid)"),"");
+ assert.equal(await query("postgres","select count(*) from uv022_test.packet_outcome where packet_id='"+preserved.packetId+"'::uuid"),"1");
+ assert.equal((await postPort.commitReviewedPostOnce()).status,"COMMITTED_PENDING_READBACK");
  const result=await settleConditionalPostOnce({studyId:"http-fixture",opportunityId:"post"},postPort);
+ assert.equal(await query("postgres","select count(*) from uv022_test.packet_outcome where packet_id='"+preserved.packetId+"'::uuid"),"1");
  assert.equal(result.status,"CONDITIONAL_OUTCOME_VERIFIED");assert.equal(result.valueMinutes,-2.5);assert.equal(result.physicalGateOutVerified,false);
  assert.equal((await settleConditionalPostOnce({},postPort)).status,"HOLD_NO_REPLAY");
  const bundle=JSON.parse(await query(reader,"select uv022_test.read_conditional_bundle('http-fixture','"+preserved.packetId+"'::uuid)"));

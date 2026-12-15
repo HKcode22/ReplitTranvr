@@ -471,12 +471,16 @@ BEGIN
  PERFORM 1 FROM uv022_test.study WHERE id=p_study FOR UPDATE;
  SELECT * INTO d FROM uv022_test.post_scope WHERE study_id=p_study AND opportunity_id=p_id;
  IF NOT FOUND OR d.reviewed_minutes IS NULL THEN RETURN 'NO_POST_REVIEW'; END IF;
- IF EXISTS(SELECT 1 FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id) THEN RETURN 'HOLD_NO_REPLAY'; END IF;
  SELECT * INTO b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_id;
  IF NOT FOUND THEN RETURN 'HOLD_POST_SCOPE'; END IF;
  SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE (study_id,lane,id)=(p_study,b.custody_lane,b.original_id);
  at_clock:=clock_timestamp();
  IF at_clock>=expiry OR NOT uv022_test.live_post_scope(p_study,p_id,at_clock) THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ -- This exact existing committed row is a readback candidate, not another
+ -- write. A verified row is already final; a conflicting row is never accepted.
+ IF EXISTS(SELECT 1 FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id AND independently_verified) THEN RETURN 'HOLD_NO_REPLAY'; END IF;
+ IF EXISTS(SELECT 1 FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id AND revision_minutes=d.reviewed_minutes) THEN RETURN 'COMMITTED_PENDING_READBACK'; END IF;
+ IF EXISTS(SELECT 1 FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id) THEN RETURN 'HOLD_POST_SCOPE'; END IF;
  INSERT INTO uv022_test.packet_outcome(packet_id,revision_minutes) VALUES(d.packet_id,d.reviewed_minutes);
  IF clock_timestamp()>=expiry OR NOT uv022_test.live_post_scope(p_study,p_id,clock_timestamp()) THEN RAISE EXCEPTION 'POST_CUSTODY_ELAPSED'; END IF;
  RETURN 'COMMITTED';
@@ -490,7 +494,7 @@ BEGIN
  SELECT * INTO b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_id;
  IF NOT FOUND THEN RETURN NULL; END IF;
  SELECT * INTO v FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id;
- IF NOT FOUND OR v.revision_minutes IS DISTINCT FROM d.reviewed_minutes THEN RETURN NULL; END IF;
+ IF NOT FOUND OR v.independently_verified OR v.revision_minutes IS DISTINCT FROM d.reviewed_minutes THEN RETURN NULL; END IF;
  SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE (study_id,lane,id)=(p_study,b.custody_lane,b.original_id);
  at_clock:=clock_timestamp();
  IF at_clock>=expiry OR NOT uv022_test.live_post_scope(p_study,p_id,at_clock) THEN RETURN NULL; END IF;

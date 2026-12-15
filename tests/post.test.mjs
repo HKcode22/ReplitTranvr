@@ -21,3 +21,10 @@ test("F042/F048: genuine holds and unknown commit never replay",async()=>{
  for(const status of ["NO_POST_REVIEW","HOLD_POST_SCOPE","HOLD_NO_REPLAY","UNKNOWN"]){let reads=0;const r=await settleConditionalPostOnce(ref,port({commitReviewedPostOnce:async()=>({status}),readIndependentPost:async()=>{reads++;return original}}));assert.equal(r.status,status==="UNKNOWN"?"POST_COMMIT_UNKNOWN_NO_REPLAY":status);assert.equal(reads,0)}
  let calls=0;const x=await settleConditionalPostOnce(ref,port({commitReviewedPostOnce:async()=>{calls++;throw Error("uncertain")}}));assert.equal(x.status,"POST_COMMIT_UNKNOWN_NO_REPLAY");assert.equal(calls,1);
 });
+
+test("F042 F048 W068 W075 H068 H075 S039: exact previously committed pending outcome can recover after lost ACK, not a second write",async()=>{
+ let readbacks=0;const x=await settleConditionalPostOnce(ref,port({commitReviewedPostOnce:async()=>({status:"COMMITTED_PENDING_READBACK"}),readIndependentPost:async()=>{readbacks++;return {...original}}}));
+ assert.equal(x.status,"CONDITIONAL_OUTCOME_VERIFIED");assert.equal(x.valueMinutes,-2.5);assert.equal(readbacks,1);
+ const wrong=await settleConditionalPostOnce(ref,port({commitReviewedPostOnce:async()=>({status:"COMMITTED_PENDING_READBACK"}),readIndependentPost:async()=>({...original,valueMinutes:2.5})}));
+ assert.equal(wrong.status,"POST_READBACK_UNVERIFIED_NO_REPLAY");assert.equal(wrong.verified,false);
+});
