@@ -365,7 +365,7 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
     let stop=false;
     try{
      stop=await expiryTransaction(writer,"writer",async c=>one(await c.query("SELECT "+prefix+"stop_v39($1) v",[batch.runId])).v)===true;
-     if(stop)stop=(await status()).deletionStopUnresolved===true;
+     if(stop){current=await status();stop=current.deletionStopUnresolved===true;}
     }catch{stop=false;}
     return report(stop?"DELETION_STOP_RECORDED_NO_REPLAY":"DELETION_STOP_UNVERIFIED_NO_REPLAY");
    }
@@ -1170,7 +1170,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
     eligible.set(id,{id,input,trust,context:z.p.contextSha256,end:z.p.end});
    }
    const due=[...eligible.values()].sort((a,b)=>a.end-b.end||a.id.localeCompare(b.id));
-   let processed=0,captured=0,recoveredCaptures=0,uncertain=false;const outcomes={};
+   let processed=0,captured=0,recoveredCaptures=0,uncertain=false,unacknowledgedOutcomes=0;const outcomes={},non200HttpStatusCounts={},recoveredNon200HttpStatusCounts={};
    for(let i=0;i<due.length&&!signal.aborted&&!uncertain;i+=parallelism){
     const group=due.slice(i,i+parallelism);
     const results=await Promise.all(group.map(async e=>{
@@ -1198,6 +1198,14 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      processed++;if(out.originalVerified===true){if(out.recoveredCapture===true)recoveredCaptures++;else captured++;}
      const key=typeof out.status==="string"?out.status:"POST_EXECUTION_UNKNOWN_NO_REPLAY";
      outcomes[key]=(outcomes[key]??0)+1;
+     if(Number.isInteger(out.httpStatus)&&out.httpStatus>=100&&out.httpStatus<=599&&out.httpStatus!==200){
+      if(out.providerResponseObserved===true){
+       non200HttpStatusCounts[out.httpStatus]=(non200HttpStatusCounts[out.httpStatus]??0)+1;
+       if(out.outcomeAcknowledged!==true)unacknowledgedOutcomes++;
+      }else if(key==="DETACHED_RESTART_HTTP_RECEIPT_VERIFIED_NO_REPLAY"&&out.outcomeAcknowledged===true){
+       recoveredNon200HttpStatusCounts[out.httpStatus]=(recoveredNon200HttpStatusCounts[out.httpStatus]??0)+1;
+      }
+     }
      if(!["HOLD_SCOPE_OR_STOP","HOLD_OVERDUE_RETENTION","HOLD_BUDGET"].includes(key))handled.set(e.id,e.end);
      // A lost reservation/review write is lane-wide uncertain until durable
      // restart reconciliation. Other member-local known terminal outcomes
@@ -1205,7 +1213,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      if(["RESERVATION_UNKNOWN_NO_REPLAY","POST_REVIEW_COMMIT_UNKNOWN_NO_REPLAY","POST_EXECUTION_UNKNOWN_NO_REPLAY"].includes(key))uncertain=true;
     }
    }
-   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,captured,recoveredCaptures,rejected,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
+   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,captured,recoveredCaptures,rejected,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,non200HttpStatusCounts,recoveredNon200HttpStatusCounts,unacknowledgedOutcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
   }finally{running=false}
  }});
 }
@@ -1253,7 +1261,14 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
     let out;try{out=await reconcileProductionDetachedPostCapture({input:e.input,trust:e.trust,sourcePool})}catch{out={status:"POST_RECOVERY_READBACK_UNAVAILABLE_NO_REPLAY"}}
     result.processed++;result.outcomes[out.status]=(result.outcomes[out.status]??0)+1;
     if(out.originalVerified===true){result.recoveredCaptures++;observed.set(e.id,e.valid)}
-    else if(out.outcomeAcknowledged===true){result.verifiedHttpReceipts++;observed.set(e.id,e.valid)}
+    else if(out.outcomeAcknowledged===true){
+     result.verifiedHttpReceipts++;
+     if(Number.isInteger(out.httpStatus)&&out.httpStatus>=100&&out.httpStatus<=599&&out.httpStatus!==200){
+      const counts=result.recoveredNon200HttpStatusCounts??={};
+      counts[out.httpStatus]=(counts[out.httpStatus]??0)+1;
+     }
+     observed.set(e.id,e.valid);
+    }
     else if(now<e.end&&["DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY","DETACHED_RESTART_CAPTURE_UNAVAILABLE_NO_REPLAY"].includes(out.status))result.pending++;
     else result.unverified++;
    }

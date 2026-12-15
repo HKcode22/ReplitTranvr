@@ -339,3 +339,6 @@ W063/F003/F010/S019/S024: the automatic SOURCE selection used the same first dea
 
 
 - UV022 SOURCE follow-through: the bounded cursor advances after every full page with a known completed or no-work result, including a fully authenticated page with a known local admission hold. It does not advance on an uncertain or unresolved paid outcome. The authentic automatic-lane fixture checks first-page known hold, second-page unsigned hold, page exhaustion, wrap to earliest and zero prearms/reservations/provider calls. No new scheduling or persistence authority is introduced. CI verification required.
+
+
+- UV022 F003/F017/F048/S040 reporting correction: protected runtime now preserves exact non-200 aggregate counts and separates fresh observed POST/SOURCE HTTP responses from read-only recovered POST receipts. Neither a 204 nor a 5xx/429/401/403 nor a recovered receipt is scientific preservation; no new provider attempt is authorized. Retention STOP report uses the freshly verified status after recording the existing STOP, not the stale pre-STOP snapshot. Authentic PG16 POST 503 recovery and unit regression assertions added. No new tables, roles or approval gates. CI required.

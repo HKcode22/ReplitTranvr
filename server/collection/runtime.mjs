@@ -57,6 +57,13 @@ export function summarizeRuntimeResult(lane,result){
  }
  for(const k of ["deadlineEvidenceHold","predeadlineUnproven","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
  if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64));
+ // Separate newly observed HTTP responses from read-only receipt recovery.
+ // Never log bodies or arbitrary keys, and never classify HTTP 200 as an
+ // observed original without its separate verified custody result.
+ for(const k of ["non200HttpStatusCounts","recoveredNon200HttpStatusCounts"]){
+  const counts=result?.[k];
+  if(counts&&typeof counts==="object"&&!Array.isArray(counts))safe[k]=Object.fromEntries(Object.entries(counts).filter(([code,n])=>/^[1-5][0-9]{2}$/.test(code)&&code!=="200"&&Number.isSafeInteger(n)&&n>=0));
+ }
  return Object.freeze(safe);
 }
 // Bounded process entrypoint for the existing protected owner. The outer

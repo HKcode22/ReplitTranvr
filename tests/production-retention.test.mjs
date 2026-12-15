@@ -31,7 +31,7 @@ test("UV020 F015 W067 H067 S040: production V0107 status, real function argument
 });
 test("F015 S040: unknown deletion receipt sets exact existing STOP and never reissues",async()=>{
  const f=fixture("primary",{badReceipt:true}),run=tick("primary",f);
- assert.equal((await run()).status,"DELETION_STOP_RECORDED_NO_REPLAY");
+ const stopped=await run();assert.equal(stopped.status,"DELETION_STOP_RECORDED_NO_REPLAY");assert.equal(stopped.deletionStopUnresolved,true);
  assert.equal((await run()).status,"EXPIRY_RECONCILIATION_REQUIRED_NO_REPLAY");
  assert.equal(f.counts().attempts,1);assert.equal(f.counts().stopped,true);
 });

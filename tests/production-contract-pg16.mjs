@@ -762,12 +762,16 @@ try{
  const trust2={...postTrust,pins:{...postTrust.pins,expectedSourceAccessNotAfterUtc:review2.sourceAccessNotAfterUtc,policyValidFromUtc:iso(newStart-180000),policyValidUntilUtc:review2.routeRetentionNotAfterUtc,maximumRouteRetentionNotAfterUtc:review2.routeRetentionNotAfterUtc}};
  let postClaim=null;
  const lane=createProductionDetachedPostLane({...postRuntime,githubRunId:run,intervalMs:100,limit:2,parallelism:1,readReviewedRoutes:async()=>[{input:input2,trust:trust2}],consumeVerifiedCapture:async()=>{throw Error("no capture expected")},recordOutcomeOnce:async(c,o)=>{postClaim=c;return postSink(c,o)},requestImpl:(_url,_opts,callback)=>stub(503,callback)});
- const noPost=await lane.tick();assert.equal(noPost.outcomes.PROVIDER_SERVER_ERROR,1);assert.equal(noPost.captured,0);
+ const noPost=await lane.tick();assert.equal(noPost.outcomes.PROVIDER_SERVER_ERROR,1);assert.equal(noPost.captured,0);assert.deepEqual(noPost.non200HttpStatusCounts,{"503":1});assert.deepEqual(noPost.recoveredNon200HttpStatusCounts,{});assert.equal(noPost.unacknowledgedOutcomes,0);
  assert.equal((await readProductionHttpOutcome({kind:"POST",readerPool:outcomeReader,reservationSha256:postClaim.attemptId,requestSha256:postClaim.opportunityId})).httpStatus,503);
  assert.equal((await lane.tick()).locallyHeld,1);assert.equal(noCalls,2);
  const restartHttp=await reconcileProductionDetachedPostCapture({input:input2,trust:trust2,sourcePool});
  assert.equal(restartHttp.status,"DETACHED_RESTART_HTTP_RECEIPT_VERIFIED_NO_REPLAY");
  assert.equal(restartHttp.httpStatus,503);assert.equal(restartHttp.originalVerified,false);assert.equal(restartHttp.databaseWrites,0);
+ const receiptLane=createProductionDetachedPostRecoveryLane({sourcePool,signal:new AbortController().signal,intervalMs:100,limit:2,assertCommissioned:async()=>true,readReviewedRoutes:async()=>[{input:input2,trust:trust2}]});
+ const receiptWake=await receiptLane.tick();
+ assert.equal(receiptWake.verifiedHttpReceipts,1);assert.deepEqual(receiptWake.recoveredNon200HttpStatusCounts,{"503":1});assert.equal(receiptWake.providerCalls,0);assert.equal(receiptWake.databaseWrites,0);
+ assert.equal((await receiptLane.tick()).verifiedHttpReceipts,0);
  assert.equal(noCalls,2);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_http_non200_receipt_v39"),2);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),2);

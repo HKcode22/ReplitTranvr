@@ -94,3 +94,11 @@ test("W068/W075 S039: recovery has no paid or settlement prerequisite; denied co
  c.abort();assert.equal((await lane.tick()).status,"COLLECTION_STOPPED");
  assert.throws(()=>createProductionDetachedPostRecoveryLane({...config,readReviewedRoutes:undefined}),/DETACHED_RECOVERY_LANE_SCOPE/);
 });
+
+test("F003/F017/F048: runtime reports exact HTTP counts separately from recovered receipts, no raw response data",()=>{
+ const result={status:"COLLECTION_TICK_COMPLETE",non200HttpStatusCounts:{"204":2,"401":1,"403":1,"429":3,"503":4,"200":9,"600":9,"099":9,"secret":5,"502":-1},recoveredNon200HttpStatusCounts:{"503":1,"200":1},unacknowledgedOutcomes:1};
+ const safe=summarizeRuntimeResult("SOURCE",result);
+ assert.deepEqual(safe.non200HttpStatusCounts,{"204":2,"401":1,"403":1,"429":3,"503":4});
+ assert.deepEqual(safe.recoveredNon200HttpStatusCounts,{"503":1});
+ assert.equal(safe.unacknowledgedOutcomes,1);
+});
