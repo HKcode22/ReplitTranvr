@@ -2,7 +2,7 @@
 
 # Data collection plans
 
-**[Governing Documents](../../Governing%20Documents/README.md) is the current single navigation entry point**; the detailed original plan paths below remain canonical.
+**[Governing Documents](../governingDocuments/README.md) is the current single navigation entry point**; the detailed original plan paths below remain canonical.
 
 **START HERE: [Phase 5B / Phase 6 authority and reading order](PHASE5B_PHASE6_AUTHORITY_INDEX.md).** The [V3.9 f.8 — CURRENT execution contract and precedence addendum](V3.9_DataCollectPlan_CURRENT.md) remains the consolidated section crosswalk; dated execution status below is historical. This consolidates the adopted Phase 5–7 scientific and operational requirements by original section, rather than asking operators to reconcile separate historical prose. The original signed f.8 file remains byte-for-byte historical baseline. [Numbered Phase 5B simplification register](../phase5b/SIMPLIFICATION_REGISTER.md) tracks actual removal of unnecessary complexity.
 

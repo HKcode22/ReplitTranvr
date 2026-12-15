@@ -1,6 +1,6 @@
 # Phase5B — operational engineering recovery
 
-**[Consolidated Phase 5B governing program](../../Governing%20Documents/PHASE_5B.md)** and [Tiers](../../Governing%20Documents/Tiers/README.md) are the current single reading entry points; this directory retains the detailed canonical register and original checkpoints.
+**[Consolidated Phase 5B governing program](../governingDocuments/PHASE_5B.md)** and [Tiers](../governingDocuments/Tiers/README.md) are the current single reading entry points; this directory retains the detailed canonical register and original checkpoints.
 
 **December 7 owner direction:** [Phase 5B flexible collection and repair decision](2026-12-07_PHASE6B_FLEXIBLE_COLLECTION_AND_REPAIR_DECISION.md) and [Phase 6B governing document](../phase6b/GOVERNING_DOCUMENT.md) govern prospective additional cycles, ongoing scoped repair and repeated Phase 7 releases. Preserve the original signed 31-day study and chronological split. New policy direction is not a claim of implemented future-cycle support or paid authority.
 

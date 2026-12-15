@@ -1,6 +1,6 @@
 # Phase5B scientific preservation recovery goal
 
-**Current consolidated governing program: [Phase 5B](../../Governing%20Documents/PHASE_5B.md)** — all existing S scopes, prospective scientific flexibility, no duplicate owner confirmation, and continuous scoped engineering; original detailed goals and dated evidence below remain available.
+**Current consolidated governing program: [Phase 5B](../governingDocuments/PHASE_5B.md)** — all existing S scopes, prospective scientific flexibility, no duplicate owner confirmation, and continuous scoped engineering; original detailed goals and dated evidence below remain available.
 
 ## December 7 — owner Phase 5B flexibility and Phase 6B continuous collection direction
 

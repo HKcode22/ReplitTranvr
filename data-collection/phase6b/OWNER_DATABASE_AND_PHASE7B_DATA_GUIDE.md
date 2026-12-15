@@ -6,7 +6,7 @@
 - [SQL join lab (step-by-step examples)](../../data-collection/phase5/PHASE5_SQL_JOIN_DATABASE_LAB_FOR_READERS_20261108.md)
 - [Phase 5 field guide (implementation file-by-file)](../../data-collection/phase5/PHASE5_ENGINEERING_FIELD_GUIDE_FILE_BY_FILE_20261107.md)
 - [Phase 6B governing direction](../../data-collection/phase6b/GOVERNING_DOCUMENT.md)
-- [Phase 7B governing training/model lifecycle](../../Governing%20Documents/PHASE_7B.md)
+- [Phase 7B governing training/model lifecycle](../governingDocuments/PHASE_7B.md)
 - [Current execution contract](../../data-collection/plans/V3.9_DataCollectPlan_CURRENT.md)
 - [Original scientific plan](../../data-collection/plans/V3.9_DataCollectPlan_f.8.md)
 - [Exact 16-field parity inventory](../../data-collection/phase5/evidence/2026-11-20_packet_b_amendment_e_field_parity_audit_NO_GO.md)

@@ -1,6 +1,6 @@
 # Permanent causal simplification direction — December 13, 2026 Pacific
 
-Owner-directed cross-cutting Phase 5B engineering direction for UV021 and all successors. This checkpoint is referenced by the controlling [Phase 5B governing document](../../../Governing%20Documents/PHASE_5B.md), [Phase 6B](../../phase6b/GOVERNING_DOCUMENT.md), [canonical S register](../SIMPLIFICATION_REGISTER.md), [W/H register](../../phase6/WHY_HOW_CAUSAL_REGISTER.md) and [master #413](https://github.com/HKcode22/ReplitTranvr/issues/413). It is not a new scientific amendment, approval, gate, schedule, runtime permission or replacement register.
+Owner-directed cross-cutting Phase 5B engineering direction for UV021 and all successors. This checkpoint is referenced by the controlling [Phase 5B governing document](../../governingDocuments/PHASE_5B.md), [Phase 6B](../../phase6b/GOVERNING_DOCUMENT.md), [canonical S register](../SIMPLIFICATION_REGISTER.md), [W/H register](../../phase6/WHY_HOW_CAUSAL_REGISTER.md) and [master #413](https://github.com/HKcode22/ReplitTranvr/issues/413). It is not a new scientific amendment, approval, gate, schedule, runtime permission or replacement register.
 
 ## Why earlier cleanup did not produce a complete result
 
