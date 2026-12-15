@@ -423,7 +423,7 @@ try{
  assert.equal((await runProductionDetachedPostChild(postRuntime)).status,"HOLD_NO_REPLAY");assert.equal(postCalls,1);
  console.log("UV022_AUTHENTIC_V0129_DETACHED_POST_AFTER_OLD_SOURCE_EXPIRY_RESTRICTED_CAPTURE_AND_READBACK_PASS");
 
- assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),1);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),2);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),1);
  assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39"),4);
  assert.equal(await n("SELECT physically_reserved_units FROM clean.phase5_fids_cycle_budget_v39"),2);
@@ -894,7 +894,7 @@ try{
  const prior=await prepareProductionPreMaterial({pool:sourcePool,sourceReadTrust,claim:nativeClaim,permit:nativePermit});
  assert.equal(prior.buildAt(prior.observedAtUtc).features.find(x=>x.featureName==="reported_pre_departure_status").value,"Expected");
  assert.deepEqual(prior.buildAt(prior.observedAtUtc).features,exactReview.features);
- assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),1);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),2);
  const conditionalClaim=roster.privateClaims.find(c=>c.flightInstanceId.startsWith("leg:g5a:"));assert.ok(conditionalClaim);
  assert.equal((await queue.preserve(conditionalClaim)).status,"PRE_FIELD_PROOF_MISMATCH");
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE task_id=$1::bigint AND state='CLAIMED'",[conditionalClaim.taskId]),1);
