@@ -3,11 +3,39 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {isAcknowledgedSourceNoContent} from "../scripts/uv022-source-runtime.mjs";
-import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,runProtectedStoredSourceChild,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
 const load=roles=>{const b=raw(roles);return loadProtectedRolePlan(b,sha(b))};
+
+test("W064/S019/F048: signed proof reaches existing publisher with no private report",async()=>{
+ const signal=new AbortController().signal,entries=[],wire={payloadBase64:"signed-fixture",signatureBase64:"fixture-signature"};
+ const issued=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,unverified:0},"privateProofs",{value:[{kind:"PRE_PROOF",permit:{reviewed:"fixture"},wire}],enumerable:false});
+ const tick=createProtectedPreReviewPublicationTick({issue:async()=>issued,publish:async x=>{entries.push(x);return {verified:1,insertAttempts:1}},signal,limit:4});
+ const out=await tick();
+ assert.equal(out.status,"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED");assert.equal(out.issued,1);assert.equal(out.published,1);
+ assert.equal(out.insertAttempts,1);assert.equal(out.providerCalls,0);assert.equal(out.scientificPreVerified,false);
+ assert.deepEqual(entries[0],[{mode:"PUBLISH",kind:"PRE_PROOF",permit:{reviewed:"fixture"},wire}]);
+ assert.ok(!JSON.stringify(out).includes("signed-fixture"));
+});
+test("F048/S019: uncertain publisher and malformed issuer never make another attempt",async()=>{
+ const signal=new AbortController().signal;let attempts=0;
+ const make=issue=>createProtectedPreReviewPublicationTick({issue,publish:async()=>{attempts++;throw Error("lost ACK")},signal,limit:4});
+ const issued=Object.defineProperty({selected:1,issued:1,status:"PRE_REVIEW_SWEEP_COMPLETE"},"privateProofs",{value:[{kind:"PRE_PROOF",permit:{},wire:{payloadBase64:"fixture",signatureBase64:"fixture"}}]});
+ assert.equal((await make(async()=>issued)()).status,"PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY");assert.equal(attempts,1);
+ assert.equal((await make(async()=>({selected:1,issued:0,status:"PRE_REVIEW_SWEEP_PARTIAL"}))()).status,"PRE_REVIEW_ISSUER_HOLD");assert.equal(attempts,1);
+ assert.equal((await make(async()=>({selected:1,issued:1,status:"PRE_REVIEW_SWEEP_COMPLETE"}))()).status,"PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");assert.equal(attempts,1);
+ const c=new AbortController();c.abort();
+ assert.equal((await createProtectedPreReviewPublicationTick({issue:async()=>{throw Error("must not issue")},publish:async()=>{throw Error("must not publish")},signal:c.signal,limit:4})()).status,"PRE_REVIEW_WAKE_STOPPED");
+});
+test("S019: foreign review policy holds only optional review, before opening roles",()=>{
+ const ports={get(){throw Error("DO_NOT_OPEN_ROLES")},commission:async()=>false,expectedLogin:()=>undefined};
+ const x={intervalMs:100,proof:{limit:4,trust:{reviewedCodeSha:"a",manifestSha256:"b",rightsSha256:"c",expectedReaderSessionLogin:"d"},archive:{policySha256:"p",authorityFingerprintSha256:"f",proofReviewerFingerprintSha256:"e"}},publication:{limit:4,trust:{reviewedCodeSha:"a",manifestSha256:"b",rightsSha256:"c",expectedReaderSessionLogin:"other"},archive:{policySha256:"p",authorityFingerprintSha256:"f",proofReviewerFingerprintSha256:"e"}}};
+ const result=bindProtectedCollectorInputs(ports,{preReview:x});
+ assert.deepEqual(result.held,["preReview"]);assert.equal(result.configuration.preReview,undefined);
+});
+
 test("S018/F017/F048: only independently acknowledged SOURCE 204 can suppress dependent PRE",()=>{
  const base={status:"PROVIDER_NO_CONTENT",httpStatus:204,outcomeAcknowledged:true,originalVerified:false};
  assert.equal(isAcknowledgedSourceNoContent(base),true);

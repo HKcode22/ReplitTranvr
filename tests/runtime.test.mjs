@@ -7,6 +7,14 @@ import {assembleProductionRuntime,runProductionCollector,summarizeRuntimeResult}
 import {createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane} from "../server/collection/production.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const host="ep-reviewed-fixture.us-east-1.aws.neon.tech",pin=hash(host+"/neondb"),login=productionActors.SOURCE.login;
+test("W064/S019: supervisor builds optional independent PRE review without a new core gate",()=>{
+ const signal=new AbortController().signal,plan=assembleProductionRuntime({source:{},preReview:{intervalMs:100,createTick:s=>{assert.equal(s,signal);return async()=>({status:"NO_DUE_WORK",providerCalls:0})}},signal});
+ assert.deepEqual(Object.keys(plan.lanes),["PRE_REVIEW"]);
+ assert.equal(plan.readiness.SOURCE,"CONFIGURATION_HELD");
+ assert.equal(plan.readiness.PRE_REVIEW,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(plan.configuredCore,0);assert.equal(plan.coreExpected,8);
+ assert.equal(plan.releaseReady,false);
+});
 test("C009: scoped TLS URLs refuse app login, endpoint drift, disabled TLS, role confusion and injection",()=>{
  const raw="postgresql://"+login+":fixture-only@"+host+"/neondb?sslmode=require",base={actor:"SOURCE",raw,endpointSha256:pin};
  const a=parseRestrictedDatabaseUrl(base);

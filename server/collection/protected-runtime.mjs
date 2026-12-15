@@ -222,6 +222,39 @@ export async function openRoleBoundConditionalBundlePort({plan,env,actualCodeSha
 // Bind existing independently authenticated scientific configs to actual
 // role-separated pools. Each lane is isolated on missing configuration;
 // no booleans replace the existing owner/admission callbacks.
+
+// One bounded proof handoff per existing supervisor wake. The independently
+// reviewed signer yields opaque wires; the existing restricted V0106 writer
+// alone inserts them. No new scheduler, queue, signature or paid request.
+export function createProtectedPreReviewPublicationTick({issue,publish,signal,limit}){
+ need(typeof issue==="function"&&typeof publish==="function"&&typeof signal?.aborted==="boolean"&&Number.isSafeInteger(limit)&&limit>=1&&limit<=96,"PRE_REVIEW_WAKE_SCOPE");
+ let running=false;
+ return async()=>{
+  need(!running,"PRE_REVIEW_WAKE_OVERLAP");running=true;
+  const base={selected:0,issued:0,published:0,insertAttempts:0,unverified:0,providerCalls:0,scientificPreVerified:false};
+  const finish=status=>Object.freeze({status,...base});
+  try{
+   if(signal.aborted)return finish("PRE_REVIEW_WAKE_STOPPED");
+   let review;
+   try{review=await issue()}catch{return finish("PRE_REVIEW_ISSUER_UNAVAILABLE")}
+   if(!review||!Number.isSafeInteger(review.issued)||review.issued<0||review.issued>limit||!Number.isSafeInteger(review.selected)||review.selected<review.issued||review.selected>limit)return finish("PRE_REVIEW_ISSUER_UNVERIFIED");
+   base.selected=review.selected;base.issued=review.issued;
+   if(signal.aborted)return finish("PRE_REVIEW_WAKE_STOPPED");
+   if(!review.issued)return finish(review.status==="NO_DUE_WORK"?"NO_DUE_WORK":review.status==="PRE_REVIEW_SWEEP_COMPLETE"?"PRE_REVIEW_NO_NEW_PROOFS":"PRE_REVIEW_ISSUER_HOLD");
+   // Non-enumerable privateProofs cannot leak through the sanitized report.
+   const wires=review.privateProofs;
+   if(!Array.isArray(wires)||wires.length!==review.issued||wires.some(w=>w?.kind!=="PRE_PROOF"||!w.permit||!w.wire))return finish("PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
+   if(signal.aborted)return finish("PRE_REVIEW_WAKE_STOPPED");
+   let published;
+   try{published=await publish(wires.map(w=>({mode:"PUBLISH",kind:"PRE_PROOF",permit:w.permit,wire:w.wire})))}catch{return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY")}
+   if(!published||!Number.isSafeInteger(published.verified)||published.verified<0||published.verified>review.issued||!Number.isSafeInteger(published.insertAttempts)||published.insertAttempts<0||published.insertAttempts>review.issued)return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY");
+   base.published=published.verified;base.insertAttempts=published.insertAttempts;
+   base.unverified=review.issued-published.verified+(Number.isSafeInteger(review.unverified)?review.unverified:0);
+   return finish(signal.aborted?"PRE_REVIEW_WAKE_STOPPED":base.published===base.issued?"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED":"PRE_REVIEW_PUBLICATION_PARTIAL");
+  }finally{running=false}
+ };
+}
+
 export function bindProtectedCollectorInputs(ports,inputs){
  need(ports&&typeof ports.get==="function"&&typeof ports.commission==="function"&&inputs&&typeof inputs==="object","BIND_INPUT");
  const out={},held=[];
@@ -247,6 +280,20 @@ export function bindProtectedCollectorInputs(ports,inputs){
   // signed proofs still work without it; unconfigured detached proof is
   // a member-local hold, never a reason to disable unrelated PRE.
   return {...x,...witnessFor(x),readerPool:ports.get("DAY_READER"),preparePool:undefined,prePool:ports.get("PRE_WRITER"),sourcePool:ports.get("SOURCE_READ"),fragmentReader:ports.get("FRAGMENT_READER"),fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),assertPreCommissioned:combined(ports,names,x.assertPreCommissioned)};
+ });
+
+ // Optional role-bound PRE review uses the SAME supervisor and the existing
+ // two independently restricted actors, not a new paid or witness gate.
+ if(inputs.preReview)bind("preReview",()=>{
+  const x=inputs.preReview,p=x.proof,u=x.publication;
+  need(only(x,["proof","publication","intervalMs"])&&Number.isSafeInteger(x.intervalMs)&&x.intervalMs>0&&x.intervalMs<=2147483647&&p&&u&&p.limit===u.limit&&Number.isSafeInteger(p.limit)&&p.limit>=1&&p.limit<=96,"PRE_REVIEW_WAKE_CONFIG");
+  for(const k of ["reviewedCodeSha","manifestSha256","rightsSha256","expectedReaderSessionLogin"])need(typeof p.trust?.[k]==="string"&&p.trust[k]===u.trust?.[k],"PRE_REVIEW_HANDOFF_TRUST");
+  for(const k of ["policySha256","authorityFingerprintSha256","proofReviewerFingerprintSha256"])need(typeof p.archive?.[k]==="string"&&p.archive[k]===u.archive?.[k],"PRE_REVIEW_HANDOFF_POLICY");
+  return {intervalMs:x.intervalMs,createTick:signal=>{
+   const issue=bindProtectedPreReviewRole(ports,"proof",p,signal);
+   const publish=bindProtectedPreReviewRole(ports,"publisherBatch",u,signal);
+   return createProtectedPreReviewPublicationTick({issue,publish,signal,limit:p.limit});
+  }};
  });
  if(inputs.post)bind("post",()=>{
   const x=inputs.post,names=["SOURCE_WRITE","POST_REVIEW","POST_RESERVE","HTTP_RECEIPT_READER"];
