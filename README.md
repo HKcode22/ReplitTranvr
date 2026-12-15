@@ -80,3 +80,7 @@ The authentic V0080 prearm is now a collector adapter, not an administrator-only
 
 ### Automatic PREPARE enrollment tick
 The existing restricted V0100/V0114 ENSURE batch now has a reusable PREPARE tick in the single lane supervisor. It consumes a fresh complete selected signed-packet set, avoids repeatedly processing already acknowledged exact current-scan packets, isolates uncertain checkout from subsequent peers, and reconciles exact immutable packets after restart through the existing database contract. The protected reader and independent review remain distinct; no self-signing or direct queue writes. Authentic PG16 fixture exercises repeated and restarted automatic ticks. CI pending; no production operation.
+
+
+### Actual current signed-day index reader
+`server/collection/signed-day.mjs` reads the existing V0097/V0098 signed current head and immediate predecessor in one restricted read-only PostgreSQL snapshot, using the actual existing Ed25519 signature domain and stable protected public-key trust. It validates append-only identity, cutoff/expiry and missing claimed-day state. Private bytes are not serialized. It does not yet hydrate the linked registries or verify the separate child signatures; no live read, paid authority or production changes. CI pending.
