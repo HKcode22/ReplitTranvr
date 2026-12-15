@@ -1,6 +1,7 @@
 // UV022 independent retention worker. No provider, shared scheduler, or
 // production connection. The restricted adapter owns atomic due-only selection.
 // Operational bounds are explicit configuration; no hidden fallback.
+import {setTimeout as sleep} from "node:timers/promises";
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
 const scope=(x,lane)=>x?.lane===lane;
@@ -40,9 +41,13 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   try{result=await tick()}catch{return {status:"LANE_FAILED_RECONCILIATION_REQUIRED"}}
   // A reporting failure is not an admission or preservation requirement.
   try{report(result)}catch{/* optional sink */}
-  if(!result||typeof result.status!=="string"||result.status.includes("NO_REPLAY")||result.status==="RETENTION_HOLD")return {status:"LANE_HOLD_RECONCILIATION_REQUIRED",lastResult:result};
+  if(!result||typeof result.status!=="string"||result.status.includes("NO_REPLAY"))return {status:"LANE_HOLD_RECONCILIATION_REQUIRED",lastResult:result};
   if(signal.aborted)break;
   try{await wait(intervalMs,signal)}catch{if(!signal.aborted)return {status:"LANE_WAIT_FAILED"}}
  }
  return {status:"LANE_STOPPED"};
+}
+
+export function runRetentionWorker({port,lane,intervalMs,limit,maxBatches,signal,report}){
+ return runLaneLoop({tick:()=>retentionTick(port,lane,{limit,maxBatches}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
 }

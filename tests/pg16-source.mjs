@@ -5,7 +5,7 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {createHash} from "node:crypto";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {retentionTick} from "../server/collection/worker.mjs";
+import {runRetentionWorker} from "../server/collection/worker.mjs";
 const exec=promisify(execFile);
 const password={uv022_source_ci:"uv022_source_fixture_only",uv022_retention_ci:"uv022_retention_fixture_only",uv022_reader_ci:"uv022_reader_fixture_only"};
 const src="uv022_source_ci",ret="uv022_retention_ci",reader="uv022_reader_ci";
@@ -82,8 +82,11 @@ try{
    return {lane,dueCount:+dueCount,hardOverdue:+hardOverdue};
   }
  };
- const retired=await retentionTick(retentionPort,"primary",{limit:32,maxBatches:4});
- assert.equal(retired.status,"NO_DUE_WORK");assert.equal(retired.removed,1);assert.equal(retired.hardOverdue,0);
+ const stop=new AbortController(),reports=[];
+ const finished=await runRetentionWorker({port:retentionPort,lane:"primary",intervalMs:5,limit:32,maxBatches:4,signal:stop.signal,report:r=>{reports.push(r);if(reports.length===2)stop.abort()}});
+ assert.equal(finished.status,"LANE_STOPPED");assert.equal(reports.length,2);
+ assert.equal(reports[0].status,"NO_DUE_WORK");assert.equal(reports[0].removed,1);assert.equal(reports[0].hardOverdue,0);
+ assert.equal(reports[1].status,"NO_DUE_WORK");assert.equal(reports[1].removed,0);
  assert.equal(await query(reader,"select * from uv022_test.read_source_evidence('http-fixture','ok')"),"");
  assert.equal(await query(reader,"select * from uv022_test.read_retention_status('http-fixture','primary')"),"0|0");
  assert.equal(await query(reader,"select uv022_test.read_source_outcome('http-fixture','ok')"),"200");

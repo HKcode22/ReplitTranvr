@@ -2,7 +2,7 @@ import {test} from "node:test";
 import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {loadTimingPolicy,assessPre as assessCandidate,classifySource,reservationScreen,independentTicks} from "../server/collection/policy.mjs";
-import {retentionTick,runLaneLoop} from "../server/collection/worker.mjs";
+import {retentionTick,runLaneLoop,runRetentionWorker} from "../server/collection/worker.mjs";
 const manifest="a".repeat(64);
 function profile(overrides={}){const bytes=Buffer.from(JSON.stringify({manifestSha256:manifest,effectiveMs:0,validUntilMs:10000000,reviewLeadSecondsByHorizon:{"T-24h":300,"T-6h":300,"T-90m":300},...overrides}));const digest=createHash("sha256").update(bytes).digest("hex");return {bytes,digest,policy:loadTimingPolicy(bytes,digest)}}
 const defaultFixture=profile().policy;
@@ -76,4 +76,11 @@ test("F015 F048 S040: uncertain lane does not start another automatic tick",asyn
 test("S024 S040: no implicit worker configuration or resource bounds",async()=>{
  await assert.rejects(retentionTick({},"primary",{}),/INVALID_RETENTION_CONFIG/);
  await assert.rejects(runLaneLoop({tick:async()=>{},intervalMs:0,signal:new AbortController().signal,wait:async()=>{}}),/INVALID_WORKER_CONFIG/);
+});
+
+test("S019 S040: a known blocked row cannot stop future independently eligible retention wakes",async()=>{
+ const c=new AbortController();let calls=0;const reports=[];
+ const port={retireDueOnce:async(lane)=>{calls++;return {lane,status:"NO_DUE_DELETE",receiptId:null,removed:0,hardOverdueBefore:calls===1?1:0}},readFreshStatus:async(lane)=>({lane,dueCount:calls===1?1:0,hardOverdue:calls===1?1:0})};
+ const x=await runRetentionWorker({port,lane:"primary",intervalMs:1,limit:4,maxBatches:1,signal:c.signal,report:r=>{reports.push(r.status);if(reports.length===2)c.abort()}});
+ assert.deepEqual(reports,["RETENTION_HOLD","NO_DUE_WORK"]);assert.equal(calls,2);assert.equal(x.status,"LANE_STOPPED");
 });
