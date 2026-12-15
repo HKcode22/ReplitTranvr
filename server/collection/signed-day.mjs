@@ -9,6 +9,7 @@ import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "./pre-queue.mjs";
 import {researchDigest,loadPacketBPolicy,readRetainedCanonicalPreBatch} from "./packet.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
+import {createProductionDetachedPreEvidenceReader} from "./pre-attestation.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,bindConditionalReviewTiming,conditionalReviewFloorMs} from "./policy.mjs";
 import {authenticatePreLaneReceipt,createProductionPreReviewer,issueReviewedPreProofBatch} from "./review.mjs";
@@ -1254,4 +1255,39 @@ export function createProductionDetachedPostRouteReader(config){
    }finally{claiming=false}
   }});
   return select;
+ }
+
+ // Independent optional attestation sweep over the existing signed current
+ // later roster. It never claims a task or holds base PRE while waiting
+ // for a future POST route. Existing published proofs remain exact.
+ export function createStoredProductionDetachedPreAttestationSweep({readerPool,sourcePool,scopedPool,trust,scope,calendar,archive,sourceReadTrust,packetPolicy,associationTrust,preSigningKey,assertCommissioned,signal,limit}){
+  need([readerPool,sourcePool,scopedPool].every(x=>typeof x?.connect==="function")&&new Set([readerPool,sourcePool,scopedPool]).size===3&&int(limit,1,96)&&typeof signal?.aborted==="boolean"&&typeof assertCommissioned==="function"&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256&&archive?.policySha256===packetPolicy?.reviewSha256&&associationTrust?.forbiddenSignerFingerprints?.includes(archive.proofReviewerFingerprintSha256),"DETACHED_PRE_SWEEP_SCOPE");
+  const input=createStoredProductionLaterPreInput({pool:readerPool,trust,scope,calendar,selectionPurpose:"PRE_EXECUTION"});
+  const proofReader=createProductionPreProofBatchReader({...archive,trust,pool:readerPool}),authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy});
+  need(authority.scope.reviewedCodeSha===trust.reviewedCodeSha&&[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_PRE_SWEEP_TRUST");
+  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,fieldProofTrust:archive,authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal});
+  const issued=new Map();let running=false;
+  return async()=>{
+   need(!running,"DETACHED_PRE_SWEEP_OVERLAP");running=true;
+   const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[];
+   const finish=()=>Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
+   try{
+    if(signal.aborted||await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";return finish()}
+    const entries=await input.readReviewedEntries({limit,signal});out.selected=entries.length;
+    for(const entry of entries){
+     if(signal.aborted)break;
+     try{
+      const e=await read(entry);if(!e){out.unverified++;continue}
+      const prior=issued.get(entry.packetSha256);
+      if(prior){wires.push(prior);continue}
+      const review=authority.issuePre({evidence:e,preSigningKey});
+      if(review.issued!==1){out.unverified++;continue}
+      const item=Object.freeze({reference:review.privateReference,member:review.privateMember,wire:review.privateWire});
+      issued.set(entry.packetSha256,item);if(issued.size>384)issued.delete(issued.keys().next().value);
+      wires.push(item);out.issued++;
+     }catch{out.unverified++}
+    }
+    return finish();
+   }finally{running=false}
+  };
  }

@@ -4,7 +4,7 @@
 import {createHash} from "node:crypto";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
-import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher} from "./signed-day.mjs";
+import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createStoredProductionDetachedPreAttestationSweep} from "./signed-day.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep} from "./production.mjs";
 import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence} from "./packet.mjs";
@@ -17,7 +17,7 @@ const aliases=Object.freeze({
  FRAGMENT_READER:"FRAGMENT_READER",POST_REVIEW:"POST_REVIEW",POST_RESERVE:"POST_RESERVE",
  PRIMARY_WRITER:"RETENTION_WRITER",PRIMARY_READER:"RETENTION_READER",
  PRIVATE_WRITER:"RETENTION_WRITER",PRIVATE_READER:"RETENTION_READER",
- BUNDLE_WRITER:"BUNDLE_WRITER",BUNDLE_READER:"BUNDLE_READER",REVIEW_PUBLISHER:"PRIVATE_PUBLISHER"
+ BUNDLE_WRITER:"BUNDLE_WRITER",BUNDLE_READER:"BUNDLE_READER",REVIEW_PUBLISHER:"PRIVATE_PUBLISHER",POST_SCOPED:"POST_SCOPED"
 });
 const validated=new WeakSet();
 const deepFreeze=x=>{if(x&&typeof x==="object"){for(const v of Object.values(x))deepFreeze(v);Object.freeze(x)}return x};
@@ -119,9 +119,13 @@ export async function openRoleBoundPreReviewPort({plan,env,actualCodeSha,role,in
 // and chooses SETTLE or RECONCILE_ONLY from its durable attempt state.
 // A readback process has no writer DSN; neither mode needs paid or source
 // credentials. No new scheduler or signature/approval schema is introduced.
-const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),ISSUE_DETACHED_SETTLEMENT:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),PUBLISH_DETACHED_SETTLEMENT:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"])});
+const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),ISSUE_DETACHED_SETTLEMENT:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),PUBLISH_DETACHED_SETTLEMENT:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","SOURCE_READ","POST_SCOPED"])});
 export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
  need(Object.hasOwn(bundleRoleAliases,mode)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function","BUNDLE_ROLE_SCOPE");
+ if(mode==="ISSUE_DETACHED_PRE_ATTESTATION"){
+  need(only(input,["trust","scope","calendar","archive","sourceReadTrust","policy","associationTrust","preSigningKey","assertCommissioned","limit"])&&input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&only(input.archive,reviewArchiveFields),"DETACHED_PRE_ATTESTATION_CONFIG");
+  return createStoredProductionDetachedPreAttestationSweep({readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_READ"),scopedPool:ports.get("POST_SCOPED"),trust:input.trust,scope:input.scope,calendar:input.calendar,archive:input.archive,sourceReadTrust:input.sourceReadTrust,packetPolicy:input.policy,associationTrust:input.associationTrust,preSigningKey:input.preSigningKey,assertCommissioned:combined(ports,bundleRoleAliases[mode],input.assertCommissioned),signal,limit:input.limit});
+ }
  if(mode==="PUBLISH_DETACHED_SETTLEMENT"){
   need(only(input,["trust","policy","associationTrust","assertCommissioned"])&&input.policy&&input.associationTrust&&input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&input.trust?.expectedPublisherSessionLogin===ports.expectedLogin("REVIEW_PUBLISHER"),"DETACHED_SETTLEMENT_PUBLISHER_CONFIG");
   return createProductionDetachedSettlementPublisher({trust:input.trust,packetPolicy:input.policy,associationTrust:input.associationTrust,readerPool:ports.get("DAY_READER"),writerPool:ports.get("REVIEW_PUBLISHER"),assertCommissioned:combined(ports,bundleRoleAliases[mode],input.assertCommissioned),signal});

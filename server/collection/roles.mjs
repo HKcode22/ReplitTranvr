@@ -20,6 +20,7 @@ export const productionActors=freeze({
  FRAGMENT_READER:spec("phase7_pre_reader_prod20261120",null),
  BUNDLE_WRITER:spec("phase7_bundle_writer_prod20261120","phase7_bundle_writer_prod20261120"),
  BUNDLE_READER:spec("phase7_bundle_reader_prod20261120","phase7_bundle_reader_prod20261120"),
+ POST_SCOPED:spec("phase7_post_scoped_prod20261120","phase7_post_scoped_prod20261120"),
  RETENTION_WRITER:spec("phase5_primary_fids_expiry_prod20261116","phase5_primary_fids_expiry_prod20261116"),
  RETENTION_READER:spec("phase5_retention_reader_prod20261114","phase5_retention_reader_prod20261114")
 });

@@ -679,16 +679,17 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
   const scope={manifestSha256:k.manifestSha256,rightsSha256:k.rightsSha256,queryDigestSha256:k.queryDigestSha256,sourceResponseSha256:k.sourceResponseSha256,populationQueryId:k.populationQueryId,flightInstanceId:k.flightInstanceId,frameSha256:v.reviewedFrameSha256,configSha256:v.reviewedConfigSha256,selectedTVersion:v.selectedTConfig.milestone+":"+v.selectedTConfig.version+":"+v.selectedTConfig.artifactHash,runDayIndex:v.runDayIndex,horizon:k.horizon,selectedNativeTUtc:k.selectedNativeTUtc,cutoffUtc:k.cutoffUtc,sourceExpiresAtUtc:k.sourceExpiresAtUtc};
   // Only temporary selected fields survive the read transaction; no raw
   // response bytes, additional identifier ledger or optional provider call.
-  return preparedBaseMaterial(scope,draft,at,pre.lease,p.frame.dispatchStartMs);
+  return preparedBaseMaterial(scope,draft,at,pre.lease,p.frame.dispatchStartMs,{bodySha256:a.decoded_original_body_sha256,availableAtUtc:new Date(available).toISOString()});
  }
- function preparedBaseMaterial(scope,draft,observed,lease,plannedRequestMs){
+ function preparedBaseMaterial(scope,draft,observed,lease,plannedRequestMs,sourceEvidence){
   const cutoff=utc(scope.cutoffUtc),expiry=utc(scope.sourceExpiresAtUtc);
-  return Object.freeze({observedAtUtc:new Date(observed).toISOString(),plannedRequestMs,buildAt(issuedAtUtc){
+  const result={observedAtUtc:new Date(observed).toISOString(),plannedRequestMs,buildAt(issuedAtUtc){
    const issued=utc(issuedAtUtc);
    if(issued<observed||issued+2000>=Math.min(cutoff,expiry,lease))fail("PRE_MATERIAL_CLOCK");
    const selection=selectBoundPreFeatures({memberKey:scope.flightInstanceId,horizon:scope.horizon,selectedNativeTUtc:scope.selectedNativeTUtc,cutoffUtc:scope.cutoffUtc,issuedAtUtc,sourceDraft:draft,sourceRecordId:scope.sourceResponseSha256});
    return {scope:{...scope,issuedAtUtc},features:selection.features};
-  }});
+  }};
+  Object.defineProperty(result,"privateSourceEvidence",{value:Object.freeze({...sourceEvidence}),enumerable:false});return Object.freeze(result);
  }
 
 // Compose the existing one-use reservation and transport with actual source

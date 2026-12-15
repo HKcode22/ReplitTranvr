@@ -1,0 +1,68 @@
+// Independent, nonpaid detached T6 PRE attestation. Reuse the exact
+// signed roster, existing field proof, actual original and V0131 scoped
+// task/fragment read. No historical read after cutoff or source expiry.
+import {createHash} from "node:crypto";
+import {readProductionEnrollmentPacket,readProductionPreReviewMaterial} from "./production.mjs";
+import {createPreFieldProofVerifier} from "./pre.mjs";
+import {buildCanonicalPreFragment,validateCanonicalPreFragment,researchDigest} from "./packet.mjs";
+const need=(v,c)=>{if(!v)throw Error("UV022_PRE_ATTESTATION_"+c)};
+const hash=x=>createHash("sha256").update(x).digest("hex");
+const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
+const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x);
+const clock=x=>{const n=typeof x==="string"?Date.parse(x):NaN;need(Number.isFinite(n)&&new Date(n).toISOString()===x,"CLOCK");return n};
+const db=x=>{need(x instanceof Date&&Number.isFinite(x.getTime()),"DB_CLOCK");return x.getTime()};
+const iso=x=>new Date(x).toISOString();
+const actual=new WeakSet();
+export function requireActualDetachedPreEvidence(value){need(actual.has(value),"ACTUAL_SCOPED_READBACK_REQUIRED");return value.privateEvidence}
+export const detachedPreScopedSignature="phase7_private.read_detached_t6_pre_commit_v39(text,text,text,text,integer,text,text,text,text)";
+const role="phase7_post_scoped_prod20261120";
+const relations=["phase7_private.pre_fragment_v39","phase7_private.pre_source_link_v39","phase7_private.pre_preservation_policy_v39","phase7_private.derived_release_bundle_v39","clean.flight_snapshots","clean.flight_population","clean.fids_query_response","clean.phase5_fids_original_binding_v39","clean.phase5_fids_allowed_query_v39","clean.phase5_cd_pre_task_v39","clean.phase5_t24_postcommit_witness_v39"];
+// Exact dedicated read-only actor. No direct source/snapshot/task or
+// fragment privileges, public EXECUTE or caller-supplied database actor.
+async function scopedClock(c){
+ const q=await c.query("SELECT current_user actor,session_user login,current_database() db,current_setting('transaction_read_only') ro,current_setting('server_version_num')::int ver,pg_is_in_recovery() replica,clock_timestamp() AS at,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolreplication,EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid) member,has_schema_privilege(current_user,'phase7_private','USAGE') can_use,has_schema_privilege(current_user,'phase7_private','CREATE') can_create,has_function_privilege(current_user,$1,'EXECUTE') can_scope,(SELECT count(*)<>cardinality($2::text[]) OR coalesce(bool_or(has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER')),true) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE (n.nspname||'.'||c.relname)=ANY($2::text[])) can_direct,EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=to_regprocedure($1) AND a.grantee=0 AND a.privilege_type='EXECUTE') public_execute FROM pg_roles r WHERE r.rolname=current_user",[detachedPreScopedSignature,relations]);
+ need(q.rowCount===1&&q.rows.length===1,"SCOPED_ACTOR");const x=q.rows[0];
+ need(x.actor===role&&x.login===role&&x.db==="neondb"&&x.ro==="on"&&x.ver>=160000&&x.ver<170000&&x.can_use===true&&x.can_scope===true&&["replica","rolsuper","rolcreaterole","rolcreatedb","rolbypassrls","rolreplication","member","can_create","can_direct","public_execute"].every(k=>x[k]===false),"SCOPED_ACTOR");
+ return db(x.at);
+}
+export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,fieldProofTrust,authenticatePacket,readFieldProofBatch,assertCommissioned,signal}){
+ need(typeof sourcePool?.connect==="function"&&typeof scopedPool?.connect==="function"&&sourcePool!==scopedPool&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&typeof readFieldProofBatch==="function"&&scope?.manifestSha256===sourceReadTrust?.manifestSha256&&scope.rightsSha256===sourceReadTrust.rightsSha256&&scope.manifestSha256===packetPolicy?.review?.manifestSha256&&scope.rightsSha256===packetPolicy.review.rightsSha256&&fieldProofTrust?.policySha256===packetPolicy.reviewSha256,"SCOPE");
+ const verifyProof=createPreFieldProofVerifier(fieldProofTrust),trust=structuredClone(scope),sourceTrust=structuredClone(sourceReadTrust);
+ const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
+ return async entry=>{
+  if(!await admitted())return null;
+  const checked=await readProductionEnrollmentPacket(entry,trust,authenticatePacket);
+  const packet=JSON.parse(entry.bytes.toString("utf8")),p=packet.prePermit;
+  if(p.horizon!=="T-6h"||p.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||!p.reviewedStandaloneLaterNoT24||p.reviewedT24WitnessReceipt)return null;
+  need(checked.reviewNotAfterMs!==null&&sha(packet.reviewArtifactSha256)&&p.expectedOperatorFlightNumber&&p.expectedDestinationIcao,"SIGNED_STANDALONE");
+  const wire=Object.hasOwn(packet,"phase7FieldProof")?packet.phase7FieldProof:(await readFieldProofBatch([p],signal)).get(researchDigest(p));
+  if(!wire||!await admitted())return null;
+  const proof=verifyProof({permit:p,wire,policy:packetPolicy});
+  const material=await readProductionPreReviewMaterial({pool:sourcePool,permit:p,sourceReadTrust:sourceTrust});
+  if(!material||!await admitted())return null;
+  const now=clock(material.observedAtUtc),m=material.buildAt(material.observedAtUtc),source=material.privateSourceEvidence;
+  const fields=proof.bindFeatures(m.features,material.observedAtUtc,m.scope.sourceExpiresAtUtc),prepared=fields.preparedFragment;
+  need(prepared&&sha(source?.bodySha256)&&clock(source.availableAtUtc)<=now&&now+2000<Math.min(checked.reviewNotAfterMs,checked.cutoff,proof.validUntilMs,clock(m.scope.sourceExpiresAtUtc)),"ACTUAL_SOURCE_PROOF");
+  const draft=buildCanonicalPreFragment(packetPolicy,{...m.scope,transformedAtUtc:material.observedAtUtc},m.features,{packetId:prepared.packetId,rowId:prepared.rowId,separatelyVerifiedFields:fields.separatelyVerifiedFields});
+  need(draft.fullParityCandidate&&draft.packetSha256===prepared.packetSha256,"PREPARED_PACKET_DRIFT");
+  const c=await scopedPool.connect();let rollback=false;
+  try{
+   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+   await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
+   const before=await scopedClock(c),deadline=Math.min(checked.reviewNotAfterMs,checked.cutoff,proof.validUntilMs,clock(m.scope.sourceExpiresAtUtc));
+   need(before>=now&&before+2000<deadline,"SCOPED_WINDOW");
+   const q=await c.query("SELECT group_id::text AS group_id,row_id::text AS row_id,contract_sha256,profile_sha256,packet_sha256,packet_bytes,task_receipt_sha256,verified_at_utc,source_available_at_utc,source_expires_at_utc,source_body_sha256,source_population_query_id,source_response_sha256,selected_native_t_utc,config_sha256,selected_t_version,origin_icao,destination_icao,operator_number FROM "+detachedPreScopedSignature.split("(")[0]+"($1,$2,$3,$4,$5,$6,$7,$8,$9)",[p.manifestSha256,p.expectedReviewedSourceRightsSha256,p.queryDigestSha256,checked.packetSha256,p.runDayIndex,p.airportIcao,p.reviewedFrameSha256,p.reviewedProtocolAmendmentSha256,p.flightInstanceId]);
+   need(q.rowCount===q.rows.length&&q.rowCount<=1,"SCOPED_CARDINALITY");
+   if(!q.rowCount){rollback=true;await c.query("ROLLBACK");return null}
+   const z=q.rows[0],verified=db(z.verified_at_utc);
+   need(uuid(z.group_id)&&z.row_id===prepared.rowId&&z.packet_sha256===prepared.packetSha256&&z.contract_sha256===packetPolicy.review.contractSha256&&z.profile_sha256===packetPolicy.review.profileSha256&&Buffer.isBuffer(z.packet_bytes)&&z.packet_bytes.equals(Buffer.from(draft.bytes))&&sha(z.task_receipt_sha256)&&verified>=proof.validFromMs&&verified<checked.cutoff&&verified<=before&&db(z.source_available_at_utc)===clock(source.availableAtUtc)&&db(z.source_expires_at_utc)===clock(m.scope.sourceExpiresAtUtc)&&z.source_body_sha256===source.bodySha256&&z.source_population_query_id===p.expectedSourcePopulationQueryId&&z.source_response_sha256===p.expectedSourceResponseSha256&&db(z.selected_native_t_utc)===clock(p.selectedTNativeUtc)&&z.config_sha256===p.reviewedConfigSha256&&z.selected_t_version===m.scope.selectedTVersion&&z.origin_icao===p.airportIcao&&z.destination_icao===p.expectedDestinationIcao&&z.operator_number===p.expectedOperatorFlightNumber,"SCOPED_EXACT_COMMIT");
+   const fragment={groupId:z.group_id,contractSha256:z.contract_sha256,profileSha256:z.profile_sha256,packetSha256:z.packet_sha256,packet:draft.packet};
+   validateCanonicalPreFragment(packetPolicy,fragment);
+   const at=await scopedClock(c);need(at>=before&&at+2000<deadline&&at-now<=120000,"SCOPED_FINAL_CLOCK");
+   rollback=true;await c.query("ROLLBACK");
+   if(!await admitted())return null;
+   const evidence=Object.freeze({reference:Object.freeze({rowId:z.row_id,groupId:z.group_id,packetSha256:z.packet_sha256,horizon:"T-6h"}),runDayIndex:p.runDayIndex,manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,protocolSha256:p.reviewedProtocolAmendmentSha256,originIcao:z.origin_icao,destinationIcao:z.destination_icao,flightNumber:z.operator_number,preOpportunityId:p.queryDigestSha256,preOriginalSha256:source.bodySha256,firstScheduledDepartureMs:clock(p.selectedTNativeUtc),preAvailableMs:clock(source.availableAtUtc),preVerifiedMs:verified,sourceExpiresAtUtc:m.scope.sourceExpiresAtUtc,reviewedAtUtc:iso(at),preCommitReceiptSha256:z.task_receipt_sha256,preReceiptSha256:researchDigest({packetSha256:checked.packetSha256,fieldProof:wire}),sourceFreezeReviewSha256:researchDigest({packetSha256:checked.packetSha256,fieldProof:wire,sourceResponseSha256:p.expectedSourceResponseSha256,bodySha256:source.bodySha256,fragmentSha256:z.packet_sha256}),missingT24ReviewSha256:researchDigest({packetSha256:checked.packetSha256,reviewArtifactSha256:packet.reviewArtifactSha256,standalone:p.reviewedStandaloneLaterNoT24,actualScopedCommitReceiptSha256:z.task_receipt_sha256})});
+   const out=Object.freeze(Object.defineProperty({status:"ACTUAL_DETACHED_PRE_COMMIT_VERIFIED_NO_GO",providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},"privateEvidence",{value:evidence,enumerable:false}));actual.add(out);return out;
+  }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
+ };
+}

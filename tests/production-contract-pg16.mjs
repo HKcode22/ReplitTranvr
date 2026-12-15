@@ -17,7 +17,7 @@ import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerif
 import {createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest,buildCanonicalPreFragment,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} from "./packet-fixture.mjs";
-import {createDetachedSettlementAuthority} from "../server/collection/association.mjs";
+import {createDetachedSettlementAuthority,detachedPreMemberDigest} from "../server/collection/association.mjs";
 import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector} from "../server/collection/signed-day.mjs";
 import pg from "pg";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
@@ -510,13 +510,17 @@ try{
  // Prospective synthetic independent authority, never a production approval.
  // Actual retained row and actual POST bytes came from real PG16 above.
  const preKey=generateKeyPairSync("ed25519"),postKey=generateKeyPairSync("ed25519");
- const detachedPolicy={schema:"v39.phase6.detached-conditional-association-policy.v1",manifestSha256:manifest,rightsSha256:rights,packetBReviewSha256:reviewSha256,conditionalPolicySha256:hash("synthetic conditional policy"),reviewedCodeSha:stable.reviewedCodeSha,preReviewerFingerprintSha256:fingerprint(preKey),postReviewerFingerprintSha256:fingerprint(postKey),effectiveUtc:iso(draftMember.preAvailableMs-60000),validUntilUtc:iso(now+7200000),associationRightsReviewSha256:hash("synthetic detached reference purpose"),approvedDetachedConditionalAssociation:true,sourceMappingPersisted:false,physicalGateOutApproved:false};
+ const detachedPolicy={schema:"v39.phase6.detached-conditional-association-policy.v1",manifestSha256:manifest,rightsSha256:rights,packetBReviewSha256:reviewSha256,conditionalPolicySha256:hash("synthetic conditional policy"),reviewedCodeSha:stable.reviewedCodeSha,preReviewerFingerprintSha256:fingerprint(preKey),postReviewerFingerprintSha256:fingerprint(postKey),effectiveUtc:iso(draftMember.preAvailableMs-60000),validUntilUtc:iso(now+7200000),associationRightsReviewSha256:hash("synthetic detached reference purpose"),projectionAccessNotAfterUtc:iso(now+7200000),maximumProjectionSeconds:86400,approvedDetachedConditionalAssociation:true,sourceMappingPersisted:false,physicalGateOutApproved:false};
  const policyBytes=Buffer.from(JSON.stringify(detachedPolicy)),associationTrust={policyBytes,expectedPolicySha256:hash(policyBytes),preReviewerPublicKeyPem:pem(preKey),postReviewerPublicKeyPem:pem(postKey),forbiddenSignerFingerprints:[stable.dayReviewerFingerprintSha256,stable.queryReviewerFingerprintSha256]};
  const authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy:policy});
- const attestation={schema:"v39.phase6.detached-conditional-pre-association.v1",policySha256:associationTrust.expectedPolicySha256,reference:ref,memberSha256:researchDigest(draftMember),preCommitReceiptSha256:hash("fixture actual commit attestation"),preReceiptSha256:hash("fixture pre receipt"),sourceFreezeReviewSha256:hash("fixture source freeze"),missingT24ReviewSha256:hash("fixture missing T24"),preCommitReadbackAtUtc:iso(draftMember.preVerifiedMs),originalSourceExpiresAtUtc:iso(draftMember.preVerifiedMs+500),reviewedAtUtc:iso(draftMember.preVerifiedMs),validUntilUtc:iso(draftMember.associationExpiryMs)};
+ const attestation={schema:"v39.phase6.detached-conditional-pre-association.v1",policySha256:associationTrust.expectedPolicySha256,reference:ref,memberSha256:detachedPreMemberDigest(draftMember),preCommitReceiptSha256:hash("fixture actual commit attestation"),preReceiptSha256:hash("fixture pre receipt"),sourceFreezeReviewSha256:hash("fixture source freeze"),missingT24ReviewSha256:hash("fixture missing T24"),preCommitReadbackAtUtc:iso(draftMember.preVerifiedMs),originalSourceExpiresAtUtc:iso(draftMember.preVerifiedMs+500),reviewedAtUtc:iso(draftMember.preVerifiedMs),validUntilUtc:iso(draftMember.associationExpiryMs)};
  const preBytes=Buffer.from(JSON.stringify(attestation)),preWire={payloadBase64:preBytes.toString("base64"),signatureBase64:sign(null,Buffer.concat([Buffer.from("HKcode22/ReplitTranvr:DETACHED_CONDITIONAL_PRE_ASSOCIATION:v1\n"),preBytes]),preKey.privateKey).toString("base64")};
  assert.ok(Date.parse(attestation.originalSourceExpiresAtUtc)<Date.parse(joined.observedAtUtc));
  assert.throws(()=>authority.issue({evidence:{...joined},reference:ref,preWire,postSigningKey:postKey.privateKey}),/ACTUAL_DETACHED_ASSOCIATION_EVIDENCE_REQUIRED/);
+ const {postFrameSha256:oldFrame,...preProjection}=draftMember;
+ assert.equal(detachedPreMemberDigest(preProjection),detachedPreMemberDigest(draftMember));
+ assert.notEqual(detachedPreMemberDigest({...preProjection,flightNumber:"SQ998"}),detachedPreMemberDigest(draftMember));
+ assert.throws(()=>authority.issuePre({evidence:{privateEvidence:{}},preSigningKey:preKey.privateKey}),/ACTUAL_SCOPED_READBACK_REQUIRED/);
  assert.throws(()=>authority.issue({evidence:joined,reference:ref,preWire:{...preWire,signatureBase64:Buffer.alloc(64).toString("base64")},postSigningKey:postKey.privateKey}),/SIGNATURE/);
  const approved=authority.issue({evidence:joined,reference:ref,preWire,postSigningKey:postKey.privateKey});
  assert.equal(approved.durableCommitVerified,false);assert.equal(approved.physicalGateOutVerified,false);
@@ -849,6 +853,26 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_admission_receipt_v39"),1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'"),1);
  console.log("UV022_AUTHENTIC_V0088_SAME_TRANSACTION_PRE_PACKET_B_COMMIT_ROLLBACK_READBACK_PASS");
+ {
+ // LOCAL commissioning only; exact existing V0115/V0122 owner lineage.
+ const dir=".uv022-contracts/migrations/staged",sql=v=>{const names=readdirSync(dir).filter(x=>x.startsWith(v+"__"));assert.equal(names.length,1);return readFileSync(dir+"/"+names[0],"utf8")};
+ await q(sql("V0115"));
+ await q("GRANT USAGE,CREATE ON SCHEMA phase7_private TO neondb_owner");
+ await q("GRANT SELECT ON phase7_private.pre_fragment_v39,phase7_private.pre_source_link_v39,phase7_private.pre_preservation_policy_v39,clean.flight_snapshots,clean.phase5_cd_pre_task_v39,clean.phase5_fids_original_binding_v39,clean.phase5_fids_allowed_query_v39,clean.fids_query_response,clean.flight_population,clean.phase5_t24_postcommit_witness_v39 TO neondb_owner");
+ await q("ALTER FUNCTION phase7_private.read_bound_conditional_t6_group_v39(text,bigint,text,text,integer,text,text,text) OWNER TO neondb_owner");
+ const installer=new pg.Client({...config,user:"neondb_owner",password});await installer.connect();
+ try{await installer.query(sql("V0122"));await installer.query(readFileSync("migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql","utf8"))}finally{await installer.end()}
+ const scopedRole="phase7_post_scoped_prod20261120",scoped=await makeRole(scopedRole);
+ await q("GRANT USAGE ON SCHEMA phase7_private TO "+scopedRole);
+ await q("GRANT EXECUTE ON FUNCTION phase7_private.read_detached_t6_pre_commit_v39(text,text,text,text,integer,text,text,text,text) TO "+scopedRole);
+ assert.equal(await n("SELECT has_any_column_privilege($1,'clean.fids_query_response','SELECT')::int",[scopedRole]),0);
+ const c=await scoped.connect();try{
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  const got=await c.query("SELECT * FROM phase7_private.read_detached_t6_pre_commit_v39($1,$2,$3,$4,$5,$6,$7,$8,$9)",[manifest,rights,query,nativeOnly[0].packetSha256,1,"WSSS",frame,H("0"),expectedConditionalId]);
+  assert.equal(got.rowCount,0);await c.query("ROLLBACK");
+ }finally{c.release(true)}
+ console.log("UV022_AUTHENTIC_V0131_SCOPED_READ_INSTALLED_NATIVE_T24_AND_UNVERIFIED_CONDITIONAL_REFUSED_PASS");
+ }
  // Fresh distinct synthetic original, not a replay or time-compressed
  // scientific label. Exact V0079/V0080/V0082 and V0083/V0129 are real.
  // Wait for the distinct preplanned window in this disposable fixture only.

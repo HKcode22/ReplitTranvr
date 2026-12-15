@@ -6,6 +6,7 @@
 // label. Existing historical receipt verifiers are intentionally unchanged.
 import {createHash,createPublicKey,sign,verify} from "node:crypto";
 import {researchDigest,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,requireDetachedAssociationEvidence} from "./packet.mjs";
+import {requireActualDetachedPreEvidence} from "./pre-attestation.mjs";
 const need=(v,s)=>{if(!v)throw Error("UV022_DETACHED_ASSOCIATION_"+s)};
 const exact=(x,k)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===k.length&&k.every(y=>Object.hasOwn(x,y));
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -18,6 +19,15 @@ const reference=x=>exact(x,["rowId","groupId","packetSha256","horizon"])&&uuid(x
 const freeze=x=>{if(x&&typeof x==="object"){Object.values(x).forEach(freeze);Object.freeze(x)}return x};
 const b64=(s,max)=>{need(typeof s==="string"&&s.length<=Math.ceil(max/3)*4&&s.length>0,"WIRE");const b=Buffer.from(s,"base64");need(b.length<=max&&b.toString("base64")===s,"WIRE");return b};
 const preFields=["schema","policySha256","reference","memberSha256","preCommitReceiptSha256","preReceiptSha256","sourceFreezeReviewSha256","missingT24ReviewSha256","preCommitReadbackAtUtc","originalSourceExpiresAtUtc","reviewedAtUtc","validUntilUtc"];
+// The separately reviewed future POST route need not exist at PRE time.
+// Bind all PRE member fields except that later independently signed frame.
+const projectionKeys=["packetId","horizon","identityReviewed","rightsReviewed","conditionalScopeReviewed","latestAsOfReviewed","manifestSha256","originIcao","destinationIcao","flightNumber","providerRecordKey","preOpportunityId","preOriginalSha256","firstScheduledDepartureMs","asOfScheduledDepartureMs","preAvailableMs","preVerifiedMs","associationExpiryMs"];
+export function detachedPreMemberDigest(member){
+ need(exact(member,projectionKeys)||exact(member,[...projectionKeys,"postFrameSha256"])&&sha(member.postFrameSha256),"PRE_PROJECTION_SHAPE");
+ const p=Object.fromEntries(projectionKeys.map(k=>[k,member[k]]));
+ need(uuid(p.packetId)&&p.horizon==="T-6h"&&[p.identityReviewed,p.rightsReviewed,p.conditionalScopeReviewed,p.latestAsOfReviewed].every(x=>x===true)&&sha(p.manifestSha256)&&/^[A-Z]{4}$/.test(p.originIcao)&&/^[A-Z]{4}$/.test(p.destinationIcao)&&p.originIcao!==p.destinationIcao&&/^[A-Z0-9]{2}[0-9]{1,4}$/.test(p.flightNumber)&&p.providerRecordKey===null&&sha(p.preOpportunityId)&&sha(p.preOriginalSha256)&&[p.firstScheduledDepartureMs,p.asOfScheduledDepartureMs,p.preAvailableMs,p.preVerifiedMs,p.associationExpiryMs].every(Number.isSafeInteger),"PRE_PROJECTION_SCOPE");
+ return researchDigest(p);
+}
 const assocFields=["policySha256","reviewEvidenceSha256","preReceiptSha256","postReceiptSha256","preCommitReceiptSha256","committedPostScopeSha256","sourceFreezeReviewSha256","missingT24ReviewSha256","originalPacketSha256","missingT24Class","value"];
 const postFields=["schema","policySha256","runDayIndex","reference","association","bundleSha256","reviewedAtUtc","validUntilUtc","sourceMappingPersisted","physicalGateOutApproved"];
 function openWire(w,key,domain){
@@ -37,16 +47,33 @@ function key(pem,pin){
 export function createDetachedSettlementAuthority({packetPolicy,policyBytes,expectedPolicySha256,preReviewerPublicKeyPem,postReviewerPublicKeyPem,forbiddenSignerFingerprints}){
  need(Buffer.isBuffer(policyBytes)&&policyBytes.length>=100&&policyBytes.length<=16000&&sha(expectedPolicySha256)&&hash(policyBytes)===expectedPolicySha256,"POLICY_PIN");
  const p=freeze(JSON.parse(policyBytes.toString("utf8")));
- need(exact(p,["schema","manifestSha256","rightsSha256","packetBReviewSha256","conditionalPolicySha256","reviewedCodeSha","preReviewerFingerprintSha256","postReviewerFingerprintSha256","effectiveUtc","validUntilUtc","associationRightsReviewSha256","approvedDetachedConditionalAssociation","sourceMappingPersisted","physicalGateOutApproved"])&&p.schema==="v39.phase6.detached-conditional-association-policy.v1"&&[p.manifestSha256,p.rightsSha256,p.packetBReviewSha256,p.conditionalPolicySha256,p.preReviewerFingerprintSha256,p.postReviewerFingerprintSha256,p.associationRightsReviewSha256].every(sha)&&/^[a-f0-9]{40}$/.test(p.reviewedCodeSha)&&p.manifestSha256===packetPolicy?.review?.manifestSha256&&p.rightsSha256===packetPolicy.review.rightsSha256&&p.packetBReviewSha256===packetPolicy.reviewSha256&&p.approvedDetachedConditionalAssociation===true&&p.sourceMappingPersisted===false&&p.physicalGateOutApproved===false,"POLICY_SCOPE");
- const effective=clock(p.effectiveUtc),expiry=clock(p.validUntilUtc),researchEnd=clock(packetPolicy.contract.researchExpiryUtc);
+ need(exact(p,["schema","manifestSha256","rightsSha256","packetBReviewSha256","conditionalPolicySha256","reviewedCodeSha","preReviewerFingerprintSha256","postReviewerFingerprintSha256","effectiveUtc","validUntilUtc","associationRightsReviewSha256","projectionAccessNotAfterUtc","maximumProjectionSeconds","approvedDetachedConditionalAssociation","sourceMappingPersisted","physicalGateOutApproved"])&&p.schema==="v39.phase6.detached-conditional-association-policy.v1"&&[p.manifestSha256,p.rightsSha256,p.packetBReviewSha256,p.conditionalPolicySha256,p.preReviewerFingerprintSha256,p.postReviewerFingerprintSha256,p.associationRightsReviewSha256].every(sha)&&/^[a-f0-9]{40}$/.test(p.reviewedCodeSha)&&p.manifestSha256===packetPolicy?.review?.manifestSha256&&p.rightsSha256===packetPolicy.review.rightsSha256&&p.packetBReviewSha256===packetPolicy.reviewSha256&&p.approvedDetachedConditionalAssociation===true&&p.sourceMappingPersisted===false&&p.physicalGateOutApproved===false,"POLICY_SCOPE");
+ const effective=clock(p.effectiveUtc),expiry=clock(p.validUntilUtc),researchEnd=clock(packetPolicy.contract.researchExpiryUtc),projectionEnd=clock(p.projectionAccessNotAfterUtc);
+ need(Number.isInteger(p.maximumProjectionSeconds)&&p.maximumProjectionSeconds>=1&&p.maximumProjectionSeconds<=86400&&effective<projectionEnd&&projectionEnd<=expiry,"PROJECTION_RIGHTS_SCOPE");
  need(effective<expiry&&expiry<=researchEnd&&Array.isArray(forbiddenSignerFingerprints)&&forbiddenSignerFingerprints.length>=2&&forbiddenSignerFingerprints.every(sha)&&new Set([...forbiddenSignerFingerprints,p.preReviewerFingerprintSha256,p.postReviewerFingerprintSha256]).size===forbiddenSignerFingerprints.length+2,"POLICY_ACTORS");
  const preKey=key(preReviewerPublicKeyPem,p.preReviewerFingerprintSha256),postKey=key(postReviewerPublicKeyPem,p.postReviewerFingerprintSha256);
  const checkPre=(item,wire,now)=>{
   const {receipt:x,bytes,signature}=openWire(wire,preKey,PRE),m=item.member;
-  need(exact(x,preFields)&&x.schema==="v39.phase6.detached-conditional-pre-association.v1"&&x.policySha256===expectedPolicySha256&&reference(x.reference)&&researchDigest(x.reference)===researchDigest(item.reference)&&[x.memberSha256,x.preCommitReceiptSha256,x.preReceiptSha256,x.sourceFreezeReviewSha256,x.missingT24ReviewSha256].every(sha)&&x.memberSha256===researchDigest(m),"PRE_BINDING");
+  need(exact(x,preFields)&&x.schema==="v39.phase6.detached-conditional-pre-association.v1"&&x.policySha256===expectedPolicySha256&&reference(x.reference)&&researchDigest(x.reference)===researchDigest(item.reference)&&[x.memberSha256,x.preCommitReceiptSha256,x.preReceiptSha256,x.sourceFreezeReviewSha256,x.missingT24ReviewSha256].every(sha)&&x.memberSha256===detachedPreMemberDigest(m),"PRE_BINDING");
   const reviewed=clock(x.reviewedAtUtc),until=clock(x.validUntilUtc),preCommit=clock(x.preCommitReadbackAtUtc),sourceExpiry=clock(x.originalSourceExpiresAtUtc),cutoff=m.firstScheduledDepartureMs-21600000;
-  need(m.manifestSha256===p.manifestSha256&&m.horizon==="T-6h"&&m.packetId===x.reference.groupId&&m.firstScheduledDepartureMs===m.asOfScheduledDepartureMs&&Number.isSafeInteger(m.preAvailableMs)&&m.preAvailableMs>=effective&&m.preAvailableMs<=preCommit&&m.preVerifiedMs===preCommit&&preCommit<=reviewed&&reviewed<cutoff&&reviewed<sourceExpiry&&sourceExpiry<=m.preAvailableMs+82800000&&m.associationExpiryMs===until&&reviewed<=now&&now<until&&until<=Math.min(expiry,researchEnd,reviewed+86400000),"PRE_CLOCK_OR_RIGHTS");
+  need(m.manifestSha256===p.manifestSha256&&m.horizon==="T-6h"&&m.packetId===x.reference.groupId&&m.firstScheduledDepartureMs===m.asOfScheduledDepartureMs&&Number.isSafeInteger(m.preAvailableMs)&&m.preAvailableMs>=effective&&m.preAvailableMs<=preCommit&&m.preVerifiedMs===preCommit&&preCommit<=reviewed&&reviewed<cutoff&&reviewed<sourceExpiry&&sourceExpiry<=m.preAvailableMs+82800000&&m.associationExpiryMs===until&&reviewed<=now&&now<until&&until<=Math.min(expiry,researchEnd,projectionEnd,reviewed+p.maximumProjectionSeconds*1000),"PRE_CLOCK_OR_RIGHTS");
   return {receipt:x,bytes,signature,until};
+ };
+ const issuePre=({evidence,preSigningKey})=>{
+  const e=requireActualDetachedPreEvidence(evidence),now=clock(e.reviewedAtUtc),cutoff=e.firstScheduledDepartureMs-21600000,W=e.firstScheduledDepartureMs+7200000,sourceExpiry=clock(e.sourceExpiresAtUtc);
+  need(preSigningKey?.type==="private"&&preSigningKey.asymmetricKeyType==="ed25519"&&fp(createPublicKey(preSigningKey))===p.preReviewerFingerprintSha256,"PRE_ISSUER");
+  need(e.manifestSha256===p.manifestSha256&&e.rightsSha256===p.rightsSha256&&effective<=e.preAvailableMs&&e.preAvailableMs<=e.preVerifiedMs&&e.preVerifiedMs<=now&&now<Math.min(cutoff,sourceExpiry)&&reference(e.reference),"PRE_ACTUAL_SCOPE");
+  const until=Math.min(expiry,researchEnd,projectionEnd,now+p.maximumProjectionSeconds*1000);
+  if(until<=W)return Object.freeze({status:"DETACHED_PRE_PROJECTION_RIGHTS_DO_NOT_REACH_W",issued:0,providerCalls:0,databaseWrites:0});
+  const member=freeze({packetId:e.reference.groupId,horizon:"T-6h",identityReviewed:true,rightsReviewed:true,conditionalScopeReviewed:true,latestAsOfReviewed:true,manifestSha256:e.manifestSha256,originIcao:e.originIcao,destinationIcao:e.destinationIcao,flightNumber:e.flightNumber,providerRecordKey:null,preOpportunityId:e.preOpportunityId,preOriginalSha256:e.preOriginalSha256,firstScheduledDepartureMs:e.firstScheduledDepartureMs,asOfScheduledDepartureMs:e.firstScheduledDepartureMs,preAvailableMs:e.preAvailableMs,preVerifiedMs:e.preVerifiedMs,associationExpiryMs:until});
+  // preVerifiedMs is the durable VERIFIED_ON_TIME task ACK clock, an
+  // upper bound on its independently observed PRE readback, not a
+  // reconstructed earlier observation. Signing uses the actual later read.
+  const receipt={schema:"v39.phase6.detached-conditional-pre-association.v1",policySha256:expectedPolicySha256,reference:e.reference,memberSha256:detachedPreMemberDigest(member),preCommitReceiptSha256:e.preCommitReceiptSha256,preReceiptSha256:e.preReceiptSha256,sourceFreezeReviewSha256:e.sourceFreezeReviewSha256,missingT24ReviewSha256:e.missingT24ReviewSha256,preCommitReadbackAtUtc:new Date(e.preVerifiedMs).toISOString(),originalSourceExpiresAtUtc:e.sourceExpiresAtUtc,reviewedAtUtc:e.reviewedAtUtc,validUntilUtc:new Date(until).toISOString()};
+  const bytes=Buffer.from(JSON.stringify(receipt)),wire=Object.freeze({payloadBase64:bytes.toString("base64"),signatureBase64:sign(null,Buffer.concat([Buffer.from(PRE),bytes]),preSigningKey).toString("base64")});
+  checkPre({member,reference:e.reference},wire,now);
+  const out={status:"ACTUAL_DETACHED_PRE_ATTESTATION_ISSUED_NO_GO",issued:1,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false};
+  Object.defineProperties(out,{privateWire:{value:wire,enumerable:false},privateMember:{value:member,enumerable:false},privateReference:{value:freeze({reference:e.reference,runDayIndex:e.runDayIndex}),enumerable:false}});return Object.freeze(out);
  };
  const checkSettlement=(ref,wire,now)=>{
   const checked=openWire(wire,postKey,POST),x=checked.receipt,a=x.association;
@@ -83,5 +110,5 @@ export function createDetachedSettlementAuthority({packetPolicy,policyBytes,expe
   need(v.bundleSha256===x.bundleSha256,"SETTLEMENT_BUNDLE_DIGEST");
   return freeze({bundle:built.bundle,approvalSha256:c.approvalSha256,reviewedAtUtc:x.reviewedAtUtc,authorityExpiresAtUtc:x.validUntilUtc});
  };
- return Object.freeze({scope:p,policySha256:expectedPolicySha256,issue,verifySettlement:checkSettlement,assemble});
+ return Object.freeze({scope:p,policySha256:expectedPolicySha256,issuePre,verifyPre:checkPre,issue,verifySettlement:checkSettlement,assemble});
 }
