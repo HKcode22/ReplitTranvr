@@ -1,0 +1,72 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {productionActors,parseRestrictedDatabaseUrl,verifyRestrictedSession,inspectRestrictedContracts} from "../server/collection/roles.mjs";
+import {assembleProductionRuntime,runProductionCollector,summarizeRuntimeResult} from "../server/collection/runtime.mjs";
+import {createProductionDetachedPostLane} from "../server/collection/production.mjs";
+const hash=x=>createHash("sha256").update(x).digest("hex");
+const host="ep-reviewed-fixture.us-east-1.aws.neon.tech",pin=hash(host+"/neondb"),login=productionActors.SOURCE.login;
+test("C009: scoped TLS URLs refuse app login, endpoint drift, disabled TLS, role confusion and injection",()=>{
+ const raw="postgresql://"+login+":fixture-only@"+host+"/neondb?sslmode=require",base={actor:"SOURCE",raw,endpointSha256:pin};
+ const a=parseRestrictedDatabaseUrl(base);
+ assert.equal(a.config.ssl.rejectUnauthorized,true);assert.equal(a.config.ssl.servername,host);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,raw:raw.replace(login,"neondb_owner")}),/REFUSED/);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,endpointSha256:"0".repeat(64)}),/REFUSED/);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,raw:raw.replace("require","disable")}),/REFUSED/);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,raw:raw+"&options=-crole%3Dneondb_owner"}),/REFUSED/);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,raw:raw+"&sslmode=verify-full"}),/REFUSED/);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,actor:"POST_RESERVE"}),/REFUSED/);
+});
+function roleClient(change={}){
+ const group=productionActors.SOURCE.group;let effective=login;const calls=[];
+ const one=x=>({rowCount:1,rows:[x]});
+ const c={query:async(sql,args)=>{
+  calls.push(sql);
+  if(sql.startsWith("SELECT current_database"))return one({db:"neondb",actor:effective,login,ver:160016,replica:false,can_login:true,tls:true,superuser:false,create_role:false,create_db:false,bypass:false,replication:false,inherits:false,...change.identity});
+  if(sql.includes("FROM pg_catalog.pg_auth_members"))return one({target:group,set_option:true,inherit_option:false,admin_option:false,...change.membership});
+  if(sql.startsWith("SELECT rolname,rolcanlogin"))return one({rolname:group,rolcanlogin:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,rolinherit:false});
+  if(sql.includes("pg_has_role"))return {rows:[...new Set(Object.values(productionActors).map(x=>x.group))].map(rolname=>({rolname,can_set:rolname===group||rolname===change.other,inherits:false}))};
+  if(sql==="SET ROLE "+group){effective=group;return {}}
+  throw Error("unexpected SQL");
+ }};return {c,calls};
+}
+test("C009: actual restricted role switch requires exact membership, TLS and no reachable peer role",async()=>{
+ let x=roleClient();assert.equal((await verifyRestrictedSession(x.c,{actor:"SOURCE"})).tlsVerified,true);
+ assert.equal(x.calls.filter(s=>s.startsWith("SET ROLE")).length,1);
+ for(const change of [{identity:{tls:false}},{identity:{superuser:true}},{membership:{admin_option:true}},{membership:{inherit_option:true}},{other:productionActors.PRE.group}]){
+  x=roleClient(change);await assert.rejects(verifyRestrictedSession(x.c,{actor:"SOURCE"}));
+  assert.equal(x.calls.filter(s=>s.startsWith("SET ROLE")).length,0);
+ }
+});
+test("C009: contract proof checks exact function body, security and role ACL without mutation",async()=>{
+ const calls=[],signature="clean.fixture(text)",body="SELECT 1",relation="clean.fixture",owner="fixture_owner";
+ const pool={connect:async()=>({release:x=>assert.equal(x,true),query:async(sql)=>{
+  calls.push(sql);if(sql.includes("pg_proc"))return {rows:[{sig:signature,owner,body,definer:true,execute:true,public_execute:false}]};
+  if(sql.includes("pg_class"))return {rows:[{rel:relation,select:true,insert:false,update:false,delete:false,truncate:false}]};return {};
+ }})};
+ const cfg={pool,functions:[{signature,bodySha256:hash(body),securityDefiner:true,execute:true,owner}],tables:[{relation,select:true,insert:false,update:false,delete:false,truncate:false}]};
+ assert.equal((await inspectRestrictedContracts(cfg)).status,"RESTRICTED_CONTRACTS_MATCH");
+ assert.equal((await inspectRestrictedContracts({...cfg,functions:[{...cfg.functions[0],bodySha256:hash("other")}]})).status,"RESTRICTED_CONTRACTS_MISMATCH");
+ assert.ok(calls.every(s=>/^(BEGIN|SET LOCAL|SELECT|ROLLBACK)/.test(s)));
+});
+test("S040/C009: runtime assembly keeps independently configured primary retention despite broken paid/private config",async()=>{
+ const c=new AbortController(),p={connect:async()=>{throw Error("uncommissioned must not connect")}},q={connect:p.connect};
+ const retention={primary:{writer:p,reader:q,assertCommissioned:async()=>false,limit:32,maxBatches:2,intervalMs:100},private:{}};
+ const plan=assembleProductionRuntime({source:{},retention,signal:c.signal});
+ assert.deepEqual(Object.keys(plan.lanes),["PRIMARY_RETENTION"]);
+ assert.equal(plan.readiness.SOURCE,"CONFIGURATION_HELD");assert.equal(plan.readiness.PRIVATE_RETENTION,"CONFIGURATION_HELD");assert.equal(plan.readiness.POST_SETTLE,"NOT_CONNECTED");
+ assert.equal((await plan.lanes.PRIMARY_RETENTION.tick()).status,"EXPIRY_COMMISSIONING_REQUIRED");
+ const reports=[];
+ const run=await runProductionCollector({configuration:{source:{},retention},signal:c.signal,sessionDeadlineMs:1000,report:x=>{reports.push(x);c.abort()}});
+ assert.equal(run.status,"RUNTIME_SESSION_STOPPED");assert.equal(reports.length,1);assert.equal(run.releaseReady,false);
+});
+test("C009: report contains aggregate status only, not private bytes, identifiers or arbitrary error",()=>{
+ const x=summarizeRuntimeResult("POST_ACQUIRE",{status:"POST_ACQUISITION_TICK_COMPLETE",processed:3,captured:1,secret:"fixture",privateOriginal:{id:"secret"},outcomes:{PROVIDER_NO_CONTENT:2,"secret id":1}});
+ assert.deepEqual(x,{lane:"POST_ACQUIRE",status:"POST_ACQUISITION_TICK_COMPLETE",processed:3,captured:1,outcomes:{PROVIDER_NO_CONTENT:2}});
+});
+test("W069: POST automatic lane refuses missing custody callback and denied commissioning before connecting",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("must not connect")}}),signal=new AbortController().signal;
+ const config={sourcePool:pool(),reviewPool:pool(),reservePool:pool(),credential:"fixture",githubRunId:"123456",intervalMs:100,limit:2,parallelism:1,signal,readReviewedRoutes:async()=>{throw Error("must not read")},liveAdmission:async()=>false,assertCommissioned:async()=>false,recordOutcomeOnce:async()=>{},consumeVerifiedCapture:async()=>{}};
+ assert.throws(()=>createProductionDetachedPostLane({...config,readReviewedRoutes:undefined}),/DETACHED_LANE_SCOPE/);
+ assert.equal((await createProductionDetachedPostLane(config).tick()).status,"POST_COMMISSIONING_REQUIRED");
+});

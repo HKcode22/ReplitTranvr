@@ -1016,3 +1016,82 @@ export async function readProductionDetachedPostCapture({sourcePool,capture}){
  const z={status:"DETACHED_POST_ORIGINAL_READBACK_NO_GO",memberCount:read.memberCount,observedAtUtc:read.observedAtUtc,providerCalls:0,databaseWrites:0,originalPreRead:false,settlementVerified:false};
  Object.defineProperty(z,"privateOriginal",{value:Object.freeze({...read,requestSha256:c.p.physicalRequestSha256,reservationSha256:c.p.token,manifestSha256:c.p.manifestSha256}),enumerable:false});return Object.freeze(z);
 }
+
+
+// W069/S039: automatic detached acquisition uses fresh independently signed
+// route wires, the actual restricted clock and the same physical ledger.
+// The reader is the commissioned temporary-custody transport; it must not
+// reconstruct routes from expired PRE. Do not retain raw/geometry beyond
+// this wake or introduce a second paid queue.
+export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,reviewPool,reservePool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,consumeVerifiedCapture,signal,intervalMs,limit,parallelism,githubRunId,requestImpl}){
+ if([readReviewedRoutes,assertCommissioned,liveAdmission,recordOutcomeOnce,consumeVerifiedCapture].some(f=>typeof f!=="function")||new Set([sourcePool,reviewPool,reservePool]).size!==3||[sourcePool,reviewPool,reservePool].some(x=>typeof x?.connect!=="function")||typeof signal?.aborted!=="boolean"||!runId(githubRunId)||typeof credential!=="string"||!credential||!Number.isSafeInteger(intervalMs)||intervalMs<1||intervalMs>2147483647||!Number.isSafeInteger(limit)||limit<1||limit>96||!Number.isSafeInteger(parallelism)||parallelism<1||parallelism>limit)fail("DETACHED_LANE_SCOPE");
+ // No retained route or source content in local fence: only the original
+ // physical digest while its signed dispatch window can still be live.
+ const handled=new Map();let running=false;
+ return Object.freeze({intervalMs,tick:async()=>{
+  if(running)fail("DETACHED_LANE_OVERLAP");running=true;
+  const empty=status=>({status,selected:0,processed:0,captured:0,outcomes:{}});
+  try{
+   if(signal.aborted)return empty("COLLECTION_STOPPED");
+   if(await assertCommissioned()!==true||signal.aborted)return empty("POST_COMMISSIONING_REQUIRED");
+   const now=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,at)=>at);
+   for(const [id,end] of handled)if(end<=now)handled.delete(id);
+   let rows;
+   try{rows=await readReviewedRoutes({limit,observedAtUtc:new Date(now).toISOString(),excludeRequestSha256s:[...handled.keys()],signal})}catch{return empty("POST_SELECTION_UNAVAILABLE")}
+   if(!Array.isArray(rows)||rows.length>limit)return empty("POST_SELECTION_INVALID");
+   const eligible=new Map(),conflicts=new Set();
+   let rejected=0,expired=0,locallyHeld=0,pending=0,nextTarget=null;
+   for(const entry of rows){
+    let input,trust,z;
+    try{
+     input=structuredClone(entry.input);trust=structuredClone(entry.trust);
+     if(input.githubRunId!==githubRunId)fail("DETACHED_RUN_ID");
+     const end=utc(input.route.postDispatchHardLatestUtc),start=utc(input.route.postDispatchEarliestUtc);
+     if(end<=now){expired++;continue}
+     if(handled.has(input.route.requestSha256)){locallyHeld++;continue}
+     z=detachedBinding(input,trust,now);
+     if(now<start){pending++;nextTarget=nextTarget===null?start:Math.min(nextTarget,start);continue}
+    }catch{rejected++;continue}
+    const id=z.p.physicalRequestSha256;
+    if(conflicts.has(id)){rejected++;continue}
+    if(eligible.has(id)){
+     // Exact duplicate route/review harmless; competing signed context for
+     // same physical identity is never resolved by first-wins.
+     if(eligible.get(id).context!==z.p.contextSha256){eligible.delete(id);conflicts.add(id);rejected+=2;}else rejected++;
+     continue;
+    }
+    eligible.set(id,{id,input,trust,context:z.p.contextSha256,end:z.p.end});
+   }
+   const due=[...eligible.values()].sort((a,b)=>a.end-b.end||a.id.localeCompare(b.id));
+   let processed=0,captured=0,uncertain=false;const outcomes={};
+   for(let i=0;i<due.length&&!signal.aborted&&!uncertain;i+=parallelism){
+    const group=due.slice(i,i+parallelism);
+    const results=await Promise.all(group.map(async e=>{
+     if(signal.aborted)return null;
+     // Known explicit pre-reservation holds may be rechecked while timely.
+     // Every other attempted result fences this original on later wakes.
+     let out;try{out=await runProductionDetachedPostChild({input:e.input,trust:e.trust,sourcePool,reviewPool,reservePool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,signal,...(requestImpl?{requestImpl}:{})})}
+     catch{return {status:"POST_EXECUTION_UNKNOWN_NO_REPLAY"}}
+     if(out.originalVerified===true){
+      // Existing custody remains lawful even if optional settlement handoff
+      // fails. A capture is not a qualified outcome or settlement commit.
+      try{await consumeVerifiedCapture(out)}catch{return {...out,status:"POST_CAPTURE_VERIFIED_HANDOFF_UNAVAILABLE"}}
+     }
+     return out;
+    }));
+    for(let k=0;k<results.length;k++){
+     const out=results[k],e=group[k];if(!out)continue;
+     processed++;if(out.originalVerified===true)captured++;
+     const key=typeof out.status==="string"?out.status:"POST_EXECUTION_UNKNOWN_NO_REPLAY";
+     outcomes[key]=(outcomes[key]??0)+1;
+     if(!["HOLD_SCOPE_OR_STOP","HOLD_OVERDUE_RETENTION","HOLD_BUDGET"].includes(key))handled.set(e.id,e.end);
+     // A lost reservation/review write is lane-wide uncertain until durable
+     // restart reconciliation. Other member-local known terminal outcomes
+     // do not stop independent peers or force another provider call.
+     if(["RESERVATION_UNKNOWN_NO_REPLAY","POST_REVIEW_COMMIT_UNKNOWN_NO_REPLAY","POST_EXECUTION_UNKNOWN_NO_REPLAY"].includes(key))uncertain=true;
+    }
+   }
+   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,captured,rejected,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
+  }finally{running=false}
+ }});
+}
