@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as policyFixture} from "./packet-fixture.mjs";
-import {createProductionPreQueue,createProductionPreTick} from "../server/collection/pre-queue.mjs";
+import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:c.signal});
@@ -50,4 +50,15 @@ test("F026/F048 W065 S029: existing independent Ed25519 field proof binds real v
  assert.throws(()=>verify({permit:{...permit,horizon:"T-90m"},policy,wire:wire(proof)}),/PERMIT/);
  assert.throws(()=>verify({permit,policy,wire:{...wire(proof),signatureBase64:Buffer.alloc(64).toString("base64")}}),/SIGNATURE/);
  assert.throws(()=>verify({permit,policy,wire:wire({...proof,fields:[...proof.fields,...proof.fields]})}),/PERMIT/);
+});
+
+
+test("F026/W065: T24 witness review is exact and cannot substitute a later or conditional identity",()=>{
+ const H=x=>x.repeat(64),p={horizon:"T-24h",flightInstanceId:"leg:p5v1:fixture",expectedRestrictedPreWriterRole:"phase5_fids_pre_writer_prod_20261107",expectedSourcePopulationQueryId:"12345678-1234-4234-9234-123456789012",expectedSourceResponseSha256:H("a"),queryDigestSha256:H("b"),reviewedFrameSha256:H("c"),reviewedConfigSha256:H("d"),selectedTNativeUtc:"2026-12-17T00:00:00.000Z",selectedTConfig:{verifiedProviderNativeSchedule:true,milestone:"departure.scheduledTime.utc",version:"v1",artifactHash:H("e")}};
+ const w={expectedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",flightInstanceId:p.flightInstanceId,sourcePopulationQueryId:p.expectedSourcePopulationQueryId,expectedSourceResponseSha256:p.expectedSourceResponseSha256,expectedSourceQueryDigestSha256:p.queryDigestSha256,expectedFrameSha256:p.reviewedFrameSha256,expectedConfigSha256:p.reviewedConfigSha256,selectedTNativeUtc:p.selectedTNativeUtc,expectedT24CutoffUtc:"2026-12-16T00:00:00.000Z",expectedSelectedTVersion:p.selectedTConfig.milestone+":"+p.selectedTConfig.version+":"+p.selectedTConfig.artifactHash};
+ assert.equal(verifyT24WitnessReview(p,w),true);
+ assert.throws(()=>verifyT24WitnessReview(p,{...w,expectedT24CutoffUtc:"2026-12-16T00:00:01.000Z"}),/T24_WITNESS_SCOPE/);
+ assert.throws(()=>verifyT24WitnessReview(p,{...w,expectedWitnessOnlyRole:p.expectedRestrictedPreWriterRole}),/T24_WITNESS_SCOPE/);
+ assert.throws(()=>verifyT24WitnessReview(p,{...w,reviewedConditionalProtocolSha256:H("f")}),/T24_WITNESS_PROTOCOL/);
+ assert.throws(()=>verifyT24WitnessReview({...p,horizon:"T-6h"},w),/T24_WITNESS_SCOPE/);
 });

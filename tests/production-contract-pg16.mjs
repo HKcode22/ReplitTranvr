@@ -279,6 +279,8 @@ try{
  const entries=candidates.map(c=>{
   const conditional=c.flight.startsWith("leg:g5a:");
   const packet={schema:conditional?"v39.phase5.github-conditional-t24-pre-witness-reviewed.v1":"v39.phase5.github-native-t24-pre-witness-reviewed.v1",reviewedCodeSha:trust.approvedCodeSha,...(conditional?{reviewedConditionalProtocolSha256:H("0")}:{ }),witnessReview:{syntheticFixtureOnly:true},prePermit:{manifestSha256:manifest,queryDigestSha256:query,flightInstanceId:c.flight,horizon:"T-24h",selectedTNativeUtc:c.t.toISOString(),expectedSourcePopulationQueryId:proof.originalId,expectedSourceResponseSha256:proof.responseHash,expectedReviewedSourceRightsSha256:rights,maxPopulationStalenessSeconds:86400,runDayIndex:1,independentlyReviewedNativeTEvidenceSha256:H("a"),identityEvidenceTier:conditional?"CONDITIONAL_QUERY_FILTERED_SERVICE":"PROVIDER_NATIVE_OPERATING_LEG",slot:"HUB",airportIcao:"WSSS",expectedGithubSourceRunId:run,expectedReviewedReleaseSha256:release,expectedProviderContractSha256:provider,expectedEarlyDrawSha256:draw,reviewedFrameSha256:frame,reviewedConfigSha256:cfg,independentlyReviewedOperatingLegEvidenceSha256:H("f"),independentlyReviewedRunAndRetentionEvidenceSha256:H("e"),frozenBuilderSha256:H("d"),builderFrozenAtUtc:iso(now-60000),selectedTConfig:{milestone:"departure.scheduledTime.utc",version:"fixture",artifactHash:H("c"),semanticsEvidenceSha256:H("a"),verifiedProviderNativeSchedule:true},expectedRestrictedPreWriterRole:"phase5_fids_pre_writer_prod_20261107",...(conditional?{reviewedProtocolAmendmentSha256:H("0"),reviewedStableServiceKeySha256:c.flight.slice("leg:g5a:".length),expectedOperatorFlightNumber:"SQ789",expectedDestinationIcao:"OMAA",externalConditionalScheduleSourceAndUseReviewed:true,requireProspectiveConditionalSourceMarker:true}:{externalNativeTPhysicalLegAndSourceUseReviewed:true})}};
+  const p=packet.prePermit;
+  packet.witnessReview={expectedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",flightInstanceId:p.flightInstanceId,sourcePopulationQueryId:p.expectedSourcePopulationQueryId,expectedSourceResponseSha256:p.expectedSourceResponseSha256,expectedSourceQueryDigestSha256:p.queryDigestSha256,expectedFrameSha256:p.reviewedFrameSha256,expectedConfigSha256:p.reviewedConfigSha256,selectedTNativeUtc:p.selectedTNativeUtc,expectedT24CutoffUtc:iso(c.t.getTime()-86400000),expectedSelectedTVersion:p.selectedTConfig.milestone+":"+p.selectedTConfig.version+":"+p.selectedTConfig.artifactHash,...(conditional?{reviewedConditionalProtocolSha256:p.reviewedProtocolAmendmentSha256}:{})};
   // Synthetic independent signature over the existing historical wire.
   // Only actual selected source reference fields need separate proof.
   const fields=[["origin_icao","WSSS"],["destination_icao",conditional?"KJFK":"OMAA"]].map(([field,value])=>({field,selectedFeatureSha256:selectedPreFeatureDigest({featureName:field,value,source:"AERODATABOX_FIDS",sourceVersion:proof.responseHash,informationAvailableAt:new Date(proof.availableAtUtc)}),independentEvidenceSha256:hash("synthetic separate evidence "+field)}));
@@ -332,11 +334,15 @@ try{
   return {connect:async()=>{const c=await pool.connect();try{await c.query("SET ROLE "+role);return c;}catch(e){c.release(true);throw e;}}};
  }
  const prePool=scopedPool(preRole,preLogin),fragmentReader=scopedPool(p7Role,p7Login);
+ const witnessRole="phase5_fids_t24_witness_prod_20261107",witnessLogin="phase5_p30_witness_login_20261107",witnessPool=await makeRole(witnessRole,witnessLogin);
+ // Exact restricted witness grants only in this disposable test database.
+ await q("GRANT SELECT ON clean.flight_snapshots,clean.phase5_fids_original_binding_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_allowed_query_v39,clean.fids_query_response,clean.flight_population TO "+witnessRole);
+ await q("GRANT SELECT,INSERT ON clean.phase5_t24_postcommit_witness_v39 TO "+witnessRole);
  const sourceReadTrust={manifestSha256:manifest,rightsSha256:rights,providerContractSha256:provider,conditionalProtocolSha256:H("0"),limits:signedInput.scope.limits};
  // New process-equivalent PRE reader: only reviewed trust, current
  // authenticated permit and existing PostgreSQL original; no SOURCE
  // worker binding, signed-day reader, credential or provider callback.
- const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,sourceReadTrust});
+ const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned:async()=>true});
  // Real independent SOURCE readback before any queue claim. The reviewer
  // is not supplied a fake lease or writer credential; derive expiry from
  // the actual committed original in the restricted read transaction.
@@ -441,7 +447,10 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE task_id=$1::bigint AND state='CLAIMED'",[conditionalClaim.taskId]),1);
  const [outcome,concurrent]=await Promise.all([queue.preserve(nativeClaim),queue.preserve(nativeClaim)]);
  assert.equal(concurrent.status,"PRE_CLAIM_ALREADY_PROCESSING");
- assert.equal(outcome.status,"PRE_FRAGMENT_VERIFIED");assert.equal(outcome.scientificPreVerified,true);
+ assert.equal(outcome.status,"PRE_FRAGMENT_VERIFIED");assert.equal(outcome.scientificPreVerified,true);assert.equal(outcome.t24WitnessVerified,true);assert.equal(outcome.queueAcknowledged,true);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_t24_postcommit_witness_v39 WHERE snapshot_id=$1::bigint",[outcome.privateReceipt.snapshotId]),1);
+ assert.equal(outcome.privateWitness.snapshotId,outcome.privateReceipt.snapshotId);
+ console.log("UV022_AUTHENTIC_V0081_NATIVE_T24_SEPARATE_WITNESS_AND_READBACK_PASS");
  assert.equal((await queue.preserve(nativeClaim)).status,"HOLD_NO_REPLAY");
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'"),1);
  console.log("UV022_AUTHENTIC_V0092_V0088_RESTRICTED_PRE_QUEUE_WRITER_READBACK_ACK_PASS");
