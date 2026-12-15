@@ -156,3 +156,48 @@ export function buildWitnessedConditionalBundle(policy,fragments,{policySha256,a
  // receipt and durable independent storage readback.
  return freeze({bundle,bytes,bundleSha256:researchDigest(bundle),rowCount:settled.length,researchExpiryUtc:policy.contract.researchExpiryUtc,durableCommitVerified:false});
 }
+
+
+// Connect the canonical builder to the installed Phase7 same-transaction
+// admission. The existing authenticated Stage14 caller owns the source,
+// selected field proof, V0088 task fence and snapshot insertion. This
+// primitive grants no authority, creates no approval, and does not COMMIT.
+const one=q=>{need(q?.rowCount===1&&q.rows?.length===1,"EXACT_DB_ROW");return q.rows[0];};
+const dbClock=x=>{need(x instanceof Date&&Number.isFinite(x.getTime()),"DATABASE_CLOCK");return x.getTime();};
+const dbIso=x=>new Date(dbClock(x)).toISOString();
+const snapshotId=x=>typeof x==="string"&&/^[1-9][0-9]{0,17}$/.test(x);
+export async function persistCanonicalPreInTransaction(c,{policy,scope,features,separatelyVerifiedFields=[],preparedFragment,insertSnapshot}){
+ need(policies.has(policy)&&typeof insertSnapshot==="function"&&obj(scope)&&sha(scope.queryDigestSha256)&&sha(scope.sourceResponseSha256)&&uuid(scope.populationQueryId)&&typeof scope.flightInstanceId==="string"&&/^[A-Za-z0-9_.:|-]{5,200}$/.test(scope.flightInstanceId)&&sha(scope.frameSha256)&&sha(scope.configSha256)&&typeof scope.selectedTVersion==="string"&&scope.selectedTVersion.length>0,"BOUND_SCOPE");
+ const before=one(await c.query("SELECT clock_timestamp() AS at,transaction_timestamp() AS tx,current_setting('transaction_isolation') AS isolation,current_setting('transaction_read_only') AS ro"));
+ const at=dbClock(before.at),cutoff=clock(scope.cutoffUtc),expiry=clock(scope.sourceExpiresAtUtc),issued=clock(scope.issuedAtUtc);
+ need(before.isolation==="serializable"&&before.ro==="off"&&issued>=dbClock(before.tx)&&issued<=at&&at+2000<Math.min(cutoff,expiry),"SAME_LIVE_TRANSACTION");
+ if(preparedFragment!==undefined)need(exact(preparedFragment,["packetId","rowId","packetSha256"])&&uuid(preparedFragment.packetId)&&uuid(preparedFragment.rowId)&&preparedFragment.packetId!==preparedFragment.rowId&&sha(preparedFragment.packetSha256),"PREPARED_FRAGMENT");
+ const draft=buildCanonicalPreFragment(policy,{...scope,transformedAtUtc:new Date(at).toISOString()},features,{separatelyVerifiedFields,...(preparedFragment?{packetId:preparedFragment.packetId,rowId:preparedFragment.rowId}:{})});
+ // Preserve the adopted full-parity storage requirement. Optional missing
+ // values under resolved dispositions are not a veto. Unresolved rights
+ // or actual observed-value loss are not silently relabeled as success.
+ need(draft.fullParityCandidate,"UNRESOLVED_PARITY_OR_RIGHTS");
+ if(preparedFragment)need(draft.packetSha256===preparedFragment.packetSha256,"PREPARED_FRAGMENT_DRIFT");
+ const id=await insertSnapshot(c);
+ need(snapshotId(id),"SNAPSHOT_INSERT");
+ const s=one(await c.query("SELECT id::text AS id,flight_instance_id,horizon,prediction_state,population_query_id,fids_response_hash,selected_t_milestone_utc,selected_t_version,prediction_cutoff_utc,frame_hash,config_hash,population_member_id IS NOT NULL AS has_member FROM clean.flight_snapshots WHERE id=$1::bigint",[id]));
+ need(s.id===id&&s.flight_instance_id===scope.flightInstanceId&&s.horizon===scope.horizon&&s.prediction_state==="PRE_DEPARTURE"&&s.population_query_id===scope.populationQueryId&&s.fids_response_hash===scope.sourceResponseSha256&&dbIso(s.selected_t_milestone_utc)===scope.selectedNativeTUtc&&s.selected_t_version===scope.selectedTVersion&&dbIso(s.prediction_cutoff_utc)===scope.cutoffUtc&&s.frame_hash===scope.frameSha256&&s.config_hash===scope.configSha256&&s.has_member===true,"SNAPSHOT_BINDING");
+ const row=draft.packet.rows[0],r=policy.review;
+ const z=one(await c.query("SELECT group_id::text AS group_id,expires_at_utc FROM phase7_private.persist_bound_pre_fragment_v39($1,$2,$3::bigint,$4::uuid,$5::uuid,$6,$7,$8,$9,$10,$11,$12::timestamptz,$13::timestamptz,$14,$15::timestamptz)",[r.manifestSha256,scope.queryDigestSha256,id,randomUUID(),row.releaseRowId,r.contractSha256,r.profileSha256,r.rightsSha256,policy.reviewSha256,Buffer.from(draft.bytes),draft.packetSha256,scope.issuedAtUtc,scope.sourceExpiresAtUtc,r.mappingHours,r.researchExpiryUtc]));
+ const end=dbClock(z.expires_at_utc);
+ need(uuid(z.group_id)&&end>at&&end<=Math.min(expiry,issued+r.mappingHours*3600000,clock(r.researchExpiryUtc)),"LINK_EXPIRY");
+ return freeze({snapshotId:id,rowId:row.releaseRowId,groupId:z.group_id,packetSha256:draft.packetSha256,bytes:draft.bytes,researchExpiryUtc:r.researchExpiryUtc,temporaryLinkExpiresAtUtc:new Date(end).toISOString(),cutoffUtc:scope.cutoffUtc,sourceExpiresAtUtc:scope.sourceExpiresAtUtc,commitVerified:false});
+}
+
+// Exact, separate read-only committed-fragment readback. The caller uses
+// the existing commissioned Phase7 reader; its actor/ACL commissioning
+// remains outside this byte comparison. A late read is not on-time proof.
+export async function readCanonicalCommittedPre(c,receipt){
+ need(receipt&&uuid(receipt.rowId)&&uuid(receipt.groupId)&&sha(receipt.packetSha256)&&typeof receipt.bytes==="string"&&createHash("sha256").update(receipt.bytes).digest("hex")===receipt.packetSha256,"READBACK_RECEIPT");
+ const state=one(await c.query("SELECT current_setting('transaction_read_only') AS ro"));
+ need(state.ro==="on","READBACK_READ_ONLY");
+ const r=one(await c.query("SELECT group_id::text AS group_id,packet_sha256,packet_bytes,research_expiry_utc,clock_timestamp() AS at FROM phase7_private.pre_fragment_v39 WHERE row_id=$1::uuid AND research_expiry_utc>clock_timestamp()",[receipt.rowId]));
+ need(r.group_id===receipt.groupId&&r.packet_sha256===receipt.packetSha256&&Buffer.isBuffer(r.packet_bytes)&&r.packet_bytes.equals(Buffer.from(receipt.bytes))&&dbIso(r.research_expiry_utc)===receipt.researchExpiryUtc,"COMMITTED_FRAGMENT_MISMATCH");
+ const observed=dbClock(r.at);
+ return Object.freeze({status:"COMMITTED_FRAGMENT_READBACK",fragmentVerified:true,onTimeReadback:observed<clock(receipt.cutoffUtc)&&observed<clock(receipt.sourceExpiresAtUtc),observedAtUtc:new Date(observed).toISOString(),scientificLabelQualified:false});
+}
