@@ -137,3 +137,50 @@ test("F026 W064/W065 S019: exact signed later registry reads one batch, excludes
  const absent=await readProductionSignedLaterPreRoster({...config,pool:fixture({...s,packets:s.packets.slice(0,2)}).pool});assert.equal(absent.selected,0);assert.equal(absent.rejected,2);
  await assert.rejects(readProductionSignedLaterPreRoster({...config,shardIndex:3}),/LATER_ROUTE/);
 });
+
+function calendarFixture(){
+ const dayPlans=Array.from({length:31},(_,i)=>{
+  const day=i+1,at=day===18?T:T+day*86400000;
+  return Buffer.from(JSON.stringify({schema:"v39.phase6.reviewed-future-day-source-plan.v1",runDayIndex:day,templates:Array.from({length:12},()=>({runDayIndex:day,horizon:"T-6h",scheduledRequestUtc:iso(at-60000),earliestPlannedCutoffUtc:iso(at+60000),serviceWindowEndUtc:iso(at+21600000+180000)}))}));
+ });
+ const policyBytes=Buffer.from(JSON.stringify({schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:trust.reviewedCodeSha,manifestSha256:trust.manifestSha256,calendarSha256:trust.calendarSha256,releaseSha256:trust.releaseSha256,rightsSha256:trust.rightsSha256,validFromUtc:iso(T-86400000),validUntilUtc:iso(T+30000),dayPlanSha256s:dayPlans.map((b,i)=>({runDayIndex:i+1,sha256:hash(b)}))}));
+ return {policyBytes,policySha256:hash(policyBytes),dayPlans};
+}
+test("F026/F033 W064/W065 S019/S024: automatic current calendar and signed shard selection use DB clock and bounded authority",async()=>{
+ const s=laterFixture(),calendar=calendarFixture(),f=fixture(s),config={pool:f.pool,trust,scope:s.scope,calendar,selectionPurpose:"ENROLLMENT"},opts={limit:96,signal:new AbortController().signal};
+ const input=createStoredProductionLaterPreInput(config),entries=await input.readReviewedEntries(opts);
+ assert.equal(entries.length,2);assert.equal(f.calls.filter(x=>x.startsWith("BEGIN")).length,2);
+ assert.deepEqual(await input.authenticatePacket({...entries[0],scope:s.scope}),{authenticated:true,validUntilMs:T+30000});
+ assert.throws(()=>createStoredProductionLaterPreInput({...config,runDayIndex:18}),/CALENDAR_INPUT_SCOPE/);
+ const drift=calendarFixture();drift.dayPlans[17]=Buffer.from("wrong");assert.throws(()=>createStoredProductionLaterPreInput({...config,calendar:drift}),/CALENDAR_DAY_PIN/);
+ // PRE execution respects its actual signed route notBefore. Same
+ // calendar can enroll before that execution route becomes due.
+ assert.equal((await createStoredProductionLaterPreInput({...config,selectionPurpose:"PRE_EXECUTION"}).readReviewedEntries(opts)).length,0);
+});
+test("F026/F048 S019: automatic selection isolates absent registries, rotates eligible shards and holds conflicting member pins",async()=>{
+ const s=laterFixture(),index=JSON.parse(s.head.payload_bytes),r2=index.entries[1];
+ r2.notBeforeUtc=iso(T-100);
+ const base=s.packets.find(x=>x.kind==="LATER_PRE_DAY_REGISTRY"),reg=JSON.parse(base.payload_bytes);
+ const p0=s.packetsOnly[0],p1=JSON.parse(p0.payload_bytes);
+ const secondPermit={...p1.prePermit,flightInstanceId:"leg:p5v1:"+H("9")};
+ const secondBytes=Buffer.from(JSON.stringify({...p1,prePermit:secondPermit})),secondPath="data-collection/phase5/frozen/later_member_nine.json";
+ const nextMember={...reg.entries[0],filePath:secondPath,expectedFlightInstanceId:secondPermit.flightInstanceId,expectedPacketSha256:hash(secondBytes)};
+ const r3path="data-collection/phase5/frozen/later_fixture_shard3.json";
+ const nextReg={...reg,shardIndex:3,entries:[nextMember]},nextRaw=Buffer.from(JSON.stringify(nextReg));
+ const r3={...r2,shardIndex:3,filePath:r3path,fileSha256:hash(nextRaw)};
+ const missing={...r2,shardIndex:4,filePath:"data-collection/phase5/frozen/later_missing_shard.json",fileSha256:H("0")};
+ const reg3={...base,shard_index:3,logical_path:r3path,payload_bytes:nextRaw,content_sha256:r3.fileSha256};
+ const packet3={...p0,shard_index:3,logical_path:secondPath,payload_bytes:secondBytes,content_sha256:hash(secondBytes)};
+ const make=()=>fixture({head:row(1,null,[index.entries[0],r2,r3,missing]),packets:[...s.packets,reg3,packet3]}).pool;
+ const conf={trust,runDayIndex:18,scope:s.scope,selectionPurpose:"PRE_EXECUTION"};
+ const a=await readProductionSignedLaterPreRoster({...conf,pool:make()});
+ assert.equal(a.shardIndex,2);assert.equal(a.selected,2);assert.equal(a.heldShards,1);assert.equal(a.deferredShards,1);
+ const b=await readProductionSignedLaterPreRoster({...conf,pool:make(),afterShardIndex:2});
+ assert.equal(b.shardIndex,3);assert.equal(b.selected,1);
+ // An authenticated different packet pin for the same immutable
+ // flight/horizon is held on BOTH shards, without blocking the peer.
+ const conflicting={...nextMember,expectedFlightInstanceId:reg.entries[0].expectedFlightInstanceId};
+ reg3.payload_bytes=Buffer.from(JSON.stringify({...nextReg,entries:[conflicting]}));reg3.content_sha256=hash(reg3.payload_bytes);r3.fileSha256=reg3.content_sha256;
+ const c=await readProductionSignedLaterPreRoster({...conf,pool:make()});
+ assert.equal(c.conflictingMembers,1);assert.equal(c.selected,1);assert.equal(c.shardIndex,2);assert.equal(c.privateEntries[0].packetSha256,reg.entries[1].expectedPacketSha256);
+});

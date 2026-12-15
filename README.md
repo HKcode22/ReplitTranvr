@@ -119,3 +119,6 @@ SOURCE now retains the exact observed non-200 HTTP status separately from the ou
 
 
 `createStoredProductionLaterPreInput` provides the existing enrollment/PRE ticks with a fresh exact current signed LATER_PRE shard from restricted private storage (one complete bounded registry, linked SOURCE registry and batched member bytes). It is a consumer of genuine independently published review, not a review producer. Its authenticated expiry is carried to the actual enrollment SQL and PRE write/commit fences; no new paid authority or signer. Protected day/shard selection, actual production of independent review and T24 handoff remain open. CI pending.
+
+
+The scheduled later-PRE input now accepts the original independently pinned delegated daily policy and 31 day-plan bytes instead of a manual day/shard. It compiles calendar geometry once, uses a restricted fresh DB clock, authenticates the selected current day and chooses one complete eligible shard per wake. Active later registry metadata is inspected to identify conflicting member pins and isolate unavailable shards; only selected member bytes are hydrated. Existing SQL execution window and signed review/retention/policy expiry remain binding. No new scheduler or signing service. Actual protected startup and independent review production remain open; CI pending.
