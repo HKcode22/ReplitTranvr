@@ -29,6 +29,7 @@ test("F026/F048 S019: conflicting authenticated PRE packets never select either 
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope,authenticatePacket:async()=>true,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal});
  const r=await queue.claim([packet(1),packet(2),packet(1)],{owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});
  assert.equal(r.status,"NO_DUE_WORK");assert.equal(r.conflictingMembers,1);assert.equal(r.rejected,3);assert.equal(opened,0);
+ const noTrust=await queue.claim([packet(1)],{owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});assert.equal(noTrust.status,"PRE_REVIEW_UNAVAILABLE");assert.equal(noTrust.claimed,0);assert.equal(opened,0);
 });
 
 test("F026/F048 W065 S029: existing independent Ed25519 field proof binds real values and preserves optional missingness",()=>{

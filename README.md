@@ -101,3 +101,6 @@ The authentic PG16 contract regression now installs the pinned historical privat
 
 
 The PRE queue now verifies the original independently signed Phase7 field-proof wire using a pinned public key and policy digest, then rebinds actual selected feature values at the database issue clock. Caller-supplied proof names are no longer accepted by the restricted writer composition. Missing proof trust fails closed before write-start. No added signing format or service; automatic real proof production remains open. CI pending.
+
+
+The PRE worker compiles its one protected Packet B policy and reviewer key once, verifies each exact signed proof before claiming its lease, and selects current proof windows using a fresh database clock. The per-member material callback no longer selects a policy or supplies proof names. Missing trust does not lease a task. CI pending.

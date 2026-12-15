@@ -6,7 +6,7 @@
 import {createHash} from "node:crypto";
 import {readProductionEnrollmentPacket} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
-import {writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre} from "./packet.mjs";
+import {loadPacketBPolicy,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre} from "./packet.mjs";
 const PRE="phase5_fids_pre_writer_prod_20261107",LOGIN="phase5_p30_pre_login_20261107",P7="phase7_pre_reader_prod20261120",QOWNER="phase5_cd_queue_function_owner_v39";
 const CLAIM="clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)",START="clean.phase5_cd_mark_write_started_v39(bigint,text,bigint)",ACK="clean.phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text)",GENERIC="clean.phase5_cd_claim_due_v39(text,integer,integer)";
 const horizons=["T-24h","T-6h","T-90m"],sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x),id=x=>typeof x==="string"&&/^[1-9][0-9]{0,18}$/.test(x);
@@ -46,6 +46,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
  need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&typeof fragmentReaderLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(fragmentReaderLogin)&&fragmentReaderLogin!==P7&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","CONFIG");
  const trust=structuredClone(scope),issued=new WeakMap();
  const authenticateProof=fieldProofTrust===undefined?null:createPreFieldProofVerifier(structuredClone(fieldProofTrust));
+ const policy=authenticateProof?loadPacketBPolicy(fieldProofTrust.policy,fieldProofTrust.policySha256):null;
  const current=async()=>!signal.aborted&&await assertCommissioned()===true;
  const tx=(ro,work)=>checkedTransaction(pool,PRE,LOGIN,ro,work);
  return Object.freeze({
@@ -63,16 +64,24 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    }
    const result=(status,claims=[])=>{const o={status,selected:entries.length,rejected,conflictingMembers:conflicts.size,claimed:claims.length,providerCalls:0,scientificPreVerified:false};Object.defineProperty(o,"privateClaims",{value:Object.freeze(claims),enumerable:false});return Object.freeze(o)};
    if(!valid.size)return result("NO_DUE_WORK");
+   if(!authenticateProof||!policy)return result("PRE_REVIEW_UNAVAILABLE");
+   // Validate only eligible member-local reviews; do not consume a lease
+   // for an unsigned or mismatched field proof. Compile static policy once.
+   for(const [pin,x] of valid){try{x.proof=authenticateProof({permit:x.packet.prePermit,wire:x.packet.phase7FieldProof,policy});delete x.packet;}catch{valid.delete(pin);rejected++;}}
+   if(!valid.size)return result("NO_DUE_WORK");
    if(!await current()||await liveAdmission(null)!==true)return result("HOLD_REVIEW_SCOPE");
    let claims;
-   try{claims=await tx(false,async(c,now)=>{
+   try{claims=await tx(false,async(c)=>{
     await verifyQueue(c);
-    const r=await c.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,$4,$5)",[[...valid.keys()],allowedHorizons,owner,limit,leaseSeconds]);
+    const now=ms(one(await c.query("SELECT clock_timestamp() AS now")).now);
+    const eligible=[...valid.values()].filter(x=>now>=x.proof.validFromMs&&now+2000<Math.min(x.proof.validUntilMs,x.cutoff)&&x.cutoff-180000<=now).map(x=>x.packetSha256);
+    if(!eligible.length)return [];
+    const r=await c.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,$4,$5)",[eligible,allowedHorizons,owner,limit,leaseSeconds]);
     need(Array.isArray(r.rows)&&r.rowCount===r.rows.length&&r.rows.length<=limit,"CLAIM_COUNT");
-    const mapped=r.rows.map(row=>{const expected=valid.get(row.packet_sha256);need(expected,"FOREIGN_CLAIM");return claimFromRow(row,expected,owner,now,leaseSeconds)});
+    const mapped=r.rows.map(row=>{const expected=valid.get(row.packet_sha256);need(expected&&eligible.includes(row.packet_sha256),"FOREIGN_CLAIM");return claimFromRow(row,expected,owner,now,leaseSeconds)});
     need(new Set(mapped.map(x=>x.taskId)).size===mapped.length,"DUPLICATE_CLAIM");return mapped;
    })}catch{return result("PRE_CLAIM_UNKNOWN_NO_REPLAY")}
-   for(const c of claims)issued.set(c,{started:false,finished:false,packet:valid.get(c.packetSha256).packet});
+   for(const c of claims)issued.set(c,{started:false,finished:false,proof:valid.get(c.packetSha256).proof});
    return result(claims.length?"PRE_CLAIMS_COMMITTED":"NO_DUE_WORK",claims);
   },
   // A scientific resolver is intentionally distinct from the queue actor.
@@ -82,8 +91,10 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    const state=issued.get(claim);need(state&&typeof prepare==="function","UNKNOWN_CLAIM");
    if(state.started||state.finished)return hold("HOLD_NO_REPLAY");
    if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
-   let prepared,proof;
-   try{prepared=await prepare(claim);if(!prepared||typeof prepared.buildAt!=="function"||!prepared.policy||!authenticateProof)return hold("NO_REVIEW");proof=authenticateProof({permit:state.packet.prePermit,wire:state.packet.phase7FieldProof,policy:prepared.policy});if(proof.validUntilMs>utc(claim.sourceExpiresAtUtc))return hold("HOLD_REVIEW_SCOPE")}catch{return hold("PRE_REVIEW_UNAVAILABLE")}
+   const proof=state.proof;
+   if(proof.validUntilMs>utc(claim.sourceExpiresAtUtc))return hold("HOLD_REVIEW_SCOPE");
+   let prepared;
+   try{prepared=await prepare(claim);if(!prepared||typeof prepared.buildAt!=="function")return hold("NO_REVIEW")}catch{return hold("PRE_REVIEW_UNAVAILABLE")}
    if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
    // Once the start call may have run, never call it or the writer again
    // for this claim. The real queue watchdog owns durable recovery.
@@ -102,7 +113,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     const material=await prepared.buildAt(issuedAtUtc,claim);
     matchMaterial(claim,material.scope);need(material.scope.issuedAtUtc===issuedAtUtc,"ISSUE_CLOCK");
     const verifiedFields=proof.bindFeatures(material.features,issuedAtUtc,claim.sourceExpiresAtUtc);
-    const receipt=await writeClaimedCanonicalPreInTransaction(c,{scope:material.scope,features:material.features,...verifiedFields,policy:prepared.policy,claim});
+    const receipt=await writeClaimedCanonicalPreInTransaction(c,{scope:material.scope,features:material.features,...verifiedFields,policy,claim});
     need(utc(receipt.beforeCommitAtUtc)+2000<proof.validUntilMs,"PROOF_COMMIT_WINDOW");return receipt;
    })}catch{return hold("PRE_COMMIT_UNKNOWN_NO_REPLAY")}
    // Real fragment readback first, then a separately checked-out snapshot

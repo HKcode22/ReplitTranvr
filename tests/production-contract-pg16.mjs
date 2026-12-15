@@ -229,7 +229,7 @@ try{
  reviewed.review={...reviewed.review,manifestSha256:manifest,rightsSha256:rights,dispositionsSha256:researchDigest(reviewed.dispositions)};
  const reviewSha256=researchDigest(reviewed.review),policy=loadPacketBPolicy(reviewed,reviewSha256);
  const fieldKeys=generateKeyPairSync("ed25519");
- const fieldProofTrust={policySha256:reviewSha256,reviewerPublicKeyPem:pem(fieldKeys),reviewerFingerprintSha256:fingerprint(fieldKeys)};
+ const fieldProofTrust={policy:reviewed,policySha256:reviewSha256,reviewerPublicKeyPem:pem(fieldKeys),reviewerFingerprintSha256:fingerprint(fieldKeys)};
  const entries=candidates.map(c=>{
   const conditional=c.flight.startsWith("leg:g5a:");
   const packet={schema:conditional?"v39.phase5.github-conditional-t24-pre-witness-reviewed.v1":"v39.phase5.github-native-t24-pre-witness-reviewed.v1",reviewedCodeSha:trust.approvedCodeSha,...(conditional?{reviewedConditionalProtocolSha256:H("0")}:{ }),witnessReview:{syntheticFixtureOnly:true},prePermit:{manifestSha256:manifest,queryDigestSha256:query,flightInstanceId:c.flight,horizon:"T-24h",selectedTNativeUtc:c.t.toISOString(),expectedSourcePopulationQueryId:proof.originalId,expectedSourceResponseSha256:proof.responseHash,expectedReviewedSourceRightsSha256:rights,maxPopulationStalenessSeconds:86400,runDayIndex:1,independentlyReviewedNativeTEvidenceSha256:H("a"),identityEvidenceTier:conditional?"CONDITIONAL_QUERY_FILTERED_SERVICE":"PROVIDER_NATIVE_OPERATING_LEG",...(conditional?{reviewedProtocolAmendmentSha256:H("0")}:{})}};
@@ -290,7 +290,7 @@ try{
  const roster=await queue.claim(entries,{owner,allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});
  assert.equal(roster.status,"PRE_CLAIMS_COMMITTED");assert.equal(roster.claimed,2);
  const nativeClaim=roster.privateClaims.find(c=>c.flightInstanceId.startsWith("leg:p5v1:"));assert.ok(nativeClaim);
- const outcome=await queue.preserve(nativeClaim,async claim=>({policy,buildAt:async issuedAtUtc=>{
+ const outcome=await queue.preserve(nativeClaim,async claim=>({buildAt:async issuedAtUtc=>{
   const s={manifestSha256:manifest,rightsSha256:rights,queryDigestSha256:query,sourceResponseSha256:proof.responseHash,populationQueryId:proof.originalId,flightInstanceId:claim.flightInstanceId,frameSha256:frame,configSha256:cfg,selectedTVersion:"departure.scheduledTime.utc:fixture:v39",runDayIndex:1,horizon:claim.horizon,selectedNativeTUtc:claim.selectedNativeTUtc,cutoffUtc:claim.cutoffUtc,issuedAtUtc,sourceExpiresAtUtc:claim.sourceExpiresAtUtc};
   const bodyReceipt={requestSha256:source.frame.sha256,bodySha256:proof.originalSha256,opportunityId:source.frame.opportunityId,manifestSha256:manifest,availableMs:Date.parse(proof.availableAtUtc),expiryMs:Date.parse(proof.sourceExpiresAtUtc),observedMs:Date.parse(issuedAtUtc)};
   const [draft]=draftFidsMembers(body,source.frame,bodyReceipt,[{memberKey:claim.flightInstanceId,identityReviewed:true,rightsReviewed:true,conditionalScopeReviewed:true,cutoffMs:Date.parse(s.cutoffUtc),originIcao:"WSSS",destinationIcao:"OMAA",flightNumber:"SQ123",providerRecordKey:"native1",originalSelectedDepartureMs:Date.parse(s.selectedNativeTUtc)}]);
