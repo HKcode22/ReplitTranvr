@@ -6,10 +6,11 @@ function exactOutcome(x){
  return x!==null&&typeof x==="object"&&Object.keys(x).sort().join("|")==="packetId|state|targetKind|valueMinutes"&&uuid.test(x.packetId??"")&&x.targetKind==="conditional_schedule_revision"&&x.state==="observed"&&typeof x.valueMinutes==="number"&&Number.isFinite(x.valueMinutes);
 }
 export async function settleConditionalPostOnce(ref,port){
+ if(typeof ref?.studyId!=="string"||!ref.studyId||typeof ref?.opportunityId!=="string"||!ref.opportunityId||!uuid.test(ref?.packetId??""))return {status:"HOLD_POST_SCOPE",verified:false};
  let expected;
  try{expected=await port.readReviewedPost(ref)}catch{return {status:"POST_REVIEW_UNAVAILABLE",verified:false}}
  if(expected==null)return {status:"NO_POST_REVIEW",verified:false};
- if(!exactOutcome(expected))return {status:"HOLD_POST_SCOPE",verified:false};
+ if(!exactOutcome(expected)||expected.packetId!==ref.packetId)return {status:"HOLD_POST_SCOPE",verified:false};
  let ack;
  try{ack=await port.commitReviewedPostOnce(ref)}catch{return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
  if(["NO_POST_REVIEW","HOLD_POST_SCOPE","HOLD_NO_REPLAY"].includes(ack?.status))return {status:ack.status,verified:false};
