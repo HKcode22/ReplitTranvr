@@ -22,6 +22,8 @@ export async function collectOriginalOnce(opportunityId,port){
  let response;
  try{response=await port.requestOriginalOnce(claim)}catch{return {status:"REQUEST_UNCERTAIN_NO_REPLAY",originalVerified:false}}
  if(!sameClaim(response,claim))return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
+ // A known, positively acknowledged final admission refusal is not an HTTP failure.
+ if(refusals.has(response.status)&&response.httpStatus===undefined)return {status:response.status,originalVerified:false};
  const status=response.httpStatus;
  if(status!==200){
   const classification=classifySource({reserved:true,httpStatus:status});

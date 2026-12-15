@@ -55,3 +55,5 @@ test("F048: failed provider outcome write is not silently marked complete",async
 });
 
 test("F026/F048: correct counts with substituted original bytes fail independent readback",async()=>{const f=fixture();f.port.readIndependentOriginalAndEnrollment=async()=>({...f.claim,...f.counts,originalSha256:"0".repeat(64),status:"VERIFIED_COMMIT"});assert.equal((await collectOriginalOnce("q1",f.port)).status,"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY")});
+
+test("F003/F010: known final dispatch refusal is not an uncertain provider call",async()=>{const f=fixture();f.port.requestOriginalOnce=async()=>({...f.claim,status:"OUTSIDE_ORIGINAL_WINDOW"});assert.equal((await collectOriginalOnce("q1",f.port)).status,"OUTSIDE_ORIGINAL_WINDOW");assert.deepEqual(f.events,["reserve"])});
