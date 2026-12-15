@@ -70,3 +70,13 @@ test("W075/S039/C009: conditional settlement and reconcile-only use separate rol
  assert.deepEqual(selected,["BUNDLE_READER","BUNDLE_READER","BUNDLE_WRITER"]);
  await assert.rejects(write({bundle:{},approvalSha256:H("1")}),/BUNDLE_ROLE_ADMISSION/);
 });
+
+test("W075/S039: retained-fragment receiver uses only the existing read role and rejects injected writer or source fields",async()=>{
+ const signal=new AbortController().signal,selected=[],pool={connect:async()=>{throw Error("must not connect")}};
+ const ports={get:n=>{selected.push(n);return pool},commission:async()=>false,expectedLogin:()=> "phase7_fixture_pre_reader"};
+ const read=bindProtectedConditionalBundleRole(ports,"READ_FRAGMENTS",{policy:{},assertCommissioned:async()=>false},signal);
+ assert.deepEqual(selected,["FRAGMENT_READER"]);
+ await assert.rejects(read({references:[],writer:pool}),/BUNDLE_ROLE_ADMISSION/);
+ await assert.rejects(read({references:[]}),/RETAINED_FRAGMENT_SCOPE/); // uncompiled policy is not authority
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"READ_FRAGMENTS",{policy:{},assertCommissioned:async()=>true,liveAdmission:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
+});

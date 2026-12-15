@@ -216,11 +216,38 @@ export async function readCanonicalCommittedPre(c,receipt){
 // no live PRE link, no raw read. The caller must supply the exact opaque
 // reference from independently authenticated association/commit evidence.
 // This mechanical read is NOT authority to associate a POST or write a label.
-export async function readRetainedCanonicalPreFragment({reader,expectedLogin,policy,reference,assertCommissioned,signal}){
- need(policies.has(policy)&&typeof reader?.connect==="function"&&typeof expectedLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(expectedLogin)&&expectedLogin!=="phase7_pre_reader_prod20261120"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&exact(reference,["rowId","groupId","packetSha256","horizon"])&&uuid(reference.rowId)&&uuid(reference.groupId)&&sha(reference.packetSha256)&&Object.hasOwn(horizons,reference.horizon),"RETAINED_FRAGMENT_SCOPE");
- const ref=structuredClone(reference);
- const hold=()=>Object.freeze({status:"RETAINED_FRAGMENT_HOLD",fragmentVerified:false,providerCalls:0,databaseWrites:0});
- if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return hold();
+const validRetainedReference=x=>exact(x,["rowId","groupId","packetSha256","horizon"])&&uuid(x.rowId)&&uuid(x.groupId)&&sha(x.packetSha256)&&Object.hasOwn(horizons,x.horizon);
+function validateRetainedRow(policy,ref,v){
+ need(v&&v.row_id===ref.rowId&&v.group_id===ref.groupId&&v.horizon===ref.horizon&&v.contract_sha256===policy.review.contractSha256&&v.profile_sha256===policy.review.profileSha256&&v.packet_sha256===ref.packetSha256&&dbIso(v.research_expiry_utc)===policy.contract.researchExpiryUtc&&Buffer.isBuffer(v.packet_bytes)&&v.packet_bytes.length>0&&createHash("sha256").update(v.packet_bytes).digest("hex")===ref.packetSha256,"RETAINED_FRAGMENT_IDENTITY");
+ const packet=JSON.parse(v.packet_bytes.toString("utf8")),fragment={groupId:ref.groupId,contractSha256:v.contract_sha256,profileSha256:v.profile_sha256,packetSha256:ref.packetSha256,packet};
+ const row=validateCanonicalPreFragment(policy,fragment);
+ need(canonicalResearchBytes(packet)===v.packet_bytes.toString("utf8")&&row.releaseRowId===ref.rowId&&row.horizon===ref.horizon&&row.cohortBucket===v.cohort_bucket&&row.split===v.split,"RETAINED_FRAGMENT_BYTES");
+ return freeze(fragment);
+}
+// One bounded read of exact opaque references, no source-link read or
+// new association authority. A foreign/missing/expired peer cannot veto
+// independently valid fragments. Conflicting pins for one row hold both.
+export async function readRetainedCanonicalPreBatch({reader,expectedLogin,policy,references,assertCommissioned,signal}){
+ need(policies.has(policy)&&typeof reader?.connect==="function"&&typeof expectedLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(expectedLogin)&&expectedLogin!=="phase7_pre_reader_prod20261120"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&Array.isArray(references)&&references.length<=96,"RETAINED_FRAGMENT_SCOPE");
+ const refs=new Map(),conflicts=new Set();let rejected=0;
+ for(const input of references){
+  if(!validRetainedReference(input)){rejected++;continue;}
+  const ref=structuredClone(input);
+  if(conflicts.has(ref.rowId)){rejected++;continue;}
+  const prior=refs.get(ref.rowId);
+  if(prior){
+   if(researchDigest(prior)!==researchDigest(ref)){refs.delete(ref.rowId);conflicts.add(ref.rowId);rejected+=2;}
+   else rejected++;
+   continue;
+  }
+  refs.set(ref.rowId,ref);
+ }
+ const result=(status,fragments=[],observedAtUtc=null,missing=0)=>{
+  const out={status,selected:references.length,verified:fragments.length,rejected,missing,conflicts:conflicts.size,observedAtUtc,providerCalls:0,databaseWrites:0,scientificLabelQualified:false,originalPreRead:false};
+  Object.defineProperty(out,"privateFragments",{value:Object.freeze(fragments),enumerable:false});return Object.freeze(out);
+ };
+ if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return result("RETAINED_FRAGMENT_HOLD");
+ if(!refs.size)return result(rejected?"RETAINED_FRAGMENT_PARTIAL_READBACK":"NO_DUE_WORK");
  const expiry=clock(policy.contract.researchExpiryUtc),c=await reader.connect();
  let begun=false,rollback=false;
  try{
@@ -229,19 +256,32 @@ export async function readRetainedCanonicalPreFragment({reader,expectedLogin,pol
   const a=one(await c.query("SELECT current_database() AS db,current_user AS actor,session_user AS login,current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::int AS ver,pg_is_in_recovery() AS replica,clock_timestamp() AS at,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolreplication,r.rolinherit,has_table_privilege(current_user,'phase7_private.pre_fragment_v39','SELECT') AS can_read,has_any_column_privilege(current_user,'phase7_private.pre_fragment_v39','INSERT,UPDATE') OR has_table_privilege(current_user,'phase7_private.pre_fragment_v39','DELETE,TRUNCATE') AS can_mutate FROM pg_roles r WHERE r.rolname=session_user"));
   const at=dbClock(a.at);
   need(a.db==="neondb"&&a.actor==="phase7_pre_reader_prod20261120"&&a.login===expectedLogin&&a.ro==="on"&&a.ver>=160000&&a.ver<170000&&a.can_read===true&&[a.replica,a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolreplication,a.rolinherit,a.can_mutate].every(v=>v===false)&&at<expiry,"RETAINED_FRAGMENT_ACTOR_OR_EXPIRY");
-  const z=await c.query("SELECT row_id::text AS row_id,group_id::text AS group_id,horizon,cohort_bucket,split,contract_sha256,profile_sha256,research_expiry_utc,packet_sha256,packet_bytes FROM phase7_private.pre_fragment_v39 WHERE row_id=$1::uuid AND research_expiry_utc>clock_timestamp() AND octet_length(packet_bytes)<=196608",[ref.rowId]);
-  const v=one(z);
-  need(v.row_id===ref.rowId&&v.group_id===ref.groupId&&v.horizon===ref.horizon&&v.contract_sha256===policy.review.contractSha256&&v.profile_sha256===policy.review.profileSha256&&v.packet_sha256===ref.packetSha256&&dbIso(v.research_expiry_utc)===policy.contract.researchExpiryUtc&&Buffer.isBuffer(v.packet_bytes)&&v.packet_bytes.length>0&&createHash("sha256").update(v.packet_bytes).digest("hex")===ref.packetSha256,"RETAINED_FRAGMENT_IDENTITY");
-  const packet=JSON.parse(v.packet_bytes.toString("utf8")),fragment={groupId:ref.groupId,contractSha256:v.contract_sha256,profileSha256:v.profile_sha256,packetSha256:ref.packetSha256,packet};
-  const row=validateCanonicalPreFragment(policy,fragment);
-  need(canonicalResearchBytes(packet)===v.packet_bytes.toString("utf8")&&row.releaseRowId===ref.rowId&&row.horizon===ref.horizon&&row.cohortBucket===v.cohort_bucket&&row.split===v.split,"RETAINED_FRAGMENT_BYTES");
+  // SQL binds all four opaque pins before returning any packet bytes.
+  const wanted=[...refs.values()];
+  const z=await c.query("SELECT f.row_id::text AS row_id,f.group_id::text AS group_id,f.horizon,f.cohort_bucket,f.split,f.contract_sha256,f.profile_sha256,f.research_expiry_utc,f.packet_sha256,f.packet_bytes FROM phase7_private.pre_fragment_v39 f JOIN unnest($1::uuid[],$2::uuid[],$3::text[],$4::text[]) AS r(row_id,group_id,packet_sha256,horizon) ON f.row_id=r.row_id AND f.group_id=r.group_id AND f.packet_sha256=r.packet_sha256 AND f.horizon=r.horizon WHERE f.research_expiry_utc>clock_timestamp() AND f.contract_sha256=$5 AND f.profile_sha256=$6 AND octet_length(f.packet_bytes) BETWEEN 1 AND 196608",[wanted.map(x=>x.rowId),wanted.map(x=>x.groupId),wanted.map(x=>x.packetSha256),wanted.map(x=>x.horizon),policy.review.contractSha256,policy.review.profileSha256]);
+  need(Array.isArray(z?.rows)&&z.rowCount===z.rows.length&&z.rows.length<=refs.size,"RETAINED_FRAGMENT_COUNT");
+  const found=new Set(),fragments=[];
+  for(const v of z.rows){
+   need(refs.has(v.row_id)&&!found.has(v.row_id),"RETAINED_FRAGMENT_FOREIGN_ROW");found.add(v.row_id);
+   try{fragments.push(validateRetainedRow(policy,refs.get(v.row_id),v));}catch{rejected++;}
+  }
   const end=dbClock(one(await c.query("SELECT clock_timestamp() AS at")).at);
   need(end>=at&&end<expiry&&end-at<=120000,"RETAINED_FRAGMENT_CLOCK");
   rollback=true;await c.query("ROLLBACK");begun=false;
-  if(signal.aborted)return hold();
-  const result={status:"RETAINED_FRAGMENT_EXACT_READBACK_NO_GO",fragmentVerified:true,observedAtUtc:new Date(end).toISOString(),providerCalls:0,databaseWrites:0,scientificLabelQualified:false,originalPreRead:false};
-  Object.defineProperty(result,"privateFragment",{value:freeze(fragment),enumerable:false});return Object.freeze(result);
+  if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return result("RETAINED_FRAGMENT_HOLD");
+  const missing=refs.size-found.size;
+  return result(rejected||missing?"RETAINED_FRAGMENT_PARTIAL_READBACK":"RETAINED_FRAGMENT_BATCH_EXACT_READBACK_NO_GO",fragments,new Date(end).toISOString(),missing);
  }finally{try{if(begun&&!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
+}
+// The original single-reference API shares the exact same reader and
+// retains its strict refusal behavior; no second implementation.
+export async function readRetainedCanonicalPreFragment({reference,...config}){
+ need(validRetainedReference(reference),"RETAINED_FRAGMENT_SCOPE");
+ const batch=await readRetainedCanonicalPreBatch({...config,references:[reference]});
+ if(batch.status==="RETAINED_FRAGMENT_HOLD")return Object.freeze({status:"RETAINED_FRAGMENT_HOLD",fragmentVerified:false,providerCalls:0,databaseWrites:0});
+ need(batch.verified===1,"RETAINED_FRAGMENT_IDENTITY");
+ const out={status:"RETAINED_FRAGMENT_EXACT_READBACK_NO_GO",fragmentVerified:true,observedAtUtc:batch.observedAtUtc,providerCalls:0,databaseWrites:0,scientificLabelQualified:false,originalPreRead:false};
+ Object.defineProperty(out,"privateFragment",{value:batch.privateFragments[0],enumerable:false});return Object.freeze(out);
 }
 
 // S012: existing independently reviewed standalone T6 receipt-pair

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {randomUUID,createHash} from "node:crypto";
 import pg from "pg";
-import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle} from "../server/collection/packet.mjs";
+import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_PACKET_STORAGE_ONLY");
 const db=new pg.Client({host:"127.0.0.1",port:5432,user:"postgres",database:"neondb",password:process.env.PGPASSWORD,ssl:false,connectionTimeoutMillis:5000});
@@ -43,6 +43,19 @@ try{
   fragments.push(retained.privateFragment);
  }
  console.log("UV022_AUTHENTIC_RETAINED_FRAGMENT_NO_SOURCE_LINK_EXACT_READER_PASS");
+ const refs=fragments.map(f=>({rowId:f.packet.rows[0].releaseRowId,groupId:f.groupId,packetSha256:f.packetSha256,horizon:f.packet.rows[0].horizon}));
+ let fragmentCheckouts=0;
+ const batchReader={connect:async()=>{fragmentCheckouts++;return retainedReader.connect()}};
+ const batchCfg={reader:batchReader,expectedLogin:preReaderLogin,policy,assertCommissioned:async()=>true,signal:new AbortController().signal};
+ const absent={...refs[0],rowId:randomUUID()},foreign={...refs[0],packetSha256:h("wrong retained peer")};
+ const batch=await readRetainedCanonicalPreBatch({...batchCfg,references:[...refs,absent]});
+ assert.equal(fragmentCheckouts,1);assert.equal(batch.verified,refs.length);assert.equal(batch.missing,1);assert.equal(batch.status,"RETAINED_FRAGMENT_PARTIAL_READBACK");assert.deepEqual(batch.privateFragments.map(f=>f.packetSha256).sort(),fragments.map(f=>f.packetSha256).sort());
+ assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(batch)),"privateFragments"),false);
+ const conflict=await readRetainedCanonicalPreBatch({...batchCfg,references:[...refs,foreign]});
+ assert.equal(conflict.conflicts,1);assert.equal(conflict.verified,refs.length-1);assert.equal(conflict.privateFragments.some(f=>f.packetSha256===refs[0].packetSha256),false);
+ const denied=await readRetainedCanonicalPreBatch({...batchCfg,references:refs,assertCommissioned:async()=>false});
+ assert.equal(denied.status,"RETAINED_FRAGMENT_HOLD");assert.equal(fragmentCheckouts,2);
+ console.log("UV022_AUTHENTIC_RETAINED_FRAGMENT_BATCH_EXACT_PINS_NO_LINK_ONE_CONNECTION_PASS");
  const x=buildWitnessedConditionalBundle(policy,fragments,{policySha256:h("synthetic conditional policy"),associationReviewSha256:h("synthetic association"),value:1}),args=[group,x.bundleSha256,h("synthetic approval"),x.rowCount,x.researchExpiryUtc,Buffer.from(x.bytes)];
  const result=await settleCanonicalConditionalBundle({writer,reader,policy,bundle:x.bundle,approvalSha256:args[2],...authority});
  assert.equal(result.independentlyReadBack,true);assert.equal(result.databaseWrites,1);
