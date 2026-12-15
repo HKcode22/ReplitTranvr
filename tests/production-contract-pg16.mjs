@@ -196,8 +196,12 @@ try{
   const client=await admin.connect();let receipt;
   try{
    await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");
+   // The positive path uses the actual collector's admission function.
+   // The negative path directly exercises the inner rollback primitive.
+   if(!shouldCommit){
    const admit=await client.query("SELECT clean.phase5_cd_admit_stage14_pre_v39($1::bigint,$2,$3::bigint,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10,$11,$12) AS ok",[task.task_id,owner,task.lease_generation,task.packet_sha256,manifest,task.flight_instance_id,task.horizon,task.selected_native_t_utc,task.prediction_cutoff_utc,proof.originalId,proof.responseHash,rights]);
    assert.equal(admit.rows[0].ok,true);
+   }
    const issued=(await client.query("SELECT clock_timestamp() AS t")).rows[0].t;
    const s={manifestSha256:manifest,rightsSha256:rights,queryDigestSha256:shouldCommit?query:hash("wrong fixture source query"),sourceResponseSha256:proof.responseHash,populationQueryId:proof.originalId,flightInstanceId:task.flight_instance_id,frameSha256:frame,configSha256:cfg,selectedTVersion:"departure.scheduledTime.utc:fixture:v39",runDayIndex:1,horizon:task.horizon,selectedNativeTUtc:task.selected_native_t_utc.toISOString(),cutoffUtc:task.prediction_cutoff_utc.toISOString(),issuedAtUtc:issued.toISOString(),sourceExpiresAtUtc:proof.sourceExpiresAtUtc};
    // Real source parser -> one as-of selector -> actual PRE/Packet B.

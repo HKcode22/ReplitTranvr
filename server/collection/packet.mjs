@@ -198,6 +198,7 @@ export async function readCanonicalCommittedPre(c,receipt){
  const r=one(await c.query("SELECT group_id::text AS group_id,packet_sha256,packet_bytes,research_expiry_utc,clock_timestamp() AS at FROM phase7_private.pre_fragment_v39 WHERE row_id=$1::uuid AND research_expiry_utc>clock_timestamp()",[receipt.rowId]));
  need(r.group_id===receipt.groupId&&r.packet_sha256===receipt.packetSha256&&Buffer.isBuffer(r.packet_bytes)&&r.packet_bytes.equals(Buffer.from(receipt.bytes))&&dbIso(r.research_expiry_utc)===receipt.researchExpiryUtc,"COMMITTED_FRAGMENT_MISMATCH");
  const observed=dbClock(r.at);
+ if(receipt.beforeCommitAtUtc!==undefined)need(observed>=clock(receipt.beforeCommitAtUtc),"COMMITTED_FRAGMENT_CLOCK_REGRESSION");
  return Object.freeze({status:"COMMITTED_FRAGMENT_READBACK",fragmentVerified:true,onTimeReadback:observed<clock(receipt.cutoffUtc)&&observed<clock(receipt.sourceExpiresAtUtc),observedAtUtc:new Date(observed).toISOString(),scientificLabelQualified:false});
 }
 
@@ -230,12 +231,17 @@ export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,polic
  const args=[claim.taskId,claim.owner,claim.generation,claim.packetSha256,scope.manifestSha256,scope.flightInstanceId,scope.horizon,scope.selectedNativeTUtc,scope.cutoffUtc,scope.populationQueryId,scope.sourceResponseSha256,scope.rightsSha256];
  const fenceSql="SELECT clean.phase5_cd_admit_stage14_pre_v39($1::bigint,$2,$3::bigint,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10,$11,$12) AS ok";
  const fence=async()=>{const r=one(await c.query("WITH admitted AS MATERIALIZED ("+fenceSql+") SELECT ok,clock_timestamp() AS at FROM admitted",args));need(r.ok===true,"CLAIM_FENCE");return dbClock(r.at);};
- const cutoff=clock(scope.cutoffUtc),expiry=clock(scope.sourceExpiresAtUtc);
+ const cutoff=clock(scope.cutoffUtc),expiry=clock(scope.sourceExpiresAtUtc),issued=clock(scope.issuedAtUtc);
+ // Validate the transaction and clocks BEFORE calling the mutating
+ // V0088 admission function. The existing caller must open the transaction.
+ const initial=one(await c.query("SELECT current_setting('transaction_isolation') AS isolation,current_setting('transaction_read_only') AS ro,clock_timestamp() AS at,transaction_timestamp() AS tx"));
+ const initialAt=dbClock(initial.at);
+ need(initial.isolation==="serializable"&&initial.ro==="off"&&issued>=dbClock(initial.tx)&&issued<=initialAt&&initialAt+2000<Math.min(cutoff,expiry),"SAME_LIVE_TRANSACTION");
  // Serialize the existing immutable flight/horizon identity. No second
  // snapshot is permissible merely because a later observation retimes T.
  await c.query("SELECT pg_advisory_xact_lock(hashtext('p5-one-flight-pre'),hashtext($1))",[scope.flightInstanceId+"|"+scope.horizon]);
  const before=await fence();
- need(before+2000<Math.min(cutoff,expiry),"CLAIM_DEADLINE");
+ need(before>=initialAt&&before+2000<Math.min(cutoff,expiry),"CLAIM_DEADLINE");
  const exists=await c.query("SELECT id FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",[scope.flightInstanceId,scope.horizon]);
  need(exists.rowCount===0,"EXISTING_PRE_NO_OVERWRITE");
  const receipt=await persistCanonicalPreInTransaction(c,{policy,scope,features,separatelyVerifiedFields,preparedFragment,insertSnapshot:async client=>{
