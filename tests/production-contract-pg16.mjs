@@ -16,7 +16,7 @@ import {createProductionPreReviewer} from "../server/collection/review.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -102,6 +102,14 @@ try{
  const privateReader=await installPrivateReader();
  const postReviewRole="phase5_other_rest_review_prod_20261108",postReviewLogin="phase5_p5_other_rest_review_login_20261110",postReviewPool=await makeRole(postReviewRole,postReviewLogin);
  await q("GRANT INSERT ON clean.phase5_other_rest_reviewed_call_v39 TO "+postReviewRole);
+ // Inert V0130 migration, fixture-only grants. No production permissions.
+ await q(readFileSync("migrations/staged/V0130__phase5_http_non200_receipt_v39.sql","utf8"));
+ await q("GRANT EXECUTE ON FUNCTION clean.record_phase5_http_non200_v39(text,text,text,integer) TO "+roleSource+","+rolePost);
+ await q("GRANT EXECUTE ON FUNCTION clean.read_phase5_http_non200_v39(text,text,text) TO "+roleSource);
+ for(const role of [roleSource,rolePost,postReviewRole])assert.equal(await n("SELECT has_any_column_privilege($1,'clean.phase5_http_non200_receipt_v39','SELECT,INSERT,UPDATE,REFERENCES')::int",[role]),0);
+ const outcomeReader={connect:sourcePool.connect};
+ const sourceSink=createProductionHttpOutcomeSink({kind:"SOURCE",writerPool:sourcePool,readerPool:outcomeReader,assertCommissioned:async()=>true});
+ const postSink=createProductionHttpOutcomeSink({kind:"POST",writerPool:postPool,readerPool:outcomeReader,assertCommissioned:async()=>true});
  await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_github_prearm_v39 TO "+roleSource);
  await q("GRANT EXECUTE ON FUNCTION clean.prearm_phase5_fids_github_query_v39(text,text,text,text,text,text) TO "+roleSource);
  await q("GRANT SELECT,INSERT ON clean.fids_query_response,clean.flight_population,clean.phase5_fids_original_binding_v39 TO "+roleSource);
@@ -128,12 +136,12 @@ try{
  for(const [slot,airport,region] of [["HUB","WSSS","ASIA"],["MID_A","OMAA","MIDDLE_EAST"],["MID_B","SKBO","SOUTH_AMERICA"],["REGIONAL","KGPT","NORTH_AMERICA"]]){
   await q("INSERT INTO clean.adb_sampling_draw(run_day_index,slot_id,target_region,draw_type,selected_icao,frozen_draw_seed,adaptive_state_hash,probability_vector,airport_layer_design_probability,selected_at_utc) VALUES(1,$1,$2,'NEW_TEMPLATE',$3,'uv022-ci',$4,$5::jsonb,$6,$7)",[slot,region,airport,slot==="REGIONAL"?H("9"):null,slot==="REGIONAL"?JSON.stringify([{icao:airport,probability:1,drawScore:1}]):null,slot==="REGIONAL"?1:null,iso(now-7200000)]);
  }
- await q("INSERT INTO clean.phase5_fids_cycle_budget_v39(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,protected_api_floor_units) VALUES($1,2000,2,1000)",[manifest]);
- await q("INSERT INTO clean.phase5_fids_day_budget_v39(manifest_sha256,run_day_index,budget_day_utc,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units) VALUES($1,1,$2,$3,$4,$5,$6,20,2)",[manifest,day(service),cal,cfg,frame,draw]);
- await q("INSERT INTO clean.phase5_fids_utc_charge_budget_v39(manifest_sha256,charge_day_utc,daily_api_ceiling,daily_other_reserved_units) VALUES($1,$2,20,2)",[manifest,day(now)]);
+ await q("INSERT INTO clean.phase5_fids_cycle_budget_v39(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,protected_api_floor_units) VALUES($1,2000,4,1000)",[manifest]);
+ await q("INSERT INTO clean.phase5_fids_day_budget_v39(manifest_sha256,run_day_index,budget_day_utc,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units) VALUES($1,1,$2,$3,$4,$5,$6,20,4)",[manifest,day(service),cal,cfg,frame,draw]);
+ await q("INSERT INTO clean.phase5_fids_utc_charge_budget_v39(manifest_sha256,charge_day_utc,daily_api_ceiling,daily_other_reserved_units) VALUES($1,$2,20,4)",[manifest,day(now)]);
  await q("INSERT INTO clean.phase5_fids_seven_rest_release_v39(manifest_sha256,reviewed_source_request_grid_sha256,reviewed_provider_range_sha256,verified_provider_max_range_minutes,reviewed_category_budget_sha256) VALUES($1,$2,$3,240,$4)",[manifest,grid,range,category]);
  for(const cat of ["FIDS_BASE_UNITS","FIDS_SPLIT_UNITS","FIDS_RETRY_UNIT_BUDGET","VALIDATION_UNIT_BUDGET","OUTCOME_REST_UNIT_BUDGET","HISTORY_BOOTSTRAP_UNIT_BUDGET","DIAGNOSTIC_UNIT_BUDGET"]){
-  const units=["FIDS_BASE_UNITS","OUTCOME_REST_UNIT_BUDGET"].includes(cat)?2:0;
+  const units=["FIDS_BASE_UNITS","OUTCOME_REST_UNIT_BUDGET"].includes(cat)?4:0;
   await q("INSERT INTO clean.phase5_fids_cycle_rest_category_cap_v39(manifest_sha256,category,ceiling_units) VALUES($1,$2,$3)",[manifest,cat,units]);
   await q("INSERT INTO clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256,charge_day_utc,category,planned_units) VALUES($1,$2,$3,$4)",[manifest,day(now),cat,units]);
  }
@@ -528,6 +536,55 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_admission_receipt_v39"),1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'"),1);
  console.log("UV022_AUTHENTIC_V0088_SAME_TRANSACTION_PRE_PACKET_B_COMMIT_ROLLBACK_READBACK_PASS");
+ // Fresh distinct synthetic original, not a replay or time-compressed
+ // scientific label. Exact V0079/V0080/V0082 and V0083/V0129 are real.
+ const noNow=(await row("SELECT clock_timestamp() AS at")).at.getTime();
+ const noStart=Math.floor(noNow/1000)*1000-1000,noEnd=noStart+60000;
+ const local4=ms=>iso(ms+4*3600000).slice(0,16);
+ // SOURCE uses a different signed slot and the SAME existing reviewed
+ // service geometry. A later horizon keeps its original cutoff in future.
+ const noQuery=hash("independent no-content source"),noCutoff=service-6*3600000;
+ const noSp={...sp,physicalRequestSha256:noQuery,queryKey:"UV022-CI-NOCONTENT",slot:"MID_A",horizon:"T-6h",airportIcao:"OMAA",airportIanaTimezone:"Asia/Dubai",fromLocal:local4(service),toLocal:local4(service+14400000),dispatchStartUtc:iso(noStart),dispatchEndUtc:iso(noEnd),predictionCutoffUtc:iso(noCutoff)};
+ delete noSp.frame;delete noSp.frameSha256;
+ await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,$3,'MID_A','T-6h','OMAA',$4,$5,$6,$7,'00000',$8,$9,$10,$11,'Asia/Dubai','1.15.4','v39',$12,$13,$14,$15,'PREPARED')",[noQuery,manifest,noSp.queryKey,draw,release,rights,provider,noSp.plannedSourceFromUtc,noSp.plannedSourceToUtc,noSp.fromLocal,noSp.toLocal,noSp.dispatchStartUtc,day(noNow),noSp.dispatchEndUtc,noSp.predictionCutoffUtc]);
+ await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[noQuery,manifest,range]);
+ const noSource=bind(noSp);
+ const noPrearm=await prearmProductionSourceOnce({binding:noSource,pool:sourcePool,assertCommissioned:async()=>true,liveAdmission:async()=>true});assert.equal(noPrearm.prearmVerified,true);
+ let noCalls=0;
+ const stub=(status,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{noCalls++;const response=Readable.from([]);response.statusCode=status;response.headers={};callback(response)};return req;};
+ const noPort=createProductionSourcePort({binding:noSource,pool:sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:sourceSink,requestImpl:(_url,_opts,callback)=>stub(204,callback)});
+ const noReceipt=await collectOriginalOnce(noQuery,noPort);
+ assert.equal(noReceipt.status,"PROVIDER_NO_CONTENT");assert.equal(noReceipt.outcomeAcknowledged,true);assert.equal(noReceipt.originalVerified,false);
+ assert.equal((await readProductionHttpOutcome({kind:"SOURCE",readerPool:outcomeReader,reservationSha256:noSource.token,requestSha256:noQuery})).httpStatus,204);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_original_binding_v39"),1);
+ assert.equal((await collectOriginalOnce(noQuery,noPort)).status,"HOLD_NO_REPLAY");assert.equal(noCalls,1);
+ // New independently signed POST physical window. HTTP 503 is observed
+ // separately from SOURCE 204; neither becomes a bound original or label.
+ const newNow=(await row("SELECT clock_timestamp() AS at")).at.getTime(),newStart=Math.floor(newNow/1000)*1000-1000,newEnd=newStart+60000,newFrom=Math.floor((newNow-7200000)/60000)*60000;
+ const pp2={...pp,airportIcao:"OMAA",airportIanaTimezone:"Asia/Dubai",plannedSourceFromUtc:iso(newFrom),plannedSourceToUtc:iso(newFrom+14400000),fromLocal:local4(newFrom),toLocal:local4(newFrom+14400000),dispatchStartUtc:iso(newStart),dispatchEndUtc:iso(newEnd)};
+ pp2.physicalRequestSha256=existingPostRequestSha(pp2);
+ const route2={...postRoute,requestSha256:pp2.physicalRequestSha256,airportIcao:pp2.airportIcao,airportIanaTimezone:pp2.airportIanaTimezone,plannedSourceFromUtc:pp2.plannedSourceFromUtc,plannedSourceToUtc:pp2.plannedSourceToUtc,fromLocal:pp2.fromLocal,toLocal:pp2.toLocal,postDispatchEarliestUtc:pp2.dispatchStartUtc,postDispatchHardLatestUtc:pp2.dispatchEndUtc};
+ const review2={...postReview,requestSha256:route2.requestSha256,reviewedAtUtc:iso(newStart-120000),sourceAccessNotAfterUtc:iso(newStart-60000),validUntilUtc:iso(newEnd+60000),routeRetentionNotAfterUtc:iso(newEnd+3600000)};
+ const input2={route:route2,wire:{review:review2,signatureBase64:sign(null,detachedPostReviewPreimage(review2),postKeys.privateKey).toString("base64")},githubRunId:run};
+ const trust2={...postTrust,pins:{...postTrust.pins,expectedSourceAccessNotAfterUtc:review2.sourceAccessNotAfterUtc,policyValidFromUtc:iso(newStart-180000),policyValidUntilUtc:review2.routeRetentionNotAfterUtc,maximumRouteRetentionNotAfterUtc:review2.routeRetentionNotAfterUtc}};
+ let postClaim=null;
+ const lane=createProductionDetachedPostLane({...postRuntime,githubRunId:run,intervalMs:100,limit:2,parallelism:1,readReviewedRoutes:async()=>[{input:input2,trust:trust2}],consumeVerifiedCapture:async()=>{throw Error("no capture expected")},recordOutcomeOnce:async(c,o)=>{postClaim=c;return postSink(c,o)},requestImpl:(_url,_opts,callback)=>stub(503,callback)});
+ const noPost=await lane.tick();assert.equal(noPost.outcomes.PROVIDER_SERVER_ERROR,1);assert.equal(noPost.captured,0);
+ assert.equal((await readProductionHttpOutcome({kind:"POST",readerPool:outcomeReader,reservationSha256:postClaim.attemptId,requestSha256:postClaim.opportunityId})).httpStatus,503);
+ assert.equal((await lane.tick()).locallyHeld,1);assert.equal(noCalls,2);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_http_non200_receipt_v39"),2);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),2);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),2);
+ assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39"),8);
+ assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),1);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_original_binding_v39"),1);
+ // Foreign request and fabricated success must never become an outcome.
+ const wrongClaim={opportunityId:noQuery,attemptId:source.token,requestSha256:source.frame.sha256,status:"RESERVED_COMMITTED"};
+ await assert.rejects(sourceSink(wrongClaim,{httpStatus:204,classification:"PROVIDER_NO_CONTENT"}),/HTTP_OUTCOME_UNVERIFIED/);
+ assert.equal(await readProductionHttpOutcome({kind:"SOURCE",readerPool:outcomeReader,reservationSha256:noSource.token,requestSha256:hash("wrong request")}),null);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_http_non200_receipt_v39"),2);
+ console.log("UV022_AUTHENTIC_V0130_SOURCE_204_POST_503_RESTRICTED_RECEIPTS_RESTART_READBACK_NO_PROVIDER_PASS");
+
 
  console.log("UV022_AUTHENTIC_B0062_V0078_V0079_V0080_V0082_V0083_V0103_V0104_V0107_V0129_PG16_55_OVERDUE_RECOVERY_ONE_SOURCE_ONE_POST_EXACT_ORIGINAL_AND_MEMBERS_NO_PROVIDER");
 }finally{await Promise.all(pools.map(p=>p.end()));await admin.end();}

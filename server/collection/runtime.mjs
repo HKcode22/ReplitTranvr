@@ -3,7 +3,7 @@
 // second scheduler, does not create reviews, and has no default paid scope.
 import {setTimeout as sleep} from "node:timers/promises";
 import {createProductionSourceLane,createProductionPreLanes} from "./signed-day.mjs";
-import {createProductionRetentionTick,createProductionDetachedPostLane} from "./production.mjs";
+import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
@@ -22,9 +22,15 @@ export function assembleProductionRuntime({source,pre,post,retention,signal}){
    for(const n of names){lanes[n]=result[n];readiness[n]="ASSEMBLED_NOT_COMMISSIONED";}
   }catch{for(const n of names)readiness[n]="CONFIGURATION_HELD";}
  };
- if(source!==undefined)install(["SOURCE"],()=>({SOURCE:createProductionSourceLane({...source,signal})}));
+ if(source!==undefined)install(["SOURCE"],()=>{
+  const runtime=source.outcomeSink===undefined?source.runtime:{...source.runtime,recordOutcomeOnce:createProductionHttpOutcomeSink({...source.outcomeSink,kind:"SOURCE"})};
+  return {SOURCE:createProductionSourceLane({...source,runtime,signal})};
+ });
  if(pre!==undefined)install(["PREPARE","PRE"],()=>createProductionPreLanes({...pre,signal}));
- if(post!==undefined)install(["POST_ACQUIRE"],()=>({POST_ACQUIRE:createProductionDetachedPostLane({...post,signal})}));
+ if(post!==undefined)install(["POST_ACQUIRE"],()=>{
+  const recordOutcomeOnce=post.outcomeSink===undefined?post.recordOutcomeOnce:createProductionHttpOutcomeSink({...post.outcomeSink,kind:"POST"});
+  return {POST_ACQUIRE:createProductionDetachedPostLane({...post,recordOutcomeOnce,signal})};
+ });
  // Primary and private are intentionally separate here, including when
  // one has no credentials, invalid policy, or an uncommissioned role.
  for(const [key,name] of [["primary","PRIMARY_RETENTION"],["private","PRIVATE_RETENTION"]]){

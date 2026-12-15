@@ -1095,3 +1095,38 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
   }finally{running=false}
  }});
 }
+
+
+// F003/F017/F048: non-content receipt, exact existing reservation and fresh
+// restricted readback. SOURCE readback uses a new connection; POST uses a
+// different actor. This is not an independent provider billing certificate.
+export async function readProductionHttpOutcome({kind,readerPool,reservationSha256,requestSha256}){
+ if(!["SOURCE","POST"].includes(kind)||!sha(reservationSha256)||!sha(requestSha256)||typeof readerPool?.connect!=="function")fail("HTTP_OUTCOME_READ_SCOPE");
+ return transaction(readerPool,{kind:"SOURCE"},true,async(c,now)=>{
+  const q=await c.query("SELECT http_status,recorded_at_utc FROM clean.read_phase5_http_non200_v39($1,$2,$3)",[kind,reservationSha256,requestSha256]);
+  if(q.rowCount===0)return null;
+  const z=one(q),at=dbMs(z.recorded_at_utc);
+  if(!Number.isInteger(z.http_status)||z.http_status<100||z.http_status>599||z.http_status===200||at>now)fail("HTTP_OUTCOME_READBACK");
+  return Object.freeze({httpStatus:z.http_status,classification:classifySource({reserved:true,httpStatus:z.http_status}),recordedAtUtc:new Date(at).toISOString(),databaseWrites:0,providerCalls:0,scientificPreVerified:false});
+ });
+}
+export function createProductionHttpOutcomeSink({kind,writerPool,readerPool,assertCommissioned}){
+ if(!["SOURCE","POST"].includes(kind)||typeof writerPool?.connect!=="function"||typeof readerPool?.connect!=="function"||writerPool===readerPool||typeof assertCommissioned!=="function")fail("HTTP_OUTCOME_SINK_SCOPE");
+ const attempted=new Set();
+ return async (claim,outcome)=>{
+  if(!claim||claim.status!=="RESERVED_COMMITTED"||![claim.opportunityId,claim.attemptId,claim.requestSha256].every(sha)||!Number.isInteger(outcome?.httpStatus)||outcome.httpStatus<100||outcome.httpStatus>599||outcome.httpStatus===200||outcome.classification!==classifySource({reserved:true,httpStatus:outcome.httpStatus})||attempted.has(claim.attemptId))fail("HTTP_OUTCOME_SCOPE");
+  if(await assertCommissioned()!==true)fail("HTTP_OUTCOME_COMMISSION_REQUIRED");
+  if(attempted.has(claim.attemptId))fail("HTTP_OUTCOME_SCOPE");
+  attempted.add(claim.attemptId);
+  let expectedAt=null,ack=false;
+  try{
+   await transaction(writerPool,{kind},false,async(c,now)=>{
+    expectedAt=dbMs(one(await c.query("SELECT clean.record_phase5_http_non200_v39($1,$2,$3,$4) AS at",[kind,claim.attemptId,claim.opportunityId,outcome.httpStatus])).at);
+    if(expectedAt<now)fail("HTTP_OUTCOME_CLOCK");
+   });ack=true;
+  }catch{/* Only exact independent readback, never another INSERT or GET. */}
+  const read=await readProductionHttpOutcome({kind,readerPool,reservationSha256:claim.attemptId,requestSha256:claim.opportunityId});
+  if(!read||read.httpStatus!==outcome.httpStatus||read.classification!==outcome.classification||expectedAt!==null&&utc(read.recordedAtUtc)!==expectedAt)fail("HTTP_OUTCOME_UNVERIFIED_NO_REPLAY");
+  return Object.freeze({...claim,status:"COMMITTED",httpStatus:read.httpStatus,classification:read.classification,recordedAtUtc:read.recordedAtUtc,commitAcknowledged:ack,durableOutcomeReadback:true,scientificPreVerified:false});
+ };
+}
