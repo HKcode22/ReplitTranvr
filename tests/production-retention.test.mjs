@@ -54,7 +54,7 @@ test("F015/F048 W067 S040: transient pre-mutation expiry status and commission f
  assert.equal((await run()).status,"EXPIRY_COMMISSIONING_REQUIRED");
  assert.equal((await run()).status,"RETENTION_STATUS_UNAVAILABLE");
  assert.equal(f.counts().attempts,0);
- const done=await run();assert.equal(done.status,"NO_DUE_WORK");assert.equal(done.removed,3);assert.equal(f.counts().reads,1);assert.equal(checks,3);
+ const done=await run();assert.equal(done.status,"NO_DUE_WORK");assert.equal(done.removed,3);assert.equal(f.counts().reads,1);assert.equal(checks,5);
 });
 test("F015/F048 W067 S040: actual primary/private retention adapters run independently through existing supervisor",async()=>{
  const primary=fixture("primary",{due:3,badReceipt:true}),priv=fixture("private",{due:4,hard:0}),controller=new AbortController();
@@ -68,4 +68,15 @@ test("F015/F048 W067 S040: actual primary/private retention adapters run indepen
  assert.equal(reports.find(x=>x[0]==="PRIVATE_RETENTION")[1].removed,4);
  assert.equal(priv.counts().remaining,0);assert.equal(priv.counts().reads,1);assert.equal(primary.counts().attempts,1);assert.equal(primary.counts().stopped,true);
  const stopped=await lanes.PRIVATE_RETENTION.tick();assert.equal(stopped.status,"RETENTION_STOPPED");assert.equal(priv.counts().attempts,1);
+});
+
+test("F015/W067 S040: retention rechecks live admission after a verified batch and on every later wake",async()=>{
+ const f=fixture("primary",{due:55,hard:0});let allowSecond=false,enabled=true;
+ const run=createProductionRetentionTick({lane:"primary",writer:f.writer,reader:f.reader,limit:32,maxBatches:2,assertCommissioned:async()=>enabled&&(allowSecond||f.counts().attempts===0)});
+ const first=await run();
+ assert.equal(first.status,"EXPIRY_COMMISSIONING_REQUIRED");assert.equal(first.removed,32);assert.equal(first.dueCount,23);
+ assert.equal(f.counts().commits,1);assert.equal(f.counts().reads,1);assert.equal(f.counts().attempts,1);
+ assert.equal((await run()).status,"EXPIRY_COMMISSIONING_REQUIRED");assert.equal(f.counts().attempts,1);
+ allowSecond=true;const second=await run();assert.equal(second.status,"NO_DUE_WORK");assert.equal(second.removed,23);assert.equal(f.counts().attempts,2);
+ enabled=false;assert.equal((await run()).status,"EXPIRY_COMMISSIONING_REQUIRED");assert.equal(f.counts().attempts,2);
 });

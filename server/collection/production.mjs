@@ -319,23 +319,28 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
  const prefix="clean."+expiryNames[lane],scope=lane==="private"?[manifestSha256]:[];
  const read=async(name,args)=>expiryTransaction(reader,"reader",async c=>one(await c.query("SELECT "+prefix+name+"_v39("+args.map((_,i)=>"$"+(i+1)).join(",")+") v",args)).v);
  const status=async()=>expiryStatus(lane,await read("status",scope));
- let held=false,commissioned=false;
+ let held=false;
+ const admission=async()=>{
+  if(signal?.aborted)return "RETENTION_STOPPED";
+  try{if(await assertCommissioned({lane,writer,reader})!==true)return "EXPIRY_COMMISSIONING_REQUIRED"}catch{return "EXPIRY_COMMISSIONING_UNAVAILABLE"}
+  return signal?.aborted?"RETENTION_STOPPED":null;
+ };
  return async function tick(){
   if(held)return {status:"EXPIRY_RECONCILIATION_REQUIRED_NO_REPLAY",removed:0};
   if(signal?.aborted)return {status:"RETENTION_STOPPED",removed:0};
-  // A read/commissioning failure BEFORE a deletion attempt cannot be an
-  // uncertain deletion. Fresh wakes may recheck, not replay a deletion.
-  if(!commissioned){
-   try{if(await assertCommissioned({lane,writer,reader})!==true)return {status:"EXPIRY_COMMISSIONING_REQUIRED",removed:0};}catch{return {status:"EXPIRY_COMMISSIONING_UNAVAILABLE",removed:0};}
-   commissioned=true;
-  }
+  // Catalog pins can be cached by the protected role adapter, but the
+  // applicable owner admission is live. A revoked authorization is a
+  // known pre-mutation hold, not an uncertain deletion or a replay.
+  const authorized=await admission();
+  if(authorized)return {status:authorized,removed:0};
   let before;
   try{before=await status()}catch{return {status:"RETENTION_STATUS_UNAVAILABLE",removed:0};}
   let current=before,removed=0,batches=0,deadlineEvidenceHold=before.hard>0||Boolean(before.foreignHard),predeadlineUnproven=false;
   const report=s=>({status:s,removed,batches,dueCount:current.due,hardOverdue:current.hard,foreignHardOverdue:current.foreignHard??0,initialHardOverdue:before.hard,deadlineEvidenceHold,predeadlineUnproven});
   if(before.deletionStopUnresolved||before.invalid)return report("RETENTION_HOLD");
   for(let i=0;i<maxBatches&&current.due>0;i++){
-   if(signal?.aborted)return report("RETENTION_STOPPED");
+   const authorized=await admission();
+   if(authorized)return report(authorized);
    let batch,ack=false,commitAttempted=false;
    try{
     await expiryTransaction(writer,"writer",async c=>{

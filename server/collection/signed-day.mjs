@@ -662,25 +662,30 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   // The optional T24 reader uses exactly the SAME pinned daily policy.
   // No new calendar, queue, independent scheduler or signing authority.
   let t24Compiled=null,t24Review=null,t24Configuration="T24_NOT_CONFIGURED";
+  const witnessConfigured=typeof witnessPool?.connect==="function"&&!pools.includes(witnessPool)&&typeof assertWitnessCommissioned==="function";
   if(t24ReviewerPublicKeyPem!==undefined){
    t24Configuration="T24_CONFIGURATION_HELD";
    try{
-    need(typeof witnessPool?.connect==="function"&&!pools.includes(witnessPool)&&typeof assertWitnessCommissioned==="function","T24_WITNESS_ROLE_UNAVAILABLE");
     t24Review=compileT24Policy({policyBytes:calendar.policyBytes,policySha256:calendar.policySha256,reviewerPublicKeyPem:t24ReviewerPublicKeyPem},trust);
     t24Compiled=compileLaterCalendar(calendar,trust,{"T-24h":86400000});t24Configuration="T24_CONFIGURED";
    }catch{t24Review=null;t24Compiled=null;}
   }
+  // Enrollment consumes immutable reviewed permits and does not write a
+  // witness. Only T24 execution requires the distinct commissioned writer.
+  // A missing witness actor must not strand the earlier READY task.
+  const t24Execution=!!t24Review&&witnessConfigured;
   const input=purpose=>{
    const c={pool:readerPool,trust,scope,selectionPurpose:purpose};
-   const later=makeLaterPreInput(c,compiled),t24=t24Review?makeLaterPreInput(c,t24Compiled,args=>readT24WithCompiledPolicy(args,t24Review),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO"):null;
+   const t24Enabled=!!t24Review&&(purpose==="ENROLLMENT"||t24Execution);
+   const later=makeLaterPreInput(c,compiled),t24=t24Enabled?makeLaterPreInput(c,t24Compiled,args=>readT24WithCompiledPolicy(args,t24Review),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO"):null;
    return combinePreInputs(later,t24);
   };
   // Separate ephemeral roster authority and selection cursors for each
   // lane. Only immutable reviewed calendar metadata is shared.
-  const lane=(tick,intervalMs,reader)=>Object.freeze({intervalMs,tick:async()=>{
+  const lane=(tick,intervalMs,reader,execution=false)=>Object.freeze({intervalMs,tick:async()=>{
    const result=await tick();
    const selection=reader.selectionSummary();
-   return {...result,t24Configuration,selection:signal.aborted?null:selection};
+   return {...result,t24Configuration:execution&&t24Review&&!t24Execution?"T24_WITNESS_CONFIGURATION_HELD":t24Configuration,selection:signal.aborted?null:selection};
   }});
   const lanes={};
   if(enrollment){
@@ -697,9 +702,9 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
      proofArchiveConfiguration="PRE_PROOF_ARCHIVE_CONFIGURED";
     }catch{proofArchiveConfiguration="PRE_PROOF_ARCHIVE_CONFIGURATION_HELD";}
    }
-   const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Review?witnessPool:undefined,assertWitnessCommissioned:t24Review?assertWitnessCommissioned:undefined,readFieldProofBatch});
-   const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Review?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
-   lanes.PRE=lane(async()=>({...await preTick(),proofArchiveConfiguration}),preIntervalMs,pre);
+   const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Execution?witnessPool:undefined,assertWitnessCommissioned:t24Execution?assertWitnessCommissioned:undefined,readFieldProofBatch});
+   const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Execution?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
+   lanes.PRE=lane(async()=>({...await preTick(),proofArchiveConfiguration}),preIntervalMs,pre,true);
   }
   return Object.freeze(lanes);
  }

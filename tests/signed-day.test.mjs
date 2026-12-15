@@ -300,8 +300,14 @@ test("F026/F027 W064/W065 S008/S019: V0101 T24 registry uses retained SOURCE pro
  const first=await lanes.PREPARE.tick(),second=await lanes.PREPARE.tick();
  assert.equal(first.t24Configuration,"T24_CONFIGURED");assert.equal(first.selection.selectedDomain,"LATER");assert.equal(first.selection.selected,2);
  assert.equal(second.selection.selectedDomain,"T24");assert.equal(second.selection.selected,1);
- const unavailable=createProductionLaterPreLanes({...conf,witnessPool:conf.prePool});const fallback=await unavailable.PREPARE.tick();
- assert.equal(fallback.t24Configuration,"T24_CONFIGURATION_HELD");assert.equal(fallback.selection.selected,2);assert.equal(opens,0);
+ const unavailable=createProductionLaterPreLanes({...conf,witnessPool:conf.prePool});
+ const fallback=await unavailable.PREPARE.tick(),eligibleT24=await unavailable.PREPARE.tick(),heldPre=await unavailable.PRE.tick();
+ assert.equal(fallback.t24Configuration,"T24_CONFIGURED");assert.equal(fallback.selection.selected,2);
+ assert.equal(eligibleT24.selection.selectedDomain,"T24");assert.equal(eligibleT24.selection.selected,1);
+ assert.equal(heldPre.t24Configuration,"T24_WITNESS_CONFIGURATION_HELD");assert.equal(heldPre.claimed,0);
+ const onlyEnrollment=createProductionLaterPreLanes({...conf,witnessPool:undefined,assertWitnessCommissioned:undefined,prePool:undefined,sourcePool:undefined,fragmentReader:undefined},["PREPARE"]);
+ await onlyEnrollment.PREPARE.tick();assert.equal((await onlyEnrollment.PREPARE.tick()).selection.selectedDomain,"T24");
+ assert.equal(opens,0);
  const tampered=stored();tampered[0].review_wire_bytes[20]^=1;
  const held=createProductionLaterPreLanes({...conf,readerPool:fixture({head:bothHead,packets:[...laterData.packets,...tampered]}).pool});
  await held.PREPARE.tick();const other=await held.PREPARE.tick();assert.equal(other.selection.selectedDomain,"LATER");assert.deepEqual(other.selection.heldDomains,["T24"]);assert.equal(opens,0);
