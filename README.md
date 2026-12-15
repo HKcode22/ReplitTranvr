@@ -84,3 +84,7 @@ The existing restricted V0100/V0114 ENSURE batch now has a reusable PREPARE tick
 
 ### Actual current signed-day index reader
 `server/collection/signed-day.mjs` reads the existing V0097/V0098 signed current head and immediate predecessor in one restricted read-only PostgreSQL snapshot, using the actual existing Ed25519 signature domain and stable protected public-key trust. It validates append-only identity, cutoff/expiry and missing claimed-day state. Private bytes are not serialized. It does not yet hydrate the linked registries or verify the separate child signatures; no live read, paid authority or production changes. CI pending.
+
+
+### Exact stored SOURCE child reader
+`readProductionSignedSourceChild` authenticates the exact admitted signed day revision, one selected signed registry and the separately Ed25519-reviewed query in a single restricted snapshot. It translates those bytes using `translateSignedSourceChild` and returns a non-enumerable binding, not spending permission. It reads no unrelated PRE/POST payload or newer index in place of the admitted child. Actual protected runtime and authentic private-schema tests remain required. CI pending.

@@ -2,6 +2,7 @@
 // No new signing schema, role, DDL, network provider or paid authorization.
 // One restricted repeatable-read snapshot for the current and prior index.
 import {createHash,createPublicKey,verify} from "node:crypto";
+import {translateSignedSourceChild} from "./signed-source.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -69,22 +70,26 @@ const metadata="run_day_index,revision,previous_index_sha256,content_sha256,revi
 const headSql="SELECT "+metadata+",CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(review_wire_bytes) BETWEEN 100 AND 4096 THEN review_wire_bytes END AS review_wire_bytes,CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(payload_bytes) BETWEEN 100 AND 1048576 THEN payload_bytes END AS payload_bytes FROM "+INDEX+" WHERE run_day_index=$1 ORDER BY revision DESC LIMIT 1";
 const priorSql="SELECT "+metadata+",CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(payload_bytes) BETWEEN 100 AND 1048576 THEN payload_bytes END AS payload_bytes FROM "+INDEX+" WHERE run_day_index=$1 AND revision=$2";
 const noGo=(status,day)=>Object.freeze({status,runDayIndex:day,providerCalls:0,databaseWrites:0,paidGo:false});
-export async function readProductionSignedDay({pool,trust,runDayIndex}){
+export function readProductionSignedDay(config){return readSignedDay(config,null);}
+async function readSignedDay({pool,trust,runDayIndex},source){
  const t=structuredClone(trust),key=publicDayKey(t);
  need(typeof pool?.connect==="function"&&int(runDayIndex,1,31),"READ_SCOPE");
+ if(source)need(int(source.indexRevision,1,1024)&&sha(source.indexSha256)&&sha(source.routingIntentSha256)&&sha(source.queryDigestSha256),"SOURCE_SELECTOR");
  const c=await pool.connect();let begun=false,rollbackAttempted=false;
  try{
   begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
   const now=await readerClock(c,t);
-  const got=await c.query(headSql,[runDayIndex]);
+  const got=source?await c.query(headSql.replace(" ORDER BY revision DESC LIMIT 1"," AND revision=$2"),[runDayIndex,source.indexRevision]):await c.query(headSql,[runDayIndex]);
   let result;
   if(got?.rowCount===0&&got.rows?.length===0){
+   if(source)need(false,"EXACT_SOURCE_DAY_UNAVAILABLE");
    const claim=await c.query("SELECT run_day_index,first_committed_at_utc FROM "+CLAIM+" WHERE run_day_index=$1",[runDayIndex]);
    need(claim?.rowCount===0&&claim.rows?.length===0||claim?.rowCount===1&&claim.rows?.length===1&&claim.rows[0].run_day_index===runDayIndex&&db(claim.rows[0].first_committed_at_utc)<=now,"CLAIM");
    result=noGo(claim.rowCount?"CLAIMED_SIGNED_DAY_INDEX_UNAVAILABLE_NO_REPLAY":"SIGNED_DAY_NOT_PUBLISHED",runDayIndex);
   }else{
    const row=one(got),meta=checkMetadata(row,t,runDayIndex,now);
+   if(source)need(row.revision===source.indexRevision&&row.content_sha256===source.indexSha256,"EXACT_SOURCE_DAY_PIN");
    if(meta.expiry<=now)result=noGo("SIGNED_DAY_INDEX_EXPIRED_NO_REPLAY",runDayIndex);
    else{
     const signed=authenticate(row,t,key,runDayIndex,now,meta);
@@ -97,15 +102,85 @@ export async function readProductionSignedDay({pool,trust,runDayIndex}){
       const previous=parseIndex(prior,t,runDayIndex);
       need(previous.entries.length<current.entries.length&&previous.entries.every((e,i)=>JSON.stringify(e)===JSON.stringify(current.entries[i])),"APPEND_ONLY");
      }
+     const selected=source?await readSourcePair(c,t,current,signed,source,now):null;
      const at=db(one(await c.query("SELECT clock_timestamp() AS now")).now);
-     need(at>=now&&at<signed.valid&&at<signed.expiry,"FINAL_CLOCK");
+     need(at>=now&&at<signed.valid&&at<signed.expiry&&(!selected||at<selected.validUntil&&at<selected.expiry&&at<selected.hardLatest),"FINAL_CLOCK");
      result={status:"SIGNED_DAY_INDEX_VERIFIED_NO_GO",runDayIndex,revision:row.revision,entryCount:current.entries.length,observedDbClockUtc:new Date(at).toISOString(),providerCalls:0,databaseWrites:0,paidGo:false};
      // Exact signed bytes stay in process; never serialize private identities
      // or confuse index integrity with actual SOURCE/PRE/POST admission.
-     Object.defineProperties(result,{privateIndex:{get:()=>structuredClone(current),enumerable:false},privateIndexBytes:{get:()=>Buffer.from(row.payload_bytes),enumerable:false},privateIndexSha256:{value:row.content_sha256,enumerable:false}});Object.freeze(result);
+     Object.defineProperties(result,{privateIndex:{get:()=>structuredClone(current),enumerable:false},privateIndexBytes:{get:()=>Buffer.from(row.payload_bytes),enumerable:false},privateIndexSha256:{value:row.content_sha256,enumerable:false},...(selected?{privateSource:{value:selected,enumerable:false}}:{})});Object.freeze(result);
     }
    }
   }
   rollbackAttempted=true;await c.query("ROLLBACK");begun=false;return result;
  }finally{try{if(begun&&!rollbackAttempted)await c.query("ROLLBACK")}finally{c.release(true)}}
+}
+
+const sourceReg=/^data-collection\/phase5\/frozen\/source_[A-Za-z0-9_.-]{8,125}\.json$/;
+const sourcePacket=/^data-collection\/phase5\/frozen\/sourceq_[A-Za-z0-9_.-]{8,110}\.json$/;
+const packetAudience="HKcode22/ReplitTranvr:PHASE6_PRIVATE_SOURCE_POST_REVIEW";
+const packetReviewKeys=["schema","audience","kind","logicalPath","contentSha256","reviewedCodeSha","manifestSha256","rightsSha256","runDayIndex","shardIndex","externalReviewEvidenceSha256","reviewedAtUtc","retentionNotAfterUtc","validUntilUtc","reviewerPublicKeyFingerprintSha256"];
+const routingDigest=e=>hash(JSON.stringify(["phase6-reviewed-shard-handoff-v39",e.lane,e.runDayIndex,e.shardIndex,e.filePath,e.fileSha256,e.sourceRegistryFilePath,e.sourceRegistrySha256,e.notBeforeUtc,e.hardLatestUtc]));
+// Exactly the selected signed registry/query, not every other lane's
+// private payload. SQL never returns expired or oversized bytes.
+const packetSql="SELECT logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,committed_at_utc,CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(payload_bytes) BETWEEN 100 AND $3::integer THEN payload_bytes END AS payload_bytes,CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(review_wire_bytes) BETWEEN 100 AND 4096 THEN review_wire_bytes END AS review_wire_bytes FROM "+PACKET+" WHERE logical_path=$1 AND kind=$2";
+function packetMeta(row,t,route,kind,logicalPath,pin,max,now){
+ need(row&&row.logical_path===logicalPath&&row.kind===kind&&row.run_day_index===route.runDayIndex&&row.shard_index===route.shardIndex&&row.content_sha256===pin&&row.reviewed_code_sha===t.reviewedCodeSha&&row.manifest_sha256===t.manifestSha256&&row.rights_sha256===t.rightsSha256&&sha(row.external_review_sha256),"SOURCE_PACKET_SCOPE");
+ need(Buffer.isBuffer(row.payload_bytes)&&int(row.payload_bytes.length,100,max)&&hash(row.payload_bytes)===pin,"SOURCE_PACKET_BYTES");
+ const reviewed=db(row.externally_reviewed_at_utc),committed=db(row.committed_at_utc),expiry=db(row.retention_not_after_utc);
+ need(reviewed<=committed&&committed<=now&&expiry>now&&expiry-reviewed<=MAX7,"SOURCE_PACKET_CLOCK");
+ return {reviewed,committed,expiry};
+}
+function authenticateSourcePacket(row,t,route,meta,now){
+ need(sha(t.queryReviewerFingerprintSha256)&&typeof t.queryReviewerPublicKeyPem==="string"&&t.queryReviewerPublicKeyPem.startsWith("-----BEGIN PUBLIC KEY-----")&&t.queryReviewerPublicKeyPem.length<=4096,"SOURCE_QUERY_KEY");
+ const key=createPublicKey(t.queryReviewerPublicKeyPem);
+ need(key.asymmetricKeyType==="ed25519"&&hash(key.export({type:"spki",format:"der"}))===t.queryReviewerFingerprintSha256,"SOURCE_QUERY_KEY");
+ const w=json(row.review_wire_bytes,100,4096);
+ need(Buffer.from(JSON.stringify(w)).equals(row.review_wire_bytes)&&exact(w,["review","signatureBase64"])&&exact(w.review,packetReviewKeys),"SOURCE_QUERY_WIRE");
+ const r=w.review;
+ need(r.schema==="v39.phase6.external-source-post-review-ed25519.v1"&&r.audience===packetAudience&&r.kind==="SOURCE_QUERY_PACKET"&&r.logicalPath===row.logical_path&&r.contentSha256===row.content_sha256&&r.reviewedCodeSha===t.reviewedCodeSha&&r.manifestSha256===t.manifestSha256&&r.rightsSha256===t.rightsSha256&&r.runDayIndex===route.runDayIndex&&r.shardIndex===route.shardIndex&&r.externalReviewEvidenceSha256===row.external_review_sha256&&r.reviewerPublicKeyFingerprintSha256===t.queryReviewerFingerprintSha256,"SOURCE_QUERY_REVIEW_PIN");
+ const reviewed=utc(r.reviewedAtUtc),valid=utc(r.validUntilUtc),expiry=utc(r.retentionNotAfterUtc);
+ need(reviewed===meta.reviewed&&expiry===meta.expiry&&reviewed<=now&&now<valid&&valid<=expiry,"SOURCE_QUERY_REVIEW_CLOCK");
+ need(typeof w.signatureBase64==="string"&&/^[A-Za-z0-9+/]{86}==$/.test(w.signatureBase64),"SOURCE_QUERY_SIGNATURE");
+ const sig=Buffer.from(w.signatureBase64,"base64");
+ need(sig.length===64&&sig.toString("base64")===w.signatureBase64&&verify(null,Buffer.from(packetAudience+":v1\n"+JSON.stringify(r)),key,sig),"SOURCE_QUERY_SIGNATURE");
+ return {valid,expiry};
+}
+async function readSourcePair(c,t,index,signed,source,now){
+ const routes=index.entries.filter(e=>e.lane==="SOURCE"&&routingDigest(e)===source.routingIntentSha256);
+ need(routes.length===1,"SOURCE_ROUTE");
+ const route=routes[0],hardLatest=utc(route.hardLatestUtc);
+ need(sourceReg.test(route.filePath)&&utc(route.notBeforeUtc)<=now&&now<hardLatest,"SOURCE_ROUTE_WINDOW");
+ const registry=one(await c.query(packetSql,[route.filePath,"SOURCE_DAY_REGISTRY",100000]));
+ const rm=packetMeta(registry,t,route,"SOURCE_DAY_REGISTRY",route.filePath,route.fileSha256,100000,now);
+ need(registry.external_review_sha256===route.reviewEvidenceSha256&&rm.committed<=utc(route.publishedAtUtc)&&rm.expiry>=signed.expiry,"SOURCE_REGISTRY_CUSTODY");
+ const reg=json(registry.payload_bytes,100,100000);
+ need(exact(reg,["schema","manifestSha256","runDayIndex","entries"])&&reg.schema==="v39.phase5.signed-per-day-source-batch-readonly.v1"&&reg.manifestSha256===t.manifestSha256&&reg.runDayIndex===route.runDayIndex&&Array.isArray(reg.entries)&&int(reg.entries.length,1,96),"SOURCE_REGISTRY");
+ const paths=new Set(),queries=new Set();let found;
+ for(const e of reg.entries){
+  need(e&&sourcePacket.test(e.filePath??"")&&sha(e.expectedPacketSha256)&&sha(e.expectedQueryDigestSha256)&&!paths.has(e.filePath)&&!queries.has(e.expectedQueryDigestSha256),"SOURCE_REGISTRY_MEMBER");
+  paths.add(e.filePath);queries.add(e.expectedQueryDigestSha256);if(e.expectedQueryDigestSha256===source.queryDigestSha256)found=e;
+ }
+ need(found,"SOURCE_QUERY_NOT_IN_REGISTRY");
+ const q=one(await c.query(packetSql,[found.filePath,"SOURCE_QUERY_PACKET",200000]));
+ const qm=packetMeta(q,t,route,"SOURCE_QUERY_PACKET",found.filePath,found.expectedPacketSha256,200000,now);
+ need(qm.committed<=rm.committed&&qm.expiry>=rm.expiry,"SOURCE_QUERY_CUSTODY");
+ const authenticated=authenticateSourcePacket(q,t,route,qm,now);
+ const translated=translateSignedSourceChild({registryBytes:registry.payload_bytes,packetBytes:q.payload_bytes,registryPath:route.filePath,packetPath:found.filePath,scope:{...source.scope,manifestSha256:t.manifestSha256,releaseSha256:t.releaseSha256,rightsSha256:t.rightsSha256,runDayIndex:route.runDayIndex,registrySha256:route.fileSha256,queryDigestSha256:source.queryDigestSha256}});
+ // A child may be admitted before the physical GET, but never after its
+ // original hard latest. Both independently signed windows remain bounded.
+ need(translated.binding.start>=utc(route.notBeforeUtc)&&translated.binding.end<=hardLatest&&now<translated.binding.end,"SOURCE_QUERY_ROUTE_GEOMETRY");
+ return Object.freeze({translated,validUntil:Math.min(signed.valid,authenticated.valid),expiry:Math.min(signed.expiry,rm.expiry,authenticated.expiry),hardLatest});
+}
+// The protected caller provides the original run/routing inputs and reviewed
+// runtime limits. Read the exact admitted revision (not a newer append-only
+// head) so an unrelated publication cannot strand a valid in-flight child.
+// Returned binding is non-enumerable and not a paid admission or signer.
+export async function readProductionSignedSourceChild({pool,trust,runDayIndex,indexRevision,indexSha256,routingIntentSha256,queryDigestSha256,scope}){
+ const result=await readSignedDay({pool,trust,runDayIndex},{indexRevision,indexSha256,routingIntentSha256,queryDigestSha256,scope:structuredClone(scope)});
+ if(result.status!=="SIGNED_DAY_INDEX_VERIFIED_NO_GO")return result;
+ const s=result.privateSource;
+ const out={status:"SIGNED_SOURCE_CHILD_BOUND_NO_GO",runDayIndex,revision:result.revision,observedDbClockUtc:result.observedDbClockUtc,providerCalls:0,databaseWrites:0,paidGo:false};
+ Object.defineProperties(out,{privateBinding:{value:s.translated.binding,enumerable:false},privateMaxResponseAndPersistSeconds:{value:s.translated.maxResponseAndPersistSeconds,enumerable:false},privateReviewValidUntilMs:{value:s.validUntil,enumerable:false},privateReviewExpiryMs:{value:s.expiry,enumerable:false}});
+ return Object.freeze(out);
 }

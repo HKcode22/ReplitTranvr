@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild} from "../server/collection/signed-day.mjs";
 const H=x=>x.repeat(64),hash=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString();
 const {publicKey,privateKey}=generateKeyPairSync("ed25519"),pem=publicKey.export({type:"spki",format:"pem"}).toString();
 const trust={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:"phase6_private_reader_login_fixture",reviewedCodeSha:"a".repeat(40),manifestSha256:H("b"),calendarSha256:H("c"),releaseSha256:H("d"),rightsSha256:H("e"),dayReviewerFingerprintSha256:hash(publicKey.export({type:"spki",format:"der"})),dayReviewerPublicKeyPem:pem};
@@ -13,7 +13,7 @@ function row(revision,previous,entries,{valid=T+120000,expiry=T+3600000}={}){
  const signatureBase64=sign(null,Buffer.from(review.audience+":v1\n"+JSON.stringify(review)),privateKey).toString("base64");
  return {run_day_index:18,revision,previous_index_sha256:previous,content_sha256,reviewed_code_sha:trust.reviewedCodeSha,manifest_sha256:trust.manifestSha256,calendar_sha256:trust.calendarSha256,release_sha256:trust.releaseSha256,rights_sha256:trust.rightsSha256,external_review_sha256:H("3"),externally_reviewed_at_utc:new Date(T-1000),retention_not_after_utc:new Date(expiry),committed_at_utc:new Date(T-500),payload_bytes,review_wire_bytes:Buffer.from(JSON.stringify({review,signatureBase64}))};
 }
-function fixture({head,prior,claim=false,badRole=false,badAcl=false,final=T+5,rollbackFail=false}={}){
+function fixture({head,prior,claim=false,badRole=false,badAcl=false,final=T+5,rollbackFail=false,selected,packets=[]}={}){
  const calls=[];let releases=0;
  const id={db:"neondb",ver:160016,ro:"on",replica:false,actor:"phase6_private_frozen_reader_v39",login:trust.expectedReaderSessionLogin,now:new Date(T),login_enabled:true,login_super:false,login_createrole:false,login_createdb:false,login_bypass:false,group_login:false,group_super:false,group_bypass:false};
  for(let i=0;i<3;i++){id["acl_"+i+"_select"]=true;for(const p of ["insert","update","delete","truncate"])id["acl_"+i+"_"+p]=false;}
@@ -26,7 +26,8 @@ function fixture({head,prior,claim=false,badRole=false,badAcl=false,final=T+5,ro
   if(sql.startsWith("SELECT current_database"))return res(id);
   if(sql.includes("signed_run_day_epoch_claim"))return res(claim?{run_day_index:18,first_committed_at_utc:new Date(T-10000)}:null);
   if(sql.includes("ORDER BY revision DESC")){assert.deepEqual(args,[18]);return res(head)}
-  if(sql.includes("AND revision=$2")){assert.deepEqual(args,[18,1]);return res(prior)}
+  if(sql.includes("AND revision=$2")){if(sql.includes("AS review_wire_bytes")){assert.deepEqual(args,[18,selected?.revision]);return res(selected)}assert.deepEqual(args,[18,1]);return res(prior)}
+  if(sql.includes("FROM phase6_private.frozen_native_packet_v39"))return res(packets.find(x=>x.logical_path===args[0]&&x.kind===args[1]));
   if(sql==="SELECT clock_timestamp() AS now")return res({now:new Date(final)});
   throw Error("unexpected SQL");
  }})};return {pool,calls,releases:()=>releases};
@@ -52,4 +53,52 @@ test("F015/F042/F048: missing claimed day never falls back, unclaimed missing di
  assert.equal((await read(fixture({head:expired}))).status,"SIGNED_DAY_INDEX_EXPIRED_NO_REPLAY");
  const stale=row(1,null,[entry(1)],{valid:T-1});
  assert.equal((await read(fixture({head:stale}))).status,"SIGNED_DAY_REVIEW_EXPIRED_NO_REPLAY");
+});
+
+const queryKeyPair=generateKeyPairSync("ed25519"),queryFingerprint=hash(queryKeyPair.publicKey.export({type:"spki",format:"der"}));
+const sourceTrust={...trust,queryReviewerFingerprintSha256:queryFingerprint,queryReviewerPublicKeyPem:queryKeyPair.publicKey.export({type:"spki",format:"pem"}).toString()};
+function sourceFixture(){
+ const day=18,start=T+10000,end=start+60000,cutoff=start+900000,service=cutoff+86400000,query=H("9"),registryPath="data-collection/phase5/frozen/source_fixture_day18.json",packetPath="data-collection/phase5/frozen/sourceq_fixture_day18.json";
+ const scope={githubRunId:"12345678",providerContractSha256:H("7"),rangeEvidenceSha256:H("8"),maxRangeMinutes:240,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,sourceAccessSeconds:72000,rightsNotAfterUtc:iso(T+172800000)}};
+ // Use an exact minute-aligned local service window. The physical SOURCE
+ // slot and cutoff are independent signed UTC instants.
+ const serviceStart=Math.ceil(service/60000)*60000,serviceEnd=serviceStart+14400000;
+ const local=x=>new Date(x+28800000).toISOString().slice(0,16);
+ const plan={day:{runDayIndex:day,scheduledStartUtc:iso(serviceStart)},acquisition:{runDayIndex:day,slot:"HUB",horizon:"T-24h",icao:"WSSS",queryKey:"P5_D18_WSSS_T24_PART01",apiUnitsPerAttempt:2,maxAttempts:1,providerQueryDirection:"Departure",serviceWindowStartUtc:iso(serviceStart),serviceWindowEndUtc:iso(serviceEnd),scheduledRequestUtc:iso(start),earliestPlannedCutoffUtc:iso(cutoff),physicalChargeDayUtc:iso(start).slice(0,10),plannedAirportSelectionUtc:iso(T-3600000),maxResponseAndPersistSeconds:120},sourcePartition:{schema:"v39.phase5.amendment-c.source-segment-partition.v1",reviewedProviderRangeEvidenceSha256:scope.rangeEvidenceSha256,verifiedProviderMaxRangeMinutes:240,windowShape:"4h",segmentIndex:1,partitionIndex:1},expectedEarlyDrawSha256:H("6"),reviewedReleaseSha256:trust.releaseSha256,reviewedProviderRightsSha256:trust.rightsSha256,openapiSha256:scope.providerContractSha256,independentlyApprovedSourceAndRetention:true,githubOnlyOwnerApproved:true,localFrom:local(serviceStart),localTo:local(serviceEnd),ianaTimezone:"Asia/Singapore",providerApiVersion:"1.15.4",fidsProtocolVersion:"v39"};
+ // Match the exact physical earliest cutoff to the local service start.
+ plan.acquisition.earliestPlannedCutoffUtc=iso(serviceStart-86400000);
+ const pb=Buffer.from(JSON.stringify({schema:"v39.phase5.github-source-one-query-template.v2",manifestSha256:trust.manifestSha256,queryDigestSha256:query,plan}));
+ const rb=Buffer.from(JSON.stringify({schema:"v39.phase5.signed-per-day-source-batch-readonly.v1",manifestSha256:trust.manifestSha256,runDayIndex:day,entries:[{filePath:packetPath,expectedPacketSha256:hash(pb),expectedQueryDigestSha256:query}]}));
+ const route={...entry(1),filePath:registryPath,fileSha256:hash(rb),notBeforeUtc:iso(T-100),hardLatestUtc:iso(end+1000)};
+ const selected=row(1,null,[route]);
+ const meta=(logical_path,kind,payload_bytes,reviewed,committed)=>({logical_path,kind,payload_bytes,content_sha256:hash(payload_bytes),run_day_index:day,shard_index:1,reviewed_code_sha:trust.reviewedCodeSha,manifest_sha256:trust.manifestSha256,rights_sha256:trust.rightsSha256,external_review_sha256:route.reviewEvidenceSha256,externally_reviewed_at_utc:new Date(reviewed),committed_at_utc:new Date(committed),retention_not_after_utc:new Date(T+3600000)});
+ const registry=meta(registryPath,"SOURCE_DAY_REGISTRY",rb,T-5000,T-3000);
+ const packet=meta(packetPath,"SOURCE_QUERY_PACKET",pb,T-9000,T-8000);
+ const r={schema:"v39.phase6.external-source-post-review-ed25519.v1",audience:"HKcode22/ReplitTranvr:PHASE6_PRIVATE_SOURCE_POST_REVIEW",kind:packet.kind,logicalPath:packetPath,contentSha256:packet.content_sha256,reviewedCodeSha:trust.reviewedCodeSha,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,runDayIndex:day,shardIndex:1,externalReviewEvidenceSha256:packet.external_review_sha256,reviewedAtUtc:iso(T-9000),retentionNotAfterUtc:iso(T+3600000),validUntilUtc:iso(T+120000),reviewerPublicKeyFingerprintSha256:queryFingerprint};
+ packet.review_wire_bytes=Buffer.from(JSON.stringify({review:r,signatureBase64:sign(null,Buffer.from(r.audience+":v1\n"+JSON.stringify(r)),queryKeyPair.privateKey).toString("base64")}));
+ const routeHash=hash(JSON.stringify(["phase6-reviewed-shard-handoff-v39","SOURCE",day,1,route.filePath,route.fileSha256,null,null,route.notBeforeUtc,route.hardLatestUtc]));
+ const config={trust:sourceTrust,runDayIndex:day,indexRevision:1,indexSha256:selected.content_sha256,routingIntentSha256:routeHash,queryDigestSha256:query,scope};
+ return {selected,registry,packet,config};
+}
+test("W063/W074/F034/F048 S038: exact admitted revision, selected private registry and separate Ed25519 query translate in one read",async()=>{
+ const s=sourceFixture(),f=fixture({selected:s.selected,packets:[s.registry,s.packet]});
+ const r=await readProductionSignedSourceChild({pool:f.pool,...s.config});
+ assert.equal(r.status,"SIGNED_SOURCE_CHILD_BOUND_NO_GO");assert.equal(r.privateBinding.physicalRequestSha256,s.config.queryDigestSha256);assert.equal(r.providerCalls,0);assert.equal(r.paidGo,false);
+ assert.equal(f.calls.filter(x=>x.includes("FROM phase6_private.frozen_native_packet_v39")).length,2);
+ assert.equal(f.calls.filter(x=>x.startsWith("BEGIN")).length,1);assert.equal(f.calls.filter(x=>x.includes("ORDER BY revision DESC")).length,0);
+ assert.ok(!JSON.stringify(r).includes(s.config.queryDigestSha256));assert.equal(f.releases(),1);
+});
+test("F003/F034/F048: invalid selected query, registry, reviewer or exact revision never produces a binding",async()=>{
+ for(const type of ["missing","signature","hash","foreign","expired","wrongRoute","wrongIndex","wrongKey"]){
+  const s=sourceFixture();
+  if(type==="signature"){const w=JSON.parse(s.packet.review_wire_bytes);w.signatureBase64=Buffer.alloc(64).toString("base64");s.packet.review_wire_bytes=Buffer.from(JSON.stringify(w))}
+  if(type==="hash")s.registry.payload_bytes=Buffer.concat([s.registry.payload_bytes,Buffer.from(" ")]);
+  if(type==="foreign")s.packet.shard_index=2;
+  if(type==="expired")s.packet.retention_not_after_utc=new Date(T-1);
+  if(type==="wrongRoute")s.config.routingIntentSha256=H("0");
+  if(type==="wrongIndex")s.config.indexSha256=H("0");
+  if(type==="wrongKey")s.config.trust={...sourceTrust,queryReviewerPublicKeyPem:pem};
+  const f=fixture({selected:s.selected,packets:type==="missing"?[s.registry]:[s.registry,s.packet]});
+  await assert.rejects(readProductionSignedSourceChild({pool:f.pool,...s.config}));assert.equal(f.releases(),1);
+ }
 });
