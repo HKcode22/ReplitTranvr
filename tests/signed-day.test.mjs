@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
 import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
@@ -214,4 +214,17 @@ test("W064/W065 S005/S019/S038: existing supervisor consumes authenticated calen
  assert.equal(pre.claimed,0);assert.equal(pre.verified,0);
  assert.equal(enroll.status,"ENROLLMENT_TICK_COMPLETE");assert.equal(enroll.newlyRegistered,0);assert.equal(enroll.selection.selected,2);
  assert.equal(writerOpens,0);assert.ok(!JSON.stringify(reports).includes(s.packetsOnly[0].content_sha256));
+});
+
+test("F003/F010 W063 S008/S038: current signed SOURCE batch resolves actual due geometry once per registry, missing peers stay held",async()=>{
+ const s=sourceFixture(),f=fixture({head:s.selected,packets:[s.registry,s.packet]});
+ const candidate={queryDigestSha256:s.config.queryDigestSha256,runDayIndex:18,plannedStartMs:T+10000,hardLatestMs:T+70000};
+ const c={pool:f.pool,trust:s.config.trust,runDayIndex:18,scope:s.config.scope,candidates:[candidate,{...candidate,queryDigestSha256:hash("not in registry")}]};
+ const result=await readProductionSignedSourceBatch(c);
+ assert.equal(result.status,"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO");assert.equal(result.selected,1);assert.equal(result.rejected,1);assert.equal(result.paidGo,false);
+ assert.equal(result.privateEntries[0].binding.physicalRequestSha256,candidate.queryDigestSha256);
+ assert.equal(f.calls.filter(x=>x.includes("FROM phase6_private.frozen_native_packet_v39")).length,2);
+ assert.equal(f.calls.filter(x=>x.startsWith("BEGIN")).length,1);
+ assert.ok(!JSON.stringify(result).includes(candidate.queryDigestSha256));
+ const wrong=await readProductionSignedSourceBatch({...c,candidates:[{...candidate,hardLatestMs:T+69999}]});assert.equal(wrong.selected,0);assert.equal(wrong.rejected,1);
 });

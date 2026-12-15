@@ -144,3 +144,8 @@ test("F003/F017/F048 S018: actual HTTP status counts survive sink uncertainty an
  assert.equal(r.status,"COLLECTION_TICK_COMPLETE");assert.equal(r.processed,5);assert.equal(r.unacknowledgedOutcomes,1);assert.equal(r.outcomes.OUTCOME_ACK_UNKNOWN_NO_REPLAY,1);
  assert.deepEqual(r.non200HttpStatusCounts,{204:1,401:1,403:1,429:1,503:1});assert.deepEqual(seen,responses);
 });
+
+test("F003/F048 W063 S019: actual composed SOURCE child uses shared bounded loop; unknown prearm stops later groups only",async()=>{
+ const calls=[],r=await collectionTick({readDueOriginals:async()=>["unknown","peer","later"].map(opportunityId=>({opportunityId})),runOriginalOnce:async x=>{calls.push(x.opportunityId);return {status:x.opportunityId==="unknown"?"PREARM_UNVERIFIED_NO_REPLAY":"HOLD_SCOPE_OR_STOP"}}},{limit:3,parallelism:2,signal:signal()});
+ assert.deepEqual(calls,["unknown","peer"]);assert.equal(r.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");assert.equal(r.processed,2);
+});

@@ -114,6 +114,25 @@ function sourceScope(row,p){
  row.api_units_per_attempt!==2||row.max_physical_attempts!==1||p.sourceCustody&&(row.provider_api_version!==p.sourceCustody.providerApiVersion||row.fids_protocol_version!==p.sourceCustody.fidsProtocolVersion))fail("EXISTING_SOURCE_SCOPE_DRIFT");
 }
 const sourceQuerySql="SELECT query_digest,manifest_sha256,github_run_id,query_key,run_day_index,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,from_local,to_local,airport_iana_timezone,service_window_start_utc,service_window_end_utc,planned_dispatch_utc,hard_latest_dispatch_utc,prediction_cutoff_utc,api_units_per_attempt,max_physical_attempts,last_reserved_attempt,state,provider_api_version,fids_protocol_version FROM clean.phase5_fids_allowed_query_v39 WHERE query_digest=$1 AND manifest_sha256=$2";
+// Select the actual existing prospective physical opportunities. No new
+// schedule, provider call, prearm or reservation; the final admission still
+// belongs to V0080/V0079 and the current signed SOURCE child.
+export async function readProductionDueSourceCandidates({pool,manifestSha256,rightsSha256,releaseSha256,providerContractSha256,githubRunId,prearmLeadSeconds,limit}){
+ if(typeof pool?.connect!=="function"||![manifestSha256,rightsSha256,releaseSha256,providerContractSha256].every(sha)||!runId(githubRunId)||!Number.isSafeInteger(prearmLeadSeconds)||prearmLeadSeconds<0||prearmLeadSeconds>7200||!Number.isSafeInteger(limit)||limit<1||limit>96)fail("SOURCE_DUE_SCOPE");
+ return transaction(pool,{kind:"SOURCE"},true,async(c,now)=>{
+  const until=new Date(now+prearmLeadSeconds*1000).toISOString(),at=new Date(now).toISOString();
+  const rows=await c.query("SELECT query_digest,manifest_sha256,rights_review_sha256,reviewed_release_sha256,provider_contract_sha256,github_run_id,run_day_index,state,last_reserved_attempt,planned_dispatch_utc,hard_latest_dispatch_utc,prediction_cutoff_utc FROM clean.phase5_fids_allowed_query_v39 WHERE manifest_sha256=$1 AND rights_review_sha256=$2 AND reviewed_release_sha256=$3 AND provider_contract_sha256=$4 AND last_reserved_attempt=0 AND api_units_per_attempt=2 AND max_physical_attempts=1 AND planned_dispatch_utc<=$6::timestamptz AND hard_latest_dispatch_utc>$7::timestamptz AND prediction_cutoff_utc>$7::timestamptz AND ((state='PREPARED' AND github_run_id='00000' AND $7::timestamptz<=hard_latest_dispatch_utc-interval '10 seconds' AND $7::timestamptz<prediction_cutoff_utc-interval '240 seconds') OR (state='ACTIVE' AND github_run_id=$5)) ORDER BY hard_latest_dispatch_utc,planned_dispatch_utc,query_digest LIMIT $8",[manifestSha256,rightsSha256,releaseSha256,providerContractSha256,githubRunId,until,at,limit]);
+  if(!Array.isArray(rows.rows)||rows.rowCount!==rows.rows.length||rows.rows.length>limit)fail("SOURCE_DUE_COUNT");
+  const seen=new Set(),candidates=[];
+  for(const q of rows.rows){
+   const start=dbMs(q.planned_dispatch_utc),end=dbMs(q.hard_latest_dispatch_utc),cutoff=dbMs(q.prediction_cutoff_utc);
+   if(!sha(q.query_digest)||seen.has(q.query_digest)||q.manifest_sha256!==manifestSha256||q.rights_review_sha256!==rightsSha256||q.reviewed_release_sha256!==releaseSha256||q.provider_contract_sha256!==providerContractSha256||!Number.isSafeInteger(q.run_day_index)||q.run_day_index<1||q.run_day_index>31||q.last_reserved_attempt!==0||start>=end||end>=cutoff||start>now+prearmLeadSeconds*1000||end<=now||cutoff<=now||!(q.state==="ACTIVE"&&q.github_run_id===githubRunId||q.state==="PREPARED"&&q.github_run_id==="00000"&&now<=end-10000&&now<cutoff-240000))fail("SOURCE_DUE_ROW");
+   seen.add(q.query_digest);candidates.push(Object.freeze({queryDigestSha256:q.query_digest,runDayIndex:q.run_day_index,plannedStartMs:start,hardLatestMs:end}));
+  }
+  const out={status:"SOURCE_DUE_SELECTION_READ_ONLY",selected:candidates.length,observedDbClockUtc:at,providerCalls:0,databaseWrites:0};
+  Object.defineProperty(out,"privateCandidates",{value:Object.freeze(candidates),enumerable:false});return Object.freeze(out);
+ });
+}
 // The existing V0080 prearm is immutable and distinct from the paid
 // reservation. Never prearm a different run, or replay an unknown write.
 const prearmDigest=p=>digest(["phase5-v0080",p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.earlyDrawSha256,p.rightsSha256].join("|"));

@@ -71,11 +71,12 @@ export async function collectionTick(port,{limit,parallelism,signal}){
  let rows;
  try{rows=await port.readDueOriginals(limit)}catch{return {status:"DUE_SELECTION_UNAVAILABLE",selected:0,processed:0,outcomes:{}}}
  if(!Array.isArray(rows)||rows.length>limit||rows.some(x=>!x||typeof x.opportunityId!=="string"||!x.opportunityId)||new Set(rows.map(x=>x.opportunityId)).size!==rows.length)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
- const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,unacknowledgedOutcomes=0;
+ const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,sourceUncertain=false,unacknowledgedOutcomes=0;
  for(let i=0;i<rows.length&&!signal.aborted&&!uncertain;i+=parallelism){
   const group=rows.slice(i,i+parallelism);
   const done=await Promise.all(group.map(async row=>{
    if(signal.aborted)return null;
+   if(typeof port.runOriginalOnce==="function"){try{return await port.runOriginalOnce(row)}catch{return {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"}}}
    try{return await collectOriginalOnce(row.opportunityId,await port.forOpportunity(row))}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY"}}
   }));
   for(const result of done){
@@ -86,10 +87,10 @@ export async function collectionTick(port,{limit,parallelism,signal}){
     if(result.outcomeAcknowledged!==true)unacknowledgedOutcomes++;
    }
    if(typeof key!=="string")uncertain=true;
-   else{outcomes[key]=(outcomes[key]??0)+1;if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;}
+   else{outcomes[key]=(outcomes[key]??0)+1;if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(["PREARM_UNVERIFIED_NO_REPLAY","SOURCE_PREARM_UNVERIFIED_NO_REPLAY","SOURCE_CLOCK_UNVERIFIED_NO_REPLAY","SOURCE_WAIT_UNVERIFIED_NO_REPLAY","SOURCE_CLOCK_POLL_LIMIT_NO_REPLAY","SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"].includes(key)){uncertain=true;sourceUncertain=true;}}
   }
  }
- return {status:uncertain?"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes};
+ return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted?"COLLECTION_STOPPED":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes};
 }
 export function runCollectionWorker({port,intervalMs,limit,parallelism,signal,report}){
  return runLaneLoop({tick:()=>collectionTick(port,{limit,parallelism,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});

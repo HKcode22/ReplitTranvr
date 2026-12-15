@@ -4,7 +4,8 @@
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {translateSignedSourceChild} from "./signed-source.mjs";
-import {runProductionSourceChild,createProductionEnrollmentTick} from "./production.mjs";
+import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates} from "./production.mjs";
+import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick} from "./pre-queue.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
@@ -74,7 +75,7 @@ const headSql="SELECT "+metadata+",CASE WHEN retention_not_after_utc>clock_times
 const priorSql="SELECT "+metadata+",CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(payload_bytes) BETWEEN 100 AND 1048576 THEN payload_bytes END AS payload_bytes FROM "+INDEX+" WHERE run_day_index=$1 AND revision=$2";
 const noGo=(status,day)=>Object.freeze({status,runDayIndex:day,providerCalls:0,databaseWrites:0,paidGo:false});
 export function readProductionSignedDay(config){return readSignedDay(config,null);}
-async function readSignedDay({pool,trust,runDayIndex},source,later=null){
+async function readSignedDay({pool,trust,runDayIndex},source,later=null,sourceBatch=null){
  const t=structuredClone(trust),key=publicDayKey(t);
  need(typeof pool?.connect==="function"&&int(runDayIndex,1,31),"READ_SCOPE");
  if(source)need(int(source.indexRevision,1,1024)&&sha(source.indexSha256)&&sha(source.routingIntentSha256)&&sha(source.queryDigestSha256),"SOURCE_SELECTOR");
@@ -105,13 +106,17 @@ async function readSignedDay({pool,trust,runDayIndex},source,later=null){
       const previous=parseIndex(prior,t,runDayIndex);
       need(previous.entries.length<current.entries.length&&previous.entries.every((e,i)=>JSON.stringify(e)===JSON.stringify(current.entries[i])),"APPEND_ONLY");
      }
-     const selected=source?await readSourcePair(c,t,current,signed,source,now):later?(later.shardIndex===undefined?await readAutomaticLaterRoster(c,t,current,signed,later,now):await readLaterRoster(c,t,current,signed,later,now)):null;
+     let selected=source?await readSourcePair(c,t,current,signed,source,now):later?(later.shardIndex===undefined?await readAutomaticLaterRoster(c,t,current,signed,later,now):await readLaterRoster(c,t,current,signed,later,now)):sourceBatch?await readSourceBatch(c,t,current,signed,sourceBatch,now):null;
      const at=db(one(await c.query("SELECT clock_timestamp() AS now")).now);
-     need(at>=now&&at<signed.valid&&at<signed.expiry&&(!selected||at<selected.validUntil&&at<selected.expiry&&at<selected.hardLatest),"FINAL_CLOCK");
+     need(at>=now&&at<signed.valid&&at<signed.expiry&&(!selected||sourceBatch||at<selected.validUntil&&at<selected.expiry&&at<selected.hardLatest),"FINAL_CLOCK");
+     if(sourceBatch&&selected){
+      const live=selected.candidates.filter(x=>at<Math.min(x.validUntil,x.expiry,x.hardLatest,x.translated.binding.end));
+      selected=Object.freeze({...selected,candidates:live,rejected:selected.rejected+selected.candidates.length-live.length});
+     }
      result={status:"SIGNED_DAY_INDEX_VERIFIED_NO_GO",runDayIndex,revision:row.revision,entryCount:current.entries.length,observedDbClockUtc:new Date(at).toISOString(),providerCalls:0,databaseWrites:0,paidGo:false};
      // Exact signed bytes stay in process; never serialize private identities
      // or confuse index integrity with actual SOURCE/PRE/POST admission.
-     Object.defineProperties(result,{privateIndex:{get:()=>structuredClone(current),enumerable:false},privateIndexBytes:{get:()=>Buffer.from(row.payload_bytes),enumerable:false},privateIndexSha256:{value:row.content_sha256,enumerable:false},...(selected?{[later?"privateLater":"privateSource"]:{value:selected,enumerable:false}}:{})});Object.freeze(result);
+     Object.defineProperties(result,{privateIndex:{get:()=>structuredClone(current),enumerable:false},privateIndexBytes:{get:()=>Buffer.from(row.payload_bytes),enumerable:false},privateIndexSha256:{value:row.content_sha256,enumerable:false},...(selected?{[later?"privateLater":sourceBatch?"privateSourceBatch":"privateSource"]:{value:selected,enumerable:false}}:{})});Object.freeze(result);
     }
    }
   }
@@ -149,31 +154,70 @@ function authenticateSourcePacket(row,t,route,meta,now){
  need(sig.length===64&&sig.toString("base64")===w.signatureBase64&&verify(null,Buffer.from(packetAudience+":v1\n"+JSON.stringify(r)),key,sig),"SOURCE_QUERY_SIGNATURE");
  return {valid,expiry};
 }
-async function readSourcePair(c,t,index,signed,source,now){
- const routes=index.entries.filter(e=>e.lane==="SOURCE"&&routingDigest(e)===source.routingIntentSha256);
- need(routes.length===1,"SOURCE_ROUTE");
- const route=routes[0],hardLatest=utc(route.hardLatestUtc);
- need(sourceReg.test(route.filePath)&&utc(route.notBeforeUtc)<=now&&now<hardLatest,"SOURCE_ROUTE_WINDOW");
+// Shared registry parse for an exact child or a bounded automatic wake.
+async function readSourceRegistry(c,t,signed,route,now){
+ need(sourceReg.test(route.filePath)&&utc(route.notBeforeUtc)<=now&&now<utc(route.hardLatestUtc),"SOURCE_ROUTE_WINDOW");
  const registry=one(await c.query(packetSql,[route.filePath,"SOURCE_DAY_REGISTRY",100000]));
  const rm=packetMeta(registry,t,route,"SOURCE_DAY_REGISTRY",route.filePath,route.fileSha256,100000,now);
  need(registry.external_review_sha256===route.reviewEvidenceSha256&&rm.committed<=utc(route.publishedAtUtc)&&rm.expiry>=signed.expiry,"SOURCE_REGISTRY_CUSTODY");
  const reg=json(registry.payload_bytes,100,100000);
  need(exact(reg,["schema","manifestSha256","runDayIndex","entries"])&&reg.schema==="v39.phase5.signed-per-day-source-batch-readonly.v1"&&reg.manifestSha256===t.manifestSha256&&reg.runDayIndex===route.runDayIndex&&Array.isArray(reg.entries)&&int(reg.entries.length,1,96),"SOURCE_REGISTRY");
- const paths=new Set(),queries=new Set();let found;
+ const paths=new Set(),byQuery=new Map();
  for(const e of reg.entries){
-  need(e&&sourcePacket.test(e.filePath??"")&&sha(e.expectedPacketSha256)&&sha(e.expectedQueryDigestSha256)&&!paths.has(e.filePath)&&!queries.has(e.expectedQueryDigestSha256),"SOURCE_REGISTRY_MEMBER");
-  paths.add(e.filePath);queries.add(e.expectedQueryDigestSha256);if(e.expectedQueryDigestSha256===source.queryDigestSha256)found=e;
+  need(e&&sourcePacket.test(e.filePath??"")&&sha(e.expectedPacketSha256)&&sha(e.expectedQueryDigestSha256)&&!paths.has(e.filePath)&&!byQuery.has(e.expectedQueryDigestSha256),"SOURCE_REGISTRY_MEMBER");
+  paths.add(e.filePath);byQuery.set(e.expectedQueryDigestSha256,e);
  }
- need(found,"SOURCE_QUERY_NOT_IN_REGISTRY");
+ return {registry,rm,byQuery};
+}
+async function readSourceEntry(c,t,signed,route,registryData,found,scope,now){
+ const {registry,rm}=registryData,hardLatest=utc(route.hardLatestUtc);
  const q=one(await c.query(packetSql,[found.filePath,"SOURCE_QUERY_PACKET",200000]));
  const qm=packetMeta(q,t,route,"SOURCE_QUERY_PACKET",found.filePath,found.expectedPacketSha256,200000,now);
  need(qm.committed<=rm.committed&&qm.expiry>=rm.expiry,"SOURCE_QUERY_CUSTODY");
  const authenticated=authenticateSourcePacket(q,t,route,qm,now);
- const translated=translateSignedSourceChild({registryBytes:registry.payload_bytes,packetBytes:q.payload_bytes,registryPath:route.filePath,packetPath:found.filePath,scope:{...source.scope,manifestSha256:t.manifestSha256,releaseSha256:t.releaseSha256,rightsSha256:t.rightsSha256,runDayIndex:route.runDayIndex,registrySha256:route.fileSha256,queryDigestSha256:source.queryDigestSha256}});
- // A child may be admitted before the physical GET, but never after its
- // original hard latest. Both independently signed windows remain bounded.
+ const translated=translateSignedSourceChild({registryBytes:registry.payload_bytes,packetBytes:q.payload_bytes,registryPath:route.filePath,packetPath:found.filePath,scope:{...scope,manifestSha256:t.manifestSha256,releaseSha256:t.releaseSha256,rightsSha256:t.rightsSha256,runDayIndex:route.runDayIndex,registrySha256:route.fileSha256,queryDigestSha256:found.expectedQueryDigestSha256}});
  need(translated.binding.start>=utc(route.notBeforeUtc)&&translated.binding.end<=hardLatest&&now<translated.binding.end,"SOURCE_QUERY_ROUTE_GEOMETRY");
  return Object.freeze({translated,validUntil:Math.min(signed.valid,authenticated.valid),expiry:Math.min(signed.expiry,rm.expiry,authenticated.expiry),hardLatest});
+}
+async function readSourcePair(c,t,index,signed,source,now){
+ const routes=index.entries.filter(e=>e.lane==="SOURCE"&&routingDigest(e)===source.routingIntentSha256);
+ need(routes.length===1,"SOURCE_ROUTE");
+ const route=routes[0],reg=await readSourceRegistry(c,t,signed,route,now),found=reg.byQuery.get(source.queryDigestSha256);
+ need(found,"SOURCE_QUERY_NOT_IN_REGISTRY");
+ return readSourceEntry(c,t,signed,route,reg,found,source.scope,now);
+}
+// Read each active registry once. An absent or invalid registry is a
+// reported hold, not permission to infer its members or block unrelated
+// available candidates. Conflicting available routes refuse that digest.
+async function readSourceBatch(c,t,index,signed,source,now){
+ const wanted=new Map(source.candidates.map(x=>[x.queryDigestSha256,x])),matches=new Map();let heldShards=0;
+ for(const route of index.entries.filter(e=>e.lane==="SOURCE"&&utc(e.notBeforeUtc)<=now&&now<utc(e.hardLatestUtc))){
+  let reg;try{reg=await readSourceRegistry(c,t,signed,route,now)}catch{heldShards++;continue;}
+  for(const [id,found] of reg.byQuery)if(wanted.has(id)){
+   if(!matches.has(id))matches.set(id,[]);
+   matches.get(id).push({route,reg,found});
+  }
+ }
+ const candidates=[];let rejected=0,conflicts=0;
+ for(const x of source.candidates){
+  const m=matches.get(x.queryDigestSha256);
+  if(!m||m.length!==1){rejected++;if(m?.length>1)conflicts++;continue;}
+  const {route,reg,found}=m[0];
+  try{
+   const child=await readSourceEntry(c,t,signed,route,reg,found,source.scope,now);
+   need(child.translated.binding.start===x.plannedStartMs&&child.translated.binding.end===x.hardLatestMs,"SOURCE_DUE_GEOMETRY");
+   candidates.push(child);
+  }catch{rejected++;}
+ }
+ return Object.freeze({candidates,rejected,conflicts,heldShards});
+}
+export async function readProductionSignedSourceBatch({pool,trust,runDayIndex,scope,candidates}){
+ need(int(runDayIndex,1,31)&&Array.isArray(candidates)&&int(candidates.length,1,96)&&candidates.every(x=>x&&x.runDayIndex===runDayIndex&&sha(x.queryDigestSha256)&&Number.isSafeInteger(x.plannedStartMs)&&Number.isSafeInteger(x.hardLatestMs)&&x.plannedStartMs<x.hardLatestMs)&&new Set(candidates.map(x=>x.queryDigestSha256)).size===candidates.length,"SOURCE_BATCH_SCOPE");
+ const result=await readSignedDay({pool,trust,runDayIndex},null,null,{scope:structuredClone(scope),candidates:structuredClone(candidates)});
+ if(result.status!=="SIGNED_DAY_INDEX_VERIFIED_NO_GO")return result;
+ const s=result.privateSourceBatch,entries=s.candidates.map(x=>Object.freeze({opportunityId:x.translated.binding.physicalRequestSha256,binding:x.translated.binding,maxResponseAndPersistSeconds:x.translated.maxResponseAndPersistSeconds,reviewNotAfterMs:Math.min(x.validUntil,x.expiry)}));
+ const out={status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",runDayIndex,revision:result.revision,selected:entries.length,rejected:s.rejected,conflictingMembers:s.conflicts,heldShards:s.heldShards,observedDbClockUtc:result.observedDbClockUtc,providerCalls:0,databaseWrites:0,paidGo:false};
+ Object.defineProperty(out,"privateEntries",{value:Object.freeze(entries),enumerable:false});return Object.freeze(out);
 }
 // The protected caller provides the original run/routing inputs and reviewed
 // runtime limits. Read the exact admitted revision (not a newer append-only
@@ -447,3 +491,40 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
   }});
   return Object.freeze({PREPARE:lane(prepareTick,prepareIntervalMs,enroll),PRE:lane(preTick,preIntervalMs,pre)});
  }
+
+// One actual automatic SOURCE lane for the existing supervisor. The
+// schedule is the installed allowed-query table, and the signed current
+// day supplies exact child authority. No additional scheduling service.
+// Protected runtime must supply the existing credentials, role admission,
+// budget/STOP/retention checks and durable outcome writer.
+export function createProductionSourceLane({readerPool,sourcePool,trust,scope,runtime,signal,intervalMs,limit,parallelism,prearmLeadSeconds}){
+ need(typeof readerPool?.connect==="function"&&typeof sourcePool?.connect==="function"&&readerPool!==sourcePool&&typeof signal?.aborted==="boolean"&&int(intervalMs,1,2147483647)&&int(limit,1,96)&&int(parallelism,1,limit)&&int(prearmLeadSeconds,0,7200)&&scope&&sha(scope.providerContractSha256)&&typeof scope.githubRunId==="string"&&/^[0-9]{5,25}$/.test(scope.githubRunId)&&scope.githubRunId!=="00000"&&runtime&&typeof runtime.credential==="string"&&runtime.credential.length>0&&[5,15].includes(runtime.pacingHeadroomSeconds)&&["assertCommissioned","prearmAdmission","liveAdmission","recordOutcomeOnce"].every(k=>typeof runtime[k]==="function"),"SOURCE_LANE_SCOPE");
+ const t=structuredClone(trust),s=structuredClone(scope),config=Object.freeze({...runtime,pool:sourcePool,signal});publicDayKey(t);
+ let active=false;
+ return Object.freeze({intervalMs,tick:async()=>{
+  need(!active,"SOURCE_TICK_OVERLAP");active=true;
+  let dueCandidates=0,unavailableDays=0,heldShards=0,conflicts=0,authenticated=0;
+  try{
+   if(signal.aborted)return {status:"COLLECTION_STOPPED",selected:0,processed:0,outcomes:{},dueCandidates:0};
+   const port={
+    async readDueOriginals(bound){
+     const due=await readProductionDueSourceCandidates({pool:sourcePool,manifestSha256:t.manifestSha256,rightsSha256:t.rightsSha256,releaseSha256:t.releaseSha256,providerContractSha256:s.providerContractSha256,githubRunId:s.githubRunId,prearmLeadSeconds,limit:bound});
+     dueCandidates=due.selected;const byDay=new Map();
+     for(const x of due.privateCandidates){if(!byDay.has(x.runDayIndex))byDay.set(x.runDayIndex,[]);byDay.get(x.runDayIndex).push(x);}
+     const all=await Promise.allSettled([...byDay].map(([runDayIndex,candidates])=>readProductionSignedSourceBatch({pool:readerPool,trust:t,runDayIndex,scope:s,candidates})));
+     const verified=new Map();
+     for(const a of all){
+      if(a.status!=="fulfilled"||a.value.status!=="SIGNED_SOURCE_BATCH_VERIFIED_NO_GO"){unavailableDays++;continue;}
+      heldShards+=a.value.heldShards;conflicts+=a.value.conflictingMembers;
+      for(const x of a.value.privateEntries){need(!verified.has(x.opportunityId),"SOURCE_CROSS_DAY_DUPLICATE");verified.set(x.opportunityId,x);}
+     }
+     const ordered=due.privateCandidates.map(x=>verified.get(x.queryDigestSha256)).filter(Boolean);authenticated=ordered.length;return ordered;
+    },
+    async runOriginalOnce(x){return runProductionSourceChild({...config,binding:x.binding,maxResponseAndPersistSeconds:x.maxResponseAndPersistSeconds,reviewNotAfterMs:x.reviewNotAfterMs});}
+   };
+   const result=await collectionTick(port,{limit,parallelism,signal});
+   const status=result.status==="NO_DUE_WORK"&&dueCandidates>0?"SOURCE_SIGNED_SELECTION_HELD":result.status;
+   return {...result,status,dueCandidates,authenticated,unverified:dueCandidates-authenticated,unavailableDays,heldShards,conflicts};
+  }finally{active=false}
+ }});
+}

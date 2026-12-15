@@ -134,3 +134,6 @@ The independent PRE review path can now use `readProductionPreReviewMaterial` to
 
 
 `server/collection/review.mjs` implements the existing independent PRE field-proof issuer using actual restricted committed-original readback and a separately signed authority receipt. It validates the exact permit, policy, distinct pinned signers, actual custody/clock, configured timing and all present separate-lane field evidence; conditional standalone T6 uses the actual canonical prepared fragment. Missing optional observations remain missing. No new database role, schema, signing authority, paid request or publication is granted. Protected archive, signer commissioning and publication remain open.
+
+
+`createProductionSourceLane` now connects the actual restricted PostgreSQL due selector and authenticated current signed-day SOURCE batch to the existing shared supervisor and one-use SOURCE child. No new scheduler or paid ledger. Only the bounded existing unreserved schedule is selected; missing/invalid signed inputs remain holds. Protected runtime must still supply actual commissioned admission, credentials and durable outcome storage.
