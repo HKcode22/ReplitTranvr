@@ -8,7 +8,7 @@ import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
@@ -82,7 +82,12 @@ async function installPrivateReader(){
  await q("GRANT "+group+" TO "+login+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
  const pool=new pg.Pool({...config,user:login,password,max:1});pools.push(pool);
  const scoped={connect:async()=>{const c=await pool.connect();try{await c.query("SET ROLE "+group);return c;}catch(e){c.release(true);throw e;}}};
- return {pool:scoped,login};
+ const publisherLogin="phase6_private_publisher_login_uv022_fixture",publisherGroup="phase6_private_frozen_publisher_v39";
+ await q("CREATE ROLE "+publisherLogin+" LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS");
+ await q("GRANT "+publisherGroup+" TO "+publisherLogin+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
+ const publisher=new pg.Pool({...config,user:publisherLogin,password,max:1});pools.push(publisher);
+ const publisherPool={connect:async()=>{const c=await publisher.connect();try{await c.query("SET ROLE "+publisherGroup);return c;}catch(e){c.release(true);throw e;}}};
+ return {pool:scoped,login,publisherPool,publisherLogin};
 }
 
 function bind(p){
@@ -362,14 +367,35 @@ try{
  await assert.rejects(()=>readExactSignedLaneReceipt(reviewPermit),/PRE_LANE_ARCHIVE_MISSING/);
  // A synthetic independent authority signs the fixture only. Use the real
  // immutable V0106 storage and restricted reader, not a supplied receipt.
- const laneWire={payloadBase64:receiptBytes.toString("base64"),signatureBase64:sign(null,receiptBytes,laneAuthority.privateKey).toString("base64")},wireBytes=Buffer.from(JSON.stringify(laneWire));
- const lanePath="data-collection/phase5/frozen/p7review_"+hash(JSON.stringify(["PRE_LANE_RECEIPT",reviewPermit.runDayIndex,researchDigest(reviewPermit)]))+".json";
- await q("INSERT INTO phase6_private.frozen_native_packet_v39(logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) VALUES($1,'PHASE7_SIGNED_REVIEW',$2,1,$3,$4,$5,$6,$7,$8,$9,$10,NULL)",[lanePath,reviewPermit.runDayIndex,stable.reviewedCodeSha,manifest,rights,hash(wireBytes),hash(receiptBytes),reviewedMaterial.observedAtUtc,exactReview.scope.cutoffUtc,wireBytes]);
+ const laneWire={payloadBase64:receiptBytes.toString("base64"),signatureBase64:sign(null,receiptBytes,laneAuthority.privateKey).toString("base64")};
+ const mailboxTrust={...stable,expectedPublisherSessionLogin:privateReader.publisherLogin};
+ const mailboxConfig={trust:mailboxTrust,policy:reviewed,policySha256:reviewSha256,authorityPublicKeyPem,authorityFingerprintSha256,proofReviewerPublicKeyPem:pem(fieldKeys),proofReviewerFingerprintSha256,forbiddenSignerFingerprints};
+ const publisherConfig={...mailboxConfig,writerPool:privateReader.publisherPool,readerPool:privateReader.pool,signal:new AbortController().signal,assertCommissioned:async()=>true};
+ const publish=createProductionPreReviewPublisher(publisherConfig);
+ const readProof=createProductionPreProofReader({...mailboxConfig,pool:privateReader.pool});
+ assert.equal(await readProof(reviewPermit),null);
+ const laneInput={kind:"PRE_LANE_RECEIPT",permit:reviewPermit,wire:laneWire};
+ assert.equal((await createProductionPreReviewPublisher({...publisherConfig,assertCommissioned:async()=>false})(laneInput)).status,"PRE_REVIEW_PUBLISH_HOLD");
+ const publishedLane=await publish(laneInput);assert.equal(publishedLane.status,"PRE_REVIEW_COMMITTED_VERIFIED");assert.equal(publishedLane.insertAttempted,true);
+ const priorLane=await publish(laneInput);assert.equal(priorLane.status,"PRE_REVIEW_ALREADY_VERIFIED");assert.equal(priorLane.insertAttempted,false);
  assert.deepEqual(await readExactSignedLaneReceipt(reviewPermit),laneWire);
  await assert.rejects(()=>readExactSignedLaneReceipt({...reviewPermit,flightInstanceId:"foreign-permit"}),/PRE_LANE_ARCHIVE_MISSING/);
  const issuer=createProductionPreReviewer({sourcePool,sourceReadTrust,signal:new AbortController().signal,assertCommissioned:async()=>true,policy:reviewed,policySha256:reviewSha256,timingPolicyBytes,timingPolicySha256:hash(timingPolicyBytes),authorityPublicKeyPem,authorityFingerprintSha256,proofSigningKey:fieldKeys.privateKey,proofReviewerFingerprintSha256,forbiddenSignerFingerprints,readExactSignedLaneReceipt});
  console.log("UV022_AUTHENTIC_V0106_PRE_LANE_ARCHIVE_EXACT_READBACK_NO_PROVIDER_PASS");
  const issued=await issuer(reviewPermit);assert.equal(issued.status,"PRE_FIELD_PROOF_ISSUED");assert.equal(issued.scientificPreVerified,false);assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(issued)),"privateProof"),false);
+ // Inject loss of COMMIT acknowledgement after the real local PostgreSQL
+ // commit. The publisher must independently recover the original bytes,
+ // then a restarted publisher must read the existing path without INSERT.
+ let inserts=0;
+ const lostAckPool={connect:async()=>{const c=await privateReader.publisherPool.connect();return {release:x=>c.release(x),query:async(sql,args)=>{if(sql.startsWith("INSERT INTO phase6_private.frozen_native_packet_v39"))inserts++;const z=await c.query(sql,args);if(sql==="COMMIT")throw Error("fixture commit ack lost");return z;}}}};
+ const proofInput={kind:"PRE_PROOF",permit:reviewPermit,wire:issued.privateProof};
+ const recovered=await createProductionPreReviewPublisher({...publisherConfig,writerPool:lostAckPool})(proofInput);
+ assert.equal(recovered.status,"PRE_REVIEW_RECONCILED_VERIFIED");assert.equal(recovered.commitAcknowledged,false);assert.equal(inserts,1);
+ assert.deepEqual(await readProof(reviewPermit),issued.privateProof);
+ const restarted=await publish(proofInput);assert.equal(restarted.status,"PRE_REVIEW_ALREADY_VERIFIED");assert.equal(restarted.insertAttempted,false);
+ assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),2);
+ await assert.rejects(()=>publish({...proofInput,permit:{...reviewPermit,flightInstanceId:"foreign-permit"}}),/PRE_FIELD_PROOF_PERMIT/);
+ console.log("UV022_AUTHENTIC_V0106_PRE_PROOF_PUBLICATION_RESTART_LOST_ACK_READBACK_PASS");
  const issuedAt=JSON.parse(Buffer.from(issued.privateProof.payloadBase64,"base64").toString("utf8")).issuedAtUtc;
  const verifiedProof=createPreFieldProofVerifier(fieldProofTrust)({permit:reviewPermit,wire:issued.privateProof,policy});
  assert.deepEqual(verifiedProof.bindFeatures(exactReview.features,issuedAt,exactReview.scope.sourceExpiresAtUtc).separatelyVerifiedFields,separate.map(x=>x.field));

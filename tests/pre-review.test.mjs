@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {createPreReviewIssuer,createProductionPreReviewer} from "../server/collection/review.mjs";
-import {createProductionPreLaneArchive} from "../server/collection/signed-day.mjs";
+import {createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher} from "../server/collection/signed-day.mjs";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
 import {cfg,h,iso,native} from "./packet-fixture.mjs";
@@ -84,4 +84,22 @@ test("F026/F048 W064 S008/S038: existing V0106 lane receipt exact archive reject
  for(const [options,error] of [[{row:null},/PRE_LANE_ARCHIVE_MISSING/],[{row:{...base,reviewed_code_sha:"b".repeat(40)}},/PRE_LANE_ARCHIVE_ROW/],[{row:{...base,external_review_sha256:h("wrong digest")}},/PRE_LANE_ARCHIVE_RECEIPT_DRIFT/],[{row:{...base,retention_not_after_utc:new Date(at),payload_bytes:null}},/PRE_LANE_ARCHIVE_CLOCK/],[{final:at-1},/PRE_LANE_ARCHIVE_FINAL_CLOCK/],[{final:Date.parse(f.receipt.validUntilUtc)},/PRE_LANE_ARCHIVE_FINAL_CLOCK/],[{installed:0},/PRE_LANE_ARCHIVE_SCHEMA/],[{badRole:true},/READER_ROLE/],[{rollbackFail:true},/rollback lost/]]){
   const x=setup(options);await assert.rejects(()=>x.read(f.permit),error);assert.equal(x.release(),1);
  }
+});
+
+
+test("F026/F048 S008/S038: PRE proof publisher requires distinct restricted pools and commissioned scope before checkout",async()=>{
+ const f=fixture(),day=generateKeyPairSync("ed25519"),query=generateKeyPairSync("ed25519");
+ const dayFp=fingerprint(day.publicKey),queryFp=fingerprint(query.publicKey);
+ const trust={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:"phase6_private_reader_login_fixture",expectedPublisherSessionLogin:"phase6_private_publisher_login_fixture",reviewedCodeSha:"a".repeat(40),manifestSha256:f.permit.manifestSha256,calendarSha256:h("calendar"),releaseSha256:h("release"),rightsSha256:f.permit.expectedReviewedSourceRightsSha256,dayReviewerFingerprintSha256:dayFp,dayReviewerPublicKeyPem:pem(day.publicKey),queryReviewerFingerprintSha256:queryFp};
+ let connections=0;
+ const pool=()=>({connect:async()=>{connections++;throw Error("forbidden checkout")}});
+ const c=new AbortController(),writerPool=pool(),readerPool=pool(),config={trust,policy:f.config.policy,policySha256:f.config.policySha256,authorityPublicKeyPem:f.config.authorityPublicKeyPem,authorityFingerprintSha256:f.config.authorityFingerprintSha256,proofReviewerFingerprintSha256:f.config.proofReviewerFingerprintSha256,proofReviewerPublicKeyPem:pem(f.reviewer.publicKey),forbiddenSignerFingerprints:[dayFp,queryFp,h("later"),h("post")],writerPool,readerPool,signal:c.signal,assertCommissioned:async()=>false};
+ const wire=createPreReviewIssuer(f.config)({permit:f.permit,material:f.material,authorityWire:f.wire()});
+ const publish=createProductionPreReviewPublisher(config);
+ assert.equal((await publish({kind:"PRE_PROOF",permit:f.permit,wire})).status,"PRE_REVIEW_PUBLISH_HOLD");
+ assert.throws(()=>createProductionPreReviewPublisher({...config,readerPool:writerPool}),/PUBLISHER_SCOPE/);
+ assert.throws(()=>createProductionPreReviewPublisher({...config,trust:{...trust,expectedPublisherSessionLogin:"neondb_owner"}}),/PUBLISHER_LOGIN/);
+ assert.throws(()=>createProductionPreProofReader({...config,pool:readerPool,proofReviewerPublicKeyPem:pem(f.authority.publicKey)}),/KEY_PIN/);
+ c.abort();assert.equal((await createProductionPreReviewPublisher({...config,assertCommissioned:async()=>true})({kind:"PRE_PROOF",permit:f.permit,wire})).status,"PRE_REVIEW_PUBLISH_HOLD");
+ assert.equal(connections,0);
 });
