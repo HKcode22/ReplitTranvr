@@ -212,3 +212,32 @@ test("F048/S019: PRE and POST deferred peers remain pending without writer repla
   assert.equal(pending.pendingExactReadback,1);
  }
 });
+
+// F003/F048/S019: once a paid HTTP transport has an unknown outcome, the
+// existing bounded worker cannot start a later paid group. Known provider
+// HTTP failures and a separately verified peer are not global blockers.
+test("F003/F048: uncertain paid SOURCE transport stops later paid groups without replay",async()=>{
+ for(const status of ["REQUEST_UNCERTAIN_NO_REPLAY","RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY","MALFORMED_ORIGINAL_NO_REPLAY"]){
+  const called=[];
+  const r=await collectionTick({
+   readDueOriginals:async()=>["uncertain","peer","later"].map(opportunityId=>({opportunityId})),
+   runOriginalOnce:async x=>{
+    called.push(x.opportunityId);
+    return {status:x.opportunityId==="uncertain"?status:"PROVIDER_NO_CONTENT"};
+   }
+  },{limit:3,parallelism:2,signal:signal()});
+  assert.equal(r.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+  assert.deepEqual(called,["uncertain","peer"]);
+  assert.equal(r.processed,2);
+ }
+ const called=[];
+ const known=await collectionTick({
+  readDueOriginals:async()=>["no-content","rate-limit","server","later"].map(opportunityId=>({opportunityId})),
+  runOriginalOnce:async x=>{
+   called.push(x.opportunityId);
+   return {status:x.opportunityId==="no-content"?"PROVIDER_NO_CONTENT":x.opportunityId==="rate-limit"?"PROVIDER_RATE_LIMITED":"PROVIDER_SERVER_ERROR"};
+  }
+ },{limit:4,parallelism:1,signal:signal()});
+ assert.equal(known.status,"COLLECTION_TICK_COMPLETE");
+ assert.deepEqual(called,["no-content","rate-limit","server","later"]);
+});
