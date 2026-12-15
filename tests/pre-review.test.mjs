@@ -114,4 +114,15 @@ test("W064/W065: automatic review refuses uncommissioned roster and invalid arch
  assert.equal((await issueReviewedPreProofBatch({...config,assertCommissioned:async()=>false})).status,"PRE_REVIEW_HOLD");assert.equal(reads,0);
  const result=await issueReviewedPreProofBatch(config);assert.equal(result.processed,3);assert.equal(result.alreadyVerified,1);assert.equal(result.unverified,2);assert.equal(result.issued,0);assert.equal(issued,1);
  assert.equal(result.rejected,0);assert.equal(result.databaseWrites,0);
+ let snapshots=0;
+ const batched={...config,readExistingProof:async()=>{throw Error("no per-member fallback")},readExistingProofBatch:async permits=>{
+  snapshots++;assert.equal(permits.length,3);
+  return new Map([[researchDigest(permits[0]),"UNVERIFIED"],[researchDigest(permits[1]),"VERIFIED"],[researchDigest(permits[2]),"ABSENT"]]);
+ }};
+ const b=await issueReviewedPreProofBatch(batched);
+ assert.equal(snapshots,1);assert.equal(b.alreadyVerified,1);assert.equal(b.unverified,2);assert.equal(issued,2);
+ const unknown=await issueReviewedPreProofBatch({...batched,readExistingProofBatch:async()=>{throw Error("archive unavailable")}});
+ assert.equal(unknown.unverified,3);assert.equal(unknown.issued,0);assert.equal(issued,2);
+ const omitted=await issueReviewedPreProofBatch({...batched,readExistingProofBatch:async()=>new Map()});
+ assert.equal(omitted.unverified,3);assert.equal(issued,2);
 });

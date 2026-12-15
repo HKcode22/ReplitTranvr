@@ -8,7 +8,7 @@ import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
@@ -471,6 +471,7 @@ try{
  let proofBatchConnections=0;
  const proofBatchPool={connect:async()=>{proofBatchConnections++;return privateReader.pool.connect()}};
  const readProofBatch=createProductionPreProofBatchReader({...mailboxConfig,pool:proofBatchPool});
+ const readProofPresence=createProductionPreProofPresenceReader({...mailboxConfig,pool:proofBatchPool});
  const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned:async()=>true,readFieldProofBatch:readProofBatch});
  assert.equal(await readProof(reviewPermit),null);
  const nativeOnly=entries.filter(e=>JSON.parse(e.bytes.toString("utf8")).prePermit.flightInstanceId===reviewPermit.flightInstanceId);
@@ -490,7 +491,7 @@ try{
  // This fixture already uses the exact signed packet digests; only its
  // local transport is synthetic. The historical archive and issuer are real.
  const sweepInput={readReviewedEntries:async()=>nativeOnly,authenticatePacket:async e=>({authenticated:fixtureDigests.has(e.packetSha256),validUntilMs:Date.parse(exactReview.scope.cutoffUtc)})};
- const sweepConfig={input:sweepInput,scope:trust,readExistingProof:readProof,reviewer:issuer,assertCommissioned:async()=>true,signal:new AbortController().signal,limit:8};
+ const sweepConfig={input:sweepInput,scope:trust,readExistingProofBatch:readProofPresence,reviewer:issuer,assertCommissioned:async()=>true,signal:new AbortController().signal,limit:8};
  const sweep=await issueReviewedPreProofBatch(sweepConfig);
  assert.equal(sweep.issued,1);assert.equal(sweep.databaseWrites,0);assert.equal(sweep.providerCalls,0);assert.equal(sweep.scientificPreVerified,false);assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(sweep)),"privateProofs"),false);
  const issued={privateProof:sweep.privateProofs[0].wire};assert.deepEqual(sweep.privateProofs[0].permit,reviewPermit);
@@ -509,12 +510,25 @@ try{
  assert.equal(proofBatchConnections-beforeBatch,1);
  assert.equal(proofBatch.size,1);assert.deepEqual(proofBatch.get(researchDigest(reviewPermit)),issued.privateProof);
  assert.equal(proofBatch.has(researchDigest(missingPeer)),false);
+ const presenceBefore=proofBatchConnections;
+ const presence=await readProofPresence([missingPeer,reviewPermit],new AbortController().signal);
+ assert.equal(proofBatchConnections-presenceBefore,1);
+ assert.equal(presence.get(researchDigest(missingPeer)),"ABSENT");assert.equal(presence.get(researchDigest(reviewPermit)),"VERIFIED");
  console.log("UV022_AUTHENTIC_V0106_SHARED_BATCH_PROOF_READ_ONE_CONNECTION_PEER_ISOLATED_PASS");
  const restarted=await publish(proofInput);assert.equal(restarted.status,"PRE_REVIEW_ALREADY_VERIFIED");assert.equal(restarted.insertAttempted,false);
  const alreadyProof=await issueReviewedPreProofBatch({...sweepConfig,reviewer:async()=>{throw Error("existing proof must not be reissued")}});assert.equal(alreadyProof.alreadyVerified,1);assert.equal(alreadyProof.issued,0);
  console.log("UV022_AUTHENTIC_AUTOMATIC_REVIEW_SWEEP_EXACT_EXISTING_PROOF_NO_REISSUE_PASS");
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),3);
  await assert.rejects(()=>publish({...proofInput,permit:{...reviewPermit,flightInstanceId:"foreign-permit"}}),/PRE_FIELD_PROOF_PERMIT/);
+ // Existing wrong-permit bytes at the exact peer path are not absence.
+ // Copy a signed fixture row under a different exact path; no production
+ // data or real approvals involved. Retain it for this negative test.
+ const peerPath="data-collection/phase5/frozen/p7review_"+hash(JSON.stringify(["PRE_PROOF",missingPeer.runDayIndex,researchDigest(missingPeer)]))+".json";
+ const actualPath="data-collection/phase5/frozen/p7review_"+hash(JSON.stringify(["PRE_PROOF",reviewPermit.runDayIndex,researchDigest(reviewPermit)]))+".json";
+ await q("INSERT INTO phase6_private.frozen_native_packet_v39(logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) SELECT $1,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$2",[peerPath,actualPath]);
+ const heldPresence=await readProofPresence([missingPeer,reviewPermit],new AbortController().signal);
+ assert.equal(heldPresence.get(researchDigest(missingPeer)),"UNVERIFIED");assert.equal(heldPresence.get(researchDigest(reviewPermit)),"VERIFIED");
+ console.log("UV022_AUTHENTIC_PRE_PROOF_BATCH_DISTINGUISHES_ABSENT_INVALID_PRESENT_PASS");
  console.log("UV022_AUTHENTIC_V0106_PRE_PROOF_PUBLICATION_RESTART_LOST_ACK_READBACK_PASS");
  // Separate synthetic future T24 registry transport fixture. It tests
  // the actual V0101 historical table and restricted reader; it does not

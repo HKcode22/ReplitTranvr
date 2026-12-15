@@ -841,7 +841,7 @@ export function createProductionPreProofReader(config){
 // Shared bounded exact-path snapshot for PRE proof and detached POST
 // review discovery. The installed V0106 role, schema and lifetime checks
 // are executed once per batch; each signature remains independently checked.
-async function readStoredReviewBatch(pool,compiled,kind,selected,signal,priorClock=null){
+async function readStoredReviewBatch(pool,compiled,kind,selected,signal,priorClock=null,inspectPresence=false){
  const {t}=compiled;
  need(selected instanceof Map&&selected.size<=96&&typeof signal?.aborted==="boolean","REVIEW_BATCH_SCOPE");
  if(!selected.size||signal.aborted)return [];
@@ -852,7 +852,11 @@ async function readStoredReviewBatch(pool,compiled,kind,selected,signal,priorClo
   const now=await readerClock(c,t);
   need(priorClock===null||now>=priorClock,"REVIEW_BATCH_CLOCK_REGRESSION");
   await checkPreReviewTransport(c);
-  const query=packetSql.replace("logical_path=$1 AND kind=$2","logical_path=ANY($1::text[]) AND kind=$2 AND retention_not_after_utc>clock_timestamp()");
+  // A reviewer checking whether a proof may be issued must distinguish
+  // truly absent from existing but expired/invalid. For that view inspect
+  // exact-path metadata even for an unexpected kind, withholding its bytes.
+  // Consumers that only need valid wires retain the due-only query.
+  const query=inspectPresence?packetSql.replaceAll("CASE WHEN retention_not_after_utc","CASE WHEN kind=$2 AND retention_not_after_utc").replace("logical_path=$1 AND kind=$2","logical_path=ANY($1::text[])"):packetSql.replace("logical_path=$1 AND kind=$2","logical_path=ANY($1::text[]) AND kind=$2 AND retention_not_after_utc>clock_timestamp()");
   const got=await c.query(query,[[...selected.keys()],"PHASE7_SIGNED_REVIEW",65000]);
   need(Array.isArray(got?.rows)&&got.rowCount===got.rows.length&&got.rowCount<=selected.size,"REVIEW_BATCH_COUNT");
   const found=new Set(),valid=[];
@@ -866,7 +870,10 @@ async function readStoredReviewBatch(pool,compiled,kind,selected,signal,priorClo
   need(at>=now&&at-now<=120000,"REVIEW_BATCH_FINAL_CLOCK");
   rollbackAttempted=true;await c.query("ROLLBACK");begun=false;
   if(signal.aborted)return [];
-  return valid.filter(x=>at<x.expiry).map(x=>({...x,observedAtMs:at}));
+  const live=valid.filter(x=>at<x.expiry).map(x=>({...x,observedAtMs:at}));
+  if(!inspectPresence)return live;
+  const byPath=new Map(live.map(x=>[(compiled.logicalPath??preReviewPath)(t,kind,x.ref),x]));
+  return [...selected].map(([path,ref])=>({ref,state:byPath.has(path)?"VERIFIED":found.has(path)?"UNVERIFIED":"ABSENT"}));
  }finally{try{if(begun&&!rollbackAttempted)await c.query("ROLLBACK")}finally{c.release(true)}}
 }
 export function createProductionPreProofBatchReader(config){
@@ -882,6 +889,22 @@ export function createProductionPreProofBatchReader(config){
   }
   const rows=await readStoredReviewBatch(pool,compiled,"PRE_PROOF",paths,signal);
   return new Map(rows.map(x=>[researchDigest(x.ref),Object.freeze(x.wire)]));
+ };
+}
+// Same bounded V0106 snapshot, but preserve negative evidence. A missing
+// map key or unknown archive failure is never affirmative absence.
+export function createProductionPreProofPresenceReader(config){
+ need(typeof config.pool?.connect==="function"&&config.policy!==undefined&&typeof config.proofReviewerPublicKeyPem==="string","PRE_PROOF_READER_SCOPE");
+ const compiled=compilePreReviewTransport(config),pool=config.pool;
+ return async(permits,signal)=>{
+  need(Array.isArray(permits)&&permits.length<=96&&typeof signal?.aborted==="boolean","PRE_PROOF_BATCH_SCOPE");
+  const paths=new Map();
+  for(const permit of permits){
+   const p=structuredClone(permit);
+   try{paths.set(preReviewPath(compiled.t,"PRE_PROOF",p),p)}catch{/* invalid scope is not absent */}
+  }
+  const rows=await readStoredReviewBatch(pool,compiled,"PRE_PROOF",paths,signal,null,true);
+  return new Map(rows.map(x=>[researchDigest(x.ref),x.state]));
  };
 }
 // W064/W065/S019: independent reviewer uses the same signed current-day
@@ -902,12 +925,12 @@ export function createStoredProductionPreReviewSweep({readerPool,sourcePool,trus
  const input=combinePreInputs(later,t24);
  const transport={...archive,pool:readerPool,trust};
  need(review.policySha256===transport.policySha256&&review.authorityFingerprintSha256===transport.authorityFingerprintSha256&&review.proofReviewerFingerprintSha256===transport.proofReviewerFingerprintSha256,"PRE_REVIEW_SWEEP_TRUST");
- const readExistingProof=createProductionPreProofReader(transport);
+ const readExistingProofBatch=createProductionPreProofPresenceReader(transport);
  const reviewer=createProductionPreReviewer({...review,sourcePool,signal,assertCommissioned,readExactSignedLaneReceipt:createProductionPreLaneArchive(transport)});
  let running=false;
  return async()=>{
   need(!running,"PRE_REVIEW_SWEEP_OVERLAP");running=true;
-  try{return await issueReviewedPreProofBatch({input,scope,readExistingProof,reviewer,assertCommissioned,signal,limit})}
+  try{return await issueReviewedPreProofBatch({input,scope,readExistingProofBatch,reviewer,assertCommissioned,signal,limit})}
   finally{running=false}
  };
 }
